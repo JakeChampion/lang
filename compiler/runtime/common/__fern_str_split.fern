@@ -2,9 +2,9 @@ function __fern_str_split(s: string, sep: string): string[] {
   let lenS = s.len();
   let lenSep = sep.len();
   let out: string[] = [];
-  if (lenSep == 0) {
+  if lenSep == 0 {
     let k = 0;
-    while (k < lenS) {
+    while k < lenS {
       let w = __fern_utf8_step(s, k, lenS);
       out = out.append(slice_unchecked(s, k, k + w) + "");
       k += w;
@@ -15,11 +15,11 @@ function __fern_str_split(s: string, sep: string): string[] {
   let rest = lenSep - 1;
   let start = 0;
   let i = 0;
-  while (i + lenSep <= lenS) {
+  while i + lenSep <= lenS {
     let at = __memchr(s, first, i);
-    if (at < 0 || at + lenSep > lenS) {
+    if at < 0 || at + lenSep > lenS {
       i = lenS;
-    } else if (rest == 0 || __mismatch(s, at + 1, sep, 1, rest) == rest) {
+    } else if rest == 0 || __mismatch(s, at + 1, sep, 1, rest) == rest {
       out = out.append(slice_unchecked(s, start, at) + "");
       i = at + lenSep;
       start = i;

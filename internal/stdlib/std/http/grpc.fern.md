@@ -109,10 +109,10 @@ pub const UNAUTHENTICATED: i32 = 16;
 ```fern
 <<4 pub function is_grpc(req: HttpRequest): bool>>=
 pub function is_grpc(req: HttpRequest): bool {
-  match (req.headers.get("content-type")) {
+  match req.headers.get("content-type") {
     Some(ct) => {
       let lower = ct.to_lower();
-      if (lower == "application/grpc") {
+      if lower == "application/grpc" {
         return true;
       }
       return lower.starts_with("application/grpc+") || lower.starts_with("application/grpc;");
@@ -124,17 +124,17 @@ pub function is_grpc(req: HttpRequest): bool {
 }
 
 pub function timeout(h: HeaderMap): Option[time.Duration] {
-  match (h.get("grpc-timeout")) {
+  match h.get("grpc-timeout") {
     Some(v) => {
       let b = v.bytes();
-      if (b.len() < 2 || b.len() > 9) {
+      if b.len() < 2 || b.len() > 9 {
         return None;
       }
       let n = 0 as i64;
       let i = 0;
-      while (i < b.len() - 1) {
+      while i < b.len() - 1 {
         let d = b[i] as i32;
-        if (d < 48 || d > 57) {
+        if d < 48 || d > 57 {
           return None;
         }
         n = n * (10 as i64) + (d - 48) as i64;
@@ -154,22 +154,22 @@ pub function timeout(h: HeaderMap): Option[time.Duration] {
 ```fern
 <<5 function __unit(unit: i32, n: i64): Option[time.Duration]>>=
 function __unit(unit: i32, n: i64): Option[time.Duration] {
-  if (unit == 72) {
+  if unit == 72 {
     return Some(time.duration_nanos(n * (3600000000000 as i64)));
   }
-  if (unit == 77) {
+  if unit == 77 {
     return Some(time.duration_nanos(n * (60000000000 as i64)));
   }
-  if (unit == 83) {
+  if unit == 83 {
     return Some(time.duration_nanos(n * (1000000000 as i64)));
   }
-  if (unit == 109) {
+  if unit == 109 {
     return Some(time.duration_nanos(n * (1000000 as i64)));
   }
-  if (unit == 117) {
+  if unit == 117 {
     return Some(time.duration_nanos(n * (1000 as i64)));
   }
-  if (unit == 110) {
+  if unit == 110 {
     return Some(time.duration_nanos(n));
   }
   return None;
@@ -187,27 +187,27 @@ pub function frame(message: u8[]): u8[] {
 }
 
 pub function next_message(buffered: u8[]): Result[Option[(u8[], u8[])], string] {
-  if (buffered.len() < 5) {
+  if buffered.len() < 5 {
     return Ok(None);
   }
-  if (buffered[0] != 0 as u8) {
+  if buffered[0] != 0 as u8 {
     return Err("compressed message");
   }
-  if (buffered[1] as i32 >= 128) {
+  if buffered[1] as i32 >= 128 {
     return Err("message length past 2 GiB");
   }
   let n = buffered[1] as i32 << 24 | buffered[2] as i32 << 16 | buffered[3] as i32 << 8 | buffered[4] as i32;
-  if (buffered.len() < 5 + n) {
+  if buffered.len() < 5 + n {
     return Ok(None);
   }
   let message: u8[] = [];
   let i = 5;
-  while (i < 5 + n) {
+  while i < 5 + n {
     message = message.append(buffered[i]);
     i += 1;
   }
   let rest: u8[] = [];
-  while (i < buffered.len()) {
+  while i < buffered.len() {
     rest = rest.append(buffered[i]);
     i += 1;
   }
@@ -220,7 +220,7 @@ pub function headers(): HeaderMap {
 
 pub function status(code: i32, message: string): HeaderMap {
   let out = headers.new().append("Grpc-Status", code.to_string());
-  if (message.len() == 0) {
+  if message.len() == 0 {
     return out;
   }
   return out.append("Grpc-Message", __percent(message));
@@ -235,7 +235,7 @@ function __percent(message: string): string {
   let out = "";
   for b in message.bytes() {
     let c = b as i32;
-    if (c == 37 || c < 32 || c > 126) {
+    if c == 37 || c < 32 || c > 126 {
       out = out + "%" + __hex_byte(c);
     } else {
       out += unsafe { string_from_bytes_unchecked([b]) };

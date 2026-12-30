@@ -4,16 +4,16 @@ function __fern_task_reserve(n: i32): usize {
   let len = __raw_load_ptr(rec, 5) as i32;
   let cap = __raw_load_ptr(rec, 6) as i32;
   let buf = __raw_load_ptr(rec, 4);
-  if (len + n > cap) {
+  if len + n > cap {
     let ncap = 64;
-    if (cap > 0) {
+    if cap > 0 {
       ncap = cap * 2;
     }
-    while (ncap < len + n) {
+    while ncap < len + n {
       ncap *= 2;
     }
     let nbuf = __alloc(ncap * 8);
-    if (buf != 0 as usize) {
+    if buf != 0 as usize {
       __memcpy(nbuf, buf, len * 8);
       __free(buf, cap * 8);
     }

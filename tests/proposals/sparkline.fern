@@ -7,14 +7,14 @@ function blocks(): string[] {
 }
 
 function bucket(v: i32, lo: i32, hi: i32): i32 {
-  if (hi <= lo) {
+  if hi <= lo {
     return 0;
   }
   let b: i32 = (v - lo) * 7 / (hi - lo);
-  if (b < 0) {
+  if b < 0 {
     b = 0;
   }
-  if (b > 7) {
+  if b > 7 {
     b = 7;
   }
   return b;
@@ -23,7 +23,7 @@ function bucket(v: i32, lo: i32, hi: i32): i32 {
 function min_of(xs: i32[]): i32 {
   let m = xs[0];
   for i in 0..xs.len() {
-    if (xs[i] < m) {
+    if xs[i] < m {
       m = xs[i];
     }
   }
@@ -33,7 +33,7 @@ function min_of(xs: i32[]): i32 {
 function max_of(xs: i32[]): i32 {
   let m = xs[0];
   for i in 0..xs.len() {
-    if (xs[i] > m) {
+    if xs[i] > m {
       m = xs[i];
     }
   }
@@ -41,7 +41,7 @@ function max_of(xs: i32[]): i32 {
 }
 
 function spark(xs: i32[]): string {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return "";
   }
   let lo = min_of(xs);
@@ -59,12 +59,12 @@ function test_one_codepoint_per_sample(): test.TestOutcome {
   for i in 0..series.len() {
     let s = spark(series[i]);
     let want = series[i].len();
-    if (s.codepoint_count() != want) {
+    if s.codepoint_count() != want {
       return test.fail("series " + i.to_string() + ": wanted "
         + want.to_string() + " codepoints, got "
         + s.codepoint_count().to_string());
     }
-    if (s.len() != want * 3) {
+    if s.len() != want * 3 {
       return test.fail("series " + i.to_string() + ": wanted "
         + (want * 3).to_string() + " BYTES, got " + s.len().to_string());
     }
@@ -74,23 +74,23 @@ function test_one_codepoint_per_sample(): test.TestOutcome {
 
 function test_output_is_valid_utf8_blocks(): test.TestOutcome {
   let s = spark([3, 1, 4, 1, 5, 9, 2, 6]);
-  if (!utf8.is_valid(s)) {
+  if !utf8.is_valid(s) {
     return test.fail("sparkline is not valid UTF-8");
   }
   let bs = blocks();
   for i in 0..s.codepoint_count() {
-    match (utf8.char_at(s, i)) {
+    match utf8.char_at(s, i) {
       None => {
         return test.fail("no char at index " + i.to_string());
       },
       Some(ch) => {
         let known = false;
         for k in 0..bs.len() {
-          if (bs[k] == ch) {
+          if bs[k] == ch {
             known = true;
           }
         }
-        if (!known) {
+        if !known {
           return test.fail("emitted a character that is not a block");
         }
       }
@@ -103,22 +103,22 @@ function test_extremes_map_to_extreme_blocks(): test.TestOutcome {
   let xs: i32[] = [10, 50, 90];
   let s = spark(xs);
   let bs = blocks();
-  match (utf8.char_at(s, 0)) {
+  match utf8.char_at(s, 0) {
     None => {
       return test.fail("no first char");
     },
     Some(first) => {
-      if (first != bs[0]) {
+      if first != bs[0] {
         return test.fail("minimum is not the lowest block");
       }
     }
   }
-  match (utf8.char_at(s, 2)) {
+  match utf8.char_at(s, 2) {
     None => {
       return test.fail("no last char");
     },
     Some(last) => {
-      if (last != bs[7]) {
+      if last != bs[7] {
         return test.fail("maximum is not the highest block");
       }
     }
@@ -133,7 +133,7 @@ function test_rendering_is_order_preserving(): test.TestOutcome {
   let prev = -1;
   for i in 0..xs.len() {
     let b = bucket(xs[i], lo, hi);
-    if (b < prev) {
+    if b < prev {
       return test.fail("bucket fell from " + prev.to_string() + " to "
         + b.to_string() + " on rising input");
     }
@@ -144,17 +144,17 @@ function test_rendering_is_order_preserving(): test.TestOutcome {
 
 function test_a_flat_series_renders_flat(): test.TestOutcome {
   let s = spark([7, 7, 7, 7]);
-  if (s.codepoint_count() != 4) {
+  if s.codepoint_count() != 4 {
     return test.fail("flat series lost bars");
   }
   let bs = blocks();
   for i in 0..4 {
-    match (utf8.char_at(s, i)) {
+    match utf8.char_at(s, i) {
       None => {
         return test.fail("missing bar " + i.to_string());
       },
       Some(ch) => {
-        if (ch != bs[0]) {
+        if ch != bs[0] {
           return test.fail("flat series is not flat");
         }
       }
@@ -165,10 +165,10 @@ function test_a_flat_series_renders_flat(): test.TestOutcome {
 
 function test_empty_series(): test.TestOutcome {
   let s = spark([]);
-  if (s.len() != 0) {
+  if s.len() != 0 {
     return test.fail("empty series emitted bytes");
   }
-  if (s.codepoint_count() != 0) {
+  if s.codepoint_count() != 0 {
     return test.fail("empty series emitted codepoints");
   }
   return test.pass();
@@ -180,7 +180,7 @@ function test_rendering_is_shift_invariant(): test.TestOutcome {
   for i in 0..a.len() {
     b = b.append(a[i] + 1000);
   }
-  if (spark(a) != spark(b)) {
+  if spark(a) != spark(b) {
     return test.fail("shifting the series changed the sparkline");
   }
   return test.pass();

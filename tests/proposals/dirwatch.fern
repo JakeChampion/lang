@@ -22,7 +22,7 @@ function checksum(s: string): i32 {
 
 function find_entry(es: Entry[], name: string): Option[Entry] {
   for i in 0..es.len() {
-    if (es[i].name == name) {
+    if es[i].name == name {
       return Some(es[i]);
     }
   }
@@ -39,7 +39,7 @@ function names_of(es: Entry[]): string[] {
 
 function contains_name(xs: string[], n: string): bool {
   for i in 0..xs.len() {
-    if (xs[i] == n) {
+    if xs[i] == n {
       return true;
     }
   }
@@ -51,19 +51,19 @@ function diff(before: Entry[], after: Entry[]): Changes {
   let modified: string[] = [];
   let deleted: string[] = [];
   for i in 0..after.len() {
-    match (find_entry(before, after[i].name)) {
+    match find_entry(before, after[i].name) {
       None => {
         created = created.append(after[i].name);
       },
       Some(b) => {
-        if (b.size != after[i].size || b.sum != after[i].sum) {
+        if b.size != after[i].size || b.sum != after[i].sum {
           modified = modified.append(after[i].name);
         }
       }
     }
   }
   for i in 0..before.len() {
-    match (find_entry(after, before[i].name)) {
+    match find_entry(after, before[i].name) {
       None => {
         deleted = deleted.append(before[i].name);
       },
@@ -80,7 +80,7 @@ function diff(before: Entry[], after: Entry[]): Changes {
 function apply_names(before: string[], c: Changes): string[] {
   let out: string[] = [];
   for i in 0..before.len() {
-    if (!contains_name(c.deleted, before[i])) {
+    if !contains_name(c.deleted, before[i]) {
       out = out.append(before[i]);
     }
   }
@@ -96,19 +96,19 @@ function total(c: Changes): i32 {
 
 function snapshot(dir: string): Entry[] {
   let out: Entry[] = [];
-  match (read_dir(dir)) {
+  match read_dir(dir) {
     Err(e) => {
       return out;
     },
     Ok(names) => {
       for i in 0..names.len() {
         let path = dir + "/" + names[i];
-        match (stat(path)) {
+        match stat(path) {
           Err(e) => {},
           Ok(st) => {
-            if (!st.is_dir) {
+            if !st.is_dir {
               let sum = 0;
-              match (read_file(path)) {
+              match read_file(path) {
                 Err(e) => {},
                 Ok(body) => {
                   sum = checksum(body);
@@ -131,7 +131,7 @@ function sort_entries(es: Entry[]): Entry[] {
   let ns = sort_names(names_of(es));
   let out: Entry[] = [];
   for i in 0..ns.len() {
-    match (find_entry(es, ns[i])) {
+    match find_entry(es, ns[i]) {
       None => {},
       Some(e) => {
         out = out.append(e);
@@ -142,7 +142,7 @@ function sort_entries(es: Entry[]): Entry[] {
 }
 
 function write_at(dir: string, name: string, body: string): bool {
-  match (write_file(dir + "/" + name, body)) {
+  match write_file(dir + "/" + name, body) {
     Err(e) => {
       return false;
     },
@@ -162,10 +162,10 @@ function gen_snapshot(seed: i32): Entry[] {
   let s = seed;
   for i in 0..az.len() {
     s = (s * 1103515245 + 12345) % 2147483647;
-    if (s < 0) {
+    if s < 0 {
       s = -s;
     }
-    if (s % 3 != 0) {
+    if s % 3 != 0 {
       let size = (s % 17) as i64;
       out = out.append(Entry {
         name: az[i], size: size,
@@ -184,13 +184,13 @@ function test_applying_the_diff_reconstructs_the_after_state(): test.TestOutcome
       let c = diff(before, after);
       let rebuilt = apply_names(names_of(before), c);
       let want = sort_names(names_of(after));
-      if (rebuilt.len() != want.len()) {
+      if rebuilt.len() != want.len() {
         return test.fail("seeds " + i.to_string() + "/" + j.to_string()
           + ": rebuilt " + rebuilt.len().to_string() + " names, wanted "
           + want.len().to_string());
       }
       for k in 0..want.len() {
-        if (rebuilt[k] != want[k]) {
+        if rebuilt[k] != want[k] {
           return test.fail("seeds " + i.to_string() + "/"
             + j.to_string() + ": rebuilt[" + k.to_string() + "]="
             + rebuilt[k] + ", wanted " + want[k]);
@@ -209,16 +209,16 @@ function test_every_name_is_in_exactly_one_bucket(): test.TestOutcome {
     let all = names_alphabet();
     for k in 0..all.len() {
       let n = 0;
-      if (contains_name(c.created, all[k])) {
+      if contains_name(c.created, all[k]) {
         n += 1;
       }
-      if (contains_name(c.modified, all[k])) {
+      if contains_name(c.modified, all[k]) {
         n += 1;
       }
-      if (contains_name(c.deleted, all[k])) {
+      if contains_name(c.deleted, all[k]) {
         n += 1;
       }
-      if (n > 1) {
+      if n > 1 {
         return test.fail("seed " + i.to_string() + ": \"" + all[k]
           + "\" appears in " + n.to_string() + " buckets");
       }
@@ -231,7 +231,7 @@ function test_nothing_changed_reports_nothing(): test.TestOutcome {
   for i in 0..60 {
     let s = gen_snapshot(i + 1);
     let c = diff(s, s);
-    if (total(c) != 0) {
+    if total(c) != 0 {
       return test.fail("seed " + i.to_string() + ": a snapshot differs"
         + " from itself by " + total(c).to_string() + " changes");
     }
@@ -245,8 +245,8 @@ function test_swapping_the_snapshots_swaps_created_and_deleted(): test.TestOutco
     let b = gen_snapshot(i * 5 + 3);
     let fwd = diff(a, b);
     let rev = diff(b, a);
-    if (fwd.created.len() != rev.deleted.len()
-      || fwd.deleted.len() != rev.created.len()) {
+    if fwd.created.len() != rev.deleted.len()
+      || fwd.deleted.len() != rev.created.len() {
       return test.fail("seed " + i.to_string() + ": forward created/"
         + "deleted " + fwd.created.len().to_string() + "/"
         + fwd.deleted.len().to_string() + ", reverse "
@@ -254,12 +254,12 @@ function test_swapping_the_snapshots_swaps_created_and_deleted(): test.TestOutco
         + rev.deleted.len().to_string());
     }
     for k in 0..fwd.created.len() {
-      if (fwd.created[k] != rev.deleted[k]) {
+      if fwd.created[k] != rev.deleted[k] {
         return test.fail("seed " + i.to_string()
           + ": created/deleted are not mirror images");
       }
     }
-    if (fwd.modified.len() != rev.modified.len()) {
+    if fwd.modified.len() != rev.modified.len() {
       return test.fail("seed " + i.to_string() + ": modified is not"
         + " symmetric — " + fwd.modified.len().to_string() + " vs "
         + rev.modified.len().to_string());
@@ -282,20 +282,20 @@ function test_the_report_does_not_depend_on_directory_order(): test.TestOutcome 
     }
     let straight = diff(a, b);
     let reversed = diff(ra, rb);
-    if (straight.created.len() != reversed.created.len()
+    if straight.created.len() != reversed.created.len()
       || straight.modified.len() != reversed.modified.len()
-      || straight.deleted.len() != reversed.deleted.len()) {
+      || straight.deleted.len() != reversed.deleted.len() {
       return test.fail("seed " + i.to_string() + ": reversing the entry"
         + " order changed the report");
     }
     for k in 0..straight.created.len() {
-      if (straight.created[k] != reversed.created[k]) {
+      if straight.created[k] != reversed.created[k] {
         return test.fail("seed " + i.to_string() + ": created is not"
           + " sorted — order leaked through");
       }
     }
     for k in 0..straight.modified.len() {
-      if (straight.modified[k] != reversed.modified[k]) {
+      if straight.modified[k] != reversed.modified[k] {
         return test.fail("seed " + i.to_string() + ": modified is not"
           + " sorted — order leaked through");
       }
@@ -308,21 +308,21 @@ function test_a_same_size_edit_is_still_a_modification(): test.TestOutcome {
   let before: Entry[] = [Entry { name: "a.txt", size: 5 as i64, sum: checksum("hello") }];
   let after: Entry[] = [Entry { name: "a.txt", size: 5 as i64, sum: checksum("world") }];
   let c = diff(before, after);
-  if (c.modified.len() != 1 || c.modified[0] != "a.txt") {
+  if c.modified.len() != 1 || c.modified[0] != "a.txt" {
     return test.fail("a same-size content change reported "
       + c.modified.len().to_string() + " modifications");
   }
-  if (c.created.len() != 0 || c.deleted.len() != 0) {
+  if c.created.len() != 0 || c.deleted.len() != 0 {
     return test.fail("a same-size content change also reported "
       + c.created.len().to_string() + " created and "
       + c.deleted.len().to_string() + " deleted");
   }
-  if (checksum("hello") == checksum("world")) {
+  if checksum("hello") == checksum("world") {
     return test.fail("the checksum collides on the two test strings, so"
       + " this test proves nothing");
   }
   let same: Entry[] = [Entry { name: "a.txt", size: 5 as i64, sum: checksum("hello") }];
-  if (total(diff(before, same)) != 0) {
+  if total(diff(before, same)) != 0 {
     return test.fail("rewriting a file with identical contents reported a"
       + " change");
   }
@@ -333,13 +333,13 @@ function test_a_rename_is_a_creation_and_a_deletion(): test.TestOutcome {
   let before: Entry[] = [Entry { name: "old.txt", size: 5 as i64, sum: 42 }];
   let after: Entry[] = [Entry { name: "new.txt", size: 5 as i64, sum: 42 }];
   let c = diff(before, after);
-  if (c.created.len() != 1 || c.created[0] != "new.txt") {
+  if c.created.len() != 1 || c.created[0] != "new.txt" {
     return test.fail("rename: created = " + c.created.len().to_string());
   }
-  if (c.deleted.len() != 1 || c.deleted[0] != "old.txt") {
+  if c.deleted.len() != 1 || c.deleted[0] != "old.txt" {
     return test.fail("rename: deleted = " + c.deleted.len().to_string());
   }
-  if (c.modified.len() != 0) {
+  if c.modified.len() != 0 {
     return test.fail("rename reported " + c.modified.len().to_string()
       + " modifications");
   }
@@ -347,19 +347,19 @@ function test_a_rename_is_a_creation_and_a_deletion(): test.TestOutcome {
 }
 
 function test_a_real_directory_reports_its_real_changes(): test.TestOutcome {
-  match (temp_dir("dirwatch")) {
+  match temp_dir("dirwatch") {
     Err(e) => {
       return test.fail("could not create a temp directory");
     },
     Ok(d) => {
-      if (!write_at(d, "keep.txt", "unchanged")
+      if !write_at(d, "keep.txt", "unchanged")
         || !write_at(d, "edit.txt", "before")
-        || !write_at(d, "gone.txt", "doomed")) {
+        || !write_at(d, "gone.txt", "doomed") {
         let _w = remove_dir_all(d);
         return test.fail("could not write the initial files");
       }
       let before = snapshot(d);
-      if (before.len() != 3) {
+      if before.len() != 3 {
         let _w2 = remove_dir_all(d);
         return test.fail("the initial snapshot saw "
           + before.len().to_string() + " files, not 3");
@@ -371,15 +371,15 @@ function test_a_real_directory_reports_its_real_changes(): test.TestOutcome {
       let c = diff(before, after);
       let _w3 = remove_dir_all(d);
 
-      if (c.created.len() != 1 || c.created[0] != "new.txt") {
+      if c.created.len() != 1 || c.created[0] != "new.txt" {
         return test.fail("created = " + c.created.len().to_string()
           + ", wanted just new.txt");
       }
-      if (c.modified.len() != 1 || c.modified[0] != "edit.txt") {
+      if c.modified.len() != 1 || c.modified[0] != "edit.txt" {
         return test.fail("modified = " + c.modified.len().to_string()
           + ", wanted just edit.txt (a same-size edit)");
       }
-      if (c.deleted.len() != 1 || c.deleted[0] != "gone.txt") {
+      if c.deleted.len() != 1 || c.deleted[0] != "gone.txt" {
         return test.fail("deleted = " + c.deleted.len().to_string()
           + ", wanted just gone.txt");
       }
@@ -389,7 +389,7 @@ function test_a_real_directory_reports_its_real_changes(): test.TestOutcome {
 }
 
 function test_polling_an_unchanged_directory_is_silent(): test.TestOutcome {
-  match (temp_dir("dirwatch2")) {
+  match temp_dir("dirwatch2") {
     Err(e) => {
       return test.fail("could not create a temp directory");
     },
@@ -400,11 +400,11 @@ function test_polling_an_unchanged_directory_is_silent(): test.TestOutcome {
       let second = snapshot(d);
       let c = diff(first, second);
       let _w = remove_dir_all(d);
-      if (total(c) != 0) {
+      if total(c) != 0 {
         return test.fail("two snapshots of an untouched directory"
           + " differ by " + total(c).to_string() + " changes");
       }
-      if (first.len() != 2) {
+      if first.len() != 2 {
         return test.fail("snapshot saw " + first.len().to_string()
           + " files, not 2");
       }
@@ -416,7 +416,7 @@ function test_polling_an_unchanged_directory_is_silent(): test.TestOutcome {
 function show(label: string, xs: string[]): string {
   let s = label + "=[";
   for i in 0..xs.len() {
-    if (i > 0) {
+    if i > 0 {
       s += " ";
     }
     s += xs[i];
@@ -426,7 +426,7 @@ function show(label: string, xs: string[]): string {
 
 function main(): i32 {
   eprint("dirwatch — created, modified and deleted, by content not clock");
-  match (temp_dir("dirwatch-demo")) {
+  match temp_dir("dirwatch-demo") {
     Err(e) => {
       eprint("  (no temp directory available)");
     },

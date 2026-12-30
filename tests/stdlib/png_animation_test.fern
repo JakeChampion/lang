@@ -7,7 +7,7 @@ function frame(k: i32): u8[] {
   let px: u8[] = [];
   for y in 0..6 {
     for x in 0..5 {
-      px = px.append(((x + k) * 40) as u8).append((y * 30) as u8).append((k * 100) as u8).append(if (x == 0) { 0u8 } else { 255u8 });
+      px = px.append(((x + k) * 40) as u8).append((y * 30) as u8).append((k * 100) as u8).append(if x == 0 { 0u8 } else { 255u8 });
     }
   }
   return px;
@@ -32,9 +32,9 @@ function slice(b: [u8], from: i32, to: i32): u8[] {
 // The data of the IDAT chunk of a PNG file.
 function idat(file: [u8]): u8[] {
   let at = 8;
-  while (at + 8 <= file.len()) {
+  while at + 8 <= file.len() {
     let size = word_at(file, at);
-    if (tag(file, at + 4) == "IDAT") {
+    if tag(file, at + 4) == "IDAT" {
       return slice(file, at + 8, at + 8 + size);
     }
     at += 12 + size;
@@ -47,7 +47,7 @@ function idat(file: [u8]): u8[] {
 // frame is the data of a PNG of that frame alone.
 function test_chunks(): test.TestOutcome {
   let frames = [frame(0), frame(1), frame(2)];
-  let file = match (png.encode_animation_rgba8(5, 6, frames, [100, 2000, 40], png.options())) {
+  let file = match png.encode_animation_rgba8(5, 6, frames, [100, 2000, 40], png.options()) {
     Ok(f) => f,
     Err(e) => {
       return test.fail(e.message());
@@ -56,23 +56,23 @@ function test_chunks(): test.TestOutcome {
   let parts: string[] = [];
   let at = 8;
   let k = 0;
-  while (at + 8 <= file.len()) {
+  while at + 8 <= file.len() {
     let size = word_at(file, at);
     let t = tag(file, at + 4);
     let data = at + 8;
-    if (t == "acTL") {
+    if t == "acTL" {
       parts = parts.append(t + " " + word_at(file, data).to_string() + " " + word_at(file, data + 4).to_string());
-    } else if (t == "fcTL") {
+    } else if t == "fcTL" {
       let delay = file[data + 20] as i32 << 8 | file[data + 21] as i32;
       let den = file[data + 22] as i32 << 8 | file[data + 23] as i32;
       parts = parts.append(t + " " + word_at(file, data).to_string() + " " + delay.to_string() + "/" + den.to_string());
-    } else if (t == "IDAT" || t == "fdAT") {
-      let from = if (t == "fdAT") { data + 4 } else { data };
-      let alone = match (png.encode_rgba8(5, 6, frames[k])) {
+    } else if t == "IDAT" || t == "fdAT" {
+      let from = if t == "fdAT" { data + 4 } else { data };
+      let alone = match png.encode_rgba8(5, 6, frames[k]) {
         Ok(f) => idat(f),
         Err(_) => [],
       };
-      let seq = if (t == "fdAT") { " " + word_at(file, data).to_string() } else { "" };
+      let seq = if t == "fdAT" { " " + word_at(file, data).to_string() } else { "" };
       parts = parts.append(t + seq + " " + (slice(file, from, data + size) == alone).to_string());
       k += 1;
     } else {
@@ -84,11 +84,11 @@ function test_chunks(): test.TestOutcome {
 }
 
 function test_errors(): test.TestOutcome {
-  let none = match (png.encode_animation_rgba8(5, 6, [], [], png.options())) {
+  let none = match png.encode_animation_rgba8(5, 6, [], [], png.options()) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
-  let short = match (png.encode_animation_rgba8(5, 6, [[1u8]], [0], png.options())) {
+  let short = match png.encode_animation_rgba8(5, 6, [[1u8]], [0], png.options()) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };

@@ -14,7 +14,7 @@ import "./ssauniqueunion" as unionproof;
 import "std/string";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     exit(192);
   }
 }
@@ -28,7 +28,7 @@ pub function record_output(out: ssaprepare.Output): () {
   let arch = row.context.architecture;
   require(caller.check_selected(out.bodies, row.label_name, arch).ok);
   require(caller.check_selected_lines(row.assembly.split("\n"), out.bodies, row.label_name, arch).ok);
-  if (out.bodies.len() == 1) {
+  if out.bodies.len() == 1 {
     finalproof.run(out);
   } else {
     require(!unit.check_selected_collection(out.text, arch, out.bodies).ok);
@@ -37,8 +37,8 @@ pub function record_output(out: ssaprepare.Output): () {
 
 function check(row: ssaprepare.Emitted, expected: bool): () {
   let p = caller.check_selected([row], row.label_name, row.context.architecture);
-  if (p.ok != expected) {
-    print(if (expected) { "expected admission" } else { "expected refusal" });
+  if p.ok != expected {
+    print(if expected { "expected admission" } else { "expected refusal" });
     print(row.assembly);
     print(p.message);
     exit(193);
@@ -55,7 +55,7 @@ function contracts(row: ssaprepare.Emitted, cs: ssasem.Contract[]): ssaprepare.E
 
 function text(row: ssaprepare.Emitted, old: string, replacement: string): ssaprepare.Emitted {
   let parts = row.assembly.split(old);
-  if (parts.len() <= 1) {
+  if parts.len() <= 1 {
     print("missing mutation input: " + old);
     print(row.assembly);
   }
@@ -172,7 +172,7 @@ function record_producer(row: ssaprepare.Emitted, record: semrecords.Record): ()
   check(ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: correct } }, true);
   if let typeinfo.TypeStruct(s) = record.ty {
     check(metadata(row, physicalbody.Metadata { ...m, finalizers: [ssasem.Finalizer { receiver: s.name, symbol: "destroy", writes: true }] }), true);
-    if (s.args.len() > 0) {
+    if s.args.len() > 0 {
       let wrong = semrecords.Record { ...record, ty: typeinfo.TypeStruct(typeinfo.TypeStruct { ...s, args: [] }) };
       check(metadata(row, physicalbody.Metadata { ...m, records: semrecords.records_of([wrong]) }), false);
     }
@@ -185,7 +185,7 @@ function records(row: ssaprepare.Emitted): () {
   if let typeinfo.TypeStruct(_) = c.params[0] {
     let hits = 0;
     for r in selected.metadata(row).records.list {
-      if (semtypes.equal(r.ty, c.params[0])) {
+      if semtypes.equal(r.ty, c.params[0]) {
         hits += 1;
         record_schema(row, c, r);
       }
@@ -200,7 +200,7 @@ function boundaries(row: ssaprepare.Emitted): () {
   require(!caller.check_selected([], name, arch).ok);
   require(!caller.check_selected([row, row], name, arch).ok);
   require(!caller.check_selected([row], name, "wasi").ok);
-  require(!caller.check_selected([row], name, if (arch == "arm64") { "x86-64" } else { "arm64" }).ok);
+  require(!caller.check_selected([row], name, if arch == "arm64" { "x86-64" } else { "arm64" }).ok);
   let s = row.body.selected;
   for index in [-1, s.producers.len(), 2147483647] {
     let changed = physicalbody.Selected { ...s, origin: physicalbody.Origin { ...s.origin, producer: index } };
@@ -222,7 +222,7 @@ function annotations(row: ssaprepare.Emitted): () {
     let ops = block.insts;
     let j = 0;
     for op in ops {
-      if (op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique") {
+      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique" {
         require(op.imm == 4);
         ops = ops.with(j, ssa.SInst { ...op, imm: 0 });
         hits += 1;
@@ -240,9 +240,9 @@ function annotations(row: ssaprepare.Emitted): () {
 }
 
 function tag_guard(row: ssaprepare.Emitted, arm: bool): string {
-  if (arm) {
+  if arm {
     for line in row.assembly.split("\n") {
-      if (line.starts_with("    tbnz x0, #0, ")) {
+      if line.starts_with("    tbnz x0, #0, ") {
         return line + "\n";
       }
     }
@@ -260,12 +260,12 @@ pub function run(row: ssaprepare.Emitted): () {
   boundaries(row);
   annotations(row);
   let arm = row.context.architecture == "arm64";
-  let load = if (arm) { "    ldr x0, [sp, #0]\n" } else { "    movq 8(%rsp), %rax\n" };
+  let load = if arm { "    ldr x0, [sp, #0]\n" } else { "    movq 8(%rsp), %rax\n" };
   check(text(row, load, ""), false);
-  check(text(row, "__fn_" + row.label_name + ".r:\n", "__fn_" + row.label_name + ".r:\n    " + (if (arm) { "mov x0, #0" } else { "movq $0, %rax" }) + "\n"), false);
+  check(text(row, "__fn_" + row.label_name + ".r:\n", "__fn_" + row.label_name + ".r:\n    " + (if arm { "mov x0, #0" } else { "movq $0, %rax" }) + "\n"), false);
   check(text(row, "    ret\n", ""), false);
   check(text(row, tag_guard(row, arm), ""), false);
-  let floor = if (arm) { "    cmp x0, #16, lsl #12\n" } else { "    cmpq $0x10000, %rax\n" };
+  let floor = if arm { "    cmp x0, #16, lsl #12\n" } else { "    cmpq $0x10000, %rax\n" };
   check(text(row, floor, ""), false);
   check(ssaprepare.Emitted { ...row, assembly: row.assembly + ".set hidden, 0\n" }, false);
 }

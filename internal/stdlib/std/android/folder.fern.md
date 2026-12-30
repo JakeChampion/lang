@@ -59,7 +59,7 @@ const READ_AND_KEEP: i32 = 65;
 // Runs `body` with the classes of this module, in a frame of `refs` local
 // references. It gives None after an error of Java.
 function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, jni.JavaError]): Option[T] {
-  if (!jni.push_local_frame(e, refs)) {
+  if !jni.push_local_frame(e, refs) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -67,7 +67,7 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
     return None;
   };
   defer c.release(e);
-  match (body(c)) {
+  match body(c) {
     Ok(value) => {
       return Some(value);
     },
@@ -82,7 +82,7 @@ function within[T](e: jni.Env, refs: i32, body: (bindings.Classes) => Result[T, 
 // the activity with the request code `request`. It is false when Android
 // shows no picker.
 pub function pick(ctx: usize, request: i32): bool {
-  if (android.detached(ctx)) {
+  if android.detached(ctx) {
     return false;
   }
   let e = android.env(ctx);
@@ -103,18 +103,18 @@ function resolver_of(e: jni.Env, c: bindings.Classes, context: usize): Result[bi
 // folder, and sends its address to the loop. A person who chose nothing
 // gives no event.
 pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): () {
-  if (result != DONE || data == 0 as usize) {
+  if result != DONE || data == 0 as usize {
     return;
   }
   let address = within(e, 16, (c: bindings.Classes): Result[string, jni.JavaError] => {
     let uri = c.intent.get_data(e, bindings.Intent { ref: data })?;
-    if (uri.is_null()) {
+    if uri.is_null() {
       return Ok("");
     }
     c.content_resolver.take_persistable_uri_permission(e, resolver_of(e, c, activity)?, uri, READ)?;
     return c.uri.to_string(e, uri);
   }).unwrap_or("");
-  if (address != "") {
+  if address != "" {
     let sent = android.tell_text(e, CHOSEN, address);
   }
 }
@@ -125,7 +125,7 @@ pub function event(e: android.Event): Option[string] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  return if (kind == CHOSEN) { Some(android.taken_text(arg)) } else { None };
+  return if kind == CHOSEN { Some(android.taken_text(arg)) } else { None };
 }
 
 // Gives the right to read `folder` back to Android.
@@ -159,7 +159,7 @@ pub struct File { id: string, name: string, mime: string, size: i64, changed: i6
 
 function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor, before: string, most: i32): Result[File[], jni.JavaError] {
   let out: File[] = [];
-  while (out.len() < most && c.cursor.move_to_next(e, cursor)?) {
+  while out.len() < most && c.cursor.move_to_next(e, cursor)? {
     out = out.append(File { id: c.cursor.get_string(e, cursor, 0)?, name: before + c.cursor.get_string(e, cursor, 1)?, mime: c.cursor.get_string(e, cursor, 2)?, size: c.cursor.get_long(e, cursor, 3)?, changed: c.cursor.get_long(e, cursor, 4)? });
   }
   return Ok(out);
@@ -172,13 +172,13 @@ function children(ctx: usize, folder: string, id: string, before: string, most: 
   let found = within(e, 32, (c: bindings.Classes): Result[Option[File[]], jni.JavaError] => {
     let resolver = resolver_of(e, c, android.activity_object(ctx))?;
     let tree = c.uri.parse(e, folder)?;
-    let from = if (id == "") { c.documents_contract.get_tree_document_id(e, tree)? } else { id };
+    let from = if id == "" { c.documents_contract.get_tree_document_id(e, tree)? } else { id };
     let list = c.documents_contract.build_child_documents_uri_using_tree(e, tree, from)?;
     let columns = jni.Object { ref: jni.string_array(e, COLUMNS).ref };
     jni.check(e)?;
     let none = jni.Object { ref: 0 as usize };
     let cursor = c.content_resolver.query(e, resolver, list, columns, None, none, None)?;
-    if (cursor.is_null()) {
+    if cursor.is_null() {
       return Ok(None);
     }
     let read = rows(e, c, cursor, before, most);
@@ -194,17 +194,17 @@ pub function files(ctx: usize, folder: string): Option[File[]] {
   let out: File[] = [];
   let level = [("", "")];
   let depth = 0;
-  while (level.len() > 0 && depth <= DEEPEST) {
+  while level.len() > 0 && depth <= DEEPEST {
     let next: (string, string)[] = [];
     for (id, before) in level {
       for f in children(ctx, folder, id, before, MOST)? {
-        if (f.mime == FOLDER) {
+        if f.mime == FOLDER {
           next = next.append((f.id, f.name + "/"));
-        } else if (out.len() < MOST) {
+        } else if out.len() < MOST {
           out = out.append(f);
         }
       }
-      if (out.len() >= MOST) {
+      if out.len() >= MOST {
         return Some(out);
       }
     }

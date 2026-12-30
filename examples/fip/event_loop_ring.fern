@@ -18,7 +18,7 @@ pub struct State {
 }
 
 pub function new_state(entries: i32, capacity: i32): Option[State] {
-  if (entries < 1 || entries > 256 || capacity < 1 || capacity > 4096) {
+  if entries < 1 || entries > 256 || capacity < 1 || capacity > 4096 {
     return None;
   }
   let empty = Event { kind: 0i64, id: 0i64, value: 0i64 };
@@ -50,7 +50,7 @@ fip function output_queue(s: State): bounded_ring.Ring[i64] {
 }
 
 pub fip function enqueue(own s: State, event: Event): State {
-  if (s.input.count == bounded_ring.capacity(s.input)) {
+  if s.input.count == bounded_ring.capacity(s.input) {
     return State { ...s, dropped: s.dropped + 1i64 };
   }
   let q = input_queue(s);
@@ -60,7 +60,7 @@ pub fip function enqueue(own s: State, event: Event): State {
 }
 
 fip function respond(own s: State, value: i64): State {
-  if (s.output.count == bounded_ring.capacity(s.output)) {
+  if s.output.count == bounded_ring.capacity(s.output) {
     return State { ...s, dropped: s.dropped + 1i64 };
   }
   let q = output_queue(s);
@@ -71,8 +71,8 @@ fip function respond(own s: State, value: i64): State {
 
 pub fip function lookup(s: State, id: i64): i32 {
   let i = 0;
-  while (i < s.entries) {
-    if (s.table[s.entries * 2 + i] != 0i64 && s.table[i] == id) {
+  while i < s.entries {
+    if s.table[s.entries * 2 + i] != 0i64 && s.table[i] == id {
       return i;
     }
     i += 1;
@@ -81,7 +81,7 @@ pub fip function lookup(s: State, id: i64): i32 {
 }
 
 pub fip function step(own s: State): State {
-  if (s.input.count == 0) {
+  if s.input.count == 0 {
     return s;
   }
   let q = input_queue(s);
@@ -89,17 +89,17 @@ pub fip function step(own s: State): State {
   s = State { ...s, input: s.empty_input };
   q = bounded_ring.drop(q);
   s = State { ...s, input: q };
-  if (event.kind < 1i64 || event.kind > 4i64) {
+  if event.kind < 1i64 || event.kind > 4i64 {
     return s;
   }
   let at = lookup(s, event.id);
-  if (event.kind == 1i64) {
-    if (at < 0) {
+  if event.kind == 1i64 {
+    if at < 0 {
       at = 0;
-      while (at < s.entries && s.table[s.entries * 2 + at] != 0i64) {
+      while at < s.entries && s.table[s.entries * 2 + at] != 0i64 {
         at += 1;
       }
-      if (at == s.entries) {
+      if at == s.entries {
         s = State { ...s, full: s.full + 1i64 };
         return respond(s, 3i64);
       }
@@ -109,19 +109,19 @@ pub fip function step(own s: State): State {
     }
     s = State { ...s, table: s.table.with(s.entries + at, event.value) };
   } else {
-    if (at < 0) {
+    if at < 0 {
       s = State { ...s, missing: s.missing + 1i64 };
       return respond(s, 2i64);
     }
-    if (event.kind == 2i64) {
+    if event.kind == 2i64 {
       s = State { ...s, table: s.table.with(s.entries + at, s.table[s.entries + at] + event.value) };
-    } else if (event.kind == 4i64) {
+    } else if event.kind == 4i64 {
       s = State { ...s, table: s.table.with(s.entries * 2 + at, 0i64) };
       s = State { ...s, live: s.live - 1 };
     }
   }
   s = State { ...s, ok: s.ok + 1i64 };
-  if (event.kind == 3i64) {
+  if event.kind == 3i64 {
     return respond(s, 4i64);
   }
   return respond(s, 1i64);
@@ -130,7 +130,7 @@ pub fip function step(own s: State): State {
 pub fip function drain(own s: State): State {
   let q = output_queue(s);
   s = State { ...s, output: s.empty_output };
-  while (q.count > 0) {
+  while q.count > 0 {
     q = bounded_ring.drop(q);
   }
   return State { ...s, output: q };

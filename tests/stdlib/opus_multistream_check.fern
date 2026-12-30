@@ -9,58 +9,58 @@ function word(bytes: [u8], at: i32): i32 {
 }
 
 function buffer(own samples: f32[], capacity: i32): f32[] {
-  while (samples.len() < capacity) {
+  while samples.len() < capacity {
     samples = samples.append(1.25f32);
   }
   return samples;
 }
 
 function decode(own state: multistream.Decoder, bytes: [u8], action: i32, frames: i32, own output: f32[], reuse: bool): Result[(multistream.Decoder, multistream.Audio), pcm.AudioError] {
-  if (reuse) {
+  if reuse {
     return decode_into(state, bytes, action, frames, output);
   }
-  if (action == 3) {
+  if action == 3 {
     return state.reset().decode_lost(frames);
   }
-  if (action == 1) {
+  if action == 1 {
     return state.decode_lost(frames);
   }
-  if (action == 2) {
+  if action == 2 {
     return state.decode_fec(bytes, frames);
   }
   return state.decode(bytes);
 }
 
 function decode_into(own state: multistream.Decoder, bytes: [u8], action: i32, frames: i32, own output: f32[]): Result[(multistream.Decoder, multistream.Audio), pcm.AudioError] {
-  if (action == 3) {
+  if action == 3 {
     return state.reset().decode_lost_into(frames, output);
   }
-  if (action == 1) {
+  if action == 1 {
     return state.decode_lost_into(frames, output);
   }
-  if (action == 2) {
+  if action == 2 {
     return state.decode_fec_into(bytes, frames, output);
   }
   return state.decode_into(bytes, output);
 }
 
 function compare(actual: multistream.Audio, config: multistream.Config, bytes: [u8], at: i32, frames: i32, reuse: bool): test.TestOutcome {
-  if (actual.channels != config.channels || actual.sample_rate != config.sample_rate) {
+  if actual.channels != config.channels || actual.sample_rate != config.sample_rate {
     return test.fail("decoded channel count or sample rate");
   }
   let count = frames * config.channels;
-  if (actual.frames != frames || actual.samples.len() < count || !reuse && actual.samples.len() != count) {
+  if actual.frames != frames || actual.samples.len() < count || !reuse && actual.samples.len() != count {
     return test.fail("decoded frame count or output length");
   }
   for i in 0..count {
     let expected = f32_from_bits(word(bytes, at + i * 4));
-    if (!expected.is_finite() || !actual.samples[i].is_finite() || (actual.samples[i] - expected).abs() > 0.000001f32) {
+    if !expected.is_finite() || !actual.samples[i].is_finite() || (actual.samples[i] - expected).abs() > 0.000001f32 {
       return test.fail("sample " + i.to_string() + " actual " + actual.samples[i].to_string() + " expected " + expected.to_string());
     }
   }
-  if (reuse) {
+  if reuse {
     for i in actual.samples.len() - 4..actual.samples.len() {
-      if (actual.samples[i] != 1.25f32) {
+      if actual.samples[i] != 1.25f32 {
         return test.fail("output buffer sentinel");
       }
     }
@@ -81,7 +81,7 @@ pub function check_case(bytes: [u8], reuse: bool): test.TestOutcome {
   let config = configuration(bytes);
   let rate = config.sample_rate;
   let channels = config.channels;
-  let state = match (multistream.decoder(config, multistream.default_limits())) { Ok(value) => value, Err(_) => { return test.fail("multistream decoder creation"); } };
+  let state = match multistream.decoder(config, multistream.default_limits()) { Ok(value) => value, Err(_) => { return test.fail("multistream decoder creation"); } };
   let capacity = rate * 120 / 1000 * channels + 4;
   let output = buffer([], capacity);
   let at = 20 + channels;
@@ -91,13 +91,13 @@ pub function check_case(bytes: [u8], reuse: bool): test.TestOutcome {
     let range = word(bytes, at + 8) as u32;
     let size = word(bytes, at + 12);
     at += 16;
-    let (next, actual) = match (decode(state, bytes[at:at + size], action, frames, output, reuse)) { Ok(value) => value, Err(error) => { return test.fail("multistream step " + step.to_string() + ": " + error.to_string()); } };
+    let (next, actual) = match decode(state, bytes[at:at + size], action, frames, output, reuse) { Ok(value) => value, Err(error) => { return test.fail("multistream step " + step.to_string() + ": " + error.to_string()); } };
     state = next;
     at += size;
-    if (state.final_range() != range) {
+    if state.final_range() != range {
       return test.fail("entropy range step " + step.to_string());
     }
-    match (compare(actual, config, bytes, at, frames, reuse)) {
+    match compare(actual, config, bytes, at, frames, reuse) {
       test.Pass => {},
       test.Fail(message) => {
         return test.fail("step " + step.to_string() + ": " + message);

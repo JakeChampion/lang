@@ -65,25 +65,25 @@ function c_advance(extractor: usize): u8;
 function c_seek(extractor: usize, presentation_time_us: i64, mode: i32): i32;
 
 pub function open(fd: i32, offset: i64, length: i64, maximum: i32): Result[Extractor, frame.VideoError] {
-  if (fd < 0 || offset < 0i64 || length <= 0i64) {
+  if fd < 0 || offset < 0i64 || length <= 0i64 {
     return Err(frame.Header);
   }
   let Some(end) = offset +? length else {
     return Err(frame.Limit);
   };
-  if (end < offset || maximum <= 0) {
+  if end < offset || maximum <= 0 {
     return Err(frame.Limit);
   }
   let handle = c_new();
-  if (handle == 0 as usize) {
+  if handle == 0 as usize {
     return Err(frame.Platform);
   }
-  if (c_source(handle, fd, offset, length) != 0) {
+  if c_source(handle, fd, offset, length) != 0 {
     let _ = c_delete(handle);
     return Err(frame.Platform);
   }
   let count = c_count(handle);
-  if (count > 256 as usize) {
+  if count > 256 as usize {
     let _ = c_delete(handle);
     return Err(frame.Limit);
   }
@@ -91,53 +91,53 @@ pub function open(fd: i32, offset: i64, length: i64, maximum: i32): Result[Extra
 }
 
 pub function (extractor: Extractor) close(): Result[(), frame.VideoError] {
-  if (c_delete(extractor.handle) != 0) {
+  if c_delete(extractor.handle) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
 }
 
 pub function (extractor: Extractor) track_format(track: i32): Result[video.CodecFormat, frame.VideoError] {
-  if (track < 0 || track >= extractor.tracks) {
+  if track < 0 || track >= extractor.tracks {
     return Err(frame.Header);
   }
   let format = c_format(extractor.handle, track as usize);
-  if (format == 0 as usize) {
+  if format == 0 as usize {
     return Err(frame.Platform);
   }
   return Ok(video.CodecFormat { handle: format });
 }
 
 pub function (extractor: Extractor) select_track(track: i32): Result[(), frame.VideoError] {
-  if (track < 0 || track >= extractor.tracks) {
+  if track < 0 || track >= extractor.tracks {
     return Err(frame.Header);
   }
-  if (c_select(extractor.handle, track as usize) != 0) {
+  if c_select(extractor.handle, track as usize) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());
 }
 
 pub function (extractor: Extractor) read_into(slot: video.InputBuffer): Result[Option[Sample], frame.VideoError] {
-  if (slot.index < 0 || slot.data == 0 as usize || slot.capacity < 0) {
+  if slot.index < 0 || slot.data == 0 as usize || slot.capacity < 0 {
     return Err(frame.Header);
   }
   let size = c_size(extractor.handle);
-  if (size == -1i64) {
+  if size == -1i64 {
     return Ok(None);
   }
-  if (size < 0i64) {
+  if size < 0i64 {
     return Err(frame.Platform);
   }
-  if (size > extractor.max_packet_bytes as i64) {
+  if size > extractor.max_packet_bytes as i64 {
     return Err(frame.Limit);
   }
-  if (size > slot.capacity as i64) {
+  if size > slot.capacity as i64 {
     return Err(frame.Buffer);
   }
   let sample = sample_header(extractor, size as i32)?;
   let copied = c_read(extractor.handle, slot.data, slot.capacity as usize);
-  if (copied != size) {
+  if copied != size {
     return Err(frame.Platform);
   }
   return Ok(Some(sample));
@@ -145,12 +145,12 @@ pub function (extractor: Extractor) read_into(slot: video.InputBuffer): Result[O
 
 function sample_header(extractor: Extractor, size: i32): Result[Sample, frame.VideoError] {
   let flags = c_flags(extractor.handle);
-  if ((flags & 4294967294u32) != 0u32) {
+  if (flags & 4294967294u32) != 0u32 {
     return Err(frame.Unsupported);
   }
   let pts = c_time(extractor.handle);
   let track = c_track(extractor.handle);
-  if (pts < 0i64 || track < 0 || track >= extractor.tracks || size == 0) {
+  if pts < 0i64 || track < 0 || track >= extractor.tracks || size == 0 {
     return Err(frame.Header);
   }
   return Ok(Sample { size: size, presentation_time_us: pts, flags: flags, track: track });
@@ -161,11 +161,11 @@ pub function (extractor: Extractor) advance(): bool {
 }
 
 pub function (extractor: Extractor) seek(presentation_time_us: i64, mode: Seek): Result[(), frame.VideoError] {
-  if (presentation_time_us < 0i64) {
+  if presentation_time_us < 0i64 {
     return Err(frame.Header);
   }
-  let value = match (mode) { PreviousSync => 0, NextSync => 1, ClosestSync => 2 };
-  if (c_seek(extractor.handle, presentation_time_us, value) != 0) {
+  let value = match mode { PreviousSync => 0, NextSync => 1, ClosestSync => 2 };
+  if c_seek(extractor.handle, presentation_time_us, value) != 0 {
     return Err(frame.Platform);
   }
   return Ok(());

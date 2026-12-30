@@ -58,10 +58,10 @@ pub struct View { page: i32, top: i32, rows: string[], details: string[], values
 // The colours of the four shades of the palette `palette`, from the
 // lightest.
 pub function shades(palette: i32): i32[] {
-  if (palette == 1) {
+  if palette == 1 {
     return [draw.rgb(224, 248, 208), draw.rgb(136, 192, 112), draw.rgb(52, 104, 86), draw.rgb(8, 24, 32)];
   }
-  if (palette == 2) {
+  if palette == 2 {
     return [draw.rgb(248, 232, 200), draw.rgb(208, 168, 112), draw.rgb(128, 88, 56), draw.rgb(40, 24, 16)];
   }
   return [draw.rgb(255, 255, 255), draw.rgb(170, 170, 170), draw.rgb(85, 85, 85), draw.rgb(0, 0, 0)];
@@ -75,7 +75,7 @@ function wide(part: i32): i32 {
 // The colour on the screen of the pixel `pixel` of the machine: one of the
 // shades `colors`, or the colour of a pixel of the colour model.
 pub function shown(colors: [i32], pixel: i32): i32 {
-  if ((pixel & console.COLOR_PIXEL) == 0) {
+  if (pixel & console.COLOR_PIXEL) == 0 {
     return colors[pixel & 3];
   }
   return draw.rgb(wide(pixel), wide(pixel >> 5), wide(pixel >> 10));
@@ -84,7 +84,7 @@ pub function shown(colors: [i32], pixel: i32): i32 {
 // Draws the last whole picture of the machine `m` on the display.
 function screen(f: draw.Frame, l: panel.Layout, m: console.Console, palette: i32): () {
   let r = l.lcd;
-  if (r.x < 0 || r.y < 0 || r.x + r.w > f.width || r.y + r.h > f.height) {
+  if r.x < 0 || r.y < 0 || r.x + r.w > f.width || r.y + r.h > f.height {
     return;
   }
   let colors = shades(palette);
@@ -107,25 +107,25 @@ function screen(f: draw.Frame, l: panel.Layout, m: console.Console, palette: i32
 // A round button with its letter. A button that is down is white.
 function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down: bool): () {
   let edge = arcade.at_least(r / 12, 1);
-  f.disc(x, y, r, if (down) { look.ink() } else { look.surface() });
+  f.disc(x, y, r, if down { look.ink() } else { look.surface() });
   f.ring(x, y, r, edge, look.outline());
   let pitch = arcade.at_least(r / 8, 1);
-  matrix.text(f, x - matrix.width(label, pitch) / 2, y - matrix.height(pitch) / 2, label, pitch, if (down) { look.bg() } else { look.ink() });
+  matrix.text(f, x - matrix.width(label, pitch) / 2, y - matrix.height(pitch) / 2, label, pitch, if down { look.bg() } else { look.ink() });
 }
 
 // One arm of the pad, from the middle to (`dx`, `dy`) times its radius.
 function arm(f: draw.Frame, l: panel.Layout, dx: i32, dy: i32, down: bool): () {
   let wide = l.pad_r * 36 / 100;
   let long = l.pad_r * 62 / 100;
-  let x = l.pad_x + dx * (l.pad_r * 58 / 100) - (if (dx == 0) { wide } else { long }) / 2;
-  let y = l.pad_y + dy * (l.pad_r * 58 / 100) - (if (dy == 0) { wide } else { long }) / 2;
-  f.round_rect(x, y, if (dx == 0) { wide } else { long }, if (dy == 0) { wide } else { long }, wide / 4, if (down) { look.ink() } else { look.outline() });
+  let x = l.pad_x + dx * (l.pad_r * 58 / 100) - (if dx == 0 { wide } else { long }) / 2;
+  let y = l.pad_y + dy * (l.pad_r * 58 / 100) - (if dy == 0 { wide } else { long }) / 2;
+  f.round_rect(x, y, if dx == 0 { wide } else { long }, if dy == 0 { wide } else { long }, wide / 4, if down { look.ink() } else { look.outline() });
 }
 
 // A button with the form of a pill and the text `label`. A button that
 // is down is white.
 function pill_button(f: draw.Frame, r: look.Rect, label: string, down: bool): () {
-  if (down) {
+  if down {
     look.pill(f, r, label, look.ink(), look.bg());
   } else {
     look.outlined(f, r, label, look.muted());
@@ -142,13 +142,13 @@ function controls(f: draw.Frame, l: panel.Layout, keys: i32): () {
   arm(f, l, 0, 1, (keys & console.DOWN) != 0);
   round_button(f, l.a_x, l.a_y, l.btn_r, "A", (keys & console.A) != 0);
   round_button(f, l.b_x, l.b_y, l.btn_r, "B", (keys & console.B) != 0);
-  if (l.four) {
+  if l.four {
     round_button(f, l.x_x, l.x_y, l.btn_r, "X", (keys & console.X) != 0);
     round_button(f, l.y_x, l.y_y, l.btn_r, "Y", (keys & console.Y) != 0);
   }
   pill_button(f, l.select, "SELECT", (keys & console.SELECT) != 0);
   pill_button(f, l.start, "START", (keys & console.START) != 0);
-  if (l.shoulders) {
+  if l.shoulders {
     pill_button(f, l.left, "L", (keys & console.L) != 0);
     pill_button(f, l.right, "R", (keys & console.R) != 0);
   }
@@ -187,7 +187,7 @@ pub struct ListBox { x: i32, y: i32, w: i32, end: i32 }
 
 pub function list_box(w: i32, h: i32, top: i32): ListBox {
   let edge = arcade.dp(w, h, 14);
-  if (w > h) {
+  if w > h {
     return ListBox { x: edge, y: top + edge, w: main_button(w, h).x - 2 * edge, end: h - edge };
   }
   let lw = arcade.dp(w, h, 356);
@@ -197,7 +197,7 @@ pub function list_box(w: i32, h: i32, top: i32): ListBox {
 // The large button of a page.
 pub function main_button(w: i32, h: i32): look.Rect {
   let r = arcade.button(w, h);
-  if (w <= h) {
+  if w <= h {
     return r;
   }
   let edge = arcade.dp(w, h, 14);
@@ -208,7 +208,7 @@ pub function main_button(w: i32, h: i32): look.Rect {
 pub function row_rect(w: i32, h: i32, top: i32, scroll: i32, k: i32): look.Rect {
   let box = list_box(w, h, top);
   let most = arcade.dp(w, h, 480);
-  let rw = if (w <= h) { arcade.dp(w, h, 320) } else if (box.w > most) { most } else { box.w };
+  let rw = if w <= h { arcade.dp(w, h, 320) } else if box.w > most { most } else { box.w };
   return look.Rect { x: box.x + (box.w - rw) / 2, y: box.y + k * row_pitch(w, h) - scroll, w: rw, h: arcade.dp(w, h, 52) };
 }
 
@@ -221,11 +221,11 @@ pub function max_scroll(w: i32, h: i32, top: i32, rows: i32): i32 {
 // The row of the list at (`x`, `y`), or -1.
 pub function row_at(w: i32, h: i32, top: i32, scroll: i32, rows: i32, x: f32, y: f32): i32 {
   let box = list_box(w, h, top);
-  if (y < box.y as f32 || y >= box.end as f32) {
+  if y < box.y as f32 || y >= box.end as f32 {
     return -1;
   }
   for k in 0..rows {
-    if (look.contains(row_rect(w, h, top, scroll, k), x, y)) {
+    if look.contains(row_rect(w, h, top, scroll, k), x, y) {
       return k;
     }
   }
@@ -241,7 +241,7 @@ pub function cross_rect(r: look.Rect): look.Rect {
 // or above it in a wide window.
 pub function settings_button(w: i32, h: i32): look.Rect {
   let r = arcade.settings_button(w, h);
-  if (w > h) {
+  if w > h {
     let b = main_button(w, h);
     return look.Rect { ...r, x: b.x + (b.w - r.w) / 2, y: b.y - r.h - arcade.dp(w, h, 14) };
   }
@@ -250,7 +250,7 @@ pub function settings_button(w: i32, h: i32): look.Rect {
 
 pub function free_button(w: i32, h: i32): look.Rect {
   let r = settings_button(w, h);
-  if (w > h) {
+  if w > h {
     return look.Rect { ...r, y: r.y - r.h - arcade.dp(w, h, 12) };
   }
   return look.Rect { ...r, x: r.x - r.w - arcade.dp(w, h, 16) };
@@ -258,14 +258,14 @@ pub function free_button(w: i32, h: i32): look.Rect {
 
 // The one small button of a page.
 pub function small_button(w: i32, h: i32): look.Rect {
-  return if (w > h) { settings_button(w, h) } else { arcade.settings_button(w, h) };
+  return if w > h { settings_button(w, h) } else { arcade.settings_button(w, h) };
 }
 
 // The name of a page: at its top, or at the top of the right column.
 function heading(f: draw.Frame, top: i32, name: string): () {
   let w = f.width;
   let h = f.height;
-  if (w <= h) {
+  if w <= h {
     let below = arcade.heading(f, top, name);
     return;
   }
@@ -279,13 +279,13 @@ function heading(f: draw.Frame, top: i32, name: string): () {
 
 // The line `text` of a page: below the list, or in the right column.
 function noted(f: draw.Frame, v: View, text: string): () {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return;
   }
   let w = f.width;
   let h = f.height;
   let tiny = arcade.at_least(arcade.dp(w, h, 2), 1);
-  if (w > h) {
+  if w > h {
     let b = main_button(w, h);
     arcade.centred(f, b.x + b.w / 2, free_button(w, h).y - arcade.dp(w, h, 28), text, matrix.fit_pitch(text, b.w, tiny), look.ink());
     return;
@@ -301,7 +301,7 @@ function row_card(f: draw.Frame, r: look.Rect, room: i32, edge: i32, text: strin
   let side = arcade.dp(w, h, 20);
   let pitch = matrix.fit_pitch(text, room, arcade.at_least(arcade.dp(w, h, 3), 1));
   look.card(f, r, edge);
-  if (detail.len() == 0) {
+  if detail.len() == 0 {
     matrix.text(f, r.x + side, r.y + (r.h - matrix.height(pitch)) / 2, text, pitch, look.ink());
     return;
   }
@@ -322,15 +322,15 @@ function value_rect(w: i32, h: i32, r: look.Rect): look.Rect {
 // The row `k` of the list at `r`, with its cross or its setting.
 function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): () {
   let side = arcade.dp(f.width, f.height, 20);
-  let edge = if (k == v.doomed) { look.red() } else { look.outline() };
-  let detail = if (k < v.details.len()) { v.details[k] } else { "" };
-  let value = if (k < v.values.len()) { v.values[k] } else { "" };
-  if (k < v.crossed) {
+  let edge = if k == v.doomed { look.red() } else { look.outline() };
+  let detail = if k < v.details.len() { v.details[k] } else { "" };
+  let value = if k < v.values.len() { v.values[k] } else { "" };
+  if k < v.crossed {
     let b = value_rect(f.width, f.height, r);
-    row_card(f, r, if (value.len() > 0) { b.x - r.x - 2 * side } else { r.w - 2 * side }, edge, v.rows[k], detail);
-    if (value == "OFF") {
+    row_card(f, r, if value.len() > 0 { b.x - r.x - 2 * side } else { r.w - 2 * side }, edge, v.rows[k], detail);
+    if value == "OFF" {
       look.pill(f, b, value, look.outline(), look.muted());
-    } else if (value.len() > 0) {
+    } else if value.len() > 0 {
       look.pill(f, b, value, look.ink(), look.bg());
     }
     return;
@@ -349,7 +349,7 @@ function list(f: draw.Frame, v: View, name: string): () {
   let box = list_box(w, h, v.top);
   for k in 0..v.rows.len() {
     let r = row_rect(w, h, v.top, v.scroll, k);
-    if (r.y >= box.y && r.y + r.h <= box.end) {
+    if r.y >= box.y && r.y + r.h <= box.end {
       list_row(f, v, k, r);
     }
   }
@@ -375,7 +375,7 @@ function free_games(f: draw.Frame, v: View): () {
   list(f, v, FREE_NAME);
   let b = main_button(w, h);
   look.pill(f, b, "BACK", look.ink(), look.bg());
-  if (h > w) {
+  if h > w {
     arcade.centred(f, w / 2, b.y + b.h + arcade.dp(w, h, 22), "FROM HOMEBREW HUB: HH.GBDEV.IO", arcade.at_least(arcade.dp(w, h, 2), 1), look.muted());
   }
 }
@@ -389,11 +389,11 @@ function settings(f: draw.Frame, v: View): () {
 // The rectangle of the slot `k`. The slots have two columns, or three in a
 // wide window.
 pub function slot_rect(w: i32, h: i32, top: i32, k: i32): look.Rect {
-  let columns = if (w > h) { 3 } else { 2 };
+  let columns = if w > h { 3 } else { 2 };
   let lines = slots.COUNT / columns;
   let box = list_box(w, h, top);
   let gap = arcade.dp(w, h, 12);
-  let cw = if (w > h) { (box.w - 2 * gap) / 3 } else { arcade.dp(w, h, 172) };
+  let cw = if w > h { (box.w - 2 * gap) / 3 } else { arcade.dp(w, h, 172) };
   let ch = (box.end - box.y) / lines - gap;
   let left = box.x + (box.w - columns * cw - (columns - 1) * gap) / 2;
   return look.Rect { x: left + k % columns * (cw + gap), y: box.y + k / columns * (ch + gap), w: cw, h: ch };
@@ -402,7 +402,7 @@ pub function slot_rect(w: i32, h: i32, top: i32, k: i32): look.Rect {
 // The slot at (`x`, `y`), or -1.
 pub function slot_at(w: i32, h: i32, top: i32, x: f32, y: f32): i32 {
   for k in 0..slots.COUNT {
-    if (look.contains(slot_rect(w, h, top, k), x, y)) {
+    if look.contains(slot_rect(w, h, top, k), x, y) {
       return k;
     }
   }
@@ -414,7 +414,7 @@ pub function slot_at(w: i32, h: i32, top: i32, x: f32, y: f32): i32 {
 function slot_picture(f: draw.Frame, r: look.Rect, s: slots.Slot, colors: [i32]): () {
   let w = r.w;
   let h = w * s.h / s.w;
-  if (h > r.h) {
+  if h > r.h {
     h = r.h;
     w = h * s.w / s.h;
   }
@@ -439,15 +439,15 @@ function slot_page(f: draw.Frame, v: View, name: string): () {
   for k in 0..v.slots.len() {
     let r = slot_rect(w, h, v.top, k);
     let line = r.y + r.h - pad - matrix.height(tiny);
-    look.card(f, r, if (k == v.doomed) { look.red() } else { look.outline() });
-    arcade.centred(f, r.x + r.w / 2, line, v.ages[k], matrix.fit_pitch(v.ages[k], r.w - 2 * pad, tiny), if (v.slots[k].full) { look.ink() } else { look.muted() });
+    look.card(f, r, if k == v.doomed { look.red() } else { look.outline() });
+    arcade.centred(f, r.x + r.w / 2, line, v.ages[k], matrix.fit_pitch(v.ages[k], r.w - 2 * pad, tiny), if v.slots[k].full { look.ink() } else { look.muted() });
     let room = look.Rect { x: r.x + pad, y: r.y + pad, w: r.w - 2 * pad, h: line - r.y - 2 * pad };
-    if (v.slots[k].w > 0 && room.w > 0 && room.h > 0) {
+    if v.slots[k].w > 0 && room.w > 0 && room.h > 0 {
       slot_picture(f, room, v.slots[k], colors);
     }
   }
   look.pill(f, main_button(w, h), "BACK", look.ink(), look.bg());
-  if (v.page == LOADS) {
+  if v.page == LOADS {
     look.outlined(f, small_button(w, h), "START AGAIN", look.muted());
   }
 }
@@ -476,13 +476,13 @@ pub function place_rect(l: panel.Layout, button: i32): look.Rect {
   let k = button - 1;
   let w = l.lcd.w * 40 / 100;
   let h = l.lcd.h * 16 / 100;
-  return look.Rect { x: l.lcd.x + l.lcd.w * (if (k % 2 == 0) { 7 } else { 53 }) / 100, y: l.lcd.y + l.lcd.h * (if (k < 2) { 50 } else { 74 }) / 100, w: w, h: h };
+  return look.Rect { x: l.lcd.x + l.lcd.w * (if k % 2 == 0 { 7 } else { 53 }) / 100, y: l.lcd.y + l.lcd.h * (if k < 2 { 50 } else { 74 }) / 100, w: w, h: h };
 }
 
 // The button of the page of the places at (`x`, `y`), or 0.
 pub function place_button(l: panel.Layout, x: f32, y: f32): i32 {
   for button in SMALLER..DONE + 1 {
-    if (look.contains(place_rect(l, button), x, y)) {
+    if look.contains(place_rect(l, button), x, y) {
       return button;
     }
   }
@@ -498,19 +498,19 @@ function places(f: draw.Frame, v: View): () {
   let tiny = arcade.at_least(arcade.dp(w, h, 2), 1);
   let middle = l.lcd.x + l.lcd.w / 2;
   look.card(f, l.lcd, look.outline());
-  let lines = ["DRAG THE BUTTONS", if (v.group < 0) { "TAP ONE TO SIZE IT" } else { panel.NAMES[v.group] + ": " + v.tweaks[v.group].size.to_string() + "%" }];
+  let lines = ["DRAG THE BUTTONS", if v.group < 0 { "TAP ONE TO SIZE IT" } else { panel.NAMES[v.group] + ": " + v.tweaks[v.group].size.to_string() + "%" }];
   for k in 0..2 {
     arcade.centred(f, middle, l.lcd.y + l.lcd.h * (14 + 16 * k) / 100, lines[k], matrix.fit_pitch(lines[k], l.lcd.w * 88 / 100, tiny), look.ink());
   }
   for button in SMALLER..DONE + 1 {
     let r = place_rect(l, button);
-    if (button == DONE) {
+    if button == DONE {
       look.pill(f, r, PLACE_NAMES[button - 1], look.ink(), look.bg());
     } else {
-      look.outlined(f, r, PLACE_NAMES[button - 1], if (v.group < 0 && button != RESET) { look.outline() } else { look.muted() });
+      look.outlined(f, r, PLACE_NAMES[button - 1], if v.group < 0 && button != RESET { look.outline() } else { look.muted() });
     }
   }
-  if (v.group >= 0) {
+  if v.group >= 0 {
     look.outlined(f, panel.grown(panel.group_rect(l, v.group), arcade.dp(w, h, 6)), "", look.red());
   }
   controls(f, l, v.keys);
@@ -519,19 +519,19 @@ function places(f: draw.Frame, v: View): () {
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
-  if (v.page == PLAY) {
+  if v.page == PLAY {
     play(f, v);
-  } else if (v.page == SETTINGS) {
+  } else if v.page == SETTINGS {
     settings(f, v);
-  } else if (v.page == FREE) {
+  } else if v.page == FREE {
     free_games(f, v);
-  } else if (v.page == PLACES) {
+  } else if v.page == PLACES {
     places(f, v);
-  } else if (v.page == KEYS) {
+  } else if v.page == KEYS {
     key_page(f, v);
-  } else if (v.page == SAVES) {
+  } else if v.page == SAVES {
     slot_page(f, v, "SAVE");
-  } else if (v.page == LOADS) {
+  } else if v.page == LOADS {
     slot_page(f, v, "LOAD");
   } else {
     library(f, v);

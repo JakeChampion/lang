@@ -41,13 +41,13 @@ function flag(g: block.Block, bit: i32): bool {
 
 function set_flag(g: block.Block, bit: i32, on: bool): () {
   let p = reg(g, state.P) & ~bit;
-  block.set(g, state.P, if (on) { p | bit } else { p });
+  block.set(g, state.P, if on { p | bit } else { p });
 }
 
 // The flags ZERO and NEGATIVE of the byte `v`.
 function tested(g: block.Block, v: i32): () {
   let p = reg(g, state.P) & ~(ZERO | NEGATIVE) | v & NEGATIVE;
-  block.set(g, state.P, if (v == 0) { p | ZERO } else { p });
+  block.set(g, state.P, if v == 0 { p | ZERO } else { p });
 }
 
 // Puts `v` in the register `word` and sets the flags.
@@ -79,7 +79,7 @@ function idle(g: block.Block): () {
 function indexed(g: block.Block, base: i32, index: i32, always: bool): i32 {
   let sum = base + index & 0xFFFF;
   let near = base & 0xFF00 | sum & 0xFF;
-  if (always || near != sum) {
+  if always || near != sum {
     let unused = bus.read(g, near);
   }
   return sum;
@@ -95,7 +95,7 @@ function pointer(g: block.Block, at: i32): i32 {
 // 5 and 7. `always` tells that the instruction writes.
 function address(g: block.Block, b: i32, index: i32, always: bool): i32 {
   let first = fetch(g);
-  match (b) {
+  match b {
     0 => {
       let unused = bus.read(g, first);
       return pointer(g, first + reg(g, state.X) & 255);
@@ -137,7 +137,7 @@ function compare(g: block.Block, r: i32, v: i32): () {
 
 // The operation `a` of the accumulator with the byte `v`.
 function combine(g: block.Block, a: i32, v: i32): () {
-  match (a) {
+  match a {
     0 => {
       loaded(g, state.A, reg(g, state.A) | v);
     },
@@ -164,12 +164,12 @@ function combine(g: block.Block, a: i32, v: i32): () {
 
 // The shift or the count `a` of the byte `v`. The shifts set the carry.
 function changed(g: block.Block, a: i32, v: i32): i32 {
-  if (a >= 6) {
-    return v + (if (a == 6) { 255 } else { 1 }) & 255;
+  if a >= 6 {
+    return v + (if a == 6 { 255 } else { 1 }) & 255;
   }
   let carry = reg(g, state.P) & CARRY;
-  let in_bit = if ((a & 1) != 0) { carry } else { 0 };
-  if (a < 2) {
+  let in_bit = if (a & 1) != 0 { carry } else { 0 };
+  if a < 2 {
     set_flag(g, CARRY, (v & 0x80) != 0);
     return v << 1 & 255 | in_bit;
   }
@@ -179,15 +179,15 @@ function changed(g: block.Block, a: i32, v: i32): i32 {
 
 // The instructions with c = 1: the accumulator and one byte.
 function accumulator(g: block.Block, a: i32, b: i32): () {
-  if (b == 2) {
+  if b == 2 {
     let v = fetch(g);
-    if (a != 4) {
+    if a != 4 {
       combine(g, a, v);
     }
     return;
   }
   let at = address(g, b, reg(g, state.X), a == 4);
-  if (a == 4) {
+  if a == 4 {
     bus.write(g, at, reg(g, state.A));
   } else {
     combine(g, a, bus.read(g, at));
@@ -212,43 +212,43 @@ function torn(g: block.Block, index: i32, v: i32): () {
   let at = indexed(g, base, index, true);
   let out = v & (base >> 8) + 1;
   let crossed = (base & 0xFF00) != (at & 0xFF00);
-  bus.write(g, if (crossed) { at & 0xFF | out << 8 } else { at }, out);
+  bus.write(g, if crossed { at & 0xFF | out << 8 } else { at }, out);
 }
 
 // The instructions with c = 2 of one byte: the shifts of the accumulator,
 // and the moves between the registers.
 function moves(g: block.Block, a: i32, b: i32): () {
   idle(g);
-  if (b == 6) {
-    if (a == 4) {
+  if b == 6 {
+    if a == 4 {
       block.set(g, state.S, reg(g, state.X));
-    } else if (a == 5) {
+    } else if a == 5 {
       loaded(g, state.X, reg(g, state.S));
     }
     return;
   }
-  if (a < 4) {
+  if a < 4 {
     loaded(g, state.A, changed(g, a, reg(g, state.A)));
-  } else if (a == 4) {
+  } else if a == 4 {
     loaded(g, state.A, reg(g, state.X));
-  } else if (a == 5) {
+  } else if a == 5 {
     loaded(g, state.X, reg(g, state.A));
-  } else if (a == 6) {
+  } else if a == 6 {
     loaded(g, state.X, reg(g, state.X) - 1);
   }
 }
 
 // The instructions with c = 2 that read or write memory.
 function memory(g: block.Block, a: i32, b: i32): () {
-  if (a == 4 && b == 7) {
+  if a == 4 && b == 7 {
     torn(g, reg(g, state.Y), reg(g, state.X));
     return;
   }
-  let index = if (a == 4 || a == 5) { reg(g, state.Y) } else { reg(g, state.X) };
+  let index = if a == 4 || a == 5 { reg(g, state.Y) } else { reg(g, state.X) };
   let at = address(g, b, index, a != 5);
-  if (a == 4) {
+  if a == 4 {
     bus.write(g, at, reg(g, state.X));
-  } else if (a == 5) {
+  } else if a == 5 {
     loaded(g, state.X, bus.read(g, at));
   } else {
     tested(g, modified(g, a, at));
@@ -257,13 +257,13 @@ function memory(g: block.Block, a: i32, b: i32): () {
 
 // The instructions with c = 2.
 function shifts(g: block.Block, a: i32, b: i32): () {
-  if (b == 2 || b == 6) {
+  if b == 2 || b == 6 {
     moves(g, a, b);
-  } else if (b == 4 || b == 0 && a < 4) {
+  } else if b == 4 || b == 0 && a < 4 {
     block.set(g, state.JAMMED, 1);
-  } else if (b == 0) {
+  } else if b == 0 {
     let v = fetch(g);
-    if (a == 5) {
+    if a == 5 {
       loaded(g, state.X, v);
     }
   } else {
@@ -276,7 +276,7 @@ function shifts(g: block.Block, a: i32, b: i32): () {
 function odd_constant(g: block.Block, a: i32): () {
   let v = fetch(g);
   let x = reg(g, state.X);
-  match (a) {
+  match a {
     2 => {
       loaded(g, state.A, changed(g, 2, reg(g, state.A) & v));
     },
@@ -312,27 +312,27 @@ function odd_constant(g: block.Block, a: i32): () {
 // `torn`.
 function odd_store(g: block.Block, b: i32): () {
   let both = reg(g, state.A) & reg(g, state.X);
-  if (b == 6) {
+  if b == 6 {
     block.set(g, state.S, both);
   }
-  if (b == 6 || b == 7) {
+  if b == 6 || b == 7 {
     torn(g, reg(g, state.Y), both);
     return;
   }
   let at = address(g, b, reg(g, state.Y), true);
-  bus.write(g, at, if (b == 4) { both & (at >> 8) + 1 } else { both });
+  bus.write(g, at, if b == 4 { both & (at >> 8) + 1 } else { both });
 }
 
 // The instructions with c = 3: two operations of the other instructions
 // in one.
 function odd(g: block.Block, a: i32, b: i32): () {
-  if (b == 2) {
+  if b == 2 {
     odd_constant(g, a);
-  } else if (a == 4) {
+  } else if a == 4 {
     odd_store(g, b);
-  } else if (a == 5) {
+  } else if a == 5 {
     let v = bus.read(g, address(g, b, reg(g, state.Y), false));
-    if (b == 6) {
+    if b == 6 {
       v &= reg(g, state.S);
       block.set(g, state.S, v);
     }
@@ -346,13 +346,13 @@ function odd(g: block.Block, a: i32, b: i32): () {
 function branch(g: block.Block, a: i32): () {
   let by = fetch(g);
   let bits = [NEGATIVE, OVERFLOW, CARRY, ZERO];
-  if (flag(g, bits[a >> 1]) != ((a & 1) != 0)) {
+  if flag(g, bits[a >> 1]) != ((a & 1) != 0) {
     return;
   }
   idle(g);
   let pc = reg(g, state.PC);
-  let to = pc + (if (by > 127) { by - 256 } else { by }) & 0xFFFF;
-  if ((to & 0xFF00) != (pc & 0xFF00)) {
+  let to = pc + (if by > 127 { by - 256 } else { by }) & 0xFFFF;
+  if (to & 0xFF00) != (pc & 0xFF00) {
     let unused = bus.read(g, pc & 0xFF00 | to & 0xFF);
   }
   block.set(g, state.PC, to);
@@ -364,9 +364,9 @@ function enter(g: block.Block, flags: i32): () {
   let pc = reg(g, state.PC);
   push(g, pc >> 8);
   push(g, pc & 255);
-  let from = if (reg(g, state.NMI) != 0) { 0xFFFA } else { 0xFFFE };
+  let from = if reg(g, state.NMI) != 0 { 0xFFFA } else { 0xFFFE };
   push(g, flags);
-  if (from == 0xFFFA) {
+  if from == 0xFFFA {
     block.set(g, state.NMI, 0);
   }
   set_flag(g, NO_IRQ, true);
@@ -390,18 +390,18 @@ function returned(g: block.Block): () {
 
 // BRK, JSR, RTI and RTS.
 function calls(g: block.Block, a: i32): () {
-  if (a == 1) {
+  if a == 1 {
     call(g);
     return;
   }
   let unused = bus.read(g, reg(g, state.PC));
-  if (a == 0) {
+  if a == 0 {
     block.set(g, state.PC, reg(g, state.PC) + 1 & 0xFFFF);
     enter(g, reg(g, state.P) | 0x30);
     return;
   }
   let stack = bus.read(g, 0x100 | reg(g, state.S));
-  if (a == 2) {
+  if a == 2 {
     block.set(g, state.P, pop(g) & 0xCF);
     returned(g);
   } else {
@@ -414,10 +414,10 @@ function calls(g: block.Block, a: i32): () {
 // The instructions of one byte with c = 0 and b = 2.
 function stack_moves(g: block.Block, a: i32): () {
   idle(g);
-  if (a == 1 || a == 3) {
+  if a == 1 || a == 3 {
     let unused = bus.read(g, 0x100 | reg(g, state.S));
   }
-  match (a) {
+  match a {
     0 => {
       push(g, reg(g, state.P) | 0x30);
     },
@@ -448,7 +448,7 @@ function stack_moves(g: block.Block, a: i32): () {
 // The instructions of one byte that set or clear a flag, and TYA.
 function flags(g: block.Block, a: i32): () {
   idle(g);
-  if (a == 4) {
+  if a == 4 {
     loaded(g, state.A, reg(g, state.Y));
     return;
   }
@@ -458,13 +458,13 @@ function flags(g: block.Block, a: i32): () {
 
 // The operation `a` of the register Y, X or BIT with the byte `v`.
 function against(g: block.Block, a: i32, v: i32): () {
-  if (a == 5) {
+  if a == 5 {
     loaded(g, state.Y, v);
-  } else if (a == 6) {
+  } else if a == 6 {
     compare(g, reg(g, state.Y), v);
-  } else if (a == 7) {
+  } else if a == 7 {
     compare(g, reg(g, state.X), v);
-  } else if (a == 1) {
+  } else if a == 1 {
     set_flag(g, ZERO, (v & reg(g, state.A)) == 0);
     set_flag(g, NEGATIVE, (v & 0x80) != 0);
     set_flag(g, OVERFLOW, (v & 0x40) != 0);
@@ -475,7 +475,7 @@ function against(g: block.Block, a: i32, v: i32): () {
 // a page takes its high byte from the start of that page.
 function jump(g: block.Block, far: bool): () {
   let to = fetch16(g);
-  if (far) {
+  if far {
     let low = bus.read(g, to);
     to = bus.read(g, to & 0xFF00 | to + 1 & 0xFF) << 8 | low;
   }
@@ -485,26 +485,26 @@ function jump(g: block.Block, far: bool): () {
 // The instructions with c = 0 that read or write memory. Those with an
 // index only read, with the exception of STY.
 function index_memory(g: block.Block, a: i32, b: i32): () {
-  if (a == 4 && b == 7) {
+  if a == 4 && b == 7 {
     torn(g, reg(g, state.X), reg(g, state.Y));
     return;
   }
   let at = address(g, b, reg(g, state.X), false);
-  if (a == 4) {
+  if a == 4 {
     bus.write(g, at, reg(g, state.Y));
     return;
   }
   let v = bus.read(g, at);
-  if (b < 4 || a == 5) {
+  if b < 4 || a == 5 {
     against(g, a, v);
   }
 }
 
 // The instructions with c = 0.
 function control(g: block.Block, a: i32, b: i32): () {
-  match (b) {
+  match b {
     0 => {
-      if (a < 4) {
+      if a < 4 {
         calls(g, a);
       } else {
         against(g, a, fetch(g));
@@ -520,7 +520,7 @@ function control(g: block.Block, a: i32, b: i32): () {
       flags(g, a);
     },
     _ => {
-      if (b == 3 && (a == 2 || a == 3)) {
+      if b == 3 && (a == 2 || a == 3) {
         jump(g, a == 3);
       } else {
         index_memory(g, a, b);
@@ -531,14 +531,14 @@ function control(g: block.Block, a: i32, b: i32): () {
 
 // Runs one instruction, or starts the program of an interrupt.
 pub function step(g: block.Block): () {
-  if (reg(g, state.SEEN) != 0) {
+  if reg(g, state.SEEN) != 0 {
     idle(g);
     idle(g);
     enter(g, reg(g, state.P) & 0xCF | 0x20);
     block.set(g, state.SEEN, 0);
     return;
   }
-  if (reg(g, state.JAMMED) != 0) {
+  if reg(g, state.JAMMED) != 0 {
     idle(g);
     block.set(g, state.SEEN, 0);
     return;
@@ -546,7 +546,7 @@ pub function step(g: block.Block): () {
   let op = fetch(g);
   let a = op >> 5;
   let b = op >> 2 & 7;
-  match (op & 3) {
+  match op & 3 {
     0 => {
       control(g, a, b);
     },

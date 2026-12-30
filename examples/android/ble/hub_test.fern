@@ -46,7 +46,7 @@ function output_text(effects: hub.Effect[], notices: hub.Notice[]): string {
   for n in notices {
     right = right.append(n.to_string());
   }
-  return (if (left.len() == 0) { "-" } else { left.join(", ") }) + " | " + (if (right.len() == 0) { "-" } else { right.join(", ") });
+  return (if left.len() == 0 { "-" } else { left.join(", ") }) + " | " + (if right.len() == 0 { "-" } else { right.join(", ") });
 }
 
 // The hub after the inputs of `script`, and one line for each step.
@@ -431,7 +431,7 @@ function with_gadget(): hub.Hub {
 }
 
 function held_text(h: hub.Hub, ch: queue.Characteristic): string {
-  return match (h.sensors[0].value_of(ch)) {
+  return match h.sensors[0].value_of(ch) {
     Some(v) => hex.encode(v.value) + f" at {v.at}",
     None => "-",
   };

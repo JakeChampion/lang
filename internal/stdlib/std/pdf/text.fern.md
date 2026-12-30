@@ -159,7 +159,7 @@ function (own m: Marks) with_glyph(start: i32, p: Place, at: f64, extent: f64): 
 
 // `o` at the start of a string at (x, y) of the place `p`.
 function (own o: Out) moved(x: f64, y: f64, p: Place): Out {
-  if (!o.open) {
+  if !o.open {
     return o;
   }
   let vx = x - o.pen.x;
@@ -168,7 +168,7 @@ function (own o: Out) moved(x: f64, y: f64, p: Place): Out {
   let aside = (vx * p.pen.dy - vy * p.pen.dx).abs();
   let along = p.pen.along.max(o.pen.along);
   let turned = o.pen.dx * p.pen.dx + o.pen.dy * p.pen.dy < 0.9;
-  if (turned || aside > LINE * p.pen.across.max(o.pen.across) || ahead < -along) {
+  if turned || aside > LINE * p.pen.across.max(o.pen.across) || ahead < -along {
     let Out { bytes, pen, open, blank, gap, marks } = o;
     return Out { bytes: bytes.append(10u8), pen: pen, open: false, blank: true, gap: false, marks: marks };
   }
@@ -178,16 +178,16 @@ function (own o: Out) moved(x: f64, y: f64, p: Place): Out {
 // `out` and then the UTF-8 bytes of the code point `point`. A surrogate
 // and a number above the last code point give U+FFFD.
 function with_point(own out: u8[], point: i32): u8[] {
-  if (point >= 0xd800 && point < 0xe000 || point > 0x10ffff) {
+  if point >= 0xd800 && point < 0xe000 || point > 0x10ffff {
     return with_point(out, font.UNKNOWN);
   }
-  if (point < 128) {
+  if point < 128 {
     return out.append(point as u8);
   }
-  if (point < 2048) {
+  if point < 2048 {
     return out.append((192 | point >> 6) as u8).append((128 | point & 63) as u8);
   }
-  if (point < 65536) {
+  if point < 65536 {
     return out.append((224 | point >> 12) as u8).append((128 | point >> 6 & 63) as u8).append((128 | point & 63) as u8);
   }
   return out.append((240 | point >> 18 & 7) as u8).append((128 | point >> 12 & 63) as u8).append((128 | point >> 6 & 63) as u8).append((128 | point & 63) as u8);
@@ -200,13 +200,13 @@ function is_blank(point: i32): bool {
 
 // `out` and then the text of the value `value` of a font.
 function with_value(own out: u8[], value: i32, texts: [string]): u8[] {
-  if (value == 0) {
+  if value == 0 {
     return out;
   }
-  if (value < 0) {
+  if value < 0 {
     return out.concat(texts[-value - 1].as_bytes());
   }
-  if (is_blank(value)) {
+  if is_blank(value) {
     return out.append(32u8);
   }
   return with_point(out, value);
@@ -241,33 +241,33 @@ function shown_simple(own o: Out, f: font.Font, t: Style, p: Place, start: f64, 
   for c in b {
     let code = c as i32;
     let value = f.values[code];
-    if (needs_space(gap, blank, false, value)) {
+    if needs_space(gap, blank, false, value) {
       bytes = bytes.append(32u8);
     }
-    if (wanted && value != 0) {
+    if wanted && value != 0 {
       marks = marks.with_glyph(bytes.len(), p, at, f.width(code) * t.size * t.scale);
     }
     bytes = with_value(bytes, value, f.texts);
-    blank = if (value == 0) { blank } else { is_blank(value) };
+    blank = if value == 0 { blank } else { is_blank(value) };
     gap = gap && value == 0;
-    at += (f.width(code) * t.size + t.spacing + (if (code == 32) { t.word } else { 0.0 })) * t.scale;
+    at += (f.width(code) * t.size + t.spacing + (if code == 32 { t.word } else { 0.0 })) * t.scale;
   }
   let end = Pen { ...p.pen, x: p.ox + at * p.ax, y: p.oy + at * p.ay };
-  return (Out { bytes: bytes, pen: if (b.len() > 0) { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at);
+  return (Out { bytes: bytes, pen: if b.len() > 0 { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at);
 }
 
 // The length along the text of the glyph of the code `code` in the
 // composite font `f`, for the cell of the glyph. A glyph of a vertical
 // font is as long as the move of the text after it.
 function extent(f: font.Font, t: Style, code: i64): f64 {
-  return if (f.vertical) { f.tall(code).fall * t.size } else { f.wide(code) * t.size * t.scale };
+  return if f.vertical { f.tall(code).fall * t.size } else { f.wide(code) * t.size * t.scale };
 }
 
 // The advance of the glyph of the code `code` of `n` bytes in the
 // composite font `f`.
 function advance(f: font.Font, t: Style, n: i32, code: i64): f64 {
-  let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
-  if (f.vertical) {
+  let word = if n == 1 && code == 32i64 { t.word } else { 0.0 };
+  if f.vertical {
     return f.tall(code).fall * t.size + t.spacing + word;
   }
   return (f.wide(code) * t.size + t.spacing + word) * t.scale;
@@ -279,25 +279,25 @@ function shown_composite(own o: Out, f: font.Font, t: Style, p: Place, start: f6
   let wanted = marks.wanted;
   let at = start;
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     let n = f.length_at(b, i);
     let code = font.code_of(b[i:i + n]);
     let (value, before) = f.value(n, code);
     let texted = before.len() > 0;
-    if (needs_space(gap, blank, texted, value)) {
+    if needs_space(gap, blank, texted, value) {
       bytes = bytes.append(32u8);
     }
-    if (wanted && (texted || value != 0)) {
+    if wanted && (texted || value != 0) {
       marks = marks.with_glyph(bytes.len(), p, at, extent(f, t, code));
     }
-    bytes = if (texted) { with_point(bytes.concat(before.as_bytes()), value) } else { with_value(bytes, value, f.texts) };
-    blank = if (value == 0) { blank } else { !texted && is_blank(value) };
+    bytes = if texted { with_point(bytes.concat(before.as_bytes()), value) } else { with_value(bytes, value, f.texts) };
+    blank = if value == 0 { blank } else { !texted && is_blank(value) };
     gap = gap && value == 0;
     at += advance(f, t, n, code);
     i += n;
   }
   let end = Pen { ...p.pen, x: p.ox + at * p.ax, y: p.oy + at * p.ay };
-  return (Out { bytes: bytes, pen: if (b.len() > 0) { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at);
+  return (Out { bytes: bytes, pen: if b.len() > 0 { end } else { pen }, open: open || b.len() > 0, blank: blank, gap: gap, marks: marks }, at);
 }
 ```
 
@@ -357,7 +357,7 @@ const NAMED: i32 = 256;
 
 // The operand `k` of `op` as a real number, or 0.
 function operand(op: read.Operation, k: i32): f64 {
-  return if (k < op.operands.len()) { read.real(op.operands[k]) } else { 0.0 };
+  return if k < op.operands.len() { read.real(op.operands[k]) } else { 0.0 };
 }
 
 // The scope of the resources `resources`, and the cost of the read.
@@ -381,9 +381,9 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   let value = read.get(r.scope.fonts, name);
   let number = number_of(value);
   let search = read.entry_count(r.scope.fonts) + r.known.numbers.len() as i64;
-  if (number >= 0) {
+  if number >= 0 {
     for k in 0..r.known.numbers.len() {
-      if (r.known.numbers[k] == number) {
+      if r.known.numbers[k] == number {
         return (Run { ...r, budget: r.budget - search }, k);
       }
     }
@@ -401,15 +401,15 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
 function (own r: Run) with_font(d: read.Document, name: string, size: f64): Run {
   let slot = -1;
   for k in 0..r.scope.names.len() {
-    if (r.scope.names[k] == name) {
+    if r.scope.names[k] == name {
       slot = r.scope.slots[k];
     }
   }
-  if (slot < 0) {
+  if slot < 0 {
     let (next, found) = r.loaded(d, name);
     r = next;
     slot = found;
-    if (r.scope.names.len() < NAMED) {
+    if r.scope.names.len() < NAMED {
       r = Run { ...r, scope: Scope { ...r.scope, names: r.scope.names.append(name), slots: r.scope.slots.append(slot) } };
     }
   }
@@ -425,22 +425,22 @@ function (own r: Run) with_style(style: Style): Run {
 function (own r: Run) set(d: read.Document, op: read.Operation): Run {
   let t = r.g.style;
   let x = operand(op, 0);
-  if (op.operator == "Tf") {
-    return r.with_font(d, if (op.operands.len() > 0) { read.name_of(op.operands[0]) } else { "" }, operand(op, 1));
+  if op.operator == "Tf" {
+    return r.with_font(d, if op.operands.len() > 0 { read.name_of(op.operands[0]) } else { "" }, operand(op, 1));
   }
-  if (op.operator == "Tc") {
+  if op.operator == "Tc" {
     return r.with_style(Style { ...t, spacing: x });
   }
-  if (op.operator == "Tw") {
+  if op.operator == "Tw" {
     return r.with_style(Style { ...t, word: x });
   }
-  if (op.operator == "Tz") {
+  if op.operator == "Tz" {
     return r.with_style(Style { ...t, scale: x / 100.0 });
   }
-  if (op.operator == "TL") {
+  if op.operator == "TL" {
     return r.with_style(Style { ...t, leading: x });
   }
-  return if (op.operator == "Ts") { r.with_style(Style { ...t, rise: x }) } else { r };
+  return if op.operator == "Ts" { r.with_style(Style { ...t, rise: x }) } else { r };
 }
 
 // `r` with its line moved by (x, y).
@@ -451,19 +451,19 @@ function (own r: Run) lined(x: f64, y: f64): Run {
 
 // `r` after an operator that moves the line.
 function (own r: Run) placed(op: read.Operation): Run {
-  if (op.operator == "Td") {
+  if op.operator == "Td" {
     return r.lined(operand(op, 0), operand(op, 1));
   }
-  if (op.operator == "TD") {
+  if op.operator == "TD" {
     let down = operand(op, 1);
     let style = Style { ...r.g.style, leading: -down };
     return r.with_style(style).lined(operand(op, 0), down);
   }
-  if (op.operator == "T*") {
+  if op.operator == "T*" {
     let down = r.g.style.leading;
     return r.lined(0.0, -down);
   }
-  if (op.operator == "Tm") {
+  if op.operator == "Tm" {
     let m = Matrix { a: operand(op, 0), b: operand(op, 1), c: operand(op, 2), d: operand(op, 3), e: operand(op, 4), f: operand(op, 5) };
     return Run { ...r, text: m, line: m };
   }
@@ -480,10 +480,10 @@ function length(x: f64, y: f64): f64 {
 // of the x axis.
 function pen_at(x: f64, y: f64, vx: f64, vy: f64, along: f64, across: f64): Pen {
   let size = length(vx, vy);
-  if (size == 0.0) {
+  if size == 0.0 {
     return Pen { x: x, y: y, dx: 1.0, dy: 0.0, along: along.abs(), across: across.abs() };
   }
-  let way = if (along < 0.0) { -size } else { size };
+  let way = if along < 0.0 { -size } else { size };
   return Pen { x: x, y: y, dx: vx / way, dy: vy / way, along: along.abs() * size, across: across.abs() };
 }
 
@@ -493,7 +493,7 @@ function (r: Run) place(f: font.Font): Place {
   let m = r.text.then(r.g.matrix);
   let ox = m.e + t.rise * m.c;
   let oy = m.f + t.rise * m.d;
-  if (f.vertical) {
+  if f.vertical {
     let wide = t.size * t.scale;
     return Place { ox: ox, oy: oy, ax: m.c, ay: m.d, pen: pen_at(ox, oy, m.c, m.d, -t.size, wide * length(m.a, m.b)), ux: wide * m.a, uy: wide * m.b, low: -0.5, high: 0.5 };
   }
@@ -503,7 +503,7 @@ function (r: Run) place(f: font.Font): Place {
 // `r` with its text matrix moved along the text by the advance `t`.
 function (own r: Run) advanced(f: font.Font, t: f64): Run {
   let m = r.text;
-  if (f.vertical) {
+  if f.vertical {
     return Run { ...r, text: Matrix { ...m, e: m.e + t * m.c, f: m.f + t * m.d } };
   }
   return Run { ...r, text: Matrix { ...m, e: m.e + t * m.a, f: m.f + t * m.b } };
@@ -519,11 +519,11 @@ function (own r: Run) shown(items: [pdf.Object]): Run {
   let at = 0.0;
   for item in items {
     if let pdf.Text(b) = item {
-      let (next, end) = if (f.composite) { shown_composite(out, f, t, p, at, b) } else { shown_simple(out, f, t, p, at, b) };
+      let (next, end) = if f.composite { shown_composite(out, f, t, p, at, b) } else { shown_simple(out, f, t, p, at, b) };
       out = next;
       at = end;
     } else {
-      at -= read.real(item) * 0.001 * t.size * (if (f.vertical) { 1.0 } else { t.scale });
+      at -= read.real(item) * 0.001 * t.size * (if f.vertical { 1.0 } else { t.scale });
     }
   }
   let after = Run { out: out, g: g, saved: saved, depth: depth, text: text, line: line, known: known, scope: scope, forms: forms, budget: budget };
@@ -533,19 +533,19 @@ function (own r: Run) shown(items: [pdf.Object]): Run {
 // `r` after an operator that shows text.
 function (own r: Run) painted(op: read.Operation): Run {
   let n = op.operands.len();
-  if (n == 0) {
+  if n == 0 {
     return r;
   }
-  if (op.operator == "TJ") {
+  if op.operator == "TJ" {
     if let pdf.List(items) = op.operands[n - 1] {
       return r.shown(items);
     }
     return r;
   }
-  if (op.operator == "Tj") {
+  if op.operator == "Tj" {
     return r.shown([op.operands[n - 1]]);
   }
-  if (op.operator == "\"" && n >= 3) {
+  if op.operator == "\"" && n >= 3 {
     let style = Style { ...r.g.style, word: operand(op, n - 3), spacing: operand(op, n - 2) };
     r = r.with_style(style);
   }
@@ -556,13 +556,13 @@ function (own r: Run) painted(op: read.Operation): Run {
 // `r` after an operator of the text state or of a text object.
 function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (name == "Tj" || name == "TJ" || name == "'" || name == "\"") {
+  if name == "Tj" || name == "TJ" || name == "'" || name == "\"" {
     return r.painted(op);
   }
-  if (name == "Td" || name == "TD" || name == "Tm" || name == "T*") {
+  if name == "Td" || name == "TD" || name == "Tm" || name == "T*" {
     return r.placed(op);
   }
-  if (name == "BT") {
+  if name == "BT" {
     return Run { ...r, text: unit(), line: unit() };
   }
   return r.set(d, op);
@@ -571,7 +571,7 @@ function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
 // The matrix of the six numbers of the array `o`, or the unit matrix.
 function matrix_of(o: pdf.Object): Matrix {
   if let pdf.List(n) = o {
-    if (n.len() == 6) {
+    if n.len() == 6 {
       return Matrix { a: read.real(n[0]), b: read.real(n[1]), c: read.real(n[2]), d: read.real(n[3]), e: read.real(n[4]), f: read.real(n[5]) };
     }
   }
@@ -596,7 +596,7 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
   let Ok(data) = stream else {
     return spent;
   };
-  if (data.codec != "") {
+  if data.codec != "" {
     return spent;
   }
   let (g, text, line, outer) = (spent.g, spent.text, spent.line, spent.scope);
@@ -618,11 +618,11 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
   };
   let (dict, cost) = d.object_with_cost(number);
   let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
-  if (read.name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
+  if read.name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS {
     return spent;
   }
   for inside in spent.forms {
-    if (inside == number) {
+    if inside == number {
       return spent;
     }
   }
@@ -632,24 +632,24 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
   let Run { out, g, saved, depth, text, line, known, scope, forms, budget } = r;
-  let more = if (depth < saved.len()) { saved.with(depth, g) } else { saved.append(g) };
+  let more = if depth < saved.len() { saved.with(depth, g) } else { saved.append(g) };
   return Run { out: out, g: g, saved: more, depth: depth + 1, text: text, line: line, known: known, scope: scope, forms: forms, budget: budget };
 }
 
 // `r` after an operator of the graphics state.
 function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (name == "q" && r.depth < SAVED) {
+  if name == "q" && r.depth < SAVED {
     return r.kept();
   }
-  if (name == "Q" && r.depth > 0) {
+  if name == "Q" && r.depth > 0 {
     return Run { ...r, g: r.saved[r.depth - 1], depth: r.depth - 1 };
   }
-  if (name == "cm") {
+  if name == "cm" {
     let m = Matrix { a: operand(op, 0), b: operand(op, 1), c: operand(op, 2), d: operand(op, 3), e: operand(op, 4), f: operand(op, 5) };
     return Run { ...r, g: Graphics { ...r.g, matrix: m.then(r.g.matrix) } };
   }
-  if (name == "Do" && op.operands.len() > 0) {
+  if name == "Do" && op.operands.len() > 0 {
     return r.painted_object(d, read.name_of(op.operands[0]));
   }
   return r;
@@ -659,13 +659,13 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
 function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
   r = Run { ...r, budget: r.budget - content.len() as i64 };
   let at = 0;
-  while (r.budget >= 0i64) {
+  while r.budget >= 0i64 {
     let Some(op) = read.operation_at(content, at) else {
       break;
     };
     at = op.next;
     let first = op.operator.as_bytes()[0];
-    if (first == 84u8 || first == 66u8 || first == 39u8 || first == 34u8) {
+    if first == 84u8 || first == 66u8 || first == 39u8 || first == 34u8 {
       r = r.typed(d, op);
     } else {
       r = r.drawn(d, op);
@@ -731,9 +731,9 @@ pub function (t: Placed) cell(k: i32): Cell {
 function (t: Placed) first_from(from: i32): i32 {
   let lo = 0;
   let hi = t.starts.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (t.starts[mid] < from) {
+    if t.starts[mid] < from {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -753,13 +753,13 @@ const ASIDE: f64 = 0.25;
 function joined(c: Cell, next: Cell): Option[Cell] {
   let long = length(c.ax, c.ay);
   let tall = length(c.bx, c.by);
-  if (long == 0.0 || length(next.bx - c.bx, next.by - c.by) > 0.02 * tall) {
+  if long == 0.0 || length(next.bx - c.bx, next.by - c.by) > 0.02 * tall {
     return None;
   }
   let (dx, dy) = (c.ax / long, c.ay / long);
   let (vx, vy) = (next.x - c.x, next.y - c.y);
   let ahead = vx * dx + vy * dy;
-  if ((vx * dy - vy * dx).abs() > ASIDE * tall || ahead < long - 0.5 * tall || ahead > long + tall) {
+  if (vx * dy - vy * dx).abs() > ASIDE * tall || ahead < long - 0.5 * tall || ahead > long + tall {
     return None;
   }
   let end = long.max(ahead + next.ax * dx + next.ay * dy);
@@ -771,11 +771,11 @@ function joined(c: Cell, next: Cell): Option[Cell] {
 pub function (t: Placed) cells_of(from: i32, to: i32): Cell[] {
   let out: Cell[] = [];
   let k = t.first_from(from);
-  while (k < t.starts.len() && t.starts[k] < to) {
+  while k < t.starts.len() && t.starts[k] < to {
     let next = t.cell(k);
     let last = out.len() - 1;
-    let both = if (last >= 0) { joined(out[last], next) } else { None };
-    out = match (both) {
+    let both = if last >= 0 { joined(out[last], next) } else { None };
+    out = match both {
       Some(c) => out.with(last, c),
       None => out.append(next),
     };

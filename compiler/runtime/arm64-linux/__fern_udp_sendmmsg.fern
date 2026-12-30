@@ -1,6 +1,6 @@
 function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i32 {
   let n = lens.len() / 3;
-  if (n == 0) {
+  if n == 0 {
     return 0;
   }
   let total = data.len();
@@ -15,19 +15,19 @@ function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i
   __store_i64(p, slots as i64);
   let base = p + 8;
   let z = 0;
-  while (z < 20 * n) {
+  while z < 20 * n {
     __raw_store_ptr(base, z, 0 as usize);
     z += 1;
   }
   let bytes = base + (160 * n) as usize;
   let j = 0;
-  while (j < total) {
+  while j < total {
     __raw_store8(bytes, j, data[j]);
     j += 1;
   }
   let ap = bytes + ((total + 7) / 8 * 8) as usize;
   j = 0;
-  while (j < named) {
+  while j < named {
     __raw_store8(ap, j, addrs[j]);
     j += 1;
   }
@@ -36,11 +36,11 @@ function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i
   let off = 0;
   let v4 = -1;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let size = __load_i32(lp + (8 + 12 * i) as usize);
     let seg = __load_i32(lp + (12 + 12 * i) as usize);
     let tos = __load_i32(lp + (16 + 12 * i) as usize);
-    if (size < 0 || off + size > total) {
+    if size < 0 || off + size > total {
       let dropped: i32[] = __raw_array(p);
       return -22;
     }
@@ -52,13 +52,13 @@ function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i
     __raw_store_ptr(iov, 1, size as usize);
     __raw_store_ptr(hdr, 2, iov);
     __raw_store_ptr(hdr, 3, 1 as usize);
-    if (named >= 19 * (i + 1)) {
+    if named >= 19 * (i + 1) {
       let a = ap + (19 * i) as usize;
       let af = 2;
       let salen = 16;
       let at = 4;
       let n_addr = 4;
-      if (__raw_load8(a, 0) == 6) {
+      if __raw_load8(a, 0) == 6 {
         af = 10;
         salen = 28;
         at = 8;
@@ -68,7 +68,7 @@ function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i
       __raw_store8(sa, 2, __raw_load8(a, 17));
       __raw_store8(sa, 3, __raw_load8(a, 18));
       let k = 0;
-      while (k < n_addr) {
+      while k < n_addr {
         __raw_store8(sa, at + k, __raw_load8(a, 1 + k));
         k += 1;
       }
@@ -76,20 +76,20 @@ function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i
       __raw_store_ptr(hdr, 1, salen as usize);
     }
     let clen = 0;
-    if (seg > 0) {
+    if seg > 0 {
       __raw_store_ptr(cm, 0, 18 as usize);
       __raw_store_ptr(cm, 1, (17 as i64 | 103 as i64 << 32) as usize);
       __raw_store8(cm, 16, seg & 255);
       __raw_store8(cm, 17, seg >> 8 & 255);
       clen = 24;
     }
-    if (tos > 0) {
-      if (v4 < 0 || named >= 19 * (i + 1)) {
+    if tos > 0 {
+      if v4 < 0 || named >= 19 * (i + 1) {
         v4 = __fern_udp_v4_peer(fd, named >= 19 * (i + 1), ap + (19 * i) as usize, sa);
       }
       let t = cm + clen as usize;
       __raw_store_ptr(t, 0, 20 as usize);
-      if (v4 == 1) {
+      if v4 == 1 {
         __raw_store_ptr(t, 1, (1 as i64 << 32) as usize);
       } else {
         __raw_store_ptr(t, 1, (41 as i64 | 67 as i64 << 32) as usize);
@@ -97,7 +97,7 @@ function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i
       __raw_store_ptr(t, 2, (tos & 255) as usize);
       clen += 24;
     }
-    if (clen > 0) {
+    if clen > 0 {
       __raw_store_ptr(hdr, 4, cm);
       __raw_store_ptr(hdr, 5, clen as usize);
     }

@@ -25,7 +25,7 @@ pub function detect(own state: Detector, old: [f64], next: [f64], n: i32, channe
     for i in 0..n {
       let a = b;
       b = c;
-      if (i < n / 2 - 1) {
+      if i < n / 2 - 1 {
         c = old[base + n / 2 + i + 1];
       } else {
         c = next[base + i - (n / 2 - 1)];
@@ -50,7 +50,7 @@ pub function detect(own state: Detector, old: [f64], next: [f64], n: i32, channe
   let pre_bp = bp;
   let pre_hp_rate = 1.0 - (-230.25850929940458 / (rate as f64)).exp();
   let i = n - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let dh = energy_hp[i] - pre_hp;
     let db = energy_bp[i] - pre_bp;
     pre_hp += dh * pre_hp_rate;
@@ -72,20 +72,20 @@ pub function detect(own state: Detector, old: [f64], next: [f64], n: i32, channe
   }
   let log_sub = 0;
   let size = n / 8;
-  while (size > 1) {
+  while size > 1 {
     log_sub += 1;
     size >>= 1;
   }
   let segments = 8;
   let width = 1;
-  if (log_sub < 6) {
+  if log_sub < 6 {
     width = 1 << 6 - log_sub;
     segments /= width;
     log_sub = 6;
   }
   let ratio = 0.0;
   let decimation = 1;
-  while (true) {
+  while true {
     log_sub += 1;
     let maximum = -1000.0;
     let position = 0;
@@ -99,24 +99,24 @@ pub function detect(own state: Detector, old: [f64], next: [f64], n: i32, channe
       }
       let l = -100.0;
       let r = -100.0;
-      if (left > 0.0) {
+      if left > 0.0 {
         l = (left / ((width * bin) as f64)).log();
       }
-      if (right > 0.0) {
+      if right > 0.0 {
         r = (right / ((width * bin) as f64)).log();
       }
       let change = (r - l).abs();
-      if (change > maximum) {
+      if change > maximum {
         maximum = change;
         position = segment;
       }
     }
-    if (maximum - ratio < 0.6931471805599453) {
+    if maximum - ratio < 0.6931471805599453 {
       break;
     }
     decimation = segments + position;
     ratio = maximum;
-    if (segments > 1 && ratio < 0.6931471805599453) {
+    if segments > 1 && ratio < 0.6931471805599453 {
       segments /= 2;
       width *= 2;
     } else {
@@ -124,16 +124,16 @@ pub function detect(own state: Detector, old: [f64], next: [f64], n: i32, channe
     }
   }
   let control = 0x10;
-  if (ratio >= 0.34657359027997265) {
+  if ratio >= 0.34657359027997265 {
     let overlap = (ratio * 1.4426950408889634).round() as i32;
-    if (overlap > 7) {
+    if overlap > 7 {
       overlap = 7;
     }
-    if (log_sub - overlap < 6) {
+    if log_sub - overlap < 6 {
       overlap = log_sub - 6;
     }
     control = overlap + 16 * decimation;
-    if (decimation != 1) {
+    if decimation != 1 {
       control += 8;
     }
   }

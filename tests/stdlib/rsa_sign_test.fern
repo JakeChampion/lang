@@ -34,13 +34,13 @@ function test_openssl_signatures(): test.TestOutcome {
     let Ok(k) = key(text) else {
       return test.fail("the key does not parse");
     };
-    if (signed(k, sha2.Sha256) != SIG_SHA256) {
+    if signed(k, sha2.Sha256) != SIG_SHA256 {
       return test.fail("SHA-256 signature");
     }
-    if (signed(k, sha2.Sha384) != SIG_SHA384) {
+    if signed(k, sha2.Sha384) != SIG_SHA384 {
       return test.fail("SHA-384 signature");
     }
-    if (signed(k, sha2.Sha512) != SIG_SHA512) {
+    if signed(k, sha2.Sha512) != SIG_SHA512 {
       return test.fail("SHA-512 signature");
     }
   }
@@ -55,10 +55,10 @@ function test_verify_own_signature(): test.TestOutcome {
   let Ok(sig) = k.sign_pkcs1v15(sha2.Sha256, msg) else {
     return test.fail("no signature");
   };
-  if (sig.len() != 256) {
+  if sig.len() != 256 {
     return test.fail("the signature does not have the length of the modulus");
   }
-  if (!k.public_key().verify_pkcs1v15(sha2.Sha256, msg, sig)) {
+  if !k.public_key().verify_pkcs1v15(sha2.Sha256, msg, sig) {
     return test.fail("the public key does not verify the signature");
   }
   return test.assert_false(k.public_key().verify_pkcs1v15(sha2.Sha256, "another message".as_bytes(), sig));
@@ -66,14 +66,14 @@ function test_verify_own_signature(): test.TestOutcome {
 
 function test_key_errors(): test.TestOutcome {
   if let Err(identity.KeyError.UnsupportedKey(what)) = identity.private_key_from_pem(KEY_PKCS8) {
-    if (what != "RSA") {
+    if what != "RSA" {
       return test.fail("a TLS identity refuses RSA: " + what);
     }
   } else {
     return test.fail("a TLS identity takes an RSA key");
   }
   if let Err(identity.KeyError.UnsupportedKey(what)) = key(EC_KEY) {
-    if (what != "algorithm 1.2.840.10045.2.1 as an RSA key") {
+    if what != "algorithm 1.2.840.10045.2.1 as an RSA key" {
       return test.fail("an EC key as an RSA key: " + what);
     }
   } else {

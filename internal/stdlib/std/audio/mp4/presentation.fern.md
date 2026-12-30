@@ -20,10 +20,10 @@ pub struct Plan { frames: i32, spans: Span[] }
 pub function (plan: Plan) first_span(channels: i32, position: i32): i32 {
   let lo = 0;
   let hi = plan.spans.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
     let span = plan.spans[mid];
-    if (span.output / channels + (span.end - span.start) as i32 <= position) {
+    if span.output / channels + (span.end - span.start) as i32 <= position {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -33,12 +33,12 @@ pub function (plan: Plan) first_span(channels: i32, position: i32): i32 {
 }
 
 function add_span(own plan: Plan, start: i64, end: i64, channels: i32, limits: pcm.Limits): Result[Plan, pcm.AudioError] {
-  if (start < 0i64 || end < start) {
+  if start < 0i64 || end < start {
     return Err(pcm.Header);
   }
   let length = end - start;
   let maximum = limits.max_samples / channels;
-  if (length > (maximum - plan.frames) as i64) {
+  if length > (maximum - plan.frames) as i64 {
     return Err(pcm.Limit);
   }
   let span = Span { start: start, end: end, output: plan.frames * channels };
@@ -49,14 +49,14 @@ function add_span(own plan: Plan, start: i64, end: i64, channels: i32, limits: p
 // fern-lint: allow cyclomatic-complexity
 pub function create(packets: [tables.Packet], edits: [time.Edit], clock: time.Clock, movie: time.Clock, rate: i32, channels: i32, decoded_frames: i64, limits: pcm.Limits): Result[Plan, pcm.AudioError] {
   pcm.check_input([], limits)?;
-  if (packets.len() == 0 || channels < 1 || channels > 8 || rate < 1 || rate > 16777215 || decoded_frames < 0i64) {
+  if packets.len() == 0 || channels < 1 || channels > 8 || rate < 1 || rate > 16777215 || decoded_frames < 0i64 {
     return Err(pcm.Header);
   }
   let last = packets[packets.len() - 1];
   let media_frames = time.nearest(last.position + last.duration as i64, rate as u32, clock.scale)?;
   let plan = Plan { frames: 0, spans: [] };
-  if (edits.len() == 0) {
-    if (media_frames > decoded_frames) {
+  if edits.len() == 0 {
+    if media_frames > decoded_frames {
       return Err(pcm.Header);
     }
     return add_span(plan, 0i64, media_frames, channels, limits);
@@ -64,7 +64,7 @@ pub function create(packets: [tables.Packet], edits: [time.Edit], clock: time.Cl
   let elapsed = 0i64;
   for edit in edits {
     let before = time.nearest(elapsed, rate as u32, movie.scale)?;
-    if (edit.duration < 0i64) {
+    if edit.duration < 0i64 {
       return Err(pcm.Header);
     }
     let Some(next_time) = elapsed +? edit.duration else {
@@ -73,8 +73,8 @@ pub function create(packets: [tables.Packet], edits: [time.Edit], clock: time.Cl
     elapsed = next_time;
     let after = time.nearest(elapsed, rate as u32, movie.scale)?;
     let frames = after - before;
-    if (edit.media_time == -1i64) {
-      if (frames > (limits.max_samples / channels - plan.frames) as i64) {
+    if edit.media_time == -1i64 {
+      if frames > (limits.max_samples / channels - plan.frames) as i64 {
         return Err(pcm.Limit);
       }
       plan = Plan { ...plan, frames: plan.frames + frames as i32 };
@@ -83,8 +83,8 @@ pub function create(packets: [tables.Packet], edits: [time.Edit], clock: time.Cl
       let Some(stop) = start +? frames else {
         return Err(pcm.Limit);
       };
-      let end = if (stop > media_frames) { media_frames } else { stop };
-      if (end > decoded_frames) {
+      let end = if stop > media_frames { media_frames } else { stop };
+      if end > decoded_frames {
         return Err(pcm.Header);
       }
       plan = add_span(plan, start, end, channels, limits)?;

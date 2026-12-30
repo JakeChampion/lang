@@ -91,7 +91,7 @@ pub function scan(limits: Limits): Result[Scan, pcm.AudioError] {
 pub function (own value: Scan) feed(input: [u8]): Result[(Scan, i32, Option[ScanEvent]), pcm.AudioError] {
   let Scan { decoder } = value;
   let (next, used, event) = feed_core(decoder, input, true)?;
-  let answer = match (event) {
+  let answer = match event {
     None => None,
     Some(Public(Begin(info))) => Some(ScanBegin(info)),
     Some(Public(Tags(tags))) => Some(ScanTags(tags)),
@@ -109,7 +109,7 @@ pub function (value: Scan) finish(): Result[(), pcm.AudioError] {
 
 pub function (own value: Decoder) feed(input: [u8]): Result[(Decoder, i32, Option[Event]), pcm.AudioError] {
   let (next, used, event) = feed_core(value, input, false)?;
-  let answer = match (event) { None => None, Some(Public(value)) => Some(value), _ => { return Err(pcm.Header); } };
+  let answer = match event { None => None, Some(Public(value)) => Some(value), _ => { return Err(pcm.Header); } };
   return Ok((next, used, answer));
 }
 
@@ -118,7 +118,7 @@ pub function default_limits(): Limits {
 }
 
 pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
-  if (limits.max_links < 1 || !types.valid(limits.codec)) {
+  if limits.max_links < 1 || !types.valid(limits.codec) {
     return Err(pcm.Limit);
   }
   return Ok(Decoder { control: Control { limits: limits, links: 0 }, container: ogg.decoder(limits.ogg)?, link: None, queue: None, index: 0 });
@@ -126,7 +126,7 @@ pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
 
 function incomplete(container: ogg.Decoder, serial: u32): bool {
   for stream in container.streams {
-    if (stream.serial == serial) {
+    if stream.serial == serial {
       return stream.incomplete;
     }
   }
@@ -136,13 +136,13 @@ function incomplete(container: ogg.Decoder, serial: u32): bool {
 // Identification occupies its complete BOS page before the remaining headers.
 // fern-lint: allow cyclomatic-complexity
 function begin(control: Control, own container: ogg.Decoder, page: ogg.Page): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
-  if (!page.bos || page.packets.len() == 0 || !wire.tag(page.packets[0].bytes, 0, "\x01vorbis")) {
+  if !page.bos || page.packets.len() == 0 || !wire.tag(page.packets[0].bytes, 0, "\x01vorbis") {
     return Ok((Decoder { control: control, container: container, link: None, queue: None, index: 0 }, None));
   }
-  if (page.eos || page.continued || page.granule != 0i64 || page.packets.len() != 1 || incomplete(container, page.serial)) {
+  if page.eos || page.continued || page.granule != 0i64 || page.packets.len() != 1 || incomplete(container, page.serial) {
     return Err(pcm.Header);
   }
-  if (control.links >= control.limits.max_links) {
+  if control.links >= control.limits.max_links {
     return Err(pcm.Limit);
   }
   let info = Info { index: control.links, serial: page.serial, audio: headers.identification(page.packets[0].bytes, control.limits.codec)? };
@@ -161,10 +161,10 @@ function duration(link: Link, packets: [ogg.Packet], limits: pcm.Limits): Result
   let last = 0;
   for packet in packets {
     let current = block(link, packet.bytes, limits)?;
-    let count = if (previous == 0) { 0 } else { (previous + current) / 4 };
+    let count = if previous == 0 { 0 } else { (previous + current) / 4 };
     let _ = pcm.sample_count(count, link.info.audio.channels, limits)?;
     frames += count as i64;
-    if (first == 0) {
+    if first == 0 {
       first = count;
     }
     last = count;
@@ -176,12 +176,12 @@ function duration(link: Link, packets: [ogg.Packet], limits: pcm.Limits): Result
 // Header and audio pages have different granule and packet-boundary rules.
 // fern-lint: allow cyclomatic-complexity
 function selected(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
-  if (link.stage < 2) {
-    if (page.eos || page.granule != 0i64 && !(page.packets.len() == 0 && page.granule == -1i64)) {
+  if link.stage < 2 {
+    if page.eos || page.granule != 0i64 && !(page.packets.len() == 0 && page.granule == -1i64) {
       return Err(pcm.Header);
     }
-  } else if (page.packets.len() == 0) {
-    if (page.granule != -1i64) {
+  } else if page.packets.len() == 0 {
+    if page.granule != -1i64 {
       return Err(pcm.Header);
     }
   } else {
@@ -196,16 +196,16 @@ function selected(control: Control, own container: ogg.Decoder, own link: Link, 
 // fern-lint: allow cyclomatic-complexity
 function boundaries(previous: timing.Timing, page: ogg.Page, plan: Plan): Result[timing.Timing, pcm.AudioError] {
   let next = timing.page(previous, page.granule, plan.frames, page.eos)?;
-  if (!previous.seen && !page.eos && (next.start != 0i64 || next.initial != 0i64)) {
-    if (plan.packets > 2 || next.start > plan.first as i64) {
+  if !previous.seen && !page.eos && (next.start != 0i64 || next.initial != 0i64) {
+    if plan.packets > 2 || next.start > plan.first as i64 {
       return Err(pcm.Header);
     }
   }
-  if (previous.seen && previous.decoded == 0i64 && previous.initial != 0i64 && plan.packets != 1) {
+  if previous.seen && previous.decoded == 0i64 && previous.initial != 0i64 && plan.packets != 1 {
     return Err(pcm.Header);
   }
   if let Some(end) = next.trim_at {
-    if (next.page_end - end > plan.last as i64) {
+    if next.page_end - end > plan.last as i64 {
       return Err(pcm.Header);
     }
   }
@@ -214,9 +214,9 @@ function boundaries(previous: timing.Timing, page: ogg.Page, plan: Plan): Result
 
 function accept(own decoder: Decoder, own page: ogg.Page): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
   let Decoder { control, container, link, queue, index } = decoder;
-  return match (link) {
+  return match link {
     None => begin(control, container, page),
-    Some(value) => if (value.info.serial != page.serial) {
+    Some(value) => if value.info.serial != page.serial {
       Ok((Decoder { control: control, container: container, link: Some(value), queue: None, index: 0 }, None))
     } else {
       selected(control, container, value, page)
@@ -227,7 +227,7 @@ function accept(own decoder: Decoder, own page: ogg.Page): Result[(Decoder, Opti
 function clipped(own samples: f32[], range: timing.Range, channels: i32): f32[] {
   let first = range.start * channels;
   let end = range.end * channels;
-  if (first == 0 && end == samples.len()) {
+  if first == 0 && end == samples.len() {
     return samples;
   }
   let output: f32[] = [];
@@ -241,15 +241,15 @@ function clipped(own samples: f32[], range: timing.Range, channels: i32): f32[] 
 // fern-lint: allow cyclomatic-complexity
 function header(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page, index: i32, scanning: bool): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
   let event: Option[CoreEvent] = None;
-  if (link.stage == 0) {
+  if link.stage == 0 {
     let tags = headers.comments(page.packets[index].bytes, control.limits.codec)?;
     event = Some(Public(Tags(Metadata { info: link.info, tags: tags })));
     link = Link { ...link, stage: 1 };
   } else {
-    if (index + 1 != page.packets.len() || incomplete(container, page.serial)) {
+    if index + 1 != page.packets.len() || incomplete(container, page.serial) {
       return Err(pcm.Header);
     }
-    if (scanning) {
+    if scanning {
       let layout = vorbis.layout(link.identification, page.packets[index].bytes, control.limits.codec)?;
       event = Some(Configuration(Prepared { info: link.info, identification: link.identification_location, setup: location(page.packets[index]) }));
       link = Link { ...link, identification: [], stage: 2, layout: Some(layout) };
@@ -278,9 +278,9 @@ function audio(control: Control, own container: ogg.Decoder, own link: Link, own
 function indexed(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page, index: i32): Result[(Decoder, Option[CoreEvent]), pcm.AudioError] {
   let packet = page.packets[index];
   let current = block(link, packet.bytes, control.limits.codec.audio)?;
-  let count = if (link.previous == 0) { 0 } else { (link.previous + current) / 4 };
+  let count = if link.previous == 0 { 0 } else { (link.previous + current) / 4 };
   let (time, range) = timing.advance(link.time, count)?;
-  let position = if (range.end == range.start) { if (link.time.decoded > link.time.start) { link.time.decoded - link.time.start } else { 0i64 } } else { range.position };
+  let position = if range.end == range.start { if link.time.decoded > link.time.start { link.time.decoded - link.time.start } else { 0i64 } } else { range.position };
   let value = Indexed { info: link.info, location: location(packet), raw_frames: count, start: range.start, frames: range.end - range.start, position: position, granule: range.granule };
   let next = Link { ...link, previous: current, time: time };
   return Ok((Decoder { control: control, container: container, link: Some(next), queue: Some(page), index: index + 1 }, Some(Packet(value))));
@@ -294,13 +294,13 @@ function drain(own decoder: Decoder, scanning: bool): Result[(Decoder, Option[Co
   let Some(value) = link else {
     return Err(pcm.Header);
   };
-  if (index < page.packets.len()) {
-    if (value.stage < 2) {
+  if index < page.packets.len() {
+    if value.stage < 2 {
       return header(control, container, value, page, index, scanning);
     }
-    return if (scanning) { indexed(control, container, value, page, index) } else { audio(control, container, value, page, index) };
+    return if scanning { indexed(control, container, value, page, index) } else { audio(control, container, value, page, index) };
   }
-  if (!page.eos) {
+  if !page.eos {
     return Ok((Decoder { control: control, container: container, link: Some(value), queue: None, index: 0 }, None));
   }
   let summary = Summary { info: value.info, frames: timing.finish(value.time)?, initial_granule: value.time.initial };
@@ -318,7 +318,7 @@ function feed_core(own decoder: Decoder, input: [u8], scanning: bool): Result[(D
   let Decoder { control, container, link, queue, index } = decoder;
   let (next_container, used, parsed) = container.feed(input)?;
   let next = Decoder { control: control, container: next_container, link: link, queue: None, index: 0 };
-  return match (parsed) {
+  return match parsed {
     None => Ok((next, used, None)),
     Some(value) => {
       let (next, event) = accept(next, value)?;
@@ -335,7 +335,7 @@ pub function (decoder: Decoder) finish(): Result[(), pcm.AudioError] {
   if let Some(_) = decoder.link {
     return Err(pcm.Truncated);
   }
-  if (decoder.control.links == 0) {
+  if decoder.control.links == 0 {
     return Err(pcm.Header);
   }
   return Ok(());

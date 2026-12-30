@@ -82,7 +82,7 @@ const NAMES: goflag.Names = goflag.Names {
 };
 
 function set_bool(o: Opts, name: string, v: bool): Opts {
-  return match (name) {
+  return match name {
     "e" | "encrypt" => Opts { ...o, encrypt: v },
     "d" | "decrypt" => Opts { ...o, decrypt: v },
     "p" | "passphrase" => Opts { ...o, passphrase: v },
@@ -92,7 +92,7 @@ function set_bool(o: Opts, name: string, v: bool): Opts {
 }
 
 function set_value(o: Opts, name: string, v: string): Opts {
-  return match (name) {
+  return match name {
     "o" | "output" => Opts { ...o, output: v },
     "r" | "recipient" => Opts { ...o, recipients: o.recipients.append(v) },
     "R" | "recipients-file" => Opts { ...o, recipient_files: o.recipient_files.append(v) },
@@ -104,13 +104,13 @@ function set_value(o: Opts, name: string, v: string): Opts {
 // Go's flag.Parse over the arguments after the program name, with age's
 // flags.
 pub function parse(args: string[]): Parsed {
-  return match (goflag.parse(NAMES, args)) {
+  return match goflag.parse(NAMES, args) {
     goflag.Help => Help,
     goflag.Bad(why) => Bad(why),
     goflag.Run(flags, rest) => {
       let o = Opts { encrypt: false, decrypt: false, passphrase: false, armor: false, version: false, output: "", recipients: [], recipient_files: [], identities: [], plugins: [], id_flags: [], inputs: rest };
       for f in flags {
-        o = match (f) {
+        o = match f {
           goflag.BoolFlag(name, v) => set_bool(o, name, v),
           goflag.ValueFlag(name, v) => set_value(o, name, v),
         };
@@ -140,7 +140,7 @@ function alnum(c: u8): bool {
 // An argument that a POSIX shell takes as it is: age's [\w@%+=:,./-]*.
 function shell_safe(s: string): bool {
   for i in 0..s.len() {
-    if (!alnum(s[i]) && SHELL_PUNCTUATION.index_of(s[i:i + 1].unwrap_or("")).is_none()) {
+    if !alnum(s[i]) && SHELL_PUNCTUATION.index_of(s[i:i + 1].unwrap_or("")).is_none() {
       return false;
     }
   }
@@ -154,12 +154,12 @@ function too_many(argv: string[], inputs: string[]): Fatal {
     quoted = quoted.append(text.quote(a.as_bytes()));
   }
   let msg = "too many INPUT arguments: " + quoted.join(" ");
-  if (!inputs[1].starts_with("-")) {
+  if !inputs[1].starts_with("-") {
     return Fatal { msg: msg, hints: ["only a single input file may be specified at a time"] };
   }
   let hints = ["the input file must be specified after all flags"];
   for a in argv {
-    if (!shell_safe(a)) {
+    if !shell_safe(a) {
       return Fatal { msg: msg, hints: hints };
     }
   }
@@ -169,32 +169,32 @@ function too_many(argv: string[], inputs: string[]): Fatal {
 }
 
 function decrypt_conflict(o: Opts): Option[Fatal] {
-  if (o.encrypt) {
+  if o.encrypt {
     return Some(fatal("-e/--encrypt can't be used with -d/--decrypt"));
   }
-  if (o.armor) {
+  if o.armor {
     return hinted("-a/--armor can't be used with -d/--decrypt", ["note that armored files are detected automatically, try again without -a/--armor"]);
   }
-  if (o.passphrase) {
+  if o.passphrase {
     return hinted("-p/--passphrase can't be used with -d/--decrypt", ["note that password protected files are detected automatically"]);
   }
-  if (o.recipients.len() > 0) {
+  if o.recipients.len() > 0 {
     return hinted("-r/--recipient can't be used with -d/--decrypt", ["did you mean to use -i/--identity to specify a private key?"]);
   }
-  if (o.recipient_files.len() > 0) {
+  if o.recipient_files.len() > 0 {
     return hinted("-R/--recipients-file can't be used with -d/--decrypt", ["did you mean to use -i/--identity to specify a private key?"]);
   }
   return None;
 }
 
 function passphrase_conflict(o: Opts, ids: i32): Option[Fatal] {
-  if (o.recipients.len() > 0) {
+  if o.recipients.len() > 0 {
     return Some(fatal("-p/--passphrase can't be combined with -r/--recipient"));
   }
-  if (o.recipient_files.len() > 0) {
+  if o.recipient_files.len() > 0 {
     return Some(fatal("-p/--passphrase can't be combined with -R/--recipients-file"));
   }
-  if (ids > 0) {
+  if ids > 0 {
     return Some(fatal("-p/--passphrase can't be combined with -i/--identity and -j"));
   }
   return None;
@@ -202,13 +202,13 @@ function passphrase_conflict(o: Opts, ids: i32): Option[Fatal] {
 
 function encrypt_conflict(o: Opts): Option[Fatal] {
   let ids = o.identities.len() + o.plugins.len();
-  if (ids > 0 && !o.encrypt) {
+  if ids > 0 && !o.encrypt {
     return hinted("-i/--identity and -j can't be used in encryption mode unless symmetric encryption is explicitly selected with -e/--encrypt", ["did you forget to specify -d/--decrypt?"]);
   }
-  if (o.recipients.len() + o.recipient_files.len() + ids == 0 && !o.passphrase) {
+  if o.recipients.len() + o.recipient_files.len() + ids == 0 && !o.passphrase {
     return hinted("missing recipients", ["did you forget to specify -r/--recipient, -R/--recipients-file or -p/--passphrase?"]);
   }
-  if (o.passphrase) {
+  if o.passphrase {
     return passphrase_conflict(o, ids);
   }
   return None;
@@ -216,10 +216,10 @@ function encrypt_conflict(o: Opts): Option[Fatal] {
 
 // The checks that age makes after the flags, in its order.
 pub function check(argv: string[], o: Opts): Option[Fatal] {
-  if (o.inputs.len() > 1) {
+  if o.inputs.len() > 1 {
     return Some(too_many(argv, o.inputs));
   }
-  if (o.decrypt) {
+  if o.decrypt {
     return decrypt_conflict(o);
   }
   return encrypt_conflict(o);

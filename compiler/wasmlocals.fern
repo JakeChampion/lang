@@ -35,9 +35,9 @@ function scopes(ops: ir.Op[]): Scopes {
   for i in 0..ops.len() {
     let k = ops[i].kind_tag;
     scope_of = scope_of.append(cur);
-    if (k == k_block || k == k_loop || k == k_if) {
+    if k == k_block || k == k_loop || k == k_if {
       let li: i32 = -1;
-      if (k == k_loop) {
+      if k == k_loop {
         li = loop_start.len();
         loop_start = loop_start.append(i);
         loop_end = loop_end.append(ops.len());
@@ -47,13 +47,13 @@ function scopes(ops: ir.Op[]): Scopes {
       parent = parent.append(cur);
       depth = depth.append(depth[cur] + 1);
       cur = parent.len() - 1;
-    } else if (k == k_else) {
+    } else if k == k_else {
       parent = parent.append(parent[cur]);
       depth = depth.append(depth[cur]);
       cur = parent.len() - 1;
-    } else if (k == k_end && nopen > 0) {
+    } else if k == k_end && nopen > 0 {
       nopen -= 1;
-      if (open_loop[nopen] >= 0) {
+      if open_loop[nopen] >= 0 {
         loop_end = loop_end.with(open_loop[nopen], i);
       }
       cur = parent[cur];
@@ -65,13 +65,13 @@ function scopes(ops: ir.Op[]): Scopes {
 function common_scope(sc: Scopes, a: i32, b: i32): i32 {
   let x = a;
   let y = b;
-  while (sc.depth[x] > sc.depth[y]) {
+  while sc.depth[x] > sc.depth[y] {
     x = sc.parent[x];
   }
-  while (sc.depth[y] > sc.depth[x]) {
+  while sc.depth[y] > sc.depth[x] {
     y = sc.parent[y];
   }
-  while (x != y) {
+  while x != y {
     x = sc.parent[x];
     y = sc.parent[y];
   }
@@ -89,10 +89,10 @@ function slots(ops: ir.Op[], n_params: i32, n_locals: i32, sc: Scopes): Slots {
   let stored_first = filled_bool(n_locals, false);
   for i in 0..ops.len() {
     let k = ops[i].kind_tag;
-    if (k == k_load || k == k_store || k == k_tee) {
+    if k == k_load || k == k_store || k == k_tee {
       let s = ops[i].i32_imm;
       let at = sc.scope_of[i];
-      if (first[s] < 0) {
+      if first[s] < 0 {
         first = first.with(s, i);
         first_scope = first_scope.with(s, at);
         inner = inner.with(s, at);
@@ -115,7 +115,7 @@ function dyn_dispatch_slots(ops: ir.Op[], n_locals: i32): bool[] {
   let k_dyn = ir.K_DYN_DISPATCH;
   let pinned = filled_bool(n_locals, false);
   for o in ops {
-    if (o.kind_tag == k_dyn) {
+    if o.kind_tag == k_dyn {
       for j in 0..o.width {
         pinned = pinned.with(o.i32_imm + j, true);
       }
@@ -127,10 +127,10 @@ function dyn_dispatch_slots(ops: ir.Op[], n_locals: i32): bool[] {
 function extend_over_loops(sl: Slots, sc: Scopes): i32[] {
   let last = sl.last;
   for s in 0..sl.share.len() {
-    if (sl.share[s]) {
+    if sl.share[s] {
       let l = last[s];
       for j in 0..sc.loop_start.len() {
-        if (sc.loop_start[j] > sl.first[s] && sc.loop_start[j] < l && sc.loop_end[j] > l) {
+        if sc.loop_start[j] > sl.first[s] && sc.loop_start[j] < l && sc.loop_end[j] > l {
           l = sc.loop_end[j];
         }
       }
@@ -160,10 +160,10 @@ function assign(ops: ir.Op[], n_params: i32, sl: Slots, types: valueclass.Class[
   let starts = util.filled(ops.len(), -1);
   let next = 0;
   for s in 0..n {
-    if (s < n_params || sl.pinned[s] || sl.first[s] >= 0 && !sl.share[s]) {
+    if s < n_params || sl.pinned[s] || sl.first[s] >= 0 && !sl.share[s] {
       map = map.with(s, next);
       next += 1;
-    } else if (sl.share[s]) {
+    } else if sl.share[s] {
       starts = starts.with(sl.first[s], s);
     }
   }
@@ -171,9 +171,9 @@ function assign(ops: ir.Op[], n_params: i32, sl: Slots, types: valueclass.Class[
   let until: i32[] = [];
   for i in 0..starts.len() {
     let t = starts[i];
-    if (t >= 0) {
+    if t >= 0 {
       let k = reusable_or_next_local(kind, until, types[t], i);
-      if (k == kind.len()) {
+      if k == kind.len() {
         kind = kind.append(types[t]);
         until = until.append(sl.last[t]);
       } else {
@@ -187,7 +187,7 @@ function assign(ops: ir.Op[], n_params: i32, sl: Slots, types: valueclass.Class[
 
 function reusable_or_next_local(kind: valueclass.Class[], until: i32[], ty: valueclass.Class, at: i32): i32 {
   for k in 0..kind.len() {
-    if (kind[k] == ty && until[k] < at) {
+    if kind[k] == ty && until[k] < at {
       return k;
     }
   }
@@ -201,7 +201,7 @@ function remapped_types(map: i32[], types: valueclass.Class[]): valueclass.Class
   }
   let out = util.filled(n, valueclass.Word);
   for s in 0..map.len() {
-    if (map[s] >= 0) {
+    if map[s] >= 0 {
       out = out.with(map[s], types[s]);
     }
   }
@@ -211,7 +211,7 @@ function remapped_types(map: i32[], types: valueclass.Class[]): valueclass.Class
 function slots_of_type(types: valueclass.Class[], ty: valueclass.Class): i32[] {
   let out: i32[] = [];
   for s in 0..types.len() {
-    if (types[s] == ty) {
+    if types[s] == ty {
       out = out.append(s);
     }
   }
@@ -226,7 +226,7 @@ function rewrite(ops: ir.Op[], map: i32[]): ir.Op[] {
   let out: ir.Op[] = [];
   for o in ops {
     let k = o.kind_tag;
-    if (k == k_load || k == k_store || k == k_tee || k == k_dyn) {
+    if k == k_load || k == k_store || k == k_tee || k == k_dyn {
       out = out.append(ir.Op { ...o, i32_imm: map[o.i32_imm] });
     } else {
       out = out.append(o);
@@ -236,7 +236,7 @@ function rewrite(ops: ir.Op[], map: i32[]): ir.Op[] {
 }
 
 function max_i32(a: i32, b: i32): i32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;

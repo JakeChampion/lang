@@ -64,7 +64,7 @@ function test_the_length_of_an_mp3_file(): test.TestOutcome {
 function small_parts(file: u8[]): (i64, i32) => u8[] {
   let all = library.parts_of(file);
   return (at: i64, n: i32): u8[] => {
-    if (n > 131072) {
+    if n > 131072 {
       return [];
     }
     return all(at, n);

@@ -247,11 +247,11 @@ pub function block(rom_bytes: i32): Gb {
     let n = ROM + rom_bytes;
     let p: usize = __alloc(n);
     let at = 0;
-    while (at + 8 <= n) {
+    while at + 8 <= n {
       __store_i64(p + at as usize, 0i64);
       at += 8;
     }
-    while (at < n) {
+    while at < n {
       __store_u8(p + at as usize, 0);
       at += 1;
     }
@@ -263,7 +263,7 @@ pub function block(rom_bytes: i32): Gb {
 
 pub function release(g: Gb): () {
   unsafe {
-    if (g.p != 0 as usize) {
+    if g.p != 0 as usize {
       __free(g.p, ROM + get(g, ROM_BYTES));
     }
   }
@@ -272,7 +272,7 @@ pub function release(g: Gb): () {
 // Copies `bytes` to the offset `at` of the block.
 pub function put(g: Gb, at: i32, bytes: [u8]): () {
   unsafe {
-    if (bytes.len() > 0) {
+    if bytes.len() > 0 {
       __memcpy(g.p + at as usize, __bytes_data(bytes), bytes.len());
     }
   }
@@ -282,7 +282,7 @@ pub function put(g: Gb, at: i32, bytes: [u8]): () {
 pub function take(g: Gb, at: i32, n: i32): u8[] {
   unsafe {
     let out = __alloc_u8(n);
-    if (n > 0) {
+    if n > 0 {
       __memcpy(__bytes_data(out[0:n]), g.p + at as usize, n);
     }
     return out;

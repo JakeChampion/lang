@@ -37,10 +37,10 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
     return Some(now().add(most));
   };
   let left = at.since(now()).add(time.duration_millis(1));
-  if (left.cmp(time.duration_millis(1)) < 0) {
+  if left.cmp(time.duration_millis(1)) < 0 {
     return Some(now().add(time.duration_millis(1)));
   }
-  if (left.cmp(most) > 0) {
+  if left.cmp(most) > 0 {
     return Some(now().add(most));
   }
   return Some(now().add(left));
@@ -48,7 +48,7 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
 
 function shown(step: conn.Conn): conn.Conn {
   for e in step.events {
-    match (e) {
+    match e {
       conn.Connected => {
         print(f"fern server: connected alpn={step.alpn()}");
       },
@@ -73,7 +73,7 @@ function echo(c: conn.Conn, id: i64): conn.Conn {
   let Ok(w) = r.0.write(id, r.1, r.2) else {
     return r.0;
   };
-  if (r.2) {
+  if r.2 {
     print(f"fern server: echoed stream {id} to its end");
   }
   return w;
@@ -95,7 +95,7 @@ function wait_for(s: Server): Option[time.Instant] {
 }
 
 function accepted(s: Server, d: u8[], from: net.SocketAddr): Server {
-  if (d.len() < packet.MIN_INITIAL_DATAGRAM) {
+  if d.len() < packet.MIN_INITIAL_DATAGRAM {
     return s;
   }
   let Ok(h) = packet.parse(d, 0, 8) else {
@@ -128,7 +128,7 @@ function drained(s: Server, buf: u8[]): Server {
 
 function sent(s: Server, c: conn.Conn): Server {
   let cur = c;
-  if (passed(cur.deadline())) {
+  if passed(cur.deadline()) {
     let step = cur.tick(now());
     cur = shown(step);
   }
@@ -174,16 +174,16 @@ function main(): i32 {
   let buf = __alloc_u8(65536);
   let s = s0;
   let started = now();
-  while (now().since(started).cmp(time.duration_seconds(20)) < 0) {
+  while now().since(started).cmp(time.duration_seconds(20)) < 0 {
     let _ = async.wait_any([s.sock.fd, 1], wait_for(s));
     s = drained(s, buf);
     if let Some(c) = s.current {
       s = sent(s, c);
       if let Some(after) = s.current {
-        if (after.done() && s.connected) {
+        if after.done() && s.connected {
           return 0;
         }
-        if (after.done()) {
+        if after.done() {
           return 1;
         }
       }

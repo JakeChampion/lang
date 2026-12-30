@@ -8,7 +8,7 @@ function main(): i32 {
   for y in 0..32 {
     for x in 0..32 {
       let p = pixels.Pixel { r: (x * 8) as u8, g: (y * 8) as u8, b: 64, a: 128 };
-      source = match (pixels.write_pixel(source, x, y, p)) { Ok(v) => v, Err(_) => { return 2; } };
+      source = match pixels.write_pixel(source, x, y, p) { Ok(v) => v, Err(_) => { return 2; } };
     }
   }
   let total = 0;
@@ -21,7 +21,7 @@ function main(): i32 {
     };
     total += p.r as i32;
   }
-  if (total != 1320) {
+  if total != 1320 {
     return 5;
   }
   return 0;

@@ -8,7 +8,7 @@ import "../semtypes";
 import "../typeinfo";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     exit(196);
   }
 }
@@ -66,7 +66,7 @@ function producers(row: ssaprepare.Emitted, e: semrecords.Enum): () {
 }
 
 function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): () {
-  if (e.layout != semrecords.MemberStructs) {
+  if e.layout != semrecords.MemberStructs {
     return;
   }
   let m = selected.metadata(row);
@@ -75,7 +75,7 @@ function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): () {
   let hits = 0;
   let i = 0;
   for r in m.records.list {
-    if (semtypes.equal(r.ty, ty)) {
+    if semtypes.equal(r.ty, ty) {
       hits += 1;
       require(r.fields.len() == 2);
       let changed = [
@@ -108,7 +108,7 @@ pub function run(row: ssaprepare.Emitted): () {
   if let typeinfo.TypeUnion(_) = cs[0].params[0] {
     let count = 0;
     for e in selected.metadata(row).enums.list {
-      if (semtypes.equal(e.ty, cs[0].params[0])) {
+      if semtypes.equal(e.ty, cs[0].params[0]) {
         count += 1;
         variants(row, e);
         producers(row, e);

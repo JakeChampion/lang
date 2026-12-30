@@ -10,11 +10,11 @@ function parsed(data: u8[]): truetype.Font {
 }
 
 function same_pixels(a: truetype.Bitmap, b: truetype.Bitmap): bool {
-  if (a.width != b.width || a.height != b.height || a.left != b.left || a.top != b.top) {
+  if a.width != b.width || a.height != b.height || a.left != b.left || a.top != b.top {
     return false;
   }
   for i in 0..a.coverage.len() {
-    if (a.coverage[i] != b.coverage[i]) {
+    if a.coverage[i] != b.coverage[i] {
       return false;
     }
   }
@@ -26,10 +26,10 @@ function same_pixels(a: truetype.Bitmap, b: truetype.Bitmap): bool {
 // two simple glyphs and a composite glyph.
 function difference(got: truetype.Font, want: truetype.Font): string {
   for g in 0..5 {
-    if (got.advance(g) != want.advance(g)) {
+    if got.advance(g) != want.advance(g) {
       return "advance of glyph " + g.to_string() + ": " + got.advance(g).to_string() + ", want " + want.advance(g).to_string();
     }
-    if (!same_pixels(got.render(g, 100.0, 0.25), want.render(g, 100.0, 0.25))) {
+    if !same_pixels(got.render(g, 100.0, 0.25), want.render(g, 100.0, 0.25)) {
       return "pixels of glyph " + g.to_string();
     }
   }
@@ -50,7 +50,7 @@ function each_weight(variable: truetype.Font): string {
   let ws = weights();
   for i in 0..ws.len() {
     let bad = difference(variable.at_axis("wght", ws[i]), want[i]);
-    if (bad.len() > 0) {
+    if bad.len() > 0 {
       return "weight " + ws[i].to_string() + ": " + bad;
     }
   }

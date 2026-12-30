@@ -33,7 +33,7 @@ function usage(): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 5) {
+  if argv.len() < 5 {
     return usage();
   }
   let Ok(address) = net.ip_parse(argv[1]) else {
@@ -49,18 +49,18 @@ function main(): i32 {
     return usage();
   };
   let sessions = 0;
-  if (argv.len() > 5) {
+  if argv.len() > 5 {
     let Ok(n) = argv[5].parse[i32]() else {
       return usage();
     };
     sessions = n;
   }
   let name = "";
-  if (argv.len() > 6) {
+  if argv.len() > 6 {
     name = argv[6];
   }
   let iface = 0;
-  if (argv.len() > 7) {
+  if argv.len() > 7 {
     let Ok(n) = argv[7].parse[i32]() else {
       return usage();
     };
@@ -68,9 +68,9 @@ function main(): i32 {
   }
   let kept = "";
   let pins: u8[][] = [];
-  if (argv.len() > 8) {
+  if argv.len() > 8 {
     kept = argv[8];
-    match (clients.read(kept)) {
+    match clients.read(kept) {
       Ok(keys) => {
         pins = keys;
       },
@@ -83,7 +83,7 @@ function main(): i32 {
   let format = frame.Format { width: WIDTH, height: HEIGHT };
   let s = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: name, iface: iface };
   return serve.run(s, "remote_host", format, (tick: i32): Option[u32[]] => Some(source.picture(format, tick)), (input: host.Input): () => { print(serve.describe(input)); }, (port: i32, public_key: u8[]): () => {}, (client: u8[]): () => {
-    if (kept != "") {
+    if kept != "" {
       if let Err(why) = clients.add(kept, client) {
         eprint("remote_host: cannot write " + kept + ": " + why);
       }

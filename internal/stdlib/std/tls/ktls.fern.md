@@ -62,29 +62,29 @@ pub enum Attached { Kernel, Unchanged, Broken(i32) }
 <<4 pub function attach(sock: Socket, keys: handshake.KernelKeys): Attached>>=
 pub function attach(sock: Socket, keys: handshake.KernelKeys): Attached {
   let none: u8[] = [];
-  if (__ktls(sock, 1, 0, none) < 0) {
+  if __ktls(sock, 1, 0, none) < 0 {
     return Unchanged;
   }
-  if (__ktls(sock, 3, 0, keys.receive) < 0) {
+  if __ktls(sock, 3, 0, keys.receive) < 0 {
     return Unchanged;
   }
   let tx = __ktls(sock, 2, 0, keys.transmit);
-  if (tx < 0) {
+  if tx < 0 {
     return Broken(-tx);
   }
   return Kernel;
 }
 
 pub function install(sock: Socket, keys: handshake.KernelKeys): i32 {
-  if (keys.receive.len() > 0) {
+  if keys.receive.len() > 0 {
     let r = __ktls(sock, 3, 0, keys.receive);
-    if (r < 0) {
+    if r < 0 {
       return r;
     }
   }
-  if (keys.transmit.len() > 0) {
+  if keys.transmit.len() > 0 {
     let t = __ktls(sock, 2, 0, keys.transmit);
-    if (t < 0) {
+    if t < 0 {
       return t;
     }
   }
@@ -93,17 +93,17 @@ pub function install(sock: Socket, keys: handshake.KernelKeys): i32 {
 
 pub function send_records(sock: Socket, framed: [u8]): i32 {
   let at = 0;
-  while (framed.len() - at >= 5) {
+  while framed.len() - at >= 5 {
     let len = framed[at + 3] as i32 << 8 | framed[at + 4] as i32;
     let t = framed[at] as i32;
     let content = __copy(framed[at + 5:at + 5 + len]);
     let r = 0;
-    if (t == 23) {
+    if t == 23 {
       r = __send_all(sock, content);
     } else {
       r = __ktls(sock, 4, t, content);
     }
-    if (r < 0) {
+    if r < 0 {
       return r;
     }
     at = at + 5 + len;
@@ -118,12 +118,12 @@ pub function send_records(sock: Socket, framed: [u8]): i32 {
 <<5 function __send_all(sock: Socket, data: u8[]): i32>>=
 function __send_all(sock: Socket, data: u8[]): i32 {
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let n = tcp_send_bytes(sock, __copy(data[at:data.len()]));
-    if (n < 0) {
+    if n < 0 {
       return n;
     }
-    if (n == 0) {
+    if n == 0 {
       return -104;
     }
     at += n;
@@ -145,11 +145,11 @@ pub enum Read { Opened(i32, u8[]), StreamEnded, NothingYet, WaitCancelled, ReadF
 <<7 pub function read(sock: Socket, wait: time.Duration): Read>>=
 pub function read(sock: Socket, wait: time.Duration): Read {
   let limit = wait;
-  if (limit.cmp(time.duration_millis(1)) < 0) {
+  if limit.cmp(time.duration_millis(1)) < 0 {
     limit = time.duration_millis(1);
   }
   let set: i32[] = [sock.fd, 1];
-  match (async.wait_any(set, Some(time.instant_from_nanos(monotonic_ns()).add(limit)))) {
+  match async.wait_any(set, Some(time.instant_from_nanos(monotonic_ns()).add(limit))) {
     Woke(i) => {
       return read_now(sock);
     },
@@ -165,15 +165,15 @@ pub function read(sock: Socket, wait: time.Duration): Read {
 pub function read_now(sock: Socket): Read {
   let buf = __alloc_u8(16385);
   let r = __ktls(sock, 5, 0, buf);
-  if (r == -11) {
+  if r == -11 {
     return Read.NothingYet;
   }
-  if (r < 0) {
+  if r < 0 {
     return Read.ReadFailed(-r);
   }
   let n = r & 16777215;
   let t = r >> 24;
-  if (t == 0) {
+  if t == 0 {
     return Read.StreamEnded;
   }
   return Read.Opened(t, __copy(buf[0:n]));
@@ -198,7 +198,7 @@ pub function alert(sock: Socket, code: i32): () {
 ```fern
 <<8 function __ktls(sock: Socket, op: i32, arg: i32, data: u8[]): i32>>=
 function __ktls(sock: Socket, op: i32, arg: i32, data: u8[]): i32 {
-  if (target_os() == "linux" || target_os() == "android") {
+  if target_os() == "linux" || target_os() == "android" {
     return tcp_ktls(sock, op, arg, data);
   }
   return -38;
@@ -207,7 +207,7 @@ function __ktls(sock: Socket, op: i32, arg: i32, data: u8[]): i32 {
 function __copy(src: [u8]): u8[] {
   let out = __alloc_u8(src.len());
   let i = 0;
-  while (i < src.len()) {
+  while i < src.len() {
     out = out.with(i, src[i]);
     i += 1;
   }

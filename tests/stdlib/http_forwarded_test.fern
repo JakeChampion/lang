@@ -9,7 +9,7 @@ import "std/result";
 function req(fields: string[]): HttpRequest {
   let r = http.request("GET", "/");
   let i = 0;
-  while (i + 1 < fields.len()) {
+  while i + 1 < fields.len() {
     r = HttpRequest { ...r, headers: r.headers.append(fields[i], fields[i + 1]) };
     i += 2;
   }
@@ -17,7 +17,7 @@ function req(fields: string[]): HttpRequest {
 }
 
 function opt(s: Option[string]): string {
-  match (s) {
+  match s {
     Some(x) => {
       return x;
     },
@@ -28,7 +28,7 @@ function opt(s: Option[string]): string {
 }
 
 function node(n: Option[forwarded.NodeId]): string {
-  match (n) {
+  match n {
     Some(id) => {
       return id.to_string();
     },
@@ -39,7 +39,7 @@ function node(n: Option[forwarded.NodeId]): string {
 }
 
 function hops_of(fields: string[]): string {
-  match (forwarded.hops(req(fields).headers)) {
+  match forwarded.hops(req(fields).headers) {
     Some(hs) => {
       let out = "";
       for h in hs {
@@ -93,7 +93,7 @@ function shown(c: forwarded.Client): string {
 }
 
 function trusted(blocks: string[]): forwarded.Trust {
-  match (forwarded.trust(blocks)) {
+  match forwarded.trust(blocks) {
     Ok(t) => {
       return t;
     },
@@ -128,7 +128,7 @@ function test_edges(): test.TestOutcome {
   let m = mock_platform.new().with_peer(net.socket_addr_parse("10.0.0.5:1").ok());
   let hidden = forwarded.client(req(["Forwarded", "for=_hidden"]), m, trusted(["10.0.0.0/8"]));
   let no_ip = false;
-  match (hidden.ip()) {
+  match hidden.ip() {
     Some(ip) => {},
     None => {
       no_ip = true;
@@ -150,7 +150,7 @@ function test_legacy(): test.TestOutcome {
 }
 
 function test_trust_errors(): test.TestOutcome {
-  match (forwarded.trust(["10.0.0.0/8", "10.0.0.1/8"])) {
+  match forwarded.trust(["10.0.0.0/8", "10.0.0.1/8"]) {
     Ok(t) => {
       return test.fail("a block with host bits set was accepted");
     },
@@ -161,9 +161,9 @@ function test_trust_errors(): test.TestOutcome {
 }
 
 function in_block(block: string, ip: string): string {
-  match (net.prefix_parse(block)) {
+  match net.prefix_parse(block) {
     Ok(p) => {
-      match (net.ip_parse(ip)) {
+      match net.ip_parse(ip) {
         Ok(a) => {
           return p.contains(a).to_string();
         },
@@ -194,7 +194,7 @@ function test_hop_of(): test.TestOutcome {
 }
 
 function proxied(bs: u8[]): string {
-  match (forwarded.proxy_header(bs, 0)) {
+  match forwarded.proxy_header(bs, 0) {
     HeaderShort => {
       return "short";
     },
@@ -202,7 +202,7 @@ function proxied(bs: u8[]): string {
       return "bad";
     },
     HeaderRead(src, n) => {
-      match (src) {
+      match src {
         Some(a) => {
           return a.to_string() + " " + n.to_string();
         },
@@ -228,7 +228,7 @@ function test_proxy_v1(): test.TestOutcome {
     got = got + proxied(t.bytes()) + " | ";
   }
   let long = "PROXY UNKNOWN ";
-  while (long.len() < 120) {
+  while long.len() < 120 {
     long += "x";
   }
   return test.assert_eq(got + proxied(long.bytes()), "192.0.2.1:56324 45 | [2001:db8::1]:4000 45 | - 15 | short | short | bad | bad | bad | bad | bad | bad | bad | bad | 192.0.2.1:0 41 | bad");

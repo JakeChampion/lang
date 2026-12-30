@@ -30,14 +30,14 @@ function test_binary_fields(): test.TestOutcome {
 }
 
 function check_tile(z: i32, x: i64, y: i64, iterations: i64, bytes: i32, checksum: u32): test.TestOutcome {
-  return match (fractal.render_reference(z, x, y)) { Ok(tile) => check_rendered(tile, iterations, bytes, checksum), Err(_) => test.fail("tile renderer failed") };
+  return match fractal.render_reference(z, x, y) { Ok(tile) => check_rendered(tile, iterations, bytes, checksum), Err(_) => test.fail("tile renderer failed") };
 }
 
 function check_rendered(tile: fractal.Tile, iterations: i64, bytes: i32, checksum: u32): test.TestOutcome {
-  if (tile.iterations != iterations) {
+  if tile.iterations != iterations {
     return test.fail("tile iteration total differs");
   }
-  if (tile.png.len() != bytes || crc32.new().update(tile.png).finish() != checksum) {
+  if tile.png.len() != bytes || crc32.new().update(tile.png).finish() != checksum {
     return test.fail("tile PNG differs");
   }
   return test.pass();

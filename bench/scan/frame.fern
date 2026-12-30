@@ -32,12 +32,12 @@ function frame(m: [bool], cols: i32, wide: i32, tall: i32): vision.Gray {
   for i in 0..WIDTH * HEIGHT {
     pixels = pixels.with(i, 200u8);
   }
-  let rows = if (cols == 0) { 0 } else { m.len() / cols };
+  let rows = if cols == 0 { 0 } else { m.len() / cols };
   let left = (WIDTH - cols * wide) / 2;
   let top = (HEIGHT - rows * tall) / 2;
   for v in 0..rows {
     for u in 0..cols {
-      if (m[v * cols + u]) {
+      if m[v * cols + u] {
         for y in 0..tall {
           for x in 0..wide {
             pixels = pixels.with((top + v * tall + y) * WIDTH + left + u * wide + x, 40u8);

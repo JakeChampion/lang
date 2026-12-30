@@ -52,14 +52,14 @@ function mutations(): test.TestOutcome {
       let capacity = info.frame_length * info.format.channels;
       let predicted = decoder.packet_frames(changed, limits);
       if let Ok((_, frame)) = decoder.decode_packet_into(changed, pcm.zeros(capacity + 1).with(capacity, 1234567), limits) {
-        if (frame.frames < 0 || frame.frames > info.frame_length || frame.bytes_read > changed.len() || frame.format != info.format) {
+        if frame.frames < 0 || frame.frames > info.frame_length || frame.bytes_read > changed.len() || frame.format != info.format {
           return test.fail(value.name + ": mutated frame bounds");
         }
-        if (frame.samples.len() != capacity + 1 || frame.samples[capacity] != 1234567) {
+        if frame.samples.len() != capacity + 1 || frame.samples[capacity] != 1234567 {
           return test.fail(value.name + ": mutated frame wrote after the output");
         }
         if let Ok(frames) = predicted {
-          if (frames != frame.frames) {
+          if frames != frame.frames {
             return test.fail(value.name + ": mutated frame count differs from the preflight");
           }
         } else {

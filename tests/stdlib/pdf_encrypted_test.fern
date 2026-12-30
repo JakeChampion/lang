@@ -37,7 +37,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 
 // The bytes of the file `encoded`.
 function file(encoded: string): u8[] {
-  match (base64.decode(encoded)) {
+  match base64.decode(encoded) {
     Ok(bytes) => {
       return bytes;
     },
@@ -71,12 +71,12 @@ function shown(d: read.Document): string {
 // `password`: what the document shows, or the reason of the error. A `!`
 // is before the reason when the error is for the password.
 function opened(bytes: u8[], password: string): string {
-  match (read.open_with(bytes, with_password(password))) {
+  match read.open_with(bytes, with_password(password)) {
     Ok(d) => {
-      return if (d.is_encrypted()) { shown(d) } else { "not encrypted" };
+      return if d.is_encrypted() { shown(d) } else { "not encrypted" };
     },
     Err(e) => {
-      return (if (e.password) { "!" } else { "" }) + e.reason;
+      return (if e.password { "!" } else { "" }) + e.reason;
     }
   }
 }
@@ -171,12 +171,12 @@ function replaced(bytes: u8[], from: string, to: string): u8[] {
   for at in 0..bytes.len() - text.len() + 1 {
     let equal = true;
     for k in 0..text.len() {
-      if (bytes[at + k] != text[k]) {
+      if bytes[at + k] != text[k] {
         equal = false;
         break;
       }
     }
-    if (equal) {
+    if equal {
       let out = bytes;
       for k in 0..text.len() {
         out = out.with(at + k, to.as_bytes()[k]);
@@ -259,7 +259,7 @@ function read_all(bytes: u8[], password: string): i32 {
 
 // A file opens or gives an error.
 function check_open(bytes: u8[]): test.TestOutcome {
-  if (read_all(bytes, "user") < 0) {
+  if read_all(bytes, "user") < 0 {
     return test.fail("a negative total");
   }
   return test.pass();
@@ -271,7 +271,7 @@ function check_open(bytes: u8[]): test.TestOutcome {
 function test_cuts(): test.TestOutcome {
   let bytes = file(RC4_FILTER);
   let at = 0;
-  while (at < bytes.len()) {
+  while at < bytes.len() {
     let part: u8[] = [];
     part = part.concat(bytes[0:at]).concat(bytes[(at + 24).min(bytes.len()):bytes.len()]);
     if let test.Fail(why) = check_open(part) {

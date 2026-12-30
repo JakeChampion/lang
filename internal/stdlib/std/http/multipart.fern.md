@@ -158,9 +158,9 @@ impl cmp.Display for MultipartError {}
 ```fern
 <<8 pub function (e: MultipartError) message(): string>>=
 pub function (e: MultipartError) message(): string {
-  match (e) {
+  match e {
     NotMultipart(ct) => {
-      if (ct.len() == 0) {
+      if ct.len() == 0 {
         return "expected a Content-Type of multipart/form-data";
       }
       return "expected multipart/form-data, got " + ct;
@@ -196,7 +196,7 @@ pub function (e: MultipartError) message(): string {
 <<9 impl http.ToResponse for MultipartError>>=
 impl http.ToResponse for MultipartError {
   function (self: MultipartError) to_response(): HttpResponse {
-    match (self) {
+    match self {
       MultipartBody(e) => {
         return e.to_response();
       },
@@ -213,7 +213,7 @@ impl http.ToResponse for MultipartError {
 ```fern
 <<10 function __status(e: MultipartError): i32>>=
 function __status(e: MultipartError): i32 {
-  match (e) {
+  match e {
     NotMultipart(_) => {
       return 415;
     },
@@ -253,17 +253,17 @@ pub enum Step {
 <<12 pub function open(req: HttpRequest, limits: Limits): Result[Reader, MultipartError]>>=
 pub function open(req: HttpRequest, limits: Limits): Result[Reader, MultipartError] {
   let ct = "";
-  match (req.headers.get("content-type")) {
+  match req.headers.get("content-type") {
     Some(v) => {
       ct = v;
     },
     None => {}
   }
-  if (__media_type(ct) != "multipart/form-data") {
+  if __media_type(ct) != "multipart/form-data" {
     return Err(NotMultipart(ct));
   }
   let boundary = __param(ct, "boundary");
-  if (boundary.len() == 0 || boundary.len() > 70) {
+  if boundary.len() == 0 || boundary.len() > 70 {
     return Err(NoBoundary);
   }
   return Ok(Reader { s: req.body_stream(), delim: ("\r\n--" + boundary).bytes(), carry: [13 as u8, 10 as u8], eof: false, limits: limits, parts: 0, total: 0, part_total: 0, in_part: false, after_delim: false });
@@ -271,11 +271,11 @@ pub function open(req: HttpRequest, limits: Limits): Result[Reader, MultipartErr
 
 pub function (r: Reader) next(): Result[Step, MultipartError] {
   let cur = r;
-  if (!cur.after_delim) {
+  if !cur.after_delim {
     cur = __to_delim(cur)?;
   }
   cur = __need(cur, 2)?;
-  if (__closing(cur)) {
+  if __closing(cur) {
     return Ok(NoMoreParts);
   }
   cur = __boundary_line_end(cur)?;
@@ -293,7 +293,7 @@ function __closing(r: Reader): bool {
 }
 
 function __opened(part: Part, r: Reader): Result[Step, MultipartError] {
-  if (r.parts + 1 > r.limits.parts) {
+  if r.parts + 1 > r.limits.parts {
     return Err(TooManyParts(r.limits.parts));
   }
   return Ok(NextPart(part, Reader { ...r, parts: r.parts + 1, part_total: 0, in_part: true, after_delim: false }));
@@ -306,20 +306,20 @@ function __opened(part: Part, r: Reader): Result[Step, MultipartError] {
 <<14 pub function (r: Reader) read(n: i32): Result[(u8[], bool, Reader), MultipartError]>>=
 pub function (r: Reader) read(n: i32): Result[(u8[], bool, Reader), MultipartError] {
   let none: u8[] = [];
-  if (!r.in_part || n <= 0) {
+  if !r.in_part || n <= 0 {
     return Ok((none, !r.in_part, r));
   }
   let cur = r;
-  while (true) {
+  while true {
     let at = __find(cur.carry, cur.delim, 0);
-    if (at >= 0) {
+    if at >= 0 {
       return __take(cur, n, at);
     }
     let avail = cur.carry.len() - (cur.delim.len() - 1);
-    if (cur.eof) {
+    if cur.eof {
       return Err(MalformedMultipart("a part is not terminated"));
     }
-    if (avail > 0) {
+    if avail > 0 {
       return __take(cur, n, avail);
     }
     cur = __pull(cur)?;
@@ -333,16 +333,16 @@ pub function (r: Reader) read(n: i32): Result[(u8[], bool, Reader), MultipartErr
 <<15 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], bool, Reader), MultipartError]>>=
 function __take(r: Reader, n: i32, limit: i32): Result[(u8[], bool, Reader), MultipartError] {
   let take = n;
-  if (take > limit) {
+  if take > limit {
     take = limit;
   }
-  if (r.part_total + take > r.limits.part_bytes) {
+  if r.part_total + take > r.limits.part_bytes {
     return Err(PartTooLarge(r.limits.part_bytes));
   }
   let bytes = r.carry.slice(0, take);
   let rest = r.carry.slice(take, r.carry.len());
   let complete = take == limit && __find(rest, r.delim, 0) == 0;
-  if (complete) {
+  if complete {
     rest = rest.slice(r.delim.len(), rest.len());
     return Ok((bytes, true, Reader { ...r, carry: rest, part_total: r.part_total + take, in_part: false, after_delim: true }));
   }
@@ -358,7 +358,7 @@ pub function (r: Reader) content(): Result[(u8[], Reader), MultipartError] {
   let out: u8[] = [];
   let cur = r;
   let done = !cur.in_part;
-  while (!done) {
+  while !done {
     let piece = cur.read(65536)?;
     out = out.concat(piece.0);
     done = piece.1;
@@ -370,11 +370,11 @@ pub function (r: Reader) content(): Result[(u8[], Reader), MultipartError] {
 pub function fields(req: HttpRequest, limits: Limits): Result[Map[string, string[]], MultipartError] {
   let m: Map[string, string[]] = map_new(8);
   let cur = open(req, limits)?;
-  while (true) {
-    match (cur.next()?) {
+  while true {
+    match cur.next()? {
       NextPart(part, r1) => {
         cur = r1;
-        if (part.filename.len() == 0) {
+        if part.filename.len() == 0 {
           let got: (u8[], Reader) = cur.content()?;
           cur = got.1;
           m = __put(m, part.name, got.0)?;
@@ -393,9 +393,9 @@ pub function fields(req: HttpRequest, limits: Limits): Result[Map[string, string
 ```fern
 <<17 function __put(m: Map[string, string[]], name: string, bytes: u8[]): Result[Map[string, string[]], Multipar...>>=
 function __put(m: Map[string, string[]], name: string, bytes: u8[]): Result[Map[string, string[]], MultipartError] {
-  match (utf8.from_bytes(bytes)) {
+  match utf8.from_bytes(bytes) {
     Ok(text) => {
-      match (m.get(name)) {
+      match m.get(name) {
         Some(vs) => {
           return Ok(m.insert(name, vs.append(text)));
         },
@@ -413,16 +413,16 @@ function __put(m: Map[string, string[]], name: string, bytes: u8[]): Result[Map[
 
 function __to_delim(r: Reader): Result[Reader, MultipartError] {
   let cur = r;
-  while (true) {
+  while true {
     let at = __find(cur.carry, cur.delim, 0);
-    if (at >= 0) {
+    if at >= 0 {
       return Ok(Reader { ...cur, carry: cur.carry.slice(at + cur.delim.len(), cur.carry.len()), in_part: false, after_delim: true });
     }
-    if (cur.eof) {
+    if cur.eof {
       return Err(MalformedMultipart("no boundary found"));
     }
     let keep = cur.delim.len() - 1;
-    if (cur.carry.len() > keep) {
+    if cur.carry.len() > keep {
       cur = Reader { ...cur, carry: cur.carry.slice(cur.carry.len() - keep, cur.carry.len()) };
     }
     cur = __pull(cur)?;
@@ -432,16 +432,16 @@ function __to_delim(r: Reader): Result[Reader, MultipartError] {
 function __boundary_line_end(r: Reader): Result[Reader, MultipartError] {
   let cur = r;
   let i = 0;
-  while (true) {
+  while true {
     cur = __need(cur, i + 2)?;
-    if (cur.carry.len() < i + 2) {
+    if cur.carry.len() < i + 2 {
       return Err(MalformedMultipart("a boundary line is cut short"));
     }
     let c = cur.carry[i];
-    if (c == 13 as u8 && cur.carry[i + 1] == 10 as u8) {
+    if c == 13 as u8 && cur.carry[i + 1] == 10 as u8 {
       return Ok(Reader { ...cur, carry: cur.carry.slice(i + 2, cur.carry.len()) });
     }
-    if (c != 32 as u8 && c != 9 as u8) {
+    if c != 32 as u8 && c != 9 as u8 {
       return Err(MalformedMultipart("a boundary line does not end in CRLF"));
     }
     i += 1;
@@ -452,11 +452,11 @@ function __part_head(r: Reader): Result[(Part, Reader), MultipartError] {
   let cur = r;
   let h = headers.new();
   let used = 0;
-  while (true) {
+  while true {
     let line: (string, Reader) = __line(cur, cur.limits.header_bytes - used)?;
     cur = line.1;
     used = used + line.0.len() + 2;
-    if (line.0.len() == 0) {
+    if line.0.len() == 0 {
       return Ok((__part(h), cur));
     }
     h = __header(h, line.0)?;
@@ -465,10 +465,10 @@ function __part_head(r: Reader): Result[(Part, Reader), MultipartError] {
 
 function __line(r: Reader, room: i32): Result[(string, Reader), MultipartError] {
   let cur = r;
-  while (true) {
+  while true {
     let at = __find(cur.carry, [13 as u8, 10 as u8], 0);
-    if (at >= 0) {
-      if (at > room) {
+    if at >= 0 {
+      if at > room {
         return Err(PartHeadersTooLarge(cur.limits.header_bytes));
       }
       let Ok(text) = utf8.from_bytes(cur.carry.slice(0, at)) else {
@@ -476,10 +476,10 @@ function __line(r: Reader, room: i32): Result[(string, Reader), MultipartError] 
       };
       return Ok((text, Reader { ...cur, carry: cur.carry.slice(at + 2, cur.carry.len()) }));
     }
-    if (cur.carry.len() > room + 1) {
+    if cur.carry.len() > room + 1 {
       return Err(PartHeadersTooLarge(cur.limits.header_bytes));
     }
-    if (cur.eof) {
+    if cur.eof {
       return Err(MalformedMultipart("a part's headers are cut short"));
     }
     cur = __pull(cur)?;
@@ -490,7 +490,7 @@ function __header(h: HeaderMap, line: string): Result[HeaderMap, MultipartError]
   let Some(colon) = line.index_of(":") else {
     return Err(MalformedMultipart("a part header has no name"));
   };
-  if (colon == 0) {
+  if colon == 0 {
     return Err(MalformedMultipart("a part header has no name"));
   }
   return Ok(h.append(line.slice_snap(0, colon).trim(), line.slice_snap(colon + 1, line.len()).trim()));
@@ -498,14 +498,14 @@ function __header(h: HeaderMap, line: string): Result[HeaderMap, MultipartError]
 
 function __part(h: HeaderMap): Part {
   let disposition = "";
-  match (h.get("content-disposition")) {
+  match h.get("content-disposition") {
     Some(v) => {
       disposition = v;
     },
     None => {}
   }
   let ct = "";
-  match (h.get("content-type")) {
+  match h.get("content-type") {
     Some(v) => {
       ct = v;
     },
@@ -530,11 +530,11 @@ function __media_type(ct: string): string {
 function __param(value: string, name: string): string {
   let bs = value.bytes();
   let i = __param_end(bs, 0) + 1;
-  while (i < bs.len()) {
+  while i < bs.len() {
     let end = __param_end(bs, i);
     let p = unsafe { string_from_bytes_unchecked(bs.slice(i, end)) }.trim();
     if let Some(eq) = p.index_of("=") {
-      if (eq > 0 && p.slice_snap(0, eq).trim().to_lower() == name) {
+      if eq > 0 && p.slice_snap(0, eq).trim().to_lower() == name {
         return __unquote(p.slice_snap(eq + 1, p.len()).trim());
       }
     }
@@ -546,13 +546,13 @@ function __param(value: string, name: string): string {
 function __param_end(bs: u8[], from: i32): i32 {
   let i = from;
   let quoted = false;
-  while (i < bs.len()) {
+  while i < bs.len() {
     let b = bs[i];
-    if (b == 34 as u8) {
+    if b == 34 as u8 {
       quoted = !quoted;
-    } else if (quoted && b == 92 as u8) {
+    } else if quoted && b == 92 as u8 {
       i += 1;
-    } else if (!quoted && b == 59 as u8) {
+    } else if !quoted && b == 59 as u8 {
       return i;
     }
     i += 1;
@@ -561,18 +561,18 @@ function __param_end(bs: u8[], from: i32): i32 {
 }
 
 function __unquote(v: string): string {
-  if (v.len() < 2 || !v.starts_with("\"") || !v.ends_with("\"")) {
+  if v.len() < 2 || !v.starts_with("\"") || !v.ends_with("\"") {
     return v;
   }
   let inner = v.slice_snap(1, v.len() - 1);
-  if (!inner.contains("\\")) {
+  if !inner.contains("\\") {
     return inner;
   }
   let out: u8[] = [];
   let bs = inner.bytes();
   let i = 0;
-  while (i < bs.len()) {
-    if (bs[i] == 92 as u8 && i + 1 < bs.len()) {
+  while i < bs.len() {
+    if bs[i] == 92 as u8 && i + 1 < bs.len() {
       i += 1;
     }
     out = out.append(bs[i]);
@@ -583,7 +583,7 @@ function __unquote(v: string): string {
 
 function __need(r: Reader, n: i32): Result[Reader, MultipartError] {
   let cur = r;
-  while (cur.carry.len() < n && !cur.eof) {
+  while cur.carry.len() < n && !cur.eof {
     cur = __pull(cur)?;
   }
   return Ok(cur);
@@ -591,13 +591,13 @@ function __need(r: Reader, n: i32): Result[Reader, MultipartError] {
 
 function __pull(r: Reader): Result[Reader, MultipartError] {
   let got = r.s.read_n(4096);
-  if (got.0.len() == 0) {
+  if got.0.len() == 0 {
     if let Some(fault) = got.1.fault() {
       return Err(MultipartBody(http.EndedEarly(fault)));
     }
     return Ok(Reader { ...r, s: got.1, eof: true });
   }
-  if (r.total + got.0.len() > r.limits.total_bytes) {
+  if r.total + got.0.len() > r.limits.total_bytes {
     return Err(MultipartTooLarge(r.limits.total_bytes));
   }
   return Ok(Reader { ...r, s: got.1, carry: r.carry.concat(got.0), total: r.total + got.0.len() });
@@ -605,12 +605,12 @@ function __pull(r: Reader): Result[Reader, MultipartError] {
 
 function __find(hay: u8[], needle: u8[], from: i32): i32 {
   let i = from;
-  while (i + needle.len() <= hay.len()) {
+  while i + needle.len() <= hay.len() {
     let j = 0;
-    while (j < needle.len() && hay[i + j] == needle[j]) {
+    while j < needle.len() && hay[i + j] == needle[j] {
       j += 1;
     }
-    if (j == needle.len()) {
+    if j == needle.len() {
       return i;
     }
     i += 1;

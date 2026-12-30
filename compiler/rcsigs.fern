@@ -56,7 +56,7 @@ pub function table(): Table {
   rows = add(rows, ["__fern_bytes_write_range"], sig(4, Move, Fresh));
   rows = add(rows, ["__fern_bytes_append_back"], sig(2, Move, Fresh));
   for name in rtbytecopy.KERNEL_NAMES {
-    rows = add(rows, [name], sig(if (rtbytecopy.is_write(name)) { 4 } else { 3 }, Move, Fresh));
+    rows = add(rows, [name], sig(if rtbytecopy.is_write(name) { 4 } else { 3 }, Move, Fresh));
   }
   rows = add(rows, ["__fern_alloc_reuse"], sig(0, MoveIfHeld, Fresh));
   rows = add(rows, ["__fern_bytes_into"], sig(0, Move, Fresh));
@@ -133,7 +133,7 @@ function release_names(): string[] {
 }
 
 pub function releases_operand(name: string): bool {
-  if (!util.is_reserved_name(name)) {
+  if !util.is_reserved_name(name) {
     return false;
   }
   return util.index_of_str(release_helpers(), name) >= 0 || util.index_of_str(move_helpers(), name) >= 0 || is_generated_release(name);
@@ -158,15 +158,15 @@ function has_prefix(name: string, prefix: string): bool {
 }
 
 pub function is_generated_release(name: string): bool {
-  if (has_prefix(name, "__sem_release_") || has_prefix(name, "__closure_drop_")) {
+  if has_prefix(name, "__sem_release_") || has_prefix(name, "__closure_drop_") {
     return true;
   }
   // Each other prefix and each name of a release starts with `__drop_`.
-  if (!name.starts_with("__drop_")) {
+  if !name.starts_with("__drop_") {
     return false;
   }
   for p in drop_prefixes() {
-    if (has_prefix(name, p)) {
+    if has_prefix(name, p) {
       return true;
     }
   }
@@ -184,20 +184,20 @@ pub function (t: Table) lookup(name: string): Sig {
 // The place of the sig of `name`: its index in `sigs`, or a shared sig below 0.
 pub function (t: Table) place(name: string): i32 {
   let at = t.names.find(name);
-  if (at >= 0) {
+  if at >= 0 {
     return at;
   }
   // Each generated name starts with `__`.
-  if (!name.starts_with("__")) {
+  if !name.starts_with("__") {
     return place_unknown();
   }
-  if (is_generated_release(name)) {
+  if is_generated_release(name) {
     return place_release();
   }
-  if (is_children_drop(name)) {
+  if is_children_drop(name) {
     return place_inspect();
   }
-  if (ssasem.is_send_helper(name) || ssasem.is_send_part(name)) {
+  if ssasem.is_send_helper(name) || ssasem.is_send_part(name) {
     return place_fresh();
   }
   return place_unknown();
@@ -205,16 +205,16 @@ pub function (t: Table) place(name: string): i32 {
 
 // The sig at a place that `place` gives.
 pub function (t: Table) at(place: i32): Sig {
-  if (place >= 0) {
+  if place >= 0 {
     return t.sigs[place];
   }
-  if (place == place_release()) {
+  if place == place_release() {
     return t.release;
   }
-  if (place == place_inspect()) {
+  if place == place_inspect() {
     return t.inspect;
   }
-  if (place == place_fresh()) {
+  if place == place_fresh() {
     return t.fresh;
   }
   return t.unknown;
@@ -253,14 +253,14 @@ function fresh_ops(): string[] {
 const NEW_BOX_OPS: string[] = ["alloc_u8", "raw_arr_box", "arr_slice"];
 
 pub function new_box_op(kind: string): bool {
-  if (util.has_str(NEW_BOX_OPS, kind)) {
+  if util.has_str(NEW_BOX_OPS, kind) {
     return true;
   }
   let n = kind.len();
-  if (n > 4 && (kind.ends_with("_u16") || kind.ends_with("_u32"))) {
+  if n > 4 && (kind.ends_with("_u16") || kind.ends_with("_u32")) {
     return util.has_str(NEW_BOX_OPS, slice_unchecked(kind, 0, n - 4).to_owned());
   }
-  if (n > 3 && kind.ends_with("_u8")) {
+  if n > 3 && kind.ends_with("_u8") {
     return util.has_str(NEW_BOX_OPS, slice_unchecked(kind, 0, n - 3).to_owned());
   }
   return false;
@@ -308,14 +308,14 @@ pub function op_table(): OpTable {
 
 pub function (t: OpTable) op_lookup(kind: string): Sig {
   let at = t.names.find(kind);
-  if (at >= 0) {
+  if at >= 0 {
     return t.sigs[at];
   }
   let n = kind.len();
-  if (n > 3 && kind.ends_with("_u8")) {
+  if n > 3 && kind.ends_with("_u8") {
     return t.op_lookup(slice_unchecked(kind, 0, n - 3).to_owned());
   }
-  if (n > 4 && (kind.ends_with("_u16") || kind.ends_with("_u32"))) {
+  if n > 4 && (kind.ends_with("_u16") || kind.ends_with("_u32")) {
     return t.op_lookup(slice_unchecked(kind, 0, n - 4).to_owned());
   }
   return unknown_sig();

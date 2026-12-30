@@ -21,7 +21,7 @@ function no_factor(reason: semarrayreport.Kernel): Factor {
 function definition(f: ssasem.Func, v: i32): Def {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return Def { found: true, ins: ins };
       }
     }
@@ -31,7 +31,7 @@ function definition(f: ssasem.Func, v: i32): Def {
 
 function contains(xs: i32[], x: i32): bool {
   for v in xs {
-    if (v == x) {
+    if v == x {
       return true;
     }
   }
@@ -46,11 +46,11 @@ function f64_type(t: typeinfo.Type): bool {
 }
 
 function uncopy(f: ssasem.Func, v: i32, seen: i32[]): i32 {
-  if (contains(seen, v)) {
+  if contains(seen, v) {
     return -1;
   }
   let d = definition(f, v);
-  if (d.found && d.ins.kind_tag == ssa.COPY && d.ins.args.len() == 1) {
+  if d.found && d.ins.kind_tag == ssa.COPY && d.ins.args.len() == 1 {
     return uncopy(f, d.ins.args[0], seen.append(v));
   }
   return v;
@@ -58,16 +58,16 @@ function uncopy(f: ssasem.Func, v: i32, seen: i32[]): i32 {
 
 function factor(f: ssasem.Func): Factor {
   let no = no_factor(semarrayreport.Kernel.ElementNotLiteralScale);
-  if (!factor_signature(f)) {
+  if !factor_signature(f) {
     return no;
   }
   let b = f.graph.blocks[0];
-  if (b.term.kind_tag != ssa.RetTerm) {
+  if b.term.kind_tag != ssa.RetTerm {
     return no;
   }
   let result = uncopy(f, b.term.value, []);
   let mul = definition(f, result);
-  if (!is_multiply(mul) || !factor_body(b, result)) {
+  if !is_multiply(mul) || !factor_body(b, result) {
     return no;
   }
   return literal_factor(f, mul.ins);
@@ -84,7 +84,7 @@ function is_multiply(d: Def): bool {
 
 function factor_body(b: ssa.SBlock, result: i32): bool {
   for ins in b.insts {
-    if (ins.kind_tag != ssa.CONST_INT && ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.COPY && ins.result != result) {
+    if ins.kind_tag != ssa.CONST_INT && ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.COPY && ins.result != result {
       return false;
     }
   }
@@ -95,10 +95,10 @@ function literal_factor(f: ssasem.Func, mul: ssa.SInst): Factor {
   let no = no_factor(semarrayreport.Kernel.ElementNotLiteralScale);
   let left = definition(f, uncopy(f, mul.args[0], []));
   let right = definition(f, uncopy(f, mul.args[1], []));
-  if (!left.found || !right.found) {
+  if !left.found || !right.found {
     return no;
   }
-  if (left.ins.kind_tag == ssa.PARAM && left.ins.imm == f.params.len() - 1 && right.ins.kind_tag == ssa.CONST_INT && f64_type(f.values[right.ins.result])) {
+  if left.ins.kind_tag == ssa.PARAM && left.ins.imm == f.params.len() - 1 && right.ins.kind_tag == ssa.CONST_INT && f64_type(f.values[right.ins.result]) {
     return Factor { ok: true, literal: right.ins.str, reason: semarrayreport.Kernel.ScaleKernel };
   }
   return no;
@@ -107,26 +107,26 @@ function literal_factor(f: ssasem.Func, mul: ssa.SInst): Factor {
 function binary_element(f: ssasem.Func, add: bool): Factor {
   let refusal = semarrayreport.Kernel.ElementNotBinaryMultiply;
   let op = ast.MulOp;
-  if (add) {
+  if add {
     refusal = semarrayreport.Kernel.ElementNotBinaryAdd;
     op = ast.AddOp;
   }
   let no = no_factor(refusal);
-  if (!binary_signature(f)) {
+  if !binary_signature(f) {
     return no;
   }
   let b = f.graph.blocks[0];
-  if (b.term.kind_tag != ssa.RetTerm) {
+  if b.term.kind_tag != ssa.RetTerm {
     return no;
   }
   let result = uncopy(f, b.term.value, []);
   let mul = definition(f, result);
-  if (!mul.found || mul.ins.kind_tag != ssa.BINARY || mul.ins.op != op || mul.ins.args.len() != 2 || !factor_body(b, result)) {
+  if !mul.found || mul.ins.kind_tag != ssa.BINARY || mul.ins.op != op || mul.ins.args.len() != 2 || !factor_body(b, result) {
     return no;
   }
   let left = definition(f, uncopy(f, mul.ins.args[0], []));
   let right = definition(f, uncopy(f, mul.ins.args[1], []));
-  if (!element_param(left, f.params.len() - 2) || !element_param(right, f.params.len() - 1)) {
+  if !element_param(left, f.params.len() - 2) || !element_param(right, f.params.len() - 1) {
     return no;
   }
   return Factor { ok: true, literal: "", reason: semarrayreport.Kernel.OuterMulKernel };
@@ -144,13 +144,13 @@ function element_param(d: Def, index: i32): bool {
 
 function closure_factor(f: ssasem.Func, v: i32, funcs: ssasem.Func[], index: util.NameIndex, usable: bool[], binary: bool, add: bool): Factor {
   let d = definition(f, uncopy(f, v, []));
-  if (d.found && d.ins.kind_tag == ssasem.closure_new()) {
-    if (d.ins.args.len() != 0) {
+  if d.found && d.ins.kind_tag == ssasem.closure_new() {
+    if d.ins.args.len() != 0 {
       return no_factor(semarrayreport.Kernel.ElementFnCaptures);
     }
     let at = index.find(d.ins.str);
-    if (at >= 0 && usable[at]) {
-      if (binary) {
+    if at >= 0 && usable[at] {
+      if binary {
         return binary_element(funcs[at], add);
       }
       return factor(funcs[at]);
@@ -167,7 +167,7 @@ function kernel_contract(): ssasem.Contract {
 
 function from_flat_contract(funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], t: typeinfo.Type): i32 {
   let at = index.find("ndarray__from_flat__f64");
-  if (at < 0 || !trusted.has("ndarray__from_flat__f64") || !usable[at] || !semtypes.equal(funcs[at].result, t)) {
+  if at < 0 || !trusted.has("ndarray__from_flat__f64") || !usable[at] || !semtypes.equal(funcs[at].result, t) {
     return -1;
   }
   return at;
@@ -175,7 +175,7 @@ function from_flat_contract(funcs: ssasem.Func[], index: util.NameIndex, trusted
 
 pub function has_kernel(names: string[]): bool {
   for name in names {
-    if (kernel_name(name)) {
+    if kernel_name(name) {
       return true;
     }
   }
@@ -194,7 +194,7 @@ pub function scale_maps(funcs: ssasem.Func[], names: string[], usable: bool[], o
   for f in funcs {
     rewritten = rewritten.append(false);
   }
-  if (!report && !has_kernel(names)) {
+  if !report && !has_kernel(names) {
     return Scaled { funcs: funcs, rewritten: rewritten, sites: [] };
   }
   let trusted = util.name_index(stdlib);
@@ -203,9 +203,9 @@ pub function scale_maps(funcs: ssasem.Func[], names: string[], usable: bool[], o
   let sites: semarrayreport.Site[] = [];
   rewritten = [];
   let i = 0;
-  while (i < funcs.len()) {
+  while i < funcs.len() {
     let f = funcs[i];
-    if (!usable[i] || !has_operation(f, report)) {
+    if !usable[i] || !has_operation(f, report) {
       out = out.append(f);
       rewritten = rewritten.append(false);
       i += 1;
@@ -229,27 +229,27 @@ function no_plan(reason: semarrayreport.Kernel): Plan {
 }
 
 function site_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): semarrayreport.Kernel {
-  if (ins.kind_tag != ssasem.call() || semndlayout.operation(ins.str) != "map") {
+  if ins.kind_tag != ssasem.call() || semndlayout.operation(ins.str) != "map" {
     return semarrayreport.Kernel.UnsupportedOperation;
   }
-  if (ins.args.len() != 2 || ins.str != "__smm_ndarray__NdArray_map__f64__f64") {
+  if ins.args.len() != 2 || ins.str != "__smm_ndarray__NdArray_map__f64__f64" {
     return semarrayreport.Kernel.UnsupportedElementType;
   }
-  if (util.has_str(f.shadows, "__scale_f64")) {
+  if util.has_str(f.shadows, "__scale_f64") {
     return semarrayreport.Kernel.BuiltinShadowed;
   }
   let layout = layouts[ins.args[0]];
-  if (layout != semndlayout.Packed) {
+  if layout != semndlayout.Packed {
     return layout_refusal(layout);
   }
   return semarrayreport.Kernel.ScaleKernel;
 }
 
 function layout_refusal(layout: semndlayout.Layout): semarrayreport.Kernel {
-  if (layout == semndlayout.Unknown) {
+  if layout == semndlayout.Unknown {
     return semarrayreport.Kernel.LayoutUnknown;
   }
-  if (layout == semndlayout.Strided) {
+  if layout == semndlayout.Strided {
     return semarrayreport.Kernel.LayoutStrided;
   }
   return semarrayreport.Kernel.LayoutRowMajor;
@@ -257,29 +257,29 @@ function layout_refusal(layout: semndlayout.Layout): semarrayreport.Kernel {
 
 function scale_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool): Plan {
   let why = site_refusal(f, ins, layouts);
-  if (why != semarrayreport.Kernel.ScaleKernel) {
+  if why != semarrayreport.Kernel.ScaleKernel {
     return no_plan(why);
   }
   let k = closure_factor(f, ins.args[1], funcs, index, usable, false, false);
-  if (!k.ok) {
+  if !k.ok {
     return no_plan(k.reason);
   }
   let ctor = from_flat_contract(funcs, index, trusted, usable, f.values[ins.result]);
-  if (ctor < 0) {
+  if ctor < 0 {
     return no_plan(semarrayreport.Kernel.ConstructorUnavailable);
   }
-  if (!enabled) {
+  if !enabled {
     return no_plan(semarrayreport.Kernel.Disabled);
   }
   return Plan { factor: k, ctor: ctor, join: -1, check: -1, adapter: -1, reason: semarrayreport.Kernel.ScaleKernel };
 }
 
 function outer_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): semarrayreport.Kernel {
-  if (ins.args.len() != 3 || ins.str != "__smm_ndarray__NdArray_outer__f64__f64__f64") {
+  if ins.args.len() != 3 || ins.str != "__smm_ndarray__NdArray_outer__f64__f64__f64" {
     return semarrayreport.Kernel.UnsupportedElementType;
   }
   for value in [ins.args[0], ins.args[1]] {
-    if (layouts[value] != semndlayout.Packed) {
+    if layouts[value] != semndlayout.Packed {
       return layout_refusal(layouts[value]);
     }
   }
@@ -288,15 +288,15 @@ function outer_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layo
 
 function metadata_helper(funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], name: string, params: typeinfo.Type[], result: typeinfo.Type): i32 {
   let at = index.find(name);
-  if (at < 0 || !trusted.has(name) || !usable[at]) {
+  if at < 0 || !trusted.has(name) || !usable[at] {
     return -1;
   }
   let f = funcs[at];
-  if (f.params.len() != params.len() || !semtypes.equal(f.result, result)) {
+  if f.params.len() != params.len() || !semtypes.equal(f.result, result) {
     return -1;
   }
   for i in 0..params.len() {
-    if (!semtypes.equal(f.params[i], params[i])) {
+    if !semtypes.equal(f.params[i], params[i]) {
       return -1;
     }
   }
@@ -305,32 +305,32 @@ function metadata_helper(funcs: ssasem.Func[], index: util.NameIndex, trusted: u
 
 function outer_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool): Plan {
   let why = outer_refusal(f, ins, layouts);
-  if (why != semarrayreport.Kernel.OuterMulKernel) {
+  if why != semarrayreport.Kernel.OuterMulKernel {
     return no_plan(why);
   }
   let k = closure_factor(f, ins.args[2], funcs, index, usable, true, false);
-  if (!k.ok) {
+  if !k.ok {
     return no_plan(k.reason);
   }
   let ctor = from_flat_contract(funcs, index, trusted, usable, f.values[ins.result]);
   let dims = shape_type();
   let join = metadata_helper(funcs, index, trusted, usable, "ndarray__join", [dims, dims], dims);
   let check = metadata_helper(funcs, index, trusted, usable, "ndarray__check_shape", [dims], typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }));
-  if (ctor < 0 || join < 0 || check < 0) {
+  if ctor < 0 || join < 0 || check < 0 {
     return no_plan(semarrayreport.Kernel.ConstructorUnavailable);
   }
-  if (!enabled) {
+  if !enabled {
     return no_plan(semarrayreport.Kernel.Disabled);
   }
   return Plan { factor: k, ctor: ctor, join: join, check: check, adapter: -1, reason: semarrayreport.Kernel.OuterMulKernel };
 }
 
 function inner_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): semarrayreport.Kernel {
-  if (ins.args.len() != 5 || ins.str != "__smm_ndarray__NdArray_inner__f64__f64") {
+  if ins.args.len() != 5 || ins.str != "__smm_ndarray__NdArray_inner__f64__f64" {
     return semarrayreport.Kernel.UnsupportedElementType;
   }
   for value in [ins.args[0], ins.args[1]] {
-    if (layouts[value] != semndlayout.Packed) {
+    if layouts[value] != semndlayout.Packed {
       return layout_refusal(layouts[value]);
     }
   }
@@ -339,33 +339,33 @@ function inner_refusal(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layo
 
 function inner_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool): Plan {
   let why = inner_refusal(f, ins, layouts);
-  if (why != semarrayreport.Kernel.InnerMulAddKernel) {
+  if why != semarrayreport.Kernel.InnerMulAddKernel {
     return no_plan(why);
   }
   for at in [3, 4] {
     let k = closure_factor(f, ins.args[at], funcs, index, usable, true, at == 4);
-    if (!k.ok) {
+    if !k.ok {
       return no_plan(k.reason);
     }
   }
   let adapter = metadata_helper(funcs, index, trusted, usable, "ndarray__inner_kernel", [f.values[ins.args[0]], f.values[ins.args[1]], f.values[ins.args[2]]], f.values[ins.result]);
-  if (adapter < 0) {
+  if adapter < 0 {
     return no_plan(semarrayreport.Kernel.ConstructorUnavailable);
   }
-  if (!enabled) {
+  if !enabled {
     return no_plan(semarrayreport.Kernel.Disabled);
   }
   return Plan { ...no_plan(semarrayreport.Kernel.InnerMulAddKernel), adapter: adapter };
 }
 
 function site_plan(f: ssasem.Func, ins: ssa.SInst, funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: bool[], layouts: semndlayout.Layout[], enabled: bool, products: bool): Plan {
-  if (ins.kind_tag != ssasem.call() || !trusted.has(ins.str)) {
+  if ins.kind_tag != ssasem.call() || !trusted.has(ins.str) {
     return no_plan(semarrayreport.Kernel.UnsupportedOperation);
   }
-  if (semndlayout.operation(ins.str) == "outer") {
+  if semndlayout.operation(ins.str) == "outer" {
     return outer_plan(f, ins, funcs, index, trusted, usable, layouts, products);
   }
-  if (semndlayout.operation(ins.str) == "inner") {
+  if semndlayout.operation(ins.str) == "inner" {
     return inner_plan(f, ins, funcs, index, trusted, usable, layouts, products);
   }
   return scale_plan(f, ins, funcs, index, trusted, usable, layouts, enabled);
@@ -380,7 +380,7 @@ struct Emitted { values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Call
 function helper_contract(f: ssasem.Func): ssasem.Contract {
   let modes: passing.Mode[] = [];
   for p in f.params {
-    if (ssasem.reference(p)) {
+    if ssasem.reference(p) {
       modes = modes.append(passing.Borrow);
     } else {
       modes = modes.append(passing.Value);
@@ -435,21 +435,21 @@ function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], i
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
       let plan = site_plan(f, ins, funcs, index, trusted, usable, layouts, enabled, products);
-      if (report && ins.kind_tag == ssasem.call() && trusted.has(ins.str) && algebra(ins.str)) {
+      if report && ins.kind_tag == ssasem.call() && trusted.has(ins.str) && algebra(ins.str) {
         sites = sites.append(kernel_site(f, ins, layouts, plan));
       }
-      if (plan.reason == semarrayreport.Kernel.InnerMulAddKernel) {
+      if plan.reason == semarrayreport.Kernel.InnerMulAddKernel {
         let contract = helper_contract(funcs[plan.adapter]);
         insts = insts.append(ssa.SInst { ...ins, str: contract.name, args: [ins.args[0], ins.args[1], ins.args[2]] });
         calls = calls.with_contract(contract);
         changed = true;
-      } else if (plan.reason == semarrayreport.Kernel.OuterMulKernel) {
+      } else if plan.reason == semarrayreport.Kernel.OuterMulKernel {
         let emitted = outer_instructions(ins, plan, funcs, values, insts, calls);
         values = emitted.values;
         insts = emitted.insts;
         calls = emitted.calls;
         changed = true;
-      } else if (plan.reason == semarrayreport.Kernel.ScaleKernel) {
+      } else if plan.reason == semarrayreport.Kernel.ScaleKernel {
         let emitted = scale_instructions(ins, plan, funcs, values, insts, calls);
         values = emitted.values;
         insts = emitted.insts;
@@ -467,7 +467,7 @@ function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], i
 function has_operation(f: ssasem.Func, report: bool): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.call() && (kernel_name(ins.str) || report && algebra(ins.str))) {
+      if ins.kind_tag == ssasem.call() && (kernel_name(ins.str) || report && algebra(ins.str)) {
         return true;
       }
     }
@@ -481,7 +481,7 @@ function algebra(name: string): bool {
 
 pub function any_operation(names: string[]): bool {
   for name in names {
-    if (algebra(name)) {
+    if algebra(name) {
       return true;
     }
   }
@@ -489,13 +489,13 @@ pub function any_operation(names: string[]): bool {
 }
 
 function layout_name(layout: semndlayout.Layout): string {
-  if (layout == semndlayout.Packed) {
+  if layout == semndlayout.Packed {
     return "packed";
   }
-  if (layout == semndlayout.RowMajor) {
+  if layout == semndlayout.RowMajor {
     return "row-major";
   }
-  if (layout == semndlayout.Strided) {
+  if layout == semndlayout.Strided {
     return "strided";
   }
   return "unknown";
@@ -503,7 +503,7 @@ function layout_name(layout: semndlayout.Layout): string {
 
 function element_name(f: ssasem.Func, value: i32): string {
   let d = definition(f, uncopy(f, value, []));
-  if (d.found && d.ins.kind_tag == ssasem.closure_new()) {
+  if d.found && d.ins.kind_tag == ssasem.closure_new() {
     return d.ins.str;
   }
   return "unresolved@v" + util.i32_to_string(value);
@@ -511,7 +511,7 @@ function element_name(f: ssasem.Func, value: i32): string {
 
 function axis_text(f: ssasem.Func, value: i32): string {
   let d = definition(f, uncopy(f, value, []));
-  if (d.found && d.ins.kind_tag == ssa.CONST_INT) {
+  if d.found && d.ins.kind_tag == ssa.CONST_INT {
     return util.i32_to_string(d.ins.imm);
   }
   return "?";
@@ -520,16 +520,16 @@ function axis_text(f: ssasem.Func, value: i32): string {
 function operation_text(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[]): string {
   let op = semndlayout.operation(ins.str);
   let out = op + "; layout=" + layout_name(layouts[ins.args[0]]);
-  if (op == "zip_with" || op == "outer" || op == "inner") {
+  if op == "zip_with" || op == "outer" || op == "inner" {
     out = out + "; rhs-layout=" + layout_name(layouts[ins.args[1]]);
   }
-  if (op == "reduce_axis" || op == "scan_axis") {
+  if op == "reduce_axis" || op == "scan_axis" {
     out = out + "; axis=" + axis_text(f, ins.args[1]);
   }
-  if (op == "map_rank") {
+  if op == "map_rank" {
     out = out + "; rank=" + axis_text(f, ins.args[1]);
   }
-  if (op == "inner") {
+  if op == "inner" {
     out = out + "; multiply=" + element_name(f, ins.args[ins.args.len() - 2]);
   }
   return out + "; element=" + element_name(f, ins.args[ins.args.len() - 1]);
@@ -537,9 +537,9 @@ function operation_text(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Lay
 
 function kernel_site(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[], plan: Plan): semarrayreport.Site {
   let storage = "scalar-combinator";
-  if (plan.reason == semarrayreport.Kernel.ScaleKernel) {
+  if plan.reason == semarrayreport.Kernel.ScaleKernel {
     storage = "deferred-to-ownership";
-  } else if (plan.reason == semarrayreport.Kernel.OuterMulKernel || plan.reason == semarrayreport.Kernel.InnerMulAddKernel) {
+  } else if plan.reason == semarrayreport.Kernel.OuterMulKernel || plan.reason == semarrayreport.Kernel.InnerMulAddKernel {
     storage = "fresh-kernel-buffer";
   }
   return semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: operation_text(f, ins, layouts), reason: semarrayreport.kernel_tag(plan.reason), storage: storage };

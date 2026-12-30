@@ -15,7 +15,7 @@ function req_msg(method: string, url: string): runtime.Msg {
 
 function test_method_and_url(): test.TestOutcome {
   let req = wire.request_of(req_msg("GET", "/p"), "http://origin:80");
-  if (req.method != "GET") {
+  if req.method != "GET" {
     return test.fail("bad method: " + req.method);
   }
   return test.assert_eq(req.url, "http://origin:80/p");
@@ -28,14 +28,14 @@ function test_headers_are_forwarded(): test.TestOutcome {
 }
 
 function header_of(req: fetch.Request, name: string): string {
-  return match (req.headers.get(name)) { Some(v) => v, None => "<unset>" };
+  return match req.headers.get(name) { Some(v) => v, None => "<unset>" };
 }
 
 function test_hop_by_hop_headers_are_stripped(): test.TestOutcome {
   let m = req_msg("GET", "/");
   let h = m.headers.set("Connection", "keep-alive").set("Transfer-Encoding", "chunked").set("Host", "client-supplied").set("Content-Length", "999");
   let req = wire.request_of(runtime.Msg { ...m, headers: h }, "http://real-origin");
-  if (req.headers.len() != 0) {
+  if req.headers.len() != 0 {
     return test.fail("a hop-by-hop header was relayed: " + req.headers.names[0]);
   }
   return test.pass();
@@ -44,7 +44,7 @@ function test_hop_by_hop_headers_are_stripped(): test.TestOutcome {
 function test_the_body_is_sent_as_the_policy_left_it(): test.TestOutcome {
   let m = req_msg("POST", "/submit");
   let req = wire.request_of(runtime.Msg { ...m, body: "hello" }, "http://h");
-  match (req.body) {
+  match req.body {
     BodyText(s) => {
       return test.assert_eq(s, "hello");
     },
@@ -60,7 +60,7 @@ function test_response_headers_become_the_proxys(): test.TestOutcome {
   let VString(a) = out.get("X-A") else {
     return test.fail("X-A lost");
   };
-  if (a != "1") {
+  if a != "1" {
     return test.fail("X-A = " + a);
   }
   let VString(b) = out.get("X-B") else {
@@ -98,11 +98,11 @@ function entry(key: string, body: string): runtime.CacheEntry {
 function test_roundtrip_preserves_an_entry(): test.TestOutcome {
   let c = runtime.cache_new().store(entry("/a", "hello"));
   let back = store.decode(store.encode(c));
-  if (back.entries.len() != 1) {
+  if back.entries.len() != 1 {
     return test.fail("lost the entry");
   }
   let e = back.entries[0];
-  if (e.key != "/a" || e.body != "hello" || e.status != 200 || e.hits != 3) {
+  if e.key != "/a" || e.body != "hello" || e.status != 200 || e.hits != 3 {
     return test.fail(f"field lost: {e.key}/{e.body}/{e.status}");
   }
   return test.assert_eq(e.ttl, 60.0);
@@ -112,7 +112,7 @@ function test_roundtrip_survives_a_body_that_looks_like_the_encoding(): test.Tes
   let nasty = "5\nhello\n3\nabc\n\n42\n\r\n\r\n0\n";
   let c = runtime.cache_new().store(entry("/x", nasty));
   let back = store.decode(store.encode(c));
-  if (back.entries.len() != 1) {
+  if back.entries.len() != 1 {
     return test.fail("lost the entry");
   }
   return test.assert_eq(back.entries[0].body, nasty);
@@ -124,7 +124,7 @@ function test_roundtrip_preserves_several_entries(): test.TestOutcome {
   c = c.store(entry("/b", "two"));
   c = c.store(entry("/c", ""));
   let back = store.decode(store.encode(c));
-  if (back.entries.len() != 3) {
+  if back.entries.len() != 3 {
     return test.fail(f"expected 3, got {back.entries.len()}");
   }
   return test.assert_eq(back.entries[2].key, "/c");
@@ -148,7 +148,7 @@ function test_empty_string_decodes_to_an_empty_cache(): test.TestOutcome {
 }
 
 function test_corrupt_input_decodes_to_an_empty_cache(): test.TestOutcome {
-  if (store.decode("9\nnot a cache").entries.len() != 0) {
+  if store.decode("9\nnot a cache").entries.len() != 0 {
     return test.fail("truncated input decoded");
   }
   return test.assert_eq(store.decode("notanumber").entries.len(), 0);

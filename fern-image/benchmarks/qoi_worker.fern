@@ -8,11 +8,11 @@ function never(): bool {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -23,7 +23,7 @@ function repeat(mode: string, input: [u8], decoded: qoi.Decoded, count: i32): Re
   let checksum = 0i64;
   let bytes = 0;
   for i in 0..count {
-    if (mode == "encode") {
+    if mode == "encode" {
       let Ok(output) = qoi.encode(decoded.image, decoded.color_space, 16777216, never) else {
         return Err(6);
       };
@@ -55,7 +55,7 @@ function prepare(input_path: string, raw_path: string, prefix: string): Result[P
   let Ok(decoded) = qoi.decode(input, qoi.default_limits(), never) else {
     return Err(3);
   };
-  if (!same(decoded.image.data, raw)) {
+  if !same(decoded.image.data, raw) {
     return Err(4);
   }
   let Ok(encoded) = qoi.encode(decoded.image, decoded.color_space, 16777216, never) else {
@@ -74,7 +74,7 @@ function iterations(text: string): Result[i32, i32] {
   let Ok(count) = text.parse[i32]() else {
     return Err(1);
   };
-  if (count <= 0 || count > 1000000) {
+  if count <= 0 || count > 1000000 {
     return Err(1);
   }
   return Ok(count);
@@ -82,7 +82,7 @@ function iterations(text: string): Result[i32, i32] {
 
 function main(): i32 {
   let av = args();
-  if (av.len() != 6 || av[1] != "encode" && av[1] != "decode") {
+  if av.len() != 6 || av[1] != "encode" && av[1] != "decode" {
     return 1;
   }
   let Ok(count) = iterations(av[5]) else {
@@ -99,7 +99,7 @@ function main(): i32 {
     return 8;
   };
   let nanos = clock.elapsed(start).as_nanos();
-  if (nanos < 0) {
+  if nanos < 0 {
     return 9;
   }
   print(f"{nanos} {checksum} {bytes} {warmup}");

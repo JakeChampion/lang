@@ -81,7 +81,7 @@ pub enum Event { Command(Card, u8[]), Deactivated(Reason) }
 
 function command_of(text: string): Option[Event] {
   let parts = text.split(" ");
-  if (parts.len() != 2) {
+  if parts.len() != 2 {
     return None;
   }
   let Ok(held) = parts[0].parse[usize]() else {
@@ -98,11 +98,11 @@ pub function event(e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind == COMMAND) {
+  if kind == COMMAND {
     return command_of(android.taken_text(arg));
   }
-  if (kind == DEACTIVATED) {
-    return Some(Deactivated(if (arg == 0 as usize) { LinkLoss } else { Deselected }));
+  if kind == DEACTIVATED {
+    return Some(Deactivated(if arg == 0 as usize { LinkLoss } else { Deselected }));
   }
   return None;
 }
@@ -117,15 +117,15 @@ A command can be the first call into a new process, so `command` starts the loop
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
 function begin(e: jni.Env): bool {
-  if (e.is_null()) {
+  if e.is_null() {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     jni.delete_local_ref(e, pending);
     return false;
   }
-  if (!jni.push_local_frame(e, 16)) {
+  if !jni.push_local_frame(e, 16) {
     return false;
   }
   return true;
@@ -140,16 +140,16 @@ function end(e: jni.Env): () {
 // `launch.start` takes it. It is the Java null always: `respond` gives the
 // response to the reader.
 pub function command(e: jni.Env, service: usize, apdu: usize, thread_main: usize): usize {
-  if (apdu == 0 as usize || android.service_ended(e, service)) {
+  if apdu == 0 as usize || android.service_ended(e, service) {
     return 0 as usize;
   }
   android.start_alone(e, service, thread_main, android.HOLDER_CARD);
   let bytes = jni.byte_array_region(e, apdu, 0, jni.get_array_length(e, apdu));
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return 0 as usize;
   }
   let held = jni.new_global_ref(e, service);
-  if (!android.tell_text(e, COMMAND, (held.ref as u64).to_string() + " " + hex.encode(bytes))) {
+  if !android.tell_text(e, COMMAND, (held.ref as u64).to_string() + " " + hex.encode(bytes)) {
     jni.delete_global_ref(e, held);
   }
   return 0 as usize;
@@ -166,7 +166,7 @@ pub function destroyed(e: jni.Env, service: usize): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_CARD, false);
   let class = jni.find_class(e, "android/nfc/cardemulation/HostApduService");
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return;
   }
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
@@ -195,7 +195,7 @@ function sent(e: jni.Env, c: Card, response: [u8]): Result[(), jni.JavaError] {
 pub function respond(ctx: usize, c: Card, response: [u8]): bool {
   let e = android.env(ctx);
   defer release(ctx, c);
-  if (!begin(e)) {
+  if !begin(e) {
     return false;
   }
   defer end(e);

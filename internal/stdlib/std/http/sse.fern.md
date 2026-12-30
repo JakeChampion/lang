@@ -92,10 +92,10 @@ pub function (e: Event) with_retry(delay: time.Duration): Event {
 
 pub function (e: Event) encode(): string {
   let out = "";
-  if (e.name.len() > 0) {
+  if e.name.len() > 0 {
     out = out + "event: " + __one_line(e.name) + "\n";
   }
-  if (e.id.len() > 0) {
+  if e.id.len() > 0 {
     out = out + "id: " + __one_line(e.id) + "\n";
   }
   if let Some(delay) = e.retry {
@@ -133,7 +133,7 @@ function __headed(r: HttpResponse): HttpResponse {
 }
 
 function __encoded(e: Option[Event]): Option[u8[]] {
-  match (e) {
+  match e {
     Some(ev) => {
       return Some(ev.encode().bytes());
     },
@@ -156,10 +156,10 @@ function __lines(s: string): string[] {
   let bs = s.bytes();
   let start = 0;
   let i = 0;
-  while (i < bs.len()) {
-    if (bs[i] == 10 || bs[i] == 13) {
+  while i < bs.len() {
+    if bs[i] == 10 || bs[i] == 13 {
       out = out.append(utf8.from_bytes_lossy(bs.slice(start, i)));
-      if (bs[i] == 13 && i + 1 < bs.len() && bs[i + 1] == 10) {
+      if bs[i] == 13 && i + 1 < bs.len() && bs[i + 1] == 10 {
         i += 1;
       }
       start = i + 1;
@@ -193,15 +193,15 @@ pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
   let out: Event[] = [];
   let start = 0;
   let i = 0;
-  while (i < buf.len()) {
+  while i < buf.len() {
     let brk = __break_at(buf, i);
-    if (brk < 0) {
+    if brk < 0 {
       break;
     }
-    if (brk > 0) {
+    if brk > 0 {
       let lined = __line(d, utf8.from_bytes_lossy(buf.slice(start, i)));
       d = lined.0;
-      match (lined.1) {
+      match lined.1 {
         Some(e) => {
           out = out.append(e);
         },
@@ -221,37 +221,37 @@ pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
 ```fern
 <<8 function __unmarked(d: Decoder, buf: u8[]): (Decoder, u8[])>>=
 function __unmarked(d: Decoder, buf: u8[]): (Decoder, u8[]) {
-  if (d.started || buf.len() < 3) {
+  if d.started || buf.len() < 3 {
     return (d, buf);
   }
   d = Decoder { ...d, started: true };
-  if (buf[0] == 239 && buf[1] == 187 && buf[2] == 191) {
+  if buf[0] == 239 && buf[1] == 187 && buf[2] == 191 {
     return (d, buf.slice(3, buf.len()));
   }
   return (d, buf);
 }
 
 function __break_at(buf: u8[], i: i32): i32 {
-  if (buf[i] == 10) {
+  if buf[i] == 10 {
     return 1;
   }
-  if (buf[i] != 13) {
+  if buf[i] != 13 {
     return 0;
   }
-  if (i + 1 >= buf.len()) {
+  if i + 1 >= buf.len() {
     return -1;
   }
-  if (buf[i + 1] == 10) {
+  if buf[i + 1] == 10 {
     return 2;
   }
   return 1;
 }
 
 function __line(d: Decoder, line: string): (Decoder, Option[Event]) {
-  if (line.len() == 0) {
+  if line.len() == 0 {
     return __dispatch(d);
   }
-  if (line.starts_with(":")) {
+  if line.starts_with(":") {
     return (d, None);
   }
   let field = line;
@@ -259,7 +259,7 @@ function __line(d: Decoder, line: string): (Decoder, Option[Event]) {
   if let Some(at) = line.index_of(":") {
     field = line.slice_snap(0, at);
     value = line.slice_snap(at + 1, line.len());
-    if (value.starts_with(" ")) {
+    if value.starts_with(" ") {
       value = value.slice_snap(1, value.len());
     }
   }
@@ -267,20 +267,20 @@ function __line(d: Decoder, line: string): (Decoder, Option[Event]) {
 }
 
 function __field(d: Decoder, field: string, value: string): Decoder {
-  if (field == "event") {
+  if field == "event" {
     return Decoder { ...d, name: value };
   }
-  if (field == "data") {
+  if field == "data" {
     return Decoder { ...d, data: d.data + value + "\n" };
   }
-  if (field == "id") {
-    if (__has_nul(value)) {
+  if field == "id" {
+    if __has_nul(value) {
       return d;
     }
     return Decoder { ...d, last_id: value };
   }
-  if (field == "retry" && value.is_ascii_digits()) {
-    match (value.parse[i32]()) {
+  if field == "retry" && value.is_ascii_digits() {
+    match value.parse[i32]() {
       Ok(ms) => {
         return Decoder { ...d, retry: Some(time.duration_millis(ms as i64)) };
       },
@@ -294,7 +294,7 @@ function __field(d: Decoder, field: string, value: string): Decoder {
 
 function __has_nul(s: string): bool {
   for b in s.bytes() {
-    if (b == 0) {
+    if b == 0 {
       return true;
     }
   }
@@ -303,7 +303,7 @@ function __has_nul(s: string): bool {
 
 function __dispatch(d: Decoder): (Decoder, Option[Event]) {
   let cleared = Decoder { ...d, data: "", name: "" };
-  if (d.data.len() == 0) {
+  if d.data.len() == 0 {
     return (cleared, None);
   }
   let data = d.data.slice_snap(0, d.data.len() - 1);

@@ -2,7 +2,7 @@ import "std/test";
 import "std/array" as array;
 
 function unwrap(o: Option[f64]): f64 {
-  match (o) {
+  match o {
     Some(v) => {
       return v;
     },
@@ -13,7 +13,7 @@ function unwrap(o: Option[f64]): f64 {
 }
 
 function is_none(o: Option[f64]): bool {
-  match (o) {
+  match o {
     Some(v) => {
       return false;
     },
@@ -25,7 +25,7 @@ function is_none(o: Option[f64]): bool {
 
 function near(a: f64, b: f64): bool {
   let d = a - b;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.0001;
@@ -47,10 +47,10 @@ function test_median_single(): test.TestOutcome {
 
 function test_range(): test.TestOutcome {
   let xs: f64[] = [5.0, 1.0, 3.0, 2.0, 4.0];
-  if (!near(unwrap(xs.spread()), 4.0)) {
+  if !near(unwrap(xs.spread()), 4.0) {
     return test.fail("range 5-1");
   }
-  if (!near(unwrap([7.0].spread()), 0.0)) {
+  if !near(unwrap([7.0].spread()), 0.0) {
     return test.fail("single -> 0");
   }
   return test.assert_eq_f64_near(unwrap([0.0 - 3.0, 5.0, 1.0].spread()), 8.0, 0.0001);
@@ -58,7 +58,7 @@ function test_range(): test.TestOutcome {
 
 function test_empty_none(): test.TestOutcome {
   let empty: f64[] = [];
-  if (!is_none(empty.median())) {
+  if !is_none(empty.median()) {
     return test.fail("median of empty");
   }
   return test.assert_true(is_none(empty.spread()));

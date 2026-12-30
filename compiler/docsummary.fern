@@ -5,7 +5,7 @@ import "std/unicode";
 import "std/string";
 
 function decoded(s: string, i: i32): (i32, i32) {
-  match (utf8.decode_at(s, i)) {
+  match utf8.decode_at(s, i) {
     Some(cp) => {
       return cp;
     },
@@ -19,12 +19,12 @@ function words(s: string): string {
   let out = "";
   let gap = false;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let cp: (i32, i32) = decoded(s, i);
-    if ((cp.0 as char).is_whitespace()) {
+    if (cp.0 as char).is_whitespace() {
       gap = out.len() > 0;
     } else {
-      if (gap) {
+      if gap {
         out += " ";
       }
       out += slice_unchecked(s, i, i + cp.1);
@@ -37,22 +37,22 @@ function words(s: string): string {
 
 function capitalize(s: string): string {
   let i = 0;
-  while (i < s.len() && s[i] != b' ') {
+  while i < s.len() && s[i] != b' ' {
     let cp: (i32, i32) = decoded(s, i);
-    if (cp.1 == 1 && s[i] as i32 >= 128) {
+    if cp.1 == 1 && s[i] as i32 >= 128 {
       return s;
     }
     let c = cp.0 as char;
-    if (c.to_lower() != c || cp.0 >= 48 && cp.0 <= 57) {
+    if c.to_lower() != c || cp.0 >= 48 && cp.0 <= 57 {
       return s;
     }
     i += cp.1;
   }
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return s;
   }
   let first = s[0] as i32;
-  if (first >= 128) {
+  if first >= 128 {
     first = 65533;
   }
   return utf8.encode((first as char).to_upper()) + slice_unchecked(s, 1, s.len());
@@ -61,16 +61,16 @@ function capitalize(s: string): string {
 pub function summary(intro: string): string {
   let para = intro;
   let end = util.index_of_sub(para, "\n\n");
-  if (end >= 0) {
+  if end >= 0 {
     para = slice_unchecked(para, 0, end).to_owned();
   }
   let s = words(para);
   let label = util.index_of_sub(s, " — ");
-  if (label >= 0) {
+  if label >= 0 {
     s = slice_unchecked(s, label + 5, s.len()).to_owned();
   }
   let sentence = util.index_of_sub(s, ". ");
-  if (sentence >= 0) {
+  if sentence >= 0 {
     s = slice_unchecked(s, 0, sentence + 1).to_owned();
   }
   return capitalize(s);
@@ -81,7 +81,7 @@ function hex_value(s: string, p: i32): i32 {
   for i in p..p + 6 {
     let b = s[i] as i32;
     let digit = b - 48;
-    if (b >= 97) {
+    if b >= 97 {
       digit = b - 87;
     }
     out = out * 16 + digit;
@@ -90,17 +90,17 @@ function hex_value(s: string, p: i32): i32 {
 }
 
 function printable(cp: i32): bool {
-  if (cp < 128) {
+  if cp < 128 {
     return cp >= 32 && cp < 127;
   }
   let ranges = docprintable.printable_ranges();
   let lo = 0;
   let hi = ranges.len() / 12;
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (cp < hex_value(ranges, mid * 12)) {
+    if cp < hex_value(ranges, mid * 12) {
       hi = mid;
-    } else if (cp > hex_value(ranges, mid * 12 + 6)) {
+    } else if cp > hex_value(ranges, mid * 12 + 6) {
       lo = mid + 1;
     } else {
       return true;
@@ -122,37 +122,37 @@ function hex_escape(cp: i32, digits: i32, prefix: string): string {
 }
 
 function quoted_scalar(cp: i32, raw: string): string {
-  if (cp == 34 || cp == 92) {
+  if cp == 34 || cp == 92 {
     return "\\" + raw;
   }
-  if (printable(cp)) {
+  if printable(cp) {
     return raw;
   }
-  if (cp == 7) {
+  if cp == 7 {
     return "\\a";
   }
-  if (cp == 8) {
+  if cp == 8 {
     return "\\b";
   }
-  if (cp == 9) {
+  if cp == 9 {
     return "\\t";
   }
-  if (cp == 10) {
+  if cp == 10 {
     return "\\n";
   }
-  if (cp == 11) {
+  if cp == 11 {
     return "\\v";
   }
-  if (cp == 12) {
+  if cp == 12 {
     return "\\f";
   }
-  if (cp == 13) {
+  if cp == 13 {
     return "\\r";
   }
-  if (cp < 32 || cp == 127) {
+  if cp < 32 || cp == 127 {
     return hex_escape(cp, 2, "\\x");
   }
-  if (cp < 65536) {
+  if cp < 65536 {
     return hex_escape(cp, 4, "\\u");
   }
   return hex_escape(cp, 8, "\\U");
@@ -161,8 +161,8 @@ function quoted_scalar(cp: i32, raw: string): string {
 pub function quote(s: string): string {
   let out = "\"";
   let i = 0;
-  while (i < s.len()) {
-    match (utf8.decode_at(s, i)) {
+  while i < s.len() {
+    match utf8.decode_at(s, i) {
       Some(cp) => {
         out += quoted_scalar(cp.0, slice_unchecked(s, i, i + cp.1));
         i += cp.1;

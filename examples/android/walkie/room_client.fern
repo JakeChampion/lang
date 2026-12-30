@@ -16,12 +16,12 @@ function now_ms(): i64 {
 
 pub function main(): i32 {
   let argv = args();
-  if (argv.len() != 5) {
+  if argv.len() != 5 {
     eprint("usage: room_client HOST PORT ROOTS.pem LINE\n");
     return 2;
   }
   let port = argv[2].parse[i32]().unwrap_or(0);
-  if (port <= 0 || port > 65535) {
+  if port <= 0 || port > 65535 {
     eprint("room_client: the port must be a number from 1 to 65535\n");
     return 2;
   }
@@ -30,8 +30,8 @@ pub function main(): i32 {
     return 1;
   };
   let q = internet.request(argv[1], port, argv[4], "", roots, now_ms());
-  while (true) {
-    match (internet.step(q, now_ms())) {
+  while true {
+    match internet.step(q, now_ms()) {
       internet.Pending(next) => {
         q = next;
         clock.sleep_millis(5i64);

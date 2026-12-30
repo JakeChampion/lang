@@ -42,7 +42,7 @@ function budgets(): test.TestOutcome {
     return test.fail("exact index budgets");
   }
   for value in vorbis_seek_vectors.vectors() {
-    if (value.name != "leading-empty-link") {
+    if value.name != "leading-empty-link" {
       continue;
     }
     let Ok(chain) = ref.unpack(value.encoded) else {
@@ -133,7 +133,7 @@ function work(): test.TestOutcome {
 function first_audio(encoded: [u8]): Result[vorbisfile.Indexed, pcm.AudioError] {
   let scanner = vorbisfile.scan(vorbisfile.default_limits())?;
   let at = 0;
-  while (true) {
+  while true {
     let eof = at == encoded.len();
     let (next, used, event) = scanner.feed(encoded[at:])?;
     scanner = next;
@@ -141,7 +141,7 @@ function first_audio(encoded: [u8]): Result[vorbisfile.Indexed, pcm.AudioError] 
     if let Some(vorbisfile.ScanPacket(value)) = event {
       return Ok(value);
     }
-    if (eof && used == 0) {
+    if eof && used == 0 {
       return Err(pcm.Header);
     }
   }
@@ -160,7 +160,7 @@ function broken_floor(encoded: [u8], at: i32, page: i32): u8[] {
   }
   let crc = 0u32;
   for i in page..end {
-    let byte = if (i >= page + 22 && i < page + 26) { 0u32 } else { changed[i] as u32 };
+    let byte = if i >= page + 22 && i < page + 26 { 0u32 } else { changed[i] as u32 };
     crc = crc << 8u32 ^ tables.CRC[(crc >> 24u32 ^ byte) as i32];
   }
   for i in 0..4 {

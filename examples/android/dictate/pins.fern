@@ -23,7 +23,7 @@ pub function parse(file: string, most: i32): string[] {
     let Ok(t) = utf8.from_bytes(bytes) else {
       continue;
     };
-    if (t.len() > 0 && out.len() < most) {
+    if t.len() > 0 && out.len() < most {
       out = out.append(t);
     }
   }

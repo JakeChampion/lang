@@ -6,26 +6,26 @@ import "std/stream";
 
 function posted(ct: string, body: string): HttpRequest {
   let r = http.request("POST", "/login").with_text(body);
-  if (ct.len() == 0) {
+  if ct.len() == 0 {
     return r;
   }
   return r.with_header("Content-Type", ct);
 }
 
 function outcome(r: Result[form.Form, form.FormError]): string {
-  match (r) {
+  match r {
     Ok(f) => {
       let out = "";
       for v in f.get_all("a") {
         out = out + "a=" + v + ";";
       }
-      match (f.get("b")) {
+      match f.get("b") {
         Some(v) => {
           out = out + "b=" + v + ";";
         },
         None => {}
       }
-      if (f.has("c")) {
+      if f.has("c") {
         out += "c;";
       }
       return out;

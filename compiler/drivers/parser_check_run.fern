@@ -73,7 +73,7 @@ function check_nominal_callback_signatures(): test.TestOutcome {
   for signature in ["(i32) => Fut[T]", "(i32) => Fut[T][]", "(Fut[T]) => i32", "(i32) => Box[T]"] {
     let source = prefix + "function end[T](k: " + signature + "): i32 { return 1; }";
     let mod = parser.parse_module(lexer.tokenize(source));
-    if (mod.funcs.len() != 1 || mod.funcs[0].type_params.len() != 1) {
+    if mod.funcs.len() != 1 || mod.funcs[0].type_params.len() != 1 {
       return test.fail("a nominal callback signature must specialize its type parameter: " + signature);
     }
   }
@@ -86,10 +86,10 @@ function check_callback_receiver_methods(): test.TestOutcome {
     for signature in ["(i32) => Fut[T]", "(Fut[T]) => i32", "((Fut[T]) => i32) => i32"] {
       let source = prefix + "function (x: " + receiver + ") run[T](k: " + signature + "): i32 { return 1; }";
       let mod = monomorph.register_struct_method_generics(parser.parse_module(lexer.tokenize(source)));
-      if (mod.funcs.len() != 1 || mod.funcs[0].name != "__smm_" + receiver + "_run") {
+      if mod.funcs.len() != 1 || mod.funcs[0].name != "__smm_" + receiver + "_run" {
         return test.fail("the generic receiver method needs a function template: " + receiver + " " + signature);
       }
-      if (mod.funcs[0].type_params.len() != 1 || mod.funcs[0].params.len() != 2) {
+      if mod.funcs[0].type_params.len() != 1 || mod.funcs[0].params.len() != 2 {
         return test.fail("the method template lost its type parameter or receiver");
       }
     }
@@ -104,11 +104,11 @@ function check_nested_callback_method_instances(): test.TestOutcome {
     let mod = astpasses.module_with_builtins_typed(parser.parse_module(lexer.tokenize(source)));
     let found = false;
     for fd in mod.funcs {
-      if (fd.name == "__smm_Host_run__i32" && fd.type_params.len() == 0) {
+      if fd.name == "__smm_Host_run__i32" && fd.type_params.len() == 0 {
         found = true;
       }
     }
-    if (!found) {
+    if !found {
       return test.fail("a nested callback must bind the method type parameter: " + call);
     }
   }
@@ -118,10 +118,10 @@ function check_nested_callback_method_instances(): test.TestOutcome {
 function check_owned_grouped_callback_types(): test.TestOutcome {
   let source = "function factory(): own (() => own (() => i32)) { return (): own (() => i32) => (): i32 => 7; }";
   let mod = parser.parse_module(lexer.tokenize(source));
-  if (mod.funcs.len() != 1) {
+  if mod.funcs.len() != 1 {
     return test.fail("the callback factory declaration is missing");
   }
-  if (mod.funcs[0].body.len() != 1) {
+  if mod.funcs[0].body.len() != 1 {
     return test.fail("the callback factory contains a parser error");
   }
   return test.pass();
@@ -129,15 +129,15 @@ function check_owned_grouped_callback_types(): test.TestOutcome {
 
 function check_owned_composite_type_refs(): test.TestOutcome {
   let callback = typeref.parse_type_ref("() => own (() => i32)");
-  if (!typeref.ref_is_own(typeref.ref_fn_result(callback))) {
+  if !typeref.ref_is_own(typeref.ref_fn_result(callback)) {
     return test.fail("the callback result lost its own prefix");
   }
-  if (!typeref.ref_is_fn_value(typeref.ref_without_own(typeref.ref_fn_result(callback)))) {
+  if !typeref.ref_is_fn_value(typeref.ref_without_own(typeref.ref_fn_result(callback))) {
     return test.fail("the owned callback result lost its function type");
   }
   let array = typeref.parse_type_ref("() => own ((i32, i32)[])");
   let result = typeref.ref_ungroup(typeref.ref_without_own(typeref.ref_fn_result(array)));
-  if (result.array_depth != 1 || !result.is_tuple || result.args.len() != 2) {
+  if result.array_depth != 1 || !result.is_tuple || result.args.len() != 2 {
     return test.fail("the owned tuple array result lost its structure");
   }
   return test.pass();
@@ -145,11 +145,11 @@ function check_owned_composite_type_refs(): test.TestOutcome {
 
 function check_invalid_ownership_prefixes(): test.TestOutcome {
   let own = parser.parse_module(lexer.tokenize("function bad(f: (() => own;)): () {}"));
-  if (!has_fault(own, "`own` in a type must be followed by a resource name")) {
+  if !has_fault(own, "`own` in a type must be followed by a resource name") {
     return test.fail("an own prefix without a result type must fail");
   }
   let borrow = parser.parse_module(lexer.tokenize("function bad(f: (() => borrow(i32))): () {}"));
-  if (!has_fault(borrow, "`borrow` in a type must be followed by a resource name")) {
+  if !has_fault(borrow, "`borrow` in a type must be followed by a resource name") {
     return test.fail("a borrow prefix cannot qualify a grouped result");
   }
   return test.pass();
@@ -163,7 +163,7 @@ function has_fault(m: ast.Module, text: string): bool {
   }
   for st in stmts {
     if let ast.StmtUnknown(u) = st {
-      if (u.fault.code == "P001" && u.fault.message.contains(text)) {
+      if u.fault.code == "P001" && u.fault.message.contains(text) {
         return true;
       }
     }
@@ -175,23 +175,23 @@ function check_operator_precedence(): test.TestOutcome {
   let src = "let x = 1 + 2 * 3; let y = (1 + 2) * 3; return x + y;";
   let toks = lexer.tokenize(src);
   let prog = parser.parse_program(toks);
-  if (prog.len() != 3) {
+  if prog.len() != 3 {
     return test.fail("prog.len() != 3");
   }
 
-  match (prog[0]) {
+  match prog[0] {
     ast.StmtVar(s0) => {
-      if (s0.name != "x") {
+      if s0.name != "x" {
         return test.fail("s0.name != \"x\"");
       }
-      match (s0.init) {
+      match s0.init {
         ast.ExprBinary(b) => {
-          if (b.op != "+") {
+          if b.op != "+" {
             return test.fail("b.op != \"+\"");
           }
-          match (b.right) {
+          match b.right {
             ast.ExprBinary(rb) => {
-              if (rb.op != "*") {
+              if rb.op != "*" {
                 return test.fail("rb.op != \"*\"");
               }
             },
@@ -199,9 +199,9 @@ function check_operator_precedence(): test.TestOutcome {
               return test.fail("unexpected variant of b.right");
             }
           }
-          match (b.left) {
+          match b.left {
             ast.ExprNumber(n) => {
-              if (n.text != "1") {
+              if n.text != "1" {
                 return test.fail("n.text != \"1\"");
               }
             },
@@ -220,19 +220,19 @@ function check_operator_precedence(): test.TestOutcome {
     }
   }
 
-  match (prog[1]) {
+  match prog[1] {
     ast.StmtVar(s1) => {
-      if (s1.name != "y") {
+      if s1.name != "y" {
         return test.fail("s1.name != \"y\"");
       }
-      match (s1.init) {
+      match s1.init {
         ast.ExprBinary(b) => {
-          if (b.op != "*") {
+          if b.op != "*" {
             return test.fail("b.op != \"*\"");
           }
-          match (b.left) {
+          match b.left {
             ast.ExprBinary(lb) => {
-              if (lb.op != "+") {
+              if lb.op != "+" {
                 return test.fail("lb.op != \"+\"");
               }
             },
@@ -251,16 +251,16 @@ function check_operator_precedence(): test.TestOutcome {
     }
   }
 
-  match (prog[2]) {
+  match prog[2] {
     ast.StmtReturn(s2) => {
-      match (s2.value) {
+      match s2.value {
         ast.ExprBinary(b) => {
-          if (b.op != "+") {
+          if b.op != "+" {
             return test.fail("b.op != \"+\"");
           }
-          match (b.left) {
+          match b.left {
             ast.ExprIdent(id) => {
-              if (id.name != "x") {
+              if id.name != "x" {
                 return test.fail("id.name != \"x\"");
               }
             },
@@ -268,9 +268,9 @@ function check_operator_precedence(): test.TestOutcome {
               return test.fail("unexpected variant of b.left");
             }
           }
-          match (b.right) {
+          match b.right {
             ast.ExprIdent(id) => {
-              if (id.name != "y") {
+              if id.name != "y" {
                 return test.fail("id.name != \"y\"");
               }
             },
@@ -295,14 +295,14 @@ function check_operator_precedence(): test.TestOutcome {
 function check_if_and_while(): test.TestOutcome {
   let src2 = "if (x < 0) { let a = 1; } else { let b = 2; }";
   let prog2 = parser.parse_program(lexer.tokenize(src2));
-  if (prog2.len() != 1) {
+  if prog2.len() != 1 {
     return test.fail("prog2.len() != 1");
   }
-  match (prog2[0]) {
+  match prog2[0] {
     ast.StmtIf(ifs) => {
-      match (ifs.cond) {
+      match ifs.cond {
         ast.ExprBinary(b) => {
-          if (b.op != "<") {
+          if b.op != "<" {
             return test.fail("b.op != \"<\"");
           }
         },
@@ -310,10 +310,10 @@ function check_if_and_while(): test.TestOutcome {
           return test.fail("unexpected variant of ifs.cond");
         }
       }
-      if (ifs.then_body.len() != 1) {
+      if ifs.then_body.len() != 1 {
         return test.fail("ifs.then_body.len() != 1");
       }
-      if (ifs.else_body.len() != 1) {
+      if ifs.else_body.len() != 1 {
         return test.fail("ifs.else_body.len() != 1");
       }
     },
@@ -324,9 +324,9 @@ function check_if_and_while(): test.TestOutcome {
 
   let src3 = "if (true) { return 1; }";
   let prog3 = parser.parse_program(lexer.tokenize(src3));
-  match (prog3[0]) {
+  match prog3[0] {
     ast.StmtIf(ifs) => {
-      if (ifs.else_body.len() != 0) {
+      if ifs.else_body.len() != 0 {
         return test.fail("ifs.else_body.len() != 0");
       }
     },
@@ -337,14 +337,14 @@ function check_if_and_while(): test.TestOutcome {
 
   let src4 = "while (i < 5) { i = i + 1; }";
   let prog4 = parser.parse_program(lexer.tokenize(src4));
-  if (prog4.len() != 1) {
+  if prog4.len() != 1 {
     return test.fail("prog4.len() != 1");
   }
-  match (prog4[0]) {
+  match prog4[0] {
     ast.StmtWhile(w) => {
-      match (w.cond) {
+      match w.cond {
         ast.ExprBinary(b) => {
-          if (b.op != "<") {
+          if b.op != "<" {
             return test.fail("b.op != \"<\"");
           }
         },
@@ -352,17 +352,17 @@ function check_if_and_while(): test.TestOutcome {
           return test.fail("unexpected variant of w.cond");
         }
       }
-      if (w.body.len() != 1) {
+      if w.body.len() != 1 {
         return test.fail("w.body.len() != 1");
       }
-      match (w.body[0]) {
+      match w.body[0] {
         ast.StmtAssign(a) => {
-          if (a.target != "i") {
+          if a.target != "i" {
             return test.fail("a.target != \"i\"");
           }
-          match (a.value) {
+          match a.value {
             ast.ExprBinary(b) => {
-              if (b.op != "+") {
+              if b.op != "+" {
                 return test.fail("b.op != \"+\"");
               }
             },
@@ -387,22 +387,22 @@ function check_if_and_while(): test.TestOutcome {
 function check_compound_assignment(): test.TestOutcome {
   let srcC = "x += 1;";
   let progC = parser.parse_program(lexer.tokenize(srcC));
-  if (progC.len() != 1) {
+  if progC.len() != 1 {
     return test.fail("progC.len() != 1");
   }
-  match (progC[0]) {
+  match progC[0] {
     ast.StmtAssign(a) => {
-      if (a.target != "x") {
+      if a.target != "x" {
         return test.fail("a.target != \"x\"");
       }
-      match (a.value) {
+      match a.value {
         ast.ExprBinary(b) => {
-          if (b.op != "+") {
+          if b.op != "+" {
             return test.fail("b.op != \"+\"");
           }
-          match (b.left) {
+          match b.left {
             ast.ExprIdent(id) => {
-              if (id.name != "x") {
+              if id.name != "x" {
                 return test.fail("id.name != \"x\"");
               }
             },
@@ -410,9 +410,9 @@ function check_compound_assignment(): test.TestOutcome {
               return test.fail("unexpected variant of b.left");
             }
           }
-          match (b.right) {
+          match b.right {
             ast.ExprNumber(n) => {
-              if (n.text != "1") {
+              if n.text != "1" {
                 return test.fail("n.text != \"1\"");
               }
             },
@@ -432,11 +432,11 @@ function check_compound_assignment(): test.TestOutcome {
   }
 
   let srcD = "s *= 2;";
-  match (parser.parse_program(lexer.tokenize(srcD))[0]) {
+  match parser.parse_program(lexer.tokenize(srcD))[0] {
     ast.StmtAssign(a) => {
-      match (a.value) {
+      match a.value {
         ast.ExprBinary(b) => {
-          if (b.op != "*") {
+          if b.op != "*" {
             return test.fail("b.op != \"*\"");
           }
         },
@@ -451,11 +451,11 @@ function check_compound_assignment(): test.TestOutcome {
   }
 
   let srcBwAnd = "m &= 6;";
-  match (parser.parse_program(lexer.tokenize(srcBwAnd))[0]) {
+  match parser.parse_program(lexer.tokenize(srcBwAnd))[0] {
     ast.StmtAssign(a) => {
-      match (a.value) {
+      match a.value {
         ast.ExprBinary(b) => {
-          if (b.op != "&") {
+          if b.op != "&" {
             return test.fail("b.op != \"&\"");
           }
         },
@@ -469,11 +469,11 @@ function check_compound_assignment(): test.TestOutcome {
     }
   }
   let srcBwShl = "f <<= 3;";
-  match (parser.parse_program(lexer.tokenize(srcBwShl))[0]) {
+  match parser.parse_program(lexer.tokenize(srcBwShl))[0] {
     ast.StmtAssign(a) => {
-      match (a.value) {
+      match a.value {
         ast.ExprBinary(b) => {
-          if (b.op != "<<") {
+          if b.op != "<<" {
             return test.fail("b.op != \"<<\"");
           }
         },
@@ -493,13 +493,13 @@ function check_compound_assignment(): test.TestOutcome {
 function check_slice_expressions(): test.TestOutcome {
   let srcS = "let t = s[1:4]; return 0;";
   let progS = parser.parse_program(lexer.tokenize(srcS));
-  match (progS[0]) {
+  match progS[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprSlice(sl) => {
-          match (sl.start) {
+          match sl.start {
             ast.ExprNumber(n) => {
-              if (n.text != "1") {
+              if n.text != "1" {
                 return test.fail("n.text != \"1\"");
               }
             },
@@ -507,9 +507,9 @@ function check_slice_expressions(): test.TestOutcome {
               return test.fail("unexpected variant of sl.start");
             }
           }
-          match (sl.end) {
+          match sl.end {
             ast.ExprNumber(n) => {
-              if (n.text != "4") {
+              if n.text != "4" {
                 return test.fail("n.text != \"4\"");
               }
             },
@@ -530,16 +530,16 @@ function check_slice_expressions(): test.TestOutcome {
 
   let srcOS = "let t = s[1:]; return 0;";
   let progOS = parser.parse_program(lexer.tokenize(srcOS));
-  match (progOS[0]) {
+  match progOS[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprSlice(sl) => {
-          if (!sl.open_end) {
+          if !sl.open_end {
             return test.fail("!sl.open_end");
           }
-          match (sl.start) {
+          match sl.start {
             ast.ExprNumber(n) => {
-              if (n.text != "1") {
+              if n.text != "1" {
                 return test.fail("n.text != \"1\"");
               }
             },
@@ -547,9 +547,9 @@ function check_slice_expressions(): test.TestOutcome {
               return test.fail("unexpected variant of sl.start");
             }
           }
-          match (sl.array) {
+          match sl.array {
             ast.ExprIdent(id) => {
-              if (id.name != "s") {
+              if id.name != "s" {
                 return test.fail("id.name != \"s\"");
               }
             },
@@ -557,7 +557,7 @@ function check_slice_expressions(): test.TestOutcome {
               return test.fail("unexpected variant of sl.array");
             }
           }
-          match (sl.end) {
+          match sl.end {
             ast.ExprCall(_) => {
               return test.fail("unexpected variant of sl.end");
             },
@@ -580,37 +580,37 @@ function check_slice_expressions(): test.TestOutcome {
 function check_module_functions(): test.TestOutcome {
   let src5 = "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(2, 3); }";
   let mod = parser.parse_module(lexer.tokenize(src5));
-  if (mod.funcs.len() != 2) {
+  if mod.funcs.len() != 2 {
     return test.fail("mod.funcs.len() != 2");
   }
-  if (mod.faults.len() != 0) {
+  if mod.faults.len() != 0 {
     return test.fail("mod.faults.len() != 0");
   }
-  if (mod.funcs[0].name != "add") {
+  if mod.funcs[0].name != "add" {
     return test.fail("mod.funcs[0].name != \"add\"");
   }
-  if (mod.funcs[0].params.len() != 2) {
+  if mod.funcs[0].params.len() != 2 {
     return test.fail("mod.funcs[0].params.len() != 2");
   }
-  if (mod.funcs[0].params[0].name != "x") {
+  if mod.funcs[0].params[0].name != "x" {
     return test.fail("mod.funcs[0].params[0].name != \"x\"");
   }
-  if (mod.funcs[0].params[0].type_name != "i32") {
+  if mod.funcs[0].params[0].type_name != "i32" {
     return test.fail("mod.funcs[0].params[0].type_name != \"i32\"");
   }
-  if (mod.funcs[0].ret_type != "i32") {
+  if mod.funcs[0].ret_type != "i32" {
     return test.fail("mod.funcs[0].ret_type != \"i32\"");
   }
-  if (mod.funcs[0].body.len() != 1) {
+  if mod.funcs[0].body.len() != 1 {
     return test.fail("mod.funcs[0].body.len() != 1");
   }
-  if (mod.funcs[1].name != "main") {
+  if mod.funcs[1].name != "main" {
     return test.fail("mod.funcs[1].name != \"main\"");
   }
-  if (mod.funcs[1].params.len() != 0) {
+  if mod.funcs[1].params.len() != 0 {
     return test.fail("mod.funcs[1].params.len() != 0");
   }
-  if (mod.funcs[1].ret_type != "i32") {
+  if mod.funcs[1].ret_type != "i32" {
     return test.fail("mod.funcs[1].ret_type != \"i32\"");
   }
 
@@ -620,46 +620,46 @@ function check_module_functions(): test.TestOutcome {
 function check_struct_declarations(): test.TestOutcome {
   let srcSt = "struct Point { x: i32, y: i32 } struct Empty { } function main(): i32 { return 0; }";
   let modSt = parser.parse_module(lexer.tokenize(srcSt));
-  if (modSt.structs.len() != 2) {
+  if modSt.structs.len() != 2 {
     return test.fail("modSt.structs.len() != 2");
   }
-  if (modSt.structs[0].name != "Point") {
+  if modSt.structs[0].name != "Point" {
     return test.fail("modSt.structs[0].name != \"Point\"");
   }
-  if (modSt.structs[0].fields.len() != 2) {
+  if modSt.structs[0].fields.len() != 2 {
     return test.fail("modSt.structs[0].fields.len() != 2");
   }
-  if (modSt.structs[0].fields[0].name != "x") {
+  if modSt.structs[0].fields[0].name != "x" {
     return test.fail("modSt.structs[0].fields[0].name != \"x\"");
   }
-  if (modSt.structs[0].fields[0].type_name != "i32") {
+  if modSt.structs[0].fields[0].type_name != "i32" {
     return test.fail("modSt.structs[0].fields[0].type_name != \"i32\"");
   }
-  if (modSt.structs[0].fields[1].name != "y") {
+  if modSt.structs[0].fields[1].name != "y" {
     return test.fail("modSt.structs[0].fields[1].name != \"y\"");
   }
-  if (modSt.structs[1].name != "Empty") {
+  if modSt.structs[1].name != "Empty" {
     return test.fail("modSt.structs[1].name != \"Empty\"");
   }
-  if (modSt.structs[1].fields.len() != 0) {
+  if modSt.structs[1].fields.len() != 0 {
     return test.fail("modSt.structs[1].fields.len() != 0");
   }
-  if (modSt.funcs.len() != 1) {
+  if modSt.funcs.len() != 1 {
     return test.fail("modSt.funcs.len() != 1");
   }
-  if (modSt.funcs[0].name != "main") {
+  if modSt.funcs[0].name != "main" {
     return test.fail("modSt.funcs[0].name != \"main\"");
   }
 
   let srcTc = "struct Tc { a: i32, b: i32, } function main(): i32 { return 0; }";
   let modTc = parser.parse_module(lexer.tokenize(srcTc));
-  if (modTc.structs.len() != 1) {
+  if modTc.structs.len() != 1 {
     return test.fail("modTc.structs.len() != 1");
   }
-  if (modTc.structs[0].fields.len() != 2) {
+  if modTc.structs[0].fields.len() != 2 {
     return test.fail("modTc.structs[0].fields.len() != 2");
   }
-  if (modTc.structs[0].fields[1].name != "b") {
+  if modTc.structs[0].fields[1].name != "b" {
     return test.fail("modTc.structs[0].fields[1].name != \"b\"");
   }
 
@@ -669,28 +669,28 @@ function check_struct_declarations(): test.TestOutcome {
 function check_struct_literals(): test.TestOutcome {
   let srcL = "let p = Point { x: 3, y: 4 }; return 0;";
   let progL = parser.parse_program(lexer.tokenize(srcL));
-  match (progL[0]) {
+  match progL[0] {
     ast.StmtVar(v) => {
-      if (v.name != "p") {
+      if v.name != "p" {
         return test.fail("v.name != \"p\"");
       }
-      match (v.init) {
+      match v.init {
         ast.ExprStructLit(sl) => {
-          if (sl.type_name != "Point") {
+          if sl.type_name != "Point" {
             return test.fail("sl.type_name != \"Point\"");
           }
-          if (sl.field_names.len() != 2) {
+          if sl.field_names.len() != 2 {
             return test.fail("sl.field_names.len() != 2");
           }
-          if (sl.field_names[0] != "x") {
+          if sl.field_names[0] != "x" {
             return test.fail("sl.field_names[0] != \"x\"");
           }
-          if (sl.field_names[1] != "y") {
+          if sl.field_names[1] != "y" {
             return test.fail("sl.field_names[1] != \"y\"");
           }
-          match (sl.field_values[0]) {
+          match sl.field_values[0] {
             ast.ExprNumber(n) => {
-              if (n.text != "3") {
+              if n.text != "3" {
                 return test.fail("n.text != \"3\"");
               }
             },
@@ -711,16 +711,16 @@ function check_struct_literals(): test.TestOutcome {
 
   let srcF = "return p.x;";
   let progF = parser.parse_program(lexer.tokenize(srcF));
-  match (progF[0]) {
+  match progF[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprFieldAccess(fa) => {
-          if (fa.field != "x") {
+          if fa.field != "x" {
             return test.fail("fa.field != \"x\"");
           }
-          match (fa.obj) {
+          match fa.obj {
             ast.ExprIdent(id) => {
-              if (id.name != "p") {
+              if id.name != "p" {
                 return test.fail("id.name != \"p\"");
               }
             },
@@ -741,16 +741,16 @@ function check_struct_literals(): test.TestOutcome {
 
   let srcCh = "return Point { x: 1, y: 2 }.x;";
   let progCh = parser.parse_program(lexer.tokenize(srcCh));
-  match (progCh[0]) {
+  match progCh[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprFieldAccess(fa) => {
-          if (fa.field != "x") {
+          if fa.field != "x" {
             return test.fail("fa.field != \"x\"");
           }
-          match (fa.obj) {
+          match fa.obj {
             ast.ExprStructLit(sl) => {
-              if (sl.type_name != "Point") {
+              if sl.type_name != "Point" {
                 return test.fail("sl.type_name != \"Point\"");
               }
             },
@@ -775,24 +775,24 @@ function check_struct_literals(): test.TestOutcome {
 function check_type_declares_nothing(): test.TestOutcome {
   let src = "pub type Shape = Circle | Square; struct Circle { r: i32 } function main(): i32 { return 0; }";
   let m = parser.parse_module(lexer.tokenize(src));
-  if (m.enums.len() != 0) {
+  if m.enums.len() != 0 {
     return test.fail("a type declaration made an enum");
   }
-  if (m.structs.len() != 1 || m.structs[0].name != "Circle") {
+  if m.structs.len() != 1 || m.structs[0].name != "Circle" {
     return test.fail("the parse did not resume at struct Circle");
   }
-  if (m.funcs.len() != 1 || m.funcs[0].name != "main") {
+  if m.funcs.len() != 1 || m.funcs[0].name != "main" {
     return test.fail("the parse did not resume at function main");
   }
   let found = false;
   for st in m.faults {
     if let ast.StmtUnknown(u) = st {
-      if (u.fault.code == "P001" && u.fault.message.contains("`type` declares nothing")) {
+      if u.fault.code == "P001" && u.fault.message.contains("`type` declares nothing") {
         found = true;
       }
     }
   }
-  if (!found) {
+  if !found {
     return test.fail("no P001 for the type declaration");
   }
   return test.pass();
@@ -801,7 +801,7 @@ function check_type_declares_nothing(): test.TestOutcome {
 function check_top_level_statement_is_a_fault(): test.TestOutcome {
   let src = "let y = 1;\nprint(y);\nfunction main(): i32 {\n  return 0;\n}\nx + 1 = 2;\n\"s\";\n";
   let m = parser.parse_module(lexer.tokenize(src));
-  if (m.funcs.len() != 1 || m.funcs[0].name != "main") {
+  if m.funcs.len() != 1 || m.funcs[0].name != "main" {
     return test.fail("the parse did not resume at function main");
   }
   let got: string[] = [];
@@ -816,14 +816,14 @@ function check_top_level_statement_is_a_fault(): test.TestOutcome {
 function check_match_statements(): test.TestOutcome {
   let srcMa = "match (e) { Circle(c) => { return 1; }, Square(_) => { return 2; }, _ => { return 3; } }";
   let progMa = parser.parse_program(lexer.tokenize(srcMa));
-  if (progMa.len() != 1) {
+  if progMa.len() != 1 {
     return test.fail("progMa.len() != 1");
   }
-  match (progMa[0]) {
+  match progMa[0] {
     ast.StmtMatch(m) => {
-      match (m.scrutinee) {
+      match m.scrutinee {
         ast.ExprIdent(id) => {
-          if (id.name != "e") {
+          if id.name != "e" {
             return test.fail("id.name != \"e\"");
           }
         },
@@ -831,15 +831,15 @@ function check_match_statements(): test.TestOutcome {
           return test.fail("unexpected variant of m.scrutinee");
         }
       }
-      if (m.arms.len() != 3) {
+      if m.arms.len() != 3 {
         return test.fail("m.arms.len() != 3");
       }
-      match (m.arms[0].pattern) {
+      match m.arms[0].pattern {
         ast.PatVariant(pv) => {
-          if (pv.type_name != "Circle") {
+          if pv.type_name != "Circle" {
             return test.fail("pv.type_name != \"Circle\"");
           }
-          if (pv.binding != "c") {
+          if pv.binding != "c" {
             return test.fail("pv.binding != \"c\"");
           }
         },
@@ -847,15 +847,15 @@ function check_match_statements(): test.TestOutcome {
           return test.fail("unexpected variant of m.arms[0].pattern");
         }
       }
-      if (m.arms[0].body.len() != 1) {
+      if m.arms[0].body.len() != 1 {
         return test.fail("m.arms[0].body.len() != 1");
       }
-      match (m.arms[1].pattern) {
+      match m.arms[1].pattern {
         ast.PatVariant(pv) => {
-          if (pv.type_name != "Square") {
+          if pv.type_name != "Square" {
             return test.fail("pv.type_name != \"Square\"");
           }
-          if (pv.binding != "_") {
+          if pv.binding != "_" {
             return test.fail("pv.binding != \"_\"");
           }
         },
@@ -863,7 +863,7 @@ function check_match_statements(): test.TestOutcome {
           return test.fail("unexpected variant of m.arms[1].pattern");
         }
       }
-      match (m.arms[2].pattern) {
+      match m.arms[2].pattern {
         ast.PatWildcard => {},
         _ => {
           return test.fail("unexpected variant of m.arms[2].pattern");
@@ -877,17 +877,17 @@ function check_match_statements(): test.TestOutcome {
 
   let srcMb = "match (x) { Foo => { return 1; }, _ => { return 0; } }";
   let progMb = parser.parse_program(lexer.tokenize(srcMb));
-  match (progMb[0]) {
+  match progMb[0] {
     ast.StmtMatch(m) => {
-      if (m.arms.len() != 2) {
+      if m.arms.len() != 2 {
         return test.fail("m.arms.len() != 2");
       }
-      match (m.arms[0].pattern) {
+      match m.arms[0].pattern {
         ast.PatVariant(pv) => {
-          if (pv.type_name != "Foo") {
+          if pv.type_name != "Foo" {
             return test.fail("pv.type_name != \"Foo\"");
           }
-          if (pv.binding != "") {
+          if pv.binding != "" {
             return test.fail("pv.binding != \"\"");
           }
         },
@@ -916,7 +916,7 @@ function check_value_only_block(): test.TestOutcome {
   let ast.ExprBinary(add) = mul.left else {
     return test.fail("the block is not its value");
   };
-  if (mul.op != "*" || add.op != "+") {
+  if mul.op != "*" || add.op != "+" {
     return test.fail("the operators are not * over +");
   }
   return test.pass();
@@ -935,7 +935,7 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprLambda(bl) = block.callee else {
     return test.fail("the value block has no body");
   };
-  if (bl.origin != ast.ORIGIN_BLOCK || bl.body.len() != 1) {
+  if bl.origin != ast.ORIGIN_BLOCK || bl.body.len() != 1 {
     return test.fail("the value block does not end in one value");
   }
   let ast.StmtReturn(tail) = bl.body[0] else {
@@ -947,13 +947,13 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprLambda(vl) = value.callee else {
     return test.fail("the value if-let has no body");
   };
-  if (vl.origin != ast.ORIGIN_IF_EXPR || vl.body.len() != 3) {
+  if vl.origin != ast.ORIGIN_IF_EXPR || vl.body.len() != 3 {
     return test.fail("the tail is not a value if-let with a value local");
   }
   let ast.StmtMatch(m) = vl.body[1] else {
     return test.fail("the value if-let holds no match");
   };
-  if (m.origin != "let_else" || m.arms.len() != 2) {
+  if m.origin != "let_else" || m.arms.len() != 2 {
     return test.fail("the match is not a let-else with two arms");
   }
   let rest = m.arms[0].body;
@@ -963,14 +963,14 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprBinary(sum) = set.value else {
     return test.fail("the success arm gives a value that is not the tail");
   };
-  if (sum.op != "+") {
+  if sum.op != "+" {
     return test.fail("the success arm gives a value that is not s + 1");
   }
   let stmt = parser.parse_program(lexer.tokenize("let Some(s) = t else { return 0; }; f(s);"));
   let ast.StmtMatch(sm) = stmt[0] else {
     return test.fail("a let-else statement is not a match");
   };
-  if (sm.origin != "let_else" || sm.arms[0].body.len() != 1) {
+  if sm.origin != "let_else" || sm.arms[0].body.len() != 1 {
     return test.fail("a let-else statement does not keep its rest as statements");
   }
   return test.pass();
@@ -986,13 +986,13 @@ function check_let_else_lambda_tail(): test.TestOutcome {
   let ast.ExprLambda(lm) = v.init else {
     return test.fail("the initializer is not a lambda");
   };
-  if (lm.body.len() != 1) {
+  if lm.body.len() != 1 {
     return test.fail("the lambda body is not one let-else");
   }
   let ast.StmtMatch(m) = lm.body[0] else {
     return test.fail("the lambda body holds no match");
   };
-  if (m.origin != "let_else" || m.arms[0].body.len() != 1) {
+  if m.origin != "let_else" || m.arms[0].body.len() != 1 {
     return test.fail("the match is not a let-else with one statement after it");
   }
   let ast.StmtReturn(r) = m.arms[0].body[0] else {
@@ -1001,7 +1001,7 @@ function check_let_else_lambda_tail(): test.TestOutcome {
   let ast.ExprBinary(sum) = r.value else {
     return test.fail("the success arm returns a value that is not the tail");
   };
-  if (sum.op != "+") {
+  if sum.op != "+" {
     return test.fail("the success arm returns a value that is not s + 2");
   }
   return test.pass();
@@ -1032,17 +1032,17 @@ function check_local_declaration_ids(): test.TestOutcome {
       ids = astwalk.fold_stmt_nodes(st, ids, declaration_ids, keep_declaration_ids, astwalk.descend_all);
     }
   }
-  if (ids.len() != 9) {
+  if ids.len() != 9 {
     return test.fail("expected nine local and loop declarations");
   }
   for id in 1..10 {
-    if (!util.has_i32(ids, id)) {
+    if !util.has_i32(ids, id) {
       return test.fail("expected a distinct ID for each declaration");
     }
   }
   let fresh = parser.parse_program(lexer.tokenize("let x = 7;"));
   if let ast.StmtVar(v) = fresh[0] {
-    if (v.decl_id == 1) {
+    if v.decl_id == 1 {
       return test.pass();
     }
   }
@@ -1052,12 +1052,12 @@ function check_local_declaration_ids(): test.TestOutcome {
 function check_var_annotations(): test.TestOutcome {
   let srcTV = "let sh: Shape = c; return 0;";
   let progTV = parser.parse_program(lexer.tokenize(srcTV));
-  match (progTV[0]) {
+  match progTV[0] {
     ast.StmtVar(v) => {
-      if (v.name != "sh") {
+      if v.name != "sh" {
         return test.fail("v.name != \"sh\"");
       }
-      if (v.type_name != "Shape") {
+      if v.type_name != "Shape" {
         return test.fail("v.type_name != \"Shape\"");
       }
     },
@@ -1068,12 +1068,12 @@ function check_var_annotations(): test.TestOutcome {
 
   let srcTI = "let n: i32 = 7; return 0;";
   let progTI = parser.parse_program(lexer.tokenize(srcTI));
-  match (progTI[0]) {
+  match progTI[0] {
     ast.StmtVar(v) => {
-      if (v.name != "n") {
+      if v.name != "n" {
         return test.fail("v.name != \"n\"");
       }
-      if (v.type_name != "i32") {
+      if v.type_name != "i32" {
         return test.fail("v.type_name != \"i32\"");
       }
     },
@@ -1084,12 +1084,12 @@ function check_var_annotations(): test.TestOutcome {
 
   let srcTU = "let x = 42; return 0;";
   let progTU = parser.parse_program(lexer.tokenize(srcTU));
-  match (progTU[0]) {
+  match progTU[0] {
     ast.StmtVar(v) => {
-      if (v.name != "x") {
+      if v.name != "x" {
         return test.fail("v.name != \"x\"");
       }
-      if (v.type_name != "") {
+      if v.type_name != "" {
         return test.fail("v.type_name != \"\"");
       }
     },
@@ -1104,58 +1104,58 @@ function check_var_annotations(): test.TestOutcome {
 function check_receiver_methods(): test.TestOutcome {
   let srcRM = "function (p: Par) advance(n: i32): Par { return p; }";
   let modRM = parser.parse_module(lexer.tokenize(srcRM));
-  if (modRM.funcs.len() != 1) {
+  if modRM.funcs.len() != 1 {
     return test.fail("modRM.funcs.len() != 1");
   }
-  if (modRM.funcs[0].name != "advance") {
+  if modRM.funcs[0].name != "advance" {
     return test.fail("modRM.funcs[0].name != \"advance\"");
   }
-  if (modRM.funcs[0].receiver_name != "p") {
+  if modRM.funcs[0].receiver_name != "p" {
     return test.fail("modRM.funcs[0].receiver_name != \"p\"");
   }
-  if (modRM.funcs[0].receiver_type != "Par") {
+  if modRM.funcs[0].receiver_type != "Par" {
     return test.fail("modRM.funcs[0].receiver_type != \"Par\"");
   }
-  if (modRM.funcs[0].params.len() != 1) {
+  if modRM.funcs[0].params.len() != 1 {
     return test.fail("modRM.funcs[0].params.len() != 1");
   }
-  if (modRM.funcs[0].params[0].name != "n") {
+  if modRM.funcs[0].params[0].name != "n" {
     return test.fail("modRM.funcs[0].params[0].name != \"n\"");
   }
-  if (modRM.funcs[0].ret_type != "Par") {
+  if modRM.funcs[0].ret_type != "Par" {
     return test.fail("modRM.funcs[0].ret_type != \"Par\"");
   }
 
   let srcRP = "function add(a: i32, b: i32): i32 { return a + b; }";
   let modRP = parser.parse_module(lexer.tokenize(srcRP));
-  if (modRP.funcs.len() != 1) {
+  if modRP.funcs.len() != 1 {
     return test.fail("modRP.funcs.len() != 1");
   }
-  if (modRP.funcs[0].name != "add") {
+  if modRP.funcs[0].name != "add" {
     return test.fail("modRP.funcs[0].name != \"add\"");
   }
-  if (modRP.funcs[0].receiver_name != "") {
+  if modRP.funcs[0].receiver_name != "" {
     return test.fail("modRP.funcs[0].receiver_name != \"\"");
   }
-  if (modRP.funcs[0].receiver_type != "") {
+  if modRP.funcs[0].receiver_type != "" {
     return test.fail("modRP.funcs[0].receiver_type != \"\"");
   }
 
   let srcR0 = "function (s: Scope) is_empty(): bool { return false; }";
   let modR0 = parser.parse_module(lexer.tokenize(srcR0));
-  if (modR0.funcs.len() != 1) {
+  if modR0.funcs.len() != 1 {
     return test.fail("modR0.funcs.len() != 1");
   }
-  if (modR0.funcs[0].name != "is_empty") {
+  if modR0.funcs[0].name != "is_empty" {
     return test.fail("modR0.funcs[0].name != \"is_empty\"");
   }
-  if (modR0.funcs[0].receiver_name != "s") {
+  if modR0.funcs[0].receiver_name != "s" {
     return test.fail("modR0.funcs[0].receiver_name != \"s\"");
   }
-  if (modR0.funcs[0].receiver_type != "Scope") {
+  if modR0.funcs[0].receiver_type != "Scope" {
     return test.fail("modR0.funcs[0].receiver_type != \"Scope\"");
   }
-  if (modR0.funcs[0].params.len() != 0) {
+  if modR0.funcs[0].params.len() != 0 {
     return test.fail("modR0.funcs[0].params.len() != 0");
   }
 
@@ -1165,25 +1165,25 @@ function check_receiver_methods(): test.TestOutcome {
 function check_imports(): test.TestOutcome {
   let srcIm = "import \"./lexer\"; import \"./parser\"; function main(): i32 { return 0; }";
   let modIm = parser.parse_module(lexer.tokenize(srcIm));
-  if (modIm.imports.len() != 2) {
+  if modIm.imports.len() != 2 {
     return test.fail("modIm.imports.len() != 2");
   }
-  if (modIm.imports[0].path != "./lexer") {
+  if modIm.imports[0].path != "./lexer" {
     return test.fail("modIm.imports[0].path != \"./lexer\"");
   }
-  if (modIm.imports[1].path != "./parser") {
+  if modIm.imports[1].path != "./parser" {
     return test.fail("modIm.imports[1].path != \"./parser\"");
   }
-  if (modIm.funcs.len() != 1) {
+  if modIm.funcs.len() != 1 {
     return test.fail("modIm.funcs.len() != 1");
   }
-  if (modIm.funcs[0].name != "main") {
+  if modIm.funcs[0].name != "main" {
     return test.fail("modIm.funcs[0].name != \"main\"");
   }
 
   let srcIp = "function main(): i32 { return 0; }";
   let modIp = parser.parse_module(lexer.tokenize(srcIp));
-  if (modIp.imports.len() != 0) {
+  if modIp.imports.len() != 0 {
     return test.fail("modIp.imports.len() != 0");
   }
 
@@ -1193,17 +1193,17 @@ function check_imports(): test.TestOutcome {
 function check_for_in_loops(): test.TestOutcome {
   let srcFor = "for x in arr { let y = x + 1; }";
   let progFor = parser.parse_program(lexer.tokenize(srcFor));
-  if (progFor.len() != 1) {
+  if progFor.len() != 1 {
     return test.fail("progFor.len() != 1");
   }
-  match (progFor[0]) {
+  match progFor[0] {
     ast.StmtFor(fs) => {
-      if (fs.var_name != "x") {
+      if fs.var_name != "x" {
         return test.fail("fs.var_name != \"x\"");
       }
-      match (fs.iter) {
+      match fs.iter {
         ast.ExprIdent(id) => {
-          if (id.name != "arr") {
+          if id.name != "arr" {
             return test.fail("id.name != \"arr\"");
           }
         },
@@ -1211,7 +1211,7 @@ function check_for_in_loops(): test.TestOutcome {
           return test.fail("unexpected variant of fs.iter");
         }
       }
-      if (fs.body.len() != 1) {
+      if fs.body.len() != 1 {
         return test.fail("fs.body.len() != 1");
       }
     },
@@ -1222,14 +1222,14 @@ function check_for_in_loops(): test.TestOutcome {
 
   let srcFor2 = "for n in [1, 2, 3] { n; }";
   let progFor2 = parser.parse_program(lexer.tokenize(srcFor2));
-  match (progFor2[0]) {
+  match progFor2[0] {
     ast.StmtFor(fs) => {
-      if (fs.var_name != "n") {
+      if fs.var_name != "n" {
         return test.fail("fs.var_name != \"n\"");
       }
-      match (fs.iter) {
+      match fs.iter {
         ast.ExprArray(a) => {
-          if (a.elements.len() != 3) {
+          if a.elements.len() != 3 {
             return test.fail("a.elements.len() != 3");
           }
         },
@@ -1249,16 +1249,16 @@ function check_for_in_loops(): test.TestOutcome {
 function check_tuples(): test.TestOutcome {
   let srcTu = "let t = (1, 2, 3); return 0;";
   let progTu = parser.parse_program(lexer.tokenize(srcTu));
-  match (progTu[0]) {
+  match progTu[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprTuple(t) => {
-          if (t.elements.len() != 3) {
+          if t.elements.len() != 3 {
             return test.fail("t.elements.len() != 3");
           }
-          match (t.elements[0]) {
+          match t.elements[0] {
             ast.ExprNumber(n) => {
-              if (n.text != "1") {
+              if n.text != "1" {
                 return test.fail("n.text != \"1\"");
               }
             },
@@ -1279,11 +1279,11 @@ function check_tuples(): test.TestOutcome {
 
   let srcGr = "let g = (1 + 2); return 0;";
   let progGr = parser.parse_program(lexer.tokenize(srcGr));
-  match (progGr[0]) {
+  match progGr[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprBinary(b) => {
-          if (b.op != "+") {
+          if b.op != "+" {
             return test.fail("b.op != \"+\"");
           }
         },
@@ -1299,16 +1299,16 @@ function check_tuples(): test.TestOutcome {
 
   let srcTH = "let t = (1, \"hi\"); return 0;";
   let progTH = parser.parse_program(lexer.tokenize(srcTH));
-  match (progTH[0]) {
+  match progTH[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprTuple(t) => {
-          if (t.elements.len() != 2) {
+          if t.elements.len() != 2 {
             return test.fail("t.elements.len() != 2");
           }
-          match (t.elements[1]) {
+          match t.elements[1] {
             ast.ExprString(s) => {
-              if (s.value != "hi") {
+              if s.value != "hi" {
                 return test.fail("s.value != \"hi\"");
               }
             },
@@ -1329,16 +1329,16 @@ function check_tuples(): test.TestOutcome {
 
   let srcTp = "return (10, 20, 30).1;";
   let progTp = parser.parse_program(lexer.tokenize(srcTp));
-  match (progTp[0]) {
+  match progTp[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprFieldAccess(fa) => {
-          if (fa.field != "1") {
+          if fa.field != "1" {
             return test.fail("fa.field != \"1\"");
           }
-          match (fa.obj) {
+          match fa.obj {
             ast.ExprTuple(t) => {
-              if (t.elements.len() != 3) {
+              if t.elements.len() != 3 {
                 return test.fail("t.elements.len() != 3");
               }
             },
@@ -1363,17 +1363,17 @@ function check_tuples(): test.TestOutcome {
 function check_break_and_continue(): test.TestOutcome {
   let srcBC = "while (true) { if (x > 10) { break; } if (x < 0) { continue; } }";
   let progBC = parser.parse_program(lexer.tokenize(srcBC));
-  if (progBC.len() != 1) {
+  if progBC.len() != 1 {
     return test.fail("progBC.len() != 1");
   }
-  match (progBC[0]) {
+  match progBC[0] {
     ast.StmtWhile(w) => {
-      if (w.body.len() != 2) {
+      if w.body.len() != 2 {
         return test.fail("w.body.len() != 2");
       }
-      match (w.body[0]) {
+      match w.body[0] {
         ast.StmtIf(ifs) => {
-          match (ifs.then_body[0]) {
+          match ifs.then_body[0] {
             ast.StmtBreak(_) => {},
             _ => {
               return test.fail("unexpected variant of ifs.then_body[0]");
@@ -1384,9 +1384,9 @@ function check_break_and_continue(): test.TestOutcome {
           return test.fail("unexpected variant of w.body[0]");
         }
       }
-      match (w.body[1]) {
+      match w.body[1] {
         ast.StmtIf(ifs) => {
-          match (ifs.then_body[0]) {
+          match ifs.then_body[0] {
             ast.StmtContinue(_) => {},
             _ => {
               return test.fail("unexpected variant of ifs.then_body[0]");
@@ -1409,56 +1409,56 @@ function check_break_and_continue(): test.TestOutcome {
 function check_generics(): test.TestOutcome {
   let srcGT = "function lookup(m: Map[string, i32], k: string): i32 { return 0; }";
   let modGT = parser.parse_module(lexer.tokenize(srcGT));
-  if (modGT.funcs.len() != 1) {
+  if modGT.funcs.len() != 1 {
     return test.fail("modGT.funcs.len() != 1");
   }
-  if (modGT.funcs[0].params[0].type_name != "Map[string, i32]") {
+  if modGT.funcs[0].params[0].type_name != "Map[string, i32]" {
     return test.fail("modGT.funcs[0].params[0].type_name != \"Map[string, i32]\"");
   }
-  if (modGT.funcs[0].params[1].type_name != "string") {
+  if modGT.funcs[0].params[1].type_name != "string" {
     return test.fail("modGT.funcs[0].params[1].type_name != \"string\"");
   }
 
   let srcGR = "function fresh(): Map[string, i32] { return null; }";
   let modGR = parser.parse_module(lexer.tokenize(srcGR));
-  if (modGR.funcs[0].ret_type != "Map[string, i32]") {
+  if modGR.funcs[0].ret_type != "Map[string, i32]" {
     return test.fail("modGR.funcs[0].ret_type != \"Map[string, i32]\"");
   }
 
   let srcGS = "struct Cache { entries: Map[string, i32] } function main(): i32 { return 0; }";
   let modGS = parser.parse_module(lexer.tokenize(srcGS));
-  if (modGS.structs.len() != 1) {
+  if modGS.structs.len() != 1 {
     return test.fail("modGS.structs.len() != 1");
   }
-  if (modGS.structs[0].fields[0].type_name != "Map[string, i32]") {
+  if modGS.structs[0].fields[0].type_name != "Map[string, i32]" {
     return test.fail("modGS.structs[0].fields[0].type_name != \"Map[string, i32]\"");
   }
 
   let srcBT = "function same[T: Eq + Display](a: T, b: T): i32 { return 0; }";
   let modBT = parser.parse_module(lexer.tokenize(srcBT));
-  if (modBT.funcs[0].type_params.len() != 1) {
+  if modBT.funcs[0].type_params.len() != 1 {
     return test.fail("modBT.funcs[0].type_params.len() != 1");
   }
-  if (modBT.funcs[0].type_params[0] != "0_T") {
+  if modBT.funcs[0].type_params[0] != "0_T" {
     return test.fail("modBT.funcs[0].type_params[0] != \"0_T\"");
   }
-  if (modBT.funcs[0].params[0].type_name != "0_T") {
+  if modBT.funcs[0].params[0].type_name != "0_T" {
     return test.fail("modBT.funcs[0].params[0].type_name != \"0_T\"");
   }
-  if (parser.parse_module_verbatim(lexer.tokenize(srcBT)).pmod.funcs[0].params[0].type_name != "T") {
+  if parser.parse_module_verbatim(lexer.tokenize(srcBT)).pmod.funcs[0].params[0].type_name != "T" {
     return test.fail("parser.parse_module_verbatim(lexer.tokenize(srcBT)).pmod.funcs[0].params[0].type_name != \"T\"");
   }
   let srcRV = "struct K { v: i32 } struct Box[T] { x: T } function (b: Box[K]) key(): K { return b.x; } function (b: Box[U]) val(): U { return b.x; }";
   let modRV = parser.parse_module(lexer.tokenize(srcRV));
-  if (modRV.funcs[0].receiver_type != "Box[K]") {
+  if modRV.funcs[0].receiver_type != "Box[K]" {
     return test.fail("modRV.funcs[0].receiver_type != \"Box[K]\"");
   }
-  if (modRV.funcs[1].receiver_type != "Box[0_U]" || modRV.funcs[1].ret_type != "0_U") {
+  if modRV.funcs[1].receiver_type != "Box[0_U]" || modRV.funcs[1].ret_type != "0_U" {
     return test.fail("modRV.funcs[1].receiver_type != \"Box[0_U]\" || modRV.funcs[1].ret_type != \"0_U\"");
   }
   let srcUT = "function id[T](x: T): T { return x; }";
   let modUT = parser.parse_module(lexer.tokenize(srcUT));
-  if (modUT.funcs[0].type_params.len() != 0) {
+  if modUT.funcs[0].type_params.len() != 0 {
     return test.fail("modUT.funcs[0].type_params.len() != 0");
   }
 
@@ -1467,40 +1467,40 @@ function check_generics(): test.TestOutcome {
   let mainMod = parser.parse_module(lexer.tokenize(mainSrc));
   let greetMod = parser.parse_module(lexer.tokenize(greetSrc));
   let merged = parser.merge_module(mainMod, greetMod);
-  if (merged.funcs.len() != 2) {
+  if merged.funcs.len() != 2 {
     return test.fail("merged.funcs.len() != 2");
   }
-  if (merged.funcs[0].name != "main") {
+  if merged.funcs[0].name != "main" {
     return test.fail("merged.funcs[0].name != \"main\"");
   }
-  if (merged.funcs[1].name != "hello") {
+  if merged.funcs[1].name != "hello" {
     return test.fail("merged.funcs[1].name != \"hello\"");
   }
-  if (merged.imports.len() != 1) {
+  if merged.imports.len() != 1 {
     return test.fail("merged.imports.len() != 1");
   }
 
   let pSrc = "pub function parse_module(): i32 { return 1; } pub struct Token { v: i32 }";
   let pMod = parser.parse_module(lexer.tokenize(pSrc));
   let withImp = parser.merge_module_prefixed(mainMod, pMod, "parser");
-  if (withImp.funcs.len() != 2) {
+  if withImp.funcs.len() != 2 {
     return test.fail("withImp.funcs.len() != 2");
   }
-  if (withImp.funcs[1].name != "parser.parse_module") {
+  if withImp.funcs[1].name != "parser.parse_module" {
     return test.fail("withImp.funcs[1].name != \"parser.parse_module\"");
   }
-  if (withImp.structs.len() != 1) {
+  if withImp.structs.len() != 1 {
     return test.fail("withImp.structs.len() != 1");
   }
-  if (withImp.structs[0].name != "parser.Token") {
+  if withImp.structs[0].name != "parser.Token" {
     return test.fail("withImp.structs[0].name != \"parser.Token\"");
   }
 
   let srcGV = "let m: Map[string, i32] = a; return 0;";
   let progGV = parser.parse_program(lexer.tokenize(srcGV));
-  match (progGV[0]) {
+  match progGV[0] {
     ast.StmtVar(v) => {
-      if (v.type_name != "Map[string, i32]") {
+      if v.type_name != "Map[string, i32]" {
         return test.fail("v.type_name != \"Map[string, i32]\"");
       }
     },
@@ -1515,23 +1515,23 @@ function check_generics(): test.TestOutcome {
 function check_lambdas(): test.TestOutcome {
   let srcLm = "let f = (x: i32): i32 => { return x + 1; }; return 0;";
   let progLm = parser.parse_program(lexer.tokenize(srcLm));
-  match (progLm[0]) {
+  match progLm[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprLambda(lm) => {
-          if (lm.params.len() != 1) {
+          if lm.params.len() != 1 {
             return test.fail("lm.params.len() != 1");
           }
-          if (lm.params[0].name != "x") {
+          if lm.params[0].name != "x" {
             return test.fail("lm.params[0].name != \"x\"");
           }
-          if (lm.params[0].type_name != "i32") {
+          if lm.params[0].type_name != "i32" {
             return test.fail("lm.params[0].type_name != \"i32\"");
           }
-          if (lm.ret_type != "i32") {
+          if lm.ret_type != "i32" {
             return test.fail("lm.ret_type != \"i32\"");
           }
-          if (lm.body.len() != 1) {
+          if lm.body.len() != 1 {
             return test.fail("lm.body.len() != 1");
           }
         },
@@ -1551,16 +1551,16 @@ function check_lambdas(): test.TestOutcome {
 function check_fstrings(): test.TestOutcome {
   let srcFs = "return f\"x={x}\";";
   let progFs = parser.parse_program(lexer.tokenize(srcFs));
-  match (progFs[0]) {
+  match progFs[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprBinary(b) => {
-          if (b.op != "+") {
+          if b.op != "+" {
             return test.fail("b.op != \"+\"");
           }
-          match (b.left) {
+          match b.left {
             ast.ExprString(s) => {
-              if (s.value != "x=") {
+              if s.value != "x=" {
                 return test.fail("s.value != \"x=\"");
               }
             },
@@ -1568,16 +1568,16 @@ function check_fstrings(): test.TestOutcome {
               return test.fail("unexpected variant of b.left");
             }
           }
-          match (b.right) {
+          match b.right {
             ast.ExprCall(call) => {
-              match (call.callee) {
+              match call.callee {
                 ast.ExprFieldAccess(fa) => {
-                  if (fa.field != "to_string") {
+                  if fa.field != "to_string" {
                     return test.fail("fa.field != \"to_string\"");
                   }
-                  match (fa.obj) {
+                  match fa.obj {
                     ast.ExprIdent(id) => {
-                      if (id.name != "x") {
+                      if id.name != "x" {
                         return test.fail("id.name != \"x\"");
                       }
                     },
@@ -1606,11 +1606,11 @@ function check_fstrings(): test.TestOutcome {
     }
   }
 
-  match (parser.parse_program(lexer.tokenize("return f\"\";"))[0]) {
+  match parser.parse_program(lexer.tokenize("return f\"\";"))[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprString(s) => {
-          if (s.value != "") {
+          if s.value != "" {
             return test.fail("s.value != \"\"");
           }
         },
@@ -1624,11 +1624,11 @@ function check_fstrings(): test.TestOutcome {
     }
   }
 
-  match (parser.parse_program(lexer.tokenize("return f\"hi\";"))[0]) {
+  match parser.parse_program(lexer.tokenize("return f\"hi\";"))[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprString(s) => {
-          if (s.value != "hi") {
+          if s.value != "hi" {
             return test.fail("s.value != \"hi\"");
           }
         },
@@ -1642,14 +1642,14 @@ function check_fstrings(): test.TestOutcome {
     }
   }
 
-  match (parser.parse_program(lexer.tokenize("return f\"{x} {x y} {x)}\";"))[0]) {
+  match parser.parse_program(lexer.tokenize("return f\"{x} {x y} {x)}\";"))[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprUnknown(u) => {
-          if (u.fault.code != "P001" || u.fault.message != "f-string interpolation: unexpected trailing tokens after expression") {
+          if u.fault.code != "P001" || u.fault.message != "f-string interpolation: unexpected trailing tokens after expression" {
             return test.fail("u.fault != P001 \"f-string interpolation: unexpected trailing tokens after expression\"");
           }
-          if (u.line != 1 || u.col != 17) {
+          if u.line != 1 || u.col != 17 {
             return test.fail("u.line != 1 || u.col != 17");
           }
         },
@@ -1663,11 +1663,11 @@ function check_fstrings(): test.TestOutcome {
     }
   }
 
-  match (parser.parse_program(lexer.tokenize("return f\"{x + @} {x y}\";"))[0]) {
+  match parser.parse_program(lexer.tokenize("return f\"{x + @} {x y}\";"))[0] {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprBinary(b) => {
-          if (!parser.holds_sentinel(b.right)) {
+          if !parser.holds_sentinel(b.right) {
             return test.fail("!parser.holds_sentinel(b.right)");
           }
         },
@@ -1687,59 +1687,59 @@ function check_fstrings(): test.TestOutcome {
 function check_qualified_names(): test.TestOutcome {
   let srcQ = "struct Par { toks: lexer.Token[], cur: parser.Node, n: i32 } function main(): i32 { return 0; }";
   let modQ = parser.parse_module(lexer.tokenize(srcQ));
-  if (modQ.structs.len() != 1) {
+  if modQ.structs.len() != 1 {
     return test.fail("modQ.structs.len() != 1");
   }
-  if (modQ.structs[0].name != "Par") {
+  if modQ.structs[0].name != "Par" {
     return test.fail("modQ.structs[0].name != \"Par\"");
   }
-  if (modQ.structs[0].fields.len() != 3) {
+  if modQ.structs[0].fields.len() != 3 {
     return test.fail("modQ.structs[0].fields.len() != 3");
   }
-  if (modQ.structs[0].fields[0].type_name != "lexer.Token[]") {
+  if modQ.structs[0].fields[0].type_name != "lexer.Token[]" {
     return test.fail("modQ.structs[0].fields[0].type_name != \"lexer.Token[]\"");
   }
-  if (modQ.structs[0].fields[1].type_name != "parser.Node") {
+  if modQ.structs[0].fields[1].type_name != "parser.Node" {
     return test.fail("modQ.structs[0].fields[1].type_name != \"parser.Node\"");
   }
-  if (modQ.structs[0].fields[2].type_name != "i32") {
+  if modQ.structs[0].fields[2].type_name != "i32" {
     return test.fail("modQ.structs[0].fields[2].type_name != \"i32\"");
   }
-  if (modQ.funcs.len() != 1) {
+  if modQ.funcs.len() != 1 {
     return test.fail("modQ.funcs.len() != 1");
   }
 
   let srcQ2 = "function f(t: lexer.Token): lexer.Token { return t; }";
   let modQ2 = parser.parse_module(lexer.tokenize(srcQ2));
-  if (modQ2.funcs.len() != 1) {
+  if modQ2.funcs.len() != 1 {
     return test.fail("modQ2.funcs.len() != 1");
   }
-  if (modQ2.funcs[0].params.len() != 1) {
+  if modQ2.funcs[0].params.len() != 1 {
     return test.fail("modQ2.funcs[0].params.len() != 1");
   }
-  if (modQ2.funcs[0].params[0].type_name != "lexer.Token") {
+  if modQ2.funcs[0].params[0].type_name != "lexer.Token" {
     return test.fail("modQ2.funcs[0].params[0].type_name != \"lexer.Token\"");
   }
-  if (modQ2.funcs[0].ret_type != "lexer.Token") {
+  if modQ2.funcs[0].ret_type != "lexer.Token" {
     return test.fail("modQ2.funcs[0].ret_type != \"lexer.Token\"");
   }
 
   let srcM = "match (t) { lexer.TokNumber(n) => { x = 1; }, _ => { x = 0; } }";
   let progM = parser.parse_program(lexer.tokenize(srcM));
-  if (progM.len() != 1) {
+  if progM.len() != 1 {
     return test.fail("progM.len() != 1");
   }
-  match (progM[0]) {
+  match progM[0] {
     ast.StmtMatch(m) => {
-      if (m.arms.len() != 2) {
+      if m.arms.len() != 2 {
         return test.fail("m.arms.len() != 2");
       }
-      match (m.arms[0].pattern) {
+      match m.arms[0].pattern {
         ast.PatVariant(pv) => {
-          if (pv.type_name != "lexer.TokNumber") {
+          if pv.type_name != "lexer.TokNumber" {
             return test.fail("pv.type_name != \"lexer.TokNumber\"");
           }
-          if (pv.binding != "n") {
+          if pv.binding != "n" {
             return test.fail("pv.binding != \"n\"");
           }
         },
@@ -1747,7 +1747,7 @@ function check_qualified_names(): test.TestOutcome {
           return test.fail("unexpected variant of m.arms[0].pattern");
         }
       }
-      match (m.arms[1].pattern) {
+      match m.arms[1].pattern {
         ast.PatWildcard => {},
         _ => {
           return test.fail("unexpected variant of m.arms[1].pattern");
@@ -1765,39 +1765,39 @@ function check_qualified_names(): test.TestOutcome {
 function check_struct_patterns(): test.TestOutcome {
   let srcSP = "function f(Point { x, y }: Point): i32 { return x * 10 + y; }";
   let modSP = parser.parse_module(lexer.tokenize(srcSP));
-  if (modSP.funcs.len() != 1) {
+  if modSP.funcs.len() != 1 {
     return test.fail("modSP.funcs.len() != 1");
   }
-  if (modSP.funcs[0].name != "f") {
+  if modSP.funcs[0].name != "f" {
     return test.fail("modSP.funcs[0].name != \"f\"");
   }
-  if (modSP.funcs[0].ret_type != "i32") {
+  if modSP.funcs[0].ret_type != "i32" {
     return test.fail("modSP.funcs[0].ret_type != \"i32\"");
   }
-  if (modSP.funcs[0].params.len() != 1) {
+  if modSP.funcs[0].params.len() != 1 {
     return test.fail("modSP.funcs[0].params.len() != 1");
   }
   let spHolder = modSP.funcs[0].params[0].name;
-  if (spHolder.len() < 9 || !spHolder.starts_with("__ptuple_")) {
+  if spHolder.len() < 9 || !spHolder.starts_with("__ptuple_") {
     return test.fail("spHolder.len() < 9 || !spHolder.starts_with(\"__ptuple_\")");
   }
-  if (modSP.funcs[0].params[0].type_name != "Point") {
+  if modSP.funcs[0].params[0].type_name != "Point" {
     return test.fail("modSP.funcs[0].params[0].type_name != \"Point\"");
   }
-  if (modSP.funcs[0].body.len() != 2) {
+  if modSP.funcs[0].body.len() != 2 {
     return test.fail("modSP.funcs[0].body.len() != 2");
   }
-  match (modSP.funcs[0].body[0]) {
+  match modSP.funcs[0].body[0] {
     ast.StmtVar(v) => {
-      if (ast.destr_text(v.destr) != "x,y" || v.name.len() != 0) {
+      if ast.destr_text(v.destr) != "x,y" || v.name.len() != 0 {
         return test.fail("ast.destr_text(v.destr) != \"x,y\" || v.name.len() != 0");
       }
-      if (!v.destr.prelude || v.destr.record != "Point" || v.destr.fields.len() != 2 || v.destr.fields[0] != "x" || v.type_name.len() != 0) {
+      if !v.destr.prelude || v.destr.record != "Point" || v.destr.fields.len() != 2 || v.destr.fields[0] != "x" || v.type_name.len() != 0 {
         return test.fail("!v.destr.prelude || v.destr.record != \"Point\" || v.destr.fields.len() != 2 || v.destr.fields[0] != \"x\" || v.type_name.len() != 0");
       }
-      match (v.init) {
+      match v.init {
         ast.ExprIdent(id) => {
-          if (id.name != spHolder) {
+          if id.name != spHolder {
             return test.fail("id.name != spHolder");
           }
         },
@@ -1813,15 +1813,15 @@ function check_struct_patterns(): test.TestOutcome {
 
   let srcSPR = "function g(Point { x: a, y }: Point): i32 { return a; }";
   let modSPR = parser.parse_module(lexer.tokenize(srcSPR));
-  if (modSPR.funcs.len() != 1) {
+  if modSPR.funcs.len() != 1 {
     return test.fail("modSPR.funcs.len() != 1");
   }
-  match (modSPR.funcs[0].body[0]) {
+  match modSPR.funcs[0].body[0] {
     ast.StmtVar(v) => {
-      if (ast.destr_text(v.destr) != "a,y" || v.name.len() != 0) {
+      if ast.destr_text(v.destr) != "a,y" || v.name.len() != 0 {
         return test.fail("ast.destr_text(v.destr) != \"a,y\" || v.name.len() != 0");
       }
-      if (!v.destr.prelude || v.destr.record != "Point" || v.destr.fields.len() != 2 || v.destr.fields[0] != "x" || v.type_name.len() != 0) {
+      if !v.destr.prelude || v.destr.record != "Point" || v.destr.fields.len() != 2 || v.destr.fields[0] != "x" || v.type_name.len() != 0 {
         return test.fail("!v.destr.prelude || v.destr.record != \"Point\" || v.destr.fields.len() != 2 || v.destr.fields[0] != \"x\" || v.type_name.len() != 0");
       }
     },
@@ -1832,23 +1832,23 @@ function check_struct_patterns(): test.TestOutcome {
 
   let srcSPA = "function h(w @ Point { x, y }: Point): i32 { return w.x + x + y; }";
   let modSPA = parser.parse_module(lexer.tokenize(srcSPA));
-  if (modSPA.funcs.len() != 1) {
+  if modSPA.funcs.len() != 1 {
     return test.fail("modSPA.funcs.len() != 1");
   }
-  if (modSPA.funcs[0].params.len() != 1) {
+  if modSPA.funcs[0].params.len() != 1 {
     return test.fail("modSPA.funcs[0].params.len() != 1");
   }
-  if (modSPA.funcs[0].params[0].name != "w") {
+  if modSPA.funcs[0].params[0].name != "w" {
     return test.fail("modSPA.funcs[0].params[0].name != \"w\"");
   }
-  match (modSPA.funcs[0].body[0]) {
+  match modSPA.funcs[0].body[0] {
     ast.StmtVar(v) => {
-      if (!v.destr.prelude || v.destr.record != "Point" || v.destr.fields.len() != 2 || v.destr.fields[0] != "x" || v.type_name.len() != 0) {
+      if !v.destr.prelude || v.destr.record != "Point" || v.destr.fields.len() != 2 || v.destr.fields[0] != "x" || v.type_name.len() != 0 {
         return test.fail("!v.destr.prelude || v.destr.record != \"Point\" || v.destr.fields.len() != 2 || v.destr.fields[0] != \"x\" || v.type_name.len() != 0");
       }
-      match (v.init) {
+      match v.init {
         ast.ExprIdent(id) => {
-          if (id.name != "w") {
+          if id.name != "w" {
             return test.fail("id.name != \"w\"");
           }
         },
@@ -1864,36 +1864,36 @@ function check_struct_patterns(): test.TestOutcome {
 
   let srcSPL = "function main(): i32 { let f = (Point { x, y }: Point): i32 => { return x * 10 + y; }; let g = (Point { x, y }: Point) => x + y; return 0; }";
   let modSPL = parser.parse_module(lexer.tokenize(srcSPL));
-  if (modSPL.funcs.len() != 1) {
+  if modSPL.funcs.len() != 1 {
     return test.fail("modSPL.funcs.len() != 1");
   }
-  if (modSPL.funcs[0].body.len() != 3) {
+  if modSPL.funcs[0].body.len() != 3 {
     return test.fail("modSPL.funcs[0].body.len() != 3");
   }
-  match (modSPL.funcs[0].body[0]) {
+  match modSPL.funcs[0].body[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprLambda(lm) => {
-          if (lm.params.len() != 1) {
+          if lm.params.len() != 1 {
             return test.fail("lm.params.len() != 1");
           }
-          if (lm.ret_type != "i32") {
+          if lm.ret_type != "i32" {
             return test.fail("lm.ret_type != \"i32\"");
           }
-          if (lm.body.len() != 2) {
+          if lm.body.len() != 2 {
             return test.fail("lm.body.len() != 2");
           }
-          match (lm.body[0]) {
+          match lm.body[0] {
             ast.StmtVar(dv) => {
-              if (ast.destr_text(dv.destr) != "x,y" || dv.name.len() != 0) {
+              if ast.destr_text(dv.destr) != "x,y" || dv.name.len() != 0 {
                 return test.fail("ast.destr_text(dv.destr) != \"x,y\" || dv.name.len() != 0");
               }
-              if (!dv.destr.prelude || dv.destr.record != "Point" || dv.destr.fields.len() != 2 || dv.destr.fields[0] != "x" || dv.type_name.len() != 0) {
+              if !dv.destr.prelude || dv.destr.record != "Point" || dv.destr.fields.len() != 2 || dv.destr.fields[0] != "x" || dv.type_name.len() != 0 {
                 return test.fail("!dv.destr.prelude || dv.destr.record != \"Point\" || dv.destr.fields.len() != 2 || dv.destr.fields[0] != \"x\" || dv.type_name.len() != 0");
               }
-              match (dv.init) {
+              match dv.init {
                 ast.ExprIdent(id) => {
-                  if (id.name != lm.params[0].name) {
+                  if id.name != lm.params[0].name {
                     return test.fail("id.name != lm.params[0].name");
                   }
                 },
@@ -1916,19 +1916,19 @@ function check_struct_patterns(): test.TestOutcome {
       return test.fail("unexpected variant of modSPL.funcs[0].body[0]");
     }
   }
-  match (modSPL.funcs[0].body[1]) {
+  match modSPL.funcs[0].body[1] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprLambda(lm) => {
-          if (lm.params.len() != 1) {
+          if lm.params.len() != 1 {
             return test.fail("lm.params.len() != 1");
           }
-          if (lm.body.len() != 2) {
+          if lm.body.len() != 2 {
             return test.fail("lm.body.len() != 2");
           }
-          match (lm.body[0]) {
+          match lm.body[0] {
             ast.StmtVar(dv) => {
-              if (!dv.destr.prelude || dv.destr.record != "Point" || dv.destr.fields.len() != 2 || dv.destr.fields[0] != "x" || dv.type_name.len() != 0) {
+              if !dv.destr.prelude || dv.destr.record != "Point" || dv.destr.fields.len() != 2 || dv.destr.fields[0] != "x" || dv.type_name.len() != 0 {
                 return test.fail("!dv.destr.prelude || dv.destr.record != \"Point\" || dv.destr.fields.len() != 2 || dv.destr.fields[0] != \"x\" || dv.type_name.len() != 0");
               }
             },
@@ -1949,12 +1949,12 @@ function check_struct_patterns(): test.TestOutcome {
 
   let srcSPN = "let q = (Point { x: 1, y: 2 });";
   let progSPN = parser.parse_program(lexer.tokenize(srcSPN));
-  if (progSPN.len() != 1) {
+  if progSPN.len() != 1 {
     return test.fail("progSPN.len() != 1");
   }
-  match (progSPN[0]) {
+  match progSPN[0] {
     ast.StmtVar(v) => {
-      match (v.init) {
+      match v.init {
         ast.ExprStructLit(_) => {},
         _ => {
           return test.fail("unexpected variant of v.init");
@@ -1974,12 +1974,12 @@ function check_nested_payload_returns(): test.TestOutcome {
     let source = "function pick(x: Option[" + payload + "], fallback: " + payload + "): " + payload
       + " { match (x) { Some(value) => { return value; }, None => { return fallback; } } }";
     let mod = parser.parse_module(lexer.tokenize(source));
-    if (mod.funcs.len() != 1) {
+    if mod.funcs.len() != 1 {
       return test.fail("expected one function");
     }
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let inferred = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (inferred.funcs[0].ret_type != payload) {
+    if inferred.funcs[0].ret_type != payload {
       return test.fail("expected " + payload + ", got " + inferred.funcs[0].ret_type);
     }
   }
@@ -1993,7 +1993,7 @@ function check_receiver_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [mod.funcs[0], missing] });
-    if (out.funcs[1].ret_type != ty) {
+    if out.funcs[1].ret_type != ty {
       return test.fail("expected " + ty + " from Box[" + ty + "].read(), got " + out.funcs[1].ret_type);
     }
   }
@@ -2006,7 +2006,7 @@ function check_text_concat_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (out.funcs[0].ret_type != "string") {
+    if out.funcs[0].ret_type != "string" {
       return test.fail("expected string from " + expr + ", got " + out.funcs[0].ret_type);
     }
   }
@@ -2019,7 +2019,7 @@ function check_interpolation_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (out.funcs[0].ret_type != "string") {
+    if out.funcs[0].ret_type != "string" {
       return test.fail("expected string for " + text + ", got " + out.funcs[0].ret_type);
     }
   }
@@ -2034,7 +2034,7 @@ function check_checked_integer_returns(): test.TestOutcome {
       let mod = parser.parse_module(lexer.tokenize(source));
       let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
       let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-      if (out.funcs[0].ret_type != want) {
+      if out.funcs[0].ret_type != want {
         return test.fail("expected " + want + " from " + expr + ", got " + out.funcs[0].ret_type);
       }
     }
@@ -2048,7 +2048,7 @@ function check_complement_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (out.funcs[0].ret_type != ty) {
+    if out.funcs[0].ret_type != ty {
       return test.fail("expected " + ty + " for ~n, got " + out.funcs[0].ret_type);
     }
   }
@@ -2062,7 +2062,7 @@ function check_string_subscript_returns(): test.TestOutcome {
       let mod = parser.parse_module(lexer.tokenize(source));
       let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
       let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-      if (out.funcs[0].ret_type != want) {
+      if out.funcs[0].ret_type != want {
         return test.fail("expected " + want + " from " + expr + " on " + input + ", got " + out.funcs[0].ret_type);
       }
     }
@@ -2076,7 +2076,7 @@ function check_try_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (out.funcs[0].ret_type != payload) {
+    if out.funcs[0].ret_type != payload {
       return test.fail("expected " + payload + " from " + carrier + ", got " + out.funcs[0].ret_type);
     }
   }
@@ -2089,7 +2089,7 @@ function check_cast_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (out.funcs[0].ret_type != want) {
+    if out.funcs[0].ret_type != want {
       return test.fail("expected " + want + " from " + expr + ", got " + out.funcs[0].ret_type);
     }
   }
@@ -2106,12 +2106,12 @@ function check_result_payload_returns(): test.TestOutcome {
   for fixture in cases {
     let source = "function pick(x: " + fixture.0 + ", fallback: string): string { " + fixture.1 + " }";
     let mod = parser.parse_module(lexer.tokenize(source));
-    if (mod.funcs.len() != 1) {
+    if mod.funcs.len() != 1 {
       return test.fail("expected one function");
     }
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let inferred = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (inferred.funcs[0].ret_type != "string") {
+    if inferred.funcs[0].ret_type != "string" {
       return test.fail("expected string in " + fixture.1 + ", got " + inferred.funcs[0].ret_type);
     }
   }
@@ -2126,7 +2126,7 @@ function check_declared_payload_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-    if (out.funcs[0].ret_type != "string") {
+    if out.funcs[0].ret_type != "string" {
       return test.fail("expected string from " + pattern + ", got " + out.funcs[0].ret_type);
     }
   }
@@ -2151,7 +2151,7 @@ function check_local_returns(): test.TestOutcome {
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(1, missing) });
-    if (out.funcs[1].ret_type != want) {
+    if out.funcs[1].ret_type != want {
       return test.fail("expected '" + want + "' from " + body + ", got '" + out.funcs[1].ret_type + "'");
     }
   }
@@ -2168,7 +2168,7 @@ function check_indexed_callback_returns(): test.TestOutcome {
       let mod = parser.parse_module(lexer.tokenize(source));
       let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
       let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
-      if (out.funcs[0].ret_type != fixture.1) {
+      if out.funcs[0].ret_type != fixture.1 {
         return test.fail("expected '" + fixture.1 + "' from indexing " + fixture.0 + " in " + body + ", got '" + out.funcs[0].ret_type + "'");
       }
     }
@@ -2181,12 +2181,12 @@ function check_callback_returns(): test.TestOutcome {
   for fixture in [("(i32) => string", "string"), ("(i32) => Option[u64]", "Option[u64]"), ("(i32) => u16[]", "u16[]"), ("i32", ""), ("((i32) => i32)[]", "")] {
     let source = prefix + "function run(read: " + fixture.0 + "): i32 { return read(1); }";
     let mod = parser.parse_module(lexer.tokenize(source));
-    if (mod.funcs.len() != 2) {
+    if mod.funcs.len() != 2 {
       return test.fail("expected the module function and caller");
     }
     let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(1, missing) });
-    if (out.funcs[1].ret_type != fixture.1) {
+    if out.funcs[1].ret_type != fixture.1 {
       return test.fail("expected '" + fixture.1 + "' from " + fixture.0 + ", got '" + out.funcs[1].ret_type + "'");
     }
   }
@@ -2198,12 +2198,12 @@ function check_generic_call_returns(): test.TestOutcome {
   for fixture in [("fixed(true, 1)", "i64"), ("second(1, true)", "bool"), ("second(1, 1.25f32)", "f32"), ("second(1, 1.25)", "f64"), ("second[bool, i64](true, 1)", "i64")] {
     let source = prefix + " function run(): " + fixture.1 + " { return " + fixture.0 + "; }";
     let mod = parser.parse_module(lexer.tokenize(source));
-    if (mod.funcs.len() != 3) {
+    if mod.funcs.len() != 3 {
       return test.fail("expected both callees and the caller");
     }
     let missing = ast.FuncDecl { ...mod.funcs[2], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(2, missing) });
-    if (out.funcs[2].ret_type != fixture.1) {
+    if out.funcs[2].ret_type != fixture.1 {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[2].ret_type);
     }
   }
@@ -2217,12 +2217,12 @@ function check_generic_result_substitution(): test.TestOutcome {
   for fixture in [("wrap(true)", "Option[bool]"), ("first([true])", "bool"), ("first([[true]])", "bool[]"), ("both(1, true)", "(bool, i32)")] {
     let source = prefix + " function run(): " + fixture.1 + " { return " + fixture.0 + "; }";
     let mod = parser.parse_module(lexer.tokenize(source));
-    if (mod.funcs.len() != 4) {
+    if mod.funcs.len() != 4 {
       return test.fail("expected three generic functions and their caller");
     }
     let missing = ast.FuncDecl { ...mod.funcs[3], ret_type: "" };
     let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(3, missing) });
-    if (out.funcs[3].ret_type != fixture.1) {
+    if out.funcs[3].ret_type != fixture.1 {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[3].ret_type);
     }
   }

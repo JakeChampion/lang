@@ -39,7 +39,7 @@ pub function title(rom: [u8]): string {
   let out: u8[] = [];
   for k in 0xA0..0xAC {
     let c = rom[k] as i32;
-    if (c >= 32 && c < 127) {
+    if c >= 32 && c < 127 {
       out = out.append(rom[k]);
     }
   }
@@ -84,11 +84,11 @@ pub function press(m: Machine, keys: i32): () {
 // The processor takes an interrupt that the program lets through. A
 // request for an interrupt also ends the wait of the processor.
 function interrupts(g: state.Gba): () {
-  if ((state.io(g, 0x200) & state.io(g, 0x202) & 0x3FFF) == 0) {
+  if (state.io(g, 0x200) & state.io(g, 0x202) & 0x3FFF) == 0 {
     return;
   }
   state.set(g, state.HALTED, 0);
-  if ((state.io(g, 0x208) & 1) != 0 && (state.get(g, state.CPSR) & arm.NO_IRQ) == 0) {
+  if (state.io(g, 0x208) & 1) != 0 && (state.get(g, state.CPSR) & arm.NO_IRQ) == 0 {
     arm.interrupt(g);
   }
 }
@@ -96,18 +96,18 @@ function interrupts(g: state.Gba): () {
 // The cycles to the next change of a timer or of the display, 1 at least.
 function to_change(g: state.Gba): i32 {
   let cycles = state.get(g, state.UNTIL) - state.get(g, state.LAG);
-  return if (cycles < 1) { 1 } else { cycles };
+  return if cycles < 1 { 1 } else { cycles };
 }
 
 // The time of a call of the system passes, to the next change at most.
 // The program of an interrupt runs before the rest of that time.
 function paid(g: state.Gba): i32 {
   let owed = state.get(g, state.OWED);
-  if (owed == 0 || (state.get(g, state.CPSR) & arm.NO_IRQ) != 0) {
+  if owed == 0 || (state.get(g, state.CPSR) & arm.NO_IRQ) != 0 {
     return 0;
   }
   let cycles = to_change(g);
-  if (cycles > owed) {
+  if cycles > owed {
     cycles = owed;
   }
   state.set(g, state.OWED, owed - cycles);
@@ -120,27 +120,27 @@ function paid(g: state.Gba): i32 {
 // cycles that it took.
 function step(g: state.Gba): i32 {
   let cycles = 0;
-  if (state.get(g, state.COPY_REQUESTS) != 0) {
+  if state.get(g, state.COPY_REQUESTS) != 0 {
     cycles = dma.run(g);
   }
-  if (cycles == 0 && state.get(g, state.HALTED) != 0) {
+  if cycles == 0 && state.get(g, state.HALTED) != 0 {
     return to_change(g);
   }
-  if (cycles == 0) {
+  if cycles == 0 {
     cycles = paid(g);
   }
-  return if (cycles == 0) { cpu.step(g) } else { cycles };
+  return if cycles == 0 { cpu.step(g) } else { cycles };
 }
 
 // The machine runs for `cycles` cycles of the clock at least.
 pub function run(m: Machine, cycles: i32): () {
   let g = m.g;
   let spent = 0;
-  while (spent < cycles) {
+  while spent < cycles {
     let took = step(g);
     spent += took;
     state.set(g, state.LAG, state.get(g, state.LAG) + took);
-    if (state.get(g, state.LAG) >= state.get(g, state.UNTIL)) {
+    if state.get(g, state.LAG) >= state.get(g, state.UNTIL) {
       devices.sync(g);
     }
     interrupts(g);
@@ -184,7 +184,7 @@ pub function saved(m: Machine): u8[] {
 // Puts the bytes of a file in the memory of the cartridge. The result is
 // false for a file of a different size.
 pub function restore(m: Machine, bytes: [u8]): bool {
-  if (!save.takes(m.g, bytes.len())) {
+  if !save.takes(m.g, bytes.len()) {
     return false;
   }
   state.put(m.g, state.SAVE, bytes);
@@ -209,11 +209,11 @@ pub function snapshot(m: Machine): u8[] {
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of a ROM of this size.
 pub function resume(m: Machine, bytes: [u8]): bool {
-  if (bytes.len() != state.ROM + audio.STATE_BYTES) {
+  if bytes.len() != state.ROM + audio.STATE_BYTES {
     return false;
   }
   let head = bytes[0:state.ROM];
-  if (word_of(head, state.FORM) != FORM_NOW || word_of(head, state.ROM_BYTES) != state.get(m.g, state.ROM_BYTES)) {
+  if word_of(head, state.FORM) != FORM_NOW || word_of(head, state.ROM_BYTES) != state.get(m.g, state.ROM_BYTES) {
     return false;
   }
   let block = audio.block(m.g);

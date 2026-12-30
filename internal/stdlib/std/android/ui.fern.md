@@ -175,7 +175,7 @@ pub function seeded(seed: i32, dark: bool): Theme {
   let s = draw.lch_of(seed);
   let c = s.c.max(0.04).min(0.15);
   let tone = (l: f64, chroma: f64): i32 => draw.color_of(draw.Lch { l: l, c: chroma, h: s.h });
-  if (dark) {
+  if dark {
     let ink = tone(0.93, 0.012);
     let outline = tone(0.66, 0.03);
     return Theme { background: tone(0.17, 0.012), surface: tone(0.23, 0.022), primary: tone(0.82, c * 0.8), action: tone(0.82, c * 0.8), on_primary: tone(0.3, c * 0.6), ink: ink, muted: tone(0.81, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(242, 184, 181) };
@@ -187,7 +187,7 @@ pub function seeded(seed: i32, dark: bool): Theme {
 
 // The colors of the light theme, or of the dark theme.
 pub function theme(dark: bool): Theme {
-  if (dark) {
+  if dark {
     return Theme { background: draw.rgb(20, 18, 24), surface: draw.rgb(33, 31, 38), primary: draw.rgb(208, 188, 255), action: draw.rgb(208, 188, 255), on_primary: draw.rgb(56, 30, 114), ink: draw.rgb(230, 224, 233), muted: draw.rgb(202, 196, 208), outline: draw.rgb(147, 143, 153), track: draw.rgba(147, 143, 153, 77), pressed: draw.rgba(230, 224, 233, 31), error: draw.rgb(242, 184, 181) };
   }
   return Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), action: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) };
@@ -215,34 +215,34 @@ pub const ACTION: i32 = 10;
 
 // The color of `c` in the theme `t`, when `c` is a role.
 pub function (t: Theme) color(c: i32): i32 {
-  if (c == PRIMARY) {
+  if c == PRIMARY {
     return t.primary;
   }
-  if (c == ON_PRIMARY) {
+  if c == ON_PRIMARY {
     return t.on_primary;
   }
-  if (c == INK) {
+  if c == INK {
     return t.ink;
   }
-  if (c == MUTED) {
+  if c == MUTED {
     return t.muted;
   }
-  if (c == SURFACE) {
+  if c == SURFACE {
     return t.surface;
   }
-  if (c == OUTLINE) {
+  if c == OUTLINE {
     return t.outline;
   }
-  if (c == BACKGROUND) {
+  if c == BACKGROUND {
     return t.background;
   }
-  if (c == TRACK) {
+  if c == TRACK {
     return t.track;
   }
-  if (c == ERROR) {
+  if c == ERROR {
     return t.error;
   }
-  if (c == ACTION) {
+  if c == ACTION {
     return t.action;
   }
   return c;
@@ -485,7 +485,7 @@ pub function area[M](name: string, value: string, hint: string, rows: i32): El[M
 
 // The field `name` in the tree `e`.
 function field_el[M](e: El[M], name: string): Option[El[M]] {
-  if (e.kind == FIELD && e.field == name) {
+  if e.kind == FIELD && e.field == name {
     return Some(e);
   }
   for k in e.kids {
@@ -498,7 +498,7 @@ function field_el[M](e: El[M], name: string): Option[El[M]] {
 
 // The first field in the tree `e` whose request for the focus is not `last`.
 function asking_el[M](e: El[M], last: i32): Option[El[M]] {
-  if (e.kind == FIELD && e.ask > 0 && e.ask != last) {
+  if e.kind == FIELD && e.ask > 0 && e.ask != last {
     return Some(e);
   }
   for k in e.kids {
@@ -774,7 +774,7 @@ pub function divider[M](): El[M] {
 pub function toggle[M](on: bool, say: string, m: M): El[M] {
   let track: El[M] = row([box().width(16.0).height(16.0).rounded(8.0).background(OUTLINE)]).padding(8.0).border(OUTLINE, 2.0);
   let state = "off";
-  if (on) {
+  if on {
     track = row([box().width(24.0).height(24.0).rounded(12.0).background(ON_PRIMARY)]).padding(4.0).justified(END).background(PRIMARY);
     state = "on";
   }
@@ -810,7 +810,7 @@ pub function progress[M](part: f64): El[M] {
 
 // The box of a checkbox, and how an accessibility service reads its state.
 function check_mark[M](on: bool): (El[M], string) {
-  if (on) {
+  if on {
     let checked: El[M] = tinted("check", ON_PRIMARY, icons.check);
     return (checked.width(18.0).height(18.0).rounded(2.0).background(PRIMARY), "checked");
   }
@@ -839,7 +839,7 @@ pub function labelled_checkbox[M](on: bool, label: string, m: M): El[M] {
 pub function radio[M](on: bool, say: string, m: M): El[M] {
   let ring: El[M] = box().width(20.0).height(20.0).rounded(10.0).border(OUTLINE, 2.0);
   let state = "not selected";
-  if (on) {
+  if on {
     ring = row([box().width(10.0).height(10.0).rounded(5.0).background(PRIMARY)]).centered().width(20.0).height(20.0).rounded(10.0).border(PRIMARY, 2.0);
     state = "selected";
   }
@@ -856,7 +856,7 @@ pub function tabs[M](labels: string[], at: i32, pick: (i32) => M): El[M] {
     let color = MUTED;
     let line: El[M] = box().wide().height(3.0);
     let state = "";
-    if (i == at) {
+    if i == at {
       color = PRIMARY;
       line = line.background(PRIMARY);
       state = ", selected";
@@ -971,7 +971,7 @@ function sp(env: Env, size: f64): i32 {
 
 // The exact size of `s` in pixels, or -1.
 function exact(env: Env, s: Size): i32 {
-  match (s) {
+  match s {
     Exact(dp) => {
       return px(env, dp);
     },
@@ -983,7 +983,7 @@ function exact(env: Env, s: Size): i32 {
 
 // The weight of `s`, or 0 for a size that does not grow.
 function weight_of(s: Size): f64 {
-  match (s) {
+  match s {
     Grow(w) => {
       return w;
     },
@@ -1000,7 +1000,7 @@ struct Lines { lines: string[], rtl: bool[], px: i32, face: i32, line: i32 }
 
 // The face of the text of `e`.
 function face_of[M](env: Env, e: El[M]): i32 {
-  if (e.slant) {
+  if e.slant {
     return text.italic_for(env.fonts, e.weight);
   }
   return text.face_for(env.fonts, e.weight);
@@ -1012,7 +1012,7 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
   let ranges = text.wrap_ranges(env.fonts, face, size, e.content, room);
   let r = bidi.resolve(e.content, bidi.AUTO);
   let n = ranges.len();
-  if (e.lines > 0) {
+  if e.lines > 0 {
     n = n.min(e.lines);
   }
   let lines: string[] = [];
@@ -1021,7 +1021,7 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
     let (a, b) = ranges[i];
     let level = r.paragraph_level_at(a);
     rtl = rtl.append(level == 1);
-    if (i == n - 1 && n < ranges.len()) {
+    if i == n - 1 && n < ranges.len() {
       let rest = text.fit(env.fonts, face, size, rest_of(e.content, ranges, i), room);
       lines = lines.append(bidi.display(rest, level));
     } else {
@@ -1034,11 +1034,11 @@ function text_lines[M](env: Env, e: El[M], room: i32): Lines {
 // The pixels of the em of the text `e` in a room of `room` pixels.
 function fitted_px[M](env: Env, e: El[M], face: i32, room: i32): i32 {
   let size = sp(env, e.size);
-  if (!e.fit || !bounded(room)) {
+  if !e.fit || !bounded(room) {
     return size;
   }
   let width = text.width(env.fonts, face, size, e.content);
-  if (width <= room) {
+  if width <= room {
     return size;
   }
   let least = (size as f64 * 0.7).ceil() as i32;
@@ -1058,7 +1058,7 @@ function rest_of(s: string, ranges: (i32, i32)[], i: i32): string {
 
 // The weight of `k` along a row when `across` is true, or along a column.
 function weight_along[M](k: El[M], across: bool): f64 {
-  if (across) {
+  if across {
     return weight_of(k.w);
   }
   return weight_of(k.h);
@@ -1071,15 +1071,15 @@ function shared[M](env: Env, e: El[M], own out: (i32, i32)[], rest: i32, total: 
   let sized = out;
   for i in 0..e.kids.len() {
     let (w0, _) = sized[i];
-    if (w0 >= 0) {
+    if w0 >= 0 {
       continue;
     }
     let k = e.kids[i];
     let share = (rest as f64 * weight_along(k, across) / total) as i32;
-    let (w, h) = if (across) { measure(env, k, share, ih) } else { measure(env, k, iw, share) };
-    if (k.square) {
+    let (w, h) = if across { measure(env, k, share, ih) } else { measure(env, k, iw, share) };
+    if k.square {
       sized = sized.with(i, (w, h));
-    } else if (across) {
+    } else if across {
       sized = sized.with(i, (share, h));
     } else {
       sized = sized.with(i, (w, share));
@@ -1093,7 +1093,7 @@ function shared[M](env: Env, e: El[M], own out: (i32, i32)[], rest: i32, total: 
 function sizes[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32)[] {
   let across = e.kind == ROW;
   let room = ih;
-  if (across) {
+  if across {
     room = iw;
   }
   let out: (i32, i32)[] = [];
@@ -1101,16 +1101,16 @@ function sizes[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32)[] {
   let total = 0.0;
   for k in e.kids {
     let weight = weight_along(k, across);
-    if (weight > 0.0 && bounded(room)) {
+    if weight > 0.0 && bounded(room) {
       total += weight;
       out = out.append((-1, -1));
       continue;
     }
     let left = room;
-    if (bounded(room)) {
+    if bounded(room) {
       left = (room - used).max(0);
     }
-    if (across) {
+    if across {
       let (w, h) = measure(env, k, left, ih);
       used += w;
       out = out.append((w, h));
@@ -1120,7 +1120,7 @@ function sizes[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32)[] {
       out = out.append((w, h));
     }
   }
-  if (total > 0.0) {
+  if total > 0.0 {
     return shared(env, e, out, (room - used).max(0), total, iw, ih);
   }
   return out;
@@ -1157,11 +1157,11 @@ function wrapped_sizes[M](env: Env, e: El[M], iw: i32, ih: i32): ((i32, i32)[], 
   let used = 0;
   for k in e.kids {
     let (w, h) = measure(env, k, iw, ih);
-    if (used > 0 && used + gap + w > iw) {
+    if used > 0 && used + gap + w > iw {
       line += 1;
       used = 0;
     }
-    if (used > 0) {
+    if used > 0 {
       used += gap;
     }
     used += w;
@@ -1176,7 +1176,7 @@ function line_sizes(ss: (i32, i32)[], lines: i32[], gap: i32): (i32, i32)[] {
   let out: (i32, i32)[] = [];
   for i in 0..ss.len() {
     let (w, h) = ss[i];
-    if (lines[i] == out.len()) {
+    if lines[i] == out.len() {
       out = out.append((w, h));
     } else {
       let (lw, lh) = out[lines[i]];
@@ -1193,19 +1193,19 @@ function wrapped_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
   for l in line_sizes(ss, lines, gap) {
     let (lw, lh) = l;
     w = w.max(lw);
-    h += lh + (if (h > 0) { gap } else { 0 });
+    h += lh + (if h > 0 { gap } else { 0 });
   }
   return (w, h);
 }
 
 // The size of the elements of the column or the row `e`, with their gaps.
 function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
-  if (e.wraps && e.kind == ROW && e.list.len() == 0 && bounded(iw)) {
+  if e.wraps && e.kind == ROW && e.list.len() == 0 && bounded(iw) {
     return wrapped_size(env, e, iw, ih);
   }
   let (rw, rh) = (iw, ih);
-  if (e.list.len() > 0) {
-    if (e.kind == ROW) {
+  if e.list.len() > 0 {
+    if e.kind == ROW {
       rw = UNBOUNDED;
     } else {
       rh = UNBOUNDED;
@@ -1219,19 +1219,19 @@ function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
     // A space takes room along the flow only, so it adds nothing to the
     // size of the flow across.
     let across = e.kids[i].kind != SPACE;
-    if (e.kind == ROW) {
+    if e.kind == ROW {
       w += kw;
-      if (across) {
+      if across {
         h = h.max(kh);
       }
     } else {
-      if (across) {
+      if across {
         w = w.max(kw);
       }
       h += kh;
     }
   }
-  if (e.kind == ROW) {
+  if e.kind == ROW {
     return (w + gaps, h);
   }
   return (w, h + gaps);
@@ -1239,23 +1239,23 @@ function flow_size[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
 
 // The size of what `e` holds, in the room iw by ih.
 function content[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
-  if (e.kind == TEXT) {
+  if e.kind == TEXT {
     return text_size(env, e, iw);
   }
-  if (e.kind == PICTURE) {
+  if e.kind == PICTURE {
     if let Some(img) = e.image {
       return (img.width, img.height);
     }
     return (0, 0);
   }
-  if (e.kind == LIST) {
+  if e.kind == LIST {
     let (before, header, after) = header_heights(env, e, iw, ih);
     return (0, before + header + after + e.count * px(env, e.row));
   }
-  if (e.kind == FIELD) {
+  if e.kind == FIELD {
     return (0, e.lines.max(1) * text.line(env.fonts, face_of(env, e), sp(env, e.size)));
   }
-  if (e.kind == COLUMN || e.kind == ROW) {
+  if e.kind == COLUMN || e.kind == ROW {
     return flow_size(env, e, iw, ih);
   }
   return stack_size(env, e, iw, ih);
@@ -1264,10 +1264,10 @@ function content[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
 // The side of the largest square in the room ow by oh. A side with no
 // bound does not limit it.
 function square_side(ow: i32, oh: i32): i32 {
-  if (!bounded(ow)) {
+  if !bounded(ow) {
     return oh.max(0);
   }
-  if (!bounded(oh)) {
+  if !bounded(oh) {
     return ow.max(0);
   }
   return ow.min(oh).max(0);
@@ -1278,11 +1278,11 @@ function measure[M](env: Env, e: El[M], aw: i32, ah: i32): (i32, i32) {
   let ew = exact(env, e.w);
   let eh = exact(env, e.h);
   let ow = aw;
-  if (ew >= 0) {
+  if ew >= 0 {
     ow = ew;
   }
   let oh = ah;
-  if (eh >= 0) {
+  if eh >= 0 {
     oh = eh;
   }
   let pw = px(env, e.pad.left) + px(env, e.pad.right);
@@ -1290,23 +1290,23 @@ function measure[M](env: Env, e: El[M], aw: i32, ah: i32): (i32, i32) {
   // An element that hugs its height has the height of what it holds, so
   // nothing in it grows down.
   let ih = (oh - ph).max(0);
-  if (eh < 0 && weight_of(e.h) == 0.0) {
+  if eh < 0 && weight_of(e.h) == 0.0 {
     ih = UNBOUNDED;
   }
   let (cw, ch) = content(env, e, (ow - pw).max(0), ih);
   let w = (cw + pw).min(aw);
-  if (ew >= 0) {
+  if ew >= 0 {
     w = ew;
-  } else if (weight_of(e.w) > 0.0 && bounded(aw)) {
+  } else if weight_of(e.w) > 0.0 && bounded(aw) {
     w = aw;
   }
   let h = (ch + ph).min(ah);
-  if (eh >= 0) {
+  if eh >= 0 {
     h = eh;
-  } else if (weight_of(e.h) > 0.0 && bounded(ah)) {
+  } else if weight_of(e.h) > 0.0 && bounded(ah) {
     h = ah;
   }
-  if (e.square) {
+  if e.square {
     let side = square_side(ow, oh);
     return (side, side);
   }
@@ -1351,7 +1351,7 @@ pub struct Scroller {
 // The first row that shows and the index after the last row that shows.
 pub function (s: Scroller) visible_rows(): (i32, i32) {
   let (top, bottom) = s.rows_clip;
-  if (s.row == 0 || bottom <= top) {
+  if s.row == 0 || bottom <= top {
     return (0, 0);
   }
   let first = ((top - s.rows_y) / s.row).max(0).min(s.count);
@@ -1426,10 +1426,10 @@ function clipped(n: scene.Node, clip: Clip): scene.Node {
 // The alignment `a` of a line of text: START and STRETCH are at the right
 // of a line that is right to left.
 function along_line(a: i32, rtl: bool): i32 {
-  if (!rtl || a == CENTER) {
+  if !rtl || a == CENTER {
     return a;
   }
-  if (a == END) {
+  if a == END {
     return START;
   }
   return END;
@@ -1437,10 +1437,10 @@ function along_line(a: i32, rtl: bool): i32 {
 
 // Where `rest` pixels of free room go before an element, for an alignment.
 function shift(a: i32, rest: i32): i32 {
-  if (a == CENTER) {
+  if a == CENTER {
     return rest.max(0) / 2;
   }
-  if (a == END) {
+  if a == END {
     return rest.max(0);
   }
   return 0;
@@ -1451,11 +1451,11 @@ function shift(a: i32, rest: i32): i32 {
 function paints[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32): scene.Node[] {
   let r = px(env, e.radius);
   let ns: scene.Node[] = [];
-  if (e.bg != 0) {
+  if e.bg != 0 {
     ns = ns.append(scene.node(x, y, w, h, scene.Fill(env.theme.color(e.bg), r)));
   }
   let line = px(env, e.edge_width);
-  if (e.edge != 0 && line > 0) {
+  if e.edge != 0 && line > 0 {
     ns = ns.append(scene.node(x, y, w, h, scene.Outline(env.theme.color(e.edge), r, line)));
   }
   if let Some(img) = e.image {
@@ -1466,7 +1466,7 @@ function paints[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32): scene.No
   }
   let tint = e.tint;
   let key = e.key;
-  if (env.rtl && e.tint_rtl.is_some()) {
+  if env.rtl && e.tint_rtl.is_some() {
     tint = e.tint_rtl;
     key += "|rtl";
   }
@@ -1485,8 +1485,8 @@ function takes_part[M](e: El[M]): bool {
 // What an accessibility service reads for the element: a field with a
 // text has its hint and its text.
 function spoken[M](e: El[M]): string {
-  if (e.kind == FIELD && e.say.len() == 0 && e.content.len() > 0) {
-    if (e.secret) {
+  if e.kind == FIELD && e.say.len() == 0 && e.content.len() > 0 {
+    if e.secret {
       return e.hint + ", " + text.letters(e.content).len().to_string() + " characters";
     }
     return e.hint + ", " + e.content;
@@ -1498,17 +1498,17 @@ function spoken[M](e: El[M]): string {
 // `long`.
 function own_nodes[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip, tap: scene.Action, long: scene.Action): scene.Node[] {
   let ns = paints(env, e, x, y, w, h);
-  if (ns.len() == 0 && takes_part(e)) {
+  if ns.len() == 0 && takes_part(e) {
     ns = ns.append(scene.node(x, y, w, h, scene.Blank));
   }
   let own = clip;
-  if (e.list.len() > 0) {
+  if e.list.len() > 0 {
     own = Clip { ...clip, group: e.list };
   }
   let out: scene.Node[] = [];
   for i in 0..ns.len() {
     let n = clipped(ns[i], own);
-    if (i == 0) {
+    if i == 0 {
       n = scene.Node { ...n, tap: tap, long: long, barrier: e.barrier, say: spoken(e) };
     }
     out = out.append(n);
@@ -1557,7 +1557,7 @@ function field_lines[M](env: Env, e: El[M], w: i32, r: bidi.Resolved, starts: i3
   for i in 0..starts.len() {
     let l = r.line(starts[i], ends[i]);
     lines = lines.append(l);
-    xs = xs.append(if (r.paragraph_level_at(starts[i]) == 1 != env.rtl) { w - text.width(env.fonts, face, size, l) } else { 0 });
+    xs = xs.append(if r.paragraph_level_at(starts[i]) == 1 != env.rtl { w - text.width(env.fonts, face, size, l) } else { 0 });
   }
   return FieldView { text: r, starts: starts, ends: ends, lines: lines, xs: xs, caret_line: -1, caret_x: 0 };
 }
@@ -1571,18 +1571,18 @@ function with_caret[M](env: Env, e: El[M], v: FieldView, row: i32, caret: i32): 
   let order = v.text.order(v.starts[row], v.ends[row]);
   let cs = text.letters(v.lines[row]);
   let x = 0;
-  if (order.len() > 0) {
+  if order.len() > 0 {
     let p = after_caret(order, caret);
     // The caret is at the right edge of an RTL character that it is before,
     // or of an LTR character that it is after.
     let rtl = v.text.levels[order[p]] % 2 == 1;
-    if (rtl != caret > order[p]) {
+    if rtl != caret > order[p] {
       p += 1;
     }
     x = text.width(env.fonts, face, size, text.span(cs, 0, p));
   }
   let at = v.xs[row] + x + px(env, 1.0);
-  if (env.rtl) {
+  if env.rtl {
     at = v.xs[row] + text.width(env.fonts, face, size, v.lines[row]) - x - px(env, 1.0) - caret_width(env);
   }
   return FieldView { ...v, caret_line: row, caret_x: at };
@@ -1598,14 +1598,14 @@ function after_caret(order: i32[], caret: i32): i32 {
   let best = -1;
   let last = 0;
   for p in 0..order.len() {
-    if (order[p] >= caret && (best < 0 || order[p] < order[best])) {
+    if order[p] >= caret && (best < 0 || order[p] < order[best]) {
       best = p;
     }
-    if (order[p] > order[last]) {
+    if order[p] > order[last] {
       last = p;
     }
   }
-  return if (best < 0) { last } else { best };
+  return if best < 0 { last } else { best };
 }
 
 // A text of one line that a field shows as it is, such as its hint.
@@ -1618,17 +1618,17 @@ function shown_as_is[M](env: Env, e: El[M], w: i32, s: string, direction: i32): 
 // text around the caret. Out of focus it shows the end of its text.
 function line_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   let (size, face, _) = field_type(env, e);
-  if (!focused) {
+  if !focused {
     return shown_as_is(env, e, w, text.fit_end(env.fonts, face, size, e.content, w), bidi.paragraph_level(e.content, bidi.AUTO));
   }
   let cs = text.letters(e.content);
   let caret = env.focus.caret.max(0).min(cs.len());
   let from = 0;
-  while (from < caret && text.width(env.fonts, face, size, text.span(cs, from, caret)) > w) {
+  while from < caret && text.width(env.fonts, face, size, text.span(cs, from, caret)) > w {
     from += 1;
   }
   let to = cs.len();
-  while (to > caret && text.width(env.fonts, face, size, text.span(cs, from, to)) > w) {
+  while to > caret && text.width(env.fonts, face, size, text.span(cs, from, to)) > w {
     to -= 1;
   }
   return with_caret(env, e, field_lines(env, e, w, bidi.resolve(e.content, bidi.AUTO), [from], [to]), 0, caret);
@@ -1644,12 +1644,12 @@ function area_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
   let at = 0;
   for i in 0..ranges.len() {
     let (a, _) = ranges[i];
-    if (caret >= a) {
+    if caret >= a {
       at = i;
     }
   }
   let first = 0;
-  if (focused) {
+  if focused {
     first = (at - e.lines + 1).max(0);
   }
   let starts: i32[] = [];
@@ -1660,7 +1660,7 @@ function area_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
     ends = ends.append(b);
   }
   let v = field_lines(env, e, w, bidi.resolve(e.content, bidi.AUTO), starts, ends);
-  if (!focused) {
+  if !focused {
     return v;
   }
   return with_caret(env, e, v, at - first, caret);
@@ -1669,7 +1669,7 @@ function area_view[M](env: Env, e: El[M], w: i32, focused: bool): FieldView {
 // What the field `e` shows in `w` pixels. A secret field shows a dot in
 // the place of each character, so its caret keeps its index.
 function field_view[M](env: Env, e: El[M], w: i32): FieldView {
-  if (e.secret) {
+  if e.secret {
     return clear_view(env, El { ...e, content: "•".repeat(text.letters(e.content).len()) }, w);
   }
   return clear_view(env, e, w);
@@ -1678,15 +1678,15 @@ function field_view[M](env: Env, e: El[M], w: i32): FieldView {
 // What the field `e` shows in `w` pixels. An empty field shows its hint.
 function clear_view[M](env: Env, e: El[M], w: i32): FieldView {
   let focused = e.field == env.focus.field;
-  if (e.content.len() == 0) {
+  if e.content.len() == 0 {
     let (size, face, _) = field_type(env, e);
     let v = shown_as_is(env, e, w, text.fit(env.fonts, face, size, e.hint, w), bidi.AUTO);
-    if (focused) {
+    if focused {
       return with_caret(env, e, v, 0, 0);
     }
     return v;
   }
-  if (e.lines > 1) {
+  if e.lines > 1 {
     return area_view(env, e, w, focused);
   }
   return line_view(env, e, w, focused);
@@ -1695,7 +1695,7 @@ function clear_view[M](env: Env, e: El[M], w: i32): FieldView {
 // The row of the first line of the field `e` in the box from y, of height
 // h: a field of one line has its text in the middle.
 function field_top[M](env: Env, e: El[M], y: i32, h: i32): i32 {
-  if (e.lines > 1) {
+  if e.lines > 1 {
     return y;
   }
   let (_, _, line) = field_type(env, e);
@@ -1705,7 +1705,7 @@ function field_top[M](env: Env, e: El[M], y: i32, h: i32): i32 {
 // The character of the field `e` that the caret goes before, for a tap at
 // tx and ty. The text of the field is in the box x, y, w, h.
 function caret_at[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, tx: i32, ty: i32): i32 {
-  if (e.content.len() == 0) {
+  if e.content.len() == 0 {
     return 0;
   }
   let (size, face, line) = field_type(env, e);
@@ -1713,24 +1713,24 @@ function caret_at[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, tx: i32
   let row = ((ty - field_top(env, e, y, h)) / line).max(0).min(v.lines.len() - 1);
   let cs = text.letters(v.lines[row]);
   let order = v.text.order(v.starts[row], v.ends[row]);
-  if (order.len() == 0) {
+  if order.len() == 0 {
     return v.starts[row];
   }
   // The x of the tap from the left end of the glyphs, which do not mirror
   // in a layout that is right to left.
   let at = tx - x - v.xs[row];
-  if (env.rtl) {
+  if env.rtl {
     at = text.width(env.fonts, face, size, v.lines[row]) - at;
   }
   let p = 0;
-  while (p < cs.len() && text.width(env.fonts, face, size, text.span(cs, 0, p)) + text.width(env.fonts, face, size, cs[p]) / 2 < at) {
+  while p < cs.len() && text.width(env.fonts, face, size, text.span(cs, 0, p)) + text.width(env.fonts, face, size, cs[p]) / 2 < at {
     p += 1;
   }
   // The caret goes at the left edge of the glyph `p`, or at the right edge
   // of the last glyph.
   let k = order[p.min(order.len() - 1)];
   let rtl = v.text.levels[k] % 2 == 1;
-  if (rtl == p < order.len()) {
+  if rtl == p < order.len() {
     return k + 1;
   }
   return k;
@@ -1743,7 +1743,7 @@ function place_field[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip
   let (size, face, line) = field_type(env, e);
   let v = field_view(env, e, w);
   let color = env.theme.ink;
-  if (e.content.len() == 0) {
+  if e.content.len() == 0 {
     color = env.theme.muted;
   }
   let top = field_top(env, e, y, h);
@@ -1753,7 +1753,7 @@ function place_field[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip
   }
   let rule = px(env, 1.0).max(1);
   let rule_color = env.theme.outline;
-  if (focused) {
+  if focused {
     rule = px(env, 2.0).max(1);
     rule_color = env.theme.primary;
     ns = ns.append(scene.node(x + v.caret_x, top + v.caret_line * line, caret_width(env), line, scene.Fill(env.theme.primary, 0)));
@@ -1768,7 +1768,7 @@ function place_field[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip
 }
 
 function header_heights[M](env: Env, e: El[M], w: i32, h: i32): (i32, i32, i32) {
-  if (e.kids.len() != 3) {
+  if e.kids.len() != 3 {
     return (0, 0, 0);
   }
   let (_, before) = measure(env, e.kids[0], w, UNBOUNDED);
@@ -1778,7 +1778,7 @@ function header_heights[M](env: Env, e: El[M], w: i32, h: i32): (i32, i32, i32) 
 }
 
 function place_list_item[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip, own out: Built[M]): Built[M] {
-  if (h > 0 && y + h > clip.c0 && y < clip.c1) {
+  if h > 0 && y + h > clip.c0 && y < clip.c1 {
     return place(env, e, x, y, w, h, clip, out);
   }
   return out;
@@ -1789,17 +1789,17 @@ function place_rows[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip:
   let row = px(env, e.row).max(1);
   let (before, header, after) = header_heights(env, e, w, h);
   let limit = (before + header + after + e.count * row - h).max(before);
-  let initial = if (e.start_pinned) { before } else { 0 };
+  let initial = if e.start_pinned { before } else { 0 };
   let at = offset_of(env, e.list, limit, h, initial);
   let inner = Clip { ...clip, group: e.list, c0: clip.c0.max(y), c1: clip.c1.min(y + h) };
   let header_y = (y + before - at).max(y);
-  let body = if (header > 0) { Clip { ...inner, c0: inner.c0.max(header_y + header) } } else { inner };
+  let body = if header > 0 { Clip { ...inner, c0: inner.c0.max(header_y + header) } } else { inner };
   let rows_y = y + before + header + after - at;
   let moves = index_of_some(out.moves.len(), e.moves.is_some());
   let swipes = index_of_some(out.swipes.len(), e.swipes.is_some());
   let list = Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: row, count: e.count, moves: moves, swipes: swipes, rows_y: rows_y, rows_clip: (body.c0, body.c1), initial: initial, pinned: header > 0 && at >= before, follows: false };
   let o = Built { nodes: out.nodes, scrollers: out.scrollers.append(list), taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: with_some(out.moves, e.moves), swipes: with_some(out.swipes, e.swipes) };
-  if (e.kids.len() == 3) {
+  if e.kids.len() == 3 {
     let zone = clipped(scene.node(x, y, w, h, scene.Blank), inner);
     o = Built { ...o, nodes: o.nodes.append(zone) };
     o = place_list_item(env, e.kids[0], x, y - at, w, before, inner, o);
@@ -1815,7 +1815,7 @@ function place_virtual_rows[M](env: Env, e: El[M], list: Scroller, clip: Clip, o
   };
   let (first, last) = list.visible_rows();
   let g = env.grab;
-  if (g.list == e.list && g.row >= 0 && g.row < e.count) {
+  if g.list == e.list && g.row >= 0 && g.row < e.count {
     return held_rows(env, build, g, e.count, list.x, list.rows_y, list.w, list.row, (first, last), clip, out);
   }
   let o = out;
@@ -1828,7 +1828,7 @@ function place_virtual_rows[M](env: Env, e: El[M], list: Scroller, clip: Clip, o
 // The index that a function gets at the end of a list of `len`, or -1
 // when there is no function.
 function index_of_some(len: i32, some: bool): i32 {
-  if (some) {
+  if some {
     return len;
   }
   return -1;
@@ -1844,10 +1844,10 @@ function with_some[T](own xs: T[], x: Option[T]): T[] {
 // The place of the row `i` while the held row `from` is at the place `to`:
 // the rows between the two make room for it.
 function slot_of(i: i32, from: i32, to: i32): i32 {
-  if (from < i && i <= to) {
+  if from < i && i <= to {
     return i - 1;
   }
-  if (to <= i && i < from) {
+  if to <= i && i < from {
     return i + 1;
   }
   return i;
@@ -1866,14 +1866,14 @@ function held_rows[M](env: Env, build: (i32) => El[M], g: Grab, count: i32, x: i
   let o = out;
   for i in (first - 1).max(0)..(last + 1).min(count) {
     let slot = held_slot(i, g, to);
-    if (i == g.row && still) {
+    if i == g.row && still {
       o = with_lift(env, o, clip, x, top + slot * row, w, row);
     }
-    if ((i != g.row || still) && slot >= first && slot < last) {
+    if (i != g.row || still) && slot >= first && slot < last {
       o = place(env, build(i), x, top + slot * row, w, row, clip, o);
     }
   }
-  if (still) {
+  if still {
     return o;
   }
   let (lx, ly) = lifted_at(g, x, top + g.row * row);
@@ -1883,7 +1883,7 @@ function held_rows[M](env: Env, build: (i32) => El[M], g: Grab, count: i32, x: i
 // The place of the row `i` while the row of `g` is held at the place `to`.
 // A row that swipes moves no other row.
 function held_slot(i: i32, g: Grab, to: i32): i32 {
-  if (g.across) {
+  if g.across {
     return i;
   }
   return slot_of(i, g.row, to);
@@ -1891,7 +1891,7 @@ function held_slot(i: i32, g: Grab, to: i32): i32 {
 
 // Where the held row of `g` is, when its place is at x and y.
 function lifted_at(g: Grab, x: i32, y: i32): (i32, i32) {
-  if (g.across) {
+  if g.across {
     return (x + g.shift, y);
   }
   return (x, y + g.shift);
@@ -1912,10 +1912,10 @@ function place_along[M](env: Env, e: El[M], ss: (i32, i32)[], left: i32, y: i32,
   let at = left;
   for i in 0..e.kids.len() {
     let (kw, kh) = ss[i];
-    if (e.align == STRETCH) {
+    if e.align == STRETCH {
       kh = h;
     }
-    if (at + kw > clip.left && at < clip.right) {
+    if at + kw > clip.left && at < clip.right {
       o = place(env, e.kids[i], at, y + shift(e.align, h - kh), kw, kh, clip, o);
     }
     at += kw + gap;
@@ -1934,17 +1934,17 @@ function place_wrapped[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cl
   for i in 0..e.kids.len() {
     let (kw, kh) = ss[i];
     let (lw, lh) = rows[lines[i]];
-    if (i == 0 || lines[i] != lines[i - 1]) {
-      if (i > 0) {
+    if i == 0 || lines[i] != lines[i - 1] {
+      if i > 0 {
         let (_, above) = rows[lines[i - 1]];
         top += above + gap;
       }
       at = x + shift(e.justify, w - lw);
     }
-    if (e.align == STRETCH) {
+    if e.align == STRETCH {
       kh = lh;
     }
-    if (top + lh > clip.c0 && top < clip.c1) {
+    if top + lh > clip.c0 && top < clip.c1 {
       o = place(env, e.kids[i], at, top + shift(e.align, lh - kh), kw, kh, clip, o);
     }
     at += kw + gap;
@@ -1956,11 +1956,11 @@ function place_wrapped[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cl
 // them across.
 function place_row[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip, own out: Built[M]): Built[M] {
   let scrolls = e.list.len() > 0;
-  if (e.wraps && !scrolls) {
+  if e.wraps && !scrolls {
     return place_wrapped(env, e, x, y, w, h, clip, out);
   }
   let room = w;
-  if (scrolls) {
+  if scrolls {
     room = UNBOUNDED;
   }
   let ss = sizes(env, e, room, h);
@@ -1971,12 +1971,12 @@ function place_row[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: 
     let (kw, _) = s;
     total += kw;
   }
-  if (scrolls) {
+  if scrolls {
     let limit = (total - w).max(0);
     let inner = Clip { ...clip, group: e.list, left: clip.left.max(x), right: clip.right.min(x + w) };
     return place_along(env, e, ss, x - offset_of(env, e.list, limit, w, 0), y, h, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: true, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: false }) });
   }
-  if (e.justify == BETWEEN && n > 1) {
+  if e.justify == BETWEEN && n > 1 {
     return place_along(env, e, ss, x, y, h, gap + (w - total).max(0) / (n - 1), clip, out);
   }
   return place_along(env, e, ss, x + shift(e.justify, w - total), y, h, gap, clip, out);
@@ -1989,10 +1989,10 @@ function place_down[M](env: Env, e: El[M], ss: (i32, i32)[], x: i32, top: i32, w
   let at = top;
   for i in 0..e.kids.len() {
     let (kw, kh) = ss[i];
-    if (e.align == STRETCH) {
+    if e.align == STRETCH {
       kw = w;
     }
-    if (at + kh > clip.c0 && at < clip.c1) {
+    if at + kh > clip.c0 && at < clip.c1 {
       o = place(env, e.kids[i], x + shift(e.align, w - kw), at, kw, kh, clip, o);
     }
     at += kh + gap;
@@ -2005,7 +2005,7 @@ function place_down[M](env: Env, e: El[M], ss: (i32, i32)[], x: i32, top: i32, w
 function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip, own out: Built[M]): Built[M] {
   let scrolls = e.list.len() > 0;
   let room = h;
-  if (scrolls) {
+  if scrolls {
     room = UNBOUNDED;
   }
   let ss = sizes(env, e, w, room);
@@ -2016,13 +2016,13 @@ function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cli
     let (_, kh) = s;
     total += kh;
   }
-  if (scrolls) {
+  if scrolls {
     let limit = (total - h).max(0);
     let inner = Clip { ...clip, group: e.list, c0: clip.c0.max(y), c1: clip.c1.min(y + h) };
-    let at = if (e.follows && env.offsets.get(e.list).unwrap_or(AT_END) >= limit) { limit } else { offset_of(env, e.list, limit, h, 0) };
+    let at = if e.follows && env.offsets.get(e.list).unwrap_or(AT_END) >= limit { limit } else { offset_of(env, e.list, limit, h, 0) };
     return place_down(env, e, ss, x, y - at, w, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: e.follows }) });
   }
-  if (e.justify == BETWEEN && n > 1) {
+  if e.justify == BETWEEN && n > 1 {
     return place_down(env, e, ss, x, y, w, gap + (h - total).max(0) / (n - 1), clip, out);
   }
   return place_down(env, e, ss, x, y + shift(e.justify, h - total), w, gap, clip, out);
@@ -2032,7 +2032,7 @@ function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cli
 // element that takes each finger, and the tap action of its node. The
 // action of another element is `tap`.
 function with_touches[M](own out: Built[M], e: El[M], tap: scene.Action): (Built[M], scene.Action) {
-  if (e.kind == FIELD) {
+  if e.kind == FIELD {
     return (Built { ...out, fields: out.fields.append(FieldMessages { name: e.field, edit: e.edit, submit: e.submit }) }, scene.Action { name: FIELD_ACTION + e.field, arg: 0 });
   }
   if let Some(taken) = e.fingers {
@@ -2056,19 +2056,19 @@ function place[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip
   let iy = y + px(env, e.pad.top);
   let iw = (w - px(env, e.pad.left) - px(env, e.pad.right)).max(0);
   let ih = (h - px(env, e.pad.top) - px(env, e.pad.bottom)).max(0);
-  if (e.kind == TEXT) {
+  if e.kind == TEXT {
     return place_text(env, e, ix, iy, iw, clip, o);
   }
-  if (e.kind == LIST) {
+  if e.kind == LIST {
     return place_rows(env, e, ix, iy, iw, ih, clip, o);
   }
-  if (e.kind == FIELD) {
+  if e.kind == FIELD {
     return place_field(env, e, ix, iy, iw, ih, clip, o);
   }
-  if (e.kind == COLUMN) {
+  if e.kind == COLUMN {
     return place_column(env, e, ix, iy, iw, ih, clip, o);
   }
-  if (e.kind == ROW) {
+  if e.kind == ROW {
     return place_row(env, e, ix, iy, iw, ih, clip, o);
   }
   for k in e.kids {
@@ -2086,10 +2086,10 @@ pub function layout[M](root: El[M], fonts: text.Fonts, s: Screen, offsets: Map[s
   let env = Env { fonts: fonts, d: s.d, font: s.font, theme: s.theme, offsets: offsets, focus: focus, grab: grab, rtl: s.rtl };
   let w = (s.w - s.left - s.right).max(0);
   let h = (s.h - s.top - s.bottom).max(0);
-  if (exact(env, root.w) >= 0) {
+  if exact(env, root.w) >= 0 {
     w = exact(env, root.w);
   }
-  if (exact(env, root.h) >= 0) {
+  if exact(env, root.h) >= 0 {
     h = exact(env, root.h);
   }
   return place(env, root, s.left, s.top, w, h, Clip { group: "", c0: 0, c1: scene.NO_CLIP, left: 0, right: scene.NO_CLIP }, Built { nodes: [], scrollers: [], taps: [], fields: [], slides: [], fingers: [], moves: [], swipes: [] });
@@ -2167,7 +2167,7 @@ pub function no_grab(): Grab {
 // The place that the row of `g` goes to in a list of `count` rows of `row`
 // pixels.
 function target(g: Grab, row: i32, count: i32): i32 {
-  if (g.across) {
+  if g.across {
     return g.row;
   }
   let by = (g.shift as f64 / (row.max(1) as f64)).round() as i32;
@@ -2185,7 +2185,7 @@ pub function no_input(): Input {
 // The list `name` of `lay`.
 function scroller_of(lay: Layout, name: string): Option[Scroller] {
   for s in lay.scrollers {
-    if (s.name == name) {
+    if s.name == name {
       return Some(s);
     }
   }
@@ -2208,7 +2208,7 @@ function list_for(lay: Layout, name: string, across: bool): string {
     let Some(s) = scroller_of(lay, at) else {
       return "";
     };
-    if (s.across == across) {
+    if s.across == across {
       return at;
     }
     at = s.parent;
@@ -2225,7 +2225,7 @@ pub function (inp: Input) offset(name: string): i32 {
 // How far the list `name` of `lay` scrolls, in pixels.
 function place_of(inp: Input, lay: Layout, name: string): i32 {
   if let Some(s) = scroller_of(lay, name) {
-    if (s.follows && inp.offsets.get(name).unwrap_or(AT_END) >= s.limit) {
+    if s.follows && inp.offsets.get(name).unwrap_or(AT_END) >= s.limit {
       return s.limit;
     }
   }
@@ -2239,10 +2239,10 @@ function scrolled(inp: Input, name: string, to: i32): Input {
 // Where a list is when a finger pulls it to `raw`: past an end, the list
 // goes half as far as the finger.
 function resisted(raw: i32, limit: i32): i32 {
-  if (raw < 0) {
+  if raw < 0 {
     return raw / 2;
   }
-  if (raw > limit) {
+  if raw > limit {
     return limit + (raw - limit) / 2;
   }
   return raw;
@@ -2250,10 +2250,10 @@ function resisted(raw: i32, limit: i32): i32 {
 
 // Where a finger pulled a list that is at `at`: the opposite of resisted.
 function pulled(at: i32, limit: i32): i32 {
-  if (at < 0) {
+  if at < 0 {
     return at * 2;
   }
-  if (at > limit) {
+  if at > limit {
     return limit + (at - limit) * 2;
   }
   return at;
@@ -2267,11 +2267,11 @@ function row_at(lay: Layout, name: string, y: i32): i32 {
   };
   let at = y - s.rows_y;
   let (top, bottom) = s.rows_clip;
-  if (s.row <= 0 || s.moves < 0 && s.swipes < 0 || at < 0 || y < top || y >= bottom) {
+  if s.row <= 0 || s.moves < 0 && s.swipes < 0 || at < 0 || y < top || y >= bottom {
     return -1;
   }
   let row = at / s.row;
-  if (row >= s.count) {
+  if row >= s.count {
     return -1;
   }
   return row;
@@ -2315,7 +2315,7 @@ function dragged(inp: Input, lay: Layout, x: i32, y: i32): Press {
   let p = inp.press;
   let across = (x - p.x0).abs() > (y - p.y0).abs();
   let group = list_for(lay, p.inner, across);
-  if (on_slider(p)) {
+  if on_slider(p) {
     group = "";
   }
   return Press { ...p, x0: x, y0: y, moved: true, across: across, group: group, scroll0: pulled(place_of(inp, lay, group), limit_of(lay, group)), samples: [] };
@@ -2323,7 +2323,7 @@ function dragged(inp: Input, lay: Layout, x: i32, y: i32): Press {
 
 // The place of the finger of `p` along its drag.
 function along(p: Press, x: i32, y: i32): i32 {
-  if (p.across) {
+  if p.across {
     return x;
   }
   return y;
@@ -2335,24 +2335,24 @@ function along(p: Press, x: i32, y: i32): i32 {
 function held(inp: Input, lay: Layout, now: i64): Input {
   let g = inp.grab;
   let p = inp.press;
-  if (!p.moved) {
+  if !p.moved {
     return inp;
   }
-  if (g.across) {
+  if g.across {
     return Input { ...inp, grab: Grab { ...g, shift: p.x - g.from } };
   }
   let pull = 0.0;
   if let Some(s) = scroller_of(lay, g.list) {
     let edge = s.row.max(1);
-    if (p.y < s.y + edge) {
+    if p.y < s.y + edge {
       pull = 0.0 - ((s.y + edge - p.y) as f64 / (edge as f64)).min(1.0);
     }
-    if (p.y > s.y + s.h - edge) {
+    if p.y > s.y + s.h - edge {
       pull = ((p.y - (s.y + s.h - edge)) as f64 / (edge as f64)).min(1.0);
     }
   }
   let at = g.at;
-  if (g.pull == 0.0) {
+  if g.pull == 0.0 {
     at = now;
   }
   return Input { ...inp, grab: Grab { ...g, shift: p.y - g.from + inp.offset(g.list) - g.scroll0, pull: pull, at: at } };
@@ -2367,22 +2367,22 @@ function moved(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): Input
   let p = inp.press;
   let slop = (SLOP_DP * d) as i32;
   let within = !p.moved && (x - p.x0).abs() <= slop && (y - p.y0).abs() <= slop;
-  if (inp.grab.list.len() > 0) {
+  if inp.grab.list.len() > 0 {
     return held(Input { ...inp, press: Press { ...p, x: x, y: y, moved: p.moved || !within } }, lay, now);
   }
-  if (within) {
+  if within {
     return Input { ...inp, press: Press { ...p, x: x, y: y } };
   }
-  if (!p.moved) {
+  if !p.moved {
     p = dragged(inp, lay, x, y);
-    if (swipes(lay, p)) {
+    if swipes(lay, p) {
       let g = Grab { ...no_grab(), list: p.inner, row: p.row, across: true, from: x, at: now };
       return held(Input { ...inp, press: Press { ...p, x: x, y: y, group: "" }, grab: g }, lay, now);
     }
   }
   let at = along(p, x, y);
   let next = Input { ...inp, press: Press { ...p, x: x, y: y, samples: motion.track(p.samples, motion.Sample { t: now, y: at as f64 }) } };
-  if (p.group.len() == 0) {
+  if p.group.len() == 0 {
     return next;
   }
   return scrolled(next, p.group, resisted(p.scroll0 + along(p, p.x0, p.y0) - at, limit_of(lay, p.group)));
@@ -2393,12 +2393,12 @@ function moved(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): Input
 function released(inp: Input, lay: Layout, p: Press, x: i32, y: i32, now: i64, d: f64): Input {
   let at = place_of(inp, lay, p.group);
   let limit = limit_of(lay, p.group);
-  if (at < 0 || at > limit) {
+  if at < 0 || at > limit {
     return Input { ...inp, sprung: p.group, spring: motion.spring(at as f64, at.max(0).min(limit) as f64, 0.0, now) };
   }
   let v = motion.velocity(motion.track(p.samples, motion.Sample { t: now, y: along(p, x, y) as f64 }));
   let f = motion.fling(at, 0.0 - v, d, now);
-  if (motion.moving(f)) {
+  if motion.moving(f) {
     return Input { ...inp, flung: p.group, fling: f };
   }
   return inp;
@@ -2407,20 +2407,20 @@ function released(inp: Input, lay: Layout, p: Press, x: i32, y: i32, now: i64, d
 function up(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): (Input, Option[scene.Node]) {
   let p = inp.press;
   let rest = Input { ...inp, press: no_press(), grab: no_grab() };
-  if (inp.grab.list.len() > 0) {
+  if inp.grab.list.len() > 0 {
     return (rest, None);
   }
-  if (p.moved) {
-    if (p.group.len() == 0) {
+  if p.moved {
+    if p.group.len() == 0 {
       return (rest, None);
     }
     return (released(rest, lay, p, x, y, now, d), None);
   }
-  if (p.fired) {
+  if p.fired {
     return (rest, None);
   }
   if let Some(n) = p.target {
-    if (n.tap.name.len() > 0) {
+    if n.tap.name.len() > 0 {
       return (rest, Some(n));
     }
   }
@@ -2432,19 +2432,19 @@ function up(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): (Input, 
 // The actions are those of the Touch event of std/android. `d` is the
 // pixels of one dp.
 pub function touch(inp: Input, lay: Layout, action: i32, x: i32, y: i32, now: i64, d: f64): (Input, Option[scene.Node]) {
-  if (action == 0) {
+  if action == 0 {
     return (down(inp, lay, x, y, now), None);
   }
-  if (!inp.press.active) {
+  if !inp.press.active {
     return (inp, None);
   }
-  if (action == 2) {
+  if action == 2 {
     return (moved(inp, lay, x, y, now, d), None);
   }
-  if (action == 1) {
+  if action == 1 {
     return up(inp, lay, x, y, now, d);
   }
-  if (action == 3) {
+  if action == 3 {
     return (Input { ...inp, press: no_press(), grab: no_grab() }, None);
   }
   return (inp, None);
@@ -2459,7 +2459,7 @@ pub struct Sorted { fingers: Fingers, changed: string[], action: i32, x: i32, y:
 // The name of the element of `on_fingers` that the node of the action `a`
 // is of, or "".
 function taker_of(a: scene.Action): string {
-  if (!a.name.starts_with(FINGERS_ACTION)) {
+  if !a.name.starts_with(FINGERS_ACTION) {
     return "";
   }
   return a.name.drop(FINGERS_ACTION.len()).to_owned();
@@ -2475,7 +2475,7 @@ function taker_at(lay: Layout, x: i32, y: i32): string {
 
 function with_name(names: string[], name: string): string[] {
   for n in names {
-    if (n == name) {
+    if n == name {
       return names;
     }
   }
@@ -2485,7 +2485,7 @@ function with_name(names: string[], name: string): string[] {
 // The index in `held` of the finger `id`, or -1.
 function held_at(held: Held[], id: i32): i32 {
   for k in 0..held.len() {
-    if (held[k].id == id) {
+    if held[k].id == id {
       return k;
     }
   }
@@ -2495,14 +2495,14 @@ function held_at(held: Held[], id: i32): i32 {
 // `t` after the pointer `p` that is one of its held fingers, at `k`.
 function held_moved(t: Sorted, p: Pointer, k: i32): Sorted {
   let was = t.fingers.held[k];
-  if (p.down && was.x == p.x && was.y == p.y) {
+  if p.down && was.x == p.x && was.y == p.y {
     return t;
   }
   let held: Held[] = [];
   for h in t.fingers.held {
-    if (h.id != p.id) {
+    if h.id != p.id {
       held = held.append(h);
-    } else if (p.down) {
+    } else if p.down {
       held = held.append(Held { ...h, x: p.x, y: p.y });
     }
   }
@@ -2512,10 +2512,10 @@ function held_moved(t: Sorted, p: Pointer, k: i32): Sorted {
 // `t` after the pointer `p` that is the finger of its press. An event that
 // is about another finger does not move the press.
 function press_moved(t: Sorted, p: Pointer, action: i32): Sorted {
-  if (!p.down) {
+  if !p.down {
     return Sorted { ...t, fingers: Fingers { ...t.fingers, first: -1 }, action: 1, x: p.x, y: p.y };
   }
-  if (action != 2) {
+  if action != 2 {
     return t;
   }
   return Sorted { ...t, action: 2, x: p.x, y: p.y };
@@ -2525,10 +2525,10 @@ function press_moved(t: Sorted, p: Pointer, action: i32): Sorted {
 function went_down(t: Sorted, lay: Layout, p: Pointer): Sorted {
   let f = t.fingers;
   let on = taker_at(lay, p.x, p.y);
-  if (on.len() > 0) {
+  if on.len() > 0 {
     return Sorted { ...t, fingers: Fingers { ...f, held: f.held.append(Held { id: p.id, on: on, x: p.x, y: p.y }) }, changed: with_name(t.changed, on) };
   }
-  if (f.first < 0) {
+  if f.first < 0 {
     return Sorted { ...t, fingers: Fingers { ...f, first: p.id }, action: 0, x: p.x, y: p.y };
   }
   return Sorted { ...t, fingers: Fingers { ...f, others: f.others.append(p.id) } };
@@ -2537,7 +2537,7 @@ function went_down(t: Sorted, lay: Layout, p: Pointer): Sorted {
 function without(ids: i32[], id: i32): i32[] {
   let out: i32[] = [];
   for i in ids {
-    if (i != id) {
+    if i != id {
       out = out.append(i);
     }
   }
@@ -2548,20 +2548,20 @@ function without(ids: i32[], id: i32): i32[] {
 function sorted_one(t: Sorted, lay: Layout, action: i32, p: Pointer): Sorted {
   let f = t.fingers;
   let k = held_at(f.held, p.id);
-  if (k >= 0) {
+  if k >= 0 {
     return held_moved(t, p, k);
   }
-  if (p.id == f.first) {
+  if p.id == f.first {
     return press_moved(t, p, action);
   }
   let other = without(f.others, p.id);
-  if (other.len() < f.others.len()) {
-    if (p.down) {
+  if other.len() < f.others.len() {
+    if p.down {
       return t;
     }
     return Sorted { ...t, fingers: Fingers { ...f, others: other } };
   }
-  if (!p.down) {
+  if !p.down {
     return t;
   }
   return went_down(t, lay, p);
@@ -2574,7 +2574,7 @@ function all_up(f: Fingers, action: i32): Sorted {
   for h in f.held {
     changed = with_name(changed, h.on);
   }
-  return Sorted { fingers: no_fingers(), changed: changed, action: if (f.first >= 0) { action } else { -1 }, x: 0, y: 0 };
+  return Sorted { fingers: no_fingers(), changed: changed, action: if f.first >= 0 { action } else { -1 }, x: 0, y: 0 };
 }
 
 // What the touch event with the action `action` and the pointers `ps` does
@@ -2583,14 +2583,14 @@ function all_up(f: Fingers, action: i32): Sorted {
 // `on_fingers` is a finger of that element until it lifts. The first
 // finger that goes down on another place is the finger of the press.
 pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted {
-  if (action == 3) {
+  if action == 3 {
     return all_up(f, 3);
   }
-  if (action > 2 && action != 5 && action != 6) {
+  if action > 2 && action != 5 && action != 6 {
     return Sorted { fingers: f, changed: [], action: -1, x: 0, y: 0 };
   }
   let t = Sorted { fingers: f, changed: [], action: -1, x: 0, y: 0 };
-  if (action == 0) {
+  if action == 0 {
     // No finger was down before the action 0. A finger that the shell
     // still has lifted with no event.
     t = Sorted { ...all_up(f, -1), action: -1 };
@@ -2598,7 +2598,7 @@ pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted
   for p in ps {
     t = sorted_one(t, lay, action, p);
   }
-  if (action != 1) {
+  if action != 1 {
     return t;
   }
   // No finger is down after the action 1.
@@ -2607,7 +2607,7 @@ pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted
   for name in rest.changed {
     changed = with_name(changed, name);
   }
-  return Sorted { ...t, fingers: rest.fingers, changed: changed, action: if (t.action >= 0) { t.action } else { rest.action } };
+  return Sorted { ...t, fingers: rest.fingers, changed: changed, action: if t.action >= 0 { t.action } else { rest.action } };
 }
 
 // The fingers of `f` on the element `on`, whose node is `n`. `rtl` tells
@@ -2615,8 +2615,8 @@ pub function sorted(f: Fingers, lay: Layout, action: i32, ps: Pointer[]): Sorted
 function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: bool): Finger[] {
   let out: Finger[] = [];
   for h in f.held {
-    if (h.on == on) {
-      let across = if (rtl) { n.x + n.w - 1 - h.x } else { h.x - n.x };
+    if h.on == on {
+      let across = if rtl { n.x + n.w - 1 - h.x } else { h.x - n.x };
       out = out.append(Finger { id: h.id, x: across as f64 / (n.w.max(1) as f64), y: (h.y - n.y) as f64 / (n.h.max(1) as f64) });
     }
   }
@@ -2627,7 +2627,7 @@ function fingers_on(f: Fingers, on: string, n: scene.Node, rtl: bool): Finger[] 
 // `lay`. None when the layout has no such element.
 pub function fingers_message[M](said: Messages[M], lay: Layout, f: Fingers, on: string, rtl: bool): Option[M] {
   for n in lay.nodes {
-    if (taker_of(n.tap) == on && n.tap.arg >= 0 && n.tap.arg < said.fingers.len()) {
+    if taker_of(n.tap) == on && n.tap.arg >= 0 && n.tap.arg < said.fingers.len() {
       let taken = said.fingers[n.tap.arg];
       return Some(taken(fingers_on(f, on, n, rtl)));
     }
@@ -2639,11 +2639,11 @@ pub function fingers_message[M](said: Messages[M], lay: Layout, f: Fingers, on: 
 // can still press long.
 function long_target(inp: Input): Option[scene.Node] {
   let p = inp.press;
-  if (!p.active || p.moved || p.fired) {
+  if !p.active || p.moved || p.fired {
     return None;
   }
   if let Some(n) = p.target {
-    if (n.long.name.len() > 0) {
+    if n.long.name.len() > 0 {
       return Some(n);
     }
   }
@@ -2659,11 +2659,11 @@ function can_lift(inp: Input): bool {
 // The milliseconds from `now` to the long press of the finger, or -1 when
 // no long press can come.
 pub function long_wait(inp: Input, now: i64): i32 {
-  if (long_target(inp).is_none() && !can_lift(inp)) {
+  if long_target(inp).is_none() && !can_lift(inp) {
     return -1;
   }
   let left = inp.press.at + LONG_PRESS_NS - now;
-  if (left <= 0i64) {
+  if left <= 0i64 {
     return 0;
   }
   return ((left + 999999i64) / 1000000i64) as i32;
@@ -2674,10 +2674,10 @@ pub function long_wait(inp: Input, now: i64): i32 {
 // row of a list that moves its rows lifts the row, and gives no node.
 pub function long_press(inp: Input, now: i64): (Input, Option[scene.Node]) {
   let p = inp.press;
-  if (now - p.at < LONG_PRESS_NS) {
+  if now - p.at < LONG_PRESS_NS {
     return (inp, None);
   }
-  if (can_lift(inp)) {
+  if can_lift(inp) {
     let g = Grab { ...no_grab(), list: p.inner, row: p.row, from: p.y, scroll0: inp.offset(p.inner), at: now };
     return (Input { ...inp, press: Press { ...p, fired: true }, grab: g }, None);
   }
@@ -2690,7 +2690,7 @@ pub function long_press(inp: Input, now: i64): (Input, Option[scene.Node]) {
 // The message of `on_swipe` for the row of `g` in the list `s`, when the
 // row is two fifths of the width of the list away.
 function swiped_message[M](said: Messages[M], s: Scroller, g: Grab): Option[M] {
-  if (s.swipes < 0 || s.swipes >= said.swipes.len() || g.shift.abs() * 5 < s.w * 2) {
+  if s.swipes < 0 || s.swipes >= said.swipes.len() || g.shift.abs() * 5 < s.w * 2 {
     return None;
   }
   let swiped = said.swipes[s.swipes];
@@ -2706,17 +2706,17 @@ pub function dropped[M](said: Messages[M], lay: Layout, inp: Input): Option[M] {
   let Some(s) = scroller_of(lay, g.list) else {
     return None;
   };
-  if (g.across) {
+  if g.across {
     return swiped_message(said, s, g);
   }
-  if (!inp.press.moved) {
+  if !inp.press.moved {
     let Some(n) = inp.press.target else {
       return None;
     };
     return long_message(said, lay, n);
   }
   let to = target(g, s.row, s.count);
-  if (to == g.row || s.moves < 0 || s.moves >= said.moves.len()) {
+  if to == g.row || s.moves < 0 || s.moves >= said.moves.len() {
     return None;
   }
   let moved = said.moves[s.moves];
@@ -2732,19 +2732,19 @@ pub function (inp: Input) flinging(): bool {
 // fling that passes an end of its list becomes a spring at that end, with
 // the speed of the fling.
 function flung(inp: Input, lay: Layout, now: i64): Input {
-  if (!motion.moving(inp.fling)) {
+  if !motion.moving(inp.fling) {
     return inp;
   }
   let (pos, done) = motion.position(inp.fling, now);
   let limit = limit_of(lay, inp.flung);
   let to = pos.round() as i32;
   let stopped = Input { ...inp, flung: "", fling: motion.no_fling() };
-  if (to < 0 || to > limit) {
+  if to < 0 || to > limit {
     let (before, _) = motion.position(inp.fling, now - 1000000i64);
     let end = to.max(0).min(limit);
     return scrolled(Input { ...stopped, sprung: inp.flung, spring: motion.spring(end as f64, end as f64, (pos - before) * 1000.0, now) }, inp.flung, end);
   }
-  if (done) {
+  if done {
     return scrolled(stopped, inp.flung, to);
   }
   return scrolled(inp, inp.flung, to);
@@ -2752,11 +2752,11 @@ function flung(inp: Input, lay: Layout, now: i64): Input {
 
 // The input with the list that springs at its place at the time `now`.
 function sprung(inp: Input, now: i64): Input {
-  if (inp.sprung.len() == 0) {
+  if inp.sprung.len() == 0 {
     return inp;
   }
   let (pos, done) = motion.spring_position(inp.spring, now);
-  if (done) {
+  if done {
     return scrolled(Input { ...inp, sprung: "", spring: no_spring() }, inp.sprung, inp.spring.to.round() as i32);
   }
   return scrolled(inp, inp.sprung, pos.round() as i32);
@@ -2770,13 +2770,13 @@ function settled(inp: Input, lay: Layout): Input {
     let at = out.offset(s.name);
     let held = out.press.active && out.press.group == s.name;
     let free = !held && out.sprung != s.name && out.flung != s.name;
-    if (s.follows) {
-      if (free && at != AT_END && (at >= s.limit || !out.offsets.contains(s.name))) {
+    if s.follows {
+      if free && at != AT_END && (at >= s.limit || !out.offsets.contains(s.name)) {
         out = scrolled(out, s.name, AT_END);
       }
       continue;
     }
-    if ((at < 0 || at > s.limit) && free) {
+    if (at < 0 || at > s.limit) && free {
       out = scrolled(out, s.name, at.max(0).min(s.limit));
     }
   }
@@ -2793,7 +2793,7 @@ pub function advance(inp: Input, lay: Layout, now: i64): Input {
 // last scroll. The list goes as far as 12 rows in a second.
 function carried(inp: Input, lay: Layout, now: i64): Input {
   let g = inp.grab;
-  if (g.pull == 0.0) {
+  if g.pull == 0.0 {
     return inp;
   }
   let Some(s) = scroller_of(lay, g.list) else {
@@ -2807,7 +2807,7 @@ function carried(inp: Input, lay: Layout, now: i64): Input {
 
 // The corner radius of what `n` shows.
 function corner(n: scene.Node): i32 {
-  match (n.paint) {
+  match n.paint {
     scene.Fill(_, r) => {
       return r;
     },
@@ -2830,11 +2830,11 @@ function same_node(n: scene.Node, t: scene.Node): bool {
 // `lay` does not have gives no message: the screen changed below the
 // finger.
 function message[M](said: Messages[M], lay: Layout, t: scene.Node, a: scene.Action): Option[M] {
-  if (a.name != MESSAGE_ACTION || a.arg < 0 || a.arg >= said.taps.len()) {
+  if a.name != MESSAGE_ACTION || a.arg < 0 || a.arg >= said.taps.len() {
     return None;
   }
   for n in lay.nodes {
-    if (same_node(n, t)) {
+    if same_node(n, t) {
       return Some(said.taps[a.arg]);
     }
   }
@@ -2850,7 +2850,7 @@ pub function slide_x(n: scene.Node, part: f64, d: f64): i32 {
 
 // The message of a finger at `x` on the slider node `n`.
 pub function slide_message[M](said: Messages[M], n: scene.Node, x: i32, d: f64): Option[M] {
-  if (n.tap.name != SLIDER_ACTION || n.tap.arg < 0 || n.tap.arg >= said.slides.len()) {
+  if n.tap.name != SLIDER_ACTION || n.tap.arg < 0 || n.tap.arg >= said.slides.len() {
     return None;
   }
   let r = (THUMB_DP * d / 2.0) as i32;
@@ -2873,20 +2873,20 @@ pub function long_message[M](said: Messages[M], lay: Layout, n: scene.Node): Opt
 // screen for an x of the layout. The two are the same unless the layout
 // is right to left.
 pub function along_screen(s: Screen, x: i32): i32 {
-  return if (s.rtl) { s.w - 1 - x } else { x };
+  return if s.rtl { s.w - 1 - x } else { x };
 }
 
 // The nodes `ns` of a layout as the screen `s` shows them. A layout that is
 // right to left mirrors each box and each clip of columns. What a node
 // draws in its box does not mirror.
 pub function on_screen(ns: scene.Node[], s: Screen): scene.Node[] {
-  if (!s.rtl) {
+  if !s.rtl {
     return ns;
   }
   let out: scene.Node[] = [];
   for n in ns {
     let m = scene.Node { ...n, x: s.w - n.x - n.w };
-    if (n.left > 0 || n.right < scene.NO_CLIP) {
+    if n.left > 0 || n.right < scene.NO_CLIP {
       m = scene.Node { ...m, left: s.w - n.right.min(s.w), right: s.w - n.left };
     }
     out = out.append(m);
@@ -2901,14 +2901,14 @@ pub function shown(inp: Input, lay: Layout, pressed: i32): scene.Node[] {
   let Some(t) = p.target else {
     return lay.nodes;
   };
-  if (!p.active || p.moved || on_slider(p) || inp.grab.list.len() > 0) {
+  if !p.active || p.moved || on_slider(p) || inp.grab.list.len() > 0 {
     return lay.nodes;
   }
   let out: scene.Node[] = [];
   let done = false;
   for n in lay.nodes {
     out = out.append(n);
-    if (!done && same_node(n, t)) {
+    if !done && same_node(n, t) {
       out = out.append(scene.Node { ...scene.node(n.x, n.y, n.w, n.h, scene.Fill(pressed, corner(n))), group: n.group, clip0: n.clip0, clip1: n.clip1 });
       done = true;
     }
@@ -2992,7 +2992,7 @@ function polled_workers[M: worker.Send](): (own worker.Worker[M][]) => (worker.W
     let running: worker.Worker[M][] = [];
     let done: M[] = [];
     for w in ws {
-      match (w.poll()) {
+      match w.poll() {
         worker.Finished(m) => {
           done = done.append(m);
         },
@@ -3146,7 +3146,7 @@ pub function shell[S, M](own state: S, fonts: text.Fonts, dev: Device): Shell[S,
 // Asks for a frame. A host with no window draws nothing, so it asks for
 // none: the window that comes next asks.
 function changed(h: Host): Host {
-  if (h.window != 0 as usize) {
+  if h.window != 0 as usize {
     h.dev.request_frame();
   }
   return h;
@@ -3156,7 +3156,7 @@ function changed(h: Host): Host {
 function on_window(h: Host, window: usize): Host {
   let (w, hh) = h.dev.size(window);
   let p = h.paint;
-  if (window != h.window || !painter.attached(p)) {
+  if window != h.window || !painter.attached(p) {
     p = h.dev.attach(p, window);
   }
   return changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, screen: Screen { ...h.screen, w: w, h: hh, d: h.dev.density(), dark: h.dev.dark(), font: h.dev.font_scale(), rtl: h.dev.rtl() } });
@@ -3179,7 +3179,7 @@ function added[M](own a: worker.Worker[M][], own b: worker.Worker[M][]): worker.
 
 // The shell after `update` took the result of each job that ended.
 function finished_jobs[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
-  if (s.jobs.len() == 0) {
+  if s.jobs.len() == 0 {
     return s;
   }
   let (running, done) = p.poll(s.jobs);
@@ -3219,7 +3219,7 @@ function told_maybe[S, M](own s: Shell[S, M], p: Program[S, M], m: Option[M]): S
 // The shell after `update` took the frame message of the time `ns`, while
 // the program animates.
 function animated[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M] {
-  if (!p.animating(s.app)) {
+  if !p.animating(s.app) {
     return s;
   }
   let Some(frame) = p.frame else {
@@ -3233,7 +3233,7 @@ function animated[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S,
 
 // The host with no field in focus and no keyboard.
 function blurred(h: Host): Host {
-  if (h.focus.len() > 0) {
+  if h.focus.len() > 0 {
     h.dev.hide_keyboard();
     return changed(Host { ...h, focus: "", typed: "", caret: 0, area: false, backspace_at: 0i64 });
   }
@@ -3244,13 +3244,13 @@ function blurred(h: Host): Host {
 // field in focus, with the caret at its end. A field that the tree no
 // longer has loses the focus.
 function synced[M](own h: Host, root: El[M]): Host {
-  if (h.focus.len() == 0) {
+  if h.focus.len() == 0 {
     return h;
   }
   let Some(f) = field_el(root, h.focus) else {
     return blurred(h);
   };
-  if (f.content == h.typed) {
+  if f.content == h.typed {
     return h;
   }
   let end = text.letters(f.content).len();
@@ -3269,7 +3269,7 @@ function granted[M](own h: Host, root: El[M]): Host {
 // The host after its window got the focus of the system. Android shows no
 // keyboard for a window before that, so a keyboard that is due shows now.
 function awake(own h: Host): Host {
-  if (h.due && h.focus.len() > 0) {
+  if h.due && h.focus.len() > 0 {
     h.dev.show_keyboard(h.typed, h.area);
   }
   return Host { ...h, awake: true, due: false };
@@ -3283,7 +3283,7 @@ function advanced(h: Host, ns: i64): Host {
 function initial_scrolls(input: Input, lay: Layout): Input {
   let out = input;
   for list in lay.scrollers {
-    if (list.initial > 0 && !out.offsets.contains(list.name)) {
+    if list.initial > 0 && !out.offsets.contains(list.name) {
       out = scrolled(out, list.name, list.initial);
     }
   }
@@ -3301,7 +3301,7 @@ function painted(own h: Host, lay: Layout, over: scene.Node[], screen: Screen, a
   let paint = h.dev.present(h.paint, h.window, nodes, screen.theme.background);
   let t1 = h.dev.now();
   h.dev.publish(scene.access_items(on_screen(lay.nodes, screen)));
-  if (h.input.flinging() || animating) {
+  if h.input.flinging() || animating {
     h.dev.request_frame();
   }
   let done = Cost { ...cost, paint: ms_between(t0, t1), access: ms_between(t1, h.dev.now()) };
@@ -3312,7 +3312,7 @@ function painted(own h: Host, lay: Layout, over: scene.Node[], screen: Screen, a
 // The cost with its longest frame and step from this frame on, when they
 // are from 120 frames or more before.
 function aged(c: Cost, frames: i32): Cost {
-  if (frames - c.since < 120) {
+  if frames - c.since < 120 {
     return c;
   }
   return Cost { ...c, frame: 0, step: 0, since: frames };
@@ -3333,7 +3333,7 @@ function covered_labels(fonts: text.Fonts, nodes: scene.Node[], find: (i32, i32)
 // Draws the frame of the time `ns`. A frame that shows a character that
 // the fonts did not cover yet loads its fallback font, and lays out again.
 function drawn[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M] {
-  if (s.host.window == 0 as usize || s.host.screen.w == 0) {
+  if s.host.window == 0 as usize || s.host.screen.w == 0 {
     return s;
   }
   let screen = Screen { ...s.host.screen, theme: p.theme(s.app, s.host.screen.dark) };
@@ -3344,13 +3344,13 @@ function drawn[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M]
   let host = advanced(granted(synced(s.host, root), root), ns);
   let built = layout(root, host.fonts, screen, host.input.offsets, Focus { field: host.focus, caret: host.caret }, host.input.grab);
   let fonts = covered_labels(host.fonts, built.nodes, host.dev.fallbacks);
-  if (fonts.looked() != host.fonts.looked()) {
+  if fonts.looked() != host.fonts.looked() {
     host = Host { ...host, fonts: fonts, paint: painter.with_fonts(host.paint, fonts) };
     built = layout(root, host.fonts, screen, host.input.offsets, Focus { field: host.focus, caret: host.caret }, host.input.grab);
   }
   let cost = Cost { ...aged(host.cost, host.frames), view: ms_between(t0, t1), layout: ms_between(t1, host.dev.now()) };
   let over: scene.Node[] = [];
-  if (p.meter) {
+  if p.meter {
     over = meter(host.fonts, screen, host.cost);
   }
   let lay = built.layout();
@@ -3358,7 +3358,7 @@ function drawn[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M]
   let said = built.messages();
   // The keyboard can shrink the viewport until it clips the field that
   // holds the focus. Its edit and submit actions still belong to the form.
-  if (host.focus.len() > 0 && field_messages(said, host.focus).is_none()) {
+  if host.focus.len() > 0 && field_messages(said, host.focus).is_none() {
     if let Some(f) = field_el(root, host.focus) {
       said = Messages { ...said, fields: said.fields.append(FieldMessages { name: f.field, edit: f.edit, submit: f.submit }) };
     }
@@ -3376,7 +3376,7 @@ function frame[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M]
 
 // The name of the field of the tap action `name`, or "".
 function field_of(name: string): string {
-  if (name.starts_with(FIELD_ACTION)) {
+  if name.starts_with(FIELD_ACTION) {
     return name.drop(FIELD_ACTION.len()).to_owned();
   }
   return "";
@@ -3386,10 +3386,10 @@ function field_of(name: string): string {
 // character `caret`. A field that gets the focus shows the keyboard on its
 // text.
 function focused[M](h: Host, f: El[M], caret: i32): Host {
-  if (h.focus != f.field) {
+  if h.focus != f.field {
     h.dev.show_keyboard(f.content, f.lines > 1);
   }
-  if (h.focus == f.field || caret < text.letters(f.content).len()) {
+  if h.focus == f.field || caret < text.letters(f.content).len() {
     h.dev.set_keyboard(f.content, caret);
   }
   return changed(Host { ...h, focus: f.field, typed: f.content, caret: caret, area: f.lines > 1, backspace_at: 0i64 });
@@ -3402,7 +3402,7 @@ function pressed(own h: Host): Host {
   if let Some(n) = h.input.press.target {
     on = field_of(n.tap.name);
   }
-  if (on == h.focus) {
+  if on == h.focus {
     return h;
   }
   return blurred(h);
@@ -3424,7 +3424,7 @@ function field_tapped[M](h: Host, f: El[M], n: scene.Node, x: i32, y: i32): Host
 function slid[S, M](own s: Shell[S, M], p: Program[S, M], input: Input, n: scene.Node, x: i32, down: bool): Shell[S, M] {
   let m = slide_message(s.said, n, x, s.host.screen.d);
   let host = Host { ...s.host, input: input };
-  if (down) {
+  if down {
     host = pressed(Host { ...s.host, input: input });
   }
   return told_maybe(Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs }, p, m);
@@ -3434,11 +3434,11 @@ function slid[S, M](own s: Shell[S, M], p: Program[S, M], input: Input, n: scene
 // `target` is the node of the press before the touch `action`.
 function slider_held(target: Option[scene.Node], input: Input, action: i32): Option[scene.Node] {
   let held = target;
-  if (action == 0) {
+  if action == 0 {
     held = input.press.target;
   }
   if let Some(n) = held {
-    if (n.tap.name == SLIDER_ACTION && action <= 2) {
+    if n.tap.name == SLIDER_ACTION && action <= 2 {
       return Some(n);
     }
   }
@@ -3452,7 +3452,7 @@ function pointers_of(h: Host, action: i32, x: i32, y: i32): Pointer[] {
   for p in h.dev.pointers(action) {
     out = out.append(Pointer { ...p, x: along_screen(h.screen, p.x) });
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return [Pointer { id: 0, x: along_screen(h.screen, x), y: y, down: action != 1 && action != 3 }];
   }
   return out;
@@ -3465,11 +3465,11 @@ function touched[S, M](own s: Shell[S, M], p: Program[S, M], action: i32, x: i32
   let was = h.input.fingers;
   let t = sorted(was, h.lay, action, pointers_of(h, action, x, y));
   let host = Host { ...h, input: Input { ...h.input, fingers: t.fingers } };
-  if (t.fingers.held.len() > was.held.len()) {
+  if t.fingers.held.len() > was.held.len() {
     host = blurred(host);
   }
   let out = Shell { app: s.app, host: host, said: s.said, jobs: s.jobs };
-  if (t.action >= 0) {
+  if t.action >= 0 {
     out = pressed_at(out, p, t.action, t.x, t.y);
   }
   for on in t.changed {
@@ -3490,10 +3490,10 @@ function pressed_at[S, M](own s: Shell[S, M], p: Program[S, M], action: i32, x: 
     return slid(s, p, input, n, x, action == 0);
   }
   let host = Host { ...h, input: input };
-  if (action == 0) {
+  if action == 0 {
     host = pressed(Host { ...h, input: input });
   }
-  if (action == 1 && before.grab.list.len() > 0) {
+  if action == 1 && before.grab.list.len() > 0 {
     let m = dropped(s.said, h.lay, before);
     return told_maybe(Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs }, p, m);
   }
@@ -3501,7 +3501,7 @@ function pressed_at[S, M](own s: Shell[S, M], p: Program[S, M], action: i32, x: 
     return Shell { app: s.app, host: changed(host), said: s.said, jobs: s.jobs };
   };
   let name = field_of(on.tap.name);
-  if (name.len() > 0) {
+  if name.len() > 0 {
     let found = field_el(p.view(s.app, host.screen), name);
     if let (Some(f), Some(n)) = (found, target) {
       return Shell { app: s.app, host: field_tapped(host, f, n, x, y), said: s.said, jobs: s.jobs };
@@ -3519,7 +3519,7 @@ function caret_after(old: string, new: string, caret: i32): i32 {
   let a = text.letters(old);
   let b = text.letters(new);
   let same = 0;
-  while (same < a.len() - caret && same < b.len() && a[a.len() - 1 - same] == b[b.len() - 1 - same]) {
+  while same < a.len() - caret && same < b.len() && a[a.len() - 1 - same] == b[b.len() - 1 - same] {
     same += 1;
   }
   return b.len() - same;
@@ -3528,7 +3528,7 @@ function caret_after(old: string, new: string, caret: i32): i32 {
 // The messages of the field `name`.
 function field_messages[M](said: Messages[M], name: string): Option[FieldMessages[M]] {
   for f in said.fields {
-    if (f.name == name) {
+    if f.name == name {
       return Some(f);
     }
   }
@@ -3568,7 +3568,7 @@ function inserted[S, M](own s: Shell[S, M], p: Program[S, M], typed: string): Sh
 function deleted[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
   let cs = text.letters(s.host.typed);
   let caret = s.host.caret.max(0).min(cs.len());
-  if (caret == 0) {
+  if caret == 0 {
     return s;
   }
   let next = text.span(cs, 0, caret - 1) + text.span(cs, caret, cs.len());
@@ -3580,12 +3580,12 @@ function deleted[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
 function backspace[S, M](own s: Shell[S, M], p: Program[S, M], delay: i64): Shell[S, M] {
   let next = deleted(s, p);
   let h = next.host;
-  let at = if (h.caret > 0) { h.dev.now() + delay * 1000000i64 } else { 0i64 };
+  let at = if h.caret > 0 { h.dev.now() + delay * 1000000i64 } else { 0i64 };
   return Shell { ...next, host: Host { ...h, backspace_at: at } };
 }
 
 function backspace_wait(h: Host, now: i64): i32 {
-  if (h.backspace_at == 0i64 || h.focus.len() == 0) {
+  if h.backspace_at == 0i64 || h.focus.len() == 0 {
     return -1;
   }
   return (((h.backspace_at - now).max(0i64) + 999999i64) / 1000000i64) as i32;
@@ -3601,7 +3601,7 @@ function stepped[S, M](own s: Shell[S, M], by: i32): Shell[S, M] {
 
 // The event is one that changes the text of a field.
 function types(e: android.Event): bool {
-  match (e) {
+  match e {
     android.Text(_) => {
       return true;
     },
@@ -3636,19 +3636,19 @@ function submitted[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
 // keyboard does. Key code 67 is the delete key, and the key codes 21 and
 // 22 are the left and the right arrow.
 function key_edited[S, M](own s: Shell[S, M], p: Program[S, M], code: i32): Shell[S, M] {
-  if (code == 66 && s.host.area) {
+  if code == 66 && s.host.area {
     return inserted(s, p, "\n");
   }
-  if (code == 66) {
+  if code == 66 {
     return submitted(s, p);
   }
-  if (code == 67) {
+  if code == 67 {
     return backspace(s, p, 550i64);
   }
-  if (code == 21) {
+  if code == 21 {
     return stepped(s, -1);
   }
-  if (code == 22) {
+  if code == 22 {
     return stepped(s, 1);
   }
   return s;
@@ -3658,7 +3658,7 @@ function key_edited[S, M](own s: Shell[S, M], p: Program[S, M], code: i32): Shel
 // back key takes the focus away.
 function edited[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): Shell[S, M] {
   let h = s.host;
-  match (e) {
+  match e {
     android.Text(t) => {
       return edit_told(Shell { app: s.app, host: Host { ...h, typed: t, caret: caret_after(h.typed, t, h.caret), backspace_at: 0i64 }, said: s.said, jobs: s.jobs }, p, t);
     },
@@ -3666,19 +3666,19 @@ function edited[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): S
       return submitted(s, p);
     },
     android.Char(c) => {
-      if (c < 32 || c == 127) {
+      if c < 32 || c == 127 {
         return s;
       }
       return inserted(s, p, (c as char).to_string());
     },
     android.Key(code, action) => {
-      if (code == 4 && action == 1) {
+      if code == 4 && action == 1 {
         return Shell { app: s.app, host: blurred(h), said: s.said, jobs: s.jobs };
       }
-      if (action == 0) {
+      if action == 0 {
         return key_edited(s, p, code);
       }
-      if (code == 67 && action == 1) {
+      if code == 67 && action == 1 {
         return Shell { ...s, host: Host { ...h, backspace_at: 0i64 } };
       }
       return s;
@@ -3692,14 +3692,14 @@ function edited[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): S
 function ticked[S, M](own s: Shell[S, M], p: Program[S, M]): Shell[S, M] {
   let h = s.host;
   let now = h.dev.now();
-  if (backspace_wait(h, now) == 0) {
+  if backspace_wait(h, now) == 0 {
     return backspace(s, p, 55i64);
   }
   let long = long_wait(h.input, now) == 0;
-  if (!long && tick_left(h, p.wait(s.app), now) != 0) {
+  if !long && tick_left(h, p.wait(s.app), now) != 0 {
     return s;
   }
-  if (long) {
+  if long {
     let (input, pressed) = long_press(h.input, now);
     let m: Option[M] = None;
     if let Some(n) = pressed {
@@ -3715,10 +3715,10 @@ function accessed[S, M](own s: Shell[S, M], p: Program[S, M], id: i32, action: i
     return s;
   };
   let m: Option[M] = None;
-  if (action == android.ACCESS_LONG_CLICK) {
+  if action == android.ACCESS_LONG_CLICK {
     m = long_message(s.said, s.host.lay, n);
   }
-  if (action == android.ACCESS_CLICK) {
+  if action == android.ACCESS_CLICK {
     m = tap_message(s.said, s.host.lay, n);
   }
   return told_maybe(s, p, m);
@@ -3727,11 +3727,11 @@ function accessed[S, M](own s: Shell[S, M], p: Program[S, M], id: i32, action: i
 // The shell after a key: the back key closes the app, or tells the
 // program when it handles the key. Each other key goes to the program.
 function keyed[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event, code: i32, action: i32): Shell[S, M] {
-  if (code != 4) {
+  if code != 4 {
     let m = p.system(e);
     return told_maybe(s, p, m);
   }
-  if (action != 1) {
+  if action != 1 {
     return s;
   }
   if let Some(m) = p.back(s.app) {
@@ -3744,7 +3744,7 @@ function keyed[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event, cod
 // The shell after an event of the window or of the activity.
 function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): Shell[S, M] {
   let h = s.host;
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
       return Shell { app: s.app, host: on_window(h, w.ptr), said: s.said, jobs: s.jobs };
     },
@@ -3775,7 +3775,7 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
     android.Destroy => {
       let t = told_maybe(s, p, p.system(e));
       let paint = t.host.dev.close(t.host.paint);
-      if (t.host.dev.stays()) {
+      if t.host.dev.stays() {
         return Shell { app: t.app, host: Host { ...t.host, paint: paint, window: 0 as usize }, said: t.said, jobs: t.jobs };
       }
       return Shell { app: p.close(t.app), host: Host { ...t.host, paint: paint, window: 0 as usize }, said: t.said, jobs: t.jobs };
@@ -3789,10 +3789,10 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
 // `state` with what `p` restores from the state file of `dev`.
 pub function restored[S, M](own state: S, p: Program[S, M], dev: Device): own S {
   let path = dev.state_file();
-  if (path.len() == 0) {
+  if path.len() == 0 {
     return state;
   }
-  return match (kv.open(path)) {
+  return match kv.open(path) {
     Ok(store) => p.restore(state, store),
     Err(_) => p.restore(state, kv.empty(path)),
   };
@@ -3802,12 +3802,12 @@ pub function restored[S, M](own state: S, p: Program[S, M], dev: Device): own S 
 // when it differs from the file.
 function kept[S, M](state: S, p: Program[S, M], dev: Device): () {
   let path = dev.state_file();
-  if (path.len() == 0) {
+  if path.len() == 0 {
     return;
   }
   let store = p.save(state, kv.empty(path));
   let old = read_file(path).unwrap_or(kv.empty(path).encode());
-  if (old != store.encode()) {
+  if old != store.encode() {
     let saved = store.save();
   }
 }
@@ -3818,17 +3818,17 @@ pub function step[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
   let out = handled(finished_jobs(s, p), p, e);
   let c = out.host.cost;
   let ms = ms_between(t0, out.host.dev.now());
-  if (ms <= c.step) {
+  if ms <= c.step {
     return out;
   }
   return Shell { app: out.app, host: Host { ...out.host, cost: Cost { ...c, step: ms } }, said: out.said, jobs: out.jobs };
 }
 
 function handled[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): Shell[S, M] {
-  if (s.host.focus.len() > 0 && types(e)) {
+  if s.host.focus.len() > 0 && types(e) {
     return edited(s, p, e);
   }
-  match (e) {
+  match e {
     android.Vsync(ns) => {
       return frame(s, p, ns);
     },
@@ -3855,11 +3855,11 @@ function handled[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event): 
 // from the last tick, so events between two ticks do not move the next
 // one.
 function tick_left(h: Host, wait: i32, now: i64): i32 {
-  if (wait < 0) {
+  if wait < 0 {
     return wait;
   }
   let gone = (now - h.ticked) / 1000000i64;
-  if (gone >= wait as i64) {
+  if gone >= wait as i64 {
     return 0;
   }
   return wait - gone as i32;
@@ -3875,16 +3875,16 @@ pub function wait[S, M](s: Shell[S, M], p: Program[S, M]): i32 {
   let long = long_wait(s.host.input, now);
   let own_wait = tick_left(s.host, p.wait(s.app), now);
   let repeat = backspace_wait(s.host, now);
-  if (repeat >= 0 && (own_wait < 0 || repeat < own_wait)) {
+  if repeat >= 0 && (own_wait < 0 || repeat < own_wait) {
     own_wait = repeat;
   }
-  if (s.jobs.len() > 0 && (own_wait < 0 || own_wait > JOB_POLL_MS)) {
+  if s.jobs.len() > 0 && (own_wait < 0 || own_wait > JOB_POLL_MS) {
     own_wait = JOB_POLL_MS;
   }
-  if (long < 0) {
+  if long < 0 {
     return own_wait;
   }
-  if (own_wait < 0) {
+  if own_wait < 0 {
     return long;
   }
   return long.min(own_wait);

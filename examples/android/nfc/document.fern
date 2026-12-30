@@ -91,10 +91,10 @@ function quiet(own m: Model, stage: Stage): own Model {
 }
 
 function found(own m: Model, near: tag.Tag): own Model {
-  if (m.stage != Waiting) {
+  if m.stage != Waiting {
     return Model { ...m, todo: m.todo.append(Release(near.held)) };
   }
-  if (!near.card) {
+  if !near.card {
     return Model { ...m, stage: Failed("The tag is not the chip of a passport."), todo: m.todo.append(Release(near.held)) };
   }
   return Model { ...m, stage: Reading, todo: m.todo.append(Open(near.held)) };
@@ -105,7 +105,7 @@ function (m: Model) job_of(link: tag.Link): Option[Job] {
   let Some(j) = m.job else {
     return None;
   };
-  if (j.link.held.ref != link.held.ref) {
+  if j.link.held.ref != link.held.ref {
     return None;
   }
   return Some(j);
@@ -134,7 +134,7 @@ function answered(own m: Model, link: tag.Link, bytes: [u8]): own Model {
 
 // The tab after an operation of the link did not succeed.
 function failed(own m: Model, link: tag.Link, why: string): own Model {
-  if (m.job_of(link).is_none()) {
+  if m.job_of(link).is_none() {
     return m;
   }
   return quiet(m, not_read(why));
@@ -142,7 +142,7 @@ function failed(own m: Model, link: tag.Link, why: string): own Model {
 
 // The tab writes no tag, so the end of a write changes nothing.
 function heard(own m: Model, signal: tag.Signal): own Model {
-  match (signal) {
+  match signal {
     Found(near) => {
       return found(m, near);
     },
@@ -165,7 +165,7 @@ function heard(own m: Model, signal: tag.Signal): own Model {
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Number(text) => {
       return Model { ...m, number: text };
     },
@@ -204,7 +204,7 @@ function opened(own m: Model, d: tag.Device, random: (i32) => u8[], held: jni.Gl
     return Model { ...m, stage: lost };
   };
   let (r, first) = passport.reader(k, random(8), random(16));
-  if (!d.wait(l, PATIENCE_MS) || !d.send(l, first)) {
+  if !d.wait(l, PATIENCE_MS) || !d.send(l, first) {
     d.close(l);
     d.release(held);
     return Model { ...m, stage: lost };
@@ -213,14 +213,14 @@ function opened(own m: Model, d: tag.Device, random: (i32) => u8[], held: jni.Gl
 }
 
 function sent(own m: Model, d: tag.Device, l: tag.Link, bytes: u8[]): own Model {
-  if (d.send(l, bytes)) {
+  if d.send(l, bytes) {
     return m;
   }
   return quiet(m, not_read(passport.Lost.to_string()));
 }
 
 function done(own m: Model, d: tag.Device, random: (i32) => u8[], w: Work): own Model {
-  match (w) {
+  match w {
     Open(held) => {
       return opened(m, d, random, held);
     },
@@ -242,7 +242,7 @@ function done(own m: Model, d: tag.Device, random: (i32) => u8[], w: Work): own 
 // the function does the work until none is left.
 pub function effects(own m: Model, d: tag.Device, random: (i32) => u8[]): own Model {
   let next = m;
-  while (next.todo.len() > 0) {
+  while next.todo.len() > 0 {
     let todo = next.todo;
     next = Model { ...next, todo: [] };
     for w in todo {
@@ -254,7 +254,7 @@ pub function effects(own m: Model, d: tag.Device, random: (i32) => u8[]): own Mo
 
 // A date of the zone, YYMMDD, as `YY-MM-DD`.
 pub function date_text(date: string): string {
-  if (date.len() != 6) {
+  if date.len() != 6 {
     return date;
   }
   return slice_unchecked(date, 0, 2).to_owned() + "-" + slice_unchecked(date, 2, 4).to_owned() + "-" + slice_unchecked(date, 4, 6).to_owned();
@@ -267,7 +267,7 @@ pub function lines(p: passport.Passport): string[] {
   for g in p.com.groups {
     groups = groups.append(g.to_string());
   }
-  let digits = if (z.checked) { "Each check digit of the zone is correct." } else { "A check digit of the zone is not correct." };
+  let digits = if z.checked { "Each check digit of the zone is correct." } else { "A check digit of the zone is not correct." };
   return [
     z.given_names + " " + z.surname,
     "Document " + z.number + ", type " + z.code,
@@ -280,7 +280,7 @@ pub function lines(p: passport.Passport): string[] {
 }
 
 pub function stage_text(s: Stage): string {
-  return match (s) {
+  return match s {
     Idle => "",
     Waiting => "Hold the photo page of the passport on the back of the phone.",
     Reading => "The phone reads the chip. Do not move the passport.",
@@ -291,7 +291,7 @@ pub function stage_text(s: Stage): string {
 
 // The button of the screen: a read, or the end of the wait for a document.
 function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
-  if (m.stage == Waiting || m.stage == Reading) {
+  if m.stage == Waiting || m.stage == Reading {
     return ui.outlined_button("Do not read", lift(Cancel));
   }
   return ui.button("Read the passport", lift(Start));
@@ -309,7 +309,7 @@ function result[M](p: passport.Passport): ui.El[M] {
 // label is then above the field.
 function entry[M](name: string, label: string, value: string, typed: (string) => M): ui.El[M] {
   let field: ui.El[M] = ui.field(name, value, label).on_edit(typed);
-  if (value.len() == 0) {
+  if value.len() == 0 {
     return field;
   }
   return ui.column([ui.text(label).sized(13.0).colored(ui.MUTED), field]).spaced(4.0).wide();
@@ -325,15 +325,15 @@ pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
     entry("birth", "Date of birth, YYMMDD", m.birth, (text: string): M => lift(Birth(text))),
     entry("expiry", "Date of expiry, YYMMDD", m.expiry, (text: string): M => lift(Expiry(text))),
   ];
-  if (!ready) {
+  if !ready {
     rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.MUTED).wrapped());
-  } else if (keys(m).is_none()) {
+  } else if keys(m).is_none() {
     rows = rows.append(ui.text("A date has six digits: the year, the month and the day.").sized(14.0).colored(ui.MUTED).wrapped());
   } else {
     rows = rows.append(action(m, lift));
   }
   let state = stage_text(m.stage);
-  if (state.len() > 0) {
+  if state.len() > 0 {
     rows = rows.append(ui.text(state).wrapped());
   }
   if let Done(p) = m.stage {

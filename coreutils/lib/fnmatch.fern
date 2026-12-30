@@ -49,7 +49,7 @@ const WIDE_CHARS: i32 = 2;
 const C_COLLATION: i32 = 4;
 
 function fold_flag(fold: bool): i32 {
-  return if (fold) { FOLD_CASE } else { 0 };
+  return if fold { FOLD_CASE } else { 0 };
 }
 
 struct WideInput { chars: char[] }
@@ -68,12 +68,12 @@ function fn_is_space(c: i32): bool {
 }
 
 function fn_name[P: PatternInput](p: P, lo: i32, hi: i32, expected: string): bool {
-  if (hi - lo != expected.len()) {
+  if hi - lo != expected.len() {
     return false;
   }
   let i = 0;
-  while (i < expected.len()) {
-    if (p.unit_at(lo + i) != expected[i] as i32) {
+  while i < expected.len() {
+    if p.unit_at(lo + i) != expected[i] as i32 {
       return false;
     }
     i += 1;
@@ -82,31 +82,31 @@ function fn_name[P: PatternInput](p: P, lo: i32, hi: i32, expected: string): boo
 }
 
 function fn_verdict(hit: bool): i32 {
-  if (hit) {
+  if hit {
     return 1;
   }
   return 0;
 }
 
 function fn_class[P: PatternInput](p: P, lo: i32, hi: i32, c: i32, wide: bool): i32 {
-  if (wide && c >= 128) {
+  if wide && c >= 128 {
     let bytes: u8[] = [];
     for i in lo..hi {
       let unit = p.unit_at(i);
-      if (unit < 97 || unit > 122) {
+      if unit < 97 || unit > 122 {
         return -1;
       }
       bytes = bytes.append(unit as u8);
     }
     let ranges = libc_ctype.class_ranges(unsafe { string_from_bytes_unchecked(bytes) });
-    if (ranges.len() == 0) {
+    if ranges.len() == 0 {
       return -1;
     }
     let left = 0;
     let right = ranges.len() / 2;
-    while (left < right) {
+    while left < right {
       let mid = (left + right) / 2;
-      if (ranges[2 * mid + 1] < c) {
+      if ranges[2 * mid + 1] < c {
         left = mid + 1;
       } else {
         right = mid;
@@ -116,50 +116,50 @@ function fn_class[P: PatternInput](p: P, lo: i32, hi: i32, c: i32, wide: bool): 
   }
   let alpha = c >= 65 && c <= 90 || c >= 97 && c <= 122;
   let digit = c >= 48 && c <= 57;
-  if (fn_name(p, lo, hi, "alpha")) {
+  if fn_name(p, lo, hi, "alpha") {
     return fn_verdict(alpha);
   }
-  if (fn_name(p, lo, hi, "digit")) {
+  if fn_name(p, lo, hi, "digit") {
     return fn_verdict(digit);
   }
-  if (fn_name(p, lo, hi, "alnum")) {
+  if fn_name(p, lo, hi, "alnum") {
     return fn_verdict(alpha || digit);
   }
-  if (fn_name(p, lo, hi, "upper")) {
+  if fn_name(p, lo, hi, "upper") {
     return fn_verdict(c >= 65 && c <= 90);
   }
-  if (fn_name(p, lo, hi, "lower")) {
+  if fn_name(p, lo, hi, "lower") {
     return fn_verdict(c >= 97 && c <= 122);
   }
-  if (fn_name(p, lo, hi, "space")) {
+  if fn_name(p, lo, hi, "space") {
     return fn_verdict(fn_is_space(c));
   }
-  if (fn_name(p, lo, hi, "blank")) {
+  if fn_name(p, lo, hi, "blank") {
     return fn_verdict(c == 32 || c == 9);
   }
-  if (fn_name(p, lo, hi, "print")) {
+  if fn_name(p, lo, hi, "print") {
     return fn_verdict(c >= 32 && c <= 126);
   }
-  if (fn_name(p, lo, hi, "graph")) {
+  if fn_name(p, lo, hi, "graph") {
     return fn_verdict(c > 32 && c <= 126);
   }
-  if (fn_name(p, lo, hi, "punct")) {
+  if fn_name(p, lo, hi, "punct") {
     return fn_verdict(c > 32 && c <= 126 && !alpha && !digit);
   }
-  if (fn_name(p, lo, hi, "cntrl")) {
+  if fn_name(p, lo, hi, "cntrl") {
     return fn_verdict(c < 32 || c == 127);
   }
-  if (fn_name(p, lo, hi, "xdigit")) {
+  if fn_name(p, lo, hi, "xdigit") {
     return fn_verdict(digit || c >= 65 && c <= 70 || c >= 97 && c <= 102);
   }
   return -1;
 }
 
 function fn_fold(c: i32, flags: i32): i32 {
-  if ((flags & (WIDE_CHARS | FOLD_CASE)) == (WIDE_CHARS | FOLD_CASE)) {
+  if (flags & (WIDE_CHARS | FOLD_CASE)) == (WIDE_CHARS | FOLD_CASE) {
     return libc_ctype.lower(c);
   }
-  return if ((flags & FOLD_CASE) != 0 && c >= 65 && c <= 90) { c + 32 } else { c };
+  return if (flags & FOLD_CASE) != 0 && c >= 65 && c <= 90 { c + 32 } else { c };
 }
 
 function fn_equal(a: i32, b: i32, flags: i32): bool {
@@ -172,71 +172,71 @@ function fn_equal(a: i32, b: i32, flags: i32): bool {
 function fn_member_end[P: PatternInput](p: P, body: i32, kind: i32): i32 {
   let gnu_class = kind == 58 && target_os() != "darwin";
   let j = body;
-  while (j < p.unit_count()) {
-    if (gnu_class && j - body >= 2048) {
+  while j < p.unit_count() {
+    if gnu_class && j - body >= 2048 {
       return -1;
     }
     let c = p.unit_at(j);
-    if (c as i32 == kind && j + 1 < p.unit_count() && p.unit_at(j + 1) == b']') {
+    if c as i32 == kind && j + 1 < p.unit_count() && p.unit_at(j + 1) == b']' {
       return j;
     }
     // The GNU scanner accepts class-name letters from 'a' through 'y'.
-    if (gnu_class && (c < b'a' || c >= b'z')) {
+    if gnu_class && (c < b'a' || c >= b'z') {
       return -2;
     }
     j += 1;
   }
-  return if (gnu_class) { -2 } else { -1 };
+  return if gnu_class { -2 } else { -1 };
 }
 
 function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32 {
   let n = p.unit_count();
   let i = start + 1;
   let negate = false;
-  if (i < n && (p.unit_at(i) == 33 || p.unit_at(i) == 94)) {
+  if i < n && (p.unit_at(i) == 33 || p.unit_at(i) == 94) {
     negate = true;
     i += 1;
   }
   let hit = false;
   let first = true;
-  while (true) {
-    if (i >= n) {
+  while true {
+    if i >= n {
       return -2;
     }
     let c = p.unit_at(i);
-    if (c == 93 && !first) {
+    if c == 93 && !first {
       i += 1;
       break;
     }
     first = false;
-    if (c == 91 && i + 1 < n && (p.unit_at(i + 1) == 58 || target_os() != "darwin" && (p.unit_at(i + 1) == 46 || p.unit_at(i + 1) == 61))) {
+    if c == 91 && i + 1 < n && (p.unit_at(i + 1) == 58 || target_os() != "darwin" && (p.unit_at(i + 1) == 46 || p.unit_at(i + 1) == 61)) {
       let kind = p.unit_at(i + 1);
       let body = i + 2;
       let j = fn_member_end(p, body, kind);
-      if (j == -2) {
+      if j == -2 {
         hit = hit || ch == 91;
         i += 1;
         continue;
       }
-      if (j < 0) {
+      if j < 0 {
         return -1;
       }
       i = j + 2;
-      if (kind == 58) {
+      if kind == 58 {
         let cls = fn_class(p, body, j, ch, (flags & WIDE_CHARS) != 0);
-        if (cls < 0) {
+        if cls < 0 {
           return -1;
         }
-        if (cls > 0) {
+        if cls > 0 {
           hit = true;
         }
         continue;
       }
-      if (j - body != 1) {
+      if j - body != 1 {
         return -1;
       }
       let lo = p.unit_at(body);
-      if (i + 1 >= n || p.unit_at(i) != b'-' || p.unit_at(i + 1) == b']') {
+      if i + 1 >= n || p.unit_at(i) != b'-' || p.unit_at(i + 1) == b']' {
         hit = hit || ch == lo;
         continue;
       }
@@ -246,8 +246,8 @@ function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32
       continue;
     }
     let lo2 = c;
-    if (c == 92) {
-      if (i + 1 >= n) {
+    if c == 92 {
+      if i + 1 >= n {
         return -2;
       }
       lo2 = p.unit_at(i + 1);
@@ -259,10 +259,10 @@ function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32
     i = r2.0;
     hit = r2.1;
   }
-  if (negate) {
+  if negate {
     hit = !hit;
   }
-  if (hit) {
+  if hit {
     return i;
   }
   return 0;
@@ -271,25 +271,25 @@ function fn_bracket[P: PatternInput](p: P, start: i32, ch: i32, flags: i32): i32
 function fn_range[P: PatternInput](p: P, at: i32, lo: i32, ch: i32, hit: bool, flags: i32): (i32, bool) {
   let n = p.unit_count();
   let i = at;
-  if (i + 1 < n && p.unit_at(i) == 45 && p.unit_at(i + 1) != 93) {
+  if i + 1 < n && p.unit_at(i) == 45 && p.unit_at(i + 1) != 93 {
     let hi = p.unit_at(i + 1);
     i += 2;
-    if (hi == 92 && i < n) {
+    if hi == 92 && i < n {
       hi = p.unit_at(i);
       i += 1;
     }
     hi = fn_fold(hi, flags);
     // The glibc C collation table gives sequence values to U+0000..00FF.
     // With an unknown upper endpoint only a known lower endpoint can match.
-    if ((flags & C_COLLATION) != 0 && (ch > 255 || hi > 255)) {
+    if (flags & C_COLLATION) != 0 && (ch > 255 || hi > 255) {
       return (i, hit || ch <= 255 && ch == lo);
     }
-    if (ch >= lo && ch <= hi) {
+    if ch >= lo && ch <= hi {
       return (i, true);
     }
     return (i, hit);
   }
-  if (ch == lo) {
+  if ch == lo {
     return (i, true);
   }
   return (i, hit);
@@ -300,68 +300,68 @@ function fn_match[P: PatternInput, S: PatternInput](p: P, pi0: i32, s: S, si0: i
   let si = si0;
   let pn = p.unit_count();
   let sn = s.unit_count();
-  while (pi < pn) {
+  while pi < pn {
     let c = p.unit_at(pi);
-    if (c == 42) {
-      while (pi < pn && p.unit_at(pi) == 42) {
+    if c == 42 {
+      while pi < pn && p.unit_at(pi) == 42 {
         pi += 1;
       }
-      if (pi >= pn) {
+      if pi >= pn {
         return 1;
       }
       let k = si;
-      while (k <= sn) {
+      while k <= sn {
         let r = fn_match(p, pi, s, k, flags);
-        if (r != 0) {
+        if r != 0 {
           return r;
         }
         k += 1;
       }
       return 0;
     }
-    if (c == 63) {
-      if (si >= sn) {
+    if c == 63 {
+      if si >= sn {
         return 0;
       }
       pi += 1;
       si += 1;
       continue;
     }
-    if (c == 92) {
-      if (pi + 1 >= pn) {
+    if c == 92 {
+      if pi + 1 >= pn {
         return 0;
       }
-      if (si >= sn || !fn_equal(s.unit_at(si), p.unit_at(pi + 1), flags)) {
+      if si >= sn || !fn_equal(s.unit_at(si), p.unit_at(pi + 1), flags) {
         return 0;
       }
       pi += 2;
       si += 1;
       continue;
     }
-    if (c == 91) {
-      if (si >= sn) {
+    if c == 91 {
+      if si >= sn {
         return 0;
       }
       let b = fn_bracket(p, pi, s.unit_at(si), flags);
-      if (b == -1) {
+      if b == -1 {
         return -1;
       }
-      if (b == -2) {
-        if (s.unit_at(si) != 91) {
+      if b == -2 {
+        if s.unit_at(si) != 91 {
           return 0;
         }
         pi += 1;
         si += 1;
         continue;
       }
-      if (b == 0) {
+      if b == 0 {
         return 0;
       }
       pi = b;
       si += 1;
       continue;
     }
-    if (si >= sn || !fn_equal(s.unit_at(si), c, flags)) {
+    if si >= sn || !fn_equal(s.unit_at(si), c, flags) {
       return 0;
     }
     pi += 1;
@@ -397,11 +397,11 @@ pub function c_collation(): bool {
 // The caller has already validated and decoded the pattern. Like GNU
 // fnmatch, fall back to bytes if the candidate cannot be decoded.
 pub function fnmatch_wide(pat: string, chars: char[], text: string, fold: bool, c_collation: bool): bool {
-  if (!utf8.is_valid(text)) {
+  if !utf8.is_valid(text) {
     return fnmatch(pat, text, fold);
   }
-  let flags = WIDE_CHARS | fold_flag(fold) | (if (c_collation) { C_COLLATION } else { 0 });
-  if (fn_match(WideInput { chars: chars }, 0, WideInput { chars: text.chars() }, 0, flags) > 0) {
+  let flags = WIDE_CHARS | fold_flag(fold) | (if c_collation { C_COLLATION } else { 0 });
+  if fn_match(WideInput { chars: chars }, 0, WideInput { chars: text.chars() }, 0, flags) > 0 {
     return true;
   }
   // glibc also tries the byte matcher after an unsuccessful wide match.

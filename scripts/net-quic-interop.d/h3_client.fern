@@ -38,10 +38,10 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
     return Some(now().add(most));
   };
   let left = at.since(now()).add(time.duration_millis(1));
-  if (left.cmp(time.duration_millis(1)) < 0) {
+  if left.cmp(time.duration_millis(1)) < 0 {
     return Some(now().add(time.duration_millis(1)));
   }
-  if (left.cmp(most) > 0) {
+  if left.cmp(most) > 0 {
     return Some(now().add(most));
   }
   return Some(now().add(left));
@@ -89,10 +89,10 @@ function stepped(c: h3q.Conn, f: Fetches): (h3q.Conn, Fetches) {
   let evs = c.events;
   let cur = c.events_taken();
   let next = noted(evs, f);
-  if (!cur.ready() || next.owed > 0 || next.closing) {
+  if !cur.ready() || next.owed > 0 || next.closing {
     return (cur, next);
   }
-  if (next.todo.len() == 0) {
+  if next.todo.len() == 0 {
     return (cur.close(now()), Fetches { ...next, closing: true });
   }
   let Ok(sent) = cur.request(next.todo[0].outgoing("https")) else {
@@ -104,7 +104,7 @@ function stepped(c: h3q.Conn, f: Fetches): (h3q.Conn, Fetches) {
 function noted(evs: h3q.Event[], f: Fetches): Fetches {
   let next = f;
   for e in evs {
-    match (e) {
+    match e {
       h3q.Responded(id, resp) => {
         print(f"fern h3 client: stream {id} -> {shown(resp)}");
         next = Fetches { ...next, owed: next.owed - 1, answered: next.answered + 1 };
@@ -158,18 +158,18 @@ function main(): i32 {
   let c = o.0;
   let buf = __alloc_u8(65536);
   let started = now();
-  while (!c.done() && now().since(started).cmp(time.duration_seconds(20)) < 0) {
+  while !c.done() && now().since(started).cmp(time.duration_seconds(20)) < 0 {
     c = pump(c, sock, peer);
     let _ = async.wait_any([sock.fd, 1], wait_for(c));
     c = drain(c, sock, buf);
-    if (passed(c.deadline())) {
+    if passed(c.deadline()) {
       c = c.tick(now());
     }
     let (c2, f2) = stepped(c, f);
     c = c2;
     f = f2;
   }
-  if (f.answered == 2) {
+  if f.answered == 2 {
     return 0;
   }
   return 1;

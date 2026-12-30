@@ -34,10 +34,10 @@ pub const MAX_ROWS: i32 = 24;
 pub function rows_for(w: i32, h: i32, top: i32): i32 {
   let cell = arcade.at_least((w - 2 * arcade.dp(w, h, 10)) / blocks.COLS, 2);
   let rows = room(w, h, top) / cell;
-  if (rows < MIN_ROWS) {
+  if rows < MIN_ROWS {
     return MIN_ROWS;
   }
-  if (rows > MAX_ROWS) {
+  if rows > MAX_ROWS {
     return MAX_ROWS;
   }
   return rows;
@@ -52,7 +52,7 @@ pub function layout(w: i32, h: i32, top: i32, rows: i32): Layout {
   let info_h = arcade.dp(w, h, 34);
   let high = room(w, h, top);
   let cell = (w - 2 * arcade.dp(w, h, 10)) / blocks.COLS;
-  if (cell * rows > high) {
+  if cell * rows > high {
     cell = high / rows;
   }
   cell = arcade.at_least(cell, 2);
@@ -102,7 +102,7 @@ function piece(f: draw.Frame, p: blocks.Piece, x: i32, y: i32, side: i32, color:
   let cells = blocks.blocks_of(p.kind, p.rot);
   for n in 0..cells.len() {
     let c = color;
-    if (n == p.bomb) {
+    if n == p.bomb {
       c = look.red();
     }
     block(f, x + cells[n][0] * side, y + cells[n][1] * side, side, c);
@@ -121,21 +121,21 @@ function well(f: draw.Frame, l: Layout, g: blocks.Game): () {
     let x = k % blocks.COLS;
     let y = k / blocks.COLS;
     let v = g.well[k];
-    if (v == blocks.EMPTY) {
+    if v == blocks.EMPTY {
       let p = cell_point(l, x, y);
       f.disc(p.0, p.1, r, dot_color());
-    } else if (v == blocks.BOMB) {
+    } else if v == blocks.BOMB {
       block(f, l.x0 + x * l.cell, l.y0 + y * l.cell, l.cell, look.red());
     } else {
       block(f, l.x0 + x * l.cell, l.y0 + y * l.cell, l.cell, rest_color());
     }
   }
-  if (g.state != blocks.PLAY) {
+  if g.state != blocks.PLAY {
     return;
   }
   // The outline shows where the piece comes to rest.
   let rest = blocks.rest_y(g);
-  if (rest != g.piece.y) {
+  if rest != g.piece.y {
     for c in blocks.blocks_of(g.piece.kind, g.piece.rot) {
       shadow(f, l.x0 + (g.piece.x + c[0]) * l.cell, l.y0 + (rest + c[1]) * l.cell, l.cell);
     }
@@ -156,7 +156,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   matrix.text(f, m, y, "SCORE", small, look.muted());
   matrix.text(f, m, y2, v.game.score.to_string(), big, look.ink());
   let best = v.game.score;
-  if (v.scores.len() > 0 && v.scores[0] > best) {
+  if v.scores.len() > 0 && v.scores[0] > best {
     best = v.scores[0];
   }
   let text = best.to_string();
@@ -178,11 +178,11 @@ function picture(f: draw.Frame, rows: [string], x: i32, y: i32, side: i32): () {
   for r in 0..rows.len() {
     let bytes = rows[r].as_bytes();
     for c in 0..bytes.len() {
-      if (bytes[c] == 35u8) {
+      if bytes[c] == 35u8 {
         block(f, x + c * side, y + r * side, side, rest_color());
-      } else if (bytes[c] == 42u8) {
+      } else if bytes[c] == 42u8 {
         block(f, x + c * side, y + r * side, side, look.red());
-      } else if (bytes[c] == 111u8) {
+      } else if bytes[c] == 111u8 {
         block(f, x + c * side, y + r * side, side, look.ink());
       }
     }
@@ -195,7 +195,7 @@ function title(f: draw.Frame, v: View): () {
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
   let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
-  if (w > h) {
+  if w > h {
     arcade.table(f, y, end, v.scores, v.place);
     arcade.buttons(f);
     return;
@@ -209,22 +209,22 @@ function title(f: draw.Frame, v: View): () {
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
-  if (v.page == arcade.TITLE) {
+  if v.page == arcade.TITLE {
     title(f, v);
     return;
   }
-  if (v.page == arcade.ENDED) {
+  if v.page == arcade.ENDED {
     arcade.ended(f, v.top, v.game.score, v.scores, v.place, "LEVEL " + blocks.level_of(v.game.lines).to_string() + "   LINES " + v.game.lines.to_string());
     return;
   }
-  if (v.page == arcade.SETTINGS) {
+  if v.page == arcade.SETTINGS {
     arcade.settings(f, v.top, v.sound);
     return;
   }
   let l = layout(f.width, f.height, v.top, blocks.rows_of(v.game));
   well(f, l, v.game);
   bar(f, l, v);
-  if (v.page == arcade.PAUSED) {
+  if v.page == arcade.PAUSED {
     arcade.paused(f);
   }
 }

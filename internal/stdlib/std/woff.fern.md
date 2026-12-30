@@ -171,7 +171,7 @@ function be32(b: [u8], p: i32): u32 {
 // The 32-bit value at `p` as a size. A value of 2 GiB or more is an error.
 function size_at(b: [u8], p: i32): Result[i32, WoffError] {
   let v = be32(b, p);
-  if (v > 0x7fffffffu32) {
+  if v > 0x7fffffffu32 {
     return Err(bad(p, "a size is 2 GiB or more"));
   }
   return Ok(v as i32);
@@ -194,7 +194,7 @@ function set32(own out: u8[], p: i32, v: u32): u8[] {
 function copied(own out: u8[], b: [u8], from: i32, count: i32): u8[] {
   let to = from + count;
   let i = from;
-  while (i < to) {
+  while i < to {
     out = out.append(b[i]);
     i += 1;
   }
@@ -203,7 +203,7 @@ function copied(own out: u8[], b: [u8], from: i32, count: i32): u8[] {
 
 // `out` with zero bytes up to a length that 4 divides.
 function padded(own out: u8[]): u8[] {
-  while ((out.len() & 3) != 0) {
+  while (out.len() & 3) != 0 {
     out = out.append(0u8);
   }
   return out;
@@ -221,14 +221,14 @@ function sum_of(b: [u8], from: i32, to: i32): u32 {
   let high = 0u64;
   let low = 0u64;
   let p = from;
-  while (p >= 0 && p <= to - 8) {
+  while p >= 0 && p <= to - 8 {
     let v = be64(b, p);
     high += v >> 32u64;
     low += v;
     p += 8;
   }
   let sum = (high + low) as u32;
-  if (p < to) {
+  if p < to {
     sum += be32(b, p);
   }
   return sum;
@@ -249,7 +249,7 @@ struct Table { tag: u32, at: i32, size: i32, full: i32, form: i32 }
 // The index of the table with the tag `tag`, or -1.
 function table_of(tables: Table[], tag: u32): i32 {
   for i in 0..tables.len() {
-    if (tables[i].tag == tag) {
+    if tables[i].tag == tag {
       return i;
     }
   }
@@ -263,9 +263,9 @@ function ranks(tables: Table[]): i32[] {
   for i in 0..tables.len() {
     let below = 0;
     for j in 0..tables.len() {
-      if (tables[j].tag < tables[i].tag) {
+      if tables[j].tag < tables[i].tag {
         below += 1;
-      } else if (j != i && tables[j].tag == tables[i].tag) {
+      } else if j != i && tables[j].tag == tables[i].tag {
         return [];
       }
     }
@@ -277,7 +277,7 @@ function ranks(tables: Table[]): i32[] {
 // The largest power of 2 that is not more than `n`, as an exponent.
 function log2(n: i32): i32 {
   let e = 0;
-  while (2 << e <= n) {
+  while 2 << e <= n {
     e += 1;
   }
   return e;
@@ -311,12 +311,12 @@ function recorded(own out: u8[], slot: i32, tag: u32, from: i32): u8[] {
 // `out` with the checksum of the font in its `head` table. `head` is the
 // record of that table in the directory, or -1.
 function finished(own out: u8[], head: i32): Result[u8[], WoffError] {
-  if (head < 0) {
+  if head < 0 {
     return Ok(out);
   }
   let p = 12 + 16 * head;
   let at = be32(out, p + 8) as i32;
-  if (be32(out, p + 12) < 12u32) {
+  if be32(out, p + 12) < 12u32 {
     return Err(bad(at, "the head table is too short"));
   }
   // The sum of the font is the sum of its header, its directory and its
@@ -343,10 +343,10 @@ function woff_record(b: [u8], p: i32, room: i32): Result[Table, WoffError] {
   let at = size_at(b, p + 4)?;
   let size = size_at(b, p + 8)?;
   let full = size_at(b, p + 12)?;
-  if (size > full || at > b.len() || size > b.len() - at) {
+  if size > full || at > b.len() || size > b.len() - at {
     return Err(bad(p, "a table is not in the file"));
   }
-  if (full > room || (-full & 3) > room - full) {
+  if full > room || (-full & 3) > room - full {
     return Err(bad(p, "the font is larger than the limit"));
   }
   return Ok(Table { tag: be32(b, p), at: at, size: size, full: full, form: 0 });
@@ -355,7 +355,7 @@ function woff_record(b: [u8], p: i32, room: i32): Result[Table, WoffError] {
 // The tables of the WOFF file `b`.
 function woff_tables(b: [u8], limit: i32): Result[Table[], WoffError] {
   let count = be16(b, 12);
-  if (count == 0 || count > TABLES || 44 + 20 * count > b.len()) {
+  if count == 0 || count > TABLES || 44 + 20 * count > b.len() {
     return Err(bad(12, "the count of the tables is not correct"));
   }
   let tables: Table[] = [];
@@ -370,12 +370,12 @@ function woff_tables(b: [u8], limit: i32): Result[Table[], WoffError] {
 
 // `out` with the bytes of the table `t` of the WOFF file `b`.
 function woff_table(own out: u8[], b: [u8], t: Table): Result[u8[], WoffError] {
-  if (t.size == t.full) {
+  if t.size == t.full {
     return Ok(copied(out, b, t.at, t.size));
   }
-  match (deflate.zlib_decode(b[t.at:t.at + t.size], t.full)) {
+  match deflate.zlib_decode(b[t.at:t.at + t.size], t.full) {
     Ok(data) => {
-      if (data.len() != t.full) {
+      if data.len() != t.full {
         return Err(bad(t.at, "a table does not have the length of its record"));
       }
       return Ok(copied(out, data, 0, data.len()));
@@ -387,25 +387,25 @@ function woff_table(own out: u8[], b: [u8], t: Table): Result[u8[], WoffError] {
 }
 
 function woff(b: [u8], limit: i32): Result[u8[], WoffError] {
-  if (b.len() < 44 || be32(b, 8) != b.len() as u32) {
+  if b.len() < 44 || be32(b, 8) != b.len() as u32 {
     return Err(bad(8, "the file does not have the length of its header"));
   }
   let tables = woff_tables(b, limit)?;
   let slots = ranks(tables);
-  if (slots.len() == 0) {
+  if slots.len() == 0 {
     return Err(bad(44, "two tables have the same tag"));
   }
   let out = started(be32(b, 4), tables.len());
   for i in 0..tables.len() {
     let from = out.len();
     out = woff_table(out, b, tables[i])?;
-    if (tables[i].tag == HEAD && tables[i].full >= 12) {
+    if tables[i].tag == HEAD && tables[i].full >= 12 {
       out = set32(out, from + 8, 0u32);
     }
     out = recorded(out, slots[i], tables[i].tag, from);
   }
   let head = table_of(tables, HEAD);
-  return finished(out, if (head < 0) { -1 } else { slots[head] });
+  return finished(out, if head < 0 { -1 } else { slots[head] });
 }
 ```
 
@@ -422,16 +422,16 @@ const KNOWN: string = "cmapheadhheahmtxmaxpnameOS/2postcvt fpgmglyflocaprepCFF V
 function base128(b: [u8], p: i32): Result[(i32, i32), WoffError] {
   let v = 0u32;
   for i in 0..5 {
-    if (p + i >= b.len()) {
+    if p + i >= b.len() {
       return Err(bad(p, "the directory has no end"));
     }
     let c = b[p + i];
-    if (i == 0 && c == 0x80u8 || (v & 0xfe000000u32) != 0u32) {
+    if i == 0 && c == 0x80u8 || (v & 0xfe000000u32) != 0u32 {
       return Err(bad(p, "a number of the directory is not correct"));
     }
     v = v << 7 | (c & 0x7fu8) as u32;
-    if (c < 0x80u8) {
-      if (v > 0x7fffffffu32) {
+    if c < 0x80u8 {
+      if v > 0x7fffffffu32 {
         return Err(bad(p, "a size is 2 GiB or more"));
       }
       return Ok((v as i32, p + i + 1));
@@ -443,11 +443,11 @@ function base128(b: [u8], p: i32): Result[(i32, i32), WoffError] {
 // Does the table with the tag `tag` and the transform number `form` have a
 // transform? An error for a transform that the format does not have.
 function transformed(tag: u32, form: i32, p: i32): Result[bool, WoffError] {
-  if (tag == GLYF || tag == LOCA) {
-    if (form == 0 || form == 3) {
+  if tag == GLYF || tag == LOCA {
+    if form == 0 || form == 3 {
       return Ok(form == 0);
     }
-  } else if (form == 0 || tag == HMTX && form == 1) {
+  } else if form == 0 || tag == HMTX && form == 1 {
     return Ok(form != 0);
   }
   return Err(bad(p, "a table has a transform that the format does not have"));
@@ -456,10 +456,10 @@ function transformed(tag: u32, form: i32, p: i32): Result[bool, WoffError] {
 // The tag of the record at `p`, and the offset after the tag.
 function tag_at(b: [u8], p: i32): Result[(u32, i32), WoffError] {
   let known = b[p] as i32 & 63;
-  if (known < 63) {
+  if known < 63 {
     return Ok((be32(KNOWN.as_bytes(), known * 4), p + 1));
   }
-  if (p + 5 > b.len()) {
+  if p + 5 > b.len() {
     return Err(bad(p, "the directory has no end"));
   }
   return Ok((be32(b, p + 1), p + 5));
@@ -469,19 +469,19 @@ function tag_at(b: [u8], p: i32): Result[(u32, i32), WoffError] {
 // and the offset after the record. `total` is the offset of the table in
 // the font data.
 function woff2_record(b: [u8], p: i32, total: i32, limit: i32): Result[(Table, i32), WoffError] {
-  if (p >= b.len()) {
+  if p >= b.len() {
     return Err(bad(p, "the directory has no end"));
   }
   let form = b[p] as i32 >> 6;
   let (tag, after) = tag_at(b, p)?;
   let (full, next) = base128(b, after)?;
   let size = full;
-  if (transformed(tag, form, p)?) {
+  if transformed(tag, form, p)? {
     let (packed, end) = base128(b, next)?;
     size = packed;
     next = end;
   }
-  if (size > limit - total || full > limit) {
+  if size > limit - total || full > limit {
     return Err(bad(p, "the font is larger than the limit"));
   }
   return Ok((Table { tag: tag, at: total, size: size, full: full, form: form }, next));
@@ -491,7 +491,7 @@ function woff2_record(b: [u8], p: i32, total: i32, limit: i32): Result[(Table, i
 // `at` of each table is its offset in the font data.
 function woff2_tables(b: [u8], limit: i32): Result[(Table[], i32), WoffError] {
   let count = be16(b, 12);
-  if (count == 0 || count > TABLES) {
+  if count == 0 || count > TABLES {
     return Err(bad(12, "the count of the tables is not correct"));
   }
   let tables: Table[] = [];
@@ -532,7 +532,7 @@ struct Streams { contours: i32, points: i32, flags: i32, glyphs: i32, composites
 
 // The streams of the table at `from` with `size` bytes.
 function streams_of(t: [u8], from: i32, size: i32): Result[Streams, WoffError] {
-  if (size < 36) {
+  if size < 36 {
     return Err(bad(from, "the glyph table is too short"));
   }
   let count = be16(t, from + 4);
@@ -540,7 +540,7 @@ function streams_of(t: [u8], from: i32, size: i32): Result[Streams, WoffError] {
   let p = from + 36;
   for i in 0..7 {
     let part = size_at(t, from + 8 + 4 * i)?;
-    if (part > from + size - p) {
+    if part > from + size - p {
       return Err(bad(from, "a stream of the glyph table is not in the table"));
     }
     starts = starts.with(i, p);
@@ -548,8 +548,8 @@ function streams_of(t: [u8], from: i32, size: i32): Result[Streams, WoffError] {
   }
   starts = starts.with(7, p);
   let bitmap = count + 31 >> 5 << 2;
-  let overlap = if ((be16(t, from + 2) & 1) != 0) { p } else { -1 };
-  if (starts[1] - starts[0] < 2 * count || starts[6] - starts[5] < bitmap || overlap >= 0 && count + 7 >> 3 > from + size - p) {
+  let overlap = if (be16(t, from + 2) & 1) != 0 { p } else { -1 };
+  if starts[1] - starts[0] < 2 * count || starts[6] - starts[5] < bitmap || overlap >= 0 && count + 7 >> 3 > from + size - p {
     return Err(bad(from, "a stream of the glyph table is too short"));
   }
   return Ok(Streams {
@@ -608,7 +608,7 @@ struct Cursor {
 enum Fault { Truncated, NoBox, BadCount, ManyPoints, EmptyBox }
 
 function reason_of(fault: Fault): string {
-  return match (fault) {
+  return match fault {
     Truncated => "a stream of the glyph table has no end",
     NoBox => "a glyph does not have the bounding box that it needs",
     BadCount => "the count of the contours of a glyph is not correct",
@@ -626,20 +626,20 @@ function stopped(own c: Cursor, fault: Fault): Cursor {
 @inline
 function width255(t: [u8], p: i32): i32 {
   let c = t[p];
-  return if (c < 253u8) { 1 } else if (c == 253u8) { 3 } else { 2 };
+  return if c < 253u8 { 1 } else if c == 253u8 { 3 } else { 2 };
 }
 
 // The number at `p` in the 255UInt16 form.
 @inline
 function value255(t: [u8], p: i32): i32 {
   let c = t[p] as i32;
-  if (c < 253) {
+  if c < 253 {
     return c;
   }
-  if (c == 253) {
+  if c == 253 {
     return be16(t, p + 1);
   }
-  return t[p + 1] as i32 + (if (c == 255) { 253 } else { 506 });
+  return t[p + 1] as i32 + (if c == 255 { 253 } else { 506 });
 }
 
 // The count of the bytes of the coordinates of a point with the flag `f`.
@@ -651,11 +651,11 @@ function span(f: u8): i32 {
 // `c` after the instructions of its glyph: their count is the number at `p`
 // of the glyph stream.
 function with_code(own c: Cursor, t: [u8], s: Streams, p: i32): Cursor {
-  if (p >= s.composites || p + width255(t, p) > s.composites) {
+  if p >= s.composites || p + width255(t, p) > s.composites {
     return stopped(c, Truncated);
   }
   let size = value255(t, p);
-  if (size > s.end - c.instructions) {
+  if size > s.end - c.instructions {
     return stopped(c, Truncated);
   }
   return Cursor { ...c, glyphs: p + width255(t, p), code: c.instructions, code_size: size, instructions: c.instructions + size };
@@ -666,16 +666,16 @@ function simple_plan(own c: Cursor, t: [u8], s: Streams, contours: i32): Cursor 
   let p = c.points;
   let total = 0;
   for k in 0..contours {
-    if (p >= s.flags || p + width255(t, p) > s.flags) {
+    if p >= s.flags || p + width255(t, p) > s.flags {
       return stopped(c, Truncated);
     }
     total += value255(t, p);
     p += width255(t, p);
   }
-  if (total > 65535) {
+  if total > 65535 {
     return stopped(c, ManyPoints);
   }
-  if (total > s.glyphs - c.flags) {
+  if total > s.glyphs - c.flags {
     return stopped(c, Truncated);
   }
   let data = c.glyphs;
@@ -683,7 +683,7 @@ function simple_plan(own c: Cursor, t: [u8], s: Streams, contours: i32): Cursor 
   for i in 0..total {
     after += span(t[c.flags + i]);
   }
-  if (after > s.composites) {
+  if after > s.composites {
     return stopped(c, Truncated);
   }
   return with_code(Cursor { ...c, contours: contours, total: total, ends: c.points, points: p, marks: c.flags, flags: c.flags + total, data: data }, t, s, after);
@@ -692,19 +692,19 @@ function simple_plan(own c: Cursor, t: [u8], s: Streams, contours: i32): Cursor 
 // The count of the bytes of the component at `p`, or 0 when it is not in
 // the stream. The flags of the component are in the upper bits.
 function component(t: [u8], p: i32, end: i32): i32 {
-  if (p + 4 > end) {
+  if p + 4 > end {
     return 0;
   }
   let flags = be16(t, p);
   let size = 6 + (flags & 1) * 2;
-  if ((flags & 0x08) != 0) {
+  if (flags & 0x08) != 0 {
     size += 2;
-  } else if ((flags & 0x40) != 0) {
+  } else if (flags & 0x40) != 0 {
     size += 4;
-  } else if ((flags & 0x80) != 0) {
+  } else if (flags & 0x80) != 0 {
     size += 8;
   }
-  return if (p + size > end) { 0 } else { flags << 8 | size };
+  return if p + size > end { 0 } else { flags << 8 | size };
 }
 
 // The plan of a composite glyph.
@@ -712,21 +712,21 @@ function composite_plan(own c: Cursor, t: [u8], s: Streams): Cursor {
   let p = c.composites;
   let more = true;
   let code = false;
-  while (more) {
+  while more {
     let part = component(t, p, s.bitmap);
-    if (part == 0) {
+    if part == 0 {
       return stopped(c, Truncated);
     }
     p += part & 0xff;
     code = code || (part & 0x10000) != 0;
     more = (part & 0x2000) != 0;
   }
-  if (c.box < 0) {
+  if c.box < 0 {
     return stopped(c, NoBox);
   }
   let at = c.glyphs;
   let next = Cursor { ...c, contours: -1, total: 0, parts: c.composites, parts_size: p - c.composites, composites: p, code_size: -1 };
-  return if (code) { with_code(next, t, s, at) } else { next };
+  return if code { with_code(next, t, s, at) } else { next };
 }
 
 // True when the bit number `index` of the bitmap at `at` is 1.
@@ -739,7 +739,7 @@ function bit_of(t: [u8], at: i32, index: i32): bool {
 // flag, or 0.
 @inline
 function first_flag(t: [u8], s: Streams, index: i32): i32 {
-  return if (s.overlap >= 0 && bit_of(t, s.overlap, index)) { 0x40 } else { 0 };
+  return if s.overlap >= 0 && bit_of(t, s.overlap, index) { 0x40 } else { 0 };
 }
 
 // The plan of the glyph number `index`.
@@ -747,18 +747,18 @@ function planned(own c: Cursor, t: [u8], s: Streams, index: i32): Cursor {
   let contours = signed16(t, s.contours + 2 * index);
   let boxed = bit_of(t, s.bitmap, index);
   let first = first_flag(t, s, index);
-  let box = if (boxed) { c.boxes } else { -1 };
-  if (boxed && c.boxes + 8 > s.instructions) {
+  let box = if boxed { c.boxes } else { -1 };
+  if boxed && c.boxes + 8 > s.instructions {
     return stopped(c, Truncated);
   }
-  let next = Cursor { ...c, box: box, boxes: if (boxed) { c.boxes + 8 } else { c.boxes }, first: first, contours: 0 };
-  if (contours == 0) {
-    return if (boxed) { stopped(next, EmptyBox) } else { next };
+  let next = Cursor { ...c, box: box, boxes: if boxed { c.boxes + 8 } else { c.boxes }, first: first, contours: 0 };
+  if contours == 0 {
+    return if boxed { stopped(next, EmptyBox) } else { next };
   }
-  if (contours == -1) {
+  if contours == -1 {
     return composite_plan(next, t, s);
   }
-  if (contours < 0) {
+  if contours < 0 {
     return stopped(next, BadCount);
   }
   return simple_plan(next, t, s, contours);
@@ -801,12 +801,12 @@ const TRIPLETS: i64[] = [
 // `t`.
 @inline
 function word(t: [u8], p: i32): i64 {
-  if (p + 4 <= t.len()) {
+  if p + 4 <= t.len() {
     return be32(t, p) as i64;
   }
   let v = 0i64;
   for k in 0..4 {
-    v = v << 8 | (if (p + k < t.len()) { t[p + k] as i64 } else { 0i64 });
+    v = v << 8 | (if p + k < t.len() { t[p + k] as i64 } else { 0i64 });
   }
   return v;
 }
@@ -826,7 +826,7 @@ function set16(own out: u8[], p: i32, v: i32): u8[] {
 // `out` with the bytes `from` to `from + count` of `b` at `at`.
 function stored(own out: u8[], at: i32, b: [u8], from: i32, count: i32): u8[] {
   let i = 0;
-  while (i < count) {
+  while i < count {
     out = out.with(at + i, b[from + i]);
     i += 1;
   }
@@ -835,11 +835,11 @@ function stored(own out: u8[], at: i32, b: [u8], from: i32, count: i32): u8[] {
 
 // `out` with its `count` bytes at `from` moved down to `to`.
 function moved(own out: u8[], to: i32, from: i32, count: i32): u8[] {
-  if (to == from) {
+  if to == from {
     return out;
   }
   let i = 0;
-  while (i < count) {
+  while i < count {
     out = out.with(to + i, out[from + i]);
     i += 1;
   }
@@ -902,12 +902,12 @@ function put_points(own out: u8[], at: i32, head: i32, t: [u8], c: Cursor): (u8[
     let fy = ny << 1 | (sy | ny - 1) & 0x10;
     let hx = ax;
     let hy = ay;
-    if (ax > 255) {
+    if ax > 255 {
       fx = 0;
       hx = dx >> 8;
       nx = 2;
     }
-    if (ay > 255) {
+    if ay > 255 {
       fy = 0;
       hy = dy >> 8;
       ny = 2;
@@ -926,7 +926,7 @@ function put_points(own out: u8[], at: i32, head: i32, t: [u8], c: Cursor): (u8[
     ky += ny;
   }
   kf += 1 + (repeat + 255 >> 8);
-  if (c.box < 0 && total > 0) {
+  if c.box < 0 && total > 0 {
     out = boxed(out, head + 2, low_x, low_y, high_x, high_y);
   }
   let x_size = kx - at - total - 1;
@@ -950,7 +950,7 @@ function put_ends(own out: u8[], at: i32, t: [u8], c: Cursor): u8[] {
 // The most bytes that the glyph of `c` needs in the `glyf` table while the
 // module writes it.
 function room(c: Cursor): i32 {
-  if (c.contours < 0) {
+  if c.contours < 0 {
     return 16 + c.parts_size + cmp.max(c.code_size, 0);
   }
   return 16 + 2 * c.contours + c.code_size + 5 * c.total + 2;
@@ -960,12 +960,12 @@ function room(c: Cursor): i32 {
 // second value is the offset after the glyph and its padding.
 function put_glyph(own out: u8[], at: i32, t: [u8], c: Cursor): (u8[], i32) {
   out = set16(out, at, c.contours);
-  out = if (c.box >= 0) { stored(out, at + 2, t, c.box, 8) } else { boxed(out, at + 2, 0, 0, 0, 0) };
+  out = if c.box >= 0 { stored(out, at + 2, t, c.box, 8) } else { boxed(out, at + 2, 0, 0, 0, 0) };
   let end = at + 10;
-  if (c.contours < 0) {
+  if c.contours < 0 {
     out = stored(out, end, t, c.parts, c.parts_size);
     end += c.parts_size;
-    if (c.code_size >= 0) {
+    if c.code_size >= 0 {
       out = stored(set16(out, end, c.code_size), end + 2, t, c.code, c.code_size);
       end += 2 + c.code_size;
     }
@@ -977,7 +977,7 @@ function put_glyph(own out: u8[], at: i32, t: [u8], c: Cursor): (u8[], i32) {
     out = with_points;
     end = after;
   }
-  while ((end & 3) != 0) {
+  while (end & 3) != 0 {
     out = out.with(end, 0u8);
     end += 1;
   }
@@ -1001,7 +1001,7 @@ struct Glyphs { glyf: u8[], size: i32, offsets: i32[], lows: i32[], long: bool }
 function grown(out: u8[], size: i32, room: i32): u8[] {
   let next = __alloc_u8(room);
   let i = 0;
-  while (i < size) {
+  while i < size {
     next = next.with(i, out[i]);
     i += 1;
   }
@@ -1023,12 +1023,12 @@ function glyphs_of(t: [u8], from: i32, size: i32, limit: i32): Result[Glyphs, Wo
       return Err(bad(from, reason_of(fault)));
     }
     offsets = offsets.with(index, end);
-    if (c.contours != 0) {
+    if c.contours != 0 {
       let need = end + room(c);
-      if (need > limit) {
+      if need > limit {
         return Err(bad(from, "the font is larger than the limit"));
       }
-      if (need > out.len()) {
+      if need > out.len() {
         out = grown(out, end, need + out.len());
       }
       let (written, after) = put_glyph(out, end, t, c);
@@ -1044,15 +1044,15 @@ function glyphs_of(t: [u8], from: i32, size: i32, limit: i32): Result[Glyphs, Wo
 // `out` with the `loca` table of `g`. `full` is the length that the
 // directory gives the table.
 function put_loca(own out: u8[], g: Glyphs, full: i32, at: i32): Result[u8[], WoffError] {
-  let width = if (g.long) { 4 } else { 2 };
-  if (full != g.offsets.len() * width) {
+  let width = if g.long { 4 } else { 2 };
+  if full != g.offsets.len() * width {
     return Err(bad(at, "the loca table does not have the length of its glyphs"));
   }
-  if (!g.long && g.size > 0x1fffe) {
+  if !g.long && g.size > 0x1fffe {
     return Err(bad(at, "the glyph table is too long for a loca table with short offsets"));
   }
   for offset in g.offsets {
-    out = if (g.long) { put32(out, offset as u32) } else { put16(out, offset >> 1) };
+    out = if g.long { put32(out, offset as u32) } else { put16(out, offset >> 1) };
   }
   return Ok(out);
 }
@@ -1061,35 +1061,35 @@ function put_loca(own out: u8[], g: Glyphs, full: i32, at: i32): Result[u8[], Wo
 // or -1 for flags that are not correct. `wide` of the `count` glyphs have
 // an advance of their own.
 function hmtx_size(flags: i32, wide: i32, count: i32): i32 {
-  if ((flags & 0xfc) != 0 || (flags & 3) == 0) {
+  if (flags & 0xfc) != 0 || (flags & 3) == 0 {
     return -1;
   }
-  let first = if ((flags & 1) == 0) { 2 * wide } else { 0 };
-  let rest = if ((flags & 2) == 0) { 2 * (count - wide) } else { 0 };
+  let first = if (flags & 1) == 0 { 2 * wide } else { 0 };
+  let rest = if (flags & 2) == 0 { 2 * (count - wide) } else { 0 };
   return 1 + 2 * wide + first + rest;
 }
 
 // `out` with a left side bearing: the 2 bytes of `t` at `at` when the table
 // has it, or the least x `low` of the glyph.
 function put_side(own out: u8[], t: [u8], has: bool, at: i32, low: i32): u8[] {
-  return if (has) { copied(out, t, at, 2) } else { put16(out, low) };
+  return if has { copied(out, t, at, 2) } else { put16(out, low) };
 }
 
 // `out` with the `hmtx` table from the table with the transform at `from`.
 // `wide` is the count of the glyphs with an advance of their own.
 function put_hmtx(own out: u8[], t: [u8], from: i32, size: i32, g: Glyphs, wide: i32): Result[u8[], WoffError] {
   let count = g.lows.len();
-  if (size < 1 || wide < 1 || wide > count) {
+  if size < 1 || wide < 1 || wide > count {
     return Err(bad(from, "the hmtx table is not correct"));
   }
   let flags = t[from] as i32;
   let need = hmtx_size(flags, wide, count);
-  if (need < 0 || size < need) {
+  if need < 0 || size < need {
     return Err(bad(from, "the hmtx table is not correct"));
   }
   let first = (flags & 1) == 0;
   let sides = from + 1 + 2 * wide;
-  let after = if (first) { sides + 2 * wide } else { sides };
+  let after = if first { sides + 2 * wide } else { sides };
   for i in 0..wide {
     out = copied(out, t, from + 1 + 2 * i, 2);
     out = put_side(out, t, first, sides + 2 * i, g.lows[i]);
@@ -1114,16 +1114,16 @@ function woff2_glyphs(t: [u8], tables: Table[], limit: i32): Result[Glyphs, Woff
   let loca = table_of(tables, LOCA);
   let hmtx = table_of(tables, HMTX);
   let made = glyf >= 0 && tables[glyf].form == 0;
-  if (glyf >= 0 != loca >= 0 || loca >= 0 && tables[loca].form == 0 != made) {
+  if glyf >= 0 != loca >= 0 || loca >= 0 && tables[loca].form == 0 != made {
     return Err(bad(0, "the glyf table and the loca table do not have the same transform"));
   }
-  if (!made) {
-    if (hmtx >= 0 && tables[hmtx].form != 0) {
+  if !made {
+    if hmtx >= 0 && tables[hmtx].form != 0 {
       return Err(bad(0, "the hmtx table has a transform, and the glyf table has none"));
     }
     return Ok(Glyphs { glyf: [], size: 0, offsets: [], lows: [], long: false });
   }
-  if (tables[loca].size != 0) {
+  if tables[loca].size != 0 {
     return Err(bad(0, "the loca table with a transform has bytes"));
   }
   return glyphs_of(t, tables[glyf].at, tables[glyf].size, limit);
@@ -1133,7 +1133,7 @@ function woff2_glyphs(t: [u8], tables: Table[], limit: i32): Result[Glyphs, Woff
 // table of the font data `t`. 0 when the font has no such table.
 function wide_of(t: [u8], tables: Table[]): i32 {
   let hhea = table_of(tables, HHEA);
-  if (hhea < 0 || tables[hhea].form != 0 || tables[hhea].size < 36) {
+  if hhea < 0 || tables[hhea].form != 0 || tables[hhea].size < 36 {
     return 0;
   }
   return be16(t, tables[hhea].at + 34);
@@ -1147,13 +1147,13 @@ function made_again(x: Table, tag: u32): bool {
 
 // `out` with the table `x` of the font data `t`.
 function woff2_table(own out: u8[], t: [u8], x: Table, g: Glyphs, wide: i32): Result[u8[], WoffError] {
-  if (made_again(x, GLYF)) {
+  if made_again(x, GLYF) {
     return Ok(copied(out, g.glyf, 0, g.size));
   }
-  if (made_again(x, LOCA)) {
+  if made_again(x, LOCA) {
     return put_loca(out, g, x.full, x.at);
   }
-  if (x.tag == HMTX && x.form == 1) {
+  if x.tag == HMTX && x.form == 1 {
     return put_hmtx(out, t, x.at, x.size, g, wide);
   }
   return Ok(copied(out, t, x.at, x.size));
@@ -1164,11 +1164,11 @@ function woff2_table(own out: u8[], t: [u8], x: Table, g: Glyphs, wide: i32): Re
 function woff2_part(own out: u8[], t: [u8], tables: Table[], slots: i32[], i: i32, g: Glyphs, wide: i32, limit: i32): Result[u8[], WoffError] {
   let from = out.len();
   out = woff2_table(out, t, tables[i], g, wide)?;
-  if (tables[i].tag == HEAD && out.len() - from >= 12) {
+  if tables[i].tag == HEAD && out.len() - from >= 12 {
     out = set32(out, from + 8, 0u32);
   }
   out = recorded(out, slots[i], tables[i].tag, from);
-  if (out.len() > limit) {
+  if out.len() > limit {
     return Err(bad(48, "the font is larger than the limit"));
   }
   return Ok(out);
@@ -1178,42 +1178,42 @@ function woff2_part(own out: u8[], t: [u8], tables: Table[], slots: i32[], i: i3
 // `loca` table with the transform follow those of the `glyf` table.
 function woff2_font(t: [u8], tables: Table[], flavor: u32, limit: i32): Result[u8[], WoffError] {
   let slots = ranks(tables);
-  if (slots.len() == 0) {
+  if slots.len() == 0 {
     return Err(bad(48, "two tables have the same tag"));
   }
   let g = woff2_glyphs(t, tables, limit)?;
   let wide = wide_of(t, tables);
   let out = started(flavor, tables.len());
   for i in 0..tables.len() {
-    if (made_again(tables[i], LOCA)) {
+    if made_again(tables[i], LOCA) {
       continue;
     }
     out = woff2_part(out, t, tables, slots, i, g, wide, limit)?;
-    if (made_again(tables[i], GLYF)) {
+    if made_again(tables[i], GLYF) {
       out = woff2_part(out, t, tables, slots, table_of(tables, LOCA), g, wide, limit)?;
     }
   }
   let head = table_of(tables, HEAD);
-  return finished(out, if (head < 0) { -1 } else { slots[head] });
+  return finished(out, if head < 0 { -1 } else { slots[head] });
 }
 
 function woff2(b: [u8], limit: i32): Result[u8[], WoffError] {
-  if (b.len() < 48 || be32(b, 8) != b.len() as u32) {
+  if b.len() < 48 || be32(b, 8) != b.len() as u32 {
     return Err(bad(8, "the file does not have the length of its header"));
   }
-  if (be32(b, 4) == COLLECTION) {
+  if be32(b, 4) == COLLECTION {
     return Err(bad(4, "the file is a font collection, which the module does not read"));
   }
   let (tables, start) = woff2_tables(b, limit)?;
   let last = tables[tables.len() - 1];
   let total = last.at + last.size;
   let packed = size_at(b, 20)?;
-  if (packed > b.len() - start) {
+  if packed > b.len() - start {
     return Err(bad(20, "the compressed data is not in the file"));
   }
-  match (brotli.decompress(b[start:start + packed], total)) {
+  match brotli.decompress(b[start:start + packed], total) {
     Ok(data) => {
-      if (data.len() != total) {
+      if data.len() != total {
         return Err(bad(start, "the font data does not have the length of the tables"));
       }
       return woff2_font(data, tables, be32(b, 4), limit);
@@ -1243,10 +1243,10 @@ pub function is_woff(bytes: [u8]): bool {
 // `limit` bytes at most.
 pub function decode_with_limit(bytes: [u8], limit: i32): Result[u8[], WoffError] {
   let most = cmp.max(limit, 0);
-  if (bytes.len() >= 4 && be32(bytes, 0) == WOFF) {
+  if bytes.len() >= 4 && be32(bytes, 0) == WOFF {
     return woff(bytes, most);
   }
-  if (bytes.len() >= 4 && be32(bytes, 0) == WOFF2) {
+  if bytes.len() >= 4 && be32(bytes, 0) == WOFF2 {
     return woff2(bytes, most);
   }
   return Err(bad(0, "the file is not a WOFF file"));

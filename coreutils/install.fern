@@ -178,67 +178,67 @@ function scan_new(): Scan {
 }
 
 function apply_option(s: Scan, m: gnu.OptMatch): Scan {
-  if (m.id == opt_backup()) {
-    if (m.has_value) {
+  if m.id == opt_backup() {
+    if m.has_value {
       return Scan { ...s, backups: true, backup_given: true, control_given: true, control_text: m.value };
     }
     return Scan { ...s, backups: true, backup_given: true };
   }
-  if (m.id == opt_backup_short()) {
+  if m.id == opt_backup_short() {
     return Scan { ...s, backups: true, backup_given: true };
   }
-  if (m.id == opt_compare()) {
+  if m.id == opt_compare() {
     return Scan { ...s, compare: true };
   }
-  if (m.id == opt_context()) {
-    if (m.has_value) {
+  if m.id == opt_context() {
+    if m.has_value {
       return Scan { ...s, warn_context: true };
     }
     return s;
   }
-  if (m.id == opt_context_short()) {
+  if m.id == opt_context_short() {
     return s;
   }
-  if (m.id == opt_preserve_context()) {
+  if m.id == opt_preserve_context() {
     return Scan { ...s, warn_preserve_context: true };
   }
-  if (m.id == opt_debug()) {
+  if m.id == opt_debug() {
     return Scan { ...s, debug: true, verbose: true };
   }
-  if (m.id == opt_directory()) {
+  if m.id == opt_directory() {
     return Scan { ...s, directory: true };
   }
-  if (m.id == opt_create_leading()) {
+  if m.id == opt_create_leading() {
     return Scan { ...s, create_leading: true };
   }
-  if (m.id == opt_group()) {
+  if m.id == opt_group() {
     return Scan { ...s, group_spec: m.value, have_group: true };
   }
-  if (m.id == opt_mode()) {
+  if m.id == opt_mode() {
     return Scan { ...s, mode_spec: m.value, have_mode: true };
   }
-  if (m.id == opt_no_target_directory()) {
+  if m.id == opt_no_target_directory() {
     return Scan { ...s, no_target_dir: true };
   }
-  if (m.id == opt_owner()) {
+  if m.id == opt_owner() {
     return Scan { ...s, owner_spec: m.value, have_owner: true };
   }
-  if (m.id == opt_preserve_timestamps()) {
+  if m.id == opt_preserve_timestamps() {
     return Scan { ...s, preserve_timestamps: true };
   }
-  if (m.id == opt_strip()) {
+  if m.id == opt_strip() {
     return Scan { ...s, strip: true };
   }
-  if (m.id == opt_strip_program()) {
+  if m.id == opt_strip_program() {
     return Scan { ...s, strip_program: m.value, warn_strip_program: true };
   }
-  if (m.id == opt_suffix()) {
+  if m.id == opt_suffix() {
     return Scan { ...s, suffix: m.value, suffix_given: true, backups: true };
   }
-  if (m.id == opt_target_directory()) {
+  if m.id == opt_target_directory() {
     return Scan { ...s, target_dir: m.value, have_target_dir: true };
   }
-  if (m.id == opt_verbose()) {
+  if m.id == opt_verbose() {
     return Scan { ...s, verbose: true };
   }
   return s;
@@ -247,10 +247,10 @@ function apply_option(s: Scan, m: gnu.OptMatch): Scan {
 function scan_options(argv: string[]): (Scan, string[]) {
   let s = scan_new();
   let g = gnu.getopt_new(argv, option_table(), "install", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
         s = apply_option(s, m);
       },
@@ -267,7 +267,7 @@ function default_mode(): i32 {
 }
 
 function resolve_mode(spec: string, is_dir: bool): Option[i32] {
-  match (mode.compile(spec)) {
+  match mode.compile(spec) {
     None => {
       return None;
     },
@@ -284,16 +284,16 @@ function lookup_ids(s: Scan): Ids {
   let uid: i64 = -1;
   let gid: i64 = -1;
   let db = owner.db_load();
-  if (s.have_owner) {
+  if s.have_owner {
     let p = owner.parse(db, s.owner_spec);
-    if (!p.ok || !p.spec.has_uname && p.spec.uid < 0) {
+    if !p.ok || !p.spec.has_uname && p.spec.uid < 0 {
       return Ids { uid: 0 - 1, gid: 0 - 1, err: "invalid user " + gnu.quote(s.owner_spec) };
     }
     uid = p.spec.uid;
   }
-  if (s.have_group) {
+  if s.have_group {
     let pg = owner.parse_group_only(db, s.group_spec);
-    if (!pg.ok || pg.spec.gid < 0) {
+    if !pg.ok || pg.spec.gid < 0 {
       return Ids { uid: 0 - 1, gid: 0 - 1, err: "invalid group " + gnu.quote(s.group_spec) };
     }
     gid = pg.spec.gid;
@@ -302,7 +302,7 @@ function lookup_ids(s: Scan): Ids {
 }
 
 function created_directory(s: Scan, path: string, o: io_buffered.BufWriter): io_buffered.BufWriter {
-  if (!s.verbose) {
+  if !s.verbose {
     return o;
   }
   return gnu.put(o, gnu.prog() + ": creating directory " + gnu.quotea(path) + "\n");
@@ -312,17 +312,17 @@ struct DirOut { status: i32, out: io_buffered.BufWriter }
 
 function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool, o: io_buffered.BufWriter): DirOut {
   let w = o;
-  match (lstat(path)) {
+  match lstat(path) {
     Ok(info) => {
-      if (info.is_dir) {
+      if info.is_dir {
         return DirOut { status: 0, out: w };
       }
       let why = "File exists";
       if let Ok(followed) = stat(path) {
-        if (followed.is_dir) {
+        if followed.is_dir {
           return DirOut { status: 0, out: w };
         }
-        if (ancestor) {
+        if ancestor {
           why = "Not a directory";
         }
       }
@@ -332,10 +332,10 @@ function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool
     Err(_) => {}
   }
   let initial = want;
-  if (ids.uid >= 0 || ids.gid >= 0) {
+  if ids.uid >= 0 || ids.gid >= 0 {
     initial = want & 448;
   }
-  match (create_dir(path, initial)) {
+  match create_dir(path, initial) {
     Ok(_) => {},
     Err(e) => {
       w = gnu.error_out(w, "cannot create directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e));
@@ -349,13 +349,13 @@ function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool
 function apply_attributes(path: string, want: i32, ids: Ids, directory: bool, o: io_buffered.BufWriter): DirOut {
   let w = o;
   let mode_error = "cannot change permissions of ";
-  if (ids.uid >= 0 || ids.gid >= 0) {
+  if ids.uid >= 0 || ids.gid >= 0 {
     let owner_error = "cannot change ownership of ";
-    if (directory) {
+    if directory {
       owner_error = "cannot change owner and permissions of ";
       mode_error = owner_error;
     }
-    match (filemode.set_owner(path, ids.uid as i32, ids.gid as i32, true)) {
+    match filemode.set_owner(path, ids.uid as i32, ids.gid as i32, true) {
       Ok(_) => {},
       Err(e) => {
         w = gnu.error_out(w, owner_error + gnu.quotea(path) + ": " + gnu.io_error_text(e));
@@ -363,7 +363,7 @@ function apply_attributes(path: string, want: i32, ids: Ids, directory: bool, o:
       }
     }
   }
-  match (filemode.set(path, want)) {
+  match filemode.set(path, want) {
     Ok(_) => {},
     Err(e2) => {
       w = gnu.error_out(w, mode_error + gnu.quotea(path) + ": " + gnu.io_error_text(e2));
@@ -376,29 +376,29 @@ function apply_attributes(path: string, want: i32, ids: Ids, directory: bool, o:
 function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, leading: bool, o: io_buffered.BufWriter): DirOut {
   let w = o;
   let last = fts.last_component_end(path);
-  if (last < 0) {
+  if last < 0 {
     return DirOut { status: 0, out: w };
   }
   let start = 0;
   let i = 0;
-  while (i <= last) {
-    if (i == last || fts.is_slash(path, i)) {
-      if (!fts.is_traversed(path, start, i)) {
+  while i <= last {
+    if i == last || fts.is_slash(path, i) {
+      if !fts.is_traversed(path, start, i) {
         let want = default_mode();
-        if (i == last) {
+        if i == last {
           want = last_mode;
         }
         let name = slice_unchecked(path, 0, i) + "";
-        if (i == last) {
+        if i == last {
           name = path;
         }
         let component_ids = Ids { uid: 0 - 1, gid: 0 - 1, err: "" };
-        if (i == last) {
+        if i == last {
           component_ids = ids;
         }
         let r = make_one_dir(s, name, want, component_ids, leading || i != last, w);
         w = r.out;
-        if (r.status != 0) {
+        if r.status != 0 {
           return DirOut { status: r.status, out: w };
         }
       }
@@ -411,18 +411,18 @@ function make_path(s: Scan, path: string, last_mode: i32, ids: Ids, leading: boo
 
 function make_leading(s: Scan, dest: string, ids: Ids, o: io_buffered.BufWriter): DirOut {
   let parent = gnu.dir_name(dest);
-  if (parent == "." || parent == "/") {
+  if parent == "." || parent == "/" {
     return DirOut { status: 0, out: o };
   }
   return make_path(s, parent, default_mode(), Ids { uid: 0 - 1, gid: 0 - 1, err: "" }, true, o);
 }
 
 function same_already(src: string, dest: string, want: i32, ids: Ids): bool {
-  match (stat(src)) {
+  match stat(src) {
     Ok(si) => {
-      match (stat(dest)) {
+      match stat(dest) {
         Ok(di) => {
-          if (!same_metadata(si, di, want, ids)) {
+          if !same_metadata(si, di, want, ids) {
             return false;
           }
           return same_bytes(src, dest);
@@ -439,28 +439,28 @@ function same_already(src: string, dest: string, want: i32, ids: Ids): bool {
 }
 
 function same_metadata(si: FileStat, di: FileStat, want: i32, ids: Ids): bool {
-  if (!si.is_file || !di.is_file) {
+  if !si.is_file || !di.is_file {
     return false;
   }
-  if (si.size != di.size) {
+  if si.size != di.size {
     return false;
   }
-  if ((di.mode % 4096) as i32 != want) {
+  if (di.mode % 4096) as i32 != want {
     return false;
   }
-  if (ids.uid >= 0 && di.uid as i64 != ids.uid) {
+  if ids.uid >= 0 && di.uid as i64 != ids.uid {
     return false;
   }
-  if (ids.gid >= 0 && di.gid as i64 != ids.gid) {
+  if ids.gid >= 0 && di.gid as i64 != ids.gid {
     return false;
   }
   return true;
 }
 
 function same_bytes(a: string, b: string): bool {
-  match (open_reader(a)) {
+  match open_reader(a) {
     Ok(ra) => {
-      match (open_reader(b)) {
+      match open_reader(b) {
         Ok(rb) => {
           let same = compare_streams(ra, rb);
           ra.close();
@@ -480,18 +480,18 @@ function same_bytes(a: string, b: string): bool {
 }
 
 function compare_streams(ra: Reader, rb: Reader): bool {
-  while (true) {
-    match (ra.read_chunk_bytes(131072)) {
+  while true {
+    match ra.read_chunk_bytes(131072) {
       Ok(ba) => {
-        match (rb.read_chunk_bytes(131072)) {
+        match rb.read_chunk_bytes(131072) {
           Ok(bb) => {
-            if (ba.len() != bb.len()) {
+            if ba.len() != bb.len() {
               return false;
             }
-            if (ba.len() == 0) {
+            if ba.len() == 0 {
               return true;
             }
-            if (__mismatch_bytes(ba, 0, bb, 0, ba.len()) != ba.len()) {
+            if __mismatch_bytes(ba, 0, bb, 0, ba.len()) != ba.len() {
               return false;
             }
           },
@@ -511,11 +511,11 @@ struct StripOut { status: i32, out: io_buffered.BufWriter }
 
 function run_strip(s: Scan, dest: string, o: io_buffered.BufWriter): StripOut {
   let w = o;
-  if (target_os() != "darwin") {
-    match (spawnable(s.strip_program)) {
+  if target_os() != "darwin" {
+    match spawnable(s.strip_program) {
       Some(why) => {
         let what = "cannot run strip program ";
-        if (s.strip_program == "strip") {
+        if s.strip_program == "strip" {
           what = "cannot run ";
         }
         w = gnu.error_out(w, what + gnu.quotea(s.strip_program) + ": " + why);
@@ -525,16 +525,16 @@ function run_strip(s: Scan, dest: string, o: io_buffered.BufWriter): StripOut {
     }
   }
   let pid = proc_fork();
-  if (pid == 0) {
+  if pid == 0 {
     proc_exec(s.strip_program, [dest]);
     exit(127);
   }
-  if (pid < 0) {
+  if pid < 0 {
     w = gnu.error_out(w, "fork system call failed");
     return StripOut { status: 1, out: w };
   }
   let status = proc_waitpid(pid);
-  if (status == 0) {
+  if status == 0 {
     return StripOut { status: 0, out: w };
   }
   w = gnu.error_out(w, "strip process terminated abnormally");
@@ -542,7 +542,7 @@ function run_strip(s: Scan, dest: string, o: io_buffered.BufWriter): StripOut {
 }
 
 function strip_failed(dest: string, w: io_buffered.BufWriter): StripOut {
-  match (remove_file(dest)) {
+  match remove_file(dest) {
     Ok(_) => {},
     Err(_) => {}
   }
@@ -550,8 +550,8 @@ function strip_failed(dest: string, w: io_buffered.BufWriter): StripOut {
 }
 
 function spawnable(name: string): Option[string] {
-  if (name.contains("/")) {
-    match (executable(name)) {
+  if name.contains("/") {
+    match executable(name) {
       Some(e) => {
         return Some(gnu.io_error_text(e));
       },
@@ -561,7 +561,7 @@ function spawnable(name: string): Option[string] {
     }
   }
   let path = "";
-  match (env("PATH")) {
+  match env("PATH") {
     Some(v) => {
       path = v;
     },
@@ -571,18 +571,18 @@ function spawnable(name: string): Option[string] {
   }
   let why = "No such file or directory";
   let from = 0;
-  while (true) {
+  while true {
     let end = from;
-    while (end < path.len() && path[end] as i32 != 58) {
+    while end < path.len() && path[end] as i32 != 58 {
       end += 1;
     }
     let dir = slice_unchecked(path, from, end) + "";
-    if (dir.len() == 0) {
+    if dir.len() == 0 {
       dir = ".";
     }
-    match (executable(gnu.join_path(dir, name))) {
+    match executable(gnu.join_path(dir, name)) {
       Some(e) => {
-        if (errno.of(e) == errno.EACCES) {
+        if errno.of(e) == errno.EACCES {
           why = gnu.io_error_text(e);
         }
       },
@@ -590,7 +590,7 @@ function spawnable(name: string): Option[string] {
         return None;
       }
     }
-    if (end >= path.len()) {
+    if end >= path.len() {
       break;
     }
     from = end + 1;
@@ -599,7 +599,7 @@ function spawnable(name: string): Option[string] {
 }
 
 function executable(path: string): Option[IoError] {
-  match (filemode.check_access(path, 1)) {
+  match filemode.check_access(path, 1) {
     Ok(_) => {
       return None;
     },
@@ -613,7 +613,7 @@ struct FileOut { status: i32, out: io_buffered.BufWriter, unclonable: i64[], cre
 
 function engine_cfg(s: Scan): copy.Cfg {
   let attrs = copy.attrs_none();
-  if (s.preserve_timestamps) {
+  if s.preserve_timestamps {
     attrs = copy.Attrs { ...attrs, timestamps: true };
   }
   return copy.Cfg { ...copy.cfg_new(), attrs: attrs, recursive: false, deref: copy.deref_always(), forced_mode: 384, backups: s.backups, control: s.control, suffix: s.suffix, verbose: s.verbose, debug: s.debug, remove_destination: true };
@@ -621,9 +621,9 @@ function engine_cfg(s: Scan): copy.Cfg {
 
 function install_file(s: Scan, src: string, dest: string, want: i32, ids: Ids, own o: io_buffered.BufWriter, unclonable: i64[], created: copy.Entries): FileOut {
   let w = o;
-  match (stat(src)) {
+  match stat(src) {
     Ok(info) => {
-      if (info.is_dir) {
+      if info.is_dir {
         w = gnu.error_out(w, "omitting directory " + gnu.quotea(src));
         return FileOut { status: 1, out: w, unclonable: unclonable, created: created };
       }
@@ -633,22 +633,22 @@ function install_file(s: Scan, src: string, dest: string, want: i32, ids: Ids, o
       return FileOut { status: 1, out: w, unclonable: unclonable, created: created };
     }
   }
-  if (s.compare && same_already(src, dest, want, ids)) {
+  if s.compare && same_already(src, dest, want, ids) {
     return FileOut { status: 0, out: w, unclonable: unclonable, created: created };
   }
   let prior = copy.State { ...copy.state_new(w), created: created };
-  if (!s.debug) {
+  if !s.debug {
     prior = copy.State { ...prior, unclonable: unclonable };
   }
   let cst = copy.copy_one(engine_cfg(s), prior, src, dest, true);
   w = cst.out;
-  if (cst.status != 0) {
+  if cst.status != 0 {
     return FileOut { status: cst.status, out: w, unclonable: cst.unclonable, created: cst.created };
   }
-  if (s.strip) {
+  if s.strip {
     let rs = run_strip(s, dest, w);
     w = rs.out;
-    if (rs.status != 0) {
+    if rs.status != 0 {
       return FileOut { status: rs.status, out: w, unclonable: cst.unclonable, created: cst.created };
     }
   }
@@ -658,13 +658,13 @@ function install_file(s: Scan, src: string, dest: string, want: i32, ids: Ids, o
 
 function from_environment(s0: Scan): Scan {
   let s = s0;
-  if (!s.backups) {
+  if !s.backups {
     return s;
   }
-  if (!s.suffix_given) {
-    match (env("SIMPLE_BACKUP_SUFFIX")) {
+  if !s.suffix_given {
+    match env("SIMPLE_BACKUP_SUFFIX") {
       Some(v) => {
-        if (gnu.usable_suffix(v)) {
+        if gnu.usable_suffix(v) {
           s = Scan { ...s, suffix: v };
         }
       },
@@ -672,21 +672,21 @@ function from_environment(s0: Scan): Scan {
     }
   }
   let control = gnu.backup_existing();
-  if (s.control_given) {
-    if (s.control_text.len() > 0) {
+  if s.control_given {
+    if s.control_text.len() > 0 {
       control = gnu.argmatch_valued(s.control_text, gnu.backup_names(), gnu.backup_values(), "backup type");
     }
   } else {
-    match (env("VERSION_CONTROL")) {
+    match env("VERSION_CONTROL") {
       Some(v) => {
-        if (v.len() > 0) {
+        if v.len() > 0 {
           control = gnu.argmatch_valued(v, gnu.backup_names(), gnu.backup_values(), "$VERSION_CONTROL");
         }
       },
       None => {}
     }
   }
-  if (control == gnu.backup_none()) {
+  if control == gnu.backup_none() {
     return Scan { ...s, backups: false, control: control };
   }
   return Scan { ...s, control: control };
@@ -702,33 +702,33 @@ pub function main(): i32 {
   let s = scanned.0;
   let operands = scanned.1;
   s = from_environment(s);
-  if (s.warn_context) {
+  if s.warn_context {
     gnu.error("warning: ignoring --context; it requires an SELinux-enabled kernel");
   }
-  if (s.warn_preserve_context) {
+  if s.warn_preserve_context {
     gnu.error("WARNING: ignoring --preserve-context; this kernel is not SELinux-enabled");
   }
-  if (s.warn_strip_program && !s.strip) {
+  if s.warn_strip_program && !s.strip {
     gnu.error("WARNING: ignoring --strip-program option as -s option was not specified");
   }
-  if (s.have_target_dir && s.no_target_dir) {
+  if s.have_target_dir && s.no_target_dir {
     gnu.error("cannot combine --target-directory (-t) and --no-target-directory (-T)");
     return 1;
   }
 
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing file operand", 1);
   }
   let ids = lookup_ids(s);
-  if (ids.err.len() > 0) {
+  if ids.err.len() > 0 {
     gnu.error(ids.err);
     return 1;
   }
 
-  if (s.directory) {
+  if s.directory {
     let dir_mode = default_mode();
-    if (s.have_mode) {
-      match (resolve_mode(s.mode_spec, true)) {
+    if s.have_mode {
+      match resolve_mode(s.mode_spec, true) {
         None => {
           gnu.error("invalid mode " + gnu.quote(s.mode_spec));
           return 1;
@@ -741,10 +741,10 @@ pub function main(): i32 {
     let w = gnu.out_new();
     let status = 0;
     let i = 0;
-    while (i < operands.len()) {
+    while i < operands.len() {
       let r = make_path(s, operands[i], dir_mode, ids, false, w);
       w = r.out;
-      if (r.status != 0) {
+      if r.status != 0 {
         status = 1;
       }
       i += 1;
@@ -753,8 +753,8 @@ pub function main(): i32 {
   }
 
   let file_mode = default_mode();
-  if (s.have_mode) {
-    match (resolve_mode(s.mode_spec, false)) {
+  if s.have_mode {
+    match resolve_mode(s.mode_spec, false) {
       None => {
         gnu.error("invalid mode " + gnu.quote(s.mode_spec));
         return 1;
@@ -770,18 +770,18 @@ pub function main(): i32 {
   let unclonable: i64[] = [];
   let created = copy.entries_new();
 
-  if (s.have_target_dir) {
-    let missing = match (stat(s.target_dir)) { Ok(_) => false, Err(e) => errno.of(e) == errno.ENOENT };
-    if (s.create_leading && missing) {
+  if s.have_target_dir {
+    let missing = match stat(s.target_dir) { Ok(_) => false, Err(e) => errno.of(e) == errno.ENOENT };
+    if s.create_leading && missing {
       let lead = make_path(s, s.target_dir, default_mode(), ids, false, out);
       out = lead.out;
-      if (lead.status != 0) {
+      if lead.status != 0 {
         return finish(1, out);
       }
     }
-    match (stat(s.target_dir)) {
+    match stat(s.target_dir) {
       Ok(info) => {
-        if (!info.is_dir) {
+        if !info.is_dir {
           gnu.error("failed to access " + gnu.quotea(s.target_dir) + ": Not a directory");
           return finish(1, out);
         }
@@ -792,13 +792,13 @@ pub function main(): i32 {
       }
     }
     let j = 0;
-    while (j < operands.len()) {
+    while j < operands.len() {
       let into = gnu.join_path(s.target_dir, gnu.base_name(operands[j]));
       let fr = install_file(s, operands[j], into, file_mode, ids, out, unclonable, created);
       out = fr.out;
       unclonable = fr.unclonable;
       created = fr.created;
-      if (fr.status != 0) {
+      if fr.status != 0 {
         status = 1;
       }
       j += 1;
@@ -806,17 +806,17 @@ pub function main(): i32 {
     return finish(status, out);
   }
 
-  if (operands.len() < 2) {
+  if operands.len() < 2 {
     gnu.die_usage("missing destination file operand after " + gnu.quotea(operands[0]), 1);
   }
-  if (s.no_target_dir) {
-    if (operands.len() > 2) {
+  if s.no_target_dir {
+    if operands.len() > 2 {
       gnu.die_usage("extra operand " + gnu.quotea(operands[2]), 1);
     }
-    if (s.create_leading) {
+    if s.create_leading {
       let lead2 = make_leading(s, operands[1], ids, out);
       out = lead2.out;
-      if (lead2.status != 0) {
+      if lead2.status != 0 {
         return finish(1, out);
       }
     }
@@ -826,31 +826,31 @@ pub function main(): i32 {
 
   let last = operands[operands.len() - 1];
   let target = stat(last);
-  let into_dir = match (target) { Ok(info) => info.is_dir, Err(_) => false };
-  if (operands.len() == 2 && !into_dir) {
-    if (s.create_leading) {
+  let into_dir = match target { Ok(info) => info.is_dir, Err(_) => false };
+  if operands.len() == 2 && !into_dir {
+    if s.create_leading {
       let lead3 = make_leading(s, last, ids, out);
       out = lead3.out;
-      if (lead3.status != 0) {
+      if lead3.status != 0 {
         return finish(1, out);
       }
     }
     let two = install_file(s, operands[0], last, file_mode, ids, out, unclonable, created);
     return finish(two.status, two.out);
   }
-  if (!into_dir) {
-    let why = match (target) { Ok(_) => "Not a directory", Err(e) => gnu.io_error_text(e) };
+  if !into_dir {
+    let why = match target { Ok(_) => "Not a directory", Err(e) => gnu.io_error_text(e) };
     gnu.error("target " + gnu.quotea(last) + ": " + why);
     return finish(1, out);
   }
   let k = 0;
-  while (k < operands.len() - 1) {
+  while k < operands.len() - 1 {
     let dst = gnu.join_path(last, gnu.base_name(operands[k]));
     let fr2 = install_file(s, operands[k], dst, file_mode, ids, out, unclonable, created);
     out = fr2.out;
     unclonable = fr2.unclonable;
     created = fr2.created;
-    if (fr2.status != 0) {
+    if fr2.status != 0 {
       status = 1;
     }
     k += 1;

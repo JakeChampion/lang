@@ -85,7 +85,7 @@ const LOG2_FRAC: i32[] = [0, 8, 13, 16, 19, 21, 23, 24, 26, 27, 28, 29, 30, 31, 
 
 // The number of pulses of the pseudo-pulse count `i`.
 pub function get_pulses(i: i32): i32 {
-  if (i < 8) {
+  if i < 8 {
     return i;
   }
   return 8 + (i & 7) << (i >> 3) - 1;
@@ -104,17 +104,17 @@ pub function bits2pulses(band: i32, lm: i32, bits: i32): i32 {
   let want = bits - 1;
   for i in 0..LOG_MAX_PSEUDO {
     let mid = lo + hi + 1 >> 1;
-    if (modes.CACHE_BITS[at + mid] >= want) {
+    if modes.CACHE_BITS[at + mid] >= want {
       hi = mid;
     } else {
       lo = mid;
     }
   }
   let below = -1;
-  if (lo > 0) {
+  if lo > 0 {
     below = modes.CACHE_BITS[at + lo];
   }
-  if (want - below <= modes.CACHE_BITS[at + hi] - want) {
+  if want - below <= modes.CACHE_BITS[at + hi] - want {
     return lo;
   }
   return hi;
@@ -122,7 +122,7 @@ pub function bits2pulses(band: i32, lm: i32, bits: i32): i32 {
 
 // The bits of `band` with the pseudo-pulse count `pulses`.
 pub function pulses2bits(band: i32, lm: i32, pulses: i32): i32 {
-  if (pulses == 0) {
+  if pulses == 0 {
     return 0;
   }
   return modes.CACHE_BITS[cache_at(band, lm) + pulses] + 1;
@@ -152,14 +152,14 @@ function zeros(n: i32): i32[] {
 }
 
 function min(a: i32, b: i32): i32 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
 }
 
 function max(a: i32, b: i32): i32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -179,13 +179,13 @@ function interp_sum(r: Request, p: Plan, step: i32): i32 {
   let psum = 0;
   let done = false;
   let j = r.end;
-  while (j > r.start) {
+  while j > r.start {
     j -= 1;
     let tmp = p.bits1[j] + (step * p.bits2[j] >> ALLOC_STEPS);
-    if (tmp >= p.thresh[j] || done) {
+    if tmp >= p.thresh[j] || done {
       done = true;
       psum += min(tmp, r.cap[j]);
-    } else if (tmp >= floor) {
+    } else if tmp >= floor {
       psum += floor;
     }
   }
@@ -196,7 +196,7 @@ function trim_offsets(r: Request): i32[] {
   let out = zeros(modes.BANDS);
   for j in r.start..r.end {
     let t = r.channels * width(j) * (r.alloc_trim - 5 - r.lm) * (r.end - j - 1) * (1 << r.lm + BITRES) >> 6;
-    if (width(j) << r.lm == 1) {
+    if width(j) << r.lm == 1 {
       t -= r.channels << BITRES;
     }
     out = out.with(j, t);
@@ -210,19 +210,19 @@ struct Reserve { total: i32, skip_rsv: i32, intensity_rsv: i32, dual_stereo_rsv:
 function reserve(r: Request): Reserve {
   let total = max(r.total, 0);
   let skip_rsv = 0;
-  if (total >= 1 << BITRES) {
+  if total >= 1 << BITRES {
     skip_rsv = 1 << BITRES;
   }
   total -= skip_rsv;
   let intensity_rsv = 0;
   let dual_stereo_rsv = 0;
-  if (r.channels == 2) {
+  if r.channels == 2 {
     intensity_rsv = LOG2_FRAC[r.end - r.start];
-    if (intensity_rsv > total) {
+    if intensity_rsv > total {
       intensity_rsv = 0;
     } else {
       total -= intensity_rsv;
-      if (total >= 1 << BITRES) {
+      if total >= 1 << BITRES {
         dual_stereo_rsv = 1 << BITRES;
       }
       total -= dual_stereo_rsv;
@@ -243,7 +243,7 @@ function thresholds(r: Request): i32[] {
 // The bits of row `row` for band `j`, with the trim.
 function row_trimmed(r: Request, row: i32, j: i32, trim: i32): i32 {
   let b = row_bits(r, row, j);
-  if (b > 0) {
+  if b > 0 {
     b = max(0, b + trim);
   }
   return b;
@@ -254,13 +254,13 @@ function row_sum(r: Request, row: i32, thresh: [i32], trim: [i32]): i32 {
   let done = false;
   let psum = 0;
   let j = r.end;
-  while (j > r.start) {
+  while j > r.start {
     j -= 1;
     let b = row_trimmed(r, row, j, trim[j]) + r.offsets[j];
-    if (b >= thresh[j] || done) {
+    if b >= thresh[j] || done {
       done = true;
       psum += min(b, r.cap[j]);
-    } else if (b >= r.channels << BITRES) {
+    } else if b >= r.channels << BITRES {
       psum += r.channels << BITRES;
     }
   }
@@ -271,9 +271,9 @@ function row_sum(r: Request, row: i32, thresh: [i32], trim: [i32]): i32 {
 function first_row_over(r: Request, total: i32, thresh: [i32], trim: [i32]): i32 {
   let lo = 1;
   let hi = modes.ALLOC_VECTORS - 1;
-  while (lo <= hi) {
+  while lo <= hi {
     let mid = lo + hi >> 1;
-    if (row_sum(r, mid, thresh, trim) > total) {
+    if row_sum(r, mid, thresh, trim) > total {
       hi = mid - 1;
     } else {
       lo = mid + 1;
@@ -296,16 +296,16 @@ function plan(r: Request): Plan {
   for j in r.start..r.end {
     let b1 = row_trimmed(r, lo, j, trim[j]);
     let b2 = r.cap[j];
-    if (hi < modes.ALLOC_VECTORS) {
+    if hi < modes.ALLOC_VECTORS {
       b2 = row_trimmed(r, hi, j, trim[j]);
-    } else if (b2 > 0) {
+    } else if b2 > 0 {
       b2 = max(0, b2 + trim[j]);
     }
-    if (lo > 0) {
+    if lo > 0 {
       b1 += r.offsets[j];
     }
     b2 += r.offsets[j];
-    if (r.offsets[j] > 0) {
+    if r.offsets[j] > 0 {
       skip_start = j;
     }
     bits1 = bits1.with(j, b1);
@@ -320,7 +320,7 @@ function interp_step(r: Request, p: Plan): i32 {
   let hi = 1 << ALLOC_STEPS;
   for i in 0..ALLOC_STEPS {
     let mid = lo + hi >> 1;
-    if (interp_sum(r, p, mid) > p.total) {
+    if interp_sum(r, p, mid) > p.total {
       hi = mid;
     } else {
       lo = mid;
@@ -335,9 +335,9 @@ struct Skip { c: range.Coder, coded: i32, bits: i32[], psum: i32, total: i32, in
 // some hysteresis keeps a band from going in and out of the coded set.
 function keep_band(r: Request, coded: i32, j: i32, band_bits: i32, band_width: i32): bool {
   let depth = 0;
-  if (coded > 17) {
+  if coded > 17 {
     depth = 9;
-    if (j < r.prev) {
+    if j < r.prev {
       depth = 7;
     }
   }
@@ -352,9 +352,9 @@ function skip_bands(own c: range.Coder, r: Request, p: Plan, own bits: i32[], ps
   let total = p.total;
   let intensity_rsv = p.intensity_rsv;
   let coded = r.end;
-  while (true) {
+  while true {
     let j = coded - 1;
-    if (j <= p.skip_start) {
+    if j <= p.skip_start {
       total += p.skip_rsv;
       break;
     }
@@ -365,22 +365,22 @@ function skip_bands(own c: range.Coder, r: Request, p: Plan, own bits: i32[], ps
     let rem = max(left - (modes.EBANDS[j] - modes.EBANDS[r.start]), 0);
     let band_width = modes.EBANDS[coded] - modes.EBANDS[j];
     let band_bits = bits[j] + percoeff * band_width + rem;
-    if (band_bits >= max(p.thresh[j], floor + (1 << BITRES))) {
+    if band_bits >= max(p.thresh[j], floor + (1 << BITRES)) {
       let keep = c.encoding() && keep_band(r, coded, j, band_bits, band_width);
       let (c1, stop) = c.bit(keep, 1);
       c = c1;
-      if (stop) {
+      if stop {
         break;
       }
       psum += 1 << BITRES;
       band_bits -= 1 << BITRES;
     }
     psum -= bits[j] + intensity_rsv;
-    if (intensity_rsv > 0) {
+    if intensity_rsv > 0 {
       intensity_rsv = LOG2_FRAC[j - r.start];
     }
     psum += intensity_rsv;
-    if (band_bits >= floor) {
+    if band_bits >= floor {
       psum += floor;
       bits = bits.with(j, floor);
     } else {
@@ -400,26 +400,26 @@ struct FineSplit { ebits: i32, priority: i32 }
 function fine_split(r: Request, j: i32, n: i32, b: i32, intensity: i32, dual_stereo: bool): FineSplit {
   let c = r.channels;
   let den = c * n;
-  if (c == 2 && n > 2 && !dual_stereo && j < intensity) {
+  if c == 2 && n > 2 && !dual_stereo && j < intensity {
     den += 1;
   }
   let nclogn = den * (modes.LOGN[j] + (r.lm << BITRES));
   let offset = (nclogn >> 1) - den * FINE_OFFSET;
-  if (n == 2) {
+  if n == 2 {
     offset += den << BITRES >> 2;
   }
-  if (b + offset < den * 2 << BITRES) {
+  if b + offset < den * 2 << BITRES {
     offset += nclogn >> 2;
-  } else if (b + offset < den * 3 << BITRES) {
+  } else if b + offset < den * 3 << BITRES {
     offset += nclogn >> 3;
   }
   let eb = max(0, b + offset + (den << BITRES - 1)) / den >> BITRES;
-  if (c * eb > b >> BITRES) {
+  if c * eb > b >> BITRES {
     eb = b >> c - 1 >> BITRES;
   }
   eb = min(eb, MAX_FINE_BITS);
   let fp = 0;
-  if (eb * (den << BITRES) >= b + offset) {
+  if eb * (den << BITRES) >= b + offset {
     fp = 1;
   }
   return FineSplit { ebits: eb, priority: fp };
@@ -431,7 +431,7 @@ function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, du
   let ebits = zeros(modes.BANDS);
   let fine = zeros(modes.BANDS);
   let stereo = 0;
-  if (r.channels > 1) {
+  if r.channels > 1 {
     stereo = 1;
   }
   let c = r.channels;
@@ -442,7 +442,7 @@ function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, du
     let excess = 0;
     let eb = 0;
     let fp = 0;
-    if (n > 1) {
+    if n > 1 {
       excess = max(bit - r.cap[j], 0);
       let b = bit - excess;
       let fs = fine_split(r, j, n, b, intensity, dual_stereo);
@@ -454,12 +454,12 @@ function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, du
       bits = bits.with(j, bit - excess);
       fp = 1;
     }
-    if (excess > 0) {
+    if excess > 0 {
       let extra_fine = min(excess >> stereo + BITRES, MAX_FINE_BITS - eb);
       eb += extra_fine;
       let extra_bits = extra_fine * c << BITRES;
       fp = 0;
-      if (extra_bits >= excess - balance) {
+      if extra_bits >= excess - balance {
         fp = 1;
       }
       excess -= extra_bits;
@@ -472,7 +472,7 @@ function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, du
     let eb = bits[j] >> stereo >> BITRES;
     ebits = ebits.with(j, eb);
     bits = bits.with(j, 0);
-    if (eb < 1) {
+    if eb < 1 {
       fine = fine.with(j, 1);
     }
   }
@@ -486,9 +486,9 @@ struct Stereo { c: range.Coder, intensity: i32, dual_stereo: bool, total: i32 }
 function stereo_params(own c: range.Coder, r: Request, p: Plan, coded: i32, intensity_rsv: i32, total0: i32): Stereo {
   let total = total0;
   let intensity = 0;
-  if (intensity_rsv > 0) {
+  if intensity_rsv > 0 {
     let want: u32 = 0u32;
-    if (c.encoding()) {
+    if c.encoding() {
       want = (min(r.intensity, coded) - r.start) as u32;
     }
     let (c3, v) = c.uint_of(want, (coded + 1 - r.start) as u32);
@@ -496,12 +496,12 @@ function stereo_params(own c: range.Coder, r: Request, p: Plan, coded: i32, inte
     intensity = r.start + v as i32;
   }
   let dual_stereo_rsv = p.dual_stereo_rsv;
-  if (intensity <= r.start) {
+  if intensity <= r.start {
     total += dual_stereo_rsv;
     dual_stereo_rsv = 0;
   }
   let dual_stereo = false;
-  if (dual_stereo_rsv > 0) {
+  if dual_stereo_rsv > 0 {
     let (c4, b) = c.bit(r.dual_stereo, 1);
     c = c4;
     dual_stereo = b;
@@ -518,11 +518,11 @@ pub function compute_allocation(own c: range.Coder, r: Request): (range.Coder, A
   let psum = 0;
   let done = false;
   let j = r.end;
-  while (j > r.start) {
+  while j > r.start {
     j -= 1;
     let tmp = p.bits1[j] + (step * p.bits2[j] >> ALLOC_STEPS);
-    if (tmp < p.thresh[j] && !done) {
-      if (tmp >= floor) {
+    if tmp < p.thresh[j] && !done {
+      if tmp >= floor {
         tmp = floor;
       } else {
         tmp = 0;

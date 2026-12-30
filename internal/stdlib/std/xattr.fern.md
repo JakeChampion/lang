@@ -27,11 +27,11 @@ A parameter `follow` selects the file that a symbolic link names. With `false`, 
 <<read a value>>=
 // The value as text. A value that is not UTF-8 gives `InvalidUtf8`.
 pub function get(path: string, name: string, follow: bool): Result[string, IoError] {
-  return if (follow) { getxattr(path, name) } else { lgetxattr(path, name) };
+  return if follow { getxattr(path, name) } else { lgetxattr(path, name) };
 }
 
 pub function get_bytes(path: string, name: string, follow: bool): Result[u8[], IoError] {
-  return if (follow) { getxattr_bytes(path, name) } else { lgetxattr_bytes(path, name) };
+  return if follow { getxattr_bytes(path, name) } else { lgetxattr_bytes(path, name) };
 }
 ```
 
@@ -41,10 +41,10 @@ pub function get_bytes(path: string, name: string, follow: bool): Result[u8[], I
 <<write a value>>=
 // Creates the attribute, or replaces its value.
 pub function set(path: string, name: string, value: string, follow: bool): Result[(), IoError] {
-  return if (follow) { setxattr(path, name, value) } else { lsetxattr(path, name, value) };
+  return if follow { setxattr(path, name, value) } else { lsetxattr(path, name, value) };
 }
 
 pub function set_bytes(path: string, name: string, value: u8[], follow: bool): Result[(), IoError] {
-  return if (follow) { setxattr_bytes(path, name, value) } else { lsetxattr_bytes(path, name, value) };
+  return if follow { setxattr_bytes(path, name, value) } else { lsetxattr_bytes(path, name, value) };
 }
 ```

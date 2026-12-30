@@ -8,7 +8,7 @@ function text(b: u8[]): string {
 
 // The output, the error and the status of a run, or the error of a start.
 function ran(program: string, args: string[], input: string): string {
-  return match (process.run(program, args, input)) {
+  return match process.run(program, args, input) {
     Ok(out) => text(out.stdout) + "|" + text(out.stderr) + "|" + out.status.to_string(),
     Err(NotFound(_)) => "not found",
     Err(PermissionDenied(_)) => "denied",
@@ -35,7 +35,7 @@ function test_input_and_large_output(): test.TestOutcome {
   let path = dir + "/input.txt";
   let _ = write_file(path, "one\ntwo\n");
   let small = ran("sh", ["-c", "cat; echo end"], path);
-  let big = match (process.run("sh", ["-c", "i=0; while [ $i -lt 20000 ]; do echo line $i; echo noise $i >&2; i=$((i+1)); done"], "")) {
+  let big = match process.run("sh", ["-c", "i=0; while [ $i -lt 20000 ]; do echo line $i; echo noise $i >&2; i=$((i+1)); done"], "") {
     Ok(out) => out.stdout.len().to_string() + " " + out.stderr.len().to_string(),
     Err(_) => "error",
   };
@@ -86,11 +86,11 @@ function test_reader_lifetime(): test.TestOutcome {
 // The bytes that a child writes, up to `n` of them or the end of its pipe.
 function read_reply(c: process.Child, n: i32): string {
   let got: u8[] = [];
-  while (got.len() < n) {
+  while got.len() < n {
     let Ok(chunk) = c.stdout.read_chunk_bytes(n - got.len()) else {
       break;
     };
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     got = got.concat(chunk);
@@ -119,7 +119,7 @@ function test_spawn_errors_and_descriptors(): test.TestOutcome {
   };
   let available = probe.fd;
   probe.close();
-  let missing = match (process.spawn("no-such-program-of-the-test", [])) {
+  let missing = match process.spawn("no-such-program-of-the-test", []) {
     Ok(_) => "started",
     Err(NotFound(_)) => "not found",
     Err(_) => "other",
@@ -191,7 +191,7 @@ function test_short_read(): test.TestOutcome {
       };
       let more = bytes.append(33u8);
       let back = unsafe { string_from_bytes_unchecked(bytes) };
-      if (back != sent || back + "!" != sent + "!" || more.len() != got + 1 || more[got] != 33u8 || more[got - 1] != sent[got - 1]) {
+      if back != sent || back + "!" != sent + "!" || more.len() != got + 1 || more[got] != 33u8 || more[got - 1] != sent[got - 1] {
         wrong = "asked for " + asked.to_string() + " and got " + got.to_string();
       }
     }

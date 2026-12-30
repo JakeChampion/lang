@@ -103,7 +103,7 @@ impl cmp.Display for CompileError {}
 pub enum MatchError { MatchLimit, RecurseLoop, DepthLimit, HeapLimit }
 
 pub function (e: MatchError) to_string(): string {
-  let text = match (e) {
+  let text = match e {
     MatchLimit => "match limit exceeded",
     RecurseLoop => "nested recursion at the same subject position",
     DepthLimit => "matching depth limit exceeded",
@@ -174,7 +174,7 @@ pub function (re: Pcre) group_count(): i32 {
 // The number of the group of a name, or -1.
 pub function (re: Pcre) group_index(name: string): i32 {
   for k in 0..re.names.len() {
-    if (re.names[k] == name) {
+    if re.names[k] == name {
       return re.name_groups[k];
     }
   }
@@ -386,7 +386,7 @@ struct PParse { node: PNode, pos: i32, f: i32 }
 
 // Records an error, unless an earlier one is there.
 function __pc_fail(cx: PCtx, at: i32, code: i32): () {
-  if (cx.err.get().is_none()) {
+  if cx.err.get().is_none() {
     cx.err.set(Some(CompileError { offset: at, code: code, message: __pc_message(code) }));
   }
 }
@@ -398,7 +398,7 @@ function __pc_failed(cx: PCtx): bool {
 // One arm for each name.
 // fern-lint: allow cyclomatic-complexity
 function __pc_message(code: i32): string {
-  return match (code) {
+  return match code {
     101 => "\\ at end of pattern",
     102 => "\\c at end of pattern",
     103 => "unrecognized character follows \\",
@@ -461,7 +461,7 @@ function __pc_message(code: i32): string {
 
 pub function compile(pattern: string, o: Options): Result[Pcre, CompileError] {
   let s = __pc_start_options(pattern, o);
-  if (s.err >= 0) {
+  if s.err >= 0 {
     return Err(CompileError { offset: s.err, code: 160, message: __pc_message(160) });
   }
   let none: string[] = [];
@@ -474,12 +474,12 @@ pub function compile(pattern: string, o: Options): Result[Pcre, CompileError] {
     bodies: cell_new(bodies), glen: cell_new(gs), open: cell_new(gs), looks: cell_new(0), marks: cell_new(none), crlf_lit: cell_new(false),
     accept: cell_new(false),
   };
-  let f = (if (o.caseless) { F_I } else { 0 }) | (if (o.multiline) { F_M } else { 0 }) | (if (o.dotall) { F_S } else { 0 }) | (if (o.extended) { F_X } else { 0 });
+  let f = (if o.caseless { F_I } else { 0 }) | (if o.multiline { F_M } else { 0 }) | (if o.dotall { F_S } else { 0 }) | (if o.extended { F_X } else { 0 });
   let r = __pc_alt(cx, s.at, f, 0);
-  if (!__pc_failed(cx) && r.pos < pattern.len()) {
+  if !__pc_failed(cx) && r.pos < pattern.len() {
     __pc_fail(cx, r.pos, 122);
   }
-  if (!__pc_failed(cx)) {
+  if !__pc_failed(cx) {
     cx.glen.set(__pc_group_lengths(cx));
     __pc_check(cx, r.node, false);
   }
@@ -518,44 +518,44 @@ const START_NAMES: string[] = [
 // One arm for each option.
 // fern-lint: allow cyclomatic-complexity
 function __pc_start_options(p: string, o: Options): PStart {
-  let nl = if (o.crlf) { NL_ANYCRLF } else { NL_LF };
+  let nl = if o.crlf { NL_ANYCRLF } else { NL_LF };
   let s = PStart {
     at: 0, err: -1, utf: o.utf, ucp: o.utf, nl: nl, bsr_crlf: false, notempty: 0, no_start: false, limit: o.match_limit, depth: -1,
     heap: -1,
   };
-  while (s.at + 1 < p.len() && p[s.at] == 40u8 && p[s.at + 1] == 42u8) {
+  while s.at + 1 < p.len() && p[s.at] == 40u8 && p[s.at + 1] == 42u8 {
     let k = 0;
-    while (k < START_NAMES.len() && !__pc_at(p, s.at + 2, START_NAMES[k])) {
+    while k < START_NAMES.len() && !__pc_at(p, s.at + 2, START_NAMES[k]) {
       k += 1;
     }
-    if (k == START_NAMES.len()) {
+    if k == START_NAMES.len() {
       return s;
     }
     let at = s.at + 2 + START_NAMES[k].len();
     let n = 0;
-    if (k >= 9 && k <= 12) {
-      if (at >= p.len() || p[at] < 48u8 || p[at] > 57u8) {
+    if k >= 9 && k <= 12 {
+      if at >= p.len() || p[at] < 48u8 || p[at] > 57u8 {
         return PStart { ...s, err: at };
       }
       let big = 0i64;
-      while (at < p.len() && p[at] >= 48u8 && p[at] <= 57u8 && big <= 429496728i64) {
+      while at < p.len() && p[at] >= 48u8 && p[at] <= 57u8 && big <= 429496728i64 {
         big = big * 10i64 + (p[at] as i64 - 48i64);
         at += 1;
       }
-      if (at >= p.len() || p[at] != 41u8) {
+      if at >= p.len() || p[at] != 41u8 {
         return PStart { ...s, err: at + 1 };
       }
       at += 1;
-      n = if (big > 2147483647i64) { 2147483647 } else { big as i32 };
+      n = if big > 2147483647i64 { 2147483647 } else { big as i32 };
     }
-    s = match (k) {
+    s = match k {
       0 | 1 => PStart { ...s, at: at, utf: true },
       2 => PStart { ...s, at: at, ucp: true },
       3 => PStart { ...s, at: at, notempty: 1 },
-      4 => PStart { ...s, at: at, notempty: if (s.notempty == 1) { 1 } else { 2 } },
+      4 => PStart { ...s, at: at, notempty: if s.notempty == 1 { 1 } else { 2 } },
       8 => PStart { ...s, at: at, no_start: true },
       9 => PStart { ...s, at: at, heap: n },
-      10 => PStart { ...s, at: at, limit: if (n < s.limit) { n } else { s.limit } },
+      10 => PStart { ...s, at: at, limit: if n < s.limit { n } else { s.limit } },
       11 | 12 => PStart { ...s, at: at, depth: n },
       13 => PStart { ...s, at: at, nl: NL_CR },
       14 => PStart { ...s, at: at, nl: NL_LF },
@@ -573,11 +573,11 @@ function __pc_start_options(p: string, o: Options): PStart {
 
 // Whether `word` is in `p` at `at`.
 function __pc_at(p: string, at: i32, word: string): bool {
-  if (at + word.len() > p.len()) {
+  if at + word.len() > p.len() {
     return false;
   }
   for k in 0..word.len() {
-    if (p[at + k] != word[k]) {
+    if p[at + k] != word[k] {
       return false;
     }
   }
@@ -587,8 +587,8 @@ function __pc_at(p: string, at: i32, word: string): bool {
 // Whether `word` is in `p`.
 function __pc_has(p: string, word: string): bool {
   let at = __memchr(p, word[0] as i32, 0);
-  while (at >= 0) {
-    if (__pc_at(p, at, word)) {
+  while at >= 0 {
+    if __pc_at(p, at, word) {
       return true;
     }
     at = __memchr(p, word[0] as i32, at + 1);
@@ -604,19 +604,19 @@ function __pc_count_groups(p: string): i32 {
   let n = 0;
   let i = 0;
   let in_class = false;
-  while (i < p.len()) {
+  while i < p.len() {
     let c = p[i] as i32;
-    if (c == 92) {
+    if c == 92 {
       i += 2;
       continue;
     }
-    if (in_class) {
+    if in_class {
       in_class = c != 93;
-    } else if (c == 91) {
+    } else if c == 91 {
       in_class = true;
-    } else if (c == 40 && (i + 1 >= p.len() || p[i + 1] != 63u8 && p[i + 1] != 42u8) && !(i >= 2 && p[i - 1] == 63u8 && p[i - 2] == 40u8)) {
+    } else if c == 40 && (i + 1 >= p.len() || p[i + 1] != 63u8 && p[i + 1] != 42u8) && !(i >= 2 && p[i - 1] == 63u8 && p[i - 2] == 40u8) {
       n += 1;
-    } else if (c == 40 && i + 2 < p.len() && p[i + 1] == 63u8 && (p[i + 2] == 60u8 && i + 3 < p.len() && p[i + 3] != 61u8 && p[i + 3] != 33u8 || p[i + 2] == 39u8 || p[i + 2] == 80u8 && i + 3 < p.len() && p[i + 3] == 60u8)) {
+    } else if c == 40 && i + 2 < p.len() && p[i + 1] == 63u8 && (p[i + 2] == 60u8 && i + 3 < p.len() && p[i + 3] != 61u8 && p[i + 3] != 33u8 || p[i + 2] == 39u8 || p[i + 2] == 80u8 && i + 3 < p.len() && p[i + 3] == 60u8) {
       n += 1;
     }
     i += 1;
@@ -627,7 +627,7 @@ function __pc_count_groups(p: string): i32 {
 // Alternatives up to a `)` or the end. An option set in one alternative
 // holds for the next ones.
 function __pc_alt(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
-  if (depth > 250) {
+  if depth > 250 {
     __pc_fail(cx, at, 119);
     return PParse { node: NEmpty, pos: cx.p.len(), f: f0 };
   }
@@ -635,18 +635,18 @@ function __pc_alt(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
   let ends: i32[] = [];
   let pos = at;
   let f = f0;
-  while (true) {
+  while true {
     let s = __pc_seq(cx, pos, f, depth);
     branches = branches.append(s.node);
     pos = s.pos;
     ends = ends.append(pos);
     f = s.f;
-    if (__pc_failed(cx) || pos >= cx.p.len() || cx.p[pos] != 124u8) {
+    if __pc_failed(cx) || pos >= cx.p.len() || cx.p[pos] != 124u8 {
       break;
     }
     pos += 1;
   }
-  let node = if (branches.len() == 1) { branches[0] } else { NAlt(PAltData { items: branches, ends: ends }) };
+  let node = if branches.len() == 1 { branches[0] } else { NAlt(PAltData { items: branches, ends: ends }) };
   return PParse { node: node, pos: pos, f: f };
 }
 
@@ -658,42 +658,42 @@ function __pc_seq(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
   let pos = at;
   let f = f0;
   let p = cx.p;
-  while (pos < p.len() && !__pc_failed(cx)) {
+  while pos < p.len() && !__pc_failed(cx) {
     let c = p[pos] as i32;
-    if (c == 124 || c == 41) {
+    if c == 124 || c == 41 {
       break;
     }
-    if ((f & F_X) != 0 && (c == 32 || c == 9 || c == 10 || c == 11 || c == 12 || c == 13)) {
+    if (f & F_X) != 0 && (c == 32 || c == 9 || c == 10 || c == 11 || c == 12 || c == 13) {
       pos += 1;
       continue;
     }
-    if ((f & F_X) != 0 && c == 35) {
-      while (pos < p.len() && p[pos] != 10u8) {
+    if (f & F_X) != 0 && c == 35 {
+      while pos < p.len() && p[pos] != 10u8 {
         pos += 1;
       }
       continue;
     }
-    if (c == 92 && pos + 1 < p.len() && p[pos + 1] == 81u8) {
+    if c == 92 && pos + 1 < p.len() && p[pos + 1] == 81u8 {
       let q = __pc_quoted(cx, pos + 2, f);
       items = items.concat(q.0);
       pos = q.1;
       continue;
     }
-    if (c == 92 && pos + 1 < p.len() && p[pos + 1] == 69u8) {
+    if c == 92 && pos + 1 < p.len() && p[pos + 1] == 69u8 {
       pos += 2;
       continue;
     }
-    if (c == 40 && pos + 2 < p.len() && p[pos + 1] == 63u8 && __pc_is_flag_group(p, pos + 2)) {
+    if c == 40 && pos + 2 < p.len() && p[pos + 1] == 63u8 && __pc_is_flag_group(p, pos + 2) {
       let fl = __pc_flags(cx, pos + 2, f);
-      if (fl.1 < p.len() && p[fl.1] == 41u8) {
+      if fl.1 < p.len() && p[fl.1] == 41u8 {
         f = fl.0;
         pos = fl.1 + 1;
         continue;
       }
     }
-    if (c == 40 && pos + 2 < p.len() && p[pos + 1] == 63u8 && p[pos + 2] == 35u8) {
+    if c == 40 && pos + 2 < p.len() && p[pos + 1] == 63u8 && p[pos + 2] == 35u8 {
       let close = __memchr(p, 41, pos);
-      if (close < 0) {
+      if close < 0 {
         __pc_fail(cx, p.len(), 118);
         break;
       }
@@ -701,14 +701,14 @@ function __pc_seq(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
       continue;
     }
     let a = __pc_atom(cx, pos, f, depth);
-    if (__pc_failed(cx)) {
+    if __pc_failed(cx) {
       break;
     }
     let q = __pc_quant(cx, a, f);
     items = items.append(q.node);
     pos = q.pos;
   }
-  if (items.len() == 1) {
+  if items.len() == 1 {
     return PParse { node: items[0], pos: pos, f: f };
   }
   return PParse { node: NSeq(items), pos: pos, f: f };
@@ -719,8 +719,8 @@ function __pc_quoted(cx: PCtx, at: i32, f: i32): (PNode[], i32) {
   let out: PNode[] = [];
   let pos = at;
   let p = cx.p;
-  while (pos < p.len()) {
-    if (p[pos] == 92u8 && pos + 1 < p.len() && p[pos + 1] == 69u8) {
+  while pos < p.len() {
+    if p[pos] == 92u8 && pos + 1 < p.len() && p[pos + 1] == 69u8 {
       return (out, pos + 2);
     }
     let (cp, n) = __pc_pat_char(cx, pos);
@@ -733,7 +733,7 @@ function __pc_quoted(cx: PCtx, at: i32, f: i32): (PNode[], i32) {
 // Whether a group at `at`, after `(?`, only sets options: (?i) or (?i-s:...).
 function __pc_is_flag_group(p: string, at: i32): bool {
   let c = p[at] as i32;
-  if (c == 45 && at + 1 < p.len() && p[at + 1] >= 48u8 && p[at + 1] <= 57u8) {
+  if c == 45 && at + 1 < p.len() && p[at + 1] >= 48u8 && p[at + 1] <= 57u8 {
     return false;
   }
   return c == 94 || c == 45 || __memchr("imnsxJU", c, 0) >= 0;
@@ -747,13 +747,13 @@ function __pc_flags(cx: PCtx, at: i32, f0: i32): (i32, i32) {
   let f = f0;
   let pos = at;
   let on = true;
-  if (pos < p.len() && p[pos] == 94u8) {
+  if pos < p.len() && p[pos] == 94u8 {
     f &= F_U;
     pos += 1;
   }
-  while (pos < p.len()) {
+  while pos < p.len() {
     let c = p[pos] as i32;
-    let bit = match (c) {
+    let bit = match c {
       105 => F_I,
       109 => F_M,
       110 => F_N,
@@ -763,8 +763,8 @@ function __pc_flags(cx: PCtx, at: i32, f0: i32): (i32, i32) {
       74 => 0,
       _ => -1,
     };
-    if (c == 45) {
-      if (!on || at < pos && p[at] == 94u8) {
+    if c == 45 {
+      if !on || at < pos && p[at] == 94u8 {
         __pc_fail(cx, pos + 1, 194);
         return (f, p.len());
       }
@@ -772,25 +772,25 @@ function __pc_flags(cx: PCtx, at: i32, f0: i32): (i32, i32) {
       pos += 1;
       continue;
     }
-    if (bit < 0) {
+    if bit < 0 {
       break;
     }
-    if (c == 120 && pos + 1 < p.len() && p[pos + 1] == 120u8) {
-      f = if (on) { f | F_X | F_XX } else { f & ~(F_X | F_XX) };
+    if c == 120 && pos + 1 < p.len() && p[pos + 1] == 120u8 {
+      f = if on { f | F_X | F_XX } else { f & ~(F_X | F_XX) };
       pos += 2;
       continue;
     }
-    f = if (on) { f | bit } else { f & ~bit };
-    if (c == 120 && !on) {
+    f = if on { f | bit } else { f & ~bit };
+    if c == 120 && !on {
       f &= ~F_XX;
     }
     pos += 1;
   }
-  if (pos >= p.len()) {
+  if pos >= p.len() {
     __pc_fail(cx, pos, 114);
     return (f, p.len());
   }
-  if (p[pos] != 41u8 && p[pos] != 58u8) {
+  if p[pos] != 41u8 && p[pos] != 58u8 {
     __pc_fail(cx, pos, 111);
     return (f, p.len());
   }
@@ -800,7 +800,7 @@ function __pc_flags(cx: PCtx, at: i32, f0: i32): (i32, i32) {
 // The node of a literal character under the options `f`.
 function __pc_char_node(cx: PCtx, cp: i32, f: i32): PNode {
   __pc_note_crlf(cx, cp);
-  if ((f & F_I) == 0 || !__pc_has_case(cx, cp)) {
+  if (f & F_I) == 0 || !__pc_has_case(cx, cp) {
     return NChar(cp);
   }
   return NSet(__pc_add_set(cx, __pc_set_of(cx, [cp, cp], false, true)));
@@ -809,13 +809,13 @@ function __pc_char_node(cx: PCtx, cp: i32, f: i32): PNode {
 // Records a literal CR or LF, after which a search does not skip from a CR
 // to its LF.
 function __pc_note_crlf(cx: PCtx, cp: i32): () {
-  if (cp == 10 || cp == 13) {
+  if cp == 10 || cp == 13 {
     cx.crlf_lit.set(true);
   }
 }
 
 function __pc_has_case(cx: PCtx, cp: i32): bool {
-  if (cp < 128 || !cx.fold) {
+  if cp < 128 || !cx.fold {
     return cp < 128 && ((cp | 32) >= 97 && (cp | 32) <= 122);
   }
   return unicode.simple_fold(cp as char) as i32 != cp;
@@ -824,7 +824,7 @@ function __pc_has_case(cx: PCtx, cp: i32): bool {
 // The character at `at` of the pattern, and its count of bytes.
 function __pc_pat_char(cx: PCtx, at: i32): (i32, i32) {
   let b = cx.p[at] as i32;
-  if (!cx.utf || b < 128) {
+  if !cx.utf || b < 128 {
     return (b, 1);
   }
   return __pc_decode(cx.p, at);
@@ -836,29 +836,29 @@ function __pc_pat_char(cx: PCtx, at: i32): (i32, i32) {
 function __pc_atom(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
   let p = cx.p;
   let c = p[at] as i32;
-  if (c == 40) {
+  if c == 40 {
     return __pc_group(cx, at, f, depth);
   }
-  if (c == 91) {
+  if c == 91 {
     return __pc_class(cx, at, f);
   }
-  if (c == 92) {
+  if c == 92 {
     return __pc_escape(cx, at, f);
   }
-  if (c == 46) {
+  if c == 46 {
     return PParse { node: NAny((f & F_S) != 0), pos: at + 1, f: f };
   }
-  if (c == 94) {
-    return PParse { node: NAssert(if ((f & F_M) != 0) { A_MBOL } else { A_BOL }), pos: at + 1, f: f };
+  if c == 94 {
+    return PParse { node: NAssert(if (f & F_M) != 0 { A_MBOL } else { A_BOL }), pos: at + 1, f: f };
   }
-  if (c == 36) {
-    return PParse { node: NAssert(if ((f & F_M) != 0) { A_MEOL } else { A_EOL }), pos: at + 1, f: f };
+  if c == 36 {
+    return PParse { node: NAssert(if (f & F_M) != 0 { A_MEOL } else { A_EOL }), pos: at + 1, f: f };
   }
-  if (c == 42 || c == 43 || c == 63) {
+  if c == 42 || c == 43 || c == 63 {
     __pc_fail(cx, at, 109);
     return PParse { node: NEmpty, pos: at + 1, f: f };
   }
-  if (c == 123 && __pc_brace(p, at).ok) {
+  if c == 123 && __pc_brace(p, at).ok {
     __pc_fail(cx, __pc_brace(p, at).end - 1, 109);
     return PParse { node: NEmpty, pos: at + 1, f: f };
   }
@@ -875,21 +875,21 @@ struct PBrace { ok: bool, min: i32, max: i32, end: i32, big: i32, order: bool }
 function __pc_brace(p: string, at: i32): PBrace {
   let no = PBrace { ok: false, min: 0, max: 0, end: at, big: -1, order: true };
   let (lo, i, lbig) = __pc_number(p, at + 1);
-  if (i == at + 1) {
+  if i == at + 1 {
     return no;
   }
-  if (i < p.len() && p[i] == 125u8) {
+  if i < p.len() && p[i] == 125u8 {
     return PBrace { ok: true, min: lo, max: lo, end: i + 1, big: lbig, order: true };
   }
-  if (i >= p.len() || p[i] != 44u8) {
+  if i >= p.len() || p[i] != 44u8 {
     return no;
   }
   let (hi, j, hbig) = __pc_number(p, i + 1);
-  if (j >= p.len() || p[j] != 125u8) {
+  if j >= p.len() || p[j] != 125u8 {
     return no;
   }
-  let big = if (lbig >= 0) { lbig } else { hbig };
-  if (j == i + 1) {
+  let big = if lbig >= 0 { lbig } else { hbig };
+  if j == i + 1 {
     return PBrace { ok: true, min: lo, max: -1, end: j + 1, big: big, order: true };
   }
   return PBrace { ok: true, min: lo, max: hi, end: j + 1, big: big, order: hi >= lo || big >= 0 };
@@ -901,11 +901,11 @@ function __pc_number(p: string, at: i32): (i32, i32, i32) {
   let n = 0;
   let i = at;
   let big = -1;
-  while (i < p.len() && p[i] >= 48u8 && p[i] <= 57u8) {
-    n = if (n > MAX_REPEAT) { n } else { n * 10 + (p[i] as i32 - 48) };
+  while i < p.len() && p[i] >= 48u8 && p[i] <= 57u8 {
+    n = if n > MAX_REPEAT { n } else { n * 10 + (p[i] as i32 - 48) };
     i += 1;
   }
-  if (n > MAX_REPEAT) {
+  if n > MAX_REPEAT {
     big = i;
   }
   return (n, i, big);
@@ -917,56 +917,56 @@ function __pc_number(p: string, at: i32): (i32, i32, i32) {
 function __pc_quant(cx: PCtx, a: PParse, f: i32): PParse {
   let p = cx.p;
   let pos = a.pos;
-  if ((f & F_X) != 0) {
+  if (f & F_X) != 0 {
     pos = __pc_skip_space(p, pos);
   }
-  if (pos >= p.len()) {
+  if pos >= p.len() {
     return a;
   }
   let c = p[pos] as i32;
   let min = 0;
   let max = -1;
   let end = pos + 1;
-  if (c == 43) {
+  if c == 43 {
     min = 1;
-  } else if (c == 63) {
+  } else if c == 63 {
     max = 1;
-  } else if (c == 123) {
+  } else if c == 123 {
     let b = __pc_brace(p, pos);
-    if (!b.ok) {
+    if !b.ok {
       return a;
     }
-    if (b.big >= 0) {
+    if b.big >= 0 {
       __pc_fail(cx, b.big, 105);
       return a;
     }
-    if (!b.order) {
+    if !b.order {
       __pc_fail(cx, b.end - 1, 104);
       return a;
     }
     min = b.min;
     max = b.max;
     end = b.end;
-  } else if (c != 42) {
+  } else if c != 42 {
     return a;
   }
-  if (!__pc_repeatable(a.node)) {
+  if !__pc_repeatable(a.node) {
     __pc_fail(cx, end - 1, 109);
     return a;
   }
-  let kind = if ((f & F_U) != 0) { 1 } else { 0 };
-  if (end < p.len() && p[end] == 63u8) {
+  let kind = if (f & F_U) != 0 { 1 } else { 0 };
+  if end < p.len() && p[end] == 63u8 {
     kind = 1 - kind;
     end += 1;
-  } else if (end < p.len() && p[end] == 43u8) {
+  } else if end < p.len() && p[end] == 43u8 {
     kind = 2;
     end += 1;
   }
   let node = __pc_repeat_node(a.node, min, max, kind);
-  let again = if ((f & F_X) != 0) { __pc_skip_space(p, end) } else { end };
-  if (again < p.len() && (p[again] == 42u8 || p[again] == 43u8 || p[again] == 63u8)) {
+  let again = if (f & F_X) != 0 { __pc_skip_space(p, end) } else { end };
+  if again < p.len() && (p[again] == 42u8 || p[again] == 43u8 || p[again] == 63u8) {
     __pc_fail(cx, again, 109);
-  } else if (again < p.len() && p[again] == 123u8 && __pc_brace(p, again).ok) {
+  } else if again < p.len() && p[again] == 123u8 && __pc_brace(p, again).ok {
     __pc_fail(cx, __pc_brace(p, again).end - 1, 109);
   }
   return PParse { node: node, pos: end, f: f };
@@ -975,14 +975,14 @@ function __pc_quant(cx: PCtx, a: PParse, f: i32): PParse {
 // A repetition of an assertion is the assertion, or nothing when it can be
 // skipped.
 function __pc_repeat_node(x: PNode, min: i32, max: i32, kind: i32): PNode {
-  if (__pc_zero_width(x)) {
-    return if (min == 0) { NRep(PRepData { node: x, min: 0, max: 1, kind: kind }) } else { x };
+  if __pc_zero_width(x) {
+    return if min == 0 { NRep(PRepData { node: x, min: 0, max: 1, kind: kind }) } else { x };
   }
   return NRep(PRepData { node: x, min: min, max: max, kind: kind });
 }
 
 function __pc_zero_width(x: PNode): bool {
-  return match (x) {
+  return match x {
     NLook(_) => true,
     NAssert(_) => true,
     NKeep => true,
@@ -992,7 +992,7 @@ function __pc_zero_width(x: PNode): bool {
 
 // Of the verbs, only (*ACCEPT) takes a quantifier.
 function __pc_repeatable(x: PNode): bool {
-  return match (x) {
+  return match x {
     NAssert(k) => false,
     NKeep => false,
     NEmpty => false,
@@ -1006,12 +1006,12 @@ function __pc_repeatable(x: PNode): bool {
 // fern-lint: allow cyclomatic-complexity
 function __pc_skip_space(p: string, at: i32): i32 {
   let i = at;
-  while (i < p.len()) {
+  while i < p.len() {
     let c = p[i] as i32;
-    if (c == 32 || c == 9 || c == 10 || c == 11 || c == 12 || c == 13) {
+    if c == 32 || c == 9 || c == 10 || c == 11 || c == 12 || c == 13 {
       i += 1;
-    } else if (c == 35) {
-      while (i < p.len() && p[i] != 10u8) {
+    } else if c == 35 {
+      while i < p.len() && p[i] != 10u8 {
         i += 1;
       }
     } else {
@@ -1026,57 +1026,57 @@ function __pc_skip_space(p: string, at: i32): i32 {
 // fern-lint: allow cyclomatic-complexity
 function __pc_group(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
   let p = cx.p;
-  if (at + 1 < p.len() && p[at + 1] == 42u8) {
+  if at + 1 < p.len() && p[at + 1] == 42u8 {
     return __pc_verb(cx, at, f, depth);
   }
-  if (at + 1 >= p.len() || p[at + 1] != 63u8) {
-    if ((f & F_N) != 0) {
+  if at + 1 >= p.len() || p[at + 1] != 63u8 {
+    if (f & F_N) != 0 {
       return __pc_body(cx, at + 1, f, depth, -1);
     }
     return __pc_body(cx, at + 1, f, depth, __pc_new_group(cx, ""));
   }
-  if (at + 2 >= p.len()) {
+  if at + 2 >= p.len() {
     __pc_fail(cx, p.len(), 114);
     return PParse { node: NEmpty, pos: p.len(), f: f };
   }
   let c = p[at + 2] as i32;
-  if (c == 58) {
+  if c == 58 {
     return __pc_body(cx, at + 3, f, depth, -1);
   }
-  if (c == 124) {
+  if c == 124 {
     return __pc_reset(cx, at + 3, f, depth);
   }
-  if (c == 62) {
+  if c == 62 {
     let b = __pc_body(cx, at + 3, f, depth, -1);
     return PParse { ...b, node: NAtomic(PAtomicData { node: b.node }) };
   }
-  if (c == 61 || c == 33) {
-    return __pc_look(cx, at, at + 3, f, depth, if (c == 61) { LOOK_AHEAD } else { LOOK_NOT_AHEAD });
+  if c == 61 || c == 33 {
+    return __pc_look(cx, at, at + 3, f, depth, if c == 61 { LOOK_AHEAD } else { LOOK_NOT_AHEAD });
   }
-  if (c == 60 && at + 3 < p.len() && (p[at + 3] == 61u8 || p[at + 3] == 33u8)) {
-    return __pc_look(cx, at, at + 4, f, depth, if (p[at + 3] == 61u8) { LOOK_BEHIND } else { LOOK_NOT_BEHIND });
+  if c == 60 && at + 3 < p.len() && (p[at + 3] == 61u8 || p[at + 3] == 33u8) {
+    return __pc_look(cx, at, at + 4, f, depth, if p[at + 3] == 61u8 { LOOK_BEHIND } else { LOOK_NOT_BEHIND });
   }
-  if (c == 60 || c == 39) {
-    return __pc_named(cx, at + 3, f, depth, if (c == 60) { 62 } else { 39 });
+  if c == 60 || c == 39 {
+    return __pc_named(cx, at + 3, f, depth, if c == 60 { 62 } else { 39 });
   }
-  if (c == 80) {
+  if c == 80 {
     return __pc_python(cx, at + 3, f, depth);
   }
-  if (c == 40) {
+  if c == 40 {
     return __pc_cond(cx, at + 3, f, depth);
   }
-  if (c == 82 || c == 38 || c >= 48 && c <= 57 || c == 43 || c == 45 && at + 3 < p.len() && p[at + 3] >= 48u8 && p[at + 3] <= 57u8) {
+  if c == 82 || c == 38 || c >= 48 && c <= 57 || c == 43 || c == 45 && at + 3 < p.len() && p[at + 3] >= 48u8 && p[at + 3] <= 57u8 {
     return __pc_call(cx, at + 2, f);
   }
-  if (__pc_is_flag_group(p, at + 2)) {
+  if __pc_is_flag_group(p, at + 2) {
     let fl = __pc_flags(cx, at + 2, f);
-    if (__pc_failed(cx)) {
+    if __pc_failed(cx) {
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
     let b = __pc_body(cx, fl.1 + 1, fl.0, depth, -1);
     return PParse { ...b, f: f };
   }
-  if (c == 67) {
+  if c == 67 {
     return __pc_callout(cx, at, f);
   }
   __pc_fail(cx, at + 2, 111);
@@ -1090,32 +1090,32 @@ function __pc_call(cx: PCtx, at: i32, f: i32): PParse {
   let p = cx.p;
   let no = PParse { node: NEmpty, pos: p.len(), f: f };
   let c = p[at] as i32;
-  if (c == 82) {
-    if (at + 1 >= p.len() || p[at + 1] != 41u8) {
+  if c == 82 {
+    if at + 1 >= p.len() || p[at + 1] != 41u8 {
       __pc_fail(cx, at + 1, 158);
       return no;
     }
     return PParse { node: NCall(PCallData { group: 0, name: "", at: at }), pos: at + 2, f: f };
   }
-  if (c == 38) {
+  if c == 38 {
     let (name, end) = __pc_name(cx, at + 1, 41);
-    if (end < 0) {
+    if end < 0 {
       return no;
     }
     return PParse { node: NCall(PCallData { group: -1, name: name, at: at + 1 }), pos: end + 1, f: f };
   }
-  let sign = if (c == 43 || c == 45) { 1 } else { 0 };
+  let sign = if c == 43 || c == 45 { 1 } else { 0 };
   let (n, end, big) = __pc_number(p, at + sign);
-  if (end >= p.len() || p[end] != 41u8) {
+  if end >= p.len() || p[end] != 41u8 {
     __pc_fail(cx, end, 115);
     return no;
   }
-  if (sign == 1 && n == 0) {
+  if sign == 1 && n == 0 {
     __pc_fail(cx, end, 126);
     return no;
   }
-  let group = if (c == 43) { cx.groups.get() + n } else if (c == 45) { cx.groups.get() - n + 1 } else { n };
-  if (group <= 0 && n > 0) {
+  let group = if c == 43 { cx.groups.get() + n } else if c == 45 { cx.groups.get() - n + 1 } else { n };
+  if group <= 0 && n > 0 {
     __pc_fail(cx, end, 115);
     return no;
   }
@@ -1130,23 +1130,23 @@ function __pc_call(cx: PCtx, at: i32, f: i32): PParse {
 function __pc_verb(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
   let p = cx.p;
   let no = PParse { node: NEmpty, pos: p.len(), f: f };
-  if (at + 2 >= p.len() || p[at + 2] == 41u8) {
+  if at + 2 >= p.len() || p[at + 2] == 41u8 {
     __pc_fail(cx, at + 1, 109);
     return no;
   }
   let i = at + 2;
-  while (i < p.len() && __pc_name_byte(p[i] as i32)) {
+  while i < p.len() && __pc_name_byte(p[i] as i32) {
     i += 1;
   }
-  if (i - at - 2 > 32) {
+  if i - at - 2 > 32 {
     __pc_fail(cx, i, 148);
     return no;
   }
   let name = slice_unchecked(p, at + 2, i) + "";
-  if (p[at + 2] >= 97u8 && p[at + 2] <= 122u8) {
+  if p[at + 2] >= 97u8 && p[at + 2] <= 122u8 {
     return __pc_alpha(cx, at, name, i, f, depth);
   }
-  let kind = match (name) {
+  let kind = match name {
     "" | "MARK" => V_MARK,
     "COMMIT" => V_COMMIT,
     "PRUNE" => V_PRUNE,
@@ -1156,37 +1156,37 @@ function __pc_verb(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     "F" | "FAIL" => 8,
     _ => 0,
   };
-  if (i >= p.len() || p[i] != 58u8 && p[i] != 41u8 || kind == 0) {
+  if i >= p.len() || p[i] != 58u8 && p[i] != 41u8 || kind == 0 {
     __pc_fail(cx, i, 160);
     return no;
   }
   let pos = i;
-  if (p[pos] == 58u8 && pos + 1 < p.len() && p[pos + 1] == 41u8) {
+  if p[pos] == 58u8 && pos + 1 < p.len() && p[pos + 1] == 41u8 {
     pos += 1;
   }
-  if (kind == V_MARK && p[pos] != 58u8) {
+  if kind == V_MARK && p[pos] != 58u8 {
     __pc_fail(cx, pos, 166);
     return no;
   }
   let mark = -1;
-  if (p[pos] == 58u8) {
+  if p[pos] == 58u8 {
     let close = __memchr(p, 41, pos + 1);
-    if (close < 0) {
+    if close < 0 {
       __pc_fail(cx, p.len(), 160);
       return no;
     }
-    if (close - pos - 1 > 255) {
+    if close - pos - 1 > 255 {
       __pc_fail(cx, close, 176);
       return no;
     }
     mark = __pc_mark_name(cx, slice_unchecked(p, pos + 1, close) + "");
     pos = close;
   }
-  let vkind = if (kind == V_SKIP && mark >= 0) { V_SKIP_ARG } else { kind };
-  let node = match (kind) {
+  let vkind = if kind == V_SKIP && mark >= 0 { V_SKIP_ARG } else { kind };
+  let node = match kind {
     7 => __pc_accept(cx),
     8 => NFail,
-    _ => NVerb(PVerbData { kind: vkind, name: if (vkind == V_MARK || vkind == V_SKIP_ARG) { mark } else { -1 }, at: at }),
+    _ => NVerb(PVerbData { kind: vkind, name: if vkind == V_MARK || vkind == V_SKIP_ARG { mark } else { -1 }, at: at }),
   };
   return PParse { node: node, pos: pos + 1, f: f };
 }
@@ -1195,7 +1195,7 @@ function __pc_verb(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
 function __pc_mark_name(cx: PCtx, name: string): i32 {
   let ms = cx.marks.get();
   for k in 0..ms.len() {
-    if (ms[k] == name) {
+    if ms[k] == name {
       return k;
     }
   }
@@ -1210,7 +1210,7 @@ function __pc_accept(cx: PCtx): PNode {
   let open = cx.open.get();
   let closes: i32[] = [];
   let k = open.len() - 2;
-  while (k >= 0 && open[k + 1] >= cx.looks.get()) {
+  while k >= 0 && open[k + 1] >= cx.looks.get() {
     closes = closes.append(open[k]);
     k -= 2;
   }
@@ -1220,16 +1220,16 @@ function __pc_accept(cx: PCtx): PNode {
 // An alphabetic group such as (*pla:...) or (*script_run:...).
 function __pc_alpha(cx: PCtx, at: i32, name: string, i: i32, f: i32, depth: i32): PParse {
   let kind = __pc_alpha_kind(name);
-  if (i >= cx.p.len() || cx.p[i] != 58u8 || kind < 0) {
+  if i >= cx.p.len() || cx.p[i] != 58u8 || kind < 0 {
     __pc_fail(cx, i, 195);
     return PParse { node: NEmpty, pos: cx.p.len(), f: f };
   }
-  if (kind == SCRIPT_RUN || kind == ATOMIC_SCRIPT_RUN) {
+  if kind == SCRIPT_RUN || kind == ATOMIC_SCRIPT_RUN {
     let b = __pc_body(cx, i + 1, f, depth, -1);
-    let body = if (kind == ATOMIC_SCRIPT_RUN) { NAtomic(PAtomicData { node: b.node }) } else { b.node };
+    let body = if kind == ATOMIC_SCRIPT_RUN { NAtomic(PAtomicData { node: b.node }) } else { b.node };
     return PParse { ...b, node: NGroup(PGroupData { idx: -1, node: body, script_run: true }) };
   }
-  if (kind == ATOMIC) {
+  if kind == ATOMIC {
     let b = __pc_body(cx, i + 1, f, depth, -1);
     return PParse { ...b, node: NAtomic(PAtomicData { node: b.node }) };
   }
@@ -1240,7 +1240,7 @@ function __pc_alpha(cx: PCtx, at: i32, name: string, i: i32, f: i32, depth: i32)
 // One arm for each name of PCRE2.
 // fern-lint: allow cyclomatic-complexity
 function __pc_alpha_kind(name: string): i32 {
-  return match (name) {
+  return match name {
     "pla" | "positive_lookahead" => LOOK_AHEAD,
     "nla" | "negative_lookahead" => LOOK_NOT_AHEAD,
     "plb" | "positive_lookbehind" => LOOK_BEHIND,
@@ -1262,42 +1262,42 @@ function __pc_callout(cx: PCtx, at: i32, f: i32): PParse {
   let p = cx.p;
   let no = PParse { node: NEmpty, pos: p.len(), f: f };
   let i = at + 3;
-  if (i >= p.len()) {
+  if i >= p.len() {
     __pc_fail(cx, i, 114);
     return no;
   }
   let c = p[i] as i32;
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     let n = 0;
-    while (i < p.len() && p[i] >= 48u8 && p[i] <= 57u8) {
+    while i < p.len() && p[i] >= 48u8 && p[i] <= 57u8 {
       n = n * 10 + (p[i] as i32 - 48);
       i += 1;
-      if (n > 255) {
+      if n > 255 {
         __pc_fail(cx, i, 138);
         return no;
       }
     }
-  } else if (__memchr("`'\"^%#${", c, 0) >= 0) {
-    let stop = if (c == 123) { 125 } else { c };
+  } else if __memchr("`'\"^%#${", c, 0) >= 0 {
+    let stop = if c == 123 { 125 } else { c };
     let j = i + 1;
-    while (true) {
+    while true {
       let k = __memchr(p, stop, j);
-      if (k < 0) {
+      if k < 0 {
         __pc_fail(cx, i, 181);
         return no;
       }
-      if (k + 1 < p.len() && p[k + 1] as i32 == stop) {
+      if k + 1 < p.len() && p[k + 1] as i32 == stop {
         j = k + 2;
         continue;
       }
       i = k + 1;
       break;
     }
-  } else if (c != 41) {
+  } else if c != 41 {
     __pc_fail(cx, i, 182);
     return no;
   }
-  if (i >= p.len() || p[i] != 41u8) {
+  if i >= p.len() || p[i] != 41u8 {
     __pc_fail(cx, i, 139);
     return no;
   }
@@ -1308,19 +1308,19 @@ function __pc_callout(cx: PCtx, at: i32, f: i32): PParse {
 // capture.
 function __pc_body(cx: PCtx, at: i32, f: i32, depth: i32, idx: i32): PParse {
   let open = cx.open.get();
-  if (idx > 0) {
+  if idx > 0 {
     cx.open.set(open.append(idx).append(cx.looks.get()));
   }
   let r = __pc_alt(cx, at, f, depth + 1);
   cx.open.set(open);
-  if (__pc_failed(cx)) {
+  if __pc_failed(cx) {
     return r;
   }
-  if (r.pos >= cx.p.len()) {
+  if r.pos >= cx.p.len() {
     __pc_fail(cx, cx.p.len(), 114);
     return r;
   }
-  if (idx > 0) {
+  if idx > 0 {
     cx.bodies.set(cx.bodies.get().append(PGroupData { idx: idx, node: r.node, script_run: false }));
   }
   return PParse { node: NGroup(PGroupData { idx: idx, node: r.node, script_run: false }), pos: r.pos + 1, f: f };
@@ -1335,24 +1335,24 @@ function __pc_reset(cx: PCtx, at: i32, f0: i32, depth: i32): PParse {
   let ends: i32[] = [];
   let pos = at;
   let f = f0;
-  while (true) {
+  while true {
     cx.groups.set(base);
     let s = __pc_seq(cx, pos, f, depth + 1);
     branches = branches.append(s.node);
-    top = if (cx.groups.get() > top) { cx.groups.get() } else { top };
+    top = if cx.groups.get() > top { cx.groups.get() } else { top };
     pos = s.pos;
     ends = ends.append(pos);
     f = s.f;
-    if (__pc_failed(cx) || pos >= cx.p.len() || cx.p[pos] != 124u8) {
+    if __pc_failed(cx) || pos >= cx.p.len() || cx.p[pos] != 124u8 {
       break;
     }
     pos += 1;
   }
   cx.groups.set(top);
-  if (!__pc_failed(cx) && pos >= cx.p.len()) {
+  if !__pc_failed(cx) && pos >= cx.p.len() {
     __pc_fail(cx, pos, 114);
   }
-  let node = if (branches.len() == 1) { branches[0] } else { NAlt(PAltData { items: branches, ends: ends }) };
+  let node = if branches.len() == 1 { branches[0] } else { NAlt(PAltData { items: branches, ends: ends }) };
   return PParse { node: NGroup(PGroupData { idx: -1, node: node, script_run: false }), pos: pos + 1, f: f0 };
 }
 
@@ -1371,7 +1371,7 @@ function __pc_look(cx: PCtx, at: i32, body: i32, f: i32, depth: i32, kind: i32):
 function __pc_new_group(cx: PCtx, name: string): i32 {
   let n = cx.groups.get() + 1;
   cx.groups.set(n);
-  if (name != "") {
+  if name != "" {
     cx.names.set(cx.names.get().append(name));
     cx.name_groups.set(cx.name_groups.get().append(n));
   }
@@ -1382,23 +1382,23 @@ function __pc_new_group(cx: PCtx, name: string): i32 {
 // offset of the terminator, or -1 after an error.
 function __pc_name(cx: PCtx, at: i32, stop: i32): (string, i32) {
   let p = cx.p;
-  if (at < p.len() && p[at] >= 48u8 && p[at] <= 57u8) {
+  if at < p.len() && p[at] >= 48u8 && p[at] <= 57u8 {
     __pc_fail(cx, at, 144);
     return ("", -1);
   }
   let i = at;
-  while (i < p.len() && __pc_name_byte(p[i] as i32)) {
+  while i < p.len() && __pc_name_byte(p[i] as i32) {
     i += 1;
   }
-  if (i == at) {
+  if i == at {
     __pc_fail(cx, i, 162);
     return ("", -1);
   }
-  if (i - at > 32) {
+  if i - at > 32 {
     __pc_fail(cx, i, 148);
     return ("", -1);
   }
-  if (i >= p.len() || p[i] as i32 != stop) {
+  if i >= p.len() || p[i] as i32 != stop {
     __pc_fail(cx, i, 142);
     return ("", -1);
   }
@@ -1412,11 +1412,11 @@ function __pc_name_byte(c: i32): bool {
 // A named group (?<name>...) or (?'name'...), with the name at `at`.
 function __pc_named(cx: PCtx, at: i32, f: i32, depth: i32, stop: i32): PParse {
   let (name, end) = __pc_name(cx, at, stop);
-  if (end < 0) {
+  if end < 0 {
     return PParse { node: NEmpty, pos: cx.p.len(), f: f };
   }
   for n in cx.names.get() {
-    if (n == name) {
+    if n == name {
       __pc_fail(cx, end + 1, 143);
       return PParse { node: NEmpty, pos: cx.p.len(), f: f };
     }
@@ -1429,24 +1429,24 @@ function __pc_named(cx: PCtx, at: i32, f: i32, depth: i32, stop: i32): PParse {
 // fern-lint: allow cyclomatic-complexity
 function __pc_python(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
   let p = cx.p;
-  if (at < p.len() && p[at] == 60u8) {
+  if at < p.len() && p[at] == 60u8 {
     return __pc_named(cx, at + 1, f, depth, 62);
   }
-  if (at < p.len() && p[at] == 62u8) {
+  if at < p.len() && p[at] == 62u8 {
     let (name, end) = __pc_name(cx, at + 1, 41);
-    if (end < 0) {
+    if end < 0 {
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
     return PParse { node: NCall(PCallData { group: -1, name: name, at: at + 1 }), pos: end + 1, f: f };
   }
-  if (at < p.len() && p[at] == 61u8) {
+  if at < p.len() && p[at] == 61u8 {
     let (name, end) = __pc_name(cx, at + 1, 41);
-    if (end < 0) {
+    if end < 0 {
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
     return PParse { node: NBack(PBackData { group: -1, name: name, caseless: (f & F_I) != 0, at: at + 1 }), pos: end + 1, f: f };
   }
-  __pc_fail(cx, if (at < p.len()) { at } else { p.len() }, if (at < p.len()) { 141 } else { 114 });
+  __pc_fail(cx, if at < p.len() { at } else { p.len() }, if at < p.len() { 141 } else { 114 });
   return PParse { node: NEmpty, pos: p.len(), f: f };
 }
 
@@ -1455,14 +1455,14 @@ function __pc_python(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
 // or `at` with no callout. It is -1 after an error.
 function __pc_cond_callout(cx: PCtx, at: i32, f: i32): i32 {
   let p = cx.p;
-  if (at + 1 >= p.len() || p[at] != 63u8 || p[at + 1] != 67u8) {
+  if at + 1 >= p.len() || p[at] != 63u8 || p[at + 1] != 67u8 {
     return at;
   }
   let c = __pc_callout(cx, at - 1, f);
-  if (__pc_failed(cx)) {
+  if __pc_failed(cx) {
     return -1;
   }
-  if (c.pos + 1 >= p.len() || p[c.pos] != 40u8 || p[c.pos + 1] != 63u8) {
+  if c.pos + 1 >= p.len() || p[c.pos] != 40u8 || p[c.pos + 1] != 63u8 {
     __pc_fail(cx, c.pos, 128);
     return -1;
   }
@@ -1476,12 +1476,12 @@ function __pc_cond(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
   let look: Option[PLookData] = None;
   let pos = at;
   let lat = __pc_cond_callout(cx, at, f);
-  if (lat < 0) {
+  if lat < 0 {
     return PParse { node: NEmpty, pos: p.len(), f: f };
   }
-  if (lat < p.len() && p[lat] == 63u8) {
+  if lat < p.len() && p[lat] == 63u8 {
     let l = __pc_group(cx, lat - 1, f, depth);
-    if (__pc_failed(cx)) {
+    if __pc_failed(cx) {
       return l;
     }
     let NLook(ld) = l.node else {
@@ -1492,7 +1492,7 @@ function __pc_cond(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     pos = l.pos;
   } else {
     let (g, nm, end, ref_at) = __pc_cond_ref(cx, at);
-    if (end < 0) {
+    if end < 0 {
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
     group = g;
@@ -1501,10 +1501,10 @@ function __pc_cond(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
     at = ref_at;
   }
   let r = __pc_alt(cx, pos, f, depth + 1);
-  if (__pc_failed(cx)) {
+  if __pc_failed(cx) {
     return r;
   }
-  if (r.pos >= p.len()) {
+  if r.pos >= p.len() {
     __pc_fail(cx, p.len(), 114);
     return r;
   }
@@ -1512,7 +1512,7 @@ function __pc_cond(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
   let no = NEmpty;
   let many = -1;
   if let NAlt(a) = r.node {
-    many = if (a.items.len() > 2) { r.pos } else { -1 };
+    many = if a.items.len() > 2 { r.pos } else { -1 };
     yes = a.items[0];
     no = a.items[1];
   }
@@ -1527,50 +1527,50 @@ function __pc_cond(cx: PCtx, at: i32, f: i32, depth: i32): PParse {
 // fern-lint: allow cyclomatic-complexity
 function __pc_cond_ref(cx: PCtx, at: i32): (i32, string, i32, i32) {
   let p = cx.p;
-  if (at < p.len() && (p[at] == 60u8 || p[at] == 39u8)) {
-    let (name, end) = __pc_name(cx, at + 1, if (p[at] == 60u8) { 62 } else { 39 });
-    if (end < 0) {
+  if at < p.len() && (p[at] == 60u8 || p[at] == 39u8) {
+    let (name, end) = __pc_name(cx, at + 1, if p[at] == 60u8 { 62 } else { 39 });
+    if end < 0 {
       return (-1, "", -1, 0);
     }
-    if (end + 1 >= p.len() || p[end + 1] != 41u8) {
+    if end + 1 >= p.len() || p[end + 1] != 41u8 {
       __pc_fail(cx, end + 1, 124);
       return (-1, "", -1, 0);
     }
     return (-1, name, end + 2, at + 1);
   }
-  if (at + 1 < p.len() && p[at] == 82u8 && p[at + 1] == 41u8) {
+  if at + 1 < p.len() && p[at] == 82u8 && p[at + 1] == 41u8 {
     return (COND_RECURSE, "", at + 2, at);
   }
-  if (at + 1 < p.len() && p[at] == 82u8 && p[at + 1] == 38u8) {
+  if at + 1 < p.len() && p[at] == 82u8 && p[at + 1] == 38u8 {
     let (name, end) = __pc_name(cx, at + 2, 41);
-    if (end < 0) {
+    if end < 0 {
       return (-1, "", -1, 0);
     }
     return (COND_RECURSE_NAME, name, end + 1, at + 2);
   }
-  if (at + 1 < p.len() && p[at] == 82u8 && p[at + 1] >= 48u8 && p[at + 1] <= 57u8) {
+  if at + 1 < p.len() && p[at] == 82u8 && p[at + 1] >= 48u8 && p[at + 1] <= 57u8 {
     let (n, i, big) = __pc_number(p, at + 1);
-    if (i < p.len() && p[i] == 41u8) {
+    if i < p.len() && p[i] == 41u8 {
       return (COND_RECURSE_N - n, "", i + 1, at);
     }
   }
-  if (at + 6 < p.len() && slice_unchecked(p, at, at + 7) == "DEFINE)") {
+  if at + 6 < p.len() && slice_unchecked(p, at, at + 7) == "DEFINE)" {
     return (COND_DEFINE, "", at + 7, at);
   }
   let (n, i, big) = __pc_number(p, at);
-  if (i > at) {
-    if (i >= p.len() || p[i] != 41u8) {
+  if i > at {
+    if i >= p.len() || p[i] != 41u8 {
       __pc_fail(cx, i, 124);
       return (-1, "", -1, 0);
     }
-    if (n == 0) {
+    if n == 0 {
       __pc_fail(cx, at - 1, 115);
       return (-1, "", -1, 0);
     }
     return (n, "", i + 1, at - 1);
   }
   let (name, end) = __pc_name(cx, at, 41);
-  if (end < 0) {
+  if end < 0 {
     return (-1, "", -1, 0);
   }
   return (-1, name, end + 1, at);
@@ -1586,13 +1586,13 @@ function __pc_cond_ref(cx: PCtx, at: i32): (i32, string, i32, i32) {
 // fern-lint: allow cyclomatic-complexity
 function __pc_escape(cx: PCtx, at: i32, f: i32): PParse {
   let p = cx.p;
-  if (at + 1 >= p.len()) {
+  if at + 1 >= p.len() {
     __pc_fail(cx, p.len(), 101);
     return PParse { node: NEmpty, pos: p.len(), f: f };
   }
   let c = p[at + 1] as i32;
   let next = at + 2;
-  let assert = match (c) {
+  let assert = match c {
     98 => A_WORD,
     66 => A_NOT_WORD,
     65 => A_START,
@@ -1601,40 +1601,40 @@ function __pc_escape(cx: PCtx, at: i32, f: i32): PParse {
     71 => A_G,
     _ => 0,
   };
-  if (assert > 0) {
+  if assert > 0 {
     return PParse { node: NAssert(assert), pos: next, f: f };
   }
-  if (c == 75) {
+  if c == 75 {
     return PParse { node: NKeep, pos: next, f: f };
   }
-  if (c == 78 && (next >= p.len() || p[next] != 123u8)) {
+  if c == 78 && (next >= p.len() || p[next] != 123u8) {
     return PParse { node: NAny(false), pos: next, f: f };
   }
-  if (c == 78 && next + 2 < p.len() && p[next + 1] == 85u8 && p[next + 2] == 43u8) {
-    if (!cx.utf) {
+  if c == 78 && next + 2 < p.len() && p[next + 1] == 85u8 && p[next + 2] == 43u8 {
+    if !cx.utf {
       __pc_fail(cx, next, 193);
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
     let it = __pc_braced_number(cx, at, 16);
-    if (__pc_failed(cx)) {
+    if __pc_failed(cx) {
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
     return PParse { node: __pc_char_node(cx, it.cp, f), pos: it.end, f: f };
   }
-  if (c == 82) {
+  if c == 82 {
     return PParse { node: __pc_newline_seq(cx), pos: next, f: f };
   }
-  if (c == 88) {
+  if c == 88 {
     return PParse { node: __pc_grapheme(cx), pos: next, f: f };
   }
-  if (c == 103 || c == 107 || c >= 49 && c <= 57 && __pc_is_backref(cx, at + 1)) {
+  if c == 103 || c == 107 || c >= 49 && c <= 57 && __pc_is_backref(cx, at + 1) {
     return __pc_backref(cx, at, f);
   }
   let it = __pc_escape_item(cx, at, f, false);
-  if (__pc_failed(cx)) {
+  if __pc_failed(cx) {
     return PParse { node: NEmpty, pos: p.len(), f: f };
   }
-  if (it.set >= 0) {
+  if it.set >= 0 {
     return PParse { node: NSet(it.set), pos: it.end, f: f };
   }
   return PParse { node: __pc_char_node(cx, it.cp, f), pos: it.end, f: f };
@@ -1656,53 +1656,53 @@ function __pc_backref(cx: PCtx, at: i32, f: i32): PParse {
   let ci = (f & F_I) != 0;
   let c = p[at + 1] as i32;
   let no = PParse { node: NEmpty, pos: p.len(), f: f };
-  if (c >= 49 && c <= 57) {
+  if c >= 49 && c <= 57 {
     let (n, end, big) = __pc_number(p, at + 1);
     return PParse { node: NBack(PBackData { group: n, name: "", caseless: ci, at: at + 1 }), pos: end, f: f };
   }
   let i = at + 2;
-  if (c == 107) {
-    if (i >= p.len() || p[i] != 60u8 && p[i] != 39u8 && p[i] != 123u8) {
+  if c == 107 {
+    if i >= p.len() || p[i] != 60u8 && p[i] != 39u8 && p[i] != 123u8 {
       __pc_fail(cx, i, 169);
       return no;
     }
-    let stop = if (p[i] == 60u8) { 62 } else if (p[i] == 39u8) { 39 } else { 125 };
+    let stop = if p[i] == 60u8 { 62 } else if p[i] == 39u8 { 39 } else { 125 };
     let (name, end) = __pc_name(cx, i + 1, stop);
-    if (end < 0) {
+    if end < 0 {
       return no;
     }
     return PParse { node: NBack(PBackData { group: -1, name: name, caseless: ci, at: i + 1 }), pos: end + 1, f: f };
   }
   let braced = i < p.len() && p[i] == 123u8;
-  let j = if (braced) { i + 1 } else { i };
+  let j = if braced { i + 1 } else { i };
   let neg = j < p.len() && p[j] == 45u8;
   let plus = j < p.len() && p[j] == 43u8;
-  let (n, end, big) = __pc_number(p, if (neg || plus) { j + 1 } else { j });
-  if (end > j + (if (neg || plus) { 1 } else { 0 })) {
-    if (braced && (end >= p.len() || p[end] != 125u8)) {
+  let (n, end, big) = __pc_number(p, if neg || plus { j + 1 } else { j });
+  if end > j + (if neg || plus { 1 } else { 0 }) {
+    if braced && (end >= p.len() || p[end] != 125u8) {
       __pc_fail(cx, end, 157);
       return no;
     }
-    let after = if (braced) { end + 1 } else { end };
-    if (n == 0) {
-      __pc_fail(cx, after, if (neg) { 126 } else { 115 });
+    let after = if braced { end + 1 } else { end };
+    if n == 0 {
+      __pc_fail(cx, after, if neg { 126 } else { 115 });
       return no;
     }
-    let group = if (neg) { cx.groups.get() - n + 1 } else { n };
-    if (neg && group <= 0) {
+    let group = if neg { cx.groups.get() - n + 1 } else { n };
+    if neg && group <= 0 {
       __pc_fail(cx, after, 115);
       return no;
     }
     return PParse { node: NBack(PBackData { group: group, name: "", caseless: ci, at: after }), pos: after, f: f };
   }
-  if (braced) {
+  if braced {
     let (name, nend) = __pc_name(cx, j, 125);
-    if (nend < 0) {
+    if nend < 0 {
       return no;
     }
     return PParse { node: NBack(PBackData { group: -1, name: name, caseless: ci, at: j }), pos: nend + 1, f: f };
   }
-  if (i < p.len() && (p[i] == 60u8 || p[i] == 39u8)) {
+  if i < p.len() && (p[i] == 60u8 || p[i] == 39u8) {
     return __pc_g_call(cx, i, f);
   }
   __pc_fail(cx, i, 157);
@@ -1716,25 +1716,25 @@ function __pc_backref(cx: PCtx, at: i32, f: i32): PParse {
 function __pc_g_call(cx: PCtx, at: i32, f: i32): PParse {
   let p = cx.p;
   let no = PParse { node: NEmpty, pos: p.len(), f: f };
-  let stop = if (p[at] == 60u8) { 62 } else { 39 };
+  let stop = if p[at] == 60u8 { 62 } else { 39 };
   let j = at + 1;
-  let sign = if (j < p.len() && (p[j] == 43u8 || p[j] == 45u8)) { 1 } else { 0 };
+  let sign = if j < p.len() && (p[j] == 43u8 || p[j] == 45u8) { 1 } else { 0 };
   let (n, end, big) = __pc_number(p, j + sign);
-  if (end > j + sign) {
-    if (end >= p.len() || p[end] as i32 != stop) {
+  if end > j + sign {
+    if end >= p.len() || p[end] as i32 != stop {
       __pc_fail(cx, end, 157);
       return no;
     }
-    let c = if (sign == 1) { p[j] as i32 } else { 0 };
-    let group = if (c == 43) { cx.groups.get() + n } else if (c == 45) { cx.groups.get() - n + 1 } else { n };
-    if (group <= 0 && n > 0) {
+    let c = if sign == 1 { p[j] as i32 } else { 0 };
+    let group = if c == 43 { cx.groups.get() + n } else if c == 45 { cx.groups.get() - n + 1 } else { n };
+    if group <= 0 && n > 0 {
       __pc_fail(cx, end, 115);
       return no;
     }
     return PParse { node: NCall(PCallData { group: group, name: "", at: end }), pos: end + 1, f: f };
   }
   let (name, nend) = __pc_name(cx, j, stop);
-  if (nend < 0) {
+  if nend < 0 {
     return no;
   }
   return PParse { node: NCall(PCallData { group: -1, name: name, at: j }), pos: nend + 1, f: f };
@@ -1743,7 +1743,7 @@ function __pc_g_call(cx: PCtx, at: i32, f: i32): PParse {
 // \R: a newline sequence, \r\n first. After (*BSR_ANYCRLF), only CR and
 // LF are newlines.
 function __pc_newline_seq(cx: PCtx): PNode {
-  let rs = if (cx.bsr_crlf) { [10, 10, 13, 13] } else { [10, 13, 133, 133, 8232, 8233] };
+  let rs = if cx.bsr_crlf { [10, 10, 13, 13] } else { [10, 13, 133, 133, 8232, 8233] };
   let vs = __pc_add_set(cx, __pc_set_of(cx, rs, false, false));
   let none: i32[] = [];
   return NAtomic(PAtomicData { node: NAlt(PAltData { items: [NSeq([NChar(13), NChar(10)]), NSet(vs)], ends: none }) });
@@ -1751,7 +1751,7 @@ function __pc_newline_seq(cx: PCtx): PNode {
 
 // \X: a character that is not a mark, and the marks after it.
 function __pc_grapheme(cx: PCtx): PNode {
-  let marks = match (unicode.property_ranges("M")) { Some(rs) => rs, None => [] };
+  let marks = match unicode.property_ranges("M") { Some(rs) => rs, None => [] };
   let m = __pc_add_set(cx, __pc_set_of(cx, marks, false, false));
   let rest = NRep(PRepData { node: NSet(m), min: 0, max: -1, kind: 2 });
   return NAtomic(PAtomicData { node: NSeq([NAny(true), rest]) });
@@ -1767,7 +1767,7 @@ function __pc_escape_item(cx: PCtx, at: i32, f: i32, in_class: bool): PItem {
   let p = cx.p;
   let c = p[at + 1] as i32;
   let next = at + 2;
-  let simple = match (c) {
+  let simple = match c {
     97 => 7,
     101 => 27,
     102 => 12,
@@ -1776,59 +1776,59 @@ function __pc_escape_item(cx: PCtx, at: i32, f: i32, in_class: bool): PItem {
     116 => 9,
     _ => -1,
   };
-  if (simple >= 0) {
+  if simple >= 0 {
     return PItem { cp: simple, set: -1, end: next };
   }
-  if (c == 98 && in_class) {
+  if c == 98 && in_class {
     return PItem { cp: 8, set: -1, end: next };
   }
-  if (c == 48) {
+  if c == 48 {
     return __pc_octal(p, at + 1, 3);
   }
-  if (c >= 49 && c <= 57) {
-    if (c >= 56) {
+  if c >= 49 && c <= 57 {
+    if c >= 56 {
       return PItem { cp: c, set: -1, end: next };
     }
     return __pc_octal(p, at + 1, 3);
   }
-  if (c == 111) {
+  if c == 111 {
     return __pc_braced_number(cx, at, 8);
   }
-  if (c == 120) {
-    if (next < p.len() && p[next] == 123u8) {
+  if c == 120 {
+    if next < p.len() && p[next] == 123u8 {
       return __pc_braced_number(cx, at, 16);
     }
     return __pc_hex2(p, next);
   }
-  if (c == 99) {
-    if (next >= p.len()) {
+  if c == 99 {
+    if next >= p.len() {
       __pc_fail(cx, next, 102);
       return PItem { cp: 0, set: -1, end: next };
     }
     let x = p[next] as i32;
-    if (x < 32 || x > 126) {
+    if x < 32 || x > 126 {
       __pc_fail(cx, next, 168);
       return PItem { cp: 0, set: -1, end: next };
     }
-    let up = if (x >= 97 && x <= 122) { x - 32 } else { x };
+    let up = if x >= 97 && x <= 122 { x - 32 } else { x };
     return PItem { cp: up ^ 64, set: -1, end: next + 1 };
   }
-  if (c == 112 || c == 80) {
+  if c == 112 || c == 80 {
     return __pc_property(cx, at, f, c == 80);
   }
   let named = __pc_named_class(c);
-  if (named != "") {
+  if named != "" {
     return PItem { cp: -1, set: __pc_add_set(cx, __pc_class_set(cx, named, (f & F_I) != 0)), end: next };
   }
-  if (c == 78 && in_class) {
+  if c == 78 && in_class {
     __pc_fail(cx, next, 171);
     return PItem { cp: 0, set: -1, end: next };
   }
-  if (c == 76 || c == 108 || c == 85 || c == 117 || c == 78) {
+  if c == 76 || c == 108 || c == 85 || c == 117 || c == 78 {
     __pc_fail(cx, next, 137);
     return PItem { cp: 0, set: -1, end: next };
   }
-  if (c >= 48 && c <= 57 || (c | 32) >= 97 && (c | 32) <= 122) {
+  if c >= 48 && c <= 57 || (c | 32) >= 97 && (c | 32) <= 122 {
     __pc_fail(cx, at + 1, 103);
     return PItem { cp: 0, set: -1, end: next };
   }
@@ -1840,7 +1840,7 @@ function __pc_escape_item(cx: PCtx, at: i32, f: i32, in_class: bool): PItem {
 // One arm for each name.
 // fern-lint: allow cyclomatic-complexity
 function __pc_named_class(c: i32): string {
-  return match (c) {
+  return match c {
     100 => "d",
     68 => "D",
     115 => "s",
@@ -1859,7 +1859,7 @@ function __pc_named_class(c: i32): string {
 function __pc_octal(p: string, at: i32, max: i32): PItem {
   let n = 0;
   let i = at;
-  while (i < p.len() && i < at + max && p[i] >= 48u8 && p[i] <= 55u8) {
+  while i < p.len() && i < at + max && p[i] >= 48u8 && p[i] <= 55u8 {
     n = n * 8 + (p[i] as i32 - 48);
     i += 1;
   }
@@ -1870,7 +1870,7 @@ function __pc_octal(p: string, at: i32, max: i32): PItem {
 function __pc_hex2(p: string, at: i32): PItem {
   let n = 0;
   let i = at;
-  while (i < p.len() && i < at + 2 && __pc_hex(p[i] as i32) >= 0) {
+  while i < p.len() && i < at + 2 && __pc_hex(p[i] as i32) >= 0 {
     n = n * 16 + __pc_hex(p[i] as i32);
     i += 1;
   }
@@ -1878,10 +1878,10 @@ function __pc_hex2(p: string, at: i32): PItem {
 }
 
 function __pc_hex(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if ((c | 32) >= 97 && (c | 32) <= 102) {
+  if (c | 32) >= 97 && (c | 32) <= 102 {
     return (c | 32) - 87;
   }
   return -1;
@@ -1893,35 +1893,35 @@ function __pc_hex(c: i32): i32 {
 function __pc_braced_number(cx: PCtx, at: i32, base: i32): PItem {
   let p = cx.p;
   let open = at + 2;
-  if (open >= p.len() || p[open] != 123u8) {
+  if open >= p.len() || p[open] != 123u8 {
     __pc_fail(cx, at + 1, 155);
     return PItem { cp: 0, set: -1, end: open };
   }
-  let i = if (p[at + 1] == 78u8) { open + 3 } else { open + 1 };
+  let i = if p[at + 1] == 78u8 { open + 3 } else { open + 1 };
   let n = 0;
-  let max = if (cx.utf) { 1114111 } else { 255 };
-  while (i < p.len() && p[i] != 125u8) {
-    let d = if (base == 16) { __pc_hex(p[i] as i32) } else if (p[i] >= 48u8 && p[i] <= 55u8) { p[i] as i32 - 48 } else { -1 };
-    if (d < 0) {
-      __pc_fail(cx, i, if (base == 16) { 167 } else { 164 });
+  let max = if cx.utf { 1114111 } else { 255 };
+  while i < p.len() && p[i] != 125u8 {
+    let d = if base == 16 { __pc_hex(p[i] as i32) } else if p[i] >= 48u8 && p[i] <= 55u8 { p[i] as i32 - 48 } else { -1 };
+    if d < 0 {
+      __pc_fail(cx, i, if base == 16 { 167 } else { 164 });
       return PItem { cp: 0, set: -1, end: i };
     }
-    n = if (n > max) { n } else { n * base + d };
+    n = if n > max { n } else { n * base + d };
     i += 1;
   }
-  if (i >= p.len()) {
-    __pc_fail(cx, i, if (base == 16) { 167 } else { 164 });
+  if i >= p.len() {
+    __pc_fail(cx, i, if base == 16 { 167 } else { 164 });
     return PItem { cp: 0, set: -1, end: i };
   }
-  if (i == open + 1 || p[at + 1] == 78u8 && i == open + 3) {
+  if i == open + 1 || p[at + 1] == 78u8 && i == open + 3 {
     __pc_fail(cx, i, 178);
     return PItem { cp: 0, set: -1, end: i };
   }
-  if (n > max) {
+  if n > max {
     __pc_fail(cx, i, 134);
     return PItem { cp: 0, set: -1, end: i };
   }
-  if (cx.utf && n >= 55296 && n <= 57343) {
+  if cx.utf && n >= 55296 && n <= 57343 {
     __pc_fail(cx, i, 173);
     return PItem { cp: 0, set: -1, end: i };
   }
@@ -1932,21 +1932,21 @@ function __pc_braced_number(cx: PCtx, at: i32, base: i32): PItem {
 function __pc_property(cx: PCtx, at: i32, f: i32, negated: bool): PItem {
   let p = cx.p;
   let i = at + 2;
-  if (i >= p.len()) {
+  if i >= p.len() {
     __pc_fail(cx, i, 146);
     return PItem { cp: 0, set: -1, end: i };
   }
   let name = "";
   let end = i + 1;
   let neg = negated;
-  if (p[i] == 123u8) {
+  if p[i] == 123u8 {
     let close = __memchr(p, 125, i);
-    if (close < 0) {
+    if close < 0 {
       __pc_fail(cx, p.len(), 146);
       return PItem { cp: 0, set: -1, end: p.len() };
     }
     let from = i + 1;
-    if (from < close && p[from] == 94u8) {
+    if from < close && p[from] == 94u8 {
       neg = !neg;
       from += 1;
     }
@@ -1956,7 +1956,7 @@ function __pc_property(cx: PCtx, at: i32, f: i32, negated: bool): PItem {
     name = slice_unchecked(p, i, i + 1) + "";
   }
   let ranges = __pc_property_ranges(name);
-  if (ranges.len() == 1) {
+  if ranges.len() == 1 {
     __pc_fail(cx, end, 147);
     return PItem { cp: 0, set: -1, end: end };
   }
@@ -1969,22 +1969,22 @@ function __pc_property(cx: PCtx, at: i32, f: i32, negated: bool): PItem {
 // One arm for each name.
 // fern-lint: allow cyclomatic-complexity
 function __pc_property_ranges(name: string): i32[] {
-  if (name == "L&" || name == "Lc" || name == "LC") {
+  if name == "L&" || name == "Lc" || name == "LC" {
     return __pc_union(__pc_prop("Lu"), __pc_union(__pc_prop("Ll"), __pc_prop("Lt")));
   }
-  if (name == "Xan") {
+  if name == "Xan" {
     return __pc_union(__pc_prop("L"), __pc_prop("N"));
   }
-  if (name == "Xwd") {
+  if name == "Xwd" {
     return __pc_union(__pc_union(__pc_prop("L"), __pc_prop("N")), [95, 95]);
   }
-  if (name == "Xps" || name == "Xsp") {
+  if name == "Xps" || name == "Xsp" {
     return __pc_union(__pc_prop("Z"), [9, 13]);
   }
-  if (name == "Any") {
+  if name == "Any" {
     return [0, 1114111];
   }
-  match (unicode.property_ranges(name)) {
+  match unicode.property_ranges(name) {
     Some(rs) => {
       return rs;
     },
@@ -1995,7 +1995,7 @@ function __pc_property_ranges(name: string): i32[] {
 }
 
 function __pc_prop(name: string): i32[] {
-  return match (unicode.property_ranges(name)) { Some(rs) => rs, None => [] };
+  return match unicode.property_ranges(name) { Some(rs) => rs, None => [] };
 }
 
 // The set of a class escape: \d, \s, \w, \h, \v and their complements.
@@ -2003,10 +2003,10 @@ function __pc_prop(name: string): i32[] {
 // fern-lint: allow cyclomatic-complexity
 function __pc_class_set(cx: PCtx, name: string, caseless: bool): PSet {
   let neg = name == "D" || name == "S" || name == "W" || name == "H" || name == "V";
-  let base = match (name) {
-    "d" | "D" => if (cx.ucp) { __pc_prop("Nd") } else { [48, 57] },
-    "s" | "S" => if (cx.ucp) { __pc_property_ranges("Xsp") } else { [9, 13, 32, 32] },
-    "w" | "W" => if (cx.ucp) { __pc_property_ranges("Xwd") } else { [48, 57, 65, 90, 95, 95, 97, 122] },
+  let base = match name {
+    "d" | "D" => if cx.ucp { __pc_prop("Nd") } else { [48, 57] },
+    "s" | "S" => if cx.ucp { __pc_property_ranges("Xsp") } else { [9, 13, 32, 32] },
+    "w" | "W" => if cx.ucp { __pc_property_ranges("Xwd") } else { [48, 57, 65, 90, 95, 95, 97, 122] },
     "h" | "H" => [9, 9, 32, 32, 160, 160, 5760, 5760, 6158, 6158, 8192, 8202, 8239, 8239, 8287, 8287, 12288, 12288],
     _ => [10, 13, 133, 133, 8232, 8233],
   };
@@ -2020,7 +2020,7 @@ function __pc_class(cx: PCtx, at: i32, f: i32): PParse {
   let p = cx.p;
   let i = at + 1;
   let neg = false;
-  if (i < p.len() && p[i] == 94u8) {
+  if i < p.len() && p[i] == 94u8 {
     neg = true;
     i += 1;
   }
@@ -2028,72 +2028,72 @@ function __pc_class(cx: PCtx, at: i32, f: i32): PParse {
   let subs: PSet[] = [];
   let first = true;
   let ci = (f & F_I) != 0;
-  while (true) {
-    if (i >= p.len()) {
+  while true {
+    if i >= p.len() {
       __pc_fail(cx, p.len(), 106);
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
     let c = p[i] as i32;
-    if (c == 93 && !first) {
+    if c == 93 && !first {
       i += 1;
       break;
     }
     first = false;
-    if ((f & F_XX) != 0 && (c == 32 || c == 9)) {
+    if (f & F_XX) != 0 && (c == 32 || c == 9) {
       i += 1;
       continue;
     }
-    if (c == 91 && i + 1 < p.len() && (p[i + 1] == 58u8 || p[i + 1] == 46u8 || p[i + 1] == 61u8)) {
+    if c == 91 && i + 1 < p.len() && (p[i + 1] == 58u8 || p[i + 1] == 46u8 || p[i + 1] == 61u8) {
       let r = __pc_posix(cx, i);
-      if (__pc_failed(cx)) {
+      if __pc_failed(cx) {
         return PParse { node: NEmpty, pos: p.len(), f: f };
       }
-      if (r.set >= 0) {
+      if r.set >= 0 {
         subs = subs.append(cx.sets.get()[r.set]);
         i = r.end;
         continue;
       }
     }
-    if (c == 92 && i + 1 < p.len() && p[i + 1] == 81u8) {
+    if c == 92 && i + 1 < p.len() && p[i + 1] == 81u8 {
       let close = __pc_find_e(p, i + 2);
       let k = i + 2;
-      while (k < close) {
+      while k < close {
         let (cp, n) = __pc_pat_char(cx, k);
         __pc_note_crlf(cx, cp);
         ranges = ranges.append(cp).append(cp);
         k += n;
       }
-      i = if (close < p.len()) { close + 2 } else { close };
+      i = if close < p.len() { close + 2 } else { close };
       continue;
     }
-    if (c == 92 && i + 1 < p.len() && p[i + 1] == 69u8) {
+    if c == 92 && i + 1 < p.len() && p[i + 1] == 69u8 {
       i += 2;
       continue;
     }
     let lo = __pc_class_char(cx, i, f);
-    if (__pc_failed(cx)) {
+    if __pc_failed(cx) {
       return PParse { node: NEmpty, pos: p.len(), f: f };
     }
-    if (lo.set >= 0) {
+    if lo.set >= 0 {
       subs = subs.append(cx.sets.get()[lo.set]);
       i = lo.end;
-      if (i + 1 < p.len() && p[i] == 45u8 && p[i + 1] != 93u8) {
+      if i + 1 < p.len() && p[i] == 45u8 && p[i + 1] != 93u8 {
         __pc_fail(cx, i, 150);
         return PParse { node: NEmpty, pos: p.len(), f: f };
       }
       continue;
     }
     i = lo.end;
-    if (i + 1 < p.len() && p[i] == 45u8 && p[i + 1] != 93u8) {
+    if i + 1 < p.len() && p[i] == 45u8 && p[i + 1] != 93u8 {
       let hi = __pc_class_char(cx, i + 1, f);
-      if (__pc_failed(cx)) {
+      if __pc_failed(cx) {
         return PParse { node: NEmpty, pos: p.len(), f: f };
       }
-      if (hi.set >= 0) {
+      if hi.set >= 0 {
         __pc_fail(cx, i, 150);
         return PParse { node: NEmpty, pos: p.len(), f: f };
       }
-      if (hi.cp < lo.cp) {
+      if hi.cp < lo.cp {
         __pc_fail(cx, i + 1, 108);
         return PParse { node: NEmpty, pos: p.len(), f: f };
       }
@@ -2106,12 +2106,12 @@ function __pc_class(cx: PCtx, at: i32, f: i32): PParse {
     __pc_note_crlf(cx, lo.cp);
     ranges = ranges.append(lo.cp).append(lo.cp);
   }
-  let rs = if (ci) { __pc_fold_ranges(__pc_normal(ranges)) } else { __pc_normal(ranges) };
+  let rs = if ci { __pc_fold_ranges(__pc_normal(ranges)) } else { __pc_normal(ranges) };
   let set = __pc_set_of(cx, rs, false, false);
   for s in subs {
     set = __pc_set_union(set, s);
   }
-  if (neg) {
+  if neg {
     set = __pc_set_not(set);
   }
   return PParse { node: NSet(__pc_add_set(cx, set)), pos: i, f: f };
@@ -2119,8 +2119,8 @@ function __pc_class(cx: PCtx, at: i32, f: i32): PParse {
 
 function __pc_find_e(p: string, at: i32): i32 {
   let i = at;
-  while (i + 1 < p.len()) {
-    if (p[i] == 92u8 && p[i + 1] == 69u8) {
+  while i + 1 < p.len() {
+    if p[i] == 92u8 && p[i + 1] == 69u8 {
       return i;
     }
     i += 1;
@@ -2133,13 +2133,13 @@ function __pc_find_e(p: string, at: i32): i32 {
 // fern-lint: allow cyclomatic-complexity
 function __pc_class_char(cx: PCtx, at: i32, f: i32): PItem {
   let p = cx.p;
-  if (p[at] == 92u8) {
-    if (at + 1 >= p.len()) {
+  if p[at] == 92u8 {
+    if at + 1 >= p.len() {
       __pc_fail(cx, p.len(), 101);
       return PItem { cp: 0, set: -1, end: p.len() };
     }
     let c = p[at + 1] as i32;
-    if (c == 82 || c == 88 || c == 66 || c == 65 || c == 90 || c == 122 || c == 71 || c == 75 || c == 103 || c == 107) {
+    if c == 82 || c == 88 || c == 66 || c == 65 || c == 90 || c == 122 || c == 71 || c == 75 || c == 103 || c == 107 {
       __pc_fail(cx, at + 1, 107);
       return PItem { cp: 0, set: -1, end: at + 2 };
     }
@@ -2157,24 +2157,24 @@ function __pc_posix(cx: PCtx, at: i32): PItem {
   let p = cx.p;
   let kind = p[at + 1];
   let i = at + 2;
-  while (i + 1 < p.len() && !(p[i] == kind && p[i + 1] == 93u8)) {
-    if (p[i] == 93u8 || p[i] == 92u8) {
+  while i + 1 < p.len() && !(p[i] == kind && p[i + 1] == 93u8) {
+    if p[i] == 93u8 || p[i] == 92u8 {
       return PItem { cp: 0, set: -1, end: at };
     }
     i += 1;
   }
-  if (i + 1 >= p.len()) {
+  if i + 1 >= p.len() {
     return PItem { cp: 0, set: -1, end: at };
   }
-  if (kind != 58u8) {
+  if kind != 58u8 {
     __pc_fail(cx, at, 113);
     return PItem { cp: 0, set: -1, end: i + 2 };
   }
   let from = at + 2;
   let neg = from < i && p[from] == 94u8;
-  let name = slice_unchecked(p, if (neg) { from + 1 } else { from }, i) + "";
+  let name = slice_unchecked(p, if neg { from + 1 } else { from }, i) + "";
   let rs = __pc_posix_ranges(cx, name);
-  if (rs.len() == 1) {
+  if rs.len() == 1 {
     __pc_fail(cx, from, 130);
     return PItem { cp: 0, set: -1, end: i + 2 };
   }
@@ -2184,8 +2184,8 @@ function __pc_posix(cx: PCtx, at: i32): PItem {
 // One arm for each name.
 // fern-lint: allow cyclomatic-complexity
 function __pc_posix_ranges(cx: PCtx, name: string): i32[] {
-  if (cx.ucp) {
-    let u = match (name) {
+  if cx.ucp {
+    let u = match name {
       "alpha" => "L",
       "lower" => "Ll",
       "upper" => "Lu",
@@ -2196,11 +2196,11 @@ function __pc_posix_ranges(cx: PCtx, name: string): i32[] {
       "cntrl" => "Cc",
       _ => "",
     };
-    if (u != "") {
+    if u != "" {
       return __pc_property_ranges(u);
     }
   }
-  return match (name) {
+  return match name {
     "alpha" => [65, 90, 97, 122],
     "lower" => [97, 122],
     "upper" => [65, 90],
@@ -2230,7 +2230,7 @@ function __pc_normal(rs: i32[]): i32[] {
     let j = lo.len();
     lo = lo.append(a);
     hi = hi.append(b);
-    while (j > 0 && lo[j - 1] > a) {
+    while j > 0 && lo[j - 1] > a {
       lo = lo.with(j, lo[j - 1]).with(j - 1, a);
       hi = hi.with(j, hi[j - 1]).with(j - 1, b);
       j -= 1;
@@ -2239,8 +2239,8 @@ function __pc_normal(rs: i32[]): i32[] {
   let out: i32[] = [];
   for k in 0..lo.len() {
     let m = out.len();
-    if (m > 0 && lo[k] <= out[m - 1] + 1) {
-      if (hi[k] > out[m - 1]) {
+    if m > 0 && lo[k] <= out[m - 1] + 1 {
+      if hi[k] > out[m - 1] {
         out = out.with(m - 1, hi[k]);
       }
     } else {
@@ -2261,10 +2261,10 @@ function __pc_fold_ranges(rs: i32[]): i32[] {
   for k in 0..rs.len() / 2 {
     let lo = rs[2 * k];
     let hi = rs[2 * k + 1];
-    if (lo > 125251) {
+    if lo > 125251 {
       continue;
     }
-    for c in unicode.fold_equivalents(lo as char, (if (hi > 125251) { 125251 } else { hi }) as char) {
+    for c in unicode.fold_equivalents(lo as char, (if hi > 125251 { 125251 } else { hi }) as char) {
       out = out.append(c as i32).append(c as i32);
     }
   }
@@ -2274,22 +2274,22 @@ function __pc_fold_ranges(rs: i32[]): i32[] {
 // The set of the ranges `rs`, with `neg` for the complement. With `fold`,
 // the ranges also get the other cases of their characters.
 function __pc_set_of(cx: PCtx, rs0: i32[], neg: bool, fold: bool): PSet {
-  let rs = if (fold) { if (cx.fold) { __pc_fold_ranges(rs0) } else { __pc_ascii_fold(rs0) } } else { __pc_normal(rs0) };
+  let rs = if fold { if cx.fold { __pc_fold_ranges(rs0) } else { __pc_ascii_fold(rs0) } } else { __pc_normal(rs0) };
   let bits: i32[] = [0, 0, 0, 0, 0, 0, 0, 0];
   let high: i32[] = [];
   for k in 0..rs.len() / 2 {
     let lo = rs[2 * k];
     let hi = rs[2 * k + 1];
     let c = lo;
-    while (c <= hi && c < 256) {
+    while c <= hi && c < 256 {
       bits = bits.with(c >> 5, bits[c >> 5] | 1 << (c & 31));
       c += 1;
     }
-    if (hi >= 256) {
-      high = high.append(if (lo < 256) { 256 } else { lo }).append(hi);
+    if hi >= 256 {
+      high = high.append(if lo < 256 { 256 } else { lo }).append(hi);
     }
   }
-  if (neg) {
+  if neg {
     for w in 0..8 {
       bits = bits.with(w, ~bits[w]);
     }
@@ -2301,10 +2301,10 @@ function __pc_ascii_fold(rs: i32[]): i32[] {
   let out = rs;
   for k in 0..rs.len() / 2 {
     for c in rs[2 * k]..rs[2 * k + 1] + 1 {
-      if (c >= 65 && c <= 90 || c >= 97 && c <= 122) {
+      if c >= 65 && c <= 90 || c >= 97 && c <= 122 {
         out = out.append(c ^ 32).append(c ^ 32);
       }
-      if (c > 255) {
+      if c > 255 {
         break;
       }
     }
@@ -2317,7 +2317,7 @@ function __pc_set_union(a: PSet, b: PSet): PSet {
   for w in 0..8 {
     bits = bits.append(a.bits[w] | b.bits[w]);
   }
-  if (!a.neg && !b.neg) {
+  if !a.neg && !b.neg {
     return PSet { bits: bits, ranges: __pc_normal(a.ranges.concat(b.ranges)), neg: false };
   }
   let ar = __pc_set_high(a);
@@ -2327,18 +2327,18 @@ function __pc_set_union(a: PSet, b: PSet): PSet {
 
 // The ranges above 255 of a set, with its complement made explicit.
 function __pc_set_high(s: PSet): i32[] {
-  if (!s.neg) {
+  if !s.neg {
     return s.ranges;
   }
   let out: i32[] = [];
   let next = 256;
   for k in 0..s.ranges.len() / 2 {
-    if (s.ranges[2 * k] > next) {
+    if s.ranges[2 * k] > next {
       out = out.append(next).append(s.ranges[2 * k] - 1);
     }
     next = s.ranges[2 * k + 1] + 1;
   }
-  if (next <= 1114111) {
+  if next <= 1114111 {
     out = out.append(next).append(1114111);
   }
   return out;
@@ -2368,7 +2368,7 @@ The check after the parse finds the errors that need the whole pattern: a refere
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_check(cx: PCtx, x: PNode, in_look: bool): () {
-  match (x) {
+  match x {
     NSeq(items) => {
       for y in items {
         __pc_check(cx, y, in_look);
@@ -2390,17 +2390,17 @@ function __pc_check(cx: PCtx, x: PNode, in_look: bool): () {
     },
     NLook(l) => {
       __pc_check(cx, l.node, true);
-      if (__pc_is_behind(l.kind)) {
+      if __pc_is_behind(l.kind) {
         __pc_check_behind(cx, l);
       }
     },
     NBack(b) => {
-      if (__pc_ref_group(cx, b.group, b.name) < 0) {
+      if __pc_ref_group(cx, b.group, b.name) < 0 {
         __pc_fail(cx, b.at, 115);
       }
     },
     NCond(c) => {
-      if (c.look.is_none() && __pc_cond_group(cx, c) == -1) {
+      if c.look.is_none() && __pc_cond_group(cx, c) == -1 {
         __pc_fail(cx, c.at, 115);
       }
       if let Some(l) = c.look {
@@ -2408,17 +2408,17 @@ function __pc_check(cx: PCtx, x: PNode, in_look: bool): () {
       }
       __pc_check(cx, c.yes, in_look);
       __pc_check(cx, c.no, in_look);
-      if (c.many >= 0) {
+      if c.many >= 0 {
         __pc_fail(cx, c.many, 127);
       }
     },
     NKeep => {
-      if (in_look) {
+      if in_look {
         __pc_fail(cx, cx.p.len(), 199);
       }
     },
     NCall(c) => {
-      if (c.group != 0 && __pc_ref_group(cx, c.group, c.name) < 0) {
+      if c.group != 0 && __pc_ref_group(cx, c.group, c.name) < 0 {
         __pc_fail(cx, c.at, 115);
       }
     },
@@ -2432,7 +2432,7 @@ function __pc_is_behind(kind: i32): bool {
 
 // The branches of an alternation, or the node as one branch.
 function __pc_branches(x: PNode): PNode[] {
-  return match (x) {
+  return match x {
     NAlt(a) => a.items,
     _ => [x],
   };
@@ -2441,25 +2441,25 @@ function __pc_branches(x: PNode): PNode[] {
 // The operand of OP_COND for a condition that is not a look-around, or -1
 // when its group does not exist.
 function __pc_cond_group(cx: PCtx, c: PCondData): i32 {
-  if (c.group == COND_RECURSE || c.group == COND_DEFINE) {
+  if c.group == COND_RECURSE || c.group == COND_DEFINE {
     return c.group;
   }
-  if (c.group <= COND_RECURSE_N) {
+  if c.group <= COND_RECURSE_N {
     let n = COND_RECURSE_N - c.group;
-    return if (n >= 1 && n <= cx.groups.get()) { c.group } else { -1 };
+    return if n >= 1 && n <= cx.groups.get() { c.group } else { -1 };
   }
-  let n = __pc_ref_group(cx, if (c.group == COND_RECURSE_NAME) { -1 } else { c.group }, c.name);
-  return if (n < 0) { -1 } else if (c.group == COND_RECURSE_NAME) { COND_RECURSE_N - n } else { n };
+  let n = __pc_ref_group(cx, if c.group == COND_RECURSE_NAME { -1 } else { c.group }, c.name);
+  return if n < 0 { -1 } else if c.group == COND_RECURSE_NAME { COND_RECURSE_N - n } else { n };
 }
 
 // The number of the group of a reference, or -1.
 function __pc_ref_group(cx: PCtx, group: i32, name: string): i32 {
-  if (name == "") {
-    return if (group >= 1 && group <= cx.groups.get()) { group } else { -1 };
+  if name == "" {
+    return if group >= 1 && group <= cx.groups.get() { group } else { -1 };
   }
   let ns = cx.names.get();
   for k in 0..ns.len() {
-    if (ns[k] == name) {
+    if ns[k] == name {
       return cx.name_groups.get()[k];
     }
   }
@@ -2469,7 +2469,7 @@ function __pc_ref_group(cx: PCtx, group: i32, name: string): i32 {
 // Each alternative of a look-behind has a fixed length.
 function __pc_check_behind(cx: PCtx, l: PLookData): () {
   for b in __pc_branches(l.node) {
-    if (__pc_length(cx, b) < 0) {
+    if __pc_length(cx, b) < 0 {
       __pc_fail(cx, l.at, 125);
       return;
     }
@@ -2492,7 +2492,7 @@ function __pc_group_lengths(cx: PCtx): i32[] {
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_length(cx: PCtx, x: PNode): i32 {
-  match (x) {
+  match x {
     NChar(_) => {
       return 1;
     },
@@ -2506,7 +2506,7 @@ function __pc_length(cx: PCtx, x: PNode): i32 {
       let n = 0;
       for y in items {
         let k = __pc_length(cx, y);
-        if (k < 0) {
+        if k < 0 {
           return -1;
         }
         n += k;
@@ -2516,7 +2516,7 @@ function __pc_length(cx: PCtx, x: PNode): i32 {
     NAlt(a) => {
       let n = __pc_length(cx, a.items[0]);
       for y in a.items {
-        if (__pc_length(cx, y) != n) {
+        if __pc_length(cx, y) != n {
           return -1;
         }
       }
@@ -2527,7 +2527,7 @@ function __pc_length(cx: PCtx, x: PNode): i32 {
     },
     NRep(r) => {
       let k = __pc_length(cx, r.node);
-      return if (r.max != r.min || k < 0) { -1 } else { k * r.min };
+      return if r.max != r.min || k < 0 { -1 } else { k * r.min };
     },
     NAtomic(a) => {
       return __pc_length(cx, a.node);
@@ -2538,11 +2538,11 @@ function __pc_length(cx: PCtx, x: PNode): i32 {
     NBack(b) => {
       let k = __pc_ref_group(cx, b.group, b.name);
       let ls = cx.glen.get();
-      return if (k > 0 && k < ls.len()) { ls[k] } else { -1 };
+      return if k > 0 && k < ls.len() { ls[k] } else { -1 };
     },
     NCond(c) => {
       let a = __pc_length(cx, c.yes);
-      return if (a == __pc_length(cx, c.no)) { a } else { -1 };
+      return if a == __pc_length(cx, c.no) { a } else { -1 };
     },
     _ => {
       return 0;
@@ -2638,19 +2638,19 @@ function __pc_gen_calls(own g: PGen, cx: PCtx, root: PNode): (PGen, i32[]) {
   let calls = __pc_minus_ones(cx.groups.get() + 1);
   let todo = __pc_called(cx, root, []);
   let k = 0;
-  while (k < todo.len()) {
+  while k < todo.len() {
     let n = todo[k];
     k += 1;
-    if (calls[n] >= 0) {
+    if calls[n] >= 0 {
       continue;
     }
-    let body = if (n == 0) { root } else { __pc_body_of(cx, n) };
+    let body = if n == 0 { root } else { __pc_body_of(cx, n) };
     calls = calls.with(n, __pc_here(g));
-    g = match (body) {
+    g = match body {
       NAlt(a) => __pc_gen_alt(g, a, n),
       _ => __pc_gen(g, body),
     };
-    g = __pc_emit(g, if (n == 0) { OP_RET_ATOMIC } else { OP_RET }, 0, 0);
+    g = __pc_emit(g, if n == 0 { OP_RET_ATOMIC } else { OP_RET }, 0, 0);
     todo = __pc_called(cx, body, todo);
   }
   return (g, calls);
@@ -2664,18 +2664,18 @@ function __pc_build(cx: PCtx, root: PNode, s: PStart): Result[Pcre, CompileError
   g = __pc_emit(__pc_emit(g, OP_SAVE, 1, 0), OP_MATCH, 0, 0);
   let (called, calls) = __pc_gen_calls(g, cx, root);
   g = called;
-  if (g.code.len() > 3000000) {
+  if g.code.len() > 3000000 {
     return Err(CompileError { offset: cx.p.len(), code: 120, message: __pc_message(120) });
   }
   let ngroups = cx.groups.get();
   let none: u8[] = [];
-  let first = if (s.no_start) { none } else { __pc_start_bytes(cx, root) };
+  let first = if s.no_start { none } else { __pc_start_bytes(cx, root) };
   return Ok(Pcre {
     code: g.code, subs: g.subs, calls: calls, sets: cx.sets.get(), ngroups: ngroups, names: cx.names.get(), name_groups: cx.name_groups.get(),
     nslots: 2 * (ngroups + 1) + g.regs, utf: s.utf, fold: s.utf || s.ucp, nl: s.nl, anchored: __pc_anchored(root), first: first, first_byte: __pc_single_first(first),
-    req: if (s.no_start || cx.accept.get()) { -1 } else { __pc_req(root) },
-    minlen: if (s.no_start || cx.accept.get() || !__pc_takes_char(root)) { 0 } else { __pc_min_len(cx, root) },
-    word: __pc_set_of(cx, if (s.ucp) { __pc_property_ranges("Xwd") } else { [48, 57, 65, 90, 95, 95, 97, 122] }, false, false),
+    req: if s.no_start || cx.accept.get() { -1 } else { __pc_req(root) },
+    minlen: if s.no_start || cx.accept.get() || !__pc_takes_char(root) { 0 } else { __pc_min_len(cx, root) },
+    word: __pc_set_of(cx, if s.ucp { __pc_property_ranges("Xwd") } else { [48, 57, 65, 90, 95, 95, 97, 122] }, false, false),
     limit: s.limit, depth_limit: s.depth, heap_limit: s.heap, notempty: s.notempty, has_then: cx.has_then, crlf_lit: cx.crlf_lit.get(),
     alts: g.alts, verbs: __pc_has_op(g.code, OP_VERB), plain: __pc_plain(g.code),
   });
@@ -2684,7 +2684,7 @@ function __pc_build(cx: PCtx, root: PNode, s: PStart): Result[Pcre, CompileError
 // The only marked start byte, or -1 when the membership table is needed.
 function __pc_single_first(marks: u8[]): i32 {
   let first = __memchr_bytes(marks, 1, 0);
-  if (first < 0 || __memchr_bytes(marks, 1, first + 1) >= 0) {
+  if first < 0 || __memchr_bytes(marks, 1, first + 1) >= 0 {
     return -1;
   }
   return first;
@@ -2695,7 +2695,7 @@ function __pc_single_first(marks: u8[]): i32 {
 // (*ACCEPT), so that __pc_plain_run can run it.
 function __pc_plain(code: i32[]): bool {
   for op in [OP_CALL, OP_VERB, OP_BRANCH, OP_ACCEPT] {
-    if (__pc_has_op(code, op)) {
+    if __pc_has_op(code, op) {
       return false;
     }
   }
@@ -2704,8 +2704,8 @@ function __pc_plain(code: i32[]): bool {
 
 function __pc_has_op(code: i32[], op: i32): bool {
   let k = 0;
-  while (k < code.len()) {
-    if (code[k] == op) {
+  while k < code.len() {
+    if code[k] == op {
       return true;
     }
     k += 3;
@@ -2723,7 +2723,7 @@ function __pc_minus_ones(n: i32): i32[] {
 
 function __pc_body_of(cx: PCtx, n: i32): PNode {
   for b in cx.bodies.get() {
-    if (b.idx == n) {
+    if b.idx == n {
       return b.node;
     }
   }
@@ -2734,9 +2734,9 @@ function __pc_body_of(cx: PCtx, n: i32): PNode {
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_called(cx: PCtx, x: PNode, out: i32[]): i32[] {
-  match (x) {
+  match x {
     NCall(c) => {
-      return out.append(if (c.group == 0) { 0 } else { __pc_ref_group(cx, c.group, c.name) });
+      return out.append(if c.group == 0 { 0 } else { __pc_ref_group(cx, c.group, c.name) });
     },
     NSeq(items) => {
       let o = out;
@@ -2780,7 +2780,7 @@ function __pc_called(cx: PCtx, x: PNode, out: i32[]): i32[] {
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_gen(own g: PGen, x: PNode): PGen {
-  match (x) {
+  match x {
     NChar(c) => {
       return __pc_emit(g, OP_CHAR, c, 0);
     },
@@ -2788,7 +2788,7 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
       return __pc_emit(g, OP_SET, s, 0);
     },
     NAny(all) => {
-      return __pc_emit(g, OP_ANY, if (all) { 1 } else { 0 }, 0);
+      return __pc_emit(g, OP_ANY, if all { 1 } else { 0 }, 0);
     },
     NSeq(items) => {
       for y in items {
@@ -2800,13 +2800,13 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
       return __pc_gen_alt(g, a, -2);
     },
     NGroup(d) => {
-      if (d.script_run) {
+      if d.script_run {
         let reg = g.regs;
         g = __pc_emit(PGen { ...g, regs: reg + 1 }, OP_MARK, reg, 0);
         g = __pc_gen(g, d.node);
         return __pc_emit(g, OP_SCRIPT_RUN, reg, 0);
       }
-      if (d.idx < 0) {
+      if d.idx < 0 {
         return __pc_gen(g, d.node);
       }
       g = __pc_emit(g, OP_SAVE, 2 * d.idx, 0);
@@ -2824,7 +2824,7 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
     },
     NBack(b) => {
       let group = __pc_ref_group(g.cx, b.group, b.name);
-      return __pc_emit(g, OP_BACK, group, if (b.caseless) { 1 } else { 0 });
+      return __pc_emit(g, OP_BACK, group, if b.caseless { 1 } else { 0 });
     },
     NAssert(k) => {
       return __pc_emit(g, OP_ASSERT, k, 0);
@@ -2836,7 +2836,7 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
       return __pc_gen_cond(g, c);
     },
     NCall(c) => {
-      let group = if (c.group == 0) { 0 } else { __pc_ref_group(g.cx, c.group, c.name) };
+      let group = if c.group == 0 { 0 } else { __pc_ref_group(g.cx, c.group, c.name) };
       return __pc_emit(g, OP_CALL, group, 0);
     },
     NFail => {
@@ -2846,10 +2846,10 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
       for k in a.closes {
         g = __pc_emit(g, OP_SAVE, 2 * k + 1, 0);
       }
-      return __pc_emit(g, OP_ACCEPT, if (a.in_look) { 1 } else { 0 }, 0);
+      return __pc_emit(g, OP_ACCEPT, if a.in_look { 1 } else { 0 }, 0);
     },
     NVerb(v) => {
-      return __pc_emit(g, OP_VERB, v.kind, if (v.kind == V_THEN) { v.at } else { v.name });
+      return __pc_emit(g, OP_VERB, v.kind, if v.kind == V_THEN { v.at } else { v.name });
     },
     NBackup(n) => {
       return __pc_emit(g, OP_BACKUP, n, 0);
@@ -2866,7 +2866,7 @@ function __pc_gen(own g: PGen, x: PNode): PGen {
 // in. `rec` is the group of the call whose body this is, or -2.
 function __pc_gen_alt(own g: PGen, a: PAltData, rec: i32): PGen {
   let items = a.items;
-  if (g.cx.has_then && a.ends.len() == items.len()) {
+  if g.cx.has_then && a.ends.len() == items.len() {
     let starts: i32[] = [];
     let ends: i32[] = [];
     for k in 0..items.len() {
@@ -2875,7 +2875,7 @@ function __pc_gen_alt(own g: PGen, a: PAltData, rec: i32): PGen {
       g = PGen { ...g, alts: g.alts.append(a.ends[k]).append(rec) };
       g = __pc_emit(g, OP_BRANCH, -1, row);
       g = __pc_gen(g, items[k]);
-      if (k + 1 < items.len()) {
+      if k + 1 < items.len() {
         ends = ends.append(__pc_here(g));
         g = __pc_emit(g, OP_JMP, 0, 0);
       }
@@ -2891,7 +2891,7 @@ function __pc_gen_alt(own g: PGen, a: PAltData, rec: i32): PGen {
   }
   let jumps: i32[] = [];
   for k in 0..items.len() {
-    if (k + 1 < items.len()) {
+    if k + 1 < items.len() {
       let split = __pc_here(g);
       g = __pc_emit(g, OP_SPLIT, split + 1, 0);
       g = __pc_gen(g, items[k]);
@@ -2916,34 +2916,34 @@ function __pc_gen_alt(own g: PGen, a: PAltData, rec: i32): PGen {
 // The loop has a form for each kind of repetition.
 // fern-lint: allow cyclomatic-complexity
 function __pc_gen_rep(own g: PGen, r: PRepData): PGen {
-  if (r.kind == 2) {
+  if r.kind == 2 {
     return __pc_gen_sub(g, ATOMIC, NRep(PRepData { ...r, kind: 0 }));
   }
   let lazy = r.kind == 1;
   for k in 0..r.min {
     g = __pc_gen(g, r.node);
   }
-  if (r.max < 0) {
+  if r.max < 0 {
     let top = __pc_here(g);
     g = __pc_emit(g, OP_SPLIT, 0, 0);
     let body = __pc_here(g);
     let nullable = __pc_nullable(r.node);
     let reg = g.regs;
-    if (nullable) {
+    if nullable {
       g = PGen { ...g, regs: reg + 1 };
       g = __pc_emit(g, OP_MARK, reg, 0);
     }
     g = __pc_gen(g, r.node);
     let check = __pc_here(g);
-    if (nullable) {
+    if nullable {
       g = __pc_emit(g, OP_CHECK, reg, 0);
     }
     g = __pc_emit(g, OP_JMP, top, 0);
     let exit = __pc_here(g);
-    if (nullable) {
+    if nullable {
       g = __pc_patch(g, check, 2, exit);
     }
-    return __pc_patch(__pc_patch(g, top, 1, if (lazy) { exit } else { body }), top, 2, if (lazy) { body } else { exit });
+    return __pc_patch(__pc_patch(g, top, 1, if lazy { exit } else { body }), top, 2, if lazy { body } else { exit });
   }
   let splits: i32[] = [];
   for k in r.min..r.max {
@@ -2953,7 +2953,7 @@ function __pc_gen_rep(own g: PGen, r: PRepData): PGen {
   }
   let exit = __pc_here(g);
   for s in splits {
-    g = __pc_patch(__pc_patch(g, s, 1, if (lazy) { exit } else { s + 1 }), s, 2, if (lazy) { s + 1 } else { exit });
+    g = __pc_patch(__pc_patch(g, s, 1, if lazy { exit } else { s + 1 }), s, 2, if lazy { s + 1 } else { exit });
   }
   return g;
 }
@@ -2976,7 +2976,7 @@ function __pc_gen_sub(own g: PGen, kind: i32, body: PNode): PGen {
 // A look-around. A non-atomic one keeps its choices: a loop register holds
 // the offset at its start.
 function __pc_gen_look(own g: PGen, l: PLookData): PGen {
-  if (l.kind != LOOK_AHEAD_NA && l.kind != LOOK_BEHIND_NA) {
+  if l.kind != LOOK_AHEAD_NA && l.kind != LOOK_BEHIND_NA {
     let body = __pc_look_body(g.cx, l);
     return __pc_gen_sub(g, l.kind, body);
   }
@@ -2984,9 +2984,9 @@ function __pc_gen_look(own g: PGen, l: PLookData): PGen {
   let reg = g.regs;
   g = PGen { ...g, regs: reg + 1 };
   g = __pc_emit(g, OP_MARK, reg, 0);
-  let body = __pc_look_body(g.cx, PLookData { ...l, kind: if (behind) { LOOK_BEHIND } else { LOOK_AHEAD } });
+  let body = __pc_look_body(g.cx, PLookData { ...l, kind: if behind { LOOK_BEHIND } else { LOOK_AHEAD } });
   g = __pc_gen(g, body);
-  if (behind) {
+  if behind {
     g = __pc_emit(g, OP_AT_REG, reg, 0);
   }
   return __pc_emit(g, OP_RESTORE, reg, 0);
@@ -2995,17 +2995,17 @@ function __pc_gen_look(own g: PGen, l: PLookData): PGen {
 // The body of a look-around. Each branch of a look-behind first moves back
 // by its length.
 function __pc_look_body(cx: PCtx, l: PLookData): PNode {
-  if (!__pc_is_behind(l.kind)) {
+  if !__pc_is_behind(l.kind) {
     return l.node;
   }
   let items: PNode[] = [];
   for b in __pc_branches(l.node) {
     items = items.append(NSeq([NBackup(__pc_length(cx, b)), b]));
   }
-  if (items.len() == 1) {
+  if items.len() == 1 {
     return items[0];
   }
-  let ends = match (l.node) {
+  let ends = match l.node {
     NAlt(a) => a.ends,
     _ => [],
   };
@@ -3037,7 +3037,7 @@ function __pc_gen_cond(own g: PGen, c: PCondData): PGen {
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_nullable(x: PNode): bool {
-  match (x) {
+  match x {
     NChar(_) => {
       return false;
     },
@@ -3049,7 +3049,7 @@ function __pc_nullable(x: PNode): bool {
     },
     NSeq(items) => {
       for y in items {
-        if (!__pc_nullable(y)) {
+        if !__pc_nullable(y) {
           return false;
         }
       }
@@ -3057,7 +3057,7 @@ function __pc_nullable(x: PNode): bool {
     },
     NAlt(a) => {
       for y in a.items {
-        if (__pc_nullable(y)) {
+        if __pc_nullable(y) {
           return true;
         }
       }
@@ -3093,7 +3093,7 @@ function __pc_nullable(x: PNode): bool {
 // Whether each match starts at the start of the text: each alternative
 // starts with \A, or with ^ outside multi-line mode.
 function __pc_anchored(x: PNode): bool {
-  match (x) {
+  match x {
     NAssert(k) => {
       return k == A_BOL || k == A_START;
     },
@@ -3102,7 +3102,7 @@ function __pc_anchored(x: PNode): bool {
     },
     NAlt(a) => {
       for y in a.items {
-        if (!__pc_anchored(y)) {
+        if !__pc_anchored(y) {
           return false;
         }
       }
@@ -3125,7 +3125,7 @@ function __pc_anchored(x: PNode): bool {
 function __pc_first(cx: PCtx, x: PNode): u8[] {
   let none: u8[] = [];
   let marks = __pc_first_into(cx, x, __pc_zero_marks());
-  return if (marks.len() == 0) { none } else { marks };
+  return if marks.len() == 0 { none } else { marks };
 }
 
 function __pc_zero_marks(): u8[] {
@@ -3141,10 +3141,10 @@ function __pc_zero_marks(): u8[] {
 // fern-lint: allow cyclomatic-complexity
 function __pc_first_into(cx: PCtx, x: PNode, m: u8[]): u8[] {
   let none: u8[] = [];
-  if (m.len() == 0) {
+  if m.len() == 0 {
     return m;
   }
-  match (x) {
+  match x {
     NChar(c) => {
       return m.with(__pc_lead_byte(c, cx.utf), 1u8);
     },
@@ -3155,7 +3155,7 @@ function __pc_first_into(cx: PCtx, x: PNode, m: u8[]): u8[] {
       let out = m;
       for y in items {
         out = __pc_first_into(cx, y, out);
-        if (!__pc_nullable(y)) {
+        if !__pc_nullable(y) {
           return out;
         }
       }
@@ -3196,13 +3196,13 @@ function __pc_first_into(cx: PCtx, x: PNode, m: u8[]): u8[] {
 }
 
 function __pc_lead_byte(c: i32, utf: bool): i32 {
-  if (!utf || c < 128) {
+  if !utf || c < 128 {
     return c & 255;
   }
-  if (c < 2048) {
+  if c < 2048 {
     return 192 | c >> 6;
   }
-  if (c < 65536) {
+  if c < 65536 {
     return 224 | c >> 12;
   }
   return 240 | c >> 18;
@@ -3212,23 +3212,23 @@ function __pc_lead_byte(c: i32, utf: bool): i32 {
 // character above U+007F marks its lead byte.
 function __pc_set_firsts(cx: PCtx, s: PSet, m: u8[]): u8[] {
   let out = m;
-  let top = if (cx.utf) { 128 } else { 256 };
+  let top = if cx.utf { 128 } else { 256 };
   for c in 0..top {
-    if ((s.bits[c >> 5] >> (c & 31) & 1) != 0) {
+    if (s.bits[c >> 5] >> (c & 31) & 1) != 0 {
       out = out.with(c, 1u8);
     }
   }
-  if (!cx.utf) {
+  if !cx.utf {
     return out;
   }
-  if (s.neg) {
+  if s.neg {
     for c in 194..245 {
       out = out.with(c, 1u8);
     }
     return out;
   }
   for c in 128..256 {
-    if ((s.bits[c >> 5] >> (c & 31) & 1) != 0) {
+    if (s.bits[c >> 5] >> (c & 31) & 1) != 0 {
       out = out.with(192 | c >> 6, 1u8);
     }
   }
@@ -3246,7 +3246,7 @@ function __pc_set_firsts(cx: PCtx, s: PSet, m: u8[]): u8[] {
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_takes_char(x: PNode): bool {
-  match (x) {
+  match x {
     NChar(_) => {
       return true;
     },
@@ -3258,7 +3258,7 @@ function __pc_takes_char(x: PNode): bool {
     },
     NSeq(items) => {
       for y in items {
-        if (__pc_takes_char(y)) {
+        if __pc_takes_char(y) {
           return true;
         }
       }
@@ -3266,7 +3266,7 @@ function __pc_takes_char(x: PNode): bool {
     },
     NAlt(a) => {
       for y in a.items {
-        if (!__pc_takes_char(y)) {
+        if !__pc_takes_char(y) {
           return false;
         }
       }
@@ -3301,10 +3301,10 @@ function __pc_min_branches(cx: PCtx, items: PNode[], open: i32[]): i32 {
   let length = -1;
   for y in items {
     let (n, rec) = __pc_min_item(cx, y, open);
-    if (length < 0 || !rec && n < length) {
+    if length < 0 || !rec && n < length {
       length = n;
     }
-    if (length == 0) {
+    if length == 0 {
       return 0;
     }
   }
@@ -3316,7 +3316,7 @@ function __pc_min_branches(cx: PCtx, items: PNode[], open: i32[]): i32 {
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_min_item(cx: PCtx, x: PNode, open: i32[]): (i32, bool) {
-  match (x) {
+  match x {
     NChar(_) => {
       return (1, false);
     },
@@ -3331,7 +3331,7 @@ function __pc_min_item(cx: PCtx, x: PNode, open: i32[]): (i32, bool) {
       let rec = false;
       for y in items {
         let (k, r) = __pc_min_item(cx, y, open);
-        n = if (n + k > 65535) { 65535 } else { n + k };
+        n = if n + k > 65535 { 65535 } else { n + k };
         rec = rec || r;
       }
       return (n, rec);
@@ -3340,23 +3340,23 @@ function __pc_min_item(cx: PCtx, x: PNode, open: i32[]): (i32, bool) {
       return (__pc_min_branches(cx, a.items, open), false);
     },
     NGroup(g) => {
-      return (__pc_min_branches(cx, __pc_branches(g.node), if (g.idx > 0) { open.append(g.idx) } else { open }), false);
+      return (__pc_min_branches(cx, __pc_branches(g.node), if g.idx > 0 { open.append(g.idx) } else { open }), false);
     },
     NAtomic(a) => {
       return (__pc_min_branches(cx, __pc_branches(a.node), open), false);
     },
     NRep(r) => {
       let (k, rec) = __pc_min_item(cx, r.node, open);
-      return (if (r.min > 0 && k > 65535 / r.min) { 65535 } else { r.min * k }, rec);
+      return (if r.min > 0 && k > 65535 / r.min { 65535 } else { r.min * k }, rec);
     },
     NBack(b) => {
       return __pc_min_group(cx, __pc_ref_group(cx, b.group, b.name), open);
     },
     NCall(c) => {
-      return __pc_min_group(cx, if (c.group == 0) { 0 } else { __pc_ref_group(cx, c.group, c.name) }, open);
+      return __pc_min_group(cx, if c.group == 0 { 0 } else { __pc_ref_group(cx, c.group, c.name) }, open);
     },
     NCond(c) => {
-      if (c.group == COND_DEFINE) {
+      if c.group == COND_DEFINE {
         return (0, false);
       }
       return (__pc_min_branches(cx, [c.yes, c.no], open), false);
@@ -3368,10 +3368,10 @@ function __pc_min_item(cx: PCtx, x: PNode, open: i32[]): (i32, bool) {
 }
 
 function __pc_min_group(cx: PCtx, n: i32, open: i32[]): (i32, bool) {
-  if (n < 0) {
+  if n < 0 {
     return (0, false);
   }
-  if (open.contains(n)) {
+  if open.contains(n) {
     return (0, true);
   }
   return (__pc_min_branches(cx, __pc_branches(__pc_body_of(cx, n)), open.append(n)), false);
@@ -3382,18 +3382,18 @@ function __pc_min_group(cx: PCtx, n: i32, open: i32[]): (i32, bool) {
 // first character of the pattern, if each match starts with it.
 function __pc_start_bytes(cx: PCtx, root: PNode): u8[] {
   let none: u8[] = [];
-  if (__pc_nullable(root)) {
+  if __pc_nullable(root) {
     return none;
   }
   let marks = __pc_first(cx, root);
-  if (marks.len() > 0) {
+  if marks.len() > 0 {
     return marks;
   }
   let c = __pc_first_cu(cx, root);
-  if (c < 0) {
+  if c < 0 {
     return none;
   }
-  if ((c & FC_CASELESS) != 0) {
+  if (c & FC_CASELESS) != 0 {
     let lower = c & 255;
     return __pc_zero_marks().with(lower, 1u8).with(lower - 32, 1u8);
   }
@@ -3412,7 +3412,7 @@ const FC_CASELESS: i32 = 16777216;
 // One arm for each kind of node.
 // fern-lint: allow cyclomatic-complexity
 function __pc_first_cu(cx: PCtx, x: PNode): i32 {
-  match (x) {
+  match x {
     NChar(c) => {
       return c;
     },
@@ -3422,7 +3422,7 @@ function __pc_first_cu(cx: PCtx, x: PNode): i32 {
     NSeq(items) => {
       for y in items {
         let r = __pc_first_cu(cx, y);
-        if (r != FC_UNSET) {
+        if r != FC_UNSET {
           return r;
         }
       }
@@ -3431,7 +3431,7 @@ function __pc_first_cu(cx: PCtx, x: PNode): i32 {
     NAlt(a) => {
       let r = __pc_first_cu(cx, a.items[0]);
       for y in a.items {
-        if (__pc_first_cu(cx, y) != r) {
+        if __pc_first_cu(cx, y) != r {
           return FC_NONE;
         }
       }
@@ -3445,13 +3445,13 @@ function __pc_first_cu(cx: PCtx, x: PNode): i32 {
     },
     NRep(r) => {
       let c = __pc_first_cu(cx, r.node);
-      return if (r.min > 0 || c == FC_UNSET) { c } else { FC_NONE };
+      return if r.min > 0 || c == FC_UNSET { c } else { FC_NONE };
     },
     NLook(_) => {
       return FC_UNSET;
     },
     NAssert(k) => {
-      return if (k == A_MBOL) { FC_NONE } else { FC_UNSET };
+      return if k == A_MBOL { FC_NONE } else { FC_UNSET };
     },
     NKeep => {
       return FC_UNSET;
@@ -3474,14 +3474,14 @@ function __pc_first_cu(cx: PCtx, x: PNode): i32 {
 // The one character of a set, or an ASCII letter and its other case, or
 // FC_NONE. With the classes of Unicode, K and S have a third case.
 function __pc_set_cu(cx: PCtx, s: PSet): i32 {
-  if (s.neg || s.ranges.len() > 0) {
+  if s.neg || s.ranges.len() > 0 {
     return FC_NONE;
   }
   let found = __pc_set_members(s, 3);
-  if (found.len() == 1) {
+  if found.len() == 1 {
     return found[0];
   }
-  if (found.len() == 2 && __pc_case_pair(cx, found[0], found[1])) {
+  if found.len() == 2 && __pc_case_pair(cx, found[0], found[1]) {
     return found[1] | FC_CASELESS;
   }
   return FC_NONE;
@@ -3491,7 +3491,7 @@ function __pc_set_cu(cx: PCtx, s: PSet): i32 {
 function __pc_set_members(s: PSet, most: i32): i32[] {
   let found: i32[] = [];
   for c in 0..256 {
-    if ((s.bits[c >> 5] >> (c & 31) & 1) != 0 && found.len() < most) {
+    if (s.bits[c >> 5] >> (c & 31) & 1) != 0 && found.len() < most {
       found = found.append(c);
     }
   }
@@ -3508,15 +3508,15 @@ function __pc_case_pair(cx: PCtx, upper: i32, lower: i32): bool {
 // A byte that each match holds: the last literal byte of the top level of
 // the pattern that each match goes through, or -1.
 function __pc_req(x: PNode): i32 {
-  match (x) {
+  match x {
     NChar(c) => {
-      return if (c < 128) { c } else { -1 };
+      return if c < 128 { c } else { -1 };
     },
     NSeq(items) => {
       let k = items.len() - 1;
-      while (k >= 0) {
+      while k >= 0 {
         let r = __pc_req(items[k]);
-        if (r >= 0) {
+        if r >= 0 {
           return r;
         }
         k -= 1;
@@ -3530,7 +3530,7 @@ function __pc_req(x: PNode): i32 {
       return __pc_req(a.node);
     },
     NRep(r) => {
-      return if (r.min > 0) { __pc_req(r.node) } else { -1 };
+      return if r.min > 0 { __pc_req(r.node) } else { -1 };
     },
     _ => {
       return -1;
@@ -3615,7 +3615,7 @@ const ERR_HEAP: i32 = 4;
 // The first match at or after `start`, or an error after too many steps.
 pub function (re: Pcre) find_at(text: string, start: i32): Result[Option[Match], MatchError] {
   let caps = re.captures_at(text, start)?;
-  return match (caps) {
+  return match caps {
     Some(c) => Ok(Some(Match { start: c[0], end: c[1] })),
     None => Ok(None),
   };
@@ -3634,62 +3634,62 @@ pub function (re: Pcre) is_match(text: string): Result[bool, MatchError] {
 // fern-lint: allow cyclomatic-complexity
 pub function (re: Pcre) captures_at(text: string, start: i32): Result[Option[i32[]], MatchError] {
   let n = text.len();
-  if (re.req >= 0 && __memchr(text, re.req, if (start < 0) { 0 } else { start }) < 0) {
+  if re.req >= 0 && __memchr(text, re.req, if start < 0 { 0 } else { start }) < 0 {
     return Ok(None);
   }
-  if (re.heap_limit >= 0 && re.heap_limit as i64 * 1024i64 < __pc_frame_size(re) as i64) {
+  if re.heap_limit >= 0 && re.heap_limit as i64 * 1024i64 < __pc_frame_size(re) as i64 {
     return Err(HeapLimit);
   }
-  let at = if (start < 0) { 0 } else { start };
-  if (re.utf) {
-    while (at < n && (text[at] as i32 & 192) == 128) {
+  let at = if start < 0 { 0 } else { start };
+  if re.utf {
+    while at < n && (text[at] as i32 & 192) == 128 {
       at += 1;
     }
   }
   let origin = at;
-  if (re.limit < 2) {
+  if re.limit < 2 {
     return Err(MatchLimit);
   }
   at = __pc_attempt(re, text, at);
-  if (at < 0) {
+  if at < 0 {
     return Ok(None);
   }
   let run = PRun { re: re, text: text, start: origin, steps: cell_new(2) };
-  if (re.plain) {
+  if re.plain {
     let (rc, _, out) = __pc_plain_run(run, 0, at, __pc_slots(re.nslots), -1, 0, true);
-    if (rc == R_MATCH) {
+    if rc == R_MATCH {
       return Ok(Some(out.take(2 * (re.ngroups + 1))));
     }
-    if (rc == R_ERROR) {
+    if rc == R_ERROR {
       return Err(__pc_match_error(-run.steps.get()));
     }
     return Ok(None);
   }
   let none: i32[] = [];
-  let base = if (re.verbs) { VS_WORDS } else { 0 };
+  let base = if re.verbs { VS_WORDS } else { 0 };
   let ignore = 0;
-  while (at >= 0) {
+  while at >= 0 {
     run.steps.set(2);
     // A pattern with verbs has a new verb state for each attempt. Only the
     // count of (*SKIP:NAME) to ignore goes on to the next attempt.
-    let state = if (re.verbs) { [0, ignore, 0, 0, 0, -1] } else { none };
+    let state = if re.verbs { [0, ignore, 0, 0, 0, -1] } else { none };
     let (rc, end, out, fs) = __pc_run(run, 0, at, __pc_slots(re.nslots), -1, state, -1, base, 0, -1);
-    if (rc == R_ERROR) {
+    if rc == R_ERROR {
       return Err(__pc_match_error(-run.steps.get()));
     }
-    if (rc == R_MATCH) {
+    if rc == R_MATCH {
       return Ok(Some(out.take(2 * (re.ngroups + 1))));
     }
-    if (rc == R_ACCEPT) {
+    if rc == R_ACCEPT {
       return Ok(Some(out.take(2 * (re.ngroups + 1)).with(1, end)));
     }
-    if (rc == R_COMMIT) {
+    if rc == R_COMMIT {
       return Ok(None);
     }
     let next = at;
-    if (rc == R_SKIP_ARG) {
+    if rc == R_SKIP_ARG {
       ignore = fs[VS_SKIPS];
-    } else if (rc == R_SKIP && fs[VS_POS] > at) {
+    } else if rc == R_SKIP && fs[VS_POS] > at {
       next = fs[VS_POS];
     } else {
       ignore = 0;
@@ -3705,13 +3705,13 @@ pub function (re: Pcre) captures_at(text: string, start: i32): Result[Option[i32
 function __pc_attempt(re: Pcre, text: string, at: i32): i32 {
   let n = text.len();
   let next = at;
-  if (re.first.len() > 0 && next <= n) {
-    next = if (re.first_byte >= 0) { __memchr(text, re.first_byte, next) } else { __scan_set(text, next, re.first) };
-    if (next < 0 || next >= n) {
+  if re.first.len() > 0 && next <= n {
+    next = if re.first_byte >= 0 { __memchr(text, re.first_byte, next) } else { __scan_set(text, next, re.first) };
+    if next < 0 || next >= n {
       return -1;
     }
   }
-  if (next > n || n - next < re.minlen) {
+  if next > n || n - next < re.minlen {
     return -1;
   }
   return next;
@@ -3735,10 +3735,10 @@ function __pc_crlf_skips(re: Pcre): bool {
 function __pc_moved(re: Pcre, text: string, next0: i32, origin: i32): i32 {
   let n = text.len();
   let next = next0;
-  if (re.anchored || next > n) {
+  if re.anchored || next > n {
     return -1;
   }
-  if (next > origin && next < n && text[next - 1] == 13u8 && text[next] == 10u8 && __pc_crlf_skips(re)) {
+  if next > origin && next < n && text[next - 1] == 13u8 && text[next] == 10u8 && __pc_crlf_skips(re) {
     next += 1;
   }
   return __pc_attempt(re, text, next);
@@ -3766,106 +3766,106 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
   let regs = 2 * (re.ngroups + 1);
   let bounded = re.depth_limit >= 0 || re.heap_limit >= 0;
   let none: i32[] = [];
-  while (true) {
+  while true {
     let op = code[3 * pc];
     let a = code[3 * pc + 1];
     let ok = true;
-    if (op == OP_CHAR) {
+    if op == OP_CHAR {
       let (c, n) = __pc_char_at(re, text, pos);
       ok = c == a;
       pos += n;
       pc += 1;
-    } else if (op == OP_SET) {
+    } else if op == OP_SET {
       let (c, n) = __pc_char_at(re, text, pos);
       ok = c >= 0 && __pc_in_set(re.sets[a], c);
       pos += n;
       pc += 1;
-    } else if (op == OP_ANY) {
+    } else if op == OP_ANY {
       let (c, n) = __pc_char_at(re, text, pos);
-      ok = c >= 0 && (a == 1 || (if (re.nl == NL_LF) { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
+      ok = c >= 0 && (a == 1 || (if re.nl == NL_LF { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
       pos += n;
       pc += 1;
-    } else if (op == OP_SPLIT) {
+    } else if op == OP_SPLIT {
       st = __pc_push(st, sp, code[3 * pc + 2], pos, -1);
       sp += 3;
       let n = r.steps.get() + 1;
       r.steps.set(n);
-      if ((n > re.limit || bounded) && !__pc_limits(r, sp, n)) {
+      if (n > re.limit || bounded) && !__pc_limits(r, sp, n) {
         return (R_ERROR, pos, slots);
       }
       pc = a;
-    } else if (op == OP_JMP) {
+    } else if op == OP_JMP {
       pc = a;
-    } else if (op == OP_SAVE || op == OP_MARK) {
-      let slot = if (op == OP_SAVE) { a } else { regs + a };
+    } else if op == OP_SAVE || op == OP_MARK {
+      let slot = if op == OP_SAVE { a } else { regs + a };
       st = __pc_push(st, sp, E_UNDO, slot, slots[slot]);
       sp += 3;
       slots = slots.with(slot, pos);
       pc += 1;
-    } else if (op == OP_SCRIPT_RUN) {
+    } else if op == OP_SCRIPT_RUN {
       ok = __pc_script_run(re, text, slots[regs + a], pos);
       pc += 1;
-    } else if (op == OP_CHECK) {
-      pc = if (slots[regs + a] == pos) { code[3 * pc + 2] } else { pc + 1 };
-    } else if (op == OP_ASSERT) {
+    } else if op == OP_CHECK {
+      pc = if slots[regs + a] == pos { code[3 * pc + 2] } else { pc + 1 };
+    } else if op == OP_ASSERT {
       ok = __pc_assert(r, a, pos);
       pc += 1;
-    } else if (op == OP_BACK) {
+    } else if op == OP_BACK {
       let end = __pc_back(r, slots, a, code[3 * pc + 2] == 1, pos);
       ok = end >= 0;
       pos = end;
       pc += 1;
-    } else if (op == OP_SUB) {
+    } else if op == OP_SUB {
       let kind = re.subs[3 * a];
       let (res, spos, sslots) = __pc_plain_item(r, a, pos, slots, depth);
-      if (res == R_ERROR) {
+      if res == R_ERROR {
         return (R_ERROR, pos, slots);
       }
-      if (res == 1 || kind > COND) {
+      if res == 1 || kind > COND {
         for k in 0..slots.len() {
-          if (sslots[k] != slots[k]) {
+          if sslots[k] != slots[k] {
             st = __pc_push(st, sp, E_UNDO, k, slots[k]);
             sp += 3;
           }
         }
         slots = sslots;
         pos = spos;
-        pc = if (res == 0) { code[3 * pc + 2] } else { re.subs[3 * a + 2] };
+        pc = if res == 0 { code[3 * pc + 2] } else { re.subs[3 * a + 2] };
       } else {
         ok = false;
       }
-    } else if (op == OP_KEEP) {
+    } else if op == OP_KEEP {
       st = __pc_push(st, sp, E_UNDO, 0, slots[0]);
       sp += 3;
       slots = slots.with(0, pos);
       pc += 1;
-    } else if (op == OP_COND) {
-      pc = if (__pc_holds(none, -1, slots, a)) { pc + 1 } else { code[3 * pc + 2] };
-    } else if (op == OP_BACKUP) {
+    } else if op == OP_COND {
+      pc = if __pc_holds(none, -1, slots, a) { pc + 1 } else { code[3 * pc + 2] };
+    } else if op == OP_BACKUP {
       pos = __pc_back_chars(re, text, pos, a);
       ok = pos >= 0;
       pc += 1;
-    } else if (op == OP_RESTORE) {
+    } else if op == OP_RESTORE {
       pos = slots[regs + a];
       pc += 1;
-    } else if (op == OP_AT_REG) {
+    } else if op == OP_AT_REG {
       ok = pos == slots[regs + a];
       pc += 1;
-    } else if (op == OP_MATCH) {
-      if (__pc_empty_ok(r, slots, pos)) {
+    } else if op == OP_MATCH {
+      if __pc_empty_ok(r, slots, pos) {
         return (R_MATCH, pos, slots);
       }
       ok = false;
-    } else if (op == OP_END && (target < 0 || pos == target)) {
+    } else if op == OP_END && (target < 0 || pos == target) {
       return (R_MATCH, pos, slots);
     } else {
       ok = false;
     }
-    if (!ok) {
+    if !ok {
       let back = false;
-      while (sp > 0) {
+      while sp > 0 {
         sp -= 3;
-        if (st[sp] >= 0) {
+        if st[sp] >= 0 {
           pc = st[sp];
           pos = st[sp + 1];
           back = true;
@@ -3873,9 +3873,9 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
         }
         slots = slots.with(st[sp + 1], st[sp + 2]);
       }
-      if (!back) {
-        at = if (search) { __pc_after(re, text, at, r.start) } else { -1 };
-        if (at < 0) {
+      if !back {
+        at = if search { __pc_after(re, text, at, r.start) } else { -1 };
+        if at < 0 {
           return (R_NOMATCH, pos, slots);
         }
         r.steps.set(2);
@@ -3887,7 +3887,7 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
 }
 
 function __pc_match_error(code: i32): MatchError {
-  return match (code) {
+  return match code {
     2 => RecurseLoop,
     3 => DepthLimit,
     4 => HeapLimit,
@@ -3910,11 +3910,11 @@ function __pc_slots(n: i32): i32[] {
 
 // The next start after `at`: the next character with UTF-8.
 function __pc_next_start(re: Pcre, text: string, at: i32): i32 {
-  if (!re.utf) {
+  if !re.utf {
     return at + 1;
   }
   let i = at + 1;
-  while (i < text.len() && (text[i] as i32 & 192) == 128) {
+  while i < text.len() && (text[i] as i32 & 192) == 128 {
     i += 1;
   }
   return i;
@@ -3933,16 +3933,16 @@ function __pc_step(r: PRun, sp: i32): bool {
 // false with the error.
 function __pc_limits(r: PRun, sp: i32, n: i32): bool {
   let re = r.re;
-  let err = if (n > re.limit) {
+  let err = if n > re.limit {
     ERR_LIMIT
-  } else if (re.depth_limit >= 0 && sp / 3 >= re.depth_limit) {
+  } else if re.depth_limit >= 0 && sp / 3 >= re.depth_limit {
     ERR_DEPTH
-  } else if (re.heap_limit >= 0 && (sp / 3 + 1) as i64 * (__pc_frame_size(re) as i64) > re.heap_limit as i64 * 1024i64) {
+  } else if re.heap_limit >= 0 && (sp / 3 + 1) as i64 * (__pc_frame_size(re) as i64) > re.heap_limit as i64 * 1024i64 {
     ERR_HEAP
   } else {
     0
   };
-  if (err > 0) {
+  if err > 0 {
     r.steps.set(-err);
   }
   return err == 0;
@@ -3956,7 +3956,7 @@ function __pc_empty_ok(r: PRun, slots: i32[], pos: i32): bool {
 
 // Writes `v` at `at` of `a`, which is at most one word longer after it.
 function __pc_put(own a: i32[], at: i32, v: i32): i32[] {
-  if (at < a.len()) {
+  if at < a.len() {
     return a.with(at, v);
   }
   return a.append(v);
@@ -4012,98 +4012,98 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
   let pos = pos0;
   let regs = 2 * (re.ngroups + 1);
   let bounded = re.depth_limit >= 0 || re.heap_limit >= 0;
-  while (true) {
+  while true {
     let op = code[3 * pc];
     let a = code[3 * pc + 1];
     let ok = true;
     // A step that fails sets the mode of the backtrack. A backtrack takes a
     // choice only in R_NOMATCH, so each step starts in it.
     let mode = R_NOMATCH;
-    if (op == OP_CHAR) {
+    if op == OP_CHAR {
       let (c, n) = __pc_char_at(re, text, pos);
       ok = c == a;
       pos += n;
       pc += 1;
-    } else if (op == OP_SET) {
+    } else if op == OP_SET {
       let (c, n) = __pc_char_at(re, text, pos);
       ok = c >= 0 && __pc_in_set(re.sets[a], c);
       pos += n;
       pc += 1;
-    } else if (op == OP_ANY) {
+    } else if op == OP_ANY {
       let (c, n) = __pc_char_at(re, text, pos);
-      ok = c >= 0 && (a == 1 || (if (re.nl == NL_LF) { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
+      ok = c >= 0 && (a == 1 || (if re.nl == NL_LF { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
       pos += n;
       pc += 1;
-    } else if (op == OP_SPLIT) {
+    } else if op == OP_SPLIT {
       st = __pc_push(st, sp, code[3 * pc + 2], pos, -1);
       sp += 3;
       let n = r.steps.get() + 1;
       r.steps.set(n);
-      if ((n > re.limit || bounded) && !__pc_limits(r, sp, n)) {
+      if (n > re.limit || bounded) && !__pc_limits(r, sp, n) {
         return (R_ERROR, pos, slots, frames);
       }
       pc = a;
-    } else if (op == OP_JMP) {
+    } else if op == OP_JMP {
       pc = a;
-    } else if (op == OP_SAVE || op == OP_MARK) {
-      let slot = if (op == OP_SAVE) { a } else { regs + a };
+    } else if op == OP_SAVE || op == OP_MARK {
+      let slot = if op == OP_SAVE { a } else { regs + a };
       st = __pc_push(st, sp, E_UNDO, slot, slots[slot]);
       sp += 3;
       slots = slots.with(slot, pos);
       pc += 1;
-    } else if (op == OP_SCRIPT_RUN) {
+    } else if op == OP_SCRIPT_RUN {
       ok = __pc_script_run(re, text, slots[regs + a], pos);
       pc += 1;
-    } else if (op == OP_CHECK) {
-      pc = if (slots[regs + a] == pos) { code[3 * pc + 2] } else { pc + 1 };
-    } else if (op == OP_ASSERT) {
+    } else if op == OP_CHECK {
+      pc = if slots[regs + a] == pos { code[3 * pc + 2] } else { pc + 1 };
+    } else if op == OP_ASSERT {
       ok = __pc_assert(r, a, pos);
       pc += 1;
-    } else if (op == OP_BACK) {
+    } else if op == OP_BACK {
       let end = __pc_back(r, slots, a, code[3 * pc + 2] == 1, pos);
       ok = end >= 0;
       pos = end;
       pc += 1;
-    } else if (op == OP_SUB) {
+    } else if op == OP_SUB {
       let kind = re.subs[3 * a];
       let (res, spos, sslots, sframes) = __pc_sub(r, a, pos, slots, frames, fr, ftop, depth);
       frames = sframes;
-      if (res == R_ERROR) {
+      if res == R_ERROR {
         return (R_ERROR, pos, slots, frames);
       }
-      if (res == R_ACCEPT && (fr < 0 || fr == base)) {
+      if res == R_ACCEPT && (fr < 0 || fr == base) {
         return (R_ACCEPT, spos, sslots, frames);
       }
-      if (res == R_ACCEPT) {
+      if res == R_ACCEPT {
         pos = spos;
         slots = slots.with(0, sslots[0]);
         mode = R_LEAVE;
         ok = false;
-      } else if (res >= R_COMMIT) {
+      } else if res >= R_COMMIT {
         mode = res;
         ok = false;
-      } else if (res == 1 || kind > COND) {
+      } else if res == 1 || kind > COND {
         let (next, top) = __pc_took(st, sp, slots, sslots, res == 1 && re.has_then && (kind == LOOK_AHEAD || kind == LOOK_BEHIND));
         st = next;
         sp = top;
         slots = sslots;
         pos = spos;
-        pc = if (res == 0) { code[3 * pc + 2] } else { re.subs[3 * a + 2] };
+        pc = if res == 0 { code[3 * pc + 2] } else { re.subs[3 * a + 2] };
       } else {
         ok = false;
       }
-    } else if (op == OP_KEEP) {
+    } else if op == OP_KEEP {
       st = __pc_push(st, sp, E_UNDO, 0, slots[0]);
       sp += 3;
       slots = slots.with(0, pos);
       pc += 1;
-    } else if (op == OP_COND) {
-      pc = if (__pc_holds(frames, fr, slots, a)) { pc + 1 } else { code[3 * pc + 2] };
-    } else if (op == OP_CALL) {
-      if (!__pc_step(r, sp)) {
+    } else if op == OP_COND {
+      pc = if __pc_holds(frames, fr, slots, a) { pc + 1 } else { code[3 * pc + 2] };
+    } else if op == OP_CALL {
+      if !__pc_step(r, sp) {
         return (R_ERROR, pos, slots, frames);
       }
-      if (__pc_loops(frames, fr, a, pos)) {
+      if __pc_loops(frames, fr, a, pos) {
         r.steps.set(-ERR_LOOP);
         return (R_ERROR, pos, slots, frames);
       }
@@ -4113,7 +4113,7 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
       fr = ftop;
       ftop += 5 + re.nslots;
       pc = re.calls[a];
-    } else if (op == OP_RET) {
+    } else if op == OP_RET {
       let (next, top, kept) = __pc_returned(st, sp, slots, frames, fr, re.nslots);
       st = next;
       sp = top;
@@ -4122,61 +4122,61 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
       sp += 3;
       pc = frames[fr + 1];
       fr = frames[fr + 2];
-    } else if (op == OP_RET_ATOMIC) {
+    } else if op == OP_RET_ATOMIC {
       mode = R_LEAVE;
       ok = false;
-    } else if (op == OP_VERB) {
+    } else if op == OP_VERB {
       let (next, top, f) = __pc_verb_passed(st, sp, frames, a, pc, pos);
       st = next;
       sp = top;
       frames = f;
       pc += 1;
-    } else if (op == OP_BRANCH) {
+    } else if op == OP_BRANCH {
       st = __pc_push(st, sp, E_BRANCH, pc, pos);
       sp += 3;
-      if (a >= 0 && !__pc_step(r, sp)) {
+      if a >= 0 && !__pc_step(r, sp) {
         return (R_ERROR, pos, slots, frames);
       }
       pc += 1;
-    } else if (op == OP_BACKUP) {
+    } else if op == OP_BACKUP {
       pos = __pc_back_chars(re, text, pos, a);
       ok = pos >= 0;
       pc += 1;
-    } else if (op == OP_RESTORE) {
+    } else if op == OP_RESTORE {
       pos = slots[regs + a];
       pc += 1;
-    } else if (op == OP_AT_REG) {
+    } else if op == OP_AT_REG {
       ok = pos == slots[regs + a];
       pc += 1;
-    } else if (op == OP_FAIL) {
+    } else if op == OP_FAIL {
       ok = false;
-    } else if (op == OP_ACCEPT) {
-      if (a == 1 || fr >= 0 && fr == base) {
+    } else if op == OP_ACCEPT {
+      if a == 1 || fr >= 0 && fr == base {
         return (R_ACCEPT, pos, slots, frames);
       }
-      if (fr >= 0) {
+      if fr >= 0 {
         mode = R_LEAVE;
         ok = false;
-      } else if (__pc_empty_ok(r, slots, pos)) {
+      } else if __pc_empty_ok(r, slots, pos) {
         return (R_ACCEPT, pos, slots, frames);
       } else {
         ok = false;
       }
-    } else if (op == OP_MATCH) {
-      if (__pc_empty_ok(r, slots, pos)) {
+    } else if op == OP_MATCH {
+      if __pc_empty_ok(r, slots, pos) {
         return (R_MATCH, pos, slots, frames);
       }
       ok = false;
     } else {
-      if (target < 0 || pos == target) {
+      if target < 0 || pos == target {
         return (R_MATCH, pos, slots, frames);
       }
       ok = false;
     }
-    if (ok) {
+    if ok {
       continue;
     }
-    if (mode == R_LEAVE) {
+    if mode == R_LEAVE {
       // The end of a call that drops its choices: (*ACCEPT), or the end of
       // a call of the whole pattern. The captures come back, but for \K.
       let s0 = slots[0];
@@ -4185,26 +4185,26 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
       pc = frames[fr + 1];
       ftop = fr;
       fr = frames[fr + 2];
-      if (slots[0] != s0) {
+      if slots[0] != s0 {
         st = __pc_push(st, sp, E_UNDO, 0, slots[0]);
         sp += 3;
         slots = slots.with(0, s0);
       }
     } else {
-      while (sp > 0 && st[sp - 3] == E_UNDO) {
+      while sp > 0 && st[sp - 3] == E_UNDO {
         sp -= 3;
         slots = slots.with(st[sp + 1], st[sp + 2]);
       }
-      if (sp == 0) {
+      if sp == 0 {
         return (mode, pos, slots, frames);
       }
-      if (mode == R_NOMATCH && st[sp - 3] >= 0) {
+      if mode == R_NOMATCH && st[sp - 3] >= 0 {
         sp -= 3;
         pc = st[sp];
         pos = st[sp + 1];
       } else {
         let u = __pc_unwind(re, PBack { st: st, sp: sp, slots: slots, frames: frames, fr: fr, ftop: ftop, mode: mode, pc: pc, pos: pos, back: false });
-        if (!u.back) {
+        if !u.back {
           return (u.mode, pos, u.slots, u.frames);
         }
         st = u.st;
@@ -4223,10 +4223,10 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
 // Whether the condition `a` of a conditional group holds: a call, a call of
 // a group, or a group that has matched.
 function __pc_holds(frames: i32[], fr: i32, slots: i32[], a: i32): bool {
-  if (a == COND_RECURSE) {
+  if a == COND_RECURSE {
     return fr >= 0;
   }
-  if (a <= COND_RECURSE_N) {
+  if a <= COND_RECURSE_N {
     return fr >= 0 && frames[fr] == COND_RECURSE_N - a;
   }
   return a >= 0 && slots[2 * a + 1] >= 0;
@@ -4235,10 +4235,10 @@ function __pc_holds(frames: i32[], fr: i32, slots: i32[], a: i32): bool {
 // The stack and the verb state after the run passes the verb `kind` at
 // `pc`. A (*SKIP:NAME) that the rerun of the search ignores leaves no entry.
 function __pc_verb_passed(own st: i32[], sp: i32, own frames: i32[], kind: i32, pc: i32, pos: i32): (i32[], i32, i32[]) {
-  if (kind == V_SKIP_ARG) {
+  if kind == V_SKIP_ARG {
     frames = frames.with(VS_SKIPS, frames[VS_SKIPS] + 1);
   }
-  if (kind != V_SKIP_ARG || frames[VS_SKIPS] > frames[VS_IGNORE]) {
+  if kind != V_SKIP_ARG || frames[VS_SKIPS] > frames[VS_IGNORE] {
     return (__pc_push(st, sp, E_VERB, pc, pos), sp + 3, frames);
   }
   return (st, sp, frames);
@@ -4262,32 +4262,32 @@ function __pc_unwind(re: Pcre, own b: PBack): PBack {
   let fr = b.fr;
   let ftop = b.ftop;
   let mode = b.mode;
-  while (sp > 0) {
+  while sp > 0 {
     sp -= 3;
     let e = st[sp];
-    if (e >= 0) {
-      if (mode == R_NOMATCH) {
+    if e >= 0 {
+      if mode == R_NOMATCH {
         return PBack { st: st, sp: sp, slots: slots, frames: frames, fr: fr, ftop: ftop, mode: mode, pc: e, pos: st[sp + 1], back: true };
       }
-    } else if (e == E_UNDO) {
+    } else if e == E_UNDO {
       slots = slots.with(st[sp + 1], st[sp + 2]);
-    } else if (e == E_CALL) {
+    } else if e == E_CALL {
       let group = frames[st[sp + 2]];
       fr = st[sp + 1];
       ftop = st[sp + 2];
-      if (mode != R_NOMATCH && frames[VS_REC] == group) {
+      if mode != R_NOMATCH && frames[VS_REC] == group {
         mode = R_NOMATCH;
       }
-    } else if (e == E_RET) {
+    } else if e == E_RET {
       fr = st[sp + 1];
-    } else if (e == E_BRANCH) {
+    } else if e == E_BRANCH {
       let next = code[3 * st[sp + 1] + 1];
       mode = __pc_branch_mode(re, frames, mode, code[3 * st[sp + 1] + 2]);
-      if (mode == R_NOMATCH && next >= 0) {
+      if mode == R_NOMATCH && next >= 0 {
         return PBack { st: st, sp: sp, slots: slots, frames: frames, fr: fr, ftop: ftop, mode: mode, pc: next, pos: st[sp + 2], back: true };
       }
-    } else if (e == E_LOOK) {
-      if (mode == R_THEN) {
+    } else if e == E_LOOK {
+      if mode == R_THEN {
         mode = R_NOMATCH;
       }
     } else {
@@ -4303,7 +4303,7 @@ function __pc_unwind(re: Pcre, own b: PBack): PBack {
 // (*THEN) of one of their branches ends at them.
 function __pc_branch_mode(re: Pcre, frames: i32[], mode: i32, row: i32): i32 {
   let rec = re.alts[2 * row + 1];
-  if (mode == R_THEN && frames[VS_THEN] < re.alts[2 * row] && (rec == -2 || rec == frames[VS_REC])) {
+  if mode == R_THEN && frames[VS_THEN] < re.alts[2 * row] && (rec == -2 || rec == frames[VS_REC]) {
     return R_NOMATCH;
   }
   return mode;
@@ -4314,16 +4314,16 @@ function __pc_branch_mode(re: Pcre, frames: i32[], mode: i32, row: i32): i32 {
 // name.
 function __pc_verb_mode(code: i32[], own frames: i32[], fr: i32, mode: i32, vpc: i32, at: i32): (i32, i32[]) {
   let kind = code[3 * vpc + 1];
-  if (mode == R_NOMATCH && kind != V_MARK) {
-    frames = frames.with(VS_REC, if (fr >= 0) { frames[fr] } else { -1 }).with(VS_POS, at);
-    if (kind == V_SKIP_ARG) {
+  if mode == R_NOMATCH && kind != V_MARK {
+    frames = frames.with(VS_REC, if fr >= 0 { frames[fr] } else { -1 }).with(VS_POS, at);
+    if kind == V_SKIP_ARG {
       frames = frames.with(VS_NAME, code[3 * vpc + 2]);
-    } else if (kind == V_THEN) {
+    } else if kind == V_THEN {
       frames = frames.with(VS_THEN, code[3 * vpc + 2]);
     }
     return (kind + 2, frames);
   }
-  if (mode == R_SKIP_ARG && kind == V_MARK && code[3 * vpc + 2] == frames[VS_NAME]) {
+  if mode == R_SKIP_ARG && kind == V_MARK && code[3 * vpc + 2] == frames[VS_NAME] {
     return (R_SKIP, frames.with(VS_POS, at));
   }
   return (mode, frames);
@@ -4334,12 +4334,12 @@ function __pc_verb_mode(code: i32[], own frames: i32[], fr: i32, mode: i32, vpc:
 // (*THEN) at the look-around.
 function __pc_took(own st: i32[], sp: i32, slots: i32[], after: i32[], look: bool): (i32[], i32) {
   for k in 0..slots.len() {
-    if (after[k] != slots[k]) {
+    if after[k] != slots[k] {
       st = __pc_push(st, sp, E_UNDO, k, slots[k]);
       sp += 3;
     }
   }
-  if (look) {
+  if look {
     st = __pc_push(st, sp, E_LOOK, 0, 0);
     sp += 3;
   }
@@ -4350,7 +4350,7 @@ function __pc_took(own st: i32[], sp: i32, slots: i32[], after: i32[], look: boo
 // same offset, which PCRE2 refuses as a loop.
 function __pc_loops(frames: i32[], fr: i32, group: i32, pos: i32): bool {
   let f = fr;
-  while (f >= 0 && frames[f] != group) {
+  while f >= 0 && frames[f] != group {
     f = frames[f + 2];
   }
   return f >= 0 && frames[f + 3] == pos;
@@ -4361,7 +4361,7 @@ function __pc_loops(frames: i32[], fr: i32, group: i32, pos: i32): bool {
 function __pc_returned(own st: i32[], sp: i32, own slots: i32[], frames: i32[], fr: i32, n: i32): (i32[], i32, i32[]) {
   for k in 2..n {
     let old = frames[fr + 5 + k];
-    if (slots[k] != old) {
+    if slots[k] != old {
       st = __pc_push(st, sp, E_UNDO, k, slots[k]);
       sp += 3;
       slots = slots.with(k, old);
@@ -4371,7 +4371,7 @@ function __pc_returned(own st: i32[], sp: i32, own slots: i32[], frames: i32[], 
 }
 
 function __pc_push(own st: i32[], sp: i32, a: i32, b: i32, c: i32): i32[] {
-  if (sp + 3 <= st.len()) {
+  if sp + 3 <= st.len() {
     return st.with(sp, a).with(sp + 1, b).with(sp + 2, c);
   }
   return st.append(a).append(b).append(c);
@@ -4383,22 +4383,22 @@ function __pc_push(own st: i32[], sp: i32, a: i32, b: i32, c: i32): i32[] {
 // (*ACCEPT), so a run ends only in a match, no match or an error.
 function __pc_plain_item(r: PRun, id: i32, pos: i32, slots: i32[], depth: i32): (i32, i32, i32[]) {
   let kind = r.re.subs[3 * id];
-  if (depth >= 1000) {
+  if depth >= 1000 {
     r.steps.set(-ERR_DEPTH);
     return (R_ERROR, pos, slots);
   }
-  let look = if (kind > COND) { kind - COND } else { kind };
+  let look = if kind > COND { kind - COND } else { kind };
   let behind = look == LOOK_BEHIND || look == LOOK_NOT_BEHIND;
-  let (rc, end, out) = __pc_plain_run(r, r.re.subs[3 * id + 1], pos, slots, if (behind) { pos } else { -1 }, depth + 1, false);
-  if (rc == R_ERROR) {
+  let (rc, end, out) = __pc_plain_run(r, r.re.subs[3 * id + 1], pos, slots, if behind { pos } else { -1 }, depth + 1, false);
+  if rc == R_ERROR {
     return (R_ERROR, pos, slots);
   }
-  if (kind == ATOMIC) {
-    return if (rc == R_MATCH) { (1, end, out) } else { (0, pos, slots) };
+  if kind == ATOMIC {
+    return if rc == R_MATCH { (1, end, out) } else { (0, pos, slots) };
   }
   let positive = look == LOOK_AHEAD || look == LOOK_BEHIND;
   let matched = rc == R_MATCH;
-  return (if (matched == positive) { 1 } else { 0 }, pos, if (matched && (positive || kind > COND)) { out } else { slots });
+  return (if matched == positive { 1 } else { 0 }, pos, if matched && (positive || kind > COND) { out } else { slots });
 }
 
 // A search of its own: an atomic group, a look-around, or the look-around
@@ -4411,42 +4411,42 @@ function __pc_plain_item(r: PRun, id: i32, pos: i32, slots: i32[], depth: i32): 
 // fern-lint: allow cyclomatic-complexity
 function __pc_sub(r: PRun, id: i32, pos: i32, slots: i32[], frames: i32[], fr: i32, ftop: i32, depth: i32): (i32, i32, i32[], i32[]) {
   let kind = r.re.subs[3 * id];
-  if (depth >= 1000) {
+  if depth >= 1000 {
     r.steps.set(-ERR_DEPTH);
     return (R_ERROR, pos, slots, frames);
   }
-  let look = if (kind > COND) { kind - COND } else { kind };
-  let target = if (look == LOOK_BEHIND || look == LOOK_NOT_BEHIND) { pos } else { -1 };
+  let look = if kind > COND { kind - COND } else { kind };
+  let target = if look == LOOK_BEHIND || look == LOOK_NOT_BEHIND { pos } else { -1 };
   let (rc, end, out, fs) = __pc_run(r, r.re.subs[3 * id + 1], pos, slots, target, frames, fr, ftop, depth + 1, fr);
-  if (rc == R_ERROR) {
+  if rc == R_ERROR {
     return (R_ERROR, pos, slots, fs);
   }
-  if (kind == ATOMIC) {
-    return match (rc) {
+  if kind == ATOMIC {
+    return match rc {
       0 => (0, pos, slots, fs),
       1 => (1, end, out, fs),
       _ => (rc, end, out, fs),
     };
   }
   let positive = look == LOOK_AHEAD || look == LOOK_BEHIND;
-  if (rc == R_SKIP_ARG || positive && kind < COND && rc >= R_COMMIT && rc != R_THEN) {
+  if rc == R_SKIP_ARG || positive && kind < COND && rc >= R_COMMIT && rc != R_THEN {
     return (rc, pos, slots, fs);
   }
   let matched = rc == R_MATCH || rc == R_ACCEPT;
   let keep = matched && (positive || kind > COND);
-  return (if (matched == positive) { 1 } else { 0 }, pos, if (keep) { out } else { slots }, fs);
+  return (if matched == positive { 1 } else { 0 }, pos, if keep { out } else { slots }, fs);
 }
 
 // The offset `n` characters before `pos`, or -1.
 function __pc_back_chars(re: Pcre, text: string, pos: i32, n: i32): i32 {
   let at = pos;
   for k in 0..n {
-    if (at <= 0) {
+    if at <= 0 {
       return -1;
     }
     at -= 1;
-    if (re.utf) {
-      while (at > 0 && (text[at] as i32 & 192) == 128) {
+    if re.utf {
+      while at > 0 && (text[at] as i32 & 192) == 128 {
         at -= 1;
       }
     }
@@ -4467,9 +4467,9 @@ function __pc_script_number(table: string, at: i32, digits: i32): i32 {
 function __pc_script_row(cp: i32): i32 {
   let lo = 0;
   let hi = scriptdata.ROWS.len() / 9;
-  while (lo + 1 < hi) {
+  while lo + 1 < hi {
     let mid = lo + (hi - lo) / 2;
-    if (__pc_script_number(scriptdata.ROWS, 9 * mid, 4) <= cp) {
+    if __pc_script_number(scriptdata.ROWS, 9 * mid, 4) <= cp {
       lo = mid;
     } else {
       hi = mid;
@@ -4501,32 +4501,32 @@ const SR_GENERAL: i32 = 6;
 function __pc_script_family(family: i32, primary: i32, mask: u64): i32 {
   let han = (mask & 2u64) != 0u64;
   let east = mask & 60u64;
-  if (family == SR_HAN && primary != SR_HAN) {
-    if (east == 0u64) {
+  if family == SR_HAN && primary != SR_HAN {
+    if east == 0u64 {
       return -1;
     }
-    if (east == 16u64) {
+    if east == 16u64 {
       return SR_BOPOMOFO;
     }
-    if (east == 12u64) {
+    if east == 12u64 {
       return SR_KANA;
     }
     return family;
   }
-  if (han || family == SR_KANA && (east & 12u64) != 0u64
+  if han || family == SR_KANA && (east & 12u64) != 0u64
     || family == SR_BOPOMOFO && (east & 16u64) != 0u64
-    || family == SR_HANGUL && (east & 32u64) != 0u64) {
+    || family == SR_HANGUL && (east & 32u64) != 0u64 {
     return family;
   }
   return -1;
 }
 
 function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): bool {
-  if (start >= end) {
+  if start >= end {
     return true;
   }
   let (_, first_width) = __pc_char_at(re, text, start);
-  if (start + first_width >= end) {
+  if start + first_width >= end {
     return true;
   }
   let pos = start;
@@ -4537,26 +4537,26 @@ function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): bool {
   let high = ~0u64;
   let range_start = 0;
   let range_end = 0;
-  while (pos < end) {
+  while pos < end {
     let (cp, width) = __pc_char_at(re, text, pos);
-    if (cp < 0 || width == 0) {
+    if cp < 0 || width == 0 {
       return false;
     }
     pos += width;
     // Repeated characters from one range impose the same constraint.
-    if (cp >= range_start && cp < range_end) {
+    if cp >= range_start && cp < range_end {
       continue;
     }
     let row = __pc_script_row(cp);
     range_start = __pc_script_number(scriptdata.ROWS, row, 4);
-    range_end = if (row + 9 == scriptdata.ROWS.len()) { 0x110000 } else { __pc_script_number(scriptdata.ROWS, row + 9, 4) };
+    range_end = if row + 9 == scriptdata.ROWS.len() { 0x110000 } else { __pc_script_number(scriptdata.ROWS, row + 9, 4) };
     let primary = __pc_script_number(scriptdata.ROWS, row + 4, 1);
-    if (primary == 0) {
+    if primary == 0 {
       return false;
     }
     let decimal = __pc_script_number(scriptdata.ROWS, row + 7, 2);
-    if (decimal != 0) {
-      if (digit != 0 && decimal != digit) {
+    if decimal != 0 {
+      if digit != 0 && decimal != digit {
         return false;
       }
       digit = decimal;
@@ -4565,20 +4565,20 @@ function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): bool {
     let a = __pc_script_word(at);
     let b = __pc_script_word(at + 10);
     let c = __pc_script_word(at + 20);
-    if ((a | b | c) == 0u64) {
+    if (a | b | c) == 0u64 {
       continue;
     }
-    if (family == SR_GENERAL) {
+    if family == SR_GENERAL {
       low &= a;
       middle &= b;
       high &= c;
-      if ((low | middle | high) == 0u64) {
+      if (low | middle | high) == 0u64 {
         return false;
       }
-      family = if (primary == 3) { SR_KANA } else { primary };
+      family = if primary == 3 { SR_KANA } else { primary };
     } else {
       family = __pc_script_family(family, primary, a);
-      if (family < 0) {
+      if family < 0 {
         return false;
       }
     }
@@ -4589,11 +4589,11 @@ function __pc_script_run(re: Pcre, text: string, start: i32, end: i32): bool {
 // The character at `pos` and its count of bytes, or -1 at the end and at a
 // byte that does not start a valid UTF-8 character.
 function __pc_char_at(re: Pcre, text: string, pos: i32): (i32, i32) {
-  if (pos >= text.len()) {
+  if pos >= text.len() {
     return (-1, 0);
   }
   let b = text[pos] as i32;
-  if (!re.utf || b < 128) {
+  if !re.utf || b < 128 {
     return (b, 1);
   }
   return __pc_decode(text, pos);
@@ -4603,19 +4603,19 @@ function __pc_char_at(re: Pcre, text: string, pos: i32): (i32, i32) {
 // fern-lint: allow cyclomatic-complexity
 function __pc_decode(text: string, pos: i32): (i32, i32) {
   let b = text[pos] as i32;
-  let n = if (b >= 194 && b < 224) { 2 } else if (b >= 224 && b < 240) { 3 } else if (b >= 240 && b < 245) { 4 } else { 0 };
-  if (n == 0 || pos + n > text.len()) {
+  let n = if b >= 194 && b < 224 { 2 } else if b >= 224 && b < 240 { 3 } else if b >= 240 && b < 245 { 4 } else { 0 };
+  if n == 0 || pos + n > text.len() {
     return (-1, 1);
   }
-  let c = b & (if (n == 2) { 31 } else if (n == 3) { 15 } else { 7 });
+  let c = b & (if n == 2 { 31 } else if n == 3 { 15 } else { 7 });
   for k in 1..n {
     let x = text[pos + k] as i32;
-    if ((x & 192) != 128) {
+    if (x & 192) != 128 {
       return (-1, 1);
     }
     c = c << 6 | x & 63;
   }
-  if (n == 3 && (c < 2048 || c >= 55296 && c <= 57343) || n == 4 && (c < 65536 || c > 1114111)) {
+  if n == 3 && (c < 2048 || c >= 55296 && c <= 57343) || n == 4 && (c < 65536 || c > 1114111) {
     return (-1, 1);
   }
   return (c, n);
@@ -4623,31 +4623,31 @@ function __pc_decode(text: string, pos: i32): (i32, i32) {
 
 // The character before `pos`, or -1.
 function __pc_char_before(re: Pcre, text: string, pos: i32): i32 {
-  if (pos <= 0) {
+  if pos <= 0 {
     return -1;
   }
-  if (!re.utf) {
+  if !re.utf {
     return text[pos - 1] as i32;
   }
   let at = pos - 1;
-  while (at > 0 && pos - at < 4 && (text[at] as i32 & 192) == 128) {
+  while at > 0 && pos - at < 4 && (text[at] as i32 & 192) == 128 {
     at -= 1;
   }
   let (c, n) = __pc_char_at(re, text, at);
-  return if (at + n == pos) { c } else { -1 };
+  return if at + n == pos { c } else { -1 };
 }
 
 function __pc_in_set(s: PSet, c: i32): bool {
-  if (c < 256) {
+  if c < 256 {
     return (s.bits[c >> 5] >> (c & 31) & 1) != 0;
   }
   let lo = 0;
   let hi = s.ranges.len() / 2;
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (c < s.ranges[2 * mid]) {
+    if c < s.ranges[2 * mid] {
       hi = mid;
-    } else if (c > s.ranges[2 * mid + 1]) {
+    } else if c > s.ranges[2 * mid + 1] {
       lo = mid + 1;
     } else {
       return !s.neg;
@@ -4660,49 +4660,49 @@ function __pc_in_set(s: PSet, c: i32): bool {
 // One branch for each newline convention.
 // fern-lint: allow cyclomatic-complexity
 function __pc_nl_at(re: Pcre, text: string, pos: i32): i32 {
-  if (pos >= text.len()) {
+  if pos >= text.len() {
     return 0;
   }
   let c = text[pos] as i32;
   let nl = re.nl;
-  if (nl == NL_LF || nl == NL_CR || nl == NL_NUL) {
-    return if (c == (if (nl == NL_LF) { 10 } else if (nl == NL_CR) { 13 } else { 0 })) { 1 } else { 0 };
+  if nl == NL_LF || nl == NL_CR || nl == NL_NUL {
+    return if c == (if nl == NL_LF { 10 } else if nl == NL_CR { 13 } else { 0 }) { 1 } else { 0 };
   }
-  if (c == 13 && pos + 1 < text.len() && text[pos + 1] == 10u8) {
+  if c == 13 && pos + 1 < text.len() && text[pos + 1] == 10u8 {
     return 2;
   }
-  if (nl == NL_CRLF) {
+  if nl == NL_CRLF {
     return 0;
   }
-  if (c == 10 || c == 13 || nl == NL_ANY && (c == 11 || c == 12)) {
+  if c == 10 || c == 13 || nl == NL_ANY && (c == 11 || c == 12) {
     return 1;
   }
-  if (nl == NL_ANYCRLF || c < 128) {
+  if nl == NL_ANYCRLF || c < 128 {
     return 0;
   }
   let (cp, n) = __pc_char_at(re, text, pos);
-  return if (cp == 133 || cp == 8232 || cp == 8233) { n } else { 0 };
+  return if cp == 133 || cp == 8232 || cp == 8233 { n } else { 0 };
 }
 
 // Whether a newline ends at `pos`.
 // One branch for each newline convention.
 // fern-lint: allow cyclomatic-complexity
 function __pc_nl_before(re: Pcre, text: string, pos: i32): bool {
-  if (pos <= 0) {
+  if pos <= 0 {
     return false;
   }
   let c = text[pos - 1] as i32;
   let nl = re.nl;
-  if (nl == NL_LF || nl == NL_CR || nl == NL_NUL) {
-    return c == (if (nl == NL_LF) { 10 } else if (nl == NL_CR) { 13 } else { 0 });
+  if nl == NL_LF || nl == NL_CR || nl == NL_NUL {
+    return c == (if nl == NL_LF { 10 } else if nl == NL_CR { 13 } else { 0 });
   }
-  if (nl == NL_CRLF) {
+  if nl == NL_CRLF {
     return c == 10 && pos >= 2 && text[pos - 2] == 13u8;
   }
-  if (c == 10 || c == 13 || nl == NL_ANY && (c == 11 || c == 12)) {
+  if c == 10 || c == 13 || nl == NL_ANY && (c == 11 || c == 12) {
     return true;
   }
-  if (nl == NL_ANYCRLF || c < 128 && re.utf) {
+  if nl == NL_ANYCRLF || c < 128 && re.utf {
     return false;
   }
   let b = __pc_char_before(re, text, pos);
@@ -4710,7 +4710,7 @@ function __pc_nl_before(re: Pcre, text: string, pos: i32): bool {
 }
 
 function __pc_is_word(re: Pcre, c: i32): bool {
-  if (c < 0) {
+  if c < 0 {
     return false;
   }
   return __pc_in_set(re.word, c);
@@ -4721,22 +4721,22 @@ function __pc_is_word(re: Pcre, c: i32): bool {
 function __pc_assert(r: PRun, kind: i32, pos: i32): bool {
   let text = r.text;
   let n = text.len();
-  if (kind == A_BOL || kind == A_START) {
+  if kind == A_BOL || kind == A_START {
     return pos == 0;
   }
-  if (kind == A_MBOL) {
-    return pos == 0 || pos < n && (if (r.re.nl == NL_LF) { text[pos - 1] == 10u8 } else { __pc_nl_before(r.re, text, pos) });
+  if kind == A_MBOL {
+    return pos == 0 || pos < n && (if r.re.nl == NL_LF { text[pos - 1] == 10u8 } else { __pc_nl_before(r.re, text, pos) });
   }
-  if (kind == A_END) {
+  if kind == A_END {
     return pos == n;
   }
-  if (kind == A_EOL || kind == A_END_NL) {
+  if kind == A_EOL || kind == A_END_NL {
     return pos == n || pos + __pc_nl_at(r.re, text, pos) == n && pos < n;
   }
-  if (kind == A_MEOL) {
-    return pos == n || (if (r.re.nl == NL_LF) { text[pos] == 10u8 } else { __pc_nl_at(r.re, text, pos) > 0 });
+  if kind == A_MEOL {
+    return pos == n || (if r.re.nl == NL_LF { text[pos] == 10u8 } else { __pc_nl_at(r.re, text, pos) > 0 });
   }
-  if (kind == A_G) {
+  if kind == A_G {
     return pos == r.start;
   }
   let before = __pc_is_word(r.re, __pc_char_before(r.re, text, pos));
@@ -4749,16 +4749,16 @@ function __pc_assert(r: PRun, kind: i32, pos: i32): bool {
 function __pc_back(r: PRun, slots: i32[], group: i32, caseless: bool, pos: i32): i32 {
   let s = slots[2 * group];
   let e = slots[2 * group + 1];
-  if (s < 0 || e < 0) {
+  if s < 0 || e < 0 {
     return -1;
   }
   let text = r.text;
-  if (!caseless) {
-    if (pos + e - s > text.len()) {
+  if !caseless {
+    if pos + e - s > text.len() {
       return -1;
     }
     for k in 0..e - s {
-      if (text[s + k] != text[pos + k]) {
+      if text[s + k] != text[pos + k] {
         return -1;
       }
     }
@@ -4766,10 +4766,10 @@ function __pc_back(r: PRun, slots: i32[], group: i32, caseless: bool, pos: i32):
   }
   let i = s;
   let j = pos;
-  while (i < e) {
+  while i < e {
     let (a, an) = __pc_char_at(r.re, text, i);
     let (b, bn) = __pc_char_at(r.re, text, j);
-    if (b < 0 || !__pc_same_fold(r.re, a, b)) {
+    if b < 0 || !__pc_same_fold(r.re, a, b) {
       return -1;
     }
     i += an;
@@ -4779,15 +4779,15 @@ function __pc_back(r: PRun, slots: i32[], group: i32, caseless: bool, pos: i32):
 }
 
 function __pc_same_fold(re: Pcre, a: i32, b: i32): bool {
-  if (a == b) {
+  if a == b {
     return true;
   }
-  if (a < 128 || !re.fold) {
+  if a < 128 || !re.fold {
     return a < 128 && b < 128 && (a | 32) == (b | 32) && (a | 32) >= 97 && (a | 32) <= 122;
   }
   let c = unicode.simple_fold(a as char) as i32;
-  while (c != a) {
-    if (c == b) {
+  while c != a {
+    if c == b {
       return true;
     }
     c = unicode.simple_fold(c as char) as i32;

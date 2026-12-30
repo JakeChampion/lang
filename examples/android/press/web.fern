@@ -18,13 +18,13 @@ import "./press";
 // its W by H premultiplied RGBA pixels, and NAME is the name of its file.
 function told(line: string): Option[press.Msg] {
   let args = line.splitn(" ", 6);
-  if (args.len() != 6 || args[0] != "picked") {
+  if args.len() != 6 || args[0] != "picked" {
     return None;
   }
   let w = args[2].parse[i32]().unwrap_or(0);
   let h = args[3].parse[i32]().unwrap_or(0);
   let px = base64.decode(args[4]).unwrap_or([]);
-  if (w <= 0 || h <= 0 || px.len() != w * h * 4) {
+  if w <= 0 || h <= 0 || px.len() != w * h * 4 {
     return Some(press.OpenFailed("The browser cannot read " + args[5] + " as an image."));
   }
   let img = draw.Image { width: w, height: h, pixels: px };
@@ -47,7 +47,7 @@ function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
 // A lossless WebP file. This device has no encoder for a WebP file with a
 // quality.
 function webp_file(img: draw.Image, lossless: bool): Option[u8[]] {
-  if (!lossless) {
+  if !lossless {
     return None;
   }
   return webp.encode_lossless(webp.Image { width: img.width, height: img.height, pixels: pixels.unpremultiplied(img) }).ok();

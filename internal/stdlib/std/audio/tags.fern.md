@@ -146,25 +146,25 @@ function gain_names(): (string, i32)[] {
 // The tags with the text `text` in a field that is a number, a genre or
 // a gain.
 function with_value(t: Tags, field: i32, text: string): Tags {
-  if (field == TRACK) {
+  if field == TRACK {
     return Tags { ...t, track: number(text) };
   }
-  if (field == YEAR) {
+  if field == YEAR {
     return Tags { ...t, year: number(text) };
   }
-  if (field == GENRE) {
+  if field == GENRE {
     return Tags { ...t, genre: genre_text(text) };
   }
-  if (field == GAIN) {
+  if field == GAIN {
     return Tags { ...t, gain: decibels(text) };
   }
-  if (field == OPUS_GAIN) {
+  if field == OPUS_GAIN {
     return Tags { ...t, gain: decibels(text) / 256.0 + 5.0 };
   }
-  if (field == ALBUM_GAIN) {
+  if field == ALBUM_GAIN {
     return Tags { ...t, album_gain: decibels(text) };
   }
-  if (field == OPUS_ALBUM_GAIN) {
+  if field == OPUS_ALBUM_GAIN {
     return Tags { ...t, album_gain: decibels(text) / 256.0 + 5.0 };
   }
   return t;
@@ -173,22 +173,22 @@ function with_value(t: Tags, field: i32, text: string): Tags {
 // The tags with the text `text` in the field `field`. An empty text and a
 // field that the module does not know change nothing.
 function with_field(t: Tags, field: i32, text: string): Tags {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return t;
   }
-  if (field == TITLE) {
+  if field == TITLE {
     return Tags { ...t, title: text };
   }
-  if (field == ARTIST) {
+  if field == ARTIST {
     return Tags { ...t, artist: text };
   }
-  if (field == ALBUM) {
+  if field == ALBUM {
     return Tags { ...t, album: text };
   }
-  if (field == ALBUM_ARTIST) {
+  if field == ALBUM_ARTIST {
     return Tags { ...t, album_artist: text };
   }
-  if (field == LYRICS) {
+  if field == LYRICS {
     return Tags { ...t, lyrics: text };
   }
   return with_value(t, field, text);
@@ -198,7 +198,7 @@ function with_field(t: Tags, field: i32, text: string): Tags {
 function field_of(names: (string, i32)[], name: string): i32 {
   for pair in names {
     let (known, field) = pair;
-    if (known == name) {
+    if known == name {
       return field;
     }
   }
@@ -221,7 +221,7 @@ function __fits(at: i32, size: i32, end: i32): bool {
 
 // The caller validates the start. Narrow the length only after the bound.
 function __clipped_end(at: i32, size: u64, end: i32): i32 {
-  if (size > (end - at) as u64) {
+  if size > (end - at) as u64 {
     return end;
   }
   return at + size as i32;
@@ -233,10 +233,10 @@ function number(s: string): i32 {
   let seen = false;
   for i in 0..s.len() {
     let d = s[i] as i32 - 48;
-    if (d >= 0 && d <= 9 && n < 100000000) {
+    if d >= 0 && d <= 9 && n < 100000000 {
       n = n * 10 + d;
       seen = true;
-    } else if (seen) {
+    } else if seen {
       return n;
     }
   }
@@ -248,7 +248,7 @@ function number(s: string): i32 {
 function digits(s: string, at: i32): (f64, i32) {
   let n = 0.0;
   let p = at;
-  while (p < s.len() && s[p] >= b'0' && s[p] <= b'9') {
+  while p < s.len() && s[p] >= b'0' && s[p] <= b'9' {
     n = n * 10.0 + (s[p] as i32 - 48) as f64;
     p += 1;
   }
@@ -260,19 +260,19 @@ function digits(s: string, at: i32): (f64, i32) {
 function decibels(text: string): f64 {
   let s = text.trim().to_owned();
   let at = 0;
-  if (s.starts_with("-") || s.starts_with("+")) {
+  if s.starts_with("-") || s.starts_with("+") {
     at = 1;
   }
   let (whole, dot) = digits(s, at);
   let part = 0.0;
-  if (dot < s.len() && s[dot] == b'.') {
+  if dot < s.len() && s[dot] == b'.' {
     let (n, end) = digits(s, dot + 1);
     part = n;
     for k in dot + 1..end {
       part /= 10.0;
     }
   }
-  if (s.starts_with("-")) {
+  if s.starts_with("-") {
     return -(whole + part);
   }
   return whole + part;
@@ -286,7 +286,7 @@ function genre_names(): string[] {
 // The name of the genre of the number `n` of ID3v1, or "".
 function genre_name(n: i32): string {
   let names = genre_names();
-  if (n < 0 || n >= names.len()) {
+  if n < 0 || n >= names.len() {
     return "";
   }
   return names[n];
@@ -294,7 +294,7 @@ function genre_name(n: i32): string {
 
 function genre_digits_end(text: string, from: i32): i32 {
   let at = from;
-  while (at < text.len() && text[at] >= 48u8 && text[at] <= 57u8) {
+  while at < text.len() && text[at] >= 48u8 && text[at] <= 57u8 {
     at += 1;
   }
   return at;
@@ -304,21 +304,21 @@ function genre_digits_end(text: string, from: i32): i32 {
 // that number, and `(17)Punk` gives the text after the number.
 function genre_text(text: string): string {
   let from = 0;
-  if (text.starts_with("(")) {
+  if text.starts_with("(") {
     from = 1;
   }
   let at = genre_digits_end(text, from);
-  if (at == from) {
+  if at == from {
     return text;
   }
-  if (from == 1 && (at >= text.len() || text[at] != 41u8) || from == 0 && at < text.len()) {
+  if from == 1 && (at >= text.len() || text[at] != 41u8) || from == 0 && at < text.len() {
     return text;
   }
-  if (from == 1 && at + 1 < text.len()) {
+  if from == 1 && at + 1 < text.len() {
     return text.drop(at + 1).to_owned();
   }
   let name = genre_name(number(text));
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return text;
   }
   return name;
@@ -339,7 +339,7 @@ function text_of(cps: i32[]): string {
 function latin1(input: [u8], from: i32, to: i32): string {
   let cps: i32[] = [];
   for i in from..to.min(input.len()) {
-    if (input[i] == 0u8) {
+    if input[i] == 0u8 {
       return text_of(cps);
     }
     cps = cps.append(input[i] as i32);
@@ -353,7 +353,7 @@ function utf8_text(input: [u8], from: i32, to: i32): string {
   let end = to.min(input.len());
   let stop = end;
   for i in from..end {
-    if (stop == end && input[i] == 0u8) {
+    if stop == end && input[i] == 0u8 {
       stop = i;
     }
   }
@@ -368,10 +368,10 @@ function utf8_text(input: [u8], from: i32, to: i32): string {
 // start at: a byte order mark tells the order, and `big` is the order of a
 // text with no mark.
 function byte_order(input: [u8], at: i32, end: i32, big: bool): (bool, i32) {
-  if (at + 2 <= end && input[at] == 255u8 && input[at + 1] == 254u8) {
+  if at + 2 <= end && input[at] == 255u8 && input[at + 1] == 254u8 {
     return (false, at + 2);
   }
-  if (at + 2 <= end && input[at] == 254u8 && input[at + 1] == 255u8) {
+  if at + 2 <= end && input[at] == 254u8 && input[at + 1] == 255u8 {
     return (true, at + 2);
   }
   return (big, at);
@@ -380,7 +380,7 @@ function byte_order(input: [u8], at: i32, end: i32, big: bool): (bool, i32) {
 // The code points with the UTF-16 unit `unit` after the unit `high`: two
 // units of a pair give one code point.
 function with_unit(own cps: i32[], high: i32, unit: i32): i32[] {
-  if (unit >= 56320 && unit < 57344 && high != 0) {
+  if unit >= 56320 && unit < 57344 && high != 0 {
     return cps.append(65536 + (high - 55296 << 10) + unit - 56320);
   }
   return cps.append(unit);
@@ -394,16 +394,16 @@ function utf16(input: [u8], from: i32, to: i32, big: bool): string {
   let at = start;
   let cps: i32[] = [];
   let high = 0;
-  while (at + 2 <= end) {
+  while at + 2 <= end {
     let unit = input[at] as i32 | input[at + 1] as i32 << 8;
-    if (order) {
+    if order {
       unit = input[at] as i32 << 8 | input[at + 1] as i32;
     }
     at += 2;
-    if (unit == 0) {
+    if unit == 0 {
       return text_of(cps);
     }
-    if (unit >= 55296 && unit < 56320) {
+    if unit >= 55296 && unit < 56320 {
       high = unit;
     } else {
       cps = with_unit(cps, high, unit);
@@ -427,7 +427,7 @@ function syncsafe(input: [u8], at: i32): i32 {
 // The text of an ID3v2 text frame from `from` to `to`: its first byte tells
 // how the text is written.
 function frame_text(input: [u8], from: i32, to: i32): string {
-  if (from >= to || to > input.len()) {
+  if from >= to || to > input.len() {
     return "";
   }
   return text_as(input, input[from], from + 1, to);
@@ -435,13 +435,13 @@ function frame_text(input: [u8], from: i32, to: i32): string {
 
 // The text from `from` to `to` that is written as `kind` of ID3v2 tells.
 function text_as(input: [u8], kind: u8, from: i32, to: i32): string {
-  if (kind == 1u8) {
+  if kind == 1u8 {
     return utf16(input, from, to, false);
   }
-  if (kind == 2u8) {
+  if kind == 2u8 {
     return utf16(input, from, to, true);
   }
-  if (kind == 3u8) {
+  if kind == 3u8 {
     return utf8_text(input, from, to);
   }
   return latin1(input, from, to);
@@ -451,14 +451,14 @@ function text_as(input: [u8], kind: u8, from: i32, to: i32): string {
 // two zero bytes for a text in UTF-16.
 function after_text(input: [u8], at: i32, to: i32, wide: bool): i32 {
   let p = at;
-  while (p < to) {
-    if (!wide && input[p] == 0u8) {
+  while p < to {
+    if !wide && input[p] == 0u8 {
       return p + 1;
     }
-    if (wide && p + 1 < to && input[p] == 0u8 && input[p + 1] == 0u8) {
+    if wide && p + 1 < to && input[p] == 0u8 && input[p + 1] == 0u8 {
       return p + 2;
     }
-    p += if (wide) { 2 } else { 1 };
+    p += if wide { 2 } else { 1 };
   }
   return to;
 }
@@ -466,7 +466,7 @@ function after_text(input: [u8], at: i32, to: i32, wide: bool): i32 {
 // The tags with the gain in a frame of the person from `from` to `to`:
 // such a frame has a description and then a value.
 function with_user_frame(t: Tags, input: [u8], from: i32, to: i32): Tags {
-  if (!__fits(from, 2, to) || to > input.len()) {
+  if !__fits(from, 2, to) || to > input.len() {
     return t;
   }
   let kind = input[from];
@@ -478,7 +478,7 @@ function with_user_frame(t: Tags, input: [u8], from: i32, to: i32): Tags {
 // The text of a lyrics frame from `from` to `to`: a language of three
 // letters and a description come before it.
 function frame_lyrics(input: [u8], from: i32, to: i32): string {
-  if (!__fits(from, 4, to) || to > input.len()) {
+  if !__fits(from, 4, to) || to > input.len() {
     return "";
   }
   let kind = input[from];
@@ -496,7 +496,7 @@ function frame_name(input: [u8], at: i32, n: i32): string {
   let cps: i32[] = [];
   for i in at..at + n {
     let c = input[i] as i32;
-    if (!(c >= 65 && c <= 90 || c >= 48 && c <= 57)) {
+    if !(c >= 65 && c <= 90 || c >= 48 && c <= 57) {
       return "";
     }
     cps = cps.append(c);
@@ -511,18 +511,18 @@ function frame_name(input: [u8], at: i32, n: i32): string {
 function frames_start(input: [u8], start: i32, end: i32): i32 {
   let version = input[start + 3] as i32;
   let at = start + 10;
-  if (version < 3 || (input[start + 5] as i32 & 64) == 0) {
+  if version < 3 || (input[start + 5] as i32 & 64) == 0 {
     return at;
   }
-  if (!__fits(at, 4, end)) {
+  if !__fits(at, 4, end) {
     return end;
   }
-  if (version == 4) {
+  if version == 4 {
     let size = syncsafe(input, at);
-    return if (__fits(at, size, end)) { at + size } else { end };
+    return if __fits(at, size, end) { at + size } else { end };
   }
   let size = wire.be(input, at, 4);
-  if (size > (end - at - 4) as u64) {
+  if size > (end - at - 4) as u64 {
     return end;
   }
   return at + 4 + size as i32;
@@ -532,20 +532,20 @@ function frames_start(input: [u8], start: i32, end: i32): i32 {
 function frames(input: [u8], from: i32, end: i32, version: i32): Tags {
   let name = 4;
   let head = 10;
-  if (version == 2) {
+  if version == 2 {
     name = 3;
     head = 6;
   }
   let names = id3_names();
   let t = none();
   let at = from;
-  while (__fits(at, head, end)) {
+  while __fits(at, head, end) {
     let id = frame_name(input, at, name);
     let size = wire.be(input, at + name, name) as i32;
-    if (version == 4) {
+    if version == 4 {
       size = syncsafe(input, at + 4);
     }
-    if (id.len() == 0 || size <= 0 || !__fits(at + head, size, end)) {
+    if id.len() == 0 || size <= 0 || !__fits(at + head, size, end) {
       return t;
     }
     t = with_frame(t, names, id, input, at + head, at + head + size);
@@ -557,10 +557,10 @@ function frames(input: [u8], from: i32, end: i32, version: i32): Tags {
 // The tags with the frame `id` of an ID3v2 tag, whose content is from
 // `from` to `to`: a lyrics frame, a frame of the person, or a text frame.
 function with_frame(t: Tags, names: (string, i32)[], id: string, input: [u8], from: i32, to: i32): Tags {
-  if (id == "USLT" || id == "ULT") {
+  if id == "USLT" || id == "ULT" {
     return with_field(t, LYRICS, frame_lyrics(input, from, to));
   }
-  if (id == "TXXX" || id == "TXX") {
+  if id == "TXXX" || id == "TXX" {
     return with_user_frame(t, input, from, to);
   }
   return with_field(t, field_of(names, id), frame_text(input, from, to));
@@ -569,7 +569,7 @@ function with_frame(t: Tags, names: (string, i32)[], id: string, input: [u8], fr
 // The tags of the ID3v2 tag that starts at the byte `start`, or empty
 // tags.
 pub function id3v2_at(input: [u8], start: i32): Tags {
-  if (!__fits(start, 10, input.len()) || !wire.tag(input, start, "ID3")) {
+  if !__fits(start, 10, input.len()) || !wire.tag(input, start, "ID3") {
     return none();
   }
   let end = __clipped_end(start + 10, syncsafe(input, start + 6) as u64, input.len());
@@ -584,11 +584,11 @@ pub function id3v2(input: [u8]): Tags {
 // The tags of the ID3v1 tag in the last 128 bytes of the input.
 pub function id3v1(input: [u8]): Tags {
   let at = input.len() - 128;
-  if (at < 0 || !wire.tag(input, at, "TAG")) {
+  if at < 0 || !wire.tag(input, at, "TAG") {
     return none();
   }
   let track = 0;
-  if (input[at + 125] == 0u8) {
+  if input[at + 125] == 0u8 {
     track = input[at + 126] as i32;
   }
   return Tags { title: latin1(input, at + 3, at + 33), artist: latin1(input, at + 33, at + 63), album: latin1(input, at + 63, at + 93), album_artist: "", track: track, year: number(latin1(input, at + 93, at + 97)), genre: genre_name(input[at + 127] as i32), lyrics: "", gain: 0.0, album_gain: 0.0 };
@@ -608,11 +608,11 @@ function vorbis_names(): (string, i32)[] {
 function with_comment(t: Tags, comment: string): Tags {
   let eq = -1;
   for i in 0..comment.len() {
-    if (eq < 0 && comment[i] == b'=') {
+    if eq < 0 && comment[i] == b'=' {
       eq = i;
     }
   }
-  if (eq <= 0) {
+  if eq <= 0 {
     return t;
   }
   return with_field(t, field_of(vorbis_names(), comment.take(eq).to_upper()), comment.drop(eq + 1).trim().to_owned());
@@ -622,11 +622,11 @@ function with_comment(t: Tags, comment: string): Tags {
 // encoder, then the number of the comments, then each comment after its
 // length.
 function __comment_start(input: [u8], from: i32, to: i32): Option[i32] {
-  if (!__fits(from, 8, to) || to > input.len()) {
+  if !__fits(from, 8, to) || to > input.len() {
     return None;
   }
   let vendor = wire.le(input, from, 4);
-  if (vendor > (to - from - 8) as u64) {
+  if vendor > (to - from - 8) as u64 {
     return None;
   }
   return Some(from + 4 + vendor as i32);
@@ -640,10 +640,10 @@ function comments(input: [u8], from: i32, to: i32): Tags {
   let count = wire.le(input, at, 4) as i32;
   at += 4;
   let seen = 0;
-  while (seen < count && __fits(at, 4, to)) {
+  while seen < count && __fits(at, 4, to) {
     let n = wire.le(input, at, 4) as i32;
     at += 4;
-    if (!__fits(at, n, to)) {
+    if !__fits(at, n, to) {
       return t;
     }
     t = with_comment(t, utf8_text(input, at, at + n));
@@ -655,20 +655,20 @@ function comments(input: [u8], from: i32, to: i32): Tags {
 
 // The tags of the Vorbis comment block of a FLAC file.
 pub function flac(input: [u8]): Tags {
-  if (!wire.tag(input, 0, "fLaC")) {
+  if !wire.tag(input, 0, "fLaC") {
     return none();
   }
   let at = 4;
-  while (__fits(at, 4, input.len())) {
+  while __fits(at, 4, input.len()) {
     let head = input[at] as i32;
     let size = wire.be(input, at + 1, 3) as i32;
-    if ((head & 127) == 4) {
+    if (head & 127) == 4 {
       return comments(input, at + 4, __clipped_end(at + 4, size as u64, input.len()));
     }
-    if ((head & 128) != 0) {
+    if (head & 128) != 0 {
       return none();
     }
-    if (!__fits(at + 4, size, input.len())) {
+    if !__fits(at + 4, size, input.len()) {
       return none();
     }
     at += 4 + size;
@@ -688,14 +688,14 @@ function info_names(): (string, i32)[] {
 function info(input: [u8], from: i32, to: i32): Tags {
   let t = none();
   let at = from;
-  while (__fits(at, 8, to)) {
+  while __fits(at, 8, to) {
     let size = wire.le(input, at + 4, 4) as i32;
-    if (!__fits(at + 8, size, to)) {
+    if !__fits(at + 8, size, to) {
       return t;
     }
     t = with_field(t, field_of(info_names(), frame_name(input, at, 4)), utf8_text(input, at + 8, at + 8 + size));
     at += 8 + size;
-    if (at == to) {
+    if at == to {
       return t;
     }
     at += size % 2;
@@ -706,24 +706,24 @@ function info(input: [u8], from: i32, to: i32): Tags {
 // The tags of a WAV file: its LIST chunk of the type INFO, or the ID3v2
 // tag of its `id3 ` chunk.
 pub function wav(input: [u8]): Tags {
-  if (!wire.tag(input, 0, "RIFF") || input.len() < 12) {
+  if !wire.tag(input, 0, "RIFF") || input.len() < 12 {
     return none();
   }
   let at = 12;
-  while (__fits(at, 8, input.len())) {
+  while __fits(at, 8, input.len()) {
     let size = wire.le(input, at + 4, 4);
     let end = __clipped_end(at + 8, size, input.len());
-    if (wire.tag(input, at, "LIST") && __fits(at, 12, end) && wire.tag(input, at + 8, "INFO")) {
+    if wire.tag(input, at, "LIST") && __fits(at, 12, end) && wire.tag(input, at + 8, "INFO") {
       return info(input, at + 12, end);
     }
-    if (wire.tag(input, at, "id3 ") || wire.tag(input, at, "ID3 ")) {
+    if wire.tag(input, at, "id3 ") || wire.tag(input, at, "ID3 ") {
       return id3v2_at(input, at + 8);
     }
-    if (size > (input.len() - at - 8) as u64) {
+    if size > (input.len() - at - 8) as u64 {
       return none();
     }
     at += 8 + size as i32;
-    if (at == input.len()) {
+    if at == input.len() {
       return none();
     }
     at += (size % 2u64) as i32;
@@ -743,15 +743,15 @@ The items of the `ilst` box have a name of four bytes and a `data` box. The valu
 // ends at `to`.
 function box_in(input: [u8], from: i32, to: i32, kind: string): (i32, i32) {
   let at = from;
-  while (__fits(at, 8, to)) {
+  while __fits(at, 8, to) {
     let size = wire.be(input, at, 4);
-    if (size < 8u64) {
+    if size < 8u64 {
       return (-1, -1);
     }
-    if (wire.tag(input, at + 4, kind)) {
+    if wire.tag(input, at + 4, kind) {
       return (at + 8, __clipped_end(at, size, to));
     }
-    if (size > (to - at) as u64) {
+    if size > (to - at) as u64 {
       return (-1, -1);
     }
     at += size as i32;
@@ -767,24 +767,24 @@ const FREE: i32 = 13;
 
 // The field of the item of `ilst` at `at`, or -1.
 function mp4_field(input: [u8], at: i32): i32 {
-  if (wire.tag(input, at, "aART")) {
+  if wire.tag(input, at, "aART") {
     return ALBUM_ARTIST;
   }
-  if (wire.tag(input, at, "trkn")) {
+  if wire.tag(input, at, "trkn") {
     return TRACK;
   }
-  if (wire.tag(input, at, "gnre")) {
+  if wire.tag(input, at, "gnre") {
     return GENRE_NUMBER;
   }
-  if (wire.tag(input, at, "----")) {
+  if wire.tag(input, at, "----") {
     return FREE;
   }
-  if (input[at] != 169u8) {
+  if input[at] != 169u8 {
     return -1;
   }
   for pair in [("nam", TITLE), ("ART", ARTIST), ("alb", ALBUM), ("day", YEAR), ("gen", GENRE), ("lyr", LYRICS)] {
     let (name, field) = pair;
-    if (wire.tag(input, at + 1, name)) {
+    if wire.tag(input, at + 1, name) {
       return field;
     }
   }
@@ -795,7 +795,7 @@ function mp4_field(input: [u8], at: i32): i32 {
 // The text of its `name` box starts after 4 bytes of version and flags.
 function free_field(input: [u8], from: i32, to: i32): i32 {
   let (name, name_end) = box_in(input, from, to, "name");
-  if (!__fits(name, 4, name_end)) {
+  if !__fits(name, 4, name_end) {
     return -1;
   }
   return field_of(gain_names(), utf8_text(input, name + 4, name_end).to_upper());
@@ -804,7 +804,7 @@ function free_field(input: [u8], from: i32, to: i32): i32 {
 // The field of the item of `ilst` from `at` to `to`, or -1.
 function item_field(input: [u8], at: i32, to: i32): i32 {
   let field = mp4_field(input, at + 4);
-  if (field == FREE) {
+  if field == FREE {
     return free_field(input, at + 8, to);
   }
   return field;
@@ -815,7 +815,7 @@ function ilst(input: [u8]): (i32, i32) {
   let (moov, moov_end) = box_in(input, 0, input.len(), "moov");
   let (udta, udta_end) = box_in(input, moov, moov_end, "udta");
   let (meta, meta_end) = box_in(input, udta, udta_end, "meta");
-  if (moov < 0 || udta < 0 || meta < 0) {
+  if moov < 0 || udta < 0 || meta < 0 {
     return (-1, -1);
   }
   return box_in(input, meta + 4, meta_end, "ilst");
@@ -826,22 +826,22 @@ function ilst(input: [u8]): (i32, i32) {
 pub function mp4(input: [u8]): Tags {
   let t = none();
   let (at, end) = ilst(input);
-  while (__fits(at, 8, end)) {
+  while __fits(at, 8, end) {
     let size = wire.be(input, at, 4);
-    if (size < 8u64) {
+    if size < 8u64 {
       return t;
     }
     let item_end = __clipped_end(at, size, end);
     let field = item_field(input, at, item_end);
     let (value, value_end) = box_in(input, at + 8, item_end, "data");
-    if (field == TRACK && __fits(value, 12, value_end)) {
+    if field == TRACK && __fits(value, 12, value_end) {
       t = Tags { ...t, track: wire.be(input, value + 10, 2) as i32 };
-    } else if (field == GENRE_NUMBER && __fits(value, 10, value_end)) {
+    } else if field == GENRE_NUMBER && __fits(value, 10, value_end) {
       t = with_field(t, GENRE, genre_name(wire.be(input, value + 8, 2) as i32 - 1));
-    } else if (field >= 0 && __fits(value, 8, value_end)) {
+    } else if field >= 0 && __fits(value, 8, value_end) {
       t = with_field(t, field, utf8_text(input, value + 8, value_end));
     }
-    if (size > (end - at) as u64) {
+    if size > (end - at) as u64 {
       return t;
     }
     at += size as i32;
@@ -862,24 +862,24 @@ function second_packet(input: [u8]): u8[] {
   let out: u8[] = [];
   let packet = 0;
   let at = 0;
-  while (at + 27 <= input.len() && wire.tag(input, at, "OggS")) {
+  while at + 27 <= input.len() && wire.tag(input, at, "OggS") {
     let segments = input[at + 26] as i32;
     let data = at + 27 + segments;
     for i in 0..segments {
-      if (at + 27 + i >= input.len()) {
+      if at + 27 + i >= input.len() {
         return out;
       }
       let n = input[at + 27 + i] as i32;
-      if (packet == 1) {
+      if packet == 1 {
         for k in data..(data + n).min(input.len()) {
           out = out.append(input[k]);
         }
       }
       data += n;
-      if (n < 255) {
+      if n < 255 {
         packet += 1;
       }
-      if (packet > 1) {
+      if packet > 1 {
         return out;
       }
     }
@@ -892,10 +892,10 @@ function second_packet(input: [u8]): u8[] {
 // sound.
 pub function ogg(input: [u8]): Tags {
   let packet = second_packet(input);
-  if (packet.len() > 8 && wire.tag(packet, 0, "OpusTags")) {
+  if packet.len() > 8 && wire.tag(packet, 0, "OpusTags") {
     return comments(packet, 8, packet.len());
   }
-  if (packet.len() > 7 && packet[0] == 3u8 && wire.tag(packet, 1, "vorbis")) {
+  if packet.len() > 7 && packet[0] == 3u8 && wire.tag(packet, 1, "vorbis") {
     return comments(packet, 7, packet.len());
   }
   return none();
@@ -929,7 +929,7 @@ function written_names(): string[] {
 
 function has(names: string[], name: string): bool {
   for n in names {
-    if (n == name) {
+    if n == name {
       return true;
     }
   }
@@ -960,9 +960,9 @@ function syncsafe_bytes(n: i32): u8[] {
 function utf16_bytes(text: string): u8[] {
   let out: u8[] = [255u8, 254u8];
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let (cp, n) = utf8.decode_at(text, i).unwrap_or((65533, 1));
-    if (cp >= 65536) {
+    if cp >= 65536 {
       out = wire.put_le(out, (55296 + (cp - 65536 >> 10)) as u64, 2);
       out = wire.put_le(out, (56320 + (cp - 65536 & 1023)) as u64, 2);
     } else {
@@ -975,8 +975,8 @@ function utf16_bytes(text: string): u8[] {
 
 // A text frame of ID3v2 of the version `version`.
 function text_frame(id: string, text: string, version: i32): u8[] {
-  let body = if (version == 4) { appended([3u8], bytes_of(text)) } else { appended([1u8], utf16_bytes(text)) };
-  let size = if (version == 4) { syncsafe_bytes(body.len()) } else { wire.put_be([], body.len() as u64, 4) };
+  let body = if version == 4 { appended([3u8], bytes_of(text)) } else { appended([1u8], utf16_bytes(text)) };
+  let size = if version == 4 { syncsafe_bytes(body.len()) } else { wire.put_be([], body.len() as u64, 4) };
   return appended(appended(appended(bytes_of(id), size), [0u8, 0u8]), body);
 }
 
@@ -985,15 +985,15 @@ function field_frames(t: Tags, version: i32): u8[] {
   let out: u8[] = [];
   for pair in [("TIT2", t.title), ("TPE1", t.artist), ("TALB", t.album), ("TPE2", t.album_artist), ("TCON", t.genre)] {
     let (id, text) = pair;
-    if (text.len() > 0) {
+    if text.len() > 0 {
       out = appended(out, text_frame(id, text, version));
     }
   }
-  if (t.track > 0) {
+  if t.track > 0 {
     out = appended(out, text_frame("TRCK", t.track.to_string(), version));
   }
-  if (t.year > 0) {
-    out = appended(out, text_frame(if (version == 4) { "TDRC" } else { "TYER" }, t.year.to_string(), version));
+  if t.year > 0 {
+    out = appended(out, text_frame(if version == 4 { "TDRC" } else { "TYER" }, t.year.to_string(), version));
   }
   return out;
 }
@@ -1004,13 +1004,13 @@ function kept_frames(input: [u8], from: i32, end: i32, version: i32): u8[] {
   let written = written_ids();
   let out: u8[] = [];
   let at = from;
-  while (__fits(at, 10, end)) {
+  while __fits(at, 10, end) {
     let id = frame_name(input, at, 4);
-    let size = if (version == 4) { syncsafe(input, at + 4) } else { wire.be(input, at + 4, 4) as i32 };
-    if (id.len() == 0 || size <= 0 || !__fits(at + 10, size, end)) {
+    let size = if version == 4 { syncsafe(input, at + 4) } else { wire.be(input, at + 4, 4) as i32 };
+    if id.len() == 0 || size <= 0 || !__fits(at + 10, size, end) {
       return out;
     }
-    if (!has(written, id)) {
+    if !has(written, id) {
       out = appended(out, input[at:at + 10 + size]);
     }
     at += 10 + size;
@@ -1029,19 +1029,19 @@ function id3_tag(frames: [u8], version: i32): u8[] {
 }
 
 function retagged_mp3(input: [u8], t: Tags): Option[u8[]] {
-  if (!wire.tag(input, 0, "ID3")) {
-    if (input.len() < 2 || input[0] != 255u8 || (input[1] & 224u8) != 224u8) {
+  if !wire.tag(input, 0, "ID3") {
+    if input.len() < 2 || input[0] != 255u8 || (input[1] & 224u8) != 224u8 {
       return None;
     }
     return Some(appended(id3_tag(field_frames(t, 4), 4), input));
   }
-  if (input.len() < 10) {
+  if input.len() < 10 {
     return None;
   }
   let version = input[3] as i32;
   let flags = input[5] as i32;
   let end = 10 + syncsafe(input, 6);
-  if (version < 3 || version > 4 || (flags & 144) != 0 || end > input.len()) {
+  if version < 3 || version > 4 || (flags & 144) != 0 || end > input.len() {
     return None;
   }
   let frames = appended(field_frames(t, version), kept_frames(input, frames_start(input, 0, end), end, version));
@@ -1058,14 +1058,14 @@ function field_comments(t: Tags): string[] {
   let out: string[] = [];
   for pair in [("TITLE", t.title), ("ARTIST", t.artist), ("ALBUM", t.album), ("ALBUMARTIST", t.album_artist), ("GENRE", t.genre)] {
     let (name, text) = pair;
-    if (text.len() > 0) {
+    if text.len() > 0 {
       out = out.append(name + "=" + text);
     }
   }
-  if (t.track > 0) {
+  if t.track > 0 {
     out = out.append("TRACKNUMBER=" + t.track.to_string());
   }
-  if (t.year > 0) {
+  if t.year > 0 {
     out = out.append("DATE=" + t.year.to_string());
   }
   return out;
@@ -1084,14 +1084,14 @@ function kept_comments(input: [u8], from: i32, to: i32): (u8[], string[], i32) {
   let at = vendor_end + 4;
   let written = written_names();
   for _ in 0..count {
-    if (!__fits(at, 4, to)) {
+    if !__fits(at, 4, to) {
       return (vendor, kept, -1);
     }
     let n = wire.le(input, at, 4) as i32;
-    if (!__fits(at + 4, n, to)) {
+    if !__fits(at + 4, n, to) {
       return (vendor, kept, -1);
     }
-    if (!is_written(input, at + 4, at + 4 + n, written)) {
+    if !is_written(input, at + 4, at + 4 + n, written) {
       kept = kept.append(utf8.from_bytes_lossy(input[at + 4:at + 4 + n]));
     }
     at += 4 + n;
@@ -1102,7 +1102,7 @@ function kept_comments(input: [u8], from: i32, to: i32): (u8[], string[], i32) {
 // The comment from `from` to `to` has a name of `written`.
 function is_written(input: [u8], from: i32, to: i32, written: string[]): bool {
   let eq = from;
-  while (eq < to && input[eq] != b'=') {
+  while eq < to && input[eq] != b'=' {
     eq += 1;
   }
   return eq > from && eq < to && has(written, utf8_text(input, from, eq).to_upper());
@@ -1129,16 +1129,16 @@ function comment_block(vendor: [u8], comments: string[]): u8[] {
 // Vorbis comment block, the byte after it, and its flag of the last block.
 // A block that goes past the end gives no bytes and -1.
 function flac_block(input: [u8], at: i32, t: Tags): (u8[], i32, bool) {
-  if (!__fits(at, 4, input.len())) {
+  if !__fits(at, 4, input.len()) {
     return ([], -1, true);
   }
   let head = input[at] as i32;
   let size = wire.be(input, at + 1, 3) as i32;
-  if (!__fits(at + 4, size, input.len())) {
+  if !__fits(at + 4, size, input.len()) {
     return ([], -1, true);
   }
   let next = at + 4 + size;
-  if ((head & 127) != 4) {
+  if (head & 127) != 4 {
     return (appended([(head & 127) as u8], input[at + 1:next]), next, (head & 128) != 0);
   }
   let (vendor, kept, _) = kept_comments(input, at + 4, next);
@@ -1153,14 +1153,14 @@ function flac_block(input: [u8], at: i32, t: Tags): (u8[], i32, bool) {
 // they have no such block.
 function with_comment_block(own blocks: u8[][], t: Tags): u8[][] {
   for b in blocks {
-    if ((b[0] & 127u8) == 4u8) {
+    if (b[0] & 127u8) == 4u8 {
       return blocks;
     }
   }
   let out: u8[][] = [];
   for i in 0..blocks.len() {
     out = out.append(blocks[i]);
-    if (i == 0) {
+    if i == 0 {
       out = out.append(comment_block(bytes_of("Fern"), field_comments(t)));
     }
   }
@@ -1174,9 +1174,9 @@ function retagged_flac(input: [u8], t: Tags): Option[u8[]] {
   let blocks: u8[][] = [];
   let at = 4;
   let last = false;
-  while (!last) {
+  while !last {
     let (block, next, end) = flac_block(input, at, t);
-    if (next < 0) {
+    if next < 0 {
       return None;
     }
     blocks = blocks.append(block);
@@ -1187,7 +1187,7 @@ function retagged_flac(input: [u8], t: Tags): Option[u8[]] {
   let out = bytes_of("fLaC");
   for i in 0..all.len() {
     let b = all[i];
-    if (i == all.len() - 1) {
+    if i == all.len() - 1 {
       b = b.with(0, b[0] | 128u8);
     }
     out = appended(out, b);
@@ -1197,34 +1197,34 @@ function retagged_flac(input: [u8], t: Tags): Option[u8[]] {
 
 // The end of the Ogg page at `at`, or -1 when it goes past the end.
 function page_end(input: [u8], at: i32): i32 {
-  if (!__fits(at, 27, input.len()) || !wire.tag(input, at, "OggS") || !__fits(at + 27, input[at + 26] as i32, input.len())) {
+  if !__fits(at, 27, input.len()) || !wire.tag(input, at, "OggS") || !__fits(at + 27, input[at + 26] as i32, input.len()) {
     return -1;
   }
   let end = at + 27 + input[at + 26] as i32;
   for i in 0..input[at + 26] as i32 {
     end += input[at + 27 + i] as i32;
   }
-  return if (end <= input.len()) { end } else { -1 };
+  return if end <= input.len() { end } else { -1 };
 }
 
 // The comment packet `packet` of a Vorbis or an Opus stream with the
 // comments of `t`, or None when it is not a comment packet.
 function comment_packet(packet: [u8], t: Tags): Option[u8[]] {
   let opus = wire.tag(packet, 0, "OpusTags");
-  if (!opus && (packet.len() < 7 || packet[0] != 3u8 || !wire.tag(packet, 1, "vorbis"))) {
+  if !opus && (packet.len() < 7 || packet[0] != 3u8 || !wire.tag(packet, 1, "vorbis")) {
     return None;
   }
-  let head = if (opus) { 8 } else { 7 };
+  let head = if opus { 8 } else { 7 };
   let (vendor, kept, end) = kept_comments(packet, head, packet.len());
   let all = field_comments(t);
   for c in kept {
     all = all.append(c);
   }
   let out = appended(appended([], packet[0:head]), comment_list(vendor, all));
-  if (!opus) {
+  if !opus {
     return Some(out.append(1u8));
   }
-  if (end >= 0 && end < packet.len() && (packet[end] & 1u8) == 1u8) {
+  if end >= 0 && end < packet.len() && (packet[end] & 1u8) == 1u8 {
     return Some(appended(out, packet[end:]));
   }
   return Some(out);
@@ -1237,22 +1237,22 @@ function header_packets(input: [u8], at: i32, serial: u64, count: i32): (u8[][],
   let packets: u8[][] = [];
   let partial: u8[] = [];
   let last = at;
-  while (packets.len() < count) {
+  while packets.len() < count {
     let end = page_end(input, at);
-    if (end < 0 || wire.le(input, at + 14, 4) != serial) {
+    if end < 0 || wire.le(input, at + 14, 4) != serial {
       return (packets, last, -1);
     }
     last = at;
     let segments = input[at + 26] as i32;
     let data = at + 27 + segments;
     for i in 0..segments {
-      if (packets.len() == count) {
+      if packets.len() == count {
         return (packets, last, -1);
       }
       let n = input[at + 27 + i] as i32;
       partial = appended(partial, input[data:data + n]);
       data += n;
-      if (n < 255) {
+      if n < 255 {
         packets = packets.append(partial);
         partial = [];
       }
@@ -1265,16 +1265,16 @@ function header_packets(input: [u8], at: i32, serial: u64, count: i32): (u8[][],
 // The pages from `at` with `shift` added to the sequence number of each
 // page of the stream `serial`, or None when a page goes past the end.
 function renumbered(input: [u8], at: i32, serial: u64, shift: i64): Option[u8[]] {
-  if (shift == 0i64) {
+  if shift == 0i64 {
     return Some(appended([], input[at:]));
   }
   let out: u8[] = [];
-  while (at < input.len()) {
+  while at < input.len() {
     let end = page_end(input, at);
-    if (end < 0) {
+    if end < 0 {
       return None;
     }
-    if (wire.le(input, at + 14, 4) == serial) {
+    if wire.le(input, at + 14, 4) == serial {
       out = appended(out, ogg.resealed(input[at:end], (wire.le(input, at + 18, 4) as i64 + shift) as u32));
     } else {
       out = appended(out, input[at:end]);
@@ -1289,16 +1289,16 @@ function renumbered(input: [u8], at: i32, serial: u64, shift: i64): Option[u8[]]
 // packets and an Opus stream one.
 function retagged_ogg(input: [u8], t: Tags): Option[u8[]] {
   let first = page_end(input, 0);
-  if (first < 0 || input[26] != 1u8 || input[27] == 255u8 || input[27] < 8u8) {
+  if first < 0 || input[26] != 1u8 || input[27] == 255u8 || input[27] < 8u8 {
     return None;
   }
   let opus = wire.tag(input, 28, "OpusHead");
-  if (!opus && (input[28] != 1u8 || !wire.tag(input, 29, "vorbis"))) {
+  if !opus && (input[28] != 1u8 || !wire.tag(input, 29, "vorbis")) {
     return None;
   }
   let serial = wire.le(input, 14, 4);
-  let (packets, last, at) = header_packets(input, first, serial, if (opus) { 1 } else { 2 });
-  if (at < 0) {
+  let (packets, last, at) = header_packets(input, first, serial, if opus { 1 } else { 2 });
+  if at < 0 {
     return None;
   }
   let Some(comment) = comment_packet(packets[0], t) else {
@@ -1314,10 +1314,10 @@ function retagged_ogg(input: [u8], t: Tags): Option[u8[]] {
 // The file `input` with the fields of `t` in its tags, or None for a
 // format or a tag that this module does not write.
 pub function retagged(input: [u8], t: Tags): Option[u8[]] {
-  if (wire.tag(input, 0, "fLaC")) {
+  if wire.tag(input, 0, "fLaC") {
     return retagged_flac(input, t);
   }
-  if (wire.tag(input, 0, "OggS")) {
+  if wire.tag(input, 0, "OggS") {
     return retagged_ogg(input, t);
   }
   return retagged_mp3(input, t);
@@ -1342,12 +1342,12 @@ function range(input: [u8], from: i32, to: i32): u8[] {
 // frame of the version 2.2 has a format of three letters where the others
 // have a MIME type.
 function frame_picture(input: [u8], from: i32, to: i32, version: i32): u8[] {
-  if (!__fits(from, 6, to)) {
+  if !__fits(from, 6, to) {
     return [];
   }
   let wide = input[from] == 1u8 || input[from] == 2u8;
   let p = from + 4;
-  if (version > 2) {
+  if version > 2 {
     p = after_text(input, from + 1, to, false);
   }
   return range(input, after_text(input, p + 1, to, wide), to);
@@ -1355,27 +1355,27 @@ function frame_picture(input: [u8], from: i32, to: i32, version: i32): u8[] {
 
 // The image of the first picture frame of the ID3v2 tag at `start`.
 function id3_picture(input: [u8], start: i32): u8[] {
-  if (!__fits(start, 10, input.len()) || !wire.tag(input, start, "ID3")) {
+  if !__fits(start, 10, input.len()) || !wire.tag(input, start, "ID3") {
     return [];
   }
   let end = __clipped_end(start + 10, syncsafe(input, start + 6) as u64, input.len());
   let version = input[start + 3] as i32;
-  let name = if (version == 2) { 3 } else { 4 };
-  let head = if (version == 2) { 6 } else { 10 };
+  let name = if version == 2 { 3 } else { 4 };
+  let head = if version == 2 { 6 } else { 10 };
   let at = frames_start(input, start, end);
-  while (__fits(at, head, end)) {
+  while __fits(at, head, end) {
     let id = frame_name(input, at, name);
     let size = wire.be(input, at + name, name);
-    if (version == 4) {
+    if version == 4 {
       size = syncsafe(input, at + 4) as u64;
     }
-    if (id.len() == 0 || size == 0u64) {
+    if id.len() == 0 || size == 0u64 {
       return [];
     }
-    if (id == "APIC" || id == "PIC") {
+    if id == "APIC" || id == "PIC" {
       return frame_picture(input, at + head, __clipped_end(at + head, size, end), version);
     }
-    if (size > (end - at - head) as u64) {
+    if size > (end - at - head) as u64 {
       return [];
     }
     at += head + size as i32;
@@ -1387,22 +1387,22 @@ function id3_picture(input: [u8], start: i32): u8[] {
 // MIME type, its description, four numbers, and then the image after its
 // length.
 function block_picture(input: [u8], from: i32, to: i32): u8[] {
-  if (!__fits(from, 4, to)) {
+  if !__fits(from, 4, to) {
     return [];
   }
   let p = from + 4;
   for part in 0..2 {
-    if (!__fits(p, 4, to)) {
+    if !__fits(p, 4, to) {
       return [];
     }
     let size = wire.be(input, p, 4);
     p += 4;
-    if (size > (to - p) as u64) {
+    if size > (to - p) as u64 {
       return [];
     }
     p += size as i32;
   }
-  if (!__fits(p, 20, to)) {
+  if !__fits(p, 20, to) {
     return [];
   }
   p += 16;
@@ -1412,16 +1412,16 @@ function block_picture(input: [u8], from: i32, to: i32): u8[] {
 
 function flac_picture(input: [u8]): u8[] {
   let at = 4;
-  while (__fits(at, 4, input.len())) {
+  while __fits(at, 4, input.len()) {
     let head = input[at] as i32;
     let size = wire.be(input, at + 1, 3) as i32;
-    if ((head & 127) == 6) {
+    if (head & 127) == 6 {
       return block_picture(input, at + 4, __clipped_end(at + 4, size as u64, input.len()));
     }
-    if ((head & 128) != 0) {
+    if (head & 128) != 0 {
       return [];
     }
-    if (!__fits(at + 4, size, input.len())) {
+    if !__fits(at + 4, size, input.len()) {
       return [];
     }
     at += 4 + size;
@@ -1439,13 +1439,13 @@ function comment_picture(input: [u8], from: i32, to: i32): u8[] {
   let count = wire.le(input, at, 4) as i32;
   at += 4;
   let seen = 0;
-  while (seen < count && __fits(at, 4, to)) {
+  while seen < count && __fits(at, 4, to) {
     let n = wire.le(input, at, 4) as i32;
     at += 4;
-    if (!__fits(at, n, to)) {
+    if !__fits(at, n, to) {
       return [];
     }
-    if (n > name.len() && utf8_text(input, at, at + name.len()).to_upper() == name) {
+    if n > name.len() && utf8_text(input, at, at + name.len()).to_upper() == name {
       let Ok(block) = base64.decode(utf8_text(input, at + name.len(), at + n)) else {
         return [];
       };
@@ -1459,10 +1459,10 @@ function comment_picture(input: [u8], from: i32, to: i32): u8[] {
 
 function ogg_picture(input: [u8]): u8[] {
   let packet = second_packet(input);
-  if (packet.len() > 8 && wire.tag(packet, 0, "OpusTags")) {
+  if packet.len() > 8 && wire.tag(packet, 0, "OpusTags") {
     return comment_picture(packet, 8, packet.len());
   }
-  if (packet.len() > 7 && packet[0] == 3u8 && wire.tag(packet, 1, "vorbis")) {
+  if packet.len() > 7 && packet[0] == 3u8 && wire.tag(packet, 1, "vorbis") {
     return comment_picture(packet, 7, packet.len());
   }
   return [];
@@ -1470,18 +1470,18 @@ function ogg_picture(input: [u8]): u8[] {
 
 function mp4_picture(input: [u8]): u8[] {
   let (at, end) = ilst(input);
-  while (__fits(at, 8, end)) {
+  while __fits(at, 8, end) {
     let size = wire.be(input, at, 4);
-    if (size < 8u64) {
+    if size < 8u64 {
       return [];
     }
-    if (wire.tag(input, at + 4, "covr")) {
+    if wire.tag(input, at + 4, "covr") {
       let (value, value_end) = box_in(input, at + 8, __clipped_end(at, size, end), "data");
-      if (__fits(value, 8, value_end)) {
+      if __fits(value, 8, value_end) {
         return range(input, value + 8, value_end);
       }
     }
-    if (size > (end - at) as u64) {
+    if size > (end - at) as u64 {
       return [];
     }
     at += size as i32;
@@ -1493,13 +1493,13 @@ function mp4_picture(input: [u8]): u8[] {
 // image as the file has it, or no bytes. The input is the file as far as
 // the end of its tags, or the `moov` box of an MP4 file.
 pub function picture(input: [u8]): u8[] {
-  if (wire.tag(input, 0, "fLaC")) {
+  if wire.tag(input, 0, "fLaC") {
     return flac_picture(input);
   }
-  if (wire.tag(input, 0, "OggS")) {
+  if wire.tag(input, 0, "OggS") {
     return ogg_picture(input);
   }
-  if (input.len() >= 8 && (wire.tag(input, 4, "ftyp") || wire.tag(input, 4, "moov"))) {
+  if input.len() >= 8 && (wire.tag(input, 4, "ftyp") || wire.tag(input, 4, "moov")) {
     return mp4_picture(input);
   }
   return id3_picture(input, 0);
@@ -1512,20 +1512,20 @@ pub function picture(input: [u8]): u8[] {
 <<files>>=
 // The tags of the file `input`, by the format that its start shows.
 pub function read(input: [u8]): Tags {
-  if (wire.tag(input, 0, "fLaC")) {
+  if wire.tag(input, 0, "fLaC") {
     return flac(input);
   }
-  if (wire.tag(input, 0, "RIFF")) {
+  if wire.tag(input, 0, "RIFF") {
     return wav(input);
   }
-  if (wire.tag(input, 0, "OggS")) {
+  if wire.tag(input, 0, "OggS") {
     return ogg(input);
   }
-  if (input.len() >= 8 && wire.tag(input, 4, "ftyp")) {
+  if input.len() >= 8 && wire.tag(input, 4, "ftyp") {
     return mp4(input);
   }
   let t = id3v2(input);
-  if (!t.empty()) {
+  if !t.empty() {
     return t;
   }
   return id3v1(input);

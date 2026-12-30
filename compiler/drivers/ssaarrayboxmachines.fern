@@ -8,7 +8,7 @@ import "std/string";
 const MISS: string = "call .Lalloc_fast_miss";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("array-box machine controls failed: " + group);
     exit(180);
   }
@@ -130,7 +130,7 @@ function identities(body: string): () {
   for reg in registers.registers(false, 64) {
     altered(body, "ret", "movq " + reg + ", " + reg + "\nret", true);
     altered(body, "ret", "movl " + narrow[i] + ", " + narrow[i] + "\nret", i == 7);
-    if (i != 4) {
+    if i != 4 {
       altered(body, "ret", "movq $0, " + reg + "\nret", false);
     }
     i += 1;

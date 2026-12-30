@@ -21,7 +21,7 @@ pub enum Fail {
 }
 
 pub function (f: Fail) message(): string {
-  return match (f) {
+  return match f {
     Eof => "EOF",
     Short => "unexpected EOF",
     Io(m) => m,
@@ -30,7 +30,7 @@ pub function (f: Fail) message(): string {
 }
 
 pub function (f: Fail) is_eof(): bool {
-  return match (f) {
+  return match f {
     Eof => true,
     _ => false,
   };
@@ -38,7 +38,7 @@ pub function (f: Fail) is_eof(): bool {
 
 // The input ends, after all of its bytes or in the middle of a read.
 pub function (f: Fail) is_end(): bool {
-  return match (f) {
+  return match f {
     Eof | Short => true,
     _ => false,
   };
@@ -66,9 +66,9 @@ function read_some(s: Raw, n: i32): Result[u8[], Fail] {
   let Some(r) = s.r else {
     return Ok([]);
   };
-  match (r.read_chunk_bytes(n)) {
+  match r.read_chunk_bytes(n) {
     Ok(b) => {
-      if (s.tee && b.len() > 0) {
+      if s.tee && b.len() > 0 {
         let _ = stderr().write_bytes(b);
       }
       return Ok(b);
@@ -81,12 +81,12 @@ function read_some(s: Raw, n: i32): Result[u8[], Fail] {
 
 // Adds the bytes of one read to the buffer, or sets the error.
 function raw_more(own s: Raw): Raw {
-  if (s.fail.is_some()) {
+  if s.fail.is_some() {
     return s;
   }
-  match (read_some(s, READ)) {
+  match read_some(s, READ) {
     Ok(b) => {
-      if (b.len() == 0) {
+      if b.len() == 0 {
         return Raw { ...s, fail: Some(Eof) };
       }
       return Raw { ...s, buf: array.slice(s.buf, s.pos, s.buf.len()).concat(b), pos: 0, read: s.read + b.len() as i64 };
@@ -100,10 +100,10 @@ function raw_more(own s: Raw): Raw {
 // Up to n bytes from the start, as bufio's Peek gives them. Nothing is
 // consumed.
 pub function raw_peek(own s: Raw, n: i32): (Raw, u8[]) {
-  while (s.buf.len() - s.pos < n && s.fail.is_none()) {
+  while s.buf.len() - s.pos < n && s.fail.is_none() {
     s = raw_more(s);
   }
-  let end = if (s.buf.len() - s.pos < n) { s.buf.len() } else { s.pos + n };
+  let end = if s.buf.len() - s.pos < n { s.buf.len() } else { s.pos + n };
   let got = array.slice(s.buf, s.pos, end);
   return (s, got);
 }
@@ -113,8 +113,8 @@ pub function raw_peek(own s: Raw, n: i32): (Raw, u8[]) {
 function raw_line(own s: Raw): (Raw, u8[], Option[Fail]) {
   let scan = s.pos;
   loop {
-    while (scan < s.buf.len()) {
-      if (s.buf[scan] == b'\n') {
+    while scan < s.buf.len() {
+      if s.buf[scan] == b'\n' {
         let line = array.slice(s.buf, s.pos, scan + 1);
         return (Raw { ...s, pos: scan + 1 }, line, None);
       }
@@ -134,10 +134,10 @@ function raw_line(own s: Raw): (Raw, u8[], Option[Fail]) {
 // io.ReadAll(io.LimitReader(r, n)) gives them.
 function raw_take(own s: Raw, n: i32): (Raw, u8[], Option[Fail]) {
   let (t, got) = raw_peek(s, n);
-  let f = if (got.len() < n) { t.fail } else { None };
+  let f = if got.len() < n { t.fail } else { None };
   let rest = Raw { ...t, pos: t.pos + got.len() };
   if let Some(e) = f {
-    if (!e.is_eof()) {
+    if !e.is_eof() {
       return (rest, got, f);
     }
   }
@@ -156,7 +156,7 @@ pub function plain(raw: Raw): Src {
 // Closes the reader of the input.
 pub function close(own s: Src): () {
   let raw = s.raw;
-  match (raw.r) {
+  match raw.r {
     Some(r) => {
       r.close();
     },
@@ -168,7 +168,7 @@ pub function close(own s: Src): () {
 // header.
 pub function start(own raw: Raw): Src {
   let (t, head) = raw_peek(raw, PEEK);
-  if (after_space(head, ARMOR_HEADER)) {
+  if after_space(head, ARMOR_HEADER) {
     return armored(t);
   }
   return plain(t);
@@ -179,9 +179,9 @@ pub const PEEK: i32 = 1058;
 
 // True when the first PEEK bytes of a file, after white space, start with p.
 pub function after_space(head: [u8], p: string): bool {
-  let n = if (head.len() < PEEK) { head.len() } else { PEEK };
+  let n = if head.len() < PEEK { head.len() } else { PEEK };
   let at = 0;
-  while (at < n && text.blank(head[at:at + 1])) {
+  while at < n && text.blank(head[at:at + 1]) {
     at += 1;
   }
   return text.has_prefix(head[at:n], p);
@@ -202,7 +202,7 @@ function fail_with(own s: Src, f: Fail): Src {
 // The armor reader's error: io.EOF stays as it is, and each other error
 // gets the prefix "invalid armor: ".
 function armor_fail(own s: Src, f: Fail): Src {
-  return match (f) {
+  return match f {
     Eof => fail_with(s, Eof),
     _ => fail_with(s, Armor(f.message())),
   };
@@ -213,18 +213,18 @@ function armor_line(own s: Src): (Src, u8[], Option[Fail]) {
   let (raw, line, f) = raw_line(s.raw);
   let t = Src { ...s, raw: raw };
   if let Some(e) = f {
-    if (!e.is_eof()) {
+    if !e.is_eof() {
       return (t, line, f);
     }
-    if (line.len() == 0) {
+    if line.len() == 0 {
       return (t, line, Some(Short));
     }
   }
   let n = line.len();
-  if (n > 0 && line[n - 1] == b'\n') {
+  if n > 0 && line[n - 1] == b'\n' {
     n -= 1;
   }
-  if (n > 0 && line[n - 1] == b'\r') {
+  if n > 0 && line[n - 1] == b'\r' {
     n -= 1;
   }
   return (t, array.slice(line, 0, n), None);
@@ -238,10 +238,10 @@ function drain(own s: Src): Src {
   if let Some(e) = f {
     return armor_fail(t, e);
   }
-  if (!text.blank(rest)) {
+  if !text.blank(rest) {
     return armor_fail(t, Io("trailing data after armored file"));
   }
-  if (rest.len() == 1024) {
+  if rest.len() == 1024 {
     return armor_fail(t, Io("too much trailing whitespace"));
   }
   return fail_with(t, Eof);
@@ -257,14 +257,14 @@ function armor_start(own s: Src): Src {
     if let Some(e) = f {
       return armor_fail(t, e);
     }
-    if (!text.blank(line)) {
-      if (!text.equals(line, ARMOR_HEADER)) {
+    if !text.blank(line) {
+      if !text.equals(line, ARMOR_HEADER) {
         return armor_fail(t, Io("invalid first line: " + text.quote(line)));
       }
       return Src { ...t, started: true };
     }
     skipped += line.len() + 1;
-    if (skipped > 1024) {
+    if skipped > 1024 {
       return armor_fail(t, Io("too much leading whitespace"));
     }
     s = t;
@@ -277,7 +277,7 @@ function armor_end(own s: Src, decoded: [u8]): Src {
   if let Some(e) = g {
     return armor_fail(u, e);
   }
-  if (!text.equals(end, ARMOR_FOOTER)) {
+  if !text.equals(end, ARMOR_FOOTER) {
     return armor_fail(u, Io("invalid closing line: " + text.quote(end)));
   }
   return drain(add(u, decoded));
@@ -285,14 +285,14 @@ function armor_end(own s: Src, decoded: [u8]): Src {
 
 // The checks of an armor line before its base64.
 function bad_armor_line(line: [u8]): Option[string] {
-  if (line.len() == 0) {
+  if line.len() == 0 {
     return Some("empty line in armored data");
   }
-  if (line.len() > 64) {
+  if line.len() > 64 {
     return Some("column limit exceeded");
   }
   for c in line {
-    if (c == b'\r' || c == b'\n') {
+    if c == b'\r' || c == b'\n' {
       return Some("unexpected newline character");
     }
   }
@@ -300,9 +300,9 @@ function bad_armor_line(line: [u8]): Option[string] {
 }
 
 function armor_more(own s: Src): Src {
-  if (!s.started) {
+  if !s.started {
     s = armor_start(s);
-    if (s.fail.is_some()) {
+    if s.fail.is_some() {
       return s;
     }
   }
@@ -310,14 +310,14 @@ function armor_more(own s: Src): Src {
   if let Some(e) = f {
     return armor_fail(t, e);
   }
-  if (text.equals(line, ARMOR_FOOTER)) {
+  if text.equals(line, ARMOR_FOOTER) {
     return drain(t);
   }
   if let Some(why) = bad_armor_line(line) {
     return armor_fail(t, Io(why));
   }
-  return match (text.b64_decode(line, true)) {
-    Ok(decoded) => if (decoded.len() == 48) {
+  return match text.b64_decode(line, true) {
+    Ok(decoded) => if decoded.len() == 48 {
       add(t, decoded)
     } else {
       armor_end(t, decoded)
@@ -328,18 +328,18 @@ function armor_more(own s: Src): Src {
 
 // Adds at least one byte to the buffer, or sets the error.
 function more(own s: Src): Src {
-  if (s.fail.is_some()) {
+  if s.fail.is_some() {
     return s;
   }
-  if (s.armored) {
+  if s.armored {
     return armor_more(s);
   }
   if let Some(f) = s.raw.fail {
     return fail_with(s, f);
   }
-  match (read_some(s.raw, READ)) {
+  match read_some(s.raw, READ) {
     Ok(b) => {
-      if (b.len() == 0) {
+      if b.len() == 0 {
         return fail_with(s, Eof);
       }
       return add(s, b);
@@ -359,12 +359,12 @@ pub function avail(s: Src): i32 {
 pub function read_line(own s: Src, max: i32): (Src, u8[], Option[Fail]) {
   let scan = s.pos;
   loop {
-    while (scan < s.buf.len()) {
-      if (s.buf[scan] == b'\n') {
+    while scan < s.buf.len() {
+      if s.buf[scan] == b'\n' {
         let line = array.slice(s.buf, s.pos, scan + 1);
         return (Src { ...s, pos: scan + 1 }, line, None);
       }
-      if (scan - s.pos >= max) {
+      if scan - s.pos >= max {
         let long = array.slice(s.buf, s.pos, scan + 1);
         return (Src { ...s, pos: scan + 1 }, long, None);
       }
@@ -382,7 +382,7 @@ pub function read_line(own s: Src, max: i32): (Src, u8[], Option[Fail]) {
 
 // Go's bufio Peek(n): None when n bytes are there, else the error.
 pub function peek(own s: Src, n: i32): (Src, Option[Fail]) {
-  while (avail(s) < n) {
+  while avail(s) < n {
     if let Some(f) = s.fail {
       return (s, Some(f));
     }
@@ -398,14 +398,14 @@ pub function next_is(s: Src, p: string): bool {
 // Go's io.ReadFull for n bytes. A short read at the end of the file is
 // Short, and the bytes it got come with it.
 pub function read_full(own s: Src, n: i32): (Src, u8[], Option[Fail]) {
-  if (avail(s) == 0 && !s.armored && s.fail.is_none()) {
+  if avail(s) == 0 && !s.armored && s.fail.is_none() {
     return read_direct(s, n);
   }
-  while (avail(s) < n && s.fail.is_none()) {
+  while avail(s) < n && s.fail.is_none() {
     s = more(s);
   }
   let got = avail(s);
-  if (got >= n) {
+  if got >= n {
     let b = array.slice(s.buf, s.pos, s.pos + n);
     return (Src { ...s, pos: s.pos + n }, b, None);
   }
@@ -414,10 +414,10 @@ pub function read_full(own s: Src, n: i32): (Src, u8[], Option[Fail]) {
   let Some(f) = t.fail else {
     return (t, rest, None);
   };
-  if (!f.is_eof()) {
+  if !f.is_eof() {
     return (t, rest, Some(f));
   }
-  if (got == 0) {
+  if got == 0 {
     return (t, rest, Some(Eof));
   }
   return (t, rest, Some(Short));
@@ -427,14 +427,14 @@ pub function read_full(own s: Src, n: i32): (Src, u8[], Option[Fail]) {
 // into the result.
 function read_direct(own s: Src, n: i32): (Src, u8[], Option[Fail]) {
   let out: u8[] = [];
-  while (out.len() < n) {
-    match (read_some(s.raw, n - out.len())) {
+  while out.len() < n {
+    match read_some(s.raw, n - out.len()) {
       Ok(b) => {
-        if (b.len() == 0) {
-          let f = if (out.len() == 0) { Eof } else { Short };
+        if b.len() == 0 {
+          let f = if out.len() == 0 { Eof } else { Short };
           return (fail_with(s, Eof), out, Some(f));
         }
-        out = if (out.len() == 0) { b } else { out.concat(b) };
+        out = if out.len() == 0 { b } else { out.concat(b) };
       },
       Err(f) => {
         return (fail_with(s, f), out, Some(f));

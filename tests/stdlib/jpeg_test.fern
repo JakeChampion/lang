@@ -7,18 +7,18 @@ import "./jpeg_ink_vectors";
 // The largest difference between the pixels of `got` and the RGB pixels of
 // `want`, or 1000 when the sizes differ.
 function max_diff(got: jpeg.Image, want: i32[]): i32 {
-  if (got.width != 16 || got.height != 16 || got.pixels.len() != 16 * 16 * 4) {
+  if got.width != 16 || got.height != 16 || got.pixels.len() != 16 * 16 * 4 {
     return 1000;
   }
   let most = 0;
   for i in 0..256 {
     for k in 0..3 {
       let d = (got.pixels[4 * i + k] as i32 - want[3 * i + k]).abs();
-      if (d > most) {
+      if d > most {
         most = d;
       }
     }
-    if (got.pixels[4 * i + 3] != 255u8) {
+    if got.pixels[4 * i + 3] != 255u8 {
       return 1000;
     }
   }
@@ -26,7 +26,7 @@ function max_diff(got: jpeg.Image, want: i32[]): i32 {
 }
 
 function diff_of(data: u8[], want: i32[]): i32 {
-  match (jpeg.decode_image(data)) {
+  match jpeg.decode_image(data) {
     Ok(img) => {
       return max_diff(img, want);
     },
@@ -78,7 +78,7 @@ function test_exact_pixels(): test.TestOutcome {
     for x in img.pixels {
       sum = (sum * 31i64 + x as i64) % 1000000007i64;
     }
-    if (img.width != e.width || img.height != e.height || sum != e.sum) {
+    if img.width != e.width || img.height != e.height || sum != e.sum {
       wrong += e.name + "; ";
     }
   }
@@ -88,13 +88,13 @@ function test_exact_pixels(): test.TestOutcome {
 // "" when `p` has the colours of `img` with one or three bytes for each
 // pixel, or what is wrong.
 function colors_differ(img: jpeg.Image, p: jpeg.Pixels): string {
-  if (p.width != img.width || p.height != img.height || p.bytes.len() != p.width * p.height * p.channels) {
+  if p.width != img.width || p.height != img.height || p.bytes.len() != p.width * p.height * p.channels {
     return "size";
   }
   for i in 0..p.width * p.height {
     for c in 0..3 {
-      let got = if (p.channels == 1) { p.bytes[i] } else { p.bytes[3 * i + c] };
-      if (got != img.pixels[4 * i + c]) {
+      let got = if p.channels == 1 { p.bytes[i] } else { p.bytes[3 * i + c] };
+      if got != img.pixels[4 * i + c] {
         return f"pixel {i}";
       }
     }
@@ -111,7 +111,7 @@ function pixels_differ(file: u8[], channels: i32): string {
   let Ok(p) = jpeg.decode_pixels(file, jpeg.MAX_PIXELS) else {
     return "decode_pixels";
   };
-  if (p.channels != channels) {
+  if p.channels != channels {
     return f"{p.channels} channels";
   }
   return colors_differ(img, p);
@@ -126,7 +126,7 @@ function test_pixels(): test.TestOutcome {
       return test.fail("base64: " + e.name);
     };
     let found = pixels_differ(file, 3);
-    if (found != "") {
+    if found != "" {
       wrong += f"{e.name}: {found}; ";
     }
   }
@@ -142,7 +142,7 @@ function test_pixels_widths(): test.TestOutcome {
     let px = smooth(w, h, 4);
     for sub in [jpeg.S444, jpeg.S420] {
       let found = pixels_differ(encoded(w, h, px, 90, sub), 3);
-      if (found != "") {
+      if found != "" {
         wrong += f"{w}x{h}: {found}; ";
       }
     }
@@ -151,7 +151,7 @@ function test_pixels_widths(): test.TestOutcome {
 }
 
 function pixels_message(data: u8[], limit: i64): string {
-  match (jpeg.decode_pixels(data, limit)) {
+  match jpeg.decode_pixels(data, limit) {
     Ok(p) => {
       return f"{p.width} by {p.height}, {p.channels}";
     },
@@ -169,7 +169,7 @@ function test_pixels_errors(): test.TestOutcome {
 
 // The message of `decode_image_limit` for `data`.
 function message_limit(data: u8[], limit: i64): string {
-  match (jpeg.decode_image_limit(data, limit)) {
+  match jpeg.decode_image_limit(data, limit) {
     Ok(_) => {
       return "ok";
     },
@@ -180,7 +180,7 @@ function message_limit(data: u8[], limit: i64): string {
 }
 
 function message(data: u8[]): string {
-  match (jpeg.decode_image(data)) {
+  match jpeg.decode_image(data) {
     Ok(_) => {
       return "ok";
     },
@@ -205,11 +205,11 @@ function test_errors(): test.TestOutcome {
 // A limit one below the pixels of an image refuses it, and a limit equal to
 // them decodes it.
 function test_pixel_limit(): test.TestOutcome {
-  let refused = match (jpeg.decode_image_limit(image_vectors.jpeg_base444(), 255i64)) {
+  let refused = match jpeg.decode_image_limit(image_vectors.jpeg_base444(), 255i64) {
     Err(jpeg.Unsupported(_)) => true,
     _ => false,
   };
-  let decoded = match (jpeg.decode_image_limit(image_vectors.jpeg_base444(), 256i64)) {
+  let decoded = match jpeg.decode_image_limit(image_vectors.jpeg_base444(), 256i64) {
     Ok(img) => img.width == 16,
     Err(_) => false,
   };
@@ -221,14 +221,14 @@ function test_pixel_limit(): test.TestOutcome {
 function test_huge_frame(): test.TestOutcome {
   let data = image_vectors.jpeg_base444();
   let i = 0;
-  while (i + 8 < data.len()) {
-    if (data[i] == 255u8 && (data[i + 1] == 192u8 || data[i + 1] == 194u8)) {
+  while i + 8 < data.len() {
+    if data[i] == 255u8 && (data[i + 1] == 192u8 || data[i + 1] == 194u8) {
       data = data.with(i + 5, 255u8).with(i + 6, 255u8).with(i + 7, 255u8).with(i + 8, 255u8);
       break;
     }
     i += 1;
   }
-  let refused = match (jpeg.decode_image(data)) {
+  let refused = match jpeg.decode_image(data) {
     Err(jpeg.Unsupported(_)) => true,
     _ => false,
   };
@@ -251,7 +251,7 @@ function test_segment_bounds(): test.TestOutcome {
   ];
   let errors = 0;
   for f in files {
-    match (jpeg.decode_image(f)) {
+    match jpeg.decode_image(f) {
       Ok(_) => {},
       Err(_) => {
         errors += 1;
@@ -265,7 +265,7 @@ function test_segment_bounds(): test.TestOutcome {
 // corrupt data: an image, not an error and not a read of the missing table.
 function test_undefined_table(): test.TestOutcome {
   let f: u8[] = [255 as u8, 216 as u8, 255 as u8, 192 as u8, 0 as u8, 11 as u8, 8 as u8, 0 as u8, 16 as u8, 0 as u8, 16 as u8, 1 as u8, 1 as u8, 17 as u8, 0 as u8, 255 as u8, 218 as u8, 0 as u8, 8 as u8, 1 as u8, 1 as u8, 0 as u8, 0 as u8, 63 as u8, 0 as u8, 0 as u8, 0 as u8];
-  let decoded = match (jpeg.decode_image(f)) {
+  let decoded = match jpeg.decode_image(f) {
     Ok(img) => img.width == 16 && img.height == 16,
     Err(_) => false,
   };
@@ -282,7 +282,7 @@ function test_no_scan(): test.TestOutcome {
 // A JPEG file with only an EXIF segment, which has the orientation
 // `value` in the byte order of Intel or of Motorola.
 function exif_file(value: u8, little: bool): u8[] {
-  let order = if (little) { [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8] } else { [77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8, 0u8, 1u8, 1u8, 18u8, 0u8, 3u8, 0u8, 0u8, 0u8, 1u8, 0u8, value, 0u8, 0u8] };
+  let order = if little { [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8] } else { [77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8, 0u8, 1u8, 1u8, 18u8, 0u8, 3u8, 0u8, 0u8, 0u8, 1u8, 0u8, value, 0u8, 0u8] };
   let body = [69u8, 120u8, 105u8, 102u8, 0u8, 0u8].concat(order);
   return [255u8, 216u8, 255u8, 224u8, 0u8, 4u8, 1u8, 2u8, 255u8, 225u8, 0u8, (body.len() + 2) as u8].concat(body).concat([255u8, 218u8, 0u8, 2u8]);
 }
@@ -301,7 +301,7 @@ function smooth(w: i32, h: i32, bpp: i32): u8[] {
   for y in 0..h {
     for x in 0..w {
       px = px.append((40 + x * 160 / w) as u8).append((200 - y * 120 / h) as u8).append((90 + (x + y) * 60 / (w + h)) as u8);
-      if (bpp == 4) {
+      if bpp == 4 {
         px = px.append(255u8);
       }
     }
@@ -310,7 +310,7 @@ function smooth(w: i32, h: i32, bpp: i32): u8[] {
 }
 
 function encoded(w: i32, h: i32, px: u8[], quality: i32, sub: jpeg.Subsampling): u8[] {
-  match (jpeg.encode_rgba8(w, h, px, jpeg.Options { quality: quality, subsampling: sub })) {
+  match jpeg.encode_rgba8(w, h, px, jpeg.Options { quality: quality, subsampling: sub }) {
     Ok(file) => {
       return file;
     },
@@ -327,13 +327,13 @@ function round_trip_diff(file: u8[], w: i32, h: i32, px: u8[]): i32 {
   let Ok(img) = jpeg.decode_image(file) else {
     return 1000;
   };
-  if (img.width != w || img.height != h) {
+  if img.width != w || img.height != h {
     return 1000;
   }
   let most = 0;
   for i in 0..px.len() {
     let d = (img.pixels[i] as i32 - px[i] as i32).abs();
-    if (d > most) {
+    if d > most {
       most = d;
     }
   }
@@ -360,7 +360,7 @@ function test_encode_odd_sizes(): test.TestOutcome {
 }
 
 function test_encode_rgb_and_rgba(): test.TestOutcome {
-  let rgb = match (jpeg.encode_rgb8(20, 12, smooth(20, 12, 3), jpeg.options())) {
+  let rgb = match jpeg.encode_rgb8(20, 12, smooth(20, 12, 3), jpeg.options()) {
     Ok(f) => f,
     Err(_) => [],
   };
@@ -389,7 +389,7 @@ function test_encode_widths(): test.TestOutcome {
       let Ok(same) = jpeg.encode_rgb8(w, h, rgb, opts) else {
         return test.fail("encode_rgb8");
       };
-      if (same != file || round_trip_diff(file, w, h, px) > 8) {
+      if same != file || round_trip_diff(file, w, h, px) > 8 {
         wrong += f"{w}x{h} ";
       }
     }
@@ -432,7 +432,7 @@ function test_encode_quality(): test.TestOutcome {
 }
 
 function encode_message(w: i32, h: i32, px: u8[]): string {
-  match (jpeg.encode_rgb8(w, h, px, jpeg.options())) {
+  match jpeg.encode_rgb8(w, h, px, jpeg.options()) {
     Ok(_) => {
       return "ok";
     },
@@ -450,8 +450,8 @@ function test_encode_errors(): test.TestOutcome {
 // The offset of the first segment with `marker`, or -1.
 function segment_at(file: u8[], marker: i32): i32 {
   let i = 2;
-  while (i + 4 <= file.len() && file[i] == 255u8) {
-    if (file[i + 1] as i32 == marker) {
+  while i + 4 <= file.len() && file[i] == 255u8 {
+    if file[i + 1] as i32 == marker {
       return i;
     }
     i += 2 + (file[i + 2] as i32 << 8 | file[i + 3] as i32);
@@ -494,7 +494,7 @@ function test_smaller(): test.TestOutcome {
 
 // The limit is for the pixels of the frame and not of the smaller image.
 function test_smaller_limit(): test.TestOutcome {
-  let refused = match (jpeg.decode_smaller(image_vectors.jpeg_gray(), 255i64, 8)) {
+  let refused = match jpeg.decode_smaller(image_vectors.jpeg_gray(), 255i64, 8) {
     Err(jpeg.Unsupported(_)) => true,
     Err(_) | Ok(_) => false,
   };
@@ -511,7 +511,7 @@ function split_scans(file: u8[]): u8[] {
     out = out.append(file[i]);
   }
   for c in 1..4 {
-    for x in [255u8, 218u8, 0u8, 8u8, 1u8, c as u8, if (c == 1) { 0u8 } else { 17u8 }, 0u8, 63u8, 0u8] {
+    for x in [255u8, 218u8, 0u8, 8u8, 1u8, c as u8, if c == 1 { 0u8 } else { 17u8 }, 0u8, 63u8, 0u8] {
       out = out.append(x);
     }
     for i in at + 14..file.len() - 2 {
@@ -532,7 +532,7 @@ function most_differs(got: [u8], want: string): i32 {
   let Ok(bytes) = base64.decode(want) else {
     return 1000;
   };
-  if (got.len() != bytes.len()) {
+  if got.len() != bytes.len() {
     return 1000;
   }
   let most = 0;
@@ -547,7 +547,7 @@ function most_differs(got: [u8], want: string): i32 {
 function colours_of(img: jpeg.Image): u8[] {
   let out: u8[] = [];
   for i in 0..img.width * img.height {
-    if (img.pixels[4 * i + 3] != 255u8) {
+    if img.pixels[4 * i + 3] != 255u8 {
       return [];
     }
     out = out.append(img.pixels[4 * i]).append(img.pixels[4 * i + 1]).append(img.pixels[4 * i + 2]);
@@ -567,12 +567,12 @@ function ink_differs(v: jpeg_ink_vectors.Ink): string {
   let Ok(img) = jpeg.decode_image(file) else {
     return "decode_image";
   };
-  if (p.width != 16 || p.height != 16 || img.width != 16 || img.height != 16 || p.bytes.len() != 256 * p.channels) {
+  if p.width != 16 || p.height != 16 || img.width != 16 || img.height != 16 || p.bytes.len() != 256 * p.channels {
     return "size";
   }
   let levels = most_differs(p.bytes, v.levels);
   let colours = most_differs(colours_of(img), v.colours);
-  return if (levels > v.slack || colours > v.slack) { f"levels {levels}, colours {colours}" } else { "" };
+  return if levels > v.slack || colours > v.slack { f"levels {levels}, colours {colours}" } else { "" };
 }
 
 // A file with four components gives the levels of its inks, and the
@@ -582,7 +582,7 @@ function test_inks(): test.TestOutcome {
   let wrong = "";
   for v in jpeg_ink_vectors.inks() {
     let found = ink_differs(v);
-    if (found != "") {
+    if found != "" {
       wrong += f"{v.name}: {found}; ";
     }
   }
@@ -631,7 +631,7 @@ function test_adobe_transform(): test.TestOutcome {
 }
 
 function size_text(data: [u8]): string {
-  match (jpeg.size_of(data)) {
+  match jpeg.size_of(data) {
     Some((width, height)) => {
       return f"{width}x{height}";
     },
@@ -649,7 +649,7 @@ function test_size_of(): test.TestOutcome {
     let Ok(file) = base64.decode(e.file) else {
       return test.fail("base64: " + e.name);
     };
-    if (size_text(file) != f"{e.width}x{e.height}") {
+    if size_text(file) != f"{e.width}x{e.height}" {
       wrong += e.name + "; ";
     }
   }

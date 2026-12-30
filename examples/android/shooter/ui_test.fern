@@ -93,7 +93,7 @@ function test_space_fills_the_window(): test.TestOutcome {
     let g = shooter.sized(1, ui.height_for(size[0], size[1], 0));
     let l = ui.layout(size[0], size[1], 0, g.h);
     let gap = l.y0 - l.bar_y - l.bar_h;
-    if (l.x0 != 0 || gap < 0 || gap > 2) {
+    if l.x0 != 0 || gap < 0 || gap > 2 {
       bad += " " + size[1].to_string();
     }
   }
@@ -153,7 +153,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
   for size in [[320, 480], [2400, 1080], [720, 3000]] {
     for page in [arcade.TITLE, arcade.PLAYING, arcade.PAUSED, arcade.ENDED, arcade.SETTINGS] {
       let c = colours_at("size-" + size[0].to_string() + "-" + page.to_string(), size[0], size[1], view(page, busy()), [[0, 0]]);
-      if (c[0] == look.bg()) {
+      if c[0] == look.bg() {
         n += 1;
       }
     }

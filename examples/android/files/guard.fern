@@ -29,14 +29,14 @@ pub function sealed(password: string, salt: u8[]): string {
 // True when `password` is the password of `kept`.
 pub function opens(kept: string, password: string): bool {
   let parts = kept.split(":");
-  if (parts.len() != 4 || parts[0] != "1") {
+  if parts.len() != 4 || parts[0] != "1" {
     return false;
   }
   let rounds = parts[1].parse[i32]().unwrap_or(0);
   let Ok(salt) = hex.decode(parts[2]) else {
     return false;
   };
-  if (rounds < 1 || rounds > 10000000 || parts[3].len() != KEY_BYTES * 2) {
+  if rounds < 1 || rounds > 10000000 || parts[3].len() != KEY_BYTES * 2 {
     return false;
   }
   // Each byte is read, so the time does not tell where two keys differ.

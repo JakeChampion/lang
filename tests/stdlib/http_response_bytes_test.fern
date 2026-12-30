@@ -7,7 +7,7 @@ function wire(date: string, body: string): string {
 }
 
 function framed(text: string, prev: HeaderMap): Option[http.HttpResponseFramed] {
-  match (http.parse_response_framed_from(text.bytes(), 0, "GET", false, http.limits(), prev)) {
+  match http.parse_response_framed_from(text.bytes(), 0, "GET", false, http.limits(), prev) {
     Complete(f) => {
       return Some(f);
     },
@@ -27,7 +27,7 @@ function fields(h: HeaderMap): string {
 }
 
 function parsed_fields(text: string, prev: HeaderMap): string {
-  match (framed(text, prev)) {
+  match framed(text, prev) {
     Some(f) => {
       return f.response.status.to_string() + " " + fields(f.response.headers) + " " + f.response.body_text_lossy();
     },
@@ -39,7 +39,7 @@ function parsed_fields(text: string, prev: HeaderMap): string {
 }
 
 function first_headers(): HeaderMap {
-  match (framed(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), headers.new())) {
+  match framed(wire("Tue, 27 Oct 2026 10:00:00 GMT", "hello"), headers.new()) {
     Some(f) => {
       return f.response.headers;
     },

@@ -22,7 +22,7 @@ function gl_blend_func(source: i32, dest: i32): ();
 // The two pixels differ by at most 2 in each channel.
 function near(a: i32, b: i32): bool {
   for shift in [0, 8, 16, 24] {
-    if (((a >> shift & 255) - (b >> shift & 255)).abs() > 2) {
+    if ((a >> shift & 255) - (b >> shift & 255)).abs() > 2 {
       return false;
     }
   }
@@ -70,27 +70,27 @@ pub function check(): i32 {
   c.draw_layer(0, 2, 0.5);
   let f = c.read();
   let n = 0;
-  if (near(f.pixel(0, 0), bg)) {
+  if near(f.pixel(0, 0), bg) {
     n += 1;
   }
   let half = draw.over(draw.rgba(255, 255, 255, 128), bg);
-  if (near(f.pixel(10, 10), draw.rgb(0, 0, 255)) && near(f.pixel(12, 10), half) && near(f.pixel(14, 10), bg)) {
+  if near(f.pixel(10, 10), draw.rgb(0, 0, 255)) && near(f.pixel(12, 10), half) && near(f.pixel(14, 10), bg) {
     n += 10;
   }
-  if (near(f.pixel(20, 20), draw.rgb(0, 0, 255)) && near(f.pixel(27, 27), draw.rgb(0, 0, 255)) && near(f.pixel(28, 28), bg)) {
+  if near(f.pixel(20, 20), draw.rgb(0, 0, 255)) && near(f.pixel(27, 27), draw.rgb(0, 0, 255)) && near(f.pixel(28, 28), bg) {
     n += 100;
   }
-  if (near(f.pixel(41, 0), draw.rgb(0, 0, 255)) && near(f.pixel(41, 20), draw.over(draw.rgba(0, 0, 255, 128), bg)) && near(f.pixel(41, 40), bg)) {
+  if near(f.pixel(41, 0), draw.rgb(0, 0, 255)) && near(f.pixel(41, 20), draw.over(draw.rgba(0, 0, 255, 128), bg)) && near(f.pixel(41, 40), bg) {
     n += 1000;
   }
-  if (near(f.pixel(51, 29), bg) && near(f.pixel(51, 30), draw.rgb(0, 0, 255)) && near(f.pixel(51, 34), bg)) {
+  if near(f.pixel(51, 29), bg) && near(f.pixel(51, 30), draw.rgb(0, 0, 255)) && near(f.pixel(51, 34), bg) {
     n += 10000;
   }
-  if (near(f.pixel(5, 52), draw.over(draw.rgba(0, 0, 255, 128), bg)) && near(f.pixel(5, 51), bg)) {
+  if near(f.pixel(5, 52), draw.over(draw.rgba(0, 0, 255, 128), bg)) && near(f.pixel(5, 51), bg) {
     n += 100000;
   }
   draw.release(f);
-  if (n % 10 == 1 && !clears(c)) {
+  if n % 10 == 1 && !clears(c) {
     n -= 1;
   }
   let off = c.detach();
@@ -98,7 +98,7 @@ pub function check(): i32 {
   k.clear(bg);
   k.draw(t, 0, 0, 1.0, 0, 8);
   let g = k.read();
-  if (!off.attached() && k.attached() && g.width == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg)) {
+  if !off.attached() && k.attached() && g.width == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg) {
     n += 1000000;
   }
   draw.release(g);
@@ -128,7 +128,7 @@ function resumed(c: gl.Canvas, t: gl.Texture, bg: i32): i32 {
   let half = draw.over(draw.rgba(255, 255, 255, 128), bg);
   let ok = near(f.pixel(4, 2), draw.rgb(0, 0, 255)) && near(f.pixel(6, 2), half) && near(f.pixel(3, 2), bg) && near(f.pixel(4, 4), bg);
   draw.release(f);
-  if (ok) {
+  if ok {
     return 1000000000;
   }
   return 0;
@@ -149,7 +149,7 @@ function external(c: gl.Canvas, bg: i32): i32 {
   let ok = t.id != 0 && r == gl.Part { x: 0, y: 14, w: 64, h: 36 } && tall == gl.Part { x: 14, y: 0, w: 36, h: 64 } && near(f.pixel(32, 13), bg) && !near(f.pixel(32, 14), bg) && !near(f.pixel(32, 49), bg) && near(f.pixel(32, 50), bg);
   draw.release(f);
   gl.free(t);
-  if (ok) {
+  if ok {
     return 100000000;
   }
   return 0;
@@ -176,7 +176,7 @@ function glyphs(c: gl.Canvas, bg: i32): i32 {
   let ok = a2.pages.len() == 2 && s2.page == 1 && near(f.pixel(1, 1), draw.rgb(255, 0, 0)) && near(f.pixel(4, 4), draw.rgb(255, 0, 0)) && near(f.pixel(5, 0), bg) && near(f.pixel(8, 8), draw.over(draw.rgba(0, 255, 0, 128), bg)) && near(f.pixel(15, 15), bg);
   draw.release(f);
   gl.free_atlas(a2);
-  if (ok) {
+  if ok {
     return 10000000;
   }
   return 0;

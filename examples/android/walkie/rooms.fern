@@ -110,7 +110,7 @@ pub function empty(secret: [u8]): Rooms {
 // address.
 pub function host_key(ip: net.IpAddr): string {
   let a = ip.to_canonical();
-  match (a) {
+  match a {
     net.V6(b) => {
       let prefix: u8[] = [];
       for k in 0..8 {
@@ -210,7 +210,7 @@ function token_of(random: [u8]): u8[] {
 
 // Compares two values in a time that does not depend on where they differ.
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let d = 0;
@@ -221,7 +221,7 @@ function same(a: [u8], b: [u8]): bool {
 }
 
 function open(room: Room, now: i64): bool {
-  if (room.members.len() < 2) {
+  if room.members.len() < 2 {
     return now - room.opened < OPEN_MS;
   }
   return now - room.last < IDLE_MS;
@@ -231,7 +231,7 @@ function open(room: Room, now: i64): bool {
 pub function expire(r: Rooms, now: i64): Rooms {
   let rooms: Room[] = [];
   for room in r.rooms {
-    if (open(room, now)) {
+    if open(room, now) {
       rooms = rooms.append(room);
     }
   }
@@ -239,11 +239,11 @@ pub function expire(r: Rooms, now: i64): Rooms {
   for ip in r.hits.keys() {
     let at: i64[] = [];
     for t in r.hits.get_or(ip, []) {
-      if (now - t < RATE_MS) {
+      if now - t < RATE_MS {
         at = at.append(t);
       }
     }
-    if (at.len() > 0) {
+    if at.len() > 0 {
       hits = hits.insert(ip, at);
     }
   }
@@ -264,14 +264,14 @@ function indexed(r: Rooms): Rooms {
 // The table with one more request from `ip`, or None when `ip` sent too
 // many, or when the table of hosts is full.
 function counted(r: Rooms, ip: string, now: i64): Option[Rooms] {
-  if (r.hits.contains(ip)) {
+  if r.hits.contains(ip) {
     let at = r.hits.get_or(ip, []);
-    if (at.len() >= RATE_MAX) {
+    if at.len() >= RATE_MAX {
       return None;
     }
     return Some(Rooms { ...r, hits: r.hits.insert(ip, at.append(now)) });
   }
-  if (r.hits.len() >= MAX_HOSTS) {
+  if r.hits.len() >= MAX_HOSTS {
     return None;
   }
   return Some(Rooms { ...r, hits: r.hits.insert(ip, [now]) });
@@ -280,7 +280,7 @@ function counted(r: Rooms, ip: string, now: i64): Option[Rooms] {
 function rooms_of(r: Rooms, ip: string): i32 {
   let n = 0;
   for room in r.rooms {
-    if (room.host == ip) {
+    if room.host == ip {
       n += 1;
     }
   }
@@ -289,7 +289,7 @@ function rooms_of(r: Rooms, ip: string): i32 {
 
 function room_index(r: Rooms, code: string): i32 {
   for i in 0..r.rooms.len() {
-    if (r.rooms[i].code == code) {
+    if r.rooms[i].code == code {
       return i;
     }
   }
@@ -305,14 +305,14 @@ pub function create(r0: Rooms, ip: string, now: i64, random: [u8]): Answer {
   let Some(r) = counted(expire(r0, now), ip, now) else {
     return refused(expire(r0, now), "too many requests");
   };
-  if (r.rooms.len() >= MAX_ROOMS) {
+  if r.rooms.len() >= MAX_ROOMS {
     return refused(r, "the server is full");
   }
-  if (rooms_of(r, ip) >= ROOMS_PER_HOST) {
+  if rooms_of(r, ip) >= ROOMS_PER_HOST {
     return refused(r, "this network has too many rooms");
   }
   let code = code_of(random);
-  if (room_index(r, code) >= 0) {
+  if room_index(r, code) >= 0 {
     return refused(r, "try again");
   }
   let token = token_of(random);
@@ -326,11 +326,11 @@ pub function join(r0: Rooms, ip: string, code: string, now: i64, random: [u8]): 
     return refused(expire(r0, now), "too many requests");
   };
   let i = room_index(r, code.to_ascii_upper());
-  if (i < 0) {
+  if i < 0 {
     return refused(r, "no room has this code");
   }
   let room = r.rooms[i];
-  if (room.members.len() >= 2) {
+  if room.members.len() >= 2 {
     return refused(r, "the room is full");
   }
   let token = token_of(random);
@@ -340,7 +340,7 @@ pub function join(r0: Rooms, ip: string, code: string, now: i64, random: [u8]): 
 
 // The text of a reply, as the server sends it.
 pub function reply_line(reply: Reply): string {
-  match (reply) {
+  match reply {
     Created(code, token) => {
       return "ROOM " + code + " " + hex.encode(token) + "\n";
     },
@@ -355,7 +355,7 @@ pub function reply_line(reply: Reply): string {
 
 function token_text(text: string): Option[u8[]] {
   if let Ok(token) = hex.decode(text) {
-    if (token.len() == TOKEN_LEN) {
+    if token.len() == TOKEN_LEN {
       return Some(token);
     }
   }
@@ -365,12 +365,12 @@ function token_text(text: string): Option[u8[]] {
 // The reply in a line from the server, without its newline.
 pub function parse_reply(line: string): Reply {
   let words = line.trim().split(" ");
-  if (words.len() == 3 && words[0] == "ROOM" && words[1].len() == CODE_LEN) {
+  if words.len() == 3 && words[0] == "ROOM" && words[1].len() == CODE_LEN {
     if let Some(token) = token_text(words[2]) {
       return Created(words[1], token);
     }
   }
-  if (words.len() == 2 && words[0] == "JOINED") {
+  if words.len() == 2 && words[0] == "JOINED" {
     if let Some(token) = token_text(words[1]) {
       return Joined(token);
     }
@@ -384,10 +384,10 @@ pub function parse_reply(line: string): Reply {
 // The answer to one request line from `ip`: `CREATE`, or `JOIN` and a code.
 pub function answer(r: Rooms, ip: string, line: string, now: i64, random: [u8]): Answer {
   let words = line.trim().split(" ");
-  if (words.len() == 1 && words[0] == "CREATE") {
+  if words.len() == 1 && words[0] == "CREATE" {
     return create(r, ip, now, random);
   }
-  if (words.len() == 2 && words[0] == "JOIN" && words[1].len() == CODE_LEN) {
+  if words.len() == 2 && words[0] == "JOIN" && words[1].len() == CODE_LEN {
     return join(r, ip, words[1], now, random);
   }
   return refused(r, "unknown request");
@@ -404,11 +404,11 @@ pub function wrap(token: [u8], counter: i64, packet: [u8]): u8[] {
 // The answer of the phone with `token` to the challenge in the first `n`
 // bytes of `data`, or None when it is not a challenge for this member.
 pub function answer_challenge(token: [u8], counter: i64, data: [u8], n: i32): Option[u8[]] {
-  if (n != 1 + ID_LEN + COOKIE_LEN || n > data.len() || data[0] != CHALLENGE) {
+  if n != 1 + ID_LEN + COOKIE_LEN || n > data.len() || data[0] != CHALLENGE {
     return None;
   }
   let id = member_id(token);
-  if (!same(bytes(data, 1, 1 + ID_LEN), id)) {
+  if !same(bytes(data, 1, 1 + ID_LEN), id) {
     return None;
   }
   let body = cat(cat(cat([ANSWER], id), be64(counter)), bytes(data, 1 + ID_LEN, n));
@@ -428,13 +428,13 @@ function nothing(r: Rooms): Relayed {
 // and the MAC of the first `n` bytes is good.
 function sender(r: Rooms, data: [u8], n: i32, now: i64): Option[(i32, i32)] {
   let i = r.index.get_or(hex.encode(bytes(data, 1, 1 + ID_LEN)), -1);
-  if (i < 0 || i >= r.rooms.len() || !open(r.rooms[i], now)) {
+  if i < 0 || i >= r.rooms.len() || !open(r.rooms[i], now) {
     return None;
   }
   let room = r.rooms[i];
   for m in 0..room.members.len() {
     let mb = room.members[m];
-    if (same(mb.id, bytes(data, 1, 1 + ID_LEN)) && same(mac(mb.token, bytes(data, 0, n - MAC_LEN)), bytes(data, n - MAC_LEN, n))) {
+    if same(mb.id, bytes(data, 1, 1 + ID_LEN)) && same(mac(mb.token, bytes(data, 0, n - MAC_LEN)), bytes(data, n - MAC_LEN, n)) {
       return Some((i, m));
     }
   }
@@ -451,13 +451,13 @@ function with_member(r: Rooms, i: i32, m: i32, mb: Member, now: i64): Rooms {
 // knows that address. A newer datagram from another address gets a
 // challenge there, and an answer from that address moves the member.
 pub function relay(r: Rooms, from: net.SocketAddr, data: [u8], n: i32, now: i64): Relayed {
-  if (n > data.len() || n < HEAD_LEN + MAC_LEN) {
+  if n > data.len() || n < HEAD_LEN + MAC_LEN {
     return nothing(r);
   }
-  if (data[0] == ANSWER && n == HEAD_LEN + COOKIE_LEN + MAC_LEN) {
+  if data[0] == ANSWER && n == HEAD_LEN + COOKIE_LEN + MAC_LEN {
     return answered(r, from, data, n, now);
   }
-  if (data[0] != MAGIC || n <= HEAD_LEN + MAC_LEN) {
+  if data[0] != MAGIC || n <= HEAD_LEN + MAC_LEN {
     return nothing(r);
   }
   let Some((i, m)) = sender(r, data, n, now) else {
@@ -466,16 +466,16 @@ pub function relay(r: Rooms, from: net.SocketAddr, data: [u8], n: i32, now: i64)
   let mb = r.rooms[i].members[m];
   let counter = read64(data, 1 + ID_LEN);
   if let Some(a) = mb.addr {
-    if (a.eq(from)) {
+    if a.eq(from) {
       let high = mb.high;
-      if (counter > high) {
+      if counter > high {
         high = counter;
       }
       let members = r.rooms[i].members.with(m, Member { ...mb, high: high });
       return Relayed { rooms: with_member(r, i, m, Member { ...mb, high: high }, now), out: forward(members, 1 - m, data, n) };
     }
   }
-  if (counter <= mb.high) {
+  if counter <= mb.high {
     return nothing(r);
   }
   let challenge = cat(cat([CHALLENGE], mb.id), cookie(r, mb.id, from, now / COOKIE_MS));
@@ -493,14 +493,14 @@ function answered(r: Rooms, from: net.SocketAddr, data: [u8], n: i32, now: i64):
   let counter = read64(data, 1 + ID_LEN);
   let got = bytes(data, HEAD_LEN, HEAD_LEN + COOKIE_LEN);
   let period = now / COOKIE_MS;
-  if (counter <= mb.high || !same(got, cookie(r, mb.id, from, period)) && !same(got, cookie(r, mb.id, from, period - 1i64))) {
+  if counter <= mb.high || !same(got, cookie(r, mb.id, from, period)) && !same(got, cookie(r, mb.id, from, period - 1i64)) {
     return nothing(r);
   }
   return nothing(with_member(r, i, m, Member { ...mb, addr: Some(from), high: counter }, now));
 }
 
 function forward(members: Member[], other: i32, data: [u8], n: i32): Option[Forward] {
-  if (other >= members.len()) {
+  if other >= members.len() {
     return None;
   }
   let Some(to) = members[other].addr else {

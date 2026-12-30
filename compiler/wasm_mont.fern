@@ -26,7 +26,7 @@ function sub_wat(write: bool): string {
     + set("s", "(i64.sub " + g("x") + " " + g("h") + ")")
     + set("u", "(i64.sub " + g("s") + " " + g("borrow") + ")")
     + set("borrow", "(i64.or " + below(g("x"), g("h")) + " " + below(g("s"), g("borrow")) + ")");
-  if (write) {
+  if write {
     o += "      (i64.store (i32.add " + g("tp") + " (i32.shl " + g("j") + " (i32.const 3))) " + g("u") + ")\n";
   }
   return o + set("j", "(i32.add " + g("j") + " (i32.const 1))") + "      (br $sl)))\n";

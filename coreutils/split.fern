@@ -164,7 +164,7 @@ function settings_new(): Settings {
 }
 
 function set_mode(s: Settings, m: i32): Settings {
-  if (s.mode != mode_none()) {
+  if s.mode != mode_none() {
     gnu.die_usage("cannot split in more than one way", 1);
   }
   return Settings { ...s, mode: m };
@@ -175,14 +175,14 @@ function i64_max(): u64 {
 }
 
 function add_digit(s: Settings, digit: u64, restart: bool): Settings {
-  if (s.mode != mode_none() && s.mode != mode_digits()) {
+  if s.mode != mode_none() && s.mode != mode_digits() {
     gnu.die_usage("cannot split in more than one way", 1);
   }
   let n = s.units;
-  if (s.mode == mode_none() || restart) {
+  if s.mode == mode_none() || restart {
     n = 0 as u64;
   }
-  if (n > (i64_max() - digit) / (10 as u64)) {
+  if n > (i64_max() - digit) / (10 as u64) {
     n = i64_max();
   } else {
     n = n * (10 as u64) + digit;
@@ -192,15 +192,15 @@ function add_digit(s: Settings, digit: u64, restart: bool): Settings {
 
 function size_operand(value: string, noun: string): u64 {
   let r: (u64, i32) = gnu.parse_units_m(value);
-  if (gnu.count_malformed(r.1)) {
+  if gnu.count_malformed(r.1) {
     gnu.error("invalid number of " + noun + ": " + gnu.quote(value));
     exit(1);
   }
   let n = r.0;
-  if (gnu.count_overflow(r.1)) {
+  if gnu.count_overflow(r.1) {
     n = u64_max();
   }
-  if (n == 0 as u64) {
+  if n == 0 as u64 {
     gnu.error("invalid number of " + noun + ": " + gnu.quote(value));
     exit(1);
   }
@@ -209,15 +209,15 @@ function size_operand(value: string, noun: string): u64 {
 
 function lines_operand(value: string): u64 {
   let r: (u64, i32) = gnu.parse_number(value);
-  if (gnu.count_malformed(r.1)) {
+  if gnu.count_malformed(r.1) {
     gnu.error("invalid number of lines: " + gnu.quote(value));
     exit(1);
   }
   let n = r.0;
-  if (gnu.count_overflow(r.1)) {
+  if gnu.count_overflow(r.1) {
     n = u64_max();
   }
-  if (n == 0 as u64) {
+  if n == 0 as u64 {
     gnu.error("invalid number of lines: " + gnu.quote(value));
     exit(1);
   }
@@ -230,20 +230,20 @@ function u64_max(): u64 {
 
 function suffix_length_operand(value: string): i32 {
   let i = 0;
-  while (i < value.len() && gnu.is_blank(value[i] as i32)) {
+  while i < value.len() && gnu.is_blank(value[i] as i32) {
     i += 1;
   }
   let negative = i < value.len() && value[i] as i32 == 45;
   let number = value;
-  if (negative && i + 1 < value.len() && gnu.is_digit(value[i + 1] as i32)) {
+  if negative && i + 1 < value.len() && gnu.is_digit(value[i + 1] as i32) {
     number = slice_unchecked(value, i + 1, value.len()).to_owned();
   }
   let r: (u64, i32) = gnu.parse_number(number);
-  if (gnu.count_malformed(r.1)) {
+  if gnu.count_malformed(r.1) {
     gnu.error("invalid suffix length: " + gnu.quote(value));
     exit(1);
   }
-  if (gnu.count_overflow(r.1) || negative && r.0 != 0 as u64 || r.0 > 1000000 as u64) {
+  if gnu.count_overflow(r.1) || negative && r.0 != 0 as u64 || r.0 > 1000000 as u64 {
     gnu.error("invalid suffix length: " + gnu.quote(value) + ": " + gnu.eoverflow_text());
     exit(1);
   }
@@ -251,15 +251,15 @@ function suffix_length_operand(value: string): i32 {
 }
 
 function start_operand(value: string, hex: bool): string {
-  let base = if (hex) { 16 } else { 10 };
+  let base = if hex { 16 } else { 10 };
   let first = 0;
-  while (first < value.len() && value[first] as i32 == 48) {
+  while first < value.len() && value[first] as i32 == 48 {
     first += 1;
   }
   let i = first;
-  while (i < value.len()) {
-    if (digit_value(value[i] as i32, base) < 0) {
-      let word = if (hex) { "hexadecimal" } else { "numerical" };
+  while i < value.len() {
+    if digit_value(value[i] as i32, base) < 0 {
+      let word = if hex { "hexadecimal" } else { "numerical" };
       gnu.die_usage(gnu.quote(value) + ": invalid start value for " + word + " suffix", 1);
     }
     i += 1;
@@ -269,26 +269,26 @@ function start_operand(value: string, hex: bool): string {
 
 function digit_value(c: i32, base: i32): i32 {
   let v = -1;
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     v = c - 48;
-  } else if (base == 16 && c >= 97 && c <= 102) {
+  } else if base == 16 && c >= 97 && c <= 102 {
     v = c - 87;
   }
-  if (v >= base) {
+  if v >= base {
     return -1;
   }
   return v;
 }
 
 function separator_operand(value: string): i32 {
-  if (value == "\\0") {
+  if value == "\\0" {
     return 0;
   }
-  if (value.len() == 0) {
+  if value.len() == 0 {
     gnu.error("empty record separator");
     exit(1);
   }
-  if (value.len() > 1) {
+  if value.len() > 1 {
     gnu.error("multi-character separator " + gnu.quote(value));
     exit(1);
   }
@@ -298,24 +298,24 @@ function separator_operand(value: string): i32 {
 function chunk_operand(value: string, s: Settings): Settings {
   let body = value;
   let style = style_bytes();
-  if (body.len() >= 2 && body[0] as i32 == 108 && body[1] as i32 == 47) {
+  if body.len() >= 2 && body[0] as i32 == 108 && body[1] as i32 == 47 {
     style = style_lines();
     body = slice_unchecked(body, 2, body.len()) + "";
-  } else if (body.len() >= 2 && body[0] as i32 == 114 && body[1] as i32 == 47) {
+  } else if body.len() >= 2 && body[0] as i32 == 114 && body[1] as i32 == 47 {
     style = style_round();
     body = slice_unchecked(body, 2, body.len()) + "";
   }
   let slash = __memchr(body, 47, 0);
   let k = 0 as u64;
   let n = 0 as u64;
-  if (slash < 0) {
+  if slash < 0 {
     n = chunk_count(body, body, false);
   } else {
     let kstr = slice_unchecked(body, 0, slash) + "";
     let nstr = slice_unchecked(body, slash + 1, body.len()) + "";
     k = chunk_count(kstr, body, true);
     n = chunk_count(nstr, nstr, false);
-    if (k == 0 as u64 || k > n) {
+    if k == 0 as u64 || k > n {
       gnu.error("invalid chunk number: " + gnu.quote(kstr));
       exit(1);
     }
@@ -325,25 +325,25 @@ function chunk_operand(value: string, s: Settings): Settings {
 
 function chunk_count(value: string, blame: string, selector: bool): u64 {
   let i = 0;
-  while (i < value.len() && gnu.is_blank(value[i] as i32)) {
+  while i < value.len() && gnu.is_blank(value[i] as i32) {
     i += 1;
   }
   let start = i;
   let negative = i < value.len() && value[i] as i32 == 45;
-  if (negative || i < value.len() && value[i] as i32 == 43) {
+  if negative || i < value.len() && value[i] as i32 == 43 {
     i += 1;
   }
   let digits = i;
-  while (i < value.len() && gnu.is_digit(value[i] as i32)) {
+  while i < value.len() && gnu.is_digit(value[i] as i32) {
     i += 1;
   }
   let parsed = slice_unchecked(value, start, i).parse[i64]();
   let n = parsed.unwrap_or(9223372036854775807i64);
-  if (i > digits && parsed.is_err() && (negative || selector || i != value.len())) {
+  if i > digits && parsed.is_err() && (negative || selector || i != value.len()) {
     gnu.error("invalid number of chunks: " + gnu.quote(blame) + ": " + gnu.erange_text());
     exit(1);
   }
-  if (i == digits || i != value.len() || !selector && n <= 0i64) {
+  if i == digits || i != value.len() || !selector && n <= 0i64 {
     gnu.error("invalid number of chunks: " + gnu.quote(blame));
     exit(1);
   }
@@ -353,20 +353,20 @@ function chunk_count(value: string, blame: string, selector: bool): u64 {
 struct Suffix { alpha: string, idx: i32[], reserved: i32, auto: bool, done: bool }
 
 function suffix_new(alpha: string, width: i32, auto: bool, start: string): Suffix {
-  if (start.len() > width) {
+  if start.len() > width {
     gnu.die_usage("numerical suffix start value is too large for the suffix length", 1);
   }
   let idx: i32[] = [];
   let padding = width - start.len();
   let i = 0;
-  while (i < padding) {
+  while i < padding {
     idx = idx.append(0);
     i += 1;
   }
   i = 0;
-  while (i < start.len()) {
+  while i < start.len() {
     let digit = digit_value(start[i] as i32, alpha.len());
-    if (digit < 0) {
+    if digit < 0 {
       gnu.die_usage(gnu.quote(start) + ": invalid start value for numerical suffix", 1);
     }
     idx = idx.append(digit);
@@ -378,7 +378,7 @@ function suffix_new(alpha: string, width: i32, auto: bool, start: string): Suffi
 function suffix_name(x: Suffix): string {
   let bs: u8[] = [];
   let i = 0;
-  while (i < x.idx.len()) {
+  while i < x.idx.len() {
     bs = bs.append(x.alpha[x.idx[i]]);
     i += 1;
   }
@@ -389,12 +389,12 @@ function suffix_next(x: Suffix): Suffix {
   let idx = x.idx;
   let last = x.alpha.len() - 1;
   let i = idx.len() - 1;
-  while (i >= x.reserved) {
+  while i >= x.reserved {
     let v = idx[i] + 1;
-    if (i == x.reserved && x.auto && v == last) {
+    if i == x.reserved && x.auto && v == last {
       return suffix_widen(x);
     }
-    if (v <= last) {
+    if v <= last {
       return Suffix { ...x, idx: idx.with(i, v) };
     }
     idx = idx.with(i, 0);
@@ -409,8 +409,8 @@ function suffix_widen(x: Suffix): Suffix {
   let last = x.alpha.len() - 1;
   let idx: i32[] = [];
   let i = 0;
-  while (i < width) {
-    if (i < reserved) {
+  while i < width {
+    if i < reserved {
       idx = idx.append(last);
     } else {
       idx = idx.append(0);
@@ -423,8 +423,8 @@ function suffix_widen(x: Suffix): Suffix {
 function suffix_needed(n: u64, base: i32): i32 {
   let w = 1;
   let cap = base as u64;
-  while (cap < n) {
-    match (cap.checked_mul(base as u64)) {
+  while cap < n {
+    match cap.checked_mul(base as u64) {
       Some(m) => {
         cap = m;
       },
@@ -445,7 +445,7 @@ function out_new(s: Settings, sfx: Suffix, to_stdout: bool): Out {
 }
 
 function out_name(own o: Out): (string, Out) {
-  if (o.sfx.done) {
+  if o.sfx.done {
     gnu.flush(o.so);
     gnu.error("output file suffixes exhausted");
     exit(1);
@@ -455,7 +455,7 @@ function out_name(own o: Out): (string, Out) {
 }
 
 function out_begin(own o: Out): Out {
-  if (o.to_stdout) {
+  if o.to_stdout {
     return o;
   }
   let closed = out_end(o);
@@ -472,13 +472,13 @@ function out_put(own o: Out, data: u8[]): Out {
 }
 
 function out_put_range(own o: Out, data: u8[], lo: i32, hi: i32): Out {
-  if (hi <= lo) {
+  if hi <= lo {
     return o;
   }
-  if (o.to_stdout) {
+  if o.to_stdout {
     return Out { ...o, so: gnu.check(o.so.write_bytes_range(data, lo, hi)) };
   }
-  match (o.w.write_bytes_range(data, lo, hi)) {
+  match o.w.write_bytes_range(data, lo, hi) {
     Ok(w) => {
       return Out { ...o, w: w };
     },
@@ -491,7 +491,7 @@ function out_put_range(own o: Out, data: u8[], lo: i32, hi: i32): Out {
 
 // The ended output keeps an unused writer in the closed writer's place.
 function out_end(own o: Out): Out {
-  if (!o.open) {
+  if !o.open {
     return o;
   }
   let ended = Out { ...o, w: io_buffered.buf_writer_new(stdout(), 0), open: false, pid: 0 };
@@ -510,7 +510,7 @@ function out_finish(own o: Out): () {
 struct Src { r: Reader, name: string, mem: u8[], pos: i32, eof: bool }
 
 function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
-  if (lo == 0 && hi == bytes.len()) {
+  if lo == 0 && hi == bytes.len() {
     return bytes;
   }
   let h = buf_new(hi - lo);
@@ -521,10 +521,10 @@ function copy_bytes(bytes: u8[], lo: i32, hi: i32): u8[] {
 }
 
 function join_bytes(left: u8[], right: u8[]): u8[] {
-  if (left.len() == 0) {
+  if left.len() == 0 {
     return right;
   }
-  if (right.len() == 0) {
+  if right.len() == 0 {
     return left;
   }
   let h = buf_new(left.len() + right.len());
@@ -548,24 +548,24 @@ function read_size(): i32 {
 }
 
 function src_read(s: Src, n: i32): (u8[], Src) {
-  if (s.pos < s.mem.len()) {
+  if s.pos < s.mem.len() {
     let end = s.pos + n;
-    if (end > s.mem.len()) {
+    if end > s.mem.len() {
       end = s.mem.len();
     }
     let got = copy_bytes(s.mem, s.pos, end);
     let rest = Src { ...s, pos: end };
-    if (end >= s.mem.len()) {
+    if end >= s.mem.len() {
       rest = Src { ...rest, mem: [], pos: 0 };
     }
     return (got, rest);
   }
-  if (s.eof) {
+  if s.eof {
     return ([], s);
   }
-  match (s.r.read_chunk_bytes(n)) {
+  match s.r.read_chunk_bytes(n) {
     Ok(chunk) => {
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         return ([], Src { ...s, eof: true });
       }
       return (chunk, s);
@@ -579,12 +579,12 @@ function src_read(s: Src, n: i32): (u8[], Src) {
 }
 
 function tmp_root(): string {
-  match (env("TMPDIR")) {
+  match env("TMPDIR") {
     Some(d) => {
-      if (d.len() > 0) {
-        match (stat(d)) {
+      if d.len() > 0 {
+        match stat(d) {
           Ok(st) => {
-            if (st.is_dir) {
+            if st.is_dir {
               return d;
             }
           },
@@ -601,9 +601,9 @@ function temp_name(root: string): string {
   let bs: u8[] = [];
   let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   let i = 0;
-  while (i < 6) {
+  while i < 6 {
     let v = rand.next_i32();
-    if (v < 0) {
+    if v < 0 {
       v = 0 - v;
     }
     bs = bs.append(letters[v % letters.len()]);
@@ -617,18 +617,18 @@ function spool(s: Src, first: u8[]): (Src, i64) {
   let path = "";
   let w = stdout();
   let tries = 0;
-  while (true) {
+  while true {
     path = temp_name(root);
-    match (open_exclusive(path)) {
+    match open_exclusive(path) {
       Ok(f) => {
         w = f;
         break;
       },
       Err(e) => {
-        match (e) {
+        match e {
           AlreadyExists(_) => {
             tries += 1;
-            if (tries > 100) {
+            if tries > 100 {
               gnu.error("cannot create temporary file in " + gnu.quote(root) + ": File exists");
               exit(1);
             }
@@ -642,7 +642,7 @@ function spool(s: Src, first: u8[]): (Src, i64) {
     }
   }
   let back = stdin();
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       back = r;
     },
@@ -657,9 +657,9 @@ function spool(s: Src, first: u8[]): (Src, i64) {
   let buf = io_buffered.buf_writer_new(w, 65536);
   let block = first;
   let src = s;
-  while (block.len() > 0) {
+  while block.len() > 0 {
     total = total + block.len() as i64;
-    match (buf.write_bytes(block)) {
+    match buf.write_bytes(block) {
       Ok(w) => {
         buf = w;
       },
@@ -680,7 +680,7 @@ function spool(s: Src, first: u8[]): (Src, i64) {
 }
 
 function drop_spool(path: string): () {
-  match (remove_file(path)) {
+  match remove_file(path) {
     Ok(_) => {},
     Err(_) => {}
   }
@@ -688,13 +688,13 @@ function drop_spool(path: string): () {
 
 function sized(s: Src, r: Reader): (Src, i64) {
   let (first, rest) = src_read(s, read_size());
-  if (first.len() > 0 && first.len() < read_size()) {
+  if first.len() > 0 && first.len() < read_size() {
     let h = buf_new(first.len());
     buf_push_bytes_range(h, first, 0, first.len());
-    while (buf_len(h) < read_size()) {
+    while buf_len(h) < read_size() {
       let (chunk, next) = src_read(rest, read_size() - buf_len(h));
       rest = next;
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         break;
       }
       buf_push_bytes_range(h, chunk, 0, chunk.len());
@@ -702,15 +702,15 @@ function sized(s: Src, r: Reader): (Src, i64) {
     first = buf_take_bytes(h);
     buf_free(h);
   }
-  if (rest.eof) {
+  if rest.eof {
     return (src_mem(r, s.name, first), first.len() as i64);
   }
   // A full first block rules out short pseudo-files. If its bytes exceed
   // the reported size, count the remaining stream just as for a pipe.
   if let Ok(st) = r.stat() {
-    if (st.is_file) {
+    if st.is_file {
       if let Ok(at) = r.seek(0i64, 1) {
-        if (at >= first.len() as i64 && at <= st.size) {
+        if at >= first.len() as i64 && at <= st.size {
           return (src_pushback(rest, first), st.size - at + first.len() as i64);
         }
       }
@@ -724,28 +724,28 @@ function split_lines(s: Settings, own o: Out, src: Src): Out {
   let input = src;
   let left = s.units;
   let started = false;
-  while (true) {
+  while true {
     let r: (u8[], Src) = src_read(input, read_size());
     let block = r.0;
     input = r.1;
-    if (block.len() == 0) {
+    if block.len() == 0 {
       return out;
     }
     let at = 0;
     let here = __count_byte_bytes(block, s.sep) as u64;
-    while (at < block.len()) {
-      if (!started) {
+    while at < block.len() {
+      if !started {
         out = out_begin(out);
         started = true;
       }
-      if (here < left) {
+      if here < left {
         out = out_put_range(out, block, at, block.len());
         left -= here;
         at = block.len();
       } else {
         let cut = at;
         let want = left;
-        while (want > 0 as u64) {
+        while want > 0 as u64 {
           cut = __memchr_bytes(block, s.sep, cut) + 1;
           want = want - 1 as u64;
         }
@@ -764,22 +764,22 @@ function split_bytes(s: Settings, own o: Out, src: Src): Out {
   let input = src;
   let left = s.units;
   let started = false;
-  while (true) {
+  while true {
     let r: (u8[], Src) = src_read(input, read_size());
     let block = r.0;
     input = r.1;
-    if (block.len() == 0) {
+    if block.len() == 0 {
       return out;
     }
     let at = 0;
-    while (at < block.len()) {
-      if (!started) {
+    while at < block.len() {
+      if !started {
         out = out_begin(out);
         started = true;
       }
       let have = (block.len() - at) as u64;
-      if (have < left) {
-        if (at == 0) {
+      if have < left {
+        if at == 0 {
           out = out_put(out, block);
         } else {
           out = out_put_range(out, block, at, block.len());
@@ -804,29 +804,29 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
   let used = 0 as u64;
   let started = false;
   let eof = false;
-  while (true) {
+  while true {
     let avail = s.units - used;
     let hi = buf.len();
-    if (avail < hi as u64) {
+    if avail < hi as u64 {
       hi = avail as i32;
     }
     let j = __rmemchr_bytes(buf, s.sep, hi - 1);
-    if (j >= 0) {
-      if (!started) {
+    if j >= 0 {
+      if !started {
         out = out_begin(out);
         started = true;
       }
       out = out_put_range(out, buf, 0, j + 1);
       buf = copy_bytes(buf, j + 1, buf.len());
       used = used + (j + 1) as u64;
-      if (used >= s.units) {
+      if used >= s.units {
         used = 0 as u64;
         started = false;
       }
       continue;
     }
-    if (!eof && buf.len() as u64 < avail) {
-      if (buf.len() > 0) {
+    if !eof && buf.len() as u64 < avail {
+      if buf.len() > 0 {
         let more: (u8[], Src, bool) = extend_record(input, buf, avail, s.sep);
         buf = more.0;
         input = more.1;
@@ -834,35 +834,35 @@ function split_line_bytes(s: Settings, own o: Out, src: Src): Out {
         continue;
       }
       let want = read_size();
-      if (avail - buf.len() as u64 < want as u64) {
+      if avail - buf.len() as u64 < want as u64 {
         want = (avail - buf.len() as u64) as i32;
       }
       let r: (u8[], Src) = src_read(input, want);
       input = r.1;
-      if (r.0.len() == 0) {
+      if r.0.len() == 0 {
         eof = true;
       } else {
         buf = r.0;
       }
       continue;
     }
-    if (buf.len() == 0) {
+    if buf.len() == 0 {
       return out;
     }
-    if (eof && buf.len() as u64 <= avail) {
-      if (!started) {
+    if eof && buf.len() as u64 <= avail {
+      if !started {
         out = out_begin(out);
         started = true;
       }
       out = out_put(out, buf);
       return out;
     }
-    if (used > 0 as u64) {
+    if used > 0 as u64 {
       used = 0 as u64;
       started = false;
       continue;
     }
-    if (!started) {
+    if !started {
       out = out_begin(out);
       started = true;
     }
@@ -878,20 +878,20 @@ function extend_record(src: Src, prefix: u8[], budget: u64, sep: i32): (u8[], Sr
   let h = buf_new(prefix.len());
   buf_push_bytes_range(h, prefix, 0, prefix.len());
   let eof = false;
-  while (buf_len(h) as u64 < budget) {
+  while buf_len(h) as u64 < budget {
     let left = budget - buf_len(h) as u64;
     let want = read_size();
-    if (left < want as u64) {
+    if left < want as u64 {
       want = left as i32;
     }
     let r: (u8[], Src) = src_read(input, want);
     input = r.1;
-    if (r.0.len() == 0) {
+    if r.0.len() == 0 {
       eof = true;
       break;
     }
     buf_push_bytes_range(h, r.0, 0, r.0.len());
-    if (__memchr_bytes(r.0, sep, 0) >= 0) {
+    if __memchr_bytes(r.0, sep, 0) >= 0 {
       break;
     }
   }
@@ -904,7 +904,7 @@ function chunk_end(k: u64, n: u64, size: u64): u64 {
   let each = size / n;
   let extra = size % n;
   let bonus = k;
-  if (bonus > extra) {
+  if bonus > extra {
     bonus = extra;
   }
   return k * each + bonus;
@@ -916,24 +916,24 @@ function split_chunk_bytes(s: Settings, own o: Out, src: Src, size: i64): Out {
   let total = size as u64;
   let pos = 0 as u64;
   let k = 1 as u64;
-  while (k <= s.units) {
+  while k <= s.units {
     let end = chunk_end(k, s.units, total);
     let want = end - pos;
     let wanted = s.chunk_k == 0 as u64 || s.chunk_k == k;
-    if (wanted && (want > 0 as u64 || !s.elide)) {
+    if wanted && (want > 0 as u64 || !s.elide) {
       out = out_begin(out);
     }
-    while (want > 0 as u64) {
+    while want > 0 as u64 {
       let n = read_size();
-      if (want < n as u64) {
+      if want < n as u64 {
         n = want as i32;
       }
       let r: (u8[], Src) = src_read(input, n);
       input = r.1;
-      if (r.0.len() == 0) {
+      if r.0.len() == 0 {
         want = 0 as u64;
       } else {
-        if (wanted) {
+        if wanted {
           out = out_put(out, r.0);
         }
         want = want - r.0.len() as u64;
@@ -953,30 +953,30 @@ function split_chunk_lines(s: Settings, own o: Out, src: Src, size: i64): Out {
   let k = 1 as u64;
   let at_boundary = true;
   let ends_sep = false;
-  while (true) {
+  while true {
     let end = chunk_end(k, s.units, total);
-    if (end < pos) {
+    if end < pos {
       end = pos;
     }
     let wanted = s.chunk_k == 0 as u64 || s.chunk_k == k;
     let opened = false;
-    if (wanted && !s.elide) {
+    if wanted && !s.elide {
       out = out_begin(out);
       opened = true;
     }
-    while (pos < end) {
+    while pos < end {
       let n = read_size();
-      if (end - pos < n as u64) {
+      if end - pos < n as u64 {
         n = (end - pos) as i32;
       }
       let r: (u8[], Src) = src_read(input, n);
       input = r.1;
-      if (r.0.len() == 0) {
+      if r.0.len() == 0 {
         pos = end;
         break;
       }
-      if (wanted) {
-        if (!opened) {
+      if wanted {
+        if !opened {
           out = out_begin(out);
           opened = true;
         }
@@ -986,22 +986,22 @@ function split_chunk_lines(s: Settings, own o: Out, src: Src, size: i64): Out {
       ends_sep = at_boundary;
       pos = pos + r.0.len() as u64;
     }
-    while (!at_boundary && pos < total) {
+    while !at_boundary && pos < total {
       let rr: (u8[], Src) = src_read(input, read_size());
       input = rr.1;
       let block = rr.0;
-      if (block.len() == 0) {
+      if block.len() == 0 {
         pos = total;
         at_boundary = true;
       } else {
         let j = __memchr_bytes(block, s.sep, 0);
         let take = block.len();
-        if (j >= 0) {
+        if j >= 0 {
           take = j + 1;
           at_boundary = true;
         }
-        if (wanted) {
-          if (!opened) {
+        if wanted {
+          if !opened {
             out = out_begin(out);
             opened = true;
           }
@@ -1009,14 +1009,14 @@ function split_chunk_lines(s: Settings, own o: Out, src: Src, size: i64): Out {
         }
         ends_sep = block[take - 1] as i32 == s.sep;
         pos = pos + take as u64;
-        if (take < block.len()) {
+        if take < block.len() {
           input = src_pushback(input, copy_bytes(block, take, block.len()));
         }
       }
     }
-    if (k >= s.units) {
+    if k >= s.units {
       let runaway = s.chunk_k == 0 as u64 && s.units > total && total > 0 as u64 && ends_sep;
-      if (!runaway) {
+      if !runaway {
         break;
       }
     }
@@ -1026,7 +1026,7 @@ function split_chunk_lines(s: Settings, own o: Out, src: Src, size: i64): Out {
 }
 
 function src_pushback(s: Src, rest: u8[]): Src {
-  if (s.pos < s.mem.len()) {
+  if s.pos < s.mem.len() {
     return Src { ...s, mem: join_bytes(rest, copy_bytes(s.mem, s.pos, s.mem.len())), pos: 0 };
   }
   return Src { ...s, mem: rest, pos: 0 };
@@ -1035,7 +1035,7 @@ function src_pushback(s: Src, rest: u8[]): Src {
 function split_round(s: Settings, own o: Out, src: Src): Out {
   let out = o;
   let input = src;
-  if (s.chunk_k != 0 as u64) {
+  if s.chunk_k != 0 as u64 {
     return split_round_one(s, out, input);
   }
   let ws: Writer[] = [];
@@ -1043,12 +1043,12 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
   let names: string[] = [];
   let live: bool[] = [];
   let i = 0 as u64;
-  while (i < s.units) {
+  while i < s.units {
     let r: (string, Out) = out_name(out);
     let name = r.0;
     out = r.1;
     names = names.append(name);
-    if (s.elide) {
+    if s.elide {
       ws = ws.append(stdout());
       pids = pids.append(0);
       live = live.append(false);
@@ -1064,33 +1064,33 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
   let n = names.len();
   let slot = 0;
   let share_buf = buf_new(round_block());
-  while (true) {
+  while true {
     let rd: (u8[], Src) = src_read(input, round_block());
     input = rd.1;
     let buf = rd.0;
-    if (buf.len() == 0) {
+    if buf.len() == 0 {
       break;
     }
     let ends: i32[] = [];
     let at = 0;
-    while (at < buf.len()) {
+    while at < buf.len() {
       let j = __memchr_bytes(buf, s.sep, at);
-      if (j < 0) {
+      if j < 0 {
         break;
       }
       ends = ends.append(j + 1);
       at = j + 1;
     }
     let completed = ends.len();
-    if (at < buf.len()) {
+    if at < buf.len() {
       ends = ends.append(buf.len());
     }
     let k = 0;
-    while (k < n && k < ends.len()) {
+    while k < n && k < ends.len() {
       let e = k;
-      while (e < ends.len()) {
+      while e < ends.len() {
         let from = 0;
-        if (e > 0) {
+        if e > 0 {
           from = ends[e - 1];
         }
         buf_push_bytes_range(share_buf, buf, from, ends[e]);
@@ -1098,7 +1098,7 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
       }
       let share = buf_take_bytes(share_buf);
       let target = (slot + k) % n;
-      if (!live[target]) {
+      if !live[target] {
         out = out_verbose(out, names[target]);
         let pc = piece_open(s, out.so, names[target]);
         ws = ws.with(target, pc.w);
@@ -1112,8 +1112,8 @@ function split_round(s: Settings, own o: Out, src: Src): Out {
   }
   buf_free(share_buf);
   let c = 0;
-  while (c < n) {
-    if (live[c]) {
+  while c < n {
+    if live[c] {
       let (w, rest) = ws.swap_at(c, stdout());
       ws = rest;
       if let Err(e) = w.close() {
@@ -1134,29 +1134,29 @@ function split_round_one(s: Settings, own o: Out, src: Src): Out {
   let out = o;
   let input = src;
   let slot = 1 as u64;
-  while (true) {
+  while true {
     let rd: (u8[], Src) = src_read(input, read_size());
     input = rd.1;
     let buf = rd.0;
-    if (buf.len() == 0) {
+    if buf.len() == 0 {
       break;
     }
     let at = 0;
-    while (at < buf.len()) {
+    while at < buf.len() {
       let j = __memchr_bytes(buf, s.sep, at);
-      if (j < 0) {
+      if j < 0 {
         break;
       }
-      if (slot == s.chunk_k) {
+      if slot == s.chunk_k {
         out = out_put_range(out, buf, at, j + 1);
       }
       at = j + 1;
       slot = slot + 1 as u64;
-      if (slot > s.units) {
+      if slot > s.units {
         slot = 1 as u64;
       }
     }
-    if (at < buf.len() && slot == s.chunk_k) {
+    if at < buf.len() && slot == s.chunk_k {
       out = out_put_range(out, buf, at, buf.len());
     }
   }
@@ -1164,22 +1164,22 @@ function split_round_one(s: Settings, own o: Out, src: Src): Out {
 }
 
 function out_verbose(own o: Out, name: string): Out {
-  if (!o.s.verbose) {
+  if !o.s.verbose {
     return o;
   }
   let line = "creating file " + gnu.quote(name);
-  if (o.s.filter) {
+  if o.s.filter {
     line = "executing with FILE=" + gnu.quotef(name);
   }
   let so = gnu.put(o.so, line + "\n");
-  if (o.s.filter && !terminal.is_terminal(1)) {
+  if o.s.filter && !terminal.is_terminal(1) {
     return Out { ...o, so: so };
   }
   return Out { ...o, so: gnu.flush(so) };
 }
 
 function open_out(name: string): Writer {
-  match (open_writer(name)) {
+  match open_writer(name) {
     Ok(f) => {
       return f;
     },
@@ -1192,7 +1192,7 @@ function open_out(name: string): Writer {
 }
 
 function write_fd(s: Settings, so: io_buffered.BufWriter, w: Writer, name: string, data: u8[]): () {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return;
   }
   if let Err(e) = w.write_bytes(data) {
@@ -1201,7 +1201,7 @@ function write_fd(s: Settings, so: io_buffered.BufWriter, w: Writer, name: strin
 }
 
 function write_failed(s: Settings, so: io_buffered.BufWriter, name: string, e: IoError): () {
-  if (s.filter && gnu.is_broken_pipe(e)) {
+  if s.filter && gnu.is_broken_pipe(e) {
     return;
   }
   fail(so, name + ": " + gnu.io_error_text(e), 1);
@@ -1220,10 +1220,10 @@ function sig_pipe(): i32 {
 }
 
 function piece_open(s: Settings, so: io_buffered.BufWriter, name: string): Piece {
-  if (!s.filter) {
+  if !s.filter {
     return Piece { w: open_out(name), pid: 0 };
   }
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     fail(so, "--filter is not supported on this system", 1);
     return Piece { w: stdout(), pid: 0 };
   } else {
@@ -1235,29 +1235,29 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
   let envp = with_file(environ(), name);
   let shell: (string, bool) = gnu.env_value(envp, "SHELL");
   let prog = "/bin/sh";
-  if (shell.1) {
+  if shell.1 {
     prog = shell.0;
   }
   let p = open_pipe(so);
   let ep = open_pipe(so);
   let pid = proc_fork();
-  if (pid == 0) {
+  if pid == 0 {
     p.r.dup_onto(0);
-    if (s.sigpipe_default) {
+    if s.sigpipe_default {
       signal.default(sig_pipe());
     }
     let rc = proc_exec_as(prog, [gnu.base_name(prog), "-c", s.command], envp);
     ep.w.write((-rc).to_string());
     exit(127);
   }
-  if (pid < 0) {
+  if pid < 0 {
     fail(so, "fork system call failed: " + errno.text(-pid), 1);
   }
   p.r.close();
   ep.w.close();
   let en = exec_errno(ep.r);
   ep.r.close();
-  if (en != 0) {
+  if en != 0 {
     proc_waitpid_status(pid);
     fail(so, "failed to run command: \"" + prog + " -c " + s.command + "\": " + errno.text(en), 1);
   }
@@ -1265,7 +1265,7 @@ function spawn_filter(s: Settings, so: io_buffered.BufWriter, name: string): Pie
 }
 
 function open_pipe(so: io_buffered.BufWriter): Pipe {
-  match (pipe()) {
+  match pipe() {
     Ok(p) => {
       return p;
     },
@@ -1278,7 +1278,7 @@ function open_pipe(so: io_buffered.BufWriter): Pipe {
 
 function exec_errno(r: Reader): i32 {
   let text = "";
-  match (r.read_chunk(16)) {
+  match r.read_chunk(16) {
     Ok(chunk) => {
       text = chunk;
     },
@@ -1286,7 +1286,7 @@ function exec_errno(r: Reader): i32 {
   }
   let n = 0;
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     n = n * 10 + (text[i] as i32 - 48);
     i += 1;
   }
@@ -1296,8 +1296,8 @@ function exec_errno(r: Reader): i32 {
 function with_file(envp: string[], name: string): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < envp.len()) {
-    if (!envp[i].starts_with("FILE=")) {
+  while i < envp.len() {
+    if !envp[i].starts_with("FILE=") {
       out = out.append(envp[i]);
     }
     i += 1;
@@ -1306,29 +1306,29 @@ function with_file(envp: string[], name: string): string[] {
 }
 
 function piece_wait(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
-  if (pid <= 0) {
+  if pid <= 0 {
     return;
   }
-  if (target_os() != "wasi") {
+  if target_os() != "wasi" {
     reap(s, so, name, pid);
   }
 }
 
 function reap(s: Settings, so: io_buffered.BufWriter, name: string, pid: i32): () {
   let st = proc_waitpid_status(pid);
-  if (st < 0) {
+  if st < 0 {
     fail(so, "waiting for child process: " + errno.text(-st), 1);
   }
   let sig = st & 127;
-  if (sig != 0 && sig != sig_pipe()) {
+  if sig != 0 && sig != sig_pipe() {
     let signame = signals.name(sig);
-    if (signame == "") {
+    if signame == "" {
       signame = sig.to_string();
     }
     fail(so, "with FILE=" + gnu.quotef(name) + ", signal " + signame + " from command: " + s.command, 128 + sig);
   }
   let code = st >> 8 & 255;
-  if (sig == 0 && code != 0) {
+  if sig == 0 && code != 0 {
     fail(so, "with FILE=" + gnu.quotef(name) + ", exit " + code.to_string() + " from command: " + s.command, code);
   }
 }
@@ -1349,7 +1349,7 @@ function declare_options(): gnu.Opt[] {
   opts = opts.append(gnu.flag("", "verbose", opt_verbose()));
   opts = opts.append(gnu.valued("t", "separator", opt_separator()));
   let d = 0;
-  while (d < 10) {
+  while d < 10 {
     opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit(d)));
     d += 1;
   }
@@ -1361,46 +1361,46 @@ function scan(argv: string[]): (Settings, string[]) {
   let have_sep = false;
   let digits_at = 0;
   let g = gnu.getopt_new(argv, declare_options(), "split", help_text(), 1);
-  while (true) {
+  while true {
     let at = g.scan_index();
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id >= opt_digit(0)) {
+        if m.id >= opt_digit(0) {
           s = add_digit(s, (m.id - opt_digit(0)) as u64, digits_at != 0 && digits_at != at);
           digits_at = at;
-        } else if (m.id == opt_bytes()) {
+        } else if m.id == opt_bytes() {
           s = Settings { ...set_mode(s, mode_bytes()), units: size_operand(m.value, "bytes") };
-        } else if (m.id == opt_lines()) {
+        } else if m.id == opt_lines() {
           s = Settings { ...set_mode(s, mode_lines()), units: lines_operand(m.value) };
-        } else if (m.id == opt_line_bytes()) {
+        } else if m.id == opt_line_bytes() {
           s = Settings { ...set_mode(s, mode_line_bytes()), units: size_operand(m.value, "lines") };
-        } else if (m.id == opt_number()) {
+        } else if m.id == opt_number() {
           s = chunk_operand(m.value, s);
-        } else if (m.id == opt_elide()) {
+        } else if m.id == opt_elide() {
           s = Settings { ...s, elide: true };
-        } else if (m.id == opt_suffix_length()) {
+        } else if m.id == opt_suffix_length() {
           s = Settings { ...s, suffix_len: suffix_length_operand(m.value) };
-        } else if (m.id == opt_additional()) {
-          if (__memchr(m.value, 47, 0) >= 0) {
+        } else if m.id == opt_additional() {
+          if __memchr(m.value, 47, 0) >= 0 {
             gnu.die_usage("invalid suffix " + gnu.quote(m.value) + ", contains directory separator", 1);
           }
           s = Settings { ...s, add_suffix: m.value };
-        } else if (m.id == opt_numeric() || m.id == opt_hex()) {
+        } else if m.id == opt_numeric() || m.id == opt_hex() {
           let hex = m.id == opt_hex();
-          let alpha = if (hex) { alpha_hex() } else { alpha_decimal() };
+          let alpha = if hex { alpha_hex() } else { alpha_decimal() };
           s = Settings { ...s, alpha: alpha };
-          if (m.has_value) {
+          if m.has_value {
             s = Settings { ...s, start: start_operand(m.value, hex), have_start: true };
           }
-        } else if (m.id == opt_filter()) {
+        } else if m.id == opt_filter() {
           s = Settings { ...s, filter: true, command: m.value };
-        } else if (m.id == opt_verbose()) {
+        } else if m.id == opt_verbose() {
           s = Settings { ...s, verbose: true };
-        } else if (m.id == opt_separator()) {
+        } else if m.id == opt_separator() {
           let sep = separator_operand(m.value);
-          if (have_sep && sep != s.sep) {
+          if have_sep && sep != s.sep {
             gnu.error("multiple separator characters specified");
             exit(1);
           }
@@ -1419,32 +1419,32 @@ function scan(argv: string[]): (Settings, string[]) {
 function suffix_shape(s: Settings): (i32, bool) {
   let width = 2;
   let auto = true;
-  if (s.suffix_len > 0) {
+  if s.suffix_len > 0 {
     width = s.suffix_len;
     auto = false;
   }
-  if (s.mode == mode_chunks()) {
+  if s.mode == mode_chunks() {
     let needed = suffix_needed(s.units, s.alpha.len());
-    if (s.suffix_len > 0 && s.suffix_len < needed) {
+    if s.suffix_len > 0 && s.suffix_len < needed {
       gnu.error("the suffix length needs to be at least " + needed.to_string());
       exit(1);
     }
-    if (width < needed) {
+    if width < needed {
       width = needed;
     }
     auto = false;
   }
-  if (s.have_start) {
+  if s.have_start {
     auto = false;
   }
   return (width, auto);
 }
 
 function open_input(path: string): Reader {
-  if (path == "-") {
+  if path == "-" {
     return stdin();
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       return r;
     },
@@ -1461,31 +1461,31 @@ pub function main(): i32 {
   let r: (Settings, string[]) = scan(argv);
   let s = r.0;
   let operands = r.1;
-  if (s.filter && s.mode == mode_chunks() && s.chunk_k != 0 as u64) {
+  if s.filter && s.mode == mode_chunks() && s.chunk_k != 0 as u64 {
     gnu.die_usage("--filter does not process a chunk extracted to standard output", 1);
   }
-  if (s.mode == mode_none()) {
+  if s.mode == mode_none() {
     s = Settings { ...s, mode: mode_lines(), units: 1000 as u64 };
   }
-  if (s.mode == mode_digits()) {
-    if (s.units == 0 as u64) {
+  if s.mode == mode_digits() {
+    if s.units == 0 as u64 {
       gnu.die_usage("invalid number of lines: " + gnu.quote("0"), 1);
     }
     s = Settings { ...s, mode: mode_lines() };
   }
   let shape: (i32, bool) = suffix_shape(s);
-  if (operands.len() > 2) {
+  if operands.len() > 2 {
     gnu.die_usage("extra operand " + gnu.quote(operands[2]), 1);
   }
   let path = "-";
-  if (operands.len() >= 1) {
+  if operands.len() >= 1 {
     path = operands[0];
   }
-  if (operands.len() >= 2) {
+  if operands.len() >= 2 {
     s = Settings { ...s, prefix: operands[1] };
   }
   let suffix = suffix_new(s.alpha, shape.0, shape.1, s.start);
-  if (s.filter) {
+  if s.filter {
     s = Settings { ...s, sigpipe_default: signal.disposition(sig_pipe()) == 0 };
     signal.ignore(sig_pipe());
   }
@@ -1496,24 +1496,24 @@ pub function main(): i32 {
   let to_stdout = s.mode == mode_chunks() && s.chunk_k != 0 as u64;
   let out = out_new(s, suffix, to_stdout);
 
-  if (s.mode == mode_lines()) {
+  if s.mode == mode_lines() {
     out = split_lines(s, out, src);
-  } else if (s.mode == mode_bytes()) {
+  } else if s.mode == mode_bytes() {
     out = split_bytes(s, out, src);
-  } else if (s.mode == mode_line_bytes()) {
+  } else if s.mode == mode_line_bytes() {
     out = split_line_bytes(s, out, src);
-  } else if (s.style == style_round()) {
+  } else if s.style == style_round() {
     out = split_round(s, out, src);
   } else {
     let sz: (Src, i64) = sized(src, reader);
-    if (s.style == style_lines()) {
+    if s.style == style_lines() {
       out = split_chunk_lines(s, out, sz.0, sz.1);
     } else {
       out = split_chunk_bytes(s, out, sz.0, sz.1);
     }
   }
   out_finish(out);
-  if (path != "-") {
+  if path != "-" {
     reader.close();
   }
   return 0;

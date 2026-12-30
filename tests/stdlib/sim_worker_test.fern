@@ -39,10 +39,10 @@ function test_results_cross_and_the_clock_moves(): test.TestOutcome {
   let a = waiter(s, 10i64, "a");
   let b = waiter(s, 20i64, "b");
   let got = b.join() + a.join();
-  if (got != "ba") {
+  if got != "ba" {
     return test.fail("results: " + got);
   }
-  if (!async.parks()) {
+  if !async.parks() {
     return test.assert_eq(ms(s), "0");
   }
   return test.assert_eq(ms(s), "20");
@@ -50,10 +50,10 @@ function test_results_cross_and_the_clock_moves(): test.TestOutcome {
 
 function test_a_seed_replays_its_schedule(): test.TestOutcome {
   let first = trace(7);
-  if (first != trace(7)) {
+  if first != trace(7) {
     return test.fail("seed 7 gave two traces: " + first + " and " + trace(7));
   }
-  if (!async.parks()) {
+  if !async.parks() {
     return test.assert_eq(first, "0 0 0 a0 c0 b0");
   }
   // Every join resumes the workers in deadline order, so the clock is at
@@ -62,7 +62,7 @@ function test_a_seed_replays_its_schedule(): test.TestOutcome {
 }
 
 function test_seeds_differ_at_the_spawns(): test.TestOutcome {
-  if (!async.parks()) {
+  if !async.parks() {
     return test.pass();
   }
   let seen: string[] = [];
@@ -70,15 +70,15 @@ function test_seeds_differ_at_the_spawns(): test.TestOutcome {
     let t = trace(seed as i64);
     let fresh = true;
     for prior in seen {
-      if (prior == t) {
+      if prior == t {
         fresh = false;
       }
     }
-    if (fresh) {
+    if fresh {
       seen = seen.append(t);
     }
   }
-  if (seen.len() < 2) {
+  if seen.len() < 2 {
     return test.fail("32 seeds gave one schedule: " + seen[0]);
   }
   return test.pass();

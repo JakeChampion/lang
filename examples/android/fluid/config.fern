@@ -141,10 +141,10 @@ function canonical(key: string): string {
 
 function read_boolean(raw: string): Option[bool] {
   let v = raw.trim().to_ascii_lower();
-  if (v == "1" || v == "true" || v == "yes" || v == "on") {
+  if v == "1" || v == "true" || v == "yes" || v == "on" {
     return Some(true);
   }
-  if (v == "0" || v == "false" || v == "no" || v == "off") {
+  if v == "0" || v == "false" || v == "no" || v == "off" {
     return Some(false);
   }
   return None;
@@ -159,7 +159,7 @@ function hex_pair(s: string): Option[f64] {
 
 function channel(s: string): Option[f64] {
   if let Ok(n) = s.trim().parse[f64]() {
-    if (n >= 0.0 && n <= 255.0) {
+    if n >= 0.0 && n <= 255.0 {
       return Some(n / 255.0);
     }
   }
@@ -181,14 +181,14 @@ function rgb_of(r: Option[f64], g: Option[f64], b: Option[f64]): Option[Rgb] {
 // from 0 to 255.
 function read_color(raw: string): Option[Rgb] {
   let v = raw.trim().remove_prefix("#");
-  if (v.len() == 6 && v.is_hex_string()) {
+  if v.len() == 6 && v.is_hex_string() {
     return rgb_of(hex_pair(v.slice_snap(0, 2)), hex_pair(v.slice_snap(2, 4)), hex_pair(v.slice_snap(4, 6)));
   }
-  if (v.len() == 3 && v.is_hex_string()) {
+  if v.len() == 3 && v.is_hex_string() {
     return rgb_of(hex_pair(v.slice_snap(0, 1).repeat(2)), hex_pair(v.slice_snap(1, 2).repeat(2)), hex_pair(v.slice_snap(2, 3).repeat(2)));
   }
   let parts = v.split(",");
-  if (parts.len() == 3) {
+  if parts.len() == 3 {
     return rgb_of(channel(parts[0]), channel(parts[1]), channel(parts[2]));
   }
   return None;
@@ -202,13 +202,13 @@ function nearest_pow2(n: f64): i32 {
 // The value of `raw` for the setting `spec`. A number outside the range of
 // the setting takes the nearest limit.
 function read(spec: Spec, raw: string): Option[Value] {
-  if (spec.kind == BOOLEAN) {
+  if spec.kind == BOOLEAN {
     if let Some(b) = read_boolean(raw) {
       return Some(Flag(b));
     }
     return None;
   }
-  if (spec.kind == COLOR) {
+  if spec.kind == COLOR {
     if let Some(c) = read_color(raw) {
       return Some(Color(c));
     }
@@ -217,111 +217,111 @@ function read(spec: Spec, raw: string): Option[Value] {
   let Ok(n) = raw.trim().parse[f64]() else {
     return None;
   };
-  if (!n.is_finite()) {
+  if !n.is_finite() {
     return None;
   }
   let bounded = n.clamp(spec.min, spec.max);
-  if (spec.kind == INT) {
+  if spec.kind == INT {
     return Some(Int(bounded.round() as i32));
   }
-  if (spec.kind == POW2) {
+  if spec.kind == POW2 {
     return Some(Int(nearest_pow2(bounded)));
   }
   return Some(Number(bounded));
 }
 
 function kind_name(kind: i32): string {
-  if (kind == BOOLEAN) {
+  if kind == BOOLEAN {
     return "boolean";
   }
-  if (kind == COLOR) {
+  if kind == COLOR {
     return "color";
   }
-  if (kind == INT) {
+  if kind == INT {
     return "int";
   }
-  if (kind == POW2) {
+  if kind == POW2 {
     return "pow2";
   }
   return "number";
 }
 
 function with_int(c: Config, key: string, v: i32): Config {
-  if (key == "sim_resolution") {
+  if key == "sim_resolution" {
     return Config { ...c, sim_resolution: v };
   }
-  if (key == "dye_resolution") {
+  if key == "dye_resolution" {
     return Config { ...c, dye_resolution: v };
   }
-  if (key == "capture_resolution") {
+  if key == "capture_resolution" {
     return Config { ...c, capture_resolution: v };
   }
-  if (key == "pressure_iterations") {
+  if key == "pressure_iterations" {
     return Config { ...c, pressure_iterations: v };
   }
-  if (key == "dithering_resolution") {
+  if key == "dithering_resolution" {
     return Config { ...c, dithering_resolution: v };
   }
-  if (key == "bloom_iterations") {
+  if key == "bloom_iterations" {
     return Config { ...c, bloom_iterations: v };
   }
-  if (key == "bloom_resolution") {
+  if key == "bloom_resolution" {
     return Config { ...c, bloom_resolution: v };
   }
   return Config { ...c, sunrays_resolution: v };
 }
 
 function with_number(c: Config, key: string, v: f64): Config {
-  if (key == "density_dissipation") {
+  if key == "density_dissipation" {
     return Config { ...c, density_dissipation: v };
   }
-  if (key == "velocity_dissipation") {
+  if key == "velocity_dissipation" {
     return Config { ...c, velocity_dissipation: v };
   }
-  if (key == "pressure") {
+  if key == "pressure" {
     return Config { ...c, pressure: v };
   }
-  if (key == "curl") {
+  if key == "curl" {
     return Config { ...c, curl: v };
   }
-  if (key == "splat_radius") {
+  if key == "splat_radius" {
     return Config { ...c, splat_radius: v };
   }
-  if (key == "splat_force") {
+  if key == "splat_force" {
     return Config { ...c, splat_force: v };
   }
-  if (key == "color_update_speed") {
+  if key == "color_update_speed" {
     return Config { ...c, color_update_speed: v };
   }
-  if (key == "bloom_intensity") {
+  if key == "bloom_intensity" {
     return Config { ...c, bloom_intensity: v };
   }
-  if (key == "bloom_threshold") {
+  if key == "bloom_threshold" {
     return Config { ...c, bloom_threshold: v };
   }
-  if (key == "bloom_soft_knee") {
+  if key == "bloom_soft_knee" {
     return Config { ...c, bloom_soft_knee: v };
   }
-  if (key == "sunrays_weight") {
+  if key == "sunrays_weight" {
     return Config { ...c, sunrays_weight: v };
   }
-  if (key == "max_pixel_ratio") {
+  if key == "max_pixel_ratio" {
     return Config { ...c, max_pixel_ratio: v };
   }
   return Config { ...c, touch_prediction: v };
 }
 
 function with_flag(c: Config, key: string, v: bool): Config {
-  if (key == "shading") {
+  if key == "shading" {
     return Config { ...c, shading: v };
   }
-  if (key == "colorful") {
+  if key == "colorful" {
     return Config { ...c, colorful: v };
   }
-  if (key == "paused") {
+  if key == "paused" {
     return Config { ...c, paused: v };
   }
-  if (key == "bloom") {
+  if key == "bloom" {
     return Config { ...c, bloom: v };
   }
   return Config { ...c, sunrays: v };
@@ -332,11 +332,11 @@ function with_flag(c: Config, key: string, v: bool): Config {
 pub function set(c: Config, key: string, raw: string): Result[Config, string] {
   let k = canonical(key);
   for spec in specs() {
-    if (spec.key == k) {
+    if spec.key == k {
       let Some(v) = read(spec, raw) else {
         return Err("Could not read \"" + key + "=" + raw + "\" as " + kind_name(spec.kind) + "; ignored.");
       };
-      match (v) {
+      match v {
         Int(n) => {
           return Ok(with_int(c, k, n));
         },
@@ -360,11 +360,11 @@ pub function set(c: Config, key: string, raw: string): Result[Config, string] {
 // in the shape of the window.
 pub function resolution(width: i32, height: i32, resolution: i32): (i32, i32) {
   let aspect = width as f64 / (height as f64);
-  if (aspect < 1.0) {
+  if aspect < 1.0 {
     aspect = 1.0 / aspect;
   }
   let long = (resolution as f64 * aspect).round() as i32;
-  if (width > height) {
+  if width > height {
     return (long, resolution);
   }
   return (resolution, long);

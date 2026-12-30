@@ -56,7 +56,7 @@ function open(ctx: usize, rows: i32, cols: i32): Result[session.Session, IoError
 }
 
 function watch(fd: i32): () {
-  if (!android.watch(fd, control.IDENT)) {
+  if !android.watch(fd, control.IDENT) {
     log.warn("terminal: the loop does not watch the session");
   }
 }
@@ -84,7 +84,7 @@ function device(ctx: usize): control.Device {
 function painter(ctx: usize): paint.Painter {
   let px = (TEXT_SP as f64 * (android.density(ctx) as f64) / 160.0 * android.font_scale(ctx)) as i32;
   let fs = text.system(ctx, FAMILY, [400, 700]);
-  return paint.new(fs, if (px < 8) { 8 } else { px }, text.system_fallbacks(ctx, FAMILY));
+  return paint.new(fs, if px < 8 { 8 } else { px }, text.system_fallbacks(ctx, FAMILY));
 }
 
 function app_main(ctx: usize): usize {

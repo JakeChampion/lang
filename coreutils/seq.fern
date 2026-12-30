@@ -54,12 +54,12 @@ function is_digit(b: i32): bool {
 }
 
 function all_digits(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   let i = 0;
-  while (i < s.len()) {
-    if (!is_digit(s[i] as i32)) {
+  while i < s.len() {
+    if !is_digit(s[i] as i32) {
       return false;
     }
     i += 1;
@@ -69,8 +69,8 @@ function all_digits(s: string): bool {
 
 function contains(s: string, byte: i32): bool {
   let i = 0;
-  while (i < s.len()) {
-    if (s[i] as i32 == byte) {
+  while i < s.len() {
+    if s[i] as i32 == byte {
       return true;
     }
     i += 1;
@@ -80,10 +80,10 @@ function contains(s: string, byte: i32): bool {
 
 function scan_arg(f: ld.Format, s: string): Operand {
   let r = f.strtold(s);
-  if (r.end == 0 || r.end < s.len() || r.erange && r.v.abs_ge_one()) {
+  if r.end == 0 || r.end < s.len() || r.erange && r.v.abs_ge_one() {
     gnu.die_usage("invalid floating point argument: " + diagnostic.quote(s), 1);
   }
-  if (r.v.is_nan()) {
+  if r.v.is_nan() {
     gnu.die_usage("invalid " + diagnostic.quote("not-a-number") + " argument: " + diagnostic.quote(s), 1);
   }
   let wp: (i32, i32) = width_and_precision(s);
@@ -92,8 +92,8 @@ function scan_arg(f: ld.Format, s: string): Operand {
 
 function width_and_precision(arg: string): (i32, i32) {
   let s = skip_blanks_and_plus(arg);
-  if (contains(s, 120) || contains(s, 88)) {
-    if (contains(s, 46) || contains(s, 112)) {
+  if contains(s, 120) || contains(s, 88) {
+    if contains(s, 46) || contains(s, 112) {
       return (1, auto_prec());
     }
     return (1, 0);
@@ -102,32 +102,32 @@ function width_and_precision(arg: string): (i32, i32) {
   let exp = exponent_value(s, mant);
   let dot = index_of_byte(s, 46, mant);
   let frac = 0;
-  if (dot >= 0) {
+  if dot >= 0 {
     frac = digit_run(s, dot + 1, mant);
   }
   let width = mant;
-  if (s.len() > 0 && (s[0] as i32 == 46 || s.len() > 1 && s[0] as i32 == 45 && s[1] as i32 == 46)) {
+  if s.len() > 0 && (s[0] as i32 == 46 || s.len() > 1 && s[0] as i32 == 45 && s[1] as i32 == 46) {
     width += 1;
   }
   let prec = frac;
-  if (exp < 0) {
+  if exp < 0 {
     prec -= exp;
     width -= exp;
-    if (dot < 0) {
+    if dot < 0 {
       width += 1;
     }
-  } else if (exp > 0) {
+  } else if exp > 0 {
     let absorbed = frac;
-    if (exp < absorbed) {
+    if exp < absorbed {
       absorbed = exp;
     }
     prec -= absorbed;
     width = width + exp - absorbed;
   }
-  if (prec == 0 && dot >= 0) {
+  if prec == 0 && dot >= 0 {
     width -= 1;
   }
-  if (width < 1) {
+  if width < 1 {
     width = 1;
   }
   return (width, prec);
@@ -135,9 +135,9 @@ function width_and_precision(arg: string): (i32, i32) {
 
 function skip_blanks_and_plus(s: string): string {
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
-    if (b == 32 || b >= 9 && b <= 13 || b == 43) {
+    if b == 32 || b >= 9 && b <= 13 || b == 43 {
       i += 1;
       continue;
     }
@@ -148,14 +148,14 @@ function skip_blanks_and_plus(s: string): string {
 
 function mantissa_end(s: string): i32 {
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
-    if (b == 101 || b == 69) {
+    if b == 101 || b == 69 {
       let j = i + 1;
-      if (j < s.len() && (s[j] as i32 == 43 || s[j] as i32 == 45)) {
+      if j < s.len() && (s[j] as i32 == 43 || s[j] as i32 == 45) {
         j += 1;
       }
-      if (j < s.len() && is_digit(s[j] as i32)) {
+      if j < s.len() && is_digit(s[j] as i32) {
         return i;
       }
     }
@@ -165,23 +165,23 @@ function mantissa_end(s: string): i32 {
 }
 
 function exponent_value(s: string, mant: i32): i32 {
-  if (mant >= s.len()) {
+  if mant >= s.len() {
     return 0;
   }
   let i = mant + 1;
   let neg = false;
-  if (i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45)) {
+  if i < s.len() && (s[i] as i32 == 43 || s[i] as i32 == 45) {
     neg = s[i] as i32 == 45;
     i += 1;
   }
   let v = 0;
-  while (i < s.len() && is_digit(s[i] as i32)) {
-    if (v < 100000000) {
+  while i < s.len() && is_digit(s[i] as i32) {
+    if v < 100000000 {
       v = v * 10 + (s[i] as i32 - 48);
     }
     i += 1;
   }
-  if (neg) {
+  if neg {
     return -v;
   }
   return v;
@@ -189,8 +189,8 @@ function exponent_value(s: string, mant: i32): i32 {
 
 function index_of_byte(s: string, byte: i32, limit: i32): i32 {
   let i = 0;
-  while (i < limit) {
-    if (s[i] as i32 == byte) {
+  while i < limit {
+    if s[i] as i32 == byte {
       return i;
     }
     i += 1;
@@ -200,7 +200,7 @@ function index_of_byte(s: string, byte: i32, limit: i32): i32 {
 
 function digit_run(s: string, from: i32, limit: i32): i32 {
   let i = from;
-  while (i < limit && is_digit(s[i] as i32)) {
+  while i < limit && is_digit(s[i] as i32) {
     i += 1;
   }
   return i - from;
@@ -228,17 +228,17 @@ function fmt_overflows(f: Fmt): bool {
 
 function default_format(ldbl: ld.Format, first: Operand, step: Operand, last: Operand, equal_width: bool): Fmt {
   let prec = first.prec;
-  if (step.prec > prec) {
+  if step.prec > prec {
     prec = step.prec;
   }
-  if (prec == auto_prec() || last.prec == auto_prec()) {
+  if prec == auto_prec() || last.prec == auto_prec() {
     return Fmt { pre: "", spec: spec(103), post: "", ldbl: ldbl };
   }
-  if (equal_width && last.v.is_finite()) {
+  if equal_width && last.v.is_finite() {
     let first_width = rewidth(first, prec);
     let last_width = rewidth(last, prec);
     let width = first_width;
-    if (last_width > width) {
+    if last_width > width {
       width = last_width;
     }
     let s = spec(102);
@@ -250,13 +250,13 @@ function default_format(ldbl: ld.Format, first: Operand, step: Operand, last: Op
 
 function rewidth(op: Operand, prec: i32): i32 {
   let int_digits = op.width;
-  if (op.prec > 0) {
+  if op.prec > 0 {
     int_digits -= 1 + op.prec;
   }
-  if (int_digits < 1) {
+  if int_digits < 1 {
     int_digits = 1;
   }
-  if (prec > 0) {
+  if prec > 0 {
     return int_digits + 1 + prec;
   }
   return int_digits;
@@ -264,37 +264,37 @@ function rewidth(op: Operand, prec: i32): i32 {
 
 function parse_format(ldbl: ld.Format, f: string): Fmt {
   let start = find_directive(f, 0);
-  if (start < 0) {
+  if start < 0 {
     format_die(f, "has no % directive");
   }
   let i = start + 1;
   let sp = spec(0);
-  while (i < f.len() && is_flag(f[i] as i32)) {
+  while i < f.len() && is_flag(f[i] as i32) {
     sp = apply_flag(sp, f[i] as i32);
     i += 1;
   }
   let w: (i64, i32) = read_number(f, i);
-  if (w.1 > i) {
+  if w.1 > i {
     sp = Spec { ...sp, width: w.0 };
     i = w.1;
   }
-  if (i < f.len() && f[i] as i32 == 46) {
+  if i < f.len() && f[i] as i32 == 46 {
     i += 1;
     let p: (i64, i32) = read_number(f, i);
     sp = Spec { ...sp, prec: p.0 };
     i = p.1;
   }
-  if (i < f.len() && f[i] as i32 == 76) {
+  if i < f.len() && f[i] as i32 == 76 {
     i += 1;
   }
-  if (i >= f.len()) {
+  if i >= f.len() {
     format_die(f, "ends in %");
   }
   let conv = f[i] as i32;
-  if (!is_float_conv(conv)) {
+  if !is_float_conv(conv) {
     format_die(f, "has unknown %" + one_byte(conv) + " directive");
   }
-  if (find_directive(f, i + 1) >= 0) {
+  if find_directive(f, i + 1) >= 0 {
     format_die(f, "has too many % directives");
   }
   return Fmt { pre: literal(slice_unchecked(f, 0, start) + ""), spec: Spec { ...sp, conv: conv }, post: literal(slice_unchecked(f, i + 1, f.len()) + ""), ldbl: ldbl };
@@ -302,9 +302,9 @@ function parse_format(ldbl: ld.Format, f: string): Fmt {
 
 function find_directive(f: string, from: i32): i32 {
   let i = from;
-  while (i < f.len()) {
-    if (f[i] as i32 == 37) {
-      if (i + 1 < f.len() && f[i + 1] as i32 == 37) {
+  while i < f.len() {
+    if f[i] as i32 == 37 {
+      if i + 1 < f.len() && f[i + 1] as i32 == 37 {
         i += 2;
         continue;
       }
@@ -316,14 +316,14 @@ function find_directive(f: string, from: i32): i32 {
 }
 
 function literal(s: string): string {
-  if (!contains(s, 37)) {
+  if !contains(s, 37) {
     return s;
   }
   let out: u8[] = [];
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     out = out.append(s[i]);
-    if (s[i] as i32 == 37) {
+    if s[i] as i32 == 37 {
       i += 1;
     }
     i += 1;
@@ -341,19 +341,19 @@ function is_flag(b: i32): bool {
 }
 
 function apply_flag(s: Spec, b: i32): Spec {
-  if (b == 45) {
+  if b == 45 {
     return Spec { ...s, minus: true };
   }
-  if (b == 43) {
+  if b == 43 {
     return Spec { ...s, plus: true };
   }
-  if (b == 35) {
+  if b == 35 {
     return Spec { ...s, hash: true };
   }
-  if (b == 48) {
+  if b == 48 {
     return Spec { ...s, zero: true };
   }
-  if (b == 32) {
+  if b == 32 {
     return Spec { ...s, space: true };
   }
   return s;
@@ -370,8 +370,8 @@ function one_byte(b: i32): string {
 function read_number(s: string, i: i32): (i64, i32) {
   let j = i;
   let v = 0 as i64;
-  while (j < s.len() && is_digit(s[j] as i32)) {
-    if (v < 1000000000000 as i64) {
+  while j < s.len() && is_digit(s[j] as i32) {
+    if v < 1000000000000 as i64 {
       v = v * (10 as i64) + (s[j] as i32 - 48) as i64;
     }
     j += 1;
@@ -386,19 +386,19 @@ function slack_bytes(): i32 {
 }
 
 function put_bytes(own o: io_buffered.BufWriter, buf: u8[], n: i32): io_buffered.BufWriter {
-  if (n == 0) {
+  if n == 0 {
     return o;
   }
   return gnu.put(o, slice_unchecked(unsafe { string_from_bytes_unchecked(buf) }, 0, n));
 }
 
 function reserve(b: Block, k: i32): Block {
-  if (b.n + k <= b.buf.len()) {
+  if b.n + k <= b.buf.len() {
     return b;
   }
   let wider = __alloc_u8(b.n + k + slack_bytes());
   let i = 0;
-  while (i < b.n) {
+  while i < b.n {
     wider = wider.with(i, b.buf[i]);
     i += 1;
   }
@@ -417,7 +417,7 @@ function push_byte(b: Block, byte: i32): Block {
 function push_str(b: Block, s: string): Block {
   let out = reserve(b, s.len());
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     out = Block { ...out, buf: out.buf.with(out.n, s[i]), n: out.n + 1 };
     i += 1;
   }
@@ -425,7 +425,7 @@ function push_str(b: Block, s: string): Block {
 }
 
 function drain(own o: io_buffered.BufWriter, b: Block): (io_buffered.BufWriter, Block) {
-  if (b.n < block_bytes()) {
+  if b.n < block_bytes() {
     return (o, b);
   }
   return flush_block(o, b);
@@ -436,7 +436,7 @@ function flush_block(own o: io_buffered.BufWriter, b: Block): (io_buffered.BufWr
 }
 
 function terminate(b: Block, written: bool): Block {
-  if (!written) {
+  if !written {
     return b;
   }
   return push_byte(b, 10);
@@ -450,14 +450,14 @@ function block_finish(own o: io_buffered.BufWriter, b: Block): () {
 function digits_of(v: u64): u8[] {
   let n = 1;
   let x = v;
-  while (x >= 10 as u64) {
+  while x >= 10 as u64 {
     n += 1;
     x /= 10 as u64;
   }
   let d = __alloc_u8(n);
   let i = n;
   x = v;
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     d = d.with(i, (48 + (x % (10 as u64)) as i32) as u8);
     x /= 10 as u64;
@@ -466,7 +466,7 @@ function digits_of(v: u64): u8[] {
 }
 
 function abs_i64(v: i64): u64 {
-  if (v < 0 as i64) {
+  if v < 0 as i64 {
     return 0 as u64 - v as u64;
   }
   return v as u64;
@@ -475,23 +475,23 @@ function abs_i64(v: i64): u64 {
 function add_digits(own d: u8[], n: u64): u8[] {
   let carry = n;
   let i = d.len() - 1;
-  while (i >= 0 && carry > 0 as u64) {
+  while i >= 0 && carry > 0 as u64 {
     let lo = carry;
     let hi = 0 as u64;
-    if (carry >= 10 as u64) {
+    if carry >= 10 as u64 {
       lo = carry % (10 as u64);
       hi = carry / (10 as u64);
     }
     let sum = (d[i] as i32 - 48) as u64 + lo;
     carry = hi;
-    if (sum >= 10 as u64) {
+    if sum >= 10 as u64 {
       sum = sum - 10 as u64;
       carry = carry + 1 as u64;
     }
     d = d.with(i, (48 + sum as i32) as u8);
     i -= 1;
   }
-  if (carry == 0 as u64) {
+  if carry == 0 as u64 {
     return d;
   }
   return concat_digits(digits_of(carry), d);
@@ -500,16 +500,16 @@ function add_digits(own d: u8[], n: u64): u8[] {
 function sub_digits(own d: u8[], n: u64): u8[] {
   let borrow = n;
   let i = d.len() - 1;
-  while (i >= 0 && borrow > 0 as u64) {
+  while i >= 0 && borrow > 0 as u64 {
     let lo = borrow;
     let hi = 0 as u64;
-    if (borrow >= 10 as u64) {
+    if borrow >= 10 as u64 {
       lo = borrow % (10 as u64);
       hi = borrow / (10 as u64);
     }
     let digit = (d[i] as i32 - 48) as u64;
     borrow = hi;
-    if (digit < lo) {
+    if digit < lo {
       digit = digit + 10 as u64 - lo;
       borrow = borrow + 1 as u64;
     } else {
@@ -519,10 +519,10 @@ function sub_digits(own d: u8[], n: u64): u8[] {
     i -= 1;
   }
   let z = 0;
-  while (z + 1 < d.len() && d[z] as i32 == 48) {
+  while z + 1 < d.len() && d[z] as i32 == 48 {
     z += 1;
   }
-  if (z == 0) {
+  if z == 0 {
     return d;
   }
   return slice_digits(d, z, d.len());
@@ -531,13 +531,13 @@ function sub_digits(own d: u8[], n: u64): u8[] {
 function concat_digits(a: u8[], b: u8[]): u8[] {
   let out = __alloc_u8(a.len() + b.len());
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let v = a[i];
     out = out.with(i, v);
     i += 1;
   }
   let j = 0;
-  while (j < b.len()) {
+  while j < b.len() {
     let v = b[j];
     out = out.with(i + j, v);
     j += 1;
@@ -548,7 +548,7 @@ function concat_digits(a: u8[], b: u8[]): u8[] {
 function slice_digits(d: u8[], from: i32, to: i32): u8[] {
   let out = __alloc_u8(to - from);
   let i = from;
-  while (i < to) {
+  while i < to {
     let v = d[i];
     out = out.with(i - from, v);
     i += 1;
@@ -559,7 +559,7 @@ function slice_digits(d: u8[], from: i32, to: i32): u8[] {
 function zero_digits(n: i32): u8[] {
   let out = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(i, 48 as u8);
     i += 1;
   }
@@ -568,9 +568,9 @@ function zero_digits(n: i32): u8[] {
 
 function inc_fixed(own d: u8[]): u8[] {
   let i = d.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let v = d[i] as i32 + 1;
-    if (v <= 57) {
+    if v <= 57 {
       return d.with(i, v as u8);
     }
     d = d.with(i, 48 as u8);
@@ -580,16 +580,16 @@ function inc_fixed(own d: u8[]): u8[] {
 }
 
 function cmp_digits(a: u8[], b: u8[]): i32 {
-  if (a.len() != b.len()) {
-    if (a.len() < b.len()) {
+  if a.len() != b.len() {
+    if a.len() < b.len() {
       return -1;
     }
     return 1;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
-      if (a[i] < b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
+      if a[i] < b[i] {
         return -1;
       }
       return 1;
@@ -601,12 +601,12 @@ function cmp_digits(a: u8[], b: u8[]): i32 {
 
 function trim_zeros(s: string): u8[] {
   let i = 0;
-  while (i + 1 < s.len() && s[i] as i32 == 48) {
+  while i + 1 < s.len() && s[i] as i32 == 48 {
     i += 1;
   }
   let out = __alloc_u8(s.len() - i);
   let j = i;
-  while (j < s.len()) {
+  while j < s.len() {
     out = out.with(j - i, s[j]);
     j += 1;
   }
@@ -614,12 +614,12 @@ function trim_zeros(s: string): u8[] {
 }
 
 function digits_to_u64(d: u8[]): Option[u64] {
-  if (d.len() > 19) {
+  if d.len() > 19 {
     return None;
   }
   let v = 0 as u64;
   let i = 0;
-  while (i < d.len()) {
+  while i < d.len() {
     v = v * (10 as u64) + (d[i] as i32 - 48) as u64;
     i += 1;
   }
@@ -628,21 +628,21 @@ function digits_to_u64(d: u8[]): Option[u64] {
 
 function fixed_digits(mag_len: i32, prec: i32, width: i32): i32 {
   let digits = mag_len;
-  if (digits < prec + 1) {
+  if digits < prec + 1 {
     digits = prec + 1;
   }
   let room = width;
-  if (prec > 0) {
+  if prec > 0 {
     room -= 1;
   }
-  if (digits < room) {
+  if digits < room {
     digits = room;
   }
   return digits;
 }
 
 function digit_col(i: i32, digits: i32, prec: i32): i32 {
-  if (prec > 0 && i >= digits - prec) {
+  if prec > 0 && i >= digits - prec {
     return i + 1;
   }
   return i;
@@ -650,7 +650,7 @@ function digit_col(i: i32, digits: i32, prec: i32): i32 {
 
 function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): () {
   let w = width;
-  if (neg) {
+  if neg {
     buf_push_byte(h, 45);
     w -= 1;
   }
@@ -658,18 +658,18 @@ function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): () {
   let zeros = digits - mag.len();
   let head = digits - prec;
   let s = unsafe { string_from_bytes_unchecked(mag) };
-  if (zeros >= head) {
+  if zeros >= head {
     push_zeros(h, head);
   } else {
     push_zeros(h, zeros);
     buf_push_range(h, s, 0, head - zeros);
   }
-  if (prec == 0) {
+  if prec == 0 {
     return;
   }
   buf_push_byte(h, 46);
   let from = head - zeros;
-  if (from < 0) {
+  if from < 0 {
     push_zeros(h, -from);
     from = 0;
   }
@@ -678,9 +678,9 @@ function emit_fixed(h: usize, mag: u8[], neg: bool, prec: i32, width: i32): () {
 
 function push_zeros(h: usize, n: i32): () {
   let left = n;
-  while (left > 0) {
+  while left > 0 {
     let c = left;
-    if (c > zeros().len()) {
+    if c > zeros().len() {
       c = zeros().len();
     }
     buf_push_range(h, zeros(), 0, c);
@@ -711,24 +711,24 @@ function digit_seq(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: 
   let sep_first = lead;
   let blocked = block_step(step);
   let r = 0;
-  if (blocked) {
+  if blocked {
     r = low_value(first) % (step as i32);
   }
   let qmax = block_bound(bound, r);
   let hi = zero_digits(1);
   let bounded = false;
-  match (bound) {
+  match bound {
     Some(b) => {
       hi = b;
       bounded = true;
     },
     None => {}
   }
-  while (!bounded || cur.len() < hi.len() || cmp_digits(cur, hi) <= 0) {
-    if (sep_first) {
+  while !bounded || cur.len() < hi.len() || cmp_digits(cur, hi) <= 0 {
+    if sep_first {
       buf_push(h, sep);
     }
-    if (blocked && block_ok(cur, r, qmax, prec, width)) {
+    if blocked && block_ok(cur, r, qmax, prec, width) {
       w = gnu.flush(w);
       let b: (io_buffered.BufWriter, u8[]) = blocks(w, block_index(cur), r, step as i32, qmax, prec, width, sep);
       w = b.0;
@@ -738,7 +738,7 @@ function digit_seq(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: 
     }
     sep_first = true;
     emit_fixed(h, cur, false, prec, width);
-    if (buf_len(h) >= block_bytes()) {
+    if buf_len(h) >= block_bytes() {
       w = gnu.flush(w);
     }
     cur = add_digits(cur, step);
@@ -748,11 +748,11 @@ function digit_seq(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: 
 
 function low_value(cur: u8[]): i32 {
   let i = cur.len() - block_digits();
-  if (i < 0) {
+  if i < 0 {
     i = 0;
   }
   let v = 0;
-  while (i < cur.len()) {
+  while i < cur.len() {
     v = v * 10 + (cur[i] as i32 - 48);
     i += 1;
   }
@@ -760,7 +760,7 @@ function low_value(cur: u8[]): i32 {
 }
 
 function block_bound(bound: Option[u8[]], r: i32): Option[u8[]] {
-  match (bound) {
+  match bound {
     Some(hi) => {
       let last = slice_digits(hi, 0, hi.len());
       last = sub_digits(last, r as u64);
@@ -773,36 +773,36 @@ function block_bound(bound: Option[u8[]], r: i32): Option[u8[]] {
 }
 
 function block_index(cur: u8[]): u8[] {
-  if (cur.len() <= block_digits()) {
+  if cur.len() <= block_digits() {
     return zero_digits(1);
   }
   return slice_digits(cur, 0, cur.len() - block_digits());
 }
 
 function block_ok(cur: u8[], r: i32, qmax: Option[u8[]], prec: i32, width: i32): bool {
-  if (low_value(cur) != r) {
+  if low_value(cur) != r {
     return false;
   }
   let q = block_index(cur);
-  if (!block_fits(q, 0, qmax)) {
+  if !block_fits(q, 0, qmax) {
     return false;
   }
-  if (q.len() == 1 && q[0] as i32 == 48) {
+  if q.len() == 1 && q[0] as i32 == 48 {
     return fixed_digits(1, prec, width) == fixed_digits(block_digits(), prec, width);
   }
   return true;
 }
 
 function block_fits(q: u8[], z: i32, qmax: Option[u8[]]): bool {
-  match (qmax) {
+  match qmax {
     Some(hi) => {
       let len = q.len() - z;
-      if (len != hi.len()) {
+      if len != hi.len() {
         return len < hi.len();
       }
       let i = 0;
-      while (i < len) {
-        if (q[z + i] != hi[i]) {
+      while i < len {
+        if q[z + i] != hi[i] {
           return q[z + i] < hi[i];
         }
         i += 1;
@@ -820,42 +820,42 @@ function blocks(own o: io_buffered.BufWriter, q: u8[], r: i32, step: i32, qmax: 
   let k = block_digits();
   let m = block_span() / step;
   let index = q;
-  while (true) {
+  while true {
     let mag_len = index.len() + k;
-    if (index.len() == 1 && index[0] as i32 == 48) {
+    if index.len() == 1 && index[0] as i32 == 48 {
       mag_len = k;
     }
     let digits = fixed_digits(mag_len, prec, width);
     let p = digits - k;
     let prefix = pad_digits(index, p);
     let rec = digits + sep.len();
-    if (prec > 0) {
+    if prec > 0 {
       rec += 1;
     }
     let t = template(prefix, r, step, prec, sep, rec);
-    while (true) {
+    while true {
       w = gnu.put(w, unsafe { string_from_bytes_unchecked(t) });
       prefix = inc_fixed(prefix);
       let i = p - 1;
-      while (i >= 0 && prefix[i] as i32 == 48) {
+      while i >= 0 && prefix[i] as i32 == 48 {
         t = patch(t, digit_col(i, digits, prec), rec, m, 48 as u8);
         i -= 1;
       }
-      if (i < 0) {
+      if i < 0 {
         break;
       }
       let v = prefix[i];
       t = patch(t, digit_col(i, digits, prec), rec, m, v);
       let z = 0;
-      while (z + 1 < p && prefix[z] as i32 == 48) {
+      while z + 1 < p && prefix[z] as i32 == 48 {
         z += 1;
       }
-      if (!block_fits(prefix, z, qmax)) {
+      if !block_fits(prefix, z, qmax) {
         return (w, first_term(slice_digits(prefix, z, p), r));
       }
     }
     index = zero_digits(p + 1).with(0, 49 as u8);
-    if (!block_fits(index, 0, qmax)) {
+    if !block_fits(index, 0, qmax) {
       return (w, first_term(index, r));
     }
   }
@@ -868,7 +868,7 @@ function first_term(q: u8[], r: i32): u8[] {
 }
 
 function pad_digits(q: u8[], p: i32): u8[] {
-  if (q.len() == 1 && q[0] as i32 == 48) {
+  if q.len() == 1 && q[0] as i32 == 48 {
     return zero_digits(p);
   }
   return concat_digits(zero_digits(p - q.len()), q);
@@ -881,15 +881,15 @@ function template(prefix: u8[], r: i32, step: i32, prec: i32, sep: string, rec: 
   let t = __alloc_u8(block_span() / step * rec);
   let pos = 0;
   let low = r;
-  while (low < block_span()) {
+  while low < block_span() {
     let i = 0;
-    while (i < digits) {
-      if (prec > 0 && i == digits - prec) {
+    while i < digits {
+      if prec > 0 && i == digits - prec {
         t = t.with(pos, 46 as u8);
         pos += 1;
       }
       let b = 48 as u8;
-      if (i < p) {
+      if i < p {
         b = prefix[i];
       } else {
         b = (48 + low / power_of_ten(digits - 1 - i) % 10) as u8;
@@ -899,7 +899,7 @@ function template(prefix: u8[], r: i32, step: i32, prec: i32, sep: string, rec: 
       i += 1;
     }
     let j = 0;
-    while (j < sep.len()) {
+    while j < sep.len() {
       let s = sep[j];
       t = t.with(pos, s);
       pos += 1;
@@ -913,7 +913,7 @@ function template(prefix: u8[], r: i32, step: i32, prec: i32, sep: string, rec: 
 function power_of_ten(n: i32): i32 {
   let v = 1;
   let i = 0;
-  while (i < n) {
+  while i < n {
     v *= 10;
     i += 1;
   }
@@ -923,7 +923,7 @@ function power_of_ten(n: i32): i32 {
 function patch(own t: u8[], col: i32, rec: i32, m: i32, v: u8): u8[] {
   let pos = col;
   let i = 0;
-  while (i < m) {
+  while i < m {
     t = t.with(pos, v);
     pos += rec;
     i += 1;
@@ -932,9 +932,9 @@ function patch(own t: u8[], col: i32, rec: i32, m: i32, v: u8): u8[] {
 }
 
 function seq_fast(own o: io_buffered.BufWriter, first: u8[], step: u64, bound: Option[u8[]], sep: string): io_buffered.BufWriter {
-  match (bound) {
+  match bound {
     Some(hi) => {
-      if (cmp_digits(first, hi) > 0) {
+      if cmp_digits(first, hi) > 0 {
         return o;
       }
     },
@@ -947,49 +947,49 @@ function render(ldbl: ld.Format, spec: Spec, v: ld.LD): Option[string] {
   let conv = spec.conv;
   let upper = conv == 70 || conv == 69 || conv == 71 || conv == 65;
   let prefix = sign_prefix(spec, v.neg);
-  if (!v.is_finite()) {
+  if !v.is_finite() {
     let word = "inf";
-    if (v.is_nan()) {
+    if v.is_nan() {
       word = "nan";
     }
-    if (upper) {
+    if upper {
       word = word.to_upper();
     }
     return pad(spec, prefix, word, false);
   }
   let lc = lower(conv);
-  if (lc == 97) {
+  if lc == 97 {
     return hex_field(ldbl, spec, v, prefix, upper);
   }
   let prec = spec.prec;
-  if (prec < 0 as i64) {
+  if prec < 0 as i64 {
     prec = 6 as i64;
   }
   let extra = prefix.len() as i64;
   let d = v.dec();
-  if (lc == 102) {
+  if lc == 102 {
     return field(spec, prefix, ld.fixed(d, prec, spec.hash, extra));
   }
-  if (lc == 101) {
+  if lc == 101 {
     return field(spec, prefix, ld.sci(d, prec, spec.hash, upper, extra));
   }
   return field(spec, prefix, ld.general(d, prec, spec.hash, upper, extra));
 }
 
 function field(spec: Spec, prefix: string, b: ld.Body): Option[string] {
-  if (b.refused) {
+  if b.refused {
     return None;
   }
   return pad(spec, prefix, b.text(), true);
 }
 
 function hex_field(ldbl: ld.Format, spec: Spec, v: ld.LD, prefix: string, upper: bool): Option[string] {
-  if (spec.prec >= 0 as i64 && spec.prec + 10 as i64 + prefix.len() as i64 >= ld.overflow_len()) {
+  if spec.prec >= 0 as i64 && spec.prec + 10 as i64 + prefix.len() as i64 >= ld.overflow_len() {
     return None;
   }
   let radix = "0x";
   let body = ldbl.hex(v, spec.prec, spec.hash);
-  if (upper) {
+  if upper {
     radix = "0X";
     body = body.to_upper();
   }
@@ -999,59 +999,59 @@ function hex_field(ldbl: ld.Format, spec: Spec, v: ld.LD, prefix: string, upper:
 function pad(spec: Spec, prefix: string, body: string, zero_ok: bool): Option[string] {
   let len = (prefix.len() + body.len()) as i64;
   let total = len;
-  if (spec.width > total) {
+  if spec.width > total {
     total = spec.width;
   }
-  if (total >= ld.overflow_len()) {
+  if total >= ld.overflow_len() {
     return None;
   }
   let fill = (total - len) as i32;
-  if (fill <= 0) {
+  if fill <= 0 {
     return Some(prefix + body);
   }
-  if (spec.minus) {
+  if spec.minus {
     return Some(prefix + body + " ".repeat(fill));
   }
-  if (spec.zero && zero_ok) {
+  if spec.zero && zero_ok {
     return Some(prefix + "0".repeat(fill) + body);
   }
   return Some(" ".repeat(fill) + prefix + body);
 }
 
 function sign_prefix(spec: Spec, neg: bool): string {
-  if (neg) {
+  if neg {
     return "-";
   }
-  if (spec.plus) {
+  if spec.plus {
     return "+";
   }
-  if (spec.space) {
+  if spec.space {
     return " ";
   }
   return "";
 }
 
 function lower(b: i32): i32 {
-  if (b >= 65 && b <= 90) {
+  if b >= 65 && b <= 90 {
     return b + 32;
   }
   return b;
 }
 
 function print_numbers(own o: io_buffered.BufWriter, b: Block, f: Fmt, first: ld.LD, step: ld.LD, last: ld.LD, sep: string): (io_buffered.BufWriter, Block) {
-  if (out_of_range(first, step, last)) {
+  if out_of_range(first, step, last) {
     return (o, b);
   }
   let (w, out) = emit_term(o, b, f, first);
   let i = 1 as i64;
-  while (true) {
+  while true {
     let x = f.ldbl.add(first, f.ldbl.mul(f.ldbl.from_i64(i), step));
-    if (out_of_range(x, step, last)) {
+    if out_of_range(x, step, last) {
       let prev = first;
-      if (i > 1 as i64) {
+      if i > 1 as i64 {
         prev = f.ldbl.add(first, f.ldbl.mul(f.ldbl.from_i64(i - 1 as i64), step));
       }
-      if (prints_as_last(f, x, prev, last)) {
+      if prints_as_last(f, x, prev, last) {
         let last_term: (io_buffered.BufWriter, Block) = emit_term(w, push_str(out, sep), f, x);
         w = last_term.0;
         out = last_term.1;
@@ -1067,9 +1067,9 @@ function print_numbers(own o: io_buffered.BufWriter, b: Block, f: Fmt, first: ld
 }
 
 function prints_as_last(f: Fmt, x: ld.LD, prev: ld.LD, last: ld.LD): bool {
-  match (render(f.ldbl, f.spec, x)) {
+  match render(f.ldbl, f.spec, x) {
     Some(s) => {
-      if (s.len() == 0 || s == printed(f, prev)) {
+      if s.len() == 0 || s == printed(f, prev) {
         return false;
       }
       let r = f.ldbl.strtold(s);
@@ -1082,7 +1082,7 @@ function prints_as_last(f: Fmt, x: ld.LD, prev: ld.LD, last: ld.LD): bool {
 }
 
 function printed(f: Fmt, v: ld.LD): string {
-  match (render(f.ldbl, f.spec, v)) {
+  match render(f.ldbl, f.spec, v) {
     Some(s) => {
       return s;
     },
@@ -1093,7 +1093,7 @@ function printed(f: Fmt, v: ld.LD): string {
 }
 
 function out_of_range(x: ld.LD, step: ld.LD, last: ld.LD): bool {
-  if (step.neg) {
+  if step.neg {
     return x.cmp(last) < 0;
   }
   return last.cmp(x) < 0;
@@ -1101,7 +1101,7 @@ function out_of_range(x: ld.LD, step: ld.LD, last: ld.LD): bool {
 
 function emit_term(own o: io_buffered.BufWriter, b: Block, f: Fmt, v: ld.LD): (io_buffered.BufWriter, Block) {
   let out = push_str(b, f.pre);
-  match (render(f.ldbl, f.spec, v)) {
+  match render(f.ldbl, f.spec, v) {
     Some(s) => {
       out = push_str(out, s);
     },
@@ -1123,7 +1123,7 @@ function scaled(arg: string, p: i32, limit: u64): Option[i64] {
   let s = skip_blanks_and_plus(arg);
   let i = 0;
   let neg = false;
-  if (i < s.len() && s[i] as i32 == 45) {
+  if i < s.len() && s[i] as i32 == 45 {
     neg = true;
     i += 1;
   }
@@ -1132,101 +1132,101 @@ function scaled(arg: string, p: i32, limit: u64): Option[i64] {
   let frac = 0;
   let seen = false;
   let in_frac = false;
-  while (i < mant) {
+  while i < mant {
     let b = s[i] as i32;
-    if (b == 46) {
-      if (in_frac) {
+    if b == 46 {
+      if in_frac {
         return None;
       }
       in_frac = true;
       i += 1;
       continue;
     }
-    if (!is_digit(b)) {
+    if !is_digit(b) {
       return None;
     }
     seen = true;
-    if (digits > (9223372036854775807 as i64 - (b - 48) as i64) / (10 as i64)) {
+    if digits > (9223372036854775807 as i64 - (b - 48) as i64) / (10 as i64) {
       return None;
     }
     digits = digits * (10 as i64) + (b - 48) as i64;
-    if (in_frac) {
+    if in_frac {
       frac += 1;
     }
     i += 1;
   }
-  if (!seen) {
+  if !seen {
     return None;
   }
   let k = p + exponent_value(s, mant) - frac;
-  if (k < 0) {
+  if k < 0 {
     return None;
   }
   let v = digits;
   let n = 0;
-  while (n < k) {
-    if (v > 922337203685477580 as i64) {
+  while n < k {
+    if v > 922337203685477580 as i64 {
       return None;
     }
     v *= 10 as i64;
     n += 1;
   }
-  if (v < 0 as i64 || v as u64 > limit) {
+  if v < 0 as i64 || v as u64 > limit {
     return None;
   }
-  if (neg) {
+  if neg {
     return Some(0 as i64 - v);
   }
   return Some(v);
 }
 
 function is_fixed_point(f: Fmt, has_format: bool): bool {
-  if (f.spec.conv != 102 || f.spec.prec < 0 as i64 || f.spec.prec > f.ldbl.dig() as i64) {
+  if f.spec.conv != 102 || f.spec.prec < 0 as i64 || f.spec.prec > f.ldbl.dig() as i64 {
     return false;
   }
-  if (f.pre.len() > 0 || f.post.len() > 0) {
+  if f.pre.len() > 0 || f.post.len() > 0 {
     return false;
   }
-  if (f.spec.minus || f.spec.plus || f.spec.space || f.spec.hash) {
+  if f.spec.minus || f.spec.plus || f.spec.space || f.spec.hash {
     return false;
   }
-  if (has_format && (f.spec.zero || f.spec.width > 0 as i64)) {
+  if has_format && (f.spec.zero || f.spec.width > 0 as i64) {
     return false;
   }
   return true;
 }
 
 function zero_term_neg(f: ld.Format, first: ld.LD, step: ld.LD, fi: i64, si: i64): bool {
-  if (fi % si != 0 as i64) {
+  if fi % si != 0 as i64 {
     return false;
   }
   let k = (0 as i64 - fi) / si;
-  if (k < 0 as i64) {
+  if k < 0 as i64 {
     return false;
   }
-  if (k == 0 as i64) {
+  if k == 0 as i64 {
     return first.neg;
   }
   return f.add(first, f.mul(f.from_i64(k), step)).neg;
 }
 
 function dec_seq(own o: io_buffered.BufWriter, first: i64, step: i64, last: i64, prec: i32, width: i32, sep: string, zero_neg: bool): io_buffered.BufWriter {
-  if (step > 0 as i64 && first > last || step < 0 as i64 && first < last) {
+  if step > 0 as i64 && first > last || step < 0 as i64 && first < last {
     return o;
   }
-  if (step < 0 as i64) {
+  if step < 0 as i64 {
     return gnu.put(dec_terms(o, first, last, step, prec, width, sep, zero_neg, false), "\n");
   }
   let below = 0 as i64 - 1 as i64;
-  if (zero_neg) {
+  if zero_neg {
     below = 0 as i64;
   }
   let w = o;
   let start = first;
   let lead = false;
-  if (first <= below) {
+  if first <= below {
     let stop = below;
-    if (last < stop) {
+    if last < stop {
       stop = last;
     }
     stop = first + (stop - first) / step * step;
@@ -1234,7 +1234,7 @@ function dec_seq(own o: io_buffered.BufWriter, first: i64, step: i64, last: i64,
     start = stop + step;
     lead = true;
   }
-  if (start <= last) {
+  if start <= last {
     w = digit_seq(w, digits_of(start as u64), step as u64, Some(digits_of(last as u64)), prec, width, sep, lead);
   }
   return gnu.put(w, "\n");
@@ -1248,17 +1248,17 @@ function dec_terms(own o: io_buffered.BufWriter, first: i64, last: i64, step: i6
   let mag = digits_of(abs_i64(x));
   let sep_first = lead;
   let i = 0 as i64;
-  while (i < count) {
-    if (sep_first) {
+  while i < count {
+    if sep_first {
       buf_push(h, sep);
     }
     sep_first = true;
     emit_fixed(h, mag, x < 0 as i64 || zero_neg && x == 0 as i64, prec, width);
-    if (buf_len(h) >= block_bytes()) {
+    if buf_len(h) >= block_bytes() {
       w = gnu.flush(w);
     }
     i = i + 1 as i64;
-    if (i < count) {
+    if i < count {
       let y = x + step;
       mag = step_mag(mag, x, y, step);
       x = y;
@@ -1269,10 +1269,10 @@ function dec_terms(own o: io_buffered.BufWriter, first: i64, last: i64, step: i6
 
 function step_mag(own mag: u8[], x: i64, y: i64, step: i64): u8[] {
   let up = abs_i64(step);
-  if (x >= 0 as i64 && step > 0 as i64 || x <= 0 as i64 && step < 0 as i64) {
+  if x >= 0 as i64 && step > 0 as i64 || x <= 0 as i64 && step < 0 as i64 {
     return add_digits(mag, up);
   }
-  if (x < 0 as i64 && y <= 0 as i64 || x > 0 as i64 && y >= 0 as i64) {
+  if x < 0 as i64 && y <= 0 as i64 || x > 0 as i64 && y >= 0 as i64 {
     return sub_digits(mag, up);
   }
   return digits_of(abs_i64(y));
@@ -1287,18 +1287,18 @@ function parse_args(argv: string[]): Args {
   let has_format = false;
   let sep = "\n";
   let equal_width = false;
-  while (true) {
-    if (g.at_negative_number()) {
+  while true {
+    if g.at_negative_number() {
       g = g.stop();
       break;
     }
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == 1) {
+        if m.id == 1 {
           equal_width = true;
-        } else if (m.id == 2) {
+        } else if m.id == 2 {
           format = m.value;
           has_format = true;
         } else {
@@ -1316,7 +1316,7 @@ function parse_args(argv: string[]): Args {
 struct Fast { first: u8[], step: u64, bound: Option[u8[]] }
 
 function first_digits(ldbl: ld.Format, v: ld.LD, text: string): Option[u8[]] {
-  if (all_digits(text)) {
+  if all_digits(text) {
     return Some(trim_zeros(text));
   }
   return whole_digits(ldbl, v);
@@ -1324,9 +1324,9 @@ function first_digits(ldbl: ld.Format, v: ld.LD, text: string): Option[u8[]] {
 
 function whole_digits(ldbl: ld.Format, v: ld.LD): Option[u8[]] {
   let s0 = spec(102);
-  match (render(ldbl, Spec { ...s0, prec: 0 as i64 }, v)) {
+  match render(ldbl, Spec { ...s0, prec: 0 as i64 }, v) {
     Some(s) => {
-      if (!all_digits(s)) {
+      if !all_digits(s) {
         return None;
       }
       return Some(trim_zeros(s));
@@ -1338,42 +1338,42 @@ function whole_digits(ldbl: ld.Format, v: ld.LD): Option[u8[]] {
 }
 
 function bound_digits(v: ld.LD): Option[Option[u8[]]] {
-  if (v.is_inf()) {
-    if (v.neg) {
+  if v.is_inf() {
+    if v.neg {
       return None;
     }
     return Some(None);
   }
-  if (!v.is_finite() || v.neg && !v.is_zero()) {
+  if !v.is_finite() || v.neg && !v.is_zero() {
     return None;
   }
-  if (v.is_zero()) {
+  if v.is_zero() {
     return Some(Some(trim_zeros("0")));
   }
   let d = v.dec();
-  if (d.dp <= 0) {
+  if d.dp <= 0 {
     return Some(Some(trim_zeros("0")));
   }
   let n = d.dp;
-  if (n > d.digits.len()) {
+  if n > d.digits.len() {
     return Some(Some(trim_zeros(d.digits + "0".repeat(n - d.digits.len()))));
   }
   return Some(Some(trim_zeros(slice_unchecked(d.digits, 0, n) + "")));
 }
 
 function use_fast(a: Args, f: Fmt, first: Operand, step: Operand, last: Operand, first_str: string, step_str: string, last_str: string): Option[Fast] {
-  if (a.has_format || a.equal_width || a.sep.len() != 1) {
+  if a.has_format || a.equal_width || a.sep.len() != 1 {
     return None;
   }
-  if (f.spec.conv != 102 || f.spec.prec != 0 as i64) {
+  if f.spec.conv != 102 || f.spec.prec != 0 as i64 {
     return None;
   }
-  if (all_digits(first_str) && all_digits(step_str) && all_digits(last_str)) {
+  if all_digits(first_str) && all_digits(step_str) && all_digits(last_str) {
     let lo = trim_zeros(first_str);
     let hi = trim_zeros(last_str);
-    match (digits_to_u64(trim_zeros(step_str))) {
+    match digits_to_u64(trim_zeros(step_str)) {
       Some(sv) => {
-        if (sv > fast_step_limit()) {
+        if sv > fast_step_limit() {
           return None;
         }
         return Some(Fast { first: lo, step: sv, bound: Some(hi) });
@@ -1387,16 +1387,16 @@ function use_fast(a: Args, f: Fmt, first: Operand, step: Operand, last: Operand,
 }
 
 function use_fast_rendered(ldbl: ld.Format, first: ld.LD, step: ld.LD, last: ld.LD, first_str: string): Option[Fast] {
-  match (whole_digits(ldbl, step)) {
+  match whole_digits(ldbl, step) {
     Some(sd) => {
-      match (digits_to_u64(sd)) {
+      match digits_to_u64(sd) {
         Some(sv) => {
-          if (sv > fast_step_limit()) {
+          if sv > fast_step_limit() {
             return None;
           }
-          match (first_digits(ldbl, first, first_str)) {
+          match first_digits(ldbl, first, first_str) {
             Some(fd) => {
-              match (bound_digits(last)) {
+              match bound_digits(last) {
                 Some(bound) => {
                   return Some(Fast { first: fd, step: sv, bound: bound });
                 },
@@ -1424,17 +1424,17 @@ function use_fast_rendered(ldbl: ld.Format, first: ld.LD, step: ld.LD, last: ld.
 pub function main(): i32 {
   let a = parse_args(args());
   let ops = a.operands;
-  if (ops.len() == 0) {
+  if ops.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
-  if (ops.len() > 3) {
+  if ops.len() > 3 {
     gnu.die_usage("extra operand " + diagnostic.quote(ops[3]), 1);
   }
   let ldbl = ld.format();
   let f = Fmt { pre: "", spec: spec(102), post: "", ldbl: ldbl };
-  if (a.has_format) {
+  if a.has_format {
     f = parse_format(ldbl, a.format);
-    if (a.equal_width) {
+    if a.equal_width {
       gnu.die_usage("format string may not be specified when printing equal width strings", 1);
     }
   }
@@ -1443,39 +1443,39 @@ pub function main(): i32 {
   let last_str = ops[ops.len() - 1];
   let first = Operand { v: ldbl.from_i64(1 as i64), width: 1, prec: 0 };
   let step = first;
-  if (ops.len() >= 2) {
+  if ops.len() >= 2 {
     first_str = ops[0];
     first = scan_arg(ldbl, first_str);
   }
-  if (ops.len() == 3) {
+  if ops.len() == 3 {
     step_str = ops[1];
     step = scan_arg(ldbl, step_str);
-    if (step.v.is_zero()) {
+    if step.v.is_zero() {
       gnu.die_usage("invalid Zero increment value: " + diagnostic.quote(step_str), 1);
     }
   }
   let last = scan_arg(ldbl, last_str);
   let o = gnu.out_with(block_bytes());
-  if (!a.has_format) {
+  if !a.has_format {
     f = default_format(ldbl, first, step, last, a.equal_width);
-  } else if (fmt_overflows(f)) {
+  } else if fmt_overflows(f) {
     write_overflow(o);
   }
-  match (use_fast(a, f, first, step, last, first_str, step_str, last_str)) {
+  match use_fast(a, f, first, step, last, first_str, step_str, last_str) {
     Some(fast) => {
       gnu.finish(seq_fast(o, fast.first, fast.step, fast.bound, a.sep));
       return 0;
     },
     None => {}
   }
-  if (is_fixed_point(f, a.has_format)) {
+  if is_fixed_point(f, a.has_format) {
     let p = f.spec.prec as i32;
     let exact = ldbl.max_exact_u64();
-    match (scaled(first_str, p, exact)) {
+    match scaled(first_str, p, exact) {
       Some(fi) => {
-        match (scaled(step_str, p, exact)) {
+        match scaled(step_str, p, exact) {
           Some(si) => {
-            match (scaled(last_str, p, exact)) {
+            match scaled(last_str, p, exact) {
               Some(li) => {
                 let nz = zero_term_neg(ldbl, first.v, step.v, fi, si);
                 gnu.finish(dec_seq(o, fi, si, li, p, f.spec.width as i32, a.sep, nz));

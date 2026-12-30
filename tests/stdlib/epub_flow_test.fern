@@ -53,7 +53,7 @@ function runs_of(f: flow.Flow, b: flow.Block): string {
 }
 
 function kind_of(b: flow.Block): string {
-  return match (b.kind) {
+  return match b.kind {
     flow.Text => "",
     flow.Picture => "picture",
     flow.Rule => "rule",
@@ -87,7 +87,7 @@ function texts(sheet: string, body: string): string {
 }
 
 function flag(on: bool, letter: string): string {
-  return if (on) { letter } else { "" };
+  return if on { letter } else { "" };
 }
 
 // The style of each run of the flow: the family, the size, the weight,
@@ -108,7 +108,7 @@ function styles(sheet: string, body: string): string {
 }
 
 function align_of(a: flow.Align): string {
-  return match (a) {
+  return match a {
     flow.Start => "start",
     flow.End => "end",
     flow.Left => "left",
@@ -119,7 +119,7 @@ function align_of(a: flow.Align): string {
 }
 
 function leading_of(l: flow.Leading): string {
-  return match (l) {
+  return match l {
     flow.Normal => "normal",
     flow.Times(v) => "x" + num(v),
     flow.Pixels(v) => num(v) + "px",
@@ -127,7 +127,7 @@ function leading_of(l: flow.Leading): string {
 }
 
 function break_of(b: flow.Break): string {
-  return match (b) {
+  return match b {
     flow.Anywhere => "-",
     flow.Avoid => "avoid",
     flow.Page => "page",
@@ -137,7 +137,7 @@ function break_of(b: flow.Break): string {
 }
 
 function hyphens_of(h: flow.Hyphens): string {
-  return match (h) {
+  return match h {
     flow.Manual => "manual",
     flow.Automatic => "auto",
     flow.Never => "none",
@@ -181,10 +181,10 @@ function pictures(sheet: string, body: string): string {
     out += p.source + " '" + p.alt + "' " + num(p.width) + "x" + num(p.height) + "|";
   }
   for r in f.runs {
-    out += if (r.picture >= 0) { "run " + r.picture.to_string() + "|" } else { "" };
+    out += if r.picture >= 0 { "run " + r.picture.to_string() + "|" } else { "" };
   }
   for b in f.blocks {
-    out += if (b.picture >= 0) { "block " + b.picture.to_string() + "|" } else { "" };
+    out += if b.picture >= 0 { "block " + b.picture.to_string() + "|" } else { "" };
   }
   return out;
 }
@@ -196,7 +196,7 @@ function links(sheet: string, body: string): string {
   };
   let out = "";
   for r in f.runs {
-    out += f.part(r) + (if (r.link >= 0) { ">" + f.links[r.link] } else { "" }) + "|";
+    out += f.part(r) + (if r.link >= 0 { ">" + f.links[r.link] } else { "" }) + "|";
   }
   for id in f.ids {
     out += id + "@" + f.block_of(id).to_string() + "|";
@@ -366,7 +366,7 @@ function block_styles(sheet: string, body: string): string {
   let out = "";
   for b in f.blocks {
     let s = f.styles[b.style];
-    let first = if (b.to > b.from) { " " + f.styles[f.runs[b.from].style].weight.to_string() } else { "" };
+    let first = if b.to > b.from { " " + f.styles[f.runs[b.from].style].weight.to_string() } else { "" };
     out += num(s.size) + " " + s.weight.to_string() + first + "|";
   }
   return out;
@@ -388,15 +388,15 @@ function finite(v: f64): bool {
 function wrong_runs(f: flow.Flow): string {
   let at = 0;
   for r in f.runs {
-    if (r.from != at || r.to <= r.from || r.to > f.text.len()) {
+    if r.from != at || r.to <= r.from || r.to > f.text.len() {
       return "a run does not start at the end of the run before it";
     }
-    if (r.style < 0 || r.style >= f.styles.len() || r.link >= f.links.len() || r.picture >= f.pictures.len()) {
+    if r.style < 0 || r.style >= f.styles.len() || r.link >= f.links.len() || r.picture >= f.pictures.len() {
       return "a run has a place outside its list";
     }
     at = r.to;
   }
-  return if (at == f.text.len()) { "" } else { "the runs do not have all the text" };
+  return if at == f.text.len() { "" } else { "the runs do not have all the text" };
 }
 
 // What is wrong with the blocks of `f`, or "". The blocks have the runs
@@ -409,40 +409,40 @@ function placed(f: flow.Flow, b: flow.Block): bool {
 function wrong_blocks(f: flow.Flow): string {
   let next = 0;
   for b in f.blocks {
-    if (b.from != next || b.to < b.from || b.to > f.runs.len()) {
+    if b.from != next || b.to < b.from || b.to > f.runs.len() {
       return "a block does not start at the end of the block before it";
     }
-    if (!placed(f, b)) {
+    if !placed(f, b) {
       return "a block has a place outside its list";
     }
-    if (!finite(b.above + b.left + b.right + b.indent)) {
+    if !finite(b.above + b.left + b.right + b.indent) {
       return "a length of a block is not a number";
     }
     next = b.to;
   }
-  return if (next == f.runs.len() && finite(f.below)) { "" } else { "the blocks do not have all the runs" };
+  return if next == f.runs.len() && finite(f.below) { "" } else { "the blocks do not have all the runs" };
 }
 
 // What is wrong with the flow `f`, or "".
 function wrong(f: flow.Flow): string {
-  if (!utf8.is_valid(f.text)) {
+  if !utf8.is_valid(f.text) {
     return "the text is not UTF-8";
   }
-  if (f.ids.len() != f.places.len()) {
+  if f.ids.len() != f.places.len() {
     return "an id has no place";
   }
   for p in f.places {
-    if (p < 0 || p > f.blocks.len()) {
+    if p < 0 || p > f.blocks.len() {
       return "the place of an id is not a block";
     }
   }
   for s in f.styles {
-    if (!finite(s.size) || !finite(s.spacing)) {
+    if !finite(s.size) || !finite(s.spacing) {
       return "a length of a style is not a number";
     }
   }
   let runs = wrong_runs(f);
-  return if (runs != "") { runs } else { wrong_blocks(f) };
+  return if runs != "" { runs } else { wrong_blocks(f) };
 }
 
 // What is wrong with the flow of the body `body` with the style sheet
@@ -520,21 +520,21 @@ function made(input: u8[]): (string, string) {
   let rules = false;
   for b in input {
     let k = b as i32 / 3;
-    if (rules) {
+    if rules {
       sheet += RULES[b as i32 % RULES.len()];
-    } else if (b == 255u8) {
+    } else if b == 255u8 {
       rules = true;
-    } else if (b % 3u8 == 0u8) {
+    } else if b % 3u8 == 0u8 {
       body += OPEN[k % OPEN.len()];
       open = open.append(k % OPEN.len());
-    } else if (b % 3u8 == 1u8 && open.len() > 0) {
+    } else if b % 3u8 == 1u8 && open.len() > 0 {
       body += CLOSE[open[open.len() - 1]];
       open = open.truncate(open.len() - 1);
     } else {
       body += LEAF[k % LEAF.len()];
     }
   }
-  while (open.len() > 0) {
+  while open.len() > 0 {
     body += CLOSE[open[open.len() - 1]];
     open = open.truncate(open.len() - 1);
   }
@@ -552,10 +552,10 @@ function check_flow(input: u8[]): test.TestOutcome {
   let styles = st.style(d);
   let f = flow.flow(d, styles, flow.options(400.0));
   let narrow = flow.flow(d, styles, flow.options(37.0));
-  if (wrong(f) != "" || wrong(narrow) != "") {
+  if wrong(f) != "" || wrong(narrow) != "" {
     return test.fail(wrong(f) + wrong(narrow) + " for " + sheet + " and " + body);
   }
-  if (f.text != narrow.text || f.runs.len() != narrow.runs.len() || f.blocks.len() != narrow.blocks.len()) {
+  if f.text != narrow.text || f.runs.len() != narrow.runs.len() || f.blocks.len() != narrow.blocks.len() {
     return test.fail("the width changes the text for " + sheet + " and " + body);
   }
   return test.pass();

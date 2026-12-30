@@ -7,72 +7,72 @@ import "std/utf8";
 import "./diagnostic";
 
 function valid_suffix(c: i32, wide: bool): bool {
-  if (wide) {
+  if wide {
     return c == 107 || c == 75 || c == 109 || c == 77 || c == 71 || c == 84 || c == 80 || c == 69 || c == 90 || c == 89 || c == 82 || c == 81;
   }
   return c == 101 || c == 69 || c == 103 || c == 71 || c == 107 || c == 75 || c == 109 || c == 77 || c == 112 || c == 80 || c == 116 || c == 84 || c == 121 || c == 89 || c == 122 || c == 90;
 }
 
 function suffix_power(c: i32): i32 {
-  if (c == 107 || c == 75) {
+  if c == 107 || c == 75 {
     return 1;
   }
-  if (c == 109 || c == 77) {
+  if c == 109 || c == 77 {
     return 2;
   }
-  if (c == 103 || c == 71) {
+  if c == 103 || c == 71 {
     return 3;
   }
-  if (c == 116 || c == 84) {
+  if c == 116 || c == 84 {
     return 4;
   }
-  if (c == 80) {
+  if c == 80 {
     return 5;
   }
-  if (c == 69) {
+  if c == 69 {
     return 6;
   }
-  if (c == 90) {
+  if c == 90 {
     return 7;
   }
-  if (c == 89) {
+  if c == 89 {
     return 8;
   }
-  if (c == 82) {
+  if c == 82 {
     return 9;
   }
-  if (c == 81) {
+  if c == 81 {
     return 10;
   }
   return 0;
 }
 
 function power_letter(p: i32, base: u64): string {
-  if (p <= 0) {
+  if p <= 0 {
     return "";
   }
-  if (p == 1) {
-    if (base == 1000 as u64) {
+  if p == 1 {
+    if base == 1000 as u64 {
       return "k";
     }
     return "K";
   }
-  if (p == 2) {
+  if p == 2 {
     return "M";
   }
-  if (p == 3) {
+  if p == 3 {
     return "G";
   }
-  if (p == 4) {
+  if p == 4 {
     return "T";
   }
-  if (p == 5) {
+  if p == 5 {
     return "P";
   }
-  if (p == 6) {
+  if p == 6 {
     return "E";
   }
-  if (p == 7) {
+  if p == 7 {
     return "Z";
   }
   return "Y";
@@ -97,24 +97,24 @@ function size_overflow(): i32 {
 }
 
 function mul_checked(a: u64, b: u64): (u64, bool) {
-  if (a == 0 as u64 || b == 0 as u64) {
+  if a == 0 as u64 || b == 0 as u64 {
     return (0 as u64, false);
   }
   let p = a * b;
-  if (p / b != a) {
+  if p / b != a {
     return (0 as u64, true);
   }
   return (p, false);
 }
 
 pub function hex_digit(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if (c >= 97 && c <= 102) {
+  if c >= 97 && c <= 102 {
     return c - 87;
   }
-  if (c >= 65 && c <= 70) {
+  if c >= 65 && c <= 70 {
     return c - 55;
   }
   return -1;
@@ -123,16 +123,16 @@ pub function hex_digit(c: i32): i32 {
 pub function scan_number(s: string, start: i32): (u64, i32, bool) {
   let base = 10;
   let i = start;
-  if (i < s.len() && s[i] == b'0') {
+  if i < s.len() && s[i] == b'0' {
     base = 8;
     i += 1;
-    if (i + 1 < s.len()) {
+    if i + 1 < s.len() {
       let prefix = s[i];
       let next = hex_digit(s[i + 1] as i32);
-      if ((prefix == b'x' || prefix == b'X') && next >= 0) {
+      if (prefix == b'x' || prefix == b'X') && next >= 0 {
         base = 16;
         i += 1;
-      } else if ((prefix == b'b' || prefix == b'B') && target_os() != "darwin" && next >= 0 && next < 2) {
+      } else if (prefix == b'b' || prefix == b'B') && target_os() != "darwin" && next >= 0 && next < 2 {
         base = 2;
         i += 1;
       }
@@ -140,12 +140,12 @@ pub function scan_number(s: string, start: i32): (u64, i32, bool) {
   }
   let v = 0u64;
   let over = false;
-  while (i < s.len()) {
+  while i < s.len() {
     let digit = hex_digit(s[i] as i32);
-    if (digit < 0 || digit >= base) {
+    if digit < 0 || digit >= base {
       break;
     }
-    if (v > (18446744073709551615u64 - digit as u64) / (base as u64)) {
+    if v > (18446744073709551615u64 - digit as u64) / (base as u64) {
       over = true;
     }
     v = v * (base as u64) + digit as u64;
@@ -155,31 +155,31 @@ pub function scan_number(s: string, start: i32): (u64, i32, bool) {
 }
 
 function scan_unit(s: string, i: i32, wide: bool): (u64, u64, i32) {
-  if (i >= s.len()) {
+  if i >= s.len() {
     return (1 as u64, 1024 as u64, size_ok());
   }
-  if (!valid_suffix(s[i] as i32, wide)) {
+  if !valid_suffix(s[i] as i32, wide) {
     return (1u64, 1024u64, size_bad_suffix());
   }
   let p = suffix_power(s[i] as i32);
-  if (p == 0) {
+  if p == 0 {
     return (1u64, 1024u64, size_bad_suffix());
   }
   let base = 1024 as u64;
   let rest = i + 1;
-  if (rest < s.len() && (s[rest] == b'B' || s[rest] == b'D')) {
+  if rest < s.len() && (s[rest] == b'B' || s[rest] == b'D') {
     base = 1000 as u64;
     rest += 1;
-  } else if (rest + 1 < s.len() && s[rest] as i32 == 105 && s[rest + 1] as i32 == 66) {
+  } else if rest + 1 < s.len() && s[rest] as i32 == 105 && s[rest + 1] as i32 == 66 {
     rest += 2;
   }
-  let status = if (rest == s.len()) { size_ok() } else { size_bad_suffix() };
+  let status = if rest == s.len() { size_ok() } else { size_bad_suffix() };
   let m = 1 as u64;
   let k = 0;
-  while (k < p) {
+  while k < p {
     let r: (u64, bool) = mul_checked(m, base);
-    if (r.1) {
-      return (18446744073709551615u64, base, if (status == size_ok()) { size_overflow() } else { status });
+    if r.1 {
+      return (18446744073709551615u64, base, if status == size_ok() { size_overflow() } else { status });
     }
     m = r.0;
     k += 1;
@@ -194,25 +194,25 @@ function bad_num(status: i32, value: u64): Num {
 pub function parse_num(spec: string, wide: bool, words: bool, signed: bool): Num {
   let s = spec;
   let grouping = words && spec.starts_with("'");
-  if (words) {
-    if (grouping) {
+  if words {
+    if grouping {
       s = slice_unchecked(s, 1, s.len()) + "";
     }
-    if (s.len() > 0 && "human-readable".starts_with(s)) {
+    if s.len() > 0 && "human-readable".starts_with(s) {
       return Num { value: 1 as u64, neg: false, base: 1024 as u64, with_b: false, show_suffix: false, grouping: grouping, human: 1024 as u64, status: size_ok() };
     }
-    if (s.len() > 0 && "si".starts_with(s)) {
+    if s.len() > 0 && "si".starts_with(s) {
       return Num { value: 1 as u64, neg: false, base: 1000 as u64, with_b: false, show_suffix: false, grouping: grouping, human: 1000 as u64, status: size_ok() };
     }
   }
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && s[i] as i32 == 43) {
+  if i < s.len() && s[i] as i32 == 43 {
     i += 1;
-  } else if (signed && i < s.len() && s[i] as i32 == 45) {
+  } else if signed && i < s.len() && s[i] as i32 == 45 {
     neg = true;
     i += 1;
   }
@@ -220,31 +220,31 @@ pub function parse_num(spec: string, wide: bool, words: bool, signed: bool): Num
   let value = 1 as u64;
   let bare = false;
   let after = n.1;
-  if (n.1 == i) {
-    if (i != 0 || i >= s.len() || !valid_suffix(s[i] as i32, wide)) {
+  if n.1 == i {
+    if i != 0 || i >= s.len() || !valid_suffix(s[i] as i32, wide) {
       return bad_num(size_invalid(), 0u64);
     }
     bare = true;
   } else {
-    value = if (n.2) { 18446744073709551615u64 } else { n.0 };
+    value = if n.2 { 18446744073709551615u64 } else { n.0 };
   }
-  if (words && value == 0u64) {
+  if words && value == 0u64 {
     return bad_num(size_invalid(), 0u64);
   }
   let u: (u64, u64, i32) = scan_unit(s, after, wide);
   let m: (u64, bool) = mul_checked(value, u.0);
-  if (u.2 == size_bad_suffix()) {
-    return bad_num(u.2, if (m.1) { 18446744073709551615u64 } else { m.0 });
+  if u.2 == size_bad_suffix() {
+    return bad_num(u.2, if m.1 { 18446744073709551615u64 } else { m.0 });
   }
-  let limit = if (neg) { 9223372036854775808u64 } else { 9223372036854775807u64 };
-  if (n.2 || m.1 || value != 0u64 && u.2 == size_overflow() || signed && m.0 > limit) {
+  let limit = if neg { 9223372036854775808u64 } else { 9223372036854775807u64 };
+  if n.2 || m.1 || value != 0u64 && u.2 == size_overflow() || signed && m.0 > limit {
     return bad_num(size_overflow(), 18446744073709551615u64);
   }
   let with_b = false;
-  if (after < s.len() && after + 1 < s.len() && s[after + 1] as i32 == 66) {
+  if after < s.len() && after + 1 < s.len() && s[after + 1] as i32 == 66 {
     with_b = true;
   }
-  if (after + 2 < s.len() && s[after + 1] as i32 == 105 && s[after + 2] as i32 == 66) {
+  if after + 2 < s.len() && s[after + 1] as i32 == 105 && s[after + 2] as i32 == 66 {
     with_b = true;
   }
   return Num { value: m.0, neg: neg, base: u.1, with_b: with_b, show_suffix: bare, grouping: grouping, human: 0 as u64, status: size_ok() };
@@ -253,16 +253,16 @@ pub function parse_num(spec: string, wide: bool, words: bool, signed: bool): Num
 pub function unit_text(divisor: u64, base: u64, with_b: bool): string {
   let exp = 0;
   let d = divisor;
-  while (d > 1 as u64 && d % base == 0 as u64) {
+  while d > 1 as u64 && d % base == 0 as u64 {
     d /= base;
     exp += 1;
   }
-  if (d != 1 as u64) {
+  if d != 1 as u64 {
     exp = 0;
   }
-  let out = power_letter(exp, if (with_b) { base } else { 1024u64 });
-  if (with_b) {
-    if (exp > 0 && base == 1024 as u64) {
+  let out = power_letter(exp, if with_b { base } else { 1024u64 });
+  if with_b {
+    if exp > 0 && base == 1024 as u64 {
       out += "i";
     }
     out += "B";
@@ -279,15 +279,15 @@ pub function plain_size_locale(): SizeLocale {
 pub function size_locale(grouping: bool = false): SizeLocale {
   let numeric = locale.numeric(grouping);
   let wide = (numeric.point.len() > 1 || numeric.separator.len() > 1) && locale.wide();
-  return SizeLocale { numeric: numeric, widths: if (wide) { locale.widths() } else { locale.no_widths() } };
+  return SizeLocale { numeric: numeric, widths: if wide { locale.widths() } else { locale.no_widths() } };
 }
 
 pub function size_columns(l: SizeLocale, s: string): i32 {
   let columns = s.len();
-  if (locale.widths_loaded(l.widths)) {
+  if locale.widths_loaded(l.widths) {
     let i = 0;
-    while (i < s.len()) {
-      if (s[i] < 128u8) {
+    while i < s.len() {
+      if s[i] < 128u8 {
         i += 1;
       } else {
         let Some((cp, n)) = utf8.decode_at(s, i) else {
@@ -304,33 +304,33 @@ pub function size_columns(l: SizeLocale, s: string): i32 {
 pub function human(n: u64, base: u64, point_zero: bool, radix: string = "."): string {
   let div = 1 as u64;
   let exp = 0;
-  while (n / div >= base) {
+  while n / div >= base {
     div *= base;
     exp += 1;
   }
-  if (exp == 0) {
+  if exp == 0 {
     return n.to_string();
   }
   let whole = n / div;
   let rem = n % div;
-  if (whole < 10 as u64) {
+  if whole < 10 as u64 {
     let tenths = whole * (10 as u64) + rem * (10 as u64) / div;
-    if (rem * (10 as u64) % div != 0 as u64) {
+    if rem * (10 as u64) % div != 0 as u64 {
       tenths = tenths + 1 as u64;
     }
-    if (tenths < 100 as u64) {
-      if (!point_zero && tenths % (10 as u64) == 0 as u64) {
+    if tenths < 100 as u64 {
+      if !point_zero && tenths % (10 as u64) == 0 as u64 {
         return (tenths / (10 as u64)).to_string() + power_letter(exp, base);
       }
       return (tenths / (10 as u64)).to_string() + radix + (tenths % (10 as u64)).to_string() + power_letter(exp, base);
     }
   }
   let up = whole;
-  if (rem > 0 as u64) {
+  if rem > 0 as u64 {
     up = up + 1 as u64;
   }
-  if (up == base) {
-    if (!point_zero) {
+  if up == base {
+    if !point_zero {
       return "1" + power_letter(exp + 1, base);
     }
     return "1" + radix + "0" + power_letter(exp + 1, base);
@@ -358,14 +358,14 @@ pub function human_unit(base: u64): Unit {
 
 pub function env_unit(names: string[]): Unit {
   let i = 0;
-  while (i < names.len()) {
-    match (env(names[i])) {
+  while i < names.len() {
+    match env(names[i]) {
       Some(v) => {
         let n = parse_num(v, false, true, false);
-        if (n.status == size_ok()) {
+        if n.status == size_ok() {
           return unit_from(n);
         }
-        if (n.value > 0u64) {
+        if n.value > 0u64 {
           return plain_unit(n.value);
         }
         return posix_default();
@@ -378,7 +378,7 @@ pub function env_unit(names: string[]): Unit {
 }
 
 pub function posix_default(): Unit {
-  match (env("POSIXLY_CORRECT")) {
+  match env("POSIXLY_CORRECT") {
     Some(_) => {
       return plain_unit(512 as u64);
     },
@@ -388,11 +388,11 @@ pub function posix_default(): Unit {
 }
 
 pub function format_size(n: u64, block_size: u64, suffix: string, human_base: u64, radix: string = "."): string {
-  if (human_base > 0 as u64) {
+  if human_base > 0 as u64 {
     return human(n, human_base, true, radix);
   }
   let q = n / block_size;
-  if (n % block_size != 0 as u64) {
+  if n % block_size != 0 as u64 {
     q = q + 1 as u64;
   }
   return q.to_string() + suffix;
@@ -403,9 +403,9 @@ pub function die_size(status: i32, option: string, spec: string): () {
 }
 
 pub function die_size_with(status: i32, option: string, spec: string, exit_status: i32): () {
-  if (status == size_bad_suffix()) {
+  if status == size_bad_suffix() {
     gnu.error("invalid suffix in " + option + " argument " + diagnostic.quote(spec));
-  } else if (status == size_overflow()) {
+  } else if status == size_overflow() {
     gnu.error(option + " argument " + diagnostic.quote(spec) + " too large");
   } else {
     gnu.error("invalid " + option + " argument " + diagnostic.quote(spec));
@@ -414,7 +414,7 @@ pub function die_size_with(status: i32, option: string, spec: string, exit_statu
 }
 
 pub function option_name(m: gnu.OptMatch, long: string, short: string): string {
-  if (m.long_form) {
+  if m.long_form {
     return long;
   }
   return short;

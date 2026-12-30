@@ -17,14 +17,14 @@ function endpoint(v: affine.Value, c: i64): i64 {
 }
 
 pub function valid(r: affine.Interval, v: affine.Value): bool {
-  if (!valid_interval(r) || v.residue != 0 || v.factor != 0 && v.factor != 1 && v.factor != 8 || !bounded(v.offset)) {
+  if !valid_interval(r) || v.residue != 0 || v.factor != 0 && v.factor != 1 && v.factor != 8 || !bounded(v.offset) {
     return false;
   }
   return endpoint(v, r.low) >= 0 as i64 && endpoint(v, r.high) <= 34359738384 as i64;
 }
 
 function checked(r: affine.Interval, v: affine.Value): affine.Value {
-  return if (valid(r, v)) { v } else { affine.unknown() };
+  return if valid(r, v) { v } else { affine.unknown() };
 }
 
 pub function number(r: affine.Interval, n: i64): affine.Value {
@@ -36,45 +36,45 @@ pub function capacity(r: affine.Interval): affine.Value {
 }
 
 pub function add(r: affine.Interval, v: affine.Value, delta: i64): affine.Value {
-  if (!valid(r, v) || !bounded(delta)) {
+  if !valid(r, v) || !bounded(delta) {
     return affine.unknown();
   }
   return checked(r, affine.Value { factor: v.factor, offset: v.offset + delta, residue: 0 });
 }
 
 pub function times_eight(r: affine.Interval, v: affine.Value): affine.Value {
-  if (!valid(r, v) || v.factor != 0 && v.factor != 1) {
+  if !valid(r, v) || v.factor != 0 && v.factor != 1 {
     return affine.unknown();
   }
   return checked(r, affine.Value { factor: v.factor * 8, offset: v.offset * (8 as i64), residue: 0 });
 }
 
 pub function high32(r: affine.Interval, v: affine.Value): affine.Value {
-  if (!valid(r, v)) {
+  if !valid(r, v) {
     return affine.unknown();
   }
   let a = endpoint(v, r.low) / (4294967296 as i64);
   let b = endpoint(v, r.high) / (4294967296 as i64);
-  return if (a == b) { number(r, a) } else { affine.unknown() };
+  return if a == b { number(r, a) } else { affine.unknown() };
 }
 
 pub function low32(r: affine.Interval, v: affine.Value): affine.Value {
   let high = high32(r, v);
-  return if (valid(r, high)) { add(r, v, -high.offset * (4294967296 as i64)) } else { affine.unknown() };
+  return if valid(r, high) { add(r, v, -high.offset * (4294967296 as i64)) } else { affine.unknown() };
 }
 
 pub function join32(r: affine.Interval, low: affine.Value, high: affine.Value): affine.Value {
-  if (!valid(r, low) || !valid(r, high) || high.factor != 0) {
+  if !valid(r, low) || !valid(r, high) || high.factor != 0 {
     return affine.unknown();
   }
-  if (endpoint(low, r.high) > 4294967295 as i64 || high.offset > 8 as i64) {
+  if endpoint(low, r.high) > 4294967295 as i64 || high.offset > 8 as i64 {
     return affine.unknown();
   }
   return add(r, low, high.offset * (4294967296 as i64));
 }
 
 pub function compare(r: affine.Interval, v: affine.Value, n: i64): condition.Comparison {
-  if (!valid(r, v) || !bounded(n)) {
+  if !valid(r, v) || !bounded(n) {
     return condition.unknown_order();
   }
   return condition.compare_interval(endpoint(v, r.low), endpoint(v, r.high), n);
@@ -84,7 +84,7 @@ function class_at(c: i64, capacities: i32[]): i32 {
   let bytes = (c + 3 as i64) * (8 as i64);
   let index = 0;
   for size in capacities {
-    if (bytes <= size as i64) {
+    if bytes <= size as i64 {
       return index;
     }
     index += 1;
@@ -93,12 +93,12 @@ function class_at(c: i64, capacities: i32[]): i32 {
 }
 
 pub function expected_class(r: affine.Interval): i32 {
-  if (!valid_interval(r)) {
+  if !valid_interval(r) {
     return -1;
   }
   let capacities = bins.capacities();
   let a = class_at(r.low, capacities);
-  return if (a == class_at(r.high, capacities)) { a } else { -1 };
+  return if a == class_at(r.high, capacities) { a } else { -1 };
 }
 
 pub function intervals(): affine.Interval[] {
@@ -110,7 +110,7 @@ pub function intervals(): affine.Interval[] {
     low = high + 1 as i64;
   }
   let index = 1 as i64;
-  while (index <= 8 as i64) {
+  while index <= 8 as i64 {
     let cut = index * (536870912 as i64) - 3 as i64;
     result = result.append(affine.Interval { low: low, high: cut - 1 as i64 });
     low = cut;

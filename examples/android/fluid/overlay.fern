@@ -62,9 +62,9 @@ pub const INTRO: string = "Drag across the screen to push coloured dye through t
 
 // The name of the row of `a`. The row of the pause tells what it does next.
 pub function name(m: fluid.Model, a: fluid.Action): string {
-  match (a) {
+  match a {
     fluid.Pause => {
-      if (m.cfg.paused) {
+      if m.cfg.paused {
         return "Resume";
       }
       return "Pause";
@@ -94,7 +94,7 @@ pub function name(m: fluid.Model, a: fluid.Action): string {
 }
 
 pub function describe(a: fluid.Action): string {
-  match (a) {
+  match a {
     fluid.Pause => {
       return "Freeze the fluid where it is, or set it moving again.";
     },
@@ -124,7 +124,7 @@ pub function describe(a: fluid.Action): string {
 
 // The row is a switch, which is on or off.
 pub function is_toggle(a: fluid.Action): bool {
-  match (a) {
+  match a {
     fluid.Full => {
       return true;
     },
@@ -248,7 +248,7 @@ function stroke(f: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: i32, color
 function box_cover(x: i32, y: i32, w: f64, h: f64, r: f64): f64 {
   let qx = (x as f64 + 0.5 - w / 2.0).abs() - (w / 2.0 - r);
   let qy = (y as f64 + 0.5 - h / 2.0).abs() - (h / 2.0 - r);
-  if (qx <= 0.0 && qy <= 0.0) {
+  if qx <= 0.0 && qy <= 0.0 {
     return (0.5 - qx.max(qy) + r).clamp01();
   }
   let ox = qx.max(0.0);
@@ -263,7 +263,7 @@ function channel(fill: i32, edge: i32, shift: i32, inner: f64, ring: f64): i32 {
   let ea = (edge >> 24 & 255) as f64 / 255.0;
   let fv = 255.0;
   let ev = 255.0;
-  if (shift < 24) {
+  if shift < 24 {
     fv = (fill >> shift & 255) as f64;
     ev = (edge >> shift & 255) as f64;
   }
@@ -277,9 +277,9 @@ pub function boxed(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, t: i32
   for row in 0..h {
     for col in 0..w {
       let outer = box_cover(col, row, w as f64, h as f64, r as f64);
-      if (outer > 0.0) {
+      if outer > 0.0 {
         let inner = box_cover(col - t, row - t, (w - 2 * t) as f64, (h - 2 * t) as f64, (r - t) as f64);
-        if (col < t || row < t || col >= w - t || row >= h - t) {
+        if col < t || row < t || col >= w - t || row >= h - t {
           inner = 0.0;
         }
         let ring = outer - inner.min(outer);
@@ -294,7 +294,7 @@ pub function button_frame(mt: Metrics, pressed: bool): draw.Frame {
   let size = mt.dp(44.0);
   let f = clear_frame(size, size);
   let fill = surface();
-  if (pressed) {
+  if pressed {
     fill = draw.rgba(40, 52, 64, 245);
   }
   boxed(f, 0, 0, size, size, mt.dp(12.0), mt.dp(1.0).max(1), fill, border());
@@ -352,11 +352,11 @@ pub function list_frame(fs: text.Fonts, mt: Metrics, l: fluid.Layout, m: fluid.M
     let on = is_toggle(a) && m.is_on(a);
     let fill = row();
     let edge = border();
-    if (on) {
+    if on {
       fill = row_on();
       edge = accent();
     }
-    if (i == pressed) {
+    if i == pressed {
       fill = row_pressed();
     }
     boxed(f, r.x, r.y, r.w, r.h, mt.dp(10.0), mt.dp(1.0).max(1), fill, edge);
@@ -371,10 +371,10 @@ pub function list_frame(fs: text.Fonts, mt: Metrics, l: fluid.Layout, m: fluid.M
       cache = text.text(cache, f, fs, REGULAR, s.desc_px, 0, r.x + s.pad_x, ty + text.ascent(fs, REGULAR, s.desc_px), line, muted());
       ty += desc_h;
     }
-    if (is_toggle(a)) {
+    if is_toggle(a) {
       let word = "Off";
       let ink = muted();
-      if (on) {
+      if on {
         word = "On";
         ink = accent();
       }
@@ -392,7 +392,7 @@ pub function list_frame(fs: text.Fonts, mt: Metrics, l: fluid.Layout, m: fluid.M
   let room = DETAIL_LINES;
   for i in 0..m.details.len().min(DETAILS) {
     for line in text.wrap(fs, REGULAR, dpx, m.details[i], l.list.w) {
-      if (room > 0) {
+      if room > 0 {
         cache = text.text(cache, f, fs, REGULAR, dpx, 0, 0, y + text.ascent(fs, REGULAR, dpx), line, muted());
         y += dh;
         room -= 1;
@@ -412,7 +412,7 @@ pub function exit_frame(mt: Metrics, part: f64): draw.Frame {
   let r = mt.dp(18.0);
   f.ring(c, c, r + mt.dp(1.0), mt.dp(2.0).max(1), draw.with_alpha(ink(), 90));
   f.disc(c, c, mt.dp(3.0), ink());
-  if (part <= 0.0) {
+  if part <= 0.0 {
     return f;
   }
   let outer = r as f64 + mt.scale * 1.5;
@@ -424,13 +424,13 @@ pub function exit_frame(mt: Metrics, part: f64): draw.Frame {
       let dy = y as f64 + 0.5 - mid;
       let d = (dx * dx + dy * dy).sqrt();
       let band = (outer - d + 0.5).clamp01() - (inner - d + 0.5).clamp01();
-      if (band > 0.0) {
+      if band > 0.0 {
         // The turn from the top, to the right, from 0 to 1.
         let turn = dx.atan2(0.0 - dy) / 6.283185307179586;
-        if (turn < 0.0) {
+        if turn < 0.0 {
           turn += 1.0;
         }
-        if (turn <= part) {
+        if turn <= part {
           f.cover(x, y, accent(), (band * 255.0) as i32);
         }
       }
@@ -480,16 +480,16 @@ pub const ITEM_ROW: i32 = 10;
 // `m` at `now_ms`, and the items that take a click.
 pub function items(m: fluid.Model, now_ms: i64): android.AccessItem[] {
   let l = m.layout;
-  if (m.kid) {
+  if m.kid {
     let e = l.exit;
     let out = [android.AccessItem { id: ITEM_EXIT, x: e.x, y: e.y, w: e.w, h: e.h, text: "Leave kid mode", actions: android.ACCESS_CLICK }];
     let note = m.note_at(now_ms);
-    if (note.len() > 0) {
+    if note.len() > 0 {
       out = out.append(android.AccessItem { id: ITEM_FLUID, x: 0, y: l.height / 2, w: l.width, h: l.height / 2, text: note, actions: 0 });
     }
     return out;
   }
-  if (!m.open) {
+  if !m.open {
     let b = l.button;
     return [
       android.AccessItem { id: ITEM_FLUID, x: 0, y: b.y + b.h, w: l.width, h: l.height - b.y - b.h, text: "An animated fluid simulation that swirls coloured dye where a finger drags.", actions: 0 },
@@ -504,10 +504,10 @@ pub function items(m: fluid.Model, now_ms: i64): android.AccessItem[] {
     let r = l.rows[i];
     let top = (l.list.y + r.y - m.scroll).max(l.list.y);
     let bottom = (l.list.y + r.y - m.scroll + r.h).min(l.list.y + l.list.h);
-    if (bottom > top) {
+    if bottom > top {
       let say = name(m, a) + ". " + describe(a);
-      if (is_toggle(a)) {
-        if (m.is_on(a)) {
+      if is_toggle(a) {
+        if m.is_on(a) {
           say = name(m, a) + ", on. " + describe(a);
         } else {
           say = name(m, a) + ", off. " + describe(a);

@@ -61,7 +61,7 @@ pub function stamped[P: platform.Platform](req: HttpRequest, plat: P, next: (Htt
 }
 
 pub function of(req: HttpRequest): string {
-  match (req.headers.get("x-request-id")) {
+  match req.headers.get("x-request-id") {
     Some(id) => {
       return id;
     },
@@ -73,15 +73,15 @@ pub function of(req: HttpRequest): string {
 
 pub function incoming(req: HttpRequest): Option[string] {
   let all = req.headers.get_all("x-request-id");
-  if (all.len() != 1) {
+  if all.len() != 1 {
     return None;
   }
   let id = all[0].trim();
-  if (id.len() == 0 || id.len() > 128) {
+  if id.len() == 0 || id.len() > 128 {
     return None;
   }
   for b in id.bytes() {
-    if (b < 33 as u8 || b > 126 as u8) {
+    if b < 33 as u8 || b > 126 as u8 {
       return None;
     }
   }
@@ -91,13 +91,13 @@ pub function incoming(req: HttpRequest): Option[string] {
 pub function fresh(random: () => i32): string {
   let out: u8[] = [];
   let i = 0;
-  while (i < 4) {
+  while i < 4 {
     let r = random();
     let k = 0;
-    while (k < 8) {
+    while k < 8 {
       let shift = 28 - 4 * k;
       let nibble = r >> shift & 15;
-      if (nibble < 10) {
+      if nibble < 10 {
         out = out.append((48 + nibble) as u8);
       } else {
         out = out.append((87 + nibble) as u8);

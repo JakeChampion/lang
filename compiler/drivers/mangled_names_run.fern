@@ -2,7 +2,7 @@ import "../parser";
 import "../util";
 
 function flag(b: bool): string {
-  if (b) {
+  if b {
     return "yes";
   }
   return "no";
@@ -17,7 +17,7 @@ function main(): i32 {
   let names: string[] = ["json__parse", "json__", "json", "jsonx__parse", "__json__parse", "parse", ""];
   for name in names {
     let label = name;
-    if (label.len() == 0) {
+    if label.len() == 0 {
       label = "(empty)";
     }
     out = out + label

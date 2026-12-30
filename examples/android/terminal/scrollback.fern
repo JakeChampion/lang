@@ -23,7 +23,7 @@ const WRAPPED: i32 = 0x40000000;
 const FIRST_WORDS: i32 = 1024;
 
 pub function new(limit: i32): Scrollback {
-  return Scrollback { limit: if (limit < 0) { 0 } else { limit }, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 };
+  return Scrollback { limit: if limit < 0 { 0 } else { limit }, cells: [], start: [], size: [], first: 0, count: 0, head: 0, high: 0 };
 }
 
 function zeros(n: i32): i32[] {
@@ -72,25 +72,25 @@ function (s: Scrollback) used(): i32 {
 }
 
 function (own s: Scrollback) drop_oldest(): Scrollback {
-  if (s.count == 0) {
+  if s.count == 0 {
     return s;
   }
   let first = (s.first + 1) % s.limit;
-  if (s.count == 1) {
+  if s.count == 1 {
     return Scrollback { ...s, first: first, count: 0, head: 0, high: 0 };
   }
-  return Scrollback { ...s, first: first, count: s.count - 1, high: if (s.high > 0) { s.high - 1 } else { 0 } };
+  return Scrollback { ...s, first: first, count: s.count - 1, high: if s.high > 0 { s.high - 1 } else { 0 } };
 }
 
 // Removes the newest line. The caller reads the line before this call.
 pub function (own s: Scrollback) drop_newest(): Scrollback {
-  if (s.count <= 1) {
+  if s.count <= 1 {
     return Scrollback { ...s, count: 0, head: 0, high: 0 };
   }
   let at = s.at(s.count - 1);
   // The newest line can be the last line of the part at the end of the
   // array. Then all the lines are in one part again.
-  let high = if (s.high == s.count) { 0 } else { s.high };
+  let high = if s.high == s.count { 0 } else { s.high };
   return Scrollback { ...s, count: s.count - 1, head: at, high: high };
 }
 
@@ -98,8 +98,8 @@ pub function (own s: Scrollback) drop_newest(): Scrollback {
 // order from its start.
 function (own s: Scrollback) grown(more: i32): Scrollback {
   let need = s.used() + more;
-  let cap = if (s.cells.len() < FIRST_WORDS) { FIRST_WORDS } else { s.cells.len() };
-  while (cap < need) {
+  let cap = if s.cells.len() < FIRST_WORDS { FIRST_WORDS } else { s.cells.len() };
+  while cap < need {
     cap *= 2;
   }
   let next = zeros(cap);
@@ -116,24 +116,24 @@ function (own s: Scrollback) grown(more: i32): Scrollback {
 
 // Makes room for `n` words in one range, and gives the place of the range.
 function (own s: Scrollback) room(n: i32): Scrollback {
-  if (s.high == 0) {
-    if (s.head + n <= s.cells.len()) {
+  if s.high == 0 {
+    if s.head + n <= s.cells.len() {
       return s;
     }
     // The oldest lines left room at the start of the array.
-    if (s.count > 0 && n <= s.at(0)) {
+    if s.count > 0 && n <= s.at(0) {
       return Scrollback { ...s, head: 0, high: s.count };
     }
     return s.grown(n);
   }
-  if (s.head + n <= s.at(0)) {
+  if s.head + n <= s.at(0) {
     return s;
   }
   return s.grown(n);
 }
 
 function put(own xs: i32[], i: i32, v: i32): i32[] {
-  if (i < xs.len()) {
+  if i < xs.len() {
     return xs.with(i, v);
   }
   return xs.append(v);
@@ -142,16 +142,16 @@ function put(own xs: i32[], i: i32, v: i32): i32[] {
 // Adds a line: `n` cells of `src` from the word `from`. The oldest line
 // goes away when the scrollback has `limit` lines.
 pub function (own s: Scrollback) push(src: [i32], from: i32, n: i32, wrapped: bool): Scrollback {
-  if (s.limit == 0) {
+  if s.limit == 0 {
     return s;
   }
-  if (s.count == s.limit) {
+  if s.count == s.limit {
     s = s.drop_oldest();
   }
   let words = n * cell.WORDS;
   s = s.room(words);
   let slot = s.slot(s.count);
-  let size = if (wrapped) { n | WRAPPED } else { n };
+  let size = if wrapped { n | WRAPPED } else { n };
   return Scrollback { ...s, cells: copy(s.cells, s.head, src, from, words), start: put(s.start, slot, s.head), size: put(s.size, slot, size), count: s.count + 1, head: s.head + words };
 }
 

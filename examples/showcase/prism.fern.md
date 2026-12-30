@@ -74,7 +74,7 @@ Three bytes pack its coordinates so the native reference route and browser use t
 ```fern
 <<Scene geometry>>=
 function center(index: i32, scene: i32): V {
-  match (index) {
+  match index {
     0 => {
       return V { x: 0.0, y: -1000.5, z: 0.0 };
     },
@@ -97,18 +97,18 @@ A missing intersection returns a distant sentinel inside this numerical kernel. 
 <<Ray intersection>>=
 function intersect(origin: V, direction: V, index: i32, scene: i32): f64 {
   let offset = add(origin, scale(center(index, scene), -1.0));
-  let radius = if (index == 0) { 1000.0 } else { 0.5 };
+  let radius = if index == 0 { 1000.0 } else { 0.5 };
   let b = dot(offset, direction);
   let discriminant = b * b - dot(offset, offset) + radius * radius;
-  if (discriminant < 0.0) {
+  if discriminant < 0.0 {
     return 1e20;
   }
   let t = -b - discriminant.sqrt();
-  if (t > 0.001) {
+  if t > 0.001 {
     return t;
   }
   t = -b + discriminant.sqrt();
-  if (t > 0.001) {
+  if t > 0.001 {
     return t;
   }
   return 1e20;
@@ -137,7 +137,7 @@ The camera angle changes the origin and viewing direction.
 
 ```fern
 <<Camera ray>>=
-if (width < 1 || height < 1) {
+if width < 1 || height < 1 {
   return 0;
 }
 let key = (y * width + x) * 4099 + sample * 7919;
@@ -165,12 +165,12 @@ for bounce in 0..5 {
   let hit = -1;
   for i in 0..4 {
     let t = intersect(origin, direction, i, scene);
-    if (t < distance) {
+    if t < distance {
       distance = t;
       hit = i;
     }
   }
-  if (hit < 0) {
+  if hit < 0 {
     let sky = 0.5 * (direction.y + 1.0);
     result = add(result, V { x: throughput.x * (0.85 - 0.45 * sky), y: throughput.y * (0.9 - 0.25 * sky), z: throughput.z });
     break;
@@ -178,10 +178,10 @@ for bounce in 0..5 {
   origin = add(origin, scale(direction, distance));
   let normal = unit(add(origin, scale(center(hit, scene), -1.0)));
   let albedo = V { x: 0.65, y: 0.65, z: 0.65 };
-  match (hit) {
+  match hit {
     0 => {
       let checker = origin.x.floor() as i32 + origin.z.floor() as i32 & 1;
-      albedo = if (checker == 0) { V { x: 0.78, y: 0.72, z: 0.58 } } else { V { x: 0.22, y: 0.28, z: 0.36 } };
+      albedo = if checker == 0 { V { x: 0.78, y: 0.72, z: 0.58 } } else { V { x: 0.22, y: 0.28, z: 0.36 } };
     },
     1 => {
       albedo = V { x: 0.85, y: 0.18, z: 0.10 };
@@ -198,18 +198,18 @@ for bounce in 0..5 {
   let light = unit(V { x: -0.6, y: 0.9, z: 0.4 });
   let shadow = false;
   for i in 1..4 {
-    if (intersect(add(origin, scale(normal, 0.002)), light, i, scene) < 1e19) {
+    if intersect(add(origin, scale(normal, 0.002)), light, i, scene) < 1e19 {
       shadow = true;
     }
   }
-  if (!shadow) {
+  if !shadow {
     result = add(result, scale(throughput, dot(normal, light).max(0.0) * 0.6));
   }
   let random_z = seed(key + bounce * 17 + 2) * 2.0 - 1.0;
   let random_angle = seed(key + bounce * 17 + 3) * 6.283185307179586;
   let random_radius = (1.0 - random_z * random_z).max(0.0).sqrt();
   let random = V { x: random_radius * random_angle.cos(), y: random_radius * random_angle.sin(), z: random_z };
-  if (hit == 3) {
+  if hit == 3 {
     direction = unit(add(direction, scale(normal, -2.0 * dot(direction, normal))));
   } else {
     direction = unit(add(normal, random));

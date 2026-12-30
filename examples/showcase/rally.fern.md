@@ -85,38 +85,38 @@ function approach(value: f64, target: f64, amount: f64): f64 {
 pub function advance(own game: Game, left: f64, right: f64, seconds: f64): Game {
   let dt = seconds.max(0.0).min(0.05);
   game = Game { ...game, left: approach(game.left, left.max(0.105).min(0.895), dt * 1.6) };
-  let target = if (game.solo) { game.y } else { right };
-  let speed = if (game.solo) { 0.55 } else { 1.6 };
+  let target = if game.solo { game.y } else { right };
+  let speed = if game.solo { 0.55 } else { 1.6 };
   game = Game { ...game, right: approach(game.right, target.max(0.105).min(0.895), dt * speed) };
-  if (!game.running) {
+  if !game.running {
     return game;
   }
   let x = game.x + game.vx * dt;
   let y = game.y + game.vy * dt;
   let vx = game.vx;
   let vy = game.vy;
-  if (y < 0.014) {
+  if y < 0.014 {
     y = 0.028 - y;
     vy = vy.abs();
   }
-  if (y > 0.986) {
+  if y > 0.986 {
     y = 1.972 - y;
     vy = -vy.abs();
   }
-  if (vx < 0.0 && game.x >= 0.067 && x < 0.067 && (y - game.left).abs() < 0.12) {
+  if vx < 0.0 && game.x >= 0.067 && x < 0.067 && (y - game.left).abs() < 0.12 {
     x = 0.134 - x;
     vx = (vx.abs() * 1.035).min(0.85);
     vy = (y - game.left) * 3.2;
   }
-  if (vx > 0.0 && game.x <= 0.933 && x > 0.933 && (y - game.right).abs() < 0.12) {
+  if vx > 0.0 && game.x <= 0.933 && x > 0.933 && (y - game.right).abs() < 0.12 {
     x = 1.866 - x;
     vx = -(vx.abs() * 1.035).min(0.85);
     vy = (y - game.right) * 3.2;
   }
-  if (x < -0.02) {
+  if x < -0.02 {
     return Game { ...game, x: 0.5, y: 0.5, vx: 0.42, vy: 0.21, right_score: game.right_score + 1 };
   }
-  if (x > 1.02) {
+  if x > 1.02 {
     return Game { ...game, x: 0.5, y: 0.5, vx: -0.42, vy: -0.21, left_score: game.left_score + 1 };
   }
   return Game { ...game, x: x, y: y, vx: vx, vy: vy };
@@ -132,20 +132,20 @@ A missing room is an `Option`, while a rejected join is a `Result` with a reason
 <<Assign player seats>>=
 function join(state: State, input: Input, peer: string): Result[Joined, string] {
   let room: Option[Room] = None;
-  if (input.room != "") {
-    if (!common.room_name(input.room)) {
+  if input.room != "" {
+    if !common.room_name(input.room) {
       return Err("invalid room code");
     }
     room = find(state, input.room);
-    if (room.is_none()) {
+    if room.is_none() {
       return Err("this room no longer exists");
     }
   } else {
     let rooms = state.rooms.get();
-    if (rooms.len() >= 16) {
+    if rooms.len() >= 16 {
       rooms = rooms |> array.filter((candidate: Room): bool => candidate.seats[0] != "" || candidate.seats[1] != "");
     }
-    if (rooms.len() >= 16) {
+    if rooms.len() >= 16 {
       return Err("all game rooms are in use");
     }
     let created = Room { id: common.token(), game: initial(input.mode != "duo"), seats: ["", ""], targets: [0.5, 0.5], clock: clock.unix_nanos() };
@@ -156,8 +156,8 @@ function join(state: State, input: Input, peer: string): Result[Joined, string] 
     return Err("room creation failed");
   };
   let seats = found.seats;
-  let seat = if (seats[0] == "") { 0 } else if (!found.game.solo && seats[1] == "") { 1 } else { -1 };
-  if (seat < 0) {
+  let seat = if seats[0] == "" { 0 } else if !found.game.solo && seats[1] == "" { 1 } else { -1 };
+  if seat < 0 {
     return Err("this room already has its players");
   }
   store(state, Room { ...found, seats: seats.with(seat, peer) });
@@ -167,7 +167,7 @@ function join(state: State, input: Input, peer: string): Result[Joined, string] 
 function store(state: State, room: Room): () {
   let rooms = state.rooms.get();
   for at in 0..rooms.len() {
-    if (rooms[at].id == room.id) {
+    if rooms[at].id == room.id {
       state.rooms.set(rooms.with(at, room));
       return;
     }
@@ -180,7 +180,7 @@ function occupied(room: Room): i32 {
 
 function find(state: State, id: string): Option[Room] {
   for room in state.rooms.get() {
-    if (room.id == id) {
+    if room.id == id {
       return Some(room);
     }
   }
@@ -208,9 +208,9 @@ function reply(state: State, joined: Joined, connection: websocket.Conn, input: 
   let game = room.game;
   game = advance(game, targets[0], targets[1], (now - room.clock) as f64 / 1000000000.0);
   let players = occupied(room);
-  match (input.kind) {
+  match input.kind {
     "start" => {
-      if (game.solo || players == 2) {
+      if game.solo || players == 2 {
         game = Game { ...game, running: true };
       }
     },
@@ -247,21 +247,21 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
     open: (connection: websocket.Conn): () => live.wake(subscription),
     message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.unix_nanos();
-      match (message) {
+      match message {
         Text(text) => {
-          if (text.len() > 512) {
+          if text.len() > 512 {
             connection.close(1009, "input is too large");
             return;
           }
-          match (Input.from_json(text)) {
+          match Input.from_json(text) {
             Ok(input) => {
-              if (input.y != input.y || input.y < 0.0 || input.y > 1.0 || input.seq < 0) {
+              if input.y != input.y || input.y < 0.0 || input.y > 1.0 || input.seq < 0 {
                 connection.close(1008, "invalid paddle position");
                 return;
               }
-              match (session.get()) {
+              match session.get() {
                 Some(joined) => {
-                  if (input.kind != "tick" && input.kind != "start" && input.kind != "pause" && input.kind != "reset") {
+                  if input.kind != "tick" && input.kind != "start" && input.kind != "pause" && input.kind != "reset" {
                     connection.close(1008, "unknown command");
                     return;
                   }
@@ -271,11 +271,11 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
                   live.notify(state.live, joined.id, subscription.listener.id);
                 },
                 None => {
-                  if (input.kind != "join") {
+                  if input.kind != "join" {
                     connection.close(1008, "join a room first");
                     return;
                   }
-                  match (join(state, input, peer)) {
+                  match join(state, input, peer) {
                     Ok(joined) => {
                       session.set(Some(joined));
                       live.move(subscription, joined.id);
@@ -306,7 +306,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
       if let Some(joined) = session.get() {
         if let Some(room) = find(state, joined.id) {
           let seats = room.seats;
-          if (seats[joined.seat] == peer) {
+          if seats[joined.seat] == peer {
             seats = seats.with(joined.seat, "");
           }
           store(state, Room { ...room, seats: seats, game: Game { ...room.game, running: false } });
@@ -316,8 +316,8 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
     },
   };
   let options = websocket.Options { ...websocket.options(), max_message: 1024, backpressure: 8192, max_backpressure: 65536 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
-    while (live.wait(subscription)) {
+  match websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
+    while live.wait(subscription) {
       if let Some(joined) = session.get() {
         if let Some(room) = find(state, joined.id) {
           let frame = Frame { room: room.id, seat: joined.seat, players: occupied(room), game: room.game, tick: room.clock / 1000000, seq: joined.seq, server_us: 0 };
@@ -329,7 +329,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
       }
     }
     live.dispose(subscription);
-  })) {
+  }) {
     Ok(response) => {
       return Ok(response);
     },

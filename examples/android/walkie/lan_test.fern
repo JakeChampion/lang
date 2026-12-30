@@ -13,7 +13,7 @@ function bytes(seed: string, n: i32): u8[] {
 }
 
 function packet(b: u8[]): lan.Packet {
-  match (lan.decode(b, b.len())) {
+  match lan.decode(b, b.len()) {
     Some(p) => {
       return p;
     },
@@ -23,7 +23,7 @@ function packet(b: u8[]): lan.Packet {
 }
 
 function heard_name(h: lan.Heard): string {
-  match (h) {
+  match h {
     lan.Nothing => {
       return "nothing";
     },
@@ -64,7 +64,7 @@ function test_two_phones_pair(): test.TestOutcome {
   let b = lan.new(9i64);
   let (a1, beacons) = lan.beacon(a, 0i64);
   let found = lan.heard(b, packet(beacons[0]), 0i64);
-  if (heard_name(found.heard) != "found 5") {
+  if heard_name(found.heard) != "found 5" {
     return test.fail("b heard " + heard_name(found.heard));
   }
   let (b1, hello) = lan.pair(found.link, 5i64, 0i64, bytes("b key", 32), bytes("b nonce", 16), bytes("b kem", secure.KEM_RANDOM));
@@ -86,11 +86,11 @@ function test_pair_when_one_phone_hears_no_broadcast(): test.TestOutcome {
   let (b, hello) = lan.pair(found.link, 5i64, 0i64, bytes("b key", 32), bytes("b nonce", 16), bytes("b kem", secure.KEM_RANDOM));
   // The first direct beacon is lost too, and b sends it again.
   let (b1, again) = lan.resend(b, 600i64);
-  if (again.len() != 1 || again[0] != hello[0]) {
+  if again.len() != 1 || again[0] != hello[0] {
     return test.fail("b did not send its beacon again");
   }
   let s0 = lan.heard(a, packet(again[0]), 601i64);
-  if (heard_name(s0.heard) != "found 9") {
+  if heard_name(s0.heard) != "found 9" {
     return test.fail("a heard " + heard_name(s0.heard));
   }
   let (a1, commit) = lan.pair(s0.link, 9i64, 601i64, bytes("a key", 32), bytes("a nonce", 16), bytes("a kem", secure.KEM_RANDOM));
@@ -110,7 +110,7 @@ function test_lost_messages_are_sent_again(): test.TestOutcome {
   // The KEY answer is lost. a sends COMMIT again after RESEND_MS.
   let (a1, again) = lan.resend(a, 600i64);
   let s2 = lan.heard(s1.link, packet(again[0]), 601i64);
-  if (s2.out.len() != 1 || s2.out[0] != s1.out[0]) {
+  if s2.out.len() != 1 || s2.out[0] != s1.out[0] {
     return test.fail("the copy of COMMIT did not get the same KEY");
   }
   let s3 = lan.heard(a1, packet(s2.out[0]), 602i64);
@@ -132,7 +132,7 @@ function test_frames_after_confirmation(): test.TestOutcome {
   let early = lan.heard(s2.link, packet(lan.encode(lan.VOICE, 9i64, [1u8])), 4i64);
   let (a1, ca) = lan.confirm(s2.link);
   let (b1, cb) = lan.confirm(s3.link);
-  let (ca1, frame) = match (ca) {
+  let (ca1, frame) = match ca {
     Some(c) => secure.seal_voice(c, [1u8, 2u8]),
     None => (secure.channel(secure.Keys { send_ctl: cell_new([]), recv_ctl: cell_new([]), send_voice: cell_new([]), recv_voice: cell_new([]), sas: "", binding: [], send_id: cell_new([]), recv_id: cell_new([]), next_id: cell_new(0i64) }), []),
   };

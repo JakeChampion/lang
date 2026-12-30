@@ -175,13 +175,13 @@ function field_names(): string[] {
 }
 
 function field_min(f: i32): i32 {
-  if (f == fld_source()) {
+  if f == fld_source() {
     return 14;
   }
-  if (f == fld_pcent()) {
+  if f == fld_pcent() {
     return 4;
   }
-  if (f == fld_fstype() || f == fld_file() || f == fld_target()) {
+  if f == fld_fstype() || f == fld_file() || f == fld_target() {
     return 4;
   }
   return 5;
@@ -192,7 +192,7 @@ function field_left(f: i32): bool {
 }
 
 function read_mounts(): MountEntry[] {
-  match (filesystem.mounted()) {
+  match filesystem.mounted() {
     Ok(ms) => {
       return ms;
     },
@@ -210,13 +210,13 @@ function dummy_type(kind: string): bool {
 
 function remote_mount(m: MountEntry): bool {
   let i = 0;
-  while (i < m.source.len()) {
-    if (m.source[i] as i32 == 58) {
+  while i < m.source.len() {
+    if m.source[i] as i32 == 58 {
       return true;
     }
     i += 1;
   }
-  if (m.source.len() > 1 && m.source[0] as i32 == 47 && m.source[1] as i32 == 47) {
+  if m.source.len() > 1 && m.source[0] as i32 == 47 && m.source[1] as i32 == 47 {
     return m.fstype == "smbfs" || m.fstype == "smb3" || m.fstype == "cifs";
   }
   return false;
@@ -237,10 +237,10 @@ function usage_of(fs: FsStat): Usage {
 struct Conf { block_size: u64, suffix: string, isuffix: string, human: u64, size_locale: blocks.SizeLocale, label: string, inodes: bool, posix: bool, print_type: bool, all: bool, local: bool, total: bool, output: bool, fields: i32[], include: string[], exclude: string[] }
 
 function block_label(size: u64, base: u64, with_b: bool, bare: bool): string {
-  if (bare) {
+  if bare {
     return "1" + blocks.unit_text(size, base, with_b || base == 1000u64);
   }
-  if (exact_power(size, 1024 as u64) > exact_power(size, 1000 as u64)) {
+  if exact_power(size, 1024 as u64) > exact_power(size, 1000 as u64) {
     return blocks.human(size, 1024 as u64, false);
   }
   return blocks.human(size, 1000 as u64, false) + "B";
@@ -249,9 +249,9 @@ function block_label(size: u64, base: u64, with_b: bool, bare: bool): string {
 function exact_power(n: u64, base: u64): i32 {
   let e = 0;
   let d = base;
-  while (d <= n && n % d == 0 as u64) {
+  while d <= n && n % d == 0 as u64 {
     e += 1;
-    if (d > n / base) {
+    if d > n / base {
       break;
     }
     d *= base;
@@ -260,37 +260,37 @@ function exact_power(n: u64, base: u64): i32 {
 }
 
 function rescale(n: u64, from: u64, to: u64): u64 {
-  if (from == to) {
+  if from == to {
     return n;
   }
-  if (from % to == 0 as u64) {
+  if from % to == 0 as u64 {
     return n * (from / to);
   }
-  if (to % from == 0 as u64) {
+  if to % from == 0 as u64 {
     let d = to / from;
     let q = n / d;
-    if (n % d != 0 as u64) {
+    if n % d != 0 as u64 {
       q = q + 1 as u64;
     }
     return q;
   }
   let p = n * from;
   let r = p / to;
-  if (p % to != 0 as u64) {
+  if p % to != 0 as u64 {
     r = r + 1 as u64;
   }
   return r;
 }
 
 function show_blocks(c: Conf, n: u64, bsize: u64): string {
-  if (c.human > 0 as u64) {
+  if c.human > 0 as u64 {
     return locale.grouped(blocks.human(n * bsize, c.human, true, c.size_locale.numeric.point), c.size_locale.numeric).0;
   }
   return locale.grouped(rescale(n, bsize, c.block_size).to_string() + c.suffix, c.size_locale.numeric).0;
 }
 
 function show_inodes(c: Conf, n: u64): string {
-  if (c.human > 0 as u64) {
+  if c.human > 0 as u64 {
     return locale.grouped(blocks.human(n, c.human, true, c.size_locale.numeric.point), c.size_locale.numeric).0;
   }
   return locale.grouped(n.to_string() + c.isuffix, c.size_locale.numeric).0;
@@ -298,60 +298,60 @@ function show_inodes(c: Conf, n: u64): string {
 
 function percent(used: u64, avail: u64): string {
   let total = used + avail;
-  if (total == 0 as u64) {
+  if total == 0 as u64 {
     return "-";
   }
   let q = used * (100 as u64) / total;
-  if (used * (100 as u64) % total != 0 as u64) {
+  if used * (100 as u64) % total != 0 as u64 {
     q = q + 1 as u64;
   }
   return q.to_string() + "%";
 }
 
 function header_of(c: Conf, f: i32): string {
-  if (f == fld_source()) {
+  if f == fld_source() {
     return "Filesystem";
   }
-  if (f == fld_fstype()) {
+  if f == fld_fstype() {
     return "Type";
   }
-  if (f == fld_itotal()) {
+  if f == fld_itotal() {
     return "Inodes";
   }
-  if (f == fld_iused()) {
+  if f == fld_iused() {
     return "IUsed";
   }
-  if (f == fld_iavail()) {
+  if f == fld_iavail() {
     return "IFree";
   }
-  if (f == fld_ipcent()) {
+  if f == fld_ipcent() {
     return "IUse%";
   }
-  if (f == fld_size()) {
-    if (c.human > 0 as u64) {
+  if f == fld_size() {
+    if c.human > 0 as u64 {
       return "Size";
     }
-    if (c.posix) {
+    if c.posix {
       return c.block_size.to_string() + "-blocks";
     }
     return c.label + "-blocks";
   }
-  if (f == fld_used()) {
+  if f == fld_used() {
     return "Used";
   }
-  if (f == fld_avail()) {
-    if (c.human > 0 as u64 || c.output) {
+  if f == fld_avail() {
+    if c.human > 0 as u64 || c.output {
       return "Avail";
     }
     return "Available";
   }
-  if (f == fld_pcent()) {
-    if (c.posix && c.human == 0 as u64) {
+  if f == fld_pcent() {
+    if c.posix && c.human == 0 as u64 {
       return "Capacity";
     }
     return "Use%";
   }
-  if (f == fld_file()) {
+  if f == fld_file() {
     return "File";
   }
   return "Mounted on";
@@ -359,58 +359,58 @@ function header_of(c: Conf, f: i32): string {
 
 function cell_of(c: Conf, r: Row, f: i32): string {
   let label_in_source = has_field(c.fields, fld_source());
-  if (f == fld_source()) {
-    if (r.total) {
-      if (label_in_source) {
+  if f == fld_source() {
+    if r.total {
+      if label_in_source {
         return "total";
       }
       return "-";
     }
     return r.dev;
   }
-  if (f == fld_target()) {
-    if (r.total) {
-      if (label_in_source) {
+  if f == fld_target() {
+    if r.total {
+      if label_in_source {
         return "-";
       }
       return "total";
     }
     return r.dir;
   }
-  if (f == fld_file()) {
-    if (r.total || r.file.len() == 0) {
+  if f == fld_file() {
+    if r.total || r.file.len() == 0 {
       return "-";
     }
     return r.file;
   }
-  if (f == fld_fstype()) {
-    if (r.total || !r.u.ok) {
+  if f == fld_fstype() {
+    if r.total || !r.u.ok {
       return "-";
     }
     return r.kind;
   }
-  if (!r.u.ok) {
+  if !r.u.ok {
     return "-";
   }
-  if (f == fld_itotal()) {
+  if f == fld_itotal() {
     return show_inodes(c, r.u.files);
   }
-  if (f == fld_iused()) {
+  if f == fld_iused() {
     return show_inodes(c, r.u.files - r.u.ffree);
   }
-  if (f == fld_iavail()) {
+  if f == fld_iavail() {
     return show_inodes(c, r.u.ffree);
   }
-  if (f == fld_ipcent()) {
+  if f == fld_ipcent() {
     return percent(r.u.files - r.u.ffree, r.u.ffree);
   }
-  if (f == fld_size()) {
+  if f == fld_size() {
     return show_blocks(c, r.u.blocks, r.u.bsize);
   }
-  if (f == fld_used()) {
+  if f == fld_used() {
     return show_blocks(c, r.u.blocks - r.u.bfree, r.u.bsize);
   }
-  if (f == fld_avail()) {
+  if f == fld_avail() {
     return show_blocks(c, r.u.bavail, r.u.bsize);
   }
   return percent(r.u.blocks - r.u.bfree, r.u.bavail);
@@ -419,7 +419,7 @@ function cell_of(c: Conf, r: Row, f: i32): string {
 function spaces(n: i32): string {
   let bs: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     bs = bs.append(32 as u8);
     i += 1;
   }
@@ -433,8 +433,8 @@ function grand_total(rows: Row[]): Row {
   let files = 0 as u64;
   let ffree = 0 as u64;
   let i = 0;
-  while (i < rows.len()) {
-    if (rows[i].u.ok) {
+  while i < rows.len() {
+    if rows[i].u.ok {
       blk = blk + rows[i].u.blocks * rows[i].u.bsize;
       free = free + rows[i].u.bfree * rows[i].u.bsize;
       avail = avail + rows[i].u.bavail * rows[i].u.bsize;
@@ -452,25 +452,25 @@ function print_table(c: Conf, rows: Row[]): () {
   let cells: string[] = [];
   let widths: i32[] = [];
   let fi = 0;
-  while (fi < c.fields.len()) {
+  while fi < c.fields.len() {
     let h = header_of(c, c.fields[fi]);
     cells = cells.append(h);
     let w = field_min(c.fields[fi]);
     let columns = blocks.size_columns(c.size_locale, h);
-    if (columns > w) {
+    if columns > w {
       w = columns;
     }
     widths = widths.append(w);
     fi += 1;
   }
   let ri = 0;
-  while (ri < rows.len()) {
+  while ri < rows.len() {
     fi = 0;
-    while (fi < c.fields.len()) {
+    while fi < c.fields.len() {
       let v = cell_of(c, rows[ri], c.fields[fi]);
       cells = cells.append(v);
-      let columns = if (field_left(c.fields[fi])) { v.len() } else { blocks.size_columns(c.size_locale, v) };
-      if (columns > widths[fi]) {
+      let columns = if field_left(c.fields[fi]) { v.len() } else { blocks.size_columns(c.size_locale, v) };
+      if columns > widths[fi] {
         widths = widths.with(fi, columns);
       }
       fi += 1;
@@ -480,19 +480,19 @@ function print_table(c: Conf, rows: Row[]): () {
 
   let line = 0;
   let n = rows.len() + 1;
-  while (line < n) {
+  while line < n {
     let text = "";
     fi = 0;
-    while (fi < c.fields.len()) {
+    while fi < c.fields.len() {
       let cell = cells[line * c.fields.len() + fi];
-      let columns = if (field_left(c.fields[fi])) { cell.len() } else { blocks.size_columns(c.size_locale, cell) };
+      let columns = if field_left(c.fields[fi]) { cell.len() } else { blocks.size_columns(c.size_locale, cell) };
       let pad = widths[fi] - columns;
-      if (fi > 0) {
+      if fi > 0 {
         text += " ";
       }
-      if (field_left(c.fields[fi])) {
+      if field_left(c.fields[fi]) {
         text += cell;
-        if (fi + 1 < c.fields.len()) {
+        if fi + 1 < c.fields.len() {
           text += spaces(pad);
         }
       } else {
@@ -508,8 +508,8 @@ function print_table(c: Conf, rows: Row[]): () {
 
 function has_field(fields: i32[], f: i32): bool {
   let i = 0;
-  while (i < fields.len()) {
-    if (fields[i] == f) {
+  while i < fields.len() {
+    if fields[i] == f {
       return true;
     }
     i += 1;
@@ -519,8 +519,8 @@ function has_field(fields: i32[], f: i32): bool {
 
 function type_listed(names: string[], kind: string): bool {
   let i = 0;
-  while (i < names.len()) {
-    if (names[i] == kind) {
+  while i < names.len() {
+    if names[i] == kind {
       return true;
     }
     i += 1;
@@ -529,13 +529,13 @@ function type_listed(names: string[], kind: string): bool {
 }
 
 function selected(c: Conf, m: MountEntry): bool {
-  if (c.local && remote_mount(m)) {
+  if c.local && remote_mount(m) {
     return false;
   }
-  if (c.include.len() > 0 && !type_listed(c.include, m.fstype)) {
+  if c.include.len() > 0 && !type_listed(c.include, m.fstype) {
     return false;
   }
-  if (type_listed(c.exclude, m.fstype)) {
+  if type_listed(c.exclude, m.fstype) {
     return false;
   }
   return true;
@@ -566,23 +566,23 @@ function list_all(c: Conf): Row[] {
   let seen_row: i32[] = [];
 
   let i = 0;
-  while (i < mounts.len()) {
+  while i < mounts.len() {
     let m = mounts[i];
-    if (!c.all && dummy_type(m.fstype)) {
+    if !c.all && dummy_type(m.fstype) {
       state = state.append(state_dropped());
       i += 1;
       continue;
     }
     let key = 0 as i64;
     let known = false;
-    match (stat(m.target)) {
+    match stat(m.target) {
       Ok(st) => {
         key = st.dev;
         known = true;
       },
       Err(_) => {}
     }
-    if (!known) {
+    if !known {
       state = state.append(state_alias());
       i += 1;
       continue;
@@ -590,22 +590,22 @@ function list_all(c: Conf): Row[] {
     let live = m.dev == key;
     let found = -1;
     let j = 0;
-    while (j < seen_key.len()) {
-      if (seen_key[j] == key) {
+    while j < seen_key.len() {
+      if seen_key[j] == key {
         found = j;
         break;
       }
       j += 1;
     }
-    if (found < 0) {
+    if found < 0 {
       seen_key = seen_key.append(key);
       seen_name = seen_name.append(m.source);
       seen_live = seen_live.append(live);
       seen_row = seen_row.append(i);
       state = state.append(state_kept());
-    } else if (seen_name[found] == m.source) {
+    } else if seen_name[found] == m.source {
       state = state.append(state_duplicate());
-    } else if (live && !seen_live[found]) {
+    } else if live && !seen_live[found] {
       state = state.with(seen_row[found], state_alias());
       seen_name = seen_name.with(found, m.source);
       seen_live = seen_live.with(found, live);
@@ -619,29 +619,29 @@ function list_all(c: Conf): Row[] {
 
   let rows: Row[] = [];
   i = 0;
-  while (i < mounts.len()) {
+  while i < mounts.len() {
     let mt = mounts[i];
     let st = state[i];
     i += 1;
-    if (st == state_dropped()) {
+    if st == state_dropped() {
       continue;
     }
-    if (!selected(c, mt)) {
+    if !selected(c, mt) {
       continue;
     }
-    if (!c.all && st != state_kept()) {
+    if !c.all && st != state_kept() {
       continue;
     }
     let u = no_usage();
-    if (st != state_alias()) {
-      match (filesystem.info(mt.target)) {
+    if st != state_alias() {
+      match filesystem.info(mt.target) {
         Ok(fs) => {
           u = usage_of(fs);
         },
         Err(_) => {}
       }
     }
-    if (!c.all && (!u.ok || u.blocks == 0 as u64)) {
+    if !c.all && (!u.ok || u.blocks == 0 as u64) {
       continue;
     }
     rows = rows.append(Row { dev: mt.source, dir: mt.target, kind: mt.fstype, file: "", u: u, total: false });
@@ -650,15 +650,15 @@ function list_all(c: Conf): Row[] {
 }
 
 function under(dir: string, path: string): bool {
-  if (dir == "/") {
+  if dir == "/" {
     return true;
   }
-  if (path.len() < dir.len()) {
+  if path.len() < dir.len() {
     return false;
   }
   let i = 0;
-  while (i < dir.len()) {
-    if (path[i] != dir[i]) {
+  while i < dir.len() {
+    if path[i] != dir[i] {
       return false;
     }
     i += 1;
@@ -668,7 +668,7 @@ function under(dir: string, path: string): bool {
 
 function drop_trailing_slashes(s: string): string {
   let n = s.len();
-  while (n > 1 && s[n - 1] as i32 == 47) {
+  while n > 1 && s[n - 1] as i32 == 47 {
     n -= 1;
   }
   return slice_unchecked(s, 0, n) + "";
@@ -686,7 +686,7 @@ function prefer_operand_mount(mounts: MountEntry[], best: i32, m: MountEntry): b
 }
 
 function mount_has_device(m: MountEntry, devno: i64): bool {
-  match (stat(m.target)) {
+  match stat(m.target) {
     Ok(st) => {
       return st.dev == devno;
     },
@@ -697,10 +697,10 @@ function mount_has_device(m: MountEntry, devno: i64): bool {
 }
 
 function find_mount(mounts: MountEntry[], path: string, is_block: bool, devno: i64): i32 {
-  if (is_block) {
+  if is_block {
     let i = 0;
-    while (i < mounts.len()) {
-      if (mounts[i].source == path) {
+    while i < mounts.len() {
+      if mounts[i].source == path {
         return i;
       }
       i += 1;
@@ -709,26 +709,26 @@ function find_mount(mounts: MountEntry[], path: string, is_block: bool, devno: i
   let best = -1;
   let best_len = -1;
   let j = 0;
-  if (path.len() > 0 && path[0] == b'/') {
-    while (j < mounts.len()) {
+  if path.len() > 0 && path[0] == b'/' {
+    while j < mounts.len() {
       let m = mounts[j];
-      if (m.fstype != "lofs" && prefer_operand_mount(mounts, best, m)
-        && under(m.target, path) && m.target.len() >= best_len) {
+      if m.fstype != "lofs" && prefer_operand_mount(mounts, best, m)
+        && under(m.target, path) && m.target.len() >= best_len {
         best = j;
         best_len = m.target.len();
       }
       j += 1;
     }
   }
-  if (best >= 0 && mount_has_device(mounts[best], devno)) {
+  if best >= 0 && mount_has_device(mounts[best], devno) {
     return best;
   }
   best = -1;
   j = 0;
-  while (j < mounts.len()) {
+  while j < mounts.len() {
     let m = mounts[j];
-    if (m.dev == devno && m.fstype != "lofs" && prefer_operand_mount(mounts, best, m)
-      && mount_has_device(m, devno)) {
+    if m.dev == devno && m.fstype != "lofs" && prefer_operand_mount(mounts, best, m)
+      && mount_has_device(m, devno) {
       best = j;
     }
     j += 1;
@@ -737,7 +737,7 @@ function find_mount(mounts: MountEntry[], path: string, is_block: bool, devno: i
 }
 
 function resolve(name: string): string {
-  match (canon.canonicalize(name, canon.existing(), false)) {
+  match canon.canonicalize(name, canon.existing(), false) {
     Ok(p) => {
       return drop_trailing_slashes(p);
     },
@@ -755,13 +755,13 @@ function list_operands(c: Conf, names: string[]): (Row[], bool) {
   let rows: Row[] = [];
   let failed = false;
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     let name = names[i];
     i += 1;
     let mode = 0 as u32;
     let devno = 0 as i64;
     let have = false;
-    match (stat(name)) {
+    match stat(name) {
       Ok(st) => {
         mode = st.mode;
         devno = st.dev;
@@ -772,26 +772,26 @@ function list_operands(c: Conf, names: string[]): (Row[], bool) {
         failed = true;
       }
     }
-    if (!have) {
+    if !have {
       continue;
     }
     let path = resolve(name);
     let block = is_block_device(mode);
     let idx = find_mount(mounts, path, block, devno);
-    if (idx < 0) {
+    if idx < 0 {
       continue;
     }
     let m = mounts[idx];
-    if (!selected(c, m)) {
+    if !selected(c, m) {
       continue;
     }
     let probe = name;
-    if (block && m.source == path) {
+    if block && m.source == path {
       probe = m.target;
     }
     let u = no_usage();
     let bad = false;
-    match (filesystem.info(probe)) {
+    match filesystem.info(probe) {
       Ok(fs) => {
         u = usage_of(fs);
       },
@@ -801,7 +801,7 @@ function list_operands(c: Conf, names: string[]): (Row[], bool) {
         bad = true;
       }
     }
-    if (bad) {
+    if bad {
       continue;
     }
     rows = rows.append(Row { dev: m.source, dir: m.target, kind: m.fstype, file: name, u: u, total: false });
@@ -814,22 +814,22 @@ function parse_fields(have: i32[], spec: string): i32[] {
   let out = have;
   let start = 0;
   let i = 0;
-  while (i <= spec.len()) {
-    if (i == spec.len() || spec[i] as i32 == 44) {
+  while i <= spec.len() {
+    if i == spec.len() || spec[i] as i32 == 44 {
       let word = slice_unchecked(spec, start, i) + "";
       let f = -1;
       let j = 0;
-      while (j < names.len()) {
-        if (names[j] == word) {
+      while j < names.len() {
+        if names[j] == word {
           f = j;
           break;
         }
         j += 1;
       }
-      if (f < 0) {
+      if f < 0 {
         gnu.die_usage("option --output: field " + gnu.quote(word) + " unknown", 1);
       }
-      if (has_field(out, f)) {
+      if has_field(out, f) {
         gnu.die_usage("option --output: field " + gnu.quote(word) + " used more than once", 1);
       }
       out = out.append(f);
@@ -842,10 +842,10 @@ function parse_fields(have: i32[], spec: string): i32[] {
 
 function default_fields(c: Conf): i32[] {
   let out: i32[] = [fld_source()];
-  if (c.print_type) {
+  if c.print_type {
     out = out.append(fld_fstype());
   }
-  if (c.inodes) {
+  if c.inodes {
     out = out.append(fld_itotal());
     out = out.append(fld_iused());
     out = out.append(fld_iavail());
@@ -880,51 +880,51 @@ pub function main(): i32 {
   let exclude: string[] = [];
 
   let g = gnu.getopt_new(argv, opts, "df", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
     let done = false;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_all()) {
+        if m.id == opt_all() {
           all = true;
-        } else if (m.id == opt_block_size()) {
+        } else if m.id == opt_block_size() {
           let n = blocks.parse_num(m.value, false, true, false);
-          if (n.status != blocks.size_ok()) {
+          if n.status != blocks.size_ok() {
             blocks.die_size(n.status, blocks.option_name(m, "--block-size", "-B"), m.value);
           }
           unit = blocks.unit_from(n);
-        } else if (m.id == opt_human()) {
+        } else if m.id == opt_human() {
           unit = blocks.human_unit(1024 as u64);
-        } else if (m.id == opt_si()) {
+        } else if m.id == opt_si() {
           unit = blocks.human_unit(1000 as u64);
-        } else if (m.id == opt_kilo()) {
+        } else if m.id == opt_kilo() {
           unit = blocks.plain_unit(1024 as u64);
-        } else if (m.id == opt_inodes()) {
+        } else if m.id == opt_inodes() {
           inodes = true;
-        } else if (m.id == opt_local()) {
+        } else if m.id == opt_local() {
           local = true;
-        } else if (m.id == opt_portability()) {
+        } else if m.id == opt_portability() {
           posix = true;
-        } else if (m.id == opt_print_type()) {
+        } else if m.id == opt_print_type() {
           print_type = true;
-        } else if (m.id == opt_total()) {
+        } else if m.id == opt_total() {
           total = true;
-        } else if (m.id == opt_type()) {
+        } else if m.id == opt_type() {
           include = include.append(m.value);
-        } else if (m.id == opt_exclude_type()) {
+        } else if m.id == opt_exclude_type() {
           exclude = exclude.append(m.value);
-        } else if (m.id == opt_output()) {
+        } else if m.id == opt_output() {
           output = true;
-          if (m.has_value) {
+          if m.has_value {
             fields = parse_fields(fields, m.value);
           }
         }
-        if (output && (inodes || posix || print_type)) {
+        if output && (inodes || posix || print_type) {
           let which = "-T";
-          if (inodes) {
+          if inodes {
             which = "-i";
-          } else if (posix) {
+          } else if posix {
             which = "-P";
           }
           gnu.die_usage("options " + which + " and --output are mutually exclusive", 1);
@@ -934,43 +934,43 @@ pub function main(): i32 {
         done = true;
       }
     }
-    if (done) {
+    if done {
       break;
     }
   }
 
   let i = 0;
-  while (i < include.len()) {
-    if (type_listed(exclude, include[i])) {
+  while i < include.len() {
+    if type_listed(exclude, include[i]) {
       gnu.error("file system type " + gnu.quote(include[i]) + " both selected and excluded");
       exit(1);
     }
     i += 1;
   }
 
-  if (!unit.chosen) {
-    if (posix) {
+  if !unit.chosen {
+    if posix {
       unit = blocks.posix_default();
     } else {
       unit = blocks.env_unit(["DF_BLOCK_SIZE", "BLOCK_SIZE", "BLOCKSIZE"]);
     }
   }
   let label = block_label(unit.block_size, unit.base, unit.with_b, unit.show_suffix);
-  let l = if (unit.grouping || unit.human != 0u64 || label.contains(".")) { blocks.size_locale(unit.grouping) } else { blocks.plain_size_locale() };
-  if (l.numeric.point != ".") {
+  let l = if unit.grouping || unit.human != 0u64 || label.contains(".") { blocks.size_locale(unit.grouping) } else { blocks.plain_size_locale() };
+  if l.numeric.point != "." {
     label = label.replace(".", l.numeric.point);
   }
   label = locale.grouped(label, l.numeric).0;
   let suffix = "";
   let isuffix = "";
-  if (unit.show_suffix) {
+  if unit.show_suffix {
     suffix = blocks.unit_text(unit.block_size, unit.base, unit.with_b);
     isuffix = blocks.unit_text(1 as u64, unit.base, unit.with_b);
   }
 
   let c = Conf { block_size: unit.block_size, suffix: suffix, isuffix: isuffix, human: unit.human, size_locale: l, label: label, inodes: inodes, posix: posix, print_type: print_type, all: all, local: local, total: total, output: output, fields: [], include: include, exclude: exclude };
-  if (output) {
-    if (fields.len() == 0) {
+  if output {
+    if fields.len() == 0 {
       fields = all_fields();
     }
     c = Conf { ...c, fields: fields };
@@ -981,7 +981,7 @@ pub function main(): i32 {
   let operands = g.operands();
   let rows: Row[] = [];
   let failed = false;
-  if (operands.len() > 0) {
+  if operands.len() > 0 {
     let got: (Row[], bool) = list_operands(c, operands);
     rows = got.0;
     failed = got.1;
@@ -989,17 +989,17 @@ pub function main(): i32 {
     rows = list_all(c);
   }
 
-  if (rows.len() == 0) {
-    if (!failed) {
+  if rows.len() == 0 {
+    if !failed {
       gnu.error("no file systems processed");
     }
     return 1;
   }
-  if (total) {
+  if total {
     rows = rows.append(grand_total(rows));
   }
   print_table(c, rows);
-  if (failed) {
+  if failed {
     return 1;
   }
   return 0;

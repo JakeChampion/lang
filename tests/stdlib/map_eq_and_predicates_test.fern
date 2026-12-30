@@ -19,12 +19,12 @@ function test_map_i32_eq_length_mismatch(): test.TestOutcome {
   let b: Map[i32, i32] = map_new(4);
   b = b.insert(1, 10);
   b = b.insert(2, 20);
-  match (test.assert_eq_map(a, b)) {
+  match test.assert_eq_map(a, b) {
     Pass => {
       return test.fail("expected length-mismatch");
     },
     Fail(msg) => {
-      if (!msg.contains("length differs")) {
+      if !msg.contains("length differs") {
         return test.fail("expected 'length differs': " + msg);
       }
       return test.pass();
@@ -39,12 +39,12 @@ function test_map_i32_eq_value_mismatch(): test.TestOutcome {
   let b: Map[i32, i32] = map_new(4);
   b = b.insert(1, 10);
   b = b.insert(2, 99);
-  match (test.assert_eq_map(a, b)) {
+  match test.assert_eq_map(a, b) {
     Pass => {
       return test.fail("expected value-mismatch");
     },
     Fail(msg) => {
-      if (!msg.contains("at key 2")) {
+      if !msg.contains("at key 2") {
         return test.fail("expected 'at key 2': " + msg);
       }
       return test.pass();
@@ -57,12 +57,12 @@ function test_map_i32_eq_disjoint_keys_same_len(): test.TestOutcome {
   a = a.insert(1, 10);
   let b: Map[i32, i32] = map_new(4);
   b = b.insert(2, 10);
-  match (test.assert_eq_map(a, b)) {
+  match test.assert_eq_map(a, b) {
     Pass => {
       return test.fail("disjoint same-length should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("missing from expected")) {
+      if !msg.contains("missing from expected") {
         return test.fail("expected 'missing from expected': " + msg);
       }
       return test.pass();
@@ -91,7 +91,7 @@ function test_map_string_eq_value_mismatch(): test.TestOutcome {
   a = a.insert("k", "alpha");
   let b: Map[string, string] = map_new(4);
   b = b.insert("k", "beta");
-  match (test.assert_eq_map(a, b)) {
+  match test.assert_eq_map(a, b) {
     Pass => {
       return test.fail("expected value-mismatch");
     },
@@ -121,12 +121,12 @@ function test_assert_all_i32_inline_lambda(): test.TestOutcome {
 }
 
 function test_assert_all_i32_fails_with_index(): test.TestOutcome {
-  match (test.assert_all([2, 4, 5, 8], is_even)) {
+  match test.assert_all([2, 4, 5, 8], is_even) {
     Pass => {
       return test.fail("expected predicate fail");
     },
     Fail(msg) => {
-      if (msg != "assert_all: predicate failed at index 2: value \"5\"") {
+      if msg != "assert_all: predicate failed at index 2: value \"5\"" {
         return test.fail("unexpected predicate diagnostic: " + msg);
       }
       return test.pass();
@@ -144,12 +144,12 @@ function test_assert_any_i32_pass(): test.TestOutcome {
 }
 
 function test_assert_any_i32_fail(): test.TestOutcome {
-  match (test.assert_any([1, 3, 5, 7], is_even)) {
+  match test.assert_any([1, 3, 5, 7], is_even) {
     Pass => {
       return test.fail("expected no-match fail");
     },
     Fail(msg) => {
-      if (!msg.contains("no element")) {
+      if !msg.contains("no element") {
         return test.fail("expected 'no element': " + msg);
       }
       return test.pass();
@@ -159,7 +159,7 @@ function test_assert_any_i32_fail(): test.TestOutcome {
 
 function test_assert_any_i32_empty_fails(): test.TestOutcome {
   let empty: i32[] = [];
-  match (test.assert_any(empty, is_positive)) {
+  match test.assert_any(empty, is_positive) {
     Pass => {
       return test.fail("∃ over empty must fail");
     },

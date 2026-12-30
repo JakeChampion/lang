@@ -40,31 +40,31 @@ pub function (s: Spec) is_none(): bool {
 // style first.
 pub function (s: Spec) escape(): string {
   let out = "\x1b[0m";
-  if (s.bold) {
+  if s.bold {
     out += "\x1b[1m";
   }
-  if (s.underline) {
+  if s.underline {
     out += "\x1b[4m";
   }
-  if (s.fg >= 0) {
+  if s.fg >= 0 {
     out += color_escape(s.fg, true, s.intense);
   }
-  if (s.bg >= 0) {
+  if s.bg >= 0 {
     out += color_escape(s.bg, false, s.intense);
   }
   return out;
 }
 
 function color_escape(c: i32, fg: bool, intense: bool): string {
-  let base = if (fg) { "\x1b[3" } else { "\x1b[4" };
-  if (c < 8 && !intense) {
+  let base = if fg { "\x1b[3" } else { "\x1b[4" };
+  if c < 8 && !intense {
     return base + c.to_string() + "m";
   }
-  let wide = if (fg) { "\x1b[38;" } else { "\x1b[48;" };
-  if (c < 8) {
+  let wide = if fg { "\x1b[38;" } else { "\x1b[48;" };
+  if c < 8 {
     return wide + "5;" + (c + 8).to_string() + "m";
   }
-  if (c < RGB) {
+  if c < RGB {
     return wide + "5;" + (c - 256).to_string() + "m";
   }
   let v = c - RGB;
@@ -75,21 +75,21 @@ function color_escape(c: i32, fg: bool, intense: bool): string {
 // that is not valid.
 pub function apply(c: Colors, text: string): Result[Colors, string] {
   let pieces = text.split(":");
-  if (pieces.len() <= 1 || pieces.len() > 3) {
+  if pieces.len() <= 1 || pieces.len() > 3 {
     return Err(bad_format(text));
   }
   let kind = pieces[0].to_ascii_lower();
-  if (index_of(["path", "line", "column", "match"], kind) < 0) {
+  if index_of(["path", "line", "column", "match"], kind) < 0 {
     return Err(f"unrecognized output type '{pieces[0]}'. Choose from: path, line, column, match.");
   }
   let what = pieces[1].to_ascii_lower();
-  if (what == "none") {
+  if what == "none" {
     return Ok(with_spec(c, kind, plain()));
   }
-  if (index_of(["fg", "bg", "style"], what) < 0) {
+  if index_of(["fg", "bg", "style"], what) < 0 {
     return Err(f"unrecognized spec type '{pieces[1]}'. Choose from: fg, bg, style, none.");
   }
-  if (pieces.len() < 3) {
+  if pieces.len() < 3 {
     return Err(bad_format(text));
   }
   return Ok(with_spec(c, kind, valued(spec_of(c, kind), what, pieces[2])?));
@@ -97,7 +97,7 @@ pub function apply(c: Colors, text: string): Result[Colors, string] {
 
 function index_of(names: string[], name: string): i32 {
   for i in 0..names.len() {
-    if (names[i] == name) {
+    if names[i] == name {
       return i;
     }
   }
@@ -106,11 +106,11 @@ function index_of(names: string[], name: string): i32 {
 
 // The spec with the value of a spec of the type fg, bg or style.
 function valued(old: Spec, what: string, value: string): Result[Spec, string] {
-  if (what == "style") {
+  if what == "style" {
     return styled(old, value);
   }
   let color = parse_color(value)?;
-  return Ok(if (what == "fg") { Spec { ...old, fg: color } } else { Spec { ...old, bg: color } });
+  return Ok(if what == "fg" { Spec { ...old, fg: color } } else { Spec { ...old, bg: color } });
 }
 
 function bad_format(text: string): string {
@@ -118,7 +118,7 @@ function bad_format(text: string): string {
 }
 
 function spec_of(c: Colors, kind: string): Spec {
-  return match (kind) {
+  return match kind {
     "path" => c.path,
     "line" => c.line,
     "column" => c.column,
@@ -127,7 +127,7 @@ function spec_of(c: Colors, kind: string): Spec {
 }
 
 function with_spec(c: Colors, kind: string, s: Spec): Colors {
-  return match (kind) {
+  return match kind {
     "path" => Colors { ...c, path: s },
     "line" => Colors { ...c, line: s },
     "column" => Colors { ...c, column: s },
@@ -136,7 +136,7 @@ function with_spec(c: Colors, kind: string, s: Spec): Colors {
 }
 
 function styled(s: Spec, value: string): Result[Spec, string] {
-  return match (value.to_ascii_lower()) {
+  return match value.to_ascii_lower() {
     "bold" => Ok(Spec { ...s, bold: true }),
     "nobold" => Ok(Spec { ...s, bold: false }),
     "intense" => Ok(Spec { ...s, intense: true }),
@@ -152,30 +152,30 @@ function styled(s: Spec, value: string): Result[Spec, string] {
 function parse_color(text: string): Result[i32, string] {
   let lower = text.to_lower();
   for i in 0..NAMES.len() {
-    if (NAMES[i] == lower) {
+    if NAMES[i] == lower {
       return Ok(i);
     }
   }
   let codes = text.split(",");
   let name_error = f"unrecognized color name '{text}'. Choose from: black, blue, green, red, cyan, magenta, yellow, white";
   let rgb_error = f"unrecognized RGB color triple, should be '[0-255],[0-255],[0-255]' (or a hex triple), but is '{text}'";
-  if (codes.len() == 1) {
+  if codes.len() == 1 {
     let n = color_number(text);
-    if (n >= 0) {
+    if n >= 0 {
       return Ok(256 + n);
     }
-    if (all_hex(text)) {
+    if all_hex(text) {
       return Err(f"unrecognized ansi256 color number, should be '[0-255]' (or a hex number), but is '{text}'");
     }
     return Err(name_error);
   }
-  if (codes.len() != 3) {
-    return Err(if (__memchr(text, 44, 0) >= 0) { rgb_error } else { name_error });
+  if codes.len() != 3 {
+    return Err(if __memchr(text, 44, 0) >= 0 { rgb_error } else { name_error });
   }
   let v = RGB;
   for k in 0..3 {
     let n = color_number(codes[k]);
-    if (n < 0) {
+    if n < 0 {
       return Err(rgb_error);
     }
     v += n << 16 - 8 * k;
@@ -186,21 +186,21 @@ function parse_color(text: string): Result[i32, string] {
 // The value of a number from 0 to 255, or -1. A `+` may come first.
 function color_number(text: string): i32 {
   let hex = text.starts_with("0x");
-  let at = if (hex) { 2 } else { 0 };
-  if (at < text.len() && text[at] == b'+') {
+  let at = if hex { 2 } else { 0 };
+  if at < text.len() && text[at] == b'+' {
     at += 1;
   }
-  if (at >= text.len()) {
+  if at >= text.len() {
     return -1;
   }
   let v = 0;
   for i in at..text.len() {
     let d = digit(text[i], hex);
-    if (d < 0) {
+    if d < 0 {
       return -1;
     }
-    v = v * (if (hex) { 16 } else { 10 }) + d;
-    if (v > 255) {
+    v = v * (if hex { 16 } else { 10 }) + d;
+    if v > 255 {
       return -1;
     }
   }
@@ -208,11 +208,11 @@ function color_number(text: string): i32 {
 }
 
 function digit(c: u8, hex: bool): i32 {
-  if (c >= b'0' && c <= b'9') {
+  if c >= b'0' && c <= b'9' {
     return c as i32 - 48;
   }
   let l = c | 32u8;
-  if (hex && l >= b'a' && l <= b'f') {
+  if hex && l >= b'a' && l <= b'f' {
     return l as i32 - 87;
   }
   return -1;
@@ -220,7 +220,7 @@ function digit(c: u8, hex: bool): i32 {
 
 function all_hex(text: string): bool {
   for i in 0..text.len() {
-    if (digit(text[i], true) < 0) {
+    if digit(text[i], true) < 0 {
       return false;
     }
   }

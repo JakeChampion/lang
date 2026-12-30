@@ -13,19 +13,19 @@ function never(): bool {
 function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
-    if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
+    if !ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240) {
       symbols = symbols.append(value as u8);
     }
   }
   let counts: u8[] = [];
   for i in 0..16 {
-    counts = counts.append(if (i == 7) { symbols.len() as u8 } else { 0 });
+    counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
   return header.HuffmanTable { counts: counts, symbols: symbols };
 }
 
 function name(error: plane.PrepareError): string {
-  return match (error) {
+  return match error {
     plane.Block(blocks.Layout) => "Layout", plane.Block(blocks.Storage) => "Storage",
     plane.Quantization(_) => "Quantizer", plane.Limit => "Limit", plane.Cancelled => "Cancelled",
     _ => "Unexpected",
@@ -36,7 +36,7 @@ function emit(path: string): i32 {
   let Ok(data) = read_file_bytes(path) else {
     return 2;
   };
-  if (data.len() < 20 || data[16] > 1) {
+  if data.len() < 20 || data[16] > 1 {
     return 3;
   }
   let fields: i32[] = [];
@@ -47,7 +47,7 @@ function emit(path: string): i32 {
     fields = fields.append(value as i32);
   }
   let size = data[18] as i32 * 256 + data[19] as i32;
-  if (size > data.len() - 20) {
+  if size > data.len() - 20 {
     return 3;
   }
   let layout = blocks.PlaneLayout { width: fields[0], height: fields[1], stride: fields[2] };
@@ -55,7 +55,7 @@ function emit(path: string): i32 {
   for value in data[20:20 + size] {
     q = q.append(value);
   }
-  let edge = if (data[16] == 0) { blocks.Replicate } else { blocks.Constant(data[17]) };
+  let edge = if data[16] == 0 { blocks.Replicate } else { blocks.Constant(data[17]) };
   let tables = frame_writer.Tables { quantization: q, dc: table(false), ac: table(true) };
   let config = plane_writer.Options { restart_interval: 2, max_blocks: fields[3], max_output_bytes: 1048576 };
   let direct = plane_writer.encode(data[20 + size:], layout, edge, tables, config, never);
@@ -69,9 +69,9 @@ function emit(path: string): i32 {
       return Ok(state);
     },
   );
-  match (folded) {
+  match folded {
     Err(plane.Prepare(e)) => {
-      if (!match (direct) { Err(plane_writer.PlanePrepare(other)) => e == other, _ => false }) {
+      if !match direct { Err(plane_writer.PlanePrepare(other)) => e == other, _ => false } {
         return 6;
       }
       print(path + " error " + name(e));
@@ -87,11 +87,11 @@ function emit(path: string): i32 {
       let Ok(encoded) = direct else {
         return 6;
       };
-      if (encoded.len() != wanted.len()) {
+      if encoded.len() != wanted.len() {
         return 6;
       }
       for i in 0..encoded.len() {
-        if (encoded[i] != wanted[i]) {
+        if encoded[i] != wanted[i] {
           return 6;
         }
       }
@@ -107,12 +107,12 @@ function emit(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

@@ -27,16 +27,16 @@ pub function merge(f0: ssasem.Func): Merged {
   let same = Same { of: lent.of, merged: lent.merged, index: index_keys(f, lent.of.len()) };
   let across = scalar_reads(f.graph, f.values, same);
   let before: i32 = -1;
-  while (same.merged != before) {
+  while same.merged != before {
     before = same.merged;
     for b in f.graph.blocks {
       same = merge_block(b, f.values, same);
     }
-    if (across.reads.len() > 1) {
+    if across.reads.len() > 1 {
       same = merge_dominated(across, f.values, same);
     }
   }
-  if (same.merged == 0) {
+  if same.merged == 0 {
     return Merged { f: f, merged: 0 };
   }
   return Merged { f: replaced(f, same.of), merged: same.merged };
@@ -53,7 +53,7 @@ function lent_reads(f: ssasem.Func): Lent {
   let owner = util.minus_ones(f.values.len());
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.array_lend() && ins.result >= 0 && ins.result < owner.len()) {
+      if ins.kind_tag == ssasem.array_lend() && ins.result >= 0 && ins.result < owner.len() {
         owner = owner.with(ins.result, ins.args[0]);
       }
     }
@@ -63,7 +63,7 @@ function lent_reads(f: ssasem.Func): Lent {
   let values = f.values;
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (lent_length(f, ins, owner) && len_of[ins.args[0]] < 0) {
+      if lent_length(f, ins, owner) && len_of[ins.args[0]] < 0 {
         len_of = len_of.with(ins.args[0], values.len());
         lens = lens.append(ssa.SInst { ...ins, result: values.len(), args: [owner[ins.args[0]]] });
         values = values.append(f.values[ins.result]);
@@ -76,18 +76,18 @@ function lent_reads(f: ssasem.Func): Lent {
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if (lent_length(f, ins, owner)) {
+      if lent_length(f, ins, owner) {
         of = of.with(ins.result, len_of[ins.args[0]]);
         insts = insts.append(ins);
-      } else if (lent_read(f, ins) && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0) {
+      } else if lent_read(f, ins) && ins.args[0] < owner.len() && owner[ins.args[0]] >= 0 {
         insts = insts.append(ssa.SInst { ...ins, args: ins.args.with(0, owner[ins.args[0]]) });
-      } else if (lent_word(f, ins, owner)) {
+      } else if lent_word(f, ins, owner) {
         let w = owned_word(insts, values, ins, owner[ins.args[0]]);
         insts = w.insts;
         values = w.values;
       } else {
         insts = insts.append(ins);
-        if (ins.kind_tag == ssasem.array_lend() && ins.result >= 0 && ins.result < len_of.len() && len_of[ins.result] >= 0) {
+        if ins.kind_tag == ssasem.array_lend() && ins.result >= 0 && ins.result < len_of.len() && len_of[ins.result] >= 0 {
           insts = insts.append(lens[len_of[ins.result] - f.values.len()]);
         }
         continue;
@@ -96,10 +96,10 @@ function lent_reads(f: ssasem.Func): Lent {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
-  while (of.len() < values.len()) {
+  while of.len() < values.len() {
     of = of.append(of.len());
   }
-  if (n == 0) {
+  if n == 0 {
     return Lent { f: f, of: of, merged: 0 };
   }
   return Lent { f: ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }, of: of, merged: n };
@@ -114,7 +114,7 @@ function lent_word(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): bool {
 
 function has_call(f: ssasem.Func, name: string): bool {
   for c in f.calls.list {
-    if (c.name == name) {
+    if c.name == name {
       return true;
     }
   }
@@ -140,12 +140,12 @@ function lent_length(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): bool {
 }
 
 function lent_read(f: ssasem.Func, ins: ssa.SInst): bool {
-  if (ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0) {
+  if ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0 {
     return false;
   }
   let t = f.values[ins.result];
   let number = ssasem.is_scalar(t) || ssasem.is_usize(t);
-  if (ins.kind_tag == ssasem.array_get()) {
+  if ins.kind_tag == ssasem.array_get() {
     return ins.args.len() == 2 && (number || typeinfo.is_lanes(t));
   }
   return number && ins.kind_tag == ssasem.length() && ins.args.len() == 1;
@@ -166,17 +166,17 @@ function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[], same: Same): Across
   let spread = false;
   for bi in 0..g.blocks.len() {
     for ins in g.blocks[bi].insts {
-      if (read(ins.kind_tag) && ins.result >= 0 && ins.result < values.len() && !ssasem.reference(values[ins.result])) {
+      if read(ins.kind_tag) && ins.result >= 0 && ins.result < values.len() && !ssasem.reference(values[ins.result]) {
         reads = reads.append(ins);
         at = at.append(bi);
-        if (first < 0) {
+        if first < 0 {
           first = bi;
         }
         spread = spread || bi != first;
       }
     }
   }
-  if (!spread) {
+  if !spread {
     return Across { reads: [], at: [], slots: Slots { head: [], next: [], steady: [] }, dom: ssadeps.no_dom() };
   }
   return Across { reads: reads, at: at, slots: read_slots(reads, steady_values(g, same)), dom: ssadeps.dominates(g) };
@@ -188,7 +188,7 @@ function steady_values(g: ssa.SFunc, same: Same): i32[] {
   let steady = keyed(identity(same.of.len()), same);
   for b in g.blocks {
     for ins in b.insts {
-      if (read(ins.kind_tag) && ins.result >= 0 && ins.result < steady.len()) {
+      if read(ins.kind_tag) && ins.result >= 0 && ins.result < steady.len() {
         steady = steady.with(ins.result, -1);
       }
     }
@@ -205,7 +205,7 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
       indexed = indexed || ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index();
     }
   }
-  if (!sums || !indexed) {
+  if !sums || !indexed {
     return [];
   }
   let key = identity(n);
@@ -214,19 +214,19 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
   let next: i32[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.result >= 0 && ins.result < n && (ins.kind_tag == ssa.CONST_INT || arithmetic(ins, f.values))) {
-        let u = ssa.SInst { ...ins, args: ins.args.map((a: i32): i32 => if (a >= 0 && a < n) { key[a] } else { a }) };
+      if ins.result >= 0 && ins.result < n && (ins.kind_tag == ssa.CONST_INT || arithmetic(ins, f.values)) {
+        let u = ssa.SInst { ...ins, args: ins.args.map((a: i32): i32 => if a >= 0 && a < n { key[a] } else { a }) };
         let slot = read_hash(u) & head.len() - 1;
         let first = u.result;
         let i = head[slot];
-        while (i >= 0 && first == u.result) {
+        while i >= 0 && first == u.result {
           let c = firsts[i];
-          if (c.kind_tag == u.kind_tag && c.op == u.op && c.imm == u.imm && util.same_i32s(c.args, u.args) && semtypes.equal(f.values[c.result], f.values[u.result])) {
+          if c.kind_tag == u.kind_tag && c.op == u.op && c.imm == u.imm && util.same_i32s(c.args, u.args) && semtypes.equal(f.values[c.result], f.values[u.result]) {
             first = c.result;
           }
           i = next[i];
         }
-        if (first == u.result) {
+        if first == u.result {
           next = next.append(head[slot]);
           head = head.with(slot, firsts.len());
           firsts = firsts.append(u);
@@ -239,7 +239,7 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
   // A constant keeps its own id as the argument of a read.
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < n) {
+      if ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < n {
         key = key.with(ins.result, ins.result);
       }
     }
@@ -248,11 +248,11 @@ function index_keys(f: ssasem.Func, n: i32): i32[] {
 }
 
 function arithmetic(ins: ssa.SInst, values: typeinfo.Type[]): bool {
-  if (ins.kind_tag != ssa.BINARY || ins.result < 0 || ins.result >= values.len() || !ssasem.is_scalar(values[ins.result]) || ssasem.is_bool(values[ins.result])) {
+  if ins.kind_tag != ssa.BINARY || ins.result < 0 || ins.result >= values.len() || !ssasem.is_scalar(values[ins.result]) || ssasem.is_bool(values[ins.result]) {
     return false;
   }
   for a in ins.args {
-    if (a < 0 || a >= values.len() || !ssasem.is_scalar(values[a])) {
+    if a < 0 || a >= values.len() || !ssasem.is_scalar(values[a]) {
       return false;
     }
   }
@@ -264,7 +264,7 @@ function keyed(args: i32[], same: Same): i32[] {
   let out = renamed(args, same.of);
   for i in 0..out.len() {
     let v = out[i];
-    if (v >= 0 && v < same.index.len() && same.index[v] != v) {
+    if v >= 0 && v < same.index.len() && same.index[v] != v {
       out = out.with(i, same.index[v]);
     }
   }
@@ -274,7 +274,7 @@ function keyed(args: i32[], same: Same): i32[] {
 function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Same {
   for k in 0..a.reads.len() {
     let r = a.reads[k];
-    if (same.of[r.result] == r.result) {
+    if same.of[r.result] == r.result {
       if let Some(first) = dominating(a, k, same, values) {
         same = Same { ...same, of: same.of.with(r.result, first), merged: same.merged + 1 };
       }
@@ -286,8 +286,8 @@ function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Sa
 function dominating(a: Across, k: i32, same: Same, values: typeinfo.Type[]): Option[i32] {
   let r = a.reads[k];
   let i = a.slots.first(r);
-  while (i >= 0) {
-    if (a.at[i] != a.at[k] && ssadeps.dom_holds(a.dom, a.at[k], a.at[i]) && same_read(a.reads[i], r, same, values)) {
+  while i >= 0 {
+    if a.at[i] != a.at[k] && ssadeps.dom_holds(a.dom, a.at[k], a.at[i]) && same_read(a.reads[i], r, same, values) {
       return Some(stand_in(same.of, a.reads[i].result));
     }
     i = a.slots.next[i];
@@ -307,7 +307,7 @@ pub function (s: Slots) first(u: ssa.SInst): i32 {
 function steady_hash(u: ssa.SInst, steady: i32[]): i32 {
   let h = slot_hash(u);
   for a in u.args {
-    let v = if (a >= 0 && a < steady.len()) { steady[a] } else { a };
+    let v = if a >= 0 && a < steady.len() { steady[a] } else { a };
     h = (h & 1048575) * 31 + (v & 1048575);
   }
   return h;
@@ -326,7 +326,7 @@ pub function read_slots(reads: ssa.SInst[], own steady: i32[]): Slots {
   let head = util.minus_ones(nb);
   let next = util.minus_ones(reads.len());
   let k = reads.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let b = steady_hash(reads[k], steady) & nb - 1;
     next = next.with(k, head[b]);
     head = head.with(b, k);
@@ -337,7 +337,7 @@ pub function read_slots(reads: ssa.SInst[], own steady: i32[]): Slots {
 
 function buckets(n: i32): i32 {
   let nb = 2;
-  while (nb <= n * 2) {
+  while nb <= n * 2 {
     nb *= 2;
   }
   return nb;
@@ -356,8 +356,8 @@ function merge_block(b: ssa.SBlock, values: typeinfo.Type[], own same: Same): Sa
   let head: i32[] = [];
   let next: i32[] = [];
   for ins in b.insts {
-    if (read(ins.kind_tag) && ins.result >= 0 && ins.result < same.of.len() && same.of[ins.result] == ins.result) {
-      if (head.len() == 0) {
+    if read(ins.kind_tag) && ins.result >= 0 && ins.result < same.of.len() && same.of[ins.result] == ins.result {
+      if head.len() == 0 {
         head = util.minus_ones(buckets(b.insts.len()));
       }
       let u = ssa.SInst { ...ins, args: keyed(ins.args, same) };
@@ -385,7 +385,7 @@ function read_hash(u: ssa.SInst): i32 {
 function rewritten(b: ssa.SBlock, same: i32[]): ssa.SBlock {
   let insts: ssa.SInst[] = [];
   for ins in b.insts {
-    if (ins.result < 0 || ins.result >= same.len() || same[ins.result] == ins.result) {
+    if ins.result < 0 || ins.result >= same.len() || same[ins.result] == ins.result {
       insts = insts.append(renamed_inst(ins, same));
     }
   }
@@ -394,7 +394,7 @@ function rewritten(b: ssa.SBlock, same: i32[]): ssa.SBlock {
 
 function renamed_inst(ins: ssa.SInst, same: i32[]): ssa.SInst {
   let base = ssasem.update_base(ins);
-  if (base >= 0) {
+  if base >= 0 {
     return ssa.SInst { ...ins, args: renamed(ins.args, same), imm: stand_in(same, base) + 1 };
   }
   return ssa.SInst { ...ins, args: renamed(ins.args, same) };
@@ -416,9 +416,9 @@ function read(kind: i32): bool {
 
 function earlier(seen: ssa.SInst[], next: i32[], at: i32, u: ssa.SInst, values: typeinfo.Type[]): Option[i32] {
   let i = at;
-  while (i >= 0) {
+  while i >= 0 {
     let s = seen[i];
-    if (s.kind_tag == u.kind_tag && s.imm == u.imm && s.str == u.str && s.op == u.op && util.same_i32s(s.args, u.args) && semtypes.equal(values[s.result], values[u.result])) {
+    if s.kind_tag == u.kind_tag && s.imm == u.imm && s.str == u.str && s.op == u.op && util.same_i32s(s.args, u.args) && semtypes.equal(values[s.result], values[u.result]) {
       return Some(s.result);
     }
     i = next[i];
@@ -430,7 +430,7 @@ function renamed(args: i32[], same: i32[]): i32[] {
   let out = args;
   for i in 0..args.len() {
     let v = stand_in(same, args[i]);
-    if (v != args[i]) {
+    if v != args[i] {
       out = out.with(i, v);
     }
   }
@@ -438,20 +438,20 @@ function renamed(args: i32[], same: i32[]): i32[] {
 }
 
 pub function stand_in(same: i32[], v: i32): i32 {
-  if (v < 0 || v >= same.len()) {
+  if v < 0 || v >= same.len() {
     return v;
   }
-  while (same[v] != v) {
+  while same[v] != v {
     v = same[v];
   }
   return v;
 }
 
 function renamed_term(t: ssa.STerm, same: i32[]): ssa.STerm {
-  if (t.kind_tag == ssa.BrIfTerm) {
+  if t.kind_tag == ssa.BrIfTerm {
     return ssa.STerm { ...t, cond: stand_in(same, t.cond) };
   }
-  if (t.kind_tag == ssa.RetTerm) {
+  if t.kind_tag == ssa.RetTerm {
     return ssa.STerm { ...t, value: stand_in(same, t.value) };
   }
   return t;

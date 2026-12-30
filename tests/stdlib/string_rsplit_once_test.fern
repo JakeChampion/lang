@@ -2,7 +2,7 @@ import "std/test";
 import "std/string";
 
 function pair_is(o: Option[(string, string)], h: string, t: string): bool {
-  match (o) {
+  match o {
     Some(p) => {
       return p.0 == h && p.1 == t;
     },
@@ -25,7 +25,7 @@ function test_path_segment(): test.TestOutcome {
 }
 
 function test_no_match(): test.TestOutcome {
-  match ("abc".rsplit_once(".")) {
+  match "abc".rsplit_once(".") {
     Some(p) => {
       return test.fail("expected None when sep absent");
     },
@@ -36,7 +36,7 @@ function test_no_match(): test.TestOutcome {
 }
 
 function test_empty_sep(): test.TestOutcome {
-  match ("abc".rsplit_once("")) {
+  match "abc".rsplit_once("") {
     Some(p) => {
       return test.fail("expected None for empty sep");
     },
@@ -59,7 +59,7 @@ function test_multichar_sep(): test.TestOutcome {
 }
 
 function test_differs_from_split_once(): test.TestOutcome {
-  if (!pair_is("a.b.c".split_once("."), "a", "b.c")) {
+  if !pair_is("a.b.c".split_once("."), "a", "b.c") {
     return test.fail("split_once first");
   }
   return test.assert_true(pair_is("a.b.c".rsplit_once("."), "a.b", "c"));

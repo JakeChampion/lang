@@ -89,7 +89,7 @@ pub enum Level { Trace, Debug, Info, Warn, Error }
 ```fern
 <<4 pub function level_name(level: Level): string>>=
 pub function level_name(level: Level): string {
-  return match (level) {
+  return match level {
     Trace => "TRACE",
     Debug => "DEBUG",
     Info => "INFO",
@@ -192,7 +192,7 @@ pub function (e: LogEntry) int(key: string, val: i32): LogEntry {
 
 pub function (e: LogEntry) bool(key: string, val: bool): LogEntry {
   let vs = "false";
-  if (val) {
+  if val {
     vs = "true";
   }
   let t = e.text + " " + key + "=" + vs;
@@ -201,14 +201,14 @@ pub function (e: LogEntry) bool(key: string, val: bool): LogEntry {
 }
 
 pub function (e: LogEntry) render(msg: string): string {
-  if (e.level < e.min_level) {
+  if e.level < e.min_level {
     return "";
   }
   return __line(e, msg) + "\n";
 }
 
 pub function (e: LogEntry) emit(msg: string): () {
-  if (e.level < e.min_level) {
+  if e.level < e.min_level {
     return;
   }
   let sink = e.sink;
@@ -221,7 +221,7 @@ pub function (e: LogEntry) emit(msg: string): () {
 ```fern
 <<10 function __line(e: LogEntry, msg: string): string>>=
 function __line(e: LogEntry, msg: string): string {
-  if (e.is_json) {
+  if e.is_json {
     return "{\"level\":\"" + level_name(e.level) + "\",\"msg\":\"" + json.escape(msg) + "\"" + e.json + "}";
   }
   return "[" + level_name(e.level) + "] " + msg + e.text;

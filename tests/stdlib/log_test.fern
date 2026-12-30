@@ -15,7 +15,7 @@ function test_text_fields(): test.TestOutcome {
 
 function test_threshold_filters_below(): test.TestOutcome {
   let lg = log.new(log.Info);
-  if (lg.debug_().str("k", "v").render("d") != "") {
+  if lg.debug_().str("k", "v").render("d") != "" {
     return test.fail("DEBUG should be filtered at INFO threshold");
   }
   return test.assert_eq(lg.trace_().render("t"), "");
@@ -23,7 +23,7 @@ function test_threshold_filters_below(): test.TestOutcome {
 
 function test_threshold_passes_at_or_above(): test.TestOutcome {
   let lg = log.new(log.Warn);
-  if (lg.warn_().render("w") == "") {
+  if lg.warn_().render("w") == "" {
     return test.fail("WARN should pass at WARN threshold");
   }
   return test.assert_eq(lg.error_().render("e"), "[ERROR] e\n");
@@ -61,16 +61,16 @@ function test_json_escaping_control(): test.TestOutcome {
 }
 
 function test_level_names(): test.TestOutcome {
-  if (log.level_name(log.Trace) != "TRACE") {
+  if log.level_name(log.Trace) != "TRACE" {
     return test.fail("trace name");
   }
-  if (log.level_name(log.Debug) != "DEBUG") {
+  if log.level_name(log.Debug) != "DEBUG" {
     return test.fail("debug name");
   }
-  if (log.level_name(log.Info) != "INFO") {
+  if log.level_name(log.Info) != "INFO" {
     return test.fail("info name");
   }
-  if (log.level_name(log.Warn) != "WARN") {
+  if log.level_name(log.Warn) != "WARN" {
     return test.fail("warn name");
   }
   return test.assert_eq(log.level_name(log.Error), "ERROR");
@@ -95,7 +95,7 @@ function test_sink_keeps_level_and_mode(): test.TestOutcome {
   let lg: log.Logger = log.new(log.Warn).to((line: string): () => { seen.set(seen.get() + "<" + line + ">"); });
   lg.info_().emit("quiet");
   lg.error_().int("n", 3).emit("loud");
-  if (lg.error_().int("n", 3).render("loud") != "[ERROR] loud n=3\n") {
+  if lg.error_().int("n", 3).render("loud") != "[ERROR] loud n=3\n" {
     return test.fail("render keeps its newline");
   }
   return test.assert_eq(seen.get(), "<[ERROR] loud n=3>");

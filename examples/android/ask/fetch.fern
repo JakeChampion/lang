@@ -65,7 +65,7 @@ const SPARE: i64 = 200000000i64;
 // needs its size two times.
 pub function room_note(free: i64, size: i64): string {
   let need = 2i64 * size + SPARE;
-  if (free < 0i64 || free >= need) {
+  if free < 0i64 || free >= need {
     return "";
   }
   return "The model needs " + tenths_of_gb(need) + " GB of free storage, and the phone has " + tenths_of_gb(free) + " GB. Delete some files, then tap the button again.";
@@ -94,7 +94,7 @@ pub struct Item { address: string, name: string }
 // of each download, or the note for the person.
 pub function begin(f: Fetch, shared: string, items: Item[], size: i64, wifi: bool): Result[i64[], string] {
   let short = room_note(free_at(shared), size);
-  if (short != "") {
+  if short != "" {
     return Err(short);
   }
   let ids: i64[] = [];
@@ -102,7 +102,7 @@ pub function begin(f: Fetch, shared: string, items: Item[], size: i64, wifi: boo
   for item in items {
     let gone = remove_file(shared + "/" + item.name);
     let id = start(item.address, item.name, wifi);
-    if (id < 0i64) {
+    if id < 0i64 {
       removed(f, ids);
       return Err(NOTE_NO_DOWNLOAD);
     }
@@ -123,16 +123,16 @@ pub function look(f: Fetch, ids: i64[]): State {
   let left = 0;
   for id in ids {
     let (status, bytes) = state(id);
-    if (status == FETCH_FAILED) {
+    if status == FETCH_FAILED {
       removed(f, ids);
       return Broken;
     }
-    if (status != FETCH_DONE) {
+    if status != FETCH_DONE {
       left += 1;
     }
     came += bytes;
   }
-  return if (left > 0) { Came(came) } else { All };
+  return if left > 0 { Came(came) } else { All };
 }
 
 // The time before the first estimate of the time that remains.
@@ -143,18 +143,18 @@ const STEADY_NS: i64 = 5000000000i64;
 // waits when the phone has no Wi-Fi.
 pub function progress_note(came: i64, total: i64, ns: i64, waits: bool): string {
   let part = NOTE_DOWNLOADING + ": " + (came * 100i64 / total.max(1i64)).to_string() + "% of " + megabytes(total) + " MB";
-  if (came <= 0i64) {
-    return part + (if (waits) { ". The download waits for Wi-Fi." } else { "." });
+  if came <= 0i64 {
+    return part + (if waits { ". The download waits for Wi-Fi." } else { "." });
   }
-  if (ns < STEADY_NS || came >= total) {
+  if ns < STEADY_NS || came >= total {
     return part + ".";
   }
   let seconds = (total - came) * (ns / 1000000i64) / came / 1000i64;
-  if (seconds < 60i64) {
+  if seconds < 60i64 {
     return part + ". Less than 1 minute remains.";
   }
   let minutes = (seconds + 59i64) / 60i64;
-  return part + (if (minutes == 1i64) { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
+  return part + (if minutes == 1i64 { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
 }
 
 // A download that the system has: the name of its model, the monotonic
@@ -164,7 +164,7 @@ pub struct Coming { name: string, since: i64, wifi: bool, ids: i64[] }
 // Keeps the download `c` in the file `file`, so that the app finds it
 // after a new start.
 pub function keep_coming(file: string, c: Coming): bool {
-  if (file == "" || create_dir_all(path.parent(file).unwrap_or(".")).is_err()) {
+  if file == "" || create_dir_all(path.parent(file).unwrap_or(".")).is_err() {
     return false;
   }
   let lines = [c.name, c.since.to_string(), c.wifi.to_string()].concat(c.ids.map((id: i64): string => id.to_string()));
@@ -180,7 +180,7 @@ pub function forget_coming(file: string): () {
 pub function coming(file: string): Coming {
   let none = Coming { name: "", since: 0i64, wifi: true, ids: [] };
   let lines = read_file(file).unwrap_or("").split("\n");
-  if (lines.len() < 4) {
+  if lines.len() < 4 {
     return none;
   }
   let ids: i64[] = [];

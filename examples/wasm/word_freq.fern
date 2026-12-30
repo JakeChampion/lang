@@ -10,10 +10,10 @@ function tokenize(s: string): string[] {
   let n = lower.len();
   let start = 0;
   for i in 0..=n {
-    let b = if (i < n) { lower[i] } else { 0 };
+    let b = if i < n { lower[i] } else { 0 };
     let is_break = i == n || b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
-    if (is_break) {
-      if (i > start) {
+    if is_break {
+      if i > start {
         out = out.append(slice_unchecked(lower, start, i).to_owned());
       }
       start = i + 1;
@@ -25,7 +25,7 @@ function tokenize(s: string): string[] {
 function sort_pairs(keys: string[], counts: i32[]): (string[], i32[]) {
   for i in 1..counts.len() {
     let j = i;
-    while (j > 0 && counts[j] > counts[j - 1]) {
+    while j > 0 && counts[j] > counts[j - 1] {
       let tk = keys[j];
       let tc = counts[j];
       keys = keys.with(j, keys[j - 1]);

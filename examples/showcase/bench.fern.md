@@ -43,7 +43,7 @@ pub function state(): State {
 function admit(state: State): Result[i64, http.HttpError] {
   let now = clock.monotonic_nanos();
   let last = state.last.get();
-  if (last != 0 && now - last < 1500000000) {
+  if last != 0 && now - last < 1500000000 {
     return Err(http.fail(429, "Another benchmark ran a moment ago. Try again in two seconds."));
   }
   state.last.set(now);
@@ -176,7 +176,7 @@ pub function image_bench(state: State, req: HttpRequest): Result[HttpResponse, h
   let target = common.integer(req, "target", 320, 16, 640)?;
   let filter = common.integer(req, "filter", 0, 0, 1)?;
   let tone = common.integer(req, "tone", 0, 0, 1)?;
-  if (target > width) {
+  if target > width {
     return Err(http.fail(400, "The output must not be wider than the image."));
   }
   admit(state)?;
@@ -190,7 +190,7 @@ pub function image_bench(state: State, req: HttpRequest): Result[HttpResponse, h
   let colored = clock.monotonic_nanos();
   let png = imaging.encode(toned, target, out_height);
   let encoded = clock.monotonic_nanos();
-  if (png.len() == 0) {
+  if png.len() == 0 {
     return Err(http.fail(500, "The image pipeline rejected its input."));
   }
   return Ok(http.json_of(ImageResult {

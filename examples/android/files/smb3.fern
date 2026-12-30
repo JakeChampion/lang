@@ -33,10 +33,10 @@ function xored(a: u8[], b: u8[]): u8[] {
 function doubled(b: u8[]): u8[] {
   let out: u8[] = [];
   for i in 0..16 {
-    let low = if (i < 15) { b[i + 1] >> 7 } else { 0u8 };
+    let low = if i < 15 { b[i + 1] >> 7 } else { 0u8 };
     out = out.append((b[i] << 1 | low) & 255u8);
   }
-  if ((b[0] & 128u8) != 0u8) {
+  if (b[0] & 128u8) != 0u8 {
     out = out.with(15, out[15] ^ 135u8);
   }
   return out;
@@ -51,7 +51,7 @@ pub function cmac(key: u8[], msg: u8[]): u8[] {
   let blocks = ((msg.len() + 15) / 16).max(1);
   let whole = msg.len() > 0 && msg.len() % 16 == 0;
   let tail = ntlm.part(msg, (blocks - 1) * 16, msg.len());
-  let last = if (whole) { xored(tail, first) } else { xored(tail.append(128u8).concat(ntlm.zeros(15 - tail.len())), doubled(first)) };
+  let last = if whole { xored(tail, first) } else { xored(tail.append(128u8).concat(ntlm.zeros(15 - tail.len())), doubled(first)) };
   // The CMAC is the last block of the CBC encryption of the message with
   // that last block, from 16 zeros.
   let at = (blocks - 1) * 16;
@@ -95,17 +95,17 @@ pub function contexts(salt: u8[]): u8[] {
 // The first choice of the context `kind` in the reply to a 3.1.1
 // negotiation, or 0. `body` is the reply after its header of 64 bytes.
 function picked(body: u8[], kind: i32): i32 {
-  if (body.len() < 64) {
+  if body.len() < 64 {
     return 0;
   }
   let count = ntlm.get16(body, 6);
   let at = ntlm.get32(body, 60) as i32 - 64;
   for i in 0..count {
-    if (at < 0 || at + 8 > body.len()) {
+    if at < 0 || at + 8 > body.len() {
       return 0;
     }
     let length = ntlm.get16(body, at + 2);
-    if (ntlm.get16(body, at) == kind && at + 12 <= body.len()) {
+    if ntlm.get16(body, at) == kind && at + 12 <= body.len() {
       return ntlm.get16(body, at + 10);
     }
     at += 8 + length;
@@ -123,7 +123,7 @@ pub function cipher_of(body: u8[]): i32 {
 // with AES-CMAC.
 pub function signer_of(body: u8[]): i32 {
   let named = picked(body, 8);
-  return if (named == 0) { AES_CMAC } else { named };
+  return if named == 0 { AES_CMAC } else { named };
 }
 
 // The AES-GMAC that signs `msg`: the tag of AES-GCM over the message with
@@ -132,7 +132,7 @@ pub function gmac(key: u8[], msg: u8[], reply: bool): u8[] {
   let Ok(k) = aes_gcm.key(key) else {
     return [];
   };
-  let nonce = ntlm.part(msg, 24, 32).append(if (reply) { 1u8 } else { 0u8 }).concat(ntlm.zeros(3));
+  let nonce = ntlm.part(msg, 24, 32).append(if reply { 1u8 } else { 0u8 }).concat(ntlm.zeros(3));
   let empty: u8[] = [];
   return k.seal(nonce, empty, msg).unwrap_or([]);
 }
@@ -154,7 +154,7 @@ pub function seal(key: u8[], session: u8[], nonce: u8[], msg: u8[]): Result[u8[]
 // The message in the encrypted message `wire`, or an error when its tag is
 // wrong.
 pub function open(key: u8[], wire: u8[]): Result[u8[], string] {
-  if (wire.len() < 52) {
+  if wire.len() < 52 {
     return Err("The server sent an encrypted reply that is too short.");
   }
   let Ok(k) = aes_gcm.key(key) else {

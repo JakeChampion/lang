@@ -13,7 +13,7 @@ function fnv1a(s: string): i32 {
 function bucket_of(flag_key: string, user_id: string): i32 {
   let h = fnv1a(flag_key + ":" + user_id);
   let b = h % 10000;
-  if (b < 0) {
+  if b < 0 {
     b += 10000;
   }
   return b;
@@ -34,7 +34,7 @@ struct User { id: string, attr_keys: string[], attr_vals: string[] }
 
 function attr_of(u: User, k: string): Option[string] {
   for i in 0..u.attr_keys.len() {
-    if (u.attr_keys[i] == k) {
+    if u.attr_keys[i] == k {
       return Some(u.attr_vals[i]);
     }
   }
@@ -42,7 +42,7 @@ function attr_of(u: User, k: string): Option[string] {
 }
 
 function rule_matches(u: User, r: Rule): bool {
-  match (attr_of(u, r.attr)) {
+  match attr_of(u, r.attr) {
     Some(v) => {
       return v == r.want;
     },
@@ -54,7 +54,7 @@ function rule_matches(u: User, r: Rule): bool {
 
 function has_str(xs: string[], s: string): bool {
   for i in 0..xs.len() {
-    if (xs[i] == s) {
+    if xs[i] == s {
       return true;
     }
   }
@@ -62,21 +62,21 @@ function has_str(xs: string[], s: string): bool {
 }
 
 function evaluate(f: Flag, u: User): string {
-  if (!f.enabled) {
+  if !f.enabled {
     return "off";
   }
-  if (has_str(f.force_off, u.id)) {
+  if has_str(f.force_off, u.id) {
     return "off";
   }
-  if (has_str(f.force_on, u.id)) {
+  if has_str(f.force_on, u.id) {
     return "on";
   }
   for i in 0..f.rules.len() {
-    if (rule_matches(u, f.rules[i])) {
+    if rule_matches(u, f.rules[i]) {
       return f.rules[i].variant;
     }
   }
-  if (bucket_of(f.key, u.id) < f.rollout_bp) {
+  if bucket_of(f.key, u.id) < f.rollout_bp {
     return "on";
   }
   return "off";
@@ -108,7 +108,7 @@ function users(n: i32): User[] {
 function count_on(f: Flag, us: User[]): i32 {
   let n = 0;
   for i in 0..us.len() {
-    if (is_on(f, us[i])) {
+    if is_on(f, us[i]) {
       n += 1;
     }
   }
@@ -122,13 +122,13 @@ function test_raising_a_rollout_only_ever_adds_users(): test.TestOutcome {
     let lo = plain("checkout-v2", steps[s - 1]);
     let hi = plain("checkout-v2", steps[s]);
     for i in 0..us.len() {
-      if (is_on(lo, us[i]) && !is_on(hi, us[i])) {
+      if is_on(lo, us[i]) && !is_on(hi, us[i]) {
         return test.fail(us[i].id + " was in at "
           + steps[s - 1].to_string() + "bp and is out at "
           + steps[s].to_string() + "bp");
       }
     }
-    if (count_on(hi, us) < count_on(lo, us)) {
+    if count_on(hi, us) < count_on(lo, us) {
       return test.fail("the cohort shrank between "
         + steps[s - 1].to_string() + "bp and " + steps[s].to_string() + "bp");
     }
@@ -141,10 +141,10 @@ function test_bucketing_is_stable(): test.TestOutcome {
   for i in 0..us.len() {
     let a = bucket_of("search-ranking", us[i].id);
     let b = bucket_of("search-ranking", us[i].id);
-    if (a != b) {
+    if a != b {
       return test.fail("the same pair bucketed twice differently");
     }
-    if (a < 0 || a >= 10000) {
+    if a < 0 || a >= 10000 {
       return test.fail(us[i].id + " bucketed to " + a.to_string()
         + ", outside [0, 10000)");
     }
@@ -154,7 +154,7 @@ function test_bucketing_is_stable(): test.TestOutcome {
       rules: [Rule { attr: "plan", want: "pro", variant: "on" }],
       force_on: ["someone-else"], force_off: ["another"],
     };
-    if (bucket_of(f1.key, us[i].id) != bucket_of(f2.key, us[i].id)) {
+    if bucket_of(f1.key, us[i].id) != bucket_of(f2.key, us[i].id) {
       return test.fail("the bucket moved when the flag's settings changed");
     }
   }
@@ -163,11 +163,11 @@ function test_bucketing_is_stable(): test.TestOutcome {
 
 function test_the_extremes_are_exact(): test.TestOutcome {
   let us = users(1000);
-  if (count_on(plain("f", 0), us) != 0) {
+  if count_on(plain("f", 0), us) != 0 {
     return test.fail("a 0% rollout let " + count_on(plain("f", 0), us).to_string()
       + " users in");
   }
-  if (count_on(plain("f", 10000), us) != us.len()) {
+  if count_on(plain("f", 10000), us) != us.len() {
     return test.fail("a 100% rollout left "
       + (us.len() - count_on(plain("f", 10000), us)).to_string() + " users out");
   }
@@ -181,7 +181,7 @@ function test_the_rollout_is_roughly_uniform(): test.TestOutcome {
     let bp = points[p];
     let got = count_on(plain("uniformity", bp), us) * 10000 / us.len();
     let slack = 400;
-    if (got < bp - slack || got > bp + slack) {
+    if got < bp - slack || got > bp + slack {
       return test.fail("a " + bp.to_string() + "bp rollout let in "
         + got.to_string() + "bp of 4000 users");
     }
@@ -199,24 +199,24 @@ function test_flags_bucket_independently(): test.TestOutcome {
   for i in 0..us.len() {
     let ia = is_on(a, us[i]);
     let ib = is_on(b, us[i]);
-    if (ia && ib) {
+    if ia && ib {
       both += 1;
     }
-    if (!ia && !ib) {
+    if !ia && !ib {
       neither += 1;
     }
-    if (ia && !ib) {
+    if ia && !ib {
       only_a += 1;
     }
   }
-  if (only_a < 150) {
+  if only_a < 150 {
     return test.fail("only " + only_a.to_string()
       + " users are in alpha but not beta — the flag key is not reaching the hash");
   }
-  if (both < 150 || both > 350) {
+  if both < 150 || both > 350 {
     return test.fail(both.to_string() + " of 1000 users are in both 50% flags");
   }
-  if (neither < 150 || neither > 350) {
+  if neither < 150 || neither > 350 {
     return test.fail(neither.to_string() + " of 1000 users are in neither");
   }
   return test.pass();
@@ -231,7 +231,7 @@ function test_precedence(): test.TestOutcome {
     key: "f", enabled: false, rollout_bp: 10000,
     rules: [pro], force_on: ["user-7"], force_off: [],
   };
-  if (evaluate(disabled, u) != "off") {
+  if evaluate(disabled, u) != "off" {
     return test.fail("a disabled flag was not off despite an explicit force_on");
   }
 
@@ -239,7 +239,7 @@ function test_precedence(): test.TestOutcome {
     key: "f", enabled: true, rollout_bp: 10000, rules: [],
     force_on: ["user-7"], force_off: ["user-7"],
   };
-  if (evaluate(both, u) != "off") {
+  if evaluate(both, u) != "off" {
     return test.fail("force_on beat force_off");
   }
 
@@ -248,7 +248,7 @@ function test_precedence(): test.TestOutcome {
     rules: [Rule { attr: "plan", want: "pro", variant: "off" }],
     force_on: ["user-7"], force_off: [],
   };
-  if (evaluate(forced, u) != "on") {
+  if evaluate(forced, u) != "on" {
     return test.fail("a rule beat force_on");
   }
 
@@ -257,7 +257,7 @@ function test_precedence(): test.TestOutcome {
     rules: [pro, Rule { attr: "plan", want: "pro", variant: "off" }],
     force_on: [], force_off: [],
   };
-  if (evaluate(ordered, u) != "on") {
+  if evaluate(ordered, u) != "on" {
     return test.fail("a later rule won");
   }
   let reversed: Flag = Flag {
@@ -265,7 +265,7 @@ function test_precedence(): test.TestOutcome {
     rules: [Rule { attr: "plan", want: "pro", variant: "off" }, pro],
     force_on: [], force_off: [],
   };
-  if (evaluate(reversed, u) != "off") {
+  if evaluate(reversed, u) != "off" {
     return test.fail("reversing the rules did not reverse the answer — order is not respected");
   }
 
@@ -273,7 +273,7 @@ function test_precedence(): test.TestOutcome {
     key: "f", enabled: true, rollout_bp: 10000,
     rules: [free_rule], force_on: [], force_off: [],
   };
-  if (evaluate(falls, u) != "on") {
+  if evaluate(falls, u) != "on" {
     return test.fail("a non-matching rule did not fall through to the rollout");
   }
   let bare = user("user-7");
@@ -282,7 +282,7 @@ function test_precedence(): test.TestOutcome {
     rules: [Rule { attr: "plan", want: "", variant: "on" }],
     force_on: [], force_off: [],
   };
-  if (evaluate(missing, bare) == "on") {
+  if evaluate(missing, bare) == "on" {
     return test.fail("an absent attribute matched a rule wanting the empty string");
   }
   return test.pass();
@@ -293,12 +293,12 @@ function test_overrides_match_whole_ids(): test.TestOutcome {
     key: "f", enabled: true, rollout_bp: 0, rules: [],
     force_on: ["user-1"], force_off: [],
   };
-  if (evaluate(f, user("user-1")) != "on") {
+  if evaluate(f, user("user-1")) != "on" {
     return test.fail("the exact id was not forced on");
   }
   let bleeders: string[] = ["user-10", "user-11", "user-100", "user-", "user"];
   for i in 0..bleeders.len() {
-    if (evaluate(f, user(bleeders[i])) != "off") {
+    if evaluate(f, user(bleeders[i])) != "off" {
       return test.fail(bleeders[i] + " was forced on by an override for user-1");
     }
   }
@@ -310,18 +310,18 @@ function test_the_hash_sees_the_whole_key(): test.TestOutcome {
   let pairs_b: string[] = ["abd", "bbc", "acb", "abc", "yx"];
   let differ = 0;
   for i in 0..pairs_a.len() {
-    if (fnv1a(pairs_a[i]) != fnv1a(pairs_b[i])) {
+    if fnv1a(pairs_a[i]) != fnv1a(pairs_b[i]) {
       differ += 1;
     }
   }
-  if (differ != pairs_a.len()) {
+  if differ != pairs_a.len() {
     return test.fail("only " + differ.to_string() + " of "
       + pairs_a.len().to_string() + " near-identical keys hashed differently");
   }
-  if (fnv1a("stability") != fnv1a("stability")) {
+  if fnv1a("stability") != fnv1a("stability") {
     return test.fail("the hash is not a function of its input");
   }
-  if (fnv1a("") == fnv1a("a")) {
+  if fnv1a("") == fnv1a("a") {
     return test.fail("the empty key collides with \"a\"");
   }
   return test.pass();
@@ -343,7 +343,7 @@ function main(): i32 {
   let b = plain("beta", 5000);
   let both = 0;
   for i in 0..us.len() {
-    if (is_on(a, us[i]) && is_on(b, us[i])) {
+    if is_on(a, us[i]) && is_on(b, us[i]) {
       both += 1;
     }
   }

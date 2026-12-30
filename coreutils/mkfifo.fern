@@ -36,11 +36,11 @@ function help_text(): string {
 }
 
 function security_context(named: bool): () {
-  if (selinux.enabled()) {
+  if selinux.enabled() {
     gnu.error("setting a security context is not supported on this system");
     exit(1);
   }
-  if (named) {
+  if named {
     gnu.error("warning: ignoring --context; it requires an SELinux/SMACK-enabled kernel");
   }
 }
@@ -55,12 +55,12 @@ function scan_options(): (Scan, string[]) {
 
   let s = Scan { mode_text: "", mode_given: false };
   let g = gnu.getopt_new(args(), opts, "mkfifo", help_text(), 1);
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_mode()) {
+        if m.id == opt_mode() {
           s = Scan { mode_text: m.value, mode_given: true };
         } else {
           security_context(m.has_value);
@@ -75,11 +75,11 @@ function scan_options(): (Scan, string[]) {
 }
 
 function compile_mode(text: string): i32 {
-  match (mode.compile(text)) {
+  match mode.compile(text) {
     Some(c) => {
       let mask = filemode.mask();
       let a = c.adjust(438, false, mask);
-      if ((a.mode & mode.complement(mode.s_irwxugo())) != 0) {
+      if (a.mode & mode.complement(mode.s_irwxugo())) != 0 {
         gnu.error("mode must specify only file permission bits");
         exit(1);
       }
@@ -94,17 +94,17 @@ function compile_mode(text: string): i32 {
 }
 
 function make(name: string, perm: i32, mode_given: bool): bool {
-  match (filesystem.make_node(name, perm | s_ififo(), 0, 0)) {
+  match filesystem.make_node(name, perm | s_ififo(), 0, 0) {
     Ok(_) => {},
     Err(e) => {
       gnu.error("cannot create fifo " + gnu.quotea(name) + ": " + gnu.io_error_text(e));
       return false;
     }
   }
-  if (!mode_given) {
+  if !mode_given {
     return true;
   }
-  match (filemode.set(name, perm)) {
+  match filemode.set(name, perm) {
     Ok(_) => {
       return true;
     },
@@ -119,24 +119,24 @@ pub function main(): i32 {
   let scanned: (Scan, string[]) = scan_options();
   let s = scanned.0;
   let operands = scanned.1;
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
 
   let perm = 438;
-  if (s.mode_given) {
+  if s.mode_given {
     perm = compile_mode(s.mode_text);
   }
 
   let ok = true;
   let i = 0;
-  while (i < operands.len()) {
-    if (!make(operands[i], perm, s.mode_given)) {
+  while i < operands.len() {
+    if !make(operands[i], perm, s.mode_given) {
       ok = false;
     }
     i += 1;
   }
-  if (ok) {
+  if ok {
     return 0;
   }
   return 1;

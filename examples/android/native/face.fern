@@ -14,7 +14,7 @@ pub function segments(digit: i32): i32 {
 pub function digits(elapsed_ms: i64): i32[] {
   let s = elapsed_ms / 1000i64;
   let m = s / 60i64;
-  if (m > 99i64) {
+  if m > 99i64 {
     m = 99i64;
   }
   let sec = s % 60i64;
@@ -43,7 +43,7 @@ pub function digit_rects(digit: i32, x: i32, y: i32, len: i32, t: i32): Rect[] {
   let mask = segments(digit);
   let out: Rect[] = [];
   for i in 0..7 {
-    if ((mask >> i & 1) == 1) {
+    if (mask >> i & 1) == 1 {
       out = out.append(all[i]);
     }
   }

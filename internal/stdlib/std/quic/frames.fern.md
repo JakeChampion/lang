@@ -183,13 +183,13 @@ pub const IN_ONE_RTT: i32 = 3;
 ```fern
 <<4 pub function varint_len(v: i64): i32>>=
 pub function varint_len(v: i64): i32 {
-  if (v < 64) {
+  if v < 64 {
     return 1;
   }
-  if (v < 16384) {
+  if v < 16384 {
     return 2;
   }
-  if (v < 1073741824) {
+  if v < 1073741824 {
     return 4;
   }
   return 8;
@@ -197,18 +197,18 @@ pub function varint_len(v: i64): i32 {
 
 pub function put_varint(own out: u8[], v: i64): u8[] {
   let n = varint_len(v);
-  if (n == 1) {
+  if n == 1 {
     return out.append(v as u8);
   }
-  if (n == 2) {
+  if n == 2 {
     return out.append((v >> 8 | 64) as u8).append((v & 255) as u8);
   }
-  if (n == 4) {
+  if n == 4 {
     return out.append((v >> 24 | 128) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8);
   }
   let i = 7;
   out = out.append((v >> 56 | 192) as u8);
-  while (i > 1) {
+  while i > 1 {
     i -= 1;
     out = out.append((v >> (i * 8) as i64 & 255) as u8);
   }
@@ -217,18 +217,18 @@ pub function put_varint(own out: u8[], v: i64): u8[] {
 
 pub function put_varint_n(own out: u8[], v: i64, n: i32): u8[] {
   let prefix: i64 = 0;
-  if (n == 2) {
+  if n == 2 {
     prefix = 64;
-  } else if (n == 4) {
+  } else if n == 4 {
     prefix = 128;
-  } else if (n == 8) {
+  } else if n == 8 {
     prefix = 192;
   }
   let i = n;
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     let b = v >> (i * 8) as i64 & 255;
-    if (i == n - 1) {
+    if i == n - 1 {
       b = b | prefix;
     }
     out = out.append(b as u8);
@@ -237,17 +237,17 @@ pub function put_varint_n(own out: u8[], v: i64, n: i32): u8[] {
 }
 
 pub function varint_at(buf: [u8], at: i32): i64 {
-  if (at >= buf.len()) {
+  if at >= buf.len() {
     return 0 - 1 as i64;
   }
   let first = buf[at] as i32;
   let n: i32 = 1 << (first >> 6);
-  if (at + n > buf.len()) {
+  if at + n > buf.len() {
     return 0 - 1 as i64;
   }
   let v = (first & 63) as i64;
   let i = 1;
-  while (i < n) {
+  while i < n {
     v = v << 8 | buf[at + i] as i64;
     i += 1;
   }
@@ -407,30 +407,30 @@ pub function (r: Reader) is_ack(): bool {
 
 // frame_read is the last frame read as a `Frame`.
 pub function (r: Reader) frame_read(): Frame {
-  if (r.is_stream()) {
+  if r.is_stream() {
     return StreamFrame(StreamData { stream: r.stream, offset: r.offset, data: __slice(r.buf, r.from, r.to), fin: r.fin });
   }
-  if (r.is_ack()) {
+  if r.is_ack() {
     return AckFrame(r.ack);
   }
   return r.frame;
 }
 
 pub function (r: Reader) eliciting(): bool {
-  if (r.is_stream()) {
+  if r.is_stream() {
     return true;
   }
-  if (r.is_ack()) {
+  if r.is_ack() {
     return false;
   }
   return r.frame.ack_eliciting();
 }
 
 pub function (r: Reader) permitted(space: i32): bool {
-  if (r.is_stream()) {
+  if r.is_stream() {
     return space == IN_ONE_RTT || space == IN_ZERO_RTT;
   }
-  if (r.is_ack()) {
+  if r.is_ack() {
     return space != IN_ZERO_RTT;
   }
   return r.frame.permitted(space);
@@ -441,11 +441,11 @@ function __fail(own r: Reader, reason: string): Reader {
 }
 
 function __int(own r: Reader, what: string): Reader {
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let v = varint_at(r.buf, r.at);
-  if (v < 0) {
+  if v < 0 {
     return __fail(r, what + " cut short");
   }
   return Reader { ...r, at: varint_end(r.buf, r.at), n: v };
@@ -453,7 +453,7 @@ function __int(own r: Reader, what: string): Reader {
 
 function __take(own r: Reader, n: i64, what: string): Reader {
   r = __span(r, n, what);
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let k = n as i32;
@@ -461,10 +461,10 @@ function __take(own r: Reader, n: i64, what: string): Reader {
 }
 
 function __span(own r: Reader, n: i64, what: string): Reader {
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
-  if (n < 0 || n > (r.buf.len() - r.at) as i64) {
+  if n < 0 || n > (r.buf.len() - r.at) as i64 {
     return __fail(r, what + " of " + n.to_string() + " bytes past the end of the packet");
   }
   return r;
@@ -481,7 +481,7 @@ function __done(own r: Reader, f: Frame): Reader {
 <<12 pub function read(payload: u8[], at: i32): Result[(Frame, i32), FrameError]>>=
 pub function read(payload: u8[], at: i32): Result[(Frame, i32), FrameError] {
   let r = __frame(__reader(payload, at));
-  match (r.failed) {
+  match r.failed {
     Some(e) => {
       return Err(e);
     },
@@ -491,18 +491,18 @@ pub function read(payload: u8[], at: i32): Result[(Frame, i32), FrameError] {
 }
 
 pub function read_all(payload: u8[]): Result[Frame[], FrameError] {
-  if (payload.len() == 0) {
+  if payload.len() == 0 {
     return Err(FrameError { code: PROTOCOL_VIOLATION, frame_type: 0, reason: "a packet with no frames" });
   }
   let r = __reader(payload, 0);
   let fs: Frame[] = [];
-  while (r.more()) {
+  while r.more() {
     r = __frame(r);
-    if (r.ok) {
+    if r.ok {
       fs = fs.append(r.frame_read());
     }
   }
-  match (r.failed) {
+  match r.failed {
     Some(e) => {
       return Err(e);
     },
@@ -519,20 +519,20 @@ pub function read_all(payload: u8[]): Result[Frame[], FrameError] {
 function __frame(own r: Reader): Reader {
   let start = r.at;
   r = __int(Reader { ...r, kind: 0 }, "frame type");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   r = Reader { ...r, kind: r.n };
-  if (r.kind == PADDING) {
+  if r.kind == PADDING {
     return __padding(r, start);
   }
-  if (r.kind == PING) {
+  if r.kind == PING {
     return __done(r, Ping);
   }
-  if (r.kind == HANDSHAKE_DONE) {
+  if r.kind == HANDSHAKE_DONE {
     return __done(r, HandshakeDone);
   }
-  if (r.kind == ACK || r.kind == ACK_ECN) {
+  if r.kind == ACK || r.kind == ACK_ECN {
     return __ack(r);
   }
   return __carrying(r);
@@ -540,23 +540,23 @@ function __frame(own r: Reader): Reader {
 
 function __padding(own r: Reader, start: i32): Reader {
   let end = r.at;
-  while (end < r.buf.len() && r.buf[end] == 0) {
+  while end < r.buf.len() && r.buf[end] == 0 {
     end += 1;
   }
   return __done(Reader { ...r, at: end }, Padding(end - start));
 }
 
 function __carrying(own r: Reader): Reader {
-  if (r.kind >= STREAM && r.kind <= 15) {
+  if r.kind >= STREAM && r.kind <= 15 {
     return __stream(r);
   }
-  if (r.kind <= STOP_SENDING) {
+  if r.kind <= STOP_SENDING {
     return __stream_control(r);
   }
-  if (r.kind <= NEW_TOKEN) {
+  if r.kind <= NEW_TOKEN {
     return __handshake_data(r);
   }
-  if (r.kind <= STREAMS_BLOCKED_UNI) {
+  if r.kind <= STREAMS_BLOCKED_UNI {
     return __limits(r);
   }
   return __rest(r);
@@ -571,10 +571,10 @@ function __ack(own r: Reader): Reader {
   let count = r.n;
   r = __int(r, "first ack range");
   let first = r.n;
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
-  if (first > largest) {
+  if first > largest {
     return __fail(r, "first ack range below packet 0");
   }
   r = Reader { ...r, ack: r.ack.__first(delay, largest - first, largest) };
@@ -584,7 +584,7 @@ function __ack(own r: Reader): Reader {
 // __first starts the ACK over at one range, kept in the list's one slot
 // when the last ACK had one range.
 function (a: Ack) __first(delay: i64, low: i64, high: i64): Ack {
-  if (a.ranges.len() == 1) {
+  if a.ranges.len() == 1 {
     return Ack { ...a, delay: delay, ranges: a.ranges.with(0, __spanned(a.ranges[0], low, high)), ecn: None };
   }
   return Ack { ...a, delay: delay, ranges: [AckRange { low: low, high: high }], ecn: None };
@@ -595,7 +595,7 @@ function __spanned(r: AckRange, low: i64, high: i64): AckRange {
 }
 
 function __ecn(own r: Reader): Reader {
-  if (!r.ok || r.kind == ACK) {
+  if !r.ok || r.kind == ACK {
     return r;
   }
   r = __int(r, "ECT(0) count");
@@ -603,7 +603,7 @@ function __ecn(own r: Reader): Reader {
   r = __int(r, "ECT(1) count");
   let e1 = r.n;
   r = __int(r, "ECN-CE count");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   return Reader { ...r, ack: Ack { ...r.ack, ecn: Some(Ecn { ect0: e0, ect1: e1, ce: r.n }) } };
@@ -615,11 +615,11 @@ function __ack_ranges(own r: Reader, count: i64): Reader {
     let gap = r.n;
     r = __int(r, "ack range length");
     let len = r.n;
-    if (!r.ok) {
+    if !r.ok {
       return r;
     }
     let high = r.ack.ranges[r.ack.ranges.len() - 1].low - gap - 2;
-    if (high < 0 || len > high) {
+    if high < 0 || len > high {
       return __fail(r, "ack range below packet 0");
     }
     r = Reader { ...r, ack: Ack { ...r.ack, ranges: r.ack.ranges.append(AckRange { low: high - len, high: high }) } };
@@ -632,23 +632,23 @@ function __stream(own r: Reader): Reader {
   r = __int(r, "stream id");
   let id = r.n;
   let offset: i64 = 0;
-  if ((kind & 4) != 0) {
+  if (kind & 4) != 0 {
     r = __int(r, "stream offset");
     offset = r.n;
   }
   let len = (r.buf.len() - r.at) as i64;
-  if ((kind & 2) != 0) {
+  if (kind & 2) != 0 {
     r = __int(r, "stream length");
     len = r.n;
   }
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
-  if (offset + len > MAX_VARINT) {
+  if offset + len > MAX_VARINT {
     return __fail(r, "stream data past 2^62-1");
   }
   r = __span(r, len, "stream data");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let to = r.at + len as i32;
@@ -665,14 +665,14 @@ function __stream_control(own r: Reader): Reader {
   let id = r.n;
   r = __int(r, "error code");
   let code = r.n;
-  if (r.kind == STOP_SENDING) {
-    if (!r.ok) {
+  if r.kind == STOP_SENDING {
+    if !r.ok {
       return r;
     }
     return __done(r, StopSending(id, code));
   }
   r = __int(r, "final size");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let size = r.n;
@@ -680,34 +680,34 @@ function __stream_control(own r: Reader): Reader {
 }
 
 function __handshake_data(own r: Reader): Reader {
-  if (r.kind == CRYPTO) {
+  if r.kind == CRYPTO {
     r = __int(r, "crypto offset");
     let offset = r.n;
     r = __int(r, "crypto length");
     let len = r.n;
-    if (!r.ok) {
+    if !r.ok {
       return r;
     }
-    if (offset + len > MAX_VARINT) {
+    if offset + len > MAX_VARINT {
       return __fail(r, "crypto data past 2^62-1");
     }
     r = __take(r, len, "crypto data");
-    if (!r.ok) {
+    if !r.ok {
       return r;
     }
     let data = r.bytes;
     return __done(r, Crypto(offset, data));
   }
   r = __int(r, "token length");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
-  if (r.n == 0) {
+  if r.n == 0 {
     return __fail(r, "an empty NEW_TOKEN");
   }
   let n = r.n;
   r = __take(r, n, "token");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let token = r.bytes;
@@ -716,17 +716,17 @@ function __handshake_data(own r: Reader): Reader {
 
 function __limits(own r: Reader): Reader {
   r = __int(r, "value");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let v = r.n;
-  if (r.kind == MAX_DATA) {
+  if r.kind == MAX_DATA {
     return __done(r, MaxData(v));
   }
-  if (r.kind == DATA_BLOCKED) {
+  if r.kind == DATA_BLOCKED {
     return __done(r, DataBlocked(v));
   }
-  if (r.kind == MAX_STREAM_DATA || r.kind == STREAM_DATA_BLOCKED) {
+  if r.kind == MAX_STREAM_DATA || r.kind == STREAM_DATA_BLOCKED {
     return __stream_limit(r, v);
   }
   return __stream_count(r, v);
@@ -734,43 +734,43 @@ function __limits(own r: Reader): Reader {
 
 function __stream_limit(own r: Reader, id: i64): Reader {
   r = __int(r, "value");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let w = r.n;
-  if (r.kind == MAX_STREAM_DATA) {
+  if r.kind == MAX_STREAM_DATA {
     return __done(r, MaxStreamData(id, w));
   }
   return __done(r, StreamDataBlocked(id, w));
 }
 
 function __stream_count(own r: Reader, v: i64): Reader {
-  if (v > 1152921504606846976) {
+  if v > 1152921504606846976 {
     return __fail(r, "a stream count over 2^60");
   }
   let bidi = r.kind == MAX_STREAMS_BIDI || r.kind == STREAMS_BLOCKED_BIDI;
-  if (r.kind == MAX_STREAMS_BIDI || r.kind == MAX_STREAMS_UNI) {
+  if r.kind == MAX_STREAMS_BIDI || r.kind == MAX_STREAMS_UNI {
     return __done(r, MaxStreams(bidi, v));
   }
   return __done(r, StreamsBlocked(bidi, v));
 }
 
 function __rest(own r: Reader): Reader {
-  if (r.kind == NEW_CONNECTION_ID) {
+  if r.kind == NEW_CONNECTION_ID {
     return __new_connection_id(r);
   }
-  if (r.kind == RETIRE_CONNECTION_ID) {
+  if r.kind == RETIRE_CONNECTION_ID {
     r = __int(r, "sequence number");
-    if (!r.ok) {
+    if !r.ok {
       return r;
     }
     let seq = r.n;
     return __done(r, RetireConnectionId(seq));
   }
-  if (r.kind == PATH_CHALLENGE || r.kind == PATH_RESPONSE) {
+  if r.kind == PATH_CHALLENGE || r.kind == PATH_RESPONSE {
     return __path(r);
   }
-  if (r.kind == CONNECTION_CLOSE || r.kind == CONNECTION_CLOSE_APP) {
+  if r.kind == CONNECTION_CLOSE || r.kind == CONNECTION_CLOSE_APP {
     return __close(r);
   }
   return __fail(r, "unknown frame type");
@@ -778,11 +778,11 @@ function __rest(own r: Reader): Reader {
 
 function __path(own r: Reader): Reader {
   r = __take(r, 8 as i64, "path data");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let data = r.bytes;
-  if (r.kind == PATH_CHALLENGE) {
+  if r.kind == PATH_CHALLENGE {
     return __done(r, PathChallenge(data));
   }
   return __done(r, PathResponse(data));
@@ -797,17 +797,17 @@ function __close(own r: Reader): Reader {
   r = __int(r, "error code");
   let code = r.n;
   let frame_type: i64 = 0;
-  if (r.kind == CONNECTION_CLOSE) {
+  if r.kind == CONNECTION_CLOSE {
     r = __int(r, "frame type");
     frame_type = r.n;
   }
   r = __int(r, "reason length");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let len = r.n;
   r = __take(r, len, "reason phrase");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let reason = utf8.from_bytes_lossy(r.bytes);
@@ -820,23 +820,23 @@ function __new_connection_id(own r: Reader): Reader {
   let seq = r.n;
   r = __int(r, "retire prior to");
   let prior = r.n;
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
-  if (prior > seq) {
+  if prior > seq {
     return __fail(r, "retire prior to " + prior.to_string() + " past sequence number " + seq.to_string());
   }
-  if (r.at >= r.buf.len()) {
+  if r.at >= r.buf.len() {
     return __fail(r, "connection id length cut short");
   }
   let n = r.buf[r.at] as i64;
-  if (n < 1 || n > 20) {
+  if n < 1 || n > 20 {
     return __fail(r, "a connection id of " + n.to_string() + " bytes");
   }
   r = __take(Reader { ...r, at: r.at + 1 }, n, "connection id");
   let id = r.bytes;
   r = __take(r, 16 as i64, "stateless reset token");
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
   let token = r.bytes;
@@ -853,10 +853,10 @@ pub function encode(f: Frame): u8[] {
 }
 
 pub function put(own out: u8[], f: Frame): u8[] {
-  match (f) {
+  match f {
     Padding(n) => {
       let i = 0;
-      while (i < n) {
+      while i < n {
         out = out.append(0 as u8);
         i += 1;
       }
@@ -889,7 +889,7 @@ pub function put(own out: u8[], f: Frame): u8[] {
 ```fern
 <<17 function __put_rest(own out: u8[], f: Frame): u8[]>>=
 function __put_rest(own out: u8[], f: Frame): u8[] {
-  match (f) {
+  match f {
     ResetStreamFrame(r) => {
       return put_varint(put_varint(put_varint(put_varint(out, RESET_STREAM), r.stream), r.code), r.final_size);
     },
@@ -924,7 +924,7 @@ function __put_rest(own out: u8[], f: Frame): u8[] {
 }
 
 function __put_ids(own out: u8[], f: Frame): u8[] {
-  match (f) {
+  match f {
     NewConnectionIdFrame(n) => {
       out = put_varint(put_varint(put_varint(out, NEW_CONNECTION_ID), n.sequence), n.retire_prior_to);
       return out.append(n.id.len() as u8).concat(n.id).concat(n.reset_token);
@@ -940,7 +940,7 @@ function __put_ids(own out: u8[], f: Frame): u8[] {
     },
     ConnectionCloseFrame(cc) => {
       let reason = cc.reason.bytes();
-      if (cc.app) {
+      if cc.app {
         return put_varint(put_varint(put_varint(out, CONNECTION_CLOSE_APP), cc.code), reason.len() as i64).concat(reason);
       }
       return put_varint(put_varint(put_varint(put_varint(out, CONNECTION_CLOSE), cc.code), cc.frame_type), reason.len() as i64).concat(reason);
@@ -958,14 +958,14 @@ function __put_ids(own out: u8[], f: Frame): u8[] {
 <<18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[]>>=
 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[] {
   let kind = STREAM | 2;
-  if (offset > 0) {
+  if offset > 0 {
     kind |= 4;
   }
-  if (fin) {
+  if fin {
     kind |= 1;
   }
   out = put_varint(put_varint(out, kind), stream);
-  if (offset > 0) {
+  if offset > 0 {
     out = put_varint(out, offset);
   }
   return put_varint(out, len as i64);
@@ -973,7 +973,7 @@ pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, 
 
 pub function stream_overhead(stream: i64, offset: i64, len: i32): i32 {
   let n = 1 + varint_len(stream) + varint_len(len as i64);
-  if (offset > 0) {
+  if offset > 0 {
     n += varint_len(offset);
   }
   return n;
@@ -986,11 +986,11 @@ pub function stream_overhead(stream: i64, offset: i64, len: i32): i32 {
 <<19 function __put_ack(own out: u8[], a: Ack): u8[]>>=
 function __put_ack(own out: u8[], a: Ack): u8[] {
   let kind = ACK;
-  if (a.ecn.is_some()) {
+  if a.ecn.is_some() {
     kind = ACK_ECN;
   }
   out = __put_ack_ranges(out, kind, a.delay, a.ranges);
-  match (a.ecn) {
+  match a.ecn {
     Some(e) => {
       return put_varint(put_varint(put_varint(out, e.ect0), e.ect1), e.ce);
     },
@@ -1022,7 +1022,7 @@ function __put_ack_ranges(own out: u8[], kind: i64, delay: i64, ranges: AckRange
   let top = ranges[0];
   out = put_varint(put_varint(put_varint(put_varint(put_varint(out, kind), top.high), delay), (ranges.len() - 1) as i64), top.high - top.low);
   let i = 1;
-  while (i < ranges.len()) {
+  while i < ranges.len() {
     out = put_varint(put_varint(out, ranges[i - 1].low - ranges[i].high - 2), ranges[i].high - ranges[i].low);
     i += 1;
   }
@@ -1030,7 +1030,7 @@ function __put_ack_ranges(own out: u8[], kind: i64, delay: i64, ranges: AckRange
 }
 
 pub function (f: Frame) ack_eliciting(): bool {
-  match (f) {
+  match f {
     AckFrame(_) => {
       return false;
     },
@@ -1047,10 +1047,10 @@ pub function (f: Frame) ack_eliciting(): bool {
 }
 
 pub function (f: Frame) permitted(space: i32): bool {
-  if (space == IN_ONE_RTT) {
+  if space == IN_ONE_RTT {
     return true;
   }
-  match (f) {
+  match f {
     Padding(_) => {
       return true;
     },
@@ -1078,7 +1078,7 @@ pub function (f: Frame) permitted(space: i32): bool {
 ```fern
 <<21 function __zero_rtt_ok(f: Frame): bool>>=
 function __zero_rtt_ok(f: Frame): bool {
-  match (f) {
+  match f {
     HandshakeDone => {
       return false;
     },
@@ -1098,7 +1098,7 @@ function __zero_rtt_ok(f: Frame): bool {
 }
 
 function __pick(cond: bool, a: i64, b: i64): i64 {
-  if (cond) {
+  if cond {
     return a;
   }
   return b;

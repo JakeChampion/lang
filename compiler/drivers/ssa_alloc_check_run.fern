@@ -38,7 +38,7 @@ function overlap(): ssa.SFunc {
 
 // v0 lives across the instruction at position 1, which makes v1.
 function across(kind: i32, str: string): ssa.SFunc {
-  let middle = if (kind == ssa.BINARY) { inst(kind, 1, [3, 3], str) } else { inst(kind, 1, [], str) };
+  let middle = if kind == ssa.BINARY { inst(kind, 1, [3, 3], str) } else { inst(kind, 1, [], str) };
   return one_block([konst(0), middle, add(2, 0, 1), konst(3)], 2, 4);
 }
 
@@ -110,14 +110,14 @@ function entry_copy(): string {
   let f = ssa.SFunc { name: "probe", nparams: 0, nvals: 5, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3] };
   let a = ssa.Alloc { reg_of: [slot(0), 0, -1, 1, 1], def_pos: [0, 1, 2, 4, 6], lo: [0, 1, 2, 4, 6], hi: [8, 4, -1, 6, 7], cold: __alloc_i32(9) };
   let homes = ssa.entry_homes(f, a, [4], []);
-  if (homes.f.nvals != 6) {
+  if homes.f.nvals != 6 {
     return "no entry copy";
   }
   let first = homes.f.blocks[0].insts;
-  if (first.len() != 4 || first[2].kind_tag != ssa.COPY || first[3].result != 2) {
+  if first.len() != 4 || first[2].kind_tag != ssa.COPY || first[3].result != 2 {
     return "the entry copy is not before the test";
   }
-  if (homes.alloc.reg_of[5] != 4 || homes.f.blocks[1].insts[0].args[0] != 5) {
+  if homes.alloc.reg_of[5] != 4 || homes.f.blocks[1].insts[0].args[0] != 5 {
     return "the loop does not read the entry copy from the saved register";
   }
   return ssaalloccheck.check(homes.f, homes.alloc.reg_of, ssaalloccheck.Rules { ...rules(), no_home: [false, false, true, false, false, false] });
@@ -140,16 +140,16 @@ function entry_copies_in_two_loops(): string {
   let at = [0, 1, 2, 5, 7, 10, 12, 15];
   let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 15, 7, 8, 12, 13, 16], cold: __alloc_i32(17) };
   let homes = ssa.entry_homes(f, a, [4], []);
-  if (homes.f.nvals != 10) {
+  if homes.f.nvals != 10 {
     return "want two entry copies, got " + util.i32_to_string(homes.f.nvals - 8);
   }
-  if (homes.alloc.reg_of[8] != 4 || homes.alloc.reg_of[9] != 4) {
+  if homes.alloc.reg_of[8] != 4 || homes.alloc.reg_of[9] != 4 {
     return "a copy is not in the saved register";
   }
-  if (homes.f.blocks[2].insts[0].args[0] != 8 || homes.f.blocks[3].insts[0].args[0] != 8) {
+  if homes.f.blocks[2].insts[0].args[0] != 8 || homes.f.blocks[3].insts[0].args[0] != 8 {
     return "the first loop does not read its copy";
   }
-  if (homes.f.blocks[5].insts[0].args[0] != 9 || homes.f.blocks[6].insts[0].args[0] != 9) {
+  if homes.f.blocks[5].insts[0].args[0] != 9 || homes.f.blocks[6].insts[0].args[0] != 9 {
     return "the second loop does not read its copy";
   }
   return ssaalloccheck.check(homes.f, homes.alloc.reg_of, rules());
@@ -170,10 +170,10 @@ function entry_copy_not_in_a_held_register(): string {
   let at = [0, 1, 2, 5, 7, 10, 12];
   let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 8, 7, 8, 12, 13], cold: __alloc_i32(15) };
   let homes = ssa.entry_homes(f, a, [4], []);
-  if (homes.f.nvals != 8) {
+  if homes.f.nvals != 8 {
     return "want one entry copy, got " + util.i32_to_string(homes.f.nvals - 7);
   }
-  if (homes.f.blocks[2].insts[0].args[0] != 0 || homes.f.blocks[5].insts[0].args[0] != 7) {
+  if homes.f.blocks[2].insts[0].args[0] != 0 || homes.f.blocks[5].insts[0].args[0] != 7 {
     return "the copy is in the wrong loop";
   }
   return ssaalloccheck.check(homes.f, homes.alloc.reg_of, rules());
@@ -183,7 +183,7 @@ function main(): i32 {
   let failed: string[] = [];
   let copies = [entry_copy(), entry_copies_in_two_loops(), entry_copy_not_in_a_held_register()];
   for k in 0..copies.len() {
-    if (copies[k] != "") {
+    if copies[k] != "" {
       print("FAIL entry copy " + util.i32_to_string(k) + ": " + copies[k]);
       failed = failed.append("entry copy");
     }
@@ -191,8 +191,8 @@ function main(): i32 {
   for c in cases() {
     let why = ssaalloccheck.check(c.f, c.reg_of, c.m);
     let accepted = why == "";
-    if (accepted != c.ok) {
-      print("FAIL " + c.name + ": " + (if (accepted) { "accepted" } else { why }));
+    if accepted != c.ok {
+      print("FAIL " + c.name + ": " + (if accepted { "accepted" } else { why }));
       failed = failed.append(c.name);
     }
   }

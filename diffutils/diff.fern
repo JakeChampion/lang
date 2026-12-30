@@ -398,7 +398,7 @@ function usage_error(msg: string): () {
 
 // GNU getopt moves operands after options before diffutils names argv[argc - 1].
 pub function missing_operand(argv: string[], ops: string[]): () {
-  let last = if (ops.len() > 0) { ops[ops.len() - 1] } else { argv[argv.len() - 1] };
+  let last = if ops.len() > 0 { ops[ops.len() - 1] } else { argv[argv.len() - 1] };
   usage_error("missing operand after '" + last + "'");
 }
 
@@ -410,37 +410,37 @@ function is_space(c: i32): bool {
 // no digits, the index is 0, the start of the text.
 function strtoimax(s: string): (i64, i32) {
   let i = 0;
-  while (i < s.len() && is_space(s[i] as i32)) {
+  while i < s.len() && is_space(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && (s[i] == b'+' || s[i] == b'-')) {
+  if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
     neg = s[i] == b'-';
     i += 1;
   }
   let start = i;
   let v = 0 as i64;
   let over = false;
-  while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
+  while i < s.len() && s[i] >= b'0' && s[i] <= b'9' {
     let d = (s[i] - b'0') as i64;
-    if (v > (LIN_MAX - d) / 10i64) {
+    if v > (LIN_MAX - d) / 10i64 {
       over = true;
     } else {
       v = v * 10i64 + d;
     }
     i += 1;
   }
-  if (i == start) {
+  if i == start {
     return (0i64, 0);
   }
-  if (over) {
+  if over {
     v = LIN_MAX;
   }
-  return (if (neg) { -v } else { v }, i);
+  return (if neg { -v } else { v }, i);
 }
 
 function specify_style(cfg: Cfg, style: i32): Cfg {
-  if (cfg.style != STYLE_NONE && cfg.style != style) {
+  if cfg.style != STYLE_NONE && cfg.style != style {
     usage_error("conflicting output style options");
   }
   return Cfg { ...cfg, style: style };
@@ -448,29 +448,29 @@ function specify_style(cfg: Cfg, style: i32): Cfg {
 
 function context_option(cfg: Cfg, m: gnu.OptMatch, style: i32): Cfg {
   let n = 3i64;
-  if (m.has_value || !m.long_form) {
+  if m.has_value || !m.long_form {
     let r = strtoimax(m.value);
-    if (r.1 != m.value.len() || r.0 < 0i64) {
+    if r.1 != m.value.len() || r.0 < 0i64 {
       usage_error("invalid context length '" + m.value + "'");
     }
-    n = if (r.0 > CONTEXT_MAX) { CONTEXT_MAX } else { r.0 };
+    n = if r.0 > CONTEXT_MAX { CONTEXT_MAX } else { r.0 };
   }
   let c = specify_style(cfg, style);
-  if (c.context < n) {
+  if c.context < n {
     c = Cfg { ...c, context: n };
   }
   return Cfg { ...c, explicit_context: true };
 }
 
 function digit_option(cfg: Cfg, d: i32): Cfg {
-  if (cfg.prev < OPT_DIGIT || cfg.prev > OPT_DIGIT + 9) {
+  if cfg.prev < OPT_DIGIT || cfg.prev > OPT_DIGIT + 9 {
     return Cfg { ...cfg, ocontext: d as i64 };
   }
-  if (LIN_MAX / 10i64 < cfg.ocontext) {
+  if LIN_MAX / 10i64 < cfg.ocontext {
     return Cfg { ...cfg, ocontext: LIN_MAX };
   }
   let v = 10i64 * cfg.ocontext;
-  if (v > LIN_MAX - d as i64) {
+  if v > LIN_MAX - d as i64 {
     return Cfg { ...cfg, ocontext: LIN_MAX };
   }
   return Cfg { ...cfg, ocontext: v + d as i64 };
@@ -478,17 +478,17 @@ function digit_option(cfg: Cfg, d: i32): Cfg {
 
 function horizon_option(cfg: Cfg, v: string): Cfg {
   let r = strtoimax(v);
-  if (r.1 != v.len() || r.0 < 0i64) {
+  if r.1 != v.len() || r.0 < 0i64 {
     usage_error("invalid horizon length '" + v + "'");
   }
-  if (cfg.horizon < r.0) {
+  if cfg.horizon < r.0 {
     return Cfg { ...cfg, horizon: r.0 };
   }
   return cfg;
 }
 
 function label_option(cfg: Cfg, v: string): Cfg {
-  if (cfg.labels.len() >= 2) {
+  if cfg.labels.len() >= 2 {
     gnu.error("too many file label options");
     exit(EXIT_TROUBLE);
   }
@@ -497,7 +497,7 @@ function label_option(cfg: Cfg, v: string): Cfg {
 
 // specify_value: an option that sets a value twice must give the same value.
 function same_value(set: bool, old: string, v: string, option: string): () {
-  if (set && old != v) {
+  if set && old != v {
     usage_error("conflicting " + option + " option value '" + v + "'");
   }
 }
@@ -514,10 +514,10 @@ function line_format(cfg: Cfg, kind: i32, v: string, option: string): Cfg {
 
 function format_option(cfg: Cfg, id: i32, v: string, long: bool): Cfg {
   let c = specify_style(cfg, STYLE_IFDEF);
-  if (id < OPT_LINE_FORMAT) {
+  if id < OPT_LINE_FORMAT {
     return group_format(c, id - OPT_GROUP_FORMAT, v, "--" + group_name(id - OPT_GROUP_FORMAT) + "-group-format");
   }
-  if (id < OPT_LINE_FORMAT + 3) {
+  if id < OPT_LINE_FORMAT + 3 {
     return line_format(c, id - OPT_LINE_FORMAT, v, "--" + group_name(id - OPT_LINE_FORMAT) + "-line-format");
   }
   for k in 0..3 {
@@ -549,10 +549,10 @@ function ifdef_option(cfg: Cfg, name: string): Cfg {
 // with the same value.
 function size_option(old: i64, v: string, what: string): i64 {
   let r = strtoimax(v);
-  if (r.1 != v.len() || r.0 <= 0i64) {
+  if r.1 != v.len() || r.0 <= 0i64 {
     usage_error("invalid " + what + " '" + v + "'");
   }
-  if (old != 0i64 && old != r.0) {
+  if old != 0i64 && old != r.0 {
     gnu.error("conflicting " + what + " options");
     exit(EXIT_TROUBLE);
   }
@@ -560,13 +560,13 @@ function size_option(old: i64, v: string, what: string): i64 {
 }
 
 function color_option(cfg: Cfg, m: gnu.OptMatch): Cfg {
-  if (!m.has_value || m.value == "auto") {
+  if !m.has_value || m.value == "auto" {
     return Cfg { ...cfg, color: COLOR_AUTO };
   }
-  if (m.value == "always") {
+  if m.value == "always" {
     return Cfg { ...cfg, color: COLOR_ALWAYS };
   }
-  if (m.value == "never") {
+  if m.value == "never" {
     return Cfg { ...cfg, color: COLOR_NEVER };
   }
   usage_error("invalid color '" + m.value + "'");
@@ -575,7 +575,7 @@ function color_option(cfg: Cfg, m: gnu.OptMatch): Cfg {
 
 function compile_re(pat: string): bre.Bre {
   let re = bre.bre_compile_syntax(pat, bre.Syntax { ...bre.posix_basic(), utf8: locale.utf8() });
-  if (re.err.len() > 0) {
+  if re.err.len() > 0 {
     gnu.error(pat + ": " + re.err);
     exit(EXIT_TROUBLE);
   }
@@ -585,18 +585,18 @@ function compile_re(pat: string): bre.Bre {
 // GNU records the filename case mode when each exclusion is added.
 function add_exclude(cfg: Cfg, pattern: string): Cfg {
   let c = cfg;
-  if (c.excludes.len() == 0) {
+  if c.excludes.len() == 0 {
     c = Cfg { ...c, wide_excludes: locale.utf8(), c_collation: fnmatch.c_collation() };
   }
-  let chars = if (c.wide_excludes && utf8.is_valid(pattern)) { Some(pattern.chars()) } else { None };
+  let chars = if c.wide_excludes && utf8.is_valid(pattern) { Some(pattern.chars()) } else { None };
   let rule = Exclude { pattern: pattern, fold_case: c.name_case, chars: chars };
   return Cfg { ...c, excludes: c.excludes.append(rule) };
 }
 
 // -X FILE: each line of FILE is a pattern.
 function exclude_from(cfg: Cfg, name: string): Cfg {
-  let patterns = if (name == "-") { io.read_all_bytes(stdin()) } else { read_file_bytes(name) };
-  let bytes = match (patterns) {
+  let patterns = if name == "-" { io.read_all_bytes(stdin()) } else { read_file_bytes(name) };
+  let bytes = match patterns {
     Ok(b) => b,
     Err(e) => {
       gnu.error(name + ": " + gnu.io_error_text(e));
@@ -606,16 +606,16 @@ function exclude_from(cfg: Cfg, name: string): Cfg {
   let text = unsafe { string_from_bytes_unchecked(bytes) };
   let c = cfg;
   let at = 0;
-  while (at < text.len()) {
+  while at < text.len() {
     let end = __memchr_bytes(bytes, 10, at);
-    if (end < 0) {
+    if end < 0 {
       end = text.len();
     }
     let last = end;
-    while (last > at && is_space(text[last - 1] as i32)) {
+    while last > at && is_space(text[last - 1] as i32) {
       last -= 1;
     }
-    if (last > at) {
+    if last > at {
       let pattern = slice_unchecked(text, at, last);
       // GNU consumes the whole line and passes its pattern as a C string.
       if let Some(nul) = pattern.index_of("\x00") {
@@ -630,20 +630,20 @@ function exclude_from(cfg: Cfg, name: string): Cfg {
 
 // -S, --from-file and --to-file: none or one name.
 function file_option(old: string[], v: string, option: string): string[] {
-  if (old.len() > 0) {
+  if old.len() > 0 {
     same_value(true, old[0], v, option);
   }
   return [v];
 }
 
 function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
-  if (m.id >= OPT_DIGIT) {
+  if m.id >= OPT_DIGIT {
     return digit_option(cfg, m.id - OPT_DIGIT);
   }
-  if (m.id >= OPT_GROUP_FORMAT && m.id < OPT_LINE_FORMAT + 4) {
+  if m.id >= OPT_GROUP_FORMAT && m.id < OPT_LINE_FORMAT + 4 {
     return format_option(cfg, m.id, m.value, m.long_form);
   }
-  return match (m.id) {
+  return match m.id {
     OPT_NORMAL => specify_style(cfg, STYLE_NORMAL),
     OPT_BRIEF => Cfg { ...cfg, brief: true },
     OPT_IDENTICAL => Cfg { ...cfg, identical: true },
@@ -656,7 +656,7 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
     OPT_NEW_FILE => Cfg { ...cfg, new_file: true },
     OPT_UNIDIRECTIONAL => Cfg { ...cfg, unidirectional: true },
     OPT_IGNORE_CASE => Cfg { ...cfg, ignore_case: true },
-    OPT_SPACE_CHANGE => Cfg { ...cfg, white: if (cfg.white < WS_CHANGE) { WS_CHANGE } else { cfg.white } },
+    OPT_SPACE_CHANGE => Cfg { ...cfg, white: if cfg.white < WS_CHANGE { WS_CHANGE } else { cfg.white } },
     OPT_ALL_SPACE => Cfg { ...cfg, white: WS_ALL },
     OPT_BLANK_LINES => Cfg { ...cfg, blank: true },
     OPT_TEXT => Cfg { ...cfg, text: true },
@@ -690,8 +690,8 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
     OPT_NO_DEREFERENCE => Cfg { ...cfg, no_dereference: true },
     OPT_NAME_CASE => Cfg { ...cfg, name_case: true },
     OPT_NO_NAME_CASE => Cfg { ...cfg, name_case: false },
-    OPT_TAB_EXPANSION => Cfg { ...cfg, white: if (cfg.white < WS_CHANGE) { cfg.white | WS_TAB } else { cfg.white } },
-    OPT_TRAILING_SPACE => Cfg { ...cfg, white: if (cfg.white < WS_CHANGE) { cfg.white | WS_TRAILING } else { cfg.white } },
+    OPT_TAB_EXPANSION => Cfg { ...cfg, white: if cfg.white < WS_CHANGE { cfg.white | WS_TAB } else { cfg.white } },
+    OPT_TRAILING_SPACE => Cfg { ...cfg, white: if cfg.white < WS_CHANGE { cfg.white | WS_TRAILING } else { cfg.white } },
     OPT_STRIP_CR => Cfg { ...cfg, strip_cr: true },
     OPT_INHIBIT_MERGE => Cfg { ...cfg, inhibit_merge: true },
     OPT_PRESUME_OUTPUT_TTY => Cfg { ...cfg, presume_output_tty: true },
@@ -702,7 +702,7 @@ function apply(cfg: Cfg, m: gnu.OptMatch): Cfg {
 
 function context_flag(cfg: Cfg, style: i32): Cfg {
   let c = specify_style(cfg, style);
-  if (c.context < 3i64) {
+  if c.context < 3i64 {
     return Cfg { ...c, context: 3i64 };
   }
   return c;
@@ -714,7 +714,7 @@ function context_flag(cfg: Cfg, style: i32): Cfg {
 function switch_text(argv: string[], taken: bool[]): string {
   let out = "";
   for i in 1..argv.len() {
-    if (taken[i]) {
+    if taken[i] {
       out += " " + gnu.quote_style(argv[i], 1);
     }
   }
@@ -738,7 +738,7 @@ function parse(argv: string[]): (Cfg, string[]) {
   for _ in 0..argv.len() {
     taken = taken.append(false);
   }
-  while (true) {
+  while true {
     let from = g.index();
     let ops = g.operands().len();
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
@@ -757,10 +757,10 @@ function parse(argv: string[]): (Cfg, string[]) {
 // A "--" that ends the options is part of the switches. The operands are not.
 function mark_dashdash(own taken: bool[], argv: string[], from: i32, to: i32): bool[] {
   for i in from..to {
-    if (argv[i] == "--") {
+    if argv[i] == "--" {
       return taken.with(i, true);
     }
-    if (gnu.is_option(argv[i])) {
+    if gnu.is_option(argv[i]) {
       return taken;
     }
   }
@@ -769,35 +769,35 @@ function mark_dashdash(own taken: bool[], argv: string[], from: i32, to: i32): b
 
 function finish_options(cfg: Cfg): Cfg {
   let c = cfg;
-  if (c.style == STYLE_NONE && c.show_c_function) {
+  if c.style == STYLE_NONE && c.show_c_function {
     c = context_flag(c, STYLE_CONTEXT);
   }
-  if (c.style == STYLE_NONE) {
+  if c.style == STYLE_NONE {
     c = Cfg { ...c, style: STYLE_NORMAL };
   }
-  if (c.width == 0i64) {
+  if c.width == 0i64 {
     c = Cfg { ...c, width: 130i64 };
   }
-  if (c.tabsize == 0i64) {
+  if c.tabsize == 0i64 {
     c = Cfg { ...c, tabsize: 8i64 };
   }
   let defaults: string[] = ["%=", "%<", "%>"];
   for k in 0..3 {
-    if (!c.groups_set[k]) {
-      c = Cfg { ...c, groups: c.groups.with(k, if (k != G_UNCHANGED && c.groups_set[G_CHANGED]) { c.groups[G_CHANGED] } else { defaults[k] }) };
+    if !c.groups_set[k] {
+      c = Cfg { ...c, groups: c.groups.with(k, if k != G_UNCHANGED && c.groups_set[G_CHANGED] { c.groups[G_CHANGED] } else { defaults[k] }) };
     }
-    if (!c.lines_set[k]) {
+    if !c.lines_set[k] {
       c = Cfg { ...c, lines: c.lines.with(k, "%l\n") };
     }
   }
-  if (!c.groups_set[G_CHANGED]) {
+  if !c.groups_set[G_CHANGED] {
     c = Cfg { ...c, groups: c.groups.with(G_CHANGED, c.groups[G_OLD] + c.groups[G_NEW]) };
   }
   let styled = c.style == STYLE_CONTEXT || c.style == STYLE_UNIFIED;
-  if (c.ocontext >= 0i64 && styled && (c.context < c.ocontext || c.ocontext < c.context && !c.explicit_context)) {
-    c = Cfg { ...c, context: if (c.ocontext > CONTEXT_MAX) { CONTEXT_MAX } else { c.ocontext } };
+  if c.ocontext >= 0i64 && styled && (c.context < c.ocontext || c.ocontext < c.context && !c.explicit_context) {
+    c = Cfg { ...c, context: if c.ocontext > CONTEXT_MAX { CONTEXT_MAX } else { c.ocontext } };
   }
-  if (c.horizon < c.context) {
+  if c.horizon < c.context {
     c = Cfg { ...c, horizon: c.context };
   }
   return c;
@@ -813,7 +813,7 @@ function finish_options(cfg: Cfg): Cfg {
 struct Run { cfg: Cfg, widths: locale.Widths, printable: locale.Class, out: usize, zone: tz.Zone, time_format: string, colors: bool, palette: Cell[string[]], context: Cell[i32], pager: Cell[string], paging: Cell[bool], queue: usize, capture: bool, stopped: Cell[bool] }
 
 function flush_out(run: Run): () {
-  if (buf_len(run.out) == 0 || run.paging.get() || run.capture) {
+  if buf_len(run.out) == 0 || run.paging.get() || run.capture {
     return;
   }
   let bytes = buf_take_bytes(run.out);
@@ -824,7 +824,7 @@ function flush_out(run: Run): () {
 }
 
 function maybe_flush(run: Run): () {
-  if (buf_len(run.out) >= OUT_CHUNK) {
+  if buf_len(run.out) >= OUT_CHUNK {
     flush_out(run);
   }
 }
@@ -857,20 +857,20 @@ function fatal(run: Run, msg: string): () {
 // A message about a comparison, not a line of a diff. Under -l it waits for
 // the end of the run, and the merge assist of sdiff marks it with a space.
 function message(run: Run, s: string): () {
-  if (run.cfg.paginate) {
+  if run.cfg.paginate {
     buf_push(run.queue, s);
     return;
   }
-  if (run.cfg.merge_assist) {
+  if run.cfg.merge_assist {
     put(run, " ");
   }
   put(run, s);
 }
 
 function set_color(run: Run, ctx: i32): () {
-  if (run.colors && run.context.get() != ctx) {
+  if run.colors && run.context.get() != ctx {
     let palette = run.palette.get();
-    if (palette.len() == 0) {
+    if palette.len() == 0 {
       return;
     }
     buf_push(run.out, palette[0]);
@@ -905,14 +905,14 @@ function error_side(name: string, e: IoError): Side {
 }
 
 function stdin_side(name: string): Side {
-  match (stdin().stat()) {
+  match stdin().stat() {
     Ok(st) => {
       let s = st;
-      if (filetype.is_reg(st.mode)) {
-        match (stdin().seek(0i64, 1)) {
+      if filetype.is_reg(st.mode) {
+        match stdin().seek(0i64, 1) {
           Ok(pos) => {
             let left = st.size - pos;
-            s = FileStat { ...s, size: if (left < 0i64) { 0i64 } else { left } };
+            s = FileStat { ...s, size: if left < 0i64 { 0i64 } else { left } };
           },
           Err(e) => {
             return error_side(name, e);
@@ -930,10 +930,10 @@ function stdin_side(name: string): Side {
 }
 
 function stat_side(name: string, follow: bool): Side {
-  if (name == "-") {
+  if name == "-" {
     return stdin_side(name);
   }
-  return match (if (follow) { stat(name) } else { lstat(name) }) {
+  return match if follow { stat(name) } else { lstat(name) } {
     Ok(st) => Side { name: name, kind: K_UNOPENED, st: st, err: 0, err_text: "", shared: false },
     Err(e) => error_side(name, e),
   };
@@ -942,14 +942,14 @@ function stat_side(name: string, follow: bool): Side {
 // gnulib last_component: the last part of a file name, trailing slashes kept.
 function last_component(s: string): string {
   let base = 0;
-  while (base < s.len() && s[base] == b'/') {
+  while base < s.len() && s[base] == b'/' {
     base += 1;
   }
   let slash = false;
   for i in base..s.len() {
-    if (s[i] == b'/') {
+    if s[i] == b'/' {
       slash = true;
-    } else if (slash) {
+    } else if slash {
       base = i;
       slash = false;
     }
@@ -962,17 +962,17 @@ function last_component(s: string): string {
 function file_name_concat(dir: string, base: string): string {
   let comp = dir.len() - last_component(dir).len();
   let n = dir.len();
-  while (n > comp + 1 && dir[n - 1] == b'/') {
+  while n > comp + 1 && dir[n - 1] == b'/' {
     n -= 1;
   }
   let sep = n > comp && dir[n - 1] != b'/';
   let b = 0;
-  while (b < base.len() && base[b] == b'/') {
+  while b < base.len() && base[b] == b'/' {
     b += 1;
   }
   let head = slice_unchecked(dir, 0, n) + "";
   let rest = slice_unchecked(base, b, base.len()) + "";
-  if (sep) {
+  if sep {
     return head + "/" + rest;
   }
   return head + rest;
@@ -988,7 +988,7 @@ function same_attributes(a: FileStat, b: FileStat): bool {
 }
 
 function label_or(run: Run, f: i32, name: string): string {
-  if (run.cfg.labels.len() > f) {
+  if run.cfg.labels.len() > f {
     return run.cfg.labels[f];
   }
   return name;
@@ -1000,8 +1000,8 @@ function stat_both(run: Run, parent: Option[Parent], names: string[], present: b
   let sides: Side[] = [];
   for f in 0..2 {
     let s = Side { name: names[f], kind: K_NONEXISTENT, st: zero_stat(), err: 0, err_text: "", shared: false };
-    if (present[f]) {
-      if (f == 1 && present[0] && names[1] == names[0]) {
+    if present[f] {
+      if f == 1 && present[0] && names[1] == names[0] {
         s = Side { ...sides[0], name: names[1], shared: true };
       } else {
         s = stat_side(names[f], !run.cfg.no_dereference);
@@ -1009,23 +1009,23 @@ function stat_both(run: Run, parent: Option[Parent], names: string[], present: b
     }
     sides = sides.append(s);
   }
-  let top = match (parent) {
+  let top = match parent {
     Some(_) => false,
     None => true,
   };
   for f in 0..2 {
     let s = sides[f];
     let other = sides[1 - f];
-    if (run.cfg.new_file || f == 0 && run.cfg.unidirectional) {
+    if run.cfg.new_file || f == 0 && run.cfg.unidirectional {
       let empty_backup = s.kind == K_UNOPENED && filetype.is_reg(s.st.mode) && (s.st.mode & 511 as u32) == 0 as u32 && s.st.size == 0i64;
       let absent = s.kind == K_ERROR && (s.err == errno.ENOENT || s.err == errno.EBADF) && top && (other.kind == K_UNOPENED || other.kind == K_STDIN);
-      if (empty_backup || absent) {
+      if empty_backup || absent {
         sides = sides.with(f, Side { ...s, kind: K_NONEXISTENT });
       }
     }
   }
   for f in 0..2 {
-    if (sides[f].kind == K_NONEXISTENT) {
+    if sides[f].kind == K_NONEXISTENT {
       sides = sides.with(f, Side { ...sides[f], st: FileStat { ...zero_stat(), mode: sides[1 - f].st.mode } });
     }
   }
@@ -1033,23 +1033,23 @@ function stat_both(run: Run, parent: Option[Parent], names: string[], present: b
 }
 
 function compare_files(run: Run, parent: Option[Parent], name0: Option[string], name1: Option[string]): i32 {
-  let has0 = match (name0) {
+  let has0 = match name0 {
     Some(_) => true,
     None => false,
   };
-  let has1 = match (name1) {
+  let has1 = match name1 {
     Some(_) => true,
     None => false,
   };
-  let base0 = match (name0) {
+  let base0 = match name0 {
     Some(n) => n,
     None => "",
   };
-  let base1 = match (name1) {
+  let base1 = match name1 {
     Some(n) => n,
     None => base0,
   };
-  if (!has0) {
+  if !has0 {
     base0 = base1;
   }
   let dirs: string[] = [];
@@ -1057,33 +1057,33 @@ function compare_files(run: Run, parent: Option[Parent], name0: Option[string], 
   if let Some(p) = parent {
     dirs = p.names;
     top = false;
-    if (!(has0 && has1 || run.cfg.unidirectional && has1 || run.cfg.new_file)) {
-      message(run, "Only in " + dirs[if (has0) { 0 } else { 1 }] + ": " + base0 + "\n");
+    if !(has0 && has1 || run.cfg.unidirectional && has1 || run.cfg.new_file) {
+      message(run, "Only in " + dirs[if has0 { 0 } else { 1 }] + ": " + base0 + "\n");
       return EXIT_DIFFER;
     }
   }
   let names: string[] = [base0, base1];
-  if (!top) {
+  if !top {
     names = [file_name_concat(dirs[0], base0), file_name_concat(dirs[1], base1)];
   }
   let sides = stat_both(run, parent, names, [has0, has1]);
   let status = 0;
   for f in 0..2 {
-    if (sides[f].kind == K_ERROR) {
+    if sides[f].kind == K_ERROR {
       fail(run, sides[f].name + ": " + sides[f].err_text);
       status = EXIT_TROUBLE;
     }
   }
-  if (status == 0 && top && !run.cfg.no_directory && is_dir(sides[0]) != is_dir(sides[1])) {
+  if status == 0 && top && !run.cfg.no_directory && is_dir(sides[0]) != is_dir(sides[1]) {
     let r = dir_and_file(run, sides);
     sides = r.0;
     status = r.1;
   }
-  if (status == 0) {
+  if status == 0 {
     status = compare_sides(run, parent, sides, base0);
   }
-  if (status == 0) {
-    if (run.cfg.identical && !is_dir(sides[0])) {
+  if status == 0 {
+    if run.cfg.identical && !is_dir(sides[0]) {
       message(run, "Files " + label_or(run, 0, sides[0].name) + " and " + label_or(run, 1, sides[1].name) + " are identical\n");
     }
   } else {
@@ -1095,16 +1095,16 @@ function compare_files(run: Run, parent: Option[Parent], name0: Option[string], 
 // A directory and a file on the command line: compare the file with the file
 // of the same base name in the directory.
 function dir_and_file(run: Run, sides: Side[]): (Side[], i32) {
-  let fnm = if (is_dir(sides[0])) { 1 } else { 0 };
+  let fnm = if is_dir(sides[0]) { 1 } else { 0 };
   let dir = 1 - fnm;
-  if (sides[fnm].name == "-") {
+  if sides[fnm].name == "-" {
     fatal(run, "cannot compare '-' to a directory");
   }
   let base = last_component(sides[fnm].name);
   let name = file_name_concat(sides[dir].name, directory_match(run.cfg, sides[dir].name, base));
   let entry = stat_side(name, !run.cfg.no_dereference);
   let result = sides.with(dir, entry);
-  if (entry.kind == K_ERROR) {
+  if entry.kind == K_ERROR {
     fail(run, name + ": " + entry.err_text);
     return (result, EXIT_TROUBLE);
   }
@@ -1113,7 +1113,7 @@ function dir_and_file(run: Run, sides: Side[]): (Side[], i32) {
 
 // Prefer the exact basename, then the first case-insensitive match.
 function directory_match(cfg: Cfg, dir: string, base: string): string {
-  if (!cfg.name_case) {
+  if !cfg.name_case {
     return base;
   }
   let Ok(names) = canon.byte_dir_names(read_dir_bytes(dir)) else {
@@ -1121,13 +1121,13 @@ function directory_match(cfg: Cfg, dir: string, base: string): string {
   };
   let found = base;
   for name in names {
-    if (excluded(cfg, name)) {
+    if excluded(cfg, name) {
       continue;
     }
-    if (name == base) {
+    if name == base {
       return base;
     }
-    if (found == base && compare_names(cfg, name, base) == 0) {
+    if found == base && compare_names(cfg, name, base) == 0 {
       found = name;
     }
   }
@@ -1146,33 +1146,33 @@ function compare_sides(run: Run, parent: Option[Parent], sides: Side[], base0: s
   let a = sides[0];
   let b = sides[1];
   let missing = a.kind == K_NONEXISTENT || b.kind == K_NONEXISTENT;
-  if (a.kind == K_NONEXISTENT && b.kind == K_NONEXISTENT) {
+  if a.kind == K_NONEXISTENT && b.kind == K_NONEXISTENT {
     return 0;
   }
-  if (!missing && same_file(a.st, b.st) && same_attributes(a.st, b.st) && silent_when_same(run.cfg)) {
+  if !missing && same_file(a.st, b.st) && same_attributes(a.st, b.st) && silent_when_same(run.cfg) {
     return 0;
   }
-  let has_parent = match (parent) {
+  let has_parent = match parent {
     Some(_) => true,
     None => false,
   };
-  if (is_dir(a) && is_dir(b)) {
-    if (run.cfg.style == STYLE_IFDEF) {
+  if is_dir(a) && is_dir(b) {
+    if run.cfg.style == STYLE_IFDEF {
       fatal(run, "-D option not supported with directories");
     }
-    if (has_parent && !run.cfg.recursive) {
+    if has_parent && !run.cfg.recursive {
       message(run, "Common subdirectories: " + a.name + " and " + b.name + "\n");
       return 0;
     }
     return diff_dirs(run, parent, sides);
   }
-  if (is_dir(a) || is_dir(b) || has_parent && !(regular_or_link(a) && regular_or_link(b))) {
+  if is_dir(a) || is_dir(b) || has_parent && !(regular_or_link(a) && regular_or_link(b)) {
     return different_kinds(run, parent, sides, base0);
   }
-  if (run.cfg.no_dereference && (is_link(a) || is_link(b))) {
+  if run.cfg.no_dereference && (is_link(a) || is_link(b)) {
     return compare_links(run, sides);
   }
-  if (pretend_binary(run.cfg) && is_reg(a) && is_reg(b) && a.st.size != b.st.size && a.st.size > 0i64 && b.st.size > 0i64) {
+  if pretend_binary(run.cfg) && is_reg(a) && is_reg(b) && a.st.size != b.st.size && a.st.size > 0i64 && b.st.size > 0i64 {
     report_differ(run, sides, "Files ");
     return EXIT_DIFFER;
   }
@@ -1184,14 +1184,14 @@ function compare_sides(run: Run, parent: Option[Parent], sides: Side[], base0: s
 function different_kinds(run: Run, parent: Option[Parent], sides: Side[], base0: string): i32 {
   let a = sides[0];
   let b = sides[1];
-  if (a.kind == K_NONEXISTENT || b.kind == K_NONEXISTENT) {
-    if ((is_dir(a) || is_dir(b)) && run.cfg.recursive && (run.cfg.new_file || run.cfg.unidirectional && a.kind == K_NONEXISTENT)) {
+  if a.kind == K_NONEXISTENT || b.kind == K_NONEXISTENT {
+    if (is_dir(a) || is_dir(b)) && run.cfg.recursive && (run.cfg.new_file || run.cfg.unidirectional && a.kind == K_NONEXISTENT) {
       return diff_dirs(run, parent, sides);
     }
     let Some(p) = parent else {
       return EXIT_TROUBLE;
     };
-    message(run, "Only in " + p.names[if (a.kind == K_NONEXISTENT) { 1 } else { 0 }] + ": " + base0 + "\n");
+    message(run, "Only in " + p.names[if a.kind == K_NONEXISTENT { 1 } else { 0 }] + ": " + base0 + "\n");
     return EXIT_DIFFER;
   }
   return kinds_differ(run, sides);
@@ -1213,12 +1213,12 @@ function is_link(s: Side): bool {
 function compare_links(run: Run, sides: Side[]): i32 {
   let a = sides[0];
   let b = sides[1];
-  if (!is_link(a) || !is_link(b)) {
+  if !is_link(a) || !is_link(b) {
     return kinds_differ(run, sides);
   }
   let targets: u8[][] = [];
   for f in 0..2 {
-    match (filesystem.link_target_bytes(sides[f].name)) {
+    match filesystem.link_target_bytes(sides[f].name) {
       Ok(t) => {
         targets = targets.append(t);
       },
@@ -1229,7 +1229,7 @@ function compare_links(run: Run, sides: Side[]): i32 {
     }
   }
   let n = targets[0].len();
-  if (n == targets[1].len() && __mismatch_bytes(targets[0], 0, targets[1], 0, n) >= n) {
+  if n == targets[1].len() && __mismatch_bytes(targets[0], 0, targets[1], 0, n) >= n {
     return 0;
   }
   message(run, "Symbolic links " + a.name + " and " + b.name + " differ\n");
@@ -1238,24 +1238,24 @@ function compare_links(run: Run, sides: Side[]): i32 {
 
 function compare_contents(run: Run, nested: bool, sides: Side[]): i32 {
   let t0 = read_side(sides[0]);
-  let t1 = if (sides[1].shared) { t0 } else { read_side(sides[1]) };
+  let t1 = if sides[1].shared { t0 } else { read_side(sides[1]) };
   // GNU diff closes standard input after the comparison that reads it. A
   // captured run is a child process of GNU diff3, and its close is its own.
-  if (!run.capture && (sides[0].kind == K_STDIN || sides[1].kind == K_STDIN)) {
+  if !run.capture && (sides[0].kind == K_STDIN || sides[1].kind == K_STDIN) {
     stdin().close();
   }
   let status = 0;
   for t in [t0, t1] {
-    if (t.err.len() > 0 && !t.read_failed) {
+    if t.err.len() > 0 && !t.read_failed {
       fail(run, t.err);
       status = EXIT_TROUBLE;
     }
   }
-  if (status != 0) {
+  if status != 0 {
     return status;
   }
   for t in [t0, t1] {
-    if (t.read_failed) {
+    if t.read_failed {
       stop(run, t.err);
       return EXIT_TROUBLE;
     }
@@ -1273,22 +1273,22 @@ const READ_CHUNK: i32 = 65536;
 // regular file in one buffer, and a full read makes no copy.
 pub function read_stream(r: Reader, size: i64): Result[u8[], IoError] {
   let want = READ_CHUNK;
-  if (size > 0i64 && size < 2147483647i64) {
+  if size > 0i64 && size < 2147483647i64 {
     want = size as i32;
   }
   let first = r.read_chunk_bytes(want)?;
-  if (first.len() == 0) {
+  if first.len() == 0 {
     return Ok(first);
   }
   let next = r.read_chunk_bytes(READ_CHUNK)?;
-  if (next.len() == 0) {
+  if next.len() == 0 {
     return Ok(first);
   }
   let h = buf_new(first.len() + next.len());
   buf_push_bytes_range(h, first, 0, first.len());
-  while (next.len() > 0) {
+  while next.len() > 0 {
     buf_push_bytes_range(h, next, 0, next.len());
-    match (r.read_chunk_bytes(READ_CHUNK)) {
+    match r.read_chunk_bytes(READ_CHUNK) {
       Ok(chunk) => {
         next = chunk;
       },
@@ -1304,20 +1304,20 @@ pub function read_stream(r: Reader, size: i64): Result[u8[], IoError] {
 }
 
 function read_contents(r: Reader, s: Side): Contents {
-  return match (read_stream(r, if (is_reg(s)) { s.st.size } else { 0i64 })) {
+  return match read_stream(r, if is_reg(s) { s.st.size } else { 0i64 }) {
     Ok(bytes) => Contents { bytes: bytes, blksize: s.st.blksize, err: "", read_failed: false },
     Err(e) => Contents { bytes: [], blksize: s.st.blksize, err: s.name + ": " + gnu.io_error_text(e), read_failed: true },
   };
 }
 
 function read_side(s: Side): Contents {
-  if (s.kind == K_NONEXISTENT) {
+  if s.kind == K_NONEXISTENT {
     return Contents { bytes: [], blksize: -1i64, err: "", read_failed: false };
   }
-  if (s.kind == K_STDIN) {
+  if s.kind == K_STDIN {
     return read_contents(stdin(), s);
   }
-  return match (open_reader(s.name)) {
+  return match open_reader(s.name) {
     Ok(r) => {
       let c = read_contents(r, s);
       r.close();
@@ -1330,25 +1330,25 @@ function read_side(s: Side): Contents {
 // The first buffer that GNU diff reads holds a multiple of the block size and
 // of the word size. A file is binary when that buffer holds a NUL.
 function looks_binary(c: Contents): bool {
-  if (c.blksize < 0i64) {
+  if c.blksize < 0i64 {
     return false;
   }
   let size = c.blksize;
-  if (size == 0i64) {
+  if size == 0i64 {
     size = 8i64;
-  } else if (size % 8i64 != 0i64) {
+  } else if size % 8i64 != 0i64 {
     let a = size;
     let b = 8i64;
-    while (b != 0i64) {
+    while b != 0i64 {
       let t = a % b;
       a = b;
       b = t;
     }
     size = size / a * 8i64;
   }
-  let n = if (size < c.bytes.len() as i64) { size as i32 } else { c.bytes.len() };
+  let n = if size < c.bytes.len() as i64 { size as i32 } else { c.bytes.len() };
   for i in 0..n {
-    if (c.bytes[i] == 0 as u8) {
+    if c.bytes[i] == 0 as u8 {
       return true;
     }
   }
@@ -1364,8 +1364,8 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
   }
   let loop0 = sides[0].kind == K_NONEXISTENT || in_chain(stats0, sides[0].st);
   let loop1 = sides[1].kind == K_NONEXISTENT || in_chain(stats1, sides[1].st);
-  if (loop0 && loop1) {
-    fail(run, sides[if (sides[0].kind == K_NONEXISTENT) { 1 } else { 0 }].name + ": recursive directory loop");
+  if loop0 && loop1 {
+    fail(run, sides[if sides[0].kind == K_NONEXISTENT { 1 } else { 0 }].name + ": recursive directory loop");
     return EXIT_TROUBLE;
   }
   let lists: string[][] = [];
@@ -1373,8 +1373,8 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
   for f in 0..2 {
     let none: string[] = [];
     let names = none;
-    if (sides[f].kind != K_NONEXISTENT) {
-      match (canon.byte_dir_names(read_dir_bytes(sides[f].name))) {
+    if sides[f].kind != K_NONEXISTENT {
+      match canon.byte_dir_names(read_dir_bytes(sides[f].name)) {
         Ok(ns) => {
           names = dir_names(run.cfg, ns, parent);
         },
@@ -1386,7 +1386,7 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
     }
     lists = lists.append(names);
   }
-  if (status != 0) {
+  if status != 0 {
     return status;
   }
   let here = Parent { names: [sides[0].name, sides[1].name], stats0: stats0.append(sides[0].st), stats1: stats1.append(sides[1].st) };
@@ -1395,27 +1395,27 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
   let i = 0;
   let j = 0;
   let val = 0;
-  while ((i < a.len() || j < b.len()) && !run.stopped.get()) {
-    let order = if (i >= a.len()) { 1 } else if (j >= b.len()) { -1 } else { compare_names(run.cfg, a[i], b[j]) };
-    if (order == 0 && run.cfg.name_case) {
-      if (a[i] < b[j]) {
+  while (i < a.len() || j < b.len()) && !run.stopped.get() {
+    let order = if i >= a.len() { 1 } else if j >= b.len() { -1 } else { compare_names(run.cfg, a[i], b[j]) };
+    if order == 0 && run.cfg.name_case {
+      if a[i] < b[j] {
         a = prefer_exact_name(a, i, b[j]);
-      } else if (b[j] < a[i]) {
+      } else if b[j] < a[i] {
         b = prefer_exact_name(b, j, a[i]);
       }
     }
     let n0: Option[string] = None;
     let n1: Option[string] = None;
-    if (order <= 0) {
+    if order <= 0 {
       n0 = Some(a[i]);
       i += 1;
     }
-    if (order >= 0) {
+    if order >= 0 {
       n1 = Some(b[j]);
       j += 1;
     }
     let v = compare_files(run, Some(here), n0, n1);
-    if (v > val) {
+    if v > val {
       val = v;
     }
   }
@@ -1426,12 +1426,12 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
 // preserve the order of the remaining entries for subsequent comparisons.
 function prefer_exact_name(own names: string[], start: i32, target: string): string[] {
   for i in start + 1..names.len() {
-    if (names[i] > target || !names[i].eq_ignore_ascii_case(target)) {
+    if names[i] > target || !names[i].eq_ignore_ascii_case(target) {
       break;
     }
-    if (names[i] == target) {
+    if names[i] == target {
       let j = i;
-      while (j > start) {
+      while j > start {
         names = names.with(j, names[j - 1]);
         j -= 1;
       }
@@ -1444,48 +1444,48 @@ function prefer_exact_name(own names: string[], start: i32, target: string): str
 // The entries of a directory to compare, in order: not those that -x or -X
 // exclude, and at the top not those before the name that -S gives.
 function dir_names(cfg: Cfg, ns: string[], parent: Option[Parent]): string[] {
-  let top = match (parent) {
+  let top = match parent {
     Some(_) => false,
     None => true,
   };
   let kept: string[] = [];
   for n in ns {
-    if (excluded(cfg, n) || top && cfg.starting_file.len() > 0 && compare_names(cfg, n, cfg.starting_file[0]) < 0) {
+    if excluded(cfg, n) || top && cfg.starting_file.len() > 0 && compare_names(cfg, n, cfg.starting_file[0]) < 0 {
       continue;
     }
     kept = kept.append(n);
   }
-  if (!cfg.name_case) {
+  if !cfg.name_case {
     return cmp.sort(kept);
   }
   return cmp.sort_by(kept, (x: string, y: string) => {
     let c = compare_names(cfg, x, y);
-    if (c != 0) {
+    if c != 0 {
       return c;
     }
-    return if (x < y) { -1 } else if (x > y) { 1 } else { 0 };
+    return if x < y { -1 } else if x > y { 1 } else { 0 };
   });
 }
 
 // The order of two names, without case under --ignore-file-name-case.
 function compare_names(cfg: Cfg, a: string, b: string): i32 {
-  if (cfg.name_case) {
+  if cfg.name_case {
     return a.cmp_ignore_ascii_case(b);
   }
-  return if (a < b) { -1 } else if (a > b) { 1 } else { 0 };
+  return if a < b { -1 } else if a > b { 1 } else { 0 };
 }
 
 function excluded(cfg: Cfg, name: string): bool {
   for rule in cfg.excludes {
     if let Some(chars) = rule.chars {
-      if (__ascii_run(name, 0) < name.len() || __ascii_run(rule.pattern, 0) < rule.pattern.len()) {
-        if (fnmatch.fnmatch_wide(rule.pattern, chars, name, rule.fold_case, cfg.c_collation)) {
+      if __ascii_run(name, 0) < name.len() || __ascii_run(rule.pattern, 0) < rule.pattern.len() {
+        if fnmatch.fnmatch_wide(rule.pattern, chars, name, rule.fold_case, cfg.c_collation) {
           return true;
         }
         continue;
       }
     }
-    if (fnmatch.fnmatch(rule.pattern, name, rule.fold_case)) {
+    if fnmatch.fnmatch(rule.pattern, name, rule.fold_case) {
       return true;
     }
   }
@@ -1494,7 +1494,7 @@ function excluded(cfg: Cfg, name: string): bool {
 
 function in_chain(chain: FileStat[], st: FileStat): bool {
   for s in chain {
-    if (same_file(s, st)) {
+    if same_file(s, st) {
       return true;
     }
   }
@@ -1510,19 +1510,19 @@ function c_escape(s: string): string {
   let need = false;
   for i in 0..s.len() {
     let c = s[i] as i32;
-    if (c <= 32 || signed_char && c >= 128 || c == 34 || c == 92) {
+    if c <= 32 || signed_char && c >= 128 || c == 34 || c == 92 {
       need = true;
       break;
     }
   }
-  if (!need) {
+  if !need {
     return s;
   }
   let h = buf_new(s.len() + 8);
   buf_push_byte(h, 34);
   for i in 0..s.len() {
     let c = s[i] as i32;
-    let letter = match (c) {
+    let letter = match c {
       7 => b'a',
       8 => b'b',
       9 => b't',
@@ -1534,10 +1534,10 @@ function c_escape(s: string): string {
       92 => b'\\',
       _ => 0 as u8,
     };
-    if (letter != 0 as u8) {
+    if letter != 0 as u8 {
       buf_push_byte(h, 92);
       buf_push_byte(h, letter as i32);
-    } else if (c < 32 || signed_char && c >= 128) {
+    } else if c < 32 || signed_char && c >= 128 {
       buf_push_byte(h, 92);
       buf_push_byte(h, 48 + c / 64);
       buf_push_byte(h, 48 + c / 8 % 8);
@@ -1558,15 +1558,15 @@ function c_escape(s: string): string {
 struct Text { buf: u8[], missing: bool, starts: i32[] }
 
 function prepare(cfg: Cfg, bytes: u8[]): Text {
-  let buf = if (cfg.strip_cr) { strip_cr(bytes) } else { bytes };
+  let buf = if cfg.strip_cr { strip_cr(bytes) } else { bytes };
   let missing = buf.len() > 0 && buf[buf.len() - 1] != b'\n';
-  if (missing) {
+  if missing {
     buf = buf.append(b'\n');
   }
   let starts = __alloc_i32(__count_byte_bytes(buf, 10) + 1);
   let k = 0;
   let at = 0;
-  while (at < buf.len()) {
+  while at < buf.len() {
     starts = starts.with(k, at);
     k += 1;
     at = __memchr_bytes(buf, 10, at) + 1;
@@ -1578,13 +1578,13 @@ function prepare(cfg: Cfg, bytes: u8[]): Text {
 // --strip-trailing-cr: each carriage return before a newline goes.
 function strip_cr(bytes: u8[]): u8[] {
   let at = __memchr_bytes(bytes, 13, 0);
-  if (at < 0) {
+  if at < 0 {
     return bytes;
   }
   let h = buf_new(bytes.len());
   let from = 0;
-  while (at >= 0) {
-    if (at + 1 < bytes.len() && bytes[at + 1] == b'\n') {
+  while at >= 0 {
+    if at + 1 < bytes.len() && bytes[at + 1] == b'\n' {
       buf_push_bytes_range(h, bytes, from, at);
       from = at + 1;
     }
@@ -1604,9 +1604,9 @@ function line_count(t: Text): i32 {
 function line_at(t: Text, off: i32): i32 {
   let lo = 0;
   let hi = t.starts.len() - 1;
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (t.starts[mid] < off) {
+    if t.starts[mid] < off {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -1621,18 +1621,18 @@ function line_at(t: Text, off: i32): i32 {
 function identical_ends(a: Text, b: Text, horizon: i64): (i32, i32, i32) {
   let n0 = a.buf.len();
   let n1 = b.buf.len();
-  let m0 = if (a.missing) { 1 } else { 0 };
-  let m1 = if (b.missing) { 1 } else { 0 };
-  let n = if (n0 < n1) { n0 } else { n1 };
+  let m0 = if a.missing { 1 } else { 0 };
+  let m1 = if b.missing { 1 } else { 0 };
+  let n = if n0 < n1 { n0 } else { n1 };
   let k = __mismatch_bytes(a.buf, 0, b.buf, 0, n);
-  if (k > n) {
+  if k > n {
     k = n;
   }
-  if (n0 - m0 < k != n1 - m1 < k) {
+  if n0 - m0 < k != n1 - m1 < k {
     k -= 1;
   }
   let prefix_line = line_at(a, k);
-  if (a.starts[prefix_line] != k) {
+  if a.starts[prefix_line] != k {
     prefix_line -= 1;
   }
   let first = prefix_line - horizon.min(prefix_line as i64) as i32;
@@ -1640,15 +1640,15 @@ function identical_ends(a: Text, b: Text, horizon: i64): (i32, i32, i32) {
   let lines0 = line_count(a);
   let lines1 = line_count(b);
   let suffix_lines = 0;
-  if (a.missing == b.missing) {
+  if a.missing == b.missing {
     let p0 = n0;
     let p1 = n1;
-    let beg0 = prefix_end + (if (n0 < n1) { 0 } else { n0 - n1 });
+    let beg0 = prefix_end + (if n0 < n1 { 0 } else { n0 - n1 });
     let matched = linediff.common_tail_blocks(a.buf, b.buf, p0 - beg0);
     p0 -= matched;
     p1 -= matched;
-    while (p0 != beg0) {
-      if (a.buf[p0 - 1] != b.buf[p1 - 1]) {
+    while p0 != beg0 {
+      if a.buf[p0 - 1] != b.buf[p1 - 1] {
         break;
       }
       p0 -= 1;
@@ -1656,7 +1656,7 @@ function identical_ends(a: Text, b: Text, horizon: i64): (i32, i32, i32) {
     }
     let at_line = (p0 == 0 || a.buf[p0 - 1] == b'\n') && (p1 == 0 || b.buf[p1 - 1] == b'\n');
     // When the equal suffix starts inside either line, discard that partial line.
-    let boundary = if (!at_line && p0 < n0) { p0 + 1 } else { p0 };
+    let boundary = if !at_line && p0 < n0 { p0 + 1 } else { p0 };
     let available = lines0 - line_at(a, boundary);
     suffix_lines = available - horizon.min(available as i64) as i32;
   }
@@ -1671,24 +1671,24 @@ struct Classes { eq0: i32[], eq1: i32[], count: i32 }
 // the index after it. The byte is -1 at the end of the line.
 function canon_next(buf: u8[], i: i32, hi: i32, white: i32, fold: bool): (i32, i32) {
   let j = i;
-  if (white == WS_ALL) {
-    while (j < hi && is_space(buf[j] as i32)) {
+  if white == WS_ALL {
+    while j < hi && is_space(buf[j] as i32) {
       j += 1;
     }
-  } else if (white == WS_CHANGE && j < hi && is_space(buf[j] as i32)) {
-    while (j < hi && is_space(buf[j] as i32)) {
+  } else if white == WS_CHANGE && j < hi && is_space(buf[j] as i32) {
+    while j < hi && is_space(buf[j] as i32) {
       j += 1;
     }
-    if (j == hi) {
+    if j == hi {
       return (-1, j);
     }
     return (32, j);
   }
-  if (j >= hi) {
+  if j >= hi {
     return (-1, j);
   }
   let c = buf[j] as i32;
-  if (fold && c >= 65 && c <= 90) {
+  if fold && c >= 65 && c <= 90 {
     c += 32;
   }
   return (c, j + 1);
@@ -1704,11 +1704,11 @@ function hash_plain(buf: u8[], lo: i32, hi: i32): u64 {
 
 // -Z: the end of a line without its trailing white space.
 function trim_end(buf: u8[], lo: i32, hi: i32, white: i32): i32 {
-  if ((white & WS_TRAILING) == 0 || white >= WS_CHANGE) {
+  if (white & WS_TRAILING) == 0 || white >= WS_CHANGE {
     return hi;
   }
   let e = hi;
-  while (e > lo && is_space(buf[e - 1] as i32)) {
+  while e > lo && is_space(buf[e - 1] as i32) {
     e -= 1;
   }
   return e;
@@ -1721,25 +1721,25 @@ function trim_end(buf: u8[], lo: i32, hi: i32, white: i32): i32 {
 struct TabState { c: i32, i: i32, col: i64, spaces: i64 }
 
 function tab_next(buf: u8[], st: TabState, hi: i32, ts: i64, fold: bool): TabState {
-  if (st.spaces > 0i64) {
+  if st.spaces > 0i64 {
     return TabState { ...st, c: 32, spaces: st.spaces - 1i64 };
   }
-  if (st.i >= hi) {
+  if st.i >= hi {
     return TabState { ...st, c: -1 };
   }
   let c = buf[st.i] as i32;
   let i = st.i + 1;
-  if (c == 9) {
+  if c == 9 {
     let n = ts - st.col % ts;
     return TabState { c: 32, i: i, col: st.col + n, spaces: n - 1i64 };
   }
-  if (c == 8) {
-    return TabState { c: c, i: i, col: if (st.col > 0i64) { st.col - 1i64 } else { 0i64 }, spaces: 0i64 };
+  if c == 8 {
+    return TabState { c: c, i: i, col: if st.col > 0i64 { st.col - 1i64 } else { 0i64 }, spaces: 0i64 };
   }
-  if (c == 13) {
+  if c == 13 {
     return TabState { c: c, i: i, col: 0i64, spaces: 0i64 };
   }
-  if (fold && c >= 65 && c <= 90) {
+  if fold && c >= 65 && c <= 90 {
     c += 32;
   }
   return TabState { c: c, i: i, col: st.col + 1i64, spaces: 0i64 };
@@ -1754,18 +1754,18 @@ function hash_canon(cfg: Cfg, buf: u8[], lo: i32, hi0: i32): u64 {
   let fold = cfg.ignore_case;
   let hi = trim_end(buf, lo, hi0, white);
   let h = 0 as u64;
-  if (white == WS_TAB) {
+  if white == WS_TAB {
     let st = tab_next(buf, tab_start(lo), hi, cfg.tabsize, fold);
-    while (st.c >= 0) {
+    while st.c >= 0 {
       h = (h << 7 as u64 | h >> 57 as u64) + st.c as u64;
       st = tab_next(buf, st, hi, cfg.tabsize, fold);
     }
     return h;
   }
   let i = lo;
-  while (true) {
+  while true {
     let r = canon_next(buf, i, hi, white, fold);
-    if (r.0 < 0) {
+    if r.0 < 0 {
       break;
     }
     h = (h << 7 as u64 | h >> 57 as u64) + r.0 as u64;
@@ -1777,11 +1777,11 @@ function hash_canon(cfg: Cfg, buf: u8[], lo: i32, hi0: i32): u64 {
 function lines_equal(cfg: Cfg, a: u8[], alo: i32, ahi0: i32, b: u8[], blo: i32, bhi0: i32): bool {
   let ahi = trim_end(a, alo, ahi0, cfg.white);
   let bhi = trim_end(b, blo, bhi0, cfg.white);
-  if (cfg.white == WS_TAB) {
+  if cfg.white == WS_TAB {
     let x = tab_next(a, tab_start(alo), ahi, cfg.tabsize, cfg.ignore_case);
     let y = tab_next(b, tab_start(blo), bhi, cfg.tabsize, cfg.ignore_case);
-    while (x.c == y.c) {
-      if (x.c < 0) {
+    while x.c == y.c {
+      if x.c < 0 {
         return true;
       }
       x = tab_next(a, x, ahi, cfg.tabsize, cfg.ignore_case);
@@ -1789,27 +1789,27 @@ function lines_equal(cfg: Cfg, a: u8[], alo: i32, ahi0: i32, b: u8[], blo: i32, 
     }
     return false;
   }
-  if (cfg.white < WS_CHANGE) {
-    if (ahi - alo != bhi - blo) {
+  if cfg.white < WS_CHANGE {
+    if ahi - alo != bhi - blo {
       return false;
     }
     let n = ahi - alo;
-    if (__mismatch_bytes(a, alo, b, blo, n) >= n) {
+    if __mismatch_bytes(a, alo, b, blo, n) >= n {
       return true;
     }
-    if (!cfg.ignore_case) {
+    if !cfg.ignore_case {
       return false;
     }
     for k in 0..n {
       let x = a[alo + k] as i32;
       let y = b[blo + k] as i32;
-      if (x >= 65 && x <= 90) {
+      if x >= 65 && x <= 90 {
         x += 32;
       }
-      if (y >= 65 && y <= 90) {
+      if y >= 65 && y <= 90 {
         y += 32;
       }
-      if (x != y) {
+      if x != y {
         return false;
       }
     }
@@ -1817,13 +1817,13 @@ function lines_equal(cfg: Cfg, a: u8[], alo: i32, ahi0: i32, b: u8[], blo: i32, 
   }
   let i = alo;
   let j = blo;
-  while (true) {
+  while true {
     let x = canon_next(a, i, ahi, cfg.white, cfg.ignore_case);
     let y = canon_next(b, j, bhi, cfg.white, cfg.ignore_case);
-    if (x.0 != y.0) {
+    if x.0 != y.0 {
       return false;
     }
-    if (x.0 < 0) {
+    if x.0 < 0 {
       return true;
     }
     i = x.1;
@@ -1849,7 +1849,7 @@ function lines_equal(cfg: Cfg, a: u8[], alo: i32, ahi0: i32, b: u8[], blo: i32, 
 function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
   let lines = lens[0] + lens[1];
   let bits = 9;
-  while (1 << bits < lines / 3) {
+  while 1 << bits < lines / 3 {
     bits += 1;
   }
   let buckets = __alloc_i64(1 << bits);
@@ -1860,31 +1860,31 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
   let eq0 = __alloc_i32(lens[0]);
   let eq1 = __alloc_i32(lens[1]);
   let tx = Sources { buf0: texts[0].buf, buf1: texts[1].buf, starts0: texts[0].starts, starts1: texts[1].starts, part0: partial_line(cfg, texts[0]), part1: partial_line(cfg, texts[1]) };
-  let end0 = if (tx.part0 >= 0) { tx.part0.min(first + lens[0]) } else { first + lens[0] };
-  let end1 = if (tx.part1 >= 0) { tx.part1.min(first + lens[1]) } else { first + lens[1] };
+  let end0 = if tx.part0 >= 0 { tx.part0.min(first + lens[0]) } else { first + lens[0] };
+  let end1 = if tx.part1 >= 0 { tx.part1.min(first + lens[1]) } else { first + lens[1] };
   for f in 0..2 {
-    let buf = if (f == 0) { tx.buf0 } else { tx.buf1 };
-    let starts = if (f == 0) { tx.starts0 } else { tx.starts1 };
-    let part = if (f == 0) { tx.part0 } else { tx.part1 };
+    let buf = if f == 0 { tx.buf0 } else { tx.buf1 };
+    let starts = if f == 0 { tx.starts0 } else { tx.starts1 };
+    let part = if f == 0 { tx.part0 } else { tx.part1 };
     let guess = 0;
     let after = 0;
     let k = 0;
-    while (k < lens[f]) {
+    while k < lens[f] {
       let i = first + k;
       let c = 0;
-      if (guess > 0 && same_lines(cfg, tx.buf0, tx.starts0, tx.part0, first + after, buf, starts, part, i)) {
+      if guess > 0 && same_lines(cfg, tx.buf0, tx.starts0, tx.part0, first + after, buf, starts, part, i) {
         c = guess;
-        if (f == 1 && plain) {
+        if f == 1 && plain {
           // The previous class predicts both positions. Compare the following
           // bytes once and reuse the classes of all complete matching lines.
           // A synthesized final newline must still pass the partial-line test.
           let left = first + after;
-          if (left + 1 < end0 && i + 1 < end1) {
+          if left + 1 < end0 && i + 1 < end1 {
             let a = tx.starts0[left + 1];
             let b = starts[i + 1];
             let n = (tx.starts0[end0] - a).min(starts[end1] - b);
             let stop = b + __mismatch_bytes(tx.buf0, a, buf, b, n);
-            while (k + first + 2 <= end1 && starts[k + first + 2] <= stop) {
+            while k + first + 2 <= end1 && starts[k + first + 2] <= stop {
               eq1 = eq1.with(k, c);
               k += 1;
               after += 1;
@@ -1895,31 +1895,31 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
       } else {
         let lo = starts[i];
         let hi = starts[i + 1] - 1;
-        let h = if (plain) { hash_plain(buf, lo, hi) } else { hash_canon(cfg, buf, lo, hi) };
+        let h = if plain { hash_plain(buf, lo, hi) } else { hash_canon(cfg, buf, lo, hi) };
         let top = (h * (0x9e3779b97f4a7c15 as u64) >> 33 as u64) as i64;
         let b = (top as u64 * (0x9e3779b97f4a7c15 as u64) >> (64 - bits) as u64) as i32;
         let e = buckets[b];
-        while (e != 0i64) {
+        while e != 0i64 {
           let ec = (e & 2147483647i64) as i32;
-          if (e >> 32i64 == top && same_line(cfg, tx, keys[ec], f, i)) {
+          if e >> 32i64 == top && same_line(cfg, tx, keys[ec], f, i) {
             c = ec;
             break;
           }
-          if ((e & 2147483648i64) == 0i64) {
+          if (e & 2147483648i64) == 0i64 {
             break;
           }
           e = chain[ec];
         }
-        if (c == 0) {
+        if c == 0 {
           count += 1;
           c = count;
           keys = keys.with(c, top << 32i64 | f as i64 << 31i64 | i as i64);
           let head = buckets[b];
           chain = chain.with(c, head);
-          buckets = buckets.with(b, top << 32i64 | (if (head != 0i64) { 2147483648i64 } else { 0i64 }) | c as i64);
+          buckets = buckets.with(b, top << 32i64 | (if head != 0i64 { 2147483648i64 } else { 0i64 }) | c as i64);
         }
       }
-      if (f == 0) {
+      if f == 0 {
         eq0 = eq0.with(k, c);
       } else {
         eq1 = eq1.with(k, c);
@@ -1927,7 +1927,7 @@ function classes(cfg: Cfg, texts: Text[], first: i32, lens: i32[]): Classes {
       let key = keys[c];
       after = (key & 2147483647i64) as i32 + 1 - first;
       guess = 0;
-      if ((key & 2147483648i64) == 0i64 && after < lens[0] && (f == 1 || after <= k)) {
+      if (key & 2147483648i64) == 0i64 && after < lens[0] && (f == 1 || after <= k) {
         guess = eq0[after];
       }
       k += 1;
@@ -1942,8 +1942,8 @@ struct Sources { buf0: u8[], buf1: u8[], starts0: i32[], starts1: i32[], part0: 
 // Whether line i of file f equals the first line of a class, given its key.
 function same_line(cfg: Cfg, tx: Sources, key: i64, f: i32, i: i32): bool {
   let rl = (key & 2147483647i64) as i32;
-  if ((key >> 31i64 & 1i64) == 0i64) {
-    return same_lines(cfg, tx.buf0, tx.starts0, tx.part0, rl, if (f == 0) { tx.buf0 } else { tx.buf1 }, if (f == 0) { tx.starts0 } else { tx.starts1 }, if (f == 0) { tx.part0 } else { tx.part1 }, i);
+  if (key >> 31i64 & 1i64) == 0i64 {
+    return same_lines(cfg, tx.buf0, tx.starts0, tx.part0, rl, if f == 0 { tx.buf0 } else { tx.buf1 }, if f == 0 { tx.starts0 } else { tx.starts1 }, if f == 0 { tx.part0 } else { tx.part1 }, i);
   }
   return same_lines(cfg, tx.buf1, tx.starts1, tx.part1, rl, tx.buf1, tx.starts1, tx.part1, i);
 }
@@ -1951,14 +1951,14 @@ function same_line(cfg: Cfg, tx: Sources, key: i64, f: i32, i: i32): bool {
 // Whether line a of one file equals line b of another. `apart` and `bpart`
 // are the partial lines of the two files, as partial_line gives them.
 function same_lines(cfg: Cfg, abuf: u8[], astarts: i32[], apart: i32, a: i32, bbuf: u8[], bstarts: i32[], bpart: i32, b: i32): bool {
-  if (a == apart != (b == bpart)) {
+  if a == apart != (b == bpart) {
     return false;
   }
   let alo = astarts[a];
   let ahi = astarts[a + 1] - 1;
   let blo = bstarts[b];
   let bhi = bstarts[b + 1] - 1;
-  if (cfg.white == WS_NONE && !cfg.ignore_case) {
+  if cfg.white == WS_NONE && !cfg.ignore_case {
     let n = bhi - blo;
     return ahi - alo == n && __mismatch_bytes(abuf, alo, bbuf, blo, n) >= n;
   }
@@ -1968,7 +1968,7 @@ function same_lines(cfg: Cfg, abuf: u8[], astarts: i32[], apart: i32, a: i32, bb
 // The line of a file that is in a class of its own because it has no
 // newline, or -1.
 function partial_line(cfg: Cfg, t: Text): i32 {
-  if (t.missing && cfg.white < WS_TRAILING) {
+  if t.missing && cfg.white < WS_TRAILING {
     return line_count(t) - 1;
   }
   return -1;
@@ -1982,18 +1982,18 @@ function discard_marks(eq: i32[], counts: i32[]): u8[] {
   let d = __alloc_u8(end);
   let many = 5;
   let tem = end / 64;
-  while (true) {
+  while true {
     tem = tem >> 2;
-    if (tem <= 0) {
+    if tem <= 0 {
       break;
     }
     many *= 2;
   }
   for i in 0..end {
     let nmatch = counts[eq[i]];
-    if (nmatch == 0) {
+    if nmatch == 0 {
       d = d.with(i, 1 as u8);
-    } else if (nmatch > many) {
+    } else if nmatch > many {
       d = d.with(i, 2 as u8);
     }
   }
@@ -2005,28 +2005,28 @@ function discard_marks(eq: i32[], counts: i32[]): u8[] {
 function settle_marks(own d: u8[]): u8[] {
   let end = d.len();
   let i = 0;
-  while (i < end) {
-    if (d[i] == 2 as u8) {
+  while i < end {
+    if d[i] == 2 as u8 {
       d = d.with(i, 0 as u8);
-    } else if (d[i] != 0 as u8) {
+    } else if d[i] != 0 as u8 {
       let j = i;
       let provisional = 0;
-      while (j < end && d[j] != 0 as u8) {
-        if (d[j] == 2 as u8) {
+      while j < end && d[j] != 0 as u8 {
+        if d[j] == 2 as u8 {
           provisional += 1;
         }
         j += 1;
       }
-      while (j > i && d[j - 1] == 2 as u8) {
+      while j > i && d[j - 1] == 2 as u8 {
         j -= 1;
         d = d.with(j, 0 as u8);
         provisional -= 1;
       }
       let length = j - i;
-      if (provisional * 4 > length) {
-        while (j > i) {
+      if provisional * 4 > length {
+        while j > i {
           j -= 1;
-          if (d[j] == 2 as u8) {
+          if d[j] == 2 as u8 {
             d = d.with(j, 0 as u8);
           }
         }
@@ -2043,9 +2043,9 @@ function settle_marks(own d: u8[]): u8[] {
 function settle_run(own d: u8[], i: i32, length: i32): u8[] {
   let minimum = 1;
   let tem = length >> 2;
-  while (true) {
+  while true {
     tem = tem >> 2;
-    if (tem <= 0) {
+    if tem <= 0 {
       break;
     }
     minimum = minimum << 1;
@@ -2053,14 +2053,14 @@ function settle_run(own d: u8[], i: i32, length: i32): u8[] {
   minimum += 1;
   let j = 0;
   let consec = 0;
-  while (j < length) {
-    if (d[i + j] != 2 as u8) {
+  while j < length {
+    if d[i + j] != 2 as u8 {
       consec = 0;
     } else {
       consec += 1;
-      if (minimum == consec) {
+      if minimum == consec {
         j -= consec;
-      } else if (minimum < consec) {
+      } else if minimum < consec {
         d = d.with(i + j, 0 as u8);
       }
     }
@@ -2076,18 +2076,18 @@ function settle_edge(own d: u8[], at: i32, length: i32, step: i32): u8[] {
   let consec = 0;
   for j in 0..length {
     let k = at + j * step;
-    if (j >= 8 && d[k] == 1 as u8) {
+    if j >= 8 && d[k] == 1 as u8 {
       break;
     }
-    if (d[k] == 2 as u8) {
+    if d[k] == 2 as u8 {
       consec = 0;
       d = d.with(k, 0 as u8);
-    } else if (d[k] == 0 as u8) {
+    } else if d[k] == 0 as u8 {
       consec = 0;
     } else {
       consec += 1;
     }
-    if (consec == 3) {
+    if consec == 3 {
       break;
     }
   }
@@ -2101,7 +2101,7 @@ struct Kept { classes: i32[], real: i32[] }
 function keep_lines(eq: i32[], d: u8[]): Kept {
   let n = 0;
   for i in 0..eq.len() {
-    if (d[i] == 0 as u8) {
+    if d[i] == 0 as u8 {
       n += 1;
     }
   }
@@ -2109,7 +2109,7 @@ function keep_lines(eq: i32[], d: u8[]): Kept {
   let real = __alloc_i32(n);
   let j = 0;
   for i in 0..eq.len() {
-    if (d[i] == 0 as u8) {
+    if d[i] == 0 as u8 {
       cls = cls.with(j, eq[i]);
       real = real.with(j, i);
       j += 1;
@@ -2121,12 +2121,12 @@ function keep_lines(eq: i32[], d: u8[]): Kept {
 // The change flags of both files in one array, as GNU diff lays them out: a
 // zero before and after each file, file 0 at 1 and file 1 at len0 + 3.
 function flag_base(f: i32, len0: i32): i32 {
-  return if (f == 0) { 1 } else { len0 + 3 };
+  return if f == 0 { 1 } else { len0 + 3 };
 }
 
 function mark_discards(own flags: u8[], d: u8[], base: i32): u8[] {
   for i in 0..d.len() {
-    if (d[i] != 0 as u8) {
+    if d[i] != 0 as u8 {
       flags = flags.with(base + i, 1 as u8);
     }
   }
@@ -2144,67 +2144,67 @@ function shift_boundaries(own flags: u8[], eqs: i32[][], len0: i32): u8[] {
     let i = 0;
     let j = 0;
     let i_end = equivs.len();
-    while (true) {
-      while (i < i_end && flags[cb + i] == 0 as u8) {
-        while (flags[ob + j] != 0 as u8) {
+    while true {
+      while i < i_end && flags[cb + i] == 0 as u8 {
+        while flags[ob + j] != 0 as u8 {
           j += 1;
         }
         j += 1;
         i += 1;
       }
-      if (i == i_end) {
+      if i == i_end {
         break;
       }
       let start = i;
       i += 1;
-      while (flags[cb + i] != 0 as u8) {
+      while flags[cb + i] != 0 as u8 {
         i += 1;
       }
-      while (flags[ob + j] != 0 as u8) {
+      while flags[ob + j] != 0 as u8 {
         j += 1;
       }
       let corresponding = i_end;
-      while (true) {
+      while true {
         let runlength = i - start;
-        while (start != 0 && equivs[start - 1] == equivs[i - 1]) {
+        while start != 0 && equivs[start - 1] == equivs[i - 1] {
           start -= 1;
           flags = flags.with(cb + start, 1 as u8);
           i -= 1;
           flags = flags.with(cb + i, 0 as u8);
-          while (flags[cb + start - 1] != 0 as u8) {
+          while flags[cb + start - 1] != 0 as u8 {
             start -= 1;
           }
           j -= 1;
-          while (flags[ob + j] != 0 as u8) {
+          while flags[ob + j] != 0 as u8 {
             j -= 1;
           }
         }
-        corresponding = if (flags[ob + j - 1] != 0 as u8) { i } else { i_end };
-        while (i != i_end && equivs[start] == equivs[i]) {
+        corresponding = if flags[ob + j - 1] != 0 as u8 { i } else { i_end };
+        while i != i_end && equivs[start] == equivs[i] {
           flags = flags.with(cb + start, 0 as u8);
           start += 1;
           flags = flags.with(cb + i, 1 as u8);
           i += 1;
-          while (flags[cb + i] != 0 as u8) {
+          while flags[cb + i] != 0 as u8 {
             i += 1;
           }
           j += 1;
-          while (flags[ob + j] != 0 as u8) {
+          while flags[ob + j] != 0 as u8 {
             corresponding = i;
             j += 1;
           }
         }
-        if (runlength == i - start) {
+        if runlength == i - start {
           break;
         }
       }
-      while (corresponding < i) {
+      while corresponding < i {
         start -= 1;
         flags = flags.with(cb + start, 1 as u8);
         i -= 1;
         flags = flags.with(cb + i, 0 as u8);
         j -= 1;
-        while (flags[ob + j] != 0 as u8) {
+        while flags[ob + j] != 0 as u8 {
           j -= 1;
         }
       }
@@ -2225,14 +2225,14 @@ function build_script(flags: u8[], len0: i32, len1: i32): Script {
   let il: i32[] = [];
   let i0 = 0;
   let i1 = 0;
-  while (i0 < len0 || i1 < len1) {
-    if (flags[1 + i0] != 0 as u8 || flags[b1 + i1] != 0 as u8) {
+  while i0 < len0 || i1 < len1 {
+    if flags[1 + i0] != 0 as u8 || flags[b1 + i1] != 0 as u8 {
       let s0 = i0;
       let s1 = i1;
-      while (flags[1 + i0] != 0 as u8) {
+      while flags[1 + i0] != 0 as u8 {
         i0 += 1;
       }
-      while (flags[b1 + i1] != 0 as u8) {
+      while flags[b1 + i1] != 0 as u8 {
         i1 += 1;
       }
       l0 = l0.append(s0);
@@ -2272,20 +2272,20 @@ function diff_texts(cfg: Cfg, a: Text, b: Text): (Script, i32) {
   let first = ends.0;
   let len0 = ends.1;
   let len1 = ends.2;
-  if (len0 == 0 && len1 == 0) {
+  if len0 == 0 && len1 == 0 {
     return (Script { line0: [], line1: [], del: [], ins: [] }, first);
   }
-  if (len0 == 0 || len1 == 0) {
+  if len0 == 0 || len1 == 0 {
     return (Script { line0: [0], line1: [0], del: [len0], ins: [len1] }, first);
   }
   let ccfg = cfg;
-  if (cfg.white == WS_TAB && __memchr_bytes(a.buf, 9, 0) < 0 && __memchr_bytes(b.buf, 9, 0) < 0) {
+  if cfg.white == WS_TAB && __memchr_bytes(a.buf, 9, 0) < 0 && __memchr_bytes(b.buf, 9, 0) < 0 {
     // With no tab in either file, -E compares the lines as they are.
     ccfg = Cfg { ...cfg, white: WS_NONE };
   }
   let cls = classes(ccfg, [a, b], first, [len0, len1]);
   let flags = __alloc_u8(len0 + len1 + 4);
-  if (cfg.minimal) {
+  if cfg.minimal {
     let search = linediff.gnu_search(len0, len1, true, cfg.speed);
     flags = linediff.compareseq(flags, cls.eq0, [], cls.eq1, [], 1, flag_base(1, len0), true, search);
   } else {
@@ -2316,19 +2316,19 @@ function ignoring(cfg: Cfg): bool {
 function trivial_line(cfg: Cfg, t: Text, i: i32): bool {
   let lo = t.starts[i];
   let hi = t.starts[i + 1] - 1;
-  if (cfg.blank) {
+  if cfg.blank {
     let k = lo;
-    if (cfg.white >= WS_TRAILING) {
-      while (k < hi && is_space(t.buf[k] as i32)) {
+    if cfg.white >= WS_TRAILING {
+      while k < hi && is_space(t.buf[k] as i32) {
         k += 1;
       }
     }
-    if (k == hi) {
+    if k == hi {
       return true;
     }
   }
   for re in cfg.ignore_res {
-    if (re.search_range_bytes(t.buf, lo, hi)) {
+    if re.search_range_bytes(t.buf, lo, hi) {
       return true;
     }
   }
@@ -2337,7 +2337,7 @@ function trivial_line(cfg: Cfg, t: Text, i: i32): bool {
 
 function all_trivial(cfg: Cfg, t: Text, from: i32, n: i32): bool {
   for i in from..from + n {
-    if (!trivial_line(cfg, t, i)) {
+    if !trivial_line(cfg, t, i) {
       return false;
     }
   }
@@ -2352,23 +2352,23 @@ function analyze(cfg: Cfg, p: Pair, s: Script, lo: i32, hi: i32): Hunk {
   for k in lo..hi + 1 {
     from += s.del[k];
     to += s.ins[k];
-    if (trivial) {
+    if trivial {
       trivial = all_trivial(cfg, p.a, p.first + s.line0[k], s.del[k]) && all_trivial(cfg, p.b, p.first + s.line1[k], s.ins[k]);
     }
   }
   let kind = 0;
-  if (!trivial) {
-    kind = (if (from > 0) { 1 } else { 0 }) | (if (to > 0) { 2 } else { 0 });
+  if !trivial {
+    kind = (if from > 0 { 1 } else { 0 }) | (if to > 0 { 2 } else { 0 });
   }
   return Hunk { kind: kind, first0: s.line0[lo], last0: s.line0[hi] + s.del[hi] - 1, first1: s.line1[lo], last1: s.line1[hi] + s.ins[hi] - 1 };
 }
 
 function any_change(cfg: Cfg, p: Pair, s: Script): bool {
-  if (!ignoring(cfg)) {
+  if !ignoring(cfg) {
     return s.line0.len() > 0;
   }
   for k in 0..s.line0.len() {
-    if (analyze(cfg, p, s, k, k).kind != 0) {
+    if analyze(cfg, p, s, k, k).kind != 0 {
       return true;
     }
   }
@@ -2378,7 +2378,7 @@ function any_change(cfg: Cfg, p: Pair, s: Script): bool {
 // Whether a comparison that finds no change writes nothing. The side by side
 // format and most group formats write the common lines.
 function silent_when_same(cfg: Cfg): bool {
-  if (cfg.style == STYLE_IFDEF) {
+  if cfg.style == STYLE_IFDEF {
     return cfg.groups[G_UNCHANGED] == "" || cfg.groups[G_UNCHANGED] == "%=" && cfg.lines[G_UNCHANGED] == "";
   }
   return cfg.style != STYLE_SDIFF || cfg.suppress_common;
@@ -2391,7 +2391,7 @@ function has_newline(t: Text, i: i32): bool {
 // The end of a line: the line has no newline only at the end of a file,
 // and there GNU diff writes its note.
 function line_end(t: Text, i: i32): i32 {
-  if (has_newline(t, i)) {
+  if has_newline(t, i) {
     return t.starts[i + 1];
   }
   return t.starts[i + 1] - 1;
@@ -2404,40 +2404,40 @@ function isprint(c: i32): bool {
 // The flag of a line, then a space or under -T a tab.
 function put_flag(run: Run, flag: string): () {
   buf_push(run.out, flag);
-  buf_push_byte(run.out, if (run.cfg.initial_tab) { 9 } else { 32 });
+  buf_push_byte(run.out, if run.cfg.initial_tab { 9 } else { 32 });
 }
 
 // output_1_line: the bytes lo..hi of a line. Under -t the tabs become
 // spaces, and a carriage return that does not end the line repeats `flag`.
 function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): () {
-  if (!run.cfg.expand_tabs) {
+  if !run.cfg.expand_tabs {
     buf_push_bytes_range(run.out, buf, lo, hi);
     return;
   }
   let col = 0i64;
   for k in lo..hi {
     let c = buf[k] as i32;
-    if (c == 9) {
+    if c == 9 {
       let n = run.cfg.tabsize - col % run.cfg.tabsize;
       col += n;
-      while (n > 0i64) {
+      while n > 0i64 {
         buf_push_byte(run.out, 32);
         maybe_flush(run);
         n -= 1i64;
       }
-    } else if (c == 13) {
+    } else if c == 13 {
       buf_push_byte(run.out, c);
-      if (flag.len() > 0 && k + 1 < hi && buf[k + 1] != b'\n') {
+      if flag.len() > 0 && k + 1 < hi && buf[k + 1] != b'\n' {
         put_flag(run, flag);
       }
       col = 0i64;
-    } else if (c == 8) {
-      if (col > 0i64) {
+    } else if c == 8 {
+      if col > 0i64 {
         col -= 1i64;
         buf_push_byte(run.out, c);
       }
     } else {
-      if (isprint(c)) {
+      if isprint(c) {
         col += 1i64;
       }
       buf_push_byte(run.out, c);
@@ -2449,7 +2449,7 @@ function put_text(run: Run, buf: u8[], lo: i32, hi: i32, flag: string): () {
 // newline.
 function end_line(run: Run, t: Text, i: i32): () {
   set_color(run, C_RESET);
-  if (has_newline(t, i)) {
+  if has_newline(t, i) {
     buf_push_byte(run.out, 10);
   } else {
     buf_push(run.out, "\n\\ No newline at end of file\n");
@@ -2463,8 +2463,8 @@ function flagged_line(run: Run, t: Text, i: i32, flag: string, color: i32): () {
   set_color(run, color);
   let lo = t.starts[i];
   let hi = t.starts[i + 1] - 1;
-  if (run.cfg.suppress_blank && hi == lo) {
-    if (flag != " ") {
+  if run.cfg.suppress_blank && hi == lo {
+    if flag != " " {
       buf_push(run.out, flag);
     }
   } else {
@@ -2479,14 +2479,14 @@ function unified_line(run: Run, t: Text, i: i32, mark: i32, color: i32): () {
   let lo = t.starts[i];
   let hi = t.starts[i + 1] - 1;
   let empty = run.cfg.suppress_blank && hi == lo;
-  if (mark == 0) {
-    if (!empty) {
-      buf_push_byte(run.out, if (run.cfg.initial_tab) { 9 } else { 32 });
+  if mark == 0 {
+    if !empty {
+      buf_push_byte(run.out, if run.cfg.initial_tab { 9 } else { 32 });
     }
   } else {
     set_color(run, color);
     buf_push_byte(run.out, mark);
-    if (run.cfg.initial_tab && !empty) {
+    if run.cfg.initial_tab && !empty {
       buf_push_byte(run.out, 9);
     }
   }
@@ -2506,7 +2506,7 @@ function time_text(run: Run, st: FileStat): string {
 
 function header_line(run: Run, p: Pair, f: i32, mark: string): () {
   set_color(run, C_HEADER);
-  if (f < run.cfg.labels.len()) {
+  if f < run.cfg.labels.len() {
     buf_push(run.out, mark + " " + run.cfg.labels[f]);
   } else {
     buf_push(run.out, mark + " " + p.names[f] + "\t" + time_text(run, p.stats[f]));
@@ -2520,21 +2520,21 @@ function header_line(run: Run, p: Pair, f: i32, mark: string): () {
 // names the comparison as the page header.
 function begin_output(run: Run, p: Pair): () {
   // GNU diagnoses an invalid palette once for each comparison that starts output.
-  if (run.colors && run.palette.get().len() == 0) {
+  if run.colors && run.palette.get().len() == 0 {
     run.palette.set(parse_palette(run.cfg.palette));
   }
   let name = "diff" + run.cfg.switches + " " + p.names[0] + " " + p.names[1];
-  if (run.cfg.paginate) {
+  if run.cfg.paginate {
     flush_out(run);
     run.pager.set(name);
     run.paging.set(true);
-  } else if (p.nested) {
+  } else if p.nested {
     put(run, name + "\n");
   }
-  if (run.cfg.style == STYLE_UNIFIED) {
+  if run.cfg.style == STYLE_UNIFIED {
     header_line(run, p, 0, "---");
     header_line(run, p, 1, "+++");
-  } else if (run.cfg.style == STYLE_CONTEXT) {
+  } else if run.cfg.style == STYLE_CONTEXT {
     header_line(run, p, 0, "***");
     header_line(run, p, 1, "---");
   }
@@ -2542,12 +2542,12 @@ function begin_output(run: Run, p: Pair): () {
 
 // finish_output: under -l, give the output of the comparison to 'pr'.
 function finish_output(run: Run): () {
-  if (!run.paging.get()) {
+  if !run.paging.get() {
     return;
   }
   run.paging.set(false);
   let bytes = buf_take_bytes(run.out);
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     fatal(run, "subsidiary program '" + PR_PROGRAM + "' could not be invoked");
   } else {
     paginate(run, bytes);
@@ -2557,7 +2557,7 @@ function finish_output(run: Run): () {
 const PR_PROGRAM: string = "/usr/bin/pr";
 
 function paginate(run: Run, bytes: u8[]): () {
-  let p = match (pipe()) {
+  let p = match pipe() {
     Ok(p) => p,
     Err(e) => {
       fatal(run, "pipe: " + gnu.io_error_text(e));
@@ -2565,12 +2565,12 @@ function paginate(run: Run, bytes: u8[]): () {
     },
   };
   let pid = proc_fork();
-  if (pid == 0) {
+  if pid == 0 {
     p.r.dup_onto(0);
     let rc = proc_exec_as(PR_PROGRAM, [PR_PROGRAM, "-h", run.pager.get()], environ());
-    exit(if (rc == -errno.ENOENT) { 127 } else { 126 });
+    exit(if rc == -errno.ENOENT { 127 } else { 126 });
   }
-  if (pid < 0) {
+  if pid < 0 {
     fatal(run, "fork: " + errno.text(-pid));
   }
   p.r.close();
@@ -2578,17 +2578,17 @@ function paginate(run: Run, bytes: u8[]): () {
   p.w.close();
   let st = proc_waitpid_status(pid);
   let code = st >> 8 & 255;
-  if ((st & 127) == 0 && code == 0) {
+  if (st & 127) == 0 && code == 0 {
     return;
   }
   let what = "subsidiary program '" + PR_PROGRAM + "' ";
-  if ((st & 127) != 0) {
+  if (st & 127) != 0 {
     fatal(run, what + "failed");
   }
-  if (code == 126) {
+  if code == 126 {
     fatal(run, what + "could not be invoked");
   }
-  if (code == 127) {
+  if code == 127 {
     fatal(run, what + "not found");
   }
   fatal(run, what + "failed (exit status " + code.to_string() + ")");
@@ -2597,7 +2597,7 @@ function paginate(run: Run, bytes: u8[]): () {
 function range_text(p: Pair, a: i32, b: i32, sep: string): string {
   let ta = a + p.first + 1;
   let tb = b + p.first + 1;
-  if (tb > ta) {
+  if tb > ta {
     return f"{ta}" + sep + f"{tb}";
   }
   return f"{tb}";
@@ -2606,17 +2606,17 @@ function range_text(p: Pair, a: i32, b: i32, sep: string): string {
 function unified_range(p: Pair, a: i32, b: i32): string {
   let ta = a + p.first + 1;
   let tb = b + p.first + 1;
-  if (tb < ta) {
+  if tb < ta {
     return f"{tb},0";
   }
-  if (tb == ta) {
+  if tb == ta {
     return f"{tb}";
   }
   return f"{ta}," + f"{tb - ta + 1}";
 }
 
 function change_letter(kind: i32): string {
-  return match (kind) {
+  return match kind {
     1 => "d",
     2 => "a",
     _ => "c",
@@ -2627,10 +2627,10 @@ function print_normal(run: Run, p: Pair, s: Script): () {
   let begun = false;
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
-    if (h.kind == 0) {
+    if h.kind == 0 {
       continue;
     }
-    if (!begun) {
+    if !begun {
       begin_output(run, p);
       begun = true;
     }
@@ -2638,15 +2638,15 @@ function print_normal(run: Run, p: Pair, s: Script): () {
     buf_push(run.out, range_text(p, h.first0, h.last0, ",") + change_letter(h.kind) + range_text(p, h.first1, h.last1, ","));
     set_color(run, C_RESET);
     put(run, "\n");
-    if ((h.kind & 1) != 0) {
+    if (h.kind & 1) != 0 {
       for i in h.first0..h.last0 + 1 {
         flagged_line(run, p.a, p.first + i, "<", C_DELETE);
       }
     }
-    if (h.kind == 3) {
+    if h.kind == 3 {
       put(run, "---\n");
     }
-    if ((h.kind & 2) != 0) {
+    if (h.kind & 2) != 0 {
       for i in h.first1..h.last1 + 1 {
         flagged_line(run, p.b, p.first + i, ">", C_ADD);
       }
@@ -2660,35 +2660,35 @@ function print_normal(run: Run, p: Pair, s: Script): () {
 function print_ed(run: Run, p: Pair, s: Script): () {
   let begun = false;
   let k = s.line0.len();
-  while (k > 0) {
+  while k > 0 {
     k -= 1;
     let h = analyze(run.cfg, p, s, k, k);
-    if (h.kind == 0) {
+    if h.kind == 0 {
       continue;
     }
-    if (!begun) {
+    if !begun {
       begin_output(run, p);
       begun = true;
     }
     put(run, range_text(p, h.first0, h.last0, ",") + change_letter(h.kind) + "\n");
-    if (h.kind == 1) {
+    if h.kind == 1 {
       continue;
     }
     let inserting = true;
     for i in h.first1..h.last1 + 1 {
-      if (!inserting) {
+      if !inserting {
         put(run, "a\n");
         inserting = true;
       }
       let at = p.b.starts[p.first + i];
-      if (p.b.starts[p.first + i + 1] == at + 2 && p.b.buf[at] == b'.') {
+      if p.b.starts[p.first + i + 1] == at + 2 && p.b.buf[at] == b'.' {
         put(run, "..\n.\ns/.//\n");
         inserting = false;
       } else {
         raw_line(run, p.b, p.first + i);
       }
     }
-    if (inserting) {
+    if inserting {
       put(run, ".\n");
     }
   }
@@ -2698,15 +2698,15 @@ function print_forward_ed(run: Run, p: Pair, s: Script): () {
   let begun = false;
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
-    if (h.kind == 0) {
+    if h.kind == 0 {
       continue;
     }
-    if (!begun) {
+    if !begun {
       begin_output(run, p);
       begun = true;
     }
     put(run, change_letter(h.kind) + range_text(p, h.first0, h.last0, " ") + "\n");
-    if (h.kind == 1) {
+    if h.kind == 1 {
       continue;
     }
     for i in h.first1..h.last1 + 1 {
@@ -2722,19 +2722,19 @@ function print_rcs(run: Run, p: Pair, s: Script): () {
   let begun = false;
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
-    if (h.kind == 0) {
+    if h.kind == 0 {
       continue;
     }
-    if (!begun) {
+    if !begun {
       begin_output(run, p);
       begun = true;
     }
     let f0 = h.first0 + p.first + 1;
     let l0 = h.last0 + p.first + 1;
-    if ((h.kind & 1) != 0) {
-      put(run, "d" + f0.to_string() + " " + (if (f0 <= l0) { l0 - f0 + 1 } else { 1 }).to_string() + "\n");
+    if (h.kind & 1) != 0 {
+      put(run, "d" + f0.to_string() + " " + (if f0 <= l0 { l0 - f0 + 1 } else { 1 }).to_string() + "\n");
     }
-    if ((h.kind & 2) != 0) {
+    if (h.kind & 2) != 0 {
       put(run, "a" + l0.to_string() + " " + (h.last1 - h.first1 + 1).to_string() + "\n");
       for i in h.first1..h.last1 + 1 {
         raw_line(run, p.b, p.first + i);
@@ -2749,10 +2749,10 @@ function print_rcs(run: Run, p: Pair, s: Script): () {
 function hunk_end(run: Run, s: Script, ignore: bool[], k: i32): i32 {
   let ctx = run.cfg.context;
   let e = k;
-  while (e + 1 < s.line0.len()) {
+  while e + 1 < s.line0.len() {
     let top0 = s.line0[e] + s.del[e];
-    let thresh = if (ignore[e + 1]) { ctx } else { 2i64 * ctx + 1i64 };
-    if ((s.line0[e + 1] - top0) as i64 >= thresh) {
+    let thresh = if ignore[e + 1] { ctx } else { 2i64 * ctx + 1i64 };
+    if (s.line0[e + 1] - top0) as i64 >= thresh {
       break;
     }
     e += 1;
@@ -2768,9 +2768,9 @@ function widen(run: Run, p: Pair, h: Hunk): Hunk {
   let v1 = (line_count(p.b) - p.first) as i64;
   let f0 = h.first0 as i64 - ctx;
   let f1 = h.first1 as i64 - ctx;
-  let l0 = if (h.last0 as i64 < v0 - ctx) { h.last0 as i64 + ctx } else { v0 - 1i64 };
-  let l1 = if (h.last1 as i64 < v1 - ctx) { h.last1 as i64 + ctx } else { v1 - 1i64 };
-  return Hunk { ...h, first0: (if (f0 < lo) { lo } else { f0 }) as i32, first1: (if (f1 < lo) { lo } else { f1 }) as i32, last0: l0 as i32, last1: l1 as i32 };
+  let l0 = if h.last0 as i64 < v0 - ctx { h.last0 as i64 + ctx } else { v0 - 1i64 };
+  let l1 = if h.last1 as i64 < v1 - ctx { h.last1 as i64 + ctx } else { v1 - 1i64 };
+  return Hunk { ...h, first0: (if f0 < lo { lo } else { f0 }) as i32, first1: (if f1 < lo { lo } else { f1 }) as i32, last0: l0 as i32, last1: l1 as i32 };
 }
 
 // find_function: the last line before line `at` of the first file that an
@@ -2780,11 +2780,11 @@ function find_function(run: Run, p: Pair, at: i32): i32 {
   let last = p.searched.get();
   p.searched.set(at);
   let i = at - 1;
-  while (i >= last) {
+  while i >= last {
     let lo = p.a.starts[i];
     let hi = p.a.starts[i + 1] - 1;
     for re in run.cfg.function_res {
-      if (re.search_range_bytes(p.a.buf, lo, hi)) {
+      if re.search_range_bytes(p.a.buf, lo, hi) {
         p.found.set(i);
         return i;
       }
@@ -2797,20 +2797,20 @@ function find_function(run: Run, p: Pair, at: i32): i32 {
 // The function line after a hunk header: a space, then at most 40 bytes of
 // the line without its white space at each end.
 function put_function(run: Run, p: Pair, at: i32): () {
-  if (run.cfg.function_res.len() == 0) {
+  if run.cfg.function_res.len() == 0 {
     return;
   }
   let f = find_function(run, p, at);
-  if (f < 0) {
+  if f < 0 {
     return;
   }
   let lo = p.a.starts[f];
   let hi = p.a.starts[f + 1] - 1;
-  while (lo < hi && is_space(p.a.buf[lo] as i32)) {
+  while lo < hi && is_space(p.a.buf[lo] as i32) {
     lo += 1;
   }
-  let end = if (hi - lo > 40) { lo + 40 } else { hi };
-  while (end > lo && is_space(p.a.buf[end - 1] as i32)) {
+  let end = if hi - lo > 40 { lo + 40 } else { hi };
+  while end > lo && is_space(p.a.buf[end - 1] as i32) {
     end -= 1;
   }
   buf_push_byte(run.out, 32);
@@ -2825,16 +2825,16 @@ function print_context(run: Run, p: Pair, s: Script): () {
   }
   let begun = false;
   let k = 0;
-  while (k < n) {
+  while k < n {
     let e = hunk_end(run, s, ignore, k);
     let h = analyze(run.cfg, p, s, k, e);
-    if (h.kind != 0) {
-      if (!begun) {
+    if h.kind != 0 {
+      if !begun {
         begin_output(run, p);
         begun = true;
       }
       let w = widen(run, p, h);
-      if (run.cfg.style == STYLE_UNIFIED) {
+      if run.cfg.style == STYLE_UNIFIED {
         unified_hunk(run, p, s, k, w);
       } else {
         context_hunk(run, p, s, k, e, w);
@@ -2852,15 +2852,15 @@ function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): ()
   buf_push(run.out, "*** " + range_text(p, w.first0, w.last0, ",") + " ****");
   set_color(run, C_RESET);
   put(run, "\n");
-  if ((w.kind & 1) != 0) {
+  if (w.kind & 1) != 0 {
     let c = k;
     for i in w.first0..w.last0 + 1 {
-      while (c <= e && s.line0[c] + s.del[c] <= i) {
+      while c <= e && s.line0[c] + s.del[c] <= i {
         c += 1;
       }
       let mark = " ";
-      if (c <= e && s.line0[c] <= i) {
-        mark = if (s.ins[c] > 0) { "!" } else { "-" };
+      if c <= e && s.line0[c] <= i {
+        mark = if s.ins[c] > 0 { "!" } else { "-" };
       }
       flagged_line(run, p.a, p.first + i, mark, C_DELETE);
     }
@@ -2869,15 +2869,15 @@ function context_hunk(run: Run, p: Pair, s: Script, k: i32, e: i32, w: Hunk): ()
   buf_push(run.out, "--- " + range_text(p, w.first1, w.last1, ",") + " ----");
   set_color(run, C_RESET);
   put(run, "\n");
-  if ((w.kind & 2) != 0) {
+  if (w.kind & 2) != 0 {
     let c = k;
     for i in w.first1..w.last1 + 1 {
-      while (c <= e && s.line1[c] + s.ins[c] <= i) {
+      while c <= e && s.line1[c] + s.ins[c] <= i {
         c += 1;
       }
       let mark = " ";
-      if (c <= e && s.line1[c] <= i) {
-        mark = if (s.del[c] > 0) { "!" } else { "+" };
+      if c <= e && s.line1[c] <= i {
+        mark = if s.del[c] > 0 { "!" } else { "+" };
       }
       flagged_line(run, p.b, p.first + i, mark, C_ADD);
     }
@@ -2893,8 +2893,8 @@ function unified_hunk(run: Run, p: Pair, s: Script, k: i32, w: Hunk): () {
   let i = w.first0;
   let j = w.first1;
   let c = k;
-  while (i <= w.last0 || j <= w.last1) {
-    if (c >= s.line0.len() || i < s.line0[c]) {
+  while i <= w.last0 || j <= w.last1 {
+    if c >= s.line0.len() || i < s.line0[c] {
       unified_line(run, p.a, p.first + i, 0, C_RESET);
       i += 1;
       j += 1;
@@ -2918,7 +2918,7 @@ struct Groups { from0: i32, to0: i32, from1: i32, to1: i32 }
 
 // The byte at `i` of a format, or 0 past its end.
 function fmt_at(f: string, i: i32): i32 {
-  if (i < f.len()) {
+  if i < f.len() {
     return f[i] as i32;
   }
   return 0;
@@ -2934,12 +2934,12 @@ function letter_value(g: Groups, c: i32): i64 {
   let from = g.from0;
   let to = g.to0;
   let l = c;
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     from = g.from1;
     to = g.to1;
     l = c + 32;
   }
-  return match (l) {
+  return match l {
     101 => from as i64,
     102 => from as i64 + 1i64,
     108 => to as i64,
@@ -2953,27 +2953,27 @@ function letter_value(g: Groups, c: i32): i64 {
 // It gives the byte and the index after the closing quote, or -1.
 function char_literal(f: string, at: i32): (i32, i32) {
   let c = fmt_at(f, at);
-  if (c == 0 || c == 39) {
+  if c == 0 || c == 39 {
     return (0, -1);
   }
-  if (c != 92) {
-    if (fmt_at(f, at + 1) != 39) {
+  if c != 92 {
+    if fmt_at(f, at + 1) != 39 {
       return (0, -1);
     }
     return (c, at + 2);
   }
   let v = 0;
   let i = at + 1;
-  while (fmt_at(f, i) != 39) {
+  while fmt_at(f, i) != 39 {
     let d = fmt_at(f, i) - 48;
-    if (d < 0 || d >= 8) {
+    if d < 0 || d >= 8 {
       return (0, -1);
     }
     v = v * 8 + d;
     i += 1;
   }
   let digits = i - at - 1;
-  if (digits < 1 || digits > 3) {
+  if digits < 1 || digits > 3 {
     return (0, -1);
   }
   return (v & 255, i + 1);
@@ -2982,53 +2982,53 @@ function char_literal(f: string, at: i32): (i32, i32) {
 // A number as printf writes it for the conversion `conv` of d, o, x and X,
 // with the flags, width and precision of `spec`.
 function printf_number(spec: string, conv: i32, v: i64): string {
-  if (spec.len() == 0 && conv == 100) {
+  if spec.len() == 0 && conv == 100 {
     return v.to_string();
   }
   let left = false;
   let zero = false;
   let i = 0;
-  while (i < spec.len() && (spec[i] == b'-' || spec[i] == b'\'' || spec[i] == b'0')) {
+  while i < spec.len() && (spec[i] == b'-' || spec[i] == b'\'' || spec[i] == b'0') {
     left = left || spec[i] == b'-';
     zero = zero || spec[i] == b'0';
     i += 1;
   }
   let width = 0i64;
-  while (i < spec.len() && is_digit(spec[i] as i32)) {
+  while i < spec.len() && is_digit(spec[i] as i32) {
     width = width * 10i64 + (spec[i] - b'0') as i64;
     i += 1;
   }
   let prec = -1i64;
-  if (i < spec.len() && spec[i] == b'.') {
+  if i < spec.len() && spec[i] == b'.' {
     prec = 0i64;
     i += 1;
-    while (i < spec.len() && is_digit(spec[i] as i32)) {
+    while i < spec.len() && is_digit(spec[i] as i32) {
       prec = prec * 10i64 + (spec[i] - b'0') as i64;
       i += 1;
     }
   }
-  let base = match (conv) {
+  let base = match conv {
     111 => 8i64,
     120 | 88 => 16i64,
     _ => 10i64,
   };
   let digits = "";
   let n = v;
-  while (n > 0i64) {
+  while n > 0i64 {
     let d = (n % base) as i32;
-    let ch = if (d < 10) { 48 + d } else if (conv == 88) { 55 + d } else { 87 + d };
+    let ch = if d < 10 { 48 + d } else if conv == 88 { 55 + d } else { 87 + d };
     digits = digit_text(ch - 48) + digits;
     n = n / base;
   }
-  if (v == 0i64 && prec != 0i64) {
+  if v == 0i64 && prec != 0i64 {
     digits = "0";
   }
-  while (digits.len() as i64 < prec) {
+  while digits.len() as i64 < prec {
     digits = "0" + digits;
   }
-  let pad = if (zero && !left && prec < 0i64) { "0" } else { " " };
-  while (digits.len() as i64 < width) {
-    digits = if (left) { digits + " " } else { pad + digits };
+  let pad = if zero && !left && prec < 0i64 { "0" } else { " " };
+  while digits.len() as i64 < width {
+    digits = if left { digits + " " } else { pad + digits };
   }
   return digits;
 }
@@ -3039,50 +3039,50 @@ function printf_spec(run: Run, f: string, at: i32, out: bool, g: Groups, line: i
   let i = at + 1;
   let c = fmt_at(f, i);
   i += 1;
-  while (c == 45 || c == 39 || c == 48) {
+  while c == 45 || c == 39 || c == 48 {
     c = fmt_at(f, i);
     i += 1;
   }
-  while (is_digit(c)) {
+  while is_digit(c) {
     c = fmt_at(f, i);
     i += 1;
   }
-  if (c == 46) {
+  if c == 46 {
     c = fmt_at(f, i);
     i += 1;
-    while (is_digit(c)) {
+    while is_digit(c) {
       c = fmt_at(f, i);
       i += 1;
     }
   }
   let c1 = fmt_at(f, i);
   i += 1;
-  if (c == 99) {
-    if (c1 != 39) {
+  if c == 99 {
+    if c1 != 39 {
       return -1;
     }
     let r = char_literal(f, i);
-    if (r.1 >= 0 && out) {
+    if r.1 >= 0 && out {
       buf_push_byte(run.out, r.0);
     }
     return r.1;
   }
-  if (c != 100 && c != 111 && c != 120 && c != 88) {
+  if c != 100 && c != 111 && c != 120 && c != 88 {
     return -1;
   }
   let v = 0i64;
-  if (line >= 0) {
-    if (c1 != 110) {
+  if line >= 0 {
+    if c1 != 110 {
       return -1;
     }
     v = line as i64 + 1i64;
   } else {
     v = letter_value(g, c1);
-    if (v < 0i64) {
+    if v < 0i64 {
       return -1;
     }
   }
-  if (out) {
+  if out {
     buf_push(run.out, printf_number(slice_unchecked(f, at + 1, i - 2) + "", c, v));
   }
   return i;
@@ -3090,8 +3090,8 @@ function printf_spec(run: Run, f: string, at: i32, out: bool, g: Groups, line: i
 
 // The lines from..to of a file, each in the line format `f`.
 function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): () {
-  if (!run.cfg.expand_tabs && from < to && (f == "%L" || f == "%l\n")) {
-    if (f == "%L") {
+  if !run.cfg.expand_tabs && from < to && (f == "%L" || f == "%l\n") {
+    if f == "%L" {
       buf_push_bytes_range(run.out, t.buf, t.starts[from], line_end(t, to - 1));
     } else {
       for line in from..to {
@@ -3105,24 +3105,24 @@ function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): () {
   let none = Groups { from0: 0, to0: 0, from1: 0, to1: 0 };
   for line in from..to {
     let i = 0;
-    while (i < f.len()) {
+    while i < f.len() {
       let c = f[i] as i32;
       let f1 = i + 1;
       i += 1;
-      if (c == 37) {
+      if c == 37 {
         let c2 = fmt_at(f, i);
         i += 1;
-        if (c2 == 108) {
+        if c2 == 108 {
           put_text(run, t.buf, t.starts[line], t.starts[line + 1] - 1, "");
           continue;
         }
-        if (c2 == 76) {
+        if c2 == 76 {
           put_text(run, t.buf, t.starts[line], line_end(t, line), "");
           continue;
         }
-        if (c2 != 37) {
+        if c2 != 37 {
           let r = printf_spec(run, f, i - 2, true, none, line);
-          if (r >= 0) {
+          if r >= 0 {
             i = r;
             continue;
           }
@@ -3139,29 +3139,29 @@ function format_lines(run: Run, f: string, t: Text, from: i32, to: i32): () {
 // end, written when `out` is set. It gives the index where it stopped.
 function format_group(run: Run, p: Pair, f: string, at: i32, endc: i32, out: bool, g: Groups): i32 {
   let i = at;
-  while (i < f.len() && f[i] as i32 != endc) {
+  while i < f.len() && f[i] as i32 != endc {
     let c = f[i] as i32;
     let f1 = i + 1;
     i += 1;
-    if (c == 37) {
+    if c == 37 {
       let c2 = fmt_at(f, i);
       i += 1;
-      if (c2 == 37) {
-        if (out) {
+      if c2 == 37 {
+        if out {
           buf_push_byte(run.out, c);
         }
         continue;
       }
-      if (c2 == 40) {
+      if c2 == 40 {
         let r = format_condition(run, p, f, i, out, g);
-        if (r >= 0) {
+        if r >= 0 {
           i = r;
           continue;
         }
-      } else if (c2 == 60 || c2 == 61 || c2 == 62) {
-        if (out) {
-          let kind = if (c2 == 60) { G_OLD } else if (c2 == 61) { G_UNCHANGED } else { G_NEW };
-          if (c2 == 62) {
+      } else if c2 == 60 || c2 == 61 || c2 == 62 {
+        if out {
+          let kind = if c2 == 60 { G_OLD } else if c2 == 61 { G_UNCHANGED } else { G_NEW };
+          if c2 == 62 {
             format_lines(run, run.cfg.lines[kind], p.b, g.from1, g.to1);
           } else {
             format_lines(run, run.cfg.lines[kind], p.a, g.from0, g.to0);
@@ -3170,14 +3170,14 @@ function format_group(run: Run, p: Pair, f: string, at: i32, endc: i32, out: boo
         continue;
       } else {
         let r = printf_spec(run, f, i - 2, out, g, -1);
-        if (r >= 0) {
+        if r >= 0 {
           i = r;
           continue;
         }
       }
       i = f1;
     }
-    if (out) {
+    if out {
       buf_push_byte(run.out, c);
     }
   }
@@ -3191,11 +3191,11 @@ function format_condition(run: Run, p: Pair, f: string, at: i32, out: bool, g: G
   let i = at;
   let values: i64[] = [0i64, 0i64];
   for k in 0..2 {
-    if (is_digit(fmt_at(f, i))) {
+    if is_digit(fmt_at(f, i)) {
       let v = 0i64;
-      while (is_digit(fmt_at(f, i))) {
+      while is_digit(fmt_at(f, i)) {
         let d = (fmt_at(f, i) - 48) as i64;
-        if (v > (LIN_MAX - d) / 10i64) {
+        if v > (LIN_MAX - d) / 10i64 {
           return -1;
         }
         v = v * 10i64 + d;
@@ -3204,23 +3204,23 @@ function format_condition(run: Run, p: Pair, f: string, at: i32, out: bool, g: G
       values = values.with(k, v);
     } else {
       let v = letter_value(g, fmt_at(f, i));
-      if (v < 0i64) {
+      if v < 0i64 {
         return -1;
       }
       values = values.with(k, v);
       i += 1;
     }
-    let sep = if (k == 0) { 61 } else { 63 };
-    if (fmt_at(f, i) != sep) {
+    let sep = if k == 0 { 61 } else { 63 };
+    if fmt_at(f, i) != sep {
       return -1;
     }
     i += 1;
   }
   let same = values[0] == values[1];
   i = format_group(run, p, f, i, 58, out && same, g);
-  if (i < f.len()) {
+  if i < f.len() {
     i = format_group(run, p, f, i + 1, 41, out && !same, g);
-    if (i < f.len()) {
+    if i < f.len() {
       i += 1;
     }
   }
@@ -3241,12 +3241,12 @@ function print_ifdef(run: Run, p: Pair, s: Script): () {
   let next1 = 0;
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
-    if (h.kind == 0) {
+    if h.kind == 0 {
       continue;
     }
     let f0 = p.first + h.first0;
     let f1 = p.first + h.first1;
-    if (next0 < f0 || next1 < f1) {
+    if next0 < f0 || next1 < f1 {
       format_ifdef(run, p, G_UNCHANGED, Groups { from0: next0, to0: f0, from1: next1, to1: f1 });
     }
     next0 = p.first + h.last0 + 1;
@@ -3255,7 +3255,7 @@ function print_ifdef(run: Run, p: Pair, s: Script): () {
   }
   let n0 = line_count(p.a);
   let n1 = line_count(p.b);
-  if (next0 < n0 || next1 < n1) {
+  if next0 < n0 || next1 < n1 {
     format_ifdef(run, p, G_UNCHANGED, Groups { from0: next0, to0: n0, from1: next1, to1: n1 });
   }
 }
@@ -3263,34 +3263,34 @@ function print_ifdef(run: Run, p: Pair, s: Script): () {
 // The width of each column of the side by side format, and the column where
 // the second one starts.
 function sdiff_columns(cfg: Cfg): (i64, i64) {
-  let t = if (cfg.expand_tabs) { 1i64 } else { cfg.tabsize };
+  let t = if cfg.expand_tabs { 1i64 } else { cfg.tabsize };
   let w = cfg.width;
   let off = (w + t + 3i64) / (2i64 * t) * t;
   let hw = off - 3i64;
-  if (w - off < hw) {
+  if w - off < hw {
     hw = w - off;
   }
-  if (hw < 0i64) {
+  if hw < 0i64 {
     hw = 0i64;
   }
-  return (hw, if (hw != 0i64) { off } else { w });
+  return (hw, if hw != 0i64 { off } else { w });
 }
 
 // tab_from_to: blanks from column `from` to column `to`, as tabs where a tab
 // stop allows unless -t is given.
 function tab_from_to(run: Run, from: i64, to: i64): i64 {
   let col = from;
-  if (!run.cfg.expand_tabs) {
+  if !run.cfg.expand_tabs {
     let ts = run.cfg.tabsize;
     let tab = col + ts - col % ts;
-    while (tab <= to) {
+    while tab <= to {
       buf_push_byte(run.out, 9);
       maybe_flush(run);
       col = tab;
       tab += ts;
     }
   }
-  while (col < to) {
+  while col < to {
     buf_push_byte(run.out, 32);
     maybe_flush(run);
     col += 1i64;
@@ -3308,16 +3308,16 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
   let lo = t.starts[i];
   let hi = t.starts[i + 1] - 1;
   let k = lo;
-  while (k < hi) {
+  while k < hi {
     let c = buf_byte(t, k);
-    if (isprint(c)) {
+    if isprint(c) {
       let e = k + 1;
-      while (e < hi && isprint(buf_byte(t, e))) {
+      while e < hi && isprint(buf_byte(t, e)) {
         e += 1;
       }
-      if (in_pos < bound) {
+      if in_pos < bound {
         let room = bound - in_pos;
-        let n = if ((e - k) as i64 < room) { (e - k) as i64 } else { room };
+        let n = if (e - k) as i64 < room { (e - k) as i64 } else { room };
         buf_push_bytes_range(run.out, t.buf, k, k + n as i32);
         out_pos = in_pos + n;
       }
@@ -3325,19 +3325,19 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
       k = e;
       continue;
     }
-    if (c >= 128 && wide) {
+    if c >= 128 && wide {
       let (cp, size) = bre.utf8_decode(t.buf, k);
-      if (cp >= 0) {
+      if cp >= 0 {
         // Darwin diffutils gives a nonprinting character no columns, but
         // still copies its bytes when the column fits.
-        if (target_os() != "darwin" || locale.member(run.printable, cp)) {
+        if target_os() != "darwin" || locale.member(run.printable, cp) {
           in_pos += locale.width(run.widths, cp) as i64;
         }
-        if (in_pos <= bound) {
+        if in_pos <= bound {
           buf_push_bytes_range(side_stream(run), t.buf, k, k + size);
           out_pos = in_pos;
         }
-      } else if (in_pos < bound) {
+      } else if in_pos < bound {
         buf_push_byte(run.out, c);
         out_pos = in_pos;
       }
@@ -3345,35 +3345,35 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
       continue;
     }
     k += 1;
-    if (c == 9) {
+    if c == 9 {
       let spaces = ts - in_pos % ts;
-      if (in_pos == out_pos) {
+      if in_pos == out_pos {
         let stop = out_pos + spaces;
-        if (run.cfg.expand_tabs) {
-          if (bound < stop) {
+        if run.cfg.expand_tabs {
+          if bound < stop {
             stop = bound;
           }
-          while (out_pos < stop) {
+          while out_pos < stop {
             buf_push_byte(run.out, 32);
             out_pos += 1i64;
           }
-        } else if (stop < bound) {
+        } else if stop < bound {
           out_pos = stop;
           buf_push_byte(run.out, c);
         }
       }
       in_pos += spaces;
-    } else if (c == 13) {
+    } else if c == 13 {
       buf_push_byte(run.out, c);
       tab_from_to(run, 0i64, indent);
       in_pos = 0i64;
       out_pos = 0i64;
-    } else if (c == 8) {
-      if (in_pos != 0i64) {
+    } else if c == 8 {
+      if in_pos != 0i64 {
         in_pos -= 1i64;
-        if (in_pos < bound) {
-          if (out_pos <= in_pos) {
-            while (out_pos < in_pos) {
+        if in_pos < bound {
+          if out_pos <= in_pos {
+            while out_pos < in_pos {
               buf_push_byte(run.out, 32);
               out_pos += 1i64;
             }
@@ -3383,11 +3383,11 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
           }
         }
       }
-    } else if (c == 12 || c == 11) {
-      if (in_pos < bound) {
+    } else if c == 12 || c == 11 {
+      if in_pos < bound {
         buf_push_byte(run.out, c);
       }
-    } else if (in_pos <= bound) {
+    } else if in_pos <= bound {
       out_pos = in_pos;
       buf_push_byte(side_stream(run), c);
     }
@@ -3399,7 +3399,7 @@ function half_line(run: Run, t: Text, i: i32, indent: i64, bound: i64): i64 {
 // a side by side line to its own standard output. Under -l that output goes
 // after the output of 'pr'.
 function side_stream(run: Run): usize {
-  return if (run.paging.get()) { run.queue } else { run.out };
+  return if run.paging.get() { run.queue } else { run.out };
 }
 
 function buf_byte(t: Text, k: i32): i32 {
@@ -3413,35 +3413,35 @@ function sdiff_line(run: Run, p: Pair, left: i32, sep: i32, right: i32): () {
   let hw = cols.0;
   let c2o = cols.1;
   let mark = sep;
-  if (sep == 60) {
+  if sep == 60 {
     set_color(run, C_DELETE);
-  } else if (sep == 62) {
+  } else if sep == 62 {
     set_color(run, C_ADD);
   }
   let col = 0i64;
   let newline = false;
-  if (left >= 0) {
+  if left >= 0 {
     newline = has_newline(p.a, left);
     col = half_line(run, p.a, left, 0i64, hw);
   }
-  if (mark != 32) {
+  if mark != 32 {
     col = tab_from_to(run, col, (hw + c2o - 1i64) / 2i64) + 1i64;
-    if (mark == 124 && newline != has_newline(p.b, right)) {
-      mark = if (newline) { 47 } else { 92 };
+    if mark == 124 && newline != has_newline(p.b, right) {
+      mark = if newline { 47 } else { 92 };
     }
     buf_push_byte(run.out, mark);
   }
-  if (right >= 0) {
+  if right >= 0 {
     newline = newline || has_newline(p.b, right);
-    if (p.b.starts[right + 1] - p.b.starts[right] > 1 || !has_newline(p.b, right)) {
+    if p.b.starts[right + 1] - p.b.starts[right] > 1 || !has_newline(p.b, right) {
       col = tab_from_to(run, col, c2o);
       half_line(run, p.b, right, col, hw);
     }
   }
-  if (newline) {
+  if newline {
     buf_push_byte(run.out, 10);
   }
-  if (sep == 60 || sep == 62) {
+  if sep == 60 || sep == 62 {
     set_color(run, C_RESET);
   }
   maybe_flush(run);
@@ -3452,22 +3452,22 @@ function sdiff_line(run: Run, p: Pair, left: i32, sep: i32, right: i32): () {
 function sdiff_common(run: Run, p: Pair, next: i32[], limit0: i32, limit1: i32): i32[] {
   let i0 = next[0];
   let i1 = next[1];
-  if (!run.cfg.suppress_common && (i0 != limit0 || i1 != limit1)) {
-    if (run.cfg.merge_assist) {
+  if !run.cfg.suppress_common && (i0 != limit0 || i1 != limit1) {
+    if run.cfg.merge_assist {
       put(run, "i" + (limit0 - i0).to_string() + "," + (limit1 - i1).to_string() + "\n");
     }
-    if (!run.cfg.left_column) {
-      while (i0 != limit0 && i1 != limit1) {
+    if !run.cfg.left_column {
+      while i0 != limit0 && i1 != limit1 {
         sdiff_line(run, p, i0, 32, i1);
         i0 += 1;
         i1 += 1;
       }
-      while (i1 != limit1) {
+      while i1 != limit1 {
         sdiff_line(run, p, -1, 41, i1);
         i1 += 1;
       }
     }
-    while (i0 != limit0) {
+    while i0 != limit0 {
       sdiff_line(run, p, i0, 40, -1);
       i0 += 1;
     }
@@ -3480,7 +3480,7 @@ function print_sdiff(run: Run, p: Pair, s: Script): () {
   let next: i32[] = [0, 0];
   for k in 0..s.line0.len() {
     let h = analyze(run.cfg, p, s, k, k);
-    if (h.kind == 0) {
+    if h.kind == 0 {
       continue;
     }
     let f0 = p.first + h.first0;
@@ -3488,30 +3488,30 @@ function print_sdiff(run: Run, p: Pair, s: Script): () {
     let f1 = p.first + h.first1;
     let l1 = p.first + h.last1;
     next = sdiff_common(run, p, next, f0, f1);
-    if (run.cfg.merge_assist) {
+    if run.cfg.merge_assist {
       put(run, "c" + (l0 - f0 + 1).to_string() + "," + (l1 - f1 + 1).to_string() + "\n");
     }
     let kind = h.kind;
-    if (kind == 3) {
+    if kind == 3 {
       let i = f0;
       let j = f1;
-      while (i <= l0 && j <= l1) {
+      while i <= l0 && j <= l1 {
         sdiff_line(run, p, i, 124, j);
         i += 1;
         j += 1;
       }
-      kind = (if (i <= l0) { 1 } else { 0 }) + (if (j <= l1) { 2 } else { 0 });
+      kind = (if i <= l0 { 1 } else { 0 }) + (if j <= l1 { 2 } else { 0 });
       f0 = i;
       f1 = j;
       next = [i, j];
     }
-    if ((kind & 2) != 0) {
+    if (kind & 2) != 0 {
       for j in f1..l1 + 1 {
         sdiff_line(run, p, -1, 62, j);
       }
       next = next.with(1, l1 + 1);
     }
-    if ((kind & 1) != 0) {
+    if (kind & 1) != 0 {
       for i in f0..l0 + 1 {
         sdiff_line(run, p, i, 60, -1);
       }
@@ -3529,7 +3529,7 @@ function contents_differ(sides: Side[], c0: Contents, c1: Contents): bool {
   let a = sides[0];
   let b = sides[1];
   let sized = (a.kind == K_NONEXISTENT || is_reg(a)) && (b.kind == K_NONEXISTENT || is_reg(b));
-  if (sized && a.st.size != b.st.size && a.st.size > 0i64 && b.st.size > 0i64) {
+  if sized && a.st.size != b.st.size && a.st.size > 0i64 && b.st.size > 0i64 {
     return true;
   }
   let n = c0.bytes.len();
@@ -3539,22 +3539,22 @@ function contents_differ(sides: Side[], c0: Contents, c1: Contents): bool {
 function diff_2_files(run: Run, nested: bool, sides: Side[], c0: Contents, c1: Contents): i32 {
   let cfg = run.cfg;
   let binary = pretend_binary(cfg) || !cfg.text && (looks_binary(c0) || looks_binary(c1));
-  if (binary) {
-    if (!contents_differ(sides, c0, c1)) {
+  if binary {
+    if !contents_differ(sides, c0, c1) {
       return 0;
     }
-    report_differ(run, sides, if (cfg.brief) { "Files " } else { "Binary files " });
+    report_differ(run, sides, if cfg.brief { "Files " } else { "Binary files " });
     return EXIT_DIFFER;
   }
   // Ed formats still diagnose a missing final newline in identical inputs.
   let ed = cfg.style == STYLE_ED || cfg.style == STYLE_FORWARD_ED;
-  if (!ed && silent_when_same(cfg) && !contents_differ(sides, c0, c1)) {
+  if !ed && silent_when_same(cfg) && !contents_differ(sides, c0, c1) {
     return 0;
   }
   let a = prepare(cfg, c0.bytes);
   let b = prepare(cfg, c1.bytes);
   let missing: bool[] = [ed && a.missing, ed && b.missing];
-  if (ed) {
+  if ed {
     a = Text { ...a, missing: false };
     b = Text { ...b, missing: false };
   }
@@ -3563,17 +3563,17 @@ function diff_2_files(run: Run, nested: bool, sides: Side[], c0: Contents, c1: C
   let names: string[] = [c_escape(label_or(run, 0, sides[0].name)), c_escape(label_or(run, 1, sides[1].name))];
   let p = Pair { a: a, b: b, first: r.1, names: names, stats: [sides[0].st, sides[1].st], nested: nested, searched: cell_new(0), found: cell_new(-1) };
   let changed = any_change(cfg, p, s);
-  if (cfg.brief) {
-    if (changed) {
+  if cfg.brief {
+    if changed {
       report_differ(run, sides, "Files ");
     }
-  } else if (changed || !silent_when_same(cfg)) {
+  } else if changed || !silent_when_same(cfg) {
     print_script(run, p, s);
     finish_output(run);
   }
-  let status = if (changed) { EXIT_DIFFER } else { 0 };
+  let status = if changed { EXIT_DIFFER } else { 0 };
   for f in 0..2 {
-    if (missing[f]) {
+    if missing[f] {
       fail(run, label_or(run, f, sides[f].name) + ": No newline at end of file\n");
       status = EXIT_TROUBLE;
     }
@@ -3583,17 +3583,17 @@ function diff_2_files(run: Run, nested: bool, sides: Side[], c0: Contents, c1: C
 
 function print_script(run: Run, p: Pair, s: Script): () {
   let style = run.cfg.style;
-  if (style == STYLE_NORMAL) {
+  if style == STYLE_NORMAL {
     print_normal(run, p, s);
-  } else if (style == STYLE_ED) {
+  } else if style == STYLE_ED {
     print_ed(run, p, s);
-  } else if (style == STYLE_FORWARD_ED) {
+  } else if style == STYLE_FORWARD_ED {
     print_forward_ed(run, p, s);
-  } else if (style == STYLE_RCS) {
+  } else if style == STYLE_RCS {
     print_rcs(run, p, s);
-  } else if (style == STYLE_IFDEF) {
+  } else if style == STYLE_IFDEF {
     print_ifdef(run, p, s);
-  } else if (style == STYLE_SDIFF) {
+  } else if style == STYLE_SDIFF {
     print_sdiff(run, p, s);
   } else {
     print_context(run, p, s);
@@ -3602,13 +3602,13 @@ function print_script(run: Run, p: Pair, s: Script): () {
 
 // should_colorize: --color=auto colors a terminal that is not dumb.
 function colors_on(cfg: Cfg): bool {
-  if (cfg.color == COLOR_ALWAYS) {
+  if cfg.color == COLOR_ALWAYS {
     return true;
   }
-  if (cfg.color != COLOR_AUTO || !cfg.presume_output_tty && (cfg.paginate || !terminal.is_terminal(1))) {
+  if cfg.color != COLOR_AUTO || !cfg.presume_output_tty && (cfg.paginate || !terminal.is_terminal(1)) {
     return false;
   }
-  return match (env("TERM")) {
+  return match env("TERM") {
     Some(t) => t != "dumb",
     None => true,
   };
@@ -3625,41 +3625,41 @@ function palette_names(): string[] {
 function parse_palette(spec: string): string[] {
   let pal: string[] = ["\x1b[", "m", "", "0", "1", "32", "31", "36"];
   let i = 0;
-  while (i < spec.len()) {
+  while i < spec.len() {
     let c = spec[i] as i32;
-    if (c == 58) {
+    if c == 58 {
       i += 1;
       continue;
     }
-    if (c == 42) {
+    if c == 42 {
       let ext = funky_string(spec, i + 1, true);
-      if (ext.1 < 0 || fmt_at(spec, ext.1) != 61) {
+      if ext.1 < 0 || fmt_at(spec, ext.1) != 61 {
         return palette_failed();
       }
       let seq = funky_string(spec, ext.1 + 1, false);
-      if (seq.1 < 0) {
+      if seq.1 < 0 {
         return palette_failed();
       }
       i = seq.1;
       continue;
     }
-    if (i + 1 >= spec.len()) {
+    if i + 1 >= spec.len() {
       return palette_failed();
     }
     let label = slice_unchecked(spec, i, i + 2) + "";
-    if (fmt_at(spec, i + 2) != 61) {
+    if fmt_at(spec, i + 2) != 61 {
       return palette_failed();
     }
     let found = -1;
     let names = palette_names();
     for k in 0..names.len() {
-      if (names[k] == label) {
+      if names[k] == label {
         found = k;
         break;
       }
     }
     let v = funky_string(spec, i + 3, false);
-    if (found < 0 || v.1 < 0) {
+    if found < 0 || v.1 < 0 {
       gnu.error("unrecognized prefix: " + label);
       return palette_failed();
     }
@@ -3682,29 +3682,29 @@ function funky_string(spec: string, at: i32, equals_end: bool): (string, i32) {
   let h = buf_new(16);
   let i = at;
   let ok = true;
-  while (ok) {
+  while ok {
     let c = fmt_at(spec, i);
-    if (c == 0 || c == 58 || c == 61 && equals_end) {
+    if c == 0 || c == 58 || c == 61 && equals_end {
       break;
     }
     i += 1;
-    if (c == 92) {
+    if c == 92 {
       let e = fmt_at(spec, i);
       i += 1;
-      if (e == 0) {
+      if e == 0 {
         ok = false;
-      } else if (e >= 48 && e <= 55) {
+      } else if e >= 48 && e <= 55 {
         let num = e - 48;
-        while (fmt_at(spec, i) >= 48 && fmt_at(spec, i) <= 55) {
+        while fmt_at(spec, i) >= 48 && fmt_at(spec, i) <= 55 {
           num = (num << 3) + fmt_at(spec, i) - 48;
           i += 1;
         }
         buf_push_byte(h, num & 255);
-      } else if (e == 120 || e == 88) {
+      } else if e == 120 || e == 88 {
         let num = 0;
-        while (true) {
+        while true {
           let d = hex_digit(fmt_at(spec, i));
-          if (d < 0) {
+          if d < 0 {
             break;
           }
           num = (num << 4) + d;
@@ -3714,12 +3714,12 @@ function funky_string(spec: string, at: i32, equals_end: bool): (string, i32) {
       } else {
         buf_push_byte(h, escape_byte(e));
       }
-    } else if (c == 94) {
+    } else if c == 94 {
       let e = fmt_at(spec, i);
       i += 1;
-      if (e >= 64 && e <= 126) {
+      if e >= 64 && e <= 126 {
         buf_push_byte(h, e & 31);
-      } else if (e == 63) {
+      } else if e == 63 {
         // GNU leaves the '?' of ^? to be read again as a byte of its own.
         buf_push_byte(h, 127);
         i -= 1;
@@ -3732,24 +3732,24 @@ function funky_string(spec: string, at: i32, equals_end: bool): (string, i32) {
   }
   let out = buf_take(h);
   buf_free(h);
-  return (out, if (ok) { i } else { -1 });
+  return (out, if ok { i } else { -1 });
 }
 
 function hex_digit(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if (c >= 97 && c <= 102) {
+  if c >= 97 && c <= 102 {
     return c - 87;
   }
-  if (c >= 65 && c <= 70) {
+  if c >= 65 && c <= 70 {
     return c - 55;
   }
   return -1;
 }
 
 function escape_byte(e: i32): i32 {
-  return match (e) {
+  return match e {
     97 => 7,
     98 => 8,
     101 => 27,
@@ -3767,14 +3767,14 @@ function escape_byte(e: i32): i32 {
 // and --to-file each operand with that file.
 function compare_operands(run: Run, ops: string[]): i32 {
   let cfg = run.cfg;
-  if (cfg.from_file.len() > 0 || cfg.to_file.len() > 0) {
+  if cfg.from_file.len() > 0 || cfg.to_file.len() > 0 {
     let status = 0;
     for op in ops {
-      let v = if (cfg.from_file.len() > 0) { compare_files(run, None, Some(cfg.from_file[0]), Some(op)) } else { compare_files(run, None, Some(op), Some(cfg.to_file[0])) };
-      if (v > status) {
+      let v = if cfg.from_file.len() > 0 { compare_files(run, None, Some(cfg.from_file[0]), Some(op)) } else { compare_files(run, None, Some(op), Some(cfg.to_file[0])) };
+      if v > status {
         status = v;
       }
-      if (run.stopped.get()) {
+      if run.stopped.get() {
         break;
       }
     }
@@ -3804,23 +3804,23 @@ function run_with(argv: string[], capture: bool): (i32, u8[]) {
   let parsed = parse(argv);
   let cfg = parsed.0;
   let ops = parsed.1;
-  if (cfg.from_file.len() > 0 && cfg.to_file.len() > 0) {
+  if cfg.from_file.len() > 0 && cfg.to_file.len() > 0 {
     gnu.error("--from-file and --to-file both specified");
     exit(EXIT_TROUBLE);
   }
-  if (cfg.from_file.len() == 0 && cfg.to_file.len() == 0) {
-    if (ops.len() < 2) {
+  if cfg.from_file.len() == 0 && cfg.to_file.len() == 0 {
+    if ops.len() < 2 {
       missing_operand(argv, ops);
     }
-    if (ops.len() > 2) {
+    if ops.len() > 2 {
       usage_error("extra operand '" + ops[2] + "'");
     }
   }
   let palette: Cell[string[]] = cell_new([]);
-  let widths = if (cfg.style == STYLE_SDIFF) { locale.widths() } else { locale.no_widths() };
-  let printable = if (target_os() == "darwin" && locale.widths_loaded(widths)) { locale.prints() } else { locale.no_class() };
+  let widths = if cfg.style == STYLE_SDIFF { locale.widths() } else { locale.no_widths() };
+  let printable = if target_os() == "darwin" && locale.widths_loaded(widths) { locale.prints() } else { locale.no_class() };
   // The context format keeps the time of ctime in a locale that is not hard.
-  let time_format = if (cfg.style == STYLE_CONTEXT && !locale.hard("LC_TIME")) { "%a %b %e %T %Y" } else { "%Y-%m-%d %H:%M:%S.%N %z" };
+  let time_format = if cfg.style == STYLE_CONTEXT && !locale.hard("LC_TIME") { "%a %b %e %T %Y" } else { "%Y-%m-%d %H:%M:%S.%N %z" };
   let run = Run { cfg: cfg, widths: widths, printable: printable, out: buf_new(2 * OUT_CHUNK), zone: tz.local_zone(), time_format: time_format, colors: colors_on(cfg), palette: palette, context: cell_new(C_RESET), pager: cell_new(""), paging: cell_new(false), queue: buf_new(256), capture: capture, stopped: cell_new(false) };
   let status = compare_operands(run, ops);
   let queued = buf_take_bytes(run.queue);

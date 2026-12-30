@@ -57,36 +57,36 @@ pub function levenshtein(a: string, b: string): i32 {
   let cb = b.chars();
   let n = ca.len();
   let m = cb.len();
-  if (n == 0) {
+  if n == 0 {
     return m;
   }
-  if (m == 0) {
+  if m == 0 {
     return n;
   }
   let prev: i32[] = [];
   let j = 0;
-  while (j <= m) {
+  while j <= m {
     prev = prev.append(j);
     j += 1;
   }
   let i = 1;
-  while (i <= n) {
+  while i <= n {
     let cur: i32[] = [];
     cur = cur.append(i);
     let k = 1;
-    while (k <= m) {
+    while k <= m {
       let cost = 1;
-      if (ca[i - 1] == cb[k - 1]) {
+      if ca[i - 1] == cb[k - 1] {
         cost = 0;
       }
       let del = prev[k] + 1;
       let ins = cur[k - 1] + 1;
       let sub = prev[k - 1] + cost;
       let best = del;
-      if (ins < best) {
+      if ins < best {
         best = ins;
       }
-      if (sub < best) {
+      if sub < best {
         best = sub;
       }
       cur = cur.append(best);
@@ -102,10 +102,10 @@ pub function similarity(a: string, b: string): f64 {
   let la = a.codepoint_count();
   let lb = b.codepoint_count();
   let longer = la;
-  if (lb > longer) {
+  if lb > longer {
     longer = lb;
   }
-  if (longer == 0) {
+  if longer == 0 {
     return 1.0;
   }
   let d = levenshtein(a, b);

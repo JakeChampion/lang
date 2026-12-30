@@ -4,7 +4,7 @@ function __fern_fd_stat(fd: i32): Result[FileStat, IoError] {
   let buf = __raw_scratch(256);
   let rc = __syscall5(291, fd as i64, ez as i64, 4096, 4095, buf as i64) as i32;
   let ez_own = __raw_string(ez, 1);
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
   let mode = __load_i32(buf + 28) & 65535;
@@ -13,7 +13,7 @@ function __fern_fd_stat(fd: i32): Result[FileStat, IoError] {
   let isd = mfmt == 16384;
   let bt = 0 as i64;
   let btn = 0 as i64;
-  if ((__load_i32(buf + 0) & 2048) != 0) {
+  if (__load_i32(buf + 0) & 2048) != 0 {
     bt = __load_i64(buf + 80);
     btn = __load_i32(buf + 88) as i64;
   }

@@ -50,12 +50,12 @@ const WORD: i64 = 4294967296i64;
 const FAR: i64 = 1073741824i64;
 
 pub function pointers(f: ssa.SFunc): ssa.SFunc {
-  if (!reads_lanes(f)) {
+  if !reads_lanes(f) {
     return f;
   }
   let c = facts_of(f);
   let sites = find_sites(f, c);
-  if (sites.len() == 0) {
+  if sites.len() == 0 {
     return f;
   }
   let g = f;
@@ -71,7 +71,7 @@ function lane_read(ins: ssa.SInst): bool {
 
 function reads_lanes(f: ssa.SFunc): bool {
   for blk in f.blocks {
-    if (block_reads_lanes(blk)) {
+    if block_reads_lanes(blk) {
       return true;
     }
   }
@@ -80,7 +80,7 @@ function reads_lanes(f: ssa.SFunc): bool {
 
 function block_reads_lanes(blk: ssa.SBlock): bool {
   for ins in blk.insts {
-    if (lane_read(ins)) {
+    if lane_read(ins) {
       return true;
     }
   }
@@ -105,7 +105,7 @@ function find_sites(f: ssa.SFunc, c: Facts): Site[] {
   for l in 0..f.blocks.len() {
     for head in ssa.successors(f.blocks[l].term) {
       let lp = loop_of(f, at, ssa.position_of(at, head), l);
-      if (lp.head >= 0 && reads_inside(lp, reads)) {
+      if lp.head >= 0 && reads_inside(lp, reads) {
         sites = sites_in(f, at, c, lp, reads, sites);
       }
     }
@@ -115,7 +115,7 @@ function find_sites(f: ssa.SFunc, c: Facts): Site[] {
 
 function reads_inside(lp: Loop, reads: bool[]): bool {
   for b in 0..reads.len() {
-    if (reads[b] && lp.inside[b]) {
+    if reads[b] && lp.inside[b] {
       return true;
     }
   }
@@ -126,7 +126,7 @@ function facts_of(f: ssa.SFunc): Facts {
   let home = util.minus_ones(f.nvals);
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
-      if (ins.result >= 0 && ins.result < f.nvals) {
+      if ins.result >= 0 && ins.result < f.nvals {
         home = home.with(ins.result, bi);
       }
     }
@@ -137,17 +137,17 @@ function facts_of(f: ssa.SFunc): Facts {
 // The loop of the edge from the block at l to the block at h. The layout
 // has the head of a loop in front of its latch.
 function loop_of(f: ssa.SFunc, at: i32[], h: i32, l: i32): Loop {
-  if (h < 0 || h > l || f.blocks[h].preds.len() != 2) {
+  if h < 0 || h > l || f.blocks[h].preds.len() != 2 {
     return no_loop();
   }
   let preds = f.blocks[h].preds;
-  let slot = if (ssa.position_of(at, preds[0]) == l) { 1 } else { 0 };
+  let slot = if ssa.position_of(at, preds[0]) == l { 1 } else { 0 };
   let pre = ssa.position_of(at, preds[slot]);
-  if (ssa.position_of(at, preds[1 - slot]) != l || !enters(f, pre, l)) {
+  if ssa.position_of(at, preds[1 - slot]) != l || !enters(f, pre, l) {
     return no_loop();
   }
   let inside = blocks_to(f, at, h, h, l);
-  if (inside.len() == 0 || inside[pre] || has_entry(f, at, inside)) {
+  if inside.len() == 0 || inside[pre] || has_entry(f, at, inside) {
     return no_loop();
   }
   return Loop { head: h, latch: l, pre: pre, slot: slot, inside: inside };
@@ -170,19 +170,19 @@ function enters(f: ssa.SFunc, pre: i32, l: i32): bool {
 // met them. No marks when a predecessor has no block.
 function blocks_to(f: ssa.SFunc, at: i32[], h: i32, g: i32, l: i32): bool[] {
   let marks = __alloc_bool(f.blocks.len()).with(l, true);
-  let work: i32[] = if (l == h || l == g) { [] } else { [l] };
+  let work: i32[] = if l == h || l == g { [] } else { [l] };
   for done in 0..f.blocks.len() {
-    if (done >= work.len()) {
+    if done >= work.len() {
       break;
     }
     for p in f.blocks[work[done]].preds {
       let pp = ssa.position_of(at, p);
-      if (pp < 0) {
+      if pp < 0 {
         return [];
       }
-      if (!marks[pp]) {
+      if !marks[pp] {
         marks = marks.with(pp, true);
-        work = if (pp == h || pp == g) { work } else { work.append(pp) };
+        work = if pp == h || pp == g { work } else { work.append(pp) };
       }
     }
   }
@@ -192,13 +192,13 @@ function blocks_to(f: ssa.SFunc, at: i32[], h: i32, g: i32, l: i32): bool[] {
 function sites_in(f: ssa.SFunc, at: i32[], c: Facts, lp: Loop, reads: bool[], found: Sites): Sites {
   let sites = found;
   for b in 0..f.blocks.len() {
-    if (!reads[b] || !lp.inside[b] || !runs_once(f, at, lp, b)) {
+    if !reads[b] || !lp.inside[b] || !runs_once(f, at, lp, b) {
       continue;
     }
     for ins in f.blocks[b].insts {
       let site = site_at(f.blocks[b], c, ins, Site { ...no_site(), lp: lp, block: b });
-      let key = if (site.addr >= 0) { site.addr } else { site.load };
-      if (site.ok && !sites.claimed[key]) {
+      let key = if site.addr >= 0 { site.addr } else { site.load };
+      if site.ok && !sites.claimed[key] {
         sites = Sites { all: sites.all.append(site), claimed: sites.claimed.with(key, true) };
       }
     }
@@ -210,19 +210,19 @@ function sites_in(f: ssa.SFunc, at: i32[], c: Facts, lp: Loop, reads: bool[], fo
 // path from the head to the latch has it, and no path from it comes back to
 // it with no pass through the head.
 function runs_once(f: ssa.SFunc, at: i32[], lp: Loop, b: i32): bool {
-  if (b == lp.head) {
+  if b == lp.head {
     return true;
   }
-  if (b != lp.latch) {
+  if b != lp.latch {
     let around = blocks_to(f, at, b, lp.head, lp.latch);
-    if (around.len() == 0 || around[lp.head]) {
+    if around.len() == 0 || around[lp.head] {
       return false;
     }
   }
   let back = blocks_to(f, at, lp.head, lp.head, b);
   for s in ssa.successors(f.blocks[b].term) {
     let sp = ssa.position_of(at, s);
-    if (back.len() == 0 || sp < 0 || sp != lp.head && back[sp]) {
+    if back.len() == 0 || sp < 0 || sp != lp.head && back[sp] {
       return false;
     }
   }
@@ -231,11 +231,11 @@ function runs_once(f: ssa.SFunc, at: i32[], lp: Loop, b: i32): bool {
 
 // The site of the load `ins` of blk.
 function site_at(blk: ssa.SBlock, c: Facts, ins: ssa.SInst, s: Site): Site {
-  if (ssa.unchecked_lane_load(ins)) {
-    let shift = if (ins.str.ends_with(":bytes")) { 0 } else if (ins.imm == 64) { 3 } else { 2 };
+  if ssa.unchecked_lane_load(ins) {
+    let shift = if ins.str.ends_with(":bytes") { 0 } else if ins.imm == 64 { 3 } else { 2 };
     return stepped_site(c, Site { ...s, load: ins.result, base: ins.args[0], index: ins.args[1], shift: shift });
   }
-  if (!lane_read(ins) || ins.args[0] != ins.args[1]) {
+  if !lane_read(ins) || ins.args[0] != ins.args[1] {
     return no_site();
   }
   return shared_site(blk, c, Site { ...s, addr: ins.args[0] });
@@ -244,15 +244,15 @@ function site_at(blk: ssa.SBlock, c: Facts, ins: ssa.SInst, s: Site): Site {
 // The site of the shared address s.addr, which only lane loads of blk read.
 function shared_site(blk: ssa.SBlock, c: Facts, s: Site): Site {
   let d = def_of(c, s.addr);
-  if (!full(d, ir.K_ADD) || c.home[s.addr] != s.block || c.uses[s.addr] != 2 * shared_reads(blk, s.addr).len()) {
+  if !full(d, ir.K_ADD) || c.home[s.addr] != s.block || c.uses[s.addr] != 2 * shared_reads(blk, s.addr).len() {
     return no_site();
   }
   let scaled = def_of(c, d.args[1]);
-  if (!full(scaled, ir.K_SHL)) {
+  if !full(scaled, ir.K_SHL) {
     return stepped_site(c, Site { ...s, base: d.args[0], index: d.args[1] });
   }
-  return match (constant(c, scaled.args[1])) {
-    Some(n) => if (n > 0i64 && n < 8i64) { stepped_site(c, Site { ...s, base: d.args[0], index: scaled.args[0], shift: n as i32 }) } else { no_site() },
+  return match constant(c, scaled.args[1]) {
+    Some(n) => if n > 0i64 && n < 8i64 { stepped_site(c, Site { ...s, base: d.args[0], index: scaled.args[0], shift: n as i32 }) } else { no_site() },
     None => no_site(),
   };
 }
@@ -265,7 +265,7 @@ function full(d: ssa.SInst, kind: i32): bool {
 function shared_reads(blk: ssa.SBlock, addr: i32): ssa.SInst[] {
   let reads: ssa.SInst[] = [];
   for ins in blk.insts {
-    if (lane_read(ins) && ssa.lane_shared(ins.str) && ins.args[0] == addr && ins.args[1] == addr) {
+    if lane_read(ins) && ssa.lane_shared(ins.str) && ins.args[0] == addr && ins.args[1] == addr {
       reads = reads.append(ins);
     }
   }
@@ -275,25 +275,25 @@ function shared_reads(blk: ssa.SBlock, addr: i32): ssa.SInst[] {
 // `s` with its step, when its base does not change in the loop and its
 // index moves by a constant in each pass.
 function stepped_site(c: Facts, s: Site): Site {
-  if (!outside(c, s.lp, s.base)) {
+  if !outside(c, s.lp, s.base) {
     return no_site();
   }
   let a = affine(c, s.lp, s.index, 0);
-  if (!a.ok || a.iv < 0) {
+  if !a.ok || a.iv < 0 {
     return no_site();
   }
   let Some(k) = step_of(c, s.lp, def_of(c, a.iv)) else {
     return no_site();
   };
   let step = signed(a.coef * k) * (1i64 << s.shift as i64);
-  if (step == 0i64 || step >= FAR || step <= -FAR) {
+  if step == 0i64 || step >= FAR || step <= -FAR {
     return no_site();
   }
   return Site { ...s, ok: true, step: step };
 }
 
 function def_of(c: Facts, v: i32): ssa.SInst {
-  if (v < 0 || v >= c.defs.len()) {
+  if v < 0 || v >= c.defs.len() {
     return ssa.no_inst();
   }
   return c.defs[v];
@@ -302,18 +302,18 @@ function def_of(c: Facts, v: i32): ssa.SInst {
 // `x` modulo 2 to the power 32, as a signed number.
 function signed(x: i64): i64 {
   let u = x & WORD - 1i64;
-  return if (u >= WORD / 2i64) { u - WORD } else { u };
+  return if u >= WORD / 2i64 { u - WORD } else { u };
 }
 
 function constant(c: Facts, v: i32): Option[i64] {
   let d = ssa.copy_source(c.defs, v);
-  if (d.args.len() != 0) {
+  if d.args.len() != 0 {
     return None;
   }
-  if (d.kind_tag == ssa.CONST_INT) {
+  if d.kind_tag == ssa.CONST_INT {
     return Some(d.imm as i64);
   }
-  if (d.kind_tag == ssa.CONST_I64 && d.str.len() > 0) {
+  if d.kind_tag == ssa.CONST_I64 && d.str.len() > 0 {
     return Some(signed(util.lit_to_i64(d.str)));
   }
   return None;
@@ -326,7 +326,7 @@ function outside(c: Facts, lp: Loop, v: i32): bool {
 
 // A copy or a cast that keeps the low 32 bits of its operand.
 function passes(d: ssa.SInst): bool {
-  if (d.args.len() != 1) {
+  if d.args.len() != 1 {
     return false;
   }
   return d.kind_tag == ssa.COPY || d.kind_tag == ssa.UNARY && (d.ir_kind == ir.K_U32_WRAP || d.str == "int_cast:i32" || d.str == "int_cast:u32");
@@ -341,45 +341,45 @@ function not_affine(): Affine {
 }
 
 function affine(c: Facts, lp: Loop, v: i32, depth: i32): Affine {
-  if (outside(c, lp, v) || constant(c, v).is_some()) {
+  if outside(c, lp, v) || constant(c, v).is_some() {
     return fixed();
   }
   let d = def_of(c, v);
-  if (depth > DEPTH) {
+  if depth > DEPTH {
     return not_affine();
   }
-  if (d.kind_tag == ssa.PHI) {
-    return if (step_of(c, lp, d).is_some()) { Affine { ok: true, iv: v, coef: 1i64 } } else { not_affine() };
+  if d.kind_tag == ssa.PHI {
+    return if step_of(c, lp, d).is_some() { Affine { ok: true, iv: v, coef: 1i64 } } else { not_affine() };
   }
-  if (passes(d)) {
+  if passes(d) {
     return affine(c, lp, d.args[0], depth + 1);
   }
-  if (d.kind_tag != ssa.BINARY || d.args.len() != 2) {
+  if d.kind_tag != ssa.BINARY || d.args.len() != 2 {
     return not_affine();
   }
   return affine_binary(c, lp, d, depth + 1);
 }
 
 function affine_binary(c: Facts, lp: Loop, d: ssa.SInst, depth: i32): Affine {
-  if (d.ir_kind == ir.K_ADD || d.ir_kind == ir.K_SUB) {
+  if d.ir_kind == ir.K_ADD || d.ir_kind == ir.K_SUB {
     return affine_sum(affine(c, lp, d.args[0], depth), affine(c, lp, d.args[1], depth), d.ir_kind == ir.K_SUB);
   }
-  if (d.ir_kind == ir.K_SHL) {
-    return match (constant(c, d.args[1])) {
-      Some(n) => if (n >= 0i64 && n < 32i64) { scaled(affine(c, lp, d.args[0], depth), 1i64 << n) } else { not_affine() },
+  if d.ir_kind == ir.K_SHL {
+    return match constant(c, d.args[1]) {
+      Some(n) => if n >= 0i64 && n < 32i64 { scaled(affine(c, lp, d.args[0], depth), 1i64 << n) } else { not_affine() },
       None => not_affine(),
     };
   }
-  if (d.ir_kind == ir.K_MUL) {
+  if d.ir_kind == ir.K_MUL {
     return affine_product(c, lp, d, depth);
   }
   return not_affine();
 }
 
 function affine_product(c: Facts, lp: Loop, d: ssa.SInst, depth: i32): Affine {
-  return match (constant(c, d.args[1])) {
+  return match constant(c, d.args[1]) {
     Some(n) => scaled(affine(c, lp, d.args[0], depth), n),
-    None => match (constant(c, d.args[0])) {
+    None => match constant(c, d.args[0]) {
       Some(n) => scaled(affine(c, lp, d.args[1], depth), n),
       None => not_affine(),
     },
@@ -387,11 +387,11 @@ function affine_product(c: Facts, lp: Loop, d: ssa.SInst, depth: i32): Affine {
 }
 
 function affine_sum(l: Affine, r: Affine, minus: bool): Affine {
-  if (!l.ok || !r.ok || l.iv >= 0 && r.iv >= 0 && l.iv != r.iv) {
+  if !l.ok || !r.ok || l.iv >= 0 && r.iv >= 0 && l.iv != r.iv {
     return not_affine();
   }
-  let coef = if (minus) { l.coef - r.coef } else { l.coef + r.coef };
-  return Affine { ok: true, iv: if (l.iv >= 0) { l.iv } else { r.iv }, coef: signed(coef) };
+  let coef = if minus { l.coef - r.coef } else { l.coef + r.coef };
+  return Affine { ok: true, iv: if l.iv >= 0 { l.iv } else { r.iv }, coef: signed(coef) };
 }
 
 function scaled(a: Affine, by: i64): Affine {
@@ -400,12 +400,12 @@ function scaled(a: Affine, by: i64): Affine {
 
 // The constant that the loop adds to the phi `d` of its head in each pass.
 function step_of(c: Facts, lp: Loop, d: ssa.SInst): Option[i64] {
-  if (d.kind_tag != ssa.PHI || d.args.len() != 2 || d.result < 0 || c.home[d.result] != lp.head) {
+  if d.kind_tag != ssa.PHI || d.args.len() != 2 || d.result < 0 || c.home[d.result] != lp.head {
     return None;
   }
   let next = def_of(c, d.args[1 - lp.slot]);
   for hop in 0..DEPTH {
-    if (!passes(next)) {
+    if !passes(next) {
       break;
     }
     next = def_of(c, next.args[0]);
@@ -415,21 +415,21 @@ function step_of(c: Facts, lp: Loop, d: ssa.SInst): Option[i64] {
 
 // The constant that `next` adds to the value `iv`.
 function added(c: Facts, next: ssa.SInst, iv: i32): Option[i64] {
-  if (next.kind_tag != ssa.BINARY || next.args.len() != 2) {
+  if next.kind_tag != ssa.BINARY || next.args.len() != 2 {
     return None;
   }
   let first = ssa.copy_root(c.defs, next.args[0]) == iv;
-  if (next.ir_kind == ir.K_SUB) {
-    return if (first) { taken(constant(c, next.args[1])) } else { None };
+  if next.ir_kind == ir.K_SUB {
+    return if first { taken(constant(c, next.args[1])) } else { None };
   }
-  if (next.ir_kind != ir.K_ADD || !first && ssa.copy_root(c.defs, next.args[1]) != iv) {
+  if next.ir_kind != ir.K_ADD || !first && ssa.copy_root(c.defs, next.args[1]) != iv {
     return None;
   }
-  return constant(c, next.args[if (first) { 1 } else { 0 }]);
+  return constant(c, next.args[if first { 1 } else { 0 }]);
 }
 
 function taken(n: Option[i64]): Option[i64] {
-  return match (n) {
+  return match n {
     Some(x) => Some(-x),
     None => None,
   };
@@ -438,14 +438,14 @@ function taken(n: Option[i64]): Option[i64] {
 // The instructions that make `v` in front of the loop, with each phi of the
 // head as the value that enters the loop.
 function cloned(c: Facts, lp: Loop, v: i32, cl: Clone): Clone {
-  if (outside(c, lp, v)) {
+  if outside(c, lp, v) {
     return Clone { ...cl, value: v };
   }
   let d = def_of(c, v);
-  if (d.kind_tag == ssa.PHI) {
+  if d.kind_tag == ssa.PHI {
     return Clone { ...cl, value: d.args[lp.slot] };
   }
-  if (d.kind_tag == ssa.COPY) {
+  if d.kind_tag == ssa.COPY {
     return cloned(c, lp, d.args[0], cl);
   }
   let args: i32[] = [];
@@ -479,16 +479,16 @@ function with_pointer(f: ssa.SFunc, c: Facts, s: Site): ssa.SFunc {
   let lp = s.lp;
   let bias = bias_of(f.blocks[s.block], s);
   let cl = cloned(c, lp, s.index, Clone { insts: [], next: f.nvals, value: -1 });
-  if (s.shift > 0) {
+  if s.shift > 0 {
     cl = with_constant(cl, ir.K_SHL, s.shift as i64);
   }
   cl = pushed(cl, ssa.binary_inst(0, [s.base, cl.value], 64, ir.K_ADD));
-  if (bias != 0) {
+  if bias != 0 {
     cl = with_constant(cl, ir.K_ADD, bias as i64);
   }
   let p = cl.next;
   let moved = cl.next + 1;
-  let args = if (lp.slot == 0) { [cl.value, moved] } else { [moved, cl.value] };
+  let args = if lp.slot == 0 { [cl.value, moved] } else { [moved, cl.value] };
   let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: p, args: args, imm: 0, str: "", counted: false };
   let blocks = f.blocks;
   blocks = blocks.with(s.block, stepped_block(blocks[s.block], s, p, bias));
@@ -504,13 +504,13 @@ const HEADER: i32 = 8;
 // phi holds the address of those lanes, so that load can move the phi. 0 when
 // an other load of the site is then out of the reach of one instruction.
 function bias_of(blk: ssa.SBlock, s: Site): i32 {
-  if (s.addr < 0) {
+  if s.addr < 0 {
     return HEADER;
   }
   let last = ssa.lane_distance(blk.insts[last_read(blk, s)].str);
   for k in 0..blk.insts.len() {
     let far = ssa.lane_distance(blk.insts[k].str) - last;
-    if (reads_site(blk.insts[k], s) && (far < -256 || far > 255)) {
+    if reads_site(blk.insts[k], s) && (far < -256 || far > 255) {
       return 0;
     }
   }
@@ -519,10 +519,10 @@ function bias_of(blk: ssa.SBlock, s: Site): i32 {
 
 // The mark of the load `ins` of the site, as a read from the phi.
 function mark_of(ins: ssa.SInst, s: Site, bias: i32): string {
-  if (s.addr < 0) {
+  if s.addr < 0 {
     return "@" + util.i32_to_string(-bias) + ins.str;
   }
-  let tail = if (ins.str.ends_with(":bytes")) { ":unchecked:bytes" } else { ":unchecked" };
+  let tail = if ins.str.ends_with(":bytes") { ":unchecked:bytes" } else { ":unchecked" };
   return "@" + util.i32_to_string(ssa.lane_distance(ins.str) - bias) + tail;
 }
 
@@ -534,18 +534,18 @@ function stepped_block(blk: ssa.SBlock, s: Site, p: i32, bias: i32): ssa.SBlock 
   let insts: ssa.SInst[] = [];
   for k in 0..blk.insts.len() {
     let ins = blk.insts[k];
-    if (s.addr >= 0 && ins.result == s.addr) {
+    if s.addr >= 0 && ins.result == s.addr {
       continue;
     }
-    if (k == last) {
-      insts = insts.append(const_int(p + 2, if (s.step < 0i64) { -s.step } else { s.step }));
+    if k == last {
+      insts = insts.append(const_int(p + 2, if s.step < 0i64 { -s.step } else { s.step }));
     }
-    if (reads_site(ins, s)) {
+    if reads_site(ins, s) {
       ins = ssa.SInst { ...ins, args: [p, p], str: mark_of(ins, s, bias) };
     }
     insts = insts.append(ins);
-    if (k == last) {
-      insts = insts.append(ssa.binary_inst(p + 1, [p, p + 2], 64, if (s.step < 0i64) { ir.K_SUB } else { ir.K_ADD }));
+    if k == last {
+      insts = insts.append(ssa.binary_inst(p + 1, [p, p + 2], 64, if s.step < 0i64 { ir.K_SUB } else { ir.K_ADD }));
     }
   }
   return ssa.SBlock { ...blk, insts: insts };
@@ -555,7 +555,7 @@ function stepped_block(blk: ssa.SBlock, s: Site, p: i32, bias: i32): ssa.SBlock 
 function last_read(blk: ssa.SBlock, s: Site): i32 {
   let last = 0;
   for k in 0..blk.insts.len() {
-    if (reads_site(blk.insts[k], s)) {
+    if reads_site(blk.insts[k], s) {
       last = k;
     }
   }
@@ -564,7 +564,7 @@ function last_read(blk: ssa.SBlock, s: Site): i32 {
 
 // `ins` is a load of the site.
 function reads_site(ins: ssa.SInst, s: Site): bool {
-  if (s.addr < 0) {
+  if s.addr < 0 {
     return ins.result == s.load;
   }
   return lane_read(ins) && ins.args[0] == s.addr;

@@ -53,7 +53,7 @@ pub function flags(g: state.Gba): i32 {
 // The register `n` as an operand: the register 15 is `ahead` bytes after
 // the next instruction.
 pub function operand(g: state.Gba, n: i32, ahead: i32): i32 {
-  if (n == 15) {
+  if n == 15 {
     return state.get(g, 15) + ahead;
   }
   return state.get(g, n);
@@ -66,7 +66,7 @@ pub function lsr(v: i32, n: i32): i32 {
 
 // `v` turned right by `n` bits, from 0 to 31.
 pub function ror(v: i32, n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return v;
   }
   return lsr(v, n) | v << 32 - n;
@@ -77,15 +77,15 @@ pub function ror(v: i32, n: i32): i32 {
 function banked(g: state.Gba, old: i32, new: i32): () {
   let from = SETS[old & 15];
   let to = SETS[new & 15];
-  if (from == to) {
+  if from == to {
     return;
   }
   state.set(g, state.BANKS + from * 3, state.get(g, 13));
   state.set(g, state.BANKS + from * 3 + 1, state.get(g, 14));
   state.set(g, state.BANKS + from * 3 + 2, state.get(g, state.SPSR));
-  if (from == 1 != (to == 1)) {
-    let kept = if (from == 1) { FAST_HIGH } else { USER_HIGH };
-    let taken = if (from == 1) { USER_HIGH } else { FAST_HIGH };
+  if from == 1 != (to == 1) {
+    let kept = if from == 1 { FAST_HIGH } else { USER_HIGH };
+    let taken = if from == 1 { USER_HIGH } else { FAST_HIGH };
     for k in 0..5 {
       state.set(g, kept + k, state.get(g, 8 + k));
       state.set(g, 8 + k, state.get(g, taken + k));
@@ -104,7 +104,7 @@ pub function set_flags(g: state.Gba, v: i32): () {
 
 // The next instruction is at `a`.
 pub function jump(g: state.Gba, a: i32): () {
-  if ((flags(g) & THUMB) != 0) {
+  if (flags(g) & THUMB) != 0 {
     state.set(g, 15, a & ~1);
   } else {
     state.set(g, 15, a & ~3);
@@ -129,7 +129,7 @@ pub function interrupt(g: state.Gba): () {
 
 pub function set_nz(g: state.Gba, v: i32): () {
   let f = flags(g) & 0x3FFFFFFF | v & FLAG_N;
-  if (v == 0) {
+  if v == 0 {
     f |= FLAG_Z;
   }
   state.set(g, state.CPSR, f);
@@ -139,7 +139,7 @@ pub function set_nz(g: state.Gba, v: i32): () {
 pub function set_nzc(g: state.Gba, v: i32): () {
   set_nz(g, v);
   let f = flags(g) & ~FLAG_C;
-  if (state.get(g, state.SHIFT_CARRY) != 0) {
+  if state.get(g, state.SHIFT_CARRY) != 0 {
     f |= FLAG_C;
   }
   state.set(g, state.CPSR, f);
@@ -154,13 +154,13 @@ pub function carry(g: state.Gba): i32 {
 pub function add3(g: state.Gba, a: i32, b: i32, c: i32, s: bool): i32 {
   let wide = (a as u32) as i64 + (b as u32) as i64 + c as i64;
   let r = ((wide & 0xFFFFFFFFi64) as u32) as i32;
-  if (s) {
+  if s {
     set_nz(g, r);
     let f = flags(g) & ~(FLAG_C | FLAG_V);
-    if (wide > 0xFFFFFFFFi64) {
+    if wide > 0xFFFFFFFFi64 {
       f |= FLAG_C;
     }
-    if ((~(a ^ b) & (a ^ r)) < 0) {
+    if (~(a ^ b) & (a ^ r)) < 0 {
       f |= FLAG_V;
     }
     state.set(g, state.CPSR, f);
@@ -171,19 +171,19 @@ pub function add3(g: state.Gba, a: i32, b: i32, c: i32, s: bool): i32 {
 // An addition or a subtraction of the operation `opc` on data.
 pub function sum(g: state.Gba, opc: i32, a: i32, b: i32, s: bool): i32 {
   let c = carry(g);
-  if (opc == 2 || opc == 10) {
+  if opc == 2 || opc == 10 {
     return add3(g, a, ~b, 1, s);
   }
-  if (opc == 3) {
+  if opc == 3 {
     return add3(g, b, ~a, 1, s);
   }
-  if (opc == 5) {
+  if opc == 5 {
     return add3(g, a, b, c, s);
   }
-  if (opc == 6) {
+  if opc == 6 {
     return add3(g, a, ~b, c, s);
   }
-  if (opc == 7) {
+  if opc == 7 {
     return add3(g, b, ~a, c, s);
   }
   return add3(g, a, b, 0, s);
@@ -191,19 +191,19 @@ pub function sum(g: state.Gba, opc: i32, a: i32, b: i32, s: bool): i32 {
 
 // The result of an operation `opc` on data that is not a sum.
 pub function logic(opc: i32, a: i32, b: i32): i32 {
-  if (opc == 0 || opc == 8) {
+  if opc == 0 || opc == 8 {
     return a & b;
   }
-  if (opc == 1 || opc == 9) {
+  if opc == 1 || opc == 9 {
     return a ^ b;
   }
-  if (opc == 12) {
+  if opc == 12 {
     return a | b;
   }
-  if (opc == 14) {
+  if opc == 14 {
     return a & ~b;
   }
-  if (opc == 15) {
+  if opc == 15 {
     return ~b;
   }
   return b;
@@ -214,14 +214,14 @@ function set_shift_carry(g: state.Gba, bit: i32): () {
 }
 
 function shift_left(g: state.Gba, v: i32, n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return v;
   }
-  if (n > 32) {
+  if n > 32 {
     set_shift_carry(g, 0);
     return 0;
   }
-  if (n == 32) {
+  if n == 32 {
     set_shift_carry(g, v);
     return 0;
   }
@@ -230,14 +230,14 @@ function shift_left(g: state.Gba, v: i32, n: i32): i32 {
 }
 
 function shift_right(g: state.Gba, v: i32, n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return v;
   }
-  if (n > 32) {
+  if n > 32 {
     set_shift_carry(g, 0);
     return 0;
   }
-  if (n == 32) {
+  if n == 32 {
     set_shift_carry(g, lsr(v, 31));
     return 0;
   }
@@ -246,10 +246,10 @@ function shift_right(g: state.Gba, v: i32, n: i32): i32 {
 }
 
 function shift_signed(g: state.Gba, v: i32, n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return v;
   }
-  if (n >= 32) {
+  if n >= 32 {
     set_shift_carry(g, lsr(v, 31));
     return v >> 31;
   }
@@ -260,12 +260,12 @@ function shift_signed(g: state.Gba, v: i32, n: i32): i32 {
 // `v` turned right by `n` bits. A count of 0 in an instruction turns `v`
 // by one bit through the flag C.
 function turn(g: state.Gba, v: i32, n: i32, fixed: bool): i32 {
-  if (n == 0 && fixed) {
+  if n == 0 && fixed {
     let out = carry(g) << 31 | lsr(v, 1);
     set_shift_carry(g, v);
     return out;
   }
-  if (n == 0) {
+  if n == 0 {
     return v;
   }
   let r = ror(v, n & 31);
@@ -277,14 +277,14 @@ function turn(g: state.Gba, v: i32, n: i32, fixed: bool): i32 {
 // the count is in the instruction, where a count of 0 means 32 for the
 // shifts to the right. The carry of the shift goes in SHIFT_CARRY.
 pub function shift(g: state.Gba, kind: i32, v: i32, n: i32, fixed: bool): i32 {
-  if (kind == 0) {
+  if kind == 0 {
     return shift_left(g, v, n);
   }
-  if (kind == 3) {
+  if kind == 3 {
     return turn(g, v, n, fixed);
   }
-  let count = if (n == 0 && fixed) { 32 } else { n };
-  if (kind == 1) {
+  let count = if n == 0 && fixed { 32 } else { n };
+  if kind == 1 {
     return shift_right(g, v, count);
   }
   return shift_signed(g, v, count);
@@ -298,10 +298,10 @@ const TESTED: i32[] = [FLAG_Z, FLAG_C, FLAG_N, FLAG_V];
 function compound(f: i32, kind: i32): bool {
   let z = (f & FLAG_Z) != 0;
   let same = f < 0 == ((f & FLAG_V) != 0);
-  if (kind == 4) {
+  if kind == 4 {
     return (f & FLAG_C) != 0 && !z;
   }
-  if (kind == 5) {
+  if kind == 5 {
     return same;
   }
   return kind == 7 || !z && same;
@@ -311,7 +311,7 @@ function compound(f: i32, kind: i32): bool {
 // bit of a condition asks for the opposite of its kind.
 pub function holds(f: i32, c: i32): bool {
   let kind = c >> 1;
-  let yes = if (kind < 4) { (f & TESTED[kind]) != 0 } else { compound(f, kind) };
+  let yes = if kind < 4 { (f & TESTED[kind]) != 0 } else { compound(f, kind) };
   return yes != ((c & 1) != 0 && kind != 7);
 }
 
@@ -332,7 +332,7 @@ pub function load8_signed(g: state.Gba, a: i32): i32 {
 
 // The signed 16 bits at `a`. An odd address gives its signed byte.
 pub function load16_signed(g: state.Gba, a: i32): i32 {
-  if ((a & 1) != 0) {
+  if (a & 1) != 0 {
     return load8_signed(g, a);
   }
   return bus.read16(g, a) << 16 >> 16;
@@ -340,16 +340,16 @@ pub function load16_signed(g: state.Gba, a: i32): i32 {
 
 // The second operand of an operation on data.
 function operand2(g: state.Gba, op: i32): i32 {
-  if ((op & 0x02000000) != 0) {
+  if (op & 0x02000000) != 0 {
     let turns = (op >> 8 & 15) * 2;
     let v = ror(op & 0xFF, turns);
-    if (turns != 0) {
+    if turns != 0 {
       set_shift_carry(g, lsr(v, 31));
     }
     return v;
   }
   let kind = op >> 5 & 3;
-  if ((op & 0x10) != 0) {
+  if (op & 0x10) != 0 {
     return shift(g, kind, operand(g, op & 15, 8), reg(g, op >> 8 & 15) & 0xFF, false);
   }
   return shift(g, kind, operand(g, op & 15, 4), op >> 7 & 31, true);
@@ -358,11 +358,11 @@ function operand2(g: state.Gba, op: i32): i32 {
 // The result of the operation `opc` on `a` and `b`. `sets` tells that
 // the operation sets the flags.
 function result(g: state.Gba, opc: i32, a: i32, b: i32, sets: bool): i32 {
-  if (SUMS[opc] == 1) {
+  if SUMS[opc] == 1 {
     return sum(g, opc, a, b, sets);
   }
   let r = logic(opc, a, b);
-  if (sets) {
+  if sets {
     set_nzc(g, r);
   }
   return r;
@@ -375,16 +375,16 @@ function data(g: state.Gba, op: i32): i32 {
   let rd = op >> 12 & 15;
   let test = opc >= 8 && opc < 12;
   let s = (op & 0x00100000) != 0;
-  let slow = if ((op & 0x02000010) == 0x10) { 1 } else { 0 };
+  let slow = if (op & 0x02000010) == 0x10 { 1 } else { 0 };
   state.set(g, state.SHIFT_CARRY, carry(g));
   let b = operand2(g, op);
   let a = operand(g, op >> 16 & 15, 4 + slow * 4);
   let r = result(g, opc, a, b, s && (rd != 15 || test));
-  if (s && rd == 15) {
+  if s && rd == 15 {
     restored(g);
   }
-  if (test || rd != 15) {
-    if (!test) {
+  if test || rd != 15 {
+    if !test {
       set_reg(g, rd, r);
     }
     return slow;
@@ -397,19 +397,19 @@ function data(g: state.Gba, op: i32): i32 {
 // The user mode changes only the four flags.
 function status(g: state.Gba, op: i32): i32 {
   let saved = (op & 0x00400000) != 0;
-  if ((op & 0x00200000) == 0) {
-    set_reg(g, op >> 12 & 15, if (saved) { state.get(g, state.SPSR) } else { flags(g) });
+  if (op & 0x00200000) == 0 {
+    set_reg(g, op >> 12 & 15, if saved { state.get(g, state.SPSR) } else { flags(g) });
     return 0;
   }
-  let v = if ((op & 0x02000000) != 0) { ror(op & 0xFF, (op >> 8 & 15) * 2) } else { reg(g, op & 15) };
+  let v = if (op & 0x02000000) != 0 { ror(op & 0xFF, (op >> 8 & 15) * 2) } else { reg(g, op & 15) };
   let mask = 0;
-  if ((op & 0x00080000) != 0) {
+  if (op & 0x00080000) != 0 {
     mask = 0xFF << 24;
   }
-  if ((op & 0x00010000) != 0 && (flags(g) & 0x1F) != 0x10) {
-    mask |= if (saved) { 0xFF } else { 0xDF };
+  if (op & 0x00010000) != 0 && (flags(g) & 0x1F) != 0x10 {
+    mask |= if saved { 0xFF } else { 0xDF };
   }
-  if (saved) {
+  if saved {
     state.set(g, state.SPSR, state.get(g, state.SPSR) & ~mask | v & mask);
   } else {
     set_flags(g, flags(g) & ~mask | v & mask);
@@ -422,7 +422,7 @@ function status(g: state.Gba, op: i32): i32 {
 pub function product_cycles(b: i32, signed: bool): i32 {
   for n in 1..4 {
     let high = b >> n * 8;
-    if (high == 0 || signed && high == -1) {
+    if high == 0 || signed && high == -1 {
       return n;
     }
   }
@@ -433,14 +433,14 @@ function multiply(g: state.Gba, op: i32): i32 {
   let b = reg(g, op >> 8 & 15);
   let r = reg(g, op & 15) * b;
   let adds = (op & 0x00200000) != 0;
-  if (adds) {
+  if adds {
     r += reg(g, op >> 12 & 15);
   }
   set_reg(g, op >> 16 & 15, r);
-  if ((op & 0x00100000) != 0) {
+  if (op & 0x00100000) != 0 {
     set_nz(g, r);
   }
-  return product_cycles(b, true) + (if (adds) { 1 } else { 0 });
+  return product_cycles(b, true) + (if adds { 1 } else { 0 });
 }
 
 function multiply_long(g: state.Gba, op: i32): i32 {
@@ -448,23 +448,23 @@ function multiply_long(g: state.Gba, op: i32): i32 {
   let low = op >> 12 & 15;
   let a = reg(g, op & 15);
   let b = reg(g, op >> 8 & 15);
-  let r = if ((op & 0x00400000) != 0) { a as i64 * (b as i64) } else { (a as u32) as i64 * ((b as u32) as i64) };
-  if ((op & 0x00200000) != 0) {
+  let r = if (op & 0x00400000) != 0 { a as i64 * (b as i64) } else { (a as u32) as i64 * ((b as u32) as i64) };
+  if (op & 0x00200000) != 0 {
     r += reg(g, high) as i64 << 32i64 | (reg(g, low) as u32) as i64;
   }
   set_reg(g, low, ((r & 0xFFFFFFFFi64) as u32) as i32);
   set_reg(g, high, ((r >> 32i64 & 0xFFFFFFFFi64) as u32) as i32);
-  if ((op & 0x00100000) != 0) {
-    set_nz(g, reg(g, high) | (if (reg(g, low) != 0) { 1 } else { 0 }));
+  if (op & 0x00100000) != 0 {
+    set_nz(g, reg(g, high) | (if reg(g, low) != 0 { 1 } else { 0 }));
   }
-  return product_cycles(b, (op & 0x00400000) != 0) + (if ((op & 0x00200000) != 0) { 2 } else { 1 });
+  return product_cycles(b, (op & 0x00400000) != 0) + (if (op & 0x00200000) != 0 { 2 } else { 1 });
 }
 
 // SWP: a register and a place in memory change their values.
 function swap(g: state.Gba, op: i32): i32 {
   let a = reg(g, op >> 16 & 15);
   let v = reg(g, op & 15);
-  if ((op & 0x00400000) != 0) {
+  if (op & 0x00400000) != 0 {
     let old = bus.read8(g, a);
     bus.write8(g, a, v);
     set_reg(g, op >> 12 & 15, old);
@@ -478,7 +478,7 @@ function swap(g: state.Gba, op: i32): i32 {
 
 // BX: a jump that selects the instructions of 16 bits or of 32 bits.
 pub function exchange(g: state.Gba, target: i32): () {
-  if ((target & 1) != 0) {
+  if (target & 1) != 0 {
     state.set(g, state.CPSR, flags(g) | THUMB);
   } else {
     state.set(g, state.CPSR, flags(g) & ~THUMB);
@@ -492,15 +492,15 @@ function based(g: state.Gba, op: i32, offset: i32): i32 {
   let rn = op >> 16 & 15;
   let base = operand(g, rn, 4);
   let pre = (op & 0x01000000) != 0;
-  let a = if (pre) { base + offset } else { base };
-  if (!pre || (op & 0x00200000) != 0) {
+  let a = if pre { base + offset } else { base };
+  if !pre || (op & 0x00200000) != 0 {
     set_reg(g, rn, base + offset);
   }
   return a;
 }
 
 function signed_offset(op: i32, offset: i32): i32 {
-  if ((op & 0x00800000) != 0) {
+  if (op & 0x00800000) != 0 {
     return offset;
   }
   return -offset;
@@ -510,14 +510,14 @@ function signed_offset(op: i32, offset: i32): i32 {
 function single(g: state.Gba, op: i32): i32 {
   let rd = op >> 12 & 15;
   let offset = op & 0xFFF;
-  if ((op & 0x02000000) != 0) {
+  if (op & 0x02000000) != 0 {
     offset = shift(g, op >> 5 & 3, operand(g, op & 15, 4), op >> 7 & 31, true);
   }
   let byte = (op & 0x00400000) != 0;
-  if ((op & 0x00100000) == 0) {
+  if (op & 0x00100000) == 0 {
     let v = operand(g, rd, 8);
     let a = based(g, op, signed_offset(op, offset));
-    if (byte) {
+    if byte {
       bus.write8(g, a, v);
     } else {
       bus.write32(g, a, v);
@@ -525,8 +525,8 @@ function single(g: state.Gba, op: i32): i32 {
     return 1;
   }
   let a = based(g, op, signed_offset(op, offset));
-  let v = if (byte) { bus.read8(g, a) } else { load32(g, a) };
-  if (rd == 15) {
+  let v = if byte { bus.read8(g, a) } else { load32(g, a) };
+  if rd == 15 {
     jump(g, v);
     return 4;
   }
@@ -537,21 +537,21 @@ function single(g: state.Gba, op: i32): i32 {
 // LDRH, STRH, LDRSB and LDRSH.
 function halves(g: state.Gba, op: i32): i32 {
   let rd = op >> 12 & 15;
-  let offset = if ((op & 0x00400000) != 0) { op >> 4 & 0xF0 | op & 0x0F } else { reg(g, op & 15) };
+  let offset = if (op & 0x00400000) != 0 { op >> 4 & 0xF0 | op & 0x0F } else { reg(g, op & 15) };
   let kind = op >> 5 & 3;
-  if ((op & 0x00100000) == 0) {
+  if (op & 0x00100000) == 0 {
     let v = operand(g, rd, 8);
     let a = based(g, op, signed_offset(op, offset));
-    if (kind == 1) {
+    if kind == 1 {
       bus.write16(g, a, v);
     }
     return 1;
   }
   let a = based(g, op, signed_offset(op, offset));
   let v = load16(g, a);
-  if (kind == 2) {
+  if kind == 2 {
     v = load8_signed(g, a);
-  } else if (kind == 3) {
+  } else if kind == 3 {
     v = load16_signed(g, a);
   }
   set_reg(g, rd, v);
@@ -570,9 +570,9 @@ function count_bits(list: i32): i32 {
 function block_load(g: state.Gba, list: i32, a: i32): () {
   let at = a;
   for r in 0..16 {
-    if ((list >> r & 1) != 0) {
+    if (list >> r & 1) != 0 {
       let v = bus.read32(g, at);
-      if (r == 15) {
+      if r == 15 {
         jump(g, v);
       } else {
         set_reg(g, r, v);
@@ -588,9 +588,9 @@ function block_load(g: state.Gba, list: i32, a: i32): () {
 function block_store(g: state.Gba, list: i32, a: i32, rn: i32, after: i32): () {
   let at = a;
   for r in 0..16 {
-    if ((list >> r & 1) != 0) {
+    if (list >> r & 1) != 0 {
       let v = operand(g, r, 8);
-      if (r == rn && at != a) {
+      if r == rn && at != a {
         v = after;
       }
       bus.write32(g, at, v);
@@ -601,14 +601,14 @@ function block_store(g: state.Gba, list: i32, a: i32, rn: i32, after: i32): () {
 
 // The base `base` after a move of `n` registers up or down.
 function block_end(op: i32, base: i32, n: i32): i32 {
-  return if ((op & 0x00800000) != 0) { base + n * 4 } else { base - n * 4 };
+  return if (op & 0x00800000) != 0 { base + n * 4 } else { base - n * 4 };
 }
 
 // The lowest address of a move of `n` registers from the base `base`.
 function block_first(op: i32, base: i32, n: i32): i32 {
   let up = (op & 0x00800000) != 0;
-  let a = if (up) { base } else { base - n * 4 };
-  return if (up == ((op & 0x01000000) != 0)) { a + 4 } else { a };
+  let a = if up { base } else { base - n * 4 };
+  return if up == ((op & 0x01000000) != 0) { a + 4 } else { a };
 }
 
 // Moves the registers of `list` from or to the memory at `a`, and writes
@@ -618,12 +618,12 @@ function block_moved(g: state.Gba, op: i32, list: i32, a: i32, after: i32): () {
   let rn = op >> 16 & 15;
   let load = (op & 0x00100000) != 0;
   let written = (op & 0x00200000) != 0;
-  if (load) {
+  if load {
     block_load(g, list, a);
   } else {
-    block_store(g, list, a, if (written) { rn } else { -1 }, after);
+    block_store(g, list, a, if written { rn } else { -1 }, after);
   }
-  if (written && !(load && (list >> rn & 1) != 0)) {
+  if written && !(load && (list >> rn & 1) != 0) {
     set_reg(g, rn, after);
   }
 }
@@ -634,31 +634,31 @@ function block_moved(g: state.Gba, op: i32, list: i32, a: i32, after: i32): () {
 // The cycles, after the first one, of a load or a store of `n`
 // registers. `jumps` tells that a load puts a value in the register 15.
 pub function block_cycles(n: i32, load: bool, jumps: bool): i32 {
-  if (!load) {
+  if !load {
     return n;
   }
-  return n + 1 + (if (jumps) { 2 } else { 0 });
+  return n + 1 + (if jumps { 2 } else { 0 });
 }
 
 function block(g: state.Gba, op: i32): i32 {
   let rn = op >> 16 & 15;
   let empty = (op & 0xFFFF) == 0;
-  let list = if (empty) { 0x8000 } else { op & 0xFFFF };
-  let n = if (empty) { 16 } else { count_bits(list) };
+  let list = if empty { 0x8000 } else { op & 0xFFFF };
+  let n = if empty { 16 } else { count_bits(list) };
   let load = (op & 0x00100000) != 0;
   let after = block_end(op, reg(g, rn), n);
   let a = block_first(op, reg(g, rn), n);
   let returns = load && (list & 0x8000) != 0;
   let old = flags(g);
   let user = (op & 0x00400000) != 0 && !returns;
-  if (user) {
+  if user {
     set_flags(g, old & ~0x1F | 0x10);
   }
   block_moved(g, op, list, a, after);
-  if (user) {
+  if user {
     set_flags(g, old);
   }
-  if (returns && (op & 0x00400000) != 0) {
+  if returns && (op & 0x00400000) != 0 {
     restored(g);
     jump(g, reg(g, 15));
   }
@@ -667,7 +667,7 @@ function block(g: state.Gba, op: i32): i32 {
 
 function branch(g: state.Gba, op: i32): i32 {
   let next = reg(g, 15);
-  if ((op & 0x01000000) != 0) {
+  if (op & 0x01000000) != 0 {
     set_reg(g, 14, next);
   }
   set_reg(g, 15, next + 4 + (op << 8 >> 6));
@@ -676,13 +676,13 @@ function branch(g: state.Gba, op: i32): i32 {
 
 // The instructions with the bits 7 and 4 and no bit from 25 to 27.
 function multiplies(g: state.Gba, op: i32): i32 {
-  if ((op & 0x60) != 0) {
+  if (op & 0x60) != 0 {
     return halves(g, op);
   }
-  if ((op & 0x01000000) != 0) {
+  if (op & 0x01000000) != 0 {
     return swap(g, op);
   }
-  if ((op & 0x00800000) != 0) {
+  if (op & 0x00800000) != 0 {
     return multiply_long(g, op);
   }
   return multiply(g, op);
@@ -690,14 +690,14 @@ function multiplies(g: state.Gba, op: i32): i32 {
 
 // The instructions with no bit from 26 to 27.
 function plain(g: state.Gba, op: i32): i32 {
-  if ((op & 0x0FFFFFF0) == 0x012FFF10) {
+  if (op & 0x0FFFFFF0) == 0x012FFF10 {
     exchange(g, reg(g, op & 15));
     return 2;
   }
-  if ((op & 0x02000090) == 0x90) {
+  if (op & 0x02000090) == 0x90 {
     return multiplies(g, op);
   }
-  if ((op & 0x01900000) == 0x01000000) {
+  if (op & 0x01900000) == 0x01000000 {
     return status(g, op);
   }
   return data(g, op);
@@ -705,19 +705,19 @@ function plain(g: state.Gba, op: i32): i32 {
 
 function execute(g: state.Gba, op: i32): i32 {
   let kind = op >> 25 & 7;
-  if (kind < 2) {
+  if kind < 2 {
     return plain(g, op);
   }
-  if (kind < 4) {
+  if kind < 4 {
     return single(g, op);
   }
-  if (kind == 4) {
+  if kind == 4 {
     return block(g, op);
   }
-  if (kind == 5) {
+  if kind == 5 {
     return branch(g, op);
   }
-  if (kind == 7 && (op & 0x01000000) != 0) {
+  if kind == 7 && (op & 0x01000000) != 0 {
     bios.call(g, op >> 16 & 0xFF, 4);
     return 2;
   }
@@ -731,7 +731,7 @@ pub function step(g: state.Gba): i32 {
   state.set(g, 15, pc + 4);
   state.set(g, state.PENALTY, 0);
   let cost = waits.instruction(g, pc, 4);
-  if (!holds(flags(g), op >> 28 & 15)) {
+  if !holds(flags(g), op >> 28 & 15) {
     return cost;
   }
   let work = execute(g, op);
@@ -745,8 +745,8 @@ pub function step(g: state.Gba): i32 {
 // of the program.
 pub function jumped(g: state.Gba, next: i32): i32 {
   let pc = state.get(g, 15);
-  if (pc == next) {
+  if pc == next {
     return 0;
   }
-  return waits.jump(g, bus.region(pc), if ((state.get(g, state.CPSR) & THUMB) != 0) { 2 } else { 4 });
+  return waits.jump(g, bus.region(pc), if (state.get(g, state.CPSR) & THUMB) != 0 { 2 } else { 4 });
 }

@@ -59,7 +59,7 @@ pub function name(k: i32): string {
 }
 
 function flag(s: Settings, k: i32): bool {
-  return match (k) {
+  return match k {
     0 => s.vibrate,
     1 => s.correct,
     2 => s.capitals,
@@ -76,28 +76,28 @@ function flag(s: Settings, k: i32): bool {
 
 // The value of the setting `k` as the page shows it.
 pub function (s: Settings) value(k: i32): string {
-  if (k == THREE) {
+  if k == THREE {
     return SIZES[s.size];
   }
-  if (k == THREE + 1) {
+  if k == THREE + 1 {
     return HOLDS[s.hold];
   }
-  if (k == THREE + 2) {
+  if k == THREE + 2 {
     return HANDS[s.hand];
   }
-  if (k == THREE + 3) {
+  if k == THREE + 3 {
     return THEMES[s.theme];
   }
-  if (k == THREE + 4) {
+  if k == THREE + 4 {
     return language.SECOND[s.second];
   }
-  return if (flag(s, k)) { "on" } else { "off" };
+  return if flag(s, k) { "on" } else { "off" };
 }
 
 // The settings after a tap on the setting `k`: on and off change places,
 // and a setting with more values takes the next one.
 pub function (s: Settings) tapped(k: i32): Settings {
-  return match (k) {
+  return match k {
     0 => Settings { ...s, vibrate: !s.vibrate },
     1 => Settings { ...s, correct: !s.correct },
     2 => Settings { ...s, capitals: !s.capitals },
@@ -126,13 +126,13 @@ const LOW_PART: i32 = 45;
 // are lower, so that the editor keeps the larger part.
 pub function (s: Settings) height_dp(wide: i32, high: i32): i32 {
   let four = [224, 260, 300][s.size];
-  let all = if (s.digits) { four + four / 5 } else { four };
-  return if (wide > high && high > 0) { all.min(high * LOW_PART / 100) } else { all };
+  let all = if s.digits { four + four / 5 } else { four };
+  return if wide > high && high > 0 { all.min(high * LOW_PART / 100) } else { all };
 }
 
 // The index of the language of the keys.
 pub function (s: Settings) language(): i32 {
-  return if (s.other) { s.second } else { 0 };
+  return if s.other { s.second } else { 0 };
 }
 
 // The settings after the key that changes the language.
@@ -146,13 +146,13 @@ pub function (s: Settings) hold_ms(): i64 {
 }
 
 function number(s: Settings, k: i32): i32 {
-  if (k == THREE) {
+  if k == THREE {
     return s.size;
   }
-  if (k >= THREE) {
-    return [s.hold, s.hand, s.theme, s.second, if (s.check) { 1 } else { 0 }, s.model, s.wanted, if (s.other) { 1 } else { 0 }][k - THREE - 1];
+  if k >= THREE {
+    return [s.hold, s.hand, s.theme, s.second, if s.check { 1 } else { 0 }, s.model, s.wanted, if s.other { 1 } else { 0 }][k - THREE - 1];
   }
-  return if (flag(s, k)) { 1 } else { 0 };
+  return if flag(s, k) { 1 } else { 0 };
 }
 
 // The text of the file of the settings: one line for each setting, with
@@ -166,7 +166,7 @@ pub function (s: Settings) text(): string {
 }
 
 function set(s: Settings, k: i32, n: i32): Settings {
-  return match (k) {
+  return match k {
     0 => Settings { ...s, vibrate: n == 1 },
     1 => Settings { ...s, correct: n == 1 },
     2 => Settings { ...s, capitals: n == 1 },
@@ -196,7 +196,7 @@ pub function parse(text: string): Settings {
   for line in text.split("\n") {
     for k in 0..KEYS.len() {
       for n in 0..VALUES[k] {
-        if (line == KEYS[k] + "=" + n.to_string()) {
+        if line == KEYS[k] + "=" + n.to_string() {
           out = set(out, k, n);
         }
       }

@@ -41,8 +41,8 @@ const DIR_SUPPORTS_CREATE: i64 = 8;
 // What an app can do with the document at `path`. The top of a share is
 // not deleted.
 pub function document_flags(path: string, dir: bool): i64 {
-  if (dir) {
-    return if (path.len() == 0) { DIR_SUPPORTS_CREATE } else { DIR_SUPPORTS_CREATE | SUPPORTS_DELETE };
+  if dir {
+    return if path.len() == 0 { DIR_SUPPORTS_CREATE } else { DIR_SUPPORTS_CREATE | SUPPORTS_DELETE };
   }
   return SUPPORTS_WRITE | SUPPORTS_DELETE;
 }
@@ -57,7 +57,7 @@ pub function created_path(parent: string, taken: string[], name: string): string
 // file keeps what it holds, and Some(false) when it starts empty. An
 // unknown mode is an error.
 pub function write_mode(mode: string): Result[Option[bool], string] {
-  return match (mode) {
+  return match mode {
     "r" => Ok(None),
     "w" | "wt" | "rwt" => Ok(Some(false)),
     "wa" | "rw" => Ok(Some(true)),
@@ -78,7 +78,7 @@ pub function upload_text(u: Upload): string {
 // `upload_text` did not make.
 pub function upload_of(text: string): Option[Upload] {
   let lines = text.split("\n");
-  if (lines.len() != 4) {
+  if lines.len() != 4 {
     return None;
   }
   let Ok(server) = lines[1].parse[i32]() else {
@@ -102,12 +102,12 @@ pub function document_of(id: string): Option[(i32, string)] {
   let Ok(server) = head.parse[i32]() else {
     return None;
   };
-  return if (server < 0) { None } else { Some((server, path)) };
+  return if server < 0 { None } else { Some((server, path)) };
 }
 
 // The cell of `column` for the root of the server `at`.
 pub function root_value(column: string, at: i32, saved: files.Saved, icon: i32): Value {
-  return match (column) {
+  return match column {
     "root_id" => Text(at.to_string()),
     "title" => Text(saved.name),
     "summary" => Text(store.link_text(saved.link)),
@@ -121,12 +121,12 @@ pub function root_value(column: string, at: i32, saved: files.Saved, icon: i32):
 // The cell of `column` for the entry `e`, whose path on the share of the
 // server `server` is `path`.
 pub function document_value(column: string, server: i32, path: string, e: smb.Entry): Value {
-  return match (column) {
+  return match column {
     "document_id" => Text(document_id(server, path)),
     "_display_name" => Text(e.name),
-    "mime_type" => Text(if (e.dir) { DIRECTORY } else { open.mime(e.name) }),
-    "last_modified" => if (e.modified > 0i64) { Number(e.modified * 1000i64) } else { Empty },
-    "_size" => if (e.dir) { Empty } else { Number(e.size) },
+    "mime_type" => Text(if e.dir { DIRECTORY } else { open.mime(e.name) }),
+    "last_modified" => if e.modified > 0i64 { Number(e.modified * 1000i64) } else { Empty },
+    "_size" => if e.dir { Empty } else { Number(e.size) },
     "flags" => Number(document_flags(path, e.dir)),
     _ => Empty,
   };
@@ -134,7 +134,7 @@ pub function document_value(column: string, server: i32, path: string, e: smb.En
 
 // The columns that the picker asks for, or `usual` when it names none.
 function columns(e: jni.Env, projection: usize, usual: string[]): string[] {
-  if (projection == 0 as usize) {
+  if projection == 0 as usize {
     return usual;
   }
   let out: string[] = [];
@@ -148,7 +148,7 @@ function columns(e: jni.Env, projection: usize, usual: string[]): string[] {
 
 // The Java object of a cell: a String, a Long, or null.
 function boxed(e: jni.Env, value: Value): jni.Local {
-  match (value) {
+  match value {
     Text(text) => {
       return jni.new_string(e, text);
     },
@@ -180,7 +180,7 @@ function cursor(e: jni.Env, names: string[], rows: Value[][]): jni.Local {
     for i in 0..row.len() {
       let cell = boxed(e, row[i]);
       let set = jni.set_object_array_element(e, values.ref, i, cell.ref);
-      if (!cell.is_null()) {
+      if !cell.is_null() {
         let cell_ref = jni.delete_local_ref(e, cell);
       }
     }
@@ -227,7 +227,7 @@ pub function roots(e: jni.Env, provider: usize, projection: usize, icon: i32): j
 function located(e: jni.Env, provider: usize, id: string): Option[(i32, files.Saved, string)] {
   let (at, path) = document_of(id)?;
   let saved = servers(e, provider);
-  if (at >= saved.len()) {
+  if at >= saved.len() {
     return None;
   }
   return Some((at, saved[at], path));
@@ -239,7 +239,7 @@ pub function document(e: jni.Env, provider: usize, id: usize, projection: usize)
     return missing(e, "No saved server has this document.");
   };
   let names = columns(e, projection, DOCUMENT_COLUMNS);
-  if (path.len() == 0) {
+  if path.len() == 0 {
     let top = smb.Entry { name: saved.name, dir: true, size: 0i64, modified: 0i64 };
     return cursor(e, names, [names.map((column: string): Value => document_value(column, at, "", top))]);
   }
@@ -272,7 +272,7 @@ pub function children(e: jni.Env, provider: usize, parent: usize, projection: us
 // of the app. A write gets a file in the cache, which goes to the server
 // when the other app closes it.
 pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Local {
-  let how = match (write_mode(jni.string_of(e, mode))) {
+  let how = match write_mode(jni.string_of(e, mode)) {
     Ok(how) => how,
     Err(text) => {
       return missing(e, text);
@@ -285,11 +285,11 @@ pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Lo
   let made = create_dir_all(dir);
   let copy = store.join(dir, at.to_string() + "-" + store.base(path));
   let keep = how.unwrap_or(true);
-  if (keep) {
+  if keep {
     if let Err(text) = fetched(saved.link, path, copy, how.is_some()) {
       return missing(e, text);
     }
-  } else if (write_file(copy, "").is_err()) {
+  } else if write_file(copy, "").is_err() {
     return missing(e, "Fern Files could not make a file in its cache.");
   }
   let Some(_) = how else {
@@ -304,18 +304,18 @@ pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Lo
 function fetched(link: store.Link, path: string, copy: string, new_ok: bool): Result[(), string] {
   let step = store.Step { from: path, to: copy, size: 0i64, dir: false };
   let offset = 0i64;
-  while (true) {
-    let n = match (store.advance(store.Remote(link), store.Local, step, offset)) {
+  while true {
+    let n = match store.advance(store.Remote(link), store.Local, step, offset) {
       Ok(n) => n,
       Err(text) => {
-        if (new_ok && offset == 0i64) {
+        if new_ok && offset == 0i64 {
           return write_file(copy, "").map_err((x: IoError): string => "Fern Files could not make a file in its cache.");
         }
         return Err("The server did not give this document.");
       },
     };
     offset += n;
-    if (n < store.STEP as i64) {
+    if n < store.STEP as i64 {
       return Ok(());
     }
   }
@@ -339,7 +339,7 @@ function writer(e: jni.Env, copy: string, mode: string, record: Upload): jni.Loc
   jni.free_buffer(looper_args);
   let listener_class = jni.find_class(e, "dev/fern/files/Upload");
   let listener = jni.new_object_a(e, listener_class.borrow(), jni.get_method_id(e, listener_class.borrow(), "<init>", "()V"), 0 as usize);
-  if (jni.check(e).is_err() || listener.is_null()) {
+  if jni.check(e).is_err() || listener.is_null() {
     return missing(e, "Fern Files could not wait for the file.");
   }
   let key = jni.new_string(e, UPLOAD_KEY);
@@ -366,15 +366,15 @@ const UPLOAD_KEY: string = "upload";
 pub function closed(e: jni.Env, listener: usize, failure: usize): () {
   let key = jni.new_string(e, UPLOAD_KEY);
   let text = jni.call_object(e, listener, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", [key.ref]);
-  if let Some(u) = upload_of(if (text.is_null()) { "" } else { jni.string_of(e, text.ref) }) {
-    if (failure == 0 as usize) {
+  if let Some(u) = upload_of(if text.is_null() { "" } else { jni.string_of(e, text.ref) }) {
+    if failure == 0 as usize {
       let sent = sent_to_server(e, u);
     }
     let gone = remove_file(u.copy);
   }
   let looper_class = jni.find_class(e, "android/os/Looper");
   let looper = jni.call_static_object_method_a(e, looper_class.borrow(), jni.get_static_method_id(e, looper_class.borrow(), "myLooper", "()Landroid/os/Looper;"), 0 as usize);
-  if (!looper.is_null()) {
+  if !looper.is_null() {
     let quit = jni.call_void(e, looper.ref, "quitSafely", "()V", []);
   }
 }
@@ -382,10 +382,10 @@ pub function closed(e: jni.Env, listener: usize, failure: usize): () {
 // Sends the copy of `u` to its server.
 function sent_to_server(e: jni.Env, u: Upload): Result[(), string] {
   let saved = vault.load(u.saved_dir, e);
-  if (u.server < 0 || u.server >= saved.len()) {
+  if u.server < 0 || u.server >= saved.len() {
     return Err("The server of the file is not saved.");
   }
-  let size = match (stat(u.copy)) {
+  let size = match stat(u.copy) {
     Ok(st) => st.size,
     Err(_) => {
       return Err("The file is not in the cache.");
@@ -401,8 +401,8 @@ function sent_to_server(e: jni.Env, u: Upload): Result[(), string] {
   let part = partial_path(u.path);
   let step = store.Step { from: u.copy, to: part, size: size, dir: false };
   let offset = 0i64;
-  while (offset == 0i64 || offset < size) {
-    let n = match (store.advance(store.Local, remote, step, offset)) {
+  while offset == 0i64 || offset < size {
+    let n = match store.advance(store.Local, remote, step, offset) {
       Ok(n) => n,
       Err(text) => {
         let removed = store.remove(remote, part, false);
@@ -410,7 +410,7 @@ function sent_to_server(e: jni.Env, u: Upload): Result[(), string] {
       },
     };
     offset += n;
-    if (n == 0i64) {
+    if n == 0i64 {
       break;
     }
   }
@@ -441,8 +441,8 @@ pub function create(e: jni.Env, provider: usize, parent: usize, kind: usize, nam
   };
   let made = created_path(path, entries.map((x: smb.Entry): string => x.name), jni.string_of(e, name));
   let place = store.Remote(saved.link);
-  let result = if (jni.string_of(e, kind) == DIRECTORY) { store.make_dir(place, made) } else { store.write(place, made, 0i64, []) };
-  if (result.is_err()) {
+  let result = if jni.string_of(e, kind) == DIRECTORY { store.make_dir(place, made) } else { store.write(place, made, 0i64, []) };
+  if result.is_err() {
     return missing(e, "The server did not make the document.");
   }
   return jni.new_string(e, document_id(at, made));
@@ -462,7 +462,7 @@ pub function delete(e: jni.Env, provider: usize, id: usize): () {
     let none = missing(e, "The server has no such document.");
     return;
   };
-  if (path.len() == 0 || store.remove(store.Remote(saved.link), path, entry.dir).is_err()) {
+  if path.len() == 0 || store.remove(store.Remote(saved.link), path, entry.dir).is_err() {
     let none = missing(e, "The server did not delete the document.");
   }
 }

@@ -26,7 +26,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function settled(outcome: Result[test.TestOutcome, string]): test.TestOutcome {
-  match (outcome) {
+  match outcome {
     Ok(o) => {
       return o;
     },
@@ -115,7 +115,7 @@ function test_lines(): Result[test.TestOutcome, string] {
 }
 
 function at(r: pdfbook.Reading, x: i32, y: i32): string {
-  return match (r.word_at(x, y)) {
+  return match r.word_at(x, y) {
     Some((from, to)) => r.text_of(from, to),
     None => "-",
   };
@@ -161,7 +161,7 @@ function font_dir(): string {
 function inked(r: pdfbook.Reading, top: i32, bottom: i32): i32 {
   let n = 0;
   for k in top * r.picture.width..bottom * r.picture.width {
-    if (r.picture.rgba[4 * k] != 255u8 || r.picture.rgba[4 * k + 1] != 255u8) {
+    if r.picture.rgba[4 * k] != 255u8 || r.picture.rgba[4 * k + 1] != 255u8 {
       n += 1;
     }
   }
@@ -196,9 +196,9 @@ function test_spares(): Result[test.TestOutcome, string] {
 function walk(own r: pdfbook.Reading, turns: string): string {
   let out: string[] = [];
   for turn in turns.split(" ") {
-    if (turn == "n") {
+    if turn == "n" {
       r = r.next();
-    } else if (turn == "p") {
+    } else if turn == "p" {
       r = r.previous();
     } else {
       r = r.at(turn.parse[i32]().unwrap_or(-1));
@@ -457,7 +457,7 @@ function test_slow(): Result[test.TestOutcome, string] {
   let back = second.previous().settled(-1);
   let gray = f"{place(back)} {back.busy()} {middle(back)} {back.passages.join("|")}";
   back.closed();
-  let first = if (worker.parallel()) { "0 0x0 0,0 400x600 true 255,255,255 " } else { "0 400x600 0,0 400x600 false 128,128,128 The slow page." };
+  let first = if worker.parallel() { "0 0x0 0,0 400x600 true 255,255,255 " } else { "0 400x600 0,0 400x600 false 128,128,128 The slow page." };
   return Ok(all_of([
     test.assert_eq(early, first),
     test.assert_eq(green, "1 400x600 0,0 false 0,255,0 The quick page."),
@@ -474,7 +474,7 @@ function test_gone(): Result[test.TestOutcome, string] {
   let second = left.next().settled(-1);
   let green = f"{place(second)} {second.busy()} {middle(second)} {second.passages.join("|")}";
   second.closed();
-  let first = if (worker.parallel()) { "0 0x0 0,0 400x600 false false 255,255,255" } else { "0 400x600 0,0 400x600 false false 128,128,128" };
+  let first = if worker.parallel() { "0 0x0 0,0 400x600 false false 255,255,255" } else { "0 400x600 0,0 400x600 false false 128,128,128" };
   return Ok(all_of([
     test.assert_eq(after, first),
     test.assert_eq(green, "1 400x600 0,0 false 0,255,0 The quick page."),
@@ -556,7 +556,7 @@ function test_search_gone(): Result[test.TestOutcome, string] {
 // What `open_with` gives for the encrypted file and a password: the
 // text of the page, or why the file does not open.
 function unlocked(password: string): string {
-  return match (pdfbook.open_with(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1, password)) {
+  return match pdfbook.open_with(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1, password) {
     Ok(r) => "text " + r.text,
     Err(pdfbook.Locked) => "locked",
     Err(pdfbook.Broken(why)) => why,

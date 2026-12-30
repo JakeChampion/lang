@@ -32,7 +32,7 @@ pub function zeros(count: i32): f32[] {
 }
 
 pub function create(exponent: i32): Result[Scratch, audio.AudioError] {
-  if (exponent < 6 || exponent > 13) {
+  if exponent < 6 || exponent > 13 {
     return Err(audio.Header);
   }
   let n = 1 << exponent;
@@ -40,13 +40,13 @@ pub function create(exponent: i32): Result[Scratch, audio.AudioError] {
 }
 
 pub function frames(current: i32, previous: i32): Result[i32, audio.AudioError] {
-  if (current < 6 || current > 13) {
+  if current < 6 || current > 13 {
     return Err(audio.Header);
   }
-  if (previous == 0) {
+  if previous == 0 {
     return Ok(0);
   }
-  if (previous < 6 || previous > 13) {
+  if previous < 6 || previous > 13 {
     return Err(audio.Header);
   }
   return Ok(((1 << current) + (1 << previous)) / 4);
@@ -56,12 +56,12 @@ function reorder(own values: f32[], n: i32): f32[] {
   let reverse = 0;
   for i in 1..n {
     let bit = n >> 1;
-    while ((reverse & bit) != 0) {
+    while (reverse & bit) != 0 {
       reverse ^= bit;
       bit >>= 1;
     }
     reverse ^= bit;
-    if (i < reverse) {
+    if i < reverse {
       let re = values[2 * i];
       let im = values[2 * i + 1];
       values = values.with(2 * i, values[2 * reverse]).with(2 * i + 1, values[2 * reverse + 1]);
@@ -84,11 +84,11 @@ function butterfly(own values: f32[], left: i32, right: i32, twiddle: i32): f32[
 function fft(own values: f32[], n: i32): f32[] {
   values = reorder(values, n);
   let width = 2;
-  while (width <= n) {
+  while width <= n {
     let half = width / 2;
     let stride = 2048 / width;
     let base = 0;
-    while (base < n) {
+    while base < n {
       for i in 0..half {
         values = butterfly(values, 2 * (base + i), 2 * (base + i + half), i * stride);
       }
@@ -117,10 +117,10 @@ function expand(values: [f32], n: i32, twiddle: i32, own output: f32[]): f32[] {
     let wi = tables.MDCT[twiddle + 2 * i + 1];
     let re = wr * values[2 * i] + wi * values[2 * i + 1];
     let im = wi * values[2 * i] - wr * values[2 * i + 1];
-    let local = if (i < n / 4) { i } else { i - n / 4 };
+    let local = if i < n / 4 { i } else { i - n / 4 };
     let forward = 2 * local;
     let reverse = half - 1 - forward;
-    if (i < n / 4) {
+    if i < n / 4 {
       output = output.with(reverse, -im).with(half + forward, im).with(n + reverse, re).with(n + half + forward, re);
     } else {
       output = output.with(forward, -re).with(half + reverse, re).with(n + forward, im).with(n + half + reverse, im);
@@ -130,11 +130,11 @@ function expand(values: [f32], n: i32, twiddle: i32, own output: f32[]): f32[] {
 }
 
 pub function imdct(input: [f32], exponent: i32, own scratch: Scratch): Result[Scratch, audio.AudioError] {
-  if (exponent < 6 || exponent > 13) {
+  if exponent < 6 || exponent > 13 {
     return Err(audio.Header);
   }
   let n = 1 << exponent - 1;
-  if (input.len() < n || scratch.fft.len() < n || scratch.time.len() < 2 * n) {
+  if input.len() < n || scratch.fft.len() < n || scratch.time.len() < 2 * n {
     return Err(audio.Buffer);
   }
   let Scratch { fft: values, time } = scratch;
@@ -148,20 +148,20 @@ pub function imdct(input: [f32], exponent: i32, own scratch: Scratch): Result[Sc
 function sample(time: [f32], delay: [f32], offset: i32, at: i32, current: i32, previous: i32): f32 {
   let n = 1 << current;
   let old = 1 << previous;
-  let window = tables.STARTS[(if (current < previous) { current } else { previous }) - 6];
-  if (current == previous) {
+  let window = tables.STARTS[(if current < previous { current } else { previous }) - 6];
+  if current == previous {
     return delay[offset + at] * tables.WINDOW[window + n / 2 - 1 - at] + time[at] * tables.WINDOW[window + at];
   }
-  if (previous > current) {
+  if previous > current {
     let start = (old - n) / 4;
-    if (at < start) {
+    if at < start {
       return delay[offset + at];
     }
     let i = at - start;
     return delay[offset + at] * tables.WINDOW[window + n / 2 - 1 - i] + time[i] * tables.WINDOW[window + i];
   }
   let start = (n - old) / 4;
-  if (at >= old / 2) {
+  if at >= old / 2 {
     return time[start + at];
   }
   return delay[offset + at] * tables.WINDOW[window + old / 2 - 1 - at] + time[start + at] * tables.WINDOW[window + at];
@@ -171,26 +171,26 @@ function sample(time: [f32], delay: [f32], offset: i32, at: i32, current: i32, p
 // fern-lint: allow cyclomatic-complexity
 pub function synth(input: [f32], own work: Work, channel: i32, channels: i32, maximum: i32, current: i32, previous: i32): Result[Work, audio.AudioError] {
   let count = frames(current, previous)?;
-  if (maximum < 6 || maximum > 13 || current > maximum || previous > maximum || channels < 1 || channels > 8 || channel < 0 || channel >= channels) {
+  if maximum < 6 || maximum > 13 || current > maximum || previous > maximum || channels < 1 || channels > 8 || channel < 0 || channel >= channels {
     return Err(audio.Header);
   }
   let stride = 1 << maximum - 1;
-  if (work.delay.len() < stride * channels || work.pcm.len() < count * channels) {
+  if work.delay.len() < stride * channels || work.pcm.len() < count * channels {
     return Err(audio.Buffer);
   }
   let Work { scratch, delay, pcm } = work;
   let transformed = imdct(input, current, scratch)?;
   let n = 1 << current;
   for i in 0..n {
-    if (!transformed.time[i].is_finite()) {
+    if !transformed.time[i].is_finite() {
       return Err(audio.Sample);
     }
   }
   let offset = channel * stride;
-  if (previous != 0) {
+  if previous != 0 {
     for i in 0..count {
       let value = sample(transformed.time, delay, offset, i, current, previous);
-      if (!value.is_finite()) {
+      if !value.is_finite() {
         return Err(audio.Sample);
       }
       pcm = pcm.with(i * channels + channel, value);

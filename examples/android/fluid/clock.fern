@@ -34,11 +34,11 @@ pub function (c: Clock) frame(now_ns: i64): (Clock, f64) {
 // The number of steps for a frame of `frame_time` seconds, and the seconds
 // of each step.
 pub function steps(frame_time: f64): (i32, f64) {
-  if (frame_time <= 0.0) {
+  if frame_time <= 0.0 {
     return (0, 0.0);
   }
   let n = (frame_time / MAX_STEP).ceil() as i32;
-  if (n > MAX_SUBSTEPS) {
+  if n > MAX_SUBSTEPS {
     return (MAX_SUBSTEPS, MAX_STEP);
   }
   return (n, frame_time / (n as f64));

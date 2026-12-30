@@ -21,21 +21,21 @@ function value_ids(f: ssa.SFunc): i32[] {
 
 pub function check(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32): Graph {
   let bad = Graph { order: [], values: [], error: "invalid caller origin graph" };
-  if (f.name == "" || f.name.starts_with("__fern_") || f.nparams != parameter_count || f.takes_env || f.nvals < parameter_count || ssa.block_with_id(f, f.entry) < 0) {
+  if f.name == "" || f.name.starts_with("__fern_") || f.nparams != parameter_count || f.takes_env || f.nvals < parameter_count || ssa.block_with_id(f, f.entry) < 0 {
     return bad;
   }
   let error = declarations(f, producers, parameter_count);
-  if (error != "") {
+  if error != "" {
     return Graph { ...bad, error: error };
   }
   let values = value_ids(f);
   let last = -1;
   for value in values {
-    if (value > last) {
+    if value > last {
       last = value;
     }
   }
-  if (last < f.nvals - 1) {
+  if last < f.nvals - 1 {
     return bad;
   }
   return availability(f, values);
@@ -45,7 +45,7 @@ function availability(f: ssa.SFunc, values: i32[]): Graph {
   let bad = Graph { order: [], values: [], error: "invalid caller origin graph" };
   let empty: bool[] = [];
   let i = 0;
-  while (i < values.len()) {
+  while i < values.len() {
     empty = empty.append(false);
     i += 1;
   }
@@ -56,55 +56,55 @@ function availability(f: ssa.SFunc, values: i32[]): Graph {
     done = done.append(false);
   }
   let order: i32[] = [];
-  while (order.len() < f.blocks.len()) {
+  while order.len() < f.blocks.len() {
     let chosen = -1;
     i = 0;
     for b in f.blocks {
       let ready = !done[i];
       for p in b.preds {
-        if (!done[ssa.block_with_id(f, p)]) {
+        if !done[ssa.block_with_id(f, p)] {
           ready = false;
         }
       }
-      if (ready && chosen < 0) {
+      if ready && chosen < 0 {
         chosen = i;
       }
       i += 1;
     }
-    if (chosen < 0) {
+    if chosen < 0 {
       return Graph { ...bad, error: "unsupported caller origin cycle" };
     }
     let b = f.blocks[chosen];
     let row = empty;
-    if (b.preds.len() > 0) {
+    if b.preds.len() > 0 {
       row = rows[ssa.block_with_id(f, b.preds[0])];
       for p in b.preds {
         i = 0;
-        while (i < values.len()) {
+        while i < values.len() {
           row = row.with(i, row[i] && rows[ssa.block_with_id(f, p)][i]);
           i += 1;
         }
       }
     }
     for op in b.insts {
-      if (op.kind_tag == ssa.PHI) {
+      if op.kind_tag == ssa.PHI {
         i = 0;
         for p in b.preds {
-          if (!readable(rows[ssa.block_with_id(f, p)], values, op.args[i])) {
+          if !readable(rows[ssa.block_with_id(f, p)], values, op.args[i]) {
             return Graph { ...bad, error: "unavailable caller origin phi" };
           }
           i += 1;
         }
       } else {
         for arg in op.args {
-          if (!readable(row, values, arg)) {
+          if !readable(row, values, arg) {
             return Graph { ...bad, error: "unavailable caller origin operand" };
           }
         }
       }
       row = row.with(util.index_of_i32(values, op.result), true);
     }
-    if (b.term.kind_tag == ssa.RetTerm && !readable(row, values, b.term.value) || b.term.kind_tag == ssa.BrIfTerm && !readable(row, values, b.term.cond)) {
+    if b.term.kind_tag == ssa.RetTerm && !readable(row, values, b.term.value) || b.term.kind_tag == ssa.BrIfTerm && !readable(row, values, b.term.cond) {
       return Graph { ...bad, error: "unavailable caller origin terminator" };
     }
     rows = rows.with(chosen, row);
@@ -118,24 +118,24 @@ function block_edges(f: ssa.SFunc, b: ssa.SBlock): string {
   let seen: i32[] = [];
   for p in b.preds {
     let pi = ssa.block_with_id(f, p);
-    if (pi < 0 || util.index_of_i32(seen, p) >= 0 || !ssa.branches_to(f.blocks[pi].term, b.id)) {
+    if pi < 0 || util.index_of_i32(seen, p) >= 0 || !ssa.branches_to(f.blocks[pi].term, b.id) {
       return "invalid caller origin graph";
     }
     seen = seen.append(p);
   }
-  if (!ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f) {
+  if !ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f {
     return "invalid caller origin graph";
   }
   let targets: i32[] = [];
-  if (b.term.kind_tag == ssa.BrTerm) {
+  if b.term.kind_tag == ssa.BrTerm {
     targets = [b.term.target];
   }
-  if (b.term.kind_tag == ssa.BrIfTerm) {
+  if b.term.kind_tag == ssa.BrIfTerm {
     targets = [b.term.t, b.term.f];
   }
   for t in targets {
     let ti = ssa.block_with_id(f, t);
-    if (ti < 0 || util.index_of_i32(f.blocks[ti].preds, b.id) < 0) {
+    if ti < 0 || util.index_of_i32(f.blocks[ti].preds, b.id) < 0 {
       return "invalid caller origin graph";
     }
   }
@@ -147,35 +147,35 @@ function declarations(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32
   let values: i32[] = [];
   let params: i32[] = [];
   for b in f.blocks {
-    if (b.id < 0 || util.index_of_i32(blocks, b.id) >= 0 || b.id == f.entry && b.preds.len() != 0 || b.id != f.entry && b.preds.len() == 0) {
+    if b.id < 0 || util.index_of_i32(blocks, b.id) >= 0 || b.id == f.entry && b.preds.len() != 0 || b.id != f.entry && b.preds.len() == 0 {
       return "invalid caller origin graph";
     }
     blocks = blocks.append(b.id);
     let body = false;
     for op in b.insts {
-      if (op.result < 0 || op.result >= f.nvals || util.index_of_i32(values, op.result) >= 0) {
+      if op.result < 0 || op.result >= f.nvals || util.index_of_i32(values, op.result) >= 0 {
         return "invalid caller origin definition";
       }
       values = values.append(op.result);
-      if (op.kind_tag == ssa.PHI) {
-        if (body || b.preds.len() == 0 || op.args.len() != b.preds.len() || op.imm != 0 || op.str != "") {
+      if op.kind_tag == ssa.PHI {
+        if body || b.preds.len() == 0 || op.args.len() != b.preds.len() || op.imm != 0 || op.str != "" {
           return "invalid caller origin phi";
         }
       } else {
         body = true;
-        if (op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.str == "") {
-          if (b.id != f.entry || op.imm < 0 || op.imm >= parameter_count || util.index_of_i32(params, op.imm) >= 0) {
+        if op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.str == "" {
+          if b.id != f.entry || op.imm < 0 || op.imm >= parameter_count || util.index_of_i32(params, op.imm) >= 0 {
             return "invalid caller origin parameter";
           }
           params = params.append(op.imm);
-        } else if (op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "") {} else if (op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "") {} else if (op.kind_tag == ssa.CALL && op.args.len() == 2 && ssa.plain_imm(op) == 0) {
+        } else if op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "" {} else if op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "" {} else if op.kind_tag == ssa.CALL && op.args.len() == 2 && ssa.plain_imm(op) == 0 {
           let matches = 0;
           for p in producers {
-            if (p.name == op.str) {
+            if p.name == op.str {
               matches += 1;
             }
           }
-          if (matches != 1) {
+          if matches != 1 {
             return "caller origin producer binding";
           }
         } else {
@@ -184,11 +184,11 @@ function declarations(f: ssa.SFunc, producers: ssa.SFunc[], parameter_count: i32
       }
     }
     let error = block_edges(f, b);
-    if (error != "") {
+    if error != "" {
       return error;
     }
   }
-  if (params.len() != parameter_count) {
+  if params.len() != parameter_count {
     return "invalid caller origin parameter";
   }
   return "";

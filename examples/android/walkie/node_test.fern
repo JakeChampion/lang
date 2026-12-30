@@ -68,7 +68,7 @@ function send(s: Sim, from: i32, nw: Network): Sim {
   let flights = s.flights;
   for d in s.nodes[from].out {
     rng = next(rng);
-    if (rng % 1000i64 >= nw.loss) {
+    if rng % 1000i64 >= nw.loss {
       rng = next(rng);
       let at = s.now + nw.delay + rng % (nw.jitter + 1i64);
       flights = flights.append(Flight { at: at, to: 1 - from, data: d.data });
@@ -98,7 +98,7 @@ function deliver(own s: Sim): Sim {
   let nodes = s.nodes;
   let left: Flight[] = [];
   for f in s.flights {
-    if (f.at <= s.now) {
+    if f.at <= s.now {
       let (cur, rest) = take(nodes, f.to);
       nodes = rest.with(f.to, node.receive(cur, f.data, f.data.len(), addr(1 - f.to), s.now));
     } else {
@@ -109,17 +109,17 @@ function deliver(own s: Sim): Sim {
 }
 
 function cue(own n: node.Node, what: i32, now: i64): node.Node {
-  if (what == CONFIRM) {
+  if what == CONFIRM {
     return node.confirm(n, now);
   }
-  if (what == PRESS) {
+  if what == PRESS {
     return node.press(n, now);
   }
   return node.release(n, now);
 }
 
 function shows_code(n: node.Node): bool {
-  match (n.link.phase) {
+  match n.link.phase {
     lan.Verifying => {
       return true;
     },
@@ -130,7 +130,7 @@ function shows_code(n: node.Node): bool {
 }
 
 function ended_notice(n: node.Node): string {
-  match (n.sess.state) {
+  match n.sess.state {
     session.Reconnecting => {
       return n.notice;
     },
@@ -155,11 +155,11 @@ function run_nodes(own start: node.Node[], nw: Network, cues: Cue[], end: i64): 
   for c in cues {
     done = done.append(false);
   }
-  while (s.now <= end) {
+  while s.now <= end {
     s = deliver(s);
     for k in 0..cues.len() {
       let c = cues[k];
-      if (!done[k] && c.at <= s.now && (c.what != CONFIRM || shows_code(s.nodes[c.who]))) {
+      if !done[k] && c.at <= s.now && (c.what != CONFIRM || shows_code(s.nodes[c.who])) {
         s = cued(s, c);
         done = done.with(k, true);
       }
@@ -172,12 +172,12 @@ function run_nodes(own start: node.Node[], nw: Network, cues: Cue[], end: i64): 
       let n = s.nodes[i];
       let heard = s.heard.with(i, s.heard[i] + n.heard.len());
       let lost = s.lost;
-      if (lost[i] == "") {
+      if lost[i] == "" {
         lost = lost.with(i, ended_notice(n));
       }
       s = Sim { ...s, nodes: s.nodes.with(i, node.drained(n)), heard: heard, lost: lost };
     }
-    if (session.transmitting(s.nodes[0].sess) && session.transmitting(s.nodes[1].sess)) {
+    if session.transmitting(s.nodes[0].sess) && session.transmitting(s.nodes[1].sess) {
       s = Sim { ...s, overlap: true };
     }
     s = Sim { ...s, now: s.now + STEP_MS };
@@ -236,7 +236,7 @@ function check_session(s: Sim, end: i64, min_heard_by_b: i32, min_heard_by_a: i3
   let a = s.nodes[0];
   let b = s.nodes[1];
   let ok = s.lost[0] == "" && s.lost[1] == "" && !s.overlap && session.connected(a.sess) && session.connected(b.sess) && a.link.sas.len() == 6 && a.link.sas == b.link.sas && s.heard[1] >= min_heard_by_b && s.heard[0] >= min_heard_by_a && s.heard[1] <= 750 && s.heard[0] <= 250 && node.button(a, end) == "HOLD TO TALK" && node.button(b, end) == "HOLD TO TALK" && epochs(a) == "2/1" && epochs(b) == "1/2";
-  if (!ok) {
+  if !ok {
     return test.fail(summary(s, end));
   }
   return test.pass();
@@ -273,7 +273,7 @@ function phones(pins_a: u8[][], pins_b: u8[][]): node.Node[] {
 function presses(): Cue[] {
   let out: Cue[] = [];
   for c in talk_script() {
-    if (c.what != CONFIRM) {
+    if c.what != CONFIRM {
       out = out.append(c);
     }
   }
@@ -338,11 +338,11 @@ function test_a_peer_that_goes_silent_while_pairing(): test.TestOutcome {
   let pairing = n.link.phase;
   let t = n;
   let now = 0i64;
-  while (now <= lan.PAIR_TIMEOUT_MS) {
+  while now <= lan.PAIR_TIMEOUT_MS {
     now += 10i64;
     t = node.tick(node.drained(t), now);
   }
-  let started = match (pairing) {
+  let started = match pairing {
     lan.Pairing => true,
     _ => false,
   };

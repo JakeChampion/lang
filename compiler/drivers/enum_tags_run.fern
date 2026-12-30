@@ -15,7 +15,7 @@ function union(name: string, members: string[], type_params: string[]): ast.Enum
 function order(decls: ast.StructDecl[]): string {
   let out = "";
   for i in 0..decls.len() {
-    if (i > 0) {
+    if i > 0 {
       out += " ";
     }
     out += irtables.decl_shape(decls[i]);
@@ -25,7 +25,7 @@ function order(decls: ast.StructDecl[]): string {
 
 function gap(decls: ast.StructDecl[]): string {
   let g = irtables.enum_tag_gap(decls);
-  if (g.len() == 0) {
+  if g.len() == 0 {
     return "(none)";
   }
   return g;

@@ -20,13 +20,13 @@ function push_string(h: usize, text: string, lo: i32, hi: i32): () {
   buf_push_byte(h, 34);
   let done = lo;
   let i = lo;
-  if (hi - lo >= 32) {
+  if hi - lo >= 32 {
     let bytes = text.as_bytes();
-    while (hi - i >= 16) {
+    while hi - i >= 16 {
       let v = __u8x16_load_view(bytes, i);
       let quoted = __u8x16_or(__u8x16_eq(v, __u8x16_splat(34 as u8)), __u8x16_eq(v, __u8x16_splat(92 as u8)));
       let escapes = __u8x16_bitmask(__u8x16_or(quoted, __u8x16_lt(v, __u8x16_splat(32 as u8))));
-      if (escapes != 0) {
+      if escapes != 0 {
         done = push_block_escapes(h, text, i, done, escapes);
       }
       i += 16;
@@ -34,7 +34,7 @@ function push_string(h: usize, text: string, lo: i32, hi: i32): () {
   }
   for i in i..hi {
     let b = text[i] as i32;
-    if (b >= 32 && b != 34 && b != 92) {
+    if b >= 32 && b != 34 && b != 92 {
       continue;
     }
     buf_push_range(h, text, done, i);
@@ -47,7 +47,7 @@ function push_string(h: usize, text: string, lo: i32, hi: i32): () {
 
 @noinline
 function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: i32): i32 {
-  while (escapes != 0) {
+  while escapes != 0 {
     let at = i + escapes.trailing_zeros();
     buf_push_range(h, text, done, at);
     push_escape(h, text[at] as i32);
@@ -59,7 +59,7 @@ function push_block_escapes(h: usize, text: string, i: i32, done: i32, escapes: 
 
 function push_escape(h: usize, b: i32): () {
   buf_push_byte(h, 92);
-  let escaped = match (b) {
+  let escaped = match b {
     34 => 34,
     92 => 92,
     8 => 98,
@@ -69,7 +69,7 @@ function push_escape(h: usize, b: i32): () {
     9 => 116,
     _ => 0,
   };
-  if (escaped != 0) {
+  if escaped != 0 {
     buf_push_byte(h, escaped);
     return;
   }
@@ -83,17 +83,17 @@ function push_escape(h: usize, b: i32): () {
 function valid_field(text: string, lo: i32, hi: i32): bool {
   let bytes = text.as_bytes();
   let at = lo;
-  while (hi - at >= 16 && __u8x16_bitmask(__u8x16_load_view(bytes, at)) == 0) {
+  while hi - at >= 16 && __u8x16_bitmask(__u8x16_load_view(bytes, at)) == 0 {
     at += 16;
   }
-  while (at < hi && text[at] < 128u8) {
+  while at < hi && text[at] < 128u8 {
     at += 1;
   }
-  if (at == hi) {
+  if at == hi {
     return true;
   }
-  if (hi - at < 16) {
-    while (at < hi) {
+  if hi - at < 16 {
+    while at < hi {
       let Some(decoded) = utf8.decode_bytes_at(bytes, at) else {
         return false;
       };
@@ -101,7 +101,7 @@ function valid_field(text: string, lo: i32, hi: i32): bool {
     }
     return at == hi;
   }
-  if (at == 0 && hi == text.len()) {
+  if at == 0 && hi == text.len() {
     return utf8.is_valid(text);
   }
   return utf8.is_valid(slice_unchecked(text, at, hi).to_owned());
@@ -109,7 +109,7 @@ function valid_field(text: string, lo: i32, hi: i32): bool {
 
 // Appends {"text":...} or {"bytes":...} for `text` from `lo` to `hi`.
 function push_data(h: usize, text: string, lo: i32, hi: i32): () {
-  if (valid_field(text, lo, hi)) {
+  if valid_field(text, lo, hi) {
     buf_push(h, "{\"text\":");
     push_string(h, text, lo, hi);
   } else {
@@ -133,19 +133,19 @@ function base64_group(text: string, i: i32): u64 {
 
 function push_base64(h: usize, text: string, lo: i32, hi: i32): () {
   let i = lo;
-  while (hi - i >= 6) {
+  while hi - i >= 6 {
     buf_push_u64(h, base64_group(text, i) | base64_group(text, i + 3) << 32);
     i += 6;
   }
-  while (i < hi) {
+  while i < hi {
     let n = hi - i;
     let b0 = text[i] as i32;
-    let b1 = if (n > 1) { text[i + 1] as i32 } else { 0 };
-    let b2 = if (n > 2) { text[i + 2] as i32 } else { 0 };
+    let b1 = if n > 1 { text[i + 1] as i32 } else { 0 };
+    let b2 = if n > 2 { text[i + 2] as i32 } else { 0 };
     buf_push_byte(h, B64[b0 >> 2] as i32);
     buf_push_byte(h, B64[(b0 & 3) << 4 | b1 >> 4] as i32);
-    buf_push_byte(h, if (n > 1) { B64[(b1 & 15) << 2 | b2 >> 6] as i32 } else { 61 });
-    buf_push_byte(h, if (n > 2) { B64[b2 & 63] as i32 } else { 61 });
+    buf_push_byte(h, if n > 1 { B64[(b1 & 15) << 2 | b2 >> 6] as i32 } else { 61 });
+    buf_push_byte(h, if n > 2 { B64[b2 & 63] as i32 } else { 61 });
     i += 3;
   }
 }
@@ -171,7 +171,7 @@ pub function begin(h: usize, path: string): () {
 // `text`, with its line terminator. `spans` holds the start and the end of
 // each match as byte offsets into `text`.
 pub function line(h: usize, kind: string, path: string, text: string, start: i32, end: i32, ln: Option[i32], spans: i32[]): () {
-  let stop = if (end < text.len()) { end + 1 } else { end };
+  let stop = if end < text.len() { end + 1 } else { end };
   buf_push(h, "{\"type\":\"");
   buf_push(h, kind);
   buf_push(h, "\",\"data\":{");
@@ -188,8 +188,8 @@ pub function line(h: usize, kind: string, path: string, text: string, start: i32
   buf_push_decimal(h, start as u64);
   buf_push(h, ",\"submatches\":[");
   let k = 0;
-  while (k < spans.len()) {
-    if (k > 0) {
+  while k < spans.len() {
+    if k > 0 {
       buf_push(h, ",");
     }
     buf_push(h, "{\"match\":");
@@ -217,7 +217,7 @@ function elapsed(nanos: i64, sorted: bool): string {
   let secs = (nanos / 1000000000i64).to_string();
   let rest = (nanos % 1000000000i64).to_string();
   let human = "\"human\":\"" + seconds(nanos) + "s\"";
-  if (sorted) {
+  if sorted {
     return "{" + human + ",\"nanos\":" + rest + ",\"secs\":" + secs + "}";
   }
   return "{\"secs\":" + secs + ",\"nanos\":" + rest + "," + human + "}";
@@ -225,7 +225,7 @@ function elapsed(nanos: i64, sorted: bool): string {
 
 function push_count(h: usize, key: string, value: i64): () {
   buf_push(h, key);
-  if (value < 0i64) {
+  if value < 0i64 {
     buf_push_byte(h, 45);
     buf_push_decimal(h, 0u64 - value as u64);
   } else {
@@ -239,7 +239,7 @@ pub function end(h: usize, path: string, binary: i32, c: Counts, nanos: i64): ()
   buf_push(h, "{\"type\":\"end\",\"data\":{");
   buf_push(h, path);
   buf_push(h, ",\"binary_offset\":");
-  if (binary < 0) {
+  if binary < 0 {
     buf_push(h, "null");
   } else {
     buf_push_decimal(h, binary as u64);

@@ -1,5 +1,5 @@
 function __fern_reader_read_chunk_bytes_u8(fd: i32, n: i32): Result[i32[], IoError] {
-  if (n < 0) {
+  if n < 0 {
     return Err(__fern_io_error(22, ""));
   }
   let words = (n + 7) / 8;
@@ -7,13 +7,13 @@ function __fern_reader_read_chunk_bytes_u8(fd: i32, n: i32): Result[i32[], IoErr
   let scratch = __raw_array(raw);
   let p = raw + 8;
   let got = __syscall3(63, fd as i64, p as i64, n as i64) as i32;
-  if (got < 0) {
+  if got < 0 {
     return Err(__fern_io_error(-got, ""));
   }
-  if (got == 0) {
+  if got == 0 {
     return Ok([]);
   }
-  if ((got + 7) / 8 == words) {
+  if (got + 7) / 8 == words {
     __store_i64(raw, got as i64);
     return Ok(scratch);
   }

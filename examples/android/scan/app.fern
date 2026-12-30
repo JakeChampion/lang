@@ -41,7 +41,7 @@ function opened(ctx: usize, width: i32, height: i32): Option[scanner.Opened] {
 function newest(seen: Cell[bool], c: camera.Camera): Option[camera.Frame] {
   let got = camera.newest(c);
   if let Some(f) = got {
-    if (!seen.get()) {
+    if !seen.get() {
       seen.set(true);
       log.info("scan: first frame " + f.width.to_string() + " by " + f.height.to_string() + ", " + f.y.len().to_string() + " bytes of luma");
     }
@@ -53,7 +53,7 @@ function newest(seen: Cell[bool], c: camera.Camera): Option[camera.Frame] {
 // as the last one.
 function heat(last: Cell[i32], ctx: usize): i32 {
   let level = thermal.status(ctx);
-  if (level != last.get()) {
+  if level != last.get() {
     last.set(level);
     log.info("scan: heat " + thermal.name(level));
   }
@@ -66,7 +66,7 @@ function closed(c: camera.Camera): () {
 }
 
 function controlled(c: camera.Camera, k: scanner.Control): bool {
-  return match (k) {
+  return match k {
     scanner.Light(on) => camera.torch(c, on),
     scanner.Magnify(ratio) => camera.zoom(c, ratio),
     scanner.Point(x, y) => camera.focus(c, x, y),

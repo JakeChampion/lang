@@ -38,7 +38,7 @@ const NOW: i64 = 1795651200;
 const REVOKED_AT: i64 = 1795132800;
 
 function bytes_of(h: string): u8[] {
-  match (hex.decode(h)) {
+  match hex.decode(h) {
     Ok(b) => {
       return b;
     },
@@ -51,7 +51,7 @@ function bytes_of(h: string): u8[] {
 }
 
 function cert(h: string): x509.Certificate {
-  match (x509.parse(bytes_of(h))) {
+  match x509.parse(bytes_of(h)) {
     Ok(c) => {
       return c;
     },
@@ -72,9 +72,9 @@ function status_at(response: string, leaf: string, sec: i64): string {
 }
 
 function status_of(response: u8[], leaf: string, sec: i64): string {
-  match (ocsp.check(response, cert(leaf), cert(ROOT_CERT), at(sec))) {
+  match ocsp.check(response, cert(leaf), cert(ROOT_CERT), at(sec)) {
     Ok(s) => {
-      match (s) {
+      match s {
         ocsp.Good => {
           return "good";
         },
@@ -117,7 +117,7 @@ function test_require_good(): test.TestOutcome {
   let got = "";
   for pair in [(GOOD_ROOT, LEAF_CERT), (REVOKED, REVOKED_CERT), (UNKNOWN, UNKNOWN_CERT)] {
     let (response, leaf) = pair;
-    match (ocsp.require_good(bytes_of(response), cert(leaf), cert(ROOT_CERT), at(NOW))) {
+    match ocsp.require_good(bytes_of(response), cert(leaf), cert(ROOT_CERT), at(NOW)) {
       Ok(_) => {
         got = got + "ok;";
       },

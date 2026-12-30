@@ -11,7 +11,7 @@ import "./testrom";
 // The machine of `rom`, or that of the ROM of the app for a ROM that the
 // machine cannot run.
 function machine(rom: [u8]): gb.Machine {
-  match (gb.load(rom, 48000)) {
+  match gb.load(rom, 48000) {
     Ok(m) => {
       return m;
     },
@@ -23,7 +23,7 @@ function machine(rom: [u8]): gb.Machine {
 
 // The title of `rom`, or why the machine cannot run it.
 function told(rom: [u8]): string {
-  match (gb.title(rom)) {
+  match gb.title(rom) {
     Ok(title) => {
       return title;
     },
@@ -286,7 +286,7 @@ function palette(m: gb.Machine, a: i32, first: i32, colors: [i32]): () {
 // "shade" for a pixel of the first model.
 function colour_at(m: gb.Machine, x: i32, y: i32): string {
   let p = gb.pixel(m, x, y);
-  if ((p & gb.COLOR_PIXEL) == 0) {
+  if (p & gb.COLOR_PIXEL) == 0 {
     return "shade ";
   }
   return (p & 0x7FFF).to_string() + " ";
@@ -451,7 +451,7 @@ function test_background(): test.TestOutcome {
 // line `ly`, or a small time after that.
 function at_dot(m: gb.Machine, ly: i32, dots: i32): () {
   for k in 0..40000 {
-    if (bus.read(m.g, 0xFF44) == ly && mem.get(m.g, mem.DOT) >= dots) {
+    if bus.read(m.g, 0xFF44) == ly && mem.get(m.g, mem.DOT) >= dots {
       return;
     }
     gb.run(m, 4);
@@ -553,7 +553,7 @@ function test_stat_interrupt(): test.TestOutcome {
   let seen = 0;
   for k in 0..3 * gb.FRAME_CYCLES / 4 {
     bus.tick(m.g);
-    if ((bus.read(m.g, 0xFF0F) & 2) != 0) {
+    if (bus.read(m.g, 0xFF0F) & 2) != 0 {
       seen += 1;
       bus.write(m.g, 0xFF0F, 0);
     }
@@ -565,10 +565,10 @@ function test_stat_interrupt(): test.TestOutcome {
 function loudest(frames: [i32]): i32 {
   let most = 0;
   for v in frames {
-    if (v > most) {
+    if v > most {
       most = v;
     }
-    if (-v > most) {
+    if -v > most {
       most = -v;
     }
   }

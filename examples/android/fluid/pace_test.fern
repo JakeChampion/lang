@@ -22,16 +22,16 @@ function ran(r: Run, hz: i32, seconds: i32, cost_ns: i64): Run {
   let free = r.free_ns;
   let k = free / period + 1i64;
   let end = k + (hz * seconds) as i64;
-  while (k < end) {
+  while k < end {
     let ns = k * period;
     let start = ns;
-    if (free > ns) {
+    if free > ns {
       start = free;
     }
     let (next, due) = p.vsync(ns);
     p = next;
     free = start;
-    if (due) {
+    if due {
       let (after, said) = p.drew(ns, start);
       p = after;
       frames += 1;
@@ -91,7 +91,7 @@ function test_a_few_late_frames_change_nothing(): test.TestOutcome {
     ns += period;
     let (next, due) = p.vsync(ns);
     p = next;
-    if (due && k % 10 != 3) {
+    if due && k % 10 != 3 {
       let (after, said) = p.drew(ns, ns);
       p = after;
     }
@@ -116,17 +116,17 @@ function shown(start: pace.Pace, frames: i32, refreshes: i32, least: i32): pace.
   let n = 0;
   let queue = refreshes;
   let skips = p.skips;
-  while (n < frames) {
+  while n < frames {
     ns += period;
     let (next, due) = p.vsync(ns);
     p = next;
-    if (p.skips > skips) {
+    if p.skips > skips {
       skips = p.skips;
-      if (queue > least) {
+      if queue > least {
         queue -= 1;
       }
     }
-    if (due) {
+    if due {
       let (after, said) = p.drew(ns, ns);
       p = after.told_shown(ns, ns + queue as i64 * period + 300000i64);
       n += 1;

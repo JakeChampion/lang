@@ -6,15 +6,15 @@ import "std/test";
 import "audio_vectors";
 
 function same(audio: seek.Audio, full: pcm.Block, position: i64): bool {
-  if (audio.position != position || audio.format != full.format || audio.frames <= 0) {
+  if audio.position != position || audio.format != full.format || audio.frames <= 0 {
     return false;
   }
   let at = position as i32 * full.format.channels;
-  if (audio.samples.len() != audio.frames * full.format.channels || audio.samples.len() > full.samples.len() - at) {
+  if audio.samples.len() != audio.frames * full.format.channels || audio.samples.len() > full.samples.len() - at {
     return false;
   }
   for i in 0..audio.samples.len() {
-    if (audio.samples[i] != full.samples[at + i]) {
+    if audio.samples[i] != full.samples[at + i] {
       return false;
     }
   }
@@ -23,18 +23,18 @@ function same(audio: seek.Audio, full: pcm.Block, position: i64): bool {
 
 function read_tail(own cursor: seek.Cursor, bytes: [u8], full: pcm.Block, position: i64): Result[seek.Cursor, pcm.AudioError] {
   let at = position;
-  while (true) {
+  while true {
     let (next, value) = cursor.next(bytes)?;
     cursor = next;
-    match (value) {
+    match value {
       None => {
-        if (at != cursor.index.frames) {
+        if at != cursor.index.frames {
           return Err(pcm.Header);
         }
         return Ok(cursor);
       },
       Some(audio) => {
-        if (!same(audio, full, at)) {
+        if !same(audio, full, at) {
           return Err(pcm.Sample);
         }
         at += audio.frames as i64;
@@ -47,7 +47,7 @@ function seek_positions(positions: [i64], total: i64): i64[] {
   let probes: i64[] = [total, 0i64, 1i64, total - 1i64, total / 2i64, 0i64];
   for at in positions {
     probes = probes.append(at);
-    if (at > 0i64) {
+    if at > 0i64 {
       probes = probes.append(at - 1i64);
     }
   }
@@ -55,11 +55,11 @@ function seek_positions(positions: [i64], total: i64): i64[] {
 }
 
 function check_case(v: audio_vectors.Flac): Result[(), pcm.AudioError] {
-  let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+  let bytes = match hex.decode(v.bytes) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let full = flac.decode(bytes, pcm.default_limits())?;
   let index = seek.inspect(bytes, seek.default_limits())?;
   let total = index.frames;
-  if (total * (full.format.channels as i64) != full.samples.len() as i64) {
+  if total * (full.format.channels as i64) != full.samples.len() as i64 {
     return Err(pcm.Header);
   }
   let positions = index.positions;
@@ -74,7 +74,7 @@ function check_case(v: audio_vectors.Flac): Result[(), pcm.AudioError] {
 
 function references(): test.TestOutcome {
   for v in audio_vectors.flacs() {
-    match (check_case(v)) {
+    match check_case(v) {
       Ok(_) => {},
       Err(e) => {
         return test.fail(v.name + ": " + e.message());
@@ -89,7 +89,7 @@ function invalid(): test.TestOutcome {
     let Ok(bytes) = hex.decode(encoded) else {
       return test.fail("invalid reference bytes");
     };
-    match (seek.inspect(bytes, seek.default_limits())) {
+    match seek.inspect(bytes, seek.default_limits()) {
       Err(_) => {},
       _ => {
         return test.fail("invalid frame sequence or payload accepted");
@@ -112,11 +112,11 @@ function limits(): test.TestOutcome {
   let Ok(index) = seek.inspect(bytes, seek.Limits { ...base, audio: bounded }) else {
     return test.fail("per-frame sample budget");
   };
-  if (index.frames <= header.max_block as i64) {
+  if index.frames <= header.max_block as i64 {
     return test.fail("track exceeds one-frame budget");
   }
   for count in [0, 1] {
-    match (seek.inspect(bytes, seek.Limits { ...base, max_entries: count })) {
+    match seek.inspect(bytes, seek.Limits { ...base, max_entries: count }) {
       Err(pcm.Limit) => {},
       _ => {
         return test.fail("index entry budget");
@@ -128,7 +128,7 @@ function limits(): test.TestOutcome {
     let Ok(fresh) = seek.inspect(bytes, base) else {
       return test.fail("fresh index");
     };
-    match (seek.reader(fresh).seek(position)) {
+    match seek.reader(fresh).seek(position) {
       Err(pcm.Header) => {},
       _ => {
         return test.fail("invalid seek position");

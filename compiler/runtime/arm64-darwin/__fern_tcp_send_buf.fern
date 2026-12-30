@@ -1,6 +1,6 @@
 function __fern_tcp_send_buf(fd: i32, b: usize, from: i32): i32 {
   let n = __raw_load_ptr(b, 1) as i32;
-  if (from < 0 || from >= n) {
+  if from < 0 || from >= n {
     return 0;
   }
   let data = __raw_load_ptr(b, 0);

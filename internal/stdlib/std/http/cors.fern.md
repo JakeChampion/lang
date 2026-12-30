@@ -106,9 +106,9 @@ pub function (p: Policy) with_max_age(d: time.Duration): Policy {
 }
 
 pub function cors(req: HttpRequest, p: Policy, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-  match (req.headers.get("origin")) {
+  match req.headers.get("origin") {
     Some(origin) => {
-      match (preflight(req, origin, p)) {
+      match preflight(req, origin, p) {
         Some(answer) => {
           return Ok(answer);
         },
@@ -125,7 +125,7 @@ pub function cors(req: HttpRequest, p: Policy, next: (HttpRequest) => Result[Htt
 
 pub function (p: Policy) allows_origin(origin: string): bool {
   for o in p.origins {
-    if (o == "*" || o == origin || __wildcard_origin(o, origin)) {
+    if o == "*" || o == origin || __wildcard_origin(o, origin) {
       return true;
     }
   }
@@ -133,11 +133,11 @@ pub function (p: Policy) allows_origin(origin: string): bool {
 }
 
 pub function preflight(req: HttpRequest, origin: string, p: Policy): Option[HttpResponse] {
-  if (req.method != "OPTIONS") {
+  if req.method != "OPTIONS" {
     return None;
   }
   let method = "";
-  match (req.headers.get("access-control-request-method")) {
+  match req.headers.get("access-control-request-method") {
     Some(m) => {
       method = m.trim();
     },
@@ -147,11 +147,11 @@ pub function preflight(req: HttpRequest, origin: string, p: Policy): Option[Http
   }
   let bare = http.no_content().with_vary("Origin").with_vary("Access-Control-Request-Method").with_vary("Access-Control-Request-Headers");
   let asked = __asked_headers(req);
-  if (!__admits(p, origin, method, asked)) {
+  if !__admits(p, origin, method, asked) {
     return Some(bare);
   }
   let out = __origin_headers(bare, origin, p).with_header("Access-Control-Allow-Methods", method);
-  if (asked.len() > 0) {
+  if asked.len() > 0 {
     out = out.with_header("Access-Control-Allow-Headers", asked.join(", "));
   }
   if let Some(age) = p.max_age {
@@ -166,14 +166,14 @@ pub function preflight(req: HttpRequest, origin: string, p: Policy): Option[Http
 ```fern
 <<5 function __admits(p: Policy, origin: string, method: string, asked: string[]): bool>>=
 function __admits(p: Policy, origin: string, method: string, asked: string[]): bool {
-  if (!p.allows_origin(origin) || !__has_ci(p.methods, method)) {
+  if !p.allows_origin(origin) || !__has_ci(p.methods, method) {
     return false;
   }
-  if (__has_str(p.headers, "*")) {
+  if __has_str(p.headers, "*") {
     return true;
   }
   for h in asked {
-    if (!__has_ci(p.headers, h)) {
+    if !__has_ci(p.headers, h) {
       return false;
     }
   }
@@ -187,11 +187,11 @@ function __admits(p: Policy, origin: string, method: string, asked: string[]): b
 <<6 pub function allowed(resp: HttpResponse, origin: string, p: Policy): HttpResponse>>=
 pub function allowed(resp: HttpResponse, origin: string, p: Policy): HttpResponse {
   let out = resp.with_vary("Origin");
-  if (!p.allows_origin(origin)) {
+  if !p.allows_origin(origin) {
     return out;
   }
   out = __origin_headers(out, origin, p);
-  if (p.exposed.len() > 0) {
+  if p.exposed.len() > 0 {
     out = out.with_header("Access-Control-Expose-Headers", p.exposed.join(", "));
   }
   return out;
@@ -204,11 +204,11 @@ pub function allowed(resp: HttpResponse, origin: string, p: Policy): HttpRespons
 <<7 function __origin_headers(resp: HttpResponse, origin: string, p: Policy): HttpResponse>>=
 function __origin_headers(resp: HttpResponse, origin: string, p: Policy): HttpResponse {
   let value = origin;
-  if (!p.credentials && __has_str(p.origins, "*")) {
+  if !p.credentials && __has_str(p.origins, "*") {
     value = "*";
   }
   let out = resp.with_header("Access-Control-Allow-Origin", value);
-  if (p.credentials) {
+  if p.credentials {
     out = out.with_header("Access-Control-Allow-Credentials", "true");
   }
   return out;
@@ -219,7 +219,7 @@ function __asked_headers(req: HttpRequest): string[] {
   for raw in req.headers.get_all("access-control-request-headers") {
     for name in raw.split(",") {
       let t = name.trim();
-      if (t.len() > 0) {
+      if t.len() > 0 {
         out = out.append(t);
       }
     }
@@ -233,7 +233,7 @@ function __wildcard_origin(pattern: string, origin: string): bool {
   };
   let scheme = pattern.slice_snap(0, star + 3);
   let domain = pattern.slice_snap(star + 4, pattern.len());
-  if (!origin.starts_with(scheme) || !origin.ends_with(domain)) {
+  if !origin.starts_with(scheme) || !origin.ends_with(domain) {
     return false;
   }
   let host = origin.slice_snap(scheme.len(), origin.len() - domain.len());
@@ -242,7 +242,7 @@ function __wildcard_origin(pattern: string, origin: string): bool {
 
 function __has_str(xs: string[], x: string): bool {
   for y in xs {
-    if (y == x) {
+    if y == x {
       return true;
     }
   }
@@ -251,7 +251,7 @@ function __has_str(xs: string[], x: string): bool {
 
 function __has_ci(xs: string[], x: string): bool {
   for y in xs {
-    if (y.eq_ignore_case(x)) {
+    if y.eq_ignore_case(x) {
       return true;
     }
   }

@@ -12,10 +12,10 @@ function rss(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       for part in line.replace("\t", " ").split(" ") {
         let value = part.parse_radix[i32](10).unwrap_or(0);
-        if (value > 0) {
+        if value > 0 {
           return value;
         }
       }
@@ -49,11 +49,11 @@ function hash(audio: caf.Audio): u32 {
 }
 
 function view(path: string, started: i64, allocations: i64, fresh: i64): Result[u32, string] {
-  let input = match (read_file_bytes(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  let index = match (caf.inspect(input, caf.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let input = match read_file_bytes(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let index = match caf.inspect(input, caf.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   report(started, allocations, fresh, index.information(), index.packet_count());
-  let cursor = match (caf.cursor(index)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  let (_, event) = match (cursor.step_into(input, pcm.zeros(index.max_packet_frames() * index.information().format.channels))) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let cursor = match caf.cursor(index) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let (_, event) = match cursor.step_into(input, pcm.zeros(index.max_packet_frames() * index.information().format.channels)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   if let caf.BufferSamples(audio) = event {
     return Ok(hash(audio));
   }
@@ -61,20 +61,20 @@ function view(path: string, started: i64, allocations: i64, fresh: i64): Result[
 }
 
 function source_step(own builder: file.Builder, reader: Reader, seek: (i64) => Result[i64, IoError], read: (i32) => Result[u8[], IoError], reuse: bool): Result[(file.Builder, file.BuildEvent), source.ReadError] {
-  if (reuse) {
+  if reuse {
     return builder.step_with(seek, read);
   }
   return builder.step(reader);
 }
 
 function source_index(reader: Reader, bytes: i64, reuse_callbacks: bool): Result[file.Index, string] {
-  let builder = match (file.create(bytes, file.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let builder = match file.create(bytes, file.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let seek = (at: i64): Result[i64, IoError] => reader.seek(at, 0);
   let read = (count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count);
-  while (true) {
-    let (next, event) = match (source_step(builder, reader, seek, read, reuse_callbacks)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  while true {
+    let (next, event) = match source_step(builder, reader, seek, read, reuse_callbacks) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     builder = next;
-    match (event) {
+    match event {
       file.BuildReady(index) => {
         return Ok(index);
       },
@@ -87,15 +87,15 @@ function source_index(reader: Reader, bytes: i64, reuse_callbacks: bool): Result
 }
 
 function source_read(reader: Reader, started: i64, allocations: i64, fresh: i64, reuse_callbacks: bool): Result[u32, string] {
-  let bytes = match (reader.seek(0i64, 2)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let bytes = match reader.seek(0i64, 2) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let index = source_index(reader, bytes, reuse_callbacks)?;
   report(started, allocations, fresh, index.information(), index.packet_count());
-  let cursor = match (file.cursor(index)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let cursor = match file.cursor(index) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let output = pcm.zeros(index.max_packet_frames() * index.information().format.channels);
-  while (true) {
-    let (next, event) = match (cursor.step_into(output, reader)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  while true {
+    let (next, event) = match cursor.step_into(output, reader) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     cursor = next;
-    match (event) {
+    match event {
       caf.BufferPending(value) => {
         output = value;
       },
@@ -110,7 +110,7 @@ function source_read(reader: Reader, started: i64, allocations: i64, fresh: i64,
 }
 
 function source(path: string, started: i64, allocations: i64, fresh: i64, reuse_callbacks: bool): Result[u32, string] {
-  let reader = match (open_reader(path)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let reader = match open_reader(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let result = source_read(reader, started, allocations, fresh, reuse_callbacks);
   let closed = reader.close();
   let value = result?;
@@ -122,19 +122,19 @@ function source(path: string, started: i64, allocations: i64, fresh: i64, reuse_
 
 // Render interleaved S16 samples for a full-file comparison with FFmpeg.
 function render(reader: Reader, writer: Writer): Result[(), string] {
-  let bytes = match (reader.seek(0i64, 2)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let bytes = match reader.seek(0i64, 2) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let index = source_index(reader, bytes, false)?;
   let format = index.information().format;
-  if (format.bits_per_sample != 16) {
+  if format.bits_per_sample != 16 {
     return Err("expected S16");
   }
-  let cursor = match (file.cursor(index)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let cursor = match file.cursor(index) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let output = pcm.zeros(index.max_packet_frames() * format.channels);
   let block: u8[] = [];
-  while (true) {
-    let (next, event) = match (cursor.step_into(output, reader)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  while true {
+    let (next, event) = match cursor.step_into(output, reader) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
     cursor = next;
-    match (event) {
+    match event {
       caf.BufferPending(samples) => {
         output = samples;
       },
@@ -143,7 +143,7 @@ function render(reader: Reader, writer: Writer): Result[(), string] {
           block = block.append(sample as u8).append((sample >> 8) as u8);
         }
         output = audio.samples;
-        if (block.len() >= 16384) {
+        if block.len() >= 16384 {
           if let Err(e) = writer.write_bytes(block) {
             return Err(e.message());
           }
@@ -161,9 +161,9 @@ function render(reader: Reader, writer: Writer): Result[(), string] {
 }
 
 function render_file(input: string, output: string): Result[(), string] {
-  let reader = match (open_reader(input)) { Ok(r) => r, Err(e) => { return Err(e.message()); } };
+  let reader = match open_reader(input) { Ok(r) => r, Err(e) => { return Err(e.message()); } };
   defer reader.close();
-  let writer = match (open_writer(output)) { Ok(w) => w, Err(e) => { return Err(e.message()); } };
+  let writer = match open_writer(output) { Ok(w) => w, Err(e) => { return Err(e.message()); } };
   let result = render(reader, writer);
   if let Err(e) = writer.close() {
     return Err(e.message());
@@ -173,7 +173,7 @@ function render_file(input: string, output: string): Result[(), string] {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() == 4 && argv[1] == "render-s16") {
+  if argv.len() == 4 && argv[1] == "render-s16" {
     if let Err(e) = render_file(argv[2], argv[3]) {
       eprint(e);
       return 2;
@@ -183,14 +183,14 @@ function main(): i32 {
     print("peak_rss_kib=" + rss().to_string());
     return 0;
   }
-  if (argv.len() != 3 || argv[1] != "view" && argv[1] != "source" && argv[1] != "source-with") {
+  if argv.len() != 3 || argv[1] != "view" && argv[1] != "source" && argv[1] != "source-with" {
     return 1;
   }
   let allocations = __heap_alloc_count();
   let fresh = __heap_bump_bytes();
   let started = clock.monotonic_nanos();
-  let result = if (argv[1] == "view") { view(argv[2], started, allocations, fresh) } else { source(argv[2], started, allocations, fresh, argv[1] == "source-with") };
-  match (result) {
+  let result = if argv[1] == "view" { view(argv[2], started, allocations, fresh) } else { source(argv[2], started, allocations, fresh, argv[1] == "source-with") };
+  match result {
     Ok(value) => {
       print("checksum=" + value.to_string());
       return 0;

@@ -49,7 +49,7 @@ function started(g: mem.Gb): () {
   mem.set(g, mem.MODE, 1);
   mem.set_io(g, 0x44, 144);
   mem.set(g, mem.WRAM_AT, 0x1000);
-  if (mem.get(g, mem.COLOR) == 1) {
+  if mem.get(g, mem.COLOR) == 1 {
     color_started(g);
   }
 }
@@ -93,7 +93,7 @@ pub function release(m: Machine): () {
 // The buttons of the bits `keys` are down, and no other button. A button
 // that goes down asks for the interrupt of the buttons.
 pub function press(m: Machine, keys: i32): () {
-  if ((keys & ~mem.get(m.g, mem.KEYS)) != 0) {
+  if (keys & ~mem.get(m.g, mem.KEYS)) != 0 {
     mem.interrupt(m.g, 0x10);
   }
   mem.set(m.g, mem.KEYS, keys);
@@ -103,7 +103,7 @@ pub function press(m: Machine, keys: i32): () {
 // instruction that reaches the count.
 pub function run(m: Machine, cycles: i32): () {
   mem.set(m.g, mem.SPENT, 0);
-  while (mem.get(m.g, mem.SPENT) < cycles) {
+  while mem.get(m.g, mem.SPENT) < cycles {
     cpu.step(m.g);
   }
 }
@@ -166,7 +166,7 @@ pub function saved(m: Machine): u8[] {
 pub function restore(m: Machine, bytes: [u8]): bool {
   let ram = mem.get(m.g, mem.RAM_BYTES);
   let more = bytes.len() - ram;
-  if (!m.battery || more != 0 && more != cart.CLOCK_BYTES - 4 && more != cart.CLOCK_BYTES) {
+  if !m.battery || more != 0 && more != cart.CLOCK_BYTES - 4 && more != cart.CLOCK_BYTES {
     return false;
   }
   mem.put(m.g, mem.ERAM, bytes[0:ram]);
@@ -193,7 +193,7 @@ pub function snapshot(m: Machine): u8[] {
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of a ROM of this size.
 pub function resume(m: Machine, bytes: [u8]): bool {
-  if (bytes.len() != mem.ROM || word_of(bytes, FORM) != FORM_NOW || word_of(bytes, mem.ROM_BYTES) != mem.get(m.g, mem.ROM_BYTES)) {
+  if bytes.len() != mem.ROM || word_of(bytes, FORM) != FORM_NOW || word_of(bytes, mem.ROM_BYTES) != mem.get(m.g, mem.ROM_BYTES) {
     return false;
   }
   let rate = mem.get(m.g, apu.RATE);

@@ -143,7 +143,7 @@ function u64_at(b: [u8], at: i32): Result[u64, PvhError] {
 
 // Reads the start info that starts at byte 0 of `b`.
 pub function parse(b: [u8]): Result[StartInfo, PvhError] {
-  if (u32_at(b, 0)? != 0x336ec578 as u32) {
+  if u32_at(b, 0)? != 0x336ec578 as u32 {
     return Err(PvhError { offset: 0, reason: "the magic is not 0x336ec578" });
   }
   let version = u32_at(b, 4)?;
@@ -157,7 +157,7 @@ pub function parse(b: [u8]): Result[StartInfo, PvhError] {
     memmap_address: 0 as u64,
     memmap_entries: 0 as u32,
   };
-  if (version == 0 as u32) {
+  if version == 0 as u32 {
     return Ok(info);
   }
   return Ok(StartInfo { ...info, memmap_address: u64_at(b, 40)?, memmap_entries: u32_at(b, 48)? });
@@ -170,7 +170,7 @@ pub function parse(b: [u8]): Result[StartInfo, PvhError] {
 <<the memory map>>=
 // Reads `entries` memory map entries that start at byte 0 of `b`.
 pub function parse_memmap(b: [u8], entries: u32): Result[MemoryRegion[], PvhError] {
-  if (entries as i64 * (MEMMAP_ENTRY_BYTES as i64) > b.len() as i64) {
+  if entries as i64 * (MEMMAP_ENTRY_BYTES as i64) > b.len() as i64 {
     return Err(PvhError { offset: b.len(), reason: "the bytes end before the last entry" });
   }
   let out: MemoryRegion[] = [];
@@ -190,7 +190,7 @@ An entry has a fourth field of 8 bytes, which is reserved.
 <<the modules>>=
 // Reads `entries` module list entries that start at byte 0 of `b`.
 pub function parse_modules(b: u8[], entries: u32): Result[Module[], PvhError] {
-  if (entries as i64 * (MODULE_ENTRY_BYTES as i64) > b.len() as i64) {
+  if entries as i64 * (MODULE_ENTRY_BYTES as i64) > b.len() as i64 {
     return Err(PvhError { offset: b.len(), reason: "the bytes end before the last module" });
   }
   let out: Module[] = [];
@@ -210,7 +210,7 @@ pub function parse_modules(b: u8[], entries: u32): Result[Module[], PvhError] {
 pub function command_line(b: [u8]): Result[string, PvhError] {
   let text: u8[] = [];
   for x in b {
-    if (x == 0 as u8) {
+    if x == 0 as u8 {
       let Ok(s) = utf8.from_bytes(text) else {
         return Err(PvhError { offset: 0, reason: "the command line is not UTF-8" });
       };

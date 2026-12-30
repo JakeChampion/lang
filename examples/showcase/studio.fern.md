@@ -59,7 +59,7 @@ pub function state(): State {
 }
 
 pub function room(state: State, app: string, name: string): Result[Room, http.HttpError] {
-  if (!common.room_name(name) || app != "foundry" && app != "patchbay" && app != "circuit") {
+  if !common.room_name(name) || app != "foundry" && app != "patchbay" && app != "circuit" {
     return Err(http.fail(400, "Invalid project name."));
   }
   let key = f"{app}/{name}";
@@ -68,12 +68,12 @@ pub function room(state: State, app: string, name: string): Result[Room, http.Ht
     return Ok(Room { state: state, at: at });
   }
   let at = projects.len();
-  if (at >= 24) {
+  if at >= 24 {
     return Err(http.fail(429, "All project rooms are in use."));
   }
-  let size = if (app == "patchbay") { 512 } else { 65536 };
+  let size = if app == "patchbay" { 512 } else { 65536 };
   let cells = __alloc_i32(size);
-  match (app) {
+  match app {
     "foundry" => {
       for i in 0..30 {
         cells = cells.with(2570 + i, 2);
@@ -100,9 +100,9 @@ pub function room(state: State, app: string, name: string): Result[Room, http.Ht
     },
     _ => {}
   }
-  let factory_size = if (app == "foundry") { size } else { 0 };
+  let factory_size = if app == "foundry" { size } else { 0 };
   let factory = foundry.factory(factory_size);
-  if (factory_size > 0) {
+  if factory_size > 0 {
     factory = foundry.configure(cells, factory, 256);
   }
   let initial = Project { name: key, revision: 0, cells: cells, history: [], factory: factory, updated: clock.monotonic_nanos(), running: true, packet: [], step_us: 0, epoch_ms: clock.unix_millis(), program: [17, 34, 35, 112, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128], delta: [], publication: 0i64, base_publication: 0i64, sent_cargo: [], sent_power: [] };
@@ -122,31 +122,31 @@ pub function edit(room: Room, points: i32[], values: i32[]): Result[i64, http.Ht
 
 function apply_edit(room: Room, points: i32[], values: i32[], sender: string): Result[i64, http.HttpError] {
   let p = room.state.projects.get()[room.at];
-  if (points.len() == 0 || points.len() > 128 || points.len() != values.len()) {
+  if points.len() == 0 || points.len() > 128 || points.len() != values.len() {
     return Err(http.fail(400, "Send one to 128 cell edits."));
   }
   for point in points {
-    if (point < 0 || point >= p.cells.len()) {
+    if point < 0 || point >= p.cells.len() {
       return Err(http.fail(400, "Cell is outside this project."));
     }
   }
   let changed: i32[] = [];
   for check in 0..points.len() {
-    if (!valid_edit(p.name, points[check], values[check])) {
+    if !valid_edit(p.name, points[check], values[check]) {
       return Err(http.fail(400, "Invalid cell value for this project."));
     }
-    if (p.cells[points[check]] != values[check]) {
+    if p.cells[points[check]] != values[check] {
       changed = changed.append(points[check]);
     }
   }
-  if (changed.len() == 0) {
+  if changed.len() == 0 {
     return Ok(p.revision);
   }
   for i in 0..points.len() {
     p = Project { ...p, cells: p.cells.with(points[i], values[i]) };
   }
   let event = Change { kind: "change", revision: p.revision + 1, points: points, values: values, sender: sender };
-  if (p.factory.cargo.len() > 0) {
+  if p.factory.cargo.len() > 0 {
     p = Project { ...p, factory: foundry.configure(p.cells, foundry.clear(p.factory, changed), 256), packet: [] };
   }
   return record(room, p, event);
@@ -154,7 +154,7 @@ function apply_edit(room: Room, points: i32[], values: i32[], sender: string): R
 
 function record(room: Room, p: Project, event: Change): Result[i64, http.HttpError] {
   let history = p.history.append(event);
-  if (history.len() > 128) {
+  if history.len() > 128 {
     history = history.drop(history.len() - 128);
   }
   let next = Project { ...p, revision: event.revision, history: history };
@@ -165,10 +165,10 @@ function record(room: Room, p: Project, event: Change): Result[i64, http.HttpErr
 
 function pending(room: Room, cursor: Cell[i64], connection: websocket.Conn, client_id: string): () {
   let p = room.state.projects.get()[room.at];
-  if (cursor.get() == p.revision) {
+  if cursor.get() == p.revision {
     return;
   }
-  if (cursor.get() < 0 || p.history.len() == 0 || cursor.get() < p.history[0].revision - 1) {
+  if cursor.get() < 0 || p.history.len() == 0 || cursor.get() < p.history[0].revision - 1 {
     let value = snapshot(room);
     let welcome = Snapshot { ...value, client_id: client_id };
     if let websocket.Dropped = connection.send_text(welcome.to_json()) {
@@ -177,7 +177,7 @@ function pending(room: Room, cursor: Cell[i64], connection: websocket.Conn, clie
     }
   } else {
     for change in p.history {
-      if (change.revision > cursor.get()) {
+      if change.revision > cursor.get() {
         if let websocket.Dropped = connection.send_text(change.to_json()) {
           connection.close(1013, "Project receiver is too slow.");
           return;
@@ -203,7 +203,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
     },
     message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.monotonic_nanos();
-      match (message) {
+      match message {
         Text(text) => {
           let Ok(input) = Input.from_json(text) else {
             connection.close(1008, "Invalid project command.");
@@ -211,22 +211,22 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
           };
           let refill = (started - last.get()) / 5000000;
           let available = (credits.get() + refill).min(32i64);
-          if (input.seq <= sequence.get() || available <= 0) {
+          if input.seq <= sequence.get() || available <= 0 {
             connection.close(1008, "Project commands exceed the connection limit.");
             return;
           }
           sequence.set(input.seq);
           state.inputs.set(state.inputs.get() + 1);
           credits.set(available - 1);
-          if (refill > 0) {
+          if refill > 0 {
             last.set(last.get() + refill * 5000000);
           }
-          match (input.kind) {
+          match input.kind {
             "sync" => {
               let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: state.projects.get()[room.at].revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
             },
             "program" => {
-              if (app != "circuit" || input.points.len() != 1 || input.values.len() != 1 || input.points[0] < 0 || input.points[0] > 15 || input.values[0] < 0 || input.values[0] > 143) {
+              if app != "circuit" || input.points.len() != 1 || input.values.len() != 1 || input.points[0] < 0 || input.points[0] > 15 || input.values[0] < 0 || input.values[0] > 143 {
                 connection.close(1008, "Invalid processor instruction.");
                 return;
               }
@@ -237,7 +237,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
               pending(room, cursor, connection, subscription.listener.id);
             },
             "note" => {
-              if (app != "patchbay" || input.points.len() != 1 || input.values.len() != 1 || input.points[0] < 36 || input.points[0] > 96 || input.values[0] < 0 || input.values[0] > 1) {
+              if app != "patchbay" || input.points.len() != 1 || input.values.len() != 1 || input.points[0] < 36 || input.points[0] > 96 || input.values[0] < 0 || input.values[0] > 1 {
                 connection.close(1008, "Invalid live note.");
                 return;
               }
@@ -247,7 +247,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
               pending(room, cursor, connection, subscription.listener.id);
             },
             "edit" => {
-              match (apply_edit(room, input.points, input.values, subscription.listener.id)) {
+              match apply_edit(room, input.points, input.values, subscription.listener.id) {
                 Ok(revision) => {
                   let sent = connection.send_text(Ack { kind: "ack", seq: input.seq, revision: revision, server_us: (clock.monotonic_nanos() - started) / 1000, server_ms: clock.unix_millis() }.to_json());
                   pending(room, cursor, connection, subscription.listener.id);
@@ -258,7 +258,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
               }
             },
             _ => {
-              if (app != "foundry" || !control(room, input.kind)) {
+              if app != "foundry" || !control(room, input.kind) {
                 connection.close(1008, "Unknown project command.");
                 return;
               }
@@ -276,8 +276,8 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
     close: (connection: websocket.Conn, code: i32, reason: string): () => live.cancel(subscription),
   };
   let options = websocket.Options { ...websocket.options(), max_message: 8192, backpressure: 524288, max_backpressure: 1048576 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
-    while (live.wait_for(subscription, push_delay(room, app))) {
+  match websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
+    while live.wait_for(subscription, push_delay(room, app)) {
       pending(room, cursor, connection, subscription.listener.id);
       factory_pending(room, factory_cursor, connection);
       if let websocket.Dropped = connection.flush() {
@@ -285,7 +285,7 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
       }
     }
     live.dispose(subscription);
-  })) {
+  }) {
     Ok(response) => {
       return Ok(response);
     },
@@ -297,11 +297,11 @@ pub function socket(state: State, app: string, req: HttpRequest): Result[HttpRes
 }
 
 function push_delay(room: Room, app: string): Option[time.Duration] {
-  if (app != "foundry") {
+  if app != "foundry" {
     return None;
   }
   let p = room.state.projects.get()[room.at];
-  if (!p.running) {
+  if !p.running {
     return None;
   }
   return Some(time.duration_millis(((p.updated + foundry.PERIOD - clock.monotonic_nanos() + 999999) / 1000000).max(1i64).min(100i64)));
@@ -325,10 +325,10 @@ function put64(bytes: u8[], at: i32, value: i64): u8[] {
 
 function header(bytes: u8[], p: Project, publication: i64, base: i64, count: i32, delta: bool): u8[] {
   let out = bytes.with(0, b'F').with(1, b'F').with(2, 2 as u8);
-  if (delta) {
+  if delta {
     out = out.with(3, 1 as u8);
   }
-  out = put32(out, 4, if (p.running) { 1 } else { 0 });
+  out = put32(out, 4, if p.running { 1 } else { 0 });
   out = put64(out, 8, p.factory.tick);
   out = put64(out, 16, p.factory.produced);
   out = put64(out, 24, p.factory.consumed);
@@ -353,13 +353,13 @@ function packets(p: Project): Project {
     let state = p.factory.cargo[i];
     let power = p.factory.powered[i];
     full = full.with(96 + i * 3, (state & 255) as u8).with(97 + i * 3, (state >> 8 & 255) as u8).with(98 + i * 3, power as u8);
-    if (p.sent_cargo.len() != size || p.sent_cargo[i] != state || p.sent_power[i] != power) {
+    if p.sent_cargo.len() != size || p.sent_cargo[i] != state || p.sent_power[i] != power {
       changed = changed.append(i);
     }
   }
   full = header(full, p, publication, p.publication, size, false);
   let delta = full;
-  if (changed.len() * 5 < size * 3) {
+  if changed.len() * 5 < size * 3 {
     delta = __alloc_u8(96 + changed.len() * 5);
     for i in 0..changed.len() {
       let at = changed[i];
@@ -374,31 +374,31 @@ function packets(p: Project): Project {
 
 function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Conn): () {
   let p = room.state.projects.get()[room.at];
-  if (p.factory.cargo.len() == 0) {
+  if p.factory.cargo.len() == 0 {
     return;
   }
   let now = clock.monotonic_nanos();
   let steps = 0;
   let started = clock.monotonic_nanos();
-  if (now - p.updated > foundry.PERIOD * 8) {
+  if now - p.updated > foundry.PERIOD * 8 {
     p = Project { ...p, updated: now - foundry.PERIOD };
   }
-  while (p.running && now - p.updated >= foundry.PERIOD && steps < 4) {
+  while p.running && now - p.updated >= foundry.PERIOD && steps < 4 {
     p = Project { ...p, factory: foundry.step(p.cells, p.factory, 256), updated: p.updated + foundry.PERIOD, packet: [] };
     steps += 1;
   }
-  if (steps > 0) {
+  if steps > 0 {
     p = Project { ...p, step_us: ((clock.monotonic_nanos() - started) / 1000 / steps).min(2147483647i64) as i32 };
   }
-  if (p.packet.len() == 0) {
+  if p.packet.len() == 0 {
     p = packets(p);
   }
   room.state.projects.set(room.state.projects.get().with(room.at, p));
-  if (steps > 0) {
+  if steps > 0 {
     live.notify(room.state.live, p.name, "");
   }
-  if (cursor.get() != p.publication) {
-    let bytes = if (cursor.get() == p.base_publication) { p.delta } else { p.packet };
+  if cursor.get() != p.publication {
+    let bytes = if cursor.get() == p.base_publication { p.delta } else { p.packet };
     if let websocket.Dropped = connection.send_binary(bytes) {
       connection.close(1013, "Factory receiver is too slow.");
       return;
@@ -409,7 +409,7 @@ function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Co
 
 function control(room: Room, command: string): bool {
   let p = room.state.projects.get()[room.at];
-  match (command) {
+  match command {
     "pause" => {
       p = Project { ...p, running: false };
     },
@@ -432,22 +432,22 @@ function control(room: Room, command: string): bool {
 }
 
 function valid_edit(name: string, point: i32, value: i32): bool {
-  if (value < 0) {
+  if value < 0 {
     return false;
   }
-  if (name.starts_with("foundry/")) {
+  if name.starts_with("foundry/") {
     return value <= 11;
   }
-  if (name.starts_with("circuit/")) {
-    if (point % 3 == 0) {
+  if name.starts_with("circuit/") {
+    if point % 3 == 0 {
       return value <= 9;
     }
     return value <= 21844;
   }
-  if (point < 128) {
+  if point < 128 {
     return value <= 1;
   }
-  match (point) {
+  match point {
     128 => {
       return value >= 40 && value <= 240;
     },
@@ -477,7 +477,7 @@ struct Checkpoint { revision: i64, persistent: bool }
 
 pub function checkpoint(state: State, app: string, request: HttpRequest): Result[HttpResponse, http.HttpError] {
   let target = room(state, app, common.query(request, "room", "commons"))?;
-  if (state.directory == "") {
+  if state.directory == "" {
     return Err(http.fail(409, "This project uses temporary memory. Export a copy instead."));
   }
   let p = state.projects.get()[target.at];
@@ -491,28 +491,28 @@ function saved_project(state: State, app: string, name: string, initial: Project
     return Ok(initial);
   };
   let saved = json.decode[SavedProject](value).map_err((e: json.JsonError): http.HttpError => http.fail(503, e.message()))?;
-  if (saved.version != 1 || saved.program.len() != 16 || saved.application != app || saved.revision < 0 || saved.cells.len() != initial.cells.len() || saved.factory.cargo.len() != initial.factory.cargo.len() || saved.factory.powered.len() != initial.factory.powered.len()) {
+  if saved.version != 1 || saved.program.len() != 16 || saved.application != app || saved.revision < 0 || saved.cells.len() != initial.cells.len() || saved.factory.cargo.len() != initial.factory.cargo.len() || saved.factory.powered.len() != initial.factory.powered.len() {
     return Err(http.fail(503, "The saved project has an unsupported schema."));
   }
   for i in 0..saved.cells.len() {
-    if (!valid_edit(initial.name, i, saved.cells[i])) {
+    if !valid_edit(initial.name, i, saved.cells[i]) {
       return Err(http.fail(503, "The saved project contains invalid cells."));
     }
   }
   for instruction in saved.program {
-    if (instruction < 0 || instruction > 143) {
+    if instruction < 0 || instruction > 143 {
       return Err(http.fail(503, "The saved processor contains an invalid instruction."));
     }
   }
   for value in saved.factory.cargo {
-    if (value < 0 || value > 2047) {
+    if value < 0 || value > 2047 {
       return Err(http.fail(503, "The saved factory contains invalid cargo."));
     }
   }
-  if (saved.factory.tick < 0 || saved.factory.produced < 0 || saved.factory.consumed < 0 || saved.factory.removed < 0 || saved.factory.refined < 0) {
+  if saved.factory.tick < 0 || saved.factory.produced < 0 || saved.factory.consumed < 0 || saved.factory.removed < 0 || saved.factory.refined < 0 {
     return Err(http.fail(503, "The saved factory contains invalid counters."));
   }
-  let factory = if (saved.factory.cargo.len() > 0) { foundry.configure(saved.cells, saved.factory, 256) } else { saved.factory };
+  let factory = if saved.factory.cargo.len() > 0 { foundry.configure(saved.cells, saved.factory, 256) } else { saved.factory };
   return Ok(Project { ...initial, cells: saved.cells, revision: saved.revision, factory: factory, running: saved.running, program: saved.program });
 }
 ```
@@ -530,7 +530,7 @@ struct Preview { revision: i64, width: i32, cells: i32[] }
 pub function preview(state: State, app: string): Result[HttpResponse, http.HttpError] {
   let target = room(state, app, "commons")?;
   let p = state.projects.get()[target.at];
-  match (app) {
+  match app {
     "foundry" => {
       let window: i32[] = [];
       for y in 8..24 {

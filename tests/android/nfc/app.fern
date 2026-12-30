@@ -37,7 +37,7 @@ function app_main(ctx: usize): usize {
 function loads(ctx: usize, name: string): bool {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), name);
-  if (jni.check(e).is_err() || class.is_null()) {
+  if jni.check(e).is_err() || class.is_null() {
     return false;
   }
   jni.delete_local_class(e, class);
@@ -48,11 +48,11 @@ function loads(ctx: usize, name: string): bool {
 function thread(ctx: usize): bool {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.nfctest.Echo");
-  if (jni.check(e).is_err() || class.is_null()) {
+  if jni.check(e).is_err() || class.is_null() {
     return false;
   }
   let echo = jni.call_object(e, class.ref, "newInstance", "()Ljava/lang/Object;", []);
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return false;
   }
   let Ok(h) = handler.on_thread(e, "nfctest", echo.ref) else {
@@ -74,12 +74,12 @@ function step(s: App, e: android.Event): App {
   let android.Resume = e else {
     return s;
   };
-  if (s.done) {
+  if s.done {
     return s;
   }
   log.warn("nfctest: classes " + (loads(s.ctx, "dev.fern.android.NfcReader") && loads(s.ctx, "dev.fern.android.NfcWork")).to_string());
   log.warn("nfctest: thread " + thread(s.ctx).to_string());
-  match (nfc.open(s.ctx)) {
+  match nfc.open(s.ctx) {
     Some(a) => {
       log.warn("nfctest: open true");
       reader(s.ctx, a);

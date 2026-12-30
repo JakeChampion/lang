@@ -18,7 +18,7 @@ function hl_append_str(a: string[], b: string[]): string[] {
 
 function hl_collect_var_names(stmts: ast.Stmt[]): string[] {
   function vs(st: ast.Stmt, own acc: string[]): string[] {
-    match (st) {
+    match st {
       ast.StmtVar(v) => {
         return ast.append_var_names(acc, v);
       },
@@ -39,7 +39,7 @@ pub struct NestedFn { name: string, lam: ast.ExprLambda, refs: string[] }
 function hl_add_nested_fn(st: ast.Stmt, own acc: NestedFn[]): NestedFn[] {
   if let ast.StmtVar(v) = st {
     if let ast.ExprLambda(lam) = v.init {
-      if (ast.var_binds_itself(v)) {
+      if ast.var_binds_itself(v) {
         return acc.append(NestedFn { name: v.name, lam: lam, refs: [] });
       }
     }
@@ -52,7 +52,7 @@ function hl_link(found: NestedFn[]): NestedFn[] {
   for sb in found {
     let refs: string[] = [];
     for other in found {
-      if (!util.has_str(refs, other.name) && parser.stmts_mention(sb.lam.body, other.name)) {
+      if !util.has_str(refs, other.name) && parser.stmts_mention(sb.lam.body, other.name) {
         refs = refs.append(other.name);
       }
     }
@@ -66,7 +66,7 @@ pub function nested_fns(stmts: ast.Stmt[], mutual_only: bool = false): NestedFn[
   for st in stmts {
     found = hl_add_nested_fn(st, found);
   }
-  if (mutual_only && found.len() < 2) {
+  if mutual_only && found.len() < 2 {
     return found;
   }
   return hl_link(found);
@@ -74,7 +74,7 @@ pub function nested_fns(stmts: ast.Stmt[], mutual_only: bool = false): NestedFn[
 
 function hl_refs(sibs: NestedFn[], name: string): string[] {
   for sb in sibs {
-    if (sb.name == name) {
+    if sb.name == name {
       return sb.refs;
     }
   }
@@ -85,9 +85,9 @@ function hl_refs(sibs: NestedFn[], name: string): string[] {
 function hl_reach(sibs: NestedFn[], from: string): string[] {
   let seen = hl_refs(sibs, from);
   let i = 0;
-  while (i < seen.len()) {
+  while i < seen.len() {
     for r in hl_refs(sibs, seen[i]) {
-      if (!util.has_str(seen, r)) {
+      if !util.has_str(seen, r) {
         seen = seen.append(r);
       }
     }
@@ -99,11 +99,11 @@ function hl_reach(sibs: NestedFn[], from: string): string[] {
 pub function nested_fn_cycle(sibs: NestedFn[], name: string): string[] {
   let out: string[] = [];
   let reach = hl_reach(sibs, name);
-  if (!util.has_str(reach, name)) {
+  if !util.has_str(reach, name) {
     return out;
   }
   for sb in sibs {
-    if (sb.name == name || util.has_str(reach, sb.name) && util.has_str(hl_reach(sibs, sb.name), name)) {
+    if sb.name == name || util.has_str(reach, sb.name) && util.has_str(hl_reach(sibs, sb.name), name) {
       out = out.append(sb.name);
     }
   }
@@ -111,7 +111,7 @@ pub function nested_fn_cycle(sibs: NestedFn[], name: string): string[] {
 }
 
 pub function has_recursive_local(stmts: ast.Stmt[]): bool {
-  if (hl_list_has_cycle(stmts)) {
+  if hl_list_has_cycle(stmts) {
     return true;
   }
   function vs(st: ast.Stmt, own hit: bool): bool {
@@ -124,7 +124,7 @@ pub function has_recursive_local(stmts: ast.Stmt[]): bool {
     return hit;
   }
   for st in stmts {
-    if (astwalk.fold_stmt_nodes(st, false, vs, ve, astwalk.descend_all)) {
+    if astwalk.fold_stmt_nodes(st, false, vs, ve, astwalk.descend_all) {
       return true;
     }
   }
@@ -132,7 +132,7 @@ pub function has_recursive_local(stmts: ast.Stmt[]): bool {
 }
 
 function hl_owned_lists_have_cycle(st: ast.Stmt): bool {
-  match (st) {
+  match st {
     ast.StmtIf(f) => {
       return hl_list_has_cycle(f.then_body) || hl_list_has_cycle(f.else_body);
     },
@@ -144,7 +144,7 @@ function hl_owned_lists_have_cycle(st: ast.Stmt): bool {
     },
     ast.StmtMatch(m) => {
       for arm in m.arms {
-        if (hl_list_has_cycle(arm.body)) {
+        if hl_list_has_cycle(arm.body) {
           return true;
         }
       }
@@ -159,7 +159,7 @@ function hl_owned_lists_have_cycle(st: ast.Stmt): bool {
 function hl_list_has_cycle(stmts: ast.Stmt[]): bool {
   let sibs = nested_fns(stmts);
   for sb in sibs {
-    if (nested_fn_cycle(sibs, sb.name).len() > 0) {
+    if nested_fn_cycle(sibs, sb.name).len() > 0 {
       return true;
     }
   }
@@ -172,8 +172,8 @@ function hl_capture_list(lam: ast.ExprLambda, lifted: string[], enclosing: strin
   let caps: string[] = [];
   for i in 0..enclosing.len() {
     let e = enclosing[i];
-    if (!util.has_str(lifted, e) && !util.has_str(shadow, e) && !util.has_str(caps, e)) {
-      if (parser.stmts_mention(lam.body, e)) {
+    if !util.has_str(lifted, e) && !util.has_str(shadow, e) && !util.has_str(caps, e) {
+      if parser.stmts_mention(lam.body, e) {
         caps = caps.append(e);
       }
     }
@@ -184,9 +184,9 @@ function hl_capture_list(lam: ast.ExprLambda, lifted: string[], enclosing: strin
 function hl_cycle_captures(sibs: NestedFn[], cycle: string[], enclosing: string[]): string[] {
   let caps: string[] = [];
   for sb in sibs {
-    if (util.has_str(cycle, sb.name)) {
+    if util.has_str(cycle, sb.name) {
       for c in hl_capture_list(sb.lam, cycle, enclosing) {
-        if (!util.has_str(caps, c)) {
+        if !util.has_str(caps, c) {
           caps = caps.append(c);
         }
       }
@@ -205,19 +205,19 @@ pub function nested_fn_late_captures(stmts: ast.Stmt[]): LateCapture[] {
   let done: string[] = [];
   for i in 0..stmts.len() {
     let heads = hl_add_nested_fn(stmts[i], []);
-    if (heads.len() == 0 || util.has_str(done, heads[0].name)) {
+    if heads.len() == 0 || util.has_str(done, heads[0].name) {
       continue;
     }
     let first = heads[0].name;
     let cycle = nested_fn_cycle(sibs, first);
-    if (cycle.len() < 2) {
+    if cycle.len() < 2 {
       continue;
     }
     done = hl_append_str(done, cycle);
     let between: string[] = [];
     for j in i + 1..stmts.len() {
       let fns = hl_add_nested_fn(stmts[j], []);
-      if (fns.len() > 0 && util.has_str(cycle, fns[0].name)) {
+      if fns.len() > 0 && util.has_str(cycle, fns[0].name) {
         for cap in hl_capture_list(fns[0].lam, cycle, between) {
           out = out.append(LateCapture { fn_name: fns[0].name, name: cap, first: first, line: fns[0].lam.line, col: fns[0].lam.col });
         }
@@ -239,7 +239,7 @@ function hl_lambda_scope(sc: HlScope, lam: ast.ExprLambda): HlScope {
 }
 
 function hl_var_type(v: ast.StmtVar, sc: HlScope): string {
-  if (v.type_name.len() > 0) {
+  if v.type_name.len() > 0 {
     return v.type_name;
   }
   return parser.mono_infer(v.init, sc.env, sc.fns);
@@ -247,7 +247,7 @@ function hl_var_type(v: ast.StmtVar, sc: HlScope): string {
 
 function hl_cap_type(sc: HlScope, name: string): string {
   let t = sc.env.elook(name);
-  if (t == "fn" || util.contains(t, "=>")) {
+  if t == "fn" || util.contains(t, "=>") {
     return "";
   }
   return t;
@@ -259,7 +259,7 @@ function hl_rewrite_match(m: ast.StmtMatch, sc: HlScope, hoisted: ast.FuncDecl[]
   for a in 0..m.arms.len() {
     let arm = m.arms[a];
     let guard = arm.guard;
-    if (arm.has_guard) {
+    if arm.has_guard {
       let (value, added) = hl_rewrite_expr(guard, sc, acc);
       guard = value;
       acc = added;
@@ -280,12 +280,12 @@ function hl_hoisted_name(owner: string, name: string, taken: ast.FuncDecl[], pen
     used = used.append(f.name);
   }
   let base = owner + "$" + name;
-  if (!util.has_str(used, base)) {
+  if !util.has_str(used, base) {
     return base;
   }
   for k in 1..used.len() + 1 {
     let numbered = base + "$" + util.i32_to_string(k);
-    if (!util.has_str(used, numbered)) {
+    if !util.has_str(used, numbered) {
       return numbered;
     }
   }
@@ -295,7 +295,7 @@ function hl_hoisted_name(owner: string, name: string, taken: ast.FuncDecl[], pen
 // A read of a hoisted function that is not a call: its name, or a lambda
 // that passes the captures when the function has them.
 function hl_fn_value(lam: ast.ExprLambda, hname: string, caps: string[]): ast.Expr {
-  if (caps.len() == 0) {
+  if caps.len() == 0 {
     return astbuild.e_ident(hname);
   }
   let params: ast.ParamDecl[] = [];
@@ -310,7 +310,7 @@ function hl_fn_value(lam: ast.ExprLambda, hname: string, caps: string[]): ast.Ex
   }
   let call = astbuild.e_call(astbuild.e_ident(hname), args);
   let body: ast.Stmt[] = [astbuild.s_return(call)];
-  if (lam.ret_type.len() == 0 || lam.ret_type == "()") {
+  if lam.ret_type.len() == 0 || lam.ret_type == "()" {
     body = [astbuild.s_expr(call)];
   }
   return astbuild.e_lambda_at(params, lam.ret_type, body, "", lam.line, lam.col, lam.ret_fn_ret, lam.ret_fn_param_types, lam.ret_own);
@@ -333,7 +333,7 @@ function hl_members(stmts: ast.Stmt[], from: i32, cycle: string[]): NestedFn[] {
     for i in from..stmts.len() {
       if let ast.StmtVar(v) = stmts[i] {
         if let ast.ExprLambda(lam) = v.init {
-          if (!found && v.name == name && ast.var_binds_itself(v)) {
+          if !found && v.name == name && ast.var_binds_itself(v) {
             out = out.append(NestedFn { name: name, lam: lam, refs: [] });
             found = true;
           }
@@ -355,7 +355,7 @@ function hl_decls_after(stmts: ast.Stmt[], at: i32, cycle: string[]): bool[] {
   for i in 0..stmts.len() {
     let decl = false;
     if let ast.StmtVar(v) = stmts[i] {
-      if (i > at && ast.var_binds_itself(v) && util.has_str(cycle, v.name) && !util.has_str(dropped, v.name)) {
+      if i > at && ast.var_binds_itself(v) && util.has_str(cycle, v.name) && !util.has_str(dropped, v.name) {
         dropped = dropped.append(v.name);
         decl = true;
       }
@@ -390,7 +390,7 @@ function hl_cap_bindings(members: NestedFn[], caps: string[], passed: string[]):
     let found = false;
     for mb in members {
       for cap in mb.lam.captures {
-        if (!found && cap.name == caps[i]) {
+        if !found && cap.name == caps[i] {
           out = out.append(ast.TypedBinding { ...cap, name: passed[i] });
           found = true;
         }
@@ -423,7 +423,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
     let new_params = lam.params;
     for ci in 0..caps.len() {
       let pname = caps[ci];
-      if (util.has_str(own_names, pname)) {
+      if util.has_str(own_names, pname) {
         pname = "__cap_" + pname;
       }
       fwd = fwd.append(pname);
@@ -455,7 +455,7 @@ function hl_hoist_cycle(members: NestedFn[], sc: HlScope, hoisted: ast.FuncDecl[
 function hl_rewrite_expr(e: ast.Expr, sc: HlScope, hoisted: ast.FuncDecl[]): (ast.Expr, ast.FuncDecl[]) {
   if let ast.ExprLambda(lam) = e {
     let (body, added) = hl_rewrite(lam.body, hl_lambda_scope(sc, lam), hoisted);
-    if (added.len() > hoisted.len()) {
+    if added.len() > hoisted.len() {
       return (ast.ExprLambda(ast.ExprLambda { ...lam, body: body }), added);
     }
     return (e, hoisted);
@@ -464,19 +464,19 @@ function hl_rewrite_expr(e: ast.Expr, sc: HlScope, hoisted: ast.FuncDecl[]): (as
   let added = hoisted;
   for i in 0..children.len() {
     let (value, next) = hl_rewrite_expr(children[i], sc, added);
-    if (next.len() > added.len()) {
+    if next.len() > added.len() {
       children = children.with(i, value);
       added = next;
     }
   }
-  if (added.len() > hoisted.len()) {
+  if added.len() > hoisted.len() {
     return (astwalk.with_expr_children(e, children), added);
   }
   return (e, hoisted);
 }
 
 function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]): (ast.Stmt[], ast.FuncDecl[]) {
-  if (!has_recursive_local(stmts)) {
+  if !has_recursive_local(stmts) {
     return (stmts, hoisted);
   }
   let out: ast.Stmt[] = [];
@@ -489,19 +489,19 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
     gone = gone.append(false);
   }
   for i in 0..stmts.len() {
-    if (gone[i]) {
+    if gone[i] {
       continue;
     }
-    match (work[i]) {
+    match work[i] {
       ast.StmtVar(v) => {
         let did_lift = false;
-        match (v.init) {
+        match v.init {
           ast.ExprLambda(lam) => {
             let cycle: string[] = [];
-            if (ast.var_binds_itself(v)) {
+            if ast.var_binds_itself(v) {
               cycle = nested_fn_cycle(sibs, v.name);
             }
-            if (cycle.len() > 0) {
+            if cycle.len() > 0 {
               did_lift = true;
               let members = hl_members(work, i, cycle);
               let h = hl_hoist_cycle(members, sc, acc);
@@ -511,15 +511,15 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
               let at: i32[] = [];
               let tail: ast.Stmt[] = [];
               for j in i + 1..work.len() {
-                if (decls[j]) {
+                if decls[j] {
                   gone = gone.with(j, true);
-                } else if (!gone[j]) {
+                } else if !gone[j] {
                   at = at.append(j);
                   tail = tail.append(work[j]);
                 }
               }
               for m in 0..members.len() {
-                if (members.len() > 1) {
+                if members.len() > 1 {
                   out = callsubst.subst_fn(out, members[m].name, h.names[m], hl_idents(h.caps), hl_cap_bindings(members, h.caps, h.caps), hl_fn_value(members[m].lam, h.names[m], h.caps), []);
                 }
               }
@@ -527,7 +527,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
               let rebound = hl_bound_deep(tail);
               let passed: string[] = [];
               for cap in h.caps {
-                if (util.has_str(rebound, cap)) {
+                if util.has_str(rebound, cap) {
                   let kept = "__hl_cap" + util.i32_to_string(acc.len()) + "_" + cap;
                   out = out.append(astbuild.s_var(kept, "", astbuild.e_ident(cap)));
                   sc = HlScope { ...sc, names: sc.names.append(kept), env: sc.env.ebind(kept, sc.env.elook(cap)) };
@@ -546,10 +546,10 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
           },
           _ => {}
         }
-        if (!did_lift) {
+        if !did_lift {
           let kept = work[i];
           let (init, added) = hl_rewrite_expr(v.init, sc, acc);
-          if (added.len() > acc.len()) {
+          if added.len() > acc.len() {
             kept = ast.StmtVar(ast.StmtVar { ...v, init: init });
           }
           acc = added;
@@ -602,7 +602,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
         let one: ast.Stmt[] = [d.action];
         let (dr_stmts, dr_hoisted) = hl_rewrite(one, sc, acc);
         acc = dr_hoisted;
-        if (dr_stmts.len() >= 1) {
+        if dr_stmts.len() >= 1 {
           out = out.append(parser.s_defer(dr_stmts[0]));
         }
       },
@@ -620,7 +620,7 @@ pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDe
   let fns = parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
   for i in 0..mod.funcs.len() {
     let fn = mod.funcs[i];
-    if (!has_recursive_local(fn.body)) {
+    if !has_recursive_local(fn.body) {
       funcs = funcs.append(fn);
       continue;
     }
@@ -630,18 +630,18 @@ pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDe
     let encl = parser.param_names(fn.params);
     encl = hl_append_str(encl, hl_collect_var_names(fn.body));
     let env = parser.me_env_from_params(fn.params);
-    if (fn.receiver_name.len() > 0) {
+    if fn.receiver_name.len() > 0 {
       env = env.ebind(fn.receiver_name, fn.receiver_type);
       encl = encl.append(fn.receiver_name);
     }
     let owner = fn.name;
-    if (fn.receiver_type.len() > 0) {
+    if fn.receiver_type.len() > 0 {
       owner = parser.receiver_base(fn.receiver_type) + "$" + fn.name;
     }
     let (fn_body, r_hoisted) = hl_rewrite(fn.body, HlScope { names: encl, env: env, fns: fns, owner: owner }, hoisted);
     let h = hoisted.len();
     hoisted = r_hoisted;
-    while (h < hoisted.len()) {
+    while h < hoisted.len() {
       hoisted = hoisted.with(h, ast.FuncDecl { ...hoisted[h], module: fn.module });
       h += 1;
     }

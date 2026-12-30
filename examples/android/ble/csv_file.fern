@@ -17,16 +17,16 @@ pub function decimal(v: i64, places: i32): string {
   for _ in 0..places {
     unit *= 10;
   }
-  let size = if (v < 0) { -v } else { v };
+  let size = if v < 0 { -v } else { v };
   let text = (size / unit).to_string() + "." + (size % unit).to_string().pad_start(places, '0');
-  return if (v < 0) { "-" + text } else { text };
+  return if v < 0 { "-" + text } else { text };
 }
 
 function cell(v: Option[i64], places: i32): string {
   let Some(n) = v else {
     return "";
   };
-  return if (places == 0) { n.to_string() } else { decimal(n, places) };
+  return if places == 0 { n.to_string() } else { decimal(n, places) };
 }
 
 function record(l: session.Log, i: i32): string {

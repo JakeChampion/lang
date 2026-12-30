@@ -7,7 +7,7 @@ struct Editor { before: string, composing: string, log: string }
 // `text` with no last `n` UTF-16 code units.
 function before_units(text: string, n: i32): string {
   let at = text.len();
-  while (transcript.units(text.split_at(at).1) < n || at < text.len() && text[at] >= 128u8 && text[at] < 192u8) {
+  while transcript.units(text.split_at(at).1) < n || at < text.len() && text[at] >= 128u8 && text[at] < 192u8 {
     at -= 1;
   }
   return text.split_at(at).0.to_owned();
@@ -16,12 +16,12 @@ function before_units(text: string, n: i32): string {
 function applied(e: Editor, edits: transcript.Edit[]): Editor {
   let out = e;
   for ed in edits {
-    out = match (ed) {
+    out = match ed {
       transcript.Compose(s) => Editor { ...out, composing: s, log: out.log + "compose;" },
       transcript.Commit(s) => Editor { before: out.before + s, composing: "", log: out.log + "commit;" },
       transcript.Clear => Editor { ...out, composing: "", log: out.log + "clear;" },
       transcript.Keep => Editor { before: out.before + out.composing, composing: "", log: out.log + "keep;" },
-      transcript.Replace(n, live, s, composed) => Editor { before: before_units(out.before, n) + s, composing: if (live == transcript.units(out.composing)) { composed } else { "?" }, log: out.log + "replace;" },
+      transcript.Replace(n, live, s, composed) => Editor { before: before_units(out.before, n) + s, composing: if live == transcript.units(out.composing) { composed } else { "?" }, log: out.log + "replace;" },
     };
   }
   return out;

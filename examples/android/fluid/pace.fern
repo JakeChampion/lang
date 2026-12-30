@@ -155,21 +155,21 @@ pub function (p: Pace) vsync(ns: i64): (Pace, bool) {
   let delta = ns - p.vsync_ns;
   let out = Pace { ...p, vsync_ns: ns };
   // A longer time is a pause of the app, and a frame is due after it.
-  if (delta <= 2000000i64 || delta >= 50000000i64) {
+  if delta <= 2000000i64 || delta >= 50000000i64 {
     return (Pace { ...out, tick: 0, skip: false }, true);
   }
   let shortest = delta;
-  if (out.seen > 0 && out.shortest_ns < delta) {
+  if out.seen > 0 && out.shortest_ns < delta {
     shortest = out.shortest_ns;
   }
   out = Pace { ...out, shortest_ns: shortest, seen: out.seen + 1 };
-  if (out.period_ns == 0i64 && out.seen >= 8) {
+  if out.period_ns == 0i64 && out.seen >= 8 {
     out = Pace { ...out, period_ns: shortest };
   }
-  if (out.tick + 1 < out.every()) {
+  if out.tick + 1 < out.every() {
     return (Pace { ...out, tick: out.tick + 1 }, false);
   }
-  if (out.skip) {
+  if out.skip {
     return (Pace { ...out, skip: false, since_skip: 0, skips: out.skips + 1, fresh: true }, false);
   }
   return (Pace { ...out, tick: 0 }, true);
@@ -178,8 +178,8 @@ pub function (p: Pace) vsync(ns: i64): (Pace, bool) {
 // The time from a frame to the display: the middle of the last times that
 // the system told, or a first value before it told four.
 pub function (p: Pace) ahead_ns(): i64 {
-  if (p.shown.len() < 4) {
-    if (p.period_ns > 0i64) {
+  if p.shown.len() < 4 {
+    if p.period_ns > 0i64 {
       return 2i64 * p.period_ns;
     }
     return FIRST_AHEAD_NS;
@@ -200,12 +200,12 @@ function steady(shown: i64[]): i64 {
 // refresh at `vsync_ns` at the time `shown_ns`.
 pub function (p: Pace) told_shown(vsync_ns: i64, shown_ns: i64): Pace {
   let took = shown_ns - vsync_ns;
-  if (took <= 0i64 || took > 250000000i64) {
+  if took <= 0i64 || took > 250000000i64 {
     return p;
   }
   let shown: i64[] = [];
   let from = 0;
-  if (p.shown.len() >= 4) {
+  if p.shown.len() >= 4 {
     from = p.shown.len() - 3;
   }
   for i in from..p.shown.len() {
@@ -213,29 +213,29 @@ pub function (p: Pace) told_shown(vsync_ns: i64, shown_ns: i64): Pace {
   }
   shown = shown.append(took);
   let out = Pace { ...p, shown: shown, told: p.told + 1, since_skip: p.since_skip + 1 };
-  if (shown.len() < 4 || out.period_ns <= 0i64) {
+  if shown.len() < 4 || out.period_ns <= 0i64 {
     return out;
   }
   let now = steady(shown);
   let least = out.least_ns;
-  if (least == 0i64 || now < least) {
+  if least == 0i64 || now < least {
     least = now;
   }
   // One refresh with no frame, 60 frames after the first time, finds a
   // queue that had one frame more than it needs from the start.
-  if (out.skips == 0 && out.told >= 60 && !out.skip) {
+  if out.skips == 0 && out.told >= 60 && !out.skip {
     return Pace { ...out, least_ns: least, skip: true, over: 0 };
   }
   // Frames show more than 7 tenths of a refresh later than the best.
-  if (now * 10i64 < least * 10i64 + out.period_ns * 7i64) {
+  if now * 10i64 < least * 10i64 + out.period_ns * 7i64 {
     return Pace { ...out, least_ns: least, over: 0, fresh: false };
   }
-  if (out.over + 1 < 8 || out.since_skip < 30) {
+  if out.over + 1 < 8 || out.since_skip < 30 {
     return Pace { ...out, least_ns: least, over: out.over + 1 };
   }
   // The refresh with no frame changed nothing: the frames need this time
   // now, so it is the best.
-  if (out.fresh) {
+  if out.fresh {
     return Pace { ...out, least_ns: now, over: 0, fresh: false };
   }
   return Pace { ...out, least_ns: least, skip: true, over: 0 };
@@ -255,27 +255,27 @@ pub function (p: Pace) sent_frame(frame: i64, vsync_ns: i64): Pace {
 pub function (p: Pace) heard(now_ns: i64, ask: (i64) => Times): Pace {
   let out = p;
   let at = 0;
-  while (at < p.sent.len()) {
+  while at < p.sent.len() {
     let one = p.sent[at];
     let old = p.sent.len() - at > 8;
-    if (one.frame < 0i64) {
+    if one.frame < 0i64 {
       out = out.untold();
       at += 1;
       continue;
     }
-    if (!old && now_ns - one.vsync_ns < 2i64 * out.period_ns - out.period_ns / 4i64) {
+    if !old && now_ns - one.vsync_ns < 2i64 * out.period_ns - out.period_ns / 4i64 {
       break;
     }
     let t = ask(one.frame);
-    if (!old && (t.shown_ns == 0i64 || t.shown_ns < 0i64 && t.taken_ns == 0i64)) {
+    if !old && (t.shown_ns == 0i64 || t.shown_ns < 0i64 && t.taken_ns == 0i64) {
       break;
     }
-    if (t.done_ns > one.vsync_ns) {
+    if t.done_ns > one.vsync_ns {
       out = Pace { ...out, done_ns: out.done_ns.max(t.done_ns - one.vsync_ns) };
     }
-    if (t.shown_ns > 0i64) {
+    if t.shown_ns > 0i64 {
       out = Pace { ...out.told_shown(one.vsync_ns, t.shown_ns), times: TIMES_TOLD };
-    } else if (t.taken_ns > 0i64 && out.period_ns > 0i64) {
+    } else if t.taken_ns > 0i64 && out.period_ns > 0i64 {
       // The display shows a frame one refresh after the system took it.
       out = Pace { ...out.told_shown(one.vsync_ns, t.taken_ns + out.period_ns), times: TIMES_TOLD };
     } else {
@@ -292,7 +292,7 @@ pub function (p: Pace) heard(now_ns: i64, ask: (i64) => Times): Pace {
 
 // The pace after a frame whose times the system does not tell.
 function (p: Pace) untold(): Pace {
-  if (p.times == TIMES_TOLD) {
+  if p.times == TIMES_TOLD {
     return p;
   }
   return Pace { ...p, times: TIMES_NONE };
@@ -308,26 +308,26 @@ function (p: Pace) untold(): Pace {
 // count again.
 pub function (p: Pace) drew(ns: i64, started_ns: i64): (Pace, Option[Second]) {
   let gap = ns - p.last_ns;
-  if (p.frames == 0 || gap > 1000000000i64) {
+  if p.frames == 0 || gap > 1000000000i64 {
     return (Pace { ...p, from_ns: ns, last_ns: ns, frames: 1, longest_ns: 0i64, late: 0 }, None);
   }
   let late = p.late;
-  if (p.period_ns > 0i64 && (gap * 2i64 > p.period_ns * (p.every() as i64) * 3i64 || (started_ns - ns) * 2i64 > p.period_ns)) {
+  if p.period_ns > 0i64 && (gap * 2i64 > p.period_ns * (p.every() as i64) * 3i64 || (started_ns - ns) * 2i64 > p.period_ns) {
     late += 1;
   }
   let next = Pace { ...p, last_ns: ns, frames: p.frames + 1, longest_ns: p.longest_ns.max(gap), late: late };
   let ms = (ns - p.from_ns) / 1000000i64;
-  if (ms < 1000i64) {
+  if ms < 1000i64 {
     return (next, None);
   }
   let drawn = next.frames - 1;
   let shown = 0i64;
-  if (next.shown.len() >= 4) {
+  if next.shown.len() >= 4 {
     shown = steady(next.shown);
   }
   let second = Second { fps: (drawn as i64 * 1000i64 + ms / 2i64) / ms, longest_ns: next.longest_ns, every: next.every(), shown_ns: shown, period_ns: next.period_ns, done_ns: next.done_ns, times: next.times };
   let period = next.period_ns;
-  if (next.seen >= 8) {
+  if next.seen >= 8 {
     period = next.shortest_ns;
   }
   let paced = next.judged(drawn);
@@ -337,10 +337,10 @@ pub function (p: Pace) drew(ns: i64, started_ns: i64): (Pace, Option[Second]) {
 // The frame rate of the second, as the log and the dialog show it.
 pub function (s: Second) text(): string {
   let text = s.fps.to_string() + " fps, longest " + (s.longest_ns / 1000000i64).to_string() + " ms";
-  if (s.every > 1) {
+  if s.every > 1 {
     text += ", 1 of " + s.every.to_string();
   }
-  if (s.shown_ns > 0i64) {
+  if s.shown_ns > 0i64 {
     text += ", shown after " + (s.shown_ns / 1000000i64).to_string() + " ms";
   }
   return text;
@@ -350,25 +350,25 @@ pub function (s: Second) text(): string {
 // in a row with more than 15 late frames in 100, and faster again after
 // `wait` seconds with no more than 2 in 100.
 function (p: Pace) judged(drawn: i32): Pace {
-  if (p.late * 100 > drawn * 15) {
+  if p.late * 100 > drawn * 15 {
     // A try of the faster pace fails at its first second with many late
     // frames, and the next try comes after two times as long.
-    if (p.tried && p.every() < MOST) {
+    if p.tried && p.every() < MOST {
       return Pace { ...p, slower: p.slower + 1, strikes: 0, calm: 0, tried: false, wait: (p.wait * 2).min(320) };
     }
-    if (p.strikes + 1 >= 2 && p.every() < MOST) {
+    if p.strikes + 1 >= 2 && p.every() < MOST {
       return Pace { ...p, slower: p.slower + 1, strikes: 0, calm: 0 };
     }
     return Pace { ...p, strikes: p.strikes + 1, calm: 0 };
   }
-  if (p.late * 100 > drawn * 2) {
+  if p.late * 100 > drawn * 2 {
     return Pace { ...p, strikes: 0, calm: 0 };
   }
   // Three good seconds at the faster pace: the try is done.
-  if (p.tried && p.calm + 1 >= 3) {
+  if p.tried && p.calm + 1 >= 3 {
     return Pace { ...p, strikes: 0, calm: 0, tried: false, wait: CALM };
   }
-  if (!p.tried && p.slower > 0 && p.calm + 1 >= p.wait) {
+  if !p.tried && p.slower > 0 && p.calm + 1 >= p.wait {
     return Pace { ...p, slower: p.slower - 1, strikes: 0, calm: 0, tried: true };
   }
   return Pace { ...p, strikes: 0, calm: p.calm + 1 };

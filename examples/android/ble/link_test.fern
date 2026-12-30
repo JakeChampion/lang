@@ -27,7 +27,7 @@ function output_text(commands: queue.Command[], notices: link.Notice[]): string 
   for n in notices {
     right = right.append(n.to_string());
   }
-  return (if (left.len() == 0) { "-" } else { left.join(", ") }) + " | " + (if (right.len() == 0) { "-" } else { right.join(", ") });
+  return (if left.len() == 0 { "-" } else { left.join(", ") }) + " | " + (if right.len() == 0 { "-" } else { right.join(", ") });
 }
 
 // The link after the inputs of `script`, and one line for each step.
@@ -247,7 +247,7 @@ function test_subscriptions(): test.TestOutcome {
     "650: subscribe 2a19 notify | restoring",
     "660: - | subscription 2a19 ok, ready",
   ];
-  if (first + "\n" + second != want.join("\n")) {
+  if first + "\n" + second != want.join("\n") {
     return test.fail(first + "\n" + second);
   }
   return test.assert_eq(kept + " " + l2.subscribed(RATE).to_string(), "indicate notify off");
@@ -338,7 +338,7 @@ function test_mtu(): test.TestOutcome {
     "100: discover | discovering",
     "150: - | ready",
   ];
-  if (refused + "\n" + none != want.join("\n")) {
+  if refused + "\n" + none != want.join("\n") {
     return test.fail(refused + "\n" + none);
   }
   return test.assert_eq(f"{l1.mtu()} {l2.mtu()} {l3.mtu()}", "23 23 247");
@@ -381,7 +381,7 @@ struct Sensor { near: bool, trying: bool, linked: bool, enabled: string[], inbox
 function without(list: string[], prefix: string): string[] {
   let out: string[] = [];
   for item in list {
-    if (!item.starts_with(prefix)) {
+    if !item.starts_with(prefix) {
       out = out.append(item);
     }
   }
@@ -393,17 +393,17 @@ function (s: Sensor) owes(e: queue.Event): Sensor {
 }
 
 function (s: Sensor) started(op: queue.Operation): Sensor {
-  if (!s.linked) {
+  if !s.linked {
     return s;
   }
-  return match (op) {
+  return match op {
     queue.Discover => s.owes(queue.ServicesDiscovered(0)),
     queue.Read(ch) => s.owes(queue.CharacteristicRead { ch: ch, status: 0, value: [0x64u8] }),
     queue.Write { ch, .. } => s.owes(queue.CharacteristicWritten { ch: ch, status: 0 }),
     queue.RequestMtu(n) => s.owes(queue.MtuChanged { mtu: n, status: 0 }),
     queue.Subscribe { ch, mode } => {
       let enabled = without(s.enabled, ch.id.brief());
-      if (mode != queue.Off) {
+      if mode != queue.Off {
         enabled = enabled.append(ch.id.brief() + " " + mode.to_string());
       }
       Sensor { ...s, enabled: enabled, writes: s.writes + 1 }.owes(queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 })
@@ -412,9 +412,9 @@ function (s: Sensor) started(op: queue.Operation): Sensor {
 }
 
 function (s: Sensor) took(c: queue.Command): Sensor {
-  return match (c) {
+  return match c {
     queue.Connect { .. } => Sensor { ...s, trying: true },
-    queue.Disconnect => if (s.linked) {
+    queue.Disconnect => if s.linked {
       Sensor { ...s, linked: false, enabled: [], inbox: [queue.Disconnected(0)] }
     } else {
       Sensor { ...s, trying: false }
@@ -426,7 +426,7 @@ function (s: Sensor) took(c: queue.Command): Sensor {
 
 // The sensor comes into range or goes out of it.
 function (s: Sensor) moved(near: bool): Sensor {
-  if (s.linked && !near) {
+  if s.linked && !near {
     return Sensor { ...s, near: false, linked: false, enabled: [], inbox: [queue.Disconnected(8)] };
   }
   return Sensor { ...s, near: near };
@@ -435,7 +435,7 @@ function (s: Sensor) moved(near: bool): Sensor {
 // What Android does with no command: it makes the connection that a
 // Connect command asked for when the sensor is in range.
 function (s: Sensor) settled(): Sensor {
-  if (s.near && s.trying && !s.linked) {
+  if s.near && s.trying && !s.linked {
     return Sensor { ...s, trying: false, linked: true }.owes(queue.Connected);
   }
   return s;
@@ -452,7 +452,7 @@ function (w: World) input(i: link.Input): World {
   let values = w.values;
   let trace = w.trace;
   for n in notices {
-    match (n) {
+    match n {
       link.Value { .. } => {
         values += 1;
       },
@@ -474,7 +474,7 @@ function (w: World) pass(): World {
   for e in inbox {
     w = w.input(link.Gatt(e));
   }
-  if (w.now % 1000 == 0 && w.s.linked && w.s.enabled.contains("2a37 notify")) {
+  if w.now % 1000 == 0 && w.s.linked && w.s.enabled.contains("2a37 notify") {
     w = w.input(beat());
   }
   return w.input(link.Tick);
@@ -482,7 +482,7 @@ function (w: World) pass(): World {
 
 function (w: World) run(millis: i64): World {
   let end = w.now + millis;
-  while (w.now < end) {
+  while w.now < end {
     w = w.pass();
   }
   return w;
@@ -525,7 +525,7 @@ function test_sensor_comes_back(): test.TestOutcome {
     "620300 restoring",
     "620500 ready",
   ];
-  if (w.trace.join("\n") != want.join("\n")) {
+  if w.trace.join("\n") != want.join("\n") {
     return test.fail(w.trace.join("\n"));
   }
   return test.assert_eq(f"{before} {during} {after} {w.s.writes} " + w.s.enabled.join(", "), "20 0 30 4 2a37 notify, 2a19 indicate");
@@ -544,12 +544,12 @@ function test_random_range(): test.TestOutcome {
       w = World { ...w, s: w.s.moved(near == 1) }.run(millis as i64);
     }
     w = World { ...w, s: w.s.moved(true) }.run(60000);
-    if (!is_ready(w.l) || w.s.enabled.join(", ") != "2a37 notify, 2a19 indicate") {
+    if !is_ready(w.l) || w.s.enabled.join(", ") != "2a37 notify, 2a19 indicate" {
       return test.fail(f"round {round}: " + w.l.state.to_string() + " with " + w.s.enabled.join(", ") + "\n" + w.trace.join("\n"));
     }
     let before = w.values;
     w = w.run(10000);
-    if (w.values - before != 10) {
+    if w.values - before != 10 {
       return test.fail(f"round {round}: {w.values - before} values in 10 seconds");
     }
   }

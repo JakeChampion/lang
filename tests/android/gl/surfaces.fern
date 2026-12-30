@@ -9,7 +9,7 @@ import "std/android/gl";
 // The two pixels differ by at most 2 in each channel.
 function near(a: i32, b: i32): bool {
   for shift in [0, 8, 16, 24] {
-    if (((a >> shift & 255) - (b >> shift & 255)).abs() > 2) {
+    if ((a >> shift & 255) - (b >> shift & 255)).abs() > 2 {
       return false;
     }
   }
@@ -23,7 +23,7 @@ const BLUE: i32 = -65536;
 // the layer with `t` at its top left corner, drawn 5 rows down at half
 // alpha.
 function frame(c: gl.Canvas, t: gl.Texture, bg: i32): bool {
-  if (c.make_current() != gl.OnSurface) {
+  if c.make_current() != gl.OnSurface {
     return false;
   }
   c.clear(bg);
@@ -37,7 +37,7 @@ function frame(c: gl.Canvas, t: gl.Texture, bg: i32): bool {
 
 // The canvas shows what `frame` drew on a surface of `width` by `height`.
 function shows(c: gl.Canvas, bg: i32, width: i32, height: i32): bool {
-  if (c.make_current() != gl.OnSurface) {
+  if c.make_current() != gl.OnSurface {
     return false;
   }
   let f = c.read();
@@ -70,25 +70,25 @@ pub function check(): i32 {
   let spare = a.beside();
   let b = spare.attach_offscreen(40, 24);
   let n = 0;
-  if (a.attached() && b.attached() && !spare.attached() && a.surface != b.surface && a.width == 16 && b.width == 40) {
+  if a.attached() && b.attached() && !spare.attached() && a.surface != b.surface && a.width == 16 && b.width == 40 {
     n += 1;
   }
   let drew = true;
   for i in 0..3 {
     drew = drew && frame(a, t, red) && frame(b, t, green);
   }
-  if (drew && shows(a, red, 16, 8) && shows(b, green, 40, 24)) {
+  if drew && shows(a, red, 16, 8) && shows(b, green, 40, 24) {
     n += 10;
   }
-  if (spare.make_current() == gl.NoSurface && spare.present() == gl.NoWindow) {
+  if spare.make_current() == gl.NoSurface && spare.present() == gl.NoWindow {
     n += 100;
   }
   let off = a.detach();
-  if (!off.attached() && off.make_current() == gl.NoSurface && frame(b, t, red) && shows(b, red, 40, 24)) {
+  if !off.attached() && off.make_current() == gl.NoSurface && frame(b, t, red) && shows(b, red, 40, 24) {
     n += 1000;
   }
   let again = off.attach_offscreen(8, 32);
-  if (again.attached() && frame(again, t, green) && frame(b, t, green) && shows(again, green, 8, 32) && shows(b, green, 40, 24)) {
+  if again.attached() && frame(again, t, green) && frame(b, t, green) && shows(again, green, 8, 32) && shows(b, green, 40, 24) {
     n += 10000;
   }
   gl.free(t);

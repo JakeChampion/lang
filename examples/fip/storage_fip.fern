@@ -1,22 +1,22 @@
 import "./storage_core";
 
 pub fip function submit(own s: storage_core.State, kind: i32, page: i32, offset: i32, value: i64, delay: i32, fault: bool): storage_core.State {
-  if (kind < 0 || kind > 3 || page < 0 || page >= s.pages || offset < 0 || offset >= s.width || delay < 0 || delay > 1024) {
+  if kind < 0 || kind > 3 || page < 0 || page >= s.pages || offset < 0 || offset >= s.width || delay < 0 || delay > 1024 {
     return storage_core.result(s, 1, -1, 0i64, 0i64);
   }
-  if (s.serial == 9223372036854775807i64 || s.tick == 9223372036854775807i64) {
+  if s.serial == 9223372036854775807i64 || s.tick == 9223372036854775807i64 {
     return storage_core.result(s, 5, -1, 0i64, 0i64);
   }
-  if (s.outstanding == s.capacity) {
+  if s.outstanding == s.capacity {
     return storage_core.result(s, 2, -1, 0i64, 0i64);
   }
   let i = 0;
-  while (i < s.capacity && s.phase[i] != 0) {
+  while i < s.capacity && s.phase[i] != 0 {
     i += 1;
   }
   let ticket = s.serial + 1i64;
   let injected = 0;
-  if (fault) {
+  if fault {
     injected = 1;
   }
   s = storage_core.State { ...s, phase: s.phase.with(i, 1) };
@@ -46,26 +46,26 @@ fip function finish(own s: storage_core.State, slot: i32, status: i32, value: i6
 fip function dispatch(own s: storage_core.State, slot: i32): storage_core.State {
   let page = s.page[slot];
   let kind = s.kind[slot];
-  if (s.page_pin[page] != 0) {
+  if s.page_pin[page] != 0 {
     return finish(s, slot, 10, 0i64);
   }
   let frame = storage_core.lookup(s, page);
-  if (frame >= 0 && s.frame_pin[frame] != 0) {
+  if frame >= 0 && s.frame_pin[frame] != 0 {
     return finish(s, slot, 10, 0i64);
   }
-  if (frame < 0) {
-    if (kind >= 2) {
+  if frame < 0 {
+    if kind >= 2 {
       return finish(s, slot, 12, 0i64);
     }
     frame = storage_core.victim(s);
-    if (frame < 0) {
+    if frame < 0 {
       return finish(s, slot, 11, 0i64);
     }
   }
-  if (kind == 3 && s.dirty[frame] != 0) {
+  if kind == 3 && s.dirty[frame] != 0 {
     return finish(s, slot, 13, 0i64);
   }
-  if (s.tick > 9223372036854775807i64 - s.delay[slot] as i64) {
+  if s.tick > 9223372036854775807i64 - s.delay[slot] as i64 {
     return finish(s, slot, 15, 0i64);
   }
   s = storage_core.State { ...s, frame: s.frame.with(slot, frame) };
@@ -77,7 +77,7 @@ fip function dispatch(own s: storage_core.State, slot: i32): storage_core.State 
 
 fip function load(own s: storage_core.State, frame: i32, page: i32): storage_core.State {
   let i = 0;
-  while (i < s.width) {
+  while i < s.width {
     s = storage_core.State { ...s, cache: s.cache.with(frame * s.width + i, s.disk[page * s.width + i]) };
     i += 1;
   }
@@ -86,9 +86,9 @@ fip function load(own s: storage_core.State, frame: i32, page: i32): storage_cor
 }
 
 fip function flush(own s: storage_core.State, frame: i32, page: i32): storage_core.State {
-  if (s.dirty[frame] != 0) {
+  if s.dirty[frame] != 0 {
     let i = 0;
-    while (i < s.width) {
+    while i < s.width {
       s = storage_core.State { ...s, disk: s.disk.with(page * s.width + i, s.cache[frame * s.width + i]) };
       i += 1;
     }
@@ -102,26 +102,26 @@ fip function complete(own s: storage_core.State, slot: i32): storage_core.State 
   let kind = s.kind[slot];
   s = storage_core.State { ...s, frame_pin: s.frame_pin.with(frame, 0) };
   s = storage_core.State { ...s, page_pin: s.page_pin.with(page, 0) };
-  if (s.fault[slot] != 0) {
+  if s.fault[slot] != 0 {
     return finish(s, slot, 14, 0i64);
   }
-  if (kind < 2 && s.mapped[frame] != page) {
+  if kind < 2 && s.mapped[frame] != page {
     s = load(s, frame, page);
   }
   let result = 0i64;
-  if (kind == 0) {
+  if kind == 0 {
     result = s.cache[frame * s.width + s.offset[slot]];
-  } else if (kind == 1) {
+  } else if kind == 1 {
     result = s.value[slot];
     s = storage_core.State { ...s, cache: s.cache.with(frame * s.width + s.offset[slot], result) };
     s = storage_core.State { ...s, dirty: s.dirty.with(frame, 1) };
-  } else if (kind == 2) {
+  } else if kind == 2 {
     s = flush(s, frame, page);
   } else {
     s = storage_core.State { ...s, mapped: s.mapped.with(frame, -1) };
   }
   let touched = s.tick;
-  if (kind == 3) {
+  if kind == 3 {
     touched = 0i64;
   }
   s = storage_core.State { ...s, touched: s.touched.with(frame, touched) };
@@ -129,19 +129,19 @@ fip function complete(own s: storage_core.State, slot: i32): storage_core.State 
 }
 
 pub fip function advance(own s: storage_core.State): storage_core.State {
-  if (s.tick == 9223372036854775807i64) {
+  if s.tick == 9223372036854775807i64 {
     s = storage_core.State { ...s, work: 0, transitions: 0 };
     return storage_core.result(s, 5, -1, 0i64, 0i64);
   }
   s = storage_core.State { ...s, tick: s.tick + 1i64, work: 0, transitions: 0 };
   let i = 0;
-  while (i < s.batch) {
+  while i < s.batch {
     let slot = s.cursor;
     let phase = s.phase[slot];
-    if (phase == 1) {
+    if phase == 1 {
       s = dispatch(s, slot);
       s = storage_core.State { ...s, transitions: s.transitions + 1 };
-    } else if (phase == 2 && s.due[slot] <= s.tick) {
+    } else if phase == 2 && s.due[slot] <= s.tick {
       s = complete(s, slot);
       s = storage_core.State { ...s, transitions: s.transitions + 1 };
     }
@@ -152,13 +152,13 @@ pub fip function advance(own s: storage_core.State): storage_core.State {
 }
 
 pub fip function collect(own s: storage_core.State, slot: i32, ticket: i64): storage_core.State {
-  if (slot < 0 || slot >= s.capacity) {
+  if slot < 0 || slot >= s.capacity {
     return storage_core.result(s, 1, -1, 0i64, 0i64);
   }
-  if (s.phase[slot] == 0 || s.ticket[slot] != ticket) {
+  if s.phase[slot] == 0 || s.ticket[slot] != ticket {
     return storage_core.result(s, 3, slot, ticket, 0i64);
   }
-  if (s.phase[slot] != 3) {
+  if s.phase[slot] != 3 {
     return storage_core.result(s, 4, slot, ticket, 0i64);
   }
   let status = s.completion_status[slot];

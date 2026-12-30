@@ -28,27 +28,27 @@ function measure(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
 
 function main(): i32 {
   let a = args();
-  if (a.len() < 3) {
+  if a.len() < 3 {
     return 1;
   }
   let Ok(bytes) = read_file_bytes(a[2]) else {
     eprint("cannot read corpus");
     return 2;
   };
-  let c = match (corpus.load(bytes)) { Ok(value) => value, Err(error) => { eprint("invalid corpus: " + error.message()); return 3; } };
+  let c = match corpus.load(bytes) { Ok(value) => value, Err(error) => { eprint("invalid corpus: " + error.message()); return 3; } };
   let Ok(initial) = frame.create(c.format, frame.default_limits()) else {
     eprint("cannot allocate frame");
     return 3;
   };
   let pixels = initial.pixels;
-  if (a[1] == "verify" && a.len() == 3) {
+  if a[1] == "verify" && a.len() == 3 {
     return corpus.verify(c, pixels);
   }
-  if (a[1] == "measure" && a.len() == 4) {
+  if a[1] == "measure" && a.len() == 4 {
     let Ok(frames) = a[3].parse[i32]() else {
       return 1;
     };
-    if (frames <= 0 || frames > 1000000) {
+    if frames <= 0 || frames > 1000000 {
       return 1;
     }
     return measure(c, pixels, frames);

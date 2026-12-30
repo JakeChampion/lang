@@ -7,7 +7,7 @@ import "../ssasmallarraymachine" as release;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("small heap controls failed: " + group);
     exit(180);
   }
@@ -22,7 +22,7 @@ function action(kind: i32, address: i64, generation: i32): heap.Action {
 }
 
 function block(address: i64, header: i64, live: bool): heap.Block {
-  return heap.Block { address: address, header: header, rc: if (live) { 1 } else { 0 }, generation: 1, live: live };
+  return heap.Block { address: address, header: header, rc: if live { 1 } else { 0 }, generation: 1, live: live };
 }
 
 function bounds(c: i32): () {

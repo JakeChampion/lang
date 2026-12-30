@@ -128,7 +128,7 @@ pub struct Pixels { width: i32, height: i32, channels: i32, bytes: u8[] }
 pub enum DecodeError { NotJpeg, Unsupported(string), Truncated, Corrupt(string) }
 
 pub function (e: DecodeError) message(): string {
-  match (e) {
+  match e {
     NotJpeg => {
       return "jpeg: not a JPEG file";
     },
@@ -185,7 +185,7 @@ const LONG_BITS: i32 = 5;
 // block has the distance 64.
 function step_of(len: i32, rs: i32): i32 {
   let n = rs & 15;
-  let distance = if (n > 0 || rs == 240) { (rs >> 4) + 1 } else { 64 };
+  let distance = if n > 0 || rs == 240 { (rs >> 4) + 1 } else { 64 };
   return rs << 20 | n << 16 | distance << 8 | len + n;
 }
 
@@ -207,16 +207,16 @@ function huffman(counts: i32[], symbols: i32[]): Huffman {
   let k = 0;
   for len in 1..17 {
     for j in 0..counts[len - 1] {
-      let step = step_of(len, if (k < symbols.len()) { symbols[k] } else { 0 });
+      let step = step_of(len, if k < symbols.len() { symbols[k] } else { 0 });
       let word = code << 16 - len;
       let slot = word >> LONG_BITS;
-      if (slot < 1 << STEP_BITS) {
-        if (len <= STEP_BITS) {
+      if slot < 1 << STEP_BITS {
+        if len <= STEP_BITS {
           for i in slot..slot + (1 << STEP_BITS - len) {
             steps = steps.with(i, step);
           }
         } else {
-          if (steps[slot] >= 0) {
+          if steps[slot] >= 0 {
             steps = steps.with(slot, -steps.len());
             for i in 0..1 << LONG_BITS {
               steps = steps.append(none);
@@ -285,7 +285,7 @@ function (d: Decoder) out_height(): i32 {
 
 // The bytes of each pixel, which are four in an `opaque` decoder.
 function (d: Decoder) channels(): i32 {
-  return if (d.opaque) { 4 } else { d.comps.len() };
+  return if d.opaque { 4 } else { d.comps.len() };
 }
 
 // The buffer for the pixels of the image, before the decoder writes them.
@@ -311,13 +311,13 @@ function fill(b: [u8], own s: Bits): Bits {
   let pos = s.pos;
   let buf = s.buf;
   let cnt = s.cnt;
-  while (cnt <= 48) {
+  while cnt <= 48 {
     let byte = 0;
-    if (pos < b.len()) {
+    if pos < b.len() {
       byte = b[pos] as i32;
-      if (byte != 255) {
+      if byte != 255 {
         pos += 1;
-      } else if (pos + 1 >= b.len() || b[pos + 1] == 0u8) {
+      } else if pos + 1 >= b.len() || b[pos + 1] == 0u8 {
         pos += 2;
       } else {
         byte = 0;
@@ -332,7 +332,7 @@ function fill(b: [u8], own s: Bits): Bits {
 // `s` with at least SYMBOL_BITS bits.
 @inline
 function ready(b: [u8], own s: Bits): Bits {
-  if (s.cnt >= SYMBOL_BITS) {
+  if s.cnt >= SYMBOL_BITS {
     return s;
   }
   return fill(b, s);
@@ -359,10 +359,10 @@ function bits(b: [u8], own s: Bits, n: i32): (Bits, i32) {
 
 // The value of `n` bits `v` that the data codes by its first bit.
 function extend(v: i32, n: i32): i32 {
-  if (n == 0) {
+  if n == 0 {
     return 0;
   }
-  if (v < 1 << n - 1) {
+  if v < 1 << n - 1 {
     return v - (1 << n) + 1;
   }
   return v;
@@ -371,13 +371,13 @@ function extend(v: i32, n: i32): i32 {
 // Reads the next symbol. The bits that stay in `s` hold its value.
 @inline
 function decode(b: [u8], own s: Bits, t: Huffman): (Bits, i32) {
-  if (!t.ok) {
+  if !t.ok {
     return (s, 0);
   }
   let st = ready(b, s);
   let word = peek(st, 16);
   let step = t.steps[word >> LONG_BITS];
-  if (step < 0) {
+  if step < 0 {
     step = t.steps[(word & (1 << LONG_BITS) - 1) - step];
   }
   return (skip(st, (step & 255) - (step >> 16 & 15)), step >> 20);
@@ -416,7 +416,7 @@ pub function decode_pixels(data: [u8], max_pixels: i64): Result[Pixels, DecodeEr
 // `shrink` is 1, 2, 4 or 8. A different number gives the next one of these
 // that is smaller, or 1.
 pub function decode_smaller(data: [u8], max_pixels: i64, shrink: i32): Result[Pixels, DecodeError] {
-  let size = if (shrink >= 8) { 1 } else if (shrink >= 4) { 2 } else if (shrink >= 2) { 4 } else { 8 };
+  let size = if shrink >= 8 { 1 } else if shrink >= 4 { 2 } else if shrink >= 2 { 4 } else { 8 };
   return decode_file(data, max_pixels, size, false);
 }
 
@@ -424,17 +424,17 @@ pub function decode_smaller(data: [u8], max_pixels: i64, shrink: i32): Result[Pi
 // for data with no frame that the decoder accepts. The function does not
 // read the scans.
 pub function size_of(data: [u8]): Option[(i32, i32)] {
-  if (!starts_jpeg(data)) {
+  if !starts_jpeg(data) {
     return None;
   }
   let at = next_marker(data, 2);
-  while (at >= 0) {
+  while at >= 0 {
     let end = at + 2 + u16_at(data, at + 2);
     let marker = data[at + 1] as i32;
-    if (end > data.len() || marker == 218 || other_frame(marker)) {
+    if end > data.len() || marker == 218 || other_frame(marker) {
       return None;
     }
-    if (huffman_frame(marker)) {
+    if huffman_frame(marker) {
       return frame_size(data, at + 4, end);
     }
     at = next_marker(data, end);
@@ -444,11 +444,11 @@ pub function size_of(data: [u8]): Option[(i32, i32)] {
 
 // The width and the height in the frame segment from `seg` to `end`.
 function frame_size(b: [u8], seg: i32, end: i32): Option[(i32, i32)] {
-  if (end - seg < 6 || b[seg] != 8u8) {
+  if end - seg < 6 || b[seg] != 8u8 {
     return None;
   }
   let (height, width, n) = (u16_at(b, seg + 1), u16_at(b, seg + 3), b[seg + 5] as i32);
-  if (width == 0 || height == 0 || n != 1 && n != 3 && n != 4) {
+  if width == 0 || height == 0 || n != 1 && n != 3 && n != 4 {
     return None;
   }
   return Some((width, height));
@@ -458,7 +458,7 @@ function frame_size(b: [u8], seg: i32, end: i32): Option[(i32, i32)] {
 // `opaque`, it has four bytes for each pixel.
 function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: bool): Result[Pixels, DecodeError] {
   let b = copy(data);
-  if (!starts_jpeg(b)) {
+  if !starts_jpeg(b) {
     return Err(NotJpeg);
   }
   let d = Decoder { data: b, width: 0, height: 0, progressive: false, comps: [], quant: [[], [], [], []], dc_tables: [no_table(), no_table(), no_table(), no_table()], ac_tables: [no_table(), no_table(), no_table(), no_table()], restart: 0, hmax: 1, vmax: 1, mcux: 0, mcuy: 0, frame: false, max_pixels: max_pixels, size: size, adobe: -1, opaque: opaque };
@@ -466,40 +466,40 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: bool): Resu
   let planes: u8[] = [];
   let scanned = false;
   let at = next_marker(d.data, 2);
-  while (at >= 0) {
+  while at >= 0 {
     let marker = d.data[at + 1] as i32;
     let seg = at + 4;
     let end = at + 2 + u16_at(d.data, at + 2);
-    if (end > d.data.len()) {
+    if end > d.data.len() {
       return Err(Truncated);
     }
-    if (end < seg) {
+    if end < seg {
       return Err(Corrupt("a segment shorter than its length field"));
     }
-    if (marker == 218) {
-      if (!d.frame) {
+    if marker == 218 {
+      if !d.frame {
         return Err(Corrupt("a scan before the frame"));
       }
       if let Some(e) = scan_header_fault(d.data, seg, end) {
         return Err(e);
       }
-      if (!scanned) {
+      if !scanned {
         // A sequential scan with all the components has the whole image. No
         // scan after it has a component that is new.
         let direct = !d.progressive && d.data[seg] as i32 == d.comps.len();
-        let rows = if (direct) { 1 } else { d.mcuy };
+        let rows = if direct { 1 } else { d.mcuy };
         d = laid_out(d, rows);
         planes = empty_planes(d);
-        if (direct) {
+        if direct {
           let (_, pixels, _) = sequential_scan(d, seg, planes, d.no_pixels(), d.channels(), true);
           return Ok(d.pixels(pixels));
         }
-        if (d.progressive) {
+        if d.progressive {
           coef = __alloc_i32(total_blocks(d) * 64);
         }
         scanned = true;
       }
-      if (d.progressive) {
+      if d.progressive {
         let (next, after) = scan(d, seg, coef);
         coef = next;
         at = next_marker(d.data, after);
@@ -510,7 +510,7 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: bool): Resu
       }
       continue;
     }
-    match (segment(d, marker, seg, end)) {
+    match segment(d, marker, seg, end) {
       Ok(next) => {
         d = next;
       },
@@ -520,13 +520,13 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: bool): Resu
     }
     at = next_marker(d.data, end);
   }
-  if (!d.frame) {
+  if !d.frame {
     return Err(Corrupt("no frame"));
   }
-  if (!scanned) {
+  if !scanned {
     return Err(Corrupt("no scan"));
   }
-  if (d.progressive) {
+  if d.progressive {
     planes = transformed(d, coef, planes);
   }
   let pixels = put_rows(d.no_pixels(), d, planes, d.channels(), 0, d.out_height());
@@ -551,13 +551,13 @@ function standalone(marker: i32): bool {
 // end of the image.
 function next_marker(b: [u8], at: i32): i32 {
   let p = at;
-  while (p + 4 <= b.len()) {
+  while p + 4 <= b.len() {
     let marker = b[p + 1] as i32;
-    if (b[p] != 255u8 || marker == 255) {
+    if b[p] != 255u8 || marker == 255 {
       p += 1;
-    } else if (marker == 217) {
+    } else if marker == 217 {
       return -1;
-    } else if (standalone(marker)) {
+    } else if standalone(marker) {
       p += 2;
     } else {
       return p;
@@ -567,31 +567,31 @@ function next_marker(b: [u8], at: i32): i32 {
 }
 
 function exif16(data: [u8], at: i32, little: bool): i32 {
-  return if (little) { data[at] as i32 + data[at + 1] as i32 * 256 } else { data[at] as i32 * 256 + data[at + 1] as i32 };
+  return if little { data[at] as i32 + data[at + 1] as i32 * 256 } else { data[at] as i32 * 256 + data[at + 1] as i32 };
 }
 
 function exif32(data: [u8], at: i32, little: bool): i32 {
-  return if (little) { exif16(data, at, true) + exif16(data, at + 2, true) * 65536 } else { exif16(data, at, false) * 65536 + exif16(data, at + 2, false) };
+  return if little { exif16(data, at, true) + exif16(data, at + 2, true) * 65536 } else { exif16(data, at, false) * 65536 + exif16(data, at + 2, false) };
 }
 
 // The orientation in the TIFF data of an EXIF segment, or 1. The data is
 // the bytes of `data` from `from` to `to`.
 function tiff_orientation(data: [u8], from: i32, to: i32): i32 {
-  if (to - from < 14) {
+  if to - from < 14 {
     return 1;
   }
   let little = data[from] == 73u8;
   let dir = exif32(data, from + 4, little);
-  if (dir < 8 || dir > to - from - 2) {
+  if dir < 8 || dir > to - from - 2 {
     return 1;
   }
   let count = exif16(data, from + dir, little);
   for i in 0..count {
     let at = from + dir + 2 + i * 12;
-    if (at + 12 > to) {
+    if at + 12 > to {
       return 1;
     }
-    if (exif16(data, at, little) == 0x0112) {
+    if exif16(data, at, little) == 0x0112 {
       return exif16(data, at + 8, little);
     }
   }
@@ -600,12 +600,12 @@ function tiff_orientation(data: [u8], from: i32, to: i32): i32 {
 
 // True when the segment at the index `at` of `data` is an EXIF segment.
 function is_exif(data: [u8], at: i32): bool {
-  if (data[at + 1] != 225u8 || at + 10 > data.len()) {
+  if data[at + 1] != 225u8 || at + 10 > data.len() {
     return false;
   }
   let name = [69u8, 120u8, 105u8, 102u8];
   for i in 0..4 {
-    if (data[at + 4 + i] != name[i]) {
+    if data[at + 4 + i] != name[i] {
       return false;
     }
   }
@@ -616,14 +616,14 @@ function is_exif(data: [u8], at: i32): bool {
 // file that has none gives 1, which is an upright picture.
 pub function orientation(data: [u8]): i32 {
   let at = 2;
-  while (at + 4 <= data.len() && data[at] == 255u8) {
+  while at + 4 <= data.len() && data[at] == 255u8 {
     let end = at + 2 + exif16(data, at + 2, false);
-    if (data[at + 1] == 218u8 || end < at + 4) {
+    if data[at + 1] == 218u8 || end < at + 4 {
       return 1;
     }
-    if (is_exif(data, at)) {
-      let value = tiff_orientation(data, at + 10, if (end < data.len()) { end } else { data.len() });
-      return if (value >= 1 && value <= 8) { value } else { 1 };
+    if is_exif(data, at) {
+      let value = tiff_orientation(data, at + 10, if end < data.len() { end } else { data.len() });
+      return if value >= 1 && value <= 8 { value } else { 1 };
     }
     at = end;
   }
@@ -643,26 +643,26 @@ function other_frame(marker: i32): bool {
 
 // The decoder after the segment of `marker` from `seg` to `end`.
 function segment(own d: Decoder, marker: i32, seg: i32, end: i32): Result[Decoder, DecodeError] {
-  if (marker == 219) {
+  if marker == 219 {
     return quant_tables(d, seg, end);
   }
-  if (marker == 196) {
+  if marker == 196 {
     return Ok(huffman_tables(d, seg, end));
   }
-  if (marker == 221) {
-    if (end - seg < 2) {
+  if marker == 221 {
+    if end - seg < 2 {
       return Err(Truncated);
     }
     let restart = u16_at(d.data, seg);
     return Ok(Decoder { ...d, restart: restart });
   }
-  if (huffman_frame(marker)) {
+  if huffman_frame(marker) {
     return frame(d, seg, end, marker == 194);
   }
-  if (other_frame(marker)) {
+  if other_frame(marker) {
     return Err(Unsupported("lossless or arithmetic coding"));
   }
-  if (marker == 238) {
+  if marker == 238 {
     let transform = adobe_transform(d.data, seg, end, d.adobe);
     return Ok(Decoder { ...d, adobe: transform });
   }
@@ -674,11 +674,11 @@ function segment(own d: Decoder, marker: i32, seg: i32, end: i32): Result[Decode
 // has the text `Adobe`, six bytes, and then the transform.
 function adobe_transform(b: [u8], seg: i32, end: i32, otherwise: i32): i32 {
   let name = [65u8, 100u8, 111u8, 98u8, 101u8];
-  if (end - seg < 12) {
+  if end - seg < 12 {
     return otherwise;
   }
   for i in 0..name.len() {
-    if (b[seg + i] != name[i]) {
+    if b[seg + i] != name[i] {
       return otherwise;
     }
   }
@@ -705,12 +705,12 @@ function quant_tables(own d: Decoder, seg: i32, end: i32): Result[Decoder, Decod
   let p = seg;
   let tables = d.quant;
   let zz = zigzag();
-  while (p < end) {
+  while p < end {
     let pq = d.data[p] as i32 >> 4;
     let tq = d.data[p] as i32 & 3;
     p += 1;
-    let width = if (pq == 0) { 1 } else { 2 };
-    if (p + 64 * width > end) {
+    let width = if pq == 0 { 1 } else { 2 };
+    if p + 64 * width > end {
       return Err(Truncated);
     }
     let t: i32[] = [];
@@ -719,7 +719,7 @@ function quant_tables(own d: Decoder, seg: i32, end: i32): Result[Decoder, Decod
     }
     for k in 0..64 {
       let v = 0;
-      if (pq == 0) {
+      if pq == 0 {
         v = d.data[p] as i32;
         p += 1;
       } else {
@@ -737,7 +737,7 @@ function huffman_tables(own d: Decoder, seg: i32, end: i32): Decoder {
   let p = seg;
   let dcs = d.dc_tables;
   let acs = d.ac_tables;
-  while (p + 17 <= end) {
+  while p + 17 <= end {
     let class = d.data[p] as i32 >> 4;
     let id = d.data[p] as i32 & 3;
     let counts: i32[] = [];
@@ -750,12 +750,12 @@ function huffman_tables(own d: Decoder, seg: i32, end: i32): Decoder {
     p += 17;
     let symbols: i32[] = [];
     for i in 0..total {
-      if (p + i < end) {
+      if p + i < end {
         symbols = symbols.append(d.data[p + i] as i32);
       }
     }
     p += total;
-    if (class == 0) {
+    if class == 0 {
       dcs = dcs.with(id, huffman(counts, symbols));
     } else {
       acs = acs.with(id, huffman(counts, symbols));
@@ -766,19 +766,19 @@ function huffman_tables(own d: Decoder, seg: i32, end: i32): Decoder {
 
 function frame(own d: Decoder, seg: i32, end: i32, progressive: bool): Result[Decoder, DecodeError] {
   let b = d.data;
-  if (d.frame) {
+  if d.frame {
     return Err(Corrupt("a second frame"));
   }
-  if (end - seg < 6 || end - seg < 6 + 3 * (b[seg + 5] as i32)) {
+  if end - seg < 6 || end - seg < 6 + 3 * (b[seg + 5] as i32) {
     return Err(Truncated);
   }
-  if (b[seg] != 8u8) {
+  if b[seg] != 8u8 {
     return Err(Unsupported("a precision other than 8 bits"));
   }
   let height = u16_at(b, seg + 1);
   let width = u16_at(b, seg + 3);
   let n = b[seg + 5] as i32;
-  if (width <= 0 || height <= 0 || n != 1 && n != 3 && n != 4) {
+  if width <= 0 || height <= 0 || n != 1 && n != 3 && n != 4 {
     return Err(Unsupported("this size or count of components"));
   }
   let (hmax, vmax) = max_sampling(b, seg, n);
@@ -787,7 +787,7 @@ function frame(own d: Decoder, seg: i32, end: i32, progressive: bool): Result[De
   let Some(comps) = components(b, seg, n, mcux, mcuy, d.size, hmax, vmax) else {
     return Err(Corrupt("a sampling factor of 0"));
   };
-  if (width as i64 * (height as i64) > min_i64(d.max_pixels, MAX_PIXELS) || samples_of(comps) + ROW_SLACK as i64 > 2147483647i64) {
+  if width as i64 * (height as i64) > min_i64(d.max_pixels, MAX_PIXELS) || samples_of(comps) + ROW_SLACK as i64 > 2147483647i64 {
     return Err(Unsupported("an image of more pixels than the limit"));
   }
   return Ok(Decoder { ...d, width: width, height: height, progressive: progressive, comps: comps, hmax: hmax, vmax: vmax, mcux: mcux, mcuy: mcuy, frame: true });
@@ -804,7 +804,7 @@ function samples_of(comps: [Component]): i64 {
 }
 
 function min_i64(a: i64, b: i64): i64 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
@@ -816,10 +816,10 @@ function max_sampling(b: [u8], seg: i32, n: i32): (i32, i32) {
   let vmax = 1;
   for i in 0..n {
     let f = b[seg + 7 + 3 * i] as i32;
-    if (f >> 4 > hmax) {
+    if f >> 4 > hmax {
       hmax = f >> 4;
     }
-    if ((f & 15) > vmax) {
+    if (f & 15) > vmax {
       vmax = f & 15;
     }
   }
@@ -838,11 +838,11 @@ function components(b: [u8], seg: i32, n: i32, mcux: i32, mcuy: i32, size: i32, 
     let c = seg + 6 + 3 * i;
     let h = b[c + 1] as i32 >> 4;
     let v = b[c + 1] as i32 & 15;
-    if (h < 1 || v < 1) {
+    if h < 1 || v < 1 {
       return None;
     }
     let side = size;
-    while (side < 8 && hmax * size % (2 * h * side) == 0 && vmax * size % (2 * v * side) == 0) {
+    while side < 8 && hmax * size % (2 * h * side) == 0 && vmax * size % (2 * v * side) == 0 {
       side *= 2;
     }
     let stride = mcux * h * side + ROW_SLACK;
@@ -875,7 +875,7 @@ function scan(d: Decoder, seg: i32, own coef: i32[]): (i32[], i32) {
   let eob = 0;
   let (units, ubw) = scan_units(d, sc);
   for u in 0..units {
-    if (d.restart > 0 && u > 0 && u % d.restart == 0) {
+    if d.restart > 0 && u > 0 && u % d.restart == 0 {
       st = restart(b, st);
       dc = zeros(n);
       eob = 0;
@@ -883,7 +883,7 @@ function scan(d: Decoder, seg: i32, own coef: i32[]): (i32[], i32) {
     for k in 0..n {
       let comp = d.comps[sc.comps[k]];
       let (bx, by, nx, ny) = (u % ubw, u / ubw, 1, 1);
-      if (n > 1) {
+      if n > 1 {
         bx = u % d.mcux * comp.h;
         by = u / d.mcux * comp.v;
         nx = comp.h;
@@ -952,12 +952,12 @@ function value_of(buf: u64, cnt: i32, step: i32): i32 {
 
 @inline
 function refill(b: [u8], own s: Reader): Reader {
-  if (s.cnt >= SYMBOL_BITS) {
+  if s.cnt >= SYMBOL_BITS {
     return s;
   }
-  if (s.pos + 4 <= b.len()) {
+  if s.pos + 4 <= b.len() {
     let word = word_at(b, s.pos);
-    if (!has_marker(word)) {
+    if !has_marker(word) {
       return Reader { ...s, pos: s.pos + 4, buf: s.buf << 32u64 | word as u64, cnt: s.cnt + 32 };
     }
   }
@@ -968,7 +968,7 @@ function refill(b: [u8], own s: Reader): Reader {
 @inline
 function next_step(s: Reader, steps: i32[]): i32 {
   let step = steps[(s.buf >> (s.cnt - STEP_BITS) as u64) as i32 & (1 << STEP_BITS) - 1];
-  if (step < 0) {
+  if step < 0 {
     return steps[((s.buf >> (s.cnt - 16) as u64) as i32 & (1 << LONG_BITS) - 1) - step];
   }
   return step;
@@ -983,7 +983,7 @@ struct Coder { dc: i32[], ac: i32[], places: i32[] }
 // only its first coefficient, or with `only_first`.
 @noinline
 function read_block(b: u8[], own r: Reader, own work: u8[], c: Coder, only_first: bool): (Reader, u8[]) {
-  if (work.len() < WORK) {
+  if work.len() < WORK {
     return (r, work);
   }
   let s = refill(b, r);
@@ -991,15 +991,15 @@ function read_block(b: u8[], own r: Reader, own work: u8[], c: Coder, only_first
   s = refill(b, Reader { ...s, cnt: s.cnt - (first & 255), dc: s.dc + value_of(s.buf, s.cnt, first) });
   let steps = c.ac;
   let step = next_step(s, steps);
-  if ((step >> 8 & 255) == 64) {
+  if (step >> 8 & 255) == 64 {
     return (Reader { ...s, cnt: s.cnt - (step & 255), seen: 0 }, work);
   }
   let k = 0;
-  if (only_first) {
-    while (true) {
+  if only_first {
+    while true {
       s = Reader { ...s, cnt: s.cnt - (step & 255) };
       k += step >> 8 & 255;
-      if (k >= 63) {
+      if k >= 63 {
         return (Reader { ...s, seen: 0 }, work);
       }
       s = refill(b, s);
@@ -1009,7 +1009,7 @@ function read_block(b: u8[], own r: Reader, own work: u8[], c: Coder, only_first
   let places = c.places;
   work = put_i32(work, 0, s.dc * (places[0] >> 9));
   let seen = 0;
-  while (true) {
+  while true {
     let value = value_of(s.buf, s.cnt, step);
     s = Reader { ...s, cnt: s.cnt - (step & 255) };
     k += step >> 8 & 255;
@@ -1020,7 +1020,7 @@ function read_block(b: u8[], own r: Reader, own work: u8[], c: Coder, only_first
     let at = place & 511;
     let v = value * (place >> 9);
     work = work.with(at, v as u8).with(at + 1, (v >> 8) as u8).with(at + 2, (v >> 16) as u8).with(at + 3, (v >> 24) as u8);
-    if (k >= 63) {
+    if k >= 63 {
       break;
     }
     s = refill(b, s);
@@ -1039,7 +1039,7 @@ function places(d: Decoder, c: Component): i32[] {
   let zz = zigzag();
   let out = __filled(128, 256);
   for i in 0..64 {
-    out = out.with(i, (if (q.len() == 64) { q[zz[i]] } else { 1 }) << 9 | 4 * zz[i]);
+    out = out.with(i, (if q.len() == 64 { q[zz[i]] } else { 1 }) << 9 | 4 * zz[i]);
   }
   return out;
 }
@@ -1065,9 +1065,9 @@ function sequential_scan(d: Decoder, seg: i32, own planes: u8[], own image: u8[]
   let column = 0;
   let row = 0;
   let y = 0;
-  let height = if (n > 1) { d.vmax * d.size } else { d.size };
+  let height = if n > 1 { d.vmax * d.size } else { d.size };
   for u in 0..units {
-    if (d.restart > 0 && left == 0) {
+    if d.restart > 0 && left == 0 {
       let Bits { pos, buf, cnt } = restart(b, Bits { pos: r.pos, buf: r.buf, cnt: r.cnt });
       r = Reader { pos: pos, buf: buf, cnt: cnt, dc: 0, seen: 0 };
       dc = zeros(n);
@@ -1076,7 +1076,7 @@ function sequential_scan(d: Decoder, seg: i32, own planes: u8[], own image: u8[]
     left -= 1;
     for k in 0..n {
       let c = d.comps[sc.comps[k]];
-      let (nx, ny) = if (n > 1) { (c.h, c.v) } else { (1, 1) };
+      let (nx, ny) = if n > 1 { (c.h, c.v) } else { (1, 1) };
       r = Reader { ...r, dc: dc[k] };
       for by in 0..ny {
         let to = c.at + ((row * ny + by) * c.stride + column * nx) * c.size;
@@ -1091,9 +1091,9 @@ function sequential_scan(d: Decoder, seg: i32, own planes: u8[], own image: u8[]
       dc = dc.with(k, r.dc);
     }
     column += 1;
-    if (column == ubw) {
+    if column == ubw {
       column = 0;
-      if (direct) {
+      if direct {
         image = put_rows(image, d, planes, channels, y, height);
         y += height;
       } else {
@@ -1108,22 +1108,22 @@ function sequential_scan(d: Decoder, seg: i32, own planes: u8[], own image: u8[]
 // header longer than its segment, a table selector past the four tables of
 // each class, or a spectral selection outside the 64 coefficients.
 function scan_header_fault(b: [u8], seg: i32, end: i32): Option[DecodeError] {
-  if (end - seg < 1) {
+  if end - seg < 1 {
     return Some(Truncated);
   }
   let n = b[seg] as i32;
-  if (end - seg < 1 + 2 * n + 3) {
+  if end - seg < 1 + 2 * n + 3 {
     return Some(Truncated);
   }
   for i in 0..n {
     let tables = b[seg + 2 + 2 * i] as i32;
-    if (tables >> 4 > 3 || (tables & 15) > 3) {
+    if tables >> 4 > 3 || (tables & 15) > 3 {
       return Some(Corrupt("a Huffman table selector past 3"));
     }
   }
   let ss = b[seg + 1 + 2 * n] as i32;
   let se = b[seg + 2 + 2 * n] as i32;
-  if (ss > 63 || se > 63 || ss > se) {
+  if ss > 63 || se > 63 || ss > se {
     return Some(Corrupt("a spectral selection outside 0 to 63"));
   }
   return None;
@@ -1141,7 +1141,7 @@ function scan_header(d: Decoder, seg: i32): (Scan, i32) {
     let id = b[seg + 1 + 2 * i] as i32;
     let tables = b[seg + 2 + 2 * i] as i32;
     for k in 0..d.comps.len() {
-      if (d.comps[k].id == id) {
+      if d.comps[k].id == id {
         ids = ids.append(k);
         tds = tds.append(tables >> 4);
         tas = tas.append(tables & 15);
@@ -1157,7 +1157,7 @@ function scan_header(d: Decoder, seg: i32): (Scan, i32) {
 // scan of more has interleaved MCUs, each with the h by v blocks of each
 // component.
 function scan_units(d: Decoder, sc: Scan): (i32, i32) {
-  if (sc.comps.len() != 1) {
+  if sc.comps.len() != 1 {
     return (d.mcux * d.mcuy, d.mcux);
   }
   let comp = d.comps[sc.comps[0]];
@@ -1170,7 +1170,7 @@ function scan_units(d: Decoder, sc: Scan): (i32, i32) {
 // the end of the data of a scan.
 function data_end(b: [u8], at: i32): i32 {
   let q = at;
-  while (q + 1 < b.len() && !(b[q] == 255u8 && b[q + 1] != 0u8 && !(b[q + 1] >= 208u8 && b[q + 1] <= 215u8))) {
+  while q + 1 < b.len() && !(b[q] == 255u8 && b[q + 1] != 0u8 && !(b[q + 1] >= 208u8 && b[q + 1] <= 215u8)) {
     q += 1;
   }
   return q;
@@ -1179,7 +1179,7 @@ function data_end(b: [u8], at: i32): i32 {
 // The bits after the next restart marker.
 function restart(b: [u8], s: Bits): Bits {
   let q = s.pos;
-  while (q + 1 < b.len() && !(b[q] == 255u8 && b[q + 1] >= 208u8 && b[q + 1] <= 215u8)) {
+  while q + 1 < b.len() && !(b[q] == 255u8 && b[q + 1] >= 208u8 && b[q + 1] <= 215u8) {
     q += 1;
   }
   return Bits { pos: q + 2, buf: 0u64, cnt: 0 };
@@ -1190,7 +1190,7 @@ function restart(b: [u8], s: Bits): Bits {
 // prediction and the end-of-band run.
 function block(d: Decoder, sc: Scan, k: i32, base: i32, own coef: i32[], own s: Bits, pred: i32, eob: i32, zz: i32[]): (i32[], Bits, i32, i32) {
   let b = d.data;
-  if (base < 0 || base + 64 > coef.len()) {
+  if base < 0 || base + 64 > coef.len() {
     return (coef, s, pred, eob);
   }
   let st = s;
@@ -1198,8 +1198,8 @@ function block(d: Decoder, sc: Scan, k: i32, base: i32, own coef: i32[], own s: 
   let dc = pred;
   let dct = d.dc_tables[sc.td[k]];
   let act = d.ac_tables[sc.ta[k]];
-  if (sc.ss == 0) {
-    if (sc.ah == 0) {
+  if sc.ss == 0 {
+    if sc.ah == 0 {
       let (s1, t) = decode(b, st, dct);
       let (s2, v) = bits(b, s1, t);
       st = s2;
@@ -1208,20 +1208,20 @@ function block(d: Decoder, sc: Scan, k: i32, base: i32, own coef: i32[], own s: 
     } else {
       let (s1, bit) = bits(b, st, 1);
       st = s1;
-      if (bit != 0) {
+      if bit != 0 {
         let old = c[base];
         c = c.with(base, old | 1 << sc.al);
       }
     }
-    if (sc.se == 0) {
+    if sc.se == 0 {
       return (c, st, dc, eob);
     }
   }
   let ss = sc.ss;
-  if (ss == 0) {
+  if ss == 0 {
     ss = 1;
   }
-  if (sc.ah == 0) {
+  if sc.ah == 0 {
     let (s4, band) = ac_first(b, st, act, c, base, ss, sc.se, sc.al, eob, zz);
     return (band.coef, s4, dc, band.eobrun);
   }
@@ -1233,22 +1233,22 @@ struct Band { coef: i32[], eobrun: i32 }
 
 // The first bits of the AC coefficients from ss to se, at bit `al`.
 function ac_first(b: [u8], own s: Bits, t: Huffman, own coef: i32[], base: i32, ss: i32, se: i32, al: i32, eobrun: i32, zz: i32[]): (Bits, Band) {
-  if (eobrun > 0) {
+  if eobrun > 0 {
     return (s, Band { coef: coef, eobrun: eobrun - 1 });
   }
   let st = s;
   let c = coef;
   let k = ss;
   let run = 0;
-  while (k <= se) {
+  while k <= se {
     let (s1, rs) = decode(b, st, t);
     st = s1;
     let r = rs >> 4;
     let n = rs & 15;
-    if (n == 0) {
-      if (r < 15) {
+    if n == 0 {
+      if r < 15 {
         run = (1 << r) - 1;
-        if (r > 0) {
+        if r > 0 {
           let (s2, extra) = bits(b, st, r);
           st = s2;
           run += extra;
@@ -1261,7 +1261,7 @@ function ac_first(b: [u8], own s: Bits, t: Huffman, own coef: i32[], base: i32, 
     k += r;
     let (s3, v) = bits(b, st, n);
     st = s3;
-    if (k <= 63) {
+    if k <= 63 {
       c = c.with(base + zz[k], extend(v, n) << al);
     }
     k += 1;
@@ -1273,8 +1273,8 @@ function ac_first(b: [u8], own s: Bits, t: Huffman, own coef: i32[], base: i32, 
 function refine(b: [u8], own s: Bits, own coef: i32[], at: i32, al: i32): (Bits, i32[]) {
   let (s1, bit) = bits(b, s, 1);
   let v = coef[at];
-  if (bit != 0 && (v & 1 << al) == 0) {
-    if (v >= 0) {
+  if bit != 0 && (v & 1 << al) == 0 {
+    if v >= 0 {
       return (s1, coef.with(at, v + (1 << al)));
     }
     return (s1, coef.with(at, v - (1 << al)));
@@ -1289,18 +1289,18 @@ function ac_refine(b: [u8], own s: Bits, t: Huffman, own coef: i32[], base: i32,
   let c = coef;
   let k = ss;
   let run = eobrun;
-  if (run == 0) {
-    while (k <= se) {
+  if run == 0 {
+    while k <= se {
       let (s1, rs) = decode(b, st, t);
       st = s1;
       let r = rs >> 4;
       let n = rs & 15;
       let value = 0;
-      if (n != 0) {
+      if n != 0 {
         let (s2, bit) = bits(b, st, 1);
         st = s2;
         value = 2 * bit - 1 << al;
-      } else if (r != 15) {
+      } else if r != 15 {
         let (s3, extra) = bits(b, st, r);
         st = s3;
         run = (1 << r) + extra;
@@ -1310,13 +1310,13 @@ function ac_refine(b: [u8], own s: Bits, t: Huffman, own coef: i32[], base: i32,
       st = s4;
       c = c4;
       k = at;
-      if (value != 0 && k <= se) {
+      if value != 0 && k <= se {
         c = c.with(base + zz[k], value);
       }
       k += 1;
     }
   }
-  if (run > 0) {
+  if run > 0 {
     let (s5, c5, at) = advance(b, st, c, base, k, se, 64, al, zz);
     return (s5, Band { coef: c5, eobrun: run - 1 });
   }
@@ -1331,13 +1331,13 @@ function advance(b: [u8], own s: Bits, own coef: i32[], base: i32, k0: i32, se: 
   let c = coef;
   let k = k0;
   let r = r0;
-  while (k <= se) {
+  while k <= se {
     let at = base + zz[k];
-    if (c[at] != 0) {
+    if c[at] != 0 {
       let (s1, nc) = refine(b, st, c, at, al);
       st = s1;
       c = nc;
-    } else if (r == 0) {
+    } else if r == 0 {
       return (st, c, k);
     } else {
       r -= 1;
@@ -1377,7 +1377,7 @@ function empty_planes(d: Decoder): u8[] {
   }
   let out = __alloc_u8(n + ROW_SLACK);
   let at = 0;
-  while (at < n) {
+  while at < n {
     out = __u8x16_with(out, at, __u8x16_splat(128u8));
     at += 16;
   }
@@ -1478,7 +1478,7 @@ function low_pass(own work: u8[], from: i32, to: i32, bias: i32, shift: i32): u8
 function four_rows(own work: u8[], from: i32, low: bool, own out: u8[], at: i32, w: i32): (u8[], u8[]) {
   work = turn(work, from, 0);
   // The bias rounds the result, and moves the samples from -128 up to 0.
-  if (low) {
+  if low {
     work = low_pass(work, 0, 0, 33685504, 18);
   } else {
     work = pass(turn(work, from + 16, 128), 0, 0, 33685504, 18);
@@ -1508,18 +1508,18 @@ function four_rows(own work: u8[], from: i32, low: bool, own out: u8[], at: i32,
 // the blocks of a row go from left to right. `seen` has the places of the
 // coefficients.
 function whole(own work: u8[], own out: u8[], at: i32, w: i32, seen: i32): (u8[], u8[]) {
-  if (work.len() < WORK) {
+  if work.len() < WORK {
     return (work, out);
   }
   let low = (seen & HIGH_COLUMNS) == 0;
-  if ((seen & HIGH_ROWS) == 0) {
+  if (seen & HIGH_ROWS) == 0 {
     work = low_pass(work, 0, SCRATCH, 1024, 11);
-    if (!low) {
+    if !low {
       work = low_pass(work, 16, SCRATCH + 16, 1024, 11);
     }
   } else {
     work = pass(work, 0, SCRATCH, 1024, 11);
-    if (!low) {
+    if !low {
       work = pass(work, 16, SCRATCH + 16, 1024, 11);
     }
   }
@@ -1528,10 +1528,10 @@ function whole(own work: u8[], own out: u8[], at: i32, w: i32, seen: i32): (u8[]
 }
 
 function clamp255(v: i32): u8 {
-  if (v < 0) {
+  if v < 0 {
     return 0u8;
   }
-  if (v > 255) {
+  if v > 255 {
     return 255u8;
   }
   return v as u8;
@@ -1563,7 +1563,7 @@ function half_pass(own work: u8[], from: i32, to: i32, bias: i32, shift: i32): u
 
 // The 4 by 4 samples of the block in `work`.
 function half(own work: u8[], own out: u8[], at: i32, w: i32): (u8[], u8[]) {
-  if (work.len() < WORK) {
+  if work.len() < WORK {
     return (work, out);
   }
   work = half_pass(work, 0, SCRATCH, 2048, 12);
@@ -1601,7 +1601,7 @@ function quarter_pass(own work: u8[], from: i32): u8[] {
 
 // The 2 by 2 samples of the block in `work`.
 function quarter(own work: u8[], own out: u8[], at: i32, w: i32): (u8[], u8[]) {
-  if (work.len() < WORK) {
+  if work.len() < WORK {
     return (work, out);
   }
   work = quarter_pass(work, 0);
@@ -1619,7 +1619,7 @@ function quarter(own work: u8[], own out: u8[], at: i32, w: i32): (u8[], u8[]) {
 // The samples of a block with only its first coefficient.
 function flat(own out: u8[], at: i32, c: Component, first: i32): u8[] {
   let sample = clamp255((first + 4 >> 3) + 128);
-  if (c.size == 8) {
+  if c.size == 8 {
     let row = __u8x16_splat(sample);
     for y in 0..8 {
       out = __u8x16_with(out, at + y * c.stride, row);
@@ -1637,7 +1637,7 @@ function flat(own out: u8[], at: i32, c: Component, first: i32): u8[] {
 // `work` with a block of zeros.
 @inline
 function cleared(own work: u8[]): u8[] {
-  if (work.len() < WORK) {
+  if work.len() < WORK {
     return work;
   }
   let zero = __i32x4_splat(0);
@@ -1651,10 +1651,10 @@ function cleared(own work: u8[]): u8[] {
 // block to zero again. `seen` has the places of the coefficients. It is zero
 // when the block has only its first coefficient, `first`, and `work` is zero.
 function transform(own work: u8[], own out: u8[], at: i32, c: Component, first: i32, seen: i32): (u8[], u8[]) {
-  if (seen == 0) {
+  if seen == 0 {
     return (work, flat(out, at, c, first));
   }
-  let (scratch, samples) = if (c.size == 8) { whole(work, out, at, c.stride, seen) } else if (c.size == 4) { half(work, out, at, c.stride) } else { quarter(work, out, at, c.stride) };
+  let (scratch, samples) = if c.size == 8 { whole(work, out, at, c.stride, seen) } else if c.size == 4 { half(work, out, at, c.stride) } else { quarter(work, out, at, c.stride) };
   return (cleared(scratch), samples);
 }
 
@@ -1663,20 +1663,20 @@ function transformed(d: Decoder, coef: [i32], own planes: u8[]): u8[] {
   let work = __alloc_u8(WORK);
   for c in d.comps {
     let q = d.quant[c.tq];
-    if (q.len() < 64) {
+    if q.len() < 64 {
       q = __filled(64, 1);
     }
     for i in 0..c.bw * c.bh {
       let base = c.off + 64 * i;
       let seen = 0;
-      if (c.size > 1) {
+      if c.size > 1 {
         for k in 1..64 {
-          if (coef[base + k] != 0) {
+          if coef[base + k] != 0 {
             seen |= 4 * k;
           }
         }
       }
-      if (seen != 0) {
+      if seen != 0 {
         for k in 0..64 {
           work = put_i32(work, 4 * k, coef[base + k] * q[k]);
         }
@@ -1694,8 +1694,8 @@ function transformed(d: Decoder, coef: [i32], own planes: u8[]): u8[] {
 // samples after the row.
 function spread(own line: u8[], samples: [u8], row: i32, num: i32, den: i32, width: i32): u8[] {
   let x = 0;
-  if (num * 2 == den) {
-    while (x < width) {
+  if num * 2 == den {
+    while x < width {
       let s = __u8x16_load_view(samples, row + x / 2);
       line = __u8x16_with(line, x, __u8x16_swizzle(s, __u8x16_of(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)));
       line = __u8x16_with(line, x + 16, __u8x16_swizzle(s, __u8x16_of(8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15)));
@@ -1703,8 +1703,8 @@ function spread(own line: u8[], samples: [u8], row: i32, num: i32, den: i32, wid
     }
     return line;
   }
-  if (num == den) {
-    while (x < width) {
+  if num == den {
+    while x < width {
       line = __u8x16_with(line, x, __u8x16_load_view(samples, row + x));
       x += 16;
     }
@@ -1745,7 +1745,7 @@ function put_pixels(own out: u8[], to: i32, channels: i32, y: [u8], ly: i32, cb:
     __u8x16_swizzle(rg, __u8x16_of(4, 12, 128, 128, 5, 13, 128, 128, 6, 14, 128, 128, 7, 15, 128, 128)),
     __u8x16_swizzle(ba, __u8x16_of(128, 128, 4, 12, 128, 128, 5, 13, 128, 128, 6, 14, 128, 128, 7, 15)),
   );
-  if (channels == 4) {
+  if channels == 4 {
     return __u8x16_with(__u8x16_with(out, to, first), to + 16, second);
   }
   let opaque = __u8x16_of(0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 128, 128, 128, 128);
@@ -1755,13 +1755,13 @@ function put_pixels(own out: u8[], to: i32, channels: i32, y: [u8], ly: i32, cb:
 // Writes a row of `width` pixels of `channels` bytes to `out` from `to`.
 function color_row(own out: u8[], to: i32, width: i32, channels: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
   let x = 0;
-  while (x + 8 <= width && to + channels * x + 32 <= out.len()) {
+  while x + 8 <= width && to + channels * x + 32 <= out.len() {
     out = put_pixels(out, to + channels * x, channels, y, ly + x, cb, lcb + x, cr, lcr + x);
     x += 8;
   }
-  while (x < width) {
+  while x < width {
     let last = put_pixels(__alloc_u8(32), 0, channels, y, ly + x, cb, lcb + x, cr, lcr + x);
-    let n = channels * (if (width - x < 8) { width - x } else { 8 });
+    let n = channels * (if width - x < 8 { width - x } else { 8 });
     for i in 0..n {
       out = out.with(to + channels * x + i, last[i]);
     }
@@ -1774,14 +1774,14 @@ function color_row(own out: u8[], to: i32, width: i32, channels: i32, y: [u8], l
 // bytes for each pixel.
 function gray_row(own out: u8[], to: i32, width: i32, channels: i32, samples: [u8], row: i32): u8[] {
   let x = 0;
-  if (channels == 1) {
+  if channels == 1 {
     for i in 0..width {
       out = out.with(to + i, samples[row + i]);
     }
     return out;
   }
   let alpha = __u8x16_of(0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255);
-  while (x + 16 <= width) {
+  while x + 16 <= width {
     let s = __u8x16_load_view(samples, row + x);
     let at = to + 4 * x;
     out = __u8x16_with(out, at, __u8x16_or(alpha, __u8x16_swizzle(s, __u8x16_of(0, 0, 0, 128, 1, 1, 1, 128, 2, 2, 2, 128, 3, 3, 3, 128))));
@@ -1822,7 +1822,7 @@ function plain_rows(own out: u8[], d: Decoder, planes: [u8], channels: i32, firs
     for x in 0..width {
       let at = to + channels * x;
       out = out.with(at, red[x]).with(at + 1, green[x]).with(at + 2, blue[x]);
-      if (channels == 4) {
+      if channels == 4 {
         out = out.with(at + 3, 255u8);
       }
     }
@@ -1844,7 +1844,7 @@ function ink_row(own out: u8[], to: i32, width: i32, opaque: bool, inks: [u8], k
   for x in 0..width {
     let at = to + 4 * x;
     let k = key[x];
-    if (opaque) {
+    if opaque {
       let light = k as i32;
       out = out.with(at, scaled(inks[3 * x] as i32, light)).with(at + 1, scaled(inks[3 * x + 1] as i32, light));
       out = out.with(at + 2, scaled(inks[3 * x + 2] as i32, light)).with(at + 3, 255u8);
@@ -1867,7 +1867,7 @@ function ink_rows(own out: u8[], d: Decoder, planes: [u8], first: i32, rows: i32
     l1 = full_row(l1, d, planes, d.comps[1], y);
     l2 = full_row(l2, d, planes, d.comps[2], y);
     key = full_row(key, d, planes, d.comps[3], y);
-    if (d.adobe == 2) {
+    if d.adobe == 2 {
       inks = color_row(inks, 0, width, 3, l0, 0, l1, 0, l2, 0);
       for i in 0..3 * width {
         inks = inks.with(i, 255u8 - inks[i]);
@@ -1886,17 +1886,17 @@ function ink_rows(own out: u8[], d: Decoder, planes: [u8], first: i32, rows: i32
 // them is the first row of `planes`. The image can end before the last one.
 function put_rows(own out: u8[], d: Decoder, planes: [u8], channels: i32, first: i32, count: i32): u8[] {
   let width = d.out_width();
-  let rows = if (count < d.out_height() - first) { count } else { d.out_height() - first };
-  if (d.comps.len() == 1) {
+  let rows = if count < d.out_height() - first { count } else { d.out_height() - first };
+  if d.comps.len() == 1 {
     for y in 0..rows {
       out = gray_row(out, (first + y) * width * channels, width, channels, planes, row_of(d, d.comps[0], y));
     }
     return out;
   }
-  if (d.comps.len() == 4) {
+  if d.comps.len() == 4 {
     return ink_rows(out, d, planes, first, rows);
   }
-  if (d.adobe == 0) {
+  if d.adobe == 0 {
     return plain_rows(out, d, planes, channels, first, rows);
   }
   let (c0, c1, c2) = (d.comps[0], d.comps[1], d.comps[2]);
@@ -1911,13 +1911,13 @@ function put_rows(own out: u8[], d: Decoder, planes: [u8], channels: i32, first:
     let row0 = row_of(d, c0, y);
     let row1 = row_of(d, c1, y);
     let row2 = row_of(d, c2, y);
-    if (luma && chroma) {
+    if luma && chroma {
       out = color_row(out, to, width, channels, planes, row0, planes, row1, planes, row2);
       continue;
     }
     line1 = spread(line1, planes, row1, c1.h * c1.size, full, width);
     line2 = spread(line2, planes, row2, c2.h * c2.size, full, width);
-    if (luma) {
+    if luma {
       out = color_row(out, to, width, channels, planes, row0, line1, 0, line2, 0);
     } else {
       line0 = spread(line0, planes, row0, c0.h * c0.size, full, width);
@@ -1955,7 +1955,7 @@ pub function options(): Options {
 pub enum EncodeError { InvalidDimensions, InvalidBufferLength }
 
 pub function (e: EncodeError) message(): string {
-  match (e) {
+  match e {
     InvalidDimensions => {
       return "jpeg: the width and the height must be from 1 to 65535";
     },
@@ -1993,21 +1993,21 @@ pub function encode_rgba8(width: i32, height: i32, pixels: [u8], opts: Options):
 }
 
 function encode(width: i32, height: i32, pixels: [u8], opts: Options, bpp: i32): Result[u8[], EncodeError] {
-  if (width <= 0 || height <= 0 || width > 65535 || height > 65535) {
+  if width <= 0 || height <= 0 || width > 65535 || height > 65535 {
     return Err(InvalidDimensions);
   }
-  if (pixels.len() as i64 != width as i64 * (height as i64) * (bpp as i64)) {
+  if pixels.len() as i64 != width as i64 * (height as i64) * (bpp as i64) {
     return Err(InvalidBufferLength);
   }
   let quality = clamp_quality(opts.quality);
-  let half = match (opts.subsampling) {
+  let half = match opts.subsampling {
     S444 => false,
     S420 => true,
   };
   let lq = scaled_table(luma_table(), quality);
   let cq = scaled_table(chroma_table(), quality);
   let src = Source { pixels: pixels, width: width, height: height, bpp: bpp };
-  let mcu = if (half) { 16 } else { 8 };
+  let mcu = if half { 16 } else { 8 };
   let mcux = (width + mcu - 1) / mcu;
   let mcuy = (height + mcu - 1) / mcu;
   let (tokens, counts) = tokenize(planes(src, mcux, mcuy, half), mcux, mcuy, half, multipliers(lq), multipliers(cq));
@@ -2021,10 +2021,10 @@ function encode(width: i32, height: i32, pixels: [u8], opts: Options, bpp: i32):
 }
 
 function clamp_quality(q: i32): i32 {
-  if (q < 1) {
+  if q < 1 {
     return 1;
   }
-  if (q > 100) {
+  if q > 100 {
     return 100;
   }
   return q;
@@ -2055,13 +2055,13 @@ function chroma_table(): i32[] {
 // The table `base` for `quality`, with the scale of the Independent JPEG
 // Group: 5000 / quality below 50, and 200 - 2 * quality from 50.
 function scaled_table(base: [i32], quality: i32): i32[] {
-  let scale = if (quality < 50) { 5000 / quality } else { 200 - quality * 2 };
+  let scale = if quality < 50 { 5000 / quality } else { 200 - quality * 2 };
   let out: i32[] = [];
   for v in base {
     let q = (v * scale + 50) / 100;
-    if (q < 1) {
+    if q < 1 {
       q = 1;
-    } else if (q > 255) {
+    } else if q > 255 {
       q = 255;
     }
     out = out.append(q);
@@ -2089,7 +2089,7 @@ function multipliers(q: [i32]): f32[] {
 }
 
 function at_most(v: i32, most: i32): i32 {
-  if (v > most) {
+  if v > most {
     return most;
   }
   return v;
@@ -2116,12 +2116,12 @@ function selectors(bpp: i32): u8[] {
   for channel in 0..3 {
     for load in 0..2 {
       for i in 0..16 {
-        let pixel = if (i < 4) { 2 * i } else { 2 * i - 7 };
+        let pixel = if i < 4 { 2 * i } else { 2 * i - 7 };
         let at = pixel * bpp + channel;
         let from = load * second_load(bpp);
         // The first load gives the bytes that both loads have.
         let mine = i < 8 && at >= from && at < from + 16 && (load == 0 || at >= 16);
-        out = out.append(if (mine) { (at - from) as u8 } else { 128u8 });
+        out = out.append(if mine { (at - from) as u8 } else { 128u8 });
       }
     }
   }
@@ -2261,8 +2261,8 @@ function edge(own out: u8[], at: i32, s: Source, y: i32, from: i32, to: i32): u8
 // the image repeats the last row.
 function planes(s: Source, mcux: i32, mcuy: i32, half: bool): Planes {
   let cw = mcux * 8;
-  let w = if (half) { cw * 2 } else { cw };
-  let h = if (half) { mcuy * 16 } else { mcuy * 8 };
+  let w = if half { cw * 2 } else { cw };
+  let h = if half { mcuy * 16 } else { mcuy * 8 };
   let ys = w + PAD;
   let cs = cw + PAD;
   let p = Planes { y: __alloc_u8(ys * h), cb: __alloc_u8(cs * mcuy * 8), cr: __alloc_u8(cs * mcuy * 8), y_stride: ys, c_stride: cs };
@@ -2275,10 +2275,10 @@ function planes(s: Source, mcux: i32, mcuy: i32, half: bool): Planes {
   let side = rest * 8 * s.bpp;
   let tail = __alloc_u8(side * 2);
   let y = 0;
-  while (y < h) {
+  while y < h {
     let y0 = at_most(y, last);
     tail = edge(tail, 0, s, y0, whole * 8, w);
-    if (half) {
+    if half {
       let y1 = at_most(y + 1, last);
       tail = edge(tail, side, s, y1, whole * 8, w);
       let cto = y / 2 * cs;
@@ -2328,8 +2328,8 @@ function tokenize(p: Planes, mcux: i32, mcuy: i32, half: bool, lq: [f32], cq: [f
   let py = 0;
   let pb = 0;
   let pr = 0;
-  let blocks = if (half) { 4 } else { 1 };
-  let unit = if (half) { 16 } else { 8 };
+  let blocks = if half { 4 } else { 1 };
+  let unit = if half { 16 } else { 8 };
   for my in 0..mcuy {
     for mx in 0..mcux {
       let at = my * unit * p.y_stride + mx * unit;
@@ -2509,14 +2509,14 @@ function coefficient(work: [u8], k: i32): i32 {
 // The count of bits of the magnitude of `v`.
 @inline
 function magnitude(v: i32): i32 {
-  let a = if (v < 0) { -v } else { v };
+  let a = if v < 0 { -v } else { v };
   return 32 - __clz32(a as u32);
 }
 
 // Adds the token of `symbol` in `table` with the value `v` of `size` bits.
 @inline
 function add_token(own t: Tokens, table: i32, symbol: i32, v: i32, size: i32): Tokens {
-  let bits = if (v < 0) { v + (1 << size) - 1 } else { v };
+  let bits = if v < 0 { v + (1 << size) - 1 } else { v };
   let at = table * SYMBOLS + symbol;
   return Tokens { list: t.list.append(table << 28 | symbol << 16 | bits & 65535), counts: t.counts.with(at, t.counts[at] + 1) };
 }
@@ -2531,17 +2531,17 @@ function encode_block(own t: Tokens, work: [u8], mask: u64, zz: [i32], places: [
   // The mask of the AC coefficients in the zigzag order.
   let natural = mask >> 1 << 1;
   let order = 0u64;
-  while (natural != 0u64) {
+  while natural != 0u64 {
     order |= 1u64 << places[__ctz64(natural)] as u64;
     natural &= natural - 1u64;
   }
   let before = 0;
-  while (order != 0u64) {
+  while order != 0u64 {
     let i = __ctz64(order);
     order &= order - 1u64;
     let run = i - before - 1;
     before = i;
-    while (run > 15) {
+    while run > 15 {
       t = add_token(t, ac_table, 240, 0, 0);
       run -= 16;
     }
@@ -2549,7 +2549,7 @@ function encode_block(own t: Tokens, work: [u8], mask: u64, zz: [i32], places: [
     let s = magnitude(v);
     t = add_token(t, ac_table, run << 4 | s, v, s);
   }
-  if (before < 63) {
+  if before < 63 {
     t = add_token(t, ac_table, 0, 0, 0);
   }
   return t;
@@ -2581,21 +2581,21 @@ function optimal_table(counts: [i32], t: i32): Table {
     size = size.append(0);
     others = others.append(-1);
   }
-  while (true) {
+  while true {
     let c1 = least(freq, -1);
     let c2 = least(freq, c1);
-    if (c2 < 0) {
+    if c2 < 0 {
       break;
     }
     freq = freq.with(c1, freq[c1] + freq[c2]).with(c2, 0);
     size = size.with(c1, size[c1] + 1);
-    while (others[c1] >= 0) {
+    while others[c1] >= 0 {
       c1 = others[c1];
       size = size.with(c1, size[c1] + 1);
     }
     others = others.with(c1, c2);
     size = size.with(c2, size[c2] + 1);
-    while (others[c2] >= 0) {
+    while others[c2] >= 0 {
       c2 = others[c2];
       size = size.with(c2, size[c2] + 1);
     }
@@ -2605,15 +2605,15 @@ function optimal_table(counts: [i32], t: i32): Table {
     bits = bits.append(0);
   }
   for i in 0..SYMBOLS {
-    if (size[i] > 0) {
+    if size[i] > 0 {
       bits = bits.with(size[i], bits[size[i]] + 1);
     }
   }
   let i = 32;
-  while (i > 16) {
-    while (bits[i] > 0) {
+  while i > 16 {
+    while bits[i] > 0 {
       let j = i - 2;
-      while (bits[j] == 0) {
+      while bits[j] == 0 {
         j -= 1;
       }
       bits = bits.with(i, bits[i] - 2);
@@ -2625,14 +2625,14 @@ function optimal_table(counts: [i32], t: i32): Table {
   }
   // The longest code goes to the free code point, which no symbol uses.
   let longest = 16;
-  while (bits[longest] == 0) {
+  while bits[longest] == 0 {
     longest -= 1;
   }
   bits = bits.with(longest, bits[longest] - 1);
   let values: i32[] = [];
   for len in 1..33 {
     for v in 0..SYMBOLS - 1 {
-      if (size[v] == len) {
+      if size[v] == len {
         values = values.append(v);
       }
     }
@@ -2646,7 +2646,7 @@ function least(freq: [i32], not: i32): i32 {
   let best = -1;
   let v = 2147483647;
   for i in 0..freq.len() {
-    if (freq[i] > 0 && freq[i] <= v && i != not) {
+    if freq[i] > 0 && freq[i] <= v && i != not {
       v = freq[i];
       best = i;
     }
@@ -2707,7 +2707,7 @@ function headers(width: i32, height: i32, half: bool, lq: [i32], cq: [i32], tabl
   }
   out = marker(out, 192, 17).append(8u8);
   out = put_u16(put_u16(out, height), width).append(3u8);
-  let luma = if (half) { 34u8 } else { 17u8 };
+  let luma = if half { 34u8 } else { 17u8 };
   out = out.append(1u8).append(luma).append(0u8);
   out = out.append(2u8).append(17u8).append(1u8);
   out = out.append(3u8).append(17u8).append(1u8);
@@ -2738,8 +2738,8 @@ function scan_bytes(own out: u8[], tokens: [i32], tables: [Table]): u8[] {
   let entries = __alloc_i32(1024);
   for t in 0..4 {
     for symbol in 0..256 {
-      let extra = if (t % 2 == 0) { symbol } else { symbol & 15 };
-      if (tables[t].sizes[symbol] > 0) {
+      let extra = if t % 2 == 0 { symbol } else { symbol & 15 };
+      if tables[t].sizes[symbol] > 0 {
         entries = entries.with(t * 256 + symbol, tables[t].codes[symbol] << 10 | extra << 5 | tables[t].sizes[symbol] + extra);
       }
     }
@@ -2754,21 +2754,21 @@ function scan_bytes(own out: u8[], tokens: [i32], tables: [Table]): u8[] {
     let size = entry & 31;
     acc = acc << size as u64 | (entry >> 10 << extra | tk & (1 << extra) - 1) as u64;
     n += size;
-    if (n >= 32) {
+    if n >= 32 {
       n -= 32;
       let word = (acc >> n as u64) as u32;
-      if ((~word - 16843009u32 & word & 2155905152u32) == 0u32) {
+      if (~word - 16843009u32 & word & 2155905152u32) == 0u32 {
         out = out.append((word >> 24) as u8).append((word >> 16) as u8).append((word >> 8) as u8).append(word as u8);
       } else {
         out = put_stuffed(put_stuffed(put_stuffed(put_stuffed(out, word >> 24), word >> 16), word >> 8), word);
       }
     }
   }
-  while (n >= 8) {
+  while n >= 8 {
     n -= 8;
     out = put_stuffed(out, (acc >> n as u64) as u32);
   }
-  if (n > 0) {
+  if n > 0 {
     out = put_stuffed(out, acc as u32 << (8 - n) as u32 | (1 << 8 - n) as u32 - 1u32);
   }
   return out;
@@ -2777,7 +2777,7 @@ function scan_bytes(own out: u8[], tokens: [i32], tables: [Table]): u8[] {
 // Adds the low byte of `v`, and a 0 after a byte 255.
 function put_stuffed(own out: u8[], v: u32): u8[] {
   out = out.append(v as u8);
-  if (v as u8 == 255u8) {
+  if v as u8 == 255u8 {
     out = out.append(0u8);
   }
   return out;

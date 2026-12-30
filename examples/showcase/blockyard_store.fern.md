@@ -54,7 +54,7 @@ function envelope(payload: string): string {
 
 function payload(record: string): Result[string, string] {
   let fields = record.splitn(" ", 2);
-  if (fields.len() != 2 || fields[0].len() != 64 || fields[0] != hex.encode(crypto.sha256(fields[1].as_bytes()))) {
+  if fields.len() != 2 || fields[0].len() != 64 || fields[0] != hex.encode(crypto.sha256(fields[1].as_bytes())) {
     return Err("World record checksum does not match.");
   }
   return Ok(fields[1]);
@@ -77,9 +77,9 @@ An absent file is a new world. Every other read failure remains an error.
 ```fern
 <<File operations>>=
 function text(path: string): Result[Option[string], string] {
-  match (stat(path)) {
+  match stat(path) {
     Ok(info) => {
-      if (info.size > 33554432) {
+      if info.size > 33554432 {
         return Err("World file exceeds its recovery limit.");
       }
       return read_file(path).map((value: string): Option[string] => Some(value)).map_err((e: IoError): string => e.message());
@@ -138,22 +138,22 @@ Journal records already included in a snapshot are safe to skip after a crash du
 pub function recover(directory: string, name: string): Result[Recovered, string] {
   let blocks: Map[i32, i32] = map_new(64);
   let revision: i64 = 0;
-  if (directory == "") {
+  if directory == "" {
     return Ok(Recovered { blocks: blocks, revision: revision, journal_bytes: 0 });
   }
   create_dir_all(directory).map_err((e: IoError): string => e.message())?;
   let base = f"{directory}/{name}";
   if let Some(source) = text(base + ".snapshot")? {
-    if (!source.ends_with("\n")) {
+    if !source.ends_with("\n") {
       return Err("World snapshot is incomplete.");
     }
     let body = payload(source.take(source.len() - 1))?;
     let snapshot = json.decode[Snapshot](body).map_err((error: json.JsonError): string => error.message())?;
-    if (snapshot.version != 1 || snapshot.revision < 0 || snapshot.blocks.len() > model.MAX_EDITS) {
+    if snapshot.version != 1 || snapshot.revision < 0 || snapshot.blocks.len() > model.MAX_EDITS {
       return Err("World snapshot has an invalid version or size.");
     }
     for entry in snapshot.blocks {
-      if (!valid(entry.at, entry.material) || blocks.contains(entry.at)) {
+      if !valid(entry.at, entry.material) || blocks.contains(entry.at) {
         return Err("World snapshot has an invalid or duplicate block.");
       }
       blocks = blocks.insert(entry.at, entry.material);
@@ -164,33 +164,33 @@ pub function recover(directory: string, name: string): Result[Recovered, string]
   if let Some(source) = text(base + ".journal")? {
     let offset = 0;
     for line in source.split("\n") {
-      if (offset + line.len() >= source.len()) {
+      if offset + line.len() >= source.len() {
         break;
       }
-      if (line == "") {
+      if line == "" {
         return Err("World journal contains an empty record.");
       }
       let body = payload(line)?;
       let batch = json.decode[Batch](body).map_err((error: json.JsonError): string => error.message())?;
-      if (batch.version != 1 || batch.changes.len() < 1 || batch.changes.len() > 512 || batch.revision < 1) {
+      if batch.version != 1 || batch.changes.len() < 1 || batch.changes.len() > 512 || batch.revision < 1 {
         return Err("World journal has an invalid batch.");
       }
-      if (batch.revision > revision) {
-        if (batch.revision != revision + batch.changes.len() as i64) {
+      if batch.revision > revision {
+        if batch.revision != revision + batch.changes.len() as i64 {
           return Err("World journal revision has a gap.");
         }
         for change in batch.changes {
           let at = model.key(change.x, change.y, change.z);
-          if (change.x < 0 || change.x >= 512 || change.z < 0 || change.z >= 512 || !valid(at, change.material)) {
+          if change.x < 0 || change.x >= 512 || change.z < 0 || change.z >= 512 || !valid(at, change.material) {
             return Err("World journal has an invalid block.");
           }
-          if (change.material == voxel.terrain(change.x, change.y, change.z)) {
+          if change.material == voxel.terrain(change.x, change.y, change.z) {
             blocks = blocks.remove(at);
           } else {
             blocks = blocks.insert(at, change.material);
           }
         }
-        if (blocks.len() > model.MAX_EDITS) {
+        if blocks.len() > model.MAX_EDITS {
           return Err("World journal exceeds the block limit.");
         }
         revision = batch.revision;
@@ -198,7 +198,7 @@ pub function recover(directory: string, name: string): Result[Recovered, string]
       offset += line.len() + 1;
     }
     bytes = offset as i64;
-    if (offset != source.len()) {
+    if offset != source.len() {
       trim_journal(base + ".journal", bytes)?;
     }
   }
@@ -215,7 +215,7 @@ Both possible crash orders recover the same confirmed blocks.
 ```fern
 <<Commit>>=
 pub function commit(store: Store, blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] {
-  if (store.directory == "" || changes.len() == 0) {
+  if store.directory == "" || changes.len() == 0 {
     return Ok(());
   }
   let base = f"{store.directory}/{store.name}";
@@ -223,18 +223,18 @@ pub function commit(store: Store, blocks: Map[i32, i32], changes: model.Change[]
   let writer = open_appender(base + ".journal").map_err((e: IoError): string => e.message())?;
   let written = writer.write(record);
   sync_close(writer, written)?;
-  if (store.bytes.get() == 0) {
+  if store.bytes.get() == 0 {
     sync_directory(store.directory)?;
   }
   store.bytes.set(store.bytes.get() + record.len() as i64);
-  if (store.bytes.get() >= 8388608) {
+  if store.bytes.get() >= 8388608 {
     compact(store, blocks, revision)?;
   }
   return Ok(());
 }
 
 pub function compact(store: Store, blocks: Map[i32, i32], revision: i64): Result[(), string] {
-  if (store.directory == "") {
+  if store.directory == "" {
     return Ok(());
   }
   let base = f"{store.directory}/{store.name}";

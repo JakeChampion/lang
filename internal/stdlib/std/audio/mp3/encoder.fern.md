@@ -71,7 +71,7 @@ pub function default_options(): Options {
 
 function bitrate_index(table: [i32], bitrate: i32): i32 {
   for i in 1..15 {
-    if (table[i] == bitrate) {
+    if table[i] == bitrate {
       return i;
     }
   }
@@ -79,25 +79,25 @@ function bitrate_index(table: [i32], bitrate: i32): i32 {
 }
 
 function kbps(lsf: bool, index: i32): i32 {
-  return if (lsf) { LSF_BITRATES[index] } else { BITRATES[index] };
+  return if lsf { LSF_BITRATES[index] } else { BITRATES[index] };
 }
 
 // The bytes of a frame are `unit * kbps / sample_rate`, plus the padding byte.
 function unit(lsf: bool): i32 {
-  return if (lsf) { 72000 } else { 144000 };
+  return if lsf { 72000 } else { 144000 };
 }
 
 function side_size(lsf: bool, channels: i32): i32 {
-  return if (lsf) { if (channels == 1) { 9 } else { 17 } } else { if (channels == 1) { 17 } else { 32 } };
+  return if lsf { if channels == 1 { 9 } else { 17 } } else { if channels == 1 { 17 } else { 32 } };
 }
 
 // The first two header bytes: the sync word, the version, Layer III and no CRC.
 function sync(sample_rate: i32): i32 {
-  return if (sample_rate >= 32000) { 65531 } else if (sample_rate >= 16000) { 65523 } else { 65507 };
+  return if sample_rate >= 32000 { 65531 } else if sample_rate >= 16000 { 65523 } else { 65507 };
 }
 
 function frame_samples(e: Encoder): i32 {
-  return if (e.lsf) { 576 } else { 1152 };
+  return if e.lsf { 576 } else { 1152 };
 }
 
 function f32_zeros(n: i32): f32[] {
@@ -134,7 +134,7 @@ function transform(sample_rate: i32): Transform {
     cs = cs.append((1.0 / r) as f32);
     ca = ca.append((c / r) as f32);
   }
-  let row = if (sample_rate == 11025 || sample_rate == 12000) { 0 } else if (sample_rate == 8000) { 1 } else if (sample_rate == 22050) { 2 } else if (sample_rate == 24000) { 3 } else if (sample_rate == 16000) { 4 } else if (sample_rate == 44100) { 5 } else if (sample_rate == 48000) { 6 } else { 7 };
+  let row = if sample_rate == 11025 || sample_rate == 12000 { 0 } else if sample_rate == 8000 { 1 } else if sample_rate == 22050 { 2 } else if sample_rate == 24000 { 3 } else if sample_rate == 16000 { 4 } else if sample_rate == 44100 { 5 } else if sample_rate == 48000 { 6 } else { 7 };
   let bounds: i32[] = [0];
   for i in 0..22 {
     bounds = bounds.append(bounds[i] + tables.G_SCF_LONG[row * 23 + i]);
@@ -144,12 +144,12 @@ function transform(sample_rate: i32): Transform {
 
 pub function encoder(sample_rate: i32, channels: i32, options: Options): Result[Encoder, pcm.AudioError] {
   let lsf = sample_rate == 8000 || sample_rate == 11025 || sample_rate == 12000 || sample_rate == 16000 || sample_rate == 22050 || sample_rate == 24000;
-  let index = bitrate_index(if (lsf) { LSF_BITRATES } else { BITRATES }, options.bitrate);
-  if (index == 0 || channels < 1 || channels > 2) {
+  let index = bitrate_index(if lsf { LSF_BITRATES } else { BITRATES }, options.bitrate);
+  if index == 0 || channels < 1 || channels > 2 {
     return Err(pcm.Unsupported);
   }
-  let rate_index = if (sample_rate == 44100 || sample_rate == 22050 || sample_rate == 11025) { 0 } else if (sample_rate == 48000 || sample_rate == 24000 || sample_rate == 12000) { 1 } else if (sample_rate == 32000 || sample_rate == 16000 || sample_rate == 8000) { 2 } else { 3 };
-  if (rate_index == 3) {
+  let rate_index = if sample_rate == 44100 || sample_rate == 22050 || sample_rate == 11025 { 0 } else if sample_rate == 48000 || sample_rate == 24000 || sample_rate == 12000 { 1 } else if sample_rate == 32000 || sample_rate == 16000 || sample_rate == 8000 { 2 } else { 3 };
+  if rate_index == 3 {
     return Err(pcm.Unsupported);
   }
   return Ok(Encoder { sample_rate: sample_rate, channels: channels, lsf: lsf, bitrate_index: index, rate_index: rate_index, transform: transform(sample_rate), history: f32_zeros(512 * channels), offset: 0, previous: f32_zeros(576 * channels), pending: [], remainder: 0, consumed: 0i64, coded: 0i64, audio_bytes: 0i64, crc: 0, heads: [], slots: [], main: [] });
@@ -197,7 +197,7 @@ function analyse(t: Transform, own history: f32[], offset: i32, input: [f32], st
         sum += t.matrix[band * 32 + m] * folded[m];
       }
       // The decoder inverts each odd sample of each odd subband after its inverse MDCT.
-      if ((band & 1) == 1 && (slot & 1) == 1) {
+      if (band & 1) == 1 && (slot & 1) == 1 {
         sum = -sum;
       }
       output = output.with(band * 18 + slot, sum);
@@ -237,7 +237,7 @@ function quantize(magnitude: [f32], gain: i32, own ix: i32[]): (i32[], bool) {
   let fits = true;
   for i in 0..576 {
     let q = magnitude[i] * step + 0.4054f32;
-    if (q > codes.MAX_VALUE as f32) {
+    if q > codes.MAX_VALUE as f32 {
       fits = false;
       ix = ix.with(i, codes.MAX_VALUE);
     } else {
@@ -258,11 +258,11 @@ function granule(t: Transform, xr: [f32], budget: i32): Granule {
   let low = 0;
   let high = 255;
   let ix = __alloc_i32(576);
-  while (low < high) {
+  while low < high {
     let middle = (low + high) / 2;
     let (next, fits) = quantize(magnitude, middle, ix);
     ix = next;
-    if (fits && codes.plan(t.codes, ix, t.bounds).bits <= budget) {
+    if fits && codes.plan(t.codes, ix, t.bounds).bits <= budget {
       high = middle;
     } else {
       low = middle + 1;
@@ -275,13 +275,13 @@ function granule(t: Transform, xr: [f32], budget: i32): Granule {
 // A scalefac_compress of zero codes no scalefactor bits. MPEG-2 has no preflag bit.
 function side(own b: codes.Bits, g: Granule, lsf: bool): codes.Bits {
   let p = g.plan;
-  b = b.put(p.bits, 12).put(p.big, 9).put(g.gain, 8).put(0, if (lsf) { 9 } else { 4 }).put(0, 1);
+  b = b.put(p.bits, 12).put(p.big, 9).put(g.gain, 8).put(0, if lsf { 9 } else { 4 }).put(0, 1);
   b = b.put(p.table0, 5).put(p.table1, 5).put(p.table2, 5).put(p.region0, 4).put(p.region1, 3);
-  return b.put(0, if (lsf) { 0 } else { 1 }).put(0, 1).put(p.count1_table, 1);
+  return b.put(0, if lsf { 0 } else { 1 }).put(0, 1).put(p.count1_table, 1);
 }
 
 function cap(budget: i32): i32 {
-  return if (budget > 4095) { 4095 } else { budget };
+  return if budget > 4095 { 4095 } else { budget };
 }
 
 function energy(xr: [f32]): f64 {
@@ -338,7 +338,7 @@ function frame(own e: Encoder, input: [f32], start: i32): Encoder {
   let granules = frame_samples(e) / 576;
   let padding = 0;
   let remainder = e.remainder + numerator % e.sample_rate;
-  if (remainder >= e.sample_rate) {
+  if remainder >= e.sample_rate {
     remainder -= e.sample_rate;
     padding = 1;
   }
@@ -351,8 +351,8 @@ function frame(own e: Encoder, input: [f32], start: i32): Encoder {
     begin += s;
   }
   // main_data_begin has 9 bits in MPEG-1 and 8 bits in MPEG-2. Earlier bytes hold no main data.
-  let reservoir = if (e.lsf) { 255 } else { 511 };
-  while (begin > reservoir) {
+  let reservoir = if e.lsf { 255 } else { 511 };
+  while begin > reservoir {
     main = main.append(0u8);
     begin -= 1;
   }
@@ -373,34 +373,34 @@ function frame(own e: Encoder, input: [f32], start: i32): Encoder {
     offset = offset - 576 & 511;
   }
   let midside = e.channels == 2 && use_midside(spectra);
-  if (midside) {
+  if midside {
     spectra = to_midside(spectra);
   }
   let coded: Granule[] = [];
   let used = 0;
   for gr in 0..granules {
     let budget = (available - used) / (granules - gr);
-    if (e.channels == 1) {
+    if e.channels == 1 {
       let g = granule(e.transform, spectra[gr], cap(budget));
       used += g.plan.bits;
       coded = coded.append(g);
     } else {
       // The channel with less energy goes first. The other channel gets the bits that it does not use.
-      let first = if (energy(spectra[2 * gr + 1]) < energy(spectra[2 * gr])) { 1 } else { 0 };
+      let first = if energy(spectra[2 * gr + 1]) < energy(spectra[2 * gr]) { 1 } else { 0 };
       let a = granule(e.transform, spectra[2 * gr + first], cap(budget / 2));
       let b = granule(e.transform, spectra[2 * gr + 1 - first], cap(budget - a.plan.bits));
       used += a.plan.bits + b.plan.bits;
-      coded = if (first == 0) { coded.append(a).append(b) } else { coded.append(b).append(a) };
+      coded = if first == 0 { coded.append(a).append(b) } else { coded.append(b).append(a) };
     }
   }
   let b = codes.Bits { data: __alloc_u8(4 + side_bytes), pos: 0 };
   b = b.put(sync(e.sample_rate), 16).put(e.bitrate_index, 4).put(e.rate_index, 2).put(padding, 1).put(0, 1);
   // Mode 1 is joint stereo. Mode extension 2 sets mid-side stereo, with no intensity stereo.
-  let mode = if (e.channels == 1) { 3 } else if (midside) { 1 } else { 0 };
-  b = b.put(mode, 2).put(if (midside) { 2 } else { 0 }, 2).put(0, 1).put(1, 1).put(0, 2);
+  let mode = if e.channels == 1 { 3 } else if midside { 1 } else { 0 };
+  b = b.put(mode, 2).put(if midside { 2 } else { 0 }, 2).put(0, 1).put(1, 1).put(0, 2);
   // MPEG-1 has private bits and the scfsi bits of each channel. MPEG-2 has only private bits.
-  let spare = if (e.lsf) { e.channels } else if (e.channels == 1) { 5 } else { 3 };
-  b = b.put(begin, if (e.lsf) { 8 } else { 9 }).put(0, spare).put(0, if (e.lsf) { 0 } else { 4 * e.channels });
+  let spare = if e.lsf { e.channels } else if e.channels == 1 { 5 } else { 3 };
+  b = b.put(begin, if e.lsf { 8 } else { 9 }).put(0, spare).put(0, if e.lsf { 0 } else { 4 * e.channels });
   for g in coded {
     b = side(b, g, e.lsf);
   }
@@ -420,13 +420,13 @@ function emit(own e: Encoder, own output: u8[], limits: pcm.Limits, flush: bool)
   let main = e.main;
   let crc = e.crc;
   let audio_bytes = e.audio_bytes;
-  while (at < e.heads.len() && (flush || main.len() >= e.slots[at])) {
+  while at < e.heads.len() && (flush || main.len() >= e.slots[at]) {
     let slot = e.slots[at];
-    while (main.len() < slot) {
+    while main.len() < slot {
       main = main.append(0u8);
     }
     let head = e.heads[at];
-    if (output.len() as i64 + (head.len() + slot) as i64 > limits.max_input_bytes as i64) {
+    if output.len() as i64 + (head.len() + slot) as i64 > limits.max_input_bytes as i64 {
       return Err(pcm.Limit);
     }
     for byte in head {
@@ -454,11 +454,11 @@ function emit(own e: Encoder, own output: u8[], limits: pcm.Limits, flush: bool)
 }
 
 function valid(samples: [f32], channels: i32): bool {
-  if (samples.len() % channels != 0) {
+  if samples.len() % channels != 0 {
     return false;
   }
   for s in samples {
-    if (!s.is_finite() || s < -1.0f32 || s > 1.0f32) {
+    if !s.is_finite() || s < -1.0f32 || s > 1.0f32 {
       return false;
     }
   }
@@ -467,7 +467,7 @@ function valid(samples: [f32], channels: i32): bool {
 
 // Append each complete frame of `samples` to `output`.
 pub function (own e: Encoder) push(samples: [f32], own output: u8[], limits: pcm.Limits): Result[(Encoder, u8[]), pcm.AudioError] {
-  if (!valid(samples, e.channels)) {
+  if !valid(samples, e.channels) {
     return Err(pcm.Sample);
   }
   let pending = e.pending;
@@ -476,7 +476,7 @@ pub function (own e: Encoder) push(samples: [f32], own output: u8[], limits: pcm
   }
   let span = frame_samples(e) * e.channels;
   let at = 0;
-  while (pending.len() - at >= span) {
+  while pending.len() - at >= span {
     let first = at / e.channels;
     let (next, out) = emit(frame(e, pending, first), output, limits, false)?;
     e = next;
@@ -495,8 +495,8 @@ pub function (own e: Encoder) finish(own output: u8[], limits: pcm.Limits): Resu
   let pending = e.pending;
   let span = frame_samples(e) * e.channels;
   let at = 0;
-  while (e.coded < e.consumed + DELAY as i64) {
-    while (pending.len() - at < span) {
+  while e.coded < e.consumed + DELAY as i64 {
+    while pending.len() - at < span {
       pending = pending.append(0.0f32);
     }
     let first = at / e.channels;
@@ -513,7 +513,7 @@ function crc16(bytes: [u8], own crc: i32): i32 {
   for byte in bytes {
     crc ^= byte as i32;
     for _ in 0..8 {
-      crc = if ((crc & 1) == 1) { crc >> 1 ^ 40961 } else { crc >> 1 };
+      crc = if (crc & 1) == 1 { crc >> 1 ^ 40961 } else { crc >> 1 };
     }
   }
   return crc;
@@ -530,19 +530,19 @@ function put_be(own data: u8[], at: i32, value: i64, count: i32): u8[] {
 // fern-lint: allow cyclomatic-complexity
 pub function (e: Encoder) tag(): Result[u8[], pcm.AudioError] {
   let trailing = e.coded - e.consumed - DELAY as i64;
-  if (e.pending.len() != 0 || e.heads.len() != 0 || trailing < 0i64) {
+  if e.pending.len() != 0 || e.heads.len() != 0 || trailing < 0i64 {
     return Err(pcm.Truncated);
   }
   let side_bytes = side_size(e.lsf, e.channels);
   // The LAME tag ends 52 bytes after the side information. A low bitrate takes a larger Info frame.
   let index = e.bitrate_index;
-  while (unit(e.lsf) * kbps(e.lsf, index) / e.sample_rate < 4 + side_bytes + 52) {
+  while unit(e.lsf) * kbps(e.lsf, index) / e.sample_rate < 4 + side_bytes + 52 {
     index += 1;
   }
   let bytes = unit(e.lsf) * kbps(e.lsf, index) / e.sample_rate;
   let b = codes.Bits { data: __alloc_u8(bytes), pos: 0 };
   b = b.put(sync(e.sample_rate), 16).put(index, 4).put(e.rate_index, 2).put(0, 1).put(0, 1);
-  b = b.put(if (e.channels == 1) { 3 } else { 0 }, 2).put(0, 2).put(0, 1).put(1, 1).put(0, 2);
+  b = b.put(if e.channels == 1 { 3 } else { 0 }, 2).put(0, 2).put(0, 1).put(1, 1).put(0, 2);
   let data = b.data;
   let at = 4 + side_bytes;
   let total = e.audio_bytes + bytes as i64;
@@ -564,11 +564,11 @@ pub function (e: Encoder) tag(): Result[u8[], pcm.AudioError] {
   // Tag revision 0, constant bitrate.
   data = data.with(lame + 9, 1u8);
   let bitrate = kbps(e.lsf, e.bitrate_index);
-  data = data.with(lame + 20, (if (bitrate > 255) { 255 } else { bitrate }) as u8);
+  data = data.with(lame + 20, (if bitrate > 255 { 255 } else { bitrate }) as u8);
   // The decoder adds DECODER_DELAY (529) samples to the delay and to the padding of the tag.
   data = put_be(data, lame + 21, (DELAY - 529) as i64 << 12i64 | trailing + 529i64, 3);
-  let source = if (e.sample_rate <= 32000) { 0 } else if (e.sample_rate == 44100) { 1 } else { 2 };
-  data = data.with(lame + 24, (source << 6 | (if (e.channels == 2) { 1 } else { 0 }) << 2) as u8);
+  let source = if e.sample_rate <= 32000 { 0 } else if e.sample_rate == 44100 { 1 } else { 2 };
+  data = data.with(lame + 24, (source << 6 | (if e.channels == 2 { 1 } else { 0 }) << 2) as u8);
   data = put_be(data, lame + 28, total, 4);
   data = put_be(data, lame + 32, e.crc as i64, 2);
   let check = crc16(data[:lame + 34], 0);
@@ -581,7 +581,7 @@ pub function encode(samples: [f32], sample_rate: i32, channels: i32, options: Op
   let (next, output) = e.push(samples, [], limits)?;
   let (done, frames) = next.finish(output, limits)?;
   let stream = done.tag()?;
-  if (stream.len() as i64 + frames.len() as i64 > limits.max_input_bytes as i64) {
+  if stream.len() as i64 + frames.len() as i64 > limits.max_input_bytes as i64 {
     return Err(pcm.Limit);
   }
   for byte in frames {

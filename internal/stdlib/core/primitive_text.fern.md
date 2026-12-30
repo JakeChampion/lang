@@ -70,7 +70,7 @@ pub(package) function __primitive_u8_to_string(n: u8): string {
 ```fern
 <<3 pub(package) function __primitive_i64_to_string(n: i64): string>>=
 pub(package) function __primitive_i64_to_string(n: i64): string {
-  if (n < 0 as i64) {
+  if n < 0 as i64 {
     return int.__int_to_string_u64(0 as i64 - n, 1);
   }
   return int.__int_to_string_u64(n, 0);

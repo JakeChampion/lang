@@ -31,7 +31,7 @@ function file_of(page: string, resources: string, content: string, extra: string
 
 // As `file_of`, with the keys `catalog` in the catalog.
 function file_with(catalog: string, page: string, resources: string, content: string, extra: string[]): string {
-  let keys = if (catalog == "") { "" } else { catalog + " " };
+  let keys = if catalog == "" { "" } else { catalog + " " };
   let out = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R " + keys + ">>\nendobj\n";
   out += "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
   out += "3 0 obj\n<< /Type /Page /Parent 2 0 R " + page + " /Contents 4 0 R /Resources << " + resources + " >> >>\nendobj\n";
@@ -101,11 +101,11 @@ function test_vectors(): test.TestOutcome {
     let Ok(want) = hex.decode(c.rgb) else {
       return test.fail(c.name + ": the vector has no pixels");
     };
-    if (p.width != c.width || p.height != c.height || want.len() != 3 * p.width * p.height) {
+    if p.width != c.width || p.height != c.height || want.len() != 3 * p.width * p.height {
       return test.fail(c.name + ": the picture is " + p.width.to_string() + " by " + p.height.to_string());
     }
     let (most, sum) = error_of(p, want);
-    if (most > c.slack || sum > want.len()) {
+    if most > c.slack || sum > want.len() {
       return test.fail(c.name + ": a level is " + most.to_string() + " away, and the sum is " + sum.to_string());
     }
   }
@@ -147,12 +147,12 @@ function crop_errors(file: string, scale: f64): i32 {
   let Ok(got) = render.section(d, p, scale, at) else {
     return -1;
   };
-  if (got.width != want.width || got.height != want.height || got.rgba.len() != want.rgba.len()) {
+  if got.width != want.width || got.height != want.height || got.rgba.len() != want.rgba.len() {
     return -1;
   }
   let wrong = 0;
   for k in 0..want.rgba.len() {
-    if (want.rgba[k] != got.rgba[k]) {
+    if want.rgba[k] != got.rgba[k] {
       wrong += 1;
     }
   }
@@ -178,7 +178,7 @@ function whole_errors(file: string, scale: f64): i32 {
   };
   let wrong = 0;
   for k in 0..want.rgba.len() {
-    if (want.rgba[k] != got.rgba[k]) {
+    if want.rgba[k] != got.rgba[k] {
       wrong += 1;
     }
   }
@@ -193,7 +193,7 @@ function test_vector_sections(): test.TestOutcome {
     let file = file_with(c.catalog, c.page, c.resources, c.content, c.extra);
     for scale in [1.0, 2.5] {
       let (part, whole) = (crop_errors(file, scale), whole_errors(file, scale));
-      if (part != 0 || whole != 0) {
+      if part != 0 || whole != 0 {
         return test.fail(c.name + " at the scale " + scale.to_string() + ": " + part.to_string() + " bytes of the section and " + whole.to_string() + " bytes of the whole section are different");
       }
     }
@@ -212,7 +212,7 @@ function section_of(scale: f64, at: render.Section): string {
   let Some(p) = d.page(0) else {
     return "no page";
   };
-  match (render.section(d, p, scale, at)) {
+  match render.section(d, p, scale, at) {
     Err(e) => {
       return e.reason;
     },
@@ -220,7 +220,7 @@ function section_of(scale: f64, at: render.Section): string {
       let out = "";
       for k in 0..got.width * got.height {
         let sum = got.rgba[4 * k] as i32 + got.rgba[4 * k + 1] as i32 + got.rgba[4 * k + 2] as i32;
-        out += if (sum == 0) { "b" } else if (sum == 765) { "w" } else { "?" };
+        out += if sum == 0 { "b" } else if sum == 765 { "w" } else { "?" };
       }
       return out;
     }
@@ -236,11 +236,11 @@ function extent(scale: f64): string {
   let Some(p) = d.page(0) else {
     return "no page";
   };
-  let whole = match (render.extent_of(p, scale)) {
+  let whole = match render.extent_of(p, scale) {
     Some((w, h)) => w.to_string() + " " + h.to_string(),
     None => "none",
   };
-  return whole + (if (render.size_of(p, scale).is_some()) { " and a picture" } else { " and no picture" });
+  return whole + (if render.size_of(p, scale).is_some() { " and a picture" } else { " and no picture" });
 }
 
 function test_sections(): test.TestOutcome {
@@ -289,14 +289,14 @@ function size_of(page: string, scale: f64): string {
   let file = file_of(page, "", "0 g 0 0 4 4 re f", []);
   let told = told_size(file, scale);
   let Some(p) = drawn(file, scale, read.LIMIT) else {
-    return if (told == "none") { "none" } else { "no picture, and a size of " + told };
+    return if told == "none" { "none" } else { "no picture, and a size of " + told };
   };
   let opaque = p.rgba.len() == 4 * p.width * p.height && p.rgba[3] == 255u8 && p.rgba[p.rgba.len() - 1] == 255u8;
   let size = p.width.to_string() + " " + p.height.to_string();
-  if (told != size) {
+  if told != size {
     return size + ", and a size of " + told;
   }
-  return size + (if (opaque) { "" } else { " with pixels that are not opaque" });
+  return size + (if opaque { "" } else { " with pixels that are not opaque" });
 }
 
 function test_sizes(): test.TestOutcome {
@@ -673,7 +673,7 @@ function mesh_of(kind: i32, space: string, parts: i32, bits: string, decode: str
 // A mesh in the space `DeviceGray` with one byte for each number. A
 // coordinate is a count of units, and a level is from 00 to FF.
 function mesh(kind: i32, keys: string, data: string): string {
-  let flag = if (kind == 5) { "" } else { " /BitsPerFlag 8" };
+  let flag = if kind == 5 { "" } else { " /BitsPerFlag 8" };
   return mesh_of(kind, "/DeviceGray", 1, "/BitsPerCoordinate 8 /BitsPerComponent 8" + flag, "0 255", keys, data);
 }
 
@@ -771,8 +771,8 @@ function test_mesh_seam(): test.TestOutcome {
   for y in 72..328 {
     for x in 112..288 {
       let level = p.rgba[4 * (y * p.width + x)];
-      bare += if (level == 255u8) { 1 } else { 0 };
-      inked += if (level < 205u8) { 1 } else { 0 };
+      bare += if level == 255u8 { 1 } else { 0 };
+      inked += if level < 205u8 { 1 } else { 0 };
     }
   }
   return test.assert_eq(p.width.to_string() + " " + bare.to_string() + " " + inked.to_string(), "400 0 45056");
@@ -920,11 +920,11 @@ function one_colour(resources: string, content: string, extra: string[]): string
   let seen: string[] = [];
   for i in 0..p.width * p.height {
     let c = p.rgba[4 * i].to_string() + " " + p.rgba[4 * i + 1].to_string() + " " + p.rgba[4 * i + 2].to_string();
-    if (!seen.contains(c)) {
+    if !seen.contains(c) {
       seen = seen.append(c);
     }
   }
-  return if (seen.len() == 1) { seen[0] } else { seen.len().to_string() + " colours" };
+  return if seen.len() == 1 { seen[0] } else { seen.len().to_string() + " colours" };
 }
 
 const P1: string = "/Pattern << /P1 5 0 R >>";
@@ -1090,7 +1090,7 @@ function turn_error(m: f64[]): (i32, i32) {
       let y = 16.0 - (i / 16) as f64 - ((k / 8) as f64 + 0.5) / 8.0 - m[5];
       let (u, v) = ((m[3] * x - m[2] * y) / det, (m[0] * y - m[1] * x) / det);
       let (a, b) = (u - (u / 8.0).floor() * 8.0, v - (v / 8.0).floor() * 8.0);
-      if (a >= 1.0 && a < 5.0 && b >= 1.0 && b < 5.0) {
+      if a >= 1.0 && a < 5.0 && b >= 1.0 && b < 5.0 {
         inside += 1;
       }
     }
@@ -1159,7 +1159,7 @@ function test_tile_paint_steps(): test.TestOutcome {
   let seen: i32[] = [];
   for i in 0..256 {
     let c = fast.rgba[4 * i] as i32 << 16 | fast.rgba[4 * i + 1] as i32 << 8 | fast.rgba[4 * i + 2] as i32;
-    if (!seen.contains(c)) {
+    if !seen.contains(c) {
       seen = seen.append(c);
     }
   }
@@ -1218,7 +1218,7 @@ function row_of(resources: string, content: string, extra: string[]): string {
   let out = "";
   for x in 0..16 {
     let at = 4 * (15 * p.width + x);
-    out += if (p.rgba[at] == 0u8 && p.rgba[at + 2] == 255u8) { "b" } else { "." };
+    out += if p.rgba[at] == 0u8 && p.rgba[at + 2] == 255u8 { "b" } else { "." };
   }
   return out;
 }
@@ -1372,7 +1372,7 @@ function test_states(): test.TestOutcome {
 function inked(p: render.Picture): i32 {
   let n = 0;
   for b in p.rgba {
-    if (b != 255u8) {
+    if b != 255u8 {
       n += 1;
     }
   }
@@ -1409,7 +1409,7 @@ function test_paint_steps(): test.TestOutcome {
 function wide_forms(): string {
   let extra: string[] = [];
   for n in 5..21 {
-    let next = if (n == 20) { "1 0 0 rg 0 0 16 16 re f" } else { "/X Do /X Do /X Do /X Do" };
+    let next = if n == 20 { "1 0 0 rg 0 0 16 16 re f" } else { "/X Do /X Do /X Do /X Do" };
     extra = extra.append(form("/Resources << /XObject << /X " + (n + 1).to_string() + " 0 R >> >>", next));
   }
   return file_of(BOX, "/XObject << /X 5 0 R >>", "/X Do 0 0 1 rg 0 0 16 16 re f", extra);
@@ -1945,7 +1945,7 @@ function check_page(bytes: u8[]): test.TestOutcome {
   let Some(p) = d.page(0) else {
     return test.pass();
   };
-  if (!((p.crop.right - p.crop.left).abs() <= 64.0 && (p.crop.top - p.crop.bottom).abs() <= 64.0)) {
+  if !((p.crop.right - p.crop.left).abs() <= 64.0 && (p.crop.top - p.crop.bottom).abs() <= 64.0) {
     return test.pass();
   }
   if let Ok(picture) = render.page(d, p, 1.0) {
@@ -2011,7 +2011,7 @@ function main(): i32 {
   let fonts = ["text of a symbol font", "text of a composite font with a map of glyphs", "the text render modes"];
   let seeds: u8[][] = [];
   for c in pdf_render_vectors.cases() {
-    if (c.extra.len() < 3 || fonts.contains(c.name)) {
+    if c.extra.len() < 3 || fonts.contains(c.name) {
       seeds = seeds.append(file_with(c.catalog, c.page, c.resources, c.content, c.extra).bytes());
     }
   }

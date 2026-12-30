@@ -7,14 +7,14 @@ import "../asmcore";
 import "std/string";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     exit(194);
   }
 }
 
 function check(text: string, arch: string, rows: ssaprepare.Emitted[], expected: bool): () {
   let p = unit.check_selected_collection(text, arch, rows);
-  if (p.ok != expected) {
+  if p.ok != expected {
     print(p.function_name + ": " + p.message);
     print(text);
     exit(195);
@@ -57,7 +57,7 @@ function collection(out: ssaprepare.Output): () {
   check(both, arch, [a, b, renamed(b, "missing")], false);
   check(parts[0] + a.assembly + a.assembly + parts[1], arch, [a, b], false);
   let label = ".Lssa_" + a.label_name + "_" + a.body.formed.f.entry.to_string();
-  let branch = if (arch == "arm64") { "b " } else { "jmp " };
+  let branch = if arch == "arm64" { "b " } else { "jmp " };
   let entry = "__fn_" + b.label_name + ":\n";
   let cross = change(b.assembly, entry, entry + "    " + branch + label + "\n");
   check(parts[0] + a.assembly + cross + parts[1], arch, [a, b], false);
@@ -95,7 +95,7 @@ pub function dotted_output(out: ssaprepare.Output, aligned: bool): () {
   require(caller.check_body(row.assembly, arch, f).ok == !aligned);
   let k = "__fn_Token__first.k:\n";
   require(arch != "arm64" || row.assembly.contains(k));
-  if (!aligned && row.assembly.contains(k)) {
+  if !aligned && row.assembly.contains(k) {
     let past = change(change(row.assembly, k, ""), "__fn_Token__first.r:\n", "__fn_Token__first.r:\n" + k);
     require(!caller.check_body(past, arch, f).ok);
   }
@@ -119,7 +119,7 @@ function many_rows(out: ssaprepare.Output): () {
   let forward_text = "";
   let reverse_text = "";
   let i = 0;
-  while (i < 65) {
+  while i < 65 {
     let next = renamed(row, "selected" + i.to_string());
     rows = rows.append(next);
     forward_text += next.assembly;
@@ -127,7 +127,7 @@ function many_rows(out: ssaprepare.Output): () {
     i += 1;
   }
   i = rows.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reverse = reverse.append(rows[i]);
   }
@@ -160,7 +160,7 @@ pub function run(out: ssaprepare.Output): () {
   check(out.text, arch, [], false);
   check(out.text, arch, [row, row], false);
   check(out.text, "wasi", [row], false);
-  check(out.text, if (arch == "arm64") { "x86-64" } else { "arm64" }, [row], false);
+  check(out.text, if arch == "arm64" { "x86-64" } else { "arm64" }, [row], false);
   for text in ["", ".set hidden, 0\n", change(row.assembly, "    ret\n", "")] {
     let stale = ssaprepare.Emitted { ...row, assembly: text };
     require(!caller.check_selected([stale], row.label_name, arch).ok);
@@ -170,11 +170,11 @@ pub function run(out: ssaprepare.Output): () {
   require(parts.len() == 2);
   check(parts[0] + parts[1], arch, [row], false);
   check(change(out.text, "    ret\n", ""), arch, [row], false);
-  let floor = if (arch == "arm64") { "    cmp x0, #16, lsl #12\n" } else { "    cmpq $0x10000, %rax\n" };
+  let floor = if arch == "arm64" { "    cmp x0, #16, lsl #12\n" } else { "    cmpq $0x10000, %rax\n" };
   check(change(out.text, floor, ""), arch, [row], false);
   check(".set hidden, 0\n" + out.text, arch, [row], false);
   check(out.text + ".quad 1\n", arch, [row], false);
-  if (arch == "arm64") {
+  if arch == "arm64" {
     check(change(out.text, ".Lfern_sbox_end:", "__fn_" + f.name + ":"), arch, [row], false);
   }
   let bad = ssaprepare.Emitted { ...row, label_name: "wrong" };

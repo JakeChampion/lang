@@ -74,14 +74,14 @@ const ONE: usize = 1;
 
 // The descriptor of ordinary memory, and of device memory, on this ISA.
 function normal_attr(): i64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return 0x40000000000705i64;
   }
   return 3i64;
 }
 
 function device_attr(): i64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return 0x60000000000401i64;
   }
   return 0x1bi64;
@@ -90,7 +90,7 @@ function device_attr(): i64 {
 // A table entry, a block at level 2, and a page at level 3. On x86-64 a table
 // entry lets a user page below it be reached: the leaf decides the access.
 function table_entry(table: usize): i64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return table as i64 | 3i64;
   }
   return table as i64 | 7i64;
@@ -98,39 +98,39 @@ function table_entry(table: usize): i64 {
 
 // The descriptor of a user page of normal memory.
 function user_attr(write: bool, exec: bool): i64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     // AF, inner shareable, Normal (index 1), PXN; AP 01 or AP 11; UXN unless exec.
     let attr = 0x20000000000705i64;
-    if (write) {
+    if write {
       attr |= 0x40i64;
     } else {
       attr |= 0xc0i64;
     }
-    if (!exec) {
+    if !exec {
       attr |= 0x40000000000000i64;
     }
     return attr;
   }
   // Present and user, R/W when writable, and NX (bit 63) unless exec.
   let attr = 5i64;
-  if (write) {
+  if write {
     attr = 7i64;
   }
-  if (!exec) {
+  if !exec {
     attr |= 1i64 << 63i64;
   }
   return attr;
 }
 
 function block_entry(address: usize, attr: i64): i64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return address as i64 | attr;
   }
   return address as i64 | attr | 0x80i64;
 }
 
 function page_entry(address: usize, attr: i64): i64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return address as i64 | attr | 2i64;
   }
   return address as i64 | attr;
@@ -168,13 +168,13 @@ pub function (m: Tables) map_device(start: usize, len: usize): bool {
 // at EL0 or ring 3. False when a bound is not page aligned or when the frames
 // ran out.
 pub function (m: Tables) map_user(va: usize, pa: usize, len: usize, write: bool, exec: bool): bool {
-  if (va % PAGE_BYTES != ZERO || pa % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO) {
+  if va % PAGE_BYTES != ZERO || pa % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO {
     return false;
   }
   let attr = user_attr(write, exec);
   let at = ZERO;
-  while (at < len) {
-    if (!m.map_page(va + at, pa + at, attr)) {
+  while at < len {
+    if !m.map_page(va + at, pa + at, attr) {
       return false;
     }
     at += PAGE_BYTES;
@@ -185,7 +185,7 @@ pub function (m: Tables) map_user(va: usize, pa: usize, len: usize, write: bool,
 function clear(table: usize): () {
   unsafe {
     let i = ZERO;
-    while (i < ENTRIES) {
+    while i < ENTRIES {
       __store_i64(table + i * ENTRY_BYTES, 0i64);
       i += ONE;
     }
@@ -211,13 +211,13 @@ function (m: Tables) next_table(table: usize, address: usize, level: i32): usize
   unsafe {
     let at = table + index(address, level) * ENTRY_BYTES;
     let entry = __load_i64(at);
-    if (is_table(entry)) {
+    if is_table(entry) {
       return entry as usize & 0xfffffffff000 as usize;
     }
     let Some(fresh) = m.frames.alloc() else {
       return ZERO;
     };
-    if ((entry & 1i64) != 0i64) {
+    if (entry & 1i64) != 0i64 {
       split(fresh, entry);
     } else {
       clear(fresh);
@@ -230,15 +230,15 @@ function (m: Tables) next_table(table: usize, address: usize, level: i32): usize
 // Maps the one page at va to pa.
 function (m: Tables) map_page(va: usize, pa: usize, attr: i64): bool {
   let l1 = m.next_table(m.root, va, 0);
-  if (l1 == ZERO) {
+  if l1 == ZERO {
     return false;
   }
   let l2 = m.next_table(l1, va, 1);
-  if (l2 == ZERO) {
+  if l2 == ZERO {
     return false;
   }
   let l3 = m.next_table(l2, va, 2);
-  if (l3 == ZERO) {
+  if l3 == ZERO {
     return false;
   }
   unsafe {
@@ -248,27 +248,27 @@ function (m: Tables) map_page(va: usize, pa: usize, attr: i64): bool {
 }
 
 function (m: Tables) map_range(start: usize, len: usize, attr: i64): bool {
-  if (start % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO) {
+  if start % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO {
     return false;
   }
   let end = start + len;
   let at = start;
-  while (at < end) {
+  while at < end {
     let l1 = m.next_table(m.root, at, 0);
-    if (l1 == ZERO) {
+    if l1 == ZERO {
       return false;
     }
     let l2 = m.next_table(l1, at, 1);
-    if (l2 == ZERO) {
+    if l2 == ZERO {
       return false;
     }
     unsafe {
-      if (at % BLOCK_BYTES == ZERO && end - at >= BLOCK_BYTES && !is_table(__load_i64(l2 + index(at, 2) * ENTRY_BYTES))) {
+      if at % BLOCK_BYTES == ZERO && end - at >= BLOCK_BYTES && !is_table(__load_i64(l2 + index(at, 2) * ENTRY_BYTES)) {
         __store_i64(l2 + index(at, 2) * ENTRY_BYTES, block_entry(at, attr));
         at += BLOCK_BYTES;
       } else {
         let l3 = m.next_table(l2, at, 2);
-        if (l3 == ZERO) {
+        if l3 == ZERO {
           return false;
         }
         __store_i64(l3 + index(at, 3) * ENTRY_BYTES, page_entry(at, attr));
@@ -289,10 +289,10 @@ After a change to the active mapping, `flush` drops every translation that the c
 ```fern
 <<split>>=
 function is_table(entry: i64): bool {
-  if ((entry & 1i64) == 0i64) {
+  if (entry & 1i64) == 0i64 {
     return false;
   }
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return (entry & 2i64) != 0i64;
   }
   return (entry & 0x80i64) == 0i64;
@@ -302,7 +302,7 @@ function is_table(entry: i64): bool {
 // makes it a block.
 function block_attr(entry: i64): i64 {
   let attr = entry & 0xffff000000000fffu64 as i64;
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return attr;
   }
   return attr & (0x7fi64 | 0xffff000000000f00u64 as i64);
@@ -313,7 +313,7 @@ function split(table: usize, block: i64): () {
     let base = block as usize & 0xffffffe00000 as usize;
     let attr = block_attr(block);
     let i = ZERO;
-    while (i < ENTRIES) {
+    while i < ENTRIES {
       __store_i64(table + i * ENTRY_BYTES, page_entry(base + i * PAGE_BYTES, attr));
       i += ONE;
     }
@@ -354,10 +354,10 @@ function is_block(entry: i64, level: i32): bool {
 function decode(entry: i64, va: usize, size: usize): Leaf {
   let frame = entry as usize & 0xffffffffff000 as usize & ~(size - ONE);
   let valid = (entry & 1i64) != 0i64;
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     let user = (entry & 0x40i64) != 0i64;
     let never = 0x20000000000000i64;
-    if (user) {
+    if user {
       never = 0x40000000000000i64;
     }
     return Leaf { physical: frame + (va & size - ONE), valid: valid, user: user, write: (entry & 0x80i64) == 0i64, exec: (entry & never) == 0i64 };
@@ -370,10 +370,10 @@ function decode(entry: i64, va: usize, size: usize): Leaf {
 function (m: Tables) slot(va: usize): usize {
   let table = m.root;
   let level = 0;
-  while (level < 3) {
+  while level < 3 {
     unsafe {
       let entry = __load_i64(table + index(va, level) * ENTRY_BYTES);
-      if (!is_table(entry)) {
+      if !is_table(entry) {
         return ZERO;
       }
       table = entry as usize & 0xfffffffff000 as usize;
@@ -388,14 +388,14 @@ pub function (m: Tables) leaf(va: usize): Option[Leaf] {
   let table = m.root;
   let level = 0;
   let size = 0x8000000000 as usize;
-  while (level < 3) {
+  while level < 3 {
     size >>= 9 as usize;
     unsafe {
       let entry = __load_i64(table + index(va, level) * ENTRY_BYTES);
-      if (is_block(entry, level)) {
+      if is_block(entry, level) {
         return Some(decode(entry, va, size));
       }
-      if (!is_table(entry)) {
+      if !is_table(entry) {
         return None;
       }
       table = entry as usize & 0xfffffffff000 as usize;
@@ -404,7 +404,7 @@ pub function (m: Tables) leaf(va: usize): Option[Leaf] {
   }
   unsafe {
     let entry = __load_i64(table + index(va, 3) * ENTRY_BYTES);
-    if (entry == 0i64) {
+    if entry == 0i64 {
       return None;
     }
     return Some(decode(entry, va, PAGE_BYTES));
@@ -418,14 +418,14 @@ pub function (m: Tables) free_user(): () {
 
 function (m: Tables) free_table(table: usize, level: i32): () {
   let i = ZERO;
-  while (i < ENTRIES) {
+  while i < ENTRIES {
     unsafe {
       let entry = __load_i64(table + i * ENTRY_BYTES);
-      if (level < 3 && is_table(entry)) {
+      if level < 3 && is_table(entry) {
         m.free_table(entry as usize & 0xfffffffff000 as usize, level + 1);
-      } else if (level == 3 && entry != 0i64) {
+      } else if level == 3 && entry != 0i64 {
         let page = decode(entry, ZERO, PAGE_BYTES);
-        if (page.user) {
+        if page.user {
           let freed = m.frames.free(page.physical);
         }
       }
@@ -440,19 +440,19 @@ function (m: Tables) free_table(table: usize, level: i32): () {
 // aligned or when the range holds a page that is not a user page. The caller
 // flushes the TLB.
 pub function (m: Tables) protect_user(va: usize, len: usize, read: bool, write: bool, exec: bool): bool {
-  if (va % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO) {
+  if va % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO {
     return false;
   }
   let attr = user_attr(write, exec);
-  if (!read) {
+  if !read {
     attr &= ~1i64;
   }
   let at = va;
-  while (at < va + len) {
-    match (m.leaf(at)) {
+  while at < va + len {
+    match m.leaf(at) {
       Some(page) => {
         let entry = m.slot(at);
-        if (!page.user || entry == ZERO) {
+        if !page.user || entry == ZERO {
           return false;
         }
         unsafe {
@@ -475,7 +475,7 @@ pub function (m: Tables) protect_user(va: usize, len: usize, read: bool, write: 
 <<activate>>=
 pub function (m: Tables) activate(): () {
   unsafe {
-    if (target_arch() == "arm64") {
+    if target_arch() == "arm64" {
       __fence();
       __sysreg_write("ttbr0_el1", m.root as i64);
       __tlb_flush_all();
@@ -487,7 +487,7 @@ pub function (m: Tables) activate(): () {
 
 pub function active_root(): usize {
   unsafe {
-    if (target_arch() == "arm64") {
+    if target_arch() == "arm64" {
       return __sysreg_read("ttbr0_el1") as usize & 0xfffffffff000 as usize;
     }
     return __sysreg_read("cr3") as usize & 0xfffffffff000 as usize;

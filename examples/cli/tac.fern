@@ -5,14 +5,14 @@ import "std/array";
 function main(): i32 {
   let argv = args();
   let inputs = array.drop(argv, 1);
-  if (inputs.len() == 0) {
+  if inputs.len() == 0 {
     inputs = inputs.append("-");
   }
 
   let all: string[] = [];
   let status = 0;
   for input in inputs {
-    match (io.read_input(input)) {
+    match io.read_input(input) {
       Ok(text) => {
         for line in text.lines() {
           all = all.append(line);
@@ -26,7 +26,7 @@ function main(): i32 {
   }
 
   let idx = all.len() - 1;
-  while (idx >= 0) {
+  while idx >= 0 {
     print(all[idx]);
     idx -= 1;
   }

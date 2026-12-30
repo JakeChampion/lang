@@ -8,7 +8,7 @@ import "./breaker";
 // most, or 0 for none.
 pub function pick(sounds: i32): i32 {
   for s in [breaker.S_OVER, breaker.S_LOSE, breaker.S_CLEAR, breaker.S_BOOM, breaker.S_BAD, breaker.S_ITEM, breaker.S_SHIELD, breaker.S_LAUNCH, breaker.S_BRICK, breaker.S_PADDLE, breaker.S_STEEL] {
-    if ((sounds & s) != 0) {
+    if (sounds & s) != 0 {
       return s;
     }
   }
@@ -35,7 +35,7 @@ function tones(): (i32, tone.Tone)[] {
 // multiplier `m`: one octave for each 6 steps.
 function tone_of(s: i32, m: i32): tone.Tone {
   for t in tones() {
-    if (t.0 == s) {
+    if t.0 == s {
       return t.1;
     }
   }

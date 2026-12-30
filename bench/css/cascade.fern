@@ -16,7 +16,7 @@ import "std/xml";
 function count_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -39,12 +39,12 @@ function walked(st: css.Styler, d: xml.Document, path: i32[], t: Tally): Tally {
 
 // The least of `old` and `new`, or `new` for the first run.
 function least(run: i32, old: i64, new: i64): i64 {
-  return if (run == 0) { new } else { old.min(new) };
+  return if run == 0 { new } else { old.min(new) };
 }
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 4) {
+  if argv.len() < 4 {
     print("usage: cascade RUNS SHEET DOCUMENT");
     return 2;
   }
@@ -70,7 +70,7 @@ function main(): i32 {
     let end = clock.monotonic_nanos();
     let styles = st.style(d);
     let done = clock.monotonic_nanos();
-    if (styles.font_size(d.root()) <= 0.0) {
+    if styles.font_size(d.root()) <= 0.0 {
       return 5;
     }
     whole = least(run, whole, end - start);

@@ -59,7 +59,7 @@ function pxs(texts: string[]): string {
 function shown(list: css.Declaration[]): string {
   let out = "";
   for d in list {
-    out += d.name + ":" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+    out += d.name + ":" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
   return out;
 }
@@ -168,7 +168,7 @@ function test_bytes_and_tokens(): test.TestOutcome {
   ];
   let unlike = "";
   for text in texts {
-    unlike += if (steady(text)) { "" } else { "[" + text + "]" };
+    unlike += if steady(text) { "" } else { "[" + text + "]" };
   }
   return all_of([
     test.assert_eq(unlike, ""),
@@ -268,7 +268,7 @@ function blank(b: u8): bool {
 // escape?
 function opens(part: string): bool {
   for b in part.bytes() {
-    if (b == 40u8 || b == 91u8 || b == 123u8 || b == 34u8 || b == 39u8 || b == 92u8) {
+    if b == 40u8 || b == 91u8 || b == 123u8 || b == 34u8 || b == 39u8 || b == 92u8 {
       return true;
     }
   }
@@ -278,7 +278,7 @@ function opens(part: string): bool {
 // Is `part` empty, or a part with white space at an end? A block, a
 // function, a string and an escape can have white space at their ends.
 function loose(part: string): bool {
-  if (part.len() == 0) {
+  if part.len() == 0 {
     return true;
   }
   return blank(part[0]) || blank(part[part.len() - 1]) && !opens(part);
@@ -297,7 +297,7 @@ function ink(text: string): i64 {
 // not its bytes.
 function steady(text: string): bool {
   let late = "/**/" + text;
-  if (ink(text) != ink(late)) {
+  if ink(text) != ink(late) {
     return false;
   }
   let Some(a) = css.length(text) else {
@@ -313,12 +313,12 @@ function steady(text: string): bool {
 // shorthand, or "".
 function deep(name: string, value: string): string {
   let first = css.expand(css.Declaration { name: name, value: value, important: false });
-  if (first.len() < 2) {
+  if first.len() < 2 {
     return "";
   }
   for x in first {
     let again = css.expand(x);
-    if (again.len() != 1 || again[0].name != x.name || again[0].value != x.value) {
+    if again.len() != 1 || again[0].name != x.name || again[0].value != x.value {
       return x.name + ": " + x.value;
     }
   }
@@ -331,17 +331,17 @@ function deep(name: string, value: string): string {
 function check_value(input: u8[]): test.TestOutcome {
   let text = utf8.from_bytes_lossy(input);
   for part in css.parts(text) {
-    if (loose(part)) {
+    if loose(part) {
       return test.fail("a part with white space at an end: [" + part + "]");
     }
   }
-  if (css.color(text).is_some() && css.length(text).is_some()) {
+  if css.color(text).is_some() && css.length(text).is_some() {
     return test.fail("a colour and a length: " + text);
   }
-  if (!steady(text)) {
+  if !steady(text) {
     return test.fail("the bytes and the tokens give different values: " + text);
   }
-  if (wrong_face(text)) {
+  if wrong_face(text) {
     return test.fail("a font face that is not correct: " + text);
   }
   let found = "";
@@ -361,11 +361,11 @@ function wrong_face(text: string): bool {
     let Some(f) = sheet.font_face(r) else {
       continue;
     };
-    if (f.lightest < 1 || f.heaviest > 1000 || f.lightest > f.heaviest || f.sources.len() == 0) {
+    if f.lightest < 1 || f.heaviest > 1000 || f.lightest > f.heaviest || f.sources.len() == 0 {
       return true;
     }
     for s in f.sources {
-      if (s.url == "" == (s.local == "")) {
+      if s.url == "" == (s.local == "") {
         return true;
       }
     }
@@ -384,9 +384,9 @@ function faces(text: string): string {
       out += "-|";
       continue;
     };
-    out += f.family + " " + f.lightest.to_string() + ".." + f.heaviest.to_string() + (if (f.italic) { " i" } else { "" });
+    out += f.family + " " + f.lightest.to_string() + ".." + f.heaviest.to_string() + (if f.italic { " i" } else { "" });
     for s in f.sources {
-      out += if (s.local != "") { " [" + s.local + "]" } else { " " + s.url + "(" + s.format + ")" };
+      out += if s.local != "" { " [" + s.local + "]" } else { " " + s.url + "(" + s.format + ")" };
     }
     out += "|";
   }

@@ -7,13 +7,13 @@ function is_octal_digit(b: i32): bool {
 }
 
 function hex_digit(b: i32): i32 {
-  if (b >= 48 && b <= 57) {
+  if b >= 48 && b <= 57 {
     return b - 48;
   }
-  if (b >= 97 && b <= 102) {
+  if b >= 97 && b <= 102 {
     return b - 87;
   }
-  if (b >= 65 && b <= 70) {
+  if b >= 65 && b <= 70 {
     return b - 55;
   }
   return -1;
@@ -38,49 +38,49 @@ function help_text(): string {
 function expand_into(out: usize, s: string): bool {
   let n = s.len();
   let i = 0;
-  while (i < n) {
-    if (s[i] != 92u8) {
+  while i < n {
+    if s[i] != 92u8 {
       let next = __memchr(s, 92, i);
-      let end = if (next < 0) { n } else { next };
+      let end = if next < 0 { n } else { next };
       buf_push_range(out, s, i, end);
       i = end;
     }
-    if (i >= n - 1) {
+    if i >= n - 1 {
       buf_push_range(out, s, i, n);
       break;
     }
     let c = s[i + 1] as i32;
     i += 2;
-    let simple = match (c) {
+    let simple = match c {
       110 => 10, 116 => 9, 92 => 92, 97 => 7, 98 => 8, 101 => 27,
       102 => 12, 114 => 13, 118 => 11, _ => 0,
     };
-    if (simple != 0) {
+    if simple != 0 {
       buf_push_byte(out, simple as u8);
-    } else if (c == 99) {
+    } else if c == 99 {
       return true;
-    } else if (c >= 48 && c <= 55) {
+    } else if c >= 48 && c <= 55 {
       let oct = c - 48;
       let more = 2;
-      if (c == 48) {
+      if c == 48 {
         more = 3;
       }
       let taken = 0;
-      while (taken < more && i < n && is_octal_digit(s[i] as i32)) {
+      while taken < more && i < n && is_octal_digit(s[i] as i32) {
         oct = oct * 8 + (s[i] as i32 - 48);
         i += 1;
         taken += 1;
       }
       buf_push_byte(out, (oct % 256) as u8);
-    } else if (c == 120) {
+    } else if c == 120 {
       let hex = 0;
       let digits = 0;
-      while (digits < 2 && i < n && hex_digit(s[i] as i32) >= 0) {
+      while digits < 2 && i < n && hex_digit(s[i] as i32) >= 0 {
         hex = hex * 16 + hex_digit(s[i] as i32);
         i += 1;
         digits += 1;
       }
-      if (digits == 0) {
+      if digits == 0 {
         buf_push_byte(out, 92 as u8);
         buf_push_byte(out, 120 as u8);
       } else {
@@ -95,13 +95,13 @@ function expand_into(out: usize, s: string): bool {
 }
 
 function is_flag_token(a: string): bool {
-  if (a.len() < 2 || a[0] as i32 != 45) {
+  if a.len() < 2 || a[0] as i32 != 45 {
     return false;
   }
   let i = 1;
-  while (i < a.len()) {
+  while i < a.len() {
     let b = a[i] as i32;
-    if (b != 101 && b != 69 && b != 110) {
+    if b != 101 && b != 69 && b != 110 {
       return false;
     }
     i += 1;
@@ -116,10 +116,10 @@ function literal_output(argv: string[], first: i32, newline: bool, stream: gnu.S
   let h = buf_new(stream.cap);
   for i in first..argv.len() {
     let arg = argv[i];
-    let sep = if (i + 1 < argv.len()) { " " } else if (newline) { "\n" } else { "" };
+    let sep = if i + 1 < argv.len() { " " } else if newline { "\n" } else { "" };
     stream = stream.write_field(h, arg, 0, arg.len(), sep);
   }
-  if (first == argv.len() && newline) {
+  if first == argv.len() && newline {
     buf_push_byte(h, 10u8);
   }
   return stream.finish_fields(h);
@@ -128,29 +128,29 @@ function literal_output(argv: string[], first: i32, newline: bool, stream: gnu.S
 pub function main(): i32 {
   let argv = args();
   let posix = false;
-  match (env("POSIXLY_CORRECT")) {
+  match env("POSIXLY_CORRECT") {
     Some(_) => {
       posix = true;
     },
     None => {}
   }
   let allow_options = !posix || argv.len() > 1 && argv[1] == "-n";
-  if (allow_options) {
+  if allow_options {
     gnu.sole_help_version(argv, "echo", help_text(), 0);
   }
 
   let i = 1;
   let newline = true;
   let do_v9 = false;
-  if (allow_options) {
-    while (i < argv.len() && is_flag_token(argv[i])) {
+  if allow_options {
+    while i < argv.len() && is_flag_token(argv[i]) {
       let a = argv[i];
       let j = 1;
-      while (j < a.len()) {
+      while j < a.len() {
         let b = a[j] as i32;
-        if (b == 101) {
+        if b == 101 {
           do_v9 = true;
-        } else if (b == 69) {
+        } else if b == 69 {
           do_v9 = false;
         } else {
           newline = false;
@@ -163,19 +163,19 @@ pub function main(): i32 {
 
   let escapes = do_v9 || posix;
   let stream = gnu.stdio_new();
-  if (!escapes) {
+  if !escapes {
     stream = literal_output(argv, i, newline, stream);
   } else {
     let out = buf_new(128);
     let stopped = false;
-    while (i < argv.len() && !stopped) {
+    while i < argv.len() && !stopped {
       stopped = expand_into(out, argv[i]);
       i += 1;
-      if (!stopped && i < argv.len()) {
+      if !stopped && i < argv.len() {
         buf_push_byte(out, 32u8);
       }
     }
-    if (!stopped && newline) {
+    if !stopped && newline {
       buf_push_byte(out, 10u8);
     }
     let bytes = buf_take_bytes(out);
@@ -184,7 +184,7 @@ pub function main(): i32 {
     // stays pending until the next character triggers a flush.
     stream = gnu.Stdio { ...stream, alloc: true };
     let pos = 0;
-    while (pos < bytes.len()) {
+    while pos < bytes.len() {
       let end = pos + (bytes.len() - pos).min(stream.cap - stream.buf.len() + 1);
       stream = stream.fwrite_bytes_range(bytes, pos, end);
       pos = end;

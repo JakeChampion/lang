@@ -4,9 +4,9 @@ function __fern_arr_copy_bytes(dst: usize, src: usize, n: usize): () {
   let d = dst;
   let s = src;
   let left = n;
-  while (left > 0) {
+  while left > 0 {
     let k = left;
-    if (k > 1073741824) {
+    if k > 1073741824 {
       k = 1073741824;
     }
     __memcpy(d, s, k as i32);

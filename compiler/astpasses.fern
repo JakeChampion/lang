@@ -19,10 +19,10 @@ pub function desugar_prepass_module(raw: ast.Module): ast.Module {
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
     let body = fd.body;
-    if (labels.has_labeled_jump(body)) {
+    if labels.has_labeled_jump(body) {
       body = labels.resolve_labels_block(body, none);
     }
-    if (need_fda) {
+    if need_fda {
       let (filled, diags) = defaultargs.fill_stmts(body, fd.params, free);
       body = filled;
     }

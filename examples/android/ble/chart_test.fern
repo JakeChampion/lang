@@ -18,14 +18,14 @@ function paper(): i32 {
 function log_of(rates: i32[]): session.Log {
   let l = session.new(0);
   for k in 0..rates.len() {
-    let rate: Option[u8] = if (rates[k] == 0) { None } else { Some(rates[k] as u8) };
+    let rate: Option[u8] = if rates[k] == 0 { None } else { Some(rates[k] as u8) };
     l = session.add(l, session.Sample { ...session.sample(k as i64 * 1000), heart_rate: rate });
   }
   return l;
 }
 
 function bar_text(p: chart.Plot, k: i32, h: i32, thick: i32): string {
-  return match (chart.bar(p, k, h, thick)) {
+  return match chart.bar(p, k, h, thick) {
     Some((top, tall)) => top.to_string() + "+" + tall.to_string(),
     None => "none",
   };
@@ -40,10 +40,10 @@ function bars(p: chart.Plot, h: i32, thick: i32): string {
 }
 
 function test_a_log_with_no_value(): test.TestOutcome {
-  if (chart.plot(session.new(0), session.HeartRate, 4).is_some()) {
+  if chart.plot(session.new(0), session.HeartRate, 4).is_some() {
     return test.fail("a log with no row has a chart");
   }
-  if (chart.plot(log_of([120, 130]), session.Cadence, 4).is_some()) {
+  if chart.plot(log_of([120, 130]), session.Cadence, 4).is_some() {
     return test.fail("a channel with no value has a chart");
   }
   return test.assert_eq(chart.plot(log_of([0, 0, 0]), session.HeartRate, 4).is_none(), true);
@@ -99,7 +99,7 @@ function test_one_row(): test.TestOutcome {
 function line(f: draw.Frame, y: i32, w: i32): string {
   let out = "";
   for x in 0..w {
-    out += if (f.pixel(x, y) == ink()) { "#" } else { "." };
+    out += if f.pixel(x, y) == ink() { "#" } else { "." };
   }
   return out;
 }

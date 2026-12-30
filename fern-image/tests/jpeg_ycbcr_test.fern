@@ -20,21 +20,21 @@ function same(pixel: pixels.Pixel, r: u8, g: u8, b: u8): bool {
 
 function scalar(): test.TestOutcome {
   for value in 0..256 {
-    if (!same(ycbcr.convert(value as u8, 128, 128), value as u8, value as u8, value as u8)) {
+    if !same(ycbcr.convert(value as u8, 128, 128), value as u8, value as u8, value as u8) {
       return test.fail("neutral full range");
     }
   }
-  if (!same(ycbcr.convert(76, 85, 255), 254, 0, 0)
+  if !same(ycbcr.convert(76, 85, 255), 254, 0, 0)
     || !same(ycbcr.convert(149, 43, 21), 0, 255, 0)
     || !same(ycbcr.convert(29, 255, 107), 0, 0, 254)
     || !same(ycbcr.convert(128, 0, 0), 0, 255, 0)
-    || !same(ycbcr.convert(128, 255, 255), 255, 0, 255)) {
+    || !same(ycbcr.convert(128, 255, 255), 255, 0, 255) {
     return test.fail("explicit endpoints and clipping");
   }
-  if (ycbcr.convert(1, 253, 128).b != 223
+  if ycbcr.convert(1, 253, 128).b != 223
     || ycbcr.convert(254, 3, 128).b != 33
     || ycbcr.convert(128, 78, 178).g != 110
-    || ycbcr.convert(128, 178, 78).g != 147) {
+    || ycbcr.convert(128, 178, 78).g != 147 {
     return test.fail("exact positive and negative half ties");
   }
   return test.pass();
@@ -48,11 +48,11 @@ function rows(): test.TestOutcome {
   let Ok(out) = ycbcr.convert_row(y, cb, cr, 15, never) else {
     return test.fail("row conversion");
   };
-  if (out.len() != 15) {
+  if out.len() != 15 {
     return test.fail("packed output length");
   }
   for i in 0..15 {
-    if (out[i] != expected[i]) {
+    if out[i] != expected[i] {
       return test.fail("packed channel order");
     }
   }
@@ -67,36 +67,36 @@ function admission(): test.TestOutcome {
   };
   let one: u8[] = [128];
   let empty: u8[] = [];
-  match (ycbcr.convert_row(empty, empty, empty, 3, cancel)) {
+  match ycbcr.convert_row(empty, empty, empty, 3, cancel) {
     Err(ycbcr.Shape) => {},
     _ => {
       return test.fail("empty row");
     }
   }
-  match (ycbcr.convert_row(one, empty, one, 3, cancel)) {
+  match ycbcr.convert_row(one, empty, one, 3, cancel) {
     Err(ycbcr.Shape) => {},
     _ => {
       return test.fail("Cb width");
     }
   }
-  match (ycbcr.convert_row(one, one, empty, 3, cancel)) {
+  match ycbcr.convert_row(one, one, empty, 3, cancel) {
     Err(ycbcr.Shape) => {},
     _ => {
       return test.fail("Cr width");
     }
   }
   for limit in [-1, 0, 1, 2] {
-    match (ycbcr.convert_row(one, one, one, limit, cancel)) {
+    match ycbcr.convert_row(one, one, one, limit, cancel) {
       Err(ycbcr.Limit) => {},
       _ => {
         return test.fail("one-less output admission");
       }
     }
   }
-  if (polls.get() != 0) {
+  if polls.get() != 0 {
     return test.fail("invalid admission invoked callback");
   }
-  return test.assert_true(match (ycbcr.convert_row(one, one, one, 3, never)) { Ok(v) => v.len() == 3, Err(_) => false });
+  return test.assert_true(match ycbcr.convert_row(one, one, one, 3, never) { Ok(v) => v.len() == 3, Err(_) => false });
 }
 
 function ownership(): test.TestOutcome {
@@ -108,7 +108,7 @@ function ownership(): test.TestOutcome {
   };
   backing = backing.with(1, 99);
   chroma = chroma.with(0, 0);
-  if (window[0] != 10 || first[0] != 10 || backing[1] != 99) {
+  if window[0] != 10 || first[0] != 10 || backing[1] != 99 {
     return test.fail("input or output alias");
   }
   let retained = first;
@@ -128,9 +128,9 @@ function cancellation(): test.TestOutcome {
     polls.set(polls.get() + 1);
     return false;
   };
-  match (ycbcr.convert_row(y, cb, cr, 771, count)) {
+  match ycbcr.convert_row(y, cb, cr, 771, count) {
     Ok(v) => {
-      if (v.len() != 771) {
+      if v.len() != 771 {
         return test.fail("long row");
       }
     },
@@ -139,7 +139,7 @@ function cancellation(): test.TestOutcome {
     }
   }
   let total = polls.get();
-  if (total != 8) {
+  if total != 8 {
     return test.fail("bounded groups and final cancellation poll");
   }
   for stop in 1..=total {
@@ -148,13 +148,13 @@ function cancellation(): test.TestOutcome {
       observed.set(observed.get() + 1);
       return observed.get() == stop;
     };
-    match (ycbcr.convert_row(y, cb, cr, 771, cancel)) {
+    match ycbcr.convert_row(y, cb, cr, 771, cancel) {
       Err(ycbcr.Cancelled) => {},
       _ => {
         return test.fail("every cancellation offset");
       }
     }
-    if (observed.get() != stop) {
+    if observed.get() != stop {
       return test.fail("continued after cancellation");
     }
   }

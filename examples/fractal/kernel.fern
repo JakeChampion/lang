@@ -37,7 +37,7 @@ function empty_lane(): Lane {
 function seed(own lane: Lane, view: View, imaginary: f64, column: i32, round: i32, ref: Option[linear.Reference]): Lane {
   for at in column..view.size {
     let parameter = -2.5 + ((view.x + at as i64) as f64 + 0.5) * view.step;
-    if (!known_interior(parameter, imaginary)) {
+    if !known_interior(parameter, imaginary) {
       let real = 0.0;
       let zi = 0.0;
       let start = 0;
@@ -60,7 +60,7 @@ function seed(own lane: Lane, view: View, imaginary: f64, column: i32, round: i3
 
 // fern-lint: allow cyclomatic-complexity
 pub function render(view: View, ref: Option[linear.Reference]): Pixels {
-  match (render_cancellable(view, ref, (): bool => false)) {
+  match render_cancellable(view, ref, (): bool => false) {
     Ok(pixels) => {
       return pixels;
     },
@@ -72,14 +72,14 @@ pub function render(view: View, ref: Option[linear.Reference]): Pixels {
 
 // fern-lint: allow cyclomatic-complexity
 pub function render_cancellable(view: View, ref: Option[linear.Reference], stop: () => bool): Result[Pixels, RenderError] {
-  if (stop()) {
+  if stop() {
     return Err(RenderError.Interrupted);
   }
   let counts = __alloc_i32(view.size * view.size);
   let magnitudes = __alloc_i64(view.size * view.size);
   let iterations: i64 = 0;
   for row in 0..view.size {
-    if (stop()) {
+    if stop() {
       return Err(RenderError.Interrupted);
     }
     let imaginary = 2.0 - ((view.y + row as i64) as f64 + 0.5) * view.step;
@@ -95,52 +95,52 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
     let next = lane7.column + 1;
     let active = 0;
     let next_stop = 2000000000;
-    if (lane0.active) {
+    if lane0.active {
       active |= 1;
     }
-    if (lane0.stop < next_stop) {
+    if lane0.stop < next_stop {
       next_stop = lane0.stop;
     }
-    if (lane1.active) {
+    if lane1.active {
       active |= 2;
     }
-    if (lane1.stop < next_stop) {
+    if lane1.stop < next_stop {
       next_stop = lane1.stop;
     }
-    if (lane2.active) {
+    if lane2.active {
       active |= 4;
     }
-    if (lane2.stop < next_stop) {
+    if lane2.stop < next_stop {
       next_stop = lane2.stop;
     }
-    if (lane3.active) {
+    if lane3.active {
       active |= 8;
     }
-    if (lane3.stop < next_stop) {
+    if lane3.stop < next_stop {
       next_stop = lane3.stop;
     }
-    if (lane4.active) {
+    if lane4.active {
       active |= 16;
     }
-    if (lane4.stop < next_stop) {
+    if lane4.stop < next_stop {
       next_stop = lane4.stop;
     }
-    if (lane5.active) {
+    if lane5.active {
       active |= 32;
     }
-    if (lane5.stop < next_stop) {
+    if lane5.stop < next_stop {
       next_stop = lane5.stop;
     }
-    if (lane6.active) {
+    if lane6.active {
       active |= 64;
     }
-    if (lane6.stop < next_stop) {
+    if lane6.stop < next_stop {
       next_stop = lane6.stop;
     }
-    if (lane7.active) {
+    if lane7.active {
       active |= 128;
     }
-    if (lane7.stop < next_stop) {
+    if lane7.stop < next_stop {
       next_stop = lane7.stop;
     }
     let parameter01 = __f64x2_of(lane0.parameter, lane1.parameter);
@@ -158,7 +158,7 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
     let cy = __f64x2_splat(imaginary);
     let two = __f64x2_splat(2.0);
     let radius = __f64x2_splat(65536.0);
-    while (active != 0) {
+    while active != 0 {
       let first_real01 = real01;
       let first_imaginary01 = imaginary01;
       let first_real23 = real23;
@@ -245,128 +245,128 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
       let mag45 = real45 * real45 + imaginary45 * imaginary45;
       let mag67 = real67 * real67 + imaginary67 * imaginary67;
       let finished = (__f64x2_bitmask(__f64x2_lt(radius, mag01)) << 0 | __f64x2_bitmask(__f64x2_lt(radius, mag23)) << 2 | __f64x2_bitmask(__f64x2_lt(radius, mag45)) << 4 | __f64x2_bitmask(__f64x2_lt(radius, mag67)) << 6) & active;
-      if (round >= next_stop) {
-        if (lane0.active && round >= lane0.stop) {
+      if round >= next_stop {
+        if lane0.active && round >= lane0.stop {
           finished |= 1;
         }
-        if (lane1.active && round >= lane1.stop) {
+        if lane1.active && round >= lane1.stop {
           finished |= 2;
         }
-        if (lane2.active && round >= lane2.stop) {
+        if lane2.active && round >= lane2.stop {
           finished |= 4;
         }
-        if (lane3.active && round >= lane3.stop) {
+        if lane3.active && round >= lane3.stop {
           finished |= 8;
         }
-        if (lane4.active && round >= lane4.stop) {
+        if lane4.active && round >= lane4.stop {
           finished |= 16;
         }
-        if (lane5.active && round >= lane5.stop) {
+        if lane5.active && round >= lane5.stop {
           finished |= 32;
         }
-        if (lane6.active && round >= lane6.stop) {
+        if lane6.active && round >= lane6.stop {
           finished |= 64;
         }
-        if (lane7.active && round >= lane7.stop) {
+        if lane7.active && round >= lane7.stop {
           finished |= 128;
         }
       }
       let periodic = 0;
-      if ((round & 3) == 0) {
-        if ((active & 1) != 0 && (finished & 1) == 0) {
+      if (round & 3) == 0 {
+        if (active & 1) != 0 && (finished & 1) == 0 {
           let zr = __f64x2_lane(real01, 0);
           let zi = __f64x2_lane(imaginary01, 0);
-          if (zr == lane0.saved_real && zi == lane0.saved_imaginary) {
+          if zr == lane0.saved_real && zi == lane0.saved_imaginary {
             periodic |= 1;
           }
-          if ((round - lane0.born) * 4 >= lane0.checkpoint) {
+          if (round - lane0.born) * 4 >= lane0.checkpoint {
             lane0 = Lane { ...lane0, saved_real: zr, saved_imaginary: zi, checkpoint: lane0.checkpoint * 2 };
           }
         }
-        if ((active & 2) != 0 && (finished & 2) == 0) {
+        if (active & 2) != 0 && (finished & 2) == 0 {
           let zr = __f64x2_lane(real01, 1);
           let zi = __f64x2_lane(imaginary01, 1);
-          if (zr == lane1.saved_real && zi == lane1.saved_imaginary) {
+          if zr == lane1.saved_real && zi == lane1.saved_imaginary {
             periodic |= 2;
           }
-          if ((round - lane1.born) * 4 >= lane1.checkpoint) {
+          if (round - lane1.born) * 4 >= lane1.checkpoint {
             lane1 = Lane { ...lane1, saved_real: zr, saved_imaginary: zi, checkpoint: lane1.checkpoint * 2 };
           }
         }
-        if ((active & 4) != 0 && (finished & 4) == 0) {
+        if (active & 4) != 0 && (finished & 4) == 0 {
           let zr = __f64x2_lane(real23, 0);
           let zi = __f64x2_lane(imaginary23, 0);
-          if (zr == lane2.saved_real && zi == lane2.saved_imaginary) {
+          if zr == lane2.saved_real && zi == lane2.saved_imaginary {
             periodic |= 4;
           }
-          if ((round - lane2.born) * 4 >= lane2.checkpoint) {
+          if (round - lane2.born) * 4 >= lane2.checkpoint {
             lane2 = Lane { ...lane2, saved_real: zr, saved_imaginary: zi, checkpoint: lane2.checkpoint * 2 };
           }
         }
-        if ((active & 8) != 0 && (finished & 8) == 0) {
+        if (active & 8) != 0 && (finished & 8) == 0 {
           let zr = __f64x2_lane(real23, 1);
           let zi = __f64x2_lane(imaginary23, 1);
-          if (zr == lane3.saved_real && zi == lane3.saved_imaginary) {
+          if zr == lane3.saved_real && zi == lane3.saved_imaginary {
             periodic |= 8;
           }
-          if ((round - lane3.born) * 4 >= lane3.checkpoint) {
+          if (round - lane3.born) * 4 >= lane3.checkpoint {
             lane3 = Lane { ...lane3, saved_real: zr, saved_imaginary: zi, checkpoint: lane3.checkpoint * 2 };
           }
         }
-        if ((active & 16) != 0 && (finished & 16) == 0) {
+        if (active & 16) != 0 && (finished & 16) == 0 {
           let zr = __f64x2_lane(real45, 0);
           let zi = __f64x2_lane(imaginary45, 0);
-          if (zr == lane4.saved_real && zi == lane4.saved_imaginary) {
+          if zr == lane4.saved_real && zi == lane4.saved_imaginary {
             periodic |= 16;
           }
-          if ((round - lane4.born) * 4 >= lane4.checkpoint) {
+          if (round - lane4.born) * 4 >= lane4.checkpoint {
             lane4 = Lane { ...lane4, saved_real: zr, saved_imaginary: zi, checkpoint: lane4.checkpoint * 2 };
           }
         }
-        if ((active & 32) != 0 && (finished & 32) == 0) {
+        if (active & 32) != 0 && (finished & 32) == 0 {
           let zr = __f64x2_lane(real45, 1);
           let zi = __f64x2_lane(imaginary45, 1);
-          if (zr == lane5.saved_real && zi == lane5.saved_imaginary) {
+          if zr == lane5.saved_real && zi == lane5.saved_imaginary {
             periodic |= 32;
           }
-          if ((round - lane5.born) * 4 >= lane5.checkpoint) {
+          if (round - lane5.born) * 4 >= lane5.checkpoint {
             lane5 = Lane { ...lane5, saved_real: zr, saved_imaginary: zi, checkpoint: lane5.checkpoint * 2 };
           }
         }
-        if ((active & 64) != 0 && (finished & 64) == 0) {
+        if (active & 64) != 0 && (finished & 64) == 0 {
           let zr = __f64x2_lane(real67, 0);
           let zi = __f64x2_lane(imaginary67, 0);
-          if (zr == lane6.saved_real && zi == lane6.saved_imaginary) {
+          if zr == lane6.saved_real && zi == lane6.saved_imaginary {
             periodic |= 64;
           }
-          if ((round - lane6.born) * 4 >= lane6.checkpoint) {
+          if (round - lane6.born) * 4 >= lane6.checkpoint {
             lane6 = Lane { ...lane6, saved_real: zr, saved_imaginary: zi, checkpoint: lane6.checkpoint * 2 };
           }
         }
-        if ((active & 128) != 0 && (finished & 128) == 0) {
+        if (active & 128) != 0 && (finished & 128) == 0 {
           let zr = __f64x2_lane(real67, 1);
           let zi = __f64x2_lane(imaginary67, 1);
-          if (zr == lane7.saved_real && zi == lane7.saved_imaginary) {
+          if zr == lane7.saved_real && zi == lane7.saved_imaginary {
             periodic |= 128;
           }
-          if ((round - lane7.born) * 4 >= lane7.checkpoint) {
+          if (round - lane7.born) * 4 >= lane7.checkpoint {
             lane7 = Lane { ...lane7, saved_real: zr, saved_imaginary: zi, checkpoint: lane7.checkpoint * 2 };
           }
         }
       }
       finished |= periodic;
-      if ((finished & 1) != 0) {
+      if (finished & 1) != 0 {
         let stop = lane0.start + (round - lane0.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 1) == 0) {
+        if (periodic & 1) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real01, 0);
           let zi = __f64x2_lane(first_imaginary01, 0);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -381,25 +381,25 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane0.start + lane0.work) as i64;
         lane0 = seed(lane0, view, imaginary, next, round, ref);
         next = lane0.column + 1;
-        if (!lane0.active) {
+        if !lane0.active {
           active &= 255 ^ 1;
         }
         parameter01 = __f64x2_of(lane0.parameter, __f64x2_lane(parameter01, 1));
         real01 = __f64x2_of(lane0.real, __f64x2_lane(real01, 1));
         imaginary01 = __f64x2_of(lane0.imaginary, __f64x2_lane(imaginary01, 1));
       }
-      if ((finished & 2) != 0) {
+      if (finished & 2) != 0 {
         let stop = lane1.start + (round - lane1.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 2) == 0) {
+        if (periodic & 2) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real01, 1);
           let zi = __f64x2_lane(first_imaginary01, 1);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -414,25 +414,25 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane1.start + lane1.work) as i64;
         lane1 = seed(lane1, view, imaginary, next, round, ref);
         next = lane1.column + 1;
-        if (!lane1.active) {
+        if !lane1.active {
           active &= 255 ^ 2;
         }
         parameter01 = __f64x2_of(__f64x2_lane(parameter01, 0), lane1.parameter);
         real01 = __f64x2_of(__f64x2_lane(real01, 0), lane1.real);
         imaginary01 = __f64x2_of(__f64x2_lane(imaginary01, 0), lane1.imaginary);
       }
-      if ((finished & 4) != 0) {
+      if (finished & 4) != 0 {
         let stop = lane2.start + (round - lane2.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 4) == 0) {
+        if (periodic & 4) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real23, 0);
           let zi = __f64x2_lane(first_imaginary23, 0);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -447,25 +447,25 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane2.start + lane2.work) as i64;
         lane2 = seed(lane2, view, imaginary, next, round, ref);
         next = lane2.column + 1;
-        if (!lane2.active) {
+        if !lane2.active {
           active &= 255 ^ 4;
         }
         parameter23 = __f64x2_of(lane2.parameter, __f64x2_lane(parameter23, 1));
         real23 = __f64x2_of(lane2.real, __f64x2_lane(real23, 1));
         imaginary23 = __f64x2_of(lane2.imaginary, __f64x2_lane(imaginary23, 1));
       }
-      if ((finished & 8) != 0) {
+      if (finished & 8) != 0 {
         let stop = lane3.start + (round - lane3.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 8) == 0) {
+        if (periodic & 8) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real23, 1);
           let zi = __f64x2_lane(first_imaginary23, 1);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -480,25 +480,25 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane3.start + lane3.work) as i64;
         lane3 = seed(lane3, view, imaginary, next, round, ref);
         next = lane3.column + 1;
-        if (!lane3.active) {
+        if !lane3.active {
           active &= 255 ^ 8;
         }
         parameter23 = __f64x2_of(__f64x2_lane(parameter23, 0), lane3.parameter);
         real23 = __f64x2_of(__f64x2_lane(real23, 0), lane3.real);
         imaginary23 = __f64x2_of(__f64x2_lane(imaginary23, 0), lane3.imaginary);
       }
-      if ((finished & 16) != 0) {
+      if (finished & 16) != 0 {
         let stop = lane4.start + (round - lane4.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 16) == 0) {
+        if (periodic & 16) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real45, 0);
           let zi = __f64x2_lane(first_imaginary45, 0);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -513,25 +513,25 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane4.start + lane4.work) as i64;
         lane4 = seed(lane4, view, imaginary, next, round, ref);
         next = lane4.column + 1;
-        if (!lane4.active) {
+        if !lane4.active {
           active &= 255 ^ 16;
         }
         parameter45 = __f64x2_of(lane4.parameter, __f64x2_lane(parameter45, 1));
         real45 = __f64x2_of(lane4.real, __f64x2_lane(real45, 1));
         imaginary45 = __f64x2_of(lane4.imaginary, __f64x2_lane(imaginary45, 1));
       }
-      if ((finished & 32) != 0) {
+      if (finished & 32) != 0 {
         let stop = lane5.start + (round - lane5.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 32) == 0) {
+        if (periodic & 32) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real45, 1);
           let zi = __f64x2_lane(first_imaginary45, 1);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -546,25 +546,25 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane5.start + lane5.work) as i64;
         lane5 = seed(lane5, view, imaginary, next, round, ref);
         next = lane5.column + 1;
-        if (!lane5.active) {
+        if !lane5.active {
           active &= 255 ^ 32;
         }
         parameter45 = __f64x2_of(__f64x2_lane(parameter45, 0), lane5.parameter);
         real45 = __f64x2_of(__f64x2_lane(real45, 0), lane5.real);
         imaginary45 = __f64x2_of(__f64x2_lane(imaginary45, 0), lane5.imaginary);
       }
-      if ((finished & 64) != 0) {
+      if (finished & 64) != 0 {
         let stop = lane6.start + (round - lane6.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 64) == 0) {
+        if (periodic & 64) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real67, 0);
           let zi = __f64x2_lane(first_imaginary67, 0);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -579,25 +579,25 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane6.start + lane6.work) as i64;
         lane6 = seed(lane6, view, imaginary, next, round, ref);
         next = lane6.column + 1;
-        if (!lane6.active) {
+        if !lane6.active {
           active &= 255 ^ 64;
         }
         parameter67 = __f64x2_of(lane6.parameter, __f64x2_lane(parameter67, 1));
         real67 = __f64x2_of(lane6.real, __f64x2_lane(real67, 1));
         imaginary67 = __f64x2_of(lane6.imaginary, __f64x2_lane(imaginary67, 1));
       }
-      if ((finished & 128) != 0) {
+      if (finished & 128) != 0 {
         let stop = lane7.start + (round - lane7.born) * 4;
         let count = stop;
         let magnitude = -1.0;
-        if ((periodic & 128) == 0) {
+        if (periodic & 128) == 0 {
           count = stop - 4;
           let zr = __f64x2_lane(first_real67, 1);
           let zi = __f64x2_lane(first_imaginary67, 1);
-          while (count <= stop && count < view.limit) {
+          while count <= stop && count < view.limit {
             let rr = zr * zr;
             let ii = zi * zi;
-            if (rr + ii > 65536.0) {
+            if rr + ii > 65536.0 {
               magnitude = rr + ii;
               break;
             }
@@ -612,37 +612,37 @@ pub function render_cancellable(view: View, ref: Option[linear.Reference], stop:
         iterations += (count - lane7.start + lane7.work) as i64;
         lane7 = seed(lane7, view, imaginary, next, round, ref);
         next = lane7.column + 1;
-        if (!lane7.active) {
+        if !lane7.active {
           active &= 255 ^ 128;
         }
         parameter67 = __f64x2_of(__f64x2_lane(parameter67, 0), lane7.parameter);
         real67 = __f64x2_of(__f64x2_lane(real67, 0), lane7.real);
         imaginary67 = __f64x2_of(__f64x2_lane(imaginary67, 0), lane7.imaginary);
       }
-      if (finished != 0) {
+      if finished != 0 {
         next_stop = 2000000000;
-        if (lane0.stop < next_stop) {
+        if lane0.stop < next_stop {
           next_stop = lane0.stop;
         }
-        if (lane1.stop < next_stop) {
+        if lane1.stop < next_stop {
           next_stop = lane1.stop;
         }
-        if (lane2.stop < next_stop) {
+        if lane2.stop < next_stop {
           next_stop = lane2.stop;
         }
-        if (lane3.stop < next_stop) {
+        if lane3.stop < next_stop {
           next_stop = lane3.stop;
         }
-        if (lane4.stop < next_stop) {
+        if lane4.stop < next_stop {
           next_stop = lane4.stop;
         }
-        if (lane5.stop < next_stop) {
+        if lane5.stop < next_stop {
           next_stop = lane5.stop;
         }
-        if (lane6.stop < next_stop) {
+        if lane6.stop < next_stop {
           next_stop = lane6.stop;
         }
-        if (lane7.stop < next_stop) {
+        if lane7.stop < next_stop {
           next_stop = lane7.stop;
         }
       }

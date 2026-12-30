@@ -20,7 +20,7 @@ const BACK: string = "40";
 const PICTURE: f64 = 1.0 / 60.0988;
 
 function started(rom: [u8]): nes.Machine {
-  match (nes.load(rom, 48000)) {
+  match nes.load(rom, 48000) {
     Ok(m) => {
       return m;
     },
@@ -42,7 +42,7 @@ function memory(m: nes.Machine, a: i32): string {
 }
 
 function refused(rom: [u8]): string {
-  match (nes.title(rom)) {
+  match nes.title(rom) {
     Ok(_) => {
       return "";
     },
@@ -123,14 +123,14 @@ function drawn(m: nes.Machine): () {
 function pixel_at(m: nes.Machine, x: i32, y: i32): string {
   let p = nes.pixel(m, x, y) & 0x7FFF;
   let red = (p & 31) > 15 && (p >> 10 & 31) < 10;
-  return if (p == 0) { "black " } else if (p == 0x7FFF) { "white " } else if (red) { "red " } else { p.to_string() + " " };
+  return if p == 0 { "black " } else if p == 0x7FFF { "white " } else if red { "red " } else { p.to_string() + " " };
 }
 
 // The program puts the objects of the page 2 in the display, and shows
 // the objects and the background.
 function with_objects(m: nes.Machine, objects: i32[]): () {
   for k in 0..256 {
-    bus.write(m.g, 0x0200 + k, if (k < objects.len()) { objects[k] } else { 0xF8 });
+    bus.write(m.g, 0x0200 + k, if k < objects.len() { objects[k] } else { 0xF8 });
   }
   bus.write(m.g, 0x2003, 0);
   bus.write(m.g, 0x4014, 2);
@@ -195,7 +195,7 @@ function test_buttons(): test.TestOutcome {
 function loudest(m: nes.Machine): i32 {
   let most = 0;
   for v in nes.sound(m) {
-    most = if (v > most) { v } else { most };
+    most = if v > most { v } else { most };
   }
   return most;
 }
@@ -234,10 +234,10 @@ function tone(chip: i32, pairs: [i32]): string {
   let below = false;
   let most = 0;
   for v in wave {
-    most = if (v > most) { v } else { most };
-    if (v < -500) {
+    most = if v > most { v } else { most };
+    if v < -500 {
       below = true;
-    } else if (v > 500 && below) {
+    } else if v > 500 && below {
       below = false;
       rises += 1;
     }
@@ -255,7 +255,7 @@ function test_chip_sound(): test.TestOutcome {
   got += tone(69, [0xC000, 0, 0xE000, 127, 0xC000, 7, 0xE000, 0x3E, 0xC000, 8, 0xE000, 13]);
   let namco = [0xE000, 0, 0xF800, 0x80];
   for k in 0..16 {
-    namco = namco.append(0x4800).append(if (k < 8) { 0xFF } else { 0 });
+    namco = namco.append(0x4800).append(if k < 8 { 0xFF } else { 0 });
   }
   namco = namco.append(0xF800).append(0xF8);
   for v in [0x35, 0, 0x1E, 0, 0xE0, 0, 0, 15] {
@@ -319,7 +319,7 @@ function test_chip_4(): test.TestOutcome {
   bus.write(m.g, 0xE001, 0);
   got += memory(m, 0x20);
   bus.write(m.g, 0x2001, 0x18);
-  while (block.byte(m.g, state.RAM + 0x20) == 0 && nes.frames(m) < 9) {
+  while block.byte(m.g, state.RAM + 0x20) == 0 && nes.frames(m) < 9 {
     cpu.step(m.g);
   }
   return test.assert_eq(got + memory(m, 0x20) + block.get(m.g, state.LINE).to_string(), "14 4 9 15 0 1 19");
@@ -334,7 +334,7 @@ function test_chip_5(): test.TestOutcome {
     bus.write(m.g, pair[0], pair[1]);
   }
   let got = banks(m) + (bus.read(m.g, 0x5206) << 8 | bus.read(m.g, 0x5205)).to_string() + " ";
-  while (block.byte(m.g, state.RAM + 0x20) == 0 && nes.frames(m) < 9) {
+  while block.byte(m.g, state.RAM + 0x20) == 0 && nes.frames(m) < 9 {
     cpu.step(m.g);
   }
   return test.assert_eq(got + memory(m, 0x20) + block.get(m.g, state.LINE).to_string(), "3 6 1 15 20000 1 50");
@@ -350,7 +350,7 @@ function test_cycle_counters(): test.TestOutcome {
     bus.write(m.g, 0x8000, pair[0]);
     bus.write(m.g, 0xA000, pair[1]);
   }
-  while (block.byte(m.g, state.RAM + 0x20) == 0) {
+  while block.byte(m.g, state.RAM + 0x20) == 0 {
     cpu.step(m.g);
   }
   let passed = block.get(m.g, state.CYCLES) - from;
@@ -360,7 +360,7 @@ function test_cycle_counters(): test.TestOutcome {
     bus.write(n.g, pair[0], pair[1]);
   }
   from = block.get(n.g, state.CYCLES);
-  while (block.byte(n.g, state.RAM + 0x20) == 0) {
+  while block.byte(n.g, state.RAM + 0x20) == 0 {
     cpu.step(n.g);
   }
   let lines = (block.get(n.g, state.CYCLES) - from) * 3 / 341;

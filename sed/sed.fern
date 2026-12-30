@@ -176,7 +176,7 @@ function help_text(): string {
 }
 
 function usage(status: i32): () {
-  let w = if (status == 0) { stdout() } else { stderr() };
+  let w = if status == 0 { stdout() } else { stderr() };
   w.write(help_text());
   exit(status);
 }
@@ -234,7 +234,7 @@ function panic(msg: string): () {
 }
 
 function loc_text(l: Loc, pos: i32): string {
-  if (l.is_file) {
+  if l.is_file {
     return f"file {l.fname} line {l.line}";
   }
   return f"-e expression #{l.expr}, char {pos}";
@@ -265,11 +265,11 @@ function comp_new(o: Opts): Comp {
 }
 
 function inchar(c: Comp): Comp {
-  if (c.pos >= c.src.len()) {
+  if c.pos >= c.src.len() {
     return Comp { ...c, ch: EOF };
   }
   let ch = c.src[c.pos] as i32;
-  if (ch == 10) {
+  if ch == 10 {
     return Comp { ...c, pos: c.pos + 1, ch: ch, loc: Loc { ...c.loc, line: c.loc.line + 1 } };
   }
   return Comp { ...c, pos: c.pos + 1, ch: ch };
@@ -277,10 +277,10 @@ function inchar(c: Comp): Comp {
 
 // savchar puts back the character that inchar gave last.
 function savchar(c: Comp): Comp {
-  if (c.ch == EOF) {
+  if c.ch == EOF {
     return c;
   }
-  if (c.ch == 10) {
+  if c.ch == 10 {
     return Comp { ...c, pos: c.pos - 1, loc: Loc { ...c.loc, line: c.loc.line - 1 } };
   }
   return Comp { ...c, pos: c.pos - 1 };
@@ -300,7 +300,7 @@ function is_digit(ch: i32): bool {
 
 function in_nonblank(c0: Comp): Comp {
   let c = inchar(c0);
-  while (is_blank(c.ch)) {
+  while is_blank(c.ch) {
     c = inchar(c);
   }
   return c;
@@ -311,7 +311,7 @@ function in_integer(c0: Comp, first: i32): (Comp, u64) {
   let c = c0;
   let ch = first;
   let n: u64 = 0;
-  while (is_digit(ch)) {
+  while is_digit(ch) {
     n = n * 10 + (ch - 48) as u64;
     c = inchar(c);
     ch = c.ch;
@@ -321,10 +321,10 @@ function in_integer(c0: Comp, first: i32): (Comp, u64) {
 
 function read_end_of_cmd(c0: Comp): Comp {
   let c = in_nonblank(c0);
-  if (c.ch == 125 || c.ch == 35) {
+  if c.ch == 125 || c.ch == 35 {
     return savchar(c);
   }
-  if (c.ch != EOF && c.ch != 10 && c.ch != 59) {
+  if c.ch != EOF && c.ch != 10 && c.ch != 59 {
     bad_prog(c, "extra characters after command");
   }
   return c;
@@ -335,13 +335,13 @@ function take_script_name(h: usize): string {
   let bytes = buf_take_bytes(h);
   buf_free(h);
   let nul = __memchr_bytes(bytes, 0u8, 0);
-  return unsafe { string_from_bytes_unchecked(if (nul < 0) { bytes } else { bytes.truncate(nul) }) };
+  return unsafe { string_from_bytes_unchecked(if nul < 0 { bytes } else { bytes.truncate(nul) }) };
 }
 
 function read_filename(c0: Comp): (Comp, string) {
   let c = in_nonblank(c0);
   let h = buf_new(32);
-  while (c.ch != EOF && c.ch != 10) {
+  while c.ch != EOF && c.ch != 10 {
     buf_push_byte(h, c.ch);
     c = inchar(c);
   }
@@ -351,7 +351,7 @@ function read_filename(c0: Comp): (Comp, string) {
 function read_label(c0: Comp): (Comp, string) {
   let c = in_nonblank(c0);
   let h = buf_new(16);
-  while (c.ch != EOF && c.ch != 10 && !is_blank(c.ch) && c.ch != 59 && c.ch != 125 && c.ch != 35) {
+  while c.ch != EOF && c.ch != 10 && !is_blank(c.ch) && c.ch != 59 && c.ch != 125 && c.ch != 35 {
     buf_push_byte(h, c.ch);
     c = inchar(c);
   }
@@ -360,28 +360,28 @@ function read_label(c0: Comp): (Comp, string) {
 
 // glibc accepts the historical five-byte and six-byte encodings.
 function script_char_width(lead: i32): i32 {
-  if (lead < 0xc2) {
+  if lead < 0xc2 {
     return 1;
   }
-  if (lead < 0xe0) {
+  if lead < 0xe0 {
     return 2;
   }
-  if (lead < 0xf0) {
+  if lead < 0xf0 {
     return 3;
   }
-  if (lead <= 0xf4) {
+  if lead <= 0xf4 {
     return 4;
   }
-  if (target_os() != "linux" || lead > 0xfd) {
+  if target_os() != "linux" || lead > 0xfd {
     return 1;
   }
-  return if (lead < 0xf8) { 4 } else if (lead < 0xfc) { 5 } else { 6 };
+  return if lead < 0xf8 { 4 } else if lead < 0xfc { 5 } else { 6 };
 }
 
 // A prefix can still be incomplete when the script ends. glibc checks for
 // overlong encodings and surrogates when the final byte arrives.
 function script_second_byte_ok(lead: i32, second: i32): bool {
-  return match (lead) {
+  return match lead {
     0xe0 => second >= 0xa0,
     0xed => second < 0xa0,
     0xf0 => second >= 0x90,
@@ -396,12 +396,12 @@ function script_second_byte_ok(lead: i32, second: i32): bool {
 // byte that interrupts a pending character resets the decoder.
 function script_char_end(src: u8[], at: i32, width: i32): i32 {
   let hi = at + 1;
-  while (hi < src.len() && hi - at < width) {
+  while hi < src.len() && hi - at < width {
     let b = src[hi] as i32;
-    if (b < 0x80 || b >= 0xc0) {
-      return if (script_char_width(b) > 1) { hi + 1 } else { hi };
+    if b < 0x80 || b >= 0xc0 {
+      return if script_char_width(b) > 1 { hi + 1 } else { hi };
     }
-    if ((target_os() != "linux" || hi - at == width - 1) && !script_second_byte_ok(src[at] as i32, src[at + 1] as i32)) {
+    if (target_os() != "linux" || hi - at == width - 1) && !script_second_byte_ok(src[at] as i32, src[at + 1] as i32) {
       break;
     }
     hi += 1;
@@ -413,7 +413,7 @@ function script_char_end(src: u8[], at: i32, width: i32): i32 {
 // NUL and an incomplete character cannot delimit a command. glibc also
 // accepts the lead bytes of five-byte and six-byte encodings.
 function check_delimiter(c: Comp, slash: i32): () {
-  if (c.o.utf8 && (slash == 0 || script_char_width(slash) > 1)) {
+  if c.o.utf8 && (slash == 0 || script_char_width(slash) > 1) {
     bad_prog(c, "delimiter character is not a single-byte character");
   }
 }
@@ -429,42 +429,42 @@ function match_slash(c0: Comp, slash: i32, regex: bool): (Comp, u8[], bool) {
   let h = buf_new(32);
   let found = false;
   let continuation_delim = c.o.utf8 && slash >= 0x80 && slash < 0xc0;
-  while (true) {
+  while true {
     c = inchar(c);
     let ch = c.ch;
-    if (ch == EOF || ch == 10) {
+    if ch == EOF || ch == 10 {
       break;
     }
-    if (continuation_delim && ch >= 0xc2) {
+    if continuation_delim && ch >= 0xc2 {
       let end = script_char_end(c.src, c.pos - 1, script_char_width(ch));
       buf_push_bytes_range(h, c.src, c.pos - 1, end);
       c = Comp { ...c, pos: end };
       continue;
     }
-    if (ch == slash) {
+    if ch == slash {
       found = true;
       break;
     }
-    if (ch == 91 && regex) {
+    if ch == 91 && regex {
       c = copy_bracket(c, h);
-      if (c.ch == EOF || c.ch == 10) {
+      if c.ch == EOF || c.ch == 10 {
         break;
       }
       continue;
     }
-    if (ch == 92) {
+    if ch == 92 {
       c = inchar(c);
       ch = c.ch;
-      if (ch == EOF) {
+      if ch == EOF {
         break;
       }
-      if (ch != 10 && (ch != slash || !regex && ch == 38)) {
+      if ch != 10 && (ch != slash || !regex && ch == 38) {
         buf_push_byte(h, 92);
       }
     }
     buf_push_byte(h, ch);
   }
-  if (c.ch == 10 && !found) {
+  if c.ch == 10 && !found {
     c = savchar(c);
   }
   let text = buf_take_bytes(h);
@@ -477,25 +477,25 @@ function match_slash(c0: Comp, slash: i32, regex: bool): (Comp, u8[], bool) {
 function copy_bracket(c0: Comp, h: usize): Comp {
   buf_push_byte(h, 91);
   let c = inchar(c0);
-  if (c.ch == 94) {
+  if c.ch == 94 {
     buf_push_byte(h, 94);
     c = inchar(c);
   }
-  if (c.ch == 93) {
+  if c.ch == 93 {
     buf_push_byte(h, 93);
     c = inchar(c);
   }
-  while (c.ch != EOF && c.ch != 10) {
+  while c.ch != EOF && c.ch != 10 {
     let ch = c.ch;
     buf_push_byte(h, ch);
-    if (ch == 93) {
+    if ch == 93 {
       return c;
     }
     c = inchar(c);
-    if (ch == 91 && (c.ch == 58 || c.ch == 46 || c.ch == 61)) {
+    if ch == 91 && (c.ch == 58 || c.ch == 46 || c.ch == 61) {
       buf_push_byte(h, c.ch);
       c = copy_class(c, h, c.ch);
-      if (c.ch == EOF || c.ch == 10) {
+      if c.ch == EOF || c.ch == 10 {
         return c;
       }
       c = inchar(c);
@@ -509,13 +509,13 @@ function copy_bracket(c0: Comp, h: usize): Comp {
 function copy_class(c0: Comp, h: usize, kind: i32): Comp {
   let c = c0;
   let prev = -2;
-  while (true) {
+  while true {
     c = inchar(c);
-    if (c.ch == EOF || c.ch == 10) {
+    if c.ch == EOF || c.ch == 10 {
       return c;
     }
     buf_push_byte(h, c.ch);
-    if (prev == kind && c.ch == 93) {
+    if prev == kind && c.ch == 93 {
       return c;
     }
     prev = c.ch;
@@ -527,13 +527,13 @@ function copy_class(c0: Comp, h: usize, kind: i32): Comp {
 // Escapes
 
 function hex_value(ch: i32): i32 {
-  if (ch >= 48 && ch <= 57) {
+  if ch >= 48 && ch <= 57 {
     return ch - 48;
   }
-  if (ch >= 97 && ch <= 102) {
+  if ch >= 97 && ch <= 102 {
     return ch - 87;
   }
-  if (ch >= 65 && ch <= 70) {
+  if ch >= 65 && ch <= 70 {
     return ch - 55;
   }
   return 99;
@@ -544,25 +544,25 @@ function hex_value(ch: i32): i32 {
 function convert_number(t: u8[], at: i32, base: i32, digits: i32): (i32, i32) {
   let v = 0;
   let k = at;
-  while (k < t.len() && k < at + digits && hex_value(t[k] as i32) < base) {
+  while k < t.len() && k < at + digits && hex_value(t[k] as i32) < base {
     v = v * base + hex_value(t[k] as i32);
     k += 1;
   }
-  if (k == at) {
+  if k == at {
     return (-1, at);
   }
   return (v & 255, k);
 }
 
 function upper_byte(ch: i32): i32 {
-  if (ch >= 97 && ch <= 122) {
+  if ch >= 97 && ch <= 122 {
     return ch - 32;
   }
   return ch;
 }
 
 function lower_byte(ch: i32): i32 {
-  if (ch >= 65 && ch <= 90) {
+  if ch >= 65 && ch <= 90 {
     return ch + 32;
   }
   return ch;
@@ -572,37 +572,37 @@ function lower_byte(ch: i32): i32 {
 // gives the byte and the index after the escape, or -1 for no conversion.
 function escape_at(c: Comp, t: u8[], at: i32): (i32, i32) {
   let e = t[at] as i32;
-  if (e == 97) {
+  if e == 97 {
     return (7, at + 1);
   }
-  if (e == 102) {
+  if e == 102 {
     return (12, at + 1);
   }
-  if (e == 110) {
+  if e == 110 {
     return (10, at + 1);
   }
-  if (e == 114) {
+  if e == 114 {
     return (13, at + 1);
   }
-  if (e == 116) {
+  if e == 116 {
     return (9, at + 1);
   }
-  if (e == 118) {
+  if e == 118 {
     return (11, at + 1);
   }
-  if (e == 100) {
+  if e == 100 {
     return convert_number(t, at + 1, 10, 3);
   }
-  if (e == 111) {
+  if e == 111 {
     return convert_number(t, at + 1, 8, 3);
   }
-  if (e == 120) {
+  if e == 120 {
     return convert_number(t, at + 1, 16, 2);
   }
-  if (e == 99 && at + 1 < t.len()) {
+  if e == 99 && at + 1 < t.len() {
     let x = t[at + 1] as i32;
-    if (x == 92) {
-      if (at + 2 >= t.len() || t[at + 2] as i32 != 92) {
+    if x == 92 {
+      if at + 2 >= t.len() || t[at + 2] as i32 != 92 {
         bad_prog(c, "recursive escaping after \\c not allowed");
       }
       return (28, at + 3);
@@ -617,16 +617,16 @@ function escape_at(c: Comp, t: u8[], at: i32): (i32, i32) {
 // open `[:`, `[.` or `[=`. A `]` just after `[` or `[^` ends the bracket.
 function bracket_state(state: i32, t: u8[], i: i32): i32 {
   let ch = t[i] as i32;
-  if (ch == 91 && state == 0) {
+  if ch == 91 && state == 0 {
     return -1;
   }
-  if ((ch == 58 || ch == 46 || ch == 61) && state == -1 && t[i - 1] as i32 == 91) {
+  if (ch == 58 || ch == 46 || ch == 61) && state == -1 && t[i - 1] as i32 == 91 {
     return ch;
   }
-  if (ch == 93 && state == -1) {
+  if ch == 93 && state == -1 {
     return 0;
   }
-  if (ch == 93 && state > 0 && t[i - 1] as i32 == state && t[i - 2] as i32 != state) {
+  if ch == 93 && state > 0 && t[i - 1] as i32 == state && t[i - 2] as i32 != state {
     return -1;
   }
   return state;
@@ -640,38 +640,38 @@ function normalize(c: Comp, t: u8[], mode: i32): u8[] {
   let brackets = mode == TEXT_REGEX && c.o.posix != POSIX_EXTENDED;
   let state = 0;
   let i = 0;
-  while (i < t.len()) {
+  while i < t.len() {
     let ch = t[i] as i32;
-    if (ch != 92 || state != 0) {
-      if (brackets) {
+    if ch != 92 || state != 0 {
+      if brackets {
         state = bracket_state(state, t, i);
       }
       buf_push_byte(h, ch);
       i += 1;
       continue;
     }
-    if (i + 1 >= t.len()) {
-      if (mode != TEXT_BUFFER) {
+    if i + 1 >= t.len() {
+      if mode != TEXT_BUFFER {
         buf_push_byte(h, 92);
       }
       i += 1;
       continue;
     }
-    if (t[i + 1] as i32 == 99 && i + 2 >= t.len()) {
+    if t[i + 1] as i32 == 99 && i + 2 >= t.len() {
       buf_push_byte(h, 92);
       i += 2;
       continue;
     }
     let conv: (i32, i32) = escape_at(c, t, i + 1);
-    if (conv.0 >= 0) {
-      if (mode == TEXT_REPLACEMENT && (conv.0 == 92 || conv.0 == 38)) {
+    if conv.0 >= 0 {
+      if mode == TEXT_REPLACEMENT && (conv.0 == 92 || conv.0 == 38) {
         buf_push_byte(h, 92);
       }
       buf_push_byte(h, conv.0);
       i = conv.1;
       continue;
     }
-    if (mode != TEXT_BUFFER) {
+    if mode != TEXT_BUFFER {
       buf_push_byte(h, 92);
     }
     buf_push_byte(h, t[i + 1] as i32);
@@ -692,14 +692,14 @@ function no_addr(): Addr {
 function make_rx(text: u8[], syntax: bre.Syntax, nosub: bool): Rx {
   let re = bre.bre_compile_bytes_syntax(text, syntax);
   let multi = syntax.multiline;
-  let dfa = if (multi && re.buf_anchor && !re.no_dfa) { [bre.bre_dfa_bytes(text, syntax)] } else { [] };
+  let dfa = if multi && re.buf_anchor && !re.no_dfa { [bre.bre_dfa_bytes(text, syntax)] } else { [] };
   return Rx { re: re, empty: false, nosub: nosub, src: text, icase: syntax.icase, multi: multi, syntax: syntax, dfa: dfa, resub: [] };
 }
 
 function compile_rx(c: Comp, pat: u8[], icase: bool, multi: bool, refs: i32, subst: bool): (Comp, i32) {
   let idx = c.rxs.len();
-  if (pat.len() == 0) {
-    if (icase || multi) {
+  if pat.len() == 0 {
+    if icase || multi {
       bad_prog(c, "cannot specify modifiers on empty regexp");
     }
     let empty = bre.bre_compile_bytes("".bytes());
@@ -707,15 +707,15 @@ function compile_rx(c: Comp, pat: u8[], icase: bool, multi: bool, refs: i32, sub
   }
   let text = normalize(c, pat, TEXT_REGEX);
   // The anchor of the M flag is a NUL when -z comes before the regex.
-  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), anchor_byte: if (c.o.zero) { 0 } else { 10 }, utf8: c.o.utf8 };
+  let syntax = bre.Syntax { ...bre.sed_syntax(c.o.extended, icase, multi, c.o.posix == POSIX_BASIC), anchor_byte: if c.o.zero { 0 } else { 10 }, utf8: c.o.utf8 };
   let rx = make_rx(text, syntax, !subst);
-  if (rx.re.err.len() > 0) {
+  if rx.re.err.len() > 0 {
     bad_prog(c, rx.re.err);
   }
-  if (refs > rx.re.ngroups && c.o.posix == POSIX_EXTENDED) {
+  if refs > rx.re.ngroups && c.o.posix == POSIX_EXTENDED {
     bad_prog(c, f"invalid reference \\{refs} on `s' command's RHS");
   }
-  if (rx.re.colon_class) {
+  if rx.re.colon_class {
     if let None = env("POSIXLY_CORRECT") {
       panic("character class syntax is [[:space:]], not [:space:]");
     }
@@ -725,28 +725,28 @@ function compile_rx(c: Comp, pat: u8[], icase: bool, multi: bool, refs: i32, sub
 
 function compile_address(c0: Comp, ch: i32): (Comp, Addr, bool) {
   let c = c0;
-  if (ch == 47 || ch == 92) {
+  if ch == 47 || ch == 92 {
     let delim = ch;
-    if (ch == 92) {
+    if ch == 92 {
       c = inchar(c);
       delim = c.ch;
     }
     let ms: (Comp, u8[], bool) = match_slash(c, delim, true);
     c = ms.0;
-    if (!ms.2) {
+    if !ms.2 {
       bad_prog(c, "unterminated address regex");
     }
     let icase = false;
     let multi = false;
-    while (true) {
+    while true {
       c = in_nonblank(c);
-      if (c.o.posix == POSIX_BASIC) {
+      if c.o.posix == POSIX_BASIC {
         c = savchar(c);
         break;
       }
-      if (c.ch == 73) {
+      if c.ch == 73 {
         icase = true;
-      } else if (c.ch == 77) {
+      } else if c.ch == 77 {
         multi = true;
       } else {
         c = savchar(c);
@@ -756,26 +756,26 @@ function compile_address(c0: Comp, ch: i32): (Comp, Addr, bool) {
     let rr: (Comp, i32) = compile_rx(c, ms.1, icase, multi, 0, false);
     return (rr.0, Addr { kind: A_RE, n: 0, step: 0, rx: rr.1 }, true);
   }
-  if (is_digit(ch)) {
+  if is_digit(ch) {
     let ni: (Comp, u64) = in_integer(c, ch);
     c = in_nonblank(ni.0);
-    if (c.ch != 126 || c.o.posix == POSIX_BASIC) {
+    if c.ch != 126 || c.o.posix == POSIX_BASIC {
       return (savchar(c), Addr { kind: A_LINE, n: ni.1, step: 0, rx: -1 }, true);
     }
     c = in_nonblank(c);
     let st: (Comp, u64) = in_integer(c, c.ch);
-    if (st.1 > 0) {
+    if st.1 > 0 {
       return (st.0, Addr { kind: A_STEP, n: ni.1, step: st.1, rx: -1 }, true);
     }
     return (st.0, Addr { kind: A_LINE, n: ni.1, step: 0, rx: -1 }, true);
   }
-  if ((ch == 43 || ch == 126) && c.o.posix != POSIX_BASIC) {
+  if (ch == 43 || ch == 126) && c.o.posix != POSIX_BASIC {
     c = in_nonblank(c);
     let st: (Comp, u64) = in_integer(c, c.ch);
-    let kind = if (st.1 == 0) { A_NULL } else if (ch == 43) { A_PLUS } else { A_MULT };
+    let kind = if st.1 == 0 { A_NULL } else if ch == 43 { A_PLUS } else { A_MULT };
     return (st.0, Addr { kind: kind, n: st.1, step: 0, rx: -1 }, true);
   }
-  if (ch == 36) {
+  if ch == 36 {
     return (c, Addr { kind: A_LAST, n: 0, step: 0, rx: -1 }, true);
   }
   return (c, no_addr(), false);
@@ -792,15 +792,15 @@ function push_cmd(c: Comp, cmd: Cmd): Comp {
 // compile_chunk compiles one -e expression or one -f file.
 function compile_chunk(c0: Comp): Comp {
   let c = c0;
-  if (c.pending >= 0) {
+  if c.pending >= 0 {
     c = read_text(c, -1, 10);
   }
-  while (true) {
+  while true {
     c = inchar(c);
-    while (c.ch == 59 || is_space(c.ch)) {
+    while c.ch == 59 || is_space(c.ch) {
       c = inchar(c);
     }
-    if (c.ch == EOF) {
+    if c.ch == EOF {
       break;
     }
     c = compile_command(c);
@@ -814,40 +814,40 @@ function compile_command(c0: Comp): Comp {
   let a2 = no_addr();
   let r: (Comp, Addr, bool) = compile_address(c, c.ch);
   c = r.0;
-  if (r.2) {
+  if r.2 {
     a1 = r.1;
-    if (a1.kind == A_PLUS || a1.kind == A_MULT) {
+    if a1.kind == A_PLUS || a1.kind == A_MULT {
       bad_prog(c, "invalid usage of +N or ~N as first address");
     }
     c = in_nonblank(c);
-    if (c.ch == 44) {
+    if c.ch == 44 {
       c = in_nonblank(c);
       let r2: (Comp, Addr, bool) = compile_address(c, c.ch);
       c = r2.0;
-      if (!r2.2) {
+      if !r2.2 {
         bad_prog(c, "unexpected `,'");
       }
       a2 = r2.1;
       c = in_nonblank(c);
     }
-    if (a1.kind == A_LINE && a1.n == 0 && (a2.kind != A_RE || c.o.posix == POSIX_BASIC)) {
+    if a1.kind == A_LINE && a1.n == 0 && (a2.kind != A_RE || c.o.posix == POSIX_BASIC) {
       bad_prog(c, "invalid usage of line address 0");
     }
   }
   let bang = false;
-  if (c.ch == 33) {
+  if c.ch == 33 {
     bang = true;
     c = in_nonblank(c);
-    if (c.ch == 33) {
+    if c.ch == 33 {
       bad_prog(c, "multiple `!'s");
     }
   }
   let ch = c.ch;
-  if (c.o.posix == POSIX_BASIC) {
-    if (ch == 101 || ch == 70 || ch == 118 || ch == 122 || ch == 76 || ch == 81 || ch == 84 || ch == 82 || ch == 87) {
+  if c.o.posix == POSIX_BASIC {
+    if ch == 101 || ch == 70 || ch == 118 || ch == 122 || ch == 76 || ch == 81 || ch == 84 || ch == 82 || ch == 87 {
       bad_command(c, ch);
     }
-    if ((ch == 97 || ch == 105 || ch == 108 || ch == 61 || ch == 114) && a2.kind != A_NONE) {
+    if (ch == 97 || ch == 105 || ch == 108 || ch == 61 || ch == 114) && a2.kind != A_NONE {
       bad_prog(c, "command only uses one address");
     }
   }
@@ -859,57 +859,57 @@ function compile_command(c0: Comp): Comp {
 // fern-lint: allow cyclomatic-complexity
 function compile_op(c0: Comp, cmd: Cmd, ch: i32): Comp {
   let c = c0;
-  if (ch == EOF) {
+  if ch == EOF {
     bad_prog(c, "missing command");
   }
-  if (ch == 35) {
+  if ch == 35 {
     return compile_comment(c, cmd);
   }
-  if (ch == 118) {
+  if ch == 118 {
     return compile_version(c);
   }
-  if (ch == 123) {
+  if ch == 123 {
     return Comp { ...push_cmd(c, cmd), blocks: c.blocks.append(c.cmds.len()), block_locs: c.block_locs.append(c.loc) };
   }
-  if (ch == 125) {
+  if ch == 125 {
     return compile_close(c, cmd);
   }
-  if (ch == 58) {
+  if ch == 58 {
     return compile_label(c, cmd);
   }
-  if (ch == 97 || ch == 105 || ch == 99) {
+  if ch == 97 || ch == 105 || ch == 99 {
     return compile_text(c, cmd);
   }
-  if (ch == 101) {
+  if ch == 101 {
     return compile_exec(c, cmd);
   }
-  if (ch == 98 || ch == 116 || ch == 84) {
+  if ch == 98 || ch == 116 || ch == 84 {
     let lr: (Comp, string) = read_label(c);
     return push_cmd(lr.0, Cmd { ...cmd, name: lr.1 });
   }
-  if (ch == 113 || ch == 81 || ch == 108 || ch == 76) {
+  if ch == 113 || ch == 81 || ch == 108 || ch == 76 {
     return compile_int_arg(c, cmd, ch);
   }
-  if (ch == 61 || ch == 100 || ch == 68 || ch == 70 || ch == 103 || ch == 71 || ch == 104 || ch == 72 || ch == 110 || ch == 78 || ch == 112 || ch == 80 || ch == 122 || ch == 120) {
+  if ch == 61 || ch == 100 || ch == 68 || ch == 70 || ch == 103 || ch == 71 || ch == 104 || ch == 72 || ch == 110 || ch == 78 || ch == 112 || ch == 80 || ch == 122 || ch == 120 {
     return push_cmd(read_end_of_cmd(c), cmd);
   }
-  if (ch == 114) {
+  if ch == 114 {
     return compile_read(c, cmd);
   }
-  if (ch == 82) {
+  if ch == 82 {
     return compile_read_line(c, cmd);
   }
-  if (ch == 119 || ch == 87) {
-    if (c.o.sandbox) {
+  if ch == 119 || ch == 87 {
+    if c.o.sandbox {
       bad_prog(c, "e/r/w commands disabled in sandbox mode");
     }
     let wr: (Comp, i32) = open_wfile(c);
     return push_cmd(wr.0, Cmd { ...cmd, out: wr.1 });
   }
-  if (ch == 115) {
+  if ch == 115 {
     return compile_subst(c, cmd);
   }
-  if (ch == 121) {
+  if ch == 121 {
     return compile_translate(c, cmd);
   }
   bad_command(c, ch);
@@ -918,14 +918,14 @@ function compile_op(c0: Comp, cmd: Cmd, ch: i32): Comp {
 
 function compile_comment(c0: Comp, cmd: Cmd): Comp {
   let c = c0;
-  if (cmd.a1.kind != A_NONE) {
+  if cmd.a1.kind != A_NONE {
     bad_prog(c, "comments don't accept any addresses");
   }
   c = inchar(c);
-  if (c.ch == 110 && c.first && c.pos == 2) {
+  if c.ch == 110 && c.first && c.pos == 2 {
     c = Comp { ...c, quiet: true };
   }
-  while (c.ch != EOF && c.ch != 10) {
+  while c.ch != EOF && c.ch != 10 {
     c = inchar(c);
   }
   return c;
@@ -937,32 +937,32 @@ function compile_comment(c0: Comp, cmd: Cmd): Comp {
 function requires_newer_sed(request: string): bool {
   let release = "4.9";
   let i = 0;
-  while (i < request.len() && i < release.len()) {
+  while i < request.len() && i < release.len() {
     let x = request[i] as i32;
     let y = release[i] as i32;
-    if (is_digit(x) && is_digit(y)) {
-      if (x == 48) {
+    if is_digit(x) && is_digit(y) {
+      if x == 48 {
         return false;
       }
       let end = i;
-      while (end < request.len() && is_digit(request[end] as i32)) {
+      while end < request.len() && is_digit(request[end] as i32) {
         end += 1;
       }
       let other = i;
-      while (other < release.len() && is_digit(release[other] as i32)) {
+      while other < release.len() && is_digit(release[other] as i32) {
         other += 1;
       }
-      if (end != other) {
+      if end != other {
         return end > other;
       }
-      while (i < end && request[i] == release[i]) {
+      while i < end && request[i] == release[i] {
         i += 1;
       }
-      if (i < end) {
+      if i < end {
         return request[i] > release[i];
       }
     } else {
-      if (x != y) {
+      if x != y {
         return x > y;
       }
       i += 1;
@@ -974,7 +974,7 @@ function requires_newer_sed(request: string): bool {
 function compile_version(c0: Comp): Comp {
   let lr: (Comp, string) = read_label(c0);
   let c = lr.0;
-  if (requires_newer_sed(lr.1)) {
+  if requires_newer_sed(lr.1) {
     c = inchar(c);
     bad_prog(savchar(c), "expected newer version of sed");
   }
@@ -983,10 +983,10 @@ function compile_version(c0: Comp): Comp {
 
 function compile_close(c0: Comp, cmd: Cmd): Comp {
   let c = c0;
-  if (c.blocks.len() == 0) {
+  if c.blocks.len() == 0 {
     bad_prog(c, "unexpected `}'");
   }
-  if (cmd.a1.kind != A_NONE) {
+  if cmd.a1.kind != A_NONE {
     bad_prog(c, "`}' doesn't want any addresses");
   }
   c = read_end_of_cmd(c);
@@ -1000,12 +1000,12 @@ function compile_close(c0: Comp, cmd: Cmd): Comp {
 
 function compile_label(c0: Comp, cmd: Cmd): Comp {
   let c = c0;
-  if (cmd.a1.kind != A_NONE) {
+  if cmd.a1.kind != A_NONE {
     bad_prog(c, ": doesn't want any addresses");
   }
   let lr: (Comp, string) = read_label(c);
   c = lr.0;
-  if (lr.1.len() == 0) {
+  if lr.1.len() == 0 {
     bad_prog(c, "\":\" lacks a label");
   }
   return push_cmd(c, Cmd { ...cmd, name: lr.1 });
@@ -1015,15 +1015,15 @@ function compile_label(c0: Comp, cmd: Cmd): Comp {
 // without one the text is the rest of the line, from its first non-blank.
 function compile_text(c0: Comp, cmd: Cmd): Comp {
   let c = in_nonblank(c0);
-  if (c.ch == EOF) {
+  if c.ch == EOF {
     bad_prog(c, "expected \\ after `a', `c' or `i'");
   }
   let lead = 10;
-  if (c.ch == 92) {
+  if c.ch == 92 {
     c = inchar(c);
     lead = c.ch;
   } else {
-    if (c.o.posix == POSIX_BASIC) {
+    if c.o.posix == POSIX_BASIC {
       bad_prog(c, "expected \\ after `a', `c' or `i'");
     }
     c = savchar(c);
@@ -1035,15 +1035,15 @@ function compile_text(c0: Comp, cmd: Cmd): Comp {
 
 function compile_exec(c0: Comp, cmd: Cmd): Comp {
   let c = c0;
-  if (c.o.sandbox) {
+  if c.o.sandbox {
     bad_prog(c, "e/r/w commands disabled in sandbox mode");
   }
   c = in_nonblank(c);
-  if (c.ch == EOF || c.ch == 10) {
+  if c.ch == EOF || c.ch == 10 {
     return push_cmd(c, cmd);
   }
   let lead = 10;
-  if (c.ch == 92) {
+  if c.ch == 92 {
     c = inchar(c);
     lead = c.ch;
   } else {
@@ -1059,26 +1059,26 @@ function compile_exec(c0: Comp, cmd: Cmd): Comp {
 // command that owns the text, or -1 to go on with the pending text.
 function read_text(c0: Comp, at: i32, lead: i32): Comp {
   let c = c0;
-  if (at >= 0) {
+  if at >= 0 {
     c = Comp { ...c, pending: at, pend: [] };
   }
-  if (lead == EOF) {
+  if lead == EOF {
     return text_goes_on(c);
   }
   let h = buf_new(c.pend.len() + 32);
   buf_push_bytes_range(h, c.pend, 0, c.pend.len());
-  if (lead != 10) {
+  if lead != 10 {
     buf_push_byte(h, lead);
   }
   c = inchar(c);
-  while (c.ch != EOF && c.ch != 10) {
-    if (c.ch == 92) {
+  while c.ch != EOF && c.ch != 10 {
+    if c.ch == 92 {
       c = inchar(c);
-      if (c.ch != EOF) {
+      if c.ch != EOF {
         buf_push_byte(h, 92);
       }
     }
-    if (c.ch == EOF) {
+    if c.ch == EOF {
       buf_push_byte(h, 10);
       let raw = buf_take_bytes(h);
       buf_free(h);
@@ -1097,7 +1097,7 @@ function read_text(c0: Comp, at: i32, lead: i32): Comp {
 // A text that ends in a backslash goes on in the next part of the script.
 // That is a GNU extension.
 function text_goes_on(c: Comp): Comp {
-  if (c.o.posix == POSIX_BASIC) {
+  if c.o.posix == POSIX_BASIC {
     bad_prog(c, "incomplete command");
   }
   return c;
@@ -1110,12 +1110,12 @@ function set_text(c: Comp, text: u8[]): Comp {
 
 function compile_int_arg(c0: Comp, cmd: Cmd, ch: i32): Comp {
   let c = c0;
-  if ((ch == 113 || ch == 81) && cmd.a2.kind != A_NONE) {
+  if (ch == 113 || ch == 81) && cmd.a2.kind != A_NONE {
     bad_prog(c, "command only uses one address");
   }
   c = in_nonblank(c);
   let num: i32 = -1;
-  if (is_digit(c.ch) && c.o.posix != POSIX_BASIC) {
+  if is_digit(c.ch) && c.o.posix != POSIX_BASIC {
     let ni: (Comp, u64) = in_integer(c, c.ch);
     c = ni.0;
     num = ni.1 as i32;
@@ -1127,12 +1127,12 @@ function compile_int_arg(c0: Comp, cmd: Cmd, ch: i32): Comp {
 
 function compile_read(c0: Comp, cmd: Cmd): Comp {
   let c = c0;
-  if (c.o.sandbox) {
+  if c.o.sandbox {
     bad_prog(c, "e/r/w commands disabled in sandbox mode");
   }
   let fr: (Comp, string) = read_filename(c);
   c = fr.0;
-  if (fr.1.len() == 0) {
+  if fr.1.len() == 0 {
     bad_prog(c, "missing filename in r/R/w/W commands");
   }
   return push_cmd(c, Cmd { ...cmd, name: fr.1 });
@@ -1140,16 +1140,16 @@ function compile_read(c0: Comp, cmd: Cmd): Comp {
 
 function compile_read_line(c0: Comp, cmd: Cmd): Comp {
   let c = c0;
-  if (c.o.sandbox) {
+  if c.o.sandbox {
     bad_prog(c, "e/r/w commands disabled in sandbox mode");
   }
   let fr: (Comp, string) = read_filename(c);
   c = fr.0;
-  if (fr.1.len() == 0) {
+  if fr.1.len() == 0 {
     bad_prog(c, "missing filename in r/R/w/W commands");
   }
   for k in 0..c.rnames.len() {
-    if (c.rnames[k] == fr.1) {
+    if c.rnames[k] == fr.1 {
       return push_cmd(c, Cmd { ...cmd, name: fr.1, out: k });
     }
   }
@@ -1163,22 +1163,22 @@ function open_wfile(c0: Comp): (Comp, i32) {
   let fr: (Comp, string) = read_filename(c0);
   let c = fr.0;
   let name = fr.1;
-  if (name.len() == 0) {
+  if name.len() == 0 {
     bad_prog(c, "missing filename in r/R/w/W commands");
   }
   for k in 0..c.wfiles.len() {
-    if (c.wfiles[k].name == name) {
+    if c.wfiles[k].name == name {
       return (c, k);
     }
   }
   let k = c.wfiles.len();
-  if (name == "/dev/stdout") {
+  if name == "/dev/stdout" {
     return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: stdout(), kind: KIND_STDOUT }) }, k);
   }
-  if (name == "/dev/stderr") {
+  if name == "/dev/stderr" {
     return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: stderr(), kind: KIND_STDERR }) }, k);
   }
-  match (open_writer(name)) {
+  match open_writer(name) {
     Ok(w) => {
       return (Comp { ...c, wfiles: c.wfiles.append(WFile { name: name, w: w, kind: KIND_FILE }) }, k);
     },
@@ -1194,12 +1194,12 @@ function compile_subst(c0: Comp, cmd: Cmd): Comp {
   let slash = c.ch;
   let m1: (Comp, u8[], bool) = match_slash(c, slash, true);
   c = m1.0;
-  if (!m1.2) {
+  if !m1.2 {
     bad_prog(c, "unterminated `s' command");
   }
   let m2: (Comp, u8[], bool) = match_slash(c, slash, false);
   c = m2.0;
-  if (!m2.2) {
+  if !m2.2 {
     bad_prog(c, "unterminated `s' command");
   }
   let rtext = normalize(c, m2.1, TEXT_REPLACEMENT);
@@ -1210,11 +1210,11 @@ function compile_subst(c0: Comp, cmd: Cmd): Comp {
   sub = fl.1;
   let rr: (Comp, i32) = compile_rx(c, m1.1, fl.2, fl.3, rp.1, true);
   c = rr.0;
-  if (sub.eval && c.o.sandbox) {
+  if sub.eval && c.o.sandbox {
     bad_prog(c, "e/r/w commands disabled in sandbox mode");
   }
   sub = Sub { ...sub, numb: sub.nth };
-  if (sub.nth == 0) {
+  if sub.nth == 0 {
     sub = Sub { ...sub, nth: 1 };
   }
   let at = c.subs.len();
@@ -1232,48 +1232,48 @@ function subst_flags(c0: Comp, sub0: Sub): (Comp, Sub, bool, bool) {
   let icase = false;
   let multi = false;
   let basic = c.o.posix == POSIX_BASIC;
-  while (true) {
+  while true {
     c = in_nonblank(c);
     let ch = c.ch;
-    if ((ch == 105 || ch == 73) && !basic) {
+    if (ch == 105 || ch == 73) && !basic {
       icase = true;
-    } else if ((ch == 109 || ch == 77) && !basic) {
+    } else if (ch == 109 || ch == 77) && !basic {
       multi = true;
-    } else if (ch == 101 && !basic) {
+    } else if ch == 101 && !basic {
       sub = Sub { ...sub, eval: true };
-    } else if (ch == 112) {
-      if (sub.print != 0) {
+    } else if ch == 112 {
+      if sub.print != 0 {
         bad_prog(c, "multiple `p' options to `s' command");
       }
-      sub = Sub { ...sub, print: if (sub.eval) { 2 } else { 1 } };
-    } else if (ch == 103) {
-      if (sub.global) {
+      sub = Sub { ...sub, print: if sub.eval { 2 } else { 1 } };
+    } else if ch == 103 {
+      if sub.global {
         bad_prog(c, "multiple `g' options to `s' command");
       }
       sub = Sub { ...sub, global: true };
-    } else if (ch == 119) {
-      if (c.o.sandbox) {
+    } else if ch == 119 {
+      if c.o.sandbox {
         bad_prog(c, "e/r/w commands disabled in sandbox mode");
       }
       let wr: (Comp, i32) = open_wfile(c);
       return (wr.0, Sub { ...sub, out: wr.1 }, icase, multi);
-    } else if (is_digit(ch)) {
-      if (sub.nth != 0) {
+    } else if is_digit(ch) {
+      if sub.nth != 0 {
         bad_prog(c, "multiple number options to `s' command");
       }
       let ni: (Comp, u64) = in_integer(c, ch);
       c = ni.0;
-      if (ni.1 == 0) {
+      if ni.1 == 0 {
         bad_prog(c, "number option to `s' command may not be zero");
       }
       sub = Sub { ...sub, nth: ni.1 };
-    } else if (ch == 125 || ch == 35) {
+    } else if ch == 125 || ch == 35 {
       return (savchar(c), sub, icase, multi);
-    } else if (ch == 10 || ch == 59 || ch == EOF) {
+    } else if ch == 10 || ch == 59 || ch == EOF {
       return (c, sub, icase, multi);
-    } else if (ch == 13) {
+    } else if ch == 13 {
       c = inchar(c);
-      if (c.ch != 10) {
+      if c.ch != 10 {
         bad_prog(c, "unknown option to `s'");
       }
       return (c, sub, icase, multi);
@@ -1293,37 +1293,37 @@ function parse_replacement(c: Comp, t: u8[]): (ROp[], i32, bool) {
   let max = 0;
   let cased = false;
   let i = 0;
-  while (i < t.len()) {
+  while i < t.len() {
     let ch = t[i] as i32;
-    if (ch == 38) {
+    if ch == 38 {
       ops = flush_text(ops, h);
       ops = ops.append(ROp { kind: R_GROUP, text: [], n: 0 });
       i += 1;
       continue;
     }
-    if (ch != 92 || i + 1 >= t.len()) {
+    if ch != 92 || i + 1 >= t.len() {
       buf_push_byte(h, ch);
       i += 1;
       continue;
     }
     let e = t[i + 1] as i32;
     i += 2;
-    if (is_digit(e)) {
+    if is_digit(e) {
       ops = flush_text(ops, h);
       ops = ops.append(ROp { kind: R_GROUP, text: [], n: e - 48 });
-      if (e - 48 > max) {
+      if e - 48 > max {
         max = e - 48;
       }
       continue;
     }
     let mode = case_mode(e);
-    if (mode >= 0 && c.o.posix != POSIX_BASIC) {
+    if mode >= 0 && c.o.posix != POSIX_BASIC {
       ops = flush_text(ops, h);
       ops = ops.append(ROp { kind: R_CASE, text: [], n: mode });
       cased = true;
       continue;
     }
-    if (e == 110) {
+    if e == 110 {
       buf_push_byte(h, 10);
     } else {
       buf_push_byte(h, e);
@@ -1335,7 +1335,7 @@ function parse_replacement(c: Comp, t: u8[]): (ROp[], i32, bool) {
 }
 
 function case_mode(e: i32): i32 {
-  return match (e) {
+  return match e {
     85 => CASE_UPPER,
     76 => CASE_LOWER,
     69 => CASE_ASIS,
@@ -1346,7 +1346,7 @@ function case_mode(e: i32): i32 {
 }
 
 function flush_text(ops: ROp[], h: usize): ROp[] {
-  if (buf_len(h) == 0) {
+  if buf_len(h) == 0 {
     return ops;
   }
   return ops.append(ROp { kind: R_TEXT, text: buf_take_bytes(h), n: 0 });
@@ -1357,15 +1357,15 @@ function flush_text(ops: ROp[], h: usize): ROp[] {
 function y_text(c: Comp, t: u8[]): u8[] {
   let h = buf_new(t.len() + 1);
   let i = 0;
-  while (i < t.len()) {
+  while i < t.len() {
     let ch = t[i] as i32;
-    if (ch != 92 || i + 1 >= t.len()) {
+    if ch != 92 || i + 1 >= t.len() {
       buf_push_byte(h, ch);
       i += 1;
       continue;
     }
     let conv: (i32, i32) = escape_at(c, t, i + 1);
-    if (conv.0 >= 0) {
+    if conv.0 >= 0 {
       buf_push_byte(h, conv.0);
       i = conv.1;
       continue;
@@ -1383,22 +1383,22 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
   let slash = c.ch;
   let m1: (Comp, u8[], bool) = match_slash(c, slash, false);
   c = m1.0;
-  if (!m1.2) {
+  if !m1.2 {
     bad_prog(c, "unterminated `y' command");
   }
   let m2: (Comp, u8[], bool) = match_slash(c, slash, false);
   c = m2.0;
-  if (!m2.2) {
+  if !m2.2 {
     bad_prog(c, "unterminated `y' command");
   }
   let src = y_text(c, m1.1);
   let dst = y_text(c, m2.1);
   // ASCII pairs need no character arrays. Debug output keeps the original
   // pairs in script order, including duplicates.
-  if (c.o.utf8 && (c.o.debug || src.any((b: u8): bool => b >= 128u8) || dst.any((b: u8): bool => b >= 128u8))) {
+  if c.o.utf8 && (c.o.debug || src.any((b: u8): bool => b >= 128u8) || dst.any((b: u8): bool => b >= 128u8)) {
     return compile_translate_utf8(c, cmd, chars_of(src), chars_of(dst));
   }
-  if (src.len() != dst.len()) {
+  if src.len() != dst.len() {
     bad_prog(c, "strings for `y' command are different lengths");
   }
   let table = __alloc_u8(256);
@@ -1407,7 +1407,7 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
   }
   for k in 0..src.len() {
     // GNU sed keeps the first duplicate in UTF-8 and the last in C.
-    let i = if (c.o.utf8) { src.len() - 1 - k } else { k };
+    let i = if c.o.utf8 { src.len() - 1 - k } else { k };
     table = table.with(src[i] as i32, dst[i]);
   }
   return push_cmd(read_end_of_cmd(c), Cmd { ...cmd, table: table });
@@ -1416,7 +1416,7 @@ function compile_translate(c0: Comp, cmd: Cmd): Comp {
 // In a UTF-8 locale y maps characters, and the first pair of a character
 // counts. A byte that starts no character maps only that byte.
 function compile_translate_utf8(c: Comp, cmd: Cmd, src: u8[][], dst: u8[][]): Comp {
-  if (src.len() != dst.len()) {
+  if src.len() != dst.len() {
     bad_prog(c, "strings for `y' command are different lengths");
   }
   let pairs: u8[][] = [];
@@ -1426,13 +1426,13 @@ function compile_translate_utf8(c: Comp, cmd: Cmd, src: u8[][], dst: u8[][]): Co
     single = single && src[k].len() == 1 && src[k][0] < 128u8 && dst[k].len() == 1;
   }
   let table: u8[] = [];
-  if (single) {
+  if single {
     table = __alloc_u8(256);
     for b in 0..256 {
       table = table.with(b, b as u8);
     }
     let k = src.len() - 1;
-    while (k >= 0) {
+    while k >= 0 {
       table = table.with(src[k][0] as i32, dst[k][0]);
       k -= 1;
     }
@@ -1445,7 +1445,7 @@ function compile_translate_utf8(c: Comp, cmd: Cmd, src: u8[][], dst: u8[][]): Co
 function chars_of(t: u8[]): u8[][] {
   let out: u8[][] = [];
   let k = 0;
-  while (k < t.len()) {
+  while k < t.len() {
     let n = bre.mb_decode(t, k).1;
     out = out.append(__bytes_range(t, k, k + n));
     k += n;
@@ -1456,14 +1456,14 @@ function chars_of(t: u8[]): u8[][] {
 function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
   let start = 0;
   let k = 0;
-  while (k < ps.len()) {
+  while k < ps.len() {
     let n = bre.mb_decode(ps, k).1;
     let j = 0;
-    while (j < pairs.len() && !same_bytes(pairs[j], ps, k, n)) {
+    while j < pairs.len() && !same_bytes(pairs[j], ps, k, n) {
       j += 2;
     }
-    if (j < pairs.len()) {
-      if (start < k) {
+    if j < pairs.len() {
+      if start < k {
         buf_push_bytes_range(h, ps, start, k);
       }
       buf_push_bytes_range(h, pairs[j + 1], 0, pairs[j + 1].len());
@@ -1471,10 +1471,10 @@ function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
     }
     k += n;
   }
-  if (start == 0) {
+  if start == 0 {
     return ps;
   }
-  if (start < ps.len()) {
+  if start < ps.len() {
     buf_push_bytes_range(h, ps, start, ps.len());
   }
   return buf_take_bytes(h);
@@ -1484,11 +1484,11 @@ function translate_chars(h: usize, ps: u8[], pairs: u8[][]): u8[] {
 // the n bytes of that character, as in GNU sed. Thus a byte that starts no
 // character takes the first pair whose character starts with it.
 function same_bytes(a: u8[], t: u8[], at: i32, n: i32): bool {
-  if (a.len() < n) {
+  if a.len() < n {
     return false;
   }
   for k in 0..n {
-    if (a[k] != t[at + k]) {
+    if a[k] != t[at + k] {
       return false;
     }
   }
@@ -1508,23 +1508,23 @@ struct Prog { translation: usize, cmds: Cmd[], rxs: Rx[], subs: Sub[], o: Opts, 
 // GNU sed cannot read the pattern. GNU sed compiles the regex of an address
 // again when an s command takes its groups, and then the anchor is the NUL.
 function late_null_data(rx: Rx): Rx {
-  if (!rx.multi || rx.syntax.anchor_byte == 0) {
+  if !rx.multi || rx.syntax.anchor_byte == 0 {
     return rx;
   }
   let lone = rx.src.len() == 1 && (rx.src[0] == b'^' || rx.src[0] == b'$');
-  if (!lone && !rx.nosub) {
-    return Rx { ...rx, dfa: if (rx.re.no_dfa) { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa } };
+  if !lone && !rx.nosub {
+    return Rx { ...rx, dfa: if rx.re.no_dfa { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa } };
   }
   let early = make_rx(rx.src, bre.Syntax { ...rx.syntax, anchor_byte: 0 }, rx.nosub);
-  if (lone) {
+  if lone {
     return early;
   }
-  return Rx { ...rx, dfa: if (rx.re.no_dfa) { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa }, resub: [early] };
+  return Rx { ...rx, dfa: if rx.re.no_dfa { [bre.bre_dfa_bytes(rx.src, rx.syntax)] } else { rx.dfa }, resub: [early] };
 }
 
 function finish_program(c0: Comp): Prog {
   let c = c0;
-  if (c.blocks.len() > 0) {
+  if c.blocks.len() > 0 {
     let loc = c.block_locs[c.block_locs.len() - 1];
     say((loc_text(loc, 0) + ": unmatched `{'").bytes());
     exit(EXIT_BAD_USAGE);
@@ -1533,38 +1533,38 @@ function finish_program(c0: Comp): Prog {
   let needs_translation = false;
   let labels: Map[string, i32] = Map { };
   for i in 0..cmds.len() {
-    if (cmds[i].op == b':') {
+    if cmds[i].op == b':' {
       labels = labels.insert(cmds[i].name, i);
     }
     needs_translation = needs_translation || cmds[i].op == b'y';
   }
   // GNU resolves the most recently compiled jump first.
   let k = cmds.len();
-  while (k > 0) {
+  while k > 0 {
     k -= 1;
     let op = cmds[k].op;
-    if (op == b'b' || op == b't' || op == b'T') {
+    if op == b'b' || op == b't' || op == b'T' {
       let name = cmds[k].name;
       let target = cmds.len();
-      if (name.len() > 0) {
+      if name.len() > 0 {
         target = labels.get_or(name, -1);
-        if (target < 0) {
+        if target < 0 {
           panic("can't find label for jump to `" + name + "'");
         }
       }
       cmds = cmds.with(k, Cmd { ...cmds[k], jump: target });
     }
   }
-  let where = if (c.loc.is_file) { loc_text(c.loc, 0) } else { f"-e expression #{c.nexpr}, char 0" };
+  let where = if c.loc.is_file { loc_text(c.loc, 0) } else { f"-e expression #{c.nexpr}, char 0" };
   let o = c.o;
-  if (c.quiet) {
+  if c.quiet {
     o = Opts { ...o, quiet: true };
   }
-  let delim = if (o.zero) { 0 } else { 10 };
+  let delim = if o.zero { 0 } else { 10 };
   let none: u8[][] = [];
-  let translation = if (needs_translation) { buf_new(64) } else { 0 as usize };
-  let p = Prog { translation: translation, cmds: cmds, rxs: if (o.zero) { c.rxs.map(late_null_data) } else { c.rxs }, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
-  if (!o.debug) {
+  let translation = if needs_translation { buf_new(64) } else { 0 as usize };
+  let p = Prog { translation: translation, cmds: cmds, rxs: if o.zero { c.rxs.map(late_null_data) } else { c.rxs }, subs: c.subs, o: o, wfiles: c.wfiles, rnames: c.rnames, where: where, delim: delim, debug: o.debug, dbg: Debug { cmds: none, level: cell_new(0), ran: cell_new(falses(0)) } };
+  if !o.debug {
     return p;
   }
   let dbg = Debug { cmds: p.cmds.map((cmd: Cmd) => debug_command(p, cmd)), level: cell_new(0), ran: cell_new(falses(cmds.len())) };
@@ -1579,10 +1579,10 @@ function compile_string(c0: Comp, text: u8[]): Comp {
 
 function compile_file(c0: Comp, name: string): Comp {
   let text: u8[] = [];
-  if (name == "-") {
+  if name == "-" {
     text = read_all(stdin(), "-");
   } else {
-    match (read_file_bytes(name)) {
+    match read_file_bytes(name) {
       Ok(b) => {
         text = b;
       },
@@ -1597,10 +1597,10 @@ function compile_file(c0: Comp, name: string): Comp {
 
 function read_all(r: Reader, name: string): u8[] {
   let h = buf_new(CHUNK);
-  while (true) {
-    match (r.read_chunk_bytes(CHUNK)) {
+  while true {
+    match r.read_chunk_bytes(CHUNK) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         buf_push_bytes_range(h, chunk, 0, chunk.len());
@@ -1651,7 +1651,7 @@ struct Run { ps: u8[], chomped: bool, schomped: bool, hold: u8[], hchomped: bool
 function initial_ranges(p: Prog): i32[] {
   let out: i32[] = [];
   for cmd in p.cmds {
-    let st = if (cmd.a1.kind == A_LINE && cmd.a1.n == 0) { RANGE_ACTIVE } else { RANGE_INACTIVE };
+    let st = if cmd.a1.kind == A_LINE && cmd.a1.n == 0 { RANGE_ACTIVE } else { RANGE_INACTIVE };
     out = out.append(st);
   }
   return out;
@@ -1669,15 +1669,15 @@ function make_outs(p: Prog, inputs: i32): Out[] {
   let main_h = buf_new(CHUNK);
   let err_h = buf_new(256);
   // With -u each output goes out at once, so no call fills the buffer.
-  let limit = cell_new(if (p.o.unbuffered) { 9223372036854775807i64 } else { -1i64 });
+  let limit = cell_new(if p.o.unbuffered { 9223372036854775807i64 } else { -1i64 });
   let model = cell_new(Gm { bs: stdio_block(), alloc: false, base: 0i64, gw: 0i64, ends: [], lens: [], checks: [], exact: exact_output(p, inputs) });
   let spare = cell_new(Gm { bs: 0i64, alloc: false, base: 0i64, gw: 0i64, ends: [], lens: [], checks: [], exact: false });
   let none = cell_new(0i64);
   let outs: Out[] = [Out { name: "stdout", w: stdout(), h: main_h, kind: KIND_STDOUT, limit: limit, model: model }, Out { name: "", w: stdout(), h: main_h, kind: KIND_FILE, limit: none, model: spare }, Out { name: "stderr", w: stderr(), h: err_h, kind: KIND_STDERR, limit: none, model: spare }];
   for f in p.wfiles {
-    if (f.kind == KIND_STDOUT) {
+    if f.kind == KIND_STDOUT {
       outs = outs.append(Out { name: "stdout", w: f.w, h: main_h, kind: KIND_STDOUT, limit: limit, model: model });
-    } else if (f.kind == KIND_STDERR) {
+    } else if f.kind == KIND_STDERR {
       outs = outs.append(Out { name: "stderr", w: f.w, h: err_h, kind: KIND_STDERR, limit: none, model: spare });
     } else {
       outs = outs.append(Out { name: f.name, w: f.w, h: buf_new(4096), kind: KIND_FILE, limit: none, model: spare });
@@ -1690,7 +1690,7 @@ function make_outs(p: Prog, inputs: i32): Out[] {
 // size of the file, when it is less than BUFSIZ.
 function stdio_block(): i64 {
   if let Ok(st) = stdout().stat() {
-    if (st.blksize > 0i64 && st.blksize < 8192i64) {
+    if st.blksize > 0i64 && st.blksize < 8192i64 {
       return st.blksize;
     }
   }
@@ -1702,21 +1702,21 @@ function stdio_block(): i64 {
 // an error found at once: each call to stdio checks for an error, and the
 // run writes nowhere else and reads at most one input.
 function exact_output(p: Prog, inputs: i32): bool {
-  if (p.o.debug || p.o.in_place || p.o.unbuffered || inputs > 1) {
+  if p.o.debug || p.o.in_place || p.o.unbuffered || inputs > 1 {
     return true;
   }
   for f in p.wfiles {
-    if (f.kind != KIND_STDOUT) {
+    if f.kind != KIND_STDOUT {
       return true;
     }
   }
   for sub in p.subs {
-    if (sub.eval) {
+    if sub.eval {
       return true;
     }
   }
   for cmd in p.cmds {
-    if (cmd.op == b'=' || cmd.op == b'F' || cmd.op == b'e') {
+    if cmd.op == b'=' || cmd.op == b'F' || cmd.op == b'e' {
       return true;
     }
   }
@@ -1726,11 +1726,11 @@ function exact_output(p: Prog, inputs: i32): bool {
 function make_rfiles(p: Prog): RFile[] {
   let out: RFile[] = [];
   for name in p.rnames {
-    if (name == "/dev/stdin") {
+    if name == "/dev/stdin" {
       out = out.append(RFile { r: stdin(), ok: true, buf: [], pos: 0, eof: false });
       continue;
     }
-    match (open_reader(name)) {
+    match open_reader(name) {
       Ok(r) => {
         out = out.append(RFile { r: r, ok: true, buf: [], pos: 0, eof: false });
       },
@@ -1757,26 +1757,26 @@ function falses(n: i32): bool[] {
 // error names the output as GNU sed does: a flush fails as fflush, and
 // else the write of `items` bytes fails as fwrite.
 function write_out(r: Run, i: i32, n: i32, name: string, items: i32): () {
-  if (n == 0) {
+  if n == 0 {
     return;
   }
   let o = r.outs[i];
   let bytes = buf_take_bytes(o.h);
-  if (n < bytes.len()) {
+  if n < bytes.len() {
     buf_push_bytes_range(o.h, bytes, n, bytes.len());
   }
-  let res = if (n < bytes.len()) { o.w.write_bytes(__bytes_range(bytes, 0, n)) } else { o.w.write_bytes(bytes) };
+  let res = if n < bytes.len() { o.w.write_bytes(__bytes_range(bytes, 0, n)) } else { o.w.write_bytes(bytes) };
   if let Err(e) = res {
-    if (items < 0) {
+    if items < 0 {
       fail(r, "couldn't flush " + name + ": " + gnu.io_error_text(e));
     }
-    let noun = if (items == 1) { "item" } else { "items" };
+    let noun = if items == 1 { "item" } else { "items" };
     fail(r, f"couldn't write {items} {noun} to {name}: " + gnu.io_error_text(e));
   }
 }
 
 function flush_out(r: Run, i: i32): () {
-  if (r.outs[i].kind == KIND_STDOUT && !r.outs[i].model.get().exact) {
+  if r.outs[i].kind == KIND_STDOUT && !r.outs[i].model.get().exact {
     let _ = std_write(r, i, true);
     return;
   }
@@ -1788,14 +1788,14 @@ function flush_out(r: Run, i: i32): () {
 // Standard output follows the calls of put in settle_op, or in noted.
 function put(r: Run, i: i32, text: u8[], lo: i32, hi: i32): () {
   buf_push_bytes_range(r.outs[i].h, text, lo, hi);
-  if (r.outs[i].kind == KIND_FILE) {
+  if r.outs[i].kind == KIND_FILE {
     spill(r, i, hi - lo);
   }
 }
 
 function put_byte(r: Run, i: i32, b: i32): () {
   buf_push_byte(r.outs[i].h, b);
-  if (r.outs[i].kind == KIND_FILE) {
+  if r.outs[i].kind == KIND_FILE {
     spill(r, i, 1);
   }
 }
@@ -1804,11 +1804,11 @@ function put_byte(r: Run, i: i32, b: i32): () {
 // that GNU sed checks the call for an error, as ck_fwrite does.
 function noted(r: Run, i: i32, n: i32, checked: bool): () {
   let kind = r.outs[i].kind;
-  if (kind == KIND_STDOUT) {
-    if (buf_len(r.outs[i].h) as i64 > r.outs[i].limit.get() && n > 0) {
-      std_slow(r, i, n, if (checked) { CALL_CHECKED } else { CALL_PLAIN });
+  if kind == KIND_STDOUT {
+    if buf_len(r.outs[i].h) as i64 > r.outs[i].limit.get() && n > 0 {
+      std_slow(r, i, n, if checked { CALL_CHECKED } else { CALL_PLAIN });
     }
-  } else if (kind == KIND_FILE) {
+  } else if kind == KIND_FILE {
     spill(r, i, n);
   }
 }
@@ -1818,14 +1818,14 @@ function noted(r: Run, i: i32, n: i32, checked: bool): () {
 function std_piece(r: Run, i: i32, held: i64, n: i32, how: i32): () {
   let o = r.outs[i];
   let g = o.model.get();
-  if (n <= 0 || g.alloc && g.base + held <= g.gw + g.bs) {
+  if n <= 0 || g.alloc && g.base + held <= g.gw + g.bs {
     return;
   }
   let g2 = std_step(g, held, n as i64, how);
   let exact = g2.exact;
   o.model.set(g2);
   o.limit.set(g2.gw + g2.bs - g2.base);
-  if (exact) {
+  if exact {
     let _ = std_write(r, i, false);
   }
 }
@@ -1834,14 +1834,14 @@ function std_piece(r: Run, i: i32, held: i64, n: i32, how: i32): () {
 // putchar and printf: calls of a byte or a few, that check for no error.
 function noted_bytes(r: Run, n: i32): () {
   let o = r.outs[OUT_STDOUT];
-  if (buf_len(o.h) as i64 > o.limit.get() && n > 0) {
+  if buf_len(o.h) as i64 > o.limit.get() && n > 0 {
     std_slow(r, OUT_STDOUT, n, CALL_BYTES);
   }
 }
 
 // std_call follows the trace of the program before the run starts.
 function std_call(o: Out, n: i32): () {
-  if (buf_len(o.h) as i64 > o.limit.get() && n > 0) {
+  if buf_len(o.h) as i64 > o.limit.get() && n > 0 {
     let g = std_step(o.model.get(), buf_len(o.h) as i64, n as i64, CALL_BYTES);
     o.model.set(g);
     o.limit.set(g.gw + g.bs - g.base);
@@ -1854,26 +1854,26 @@ function std_call(o: Out, n: i32): () {
 // the buffer each time it is full.
 function std_step(own g: Gm, held: i64, n: i64, how: i32): Gm {
   let before = g.base + held - n;
-  if (how == CALL_BYTES) {
+  if how == CALL_BYTES {
     let gb = g.gw;
     let out = g;
-    if (!out.alloc) {
+    if !out.alloc {
       out = Gm { ...out, alloc: true };
     }
-    while (gb + out.bs < before + n) {
+    while gb + out.bs < before + n {
       gb += out.bs;
       out = Gm { ...out, gw: gb, ends: out.ends.append(gb), lens: out.lens.append(1i64), checks: out.checks.append(false) };
     }
     return out;
   }
   let gw = g.gw;
-  if (!g.alloc) {
+  if !g.alloc {
     gw = before + n - n % g.bs;
   } else {
     let rest = n - (g.bs - (before - gw));
     gw = gw + g.bs + rest - rest % g.bs;
   }
-  if (gw == g.gw) {
+  if gw == g.gw {
     return Gm { ...g, alloc: true };
   }
   return Gm { ...g, alloc: true, gw: gw, ends: g.ends.append(gw), lens: g.lens.append(n), checks: g.checks.append(how == CALL_CHECKED) };
@@ -1882,13 +1882,13 @@ function std_step(own g: Gm, held: i64, n: i64, how: i32): Gm {
 function std_slow(r: Run, i: i32, n: i32, how: i32): () {
   let left = n;
   let kind = how;
-  while (left > 0) {
+  while left > 0 {
     let o = r.outs[i];
     let g = std_step(o.model.get(), buf_len(o.h) as i64, left as i64, kind);
     let exact = g.exact;
     o.model.set(g);
     o.limit.set(g.gw + g.bs - g.base);
-    if (!exact) {
+    if !exact {
       return;
     }
     left = std_write(r, i, false);
@@ -1905,19 +1905,19 @@ function std_write(r: Run, i: i32, all: bool): i32 {
   let o = r.outs[i];
   let g = o.model.get();
   let held = buf_len(o.h);
-  let n = if (all) { held } else { (g.gw - g.base) as i32 };
-  if (n <= 0) {
+  let n = if all { held } else { (g.gw - g.base) as i32 };
+  if n <= 0 {
     return 0;
   }
   let bytes = buf_take_bytes(o.h);
-  if (n < held) {
+  if n < held {
     buf_push_bytes_range(o.h, bytes, n, held);
   }
   let done = 0;
   let failed: Option[IoError] = None;
   let going = true;
-  while (done < n && going) {
-    match (o.w.write_some_bytes(__bytes_range(bytes, done, n))) {
+  while done < n && going {
+    match o.w.write_some_bytes(__bytes_range(bytes, done, n)) {
       Ok(k) => {
         done += k as i32;
       },
@@ -1933,36 +1933,36 @@ function std_write(r: Run, i: i32, all: bool): i32 {
   };
   let at = g.base + done as i64;
   let k = 0;
-  while (k < g.ends.len() && g.ends[k] <= at) {
+  while k < g.ends.len() && g.ends[k] <= at {
     k += 1;
   }
-  if (k >= g.ends.len()) {
+  if k >= g.ends.len() {
     fail(r, "couldn't flush stdout: " + gnu.io_error_text(err));
   }
-  if (g.checks[k]) {
+  if g.checks[k] {
     let items = g.lens[k];
-    let noun = if (items == 1i64) { "item" } else { "items" };
+    let noun = if items == 1i64 { "item" } else { "items" };
     fail(r, f"couldn't write {items} {noun} to stdout: " + gnu.io_error_text(err));
   }
   // After a call that checks nothing, glibc holds nothing: it drops its
   // buffer and the rest of the call. A call of one byte drops that byte,
   // and the bytes after it fill the buffer again.
   let total = g.base + held as i64;
-  let from = if (g.lens[k] == 1i64) { g.ends[k] + 1i64 } else { total };
+  let from = if g.lens[k] == 1i64 { g.ends[k] + 1i64 } else { total };
   let rest = buf_take_bytes(o.h);
   let keep = (total - from) as i32;
-  if (keep > 0) {
+  if keep > 0 {
     buf_push_bytes_range(o.h, rest, rest.len() - keep, rest.len());
   }
   o.model.set(Gm { ...g, base: from, gw: from, ends: [], lens: [], checks: [] });
   o.limit.set(g.bs);
-  return if (keep > 0) { keep } else { 0 };
+  return if keep > 0 { keep } else { 0 };
 }
 
 function std_wrote(o: Out, own g: Gm, n: i64): () {
   let base = g.base + n;
   let k = 0;
-  while (k < g.ends.len() && g.ends[k] <= base) {
+  while k < g.ends.len() && g.ends[k] <= base {
     k += 1;
   }
   let gw = g.gw;
@@ -1973,7 +1973,7 @@ function std_wrote(o: Out, own g: Gm, n: i64): () {
 
 function spill(r: Run, i: i32, items: i32): () {
   let t = buf_len(r.outs[i].h);
-  if (t > BLOCK) {
+  if t > BLOCK {
     write_out(r, i, t / BLOCK * BLOCK, r.outs[i].name, items);
   }
 }
@@ -1983,11 +1983,11 @@ function spill(r: Run, i: i32, items: i32): () {
 function settle(p: Prog, r: Run, i: i32): () {
   let o = r.outs[i];
   let n = buf_len(o.h);
-  if (p.o.unbuffered) {
+  if p.o.unbuffered {
     flush_out(r, i);
-  } else if (o.kind == KIND_STDERR) {
+  } else if o.kind == KIND_STDERR {
     write_out(r, i, n, o.name, n);
-  } else if (o.kind == KIND_STDOUT && n >= CHUNK) {
+  } else if o.kind == KIND_STDOUT && n >= CHUNK {
     let _ = std_write(r, i, false);
   }
 }
@@ -1995,24 +1995,24 @@ function settle(p: Prog, r: Run, i: i32): () {
 // settle_op ends an output of two calls of GNU sed, of `first` and of
 // `last` bytes, which checks each call.
 function settle_op(p: Prog, r: Run, i: i32, first: i32, last: i32): () {
-  if (r.outs[i].kind != KIND_STDOUT || p.o.unbuffered) {
+  if r.outs[i].kind != KIND_STDOUT || p.o.unbuffered {
     settle(p, r, i);
     return;
   }
   let h = r.outs[i].h;
   let n = buf_len(h);
-  if (n as i64 > r.outs[i].limit.get()) {
+  if n as i64 > r.outs[i].limit.get() {
     std_piece(r, i, (n - last) as i64, first, CALL_CHECKED);
     std_piece(r, i, buf_len(h) as i64, last, CALL_CHECKED);
     n = buf_len(h);
   }
-  if (n >= CHUNK) {
+  if n >= CHUNK {
     let _ = std_write(r, i, false);
   }
 }
 
 function missing_newline(p: Prog, own r: Run, i: i32): Run {
-  if (!r.missing[i]) {
+  if !r.missing[i] {
     return r;
   }
   put_byte(r, i, p.delim);
@@ -2023,32 +2023,32 @@ function missing_newline(p: Prog, own r: Run, i: i32): Run {
 function output_pattern(p: Prog, own r0: Run, i: i32, text: u8[], lo: i32, hi: i32, chomped: bool): Run {
   let r = missing_newline(p, r0, i);
   put(r, i, text, lo, hi);
-  if (chomped) {
+  if chomped {
     put_byte(r, i, p.delim);
   } else {
     r = Run { ...r, missing: r.missing.with(i, true) };
   }
-  settle_op(p, r, i, hi - lo, if (chomped) { 1 } else { 0 });
+  settle_op(p, r, i, hi - lo, if chomped { 1 } else { 0 });
   return r;
 }
 
 // output_ps writes the pattern space, as p and the end of a cycle do. Only
 // a file has calls that spill, so the other outputs take the bytes at once.
 function output_ps(p: Prog, own r0: Run, i: i32): Run {
-  let r = if (r0.missing[i]) { missing_newline(p, r0, i) } else { r0 };
+  let r = if r0.missing[i] { missing_newline(p, r0, i) } else { r0 };
   let n = r.ps.len();
   let file = r.outs[i].kind == KIND_FILE;
-  if (file) {
+  if file {
     put(r, i, r.ps, 0, n);
   } else {
     buf_push_bytes_range(r.outs[i].h, r.ps, 0, n);
   }
-  if (!r.chomped) {
+  if !r.chomped {
     r = Run { ...r, missing: r.missing.with(i, true) };
     settle_op(p, r, i, n, 0);
     return r;
   }
-  if (file) {
+  if file {
     put_byte(r, i, p.delim);
   } else {
     buf_push_byte(r.outs[i].h, p.delim);
@@ -2077,7 +2077,7 @@ function output_raw(p: Prog, own r0: Run, i: i32, text: u8[]): Run {
 // output_text writes the text of i or c. Its last character, the newline
 // that ends the text, becomes the line delimiter.
 function output_text(p: Prog, own r: Run, text: u8[]): Run {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return r;
   }
   let cur = r.cur;
@@ -2088,7 +2088,7 @@ function output_text(p: Prog, own r: Run, text: u8[]): Run {
 // do. Without a newline it writes it all, as p and w do.
 function output_first(p: Prog, own r: Run, i: i32): Run {
   let k = __memchr_bytes(r.ps, p.delim, 0);
-  if (k < 0) {
+  if k < 0 {
     return output_ps(p, r, i);
   }
   let ps = r.ps;
@@ -2096,7 +2096,7 @@ function output_first(p: Prog, own r: Run, i: i32): Run {
 }
 
 function dump_append(p: Prog, own r0: Run): Run {
-  if (r0.apps.len() == 0) {
+  if r0.apps.len() == 0 {
     return r0;
   }
   let apps = r0.apps;
@@ -2104,7 +2104,7 @@ function dump_append(p: Prog, own r0: Run): Run {
   for a in apps {
     let cur = r.cur;
     r = missing_newline(p, r, cur);
-    if (!a.file) {
+    if !a.file {
       put(r, cur, a.data, 0, a.data.len());
       noted(r, cur, a.data.len(), true);
       continue;
@@ -2112,8 +2112,8 @@ function dump_append(p: Prog, own r0: Run): Run {
     // GNU sed copies a file of r through a buffer of 8192 bytes.
     let data = read_appended(a.name);
     let at = 0;
-    while (at < data.len()) {
-      let upto = if (data.len() - at > 8192) { at + 8192 } else { data.len() };
+    while at < data.len() {
+      let upto = if data.len() - at > 8192 { at + 8192 } else { data.len() };
       put(r, cur, data, at, upto);
       noted(r, cur, upto - at, true);
       at = upto;
@@ -2124,10 +2124,10 @@ function dump_append(p: Prog, own r0: Run): Run {
 }
 
 function read_appended(name: string): u8[] {
-  if (target_os() == "wasi" && name == "/dev/stdin") {
+  if target_os() == "wasi" && name == "/dev/stdin" {
     return read_all(stdin(), "stdin");
   }
-  match (read_file_bytes(name)) {
+  match read_file_bytes(name) {
     Ok(b) => {
       return b;
     },
@@ -2144,7 +2144,7 @@ function close_outputs(r: Run): () {
   buf_free(r.outs[OUT_STDOUT].h);
   buf_free(r.outs[OUT_STDERR].h);
   for k in 3..r.outs.len() {
-    if (r.outs[k].kind == KIND_FILE) {
+    if r.outs[k].kind == KIND_FILE {
       buf_free(r.outs[k].h);
       unsafe {
         r.outs[k].w.close_unchecked();
@@ -2158,8 +2158,8 @@ function close_outputs(r: Run): () {
 // output. GNU sed then no longer knows the name of a w file.
 function close_all(r: Run): () {
   let k = r.outs.len() - 1;
-  while (k > OUT_STDERR) {
-    if (r.outs[k].kind == KIND_FILE) {
+  while k > OUT_STDERR {
+    if r.outs[k].kind == KIND_FILE {
       write_out(r, k, buf_len(r.outs[k].h), "<unknown>", -1);
     }
     k -= 1;
@@ -2177,7 +2177,7 @@ function stop(r: Run, msg: string, code: i32): () {
     if let Err(_) = remove_file(e.tmp) {}
   }
   for k in 0..r.outs.len() {
-    if (k != OUT_EDIT && buf_len(r.outs[k].h) > 0) {
+    if k != OUT_EDIT && buf_len(r.outs[k].h) > 0 {
       if let Err(_) = r.outs[k].w.write_bytes(buf_take_bytes(r.outs[k].h)) {}
     }
   }
@@ -2203,8 +2203,8 @@ function no_edit(): Option[Edit] {
 }
 
 function read_chunk(p: Prog, r: Run): u8[] {
-  let size = if (p.o.unbuffered) { 1 } else { CHUNK };
-  match (r.inp.r.read_chunk_bytes(size)) {
+  let size = if p.o.unbuffered { 1 } else { CHUNK };
+  match r.inp.r.read_chunk_bytes(size) {
     Ok(chunk) => {
       return chunk;
     },
@@ -2222,14 +2222,14 @@ function read_long_line(p: Prog, own r0: Run): Run {
   let r = r0;
   let h = buf_new(r.ibuf.len() - r.ipos + CHUNK);
   buf_push_bytes_range(h, r.ibuf, r.ipos, r.ibuf.len());
-  while (!r.ieof) {
+  while !r.ieof {
     let chunk = read_chunk(p, r);
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       r = Run { ...r, ieof: true };
       break;
     }
     let j = __memchr_bytes(chunk, p.delim, 0);
-    if (j >= 0) {
+    if j >= 0 {
       buf_push_bytes_range(h, chunk, 0, j);
       let line = buf_take_bytes(h);
       buf_free(h);
@@ -2246,17 +2246,17 @@ function read_long_line(p: Prog, own r0: Run): Run {
 // has_data tells whether the open input has another byte, and reads ahead
 // when its buffer is empty.
 function has_data(p: Prog, own r: Run): (Run, bool) {
-  if (!r.inp.open) {
+  if !r.inp.open {
     return (r, false);
   }
-  if (r.ipos < r.ibuf.len()) {
+  if r.ipos < r.ibuf.len() {
     return (r, true);
   }
-  if (r.ieof) {
+  if r.ieof {
     return (r, false);
   }
   let chunk = read_chunk(p, r);
-  if (chunk.len() == 0) {
+  if chunk.len() == 0 {
     return (Run { ...r, ieof: true, ibuf: [], ipos: 0 }, false);
   }
   return (Run { ...r, ibuf: chunk, ipos: 0 }, true);
@@ -2267,18 +2267,18 @@ function has_data(p: Prog, own r: Run): (Run, bool) {
 function at_eof(p: Prog, own r0: Run): (Run, bool) {
   let hd: (Run, bool) = has_data(p, r0);
   let r = hd.0;
-  if (hd.1) {
+  if hd.1 {
     return (r, false);
   }
-  if (p.o.separate) {
+  if p.o.separate {
     return (r, true);
   }
-  while (r.inp.next < r.inp.files.len()) {
+  while r.inp.next < r.inp.files.len() {
     r = close_input(p, r);
     r = open_next(p, r);
     let more: (Run, bool) = has_data(p, r);
     r = more.0;
-    if (more.1) {
+    if more.1 {
       return (r, false);
     }
   }
@@ -2286,13 +2286,13 @@ function at_eof(p: Prog, own r0: Run): (Run, bool) {
 }
 
 function reset_file_state(p: Prog, own r: Run): Run {
-  if (!p.o.separate) {
+  if !p.o.separate {
     return r;
   }
   let files = r.rfiles;
   for i in 0..files.len() {
     let f = files[i];
-    if (f.ok && p.rnames[i] != "/dev/stdin") {
+    if f.ok && p.rnames[i] != "/dev/stdin" {
       if let Ok(_) = f.r.seek(0i64, 0) {
         files = files.with(i, RFile { ...f, buf: [], pos: 0, eof: false });
       }
@@ -2306,17 +2306,17 @@ function open_next(p: Prog, own r: Run): Run {
   let name = r.inp.files[r.inp.next];
   let inp = Inp { ...r.inp, next: r.inp.next + 1, name: name, edit: no_edit() };
   let fresh = Run { ...r, ibuf: [], ipos: 0, ieof: false };
-  if (name == "-" && !p.o.in_place) {
+  if name == "-" && !p.o.in_place {
     return reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: stdin(), open: true } });
   }
   let path = name;
-  if (p.o.follow) {
+  if p.o.follow {
     path = follow_links(fresh, name);
     inp = Inp { ...inp, name: path };
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(reader) => {
-      if (p.o.in_place) {
+      if p.o.in_place {
         return start_edit(p, reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: reader, open: true } }), path);
       }
       return reset_file_state(p, Run { ...fresh, inp: Inp { ...inp, r: reader, open: true } });
@@ -2332,20 +2332,20 @@ function open_next(p: Prog, own r: Run): Run {
 function follow_links(r: Run, name: string): string {
   let path = name;
   for links in 0..41 {
-    match (filesystem.link_target_bytes(path)) {
+    match filesystem.link_target_bytes(path) {
       Ok(bytes) => {
-        if (links == 40) {
+        if links == 40 {
           fail(r, "couldn't follow symlink " + name + ": Too many levels of symbolic links");
         }
         let target = unsafe { string_from_bytes_unchecked(bytes) };
-        if (target.starts_with("/")) {
+        if target.starts_with("/") {
           path = target;
         } else {
           path = dir_part(path) + target;
         }
       },
       Err(e) => {
-        if (errno.of(e) != errno.EINVAL) {
+        if errno.of(e) != errno.EINVAL {
           fail(r, "couldn't readlink " + path + ": " + gnu.io_error_text(e));
         }
         return path;
@@ -2358,28 +2358,28 @@ function follow_links(r: Run, name: string): string {
 // dir_part gives the directory of a path with its slash, or "".
 function dir_part(path: string): string {
   let k = path.len() - 1;
-  while (k >= 0 && path[k] != b'/') {
+  while k >= 0 && path[k] != b'/' {
     k -= 1;
   }
-  if (k < 0) {
+  if k < 0 {
     return "";
   }
   return slice_unchecked(path, 0, k + 1) + "";
 }
 
 function start_edit(p: Prog, own r: Run, path: string): Run {
-  let st = match (r.inp.r.stat()) {
+  let st = match r.inp.r.stat() {
     Ok(s) => s,
     Err(e) => {
       fail(r, "couldn't edit " + path + ": " + gnu.io_error_text(e));
       return r;
     },
   };
-  if (!st.is_file) {
+  if !st.is_file {
     fail(r, "couldn't edit " + path + ": not a regular file");
   }
   let dir = dir_part(path);
-  let made = make_temp(r, if (dir == "") { "./" } else { dir });
+  let made = make_temp(r, if dir == "" { "./" } else { dir });
   let out = Out { ...r.outs[OUT_EDIT], name: made.0, w: made.1, h: buf_new(CHUNK), kind: KIND_FILE };
   let edit = Edit { target: path, tmp: made.0, st: st };
   return Run { ...r, inp: Inp { ...r.inp, edit: Some(edit) }, outs: r.outs.with(OUT_EDIT, out), cur: OUT_EDIT, missing: r.missing.with(OUT_EDIT, false) };
@@ -2395,12 +2395,12 @@ function make_temp(r: Run, dir: string): (string, Writer) {
       name += slice_unchecked(letters, b as i32 % 62, b as i32 % 62 + 1);
     }
     last = name;
-    match (open_exclusive(name)) {
+    match open_exclusive(name) {
       Ok(w) => {
         return (name, w);
       },
       Err(e) => {
-        if (gnu.io_error_text(e) != "File exists") {
+        if gnu.io_error_text(e) != "File exists" {
           fail(r, "couldn't open temporary file " + name + ": " + gnu.io_error_text(e));
         }
       }
@@ -2414,12 +2414,12 @@ function make_temp(r: Run, dir: string): (string, Writer) {
 // suffix becomes the name of the file as it was given, else the suffix
 // follows that name.
 function backup_name(target: string, suffix: string): string {
-  if (!suffix.contains("*")) {
+  if !suffix.contains("*") {
     return target + suffix;
   }
   let name = "";
   for k in 0..suffix.len() {
-    if (suffix[k] == b'*') {
+    if suffix[k] == b'*' {
       name += target;
     } else {
       name += slice_unchecked(suffix, k, k + 1);
@@ -2431,10 +2431,10 @@ function backup_name(target: string, suffix: string): string {
 // The run state holds the handles, so they close through a borrow, and the
 // state drops them right after.
 function close_input(p: Prog, own r: Run): Run {
-  if (!r.inp.open) {
+  if !r.inp.open {
     return r;
   }
-  if (r.inp.name != "-" || p.o.in_place) {
+  if r.inp.name != "-" || p.o.in_place {
     unsafe {
       r.inp.r.close_unchecked();
     }
@@ -2451,11 +2451,11 @@ function finish_edit(p: Prog, own r: Run, e: Edit): Run {
   unsafe {
     r.outs[OUT_EDIT].w.close_unchecked();
   }
-  if (target_os() != "wasi") {
+  if target_os() != "wasi" {
     filemode.set_owner(e.tmp, e.st.uid as i32, e.st.gid as i32, false);
     filemode.set(e.tmp, (e.st.mode & 4095) as i32);
   }
-  if (p.o.suffix.len() > 0 && p.o.suffix != "*") {
+  if p.o.suffix.len() > 0 && p.o.suffix != "*" {
     let backup = backup_name(e.target, p.o.suffix);
     if let Err(err) = rename(e.target, backup) {
       fail(r, "cannot rename " + e.target + ": " + gnu.io_error_text(err));
@@ -2472,12 +2472,12 @@ function finish_edit(p: Prog, own r: Run, e: Edit): Run {
 // the pattern space, or after it with `append`, as N does.
 function read_pattern_space(p: Prog, own r0: Run, append: bool): Run {
   let r = r0;
-  if (r.apps.len() > 0) {
+  if r.apps.len() > 0 {
     r = dump_append(p, r);
   }
-  if (!append && r.inp.open) {
+  if !append && r.inp.open {
     let k = __memchr_bytes(r.ibuf, p.delim, r.ipos);
-    if (k >= 0) {
+    if k >= 0 {
       return Run { ...r, ipos: k + 1, ps: __bytes_range(r.ibuf, r.ipos, k), chomped: true, line: r.line + 1, got: true, replaced: false };
     }
   }
@@ -2490,24 +2490,24 @@ function read_pattern_space(p: Prog, own r0: Run, append: bool): Run {
 function read_next_line(p: Prog, own r0: Run, append: bool): Run {
   let old = r0.ps;
   let r = Run { ...r0, replaced: false };
-  while (true) {
-    if (r.inp.open) {
+  while true {
+    if r.inp.open {
       let k = __memchr_bytes(r.ibuf, p.delim, r.ipos);
-      if (k >= 0) {
+      if k >= 0 {
         let line = __bytes_range(r.ibuf, r.ipos, k);
-        if (append) {
+        if append {
           line = join(old, p.delim, line);
         }
         return Run { ...r, ipos: k + 1, ps: line, chomped: true, line: r.line + 1, got: true };
       }
       r = read_long_line(p, r);
-      if (r.got) {
-        let ps = if (append) { join(old, p.delim, r.ps) } else { r.ps };
+      if r.got {
+        let ps = if append { join(old, p.delim, r.ps) } else { r.ps };
         return Run { ...r, ps: ps, line: r.line + 1 };
       }
       r = close_input(p, Run { ...r, ps: old });
     }
-    if (r.inp.next >= r.inp.files.len()) {
+    if r.inp.next >= r.inp.files.len() {
       return Run { ...r, ps: old, got: false };
     }
     r = open_next(p, r);
@@ -2535,8 +2535,8 @@ struct Part { lo: i32, hi: i32, text: u8[] }
 
 function part_at(ps: u8[], lo: i32): Part {
   let k = __memchr_bytes(ps, 0, lo);
-  let hi = if (k < 0) { ps.len() } else { k };
-  if (lo == 0) {
+  let hi = if k < 0 { ps.len() } else { k };
+  if lo == 0 {
     return Part { lo: 0, hi: hi, text: ps };
   }
   return Part { lo: lo, hi: hi, text: ps.slice(lo, hi) };
@@ -2553,10 +2553,10 @@ function by_parts(p: Prog, r: Run): bool {
 // is (decided, hit). The dfa decides an address unless it cannot read the
 // pattern. Without a match of the dfa, the regex cannot match.
 function whole_test(rx: Rx, ps: u8[], address: bool): (bool, bool) {
-  if (rx.syntax.anchor_byte == 0 && (!address || rx.re.no_dfa)) {
+  if rx.syntax.anchor_byte == 0 && (!address || rx.re.no_dfa) {
     return (false, true);
   }
-  let dfa = if (rx.dfa.len() > 0) { rx.dfa[0] } else { rx.re };
+  let dfa = if rx.dfa.len() > 0 { rx.dfa[0] } else { rx.re };
   let found = dfa.search_range_bytes(ps, 0, ps.len());
   return (!found || address && !rx.re.no_dfa, found);
 }
@@ -2565,29 +2565,29 @@ function whole_test(rx: Rx, ps: u8[], address: bool): (bool, bool) {
 // `regs` holds and `groups` does not. An address asks for neither.
 function part_match(re: bre.Bre, part: Part, from: i32, regs: bool, groups: bool): bre.BreMatch {
   let lo = part.lo;
-  if (!groups) {
-    let (fs, fe) = if (regs) { re.search_regs_bytes(part.text, from, part.hi - lo) } else { re.search_from_bytes(part.text, from, part.hi - lo) };
-    if (fs < 0) {
+  if !groups {
+    let (fs, fe) = if regs { re.search_regs_bytes(part.text, from, part.hi - lo) } else { re.search_from_bytes(part.text, from, part.hi - lo) };
+    if fs < 0 {
       return no_groups();
     }
     return bre.BreMatch { matched: true, end: fe + lo, starts: [fs + lo], ends: [fe + lo] };
   }
   let m = re.search_groups_bytes(part.text, from, part.hi - lo);
-  if (!m.matched || lo == 0) {
+  if !m.matched || lo == 0 {
     return m;
   }
-  let moved = (x: i32) => if (x < 0) { x } else { x + lo };
+  let moved = (x: i32) => if x < 0 { x } else { x + lo };
   return bre.BreMatch { matched: true, end: m.end + lo, starts: m.starts.map(moved), ends: m.ends.map(moved) };
 }
 
 // part_search gives the leftmost match that starts at or after `start`, in
 // the part `at` or in a part after it. It also gives the part of the match.
 function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, regs: bool, groups: bool): (Part, bre.BreMatch) {
-  let part = if (start > at.hi) { part_at(ps, start) } else { at };
+  let part = if start > at.hi { part_at(ps, start) } else { at };
   let from = start - part.lo;
-  while (true) {
+  while true {
     let m = part_match(re, part, from, regs, groups);
-    if (m.matched || part.hi == ps.len()) {
+    if m.matched || part.hi == ps.len() {
       return (part, m);
     }
     part = part_at(ps, part.hi + 1);
@@ -2598,28 +2598,28 @@ function part_search(re: bre.Bre, ps: u8[], at: Part, start: i32, regs: bool, gr
 
 // live_rx gives the regex that resolve_rx gave, as it is compiled now.
 function live_rx(p: Prog, r: Run): Rx {
-  if (p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx]) {
+  if p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx] {
     return p.rxs[r.last_rx].resub[0];
   }
   return p.rxs[r.last_rx];
 }
 
 function live_re(p: Prog, r: Run): bre.Bre {
-  if (p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx]) {
+  if p.rxs[r.last_rx].resub.len() > 0 && !r.nosub[r.last_rx] {
     return p.rxs[r.last_rx].resub[0].re;
   }
   return p.rxs[r.last_rx].re;
 }
 
 function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
-  if (!p.rxs[idx].empty) {
-    if (r.last_rx != idx) {
+  if !p.rxs[idx].empty {
+    if r.last_rx != idx {
       r = Run { ...r, last_rx: idx };
     }
     let re = live_re(p, r);
     return (r, re);
   }
-  if (r.last_rx < 0) {
+  if r.last_rx < 0 {
     runtime_error(p, r, "no previous regular expression");
   }
   let re = live_re(p, r);
@@ -2627,29 +2627,29 @@ function resolve_rx(p: Prog, own r: Run, idx: i32): (Run, bre.Bre) {
 }
 
 function match_one(p: Prog, own r: Run, a: Addr): (Run, bool) {
-  if (a.kind == A_LINE) {
+  if a.kind == A_LINE {
     let hit = r.line == a.n;
     return (r, hit);
   }
-  if (a.kind == A_RE) {
+  if a.kind == A_RE {
     let rr: (Run, bre.Bre) = resolve_rx(p, r, a.rx);
-    if (p.rxs[rr.0.last_rx].multi && (p.o.zero || p.rxs[rr.0.last_rx].dfa.len() > 0)) {
+    if p.rxs[rr.0.last_rx].multi && (p.o.zero || p.rxs[rr.0.last_rx].dfa.len() > 0) {
       let (decided, hit) = whole_test(live_rx(p, rr.0), rr.0.ps, true);
-      if (decided) {
+      if decided {
         return (rr.0, hit);
       }
     }
-    if (by_parts(p, rr.0)) {
+    if by_parts(p, rr.0) {
       let found = part_search(rr.1, rr.0.ps, part_at(rr.0.ps, 0), 0, false, false).1.matched;
       return (rr.0, found);
     }
     let hit = rr.1.search_range_bytes(rr.0.ps, 0, rr.0.ps.len());
     return (rr.0, hit);
   }
-  if (a.kind == A_LAST) {
+  if a.kind == A_LAST {
     return at_eof(p, r);
   }
-  if (a.kind == A_STEP) {
+  if a.kind == A_STEP {
     let hit = r.line >= a.n && (r.line - a.n) % a.step == 0;
     return (r, hit);
   }
@@ -2661,19 +2661,19 @@ function set_range(own r: Run, idx: i32, st: i32, end: u64): Run {
 }
 
 function close_range(own r: Run, idx: i32, cmd: Cmd): Run {
-  let st = if (cmd.a1.kind == A_LINE) { RANGE_CLOSED } else { RANGE_INACTIVE };
+  let st = if cmd.a1.kind == A_LINE { RANGE_CLOSED } else { RANGE_INACTIVE };
   return Run { ...r, ranges: r.ranges.with(idx, st) };
 }
 
 function match_address(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
-  if (cmd.a2.kind == A_NONE) {
+  if cmd.a2.kind == A_NONE {
     return match_one(p, r, cmd.a1);
   }
   let st = r.ranges[idx];
-  if (st == RANGE_ACTIVE) {
+  if st == RANGE_ACTIVE {
     return in_range(p, r, idx, cmd);
   }
-  if (st == RANGE_CLOSED) {
+  if st == RANGE_CLOSED {
     return (r, false);
   }
   return start_range(p, r, idx, cmd);
@@ -2685,24 +2685,24 @@ function match_address(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
 function in_range(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
   let k = cmd.a2.kind;
   let l = r.line;
-  if (k == A_LINE) {
+  if k == A_LINE {
     let end = r.rend[idx];
-    if (l > end) {
+    if l > end {
       return (close_range(r, idx, cmd), false);
     }
-    if (l == end) {
+    if l == end {
       return (close_range(r, idx, cmd), true);
     }
     return (r, true);
   }
-  if (k == A_PLUS || k == A_MULT) {
-    if (l >= r.rend[idx]) {
+  if k == A_PLUS || k == A_MULT {
+    if l >= r.rend[idx] {
       return (close_range(r, idx, cmd), true);
     }
     return (r, true);
   }
   let m: (Run, bool) = match_one(p, r, cmd.a2);
-  if (m.1) {
+  if m.1 {
     return (close_range(m.0, idx, cmd), true);
   }
   return (m.0, true);
@@ -2714,37 +2714,37 @@ function in_range(p: Prog, own r: Run, idx: i32, cmd: Cmd): (Run, bool) {
 function start_range(p: Prog, own r0: Run, idx: i32, cmd: Cmd): (Run, bool) {
   let r = r0;
   let l = r.line;
-  if (cmd.a1.kind == A_LINE) {
-    if (l < cmd.a1.n || l > cmd.a1.n && cmd.a2.kind == A_LINE && l > cmd.a2.n) {
+  if cmd.a1.kind == A_LINE {
+    if l < cmd.a1.n || l > cmd.a1.n && cmd.a2.kind == A_LINE && l > cmd.a2.n {
       return (r, false);
     }
   } else {
     let m: (Run, bool) = match_one(p, r, cmd.a1);
     r = m.0;
-    if (!m.1) {
+    if !m.1 {
       return (r, false);
     }
   }
   let a2 = cmd.a2;
-  if (a2.kind == A_LINE) {
-    if (a2.n <= l) {
+  if a2.kind == A_LINE {
+    if a2.n <= l {
       return (close_range(r, idx, cmd), true);
     }
     return (set_range(r, idx, RANGE_ACTIVE, a2.n), true);
   }
-  if (a2.kind == A_NULL) {
+  if a2.kind == A_NULL {
     return (close_range(r, idx, cmd), true);
   }
-  if (a2.kind == A_PLUS || a2.kind == A_MULT) {
+  if a2.kind == A_PLUS || a2.kind == A_MULT {
     let end = l + a2.n;
-    if (a2.kind == A_MULT) {
+    if a2.kind == A_MULT {
       end -= l % a2.n;
     }
     return (set_range(r, idx, RANGE_ACTIVE, end), true);
   }
-  if (a2.kind == A_LAST) {
+  if a2.kind == A_LAST {
     let e: (Run, bool) = at_eof(p, r);
-    if (e.1) {
+    if e.1 {
       return (close_range(e.0, idx, cmd), true);
     }
     r = e.0;
@@ -2759,22 +2759,22 @@ function run_script(p: Prog, own r0: Run): Run {
   let r = Run { ...r0, end: END_NONE };
   let pc = 0;
   let n = p.cmds.len();
-  while (pc < n) {
+  while pc < n {
     let cmd = p.cmds[pc];
-    if (cmd.a1.kind != A_NONE) {
+    if cmd.a1.kind != A_NONE {
       let (matched_r, hit) = match_address(p, r, pc, cmd);
       r = matched_r;
-      if (hit == cmd.bang) {
-        pc = if (cmd.op == b'{') { cmd.jump } else { pc + 1 };
+      if hit == cmd.bang {
+        pc = if cmd.op == b'{' { cmd.jump } else { pc + 1 };
         continue;
       }
-    } else if (cmd.bang) {
-      pc = if (cmd.op == b'{') { cmd.jump } else { pc + 1 };
+    } else if cmd.bang {
+      pc = if cmd.op == b'{' { cmd.jump } else { pc + 1 };
       continue;
     }
     let (ran, next) = exec_cmd(p, r, pc, cmd);
     r = ran;
-    if (r.end != END_NONE) {
+    if r.end != END_NONE {
       return r;
     }
     pc = next;
@@ -2787,24 +2787,24 @@ function run_script_traced(p: Prog, own r0: Run): Run {
   let r = Run { ...r0, end: END_NONE };
   let pc = 0;
   let n = p.cmds.len();
-  while (pc < n) {
+  while pc < n {
     let cmd = p.cmds[pc];
     trace_command(p, r, pc, cmd);
-    if (cmd.a1.kind != A_NONE) {
+    if cmd.a1.kind != A_NONE {
       let (matched_r, hit) = match_address(p, r, pc, cmd);
       r = matched_r;
-      if (hit == cmd.bang) {
-        pc = if (cmd.op == b'{') { cmd.jump } else { pc + 1 };
+      if hit == cmd.bang {
+        pc = if cmd.op == b'{' { cmd.jump } else { pc + 1 };
         continue;
       }
-    } else if (cmd.bang) {
-      pc = if (cmd.op == b'{') { cmd.jump } else { pc + 1 };
+    } else if cmd.bang {
+      pc = if cmd.op == b'{' { cmd.jump } else { pc + 1 };
       continue;
     }
     let (ran, next) = exec_cmd(p, r, pc, cmd);
     r = ran;
     trace_after(p, r, pc, cmd);
-    if (r.end != END_NONE) {
+    if r.end != END_NONE {
       return r;
     }
     pc = next;
@@ -2818,7 +2818,7 @@ function run_script_traced(p: Prog, own r0: Run): Run {
 function exec_cmd(p: Prog, own r: Run, pc: i32, cmd: Cmd): (Run, i32) {
   let next = pc + 1;
   let cur = r.cur;
-  return match (cmd.op) {
+  return match cmd.op {
     b'{' | b'}' | b':' => (r, next),
     b'=' => {
       let text = (f"{r.line}" + delim_text(p)).bytes();
@@ -2828,8 +2828,8 @@ function exec_cmd(p: Prog, own r: Run, pc: i32, cmd: Cmd): (Run, i32) {
     b'i' => (output_text(p, r, cmd.text), next),
     b'c' => (exec_change(p, r, pc, cmd), next),
     b'b' => (r, cmd.jump),
-    b't' => if (r.replaced) { (Run { ...r, replaced: false }, cmd.jump) } else { (r, next) },
-    b'T' => if (r.replaced) { (Run { ...r, replaced: false }, next) } else { (r, cmd.jump) },
+    b't' => if r.replaced { (Run { ...r, replaced: false }, cmd.jump) } else { (r, next) },
+    b'T' => if r.replaced { (Run { ...r, replaced: false }, next) } else { (r, cmd.jump) },
     b'd' => (Run { ...r, end: END_DELETE }, next),
     b'D' => (exec_delete_first(p, r), next),
     b'e' => (exec_command(p, r, cmd), next),
@@ -2854,21 +2854,21 @@ function exec_cmd(p: Prog, own r: Run, pc: i32, cmd: Cmd): (Run, i32) {
     b'w' => (output_ps(p, r, cmd.out + 3), next),
     b'W' => (output_first(p, r, cmd.out + 3), next),
     b'x' => (Run { ...r, ps: r.hold, chomped: r.hchomped, hold: r.ps, hchomped: r.chomped }, next),
-    b'y' => (Run { ...r, ps: if (cmd.table.len() > 0 || !p.o.utf8) { translate(p.translation, r.ps, cmd.table) } else { translate_chars(p.translation, r.ps, cmd.ymap) } }, next),
+    b'y' => (Run { ...r, ps: if cmd.table.len() > 0 || !p.o.utf8 { translate(p.translation, r.ps, cmd.table) } else { translate_chars(p.translation, r.ps, cmd.ymap) } }, next),
     b'z' => (Run { ...r, ps: [] }, next),
     _ => (r, next),
   };
 }
 
 function delim_text(p: Prog): string {
-  if (p.delim == 0) {
+  if p.delim == 0 {
     return "\x00";
   }
   return "\n";
 }
 
 function exit_code(cmd: Cmd): i32 {
-  if (cmd.num == -1) {
+  if cmd.num == -1 {
     return 0;
   }
   return cmd.num;
@@ -2882,7 +2882,7 @@ function translate(h: usize, ps: u8[], table: u8[]): u8[] {
 // c writes its text at the end of a range, and on every line without one.
 function exec_change(p: Prog, own r0: Run, pc: i32, cmd: Cmd): Run {
   let r = r0;
-  if (cmd.a2.kind == A_NONE || r.ranges[pc] != RANGE_ACTIVE) {
+  if cmd.a2.kind == A_NONE || r.ranges[pc] != RANGE_ACTIVE {
     r = output_text(p, r, cmd.text);
   }
   return Run { ...r, end: END_DELETE };
@@ -2890,7 +2890,7 @@ function exec_change(p: Prog, own r0: Run, pc: i32, cmd: Cmd): Run {
 
 function exec_delete_first(p: Prog, own r: Run): Run {
   let k = __memchr_bytes(r.ps, p.delim, 0);
-  if (k < 0) {
+  if k < 0 {
     return Run { ...r, end: END_DELETE };
   }
   return Run { ...r, ps: __bytes_range(r.ps, k + 1, r.ps.len()), end: END_RESTART };
@@ -2901,19 +2901,19 @@ function exec_delete_first(p: Prog, own r: Run): Run {
 function exec_next(p: Prog, own r0: Run): Run {
   let e: (Run, bool) = at_eof(p, r0);
   let r = e.0;
-  if (e.1) {
-    if (!p.o.quiet) {
+  if e.1 {
+    if !p.o.quiet {
       let cur = r.cur;
       r = output_ps(p, r, cur);
     }
     return Run { ...r, end: END_DELETE };
   }
-  if (!p.o.quiet) {
+  if !p.o.quiet {
     let cur = r.cur;
     r = output_ps(p, r, cur);
   }
   r = read_pattern_space(p, r, false);
-  if (!r.got) {
+  if !r.got {
     return Run { ...r, end: END_DELETE };
   }
   return r;
@@ -2922,14 +2922,14 @@ function exec_next(p: Prog, own r0: Run): Run {
 function exec_append_next(p: Prog, own r0: Run): Run {
   let e: (Run, bool) = at_eof(p, r0);
   let r = e.0;
-  if (e.1) {
-    if (p.o.posix != POSIX_EXTENDED) {
+  if e.1 {
+    if p.o.posix != POSIX_EXTENDED {
       return Run { ...r, end: END_DELETE };
     }
     return Run { ...r, end: END_CYCLE };
   }
   r = read_pattern_space(p, r, true);
-  if (!r.got) {
+  if !r.got {
     return Run { ...r, end: END_CYCLE };
   }
   return r;
@@ -2939,32 +2939,32 @@ function exec_append_next(p: Prog, own r0: Run): Run {
 function rfile_line(p: Prog, r: Run, f0: RFile, name: string): (RFile, u8[], bool) {
   let f = f0;
   let none: u8[] = [];
-  if (!f.ok || f.eof) {
+  if !f.ok || f.eof {
     return (f, none, false);
   }
   let h = 0usize;
-  while (true) {
+  while true {
     let k = __memchr_bytes(f.buf, p.delim, f.pos);
-    if (k >= 0) {
+    if k >= 0 {
       let next = RFile { ...f, pos: k + 1 };
-      if (h == 0usize) {
+      if h == 0usize {
         return (next, __bytes_range(f.buf, f.pos, k + 1), true);
       }
       buf_push_bytes_range(h, f.buf, f.pos, k + 1);
       f = next;
       break;
     }
-    if (f.pos < f.buf.len()) {
-      if (h == 0usize) {
+    if f.pos < f.buf.len() {
+      if h == 0usize {
         h = buf_new(256);
       }
       buf_push_bytes_range(h, f.buf, f.pos, f.buf.len());
     }
-    match (f.r.read_chunk_bytes(CHUNK)) {
+    match f.r.read_chunk_bytes(CHUNK) {
       Ok(chunk) => {
         f = RFile { ...f, buf: chunk, pos: 0, eof: chunk.len() == 0 };
-        if (f.eof) {
-          if (h == 0usize) {
+        if f.eof {
+          if h == 0usize {
             return (f, none, false);
           }
           break;
@@ -2983,7 +2983,7 @@ function rfile_line(p: Prog, r: Run, f0: RFile, name: string): (RFile, u8[], boo
 function exec_read_line(p: Prog, own r: Run, cmd: Cmd): Run {
   let lr: (RFile, u8[], bool) = rfile_line(p, r, r.rfiles[cmd.out], cmd.name);
   let rfiles = r.rfiles.with(cmd.out, lr.0);
-  if (!lr.2) {
+  if !lr.2 {
     return Run { ...r, rfiles: rfiles };
   }
   return Run { ...r, rfiles: rfiles, apps: r.apps.append(App { file: false, data: lr.1, name: "" }) };
@@ -2991,22 +2991,22 @@ function exec_read_line(p: Prog, own r: Run, cmd: Cmd): Run {
 
 // list writes the pattern space unambiguously, as l does.
 function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
-  let width = if (cmd.num != -1) { cmd.num } else { p.o.line_len };
+  let width = if cmd.num != -1 { cmd.num } else { p.o.line_len };
   let cur = r0.cur;
   let r = missing_newline(p, r0, cur);
   let h = r.outs[cur].h;
   let col = 0;
   for b in r.ps {
     let len = list_width(b);
-    if (width > 0 && col + len > width - 1) {
+    if width > 0 && col + len > width - 1 {
       buf_push_byte(h, 92);
       buf_push_byte(h, p.delim);
       noted(r, cur, 2, true);
       col = 0;
     }
-    if (len == 1) {
+    if len == 1 {
       buf_push_byte(h, b as i32);
-    } else if (len == 2) {
+    } else if len == 2 {
       buf_push_byte(h, 92);
       buf_push_byte(h, list_letter(b));
     } else {
@@ -3025,14 +3025,14 @@ function exec_list(p: Prog, own r0: Run, cmd: Cmd): Run {
 }
 
 function list_width(b: u8): i32 {
-  if (b >= 32 && b < 127 && b != 92) {
+  if b >= 32 && b < 127 && b != 92 {
     return 1;
   }
-  return if (b == 92 || b >= 7 && b <= 13) { 2 } else { 4 };
+  return if b == 92 || b >= 7 && b <= 13 { 2 } else { 4 };
 }
 
 function list_letter(b: u8): i32 {
-  if (b == 92) {
+  if b == 92 {
     return 92;
   }
   return "abtnvfr"[b as i32 - 7] as i32;
@@ -3055,7 +3055,7 @@ function push_octal3(h: usize, n: i32): () {
 // shell runs a command with /bin/sh and gives its standard output. As in
 // GNU sed, the output of sed stays in its buffers. WASI has no processes.
 function shell(p: Prog, r: Run, cmd: u8[]): u8[] {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     fail(r, "couldn't run a command: this system has no processes");
     return [];
   } else {
@@ -3066,8 +3066,8 @@ function shell(p: Prog, r: Run, cmd: u8[]): u8[] {
 function run_shell(r: Run, cmd: u8[]): u8[] {
   // The shell gets a C string, which stops at the first NUL.
   let nul = __memchr_bytes(cmd, 0, 0);
-  let text = unsafe { string_from_bytes_unchecked(if (nul < 0) { cmd } else { cmd.slice(0, nul) }) };
-  let pp = match (pipe()) {
+  let text = unsafe { string_from_bytes_unchecked(if nul < 0 { cmd } else { cmd.slice(0, nul) }) };
+  let pp = match pipe() {
     Ok(made) => made,
     Err(e) => {
       fail(r, "couldn't create pipe: " + gnu.io_error_text(e));
@@ -3075,7 +3075,7 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
     },
   };
   let pid = proc_fork();
-  if (pid == 0) {
+  if pid == 0 {
     pp.r.close();
     pp.w.dup_onto(1);
     proc_exec_as("/bin/sh", ["sh", "-c", text], environ());
@@ -3089,7 +3089,7 @@ function run_shell(r: Run, cmd: u8[]): u8[] {
 }
 
 function exec_command(p: Prog, own r: Run, cmd: Cmd): Run {
-  if (cmd.text.len() == 0) {
+  if cmd.text.len() == 0 {
     let out = shell(p, r, r.ps);
     return Run { ...r, ps: chop(p, out), chomped: r.schomped, schomped: r.chomped };
   }
@@ -3099,7 +3099,7 @@ function exec_command(p: Prog, own r: Run, cmd: Cmd): Run {
 }
 
 function chop(p: Prog, out: u8[]): u8[] {
-  if (out.len() > 0 && out[out.len() - 1] as i32 == p.delim) {
+  if out.len() > 0 && out[out.len() - 1] as i32 == p.delim {
     return __bytes_range(out, 0, out.len() - 1);
   }
   return out;
@@ -3113,24 +3113,24 @@ function chop(p: Prog, out: u8[]): u8[] {
 struct Cased { mode: i32, once: i32 }
 
 function push_cased(h: usize, t: u8[], lo: i32, hi: i32, cs: Cased): Cased {
-  if (lo >= hi) {
+  if lo >= hi {
     return cs;
   }
-  if (cs.mode == CASE_ASIS && cs.once == CASE_ASIS) {
+  if cs.mode == CASE_ASIS && cs.once == CASE_ASIS {
     buf_push_bytes_range(h, t, lo, hi);
     return cs;
   }
   let k = lo;
-  if (cs.once != CASE_ASIS) {
+  if cs.once != CASE_ASIS {
     let b = t[k] as i32;
-    buf_push_byte(h, if (cs.once == CASE_UPPER_FIRST) { upper_char(b) } else { lower_char(b) });
+    buf_push_byte(h, if cs.once == CASE_UPPER_FIRST { upper_char(b) } else { lower_char(b) });
     k += 1;
   }
-  while (k < hi) {
+  while k < hi {
     let b = t[k] as i32;
-    if (cs.mode == CASE_UPPER) {
+    if cs.mode == CASE_UPPER {
       b = upper_char(b);
-    } else if (cs.mode == CASE_LOWER) {
+    } else if cs.mode == CASE_LOWER {
       b = lower_char(b);
     }
     buf_push_byte(h, b);
@@ -3140,14 +3140,14 @@ function push_cased(h: usize, t: u8[], lo: i32, hi: i32, cs: Cased): Cased {
 }
 
 function upper_char(b: i32): i32 {
-  if (b >= 128) {
+  if b >= 128 {
     return high_byte_case(b);
   }
   return upper_byte(b);
 }
 
 function lower_char(b: i32): i32 {
-  if (b >= 128) {
+  if b >= 128 {
     return high_byte_case(b);
   }
   return lower_byte(b);
@@ -3157,14 +3157,14 @@ function lower_char(b: i32): i32 {
 // converts it to WEOF and back, and so writes the byte 255. In the C locale
 // of Darwin the byte is a character with no other case.
 function high_byte_case(b: i32): i32 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return b;
   }
   return 255;
 }
 
 function apply_case(cs: Cased, n: i32): Cased {
-  if (n == CASE_UPPER_FIRST || n == CASE_LOWER_FIRST) {
+  if n == CASE_UPPER_FIRST || n == CASE_LOWER_FIRST {
     return Cased { ...cs, once: n };
   }
   return Cased { mode: n, once: CASE_ASIS };
@@ -3175,19 +3175,19 @@ function apply_case(cs: Cased, n: i32): Cased {
 function push_text_utf8(h: usize, t: u8[], lo: i32, hi: i32, cs0: Cased): Cased {
   let cs = cs0;
   let k = lo;
-  while (k < hi) {
+  while k < hi {
     let d = bre.mb_decode(t, k);
-    if (d.0 < 0 || k + d.1 > hi) {
+    if d.0 < 0 || k + d.1 > hi {
       buf_push_byte(h, t[k] as i32);
       cs = Cased { ...cs, once: CASE_ASIS };
       k += 1;
       continue;
     }
-    let mode = if (cs.once != CASE_ASIS) { cs.once } else { cs.mode };
+    let mode = if cs.once != CASE_ASIS { cs.once } else { cs.mode };
     let cp = d.0;
-    if (mode == CASE_UPPER || mode == CASE_UPPER_FIRST) {
+    if mode == CASE_UPPER || mode == CASE_UPPER_FIRST {
       cp = libc_ctype.upper(cp);
-    } else if (mode == CASE_LOWER || mode == CASE_LOWER_FIRST) {
+    } else if mode == CASE_LOWER || mode == CASE_LOWER_FIRST {
       cp = libc_ctype.lower(cp);
     }
     for b in bre.utf8_bytes(cp) {
@@ -3204,12 +3204,12 @@ function push_text_utf8(h: usize, t: u8[], lo: i32, hi: i32, cs0: Cased): Cased 
 function append_replacement_utf8(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, ms: i32, me: i32): () {
   let cs = Cased { mode: CASE_ASIS, once: CASE_ASIS };
   for op in sub.ops {
-    if (op.kind == R_TEXT) {
+    if op.kind == R_TEXT {
       cs = push_text_utf8(h, op.text, 0, op.text.len(), cs);
-    } else if (op.kind == R_GROUP && op.n == 0) {
+    } else if op.kind == R_GROUP && op.n == 0 {
       cs = push_text_utf8(h, ps, ms, me, cs);
-    } else if (op.kind == R_GROUP) {
-      if (op.n < m.starts.len() && m.starts[op.n] >= 0) {
+    } else if op.kind == R_GROUP {
+      if op.n < m.starts.len() && m.starts[op.n] >= 0 {
         cs = push_text_utf8(h, ps, m.starts[op.n], m.ends[op.n], cs);
       }
     } else {
@@ -3223,12 +3223,12 @@ function append_replacement_utf8(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, 
 function append_replacement(h: usize, sub: Sub, ps: u8[], m: bre.BreMatch, ms: i32, me: i32): () {
   let cs = Cased { mode: CASE_ASIS, once: CASE_ASIS };
   for op in sub.ops {
-    if (op.kind == R_TEXT) {
+    if op.kind == R_TEXT {
       cs = push_cased(h, op.text, 0, op.text.len(), cs);
-    } else if (op.kind == R_GROUP && op.n == 0) {
+    } else if op.kind == R_GROUP && op.n == 0 {
       cs = push_cased(h, ps, ms, me, cs);
-    } else if (op.kind == R_GROUP) {
-      if (op.n < m.starts.len() && m.starts[op.n] >= 0) {
+    } else if op.kind == R_GROUP {
+      if op.n < m.starts.len() && m.starts[op.n] >= 0 {
         cs = push_cased(h, ps, m.starts[op.n], m.ends[op.n], cs);
       }
     } else {
@@ -3247,10 +3247,10 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let rr: (Run, bre.Bre) = resolve_rx(p, r0, sub.rx);
   let r = rr.0;
   let re = rr.1;
-  if (p.rxs[sub.rx].empty && r.nosub[r.last_rx]) {
+  if p.rxs[sub.rx].empty && r.nosub[r.last_rx] {
     r = Run { ...r, nosub: r.nosub.with(r.last_rx, false) };
     re = live_re(p, r);
-    if (sub.refs > re.ngroups && p.o.posix == POSIX_EXTENDED) {
+    if sub.refs > re.ngroups && p.o.posix == POSIX_EXTENDED {
       runtime_error(p, r, f"invalid reference \\{sub.refs} on `s' command's RHS");
     }
   }
@@ -3268,24 +3268,24 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let groups = no_groups();
   let parts = by_parts(p, r);
   let part = part_at(ps, 0);
-  if (parts && whole_test(live_rx(p, r), ps, false).0) {
+  if parts && whole_test(live_rx(p, r), ps, false).0 {
     start = len + 1;
   }
-  while (start <= len) {
+  while start <= len {
     let m = groups;
     let ms = -1;
     let me = -1;
-    if (parts) {
+    if parts {
       let pm = part_search(re, ps, part, start, true, sub.refs > 0);
       part = pm.0;
       m = pm.1;
-      if (m.matched) {
+      if m.matched {
         ms = m.starts[0];
         me = m.ends[0];
       }
-    } else if (sub.refs > 0) {
+    } else if sub.refs > 0 {
       m = re.search_groups_bytes(ps, start, len);
-      if (m.matched) {
+      if m.matched {
         ms = m.starts[0];
         me = m.ends[0];
       }
@@ -3294,43 +3294,43 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
       ms = fs;
       me = fe;
     }
-    if (ms < 0) {
+    if ms < 0 {
       break;
     }
-    if (p.debug && prev == -1) {
+    if p.debug && prev == -1 {
       trace_registers(p, r, re, ps, ms, me, parts);
     }
-    if (ms == me && ms == prev) {
+    if ms == me && ms == prev {
       start = ms + 1;
       continue;
     }
     count += 1;
-    if (count == 1u64) {
+    if count == 1u64 {
       in_place = sub.ops.len() == 0 && sub.nth <= 1u64 && (ms == 0 && !sub.global || me == len);
     }
     prev = me;
-    if (count >= sub.nth) {
-      if (!did) {
+    if count >= sub.nth {
+      if !did {
         h = buf_new(len + 64);
         did = true;
       }
       buf_push_bytes_range(h, ps, copy, ms);
-      if (p.o.utf8) {
+      if p.o.utf8 {
         append_replacement_utf8(h, sub, ps, m, ms, me);
       } else {
         append_replacement(h, sub, ps, m, ms, me);
       }
       copy = me;
-      if (!sub.global) {
+      if !sub.global {
         break;
       }
     }
-    start = if (ms == me) { me + 1 } else { me };
+    start = if ms == me { me + 1 } else { me };
   }
-  if (count > 0u64 && !in_place) {
+  if count > 0u64 && !in_place {
     r = Run { ...r, schomped: r.chomped };
   }
-  if (!did) {
+  if !did {
     return r;
   }
   buf_push_bytes_range(h, ps, copy, len);
@@ -3344,17 +3344,17 @@ function exec_subst(p: Prog, own r0: Run, sub: Sub): Run {
 function after_subst(p: Prog, own r0: Run, sub: Sub): Run {
   let r = r0;
   let cur = r.cur;
-  if (sub.print == 1) {
+  if sub.print == 1 {
     r = output_ps(p, r, cur);
   }
-  if (sub.eval) {
+  if sub.eval {
     let out = shell(p, r, r.ps);
     r = Run { ...r, ps: chop(p, out), chomped: r.schomped, schomped: r.chomped };
   }
-  if (sub.print == 2) {
+  if sub.print == 2 {
     r = output_ps(p, r, cur);
   }
-  if (sub.out >= 0) {
+  if sub.out >= 0 {
     r = output_ps(p, r, sub.out + 3);
   }
   return r;
@@ -3376,12 +3376,12 @@ const REPL_LOWER_FIRST: i32 = 8;
 // control byte as an escape, and another byte as the octal number of the C
 // char that holds it.
 function debug_char(h: usize, b: i32): () {
-  if (b >= 32 && b < 127 && b != 92) {
+  if b >= 32 && b < 127 && b != 92 {
     buf_push_byte(h, b);
     return;
   }
   buf_push_byte(h, 92);
-  let e = match (b) {
+  let e = match b {
     7 => 97,
     12 => 102,
     13 => 114,
@@ -3391,12 +3391,12 @@ function debug_char(h: usize, b: i32): () {
     92 => 92,
     _ => 0,
   };
-  if (e != 0) {
+  if e != 0 {
     buf_push_byte(h, e);
     return;
   }
   buf_push_byte(h, 111);
-  if (b >= 128 && char_is_signed()) {
+  if b >= 128 && char_is_signed() {
     buf_push(h, "37777777");
     b += 256;
   }
@@ -3412,7 +3412,7 @@ function debug_bytes(h: usize, t: u8[]): () {
 function debug_regex(h: usize, rx: Rx): () {
   buf_push_byte(h, 47);
   for b in rx.src {
-    if (b == b'/') {
+    if b == b'/' {
       buf_push_byte(h, 92);
     }
     debug_char(h, b as i32);
@@ -3421,26 +3421,26 @@ function debug_regex(h: usize, rx: Rx): () {
 }
 
 function debug_addr(h: usize, p: Prog, a: Addr): () {
-  if (a.kind == A_LINE) {
+  if a.kind == A_LINE {
     buf_push(h, f"{a.n}");
-  } else if (a.kind == A_LAST) {
+  } else if a.kind == A_LAST {
     buf_push_byte(h, 36);
-  } else if (a.kind == A_RE) {
+  } else if a.kind == A_RE {
     let rx = p.rxs[a.rx];
     debug_regex(h, rx);
-    if (rx.icase) {
+    if rx.icase {
       buf_push_byte(h, 73);
     }
-    if (rx.multi) {
+    if rx.multi {
       buf_push_byte(h, 77);
     }
-  } else if (a.kind == A_STEP) {
+  } else if a.kind == A_STEP {
     buf_push(h, f"{a.n}~{a.step}");
-  } else if (a.kind == A_NULL) {
+  } else if a.kind == A_NULL {
     buf_push(h, "[ADDR-NULL]");
-  } else if (a.kind == A_PLUS) {
+  } else if a.kind == A_PLUS {
     buf_push(h, f"+{a.n}");
-  } else if (a.kind == A_MULT) {
+  } else if a.kind == A_MULT {
     buf_push(h, f"~{a.n}");
   }
 }
@@ -3450,28 +3450,28 @@ function debug_addr(h: usize, p: Prog, a: Addr): () {
 // that an escape added to the text, and its group. It gives the case
 // conversion of the piece.
 function debug_piece(h: usize, last: i32, kind: i32, t: u8[], lo: i32, hi: i32, extra: i32, group: i32): i32 {
-  if (kind != last) {
+  if kind != last {
     buf_push_byte(h, 92);
     let mods = kind & (REPL_UPPER_FIRST | REPL_LOWER_FIRST);
-    if (kind == 0) {
+    if kind == 0 {
       buf_push_byte(h, 69);
-    } else if (kind == REPL_UPPER) {
+    } else if kind == REPL_UPPER {
       buf_push_byte(h, 85);
-    } else if (kind == REPL_LOWER) {
+    } else if kind == REPL_LOWER {
       buf_push_byte(h, 76);
-    } else if (mods == REPL_UPPER_FIRST) {
+    } else if mods == REPL_UPPER_FIRST {
       buf_push_byte(h, 117);
-    } else if (mods == REPL_LOWER_FIRST) {
+    } else if mods == REPL_LOWER_FIRST {
       buf_push_byte(h, 108);
     }
   }
   buf_push_bytes_range(h, t, lo, hi);
-  if (extra >= 0) {
+  if extra >= 0 {
     buf_push_byte(h, extra);
   }
-  if (group == 0) {
+  if group == 0 {
     buf_push_byte(h, 38);
-  } else if (group > 0) {
+  } else if group > 0 {
     buf_push(h, f"\\{group}");
   }
   return kind;
@@ -3485,34 +3485,34 @@ function debug_replacement(h: usize, t: u8[], basic: bool): () {
   let base = 0;
   let k = 0;
   let n = t.len();
-  while (k < n) {
+  while k < n {
     let ch = t[k] as i32;
-    if (ch == 38) {
+    if ch == 38 {
       last = debug_piece(h, last, kind, t, base, k, -1, 0);
       kind &= REPL_UPPER | REPL_LOWER;
       base = k + 1;
-    } else if (ch == 92) {
+    } else if ch == 92 {
       let piece = kind;
       kind &= REPL_UPPER | REPL_LOWER;
       let extra = -1;
       let group = -1;
-      if (k + 1 == n) {
+      if k + 1 == n {
         extra = 92;
       } else {
         let e = t[k + 1] as i32;
-        if (is_digit(e)) {
+        if is_digit(e) {
           group = e - 48;
-        } else if (basic) {
+        } else if basic {
           extra = e;
-        } else if (e == 76) {
+        } else if e == 76 {
           kind = REPL_LOWER;
-        } else if (e == 85) {
+        } else if e == 85 {
           kind = REPL_UPPER;
-        } else if (e == 69) {
+        } else if e == 69 {
           kind = 0;
-        } else if (e == 108) {
+        } else if e == 108 {
           kind |= REPL_LOWER_FIRST;
-        } else if (e == 117) {
+        } else if e == 117 {
           kind |= REPL_UPPER_FIRST;
         } else {
           extra = e;
@@ -3524,7 +3524,7 @@ function debug_replacement(h: usize, t: u8[], basic: bool): () {
     }
     k += 1;
   }
-  if (base < n) {
+  if base < n {
     debug_piece(h, last, kind, t, base, n, -1, -1);
   }
 }
@@ -3534,25 +3534,25 @@ function debug_subst(h: usize, p: Prog, sub: Sub): () {
   debug_regex(h, rx);
   debug_replacement(h, sub.text, p.o.posix == POSIX_BASIC);
   buf_push_byte(h, 47);
-  if (rx.icase) {
+  if rx.icase {
     buf_push_byte(h, 105);
   }
-  if (rx.multi) {
+  if rx.multi {
     buf_push_byte(h, 109);
   }
-  if (sub.global) {
+  if sub.global {
     buf_push_byte(h, 103);
   }
-  if (sub.eval) {
+  if sub.eval {
     buf_push_byte(h, 101);
   }
-  if (sub.print != 0) {
+  if sub.print != 0 {
     buf_push_byte(h, 112);
   }
-  if (sub.numb != 0) {
+  if sub.numb != 0 {
     buf_push(h, f"{sub.numb}");
   }
-  if (sub.out >= 0) {
+  if sub.out >= 0 {
     buf_push_byte(h, 119);
     buf_push(h, p.wfiles[sub.out].name);
   }
@@ -3565,38 +3565,38 @@ function debug_subst(h: usize, p: Prog, sub: Sub): () {
 function debug_command(p: Prog, cmd: Cmd): u8[] {
   let h = buf_new(64);
   debug_addr(h, p, cmd.a1);
-  if (cmd.a2.kind != A_NONE) {
+  if cmd.a2.kind != A_NONE {
     buf_push_byte(h, 44);
     debug_addr(h, p, cmd.a2);
   }
-  if (cmd.bang) {
+  if cmd.bang {
     buf_push_byte(h, 33);
   }
-  if (cmd.a1.kind != A_NONE) {
+  if cmd.a1.kind != A_NONE {
     buf_push_byte(h, 32);
   }
   let op = cmd.op;
   buf_push_byte(h, op as i32);
-  if (op == b':') {
+  if op == b':' {
     buf_push(h, cmd.name);
-  } else if (op == b'a' || op == b'i' || op == b'c') {
+  } else if op == b'a' || op == b'i' || op == b'c' {
     buf_push_byte(h, 92);
     buf_push_bytes_range(h, cmd.text, 0, cmd.text.len());
-  } else if ((op == b'b' || op == b't' || op == b'T') && cmd.name.len() > 0) {
+  } else if (op == b'b' || op == b't' || op == b'T') && cmd.name.len() > 0 {
     buf_push(h, " " + cmd.name);
-  } else if (op == b'e') {
+  } else if op == b'e' {
     buf_push_byte(h, 32);
     buf_push_bytes_range(h, cmd.text, 0, cmd.text.len());
-  } else if ((op == b'l' || op == b'L' || op == b'q' || op == b'Q') && cmd.num != -1) {
+  } else if (op == b'l' || op == b'L' || op == b'q' || op == b'Q') && cmd.num != -1 {
     buf_push(h, f" {cmd.num}");
-  } else if (op == b'r' || op == b'R') {
+  } else if op == b'r' || op == b'R' {
     buf_push(h, " " + cmd.name);
-  } else if (op == b's') {
+  } else if op == b's' {
     debug_subst(h, p, p.subs[cmd.sub]);
-  } else if (op == b'w' || op == b'W') {
+  } else if op == b'w' || op == b'W' {
     buf_push(h, p.wfiles[cmd.out].name);
-  } else if (op == b'y') {
-    if (p.o.utf8) {
+  } else if op == b'y' {
+    if p.o.utf8 {
       debug_pairs(h, cmd.ymap);
     } else {
       debug_translation(h, cmd.table);
@@ -3612,13 +3612,13 @@ function debug_command(p: Prog, cmd: Cmd): u8[] {
 function debug_translation(h: usize, table: u8[]): () {
   buf_push_byte(h, 47);
   for b in 0..256 {
-    if (table[b] as i32 != b) {
+    if table[b] as i32 != b {
       buf_push_byte(h, b);
     }
   }
   buf_push_byte(h, 47);
   for b in 0..256 {
-    if (table[b] as i32 != b) {
+    if table[b] as i32 != b {
       buf_push_byte(h, table[b] as i32);
     }
   }
@@ -3630,9 +3630,9 @@ function debug_pairs(h: usize, pairs: u8[][]): () {
   for half in 0..2 {
     buf_push_byte(h, 47);
     let k = half;
-    while (k < pairs.len()) {
+    while k < pairs.len() {
       // GNU prints each character as a C string, so NUL prints nothing.
-      if (pairs[k][0] != 0u8) {
+      if pairs[k][0] != 0u8 {
         buf_push_bytes_range(h, pairs[k], 0, pairs[k].len());
       }
       k += 2;
@@ -3648,7 +3648,7 @@ function debug_program(p: Prog): u8[] {
   buf_push(h, "SED PROGRAM:\n");
   let level = 1;
   for k in 0..p.cmds.len() {
-    if (p.cmds[k].op == b'}') {
+    if p.cmds[k].op == b'}' {
       level -= 1;
     }
     for _ in 0..level {
@@ -3657,7 +3657,7 @@ function debug_program(p: Prog): u8[] {
     let t = p.dbg.cmds[k];
     buf_push_bytes_range(h, t, 0, t.len());
     buf_push_byte(h, 10);
-    if (p.cmds[k].op == b'{') {
+    if p.cmds[k].op == b'{' {
       level += 1;
     }
   }
@@ -3677,7 +3677,7 @@ function trace_text(p: Prog, r: Run, text: string): () {
 function trace_space(p: Prog, r: Run, hold: bool): () {
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);
-  if (hold) {
+  if hold {
     buf_push(h, "HOLD:    ");
     debug_bytes(h, r.hold);
   } else {
@@ -3690,7 +3690,7 @@ function trace_space(p: Prog, r: Run, hold: bool): () {
 }
 
 function trace_input(p: Prog, r: Run): () {
-  let name = if (r.inp.name == "-" && !p.o.in_place) { "STDIN" } else { r.inp.name };
+  let name = if r.inp.name == "-" && !p.o.in_place { "STDIN" } else { r.inp.name };
   trace_text(p, r, f"INPUT:   '{name}' line {r.line}\n");
   trace_space(p, r, false);
 }
@@ -3701,7 +3701,7 @@ function trace_input(p: Prog, r: Run): () {
 // becomes a NUL after the first run, as GNU sed runs that text.
 function trace_command(p: Prog, r: Run, pc: i32, cmd: Cmd): () {
   let level = p.dbg.level.get();
-  if (cmd.op == b'}') {
+  if cmd.op == b'}' {
     level -= 1;
   }
   let h = r.outs[OUT_STDOUT].h;
@@ -3711,14 +3711,14 @@ function trace_command(p: Prog, r: Run, pc: i32, cmd: Cmd): () {
     buf_push(h, "  ");
   }
   let t = p.dbg.cmds[pc];
-  if (cmd.op == b'e' && p.dbg.ran.get()[pc] && t.len() > 0 && t[t.len() - 1] == 10) {
+  if cmd.op == b'e' && p.dbg.ran.get()[pc] && t.len() > 0 && t[t.len() - 1] == 10 {
     buf_push_bytes_range(h, t, 0, t.len() - 1);
     buf_push_byte(h, 0);
   } else {
     buf_push_bytes_range(h, t, 0, t.len());
   }
   buf_push_byte(h, 10);
-  if (cmd.op == b'{') {
+  if cmd.op == b'{' {
     level += 1;
   }
   p.dbg.level.set(level);
@@ -3732,24 +3732,24 @@ function trace_command(p: Prog, r: Run, pc: i32, cmd: Cmd): () {
 // fern-lint: allow cyclomatic-complexity
 function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): () {
   let op = cmd.op;
-  if (op == b'g' || op == b'h' || op == b'H') {
+  if op == b'g' || op == b'h' || op == b'H' {
     trace_space(p, r, true);
-  } else if (op == b'x') {
+  } else if op == b'x' {
     trace_space(p, r, false);
     trace_space(p, r, true);
-  } else if (op == b'G' || op == b'y' || op == b'z' || op == b's') {
+  } else if op == b'G' || op == b'y' || op == b'z' || op == b's' {
     trace_space(p, r, false);
-  } else if (op == b'd' || op == b'c') {
+  } else if op == b'd' || op == b'c' {
     trace_text(p, r, "END-OF-CYCLE:\n");
-  } else if (op == b'D' && r.end == END_RESTART) {
+  } else if op == b'D' && r.end == END_RESTART {
     trace_space(p, r, false);
-  } else if (op == b'n' || op == b'N') {
-    if (r.end == END_NONE) {
+  } else if op == b'n' || op == b'N' {
+    if r.end == END_NONE {
       trace_space(p, r, false);
     } else {
       trace_text(p, r, "END-OF-CYCLE:\n");
     }
-  } else if (op == b'e' && cmd.text.len() > 0) {
+  } else if op == b'e' && cmd.text.len() > 0 {
     p.dbg.ran.set(p.dbg.ran.get().with(pc, true));
   }
 }
@@ -3757,16 +3757,16 @@ function trace_after(p: Prog, r: Run, pc: i32, cmd: Cmd): () {
 // trace_registers writes the groups of the first match of s, up to the
 // first group that did not take part.
 function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i32, parts: bool): () {
-  let m = if (parts) { part_search(re, ps, part_at(ps, 0), 0, true, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
+  let m = if parts { part_search(re, ps, part_at(ps, 0), 0, true, true).1 } else { re.search_groups_bytes(ps, 0, ps.len()) };
   let h = r.outs[OUT_STDOUT].h;
   let before = buf_len(h);
   buf_push(h, "MATCHED REGEX REGISTERS\n");
   for g in 0..re.ngroups + 1 {
-    let lo = if (g == 0) { ms } else if (g < m.starts.len()) { m.starts[g] } else { -1 };
-    if (lo < 0) {
+    let lo = if g == 0 { ms } else if g < m.starts.len() { m.starts[g] } else { -1 };
+    if lo < 0 {
       break;
     }
-    let hi = if (g == 0) { me } else { m.ends[g] };
+    let hi = if g == 0 { me } else { m.ends[g] };
     buf_push(h, f"  regex[{g}] = {lo}-{hi} '");
     buf_push_bytes_range(h, ps, lo, hi);
     buf_push(h, "'\n");
@@ -3779,7 +3779,7 @@ function trace_registers(p: Prog, r: Run, re: bre.Bre, ps: u8[], ms: i32, me: i3
 // The main loop
 
 function end_cycle(p: Prog, own r: Run): Run {
-  if (p.o.quiet) {
+  if p.o.quiet {
     return r;
   }
   let cur = r.cur;
@@ -3788,33 +3788,33 @@ function end_cycle(p: Prog, own r: Run): Run {
 
 function process(p: Prog, own r0: Run): Run {
   let r = r0;
-  while (true) {
+  while true {
     r = read_pattern_space(p, r, false);
-    if (!r.got) {
+    if !r.got {
       return r;
     }
-    if (p.debug) {
+    if p.debug {
       trace_input(p, r);
     }
-    while (true) {
-      r = if (p.debug) { run_script_traced(p, r) } else { run_script(p, r) };
+    while true {
+      r = if p.debug { run_script_traced(p, r) } else { run_script(p, r) };
       let end = r.end;
-      if (end == END_RESTART) {
+      if end == END_RESTART {
         continue;
       }
-      if (end == END_CYCLE || end == END_QUIT) {
+      if end == END_CYCLE || end == END_QUIT {
         r = end_cycle(p, r);
       }
-      if (end == END_QUIT) {
+      if end == END_QUIT {
         let cur = r.cur;
         r = dump_append(p, missing_newline(p, r, cur));
       }
-      if (end == END_QUIT || end == END_QUIT_SILENT) {
+      if end == END_QUIT || end == END_QUIT_SILENT {
         return close_input(p, r);
       }
       break;
     }
-    if (p.o.unbuffered) {
+    if p.o.unbuffered {
       flush_out(r, OUT_STDOUT);
     }
   }
@@ -3835,23 +3835,23 @@ function options(): gnu.Opt[] {
 // atoi reads an optional sign and digits after blanks, as atoi does.
 function atoi(s: string): i32 {
   let i = 0;
-  while (i < s.len() && is_space(s[i] as i32)) {
+  while i < s.len() && is_space(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && (s[i] == b'-' || s[i] == b'+')) {
+  if i < s.len() && (s[i] == b'-' || s[i] == b'+') {
     neg = s[i] == b'-';
     i += 1;
   }
   // atoi narrows strtol's saturated signed long on the supported 64-bit targets.
   let n = 0i64;
-  let saturated = if (neg) { 0 } else { -1 };
-  while (i < s.len() && is_digit(s[i] as i32)) {
+  let saturated = if neg { 0 } else { -1 };
+  while i < s.len() && is_digit(s[i] as i32) {
     let digit = s[i] as i64 - 48;
     let Some(tens) = n *? 10 else {
       return saturated;
     };
-    let Some(next) = tens +? (if (neg) { -digit } else { digit }) else {
+    let Some(next) = tens +? (if neg { -digit } else { digit }) else {
       return saturated;
     };
     n = next;
@@ -3864,7 +3864,7 @@ function atoi(s: string): i32 {
 // fern-lint: allow cyclomatic-complexity
 function apply_option(c: Comp, m: gnu.OptMatch): Comp {
   let o = c.o;
-  return match (m.id) {
+  return match m.id {
     OPT_EXPRESSION => compile_string(c, m.value.bytes()),
     OPT_FILE => compile_file(c, m.value),
     OPT_QUIET => Comp { ...c, o: Opts { ...o, quiet: true } },
@@ -3896,38 +3896,38 @@ function main(): i32 {
   let c = comp_new(o);
   let g = gnu.getopt_new(argv, options(), "sed", help_text(), EXIT_BAD_USAGE).in_package("sed");
   let have_script = false;
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
     let Some(m) = r.0 else {
       break;
     };
-    if (m.id == OPT_EXPRESSION || m.id == OPT_FILE) {
+    if m.id == OPT_EXPRESSION || m.id == OPT_FILE {
       have_script = true;
     }
     c = apply_option(c, m);
   }
   let ops = g.operands();
-  if (!have_script) {
-    if (ops.len() == 0) {
+  if !have_script {
+    if ops.len() == 0 {
       usage(EXIT_BAD_USAGE);
     }
     c = compile_string(c, ops[0].bytes());
     ops = ops.drop(1);
   }
   let p = finish_program(c);
-  if (p.o.in_place && ops.len() == 0) {
-    if (p.o.debug) {
+  if p.o.in_place && ops.len() == 0 {
+    if p.o.debug {
       if let Err(_) = stdout().write_bytes(debug_program(p)) {}
     }
     panic("no input files");
   }
-  if (ops.len() == 0) {
+  if ops.len() == 0 {
     ops = ["-"];
   }
   let inp = Inp { files: ops, next: 0, r: stdin(), open: false, name: "-", edit: no_edit() };
   let outs = make_outs(p, ops.len());
-  if (p.o.debug) {
+  if p.o.debug {
     let prog = debug_program(p);
     buf_push_bytes_range(outs[OUT_STDOUT].h, prog, 0, prog.len());
     std_call(outs[OUT_STDOUT], prog.len());
@@ -3936,10 +3936,10 @@ function main(): i32 {
   r = process(p, r);
   close_all(r);
   close_outputs(r);
-  if (p.translation != 0 as usize) {
+  if p.translation != 0 as usize {
     buf_free(p.translation);
   }
-  if (r.bad) {
+  if r.bad {
     return EXIT_BAD_INPUT;
   }
   return r.code;

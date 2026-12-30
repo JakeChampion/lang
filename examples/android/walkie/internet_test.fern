@@ -106,7 +106,7 @@ function start(): Sim {
 
 function owner_of(s: Sim, a: net.SocketAddr): i32 {
   for i in 0..s.addrs.len() {
-    if (s.addrs[i].eq(a)) {
+    if s.addrs[i].eq(a) {
       return i;
     }
   }
@@ -128,18 +128,18 @@ function received(own s: Sim, f: Flight): Sim {
 // start again in the room after a lost transport.
 function stepped(own s: Sim, i: i32, sc: Script, users_confirm: bool, voice: [i32]): Sim {
   let (n, rest) = take(s.nodes, i);
-  if (users_confirm && shows_code(n)) {
+  if users_confirm && shows_code(n) {
     n = node.confirm(n, s.now);
   }
-  if (i == 0 && sc.press.contains(s.now)) {
+  if i == 0 && sc.press.contains(s.now) {
     n = node.press(n, s.now);
   }
-  if (i == 0 && sc.release.contains(s.now)) {
+  if i == 0 && sc.release.contains(s.now) {
     n = node.release(n, s.now);
   }
   n = node.voice(node.tick(node.fresh(n, entropy(i, s.now)), s.now), voice);
   let resumed = s.resumed;
-  if (node.reconnecting(n)) {
+  if node.reconnecting(n) {
     n = node.resume(n, 0i64, seed(i + 3), s.now);
     n = node.in_room(n, s.rooms[i].lead, 15i64 + 4i64 * (i as i64), s.now);
     resumed += 1;
@@ -152,15 +152,15 @@ function deliver(own s0: Sim): Sim {
   let left: Flight[] = [];
   let later: Flight[] = [];
   for f in s.flights {
-    if (f.at > s.now) {
+    if f.at > s.now {
       left = left.append(f);
-    } else if (f.to < 0) {
+    } else if f.to < 0 {
       let r = rooms.relay(s.table, f.from, f.data, f.data.len(), s.now);
       s = Sim { ...s, table: r.rooms };
       if let Some(fw) = r.out {
         later = later.append(Flight { at: s.now + STEP_MS, to: owner_of(s, fw.to), from: relay_addr(), data: fw.data });
       }
-    } else if (f.to >= 0) {
+    } else if f.to >= 0 {
       // A phone answers a challenge of the relay at once, as the app does.
       if let Some(answer) = internet.challenged(s.rooms[f.to], f.data, f.data.len()) {
         later = later.append(Flight { at: s.now + STEP_MS, to: -1, from: s.addrs[f.to], data: answer });
@@ -174,7 +174,7 @@ function deliver(own s0: Sim): Sim {
 
 function send(s: Sim, i: i32, dark: bool): Sim {
   let flights = s.flights;
-  if (!dark) {
+  if !dark {
     for d in s.nodes[i].out {
       flights = flights.append(Flight { at: s.now + STEP_MS, to: -1, from: s.addrs[i], data: internet.wrap(s.rooms[i], d.data) });
     }
@@ -184,7 +184,7 @@ function send(s: Sim, i: i32, dark: bool): Sim {
 }
 
 function shows_code(n: node.Node): bool {
-  match (n.link.phase) {
+  match n.link.phase {
     lan.Verifying => {
       return true;
     },
@@ -208,9 +208,9 @@ function tone(): i32[] {
 function run(sc: Script, end: i64): Sim {
   let s = start();
   let voice = tone();
-  while (s.now <= end) {
+  while s.now <= end {
     let dark = s.now >= sc.dark_from && s.now < sc.dark_to;
-    if (dark) {
+    if dark {
       s = Sim { ...s, flights: [] };
     }
     s = deliver(s);
@@ -218,13 +218,13 @@ function run(sc: Script, end: i64): Sim {
     for i in 0..2 {
       s = stepped(s, i, sc, users_confirm, voice);
     }
-    if (s.now == sc.move_at) {
+    if s.now == sc.move_at {
       s = Sim { ...s, addrs: s.addrs.with(1, addr(7, 40000)) };
     }
     let before = s.heard[1];
     s = send(send(s, 0, dark), 1, dark);
-    if (sc.dark_from >= 0i64 && s.now >= sc.dark_from) {
-      if (s.now < sc.press[sc.press.len() - 1]) {
+    if sc.dark_from >= 0i64 && s.now >= sc.dark_from {
+      if s.now < sc.press[sc.press.len() - 1] {
         s = Sim { ...s, heard_dark: s.heard_dark + s.heard[1] - before };
       } else {
         s = Sim { ...s, heard_late: s.heard_late + s.heard[1] - before };
@@ -238,7 +238,7 @@ function run(sc: Script, end: i64): Sim {
 // The epoch of the voice key that `n` sends with, or receives with.
 function epoch_of(n: node.Node, sending: bool): i32 {
   if let Some(c) = n.chan {
-    if (sending) {
+    if sending {
       return secure.send_epoch(c);
     }
     return secure.recv_epoch(c);
@@ -256,7 +256,7 @@ function test_two_phones_talk_through_the_relay(): test.TestOutcome {
   // The transmission rekeys A's voice through the relay.
   let rekeyed = epoch_of(a, true) == 1 && epoch_of(b, false) == 1;
   let got = rooms_ok.to_string() + " " + paired.to_string() + " " + (s.heard[1] >= 480).to_string() + " " + (s.heard[1] <= 500).to_string() + " " + rekeyed.to_string();
-  if (got != "true true true true true") {
+  if got != "true true true true true" {
     return test.fail(got + ": heard " + s.heard[1].to_string() + ", codes " + a.link.sas + " " + b.link.sas);
   }
   return test.pass();
@@ -281,7 +281,7 @@ function test_phones_reconnect_in_the_room(): test.TestOutcome {
   let b = s.nodes[1];
   let up = session.connected(a.sess) && session.connected(b.sess) && a.sess.peer_ready && b.sess.peer_ready;
   let got = s.resumed.to_string() + " " + up.to_string() + " " + s.heard_dark.to_string() + " " + (s.heard_late >= 180).to_string();
-  if (got != "2 true 0 true") {
+  if got != "2 true 0 true" {
     return test.fail(got + ": heard " + s.heard_late.to_string() + " late, notices " + a.notice + " / " + b.notice);
   }
   return test.pass();

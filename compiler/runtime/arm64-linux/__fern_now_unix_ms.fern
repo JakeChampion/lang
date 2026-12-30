@@ -1,7 +1,7 @@
 function __fern_now_unix_ms(): i64 {
   let ts = __raw_scratch(16);
   let vf = __fern_vdso_clock();
-  if (vf != 1 as usize) {
+  if vf != 1 as usize {
     let r = __c_call2(vf, 0 as usize, ts);
   } else {
     __syscall3(113, 0, ts as i64, 0);

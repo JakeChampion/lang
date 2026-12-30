@@ -9,7 +9,7 @@ import "video_vp9_configuration_fields" as fields;
 import "video_mp4_file_check" as source;
 
 function expect(bytes: [u8], error: frame.VideoError): bool {
-  return match (configuration.inspect(bytes, frame.default_limits())) { Err(value) => value == error, _ => false };
+  return match configuration.inspect(bytes, frame.default_limits()) { Err(value) => value == error, _ => false };
 }
 
 function reference(): test.TestOutcome {
@@ -20,11 +20,11 @@ function reference(): test.TestOutcome {
     let Ok(h) = configuration.inspect(bytes, frame.default_limits()) else {
       return test.fail(v.name);
     };
-    if (fields.values(h) != v.values) {
+    if fields.values(h) != v.values {
       return test.fail("muxer record and CBS metadata " + v.name);
     }
     for prefix in 0..12 {
-      if (!expect(bytes[:prefix], frame.Truncated)) {
+      if !expect(bytes[:prefix], frame.Truncated) {
         return test.fail("record prefix");
       }
     }
@@ -46,16 +46,16 @@ function record(): u8[] {
 function shape(): test.TestOutcome {
   let bytes = record();
   for at in [1, 2, 3, 10, 11] {
-    if (!expect(bytes.with(at, 1u8), frame.Header)) {
+    if !expect(bytes.with(at, 1u8), frame.Header) {
       return test.fail("flags or initialization data");
     }
   }
   for version in [0u8, 2u8, 255u8] {
-    if (!expect(bytes.with(0, version), frame.Unsupported)) {
+    if !expect(bytes.with(0, version), frame.Unsupported) {
       return test.fail("record version");
     }
   }
-  if (!expect(bytes.append(0u8), frame.Header)) {
+  if !expect(bytes.append(0u8), frame.Header) {
     return test.fail("record trailing byte");
   }
   if let Err(frame.Limit) = configuration.inspect([], frame.Limits { max_pixels: -1, max_packet_bytes: 0 }) {} else {
@@ -72,9 +72,9 @@ function level_identifiers(): test.TestOutcome {
       good = good || level == value;
     }
     let result = configuration.inspect(record().with(5, level as u8), frame.default_limits());
-    if (good) {
+    if good {
       if let Ok(h) = result {
-        if (h.level != level) {
+        if h.level != level {
           return test.fail("level value");
         }
       } else {
@@ -95,7 +95,7 @@ function profile_valid(): test.TestOutcome {
       let Ok(h) = configuration.inspect(bytes, frame.default_limits()) else {
         return test.fail("valid profile precision and chroma");
       };
-      if (h.profile != fields[0] || h.bit_depth != fields[1] || h.chroma_subsampling != fields[2] || h.full_range != (range == 1)) {
+      if h.profile != fields[0] || h.bit_depth != fields[1] || h.chroma_subsampling != fields[2] || h.full_range != (range == 1) {
         return test.fail("record fields");
       }
     }
@@ -105,12 +105,12 @@ function profile_valid(): test.TestOutcome {
 
 function profile_fields(): test.TestOutcome {
   for packed in [0u8, 112u8, 144u8, 160u8, 192u8, 132u8, 134u8, 136u8, 142u8, 240u8] {
-    if (!expect(record().with(6, packed), frame.Header)) {
+    if !expect(record().with(6, packed), frame.Header) {
       return test.fail("invalid precision or profile chroma");
     }
   }
   for profile in [4u8, 255u8] {
-    if (!expect(record().with(4, profile), frame.Header)) {
+    if !expect(record().with(4, profile), frame.Header) {
       return test.fail("reserved profile");
     }
   }
@@ -122,10 +122,10 @@ function rgb_fields(): test.TestOutcome {
   let Ok(rgb) = configuration.inspect(bytes, frame.default_limits()) else {
     return test.fail("RGB requires 444");
   };
-  if (!rgb.full_range || rgb.chroma_subsampling != 3 || rgb.matrix_coefficients != 0) {
+  if !rgb.full_range || rgb.chroma_subsampling != 3 || rgb.matrix_coefficients != 0 {
     return test.fail("RGB metadata");
   }
-  if (!expect(bytes.with(6, 133u8), frame.Header)) {
+  if !expect(bytes.with(6, 133u8), frame.Header) {
     return test.fail("RGB 422");
   }
   return test.pass();
@@ -137,7 +137,7 @@ function color_fields(): test.TestOutcome {
     let Ok(h) = configuration.inspect(bytes.with(7, value).with(8, value).with(9, value), frame.default_limits()) else {
       return test.fail("opaque color identifiers");
     };
-    if (h.color_primaries != value as i32 || h.transfer_characteristics != value as i32 || h.matrix_coefficients != value as i32) {
+    if h.color_primaries != value as i32 || h.transfer_characteristics != value as i32 || h.matrix_coefficients != value as i32 {
       return test.fail("color identifier values");
     }
   }
@@ -153,15 +153,15 @@ function same_description(d: mp4.Description, v: vectors.File): bool {
 }
 
 function packet_metadata(index: mp4.Index, v: vectors.File): bool {
-  if (index.tracks.len() != 1) {
+  if index.tracks.len() != 1 {
     return false;
   }
   let track = index.tracks[0];
-  if (!same_description(track.descriptions[0], v) || track.clock.scale != v.scale || track.packets.len() != v.packets.len()) {
+  if !same_description(track.descriptions[0], v) || track.clock.scale != v.scale || track.packets.len() != v.packets.len() {
     return false;
   }
   for i in 0..v.packets.len() {
-    if (!same_packet(track.packets[i], v.packets[i])) {
+    if !same_packet(track.packets[i], v.packets[i]) {
       return false;
     }
   }
@@ -176,7 +176,7 @@ function complete(): test.TestOutcome {
     let Ok(index) = mp4.inspect(bytes, mp4.default_limits()) else {
       return test.fail(v.name);
     };
-    if (!packet_metadata(index, v)) {
+    if !packet_metadata(index, v) {
       return test.fail("complete packet index " + v.name);
     }
   }
@@ -196,7 +196,7 @@ function seekable(): test.TestOutcome {
       let Ok(index) = mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits()) else {
         return test.fail("metadata-only source " + v.name);
       };
-      if (!packet_metadata(index, v)) {
+      if !packet_metadata(index, v) {
         return test.fail("seekable packet index");
       }
     }
@@ -208,7 +208,7 @@ function locate(bytes: [u8], tag: string): i32 {
   let wanted = tag.bytes();
   let found = -1;
   for i in 0..bytes.len() - 3 {
-    if (bytes[i] == wanted[0] && bytes[i + 1] == wanted[1] && bytes[i + 2] == wanted[2] && bytes[i + 3] == wanted[3]) {
+    if bytes[i] == wanted[0] && bytes[i + 1] == wanted[1] && bytes[i + 2] == wanted[2] && bytes[i + 3] == wanted[3] {
       found = i;
     }
   }
@@ -216,9 +216,9 @@ function locate(bytes: [u8], tag: string): i32 {
 }
 
 function refusal(bytes: [u8], error: frame.VideoError): bool {
-  let complete = match (mp4.inspect(bytes, mp4.default_limits())) { Err(value) => value == error, _ => false };
+  let complete = match mp4.inspect(bytes, mp4.default_limits()) { Err(value) => value == error, _ => false };
   let reader = source.memory([source.Segment { at: 0i64, bytes: source.copy(bytes) }], [], 7);
-  let seekable = match (mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits())) { Err(mp4file.ReadVideo(value)) => value == error, _ => false };
+  let seekable = match mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits()) { Err(mp4file.ReadVideo(value)) => value == error, _ => false };
   return complete && seekable;
 }
 
@@ -237,13 +237,13 @@ function box_controls(): test.TestOutcome {
       return test.fail("fixture hex");
     };
     let extra = locate(bytes, "btrt");
-    if (!refusal(tagged(bytes, extra, "vpcC"), frame.Header) || !refusal(tagged(bytes, extra, "sinf"), frame.Unsupported)) {
+    if !refusal(tagged(bytes, extra, "vpcC"), frame.Header) || !refusal(tagged(bytes, extra, "sinf"), frame.Unsupported) {
       return test.fail("duplicate or encrypted configuration");
     }
-    if (!refusal(tagged(bytes, locate(bytes, "vp09"), "vp08"), frame.Unsupported)) {
+    if !refusal(tagged(bytes, locate(bytes, "vp09"), "vp08"), frame.Unsupported) {
       return test.fail("VP8 remains unsupported");
     }
-    if (!refusal(tagged(bytes, locate(bytes, "ftyp"), "free"), frame.Header)) {
+    if !refusal(tagged(bytes, locate(bytes, "ftyp"), "free"), frame.Header) {
       return test.fail("file type remains required");
     }
   }
@@ -257,7 +257,7 @@ function descriptions(): test.TestOutcome {
     };
     let at = locate(bytes, "vpcC");
     for bad in [bytes.with(at, 102u8), bytes.with(at + 5, 1u8), bytes.with(at + 14, 1u8), bytes.with(at + 10, 0u8)] {
-      if (!refusal(bad, frame.Header)) {
+      if !refusal(bad, frame.Header) {
         return test.fail("missing or malformed configuration on both paths");
       }
     }

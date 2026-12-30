@@ -1,5 +1,5 @@
 function __fern_sleep_ms(ms: i64): i32 {
-  if (ms <= 0 as i64) {
+  if ms <= 0 as i64 {
     return 0;
   }
   let ts = __raw_scratch(16);

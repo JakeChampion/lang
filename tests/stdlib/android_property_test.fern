@@ -13,7 +13,7 @@ function w32(own b: u8[], v: i32): u8[] {
 // `b` with NUL bytes at its end until it has `n` bytes.
 function to(own b: u8[], n: i32): u8[] {
   let out = b;
-  while (out.len() < n) {
+  while out.len() < n {
     out = out.append(0u8);
   }
   return out;

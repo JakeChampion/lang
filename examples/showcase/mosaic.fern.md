@@ -74,13 +74,13 @@ pub function state(): State {
 }
 
 pub function room(state: State, name: string): Result[Room, http.HttpError] {
-  if (!common.room_name(name)) {
+  if !common.room_name(name) {
     return Err(http.fail(400, "room names use 1 to 32 lowercase letters, numbers, dashes, or underscores"));
   }
   if let Some(index) = array.position(state.rooms.get(), (found: Board): bool => found.name == name) {
     return Ok(Room { state: state, at: index });
   }
-  if (state.rooms.get().len() >= 32) {
+  if state.rooms.get().len() >= 32 {
     return Err(http.fail(429, "all canvas rooms are in use"));
   }
   let pixels = __alloc_i32(WIDTH * HEIGHT);
@@ -88,7 +88,7 @@ pub function room(state: State, name: string): Result[Room, http.HttpError] {
     for x in 17..47 {
       let dx = x - 32;
       let dy = y - 20;
-      if (dx * dx * 2 + dy * dy < 220 && (x + y) % 5 != 0) {
+      if dx * dx * 2 + dy * dy < 220 && (x + y) % 5 != 0 {
         pixels = pixels.with(y * WIDTH + x, 2 + (x + y) % 3);
       }
     }
@@ -113,11 +113,11 @@ pub function snapshot(room: Room): Snapshot {
 }
 
 pub function paint(room: Room, stroke: Stroke): Result[Change, http.HttpError] {
-  if (stroke.color < 0 || stroke.color >= COLORS.len() || stroke.points.len() < 1 || stroke.points.len() > 64) {
+  if stroke.color < 0 || stroke.color >= COLORS.len() || stroke.points.len() < 1 || stroke.points.len() > 64 {
     return Err(http.fail(400, "a stroke needs 1 to 64 pixels and a palette color"));
   }
   for point in stroke.points {
-    if (point < 0 || point >= WIDTH * HEIGHT) {
+    if point < 0 || point >= WIDTH * HEIGHT {
       return Err(http.fail(400, "pixel is outside the board"));
     }
   }
@@ -128,7 +128,7 @@ pub function paint(room: Room, stroke: Stroke): Result[Change, http.HttpError] {
   }
   let change = Change { revision: board.revision + 1, color: stroke.color, points: stroke.points };
   let history = board.history.append(change);
-  if (history.len() > 256) {
+  if history.len() > 256 {
     history = history.drop(1);
   }
   room.state.rooms.set(room.state.rooms.get().with(room.at, Board { ...board, pixels: pixels, revision: change.revision, history: history }));
@@ -150,11 +150,11 @@ pub function changes(room: Room, after: Option[i64]): Option[sse.Event] {
   let Some(cursor) = after else {
     return Some(sse.event(snapshot(room).to_json()).with_name("snapshot").with_id(board.revision.to_string()).with_retry(time.duration_millis(1000)));
   };
-  if (cursor < 0 || cursor > board.revision || cursor < board.revision - board.history.len() as i64) {
+  if cursor < 0 || cursor > board.revision || cursor < board.revision - board.history.len() as i64 {
     return Some(sse.event(snapshot(room).to_json()).with_name("snapshot").with_id(board.revision.to_string()).with_retry(time.duration_millis(1000)));
   }
   for change in board.history {
-    if (change.revision > cursor) {
+    if change.revision > cursor {
       return Some(sse.event(change.to_json()).with_name("paint").with_id(change.revision.to_string()));
     }
   }
@@ -164,7 +164,7 @@ pub function changes(room: Room, after: Option[i64]): Option[sse.Event] {
 pub function events(room: Room, req: HttpRequest): HttpResponse {
   let cursor = cell_new(sse.last_event_id(req).unwrap_or("").parse[i64]().ok());
   return sse.respond_with(time.duration_seconds(15), (index: i32): Option[sse.Event] => {
-    while (!async.task_cancelled()) {
+    while !async.task_cancelled() {
       if let Some(event) = changes(room, cursor.get()) {
         cursor.set(event.id.parse[i64]().ok());
         return Some(event);
@@ -255,18 +255,18 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
     },
     message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.unix_nanos();
-      match (message) {
+      match message {
         Text(text) => {
           let Ok(input) = Input.from_json(text) else {
             connection.close(1008, "invalid canvas input");
             return;
           };
-          if (input.seq < 0 || input.kind != "paint" && input.kind != "ping") {
+          if input.seq < 0 || input.kind != "paint" && input.kind != "ping" {
             connection.close(1008, "unknown canvas command");
             return;
           }
           let kind = "pong";
-          if (input.kind == "paint") {
+          if input.kind == "paint" {
             if let Err(error) = paint(room, Stroke { color: input.color, points: input.points }) {
               let sent = connection.send_text(Failure { kind: "error", seq: input.seq, message: error.detail }.to_json());
               return;
@@ -285,15 +285,15 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
     close: (connection: websocket.Conn, code: i32, reason: string): () => live.cancel(subscription),
   };
   let options = websocket.Options { ...websocket.options(), max_message: 4096, backpressure: 32768, max_backpressure: 131072 };
-  match (websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
-    while (live.wait(subscription)) {
+  match websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {
+    while live.wait(subscription) {
       send_pending(room, cursor, connection);
       if let Dropped = connection.flush() {
         break;
       }
     }
     live.dispose(subscription);
-  })) {
+  }) {
     Ok(response) => {
       return Ok(response);
     },

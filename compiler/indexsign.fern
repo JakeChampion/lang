@@ -22,7 +22,7 @@ function pkcs8_prefix(): u8[] {
 
 // The 32-byte seed of the ed25519 key in the PEM text, or a refusal.
 pub function key_seed(text: string): Result[u8[], string] {
-  let blocks = match (pem.decode(text)) {
+  let blocks = match pem.decode(text) {
     Ok(b) => b,
     Err(e) => {
       return Err("the key is not PEM: " + e.message());
@@ -31,20 +31,20 @@ pub function key_seed(text: string): Result[u8[], string] {
   let found: u8[] = [];
   let n = 0;
   for b in blocks {
-    if (b.label == "PRIVATE KEY") {
+    if b.label == "PRIVATE KEY" {
       found = b.bytes;
       n += 1;
     }
   }
-  if (n != 1) {
+  if n != 1 {
     return Err("the key must hold one PRIVATE KEY block, found " + n.to_string());
   }
   let prefix = pkcs8_prefix();
-  if (found.len() != prefix.len() + 32) {
+  if found.len() != prefix.len() + 32 {
     return Err("the PRIVATE KEY block is not a PKCS#8 ed25519 key");
   }
   for i in 0..prefix.len() {
-    if (found[i] != prefix[i]) {
+    if found[i] != prefix[i] {
       return Err("the PRIVATE KEY block is not a PKCS#8 ed25519 key");
     }
   }
@@ -60,7 +60,7 @@ pub function key_seed(text: string): Result[u8[], string] {
 pub struct Signed { sig_hex: string, index_key: string }
 
 pub function sign(index: [u8], seed: [u8]): Result[Signed, string] {
-  let key = match (ed25519.private_key(seed)) {
+  let key = match ed25519.private_key(seed) {
     Ok(k) => k,
     Err(e) => {
       return Err("the key is not an ed25519 seed: " + e.message());
@@ -74,25 +74,25 @@ pub function sign(index: [u8], seed: [u8]): Result[Signed, string] {
 
 // Runs `fern -sign-index`: 0 when INDEX.sig is written, 1 on a refusal.
 pub function run(index_path: string, key_path: string): i32 {
-  if (key_path.len() == 0) {
+  if key_path.len() == 0 {
     eprint("fern: -sign-index needs -key FILE, the ed25519 private key in PKCS#8 PEM");
     return 1;
   }
-  let key_text = match (read_file(key_path)) {
+  let key_text = match read_file(key_path) {
     Ok(s) => s,
     Err(e) => {
       eprint("fern: cannot read the key " + key_path + ": " + e.message());
       return 1;
     },
   };
-  let index = match (read_file_bytes(index_path)) {
+  let index = match read_file_bytes(index_path) {
     Ok(b) => b,
     Err(e) => {
       eprint("fern: cannot read the index " + index_path + ": " + e.message());
       return 1;
     },
   };
-  let seed = match (key_seed(key_text)) {
+  let seed = match key_seed(key_text) {
     Ok(s) => s,
     Err(message) => {
       eprint("fern: key " + key_path + ": " + message);
@@ -101,14 +101,14 @@ pub function run(index_path: string, key_path: string): i32 {
   };
   let result = sign(index, seed);
   crypto.erase(seed);
-  let signed = match (result) {
+  let signed = match result {
     Ok(s) => s,
     Err(message) => {
       eprint("fern: key " + key_path + ": " + message);
       return 1;
     },
   };
-  match (write_file(index_path + ".sig", signed.sig_hex + "\n")) {
+  match write_file(index_path + ".sig", signed.sig_hex + "\n") {
     Ok(_) => {},
     Err(e) => {
       eprint("fern: cannot write " + index_path + ".sig: " + e.message());
@@ -129,7 +129,7 @@ pub function keygen(key_path: string): i32 {
   }
   let text = pem.encode("PRIVATE KEY", der);
   crypto.erase(der);
-  let public = match (ed25519.private_key(seed)) {
+  let public = match ed25519.private_key(seed) {
     Ok(k) => {
       let p = hex.encode(k.public_point());
       k.erase();
@@ -141,7 +141,7 @@ pub function keygen(key_path: string): i32 {
     },
   };
   crypto.erase(seed);
-  match (util.write_new_file(key_path, text)) {
+  match util.write_new_file(key_path, text) {
     Ok(_) => {},
     Err(e) => {
       eprint("fern: cannot create the key " + key_path + ": " + e.message());

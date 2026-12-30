@@ -20,7 +20,7 @@ function schedule(t: Task, start: i32, n: i32): Run[] {
   let clock = start;
   for k in 0..n {
     let began = due;
-    if (clock > began) {
+    if clock > began {
       began = clock;
     }
     let ended = began + t.duration;
@@ -29,7 +29,7 @@ function schedule(t: Task, start: i32, n: i32): Run[] {
       finished: ended,
     });
     clock = ended;
-    if (t.policy == FIXED_RATE()) {
+    if t.policy == FIXED_RATE() {
       due += t.interval;
     } else {
       due = ended + t.interval;
@@ -53,7 +53,7 @@ function total_drift(runs: Run[]): i32 {
 function max_drift(runs: Run[]): i32 {
   let m = 0;
   for i in 0..runs.len() {
-    if (drift_of(runs[i]) > m) {
+    if drift_of(runs[i]) > m {
       m = drift_of(runs[i]);
     }
   }
@@ -72,7 +72,7 @@ function run_all(tasks: Task[], start: i32, n: i32): Run[] {
   for i in 0..all.len() {
     let at = out.len();
     for k in 0..out.len() {
-      if (at == out.len() && out[k].due > all[i].due) {
+      if at == out.len() && out[k].due > all[i].due {
         at = k;
       }
     }
@@ -101,7 +101,7 @@ function tasks(): Task[] {
 function find_task(name: string): Task {
   let ts = tasks();
   for i in 0..ts.len() {
-    if (ts[i].name == name) {
+    if ts[i].name == name {
       return ts[i];
     }
   }
@@ -117,7 +117,7 @@ function test_fixed_rate_due_times_never_drift(): test.TestOutcome {
     let runs = schedule(t, 100, 12);
     for k in 0..runs.len() {
       let want = 100 + k * 10;
-      if (runs[k].due != want) {
+      if runs[k].due != want {
         return test.fail("duration " + dur.to_string() + ", run "
           + k.to_string() + " due at " + runs[k].due.to_string()
           + ", must be " + want.to_string());
@@ -136,7 +136,7 @@ function test_fixed_delay_adds_the_duration_to_every_period(): test.TestOutcome 
     let runs = schedule(t, 100, 8);
     for k in 0..runs.len() {
       let want = 100 + k * (10 + dur);
-      if (runs[k].due != want) {
+      if runs[k].due != want {
         return test.fail("duration " + dur.to_string() + ", run "
           + k.to_string() + " due at " + runs[k].due.to_string()
           + ", must be " + want.to_string());
@@ -145,11 +145,11 @@ function test_fixed_delay_adds_the_duration_to_every_period(): test.TestOutcome 
     let rate = schedule(Task { ...t, policy: FIXED_RATE() }, 100, 8);
     let same = true;
     for k in 0..runs.len() {
-      if (runs[k].due != rate[k].due) {
+      if runs[k].due != rate[k].due {
         same = false;
       }
     }
-    if (same != (dur == 0)) {
+    if same != (dur == 0) {
       return test.fail("duration " + dur.to_string()
         + ": the two policies agree=" + same.to_string()
         + ", which is only right at duration 0");
@@ -165,25 +165,25 @@ function test_drift_is_bounded_under_rate_and_grows_under_delay(): test.TestOutc
   };
   let short = schedule(slow, 0, 5);
   let long = schedule(slow, 0, 500);
-  if (max_drift(short) != max_drift(long)) {
+  if max_drift(short) != max_drift(long) {
     return test.fail("fixed-rate drift grew with the run count: "
       + max_drift(short).to_string() + " over 5 runs, "
       + max_drift(long).to_string() + " over 500");
   }
-  if (max_drift(long) > slow.duration) {
+  if max_drift(long) > slow.duration {
     return test.fail("fixed-rate drift " + max_drift(long).to_string()
       + " exceeds one task duration (" + slow.duration.to_string() + ")");
   }
   let drifty = Task { ...slow, policy: FIXED_DELAY() };
   let d = schedule(drifty, 0, 100);
-  if (total_drift(d) != 0) {
+  if total_drift(d) != 0 {
     return test.fail("fixed-delay reported " + total_drift(d).to_string()
       + " drift; it has none by construction — its cost is the period");
   }
   let rate_runs = schedule(slow, 0, 100);
   let span_rate = rate_runs[99].due - rate_runs[0].due;
   let span_delay = d[99].due - d[0].due;
-  if (span_delay <= span_rate) {
+  if span_delay <= span_rate {
     return test.fail("100 fixed-delay runs spanned " + span_delay.to_string()
       + ", not more than fixed rate's " + span_rate.to_string());
   }
@@ -193,24 +193,24 @@ function test_drift_is_bounded_under_rate_and_grows_under_delay(): test.TestOutc
 function test_an_overrunning_task_falls_behind_without_overlapping(): test.TestOutcome {
   let t = find_task("overrun");
   let runs = schedule(t, 0, 20);
-  if (runs.len() != 20) {
+  if runs.len() != 20 {
     return test.fail("dropped runs: " + runs.len().to_string() + " of 20");
   }
   for k in 1..runs.len() {
-    if (runs[k].started < runs[k - 1].finished) {
+    if runs[k].started < runs[k - 1].finished {
       return test.fail("run " + k.to_string() + " started at "
         + runs[k].started.to_string() + ", before run "
         + (k - 1).to_string() + " finished at "
         + runs[k - 1].finished.to_string());
     }
   }
-  if (drift_of(runs[19]) <= drift_of(runs[1])) {
+  if drift_of(runs[19]) <= drift_of(runs[1]) {
     return test.fail("an unkeepable schedule did not accumulate drift: "
       + drift_of(runs[1]).to_string() + " then "
       + drift_of(runs[19]).to_string());
   }
   for k in 2..runs.len() {
-    if (drift_of(runs[k]) - drift_of(runs[k - 1]) != t.duration - t.interval) {
+    if drift_of(runs[k]) - drift_of(runs[k - 1]) != t.duration - t.interval {
       return test.fail("drift grew by "
         + (drift_of(runs[k]) - drift_of(runs[k - 1])).to_string()
         + " at run " + k.to_string() + ", not by the shortfall "
@@ -225,11 +225,11 @@ function test_drift_is_never_negative(): test.TestOutcome {
   for i in 0..ts.len() {
     let runs = schedule(ts[i], 7, 50);
     for k in 0..runs.len() {
-      if (drift_of(runs[k]) < 0) {
+      if drift_of(runs[k]) < 0 {
         return test.fail(ts[i].name + " run " + k.to_string()
           + " has drift " + drift_of(runs[k]).to_string());
       }
-      if (runs[k].started < runs[k].due) {
+      if runs[k].started < runs[k].due {
         return test.fail(ts[i].name + " run " + k.to_string()
           + " started at " + runs[k].started.to_string()
           + " before its due time " + runs[k].due.to_string());
@@ -242,19 +242,19 @@ function test_drift_is_never_negative(): test.TestOutcome {
 function test_the_merged_timeline_is_ordered_and_deterministic(): test.TestOutcome {
   let a = run_all(tasks(), 0, 6);
   let b = run_all(tasks(), 0, 6);
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return test.fail("two identical runs produced " + a.len().to_string()
       + " and " + b.len().to_string() + " entries");
   }
   for i in 0..a.len() {
-    if (a[i].name != b[i].name || a[i].due != b[i].due) {
+    if a[i].name != b[i].name || a[i].due != b[i].due {
       return test.fail("two identical runs disagree at " + i.to_string()
         + ": " + a[i].name + "@" + a[i].due.to_string() + " vs "
         + b[i].name + "@" + b[i].due.to_string());
     }
   }
   for i in 1..a.len() {
-    if (a[i].due < a[i - 1].due) {
+    if a[i].due < a[i - 1].due {
       return test.fail("the timeline is out of order at " + i.to_string()
         + ": " + a[i - 1].due.to_string() + " then "
         + a[i].due.to_string());
@@ -264,11 +264,11 @@ function test_the_merged_timeline_is_ordered_and_deterministic(): test.TestOutco
   for i in 0..ts.len() {
     let n = 0;
     for k in 0..a.len() {
-      if (a[k].name == ts[i].name) {
+      if a[k].name == ts[i].name {
         n += 1;
       }
     }
-    if (n != 6) {
+    if n != 6 {
       return test.fail(ts[i].name + " appears " + n.to_string()
         + " times, not 6");
     }
@@ -283,19 +283,19 @@ function test_a_zero_interval_is_back_to_back_not_a_hang(): test.TestOutcome {
   };
   let runs = schedule(t, 0, 10);
   for k in 0..runs.len() {
-    if (runs[k].due != k * 2) {
+    if runs[k].due != k * 2 {
       return test.fail("run " + k.to_string() + " due at "
         + runs[k].due.to_string() + ", back-to-back would be "
         + (k * 2).to_string());
     }
   }
   let instant = schedule(Task { ...t, duration: 0 }, 5, 10);
-  if (instant.len() != 10) {
+  if instant.len() != 10 {
     return test.fail("an instantaneous schedule produced "
       + instant.len().to_string() + " runs");
   }
   for k in 0..instant.len() {
-    if (instant[k].due != 5 || instant[k].started != 5) {
+    if instant[k].due != 5 || instant[k].started != 5 {
       return test.fail("an instantaneous run landed at "
         + instant[k].due.to_string());
     }
@@ -317,7 +317,7 @@ function main(): i32 {
   for i in 0..ts.len() {
     let runs = schedule(ts[i], 0, 10);
     let policy = "rate ";
-    if (ts[i].policy == FIXED_DELAY()) {
+    if ts[i].policy == FIXED_DELAY() {
       policy = "delay";
     }
     eprint("  " + pad(ts[i].name, 8) + policy

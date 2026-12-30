@@ -4,7 +4,7 @@ import "std/tz";
 
 function test_bare_name_is_utc(): test.TestOutcome {
   let z = tz.zone_from_tz("ABC");
-  if (z.offset_at(time.timestamp_from_unix(0i64)) != 0) {
+  if z.offset_at(time.timestamp_from_unix(0i64)) != 0 {
     return test.fail("offset");
   }
   return test.assert_eq(z.abbrev_at(time.timestamp_from_unix(0i64)), "UTC");
@@ -16,14 +16,14 @@ function test_empty_is_utc(): test.TestOutcome {
 
 function test_short_quoted_names(): test.TestOutcome {
   let z = tz.zone_from_tz("<XX>5<YY>4,M3.2.0,M11.1.0");
-  if (z.abbrev_at(time.timestamp_from_unix(1720000000i64)) != "YY") {
+  if z.abbrev_at(time.timestamp_from_unix(1720000000i64)) != "YY" {
     return test.fail("daylight name");
   }
   return test.assert_eq(z.offset_at(time.timestamp_from_unix(1700000000i64)), -18000);
 }
 
 function test_hours_past_a_day(): test.TestOutcome {
-  if (tz.zone_from_tz("AAA+25:59:59").offset_at(time.timestamp_from_unix(0i64)) != -93599) {
+  if tz.zone_from_tz("AAA+25:59:59").offset_at(time.timestamp_from_unix(0i64)) != -93599 {
     return test.fail("25:59:59");
   }
   return test.assert_eq(tz.zone_from_tz("AAA+168").abbrev_at(time.timestamp_from_unix(0i64)), "UTC");
@@ -31,10 +31,10 @@ function test_hours_past_a_day(): test.TestOutcome {
 
 function test_rule_starts_in_1970(): test.TestOutcome {
   let z = tz.zone_from_tz("NZST-12NZDT,M9.5.0,M4.1.0/3");
-  if (z.abbrev_at(time.timestamp_from_unix(0i64 - 372000000i64)) != "NZST") {
+  if z.abbrev_at(time.timestamp_from_unix(0i64 - 372000000i64)) != "NZST" {
     return test.fail("1958");
   }
-  if (z.offset_at(time.timestamp_from_unix(0i64)) != 43200) {
+  if z.offset_at(time.timestamp_from_unix(0i64)) != 43200 {
     return test.fail("the epoch");
   }
   return test.assert_eq(z.abbrev_at(time.timestamp_from_unix(1704067200i64)), "NZDT");
@@ -44,10 +44,10 @@ function test_rule_ends_in_2569(): test.TestOutcome {
   let july2569 = time.days_from_civil(2569i64, 7, 1) * 86400i64;
   let july2570 = time.days_from_civil(2570i64, 7, 1) * 86400i64;
   let north = tz.zone_from_tz("EST5EDT,M3.2.0/2,M11.1.0/2");
-  if (north.abbrev_at(time.timestamp_from_unix(july2569)) != "EDT") {
+  if north.abbrev_at(time.timestamp_from_unix(july2569)) != "EDT" {
     return test.fail("2569");
   }
-  if (north.offset_at(time.timestamp_from_unix(july2570)) != -18000) {
+  if north.offset_at(time.timestamp_from_unix(july2570)) != -18000 {
     return test.fail("2570");
   }
   return test.assert_eq(tz.zone_from_tz("NZST-12NZDT,M9.5.0,M4.1.0/3").abbrev_at(time.timestamp_from_unix(july2570)), "NZDT");
@@ -67,14 +67,14 @@ function test_unclosed_dst_name_is_utc(): test.TestOutcome {
 
 function test_dst_without_rule(): test.TestOutcome {
   let z = tz.zone_from_tz("EST5EDT");
-  if (z.abbrev_at(time.timestamp_from_unix(1700000000i64)) != "EST") {
+  if z.abbrev_at(time.timestamp_from_unix(1700000000i64)) != "EST" {
     return test.fail("November");
   }
   return test.assert_eq(z.offset_at(time.timestamp_from_unix(1720000000i64)), -14400);
 }
 
 function test_malformed_dates_are_utc(): test.TestOutcome {
-  if (tz.zone_from_tz("EST5EDT,M3.2.0;M11.1.0").abbrev_at(time.timestamp_from_unix(1720000000i64)) != "UTC") {
+  if tz.zone_from_tz("EST5EDT,M3.2.0;M11.1.0").abbrev_at(time.timestamp_from_unix(1720000000i64)) != "UTC" {
     return test.fail("semicolon between the dates");
   }
   return test.assert_eq(tz.zone_from_tz("EST5EDT,M3.2.0,M11.1.0junk").abbrev_at(time.timestamp_from_unix(1720000000i64)), "UTC");

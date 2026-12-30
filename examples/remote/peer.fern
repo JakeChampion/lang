@@ -29,8 +29,8 @@ function stop(kind: u8, e: session.SessionError): Turn {
 // and makes the channel when the handshake is complete.
 function proceed(own o: session.Opening, kind: u8): Turn {
   let out: u8[] = [];
-  if (o.writes_next()) {
-    match (o.write()) {
+  if o.writes_next() {
+    match o.write() {
       Ok((next, bytes)) => {
         o = next;
         out = bytes;
@@ -40,10 +40,10 @@ function proceed(own o: session.Opening, kind: u8): Turn {
       }
     }
   }
-  if (!o.finished()) {
+  if !o.finished() {
     return Turn { stage: Opening(o), kind: kind, out: out, message: None, error: None };
   }
-  return match (o.finish()) {
+  return match o.finish() {
     Ok(channel) => Turn { stage: Open(channel), kind: kind, out: out, message: None, error: None },
     Err(e) => stop(kind, e),
   };
@@ -53,24 +53,24 @@ function greet(id: session.Identity, secret: [u8], pins: [u8[]], first: [u8]): T
   let Ok(kind) = session.kind_of(first) else {
     return stop(0u8, session.Kind);
   };
-  if (kind == session.PAIR && secret.len() == 0) {
+  if kind == session.PAIR && secret.len() == 0 {
     return stop(kind, session.Unauthorized);
   }
-  let opening = if (kind == session.PAIR) { session.host_pair(id, secret) } else { session.host_known(id, pins) };
-  return match (opening) {
+  let opening = if kind == session.PAIR { session.host_pair(id, secret) } else { session.host_known(id, pins) };
+  return match opening {
     Ok(o) => Turn { stage: Opening(o), kind: kind, out: [], message: None, error: None },
     Err(e) => stop(kind, e),
   };
 }
 
 function advance(own stage: Stage, kind: u8, incoming: [u8]): Turn {
-  return match (stage) {
+  return match stage {
     Waiting(id, secret, pins) => greet(id, secret, pins, incoming),
-    Opening(o) => match (o.read(incoming)) {
+    Opening(o) => match o.read(incoming) {
       Ok(next) => proceed(next, kind),
       Err(e) => stop(kind, e),
     },
-    Open(channel) => match (channel.open(incoming)) {
+    Open(channel) => match channel.open(incoming) {
       Ok((next, whole)) => Turn { stage: Open(next), kind: kind, out: [], message: whole, error: None },
       Err(e) => stop(kind, e),
     },
@@ -84,7 +84,7 @@ function advance(own stage: Stage, kind: u8, incoming: [u8]): Turn {
 pub function client(own l: link.Link, kind: u8, own opening: session.Opening): Peer {
   let turn = proceed(opening, kind);
   let (sent, ok) = l.send(session.greeting(kind).concat(turn.out));
-  if (!ok) {
+  if !ok {
     return Peer { link: sent, stage: Ended, kind: kind, error: turn.error };
   }
   return Peer { link: sent, stage: turn.stage, kind: kind, error: turn.error };
@@ -101,14 +101,14 @@ pub function host(own l: link.Link, id: session.Identity, secret: [u8], pins: [u
 
 // The handshake is complete and the session did not end.
 pub function (p: Peer) open(): bool {
-  return match (p.stage) {
+  return match p.stage {
     Open(_) => true,
     _ => false,
   };
 }
 
 pub function (p: Peer) ended(): bool {
-  return match (p.stage) {
+  return match p.stage {
     Ended => true,
     _ => false,
   };
@@ -117,7 +117,7 @@ pub function (p: Peer) ended(): bool {
 // The static public key of the other side, or empty before the session is
 // open. After a pairing, each side keeps this key for later sessions.
 pub function (p: Peer) remote_key(): u8[] {
-  return match (p.stage) {
+  return match p.stage {
     Open(channel) => channel.peer,
     _ => [],
   };
@@ -141,19 +141,19 @@ pub function (own p: Peer) step(): (Peer, u8[][]) {
     let turn = advance(stage, kind, r);
     stage = turn.stage;
     kind = turn.kind;
-    if (turn.out.len() > 0) {
+    if turn.out.len() > 0 {
       let (sent, _) = l.send(turn.out);
       l = sent;
     }
     if let Some(m) = turn.message {
       messages = messages.append(m);
     }
-    if (turn.error.is_some()) {
+    if turn.error.is_some() {
       error = turn.error;
       break;
     }
   }
-  if (l.lost) {
+  if l.lost {
     stage = Ended;
   }
   return (Peer { link: l, stage: stage, kind: kind, error: error }, messages);
@@ -168,7 +168,7 @@ function sealed_len(len: i32): i32 {
 // false when the session is not open or when too many bytes wait: the peer
 // then did not take the message.
 pub function (own p: Peer) send(message: [u8]): (Peer, bool) {
-  if (!p.open() || sealed_len(message.len()) > link.MAX_PENDING - p.link.waiting()) {
+  if !p.open() || sealed_len(message.len()) > link.MAX_PENDING - p.link.waiting() {
     return (p, false);
   }
   let kind = p.kind;

@@ -9,13 +9,13 @@ function irt_is_option(s: string): bool {
 }
 
 function irt_unify(a: string, b: string): string {
-  if (a == b) {
+  if a == b {
     return a;
   }
-  if (irt_is_option(a) && b == "Option") {
+  if irt_is_option(a) && b == "Option" {
     return a;
   }
-  if (irt_is_option(b) && a == "Option") {
+  if irt_is_option(b) && a == "Option" {
     return b;
   }
   return "";
@@ -25,16 +25,16 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: as
   let out = acc;
   for i in 0..stmts.len() {
     if let ast.StmtVar(v) = stmts[i] {
-      if (ast.destructures(v)) {
+      if ast.destructures(v) {
         params = irt_mask_bindings(params, ast.append_var_names([], v));
       } else {
-        let ty = if (v.type_name != "") { v.type_name } else { parser.irt_guess(v.init, params, mod.funcs, mod.structs, mod.enums) };
+        let ty = if v.type_name != "" { v.type_name } else { parser.irt_guess(v.init, params, mod.funcs, mod.structs, mod.enums) };
         let fn_ret = v.fn_ret;
         let fn_params = v.fn_param_types;
-        if (typeref.is_fn_contract_tag(ty) && v.type_name == "") {
+        if typeref.is_fn_contract_tag(ty) && v.type_name == "" {
           if let ast.ExprIdent(id) = v.init {
             for source in params {
-              if (source.name == id.name) {
+              if source.name == id.name {
                 fn_ret = source.fn_ret;
                 fn_params = source.fn_param_types;
                 break;
@@ -52,7 +52,7 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: as
 }
 
 function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: ast.Module, acc: string[]): string[] {
-  match (st) {
+  match st {
     ast.StmtReturn(r) => {
       return acc.append(parser.irt_guess(r.value, params, mod.funcs, mod.structs, mod.enums));
     },
@@ -89,21 +89,21 @@ function irt_is_scalar_ty(t: string): bool {
 
 function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.ParamDecl[], mod: ast.Module): ast.ParamDecl[] {
   if let ast.PatVariant(pv) = pattern {
-    if (pv.binding == "" && pv.extra_bindings.len() == 0) {
+    if pv.binding == "" && pv.extra_bindings.len() == 0 {
       return params;
     }
     let types: string[] = [];
-    if (scrut_ty.starts_with("Option[") || scrut_ty.starts_with("Result[")) {
+    if scrut_ty.starts_with("Option[") || scrut_ty.starts_with("Result[") {
       types = [parser.builtin_variant_payload_type(scrut_ty, pv.type_name)];
-    } else if (irt_is_scalar_ty(scrut_ty)) {
+    } else if irt_is_scalar_ty(scrut_ty) {
       types = [scrut_ty];
     } else {
       types = parser.variant_field_types(scrut_ty, pv.type_name, mod.enums, mod.structs, pv.field_names);
     }
     for i in 0..pv.extra_bindings.len() + 1 {
       let name = ast.payload_binder(pv, i);
-      if (name != "" && name != "_") {
-        let ty = if (i < types.len()) { types[i] } else { "" };
+      if name != "" && name != "_" {
+        let ty = if i < types.len() { types[i] } else { "" };
         params = irt_bind_param(params, name, ty, "", []);
       }
     }
@@ -122,7 +122,7 @@ function irt_mask_bindings(params: ast.ParamDecl[], names: string[]): ast.ParamD
 function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string, fn_ret: string, fn_params: string[]): ast.ParamDecl[] {
   let binding = ast.ParamDecl { recv: false, name: name, type_name: ty, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: fn_ret, fn_param_types: fn_params, line: 0, col: 0 };
   for i in 0..params.len() {
-    if (params[i].name == name) {
+    if params[i].name == name {
       return params.with(i, binding);
     }
   }
@@ -134,14 +134,14 @@ function irt_infer_func(fd: ast.FuncDecl, mod: ast.Module): string {
   let rets = irt_collect_returns(fd.body, fd.params, mod, empty);
   let unified = "";
   for g in rets {
-    if (g == "") {
+    if g == "" {
       return "";
     }
-    if (unified == "") {
+    if unified == "" {
       unified = g;
     } else {
       unified = irt_unify(unified, g);
-      if (unified == "") {
+      if unified == "" {
         return "";
       }
     }
@@ -152,18 +152,18 @@ function irt_infer_func(fd: ast.FuncDecl, mod: ast.Module): string {
 pub function infer_func_returns(mod: ast.Module, widen_lambdas: bool): ast.FuncDecl[] {
   let funcs = mod.funcs;
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     for i in 0..funcs.len() {
       let fd = funcs[i];
-      if (fd.body.len() == 0 || fd.receiver_type.len() > 0 || fd.all_type_params.len() > 0) {
+      if fd.body.len() == 0 || fd.receiver_type.len() > 0 || fd.all_type_params.len() > 0 {
         continue;
       }
-      if (fd.ret_type != "" && !(widen_lambdas && fd.ret_type == "i32" && parser.is_lambda_name(fd.name))) {
+      if fd.ret_type != "" && !(widen_lambdas && fd.ret_type == "i32" && parser.is_lambda_name(fd.name)) {
         continue;
       }
       let inferred = irt_infer_func(fd, ast.Module { ...mod, funcs: funcs });
-      if (inferred != "" && (fd.ret_type == "" || inferred == "i64" || inferred == "u64" || inferred == "f64")) {
+      if inferred != "" && (fd.ret_type == "" || inferred == "i64" || inferred == "u64" || inferred == "f64") {
         funcs = funcs.with(i, ast.FuncDecl { ...fd, ret_type: inferred });
         changed = true;
       }

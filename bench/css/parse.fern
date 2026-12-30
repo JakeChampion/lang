@@ -11,7 +11,7 @@ import "std/result";
 function count_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -26,7 +26,7 @@ struct Counts { rules: i32, parts: i32 }
 function counted(sheet: css.Stylesheet): Counts {
   let c = Counts { rules: 0, parts: 0 };
   let level = sheet.rules();
-  while (level.len() > 0) {
+  while level.len() > 0 {
     let next: i32[] = [];
     for r in level {
       c = Counts { rules: c.rules + 1, parts: c.parts + sheet.selectors(r).len() + sheet.declarations(r).len() };
@@ -46,20 +46,20 @@ function measured(text: string, runs: i32): string {
     let start = clock.monotonic_nanos();
     let sheet = css.parse(text);
     let took = clock.monotonic_nanos() - start;
-    best = if (run == 0) { took } else { best.min(took) };
-    c = if (run == 0) { counted(sheet) } else { c };
+    best = if run == 0 { took } else { best.min(took) };
+    c = if run == 0 { counted(sheet) } else { c };
   }
   return "ok " + c.rules.to_string() + " " + c.parts.to_string() + " " + best.to_string();
 }
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 3) {
+  if argv.len() < 3 {
     print("usage: parse RUNS FILE...");
     return 2;
   }
   for k in 2..argv.len() {
-    match (read_file(argv[k])) {
+    match read_file(argv[k]) {
       Ok(text) => {
         print(measured(text, count_of(argv[1])));
       },

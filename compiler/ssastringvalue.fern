@@ -22,7 +22,7 @@ function shape(v: affine.Value): bool {
 }
 
 function floor_div(n: i64, divisor: i64): i64 {
-  return if (n >= 0) { n / divisor } else { -((-n + divisor - 1 as i64) / divisor) };
+  return if n >= 0 { n / divisor } else { -((-n + divisor - 1 as i64) / divisor) };
 }
 
 function normalize(low: i64, high: i64): Parts {
@@ -33,7 +33,7 @@ function normalize(low: i64, high: i64): Parts {
 
 function endpoint(v: affine.Value, w: i64, d: i32): Parts {
   let extra = v.offset + v.residue as i64 * (d as i64);
-  if (v.factor == 8) {
+  if v.factor == 8 {
     return normalize(w % (536870912 as i64) * (8 as i64) + extra, w / (536870912 as i64));
   }
   let n = v.factor as i64 * w + extra;
@@ -41,14 +41,14 @@ function endpoint(v: affine.Value, w: i64, d: i32): Parts {
 }
 
 pub function valid(r: Interval, v: affine.Value): bool {
-  if (!valid_interval(r) || !shape(v)) {
+  if !valid_interval(r) || !shape(v) {
     return false;
   }
   return endpoint(v, r.low, r.max_residue).valid && endpoint(v, r.high, r.min_residue).valid;
 }
 
 function checked(r: Interval, v: affine.Value): affine.Value {
-  return if (valid(r, v)) { v } else { affine.unknown() };
+  return if valid(r, v) { v } else { affine.unknown() };
 }
 
 pub function number(r: Interval, n: i64): affine.Value {
@@ -64,38 +64,38 @@ pub function length(r: Interval): affine.Value {
 }
 
 pub function add(r: Interval, v: affine.Value, n: i64): affine.Value {
-  if (!valid(r, v) || !bounded(n)) {
+  if !valid(r, v) || !bounded(n) {
     return affine.unknown();
   }
   return checked(r, affine.Value { ...v, offset: v.offset + n });
 }
 
 pub function times_eight(r: Interval, v: affine.Value): affine.Value {
-  if (!valid(r, v) || v.factor != 0 && v.factor != 1 || v.residue != 0) {
+  if !valid(r, v) || v.factor != 0 && v.factor != 1 || v.residue != 0 {
     return affine.unknown();
   }
   return checked(r, affine.Value { factor: v.factor * 8, offset: v.offset * (8 as i64), residue: 0 });
 }
 
 pub function shift_three(r: Interval, v: affine.Value): affine.Value {
-  if (!valid(r, v) || v.factor != 8) {
+  if !valid(r, v) || v.factor != 8 {
     return affine.unknown();
   }
   let low = floor_div(v.offset + v.residue as i64 * (r.max_residue as i64), 8 as i64);
   let high = floor_div(v.offset + v.residue as i64 * (r.min_residue as i64), 8 as i64);
-  return if (low == high) { checked(r, affine.Value { factor: 1, offset: low, residue: 0 }) } else { affine.unknown() };
+  return if low == high { checked(r, affine.Value { factor: 1, offset: low, residue: 0 }) } else { affine.unknown() };
 }
 
 pub function lower(r: Interval, v: affine.Value): Parts {
-  return if (valid(r, v)) { endpoint(v, r.low, r.max_residue) } else { Parts { low: 0 as i64, high: 0 as i64, valid: false } };
+  return if valid(r, v) { endpoint(v, r.low, r.max_residue) } else { Parts { low: 0 as i64, high: 0 as i64, valid: false } };
 }
 
 pub function upper(r: Interval, v: affine.Value): Parts {
-  return if (valid(r, v)) { endpoint(v, r.high, r.min_residue) } else { Parts { low: 0 as i64, high: 0 as i64, valid: false } };
+  return if valid(r, v) { endpoint(v, r.high, r.min_residue) } else { Parts { low: 0 as i64, high: 0 as i64, valid: false } };
 }
 
 pub function point(r: Interval, v: affine.Value, w: i64, d: i32): Parts {
-  if (!valid(r, v) || w < r.low || w > r.high || d < r.min_residue || d > r.max_residue) {
+  if !valid(r, v) || w < r.low || w > r.high || d < r.min_residue || d > r.max_residue {
     return Parts { low: 0 as i64, high: 0 as i64, valid: false };
   }
   return endpoint(v, w, d);
@@ -103,7 +103,7 @@ pub function point(r: Interval, v: affine.Value, w: i64, d: i32): Parts {
 
 pub function zero32(r: Interval, v: affine.Value): affine.Value {
   let hi = upper(r, v);
-  return if (hi.valid && hi.high == 0) { v } else { affine.unknown() };
+  return if hi.valid && hi.high == 0 { v } else { affine.unknown() };
 }
 
 function below(p: Parts, n: i64): bool {
@@ -117,7 +117,7 @@ function equal(p: Parts, n: i64): bool {
 pub function compare(r: Interval, v: affine.Value, n: i64): condition.Comparison {
   let lo = lower(r, v);
   let hi = upper(r, v);
-  if (!lo.valid || !hi.valid || n < 0 || n > 4294967295 as i64) {
+  if !lo.valid || !hi.valid || n < 0 || n > 4294967295 as i64 {
     return condition.unknown_order();
   }
   let above_low = !below(lo, n) && !equal(lo, n);
@@ -125,7 +125,7 @@ pub function compare(r: Interval, v: affine.Value, n: i64): condition.Comparison
 }
 
 function extra_words(fused: bool): i64 {
-  return if (fused) { 3 as i64 } else { 0 as i64 };
+  return if fused { 3 as i64 } else { 0 as i64 };
 }
 
 function row(low: i64, high: i64): Interval {
@@ -134,17 +134,17 @@ function row(low: i64, high: i64): Interval {
 
 function small_intervals(fused: bool): Interval[] {
   let result: Interval[] = [];
-  if (fused) {
+  if fused {
     result = result.append(Interval { low: 0 as i64, high: 0 as i64, min_residue: 0, max_residue: 0 });
   }
   let extra = extra_words(fused);
   for r in small.intervals() {
     let low = r.low as i64 - extra;
-    if (low < 1 as i64) {
+    if low < 1 as i64 {
       low = 1 as i64;
     }
     let high = r.high as i64 - extra;
-    if (low <= high) {
+    if low <= high {
       result = result.append(row(low, high));
     }
   }
@@ -160,7 +160,7 @@ pub function intervals(fused: bool): Interval[] {
     result = result.append(row(low, high));
     low = high + 1 as i64;
   }
-  if (fused) {
+  if fused {
     return result.append(row(low, 2305843009213693948 as i64));
   }
   result = result.append(row(low, 1152921504606846975 as i64));
@@ -169,12 +169,12 @@ pub function intervals(fused: bool): Interval[] {
 
 function class_at(w: i64, fused: bool, bins: i32[]): i32 {
   let n = w + extra_words(fused);
-  if (n <= 65535 as i64) {
+  if n <= 65535 as i64 {
     return -3;
   }
   let i = 0;
   for size in bins {
-    if (n <= size as i64 / (8 as i64)) {
+    if n <= size as i64 / (8 as i64) {
       return i;
     }
     i += 1;
@@ -183,26 +183,26 @@ function class_at(w: i64, fused: bool, bins: i32[]): i32 {
 }
 
 pub function expected_class(r: Interval, fused: bool): i32 {
-  if (!valid_interval(r)) {
+  if !valid_interval(r) {
     return -1;
   }
   let bins = large.capacities();
   let low = class_at(r.low, fused, bins);
-  return if (low == class_at(r.high, fused, bins)) { low } else { -1 };
+  return if low == class_at(r.high, fused, bins) { low } else { -1 };
 }
 
 pub function expected_small(r: Interval, fused: bool): affine.Value {
-  if (!valid_interval(r) || expected_class(r, fused) != -3) {
+  if !valid_interval(r) || expected_class(r, fused) != -3 {
     return affine.unknown();
   }
   let extra = extra_words(fused);
   let lo = r.low + extra;
-  if (lo < 1) {
+  if lo < 1 {
     return affine.unknown();
   }
   let s = small.Interval { low: lo as i32, high: (r.high + extra) as i32 };
   let v = small.expected(s);
-  if (!small.valid(s, v)) {
+  if !small.valid(s, v) {
     return affine.unknown();
   }
   return checked(r, affine.Value { factor: v.factor, offset: v.offset + v.factor as i64 * extra, residue: 0 });

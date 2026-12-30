@@ -14,7 +14,7 @@ function incremental(input: [u8], expected: [u8], rate: i32, channels: i32): Res
   let state = mp1.decoder();
   let at = 0;
   for i in 0..3 {
-    if (i == 2) {
+    if i == 2 {
       let (retry, short) = state.decode_frame_into(input[at:], [], pcm.default_limits());
       if let Err(pcm.Buffer) = short {} else {
         return Err("short output");
@@ -31,8 +31,8 @@ function incremental(input: [u8], expected: [u8], rate: i32, channels: i32): Res
       state = again;
     }
     let (next, result) = state.decode_frame_into(input[at:], output, pcm.default_limits());
-    let audio = match (result) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-    if (audio.bytes_read < 4 || audio.sample_rate != rate || audio.channels != channels || audio.samples.len() != count + 1 || audio.samples[count] != -123.5f32) {
+    let audio = match result { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+    if audio.bytes_read < 4 || audio.sample_rate != rate || audio.channels != channels || audio.samples.len() != count + 1 || audio.samples[count] != -123.5f32 {
       return Err("frame extent, format or output suffix");
     }
     mp2_check.samples(audio.samples, count, expected, i * count)?;
@@ -40,7 +40,7 @@ function incremental(input: [u8], expected: [u8], rate: i32, channels: i32): Res
     output = audio.samples;
     state = next;
   }
-  if (at != input.len()) {
+  if at != input.len() {
     return Err("input consumption");
   }
   return Ok(());
@@ -57,7 +57,7 @@ function references(): test.TestOutcome {
     let Ok(audio) = mp1.decode_raw(input, pcm.default_limits()) else {
       return test.fail("decode");
     };
-    if (audio.channels != vector.channels || audio.sample_rate != vector.rate || audio.samples.len() != 3 * 384 * vector.channels) {
+    if audio.channels != vector.channels || audio.sample_rate != vector.rate || audio.samples.len() != 3 * 384 * vector.channels {
       return test.fail("stream format or sample count");
     }
     if let Err(e) = incremental(input, expected, vector.rate, vector.channels) {
@@ -115,11 +115,11 @@ function headers(): test.TestOutcome {
   }
   let unprotected = 0;
   let at = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let Ok(bytes) = mp1.frame_bytes(input[at:], 0, limits.max_input_bytes) else {
       return test.fail("frame length");
     };
-    if ((input[at + 1] & 1u8) == 1u8) {
+    if (input[at + 1] & 1u8) == 1u8 {
       unprotected += 1;
       for emphasis in [1u8, 3u8] {
         let Ok(audio) = mp1.decode_raw(input.with(at + 3, input[at + 3] & 252u8 | emphasis), limits) else {
@@ -132,7 +132,7 @@ function headers(): test.TestOutcome {
     }
     at += bytes;
   }
-  if (unprotected == 0) {
+  if unprotected == 0 {
     return test.fail("the fixture has no unprotected frame");
   }
   return test.pass();
@@ -156,7 +156,7 @@ function format_changes(): test.TestOutcome {
   let other_rate = __alloc_u8(128).with(0, 255u8).with(1, 255u8).with(2, 68u8).with(3, 192u8);
   let other_channels = __alloc_u8(136).with(0, 255u8).with(1, 255u8).with(2, 64u8);
   for frame in [other_rate, other_channels] {
-    if (mp1.decode_raw(frame, limits).is_err()) {
+    if mp1.decode_raw(frame, limits).is_err() {
       return test.fail("standalone silent frame");
     }
     let (retry, changed) = state.decode_frame_into(frame, spectral.zeros(768), limits);
@@ -209,7 +209,7 @@ function seek_ranges(input: [u8], expected: [u8], channels: i32): Result[(), str
     return Err("index");
   };
   let frames = expected.len() / 4 / channels;
-  if (index.frames() != frames as i64) {
+  if index.frames() != frames as i64 {
     return Err("length");
   }
   let count = 17 * channels;
@@ -219,7 +219,7 @@ function seek_ranges(input: [u8], expected: [u8], channels: i32): Result[(), str
       return Err("seek");
     };
     mp2_check.samples(samples, count, expected, at * channels)?;
-    if (samples[count] != -123.5f32) {
+    if samples[count] != -123.5f32 {
       return Err("suffix");
     }
     output = samples;
@@ -240,7 +240,7 @@ function seek_bounds(index: mp1.SeekIndex, input: [u8], own output: f32[], limit
   let Ok(empty) = index.read_into(input, index.frames(), 0, output) else {
     return Err("empty end read");
   };
-  if (empty[empty.len() - 1] != -123.5f32) {
+  if empty[empty.len() - 1] != -123.5f32 {
     return Err("empty suffix");
   }
   return Ok(());
@@ -263,7 +263,7 @@ function check_preroll(input: u8[], count: i32, limits: pcm.Limits): Result[(), 
     return Err("end seek");
   };
   for i in 0..count {
-    if (f32_bits(last[i]) != f32_bits(linear.samples[end + i])) {
+    if f32_bits(last[i]) != f32_bits(linear.samples[end + i]) {
       return Err("preroll");
     }
   }
@@ -277,7 +277,7 @@ function seeks(): test.TestOutcome {
     }
   }
   for v in free_vectors.vectors() {
-    if (v.layer == 1) {
+    if v.layer == 1 {
       if let Err(e) = seek_case(v.encoded, v.pcm, v.channels) {
         return test.fail(e);
       }
@@ -291,11 +291,11 @@ function frame_allocations(input: [u8], channels: i32, passes: i32): i64 {
   let output = spectral.zeros(384 * channels);
   let before = 0i64;
   for pass in 0..passes {
-    if (pass == 1) {
+    if pass == 1 {
       before = __heap_alloc_count();
     }
     let at = 0;
-    while (at < input.len()) {
+    while at < input.len() {
       let (next, result) = state.decode_frame_into(input[at:], output, pcm.default_limits());
       let Ok(audio) = result else {
         return -1i64;
@@ -316,7 +316,7 @@ function steady_state(): test.TestOutcome {
     // Interpreters return zero for the allocator counters. The scratch arrays
     // stay in the decoder, so a frame allocates only its returned records.
     let allocations = frame_allocations(input, v.channels, 5);
-    if (allocations < 0i64 || allocations > 3i64 * 3i64 * 4i64) {
+    if allocations < 0i64 || allocations > 3i64 * 3i64 * 4i64 {
       return test.fail("allocations for 12 steady-state frames: " + allocations.to_string());
     }
   }
@@ -359,8 +359,8 @@ function mutations(): test.TestOutcome {
     let Ok(input) = ref.unpack(v.encoded) else {
       return test.fail("fixture");
     };
-    let span = match (mp1.frame_bytes(input, 0, limits.max_input_bytes)) {
-      Ok(n) => if (n > 0 && n <= input.len()) { n } else { input.len() },
+    let span = match mp1.frame_bytes(input, 0, limits.max_input_bytes) {
+      Ok(n) => if n > 0 && n <= input.len() { n } else { input.len() },
       Err(_) => input.len(),
     };
     let seed = 4127u32 + input.len() as u32;
@@ -372,11 +372,11 @@ function mutations(): test.TestOutcome {
       state = next;
       if let Ok(frame) = result {
         let count = 384 * frame.channels;
-        if (frame.channels < 1 || frame.channels > 2 || frame.bytes_read > bytes.len() || frame.samples[768] != 321.5f32) {
+        if frame.channels < 1 || frame.channels > 2 || frame.bytes_read > bytes.len() || frame.samples[768] != 321.5f32 {
           return test.fail("mutated frame bounds");
         }
         for sample in frame.samples[:count] {
-          if (!sample.is_finite()) {
+          if !sample.is_finite() {
             return test.fail("nonfinite mutated frame");
           }
         }

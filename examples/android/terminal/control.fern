@@ -123,7 +123,7 @@ function stopped(a: App): bool {
 // none.
 function send(a: App, bytes: [u8]): () {
   if let Some(s) = a.session {
-    if (!s.ended && bytes.len() > 0) {
+    if !s.ended && bytes.len() > 0 {
       let _ = s.write(bytes);
     }
   }
@@ -133,10 +133,10 @@ function send(a: App, bytes: [u8]): () {
 // window draws nothing, so it asks for none: the window that comes next
 // draws.
 function ask(own a: App): App {
-  if (a.window == 0 as usize) {
+  if a.window == 0 as usize {
     return a;
   }
-  if (!a.asked) {
+  if !a.asked {
     a.dev.request_frame();
   }
   return App { ...a, asked: true };
@@ -144,7 +144,7 @@ function ask(own a: App): App {
 
 // The app with the scrollback offset `back`.
 function scrolled(own a: App, back: i32): App {
-  if (back == a.back) {
+  if back == a.back {
     return a;
   }
   return ask(App { ...a, back: back });
@@ -153,7 +153,7 @@ function scrolled(own a: App, back: i32): App {
 // A picture of the size of the window. A picture of that size stays.
 function with_picture(own a: App, w: i32, h: i32): App {
   if let Some(old) = a.picture {
-    if (old.width == w && old.height == h) {
+    if old.width == w && old.height == h {
       return a;
     }
     draw.release(old);
@@ -165,7 +165,7 @@ function with_picture(own a: App, w: i32, h: i32): App {
 function on_session(own a: App, change: (own session.Session) => session.Session): App {
   return App {
     ...a,
-    session: match (a.session) {
+    session: match a.session {
       Some(s) => Some(change(s)),
       None => None,
     },
@@ -188,7 +188,7 @@ function ended(a: App): bool {
 }
 
 function sized(own s: session.Session, rows: i32, cols: i32): session.Session {
-  if (s.term.screen.rows == rows && s.term.screen.cols == cols) {
+  if s.term.screen.rows == rows && s.term.screen.cols == cols {
     return s;
   }
   return s.resize(rows, cols);
@@ -197,10 +197,10 @@ function sized(own s: session.Session, rows: i32, cols: i32): session.Session {
 // Starts the session, or gives it the size of `rows` by `cols`. When the
 // program does not start, the activity ends.
 function with_session(own a: App, rows: i32, cols: i32): App {
-  if (has_session(a)) {
+  if has_session(a) {
     return on_session(a, (own s: session.Session): session.Session => sized(s, rows, cols));
   }
-  match (a.dev.open(rows, cols)) {
+  match a.dev.open(rows, cols) {
     Ok(s) => {
       a.dev.watch(s.fd());
       return App { ...a, session: Some(s) };
@@ -214,11 +214,11 @@ function with_session(own a: App, rows: i32, cols: i32): App {
 
 // Fits the picture and the terminal to the window and its insets.
 function laid_out(own a: App): App {
-  if (a.window == 0 as usize) {
+  if a.window == 0 as usize {
     return a;
   }
   let (w, h) = a.dev.size(a.window);
-  if (w <= 0 || h <= 0) {
+  if w <= 0 || h <= 0 {
     return a;
   }
   a = with_picture(a, w, h);
@@ -253,14 +253,14 @@ function painted(own a: App): App {
 // Draws the terminal and shows it on the window.
 function drawn(own a: App): App {
   a = painted(a);
-  if (a.window == 0 as usize) {
+  if a.window == 0 as usize {
     return a;
   }
   let Some(picture) = a.picture else {
     return a;
   };
   let f = a.dev.lock(a.window);
-  if (f.width == 0) {
+  if f.width == 0 {
     return a;
   }
   f.blit(picture, 0, 0);
@@ -273,7 +273,7 @@ function with_end_message(own a: App): App {
   let Some(code) = status(a) else {
     return a;
   };
-  if (a.told) {
+  if a.told {
     return a;
   }
   let text = f"\r\n[The program ended with the status {code}. Press Enter.]";
@@ -283,7 +283,7 @@ function with_end_message(own a: App): App {
 // Asks, with no wait, if the program of a session with no more output
 // stopped.
 function reaped(own a: App): App {
-  if (!ended(a)) {
+  if !ended(a) {
     return a;
   }
   return with_end_message(on_session(a, (own s: session.Session): session.Session => s.reap()));
@@ -297,11 +297,11 @@ function unwatched(a: App): () {
 
 // Reads the output of the program that waits.
 function ready(own a: App): App {
-  if (!has_session(a) || ended(a)) {
+  if !has_session(a) || ended(a) {
     return a;
   }
   a = on_session(a, (own s: session.Session): session.Session => s.read(65536));
-  if (ended(a)) {
+  if ended(a) {
     unwatched(a);
   }
   return reaped(ask(a));
@@ -311,7 +311,7 @@ function ready(own a: App): App {
 // -1 for no such event.
 pub function timeout(a: App): i32 {
   if let Some(s) = a.session {
-    if (s.ended) {
+    if s.ended {
       if let None = s.status {
         return REAP_MS;
       }
@@ -327,19 +327,19 @@ const NOT_TYPING: i32 = 0x77032;
 // A key that goes down. The back key puts the app in the background. After
 // the program stopped, the back key and the Enter key end the activity.
 function key_down(own a: App, code: i32): App {
-  if (stopped(a)) {
-    if (code == keys.BACK || code == keys.ENTER || code == keys.NUMPAD_ENTER) {
+  if stopped(a) {
+    if code == keys.BACK || code == keys.ENTER || code == keys.NUMPAD_ENTER {
       a.dev.finish();
     }
     return a;
   }
-  if (code == keys.BACK) {
+  if code == keys.BACK {
     a.dev.to_background();
     return a;
   }
   let meta = a.dev.key_meta();
   let bytes = keys.down(code, meta, a.dev.key_character(meta & ~NOT_TYPING), modes(a));
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return a;
   }
   send(a, bytes);
@@ -348,11 +348,11 @@ function key_down(own a: App, code: i32): App {
 
 // The keyboard of the system changed the text of its field.
 function typed(own a: App, text: string): App {
-  if (stopped(a)) {
+  if stopped(a) {
     return a;
   }
   send(a, keys.edit(a.field, text, modes(a)));
-  if (text != FIELD) {
+  if text != FIELD {
     a.dev.set_field(FIELD);
   }
   return scrolled(App { ...a, field: FIELD }, 0);
@@ -360,7 +360,7 @@ function typed(own a: App, text: string): App {
 
 // The action key of the keyboard of the system is the Enter key.
 function action_key(own a: App): App {
-  if (stopped(a)) {
+  if stopped(a) {
     a.dev.finish();
     return a;
   }
@@ -371,13 +371,13 @@ function action_key(own a: App): App {
 // A finger that moves up or down moves the text through the scrollback.
 // A finger that does not move the text shows the keyboard.
 function touch(own a: App, action: i32, y: f32): App {
-  if (action == 0) {
+  if action == 0 {
     return App { ...a, finger: Finger { down: true, y: y, back: a.back, moved: false } };
   }
-  if (!a.finger.down) {
+  if !a.finger.down {
     return a;
   }
-  if (action == 2) {
+  if action == 2 {
     let lines = (y - a.finger.y) as i32 / a.painter.m.ch;
     let limit = if let Some(s) = a.session { s.term.screen.history.count } else { 0 };
     let back = (a.finger.back + lines).max(0).min(limit);
@@ -385,17 +385,17 @@ function touch(own a: App, action: i32, y: f32): App {
     return scrolled(App { ...a, finger: Finger { ...a.finger, moved: moved } }, back);
   }
   let tapped = action == 1 && !a.finger.moved;
-  if (tapped) {
+  if tapped {
     a.dev.show_keyboard(FIELD);
   }
-  return App { ...a, field: if (tapped) { FIELD } else { a.field }, finger: Finger { ...a.finger, down: false } };
+  return App { ...a, field: if tapped { FIELD } else { a.field }, finger: Finger { ...a.finger, down: false } };
 }
 
 // The events of the session and of the person.
 function input_step(own a: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.Ready(ident) => {
-      if (ident == IDENT) {
+      if ident == IDENT {
         return ready(a);
       }
     },
@@ -403,7 +403,7 @@ function input_step(own a: App, e: android.Event): App {
       return reaped(a);
     },
     android.Key(code, action) => {
-      if (action == 0) {
+      if action == 0 {
         return key_down(a, code);
       }
     },
@@ -422,7 +422,7 @@ function input_step(own a: App, e: android.Event): App {
 }
 
 pub function step(own a: App, e: android.Event): App {
-  match (e) {
+  match e {
     android.WindowCreated(w) => {
       return drawn(laid_out(App { ...a, window: w.ptr }));
     },
@@ -454,7 +454,7 @@ pub function close(own a: App): i32 {
   if let Some(f) = a.picture {
     draw.release(f);
   }
-  if (has_session(a) && !ended(a)) {
+  if has_session(a) && !ended(a) {
     unwatched(a);
   }
   if let Some(s) = a.session {

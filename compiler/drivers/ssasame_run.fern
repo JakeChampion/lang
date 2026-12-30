@@ -48,7 +48,7 @@ function func(nvals: i32, blocks: ssa.SBlock[]): ssa.SFunc {
 
 function find(f: ssa.SFunc, id: i32): ssa.SBlock {
   for b in f.blocks {
-    if (b.id == id) {
+    if b.id == id {
       return b;
     }
   }
@@ -98,10 +98,10 @@ function joined(op: string, extra: bool): ssa.SFunc {
   let b1 = block(1, [0], [zero(3), call(4, "__fern_alloc_reuse", [3, 3])], jump(3));
   let b2 = block(2, [0], [], jump(3));
   let join = [phi(5, [4, 0]), zero(6), test(7, op, 0, 6, 64)];
-  if (extra) {
+  if extra {
     join = join.append(call(10, "print_i32", [5]));
   }
-  let b3 = block(3, [1, 2], join, if (op == "ne") { branch(7, 5, 4) } else { branch(7, 4, 5) });
+  let b3 = block(3, [1, 2], join, if op == "ne" { branch(7, 5, 4) } else { branch(7, 4, 5) });
   let b4 = block(4, [3], [call(8, "__fern_rc_dec", [5])], jump(5));
   let b5 = block(5, [3, 4], [call(9, "print_i32", [5])], back(5));
   return func(11, [b0, b1, b2, b3, b4, b5]);
@@ -109,7 +109,7 @@ function joined(op: string, extra: bool): ssa.SFunc {
 
 function phi_args(f: ssa.SFunc, id: i32, result: i32): i32[] {
   for ins in find(f, id).insts {
-    if (ins.kind_tag == ssa.PHI && ins.result == result) {
+    if ins.kind_tag == ssa.PHI && ins.result == result {
       return ins.args;
     }
   }
@@ -118,7 +118,7 @@ function phi_args(f: ssa.SFunc, id: i32, result: i32): i32[] {
 
 function arg_of(f: ssa.SFunc, id: i32, result: i32, at: i32): i32 {
   for ins in find(f, id).insts {
-    if (ins.result == result && at < ins.args.len()) {
+    if ins.result == result && at < ins.args.len() {
       return ins.args[at];
     }
   }
@@ -128,7 +128,7 @@ function arg_of(f: ssa.SFunc, id: i32, result: i32, at: i32): i32 {
 function is_zero(f: ssa.SFunc, v: i32): bool {
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return ins.kind_tag == ssa.CONST_INT && ins.imm == 0;
       }
     }
@@ -137,7 +137,7 @@ function is_zero(f: ssa.SFunc, v: i32): bool {
 }
 
 function check(cond: bool, what: string, failures: i32): i32 {
-  if (cond) {
+  if cond {
     return failures;
   }
   eprint("FAIL: " + what);
@@ -162,7 +162,7 @@ function main(): i32 {
   let moved = phi_args(g, 5, 5);
   let rest = find(g, 5);
   let ok = gone(g, 3) && jumps_to(g, 1, 4) && jumps_to(g, 2, 5) && moved.len() == 2 && rest.preds.len() == 2;
-  if (ok) {
+  if ok {
     let from_two = moved[ssa.pred_slot(rest, 2)];
     let from_side = moved[ssa.pred_slot(rest, 4)];
     ok = from_two == 0 && from_side == 4 && arg_of(g, 4, 8, 0) == 4;

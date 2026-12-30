@@ -3,7 +3,7 @@ import "std/array" as array;
 
 function test_slice_basic(): test.TestOutcome {
   let s = array.slice([10, 20, 30, 40, 50], 1, 4);
-  if (s.len() != 3) {
+  if s.len() != 3 {
     return test.fail("slice length");
   }
   return test.assert_true(s[0] == 20 && s[1] == 30 && s[2] == 40);
@@ -20,7 +20,7 @@ function test_slice_empty(): test.TestOutcome {
 
 function test_chunks_even(): test.TestOutcome {
   let c = array.chunks([1, 2, 3, 4], 2);
-  if (c.len() != 2) {
+  if c.len() != 2 {
     return test.fail("chunk count");
   }
   return test.assert_true(c[0][0] == 1 && c[0][1] == 2 && c[1][0] == 3 && c[1][1] == 4);
@@ -28,7 +28,7 @@ function test_chunks_even(): test.TestOutcome {
 
 function test_chunks_uneven(): test.TestOutcome {
   let c = array.chunks([1, 2, 3, 4, 5], 2);
-  if (c.len() != 3) {
+  if c.len() != 3 {
     return test.fail("chunk count");
   }
   return test.assert_true(c[2].len() == 1 && c[2][0] == 5);
@@ -45,7 +45,7 @@ function test_chunks_empty_input(): test.TestOutcome {
 
 function test_windows_basic(): test.TestOutcome {
   let w = array.windows([1, 2, 3, 4], 2);
-  if (w.len() != 3) {
+  if w.len() != 3 {
     return test.fail("window count");
   }
   return test.assert_true(
@@ -61,7 +61,7 @@ function test_windows_too_wide(): test.TestOutcome {
 
 function test_windows_full_width(): test.TestOutcome {
   let w = array.windows([1, 2, 3], 3);
-  if (w.len() != 1) {
+  if w.len() != 1 {
     return test.fail("window count");
   }
   return test.assert_true(w[0].len() == 3 && w[0][0] == 1 && w[0][2] == 3);

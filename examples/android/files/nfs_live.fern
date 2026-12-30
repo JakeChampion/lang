@@ -13,7 +13,7 @@ import "./smb";
 
 function server(): nfs.Server {
   let parts = env("FILES_NFS_SERVER").unwrap_or("").split(" ");
-  if (parts.len() != 3) {
+  if parts.len() != 3 {
     return nfs.Server { host: "", port: 0, export: "", uid: 0, gid: 0 };
   }
   return nfs.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(111), export: parts[2], uid: 0, gid: 0 };
@@ -29,12 +29,12 @@ function all(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function names(entries: smb.Entry[]): string {
-  let texts = entries.map((e: smb.Entry): string => e.name + (if (e.dir) { "/" } else { ":" + e.size.to_string() }));
-  return cmp.sort_by(texts, (a: string, b: string): i32 => if (a < b) { -1 } else if (a > b) { 1 } else { 0 }).join(" ");
+  let texts = entries.map((e: smb.Entry): string => e.name + (if e.dir { "/" } else { ":" + e.size.to_string() }));
+  return cmp.sort_by(texts, (a: string, b: string): i32 => if a < b { -1 } else if a > b { 1 } else { 0 }).join(" ");
 }
 
 function text(s: nfs.Server, path: string): string {
-  return match (nfs.read(s, path, 0i64, 1000000)) {
+  return match nfs.read(s, path, 0i64, 1000000) {
     Ok(part) => utf8.from_bytes_lossy(part.data),
     Err(e) => "error: " + e,
   };

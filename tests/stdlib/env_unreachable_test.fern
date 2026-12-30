@@ -9,9 +9,9 @@ function test_dummy_var_is_unset(): test.TestOutcome {
 }
 
 function test_env_set_failure_message(): test.TestOutcome {
-  match (test.assert_env_set("LANG_TEST_DEFINITELY_MISSING_38247")) {
+  match test.assert_env_set("LANG_TEST_DEFINITELY_MISSING_38247") {
     Fail(msg) => {
-      if (!msg.contains("is not set")) {
+      if !msg.contains("is not set") {
         return test.fail("failure msg missing reason: " + msg);
       }
       return test.pass();
@@ -24,9 +24,9 @@ function test_env_set_failure_message(): test.TestOutcome {
 }
 
 function test_env_eq_distinguishes_missing_vs_wrong_value(): test.TestOutcome {
-  match (test.assert_env_eq("LANG_TEST_NOT_SET_837642", "value")) {
+  match test.assert_env_eq("LANG_TEST_NOT_SET_837642", "value") {
     Fail(msg) => {
-      if (!msg.contains("is not set")) {
+      if !msg.contains("is not set") {
         return test.fail("missing-var message wrong: " + msg);
       }
     },
@@ -38,12 +38,12 @@ function test_env_eq_distinguishes_missing_vs_wrong_value(): test.TestOutcome {
 }
 
 function test_unreachable_embeds_label(): test.TestOutcome {
-  match (test.unreachable("dispatch hit default arm")) {
+  match test.unreachable("dispatch hit default arm") {
     Fail(msg) => {
-      if (!msg.contains("unreachable: ")) {
+      if !msg.contains("unreachable: ") {
         return test.fail("unreachable msg missing prefix: " + msg);
       }
-      if (!msg.contains("dispatch hit default arm")) {
+      if !msg.contains("dispatch hit default arm") {
         return test.fail("unreachable msg missing label: " + msg);
       }
       return test.pass();

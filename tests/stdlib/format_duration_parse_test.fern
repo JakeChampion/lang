@@ -2,7 +2,7 @@ import "std/test";
 import "std/format" as format;
 
 function ms_of(s: string): i64 {
-  match (format.parse_duration(s)) {
+  match format.parse_duration(s) {
     Ok(v) => {
       return v.as_millis();
     },
@@ -13,7 +13,7 @@ function ms_of(s: string): i64 {
 }
 
 function refusal(s: string): string {
-  match (format.parse_duration(s)) {
+  match format.parse_duration(s) {
     Ok(v) => {
       return "accepted";
     },
@@ -24,26 +24,26 @@ function refusal(s: string): string {
 }
 
 function test_single_units(): test.TestOutcome {
-  if (ms_of("500ms") != 500 as i64) {
+  if ms_of("500ms") != 500 as i64 {
     return test.fail("500ms");
   }
-  if (ms_of("1s") != 1000 as i64) {
+  if ms_of("1s") != 1000 as i64 {
     return test.fail("1s");
   }
-  if (ms_of("1m") != 60000 as i64) {
+  if ms_of("1m") != 60000 as i64 {
     return test.fail("1m");
   }
-  if (ms_of("1h") != 3600000 as i64) {
+  if ms_of("1h") != 3600000 as i64 {
     return test.fail("1h");
   }
   return test.assert_eq(ms_of("2d"), 172800000 as i64);
 }
 
 function test_multi_part(): test.TestOutcome {
-  if (ms_of("1h30m") != 5400000 as i64) {
+  if ms_of("1h30m") != 5400000 as i64 {
     return test.fail("1h30m");
   }
-  if (ms_of("1h 30m") != 5400000 as i64) {
+  if ms_of("1h 30m") != 5400000 as i64 {
     return test.fail("1h 30m");
   }
   return test.assert_eq(ms_of("1h30m45s500ms"), 5445500 as i64);

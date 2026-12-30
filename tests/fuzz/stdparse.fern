@@ -89,12 +89,12 @@ function chunked(raw: u8[]): string {
   let d = http.chunk_decoder(http.limits());
   let at = 0;
   let body = 0;
-  while (at < raw.len()) {
+  while at < raw.len() {
     let end = at + 7;
-    if (end > raw.len()) {
+    if end > raw.len() {
       end = raw.len();
     }
-    match (d.feed(__bytes_range(raw, at, end))) {
+    match d.feed(__bytes_range(raw, at, end)) {
       http.ChunkData(next, bytes) => {
         d = next;
         body += bytes.len();
@@ -113,7 +113,7 @@ function chunked(raw: u8[]): string {
 
 function http_summary(raw: u8[]): string {
   let framing = "";
-  match (http.parse_request_framed(raw)) {
+  match http.parse_request_framed(raw) {
     http.Complete(f) => {
       framing = "complete " + f.len.to_string();
     },
@@ -136,8 +136,8 @@ function hpack_summary(raw: u8[]): string {
   let d = hpack.decoder(4096, 16384);
   let fields = 0;
   let round = 0;
-  while (round < 2) {
-    match (d.decode(raw)) {
+  while round < 2 {
+    match d.decode(raw) {
       Ok(r) => {
         d = r.decoder;
         fields += r.fields.len();
@@ -157,8 +157,8 @@ function h2_summary(raw: u8[]): string {
   let frames = 0;
   let at = 0;
   let refused = 0;
-  while (refused == 0) {
-    match (frame.read(raw, at, frame.MIN_FRAME_SIZE)) {
+  while refused == 0 {
+    match frame.read(raw, at, frame.MIN_FRAME_SIZE) {
       Ok(frame.Got(_, used)) => {
         frames += 1;
         at += used;
@@ -178,9 +178,9 @@ function h2_summary(raw: u8[]): string {
   output += step.output.len();
   events += step.events.len();
   let from = 0;
-  while (from < raw.len()) {
+  while from < raw.len() {
     let end = from + 9;
-    if (end > raw.len()) {
+    if end > raw.len() {
       end = raw.len();
     }
     step = step.conn.read(__bytes_range(raw, from, end));
@@ -195,14 +195,14 @@ function h2_summary(raw: u8[]): string {
 // and the rest is one header section on stream 0.
 function qpack_summary(raw: u8[]): string {
   let d = qpack.decoder(4096i64, 16i64, 65536i64);
-  if (raw.len() == 0) {
+  if raw.len() == 0 {
     return "qpack empty";
   }
   let split = 1 + raw[0] as i32;
-  if (split > raw.len()) {
+  if split > raw.len() {
     split = raw.len();
   }
-  match (d.on_encoder_stream(__bytes_range(raw, 1, split))) {
+  match d.on_encoder_stream(__bytes_range(raw, 1, split)) {
     Ok(next) => {
       d = next;
     },
@@ -224,20 +224,20 @@ function quic_summary(raw: u8[]): string {
   let opened = 0;
   let refused = 0;
   let at = 0;
-  while (at < raw.len() && refused == 0) {
-    match (packet.parse(raw, at, 8)) {
+  while at < raw.len() && refused == 0 {
+    match packet.parse(raw, at, 8) {
       Ok(h) => {
         packets += 1;
-        let initial = match (h.kind) { packet.Initial => true, _ => false };
-        if (initial) {
-          match (packet.open(raw, h, packet.initial_keys(h.dcid, true), -1i64)) {
+        let initial = match h.kind { packet.Initial => true, _ => false };
+        if initial {
+          match packet.open(raw, h, packet.initial_keys(h.dcid, true), -1i64) {
             Ok(_) => {
               opened += 1;
             },
             Err(_) => {}
           }
         }
-        if (h.end <= at) {
+        if h.end <= at {
           return "quic stalled at " + at.to_string();
         }
         at = h.end;
@@ -251,7 +251,7 @@ function quic_summary(raw: u8[]): string {
 }
 
 function quic_frames_summary(raw: u8[]): string {
-  match (frames.read_all(raw)) {
+  match frames.read_all(raw) {
     Ok(fs) => {
       return "frames " + fs.len().to_string();
     },
@@ -265,35 +265,35 @@ function quic_frames_summary(raw: u8[]): string {
 // when the reader accepts the data or when no reader takes the kind.
 function extension_ok(e: message.Extension): bool {
   let k = e.kind;
-  if (k == message.EXT_SERVER_NAME) {
+  if k == message.EXT_SERVER_NAME {
     return message.server_name(e.data).is_ok();
   }
-  if (k == message.EXT_SUPPORTED_VERSIONS) {
+  if k == message.EXT_SUPPORTED_VERSIONS {
     return message.supported_versions(e.data).is_ok() || message.selected_version(e.data).is_ok();
   }
-  if (k == message.EXT_SUPPORTED_GROUPS) {
+  if k == message.EXT_SUPPORTED_GROUPS {
     return message.supported_groups(e.data).is_ok();
   }
-  if (k == message.EXT_SIGNATURE_ALGORITHMS) {
+  if k == message.EXT_SIGNATURE_ALGORITHMS {
     return message.signature_algorithms(e.data).is_ok();
   }
-  if (k == message.EXT_KEY_SHARE) {
+  if k == message.EXT_KEY_SHARE {
     return message.key_shares(e.data).is_ok() || message.key_share(e.data).is_ok() || message.retry_group(e.data).is_ok();
   }
-  if (k == message.EXT_ALPN) {
+  if k == message.EXT_ALPN {
     return message.alpn(e.data).is_ok();
   }
-  if (k == message.EXT_PRE_SHARED_KEY) {
+  if k == message.EXT_PRE_SHARED_KEY {
     return message.pre_shared_key(e.data).is_ok() || message.selected_psk(e.data).is_ok();
   }
-  if (k == message.EXT_PSK_KEY_EXCHANGE_MODES) {
+  if k == message.EXT_PSK_KEY_EXCHANGE_MODES {
     return message.psk_modes(e.data).is_ok();
   }
   return true;
 }
 
 function extensions_of(m: message.Message): message.Extension[] {
-  match (m) {
+  match m {
     message.ClientHelloMsg(h) => {
       return h.extensions;
     },
@@ -312,18 +312,18 @@ function extensions_of(m: message.Message): message.Extension[] {
 // Splits the bytes into handshake messages, decodes each one, and runs the
 // extension readers over each hello.
 function messages_summary(raw: [u8]): string {
-  match (message.split(raw)) {
+  match message.split(raw) {
     Ok(sp) => {
       let decoded = 0;
       let extensions = 0;
       let refused = 0;
       for r in sp.messages {
-        match (message.decode(r)) {
+        match message.decode(r) {
           Ok(m) => {
             decoded += 1;
             for e in extensions_of(m) {
               extensions += 1;
-              if (!extension_ok(e)) {
+              if !extension_ok(e) {
                 refused += 1;
               }
             }
@@ -343,11 +343,11 @@ function messages_summary(raw: [u8]): string {
 // handshake messages. A record that does not deframe falls back to reading
 // the bytes as a handshake stream, as a QUIC CRYPTO frame carries them.
 function tls_summary(raw: u8[]): string {
-  match (record.deframe(raw)) {
+  match record.deframe(raw) {
     Ok(d) => {
       let hs: u8[] = [];
       for r in d.records {
-        match (r.content_type) {
+        match r.content_type {
           record.Handshake => {
             hs = hs.concat(r.fragment);
           },
@@ -365,7 +365,7 @@ function tls_summary(raw: u8[]): string {
 function filled(start: i32, n: i32): u8[] {
   let out = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(i, (start + i * 7 & 255) as u8);
     i += 1;
   }
@@ -378,7 +378,7 @@ function tally(t: Tally, output: [u8], events: handshake.Event[]): Tally {
   let signs = t.signs;
   let verifies = t.verifies;
   for e in events {
-    match (e) {
+    match e {
       handshake.SignNeeded(_) => {
         signs += 1;
       },
@@ -403,7 +403,7 @@ function tally_text(t: Tally): string {
 // next state.
 function tls_server_summary(raw: u8[]): string {
   let config = handshake.server_config([filled(3, 32)], [0x0807]);
-  let s: handshake.Server = match (handshake.server_new(config, filled(2, handshake.server_entropy(config)))) {
+  let s: handshake.Server = match handshake.server_new(config, filled(2, handshake.server_entropy(config))) {
     Ok(v) => v,
     Err(e) => {
       return "tls-server config refused " + e.message();
@@ -411,17 +411,17 @@ function tls_server_summary(raw: u8[]): string {
   };
   let t = Tally { events: 0, output: 0, signs: 0, verifies: 0 };
   let at = 0;
-  while (at < raw.len()) {
+  while at < raw.len() {
     let end = at + 11;
-    if (end > raw.len()) {
+    if end > raw.len() {
       end = raw.len();
     }
-    match (s.read_alerting(__bytes_range(raw, at, end))) {
+    match s.read_alerting(__bytes_range(raw, at, end)) {
       Ok(step) => {
         t = tally(t, step.output, step.events);
         s = step.server;
-        if (t.signs == 1 && step.events.len() > 0) {
-          match (s.signature(__alloc_u8(64))) {
+        if t.signs == 1 && step.events.len() > 0 {
+          match s.signature(__alloc_u8(64)) {
             Ok(signed) => {
               t = tally(t, signed.output, signed.events);
               s = signed.server;
@@ -449,7 +449,7 @@ function fuzz_client(): Result[handshake.ClientStep, handshake.HandshakeError] {
 // Prints the ClientHello of the client that the tls-client reader starts, so
 // a test can ask another implementation's server for a reply to it.
 function tls_hello_summary(): string {
-  match (fuzz_client()) {
+  match fuzz_client() {
     Ok(step) => {
       return "tls-hello " + hex.encode(step.output);
     },
@@ -463,7 +463,7 @@ function tls_hello_summary(): string {
 // eleven. A chain to verify gets a verdict that accepts it, so a hostile
 // flight can reach the server's Finished message.
 function tls_client_summary(raw: u8[]): string {
-  let c: handshake.Client = match (fuzz_client()) {
+  let c: handshake.Client = match fuzz_client() {
     Ok(v) => v.client,
     Err(e) => {
       return "tls-client config refused " + e.message();
@@ -472,12 +472,12 @@ function tls_client_summary(raw: u8[]): string {
   let t = Tally { events: 0, output: 0, signs: 0, verifies: 0 };
   let answered = false;
   let at = 0;
-  while (at < raw.len()) {
+  while at < raw.len() {
     let end = at + 11;
-    if (end > raw.len()) {
+    if end > raw.len() {
       end = raw.len();
     }
-    match (c.read(__bytes_range(raw, at, end))) {
+    match c.read(__bytes_range(raw, at, end)) {
       Ok(step) => {
         t = tally(t, step.output, step.events);
         c = step.client;
@@ -486,9 +486,9 @@ function tls_client_summary(raw: u8[]): string {
         return "tls-client refused " + e.message().len().to_string() + tally_text(t);
       }
     }
-    if (t.verifies > 0 && !answered) {
+    if t.verifies > 0 && !answered {
       answered = true;
-      match (c.verdict(true)) {
+      match c.verdict(true) {
         Ok(step) => {
           t = tally(t, step.output, step.events);
           c = step.client;
@@ -500,7 +500,7 @@ function tls_client_summary(raw: u8[]): string {
     }
     at = end;
   }
-  if (c.connected()) {
+  if c.connected() {
     return "tls-client connected" + tally_text(t);
   }
   return "tls-client open" + tally_text(t);
@@ -511,8 +511,8 @@ function tls_client_summary(raw: u8[]): string {
 // for example.com at a fixed time.
 function x509_summary(raw: u8[]): string {
   let ders: u8[][] = [raw];
-  if (raw.len() >= 10 && text_of(raw.take(10)) == "-----BEGIN") {
-    match (pem.certificates(text_of(raw))) {
+  if raw.len() >= 10 && text_of(raw.take(10)) == "-----BEGIN" {
+    match pem.certificates(text_of(raw)) {
       Ok(cs) => {
         ders = cs;
       },
@@ -525,12 +525,12 @@ function x509_summary(raw: u8[]): string {
   let verified = 0;
   let names = 0;
   for der in ders {
-    match (x509.parse(der)) {
+    match x509.parse(der) {
       Ok(c) => {
         parsed += 1;
         names += c.dns_names.len();
         let now = time.timestamp_from_unix(1800000000i64);
-        if (verify.server([der], verify.roots([der]), "example.com", now).is_ok()) {
+        if verify.server([der], verify.roots([der]), "example.com", now).is_ok() {
           verified += 1;
         }
       },
@@ -554,7 +554,7 @@ function digest(out: [u8]): string {
 }
 
 function inflate_refusal(e: deflate.InflateError): string {
-  match (e) {
+  match e {
     deflate.Truncated => {
       return "truncated";
     },
@@ -577,7 +577,7 @@ function inflate_refusal(e: deflate.InflateError): string {
 }
 
 function inflate_summary(raw: u8[]): string {
-  match (deflate.inflate(raw, DECODE_LIMIT)) {
+  match deflate.inflate(raw, DECODE_LIMIT) {
     Ok(got) => {
       return "inflate ok " + digest(got.out) + " consumed " + got.consumed.to_string();
     },
@@ -588,7 +588,7 @@ function inflate_summary(raw: u8[]): string {
 }
 
 function gunzip_summary(raw: u8[]): string {
-  match (deflate.gunzip(raw, DECODE_LIMIT)) {
+  match deflate.gunzip(raw, DECODE_LIMIT) {
     Ok(out) => {
       return "gunzip ok " + digest(out);
     },
@@ -599,7 +599,7 @@ function gunzip_summary(raw: u8[]): string {
 }
 
 function zlib_summary(raw: u8[]): string {
-  match (deflate.zlib_decode(raw, DECODE_LIMIT)) {
+  match deflate.zlib_decode(raw, DECODE_LIMIT) {
     Ok(out) => {
       return "zlib ok " + digest(out);
     },
@@ -612,7 +612,7 @@ function zlib_summary(raw: u8[]): string {
 // The summary of one of the decoders that give the bytes before an error:
 // the digest of the output, or `refused` and the count of those bytes.
 function partial_summary(reader: string, out: [u8], refused: bool): string {
-  if (refused) {
+  if refused {
     return reader + " refused partial " + out.len().to_string();
   }
   return reader + " ok " + digest(out);
@@ -666,9 +666,9 @@ function zip_rewritten(files: zip.File[]): string {
   for f in files {
     want = want + f.name.len().to_string() + ":" + f.name + " " + digest(f.data) + ";";
   }
-  match (zip.write(files)) {
+  match zip.write(files) {
     Ok(bytes) => {
-      return if (zip_listing(bytes) == want) { "same" } else { "different" };
+      return if zip_listing(bytes) == want { "same" } else { "different" };
     },
     Err(_) => {
       return "refused";
@@ -682,7 +682,7 @@ function zip_rewritten(files: zip.File[]): string {
 // at most and all its bytes are under the limit.
 function zip_summary(raw: u8[]): string {
   let image = raw[0:raw.len()];
-  match (zip.parse(image)) {
+  match zip.parse(image) {
     Err(e) => {
       return "zip refused " + e.offset.to_string();
     },
@@ -692,17 +692,17 @@ function zip_summary(raw: u8[]): string {
       let whole = a.entries.len() <= 64;
       let total = 0;
       for e in a.entries {
-        if (e.size > DECODE_LIMIT) {
+        if e.size > DECODE_LIMIT {
           out = out + " large";
           whole = false;
           continue;
         }
-        match (zip.read(image, e)) {
+        match zip.read(image, e) {
           Ok(bytes) => {
             out = out + " " + digest(bytes);
             total += bytes.len();
             whole = whole && total <= DECODE_LIMIT;
-            if (whole) {
+            if whole {
               files = files.append(zip.File { name: e.name, data: bytes });
             }
           },
@@ -712,7 +712,7 @@ function zip_summary(raw: u8[]): string {
           }
         }
       }
-      return out + " rewrite " + (if (whole) { zip_rewritten(files) } else { "skipped" });
+      return out + " rewrite " + (if whole { zip_rewritten(files) } else { "skipped" });
     }
   }
 }
@@ -726,7 +726,7 @@ function epub_lists(book: epub.Book): u32 {
     out = out + "\n" + item.id + "|" + item.href + "|" + item.path + "|" + item.media_type + "|" + item.properties + "|" + item.fallback;
   }
   for r in book.spine {
-    out = out + "\n" + r.item.to_string() + (if (r.linear) { "+" } else { "-" });
+    out = out + "\n" + r.item.to_string() + (if r.linear { "+" } else { "-" });
   }
   for p in book.toc {
     out = out + "\n" + p.depth.to_string() + "|" + p.title + "|" + p.path + "|" + p.fragment + "|" + p.item.to_string();
@@ -737,13 +737,13 @@ function epub_lists(book: epub.Book): u32 {
 // What a read of the item `index` gives: the digest of its bytes and the
 // length of the text of its document, or `locked`, `refused` or `bad`.
 function epub_item(book: epub.Book, index: i32): string {
-  if (book.locked(book.items[index].path)) {
+  if book.locked(book.items[index].path) {
     return "locked";
   }
   let Ok(data) = book.read(index) else {
     return "refused";
   };
-  let text = match (book.document(index)) {
+  let text = match book.document(index) {
     Ok(d) => d.text(d.root()).len().to_string(),
     Err(_) => "bad",
   };
@@ -753,7 +753,7 @@ function epub_item(book: epub.Book, index: i32): string {
 // The counts of the lists of the book, the cover, a checksum of the lists,
 // and a read of the first eight items.
 function epub_summary(raw: u8[]): string {
-  match (epub.open_with(raw, epub.Options { limit: DECODE_LIMIT })) {
+  match epub.open_with(raw, epub.Options { limit: DECODE_LIMIT }) {
     Err(e) => {
       return "epub refused " + crc32.of(e.message().as_bytes()).to_string();
     },
@@ -776,7 +776,7 @@ function pdf_opened(raw: u8[]): Result[read.Document, read.ReadError] {
   let got = read.open_with(raw, read.Options { limit: DECODE_LIMIT, password: "" });
   for password in PDF_PASSWORDS {
     if let Err(e) = got {
-      if (!e.password) {
+      if !e.password {
         return Err(e);
       }
       got = read.open_with(raw, read.Options { limit: DECODE_LIMIT, password: password });
@@ -790,7 +790,7 @@ function pdf_opened(raw: u8[]): Result[read.Document, read.ReadError] {
 // number and the digest of each stream in the first objects, and the
 // digest of the text of the first pages.
 function pdf_summary(raw: u8[]): string {
-  match (pdf_opened(raw)) {
+  match pdf_opened(raw) {
     Err(e) => {
       return "pdf refused " + e.offset.to_string();
     },
@@ -801,7 +801,7 @@ function pdf_summary(raw: u8[]): string {
       let known = text.fonts();
       for n in 0..d.object_count().min(32) {
         sum = sum.update(pdf.append_object([], d.resolved(d.object(n))));
-        match (d.stream(n)) {
+        match d.stream(n) {
           Ok(got) => {
             sum = sum.update(got.bytes).update(got.codec.as_bytes());
             streams = streams + " " + n.to_string() + "=" + digest(got.bytes);
@@ -820,7 +820,7 @@ function pdf_summary(raw: u8[]): string {
         if let Ok(content) = d.contents(p) {
           sum = sum.update(content);
         }
-        match (text.page_with(d, p, known)) {
+        match text.page_with(d, p, known) {
           Ok((found, fonts)) => {
             words = words.update(found.as_bytes()).update([12u8]);
             known = fonts;
@@ -847,8 +847,8 @@ const PDF_PICTURE_SIDE: f64 = 96.0;
 function pdf_render_scale(p: read.Page): f64 {
   let across = (p.crop.right - p.crop.left).abs();
   let down = (p.crop.top - p.crop.bottom).abs();
-  let longer = if (down > across) { down } else { across };
-  if (longer > PDF_PICTURE_SIDE) {
+  let longer = if down > across { down } else { across };
+  if longer > PDF_PICTURE_SIDE {
     return PDF_PICTURE_SIDE / longer;
   }
   return 1.0;
@@ -885,9 +885,9 @@ function pdf_render_section(d: read.Document): string {
     return "none";
   };
   let at = render.Section { left: w / 4, top: h / 4, width: (w / 2).max(1), height: (h / 2).max(1) };
-  match (render.section_with(d, p, scale, at, pdf_render_fonts())) {
+  match render.section_with(d, p, scale, at, pdf_render_fonts()) {
     Ok((picture, _)) => {
-      if (picture.width != at.width || picture.height != at.height || picture.rgba.len() != 4 * at.width * at.height) {
+      if picture.width != at.width || picture.height != at.height || picture.rgba.len() != 4 * at.width * at.height {
         return "fault: the section has " + picture.rgba.len().to_string() + " bytes";
       }
       return crc32.new().update(picture.rgba).finish().to_string();
@@ -903,7 +903,7 @@ function pdf_render_section(d: read.Document): string {
 // those pages. Then the checksum of a section of the first page. A picture
 // with a wrong count of bytes is a fault.
 function pdf_render_summary(raw: u8[]): string {
-  match (pdf_opened(raw)) {
+  match pdf_opened(raw) {
     Err(e) => {
       return "pdf-render refused " + e.offset.to_string();
     },
@@ -919,9 +919,9 @@ function pdf_render_summary(raw: u8[]): string {
         let Some(p) = d.page(k) else {
           return "pdf-render ok with no page at " + k.to_string();
         };
-        match (render.page_with(d, p, pdf_render_scale(p), known)) {
+        match render.page_with(d, p, pdf_render_scale(p), known) {
           Ok((picture, fonts)) => {
-            if (picture.rgba.len() != 4 * picture.width * picture.height) {
+            if picture.rgba.len() != 4 * picture.width * picture.height {
               return "fault: the picture of page " + k.to_string() + " has " + picture.rgba.len().to_string() + " bytes";
             }
             sum = sum.update(picture.rgba);
@@ -935,7 +935,7 @@ function pdf_render_summary(raw: u8[]): string {
         }
       }
       let part = pdf_render_section(d);
-      if (part.starts_with("fault")) {
+      if part.starts_with("fault") {
         return part;
       }
       return "pdf-render ok " + d.page_count().to_string() + " painted " + painted.to_string() + " sum " + sum.finish().to_string() + " section " + part;
@@ -944,12 +944,12 @@ function pdf_render_summary(raw: u8[]): string {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -961,7 +961,7 @@ function same(a: [u8], b: [u8]): bool {
 // them back. A round trip that does not give the bytes back is a finding.
 function zstd_summary(raw: u8[]): string {
   let decoded = "";
-  match (zstd.decompress(raw, DECODE_LIMIT)) {
+  match zstd.decompress(raw, DECODE_LIMIT) {
     Ok(out) => {
       decoded = "ok " + digest(out);
     },
@@ -970,9 +970,9 @@ function zstd_summary(raw: u8[]): string {
     }
   }
   let trip = "broken";
-  match (zstd.decompress(zstd.compress(raw), raw.len())) {
+  match zstd.decompress(zstd.compress(raw), raw.len()) {
     Ok(back) => {
-      if (same(back, raw)) {
+      if same(back, raw) {
         trip = "ok";
       }
     },
@@ -983,7 +983,7 @@ function zstd_summary(raw: u8[]): string {
 
 function brotli_summary(raw: u8[]): string {
   let decoded = "";
-  match (brotli.decompress(raw, DECODE_LIMIT)) {
+  match brotli.decompress(raw, DECODE_LIMIT) {
     Ok(out) => {
       decoded = "ok " + digest(out);
     },
@@ -992,9 +992,9 @@ function brotli_summary(raw: u8[]): string {
     }
   }
   let trip = "broken";
-  match (brotli.decompress(brotli.compress(raw), raw.len())) {
+  match brotli.decompress(brotli.compress(raw), raw.len()) {
     Ok(back) => {
-      if (same(back, raw)) {
+      if same(back, raw) {
         trip = "ok";
       }
     },
@@ -1004,7 +1004,7 @@ function brotli_summary(raw: u8[]): string {
 }
 
 function rdata_text(d: dns.RData): string {
-  match (d) {
+  match d {
     dns.A(ip) => {
       return "A " + ip.to_string();
     },
@@ -1044,19 +1044,19 @@ function records_text(rs: dns.Record[]): string {
 // Every field of a message, so two decodes of the same message compare equal.
 function message_text(m: dns.Message): string {
   let out = m.id.to_string() + " " + m.opcode.to_string() + " " + m.rcode.to_string();
-  if (m.response) {
+  if m.response {
     out = out + " qr";
   }
-  if (m.authoritative) {
+  if m.authoritative {
     out = out + " aa";
   }
-  if (m.truncated) {
+  if m.truncated {
     out = out + " tc";
   }
-  if (m.recursion_desired) {
+  if m.recursion_desired {
     out = out + " rd";
   }
-  if (m.recursion_available) {
+  if m.recursion_available {
     out = out + " ra";
   }
   for q in m.questions {
@@ -1068,14 +1068,14 @@ function message_text(m: dns.Message): string {
 // Decodes the bytes as a DNS message, then encodes the message and decodes it
 // again. A second decode that differs from the first is a finding.
 function dns_summary(raw: u8[]): string {
-  match (dns.decode(raw)) {
+  match dns.decode(raw) {
     Ok(m) => {
       let counts = m.questions.len().to_string() + " " + m.answers.len().to_string() + " " + m.authority.len().to_string() + " " + m.additional.len().to_string();
-      match (dns.encode(m)) {
+      match dns.encode(m) {
         Ok(b) => {
-          match (dns.decode(b)) {
+          match dns.decode(b) {
             Ok(again) => {
-              if (message_text(again) == message_text(m)) {
+              if message_text(again) == message_text(m) {
                 return "dns ok " + counts + " roundtrip ok";
               }
               return "dns ok " + counts + " roundtrip broken";
@@ -1099,12 +1099,12 @@ function dns_summary(raw: u8[]): string {
 // Decodes the bytes as protobuf fields, and each length-delimited field once
 // more as a nested message.
 function protobuf_summary(raw: u8[]): string {
-  match (protobuf.decode(raw)) {
+  match protobuf.decode(raw) {
     Ok(fields) => {
       let nested = 0;
       for f in fields {
-        if (f.wire == 2) {
-          match (protobuf.decode(f.bytes)) {
+        if f.wire == 2 {
+          match protobuf.decode(f.bytes) {
             Ok(inner) => {
               nested += inner.len();
             },
@@ -1125,7 +1125,7 @@ function protobuf_summary(raw: u8[]): string {
 const JPEG_LIMIT: i64 = 1048576i64;
 
 function jpeg_summary(raw: u8[]): string {
-  match (jpeg.decode_image_limit(raw, JPEG_LIMIT)) {
+  match jpeg.decode_image_limit(raw, JPEG_LIMIT) {
     Ok(img) => {
       return "jpeg ok " + img.width.to_string() + " " + img.height.to_string() + " " + digest(img.pixels);
     },
@@ -1140,9 +1140,9 @@ const JBIG2_LIMIT: i64 = 1048576i64;
 // The size and the rows of the first page. The first byte of the input
 // is the count of the bytes of the shared segments, which come first.
 function jbig2_summary(raw: u8[]): string {
-  let shared = if (raw.len() > 0) { (raw[0] as i32).min(raw.len() - 1) } else { 0 };
+  let shared = if raw.len() > 0 { (raw[0] as i32).min(raw.len() - 1) } else { 0 };
   let first = 1.min(raw.len());
-  match (jbig2.decode(raw[first + shared:raw.len()], raw[first:first + shared], JBIG2_LIMIT)) {
+  match jbig2.decode(raw[first + shared:raw.len()], raw[first:first + shared], JBIG2_LIMIT) {
     Ok(page) => {
       return "jbig2 ok " + page.width.to_string() + " " + page.height.to_string() + " " + digest(page.bits);
     },
@@ -1155,7 +1155,7 @@ function jbig2_summary(raw: u8[]): string {
 const PNG_LIMIT: i32 = 1048576;
 
 function png_summary(raw: u8[]): string {
-  match (png.decode_rgba8(raw[0:raw.len()], PNG_LIMIT)) {
+  match png.decode_rgba8(raw[0:raw.len()], PNG_LIMIT) {
     Ok(img) => {
       return "png ok " + img.width.to_string() + " " + img.height.to_string() + " " + digest(img.rgba[0:img.rgba.len()]);
     },
@@ -1170,7 +1170,7 @@ const GIF_LIMIT: i64 = 1048576i64;
 // The size of the canvas, the count of the frames, the time of the
 // frames together, the canvases of the frames, and the loop count.
 function gif_summary(raw: u8[]): string {
-  match (gif.decode_animation(raw, GIF_LIMIT)) {
+  match gif.decode_animation(raw, GIF_LIMIT) {
     Ok(a) => {
       let sum = crc32.new();
       let time = 0i64;
@@ -1192,14 +1192,14 @@ function gif_summary(raw: u8[]): string {
 // layout fault, or `ok`, is last.
 function elf_summary(raw: u8[]): string {
   let image = raw[0:raw.len()];
-  match (elf.parse(image)) {
+  match elf.parse(image) {
     Err(e) => {
       return "elf refused " + e.offset.to_string();
     },
     Ok(img) => {
       let out = "elf ok " + img.kind.to_string() + " " + img.machine.to_string() + " " + img.entry.to_string() + " " + img.segments.len().to_string();
       for s in img.segments {
-        match (s.bytes(image)) {
+        match s.bytes(image) {
           Ok(bytes) => {
             let sum: u32 = 0 as u32;
             for b in bytes {
@@ -1213,7 +1213,7 @@ function elf_summary(raw: u8[]): string {
         }
       }
       out = out + " loads " + img.loads().len().to_string();
-      match (img.layout_fault()) {
+      match img.layout_fault() {
         Some(e) => {
           return out + " layout " + e.offset.to_string();
         },
@@ -1228,7 +1228,7 @@ function elf_summary(raw: u8[]): string {
 // The entries of the archive, the bytes of each one, and the count of the
 // children that a lookup by its name finds.
 function cpio_summary(raw: u8[]): string {
-  match (cpio.parse(raw)) {
+  match cpio.parse(raw) {
     Err(e) => {
       return "cpio refused " + e.offset.to_string();
     },
@@ -1238,7 +1238,7 @@ function cpio_summary(raw: u8[]): string {
       let kids = 0;
       for e in a.entries {
         total += a.read(e).len();
-        if (a.find(e.name).is_some()) {
+        if a.find(e.name).is_some() {
           found += 1;
         }
         kids += a.children(e.name).len();
@@ -1251,19 +1251,19 @@ function cpio_summary(raw: u8[]): string {
 // The members of the class, and the count of the descriptors that the
 // descriptor readers take.
 function classfile_summary(raw: u8[]): string {
-  match (classfile.parse(raw[0:raw.len()])) {
+  match classfile.parse(raw[0:raw.len()]) {
     Err(e) => {
       return "classfile refused " + e.offset.to_string();
     },
     Ok(c) => {
       let typed = 0;
       for f in c.fields {
-        if (classfile.field_type(f.descriptor).is_some()) {
+        if classfile.field_type(f.descriptor).is_some() {
           typed += 1;
         }
       }
       for m in c.methods {
-        if (classfile.signature(m.descriptor).is_some()) {
+        if classfile.signature(m.descriptor).is_some() {
           typed += 1;
         }
       }
@@ -1274,7 +1274,7 @@ function classfile_summary(raw: u8[]): string {
 
 // The nodes of the tree, and each read of each property of each node.
 function fdt_summary(raw: u8[]): string {
-  match (fdt.parse(raw)) {
+  match fdt.parse(raw) {
     Err(e) => {
       return "fdt refused " + e.offset.to_string();
     },
@@ -1282,26 +1282,26 @@ function fdt_summary(raw: u8[]): string {
       let props = 0;
       let reads = 0;
       for i in 0..t.nodes.len() {
-        if (t.find_name(t.nodes[i].name).is_some()) {
+        if t.find_name(t.nodes[i].name).is_some() {
           reads += 1;
         }
         for k in 0..4 {
-          if (t.reg(i, k).is_some()) {
+          if t.reg(i, k).is_some() {
             reads += 1;
           }
         }
         for p in t.nodes[i].properties {
           props += 1;
           reads += t.property_strings(i, p.name).len();
-          if (t.property(i, p.name).is_some() && t.property_string(i, p.name).is_some()) {
+          if t.property(i, p.name).is_some() && t.property_string(i, p.name).is_some() {
             reads += 1;
           }
-          if (t.property_u32(i, p.name).is_some() || t.property_cells(i, p.name).is_some()) {
+          if t.property_u32(i, p.name).is_some() || t.property_cells(i, p.name).is_some() {
             reads += 1;
           }
         }
       }
-      if (t.find_compatible("arm,pl011").is_some()) {
+      if t.find_compatible("arm,pl011").is_some() {
         reads += 1;
       }
       return "fdt ok " + t.nodes.len().to_string() + " " + props.to_string() + " " + reads.to_string();
@@ -1320,7 +1320,7 @@ function font_u32(b: [u8], p: i32): u32 {
 function font_sum(b: [u8], from: i32, to: i32): u32 {
   let sum = 0u32;
   let p = from;
-  while (p < to) {
+  while p < to {
     sum += font_u32(b, p);
     p += 4;
   }
@@ -1332,60 +1332,60 @@ function font_record_defect(font: [u8], p: i32, first: i32): string {
   let at = font_u32(font, p + 8);
   let size = font_u32(font, p + 12);
   let room = font.len() as u32;
-  if ((at & 3u32) != 0u32 || at < first as u32 || at > room || size > room - at || (size + 3u32 & 0xfffffffcu32) > room - at) {
+  if (at & 3u32) != 0u32 || at < first as u32 || at > room || size > room - at || (size + 3u32 & 0xfffffffcu32) > room - at {
     return "table";
   }
   let from = at as i32;
   let sum = font_sum(font, from, from + (size as i32 + 3 & -4));
-  if (font_u32(font, p) == 0x68656164u32) {
+  if font_u32(font, p) == 0x68656164u32 {
     sum = sum - font_u32(font, from + 8);
   }
-  return if (sum == font_u32(font, p + 4)) { "" } else { "table-sum" };
+  return if sum == font_u32(font, p + 4) { "" } else { "table-sum" };
 }
 
 // The defect of the structure of a font that `std/woff` gives, or "": the
 // header, the order of the directory, the place and the sum of each table,
 // and the sum of a font with a `head` table.
 function font_defect(font: [u8]): string {
-  if (font.len() < 12 || (font.len() & 3) != 0) {
+  if font.len() < 12 || (font.len() & 3) != 0 {
     return "length";
   }
   let count = font_u16(font, 4);
   let first = 12 + 16 * count;
   let e = 0;
-  while (2 << e <= count) {
+  while 2 << e <= count {
     e += 1;
   }
-  if (font.len() < first || font_u16(font, 6) != 16 << e || font_u16(font, 8) != e || font_u16(font, 10) != 16 * count - (16 << e)) {
+  if font.len() < first || font_u16(font, 6) != 16 << e || font_u16(font, 8) != e || font_u16(font, 10) != 16 * count - (16 << e) {
     return "header";
   }
   let head = false;
   for i in 0..count {
     let p = 12 + 16 * i;
-    if (i > 0 && font_u32(font, p) <= font_u32(font, p - 16)) {
+    if i > 0 && font_u32(font, p) <= font_u32(font, p - 16) {
       return "order";
     }
     let found = font_record_defect(font, p, first);
-    if (found != "") {
+    if found != "" {
       return found;
     }
     head = head || font_u32(font, p) == 0x68656164u32;
   }
-  return if (head && font_sum(font, 0, font.len()) != 0xb1b0afbau32) { "font-sum" } else { "" };
+  return if head && font_sum(font, 0, font.len()) != 0xb1b0afbau32 { "font-sum" } else { "" };
 }
 
 // The length and a checksum of the font of a WOFF file or a WOFF2 file,
 // the defect of its structure, and the count of the glyphs that
 // `std/truetype` reads from it.
 function woff_summary(raw: u8[]): string {
-  match (woff.decode_with_limit(raw, DECODE_LIMIT)) {
+  match woff.decode_with_limit(raw, DECODE_LIMIT) {
     Err(e) => {
       return "woff refused " + crc32.of(e.message().as_bytes()).to_string();
     },
     Ok(font) => {
       let found = font_defect(font);
-      let glyphs = match (truetype.parse(font)) { Some(f) => f.glyphs, None => -1 };
-      return "woff ok " + digest(font) + " " + (if (found == "") { "sound" } else { "unsound-" + found }) + " glyphs " + glyphs.to_string();
+      let glyphs = match truetype.parse(font) { Some(f) => f.glyphs, None => -1 };
+      return "woff ok " + digest(font) + " " + (if found == "" { "sound" } else { "unsound-" + found }) + " glyphs " + glyphs.to_string();
     }
   }
 }
@@ -1409,12 +1409,12 @@ function shaper_agrees(f: truetype.Font, text: string, script: string): bool {
 function table_agrees(f: truetype.Font): bool {
   let t = f.with_character_table();
   for cp in [0, 32, 65, 97, 233, 0x628, 0x4e2d, 0xfffd, 0xffff, 0x10000, 0x1f600, 0x10ffff] {
-    if (t.glyph(cp) != f.glyph(cp)) {
+    if t.glyph(cp) != f.glyph(cp) {
       return false;
     }
   }
   for cp in 0x600..0x700 {
-    if (t.glyph(cp) != f.glyph(cp)) {
+    if t.glyph(cp) != f.glyph(cp) {
       return false;
     }
   }
@@ -1441,17 +1441,17 @@ function truetype_summary(raw: u8[]): string {
     advance += f.advance(g);
     pixels += f.render(g, 9.0, 0.0).coverage.len();
   }
-  let heavy = if (f.has_axis("wght")) { f.at_axis("wght", 700.0) } else { f };
+  let heavy = if f.has_axis("wght") { f.at_axis("wght", 700.0) } else { f };
   pixels += heavy.render(heavy.glyph(65), 12.0, 0.0).coverage.len();
   // The GSUB lookups of the font, for an Arabic word and a Latin one.
   let shaped = shape.shape(f, "السَّلام", "arab").glyphs.len() + shape.shape(f, "office", "latn").glyphs.len();
   // The prepared shapers and the character table agree with the searches.
   for script in ["arab", "latn", "deva"] {
-    if (!shaper_agrees(f, "السَّلام office कर्म", script)) {
+    if !shaper_agrees(f, "السَّلام office कर्म", script) {
       return "truetype differs in the shaper of " + script;
     }
   }
-  if (!table_agrees(f)) {
+  if !table_agrees(f) {
     return "truetype differs in the character table";
   }
   // The color glyphs of the font, from COLR and CPAL or from CBDT.
@@ -1463,7 +1463,7 @@ function truetype_summary(raw: u8[]): string {
 
 // The offset and the abbreviation of the zone at times across its range.
 function tzif_summary(raw: u8[]): string {
-  match (tz.parse_tzif(raw[0:raw.len()])) {
+  match tz.parse_tzif(raw[0:raw.len()]) {
     Err(e) => {
       return "tzif refused " + e.message().len().to_string();
     },
@@ -1474,7 +1474,7 @@ function tzif_summary(raw: u8[]): string {
         let t = time.timestamp_from_unix(sec);
         sum += z.offset_at(t) as i64;
         names += z.abbrev_at(t).len();
-        if (z.is_dst_at(t)) {
+        if z.is_dst_at(t) {
           names += 1;
         }
       }
@@ -1489,7 +1489,7 @@ function tzif_summary(raw: u8[]): string {
 // A document that parses is written and read again, and the two reads must
 // give the same rows.
 function csv_summary(src: string): string {
-  match (csv.parse(src)) {
+  match csv.parse(src) {
     Err(e) => {
       return "csv refused " + e.offset.to_string();
     },
@@ -1498,25 +1498,25 @@ function csv_summary(src: string): string {
       for r in rows {
         cells += r.len();
       }
-      let same = match (csv.parse(csv.serialize(rows))) {
+      let same = match csv.parse(csv.serialize(rows)) {
         Ok(again) => same_rows(rows, again),
         Err(_) => false,
       };
-      return "csv ok " + rows.len().to_string() + " " + cells.to_string() + " " + (if (same) { "same" } else { "different" });
+      return "csv ok " + rows.len().to_string() + " " + cells.to_string() + " " + (if same { "same" } else { "different" });
     }
   }
 }
 
 function same_rows(a: string[][], b: string[][]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i].len() != b[i].len()) {
+    if a[i].len() != b[i].len() {
       return false;
     }
     for k in 0..a[i].len() {
-      if (a[i][k] != b[i][k]) {
+      if a[i][k] != b[i][k] {
         return false;
       }
     }
@@ -1527,25 +1527,25 @@ function same_rows(a: string[][], b: string[][]): bool {
 // The reference for the byte `b` of a text, or "". `quoted` is true in
 // the value of an attribute.
 function xml_reference(b: u8, quoted: bool): string {
-  if (b == 38u8) {
+  if b == 38u8 {
     return "&amp;";
   }
-  if (b == 60u8) {
+  if b == 60u8 {
     return "&lt;";
   }
-  if (b == 62u8) {
+  if b == 62u8 {
     return "&gt;";
   }
-  if (b == 13u8) {
+  if b == 13u8 {
     return "&#13;";
   }
-  if (!quoted) {
+  if !quoted {
     return "";
   }
-  if (b == 34u8) {
+  if b == 34u8 {
     return "&quot;";
   }
-  return if (b == 9u8) { "&#9;" } else if (b == 10u8) { "&#10;" } else { "" };
+  return if b == 9u8 { "&#9;" } else if b == 10u8 { "&#10;" } else { "" };
 }
 
 function xml_escaped(t: string, quoted: bool): string {
@@ -1553,7 +1553,7 @@ function xml_escaped(t: string, quoted: bool): string {
   let from = 0;
   for i in 0..t.len() {
     let reference = xml_reference(t[i], quoted);
-    if (reference != "") {
+    if reference != "" {
       out += slice_unchecked(t, from, i) + reference;
       from = i + 1;
     }
@@ -1576,7 +1576,7 @@ function xml_element(d: xml.Document, n: i32): string {
 // The node `n` of `d` and the nodes below it as a document with no
 // document type declaration and no CDATA section.
 function xml_written(d: xml.Document, n: i32): string {
-  match (d.kind(n)) {
+  match d.kind(n) {
     xml.Element => {
       return xml_element(d, n);
     },
@@ -1619,17 +1619,17 @@ function xml_elements(d: xml.Document, n: i32): i32 {
 // parses is written and read again, and the second read must give the same
 // document.
 function xml_read(raw: u8[], o: xml.Options): string {
-  match (xml.parse_bytes_with(raw, o)) {
+  match xml.parse_bytes_with(raw, o) {
     Err(e) => {
       return "refused " + e.offset.to_string();
     },
     Ok(d) => {
       let first = xml_written(d, d.top());
-      let same = match (xml.parse_with(first, o)) {
+      let same = match xml.parse_with(first, o) {
         Ok(again) => xml_written(again, again.top()) == first,
         Err(_) => false,
       };
-      return "ok " + xml_elements(d, d.top()).to_string() + " crc " + crc32.of(first.as_bytes()).to_string() + (if (same) { " same" } else { " different" });
+      return "ok " + xml_elements(d, d.top()).to_string() + " crc " + crc32.of(first.as_bytes()).to_string() + (if same { " same" } else { " different" });
     }
   }
 }
@@ -1640,12 +1640,12 @@ function xml_read(raw: u8[], o: xml.Options): string {
 // at the start of a text.
 function css_selector_rereads(sheet: css.Stylesheet, sel: i32): bool {
   let text = sheet.selector_text(sel);
-  if (text.contains("|")) {
+  if text.contains("|") {
     return true;
   }
   let again = css.parse("x{}" + text + "{}");
   let rules = again.rules();
-  if (rules.len() != 2 || again.selectors(rules[1]).len() != 1) {
+  if rules.len() != 2 || again.selectors(rules[1]).len() != 1 {
     return false;
   }
   let one = again.selectors(rules[1])[0];
@@ -1657,11 +1657,11 @@ function css_selector_rereads(sheet: css.Stylesheet, sel: i32): bool {
 // with other bytes than small letters and hyphens can need an escape.
 function css_declaration_rereads(d: css.Declaration): bool {
   for b in d.name.bytes() {
-    if (b != 45u8 && (b < 97u8 || b > 122u8)) {
+    if b != 45u8 && (b < 97u8 || b > 122u8) {
       return true;
     }
   }
-  let again = css.parse_declarations(d.name + ":" + d.value + (if (d.important) { "!important" } else { "" }));
+  let again = css.parse_declarations(d.name + ":" + d.value + (if d.important { "!important" } else { "" }));
   return again.len() == 1 && again[0].name == d.name && again[0].value == d.value && again[0].important == d.important;
 }
 
@@ -1669,7 +1669,7 @@ function css_declaration_rereads(d: css.Declaration): bool {
 function css_rule(sheet: css.Stylesheet, r: i32): string {
   let out = sheet.name(r) + "[" + sheet.prelude(r) + "]" + sheet.url(r) + "{";
   for d in sheet.declarations(r) {
-    out += d.name + "=" + d.value + (if (d.important) { "!important" } else { "" }) + ";" + css_values(d);
+    out += d.name + "=" + d.value + (if d.important { "!important" } else { "" }) + ";" + css_values(d);
   }
   for sel in sheet.selectors(r) {
     out += "<" + sheet.selector_text(sel) + ":" + sheet.specificity(sel).to_string() + ":" + sheet.pseudo_element(sel) + ">";
@@ -1713,10 +1713,10 @@ function css_values_hold(d: css.Declaration): bool {
   let longs = css.expand(d);
   for long in longs {
     let again = css.expand(long);
-    if (longs.len() > 1 && (again.len() != 1 || again[0].name != long.name || again[0].value != long.value)) {
+    if longs.len() > 1 && (again.len() != 1 || again[0].name != long.name || again[0].value != long.value) {
       return false;
     }
-    if (!css_value_holds(long.value)) {
+    if !css_value_holds(long.value) {
       return false;
     }
   }
@@ -1727,12 +1727,12 @@ function css_values_hold(d: css.Declaration): bool {
 // it is, and do the values of the declarations hold?
 function css_rule_rereads(sheet: css.Stylesheet, r: i32): bool {
   for d in sheet.declarations(r) {
-    if (!css_declaration_rereads(d) || !css_values_hold(d)) {
+    if !css_declaration_rereads(d) || !css_values_hold(d) {
       return false;
     }
   }
   for sel in sheet.selectors(r) {
-    if (!css_selector_rereads(sheet, sel)) {
+    if !css_selector_rereads(sheet, sel) {
       return false;
     }
   }
@@ -1752,7 +1752,7 @@ function css_can(name: string, value: string): bool {
 function css_shown(decls: css.Declaration[], important: bool): string {
   let out = "";
   for decl in decls {
-    if (decl.important == important) {
+    if decl.important == important {
       out += decl.name + "=" + decl.value + ";";
     }
   }
@@ -1767,11 +1767,11 @@ function css_plain(sheet: css.Stylesheet, rules: i32[], d: xml.Document, path: i
   for k in 0..rules.len() {
     let weight = -1;
     for sel in sheet.selectors(rules[k]) {
-      if (sheet.pseudo_element(sel) == "" && sheet.matches(sel, d, path)) {
+      if sheet.pseudo_element(sel) == "" && sheet.matches(sel, d, path) {
         weight = weight.max(sheet.specificity(sel));
       }
     }
-    if (weight >= 0) {
+    if weight >= 0 {
       keys = keys.append(weight as u64 << 32u64 | k as u64);
     }
   }
@@ -1789,13 +1789,13 @@ function css_plain(sheet: css.Stylesheet, rules: i32[], d: xml.Document, path: i
 // the cascade with no index give different declarations to one of them.
 function css_styled(st: css.Styler, sheet: css.Stylesheet, rules: i32[], d: xml.Document, path: i32[]): i32 {
   let got = st.declarations(d, path, "");
-  if (css_shown(got, false) + css_shown(got, true) != css_plain(sheet, rules, d, path)) {
+  if css_shown(got, false) + css_shown(got, true) != css_plain(sheet, rules, d, path) {
     return -1;
   }
   let count = got.len();
   for child in d.elements(path[path.len() - 1]) {
     let below = css_styled(st, sheet, rules, d, path.append(child));
-    if (below < 0) {
+    if below < 0 {
       return -1;
     }
     count += below;
@@ -1808,7 +1808,7 @@ function css_styled(st: css.Styler, sheet: css.Stylesheet, rules: i32[], d: xml.
 function css_plain_value(value: string): bool {
   let low = value.to_ascii_lower();
   for word in ["inherit", "initial", "unset", "revert", "/*", "\\"] {
-    if (low.contains(word)) {
+    if low.contains(word) {
       return false;
     }
   }
@@ -1819,15 +1819,15 @@ function css_plain_value(value: string): bool {
 // declaration of `decls`, which are in the order of the cascade? Only a
 // property that is not inherited and has a plain value is compared.
 function css_last_wins(s: css.Styles, node: i32, decls: css.Declaration[]): bool {
-  if (decls.len() == 0) {
+  if decls.len() == 0 {
     return true;
   }
   let longs = css.expand(decls[decls.len() - 1]);
-  if (longs.len() == 0) {
+  if longs.len() == 0 {
     return true;
   }
   let last = longs[longs.len() - 1];
-  if (css.inherits(last.name) || !css_plain_value(last.value)) {
+  if css.inherits(last.name) || !css_plain_value(last.value) {
     return true;
   }
   return s.value(node, last.name) == Some(last.value);
@@ -1839,13 +1839,13 @@ function css_last_wins(s: css.Styles, node: i32, decls: css.Declaration[]): bool
 // that an element takes from its parent has a different value.
 function css_computed(s: css.Styles, st: css.Styler, d: xml.Document, path: i32[]): i32 {
   let node = path[path.len() - 1];
-  if (!css_last_wins(s, node, st.declarations(d, path, d.attribute(node, "style").unwrap_or("")))) {
+  if !css_last_wins(s, node, st.declarations(d, path, d.attribute(node, "style").unwrap_or(""))) {
     return -1;
   }
   let count = s.properties(node).len();
   for child in d.elements(node) {
     let below = css_computed(s, st, d, path.append(child));
-    if (below < 0 || s.font_size(child) < 0.0) {
+    if below < 0 || s.font_size(child) < 0.0 {
       return -1;
     }
     count += below;
@@ -1878,7 +1878,7 @@ function css_summary(raw: u8[]): string {
   let count = 0;
   let sum = 0u32;
   let same = true;
-  while (level.len() > 0) {
+  while level.len() > 0 {
     let next: i32[] = [];
     for r in level {
       same = same && css_rule_rereads(sheet, r);
@@ -1891,8 +1891,8 @@ function css_summary(raw: u8[]): string {
     level = next;
   }
   let (styled, computed) = css_cascade(sheet);
-  let cascade = (if (styled < 0) { " unlike" } else { " styled " + styled.to_string() }) + (if (computed < 0) { " unstyled" } else { " computed " + computed.to_string() });
-  return "css ok " + count.to_string() + " crc " + sum.to_string() + cascade + (if (same) { " same" } else { " different" });
+  let cascade = (if styled < 0 { " unlike" } else { " styled " + styled.to_string() }) + (if computed < 0 { " unstyled" } else { " computed " + computed.to_string() });
+  return "css ok " + count.to_string() + " crc " + sum.to_string() + cascade + (if same { " same" } else { " different" });
 }
 
 // Do the runs of `f` have the text in their order, with each place in
@@ -1900,10 +1900,10 @@ function css_summary(raw: u8[]): string {
 function flow_runs_hold(f: flow.Flow): bool {
   let at = 0;
   for r in f.runs {
-    if (r.from != at || r.to <= r.from || r.to > f.text.len() || r.style < 0 || r.style >= f.styles.len()) {
+    if r.from != at || r.to <= r.from || r.to > f.text.len() || r.style < 0 || r.style >= f.styles.len() {
       return false;
     }
-    if (r.link >= f.links.len() || r.picture >= f.pictures.len()) {
+    if r.link >= f.links.len() || r.picture >= f.pictures.len() {
       return false;
     }
     at = r.to;
@@ -1918,13 +1918,13 @@ function flow_blocks_hold(f: flow.Flow): bool {
   for b in f.blocks {
     let lengths = b.above + b.left + b.right + b.indent;
     let places = b.picture < f.pictures.len() && b.style >= 0 && b.style < f.styles.len();
-    if (b.from != next || b.to < b.from || b.to > f.runs.len() || !places || lengths - lengths != 0.0) {
+    if b.from != next || b.to < b.from || b.to > f.runs.len() || !places || lengths - lengths != 0.0 {
       return false;
     }
     next = b.to;
   }
   for p in f.places {
-    if (p < 0 || p > f.blocks.len()) {
+    if p < 0 || p > f.blocks.len() {
       return false;
     }
   }
@@ -1935,7 +1935,7 @@ function flow_blocks_hold(f: flow.Flow): bool {
 // length of `raw`.
 function sheet_end(raw: u8[], from: i32): i32 {
   for i in from..raw.len() {
-    if (raw[i] == 0u8) {
+    if raw[i] == 0u8 {
       return i;
     }
   }
@@ -1957,7 +1957,7 @@ function flow_summary(raw: u8[]): string {
   let f = flow.flow(d, styles, flow.options(400.0));
   let narrow = flow.flow(d, styles, flow.options(37.0));
   let holds = utf8.is_valid(f.text) && flow_runs_hold(f) && flow_blocks_hold(f) && flow_runs_hold(narrow) && flow_blocks_hold(narrow) && narrow.text == f.text;
-  return "flow ok " + f.blocks.len().to_string() + " runs " + f.runs.len().to_string() + " crc " + crc32.of(f.text.as_bytes()).to_string() + (if (holds) { " holds" } else { " broken" });
+  return "flow ok " + f.blocks.len().to_string() + " runs " + f.runs.len().to_string() + " crc " + crc32.of(f.text.as_bytes()).to_string() + (if holds { " holds" } else { " broken" });
 }
 
 // A read with namespaces, and a read without them and with the named
@@ -1967,7 +1967,7 @@ function xml_summary(raw: u8[]): string {
 }
 
 function json_summary(src: string): string {
-  match (json.parse(src)) {
+  match json.parse(src) {
     Ok(_) => {
       return "json ok";
     },
@@ -1979,7 +1979,7 @@ function json_summary(src: string): string {
 
 function url_summary(src: string): string {
   let query = url.query_parse(src).len();
-  match (url.parse(src)) {
+  match url.parse(src) {
     Ok(_) => {
       return "url ok query " + query.to_string();
     },
@@ -1993,10 +1993,10 @@ function url_summary(src: string): string {
 function utf8_summary(raw: u8[]): string {
   let lossy = utf8.from_bytes_lossy(raw);
   let agree = utf8.is_valid(text_of(raw));
-  match (utf8.from_bytes(raw)) {
+  match utf8.from_bytes(raw) {
     Ok(s) => {
       let same = "differs";
-      if (lossy == s) {
+      if lossy == s {
         same = "same";
       }
       return "utf8 ok " + s.len().to_string() + " " + s.chars().len().to_string() + " lossy " + same + " valid " + agree.to_string();
@@ -2010,7 +2010,7 @@ function utf8_summary(raw: u8[]): string {
 // The end of the line of `raw` that starts at `from`.
 function line_end(raw: u8[], from: i32): i32 {
   let i = from;
-  while (i < raw.len() && raw[i] != 10u8) {
+  while i < raw.len() && raw[i] != 10u8 {
     i += 1;
   }
   return i;
@@ -2036,7 +2036,7 @@ function hyphen_summary(raw: u8[]): string {
   let word = text_from(raw, 0, first);
   let exceptions = text_from(raw, first + 1, second);
   let patterns = text_from(raw, second + 1, raw.len());
-  match (hyphen.compile(patterns, exceptions)) {
+  match hyphen.compile(patterns, exceptions) {
     Err(e) => {
       return "hyphen refused " + e.list + " " + e.offset.to_string() + " " + e.reason;
     },
@@ -2048,7 +2048,7 @@ function hyphen_summary(raw: u8[]): string {
       }
       let marked = all.hyphenated(word, "--");
       let same = marked.len() == word.len() + 2 * all.breaks(word).len();
-      return "hyphen ok" + found + " usual " + p.breaks(word).len().to_string() + " marks " + (if (same) { "same" } else { "different" });
+      return "hyphen ok" + found + " usual " + p.breaks(word).len().to_string() + " marks " + (if same { "same" } else { "different" });
     }
   }
 }
@@ -2061,46 +2061,46 @@ function paragraph_item(own it: paragraph.Items, k: i32, v: i32): paragraph.Item
   let costs = [0, 50, -50, 10000, -10000, 500, 9999, -9999];
   let kind = k % 8;
   let wide = v >> 4 & 3;
-  if (kind < 3) {
+  if kind < 3 {
     return it.box(1 + (v & 15));
   }
-  if (kind < 5) {
+  if kind < 5 {
     let shrink = v >> 3 & 3;
-    return it.glue(v & 7, v >> 5, if (shrink > (v & 7)) { v & 7 } else { shrink });
+    return it.glue(v & 7, v >> 5, if shrink > (v & 7) { v & 7 } else { shrink });
   }
-  if (kind == 5) {
+  if kind == 5 {
     return it.penalty(costs[v & 7]);
   }
-  if (kind == 6) {
+  if kind == 6 {
     return it.hyphen(wide, costs[v & 3]).box(wide + 1 + (v >> 6));
   }
-  return if ((v & 1) == 1) { it.fil(v >> 1 & 7) } else { it.explicit_hyphen(wide, costs[v >> 1 & 3]).box(wide + 1 + (v >> 6)) };
+  return if (v & 1) == 1 { it.fil(v >> 1 & 7) } else { it.explicit_hyphen(wide, costs[v >> 1 & 3]).box(wide + 1 + (v >> 6)) };
 }
 
 // The parameters of the line breaker for the bits of the second byte of an
 // input.
 function paragraph_options(bits: i32): paragraph.Options {
   let tolerances = [200, 100, 1000, 10000];
-  return paragraph.Options { pretolerance: if ((bits & 1) != 0) { -1 } else { 100 }, tolerance: tolerances[bits >> 2 & 3], line_penalty: if ((bits & 64) != 0) { 50 } else { 10 }, double_hyphen: 10000, final_hyphen: 5000, adjacent: if ((bits & 32) != 0) { 0 } else { 10000 }, emergency_stretch: if ((bits & 2) != 0) { 6 } else { 0 }, first_stretch: if ((bits & 66) == 66) { 2 } else { 0 }, active: 0 };
+  return paragraph.Options { pretolerance: if (bits & 1) != 0 { -1 } else { 100 }, tolerance: tolerances[bits >> 2 & 3], line_penalty: if (bits & 64) != 0 { 50 } else { 10 }, double_hyphen: 10000, final_hyphen: 5000, adjacent: if (bits & 32) != 0 { 0 } else { 10000 }, emergency_stretch: if (bits & 2) != 0 { 6 } else { 0 }, first_stretch: if (bits & 66) == 66 { 2 } else { 0 }, active: 0 };
 }
 
 // The first byte of an input is the width of a line, and the second byte
 // has a bit for each choice of the parameters. Each two bytes after them
 // are an item.
 function paragraph_summary(raw: u8[]): string {
-  let width = if (raw.len() > 0) { raw[0] as i32 } else { 40 };
-  let bits = if (raw.len() > 1) { raw[1] as i32 } else { 0 };
+  let width = if raw.len() > 0 { raw[0] as i32 } else { 40 };
+  let bits = if raw.len() > 1 { raw[1] as i32 } else { 0 };
   let o = paragraph_options(bits);
   let it = paragraph.items();
   let i = 2;
-  while (i + 1 < raw.len()) {
+  while i + 1 < raw.len() {
     it = paragraph_item(it, raw[i] as i32, raw[i + 1] as i32);
     i += 2;
   }
-  if ((bits & 128) == 0) {
+  if (bits & 128) == 0 {
     it = it.finish();
   }
-  let p = paragraph.lines_shaped(it, if ((bits & 16) != 0) { [width + 7, width] } else { [width] }, o);
+  let p = paragraph.lines_shaped(it, if (bits & 16) != 0 { [width + 7, width] } else { [width] }, o);
   let out = "paragraph pass " + p.pass.to_string() + " demerits " + p.demerits.to_string() + " lines";
   for l in p.lines {
     out = out + " " + l.from.to_string() + "-" + l.to.to_string() + ":" + l.badness.to_string() + ":" + l.fill.to_string() + ":" + ((l.ratio * 1000.0) as i32).to_string();
@@ -2126,16 +2126,16 @@ const LINEBREAK_PICKS: i32[] = [
 // for each other byte: the ASCII character, or a code point of
 // `LINEBREAK_PICKS`.
 function linebreak_text(raw: u8[]): string {
-  if (raw.len() == 0) {
+  if raw.len() == 0 {
     return "";
   }
-  if ((raw[0] as i32 & 1) == 0) {
+  if (raw[0] as i32 & 1) == 0 {
     return text_from(raw, 1, raw.len());
   }
   let out = "";
   for i in 1..raw.len() {
     let v = raw[i] as i32;
-    if let Some(c) = utf8.char_from_i32(if (v < 128) { v } else { LINEBREAK_PICKS[v & 63] }) {
+    if let Some(c) = utf8.char_from_i32(if v < 128 { v } else { LINEBREAK_PICKS[v & 63] }) {
       out = out + utf8.encode(c);
     }
   }
@@ -2148,7 +2148,7 @@ function linebreak_summary(raw: u8[]): string {
   let text = linebreak_text(raw);
   let out = "linebreak " + text.len().to_string();
   for f in linebreak.breaks(text) {
-    out = out + " " + linebreak.offset(f).to_string() + (if (linebreak.mandatory(f)) { "!" } else { "" });
+    out = out + " " + linebreak.offset(f).to_string() + (if linebreak.mandatory(f) { "!" } else { "" });
   }
   return out;
 }
@@ -2164,10 +2164,10 @@ function typeset_text(raw: u8[], hebrew: bool): string {
   let out = __alloc_u8(0);
   for i in 1..raw.len() {
     let v = raw[i] as i32 & 63;
-    let c = if (v == 63) { 0 } else { picks[v] as i32 };
-    if (v == 63) {
+    let c = if v == 63 { 0 } else { picks[v] as i32 };
+    if v == 63 {
       out = out.append(0xc2u8).append(0xadu8);
-    } else if (hebrew && (raw[i] as i32 & 64) != 0 && c >= 97 && c <= 122) {
+    } else if hebrew && (raw[i] as i32 & 64) != 0 && c >= 97 && c <= 122 {
       out = out.append(0xd7u8).append((0x90 + c - 97) as u8);
     } else {
       out = out.append(picks[v]);
@@ -2185,8 +2185,8 @@ function typeset_lines(p: typeset.Prepared, width: i32, sums: bool): string {
   let out = "";
   for l in p.lines([width]) {
     let g = p.glyphs(l);
-    out = out + " " + l.from.to_string() + "-" + l.to.to_string() + (if (l.hyphen) { "h" } else { "" }) + ":" + l.width.to_string() + ":" + g.glyphs.len().to_string();
-    if (sums) {
+    out = out + " " + l.from.to_string() + "-" + l.to.to_string() + (if l.hyphen { "h" } else { "" }) + ":" + l.width.to_string() + ":" + g.glyphs.len().to_string();
+    if sums {
       out = out + ":" + typeset_places(g, l.width);
     }
   }
@@ -2198,10 +2198,10 @@ function typeset_places(g: typeset.Glyphs, width: i32): string {
   let out = "";
   for k in 0..g.offsets.len() {
     sum += g.offsets[k];
-    if (g.xs[k] < 0 || g.xs[k] > width) {
+    if g.xs[k] < 0 || g.xs[k] > width {
       out = out + " out of line";
     }
-    if (k > 0 && g.xs[k] < g.xs[k - 1]) {
+    if k > 0 && g.xs[k] < g.xs[k - 1] {
       out = out + " out of order";
     }
   }
@@ -2216,10 +2216,10 @@ function typeset_places(g: typeset.Glyphs, width: i32): string {
 function typeset_directions(t: typeset.Text, faces: typeset.Face[], o: typeset.Options, width: i32): string {
   let a = typeset_lines(typeset.prepare(t, faces, o), width, true);
   let b = typeset_lines(typeset.prepare(t, faces, typeset.Options { ...o, direction: bidi.RTL }), width, true);
-  if ((a + b).contains(" out of ")) {
+  if (a + b).contains(" out of ") {
     return "misplaced";
   }
-  return if (a == b) { "same" } else { "differs" };
+  return if a == b { "same" } else { "differs" };
 }
 
 // The text of an input in parts. A byte whose two high bits are set
@@ -2235,24 +2235,24 @@ function typeset_mixed(raw: u8[]): TypesetMixed {
   let part = __alloc_u8(0);
   let on = false;
   for i in 1..raw.len() + 1 {
-    if (i < raw.len() && (raw[i] as i32 & 0xc0) != 0xc0) {
+    if i < raw.len() && (raw[i] as i32 & 0xc0) != 0xc0 {
       let v = raw[i] as i32 & 63;
-      part = if (v == 63) { part.append(0xc2u8).append(0xadu8) } else { part.append(picks[v]) };
+      part = if v == 63 { part.append(0xc2u8).append(0xadu8) } else { part.append(picks[v]) };
       continue;
     }
     let from = t.text.len();
     t = t.add(text_of(part), 0);
     part = __alloc_u8(0);
-    if (on && t.text.len() > from) {
+    if on && t.text.len() > from {
       wholes = wholes.append(from).append(t.text.len());
     }
-    if (i == raw.len()) {
+    if i == raw.len() {
       break;
     }
     let pick = raw[i] as i32 & 3;
-    if (pick == 0) {
+    if pick == 0 {
       t = t.add_box(0, 100 * (raw[i] as i32 >> 2 & 15), 3000, 100);
-    } else if (pick == 1) {
+    } else if pick == 1 {
       t = t.spaced(60 * ((raw[i] as i32 >> 2 & 3) - 1));
     } else {
       on = pick == 2;
@@ -2266,7 +2266,7 @@ function typeset_mixed(raw: u8[]): TypesetMixed {
 // `wholes`, after a character that does not end a line.
 function typeset_splits(text: string, wholes: i32[], l: typeset.Line): bool {
   for k in 0..wholes.len() / 2 {
-    if (l.from > wholes[2 * k] && l.from < wholes[2 * k + 1]) {
+    if l.from > wholes[2 * k] && l.from < wholes[2 * k + 1] {
       return text.as_bytes()[l.from - 1] != 10u8;
     }
   }
@@ -2278,8 +2278,8 @@ function typeset_splits(text: string, wholes: i32[], l: typeset.Line): bool {
 function typeset_boxes(g: typeset.Glyphs, l: typeset.Line): i32 {
   let boxes = 0;
   for k in 0..g.glyphs.len() {
-    boxes += if (g.glyphs[k] < 0) { 1 } else { 0 };
-    if (g.offsets[k] < l.from || g.offsets[k] > l.to) {
+    boxes += if g.glyphs[k] < 0 { 1 } else { 0 };
+    if g.offsets[k] < l.from || g.offsets[k] > l.to {
       return -1;
     }
   }
@@ -2297,13 +2297,13 @@ function typeset_objects(raw: u8[], faces: typeset.Face[], o: typeset.Options, w
   let before = 0;
   for l in p.lines([width]) {
     let boxes = typeset_boxes(p.glyphs(l), l);
-    if (boxes < 0) {
+    if boxes < 0 {
       return "strays";
     }
-    if (l.from < before || l.to < l.from || l.to > p.text.text.len() || boxes > 0 && l.ascent < 3000) {
+    if l.from < before || l.to < l.from || l.to > p.text.text.len() || boxes > 0 && l.ascent < 3000 {
       return "broken";
     }
-    if (typeset_splits(p.text.text, m.wholes, l)) {
+    if typeset_splits(p.text.text, m.wholes, l) {
       return "splits";
     }
     before = l.to;
@@ -2318,7 +2318,7 @@ function typeset_objects(raw: u8[], faces: typeset.Face[], o: typeset.Options, w
 // Hebrew letters, in which each script has its face. Last, it has the
 // result of typeset_objects.
 function typeset_summary(raw: u8[]): string {
-  if (raw.len() == 0) {
+  if raw.len() == 0 {
     return "typeset none";
   }
   let Ok(data) = base64.decode(typeset_vectors.plain_font()) else {
@@ -2331,7 +2331,7 @@ function typeset_summary(raw: u8[]): string {
   let scale = 1 + (bits >> 2 & 1);
   let width = (500 + (bits >> 3) * 500) * scale;
   let text = typeset_text(raw, false);
-  let o = typeset.Options { ...typeset.options(), justify: (bits & 1) == 0, patterns: if ((bits & 2) != 0) { Some(en_us.patterns()) } else { None } };
+  let o = typeset.Options { ...typeset.options(), justify: (bits & 1) == 0, patterns: if (bits & 2) != 0 { Some(en_us.patterns()) } else { None } };
   let faces = [typeset.face(font, "latn", 1000 * scale), typeset.face(font, "hebr", 1000 * scale)];
   let p = typeset.prepare(typeset.text().add(text, 0), faces, o);
   let mixed = typeset.text().add_scripts(typeset_text(raw, true), faces, 0);
@@ -2354,7 +2354,7 @@ function page_first(s: page.Shaped): (string, string, bool) {
 // the rules of tests/stdlib/page_checks.fern, and that `shape_again` from
 // a page of a different size gives the result of `shape`.
 function page_summary(raw: u8[]): string {
-  if (raw.len() < 2) {
+  if raw.len() < 2 {
     return "page none";
   }
   let width = (raw[0] as i32 * 4 + 4) as f64;
@@ -2372,17 +2372,17 @@ function page_summary(raw: u8[]): string {
   let other = page.shape(wide, fonts, [], page.layout(400.0, 600.0));
   let again = page.shape_again(other, f, fonts, [], page.layout(width, height));
   let holds = right && page_checks.everything(again) == all;
-  return "page ok " + counts + " crc " + crc32.of(all.as_bytes()).to_string() + (if (holds) { " holds" } else { " broken" });
+  return "page ok " + counts + " crc " + crc32.of(all.as_bytes()).to_string() + (if holds { " holds" } else { " broken" });
 }
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 3) {
+  if av.len() < 3 {
     eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
-  match (read_file_bytes(av[2])) {
+  match read_file_bytes(av[2]) {
     Ok(b) => {
       raw = b;
     },
@@ -2391,203 +2391,203 @@ function main(): i32 {
       return 2;
     }
   }
-  if (av[1] == "http") {
+  if av[1] == "http" {
     print(http_summary(raw));
     return 0;
   }
-  if (av[1] == "hpack") {
+  if av[1] == "hpack" {
     print(hpack_summary(raw));
     return 0;
   }
-  if (av[1] == "h2") {
+  if av[1] == "h2" {
     print(h2_summary(raw));
     return 0;
   }
-  if (av[1] == "qpack") {
+  if av[1] == "qpack" {
     print(qpack_summary(raw));
     return 0;
   }
-  if (av[1] == "quic") {
+  if av[1] == "quic" {
     print(quic_summary(raw));
     return 0;
   }
-  if (av[1] == "frames") {
+  if av[1] == "frames" {
     print(quic_frames_summary(raw));
     return 0;
   }
-  if (av[1] == "tls") {
+  if av[1] == "tls" {
     print(tls_summary(raw));
     return 0;
   }
-  if (av[1] == "tls-server") {
+  if av[1] == "tls-server" {
     print(tls_server_summary(raw));
     return 0;
   }
-  if (av[1] == "tls-hello") {
+  if av[1] == "tls-hello" {
     print(tls_hello_summary());
     return 0;
   }
-  if (av[1] == "tls-client") {
+  if av[1] == "tls-client" {
     print(tls_client_summary(raw));
     return 0;
   }
-  if (av[1] == "x509") {
+  if av[1] == "x509" {
     print(x509_summary(raw));
     return 0;
   }
-  if (av[1] == "inflate") {
+  if av[1] == "inflate" {
     print(inflate_summary(raw));
     return 0;
   }
-  if (av[1] == "gunzip") {
+  if av[1] == "gunzip" {
     print(gunzip_summary(raw));
     return 0;
   }
-  if (av[1] == "zlib") {
+  if av[1] == "zlib" {
     print(zlib_summary(raw));
     return 0;
   }
-  if (av[1] == "zstd") {
+  if av[1] == "zstd" {
     print(zstd_summary(raw));
     return 0;
   }
-  if (av[1] == "brotli") {
+  if av[1] == "brotli" {
     print(brotli_summary(raw));
     return 0;
   }
-  if (av[1] == "bzip2" || av[1] == "bzip2-limit") {
-    print(bzip2_summary(av[1], raw, if (av[1] == "bzip2") { DECODE_LIMIT } else { SMALL_LIMIT }));
+  if av[1] == "bzip2" || av[1] == "bzip2-limit" {
+    print(bzip2_summary(av[1], raw, if av[1] == "bzip2" { DECODE_LIMIT } else { SMALL_LIMIT }));
     return 0;
   }
-  if (av[1] == "lz4" || av[1] == "lz4-limit") {
-    print(lz4_summary(av[1], raw, if (av[1] == "lz4") { DECODE_LIMIT } else { SMALL_LIMIT }));
+  if av[1] == "lz4" || av[1] == "lz4-limit" {
+    print(lz4_summary(av[1], raw, if av[1] == "lz4" { DECODE_LIMIT } else { SMALL_LIMIT }));
     return 0;
   }
-  if (av[1] == "lzw" || av[1] == "lzw-limit") {
-    print(lzw_summary(av[1], raw, if (av[1] == "lzw") { DECODE_LIMIT } else { SMALL_LIMIT }));
+  if av[1] == "lzw" || av[1] == "lzw-limit" {
+    print(lzw_summary(av[1], raw, if av[1] == "lzw" { DECODE_LIMIT } else { SMALL_LIMIT }));
     return 0;
   }
-  if (av[1] == "xz" || av[1] == "xz-limit") {
-    print(xz_summary(av[1], raw, if (av[1] == "xz") { DECODE_LIMIT } else { SMALL_LIMIT }));
+  if av[1] == "xz" || av[1] == "xz-limit" {
+    print(xz_summary(av[1], raw, if av[1] == "xz" { DECODE_LIMIT } else { SMALL_LIMIT }));
     return 0;
   }
-  if (av[1] == "lzma" || av[1] == "lzma-limit") {
-    print(lzma_summary(av[1], raw, if (av[1] == "lzma") { DECODE_LIMIT } else { SMALL_LIMIT }));
+  if av[1] == "lzma" || av[1] == "lzma-limit" {
+    print(lzma_summary(av[1], raw, if av[1] == "lzma" { DECODE_LIMIT } else { SMALL_LIMIT }));
     return 0;
   }
-  if (av[1] == "zip") {
+  if av[1] == "zip" {
     print(zip_summary(raw));
     return 0;
   }
-  if (av[1] == "epub") {
+  if av[1] == "epub" {
     print(epub_summary(raw));
     return 0;
   }
-  if (av[1] == "pdf") {
+  if av[1] == "pdf" {
     print(pdf_summary(raw));
     return 0;
   }
-  if (av[1] == "pdf-render") {
+  if av[1] == "pdf-render" {
     print(pdf_render_summary(raw));
     return 0;
   }
-  if (av[1] == "dns") {
+  if av[1] == "dns" {
     print(dns_summary(raw));
     return 0;
   }
-  if (av[1] == "protobuf") {
+  if av[1] == "protobuf" {
     print(protobuf_summary(raw));
     return 0;
   }
-  if (av[1] == "jpeg") {
+  if av[1] == "jpeg" {
     print(jpeg_summary(raw));
     return 0;
   }
-  if (av[1] == "jbig2") {
+  if av[1] == "jbig2" {
     print(jbig2_summary(raw));
     return 0;
   }
-  if (av[1] == "png") {
+  if av[1] == "png" {
     print(png_summary(raw));
     return 0;
   }
-  if (av[1] == "gif") {
+  if av[1] == "gif" {
     print(gif_summary(raw));
     return 0;
   }
-  if (av[1] == "elf") {
+  if av[1] == "elf" {
     print(elf_summary(raw));
     return 0;
   }
-  if (av[1] == "cpio") {
+  if av[1] == "cpio" {
     print(cpio_summary(raw));
     return 0;
   }
-  if (av[1] == "classfile") {
+  if av[1] == "classfile" {
     print(classfile_summary(raw));
     return 0;
   }
-  if (av[1] == "fdt") {
+  if av[1] == "fdt" {
     print(fdt_summary(raw));
     return 0;
   }
-  if (av[1] == "truetype") {
+  if av[1] == "truetype" {
     print(truetype_summary(raw));
     return 0;
   }
-  if (av[1] == "woff") {
+  if av[1] == "woff" {
     print(woff_summary(raw));
     return 0;
   }
-  if (av[1] == "tzif") {
+  if av[1] == "tzif" {
     print(tzif_summary(raw));
     return 0;
   }
-  if (av[1] == "csv") {
+  if av[1] == "csv" {
     print(csv_summary(text_of(raw)));
     return 0;
   }
-  if (av[1] == "json") {
+  if av[1] == "json" {
     print(json_summary(text_of(raw)));
     return 0;
   }
-  if (av[1] == "xml") {
+  if av[1] == "xml" {
     print(xml_summary(raw));
     return 0;
   }
-  if (av[1] == "css") {
+  if av[1] == "css" {
     print(css_summary(raw));
     return 0;
   }
-  if (av[1] == "flow") {
+  if av[1] == "flow" {
     print(flow_summary(raw));
     return 0;
   }
-  if (av[1] == "page") {
+  if av[1] == "page" {
     print(page_summary(raw));
     return 0;
   }
-  if (av[1] == "url") {
+  if av[1] == "url" {
     print(url_summary(text_of(raw)));
     return 0;
   }
-  if (av[1] == "utf8") {
+  if av[1] == "utf8" {
     print(utf8_summary(raw));
     return 0;
   }
-  if (av[1] == "hyphen") {
+  if av[1] == "hyphen" {
     print(hyphen_summary(raw));
     return 0;
   }
-  if (av[1] == "paragraph") {
+  if av[1] == "paragraph" {
     print(paragraph_summary(raw));
     return 0;
   }
-  if (av[1] == "linebreak") {
+  if av[1] == "linebreak" {
     print(linebreak_summary(raw));
     return 0;
   }
-  if (av[1] == "typeset") {
+  if av[1] == "typeset" {
     print(typeset_summary(raw));
     return 0;
   }

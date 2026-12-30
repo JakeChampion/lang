@@ -110,7 +110,7 @@ function same(got: draw.Frame, want: draw.Frame, name: string): bool {
 pub function check(): i32 {
   let fs = test_fonts();
   let canvas = gl.open_offscreen(W, H);
-  if (canvas.is_none() || fs.faces.len() == 0) {
+  if canvas.is_none() || fs.faces.len() == 0 {
     return 9;
   }
   let light = screen(false);
@@ -119,14 +119,14 @@ pub function check(): i32 {
   let top = nodes_of(light, 0);
   let (got, p1) = gpu_frame(p, [scene.Pass { nodes: top, dy: 0, alpha: 1.0 }], light.theme.background);
   let want = cpu(fs, top, light.theme.background);
-  if (same(got, want, "page")) {
+  if same(got, want, "page") {
     n += 1;
   }
   draw.release(got);
   let moved = nodes_of(light, 330);
   let (got2, p2) = gpu_frame(p1, [scene.Pass { nodes: moved, dy: 0, alpha: 1.0 }], light.theme.background);
   let want2 = cpu(fs, moved, light.theme.background);
-  if (same(got2, want2, "scrolled") && testkit.differ(got2, want, TOLERANCE) > 0) {
+  if same(got2, want2, "scrolled") && testkit.differ(got2, want, TOLERANCE) > 0 {
     n += 10;
   }
   draw.release(got2);
@@ -135,7 +135,7 @@ pub function check(): i32 {
   let night = nodes_of(dark, 0);
   let (got3, p3) = gpu_frame(p2, [scene.Pass { nodes: night, dy: 0, alpha: 1.0 }], dark.theme.background);
   let want3 = cpu(fs, night, dark.theme.background);
-  if (same(got3, want3, "dark") && got3.pixel(2, 2) == dark.theme.background) {
+  if same(got3, want3, "dark") && got3.pixel(2, 2) == dark.theme.background {
     n += 100;
   }
   draw.release(got3);
@@ -148,7 +148,7 @@ pub function check(): i32 {
   let (got4, p4) = gpu_frame(p3, [scene.Pass { nodes: night, dy: 0, alpha: 1.0 }, scene.Pass { nodes: sheet, dy: 40, alpha: 0.5 }], dark.theme.background);
   let over = cpu(fs, sheet, light.theme.background);
   want3.blend_frame(over, 0, 40, 128);
-  if (same(got4, want3, "faded")) {
+  if same(got4, want3, "faded") {
     n += 1000;
   }
   draw.release(got4);

@@ -47,18 +47,18 @@ pub function default_limits(): Limits {
 }
 
 function valid_mime(mime: string): bool {
-  if (mime.len() < 7 || mime.len() > 128) {
+  if mime.len() < 7 || mime.len() > 128 {
     return false;
   }
   for b in mime.as_bytes() {
-    if (b == 0) {
+    if b == 0 {
       return false;
     }
   }
   let prefix = "video/".as_bytes();
   let bytes = mime.as_bytes();
   for i in 0..6 {
-    if (bytes[i] != prefix[i]) {
+    if bytes[i] != prefix[i] {
       return false;
     }
   }
@@ -74,17 +74,17 @@ function admitted(info: CodecInfo, request: Request): bool {
 }
 
 pub(package) function policy_rank(implementation: Implementation, policy: Policy): i32 {
-  return match (policy) {
-    HardwareOnly => if (implementation == Hardware) { 0 } else { -1 },
-    SoftwareOnly => if (implementation == Software) { 0 } else { -1 },
+  return match policy {
+    HardwareOnly => if implementation == Hardware { 0 } else { -1 },
+    SoftwareOnly => if implementation == Software { 0 } else { -1 },
     PlatformOrder => 0,
-    PreferHardware => match (implementation) { Hardware => 0, Software => 1, Unknown => 2 },
+    PreferHardware => match implementation { Hardware => 0, Software => 1, Unknown => 2 },
   };
 }
 
 function contains(infos: [CodecInfo], name: string): bool {
   for info in infos {
-    if (info.name == name) {
+    if info.name == name {
       return true;
     }
   }
@@ -95,7 +95,7 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: Policy): Code
   let out: CodecInfo[] = [];
   for rank in 0..3 {
     for info in infos {
-      if (admitted(info, request) && policy_rank(info.implementation, policy) == rank && !contains(out, info.name)) {
+      if admitted(info, request) && policy_rank(info.implementation, policy) == rank && !contains(out, info.name) {
         out = out.append(info);
       }
     }
@@ -108,7 +108,7 @@ pub function prefer_low_latency(infos: [CodecInfo]): CodecInfo[] {
   let first: CodecInfo[] = [];
   let rest: CodecInfo[] = [];
   for info in infos {
-    if (info.low_latency) {
+    if info.low_latency {
       first = first.append(info);
     } else {
       rest = rest.append(info);
@@ -123,7 +123,7 @@ pub(package) function pop(env: jni.Env): () {
 
 function healthy(env: jni.Env): bool {
   let exception = jni.exception_occurred(env);
-  if (exception.is_null()) {
+  if exception.is_null() {
     return true;
   }
   let _ = jni.exception_clear(env);
@@ -133,7 +133,7 @@ function healthy(env: jni.Env): bool {
 
 // The result of a wrapper. An error of Java is `Platform`.
 pub(package) function platform[T](got: Result[T, jni.JavaError]): Result[T, frame.VideoError] {
-  return match (got) {
+  return match got {
     Ok(value) => Ok(value),
     Err(_) => Err(frame.Platform),
   };
@@ -147,10 +147,10 @@ pub(package) function classes(env: jni.Env): Result[bindings.Classes, frame.Vide
 // The length of `array`, which is at most `maximum`.
 pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Result[i32, frame.VideoError] {
   let count = jni.get_array_length(env, array.ref);
-  if (!healthy(env)) {
+  if !healthy(env) {
     return Err(frame.Platform);
   }
-  if (count < 0 || count > maximum) {
+  if count < 0 || count > maximum {
     return Err(frame.Limit);
   }
   return Ok(count);
@@ -159,7 +159,7 @@ pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Res
 // A local reference to element `i` of `array`.
 function element(env: jni.Env, array: jni.Object, i: i32): Result[jni.Local, frame.VideoError] {
   let item = jni.get_object_array_element(env, array.ref, i);
-  if (!healthy(env) || item.is_null()) {
+  if !healthy(env) || item.is_null() {
     return Err(frame.Platform);
   }
   return Ok(item);
@@ -171,7 +171,7 @@ pub(package) function info_at(env: jni.Env, infos: jni.Object, i: i32): Result[b
 }
 
 pub(package) function set_positive(env: jni.Env, c: bindings.Classes, format: bindings.MediaFormat, key: string, value: i32): Result[(), frame.VideoError] {
-  if (value > 0) {
+  if value > 0 {
     platform(c.media_format.set_integer(env, format, key, value))?;
   }
   return Ok(());
@@ -179,7 +179,7 @@ pub(package) function set_positive(env: jni.Env, c: bindings.Classes, format: bi
 
 function request_format(env: jni.Env, c: bindings.Classes, request: Request): Result[bindings.MediaFormat, frame.VideoError] {
   let format = platform(c.media_format.create_video_format(env, request.mime, request.width, request.height))?;
-  if (format.is_null()) {
+  if format.is_null() {
     return Err(frame.Platform);
   }
   set_positive(env, c, format, "frame-rate", request.frame_rate)?;
@@ -192,7 +192,7 @@ function request_format(env: jni.Env, c: bindings.Classes, request: Request): Re
 
 function profiles(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo_CodecCapabilities, limits: Limits): Result[ProfileLevel[], frame.VideoError] {
   let array = platform(c.media_codec_info_codec_capabilities.profile_levels(env, caps))?;
-  if (array.is_null()) {
+  if array.is_null() {
     return Err(frame.Platform);
   }
   let count = length(env, array, limits.max_profiles)?;
@@ -209,19 +209,19 @@ function profiles(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecIn
 
 function colors(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo_CodecCapabilities, limits: Limits): Result[i32[], frame.VideoError] {
   let array = platform(c.media_codec_info_codec_capabilities.color_formats(env, caps))?;
-  if (array.is_null()) {
+  if array.is_null() {
     return Err(frame.Platform);
   }
   let count = length(env, array, limits.max_color_formats)?;
   let out = jni.int_array_region(env, array.ref, 0, count);
-  if (!healthy(env)) {
+  if !healthy(env) {
     return Err(frame.Platform);
   }
   return Ok(out);
 }
 
 pub(package) function push(env: jni.Env): Result[(), frame.VideoError] {
-  if (!jni.push_local_frame(env, 64)) {
+  if !jni.push_local_frame(env, 64) {
     return Err(frame.Platform);
   }
   return Ok(());
@@ -229,7 +229,7 @@ pub(package) function push(env: jni.Env): Result[(), frame.VideoError] {
 
 function supported_types(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo): Result[string[], frame.VideoError] {
   let types = platform(c.media_codec_info.get_supported_types(env, info))?;
-  if (types.is_null()) {
+  if types.is_null() {
     return Err(frame.Platform);
   }
   defer jni.delete_local_ref(env, types.local());
@@ -239,7 +239,7 @@ function supported_types(env: jni.Env, c: bindings.Classes, info: bindings.Media
     let item = element(env, types, i)?;
     out = out.append(jni.string_of(env, item.ref));
     let _ = jni.delete_local_ref(env, item);
-    if (!healthy(env)) {
+    if !healthy(env) {
       return Err(frame.Platform);
     }
   }
@@ -257,10 +257,10 @@ pub(package) function supports_type(env: jni.Env, c: bindings.Classes, info: bin
 
 pub(package) function codec_name(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo): Result[string, frame.VideoError] {
   let name = platform(c.media_codec_info.get_name(env, info))?;
-  if (name.len() > 512) {
+  if name.len() > 512 {
     return Err(frame.Limit);
   }
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return Err(frame.Platform);
   }
   return Ok(name);
@@ -268,7 +268,7 @@ pub(package) function codec_name(env: jni.Env, c: bindings.Classes, info: bindin
 
 pub(package) function codec_caps(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, mime: string): Result[bindings.MediaCodecInfo_CodecCapabilities, frame.VideoError] {
   let caps = platform(c.media_codec_info.get_capabilities_for_type(env, info, mime))?;
-  if (caps.is_null()) {
+  if caps.is_null() {
     return Err(frame.Platform);
   }
   return Ok(caps);
@@ -276,7 +276,7 @@ pub(package) function codec_caps(env: jni.Env, c: bindings.Classes, info: bindin
 
 // None when the codec throws for `format`.
 pub(package) function format_supported(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo_CodecCapabilities, format: bindings.MediaFormat): Option[bool] {
-  return match (c.media_codec_info_codec_capabilities.is_format_supported(env, caps, format)) {
+  return match c.media_codec_info_codec_capabilities.is_format_supported(env, caps, format) {
     Ok(supported) => Some(supported),
     Err(_) => None,
   };
@@ -285,16 +285,16 @@ pub(package) function format_supported(env: jni.Env, c: bindings.Classes, caps: 
 pub(package) struct Attributes { implementation: Implementation, vendor: bool, alias: bool }
 
 pub(package) function attributes(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, api_level: i32): Result[Attributes, frame.VideoError] {
-  if (api_level < 29) {
+  if api_level < 29 {
     return Ok(Attributes { implementation: Unknown, vendor: false, alias: false });
   }
   let hardware = platform(c.media_codec_info.is_hardware_accelerated(env, info))?;
   let software = platform(c.media_codec_info.is_software_only(env, info))?;
   let implementation = Unknown;
-  if (hardware && !software) {
+  if hardware && !software {
     implementation = Hardware;
   }
-  if (software && !hardware) {
+  if software && !hardware {
     implementation = Software;
   }
   let vendor = platform(c.media_codec_info.is_vendor(env, info))?;
@@ -311,10 +311,10 @@ function report(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo
 function inspect_codec(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, format: bindings.MediaFormat, request: Request, api_level: i32, limits: Limits): Result[Option[CodecInfo], frame.VideoError] {
   push(env)?;
   defer pop(env);
-  if (is_encoder(env, c, info)? != request.encoder) {
+  if is_encoder(env, c, info)? != request.encoder {
     return Ok(None);
   }
-  if (!supports_type(env, c, info, request.mime)?) {
+  if !supports_type(env, c, info, request.mime)? {
     return Ok(None);
   }
   let caps = codec_caps(env, c, info, request.mime)?;
@@ -327,11 +327,11 @@ function inspect_codec(env: jni.Env, c: bindings.Classes, info: bindings.MediaCo
 // The array of each regular codec of the device.
 pub(package) function codec_infos(env: jni.Env, c: bindings.Classes): Result[jni.Object, frame.VideoError] {
   let list = platform(c.media_codec_list.new(env, bindings.MEDIA_CODEC_LIST_REGULAR_CODECS))?;
-  if (list.is_null()) {
+  if list.is_null() {
     return Err(frame.Platform);
   }
   let infos = platform(c.media_codec_list.get_codec_infos(env, list))?;
-  if (infos.is_null()) {
+  if infos.is_null() {
     return Err(frame.Platform);
   }
   return Ok(infos);
@@ -345,7 +345,7 @@ function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, request: 
     let info = info_at(env, infos, i)?;
     let inspected = inspect_codec(env, c, info, format, request, api_level, limits);
     let _ = jni.delete_local_ref(env, info.local());
-    match (inspected?) {
+    match inspected? {
       Some(value) => {
         out = out.append(value);
       },
@@ -357,7 +357,7 @@ function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, request: 
 
 // The types of codec `info` when it is a decoder, else none.
 function decoder_types_of(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo): Result[string[], frame.VideoError] {
-  if (is_encoder(env, c, info)?) {
+  if is_encoder(env, c, info)? {
     return Ok([]);
   }
   return supported_types(env, c, info);
@@ -365,14 +365,14 @@ function decoder_types_of(env: jni.Env, c: bindings.Classes, info: bindings.Medi
 
 // Each MIME type that a regular decoder of the device takes, once.
 pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame.VideoError] {
-  if (env.is_null()) {
+  if env.is_null() {
     return Err(frame.Header);
   }
-  if (limits.max_codecs < 0) {
+  if limits.max_codecs < 0 {
     return Err(frame.Limit);
   }
   let pending = jni.exception_occurred(env);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     let _ = jni.delete_local_ref(env, pending);
     return Err(frame.Platform);
   }
@@ -389,7 +389,7 @@ pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame
     let _ = jni.delete_local_ref(env, info.local());
     let types = got?;
     for t in types {
-      if (!out.contains(t)) {
+      if !out.contains(t) {
         out = out.append(t);
       }
     }
@@ -398,14 +398,14 @@ pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame
 }
 
 pub function discover(env: jni.Env, api_level: i32, request: Request, limits: Limits): Result[CodecInfo[], frame.VideoError] {
-  if (env.is_null() || api_level < 21 || !valid(request)) {
+  if env.is_null() || api_level < 21 || !valid(request) {
     return Err(frame.Header);
   }
-  if (limits.max_codecs < 0 || limits.max_profiles < 0 || limits.max_color_formats < 0) {
+  if limits.max_codecs < 0 || limits.max_profiles < 0 || limits.max_color_formats < 0 {
     return Err(frame.Limit);
   }
   let pending = jni.exception_occurred(env);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     let _ = jni.delete_local_ref(env, pending);
     return Err(frame.Platform);
   }

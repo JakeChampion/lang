@@ -4,14 +4,14 @@ import "std/video/frame";
 import "std/test";
 
 function pattern(length: i64, short: i32, offset: i64, requested: i32): Result[u8[], frame.VideoError] {
-  if (offset < 0i64 || offset > length || requested < 1 || requested > 4096) {
+  if offset < 0i64 || offset > length || requested < 1 || requested > 4096 {
     return Err(frame.Platform);
   }
   let count = requested;
-  if (short > 0 && count > short) {
+  if short > 0 && count > short {
     count = short;
   }
-  if (count as i64 > length - offset) {
+  if count as i64 > length - offset {
     count = (length - offset) as i32;
   }
   let bytes: u8[] = [];
@@ -23,16 +23,16 @@ function pattern(length: i64, short: i32, offset: i64, requested: i32): Result[u
 
 function reference(length: i64, short: i32, digest: string): bool {
   let read = (offset: i64, count: i32): Result[u8[], frame.VideoError] => pattern(length, short, offset, count);
-  return match (content_read.inspect_with(length, read)) { Ok(value) => value.bytes == length && value.digest == digest, _ => false };
+  return match content_read.inspect_with(length, read) { Ok(value) => value.bytes == length && value.digest == digest, _ => false };
 }
 
 function digests(): test.TestOutcome {
   for short in [1, 7, 4096] {
-    if (!reference(8193i64, short, "7e3691790cd64b19d4edb1a80e988214515abeb53aa0f34ffbfe4b4bf405d120")) {
+    if !reference(8193i64, short, "7e3691790cd64b19d4edb1a80e988214515abeb53aa0f34ffbfe4b4bf405d120") {
       return test.fail("independent SHA-256 with short reads");
     }
   }
-  if (!reference(2097152i64, 4096, "1e075c8d478ad21844e33e830a695ef03a4d2488b69ee275bd8947618bb1be1e")) {
+  if !reference(2097152i64, 4096, "1e075c8d478ad21844e33e830a695ef03a4d2488b69ee275bd8947618bb1be1e") {
     return test.fail("exact two-MiB fixture bound");
   }
   return test.pass();
@@ -43,7 +43,7 @@ function abc(): test.TestOutcome {
     let input: u8[] = [97, 98, 99];
     let bytes: u8[] = [];
     for i in 0..count {
-      if (offset + i as i64 < 3i64) {
+      if offset + i as i64 < 3i64 {
         bytes = bytes.append(input[offset as i32 + i]);
       }
     }
@@ -52,7 +52,7 @@ function abc(): test.TestOutcome {
   let Ok(value) = content_read.inspect_with(3i64, read) else {
     return test.fail("abc probe");
   };
-  if (value.digest != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") {
+  if value.digest != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
     return test.fail("FIPS abc digest");
   }
   return test.pass();
@@ -66,37 +66,37 @@ function early_limits(): test.TestOutcome {
   };
   for (length, expected) in [(-1i64, frame.Header), (0i64, frame.Header), (2097153i64, frame.Limit)] {
     if let Err(error) = content_read.inspect_with(length, read) {
-      if (error != expected) {
+      if error != expected {
         return test.fail("exact admission error");
       }
     } else {
       return test.fail("invalid length accepted");
     }
   }
-  if (calls.get() != 0) {
+  if calls.get() != 0 {
     return test.fail("read before length admission");
   }
   return test.pass();
 }
 
 function malformed(kind: i32, offset: i64): Result[u8[], frame.VideoError] {
-  if (kind == 0) {
+  if kind == 0 {
     return Ok([]);
   }
-  if (kind == 1) {
+  if kind == 1 {
     return Ok([0, 1, 2, 3]);
   }
-  if (kind == 2) {
+  if kind == 2 {
     return Err(frame.Limit);
   }
-  return Ok(if (offset == 3i64) { [4] } else { [0, 1, 2] });
+  return Ok(if offset == 3i64 { [4] } else { [0, 1, 2] });
 }
 
 function source_failures(): test.TestOutcome {
   for (kind, expected) in [(0, frame.Truncated), (1, frame.Platform), (2, frame.Limit), (3, frame.Platform)] {
     let read = (offset: i64, _count: i32): Result[u8[], frame.VideoError] => malformed(kind, offset);
     if let Err(error) = content_read.inspect_with(3i64, read) {
-      if (error != expected) {
+      if error != expected {
         return test.fail("read error category");
       }
     } else {
@@ -113,10 +113,10 @@ function audio_limits(): test.TestOutcome {
     return Err(frame.Platform);
   };
   for length in [-1i64, 0i64, 2097153i64] {
-    let expected = if (length > 2097152i64) { frame.Limit } else { frame.Header };
-    match (audio_content.open_with(length, read, 0i64)) {
+    let expected = if length > 2097152i64 { frame.Limit } else { frame.Header };
+    match audio_content.open_with(length, read, 0i64) {
       Err(value) => {
-        if (value != expected) {
+        if value != expected {
           return test.fail("AAC content length error before I/O");
         }
       },
@@ -125,7 +125,7 @@ function audio_limits(): test.TestOutcome {
       }
     }
   }
-  if (calls.get() != 0) {
+  if calls.get() != 0 {
     return test.fail("AAC length guard accessed source");
   }
   return test.pass();
@@ -144,9 +144,9 @@ function audio_requests(): test.TestOutcome {
     }
   }
   for count in [-1, 4097, 2147483647] {
-    match (io.read(count)) {
+    match io.read(count) {
       Err(Other(_, message, 22)) => {
-        if (message != "asset read limit") {
+        if message != "asset read limit" {
           return test.fail("AAC content request reached I/O");
         }
       },
@@ -155,17 +155,17 @@ function audio_requests(): test.TestOutcome {
       }
     }
   }
-  if (calls.get() != 0) {
+  if calls.get() != 0 {
     return test.fail("AAC request guard accessed source");
   }
   return test.pass();
 }
 
 function audio_pattern(offset: i64, count: i32): Result[u8[], frame.VideoError] {
-  if (offset < 0i64 || offset >= 3i64 || count != (3i64 - offset) as i32) {
+  if offset < 0i64 || offset >= 3i64 || count != (3i64 - offset) as i32 {
     return Err(frame.Platform);
   }
-  return Ok(if (offset == 0i64) { [0u8, 1u8] } else { [2u8] });
+  return Ok(if offset == 0i64 { [0u8, 1u8] } else { [2u8] });
 }
 
 function audio_sizes(first: [u8], second: [u8], end: [u8], calls: i32): bool {
@@ -179,10 +179,10 @@ function audio_ranges(): test.TestOutcome {
     return audio_pattern(offset, count);
   };
   let io = audio_content.input_with(3i64, read);
-  let first = match (io.read(4096)) { Ok(value) => value, Err(_) => { return test.fail("first short asset read"); } };
-  let second = match (io.read(4096)) { Ok(value) => value, Err(_) => { return test.fail("final asset clamp"); } };
-  let end = match (io.read(1)) { Ok(value) => value, Err(_) => { return test.fail("declared asset EOF"); } };
-  if (!audio_sizes(first, second, end, calls.get())) {
+  let first = match io.read(4096) { Ok(value) => value, Err(_) => { return test.fail("first short asset read"); } };
+  let second = match io.read(4096) { Ok(value) => value, Err(_) => { return test.fail("final asset clamp"); } };
+  let end = match io.read(1) { Ok(value) => value, Err(_) => { return test.fail("declared asset EOF"); } };
+  if !audio_sizes(first, second, end, calls.get()) {
     return test.fail("relative short-read progress and EOF without I/O");
   }
   return test.pass();
@@ -194,7 +194,7 @@ function audio_oversized(): test.TestOutcome {
   let Err(Other(_, message, _)) = io.read(3) else {
     return test.fail("oversized content callback accepted");
   };
-  return if (message == "oversized asset read") { test.pass() } else { test.fail("content callback error") };
+  return if message == "oversized asset read" { test.pass() } else { test.fail("content callback error") };
 }
 
 function main(): i32 {

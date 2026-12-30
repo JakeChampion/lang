@@ -38,7 +38,7 @@ function write_size(): i32 {
 }
 
 function write_out(o: Out, data: u8[]): () {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return;
   }
   if let Err(e) = o.w.write_bytes(data) {
@@ -48,7 +48,7 @@ function write_out(o: Out, data: u8[]): () {
 }
 
 function join_prefix(front: u8[], back: u8[], end: i32): u8[] {
-  if (end == 0) {
+  if end == 0 {
     return front;
   }
   let result = __alloc_u8(front.len() + end);
@@ -65,12 +65,12 @@ function find_plain(s: Settings, w: u8[], bound: i32): i32 {
   let n = s.sep.len();
   let first = s.sep[0] as i32;
   let k = bound - n;
-  while (k >= 0) {
+  while k >= 0 {
     let j = __rmemchr_bytes(w, first, k);
-    if (j < 0) {
+    if j < 0 {
       break;
     }
-    if (n == 1 || __mismatch_bytes(w, j, s.sep, 0, n) == n) {
+    if n == 1 || __mismatch_bytes(w, j, s.sep, 0, n) == n {
       return j;
     }
     k = j - 1;
@@ -87,10 +87,10 @@ struct Src { r: Reader, held: u8[], seekable: bool }
 function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[], bool) {
   let out = o;
   let empty: u8[] = [];
-  if (!src.seekable) {
+  if !src.seekable {
     let lo = at as i32;
     let hi = lo + n as i32;
-    if (hi > src.held.len()) {
+    if hi > src.held.len() {
       hi = src.held.len();
     }
     let h = buf_new(hi - lo);
@@ -99,7 +99,7 @@ function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[]
     buf_free(h);
     return (out, bytes, true);
   }
-  match (src.r.seek(at, 0)) {
+  match src.r.seek(at, 0) {
     Ok(_) => {},
     Err(e) => {
       return (fail(out, gnu.quotef(name) + ": seek failed: " + gnu.io_error_text(e)), empty, false);
@@ -108,16 +108,16 @@ function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[]
   let got: u8[] = [];
   let h = 0 as usize;
   let used = 0 as i64;
-  while (used < n) {
-    match (src.r.read_chunk_bytes((n - used) as i32)) {
+  while used < n {
+    match src.r.read_chunk_bytes((n - used) as i32) {
       Ok(c) => {
-        if (c.len() == 0) {
+        if c.len() == 0 {
           break;
         }
-        if (used == 0 as i64) {
+        if used == 0 as i64 {
           got = c;
         } else {
-          if (h == 0 as usize) {
+          if h == 0 as usize {
             h = buf_new(n as i32);
             buf_push_bytes_range(h, got, 0, got.len());
           }
@@ -126,14 +126,14 @@ function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[]
         used = used + c.len() as i64;
       },
       Err(e) => {
-        if (h != 0 as usize) {
+        if h != 0 as usize {
           buf_free(h);
         }
         return (fail(out, gnu.quotef(name) + ": read error: " + gnu.io_error_text(e)), empty, false);
       }
     }
   }
-  if (h != 0 as usize) {
+  if h != 0 as usize {
     got = buf_take_bytes(h);
     buf_free(h);
   }
@@ -143,22 +143,22 @@ function read_block(src: Src, name: string, at: i64, n: i64, o: Out): (Out, u8[]
 function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): Out {
   let out = o;
   let h = o.buf;
-  if (size < 1 as i64) {
+  if size < 1 as i64 {
     return out;
   }
   let block = initial_read_size();
   let saved = size % block;
-  if (saved == 0 as i64) {
+  if saved == 0 as i64 {
     saved = block;
   }
   let file_pos = size - saved;
   let w = src.held;
-  if (!src.seekable && !s.regex) {
+  if !src.seekable && !s.regex {
     file_pos = 0 as i64;
   } else {
     let rb: (Out, u8[], bool) = read_block(src, name, file_pos, block, out);
     out = rb.0;
-    if (!rb.2) {
+    if !rb.2 {
       return out;
     }
     w = rb.1;
@@ -168,21 +168,21 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
   let first_time = true;
   let plain = !s.regex && s.sep.len() == 1;
   let sep_offset = 1;
-  if (s.before) {
+  if s.before {
     sep_offset = 0;
   }
   let sepb = 0;
-  if (plain) {
+  if plain {
     sepb = s.sep[0] as i32;
   }
-  while (true) {
-    if (plain && !first_time && bound > 0) {
+  while true {
+    if plain && !first_time && bound > 0 {
       let j = __rmemchr_bytes(w, sepb, bound - 1);
-      while (j >= 0 && past_end - j - sep_offset < write_size() - buf_len(h)) {
+      while j >= 0 && past_end - j - sep_offset < write_size() - buf_len(h) {
         buf_push_bytes_range(h, w, j + sep_offset, past_end);
         past_end = j + sep_offset;
         bound = j;
-        if (j == 0) {
+        if j == 0 {
           j = -1;
         } else {
           j = __rmemchr_bytes(w, sepb, j - 1);
@@ -191,7 +191,7 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
     }
     let m0 = 0;
     let m1 = 0;
-    if (s.regex) {
+    if s.regex {
       let m: (i32, i32) = s.re.search_back_bytes(w, bound);
       m0 = m.0;
       m1 = m.1;
@@ -202,19 +202,19 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
     let lo = 0;
     let last = true;
     let emit = true;
-    if (m0 >= 0) {
+    if m0 >= 0 {
       last = false;
       lo = m1;
-      if (s.before) {
+      if s.before {
         lo = m0;
-      } else if (first_time && m1 == past_end) {
+      } else if first_time && m1 == past_end {
         emit = false;
       }
-    } else if (file_pos > 0 as i64) {
-      if (past_end as i64 > block) {
+    } else if file_pos > 0 as i64 {
+      if past_end as i64 > block {
         block *= 2 as i64;
       }
-      if (file_pos >= block) {
+      if file_pos >= block {
         file_pos -= block;
       } else {
         block = file_pos;
@@ -222,15 +222,15 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
       }
       let next: (Out, u8[], bool) = read_block(src, name, file_pos, block, out);
       out = next.0;
-      if (!next.2) {
+      if !next.2 {
         return out;
       }
       let n = next.1.len();
       w = join_prefix(next.1, w, past_end);
       let straddle = n + s.sep.len() - 1;
-      if (s.regex) {
+      if s.regex {
         bound = n + past_end;
-      } else if (n + bound < straddle) {
+      } else if n + bound < straddle {
         bound = n + bound;
       } else {
         bound = straddle;
@@ -238,25 +238,25 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
       past_end = n + past_end;
       continue;
     }
-    if (emit && lo < past_end) {
+    if emit && lo < past_end {
       let avail = write_size() - buf_len(h);
-      if (past_end - lo < avail) {
+      if past_end - lo < avail {
         buf_push_bytes_range(h, w, lo, past_end);
       } else {
         buf_push_bytes_range(h, w, lo, lo + avail);
         write_out(out, buf_take_bytes(h));
         let from = lo + avail;
-        while (past_end - from >= write_size()) {
+        while past_end - from >= write_size() {
           buf_push_bytes_range(h, w, from, from + write_size());
           write_out(out, buf_take_bytes(h));
           from += write_size();
         }
-        if (from < past_end) {
+        if from < past_end {
           buf_push_bytes_range(h, w, from, past_end);
         }
       }
     }
-    if (last) {
+    if last {
       return out;
     }
     past_end = lo;
@@ -267,20 +267,20 @@ function tac_backward(src: Src, name: string, size: i64, o: Out, s: Settings): O
 
 function hold_stream(r: Reader): Result[u8[], IoError] {
   let first = r.read_chunk_bytes(65536)?;
-  if (first.len() == 0) {
+  if first.len() == 0 {
     return Ok(first);
   }
   let next = r.read_chunk_bytes(65536)?;
-  if (next.len() == 0) {
+  if next.len() == 0 {
     return Ok(first);
   }
   let h = buf_new(65536);
   buf_push_bytes_range(h, first, 0, first.len());
   loop {
     buf_push_bytes_range(h, next, 0, next.len());
-    match (r.read_chunk_bytes(65536)) {
+    match r.read_chunk_bytes(65536) {
       Ok(c) => {
-        if (c.len() == 0) {
+        if c.len() == 0 {
           break;
         }
         next = c;
@@ -301,10 +301,10 @@ function tac_file(path: string, o: Out, s: Settings): Out {
   let is_stdin = path == "-";
   let name = path;
   let r = stdin();
-  if (is_stdin) {
+  if is_stdin {
     name = "standard input";
   } else {
-    match (open_reader(path)) {
+    match open_reader(path) {
       Ok(f) => {
         r = f;
       },
@@ -315,7 +315,7 @@ function tac_file(path: string, o: Out, s: Settings): Out {
   }
   let size = 0 as i64;
   let seekable = false;
-  match (r.seek(0 as i64, 2)) {
+  match r.seek(0 as i64, 2) {
     Ok(n) => {
       size = n;
       seekable = true;
@@ -323,8 +323,8 @@ function tac_file(path: string, o: Out, s: Settings): Out {
     Err(_) => {}
   }
   let src = Src { r: r, held: [], seekable: true };
-  if (!seekable) {
-    match (hold_stream(r)) {
+  if !seekable {
+    match hold_stream(r) {
       Ok(bytes) => {
         size = bytes.len() as i64;
         src = Src { r: r, held: bytes, seekable: false };
@@ -335,7 +335,7 @@ function tac_file(path: string, o: Out, s: Settings): Out {
     }
   }
   out = tac_backward(src, name, size, out, s);
-  if (!is_stdin) {
+  if !is_stdin {
     if let Err(e) = r.close() {
       out = fail(out, gnu.quotef(path) + ": read error: " + gnu.io_error_text(e));
     }
@@ -354,16 +354,16 @@ pub function main(): i32 {
   let before = false;
   let regex = false;
   let g = gnu.getopt_new(argv, opts, "tac", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_before()) {
+        if m.id == opt_before() {
           before = true;
-        } else if (m.id == opt_regex()) {
+        } else if m.id == opt_regex() {
           regex = true;
-        } else if (m.id == opt_separator()) {
+        } else if m.id == opt_separator() {
           sep = m.value;
         }
       },
@@ -374,51 +374,51 @@ pub function main(): i32 {
   }
 
   let re = bre.bre_compile("");
-  if (regex) {
-    if (sep.len() == 0) {
+  if regex {
+    if sep.len() == 0 {
       gnu.error("separator cannot be empty");
       exit(1);
     }
     re = bre.bre_compile_syntax(sep, bre.emacs_syntax());
-    if (re.err.len() > 0) {
+    if re.err.len() > 0 {
       gnu.error(re.err);
       exit(1);
     }
-  } else if (sep.len() == 0) {
+  } else if sep.len() == 0 {
     sep = "\x00";
   }
   let s = Settings { sep: sep.bytes(), before: before, regex: regex, re: re };
 
   let files = g.operands();
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = files.append("-");
   }
   let out = Out { w: stdout(), buf: buf_new(write_size()), ok: true };
   let read_stdin = false;
   let i = 0;
-  while (i < files.len()) {
-    if (files[i] == "-") {
+  while i < files.len() {
+    if files[i] == "-" {
       read_stdin = true;
     }
     out = tac_file(files[i], out, s);
     i += 1;
   }
-  if (buf_len(out.buf) > 0) {
+  if buf_len(out.buf) > 0 {
     write_out(out, buf_take_bytes(out.buf));
   }
   buf_free(out.buf);
-  if (read_stdin) {
+  if read_stdin {
     if let Err(e) = stdin().close() {
       out = fail(out, "-: " + gnu.io_error_text(e));
     }
   }
   if let Err(e) = out.w.close() {
-    if (errno.of(e) != errno.EBADF) {
+    if errno.of(e) != errno.EBADF {
       gnu.error("write error: " + gnu.io_error_text(e));
       exit(1);
     }
   }
-  if (!out.ok) {
+  if !out.ok {
     return 1;
   }
   return 0;

@@ -4,7 +4,7 @@ import "std/result";
 
 function test_empty(): test.TestOutcome {
   let w = io.bytes_writer_new();
-  if (!w.is_empty() || w.len() != 0) {
+  if !w.is_empty() || w.len() != 0 {
     return test.fail("empty buffer state");
   }
   return test.assert_is_some_eq(w.into_string().ok(), "");
@@ -13,7 +13,7 @@ function test_empty(): test.TestOutcome {
 function test_write_string(): test.TestOutcome {
   let w = io.bytes_writer_new();
   w = w.write_string("abc");
-  if (w.len() != 3 || w.is_empty()) {
+  if w.len() != 3 || w.is_empty() {
     return test.fail("written buffer state");
   }
   return test.assert_is_some_eq(w.into_string().ok(), "abc");
@@ -42,7 +42,7 @@ function test_mixed_writes(): test.TestOutcome {
   w = w.write_string("a");
   w = w.write_byte(98);
   w = w.write_bytes("cd".bytes());
-  if (w.len() != 4) {
+  if w.len() != 4 {
     return test.fail("mixed write length");
   }
   return test.assert_is_some_eq(w.into_string().ok(), "abcd");
@@ -56,7 +56,7 @@ function test_into_bytes(): test.TestOutcome {
 
 function test_into_string_refuses_ill_formed(): test.TestOutcome {
   let w = io.bytes_writer_new().write_string("a").write_byte(255).write_string("b");
-  match (w.into_string()) {
+  match w.into_string() {
     Ok(s) => {
       return test.fail("into_string accepted: " + s);
     },
@@ -69,7 +69,7 @@ function test_into_string_refuses_ill_formed(): test.TestOutcome {
 function test_reset(): test.TestOutcome {
   let w = io.bytes_writer_new().write_string("discard me");
   w = w.reset();
-  if (!w.is_empty()) {
+  if !w.is_empty() {
     return test.fail("reset buffer state");
   }
   return test.assert_is_some_eq(w.into_string().ok(), "");
@@ -136,7 +136,7 @@ function flushes_at_cap(b0: io.BufWriter): Result[bool, IoError] {
 }
 
 function test_buf_writer_flushes_at_cap(): test.TestOutcome {
-  match (flushes_at_cap(io.buf_writer_new(stderr(), 8))) {
+  match flushes_at_cap(io.buf_writer_new(stderr(), 8)) {
     Ok(ok) => {
       return test.assert_true(ok);
     },
@@ -147,7 +147,7 @@ function test_buf_writer_flushes_at_cap(): test.TestOutcome {
 }
 
 function is_no_space(r: Result[io.BufWriter, IoError]): bool {
-  match (r) {
+  match r {
     Err(Other(_, msg, _)) => {
       return msg == "No space left on device";
     },
@@ -159,14 +159,14 @@ function is_no_space(r: Result[io.BufWriter, IoError]): bool {
 }
 
 function test_buf_writer_write_reports_failed_flush(): test.TestOutcome {
-  match (open_writer("/dev/full")) {
+  match open_writer("/dev/full") {
     Ok(w) => {
       let b = io.buf_writer_new(w, 4);
-      if (!is_no_space(b.write_string("past the capacity"))) {
+      if !is_no_space(b.write_string("past the capacity")) {
         return test.fail("write_string past the capacity did not answer the refused write");
       }
       let c = io.buf_writer_new(w, 4);
-      if (!is_no_space(c.write_bytes("abcd".bytes()))) {
+      if !is_no_space(c.write_bytes("abcd".bytes())) {
         return test.fail("write_bytes reaching the capacity did not answer the refused flush");
       }
       return test.assert_true(c.buffered() == 0);
@@ -178,10 +178,10 @@ function test_buf_writer_write_reports_failed_flush(): test.TestOutcome {
 }
 
 function test_buf_writer_failure_is_sticky(): test.TestOutcome {
-  match (open_writer("/dev/full")) {
+  match open_writer("/dev/full") {
     Ok(w) => {
       let b = io.buf_writer_new(w, 64);
-      match (b.write_string("held")) {
+      match b.write_string("held") {
         Ok(held) => {
           b = held;
         },
@@ -189,16 +189,16 @@ function test_buf_writer_failure_is_sticky(): test.TestOutcome {
           return test.fail("a write that only buffers answered an error");
         }
       }
-      if (!is_no_space(b.flush())) {
+      if !is_no_space(b.flush()) {
         return test.fail("flush did not answer the refused write");
       }
-      if (!is_no_space(b.flush())) {
+      if !is_no_space(b.flush()) {
         return test.fail("a later flush did not answer the earlier failure");
       }
-      if (!is_no_space(b.write_string("past the sixty-four byte capacity of this writer, so it reaches the Writer"))) {
+      if !is_no_space(b.write_string("past the sixty-four byte capacity of this writer, so it reaches the Writer")) {
         return test.fail("a later write reaching the Writer did not answer the earlier failure");
       }
-      match (b.error()) {
+      match b.error() {
         Some(Other(_, msg, _)) => {
           return test.assert_true(msg == "No space left on device");
         },
@@ -215,14 +215,14 @@ function test_buf_writer_failure_is_sticky(): test.TestOutcome {
 
 function lines_of(path: string, term: i32, chunk: i32): string[] {
   let out: string[] = [];
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       let lr = io.line_reader_new(r, term, chunk);
-      while (true) {
-        match (lr.next_line()) {
+      while true {
+        match lr.next_line() {
           Ok((line, next)) => {
             lr = next;
-            match (line) {
+            match line {
               Some(l) => {
                 out = out.append(l);
               },
@@ -245,10 +245,10 @@ function lines_of(path: string, term: i32, chunk: i32): string[] {
 }
 
 function with_file(content: string, term: i32, chunk: i32): string[] {
-  match (temp_dir("io_buffered_test")) {
+  match temp_dir("io_buffered_test") {
     Ok(dir) => {
       let path = dir + "/input";
-      match (write_file(path, content)) {
+      match write_file(path, content) {
         Ok(_) => {},
         Err(_) => {
           return [];
@@ -269,7 +269,7 @@ function test_buf_writer_close_writes(): test.TestOutcome {
     return test.fail("temp_dir failed");
   };
   let path = dir + "/close_test.txt";
-  match (open_writer(path)) {
+  match open_writer(path) {
     Ok(w) => {
       let b = io.buf_writer_new(w, 64);
       b = b.write_string("held").unwrap_or(b);
@@ -278,7 +278,7 @@ function test_buf_writer_close_writes(): test.TestOutcome {
         return test.fail("close failed");
       }
       let got = "";
-      match (read_file(path)) {
+      match read_file(path) {
         Ok(s) => {
           got = s;
         },
@@ -296,19 +296,19 @@ function test_buf_writer_close_writes(): test.TestOutcome {
 }
 
 function test_buf_writer_close_refused(): test.TestOutcome {
-  match (open_writer("/dev/full")) {
+  match open_writer("/dev/full") {
     Ok(w) => {
       let b = io.buf_writer_new(w, 4);
       let failed = is_no_space(b.write_string("first flush fails"));
       let sticky = false;
-      match (b.error()) {
+      match b.error() {
         Some(_) => {
           sticky = failed;
         },
         None => {}
       }
       b.write_string("x");
-      match (b.close()) {
+      match b.close() {
         Err(Other(_, msg, _)) => {
           return test.assert_eq(sticky && msg == "No space left on device", true);
         },
@@ -327,10 +327,10 @@ function test_buf_writer_close_refused(): test.TestOutcome {
 }
 
 function test_buf_writer_close_empty(): test.TestOutcome {
-  match (open_writer("/dev/full")) {
+  match open_writer("/dev/full") {
     Ok(w) => {
       let b = io.buf_writer_new(w, 4);
-      match (b.close()) {
+      match b.close() {
         Err(_) => {
           return test.fail("close with nothing held failed");
         },
@@ -346,7 +346,7 @@ function test_buf_writer_close_empty(): test.TestOutcome {
 }
 
 function is_read_failure[T](r: Result[T, IoError]): bool {
-  match (r) {
+  match r {
     Err(Other(_, _, _)) => {
       return true;
     },
@@ -358,21 +358,21 @@ function is_read_failure[T](r: Result[T, IoError]): bool {
 }
 
 function test_readers_answer_read_failure(): test.TestOutcome {
-  match (temp_dir("io_buffered_test")) {
+  match temp_dir("io_buffered_test") {
     Ok(dir) => {
       let ok = true;
       for step in [0, 1, 2, 3, 4] {
-        match (open_reader(dir)) {
+        match open_reader(dir) {
           Ok(r) => {
             let raw = io.byte_line_reader_new(r, 10, 4096);
             let text = io.line_reader_new(r, 10, 4096);
-            if (step == 0) {
+            if step == 0 {
               ok = ok && is_read_failure(raw.next_line_bytes());
-            } else if (step == 1) {
+            } else if step == 1 {
               ok = ok && is_read_failure(raw.next_chunk_bytes());
-            } else if (step == 2) {
+            } else if step == 2 {
               ok = ok && is_read_failure(raw.skip_line());
-            } else if (step == 3) {
+            } else if step == 3 {
               ok = ok && is_read_failure(text.next_line());
             } else {
               ok = ok && is_read_failure(text.next_chunk());
@@ -393,7 +393,7 @@ function test_readers_answer_read_failure(): test.TestOutcome {
 }
 
 function is_invalid_text(r: Result[(Option[string], io.LineReader), IoError]): bool {
-  match (r) {
+  match r {
     Err(InvalidUtf8(path)) => {
       return path == "";
     },
@@ -405,21 +405,21 @@ function is_invalid_text(r: Result[(Option[string], io.LineReader), IoError]): b
 }
 
 function test_line_reader_answers_invalid_text(): test.TestOutcome {
-  match (temp_dir("io_buffered_test")) {
+  match temp_dir("io_buffered_test") {
     Ok(dir) => {
       let path = dir + "/invalid";
       let bad: u8[] = [111, 107, 10, 255, 10];
-      match (write_file_bytes(path, bad)) {
+      match write_file_bytes(path, bad) {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write_file_bytes failed");
         }
       }
       let ok = false;
-      match (open_reader(path)) {
+      match open_reader(path) {
         Ok(r) => {
           let lr = io.line_reader_new(r, 10, 4096);
-          match (lr.next_line()) {
+          match lr.next_line() {
             Ok((Some(first), next)) => {
               ok = first == "ok\n" && is_invalid_text(next.next_line());
             },
@@ -456,7 +456,7 @@ function test_line_reader_empty_and_nul(): test.TestOutcome {
 
 // Darwin has no /dev/full, the device that refuses every write.
 function has_dev_full(): bool {
-  match (open_writer("/dev/full")) {
+  match open_writer("/dev/full") {
     Ok(_) => {
       return true;
     },

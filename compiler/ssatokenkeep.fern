@@ -23,11 +23,11 @@ function no_site(): Site {
 pub function keeps(f: ssa.SFunc): ssa.SFunc {
   let g = f;
   for rounds in 0..32 {
-    if (!has_reuse(g)) {
+    if !has_reuse(g) {
       return g;
     }
     let site = find_site(g);
-    if (site.b < 0) {
+    if site.b < 0 {
       return with_loads(g);
     }
     g = kept(g, site);
@@ -42,7 +42,7 @@ function with_loads(g: ssa.SFunc): ssa.SFunc {
 function has_reuse(f: ssa.SFunc): bool {
   for b in f.blocks {
     for ins in b.insts {
-      if (unsplit(ins)) {
+      if unsplit(ins) {
         return true;
       }
     }
@@ -61,9 +61,9 @@ function find_site(f: ssa.SFunc): Site {
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
     for k in 0..b.insts.len() {
-      if (unsplit(b.insts[k])) {
+      if unsplit(b.insts[k]) {
         let site = proven(f, at, defs, def_at, token_site(f, at, defs, def_at, bi, k));
-        if (site.b >= 0) {
+        if site.b >= 0 {
           return site;
         }
       }
@@ -77,7 +77,7 @@ function find_site(f: ssa.SFunc): Site {
 // tested box from the other arm.
 function token_site(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], bi: i32, k: i32): Site {
   let site = token_of(f, at, defs, def_at, f.blocks[bi].insts[k].args[0]);
-  if (site.m < 0) {
+  if site.m < 0 {
     return site;
   }
   return Site { ...site, b: bi, k: k };
@@ -87,16 +87,16 @@ function token_site(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], b
 function token_of(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], tok: i32): Site {
   let phi = defs[tok];
   let m = def_at[tok];
-  if (phi.kind_tag != ssa.PHI || phi.args.len() != 2 || m < 0 || f.blocks[m].preds.len() != 2) {
+  if phi.kind_tag != ssa.PHI || phi.args.len() != 2 || m < 0 || f.blocks[m].preds.len() != 2 {
     return no_site();
   }
   let mb = f.blocks[m];
   for slot in 0..2 {
-    if (is_zero(defs, phi.args[slot])) {
+    if is_zero(defs, phi.args[slot]) {
       let slow = ssa.position_of(at, mb.preds[slot]);
       let fast = ssa.position_of(at, mb.preds[1 - slot]);
       let p = test_block(f, at, defs, fast, slow, phi.args[1 - slot], mb.id);
-      if (p >= 0) {
+      if p >= 0 {
         return Site { ...no_site(), p: p, fast: fast, slow: slow, m: m, tok: tok, box: phi.args[1 - slot] };
       }
     }
@@ -112,18 +112,18 @@ function is_zero(defs: ssa.SInst[], v: i32): bool {
 // the two arms, which both jump to the block with the id meet. -1 for another
 // shape.
 function test_block(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], fast: i32, slow: i32, box: i32, meet: i32): i32 {
-  if (!arms(f, fast, slow, meet)) {
+  if !arms(f, fast, slow, meet) {
     return -1;
   }
   let p = ssa.position_of(at, f.blocks[fast].preds[0]);
-  if (p < 0 || f.blocks[slow].preds[0] != f.blocks[p].id) {
+  if p < 0 || f.blocks[slow].preds[0] != f.blocks[p].id {
     return -1;
   }
   let term = f.blocks[p].term;
-  if (term.kind_tag != ssa.BrIfTerm || term.t != f.blocks[fast].id || term.f != f.blocks[slow].id) {
+  if term.kind_tag != ssa.BrIfTerm || term.t != f.blocks[fast].id || term.f != f.blocks[slow].id {
     return -1;
   }
-  if (tests_unique(defs[term.cond], box)) {
+  if tests_unique(defs[term.cond], box) {
     return p;
   }
   return -1;
@@ -144,17 +144,17 @@ function arm(b: ssa.SBlock, meet: i32): bool {
 // The site with the shape that its allocation builds, when the size is a
 // constant and no store to the box can run first.
 function proven(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], site: Site): Site {
-  if (site.b < 0) {
+  if site.b < 0 {
     return site;
   }
   let b = f.blocks[site.b];
   let ins = b.insts[site.k];
   let shape = built_shape(b, defs, site.k);
-  if (shape == "" || defs[ins.args[1]].kind_tag != ssa.CONST_INT || stores_to(f, at, site)) {
+  if shape == "" || defs[ins.args[1]].kind_tag != ssa.CONST_INT || stores_to(f, at, site) {
     return no_site();
   }
   let out = Site { ...site, shape: shape, tested: proves_shape(f, at, defs, site.p, site.box, shape) };
-  if (!out.tested && !keeps_word(f, at, out, defs, def_at, b)) {
+  if !out.tested && !keeps_word(f, at, out, defs, def_at, b) {
     return no_site();
   }
   return out;
@@ -165,7 +165,7 @@ function proven(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], site:
 // shape test of it is of no use when the box side keeps no word.
 function keeps_word(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_at: i32[], b: ssa.SBlock): bool {
   for k in site.k + 1..b.insts.len() {
-    if (b.insts[k].kind_tag == ssa.ST_AT && b.insts[k].imm != ssa.tag_offset() && redundant(f, at, site, defs, def_at, b, k)) {
+    if b.insts[k].kind_tag == ssa.ST_AT && b.insts[k].imm != ssa.tag_offset() && redundant(f, at, site, defs, def_at, b, k) {
       return true;
     }
   }
@@ -178,7 +178,7 @@ function built_shape(b: ssa.SBlock, defs: ssa.SInst[], k: i32): string {
   let base = b.insts[k].result;
   for j in k + 1..b.insts.len() {
     let ins = b.insts[j];
-    if (ins.kind_tag == ssa.ST_AT && ins.args.len() == 2 && ins.args[0] == base && ins.imm == ssa.tag_offset() && defs[ins.args[1]].kind_tag == ssa.SHAPE_ADDR) {
+    if ins.kind_tag == ssa.ST_AT && ins.args.len() == 2 && ins.args[0] == base && ins.imm == ssa.tag_offset() && defs[ins.args[1]].kind_tag == ssa.SHAPE_ADDR {
       return defs[ins.args[1]].str;
     }
   }
@@ -194,9 +194,9 @@ function stores_to(f: ssa.SFunc, at: i32[], site: Site): bool {
   let near = walked(f, at, site.m, home, true);
   near = marked(walked(f, at, site.p, home, false), near);
   for bi in 0..f.blocks.len() {
-    if (bi == home || bi == site.fast || bi == site.slow || near[bi]) {
+    if bi == home || bi == site.fast || bi == site.slow || near[bi] {
       for ins in f.blocks[bi].insts {
-        if (ins.kind_tag == ssa.ST_AT && ins.args.len() > 0 && ins.args[0] == site.box) {
+        if ins.kind_tag == ssa.ST_AT && ins.args.len() > 0 && ins.args[0] == site.box {
           return true;
         }
       }
@@ -208,7 +208,7 @@ function stores_to(f: ssa.SFunc, at: i32[], site: Site): bool {
 function marked(a: bool[], b: bool[]): bool[] {
   let out = a;
   for i in 0..b.len() {
-    if (b[i]) {
+    if b[i] {
       out = out.with(i, true);
     }
   }
@@ -222,10 +222,10 @@ function walked(f: ssa.SFunc, at: i32[], start: i32, stop: i32, down: bool): boo
   let seen = __alloc_bool(f.blocks.len());
   let work: i32[] = [start];
   let next = 0;
-  while (next < work.len()) {
+  while next < work.len() {
     let cur = work[next];
     next += 1;
-    if (cur < 0 || cur == stop || seen[cur]) {
+    if cur < 0 || cur == stop || seen[cur] {
       continue;
     }
     seen = seen.with(cur, true);
@@ -237,7 +237,7 @@ function walked(f: ssa.SFunc, at: i32[], start: i32, stop: i32, down: bool): boo
 }
 
 function neighbours(b: ssa.SBlock, down: bool): i32[] {
-  return if (down) { ssa.successors(b.term) } else { b.preds };
+  return if down { ssa.successors(b.term) } else { b.preds };
 }
 
 // Whether a block above p proved that box has `shape`: the block ends in a
@@ -249,20 +249,20 @@ function proves_shape(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], p: i32, box: i
   let cur = p;
   for steps in 0..8 {
     let b = f.blocks[cur];
-    if (b.preds.len() != 1) {
+    if b.preds.len() != 1 {
       return false;
     }
     let up = ssa.position_of(at, b.preds[0]);
-    if (up < 0) {
+    if up < 0 {
       return false;
     }
     let term = f.blocks[up].term;
-    if (term.kind_tag == ssa.BrIfTerm && term.t != term.f) {
+    if term.kind_tag == ssa.BrIfTerm && term.t != term.f {
       let c = defs[term.cond];
-      if (term.t == b.id && compared_shape(defs, c, box) != "") {
+      if term.t == b.id && compared_shape(defs, c, box) != "" {
         return compared_shape(defs, c, box) == shape;
       }
-      if (excludes_pair(defs, c, box, shape, term.t == b.id)) {
+      if excludes_pair(defs, c, box, shape, term.t == b.id) {
         return true;
       }
     }
@@ -272,12 +272,12 @@ function proves_shape(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], p: i32, box: i
 }
 
 function compared_shape(defs: ssa.SInst[], c: ssa.SInst, box: i32): string {
-  if (c.kind_tag != ssa.BINARY || c.ir_kind != ir.K_EQ || c.args.len() != 2) {
+  if c.kind_tag != ssa.BINARY || c.ir_kind != ir.K_EQ || c.args.len() != 2 {
     return "";
   }
   let word = defs[c.args[0]];
   let shape = defs[c.args[1]];
-  if (word.kind_tag == ssa.LD_AT && word.args.len() == 1 && word.args[0] == box && word.imm == ssa.tag_offset() && shape.kind_tag == ssa.SHAPE_ADDR) {
+  if word.kind_tag == ssa.LD_AT && word.args.len() == 1 && word.args[0] == box && word.imm == ssa.tag_offset() && shape.kind_tag == ssa.SHAPE_ADDR {
     return shape.str;
   }
   return "";
@@ -287,17 +287,17 @@ function compared_shape(defs: ssa.SInst[], c: ssa.SInst, box: i32): string {
 // static box of the variant that pairs with `shape`. c compares box with that
 // static box, directly or through one `not`.
 function excludes_pair(defs: ssa.SInst[], c: ssa.SInst, box: i32, shape: string, taken: bool): bool {
-  if (c.kind_tag == ssa.UNARY && c.str == "!" && c.args.len() == 1) {
+  if c.kind_tag == ssa.UNARY && c.str == "!" && c.args.len() == 1 {
     return excludes_pair(defs, defs[c.args[0]], box, shape, !taken);
   }
-  if (c.kind_tag != ssa.BINARY || c.args.len() != 2 || c.args[0] != box) {
+  if c.kind_tag != ssa.BINARY || c.args.len() != 2 || c.args[0] != box {
     return false;
   }
-  if (!(c.ir_kind == ir.K_EQ && !taken || c.ir_kind == ir.K_NE && taken)) {
+  if !(c.ir_kind == ir.K_EQ && !taken || c.ir_kind == ir.K_NE && taken) {
     return false;
   }
   let lit = defs[c.args[1]];
-  if (lit.kind_tag != ssa.AGG_LIT || lit.imm != ssa.PAIRED_BOX) {
+  if lit.kind_tag != ssa.AGG_LIT || lit.imm != ssa.PAIRED_BOX {
     return false;
   }
   return pairs_with(lit.str, shape);
@@ -308,19 +308,19 @@ function excludes_pair(defs: ssa.SInst[], c: ssa.SInst, box: i32, shape: string,
 // is the name of its enum, a `$` and the name of the variant.
 function pairs_with(key: string, shape: string): bool {
   let owner = shape.len() - 1;
-  while (owner > 0 && shape[owner] != 36) {
+  while owner > 0 && shape[owner] != 36 {
     owner -= 1;
   }
-  if (owner == 0 || key.len() <= owner + 1 || key[owner] != 36) {
+  if owner == 0 || key.len() <= owner + 1 || key[owner] != 36 {
     return false;
   }
   for i in 0..owner {
-    if (key[i] != shape[i]) {
+    if key[i] != shape[i] {
       return false;
     }
   }
   for i in owner + 1..key.len() {
-    if (key[i] == 36) {
+    if key[i] == 36 {
       return false;
     }
   }
@@ -330,7 +330,7 @@ function pairs_with(key: string, shape: string): bool {
 function stores_at(b: ssa.SBlock, base: i32, offset: i32): i32 {
   let n = 0;
   for ins in b.insts {
-    if (ins.kind_tag == ssa.ST_AT && ins.args.len() > 0 && ins.args[0] == base && ins.imm == offset) {
+    if ins.kind_tag == ssa.ST_AT && ins.args.len() > 0 && ins.args[0] == base && ins.imm == offset {
       n += 1;
     }
   }
@@ -340,14 +340,14 @@ function stores_at(b: ssa.SBlock, base: i32, offset: i32): i32 {
 // Whether the store writes the word that the box has at the same offset: a
 // load before the arms meet, or the phi of the loads of the two arms.
 function word_of_box(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_at: i32[], st: ssa.SInst, v: ssa.SInst): bool {
-  if (loads_word(site, st, v)) {
+  if loads_word(site, st, v) {
     return before_meet(f, at, site, def_at[v.result]);
   }
-  if (v.kind_tag != ssa.PHI || v.args.len() != 2 || def_at[v.result] != site.m) {
+  if v.kind_tag != ssa.PHI || v.args.len() != 2 || def_at[v.result] != site.m {
     return false;
   }
   for a in v.args {
-    if (!loads_word(site, st, defs[a]) || !before_meet(f, at, site, def_at[a])) {
+    if !loads_word(site, st, defs[a]) || !before_meet(f, at, site, def_at[a]) {
       return false;
     }
   }
@@ -361,19 +361,19 @@ function loads_word(site: Site, st: ssa.SInst, v: ssa.SInst): bool {
 // Whether the block at pos is an arm of the test, or is the test block or
 // one of the eight blocks above it.
 function before_meet(f: ssa.SFunc, at: i32[], site: Site, pos: i32): bool {
-  if (pos == site.fast || pos == site.slow) {
+  if pos == site.fast || pos == site.slow {
     return true;
   }
   let cur = site.p;
   for steps in 0..8 {
-    if (cur == pos) {
+    if cur == pos {
       return true;
     }
-    if (f.blocks[cur].preds.len() != 1) {
+    if f.blocks[cur].preds.len() != 1 {
       return false;
     }
     cur = ssa.position_of(at, f.blocks[cur].preds[0]);
-    if (cur < 0) {
+    if cur < 0 {
       return false;
     }
   }
@@ -385,7 +385,7 @@ function def_blocks(f: ssa.SFunc): i32[] {
   let out = util.minus_ones(f.nvals);
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
-      if (ins.result >= 0 && ins.result < f.nvals) {
+      if ins.result >= 0 && ins.result < f.nvals {
         out = out.with(ins.result, bi);
       }
     }
@@ -397,11 +397,11 @@ function def_blocks(f: ssa.SFunc): i32[] {
 function redundant(f: ssa.SFunc, at: i32[], site: Site, defs: ssa.SInst[], def_at: i32[], b: ssa.SBlock, k: i32): bool {
   let ins = b.insts[k];
   let built = b.insts[site.k].result;
-  if (k <= site.k || ins.kind_tag != ssa.ST_AT || ins.args.len() != 2 || ins.args[0] != built || stores_at(b, built, ins.imm) != 1) {
+  if k <= site.k || ins.kind_tag != ssa.ST_AT || ins.args.len() != 2 || ins.args[0] != built || stores_at(b, built, ins.imm) != 1 {
     return false;
   }
   let v = defs[ins.args[1]];
-  if (ins.imm == ssa.tag_offset() && v.kind_tag == ssa.SHAPE_ADDR && v.str == site.shape) {
+  if ins.imm == ssa.tag_offset() && v.kind_tag == ssa.SHAPE_ADDR && v.str == site.shape {
     return true;
   }
   return word_of_box(f, at, site, defs, def_at, ins, v);
@@ -426,14 +426,14 @@ function kept(f: ssa.SFunc, site: Site): ssa.SFunc {
   let n = names(f);
   let b = f.blocks[site.b];
   let parts = split_insts(f, site, n);
-  let from = if (site.tested) { b.id } else { n.check };
+  let from = if site.tested { b.id } else { n.check };
   let blocks: ssa.SBlock[] = [];
   for bi in 0..f.blocks.len() {
-    if (bi == site.b) {
+    if bi == site.b {
       let top = entered_from(b, b.id, n.join);
-      let next = if (site.tested) { n.join } else { n.check };
+      let next = if site.tested { n.join } else { n.check };
       blocks = blocks.append(ssa.SBlock { ...top, insts: parts.head, term: ssa.t_brif(n.null, n.alloc, next) });
-      if (!site.tested) {
+      if !site.tested {
         blocks = blocks.append(ssa.SBlock { id: n.check, insts: shape_test(site, n), term: ssa.t_brif(n.same, n.join, n.alloc), preds: [b.id] });
       }
       blocks = blocks.append(ssa.SBlock { id: n.alloc, insts: parts.alloc, term: ssa.t_br(n.join), preds: alloc_preds(site, b.id, n) });
@@ -446,7 +446,7 @@ function kept(f: ssa.SFunc, site: Site): ssa.SFunc {
 }
 
 function alloc_preds(site: Site, head: i32, n: Names): i32[] {
-  if (site.tested) {
+  if site.tested {
     return [head];
   }
   return [head, n.check];
@@ -476,7 +476,7 @@ function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
   }
   head = head.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: n.zero, args: [], imm: 0, str: "", counted: false });
   head = head.append(ssa.binary_inst(n.null, [site.tok, n.zero], 64, ir.K_EQ));
-  let mark = if (site.tested) { ssa.REUSE_NULL } else { ssa.REUSE_SPLIT };
+  let mark = if site.tested { ssa.REUSE_NULL } else { ssa.REUSE_SPLIT };
   let alloc: ssa.SInst[] = [
     ssa.SInst { ...defs[ins.args[1]], result: n.size },
     ssa.SInst { ...ins, result: n.made, args: [site.tok, n.size], imm: mark },
@@ -484,7 +484,7 @@ function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
   ];
   let rest: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: ins.result, args: [site.tok, n.made], imm: 0, str: "", counted: false }];
   for k in site.k + 1..b.insts.len() {
-    if (redundant(f, at, site, defs, def_at, b, k)) {
+    if redundant(f, at, site, defs, def_at, b, k) {
       alloc = alloc.append(on_fresh(b.insts[k], n));
     } else {
       rest = rest.append(b.insts[k]);
@@ -496,7 +496,7 @@ function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
 // The store with the fresh box as its base. The store of the shape takes the
 // shape address of the block that allocates.
 function on_fresh(st: ssa.SInst, n: Names): ssa.SInst {
-  if (st.imm == ssa.tag_offset()) {
+  if st.imm == ssa.tag_offset() {
     return ssa.SInst { ...st, args: [n.made, n.shape] };
   }
   return ssa.SInst { ...st, args: [n.made, st.args[1]] };
@@ -504,12 +504,12 @@ function on_fresh(st: ssa.SInst, n: Names): ssa.SInst {
 
 // The block with each edge from the block old as an edge from the block now.
 function entered_from(b: ssa.SBlock, old: i32, now: i32): ssa.SBlock {
-  if (util.index_of_i32(b.preds, old) < 0) {
+  if util.index_of_i32(b.preds, old) < 0 {
     return b;
   }
   let preds: i32[] = [];
   for p in b.preds {
-    preds = preds.append(if (p == old) { now } else { p });
+    preds = preds.append(if p == old { now } else { p });
   }
   return ssa.SBlock { ...b, preds: preds };
 }
@@ -522,7 +522,7 @@ function shared_loads(f: ssa.SFunc): ssa.SFunc {
   let g = f;
   for rounds in 0..32 {
     let move = find_move(g);
-    if (move.load < 0) {
+    if move.load < 0 {
       return g;
     }
     g = moved(g, move);
@@ -546,13 +546,13 @@ function find_move(f: ssa.SFunc): Move {
   let homes: i32[] = [];
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
-      if (ins.kind_tag == ssa.LD_AT && ins.str == "" && !ins.counted && ins.args.len() == 1 && tested[ins.args[0]]) {
+      if ins.kind_tag == ssa.LD_AT && ins.str == "" && !ins.counted && ins.args.len() == 1 && tested[ins.args[0]] {
         loads = loads.append(ins);
         homes = homes.append(bi);
       }
     }
   }
-  if (loads.len() == 0) {
+  if loads.len() == 0 {
     return no_move();
   }
   let at = ssa.block_positions(f);
@@ -561,7 +561,7 @@ function find_move(f: ssa.SFunc): Move {
   let uses = load_uses(f, loads);
   for c in 0..loads.len() {
     let move = load_move(f, at, defs, def_at, loads[c], uses, c);
-    if (movable(f, at, def_at, move, homes[c], loads[c].args[0])) {
+    if movable(f, at, def_at, move, homes[c], loads[c].args[0]) {
       return move;
     }
   }
@@ -571,7 +571,7 @@ function find_move(f: ssa.SFunc): Move {
 // Whether the move has an arm, the load is not in one of its arms, and no
 // store to the box can run between the load and an arm.
 function movable(f: ssa.SFunc, at: i32[], def_at: i32[], move: Move, bi: i32, box: i32): bool {
-  if (move.load < 0 || move.arms.len() == 0 || util.index_of_i32(move.arms, bi) >= 0) {
+  if move.load < 0 || move.arms.len() == 0 || util.index_of_i32(move.arms, bi) >= 0 {
     return false;
   }
   return !stored_before(f, at, def_at, move, box);
@@ -582,7 +582,7 @@ function unique_tested(f: ssa.SFunc): bool[] {
   let out = __alloc_bool(f.nvals);
   for b in f.blocks {
     for ins in b.insts {
-      if (ins.args.len() == 1 && ins.args[0] >= 0 && tests_unique(ins, ins.args[0])) {
+      if ins.args.len() == 1 && ins.args[0] >= 0 && tests_unique(ins, ins.args[0]) {
         out = out.with(ins.args[0], true);
       }
     }
@@ -595,16 +595,16 @@ function unique_tested(f: ssa.SFunc): bool[] {
 function load_move(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], load: ssa.SInst, uses: LoadUses, c: i32): Move {
   let move = Move { ...no_move(), load: load.result };
   for e in 0..uses.loads.len() {
-    if (uses.loads[e] != c) {
+    if uses.loads[e] != c {
       continue;
     }
     let k = uses.insts[e];
-    if (k < 0) {
+    if k < 0 {
       return no_move();
     }
     let bi = uses.blocks[e];
     move = with_use(f, at, defs, def_at, move, load.args[0], bi, f.blocks[bi].insts[k]);
-    if (move.load < 0) {
+    if move.load < 0 {
       return move;
     }
   }
@@ -626,14 +626,14 @@ function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
     let t = ssa.term_read(b.term);
-    if (t >= 0 && t < f.nvals && load_of[t] > 0) {
+    if t >= 0 && t < f.nvals && load_of[t] > 0 {
       out = with_load_use(out, load_of[t] - 1, bi, -1);
     }
     for k in 0..b.insts.len() {
       let args = b.insts[k].args;
       for j in 0..args.len() {
         let a = args[j];
-        if (a >= 0 && a < f.nvals && load_of[a] > 0 && util.index_of_i32(args, a) == j) {
+        if a >= 0 && a < f.nvals && load_of[a] > 0 && util.index_of_i32(args, a) == j {
           out = with_load_use(out, load_of[a] - 1, bi, k);
         }
       }
@@ -649,16 +649,16 @@ function with_load_use(own u: LoadUses, c: i32, bi: i32, k: i32): LoadUses {
 // The move with the use ins of the block at bi. The use is in a shared arm
 // of a test of box, or in a side that allocates for a null token of box.
 function with_use(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], move: Move, box: i32, bi: i32, ins: ssa.SInst): Move {
-  if (ins.kind_tag == ssa.PHI) {
+  if ins.kind_tag == ssa.PHI {
     return no_move();
   }
-  if (shared_arm(f, at, defs, bi, box)) {
+  if shared_arm(f, at, defs, bi, box) {
     return with_arm(move, bi, -1, -1);
   }
   for other in f.blocks[bi].insts {
-    if (ssa.fresh_alloc_call(other)) {
+    if ssa.fresh_alloc_call(other) {
       let site = token_of(f, at, defs, def_at, other.args[0]);
-      if (site.m >= 0 && site.box == box) {
+      if site.m >= 0 && site.box == box {
         return with_arm(move, site.slow, site.m, site.tok);
       }
     }
@@ -669,11 +669,11 @@ function with_use(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], mov
 // Whether the block at bi is the false arm of a uniqueness test of box.
 function shared_arm(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], bi: i32, box: i32): bool {
   let b = f.blocks[bi];
-  if (b.preds.len() != 1) {
+  if b.preds.len() != 1 {
     return false;
   }
   let p = ssa.position_of(at, b.preds[0]);
-  if (p < 0) {
+  if p < 0 {
     return false;
   }
   let term = f.blocks[p].term;
@@ -682,10 +682,10 @@ function shared_arm(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], bi: i32, box: i3
 
 function with_arm(move: Move, arm: i32, meet: i32, tok: i32): Move {
   let j = util.index_of_i32(move.arms, arm);
-  if (j < 0) {
+  if j < 0 {
     return Move { ...move, arms: move.arms.append(arm), meets: move.meets.append(meet), toks: move.toks.append(tok) };
   }
-  if (meet < 0 || move.meets[j] >= 0) {
+  if meet < 0 || move.meets[j] >= 0 {
     return move;
   }
   return Move { ...move, meets: move.meets.with(j, meet), toks: move.toks.with(j, tok) };
@@ -698,7 +698,7 @@ function stored_before(f: ssa.SFunc, at: i32[], def_at: i32[], move: Move, box: 
   for arm in move.arms {
     let above = walked(f, at, arm, home, false);
     for bi in 0..f.blocks.len() {
-      if ((above[bi] || bi == home) && bi != arm && stores_in(f.blocks[bi], box)) {
+      if (above[bi] || bi == home) && bi != arm && stores_in(f.blocks[bi], box) {
         return true;
       }
     }
@@ -708,7 +708,7 @@ function stored_before(f: ssa.SFunc, at: i32[], def_at: i32[], move: Move, box: 
 
 function stores_in(b: ssa.SBlock, box: i32): bool {
   for ins in b.insts {
-    if (ins.kind_tag == ssa.ST_AT && ins.args.len() > 0 && ins.args[0] == box) {
+    if ins.kind_tag == ssa.ST_AT && ins.args.len() > 0 && ins.args[0] == box {
       return true;
     }
   }
@@ -726,16 +726,16 @@ function moved(f: ssa.SFunc, move: Move): ssa.SFunc {
     let b = f.blocks[bi];
     let insts: ssa.SInst[] = [];
     for j in 0..move.arms.len() {
-      if (bi == move.arms[j]) {
+      if bi == move.arms[j] {
         insts = insts.append(ssa.SInst { ...load, result: f.nvals + 2 * j });
       }
-      if (bi == move.meets[j]) {
+      if bi == move.meets[j] {
         insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals + 2 * j + 1, args: arm_values(b, f.blocks[move.arms[j]].id, f.nvals + 2 * j, load.args[0]), imm: 0, str: "", counted: false });
       }
     }
     let now = value_in(f, move, bi);
     for ins in b.insts {
-      if (ins.result != move.load) {
+      if ins.result != move.load {
         insts = insts.append(ssa.SInst { ...ins, args: with_value(ins.args, move.load, now) });
       }
     }
@@ -748,11 +748,11 @@ function moved(f: ssa.SFunc, move: Move): ssa.SFunc {
 // arm, the phi in a null side of a token of the move.
 function value_in(f: ssa.SFunc, move: Move, bi: i32): i32 {
   let j = util.index_of_i32(move.arms, bi);
-  if (j >= 0) {
+  if j >= 0 {
     return f.nvals + 2 * j;
   }
   for ins in f.blocks[bi].insts {
-    if (ssa.fresh_alloc_call(ins) && util.index_of_i32(move.toks, ins.args[0]) >= 0) {
+    if ssa.fresh_alloc_call(ins) && util.index_of_i32(move.toks, ins.args[0]) >= 0 {
       return f.nvals + 2 * util.index_of_i32(move.toks, ins.args[0]) + 1;
     }
   }
@@ -760,12 +760,12 @@ function value_in(f: ssa.SFunc, move: Move, bi: i32): i32 {
 }
 
 function with_value(args: i32[], old: i32, now: i32): i32[] {
-  if (util.index_of_i32(args, old) < 0) {
+  if util.index_of_i32(args, old) < 0 {
     return args;
   }
   let out: i32[] = [];
   for a in args {
-    out = out.append(if (a == old) { now } else { a });
+    out = out.append(if a == old { now } else { a });
   }
   return out;
 }
@@ -773,7 +773,7 @@ function with_value(args: i32[], old: i32, now: i32): i32[] {
 function arm_values(m: ssa.SBlock, slow_id: i32, copy: i32, box: i32): i32[] {
   let out: i32[] = [];
   for p in m.preds {
-    out = out.append(if (p == slow_id) { copy } else { box });
+    out = out.append(if p == slow_id { copy } else { box });
   }
   return out;
 }

@@ -28,7 +28,7 @@ function usage(): i32 {
 }
 
 function processed(header: bool, commit: string): lucky.Processed {
-  if (header) {
+  if header {
     return lucky.process_header(commit);
   }
   return lucky.process(commit);
@@ -36,7 +36,7 @@ function processed(header: bool, commit: string): lucky.Processed {
 
 function workers(): i32 {
   let n = system.cpus() as i32;
-  if (n < 1) {
+  if n < 1 {
     return 1;
   }
   return n;
@@ -44,7 +44,7 @@ function workers(): i32 {
 
 function git(argv: string[], input: string): Option[string] {
   let r = subprocess("git", argv, input);
-  if (r.exit_code != 0) {
+  if r.exit_code != 0 {
     eprint(r.stderr + "lucky_commit: git " + argv[0] + " finished with exit code " + f"{r.exit_code}");
     return None;
   }
@@ -74,10 +74,10 @@ function run(header: bool, prefix: Option[string]): i32 {
   let Some(existing) = git(["cat-file", "commit", "HEAD"], "") else {
     return 1;
   };
-  let algo = if (lucky.looks_like_sha256(existing)) { lucky.Algo.Sha256 } else { lucky.Algo.Sha1 };
+  let algo = if lucky.looks_like_sha256(existing) { lucky.Algo.Sha256 } else { lucky.Algo.Sha1 };
   let spec = lucky.default_spec(algo);
   if let Some(text) = prefix {
-    match (lucky.parse_spec(algo, text)) {
+    match lucky.parse_spec(algo, text) {
       Ok(parsed) => {
         spec = parsed;
       },
@@ -101,7 +101,7 @@ function run(header: bool, prefix: Option[string]): i32 {
   let Some(oid) = git(["hash-object", "-t", "commit", "-w", "--stdin"], commit) else {
     return 1;
   };
-  if (!oid.starts_with(new_hash)) {
+  if !oid.starts_with(new_hash) {
     eprint("lucky_commit: found a matching commit, but git computed a different hash for it");
     return 1;
   }
@@ -119,18 +119,18 @@ function main(): i32 {
   let prefix: Option[string] = None;
   for i in 1..argv.len() {
     let arg = argv[i];
-    if (arg == "--header") {
+    if arg == "--header" {
       header = true;
-    } else if (arg == "--benchmark") {
+    } else if arg == "--benchmark" {
       bench = true;
-    } else if (arg == "-h" || arg == "--help" || prefix != None) {
+    } else if arg == "-h" || arg == "--help" || prefix != None {
       return usage();
     } else {
       prefix = Some(arg);
     }
   }
-  if (bench) {
-    if (prefix != None) {
+  if bench {
+    if prefix != None {
       return usage();
     }
     return benchmark(header);

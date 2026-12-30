@@ -27,7 +27,7 @@ pub function build(zr: f64[], zi: f64[], radius: f64, tolerance: f64): Model {
   let error = 0.0;
   let bound = 0.0;
   let n = 0;
-  while (n + 1 < zr.len() && radius > 0.0) {
+  while n + 1 < zr.len() && radius > 0.0 {
     let sizes: f64[] = [];
     for j in 0..ORDER {
       sizes = sizes.append(norm(cr[j], ci[j]));
@@ -47,7 +47,7 @@ pub function build(zr: f64[], zi: f64[], radius: f64, tolerance: f64): Model {
     for k in 0..ORDER {
       let r = 2.0 * (zr[n] * cr[k] - zi[n] * ci[k]);
       let i = 2.0 * (zr[n] * ci[k] + zi[n] * cr[k]);
-      if (k == 0) {
+      if k == 0 {
         r += radius;
       }
       for j in 0..k {
@@ -60,7 +60,7 @@ pub function build(zr: f64[], zi: f64[], radius: f64, tolerance: f64): Model {
       bound += norm(r, i);
     }
     n += 1;
-    if (!(bound < 1.0 && error <= tolerance * bound + 1e-30 && norm(zr[n], zi[n]) + bound + error < 256.0)) {
+    if !(bound < 1.0 && error <= tolerance * bound + 1e-30 && norm(zr[n], zi[n]) + bound + error < 256.0) {
       break;
     }
     cr = nr;
@@ -78,7 +78,7 @@ pub function evaluate(model: Model, real: f64, imaginary: f64): Value {
   let r = 0.0;
   let i = 0.0;
   let k = model.cr.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let next = r * tr - i * ti + model.cr[k];
     i = r * ti + i * tr + model.ci[k];
     r = next;

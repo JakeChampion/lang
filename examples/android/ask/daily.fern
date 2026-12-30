@@ -40,7 +40,7 @@ pub function time_of(d: Daily): string {
 pub function delay(zone: tz.Zone, now: time.Timestamp, d: Daily, gap: i64): i64 {
   let day = zone.at(now).to_datetime().date;
   let wait = agenda.instant(zone, day, d.at / 60, d.at % 60) - now.unix_millis();
-  while (wait <= gap) {
+  while wait <= gap {
     day = day.add_days(1);
     wait = agenda.instant(zone, day, d.at / 60, d.at % 60) - now.unix_millis();
   }
@@ -60,19 +60,19 @@ function today_of(weather: string): string {
 pub function told(weather: string, events: string, news: websearch.Found[]): string {
   let wants: string[] = [];
   let parts: string[] = [];
-  if (weather != "") {
+  if weather != "" {
     wants = wants.append("Write one short sentence about the weather today.");
     parts = parts.append(today_of(weather));
   }
-  if (events != "") {
+  if events != "" {
     wants = wants.append("Write a list with each event and its time on a line of its own.");
     parts = parts.append(events);
   }
-  if (news.len() > 0) {
+  if news.len() > 0 {
     wants = wants.append("Write one sentence about the two most important news.");
     parts = parts.append("The news of today:\n" + websearch.told(news));
   }
-  if (parts.len() == 0) {
+  if parts.len() == 0 {
     return "The app could not read the weather, the calendar or the news. Tell the person that there is no summary today.";
   }
   return ["The app read the texts below for the summary. Do not call a function. " + wants.join(" ") + " Write about nothing else."].concat(parts).join("\n\n");

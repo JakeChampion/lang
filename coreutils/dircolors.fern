@@ -4,20 +4,20 @@ import "./lib/fnmatch";
 import "./lib/gnu";
 
 function eq_fold(a: u8[], lo: i32, hi: i32, b: string): bool {
-  if (hi - lo != b.len()) {
+  if hi - lo != b.len() {
     return false;
   }
   let i = 0;
-  while (i < hi - lo) {
+  while i < hi - lo {
     let x = a[lo + i] as i32;
     let y = b[i] as i32;
-    if (x >= 65 && x <= 90) {
+    if x >= 65 && x <= 90 {
       x += 32;
     }
-    if (y >= 65 && y <= 90) {
+    if y >= 65 && y <= 90 {
       y += 32;
     }
-    if (x != y) {
+    if x != y {
       return false;
     }
     i += 1;
@@ -26,79 +26,79 @@ function eq_fold(a: u8[], lo: i32, hi: i32, b: string): bool {
 }
 
 function lookup(kw: u8[], lo: i32, hi: i32): (i32, string) {
-  if (eq_fold(kw, lo, hi, "NORMAL") || eq_fold(kw, lo, hi, "NORM")) {
+  if eq_fold(kw, lo, hi, "NORMAL") || eq_fold(kw, lo, hi, "NORM") {
     return (1, "no");
   }
-  if (eq_fold(kw, lo, hi, "FILE")) {
+  if eq_fold(kw, lo, hi, "FILE") {
     return (1, "fi");
   }
-  if (eq_fold(kw, lo, hi, "RESET")) {
+  if eq_fold(kw, lo, hi, "RESET") {
     return (1, "rs");
   }
-  if (eq_fold(kw, lo, hi, "DIR")) {
+  if eq_fold(kw, lo, hi, "DIR") {
     return (1, "di");
   }
-  if (eq_fold(kw, lo, hi, "LNK") || eq_fold(kw, lo, hi, "LINK") || eq_fold(kw, lo, hi, "SYMLINK")) {
+  if eq_fold(kw, lo, hi, "LNK") || eq_fold(kw, lo, hi, "LINK") || eq_fold(kw, lo, hi, "SYMLINK") {
     return (1, "ln");
   }
-  if (eq_fold(kw, lo, hi, "ORPHAN")) {
+  if eq_fold(kw, lo, hi, "ORPHAN") {
     return (1, "or");
   }
-  if (eq_fold(kw, lo, hi, "MISSING")) {
+  if eq_fold(kw, lo, hi, "MISSING") {
     return (1, "mi");
   }
-  if (eq_fold(kw, lo, hi, "FIFO") || eq_fold(kw, lo, hi, "PIPE")) {
+  if eq_fold(kw, lo, hi, "FIFO") || eq_fold(kw, lo, hi, "PIPE") {
     return (1, "pi");
   }
-  if (eq_fold(kw, lo, hi, "SOCK")) {
+  if eq_fold(kw, lo, hi, "SOCK") {
     return (1, "so");
   }
-  if (eq_fold(kw, lo, hi, "BLK") || eq_fold(kw, lo, hi, "BLOCK")) {
+  if eq_fold(kw, lo, hi, "BLK") || eq_fold(kw, lo, hi, "BLOCK") {
     return (1, "bd");
   }
-  if (eq_fold(kw, lo, hi, "CHR") || eq_fold(kw, lo, hi, "CHAR")) {
+  if eq_fold(kw, lo, hi, "CHR") || eq_fold(kw, lo, hi, "CHAR") {
     return (1, "cd");
   }
-  if (eq_fold(kw, lo, hi, "DOOR")) {
+  if eq_fold(kw, lo, hi, "DOOR") {
     return (1, "do");
   }
-  if (eq_fold(kw, lo, hi, "EXEC")) {
+  if eq_fold(kw, lo, hi, "EXEC") {
     return (1, "ex");
   }
-  if (eq_fold(kw, lo, hi, "LEFT") || eq_fold(kw, lo, hi, "LEFTCODE")) {
+  if eq_fold(kw, lo, hi, "LEFT") || eq_fold(kw, lo, hi, "LEFTCODE") {
     return (1, "lc");
   }
-  if (eq_fold(kw, lo, hi, "RIGHT") || eq_fold(kw, lo, hi, "RIGHTCODE")) {
+  if eq_fold(kw, lo, hi, "RIGHT") || eq_fold(kw, lo, hi, "RIGHTCODE") {
     return (1, "rc");
   }
-  if (eq_fold(kw, lo, hi, "END") || eq_fold(kw, lo, hi, "ENDCODE")) {
+  if eq_fold(kw, lo, hi, "END") || eq_fold(kw, lo, hi, "ENDCODE") {
     return (1, "ec");
   }
-  if (eq_fold(kw, lo, hi, "SUID") || eq_fold(kw, lo, hi, "SETUID")) {
+  if eq_fold(kw, lo, hi, "SUID") || eq_fold(kw, lo, hi, "SETUID") {
     return (1, "su");
   }
-  if (eq_fold(kw, lo, hi, "SGID") || eq_fold(kw, lo, hi, "SETGID")) {
+  if eq_fold(kw, lo, hi, "SGID") || eq_fold(kw, lo, hi, "SETGID") {
     return (1, "sg");
   }
-  if (eq_fold(kw, lo, hi, "STICKY")) {
+  if eq_fold(kw, lo, hi, "STICKY") {
     return (1, "st");
   }
-  if (eq_fold(kw, lo, hi, "OTHER_WRITABLE") || eq_fold(kw, lo, hi, "OWR")) {
+  if eq_fold(kw, lo, hi, "OTHER_WRITABLE") || eq_fold(kw, lo, hi, "OWR") {
     return (1, "ow");
   }
-  if (eq_fold(kw, lo, hi, "STICKY_OTHER_WRITABLE") || eq_fold(kw, lo, hi, "OWT")) {
+  if eq_fold(kw, lo, hi, "STICKY_OTHER_WRITABLE") || eq_fold(kw, lo, hi, "OWT") {
     return (1, "tw");
   }
-  if (eq_fold(kw, lo, hi, "CAPABILITY")) {
+  if eq_fold(kw, lo, hi, "CAPABILITY") {
     return (1, "ca");
   }
-  if (eq_fold(kw, lo, hi, "MULTIHARDLINK")) {
+  if eq_fold(kw, lo, hi, "MULTIHARDLINK") {
     return (1, "mh");
   }
-  if (eq_fold(kw, lo, hi, "CLRTOEOL")) {
+  if eq_fold(kw, lo, hi, "CLRTOEOL") {
     return (1, "cl");
   }
-  if (eq_fold(kw, lo, hi, "OPTIONS") || eq_fold(kw, lo, hi, "COLOR") || eq_fold(kw, lo, hi, "EIGHTBIT")) {
+  if eq_fold(kw, lo, hi, "OPTIONS") || eq_fold(kw, lo, hi, "COLOR") || eq_fold(kw, lo, hi, "EIGHTBIT") {
     return (2, "");
   }
   return (0, "");
@@ -127,14 +127,14 @@ function st_termyes(): i32 {
 }
 
 function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool, code: string, arg_lo: i32, arg_hi: i32, ls: bool): () {
-  if (ls) {
+  if ls {
     buf_push(h, "\x1b[");
     buf_push_bytes_range(h, text, arg_lo, arg_hi);
     buf_push_byte(h, 109);
-    if (code.len() > 0) {
+    if code.len() > 0 {
       buf_push(h, code);
     } else {
-      if (star) {
+      if star {
         buf_push_byte(h, 42);
       }
       buf_push_bytes_range(h, text, item_lo, item_hi);
@@ -144,10 +144,10 @@ function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool
     buf_push(h, "\x1b[0m\n");
     return;
   }
-  if (code.len() > 0) {
+  if code.len() > 0 {
     buf_push(h, code);
   } else {
-    if (star) {
+    if star {
       buf_push_byte(h, 42);
     }
     escape_push(h, text, item_lo, item_hi);
@@ -174,22 +174,22 @@ function parse(text: u8[], name: string, term: string, colorterm: string, ls: bo
   let pos = 0;
   let lineno = 0;
   let nul = __memchr_bytes(text, 0, 0);
-  while (pos < text.len()) {
+  while pos < text.len() {
     let nl = __memchr_bytes(text, 10, pos);
     let end = nl;
-    if (nl < 0) {
+    if nl < 0 {
       end = text.len();
     }
     lineno += 1;
-    if (nul >= 0 && nul < pos) {
+    if nul >= 0 && nul < pos {
       nul = __memchr_bytes(text, 0, pos);
     }
     let cut = end;
-    if (nul >= 0 && nul < end) {
+    if nul >= 0 && nul < end {
       cut = nul;
     }
     let i = pos;
-    while (i < cut && is_space(text[i] as i32)) {
+    while i < cut && is_space(text[i] as i32) {
       i += 1;
     }
     let kind = 0;
@@ -197,61 +197,61 @@ function parse(text: u8[], name: string, term: string, colorterm: string, ls: bo
     let ke = i;
     let as0 = i;
     let ae = i;
-    if (i < cut && text[i] as i32 != 35) {
-      while (i < cut && !is_space(text[i] as i32)) {
+    if i < cut && text[i] as i32 != 35 {
+      while i < cut && !is_space(text[i] as i32) {
         i += 1;
       }
       ke = i;
-      while (i < cut && is_space(text[i] as i32)) {
+      while i < cut && is_space(text[i] as i32) {
         i += 1;
       }
       kind = 2;
-      if (i < cut && text[i] as i32 != 35) {
+      if i < cut && text[i] as i32 != 35 {
         as0 = i;
-        while (i < cut && text[i] as i32 != 35) {
+        while i < cut && text[i] as i32 != 35 {
           i += 1;
         }
         ae = i;
-        while (ae > as0 && is_space(text[ae - 1] as i32)) {
+        while ae > as0 && is_space(text[ae - 1] as i32) {
           ae -= 1;
         }
         kind = 1;
       }
     }
-    if (kind == 2) {
+    if kind == 2 {
       gnu.error(name + ":" + lineno.to_string() + ": invalid line;  missing second token");
       ok = false;
-    } else if (kind == 1) {
+    } else if kind == 1 {
       let lead = text[ks] as i32;
       let extension = lead == 46 || lead == 42;
-      if (extension) {
-        if (state == st_termsure()) {
+      if extension {
+        if state == st_termsure() {
           state = st_termyes();
         }
-        if (state != st_termno()) {
+        if state != st_termno() {
           entry_push(h, text, ks, ke, lead == 46, "", as0, ae, ls);
         }
       } else {
-        if (eq_fold(text, ks, ke, "TERM") || eq_fold(text, ks, ke, "COLORTERM")) {
+        if eq_fold(text, ks, ke, "TERM") || eq_fold(text, ks, ke, "COLORTERM") {
           let value = colorterm;
-          if (eq_fold(text, ks, ke, "TERM")) {
+          if eq_fold(text, ks, ke, "TERM") {
             value = term;
           }
-          if (state != st_termsure()) {
+          if state != st_termsure() {
             state = st_termno();
           }
-          if (fnmatch.fnmatch_bytes_text(text[as0:ae], value)) {
+          if fnmatch.fnmatch_bytes_text(text[as0:ae], value) {
             state = st_termsure();
           }
         } else {
-          if (state == st_termsure()) {
+          if state == st_termsure() {
             state = st_termyes();
           }
-          if (state != st_termno()) {
+          if state != st_termno() {
             let hit: (i32, string) = lookup(text, ks, ke);
-            if (hit.0 == 1) {
+            if hit.0 == 1 {
               entry_push(h, text, ks, ke, false, hit.1, as0, ae, ls);
-            } else if (hit.0 == 0 && state == st_termyes()) {
+            } else if hit.0 == 0 && state == st_termyes() {
               unknown_keyword(name, lineno, text, ks, ke);
               ok = false;
             }
@@ -259,13 +259,13 @@ function parse(text: u8[], name: string, term: string, colorterm: string, ls: bo
         }
       }
     }
-    if (nl < 0) {
+    if nl < 0 {
       break;
     }
     pos = nl + 1;
   }
   let body: u8[] = [];
-  if (ok) {
+  if ok {
     body = buf_take_bytes(h);
   }
   buf_free(h);
@@ -276,21 +276,21 @@ function escape_push(h: usize, s: u8[], lo: i32, hi: i32): () {
   let need = true;
   let i = lo;
   let run = lo;
-  while (i < hi) {
+  while i < hi {
     let c = s[i] as i32;
-    if (c == 58 || c == 61 || c == 92 || c == 94 || c == 39) {
-      if (i > run) {
+    if c == 58 || c == 61 || c == 92 || c == 94 || c == 39 {
+      if i > run {
         buf_push_bytes_range(h, s, run, i);
         need = true;
       }
-      if (c == 39) {
+      if c == 39 {
         buf_push(h, "'\\''");
         need = true;
-      } else if (c == 92 || c == 94) {
+      } else if c == 92 || c == 94 {
         buf_push_byte(h, c);
         need = !need;
       } else {
-        if (need) {
+        if need {
           buf_push_byte(h, 92);
         }
         buf_push_byte(h, c);
@@ -302,7 +302,7 @@ function escape_push(h: usize, s: u8[], lo: i32, hi: i32): () {
       i += 1;
     }
   }
-  if (i > run) {
+  if i > run {
     buf_push_bytes_range(h, s, run, hi);
   }
 }
@@ -312,10 +312,10 @@ struct Input { bytes: u8[], ok: bool }
 function read_stream(own r: Reader, name: string): Input {
   let h = buf_new(0);
   let ok = true;
-  while (true) {
-    match (r.read_chunk_bytes(65536)) {
+  while true {
+    match r.read_chunk_bytes(65536) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         buf_push_bytes_range(h, chunk, 0, chunk.len());
@@ -338,10 +338,10 @@ function read_stream(own r: Reader, name: string): Input {
 
 function read_input(path: string): Input {
   let name = gnu.quotef(path);
-  if (path == "-") {
+  if path == "-" {
     return read_stream(stdin(), name);
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       return read_stream(r, name);
     },
@@ -397,9 +397,9 @@ function shell_is_csh(shell: string): bool {
 }
 
 function env_or(name: string, fallback: string): string {
-  match (env(name)) {
+  match env(name) {
     Some(v) => {
-      if (v.len() == 0) {
+      if v.len() == 0 {
         return fallback;
       }
       return v;
@@ -421,16 +421,16 @@ pub function main(): i32 {
   let syntax = 0;
   let print_db = false;
   let print_ls = false;
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_bourne()) {
+        if m.id == opt_bourne() {
           syntax = 1;
-        } else if (m.id == opt_csh()) {
+        } else if m.id == opt_csh() {
           syntax = 2;
-        } else if (m.id == opt_print_db()) {
+        } else if m.id == opt_print_db() {
           print_db = true;
         } else {
           print_ls = true;
@@ -442,30 +442,30 @@ pub function main(): i32 {
     }
   }
 
-  if ((print_db || print_ls) && syntax != 0) {
+  if (print_db || print_ls) && syntax != 0 {
     gnu.die_usage("the options to output non shell syntax,\nand to select a shell syntax are mutually exclusive", 1);
   }
-  if (print_db && print_ls) {
+  if print_db && print_ls {
     gnu.die_usage("options --print-database and --print-ls-colors are mutually exclusive", 1);
   }
   let operands = g.operands();
   let limit = 1;
-  if (print_db) {
+  if print_db {
     limit = 0;
   }
-  if (operands.len() > limit) {
+  if operands.len() > limit {
     gnu.error("extra operand " + gnu.quote(operands[limit]));
-    if (print_db) {
+    if print_db {
       eprint("file operands cannot be combined with --print-database (-p)");
     }
     gnu.try_help(1);
   }
 
-  if (print_db) {
+  if print_db {
     let od = gnu.stdio_new();
     let db = colordb.text();
     let at = 0;
-    while (at < db.len()) {
+    while at < db.len() {
       let nl = __memchr(db, 10, at);
       od = od.fwrite(slice_unchecked(db, at, nl) + "");
       od = od.fwrite("\n");
@@ -475,14 +475,14 @@ pub function main(): i32 {
     return 0;
   }
 
-  if (!print_ls && syntax == 0) {
-    match (env("SHELL")) {
+  if !print_ls && syntax == 0 {
+    match env("SHELL") {
       Some(shell) => {
-        if (shell.len() == 0) {
+        if shell.len() == 0 {
           gnu.error("no SHELL environment variable, and no shell type option given");
           exit(1);
         }
-        if (shell_is_csh(shell)) {
+        if shell_is_csh(shell) {
           syntax = 2;
         } else {
           syntax = 1;
@@ -497,9 +497,9 @@ pub function main(): i32 {
 
   let text: u8[] = [];
   let name = "";
-  if (operands.len() == 1) {
+  if operands.len() == 1 {
     let input = read_input(operands[0]);
-    if (!input.ok) {
+    if !input.ok {
       return 1;
     }
     text = input.bytes;
@@ -509,18 +509,18 @@ pub function main(): i32 {
   }
 
   let p = parse(text, name, env_or("TERM", "none"), env_or("COLORTERM", ""), print_ls);
-  if (!p.ok) {
+  if !p.ok {
     return 1;
   }
 
   let o = gnu.stdio_new();
-  if (print_ls) {
+  if print_ls {
     o = o.fwrite_bytes(p.body);
     o.close_stdout();
     return 0;
   }
   let body = p.body;
-  if (syntax == 2) {
+  if syntax == 2 {
     o = o.fwrite("setenv LS_COLORS '");
     o = o.fwrite_bytes(body);
     o = o.fwrite("'\n");

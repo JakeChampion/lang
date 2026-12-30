@@ -6,9 +6,9 @@ function test_lines_match(): test.TestOutcome {
 }
 
 function test_lines_line_count_mismatch(): test.TestOutcome {
-  match (test.assert_lines_eq("a\nb\nc\n", ["a", "b"])) {
+  match test.assert_lines_eq("a\nb\nc\n", ["a", "b"]) {
     Fail(msg) => {
-      if (!msg.contains("line count differs")) {
+      if !msg.contains("line count differs") {
         return test.fail("missing reason in: " + msg);
       }
       return test.pass();
@@ -21,9 +21,9 @@ function test_lines_line_count_mismatch(): test.TestOutcome {
 }
 
 function test_lines_first_diff_localised(): test.TestOutcome {
-  match (test.assert_lines_eq("a\nB\nc\n", ["a", "b", "c"])) {
+  match test.assert_lines_eq("a\nB\nc\n", ["a", "b", "c"]) {
     Fail(msg) => {
-      if (!msg.contains("line 2")) {
+      if !msg.contains("line 2") {
         return test.fail("missing line 2 in: " + msg);
       }
       return test.pass();

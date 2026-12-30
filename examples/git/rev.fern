@@ -60,7 +60,7 @@ function die(st: Rev, message: string): Rev {
 function object_of(st: Rev, hash: string): (Rev, Option[objects.Object]) {
   let got = store.read(st.store, hash);
   let now = Rev { ...st, store: got.store };
-  return match (got.object) {
+  return match got.object {
     Ok(o) => (now, Some(o)),
     Err(_) => (now, None),
   };
@@ -72,17 +72,17 @@ pub function peel_tags(st: store.Store, hash: string): (store.Store, string, str
   let at = hash;
   let s = st;
   let seen: Map[string, bool] = Map { };
-  while (!seen.contains(at)) {
+  while !seen.contains(at) {
     let got = store.read(s, at);
     s = got.store;
     let Ok(o) = got.object else {
       return (s, at, "");
     };
-    if (o.kind != "tag") {
+    if o.kind != "tag" {
       return (s, at, o.kind);
     }
     let next = objects.header_values(o.body, "object");
-    if (next.len() == 0) {
+    if next.len() == 0 {
       return (s, "", "");
     }
     seen = seen.insert(at, true);
@@ -94,7 +94,7 @@ pub function peel_tags(st: store.Store, hash: string): (store.Store, string, str
 function deref_tag(st: Rev, hash: string): (Rev, string, string) {
   let (objects_read, at, kind) = peel_tags(st.store, hash);
   let s = Rev { ...st, store: objects_read };
-  if (kind == "commit" && s.store.shallow_info().error != "") {
+  if kind == "commit" && s.store.shallow_info().error != "" {
     return (die(s, s.store.shallow_info().error), "", "");
   }
   return (s, at, kind);
@@ -104,10 +104,10 @@ function deref_tag(st: Rev, hash: string): (Rev, string, string) {
 // for an object that is not a commit.
 function commit_reference(st: Rev, hash: string): Rev {
   let (s, at, kind) = deref_tag(st, hash);
-  if (kind == "") {
+  if kind == "" {
     return fail(s);
   }
-  if (kind != "commit") {
+  if kind != "commit" {
     return error(s, "object " + hash + " is a " + kind + ", not a commit");
   }
   return found(s, at);
@@ -128,11 +128,11 @@ pub function parents_of(st: Rev, hash: string): (Rev, string[], bool) {
 // The parent `n` of the commit that `st` names. Parent 0 is the commit.
 function parent(st: Rev, n: i32): Rev {
   let c = commit_reference(st, st.hash);
-  if (c.hash.len() == 0 || n == 0) {
+  if c.hash.len() == 0 || n == 0 {
     return c;
   }
   let (s, parents, ok) = parents_of(c, c.hash);
-  if (!ok || n > parents.len()) {
+  if !ok || n > parents.len() {
     return fail(s);
   }
   return found(s, parents[n - 1]);
@@ -141,16 +141,16 @@ function parent(st: Rev, n: i32): Rev {
 // The commit `n` first parents before the commit that `st` names.
 function ancestor(st: Rev, n: i32): Rev {
   let c = commit_reference(st, st.hash);
-  if (c.hash.len() == 0) {
+  if c.hash.len() == 0 {
     return c;
   }
   let s = c;
   for step in 0..n {
     let (now, parents, ok) = parents_of(s, s.hash);
-    if (!ok) {
+    if !ok {
       return error(now, "Could not read " + s.hash);
     }
-    if (parents.len() == 0) {
+    if parents.len() == 0 {
       return fail(now);
     }
     s = found(now, parents[0]);
@@ -164,21 +164,21 @@ function peel_to(st: Rev, name: string, hash: string, kind: string): Rev {
   let s = st;
   let at = hash;
   let seen: Map[string, bool] = Map { };
-  while (!seen.contains(at)) {
+  while !seen.contains(at) {
     let (now, read) = object_of(s, at);
     s = now;
     let Some(o) = read else {
       return fail(s);
     };
-    if (o.kind == "commit" && s.store.shallow_info().error != "") {
+    if o.kind == "commit" && s.store.shallow_info().error != "" {
       return die(s, s.store.shallow_info().error);
     }
-    if (kind == "object" || o.kind == kind) {
+    if kind == "object" || o.kind == kind {
       return found(s, at);
     }
-    let next = if (o.kind == "tag") { objects.header_values(o.body, "object") } else if (o.kind == "commit") { objects.header_values(o.body, "tree") } else { [] };
-    if (next.len() == 0) {
-      if (o.kind != "tag" && o.kind != "commit" && name.len() > 0) {
+    let next = if o.kind == "tag" { objects.header_values(o.body, "object") } else if o.kind == "commit" { objects.header_values(o.body, "tree") } else { [] };
+    if next.len() == 0 {
+      if o.kind != "tag" && o.kind != "commit" && name.len() > 0 {
         return error(s, name + ": expected " + kind + " type, but the object dereferences to " + o.kind + " type");
       }
       return fail(s);
@@ -192,40 +192,40 @@ function peel_to(st: Rev, name: string, hash: string, kind: string): Rev {
 // `NAME^{KIND}`, `NAME^{}` and `NAME^{/TEXT}`, or None when `name` has none
 // of them at its end.
 function peel_onion(repo: refs.Repo, st: Rev, name: string): Option[Rev] {
-  if (name.len() < 4 || name[name.len() - 1] != b'}') {
+  if name.len() < 4 || name[name.len() - 1] != b'}' {
     return None;
   }
   let sp = name.len() - 1;
-  while (sp > 0 && !(name[sp] == b'{' && name[sp - 1] == b'^')) {
+  while sp > 0 && !(name[sp] == b'{' && name[sp - 1] == b'^') {
     sp -= 1;
   }
-  if (sp <= 0) {
+  if sp <= 0 {
     return None;
   }
   let inner = objects.part(name, sp + 1, name.len() - 1);
-  let kind = if (inner.starts_with("/")) { "/" } else { inner };
-  if (kind != "commit" && kind != "tag" && kind != "tree" && kind != "blob" && kind != "object" && kind != "" && kind != "/") {
+  let kind = if inner.starts_with("/") { "/" } else { inner };
+  if kind != "commit" && kind != "tag" && kind != "tree" && kind != "blob" && kind != "object" && kind != "" && kind != "/" {
     return None;
   }
-  let sub = if (kind == "commit" || kind == "/") { COMMITTISH } else if (kind == "tree") { TREEISH } else { ANY };
+  let sub = if kind == "commit" || kind == "/" { COMMITTISH } else if kind == "tree" { TREEISH } else { ANY };
   let refname = objects.part(name, 0, sp - 1);
   let outer = get_oid_1(repo, st, refname, sub);
-  if (outer.hash.len() == 0) {
+  if outer.hash.len() == 0 {
     return Some(Rev { ...outer, ambiguous_oid: false });
   }
   let (s, read) = object_of(outer, outer.hash);
-  if (read.is_none()) {
+  if read.is_none() {
     return Some(fail(s));
   }
-  if (kind == "") {
+  if kind == "" {
     let (t, at, final_kind) = deref_tag(s, outer.hash);
-    if (final_kind == "" && at != "") {
+    if final_kind == "" && at != "" {
       return Some(error(t, "missing object referenced by '" + refname + "'"));
     }
-    return Some(if (final_kind == "") { fail(t) } else { found(t, at) });
+    return Some(if final_kind == "" { fail(t) } else { found(t, at) });
   }
-  let c = peel_to(s, name, outer.hash, if (kind == "/") { "commit" } else { kind });
-  if (kind != "/" || c.hash.len() == 0 || inner == "/") {
+  let c = peel_to(s, name, outer.hash, if kind == "/" { "commit" } else { kind });
+  if kind != "/" || c.hash.len() == 0 || inner == "/" {
     return Some(c);
   }
   return Some(oneline(c, objects.part(inner, 1, inner.len()), [c.hash]));
@@ -234,10 +234,10 @@ function peel_onion(repo: refs.Repo, st: Rev, name: string): Option[Rev] {
 // The place of the trailing `~N` or `^N` of `name`, or -1.
 function suffix_at(name: string): i32 {
   let i = name.len() - 1;
-  while (i >= 0 && name[i] >= b'0' && name[i] <= b'9') {
+  while i >= 0 && name[i] >= b'0' && name[i] <= b'9' {
     i -= 1;
   }
-  if (i >= 0 && (name[i] == b'~' || name[i] == b'^')) {
+  if i >= 0 && (name[i] == b'~' || name[i] == b'^') {
     return i;
   }
   return -1;
@@ -246,32 +246,32 @@ function suffix_at(name: string): i32 {
 // The object of a name with no path, as `get_oid_1` of git reads it.
 function get_oid_1(repo: refs.Repo, st: Rev, name: string, flags: i32): Rev {
   let cut = suffix_at(name);
-  if (cut >= 0) {
+  if cut >= 0 {
     let num: i64 = 0;
     for i in cut + 1..name.len() {
       num = num * 10 + (name[i] - b'0') as i64;
-      if (num > 2147483647) {
+      if num > 2147483647 {
         return fail(st);
       }
     }
-    if (cut == name.len() - 1) {
+    if cut == name.len() - 1 {
       num = 1;
     }
     let base = get_oid_1(repo, st, objects.part(name, 0, cut), COMMITTISH);
-    if (base.hash.len() == 0) {
+    if base.hash.len() == 0 {
       return base;
     }
-    return if (name[cut] == b'^') { parent(base, num as i32) } else { ancestor(base, num as i32) };
+    return if name[cut] == b'^' { parent(base, num as i32) } else { ancestor(base, num as i32) };
   }
   if let Some(peeled) = peel_onion(repo, st, name) {
     return peeled;
   }
   let basic = get_oid_basic(repo, st, name);
-  if (basic.hash.len() > 0 || basic.died.len() > 0) {
+  if basic.hash.len() > 0 || basic.died.len() > 0 {
     return basic;
   }
   let described = describe_name(repo, basic, name);
-  if (described.hash.len() > 0) {
+  if described.hash.len() > 0 {
     return described;
   }
   return short_oid(repo, described, name, flags, false);
@@ -280,9 +280,9 @@ function get_oid_1(repo: refs.Repo, st: Rev, name: string, flags: i32): Rev {
 // The hash of "SOMETHING-gHEX", the output of `git describe`.
 function describe_name(repo: refs.Repo, st: Rev, name: string): Rev {
   let i = name.len() - 1;
-  while (i >= 2) {
-    if (!objects.is_hex(objects.part(name, i, i + 1), 1)) {
-      if (name[i] == b'g' && name[i - 1] == b'-') {
+  while i >= 2 {
+    if !objects.is_hex(objects.part(name, i, i + 1), 1) {
+      if name[i] == b'g' && name[i - 1] == b'-' {
         return short_oid(repo, st, objects.part(name, i + 1, name.len()), COMMITTISH, true);
       }
     }
@@ -295,7 +295,7 @@ function describe_name(repo: refs.Repo, st: Rev, name: string): Rev {
 // prefers for an ambiguous short hash.
 function prefers(st: Rev, hash: string, flags: i32): (Rev, bool) {
   let (s, at, kind) = deref_tag(st, hash);
-  if (flags == COMMITTISH) {
+  if flags == COMMITTISH {
     return (s, kind == "commit");
   }
   return (s, kind == "commit" || kind == "tree");
@@ -303,39 +303,39 @@ function prefers(st: Rev, hash: string, flags: i32): (Rev, bool) {
 
 // The object of a short hash of four digits or more.
 function short_oid(repo: refs.Repo, st: Rev, name: string, flags: i32, quiet: bool): Rev {
-  if (name.len() < 4 || name.len() > 2 * repo.width || !objects.is_hex(name, 4)) {
+  if name.len() < 4 || name.len() > 2 * repo.width || !objects.is_hex(name, 4) {
     return fail(st);
   }
   let low = name.to_ascii_lower();
   let all = store.all_with_prefix(st.store, low);
-  if (all.len() == 1) {
+  if all.len() == 1 {
     return found(st, all[0]);
   }
-  if (all.len() == 0) {
+  if all.len() == 0 {
     return fail(st);
   }
   let s = st;
-  if (flags != ANY) {
+  if flags != ANY {
     let kept: string[] = [];
     for h in all {
       let (now, ok) = prefers(s, h, flags);
       s = now;
-      if (ok) {
+      if ok {
         kept = kept.append(h);
       }
     }
-    if (kept.len() == 1) {
+    if kept.len() == 1 {
       return found(s, kept[0]);
     }
   }
-  if (quiet) {
+  if quiet {
     return fail(s);
   }
   return ambiguous(s, low, all);
 }
 
 function kind_rank(kind: string): i32 {
-  return match (kind) {
+  return match kind {
     "tag" => 0,
     "commit" => 1,
     "tree" => 2,
@@ -358,16 +358,16 @@ function ambiguous(st: Rev, short: string, names: string[]): Rev {
   for i in 0..names.len() {
     places = places.append(i);
   }
-  let sorted = cmp.sort_by(places, (a: i32, b: i32): i32 => if (kind_rank(kinds[a]) != kind_rank(kinds[b])) { kind_rank(kinds[a]) - kind_rank(kinds[b]) } else { names[a].cmp(names[b]) });
+  let sorted = cmp.sort_by(places, (a: i32, b: i32): i32 => if kind_rank(kinds[a]) != kind_rank(kinds[b]) { kind_rank(kinds[a]) - kind_rank(kinds[b]) } else { names[a].cmp(names[b]) });
   let hints: string[] = ["hint: The candidates are:"];
   for i in sorted {
     let h = names[i];
     let line = "hint:   " + refs.short_of(s.store, h, least) + " " + kinds[i];
-    if (kinds[i] == "commit" || kinds[i] == "tag") {
+    if kinds[i] == "commit" || kinds[i] == "tag" {
       let (now, read) = object_of(s, h);
       s = now;
       if let Some(o) = read {
-        line += if (kinds[i] == "commit") { commit_hint(h, o.body) } else { tag_hint(o.body) };
+        line += if kinds[i] == "commit" { commit_hint(h, o.body) } else { tag_hint(o.body) };
       }
     }
     hints = hints.append(line);
@@ -382,7 +382,7 @@ function commit_hint(hash: string, body: u8[]): string {
 
 function tag_hint(body: u8[]): string {
   let tags = objects.header_values(body, "tag");
-  return " " + (if (tags.len() > 0) { tags[0] } else { "" });
+  return " " + (if tags.len() > 0 { tags[0] } else { "" });
 }
 
 // ---- Names and refs ----
@@ -391,17 +391,17 @@ function tag_hint(body: u8[]): string {
 // case, or 0.
 function upstream_mark(text: string): i32 {
   let low = text.to_ascii_lower();
-  if (low.starts_with("@{upstream}")) {
+  if low.starts_with("@{upstream}") {
     return 11;
   }
-  if (low.starts_with("@{u}")) {
+  if low.starts_with("@{u}") {
     return 4;
   }
   return 0;
 }
 
 function push_mark(text: string): i32 {
-  return if (text.to_ascii_lower().starts_with("@{push}")) { 7 } else { 0 };
+  return if text.to_ascii_lower().starts_with("@{push}") { 7 } else { 0 };
 }
 
 // True when a ref cannot have the name: a name of dots only, with `//`, or
@@ -410,12 +410,12 @@ function ambiguous_path(name: string): bool {
   let slash = true;
   for i in 0..name.len() {
     let b = name[i];
-    if (b == b'/') {
-      if (slash) {
+    if b == b'/' {
+      if slash {
         return true;
       }
       slash = true;
-    } else if (b != b'.') {
+    } else if b != b'.' {
       slash = false;
     }
   }
@@ -428,13 +428,13 @@ function prior_checkout(repo: refs.Repo, n: i32): string {
   let entries = refs.reflog(repo, "HEAD");
   let left = n;
   let i = entries.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let m = entries[i].message;
-    if (m.starts_with("checkout: moving from ")) {
+    if m.starts_with("checkout: moving from ") {
       let rest = objects.part(m, 22, m.len());
       if let Some(to) = rest.index_of(" to ") {
         left -= 1;
-        if (left == 0) {
+        if left == 0 {
           return objects.part(rest, 0, to);
         }
       }
@@ -447,49 +447,49 @@ function prior_checkout(repo: refs.Repo, n: i32): string {
 // The number N of `@{-N}` at the start of `name`, and the place after the
 // `}`, or (0, -1).
 function nth_prior(name: string): (i32, i32) {
-  if (name.len() < 4 || !name.starts_with("@{-")) {
+  if name.len() < 4 || !name.starts_with("@{-") {
     return (0, -1);
   }
   let close = name.index_of("}").unwrap_or(-1);
-  if (close < 4) {
+  if close < 4 {
     return (0, -1);
   }
   let n: i64 = 0;
   for i in 3..close {
-    if (name[i] < b'0' || name[i] > b'9') {
+    if name[i] < b'0' || name[i] > b'9' {
       return (0, -1);
     }
     n = n * 10 + (name[i] - b'0') as i64;
   }
-  return if (n <= 0 || n > 100000) { (0, -1) } else { (n as i32, close + 1) };
+  return if n <= 0 || n > 100000 { (0, -1) } else { (n as i32, close + 1) };
 }
 
 // The full name of the ref that `BRANCH@{upstream}` names ("" for HEAD), or
 // the message of git.
 function upstream_of(repo: refs.Repo, branch_in: string): Result[string, string] {
   let branch = branch_in;
-  if (branch.len() == 0) {
+  if branch.len() == 0 {
     let head = refs.head_branch(repo);
-    if (!head.starts_with("refs/heads/")) {
+    if !head.starts_with("refs/heads/") {
       return Err("HEAD does not point to a branch");
     }
     branch = objects.part(head, 11, head.len());
   }
   let remote = repo.config.get("branch." + branch + ".remote");
   let merge = repo.config.get("branch." + branch + ".merge");
-  if (remote.is_none() || merge.is_none()) {
-    if (refs.resolve_ref(repo, "refs/heads/" + branch).hash.len() == 0) {
+  if remote.is_none() || merge.is_none() {
+    if refs.resolve_ref(repo, "refs/heads/" + branch).hash.len() == 0 {
       return Err("no such branch: '" + branch + "'");
     }
     return Err("no upstream configured for branch '" + branch + "'");
   }
   let r = remote.unwrap_or("");
   let m = merge.unwrap_or("");
-  if (r == ".") {
+  if r == "." {
     return Ok(m);
   }
   for e in repo.config.entries {
-    if (e.name == "remote." + r + ".fetch") {
+    if e.name == "remote." + r + ".fetch" {
       if let Some(dst) = refspec_dst(e.value, m) {
         return Ok(dst);
       }
@@ -502,7 +502,7 @@ function upstream_of(repo: refs.Repo, branch_in: string): Result[string, string]
 // the refspecs of its fetch: `tracking_for_push_dest` of git.
 function tracking_for_push(repo: refs.Repo, remote: string, dst: string): Result[string, string] {
   for e in repo.config.entries {
-    if (e.name == "remote." + remote + ".fetch") {
+    if e.name == "remote." + remote + ".fetch" {
       if let Some(t) = refspec_dst(e.value, dst) {
         return Ok(t);
       }
@@ -515,27 +515,27 @@ function tracking_for_push(repo: refs.Repo, remote: string, dst: string): Result
 // git: `branch_get_push` with `push.default`.
 function push_of(repo: refs.Repo, branch_in: string): Result[string, string] {
   let branch = branch_in;
-  if (branch.len() == 0) {
+  if branch.len() == 0 {
     let head = refs.head_branch(repo);
-    if (!head.starts_with("refs/heads/")) {
+    if !head.starts_with("refs/heads/") {
       return Err("HEAD does not point to a branch");
     }
     branch = objects.part(head, 11, head.len());
   }
   let c = repo.config;
-  let remote = match (c.get("branch." + branch + ".pushremote")) {
+  let remote = match c.get("branch." + branch + ".pushremote") {
     Some(r) => r,
-    None => match (c.get("remote.pushdefault")) {
+    None => match c.get("remote.pushdefault") {
       Some(r) => r,
       None => c.get("branch." + branch + ".remote").unwrap_or("origin"),
     },
   };
-  if (remote != "." && c.get("remote." + remote + ".url").is_none() && c.get("remote." + remote + ".pushurl").is_none()) {
+  if remote != "." && c.get("remote." + remote + ".url").is_none() && c.get("remote." + remote + ".pushurl").is_none() {
     return Err("branch '" + branch + "' has no remote for pushing");
   }
   let refname = "refs/heads/" + branch;
   let pushes = c.all("remote." + remote + ".push");
-  if (pushes.len() > 0) {
+  if pushes.len() > 0 {
     for spec in pushes {
       if let Some(dst) = refspec_dst(spec, refname) {
         return tracking_for_push(repo, remote, dst);
@@ -544,18 +544,18 @@ function push_of(repo: refs.Repo, branch_in: string): Result[string, string] {
     return Err("push refspecs for '" + remote + "' do not include '" + branch + "'");
   }
   let mode = c.get("push.default").unwrap_or("simple").to_ascii_lower();
-  if (mode == "nothing") {
+  if mode == "nothing" {
     return Err("push has no destination (push.default is 'nothing')");
   }
-  if (mode == "matching" || mode == "current") {
+  if mode == "matching" || mode == "current" {
     return tracking_for_push(repo, remote, refname);
   }
-  if (mode == "upstream" || mode == "tracking") {
+  if mode == "upstream" || mode == "tracking" {
     return upstream_of(repo, branch);
   }
   let up = upstream_of(repo, branch)?;
   let cur = tracking_for_push(repo, remote, refname)?;
-  if (cur != up) {
+  if cur != up {
     return Err("cannot resolve 'simple' push to a single destination");
   }
   return Ok(cur);
@@ -564,18 +564,18 @@ function push_of(repo: refs.Repo, branch_in: string): Result[string, string] {
 // The destination of the ref `src` for the refspec `spec` of a fetch, as
 // `+refs/heads/*:refs/remotes/origin/*`, or None.
 function refspec_dst(spec_in: string, src: string): Option[string] {
-  let spec = if (spec_in.starts_with("+")) { objects.part(spec_in, 1, spec_in.len()) } else { spec_in };
+  let spec = if spec_in.starts_with("+") { objects.part(spec_in, 1, spec_in.len()) } else { spec_in };
   let Some(colon) = spec.index_of(":") else {
     return None;
   };
   let from = objects.part(spec, 0, colon);
   let to = objects.part(spec, colon + 1, spec.len());
   let Some(star) = from.index_of("*") else {
-    return if (from == src) { Some(to) } else { None };
+    return if from == src { Some(to) } else { None };
   };
   let head = objects.part(from, 0, star);
   let tail = objects.part(from, star + 1, from.len());
-  if (!src.starts_with(head) || !src.ends_with(tail) || src.len() < head.len() + tail.len()) {
+  if !src.starts_with(head) || !src.ends_with(tail) || src.len() < head.len() + tail.len() {
     return None;
   }
   let middle = objects.part(src, head.len(), src.len() - tail.len());
@@ -587,32 +587,32 @@ function refspec_dst(spec_in: string, src: string): Option[string] {
 // of git when it stops.
 function branch_name(repo: refs.Repo, name: string): (string, string) {
   let (n, after) = nth_prior(name);
-  if (after > 0) {
+  if after > 0 {
     let branch = prior_checkout(repo, n);
-    if (branch.len() == 0) {
+    if branch.len() == 0 {
       return ("", "");
     }
-    if (after == name.len()) {
+    if after == name.len() {
       return (branch, "");
     }
     return branch_name(repo, branch + objects.part(name, after, name.len()));
   }
-  if (name == "@") {
+  if name == "@" {
     return ("HEAD", "");
   }
   for i in 0..name.len() {
-    if (name[i] == b'@') {
+    if name[i] == b'@' {
       let rest = objects.part(name, i, name.len());
       let up = upstream_mark(rest);
-      if (up > 0 && !objects.part(name, 0, i).contains(":")) {
-        return match (upstream_of(repo, objects.part(name, 0, i))) {
+      if up > 0 && !objects.part(name, 0, i).contains(":") {
+        return match upstream_of(repo, objects.part(name, 0, i)) {
           Ok(full) => (full + objects.part(rest, up, rest.len()), ""),
           Err(message) => ("", message),
         };
       }
       let push = push_mark(rest);
-      if (push > 0 && !objects.part(name, 0, i).contains(":")) {
-        return match (push_of(repo, objects.part(name, 0, i))) {
+      if push > 0 && !objects.part(name, 0, i).contains(":") {
+        return match push_of(repo, objects.part(name, 0, i)) {
           Ok(full) => (full + objects.part(rest, push, rest.len()), ""),
           Err(message) => ("", message),
         };
@@ -627,12 +627,12 @@ function branch_name(repo: refs.Repo, name: string): (string, string) {
 pub function dwim(repo: refs.Repo, name: string): (refs.Dwim, string) {
   let none = refs.Dwim { hash: "", name: "", count: 0 };
   let (expanded, message) = branch_name(repo, name);
-  if (message.len() > 0 || expanded.len() == 0) {
+  if message.len() > 0 || expanded.len() == 0 {
     return (none, message);
   }
-  if (expanded.starts_with("refs/") && expanded != name) {
+  if expanded.starts_with("refs/") && expanded != name {
     let got = refs.resolve_ref(repo, expanded);
-    return (refs.Dwim { hash: got.hash, name: got.name, count: if (got.hash.len() > 0) { 1 } else { 0 } }, "");
+    return (refs.Dwim { hash: got.hash, name: got.name, count: if got.hash.len() > 0 { 1 } else { 0 } }, "");
   }
   return (refs.dwim_ref(repo, expanded), "");
 }
@@ -640,18 +640,18 @@ pub function dwim(repo: refs.Repo, name: string): (refs.Dwim, string) {
 // The object of a full hash or a ref, with `@{...}` of the reflog, as
 // `get_oid_basic` of git reads it.
 function get_oid_basic(repo: refs.Repo, st: Rev, name_in: string): Rev {
-  if (objects.is_name(repo.width, name_in)) {
+  if objects.is_name(repo.width, name_in) {
     return found(st, name_in.to_ascii_lower());
   }
   let name = name_in;
   let spec = "";
   let prior = false;
-  if (name.len() > 0 && name[name.len() - 1] == b'}') {
+  if name.len() > 0 && name[name.len() - 1] == b'}' {
     let at = name.len() - 4;
-    while (at >= 0) {
-      if (name[at] == b'@' && name[at + 1] == b'{') {
-        if (name[at + 2] == b'-') {
-          if (at != 0) {
+    while at >= 0 {
+      if name[at] == b'@' && name[at + 1] == b'{' {
+        if name[at + 2] == b'-' {
+          if at != 0 {
             return fail(st);
           }
           prior = true;
@@ -659,7 +659,7 @@ function get_oid_basic(repo: refs.Repo, st: Rev, name_in: string): Rev {
           continue;
         }
         let rest = objects.part(name, at, name.len());
-        if (upstream_mark(rest) == 0 && push_mark(rest) == 0) {
+        if upstream_mark(rest) == 0 && push_mark(rest) == 0 {
           spec = objects.part(name, at + 2, name.len() - 1);
           name = objects.part(name, 0, at);
         }
@@ -668,38 +668,38 @@ function get_oid_basic(repo: refs.Repo, st: Rev, name_in: string): Rev {
       at -= 1;
     }
   }
-  if (name.len() > 0 && ambiguous_path(name)) {
+  if name.len() > 0 && ambiguous_path(name) {
     return fail(st);
   }
-  if (prior) {
+  if prior {
     let (n, after) = nth_prior(name);
-    if (after > 0 && after == name.len()) {
+    if after > 0 && after == name.len() {
       let branch = prior_checkout(repo, n);
-      if (objects.is_name(repo.width, branch)) {
+      if objects.is_name(repo.width, branch) {
         return found(st, branch);
       }
     }
   }
   let is_log = name_in.len() != name.len();
-  let (refs_found, message) = if (name.len() == 0 && is_log) { dwim(repo, "HEAD") } else if (is_log) { (refs.dwim_log(repo, name), "") } else { dwim(repo, name) };
-  if (message.len() > 0) {
+  let (refs_found, message) = if name.len() == 0 && is_log { dwim(repo, "HEAD") } else if is_log { (refs.dwim_log(repo, name), "") } else { dwim(repo, name) };
+  if message.len() > 0 {
     return die(st, message);
   }
-  if (refs_found.count == 0) {
+  if refs_found.count == 0 {
     return fail(st);
   }
   let s = st;
-  if ((refs_found.count > 1 || short_oid(repo, st, name, ANY, true).hash.len() > 0) && repo.warn_ambiguous.unwrap_or(true)) {
+  if (refs_found.count > 1 || short_oid(repo, st, name, ANY, true).hash.len() > 0) && repo.warn_ambiguous.unwrap_or(true) {
     s = Rev { ...s, errors: s.errors.append("warning: refname '" + name + "' is ambiguous.") };
   }
-  if (!is_log) {
+  if !is_log {
     return found(s, refs_found.hash);
   }
   return reflog_at(repo, s, name, refs_found, spec);
 }
 
 function reflog_warning(st: Rev, prefix: string, entry: refs.LogEntry): Rev {
-  return match (date.reflog_rfc(entry.time as u64, entry.zone)) {
+  return match date.reflog_rfc(entry.time as u64, entry.zone) {
     Ok(text) => Rev { ...st, errors: st.errors.append(prefix + text) },
     Err(why) => die(st, why),
   };
@@ -711,49 +711,49 @@ function reflog_at(repo: refs.Repo, st: Rev, name: string, ref: refs.Dwim, spec:
   let real = ref.name;
   let nth: i64 = 0;
   for i in 0..spec.len() {
-    if (nth >= 0 && spec[i] >= b'0' && spec[i] <= b'9') {
+    if nth >= 0 && spec[i] >= b'0' && spec[i] <= b'9' {
       nth = nth * 10 + (spec[i] - b'0') as i64;
     } else {
       nth = -1;
     }
   }
   let at_time: i64 = 0;
-  if (nth >= 100000000) {
+  if nth >= 100000000 {
     at_time = nth;
     nth = -1;
-  } else if (nth < 0) {
+  } else if nth < 0 {
     let (t, bad) = date.approxidate(spec);
-    if (bad) {
+    if bad {
       return fail(st);
     }
     at_time = t;
   }
   let entries = refs.reflog(repo, real);
-  let shown = if (name.len() > 0) { name } else if (real.starts_with("refs/heads/")) { objects.part(real, 11, real.len()) } else { "HEAD" };
-  if (entries.len() == 0) {
-    return if (nth == 0) { found(st, ref.hash) } else { die(st, "log for " + real + " is empty") };
+  let shown = if name.len() > 0 { name } else if real.starts_with("refs/heads/") { objects.part(real, 11, real.len()) } else { "HEAD" };
+  if entries.len() == 0 {
+    return if nth == 0 { found(st, ref.hash) } else { die(st, "log for " + real + " is empty") };
   }
   let zero = objects.null_name(repo.width);
   let newer_old = zero;
   let i = entries.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     let e = entries[i];
-    if (nth == (entries.len() - 1 - i) as i64 || e.time as u64 <= at_time as u64) {
+    if nth == (entries.len() - 1 - i) as i64 || e.time as u64 <= at_time as u64 {
       let msg = "";
       let result = e.new;
-      if (newer_old != zero) {
-        if (newer_old != e.new) {
+      if newer_old != zero {
+        if newer_old != e.new {
           msg = " has gap after ";
         }
-      } else if (e.time != at_time) {
+      } else if e.time != at_time {
         result = ref.hash;
-        if (e.new != result) {
+        if e.new != result {
           msg = " unexpectedly ended on ";
         }
       }
       let s = found(st, result);
-      if (msg != "") {
+      if msg != "" {
         s = reflog_warning(s, "warning: log for ref " + real + msg, e);
       }
       return s;
@@ -761,11 +761,11 @@ function reflog_at(repo: refs.Repo, st: Rev, name: string, ref: refs.Dwim, spec:
     newer_old = e.old;
   }
   let oldest = entries[0];
-  if (nth == entries.len() as i64 && oldest.old != zero) {
+  if nth == entries.len() as i64 && oldest.old != zero {
     return found(st, oldest.old);
   }
-  let result = if (oldest.old != zero) { oldest.old } else { oldest.new };
-  if (at_time > 0) {
+  let result = if oldest.old != zero { oldest.old } else { oldest.new };
+  if at_time > 0 {
     return reflog_warning(found(st, result), "warning: log for '" + shown + "' only goes back to ", oldest);
   }
   return die(st, "log for '" + shown + "' only has " + entries.len().to_string() + " entries");
@@ -782,18 +782,18 @@ struct Walked { hash: string, time: i64 }
 function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
   let pattern = pattern_in;
   let negative = false;
-  if (pattern.starts_with("!")) {
-    if (pattern.starts_with("!-")) {
+  if pattern.starts_with("!") {
+    if pattern.starts_with("!-") {
       negative = true;
       pattern = objects.part(pattern, 2, pattern.len());
-    } else if (pattern.starts_with("!!")) {
+    } else if pattern.starts_with("!!") {
       pattern = objects.part(pattern, 1, pattern.len());
     } else {
       return fail(st);
     }
   }
   let re = bre.bre_compile_syntax(pattern, bre.Syntax { ...bre.posix_basic(), extended: true, no_empty_ranges: true });
-  if (re.err.len() > 0) {
+  if re.err.len() > 0 {
     return fail(st);
   }
   let s = st;
@@ -807,7 +807,7 @@ function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
       seen = seen.insert(h, true);
     }
   }
-  while (list.len() > 0) {
+  while list.len() > 0 {
     let c = list[0];
     list = array.slice(list, 1, list.len());
     let (now, read) = object_of(s, c.hash);
@@ -816,7 +816,7 @@ function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
       continue;
     };
     for p in store.parents(s.store, c.hash, o.body) {
-      if (!seen.contains(p)) {
+      if !seen.contains(p) {
         seen = seen.insert(p, true);
         let (after, pread) = object_of(s, p);
         s = after;
@@ -825,7 +825,7 @@ function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
         }
       }
     }
-    if (message_matches(re, o.body) != negative) {
+    if message_matches(re, o.body) != negative {
       return found(s, c.hash);
     }
   }
@@ -837,17 +837,17 @@ function oneline(st: Rev, pattern_in: string, starts: string[]): Rev {
 function message_matches(re: bre.Bre, body: u8[]): bool {
   let at = -1;
   let i = 0;
-  while (at < 0 && i + 1 < body.len()) {
-    if (body[i] == b'\n' && body[i + 1] == b'\n') {
+  while at < 0 && i + 1 < body.len() {
+    if body[i] == b'\n' && body[i + 1] == b'\n' {
       at = i + 2;
     }
     i += 1;
   }
-  if (at < 0) {
+  if at < 0 {
     return false;
   }
   let end = at;
-  while (end < body.len() && body[end] != 0) {
+  while end < body.len() && body[end] != 0 {
     end += 1;
   }
   return re.search_range_bytes(body, at, end);
@@ -856,7 +856,7 @@ function message_matches(re: bre.Bre, body: u8[]): bool {
 // The list with `c` after each commit of its time or later.
 function by_date(list: Walked[], c: Walked): Walked[] {
   let i = 0;
-  while (i < list.len() && list[i].time >= c.time) {
+  while i < list.len() && list[i].time >= c.time {
     i += 1;
   }
   return array.slice(list, 0, i).append(c).concat(array.slice(list, i, list.len()));
@@ -871,14 +871,14 @@ function ref_commits(repo: refs.Repo, st: Rev): (Rev, string[]) {
     names = [r.hash].concat(names);
   }
   let head = refs.resolve_ref(repo, "HEAD");
-  if (head.hash.len() > 0) {
+  if head.hash.len() > 0 {
     names = [head.hash].concat(names);
   }
   let list: Walked[] = [];
   for h in names {
     let (now, at, kind) = deref_tag(s, h);
     s = now;
-    if (kind == "commit") {
+    if kind == "commit" {
       let (after, read) = object_of(s, at);
       s = after;
       if let Some(o) = read {
@@ -886,7 +886,7 @@ function ref_commits(repo: refs.Repo, st: Rev): (Rev, string[]) {
       }
     }
   }
-  let sorted = cmp.sort_by(list, (a: Walked, b: Walked): i32 => if (a.time > b.time) { -1 } else if (a.time < b.time) { 1 } else { 0 });
+  let sorted = cmp.sort_by(list, (a: Walked, b: Walked): i32 => if a.time > b.time { -1 } else if a.time < b.time { 1 } else { 0 });
   let tips: string[] = [];
   for w in sorted {
     tips = tips.append(w.hash);
@@ -899,15 +899,15 @@ function ref_commits(repo: refs.Repo, st: Rev): (Rev, string[]) {
 // The hash of the entry `name` of the tree `hash`, or an empty hash.
 function entry_named(s: store.Store, hash: string, name: string): Rev {
   let got = store.read(s, hash);
-  let entries = match (got.object) {
-    Ok(o) => if (o.kind == "tree") { objects.tree_entries(o.body, got.store.width) } else { Err("not a tree") },
+  let entries = match got.object {
+    Ok(o) => if o.kind == "tree" { objects.tree_entries(o.body, got.store.width) } else { Err("not a tree") },
     Err(why) => Err(why),
   };
   let at = "";
   let mode = "";
   if let Ok(list) = entries {
     for e in list {
-      if (e.name.len() == name.len() && same_bytes(e.name, name)) {
+      if e.name.len() == name.len() && same_bytes(e.name, name) {
         at = e.hash;
         mode = "0".repeat(6 - e.mode.len().min(6)) + e.mode;
       }
@@ -920,16 +920,16 @@ function entry_named(s: store.Store, hash: string, name: string): Rev {
 // the tree.
 pub function at_path(s: store.Store, hash: string, path: string): Rev {
   let r = peel_to(Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: hash, message: "", errors: [], died: "" }, "", hash, "tree");
-  if (path == "") {
+  if path == "" {
     return r;
   }
   let parts = path.split("/");
   for i in 0..parts.len() {
-    if (r.hash == "" || i > 0 && r.mode != "040000") {
+    if r.hash == "" || i > 0 && r.mode != "040000" {
       return fail(r);
     }
-    if (parts[i] == "") {
-      return if (i == parts.len() - 1) { r } else { fail(r) };
+    if parts[i] == "" {
+      return if i == parts.len() - 1 { r } else { fail(r) };
     }
     r = entry_named(r.store, r.hash, parts[i]);
   }
@@ -940,35 +940,35 @@ pub function at_path(s: store.Store, hash: string, path: string): Rev {
 // without consulting the working tree or normalizing the rest of the target.
 function follow_path(s: store.Store, hash: string, path: string): Rev {
   let r = at_path(s, hash, "");
-  if (r.hash == "") {
+  if r.hash == "" {
     return r;
   }
   let dirs = [r.hash];
   let remaining = path;
   let links = 0;
   let pos = 0;
-  while (pos < remaining.len()) {
-    if (remaining[pos] == b'/') {
+  while pos < remaining.len() {
+    if remaining[pos] == b'/' {
       pos += 1;
       continue;
     }
     let slash = __memchr(remaining, 47, pos);
-    let end = if (slash < 0) { remaining.len() } else { slash };
+    let end = if slash < 0 { remaining.len() } else { slash };
     let name = objects.part(remaining, pos, end);
-    if (name == "..") {
-      if (dirs.len() == 1) {
+    if name == ".." {
+      if dirs.len() == 1 {
         return Rev { ...r, hash: "", link_status: "symlink", message: objects.part(remaining, pos, remaining.len()) };
       }
       dirs = array.slice(dirs, 0, dirs.len() - 1);
       r = found(r, dirs[dirs.len() - 1]);
     } else {
       r = entry_named(r.store, dirs[dirs.len() - 1], name);
-      if (r.hash == "") {
-        return Rev { ...r, link_status: if (links == 0) { "" } else { "dangling" } };
+      if r.hash == "" {
+        return Rev { ...r, link_status: if links == 0 { "" } else { "dangling" } };
       }
-      if (r.mode == "120000") {
+      if r.mode == "120000" {
         links += 1;
-        if (links > 40) {
+        if links > 40 {
           return Rev { ...r, hash: "", link_status: "loop" };
         }
         let (next, object) = object_of(r, r.hash);
@@ -978,10 +978,10 @@ function follow_path(s: store.Store, hash: string, path: string): Rev {
         };
         let target = objects.part_bytes(blob.body, 0, blob.body.len());
         let nul = target.index_of("\x00");
-        if (target.starts_with("/")) {
+        if target.starts_with("/") {
           return Rev { ...r, hash: "", link_status: "symlink", message: objects.part(target, 0, nul.unwrap_or(target.len())) };
         }
-        remaining = match (nul) {
+        remaining = match nul {
           Some(n) => objects.part(target, 0, n),
           None => target + objects.part(remaining, end, remaining.len()),
         };
@@ -989,9 +989,9 @@ function follow_path(s: store.Store, hash: string, path: string): Rev {
         r = found(r, dirs[dirs.len() - 1]);
         continue;
       }
-      if (r.mode == "040000") {
+      if r.mode == "040000" {
         dirs = dirs.append(r.hash);
-      } else if (end < remaining.len()) {
+      } else if end < remaining.len() {
         return Rev { ...r, hash: "", link_status: "notdir" };
       }
     }
@@ -1002,7 +1002,7 @@ function follow_path(s: store.Store, hash: string, path: string): Rev {
 
 function same_bytes(name: u8[], text: string): bool {
   for i in 0..name.len() {
-    if (name[i] != text[i]) {
+    if name[i] != text[i] {
       return false;
     }
   }
@@ -1013,30 +1013,30 @@ function same_bytes(name: u8[], text: string): bool {
 // or `../`, from the current directory, or None for any other path. A path
 // above the top is the message of git.
 function relative_path(repo: refs.Repo, path: string): Option[Result[string, string]] {
-  if (!path.starts_with("./") && !path.starts_with("../")) {
+  if !path.starts_with("./") && !path.starts_with("../") {
     return None;
   }
-  if (repo.top.len() == 0) {
+  if repo.top.len() == 0 {
     return Some(Err("relative path syntax can't be used outside working tree"));
   }
   let parts: string[] = [];
   for p in (repo.prefix + path).split("/") {
-    if (p == "..") {
-      if (parts.len() == 0) {
+    if p == ".." {
+      if parts.len() == 0 {
         return Some(Err("'" + path + "' is outside repository at '" + repo.top + "'"));
       }
       parts = array.slice(parts, 0, parts.len() - 1);
-    } else if (p.len() > 0 && p != ".") {
+    } else if p.len() > 0 && p != "." {
       parts = parts.append(p);
     }
   }
   let trailing = parts.len() > 0 && (path.ends_with("/") || path.ends_with("/.") || path.ends_with("/.."));
-  return Some(Ok(parts.join("/") + (if (trailing) { "/" } else { "" })));
+  return Some(Ok(parts.join("/") + (if trailing { "/" } else { "" })));
 }
 
 // True if `path` exists from the top of the worktree, where git reads it.
 function exists(repo: refs.Repo, path: string): bool {
-  return match (stat(if (repo.top.len() > 0 && !path.starts_with("/")) { repo.top + "/" + path } else { path })) {
+  return match stat(if repo.top.len() > 0 && !path.starts_with("/") { repo.top + "/" + path } else { path }) {
     Ok(_) => true,
     Err(_) => false,
   };
@@ -1044,11 +1044,11 @@ function exists(repo: refs.Repo, path: string): bool {
 
 // The message of git for a path that the tree of `rev` does not have.
 function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: string, rev: string, prefix: string): string {
-  if (exists(repo, path)) {
+  if exists(repo, path) {
     return "path '" + path + "' exists on disk, but not in '" + rev + "'";
   }
   let full = prefix + path;
-  if (prefix.len() > 0 && at_path(s, tree, full).hash.len() > 0) {
+  if prefix.len() > 0 && at_path(s, tree, full).hash.len() > 0 {
     return "path '" + full + "' exists, but not '" + path + "'\nhint: Did you mean '" + rev + ":" + full + "' aka '" + rev + ":./" + path + "'?";
   }
   return "path '" + path + "' does not exist in '" + rev + "'";
@@ -1057,19 +1057,19 @@ function missing_path(repo: refs.Repo, s: store.Store, tree: string, path: strin
 // The message of git for a path that the index does not have at `stage`.
 function missing_index_path(repo: refs.Repo, ix: dircache.Index, stage: i32, path: string, prefix: string): string {
   let first = dircache.first_of(ix, path.bytes());
-  if (dircache.has_path(ix, first, path.bytes())) {
+  if dircache.has_path(ix, first, path.bytes()) {
     let e = ix.entries[first];
     return "path '" + path + "' is in the index, but not at stage " + stage.to_string() + "\nhint: Did you mean ':" + e.stage.to_string() + ":" + path + "'?";
   }
-  if (prefix.len() > 0) {
+  if prefix.len() > 0 {
     let full = prefix + path;
     let at = dircache.first_of(ix, full.bytes());
-    if (dircache.has_path(ix, at, full.bytes())) {
+    if dircache.has_path(ix, at, full.bytes()) {
       let e = ix.entries[at];
       return "path '" + full + "' is in the index, but not '" + path + "'\nhint: Did you mean ':" + e.stage.to_string() + ":" + full + "' aka ':" + e.stage.to_string() + ":./" + path + "'?";
     }
   }
-  if (exists(repo, path)) {
+  if exists(repo, path) {
     return "path '" + path + "' exists on disk, but not in the index";
   }
   return "path '" + path + "' does not exist (neither on disk nor in the index)";
@@ -1087,18 +1087,18 @@ pub function index_of(repo: refs.Repo): dircache.Index {
 
 // The object of `:PATH`, `:N:PATH` or `:/TEXT`.
 function in_index(repo: refs.Repo, first: Rev, text: string, prefix: string): Rev {
-  if (text.len() > 2 && text[1] == b'/') {
+  if text.len() > 2 && text[1] == b'/' {
     let (now, tips) = ref_commits(repo, first);
     return oneline(now, objects.part(text, 2, text.len()), tips);
   }
   let stage = 0;
   let path = objects.part(text, 1, text.len());
-  if (text.len() >= 3 && text[2] == b':' && text[1] >= b'0' && text[1] <= b'3') {
+  if text.len() >= 3 && text[2] == b':' && text[1] >= b'0' && text[1] <= b'3' {
     stage = (text[1] - b'0') as i32;
     path = objects.part(text, 3, text.len());
   }
   if let Some(resolved) = relative_path(repo, path) {
-    match (resolved) {
+    match resolved {
       Ok(p) => {
         path = p;
       },
@@ -1111,18 +1111,18 @@ function in_index(repo: refs.Repo, first: Rev, text: string, prefix: string): Re
   if let Some(e) = dircache.find(ix, path.bytes(), stage) {
     return Rev { ...first, path: Some(path), mode: e.mode.to_string_radix(8), hash: e.hash };
   }
-  return Rev { ...fail(first), message: if (text.len() > 1 && text[1] != b'/') { missing_index_path(repo, ix, stage, path, prefix) } else { "" } };
+  return Rev { ...fail(first), message: if text.len() > 1 && text[1] != b'/' { missing_index_path(repo, ix, stage, path, prefix) } else { "" } };
 }
 
 // The place of the first `:` of `text` that is not in braces, or -1.
 function path_colon(text: string): i32 {
   let depth = 0;
   for i in 0..text.len() {
-    if (text[i] == b'{') {
+    if text[i] == b'{' {
       depth += 1;
-    } else if (depth > 0 && text[i] == b'}') {
+    } else if depth > 0 && text[i] == b'}' {
       depth -= 1;
-    } else if (depth == 0 && text[i] == b':') {
+    } else if depth == 0 && text[i] == b':' {
       return i;
     }
   }
@@ -1144,31 +1144,31 @@ pub function parse_to_die(repo: refs.Repo, s: store.Store, text: string): Rev {
 function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to_die: bool, follow: bool = false): Rev {
   let st = Rev { path: None, link_status: "", ambiguous_oid: false, mode: "", store: s, hash: "", message: "", errors: [], died: "" };
   let first = get_oid_1(repo, st, text, flags);
-  if (first.hash.len() > 0 || first.died.len() > 0) {
+  if first.hash.len() > 0 || first.died.len() > 0 {
     return first;
   }
-  if (text.starts_with(":")) {
-    if (to_die && text.len() > 1 && text[1] == b'/') {
+  if text.starts_with(":") {
+    if to_die && text.len() > 1 && text[1] == b'/' {
       return first;
     }
-    return in_index(repo, first, text, if (to_die) { "" } else { repo.prefix });
+    return in_index(repo, first, text, if to_die { "" } else { repo.prefix });
   }
   let colon = path_colon(text);
-  if (colon < 0) {
+  if colon < 0 {
     return first;
   }
   let rev = objects.part(text, 0, colon);
   let tree = get_oid_1(repo, Rev { ...first, errors: [] }, rev, TREEISH);
   let errors = first.errors.concat(tree.errors);
-  if (tree.died.len() > 0) {
+  if tree.died.len() > 0 {
     return Rev { ...tree, errors: errors };
   }
-  if (tree.hash.len() == 0) {
+  if tree.hash.len() == 0 {
     return Rev { ...tree, ambiguous_oid: false, errors: errors, message: "invalid object name '" + rev + "'." };
   }
   let path = objects.part(text, colon + 1, text.len());
   if let Some(resolved) = relative_path(repo, path) {
-    match (resolved) {
+    match resolved {
       Ok(p) => {
         path = p;
       },
@@ -1177,13 +1177,13 @@ function read_name(repo: refs.Repo, s: store.Store, text: string, flags: i32, to
       }
     }
   }
-  if (follow) {
+  if follow {
     let entry = follow_path(tree.store, tree.hash, path);
     return Rev { ...entry, errors: errors };
   }
   let entry = at_path(tree.store, tree.hash, path);
-  if (entry.hash.len() == 0) {
-    return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev, if (to_die) { "" } else { repo.prefix }) };
+  if entry.hash.len() == 0 {
+    return Rev { ...tree, hash: "", store: entry.store, errors: errors, message: missing_path(repo, entry.store, tree.hash, path, rev, if to_die { "" } else { repo.prefix }) };
   }
   return Rev { ...tree, path: Some(path), mode: entry.mode, hash: entry.hash, store: entry.store, errors: errors };
 }

@@ -11,7 +11,7 @@ function frame_id_entry(): usize;
 // eglGetNextFrameIdANDROID: the next frame of the surface 7 has the number
 // 41.
 function frame_id(display: usize, surface: usize, out: usize): i32 {
-  if (surface != 7 as usize) {
+  if surface != 7 as usize {
     return 0;
   }
   unsafe {
@@ -30,16 +30,16 @@ function frame_times_entry(): usize;
 // 400, and the system does not know its other times yet. The system does
 // not tell the time that the display showed the frame 42.
 function time_of(frame: i64, at: i32): i64 {
-  if (frame == 40i64) {
+  if frame == 40i64 {
     return 100i64 * (at as i64 + 1i64);
   }
-  if (frame == 41i64) {
-    if (at == 0) {
+  if frame == 41i64 {
+    if at == 0 {
       return 400i64;
     }
     return -2i64;
   }
-  if (at == 2) {
+  if at == 2 {
     return -1i64;
   }
   return 500i64 + at as i64;
@@ -48,14 +48,14 @@ function time_of(frame: i64, at: i32): i64 {
 // eglGetFrameTimestampsANDROID, for the three times that the canvas asks
 // for with one call. It knows the frames 40, 41 and 42 only.
 function frame_times(display: usize, surface: usize, frame: i64, count: i32, names: usize, out: usize): i32 {
-  if (surface != 7 as usize || count != 3 || frame < 40i64 || frame > 42i64) {
+  if surface != 7 as usize || count != 3 || frame < 40i64 || frame > 42i64 {
     return 0;
   }
   unsafe {
     for i in 0..count {
       let name = __load_i32(names + (i * 4) as usize);
       let at = name - 12341;
-      if (name == 12346) {
+      if name == 12346 {
         at = 2;
       }
       __store_i64(out + (i * 8) as usize, time_of(frame, at));
@@ -79,14 +79,14 @@ pub function check(): i32 {
     return 0;
   };
   let n = 0;
-  if (c.next_frame() == -1i64 && same(c.frame_times(40i64), -1i64, -1i64, -1i64)) {
+  if c.next_frame() == -1i64 && same(c.frame_times(40i64), -1i64, -1i64, -1i64) {
     n += 1;
   }
   let shown = gl.Canvas { ...c, window: 5 as usize, surface: 7 as usize, frame_id: frame_id_entry(), frame_times: frame_times_entry() };
   if (shown.next_frame() == 41i64 && gl.Canvas { ...shown, surface: 8 as usize }.next_frame() == -1i64) {
     n += 10;
   }
-  if (same(shown.frame_times(40i64), 100i64, 200i64, 300i64) && same(shown.frame_times(41i64), 400i64, 0i64, 0i64) && same(shown.frame_times(42i64), 500i64, 501i64, -1i64) && same(shown.frame_times(43i64), -1i64, -1i64, -1i64) && same(shown.frame_times(-1i64), -1i64, -1i64, -1i64)) {
+  if same(shown.frame_times(40i64), 100i64, 200i64, 300i64) && same(shown.frame_times(41i64), 400i64, 0i64, 0i64) && same(shown.frame_times(42i64), 500i64, 501i64, -1i64) && same(shown.frame_times(43i64), -1i64, -1i64, -1i64) && same(shown.frame_times(-1i64), -1i64, -1i64, -1i64) {
     n += 100;
   }
   gl.close(c);

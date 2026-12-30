@@ -11,7 +11,7 @@ function bad(): Parse {
 
 function blank(b: [u8], at: i32): i32 {
   let i = at;
-  while (i < b.len() && b[i] == 32u8) {
+  while i < b.len() && b[i] == 32u8 {
     i += 1;
   }
   return i;
@@ -25,32 +25,32 @@ function digit(c: u8): bool {
 // sign.
 function atom(b: [u8], from: i32, depth: i32): Parse {
   let i = blank(b, from);
-  if (i >= b.len() || depth > 16) {
+  if i >= b.len() || depth > 16 {
     return bad();
   }
-  if (b[i] == 45u8) {
+  if b[i] == 45u8 {
     let p = atom(b, i + 1, depth + 1);
     return Parse { ...p, value: 0.0 - p.value };
   }
-  if (b[i] == 40u8) {
+  if b[i] == 40u8 {
     let p = sum(b, i + 1, depth + 1);
     let j = blank(b, p.at);
-    if (!p.ok || j >= b.len() || b[j] != 41u8) {
+    if !p.ok || j >= b.len() || b[j] != 41u8 {
       return bad();
     }
     return Parse { ...p, at: j + 1 };
   }
   let value = 0.0;
   let digits = 0;
-  while (i < b.len() && digit(b[i])) {
+  while i < b.len() && digit(b[i]) {
     value = value * 10.0 + (b[i] - 48u8) as f64;
     digits += 1;
     i += 1;
   }
-  if (i < b.len() && b[i] == 46u8) {
+  if i < b.len() && b[i] == 46u8 {
     i += 1;
     let scale = 0.1;
-    while (i < b.len() && digit(b[i])) {
+    while i < b.len() && digit(b[i]) {
       value += (b[i] - 48u8) as f64 * scale;
       scale /= 10.0;
       digits += 1;
@@ -63,16 +63,16 @@ function atom(b: [u8], from: i32, depth: i32): Parse {
 // Atoms with "*" and "/" between them.
 function product(b: [u8], from: i32, depth: i32): Parse {
   let left = atom(b, from, depth);
-  while (left.ok) {
+  while left.ok {
     let i = blank(b, left.at);
-    if (i >= b.len() || b[i] != 42u8 && b[i] != 47u8) {
+    if i >= b.len() || b[i] != 42u8 && b[i] != 47u8 {
       return left;
     }
     let right = atom(b, i + 1, depth);
-    if (!right.ok || b[i] == 47u8 && right.value == 0.0) {
+    if !right.ok || b[i] == 47u8 && right.value == 0.0 {
       return bad();
     }
-    left = Parse { at: right.at, value: if (b[i] == 42u8) { left.value * right.value } else { left.value / right.value }, ok: true };
+    left = Parse { at: right.at, value: if b[i] == 42u8 { left.value * right.value } else { left.value / right.value }, ok: true };
   }
   return left;
 }
@@ -80,16 +80,16 @@ function product(b: [u8], from: i32, depth: i32): Parse {
 // Products with "+" and "-" between them.
 function sum(b: [u8], from: i32, depth: i32): Parse {
   let left = product(b, from, depth);
-  while (left.ok) {
+  while left.ok {
     let i = blank(b, left.at);
-    if (i >= b.len() || b[i] != 43u8 && b[i] != 45u8) {
+    if i >= b.len() || b[i] != 43u8 && b[i] != 45u8 {
       return left;
     }
     let right = product(b, i + 1, depth);
-    if (!right.ok) {
+    if !right.ok {
       return bad();
     }
-    left = Parse { at: right.at, value: if (b[i] == 43u8) { left.value + right.value } else { left.value - right.value }, ok: true };
+    left = Parse { at: right.at, value: if b[i] == 43u8 { left.value + right.value } else { left.value - right.value }, ok: true };
   }
   return left;
 }
@@ -97,19 +97,19 @@ function sum(b: [u8], from: i32, depth: i32): Parse {
 // `x` with 6 digits after the point at most, and no zeros at its end.
 function shown(x: f64): string {
   let s = x.to_string_prec(6);
-  if (!s.contains(".")) {
+  if !s.contains(".") {
     return s;
   }
   let b = s.as_bytes();
   let n = b.len();
-  while (n > 0 && b[n - 1] == 48u8) {
+  while n > 0 && b[n - 1] == 48u8 {
     n -= 1;
   }
-  if (n > 0 && b[n - 1] == 46u8) {
+  if n > 0 && b[n - 1] == 46u8 {
     n -= 1;
   }
   let out = s.split_at(n).0.to_owned();
-  return if (out == "-0") { "0" } else { out };
+  return if out == "-0" { "0" } else { out };
 }
 
 // True for a byte of an expression: a digit, a point, a space, a
@@ -127,20 +127,20 @@ pub function result(text: string): string {
   let plain = text.replace("×", "*").replace("÷", "/").replace("−", "-");
   let b = plain.as_bytes();
   let end = b.len();
-  while (end > 0 && b[end - 1] == 32u8) {
+  while end > 0 && b[end - 1] == 32u8 {
     end -= 1;
   }
-  if (end < 4 || b[end - 1] != 61u8) {
+  if end < 4 || b[end - 1] != 61u8 {
     return "";
   }
   let from = end - 1;
   let signs = 0;
-  while (from > 0 && part(b[from - 1])) {
+  while from > 0 && part(b[from - 1]) {
     from -= 1;
-    signs += if (b[from] == 42u8 || b[from] == 43u8 || b[from] == 45u8 || b[from] == 47u8) { 1 } else { 0 };
+    signs += if b[from] == 42u8 || b[from] == 43u8 || b[from] == 45u8 || b[from] == 47u8 { 1 } else { 0 };
   }
   // A letter directly before the expression makes it a part of a word.
-  if (signs == 0 || from > 0 && b[from - 1] != 10u8 && b[from - 1] != 58u8 && b[from - 1] != 44u8 && b[from - 1] != 61u8 && b[from] != 32u8) {
+  if signs == 0 || from > 0 && b[from - 1] != 10u8 && b[from - 1] != 58u8 && b[from - 1] != 44u8 && b[from - 1] != 61u8 && b[from] != 32u8 {
     return "";
   }
   let body: u8[] = [];
@@ -148,7 +148,7 @@ pub function result(text: string): string {
     body = body.append(b[k]);
   }
   let p = sum(body, 0, 0);
-  if (!p.ok || blank(body, p.at) != body.len() || p.value.abs() >= 1000000000000000.0) {
+  if !p.ok || blank(body, p.at) != body.len() || p.value.abs() >= 1000000000000000.0 {
     return "";
   }
   return shown(p.value);

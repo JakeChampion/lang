@@ -237,7 +237,7 @@ function test_later_waves_have_each_kind(): test.TestOutcome {
   for k in 0..900 {
     g = shooter.step(shooter.Game { ...g, safe: 2.0, bullets: [] }, 1.0 / 60.0);
     for f in g.foes {
-      if (f.kind < 3 && f.y < 0.0) {
+      if f.kind < 3 && f.y < 0.0 {
         seen = [seen[0] || f.kind == 0, seen[1] || f.kind == 1, seen[2] || f.kind == 2];
       }
     }
@@ -249,7 +249,7 @@ function test_a_game_with_no_finger_ends(): test.TestOutcome {
   // The ship shoots and does not move: the foes get it.
   let g = shooter.new_game(5);
   let n = 0;
-  while (g.state == shooter.PLAY && n < 60 * 600) {
+  while g.state == shooter.PLAY && n < 60 * 600 {
     g = shooter.step(g, 1.0 / 60.0);
     n += 1;
   }

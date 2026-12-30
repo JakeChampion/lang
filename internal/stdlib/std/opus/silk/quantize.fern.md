@@ -86,10 +86,10 @@ pub struct Request {
 pub struct Quantized { state: State, pulses: i32[], seed: i32 }
 
 function offset_q10(signal: i32, high: bool): i32 {
-  if (signal == 3) {
-    return if (high) { 100 } else { 32 };
+  if signal == 3 {
+    return if high { 100 } else { 32 };
   }
-  return if (high) { 240 } else { 100 };
+  return if high { 240 } else { 100 };
 }
 ```
 
@@ -146,7 +146,7 @@ function candidates(st: State, r: Request): Candidates {
 function winner(cost: [i32]): i32 {
   let best = 0;
   for k in 1..cost.len() {
-    if (cost[k] < cost[best]) {
+    if cost[k] < cost[best] {
       best = k;
     }
   }
@@ -232,18 +232,18 @@ The first result is the lower level.
 function levels(residual_q10: i32, offset: i32, lambda_q10: i32): (i32, i32) {
   let q = residual_q10 - offset;
   let index = q >> 10;
-  if (lambda_q10 > 2048) {
+  if lambda_q10 > 2048 {
     let bias = lambda_q10 / 2 - 512;
-    index = if (q > bias) { q - bias >> 10 } else if (q < -bias) { q + bias >> 10 } else if (q < 0) { -1 } else { 0 };
+    index = if q > bias { q - bias >> 10 } else if q < -bias { q + bias >> 10 } else if q < 0 { -1 } else { 0 };
   }
-  if (index > 0) {
+  if index > 0 {
     let low = (index << 10) - LEVEL_ADJUST_Q10 + offset;
     return (low, low + 1024);
   }
-  if (index == 0) {
+  if index == 0 {
     return (offset, offset + 1024 - LEVEL_ADJUST_Q10);
   }
-  if (index == -1) {
+  if index == -1 {
     return (offset - (1024 - LEVEL_ADJUST_Q10), offset);
   }
   let low = (index << 10) + LEVEL_ADJUST_Q10 + offset;
@@ -302,7 +302,7 @@ struct Subframe { index: i32, lag: i32, since_reset: i32, delay: i32, memory: i3
 const CHOICE: i32 = 7;
 
 function choice(own choices: i32[], at: i32, level: i32, cost: i32, negative: bool, ltp: i32, lpc: i32, x_q10: i32, ar_q14: i32, low_q14: i32): i32[] {
-  let excitation = (if (negative) { -(level << 4) } else { level << 4 }) + ltp;
+  let excitation = (if negative { -(level << 4) } else { level << 4 }) + ltp;
   let xq = excitation + lpc;
   let diff = xq - (x_q10 << 4);
   let lf = diff - ar_q14;
@@ -313,12 +313,12 @@ function choice(own choices: i32[], at: i32, level: i32, cost: i32, negative: bo
 function reject(own choices: i32[], random: [i32], n: i32, last: i32): (i32[], i32) {
   let best = 0;
   for k in 1..n {
-    if (choices[k * 2 * CHOICE + 1] < choices[best * 2 * CHOICE + 1]) {
+    if choices[k * 2 * CHOICE + 1] < choices[best * 2 * CHOICE + 1] {
       best = k;
     }
   }
   for k in 0..n {
-    if (random[k * DELAY + last] != random[best * DELAY + last]) {
+    if random[k * DELAY + last] != random[best * DELAY + last] {
       let at = k * 2 * CHOICE;
       choices = choices.with(at + 1, choices[at + 1] + REJECT_Q10).with(at + CHOICE + 1, choices[at + CHOICE + 1] + REJECT_Q10);
     }
@@ -333,10 +333,10 @@ function exchange(choices: [i32], n: i32): (i32, i32, bool) {
   let best = 0;
   for k in 1..n {
     let at = k * 2 * CHOICE;
-    if (choices[at + 1] > choices[worst * 2 * CHOICE + 1]) {
+    if choices[at + 1] > choices[worst * 2 * CHOICE + 1] {
       worst = k;
     }
-    if (choices[at + CHOICE + 1] < choices[best * 2 * CHOICE + CHOICE + 1]) {
+    if choices[at + CHOICE + 1] < choices[best * 2 * CHOICE + CHOICE + 1] {
       best = k;
     }
   }
@@ -367,7 +367,7 @@ function subframe(own c: Candidates, own b: Buffers, r: Request, s: Subframe, co
   let choices = pcm.zeros(n * 2 * CHOICE);
   for i in 0..s.length {
     let ltp = 0;
-    if (voiced) {
+    if voiced {
       ltp = 2;
       for j in 0..5 {
         ltp = math.smlawb(ltp, excitation[ltp_at - s.lag + 2 - j], r.ltp_q14[s.index * 5 + j]);
@@ -375,7 +375,7 @@ function subframe(own c: Candidates, own b: Buffers, r: Request, s: Subframe, co
       ltp <<= 1;
     }
     let long = 0;
-    if (s.lag > 0) {
+    if s.lag > 0 {
       let from = at - s.lag + 1;
       let sum = math.smulwb(math.add_sat32(shape[from], shape[from - 2]), harmonic);
       long = ltp - (math.smlawb(sum, shape[from - 1], harmonic_center) << 2);
@@ -392,14 +392,14 @@ function subframe(own c: Candidates, own b: Buffers, r: Request, s: Subframe, co
       let shaped = math.sub_sat32(long + short, math.add_sat32(ar_q14, low_q14));
       let residual = x - math.rshift_round32(shaped, 4);
       let negative = random_state < 0;
-      residual = math.clamp(-31744, if (negative) { -residual } else { residual }, 30720);
+      residual = math.clamp(-31744, if negative { -residual } else { residual }, 30720);
       let (q1, q2) = levels(residual, s.offset_q10, r.lambda_q10);
       let cost1 = level_cost(residual, q1, r.lambda_q10);
       let cost2 = level_cost(residual, q2, r.lambda_q10);
       let first = cost1 < cost2;
       let to = k * 2 * CHOICE;
-      choices = choice(choices, to, if (first) { q1 } else { q2 }, cost[k] + (if (first) { cost1 } else { cost2 }), negative, ltp, short, x, ar_q14, low_q14);
-      choices = choice(choices, to + CHOICE, if (first) { q2 } else { q1 }, cost[k] + (if (first) { cost2 } else { cost1 }), negative, ltp, short, x, ar_q14, low_q14);
+      choices = choice(choices, to, if first { q1 } else { q2 }, cost[k] + (if first { cost1 } else { cost2 }), negative, ltp, short, x, ar_q14, low_q14);
+      choices = choice(choices, to + CHOICE, if first { q2 } else { q1 }, cost[k] + (if first { cost2 } else { cost1 }), negative, ltp, short, x, ar_q14, low_q14);
     }
     ring = (ring + DELAY - 1) % DELAY;
     let last = (ring + s.delay) % DELAY;
@@ -407,8 +407,8 @@ function subframe(own c: Candidates, own b: Buffers, r: Request, s: Subframe, co
     choices = kept;
     let (to, from, better) = exchange(choices, n);
     // The copy can change candidate `best`, and libopus reads it after that.
-    if (better) {
-      if (to != from) {
+    if better {
+      if to != from {
         lpc = copy_row(lpc, to * LPC_ROW + i, from * LPC_ROW + i, HISTORY);
         random = copy_row(random, to * DELAY, from * DELAY, DELAY);
         q = copy_row(q, to * DELAY, from * DELAY, DELAY);
@@ -421,7 +421,7 @@ function subframe(own c: Candidates, own b: Buffers, r: Request, s: Subframe, co
       }
       choices = copy_row(choices, to * 2 * CHOICE, from * 2 * CHOICE + CHOICE, CHOICE);
     }
-    if (s.since_reset > 0 || i >= s.delay) {
+    if s.since_reset > 0 || i >= s.delay {
       let entry = best * DELAY + last;
       pulses = pulses.with(base + i - s.delay, math.rshift_round32(q[entry], 10));
       output = output.with(s.memory + base + i - s.delay, math.sat16(math.rshift_round32(math.smulww(xq[entry], delayed_gain[last]), 8)));
@@ -464,12 +464,12 @@ The best candidate is then final, and the search starts again from it.
 ```fern
 <<frame>>=
 function decision_delay(r: Request, previous_lag: i32, length: i32): i32 {
-  let delay = if (length < DELAY) { length } else { DELAY };
-  if (r.signal == 3) {
+  let delay = if length < DELAY { length } else { DELAY };
+  if r.signal == 3 {
     for lag in r.lags {
-      delay = if (lag - 3 < delay) { lag - 3 } else { delay };
+      delay = if lag - 3 < delay { lag - 3 } else { delay };
     }
-  } else if (previous_lag > 0 && previous_lag - 3 < delay) {
+  } else if previous_lag > 0 && previous_lag - 3 < delay {
     delay = previous_lag - 3;
   }
   return delay;
@@ -480,7 +480,7 @@ function restart(own c: Candidates): Candidates {
   let best = winner(c.cost);
   let cost = c.cost;
   for k in 0..cost.len() {
-    if (k != best) {
+    if k != best {
       cost = cost.with(k, cost[k] + REJECT_Q10);
     }
   }
@@ -489,15 +489,15 @@ function restart(own c: Candidates): Candidates {
 
 function valid_rows(r: Request): bool {
   let n = r.gains_q16.len();
-  if (n != 2 && n != 4 || r.lags.len() != n || r.ltp_q14.len() != 5 * n || r.shaping_q13.len() != r.shaping_order * n) {
+  if n != 2 && n != 4 || r.lags.len() != n || r.ltp_q14.len() != 5 * n || r.shaping_q13.len() != r.shaping_order * n {
     return false;
   }
   return r.harmonic_q14.len() == n && r.tilt_q14.len() == n && r.low_q14.len() == n;
 }
 
 function valid_filters(st: State, r: Request): bool {
-  let order = if (st.rate == 16) { 16 } else { 10 };
-  if (r.lpc.len() != order || r.first_lpc.len() != 0 && r.first_lpc.len() != order) {
+  let order = if st.rate == 16 { 16 } else { 10 };
+  if r.lpc.len() != order || r.first_lpc.len() != 0 && r.first_lpc.len() != order {
     return false;
   }
   return r.shaping_order >= 2 && r.shaping_order <= 24;
@@ -505,15 +505,15 @@ function valid_filters(st: State, r: Request): bool {
 
 function valid_values(st: State, r: Request): bool {
   for gain in r.gains_q16 {
-    if (gain <= 0) {
+    if gain <= 0 {
       return false;
     }
   }
-  if (r.signal != 3) {
+  if r.signal != 3 {
     return r.signal == 1 || r.signal == 2;
   }
   for lag in r.lags {
-    if (lag < 2 * st.rate || lag > 18 * st.rate) {
+    if lag < 2 * st.rate || lag > 18 * st.rate {
       return false;
     }
   }
@@ -521,7 +521,7 @@ function valid_values(st: State, r: Request): bool {
 }
 
 function valid(st: State, r: Request): bool {
-  if (st.rate != 8 && st.rate != 12 && st.rate != 16 || st.output.len() != 40 * st.rate || r.candidates < 1 || r.candidates > 4) {
+  if st.rate != 8 && st.rate != 12 && st.rate != 16 || st.output.len() != 40 * st.rate || r.candidates < 1 || r.candidates > 4 {
     return false;
   }
   return valid_rows(r) && valid_filters(st, r) && valid_values(st, r) && r.input.len() == 5 * st.rate * r.gains_q16.len();
@@ -537,7 +537,7 @@ function scaled_input(input: [i32], from: i32, length: i32, inverse_q26: i32): i
 
 // fern-lint: allow cyclomatic-complexity
 pub function quantize(own st: State, r: Request): Result[Quantized, pcm.AudioError] {
-  if (!valid(st, r)) {
+  if !valid(st, r) {
     return Err(pcm.Header);
   }
   let length = 5 * st.rate;
@@ -552,13 +552,13 @@ pub function quantize(own st: State, r: Request): Result[Quantized, pcm.AudioErr
   let b = Buffers { output: output0, shape: shape0, excitation: pcm.zeros(memory + total), whitened: pcm.zeros(memory + total), pulses: pcm.zeros(total), delayed_gain: pcm.zeros(DELAY), at: memory, ltp_at: memory, ring: 0 };
   let since_reset = 0;
   for k in 0..subframes {
-    let coefficients = if (interpolated && k < 2) { r.first_lpc } else { r.lpc };
+    let coefficients = if interpolated && k < 2 { r.first_lpc } else { r.lpc };
     let whiten = voiced && (k == 0 || interpolated && k == 2);
-    if (voiced) {
+    if voiced {
       lag = r.lags[k];
     }
-    if (whiten) {
-      if (k == 2) {
+    if whiten {
+      if k == 2 {
         b = flush(b, c, winner(c.cost), 2 * length, memory, delay, r.gains_q16[1], 14);
         c = restart(c);
         since_reset = 0;
@@ -569,14 +569,14 @@ pub function quantize(own st: State, r: Request): Result[Quantized, pcm.AudioErr
     let gain = r.gains_q16[k];
     let inverse_q31 = math.inverse32_varq(gain, 47);
     let x = scaled_input(r.input, k * length, length, math.rshift_round32(inverse_q31, 5));
-    if (whiten) {
-      let inverse = if (k == 0) { math.smulwb(inverse_q31, r.ltp_scale_q14) << 2 } else { inverse_q31 };
+    if whiten {
+      let inverse = if k == 0 { math.smulwb(inverse_q31, r.ltp_scale_q14) << 2 } else { inverse_q31 };
       b = Buffers { ...b, excitation: scale_whitened(b.excitation, b.whitened, b.ltp_at, lag, inverse) };
     }
-    if (gain != gain_q16) {
+    if gain != gain_q16 {
       let factor = math.div32_varq(gain_q16, gain, 16);
       b = Buffers { ...b, shape: scaled(b.shape, b.at - memory, b.at, factor) };
-      if (voiced && !whiten) {
+      if voiced && !whiten {
         b = Buffers { ...b, excitation: scaled(b.excitation, b.ltp_at - lag - 2, b.ltp_at - delay, factor) };
       }
       c = scale_candidates(c, factor);

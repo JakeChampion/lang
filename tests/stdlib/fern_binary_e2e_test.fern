@@ -21,10 +21,10 @@ function test_check_passes_clean_program(fern_bin: string): test.TestOutcome {
 function test_check_rejects_type_error(fern_bin: string): test.TestOutcome {
   let src = "function main(): i32 { return \"not an int\"; }";
   let r = subprocess(fern_bin, ["-check", "-"], src);
-  if (r.exit_code == 0) {
+  if r.exit_code == 0 {
     return test.fail("expected non-zero exit on type error, got 0");
   }
-  if (!r.stderr.contains("error")) {
+  if !r.stderr.contains("error") {
     return test.fail("stderr missing `error`:\n" + r.stderr);
   }
   return test.pass();
@@ -33,7 +33,7 @@ function test_check_rejects_type_error(fern_bin: string): test.TestOutcome {
 function test_interp_reads_a_file(fern_bin: string, dir: string): test.TestOutcome {
   let src_path = dir + "/prog.fern";
   let src = "function main(): i32 { print(\"file-mode\"); return 42; }";
-  match (write_file(src_path, src)) {
+  match write_file(src_path, src) {
     Ok(_) => {},
     Err(_) => {
       return test.fail("write_file failed for " + src_path);
@@ -47,7 +47,7 @@ function main(): i32 {
   let r = test.new("fern binary e2e");
 
   let fern_bin = "";
-  match (env("FERN_BIN")) {
+  match env("FERN_BIN") {
     Some(p) => {
       fern_bin = p;
     },
@@ -60,13 +60,13 @@ function main(): i32 {
     fern_bin, ["-interp", "-"],
     "function main(): i32 { return 0; }",
   );
-  if (probe.exit_code == 127) {
+  if probe.exit_code == 127 {
     r = r.skip("fern binary suite", "spawn $FERN_BIN failed: " + probe.stderr);
     return r.finish();
   }
 
   let dir = "";
-  match (temp_dir("fern-e2e")) {
+  match temp_dir("fern-e2e") {
     Ok(d) => {
       dir = d;
       r = r.defer_cleanup(dir);

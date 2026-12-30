@@ -4,17 +4,17 @@ import "std/test";
 import "./markdown";
 
 function span(s: markdown.Span): string {
-  let form = if (s.bold) { "B" } else { "" };
-  if (s.italic) {
+  let form = if s.bold { "B" } else { "" };
+  if s.italic {
     form += "I";
   }
-  if (s.code) {
+  if s.code {
     form += "C";
   }
-  if (s.link != "") {
+  if s.link != "" {
     form += "L(" + s.link + ")";
   }
-  return if (form == "") { s.text } else { "{" + form + ":" + s.text + "}" };
+  return if form == "" { s.text } else { "{" + form + ":" + s.text + "}" };
 }
 
 function line(spans: markdown.Span[]): string {
@@ -28,7 +28,7 @@ function line(spans: markdown.Span[]): string {
 function shown(text: string): string {
   let out: string[] = [];
   for b in markdown.blocks(text) {
-    out = out.append(match (b) {
+    out = out.append(match b {
       markdown.Heading(level, spans) => "H" + level.to_string() + " " + line(spans),
       markdown.Para(lines) => {
         let parts: string[] = [];

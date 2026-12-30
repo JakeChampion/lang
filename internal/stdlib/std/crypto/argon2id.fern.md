@@ -69,7 +69,7 @@ impl error.Error for ArgonError {}
 impl cmp.Display for ArgonError {}
 
 pub function (e: ArgonError) message(): string {
-  return match (e) {
+  return match e {
     Parameters => "argon2id: invalid memory, passes, lanes or tag length",
     SaltLength => "argon2id: the salt needs at least 8 bytes",
     MemoryLimit => "argon2id: the requested allocation exceeds the memory limit",
@@ -108,22 +108,22 @@ function initial(p: Params, password: [u8], salt: [u8], secret: [u8], data: [u8]
 function digest(own input: u8[], length: i32): Result[u8[], ArgonError] {
   let out = crypto.blake2b(input, length);
   crypto.erase(input);
-  return match (out) { Ok(bytes) => Ok(bytes), Err(_) => Err(Parameters) };
+  return match out { Ok(bytes) => Ok(bytes), Err(_) => Err(Parameters) };
 }
 
 // Variable-length hash H' from RFC 9106 section 3.3.
 function expand(data: [u8], length: i32): Result[u8[], ArgonError] {
   let input = binary.append_u32_le([], length as u32).concat(data);
-  if (length <= 64) {
+  if length <= 64 {
     return digest(input, length);
   }
   let v = digest(input, 64)?;
   let out = __alloc_u8(length);
   let at = 0;
-  while (length - at > 64) {
+  while length - at > 64 {
     out = __bytes_into(out, at, v, 0, 32);
     at += 32;
-    if (length - at > 64) {
+    if length - at > 64 {
       let next = digest(v, 64);
       let Ok(bytes) = next else {
         crypto.erase(out);
@@ -201,7 +201,7 @@ function compress(own m: i64[], left: i32, right: i32, dest: i32, tmp: i32, accu
   }
   for i in 0..128 {
     let word = m[tmp + i] ^ m[left + i] ^ m[right + i];
-    if (accumulate) {
+    if accumulate {
       word ^= m[dest + i];
     }
     m = m.with(dest + i, word);
@@ -217,18 +217,18 @@ function compress(own m: i64[], left: i32, right: i32, dest: i32, tmp: i32, accu
 // Select a reference within the completed part of the matrix (section 3.4).
 function reference(j: u64, pass: i32, slice: i32, lane: i32, index: i32, segment: i32, lanes: i32): i32 {
   let other = ((j >> 32u64) % (lanes as u64)) as i32;
-  if (pass == 0 && slice == 0) {
+  if pass == 0 && slice == 0 {
     other = lane;
   }
-  let span = if (pass == 0) { slice * segment } else { 3 * segment };
-  if (other == lane) {
+  let span = if pass == 0 { slice * segment } else { 3 * segment };
+  if other == lane {
     span += index - 1;
-  } else if (index == 0) {
+  } else if index == 0 {
     span -= 1;
   }
   let low = j & 0xffffffffu64;
   let relative = span - 1 - (span as u64 * (low * low >> 32u64) >> 32u64) as i32;
-  let start = if (pass == 0) { 0 } else { (slice + 1) % 4 * segment };
+  let start = if pass == 0 { 0 } else { (slice + 1) % 4 * segment };
   let width = 4 * segment;
   return other * width + (start + relative) % width;
 }
@@ -256,17 +256,17 @@ function fill_segment(own m: i64[], pass: i32, slice: i32, lane: i32, segment: i
   let addr = input + 128;
   let tmp = addr + 128;
   let independent = pass == 0 && slice < 2;
-  if (independent) {
+  if independent {
     m = m.with(input, pass as i64).with(input + 1, lane as i64).with(input + 2, slice as i64).with(input + 3, blocks as i64).with(input + 4, p.passes as i64).with(input + 5, 2i64).with(input + 6, 0i64);
   }
-  let first = if (pass == 0 && slice == 0) { 2 } else { 0 };
+  let first = if pass == 0 && slice == 0 { 2 } else { 0 };
   let seen = __alloc_u8(8);
   for i in first..segment {
     let pos = slice * segment + i;
     let prev = lane * width + (pos + width - 1) % width;
     let j = m[prev * 128] as u64;
-    if (independent) {
-      if (i == first || i % 128 == 0) {
+    if independent {
+      if i == first || i % 128 == 0 {
         m = m.with(input + 6, m[input + 6] + 1i64);
         m = compress(m, zero, input, addr, tmp, false);
         m = compress(m, zero, addr, addr, tmp, false);
@@ -296,20 +296,20 @@ function fits_limit(blocks: i32, p: Params): bool {
   let budget = p.limit_kib as i64 * 1024i64;
   let matrix = (blocks as i64 + 4i64) * 1024i64;
   // Fern array byte sizes and offsets must fit in i32, including the header.
-  let largest = if (matrix > p.tag_len as i64) { matrix } else { p.tag_len as i64 };
+  let largest = if matrix > p.tag_len as i64 { matrix } else { p.tag_len as i64 };
   return largest <= budget && largest + 32i64 <= 2147483647i64;
 }
 
 function segment_length(p: Params, salt_len: i32): Result[i32, ArgonError] {
-  if (p.lanes < 1 || p.lanes > 0xffffff || p.passes < 1 || p.tag_len < 4 || p.memory_kib < 8 * p.lanes) {
+  if p.lanes < 1 || p.lanes > 0xffffff || p.passes < 1 || p.tag_len < 4 || p.memory_kib < 8 * p.lanes {
     return Err(Parameters);
   }
-  if (salt_len < 8) {
+  if salt_len < 8 {
     return Err(SaltLength);
   }
   let segment = p.memory_kib / (4 * p.lanes);
   let blocks = 4 * p.lanes * segment;
-  if (!fits_limit(blocks, p)) {
+  if !fits_limit(blocks, p) {
     return Err(MemoryLimit);
   }
   return Ok(segment);

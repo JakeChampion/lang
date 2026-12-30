@@ -48,11 +48,11 @@ function test_sum_iter_i64(): test.TestOutcome {
 
 function test_iter_f64(): test.TestOutcome {
   let xs: f64[] = [1.5, 2.5, 4.0];
-  if (iter.product(iter.of(xs)) != 15.0) {
+  if iter.product(iter.of(xs)) != 15.0 {
     return test.fail("product");
   }
   let empty: f64[] = [];
-  if (iter.product(iter.of(empty)) != 1.0) {
+  if iter.product(iter.of(empty)) != 1.0 {
     return test.fail("empty product");
   }
   return test.assert_eq_f64_near(iter.sum(iter.of(xs)), 8.0, 0.0001);

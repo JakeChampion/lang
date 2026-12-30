@@ -7,7 +7,7 @@ import "video_ivf_vectors";
 import "video_ivf_input_check" as check;
 
 function fixture(): u8[] {
-  return match (hex.decode(video_ivf_vectors.vectors()[0].bytes)) { Ok(value) => value, _ => [] };
+  return match hex.decode(video_ivf_vectors.vectors()[0].bytes) { Ok(value) => value, _ => [] };
 }
 
 function word(bytes: [u8], at: i32, value: u64, width: i32): u8[] {
@@ -19,20 +19,20 @@ function word(bytes: [u8], at: i32, value: u64, width: i32): u8[] {
 }
 
 function truncated(bytes: [u8]): bool {
-  return match (check.run(check.copy(bytes), 3, input.default_limits())) { Err(input.ReadVideo(frame.Truncated)) => true, _ => false };
+  return match check.run(check.copy(bytes), 3, input.default_limits()) { Err(input.ReadVideo(frame.Truncated)) => true, _ => false };
 }
 
 function prefixes(): test.TestOutcome {
   let bytes = fixture();
   for cut in 0..32 {
-    if (!truncated(bytes[:cut])) {
+    if !truncated(bytes[:cut]) {
       return test.fail("incomplete file header");
     }
   }
   for packet in video_ivf_vectors.vectors()[0].packets {
     let header = packet.offset as i32 - 12;
     for cut in [header + 1, header + 11, header + 12, packet.offset as i32 + packet.bytes.len() / 2 - 1] {
-      if (!truncated(bytes[:cut])) {
+      if !truncated(bytes[:cut]) {
         return test.fail("incomplete packet header or payload");
       }
     }
@@ -40,7 +40,7 @@ function prefixes(): test.TestOutcome {
   let Ok(empty) = check.run(check.copy(bytes[:32]), 1, input.default_limits()) else {
     return test.fail("EOF between packets");
   };
-  if (empty.packets.len() != 0) {
+  if empty.packets.len() != 0 {
     return test.fail("advisory frame count at EOF");
   }
   return test.pass();
@@ -57,15 +57,15 @@ function malformed(): test.TestOutcome {
       return test.fail("file header");
     };
     let failed = header.stream.step_with(source.read);
-    let expected = if (size == 0u64) { frame.Header } else { frame.Limit };
+    let expected = if size == 0u64 { frame.Header } else { frame.Limit };
     if let Err(input.ReadVideo(error)) = failed {
-      if (error != expected) {
+      if error != expected {
         return test.fail("packet length category");
       }
     } else {
       return test.fail("invalid length");
     }
-    if (source.counts().position != 44 || source.counts().calls != 2) {
+    if source.counts().position != 44 || source.counts().calls != 2 {
       return test.fail("payload read before length validation");
     }
   }
@@ -104,7 +104,7 @@ function exact_budgets(): test.TestOutcome {
   let bytes = fixture();
   let maximum = 0;
   for packet in vector.packets {
-    if (packet.bytes.len() / 2 > maximum) {
+    if packet.bytes.len() / 2 > maximum {
       maximum = packet.bytes.len() / 2;
     }
   }
@@ -160,7 +160,7 @@ function large_offsets(): test.TestOutcome {
       return test.fail("header");
     };
     let result = shifted_step(header.stream, offset, source.read);
-    if (offset > 4294967328i64) {
+    if offset > 4294967328i64 {
       if let Err(input.ReadVideo(frame.Limit)) = result {} else {
         return test.fail("64-bit overflow");
       }
@@ -172,7 +172,7 @@ function large_offsets(): test.TestOutcome {
         return test.fail("large offset packet");
       };
       if let input.PacketReady(value) = packet.event {
-        if (value.offset != offset + 12i64) {
+        if value.offset != offset + 12i64 {
           return test.fail("narrowed payload offset");
         }
       } else {
@@ -189,7 +189,7 @@ function advisory(): test.TestOutcome {
   let Ok(result) = check.run(changed, 1, input.default_limits()) else {
     return test.fail("advisory count or full-width timestamp");
   };
-  if (result.packets.len() != 6 || result.packets[0].timestamp != 18446744073709551615u64 || result.packets[1].timestamp != 1u64) {
+  if result.packets.len() != 6 || result.packets[0].timestamp != 18446744073709551615u64 || result.packets[1].timestamp != 1u64 {
     return test.fail("timestamp width and order");
   }
   return test.pass();

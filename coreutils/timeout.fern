@@ -81,7 +81,7 @@ function sig_kill(): i32 {
 }
 
 function interval(f: ld.Format, s: string): ld.LD {
-  match (duration.parse(f, s)) {
+  match duration.parse(f, s) {
     Some(v) => {
       return v;
     },
@@ -95,11 +95,11 @@ function interval(f: ld.Format, s: string): ld.LD {
 
 function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
   let pid = proc_fork();
-  if (pid != 0) {
+  if pid != 0 {
     return pid;
   }
   let i = 0;
-  while (i < fwd.len()) {
+  while i < fwd.len() {
     signal.ignore(fwd[i]);
     i += 1;
   }
@@ -109,12 +109,12 @@ function fork_timer(f: ld.Format, seconds: ld.LD, fwd: i32[]): i32 {
 }
 
 function cancel_timer(pid: i32): () {
-  match (signal.send(pid, 9)) {
+  match signal.send(pid, 9) {
     Ok(_) => {},
     Err(_) => {}
   }
   let reaped = proc_waitpid(pid);
-  while (reaped == eintr()) {
+  while reaped == eintr() {
     reaped = proc_waitpid(pid);
   }
 }
@@ -127,12 +127,12 @@ function forwarded(term: i32): i32[] {
   let names: string[] = ["ALRM", "INT", "QUIT", "HUP", "TERM", "PIPE", "USR1", "USR2", "ILL", "TRAP", "ABRT", "BUS", "FPE", "SEGV", "XCPU", "XFSZ", "SYS", "VTALRM", "PROF", "POLL", "PWR", "STKFLT", "EMT"];
   let out: i32[] = [];
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     out = with_handled(out, signals.number(names[i]), term);
     i += 1;
   }
   let rt = signals.rt_min();
-  while (rt > 0 && rt <= signals.rt_max()) {
+  while rt > 0 && rt <= signals.rt_max() {
     out = with_handled(out, rt, term);
     rt += 1;
   }
@@ -140,10 +140,10 @@ function forwarded(term: i32): i32[] {
 }
 
 function with_handled(sigs: i32[], n: i32, term: i32): i32[] {
-  if (n <= 0 || has(sigs, n)) {
+  if n <= 0 || has(sigs, n) {
     return sigs;
   }
-  if (n != sig_alrm() && n != term && signal.disposition(n) == signal.IGN) {
+  if n != sig_alrm() && n != term && signal.disposition(n) == signal.IGN {
     return sigs;
   }
   return sigs.append(n);
@@ -151,8 +151,8 @@ function with_handled(sigs: i32[], n: i32, term: i32): i32[] {
 
 function has(sigs: i32[], n: i32): bool {
   let i = 0;
-  while (i < sigs.len()) {
-    if (sigs[i] == n) {
+  while i < sigs.len() {
+    if sigs[i] == n {
       return true;
     }
     i += 1;
@@ -166,37 +166,37 @@ function sig_alrm(): i32 {
 
 // The raw status word of a proc_wait_any result, or its -errno.
 function wait_status(r: i64): i32 {
-  if (r < 0) {
+  if r < 0 {
     return r as i32;
   }
   return (r & 65535) as i32;
 }
 
 function deliver(sig: i32, cmd: string, cpid: i32, foreground: bool, verbose: bool): () {
-  if (verbose) {
+  if verbose {
     let shown = signals.name(sig);
-    if (sig == 0 || shown == "") {
+    if sig == 0 || shown == "" {
       shown = sig.to_string();
     }
     gnu.error("sending signal " + shown + " to command " + diagnostic.quote(cmd));
   }
-  if (!foreground && sig != 0) {
+  if !foreground && sig != 0 {
     signal.ignore(sig);
   }
   send(cpid, sig);
-  if (foreground) {
+  if foreground {
     return;
   }
   send(0, sig);
   let cont = signals.number("CONT");
-  if (sig != sig_kill() && sig != cont) {
+  if sig != sig_kill() && sig != cont {
     send(cpid, cont);
     send(0, cont);
   }
 }
 
 function send(pid: i32, sig: i32): () {
-  match (signal.send(pid, sig)) {
+  match signal.send(pid, sig) {
     Ok(_) => {},
     Err(_) => {}
   }
@@ -205,7 +205,7 @@ function send(pid: i32, sig: i32): () {
 function run_child(cmd: string, argv: string[]): () {
   let en = gnu.exec_command(cmd, argv, environ());
   gnu.error("failed to run command " + diagnostic.quote(cmd) + ": " + errno.text(en));
-  if (en == 2) {
+  if en == 2 {
     exit(127);
   }
   exit(126);
@@ -223,10 +223,10 @@ function parse_options(f: ld.Format): (Cfg, string[]) {
 
   let cfg = Cfg { sig: signals.number("TERM"), kill_after: f.from_i64(0 as i64), preserve: false, foreground: false, verbose: false };
   let g = gnu.getopt_new(args(), opts, "timeout", help_text(), status_canceled()).in_order();
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
         cfg = apply_option(f, cfg, m);
       },
@@ -238,20 +238,20 @@ function parse_options(f: ld.Format): (Cfg, string[]) {
 }
 
 function apply_option(f: ld.Format, cfg: Cfg, m: gnu.OptMatch): Cfg {
-  if (m.id == opt_preserve()) {
+  if m.id == opt_preserve() {
     return Cfg { ...cfg, preserve: true };
   }
-  if (m.id == opt_foreground()) {
+  if m.id == opt_foreground() {
     return Cfg { ...cfg, foreground: true };
   }
-  if (m.id == opt_verbose()) {
+  if m.id == opt_verbose() {
     return Cfg { ...cfg, verbose: true };
   }
-  if (m.id == opt_kill_after()) {
+  if m.id == opt_kill_after() {
     return Cfg { ...cfg, kill_after: interval(f, m.value) };
   }
   let sig = signals.operand2sig(m.value);
-  if (sig < 0) {
+  if sig < 0 {
     gnu.error(diagnostic.quote(m.value) + ": invalid signal");
     gnu.try_help(status_canceled());
   }
@@ -263,20 +263,20 @@ pub function main(): i32 {
   let parsed: (Cfg, string[]) = parse_options(f);
   let cfg = parsed.0;
   let rest = parsed.1;
-  if (rest.len() < 2) {
+  if rest.len() < 2 {
     gnu.try_help(status_canceled());
   }
   let wait_for = interval(f, rest[0]);
   let cmd = rest[1];
   let argv: string[] = [];
   let a = 1;
-  while (a < rest.len()) {
+  while a < rest.len() {
     argv = argv.append(rest[a]);
     a += 1;
   }
 
-  if (!cfg.foreground) {
-    match (process.set_group(0, 0)) {
+  if !cfg.foreground {
+    match process.set_group(0, 0) {
       Ok(_) => {},
       Err(_) => {}
     }
@@ -284,7 +284,7 @@ pub function main(): i32 {
 
   let fwd = forwarded(cfg.sig);
   let i = 0;
-  while (i < fwd.len()) {
+  while i < fwd.len() {
     signal.catch_interrupting(fwd[i]);
     i += 1;
   }
@@ -299,11 +299,11 @@ pub function main(): i32 {
   signal.ignore(ttou);
 
   let cpid = proc_fork();
-  if (cpid < 0) {
+  if cpid < 0 {
     gnu.error("fork system call failed: " + errno.text(-cpid));
     return status_canceled();
   }
-  if (cpid == 0) {
+  if cpid == 0 {
     signal.default(ttin);
     signal.default(ttou);
     run_child(cmd, argv);
@@ -313,7 +313,7 @@ pub function main(): i32 {
 }
 
 function over_setitimer_bound(f: ld.Format, seconds: ld.LD): bool {
-  if (seconds.is_inf()) {
+  if seconds.is_inf() {
     return true;
   }
   return seconds.cmp(f.from_i64(100000000 as i64)) > 0;
@@ -323,30 +323,30 @@ struct Watch { tpid: i32, timer_sig: i32, kill_after: ld.LD, timed_out: bool }
 
 function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i32, fwd: i32[]): i32 {
   let w = Watch { tpid: 0, timer_sig: cfg.sig, kill_after: cfg.kill_after, timed_out: false };
-  if (!wait_for.is_zero()) {
-    if (target_os() == "darwin" && over_setitimer_bound(f, wait_for)) {
+  if !wait_for.is_zero() {
+    if target_os() == "darwin" && over_setitimer_bound(f, wait_for) {
       gnu.error("warning: setitimer: " + errno.text(22));
     } else {
       let tpid = fork_timer(f, wait_for, fwd);
-      if (tpid < 0) {
+      if tpid < 0 {
         gnu.error("fork system call failed: " + errno.text(-tpid));
         return status_canceled();
       }
       w = Watch { ...w, tpid: tpid };
     }
   }
-  while (true) {
+  while true {
     w = take_signals(f, cfg, cmd, cpid, fwd, w);
     let r = proc_wait_any();
     let status = wait_status(r);
-    if (status == eintr()) {
+    if status == eintr() {
       continue;
     }
-    if (w.tpid > 0 && r >> 32 == w.tpid as i64) {
+    if w.tpid > 0 && r >> 32 == w.tpid as i64 {
       w = act(f, cfg, cmd, cpid, fwd, Watch { ...w, tpid: 0, timed_out: true }, w.timer_sig);
       continue;
     }
-    if (w.tpid > 0) {
+    if w.tpid > 0 {
       cancel_timer(w.tpid);
     }
     return finish(cfg, w, status);
@@ -356,10 +356,10 @@ function supervise(f: ld.Format, cfg: Cfg, wait_for: ld.LD, cmd: string, cpid: i
 function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Watch): Watch {
   let w = w0;
   let i = 0;
-  while (i < fwd.len()) {
+  while i < fwd.len() {
     let n = fwd[i];
-    if (signal.taken(n)) {
-      if (n == sig_alrm()) {
+    if signal.taken(n) {
+      if n == sig_alrm() {
         w = act(f, cfg, cmd, cpid, fwd, Watch { ...w, timed_out: true }, w.timer_sig);
       } else {
         w = act(f, cfg, cmd, cpid, fwd, w, n);
@@ -373,14 +373,14 @@ function take_signals(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[]
 function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Watch, sig: i32): Watch {
   deliver(sig, cmd, cpid, cfg.foreground, cfg.verbose);
   let w = w0;
-  if (w.kill_after.is_zero()) {
+  if w.kill_after.is_zero() {
     return w;
   }
-  if (w.tpid > 0) {
+  if w.tpid > 0 {
     cancel_timer(w.tpid);
   }
   let kpid = fork_timer(f, w.kill_after, fwd);
-  if (kpid < 0) {
+  if kpid < 0 {
     kpid = 0;
   }
   return Watch { ...w, tpid: kpid, timer_sig: sig_kill(), kill_after: f.from_i64(0 as i64) };
@@ -388,23 +388,23 @@ function act(f: ld.Format, cfg: Cfg, cmd: string, cpid: i32, fwd: i32[], w0: Wat
 
 function finish(cfg: Cfg, w: Watch, status: i32): i32 {
   let sig = status & 127;
-  if (status < 0 || sig == 0) {
+  if status < 0 || sig == 0 {
     let code = status;
-    if (status >= 0) {
+    if status >= 0 {
       code = status >> 8 & 255;
     }
-    if (w.timed_out && !cfg.preserve) {
+    if w.timed_out && !cfg.preserve {
       return 124;
     }
     return code;
   }
-  if ((status & 128) != 0) {
+  if (status & 128) != 0 {
     gnu.error("the monitored command dumped core");
   }
-  if (!w.timed_out && process.disable_dumps()) {
+  if !w.timed_out && process.disable_dumps() {
     signals.die_of(sig);
   }
-  if (w.timed_out && !cfg.preserve && sig != sig_kill()) {
+  if w.timed_out && !cfg.preserve && sig != sig_kill() {
     return 124;
   }
   return 128 + sig;

@@ -73,7 +73,7 @@ pub function start(): Model {
 // The link that the app writes. A text with no scheme gets `https://`.
 pub function link_of(draft: string): string {
   let text = draft.trim().to_owned();
-  if (text.contains(":")) {
+  if text.contains(":") {
     return text;
   }
   return "https://" + text;
@@ -82,11 +82,11 @@ pub function link_of(draft: string): string {
 // The bytes of the NDEF message for the text of the field. A text of only
 // spaces gives no message.
 pub function message(m: Model): Option[u8[]] {
-  if (m.draft.trim().len() == 0) {
+  if m.draft.trim().len() == 0 {
     return None;
   }
-  let record = if (m.kind == AsLink) { ndef.uri(link_of(m.draft)) } else { ndef.text(LANGUAGE, m.draft) };
-  return match (ndef.encode([record])) {
+  let record = if m.kind == AsLink { ndef.uri(link_of(m.draft)) } else { ndef.text(LANGUAGE, m.draft) };
+  return match ndef.encode([record]) {
     Ok(bytes) => Some(bytes),
     Err(_) => None,
   };
@@ -108,24 +108,24 @@ function ended(own m: Model, stage: Stage): own Model {
 // Why the phone cannot write `size` bytes to a tag with this room, or "".
 // `lock` is true when the tag must become read-only also.
 pub function refusal(store: tag.Store, size: i32, lock: bool): string {
-  match (store) {
+  match store {
     NoStore => {
       return "This tag cannot hold a message.";
     },
     Unformatted => {
-      if (lock) {
+      if lock {
         return "This tag has no format yet, so one step cannot make it read-only. Write the tag first.";
       }
       return "";
     },
     Formatted { capacity, writable, lockable, .. } => {
-      if (!writable) {
+      if !writable {
         return "This tag is read-only.";
       }
-      if (size > capacity) {
+      if size > capacity {
         return "The message has " + reader.size_text(size) + ", and this tag holds " + reader.size_text(capacity) + ".";
       }
-      if (lock && !lockable) {
+      if lock && !lockable {
         return "This tag cannot become read-only.";
       }
       return "";
@@ -135,17 +135,17 @@ pub function refusal(store: tag.Store, size: i32, lock: bool): string {
 
 function found(own m: Model, near: tag.Tag): own Model {
   let held = Model { ...m, todo: m.todo.append(Release(near.held)) };
-  if (m.stage != Waiting) {
+  if m.stage != Waiting {
     return held;
   }
   let Some(bytes) = message(m) else {
     return Model { ...held, stage: Failed("The message is empty.") };
   };
   let why = refusal(near.store, bytes.len(), m.lock);
-  if (why.len() > 0) {
+  if why.len() > 0 {
     return Model { ...held, stage: Failed(why) };
   }
-  let tech = match (near.store) {
+  let tech = match near.store {
     Unformatted => tag.Blank,
     _ => tag.Ndef,
   };
@@ -157,7 +157,7 @@ function (m: Model) job_of(link: tag.Link): Option[Job] {
   let Some(job) = m.job else {
     return None;
   };
-  if (job.link.held.ref != link.held.ref) {
+  if job.link.held.ref != link.held.ref {
     return None;
   }
   return Some(job);
@@ -167,7 +167,7 @@ function wrote(own m: Model, link: tag.Link): own Model {
   let Some(job) = m.job_of(link) else {
     return m;
   };
-  if (m.lock) {
+  if m.lock {
     return Model { ...m, stage: Locking, todo: m.todo.append(Lock(job.link)) };
   }
   return ended(m, Done("The tag has the message now: " + reader.size_text(job.size) + "."));
@@ -181,14 +181,14 @@ function locked(own m: Model, link: tag.Link): own Model {
 }
 
 function failed(own m: Model, link: tag.Link, why: string): own Model {
-  if (m.job_of(link).is_none()) {
+  if m.job_of(link).is_none() {
     return m;
   }
   return ended(m, Failed(why));
 }
 
 function heard(own m: Model, signal: tag.Signal): own Model {
-  match (signal) {
+  match signal {
     Found(near) => {
       return found(m, near);
     },
@@ -212,10 +212,10 @@ function heard(own m: Model, signal: tag.Signal): own Model {
 
 // The writer after the person asked for a write.
 function asked(own m: Model): own Model {
-  if (m.job.is_some()) {
+  if m.job.is_some() {
     return m;
   }
-  if (message(m).is_none()) {
+  if message(m).is_none() {
     return Model { ...m, stage: Failed("Type the message first.") };
   }
   return Model { ...m, stage: Waiting };
@@ -223,7 +223,7 @@ function asked(own m: Model): own Model {
 
 // The writer with no tag, when the phone does not wait for one.
 function quiet(own m: Model): own Model {
-  let stage = match (m.stage) {
+  let stage = match m.stage {
     Done(text) => Done(text),
     Failed(text) => Failed(text),
     _ => Idle,
@@ -232,7 +232,7 @@ function quiet(own m: Model): own Model {
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Picked(kind) => {
       return Model { ...m, kind: kind };
     },
@@ -265,7 +265,7 @@ function opened(own m: Model, d: tag.Device, held: jni.Global, tech: tag.Tech, b
     d.release(held);
     return Model { ...m, stage: Failed(lost) };
   };
-  if (!d.write(l, bytes)) {
+  if !d.write(l, bytes) {
     d.close(l);
     d.release(held);
     return Model { ...m, stage: Failed(lost) };
@@ -274,12 +274,12 @@ function opened(own m: Model, d: tag.Device, held: jni.Global, tech: tag.Tech, b
 }
 
 function done(own m: Model, d: tag.Device, w: Work): own Model {
-  match (w) {
+  match w {
     Open(held, tech, bytes) => {
       return opened(m, d, held, tech, bytes);
     },
     Lock(l) => {
-      if (d.lock(l)) {
+      if d.lock(l) {
         return m;
       }
       return ended(m, Failed("The phone did not make the tag read-only."));
@@ -299,7 +299,7 @@ function done(own m: Model, d: tag.Device, w: Work): own Model {
 // the function does the work until none is left.
 pub function effects(own m: Model, d: tag.Device): own Model {
   let next = m;
-  while (next.todo.len() > 0) {
+  while next.todo.len() > 0 {
     let todo = next.todo;
     next = Model { ...next, todo: [] };
     for w in todo {
@@ -310,7 +310,7 @@ pub function effects(own m: Model, d: tag.Device): own Model {
 }
 
 pub function stage_text(s: Stage): string {
-  return match (s) {
+  return match s {
     Idle => "",
     Waiting => "Hold a tag near the back of the phone.",
     Writing => "The phone writes the tag. Keep the tag near.",
@@ -326,7 +326,7 @@ function option[M](say: string, on: bool, m: M): ui.El[M] {
 }
 
 function size_line(m: Model): string {
-  return match (message(m)) {
+  return match message(m) {
     Some(bytes) => "The message has " + reader.size_text(bytes.len()) + ".",
     None => "The message is empty.",
   };
@@ -334,7 +334,7 @@ function size_line(m: Model): string {
 
 // The button of the screen: a write, or the end of the wait for a tag.
 function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
-  if (m.stage == Waiting) {
+  if m.stage == Waiting {
     return ui.outlined_button("Do not write", lift(Cancel));
   }
   return ui.button("Write to a tag", lift(Write));
@@ -345,23 +345,23 @@ function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
 // writer.
 pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
   let link = m.kind == AsLink;
-  let hint = if (link) { "A link, such as example.com" } else { "A text for the tag" };
+  let hint = if link { "A link, such as example.com" } else { "A text for the tag" };
   let rows: ui.El[M][] = [
     ui.field("message", m.draft, hint).on_edit((text: string): M => lift(Typed(text))),
     ui.text(size_line(m)).sized(14.0).colored(ui.MUTED),
-    option("Write the text as a link", link, lift(Picked(if (link) { AsText } else { AsLink }))),
+    option("Write the text as a link", link, lift(Picked(if link { AsText } else { AsLink }))),
     option("Make the tag read-only", m.lock, lift(ReadOnly(!m.lock))),
   ];
-  if (m.lock) {
+  if m.lock {
     rows = rows.append(ui.text("No phone can change a read-only tag again.").sized(14.0).colored(ui.MUTED).wrapped());
   }
-  if (!ready) {
+  if !ready {
     rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.MUTED).wrapped());
     return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("writer");
   }
   rows = rows.append(action(m, lift));
   let state = stage_text(m.stage);
-  if (state.len() > 0) {
+  if state.len() > 0 {
     rows = rows.append(ui.text(state).wrapped());
   }
   return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("writer");

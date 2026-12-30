@@ -9,7 +9,7 @@ function test_lit_match(): test.TestOutcome {
 }
 
 function test_furthest_failure_pos(): test.TestOutcome {
-  match (peg.parse_pattern(PSeq([PLit("hel"), PLit("lo")]), "help")) {
+  match peg.parse_pattern(PSeq([PLit("hel"), PLit("lo")]), "help") {
     Ok(_) => {
       return test.fail("should not match");
     },
@@ -47,7 +47,7 @@ function test_plus_requires_one(): test.TestOutcome {
 
 function test_not_lookahead(): test.TestOutcome {
   let kw = PSeq([PLit("if"), PNot(peg.alnum())]);
-  if (ok(peg.parse_pattern(kw, "iffy"))) {
+  if ok(peg.parse_pattern(kw, "iffy")) {
     return test.fail("`iffy` should not match");
   }
   let Ok(hit) = peg.parse_pattern(kw, "if (x)") else {
@@ -61,7 +61,7 @@ function test_and_lookahead_zero_width(): test.TestOutcome {
   let Ok(r) = peg.parse_pattern(p, "abc") else {
     return test.fail("expected match");
   };
-  match (r.caps.get("all")) {
+  match r.caps.get("all") {
     Some(v) => {
       return test.assert_eq(v, "abc");
     },
@@ -76,7 +76,7 @@ function test_capture_last_wins(): test.TestOutcome {
   let Ok(r) = peg.parse_pattern(PStar(word), "one two three") else {
     return test.fail("expected match");
   };
-  match (r.caps.get("w")) {
+  match r.caps.get("w") {
     Some(v) => {
       return test.assert_eq(v, "three");
     },
@@ -94,7 +94,7 @@ function test_capture_backtrack_discarded(): test.TestOutcome {
   let Ok(r) = peg.parse_pattern(p, "abc") else {
     return test.fail("expected match");
   };
-  if (r.caps.contains("bad")) {
+  if r.caps.contains("bad") {
     return test.fail("backtracked capture leaked");
   }
   return test.assert_true(r.caps.contains("good"));
@@ -110,10 +110,10 @@ function test_recursive_grammar_balanced(): test.TestOutcome {
   let Ok(g) = peg.grammar(rules, "all") else {
     return test.fail("grammar should build");
   };
-  if (!ok(peg.parse(g, "(()(()))"))) {
+  if !ok(peg.parse(g, "(()(()))")) {
     return test.fail("balanced should match");
   }
-  if (ok(peg.parse(g, "(()"))) {
+  if ok(peg.parse(g, "(()")) {
     return test.fail("unbalanced should fail");
   }
   return test.pass();
@@ -122,17 +122,17 @@ function test_recursive_grammar_balanced(): test.TestOutcome {
 function test_grammar_validation(): test.TestOutcome {
   let rules: Map[string, peg.Pattern] = map_new(4);
   rules = rules.insert("a", PRef("missing"));
-  match (peg.grammar(rules, "nope")) {
+  match peg.grammar(rules, "nope") {
     Ok(g1) => {
       return test.fail("unknown start should Err");
     },
     Err(e1) => {
-      if (e1.rule != "nope") {
+      if e1.rule != "nope" {
         return test.fail("wrong start error: " + e1.message());
       }
     }
   }
-  match (peg.grammar(rules, "a")) {
+  match peg.grammar(rules, "a") {
     Ok(g2) => {
       return test.fail("dangling PRef should Err");
     },
@@ -145,12 +145,12 @@ function test_grammar_validation(): test.TestOutcome {
 function test_empty_rule_name(): test.TestOutcome {
   let rules: Map[string, peg.Pattern] = map_new(2);
   rules = rules.insert("start", PRef(""));
-  match (peg.grammar(rules, "start")) {
+  match peg.grammar(rules, "start") {
     Ok(_) => {
       return test.fail("a missing empty-name rule should Err");
     },
     Err(e) => {
-      if (e.message() != "peg: unknown rule \"\"") {
+      if e.message() != "peg: unknown rule \"\"" {
         return test.fail("wrong error: " + e.message());
       }
     }
@@ -176,7 +176,7 @@ function test_left_recursion_fails_fast(): test.TestOutcome {
 
 function test_eof_rejects_trailing(): test.TestOutcome {
   let p = PSeq([PLit("ok"), PEof]);
-  if (!ok(peg.parse_pattern(p, "ok"))) {
+  if !ok(peg.parse_pattern(p, "ok")) {
     return test.fail("exact input should match");
   }
   return test.assert_false(ok(peg.parse_pattern(p, "okay")));
@@ -196,10 +196,10 @@ function test_http_request_line(): test.TestOutcome {
   let Ok(r) = peg.parse_pattern(p, "GET /users/42?tab=all HTTP/1.1") else {
     return test.fail("request line should match");
   };
-  if (r.caps.get_or("method", "") != "GET") {
+  if r.caps.get_or("method", "") != "GET" {
     return test.fail("bad method");
   }
-  if (r.caps.get_or("path", "") != "/users/42?tab=all") {
+  if r.caps.get_or("path", "") != "/users/42?tab=all" {
     return test.fail("bad path");
   }
   return test.assert_eq(r.caps.get_or("version", ""), "1.1");
@@ -217,32 +217,32 @@ function test_config_line(): test.TestOutcome {
   let Ok(r) = peg.parse_pattern(p, "  http.port =  8080") else {
     return test.fail("config line should match");
   };
-  if (r.caps.get_or("key", "") != "http.port") {
+  if r.caps.get_or("key", "") != "http.port" {
     return test.fail("bad key");
   }
   return test.assert_eq(r.caps.get_or("value", ""), "8080");
 }
 
 function test_class_helpers(): test.TestOutcome {
-  if (!ok(peg.parse_pattern(peg.digit(), "7"))) {
+  if !ok(peg.parse_pattern(peg.digit(), "7")) {
     return test.fail("digit");
   }
-  if (ok(peg.parse_pattern(peg.digit(), "x"))) {
+  if ok(peg.parse_pattern(peg.digit(), "x")) {
     return test.fail("digit x");
   }
-  if (!ok(peg.parse_pattern(peg.alpha(), "G"))) {
+  if !ok(peg.parse_pattern(peg.alpha(), "G")) {
     return test.fail("alpha");
   }
-  if (!ok(peg.parse_pattern(peg.alnum(), "9"))) {
+  if !ok(peg.parse_pattern(peg.alnum(), "9")) {
     return test.fail("alnum");
   }
-  if (!ok(peg.parse_pattern(peg.space(), "\t"))) {
+  if !ok(peg.parse_pattern(peg.space(), "\t")) {
     return test.fail("space");
   }
-  if (!ok(peg.parse_pattern(peg.lower(), "q"))) {
+  if !ok(peg.parse_pattern(peg.lower(), "q")) {
     return test.fail("lower");
   }
-  if (!ok(peg.parse_pattern(peg.upper(), "Q"))) {
+  if !ok(peg.parse_pattern(peg.upper(), "Q")) {
     return test.fail("upper");
   }
   return test.pass();

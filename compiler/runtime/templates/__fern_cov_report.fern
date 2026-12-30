@@ -6,14 +6,14 @@ function __fern_cov_report(): () {
   // One write for each row makes the report most of the time of a short run.
   let rows = "";
   let i: i32 = 0;
-  while (i < names.len()) {
-    if (names[i] as i32 == 10) {
+  while i < names.len() {
+    if names[i] as i32 == 10 {
       let c: i64 = 0i64;
-      if (t != 0 as usize) {
+      if t != 0 as usize {
         c = __load_i64(t + (k * 8) as usize);
       }
-      if (rows.len() > 0) {
-        if (rows.len() >= 65536) {
+      if rows.len() > 0 {
+        if rows.len() >= 65536 {
           eprint(rows);
           rows = "";
         } else {
@@ -27,10 +27,10 @@ function __fern_cov_report(): () {
     }
     i = i + 1;
   }
-  if (rows.len() > 0) {
+  if rows.len() > 0 {
     eprint(rows);
   }
-  if (t != 0 as usize) {
+  if t != 0 as usize {
     __raw_store_ptr(__raw_cover(), 0, 0 as usize);
     // Transfer the table to an owned value so normal scope cleanup releases it.
     let table_own: string = __raw_string(t, __FERN_COVER_COUNT * 8 + 8);

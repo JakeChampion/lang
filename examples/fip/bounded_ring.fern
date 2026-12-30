@@ -7,7 +7,7 @@ pub struct Ring[T] {
 }
 
 pub function new_ring[T](capacity: i32, empty: T): Option[Ring[T]] {
-  if (capacity < 1 || capacity > 4096) {
+  if capacity < 1 || capacity > 4096 {
     return None;
   }
   let data: T[] = [];
@@ -22,7 +22,7 @@ pub fip function capacity[T](q: Ring[T]): i32 {
 }
 
 pub fip function at_or[T](q: Ring[T], index: i32, fallback: T): T {
-  if (index < 0 || index >= q.count) {
+  if index < 0 || index >= q.count {
     return fallback;
   }
   return q.data[(q.head + index) % q.data.len()];
@@ -33,7 +33,7 @@ pub fip function front_or[T](q: Ring[T], fallback: T): T {
 }
 
 pub fip function push[T](own q: Ring[T], value: T): Ring[T] {
-  if (q.count == q.data.len()) {
+  if q.count == q.data.len() {
     return Ring[T] { ...q, status: 1 };
   }
   let tail = (q.head + q.count) % q.data.len();
@@ -42,7 +42,7 @@ pub fip function push[T](own q: Ring[T], value: T): Ring[T] {
 }
 
 pub fip function drop[T](own q: Ring[T]): Ring[T] {
-  if (q.count == 0) {
+  if q.count == 0 {
     return Ring[T] { ...q, status: 2 };
   }
   q = Ring[T] { ...q, data: q.data.with(q.head, q.empty) };

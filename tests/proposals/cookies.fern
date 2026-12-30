@@ -10,7 +10,7 @@ function parse_pair(seg: string): Option[Cookie] {
   };
   let name = seg.take(at).trim().to_owned();
   let value = seg.drop(at + 1).trim().to_owned();
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return None;
   }
   return Some(Cookie { name: name, value: value });
@@ -20,8 +20,8 @@ function parse(header: string): Cookie[] {
   let out: Cookie[] = [];
   let segs = header.split(";");
   let i = 0;
-  while (i < segs.len()) {
-    match (parse_pair(segs[i])) {
+  while i < segs.len() {
+    match parse_pair(segs[i]) {
       Some(c) => {
         out = out.append(c);
       },
@@ -34,8 +34,8 @@ function parse(header: string): Cookie[] {
 
 function first(cs: Cookie[], name: string): Option[string] {
   let i = 0;
-  while (i < cs.len()) {
-    if (cs[i].name == name) {
+  while i < cs.len() {
+    if cs[i].name == name {
       return Some(cs[i].value);
     }
     i += 1;
@@ -46,8 +46,8 @@ function first(cs: Cookie[], name: string): Option[string] {
 function all(cs: Cookie[], name: string): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < cs.len()) {
-    if (cs[i].name == name) {
+  while i < cs.len() {
+    if cs[i].name == name {
       out = out.append(cs[i].value);
     }
     i += 1;
@@ -58,8 +58,8 @@ function all(cs: Cookie[], name: string): string[] {
 function serialize(cs: Cookie[]): string {
   let out = "";
   let i = 0;
-  while (i < cs.len()) {
-    if (i > 0) {
+  while i < cs.len() {
+    if i > 0 {
       out += "; ";
     }
     out = out + cs[i].name + "=" + cs[i].value;
@@ -71,7 +71,7 @@ function serialize(cs: Cookie[]): string {
 function render(cs: Cookie[]): string {
   let out = "";
   let i = 0;
-  while (i < cs.len()) {
+  while i < cs.len() {
     out = out + cs[i].name + "\x1f" + cs[i].value + "\x1e";
     i += 1;
   }
@@ -87,22 +87,22 @@ function test_whitespace_is_tolerated_everywhere(): test.TestOutcome {
   let p = pads();
   let n = 0;
   let ii = 0;
-  while (ii < inputs.len()) {
+  while ii < inputs.len() {
     let want = render(parse(inputs[ii]));
     let segs = inputs[ii].split(";");
 
     let a = 0;
-    while (a < p.len()) {
+    while a < p.len() {
       let b = 0;
-      while (b < p.len()) {
+      while b < p.len() {
         let c = 0;
-        while (c < p.len()) {
+        while c < p.len() {
           let d = 0;
-          while (d < p.len()) {
+          while d < p.len() {
             let built = "";
             let s = 0;
-            while (s < segs.len()) {
-              if (s > 0) {
+            while s < segs.len() {
+              if s > 0 {
                 built += ";";
               }
               let nm = "";
@@ -115,7 +115,7 @@ function test_whitespace_is_tolerated_everywhere(): test.TestOutcome {
               s += 1;
             }
             let got = render(parse(built));
-            if (got != want) {
+            if got != want {
               return test.fail("padding changed the parse of \""
                 + inputs[ii] + "\": \"" + built + "\" gave a different result");
             }
@@ -130,7 +130,7 @@ function test_whitespace_is_tolerated_everywhere(): test.TestOutcome {
     }
     ii += 1;
   }
-  if (n < 1000) {
+  if n < 1000 {
     return test.fail("sweep only covered " + n.to_string() + " spellings");
   }
   return test.pass();
@@ -138,9 +138,9 @@ function test_whitespace_is_tolerated_everywhere(): test.TestOutcome {
 
 function test_whitespace_inside_a_value_is_preserved(): test.TestOutcome {
   let cs = parse("greeting=hello world; pad=a  b");
-  match (first(cs, "greeting")) {
+  match first(cs, "greeting") {
     Some(v) => {
-      if (v != "hello world") {
+      if v != "hello world" {
         return test.fail("inner space lost: \"" + v + "\"");
       }
     },
@@ -148,9 +148,9 @@ function test_whitespace_inside_a_value_is_preserved(): test.TestOutcome {
       return test.fail("greeting missing");
     }
   }
-  match (first(cs, "pad")) {
+  match first(cs, "pad") {
     Some(v) => {
-      if (v != "a  b") {
+      if v != "a  b" {
         return test.fail("inner run collapsed: \"" + v + "\"");
       }
     },
@@ -159,7 +159,7 @@ function test_whitespace_inside_a_value_is_preserved(): test.TestOutcome {
     }
   }
   let padded = parse("  greeting  =  hello world  ;  pad = a  b  ");
-  if (render(padded) != render(cs)) {
+  if render(padded) != render(cs) {
     return test.fail("padding disturbed an inner-space value: \""
       + render(padded) + "\" vs \"" + render(cs) + "\"");
   }
@@ -169,11 +169,11 @@ function test_whitespace_inside_a_value_is_preserved(): test.TestOutcome {
 function test_only_the_first_equals_separates(): test.TestOutcome {
   let cases: string[] = ["t=a=b", "t=YWJjZA==", "t====", "t=a=b=c=d"];
   let i = 0;
-  while (i < cases.len()) {
+  while i < cases.len() {
     let want = cases[i].drop(2).to_owned();
-    match (first(parse(cases[i]), "t")) {
+    match first(parse(cases[i]), "t") {
       Some(v) => {
-        if (v != want) {
+        if v != want {
           return test.fail("\"" + cases[i] + "\" gave value \"" + v
             + "\", want \"" + want + "\"");
         }
@@ -189,12 +189,12 @@ function test_only_the_first_equals_separates(): test.TestOutcome {
 
 function test_empty_value_differs_from_no_equals(): test.TestOutcome {
   let withEq = parse("a=");
-  if (withEq.len() != 1) {
+  if withEq.len() != 1 {
     return test.fail("\"a=\" produced " + withEq.len().to_string() + " cookies, want 1");
   }
-  match (first(withEq, "a")) {
+  match first(withEq, "a") {
     Some(v) => {
-      if (v != "") {
+      if v != "" {
         return test.fail("\"a=\" value not empty: \"" + v + "\"");
       }
     },
@@ -203,13 +203,13 @@ function test_empty_value_differs_from_no_equals(): test.TestOutcome {
     }
   }
   let noEq = parse("a");
-  if (noEq.len() != 0) {
+  if noEq.len() != 0 {
     return test.fail("\"a\" should be ignored, produced " + noEq.len().to_string());
   }
-  if (parse("=v").len() != 0) {
+  if parse("=v").len() != 0 {
     return test.fail("\"=v\" should be ignored");
   }
-  if (parse("  =  ").len() != 0) {
+  if parse("  =  ").len() != 0 {
     return test.fail("\"  =  \" should be ignored");
   }
   return test.pass();
@@ -222,9 +222,9 @@ function test_empty_segments_are_skipped(): test.TestOutcome {
     "a=1;;;b=2;;", "a=1;junk;b=2", "  ;a=1;  ;b=2;  ",
   ];
   let i = 0;
-  while (i < variants.len()) {
+  while i < variants.len() {
     let got = render(parse(variants[i]));
-    if (got != want) {
+    if got != want {
       return test.fail("\"" + variants[i] + "\" did not parse as \"a=1;b=2\"");
     }
     i += 1;
@@ -234,12 +234,12 @@ function test_empty_segments_are_skipped(): test.TestOutcome {
 
 function test_duplicates_are_kept_in_order(): test.TestOutcome {
   let cs = parse("id=first; other=x; id=second; id=third");
-  if (cs.len() != 4) {
+  if cs.len() != 4 {
     return test.fail("wanted 4 cookies, got " + cs.len().to_string());
   }
-  match (first(cs, "id")) {
+  match first(cs, "id") {
     Some(v) => {
-      if (v != "first") {
+      if v != "first" {
         return test.fail("first(id) = \"" + v + "\"");
       }
     },
@@ -248,19 +248,19 @@ function test_duplicates_are_kept_in_order(): test.TestOutcome {
     }
   }
   let every = all(cs, "id");
-  if (every.len() != 3) {
+  if every.len() != 3 {
     return test.fail("all(id) returned " + every.len().to_string() + ", want 3");
   }
-  if (every[0] != "first" || every[1] != "second" || every[2] != "third") {
+  if every[0] != "first" || every[1] != "second" || every[2] != "third" {
     return test.fail("all(id) out of order: " + every[0] + "," + every[1] + "," + every[2]);
   }
   return test.pass();
 }
 
 function test_quotes_are_part_of_the_value(): test.TestOutcome {
-  match (first(parse("a=\"hello world\""), "a")) {
+  match first(parse("a=\"hello world\""), "a") {
     Some(v) => {
-      if (v != "\"hello world\"") {
+      if v != "\"hello world\"" {
         return test.fail("quotes not preserved: \"" + v + "\"");
       }
     },
@@ -268,9 +268,9 @@ function test_quotes_are_part_of_the_value(): test.TestOutcome {
       return test.fail("quoted cookie lost");
     }
   }
-  match (first(parse("a=\"oops"), "a")) {
+  match first(parse("a=\"oops"), "a") {
     Some(v) => {
-      if (v != "\"oops") {
+      if v != "\"oops" {
         return test.fail("unbalanced quote mangled: \"" + v + "\"");
       }
     },
@@ -287,14 +287,14 @@ function test_round_trip_through_the_canonical_form(): test.TestOutcome {
     "greeting=hello world", "id=x;id=y", "a=", "solo=1",
   ];
   let i = 0;
-  while (i < inputs.len()) {
+  while i < inputs.len() {
     let once = parse(inputs[i]);
     let twice = parse(serialize(once));
-    if (render(once) != render(twice)) {
+    if render(once) != render(twice) {
       return test.fail("round trip changed \"" + inputs[i] + "\": \""
         + render(once) + "\" -> \"" + render(twice) + "\"");
     }
-    if (serialize(once) != serialize(twice)) {
+    if serialize(once) != serialize(twice) {
       return test.fail("serialize is not idempotent for \"" + inputs[i] + "\"");
     }
     i += 1;
@@ -305,11 +305,11 @@ function test_round_trip_through_the_canonical_form(): test.TestOutcome {
 function test_values_are_byte_transparent(): test.TestOutcome {
   let vals: string[] = ["a,b", "a b", "{\"j\":1}", "%20", "café", "a/b+c", "\t"];
   let i = 0;
-  while (i < vals.len()) {
+  while i < vals.len() {
     let want = vals[i].trim().to_owned();
-    match (first(parse("k=" + vals[i]), "k")) {
+    match first(parse("k=" + vals[i]), "k") {
       Some(v) => {
-        if (v != want) {
+        if v != want {
           return test.fail("value \"" + vals[i] + "\" came back as \"" + v + "\"");
         }
       },
@@ -324,26 +324,26 @@ function test_values_are_byte_transparent(): test.TestOutcome {
 
 function test_order_is_preserved(): test.TestOutcome {
   let cs = parse("z=1; m=2; a=3");
-  if (cs.len() != 3) {
+  if cs.len() != 3 {
     return test.fail("wanted 3, got " + cs.len().to_string());
   }
-  if (cs[0].name != "z" || cs[1].name != "m" || cs[2].name != "a") {
+  if cs[0].name != "z" || cs[1].name != "m" || cs[2].name != "a" {
     return test.fail("order changed: " + cs[0].name + "," + cs[1].name + "," + cs[2].name);
   }
   return test.pass();
 }
 
 function test_empty_and_degenerate_headers(): test.TestOutcome {
-  if (parse("").len() != 0) {
+  if parse("").len() != 0 {
     return test.fail("empty header produced cookies");
   }
-  if (parse("   ").len() != 0) {
+  if parse("   ").len() != 0 {
     return test.fail("blank header produced cookies");
   }
-  if (parse(";;;").len() != 0) {
+  if parse(";;;").len() != 0 {
     return test.fail("separators-only produced cookies");
   }
-  if (serialize(parse("")) != "") {
+  if serialize(parse("")) != "" {
     return test.fail("empty did not serialize to empty");
   }
   return test.pass();
@@ -357,13 +357,13 @@ function main(): i32 {
   eprint("input:      " + raw);
   eprint("parsed:     " + cs.len().to_string() + " cookies");
   let i = 0;
-  while (i < cs.len()) {
+  while i < cs.len() {
     eprint("  " + cs[i].name + " => \"" + cs[i].value + "\"");
     i += 1;
   }
   eprint("canonical:  " + serialize(cs));
-  eprint("token:      " + match (first(cs, "token")) { Some(v) => v, None => "(none)" });
-  eprint("missing:    " + match (first(cs, "nope")) { Some(v) => v, None => "(none)" });
+  eprint("token:      " + match first(cs, "token") { Some(v) => v, None => "(none)" });
+  eprint("missing:    " + match first(cs, "nope") { Some(v) => v, None => "(none)" });
 
   let r = test.new("cookies");
   r = r.it("whitespace is tolerated everywhere", test_whitespace_is_tolerated_everywhere);

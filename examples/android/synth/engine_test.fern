@@ -12,7 +12,7 @@ const RATE: f64 = 48000.0;
 
 // A failure with `what` when `ok` is false.
 function check(ok: bool, what: string): test.TestOutcome {
-  return if (ok) { test.pass() } else { test.fail(what) };
+  return if ok { test.pass() } else { test.fail(what) };
 }
 
 // The level of one frequency in the samples: 1 for a sine from -1 to 1.
@@ -49,7 +49,7 @@ function cycles(samples: [f32]): i32 {
   let count = 0;
   let before = 0.0f32;
   for x in samples {
-    if (before < 0.0f32 && x >= 0.0f32) {
+    if before < 0.0f32 && x >= 0.0f32 {
       count += 1;
     }
     before = x;
@@ -79,7 +79,7 @@ function note_off(o: offline.Offline, note: i32): () {
 function test_the_sine_wave(): test.TestOutcome {
   let worst = 0.0;
   let x = 0.0;
-  while (x < 1.0) {
+  while x < 1.0 {
     worst = worst.max((engine.sine(x as f32) as f64 - (x * 6.283185307179586).sin()).abs());
     x += 0.0001;
   }
@@ -92,16 +92,16 @@ function one_second(kind: i32, hertz: f64, limited: bool): f32[] {
   let t = 0.0f32;
   let out: f32[] = [];
   for n in 0..48000 {
-    let simple = if (kind == engine.SAW) {
+    let simple = if kind == engine.SAW {
       t + t - 1.0f32
-    } else if (kind == engine.SQUARE) {
-      if (t < 0.5f32) { 1.0f32 } else { -1.0f32 }
+    } else if kind == engine.SQUARE {
+      if t < 0.5f32 { 1.0f32 } else { -1.0f32 }
     } else {
-      1.0f32 - 4.0f32 * (if (t < 0.5f32) { 0.5f32 - t } else { t - 0.5f32 })
+      1.0f32 - 4.0f32 * (if t < 0.5f32 { 0.5f32 - t } else { t - 0.5f32 })
     };
-    out = out.append(if (limited) { engine.wave(kind, t, dt) } else { simple });
+    out = out.append(if limited { engine.wave(kind, t, dt) } else { simple });
     t += dt;
-    if (t >= 1.0f32) {
+    if t >= 1.0f32 {
       t -= 1.0f32;
     }
   }
@@ -117,11 +117,11 @@ function test_the_waves_have_no_folded_harmonics(): test.TestOutcome {
     let ours = one_second(kind, 2093.0, true);
     let simple = one_second(kind, 2093.0, false);
     let less = decibels(level_at(simple, 4325.0) / level_at(ours, 4325.0));
-    if (less < least[kind]) {
+    if less < least[kind] {
       return test.fail("wave " + kind.to_string() + " has only " + less.to_string_prec(1) + " dB less of the folded harmonic");
     }
     let same = decibels(level_at(simple, 2093.0) / level_at(ours, 2093.0)).abs();
-    if (same > 0.2) {
+    if same > 0.2 {
       return test.fail("wave " + kind.to_string() + " has a different level: " + same.to_string_prec(2) + " dB");
     }
   }
@@ -150,7 +150,7 @@ function test_silence_before_a_note_and_after_it(): test.TestOutcome {
   let after = peak(o.play(4800));
   let left = engine.sounding(o.block);
   o.close();
-  if (before != 0.0 || after != 0.0 || left != 0) {
+  if before != 0.0 || after != 0.0 || left != 0 {
     return test.fail("there is sound with no note: " + before.to_string() + " " + after.to_string());
   }
   return check(during > 0.2, "the note has the level " + during.to_string());
@@ -173,11 +173,11 @@ function test_the_envelope_follows_its_times(): test.TestOutcome {
   x = o.play(o.frames(0.5));
   let end = engine.voice_state(o.block, 0);
   o.close();
-  if ((half - 0.5).abs() > 0.02 || top < 0.97) {
+  if (half - 0.5).abs() > 0.02 || top < 0.97 {
     return test.fail("the attack gives " + half.to_string() + " then " + top.to_string());
   }
   // A decay and a release go 99 parts in 100 of their distance.
-  if ((held - 0.505).abs() > 0.004 || (low - 0.005).abs() > 0.001) {
+  if (held - 0.505).abs() > 0.004 || (low - 0.005).abs() > 0.001 {
     return test.fail("the decay gives " + held.to_string() + ", and the release gives " + low.to_string());
   }
   return check(state == engine.RELEASED && end == engine.FREE, "the voice is not free after its release");
@@ -186,7 +186,7 @@ function test_the_envelope_follows_its_times(): test.TestOutcome {
 function notes_of(o: offline.Offline): string {
   let out: string[] = [];
   for n in 0..engine.VOICES {
-    if (engine.voice_state(o.block, n) != engine.FREE) {
+    if engine.voice_state(o.block, n) != engine.FREE {
       out = out.append(engine.voice_note(o.block, n).to_string());
     }
   }
@@ -216,10 +216,10 @@ function test_a_voice_for_each_note(): test.TestOutcome {
   let released = notes_of(o);
   o.close();
   let want = "40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55";
-  if (all != want || again != want) {
+  if all != want || again != want {
     return test.fail("16 notes give the voices " + all + ", then " + again);
   }
-  if (stolen != "70 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55") {
+  if stolen != "70 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55" {
     return test.fail("note 17 gives the voices " + stolen);
   }
   return test.assert_eq(released, "70 41 42 43 44 45 46 47 48 49 71 51 52 53 54 55");
@@ -346,7 +346,7 @@ function test_a_glide_goes_from_the_note_before(): test.TestOutcome {
   let last = engine.voice_pitch(o.block, 1) as f64;
   o.close();
   // The glide goes 90 parts in 100 in the first half of its time.
-  if (first > 60.5 || (middle - 70.8).abs() > 0.15) {
+  if first > 60.5 || (middle - 70.8).abs() > 0.15 {
     return test.fail("the glide gives " + first.to_string() + " then " + middle.to_string());
   }
   return check((last - 71.88).abs() < 0.03, "the glide ends at " + last.to_string());
@@ -368,7 +368,7 @@ function test_the_layers_are_apart(): test.TestOutcome {
   let inner = 440.0 * (10.0 / 1200.0).exp2();
   // One saw has the level 0.19 at 440 Hz, and each layer has the half.
   let levels = [level_at(wide, outer), level_at(wide, inner), level_at(one, 440.0), level_at(one, outer)];
-  if ((levels[0] - 0.095).abs() > 0.01 || (levels[1] - 0.095).abs() > 0.01 || (levels[2] - 0.19).abs() > 0.01 || levels[3] > 0.005) {
+  if (levels[0] - 0.095).abs() > 0.01 || (levels[1] - 0.095).abs() > 0.01 || (levels[2] - 0.19).abs() > 0.01 || levels[3] > 0.005 {
     return test.fail("the layers have the levels " + levels[0].to_string() + " " + levels[1].to_string() + " " + levels[2].to_string() + " " + levels[3].to_string());
   }
   // The layers together have the power of one layer.
@@ -416,7 +416,7 @@ function test_the_ring_is_full_after_its_events(): test.TestOutcome {
   let x = o.play(64);
   let taken = 0;
   for n in 0..300 {
-    if (engine.send(o.block, engine.param_event(engine.GAIN, n as f32 / 1000.0f32))) {
+    if engine.send(o.block, engine.param_event(engine.GAIN, n as f32 / 1000.0f32)) {
       taken += 1;
     }
   }
@@ -425,7 +425,7 @@ function test_the_ring_is_full_after_its_events(): test.TestOutcome {
   let gain = engine.param(o.block, engine.GAIN) as f64;
   let again = engine.send(o.block, engine.param_event(engine.GAIN, 0.5f32));
   o.close();
-  if (taken != 256 || !again) {
+  if taken != 256 || !again {
     return test.fail("the ring took " + taken.to_string() + " events");
   }
   return check((gain - 0.255).abs() < 0.0001, "the gain is " + gain.to_string());
@@ -442,7 +442,7 @@ function test_the_size_of_a_call_does_not_change_the_sound(): test.TestOutcome {
     o.close();
   }
   for h in hashes {
-    if (h != hashes[0]) {
+    if h != hashes[0] {
       return test.fail("a different size of the calls gives a different sound");
     }
   }

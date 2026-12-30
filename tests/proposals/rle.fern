@@ -7,12 +7,12 @@ struct Decoded { ok: bool, bytes: u8[], err: string }
 function encode(src: u8[]): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < src.len()) {
+  while i < src.len() {
     let run = 1;
-    while (i + run < src.len() && src[i + run] == src[i] && run < 128) {
+    while i + run < src.len() && src[i + run] == src[i] && run < 128 {
       run += 1;
     }
-    if (run >= 3) {
+    if run >= 3 {
       out = out.append((257 - run) as u8);
       out = out.append(src[i]);
       i += run;
@@ -20,8 +20,8 @@ function encode(src: u8[]): u8[] {
       let start = i;
       let lit = 0;
       let stop = false;
-      while (i < src.len() && lit < 128 && !stop) {
-        if (i + 2 < src.len() && src[i + 1] == src[i] && src[i + 2] == src[i]) {
+      while i < src.len() && lit < 128 && !stop {
+        if i + 2 < src.len() && src[i + 1] == src[i] && src[i + 2] == src[i] {
           stop = true;
         } else {
           i += 1;
@@ -30,7 +30,7 @@ function encode(src: u8[]): u8[] {
       }
       out = out.append((lit - 1) as u8);
       let k = 0;
-      while (k < lit) {
+      while k < lit {
         out = out.append(src[start + k]);
         k += 1;
       }
@@ -46,32 +46,32 @@ function fail_decode(out: u8[], why: string): Decoded {
 function decode(enc: u8[]): Decoded {
   let out: u8[] = [];
   let i = 0;
-  while (i < enc.len()) {
+  while i < enc.len() {
     let h = enc[i] as i32;
     i += 1;
-    if (h == 128) {
+    if h == 128 {
       return fail_decode(out, "reserved header byte 128");
     }
-    if (h < 128) {
+    if h < 128 {
       let n = h + 1;
-      if (i + n > enc.len()) {
+      if i + n > enc.len() {
         return fail_decode(out, "truncated literal run");
       }
       let k = 0;
-      while (k < n) {
+      while k < n {
         out = out.append(enc[i + k]);
         k += 1;
       }
       i += n;
     } else {
       let n = 257 - h;
-      if (i >= enc.len()) {
+      if i >= enc.len() {
         return fail_decode(out, "truncated repeat run");
       }
       let b = enc[i];
       i += 1;
       let k = 0;
-      while (k < n) {
+      while k < n {
         out = out.append(b);
         k += 1;
       }
@@ -81,12 +81,12 @@ function decode(enc: u8[]): Decoded {
 }
 
 function bytes_equal(a: u8[], b: u8[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -95,12 +95,12 @@ function bytes_equal(a: u8[], b: u8[]): bool {
 }
 
 function is_prefix(p: u8[], whole: u8[]): bool {
-  if (p.len() > whole.len()) {
+  if p.len() > whole.len() {
     return false;
   }
   let i = 0;
-  while (i < p.len()) {
-    if (p[i] != whole[i]) {
+  while i < p.len() {
+    if p[i] != whole[i] {
       return false;
     }
     i += 1;
@@ -111,14 +111,14 @@ function is_prefix(p: u8[], whole: u8[]): bool {
 function show(bs: u8[]): string {
   let out = "";
   let i = 0;
-  while (i < bs.len() && i < 24) {
-    if (i > 0) {
+  while i < bs.len() && i < 24 {
+    if i > 0 {
       out += " ";
     }
     out += (bs[i] as i32).to_string();
     i += 1;
   }
-  if (bs.len() > 24) {
+  if bs.len() > 24 {
     out = out + " …(" + bs.len().to_string() + ")";
   }
   return out;
@@ -127,7 +127,7 @@ function show(bs: u8[]): string {
 function repeated(b: i32, n: i32): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(b as u8);
     i += 1;
   }
@@ -138,10 +138,10 @@ function lcg_bytes(seed: i32, n: i32): u8[] {
   let out: u8[] = [];
   let s = seed;
   let i = 0;
-  while (i < n) {
+  while i < n {
     s = s * 1103515245 + 12345;
     let v = s / 65536 % 256;
-    if (v < 0) {
+    if v < 0 {
       v += 256;
     }
     out = out.append(v as u8);
@@ -157,19 +157,19 @@ function exhaustive(): u8[][] {
   out = out.append(empty);
   let cur: u8[][] = [empty];
   let len = 1;
-  while (len <= 5) {
+  while len <= 5 {
     let next: u8[][] = [];
     let i = 0;
-    while (i < cur.len()) {
+    while i < cur.len() {
       let a = 0;
-      while (a < alpha.len()) {
+      while a < alpha.len() {
         next = next.append(cur[i].append(alpha[a] as u8));
         a += 1;
       }
       i += 1;
     }
     let k = 0;
-    while (k < next.len()) {
+    while k < next.len() {
       out = out.append(next[k]);
       k += 1;
     }
@@ -184,9 +184,9 @@ function edge_cases(): u8[][] {
   let lens: i32[] = [1, 2, 3, 127, 128, 129, 130, 255, 256, 257, 300];
   let vals: i32[] = [0, 65, 128, 255];
   let v = 0;
-  while (v < vals.len()) {
+  while v < vals.len() {
     let l = 0;
-    while (l < lens.len()) {
+    while l < lens.len() {
       out = out.append(repeated(vals[v], lens[l]));
       l += 1;
     }
@@ -194,7 +194,7 @@ function edge_cases(): u8[][] {
   }
   let all: u8[] = [];
   let b = 0;
-  while (b < 256) {
+  while b < 256 {
     all = all.append(b as u8);
     b += 1;
   }
@@ -202,10 +202,10 @@ function edge_cases(): u8[][] {
   out = out.append(repeated(7, 200).append(1).append(2).append(3));
   let seeds: i32[] = [1, 7, 12345];
   let s = 0;
-  while (s < seeds.len()) {
+  while s < seeds.len() {
     let ns: i32[] = [0, 1, 5, 63, 64, 200];
     let j = 0;
-    while (j < ns.len()) {
+    while j < ns.len() {
       out = out.append(lcg_bytes(seeds[s], ns[j]));
       j += 1;
     }
@@ -218,7 +218,7 @@ function corpus(): u8[][] {
   let out = exhaustive();
   let e = edge_cases();
   let i = 0;
-  while (i < e.len()) {
+  while i < e.len() {
     out = out.append(e[i]);
     i += 1;
   }
@@ -228,19 +228,19 @@ function corpus(): u8[][] {
 function test_it_round_trips_the_whole_corpus(): test.TestOutcome {
   let cs = corpus();
   let i = 0;
-  while (i < cs.len()) {
+  while i < cs.len() {
     let d = decode(encode(cs[i]));
-    if (!d.ok) {
+    if !d.ok {
       return test.fail("case " + i.to_string() + " (" + cs[i].len().to_string()
         + " bytes) failed to decode its own encoding: " + d.err);
     }
-    if (!bytes_equal(d.bytes, cs[i])) {
+    if !bytes_equal(d.bytes, cs[i]) {
       return test.fail("case " + i.to_string() + " did not round-trip:\n  in  "
         + show(cs[i]) + "\n  out " + show(d.bytes));
     }
     i += 1;
   }
-  if (cs.len() < 400) {
+  if cs.len() < 400 {
     return test.fail("the corpus is only " + cs.len().to_string() + " cases");
   }
   return test.pass();
@@ -248,15 +248,15 @@ function test_it_round_trips_the_whole_corpus(): test.TestOutcome {
 
 function test_every_byte_value_survives(): test.TestOutcome {
   let b = 0;
-  while (b < 256) {
+  while b < 256 {
     let one: u8[] = [b as u8];
     let d = decode(encode(one));
-    if (!d.ok || !bytes_equal(d.bytes, one)) {
+    if !d.ok || !bytes_equal(d.bytes, one) {
       return test.fail("the byte " + b.to_string() + " did not round-trip");
     }
     let many = repeated(b, 5);
     let d2 = decode(encode(many));
-    if (!d2.ok || !bytes_equal(d2.bytes, many)) {
+    if !d2.ok || !bytes_equal(d2.bytes, many) {
       return test.fail("a run of byte " + b.to_string() + " did not round-trip");
     }
     b += 1;
@@ -268,12 +268,12 @@ function test_it_actually_compresses_runs(): test.TestOutcome {
   let n = 1000;
   let run = repeated(88, n);
   let enc = encode(run);
-  if (enc.len() > 20) {
+  if enc.len() > 20 {
     return test.fail("a run of " + n.to_string() + " bytes encoded to "
       + enc.len().to_string() + " bytes, want about 16");
   }
   let d = decode(enc);
-  if (!d.ok || !bytes_equal(d.bytes, run)) {
+  if !d.ok || !bytes_equal(d.bytes, run) {
     return test.fail("the compressed run did not round-trip");
   }
   return test.pass();
@@ -282,11 +282,11 @@ function test_it_actually_compresses_runs(): test.TestOutcome {
 function test_it_never_expands_past_the_bound(): test.TestOutcome {
   let cs = corpus();
   let i = 0;
-  while (i < cs.len()) {
+  while i < cs.len() {
     let n = cs[i].len();
     let bound = n + (n + 127) / 128;
     let enc = encode(cs[i]);
-    if (enc.len() > bound) {
+    if enc.len() > bound {
       return test.fail("case " + i.to_string() + ": " + n.to_string()
         + " bytes encoded to " + enc.len().to_string() + ", bound is "
         + bound.to_string());
@@ -300,25 +300,25 @@ function test_a_truncated_stream_is_rejected_or_a_prefix(): test.TestOutcome {
   let cs = corpus();
   let checked = 0;
   let i = 0;
-  while (i < cs.len()) {
-    if (cs[i].len() <= 12) {
+  while i < cs.len() {
+    if cs[i].len() <= 12 {
       let enc = encode(cs[i]);
       let cut = 0;
-      while (cut < enc.len()) {
+      while cut < enc.len() {
         let part: u8[] = [];
         let k = 0;
-        while (k < cut) {
+        while k < cut {
           part = part.append(enc[k]);
           k += 1;
         }
         let d = decode(part);
-        if (d.ok && !bytes_equal(d.bytes, cs[i]) && !is_prefix(d.bytes, cs[i])) {
+        if d.ok && !bytes_equal(d.bytes, cs[i]) && !is_prefix(d.bytes, cs[i]) {
           return test.fail("truncating case " + i.to_string() + " to "
             + cut.to_string() + " bytes decoded to something that is not a "
             + "prefix:\n  want prefix of " + show(cs[i]) + "\n  got  "
             + show(d.bytes));
         }
-        if (!d.ok && !is_prefix(d.bytes, cs[i])) {
+        if !d.ok && !is_prefix(d.bytes, cs[i]) {
           return test.fail("the partial output of a rejected decode is not a "
             + "prefix of the original");
         }
@@ -328,7 +328,7 @@ function test_a_truncated_stream_is_rejected_or_a_prefix(): test.TestOutcome {
     }
     i += 1;
   }
-  if (checked < 500) {
+  if checked < 500 {
     return test.fail("only " + checked.to_string() + " truncations were checked");
   }
   return test.pass();
@@ -337,15 +337,15 @@ function test_a_truncated_stream_is_rejected_or_a_prefix(): test.TestOutcome {
 function test_the_reserved_header_is_rejected(): test.TestOutcome {
   let bad: u8[] = [128];
   let d = decode(bad);
-  if (d.ok) {
+  if d.ok {
     return test.fail("a lone reserved header byte was accepted");
   }
   let mixed = encode(repeated(3, 4)).append(128 as u8);
   let d2 = decode(mixed);
-  if (d2.ok) {
+  if d2.ok {
     return test.fail("a reserved header after a valid packet was accepted");
   }
-  if (!is_prefix(d2.bytes, repeated(3, 4))) {
+  if !is_prefix(d2.bytes, repeated(3, 4)) {
     return test.fail("the partial output before the bad header is wrong");
   }
   return test.pass();
@@ -354,11 +354,11 @@ function test_the_reserved_header_is_rejected(): test.TestOutcome {
 function test_the_empty_input(): test.TestOutcome {
   let empty: u8[] = [];
   let enc = encode(empty);
-  if (enc.len() != 0) {
+  if enc.len() != 0 {
     return test.fail("the empty input encoded to " + enc.len().to_string() + " bytes");
   }
   let d = decode(enc);
-  if (!d.ok || d.bytes.len() != 0) {
+  if !d.ok || d.bytes.len() != 0 {
     return test.fail("the empty encoding did not decode to nothing");
   }
   return test.pass();
@@ -367,14 +367,14 @@ function test_the_empty_input(): test.TestOutcome {
 function test_the_encoding_is_canonical(): test.TestOutcome {
   let cs = corpus();
   let i = 0;
-  while (i < cs.len()) {
+  while i < cs.len() {
     let once = encode(cs[i]);
     let d = decode(once);
-    if (!d.ok) {
+    if !d.ok {
       return test.fail("case " + i.to_string() + " failed to decode");
     }
     let twice = encode(d.bytes);
-    if (!bytes_equal(once, twice)) {
+    if !bytes_equal(once, twice) {
       return test.fail("case " + i.to_string() + " re-encodes differently:\n  "
         + show(once) + "\n  " + show(twice));
     }
@@ -391,11 +391,11 @@ function main(): i32 {
     repeated(9, 5).append(1).append(2).append(3),
   ];
   let i = 0;
-  while (i < samples.len()) {
+  while i < samples.len() {
     let enc = encode(samples[i]);
     let d = decode(enc);
     let verdict = "round-trips";
-    if (!d.ok || !bytes_equal(d.bytes, samples[i])) {
+    if !d.ok || !bytes_equal(d.bytes, samples[i]) {
       verdict = "FAILED";
     }
     eprint("  " + samples[i].len().to_string() + " bytes -> " + enc.len().to_string()

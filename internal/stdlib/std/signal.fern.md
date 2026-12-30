@@ -54,7 +54,7 @@ pub const SIGTERM: i32 = 15;
 
 // The signal for the exit of a child. Its number is not the same on each host.
 pub function sigchld(): i32 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return 20;
   }
   return 17;

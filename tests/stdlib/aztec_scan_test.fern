@@ -53,7 +53,7 @@ function covered(code: aztec.Code, t: vision.Transform, x: i32, y: i32): i32 {
   let count = 0;
   for k in 0..4 {
     let (u, v) = t.map(x as f64 + ((k % 2) as f64 + 0.5) / 2.0, y as f64 + ((k / 2) as f64 + 0.5) / 2.0);
-    if (u >= 0.0 && v >= 0.0 && code.dark(u as i32, v as i32)) {
+    if u >= 0.0 && v >= 0.0 && code.dark(u as i32, v as i32) {
       count += 1;
     }
   }
@@ -75,7 +75,7 @@ function draw(c: vision.Gray, code: aztec.Code, corners: (f64, f64)[], light: i3
   for y in top..bottom {
     for x in left..right {
       let count = covered(code, to_modules, x, y);
-      if (count > 0) {
+      if count > 0 {
         pixels = pixels.with(y * c.width + x, (light - (light - dark) * count / 4) as u8);
       }
     }
@@ -192,13 +192,13 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // at `corners`. A corner is accurate to one module of `scale` pixels.
 function reads(what: string, c: vision.Gray, text: string, code: aztec.Code, corners: (f64, f64)[], scale: f64): test.TestOutcome {
   let found = scan.symbols(c);
-  if (texts(found) != text) {
+  if texts(found) != text {
     return test.fail(f"{what}: got {texts(found)}");
   }
-  if (found[0].reading.compact != code.compact || found[0].reading.layers != code.layers) {
+  if found[0].reading.compact != code.compact || found[0].reading.layers != code.layers {
     return test.fail(f"{what}: got a symbol of {found[0].reading.layers} layers");
   }
-  if (corner_error(found[0], corners) > (scale * 10.0) as i32) {
+  if corner_error(found[0], corners) > (scale * 10.0) as i32 {
     return test.fail(f"{what}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
   }
   return test.pass();
@@ -322,7 +322,7 @@ function test_three_symbols(): test.TestOutcome {
   let got: string[] = [];
   for text in texts_of {
     for s in found {
-      if (utf8.from_bytes_lossy(s.reading.bytes()) == text) {
+      if utf8.from_bytes_lossy(s.reading.bytes()) == text {
         got = got.append(text);
       }
     }
@@ -375,7 +375,7 @@ function test_damage(): test.TestOutcome {
   let (x, y) = corners[0];
   let marked = filled(c, x as i32 + 8, y as i32 + 4, x as i32 + 40, y as i32 + 24, 235);
   let found = scan.symbols(marked);
-  if (texts(found) != LONG) {
+  if texts(found) != LONG {
     return test.fail(f"got {texts(found)}");
   }
   return test.assert_true(found[0].reading.corrected > 0);
@@ -439,7 +439,7 @@ function test_reader_init(): test.TestOutcome {
       };
       let (c, _) = picture(code, 4.0, 20.0, 0.0);
       let found = scan.symbols(c);
-      got = got.append(if (found.len() == 1) { f"{texts(found)} {found[0].reading.reader_init}" } else { f"{found.len()} symbols" });
+      got = got.append(if found.len() == 1 { f"{texts(found)} {found[0].reading.reader_init}" } else { f"{found.len()} symbols" });
     }
   }
   return test.assert_eq(got.join(", "), "fern true, fern false, fern true, fern false");
@@ -495,7 +495,7 @@ function test_finder_only(): test.TestOutcome {
   m = filled(m, x as i32 + 52, y as i32, x as i32 + 60, y as i32 + 60, 235);
   let rings = canvas(200, 200, 235);
   for k in 0..6 {
-    rings = filled(rings, 40 + k * 10, 40 + k * 10, 160 - k * 10, 160 - k * 10, if (k % 2 == 0) { 30 } else { 235 });
+    rings = filled(rings, 40 + k * 10, 40 + k * 10, 160 - k * 10, 160 - k * 10, if k % 2 == 0 { 30 } else { 235 });
   }
   return all_of([test.assert_eq(scan.symbols(m).len(), 0), test.assert_eq(scan.symbols(rings).len(), 0)]);
 }
@@ -512,7 +512,7 @@ function test_no_symbol(): test.TestOutcome {
   for y in 0..60 {
     for x in 0..80 {
       state = state * 48271i64 % 2147483647i64;
-      if (state % 2i64 == 0i64) {
+      if state % 2i64 == 0i64 {
         squares = filled(squares, x * 4, y * 4, x * 4 + 4, y * 4 + 4, 30);
       }
     }
@@ -530,7 +530,7 @@ function test_symbol_in_squares(): test.TestOutcome {
   for y in 0..75 {
     for x in 0..100 {
       state = state * 48271i64 % 2147483647i64;
-      if (state % 2i64 == 0i64) {
+      if state % 2i64 == 0i64 {
         c = filled(c, x * 4, y * 4, x * 4 + 4, y * 4 + 4, 30);
       }
     }

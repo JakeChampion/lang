@@ -87,7 +87,7 @@ pub struct Program { id: string, title: string, kind: i32, position_ms: i64, dur
 // Adds the program, or changes the program with its ID. False when the
 // phone has no Watch Next row.
 pub function keep(ctx: usize, p: Program): bool {
-  if (android.sdk_version(ctx) < 26) {
+  if android.sdk_version(ctx) < 26 {
     return false;
   }
   let e = android.env(ctx);
@@ -98,10 +98,10 @@ pub function keep(ctx: usize, p: Program): bool {
   let Some(values) = new_values(e, tv) else {
     return false;
   };
-  if (!watch_values(e, tv, values, p).is_ok()) {
+  if !watch_values(e, tv, values, p).is_ok() {
     return false;
   }
-  if (!delete_watch_programs(e, tv, p.id)) {
+  if !delete_watch_programs(e, tv, p.id) {
     return false;
   }
   return insert(e, tv, URI, values).is_some();
@@ -121,7 +121,7 @@ function program_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Pro
   put_text(e, tv, values, "title", p.title)?;
   put_text(e, tv, values, "internal_provider_id", p.id)?;
   put_text(e, tv, values, "intent_uri", p.link)?;
-  if (p.poster.len() > 0) {
+  if p.poster.len() > 0 {
     put_text(e, tv, values, "poster_art_uri", p.poster)?;
   }
   return Ok(());
@@ -143,7 +143,7 @@ pub function app_link(ctx: usize, key: string, value: string): string {
 
 // Takes the program with the ID `id` away.
 pub function drop(ctx: usize, id: string): () {
-  if (android.sdk_version(ctx) < 26) {
+  if android.sdk_version(ctx) < 26 {
     return;
   }
   let e = android.env(ctx);
@@ -164,7 +164,7 @@ The ID of a new row is the last segment of its URI. `requestChannelBrowsable` as
 // Adds a channel row of the app with the name `name`. A tap on its logo
 // opens the intent URI `link`. The ID of the channel, or -1.
 pub function add_channel(ctx: usize, name: string, link: string): i64 {
-  if (!home_rows(ctx)) {
+  if !home_rows(ctx) {
     return -1i64;
   }
   let e = android.env(ctx);
@@ -175,7 +175,7 @@ pub function add_channel(ctx: usize, name: string, link: string): i64 {
   let Some(values) = new_values(e, tv) else {
     return -1i64;
   };
-  if (!channel_values(e, tv, values, name, link).is_ok()) {
+  if !channel_values(e, tv, values, name, link).is_ok() {
     return -1i64;
   }
   let Some(row) = insert(e, tv, CHANNELS, values) else {
@@ -201,7 +201,7 @@ function channel_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, name
 // place of its programs before. False when a program does not go in, as
 // when the person removed the channel.
 pub function show_channel(ctx: usize, channel: i64, programs: Program[]): bool {
-  if (!home_rows(ctx)) {
+  if !home_rows(ctx) {
     return false;
   }
   let e = android.env(ctx);
@@ -209,11 +209,11 @@ pub function show_channel(ctx: usize, channel: i64, programs: Program[]): bool {
     return false;
   };
   defer close(e, tv);
-  if (!delete_uri(e, tv, PREVIEWS + "?channel=" + channel.to_string())) {
+  if !delete_uri(e, tv, PREVIEWS + "?channel=" + channel.to_string()) {
     return false;
   }
   for p in programs {
-    if (!add_program(e, tv, channel, p)) {
+    if !add_program(e, tv, channel, p) {
       return false;
     }
   }
@@ -223,14 +223,14 @@ pub function show_channel(ctx: usize, channel: i64, programs: Program[]): bool {
 // Adds the program `p` to the channel `channel`, in a local frame of its
 // own.
 function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): bool {
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let Some(values) = new_values(e, tv) else {
     return false;
   };
-  if (!preview_values(e, tv, values, channel, p).is_ok()) {
+  if !preview_values(e, tv, values, channel, p).is_ok() {
     return false;
   }
   return insert(e, tv, PREVIEWS, values).is_some();
@@ -240,10 +240,10 @@ function preview_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, chan
   put_number(e, tv, values, "channel_id", channel)?;
   put_number(e, tv, values, "type", p.kind as i64)?;
   program_text(e, tv, values, p)?;
-  if (p.poster.len() > 0) {
+  if p.poster.len() > 0 {
     put_number(e, tv, values, "poster_art_aspect_ratio", POSTER as i64)?;
   }
-  if (p.duration_ms > 0i64) {
+  if p.duration_ms > 0i64 {
     put_number(e, tv, values, "duration_millis", p.duration_ms)?;
   }
   return Ok(());
@@ -260,7 +260,7 @@ Each call goes through the typed wrappers of `std/android/watchnext/bindings`, w
 <<rows>>=
 // True when the device has the rows of the home screen of Android TV.
 pub function home_rows(ctx: usize): bool {
-  if (android.sdk_version(ctx) < 26) {
+  if android.sdk_version(ctx) < 26 {
     return false;
   }
   let e = android.env(ctx);
@@ -284,7 +284,7 @@ struct Tv { c: bindings.Classes, app: bindings.Context, resolver: bindings.Conte
 // The classes and the resolver, in a new local frame of `refs` references.
 // None when Java refuses one of them.
 function open(ctx: usize, e: jni.Env, refs: i32): Option[Tv] {
-  if (!jni.push_local_frame(e, refs)) {
+  if !jni.push_local_frame(e, refs) {
     return None;
   }
   let Ok(c) = bindings.classes(e) else {
@@ -321,7 +321,7 @@ function insert(e: jni.Env, tv: Tv, table: string, values: bindings.ContentValue
   let Ok(row) = tv.c.content_resolver.insert(e, tv.resolver, uri, values) else {
     return None;
   };
-  if (row.is_null()) {
+  if row.is_null() {
     return None;
   }
   return Some(row);
@@ -344,7 +344,7 @@ function delete_watch_programs(e: jni.Env, tv: Tv, id: string): bool {
     return false;
   };
   for row in rows {
-    if (!delete_uri(e, tv, URI + "/" + row.to_string())) {
+    if !delete_uri(e, tv, URI + "/" + row.to_string()) {
       return false;
     }
   }
@@ -359,33 +359,33 @@ function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
     return None;
   };
   let columns = jni.string_array(e, ["_id", "internal_provider_id", "package_name"]);
-  if (columns.is_null()) {
+  if columns.is_null() {
     let cleared = jni.exception_clear(e);
     return None;
   }
   let Ok(cursor) = tv.c.content_resolver.query(e, tv.resolver, uri, jni.Object { ref: columns.ref }, None, jni.Object { ref: 0 as usize }, None) else {
     return None;
   };
-  if (cursor.is_null()) {
+  if cursor.is_null() {
     return None;
   }
   defer tv.c.cursor.close(e, cursor);
   let rows: i64[] = [];
-  while (true) {
+  while true {
     let Ok(more) = tv.c.cursor.move_to_next(e, cursor) else {
       return None;
     };
-    if (!more) {
+    if !more {
       break;
     }
     let Ok(key) = tv.c.cursor.get_string(e, cursor, 1) else {
       return None;
     };
-    if (key == id) {
+    if key == id {
       let Ok(owner) = tv.c.cursor.get_string(e, cursor, 2) else {
         return None;
       };
-      if (owner == package) {
+      if owner == package {
         let Ok(row) = tv.c.cursor.get_long(e, cursor, 0) else {
           return None;
         };

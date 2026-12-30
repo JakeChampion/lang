@@ -9,9 +9,9 @@ function compare(actual: [f32], count: i32, bytes: [u8], at: i32): bool {
   for i in 0..count {
     let expected = f32_from_bits(ref.word(bytes, at + 4 * i));
     let difference = actual[i] - expected;
-    let magnitude = if (expected < 0.0f32) { -expected } else { expected };
+    let magnitude = if expected < 0.0f32 { -expected } else { expected };
     let tolerance = 0.0001f32 + 0.000002f32 * magnitude;
-    if (!difference.is_finite() || difference > tolerance || difference < -tolerance) {
+    if !difference.is_finite() || difference > tolerance || difference < -tolerance {
       return false;
     }
   }
@@ -21,7 +21,7 @@ function compare(actual: [f32], count: i32, bytes: [u8], at: i32): bool {
 function non_finite_reference(): test.TestOutcome {
   let nan: u8[] = [0u8, 0u8, 192u8, 127u8];
   let infinity: u8[] = [0u8, 0u8, 128u8, 127u8];
-  if (compare([0.0f32], 1, nan, 0) || compare([0.0f32], 1, infinity, 0)) {
+  if compare([0.0f32], 1, nan, 0) || compare([0.0f32], 1, infinity, 0) {
     return test.fail("accepted non-finite reference PCM");
   }
   return test.pass();
@@ -40,7 +40,7 @@ function transforms(): test.TestOutcome {
     let Ok(output) = dsp.imdct(input, v.exponent, scratch) else {
       return test.fail("inverse transform");
     };
-    if (!compare(output.time, 2 * count, bytes, 4 * count)) {
+    if !compare(output.time, 2 * count, bytes, 4 * count) {
       return test.fail("C double equation at block exponent " + v.exponent.to_string());
     }
   }
@@ -71,7 +71,7 @@ function overlap(): test.TestOutcome {
       let input = ref.floats(bytes, at, n);
       at += 4 * n;
       if let Ok(actual) = dsp.frames(exponent, previous) {
-        if (actual != frames) {
+        if actual != frames {
           return test.fail("independent output frame count");
         }
       } else {
@@ -81,18 +81,18 @@ function overlap(): test.TestOutcome {
         return test.fail("overlap synthesis");
       };
       work = next;
-      if (!compare(work.pcm, frames, bytes, at)) {
+      if !compare(work.pcm, frames, bytes, at) {
         return test.fail("C whole-timeline overlap at frame " + frame.to_string());
       }
       for i in count..count + 16 {
-        if (work.pcm[i] != 1.0f32) {
+        if work.pcm[i] != 1.0f32 {
           return test.fail("retained output tail");
         }
       }
       at += 4 * frames;
       previous = exponent;
     }
-    if (at != bytes.len()) {
+    if at != bytes.len() {
       return test.fail("complete independent overlap data");
     }
   }
@@ -120,10 +120,10 @@ function channels(): test.TestOutcome {
   };
   let nonzero = false;
   for i in 0..32 {
-    if (output.pcm[2 * i + 1] != 0.0f32) {
+    if output.pcm[2 * i + 1] != 0.0f32 {
       return test.fail("channel overlap storage alias");
     }
-    if (output.pcm[2 * i] != 0.0f32) {
+    if output.pcm[2 * i] != 0.0f32 {
       nonzero = true;
     }
   }

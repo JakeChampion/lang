@@ -1,7 +1,7 @@
 function build(n: i32): i32 {
   let xs: i32[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     xs = xs.append(i);
     i += 1;
   }
@@ -11,7 +11,7 @@ function build(n: i32): i32 {
 function main(): i32 {
   let acc = 0;
   let r = 0;
-  while (r < 4) {
+  while r < 4 {
     acc += build(1000);
     r += 1;
   }

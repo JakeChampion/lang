@@ -3,7 +3,7 @@ import "../ssadecrementtext" as text;
 import "std/string";
 
 function require(ok: bool): () {
-  if (!ok) {
+  if !ok {
     print("decrement final-text boundary controls failed");
     exit(199);
   }
@@ -17,11 +17,11 @@ function change(s: string, from: string, to: string): string {
 
 function check(s: string, entry: string, ok: bool): () {
   let p = text.select(s, entry);
-  if (p.error == "" != ok) {
+  if p.error == "" != ok {
     print(entry + ": expected " + ok.to_string() + ": " + p.error);
   }
   require(p.error == "" == ok);
-  if (ok) {
+  if ok {
     require(p.register_entry >= 0 && p.register_entry < p.lines.len());
     require(p.lines[p.register_entry] == entry + ".r:");
     require(p.unguarded_entry > p.register_entry && p.unguarded_entry < p.lines.len());
@@ -98,7 +98,7 @@ pub function run(output: string): () {
     check(change(s, ".text\n", ""), entry, false);
     check("", entry, false);
     check(s, "__fn_arbitrary", false);
-    let local = if (entry == "__fn___fern_arr_dec") { ".Larrdec_ret" } else { ".Lstrfree_ret" };
+    let local = if entry == "__fn___fern_arr_dec" { ".Larrdec_ret" } else { ".Lstrfree_ret" };
     check(change(s, local, ".Lrenamed_decrement_return"), entry, true);
     let unknown = text.select(change(s, "movq 8(%rsp), %rax", "unknown_instruction"), entry);
     require(unknown.error == "" && unknown.lines[0] == "unknown_instruction");

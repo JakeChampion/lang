@@ -5,10 +5,10 @@ import "core/cmp";
 pub enum ConvertError { Shape, Limit, Cancelled }
 
 function channel(value: i64): u8 {
-  if (value <= 0) {
+  if value <= 0 {
     return 0;
   }
-  if (value >= 25500000) {
+  if value >= 25500000 {
     return 255;
   }
   // After clipping, the rounded numerator fits in an unsigned word.
@@ -30,30 +30,30 @@ pub function convert(y: u8, cb: u8, cr: u8): pixels.Pixel {
 
 // Inputs already have equal resolution and explicit Y, Cb, Cr meaning.
 pub function convert_row(y: [u8], cb: [u8], cr: [u8], max_output_bytes: i32, cancelled: () => bool): Result[u8[], ConvertError] {
-  if (y.len() <= 0 || y.len() != cb.len() || y.len() != cr.len()) {
+  if y.len() <= 0 || y.len() != cb.len() || y.len() != cr.len() {
     return Err(ConvertError.Shape);
   }
   let Some(bytes) = y.len() *? 3 else {
     return Err(ConvertError.Limit);
   };
-  if (max_output_bytes <= 0 || bytes > max_output_bytes || bytes > 67108864) {
+  if max_output_bytes <= 0 || bytes > max_output_bytes || bytes > 67108864 {
     return Err(ConvertError.Limit);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(ConvertError.Cancelled);
   }
   let output = __alloc_u8(bytes);
-  if (cancelled()) {
+  if cancelled() {
     return Err(ConvertError.Cancelled);
   }
   for x in 0..y.len() {
-    if (x % 64 == 0 && cancelled()) {
+    if x % 64 == 0 && cancelled() {
       return Err(ConvertError.Cancelled);
     }
     let pixel = convert(y[x], cb[x], cr[x]);
     output = output.with(x * 3, pixel.r).with(x * 3 + 1, pixel.g).with(x * 3 + 2, pixel.b);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(ConvertError.Cancelled);
   }
   return Ok(output);

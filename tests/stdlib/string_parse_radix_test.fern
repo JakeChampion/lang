@@ -4,7 +4,7 @@ import "std/test";
 import "std/string";
 
 function val(o: Option[i32], d: i32): i32 {
-  match (o) {
+  match o {
     Some(v) => {
       return v;
     },
@@ -45,7 +45,7 @@ function test_uppercase(): test.TestOutcome {
 
 function test_digit_ge_base(): test.TestOutcome {
   // '2' is not a valid base-2 digit.
-  match ("2".parse_radix[i32](2)) {
+  match "2".parse_radix[i32](2) {
     Ok(v) => {
       return test.fail("expected None for digit >= base");
     },
@@ -57,14 +57,14 @@ function test_digit_ge_base(): test.TestOutcome {
 
 function test_bad_base(): test.TestOutcome {
   // Bases outside 2..36 → None.
-  if (val("5".parse_radix[i32](1).ok(), -99) != -99) {
+  if val("5".parse_radix[i32](1).ok(), -99) != -99 {
     return test.fail("base 1");
   }
   return test.assert_true(val("5".parse_radix[i32](37).ok(), -99) == -99);
 }
 
 function test_empty_and_lone_sign(): test.TestOutcome {
-  if (val("".parse_radix[i32](10).ok(), -99) != -99) {
+  if val("".parse_radix[i32](10).ok(), -99) != -99 {
     return test.fail("empty");
   }
   return test.assert_true(val("-".parse_radix[i32](10).ok(), -99) == -99);

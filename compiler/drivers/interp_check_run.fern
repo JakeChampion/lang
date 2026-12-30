@@ -28,7 +28,7 @@ function eval_program(prog: ast.Stmt[]): interp.Value {
     env = interp.cellify_captures(env, prog[i], prog);
     let r = interp.eval_stmt(prog[i], env);
     env = r.env;
-    if (r.sig != 0) {
+    if r.sig != 0 {
       return r.ret;
     }
   }
@@ -75,9 +75,9 @@ function main(): i32 {
 
 function check_string_ordering(): test.TestOutcome {
   let r = run_source("let n = 0; if (\"apple\" < \"pear\") { n = n + 1; } if (\"b\" <= \"b\") { n = n + 2; } if (\"ab\" > \"a\") { n = n + 4; } if (\"a\" >= \"b\") { n = n + 8; } return n;");
-  match (r) {
+  match r {
     interp.VInt(i) => {
-      if (i.v != 7) {
+      if i.v != 7 {
         return test.fail("i.v != 7");
       }
     },
@@ -90,9 +90,9 @@ function check_string_ordering(): test.TestOutcome {
 
 function check_arithmetic_and_idents(): test.TestOutcome {
   let r1 = run_source("let x = 1 + 2 * 3; let y = (1 + 2) * 3; return x + y;");
-  match (r1) {
+  match r1 {
     interp.VInt(i) => {
-      if (i.v != 16) {
+      if i.v != 16 {
         return test.fail("i.v != 16");
       }
     },
@@ -102,9 +102,9 @@ function check_arithmetic_and_idents(): test.TestOutcome {
   }
 
   let r2: interp.Value = run_source("let a = \"hi \" + \"there\"; return 0 - 1;");
-  match (r2) {
+  match r2 {
     interp.VInt(i) => {
-      if (i.v != -1) {
+      if i.v != -1 {
         return test.fail("i.v != -1");
       }
     },
@@ -114,9 +114,9 @@ function check_arithmetic_and_idents(): test.TestOutcome {
   }
 
   let r3 = run_source("let b = 5 < 10; let c = b && (1 == 1); return 42;");
-  match (r3) {
+  match r3 {
     interp.VInt(i) => {
-      if (i.v != 42) {
+      if i.v != 42 {
         return test.fail("i.v != 42");
       }
     },
@@ -126,9 +126,9 @@ function check_arithmetic_and_idents(): test.TestOutcome {
   }
 
   let r4: interp.Value = run_source("let n = 0 - 5; return n;");
-  match (r4) {
+  match r4 {
     interp.VInt(i) => {
-      if (i.v != -5) {
+      if i.v != -5 {
         return test.fail("i.v != -5");
       }
     },
@@ -138,9 +138,9 @@ function check_arithmetic_and_idents(): test.TestOutcome {
   }
 
   let r5 = run_source("return 20 / 4;");
-  match (r5) {
+  match r5 {
     interp.VInt(i) => {
-      if (i.v != 5) {
+      if i.v != 5 {
         return test.fail("i.v != 5");
       }
     },
@@ -150,9 +150,9 @@ function check_arithmetic_and_idents(): test.TestOutcome {
   }
 
   let r6 = run_source("return 1 / 0;");
-  match (r6) {
+  match r6 {
     interp.VInt(i) => {
-      if (i.v != 0) {
+      if i.v != 0 {
         return test.fail("i.v != 0");
       }
     },
@@ -161,9 +161,9 @@ function check_arithmetic_and_idents(): test.TestOutcome {
     }
   }
   let r6b = run_source("return 7 % 0;");
-  match (r6b) {
+  match r6b {
     interp.VInt(i) => {
-      if (i.v != 7) {
+      if i.v != 7 {
         return test.fail("i.v != 7");
       }
     },
@@ -173,7 +173,7 @@ function check_arithmetic_and_idents(): test.TestOutcome {
   }
 
   let r7 = run_source("return missing;");
-  match (r7) {
+  match r7 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r7");
@@ -185,9 +185,9 @@ function check_arithmetic_and_idents(): test.TestOutcome {
 
 function check_conditionals_and_assignment(): test.TestOutcome {
   let r8 = run_source("let x = 5; if (x < 10) { return 1; } else { return 2; }");
-  match (r8) {
+  match r8 {
     interp.VInt(i) => {
-      if (i.v != 1) {
+      if i.v != 1 {
         return test.fail("i.v != 1");
       }
     },
@@ -197,9 +197,9 @@ function check_conditionals_and_assignment(): test.TestOutcome {
   }
 
   let r9 = run_source("let x = 20; if (x < 10) { return 1; } else { return 2; }");
-  match (r9) {
+  match r9 {
     interp.VInt(i) => {
-      if (i.v != 2) {
+      if i.v != 2 {
         return test.fail("i.v != 2");
       }
     },
@@ -209,9 +209,9 @@ function check_conditionals_and_assignment(): test.TestOutcome {
   }
 
   let r10 = run_source("if (false) { return 7; } return 11;");
-  match (r10) {
+  match r10 {
     interp.VInt(i) => {
-      if (i.v != 11) {
+      if i.v != 11 {
         return test.fail("i.v != 11");
       }
     },
@@ -221,9 +221,9 @@ function check_conditionals_and_assignment(): test.TestOutcome {
   }
 
   let r11 = run_source("let k = 2; if (k == 1) { return 10; } else if (k == 2) { return 20; } else { return 30; }");
-  match (r11) {
+  match r11 {
     interp.VInt(i) => {
-      if (i.v != 20) {
+      if i.v != 20 {
         return test.fail("i.v != 20");
       }
     },
@@ -233,9 +233,9 @@ function check_conditionals_and_assignment(): test.TestOutcome {
   }
 
   let r12 = run_source("let n = 1; n = 7; return n;");
-  match (r12) {
+  match r12 {
     interp.VInt(i) => {
-      if (i.v != 7) {
+      if i.v != 7 {
         return test.fail("i.v != 7");
       }
     },
@@ -251,9 +251,9 @@ function check_while_loops(): test.TestOutcome {
   let r13: interp.Value = run_source(
     "let i = 1; let s = 0; while (i <= 5) { s = s + i; i = i + 1; } return s;",
   );
-  match (r13) {
+  match r13 {
     interp.VInt(i) => {
-      if (i.v != 15) {
+      if i.v != 15 {
         return test.fail("i.v != 15");
       }
     },
@@ -265,9 +265,9 @@ function check_while_loops(): test.TestOutcome {
   let r14: interp.Value = run_source(
     "let i = 0; while (i < 10) { if (i == 3) { return i; } i = i + 1; } return 0 - 1;",
   );
-  match (r14) {
+  match r14 {
     interp.VInt(i) => {
-      if (i.v != 3) {
+      if i.v != 3 {
         return test.fail("i.v != 3");
       }
     },
@@ -277,9 +277,9 @@ function check_while_loops(): test.TestOutcome {
   }
 
   let r15 = run_source("let x = 5; while (false) { x = 99; } return x;");
-  match (r15) {
+  match r15 {
     interp.VInt(i) => {
-      if (i.v != 5) {
+      if i.v != 5 {
         return test.fail("i.v != 5");
       }
     },
@@ -295,9 +295,9 @@ function check_functions_and_recursion(): test.TestOutcome {
   let r16: interp.Value = run_module(
     "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(2, 3); }",
   );
-  match (r16) {
+  match r16 {
     interp.VInt(i) => {
-      if (i.v != 5) {
+      if i.v != 5 {
         return test.fail("i.v != 5");
       }
     },
@@ -309,9 +309,9 @@ function check_functions_and_recursion(): test.TestOutcome {
   let r17: interp.Value = run_module(
     "function fact(n: i32): i32 { if (n <= 1) { return 1; } return n * fact(n - 1); } function main(): i32 { return fact(5); }",
   );
-  match (r17) {
+  match r17 {
     interp.VInt(i) => {
-      if (i.v != 120) {
+      if i.v != 120 {
         return test.fail("i.v != 120");
       }
     },
@@ -325,9 +325,9 @@ function check_functions_and_recursion(): test.TestOutcome {
       + " function is_odd(n: i32): i32 { if (n == 0) { return 0; } return is_even(n - 1); }"
       + " function main(): i32 { return is_even(4); }",
   );
-  match (r18) {
+  match r18 {
     interp.VInt(i) => {
-      if (i.v != 1) {
+      if i.v != 1 {
         return test.fail("i.v != 1");
       }
     },
@@ -339,7 +339,7 @@ function check_functions_and_recursion(): test.TestOutcome {
   let r19: interp.Value = run_module(
     "function main(): i32 { return missing(1); }",
   );
-  match (r19) {
+  match r19 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r19");
@@ -349,7 +349,7 @@ function check_functions_and_recursion(): test.TestOutcome {
   let r20: interp.Value = run_module(
     "function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(1); }",
   );
-  match (r20) {
+  match r20 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r20");
@@ -363,9 +363,9 @@ function check_arrays(): test.TestOutcome {
   let r21: interp.Value = run_source(
     "let a = [10, 20, 30]; return a[2];",
   );
-  match (r21) {
+  match r21 {
     interp.VInt(i) => {
-      if (i.v != 30) {
+      if i.v != 30 {
         return test.fail("i.v != 30");
       }
     },
@@ -375,9 +375,9 @@ function check_arrays(): test.TestOutcome {
   }
 
   let r22 = run_source("let a = [1, 2, 3, 4]; return a.len();");
-  match (r22) {
+  match r22 {
     interp.VInt(i) => {
-      if (i.v != 4) {
+      if i.v != 4 {
         return test.fail("i.v != 4");
       }
     },
@@ -389,9 +389,9 @@ function check_arrays(): test.TestOutcome {
   let r23: interp.Value = run_source(
     "let a = [3, 5, 7, 9]; let i = 0; let s = 0; while (i < a.len()) { s = s + a[i]; i = i + 1; } return s;",
   );
-  match (r23) {
+  match r23 {
     interp.VInt(i) => {
-      if (i.v != 24) {
+      if i.v != 24 {
         return test.fail("i.v != 24");
       }
     },
@@ -401,7 +401,7 @@ function check_arrays(): test.TestOutcome {
   }
 
   let r24 = run_source("let a = [1, 2]; return a[5];");
-  match (r24) {
+  match r24 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r24");
@@ -409,9 +409,9 @@ function check_arrays(): test.TestOutcome {
   }
 
   let r25 = run_source("let a = []; return a.len();");
-  match (r25) {
+  match r25 {
     interp.VInt(i) => {
-      if (i.v != 0) {
+      if i.v != 0 {
         return test.fail("i.v != 0");
       }
     },
@@ -425,9 +425,9 @@ function check_arrays(): test.TestOutcome {
 
 function check_string_indexing(): test.TestOutcome {
   let r26 = run_source("let s = \"hello\"; return s[0];");
-  match (r26) {
+  match r26 {
     interp.VInt(i) => {
-      if (i.v != 104) {
+      if i.v != 104 {
         return test.fail("i.v != 104");
       }
     },
@@ -437,9 +437,9 @@ function check_string_indexing(): test.TestOutcome {
   }
 
   let r27 = run_source("let s = \"ABC\"; return s[0] + s[1] + s[2];");
-  match (r27) {
+  match r27 {
     interp.VInt(i) => {
-      if (i.v != 198) {
+      if i.v != 198 {
         return test.fail("i.v != 198");
       }
     },
@@ -449,7 +449,7 @@ function check_string_indexing(): test.TestOutcome {
   }
 
   let r28 = run_source("let s = \"hi\"; return s[5];");
-  match (r28) {
+  match r28 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r28");
@@ -461,14 +461,14 @@ function check_string_indexing(): test.TestOutcome {
 
 function check_slicing(): test.TestOutcome {
   let r29 = run_source("let s = \"hello\"; return s[1:4];");
-  match (r29) {
+  match r29 {
     interp.VStruct(sv29) => {
-      if (sv29.type_name != "Some") {
+      if sv29.type_name != "Some" {
         return test.fail("sv29.type_name != \"Some\"");
       }
-      match (sv29.field_values[0]) {
+      match sv29.field_values[0] {
         interp.VString(s29) => {
-          if (s29.v != "ell") {
+          if s29.v != "ell" {
             return test.fail("s29.v != \"ell\"");
           }
         },
@@ -483,9 +483,9 @@ function check_slicing(): test.TestOutcome {
   }
 
   let r30 = run_source("let s = \"hello\"; return slice_unchecked(s, 1, 4)[1];");
-  match (r30) {
+  match r30 {
     interp.VInt(i) => {
-      if (i.v != 108) {
+      if i.v != 108 {
         return test.fail("i.v != 108");
       }
     },
@@ -495,9 +495,9 @@ function check_slicing(): test.TestOutcome {
   }
 
   let r31 = run_source("let a = [10, 20, 30, 40, 50]; let b = a[1:4]; return b[0];");
-  match (r31) {
+  match r31 {
     interp.VInt(i) => {
-      if (i.v != 20) {
+      if i.v != 20 {
         return test.fail("i.v != 20");
       }
     },
@@ -507,9 +507,9 @@ function check_slicing(): test.TestOutcome {
   }
 
   let r32 = run_source("let s = \"hi\"; return s[0:99];");
-  match (r32) {
+  match r32 {
     interp.VStruct(sv32) => {
-      if (sv32.type_name != "None") {
+      if sv32.type_name != "None" {
         return test.fail("sv32.type_name != \"None\"");
       }
     },
@@ -519,9 +519,9 @@ function check_slicing(): test.TestOutcome {
   }
 
   let r32b = run_source("let s = \"héllo\"; return s[0:2];");
-  match (r32b) {
+  match r32b {
     interp.VStruct(sv32b) => {
-      if (sv32b.type_name != "None") {
+      if sv32b.type_name != "None" {
         return test.fail("sv32b.type_name != \"None\"");
       }
     },
@@ -531,7 +531,7 @@ function check_slicing(): test.TestOutcome {
   }
 
   let r32u = run_source("let s = \"hi\"; return slice_unchecked(s, 0, 99).len();");
-  match (r32u) {
+  match r32u {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r32u");
@@ -545,9 +545,9 @@ function check_compound_assignment(): test.TestOutcome {
   let r33: interp.Value = run_source(
     "let i = 1; let s = 0; while (i <= 10) { s += i; i += 1; } return s;",
   );
-  match (r33) {
+  match r33 {
     interp.VInt(i) => {
-      if (i.v != 55) {
+      if i.v != 55 {
         return test.fail("i.v != 55");
       }
     },
@@ -557,9 +557,9 @@ function check_compound_assignment(): test.TestOutcome {
   }
 
   let r34 = run_source("let x = 1; x *= 2; x *= 3; return x;");
-  match (r34) {
+  match r34 {
     interp.VInt(i) => {
-      if (i.v != 6) {
+      if i.v != 6 {
         return test.fail("i.v != 6");
       }
     },
@@ -573,9 +573,9 @@ function check_compound_assignment(): test.TestOutcome {
 
 function check_structs_and_fields(): test.TestOutcome {
   let r35 = run_source("return Point { x: 3, y: 4 }.x;");
-  match (r35) {
+  match r35 {
     interp.VInt(i) => {
-      if (i.v != 3) {
+      if i.v != 3 {
         return test.fail("i.v != 3");
       }
     },
@@ -587,9 +587,9 @@ function check_structs_and_fields(): test.TestOutcome {
   let r36: interp.Value = run_source(
     "let p = Point { x: 7, y: 11 }; return p.x + p.y;",
   );
-  match (r36) {
+  match r36 {
     interp.VInt(i) => {
-      if (i.v != 18) {
+      if i.v != 18 {
         return test.fail("i.v != 18");
       }
     },
@@ -601,9 +601,9 @@ function check_structs_and_fields(): test.TestOutcome {
   let r37: interp.Value = run_source(
     "let b = Box { inner: Point { x: 5, y: 0 } }; return b.inner.x;",
   );
-  match (r37) {
+  match r37 {
     interp.VInt(i) => {
-      if (i.v != 5) {
+      if i.v != 5 {
         return test.fail("i.v != 5");
       }
     },
@@ -613,7 +613,7 @@ function check_structs_and_fields(): test.TestOutcome {
   }
 
   let r38 = run_source("return Point { x: 1, y: 2 }.z;");
-  match (r38) {
+  match r38 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r38");
@@ -626,9 +626,9 @@ function check_structs_and_fields(): test.TestOutcome {
 function check_match_statements(): test.TestOutcome {
   let src39 = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 5 }; match (c) { Circle(x) => { return x.r; }, _ => { return -1; } } return -2; }";
   let r39 = run_module(src39);
-  match (r39) {
+  match r39 {
     interp.VInt(i) => {
-      if (i.v != 5) {
+      if i.v != 5 {
         return test.fail("i.v != 5");
       }
     },
@@ -639,9 +639,9 @@ function check_match_statements(): test.TestOutcome {
 
   let src40 = "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let q = Square { s: 7 }; match (q) { Circle(_) => { return 1; }, Square(sq) => { return sq.s; }, _ => { return -1; } } return -2; }";
   let r40 = run_module(src40);
-  match (r40) {
+  match r40 {
     interp.VInt(i) => {
-      if (i.v != 7) {
+      if i.v != 7 {
         return test.fail("i.v != 7");
       }
     },
@@ -652,9 +652,9 @@ function check_match_statements(): test.TestOutcome {
 
   let src41 = "struct Circle { r: i32 } struct Square { s: i32 } struct Triangle { b: i32 } function main(): i32 { let t = Triangle { b: 3 }; match (t) { Circle(_) => { return 1; }, Square(_) => { return 2; }, _ => { return 99; } } return -1; }";
   let r41 = run_module(src41);
-  match (r41) {
+  match r41 {
     interp.VInt(i) => {
-      if (i.v != 99) {
+      if i.v != 99 {
         return test.fail("i.v != 99");
       }
     },
@@ -665,9 +665,9 @@ function check_match_statements(): test.TestOutcome {
 
   let src42 = "struct Empty { } function main(): i32 { let e = Empty { }; match (e) { Empty => { return 42; }, _ => { return -1; } } return -2; }";
   let r42 = run_module(src42);
-  match (r42) {
+  match r42 {
     interp.VInt(i) => {
-      if (i.v != 42) {
+      if i.v != 42 {
         return test.fail("i.v != 42");
       }
     },
@@ -678,7 +678,7 @@ function check_match_statements(): test.TestOutcome {
 
   let src43 = "struct Circle { r: i32 } struct Square { s: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Square(_) => { return 2; } } return -1; }";
   let r43 = run_module(src43);
-  match (r43) {
+  match r43 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r43");
@@ -687,9 +687,9 @@ function check_match_statements(): test.TestOutcome {
 
   let src44 = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 8 }; let n: i32 = 0; match (c) { Circle(x) => { n = x.r; }, _ => { n = -1; } } return n; }";
   let r44 = run_module(src44);
-  match (r44) {
+  match r44 {
     interp.VInt(i) => {
-      if (i.v != 8) {
+      if i.v != 8 {
         return test.fail("i.v != 8");
       }
     },
@@ -700,9 +700,9 @@ function check_match_statements(): test.TestOutcome {
 
   let src45 = "struct Circle { r: i32 } function main(): i32 { let c = Circle { r: 1 }; match (c) { Circle(x) => { }, _ => { } } let x: i32 = 77; return x; }";
   let r45 = run_module(src45);
-  match (r45) {
+  match r45 {
     interp.VInt(i) => {
-      if (i.v != 77) {
+      if i.v != 77 {
         return test.fail("i.v != 77");
       }
     },
@@ -717,9 +717,9 @@ function check_match_statements(): test.TestOutcome {
 function check_receiver_methods(): test.TestOutcome {
   let src46 = "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function main(): i32 { let k = Circle { r: 5 }; return k.area(); }";
   let r46 = run_module(src46);
-  match (r46) {
+  match r46 {
     interp.VInt(i) => {
-      if (i.v != 25) {
+      if i.v != 25 {
         return test.fail("i.v != 25");
       }
     },
@@ -730,9 +730,9 @@ function check_receiver_methods(): test.TestOutcome {
 
   let src47 = "struct Box { v: i32 } function (b: Box) scale(n: i32): i32 { return b.v * n; } function main(): i32 { let x = Box { v: 4 }; return x.scale(3); }";
   let r47 = run_module(src47);
-  match (r47) {
+  match r47 {
     interp.VInt(i) => {
-      if (i.v != 12) {
+      if i.v != 12 {
         return test.fail("i.v != 12");
       }
     },
@@ -743,9 +743,9 @@ function check_receiver_methods(): test.TestOutcome {
 
   let src48 = "struct Circle { r: i32 } function (c: Circle) area(): i32 { return c.r * c.r; } function area(): i32 { return 100; } function main(): i32 { let k = Circle { r: 5 }; let m: i32 = area(); let n: i32 = k.area(); return m + n; }";
   let r48 = run_module(src48);
-  match (r48) {
+  match r48 {
     interp.VInt(i) => {
-      if (i.v != 125) {
+      if i.v != 125 {
         return test.fail("i.v != 125");
       }
     },
@@ -756,7 +756,7 @@ function check_receiver_methods(): test.TestOutcome {
 
   let src49 = "struct Circle { r: i32 } struct Square { s: i32 } function (c: Circle) area(): i32 { return c.r; } function main(): i32 { let sq = Square { s: 7 }; return sq.area(); }";
   let r49 = run_module(src49);
-  match (r49) {
+  match r49 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r49");
@@ -768,9 +768,9 @@ function check_receiver_methods(): test.TestOutcome {
 
 function check_floats(): test.TestOutcome {
   let r50 = run_source("return 3.14;");
-  match (r50) {
+  match r50 {
     interp.VFloat(f) => {
-      if (f.v < 3.13 || f.v > 3.15) {
+      if f.v < 3.13 || f.v > 3.15 {
         return test.fail("f.v < 3.13 || f.v > 3.15");
       }
     },
@@ -780,9 +780,9 @@ function check_floats(): test.TestOutcome {
   }
 
   let r51 = run_source("return 1.5 + 2.5;");
-  match (r51) {
+  match r51 {
     interp.VFloat(f) => {
-      if (f.v < 3.99 || f.v > 4.01) {
+      if f.v < 3.99 || f.v > 4.01 {
         return test.fail("f.v < 3.99 || f.v > 4.01");
       }
     },
@@ -792,9 +792,9 @@ function check_floats(): test.TestOutcome {
   }
 
   let r52 = run_source("return 2.5 * 4.0;");
-  match (r52) {
+  match r52 {
     interp.VFloat(f) => {
-      if (f.v < 9.99 || f.v > 10.01) {
+      if f.v < 9.99 || f.v > 10.01 {
         return test.fail("f.v < 9.99 || f.v > 10.01");
       }
     },
@@ -804,9 +804,9 @@ function check_floats(): test.TestOutcome {
   }
 
   let r53 = run_source("return 3.14 > 3.0;");
-  match (r53) {
+  match r53 {
     interp.VBool(b) => {
-      if (!b.v) {
+      if !b.v {
         return test.fail("!b.v");
       }
     },
@@ -816,9 +816,9 @@ function check_floats(): test.TestOutcome {
   }
 
   let r54 = run_source("return 1.5 == 1.5;");
-  match (r54) {
+  match r54 {
     interp.VBool(b) => {
-      if (!b.v) {
+      if !b.v {
         return test.fail("!b.v");
       }
     },
@@ -828,7 +828,7 @@ function check_floats(): test.TestOutcome {
   }
 
   let r55 = run_source("return 1 + 2.5;");
-  match (r55) {
+  match r55 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r55");
@@ -836,7 +836,7 @@ function check_floats(): test.TestOutcome {
   }
 
   let r55b = run_source("return 2.5 + 1;");
-  match (r55b) {
+  match r55b {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r55b");
@@ -844,9 +844,9 @@ function check_floats(): test.TestOutcome {
   }
 
   let r55c = run_source("let f: f64 = 1.5; return f + 1 / 2;");
-  match (r55c) {
+  match r55c {
     interp.VFloat(f) => {
-      if (f.v < 1.99 || f.v > 2.01) {
+      if f.v < 1.99 || f.v > 2.01 {
         return test.fail("f.v < 1.99 || f.v > 2.01");
       }
     },
@@ -856,9 +856,9 @@ function check_floats(): test.TestOutcome {
   }
 
   let r56 = run_source("return 10.0 / 4.0;");
-  match (r56) {
+  match r56 {
     interp.VFloat(f) => {
-      if (f.v < 2.49 || f.v > 2.51) {
+      if f.v < 2.49 || f.v > 2.51 {
         return test.fail("f.v < 2.49 || f.v > 2.51");
       }
     },
@@ -868,9 +868,9 @@ function check_floats(): test.TestOutcome {
   }
 
   let r57 = run_source("return 0.0 - 3.5;");
-  match (r57) {
+  match r57 {
     interp.VFloat(f) => {
-      if (f.v > 0.0 - 3.49 || f.v < 0.0 - 3.51) {
+      if f.v > 0.0 - 3.49 || f.v < 0.0 - 3.51 {
         return test.fail("f.v > 0.0 - 3.49 || f.v < 0.0 - 3.51");
       }
     },
@@ -885,9 +885,9 @@ function check_floats(): test.TestOutcome {
 function check_for_in_loops(): test.TestOutcome {
   let src58 = "function main(): i32 { let arr = [1, 2, 3]; let s: i32 = 0; for n in arr { s = s + n; } return s; }";
   let r58 = run_module(src58);
-  match (r58) {
+  match r58 {
     interp.VInt(i) => {
-      if (i.v != 6) {
+      if i.v != 6 {
         return test.fail("i.v != 6");
       }
     },
@@ -898,9 +898,9 @@ function check_for_in_loops(): test.TestOutcome {
 
   let src59 = "function main(): i32 { for n in [10, 20, 30] { return n; } return 0 - 1; }";
   let r59 = run_module(src59);
-  match (r59) {
+  match r59 {
     interp.VInt(i) => {
-      if (i.v != 10) {
+      if i.v != 10 {
         return test.fail("i.v != 10");
       }
     },
@@ -911,7 +911,7 @@ function check_for_in_loops(): test.TestOutcome {
 
   let src60 = "function main(): i32 { for n in 7 { } return 0; }";
   let r60 = run_module(src60);
-  match (r60) {
+  match r60 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r60");
@@ -934,7 +934,7 @@ function check_for_in_subjects(): test.TestOutcome {
     let interp.VInt(got) = r else {
       return test.fail(f"source {i} does not give an integer");
     };
-    if (got.v != wants[i]) {
+    if got.v != wants[i] {
       return test.assert_eq(got.v, wants[i]);
     }
   }
@@ -943,9 +943,9 @@ function check_for_in_subjects(): test.TestOutcome {
 
 function check_tuples(): test.TestOutcome {
   let r61 = run_source("let t = (1, 2, 3); return 0;");
-  match (r61) {
+  match r61 {
     interp.VInt(i) => {
-      if (i.v != 0) {
+      if i.v != 0 {
         return test.fail("i.v != 0");
       }
     },
@@ -955,9 +955,9 @@ function check_tuples(): test.TestOutcome {
   }
 
   let r62 = run_source("let t = (10, 20, 30); return t.0;");
-  match (r62) {
+  match r62 {
     interp.VInt(i) => {
-      if (i.v != 10) {
+      if i.v != 10 {
         return test.fail("i.v != 10");
       }
     },
@@ -967,9 +967,9 @@ function check_tuples(): test.TestOutcome {
   }
 
   let r63 = run_source("let t = (10, 20, 30); return t.1;");
-  match (r63) {
+  match r63 {
     interp.VInt(i) => {
-      if (i.v != 20) {
+      if i.v != 20 {
         return test.fail("i.v != 20");
       }
     },
@@ -979,7 +979,7 @@ function check_tuples(): test.TestOutcome {
   }
 
   let r64 = run_source("let t = (10, 20); return t.5;");
-  match (r64) {
+  match r64 {
     interp.VErr(_) => {},
     _ => {
       return test.fail("unexpected variant of r64");
@@ -987,9 +987,9 @@ function check_tuples(): test.TestOutcome {
   }
 
   let r65 = run_source("let t = (42, \"hi\"); return t.0;");
-  match (r65) {
+  match r65 {
     interp.VInt(i) => {
-      if (i.v != 42) {
+      if i.v != 42 {
         return test.fail("i.v != 42");
       }
     },
@@ -1004,9 +1004,9 @@ function check_tuples(): test.TestOutcome {
 function check_break_and_continue(): test.TestOutcome {
   let src66 = "function main(): i32 { let i: i32 = 0; let s: i32 = 0; while (i < 10) { if (i == 3) { break; } s = s + i; i = i + 1; } return s; }";
   let r66 = run_module(src66);
-  match (r66) {
+  match r66 {
     interp.VInt(i) => {
-      if (i.v != 3) {
+      if i.v != 3 {
         return test.fail("i.v != 3");
       }
     },
@@ -1017,9 +1017,9 @@ function check_break_and_continue(): test.TestOutcome {
 
   let src67 = "function main(): i32 { let i: i32 = 0; let s: i32 = 0; while (i < 5) { if (i % 2 == 1) { i = i + 1; continue; } s = s + i; i = i + 1; } return s; }";
   let r67 = run_module(src67);
-  match (r67) {
+  match r67 {
     interp.VInt(i) => {
-      if (i.v != 6) {
+      if i.v != 6 {
         return test.fail("i.v != 6");
       }
     },
@@ -1030,9 +1030,9 @@ function check_break_and_continue(): test.TestOutcome {
 
   let src68 = "function main(): i32 { let s: i32 = 0; for n in [1, 2, 10, 20] { if (n > 5) { break; } s = s + n; } return s; }";
   let r68 = run_module(src68);
-  match (r68) {
+  match r68 {
     interp.VInt(i) => {
-      if (i.v != 3) {
+      if i.v != 3 {
         return test.fail("i.v != 3");
       }
     },
@@ -1043,9 +1043,9 @@ function check_break_and_continue(): test.TestOutcome {
 
   let src69 = "function main(): i32 { let s: i32 = 0; for n in [1, 2, 3, 4, 5] { if (n == 3) { continue; } s = s + n; } return s; }";
   let r69 = run_module(src69);
-  match (r69) {
+  match r69 {
     interp.VInt(i) => {
-      if (i.v != 12) {
+      if i.v != 12 {
         return test.fail("i.v != 12");
       }
     },
@@ -1060,9 +1060,9 @@ function check_break_and_continue(): test.TestOutcome {
 function check_primitive_receivers(): test.TestOutcome {
   let src70 = "function (s: string) doubled(): string { return s + s; } function main(): i32 { let v: string = \"ab\"; let w: string = v.doubled(); if (w == \"abab\") { return 0; } return 1; }";
   let r70 = run_module(src70);
-  match (r70) {
+  match r70 {
     interp.VInt(i) => {
-      if (i.v != 0) {
+      if i.v != 0 {
         return test.fail("i.v != 0");
       }
     },
@@ -1073,9 +1073,9 @@ function check_primitive_receivers(): test.TestOutcome {
 
   let src71 = "function (n: i32) twice(): i32 { return n * 2; } function main(): i32 { let x: i32 = 21; return x.twice(); }";
   let r71 = run_module(src71);
-  match (r71) {
+  match r71 {
     interp.VInt(i) => {
-      if (i.v != 42) {
+      if i.v != 42 {
         return test.fail("i.v != 42");
       }
     },
@@ -1089,9 +1089,9 @@ function check_primitive_receivers(): test.TestOutcome {
 
 function check_structural_equality(): test.TestOutcome {
   let r72 = run_source("return (1, 2, 3) == (1, 2, 3);");
-  match (r72) {
+  match r72 {
     interp.VBool(b) => {
-      if (!b.v) {
+      if !b.v {
         return test.fail("!b.v");
       }
     },
@@ -1101,9 +1101,9 @@ function check_structural_equality(): test.TestOutcome {
   }
 
   let r73 = run_source("return (1, 2, 3) == (1, 2, 4);");
-  match (r73) {
+  match r73 {
     interp.VBool(b) => {
-      if (b.v) {
+      if b.v {
         return test.fail("b.v");
       }
     },
@@ -1113,9 +1113,9 @@ function check_structural_equality(): test.TestOutcome {
   }
 
   let r74 = run_source("return (1, \"hi\") == (1, \"hi\");");
-  match (r74) {
+  match r74 {
     interp.VBool(b) => {
-      if (!b.v) {
+      if !b.v {
         return test.fail("!b.v");
       }
     },
@@ -1125,9 +1125,9 @@ function check_structural_equality(): test.TestOutcome {
   }
 
   let r75 = run_source("return [1, 2, 3] == [1, 2, 3];");
-  match (r75) {
+  match r75 {
     interp.VBool(b) => {
-      if (!b.v) {
+      if !b.v {
         return test.fail("!b.v");
       }
     },
@@ -1137,9 +1137,9 @@ function check_structural_equality(): test.TestOutcome {
   }
 
   let r76 = run_source("return [1, 2, 3] == [1, 2, 4];");
-  match (r76) {
+  match r76 {
     interp.VBool(b) => {
-      if (b.v) {
+      if b.v {
         return test.fail("b.v");
       }
     },
@@ -1149,9 +1149,9 @@ function check_structural_equality(): test.TestOutcome {
   }
 
   let r77 = run_source("return [1, 2] == [1, 2, 3];");
-  match (r77) {
+  match r77 {
     interp.VBool(b) => {
-      if (b.v) {
+      if b.v {
         return test.fail("b.v");
       }
     },
@@ -1162,9 +1162,9 @@ function check_structural_equality(): test.TestOutcome {
 
   let src78 = "struct Point { x: i32, y: i32 } function main(): i32 { let a = Point { x: 1, y: 2 }; let b = Point { x: 1, y: 2 }; if (a == b) { return 0; } return 1; }";
   let r78 = run_module(src78);
-  match (r78) {
+  match r78 {
     interp.VInt(i) => {
-      if (i.v != 0) {
+      if i.v != 0 {
         return test.fail("i.v != 0");
       }
     },
@@ -1175,9 +1175,9 @@ function check_structural_equality(): test.TestOutcome {
 
   let src79 = "struct Point { x: i32, y: i32 } function main(): i32 { let a = Point { x: 1, y: 2 }; let b = Point { x: 1, y: 3 }; if (a == b) { return 1; } return 0; }";
   let r79 = run_module(src79);
-  match (r79) {
+  match r79 {
     interp.VInt(i) => {
-      if (i.v != 0) {
+      if i.v != 0 {
         return test.fail("i.v != 0");
       }
     },
@@ -1192,9 +1192,9 @@ function check_structural_equality(): test.TestOutcome {
 function check_lambdas_and_closures(): test.TestOutcome {
   let src81 = "function main(): i32 { let f = (x: i32): i32 => { return x + 1; }; return f(41); }";
   let r81 = run_module(src81);
-  match (r81) {
+  match r81 {
     interp.VInt(i) => {
-      if (i.v != 42) {
+      if i.v != 42 {
         return test.fail("i.v != 42");
       }
     },
@@ -1205,9 +1205,9 @@ function check_lambdas_and_closures(): test.TestOutcome {
 
   let src82 = "function main(): i32 { let k: i32 = 10; let f = (x: i32): i32 => { return x + k; }; return f(5); }";
   let r82 = run_module(src82);
-  match (r82) {
+  match r82 {
     interp.VInt(i) => {
-      if (i.v != 15) {
+      if i.v != 15 {
         return test.fail("i.v != 15");
       }
     },
@@ -1218,9 +1218,9 @@ function check_lambdas_and_closures(): test.TestOutcome {
 
   let src83 = "function main(): i32 { return (n: i32): i32 => { return n * 2; }(21); }";
   let r83 = run_module(src83);
-  match (r83) {
+  match r83 {
     interp.VInt(i) => {
-      if (i.v != 42) {
+      if i.v != 42 {
         return test.fail("i.v != 42");
       }
     },
@@ -1235,9 +1235,9 @@ function check_lambdas_and_closures(): test.TestOutcome {
 function check_maps(): test.TestOutcome {
   let src84 = "function main(): i32 { let m = map_new(); m = m.insert(\"a\", 1); m = m.insert(\"b\", 2); let got: i32 = m.get_or(\"a\", 0 - 1); return got; }";
   let r84 = run_module(src84);
-  match (r84) {
+  match r84 {
     interp.VInt(i) => {
-      if (i.v != 1) {
+      if i.v != 1 {
         return test.fail("i.v != 1");
       }
     },
@@ -1248,9 +1248,9 @@ function check_maps(): test.TestOutcome {
 
   let src85 = "function main(): i32 { let m = map_new(); m = m.insert(\"a\", 1); return m.get_or(\"missing\", 99); }";
   let r85 = run_module(src85);
-  match (r85) {
+  match r85 {
     interp.VInt(i) => {
-      if (i.v != 99) {
+      if i.v != 99 {
         return test.fail("i.v != 99");
       }
     },
@@ -1261,9 +1261,9 @@ function check_maps(): test.TestOutcome {
 
   let src86 = "function main(): i32 { let m = map_new(); m = m.insert(\"a\", 1); m = m.insert(\"b\", 2); m = m.insert(\"c\", 3); return m.len(); }";
   let r86 = run_module(src86);
-  match (r86) {
+  match r86 {
     interp.VInt(i) => {
-      if (i.v != 3) {
+      if i.v != 3 {
         return test.fail("i.v != 3");
       }
     },
@@ -1274,9 +1274,9 @@ function check_maps(): test.TestOutcome {
 
   let src87 = "function main(): i32 { let m = map_new(); m = m.insert(\"k\", 1); m = m.insert(\"k\", 99); return m.get_or(\"k\", 0); }";
   let r87 = run_module(src87);
-  match (r87) {
+  match r87 {
     interp.VInt(i) => {
-      if (i.v != 99) {
+      if i.v != 99 {
         return test.fail("i.v != 99");
       }
     },
@@ -1291,9 +1291,9 @@ function check_maps(): test.TestOutcome {
   let pMod88 = parser.parse_module(lexer.tokenize(modSrc88));
   let merged88 = parser.merge_module_prefixed(mainMod88, pMod88, "parser");
   let r88 = interp.eval_module(merged88);
-  match (r88) {
+  match r88 {
     interp.VInt(i) => {
-      if (i.v != 42) {
+      if i.v != 42 {
         return test.fail("i.v != 42");
       }
     },
@@ -1308,9 +1308,9 @@ function check_maps(): test.TestOutcome {
 function check_numeric_widths(): test.TestOutcome {
   let src89 = "function main(): i32 { let x: u32 = 4294967288 as u32; let y = x >> 2; if (y == (1073741822 as u32)) { return 1; } return 0; }";
   let r89 = run_module(src89);
-  match (r89) {
+  match r89 {
     interp.VInt(i) => {
-      if (i.v != 1) {
+      if i.v != 1 {
         return test.fail("i.v != 1");
       }
     },
@@ -1320,9 +1320,9 @@ function check_numeric_widths(): test.TestOutcome {
   }
   let src90 = "function main(): i32 { let x: u32 = 4294967290 as u32; let y: u32 = 5 as u32; if (x / y > (100 as u32) && x > y) { return 1; } return 0; }";
   let r90 = run_module(src90);
-  match (r90) {
+  match r90 {
     interp.VInt(i) => {
-      if (i.v != 1) {
+      if i.v != 1 {
         return test.fail("i.v != 1");
       }
     },
@@ -1333,9 +1333,9 @@ function check_numeric_widths(): test.TestOutcome {
 
   let src91 = "function main(): i32 { let a: f32 = 16777216.0 as f32; let b = a + (1.0 as f32); if ((b as f64) > 16777215.5 && (b as f64) < 16777216.5) { return 1; } return 0; }";
   let r91 = run_module(src91);
-  match (r91) {
+  match r91 {
     interp.VInt(i) => {
-      if (i.v != 1) {
+      if i.v != 1 {
         return test.fail("i.v != 1");
       }
     },

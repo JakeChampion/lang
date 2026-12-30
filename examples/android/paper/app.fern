@@ -38,7 +38,7 @@ function app_main_entry(): usize;
 // --- small JNI helpers
 
 function failed(e: jni.Env): bool {
-  if (!jni.exception_occurred(e).is_null()) {
+  if !jni.exception_occurred(e).is_null() {
     let cleared: usize = jni.exception_clear(e);
     return true;
   }
@@ -46,7 +46,7 @@ function failed(e: jni.Env): bool {
 }
 
 function drop(e: jni.Env, r: jni.Local): () {
-  if (!r.is_null()) {
+  if !r.is_null() {
     let gone: usize = jni.delete_local_ref(e, r);
   }
 }
@@ -55,7 +55,7 @@ function drop(e: jni.Env, r: jni.Local): () {
 
 // The value of `r`, or `d` when the Java code threw.
 function value_or[T](r: Result[T, jni.JavaError], d: T): T {
-  match (r) {
+  match r {
     Ok(v) => {
       return v;
     },
@@ -68,7 +68,7 @@ function value_or[T](r: Result[T, jni.JavaError], d: T): T {
 
 // True when the Java code of a call with no result did not throw.
 function done(r: Result[(), jni.JavaError]): bool {
-  match (r) {
+  match r {
     Ok(_) => {
       return true;
     },
@@ -82,7 +82,7 @@ function done(r: Result[(), jni.JavaError]): bool {
 // Convert a label or notification extra and release its local reference.
 function text_of(e: jni.Env, j: bindings.Classes, result: Result[bindings.CharSequence, jni.JavaError]): string {
   let cs = value_or(result, bindings.CharSequence { ref: 0 as usize });
-  if (cs.is_null()) {
+  if cs.is_null() {
     return "";
   }
   let text = value_or(j.char_sequence.to_string(e, cs), "");
@@ -119,7 +119,7 @@ function launcher_intent(e: jni.Env, j: bindings.Classes): bindings.Intent {
 // The package and the class of the activity of `ri`.
 function activity_of(e: jni.Env, j: bindings.Classes, ri: bindings.ResolveInfo): (string, string) {
   let ai = value_or(j.resolve_info.activity_info(e, ri), bindings.ActivityInfo { ref: 0 as usize });
-  if (ai.is_null()) {
+  if ai.is_null() {
     return ("", "");
   }
   let item = ai.as_package_item_info();
@@ -140,20 +140,20 @@ function query_apps(ctx: usize, labels: bool): paper.Entry[] {
   let intent = launcher_intent(e, j);
   let list = value_or(j.package_manager.query_intent_activities(e, pm, intent, 0), bindings.List { ref: 0 as usize });
   let n = 0;
-  if (!list.is_null()) {
+  if !list.is_null() {
     n = value_or(j.list.size(e, list), 0);
   }
   for i in 0..n {
     let ri = bindings.ResolveInfo { ref: value_or(j.list.get(e, list, i), jni.Object { ref: 0 as usize }).ref };
     let (pkg, cls) = activity_of(e, j, ri);
     let label = pkg;
-    if (labels) {
+    if labels {
       let t = text_of(e, j, j.resolve_info.load_label(e, ri, pm)).trim();
-      if (t.len() > 0) {
+      if t.len() > 0 {
         label = t;
       }
     }
-    if (pkg.len() > 0 && cls.len() > 0) {
+    if pkg.len() > 0 && cls.len() > 0 {
       out = out.append(paper.entry(pkg, cls, label, ""));
     }
     drop(e, ri.local());
@@ -178,11 +178,11 @@ function app_keys(ctx: usize): string[] {
 // Starts the activity of `intent` in a new task, and deletes the
 // references to `intent` and `options`.
 function start_intent(ctx: usize, e: jni.Env, j: bindings.Classes, intent: bindings.Intent, options: bindings.Bundle): bool {
-  if (intent.is_null()) {
+  if intent.is_null() {
     return false;
   }
   drop(e, value_or(j.intent.add_flags(e, intent, bindings.INTENT_FLAG_ACTIVITY_NEW_TASK), no_intent()).local());
-  let ok = match (j.context.start_activity(e, context(ctx), intent, options)) {
+  let ok = match j.context.start_activity(e, context(ctx), intent, options) {
     Ok(_) => true,
     Err(err) => false,
   };
@@ -199,17 +199,17 @@ function clock_intent(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.Int
   let pm = package_manager(ctx, e, j);
   let ri = value_or(j.package_manager.resolve_activity(e, pm, alarms, bindings.PACKAGE_MANAGER_MATCH_DEFAULT_ONLY), bindings.ResolveInfo { ref: 0 as usize });
   let pkg = "";
-  if (!ri.is_null()) {
+  if !ri.is_null() {
     let (found, cls) = activity_of(e, j, ri);
     pkg = found;
     drop(e, ri.local());
   }
   let launch = no_intent();
-  if (pkg.len() > 0 && pkg != "android") {
+  if pkg.len() > 0 && pkg != "android" {
     launch = value_or(j.package_manager.get_launch_intent_for_package(e, pm, pkg), no_intent());
   }
   drop(e, pm.local());
-  if (launch.is_null()) {
+  if launch.is_null() {
     log.info("paper: open clock by its alarms");
     return alarms;
   }
@@ -227,7 +227,7 @@ function uri_intent(e: jni.Env, j: bindings.Classes, action: string, uri: string
 
 // The options of an app that grows from the rectangle of its label.
 function reveal(ctx: usize, e: jni.Env, j: bindings.Classes, x: i32, y: i32, w: i32, h: i32): bindings.Bundle {
-  if (w <= 0 || h <= 0) {
+  if w <= 0 || h <= 0 {
     return no_bundle();
   }
   let act = bindings.Activity { ref: android.activity_object(ctx) };
@@ -250,7 +250,7 @@ function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): bool {
   let intent = launcher_intent(e, j);
   let cn = value_or(j.component_name.unflatten_from_string(e, key), bindings.ComponentName { ref: 0 as usize });
   let started = false;
-  if (cn.is_null()) {
+  if cn.is_null() {
     drop(e, intent.local());
   } else {
     drop(e, value_or(j.intent.set_component(e, intent, cn), no_intent()).local());
@@ -265,42 +265,42 @@ function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): bool {
 // The intent that opens `what`, or the null intent for a name that this
 // function does not know.
 function intent_for(ctx: usize, e: jni.Env, j: bindings.Classes, what: string, arg: string): bindings.Intent {
-  if (what == "clock") {
+  if what == "clock" {
     return clock_intent(ctx, e, j);
   }
-  if (what == "calendar") {
+  if what == "calendar" {
     return uri_intent(e, j, bindings.INTENT_ACTION_VIEW, "content://com.android.calendar/time/" + clock.unix_millis().to_string());
   }
-  if (what == "search") {
+  if what == "search" {
     let intent = value_or(j.intent.new_string(e, bindings.INTENT_ACTION_WEB_SEARCH), no_intent());
     drop(e, value_or(j.intent.put_extra(e, intent, "query", arg), no_intent()).local());
     return intent;
   }
-  if (what == "info") {
+  if what == "info" {
     return uri_intent(e, j, "android.settings.APPLICATION_DETAILS_SETTINGS", "package:" + arg);
   }
-  if (what == "uninstall") {
+  if what == "uninstall" {
     return uri_intent(e, j, bindings.INTENT_ACTION_DELETE, "package:" + arg);
   }
-  if (what == "music") {
+  if what == "music" {
     return value_or(j.intent.make_main_selector_activity(e, bindings.INTENT_ACTION_MAIN, bindings.INTENT_CATEGORY_APP_MUSIC), no_intent());
   }
-  if (what == "home-settings") {
+  if what == "home-settings" {
     return value_or(j.intent.new_string(e, "android.settings.HOME_SETTINGS"), no_intent());
   }
-  if (what == "wallpaper") {
+  if what == "wallpaper" {
     return value_or(j.intent.new_string(e, bindings.INTENT_ACTION_SET_WALLPAPER), no_intent());
   }
-  if (what == "access-settings") {
+  if what == "access-settings" {
     return value_or(j.intent.new_string(e, "android.settings.ACCESSIBILITY_SETTINGS"), no_intent());
   }
-  if (what == "stop-info") {
+  if what == "stop-info" {
     // One page of the settings at a time, with no animation to wait for.
     let intent = uri_intent(e, j, "android.settings.APPLICATION_DETAILS_SETTINGS", "package:" + arg);
     drop(e, value_or(j.intent.add_flags(e, intent, bindings.INTENT_FLAG_ACTIVITY_CLEAR_TASK | bindings.INTENT_FLAG_ACTIVITY_NO_ANIMATION), no_intent()).local());
     return intent;
   }
-  if (what == "listener-settings") {
+  if what == "listener-settings" {
     return value_or(j.intent.new_string(e, "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), no_intent());
   }
   return no_intent();
@@ -325,7 +325,7 @@ function expand_notifications(ctx: usize): () {
   };
   defer c.release(e);
   let sbm = value_or(c.get_system_service(e, context(ctx), "statusbar"), jni.Object { ref: 0 as usize });
-  if (sbm.ref != 0 as usize) {
+  if sbm.ref != 0 as usize {
     let ok = jni.call_void(e, sbm.ref, "expandNotificationsPanel", "()V", []);
     drop(e, sbm.local());
   }
@@ -339,13 +339,13 @@ function set_bars(ctx: usize): () {
   let e = android.env(ctx);
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Bars");
-  if (failed(e) || class.is_null()) {
+  if failed(e) || class.is_null() {
     return;
   }
   let a = jni.jvalues([]);
   let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
   jni.free_buffer(a);
-  if (!failed(e) && !task.is_null()) {
+  if !failed(e) && !task.is_null() {
     if let Ok(j) = bindings.classes(e) {
       let posted = done(j.activity.run_on_ui_thread(e, bindings.Activity { ref: act }, jni.Object { ref: task.ref }));
       j.release(e);
@@ -358,7 +358,7 @@ function set_bars(ctx: usize): () {
 @jni("dev.fern.paper.Bars implements java.lang.Runnable", "void run()")
 pub function bars_run(env: jni.Env, thiz: usize): () {
   let activity = android.live_activity(env);
-  if (activity == 0 as usize) {
+  if activity == 0 as usize {
     return;
   }
   let obj = 0 as usize;
@@ -370,7 +370,7 @@ pub function bars_run(env: jni.Env, thiz: usize): () {
   };
   let window = value_or(j.activity.get_window(env, bindings.Activity { ref: obj }), bindings.Window { ref: 0 as usize });
   let decor = value_or(j.window.get_decor_view(env, window), bindings.View { ref: 0 as usize });
-  if (!decor.is_null()) {
+  if !decor.is_null() {
     let ok = done(j.view.set_system_ui_visibility(env, decor, 0));
   }
   drop(env, decor.local());
@@ -395,7 +395,7 @@ const LOCATION: string = "android.permission.ACCESS_COARSE_LOCATION";
 // The newest location that a location provider knows, as latitude and
 // longitude.
 function last_location(ctx: usize): Option[(f64, f64)] {
-  if (!android.has_permission(ctx, LOCATION)) {
+  if !android.has_permission(ctx, LOCATION) {
     return None;
   }
   let e = android.env(ctx);
@@ -404,7 +404,7 @@ function last_location(ctx: usize): Option[(f64, f64)] {
   };
   let lm = bindings.LocationManager { ref: value_or(j.context.get_system_service(e, context(ctx), "location"), jni.Object { ref: 0 as usize }).ref };
   let best: Option[(f64, f64)] = None;
-  if (!lm.is_null()) {
+  if !lm.is_null() {
     best = newest_location(e, j, lm);
     drop(e, lm.local());
   }
@@ -417,15 +417,15 @@ function newest_location(e: jni.Env, j: bindings.Classes, lm: bindings.LocationM
   let best: Option[(f64, f64)] = None;
   let best_at = 0i64;
   let providers = value_or(j.location_manager.get_providers(e, lm, true), bindings.List { ref: 0 as usize });
-  if (providers.is_null()) {
+  if providers.is_null() {
     return best;
   }
   for i in 0..value_or(j.list.size(e, providers), 0) {
     let p = value_or(j.list.get(e, providers, i), jni.Object { ref: 0 as usize });
     let loc = value_or(j.location_manager.get_last_known_location(e, lm, jni.string_of(e, p.ref)), bindings.Location { ref: 0 as usize });
-    if (!loc.is_null()) {
+    if !loc.is_null() {
       let at = value_or(j.location.get_time(e, loc), 0i64);
-      if (at > best_at) {
+      if at > best_at {
         best_at = at;
         best = Some((value_or(j.location.get_latitude(e, loc), 0.0), value_or(j.location.get_longitude(e, loc), 0.0)));
       }
@@ -440,9 +440,9 @@ function newest_location(e: jni.Env, j: bindings.Classes, lm: bindings.LocationM
 // Sends the weather request. It runs in a worker, so it can wait for the
 // network.
 function get(url: string): string {
-  match (fetch.send(fetch.request("GET", url))) {
+  match fetch.send(fetch.request("GET", url)) {
     Ok(resp) => {
-      if (resp.status == 200) {
+      if resp.status == 200 {
         return utf8.from_bytes_lossy(resp.body.bytes());
       }
       return "";
@@ -477,7 +477,7 @@ function country(ctx: usize): string {
   };
   let locale = value_or(j.locale.get_default(e), bindings.Locale { ref: 0 as usize });
   let out = "";
-  if (!locale.is_null()) {
+  if !locale.is_null() {
     out = value_or(j.locale.get_country(e, locale), "");
     drop(e, locale.local());
   }
@@ -503,7 +503,7 @@ function listener_on(ctx: usize): bool {
 // The secure setting `name` of the system, or "".
 function secure(ctx: usize, e: jni.Env, j: bindings.Classes, name: string): string {
   let cr = value_or(j.context.get_content_resolver(e, context(ctx)), bindings.ContentResolver { ref: 0 as usize });
-  let text = match (j.settings_secure.get_string(e, cr, name)) {
+  let text = match j.settings_secure.get_string(e, cr, name) {
     Ok(v) => v,
     Err(_) => "",
   };
@@ -520,15 +520,15 @@ function default_allowed(ctx: usize): string[] {
     return out;
   };
   let tm = bindings.TelecomManager { ref: value_or(j.context.get_system_service(e, context(ctx), "telecom"), jni.Object { ref: 0 as usize }).ref };
-  if (!tm.is_null()) {
+  if !tm.is_null() {
     let dialer = value_or(j.telecom_manager.get_default_dialer_package(e, tm), "");
-    if (dialer.len() > 0) {
+    if dialer.len() > 0 {
       out = out.append(dialer);
     }
     drop(e, tm.local());
   }
   let sms = value_or(j.telephony_sms.get_default_sms_package(e, context(ctx)), "");
-  if (sms.len() > 0 && !paper.has(out, sms)) {
+  if sms.len() > 0 && !paper.has(out, sms) {
     out = out.append(sms);
   }
   j.release(e);
@@ -541,11 +541,11 @@ function default_allowed(ctx: usize): string[] {
 function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
   let field = jni.get_static_field_id(e, class, "fern", "J");
   let map = jni.get_static_long_field(e, class, field);
-  if (map != 0 as usize) {
+  if map != 0 as usize {
     return map;
   }
   let fresh = value_or(j.hash_map.new(e), bindings.HashMap { ref: 0 as usize });
-  if (fresh.is_null()) {
+  if fresh.is_null() {
     return 0 as usize;
   }
   let global = jni.new_global_ref(e, fresh.ref);
@@ -566,7 +566,7 @@ function files_dir(e: jni.Env, context: usize): string {
 function files_dir_of(e: jni.Env, j: bindings.Classes, context: usize): string {
   let dir = value_or(j.context.get_files_dir(e, bindings.Context { ref: context }), bindings.File { ref: 0 as usize });
   let out = "";
-  if (!dir.is_null()) {
+  if !dir.is_null() {
     out = value_or(j.file.get_absolute_path(e, dir), "");
     drop(e, dir.local());
   }
@@ -597,9 +597,9 @@ function app_label_of(e: jni.Env, j: bindings.Classes, context: usize, pkg: stri
   let out = pkg;
   let pm = value_or(j.context.get_package_manager(e, bindings.Context { ref: context }), bindings.PackageManager { ref: 0 as usize });
   let info = value_or(j.package_manager.get_application_info(e, pm, pkg, 0), bindings.ApplicationInfo { ref: 0 as usize });
-  if (!info.is_null()) {
+  if !info.is_null() {
     let t = text_of(e, j, j.package_manager.get_application_label(e, pm, info));
-    if (t.len() > 0) {
+    if t.len() > 0 {
       out = t;
     }
     drop(e, info.local());
@@ -609,7 +609,7 @@ function app_label_of(e: jni.Env, j: bindings.Classes, context: usize, pkg: stri
 }
 
 function extra_text(e: jni.Env, j: bindings.Classes, extras: bindings.Bundle, name: string): string {
-  if (extras.is_null()) {
+  if extras.is_null() {
     return "";
   }
   return text_of(e, j, j.bundle.get_char_sequence(e, extras, name));
@@ -626,13 +626,13 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
   let settings = paper.parse_settings(read_text(dir + "/" + control.SETTINGS_FILE));
   let pkg = value_or(j.status_bar_notification.get_package_name(e, sbn), "");
   let n = value_or(j.status_bar_notification.get_notification(e, sbn), bindings.Notification { ref: 0 as usize });
-  if (n.is_null()) {
+  if n.is_null() {
     return;
   }
   // The device removes this summary when its last notification goes. A
   // cancel of the summary also cancels each notification of the group,
   // and one of them can be from before the filter was on.
-  if ((value_or(j.notification.flags(e, n), 0) & FLAG_AUTOGROUP_SUMMARY) != 0) {
+  if (value_or(j.notification.flags(e, n), 0) & FLAG_AUTOGROUP_SUMMARY) != 0 {
     log.info("paper: left the summary of the device for " + pkg);
     drop(e, n.local());
     return;
@@ -640,12 +640,12 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
   let category = value_or(j.notification.category(e, n), "");
   let clearable = value_or(j.status_bar_notification.is_clearable(e, sbn), false);
   let ongoing = value_or(j.status_bar_notification.is_ongoing(e, sbn), false);
-  if (!paper.holds(settings, paper.OWN_PACKAGE, pkg, category, clearable, ongoing)) {
+  if !paper.holds(settings, paper.OWN_PACKAGE, pkg, category, clearable, ongoing) {
     drop(e, n.local());
     return;
   }
   let key = value_or(j.status_bar_notification.get_key(e, sbn), "");
-  if ((value_or(j.notification.flags(e, n), 0) & bindings.NOTIFICATION_FLAG_GROUP_SUMMARY) == 0) {
+  if (value_or(j.notification.flags(e, n), 0) & bindings.NOTIFICATION_FLAG_GROUP_SUMMARY) == 0 {
     keep(e, j, service, sbn, n, paper.Held { pkg: pkg, app: "", title: "", text: "", posted: 0i64, key: key }, dir);
   }
   let cancelled = done(j.notification_listener_service.cancel_notification(e, bindings.NotificationListenerService { ref: service }, key));
@@ -658,7 +658,7 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
 function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.StatusBarNotification, n: bindings.Notification, h: paper.Held, dir: string): () {
   let extras = value_or(j.notification.extras(e, n), no_bundle());
   let text = extra_text(e, j, extras, "android.bigText");
-  if (text.len() == 0) {
+  if text.len() == 0 {
     text = extra_text(e, j, extras, "android.text");
   }
   let held = paper.Held { pkg: h.pkg, app: app_label_of(e, j, service, h.pkg), title: extra_text(e, j, extras, "android.title"), text: text, posted: value_or(j.status_bar_notification.get_post_time(e, sbn), 0i64), key: h.key };
@@ -668,7 +668,7 @@ function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
   let pi = value_or(j.notification.content_intent(e, n), bindings.PendingIntent { ref: 0 as usize });
   let class = jni.get_object_class(e, service);
   let map = intents(e, j, class.borrow());
-  if (!pi.is_null() && map != 0 as usize) {
+  if !pi.is_null() && map != 0 as usize {
     let k = jni.new_string(e, h.key);
     drop(e, value_or(j.hash_map.put(e, bindings.HashMap { ref: map }, jni.Object { ref: k.ref }, pi.object()), jni.Object { ref: 0 as usize }).local());
     drop(e, k);
@@ -692,7 +692,7 @@ pub function filter_connected(env: jni.Env, thiz: usize): () {
     return;
   };
   let all = value_or(j.notification_listener_service.get_active_notifications(env, bindings.NotificationListenerService { ref: thiz }), jni.Object { ref: 0 as usize });
-  if (!all.is_null()) {
+  if !all.is_null() {
     for i in 0..jni.get_array_length(env, all.ref) {
       let sbn = jni.get_object_array_element(env, all.ref, i);
       hold(env, j, thiz, bindings.StatusBarNotification { ref: sbn.ref });
@@ -716,7 +716,7 @@ function open_held(ctx: usize, pkg: string, key: string): () {
   let Ok(j) = bindings.classes(e) else {
     return;
   };
-  if (send_held(ctx, e, j, key)) {
+  if send_held(ctx, e, j, key) {
     log.info("paper: sent held intent " + pkg);
   } else {
     let pm = package_manager(ctx, e, j);
@@ -732,18 +732,18 @@ function open_held(ctx: usize, pkg: string, key: string): () {
 function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bool {
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Filter");
-  if (failed(e) || class.is_null()) {
+  if failed(e) || class.is_null() {
     return false;
   }
   let map = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
   jni.delete_local_class(e, class);
-  if (map == 0 as usize) {
+  if map == 0 as usize {
     return false;
   }
   let k = jni.new_string(e, key);
   let pi = value_or(j.hash_map.remove(e, bindings.HashMap { ref: map }, jni.Object { ref: k.ref }), jni.Object { ref: 0 as usize });
   drop(e, k);
-  if (pi.is_null()) {
+  if pi.is_null() {
     return false;
   }
   let opts = value_or(j.activity_options.make_basic(e), bindings.ActivityOptions { ref: 0 as usize });
@@ -793,7 +793,7 @@ function set_stopper(env: jni.Env, thiz: usize, service: usize): () {
   let field = jni.get_static_field_id(env, class.borrow(), "fern", "J");
   let old = jni.get_static_long_field(env, class.borrow(), field);
   let set = jni.set_static_long_field(env, class.borrow(), field, service);
-  if (old != 0 as usize) {
+  if old != 0 as usize {
     let gone = jni.delete_global_ref(env, jni.Global { ref: old });
   }
   jni.delete_local_class(env, class);
@@ -802,7 +802,7 @@ function set_stopper(env: jni.Env, thiz: usize, service: usize): () {
 // The connected service, or 0 when the user has not turned it on.
 function stopper(ctx: usize, e: jni.Env): usize {
   let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.paper.Stopper");
-  if (failed(e) || class.is_null()) {
+  if failed(e) || class.is_null() {
     return 0 as usize;
   }
   let service = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
@@ -816,7 +816,7 @@ function settings_package(ctx: usize, e: jni.Env, j: bindings.Classes): string {
   let pm = package_manager(ctx, e, j);
   let ri = value_or(j.package_manager.resolve_activity(e, pm, intent, bindings.PACKAGE_MANAGER_MATCH_DEFAULT_ONLY), bindings.ResolveInfo { ref: 0 as usize });
   let pkg = "";
-  if (!ri.is_null()) {
+  if !ri.is_null() {
     let (found, cls) = activity_of(e, j, ri);
     pkg = found;
     drop(e, ri.local());
@@ -840,12 +840,12 @@ function stoppable(ctx: usize, pkgs: string[]): string[] {
   let keyboard = secure(ctx, e, j, "default_input_method");
   let pm = package_manager(ctx, e, j);
   for pkg in pkgs {
-    if (paper.has(kept, pkg) || keyboard.starts_with(pkg + "/")) {
+    if paper.has(kept, pkg) || keyboard.starts_with(pkg + "/") {
       continue;
     }
     let info = value_or(j.package_manager.get_application_info(e, pm, pkg, 0), bindings.ApplicationInfo { ref: 0 as usize });
-    if (!info.is_null()) {
-      if ((value_or(j.application_info.flags(e, info), 0) & bindings.APPLICATION_INFO_FLAG_STOPPED) == 0) {
+    if !info.is_null() {
+      if (value_or(j.application_info.flags(e, info), 0) & bindings.APPLICATION_INFO_FLAG_STOPPED) == 0 {
         out = out.append(pkg);
       }
       drop(e, info.local());
@@ -863,9 +863,9 @@ function force_label(ctx: usize, e: jni.Env, j: bindings.Classes, host: string):
   let pm = package_manager(ctx, e, j);
   if let Ok(res) = j.package_manager.get_resources_for_application(e, pm, host) {
     let id = value_or(j.resources.get_identifier(e, res, "force_stop", "string", host), 0);
-    if (id != 0) {
+    if id != 0 {
       let text = value_or(j.resources.get_string(e, res, id), "");
-      if (text.len() > 0) {
+      if text.len() > 0 {
         out = text;
       }
     }
@@ -882,20 +882,20 @@ function no_node(): bindings.AccessibilityNodeInfo {
 // Presses `n`, or the first of its three nearest ancestors that takes a
 // click. control.PRESS_OFF when the node is disabled.
 function press_node(e: jni.Env, j: bindings.Classes, n: bindings.AccessibilityNodeInfo, up: i32): i32 {
-  if (!value_or(j.accessibility_node_info.is_enabled(e, n), false)) {
+  if !value_or(j.accessibility_node_info.is_enabled(e, n), false) {
     return control.PRESS_OFF;
   }
-  if (value_or(j.accessibility_node_info.is_clickable(e, n), false)) {
-    if (value_or(j.accessibility_node_info.perform_action(e, n, bindings.ACCESSIBILITY_NODE_INFO_ACTION_CLICK), false)) {
+  if value_or(j.accessibility_node_info.is_clickable(e, n), false) {
+    if value_or(j.accessibility_node_info.perform_action(e, n, bindings.ACCESSIBILITY_NODE_INFO_ACTION_CLICK), false) {
       return control.PRESS_DONE;
     }
     return control.PRESS_NONE;
   }
-  if (up == 0) {
+  if up == 0 {
     return control.PRESS_NONE;
   }
   let parent = value_or(j.accessibility_node_info.get_parent(e, n), no_node());
-  if (parent.is_null()) {
+  if parent.is_null() {
     return control.PRESS_NONE;
   }
   let out = press_node(e, j, parent, up - 1);
@@ -906,16 +906,16 @@ function press_node(e: jni.Env, j: bindings.Classes, n: bindings.AccessibilityNo
 // Presses the first node of `list` whose text is `exact`, or the first
 // node when `exact` is empty, and deletes the references.
 function press_first(e: jni.Env, j: bindings.Classes, list: bindings.List, exact: string): i32 {
-  if (list.is_null()) {
+  if list.is_null() {
     return control.PRESS_NONE;
   }
   let out = control.PRESS_NONE;
   for i in 0..value_or(j.list.size(e, list), 0) {
     let n = bindings.AccessibilityNodeInfo { ref: value_or(j.list.get(e, list, i), jni.Object { ref: 0 as usize }).ref };
-    if (n.is_null()) {
+    if n.is_null() {
       continue;
     }
-    if (out == control.PRESS_NONE && (exact.len() == 0 || paper.fold(text_of(e, j, j.accessibility_node_info.get_text(e, n)).trim()) == paper.fold(exact))) {
+    if out == control.PRESS_NONE && (exact.len() == 0 || paper.fold(text_of(e, j, j.accessibility_node_info.get_text(e, n)).trim()) == paper.fold(exact)) {
       out = press_node(e, j, n, 3);
     }
     drop(e, n.local());
@@ -934,18 +934,18 @@ function no_list(): bindings.List {
 // nothing in a window of an app other than `host`.
 function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string, name: string, label: string): i32 {
   let root = value_or(j.accessibility_service.get_root_in_active_window(e, bindings.AccessibilityService { ref: service }), no_node());
-  if (root.is_null()) {
+  if root.is_null() {
     return control.PRESS_NONE;
   }
   let out = control.PRESS_NONE;
-  if (text_of(e, j, j.accessibility_node_info.get_package_name(e, root)) == host) {
-    if (name.len() == 0) {
+  if text_of(e, j, j.accessibility_node_info.get_package_name(e, root)) == host {
+    if name.len() == 0 {
       out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_view_id(e, root, "android:id/button1"), no_list()), "");
     } else {
       let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, name), no_list());
       let shown = !named.is_null() && value_or(j.list.size(e, named), 0) > 0;
       drop(e, named.local());
-      if (shown) {
+      if shown {
         out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, label), no_list()), label);
       }
     }
@@ -969,7 +969,7 @@ function stop_ask(ctx: usize, pkg: string, what: string, seq: i32): () {
   let host = settings_package(ctx, e, j);
   let name = "";
   let label = "";
-  if (what != "ok") {
+  if what != "ok" {
     name = app_label_of(e, j, context(ctx).ref, pkg);
     label = force_label(ctx, e, j, host);
   }
@@ -979,14 +979,14 @@ function stop_ask(ctx: usize, pkg: string, what: string, seq: i32): () {
   }
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Press");
-  if (!failed(e) && !class.is_null()) {
+  if !failed(e) && !class.is_null() {
     let text = jni.new_string(e, [count, what, pkg, host, name, label].join("\n"));
     let set = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), jni.new_global_ref(e, text.ref).ref);
     drop(e, text);
     let a = jni.jvalues([]);
     let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
     jni.free_buffer(a);
-    if (!failed(e) && !task.is_null()) {
+    if !failed(e) && !task.is_null() {
       let posted = done(j.activity.run_on_ui_thread(e, bindings.Activity { ref: act }, jni.Object { ref: task.ref }));
       drop(e, task);
     }
@@ -1007,20 +1007,20 @@ pub function press_run(env: jni.Env, thiz: usize): () {
   let held = jni.get_static_long_field(env, own_class.borrow(), field);
   let set = jni.set_static_long_field(env, own_class.borrow(), field, 0 as usize);
   jni.delete_local_class(env, own_class);
-  if (held == 0 as usize) {
+  if held == 0 as usize {
     return;
   }
   let parts = jni.string_of(env, held).split("\n");
   let gone = jni.delete_global_ref(env, jni.Global { ref: held });
-  if (parts.len() != 6) {
+  if parts.len() != 6 {
     return;
   }
   let out = control.PRESS_NONE;
   let class = jni.load_class(env, thiz, "dev.fern.paper.Stopper");
-  if (!failed(env) && !class.is_null()) {
+  if !failed(env) && !class.is_null() {
     let service = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
     jni.delete_local_class(env, class);
-    if (service != 0 as usize) {
+    if service != 0 as usize {
       if let Ok(j) = bindings.classes(env) {
         out = press_in(env, j, service, parts[3].to_owned(), parts[4].to_owned(), parts[5].to_owned());
         j.release(env);
@@ -1037,7 +1037,7 @@ function stop_home(ctx: usize): () {
   log.info("paper: stop home");
   let e = android.env(ctx);
   let service = stopper(ctx, e);
-  if (service == 0 as usize) {
+  if service == 0 as usize {
     return;
   }
   if let Ok(j) = bindings.classes(e) {
@@ -1132,12 +1132,12 @@ const UPRIGHT: i32 = 1;
 
 function rotate(ctx: usize, on: bool): () {
   log.info("paper: rotate " + on.to_string());
-  android.orientation(ctx, if (on) { android.ORIENTATION_ANY } else { UPRIGHT });
+  android.orientation(ctx, if on { android.ORIENTATION_ANY } else { UPRIGHT });
 }
 
 function attach_gpu(p: painter.Painter, window: usize): painter.Painter {
   let q = painter.attach(p, window);
-  if (!painter.attached(q)) {
+  if !painter.attached(q) {
     log.error("paper: the window has no OpenGL ES 2 canvas");
   }
   return q;
@@ -1146,7 +1146,7 @@ function attach_gpu(p: painter.Painter, window: usize): painter.Painter {
 // The middle of the clock among `ns`, for the emulator check to tap, or "".
 function clock_place(ns: scene.Node[]): string {
   for n in ns {
-    if (n.tap.name == "clock") {
+    if n.tap.name == "clock" {
       return ", clock at " + (n.x + n.w / 2).to_string() + " " + (n.y + n.h / 2).to_string();
     }
   }
@@ -1162,15 +1162,15 @@ function step(own s: control.App, e: android.Event): control.App {
   let clock = clock_place(s.nodes);
   let t = control.step(s, e);
   let placed = clock_place(t.nodes);
-  if (!drawn && t.nodes.len() > 0) {
+  if !drawn && t.nodes.len() > 0 {
     log.info("paper: drawn " + t.w.to_string() + "x" + t.h.to_string() + placed);
-  } else if (clock.len() > 0 && placed.len() > 0 && placed != clock) {
+  } else if clock.len() > 0 && placed.len() > 0 && placed != clock {
     log.info("paper: moved" + placed);
   }
-  if (t.layer != layer) {
+  if t.layer != layer {
     log.info("paper: layer " + t.layer.to_string());
   }
-  if (t.installed.len() != apps) {
+  if t.installed.len() != apps {
     let listed = paper.find_package(t.installed, paper.OWN_PACKAGE).is_some();
     log.info("paper: apps " + t.installed.len().to_string() + ", Paper listed " + listed.to_string());
   }

@@ -19,9 +19,9 @@ function c_seek(fd: i32, offset: i64, mode: i32): i64;
 
 pub function open_file(path: string, write: bool): Result[i32, frame.VideoError] {
   let name = jni.cstr(path);
-  let fd = c_open(name, if (write) { 578 } else { 0 }, 384);
+  let fd = c_open(name, if write { 578 } else { 0 }, 384);
   jni.free_buffer(name);
-  if (fd < 0) {
+  if fd < 0 {
     return Err(frame.Platform);
   }
   return Ok(fd);
@@ -50,10 +50,10 @@ function close_format(format: video.CodecFormat): () {
 struct Progress { track: i32, packets: i32, ended: bool }
 
 function drain(encoder: video.Encoder, writer: muxer.Muxer, progress: Progress): Result[Progress, frame.VideoError] {
-  match (encoder.output(1000i64)?) {
+  match encoder.output(1000i64)? {
     video.EncodingFormat(format) => {
       defer close_format(format);
-      if (progress.track >= 0) {
+      if progress.track >= 0 {
         return Err(frame.State);
       }
       let track = writer.add_track(format)?;
@@ -76,8 +76,8 @@ function release(encoder: video.Encoder, buffer: video.OutputBuffer): () {
 function write_packet(encoder: video.Encoder, writer: muxer.Muxer, progress: Progress, buffer: video.OutputBuffer): Result[Progress, frame.VideoError] {
   defer release(encoder, buffer);
   let packets = progress.packets;
-  if (buffer.size > 0 && (buffer.flags & video.FLAG_CODEC_CONFIG) == 0u32) {
-    if (progress.track < 0) {
+  if buffer.size > 0 && (buffer.flags & video.FLAG_CODEC_CONFIG) == 0u32 {
+    if progress.track < 0 {
       return Err(frame.State);
     }
     writer.write_view(progress.track, encoder.output_view(buffer)?, buffer.presentation_time_us, buffer.flags)?;
@@ -88,11 +88,11 @@ function write_packet(encoder: video.Encoder, writer: muxer.Muxer, progress: Pro
 
 pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): Result[(), frame.VideoError] {
   let config = video.default_encoder_config(video.H264, frame.Format { width: 128, height: 128 }, 200000, 30);
-  if (surface) {
+  if surface {
     config = video.EncoderConfig { ...config, color_format: video.COLOR_SURFACE };
   }
   let infos = capabilities.discover(env, api, video.encoder_request(config), capabilities.default_limits())?;
-  let selected = match (if (surface) { video.select_surface_encoder(config, infos, capabilities.PreferHardware, frame.default_limits()) } else { video.select_encoder(config, infos, capabilities.PreferHardware, frame.default_limits()) }) {
+  let selected = match if surface { video.select_surface_encoder(config, infos, capabilities.PreferHardware, frame.default_limits()) } else { video.select_encoder(config, infos, capabilities.PreferHardware, frame.default_limits()) } {
     Ok(value) => value, Err(e) => { return Err(e.error); },
   };
   let encoder = selected.encoder;
@@ -103,28 +103,28 @@ pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): R
   let writer = muxer.create(fd, muxer.MP4, frame.default_limits().max_packet_bytes)?;
   defer close_muxer(writer);
   let ctx: Option[egl.Context] = None;
-  if (surface) {
+  if surface {
     ctx = Some(egl.open(encoder.input_surface)?);
   }
   defer close_gl(ctx);
   let started = clock.monotonic_nanos();
   let pixels: u8[] = [];
-  if (!surface) {
+  if !surface {
     for i in 0..24576 {
-      pixels = pixels.append(if (i < 16384) { 126u8 } else { 128u8 });
+      pixels = pixels.append(if i < 16384 { 126u8 } else { 128u8 });
     }
   }
   let submitted = 0;
   let input_ended = false;
   let parameters_set = false;
   let progress = Progress { track: -1, packets: 0, ended: false };
-  while (!progress.ended) {
-    if (clock.monotonic_nanos() - started > 20000000000i64) {
+  while !progress.ended {
+    if clock.monotonic_nanos() - started > 20000000000i64 {
       return Err(frame.Platform);
     }
-    if (!input_ended) {
-      if (surface) {
-        if (submitted < 12) {
+    if !input_ended {
+      if surface {
+        if submitted < 12 {
           let Some(gl) = ctx else {
             return Err(frame.State);
           };
@@ -135,9 +135,9 @@ pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): R
           input_ended = true;
         }
       } else {
-        match (encoder.input(1000i64)?) {
+        match encoder.input(1000i64)? {
           Some(slot) => {
-            if (submitted < 12) {
+            if submitted < 12 {
               encoder.submit(slot, pixels, submitted as i64 * 1000000i64 / 30i64, 0u32)?;
               submitted += 1;
             } else {
@@ -149,14 +149,14 @@ pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): R
         }
       }
     }
-    if (submitted >= 6 && !parameters_set) {
+    if submitted >= 6 && !parameters_set {
       encoder.set_bitrate(180000)?;
       encoder.request_keyframe()?;
       parameters_set = true;
     }
     progress = drain(encoder, writer, progress)?;
   }
-  if (progress.packets != 12) {
+  if progress.packets != 12 {
     return Err(frame.Header);
   }
   writer.stop()?;
@@ -165,7 +165,7 @@ pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): R
 }
 
 function close_gl(ctx: Option[egl.Context]): () {
-  match (ctx) {
+  match ctx {
     Some(value) => {
       value.close();
     },

@@ -14,14 +14,14 @@ import "../util";
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("small caller flow controls failed: " + group);
     exit(180);
   }
 }
 
 function emit(single: bool): ssaprepare.Output {
-  let record = if (single) { "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; } @noinline function caller(value: i32): i32 { let p = parent(value); let a = p.only; let q = parent(a); return q.only; }" } else { "struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; } @noinline function caller(value: i32, other: i32): i32 { let p = parent(value, other); let a = p.left; let q = parent(other, a); return q.right; }" };
+  let record = if single { "struct Parent { only: i32 } @noinline function parent(value: i32): Parent { return Parent { only: value }; } @noinline function caller(value: i32): i32 { let p = parent(value); let a = p.only; let q = parent(a); return q.only; }" } else { "struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; } @noinline function caller(value: i32, other: i32): i32 { let p = parent(value, other); let a = p.left; let q = parent(other, a); return q.right; }" };
   let m = parser.parse_module(lexer.tokenize(record + " function main(): i32 { return 0; }"));
   m = ast.Module { ...m, exports: [ast.ExportBinding { func_name: "parent", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
   let g = semlower.program(semlower.driven(m, "x86-64-linux"));
@@ -32,7 +32,7 @@ function emit(single: bool): ssaprepare.Output {
 function replaced(output: ssaprepare.Output, f: ssa.SFunc): ssaprepare.Output {
   let rows: ssaprepare.Emitted[] = [];
   for row in output.bodies {
-    rows = rows.append(if (row.label_name == "caller") { ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: f } } } } else { row });
+    rows = rows.append(if row.label_name == "caller" { ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: f } } } } else { row });
   }
   return ssaprepare.Output { ...output, bodies: rows };
 }
@@ -49,8 +49,8 @@ function position(ops: ssa.SInst[], kind: i32, name: string, occurrence: i32): i
   let at = 0;
   let count = 0;
   for op in ops {
-    if (op.kind_tag == kind && op.str == name) {
-      if (count == occurrence) {
+    if op.kind_tag == kind && op.str == name {
+      if count == occurrence {
         return at;
       }
       count += 1;
@@ -89,10 +89,10 @@ function aliases(output: ssaprepare.Output, f: ssa.SFunc): () {
   for op in original {
     let args: i32[] = [];
     for arg in op.args {
-      args = args.append(if (arg == root) { f.nvals } else { arg });
+      args = args.append(if arg == root { f.nvals } else { arg });
     }
     ops = ops.append(ssa.SInst { ...op, args: args });
-    if (op.result == root) {
+    if op.result == root {
       ops = ops.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [root], imm: 0, str: "", counted: false });
     }
   }
@@ -148,7 +148,7 @@ function relations(output: ssaprepare.Output, f: ssa.SFunc, single: bool): () {
   let constant = ssa.SFunc { ...f, nvals: f.nvals + 1, blocks: [ssa.SBlock { ...b, insts: ops.append(literal), term: ssa.STerm { ...b.term, value: f.nvals } }] };
   relation = flow.derive(replaced(output, constant), "caller", "parent");
   require(relation.error == "" && relation.result.kind == 0 && relation.result.identity == -2147483647 - 1, "literal result");
-  if (!single) {
+  if !single {
     let load = position(ops, 40, "", 1);
     relation = flow.derive(replaced(output, with_ops(f, ops.with(load, ssa.SInst { ...ops[load], imm: 0 }))), "caller", "parent");
     require(relation.error == "" && relation.result.kind == 1 && relation.result.identity == 1, "other selected field identity");
@@ -161,7 +161,7 @@ function modes(output: ssaprepare.Output): () {
   for context in contexts {
     let rows: ssaprepare.Emitted[] = [];
     for r in output.bodies {
-      rows = rows.append(if (r.label_name == "caller") { ssaprepare.Emitted { ...r, context: context } } else { r });
+      rows = rows.append(if r.label_name == "caller" { ssaprepare.Emitted { ...r, context: context } } else { r });
     }
     require(flow.derive(ssaprepare.Output { ...output, bodies: rows }, "caller", "parent").error != "", "runtime or target mode");
   }
@@ -174,7 +174,7 @@ function correspondence(output: ssaprepare.Output): () {
   require(assembly != row.assembly, "text mutation present");
   let rows: ssaprepare.Emitted[] = [];
   for r in output.bodies {
-    rows = rows.append(if (r.label_name == "caller") { ssaprepare.Emitted { ...r, assembly: assembly } } else { r });
+    rows = rows.append(if r.label_name == "caller" { ssaprepare.Emitted { ...r, assembly: assembly } } else { r });
   }
   let coherent = ssaprepare.Output { bodies: rows, text: output.text.split(row.assembly).join(assembly) };
   require(flow.derive(coherent, "caller", "parent").error == "", "relation does not certify instructions");
@@ -191,7 +191,7 @@ pub function run(): () {
     machines.run(output, single);
     let relation = flow.derive(output, "caller", "parent");
     require(relation.error == "", "actual caller " + relation.error);
-    require(relation.words == (if (single) { 1 } else { 2 }) && relation.events.len() == 4, "actual shape and events");
+    require(relation.words == (if single { 1 } else { 2 }) && relation.events.len() == 4, "actual shape and events");
     require(relation.result.kind == 1 && relation.result.identity == 0, "actual scalar return identity");
     let i = 0;
     for event in relation.events {

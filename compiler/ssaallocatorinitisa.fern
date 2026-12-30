@@ -5,33 +5,33 @@ import "./util";
 import "std/string";
 
 function decode(line: string, unknown: isa.Op): isa.Op {
-  if (line == "syscall") {
+  if line == "syscall" {
     return isa.Op { ...unknown, kind: 37 };
   }
   let at = 0;
-  while (at < line.len() && line[at] != b' ' && line[at] != b'\t') {
+  while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
-  if (at == line.len()) {
+  if at == line.len() {
     return unknown;
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = slice_unchecked(line, at + 1, line.len()).to_owned().trim().split(",");
-  if (args.len() != 2) {
+  if args.len() != 2 {
     return unknown;
   }
   let a = args[0].trim();
   let b = args[1].trim();
-  return if (name == "movabs") { wide_move(a, b, unknown) } else { self_xor(name, a, b, unknown) };
+  return if name == "movabs" { wide_move(a, b, unknown) } else { self_xor(name, a, b, unknown) };
 }
 
 function wide_move(a: string, b: string, unknown: isa.Op): isa.Op {
   let dst = registers.reg(b, false, 64);
-  if (!a.starts_with("$") || dst < 0) {
+  if !a.starts_with("$") || dst < 0 {
     return unknown;
   }
   let literal = slice_unchecked(a, 1, a.len()).to_owned();
-  if (!util.is_decimal_i64(literal)) {
+  if !util.is_decimal_i64(literal) {
     return unknown;
   }
   return isa.Op { ...unknown, kind: 36, width: 64, destination: dst, symbol: literal };
@@ -40,22 +40,22 @@ function wide_move(a: string, b: string, unknown: isa.Op): isa.Op {
 function self_xor(name: string, a: string, b: string, unknown: isa.Op): isa.Op {
   let src = registers.reg(a, false, 32);
   let dst = registers.reg(b, false, 32);
-  return if (name == "xorl" && src >= 0 && src == dst) { isa.Op { ...unknown, kind: 38, width: 32, source: src, destination: dst } } else { unknown };
+  return if name == "xorl" && src >= 0 && src == dst { isa.Op { ...unknown, kind: 38, width: 32, source: src, destination: dst } } else { unknown };
 }
 
 pub function program(output: string): isa.Program {
   let selected = text.allocator(output);
   let old = isa.allocator_program(output);
-  if (selected.error != "" || old.error != "") {
-    return isa.Program { ops: [], error: if (selected.error != "") { selected.error } else { old.error } };
+  if selected.error != "" || old.error != "" {
+    return isa.Program { ops: [], error: if selected.error != "" { selected.error } else { old.error } };
   }
-  if (selected.lines.len() != old.ops.len()) {
+  if selected.lines.len() != old.ops.len() {
     return isa.Program { ops: [], error: "allocator initialization selection mismatch" };
   }
   let ops: isa.Op[] = [];
   let i = 0;
   for op in old.ops {
-    ops = ops.append(if (op.kind == 0) { decode(selected.lines[i], op) } else { op });
+    ops = ops.append(if op.kind == 0 { decode(selected.lines[i], op) } else { op });
     i += 1;
   }
   return isa.Program { ops: ops, error: "" };

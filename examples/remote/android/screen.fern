@@ -7,12 +7,12 @@ pub struct Place { x: i32, y: i32, width: i32, height: i32 }
 // The largest box with the shape of a picture of `w0` by `h0` pixels that a
 // window of `w` by `h` pixels holds, in the middle of the window.
 pub function fit(w0: i32, h0: i32, w: i32, h: i32): Place {
-  if (w0 <= 0 || h0 <= 0 || w <= 0 || h <= 0) {
+  if w0 <= 0 || h0 <= 0 || w <= 0 || h <= 0 {
     return Place { x: 0, y: 0, width: 0, height: 0 };
   }
   let width = w;
   let height = (h0 as i64 * (w as i64) / (w0 as i64)) as i32;
-  if (height > h) {
+  if height > h {
     height = h;
     width = (w0 as i64 * (h as i64) / (h0 as i64)) as i32;
   }
@@ -58,7 +58,7 @@ pub function whole(): View {
 // middle of `room` pixels. A box that is smaller than the room stays in the
 // middle. A larger box covers the room.
 function start(size: i32, room: i32, at: f32): i32 {
-  if (size <= room) {
+  if size <= room {
     return (room - size) / 2;
   }
   let first = room / 2 - (at * (size as f32)) as i32;
@@ -69,10 +69,10 @@ function start(size: i32, room: i32, at: f32): i32 {
 // pixels with the view `v`. The box can be larger than the window.
 pub function placed(w0: i32, h0: i32, w: i32, h: i32, v: View): Place {
   let base = fit(w0, h0, w, h);
-  if (base.width == 0) {
+  if base.width == 0 {
     return base;
   }
-  let zoom = if (v.zoom < 1.0f32) { 1.0f32 } else if (v.zoom > MAX_ZOOM) { MAX_ZOOM } else { v.zoom };
+  let zoom = if v.zoom < 1.0f32 { 1.0f32 } else if v.zoom > MAX_ZOOM { MAX_ZOOM } else { v.zoom };
   let width = ((base.width as f32 * zoom) as i32).max(1);
   let height = ((base.height as f32 * zoom) as i32).max(1);
   return Place { x: start(width, w, v.x), y: start(height, h, v.y), width: width, height: height };
@@ -82,7 +82,7 @@ pub function placed(w0: i32, h0: i32, w: i32, h: i32, v: View): Place {
 // position that `placed` permits.
 function viewed(w0: i32, h0: i32, w: i32, h: i32, zoom: f32, x: f32, y: f32): View {
   let size = placed(w0, h0, w, h, View { zoom: zoom, x: 0.5f32, y: 0.5f32 });
-  if (size.width == 0) {
+  if size.width == 0 {
     return whole();
   }
   let raw = View { zoom: size.width as f32 / (fit(w0, h0, w, h).width as f32), x: ((w / 2) as f32 - x) / (size.width as f32), y: ((h / 2) as f32 - y) / (size.height as f32) };
@@ -95,11 +95,11 @@ function viewed(w0: i32, h0: i32, w: i32, h: i32, zoom: f32, x: f32, y: f32): Vi
 // the picture moves `dx` and `dy` pixels.
 pub function (v: View) pinched(w0: i32, h0: i32, w: i32, h: i32, fx: f32, fy: f32, ratio: f32, dx: f32, dy: f32): View {
   let p = placed(w0, h0, w, h, v);
-  if (p.width == 0 || ratio <= 0.0f32) {
+  if p.width == 0 || ratio <= 0.0f32 {
     return v;
   }
   let zoom = v.zoom * ratio;
-  zoom = if (zoom < 1.0f32) { 1.0f32 } else if (zoom > MAX_ZOOM) { MAX_ZOOM } else { zoom };
+  zoom = if zoom < 1.0f32 { 1.0f32 } else if zoom > MAX_ZOOM { MAX_ZOOM } else { zoom };
   let scale = zoom / v.zoom;
   return viewed(w0, h0, w, h, zoom, fx + dx - (fx - p.x as f32) * scale, fy + dy - (fy - p.y as f32) * scale);
 }
@@ -109,14 +109,14 @@ pub function (v: View) pinched(w0: i32, h0: i32, w: i32, h: i32, fx: f32, fy: f3
 // picture from 0 to 1. A view that has the point does not change.
 pub function (v: View) showing(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32): View {
   let p = placed(w0, h0, w, h, v);
-  if (p.width == 0) {
+  if p.width == 0 {
     return v;
   }
   let at_x = p.x as f32 + x * (p.width as f32);
   let at_y = p.y as f32 + y * (p.height as f32);
-  let move_x = if (at_x < 0.0f32) { 0.0f32 - at_x } else if (at_x > w as f32) { w as f32 - at_x } else { 0.0f32 };
-  let move_y = if (at_y < 0.0f32) { 0.0f32 - at_y } else if (at_y > h as f32) { h as f32 - at_y } else { 0.0f32 };
-  if (move_x == 0.0f32 && move_y == 0.0f32) {
+  let move_x = if at_x < 0.0f32 { 0.0f32 - at_x } else if at_x > w as f32 { w as f32 - at_x } else { 0.0f32 };
+  let move_y = if at_y < 0.0f32 { 0.0f32 - at_y } else if at_y > h as f32 { h as f32 - at_y } else { 0.0f32 };
+  if move_x == 0.0f32 && move_y == 0.0f32 {
     return v;
   }
   return viewed(w0, h0, w, h, v.zoom, p.x as f32 + move_x, p.y as f32 + move_y);
@@ -132,15 +132,15 @@ const PUSH: f32 = 24.0f32;
 // pixels. The move is larger when the finger is nearer to the edge.
 function push(at: f32, room: i32): f32 {
   let band = BAND.min(room / 4) as f32;
-  if (band <= 0.0f32) {
+  if band <= 0.0f32 {
     return 0.0f32;
   }
   let far = room as f32 - at;
-  if (at < band) {
-    return PUSH * (if (at < 0.0f32) { 1.0f32 } else { (band - at) / band });
+  if at < band {
+    return PUSH * (if at < 0.0f32 { 1.0f32 } else { (band - at) / band });
   }
-  if (far < band) {
-    return 0.0f32 - PUSH * (if (far < 0.0f32) { 1.0f32 } else { (band - far) / band });
+  if far < band {
+    return 0.0f32 - PUSH * (if far < 0.0f32 { 1.0f32 } else { (band - far) / band });
   }
   return 0.0f32;
 }
@@ -151,12 +151,12 @@ function push(at: f32, room: i32): f32 {
 // that cannot move does not change.
 pub function (v: View) pushed(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32): View {
   let p = placed(w0, h0, w, h, v);
-  if (p.width == 0) {
+  if p.width == 0 {
     return v;
   }
   let next = viewed(w0, h0, w, h, v.zoom, p.x as f32 + push(x, w), p.y as f32 + push(y, h));
   let q = placed(w0, h0, w, h, next);
-  if (q.x == p.x && q.y == p.y) {
+  if q.x == p.x && q.y == p.y {
     return v;
   }
   return next;
@@ -179,7 +179,7 @@ pub function visible(p: Place, r: Place): Place {
 // `p`. Each pixel takes the nearest pixel of the picture. The result is
 // empty when `pixels` is not a full picture.
 pub function scaled(pixels: [u32], w0: i32, h0: i32, p: Place, part: Place): u8[] {
-  if (w0 <= 0 || h0 <= 0 || part.width <= 0 || part.height <= 0 || pixels.len() != w0 * h0) {
+  if w0 <= 0 || h0 <= 0 || part.width <= 0 || part.height <= 0 || pixels.len() != w0 * h0 {
     return [];
   }
   let columns: i32[] = [];

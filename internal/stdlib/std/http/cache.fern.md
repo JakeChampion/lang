@@ -108,7 +108,7 @@ pub function weak(opaque: string): ETag {
 }
 
 pub function (e: ETag) to_string(): string {
-  if (e.weak) {
+  if e.weak {
     return "W/\"" + e.opaque + "\"";
   }
   return "\"" + e.opaque + "\"";
@@ -117,7 +117,7 @@ pub function (e: ETag) to_string(): string {
 impl cmp.Display for ETag {}
 
 pub function parse_etag(s: string): Result[ETag, headers.HeaderValueError] {
-  match (__parse_etag(s)) {
+  match __parse_etag(s) {
     Some(v) => {
       return Ok(v);
     },
@@ -130,14 +130,14 @@ pub function parse_etag(s: string): Result[ETag, headers.HeaderValueError] {
 function __parse_etag(s: string): Option[ETag] {
   let t = s.trim();
   let is_weak = t.starts_with("W/");
-  if (is_weak) {
+  if is_weak {
     t = t.slice_snap(2, t.len());
   }
-  if (t.len() < 2 || t[0] != 34 as u8 || t[t.len() - 1] != 34 as u8) {
+  if t.len() < 2 || t[0] != 34 as u8 || t[t.len() - 1] != 34 as u8 {
     return None;
   }
   let opaque = t.slice_snap(1, t.len() - 1);
-  if (!__etagc_only(opaque)) {
+  if !__etagc_only(opaque) {
     return None;
   }
   return Some(ETag { weak: is_weak, opaque: opaque });
@@ -150,9 +150,9 @@ function __parse_etag(s: string): Option[ETag] {
 <<5 function __etagc_only(s: string): bool>>=
 function __etagc_only(s: string): bool {
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i];
-    if (b < 33 as u8 || b == 34 as u8 || b == 127 as u8) {
+    if b < 33 as u8 || b == 34 as u8 || b == 127 as u8 {
       return false;
     }
     i += 1;
@@ -202,30 +202,30 @@ pub enum Precondition { Proceed, NotModified, PreconditionFailed }
 ```fern
 <<10 pub function evaluate(req: HttpRequest, v: Validators, now: time.Timestamp): Precondition>>=
 pub function evaluate(req: HttpRequest, v: Validators, now: time.Timestamp): Precondition {
-  if (req.headers.has("if-match")) {
-    if (!__matches_strong(req.headers.get_list("if-match"), v)) {
+  if req.headers.has("if-match") {
+    if !__matches_strong(req.headers.get_list("if-match"), v) {
       return PreconditionFailed;
     }
-  } else if (__modified_after(req.headers, "if-unmodified-since", v, now)) {
+  } else if __modified_after(req.headers, "if-unmodified-since", v, now) {
     return PreconditionFailed;
   }
-  if (req.headers.has("if-none-match")) {
-    if (!__matches_weak(req.headers.get_list("if-none-match"), v)) {
+  if req.headers.has("if-none-match") {
+    if !__matches_weak(req.headers.get_list("if-none-match"), v) {
       return Proceed;
     }
-    if (__safe(req.method)) {
+    if __safe(req.method) {
       return NotModified;
     }
     return PreconditionFailed;
   }
-  if (__safe(req.method) && __modified_by(req.headers, v, now)) {
+  if __safe(req.method) && __modified_by(req.headers, v, now) {
     return NotModified;
   }
   return Proceed;
 }
 
 pub function evaluate_absent(req: HttpRequest): Precondition {
-  if (req.headers.has("if-match")) {
+  if req.headers.has("if-match") {
     return PreconditionFailed;
   }
   return Proceed;
@@ -242,7 +242,7 @@ function __safe(method: string): bool {
 
 function __matches_strong(members: string[], v: Validators): bool {
   for m in members {
-    if (m == "*" || __tag_matches(m, v, true)) {
+    if m == "*" || __tag_matches(m, v, true) {
       return true;
     }
   }
@@ -251,7 +251,7 @@ function __matches_strong(members: string[], v: Validators): bool {
 
 function __matches_weak(members: string[], v: Validators): bool {
   for m in members {
-    if (m == "*" || __tag_matches(m, v, false)) {
+    if m == "*" || __tag_matches(m, v, false) {
       return true;
     }
   }
@@ -259,11 +259,11 @@ function __matches_weak(members: string[], v: Validators): bool {
 }
 
 function __tag_matches(member: string, v: Validators, strong_cmp: bool): bool {
-  match (v.etag) {
+  match v.etag {
     Some(current) => {
-      match (__parse_etag(member)) {
+      match __parse_etag(member) {
         Some(t) => {
-          if (strong_cmp) {
+          if strong_cmp {
             return t.strong_eq(current);
           }
           return t.weak_eq(current);
@@ -280,9 +280,9 @@ function __tag_matches(member: string, v: Validators, strong_cmp: bool): bool {
 }
 
 function __modified_after(h: HeaderMap, name: string, v: Validators, now: time.Timestamp): bool {
-  match (__field_date(h, name, now)) {
+  match __field_date(h, name, now) {
     Some(d) => {
-      match (v.last_modified) {
+      match v.last_modified {
         Some(lm) => {
           return lm.sec > d.sec;
         },
@@ -298,9 +298,9 @@ function __modified_after(h: HeaderMap, name: string, v: Validators, now: time.T
 }
 
 function __modified_by(h: HeaderMap, v: Validators, now: time.Timestamp): bool {
-  match (__field_date(h, "if-modified-since", now)) {
+  match __field_date(h, "if-modified-since", now) {
     Some(d) => {
-      match (v.last_modified) {
+      match v.last_modified {
         Some(lm) => {
           return lm.sec <= d.sec;
         },
@@ -317,7 +317,7 @@ function __modified_by(h: HeaderMap, v: Validators, now: time.Timestamp): bool {
 
 function __field_date(h: HeaderMap, name: string, now: time.Timestamp): Option[time.Timestamp] {
   let values = h.get_all(name);
-  if (values.len() != 1) {
+  if values.len() != 1 {
     return None;
   }
   return time.http_date_parse_at(values[0].trim(), now).ok();
@@ -330,19 +330,19 @@ function __field_date(h: HeaderMap, name: string, now: time.Timestamp): Option[t
 <<12 pub function if_range(req: HttpRequest, v: Validators, now: time.Timestamp): bool>>=
 pub function if_range(req: HttpRequest, v: Validators, now: time.Timestamp): bool {
   let values = req.headers.get_all("if-range");
-  if (values.len() == 0) {
+  if values.len() == 0 {
     return true;
   }
-  if (values.len() > 1) {
+  if values.len() > 1 {
     return false;
   }
   let value = values[0].trim();
-  if (value.starts_with("\"")) {
+  if value.starts_with("\"") {
     return __tag_matches(value, v, true);
   }
-  match (time.http_date_parse_at(value, now)) {
+  match time.http_date_parse_at(value, now) {
     Ok(d) => {
-      match (v.last_modified) {
+      match v.last_modified {
         Some(lm) => {
           return lm.sec == d.sec;
         },
@@ -358,11 +358,11 @@ pub function if_range(req: HttpRequest, v: Validators, now: time.Timestamp): boo
 }
 
 pub function respond(req: HttpRequest, v: Validators, now: time.Timestamp, resp: HttpResponse): HttpResponse {
-  if (resp.status < 200 || resp.status > 299) {
+  if resp.status < 200 || resp.status > 299 {
     return resp;
   }
   let current = resp.with_validators(v, now);
-  match (evaluate(req, v, now)) {
+  match evaluate(req, v, now) {
     Proceed => {
       return current;
     },
@@ -377,16 +377,16 @@ pub function respond(req: HttpRequest, v: Validators, now: time.Timestamp, resp:
 
 pub function (r: HttpResponse) with_validators(v: Validators, now: time.Timestamp): HttpResponse {
   let out = r;
-  match (v.etag) {
+  match v.etag {
     Some(e) => {
       out = out.with_header("ETag", e.to_string());
     },
     None => {}
   }
-  match (v.last_modified) {
+  match v.last_modified {
     Some(lm) => {
       let sent = lm;
-      if (lm.sec > now.sec) {
+      if lm.sec > now.sec {
         sent = now;
       }
       out = out.with_header("Last-Modified", sent.format_http_date());
@@ -401,7 +401,7 @@ pub function not_modified(resp: HttpResponse): HttpResponse {
   for name in ["Cache-Control", "Content-Location", "ETag", "Expires", "Vary"] {
     out = __carry(out, resp, name);
   }
-  if (!resp.headers.has("etag")) {
+  if !resp.headers.has("etag") {
     out = __carry(out, resp, "Last-Modified");
   }
   return out;
@@ -516,24 +516,24 @@ impl cmp.Display for CacheControl {}
 ```fern
 <<17 function __flag(out: string[], name: string, on: bool): string[]>>=
 function __flag(out: string[], name: string, on: bool): string[] {
-  if (on) {
+  if on {
     return out.append(name);
   }
   return out;
 }
 
 function __qualified(out: string[], name: string, on: bool, fields: string[]): string[] {
-  if (!on) {
+  if !on {
     return out;
   }
-  if (fields.len() == 0) {
+  if fields.len() == 0 {
     return out.append(name);
   }
   return out.append(name + "=\"" + __join(fields) + "\"");
 }
 
 function __delta(out: string[], name: string, n: Option[time.Duration]): string[] {
-  match (n) {
+  match n {
     Some(v) => {
       return out.append(name + "=" + v.as_seconds().to_string());
     },
@@ -544,9 +544,9 @@ function __delta(out: string[], name: string, n: Option[time.Duration]): string[
 }
 
 function __max_stale(out: string[], n: Option[time.Duration]): string[] {
-  match (n) {
+  match n {
     Some(v) => {
-      if (v.cmp(DELTA_MAX) >= 0) {
+      if v.cmp(DELTA_MAX) >= 0 {
         return out.append("max-stale");
       }
       return out.append("max-stale=" + v.as_seconds().to_string());
@@ -560,7 +560,7 @@ function __max_stale(out: string[], n: Option[time.Duration]): string[] {
 function __join(parts: string[]): string {
   let out = "";
   for p in parts {
-    if (out.len() > 0) {
+    if out.len() > 0 {
       out += ", ";
     }
     out += p;
@@ -595,10 +595,10 @@ pub function parse_cache_control(h: HeaderMap): CacheControl {
 ```fern
 <<19 function __directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl>>=
 function __directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl {
-  if (__is_delta_name(name)) {
+  if __is_delta_name(name) {
     return __delta_directive(c, name, value, has_value);
   }
-  if (name == "no-cache" || name == "private") {
+  if name == "no-cache" || name == "private" {
     return __qualified_directive(c, name, value, has_value);
   }
   return __flag_directive(__flag_directive_more(c, name), name);
@@ -613,39 +613,39 @@ function __delta_directive(c: CacheControl, name: string, value: string, has_val
   if let Some(secs) = __delta_seconds(value) {
     n = Some(time.duration_seconds(secs));
   }
-  if (name == "max-stale" && !has_value) {
+  if name == "max-stale" && !has_value {
     n = Some(DELTA_MAX);
   }
-  if (__is_none(n)) {
+  if __is_none(n) {
     return c;
   }
-  if (name == "max-age" && __is_none(c.max_age)) {
+  if name == "max-age" && __is_none(c.max_age) {
     return CacheControl { ...c, max_age: n };
   }
-  if (name == "s-maxage" && __is_none(c.s_maxage)) {
+  if name == "s-maxage" && __is_none(c.s_maxage) {
     return CacheControl { ...c, s_maxage: n };
   }
-  if (name == "max-stale" && __is_none(c.max_stale)) {
+  if name == "max-stale" && __is_none(c.max_stale) {
     return CacheControl { ...c, max_stale: n };
   }
   return __delta_directive_more(c, name, n);
 }
 
 function __delta_directive_more(c: CacheControl, name: string, n: Option[time.Duration]): CacheControl {
-  if (name == "min-fresh" && __is_none(c.min_fresh)) {
+  if name == "min-fresh" && __is_none(c.min_fresh) {
     return CacheControl { ...c, min_fresh: n };
   }
-  if (name == "stale-while-revalidate" && __is_none(c.stale_while_revalidate)) {
+  if name == "stale-while-revalidate" && __is_none(c.stale_while_revalidate) {
     return CacheControl { ...c, stale_while_revalidate: n };
   }
-  if (name == "stale-if-error" && __is_none(c.stale_if_error)) {
+  if name == "stale-if-error" && __is_none(c.stale_if_error) {
     return CacheControl { ...c, stale_if_error: n };
   }
   return c;
 }
 
 function __is_none(n: Option[time.Duration]): bool {
-  match (n) {
+  match n {
     Some(_) => {
       return false;
     },
@@ -656,22 +656,22 @@ function __is_none(n: Option[time.Duration]): bool {
 }
 
 function __delta_seconds(s: string): Option[i64] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return None;
   }
   let n: i64 = 0;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i];
-    if (b < 48 as u8 || b > 57 as u8) {
+    if b < 48 as u8 || b > 57 as u8 {
       return None;
     }
-    if (n < DELTA_MAX.sec) {
+    if n < DELTA_MAX.sec {
       n = n * (10 as i64) + (b - 48 as u8) as i64;
     }
     i += 1;
   }
-  if (n > DELTA_MAX.sec) {
+  if n > DELTA_MAX.sec {
     return Some(DELTA_MAX.sec);
   }
   return Some(n);
@@ -679,45 +679,45 @@ function __delta_seconds(s: string): Option[i64] {
 
 function __qualified_directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl {
   let fields: string[] = [];
-  if (has_value) {
+  if has_value {
     fields = headers.split_list(value);
   }
-  if (name == "no-cache" && !c.no_cache) {
+  if name == "no-cache" && !c.no_cache {
     return CacheControl { ...c, no_cache: true, no_cache_fields: fields };
   }
-  if (name == "private" && !c.private) {
+  if name == "private" && !c.private {
     return CacheControl { ...c, private: true, private_fields: fields };
   }
   return c;
 }
 
 function __flag_directive(c: CacheControl, name: string): CacheControl {
-  if (name == "no-store") {
+  if name == "no-store" {
     return CacheControl { ...c, no_store: true };
   }
-  if (name == "no-transform") {
+  if name == "no-transform" {
     return CacheControl { ...c, no_transform: true };
   }
-  if (name == "must-revalidate") {
+  if name == "must-revalidate" {
     return CacheControl { ...c, must_revalidate: true };
   }
-  if (name == "proxy-revalidate") {
+  if name == "proxy-revalidate" {
     return CacheControl { ...c, proxy_revalidate: true };
   }
   return c;
 }
 
 function __flag_directive_more(c: CacheControl, name: string): CacheControl {
-  if (name == "must-understand") {
+  if name == "must-understand" {
     return CacheControl { ...c, must_understand: true };
   }
-  if (name == "public") {
+  if name == "public" {
     return CacheControl { ...c, public: true };
   }
-  if (name == "immutable") {
+  if name == "immutable" {
     return CacheControl { ...c, immutable: true };
   }
-  if (name == "only-if-cached") {
+  if name == "only-if-cached" {
     return CacheControl { ...c, only_if_cached: true };
   }
   return c;
@@ -730,7 +730,7 @@ function __flag_directive_more(c: CacheControl, name: string): CacheControl {
 <<20 pub function (r: HttpResponse) with_cache_control(c: CacheControl): HttpResponse>>=
 pub function (r: HttpResponse) with_cache_control(c: CacheControl): HttpResponse {
   let v = c.to_string();
-  if (v.len() == 0) {
+  if v.len() == 0 {
     return r;
   }
   return r.with_header("Cache-Control", v);
@@ -738,11 +738,11 @@ pub function (r: HttpResponse) with_cache_control(c: CacheControl): HttpResponse
 
 pub function (r: HttpResponse) with_vary(field: string): HttpResponse {
   let present = r.headers.get_list("vary");
-  if (field == "*") {
+  if field == "*" {
     return r.with_header("Vary", "*");
   }
   for f in present {
-    if (f == "*" || f.eq_ignore_ascii_case(field)) {
+    if f == "*" || f.eq_ignore_ascii_case(field) {
       return r;
     }
   }

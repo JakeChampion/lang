@@ -23,7 +23,7 @@ function letter_at(w: string, i: i32): string {
 
 function word_has(w: string, c: string): bool {
   for i in 0..w.len() {
-    if (letter_at(w, i) == c) {
+    if letter_at(w, i) == c {
       return true;
     }
   }
@@ -51,14 +51,14 @@ function is_over(g: Game): bool {
 }
 
 function guess(g: Game, c: string): Game {
-  if (is_over(g)) {
+  if is_over(g) {
     return g;
   }
-  if (g.guessed.contains(c)) {
+  if g.guessed.contains(c) {
     return g;
   }
   let w = g.wrong;
-  if (!word_has(g.word, c)) {
+  if !word_has(g.word, c) {
     w += 1;
   }
   return Game {
@@ -71,7 +71,7 @@ function masked(g: Game): string {
   let out = "";
   for i in 0..g.word.len() {
     let c = letter_at(g.word, i);
-    if (g.guessed.contains(c)) {
+    if g.guessed.contains(c) {
       out += c;
     } else {
       out += "_";
@@ -90,11 +90,11 @@ function derived_mask(word: string, letters: string[]): string {
     let c = letter_at(word, i);
     let shown = false;
     for k in 0..letters.len() {
-      if (letters[k] == c) {
+      if letters[k] == c {
         shown = true;
       }
     }
-    if (shown) {
+    if shown {
       out += c;
     } else {
       out += "_";
@@ -108,11 +108,11 @@ function derived_wrong(word: string, letters: string[]): i32 {
   for k in 0..letters.len() {
     let dup = false;
     for j in 0..k {
-      if (letters[j] == letters[k]) {
+      if letters[j] == letters[k] {
         dup = true;
       }
     }
-    if (!dup && !word_has(word, letters[k])) {
+    if !dup && !word_has(word, letters[k]) {
       n += 1;
     }
   }
@@ -153,9 +153,9 @@ function test_a_repeated_guess_changes_nothing(): test.TestOutcome {
     for k in 0..az.len() {
       let once = play(ws[i], 6, [az[k]]);
       let twice = guess(once, az[k]);
-      if (masked(twice) != masked(once) || twice.wrong != once.wrong
+      if masked(twice) != masked(once) || twice.wrong != once.wrong
         || twice.guessed.len() != once.guessed.len()
-        || remaining(twice) != remaining(once)) {
+        || remaining(twice) != remaining(once) {
         return test.fail("\"" + ws[i] + "\": guessing '" + az[k]
           + "' twice moved the game from " + masked(once) + "/"
           + once.wrong.to_string() + " to " + masked(twice) + "/"
@@ -173,11 +173,11 @@ function test_stepping_agrees_with_deriving_at_every_prefix(): test.TestOutcome 
     let g = new_game(ws[i], 99);
     let sofar: string[] = [];
     for k in 0..seq.len() {
-      if (is_over(g)) {
+      if is_over(g) {
         let wasm = masked(g);
         let wasw = g.wrong;
         g = guess(g, seq[k]);
-        if (masked(g) != wasm || g.wrong != wasw) {
+        if masked(g) != wasm || g.wrong != wasw {
           return test.fail("\"" + ws[i] + "\": a finished game moved"
             + " on guess " + k.to_string() + ": " + wasm + "/"
             + wasw.to_string() + " -> " + masked(g) + "/"
@@ -188,12 +188,12 @@ function test_stepping_agrees_with_deriving_at_every_prefix(): test.TestOutcome 
       g = guess(g, seq[k]);
       sofar = sofar.append(seq[k]);
       let dm = derived_mask(ws[i], sofar);
-      if (masked(g) != dm) {
+      if masked(g) != dm {
         return test.fail("\"" + ws[i] + "\" after " + k.to_string()
           + " guesses: stepped to " + masked(g) + ", derives as " + dm);
       }
       let dw = derived_wrong(ws[i], sofar);
-      if (g.wrong != dw) {
+      if g.wrong != dw {
         return test.fail("\"" + ws[i] + "\" after " + k.to_string()
           + " guesses: stepped wrong=" + g.wrong.to_string()
           + ", derives as " + dw.to_string());
@@ -208,23 +208,23 @@ function test_the_win_fires_exactly_on_the_last_letter(): test.TestOutcome {
   for i in 0..ws.len() {
     let need = distinct_letters(ws[i]).to_array();
     let g = new_game(ws[i], 6);
-    if (is_won(g)) {
+    if is_won(g) {
       return test.fail("\"" + ws[i] + "\" is won before any guess");
     }
     for k in 0..need.len() {
       g = guess(g, need[k]);
       let last = k == need.len() - 1;
-      if (is_won(g) != last) {
+      if is_won(g) != last {
         return test.fail("\"" + ws[i] + "\": after " + (k + 1).to_string()
           + " of " + need.len().to_string() + " letters, is_won="
           + is_won(g).to_string());
       }
     }
-    if (g.wrong != 0) {
+    if g.wrong != 0 {
       return test.fail("\"" + ws[i] + "\": guessing only its own letters"
         + " cost " + g.wrong.to_string() + " lives");
     }
-    if (masked(g) != ws[i]) {
+    if masked(g) != ws[i] {
       return test.fail("\"" + ws[i] + "\": fully guessed but masked as "
         + masked(g));
     }
@@ -237,13 +237,13 @@ function test_the_loss_fires_exactly_at_max_wrong(): test.TestOutcome {
     let g = new_game("fern", limit);
     let misses = chars_of("xyzwqvpo");
     for k in 0..limit {
-      if (is_lost(g)) {
+      if is_lost(g) {
         return test.fail("limit " + limit.to_string() + ": lost after "
           + k.to_string() + " wrong guesses");
       }
       g = guess(g, misses[k]);
     }
-    if (!is_lost(g)) {
+    if !is_lost(g) {
       return test.fail("limit " + limit.to_string() + ": still alive after "
         + limit.to_string() + " wrong guesses (wrong="
         + g.wrong.to_string() + ")");
@@ -254,22 +254,22 @@ function test_the_loss_fires_exactly_at_max_wrong(): test.TestOutcome {
 
 function test_a_finished_game_ignores_further_guesses(): test.TestOutcome {
   let won = play("fern", 6, chars_of("fern"));
-  if (!is_won(won)) {
+  if !is_won(won) {
     return test.fail("the setup did not win");
   }
   let after = guess(guess(won, "x"), "z");
-  if (!is_won(after) || is_lost(after) || after.wrong != won.wrong
-    || masked(after) != masked(won)) {
+  if !is_won(after) || is_lost(after) || after.wrong != won.wrong
+    || masked(after) != masked(won) {
     return test.fail("a won game moved on: wrong " + won.wrong.to_string()
       + " -> " + after.wrong.to_string() + ", mask " + masked(won)
       + " -> " + masked(after));
   }
   let lost = play("fern", 2, chars_of("xy"));
-  if (!is_lost(lost)) {
+  if !is_lost(lost) {
     return test.fail("the setup did not lose");
   }
   let after2 = guess(guess(guess(lost, "f"), "e"), "r");
-  if (!is_lost(after2) || is_won(after2) || masked(after2) != masked(lost)) {
+  if !is_lost(after2) || is_won(after2) || masked(after2) != masked(lost) {
     return test.fail("a lost game moved on: mask " + masked(lost) + " -> "
       + masked(after2) + ", is_won=" + is_won(after2).to_string());
   }
@@ -283,7 +283,7 @@ function test_the_order_of_guesses_does_not_matter(): test.TestOutcome {
     let fwd: string[] = [];
     let az = alphabet();
     for k in 0..az.len() {
-      if (az[k] != hold) {
+      if az[k] != hold {
         fwd = fwd.append(az[k]);
       }
     }
@@ -293,12 +293,12 @@ function test_the_order_of_guesses_does_not_matter(): test.TestOutcome {
     }
     let a = play(ws[i], 99, fwd);
     let b = play(ws[i], 99, rev);
-    if (is_over(a) || is_over(b)) {
+    if is_over(a) || is_over(b) {
       return test.fail("\"" + ws[i] + "\": withholding '" + hold
         + "' should have kept the game running, but it ended");
     }
-    if (masked(a) != masked(b) || a.wrong != b.wrong
-      || remaining(a) != remaining(b)) {
+    if masked(a) != masked(b) || a.wrong != b.wrong
+      || remaining(a) != remaining(b) {
       return test.fail("\"" + ws[i] + "\": forward gives " + masked(a)
         + "/" + a.wrong.to_string() + ", reversed gives " + masked(b)
         + "/" + b.wrong.to_string());
@@ -313,7 +313,7 @@ function test_what_is_left_only_shrinks(): test.TestOutcome {
   for i in 0..ws.len() {
     let g = new_game(ws[i], 99);
     let prev = remaining(g);
-    if (prev != distinct_letters(ws[i]).len()) {
+    if prev != distinct_letters(ws[i]).len() {
       return test.fail("\"" + ws[i] + "\": starts with " + prev.to_string()
         + " remaining but has "
         + distinct_letters(ws[i]).len().to_string() + " distinct letters");
@@ -321,17 +321,17 @@ function test_what_is_left_only_shrinks(): test.TestOutcome {
     for k in 0..az.len() {
       g = guess(g, az[k]);
       let now = remaining(g);
-      if (now > prev) {
+      if now > prev {
         return test.fail("\"" + ws[i] + "\": remaining rose from "
           + prev.to_string() + " to " + now.to_string());
       }
-      if (now == 0 != is_won(g)) {
+      if now == 0 != is_won(g) {
         return test.fail("\"" + ws[i] + "\": remaining=" + now.to_string()
           + " but is_won=" + is_won(g).to_string());
       }
       prev = now;
     }
-    if (remaining(g) != 0) {
+    if remaining(g) != 0 {
       return test.fail("\"" + ws[i] + "\": guessing the whole alphabet"
         + " left " + remaining(g).to_string() + " unfound");
     }
@@ -341,19 +341,19 @@ function test_what_is_left_only_shrinks(): test.TestOutcome {
 
 function test_repeated_letters_count_once(): test.TestOutcome {
   let g = new_game("aaa", 6);
-  if (remaining(g) != 1) {
+  if remaining(g) != 1 {
     return test.fail("\"aaa\" has " + remaining(g).to_string()
       + " letters left to find; it has one");
   }
   let after = guess(g, "a");
-  if (!is_won(after)) {
+  if !is_won(after) {
     return test.fail("\"aaa\" not won after guessing 'a': " + masked(after));
   }
-  if (masked(after) != "aaa") {
+  if masked(after) != "aaa" {
     return test.fail("\"aaa\" masked as " + masked(after) + " after 'a'");
   }
   let m = new_game("mississippi", 6);
-  if (remaining(m) != 4) {
+  if remaining(m) != 4 {
     return test.fail("\"mississippi\" has " + remaining(m).to_string()
       + " distinct letters; it has 4 (m i s p)");
   }
@@ -370,17 +370,17 @@ function main(): i32 {
     let before = g.wrong;
     g = guess(g, seq[k]);
     let mark = "hit ";
-    if (g.wrong > before) {
+    if g.wrong > before {
       mark = "miss";
     }
     eprint("  " + mark + " '" + seq[k] + "' -> " + masked(g)
       + "  lives " + (g.max_wrong - g.wrong).to_string()
       + "  left " + remaining(g).to_string());
-    if (is_over(g)) {
+    if is_over(g) {
       break;
     }
   }
-  if (is_won(g)) {
+  if is_won(g) {
     eprint("  won");
   } else {
     eprint("  lost");

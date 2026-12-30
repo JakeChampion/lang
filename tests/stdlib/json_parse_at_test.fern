@@ -5,14 +5,14 @@ import "std/test";
 function stream_of(s: string): string {
   let parts: string[] = [];
   let at = 0;
-  while (true) {
-    while (at < s.len() && (s[at] == b' ' || s[at] == b'\n')) {
+  while true {
+    while at < s.len() && (s[at] == b' ' || s[at] == b'\n') {
       at += 1;
     }
-    if (at >= s.len()) {
+    if at >= s.len() {
       return parts.join(" ");
     }
-    match (json.parse_at(s, at)) {
+    match json.parse_at(s, at) {
       Ok(found) => {
         let (v, end) = found;
         parts = parts.append(json.encode(v) + "@" + end.to_string());
@@ -60,21 +60,21 @@ function test_escape_digits(): test.TestOutcome {
     let raw: u8[] = [34, 92, 117, 48, 48, 48, b as u8, 34];
     let text = unsafe { string_from_bytes_unchecked(raw) };
     let digits = "0123456789abcdef";
-    let folded = if (b >= 65 && b <= 70) { b + 32 } else { b };
+    let folded = if b >= 65 && b <= 70 { b + 32 } else { b };
     let expected = -1;
     for i in 0..digits.len() {
-      if (digits[i] as i32 == folded) {
+      if digits[i] as i32 == folded {
         expected = i;
       }
     }
-    match (json.parse(text)) {
+    match json.parse(text) {
       Ok(json.JString(value)) => {
-        if (value.len() != 1 || value[0] as i32 != expected) {
+        if value.len() != 1 || value[0] as i32 != expected {
           return test.fail("incorrect hexadecimal digit");
         }
       },
       Err(e) => {
-        if (expected >= 0 || e.offset != 6) {
+        if expected >= 0 || e.offset != 6 {
           return test.fail("incorrect hexadecimal escape error");
         }
       },

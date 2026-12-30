@@ -14,26 +14,26 @@ pub function default_limits(): OrientLimits {
 }
 
 function swaps_axes(value: exif.Orientation): bool {
-  return match (value) { exif.LeftTop | exif.RightTop | exif.RightBottom | exif.LeftBottom => true, _ => false };
+  return match value { exif.LeftTop | exif.RightTop | exif.RightBottom | exif.LeftBottom => true, _ => false };
 }
 
 function checked_source(l: pixels.Layout): Result[pixels.Layout, OrientError] {
-  let input = match (pixels.checked_layout(l.width, l.height, l.stride, l.format, pixels.Limits { max_pixels: 2147483647, max_bytes: 67108864 })) { Ok(v) => v, Err(e) => { return Err(OrientError.Image(e)); } };
-  if (l.bytes != input.bytes) {
+  let input = match pixels.checked_layout(l.width, l.height, l.stride, l.format, pixels.Limits { max_pixels: 2147483647, max_bytes: 67108864 }) { Ok(v) => v, Err(e) => { return Err(OrientError.Image(e)); } };
+  if l.bytes != input.bytes {
     return Err(OrientError.Image(pixels.Storage));
   }
   return Ok(input);
 }
 
 function output_plan(input: pixels.Layout, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
-  let width = if (swaps_axes(value)) { input.height } else { input.width };
-  let height = if (swaps_axes(value)) { input.width } else { input.height };
+  let width = if swaps_axes(value) { input.height } else { input.width };
+  let height = if swaps_axes(value) { input.width } else { input.height };
   let Some(stride) = width *? pixels.channels(input.format) else {
     return Err(OrientError.Image(pixels.Overflow));
   };
-  let output = match (pixels.checked_layout(width, height, stride, input.format, limits.output)) { Ok(v) => v, Err(e) => { return Err(OrientError.Image(e)); } };
+  let output = match pixels.checked_layout(width, height, stride, input.format, limits.output) { Ok(v) => v, Err(e) => { return Err(OrientError.Image(e)); } };
   let bytes = input.bytes as i64 + output.bytes as i64;
-  if (bytes > limits.max_planned_bytes as i64 || bytes > 67108864i64) {
+  if bytes > limits.max_planned_bytes as i64 || bytes > 67108864i64 {
     return Err(OrientError.Limit);
   }
   return Ok(OrientPlan { layout: output, input_bytes: input.bytes, output_bytes: output.bytes, planned_bytes: bytes as i32 });
@@ -41,7 +41,7 @@ function output_plan(input: pixels.Layout, value: exif.Orientation, limits: Orie
 
 // Plan the output of a source layout before the source image exists.
 pub function plan(source: pixels.Layout, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
-  if (limits.max_planned_bytes <= 0) {
+  if limits.max_planned_bytes <= 0 {
     return Err(OrientError.Limit);
   }
   return output_plan(checked_source(source)?, value, limits);
@@ -49,11 +49,11 @@ pub function plan(source: pixels.Layout, value: exif.Orientation, limits: Orient
 
 // Validate public records before callbacks, output allocation, or pixel access.
 pub function inspect(source: pixels.Image, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
-  if (limits.max_planned_bytes <= 0) {
+  if limits.max_planned_bytes <= 0 {
     return Err(OrientError.Limit);
   }
   let input = checked_source(source.layout)?;
-  if (source.data.len() != input.bytes) {
+  if source.data.len() != input.bytes {
     return Err(OrientError.Image(pixels.Storage));
   }
   return output_plan(input, value, limits);
@@ -63,7 +63,7 @@ pub function inspect(source: pixels.Image, value: exif.Orientation, limits: Orie
 function source_row(value: exif.Orientation, y: i32, l: pixels.Layout, channels: i32): (i32, i32) {
   let right = (l.width - 1) * channels;
   let bottom = (l.height - 1) * l.stride;
-  return match (value) {
+  return match value {
     exif.TopLeft => (y * l.stride, channels),
     exif.TopRight => (y * l.stride + right, -channels),
     exif.BottomRight => (bottom - y * l.stride + right, -channels),
@@ -78,11 +78,11 @@ function source_row(value: exif.Orientation, y: i32, l: pixels.Layout, channels:
 // Copy channel bytes without resampling, color conversion, or alpha arithmetic.
 pub function apply(source: pixels.Image, value: exif.Orientation, limits: OrientLimits, cancelled: () => bool): Result[pixels.Image, OrientError] {
   let plan = inspect(source, value, limits)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(OrientError.Cancelled);
   }
   let output = __alloc_u8(plan.output_bytes);
-  if (cancelled()) {
+  if cancelled() {
     return Err(OrientError.Cancelled);
   }
   let channels = pixels.channels(source.layout.format);
@@ -90,13 +90,13 @@ pub function apply(source: pixels.Image, value: exif.Orientation, limits: Orient
     let (from, step) = source_row(value, y, source.layout, channels);
     let to = y * plan.layout.stride;
     let remaining = plan.layout.width;
-    while (remaining > 0) {
-      if (cancelled()) {
+    while remaining > 0 {
+      if cancelled() {
         return Err(OrientError.Cancelled);
       }
-      let count = if (remaining < 64) { remaining } else { 64 };
+      let count = if remaining < 64 { remaining } else { 64 };
       let bytes = count * channels;
-      if (step == channels) {
+      if step == channels {
         for i in 0..bytes {
           output = output.with(to + i, source.data[from + i]);
         }
@@ -114,7 +114,7 @@ pub function apply(source: pixels.Image, value: exif.Orientation, limits: Orient
       remaining -= count;
     }
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(OrientError.Cancelled);
   }
   return Ok(pixels.Image { layout: plan.layout, data: output });

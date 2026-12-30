@@ -130,7 +130,7 @@ Runs `body` as a worker. The closure's captures cross the worker boundary, so th
 pub function spawn[T: Send](send body: () => T): Worker[T] {
   // The child makes no call into a C library or into the Java runtime of an
   // app. The test of target_os folds, so wasm keeps no process path.
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     return __spawn_process(body);
   }
   return __spawn_on(inline(), body);
@@ -145,13 +145,13 @@ A worker runs beside its caller on the engines that `spawn` gives a process. The
 <<15 pub function parallel(): bool>>=
 /// Whether `spawn` runs a worker beside its caller. When it is false, `spawn` runs the body before it returns.
 pub function parallel(): bool {
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     let size = 65536i64;
     let region = 0i64;
     unsafe {
       region = __worker_region(size);
     }
-    if (region > 0i64) {
+    if region > 0i64 {
       __unmap_region(region, size, false);
       return true;
     }
@@ -169,7 +169,7 @@ The child copies its result, because a box the body built can point at a box the
 ```fern
 <<4 function __spawn_process[T: Send](own body: () => T): Worker[T]>>=
 function __spawn_process[T: Send](own body: () => T): Worker[T] {
-  match (__fork_worker(body)) {
+  match __fork_worker(body) {
     Some(w) => {
       return w;
     },
@@ -187,16 +187,16 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
   unsafe {
     region = __worker_region(size);
   }
-  if (region <= 0i64) {
+  if region <= 0i64 {
     return None;
   }
   let parent = __stat_pid(false);
   let pid = proc_fork();
-  if (pid < 0) {
+  if pid < 0 {
     __unmap_region(region, size, false);
     return None;
   }
-  if (pid == 0) {
+  if pid == 0 {
     // The worker ends when its parent ends, so no worker runs detached:
     // Linux sends the signal, and on macOS a watchdog process sends it. A
     // parent that ended before this call sends nothing, so the worker also
@@ -204,7 +204,7 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
     // process that made it.
     let linked = reactor_ctl(-1, 6, 0, 0);
     let now = __stat_pid(true);
-    if (linked == -3 || parent > 0 && now > 0 && now != parent) {
+    if linked == -3 || parent > 0 && now > 0 && now != parent {
       unsafe {
         __worker_exit(region, 0 as usize);
       }
@@ -228,7 +228,7 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
 <<14 function __stat_pid(of_parent: bool): i32>>=
 function __stat_pid(of_parent: bool): i32 {
   let stat = "";
-  match (read_file("/proc/self/stat")) {
+  match read_file("/proc/self/stat") {
     Ok(text) => {
       stat = text;
     },
@@ -236,16 +236,16 @@ function __stat_pid(of_parent: bool): i32 {
       return 0;
     }
   }
-  if (!of_parent) {
+  if !of_parent {
     return __number_at(stat, 0);
   }
   let close = -1;
   for i in 0..stat.len() {
-    if (stat[i] == b')') {
+    if stat[i] == b')' {
       close = i;
     }
   }
-  if (close < 0) {
+  if close < 0 {
     return 0;
   }
   // After the name: a space, the state letter and a space.
@@ -256,7 +256,7 @@ function __stat_pid(of_parent: bool): i32 {
 function __number_at(text: string, at: i32): i32 {
   let n = 0;
   let i = at;
-  while (i >= 0 && i < text.len() && text[i] >= b'0' && text[i] <= b'9') {
+  while i >= 0 && i < text.len() && text[i] >= b'0' && text[i] <= b'9' {
     n = n * 10 + (text[i] - b'0') as i32;
     i += 1;
   }
@@ -272,14 +272,14 @@ Waits for the worker and returns its result. The call consumes the worker. A wor
 <<5 pub function (own w: Worker[T: Send]) join(): T>>=
 /// Returns the worker's result. The worker is consumed.
 pub function (own w: Worker[T: Send]) join(): T {
-  match (w.sched) {
+  match w.sched {
     Some(s) => {
       let out: T = __join_scheduled(s, w.index);
       return out;
     },
     None => {}
   }
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     let status = __wait_worker(w.pid);
     return __join_process(w, status);
   }
@@ -289,7 +289,7 @@ pub function (own w: Worker[T: Send]) join(): T {
 
 function __join_scheduled[T](s: dyn Scheduler, index: i32): T {
   let got: Option[T] = __adopt_region(s.finish(index));
-  match (got) {
+  match got {
     Some(x) => {
       return x;
     },
@@ -308,14 +308,14 @@ Copies the result of the process that exited with `status` into the parent heap.
 ```fern
 <<6 function __join_process[T: Send](own w: Worker[T], status: i32): T>>=
 function __join_process[T: Send](own w: Worker[T], status: i32): T {
-  if (status != 0) {
+  if status != 0 {
     __unmap_region(w.region, w.size, false);
     eprint("worker: the worker exited with status " + status.to_string() + " and no result");
     exit(134);
   }
   unsafe {
     let root: usize = __worker_reap(w.region);
-    if (root == 0) {
+    if root == 0 {
       __unmap_region(w.region, w.size, false);
       eprint("worker: the worker wrote no result");
       exit(134);
@@ -324,7 +324,7 @@ function __join_process[T: Send](own w: Worker[T], status: i32): T {
     let copied: Option[T] = __send_copy(v);
     __send_root(v);
     __unmap_region(w.region, w.size, true);
-    match (copied) {
+    match copied {
       Some(x) => {
         return x;
       },
@@ -349,10 +349,10 @@ pub enum Outcome[T] { Joined(T), Ended(i32) }
 /// Waits for the worker and returns its result, or the exit status of a
 /// worker that ended with no result. The worker is consumed.
 pub function (own w: Worker[T: Send]) outcome(): Outcome[T] {
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
-    if (w.pid > 0) {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
+    if w.pid > 0 {
       let status = __wait_worker(w.pid);
-      if (status != 0) {
+      if status != 0 {
         __unmap_region(w.region, w.size, false);
         return Ended(status);
       }
@@ -375,10 +375,10 @@ pub enum Polled[T] { Finished(T), Running(Worker[T]) }
 /// Returns `Finished` with the result of a finished worker, or `Running` with
 /// the worker. It does not wait. The call consumes the worker.
 pub function (own w: Worker[T: Send]) poll(): Polled[T] {
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
-    if (w.pid > 0) {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
+    if w.pid > 0 {
       let status = proc_waitpid_nohang(w.pid);
-      if (status == -1 || status == -4) {
+      if status == -1 || status == -4 {
         return Running(w);
       }
       return Finished(__join_process(w, status));
@@ -414,18 +414,18 @@ pub struct Waited[T] { index: i32, value: T, rest: Worker[T][] }
 /// Waits until one of `ws` finishes, and returns its index, its result and
 /// the other workers. The list must not be empty.
 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T] {
-  if (ws.len() == 0) {
+  if ws.len() == 0 {
     eprint("worker: wait_any of no workers");
     exit(134);
   }
   let (found, value, rest) = __scan(ws);
-  if (found >= 0) {
+  if found >= 0 {
     return __waited(found, value, rest);
   }
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     let drv = async.real_driver();
     let sig = signal.sigchld();
-    if (drv.watch_signal(sig) >= 0) {
+    if drv.watch_signal(sig) >= 0 {
       let (f, v, r) = __wait_signal(drv, rest);
       drv.unwatch_signal(sig);
       drv.close();
@@ -447,7 +447,7 @@ function __waited[T](found: i32, own value: Option[T], own rest: Worker[T][]): W
 // finished. Each wait ends at the exit of a child.
 function __wait_signal[T: Send](drv: async.RealDriver, own ws: Worker[T][]): (i32, Option[T], Worker[T][]) {
   let (found, value, rest) = __scan(ws);
-  if (found >= 0) {
+  if found >= 0 {
     return (found, value, rest);
   }
   let _ = drv.wait(1, None);
@@ -462,10 +462,10 @@ function __scan[T: Send](own ws: Worker[T][]): (i32, Option[T], Worker[T][]) {
   let value: Option[T] = None;
   let k = 0;
   for w in ws {
-    if (found >= 0) {
+    if found >= 0 {
       rest = rest.append(w);
     } else {
-      match (w.poll()) {
+      match w.poll() {
         Finished(v) => {
           found = k;
           value = Some(v);
@@ -484,7 +484,7 @@ function __join_first[T: Send](own ws: Worker[T][]): Waited[T] {
   let rest: Worker[T][] = [];
   let value: Option[T] = None;
   for w in ws {
-    if (value.is_none()) {
+    if value.is_none() {
       value = Some(w.join());
     } else {
       rest = rest.append(w);
@@ -520,12 +520,12 @@ pub struct Ticket { number: i32 }
 /// the pool has no worker and `submit` runs the handler itself.
 pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool {
   let p = Pool { pids: [], tos: [], froms: [], busy: [], next: 0, handler: handler, done_tickets: [], done: [] };
-  if (!(target_os() == "linux" || target_os() == "android" || target_os() == "darwin")) {
+  if !(target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
     return p;
   }
   for k in 0..n {
     let handler = p.handler;
-    match (__pool_spawn(p.tos, p.froms, (from: Reader, to: Writer): () => __pool_serve(from, to, handler))) {
+    match __pool_spawn(p.tos, p.froms, (from: Reader, to: Writer): () => __pool_serve(from, to, handler)) {
       Some(slot) => {
         p = Pool { ...p, pids: p.pids.append(slot.pid), tos: p.tos.append(slot.to), froms: p.froms.append(slot.from), busy: p.busy.append(None) };
       },
@@ -542,9 +542,9 @@ struct __Slot { pid: i32, to: Writer, from: Reader }
 // A new worker process that runs `serve` on its two pipes. The other
 // workers of its owner read `tos` and write `froms`.
 function __pool_spawn(tos: Writer[], froms: Reader[], serve: (Reader, Writer) => ()): Option[__Slot] {
-  match (pipe()) {
+  match pipe() {
     Ok(job) => {
-      match (pipe()) {
+      match pipe() {
         Ok(res) => {
           return __pool_fork(job.r, job.w, res.r, res.w, tos, froms, serve);
         },
@@ -569,10 +569,10 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
   }
   let parent = __stat_pid(false);
   let pid = -1;
-  if (region > 0i64) {
+  if region > 0i64 {
     pid = proc_fork();
   }
-  if (pid == 0) {
+  if pid == 0 {
     let linked = reactor_ctl(-1, 6, 0, 0);
     let now = __stat_pid(true);
     unsafe {
@@ -585,7 +585,7 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
         __fd_close(r.fd);
       }
     }
-    if (!(linked == -3 || parent > 0 && now > 0 && now != parent)) {
+    if !(linked == -3 || parent > 0 && now > 0 && now != parent) {
       serve(jr, rw);
     }
     unsafe {
@@ -593,12 +593,12 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
     }
     return None;
   } else {
-    if (region > 0i64) {
+    if region > 0i64 {
       __unmap_region(region, 4096i64, false);
     }
     let _ = jr.close();
     let _ = rw.close();
-    if (pid < 0) {
+    if pid < 0 {
       let _ = jw.close();
       let _ = rr.close();
       return None;
@@ -610,11 +610,11 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
 // The loop of a worker of a pool: an input, the handler, an output, until
 // the end of the input pipe.
 function __pool_serve(from: Reader, to: Writer, handler: (u8[]) => u8[]): () {
-  while (true) {
+  while true {
     let Some(input) = __pool_read(from) else {
       return;
     };
-    if (!__pool_write(to, handler(input))) {
+    if !__pool_write(to, handler(input)) {
       return;
     }
   }
@@ -623,12 +623,12 @@ function __pool_serve(from: Reader, to: Writer, handler: (u8[]) => u8[]): () {
 /// The number of workers of the pool that have no input. A pool with no
 /// worker is always idle.
 pub function (p: Pool) idle(): i32 {
-  if (p.pids.len() == 0) {
+  if p.pids.len() == 0 {
     return 1;
   }
   let n = 0;
   for t in p.busy {
-    if (t.is_none()) {
+    if t.is_none() {
       n += 1;
     }
   }
@@ -640,7 +640,7 @@ pub function (p: Pool) idle(): i32 {
 pub function (p: Pool) pending(): i32 {
   let n = p.done.len();
   for t in p.busy {
-    if (t.is_some()) {
+    if t.is_some() {
       n += 1;
     }
   }
@@ -651,13 +651,13 @@ pub function (p: Pool) pending(): i32 {
 /// the input. The pool must have an idle worker.
 pub function submit(own p: Pool, own input: u8[]): (Pool, Ticket) {
   let ticket = Ticket { number: p.next };
-  if (p.pids.len() == 0) {
+  if p.pids.len() == 0 {
     let out = p.handler(input);
     return (Pool { ...p, next: ticket.number + 1, done_tickets: p.done_tickets.append(ticket), done: p.done.append(out) }, ticket);
   }
   for k in 0..p.busy.len() {
-    if (p.busy[k].is_none()) {
-      if (!__pool_write(p.tos[k], input)) {
+    if p.busy[k].is_none() {
+      if !__pool_write(p.tos[k], input) {
         eprint("worker: a worker of a pool ended");
         exit(134);
       }
@@ -671,7 +671,7 @@ pub function submit(own p: Pool, own input: u8[]): (Pool, Ticket) {
 /// Waits until an input of the pool finishes, and returns the pool, the
 /// ticket of the input and its output. The pool must have an input.
 pub function wait_pool(own p: Pool): (Pool, Ticket, u8[]) {
-  if (p.done.len() > 0) {
+  if p.done.len() > 0 {
     let out = p.done[0];
     let ticket = p.done_tickets[0];
     return (Pool { ...p, done_tickets: p.done_tickets.drop(1), done: p.done.drop(1) }, ticket, out);
@@ -684,12 +684,12 @@ pub function wait_pool(own p: Pool): (Pool, Ticket, u8[]) {
       slots = slots.append((k, ticket));
     }
   }
-  if (fds.len() == 0) {
+  if fds.len() == 0 {
     eprint("worker: wait_pool of a pool with no input");
     exit(134);
   }
   let hit = poll(fds, -1);
-  while (hit < 0) {
+  while hit < 0 {
     hit = poll(fds, -1);
   }
   let (k, ticket) = slots[hit];
@@ -730,32 +730,32 @@ function __pool_read(r: Reader): Option[u8[]] {
 // size it asks for, and a larger request on each short read would leave a box
 // of each large size class on the free lists.
 function __pool_chunk(n: i32): i32 {
-  if (n > 65536) {
+  if n > 65536 {
     return 65536;
   }
   return n;
 }
 
 function __pool_read_n(r: Reader, n: i32): Option[u8[]] {
-  if (n == 0) {
+  if n == 0 {
     return Some([]);
   }
   let Ok(first) = r.read_chunk_bytes(__pool_chunk(n)) else {
     return None;
   };
-  if (first.len() == n) {
+  if first.len() == n {
     return Some(first);
   }
-  if (first.len() == 0) {
+  if first.len() == 0 {
     return None;
   }
   let got = first.len();
   let out = __bytes_into(__alloc_u8(n), 0, first, 0, got);
-  while (got < n) {
+  while got < n {
     let Ok(chunk) = r.read_chunk_bytes(__pool_chunk(n - got)) else {
       return None;
     };
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       return None;
     }
     out = __bytes_into(out, got, chunk, 0, chunk.len());
@@ -800,7 +800,7 @@ const __TICKETS: i32 = 2048;
 /// The next item that no worker has, or None when each item has a worker.
 pub function (s: Share) next(): Option[i32] {
   let at = s.at.get();
-  if (at < s.end.get()) {
+  if at < s.end.get() {
     s.at.set(at + 1);
     return Some(at);
   }
@@ -810,7 +810,7 @@ pub function (s: Share) next(): Option[i32] {
   let Ok(ticket) = r.read_chunk_bytes(2) else {
     return None;
   };
-  if (ticket.len() < 2) {
+  if ticket.len() < 2 {
     return None;
   }
   let first = (ticket[0] as i32 | ticket[1] as i32 << 8) * s.step;
@@ -824,7 +824,7 @@ pub function (s: Share) next(): Option[i32] {
 /// `OFFER_BYTES`, or the caller has called `take`.
 pub function (s: Share) offer(part: u8[]): bool {
   let n = part.len();
-  if (!s.gives.get() || n > OFFER_BYTES) {
+  if !s.gives.get() || n > OFFER_BYTES {
     return false;
   }
   let Some(l) = s.parts else {
@@ -846,7 +846,7 @@ pub function (s: Share) take(): Option[u8[]] {
   let Ok(record) = l.from.read_chunk_bytes(__OFFER_RECORD) else {
     return None;
   };
-  if (record.len() < __OFFER_RECORD) {
+  if record.len() < __OFFER_RECORD {
     return None;
   }
   let n = record[0] as i32 | record[1] as i32 << 8;
@@ -855,7 +855,7 @@ pub function (s: Share) take(): Option[u8[]] {
 
 function (s: Share) __stop_offers(): () {
   if let Some(l) = s.parts {
-    if (s.gives.get()) {
+    if s.gives.get() {
       s.gives.set(false);
       unsafe {
         __fd_close(l.to.fd);
@@ -870,7 +870,7 @@ function (s: Share) __stop_offers(): () {
 /// can use.
 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[] {
   let n = threads.min(count);
-  if (n > 1 && (target_os() == "linux" || target_os() == "android" || target_os() == "darwin")) {
+  if n > 1 && (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
     if let Some(s) = __shared(count) {
       return __divide_from(n - 1, s, body);
     }
@@ -881,7 +881,7 @@ pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T):
 // The tickets of `count` items in a pipe, and a pipe for the offers. None
 // on an engine with no processes.
 function __shared(count: i32): Option[Share] {
-  if (!parallel()) {
+  if !parallel() {
     return None;
   }
   let Ok(tickets) = pipe() else {
@@ -899,7 +899,7 @@ function __shared(count: i32): Option[Share] {
   }
   let wrote = tickets.w.write_bytes(bytes);
   let _ = tickets.w.close();
-  if (wrote.is_err() || parts.w.set_nonblocking(true).is_err()) {
+  if wrote.is_err() || parts.w.set_nonblocking(true).is_err() {
     let _ = tickets.r.close();
     let _ = parts.r.close();
     let _ = parts.w.close();
@@ -913,7 +913,7 @@ function __shared(count: i32): Option[Share] {
 
 // Starts `more` workers and runs `body` in the caller after the last one.
 function __divide_from[T: Send](more: i32, s: Share, body: (Share) => T): T[] {
-  if (more > 0) {
+  if more > 0 {
     if let Some(w) = __fork_worker((): T => body(s)) {
       let rest = __divide_from(more - 1, s, body);
       return rest.append(w.join());
@@ -965,10 +965,10 @@ pub struct Outbox { link: Option[__Link], stop: Cell[bool], kept: Cell[u8[][]] }
 /// Gives `part` to the parent. Returns false when the handler must stop:
 /// the parent asked for a cancel, or the parent is not there.
 pub function (o: Outbox) emit(part: u8[]): bool {
-  match (o.link) {
+  match o.link {
     Some(l) => {
       let one: u8[] = [1 as u8];
-      if (!__pool_write(l.to, one.concat(part))) {
+      if !__pool_write(l.to, one.concat(part)) {
         o.stop.set(true);
         return false;
       }
@@ -983,13 +983,13 @@ pub function (o: Outbox) emit(part: u8[]): bool {
 
 /// True when the handler must stop. The call does not wait.
 pub function (o: Outbox) cancelled(): bool {
-  if (o.stop.get()) {
+  if o.stop.get() {
     return true;
   }
   let Some(l) = o.link else {
     return false;
   };
-  if (poll([l.from.fd], 0) < 0) {
+  if poll([l.from.fd], 0) < 0 {
     return false;
   }
   // The parent sends no request while this one is at work. So the pipe has
@@ -1011,9 +1011,9 @@ struct __ServiceBody[S] { start: () => S, handle: (own S, u8[], Outbox) => S }
 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S] {
   let none: Option[S] = None;
   let fns = __ServiceBody { start: start, handle: handle };
-  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+  if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     let slot = __pool_spawn([], [], (from: Reader, to: Writer): () => __service_serve(from, to, fns.start, fns.handle));
-    if (slot.is_some()) {
+    if slot.is_some() {
       return Service { slot: slot, busy: false, gone: None, state: none, handle: fns.handle, ready: [] };
     }
   }
@@ -1025,18 +1025,18 @@ pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) 
 function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (own S, u8[], Outbox) => S): () {
   let state = start();
   let end: u8[] = [0 as u8];
-  while (true) {
+  while true {
     let Some(message) = __pool_read(from) else {
       return;
     };
     // A cancel that the parent sent after the handler returned.
-    if (message.len() == 0 || message[0] == 0 as u8) {
+    if message.len() == 0 || message[0] == 0 as u8 {
       continue;
     }
     let none: u8[][] = [];
     let box = Outbox { link: Some(__Link { to: to, from: from }), stop: cell_new(false), kept: cell_new(none) };
     state = handle(state, message.drop(1), box);
-    if (!__pool_write(to, end)) {
+    if !__pool_write(to, end) {
       return;
     }
   }
@@ -1050,7 +1050,7 @@ pub function (s: Service[S]) busy(): bool {
 /// The number of the process of the worker. None on an engine with no
 /// processes, and after the worker ended.
 pub function (s: Service[S]) pid(): Option[i32] {
-  return match (s.slot) {
+  return match s.slot {
     Some(slot) => Some(slot.pid),
     None => None,
   };
@@ -1059,18 +1059,18 @@ pub function (s: Service[S]) pid(): Option[i32] {
 /// Gives `input` to the worker as a request. The service must not be busy.
 /// When the worker is gone, the next event is `Gone`.
 pub function (own s: Service[S]) request(input: u8[]): Service[S] {
-  if (s.busy) {
+  if s.busy {
     eprint("worker: a request to a service that is busy");
     exit(134);
   }
-  if (s.gone.is_some()) {
+  if s.gone.is_some() {
     return s;
   }
   let Some(slot) = s.slot else {
     return __service_inline(s, input);
   };
   let one: u8[] = [1 as u8];
-  if (!__pool_write(slot.to, one.concat(input))) {
+  if !__pool_write(slot.to, one.concat(input)) {
     return __service_reaped(s);
   }
   return Service { ...s, busy: true };
@@ -1113,14 +1113,14 @@ function __service_reaped[S](own s: Service[S]): Service[S] {
 /// `emit` or `cancelled`. The parent still reads the events of the request
 /// to its `End`. A cancel of a service that is not busy does nothing.
 pub function (own s: Service[S]) cancel(): Service[S] {
-  if (!s.busy) {
+  if !s.busy {
     return s;
   }
   let Some(slot) = s.slot else {
     return s;
   };
   let zero: u8[] = [0 as u8];
-  if (!__pool_write(slot.to, zero)) {
+  if !__pool_write(slot.to, zero) {
     return __service_reaped(s);
   }
   return s;
@@ -1148,34 +1148,34 @@ pub function (own s: Service[S]) wait_for(ms: i32): (Service[S], Event) {
 // 0 waits for that, and a signal does not end the wait.
 function __service_readable(fd: i32, timeout: i32): bool {
   let hit = poll([fd], timeout);
-  while (hit < 0 && timeout < 0) {
+  while hit < 0 && timeout < 0 {
     hit = poll([fd], timeout);
   }
   return hit >= 0;
 }
 
 function __service_event[S](own s: Service[S], timeout: i32): (Service[S], Event) {
-  match (s.gone) {
+  match s.gone {
     Some(status) => {
       return (s, Gone(status));
     },
     None => {}
   }
-  if (!s.busy) {
+  if !s.busy {
     return (s, Nothing);
   }
   let Some(slot) = s.slot else {
     let event = s.ready[0];
     return (Service { ...s, busy: s.ready.len() > 1, ready: s.ready.drop(1) }, event);
   };
-  if (!__service_readable(slot.from.fd, timeout)) {
+  if !__service_readable(slot.from.fd, timeout) {
     return (s, Nothing);
   }
   let Some(message) = __pool_read(slot.from) else {
     let after = __service_reaped(s);
     return (after, Gone(after.gone.unwrap_or(-1)));
   };
-  if (message.len() > 0 && message[0] == 1 as u8) {
+  if message.len() > 0 && message[0] == 1 as u8 {
     return (s, Part(message.drop(1)));
   }
   return (Service { ...s, busy: false }, End);
@@ -1197,7 +1197,7 @@ function __service_end[S](own s: Service[S], kill: bool): i32 {
   let Some(slot) = s.slot else {
     return s.gone.unwrap_or(0);
   };
-  if (kill) {
+  if kill {
     let _ = signal_send(slot.pid, 9);
   }
   let _ = slot.to.close();
@@ -1214,7 +1214,7 @@ A signal that lands while the parent waits makes `proc_waitpid` return `EINTR`, 
 <<7 function __wait_worker(pid: i32): i32>>=
 function __wait_worker(pid: i32): i32 {
   let status = proc_waitpid(pid);
-  while (status == -4) {
+  while status == -4 {
     status = proc_waitpid(pid);
   }
   return status;
@@ -1245,7 +1245,7 @@ Removes the region before a fallback, failure, or completed join. A completed jo
 function __unmap_region(region: i64, size: i64, reaped: bool): () {
   unsafe {
     let rc = __worker_unmap(region, size, reaped);
-    if (rc != 0) {
+    if rc != 0 {
       eprint("worker: cannot remove the worker region: " + rc.to_string());
       exit(134);
     }
@@ -1281,7 +1281,7 @@ pub function inline(): Inline {
 // worker that ended with no result, as it is for a worker process.
 pub function exit_status(code: i32): i32 {
   unsafe {
-    if (__task_inline(0) == 0) {
+    if __task_inline(0) == 0 {
       return code;
     }
   }

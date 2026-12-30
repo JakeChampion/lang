@@ -95,7 +95,7 @@ pub function (w: BytesWriter) write_string(s: string): BytesWriter {
   let bs: [u8] = s.as_bytes();
   let data = w.data;
   let i = 0;
-  while (i < bs.len()) {
+  while i < bs.len() {
     data = data.append(bs[i]);
     i += 1;
   }
@@ -105,7 +105,7 @@ pub function (w: BytesWriter) write_string(s: string): BytesWriter {
 pub function (w: BytesWriter) write_bytes(bs: u8[]): BytesWriter {
   let data = w.data;
   let i = 0;
-  while (i < bs.len()) {
+  while i < bs.len() {
     data = data.append(bs[i]);
     i += 1;
   }
@@ -163,18 +163,18 @@ pub function buf_writer_new(w: Writer, cap: i32): BufWriter {
 }
 
 pub function (b: BufWriter) write_string(s: string): Result[BufWriter, IoError] {
-  if (buf_len(b.buf.h) == 0 && s.len() >= b.cap) {
+  if buf_len(b.buf.h) == 0 && s.len() >= b.cap {
     return __buf_writer_put(b, s);
   }
   buf_push(b.buf.h, s);
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
 }
 
 pub function (b: BufWriter) write_bytes(bytes: u8[]): Result[BufWriter, IoError] {
-  if (buf_len(b.buf.h) == 0 && bytes.len() >= b.cap) {
+  if buf_len(b.buf.h) == 0 && bytes.len() >= b.cap {
     return __buf_writer_put_bytes(b, bytes);
   }
   buf_push_bytes_range(b.buf.h, bytes, 0, bytes.len());
@@ -182,7 +182,7 @@ pub function (b: BufWriter) write_bytes(bytes: u8[]): Result[BufWriter, IoError]
 }
 
 pub function (b: BufWriter) write_bytes_range(bytes: u8[], lo: i32, hi: i32): Result[BufWriter, IoError] {
-  if (lo <= 0 && hi >= bytes.len()) {
+  if lo <= 0 && hi >= bytes.len() {
     return b.write_bytes(bytes);
   }
   buf_push_bytes_range(b.buf.h, bytes, lo, hi);
@@ -206,7 +206,7 @@ pub function (b: BufWriter) write_bytes_expanded(bytes: u8[], table: u8[]): Resu
 
 pub function (b: BufWriter) write_range(s: string, lo: i32, hi: i32): Result[BufWriter, IoError] {
   buf_push_range(b.buf.h, s, lo, hi);
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
@@ -214,7 +214,7 @@ pub function (b: BufWriter) write_range(s: string, lo: i32, hi: i32): Result[Buf
 
 pub function (b: BufWriter) write_mapped(s: string, table: u8[]): Result[BufWriter, IoError] {
   buf_push_mapped(b.buf.h, s, table);
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
@@ -222,7 +222,7 @@ pub function (b: BufWriter) write_mapped(s: string, table: u8[]): Result[BufWrit
 
 pub function (b: BufWriter) write_filtered(s: string, drop: u8[]): Result[BufWriter, IoError] {
   buf_push_filtered(b.buf.h, s, drop);
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
@@ -230,7 +230,7 @@ pub function (b: BufWriter) write_filtered(s: string, drop: u8[]): Result[BufWri
 
 pub function (b: BufWriter) write_expanded(s: string, table: u8[]): Result[BufWriter, IoError] {
   buf_push_expanded(b.buf.h, s, table);
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
@@ -238,7 +238,7 @@ pub function (b: BufWriter) write_expanded(s: string, table: u8[]): Result[BufWr
 
 pub function (b: BufWriter) write_byte(byte: i32): Result[BufWriter, IoError] {
   buf_push_byte(b.buf.h, byte);
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
@@ -246,14 +246,14 @@ pub function (b: BufWriter) write_byte(byte: i32): Result[BufWriter, IoError] {
 
 pub function (b: BufWriter) write_u64(n: u64): Result[BufWriter, IoError] {
   buf_push_decimal(b.buf.h, n);
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
 }
 
 pub function (b: BufWriter) write_i64(n: i64): Result[BufWriter, IoError] {
-  if (n < 0 as i64) {
+  if n < 0 as i64 {
     let w = b.write_string("-")?;
     return w.write_u64(0 as u64 - n as u64);
   }
@@ -261,7 +261,7 @@ pub function (b: BufWriter) write_i64(n: i64): Result[BufWriter, IoError] {
 }
 
 pub(package) function buf_push_i64(h: usize, n: i64): () {
-  if (n < 0 as i64) {
+  if n < 0 as i64 {
     buf_push_byte(h, 45);
     buf_push_decimal(h, 0 as u64 - n as u64);
     return;
@@ -275,7 +275,7 @@ pub(package) function buf_push_i64(h: usize, n: i64): () {
 ```fern
 <<6 pub function (b: BufWriter) flush(): Result[BufWriter, IoError]>>=
 pub function (b: BufWriter) flush(): Result[BufWriter, IoError] {
-  if (buf_len(b.buf.h) == 0) {
+  if buf_len(b.buf.h) == 0 {
     return __buf_writer_failed(b);
   }
   return __buf_writer_put_bytes(b, buf_take_bytes(b.buf.h));
@@ -283,11 +283,11 @@ pub function (b: BufWriter) flush(): Result[BufWriter, IoError] {
 
 pub function (own b: BufWriter) close(): Result[(), IoError] {
   let pending = buf_len(b.buf.h);
-  let failed: Option[IoError] = match (b.flush()) { Err(e) => Some(e), Ok(_) => None };
+  let failed: Option[IoError] = match b.flush() { Err(e) => Some(e), Ok(_) => None };
   if let Err(e) = b.w.close() {
     return Err(e);
   }
-  if (pending > 0) {
+  if pending > 0 {
     if let Some(e) = failed {
       return Err(e);
     }
@@ -308,7 +308,7 @@ pub function (b: BufWriter) handle(): usize {
 }
 
 pub function (b: BufWriter) settle(): Result[BufWriter, IoError] {
-  if (buf_len(b.buf.h) < b.cap) {
+  if buf_len(b.buf.h) < b.cap {
     return Ok(b);
   }
   return b.flush();
@@ -383,7 +383,7 @@ function byte_line_end_of_input[T](s: ByteLineReader, last: T): Result[(T, ByteL
 ```fern
 <<10 function copy_line_bytes(chunk: u8[], lo: i32, hi: i32): u8[]>>=
 function copy_line_bytes(chunk: u8[], lo: i32, hi: i32): u8[] {
-  if (lo == 0 && hi == chunk.len()) {
+  if lo == 0 && hi == chunk.len() {
     return chunk;
   }
   return __bytes_into(__alloc_u8(hi - lo), 0, chunk, lo, hi - lo);
@@ -391,7 +391,7 @@ function copy_line_bytes(chunk: u8[], lo: i32, hi: i32): u8[] {
 
 function byte_line_end(chunk: u8[], pos: i32, term: i32): i32 {
   let end = __memchr_bytes(chunk, term, pos);
-  if (end < 0) {
+  if end < 0 {
     return chunk.len();
   }
   return end;
@@ -405,11 +405,11 @@ function byte_line_end(chunk: u8[], pos: i32, term: i32): i32 {
 pub function (lr: ByteLineReader) next_line_bytes(): Result[(Option[u8[]], ByteLineReader), IoError] {
   let s = lr;
   let b = 0 as usize;
-  while (true) {
+  while true {
     let end = byte_line_end(s.chunk, s.pos, s.term);
-    if (end < s.chunk.len()) {
+    if end < s.chunk.len() {
       end += 1;
-      if (b == 0 as usize) {
+      if b == 0 as usize {
         return Ok((Some(copy_line_bytes(s.chunk, s.pos, end)), ByteLineReader { ...s, pos: end }));
       }
       buf_push_bytes_range(b, s.chunk, s.pos, end);
@@ -417,15 +417,15 @@ pub function (lr: ByteLineReader) next_line_bytes(): Result[(Option[u8[]], ByteL
       buf_free(b);
       return Ok((Some(line), ByteLineReader { ...s, pos: end }));
     }
-    if (s.pos < s.chunk.len()) {
-      if (b == 0 as usize) {
+    if s.pos < s.chunk.len() {
+      if b == 0 as usize {
         b = buf_new(s.chunk.len() - s.pos);
       }
       buf_push_bytes_range(b, s.chunk, s.pos, s.chunk.len());
     }
-    if (s.eof) {
+    if s.eof {
       s = ByteLineReader { ...s, chunk: [], pos: 0 };
-      if (b == 0 as usize) {
+      if b == 0 as usize {
         let none: Option[u8[]] = None;
         return byte_line_end_of_input(s, none);
       }
@@ -433,12 +433,12 @@ pub function (lr: ByteLineReader) next_line_bytes(): Result[(Option[u8[]], ByteL
       buf_free(b);
       return Ok((Some(tail), s));
     }
-    match (s.r.read_chunk_bytes(s.chunk_size)) {
+    match s.r.read_chunk_bytes(s.chunk_size) {
       Ok(chunk) => {
         s = ByteLineReader { ...s, chunk: chunk, pos: 0, eof: chunk.len() == 0 };
       },
       Err(e) => {
-        if (b == 0 as usize) {
+        if b == 0 as usize {
           return Err(e);
         }
         s = ByteLineReader { ...s, chunk: [], pos: 0, eof: true, failed: Some(e) };
@@ -450,27 +450,27 @@ pub function (lr: ByteLineReader) next_line_bytes(): Result[(Option[u8[]], ByteL
 pub function (lr: ByteLineReader) skip_line(): Result[(bool, ByteLineReader), IoError] {
   let s = lr;
   let partial = false;
-  while (true) {
+  while true {
     let end = byte_line_end(s.chunk, s.pos, s.term);
-    if (end < s.chunk.len()) {
+    if end < s.chunk.len() {
       return Ok((true, ByteLineReader { ...s, pos: end + 1 }));
     }
-    if (s.pos < s.chunk.len()) {
+    if s.pos < s.chunk.len() {
       partial = true;
     }
-    if (s.eof) {
+    if s.eof {
       s = ByteLineReader { ...s, chunk: [], pos: 0 };
-      if (partial) {
+      if partial {
         return Ok((true, s));
       }
       return byte_line_end_of_input(s, false);
     }
-    match (s.r.read_chunk_bytes(s.chunk_size)) {
+    match s.r.read_chunk_bytes(s.chunk_size) {
       Ok(chunk) => {
         s = ByteLineReader { ...s, chunk: chunk, pos: 0, eof: chunk.len() == 0 };
       },
       Err(e) => {
-        if (!partial) {
+        if !partial {
           return Err(e);
         }
         s = ByteLineReader { ...s, chunk: [], pos: 0, eof: true, failed: Some(e) };
@@ -481,16 +481,16 @@ pub function (lr: ByteLineReader) skip_line(): Result[(bool, ByteLineReader), Io
 
 pub function (lr: ByteLineReader) next_chunk_bytes(): Result[(Option[u8[]], ByteLineReader), IoError] {
   let s = lr;
-  if (s.pos < s.chunk.len()) {
+  if s.pos < s.chunk.len() {
     let rest = copy_line_bytes(s.chunk, s.pos, s.chunk.len());
     return Ok((Some(rest), ByteLineReader { ...s, chunk: [], pos: 0 }));
   }
-  if (s.eof) {
+  if s.eof {
     let none: Option[u8[]] = None;
     return byte_line_end_of_input(s, none);
   }
   let chunk = s.r.read_chunk_bytes(s.chunk_size)?;
-  if (chunk.len() == 0) {
+  if chunk.len() == 0 {
     return Ok((None, ByteLineReader { ...s, eof: true }));
   }
   return Ok((Some(chunk), s));
@@ -519,12 +519,12 @@ pub function line_reader_new(r: Reader, term: i32, chunk_size: i32): LineReader 
 <<15 pub function (lr: LineReader) next_line(): Result[(Option[string], LineReader), IoError]>>=
 pub function (lr: LineReader) next_line(): Result[(Option[string], LineReader), IoError] {
   let (line, raw) = lr.raw.next_line_bytes()?;
-  match (line) {
+  match line {
     None => {
       return Ok((None, LineReader { raw: raw }));
     },
     Some(bytes) => {
-      match (utf8.from_bytes(bytes)) {
+      match utf8.from_bytes(bytes) {
         Ok(text) => {
           return Ok((Some(text), LineReader { raw: raw }));
         },
@@ -549,20 +549,20 @@ function invalid_text(raw: ByteLineReader): IoError {
 ```fern
 <<16 function text_scalar_width(lead: i32): i32>>=
 function text_scalar_width(lead: i32): i32 {
-  if (lead >= 194 && lead <= 223) {
+  if lead >= 194 && lead <= 223 {
     return 2;
   }
-  if (lead >= 224 && lead <= 239) {
+  if lead >= 224 && lead <= 239 {
     return 3;
   }
-  if (lead >= 240 && lead <= 244) {
+  if lead >= 240 && lead <= 244 {
     return 4;
   }
   return 0;
 }
 
 function text_second_byte_valid(lead: i32, second: i32): bool {
-  match (lead) {
+  match lead {
     224 => {
       return second >= 160;
     },
@@ -583,21 +583,21 @@ function text_second_byte_valid(lead: i32, second: i32): bool {
 
 function text_chunk_end(bytes: u8[]): i32 {
   let n = bytes.len();
-  if (n == 0) {
+  if n == 0 {
     return 0;
   }
   let start = n - 1;
-  while (start > 0 && n - start <= 3 && bytes[start] >= 128 as u8 && bytes[start] < 192 as u8) {
+  while start > 0 && n - start <= 3 && bytes[start] >= 128 as u8 && bytes[start] < 192 as u8 {
     start -= 1;
   }
   let lead = bytes[start] as i32;
   let width = text_scalar_width(lead);
-  if (width == 0 || n - start >= width) {
+  if width == 0 || n - start >= width {
     return n;
   }
-  if (n - start > 1) {
+  if n - start > 1 {
     let second = bytes[start + 1] as i32;
-    if (!text_second_byte_valid(lead, second)) {
+    if !text_second_byte_valid(lead, second) {
       return n;
     }
   }
@@ -612,7 +612,7 @@ function text_chunk_end(bytes: u8[]): i32 {
 pub function (lr: LineReader) next_chunk(): Result[(Option[string], LineReader), IoError] {
   let (first, raw) = lr.raw.next_chunk_bytes()?;
   let bytes: u8[] = [];
-  match (first) {
+  match first {
     None => {
       return Ok((None, LineReader { raw: raw }));
     },
@@ -620,19 +620,19 @@ pub function (lr: LineReader) next_chunk(): Result[(Option[string], LineReader),
       bytes = chunk;
     }
   }
-  while (true) {
+  while true {
     let end = text_chunk_end(bytes);
-    if (end > 0) {
+    if end > 0 {
       let prefix = bytes;
-      if (end < bytes.len()) {
+      if end < bytes.len() {
         prefix = copy_line_bytes(bytes, 0, end);
       }
-      match (utf8.from_bytes(prefix)) {
+      match utf8.from_bytes(prefix) {
         Err(_) => {
           return Err(invalid_text(raw));
         },
         Ok(text) => {
-          if (end < bytes.len()) {
+          if end < bytes.len() {
             raw = ByteLineReader { ...raw, chunk: bytes, pos: end };
           }
           return Ok((Some(text), LineReader { raw: raw }));
@@ -641,7 +641,7 @@ pub function (lr: LineReader) next_chunk(): Result[(Option[string], LineReader),
     }
     let (more, next) = raw.next_chunk_bytes()?;
     raw = next;
-    match (more) {
+    match more {
       None => {
         return Err(invalid_text(raw));
       },

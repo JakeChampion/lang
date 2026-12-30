@@ -81,7 +81,7 @@ pub struct Key { rk: u8[], h: u8[] }
 ```fern
 <<4 pub function key(bytes: [u8]): Result[Key, aead.AeadError]>>=
 pub function key(bytes: [u8]): Result[Key, aead.AeadError] {
-  if (bytes.len() != 16 && bytes.len() != 32) {
+  if bytes.len() != 16 && bytes.len() != 32 {
     return Err(aead.KeyLength(bytes.len()));
   }
   let rk = __aes_expand_key(bytes);
@@ -113,10 +113,10 @@ pub function (k: Key) seal(nonce: [u8], plaintext: [u8], aad: [u8]): Result[u8[]
 
 pub function (k: Key) open(nonce: [u8], sealed: [u8], aad: [u8]): Result[u8[], aead.AeadError] {
   unsafe {
-    if (nonce.len() != 12) {
+    if nonce.len() != 12 {
       return Err(aead.NonceLength(nonce.len()));
     }
-    if (sealed.len() < 16) {
+    if sealed.len() < 16 {
       return Err(aead.Forged);
     }
     let n = sealed.len() - 16;
@@ -136,25 +136,25 @@ A record layer seals and opens in the buffer that carries the record. The nonce 
 ```fern
 <<7 pub function (k: Key) seal_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i32, aad_n: i32, at: i32, n: i32): Result[u8[], aead.AeadError]>>=
 pub function (k: Key) seal_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i32, aad_n: i32, at: i32, n: i32): Result[u8[], aead.AeadError] {
-  if (iv.len() != 12) {
+  if iv.len() != 12 {
     return Err(aead.NonceLength(iv.len()));
   }
-  if (aead.overlaps(aad_at, aad_n, at, n)) {
+  if aead.overlaps(aad_at, aad_n, at, n) {
     return Err(aead.Overlap);
   }
   return Ok(__aes_gcm_seal_into(k.rk, k.h, iv, seq, buf, aad_at, aad_n, at, n));
 }
 
 pub function (k: Key) open_in_place(iv: [u8], seq: u64, own buf: u8[], aad_at: i32, aad_n: i32, at: i32, n: i32): Result[u8[], aead.AeadError] {
-  if (iv.len() != 12) {
+  if iv.len() != 12 {
     return Err(aead.NonceLength(iv.len()));
   }
-  if (aead.overlaps(aad_at, aad_n, at, n)) {
+  if aead.overlaps(aad_at, aad_n, at, n) {
     return Err(aead.Overlap);
   }
   buf = __aes_gcm_open_into(k.rk, k.h, iv, seq, buf, aad_at, aad_n, at, n);
   __ct_public(buf[at + n:at + n + 1]);
-  if (buf[at + n] != 0) {
+  if buf[at + n] != 0 {
     crypto.erase(buf);
     return Err(aead.Forged);
   }

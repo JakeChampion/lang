@@ -12,31 +12,31 @@ function input_error(f: ssa.SFunc): string {
   for b in f.blocks {
     count += b.insts.len();
   }
-  if (f.name == "" || f.name.starts_with("__fern_") || f.nparams != 2 || f.takes_env || f.nvals < 2 || f.nvals > count || ssa.block_with_id(f, f.entry) < 0) {
+  if f.name == "" || f.name.starts_with("__fern_") || f.nparams != 2 || f.takes_env || f.nvals < 2 || f.nvals > count || ssa.block_with_id(f, f.entry) < 0 {
     return "invalid scalar helper boundary";
   }
   let blocks: i32[] = [];
   let values: i32[] = [];
   let params: i32[] = [];
   for b in f.blocks {
-    if (b.id < 0 || util.index_of_i32(blocks, b.id) >= 0 || b.id == f.entry && b.preds.len() != 0 || b.id != f.entry && b.preds.len() == 0) {
+    if b.id < 0 || util.index_of_i32(blocks, b.id) >= 0 || b.id == f.entry && b.preds.len() != 0 || b.id != f.entry && b.preds.len() == 0 {
       return "invalid scalar helper block";
     }
     blocks = blocks.append(b.id);
     let body = false;
     for op in b.insts {
-      if (op.result < 0 || op.result >= f.nvals || util.index_of_i32(values, op.result) >= 0) {
+      if op.result < 0 || op.result >= f.nvals || util.index_of_i32(values, op.result) >= 0 {
         return "invalid scalar helper definition";
       }
       values = values.append(op.result);
-      if (op.kind_tag == ssa.PARAM) {
-        if (b.id != f.entry || op.imm < 0 || op.imm > 1 || util.index_of_i32(params, op.imm) >= 0) {
+      if op.kind_tag == ssa.PARAM {
+        if b.id != f.entry || op.imm < 0 || op.imm > 1 || util.index_of_i32(params, op.imm) >= 0 {
           return "invalid scalar helper parameter";
         }
         params = params.append(op.imm);
       }
-      if (op.kind_tag == ssa.PHI) {
-        if (body || b.preds.len() == 0 || op.args.len() != b.preds.len() || op.imm != 0 || op.str != "") {
+      if op.kind_tag == ssa.PHI {
+        if body || b.preds.len() == 0 || op.args.len() != b.preds.len() || op.imm != 0 || op.str != "" {
           return "invalid scalar helper phi";
         }
       } else {
@@ -46,28 +46,28 @@ function input_error(f: ssa.SFunc): string {
     let seen: i32[] = [];
     for p in b.preds {
       let pi = ssa.block_with_id(f, p);
-      if (pi < 0 || util.index_of_i32(seen, p) >= 0 || !ssa.branches_to(f.blocks[pi].term, b.id)) {
+      if pi < 0 || util.index_of_i32(seen, p) >= 0 || !ssa.branches_to(f.blocks[pi].term, b.id) {
         return "invalid scalar helper predecessor";
       }
       seen = seen.append(p);
     }
-    if (!ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f) {
+    if !ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f {
       return "invalid scalar helper terminator";
     }
     let targets: i32[] = [];
-    if (b.term.kind_tag == ssa.BrTerm) {
+    if b.term.kind_tag == ssa.BrTerm {
       targets = [b.term.target];
-    } else if (b.term.kind_tag == ssa.BrIfTerm) {
+    } else if b.term.kind_tag == ssa.BrIfTerm {
       targets = [b.term.t, b.term.f];
     }
     for t in targets {
       let ti = ssa.block_with_id(f, t);
-      if (ti < 0 || util.index_of_i32(f.blocks[ti].preds, b.id) < 0) {
+      if ti < 0 || util.index_of_i32(f.blocks[ti].preds, b.id) < 0 {
         return "invalid scalar helper successor";
       }
     }
   }
-  if (params.len() != 2) {
+  if params.len() != 2 {
     return "scalar helper parameter count";
   }
   return "";
@@ -79,12 +79,12 @@ function readable(row: i32[], id: i32): bool {
 
 pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
   let error = input_error(f);
-  if (error != "") {
+  if error != "" {
     return refused(f, error);
   }
   let empty: i32[] = [];
   let i = 0;
-  while (i < f.nvals) {
+  while i < f.nvals {
     empty = empty.append(-1);
     i += 1;
   }
@@ -95,36 +95,36 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
     done = done.append(false);
   }
   let remaining = f.blocks.len();
-  while (remaining > 0) {
+  while remaining > 0 {
     let chosen = -1;
     i = 0;
     for b in f.blocks {
       let ready = !done[i];
       for p in b.preds {
-        if (!done[ssa.block_with_id(f, p)]) {
+        if !done[ssa.block_with_id(f, p)] {
           ready = false;
         }
       }
-      if (ready && chosen < 0) {
+      if ready && chosen < 0 {
         chosen = i;
       }
       i += 1;
     }
-    if (chosen < 0) {
+    if chosen < 0 {
       return refused(f, "unsupported scalar helper cycle");
     }
     let b = f.blocks[chosen];
     let row = empty;
-    if (b.preds.len() > 0) {
+    if b.preds.len() > 0 {
       row = rows[ssa.block_with_id(f, b.preds[0])];
       for p in b.preds {
         let other = rows[ssa.block_with_id(f, p)];
         i = 0;
-        while (i < f.nvals) {
+        while i < f.nvals {
           let value = -1;
-          if (row[i] >= 0 && other[i] >= 0) {
+          if row[i] >= 0 && other[i] >= 0 {
             value = 0;
-            if (row[i] == 1 && other[i] == 1) {
+            if row[i] == 1 && other[i] == 1 {
               value = 1;
             }
           }
@@ -135,37 +135,37 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
     }
     for op in b.insts {
       let value = 0;
-      if (op.kind_tag == ssa.PHI) {
+      if op.kind_tag == ssa.PHI {
         value = 1;
         i = 0;
         for p in b.preds {
           let previous = rows[ssa.block_with_id(f, p)];
           let arg = op.args[i];
-          if (!readable(previous, arg)) {
+          if !readable(previous, arg) {
             return refused(f, "unavailable scalar phi operand");
           }
-          if (previous[arg] != 1) {
+          if previous[arg] != 1 {
             value = 0;
           }
           i += 1;
         }
       } else {
         for arg in op.args {
-          if (!readable(row, arg)) {
+          if !readable(row, arg) {
             return refused(f, "unavailable scalar helper operand");
           }
         }
-        if (op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.str == "") {
+        if op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.str == "" {
           value = 0;
-        } else if (op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "") {
-          if (op.imm == 0) {
+        } else if op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "" {
+          if op.imm == 0 {
             value = 1;
           }
-        } else if (op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "") {
+        } else if op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "" {
           value = row[op.args[0]];
-        } else if (is_select(op)) {
+        } else if is_select(op) {
           value = both_zero(row, op.args[1], op.args[2]);
-        } else if (op.kind_tag == ssa.RT_CALL && op.str == "exit" && op.args.len() == 1 && op.imm == 0) {
+        } else if op.kind_tag == ssa.RT_CALL && op.str == "exit" && op.args.len() == 1 && op.imm == 0 {
           value = 0;
         } else {
           return refused(f, "unsupported scalar helper effect");
@@ -173,11 +173,11 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
       }
       row = row.with(op.result, value);
     }
-    if (b.term.kind_tag == ssa.RetTerm) {
-      if (!readable(row, b.term.value) || row[b.term.value] != 1) {
+    if b.term.kind_tag == ssa.RetTerm {
+      if !readable(row, b.term.value) || row[b.term.value] != 1 {
         return refused(f, "scalar helper return not proven zero");
       }
-    } else if (b.term.kind_tag == ssa.BrIfTerm && !readable(row, b.term.cond)) {
+    } else if b.term.kind_tag == ssa.BrIfTerm && !readable(row, b.term.cond) {
       return refused(f, "unavailable scalar helper condition");
     }
     rows = rows.with(chosen, row);
@@ -193,14 +193,14 @@ struct Number { known: bool, value: i32 }
 
 function follows(f: ssa.SFunc, rows: Number[][], live: bool[], from: i32, to: i32): bool {
   let index = ssa.block_with_id(f, from);
-  if (!live[index]) {
+  if !live[index] {
     return false;
   }
   let term = f.blocks[index].term;
-  if (term.kind_tag == ssa.BrTerm) {
+  if term.kind_tag == ssa.BrTerm {
     return term.target == to;
   }
-  if (term.kind_tag == ssa.BrIfTerm) {
+  if term.kind_tag == ssa.BrIfTerm {
     let condition = rows[index][term.cond];
     return term.t == to && (!condition.known || condition.value != 0) || term.f == to && (!condition.known || condition.value == 0);
   }
@@ -208,7 +208,7 @@ function follows(f: ssa.SFunc, rows: Number[][], live: bool[], from: i32, to: i3
 }
 
 function joined_number(a: Number, b: Number): Number {
-  if (a.known && b.known && a.value == b.value) {
+  if a.known && b.known && a.value == b.value {
     return a;
   }
   return Number { known: false, value: 0 };
@@ -219,17 +219,17 @@ function is_select(op: ssa.SInst): bool {
 }
 
 function both_zero(row: i32[], a: i32, b: i32): i32 {
-  if (row[a] == 1 && row[b] == 1) {
+  if row[a] == 1 && row[b] == 1 {
     return 1;
   }
   return 0;
 }
 
 function picked_number(c: Number, a: Number, b: Number): Number {
-  if (!c.known) {
+  if !c.known {
     return joined_number(a, b);
   }
-  if (c.value != 0) {
+  if c.value != 0 {
     return a;
   }
   return b;
@@ -238,13 +238,13 @@ function picked_number(c: Number, a: Number, b: Number): Number {
 pub function outcomes(f: ssa.SFunc): Outcomes {
   let proof = zero_or_exit(f);
   let result = Outcomes { proof: proof, returns: [false, false], exits: [false, false] };
-  if (!proof.ok) {
+  if !proof.ok {
     return result;
   }
   let unknown = Number { known: false, value: 0 };
   let empty: Number[] = [];
   let i = 0;
-  while (i < f.nvals) {
+  while i < f.nvals {
     empty = empty.append(unknown);
     i += 1;
   }
@@ -258,35 +258,35 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
       done = done.append(false);
     }
     let remaining = f.blocks.len();
-    while (remaining > 0) {
+    while remaining > 0 {
       let chosen = -1;
       i = 0;
       for b in f.blocks {
         let ready = !done[i];
         for p in b.preds {
-          if (!done[ssa.block_with_id(f, p)]) {
+          if !done[ssa.block_with_id(f, p)] {
             ready = false;
           }
         }
-        if (ready && chosen < 0) {
+        if ready && chosen < 0 {
           chosen = i;
         }
         i += 1;
       }
-      if (chosen < 0) {
+      if chosen < 0 {
         return Outcomes { ...result, proof: refused(f, "unsupported scalar helper cycle") };
       }
       let b = f.blocks[chosen];
       let row = empty;
       let active = b.id == f.entry;
       for p in b.preds {
-        if (follows(f, rows, live, p, b.id)) {
+        if follows(f, rows, live, p, b.id) {
           let previous = rows[ssa.block_with_id(f, p)];
-          if (!active) {
+          if !active {
             row = previous;
           } else {
             i = 0;
-            while (i < f.nvals) {
+            while i < f.nvals {
               row = row.with(i, joined_number(row[i], previous[i]));
               i += 1;
             }
@@ -295,15 +295,15 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
         }
       }
       for op in b.insts {
-        if (active) {
+        if active {
           let value = unknown;
-          if (op.kind_tag == ssa.PHI) {
+          if op.kind_tag == ssa.PHI {
             let first = true;
             i = 0;
             for p in b.preds {
-              if (follows(f, rows, live, p, b.id)) {
+              if follows(f, rows, live, p, b.id) {
                 let previous = rows[ssa.block_with_id(f, p)][op.args[i]];
-                if (first) {
+                if first {
                   value = previous;
                 } else {
                   value = joined_number(value, previous);
@@ -312,22 +312,22 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
               }
               i += 1;
             }
-          } else if (op.kind_tag == ssa.PARAM && op.imm == 0) {
+          } else if op.kind_tag == ssa.PARAM && op.imm == 0 {
             value = Number { known: true, value: input };
-          } else if (op.kind_tag == ssa.CONST_INT) {
+          } else if op.kind_tag == ssa.CONST_INT {
             value = Number { known: true, value: op.imm };
-          } else if (op.kind_tag == ssa.COPY) {
+          } else if op.kind_tag == ssa.COPY {
             value = row[op.args[0]];
-          } else if (is_select(op)) {
+          } else if is_select(op) {
             value = picked_number(row[op.args[0]], row[op.args[1]], row[op.args[2]]);
-          } else if (op.kind_tag == ssa.RT_CALL) {
+          } else if op.kind_tag == ssa.RT_CALL {
             result = Outcomes { ...result, exits: result.exits.with(input, true) };
             active = false;
           }
           row = row.with(op.result, value);
         }
       }
-      if (active && b.term.kind_tag == ssa.RetTerm) {
+      if active && b.term.kind_tag == ssa.RetTerm {
         result = Outcomes { ...result, returns: result.returns.with(input, true) };
       }
       rows = rows.with(chosen, row);

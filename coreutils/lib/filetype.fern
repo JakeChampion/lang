@@ -64,28 +64,28 @@ pub function is_sock(mode: u32): bool {
 
 pub function type_name(mode: u32, size: i64): string {
   let t = kind(mode);
-  if (t == s_ifreg()) {
-    if (size == 0 as i64) {
+  if t == s_ifreg() {
+    if size == 0 as i64 {
       return "regular empty file";
     }
     return "regular file";
   }
-  if (t == s_ifdir()) {
+  if t == s_ifdir() {
     return "directory";
   }
-  if (t == s_iflnk()) {
+  if t == s_iflnk() {
     return "symbolic link";
   }
-  if (t == s_ifchr()) {
+  if t == s_ifchr() {
     return "character special file";
   }
-  if (t == s_ifblk()) {
+  if t == s_ifblk() {
     return "block special file";
   }
-  if (t == s_ififo()) {
+  if t == s_ififo() {
     return "fifo";
   }
-  if (t == s_ifsock()) {
+  if t == s_ifsock() {
     return "socket";
   }
   return "weird file";
@@ -101,25 +101,25 @@ pub function type_letter(mode: u32): string {
 
 function type_letter_byte(mode: u32): i32 {
   let t = kind(mode);
-  if (t == s_ifdir()) {
+  if t == s_ifdir() {
     return 100;
   }
-  if (t == s_iflnk()) {
+  if t == s_iflnk() {
     return 108;
   }
-  if (t == s_ifchr()) {
+  if t == s_ifchr() {
     return 99;
   }
-  if (t == s_ifblk()) {
+  if t == s_ifblk() {
     return 98;
   }
-  if (t == s_ififo()) {
+  if t == s_ififo() {
     return 112;
   }
-  if (t == s_ifsock()) {
+  if t == s_ifsock() {
     return 115;
   }
-  if (t == s_ifreg()) {
+  if t == s_ifreg() {
     return 45;
   }
   return 63;
@@ -133,9 +133,9 @@ const SET_ID: string = "--S --s -wS -ws r-S r-s rwS rws";
 const STICKY: string = "--T --t -wT -wt r-T r-t rwT rwt";
 
 pub function mode_string(mode: u32): string {
-  let owner = if ((mode & 0o4000u32) != 0u32) { SET_ID } else { NORMAL };
-  let group = if ((mode & 0o2000u32) != 0u32) { SET_ID } else { NORMAL };
-  let other = if ((mode & 0o1000u32) != 0u32) { STICKY } else { NORMAL };
+  let owner = if (mode & 0o4000u32) != 0u32 { SET_ID } else { NORMAL };
+  let group = if (mode & 0o2000u32) != 0u32 { SET_ID } else { NORMAL };
+  let other = if (mode & 0o1000u32) != 0u32 { STICKY } else { NORMAL };
   let u = (mode >> 6u32 & 7u32) as i32 * 4;
   let g = (mode >> 3u32 & 7u32) as i32 * 4;
   let o = (mode & 7u32) as i32 * 4;

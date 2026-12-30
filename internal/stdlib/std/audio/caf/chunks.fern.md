@@ -26,16 +26,16 @@ function one(previous: Option[Chunk], current: Chunk): Result[Option[Chunk], pcm
 // Check signed sizes, singleton chunks, and the required first description together.
 // fern-lint: allow cyclomatic-complexity
 pub function inspect(input: [u8], maximum: i32): Result[File, pcm.AudioError] {
-  if (maximum < 1) {
+  if maximum < 1 {
     return Err(pcm.Limit);
   }
-  if (input.len() < 8) {
+  if input.len() < 8 {
     return Err(pcm.Truncated);
   }
-  if (!wire.tag(input, 0, "caff")) {
+  if !wire.tag(input, 0, "caff") {
     return Err(pcm.Header);
   }
-  if (wire.be(input, 4, 2) != 1u64 || wire.be(input, 6, 2) != 0u64) {
+  if wire.be(input, 4, 2) != 1u64 || wire.be(input, 6, 2) != 0u64 {
     return Err(pcm.Unsupported);
   }
   let description: Option[Chunk] = None;
@@ -45,39 +45,39 @@ pub function inspect(input: [u8], maximum: i32): Result[File, pcm.AudioError] {
   let data: Option[Chunk] = None;
   let at = 8;
   let count = 0;
-  while (at < input.len()) {
-    if (count >= maximum) {
+  while at < input.len() {
+    if count >= maximum {
       return Err(pcm.Limit);
     }
-    if (input.len() - at < 12) {
+    if input.len() - at < 12 {
       return Err(pcm.Truncated);
     }
     let size = wire.be(input, at + 4, 8) as i64;
     let start = at + 12;
     let end = input.len();
-    if (size < 0i64) {
-      if (size != -1i64 || !wire.tag(input, at, "data")) {
+    if size < 0i64 {
+      if size != -1i64 || !wire.tag(input, at, "data") {
         return Err(pcm.Header);
       }
     } else {
-      if (size > (input.len() - start) as i64) {
+      if size > (input.len() - start) as i64 {
         return Err(pcm.Truncated);
       }
       end = start + size as i32;
     }
     let chunk = Chunk { start: start, end: end };
-    if (count == 0 && !wire.tag(input, at, "desc")) {
+    if count == 0 && !wire.tag(input, at, "desc") {
       return Err(pcm.Header);
     }
-    if (wire.tag(input, at, "desc")) {
+    if wire.tag(input, at, "desc") {
       description = one(description, chunk)?;
-    } else if (wire.tag(input, at, "kuki")) {
+    } else if wire.tag(input, at, "kuki") {
       cookie = one(cookie, chunk)?;
-    } else if (wire.tag(input, at, "pakt")) {
+    } else if wire.tag(input, at, "pakt") {
       packets = one(packets, chunk)?;
-    } else if (wire.tag(input, at, "chan")) {
+    } else if wire.tag(input, at, "chan") {
       channels = one(channels, chunk)?;
-    } else if (wire.tag(input, at, "data")) {
+    } else if wire.tag(input, at, "data") {
       data = one(data, chunk)?;
     }
     at = end;
@@ -89,7 +89,7 @@ pub function inspect(input: [u8], maximum: i32): Result[File, pcm.AudioError] {
   let Some(audio) = data else {
     return Err(pcm.Header);
   };
-  if (audio.end - audio.start < 4) {
+  if audio.end - audio.start < 4 {
     return Err(pcm.Truncated);
   }
   // The four-byte edit count tracks metadata freshness. Audio follows it.

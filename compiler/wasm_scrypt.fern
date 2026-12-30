@@ -11,7 +11,7 @@ const QUARTERS: i32[] = [0, 4, 8, 12, 5, 9, 13, 1, 10, 14, 2, 6, 15, 3, 7, 11, 0
 // The local that holds word w.
 function x(w: i32): string {
   for p in 0..16 {
-    if (ORDER[p] == w) {
+    if ORDER[p] == w {
       return "$x" + util.i32_to_string(p);
     }
   }

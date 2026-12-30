@@ -1,14 +1,14 @@
 function __fern_ring_set_ctl(blk: usize, op: i32, fd: i32, interest: i32): i32 {
   let ep = __fern_ring_set(blk);
-  if (ep < 0) {
+  if ep < 0 {
     return ep;
   }
   let ev = __raw_scratch(16);
   let bits = 268435456;
-  if ((interest & 1) != 0) {
+  if (interest & 1) != 0 {
     bits = bits | 1;
   }
-  if ((interest & 2) != 0) {
+  if (interest & 2) != 0 {
     bits = bits | 4;
   }
   __store_i64(ev, 0);
@@ -16,7 +16,7 @@ function __fern_ring_set_ctl(blk: usize, op: i32, fd: i32, interest: i32): i32 {
   __store_i32(ev, bits);
   __store_i32(ev + 8, fd);
   let r = __syscall4(21, ep as i64, op as i64, fd as i64, ev as i64) as i32;
-  if (r == -17 && op == 1) {
+  if r == -17 && op == 1 {
     r = __syscall4(21, ep as i64, 3, fd as i64, ev as i64) as i32;
   }
   return r;

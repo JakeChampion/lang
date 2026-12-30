@@ -4,7 +4,7 @@ import "std/stream";
 import "std/result";
 
 function body_text(req: HttpRequest): string {
-  match (req.body_text()) {
+  match req.body_text() {
     Ok(text) => {
       return text;
     },
@@ -20,7 +20,7 @@ function wire(body: string): string {
 }
 
 function parsed(body: string): HttpRequest {
-  match (http.parse_request(wire(body))) {
+  match http.parse_request(wire(body)) {
     Ok(req) => {
       return req;
     },
@@ -45,7 +45,7 @@ function scripted(chunks: string[]): BodySource {
   return BodySource {
     next: (): Option[u8[]] => {
       let k = at.get();
-      if (k >= chunks.len()) {
+      if k >= chunks.len() {
         return None;
       }
       at.set(k + 1);
@@ -62,7 +62,7 @@ function faulting(chunks: string[], why: StreamFault): BodySource {
   return BodySource {
     next: (): Option[u8[]] => {
       let k = at.get();
-      if (k >= chunks.len()) {
+      if k >= chunks.len() {
         fault.set(Some(why));
         return None;
       }
@@ -76,7 +76,7 @@ function faulting(chunks: string[], why: StreamFault): BodySource {
 
 function sourced(src: BodySource, content_length: string): HttpRequest {
   let h = HeaderMap { names: [], values: [] };
-  if (content_length.len() > 0) {
+  if content_length.len() > 0 {
     h = h.set("content-length", content_length);
   }
   return HttpRequest { method: "POST", path: "/upload", body: stream.from_source(src), headers: h, trailers: req_headers_placeholder() };
@@ -100,10 +100,10 @@ function test_read_line_walks_the_body(): test.TestOutcome {
   let s = parsed("alpha\nbeta\ngamma").body_stream();
   let seen = "";
   let n = 0;
-  while (n < 4) {
+  while n < 4 {
     let (line, next) = s.read_line();
     s = next;
-    match (line) {
+    match line {
       Ok(Some(l)) => {
         seen = seen + "[" + l + "]";
       },
@@ -148,7 +148,7 @@ function test_body_bytes_matches_body_len(): test.TestOutcome {
 }
 
 function test_bodyless_request_reads_empty(): test.TestOutcome {
-  match (http.parse_request("GET / HTTP/1.0\r\n\r\n")) {
+  match http.parse_request("GET / HTTP/1.0\r\n\r\n") {
     Ok(req) => {
       return test.assert_eq(body_text(req) + "/" + req.body_len().to_string(), "/0");
     },
@@ -163,7 +163,7 @@ function test_ill_formed_line_is_refused(): test.TestOutcome {
   let raw = unsafe { string_from_bytes_unchecked([97 as u8, 255 as u8, 10 as u8, 98 as u8]) };
   let req = parsed(raw);
   let (line, rest) = req.body_stream().read_line();
-  match (line) {
+  match line {
     Ok(Some(l)) => {
       return test.fail("read_line accepted ill-formed bytes: " + l);
     },
@@ -173,9 +173,9 @@ function test_ill_formed_line_is_refused(): test.TestOutcome {
     Err(_) => {}
   }
   let (tail, done) = rest.read_all_string();
-  match (tail) {
+  match tail {
     Ok(t) => {
-      if (t != "b") {
+      if t != "b" {
         return test.fail("read_all_string: " + t);
       }
     },
@@ -183,7 +183,7 @@ function test_ill_formed_line_is_refused(): test.TestOutcome {
       return test.fail("read_all_string refused the valid remainder");
     }
   }
-  match (req.body_text()) {
+  match req.body_text() {
     Ok(text) => {
       return test.fail("body_text accepted ill-formed bytes");
     },
@@ -203,10 +203,10 @@ function test_sourced_read_line_spans_chunks(): test.TestOutcome {
   let s = stream.from_source(scripted(["al", "pha\r\nbe", "ta\n", "gam", "ma"]));
   let seen = "";
   let n = 0;
-  while (n < 5) {
+  while n < 5 {
     let (line, next) = s.read_line();
     s = next;
-    match (line) {
+    match line {
       Ok(Some(l)) => {
         seen = seen + "[" + l + "]";
       },
@@ -251,7 +251,7 @@ function test_sourced_read_n_pulls_only_what_it_owes(): test.TestOutcome {
 }
 
 function option_text(o: Option[string]): string {
-  match (o) {
+  match o {
     Some(s) => {
       return s;
     },
@@ -267,7 +267,7 @@ function test_sourced_read_byte_ends(): test.TestOutcome {
   let (first, s2) = s.read_byte();
   let (second, s3) = s2.read_byte();
   let got = "";
-  match (first) {
+  match first {
     Some(b) => {
       got += b.to_string();
     },
@@ -275,7 +275,7 @@ function test_sourced_read_byte_ends(): test.TestOutcome {
       got += "none";
     }
   }
-  match (second) {
+  match second {
     Some(b) => {
       got = got + "," + b.to_string();
     },
@@ -297,12 +297,12 @@ function test_sourced_body_len_is_declared(): test.TestOutcome {
 }
 
 function test_sourced_fault_is_ended_early(): test.TestOutcome {
-  match (sourced(faulting(["par", "tial"], StreamTooLarge), "99").body_text()) {
+  match sourced(faulting(["par", "tial"], StreamTooLarge), "99").body_text() {
     Ok(text) => {
       return test.fail("read " + text);
     },
     Err(e) => {
-      match (e) {
+      match e {
         EndedEarly(StreamTooLarge()) => {
           return test.assert_eq(e.message(), "the body is past the limit");
         },
@@ -329,7 +329,7 @@ function test_ended_early_to_response(): test.TestOutcome {
 }
 
 function fault_text(f: Option[StreamFault]): string {
-  match (f) {
+  match f {
     Some(why) => {
       return why.to_string();
     },
@@ -365,10 +365,10 @@ function test_read_some_answers_each_chunk(): test.TestOutcome {
     next: (): Option[u8[]] => {
       let n = served.get();
       served.set(n + 1);
-      if (n == 0) {
+      if n == 0 {
         return Some("ab".bytes());
       }
-      if (n == 1) {
+      if n == 1 {
         return Some("cde".bytes());
       }
       return None;

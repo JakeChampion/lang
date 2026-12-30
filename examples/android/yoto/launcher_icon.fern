@@ -31,10 +31,10 @@ pub function render(f: draw.Frame): () {
   for row in 0..CARDS.len() {
     let line: [u8] = CARDS[row].as_bytes();
     for col in 0..line.len() {
-      if (line[col] == 46u8) {
+      if line[col] == 46u8 {
         continue;
       }
-      let color = if (line[col] == 51u8) { look.red() } else if (line[col] == 50u8) { look.muted() } else { look.ink() };
+      let color = if line[col] == 51u8 { look.red() } else if line[col] == 50u8 { look.muted() } else { look.ink() };
       f.disc(start + col * PITCH, start + row * PITCH, 5, color);
     }
   }

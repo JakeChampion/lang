@@ -40,7 +40,7 @@ import "./machine";
 pub function quote(s: string): string {
   let out = "\"";
   for i in 0..s.len() {
-    match (s[i]) {
+    match s[i] {
       b'"' => {
         out += "\\\"";
       },
@@ -57,7 +57,7 @@ pub function quote(s: string): string {
         out += "\\r";
       },
       _ => {
-        if (utf8.is_char_boundary(s, i)) {
+        if utf8.is_char_boundary(s, i) {
           out += slice_unchecked(s, i, utf8.ceil_char_boundary(s, i + 1));
         }
       }
@@ -67,19 +67,19 @@ pub function quote(s: string): string {
 }
 
 function object_of(name: string): string {
-  if (name.starts_with("req.")) {
+  if name.starts_with("req.") {
     return "req";
   }
-  if (name.starts_with("bereq.")) {
+  if name.starts_with("bereq.") {
     return "bereq";
   }
-  if (name.starts_with("beresp.")) {
+  if name.starts_with("beresp.") {
     return "beresp";
   }
-  if (name.starts_with("resp.")) {
+  if name.starts_with("resp.") {
     return "resp";
   }
-  if (name.starts_with("obj.")) {
+  if name.starts_with("obj.") {
     return "obj";
   }
   return "";
@@ -97,10 +97,10 @@ function is_header(name: string): bool {
 
 // fern-lint: allow cyclomatic-complexity
 pub function read_code(name: string): string {
-  if (is_header(name)) {
+  if is_header(name) {
     return f"t.{object_of(name)}.headers.get({quote(header_key(name))})";
   }
-  match (name) {
+  match name {
     "req.method" => {
       return "VString(t.req.method)";
     },
@@ -183,11 +183,11 @@ function txn_update(field: string, expr: string): string {
 
 // fern-lint: allow cyclomatic-complexity
 pub function write_code(name: string, v: string): string {
-  if (is_header(name)) {
+  if is_header(name) {
     let obj = object_of(name);
     return msg_update(obj, "headers", f"t.{obj}.headers.set({quote(header_key(name))}, value.to_str({v}))");
   }
-  match (name) {
+  match name {
     "req.method" => {
       return msg_update("req", "method", f"value.to_str({v})");
     },
@@ -266,27 +266,27 @@ function bind_checked(ind: string, n: i32, expr: string): Emit {
 }
 
 function num_literal(text: string): Option[string] {
-  if (text.contains(".")) {
-    return match (text.parse[f64]()) { Ok(f) => Some(f"VReal({f})"), Err(_) => None };
+  if text.contains(".") {
+    return match text.parse[f64]() { Ok(f) => Some(f"VReal({f})"), Err(_) => None };
   }
-  return match (text.parse[i32]()) { Ok(v) => Some(f"VInt({v})"), Err(_) => None };
+  return match text.parse[i32]() { Ok(v) => Some(f"VInt({v})"), Err(_) => None };
 }
 
 function qty_number(text: string): f64 {
-  return match (text.parse[f64]()) { Ok(f) => f, Err(_) => 0.0 };
+  return match text.parse[f64]() { Ok(f) => f, Err(_) => 0.0 };
 }
 
 // fern-lint: allow cyclomatic-complexity
 function literal_code(e: ast.Expr): Result[string, string] {
-  match (e) {
+  match e {
     EString(s) => {
       return Ok(f"VString({quote(s.value)})");
     },
     EBool(b) => {
-      return Ok(if (b.value) { "VBool(true)" } else { "VBool(false)" });
+      return Ok(if b.value { "VBool(true)" } else { "VBool(false)" });
     },
     ENumber(n) => {
-      return match (num_literal(n.text)) { Some(code) => Ok(code), None => Err(f"malformed number '{n.text}'") };
+      return match num_literal(n.text) { Some(code) => Ok(code), None => Err(f"malformed number '{n.text}'") };
     },
     EDuration(q) => {
       let secs = value.duration_seconds(qty_number(q.text), q.unit)?;
@@ -306,7 +306,7 @@ pub struct Env { acls: string[], backends: machine.Backend[] }
 
 function has_backend(env: Env, name: string): bool {
   for b in env.backends {
-    if (b.name == name) {
+    if b.name == name {
       return true;
     }
   }
@@ -314,19 +314,19 @@ function has_backend(env: Env, name: string): bool {
 }
 
 function name_code(env: Env, name: string): Result[string, string] {
-  if (vars.is_var(name)) {
+  if vars.is_var(name) {
     return Ok(read_code(name));
   }
-  if (has_backend(env, name)) {
+  if has_backend(env, name) {
     return Ok(f"VBackend({quote(name)})");
   }
-  if (cmp.contains(env.acls, name)) {
+  if cmp.contains(env.acls, name) {
     return Ok(f"VAcl({quote(name)})");
   }
-  if (name == "true") {
+  if name == "true" {
     return Ok("VBool(true)");
   }
-  if (name == "false") {
+  if name == "false" {
     return Ok("VBool(false)");
   }
   return Err(f"unknown name '{name}'");
@@ -338,7 +338,7 @@ function is_ordering(op: string): bool {
 
 function acl_operand(env: Env, e: ast.Expr): Option[string] {
   if let EVar(v) = e {
-    if (cmp.contains(env.acls, v.name)) {
+    if cmp.contains(env.acls, v.name) {
       return Some(v.name);
     }
   }
@@ -353,7 +353,7 @@ function emit_seq(env: Env, es: ast.Expr[], ind: string, n: i32): Seq {
   let cur = n;
   for x in es {
     let e = emit_expr(env, x, ind, cur);
-    if (!e.ok) {
+    if !e.ok {
       return Seq { code: "", names: names, next: cur, ok: false, err: e.err };
     }
     code += e.code;
@@ -365,7 +365,7 @@ function emit_seq(env: Env, es: ast.Expr[], ind: string, n: i32): Seq {
 
 function emit_call(env: Env, c: ast.CallExpr, ind: string, n: i32): Emit {
   let args = emit_seq(env, c.args, ind, n);
-  if (!args.ok) {
+  if !args.ok {
     return emit_err(args.err);
   }
   let cur = args.next;
@@ -378,16 +378,16 @@ function emit_call(env: Env, c: ast.CallExpr, ind: string, n: i32): Emit {
 
 function emit_logical(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
   let left = emit_expr(env, b.lhs, ind, n);
-  if (!left.ok) {
+  if !left.ok {
     return left;
   }
   let out = tmp(left.next);
   let inner = left.next + 1;
   let and = b.op == "&&";
-  let seed = if (and) { "VBool(false)" } else { "VBool(true)" };
-  let gate = if (and) { f"if (value.to_bool({left.name}))" } else { f"if (!value.to_bool({left.name}))" };
+  let seed = if and { "VBool(false)" } else { "VBool(true)" };
+  let gate = if and { f"if (value.to_bool({left.name}))" } else { f"if (!value.to_bool({left.name}))" };
   let right = emit_expr(env, b.rhs, ind + "  ", inner);
-  if (!right.ok) {
+  if !right.ok {
     return right;
   }
   let code = f"{left.code}{ind}let {out}: value.Value = {seed};\n{ind}{gate} {{\n{right.code}{ind}  {out} = VBool(value.to_bool({right.name}));\n{ind}}}\n";
@@ -397,16 +397,16 @@ function emit_logical(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
 function emit_match(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
   let negated = b.op == "!~";
   let left = emit_expr(env, b.lhs, ind, n);
-  if (!left.ok) {
+  if !left.ok {
     return left;
   }
   if let Some(acl) = acl_operand(env, b.rhs) {
-    let negate = if (negated) { "!" } else { "" };
+    let negate = if negated { "!" } else { "" };
     let hit = bind(ind, left.next, f"VBool({negate}acl_{acl}(value.to_str({left.name})))");
     return Emit { code: left.code + hit.code, name: hit.name, next: hit.next, ok: true, err: "" };
   }
   let right = emit_expr(env, b.rhs, ind, left.next);
-  if (!right.ok) {
+  if !right.ok {
     return right;
   }
   let m = bind_checked(ind, right.next, f"eval.match_pattern(value.to_str({right.name}), value.to_str({left.name}), {negated})");
@@ -415,27 +415,27 @@ function emit_match(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
 
 function emit_binary(env: Env, b: ast.BinExpr, ind: string, n: i32): Emit {
   let cls = eval.op_class(b.op);
-  if (cls == "match") {
+  if cls == "match" {
     return emit_match(env, b, ind, n);
   }
-  if (cls == "logical") {
+  if cls == "logical" {
     return emit_logical(env, b, ind, n);
   }
   let left = emit_expr(env, b.lhs, ind, n);
-  if (!left.ok) {
+  if !left.ok {
     return left;
   }
   let right = emit_expr(env, b.rhs, ind, left.next);
-  if (!right.ok) {
+  if !right.ok {
     return right;
   }
   let pre = left.code + right.code;
-  if (cls == "compare" && !is_ordering(b.op)) {
-    let neg = if (b.op == "!=") { "!" } else { "" };
+  if cls == "compare" && !is_ordering(b.op) {
+    let neg = if b.op == "!=" { "!" } else { "" };
     let eq = bind(ind, right.next, f"VBool({neg}value.equal({left.name}, {right.name}))");
     return Emit { code: pre + eq.code, name: eq.name, next: eq.next, ok: true, err: "" };
   }
-  if (is_ordering(b.op)) {
+  if is_ordering(b.op) {
     return emit_ordering(pre, b.op, left.name, right.name, ind, right.next);
   }
   let ar = bind_checked(ind, right.next, f"value.arith({quote(b.op)}, {left.name}, {right.name})");
@@ -451,9 +451,9 @@ function emit_ordering(pre: string, op: string, l: string, r: string, ind: strin
 
 // fern-lint: allow cyclomatic-complexity
 pub function emit_expr(env: Env, e: ast.Expr, ind: string, n: i32): Emit {
-  match (e) {
+  match e {
     EVar(v) => {
-      return match (name_code(env, v.name)) { Ok(code) => bind(ind, n, code), Err(m) => emit_err(m) };
+      return match name_code(env, v.name) { Ok(code) => bind(ind, n, code), Err(m) => emit_err(m) };
     },
     ECall(c) => {
       return emit_call(env, c, ind, n);
@@ -463,10 +463,10 @@ pub function emit_expr(env: Env, e: ast.Expr, ind: string, n: i32): Emit {
     },
     EUnary(u) => {
       let inner = emit_expr(env, u.operand, ind, n);
-      if (!inner.ok) {
+      if !inner.ok {
         return inner;
       }
-      if (u.op == "!") {
+      if u.op == "!" {
         let not = bind(ind, inner.next, f"VBool(!value.to_bool({inner.name}))");
         return Emit { code: inner.code + not.code, name: not.name, next: not.next, ok: true, err: "" };
       }
@@ -477,7 +477,7 @@ pub function emit_expr(env: Env, e: ast.Expr, ind: string, n: i32): Emit {
       return emit_expr(env, inner, ind, n);
     },
     _ => {
-      return match (literal_code(e)) { Ok(code) => bind(ind, n, code), Err(m) => emit_err(m) };
+      return match literal_code(e) { Ok(code) => bind(ind, n, code), Err(m) => emit_err(m) };
     }
   }
 }
@@ -490,13 +490,13 @@ function stmts_err(msg: string): Stmts {
 
 function emit_set(env: Env, s: ast.SetStmt, ind: string, n: i32): Stmts {
   let v = emit_expr(env, s.value, ind, n);
-  if (!v.ok) {
+  if !v.ok {
     return stmts_err(v.err);
   }
   let code = v.code;
   let src = v.name;
   let cur = v.next;
-  if (s.op != "=") {
+  if s.op != "=" {
     let op = slice_unchecked(s.op, 0, s.op.len() - 1).to_owned();
     let old = bind(ind, cur, read_code(s.target));
     let combined = bind_checked(ind, old.next, f"value.arith({quote(op)}, {old.name}, {src})");
@@ -508,18 +508,18 @@ function emit_set(env: Env, s: ast.SetStmt, ind: string, n: i32): Stmts {
 }
 
 function emit_return(env: Env, s: ast.ReturnStmt, ind: string, n: i32): Stmts {
-  if (s.action == "") {
+  if s.action == "" {
     return Stmts { code: ind + "return eval.returned(t, eval.action(\"none\"));\n", next: n, ok: true, err: "" };
   }
-  if (!s.has_args || s.args.len() == 0) {
+  if !s.has_args || s.args.len() == 0 {
     return Stmts { code: f"{ind}return eval.returned(t, eval.action({quote(s.action)}));\n", next: n, ok: true, err: "" };
   }
   let args = emit_seq(env, s.args, ind, n);
-  if (!args.ok) {
+  if !args.ok {
     return stmts_err(args.err);
   }
-  let status = if (args.names.len() > 0) { f"vars.as_int({args.names[0]})" } else { "0" };
-  let reason = if (args.names.len() > 1) { f"value.to_str({args.names[1]})" } else { "\"\"" };
+  let status = if args.names.len() > 0 { f"vars.as_int({args.names[0]})" } else { "0" };
+  let reason = if args.names.len() > 1 { f"value.to_str({args.names[1]})" } else { "\"\"" };
   let code = f"{args.code}{ind}return eval.returned(t, eval.synth_action({quote(s.action)}, {status}, {reason}));\n";
   return Stmts { code: code, next: args.next, ok: true, err: "" };
 }
@@ -535,27 +535,27 @@ function emit_if(env: Env, s: ast.IfStmt, ind: string, n: i32): Stmts {
 }
 
 function emit_arm(env: Env, s: ast.IfStmt, idx: i32, ind: string, n: i32): Stmts {
-  if (idx >= s.arms.len()) {
-    if (s.has_else) {
+  if idx >= s.arms.len() {
+    if s.has_else {
       return emit_block(env, s.else_blk, ind, n);
     }
     return Stmts { code: "", next: n, ok: true, err: "" };
   }
   let arm = s.arms[idx];
   let cond = emit_expr(env, arm.cond, ind, n);
-  if (!cond.ok) {
+  if !cond.ok {
     return stmts_err(cond.err);
   }
   let body = emit_block(env, arm.body, ind + "  ", cond.next);
-  if (!body.ok) {
+  if !body.ok {
     return body;
   }
   let rest = emit_arm(env, s, idx + 1, ind + "  ", body.next);
-  if (!rest.ok) {
+  if !rest.ok {
     return rest;
   }
   let code = f"{cond.code}{ind}if (value.to_bool({cond.name})) {{\n{body.code}{ind}}}";
-  if (rest.code == "") {
+  if rest.code == "" {
     return Stmts { code: code + "\n", next: rest.next, ok: true, err: "" };
   }
   return Stmts { code: f"{code} else {{\n{rest.code}{ind}}}\n", next: rest.next, ok: true, err: "" };
@@ -563,7 +563,7 @@ function emit_arm(env: Env, s: ast.IfStmt, idx: i32, ind: string, n: i32): Stmts
 
 // fern-lint: allow cyclomatic-complexity
 function emit_stmt(env: Env, s: ast.Stmt, ind: string, n: i32): Stmts {
-  match (s) {
+  match s {
     SSet(x) => {
       return emit_set(env, x, ind, n);
     },
@@ -581,7 +581,7 @@ function emit_stmt(env: Env, s: ast.Stmt, ind: string, n: i32): Stmts {
     },
     SExpr(x) => {
       let e = emit_expr(env, x.value, ind, n);
-      if (!e.ok) {
+      if !e.ok {
         return stmts_err(e.err);
       }
       return Stmts { code: e.code, next: e.next, ok: true, err: "" };
@@ -606,7 +606,7 @@ function emit_block(env: Env, b: ast.Block, ind: string, n: i32): Stmts {
   let cur = n;
   for stmt in b.stmts {
     let s = emit_stmt(env, stmt, ind, cur);
-    if (!s.ok) {
+    if !s.ok {
       return s;
     }
     code += s.code;
@@ -622,13 +622,13 @@ function emit_acl(a: ast.AclDecl): Result[string, string] {
       return Err(f"ACL entry '{e.host}' is not an IPv4 address or 'localhost'");
     };
     let bits = 32;
-    if (e.mask != "") {
+    if e.mask != "" {
       let Ok(b) = e.mask.parse[i32]() else {
         return Err(f"ACL mask '{e.mask}' is not a number");
       };
       bits = b;
     }
-    if (bits < 0 || bits > 32) {
+    if bits < 0 || bits > 32 {
       return Err(f"ACL mask /{e.mask} is out of range");
     }
     let m = eval.mask_of(bits);
@@ -640,7 +640,7 @@ function emit_acl(a: ast.AclDecl): Result[string, string] {
 
 function emit_sub(env: Env, s: ast.SubDecl): Result[string, string] {
   let body = emit_block(env, s.body, "  ", 0);
-  if (!body.ok) {
+  if !body.ok {
     return Err(f"in sub {s.name}: {body.err}");
   }
   return Ok(f"function sub_{s.name}(t0: runtime.Txn): eval.ExecOut {{\n  let t: runtime.Txn = t0;\n{body.code}  return eval.fell_through(t);\n}}\n");
@@ -679,7 +679,7 @@ function backend_list(env: Env): string {
   for b in env.backends {
     lits = lits.append(f"machine.Backend {{ name: {quote(b.name)}, host: {quote(b.host)}, port: {b.port} }}");
   }
-  if (lits.len() == 0) {
+  if lits.len() == 0 {
     return "let __b: machine.Backend[] = [];";
   }
   return f"let __b: machine.Backend[] = [{lits.join(", ")}];";
@@ -689,7 +689,7 @@ pub function compile(decls: ast.Decl[], prefix: string): Result[string, string] 
   let env = env_of(decls);
   let out = "// Generated from VCL by examples/vcl/compile.fern. Do not edit.\n" + "//\n" + "// Variable reads are struct field accesses: the scoping check ran at\n" + "// compile time, so none of it survives here.\n" + "import \"std/string\";\nimport \"std/i64\";\nimport \"std/f64\";\n" + f"import {quote(prefix + "value")};\nimport {quote(prefix + "runtime")};\nimport {quote(prefix + "vars")};\n" + f"import {quote(prefix + "eval")};\nimport {quote(prefix + "machine")};\nimport {quote(prefix + "report")};\n\n";
   for d in decls {
-    match (d) {
+    match d {
       DAcl(a) => {
         out += emit_acl(a)? + "\n";
       },

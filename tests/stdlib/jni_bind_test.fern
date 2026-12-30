@@ -22,7 +22,7 @@ function classes(): classfile.Class[] {
 }
 
 function generated(requests: bind.Request[]): string {
-  return match (bind.generate(classes(), requests)) {
+  return match bind.generate(classes(), requests) {
     Ok(text) => text,
     Err(e) => "error: " + e,
   };
@@ -36,7 +36,7 @@ function all(class: string): bind.Request {
 function absent(text: string, parts: string[]): string {
   let out: string[] = [];
   for p in parts {
-    if (!text.contains(p)) {
+    if !text.contains(p) {
       out = out.append(p);
     }
   }
@@ -78,7 +78,7 @@ function test_structs(): test.TestOutcome {
 // jni.Object.
 function test_unbound_class(): test.TestOutcome {
   let text = generated([all("dev/fern/Point")]);
-  if (text.contains("as_shape") || text.contains("pub struct Shape")) {
+  if text.contains("as_shape") || text.contains("pub struct Shape") {
     return test.fail("a class with no request has a struct");
   }
   return test.assert_eq(absent(text, ["pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[jni.Object, jni.JavaError] {"]), "");
@@ -142,7 +142,7 @@ function test_field_setters(): test.TestOutcome {
   let Ok(text) = bind.generate([classfile.Class { ...point, fields: fields }], [request]) else {
     return test.fail("field binding generation");
   };
-  if (text.contains(") set_fixed(")) {
+  if text.contains(") set_fixed(") {
     return test.fail("setter for final field");
   }
   return test.assert_eq(
@@ -170,7 +170,7 @@ function test_constants(): test.TestOutcome {
     "pub const SHAPE_SIDES: i32 = 4;",
   ]);
   // Reading a constant needs no cached field ID.
-  if (text.contains("get_static_field_id(e, class, \"HALF\"") || text.contains("id_count")) {
+  if text.contains("get_static_field_id(e, class, \"HALF\"") || text.contains("id_count") {
     return test.fail("a constant that the module must not have");
   }
   let sample = classes()[0];
@@ -201,7 +201,7 @@ function test_constants(): test.TestOutcome {
 // The module of the sample has the values of the Java constants. The text
 // has a character of two bytes, a character above U+FFFF and a NUL.
 function test_sample_module(): test.TestOutcome {
-  if (jni_bind_sample.SAMPLE_HALF != 0.5f32 || jni_bind_sample.SAMPLE_THIRD != 0.25) {
+  if jni_bind_sample.SAMPLE_HALF != 0.5f32 || jni_bind_sample.SAMPLE_THIRD != 0.25 {
     return test.fail("floating-point sample constants");
   }
   let null = jni_bind_sample.Point { ref: 0 as usize };
@@ -211,7 +211,7 @@ function test_sample_module(): test.TestOutcome {
 
 function test_members(): test.TestOutcome {
   let text = generated([bind.Request { class: "dev/fern/Point", members: ["set(I)V", "area", "x", "ORIGIN"] }]);
-  if (text.contains("set_string_long") || text.contains("id_label") || text.contains("id_new")) {
+  if text.contains("set_string_long") || text.contains("id_label") || text.contains("id_new") {
     return test.fail("a member with no request has a function");
   }
   // One method with the name is not overloaded, so it has the short name.
@@ -228,7 +228,7 @@ function test_members(): test.TestOutcome {
 // class can be the type of an argument or of a result.
 function test_type_only(): test.TestOutcome {
   let text = generated([bind.Request { class: "dev/fern/Point", members: ["outline"] }, bind.Request { class: "dev/fern/Shape", members: ["-"] }]);
-  if (text.contains("id_area")) {
+  if text.contains("id_area") {
     return test.fail("a class with the member \"-\" has a function");
   }
   return test.assert_eq(
@@ -260,7 +260,7 @@ function test_all_classes(): test.TestOutcome {
 // takes the name `made_` there.
 function test_classes_keep_their_names(): test.TestOutcome {
   let made = classfile.Class { name: "dev/fern/Made", parent: "java/lang/Object", interfaces: [], access: 1, version: 52, fields: [], methods: [], pool: [], bootstraps: [] };
-  let text = match (bind.generate(classes().append(made), [all("dev/fern/Point"), all("dev/fern/Made")])) {
+  let text = match bind.generate(classes().append(made), [all("dev/fern/Point"), all("dev/fern/Made")]) {
     Ok(t) => t,
     Err(e) => "error: " + e,
   };
@@ -279,7 +279,7 @@ function test_classes_keep_their_names(): test.TestOutcome {
 // parameter is the mark of a parameter that can be null.
 function test_marks(): test.TestOutcome {
   let text = generated([bind.Request { class: "dev/fern/Point", members: ["parse(?Ljava/lang/String;)Ldev/fern/Point;", "set(?Ljava/lang/String;J)V", "area?", "x?", "label"] }]);
-  if (text.contains("has_label") || text.contains("has_parse")) {
+  if text.contains("has_label") || text.contains("has_parse") {
     return test.fail("a member with no mark has a test");
   }
   return test.assert_eq(
@@ -305,7 +305,7 @@ function test_marks(): test.TestOutcome {
 // A module with no mark does not import std/option.
 function test_marks_absent(): test.TestOutcome {
   let text = generated([bind.Request { class: "dev/fern/Point", members: ["parse", "area"] }]);
-  if (text.contains("std/option") || text.contains("Option[")) {
+  if text.contains("std/option") || text.contains("Option[") {
     return test.fail("a module with no mark has an Option");
   }
   return test.assert_eq(absent(text, ["pub function (c: PointClass) parse(e: jni.Env, a0: string): Result[Point, jni.JavaError] {"]), "");

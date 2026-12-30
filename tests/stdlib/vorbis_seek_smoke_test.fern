@@ -15,7 +15,7 @@ function reference(): test.TestOutcome {
   let Ok(expected) = ref.unpack(vector.pcm) else {
     return test.fail("PCM");
   };
-  let index = match (seek.inspect(encoded, seek.default_limits())) { Ok(value) => value, Err(e) => { return test.fail(e.message()); } };
+  let index = match seek.inspect(encoded, seek.default_limits()) { Ok(value) => value, Err(e) => { return test.fail(e.message()); } };
   if let Err(e) = vorbis_seek_check.complete(encoded, formats, expected, index) {
     return test.fail(e);
   }

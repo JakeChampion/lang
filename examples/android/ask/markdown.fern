@@ -34,10 +34,10 @@ function plain(text: string): Span {
 
 // The index of `mark` in `text` at or after `from`, or -1.
 function find_from(text: string, mark: string, from: i32): i32 {
-  if (from > text.len()) {
+  if from > text.len() {
     return -1;
   }
-  return match (text.drop(from).index_of(mark)) {
+  return match text.drop(from).index_of(mark) {
     Some(at) => from + at,
     None => -1,
   };
@@ -57,11 +57,11 @@ function in_word(text: string, at: i32, n: i32): bool {
 // index after it.
 function link_at(text: string, at: i32): Option[(string, string, i32)] {
   let close = find_from(text, "](", at + 1);
-  if (close < 0) {
+  if close < 0 {
     return None;
   }
   let end = find_from(text, ")", close + 2);
-  if (end < 0) {
+  if end < 0 {
     return None;
   }
   return Some((text.slice_snap(at + 1, close), text.slice_snap(close + 2, end), end + 1));
@@ -72,14 +72,14 @@ function link_at(text: string, at: i32): Option[(string, string, i32)] {
 function emphasis(text: string, at: i32): i32 {
   let bytes = text.as_bytes();
   let b = bytes[at];
-  if (b != 42u8 && b != 95u8) {
+  if b != 42u8 && b != 95u8 {
     return 0;
   }
-  let n = if (at + 1 < bytes.len() && bytes[at + 1] == b) { 2 } else { 1 };
-  if (b == 95u8 && in_word(text, at, n)) {
+  let n = if at + 1 < bytes.len() && bytes[at + 1] == b { 2 } else { 1 };
+  if b == 95u8 && in_word(text, at, n) {
     return 0;
   }
-  if (n == 1 && b == 42u8 && alone(bytes, at)) {
+  if n == 1 && b == 42u8 && alone(bytes, at) {
     return 0;
   }
   return n;
@@ -95,12 +95,12 @@ function alone(bytes: [u8], at: i32): bool {
 // when it is code or a link.
 function mark_at(text: string, at: i32, form: Span): (i32, Option[Span]) {
   let b = text.as_bytes()[at];
-  if (b == 96u8) {
+  if b == 96u8 {
     let end = find_from(text, "`", at + 1);
-    let to = if (end < 0) { text.len() } else { end };
+    let to = if end < 0 { text.len() } else { end };
     return (to + 1 - at, Some(Span { ...form, text: text.slice_snap(at + 1, to), code: true }));
   }
-  if (b == 91u8) {
+  if b == 91u8 {
     if let Some((label, address, after)) = link_at(text, at) {
       return (after - at, Some(Span { ...form, text: label, link: address }));
     }
@@ -116,18 +116,18 @@ pub function spans(text: string): Span[] {
   let form = plain("");
   let start = 0;
   let i = 0;
-  while (i < bytes.len()) {
+  while i < bytes.len() {
     let (skip, added) = mark_at(text, i, form);
-    if (skip == 0) {
+    if skip == 0 {
       i += 1;
       continue;
     }
-    if (i > start) {
+    if i > start {
       out = out.append(Span { ...form, text: text.slice_snap(start, i) });
     }
     if let Some(span) = added {
       out = out.append(span);
-    } else if (skip == 2) {
+    } else if skip == 2 {
       form = Span { ...form, bold: !form.bold };
     } else {
       form = Span { ...form, italic: !form.italic };
@@ -135,7 +135,7 @@ pub function spans(text: string): Span[] {
     i = (i + skip).min(bytes.len());
     start = i;
   }
-  if (start < bytes.len()) {
+  if start < bytes.len() {
     out = out.append(Span { ...form, text: text.slice_snap(start, bytes.len()) });
   }
   return out;
@@ -145,7 +145,7 @@ pub function spans(text: string): Span[] {
 function indent(line: string): i32 {
   let n = 0;
   for b in line.as_bytes() {
-    if (b != 32u8) {
+    if b != 32u8 {
       return n;
     }
     n += 1;
@@ -157,12 +157,12 @@ function indent(line: string): i32 {
 function heading(line: string): Option[(i32, string)] {
   let level = 0;
   for b in line.as_bytes() {
-    if (b != 35u8) {
+    if b != 35u8 {
       break;
     }
     level += 1;
   }
-  if (level == 0 || level > 6 || level >= line.len() || line.as_bytes()[level] != 32u8) {
+  if level == 0 || level > 6 || level >= line.len() || line.as_bytes()[level] != 32u8 {
     return None;
   }
   return Some((level, line.drop(level + 1).trim().to_owned()));
@@ -171,16 +171,16 @@ function heading(line: string): Option[(i32, string)] {
 // The mark and the text of the list item `line`, when the line is one.
 function item(line: string): Option[(string, string)] {
   for mark in ["- ", "* ", "+ "] {
-    if (line.starts_with(mark) && line.len() > 2) {
+    if line.starts_with(mark) && line.len() > 2 {
       return Some(("•", line.drop(2).trim().to_owned()));
     }
   }
   let digits = line.len() - line.trim_start_chars("0123456789").len();
-  if (digits == 0 || digits > 3 || digits + 1 >= line.len()) {
+  if digits == 0 || digits > 3 || digits + 1 >= line.len() {
     return None;
   }
   let after = line.drop(digits);
-  if (!after.starts_with(". ") && !after.starts_with(") ")) {
+  if !after.starts_with(". ") && !after.starts_with(") ") {
     return None;
   }
   return Some((line.take(digits) + ".", after.drop(2).trim().to_owned()));
@@ -193,7 +193,7 @@ function rule(line: string): bool {
 // The block that `line` makes by itself: a rule, a heading or an item of
 // a list. `body` is the line with no spaces around it.
 function alone_block(line: string, body: string): Option[Block] {
-  if (rule(body)) {
+  if rule(body) {
     return Some(Rule);
   }
   if let Some((level, title)) = heading(body) {
@@ -207,7 +207,7 @@ function alone_block(line: string, body: string): Option[Block] {
 
 // `blocks` with the paragraph of the lines `lines`, when there are lines.
 function with_para(own blocks: Block[], lines: Span[][]): Block[] {
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     return blocks;
   }
   return blocks.append(Para(lines));
@@ -217,11 +217,11 @@ function with_para(own blocks: Block[], lines: Span[][]): Block[] {
 // line is not a row: a row starts with a bar.
 function cells(body: string): string[] {
   let out: string[] = [];
-  if (!body.starts_with("|") || body.len() < 2) {
+  if !body.starts_with("|") || body.len() < 2 {
     return out;
   }
   let inner = body.drop(1);
-  if (inner.ends_with("|")) {
+  if inner.ends_with("|") {
     inner = inner.take(inner.len() - 1);
   }
   for cell in inner.replace("\\|", "\x01").split("|") {
@@ -234,11 +234,11 @@ function cells(body: string): string[] {
 // with a colon at one end or at the two ends.
 function divides(body: string): bool {
   let row = cells(body);
-  if (row.len() == 0) {
+  if row.len() == 0 {
     return false;
   }
   for cell in row {
-    if (!cell.contains("-") || cell.replace("-", "").replace(":", "").trim() != "") {
+    if !cell.contains("-") || cell.replace("-", "").replace(":", "").trim() != "" {
       return false;
     }
   }
@@ -249,7 +249,7 @@ function divides(body: string): bool {
 function fitted(row: string[], count: i32): Span[][] {
   let out: Span[][] = [];
   for i in 0..count {
-    out = out.append(if (i < row.len()) { spans(row[i]) } else { [] });
+    out = out.append(if i < row.len() { spans(row[i]) } else { [] });
   }
   return out;
 }
@@ -260,12 +260,12 @@ function fitted(row: string[], count: i32): Span[][] {
 // has no table.
 function table_at(lines: [string], at: i32, in_code: bool): Option[(Block, i32)] {
   let head = cells(lines[at].trim());
-  if (in_code || head.len() == 0 || at + 1 >= lines.len() || !divides(lines[at + 1].trim())) {
+  if in_code || head.len() == 0 || at + 1 >= lines.len() || !divides(lines[at + 1].trim()) {
     return None;
   }
   let rows: Span[][][] = [];
   let next = at + 2;
-  while (next < lines.len() && cells(lines[next].trim()).len() > 0) {
+  while next < lines.len() && cells(lines[next].trim()).len() > 0 {
     rows = rows.append(fitted(cells(lines[next].trim()), head.len()));
     next += 1;
   }
@@ -281,12 +281,12 @@ pub function blocks(text: string): Block[] {
   let in_code = false;
   let lines = text.split("\n");
   let at = 0;
-  while (at < lines.len()) {
+  while at < lines.len() {
     let line = lines[at].trim_end();
     let body = line.trim();
     at += 1;
-    if (body.starts_with("```")) {
-      if (in_code) {
+    if body.starts_with("```") {
+      if in_code {
         out = out.append(Code(language, code.join("\n")));
         code = [];
       } else {
@@ -303,16 +303,16 @@ pub function blocks(text: string): Block[] {
       at = after;
       continue;
     }
-    if (in_code) {
+    if in_code {
       code = code.append(line.to_owned());
       continue;
     }
-    if (body == "") {
+    if body == "" {
       out = with_para(out, para);
       para = [];
       continue;
     }
-    match (alone_block(line, body)) {
+    match alone_block(line, body) {
       Some(block) => {
         out = with_para(out, para).append(block);
         para = [];
@@ -322,7 +322,7 @@ pub function blocks(text: string): Block[] {
       }
     }
   }
-  if (in_code) {
+  if in_code {
     return out.append(Code(language, code.join("\n")));
   }
   return with_para(out, para);
@@ -334,7 +334,7 @@ pub function blocks(text: string): Block[] {
 pub function spoken(text: string): string {
   let out: string[] = [];
   for b in blocks(text) {
-    match (b) {
+    match b {
       Heading(_, line) => {
         out = out.append(text_of(line));
       },
@@ -371,7 +371,7 @@ pub function text_of(line: Span[]): string {
 // True when each span of `line` has the plain form.
 pub function is_plain(line: Span[]): bool {
   for s in line {
-    if (s.bold || s.italic || s.code || s.link != "") {
+    if s.bold || s.italic || s.code || s.link != "" {
       return false;
     }
   }

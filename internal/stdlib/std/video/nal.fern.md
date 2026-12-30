@@ -51,7 +51,7 @@ pub struct AnnexUnit { offset: i32, size: i32, next_offset: i32 }
 struct Units { bytes: u8[], next_offset: i32 }
 
 function length_size(n: i32): Result[(), frame.VideoError] {
-  if (n != 1 && n != 2 && n != 4) {
+  if n != 1 && n != 2 && n != 4 {
     return Err(frame.Unsupported);
   }
   return Ok(());
@@ -59,23 +59,23 @@ function length_size(n: i32): Result[(), frame.VideoError] {
 
 function annex_prefix(input: [u8], at: i32): Result[i32, frame.VideoError] {
   let start = at;
-  while (at < input.len() && input[at] == 0u8) {
+  while at < input.len() && input[at] == 0u8 {
     at += 1;
   }
-  if (at == input.len()) {
+  if at == input.len() {
     return Err(frame.Truncated);
   }
-  if (at - start < 2 || input[at] != 1u8) {
+  if at - start < 2 || input[at] != 1u8 {
     return Err(frame.Header);
   }
-  if (at + 1 == input.len()) {
+  if at + 1 == input.len() {
     return Err(frame.Truncated);
   }
   return Ok(at + 1);
 }
 
 function annex_unit(start: i32, end: i32, next: i32): Result[Option[AnnexUnit], frame.VideoError] {
-  if (start == end) {
+  if start == end {
     return Err(frame.Header);
   }
   return Ok(Some(AnnexUnit { offset: start, size: end - start, next_offset: next }));
@@ -84,12 +84,12 @@ function annex_unit(start: i32, end: i32, next: i32): Result[Option[AnnexUnit], 
 function annex_body(input: [u8], start: i32): Result[Option[AnnexUnit], frame.VideoError] {
   let at = start;
   let zeros = 0;
-  while (at < input.len()) {
+  while at < input.len() {
     let byte = input[at];
-    if (byte == 0u8) {
+    if byte == 0u8 {
       zeros += 1;
     } else {
-      if (byte == 1u8 && zeros >= 2) {
+      if byte == 1u8 && zeros >= 2 {
         return annex_unit(start, at - zeros, at - zeros);
       }
       zeros = 0;
@@ -101,10 +101,10 @@ function annex_body(input: [u8], start: i32): Result[Option[AnnexUnit], frame.Vi
 
 pub function next_annex_b(input: [u8], offset: i32, limits: frame.Limits): Result[Option[AnnexUnit], frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (offset < 0 || offset > input.len()) {
+  if offset < 0 || offset > input.len() {
     return Err(frame.Header);
   }
-  if (offset == input.len()) {
+  if offset == input.len() {
     return Ok(None);
   }
   return annex_body(input, annex_prefix(input, offset)?);
@@ -112,7 +112,7 @@ pub function next_annex_b(input: [u8], offset: i32, limits: frame.Limits): Resul
 
 function append_length_unit(own output: u8[], input: [u8], prefix_bytes: i32, budget: i32): Result[u8[], frame.VideoError] {
   let maximum = (1u64 << (prefix_bytes * 8) as u64) - 1u64;
-  if (input.len() as u64 > maximum || budget - output.len() < prefix_bytes || input.len() > budget - output.len() - prefix_bytes) {
+  if input.len() as u64 > maximum || budget - output.len() < prefix_bytes || input.len() > budget - output.len() - prefix_bytes {
     return Err(frame.Limit);
   }
   output = wire.put_be(output, input.len() as u64, prefix_bytes);
@@ -125,12 +125,12 @@ function append_length_unit(own output: u8[], input: [u8], prefix_bytes: i32, bu
 pub function to_length_prefixed(input: [u8], prefix_bytes: i32, limits: frame.Limits): Result[u8[], frame.VideoError] {
   frame.check_packet(input, limits)?;
   length_size(prefix_bytes)?;
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return Err(frame.Header);
   }
   let at = 0;
   let output: u8[] = [];
-  while (at < input.len()) {
+  while at < input.len() {
     let Some(unit) = next_annex_b(input, at, limits)? else {
       return Err(frame.State);
     };
@@ -141,7 +141,7 @@ pub function to_length_prefixed(input: [u8], prefix_bytes: i32, limits: frame.Li
 }
 
 function append_unit(own output: u8[], input: [u8], at: i32, size: i32, budget: i32): Result[u8[], frame.VideoError] {
-  if (budget - output.len() < 4 || size > budget - output.len() - 4) {
+  if budget - output.len() < 4 || size > budget - output.len() - 4 {
     return Err(frame.Limit);
   }
   output = output.append(0).append(0).append(0).append(1);
@@ -154,21 +154,21 @@ function append_unit(own output: u8[], input: [u8], at: i32, size: i32, budget: 
 pub function to_annex_b(input: [u8], prefix_bytes: i32, limits: frame.Limits): Result[u8[], frame.VideoError] {
   frame.check_packet(input, limits)?;
   length_size(prefix_bytes)?;
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return Err(frame.Header);
   }
   let at = 0;
   let output: u8[] = [];
-  while (at < input.len()) {
-    if (input.len() - at < prefix_bytes) {
+  while at < input.len() {
+    if input.len() - at < prefix_bytes {
       return Err(frame.Truncated);
     }
     let size = wire.be(input, at, prefix_bytes);
     at += prefix_bytes;
-    if (size == 0u64) {
+    if size == 0u64 {
       return Err(frame.Header);
     }
-    if (size > (input.len() - at) as u64) {
+    if size > (input.len() - at) as u64 {
       return Err(frame.Truncated);
     }
     output = append_unit(output, input, at, size as i32, limits.max_packet_bytes)?;
@@ -179,14 +179,14 @@ pub function to_annex_b(input: [u8], prefix_bytes: i32, limits: frame.Limits): R
 
 // Whether the unit at `pos` is of the parameter-set type the array holds.
 function unit_kind_ok(input: [u8], pos: i32, nal_type: i32, hevc: bool): bool {
-  if ((input[pos] & 128u8) != 0u8) {
+  if (input[pos] & 128u8) != 0u8 {
     return false;
   }
-  let kind = if (hevc) { input[pos] as i32 >> 1 & 63 } else { input[pos] as i32 & 31 };
-  if (kind != nal_type) {
+  let kind = if hevc { input[pos] as i32 >> 1 & 63 } else { input[pos] as i32 & 31 };
+  if kind != nal_type {
     return false;
   }
-  if (!hevc) {
+  if !hevc {
     return (input[pos] & 96u8) != 0u8;
   }
   let temporal = input[pos + 1] & 7u8;
@@ -195,20 +195,20 @@ function unit_kind_ok(input: [u8], pos: i32, nal_type: i32, hevc: bool): bool {
 
 function read_units(input: [u8], at: i32, count: i32, nal_type: i32, hevc: bool, own output: u8[], budget: i32): Result[Units, frame.VideoError] {
   let pos = at;
-  let least = if (hevc) { 2 } else { 1 };
+  let least = if hevc { 2 } else { 1 };
   for _ in 0..count {
-    if (input.len() - pos < 2) {
+    if input.len() - pos < 2 {
       return Err(frame.Truncated);
     }
     let size = wire.be(input, pos, 2) as i32;
     pos += 2;
-    if (size < least) {
+    if size < least {
       return Err(frame.Header);
     }
-    if (size > input.len() - pos) {
+    if size > input.len() - pos {
       return Err(frame.Truncated);
     }
-    if (!unit_kind_ok(input, pos, nal_type, hevc)) {
+    if !unit_kind_ok(input, pos, nal_type, hevc) {
       return Err(frame.Header);
     }
     output = append_unit(output, input, pos, size, budget)?;
@@ -220,7 +220,7 @@ function read_units(input: [u8], at: i32, count: i32, nal_type: i32, hevc: bool,
 // The AVC profiles whose avcC record may carry the extension block.
 function extended_profile(profile: u8): bool {
   for p in [100, 110, 122, 144, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135] {
-    if (p == profile as i32) {
+    if p == profile as i32 {
       return true;
     }
   }
@@ -231,22 +231,22 @@ struct Sets { prefix: i32, sps: u8[], pps: u8[], at: i32 }
 
 // The length size, then the SPS and PPS arrays of an avcC record.
 function avc_sets(input: [u8], limits: frame.Limits): Result[Sets, frame.VideoError] {
-  if ((input[4] & 252u8) != 252u8 || (input[5] & 224u8) != 224u8) {
+  if (input[4] & 252u8) != 252u8 || (input[5] & 224u8) != 224u8 {
     return Err(frame.Header);
   }
   let prefix = (input[4] & 3u8) as i32 + 1;
   length_size(prefix)?;
   let nsps = (input[5] & 31u8) as i32;
-  if (nsps == 0) {
+  if nsps == 0 {
     return Err(frame.Unsupported);
   }
   let sps = read_units(input, 6, nsps, 7, false, [], limits.max_packet_bytes)?;
   let at = sps.next_offset;
-  if (at == input.len()) {
+  if at == input.len() {
     return Err(frame.Truncated);
   }
   let npps = input[at] as i32;
-  if (npps == 0) {
+  if npps == 0 {
     return Err(frame.Unsupported);
   }
   let pps = read_units(input, at + 1, npps, 8, false, [], limits.max_packet_bytes - sps.bytes.len())?;
@@ -255,13 +255,13 @@ function avc_sets(input: [u8], limits: frame.Limits): Result[Sets, frame.VideoEr
 
 // The extension block after the PPS array, appended to the SPS units.
 function avc_extensions(input: [u8], at: i32, own csd0: u8[], budget: i32): Result[Units, frame.VideoError] {
-  if (!extended_profile(input[1])) {
+  if !extended_profile(input[1]) {
     return Err(frame.Unsupported);
   }
-  if (input.len() - at < 4) {
+  if input.len() - at < 4 {
     return Err(frame.Truncated);
   }
-  if ((input[at] & 252u8) != 252u8 || (input[at + 1] & 248u8) != 248u8 || (input[at + 2] & 248u8) != 248u8) {
+  if (input[at] & 252u8) != 252u8 || (input[at + 1] & 248u8) != 248u8 || (input[at + 2] & 248u8) != 248u8 {
     return Err(frame.Header);
   }
   return read_units(input, at + 4, input[at + 3] as i32, 13, false, csd0, budget);
@@ -269,21 +269,21 @@ function avc_extensions(input: [u8], at: i32, own csd0: u8[], budget: i32): Resu
 
 pub function avc_config(input: [u8], limits: frame.Limits): Result[Config, frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (input.len() < 7) {
+  if input.len() < 7 {
     return Err(frame.Truncated);
   }
-  if (input[0] != 1) {
+  if input[0] != 1 {
     return Err(frame.Unsupported);
   }
   let sets = avc_sets(input, limits)?;
   let at = sets.at;
   let csd0 = sets.sps;
-  if (at < input.len()) {
+  if at < input.len() {
     let extensions = avc_extensions(input, at, csd0, limits.max_packet_bytes - sets.pps.len())?;
     csd0 = extensions.bytes;
     at = extensions.next_offset;
   }
-  if (at != input.len()) {
+  if at != input.len() {
     return Err(frame.Header);
   }
   return Ok(Config { length_size: sets.prefix, csd0: csd0, csd1: sets.pps });
@@ -298,11 +298,11 @@ function hevc_header_ok(input: [u8]): bool {
 
 // The NAL type an array holds: VPS, SPS, PPS, or prefix or suffix SEI.
 function hevc_array_kind(input: [u8], at: i32): Result[i32, frame.VideoError] {
-  if ((input[at] & 64u8) != 0u8) {
+  if (input[at] & 64u8) != 0u8 {
     return Err(frame.Header);
   }
   let kind = (input[at] & 63u8) as i32;
-  if ((kind < 32 || kind > 34) && kind != 39 && kind != 40) {
+  if (kind < 32 || kind > 34) && kind != 39 && kind != 40 {
     return Err(frame.Unsupported);
   }
   return Ok(kind);
@@ -317,23 +317,23 @@ function hevc_arrays(input: [u8], limits: frame.Limits): Result[Arrays, frame.Vi
   let sei: u8[] = [];
   let at = 23;
   for _ in 0..input[22] as i32 {
-    if (input.len() - at < 3) {
+    if input.len() - at < 3 {
       return Err(frame.Truncated);
     }
     let kind = hevc_array_kind(input, at)?;
     let count = wire.be(input, at + 1, 2) as i32;
     let used = vps.len() + sps.len() + pps.len() + sei.len();
-    if (kind == 32) {
+    if kind == 32 {
       let budget = limits.max_packet_bytes - used + vps.len();
       let units = read_units(input, at + 3, count, kind, true, vps, budget)?;
       vps = units.bytes;
       at = units.next_offset;
-    } else if (kind == 33) {
+    } else if kind == 33 {
       let budget = limits.max_packet_bytes - used + sps.len();
       let units = read_units(input, at + 3, count, kind, true, sps, budget)?;
       sps = units.bytes;
       at = units.next_offset;
-    } else if (kind == 34) {
+    } else if kind == 34 {
       let budget = limits.max_packet_bytes - used + pps.len();
       let units = read_units(input, at + 3, count, kind, true, pps, budget)?;
       pps = units.bytes;
@@ -345,7 +345,7 @@ function hevc_arrays(input: [u8], limits: frame.Limits): Result[Arrays, frame.Vi
       at = units.next_offset;
     }
   }
-  if (at != input.len()) {
+  if at != input.len() {
     return Err(frame.Header);
   }
   return Ok(Arrays { vps: vps, sps: sps, pps: pps, sei: sei });
@@ -368,19 +368,19 @@ function joined(a: Arrays): u8[] {
 
 pub function hevc_config(input: [u8], limits: frame.Limits): Result[Config, frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (input.len() < 23) {
+  if input.len() < 23 {
     return Err(frame.Truncated);
   }
-  if (input[0] != 1) {
+  if input[0] != 1 {
     return Err(frame.Unsupported);
   }
-  if (!hevc_header_ok(input)) {
+  if !hevc_header_ok(input) {
     return Err(frame.Header);
   }
   let prefix = (input[21] & 3u8) as i32 + 1;
   length_size(prefix)?;
   let a = hevc_arrays(input, limits)?;
-  if (a.vps.len() == 0 || a.sps.len() == 0 || a.pps.len() == 0) {
+  if a.vps.len() == 0 || a.sps.len() == 0 || a.pps.len() == 0 {
     return Err(frame.Header);
   }
   return Ok(Config { length_size: prefix, csd0: joined(a), csd1: [] });

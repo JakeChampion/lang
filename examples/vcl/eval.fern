@@ -75,7 +75,7 @@ function xerr(t: runtime.Txn, msg: string): ExecOut {
 pub function find_sub(ctx: Ctx, name: string): Option[ast.Block] {
   for d in ctx.decls {
     if let DSub(s) = d {
-      if (s.name == name) {
+      if s.name == name {
         return Some(s.body);
       }
     }
@@ -86,7 +86,7 @@ pub function find_sub(ctx: Ctx, name: string): Option[ast.Block] {
 pub function find_acl(ctx: Ctx, name: string): Option[ast.AclDecl] {
   for d in ctx.decls {
     if let DAcl(a) = d {
-      if (a.name == name) {
+      if a.name == name {
         return Some(a);
       }
     }
@@ -101,7 +101,7 @@ pub function has_acl(ctx: Ctx, name: string): bool {
 pub function has_backend(ctx: Ctx, name: string): bool {
   for d in ctx.decls {
     if let DBackend(b) = d {
-      if (b.name == name) {
+      if b.name == name {
         return true;
       }
     }
@@ -110,11 +110,11 @@ pub function has_backend(ctx: Ctx, name: string): bool {
 }
 
 pub function parse_ipv4(s: string): Option[i64] {
-  if (s == "localhost") {
+  if s == "localhost" {
     return Some(2130706433);
   }
   let parts = s.split(".");
-  if (parts.len() != 4) {
+  if parts.len() != 4 {
     return None;
   }
   let acc: i64 = 0;
@@ -122,7 +122,7 @@ pub function parse_ipv4(s: string): Option[i64] {
     let Ok(n) = part.parse[i32]() else {
       return None;
     };
-    if (n < 0 || n > 255) {
+    if n < 0 || n > 255 {
       return None;
     }
     acc = acc * 256 + n as i64;
@@ -131,10 +131,10 @@ pub function parse_ipv4(s: string): Option[i64] {
 }
 
 pub function mask_of(bits: i32): i64 {
-  if (bits <= 0) {
+  if bits <= 0 {
     return 0;
   }
-  if (bits >= 32) {
+  if bits >= 32 {
     return 4294967295;
   }
   let low: i64 = 1;
@@ -149,13 +149,13 @@ function entry_matches(e: ast.AclEntry, ip: i64): Result[EntryHit, string] {
     return Err(f"ACL entry '{e.host}' is not an IPv4 address or 'localhost'");
   };
   let bits = 32;
-  if (e.mask != "") {
+  if e.mask != "" {
     let Ok(b) = e.mask.parse[i32]() else {
       return Err(f"ACL mask '{e.mask}' is not a number");
     };
     bits = b;
   }
-  if (bits < 0 || bits > 32) {
+  if bits < 0 || bits > 32 {
     return Err(f"ACL mask /{e.mask} is out of range");
   }
   let m = mask_of(bits);
@@ -177,12 +177,12 @@ function acl_walk(a: ast.AclDecl, ip: i64): Result[bool, string] {
   let best_negated = false;
   for e in a.entries {
     let h = entry_matches(e, ip)?;
-    if (h.covers && h.bits > best_bits) {
+    if h.covers && h.bits > best_bits {
       best_bits = h.bits;
       best_negated = e.negated;
     }
   }
-  if (best_bits < 0) {
+  if best_bits < 0 {
     return Ok(false);
   }
   return Ok(!best_negated);
@@ -191,14 +191,14 @@ function acl_walk(a: ast.AclDecl, ip: i64): Result[bool, string] {
 function vcl_template(repl: string): string {
   let out = "";
   let i = 0;
-  while (i < repl.len()) {
+  while i < repl.len() {
     let b = repl[i];
-    if (b == b'$') {
+    if b == b'$' {
       out += "$$";
-    } else if (b == b'\\' && i + 1 < repl.len() && repl[i + 1] >= b'0' && repl[i + 1] <= b'9') {
+    } else if b == b'\\' && i + 1 < repl.len() && repl[i + 1] >= b'0' && repl[i + 1] <= b'9' {
       out = out + "$" + slice_unchecked(repl, i + 1, i + 2);
       i += 1;
-    } else if (utf8.is_char_boundary(repl, i)) {
+    } else if utf8.is_char_boundary(repl, i) {
       out += slice_unchecked(repl, i, utf8.ceil_char_boundary(repl, i + 1));
     }
     i += 1;
@@ -207,7 +207,7 @@ function vcl_template(repl: string): string {
 }
 
 function arg_str(args: value.Value[], i: i32): string {
-  if (i >= args.len()) {
+  if i >= args.len() {
     return "";
   }
   return value.to_str(args[i]);
@@ -222,7 +222,7 @@ pub function is_builtin(name: string): bool {
 }
 
 function call_text_builtin(name: string, args: value.Value[]): Option[value.Value] {
-  match (name) {
+  match name {
     "std.tolower" => {
       return Some(VString(arg_str(args, 0).to_ascii_lower()));
     },
@@ -242,34 +242,34 @@ function integer_or(text: string, args: value.Value[]): value.Value {
   if let Ok(n) = text.parse[i32]() {
     return VInt(n as i64);
   }
-  if (args.len() > 1) {
+  if args.len() > 1 {
     return args[1];
   }
   return VInt(0);
 }
 
 function call_regex(t: runtime.Txn, name: string, args: value.Value[]): EvalOut {
-  match (compile_pattern(arg_str(args, 1))) {
+  match compile_pattern(arg_str(args, 1)) {
     Err(e) => {
       return eerr(t, e.to_string());
     },
     Ok(pattern) => {
       let subject = arg_str(args, 0);
       let template = vcl_template(arg_str(args, 2));
-      let result = if (name == "regsub") { pattern.replace_groups(subject, template) } else { pattern.replace_all_groups(subject, template) };
-      return match (result) { Ok(text) => eok(t, VString(text)), Err(e) => eerr(t, f"{name}: {e}") };
+      let result = if name == "regsub" { pattern.replace_groups(subject, template) } else { pattern.replace_all_groups(subject, template) };
+      return match result { Ok(text) => eok(t, VString(text)), Err(e) => eerr(t, f"{name}: {e}") };
     }
   }
 }
 
 pub function call_builtin(t: runtime.Txn, name: string, args: value.Value[]): EvalOut {
-  if (name == "regsub" || name == "regsuball") {
+  if name == "regsub" || name == "regsuball" {
     return call_regex(t, name, args);
   }
   if let Some(v) = call_text_builtin(name, args) {
     return eok(t, v);
   }
-  match (name) {
+  match name {
     "std.log" => {
       return eok(t.note("std.log: " + arg_str(args, 0)), VNone);
     },
@@ -286,24 +286,24 @@ pub function call_builtin(t: runtime.Txn, name: string, args: value.Value[]): Ev
 }
 
 function number_of(text: string): Result[value.Value, string] {
-  if (text.contains(".")) {
-    return match (text.parse[f64]()) { Ok(f) => Ok(VReal(f)), Err(_) => Err(f"malformed real '{text}'") };
+  if text.contains(".") {
+    return match text.parse[f64]() { Ok(f) => Ok(VReal(f)), Err(_) => Err(f"malformed real '{text}'") };
   }
-  return match (text.parse[i32]()) { Ok(n) => Ok(VInt(n as i64)), Err(_) => Err(f"malformed integer '{text}'") };
+  return match text.parse[i32]() { Ok(n) => Ok(VInt(n as i64)), Err(_) => Err(f"malformed integer '{text}'") };
 }
 
 function qty_number(text: string): f64 {
-  return match (text.parse[f64]()) { Ok(f) => f, Err(_) => 0.0 };
+  return match text.parse[f64]() { Ok(f) => f, Err(_) => 0.0 };
 }
 
 function eval_name(ctx: Ctx, t: runtime.Txn, sub: string, name: string): EvalOut {
-  if (vars.is_var(name)) {
-    return match (vars.read(t, sub, name)) { Ok(v) => eok(t, v), Err(m) => eerr(t, m) };
+  if vars.is_var(name) {
+    return match vars.read(t, sub, name) { Ok(v) => eok(t, v), Err(m) => eerr(t, m) };
   }
-  if (has_backend(ctx, name)) {
+  if has_backend(ctx, name) {
     return eok(t, VBackend(name));
   }
-  if (has_acl(ctx, name)) {
+  if has_acl(ctx, name) {
     return eok(t, VAcl(name));
   }
   return eerr(t, f"unknown name '{name}'");
@@ -314,7 +314,7 @@ function eval_call(ctx: Ctx, t: runtime.Txn, sub: string, c: ast.CallExpr): Eval
   let out: value.Value[] = [];
   for arg in c.args {
     let r = eval_expr(ctx, cur, sub, arg);
-    if (!r.ok) {
+    if !r.ok {
       return r;
     }
     cur = r.txn;
@@ -325,7 +325,7 @@ function eval_call(ctx: Ctx, t: runtime.Txn, sub: string, c: ast.CallExpr): Eval
 
 function acl_operand(ctx: Ctx, e: ast.Expr): Option[string] {
   if let EVar(v) = e {
-    if (has_acl(ctx, v.name)) {
+    if has_acl(ctx, v.name) {
       return Some(v.name);
     }
   }
@@ -336,74 +336,74 @@ function eval_match(ctx: Ctx, t: runtime.Txn, sub: string, b: ast.BinExpr): Eval
   let negate = b.op == "!~";
   let acl = acl_operand(ctx, b.rhs);
   let left = eval_expr(ctx, t, sub, b.lhs);
-  if (!left.ok) {
+  if !left.ok {
     return left;
   }
   if let Some(name) = acl {
-    return match (acl_match(ctx, name, value.to_str(left.val))) { Err(m) => eerr(left.txn, m), Ok(hit) => eok(left.txn, VBool(hit != negate)) };
+    return match acl_match(ctx, name, value.to_str(left.val)) { Err(m) => eerr(left.txn, m), Ok(hit) => eok(left.txn, VBool(hit != negate)) };
   }
   let right = eval_expr(ctx, left.txn, sub, b.rhs);
-  if (!right.ok) {
+  if !right.ok {
     return right;
   }
-  return match (match_pattern(value.to_str(right.val), value.to_str(left.val), negate)) { Ok(result) => eok(right.txn, result), Err(message) => eerr(right.txn, message) };
+  return match match_pattern(value.to_str(right.val), value.to_str(left.val), negate) { Ok(result) => eok(right.txn, result), Err(message) => eerr(right.txn, message) };
 }
 
 function eval_logical(ctx: Ctx, t: runtime.Txn, sub: string, b: ast.BinExpr): EvalOut {
   let left = eval_expr(ctx, t, sub, b.lhs);
-  if (!left.ok) {
+  if !left.ok {
     return left;
   }
   let lv = value.to_bool(left.val);
-  if (b.op == "&&" && !lv) {
+  if b.op == "&&" && !lv {
     return eok(left.txn, VBool(false));
   }
-  if (b.op == "||" && lv) {
+  if b.op == "||" && lv {
     return eok(left.txn, VBool(true));
   }
   let right = eval_expr(ctx, left.txn, sub, b.rhs);
-  if (!right.ok) {
+  if !right.ok {
     return right;
   }
   return eok(right.txn, VBool(value.to_bool(right.val)));
 }
 
 function ordering_holds(op: string, c: i32): bool {
-  return match (op) { "<" => c < 0, "<=" => c <= 0, ">" => c > 0, _ => c >= 0 };
+  return match op { "<" => c < 0, "<=" => c <= 0, ">" => c > 0, _ => c >= 0 };
 }
 
 function eval_compare(op: string, lv: value.Value, rv: value.Value): Result[value.Value, string] {
-  return match (op) { "==" => Ok(VBool(value.equal(lv, rv))), "!=" => Ok(VBool(!value.equal(lv, rv))), _ => Ok(VBool(ordering_holds(op, value.compare(lv, rv)?))) };
+  return match op { "==" => Ok(VBool(value.equal(lv, rv))), "!=" => Ok(VBool(!value.equal(lv, rv))), _ => Ok(VBool(ordering_holds(op, value.compare(lv, rv)?))) };
 }
 
 // fern-lint: allow cyclomatic-complexity
 pub function op_class(op: string): string {
-  return match (op) { "~" | "!~" => "match", "&&" | "||" => "logical", "==" | "!=" | "<" | "<=" | ">" | ">=" => "compare", _ => "arith" };
+  return match op { "~" | "!~" => "match", "&&" | "||" => "logical", "==" | "!=" | "<" | "<=" | ">" | ">=" => "compare", _ => "arith" };
 }
 
 function eval_binary(ctx: Ctx, t: runtime.Txn, sub: string, b: ast.BinExpr): EvalOut {
   let cls = op_class(b.op);
-  if (cls == "match") {
+  if cls == "match" {
     return eval_match(ctx, t, sub, b);
   }
-  if (cls == "logical") {
+  if cls == "logical" {
     return eval_logical(ctx, t, sub, b);
   }
   let left = eval_expr(ctx, t, sub, b.lhs);
-  if (!left.ok) {
+  if !left.ok {
     return left;
   }
   let right = eval_expr(ctx, left.txn, sub, b.rhs);
-  if (!right.ok) {
+  if !right.ok {
     return right;
   }
-  let r = if (cls == "compare") { eval_compare(b.op, left.val, right.val) } else { value.arith(b.op, left.val, right.val) };
-  return match (r) { Err(m) => eerr(right.txn, m), Ok(v) => eok(right.txn, v) };
+  let r = if cls == "compare" { eval_compare(b.op, left.val, right.val) } else { value.arith(b.op, left.val, right.val) };
+  return match r { Err(m) => eerr(right.txn, m), Ok(v) => eok(right.txn, v) };
 }
 
 // fern-lint: allow cyclomatic-complexity
 pub function eval_expr(ctx: Ctx, t: runtime.Txn, sub: string, e: ast.Expr): EvalOut {
-  match (e) {
+  match e {
     EString(s) => {
       return eok(t, VString(s.value));
     },
@@ -426,26 +426,26 @@ pub function eval_expr(ctx: Ctx, t: runtime.Txn, sub: string, e: ast.Expr): Eval
       return eval_unary(ctx, t, sub, u);
     },
     ENumber(n) => {
-      return match (number_of(n.text)) { Ok(v) => eok(t, v), Err(m) => eerr(t, m) };
+      return match number_of(n.text) { Ok(v) => eok(t, v), Err(m) => eerr(t, m) };
     },
     EDuration(q) => {
-      return match (value.duration_seconds(qty_number(q.text), q.unit)) { Ok(secs) => eok(t, VDuration(secs)), Err(m) => eerr(t, m) };
+      return match value.duration_seconds(qty_number(q.text), q.unit) { Ok(secs) => eok(t, VDuration(secs)), Err(m) => eerr(t, m) };
     },
     EBytes(q) => {
-      return match (value.byte_count(qty_number(q.text), q.unit)) { Ok(n) => eok(t, VBytes(n)), Err(m) => eerr(t, m) };
+      return match value.byte_count(qty_number(q.text), q.unit) { Ok(n) => eok(t, VBytes(n)), Err(m) => eerr(t, m) };
     }
   }
 }
 
 function eval_unary(ctx: Ctx, t: runtime.Txn, sub: string, u: ast.UnExpr): EvalOut {
   let r = eval_expr(ctx, t, sub, u.operand);
-  if (!r.ok) {
+  if !r.ok {
     return r;
   }
-  if (u.op == "!") {
+  if u.op == "!" {
     return eok(r.txn, VBool(!value.to_bool(r.val)));
   }
-  return match (value.arith("-", VInt(0), r.val)) { Ok(v) => eok(r.txn, v), Err(m) => eerr(r.txn, m) };
+  return match value.arith("-", VInt(0), r.val) { Ok(v) => eok(r.txn, v), Err(m) => eerr(r.txn, m) };
 }
 
 function max_call_depth(): i32 {
@@ -458,13 +458,13 @@ function compound_op(op: string): string {
 
 function exec_set(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.SetStmt): ExecOut {
   let r = eval_expr(ctx, t, sub, s.value);
-  if (!r.ok) {
+  if !r.ok {
     return xerr(r.txn, r.err);
   }
   let v = r.val;
   let cur = r.txn;
-  if (s.op != "=") {
-    match (combine(cur, sub, s, v)) {
+  if s.op != "=" {
+    match combine(cur, sub, s, v) {
       Err(m) => {
         return xerr(cur, m);
       },
@@ -473,7 +473,7 @@ function exec_set(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.SetStmt): ExecOu
       }
     }
   }
-  return match (vars.assign(cur, sub, s.target, v)) { Err(m) => xerr(cur, m), Ok(next) => xok(next, FNext) };
+  return match vars.assign(cur, sub, s.target, v) { Err(m) => xerr(cur, m), Ok(next) => xok(next, FNext) };
 }
 
 function combine(t: runtime.Txn, sub: string, s: ast.SetStmt, v: value.Value): Result[value.Value, string] {
@@ -482,22 +482,22 @@ function combine(t: runtime.Txn, sub: string, s: ast.SetStmt, v: value.Value): R
 }
 
 function exec_return(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.ReturnStmt): ExecOut {
-  if (s.action == "") {
+  if s.action == "" {
     return xok(t, FReturn(action("none")));
   }
-  if (!s.has_args || s.args.len() == 0) {
+  if !s.has_args || s.args.len() == 0 {
     return xok(t, FReturn(action(s.action)));
   }
   let first = eval_expr(ctx, t, sub, s.args[0]);
-  if (!first.ok) {
+  if !first.ok {
     return xerr(first.txn, first.err);
   }
-  let status = match (first.val) { VInt(n) => n, _ => 0 };
+  let status = match first.val { VInt(n) => n, _ => 0 };
   let cur = first.txn;
   let reason = "";
-  if (s.args.len() > 1) {
+  if s.args.len() > 1 {
     let second = eval_expr(ctx, cur, sub, s.args[1]);
-    if (!second.ok) {
+    if !second.ok {
       return xerr(second.txn, second.err);
     }
     cur = second.txn;
@@ -510,33 +510,33 @@ function exec_if(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.IfStmt, depth: i3
   let cur = t;
   for arm in s.arms {
     let c = eval_expr(ctx, cur, sub, arm.cond);
-    if (!c.ok) {
+    if !c.ok {
       return xerr(c.txn, c.err);
     }
     cur = c.txn;
-    if (value.to_bool(c.val)) {
+    if value.to_bool(c.val) {
       return exec_block(ctx, cur, sub, arm.body, depth);
     }
   }
-  if (s.has_else) {
+  if s.has_else {
     return exec_block(ctx, cur, sub, s.else_blk, depth);
   }
   return xok(cur, FNext);
 }
 
 function exec_call(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.CallStmt, depth: i32): ExecOut {
-  if (depth >= max_call_depth()) {
+  if depth >= max_call_depth() {
     return xerr(t, f"call nesting too deep at '{s.name}' (recursive subroutines?)");
   }
   let Some(body) = find_sub(ctx, s.name) else {
     return xerr(t, f"call to undefined subroutine '{s.name}'");
   };
   let out = exec_block(ctx, t, sub, body, depth + 1);
-  if (!out.ok) {
+  if !out.ok {
     return out;
   }
   if let FReturn(a) = out.flow {
-    if (a.name == "none") {
+    if a.name == "none" {
       return xok(out.txn, FNext);
     }
   }
@@ -545,12 +545,12 @@ function exec_call(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.CallStmt, depth
 
 // fern-lint: allow cyclomatic-complexity
 pub function exec_stmt(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.Stmt, depth: i32): ExecOut {
-  match (s) {
+  match s {
     SSet(x) => {
       return exec_set(ctx, t, sub, x);
     },
     SUnset(x) => {
-      return match (vars.unset(t, sub, x.target)) { Err(m) => xerr(t, m), Ok(next) => xok(next, FNext) };
+      return match vars.unset(t, sub, x.target) { Err(m) => xerr(t, m), Ok(next) => xok(next, FNext) };
     },
     SIf(x) => {
       return exec_if(ctx, t, sub, x, depth);
@@ -563,7 +563,7 @@ pub function exec_stmt(ctx: Ctx, t: runtime.Txn, sub: string, s: ast.Stmt, depth
     },
     SExpr(x) => {
       let r = eval_expr(ctx, t, sub, x.value);
-      if (!r.ok) {
+      if !r.ok {
         return xerr(r.txn, r.err);
       }
       return xok(r.txn, FNext);
@@ -587,7 +587,7 @@ pub function exec_block(ctx: Ctx, t: runtime.Txn, sub: string, b: ast.Block, dep
   let cur = t;
   for stmt in b.stmts {
     let r = exec_stmt(ctx, cur, sub, stmt, depth);
-    if (!r.ok) {
+    if !r.ok {
       return r;
     }
     cur = r.txn;
@@ -609,7 +609,7 @@ pub function run_sub(ctx: Ctx, t: runtime.Txn, name: string): ExecOut {
 // An error offset counts from the start of the pattern, not of the flag group.
 function compile_pattern(pattern: string): Result[regex.Regex, regex.CompileError] {
   let flags = "(?-u)";
-  return match (regex.compile(flags + pattern)) {
+  return match regex.compile(flags + pattern) {
     Ok(r) => Ok(r),
     Err(e) => Err(regex.CompileError { kind: e.kind, offset: e.offset - flags.len() }),
   };
@@ -617,5 +617,5 @@ function compile_pattern(pattern: string): Result[regex.Regex, regex.CompileErro
 
 // Match errors use the evaluator's existing error channel.
 pub function match_pattern(pattern: string, text: string, negate: bool): Result[value.Value, string] {
-  return match (compile_pattern(pattern)) { Ok(compiled) => Ok(VBool(compiled.is_match(text) != negate)), Err(e) => Err(e.to_string()) };
+  return match compile_pattern(pattern) { Ok(compiled) => Ok(VBool(compiled.is_match(text) != negate)), Err(e) => Err(e.to_string()) };
 }

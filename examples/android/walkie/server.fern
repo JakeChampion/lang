@@ -84,7 +84,7 @@ function identity_of(cert_path: string, key_path: string, files: Pem): Option[id
     say(key_path + " has no usable private key");
     return None;
   };
-  match (identity.pair(chain, key)) {
+  match identity.pair(chain, key) {
     Ok(id) => {
       return Some(id);
     },
@@ -97,13 +97,13 @@ function identity_of(cert_path: string, key_path: string, files: Pem): Option[id
 
 // A UDP socket on all the addresses: IPv6 and IPv4 when the host has IPv6.
 function open_udp(port: i32): Option[Socket] {
-  match (net.udp_socket(net.socket_addr(net.ipv6_unspecified(), port))) {
+  match net.udp_socket(net.socket_addr(net.ipv6_unspecified(), port)) {
     Ok(s) => {
       return Some(s);
     },
     Err(_) => {}
   }
-  match (net.udp_socket(net.socket_addr(net.ipv4_unspecified(), port))) {
+  match net.udp_socket(net.socket_addr(net.ipv4_unspecified(), port)) {
     Ok(s) => {
       return Some(s);
     },
@@ -126,7 +126,7 @@ function refreshed(own s: Server): Server {
   let Some(now) = read_pem(s.cert_path, s.key_path) else {
     return s;
   };
-  if (now.cert == s.cert_text && now.key == s.key_text) {
+  if now.cert == s.cert_text && now.key == s.key_text {
     return s;
   }
   let Some(id) = identity_of(s.cert_path, s.key_path, now) else {
@@ -161,7 +161,7 @@ function open_server(cert_path: string, key_path: string, files: Pem, id: identi
 
 // The host of the client for the limits: its IPv4 address or its IPv6 /64.
 function host_of(sock: Socket): string {
-  match (net.peer_addr(sock)) {
+  match net.peer_addr(sock) {
     Ok(a) => {
       return rooms.host_key(a.ip);
     },
@@ -173,7 +173,7 @@ function host_of(sock: Socket): string {
 function clients_of(s: Server, ip: string): i32 {
   let n = 0;
   for c in s.clients {
-    if (c.ip == ip) {
+    if c.ip == ip {
       n += 1;
     }
   }
@@ -182,7 +182,7 @@ function clients_of(s: Server, ip: string): i32 {
 
 function new_client(s: Server, own sock: Socket, now: i64): Option[Client] {
   let ip = host_of(sock);
-  if (s.clients.len() >= MAX_CLIENTS || clients_of(s, ip) >= CLIENTS_PER_HOST) {
+  if s.clients.len() >= MAX_CLIENTS || clients_of(s, ip) >= CLIENTS_PER_HOST {
     let full = net.close(sock);
     return None;
   }
@@ -190,7 +190,7 @@ function new_client(s: Server, own sock: Socket, now: i64): Option[Client] {
     let closed = net.close(sock);
     return None;
   }
-  match (server.start(s.config, rand.bytes(server.entropy(s.config)))) {
+  match server.start(s.config, rand.bytes(server.entropy(s.config))) {
     Ok(step) => {
       return Some(Client { sock: sock, ip: ip, tls: step.session, line: [], out: step.output, until: now + CLIENT_MS, answered: false, closing: false });
     },
@@ -207,7 +207,7 @@ function accept_all(own s0: Server, now: i64): Server {
     let Ok(sock) = net.accept(s.listener) else {
       return s;
     };
-    if (k == 0) {
+    if k == 0 {
       s = refreshed(s);
     }
     if let Some(c) = new_client(s, sock, now) {
@@ -238,7 +238,7 @@ function relay_all(own s0: Server, now: i64): Server {
 
 function line_end(line: [u8]): i32 {
   for k in 0..line.len() {
-    if (line[k] == 10u8) {
+    if line[k] == 10u8 {
       return k;
     }
   }
@@ -248,13 +248,13 @@ function line_end(line: [u8]): i32 {
 // The first `n` bytes of `line` when they are printable ASCII. None when
 // they are not, or when `line` has no end and `n` is negative.
 function text_of(line: [u8], n: i32): Option[string] {
-  if (n < 0) {
+  if n < 0 {
     return None;
   }
   let out: u8[] = [];
   for k in 0..n {
     let b = line[k];
-    if (b != 13u8 && (b < 32u8 || b > 126u8)) {
+    if b != 13u8 && (b < 32u8 || b > 126u8) {
       return None;
     }
     out = out.append(b);
@@ -267,7 +267,7 @@ struct Served { rooms: rooms.Rooms, client: Client }
 // The reply to a whole request line, and the end of the TLS session.
 function answer_line(r: rooms.Rooms, own c: Client, now: i64): Served {
   let n = line_end(c.line);
-  if (c.answered || n < 0 && c.line.len() <= rooms.LINE_MAX) {
+  if c.answered || n < 0 && c.line.len() <= rooms.LINE_MAX {
     return Served { rooms: r, client: c };
   }
   let reply = "ERROR the request is not a line\n";
@@ -303,12 +303,12 @@ function cat(a: [u8], b: [u8]): u8[] {
 
 // Reads what the client sent and gives it to its TLS session.
 function read_client(own c: Client): Client {
-  if (c.closing) {
+  if c.closing {
     return c;
   }
-  match (net.read_up_to(c.sock, 4096)) {
+  match net.read_up_to(c.sock, 4096) {
     Ok(input) => {
-      if (input.len() == 0) {
+      if input.len() == 0 {
         return Client { ...c, closing: true };
       }
       return tls_input(c, input);
@@ -322,7 +322,7 @@ function read_client(own c: Client): Client {
 }
 
 function tls_input(own c: Client, input: [u8]): Client {
-  match (c.tls.read(input, clock.now())) {
+  match c.tls.read(input, clock.now()) {
     Ok(step) => {
       return Client { ...c, tls: step.session, out: cat(c.out, step.output), line: cat(c.line, step.data), closing: step.closed };
     },
@@ -334,10 +334,10 @@ function tls_input(own c: Client, input: [u8]): Client {
 
 // Writes what the client can take now.
 function flush_client(own c: Client): Client {
-  if (c.out.len() == 0) {
+  if c.out.len() == 0 {
     return c;
   }
-  match (net.write_rest(c.sock, c.out)) {
+  match net.write_rest(c.sock, c.out) {
     Ok(rest) => {
       return Client { ...c, out: rest };
     },
@@ -362,7 +362,7 @@ function serve_clients(own s: Server, now: i64): Server {
     let served = answer_line(r, read_client(c0), now);
     r = served.rooms;
     let c = flush_client(served.client);
-    if (finished(c, now)) {
+    if finished(c, now) {
       close_client(c);
     } else {
       kept = kept.append(c);
@@ -375,7 +375,7 @@ function watch_set(s: Server): i32[] {
   let set: i32[] = [s.listener.fd, 1, s.udp.fd, 1];
   for c in s.clients {
     let interest = 1;
-    if (c.out.len() > 0) {
+    if c.out.len() > 0 {
       interest = 2;
     }
     set = set.append(c.sock.fd).append(interest);
@@ -385,7 +385,7 @@ function watch_set(s: Server): i32[] {
 
 function run(own s0: Server): () {
   let s = s0;
-  while (true) {
+  while true {
     let until = clock.instant().add(time.duration_millis(1000i64));
     let wake = async.wait_any(watch_set(s), Some(until));
     let now = now_ms();
@@ -394,10 +394,10 @@ function run(own s0: Server): () {
 }
 
 function port_arg(argv: string[]): i32 {
-  if (argv.len() < 4) {
+  if argv.len() < 4 {
     return rooms.PORT;
   }
-  match (argv[3].parse[i32]()) {
+  match argv[3].parse[i32]() {
     Ok(p) => {
       return p;
     },
@@ -408,12 +408,12 @@ function port_arg(argv: string[]): i32 {
 
 pub function main(): i32 {
   let argv = args();
-  if (argv.len() < 3 || argv.len() > 4) {
+  if argv.len() < 3 || argv.len() > 4 {
     say("usage: server CERT.pem KEY.pem [PORT]");
     return 2;
   }
   let port = port_arg(argv);
-  if (port <= 0 || port > 65535) {
+  if port <= 0 || port > 65535 {
     say("the port must be a number from 1 to 65535");
     return 2;
   }

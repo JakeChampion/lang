@@ -92,17 +92,17 @@ pub struct Field { order: i32, exp: i32[], log: i32[] }
 // element of the field of `bits` bits but 0.
 pub function primitive(bits: i32, polynomial: i32): bool {
   // A polynomial with no constant term has the factor x.
-  if (bits < 2 || bits > 12 || polynomial >> bits != 1 || (polynomial & 1) == 0) {
+  if bits < 2 || bits > 12 || polynomial >> bits != 1 || (polynomial & 1) == 0 {
     return false;
   }
   let order = (1 << bits) - 1;
   let x = 1;
   for i in 1..order {
     x <<= 1;
-    if (x > order) {
+    if x > order {
       x ^= polynomial;
     }
-    if (x == 1) {
+    if x == 1 {
       return false;
     }
   }
@@ -119,7 +119,7 @@ pub function field(bits: i32, polynomial: i32): Field {
     exp = exp.with(i + order, x);
     log = log.with(x, i);
     x <<= 1;
-    if (x > order) {
+    if x > order {
       x ^= polynomial;
     }
   }
@@ -127,7 +127,7 @@ pub function field(bits: i32, polynomial: i32): Field {
 }
 
 pub function (f: Field) mul(x: i32, y: i32): i32 {
-  if (x == 0 || y == 0) {
+  if x == 0 || y == 0 {
     return 0;
   }
   return f.exp[f.log[x] + f.log[y]];
@@ -135,7 +135,7 @@ pub function (f: Field) mul(x: i32, y: i32): i32 {
 
 // `x` divided by `y`, which is not 0.
 pub function (f: Field) div(x: i32, y: i32): i32 {
-  if (x == 0) {
+  if x == 0 {
     return 0;
   }
   return f.exp[f.log[x] + f.order - f.log[y]];
@@ -161,7 +161,7 @@ pub struct Code { field: Field, first: i32, generator: i32[] }
 pub function code(f: Field, checks: i32, first: i32): Code {
   let n = checks.max(0);
   let g = __alloc_i32(n);
-  if (n > 0) {
+  if n > 0 {
     g = g.with(n - 1, 1);
   }
   for i in 0..n {
@@ -169,8 +169,8 @@ pub function code(f: Field, checks: i32, first: i32): Code {
     let root = (first + i) % f.order;
     // The coefficients before this one are 0.
     for j in (n - 2 - i).max(0)..n {
-      let c = if (g[j] == 0) { 0 } else { f.exp[f.log[g[j]] + root] };
-      if (j + 1 < n) {
+      let c = if g[j] == 0 { 0 } else { f.exp[f.log[g[j]] + root] };
+      if j + 1 < n {
         c ^= g[j + 1];
       }
       g = g.with(j, c);
@@ -192,7 +192,7 @@ function (c: Code) logs(): i32[] {
   let n = c.generator.len();
   let out = __alloc_i32(n);
   for j in 0..n {
-    out = out.with(j, if (c.generator[j] == 0) { -1 } else { c.field.log[c.generator[j]] });
+    out = out.with(j, if c.generator[j] == 0 { -1 } else { c.field.log[c.generator[j]] });
   }
   return out;
 }
@@ -205,14 +205,14 @@ pub function (c: Code) checks(data: [i32]): i32[] {
   let r = __alloc_i32(n + 1);
   for i in 0..data.len() {
     let factor = data[i] ^ r[0];
-    if (factor == 0) {
+    if factor == 0 {
       for j in 0..n {
         r = r.with(j, r[j + 1]);
       }
     } else {
       let log = f.log[factor];
       for j in 0..n {
-        r = r.with(j, r[j + 1] ^ (if (g[j] < 0) { 0 } else { f.exp[g[j] + log] }));
+        r = r.with(j, r[j + 1] ^ (if g[j] < 0 { 0 } else { f.exp[g[j] + log] }));
       }
     }
   }
@@ -237,7 +237,7 @@ pub struct Repair { block: i32[], errors: i32 }
 function (f: Field) eval(p: i32[], len: i32, x: i32): i32 {
   let acc = 0;
   let i = len - 1;
-  while (i >= 0) {
+  while i >= 0 {
     acc = f.mul(acc, x) ^ p[i];
     i -= 1;
   }
@@ -255,8 +255,8 @@ function (c: Code) syndromes(b: [i32], n: i32): i32[] {
     let root = c.first % f.order;
     for j in 0..n {
       let acc = s[j];
-      s = s.with(j, if (acc == 0) { b[i] } else { f.exp[f.log[acc] + root] ^ b[i] });
-      root = if (root + 1 == f.order) { 0 } else { root + 1 };
+      s = s.with(j, if acc == 0 { b[i] } else { f.exp[f.log[acc] + root] ^ b[i] });
+      root = if root + 1 == f.order { 0 } else { root + 1 };
     }
   }
   return s;
@@ -264,7 +264,7 @@ function (c: Code) syndromes(b: [i32], n: i32): i32[] {
 
 function all_zero(s: i32[]): bool {
   for x in s {
-    if (x != 0) {
+    if x != 0 {
       return false;
     }
   }
@@ -285,7 +285,7 @@ function locator(f: Field, s: i32[]): (i32[], i32) {
     for i in 1..degree + 1 {
       d ^= f.mul(c[i], s[r - i]);
     }
-    if (d == 0) {
+    if d == 0 {
       shift += 1;
     } else {
       let scale = f.div(d, last);
@@ -293,7 +293,7 @@ function locator(f: Field, s: i32[]): (i32[], i32) {
       for i in 0..n + 1 - shift {
         next = next.with(i + shift, next[i + shift] ^ f.mul(scale, prev[i]));
       }
-      if (2 * degree <= r) {
+      if 2 * degree <= r {
         degree = r + 1 - degree;
         prev = c;
         last = d;
@@ -312,8 +312,8 @@ function locator(f: Field, s: i32[]): (i32[], i32) {
 function (f: Field) slope(p: i32[], degree: i32, x: i32): i32 {
   let square = f.mul(x, x);
   let acc = 0;
-  let i = if (degree % 2 == 1) { degree } else { degree - 1 };
-  while (i >= 1) {
+  let i = if degree % 2 == 1 { degree } else { degree - 1 };
+  while i >= 1 {
     acc = f.mul(acc, square) ^ p[i];
     i -= 2;
   }
@@ -346,11 +346,11 @@ pub function (c: Code) repair(b: [i32]): Option[Repair] {
     out = out.with(i, b[i]);
   }
   let s = c.syndromes(b, n);
-  if (all_zero(s)) {
+  if all_zero(s) {
     return Some(Repair { block: out, errors: 0 });
   }
   let (lambda, degree) = locator(f, s);
-  if (degree * 2 > n) {
+  if degree * 2 > n {
     return None;
   }
   let omega = evaluator(f, s, lambda, degree);
@@ -360,9 +360,9 @@ pub function (c: Code) repair(b: [i32]): Option[Repair] {
   let found = 0;
   for power in 0..b.len().min(f.order) {
     let inverse = f.exp[(f.order - power) % f.order];
-    if (f.eval(lambda, degree + 1, inverse) == 0) {
+    if f.eval(lambda, degree + 1, inverse) == 0 {
       let below = f.slope(lambda, degree, inverse);
-      if (below == 0) {
+      if below == 0 {
         return None;
       }
       let at = b.len() - 1 - power;
@@ -371,7 +371,7 @@ pub function (c: Code) repair(b: [i32]): Option[Repair] {
       found += 1;
     }
   }
-  if (found != degree) {
+  if found != degree {
     return None;
   }
   return Some(Repair { block: out, errors: degree });
@@ -395,19 +395,19 @@ The erasures have their own locator, which the places give directly. The product
 // True when `prime` is a prime in 3 to 46337, and the powers of `root`
 // give each element of the integers modulo `prime` but 0.
 pub function primitive_root(prime: i32, root: i32): bool {
-  if (prime < 3 || prime > 46337 || root < 2 || root >= prime) {
+  if prime < 3 || prime > 46337 || root < 2 || root >= prime {
     return false;
   }
   let d = 2;
-  while (d * d <= prime) {
-    if (prime % d == 0) {
+  while d * d <= prime {
+    if prime % d == 0 {
       return false;
     }
     d += 1;
   }
   let x = root;
   for i in 1..prime - 1 {
-    if (x == 1) {
+    if x == 1 {
       return false;
     }
     x = x * root % prime;
@@ -448,9 +448,9 @@ pub function prime_code(prime: i32, root: i32, checks: i32, first: i32): PrimeCo
     // coefficients before `n - 1 - i` are 0.
     for j in n - 1 - i..n {
       // The leading coefficient is 1, and it is not in `g`.
-      let old = if (j == n - 1 - i) { 1 } else { g[j] };
+      let old = if j == n - 1 - i { 1 } else { g[j] };
       let c = (prime - f.mul(old, r)) % prime;
-      if (j + 1 < n) {
+      if j + 1 < n {
         c = (c + g[j + 1]) % prime;
       }
       g = g.with(j, c);
@@ -486,8 +486,8 @@ function (c: PrimeCode) syndromes(b: [i32], n: i32): i32[] {
     let root = c.first % f.order;
     for j in 0..n {
       let acc = s[j];
-      s = s.with(j, ((if (acc == 0) { 0 } else { f.exp[f.log[acc] + root] }) + b[i]) % c.prime);
-      root = if (root + 1 == f.order) { 0 } else { root + 1 };
+      s = s.with(j, ((if acc == 0 { 0 } else { f.exp[f.log[acc] + root] }) + b[i]) % c.prime);
+      root = if root + 1 == f.order { 0 } else { root + 1 };
     }
   }
   return s;
@@ -509,7 +509,7 @@ function (c: PrimeCode) locator(s: i32[]): (i32[], i32) {
     for i in 1..degree + 1 {
       d = (d + f.mul(lambda[i], s[r - i])) % p;
     }
-    if (d == 0) {
+    if d == 0 {
       shift += 1;
     } else {
       let scale = f.div(d, last);
@@ -517,7 +517,7 @@ function (c: PrimeCode) locator(s: i32[]): (i32[], i32) {
       for i in 0..n + 1 - shift {
         next = next.with(i + shift, (next[i + shift] + p - f.mul(scale, prev[i])) % p);
       }
-      if (2 * degree <= r) {
+      if 2 * degree <= r {
         degree = r + 1 - degree;
         prev = lambda;
         last = d;
@@ -536,7 +536,7 @@ function (c: PrimeCode) locator(s: i32[]): (i32[], i32) {
 function (c: PrimeCode) eval(q: i32[], len: i32, x: i32): i32 {
   let acc = 0;
   let i = len - 1;
-  while (i >= 0) {
+  while i >= 0 {
     acc = (c.field.mul(acc, x) + q[i]) % c.prime;
     i -= 1;
   }
@@ -548,7 +548,7 @@ function (c: PrimeCode) eval(q: i32[], len: i32, x: i32): i32 {
 function (c: PrimeCode) slope(q: i32[], degree: i32, x: i32): i32 {
   let acc = 0;
   let i = degree;
-  while (i >= 1) {
+  while i >= 1 {
     acc = (c.field.mul(acc, x) + i % c.prime * q[i]) % c.prime;
     i -= 1;
   }
@@ -579,7 +579,7 @@ function (c: PrimeCode) erasure_locator(len: i32, erasures: [i32]): i32[] {
   for k in 0..erasures.len() {
     let x = f.exp[(len - 1 - erasures[k]) % f.order];
     let i = k + 1;
-    while (i >= 1) {
+    while i >= 1 {
       gamma = gamma.with(i, (gamma[i] + c.prime - f.mul(x, gamma[i - 1])) % c.prime);
       i -= 1;
     }
@@ -620,7 +620,7 @@ function (c: PrimeCode) product(a: i32[], da: i32, b: i32[], db: i32): i32[] {
 // symbols.
 function places(erasures: [i32], len: i32): bool {
   for at in erasures {
-    if (at < 0 || at >= len) {
+    if at < 0 || at >= len {
       return false;
     }
   }
@@ -649,16 +649,16 @@ pub function (c: PrimeCode) repair_with(b: [i32], erasures: [i32]): Option[Repai
     out = out.with(i, b[i]);
   }
   let s = c.syndromes(b, n);
-  if (all_zero(s)) {
+  if all_zero(s) {
     return Some(Repair { block: out, errors: 0 });
   }
   let known = erasures.len();
-  if (known > n || !places(erasures, b.len().min(f.order))) {
+  if known > n || !places(erasures, b.len().min(f.order)) {
     return None;
   }
   let gamma = c.erasure_locator(b.len(), erasures);
   let (errors, count) = c.locator(c.without_erasures(s, gamma));
-  if (count * 2 > n - known) {
+  if count * 2 > n - known {
     return None;
   }
   // The roots of `lambda` are the places of the errors and of the erasures.
@@ -669,9 +669,9 @@ pub function (c: PrimeCode) repair_with(b: [i32], erasures: [i32]): Option[Repai
   let found = 0;
   for power in 0..b.len().min(f.order) {
     let inverse = f.exp[(f.order - power) % f.order];
-    if (c.eval(lambda, degree + 1, inverse) == 0) {
+    if c.eval(lambda, degree + 1, inverse) == 0 {
       let below = c.slope(lambda, degree, inverse);
-      if (below == 0) {
+      if below == 0 {
         return None;
       }
       let at = b.len() - 1 - power;
@@ -681,7 +681,7 @@ pub function (c: PrimeCode) repair_with(b: [i32], erasures: [i32]): Option[Repai
       found += 1;
     }
   }
-  if (found != degree) {
+  if found != degree {
     return None;
   }
   return Some(Repair { block: out, errors: count });

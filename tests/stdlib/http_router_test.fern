@@ -12,7 +12,7 @@ function answer(label: string): (HttpRequest, router.Params, platform.Host) => R
 function echo_params(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
   let out = "";
   let i = 0;
-  while (i < params.names.len()) {
+  while i < params.names.len() {
     out = out + params.names[i] + "=" + params.values[i] + ";";
     i += 1;
   }
@@ -30,7 +30,7 @@ struct Note { id: i32, text: string }
 
 function note_create(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
   let n = http.body_json[Note](req)?;
-  if (n.id < 0) {
+  if n.id < 0 {
     return Err(http.fail(422, "a note's id is not negative"));
   }
   return Ok(http.json_of_status(201, n));
@@ -42,10 +42,10 @@ function fixture(): router.Router[platform.Host] {
 
 function status_of(r: router.Router[platform.Host], method: string, path: string): string {
   let resp = r.handle(http.request(method, path), platform.host());
-  if (resp.status == 200) {
+  if resp.status == 200 {
     return resp.body_text_lossy();
   }
-  match (resp.headers.get("allow")) {
+  match resp.headers.get("allow") {
     Some(allow) => {
       return resp.status.to_string() + " allow " + allow;
     },
@@ -57,7 +57,7 @@ function status_of(r: router.Router[platform.Host], method: string, path: string
 }
 
 function checked(r: router.Router[platform.Host]): string {
-  match (r.check()) {
+  match r.check() {
     Ok(_) => {
       return "accepted";
     },
@@ -131,7 +131,7 @@ function test_errors_of_two_types(): test.TestOutcome {
   let negative = r.handle(http.request("POST", "/notes").with_json("{\"id\":-1,\"text\":\"x\"}"), platform.host());
   let made = r.handle(http.request("POST", "/notes").with_json("{\"id\":7,\"text\":\"hi\"}"), platform.host());
   let ct = "";
-  match (made.headers.get("content-type")) {
+  match made.headers.get("content-type") {
     Some(v) => {
       ct = v;
     },
@@ -147,7 +147,7 @@ function stamped(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => R
 }
 
 function gated(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-  match (req.headers.get("x-token")) {
+  match req.headers.get("x-token") {
     Some(t) => {
       return next(req);
     },
@@ -170,14 +170,14 @@ function test_middleware_chain(): test.TestOutcome {
   let denied = r.handle(http.request("GET", "/whoami"), platform.host());
   let allowed = r.handle(http.request("GET", "/whoami").with_header("x-token", "t"), platform.host());
   let stamp = "";
-  match (allowed.headers.get("x-request-id")) {
+  match allowed.headers.get("x-request-id") {
     Some(s) => {
       stamp = s;
     },
     None => {}
   }
   let denied_stamp = "";
-  match (denied.headers.get("x-request-id")) {
+  match denied.headers.get("x-request-id") {
     Some(s) => {
       denied_stamp = s;
     },
@@ -198,7 +198,7 @@ function counted(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => R
 }
 
 function options_for(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-  if (req.method == "OPTIONS") {
+  if req.method == "OPTIONS" {
     return Ok(http.no_content().with_header("x-preflight", req.path));
   }
   return next(req);

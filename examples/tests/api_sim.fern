@@ -12,7 +12,7 @@ function main(): i32 {
   let plat = sim_platform.new(d, n);
   let r = api.routes[sim_platform.SimPlatform]();
   let first = r.handle(http.request("GET", "/users/7"), plat).status;
-  if (first == 502 && r.handle(http.request("GET", "/users/7"), plat).status == 200) {
+  if first == 502 && r.handle(http.request("GET", "/users/7"), plat).status == 200 {
     return 0;
   }
   return 1;

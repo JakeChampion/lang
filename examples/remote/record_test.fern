@@ -17,7 +17,7 @@ function through(n: i32): string {
   let done = 0;
   let same = false;
   for p in parts {
-    if (p.len() + record.TAG > record.MAX_RECORD) {
+    if p.len() + record.TAG > record.MAX_RECORD {
       return "a fragment is too long for a record";
     }
     let Ok((next, whole)) = a.add(p) else {
@@ -42,7 +42,7 @@ function test_the_assembler_has_a_limit(): test.TestOutcome {
   let Ok((a1, none)) = a.add([1u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8]) else {
     return test.fail("refused 6 bytes of 10");
   };
-  let over = match (a1.add([0u8, 1u8, 2u8, 3u8, 4u8, 5u8])) {
+  let over = match a1.add([0u8, 1u8, 2u8, 3u8, 4u8, 5u8]) {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };
@@ -80,7 +80,7 @@ function test_the_longest_record(): test.TestOutcome {
 }
 
 function test_an_empty_record_is_refused(): test.TestOutcome {
-  let got = match (record.deframer().feed([0u8, 1u8, 5u8, 0u8, 0u8])) {
+  let got = match record.deframer().feed([0u8, 1u8, 5u8, 0u8, 0u8]) {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };

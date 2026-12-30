@@ -27,11 +27,11 @@ pub const STRONG: i32 = 3;
 struct Mac { inner: crypto.Sha1, outer: crypto.Sha1 }
 
 function mac_of(key: u8[]): Mac {
-  let short = if (key.len() > 64) { crypto.sha1(key) } else { key };
+  let short = if key.len() > 64 { crypto.sha1(key) } else { key };
   let inner: u8[] = [];
   let outer: u8[] = [];
   for i in 0..64 {
-    let b = if (i < short.len()) { short[i] } else { 0u8 };
+    let b = if i < short.len() { short[i] } else { 0u8 };
     inner = inner.append(b ^ 0x36u8);
     outer = outer.append(b ^ 0x5cu8);
   }
@@ -51,7 +51,7 @@ pub function pbkdf2_sha1(password: u8[], salt: u8[], rounds: i32, count: i32): u
   let mac = mac_of(password);
   let out: u8[] = [];
   let block = 1;
-  while (out.len() < count) {
+  while out.len() < count {
     let u = mac.sum(salt.concat([(block >> 24 & 255) as u8, (block >> 16 & 255) as u8, (block >> 8 & 255) as u8, (block & 255) as u8]));
     let sum = u;
     for round in 1..rounds {
@@ -74,7 +74,7 @@ function table(): i64[] {
   for n in 0..256 {
     let c = n as i64;
     for bit in 0..8 {
-      c = if ((c & 1i64) != 0i64) { c >> 1i64 ^ 0xedb88320i64 } else { c >> 1i64 };
+      c = if (c & 1i64) != 0i64 { c >> 1i64 ^ 0xedb88320i64 } else { c >> 1i64 };
     }
     out = out.append(c);
   }
@@ -98,10 +98,10 @@ function key_len(strength: i32): i32 {
 // The bytes before the data of a member: the 12 bytes of the old
 // encryption, or the salt and the 2 bytes that check the password.
 pub function head_len(kind: i32, strength: i32): i32 {
-  if (kind == OLD) {
+  if kind == OLD {
     return 12;
   }
-  if (kind == AES) {
+  if kind == AES {
     return key_len(strength) / 2 + 2;
   }
   return 0;
@@ -109,7 +109,7 @@ pub function head_len(kind: i32, strength: i32): i32 {
 
 // The bytes after the data of a member: the sum of AES.
 pub function tail_len(kind: i32): i32 {
-  return if (kind == AES) { 10 } else { 0 };
+  return if kind == AES { 10 } else { 0 };
 }
 
 // The keys of the old encryption after the plain byte `b`.
@@ -145,12 +145,12 @@ function stream(key: u8[], at: i64, data: u8[]): u8[] {
   };
   let out: u8[] = [];
   let done = 0;
-  while (done < data.len()) {
+  while done < data.len() {
     let place = at + done as i64;
     let n = place / 16i64 + 1i64;
     let counter: u8[] = [];
     for i in 0..16 {
-      counter = counter.append(if (i < 8) { (n >> (8 * i) as i64 & 255i64) as u8 } else { 0u8 });
+      counter = counter.append(if i < 8 { (n >> (8 * i) as i64 & 255i64) as u8 } else { 0u8 });
     }
     let pad = cipher.encrypt_block(counter);
     let from = (place % 16i64) as i32;
@@ -167,7 +167,7 @@ function stream(key: u8[], at: i64, data: u8[]): u8[] {
 // The state after the next bytes `data` of the member, and those bytes
 // with no encryption.
 pub function plain(own s: State, data: u8[]): (State, u8[]) {
-  if (s.kind == OLD) {
+  if s.kind == OLD {
     return old_plain(s, data);
   }
   let out = stream(s.key, s.at, data);
@@ -192,15 +192,15 @@ function aes_state(password: string, salt: u8[], strength: i32): (State, u8[]) {
 // before the data. `check` is the byte that the last byte of the old
 // head has with the correct password.
 pub function opened(kind: i32, strength: i32, check: i32, password: string, head: u8[]): Result[State, string] {
-  if (password.len() == 0) {
+  if password.len() == 0 {
     return Err(NEEDS_PASSWORD);
   }
-  if (head.len() != head_len(kind, strength)) {
+  if head.len() != head_len(kind, strength) {
     return Err(WRONG_PASSWORD);
   }
-  if (kind == AES) {
+  if kind == AES {
     let (state, verify) = aes_state(password, head.take(head.len() - 2), strength);
-    if (verify[0] != head[head.len() - 2] || verify[1] != head[head.len() - 1]) {
+    if verify[0] != head[head.len() - 2] || verify[1] != head[head.len() - 1] {
       return Err(WRONG_PASSWORD);
     }
     return Ok(state);
@@ -216,7 +216,7 @@ pub function opened(kind: i32, strength: i32, check: i32, password: string, head
     k2 = d;
   }
   let (state, first) = old_plain(State { ...none(), kind: OLD, k0: k0, k1: k1, k2: k2 }, head);
-  if (first[11] as i32 != check) {
+  if first[11] as i32 != check {
     return Err(WRONG_PASSWORD);
   }
   return Ok(state);

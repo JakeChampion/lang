@@ -18,23 +18,23 @@ function healthy(e: jni.Env, ref: usize): bool {
 
 function made(e: jni.Env, class: string, sig: string, values: usize[]): jni.Local {
   let cls = jni.find_class(e, class);
-  if (!healthy(e, cls.ref)) {
+  if !healthy(e, cls.ref) {
     return jni.Local { ref: 0 as usize };
   }
   let ctor = jni.get_method_id(e, cls.borrow(), "<init>", sig);
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return jni.Local { ref: 0 as usize };
   }
   let args = jni.jvalues(values);
   let obj = jni.new_object_a(e, cls.borrow(), ctor, args);
   jni.free_buffer(args);
-  return if (healthy(e, obj.ref)) { obj } else { jni.Local { ref: 0 as usize } };
+  return if healthy(e, obj.ref) { obj } else { jni.Local { ref: 0 as usize } };
 }
 
 // Runs `body` in a frame of local references, which Android frees after it.
 function framed(e: jni.Env, refs: i32, body: () => bool): bool {
   unsafe {
-    if (jni.call1(e, PUSH_FRAME, refs as usize) as i32 != 0) {
+    if jni.call1(e, PUSH_FRAME, refs as usize) as i32 != 0 {
       jni.exception_clear(e);
       return false;
     }
@@ -47,17 +47,17 @@ function framed(e: jni.Env, refs: i32, body: () => bool): bool {
 // The android.net.Uri of `text`, or null.
 function uri_of(e: jni.Env, text: string): jni.Local {
   let class = jni.find_class(e, "android/net/Uri");
-  if (!healthy(e, class.ref)) {
+  if !healthy(e, class.ref) {
     return jni.Local { ref: 0 as usize };
   }
   let parse = jni.get_static_method_id(e, class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return jni.Local { ref: 0 as usize };
   }
   let args = jni.jvalues([jni.new_string(e, text).ref]);
   let uri = jni.call_static_object_method_a(e, class.borrow(), parse, args);
   jni.free_buffer(args);
-  return if (healthy(e, uri.ref)) { uri } else { jni.Local { ref: 0 as usize } };
+  return if healthy(e, uri.ref) { uri } else { jni.Local { ref: 0 as usize } };
 }
 
 // The folder Download on the storage of the phone. The picker shows each
@@ -68,7 +68,7 @@ pub const DOWNLOADS: string = "content://com.android.externalstorage.documents/d
 // Tells the picker of `intent` to start in the folder `folder`, a URI of a
 // document, or in its last folder for "".
 function start_in(e: jni.Env, intent: usize, folder: string): bool {
-  if (folder.len() == 0) {
+  if folder.len() == 0 {
     return true;
   }
   let uri = uri_of(e, folder);
@@ -81,13 +81,13 @@ function start_in(e: jni.Env, intent: usize, folder: string): bool {
 // `mime`. It starts in `folder`, as start_in tells. The result comes to onActivityResult of the activity with the
 // request code `request`, which gives it to `picked`.
 pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool {
-  if (android.detached(ctx)) {
+  if android.detached(ctx) {
     return false;
   }
   let e = android.env(ctx);
   return framed(e, 16, (): bool => {
     let intent = made(e, "android/content/Intent", "(Ljava/lang/String;)V", [jni.new_string(e, "android.intent.action.OPEN_DOCUMENT").ref]);
-    if (intent.is_null()) {
+    if intent.is_null() {
       return false;
     }
     let category = jni.new_string(e, "android.intent.category.OPENABLE");
@@ -103,13 +103,13 @@ pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool 
 // reference in a message of the kind `kind`, or 0 when the person chose
 // nothing.
 pub function picked(e: jni.Env, kind: i32, result: i32, data: usize): () {
-  if (result != -1 || data == 0 as usize) {
+  if result != -1 || data == 0 as usize {
     let told = android.tell(e, kind, 0 as usize);
     return;
   }
   let uri = jni.call_object(e, data, "getData", "()Landroid/net/Uri;", []);
-  let ref = if (healthy(e, uri.ref)) { jni.new_global_ref(e, uri.ref) } else { jni.Global { ref: 0 as usize } };
-  if (!android.tell(e, kind, ref.ref) && !ref.is_null()) {
+  let ref = if healthy(e, uri.ref) { jni.new_global_ref(e, uri.ref) } else { jni.Global { ref: 0 as usize } };
+  if !android.tell(e, kind, ref.ref) && !ref.is_null() {
     jni.delete_global_ref(e, ref);
   }
 }
@@ -124,25 +124,25 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
   let name = cell_new("");
   let copied = framed(e, 32, (): bool => {
     let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
-    if (!healthy(e, resolver.ref)) {
+    if !healthy(e, resolver.ref) {
       return false;
     }
     name.set(display_name(e, resolver.ref, uri));
     let input = jni.call_object(e, resolver.ref, "openInputStream", "(Landroid/net/Uri;)Ljava/io/InputStream;", [uri]);
-    if (!healthy(e, input.ref)) {
+    if !healthy(e, input.ref) {
       return false;
     }
     let ok = copy_to(e, input.ref, scratch, most);
     let closed = jni.call_void(e, input.ref, "close", "()V", []);
     return ok;
   });
-  if (!copied) {
+  if !copied {
     let removed = remove_file(scratch);
     return None;
   }
   let bytes = read_file_bytes(scratch);
   let removed = remove_file(scratch);
-  return match (bytes) {
+  return match bytes {
     Ok(b) => Some((name.get(), b)),
     Err(_) => None,
   };
@@ -151,17 +151,17 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
 function display_name(e: jni.Env, resolver: usize, uri: usize): string {
   let cols = jni.string_array(e, ["_display_name"]);
   let cursor = jni.call_object(e, resolver, "query", "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;", [uri, cols.ref, 0 as usize, 0 as usize, 0 as usize]);
-  if (!healthy(e, cursor.ref)) {
+  if !healthy(e, cursor.ref) {
     return "";
   }
   defer jni.call_void(e, cursor.ref, "close", "()V", []);
   let cls = jni.get_object_class(e, cursor.ref);
   let first = jni.call_boolean_method_a(e, cursor.ref, jni.get_method_id(e, cls.borrow(), "moveToFirst", "()Z"), 0 as usize);
-  if (!jni.check(e).is_ok() || first == 0) {
+  if !jni.check(e).is_ok() || first == 0 {
     return "";
   }
   let text = jni.call_object(e, cursor.ref, "getString", "(I)Ljava/lang/String;", [0 as usize]);
-  return if (healthy(e, text.ref)) { jni.string_of(e, text.ref) } else { "" };
+  return if healthy(e, text.ref) { jni.string_of(e, text.ref) } else { "" };
 }
 
 // Copies the Java InputStream `input` to the file `path`, in parts of 64 KB,
@@ -169,7 +169,7 @@ function display_name(e: jni.Env, resolver: usize, uri: usize): string {
 function copy_to(e: jni.Env, input: usize, path: string, most: i64): bool {
   let buffer = jni.new_byte_array(e, 65536);
   let out = made(e, "java/io/FileOutputStream", "(Ljava/lang/String;)V", [jni.new_string(e, path).ref]);
-  if (!healthy(e, buffer.ref) || out.is_null()) {
+  if !healthy(e, buffer.ref) || out.is_null() {
     return false;
   }
   let read = jni.get_method_id(e, jni.get_object_class(e, input).borrow(), "read", "([B)I");
@@ -177,11 +177,11 @@ function copy_to(e: jni.Env, input: usize, path: string, most: i64): bool {
   defer jni.free_buffer(args);
   let total = 0i64;
   let good = jni.check(e).is_ok();
-  while (good) {
+  while good {
     let n = jni.call_int_method_a(e, input, read, args);
-    if (jni.check(e).is_err()) {
+    if jni.check(e).is_err() {
       good = false;
-    } else if (n < 0) {
+    } else if n < 0 {
       break;
     } else {
       total += n as i64;

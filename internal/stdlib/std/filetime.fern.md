@@ -80,7 +80,7 @@ pub function (s: FileStat) changed(): time.Timestamp {
 // The time the file was made, or None where the file system does not
 // record it.
 pub function (s: FileStat) created(): Option[time.Timestamp] {
-  if (s.btime == 0 && s.btime_nsec == 0) {
+  if s.btime == 0 && s.btime_nsec == 0 {
     return None;
   }
   return Some(time.Timestamp { sec: s.btime, nsec: s.btime_nsec as i32 });

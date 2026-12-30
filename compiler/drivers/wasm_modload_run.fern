@@ -15,10 +15,10 @@ import "../semlower";
 
 function unit_ns(idx: i32, lo: i32): string {
   let base = "";
-  if (idx != 0) {
+  if idx != 0 {
     base = "$m" + util.i32_to_string(idx);
   }
-  if (lo > 0) {
+  if lo > 0 {
     base = base + "_s" + util.i32_to_string(lo);
   }
   return base;
@@ -37,21 +37,21 @@ struct ShardRef { idx: i32, lo: i32, hi: i32 }
 function parse_plan(text: string): ShardRef[] {
   let nums: i32[] = [];
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let c = text[i] as i32;
     let neg = false;
-    if (c == 45 && i + 1 < text.len() && text[i + 1] as i32 >= 48 && text[i + 1] as i32 <= 57) {
+    if c == 45 && i + 1 < text.len() && text[i + 1] as i32 >= 48 && text[i + 1] as i32 <= 57 {
       neg = true;
       i += 1;
       c = text[i] as i32;
     }
-    if (c >= 48 && c <= 57) {
+    if c >= 48 && c <= 57 {
       let v = 0;
-      while (i < text.len() && text[i] as i32 >= 48 && text[i] as i32 <= 57) {
+      while i < text.len() && text[i] as i32 >= 48 && text[i] as i32 <= 57 {
         v = v * 10 + (text[i] as i32 - 48);
         i += 1;
       }
-      if (neg) {
+      if neg {
         v = -v;
       }
       nums = nums.append(v);
@@ -61,7 +61,7 @@ function parse_plan(text: string): ShardRef[] {
   }
   let out: ShardRef[] = [];
   let k = 0;
-  while (k + 2 < nums.len()) {
+  while k + 2 < nums.len() {
     out = out.append(ShardRef { idx: nums[k], lo: nums[k + 1], hi: nums[k + 2] });
     k += 3;
   }
@@ -88,11 +88,11 @@ function unit_obj(ns: string, unit: ast.Module, cache: irtables.LowerResult[], a
 }
 
 function write_cached(cf: string, ns: string, obj: wasm_objfile.UnitObj): () {
-  if (cf.len() == 0) {
+  if cf.len() == 0 {
     return;
   }
   eprint("cache-miss " + ns);
-  match (write_file(cf, wasm_objfile.encode(obj))) {
+  match write_file(cf, wasm_objfile.encode(obj)) {
     Err(werr) => {
       eprint("wasm per-module: cache write failed for " + ns);
     },
@@ -101,10 +101,10 @@ function write_cached(cf: string, ns: string, obj: wasm_objfile.UnitObj): () {
 }
 
 function read_cached(cf: string, ns: string): wasm_objfile.MaybeUnit {
-  if (cf.len() > 0) {
-    match (read_file(cf)) {
+  if cf.len() > 0 {
+    match read_file(cf) {
       Ok(cached) => {
-        if (!wasm_objfile.is_current(cached)) {
+        if !wasm_objfile.is_current(cached) {
           eprint("cache-stale " + ns);
           return wasm_objfile.MaybeUnit { found: false, obj: wasm_objfile.empty_unit() };
         }
@@ -118,10 +118,10 @@ function read_cached(cf: string, ns: string): wasm_objfile.MaybeUnit {
 }
 
 function read_plan(plan_file: string, nmods: i32): ShardRef[] {
-  if (plan_file.len() == 0) {
+  if plan_file.len() == 0 {
     return whole_module_plan(nmods);
   }
-  match (read_file(plan_file)) {
+  match read_file(plan_file) {
     Ok(ptxt) => {
       return parse_plan(ptxt);
     },
@@ -140,7 +140,7 @@ function no_units(): Linked {
 
 function add_found(l: Linked, parts: flatten.PerModule[], u: ShardRef, lk: wasm_objfile.MaybeUnit): Linked {
   let ns = unit_ns(u.idx, u.lo);
-  if (!lk.found) {
+  if !lk.found {
     return Linked { ...l, missing: l.missing + " " + parts[u.idx].ns + ns };
   }
   let obj = lk.obj;
@@ -153,7 +153,7 @@ function add_found(l: Linked, parts: flatten.PerModule[], u: ShardRef, lk: wasm_
 }
 
 function link_missing(l: Linked): bool {
-  if (l.missing.len() == 0) {
+  if l.missing.len() == 0 {
     return false;
   }
   eprint("wasm -link: no cached object for:" + l.missing);
@@ -170,19 +170,19 @@ struct Typed { g: ircore.Gated, u: ircore.Units, keys: ircore.UnitKeys }
 function typed_units(parts: flatten.PerModule[], d: semlower.Driven, cache_dir: string): Typed {
   let im = ircore.with_records(returninfer.infer_ret_types_module(wasm_ir.route_normalized(d.full)), d.sub);
   let stab = irtables.struct_tab(im.structs, im.enums);
-  let l = match (ircore.gate(im, d.sub)) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); exit(1); } };
+  let l = match ircore.gate(im, d.sub) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); exit(1); } };
   let g = ircore.Gated { im: im, stab: stab, cache: l.cache, physical: l.physical };
   let raw: ast.Module[] = [];
   let entry_at = 0;
   for k in 0..parts.len() {
     raw = raw.append(parts[k].mod);
-    if (parts[k].is_entry) {
+    if parts[k].is_entry {
       entry_at = k;
     }
   }
   let u = ircore.split_units(g, raw, entry_at);
   let keys = ircore.no_unit_keys();
-  if (cache_dir.len() > 0) {
+  if cache_dir.len() > 0 {
     keys = ircore.unit_keys(u, stab, d.sub.contracts);
   }
   return Typed { g: g, u: u, keys: keys };
@@ -194,7 +194,7 @@ function typed_unit(t: Typed, idx: i32, lo: i32, hi: i32): TypedUnit {
   let m = t.u.mods[idx];
   let whole = t.u.caches[idx];
   let end = hi;
-  if (end < 0 || end > m.funcs.len()) {
+  if end < 0 || end > m.funcs.len() {
     end = m.funcs.len();
   }
   let fs: ast.FuncDecl[] = [];
@@ -202,14 +202,14 @@ function typed_unit(t: Typed, idx: i32, lo: i32, hi: i32): TypedUnit {
   let physical = t.u.physical[idx];
   let origins: physicalbody.Origin[] = [];
   let i = lo;
-  while (i < end) {
+  while i < end {
     fs = fs.append(m.funcs[i]);
     cache = cache.append(whole[i]);
     origins = origins.append(physicalbody.origin_at(physical.rows, i));
     i += 1;
   }
-  if (end == m.funcs.len()) {
-    while (i < whole.len()) {
+  if end == m.funcs.len() {
+    while i < whole.len() {
       cache = cache.append(whole[i]);
       origins = origins.append(physicalbody.origin_at(physical.rows, i));
       i += 1;
@@ -219,12 +219,12 @@ function typed_unit(t: Typed, idx: i32, lo: i32, hi: i32): TypedUnit {
 }
 
 function typed_file(entry_path: string, parts: flatten.PerModule[], t: Typed, idx: i32, lo: i32, hi: i32, cache_dir: string): string {
-  if (cache_dir.len() == 0) {
+  if cache_dir.len() == 0 {
     return "";
   }
   let src_hash = modloader.module_src_hash(modloader.no_overlay(), entry_path, parts, idx);
   let key = ircore.unit_cache_key(parts, t.u, t.keys, idx, src_hash, [], lo, hi);
-  if (key.len() == 0) {
+  if key.len() == 0 {
     return "";
   }
   return cache_dir + "/" + parts[idx].ns + unit_ns(idx, lo) + "__" + util.hash_key(key) + ".wu";
@@ -233,30 +233,30 @@ function typed_file(entry_path: string, parts: flatten.PerModule[], t: Typed, id
 function run_typed(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
   let d = semlower.driven_units(modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, "wasm32-wasi", ""), "wasm32-wasi");
   let t = typed_units(parts, d, cache_dir);
-  if (pm_mode == "func-counts") {
+  if pm_mode == "func-counts" {
     for m in t.u.mods {
       print(util.i32_to_string(m.funcs.len()));
     }
     return 0;
   }
-  if (pm_mode == "link") {
+  if pm_mode == "link" {
     let l = no_units();
     for u in read_plan(plan_file, parts.len()) {
       l = add_found(l, parts, u, read_cached(typed_file(entry_path, parts, t, u.idx, u.lo, u.hi, cache_dir), parts[u.idx].ns));
     }
-    if (link_missing(l)) {
+    if link_missing(l) {
       return 1;
     }
     write(link_text(l, t.g.im));
     return 0;
   }
-  if (pm_mode == "emit-all") {
+  if pm_mode == "emit-all" {
     for u in read_plan(plan_file, parts.len()) {
       typed_obj(entry_path, parts, t, u, cache_dir);
     }
     return 0;
   }
-  if (pm_index < 0 || pm_index >= parts.len()) {
+  if pm_index < 0 || pm_index >= parts.len() {
     eprint("wasm per-module: emit index out of range");
     return 1;
   }
@@ -267,7 +267,7 @@ function run_typed(entry_path: string, entry: ast.Module, loaded: flatten.Loaded
 function typed_obj(entry_path: string, parts: flatten.PerModule[], t: Typed, u: ShardRef, cache_dir: string): wasm_objfile.UnitObj {
   let cf = typed_file(entry_path, parts, t, u.idx, u.lo, u.hi, cache_dir);
   let lk = read_cached(cf, parts[u.idx].ns);
-  if (lk.found) {
+  if lk.found {
     return lk.obj;
   }
   let tu = typed_unit(t, u.idx, u.lo, u.hi);
@@ -278,11 +278,11 @@ function typed_obj(entry_path: string, parts: flatten.PerModule[], t: Typed, u: 
 
 function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
   let parts = flatten.bundle_per_module(entry, loaded, "wasm32-wasi");
-  if (pm_mode == "count") {
+  if pm_mode == "count" {
     print(util.i32_to_string(parts.len()) + "\n");
     return 0;
   }
-  if (pm_mode == "manifest") {
+  if pm_mode == "manifest" {
     let infmods = whole_program_view(parts);
     for mi in 0..parts.len() {
       print(parts[mi].ns + "|" + modloader.module_src_hash(modloader.no_overlay(), entry_path, parts, mi)
@@ -303,66 +303,66 @@ function main(): i32 {
   let cache_dir = "";
   let plan_file = "";
   let ai = 1;
-  while (ai < a.len()) {
-    if (a[ai] == "-per-module-count") {
+  while ai < a.len() {
+    if a[ai] == "-per-module-count" {
       pm_mode = "count";
-    } else if (a[ai] == "-per-module-manifest") {
+    } else if a[ai] == "-per-module-manifest" {
       pm_mode = "manifest";
-    } else if (a[ai] == "-per-module-func-counts") {
+    } else if a[ai] == "-per-module-func-counts" {
       pm_mode = "func-counts";
-    } else if (a[ai] == "-link") {
+    } else if a[ai] == "-link" {
       pm_mode = "link";
-    } else if (a[ai] == "-per-module-emit-all") {
+    } else if a[ai] == "-per-module-emit-all" {
       pm_mode = "emit-all";
-    } else if (a[ai] == "-per-module-emit" && ai + 1 < a.len()) {
+    } else if a[ai] == "-per-module-emit" && ai + 1 < a.len() {
       pm_mode = "emit";
       pm_index = util.digits_to_i32(a[ai + 1]);
       ai += 1;
-    } else if (a[ai] == "-cache-dir" && ai + 1 < a.len()) {
+    } else if a[ai] == "-cache-dir" && ai + 1 < a.len() {
       cache_dir = a[ai + 1];
       ai += 1;
-    } else if (a[ai] == "-plan" && ai + 1 < a.len()) {
+    } else if a[ai] == "-plan" && ai + 1 < a.len() {
       plan_file = a[ai + 1];
       ai += 1;
-    } else if (a[ai] == "-func-range" && ai + 1 < a.len()) {
+    } else if a[ai] == "-func-range" && ai + 1 < a.len() {
       let rng = a[ai + 1];
       let ci = 0;
-      while (ci < rng.len() && rng[ci] != b':') {
+      while ci < rng.len() && rng[ci] != b':' {
         ci += 1;
       }
       pm_lo = util.digits_to_i32(rng);
-      if (ci + 1 <= rng.len()) {
+      if ci + 1 <= rng.len() {
         pm_hi = util.digits_to_i32(slice_unchecked(rng, ci + 1, rng.len()));
       }
       ai += 1;
-    } else if (entry_path == "") {
+    } else if entry_path == "" {
       entry_path = a[ai];
     }
     ai += 1;
   }
-  if (entry_path == "" || pm_mode == "") {
+  if entry_path == "" || pm_mode == "" {
     eprint("usage: wasm_modload_run <entry.fern> [-per-module-count | -per-module-manifest | -per-module-func-counts | -per-module-emit N [-func-range LO:HI] | -per-module-emit-all [-plan FILE] | -link [-plan FILE]] [-cache-dir DIR]");
     return 2;
   }
-  if (pm_mode == "emit-all" && cache_dir == "") {
+  if pm_mode == "emit-all" && cache_dir == "" {
     eprint("wasm_modload_run: -per-module-emit-all writes the cache, so it needs -cache-dir");
     return 2;
   }
-  match (read_file(entry_path)) {
+  match read_file(entry_path) {
     Ok(src) => {
       let entry = parser.parse_module(lexer.tokenize(src));
       let g = modloader.load_graph(modloader.no_overlay(), entry_path, entry, "");
       entry = g.entry;
       let loaded = g.loaded;
       let missing = g.missing;
-      if (modloader.report_unresolved(missing, "wasm_modload_run")) {
+      if modloader.report_unresolved(missing, "wasm_modload_run") {
         return 1;
       }
       let parsed: ast.Module[] = [entry];
       for lm in loaded {
         parsed = parsed.append(lm.mod);
       }
-      if (asmcore.refuse_parse_errors(parsed)) {
+      if asmcore.refuse_parse_errors(parsed) {
         return 1;
       }
       return run_per_module(entry_path, entry, loaded, pm_mode, pm_index, pm_lo, pm_hi, cache_dir, plan_file);

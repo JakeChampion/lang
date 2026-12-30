@@ -13,10 +13,10 @@ function count(text: string): Counts {
   let lines = 0;
   let chars = 0;
   for b in text.as_bytes() {
-    if (b == b'\n') {
+    if b == b'\n' {
       lines += 1;
     }
-    if (b < 128 || b >= 192) {
+    if b < 128 || b >= 192 {
       chars += 1;
     }
   }
@@ -29,19 +29,19 @@ function add(a: Counts, b: Counts): Counts {
 
 function format_row(c: Counts, sh: Show, label: string): string {
   let out = "";
-  if (sh.lines) {
+  if sh.lines {
     out += c.lines.to_string().pad_start(7, ' ');
   }
-  if (sh.words) {
+  if sh.words {
     out += c.words.to_string().pad_start(8, ' ');
   }
-  if (sh.bytes) {
+  if sh.bytes {
     out += c.bytes.to_string().pad_start(8, ' ');
   }
-  if (sh.chars) {
+  if sh.chars {
     out += c.chars.to_string().pad_start(8, ' ');
   }
-  if (!label.is_empty()) {
+  if !label.is_empty() {
     out += f" {label}";
   }
   return out.trim_start().to_owned();
@@ -54,7 +54,7 @@ function main(): i32 {
   let inputs: string[] = [];
 
   for a in array.drop(argv, 1) {
-    match (a) {
+    match a {
       "-l" => {
         sh = Show { ...sh, lines: true };
       },
@@ -72,10 +72,10 @@ function main(): i32 {
       }
     }
   }
-  if (sh == none) {
+  if sh == none {
     sh = Show { lines: true, words: true, bytes: true, chars: false };
   }
-  if (inputs.len() == 0) {
+  if inputs.len() == 0 {
     inputs = inputs.append("-");
   }
 
@@ -84,8 +84,8 @@ function main(): i32 {
   let status = 0;
 
   for input in inputs {
-    let label = if (input == "-") { "" } else { input };
-    match (io.read_input(input)) {
+    let label = if input == "-" { "" } else { input };
+    match io.read_input(input) {
       Ok(text) => {
         let c = count(text);
         print(format_row(c, sh, label));
@@ -98,7 +98,7 @@ function main(): i32 {
       }
     }
   }
-  if (nfiles > 1) {
+  if nfiles > 1 {
     print(format_row(total, sh, "total"));
   }
   return status;

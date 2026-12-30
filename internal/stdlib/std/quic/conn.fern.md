@@ -149,7 +149,7 @@ enum Phase { Handshaking, Established, Closing, Draining, Ended }
 
 // True after a close from this side or from the peer.
 function (p: Phase) ending(): bool {
-  return match (p) {
+  return match p {
     Handshaking | Established => false,
     Closing | Draining | Ended => true,
   };
@@ -232,7 +232,7 @@ pub function (c: Config) server_side(id: identity.Identity): Config {
 // Leave tickets disabled by omitting this call.
 pub function (c: Config) with_tickets(secret: [u8]): Result[Config, tls.TlsError] {
   let key = tlsserver.ticket_key_of(secret);
-  if (key.len() != 32) {
+  if key.len() != 32 {
     return Err(tls.InvalidTicketKey);
   }
   return Ok(Config { ...c, ticket_key: key });
@@ -398,7 +398,7 @@ pub function server_entropy(c: Config): i32 {
 }
 
 function __ticket_entropy(c: Config): i32 {
-  if (c.ticket_key.len() != 32) {
+  if c.ticket_key.len() != 32 {
     return 0;
   }
   return tlsserver.TICKET_ENTROPY;
@@ -455,7 +455,7 @@ function __client(c: Config, entropy: [u8], now: i64, unix_ms: i64): Result[Conn
   let resume = __offered(c, unix_ms);
   let cc = handshake.ClientConfig { ...__tls_client_config(c, scid, params.encode(p, false)), resume: resume, early_data: resume.is_some() && __early_wanted(c) };
   let secret = __bytes_range(entropy, c.cid_len + 8, c.cid_len + 8 + CID_SECRET);
-  match (handshake.client_start(cc, entropy[c.cid_len + 8 + CID_SECRET:entropy.len()])) {
+  match handshake.client_start(cc, entropy[c.cid_len + 8 + CID_SECRET:entropy.len()]) {
     Ok(step) => {
       let conn = __base(c, false, scid, dcid, dcid, now).__initial_keys(dcid);
       let prior = c.resume.map((previous: Ticket): tlsclient.Ticket => previous.tls);
@@ -481,7 +481,7 @@ pub function accept_validated(c: Config, entropy: [u8], first: packet.Header, od
 }
 
 function __accept(c: Config, entropy: [u8], first: packet.Header, odcid: [u8], retried: Option[u8[]], now: i64, unix_ms: i64): Result[Conn, string] {
-  if (c.ticket_key.len() != 0 && c.ticket_key.len() != 32) {
+  if c.ticket_key.len() != 0 && c.ticket_key.len() != 32 {
     return Err(tls.InvalidTicketKey.message());
   }
   let Some(id) = c.identity else {
@@ -493,7 +493,7 @@ function __accept(c: Config, entropy: [u8], first: packet.Header, odcid: [u8], r
   let sc = __tls_server_config(c, id.chain, [id.key.scheme()], params.encode(p, true));
   let secret = __bytes_range(entropy, c.cid_len + 16, c.cid_len + 16 + CID_SECRET);
   let tls_end = entropy.len() - __ticket_entropy(c);
-  match (handshake.server_new(sc, entropy[c.cid_len + 16 + CID_SECRET:tls_end])) {
+  match handshake.server_new(sc, entropy[c.cid_len + 16 + CID_SECRET:tls_end]) {
     Ok(s) => {
       let conn = __base(c, true, scid, first.scid, __copy(odcid), now).__initial_keys(first.dcid);
       return Ok(Conn { ...conn, tls: TlsServer(s), retry_scid: retried, reset_token: reset, cid_secret: secret, local_cids: [Cid { seq: 0 as i64, id: scid, token: reset }], wall_offset: unix_ms * 1000000 - now, ticket_entropy: __bytes_range(entropy, tls_end, entropy.len()) });
@@ -529,7 +529,7 @@ const TOKEN_MAC: i32 = 32;
 // until the token comes back.
 pub function retry(c: Config, key: [u8], entropy: [u8], first: packet.Header, path: [u8], now: time.Timestamp): u8[] {
   let scid = __bytes_range(entropy, 0, c.cid_len);
-  if (__same(scid, first.dcid)) {
+  if __same(scid, first.dcid) {
     scid = scid.with(0, (scid[0] as i32 ^ 1) as u8);
   }
   let body: u8[] = [TOKEN_RETRY];
@@ -546,7 +546,7 @@ function __token_message(path: [u8], scid: [u8], body: [u8]): u8[] {
 
 function __be64_appended(own out: u8[], v: i64): u8[] {
   let shift = 56;
-  while (shift >= 0) {
+  while shift >= 0 {
     out = out.append((v >> shift & 255) as u8);
     shift -= 8;
   }
@@ -556,7 +556,7 @@ function __be64_appended(own out: u8[], v: i64): u8[] {
 function __be64_at(b: [u8], at: i32): i64 {
   let v: i64 = 0;
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     v = v << 8 | b[at + i] as i64;
     i += 1;
   }
@@ -570,19 +570,19 @@ function __be64_at(b: [u8], at: i32): i64 {
 // accepts, which `invalid_token` answers.
 pub function validated(key: [u8], first: packet.Header, path: [u8], now: time.Timestamp): Option[u8[]] {
   let t = first.token;
-  if (t.len() < 10 + TOKEN_MAC || t[0] != TOKEN_RETRY) {
+  if t.len() < 10 + TOKEN_MAC || t[0] != TOKEN_RETRY {
     return None;
   }
   let n = t[9] as i32;
-  if (t.len() != 10 + n + TOKEN_MAC) {
+  if t.len() != 10 + n + TOKEN_MAC {
     return None;
   }
-  if (!crypto.hmac_sha256_verify(key, __token_message(path, first.dcid, t[0:10 + n]), t[10 + n:t.len()])) {
+  if !crypto.hmac_sha256_verify(key, __token_message(path, first.dcid, t[0:10 + n]), t[10 + n:t.len()]) {
     return None;
   }
   let issued = __be64_at(t, 1);
   let ms = now.unix_millis();
-  if (issued > ms || ms - issued > TOKEN_LIFETIME_MS) {
+  if issued > ms || ms - issued > TOKEN_LIFETIME_MS {
     return None;
   }
   return Some(__bytes_range(t, 10, 10 + n));
@@ -644,7 +644,7 @@ pub function (c: Conn) sending_early(): bool {
 
 // resumed says the handshake resumed a session with a ticket.
 pub function (c: Conn) resumed(): bool {
-  match (c.tls) {
+  match c.tls {
     TlsClient(t) => {
       return t.state.resumed();
     },
@@ -661,7 +661,7 @@ pub function (c: Conn) resumed(): bool {
 // can replay (RFC 9001 section 9.2).
 pub function (c: Conn) early_stream(id: i64): bool {
   for s in c.early_streams {
-    if (s == id) {
+    if s == id {
       return true;
     }
   }
@@ -681,7 +681,7 @@ pub function (c: Conn) done(): bool {
 }
 
 pub function (c: Conn) alpn(): string {
-  match (c.tls) {
+  match c.tls {
     TlsClient(t) => {
       return t.state.alpn();
     },
@@ -740,17 +740,17 @@ pub function (c: Conn) closed_with(): Option[Close] {
 // When the connection next needs a tick, if ever.
 pub function (c: Conn) deadline(): Option[time.Instant] {
   let at = c.__deadline();
-  if (at == 0) {
+  if at == 0 {
     return None;
   }
   return Some(time.instant_from_nanos(at));
 }
 
 function (c: Conn) __deadline(): i64 {
-  if (c.state == Ended) {
+  if c.state == Ended {
     return 0 as i64;
   }
-  if (c.state == Closing || c.state == Draining) {
+  if c.state == Closing || c.state == Draining {
     return c.close_until;
   }
   let probe_until = 0 as i64;
@@ -766,7 +766,7 @@ function (c: Conn) __deadline(): i64 {
 ```fern
 <<12 function __earliest(a: i64, b: i64): i64>>=
 function __earliest(a: i64, b: i64): i64 {
-  if (a == 0 || b != 0 && b < a) {
+  if a == 0 || b != 0 && b < a {
     return b;
   }
   return a;
@@ -801,11 +801,11 @@ pub function (c: Conn) sent(): Conn {
 ```fern
 <<15 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string]>>=
 pub function (c: Conn) open_stream(uni: bool): Result[(Conn, i64), string] {
-  if (!c.__app_ready()) {
+  if !c.__app_ready() {
     return Err("quic: the connection is not established");
   }
   let cur = Conn { ...c, streams: c.streams.open(uni) };
-  if (cur.streams.refused != "") {
+  if cur.streams.refused != "" {
     return Err("quic: " + cur.streams.refused);
   }
   let id = cur.streams.last_opened;
@@ -820,7 +820,7 @@ pub function (c: Conn) can_open(uni: bool): bool {
 // client sends 0-RTT, and on a server that took 0-RTT once it can write
 // 1-RTT.
 function (c: Conn) __app_ready(): bool {
-  if (c.state == Established || c.zero_rtt) {
+  if c.state == Established || c.zero_rtt {
     return true;
   }
   return c.server && c.state == Handshaking && c.early_recv.is_some() && c.spaces[recovery.APPLICATION].send.is_some();
@@ -836,7 +836,7 @@ pub function (c: Conn) write(id: i64, data: u8[], fin: bool): Result[Conn, strin
 
 pub function (c: Conn) read(id: i64): Result[(Conn, u8[], bool), string] {
   let cur = c.read_into(id);
-  if (cur.refused() != "") {
+  if cur.refused() != "" {
     return Err("quic: " + cur.refused());
   }
   let data = cur.read_data();
@@ -858,7 +858,7 @@ pub function (c: Conn) stop_sending(id: i64, code: i64): Result[Conn, string] {
 ```fern
 <<16 function (c: Conn) __checked(): Result[Conn, string]>>=
 function (c: Conn) __checked(): Result[Conn, string] {
-  if (c.refused() != "") {
+  if c.refused() != "" {
     return Err("quic: " + c.refused());
   }
   return Ok(c);
@@ -910,7 +910,7 @@ pub function (c: Conn) close(code: i64, reason: string, app: bool, now: time.Ins
 }
 
 function (c: Conn) __close(code: i64, reason: string, app: bool, now: i64): Conn {
-  if (c.state.ending()) {
+  if c.state.ending() {
     return c;
   }
   let why = Close { code: code, frame_type: 0 as i64, reason: reason, app: app, remote: false };
@@ -923,7 +923,7 @@ function (c: Conn) __close(code: i64, reason: string, app: bool, now: i64): Conn
 ```fern
 <<18 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn>>=
 function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64): Conn {
-  if (c.state.ending()) {
+  if c.state.ending() {
     return c;
   }
   let why = Close { code: code, frame_type: frame_type, reason: reason, app: false, remote: false };
@@ -931,11 +931,11 @@ function (c: Conn) __fail(code: i64, frame_type: i64, reason: string, now: i64):
 }
 
 function (c: Conn) __drain(why: Close, now: i64): Conn {
-  if (c.state == Draining || c.state == Ended) {
+  if c.state == Draining || c.state == Ended {
     return c;
   }
   let events = c.events;
-  if (!c.state.ending()) {
+  if !c.state.ending() {
     events = events.append(Closed(why));
   }
   return Conn { ...c, state: Draining, close: Some(why), close_pending: false, close_until: now + 3 * c.recovery.pto_ns(recovery.APPLICATION), events: events };
@@ -957,29 +957,29 @@ pub function (c: Conn) tick(now: time.Instant): Conn {
 ```fern
 <<20 function (c: Conn) __tick(now: i64): Conn>>=
 function (c: Conn) __tick(now: i64): Conn {
-  if (c.state == Closing || c.state == Draining) {
-    if (now >= c.close_until) {
+  if c.state == Closing || c.state == Draining {
+    if now >= c.close_until {
       return Conn { ...c, state: Ended };
     }
     return c;
   }
-  if (c.state == Ended) {
+  if c.state == Ended {
     return c;
   }
-  if (c.idle_until > 0 && now >= c.idle_until) {
+  if c.idle_until > 0 && now >= c.idle_until {
     let why = Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "idle timeout", app: false, remote: false };
     return Conn { ...c, state: Ended, close: Some(why), events: c.events.append(Closed(why)) };
   }
   let cur = c.__probe_timed_out(now);
   let t = cur.recovery.timer_ns();
-  if (t == 0 || now < t) {
+  if t == 0 || now < t {
     return cur;
   }
   cur = Conn { ...cur, recovery: cur.recovery.on_timeout(time.instant_from_nanos(now)) };
   let lost = cur.recovery.lost;
   let probe = cur.recovery.probe;
   let after = Conn { ...cur, recovery: cur.recovery.outcome_taken() }.__requeue(lost);
-  if (probe >= 0) {
+  if probe >= 0 {
     after = Conn { ...after, probes: after.probes.append(probe) };
   }
   return after;
@@ -991,7 +991,7 @@ function (c: Conn) __probe_timed_out(now: i64): Conn {
   let Some(pr) = c.probe else {
     return c;
   };
-  if (now < pr.until) {
+  if now < pr.until {
     return c;
   }
   return Conn { ...c, probe: None, path: pr.previous };
@@ -1007,10 +1007,10 @@ pub function (c: Conn) update_keys(now: time.Instant): Result[Conn, string] {
 }
 
 function (c: Conn) __update_keys(now: i64): Result[Conn, string] {
-  if (c.state != Established || !c.recovery.handshake_confirmed) {
+  if c.state != Established || !c.recovery.handshake_confirmed {
     return Err("quic: key update before handshake confirmation");
   }
-  if (c.key_awaiting_peer || c.key_unacked || c.recovery.spaces[recovery.APPLICATION].largest_acked < c.key_first_sent) {
+  if c.key_awaiting_peer || c.key_unacked || c.recovery.spaces[recovery.APPLICATION].largest_acked < c.key_first_sent {
     return Err("quic: current key phase is not acknowledged");
   }
   let Some(send) = c.key_next_send else {
@@ -1031,7 +1031,7 @@ function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64,
   let s = c.spaces[recovery.APPLICATION];
   let pto = c.recovery.pto_ns(recovery.APPLICATION);
   let discard = 0;
-  if (remote) {
+  if remote {
     discard = now + 3 * pto;
   }
   return Conn { ...c, spaces: c.spaces.with(recovery.APPLICATION, Space { ...s, send: Some(send), recv: Some(recv) }), key_phase: !c.key_phase, key_previous_recv: s.recv, key_previous_max: s.largest_recv, key_first_recv: pn, key_first_sent: s.next_pn, key_next_send: None, key_next_recv: None, key_unacked: remote, key_awaiting_peer: !remote, key_generate_at: now + pto, key_discard_at: discard, key_sent: 0 as i64 };
@@ -1039,12 +1039,12 @@ function (c: Conn) __promote_keys(send: packet.Keys, recv: packet.Keys, pn: i64,
 
 function (c: Conn) __key_timers(now: i64): Conn {
   let cur = c;
-  if (cur.key_discard_at > 0 && now >= cur.key_discard_at) {
+  if cur.key_discard_at > 0 && now >= cur.key_discard_at {
     cur = Conn { ...cur, key_previous_recv: None, key_discard_at: 0 as i64 };
   }
-  if (cur.key_generate_at > 0 && now >= cur.key_generate_at) {
+  if cur.key_generate_at > 0 && now >= cur.key_generate_at {
     cur = Conn { ...cur, key_generate_at: 0 as i64 };
-    if (cur.state == Established) {
+    if cur.state == Established {
       if let Some(send) = cur.spaces[recovery.APPLICATION].send {
         if let Some(recv) = cur.spaces[recovery.APPLICATION].recv {
           cur = Conn { ...cur, key_next_send: Some(send.updated()), key_next_recv: Some(recv.updated()) };
@@ -1056,11 +1056,11 @@ function (c: Conn) __key_timers(now: i64): Conn {
 }
 
 function (c: Conn) __receive_key(u: packet.Unprotected, current: packet.Keys, now: i64): (packet.Keys, i32) {
-  if (u.key_phase == c.key_phase) {
+  if u.key_phase == c.key_phase {
     return (current, 0);
   }
   if let Some(old) = c.key_previous_recv {
-    if (c.__previous_kept(now) && (c.key_awaiting_peer || u.pn < c.key_first_recv)) {
+    if c.__previous_kept(now) && (c.key_awaiting_peer || u.pn < c.key_first_recv) {
       return (old, -1);
     }
   }
@@ -1068,7 +1068,7 @@ function (c: Conn) __receive_key(u: packet.Unprotected, current: packet.Keys, no
     return (next, 1);
   }
   if let Some(old) = c.key_previous_recv {
-    if (c.__previous_kept(now)) {
+    if c.__previous_kept(now) {
       return (old, 2);
     }
   }
@@ -1081,11 +1081,11 @@ function (c: Conn) __previous_kept(now: i64): bool {
 }
 
 function (c: Conn) __key_authenticated(o: packet.Opened, generation: i32, now: i64): Conn {
-  if (generation == 2) {
+  if generation == 2 {
     return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "key update before next keys are available", now);
   }
-  if (generation == 1) {
-    if (!c.recovery.handshake_confirmed || c.key_unacked || o.pn <= c.spaces[recovery.APPLICATION].largest_recv) {
+  if generation == 1 {
+    if !c.recovery.handshake_confirmed || c.key_unacked || o.pn <= c.spaces[recovery.APPLICATION].largest_recv {
       return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "premature or nonmonotonic key update", now);
     }
     let Some(send) = c.key_next_send else {
@@ -1096,19 +1096,19 @@ function (c: Conn) __key_authenticated(o: packet.Opened, generation: i32, now: i
     };
     return c.__promote_keys(send, recv, o.pn, now, true);
   }
-  if (generation < 0) {
+  if generation < 0 {
     return Conn { ...c, key_previous_max: __max(c.key_previous_max, o.pn) };
   }
   return c.__key_current(o.pn, now);
 }
 
 function (c: Conn) __key_current(pn: i64, now: i64): Conn {
-  if (c.key_awaiting_peer || pn < c.key_first_recv) {
-    if (pn <= c.key_previous_max) {
+  if c.key_awaiting_peer || pn < c.key_first_recv {
+    if pn <= c.key_previous_max {
       return c.__fail(frames.KEY_UPDATE_ERROR, 0 as i64, "new keys used below an old-phase packet number", now);
     }
     let discard = c.key_discard_at;
-    if (c.key_awaiting_peer) {
+    if c.key_awaiting_peer {
       discard = now + 3 * c.recovery.pto_ns(recovery.APPLICATION);
     }
     return Conn { ...c, key_first_recv: pn, key_awaiting_peer: false, key_discard_at: discard };
@@ -1122,7 +1122,7 @@ function (c: Conn) __key_current(pn: i64, now: i64): Conn {
 ```fern
 <<23 pub function (c: Conn) receive(datagram: [u8], now: time.Instant): Conn>>=
 pub function (c: Conn) receive(datagram: [u8], now: time.Instant): Conn {
-  if (c.ecn_in == 0) {
+  if c.ecn_in == 0 {
     return c.__receive(datagram, time.instant_nanos(now));
   }
   return Conn { ...c, ecn_in: 0 }.__receive(datagram, time.instant_nanos(now));
@@ -1137,31 +1137,31 @@ pub function (c: Conn) receive(datagram: [u8], now: time.Instant): Conn {
 pub function (c: Conn) receive_from(datagram: [u8], path: [u8], ecn: i32, now: time.Instant): Conn {
   let ns = time.instant_nanos(now);
   let marked = c;
-  if (c.ecn_in != (ecn & 3)) {
+  if c.ecn_in != (ecn & 3) {
     marked = Conn { ...c, ecn_in: ecn & 3 };
   }
-  if (c.path.len() == 0) {
+  if c.path.len() == 0 {
     return Conn { ...marked, path: __bytes_range(path, 0, path.len()) }.__receive(datagram, ns);
   }
-  if (__same(path, c.path)) {
+  if __same(path, c.path) {
     return marked.__receive(datagram, ns);
   }
-  if (!c.server || c.state != Established) {
+  if !c.server || c.state != Established {
     return c;
   }
   let cur = marked.__receive(datagram, ns);
-  if (cur.accepted == c.accepted || cur.state.ending()) {
+  if cur.accepted == c.accepted || cur.state.ending() {
     return cur;
   }
   return cur.__migrating(path, datagram.len() as i64, ns);
 }
 
 function (c: Conn) __receive(datagram: [u8], now: i64): Conn {
-  if (c.state == Ended) {
+  if c.state == Ended {
     return c;
   }
   let cur = Conn { ...c, received_bytes: c.received_bytes + datagram.len() as i64 };
-  if (cur.state == Closing) {
+  if cur.state == Closing {
     return Conn { ...cur, close_pending: true };
   }
   cur = cur.__datagram(datagram, now);
@@ -1176,8 +1176,8 @@ function (c: Conn) __receive(datagram: [u8], now: i64): Conn {
 function (c: Conn) __datagram(datagram: [u8], now: i64): Conn {
   let cur = c;
   let at = 0;
-  while (at < datagram.len() && !cur.state.ending()) {
-    match (packet.parse(datagram, at, cur.config.cid_len)) {
+  while at < datagram.len() && !cur.state.ending() {
+    match packet.parse(datagram, at, cur.config.cid_len) {
       Ok(h) => {
         cur = cur.__packet(datagram, h, now);
         at = h.end;
@@ -1191,7 +1191,7 @@ function (c: Conn) __datagram(datagram: [u8], now: i64): Conn {
 }
 
 function (c: Conn) __packet(datagram: [u8], h: packet.Header, now: i64): Conn {
-  match (h.kind) {
+  match h.kind {
     packet.VersionNegotiation => {
       return c.__version_negotiation(h, now);
     },
@@ -1222,10 +1222,10 @@ function (c: Conn) __zero_rtt(datagram: [u8], h: packet.Header, now: i64): Conn 
   let Some(keys) = c.early_recv else {
     return c;
   };
-  if (!c.server || !c.__ours(h)) {
+  if !c.server || !c.__ours(h) {
     return c;
   }
-  match (packet.open(datagram, h, keys, c.spaces[recovery.APPLICATION].largest_recv)) {
+  match packet.open(datagram, h, keys, c.spaces[recovery.APPLICATION].largest_recv) {
     Ok(o) => {
       return c.__opened(h, o, recovery.APPLICATION, frames.IN_ZERO_RTT, now);
     },
@@ -1238,7 +1238,7 @@ function (c: Conn) __zero_rtt(datagram: [u8], h: packet.Header, now: i64): Conn 
 function (c: Conn) __version_negotiation(h: packet.Header, now: i64): Conn {
   // RFC 9000 sections 6.2 and 17.2.1: only the first flight can negotiate,
   // and both IDs must echo the client Initial with source and destination reversed.
-  if (c.server || c.peer_seen || c.retried() || !__same(h.dcid, c.scid) || !__same(h.scid, c.odcid) || h.versions.contains(packet.VERSION_1)) {
+  if c.server || c.peer_seen || c.retried() || !__same(h.dcid, c.scid) || !__same(h.scid, c.odcid) || h.versions.contains(packet.VERSION_1) {
     return c;
   }
   let why = Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "no version in common", app: false, remote: true };
@@ -1246,7 +1246,7 @@ function (c: Conn) __version_negotiation(h: packet.Header, now: i64): Conn {
 }
 
 function (c: Conn) __retry(datagram: [u8], h: packet.Header, now: i64): Conn {
-  if (c.server || c.peer_seen || c.retry_scid.is_some() || __same(h.scid, c.dcid) || !packet.retry_valid(datagram[h.at:h.end], c.odcid)) {
+  if c.server || c.peer_seen || c.retry_scid.is_some() || __same(h.scid, c.dcid) || !packet.retry_valid(datagram[h.at:h.end], c.odcid) {
     return c;
   }
   let fresh = Conn { ...c, dcid: h.scid, retry_scid: Some(h.scid), token: h.token, recovery: c.recovery.discard(recovery.INITIAL) }.__initial_keys(h.scid);
@@ -1259,11 +1259,11 @@ function (c: Conn) __retry(datagram: [u8], h: packet.Header, now: i64): Conn {
 // addressed it by first: the Retry's, or the one the client chose.
 function (c: Conn) __ours(h: packet.Header): bool {
   for k in c.local_cids {
-    if (__same(h.dcid, k.id)) {
+    if __same(h.dcid, k.id) {
       return true;
     }
   }
-  if (!c.server) {
+  if !c.server {
     return false;
   }
   if let Some(r) = c.retry_scid {
@@ -1274,16 +1274,16 @@ function (c: Conn) __ours(h: packet.Header): bool {
 
 function (c: Conn) __protected(datagram: [u8], h: packet.Header, space: i32, kind: i32, now: i64): Conn {
   let s = c.spaces[space];
-  if (s.discarded || !c.__ours(h)) {
+  if s.discarded || !c.__ours(h) {
     return c;
   }
   let Some(keys) = s.recv else {
     return c.__hold(datagram[h.at:h.end]);
   };
-  if (space == recovery.APPLICATION) {
+  if space == recovery.APPLICATION {
     return c.__protected_application(datagram, h, keys, now);
   }
-  match (packet.open(datagram, h, keys, s.largest_recv)) {
+  match packet.open(datagram, h, keys, s.largest_recv) {
     Ok(o) => {
       return c.__opened(h, o, space, kind, now);
     },
@@ -1298,13 +1298,13 @@ function (c: Conn) __protected_application(datagram: [u8], h: packet.Header, key
     return c.__maybe_reset(datagram, h, now);
   };
   let (selected, generation) = c.__receive_key(u, keys, now);
-  match (packet.open_unprotected(datagram, h, u, selected)) {
+  match packet.open_unprotected(datagram, h, u, selected) {
     Ok(o) => {
-      if (!o.reserved_ok) {
+      if !o.reserved_ok {
         return c.__opened(h, o, recovery.APPLICATION, frames.IN_ONE_RTT, now);
       }
       let cur = c.__key_authenticated(o, generation, now);
-      if (cur.state.ending()) {
+      if cur.state.ending() {
         return cur;
       }
       return cur.__opened(h, o, recovery.APPLICATION, frames.IN_ONE_RTT, now);
@@ -1316,32 +1316,32 @@ function (c: Conn) __protected_application(datagram: [u8], h: packet.Header, key
 }
 
 function (c: Conn) __opening_failed(datagram: [u8], h: packet.Header, keys: packet.Keys, why: packet.PacketError, now: i64): Conn {
-  match (why) {
+  match why {
     packet.PacketUndecryptable => {},
     _ => {
       return c.__maybe_reset(datagram, h, now);
     }
   }
   let limit = 4503599627370496;
-  match (keys.suite.aead()) {
+  match keys.suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
       limit = 68719476736;
     },
     _ => {}
   }
   let failed = c.failed_auth;
-  if (failed < limit) {
+  if failed < limit {
     failed += 1;
   }
   let cur = Conn { ...c, failed_auth: failed };
-  if (failed >= limit) {
+  if failed >= limit {
     return cur.__fail(frames.AEAD_LIMIT_REACHED, 0 as i64, "packet authentication limit reached", now);
   }
   return cur.__maybe_reset(datagram, h, now);
 }
 
 function (c: Conn) __hold(bytes: [u8]): Conn {
-  if (c.held.len() >= MAX_UNDECRYPTED) {
+  if c.held.len() >= MAX_UNDECRYPTED {
     return c;
   }
   return Conn { ...c, held: c.held.append(__copy(bytes)), held_ecn: c.held_ecn.append(c.ecn_in) };
@@ -1353,18 +1353,18 @@ function (c: Conn) __hold(bytes: [u8]): Conn {
 ```fern
 <<25 function (c: Conn) __retry_held(now: i64): Conn>>=
 function (c: Conn) __retry_held(now: i64): Conn {
-  if (c.held.len() == 0) {
+  if c.held.len() == 0 {
     return c;
   }
   let held = c.held;
   let marks = c.held_ecn;
   let cur = Conn { ...c, held: [], held_ecn: [] };
   for i in 0..held.len() {
-    if (!cur.state.ending()) {
+    if !cur.state.ending() {
       cur = Conn { ...cur, ecn_in: marks[i] }.__datagram(held[i], now);
     }
   }
-  if (cur.held.len() == held.len()) {
+  if cur.held.len() == held.len() {
     return Conn { ...cur, held: held, held_ecn: marks, ecn_in: c.ecn_in };
   }
   return Conn { ...cur, ecn_in: c.ecn_in };
@@ -1372,11 +1372,11 @@ function (c: Conn) __retry_held(now: i64): Conn {
 
 function (c: Conn) __maybe_reset(datagram: [u8], h: packet.Header, now: i64): Conn {
   let n = datagram.len();
-  if (c.server || n < 21) {
+  if c.server || n < 21 {
     return c;
   }
   for k in c.remote_cids {
-    if (k.token.len() == 16 && __same(datagram[n - 16:n], k.token)) {
+    if k.token.len() == 16 && __same(datagram[n - 16:n], k.token) {
       return c.__drain(Close { code: frames.NO_ERROR, frame_type: 0 as i64, reason: "stateless reset", app: false, remote: true }, now);
     }
   }
@@ -1384,33 +1384,33 @@ function (c: Conn) __maybe_reset(datagram: [u8], h: packet.Header, now: i64): Co
 }
 
 function (c: Conn) __opened(h: packet.Header, o: packet.Opened, space: i32, kind: i32, now: i64): Conn {
-  if (!o.reserved_ok) {
+  if !o.reserved_ok {
     return c.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "reserved bits set", now);
   }
-  if (__has(c.spaces[space].ranges, o.pn)) {
+  if __has(c.spaces[space].ranges, o.pn) {
     return c;
   }
   let cur = c.__peer_cid(h);
-  if (cur.server && space == recovery.HANDSHAKE && !cur.spaces[recovery.INITIAL].discarded) {
+  if cur.server && space == recovery.HANDSHAKE && !cur.spaces[recovery.INITIAL].discarded {
     cur = Conn { ...cur, validated: true }.__discard(recovery.INITIAL);
   }
-  if (o.payload.len() == 0) {
+  if o.payload.len() == 0 {
     return cur.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "a packet with no frames", now);
   }
   cur = Conn { ...cur, reader: cur.reader.started(o.payload), on_dcid: h.dcid }.__frames(o.payload, space, kind, now);
   let eliciting = cur.reader.elicited;
   cur = Conn { ...cur, reader: cur.reader.done() };
-  if (!cur.state.ending()) {
+  if !cur.state.ending() {
     cur = Conn { ...cur, idle_until: __idle(cur, now) }.__received(space, o.pn, eliciting, now);
   }
   return cur;
 }
 
 function (c: Conn) __peer_cid(h: packet.Header): Conn {
-  if (c.server || c.peer_seen) {
+  if c.server || c.peer_seen {
     return c;
   }
-  match (h.kind) {
+  match h.kind {
     packet.OneRtt => {
       return c;
     },
@@ -1423,16 +1423,16 @@ function (c: Conn) __peer_cid(h: packet.Header): Conn {
 function __idle(c: Conn, now: i64): i64 {
   let ms = c.config.params.max_idle_timeout;
   if let Some(p) = c.peer_params {
-    if (p.max_idle_timeout > 0 && (ms == 0 || p.max_idle_timeout < ms)) {
+    if p.max_idle_timeout > 0 && (ms == 0 || p.max_idle_timeout < ms) {
       ms = p.max_idle_timeout;
     }
   }
-  if (ms == 0) {
+  if ms == 0 {
     return 0 as i64;
   }
   let floor = 3 * c.recovery.pto_ns(recovery.APPLICATION);
   let d = ms * 1000000;
-  if (d < floor) {
+  if d < floor {
     d = floor;
   }
   return now + d;
@@ -1440,7 +1440,7 @@ function __idle(c: Conn, now: i64): i64 {
 
 function (c: Conn) __received(space: i32, pn: i64, eliciting: bool, now: i64): Conn {
   let s = c.spaces[space].__received(pn, eliciting, now);
-  if (c.ecn_in != 0) {
+  if c.ecn_in != 0 {
     s = Space { ...s, ecn: __counted(s.ecn, c.ecn_in) };
   }
   return Conn { ...c, spaces: c.spaces.with(space, s), accepted: c.accepted + 1 };
@@ -1449,13 +1449,13 @@ function (c: Conn) __received(space: i32, pn: i64, eliciting: bool, now: i64): C
 // __counted adds one packet's ECN codepoint to the counts: 2 is ECT(0), 1
 // is ECT(1) and 3 is ECN-CE.
 function __counted(e: frames.Ecn, mark: i32): frames.Ecn {
-  if (mark == 2) {
+  if mark == 2 {
     return frames.Ecn { ...e, ect0: e.ect0 + 1 };
   }
-  if (mark == 1) {
+  if mark == 1 {
     return frames.Ecn { ...e, ect1: e.ect1 + 1 };
   }
-  if (mark == 3) {
+  if mark == 3 {
     return frames.Ecn { ...e, ce: e.ce + 1 };
   }
   return e;
@@ -1464,7 +1464,7 @@ function __counted(e: frames.Ecn, mark: i32): frames.Ecn {
 function (s: Space) __received(pn: i64, eliciting: bool, now: i64): Space {
   let largest = s.largest_recv;
   let at = s.largest_recv_at;
-  if (pn > largest) {
+  if pn > largest {
     largest = pn;
     at = now;
   }
@@ -1474,15 +1474,15 @@ function (s: Space) __received(pn: i64, eliciting: bool, now: i64): Space {
 // __frames acts on each frame of the payload as the reader reads it.
 function (c: Conn) __frames(payload: u8[], space: i32, kind: i32, now: i64): Conn {
   let cur = c;
-  while (!cur.state.ending() && cur.reader.more()) {
+  while !cur.state.ending() && cur.reader.more() {
     cur = Conn { ...cur, reader: cur.reader.next() };
     if let Some(e) = cur.reader.failed {
       return cur.__fail(e.code, e.frame_type, e.reason, now);
     }
-    if (!cur.reader.permitted(kind)) {
+    if !cur.reader.permitted(kind) {
       return cur.__fail(frames.PROTOCOL_VIOLATION, 0 as i64, "a frame not allowed in this packet type", now);
     }
-    if (kind == frames.IN_ZERO_RTT && cur.reader.is_stream() && !cur.early_stream(cur.reader.stream)) {
+    if kind == frames.IN_ZERO_RTT && cur.reader.is_stream() && !cur.early_stream(cur.reader.stream) {
       cur = Conn { ...cur, early_streams: cur.early_streams.append(cur.reader.stream) };
     }
     cur = cur.__frame_read(payload, space, now);
@@ -1491,10 +1491,10 @@ function (c: Conn) __frames(payload: u8[], space: i32, kind: i32, now: i64): Con
 }
 
 function (c: Conn) __frame_read(payload: u8[], space: i32, now: i64): Conn {
-  if (c.reader.is_stream()) {
+  if c.reader.is_stream() {
     return Conn { ...c, streams: c.streams.on_stream(c.reader.stream, c.reader.offset, payload[c.reader.from:c.reader.to], c.reader.fin) }.__streams_checked(now);
   }
-  if (c.reader.is_ack()) {
+  if c.reader.is_ack() {
     return c.__ack(c.reader.ack, space, now);
   }
   return c.__frame(c.reader.frame, space, now);
@@ -1513,7 +1513,7 @@ function (c: Conn) __streams_checked(now: i64): Conn {
 ```fern
 <<26 function (c: Conn) __frame(f: frames.Frame, space: i32, now: i64): Conn>>=
 function (c: Conn) __frame(f: frames.Frame, space: i32, now: i64): Conn {
-  match (f) {
+  match f {
     frames.Crypto(offset, data) => {
       return c.__crypto(space, offset, data, now);
     },
@@ -1536,12 +1536,12 @@ function (c: Conn) __frame(f: frames.Frame, space: i32, now: i64): Conn {
 }
 
 function (c: Conn) __frame_rest(f: frames.Frame, now: i64): Conn {
-  if (streams.owns(f)) {
+  if streams.owns(f) {
     return Conn { ...c, streams: c.streams.on_frame(f) }.__streams_checked(now);
   }
-  match (f) {
+  match f {
     frames.NewToken(_) => {
-      if (c.server) {
+      if c.server {
         return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_TOKEN, "a client sent NEW_TOKEN", now);
       }
       return c;
@@ -1561,14 +1561,14 @@ function (c: Conn) __frame_rest(f: frames.Frame, now: i64): Conn {
 // __retired_by_peer drops a connection ID this side issued once the peer
 // retires it, and issues another in its place.
 function (c: Conn) __retired_by_peer(seq: i64, now: i64): Conn {
-  if (seq >= c.local_next) {
+  if seq >= c.local_next {
     return c.__fail(frames.PROTOCOL_VIOLATION, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID for a sequence number never issued", now);
   }
   let k = __cid_index(c.local_cids, seq);
-  if (k < 0) {
+  if k < 0 {
     return c;
   }
-  if (__same(c.local_cids[k].id, c.on_dcid)) {
+  if __same(c.local_cids[k].id, c.on_dcid) {
     return c.__fail(frames.PROTOCOL_VIOLATION, frames.RETIRE_CONNECTION_ID, "RETIRE_CONNECTION_ID names the connection ID it arrived on", now);
   }
   return Conn { ...c, local_cids: __cids_minus(c.local_cids, seq), cids_version: c.cids_version + 1 }.__cids_offered();
@@ -1580,11 +1580,11 @@ function (c: Conn) __cids_offered(): Conn {
   let Some(p) = c.peer_params else {
     return c;
   };
-  if (c.config.cid_len == 0 || c.state != Established) {
+  if c.config.cid_len == 0 || c.state != Established {
     return c;
   }
   let cur = c;
-  while (cur.local_cids.len() as i64 < p.active_connection_id_limit) {
+  while cur.local_cids.len() as i64 < p.active_connection_id_limit {
     let next = Cid { seq: cur.local_next, id: __derived(cur, 105u8, cur.local_next, cur.config.cid_len), token: __derived(cur, 116u8, cur.local_next, 16) };
     let f = frames.NewConnectionIdFrame(frames.NewConnectionId { sequence: next.seq, retire_prior_to: 0 as i64, id: next.id, reset_token: next.token });
     cur = Conn { ...cur, local_cids: cur.local_cids.append(next), local_next: cur.local_next + 1, cids_version: cur.cids_version + 1, pending: cur.pending.append(f) };
@@ -1598,7 +1598,7 @@ function (c: Conn) __cids_offered(): Conn {
 function __derived(c: Conn, label: u8, seq: i64, n: i32): u8[] {
   let msg: u8[] = [label];
   let shift = 56;
-  while (shift >= 0) {
+  while shift >= 0 {
     msg = msg.append((seq >> shift & 255) as u8);
     shift -= 8;
   }
@@ -1609,26 +1609,26 @@ function __derived(c: Conn, label: u8, seq: i64, n: i32): u8[] {
 // asks to retire, and refuses more than this side's limit (RFC 9000
 // section 19.15).
 function (c: Conn) __cid_offered(n: frames.NewConnectionId, now: i64): Conn {
-  if (c.dcid.len() == 0) {
+  if c.dcid.len() == 0 {
     return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID from a peer with a zero-length connection ID", now);
   }
   let k = __cid_index(c.remote_cids, n.sequence);
-  if (k >= 0) {
-    if (__same(c.remote_cids[k].id, n.id) && __same(c.remote_cids[k].token, n.reset_token)) {
+  if k >= 0 {
+    if __same(c.remote_cids[k].id, n.id) && __same(c.remote_cids[k].token, n.reset_token) {
       return c.__retire_prior(n.retire_prior_to).__retires_limited(now);
     }
     return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID repeats a sequence number with another connection ID", now);
   }
   for known in c.remote_cids {
-    if (__same(known.id, n.id)) {
+    if __same(known.id, n.id) {
       return c.__fail(frames.PROTOCOL_VIOLATION, frames.NEW_CONNECTION_ID, "NEW_CONNECTION_ID repeats a connection ID under another sequence number", now);
     }
   }
-  if (n.sequence < c.retire_prior) {
+  if n.sequence < c.retire_prior {
     return Conn { ...c, pending: c.pending.append(frames.RetireConnectionId(n.sequence)) }.__retires_limited(now);
   }
   let cur = Conn { ...c, remote_cids: c.remote_cids.append(Cid { seq: n.sequence, id: n.id, token: n.reset_token }) }.__retire_prior(n.retire_prior_to);
-  if (cur.remote_cids.len() as i64 > cur.config.params.active_connection_id_limit) {
+  if cur.remote_cids.len() as i64 > cur.config.params.active_connection_id_limit {
     return cur.__fail(frames.CONNECTION_ID_LIMIT_ERROR, frames.NEW_CONNECTION_ID, "more connection IDs than active_connection_id_limit allows", now);
   }
   return cur.__retires_limited(now);
@@ -1640,14 +1640,14 @@ function (c: Conn) __cid_offered(n: frames.NewConnectionId, now: i64): Conn {
 function (c: Conn) __retires_limited(now: i64): Conn {
   let waiting = 0 as i64;
   for f in c.pending {
-    match (f) {
+    match f {
       frames.RetireConnectionId(seq) => {
         waiting += 1;
       },
       _ => {}
     }
   }
-  if (waiting > 2 * c.config.params.active_connection_id_limit) {
+  if waiting > 2 * c.config.params.active_connection_id_limit {
     return c.__fail(frames.CONNECTION_ID_LIMIT_ERROR, frames.NEW_CONNECTION_ID, "more connection IDs to retire than this side holds", now);
   }
   return c;
@@ -1658,7 +1658,7 @@ function (c: Conn) __retires_limited(now: i64): Conn {
 function __without_path_response(pending: frames.Frame[]): frames.Frame[] {
   let kept: frames.Frame[] = [];
   for f in pending {
-    match (f) {
+    match f {
       frames.PathResponse(data) => {},
       _ => {
         kept = kept.append(f);
@@ -1671,20 +1671,20 @@ function __without_path_response(pending: frames.Frame[]): frames.Frame[] {
 // __retire_prior retires every connection ID the peer issued below `prior`,
 // moving to a newer one when the ID in use is among them.
 function (c: Conn) __retire_prior(prior: i64): Conn {
-  if (prior <= c.retire_prior) {
+  if prior <= c.retire_prior {
     return c;
   }
   let kept: Cid[] = [];
   let pending = c.pending;
   for k in c.remote_cids {
-    if (k.seq < prior) {
+    if k.seq < prior {
       pending = pending.append(frames.RetireConnectionId(k.seq));
     } else {
       kept = kept.append(k);
     }
   }
   let cur = Conn { ...c, remote_cids: kept, pending: pending, retire_prior: prior };
-  if (cur.dcid_seq >= prior) {
+  if cur.dcid_seq >= prior {
     return cur;
   }
   let Some(next) = __cid_after(cur.remote_cids, -1i64) else {
@@ -1699,7 +1699,7 @@ function (c: Conn) __path_answered(data: u8[]): Conn {
   let Some(pr) = c.probe else {
     return c;
   };
-  if (!__same(data, pr.data)) {
+  if !__same(data, pr.data) {
     return c;
   }
   return Conn { ...c, probe: None };
@@ -1717,7 +1717,7 @@ function (c: Conn) __migrating(path: [u8], received: i64, now: i64): Conn {
 
 function __cid_index(ids: Cid[], seq: i64): i32 {
   for i in 0..ids.len() {
-    if (ids[i].seq == seq) {
+    if ids[i].seq == seq {
       return i;
     }
   }
@@ -1729,10 +1729,10 @@ function __cid_index(ids: Cid[], seq: i64): i32 {
 function __cid_after(ids: Cid[], seq: i64): Option[Cid] {
   let best: Option[Cid] = None;
   for k in ids {
-    if (k.seq > seq) {
-      match (best) {
+    if k.seq > seq {
+      match best {
         Some(b) => {
-          if (k.seq < b.seq) {
+          if k.seq < b.seq {
             best = Some(k);
           }
         },
@@ -1748,7 +1748,7 @@ function __cid_after(ids: Cid[], seq: i64): Option[Cid] {
 function __cids_minus(ids: Cid[], seq: i64): Cid[] {
   let out: Cid[] = [];
   for k in ids {
-    if (k.seq != seq) {
+    if k.seq != seq {
       out = out.append(k);
     }
   }
@@ -1764,16 +1764,16 @@ function (c: Conn) __ack(a: frames.Ack, space: i32, now: i64): Conn {
   let before = c.recovery.largest_acked(space);
   let cur = Conn { ...c, recovery: c.recovery.on_ack(space, a, time.duration_nanos(delay), time.instant_from_nanos(now), c.spaces[space].next_pn - 1) };
   let refused = cur.recovery.refused;
-  if (refused != 0) {
+  if refused != 0 {
     return Conn { ...cur, recovery: cur.recovery.outcome_taken() }.__fail(refused, frames.ACK, "an ACK of a packet never sent", now);
   }
   let acked = cur.recovery.acked;
-  if (a.ranges[0].high > before) {
+  if a.ranges[0].high > before {
     cur = cur.__ecn_validated(space, a, acked);
   }
   let lost = cur.recovery.lost;
   cur = Conn { ...cur, recovery: cur.recovery.outcome_taken() };
-  if (!cur.server && space == recovery.HANDSHAKE) {
+  if !cur.server && space == recovery.HANDSHAKE {
     cur = Conn { ...cur, recovery: cur.recovery.validated() };
   }
   return cur.__delivered(acked).__requeue(lost);
@@ -1786,20 +1786,20 @@ function (c: Conn) __ack(a: frames.Ack, space: i32, now: i64): Conn {
 function (c: Conn) __ecn_validated(space: i32, a: frames.Ack, acked: recovery.Sent[]): Conn {
   let marked = 0 as i64;
   for p in acked {
-    if (p.ect) {
+    if p.ect {
       marked += 1;
     }
   }
   let s = c.spaces[space];
   let Some(e) = a.ecn else {
-    if (marked > 0) {
+    if marked > 0 {
       return Conn { ...c, ecn_failed: true };
     }
     return c;
   };
   let was = s.peer_ecn;
   let fell = e.ect0 < was.ect0 || e.ect1 < was.ect1 || e.ce < was.ce;
-  if (fell) {
+  if fell {
     return Conn { ...c, ecn_failed: true };
   }
   let failed = c.ecn_failed || e.ect0 - was.ect0 + e.ce - was.ce < marked;
@@ -1819,7 +1819,7 @@ pub function (c: Conn) ecn_counts(space: i32): frames.Ecn {
 // ecn_codepoint is the ECN codepoint for the datagrams transmit built: 2
 // for ECT(0), or 0 when the transport carries no marks or validation failed.
 pub function (c: Conn) ecn_codepoint(): i32 {
-  if (c.__marking()) {
+  if c.__marking() {
     return 2;
   }
   return 0;
@@ -1846,7 +1846,7 @@ function (c: Conn) __requeue(lost: recovery.Sent[]): Conn {
 function (c: Conn) __resend(items: recovery.Resend[]): Conn {
   let cur = c;
   for item in items {
-    match (item) {
+    match item {
       recovery.CryptoRange(offset, len) => {
         cur = cur.__crypto_lost(offset, len);
       },
@@ -1863,7 +1863,7 @@ function (c: Conn) __resend(items: recovery.Resend[]): Conn {
 
 function (c: Conn) __crypto_lost(offset: i64, len: i32): Conn {
   let space = __crypto_space(c, offset);
-  if (space < 0) {
+  if space < 0 {
     return c;
   }
   let s = c.spaces[space];
@@ -1871,10 +1871,10 @@ function (c: Conn) __crypto_lost(offset: i64, len: i32): Conn {
 }
 
 function (c: Conn) __again(f: frames.Frame): Conn {
-  if (streams.owns(f)) {
+  if streams.owns(f) {
     return Conn { ...c, streams: c.streams.lost(recovery.Again(f)) };
   }
-  match (f) {
+  match f {
     frames.HandshakeDone => {
       return Conn { ...c, handshake_done_pending: true };
     },
@@ -1885,7 +1885,7 @@ function (c: Conn) __again(f: frames.Frame): Conn {
 }
 
 function (c: Conn) __handshake_done(now: i64): Conn {
-  if (c.server) {
+  if c.server {
     return c.__fail(frames.PROTOCOL_VIOLATION, frames.HANDSHAKE_DONE, "a client sent HANDSHAKE_DONE", now);
   }
   return Conn { ...c, recovery: c.recovery.confirmed() }.__discard(recovery.HANDSHAKE);
@@ -1898,7 +1898,7 @@ function (c: Conn) __handshake_done(now: i64): Conn {
 <<27 function (c: Conn) __discard(space: i32): Conn>>=
 function (c: Conn) __discard(space: i32): Conn {
   let s = c.spaces[space];
-  if (s.discarded) {
+  if s.discarded {
     return c;
   }
   return Conn { ...c, spaces: c.spaces.with(space, Space { ...__space(), discarded: true, next_pn: s.next_pn }), recovery: c.recovery.discard(space) };
@@ -1906,16 +1906,16 @@ function (c: Conn) __discard(space: i32): Conn {
 
 function (c: Conn) __crypto(space: i32, offset: i64, data: u8[], now: i64): Conn {
   let s = c.spaces[space];
-  if (offset + data.len() as i64 - s.crypto_in.delivered() > MAX_CRYPTO_HELD) {
+  if offset + data.len() as i64 - s.crypto_in.delivered() > MAX_CRYPTO_HELD {
     return c.__fail(frames.CRYPTO_BUFFER_EXCEEDED, frames.CRYPTO, "CRYPTO data past what this side holds out of order", now);
   }
   let added = s.crypto_in.add(offset, data);
-  if (added.overrun) {
+  if added.overrun {
     return c.__fail(frames.CRYPTO_BUFFER_EXCEEDED, frames.CRYPTO, "more ranges of CRYPTO data out of order than this side holds", now);
   }
   let (r, bytes) = added.take();
   let cur = Conn { ...c, spaces: c.spaces.with(space, Space { ...s, crypto_in: r }) };
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return cur;
   }
   return cur.__tls_read(__keys_of(space), bytes, now);
@@ -1924,7 +1924,7 @@ function (c: Conn) __crypto(space: i32, offset: i64, data: u8[], now: i64): Conn
 // The packet number space of the packets that the keys protect. The packets
 // of early data count in the space of the application data (RFC 9001).
 function __space_of(keys: handshake.KeyEpoch): i32 {
-  return match (keys) {
+  return match keys {
     handshake.InitialKeys => recovery.INITIAL,
     handshake.HandshakeKeys => recovery.HANDSHAKE,
     handshake.EarlyKeys | handshake.ApplicationKeys => recovery.APPLICATION,
@@ -1932,17 +1932,17 @@ function __space_of(keys: handshake.KeyEpoch): i32 {
 }
 
 function __keys_of(space: i32): handshake.KeyEpoch {
-  if (space == recovery.INITIAL) {
+  if space == recovery.INITIAL {
     return handshake.InitialKeys;
   }
-  if (space == recovery.HANDSHAKE) {
+  if space == recovery.HANDSHAKE {
     return handshake.HandshakeKeys;
   }
   return handshake.ApplicationKeys;
 }
 
 function (c: Conn) __tls_read(level: handshake.KeyEpoch, bytes: u8[], now: i64): Conn {
-  match (c.tls) {
+  match c.tls {
     TlsClient(t) => {
       return c.__client_step(t, t.state.read_crypto(level, bytes), now);
     },
@@ -1956,7 +1956,7 @@ function (c: Conn) __tls_read(level: handshake.KeyEpoch, bytes: u8[], now: i64):
 }
 
 function (c: Conn) __client_step(client: ClientHandshake, r: Result[handshake.ClientStep, handshake.HandshakeError], now: i64): Conn {
-  match (r) {
+  match r {
     Ok(step) => {
       return Conn { ...c, tls: TlsClient(ClientHandshake { ...client, state: step.client }) }.__tls_events(step.events, now);
     },
@@ -1967,7 +1967,7 @@ function (c: Conn) __client_step(client: ClientHandshake, r: Result[handshake.Cl
 }
 
 function (c: Conn) __server_step(r: Result[handshake.ServerStep, handshake.HandshakeError], now: i64): Conn {
-  match (r) {
+  match r {
     Ok(step) => {
       return Conn { ...c, tls: TlsServer(step.server) }.__tls_events(step.events, now);
     },
@@ -1980,7 +1980,7 @@ function (c: Conn) __server_step(r: Result[handshake.ServerStep, handshake.Hands
 function (c: Conn) __tls_events(events: handshake.Event[], now: i64): Conn {
   let cur = c;
   for e in events {
-    if (cur.state.ending()) {
+    if cur.state.ending() {
       return cur;
     }
     cur = cur.__tls_event(e, now);
@@ -1989,7 +1989,7 @@ function (c: Conn) __tls_events(events: handshake.Event[], now: i64): Conn {
 }
 
 function (c: Conn) __tls_event(e: handshake.Event, now: i64): Conn {
-  match (e) {
+  match e {
     handshake.Crypto(f) => {
       let space = __space_of(f.level);
       let s = c.spaces[space];
@@ -2010,7 +2010,7 @@ function (c: Conn) __tls_event(e: handshake.Event, now: i64): Conn {
 // __early_settled resends in 1-RTT what a client sent in 0-RTT when the
 // server rejected its early data (RFC 9001 section 4.6.2).
 function (c: Conn) __early_settled(): Conn {
-  if (c.server || c.early_state() != handshake.EarlyRejected) {
+  if c.server || c.early_state() != handshake.EarlyRejected {
     return c;
   }
   let cur = c;
@@ -2023,12 +2023,12 @@ function (c: Conn) __early_settled(): Conn {
 // What came of the early data. A server gives EarlyAccepted when it took the
 // early data of the client, and NoEarlyData otherwise.
 pub function (c: Conn) early_state(): handshake.EarlyData {
-  match (c.tls) {
+  match c.tls {
     TlsClient(t) => {
       return t.state.early_state();
     },
     TlsServer(t) => {
-      if (t.early_accepted()) {
+      if t.early_accepted() {
         return handshake.EarlyAccepted;
       }
       return handshake.NoEarlyData;
@@ -2042,10 +2042,10 @@ pub function (c: Conn) early_state(): handshake.EarlyData {
 // __ticket_issued sends a server's session ticket once the handshake is
 // done, when the config has a ticket key.
 function (c: Conn) __ticket_issued(now: i64): Conn {
-  if (!c.server || c.config.ticket_key.len() != 32 || c.state.ending()) {
+  if !c.server || c.config.ticket_key.len() != 32 || c.state.ending() {
     return c;
   }
-  match (c.tls) {
+  match c.tls {
     TlsServer(t) => {
       return c.__server_step(t.ticket(tlsserver.issue_ticket(c.config.ticket_key, c.config.ticket_lifetime, t, c.ticket_entropy, c.__wall_ms(now), c.config.early_data)), now);
     },
@@ -2060,20 +2060,20 @@ function (c: Conn) __wall_ms(now: i64): i64 {
 }
 
 function (c: Conn) __secret(t: handshake.TrafficSecret): Conn {
-  if (t.level == handshake.EarlyKeys) {
+  if t.level == handshake.EarlyKeys {
     return c.__early_secret(t);
   }
   let k = packet.keys(__suite(c), t.secret);
   let space = __space_of(t.level);
   let s = c.spaces[space];
-  if (t.write) {
+  if t.write {
     s = Space { ...s, send: Some(k) };
   } else {
     s = Space { ...s, recv: Some(k) };
   }
   let cur = Conn { ...c, spaces: c.spaces.with(space, s) };
-  if (space == recovery.APPLICATION) {
-    if (t.write) {
+  if space == recovery.APPLICATION {
+    if t.write {
       cur = Conn { ...cur, key_next_send: Some(k.updated()), zero_rtt: false };
     } else {
       cur = Conn { ...cur, key_next_recv: Some(k.updated()) };
@@ -2087,7 +2087,7 @@ function (c: Conn) __secret(t: handshake.TrafficSecret): Conn {
 // keys replace them. A server opens 0-RTT packets, and may answer them in
 // 1-RTT before the handshake completes, under the client's limits.
 function (c: Conn) __early_secret(t: handshake.TrafficSecret): Conn {
-  if (t.write) {
+  if t.write {
     let Some(ticket) = c.config.resume else {
       return c;
     };
@@ -2095,7 +2095,7 @@ function (c: Conn) __early_secret(t: handshake.TrafficSecret): Conn {
     let s = c.spaces[recovery.APPLICATION];
     return Conn { ...c, spaces: c.spaces.with(recovery.APPLICATION, Space { ...s, send: Some(packet.keys(suite, t.secret)) }), zero_rtt: true, streams: c.streams.with_peer(ticket.params) };
   }
-  match (c.__peer_transport_params()) {
+  match c.__peer_transport_params() {
     Ok(p) => {
       return Conn { ...c, early_recv: Some(packet.keys(__suite(c), t.secret)), streams: c.streams.with_peer(p) };
     },
@@ -2106,7 +2106,7 @@ function (c: Conn) __early_secret(t: handshake.TrafficSecret): Conn {
 }
 
 function __suite(c: Conn): keyschedule.CipherSuite {
-  match (c.tls) {
+  match c.tls {
     TlsClient(t) => {
       return t.state.cipher_suite();
     },
@@ -2125,14 +2125,14 @@ function __suite(c: Conn): keyschedule.CipherSuite {
 ```fern
 <<28 function (c: Conn) __tls_question(e: handshake.Event, now: i64): Conn>>=
 function (c: Conn) __tls_question(e: handshake.Event, now: i64): Conn {
-  match (c.tls) {
+  match c.tls {
     TlsClient(t) => {
-      match (e) {
+      match e {
         handshake.VerifyServer(v) => {
           return c.__client_step(t, t.state.verdict(__trusted(t, v, (now + c.wall_offset) / 1000000000)), now);
         },
         handshake.Ticket(nst) => {
-          match (tlsclient.ticket_from_peer(t.state, nst, t.server_name, time.timestamp_from_unix_millis(c.__wall_ms(now)), t.verify, t.prior)) {
+          match tlsclient.ticket_from_peer(t.state, nst, t.server_name, time.timestamp_from_unix_millis(c.__wall_ms(now)), t.verify, t.prior) {
             Some(kept) => {
               let Some(p) = c.peer_params else {
                 return c;
@@ -2159,12 +2159,12 @@ function (c: Conn) __tls_question(e: handshake.Event, now: i64): Conn {
 }
 
 function (c: Conn) __server_question(t: handshake.Server, e: handshake.Event, now: i64): Conn {
-  match (e) {
+  match e {
     handshake.SignNeeded(sg) => {
       let Some(id) = c.config.identity else {
         return c.__fail(frames.INTERNAL_ERROR, frames.CRYPTO, "no identity to sign with", now);
       };
-      match (id.key.sign(sg.scheme, sg.signed)) {
+      match id.key.sign(sg.scheme, sg.signed) {
         Ok(sig) => {
           return c.__server_step(t.signature(sig), now);
         },
@@ -2175,7 +2175,7 @@ function (c: Conn) __server_question(t: handshake.Server, e: handshake.Event, no
     },
     handshake.ResumeOffered(offer) => {
       let found: Option[handshake.Resumed] = None;
-      if (c.config.ticket_key.len() == 32) {
+      if c.config.ticket_key.len() == 32 {
         found = tlsserver.lookup_ticket(c.config.ticket_key, offer, c.__wall_ms(now));
       }
       return c.__server_step(t.resume(found), now);
@@ -2190,11 +2190,11 @@ function (c: Conn) __server_question(t: handshake.Server, e: handshake.Event, no
 }
 
 function __trusted(cfg: ClientHandshake, v: handshake.Verification, unix_sec: i64): bool {
-  if (!cfg.verify) {
-    if (v.chain.len() == 0) {
+  if !cfg.verify {
+    if v.chain.len() == 0 {
       return false;
     }
-    match (x509.parse(v.chain[0])) {
+    match x509.parse(v.chain[0]) {
       Ok(leaf) => {
         return verify.signed(leaf, v.scheme, v.signed, v.signature);
       },
@@ -2203,7 +2203,7 @@ function __trusted(cfg: ClientHandshake, v: handshake.Verification, unix_sec: i6
       }
     }
   }
-  match (verify.server(v.chain, cfg.roots, cfg.server_name, time.timestamp_from_unix(unix_sec))) {
+  match verify.server(v.chain, cfg.roots, cfg.server_name, time.timestamp_from_unix(unix_sec)) {
     Ok(leaf) => {
       return verify.signed(leaf, v.scheme, v.signed, v.signature);
     },
@@ -2214,14 +2214,14 @@ function __trusted(cfg: ClientHandshake, v: handshake.Verification, unix_sec: i6
 }
 
 function (c: Conn) __connected(now: i64): Conn {
-  match (c.__peer_transport_params()) {
+  match c.__peer_transport_params() {
     Ok(p) => {
       let token: u8[] = [];
       if let Some(t) = p.stateless_reset_token {
         token = t;
       }
       let cur = Conn { ...c, state: Established, peer_params: Some(p), streams: c.streams.with_peer(p), recovery: c.recovery.with_max_ack_delay(time.duration_millis(p.max_ack_delay)), events: c.events.append(Event.Connected), remote_cids: [Cid { seq: 0 as i64, id: c.dcid, token: token }] };
-      if (cur.server) {
+      if cur.server {
         cur = Conn { ...cur, handshake_done_pending: true, recovery: cur.recovery.confirmed() }.__discard(recovery.HANDSHAKE);
       }
       return Conn { ...cur, idle_until: __idle(cur, now) }.__cids_offered();
@@ -2233,7 +2233,7 @@ function (c: Conn) __connected(now: i64): Conn {
 }
 
 function (c: Conn) __peer_extensions(): message.Extension[] {
-  match (c.tls) {
+  match c.tls {
     TlsClient(t) => {
       return t.state.peer_extensions();
     },
@@ -2251,16 +2251,16 @@ function (c: Conn) __peer_transport_params(): Result[params.Params, frames.Frame
     return Err(__param_error("no transport parameters"));
   };
   let p = params.decode(raw, !c.server)?;
-  if (!__is(p.initial_source_connection_id, c.dcid)) {
+  if !__is(p.initial_source_connection_id, c.dcid) {
     return Err(__param_error("initial_source_connection_id is not the connection ID the peer used"));
   }
-  if (c.server) {
+  if c.server {
     return Ok(p);
   }
-  if (!__is(p.original_destination_connection_id, c.odcid)) {
+  if !__is(p.original_destination_connection_id, c.odcid) {
     return Err(__param_error("original_destination_connection_id is not the connection ID this client chose"));
   }
-  if (!__same_option(p.retry_source_connection_id, c.retry_scid)) {
+  if !__same_option(p.retry_source_connection_id, c.retry_scid) {
     return Err(__param_error("retry_source_connection_id does not match the Retry"));
   }
   return Ok(p);
@@ -2282,10 +2282,10 @@ pub function (c: Conn) transmit(now: time.Instant): Conn {
 function (c: Conn) __transmit(now: i64): Conn {
   let cur = c;
   let guard = 0;
-  while (guard < 64) {
+  while guard < 64 {
     let before = cur.out.len();
     cur = cur.__datagram_sent(now);
-    if (cur.out.len() == before) {
+    if cur.out.len() == before {
       return cur;
     }
     guard += 1;
@@ -2299,18 +2299,18 @@ function (c: Conn) __transmit(now: i64): Conn {
 ```fern
 <<30 function (c: Conn) __datagram_sent(now: i64): Conn>>=
 function (c: Conn) __datagram_sent(now: i64): Conn {
-  if (c.validated && c.probe.is_none()) {
+  if c.validated && c.probe.is_none() {
     return c.__datagram_out(now);
   }
   let next = c.__datagram_out(now);
-  if (!c.validated && next.sent_bytes > 3 * next.received_bytes) {
+  if !c.validated && next.sent_bytes > 3 * next.received_bytes {
     return c;
   }
   let Some(pr) = c.probe else {
     return next;
   };
   let added = next.sent_bytes - c.sent_bytes;
-  if (pr.sent + added > 3 * pr.received) {
+  if pr.sent + added > 3 * pr.received {
     return c;
   }
   return Conn { ...next, probe: Some(Probe { ...pr, sent: pr.sent + added }) };
@@ -2348,7 +2348,7 @@ function (c: Conn) __datagram_out(now: i64): Conn {
 }
 
 function __seal_limit(keys: packet.Keys): i64 {
-  match (keys.suite.aead()) {
+  match keys.suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
       return 4611686018427387904;
     },
@@ -2358,20 +2358,20 @@ function __seal_limit(keys: packet.Keys): i64 {
 }
 
 function (c: Conn) __aead_guard(now: i64): Conn {
-  if (c.state.ending()) {
+  if c.state.ending() {
     return c;
   }
   let cur = c;
   let space = 0;
-  while (space < 3) {
+  while space < 3 {
     let s = cur.spaces[space];
     if let Some(keys) = s.send {
       let used = s.next_pn;
-      if (space == recovery.APPLICATION) {
+      if space == recovery.APPLICATION {
         used = cur.key_sent;
       }
-      if (s.next_pn >= frames.MAX_VARINT || used >= __seal_limit(keys) - 1) {
-        if (space == recovery.APPLICATION && s.next_pn < frames.MAX_VARINT) {
+      if s.next_pn >= frames.MAX_VARINT || used >= __seal_limit(keys) - 1 {
+        if space == recovery.APPLICATION && s.next_pn < frames.MAX_VARINT {
           if let Ok(updated) = cur.__update_keys(now) {
             cur = updated;
           } else {
@@ -2388,10 +2388,10 @@ function (c: Conn) __aead_guard(now: i64): Conn {
 }
 
 function (c: Conn) __datagram_guarded(now: i64): Conn {
-  if (c.state == Draining || c.state == Ended) {
+  if c.state == Draining || c.state == Ended {
     return c;
   }
-  if (c.state == Closing) {
+  if c.state == Closing {
     return c.__close_datagram();
   }
   let cur = c;
@@ -2400,12 +2400,12 @@ function (c: Conn) __datagram_guarded(now: i64): Conn {
   for space in 0..3 {
     cur = cur.__plan(space, room - 64, now);
     let n = cur.plans[space].payload.len();
-    if (n > 0) {
+    if n > 0 {
       room = room - n - 64;
       planned |= 1 << space;
     }
   }
-  if (planned == 0) {
+  if planned == 0 {
     return cur;
   }
   return cur.__seal(planned, now);
@@ -2413,15 +2413,15 @@ function (c: Conn) __datagram_guarded(now: i64): Conn {
 
 function (c: Conn) __plan(space: i32, room: i32, now: i64): Conn {
   let s = c.spaces[space];
-  if (s.discarded || s.send.is_none() || room < 40) {
+  if s.discarded || s.send.is_none() || room < 40 {
     return c;
   }
   let cur = c;
-  if (s.ack_wanted) {
+  if s.ack_wanted {
     cur = cur.__ack_planned(space, now);
   }
   let window = cur.recovery.window() >= cur.config.max_datagram as i64 || cur.probes.contains(space);
-  if (!window) {
+  if !window {
     return cur.__acked_out(space);
   }
   return cur.__crypto_out(space, room).__control_out(space, room).__streams_out(space, room).__probe_out(space).__acked_out(space);
@@ -2432,7 +2432,7 @@ function (c: Conn) __planned(space: i32, f: frames.Frame, again: bool): Conn {
   if let frames.PathChallenge(_) = f {
     cur = Conn { ...cur, plans: cur.plans.with(space, Plan { ...cur.plans[space], challenge: true }) };
   }
-  if (!again) {
+  if !again {
     return cur;
   }
   return Conn { ...cur, plans: cur.plans.with(space, cur.plans[space].__eliciting(recovery.Again(f))) };
@@ -2470,7 +2470,7 @@ function (p: Plan) __ack_put(delay: i64, ranges: frames.AckRange[], marks: frame
   let q = p.__started(room);
   let payload = q.payload;
   q = Plan { ...q, payload: [] };
-  if (marks.ect0 + marks.ect1 + marks.ce > 0) {
+  if marks.ect0 + marks.ect1 + marks.ce > 0 {
     payload = frames.put_ack_ecn(payload, delay, ranges, marks);
   } else {
     payload = frames.put_ack(payload, delay, ranges);
@@ -2481,7 +2481,7 @@ function (p: Plan) __ack_put(delay: i64, ranges: frames.AckRange[], marks: frame
 // __started gives a plan's first frame a buffer the whole datagram fits in.
 function (p: Plan) __started(room: i32): Plan {
   unsafe {
-    if (p.payload.len() > 0 || p.sized) {
+    if p.payload.len() > 0 || p.sized {
       return p;
     }
     let out = __alloc_u8(room);
@@ -2491,18 +2491,18 @@ function (p: Plan) __started(room: i32): Plan {
 }
 
 function (c: Conn) __acked_out(space: i32): Conn {
-  if (c.plans[space].payload.len() == 0) {
+  if c.plans[space].payload.len() == 0 {
     return c;
   }
   let unacked = c.key_unacked;
-  if (space == recovery.APPLICATION && c.spaces[space].ack_wanted) {
+  if space == recovery.APPLICATION && c.spaces[space].ack_wanted {
     unacked = false;
   }
   return Conn { ...c, key_unacked: unacked, spaces: c.spaces.with(space, Space { ...c.spaces[space], ack_wanted: false }) };
 }
 
 function __ack_delay(s: Space, space: i32, now: i64): i64 {
-  if (space == recovery.APPLICATION) {
+  if space == recovery.APPLICATION {
     return (now - s.largest_recv_at) / 1000 >> 3;
   }
   return 0 as i64;
@@ -2514,7 +2514,7 @@ function __ack_delay(s: Space, space: i32, now: i64): i64 {
 ```fern
 <<33 function (c: Conn) __crypto_out(space: i32, room: i32): Conn>>=
 function (c: Conn) __crypto_out(space: i32, room: i32): Conn {
-  if (c.spaces[space].crypto_lost.len() == 0 && c.spaces[space].crypto_out.len() as i64 == c.spaces[space].crypto_sent) {
+  if c.spaces[space].crypto_lost.len() == 0 && c.spaces[space].crypto_out.len() as i64 == c.spaces[space].crypto_sent {
     return c;
   }
   let s = c.spaces[space];
@@ -2522,18 +2522,18 @@ function (c: Conn) __crypto_out(space: i32, room: i32): Conn {
   let lost = s.crypto_lost;
   let kept: i64[] = [];
   let i = 0;
-  while (i + 1 < lost.len()) {
+  while i + 1 < lost.len() {
     let n = __crypto_fit(cur.plans[space].payload.len(), lost[i], lost[i + 1] as i32, room);
     cur = cur.__crypto_planned(space, lost[i], n);
     let rest = lost[i + 1] as i32 - n;
-    if (rest > 0) {
+    if rest > 0 {
       kept = kept.append(lost[i] + (lost[i + 1] - rest as i64)).append(rest as i64);
     }
     i += 2;
   }
   let unsent = (s.crypto_out.len() as i64 - s.crypto_sent) as i32;
   let sent = s.crypto_sent;
-  if (unsent > 0) {
+  if unsent > 0 {
     let n = __crypto_fit(cur.plans[space].payload.len(), s.crypto_sent, unsent, room);
     cur = cur.__crypto_planned(space, s.crypto_sent, n);
     sent = s.crypto_sent + n as i64;
@@ -2543,17 +2543,17 @@ function (c: Conn) __crypto_out(space: i32, room: i32): Conn {
 
 function __crypto_fit(used: i32, offset: i64, len: i32, room: i32): i32 {
   let free = room - used - 1 - frames.varint_len(offset) - 2;
-  if (free <= 0) {
+  if free <= 0 {
     return 0;
   }
-  if (len > free) {
+  if len > free {
     return free;
   }
   return len;
 }
 
 function (c: Conn) __crypto_planned(space: i32, offset: i64, n: i32): Conn {
-  if (n <= 0) {
+  if n <= 0 {
     return c;
   }
   let at = offset as i32;
@@ -2562,21 +2562,21 @@ function (c: Conn) __crypto_planned(space: i32, offset: i64, n: i32): Conn {
 }
 
 function (c: Conn) __control_out(space: i32, room: i32): Conn {
-  if (space != recovery.APPLICATION) {
+  if space != recovery.APPLICATION {
     return c;
   }
   let cur = c;
-  if (cur.handshake_done_pending) {
+  if cur.handshake_done_pending {
     cur = Conn { ...cur, handshake_done_pending: false }.__planned(space, frames.HandshakeDone, true);
   }
-  if (cur.pending.len() == 0) {
+  if cur.pending.len() == 0 {
     return cur;
   }
   let pending = cur.pending;
   cur = Conn { ...cur, pending: [] };
   let kept: frames.Frame[] = [];
   for f in pending {
-    if (cur.plans[space].payload.len() + frames.encode(f).len() <= room) {
+    if cur.plans[space].payload.len() + frames.encode(f).len() <= room {
       cur = cur.__planned(space, f, true);
     } else {
       kept = kept.append(f);
@@ -2586,7 +2586,7 @@ function (c: Conn) __control_out(space: i32, room: i32): Conn {
 }
 
 function (c: Conn) __streams_out(space: i32, room: i32): Conn {
-  if (space != recovery.APPLICATION || !c.__app_ready()) {
+  if space != recovery.APPLICATION || !c.__app_ready() {
     return c;
   }
   let before = c.plans[space].payload.len();
@@ -2601,25 +2601,25 @@ function (p: Plan) __unfilled(): Plan {
 }
 
 function (p: Plan) __filled(payload: u8[], resend: recovery.Resend[], before: i32): Plan {
-  if (p.resend.len() == 0) {
+  if p.resend.len() == 0 {
     return Plan { ...p, payload: payload, eliciting: p.eliciting || payload.len() > before, resend: resend };
   }
   return Plan { ...p, payload: payload, eliciting: p.eliciting || payload.len() > before, resend: p.resend.concat(resend) };
 }
 
 function (c: Conn) __probe_out(space: i32): Conn {
-  if (!c.probes.contains(space)) {
+  if !c.probes.contains(space) {
     return c;
   }
   let cur = Conn { ...c, probes: __without(c.probes, space) };
-  if (cur.plans[space].eliciting) {
+  if cur.plans[space].eliciting {
     return cur;
   }
   for sent in cur.recovery.unacked(space) {
     for item in sent.resend {
       if let recovery.CryptoRange(offset, len) = item {
         let n = __crypto_fit(cur.plans[space].payload.len(), offset, len, cur.config.max_datagram - 64);
-        if (n > 0) {
+        if n > 0 {
           return cur.__crypto_planned(space, offset, n);
         }
       }
@@ -2640,18 +2640,18 @@ function (c: Conn) __seal(planned: i32, now: i64): Conn {
   let cur = c;
   let out: u8[] = [];
   for space in 0..3 {
-    if (__planned_in(planned, space)) {
+    if __planned_in(planned, space) {
       let plan = cur.plans[space];
       let extra = 0;
       let bytes = cur.__sealed(plan, 0);
-      if (pad && planned >> space + 1 == 0 && out.len() + bytes.len() < packet.MIN_INITIAL_DATAGRAM) {
+      if pad && planned >> space + 1 == 0 && out.len() + bytes.len() < packet.MIN_INITIAL_DATAGRAM {
         extra = packet.MIN_INITIAL_DATAGRAM - out.len() - bytes.len();
         bytes = cur.__sealed(plan, extra);
       }
-      if (bytes.len() > 0) {
+      if bytes.len() > 0 {
         cur = cur.__recorded(plan, now, bytes.len(), extra > 0);
       }
-      if (out.len() == 0) {
+      if out.len() == 0 {
         out = bytes;
       } else {
         out = out.concat(bytes);
@@ -2659,10 +2659,10 @@ function (c: Conn) __seal(planned: i32, now: i64): Conn {
       cur = Conn { ...cur, plans: cur.plans.with(space, __emptied(cur.plans[space])) };
     }
   }
-  if (!cur.server && __planned_in(planned, recovery.HANDSHAKE)) {
+  if !cur.server && __planned_in(planned, recovery.HANDSHAKE) {
     cur = cur.__discard(recovery.INITIAL);
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return cur;
   }
   return Conn { ...cur, out: cur.out.append(out), sent_bytes: cur.sent_bytes + out.len() as i64 };
@@ -2676,7 +2676,7 @@ function __planned_in(planned: i32, space: i32): bool {
 // expanded to the minimum datagram size (RFC 9000 section 8.2.1): yes, when
 // the probed path's amplification budget has room for it.
 function (c: Conn) __challenge_padded(planned: i32): bool {
-  if (!__planned_in(planned, recovery.APPLICATION) || !c.plans[recovery.APPLICATION].challenge) {
+  if !__planned_in(planned, recovery.APPLICATION) || !c.plans[recovery.APPLICATION].challenge {
     return false;
   }
   let Some(pr) = c.probe else {
@@ -2691,18 +2691,18 @@ function (c: Conn) __sealed(p: Plan, extra: i32): u8[] {
     return [];
   };
   let used = s.next_pn;
-  if (p.space == recovery.APPLICATION) {
+  if p.space == recovery.APPLICATION {
     used = c.key_sent;
   }
-  if (used >= __seal_limit(keys) || s.next_pn > frames.MAX_VARINT) {
+  if used >= __seal_limit(keys) || s.next_pn > frames.MAX_VARINT {
     return [];
   }
   let payload = p.payload;
-  if (extra > 0) {
+  if extra > 0 {
     payload = frames.put(payload, frames.Padding(extra));
   }
   let n = packet.pn_len(s.next_pn, -1i64);
-  if (p.space == recovery.APPLICATION && !c.zero_rtt) {
+  if p.space == recovery.APPLICATION && !c.zero_rtt {
     return packet.seal_short(c.dcid, s.next_pn, n, c.key_phase, false, payload, keys);
   }
   return c.__sealed_long(p.space, s.next_pn, n, payload, keys);
@@ -2713,10 +2713,10 @@ function (c: Conn) __sealed(p: Plan, extra: i32): u8[] {
 function (c: Conn) __sealed_long(space: i32, pn: i64, n: i32, payload: [u8], keys: packet.Keys): u8[] {
   let kind = packet.ZeroRtt;
   let token: u8[] = [];
-  if (space == recovery.INITIAL) {
+  if space == recovery.INITIAL {
     kind = packet.Initial;
     token = c.token;
-  } else if (space == recovery.HANDSHAKE) {
+  } else if space == recovery.HANDSHAKE {
     kind = packet.Handshake;
   }
   return packet.seal_long(packet.Long { kind: kind, dcid: c.dcid, scid: c.scid, token: token, pn: pn, pn_len: n }, payload, keys);
@@ -2726,7 +2726,7 @@ function (c: Conn) __recorded(p: Plan, now: i64, size: i32, padded: bool): Conn 
   let pn = c.spaces[p.space].next_pn;
   let sent = recovery.Sent { pn: pn, at: time.instant_from_nanos(now), size: size, ack_eliciting: p.eliciting, in_flight: p.eliciting || padded, ect: c.__marking(), resend: p.resend };
   let sent_count = c.key_sent;
-  if (p.space == recovery.APPLICATION) {
+  if p.space == recovery.APPLICATION {
     sent_count += 1;
   }
   let cur = Conn { ...c, key_sent: sent_count, recovery: c.recovery.on_sent(p.space, sent) };
@@ -2734,7 +2734,7 @@ function (c: Conn) __recorded(p: Plan, now: i64, size: i32, padded: bool): Conn 
 }
 
 function (c: Conn) __close_datagram(): Conn {
-  if (!c.close_pending) {
+  if !c.close_pending {
     return c;
   }
   let Some(why) = c.close else {
@@ -2744,7 +2744,7 @@ function (c: Conn) __close_datagram(): Conn {
   let planned = 0;
   for space in 0..3 {
     let s = c.spaces[space];
-    if (!s.discarded && s.send.is_some()) {
+    if !s.discarded && s.send.is_some() {
       planned |= 1 << space;
       cur = Conn { ...cur, plans: cur.plans.with(space, Plan { space: space, payload: frames.encode(frames.ConnectionCloseFrame(__close_frame(why, space))), eliciting: false, resend: [], sized: false, challenge: false }) };
     }
@@ -2753,7 +2753,7 @@ function (c: Conn) __close_datagram(): Conn {
 }
 
 function __close_frame(why: Close, space: i32): frames.ConnectionClose {
-  if (why.app && space != recovery.APPLICATION) {
+  if why.app && space != recovery.APPLICATION {
     return frames.ConnectionClose { code: frames.APPLICATION_ERROR, frame_type: 0 as i64, reason: "", app: false };
   }
   return frames.ConnectionClose { code: why.code, frame_type: why.frame_type, reason: why.reason, app: why.app };
@@ -2765,24 +2765,24 @@ function __close_frame(why: Close, space: i32): frames.ConnectionClose {
 ```fern
 <<35 function __add_range(ranges: frames.AckRange[], pn: i64): frames.AckRange[]>>=
 function __add_range(ranges: frames.AckRange[], pn: i64): frames.AckRange[] {
-  if (ranges.len() > 0 && pn == ranges[0].high + 1) {
+  if ranges.len() > 0 && pn == ranges[0].high + 1 {
     return ranges.with(0, __raised(ranges[0], pn));
   }
   let out: frames.AckRange[] = [];
   let placed = false;
   for r in ranges {
-    if (!placed && pn > r.high + 1) {
+    if !placed && pn > r.high + 1 {
       out = __push_range(out, frames.AckRange { low: pn, high: pn });
       placed = true;
     }
-    if (!placed && pn >= r.low - 1 && pn <= r.high + 1) {
+    if !placed && pn >= r.low - 1 && pn <= r.high + 1 {
       out = __push_range(out, frames.AckRange { low: __min(r.low, pn), high: __max(r.high, pn) });
       placed = true;
     } else {
       out = __push_range(out, r);
     }
   }
-  if (!placed) {
+  if !placed {
     out = __push_range(out, frames.AckRange { low: pn, high: pn });
   }
   return __first_ranges(out);
@@ -2790,12 +2790,12 @@ function __add_range(ranges: frames.AckRange[], pn: i64): frames.AckRange[] {
 
 // __first_ranges keeps the MAX_ACK_RANGES highest ranges.
 function __first_ranges(out: frames.AckRange[]): frames.AckRange[] {
-  if (out.len() <= MAX_ACK_RANGES) {
+  if out.len() <= MAX_ACK_RANGES {
     return out;
   }
   let kept: frames.AckRange[] = [];
   let i = 0;
-  while (i < MAX_ACK_RANGES) {
+  while i < MAX_ACK_RANGES {
     kept = kept.append(out[i]);
     i += 1;
   }
@@ -2807,9 +2807,9 @@ function __raised(r: frames.AckRange, pn: i64): frames.AckRange {
 }
 
 function __push_range(out: frames.AckRange[], r: frames.AckRange): frames.AckRange[] {
-  if (out.len() > 0) {
+  if out.len() > 0 {
     let last = out[out.len() - 1];
-    if (r.high + 1 >= last.low) {
+    if r.high + 1 >= last.low {
       return out.with(out.len() - 1, frames.AckRange { low: __min(last.low, r.low), high: __max(last.high, r.high) });
     }
   }
@@ -2818,7 +2818,7 @@ function __push_range(out: frames.AckRange[], r: frames.AckRange): frames.AckRan
 
 function __has(ranges: frames.AckRange[], pn: i64): bool {
   for r in ranges {
-    if (pn >= r.low && pn <= r.high) {
+    if pn >= r.low && pn <= r.high {
       return true;
     }
   }
@@ -2827,9 +2827,9 @@ function __has(ranges: frames.AckRange[], pn: i64): bool {
 
 function __crypto_space(c: Conn, offset: i64): i32 {
   let space = 0;
-  while (space < 3) {
+  while space < 3 {
     let s = c.spaces[space];
-    if (!s.discarded && s.crypto_out.len() as i64 > offset && s.crypto_sent > offset) {
+    if !s.discarded && s.crypto_out.len() as i64 > offset && s.crypto_sent > offset {
       return space;
     }
     space += 1;
@@ -2840,7 +2840,7 @@ function __crypto_space(c: Conn, offset: i64): i32 {
 function __without(xs: i32[], x: i32): i32[] {
   let out: i32[] = [];
   for y in xs {
-    if (y != x) {
+    if y != x {
       out = out.append(y);
     }
   }
@@ -2848,21 +2848,21 @@ function __without(xs: i32[], x: i32): i32[] {
 }
 
 function __min(a: i64, b: i64): i64 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
 }
 
 function __max(a: i64, b: i64): i64 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
 }
 
 function __is(o: Option[u8[]], b: [u8]): bool {
-  match (o) {
+  match o {
     Some(x) => {
       return __same(x, b);
     },
@@ -2873,7 +2873,7 @@ function __is(o: Option[u8[]], b: [u8]): bool {
 }
 
 function __same_option(a: Option[u8[]], b: Option[u8[]]): bool {
-  match (a) {
+  match a {
     Some(x) => {
       return __is(b, x);
     },
@@ -2884,12 +2884,12 @@ function __same_option(a: Option[u8[]], b: Option[u8[]]): bool {
 }
 
 function __same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let diff = 0;
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     diff = diff | a[i] as i32 ^ b[i] as i32;
     i += 1;
   }

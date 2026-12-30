@@ -44,7 +44,7 @@ function loaded(first: string, more: string): Option[func.Function] {
 function shown(out: [f64]): string {
   let text = "";
   for k in 0..out.len() {
-    text += (if (k > 0) { " " } else { "" }) + out[k].round_to(4).to_string();
+    text += (if k > 0 { " " } else { "" }) + out[k].round_to(4).to_string();
   }
   return text;
 }
@@ -463,7 +463,7 @@ function test_random_programs(): test.TestOutcome {
     if let Some(g) = f {
       read_count += 1;
       let out = g.eval([(seed % 9 - 4) as f64, (seed % 7 - 3) as f64 / 2.0]);
-      if (out.len() != 2 || !(out[0] >= -1.0 && out[0] <= 1.0 && out[1] >= -1.0 && out[1] <= 1.0)) {
+      if out.len() != 2 || !(out[0] >= -1.0 && out[0] <= 1.0 && out[1] >= -1.0 && out[1] <= 1.0) {
         return test.fail(text + "} gives " + shown(out));
       }
     }

@@ -81,7 +81,7 @@ impl cmp.Display for AeadError {}
 ```fern
 <<6 pub function (e: AeadError) message(): string>>=
 pub function (e: AeadError) message(): string {
-  match (e) {
+  match e {
     KeyLength(n) => {
       return "aead: the key is " + n.to_string() + " bytes, the wrong length for this cipher";
     },

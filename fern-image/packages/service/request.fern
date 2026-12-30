@@ -31,21 +31,21 @@ pub function default_limits(): Limits {
 }
 
 function fit_name(fit: Fit): string {
-  return match (fit) { Contain => "contain", Cover => "cover", Fill => "fill" };
+  return match fit { Contain => "contain", Cover => "cover", Fill => "fill" };
 }
 
 pub function format_name(format: Format): string {
-  return match (format) { Auto => "auto", Png => "png", Jpeg => "jpeg", Webp => "webp", Qoi => "qoi" };
+  return match format { Auto => "auto", Png => "png", Jpeg => "jpeg", Webp => "webp", Qoi => "qoi" };
 }
 
 function parse_fit(text: string): Result[Fit, RequestError] {
-  return match (text) {
+  return match text {
     "contain" => Ok(Fit.Contain), "cover" => Ok(Fit.Cover), "fill" => Ok(Fit.Fill), _ => Err(RequestError.Value),
   };
 }
 
 function parse_format(text: string): Result[Format, RequestError] {
-  return match (text) {
+  return match text {
     "auto" => Ok(Format.Auto), "png" => Ok(Format.Png), "jpeg" => Ok(Format.Jpeg),
     "webp" => Ok(Format.Webp), "qoi" => Ok(Format.Qoi), _ => Err(RequestError.Value),
   };
@@ -54,12 +54,12 @@ function parse_format(text: string): Result[Format, RequestError] {
 // One spelling for each number: ASCII digits, no sign and no leading zero.
 function parse_count(text: string): Result[i32, RequestError] {
   let bytes = text.as_bytes();
-  if (bytes.len() == 0 || bytes.len() > 9 || bytes[0] == 48 && bytes.len() > 1) {
+  if bytes.len() == 0 || bytes.len() > 9 || bytes[0] == 48 && bytes.len() > 1 {
     return Err(RequestError.Value);
   }
   let value = 0;
   for b in bytes {
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return Err(RequestError.Value);
     }
     value = value * 10 + (b - 48) as i32;
@@ -71,14 +71,14 @@ function parse_count(text: string): Result[i32, RequestError] {
 // so a source cannot climb out of the origin root or have two spellings.
 function check_source(source: string, limits: Limits): Result[(), RequestError] {
   let bytes = source.as_bytes();
-  if (bytes.len() == 0 || bytes.len() > limits.max_source_bytes) {
+  if bytes.len() == 0 || bytes.len() > limits.max_source_bytes {
     return Err(RequestError.Source);
   }
-  if (!source.contains_only(SOURCE_BYTES)) {
+  if !source.contains_only(SOURCE_BYTES) {
     return Err(RequestError.Source);
   }
   for segment in source.split("/") {
-    if (segment == "" || segment == "." || segment == "..") {
+    if segment == "" || segment == "." || segment == ".." {
       return Err(RequestError.Source);
     }
   }
@@ -86,10 +86,10 @@ function check_source(source: string, limits: Limits): Result[(), RequestError] 
 }
 
 function check_transform(t: Transform, limits: Limits): Result[(), RequestError] {
-  if (t.width < 1 || t.height < 1 || t.quality < 1 || t.quality > 100) {
+  if t.width < 1 || t.height < 1 || t.quality < 1 || t.quality > 100 {
     return Err(RequestError.Value);
   }
-  if (t.width > limits.max_width || t.height > limits.max_height || t.width as i64 * (t.height as i64) > limits.max_pixels) {
+  if t.width > limits.max_width || t.height > limits.max_height || t.width as i64 * (t.height as i64) > limits.max_pixels {
     return Err(RequestError.Limit);
   }
   return Ok(());
@@ -106,7 +106,7 @@ function mac(secret: [u8], canonical: string): u8[] {
 
 // The signed target of a transform. The secret must hold at least 32 bytes.
 pub function sign(source: string, t: Transform, secret: [u8], limits: Limits): Result[string, RequestError] {
-  if (secret.len() < MIN_SECRET_BYTES) {
+  if secret.len() < MIN_SECRET_BYTES {
     return Err(RequestError.SecretKey);
   }
   check_source(source, limits)?;
@@ -118,7 +118,7 @@ pub function sign(source: string, t: Transform, secret: [u8], limits: Limits): R
 // The values of a query whose keys are QUERY_KEYS, each once and in order.
 function query_values(query: string): Result[string[], RequestError] {
   let pairs = query.split("&");
-  if (pairs.len() != QUERY_KEYS.len()) {
+  if pairs.len() != QUERY_KEYS.len() {
     return Err(RequestError.Key);
   }
   let values: string[] = [];
@@ -127,7 +127,7 @@ function query_values(query: string): Result[string[], RequestError] {
       return Err(RequestError.Syntax);
     };
     let (key, value) = pairs[i].split_at(eq);
-    if (key != QUERY_KEYS[i]) {
+    if key != QUERY_KEYS[i] {
       return Err(RequestError.Key);
     }
     values = values.append(value.split_at(1).1);
@@ -150,7 +150,7 @@ function check_signature(secret: [u8], text: string, sig: string): Result[(), Re
   let Ok(given) = hex.decode(sig) else {
     return Err(RequestError.Signature);
   };
-  if (sig != hex.encode(given) || !crypto.hmac_sha256_verify(secret, (DOMAIN + text).as_bytes(), given)) {
+  if sig != hex.encode(given) || !crypto.hmac_sha256_verify(secret, (DOMAIN + text).as_bytes(), given) {
     return Err(RequestError.Signature);
   }
   return Ok(());
@@ -160,7 +160,7 @@ function check_signature(secret: [u8], text: string, sig: string): Result[(), Re
 // order, each once, with one spelling for each value. The signature is
 // checked in constant time before the request is returned.
 pub function parse(target: string, secret: [u8], limits: Limits): Result[Request, RequestError] {
-  if (secret.len() < MIN_SECRET_BYTES) {
+  if secret.len() < MIN_SECRET_BYTES {
     return Err(RequestError.SecretKey);
   }
   let Some(mark) = target.index_of("?") else {
@@ -181,17 +181,17 @@ pub function parse(target: string, secret: [u8], limits: Limits): Result[Request
 function accepts(accept: string, media: string): bool {
   for range in accept.split(",") {
     let params = range.split(";");
-    if (params[0].trim().to_ascii_lower() != media) {
+    if params[0].trim().to_ascii_lower() != media {
       continue;
     }
     let weight = true;
     for i in 1..params.len() {
       let p = params[i].trim();
-      if (p.to_ascii_lower().starts_with("q=")) {
+      if p.to_ascii_lower().starts_with("q=") {
         weight = !p.split_at(2).1.trim_chars("0.").is_empty();
       }
     }
-    if (weight) {
+    if weight {
       return true;
     }
   }
@@ -201,18 +201,18 @@ function accepts(accept: string, media: string): bool {
 // The output format of a request. An explicit format is kept. For `auto`,
 // WebP when the client names it, PNG when the image keeps alpha, else JPEG.
 pub function negotiate(format: Format, accept: string, alpha: bool): Format {
-  if (format != Format.Auto) {
+  if format != Format.Auto {
     return format;
   }
-  if (accepts(accept, "image/webp")) {
+  if accepts(accept, "image/webp") {
     return Format.Webp;
   }
-  return if (alpha) { Format.Png } else { Format.Jpeg };
+  return if alpha { Format.Png } else { Format.Jpeg };
 }
 
 // The Vary header of a response: only `auto` reads the Accept header.
 pub function vary(format: Format): string {
-  return if (format == Format.Auto) { "Accept" } else { "" };
+  return if format == Format.Auto { "Accept" } else { "" };
 }
 
 // The cache key of a variant. It holds the negotiated format, so a key

@@ -21,7 +21,7 @@ function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
 }
 
 function flag(b: bool): string {
-  if (b) {
+  if b {
     return "1";
   }
   return "0";
@@ -49,7 +49,7 @@ function trace(seed: u32, cases: i32): u32 {
     let ch = 1 + r2 % 2;
     let (g3, r3) = rnd(g2);
     let start = 0;
-    if (r3 % 4 == 0) {
+    if r3 % 4 == 0 {
       start = 17;
     }
     let (g4, r4) = rnd(g3);
@@ -58,7 +58,7 @@ function trace(seed: u32, cases: i32): u32 {
     let nbytes = 2 + r5 % 200;
     let (g6, r6) = rnd(g5);
     g = g6;
-    if (r6 % 3 == 0) {
+    if r6 % 3 == 0 {
       let (g7, r7) = rnd(g);
       g = g7;
       nbytes = 2 + r7 % 8;
@@ -113,7 +113,7 @@ function trace(seed: u32, cases: i32): u32 {
     let packet = fz.e.done().bytes();
     let d = range.decoder(packet);
     let intra = false;
-    if (d.tell() + 3 <= budget) {
+    if d.tell() + 3 <= budget {
       let (d1, b) = d.bit_logp(3);
       d = d1;
       intra = b;
@@ -147,7 +147,7 @@ function test_laplace_round_trip(): test.TestOutcome {
   for c in coded {
     let (d1, v) = energy.laplace_decode(d, 72 << 7, 127 << 6);
     d = d1;
-    if (v != c) {
+    if v != c {
       return test.fail("coded " + c.to_string() + ", decoded " + v.to_string());
     }
   }

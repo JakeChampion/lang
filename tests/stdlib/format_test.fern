@@ -205,7 +205,7 @@ function test_duration_negative(): test.TestOutcome {
 }
 
 function test_duration_round_trips_parse(): test.TestOutcome {
-  match (format.parse_duration("30d 1s")) {
+  match format.parse_duration("30d 1s") {
     Ok(d) => {
       return test.assert_eq(format.duration(d), "720h 1s");
     },

@@ -15,13 +15,13 @@ function help_text(): string {
 
 pub function main(): i32 {
   let operands = gnu.parse_standard_options_only(args(), "unlink", help_text(), 1);
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
-  if (operands.len() > 1) {
+  if operands.len() > 1 {
     gnu.die_usage("extra operand " + gnu.quote(operands[1]), 1);
   }
-  match (remove_file(operands[0])) {
+  match remove_file(operands[0]) {
     Ok(_) => {
       return 0;
     },

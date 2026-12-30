@@ -159,47 +159,47 @@ pub function (m: Module) with_data(offsets: i32[], inits: u8[][]): Module {
 pub function build(m: Module): u8[] {
   let bytes: u8[] = encode.put_module_header([]);
 
-  if (m.type_params.len() > 0) {
+  if m.type_params.len() > 0 {
     bytes = sections.encode_type_section(bytes, m.type_params, m.type_results);
   }
 
-  if (m.import_modules.len() > 0) {
+  if m.import_modules.len() > 0 {
     bytes = imports.encode_import_section(bytes, m.import_modules, m.import_names, m.import_kinds, m.import_descs);
   }
 
-  if (m.function_typeidxs.len() > 0) {
+  if m.function_typeidxs.len() > 0 {
     bytes = sections.encode_function_section(bytes, m.function_typeidxs);
   }
 
-  if (m.table_present) {
+  if m.table_present {
     bytes = sections.encode_table_section(bytes, m.table_reftype, m.table_min, m.table_max);
   }
 
-  if (m.memory_present) {
+  if m.memory_present {
     bytes = sections.encode_memory_section(bytes, m.memory_min, m.memory_max);
   }
 
-  if (m.global_valtypes.len() > 0) {
+  if m.global_valtypes.len() > 0 {
     bytes = imports.encode_global_section(bytes, m.global_valtypes, m.global_muts, m.global_inits);
   }
 
-  if (m.export_names.len() > 0) {
+  if m.export_names.len() > 0 {
     bytes = sections.encode_export_section(bytes, m.export_names, m.export_kinds, m.export_idxs);
   }
 
-  if (m.has_start) {
+  if m.has_start {
     bytes = sections.encode_start_section(bytes, m.start_funcidx);
   }
 
-  if (m.elem_offsets.len() > 0) {
+  if m.elem_offsets.len() > 0 {
     bytes = sections.encode_element_section(bytes, m.elem_offsets, m.elem_funcidxs);
   }
 
-  if (m.code_bodies.len() > 0) {
+  if m.code_bodies.len() > 0 {
     bytes = sections.encode_code_section(bytes, m.code_bodies);
   }
 
-  if (m.data_offsets.len() > 0) {
+  if m.data_offsets.len() > 0 {
     bytes = sections.encode_data_section(bytes, m.data_offsets, m.data_inits);
   }
 

@@ -23,13 +23,13 @@ function is_control_byte(b: i32): bool {
 
 // The size of the UTF-8 sequence that the byte `b` starts, or 0.
 function sequence_size(b: i32): i32 {
-  if (b >= 0xc2 && b < 0xe0) {
+  if b >= 0xc2 && b < 0xe0 {
     return 2;
   }
-  if (b >= 0xe0 && b < 0xf0) {
+  if b >= 0xe0 && b < 0xf0 {
     return 3;
   }
-  if (b >= 0xf0 && b < 0xf5) {
+  if b >= 0xf0 && b < 0xf5 {
     return 4;
   }
   return 0;
@@ -39,13 +39,13 @@ function sequence_size(b: i32): i32 {
 // bytes there are not one sequence.
 function scalar_at(s: string, i: i32): (i32, i32) {
   let size = sequence_size(s[i] as i32);
-  if (size == 0 || i + size > s.len()) {
+  if size == 0 || i + size > s.len() {
     return (0, 0);
   }
   let cp = s[i] as i32 & 0xff >> size + 1;
   for k in 1..size {
     let c = s[i + k] as i32;
-    if ((c & 0xc0) != 0x80) {
+    if (c & 0xc0) != 0x80 {
       return (0, 0);
     }
     cp = cp << 6 | c & 0x3f;
@@ -68,8 +68,8 @@ function hidden_ranges(): i32[] {
 
 function is_hidden_scalar(cp: i32, ranges: i32[]): bool {
   let k = 0;
-  while (k < ranges.len()) {
-    if (cp >= ranges[k] && cp <= ranges[k + 1]) {
+  while k < ranges.len() {
+    if cp >= ranges[k] && cp <= ranges[k + 1] {
       return true;
     }
     k += 2;
@@ -84,10 +84,10 @@ function append_scalar_escape(out: u8[], cp: i32): u8[] {
   a = a.append(117 as u8);
   a = a.append(123 as u8);
   let shift = 20;
-  while (shift >= 0) {
+  while shift >= 0 {
     let d = cp >> shift & 15;
-    if (shift <= 12 || cp >> shift != 0) {
-      if (d < 10) {
+    if shift <= 12 || cp >> shift != 0 {
+      if d < 10 {
         a = a.append((48 + d) as u8);
       } else {
         a = a.append((55 + d) as u8);
@@ -101,31 +101,31 @@ function append_scalar_escape(out: u8[], cp: i32): u8[] {
 // The byte `b` of a literal as the source has it.
 function append_lit_byte(out: u8[], b: i32, fstring: bool): u8[] {
   let a = out;
-  if (b == 34) {
+  if b == 34 {
     a = a.append(92 as u8);
     return a.append(34 as u8);
   }
-  if (b == 92) {
+  if b == 92 {
     a = a.append(92 as u8);
     return a.append(92 as u8);
   }
-  if (b == 10) {
+  if b == 10 {
     a = a.append(92 as u8);
     return a.append(110 as u8);
   }
-  if (b == 9) {
+  if b == 9 {
     a = a.append(92 as u8);
     return a.append(116 as u8);
   }
-  if (b == 13) {
+  if b == 13 {
     a = a.append(92 as u8);
     return a.append(114 as u8);
   }
-  if (fstring && (b == 123 || b == 125)) {
+  if fstring && (b == 123 || b == 125) {
     a = a.append(b as u8);
     return a.append(b as u8);
   }
-  if (is_control_byte(b)) {
+  if is_control_byte(b) {
     return append_hex_escape(a, b);
   }
   return a.append(b as u8);
@@ -135,9 +135,9 @@ function escape_lit_body(s: string, fstring: bool): string {
   let out: u8[] = [];
   let ranges = hidden_ranges();
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let (cp, size) = scalar_at(s, i);
-    if (size > 0 && is_hidden_scalar(cp, ranges)) {
+    if size > 0 && is_hidden_scalar(cp, ranges) {
       out = append_scalar_escape(out, cp);
       i += size;
     } else {
@@ -173,15 +173,15 @@ function prec_range(): i32 {
 // The `..` or `..=` that a range desugar call came from, or "" for any
 // other call. Only the parser writes the path-qualified callee.
 function range_desugar_op(c: ast.ExprCall): string {
-  if (c.args.len() != 2) {
+  if c.args.len() != 2 {
     return "";
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if let ast.ExprIdent(id) = fa.obj {
-      if (id.name == parser.RANGE_MODULE && fa.field == "range") {
+      if id.name == parser.RANGE_MODULE && fa.field == "range" {
         return "..";
       }
-      if (id.name == parser.RANGE_MODULE && fa.field == "range_incl") {
+      if id.name == parser.RANGE_MODULE && fa.field == "range_incl" {
         return "..=";
       }
     }
@@ -210,37 +210,37 @@ const BINARY_PREC_SET3: string[] = ["+", "-", "+|", "-|", "+?", "-?"];
 const BINARY_PREC_SET4: string[] = ["*", "/", "%", "*|", "*?", "/?", "%?"];
 
 function binary_prec(op: string): i32 {
-  if (op == "|>") {
+  if op == "|>" {
     return 2;
   }
-  if (op == "||") {
+  if op == "||" {
     return 4;
   }
-  if (op == "&&") {
+  if op == "&&" {
     return 5;
   }
-  if (op == "==" || op == "!=") {
+  if op == "==" || op == "!=" {
     return 6;
   }
-  if (util.has_str(BINARY_PREC_SET, op)) {
+  if util.has_str(BINARY_PREC_SET, op) {
     return 7;
   }
-  if (op == "|") {
+  if op == "|" {
     return 8;
   }
-  if (op == "^") {
+  if op == "^" {
     return 9;
   }
-  if (op == "&") {
+  if op == "&" {
     return 10;
   }
-  if (util.has_str(BINARY_PREC_SET2, op)) {
+  if util.has_str(BINARY_PREC_SET2, op) {
     return 11;
   }
-  if (util.has_str(BINARY_PREC_SET3, op)) {
+  if util.has_str(BINARY_PREC_SET3, op) {
     return 12;
   }
-  if (util.has_str(BINARY_PREC_SET4, op)) {
+  if util.has_str(BINARY_PREC_SET4, op) {
     return 13;
   }
   return prec_lowest();
@@ -261,7 +261,7 @@ function is_comparison_op(op: string): bool {
 // grouping does not depend on the reader's memory of the table.
 function operand_prec(op: string, operand: ast.Expr, base: i32): i32 {
   if let ast.ExprBinary(c) = operand {
-    if (is_bitwise_op(op) && is_comparison_op(c.op) || is_comparison_op(op) && is_bitwise_op(c.op)) {
+    if is_bitwise_op(op) && is_comparison_op(c.op) || is_comparison_op(op) && is_bitwise_op(c.op) {
       return prec_primary();
     }
   }
@@ -273,7 +273,7 @@ function print_expr(e: ast.Expr, depth: i32): string {
 }
 
 function header_needs_parens(e: ast.Expr): bool {
-  match (e) {
+  match e {
     ast.ExprStructLit(_) => {
       return true;
     },
@@ -306,7 +306,7 @@ function header_needs_parens(e: ast.Expr): bool {
 
 function print_header_expr(e: ast.Expr, depth: i32, f: Fmt): (string, Fmt) {
   let (text, g) = print_expr_c(e, prec_lowest(), depth, f);
-  if (header_needs_parens(e)) {
+  if header_needs_parens(e) {
     return ("(" + text + ")", g);
   }
   return (text, g);
@@ -317,7 +317,7 @@ function print_lit(e: ast.Expr): string {
 }
 
 function arrow_return_type(ret: string): string {
-  if (typeref.top_arrow_at(ret) >= 0) {
+  if typeref.top_arrow_at(ret) >= 0 {
     return "(" + ret + ")";
   }
   return ret;
@@ -331,20 +331,20 @@ function print_lambda_params(lm: ast.ExprLambda, depth: i32): string {
 function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bool, depth: i32): string {
   let out = "(";
   for pi in 0..params.len() {
-    if (pi > 0) {
+    if pi > 0 {
       out += ", ";
     }
-    if (params[pi].send) {
+    if params[pi].send {
       out += "send ";
-    } else if (params[pi].own) {
+    } else if params[pi].own {
       out += "own ";
     }
-    if (pi < pats.len() && pats[pi].len() > 0) {
+    if pi < pats.len() && pats[pi].len() > 0 {
       out += pats[pi];
     } else {
       out += parser.written_name(params[pi].name);
     }
-    if (params[pi].type_name.len() > 0) {
+    if params[pi].type_name.len() > 0 {
       out = out + ": " + params[pi].type_name;
     }
     out += print_param_default(params[pi], defaults, depth);
@@ -353,14 +353,14 @@ function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bo
 }
 
 function print_param_default(p: ast.ParamDecl, defaults: bool, depth: i32): string {
-  if (!defaults || !p.has_default) {
+  if !defaults || !p.has_default {
     return "";
   }
   return " = " + print_expr(p.default_value, depth);
 }
 
 function drop_prelude(body: ast.Stmt[], n: i32): ast.Stmt[] {
-  if (n <= 0) {
+  if n <= 0 {
     return body;
   }
   let out: ast.Stmt[] = [];
@@ -376,12 +376,12 @@ function print_return_only(body: ast.Stmt[], depth: i32): string {
 }
 
 function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
-  if (body.len() != 1) {
+  if body.len() != 1 {
     return ("", f);
   }
-  match (body[0]) {
+  match body[0] {
     ast.StmtReturn(r) => {
-      if (expr_is_missing(r.value) || match (as_use(r.value)) { Some(_) => true, None => false }) {
+      if expr_is_missing(r.value) || match as_use(r.value) { Some(_) => true, None => false } {
         return ("", f);
       }
       return print_leading_c(r.value, false, depth, f);
@@ -397,7 +397,7 @@ function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt
 // that is only a block has none.
 function print_leading_c(e: ast.Expr, block_fits: bool, depth: i32, f: Fmt): (string, Fmt) {
   let (text, g) = print_expr_c(e, prec_lowest(), depth, f);
-  if (text.starts_with("{") && !(block_fits && is_block_value(e))) {
+  if text.starts_with("{") && !(block_fits && is_block_value(e)) {
     return ("(" + text + ")", g);
   }
   return (text, g);
@@ -417,8 +417,8 @@ function is_block_value(e: ast.Expr): bool {
 // value must not take their span.
 function without_own_block(f: Fmt, line: i32, first: i32): Fmt {
   for i in f.si..f.spans.firsts.len() {
-    if (f.spans.firsts[i] == first && f.spans.opens[i] >= line) {
-      return if (f.spans.opens[i] < first) { Fmt { ...f, si: i + 1 } } else { f };
+    if f.spans.firsts[i] == first && f.spans.opens[i] >= line {
+      return if f.spans.opens[i] < first { Fmt { ...f, si: i + 1 } } else { f };
     }
   }
   return f;
@@ -427,14 +427,14 @@ function without_own_block(f: Fmt, line: i32, first: i32): Fmt {
 // A body that holds a comment stays a block, so that the comment stays in the
 // lambda.
 function print_lambda_body(body: ast.Stmt[], line: i32, depth: i32, f: Fmt): (string, Fmt) {
-  if (body.len() == 0 || holds_comment(f, ast.stmt_line(body[0]))) {
+  if body.len() == 0 || holds_comment(f, ast.stmt_line(body[0])) {
     return print_block(body, depth, f);
   }
   let (av, g) = print_return_only_c(body, depth, without_own_block(f, line, ast.stmt_line(body[0])));
-  if (av.len() > 0) {
+  if av.len() > 0 {
     return (av, g);
   }
-  if (body.len() == 1 && stmt_is_single_line(body[0])) {
+  if body.len() == 1 && stmt_is_single_line(body[0]) {
     let (text, h) = print_stmt_body(body[0], depth, f);
     return ("{ " + text + " }", h);
   }
@@ -449,12 +449,12 @@ function holds_comment(f: Fmt, first: i32): bool {
 }
 
 function print_block_expr(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
-  if (c.args.len() != 0) {
+  if c.args.len() != 0 {
     return ("", f);
   }
-  match (c.callee) {
+  match c.callee {
     ast.ExprLambda(lm) => {
-      if (lm.origin != ast.ORIGIN_BLOCK || lm.body.len() == 0) {
+      if lm.origin != ast.ORIGIN_BLOCK || lm.body.len() == 0 {
         return ("", f);
       }
       if let Some(inner) = unsafe_value_body(lm.body) {
@@ -462,10 +462,10 @@ function print_block_expr(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
         return ("unsafe " + text, nf);
       }
       let last = lm.body[lm.body.len() - 1];
-      if (parser.is_missing_tail(last) || is_made_tail(lm.body)) {
+      if parser.is_missing_tail(last) || is_made_tail(lm.body) {
         return print_value_block(lm.body, astbuild.e_unknown("block tail"), false, depth, f);
       }
-      if (print_return_only([last], depth).len() == 0) {
+      if print_return_only([last], depth).len() == 0 {
         return ("", f);
       }
       return print_value_block(lm.body, tail_expr(last), true, depth, f);
@@ -479,11 +479,11 @@ function print_block_expr(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
 // The statements of an `unsafe { …; e }` value block: the parser wraps them,
 // value included, in one unsafe block.
 function unsafe_value_body(body: ast.Stmt[]): Option[ast.Stmt[]] {
-  if (body.len() != 1) {
+  if body.len() != 1 {
     return None;
   }
   if let ast.StmtIf(f) = body[0] {
-    if (f.origin == "unsafe" && f.then_body.len() > 0 && print_return_only([f.then_body[f.then_body.len() - 1]], 0).len() > 0) {
+    if f.origin == "unsafe" && f.then_body.len() > 0 && print_return_only([f.then_body[f.then_body.len() - 1]], 0).len() > 0 {
       return Some(f.then_body);
     }
   }
@@ -495,12 +495,12 @@ function unsafe_value_body(body: ast.Stmt[]): Option[ast.Stmt[]] {
 // last `return`, or a zero.
 function is_made_tail(body: ast.Stmt[]): bool {
   let n = body.len();
-  if (n < 2) {
+  if n < 2 {
     return false;
   }
   let tail = tail_expr(body[n - 1]);
   if let ast.ExprNumber(zero) = tail {
-    if (zero.line == 0) {
+    if zero.line == 0 {
       return true;
     }
   }
@@ -512,7 +512,7 @@ function is_made_tail(body: ast.Stmt[]): bool {
 }
 
 function tail_expr(st: ast.Stmt): ast.Expr {
-  match (st) {
+  match st {
     ast.StmtReturn(r) => {
       return r.value;
     },
@@ -524,7 +524,7 @@ function tail_expr(st: ast.Stmt): ast.Expr {
 
 function iife_value_local(first: ast.Stmt, last: ast.Stmt): string {
   let name = "";
-  match (first) {
+  match first {
     ast.StmtVar(v) => {
       name = v.name;
     },
@@ -532,14 +532,14 @@ function iife_value_local(first: ast.Stmt, last: ast.Stmt): string {
       return "";
     }
   }
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return "";
   }
-  match (last) {
+  match last {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprIdent(id) => {
-          if (id.name == name) {
+          if id.name == name {
             return name;
           }
         },
@@ -556,21 +556,21 @@ function iife_value_local(first: ast.Stmt, last: ast.Stmt): string {
 }
 
 function print_if_value_branch(body: ast.Stmt[], dead: bool, depth: i32, f: Fmt): (string, Fmt) {
-  if (body.len() == 0) {
+  if body.len() == 0 {
     return ("", f);
   }
   let last = body[body.len() - 1];
-  if (parser.is_missing_tail(last)) {
+  if parser.is_missing_tail(last) {
     return print_value_block(body, astbuild.e_unknown("block tail"), false, depth, f);
   }
-  if (print_return_only([last], depth) == "") {
+  if print_return_only([last], depth) == "" {
     return ("", f);
   }
   return print_value_block(body, tail_expr(last), !dead, depth, f);
 }
 
 function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
-  if (ifs.origin != ast.ORIGIN_IF_EXPR && ifs.origin != ast.ORIGIN_IF_DEAD_THEN && ifs.origin != ast.ORIGIN_IF_DEAD_ELSE && ifs.origin != ast.ORIGIN_IF_DEAD_BOTH) {
+  if ifs.origin != ast.ORIGIN_IF_EXPR && ifs.origin != ast.ORIGIN_IF_DEAD_THEN && ifs.origin != ast.ORIGIN_IF_DEAD_ELSE && ifs.origin != ast.ORIGIN_IF_DEAD_BOTH {
     return ("", f);
   }
   let then_dead = ifs.origin == ast.ORIGIN_IF_DEAD_THEN || ifs.origin == ast.ORIGIN_IF_DEAD_BOTH;
@@ -578,15 +578,15 @@ function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   let (cond, g) = print_header_expr(ifs.cond, depth, f);
   let (tv, g1) = print_if_value_branch(ifs.then_body, then_dead, depth, g);
   let (ev, g2) = print_if_value_else(ifs, else_dead, depth, g1);
-  if (tv == "" || ev == "") {
+  if tv == "" || ev == "" {
     return ("", f);
   }
   return ("if " + cond + " " + tv + " else " + ev, g2);
 }
 
 function print_if_value_else(ifs: ast.StmtIf, dead: bool, depth: i32, f: Fmt): (string, Fmt) {
-  if (ifs.else_chained && ifs.else_body.len() == 1) {
-    match (ifs.else_body[0]) {
+  if ifs.else_chained && ifs.else_body.len() == 1 {
+    match ifs.else_body[0] {
       ast.StmtIf(nested) => {
         return print_if_value(nested, depth, f);
       },
@@ -602,37 +602,37 @@ function print_if_value_else(ifs: ast.StmtIf, dead: bool, depth: i32, f: Fmt): (
 }
 
 function print_expr_iife(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
-  if (c.args.len() != 0) {
+  if c.args.len() != 0 {
     return ("", f);
   }
-  match (c.callee) {
+  match c.callee {
     ast.ExprLambda(lm) => {
-      if (lm.params.len() != 0) {
+      if lm.params.len() != 0 {
         return ("", f);
       }
-      if (lm.origin == ast.ORIGIN_IF_EXPR && lm.body.len() == 1) {
+      if lm.origin == ast.ORIGIN_IF_EXPR && lm.body.len() == 1 {
         if let ast.StmtIf(ifs) = lm.body[0] {
-          if (ifs.sugar.lits.len() == 0) {
+          if ifs.sugar.lits.len() == 0 {
             let (text, g) = print_if_value(ifs, depth, f);
             return (if_value_parens(text, parent_prec), g);
           }
         }
       }
-      if (lm.body.len() == 3) {
+      if lm.body.len() == 3 {
         return print_value_local_body(lm.body, depth, f);
       }
-      if (lm.body.len() == 2) {
+      if lm.body.len() == 2 {
         return print_literal_scrut_iife(lm.body, parent_prec, depth, f);
       }
-      if (lm.body.len() != 1) {
+      if lm.body.len() != 1 {
         return ("", f);
       }
-      match (lm.body[0]) {
+      match lm.body[0] {
         ast.StmtMatch(m) => {
           return print_match_expr_arms(m, "", depth, f);
         },
         ast.StmtIf(ifs) => {
-          if (ifs.sugar.lits.len() > 0) {
+          if ifs.sugar.lits.len() > 0 {
             return print_sugared_match_expr(ifs.sugar, "", depth, f);
           }
           return print_plain_if_iife(ifs, parent_prec, depth, f);
@@ -649,7 +649,7 @@ function print_expr_iife(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt):
 }
 
 function if_value_parens(text: string, parent_prec: i32): string {
-  if (text != "" && parent_prec > 3) {
+  if text != "" && parent_prec > 3 {
     return "(" + text + ")";
   }
   return text;
@@ -658,10 +658,10 @@ function if_value_parens(text: string, parent_prec: i32): string {
 // A value match whose result goes through a local: `let v; match ...; return v`.
 function print_value_local_body(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
   let vl = iife_value_local(body[0], body[2]);
-  if (vl.len() == 0) {
+  if vl.len() == 0 {
     return ("", f);
   }
-  match (body[1]) {
+  match body[1] {
     ast.StmtMatch(m) => {
       return print_match_expr_arms(m, vl, depth, f);
     },
@@ -677,7 +677,7 @@ function print_value_local_body(body: ast.Stmt[], depth: i32, f: Fmt): (string, 
 // A literal match on a scrutinee that is not a name binds it to a local first.
 function print_literal_scrut_iife(body: ast.Stmt[], parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
   if let ast.StmtVar(sv) = body[0] {
-    if (!parser.is_literal_scrut_local(sv.name)) {
+    if !parser.is_literal_scrut_local(sv.name) {
       return ("", f);
     }
     if let ast.StmtReturn(sr) = body[1] {
@@ -693,26 +693,26 @@ function print_plain_if_iife(ifs: ast.StmtIf, parent_prec: i32, depth: i32, f: F
   let (cond, g) = print_header_expr(ifs.cond, depth, f);
   let (tv, g1) = print_return_only_c(ifs.then_body, depth, g);
   let (ev, g2) = print_return_only_c(ifs.else_body, depth, g1);
-  if (tv.len() == 0 || ev.len() == 0) {
+  if tv.len() == 0 || ev.len() == 0 {
     return ("", f);
   }
   return (if_value_parens("if " + cond + " { " + tv + " } else { " + ev + " }", parent_prec), g2);
 }
 
 function print_value_local_iife(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
-  if (c.args.len() != 0) {
+  if c.args.len() != 0 {
     return ("", f);
   }
-  match (c.callee) {
+  match c.callee {
     ast.ExprLambda(lm) => {
-      if (lm.params.len() != 0 || lm.body.len() != 3) {
+      if lm.params.len() != 0 || lm.body.len() != 3 {
         return ("", f);
       }
       let v = value_local_name(lm.body[0], lm.body[2]);
-      if (v.len() == 0) {
+      if v.len() == 0 {
         return ("", f);
       }
-      match (lm.body[1]) {
+      match lm.body[1] {
         ast.StmtIf(ifs) => {
           return print_sugared_match_expr(ifs.sugar, v, depth, f);
         },
@@ -732,7 +732,7 @@ function print_value_local_iife(c: ast.ExprCall, depth: i32, f: Fmt): (string, F
 
 function value_local_name(first: ast.Stmt, last: ast.Stmt): string {
   let declared = "";
-  match (first) {
+  match first {
     ast.StmtVar(vd) => {
       declared = vd.name;
     },
@@ -740,14 +740,14 @@ function value_local_name(first: ast.Stmt, last: ast.Stmt): string {
       return "";
     }
   }
-  if (declared.len() == 0) {
+  if declared.len() == 0 {
     return "";
   }
-  match (last) {
+  match last {
     ast.StmtReturn(r) => {
-      match (r.value) {
+      match r.value {
         ast.ExprIdent(id) => {
-          if (id.name == declared) {
+          if id.name == declared {
             return declared;
           }
           return "";
@@ -766,15 +766,15 @@ function value_local_name(first: ast.Stmt, last: ast.Stmt): string {
 function print_match_expr_arms(m: ast.StmtMatch, v: string, depth: i32, f: Fmt): (string, Fmt) {
   let arms = m.arms;
   let val = v;
-  if (m.sugar.len() > 0) {
+  if m.sugar.len() > 0 {
     arms = m.sugar;
     val = "";
   }
-  if (arms.len() == 0) {
+  if arms.len() == 0 {
     return ("", f);
   }
   let sg = ast.MatchSugar { scrut: m.scrutinee, tup: [], strct: [], lits: [], arms: arms, line: m.line, col: m.col, origin: m.origin, else_chained: m.else_chained, arms_open: m.arms_open };
-  if (m.origin == "if_let") {
+  if m.origin == "if_let" {
     return print_sugared_match_expr(sg, v, depth, f);
   }
   return print_value_match(sg, sugar_written_arms(sg), val, depth, f);
@@ -782,14 +782,14 @@ function print_match_expr_arms(m: ast.StmtMatch, v: string, depth: i32, f: Fmt):
 
 function print_sugared_match_expr(sg: ast.MatchSugar, v: string, depth: i32, f: Fmt): (string, Fmt) {
   let value_local = v;
-  if (sg.arms.len() > 0 && sg.origin != "if_let") {
+  if sg.arms.len() > 0 && sg.origin != "if_let" {
     value_local = "";
   }
   let arms = sugar_written_arms(sg);
-  if (arms.len() == 0) {
+  if arms.len() == 0 {
     return ("", f);
   }
-  if (sg.origin == "if_let" && arms.len() >= 2) {
+  if sg.origin == "if_let" && arms.len() >= 2 {
     return print_value_if_let(sg, arms, value_local, depth, f);
   }
   return print_value_match(sg, arms, value_local, depth, f);
@@ -803,7 +803,7 @@ function print_value_if_let(sg: ast.MatchSugar, arms: WrittenArm[], v: string, d
   let (scrut, sf) = print_header_expr(sg.scrut, depth, f);
   let (yes, g) = arm_expr_value(arms[0].body, v, false, depth, sf);
   let (no, g1) = arm_expr_value(arms[arms.len() - 1].body, v, sg.else_chained, depth, g);
-  if (yes.len() == 0 || no.len() == 0) {
+  if yes.len() == 0 || no.len() == 0 {
     return ("", f);
   }
   return ("if let " + head + " = " + scrut + " " + yes + " else " + no, g1);
@@ -816,7 +816,7 @@ function print_value_match(sg: ast.MatchSugar, arms: WrittenArm[], v: string, de
   let (sv, sf) = print_header_expr(sg.scrut, depth, f);
   let close = arms_close(sf, sg.line, sg.col);
   let (text, g) = print_value_match_in(sv, sg.arms_open, arms, v, depth, limited(sf, close));
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return ("", f);
   }
   return (text, Fmt { ...g, limit: f.limit, end: close });
@@ -824,20 +824,20 @@ function print_value_match(sg: ast.MatchSugar, arms: WrittenArm[], v: string, de
 
 function print_value_match_in(sv: string, open: i32, arms: WrittenArm[], v: string, depth: i32, g: Fmt): (string, Fmt) {
   let head = "match " + sv + " {";
-  if (keep_list_lines(g, open, arms[arms.len() - 1].line)) {
+  if keep_list_lines(g, open, arms[arms.len() - 1].line) {
     return value_match_lines(head, arms, v, depth, g);
   }
   let out = head + " ";
   let h = g;
   for i in 0..arms.len() {
     let (av, g1) = print_value_arm(arms[i], v, depth, limited(h, next_arm_line(arms, i)));
-    if (av.len() == 0) {
+    if av.len() == 0 {
       return ("", g);
     }
-    if (util.contains(av, "\n")) {
+    if util.contains(av, "\n") {
       return value_match_lines(head, arms, v, depth, g);
     }
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     out += av;
@@ -847,12 +847,12 @@ function print_value_match_in(sv: string, open: i32, arms: WrittenArm[], v: stri
 }
 
 function next_arm_line(arms: WrittenArm[], i: i32): i32 {
-  return if (i + 1 < arms.len()) { arms[i + 1].line } else { 0 };
+  return if i + 1 < arms.len() { arms[i + 1].line } else { 0 };
 }
 
 function value_match_lines(head: string, arms: WrittenArm[], v: string, depth: i32, f: Fmt): (string, Fmt) {
   let (lines, g) = print_value_arm_lines(arms, v, depth, f);
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     return ("", f);
   }
   return (head + lines + indent_str(depth) + "}", g);
@@ -864,20 +864,20 @@ function print_value_arm_lines(arms: WrittenArm[], v: string, depth: i32, f: Fmt
   let out = "\n";
   let g = f;
   let i = 0;
-  while (i < arms.len()) {
+  while i < arms.len() {
     let ln = arms[i].line;
     let (lead, g1) = drain_leading(g, ln, depth + 1);
     out = out + lead + indent_str(depth + 1);
     g = g1;
     let j = i;
     let spans = false;
-    while (j < arms.len() && (j == i || arms[j].line == ln && !spans)) {
+    while j < arms.len() && (j == i || arms[j].line == ln && !spans) {
       let next = next_arm_line(arms, j);
       let (av, g2) = print_value_arm(arms[j], v, depth + 1, limited(g, next));
-      if (av.len() == 0) {
+      if av.len() == 0 {
         return ("", f);
       }
-      if (j > i) {
+      if j > i {
         out += ", ";
       }
       out += av;
@@ -896,13 +896,13 @@ function print_value_arm_lines(arms: WrittenArm[], v: string, depth: i32, f: Fmt
 function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string, Fmt) {
   let out = a.head;
   let g = f;
-  if (a.has_guard) {
+  if a.has_guard {
     let (gv, g1) = print_expr_c(a.guard, prec_lowest(), depth, g);
     out = out + " when " + gv;
     g = g1;
   }
   let (av, g2) = arm_expr_value(a.body, v, true, depth, g);
-  if (av.len() == 0) {
+  if av.len() == 0 {
     return ("", f);
   }
   return (out + " => " + av, g2);
@@ -912,23 +912,23 @@ function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string,
 // value prints bare when bare is set, and as a block otherwise. A body that
 // holds a comment stays a block, so that the comment stays in the arm.
 function arm_expr_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: Fmt): (string, Fmt) {
-  if (body.len() == 0) {
+  if body.len() == 0 {
     return ("", f);
   }
   let last = body[body.len() - 1];
-  if (parser.is_missing_tail(last)) {
+  if parser.is_missing_tail(last) {
     return print_value_block(body, astbuild.e_unknown("block tail"), false, depth, f);
   }
-  if (v.len() > 0) {
+  if v.len() > 0 {
     return local_arm_value(body, v, bare, depth, f);
   }
-  if (body.len() > 1 && parser.branch_stmts_diverge([body[body.len() - 2]])) {
+  if body.len() > 1 && parser.branch_stmts_diverge([body[body.len() - 2]]) {
     return print_value_block(body, tail_expr(last), false, depth, f);
   }
-  if (print_return_only([last], depth).len() == 0) {
+  if print_return_only([last], depth).len() == 0 {
     return ("", f);
   }
-  if (bare && body.len() == 1 && !is_value_let_else(tail_expr(last)) && !holds_comment(f, first_line(tail_expr(last)))) {
+  if bare && body.len() == 1 && !is_value_let_else(tail_expr(last)) && !holds_comment(f, first_line(tail_expr(last))) {
     return print_leading_c(tail_expr(last), false, depth, f);
   }
   return print_value_block(body, tail_expr(last), true, depth, f);
@@ -939,17 +939,17 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: 
 function local_arm_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: Fmt): (string, Fmt) {
   let last = body[body.len() - 1];
   if let Some(set) = assign_parts(last) {
-    if (print_expr(set.place, depth) == v) {
-      if (print_expr(set.value, depth).len() == 0) {
+    if print_expr(set.place, depth) == v {
+      if print_expr(set.value, depth).len() == 0 {
         return ("", f);
       }
-      if (bare && body.len() == 1 && !is_value_let_else(set.value) && !holds_comment(f, ast.stmt_line(last))) {
+      if bare && body.len() == 1 && !is_value_let_else(set.value) && !holds_comment(f, ast.stmt_line(last)) {
         return print_leading_c(set.value, false, depth, f);
       }
       return print_value_block(body, set.value, true, depth, f);
     }
   }
-  if (parser.branch_stmts_diverge(body)) {
+  if parser.branch_stmts_diverge(body) {
     return print_value_block(body.append(last), tail_expr(last), false, depth, f);
   }
   return ("", f);
@@ -961,13 +961,13 @@ function local_arm_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f:
 function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   let n = body.len() - 1;
   let last = 0;
-  if (show_tail) {
+  if show_tail {
     last = first_line(tail);
-  } else if (n > 0) {
+  } else if n > 0 {
     last = ast.stmt_line(body[n - 1]);
   }
   let first = last;
-  if (n > 0 && ast.stmt_line(body[0]) > 0) {
+  if n > 0 && ast.stmt_line(body[0]) > 0 {
     first = ast.stmt_line(body[0]);
   }
   let (open, close, spanned) = take_span(f, first);
@@ -977,20 +977,20 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: bool, de
 }
 
 function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, open: i32, last: i32, close: i32, depth: i32, g: Fmt): (string, Fmt) {
-  if (keep_list_lines(g, open, last) || show_tail && is_value_let_else(tail) || open > 0 && inner_comment_pending(g, open, close - 1)) {
+  if keep_list_lines(g, open, last) || show_tail && is_value_let_else(tail) || open > 0 && inner_comment_pending(g, open, close - 1) {
     return print_value_block_lines(body, n, tail, show_tail, close, depth, g);
   }
   let out = "{ ";
   let h = g;
   for i in 0..n {
     let (text, h1) = print_stmt_body(body[i], 0, h);
-    if (util.contains(text, "\n")) {
+    if util.contains(text, "\n") {
       return print_value_block_lines(body, n, tail, show_tail, close, depth, g);
     }
     out = out + text + " ";
     h = h1;
   }
-  if (show_tail) {
+  if show_tail {
     let (tv, h2) = print_leading_c(tail, true, depth, h);
     out = out + tv + " ";
     h = h2;
@@ -1002,7 +1002,7 @@ function print_value_block_in(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tai
 // come before the closing brace, which is on line close, or 0.
 function print_value_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: bool, close: i32, depth: i32, f: Fmt): (string, Fmt) {
   let (content, g) = print_block_lines(body, n, tail, show_tail, 0, depth + 1, f);
-  if (close > 0) {
+  if close > 0 {
     let (after, g1) = drain_leading(g, close, depth + 1);
     return ("{\n" + content + after + indent_str(depth) + "}", g1);
   }
@@ -1018,23 +1018,23 @@ function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: 
   for i in 0..n {
     stmts = stmts.append(body[i]);
   }
-  if (show_tail && le.stmts.len() > 0) {
+  if show_tail && le.stmts.len() > 0 {
     stmts = stmts.append(le.stmts[0]);
   }
   let after = 0;
-  if (show_tail) {
-    after = if (le.stmts.len() > 0) { next_line(le.rest, -1, 0) } else { first_line(tail) };
+  if show_tail {
+    after = if le.stmts.len() > 0 { next_line(le.rest, -1, 0) } else { first_line(tail) };
   }
   let out = "";
   let g = f;
   let before = prev;
   for i in 0..stmts.len() {
     let ln = ast.stmt_line(stmts[i]);
-    if (before > 0 && ln > 0 && ln != before && g.blank_before(ln)) {
+    if before > 0 && ln > 0 && ln != before && g.blank_before(ln) {
       out += "\n";
     }
     before = ln;
-    if (ln > 0) {
+    if ln > 0 {
       let (lead, g1) = drain_leading(g, ln, depth);
       out += lead;
       g = g1;
@@ -1043,10 +1043,10 @@ function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: 
     out += text;
     g = Fmt { ...g2, limit: f.limit };
   }
-  if (!show_tail) {
+  if !show_tail {
     return (out, g);
   }
-  if (le.stmts.len() > 0) {
+  if le.stmts.len() > 0 {
     let (rest, g3) = print_let_else_rest(le.rest, le.v, before, depth, g);
     return (out + rest, g3);
   }
@@ -1057,16 +1057,16 @@ function print_block_lines(body: ast.Stmt[], n: i32, tail: ast.Expr, show_tail: 
 // print_let_else_rest prints the rest of the block of a value let-else: its
 // statements, then the value it gives to the local v.
 function print_let_else_rest(rest: ast.Stmt[], v: string, prev: i32, depth: i32, f: Fmt): (string, Fmt) {
-  if (rest.len() == 0) {
+  if rest.len() == 0 {
     return ("", f);
   }
   let last = rest[rest.len() - 1];
   if let Some(set) = assign_parts(last) {
-    if (print_expr(set.place, depth) == v) {
+    if print_expr(set.place, depth) == v {
       return print_block_lines(rest, rest.len() - 1, set.value, true, prev, depth, f);
     }
   }
-  if (parser.is_missing_tail(last)) {
+  if parser.is_missing_tail(last) {
     return print_block_lines(rest, rest.len() - 1, last_tail_unknown(), false, prev, depth, f);
   }
   return print_block_lines(rest, rest.len(), last_tail_unknown(), false, prev, depth, f);
@@ -1092,18 +1092,18 @@ function value_let_else(e: ast.Expr): ValueLetElse {
   let ast.ExprLambda(lm) = c.callee else {
     return none;
   };
-  if (c.args.len() != 0 || lm.params.len() != 0 || lm.origin != ast.ORIGIN_IF_EXPR || lm.body.len() != 3) {
+  if c.args.len() != 0 || lm.params.len() != 0 || lm.origin != ast.ORIGIN_IF_EXPR || lm.body.len() != 3 {
     return none;
   }
   let v = value_local_name(lm.body[0], lm.body[2]);
-  if (v.len() == 0) {
+  if v.len() == 0 {
     return none;
   }
   if let ast.StmtMatch(m) = lm.body[1] {
-    if (m.origin != "let_else" || m.arms.len() < 2) {
+    if m.origin != "let_else" || m.arms.len() < 2 {
       return none;
     }
-    if (m.sugar.len() > 0) {
+    if m.sugar.len() > 0 {
       return ValueLetElse { stmts: [ast.StmtMatch(ast.StmtMatch { ...m, sugar: m.sugar.with(0, ast.MatchArm { ...m.sugar[0], body: [] }) })], rest: m.sugar[0].body, v: v };
     }
     return ValueLetElse { stmts: [ast.StmtMatch(ast.StmtMatch { ...m, arms: m.arms.with(0, ast.MatchArm { ...m.arms[0], body: [] }) })], rest: m.arms[0].body, v: v };
@@ -1112,13 +1112,13 @@ function value_let_else(e: ast.Expr): ValueLetElse {
     return none;
   };
   let sg = f.sugar;
-  if (sg.origin != "let_else" || sugar_written_arms(sg).len() < 2) {
+  if sg.origin != "let_else" || sugar_written_arms(sg).len() < 2 {
     return none;
   }
   let rest = sugar_written_arms(sg)[0].body;
-  if (sg.arms.len() > 0) {
+  if sg.arms.len() > 0 {
     sg = ast.MatchSugar { ...sg, arms: sg.arms.with(0, ast.MatchArm { ...sg.arms[0], body: [] }) };
-  } else if (sg.tup.len() > 0) {
+  } else if sg.tup.len() > 0 {
     sg = ast.MatchSugar { ...sg, tup: sg.tup.with(0, ast.TupArm { ...sg.tup[0], body: [] }) };
   } else {
     sg = ast.MatchSugar { ...sg, lits: sg.lits.with(0, ast.LitArm { ...sg.lits[0], body: [] }) };
@@ -1129,7 +1129,7 @@ function value_let_else(e: ast.Expr): ValueLetElse {
 function print_value_tail(tail: ast.Expr, after_stmt: bool, depth: i32, f: Fmt): (string, Fmt) {
   let ln = first_line(tail);
   let out = "";
-  if (after_stmt && ln > 0 && f.blank_before(ln)) {
+  if after_stmt && ln > 0 && f.blank_before(ln) {
     out = "\n";
   }
   let (lead, g) = drain_leading(f, ln, depth);
@@ -1147,37 +1147,37 @@ function print_unary_c(u: ast.ExprUnary, parent_prec: i32, depth: i32, f: Fmt): 
   // Both cast forms are written after their operand. The checked form
   // uses the same precedence and parentheses as a plain cast.
   let checked_cast = u.op == ast.CHECKED_CAST;
-  if (checked_cast || u.op == ast.CAST) {
+  if checked_cast || u.op == ast.CAST {
     let (co, cf) = print_expr_c(u.operand, prec_unary(), depth, f);
     let cast_op = " as ";
-    if (checked_cast) {
+    if checked_cast {
       cast_op = " as? ";
     }
     let cinner = co + cast_op + u.cast;
-    if (parent_prec >= prec_cast()) {
+    if parent_prec >= prec_cast() {
       return ("(" + cinner + ")", cf);
     }
     return (cinner, cf);
   }
-  if (u.op == "try_") {
+  if u.op == "try_" {
     let (to, tf) = print_expr_c(u.operand, prec_unary(), depth, f);
     return (to + "?", tf);
   }
   let (uo, uf) = print_expr_c(u.operand, prec_unary(), depth, f);
   let uinner = u.op + uo;
-  if (parent_prec >= prec_unary()) {
+  if parent_prec >= prec_unary() {
     return ("(" + uinner + ")", uf);
   }
   return (uinner, uf);
 }
 
 function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
-  match (e) {
+  match e {
     ast.ExprBytes(bs) => {
       let out = "[";
       let i = 0;
-      while (i < bs.value.len()) {
-        if (i > 0) {
+      while i < bs.value.len() {
+        if i > 0 {
           out += ", ";
         }
         out = out + util.i32_to_string(bs.value[i] as i32) + "u8";
@@ -1186,10 +1186,10 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       return (out + "]", f);
     },
     ast.ExprNumber(n) => {
-      if (n.raw.len() > 0) {
+      if n.raw.len() > 0 {
         return (n.raw, f);
       }
-      if (n.suffix.len() > 0) {
+      if n.suffix.len() > 0 {
         return (n.text + n.suffix, f);
       }
       return (n.text, f);
@@ -1201,13 +1201,13 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       return (quote_string(s.value), f);
     },
     ast.ExprBool(b) => {
-      if (b.value) {
+      if b.value {
         return ("true", f);
       }
       return ("false", f);
     },
     ast.ExprBinary(b) => {
-      if (b.op == "__named_arg") {
+      if b.op == "__named_arg" {
         let (nl, nf) = print_expr_c(b.left, prec_lowest(), depth, f);
         let (nr, nf2) = print_expr_c(b.right, prec_lowest(), depth, nf);
         return (nl + " = " + nr, nf2);
@@ -1216,10 +1216,10 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       let (bl, bl_fmt) = print_expr_c(b.left, operand_prec(b.op, b.left, p), depth, limited(f, first_line(b.right)));
       let bf = Fmt { ...bl_fmt, limit: f.limit };
       let gap = " ";
-      if (written_break(b, f.spans)) {
+      if written_break(b, f.spans) {
         let (tr, tf) = emit_trailing(bf, last_line(b.left, bf.spans));
         let lead = "";
-        if (tf.ci < tf.comments.len() && tf.comments[tf.ci].line > first_line(b.left)) {
+        if tf.ci < tf.comments.len() && tf.comments[tf.ci].line > first_line(b.left) {
           let (ld, lf) = drain_leading(tf, b.line, depth + 1);
           lead = ld;
           tf = lf;
@@ -1228,9 +1228,9 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         bf = tf;
       }
       let right = b.right;
-      if (b.op == "|>") {
+      if b.op == "|>" {
         if let ast.ExprCall(c) = right {
-          if (c.args.len() == 0 && c.type_args.len() == 0) {
+          if c.args.len() == 0 && c.type_args.len() == 0 {
             if let ast.ExprIdent(_) = c.callee {
               right = c.callee;
             } else if let ast.ExprFieldAccess(_) = c.callee {
@@ -1241,7 +1241,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       }
       let (br, bf2) = print_expr_c(right, operand_prec(b.op, right, p + 1), depth, bf);
       let inner = bl + gap + b.op + " " + br;
-      if (p < parent_prec) {
+      if p < parent_prec {
         return ("(" + inner + ")", bf2);
       }
       return (inner, bf2);
@@ -1251,24 +1251,24 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
     },
     ast.ExprCall(c) => {
       let dots = range_desugar_op(c);
-      if (dots.len() > 0) {
+      if dots.len() > 0 {
         let (rl, rf) = print_expr_c(c.args[0], prec_range() + 1, depth, f);
         let (rr, rf2) = print_expr_c(c.args[1], prec_range() + 1, depth, rf);
-        if (parent_prec > prec_range()) {
+        if parent_prec > prec_range() {
           return ("(" + rl + dots + rr + ")", rf2);
         }
         return (rl + dots + rr, rf2);
       }
       let (blk, bf) = print_block_expr(c, depth, f);
-      if (blk.len() > 0) {
+      if blk.len() > 0 {
         return (blk, bf);
       }
       let (vl, vf) = print_value_local_iife(c, depth, f);
-      if (vl.len() > 0) {
+      if vl.len() > 0 {
         return (vl, vf);
       }
       let (iife, ivf) = print_expr_iife(c, parent_prec, depth, f);
-      if (iife.len() > 0) {
+      if iife.len() > 0 {
         return (iife, ivf);
       }
       let (callee, cf) = print_expr_c(c.callee, prec_primary(), depth, f);
@@ -1283,7 +1283,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       let out = "(";
       let g = f;
       for i in 0..t.elements.len() {
-        if (i > 0) {
+        if i > 0 {
           out += ", ";
         }
         let (elem, eg) = print_expr_c(t.elements[i], prec_lowest(), depth, g);
@@ -1300,13 +1300,13 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
     ast.ExprSlice(sl) => {
       let (sa, g) = print_expr_c(sl.array, prec_primary(), depth, f);
       let lo = "";
-      if (!sl.open_start) {
+      if !sl.open_start {
         let (text, lf) = print_expr_c(sl.start, prec_lowest(), depth, g);
         lo = text;
         g = lf;
       }
       let hi = "";
-      if (!sl.open_end) {
+      if !sl.open_end {
         let (text, hf) = print_expr_c(sl.end, prec_lowest(), depth, g);
         hi = text;
         g = hf;
@@ -1316,18 +1316,18 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
     ast.ExprStructLit(sl) => {
       let vals: ast.Expr[] = [];
       let prefixes: string[] = [];
-      if (sl.has_base) {
+      if sl.has_base {
         vals = vals.append(sl.base);
         prefixes = prefixes.append("...");
       }
       let i = 0;
-      while (i < sl.field_names.len()) {
+      while i < sl.field_names.len() {
         vals = vals.append(sl.field_values[i]);
         prefixes = prefixes.append(sl.field_names[i] + ": ");
         i += 1;
       }
       let lns = list_lines(vals, sl.line, f);
-      if (vals.len() > 0 && keep_list_lines(f, sl.line, lns[lns.len() - 1])) {
+      if vals.len() > 0 && keep_list_lines(f, sl.line, lns[lns.len() - 1]) {
         let (lines, lf) = print_list_lines(vals, lns, prefixes, depth, f);
         return (sl.type_name + " {" + lines + indent_str(depth) + "}", lf);
       }
@@ -1341,12 +1341,12 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
     ast.ExprLambda(lm) => {
       let (pats, npre) = param_patterns_for(lm.params, lm.body);
       let out = print_params_with(lm.params, pats, false, depth);
-      if (lm.once) {
+      if lm.once {
         out = "once " + out;
       }
-      if (lm.ret_type.len() > 0) {
+      if lm.ret_type.len() > 0 {
         out += ": ";
-        if (lm.ret_own) {
+        if lm.ret_own {
           out += "own ";
         }
         out += arrow_return_type(lm.ret_type);
@@ -1354,7 +1354,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       out += " => ";
       let (text, g) = print_lambda_body(drop_prelude(lm.body, npre), lm.line, depth, f);
       out += text;
-      if (parent_prec > prec_assign()) {
+      if parent_prec > prec_assign() {
         return ("(" + out + ")", g);
       }
       return (out, g);
@@ -1362,8 +1362,8 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
     ast.ExprFString(fs) => {
       let out = "f\"";
       let i = 0;
-      while (i < fs.lits.len()) {
-        if (fs.is_expr[i]) {
+      while i < fs.lits.len() {
+        if fs.is_expr[i] {
           out = out + "{" + print_expr(fs.exprs[i], depth) + "}";
         } else {
           out += escape_fstring_lit(fs.lits[i]);
@@ -1376,7 +1376,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       let out = "Map {";
       let g = f;
       for i in 0..ml.keys.len() {
-        if (i > 0) {
+        if i > 0 {
           out += ",";
         }
         let (key, kf) = print_expr_c(ml.keys[i], prec_lowest(), depth, g);
@@ -1397,7 +1397,7 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
 
 function elem_line(e: ast.Expr, prev: i32): i32 {
   let ln = first_line(e);
-  if (ln == 0) {
+  if ln == 0 {
     return prev;
   }
   return ln;
@@ -1422,7 +1422,7 @@ function list_lines(elems: ast.Expr[], open_line: i32, f: Fmt): i32[] {
 function grouped_lines(elems: ast.Expr[], open_line: i32, spans: parser.BlockSpans): i32[] {
   let lines = elem_lines(elems, open_line);
   for i in 1..elems.len() {
-    if (follows_comma(elems[i], spans)) {
+    if follows_comma(elems[i], spans) {
       lines = lines.with(i, lines[i - 1]);
     }
   }
@@ -1440,7 +1440,7 @@ function print_list(elems: ast.Expr[], open_line: i32, prefix: string, depth: i3
     prefixes = prefixes.append(prefix);
   }
   let lns = list_lines(elems, open_line, f);
-  if (elems.len() > 0 && keep_list_lines(f, open_line, lns[lns.len() - 1])) {
+  if elems.len() > 0 && keep_list_lines(f, open_line, lns[lns.len() - 1]) {
     let (lines, lf) = print_list_lines(elems, lns, prefixes, depth, f);
     return (lines + indent_str(depth), lf);
   }
@@ -1451,10 +1451,10 @@ function print_list_flat(elems: ast.Expr[], prefixes: string[], depth: i32, f: F
   let out = "";
   let g = f;
   for i in 0..elems.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
-    let next = if (i + 1 < elems.len()) { first_line(elems[i + 1]) } else { 0 };
+    let next = if i + 1 < elems.len() { first_line(elems[i + 1]) } else { 0 };
     let (t, g2) = print_expr_c(elems[i], prec_lowest(), depth, limited(g, next));
     out = out + prefixes[i] + t;
     g = Fmt { ...g2, limit: f.limit };
@@ -1466,23 +1466,23 @@ function print_list_lines(elems: ast.Expr[], lns: i32[], prefixes: string[], dep
   let out = "\n";
   let g = f;
   let i = 0;
-  while (i < elems.len()) {
+  while i < elems.len() {
     let ln = lns[i];
     let (lead, g1) = drain_leading(g, ln, depth + 1);
     out = out + lead + indent_str(depth + 1);
     g = g1;
     let j = i;
-    while (j < elems.len() && (j == i || lns[j] == ln)) {
-      if (j > i) {
+    while j < elems.len() && (j == i || lns[j] == ln) {
+      if j > i {
         out += ", ";
       }
-      let next = if (j + 1 < elems.len()) { lns[j + 1] } else { 0 };
+      let next = if j + 1 < elems.len() { lns[j + 1] } else { 0 };
       let (t, g2) = print_expr_c(elems[j], prec_lowest(), depth + 1, limited(g, next));
       out = out + prefixes[j] + t;
       g = g2;
-      if (next != ln) {
+      if next != ln {
         // The line of the last element is known only where a block ends it.
-        let (trail, g3) = if (next > 0) { emit_after(g, ln) } else { emit_trailing(g, if (g.end > ln) { g.end } else { ln }) };
+        let (trail, g3) = if next > 0 { emit_after(g, ln) } else { emit_trailing(g, if g.end > ln { g.end } else { ln }) };
         out = out + "," + trail;
         g = g3;
       }
@@ -1519,11 +1519,11 @@ function no_spans(): parser.BlockSpans {
 }
 
 function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
-  if (first <= 0) {
+  if first <= 0 {
     return (0, 0, f);
   }
   for i in f.si..f.spans.firsts.len() {
-    if (f.spans.firsts[i] == first) {
+    if f.spans.firsts[i] == first {
       return (f.spans.opens[i], f.spans.closes[i], Fmt { ...f, si: i + 1 });
     }
   }
@@ -1531,7 +1531,7 @@ function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
 }
 
 function (f: Fmt) blank_at(line: i32): bool {
-  if (line < 0 || line >= f.blanks.len()) {
+  if line < 0 || line >= f.blanks.len() {
     return false;
   }
   return f.blanks[line];
@@ -1539,7 +1539,7 @@ function (f: Fmt) blank_at(line: i32): bool {
 
 function (f: Fmt) blank_before(line: i32): bool {
   let top = line;
-  if (f.ci < f.comments.len() && f.comments[f.ci].line < line) {
+  if f.ci < f.comments.len() && f.comments[f.ci].line < line {
     top = f.comments[f.ci].line;
   }
   return f.blank_at(top - 1);
@@ -1549,8 +1549,8 @@ function drain_leading(f: Fmt, line: i32, depth: i32): (string, Fmt) {
   let out = "";
   let g = f;
   let last = 0;
-  while (g.ci < g.comments.len() && g.comments[g.ci].line < line) {
-    if (last > 0 && g.blank_at(g.comments[g.ci].line - 1)) {
+  while g.ci < g.comments.len() && g.comments[g.ci].line < line {
+    if last > 0 && g.blank_at(g.comments[g.ci].line - 1) {
       out += "\n";
     }
     last = g.comments[g.ci].line;
@@ -1564,52 +1564,52 @@ function drain_decl_leading(f: Fmt, line: i32): (string, Fmt) {
   let chunks: string[] = [];
   let g = f;
   let last = 0;
-  while (g.ci < g.comments.len() && g.comments[g.ci].line < line) {
-    if (last > 0 && g.blank_at(g.comments[g.ci].line - 1)) {
+  while g.ci < g.comments.len() && g.comments[g.ci].line < line {
+    if last > 0 && g.blank_at(g.comments[g.ci].line - 1) {
       chunks = chunks.append("\n");
     }
     last = g.comments[g.ci].line;
     chunks = chunks.append("//" + g.comments[g.ci].text + "\n");
     g = Fmt { ...g, ci: g.ci + 1 };
   }
-  if (last > 0 && g.blank_at(last + 1)) {
+  if last > 0 && g.blank_at(last + 1) {
     chunks = chunks.append("\n");
   }
   return (util.str_join_chunks(chunks), g);
 }
 
 function limited(f: Fmt, line: i32): Fmt {
-  return if (line > 0 && (f.limit == 0 || line < f.limit)) { Fmt { ...f, limit: line } } else { f };
+  return if line > 0 && (f.limit == 0 || line < f.limit) { Fmt { ...f, limit: line } } else { f };
 }
 
 // The line where the code after statement i of a block starts. `after` is the
 // line of the code after the block.
 function next_line(stmts: ast.Stmt[], i: i32, after: i32): i32 {
-  return if (i + 1 < stmts.len()) { ast.stmt_line(stmts[i + 1]) } else { after };
+  return if i + 1 < stmts.len() { ast.stmt_line(stmts[i + 1]) } else { after };
 }
 
 // The comment at the end of the text that started on `line`. The comment on
 // the line that closes the block is not of a statement of the block.
 function emit_after(f: Fmt, line: i32): (string, Fmt) {
-  if (f.ci >= f.comments.len()) {
+  if f.ci >= f.comments.len() {
     return ("", f);
   }
   let at = f.comments[f.ci].line;
-  if (at > line && f.close > 0 && at >= f.close) {
+  if at > line && f.close > 0 && at >= f.close {
     return ("", f);
   }
   return emit_trailing(f, at);
 }
 
 function emit_trailing(f: Fmt, line: i32): (string, Fmt) {
-  if ((f.limit == 0 || line < f.limit) && f.ci < f.comments.len() && f.comments[f.ci].line == line && f.comments[f.ci].trailing) {
+  if (f.limit == 0 || line < f.limit) && f.ci < f.comments.len() && f.comments[f.ci].line == line && f.comments[f.ci].trailing {
     return ("  //" + f.comments[f.ci].text, Fmt { ...f, ci: f.ci + 1 });
   }
   return ("", f);
 }
 
 function written_break(b: ast.ExprBinary, spans: parser.BlockSpans): bool {
-  if (b.line == 0) {
+  if b.line == 0 {
     return false;
   }
   return b.line < spans.heads.len() && spans.heads[b.line] == b.col || first_line(b.right) > b.line;
@@ -1621,13 +1621,13 @@ function first_line(e: ast.Expr): i32 {
 
 // The part of e that the source writes first.
 function first_part(e: ast.Expr): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
       return first_part(b.left);
     },
     ast.ExprCall(c) => {
       let callee = first_part(c.callee);
-      return if (ast.expr_line(callee) == 0) { e } else { callee };
+      return if ast.expr_line(callee) == 0 { e } else { callee };
     },
     ast.ExprIndex(ix) => {
       return first_part(ix.array);
@@ -1639,7 +1639,7 @@ function first_part(e: ast.Expr): ast.Expr {
       return first_part(fa.obj);
     },
     ast.ExprUnary(u) => {
-      return if (is_postfix_unary(u.op)) { first_part(u.operand) } else { e };
+      return if is_postfix_unary(u.op) { first_part(u.operand) } else { e };
     },
     _ => {
       return e;
@@ -1653,7 +1653,7 @@ function is_postfix_unary(op: string): bool {
 
 function last_line(e: ast.Expr, spans: parser.BlockSpans): i32 {
   let ln = ast.expr_line(e);
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
       return max_line(max_line(ln, last_line(b.left, spans)), last_line(b.right, spans));
     },
@@ -1677,7 +1677,7 @@ function last_line(e: ast.Expr, spans: parser.BlockSpans): i32 {
     },
     ast.ExprStructLit(st) => {
       let vals: ast.Expr[] = [];
-      if (st.has_base) {
+      if st.has_base {
         vals = vals.append(st.base);
       }
       for v in st.field_values {
@@ -1698,11 +1698,11 @@ function last_line(e: ast.Expr, spans: parser.BlockSpans): i32 {
 }
 
 function list_closer(open: i32, es: ast.Expr[], spans: parser.BlockSpans): i32 {
-  if (open <= 0 || es.len() == 0) {
+  if open <= 0 || es.len() == 0 {
     return 0;
   }
   let lns = grouped_lines(es, open, spans);
-  if (lns[lns.len() - 1] > open) {
+  if lns[lns.len() - 1] > open {
     return 1;
   }
   return 0;
@@ -1717,7 +1717,7 @@ function last_line_of(es: ast.Expr[], spans: parser.BlockSpans): i32 {
 }
 
 function max_line(a: i32, b: i32): i32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -1730,10 +1730,10 @@ function keep_list_lines(f: Fmt, open: i32, last: i32): bool {
 function inner_comment_pending(f: Fmt, decl_line: i32, last: i32): bool {
   for i in f.ci..f.comments.len() {
     let ln = f.comments[i].line;
-    if (ln > last) {
+    if ln > last {
       return false;
     }
-    if (ln > decl_line) {
+    if ln > decl_line {
       return true;
     }
   }
@@ -1742,7 +1742,7 @@ function inner_comment_pending(f: Fmt, decl_line: i32, last: i32): bool {
 
 function field_lines_for(flines: parser.FieldLines[], name: string, decl_line: i32): i32[] {
   for i in 0..flines.len() {
-    if (flines[i].name == name && flines[i].decl_line == decl_line) {
+    if flines[i].name == name && flines[i].decl_line == decl_line {
       return flines[i].lines;
     }
   }
@@ -1754,8 +1754,8 @@ function drain_all(f: Fmt, depth: i32, wrote: bool): (string, Fmt) {
   let out = "";
   let g = f;
   let last = 0;
-  while (g.ci < g.comments.len()) {
-    if (g.blank_at(g.comments[g.ci].line - 1) && (last > 0 || wrote)) {
+  while g.ci < g.comments.len() {
+    if g.blank_at(g.comments[g.ci].line - 1) && (last > 0 || wrote) {
       out += "\n";
     }
     last = g.comments[g.ci].line;
@@ -1767,8 +1767,8 @@ function drain_all(f: Fmt, depth: i32, wrote: bool): (string, Fmt) {
 
 function nested_block_owns_trailing(st: ast.Stmt, line: i32, f: Fmt): bool {
   if let ast.StmtIf(block) = st {
-    if ((block.origin == "block" || block.origin == "unsafe") && block.then_body.len() > 0
-      && block.line == line && f.si < f.spans.opens.len()) {
+    if (block.origin == "block" || block.origin == "unsafe") && block.then_body.len() > 0
+      && block.line == line && f.si < f.spans.opens.len() {
       return f.spans.opens[f.si] == line && f.spans.closes[f.si] > line;
     }
   }
@@ -1776,16 +1776,16 @@ function nested_block_owns_trailing(st: ast.Stmt, line: i32, f: Fmt): bool {
 }
 
 function print_block(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
-  if (body.len() == 0) {
+  if body.len() == 0 {
     return print_empty_block(depth, f);
   }
   let (open_line, close_line, g) = take_span(f, ast.stmt_line(body[0]));
   let span = -1;
-  if (open_line > 0) {
+  if open_line > 0 {
     span = g.si - 1;
   }
   let out = "{";
-  if (open_line > 0 && !nested_block_owns_trailing(body[0], open_line, g)) {
+  if open_line > 0 && !nested_block_owns_trailing(body[0], open_line, g) {
     let (tc, gt) = emit_trailing(g, open_line);
     out += tc;
     g = gt;
@@ -1795,10 +1795,10 @@ function print_block(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
   for i in 0..body.len() {
     let ln = ast.stmt_line(body[i]);
     // The blank line above a line is above its first statement only.
-    if (i > 0 && ln > 0 && ln != ast.stmt_line(body[i - 1]) && g.blank_before(ln)) {
+    if i > 0 && ln > 0 && ln != ast.stmt_line(body[i - 1]) && g.blank_before(ln) {
       out += "\n";
     }
-    if (ln > 0) {
+    if ln > 0 {
       let (lead, g1) = drain_leading(g, ln, depth + 1);
       out += lead;
       g = g1;
@@ -1807,7 +1807,7 @@ function print_block(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
     out += body_text;
     g = Fmt { ...g2, limit: f.limit };
   }
-  if (close_line > 0) {
+  if close_line > 0 {
     let (tail, gc) = drain_leading(g, close_line, depth + 1);
     out += tail;
     g = gc;
@@ -1820,8 +1820,8 @@ function print_block(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
 // statement, when no token is between the braces of that span.
 function print_empty_block(depth: i32, f: Fmt): (string, Fmt) {
   for i in f.si..f.spans.opens.len() {
-    if (f.spans.opens[i] >= f.at) {
-      if (f.spans.firsts[i] != f.spans.closes[i]) {
+    if f.spans.opens[i] >= f.at {
+      if f.spans.firsts[i] != f.spans.closes[i] {
         return ("{}", Fmt { ...f, own: -1 });
       }
       return print_span_block(i, depth, Fmt { ...f, si: i + 1 });
@@ -1835,7 +1835,7 @@ function print_span_block(i: i32, depth: i32, f: Fmt): (string, Fmt) {
   let open = f.spans.opens[i];
   let close = f.spans.closes[i];
   let g = Fmt { ...f, own: i };
-  if (close <= open || g.ci >= g.comments.len() || g.comments[g.ci].line >= close) {
+  if close <= open || g.ci >= g.comments.len() || g.comments[g.ci].line >= close {
     return ("{}", g);
   }
   let (tc, g1) = emit_trailing(g, open);
@@ -1845,16 +1845,16 @@ function print_span_block(i: i32, depth: i32, f: Fmt): (string, Fmt) {
 
 // The span of an empty `else` block after the block f.own, or -1.
 function else_span(f: Fmt): Option[i32] {
-  if (f.own < 0) {
+  if f.own < 0 {
     return None;
   }
   let end = f.spans.closes[f.own];
   let from = f.own + 1;
   for i in from..f.spans.opens.len() {
-    if (f.spans.else_of[i] == f.own) {
+    if f.spans.else_of[i] == f.own {
       return Some(i);
     }
-    if (f.spans.opens[i] > end) {
+    if f.spans.opens[i] > end {
       return None;
     }
   }
@@ -1862,7 +1862,7 @@ function else_span(f: Fmt): Option[i32] {
 }
 
 function anchored(f: Fmt, line: i32): Fmt {
-  if (line > 0) {
+  if line > 0 {
     return Fmt { ...f, at: line };
   }
   return f;
@@ -1873,17 +1873,17 @@ function print_pattern(pat: ast.Pattern): string {
 }
 
 function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
-  match (pat) {
+  match pat {
     ast.PatLiteral(literal) => {
       let out = print_lit(literal.lit);
-      if (literal.has_range) {
+      if literal.has_range {
         let dots = "..";
-        if (literal.range_inclusive) {
+        if literal.range_inclusive {
           dots = "..=";
         }
         out = out + dots + print_lit(literal.range_hi);
       }
-      if (literal.at_binding.len() > 0) {
+      if literal.at_binding.len() > 0 {
         out = literal.at_binding + " @ " + out;
       }
       return out;
@@ -1893,19 +1893,19 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
     },
     ast.PatVariant(pv) => {
       let head = pv.type_name;
-      if (pv.at_binding.len() > 0) {
+      if pv.at_binding.len() > 0 {
         head = pv.at_binding + " @ " + pv.type_name;
       }
-      if (ast.is_record_pattern(pv)) {
+      if ast.is_record_pattern(pv) {
         return head + " " + print_record_fields(pv);
       }
-      if (pv.nested.len() > 0) {
+      if pv.nested.len() > 0 {
         let np = head + "(";
         for ni in 0..pv.nested.len() {
-          if (ni > 0) {
+          if ni > 0 {
             np += ", ";
           }
-          if (parser.pattern_needs_probe(pv.nested[ni])) {
+          if parser.pattern_needs_probe(pv.nested[ni]) {
             np += print_pattern_ctx(pv.nested[ni], true);
           } else {
             np += payload_slot(pv, ast.payload_binder(pv, ni));
@@ -1913,12 +1913,12 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
         }
         return np + ")";
       }
-      if (pv.tup_kinds.len() > 0) {
+      if pv.tup_kinds.len() > 0 {
         let tuple = print_tuple_elems(pv.tup_kinds, pv.tup_binds, pv.tup_lits, pv.tup_pats);
-        return if (pv.type_name.len() == 0) { tuple } else { head + "(" + tuple + ")" };
+        return if pv.type_name.len() == 0 { tuple } else { head + "(" + tuple + ")" };
       }
-      if (pv.binding.len() == 0) {
-        if (always_parens && !pv.type_name.contains(".")) {
+      if pv.binding.len() == 0 {
+        if always_parens && !pv.type_name.contains(".") {
           return head + "()";
         }
         return head;
@@ -1933,14 +1933,14 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
 }
 
 function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
-  match (lo) {
+  match lo {
     ast.ExprBinary(lb) => {
-      if (lb.op != ">=") {
+      if lb.op != ">=" {
         return "";
       }
-      match (lb.left) {
+      match lb.left {
         ast.ExprIdent(li) => {
-          if (li.name != binder) {
+          if li.name != binder {
             return "";
           }
         },
@@ -1948,14 +1948,14 @@ function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
           return "";
         }
       }
-      match (hi) {
+      match hi {
         ast.ExprBinary(hb) => {
-          if (hb.op != "<" && hb.op != "<=") {
+          if hb.op != "<" && hb.op != "<=" {
             return "";
           }
-          match (hb.left) {
+          match hb.left {
             ast.ExprIdent(hri) => {
-              if (hri.name != binder) {
+              if hri.name != binder {
                 return "";
               }
             },
@@ -1964,7 +1964,7 @@ function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
             }
           }
           let sep = "..";
-          if (hb.op == "<=") {
+          if hb.op == "<=" {
             sep = "..=";
           }
           return print_lit(lb.right) + sep + print_lit(hb.right);
@@ -1981,17 +1981,17 @@ function range_pair(lo: ast.Expr, hi: ast.Expr, binder: string): string {
 }
 
 function range_slot_for(cond: ast.Expr, binder: string): string {
-  match (cond) {
+  match cond {
     ast.ExprBinary(b) => {
-      if (b.op != "&&") {
+      if b.op != "&&" {
         return "";
       }
       let here = range_pair(b.left, b.right, binder);
-      if (here.len() > 0) {
+      if here.len() > 0 {
         return here;
       }
       let l = range_slot_for(b.left, binder);
-      if (l.len() > 0) {
+      if l.len() > 0 {
         return l;
       }
       return range_slot_for(b.right, binder);
@@ -2003,34 +2003,34 @@ function range_slot_for(cond: ast.Expr, binder: string): string {
 }
 
 function payload_slot(pv: ast.PatVariant, binder: string): string {
-  if (!pv.has_lit_cond) {
+  if !pv.has_lit_cond {
     return binder;
   }
   let rng = range_slot_for(pv.lit_cond, binder);
-  if (rng.len() > 0) {
+  if rng.len() > 0 {
     return rng;
   }
   let lit = lit_cond_for(pv.lit_cond, binder);
-  if (expr_is_missing(lit)) {
+  if expr_is_missing(lit) {
     return binder;
   }
   return print_lit(lit);
 }
 
 function lit_cond_for(cond: ast.Expr, binder: string): ast.Expr {
-  match (cond) {
+  match cond {
     ast.ExprBinary(b) => {
-      if (b.op == "&&") {
+      if b.op == "&&" {
         let left = lit_cond_for(b.left, binder);
-        if (!expr_is_missing(left)) {
+        if !expr_is_missing(left) {
           return left;
         }
         return lit_cond_for(b.right, binder);
       }
-      if (b.op == "==") {
-        match (b.left) {
+      if b.op == "==" {
+        match b.left {
           ast.ExprIdent(id) => {
-            if (id.name == binder) {
+            if id.name == binder {
               return b.right;
             }
           },
@@ -2044,16 +2044,16 @@ function lit_cond_for(cond: ast.Expr, binder: string): ast.Expr {
 }
 
 function print_tuple_elem(kind: i32, bind: string, lit: ast.Expr, pat: ast.Pattern): string {
-  if (kind == 1) {
+  if kind == 1 {
     return "_";
   }
-  if (kind == 2) {
+  if kind == 2 {
     return print_lit(lit);
   }
-  if (kind == 3) {
+  if kind == 3 {
     return print_pattern_ctx(pat, true);
   }
-  if (kind == 4) {
+  if kind == 4 {
     let (nk, nb, nl, np) = parser.pv_tup(pat);
     return print_tuple_elems(nk, nb, nl, np);
   }
@@ -2063,7 +2063,7 @@ function print_tuple_elem(kind: i32, bind: string, lit: ast.Expr, pat: ast.Patte
 function print_tuple_elems(kinds: i32[], binds: string[], lits: ast.Expr[], pats: ast.Pattern[]): string {
   let out = "(";
   for i in 0..kinds.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     out += print_tuple_elem(kinds[i], binds[i], lits[i], pats[i]);
@@ -2072,14 +2072,14 @@ function print_tuple_elems(kinds: i32[], binds: string[], lits: ast.Expr[], pats
 }
 
 function print_tup_arm(a: ast.TupArm): string {
-  if (a.is_wild) {
-    if (a.at_binding.len() > 0) {
+  if a.is_wild {
+    if a.at_binding.len() > 0 {
       return a.at_binding + " @ _";
     }
     return "_";
   }
   let pat = print_tuple_elems(a.elem_kinds, a.binds, a.lits, a.elem_pats);
-  if (a.at_binding.len() > 0) {
+  if a.at_binding.len() > 0 {
     return a.at_binding + " @ " + pat;
   }
   return pat;
@@ -2088,16 +2088,16 @@ function print_tup_arm(a: ast.TupArm): string {
 function print_record_fields(pv: ast.PatVariant): string {
   let out = "{ ";
   for i in 0..pv.field_names.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     let field = pv.field_names[i];
     let slot = payload_slot(pv, ast.payload_binder(pv, i));
-    if (i < pv.nested.len() && parser.pattern_needs_probe(pv.nested[i])) {
+    if i < pv.nested.len() && parser.pattern_needs_probe(pv.nested[i]) {
       slot = print_pattern_ctx(pv.nested[i], true);
     }
     out += field;
-    if (slot != field) {
+    if slot != field {
       out = out + ": " + slot;
     }
   }
@@ -2105,10 +2105,10 @@ function print_record_fields(pv: ast.PatVariant): string {
 }
 
 function rest_suffix(rest_written: bool, n: i32): string {
-  if (!rest_written) {
+  if !rest_written {
     return "";
   }
-  if (n > 0) {
+  if n > 0 {
     return ", ..";
   }
   return "..";
@@ -2119,11 +2119,11 @@ struct WrittenArm { head: string, body: ast.Stmt[], guard: ast.Expr, has_guard: 
 function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
   let out: WrittenArm[] = [];
   let i = 0;
-  if (sg.arms.len() > 0) {
-    while (i < sg.arms.len()) {
+  if sg.arms.len() > 0 {
+    while i < sg.arms.len() {
       let a = sg.arms[i];
       let ahead = print_pattern(a.pattern);
-      while (i + 1 < sg.arms.len() && sg.arms[i + 1].alt_cont) {
+      while i + 1 < sg.arms.len() && sg.arms[i + 1].alt_cont {
         i += 1;
         ahead = ahead + " | " + print_pattern(sg.arms[i].pattern);
       }
@@ -2133,19 +2133,19 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
     return out;
   }
   let n = sg.tup.len() + sg.lits.len();
-  while (i < n) {
+  while i < n {
     let head = "";
     let body: ast.Stmt[] = [];
     let guard = astbuild.e_bool(true);
     let has_guard = false;
     let line = 0;
-    if (sg.tup.len() > 0) {
+    if sg.tup.len() > 0 {
       head = print_tup_arm(sg.tup[i]);
       body = sg.tup[i].body;
       line = sg.tup[i].line;
       guard = sg.tup[i].guard;
       has_guard = sg.tup[i].has_guard;
-      while (i + 1 < n && sg.tup[i + 1].alt_cont) {
+      while i + 1 < n && sg.tup[i + 1].alt_cont {
         i += 1;
         head = head + " | " + print_tup_arm(sg.tup[i]);
       }
@@ -2155,7 +2155,7 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
       line = sg.lits[i].line;
       guard = sg.lits[i].guard;
       has_guard = sg.lits[i].has_guard;
-      while (i + 1 < n && sg.lits[i + 1].alt_cont) {
+      while i + 1 < n && sg.lits[i + 1].alt_cont {
         i += 1;
         head = head + " | " + print_lit_pat(sg.lits[i]);
       }
@@ -2169,7 +2169,7 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
 // The line of the brace that closes the arms of the match at line and col, or 0.
 function arms_close(f: Fmt, line: i32, col: i32): i32 {
   for m in f.spans.matches {
-    if (m.line == line && m.col == col) {
+    if m.line == line && m.col == col {
       return m.close;
     }
   }
@@ -2178,7 +2178,7 @@ function arms_close(f: Fmt, line: i32, col: i32): i32 {
 
 // The comments before the arm of a match statement that starts on `line`.
 function arm_leading(f: Fmt, line: i32, depth: i32): (string, Fmt) {
-  if (line <= 0) {
+  if line <= 0 {
     return ("", f);
   }
   return drain_leading(f, line, depth);
@@ -2189,7 +2189,7 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
   let arms = sugar_written_arms(sg);
   let (scrut, g) = print_header_expr(sg.scrut, depth, f);
   let out = "match " + scrut + " {";
-  if (sg.line > 0 && arms.len() > 0 && (arms[0].line > sg.line || arms_close(g, sg.line, sg.col) == sg.line)) {
+  if sg.line > 0 && arms.len() > 0 && (arms[0].line > sg.line || arms_close(g, sg.line, sg.col) == sg.line) {
     let (tr, gh) = emit_trailing(g, sg.line);
     out += tr;
     g = gh;
@@ -2199,7 +2199,7 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
     let (lead, gl) = arm_leading(g, arms[i].line, depth + 1);
     g = gl;
     out = out + lead + indent_str(depth + 1) + arms[i].head;
-    if (arms[i].has_guard) {
+    if arms[i].has_guard {
       let (guard, gg) = print_expr_c(arms[i].guard, prec_lowest(), depth, g);
       out = out + " when " + guard;
       g = gg;
@@ -2207,10 +2207,10 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
     let (arm_body, g1) = print_block(arms[i].body, depth + 1, limited(g, next_arm_line(arms, i)));
     g = Fmt { ...g1, limit: f.limit };
     out = out + " => " + arm_body;
-    if (i + 1 < arms.len()) {
+    if i + 1 < arms.len() {
       out += ",";
     }
-    if (g.own >= 0) {
+    if g.own >= 0 {
       let (tr, gt) = emit_trailing(g, g.spans.closes[g.own]);
       out += tr;
       g = gt;
@@ -2222,7 +2222,7 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
 
 function print_sugared_let_else(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
   let arms = sugar_written_arms(sg);
-  if (arms.len() < 2) {
+  if arms.len() < 2 {
     return print_sugared_match(sg, depth, f);
   }
   let (scrut, sf) = print_expr_c(sg.scrut, prec_lowest(), depth, f);
@@ -2230,8 +2230,8 @@ function print_sugared_let_else(sg: ast.MatchSugar, depth: i32, f: Fmt): (string
   let g = Fmt { ...ef, limit: f.limit };
   let head = "";
   let hi = 0;
-  while (hi + 1 < arms.len()) {
-    if (hi > 0) {
+  while hi + 1 < arms.len() {
+    if hi > 0 {
       head += " | ";
     }
     head += arms[hi].head;
@@ -2242,10 +2242,10 @@ function print_sugared_let_else(sg: ast.MatchSugar, depth: i32, f: Fmt): (string
   for i in 0..rest.len() {
     let ln = ast.stmt_line(rest[i]);
     out += "\n";
-    if (ln > 0 && ln != (if (i == 0) { sg.line } else { ast.stmt_line(rest[i - 1]) }) && g.blank_before(ln)) {
+    if ln > 0 && ln != (if i == 0 { sg.line } else { ast.stmt_line(rest[i - 1]) }) && g.blank_before(ln) {
       out += "\n";
     }
-    if (ln > 0) {
+    if ln > 0 {
       let (lead, gl) = drain_leading(g, ln, depth);
       out += lead;
       g = gl;
@@ -2259,15 +2259,15 @@ function print_sugared_let_else(sg: ast.MatchSugar, depth: i32, f: Fmt): (string
 
 function print_sugared_if_let(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
   let arms = sugar_written_arms(sg);
-  if (arms.len() < 2) {
+  if arms.len() < 2 {
     return print_sugared_match(sg, depth, f);
   }
   let (scrut, sf) = print_header_expr(sg.scrut, depth, f);
   let (then_block, g) = print_block(arms[0].body, depth, limited(sf, next_line(arms[arms.len() - 1].body, -1, 0)));
   let out = "if let ";
   let i = 0;
-  while (i + 1 < arms.len()) {
-    if (i > 0) {
+  while i + 1 < arms.len() {
+    if i > 0 {
       out += " | ";
     }
     out += arms[i].head;
@@ -2279,18 +2279,18 @@ function print_sugared_if_let(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, 
 }
 
 function print_lit_pat(a: ast.LitArm): string {
-  if (a.is_wild) {
-    if (a.at_binding.len() > 0) {
+  if a.is_wild {
+    if a.at_binding.len() > 0 {
       return a.at_binding;
     }
     return "_";
   }
-  if (a.at_binding.len() > 0) {
+  if a.at_binding.len() > 0 {
     return a.at_binding + " @ " + print_lit_pat(ast.LitArm { ...a, at_binding: "" });
   }
-  if (a.has_range) {
+  if a.has_range {
     let dots = "..";
-    if (a.range_inclusive) {
+    if a.range_inclusive {
       dots = "..=";
     }
     return print_lit(a.lit) + dots + print_lit(a.range_hi);
@@ -2303,39 +2303,39 @@ function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
   let (scrut, g) = print_header_expr(m.scrutinee, depth, f);
   let out = "match " + scrut + " {";
   let arms = m.arms;
-  if (m.sugar.len() > 0) {
+  if m.sugar.len() > 0 {
     arms = m.sugar;
   }
-  if (m.line > 0 && arms.len() > 0 && (arms[0].line > m.line || arms_close(g, m.line, m.col) == m.line)) {
+  if m.line > 0 && arms.len() > 0 && (arms[0].line > m.line || arms_close(g, m.line, m.col) == m.line) {
     let (tr, gh) = emit_trailing(g, m.line);
     out += tr;
     g = gh;
   }
   out += "\n";
   let i = 0;
-  while (i < arms.len()) {
+  while i < arms.len() {
     let head = print_pattern(arms[i].pattern);
     let guarded = arms[i];
-    while (i + 1 < arms.len() && arms[i + 1].alt_cont) {
+    while i + 1 < arms.len() && arms[i + 1].alt_cont {
       i += 1;
       head = head + " | " + print_pattern(arms[i].pattern);
     }
     let (lead, gl) = arm_leading(g, guarded.line, depth + 1);
     g = gl;
     out = out + lead + indent_str(depth + 1) + head;
-    if (guarded.has_guard) {
+    if guarded.has_guard {
       let (guard, gg) = print_expr_c(guarded.guard, prec_lowest(), depth, g);
       out = out + " when " + guard;
       g = gg;
     }
-    let next = if (i + 1 < arms.len()) { arms[i + 1].line } else { 0 };
+    let next = if i + 1 < arms.len() { arms[i + 1].line } else { 0 };
     let (arm_body, g1) = print_block(guarded.body, depth + 1, limited(anchored(g, guarded.line), next));
     g = Fmt { ...g1, limit: f.limit };
     out = out + " => " + arm_body;
-    if (i + 1 < arms.len()) {
+    if i + 1 < arms.len() {
       out += ",";
     }
-    if (g.own >= 0) {
+    if g.own >= 0 {
       let (tr, gt) = emit_trailing(g, g.spans.closes[g.own]);
       out += tr;
       g = gt;
@@ -2348,15 +2348,15 @@ function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
 
 function print_if_let(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
   let arms = m.arms;
-  if (m.sugar.len() > 0) {
+  if m.sugar.len() > 0 {
     arms = m.sugar;
   }
   let (scrut, sf) = print_header_expr(m.scrutinee, depth, f);
   let (then_block, g) = print_block(arms[0].body, depth, limited(sf, next_line(arms[arms.len() - 1].body, -1, 0)));
   let out = "if let ";
   let i = 0;
-  while (i + 1 < arms.len()) {
-    if (i > 0) {
+  while i + 1 < arms.len() {
+    if i > 0 {
       out += " | ";
     }
     out += print_pattern(arms[i].pattern);
@@ -2369,7 +2369,7 @@ function print_if_let(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
 
 function print_let_else(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
   let arms = m.arms;
-  if (m.sugar.len() > 0) {
+  if m.sugar.len() > 0 {
     arms = m.sugar;
   }
   let (scrut, sf) = print_expr_c(m.scrutinee, prec_lowest(), depth, f);
@@ -2377,8 +2377,8 @@ function print_let_else(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
   let g = Fmt { ...ef, limit: f.limit };
   let head = "";
   let hi = 0;
-  while (hi + 1 < arms.len()) {
-    if (hi > 0) {
+  while hi + 1 < arms.len() {
+    if hi > 0 {
       head += " | ";
     }
     head += print_pattern(arms[hi].pattern);
@@ -2389,10 +2389,10 @@ function print_let_else(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
   for i in 0..rest.len() {
     let ln = ast.stmt_line(rest[i]);
     out += "\n";
-    if (ln > 0 && ln != (if (i == 0) { m.line } else { ast.stmt_line(rest[i - 1]) }) && g.blank_before(ln)) {
+    if ln > 0 && ln != (if i == 0 { m.line } else { ast.stmt_line(rest[i - 1]) }) && g.blank_before(ln) {
       out += "\n";
     }
-    if (ln > 0) {
+    if ln > 0 {
       let (lead, gl) = drain_leading(g, ln, depth);
       out += lead;
       g = gl;
@@ -2408,16 +2408,16 @@ struct UseSugar { name: string, type_name: string, call: ast.Expr, body: ast.Stm
 
 function as_use(e: ast.Expr): Option[UseSugar] {
   if let ast.ExprCall(c) = e {
-    if (c.args.len() == 0) {
+    if c.args.len() == 0 {
       return None;
     }
     if let ast.ExprLambda(lm) = c.args[c.args.len() - 1] {
-      if (lm.origin != ast.ORIGIN_USE || lm.params.len() != 1) {
+      if lm.origin != ast.ORIGIN_USE || lm.params.len() != 1 {
         return None;
       }
       let written: ast.Expr[] = [];
       let i = 0;
-      while (i + 1 < c.args.len()) {
+      while i + 1 < c.args.len() {
         written = written.append(c.args[i]);
         i += 1;
       }
@@ -2430,12 +2430,12 @@ function as_use(e: ast.Expr): Option[UseSugar] {
 
 function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
   let out = "use " + parser.written_name(us.name);
-  if (us.type_name.len() > 0) {
+  if us.type_name.len() > 0 {
     out = out + ": " + us.type_name;
   }
   let (call, g) = print_expr_c(us.call, prec_lowest(), depth, f);
   out = out + " <- " + call + ";";
-  if (line > 0) {
+  if line > 0 {
     let (tr, g0) = emit_trailing(g, line);
     out += tr;
     g = g0;
@@ -2443,10 +2443,10 @@ function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
   for i in 0..us.body.len() {
     let ln = ast.stmt_line(us.body[i]);
     out += "\n";
-    if (ln > 0 && ln != (if (i == 0) { line } else { ast.stmt_line(us.body[i - 1]) }) && g.blank_before(ln)) {
+    if ln > 0 && ln != (if i == 0 { line } else { ast.stmt_line(us.body[i - 1]) }) && g.blank_before(ln) {
       out += "\n";
     }
-    if (ln > 0) {
+    if ln > 0 {
       let (lead, gl) = drain_leading(g, ln, depth);
       out += lead;
       g = gl;
@@ -2459,7 +2459,7 @@ function print_use(us: UseSugar, line: i32, depth: i32, f: Fmt): (string, Fmt) {
 }
 
 function expr_is_missing(e: ast.Expr): bool {
-  match (e) {
+  match e {
     ast.ExprUnknown(u) => {
       return u.fault.mark.len() == 0 && u.fault.code.len() == 0 || u.fault.mark == parser.BARE_RETURN || u.fault.mark == parser.PUNCT_FAULT;
     },
@@ -2470,9 +2470,9 @@ function expr_is_missing(e: ast.Expr): bool {
 }
 
 function stmt_is_single_line(st: ast.Stmt): bool {
-  match (st) {
+  match st {
     ast.StmtReturn(r) => {
-      return match (as_use(r.value)) { Some(_) => false, None => true };
+      return match as_use(r.value) { Some(_) => false, None => true };
     },
     ast.StmtVar(_) => {
       return true;
@@ -2506,10 +2506,10 @@ function print_assert(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   let (cs, cf) = print_expr_c(cond, prec_lowest(), depth, f);
   let out = "assert(" + cs;
   let g = cf;
-  if (ifs.then_body.len() > 0) {
+  if ifs.then_body.len() > 0 {
     if let ast.StmtExpr(se) = ifs.then_body[0] {
       if let ast.ExprCall(c) = se.value {
-        if (c.args.len() > 0) {
+        if c.args.len() > 0 {
           if let ast.ExprBinary(b) = c.args[0] {
             let (ms, mf) = print_expr_c(b.right, prec_lowest(), depth, g);
             out = out + ", " + ms;
@@ -2523,10 +2523,10 @@ function print_assert(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
 }
 
 function print_todo(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
-  if (body.len() > 0) {
+  if body.len() > 0 {
     if let ast.StmtExpr(se) = body[0] {
       if let ast.ExprCall(c) = se.value {
-        if (c.args.len() > 0) {
+        if c.args.len() > 0 {
           if let ast.ExprBinary(b) = c.args[0] {
             let (ms, mf) = print_expr_c(b.right, prec_lowest(), depth, f);
             return ("todo(" + ms + ");", mf);
@@ -2539,15 +2539,15 @@ function print_todo(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
 }
 
 function print_chain_assign(stmts: ast.Stmt[], depth: i32, f: Fmt): Option[(string, Fmt)] {
-  if (stmts.len() == 0) {
+  if stmts.len() == 0 {
     return None;
   }
-  let first: AssignParts = match (assign_parts(stmts[0])) { Some(parts) => parts, None => { return None; } };
+  let first: AssignParts = match assign_parts(stmts[0]) { Some(parts) => parts, None => { return None; } };
   let out = "";
   let g = f;
   let i = stmts.len() - 1;
-  while (i > 0) {
-    match (assign_parts(stmts[i])) {
+  while i > 0 {
+    match assign_parts(stmts[i]) {
       Some(parts) => {
         let (place, pf) = print_expr_c(parts.place, prec_lowest(), depth, g);
         out = out + place + " = ";
@@ -2573,7 +2573,7 @@ function ident_assign(a: ast.StmtAssign): AssignParts {
 function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {
   let (pv, pf) = print_expr_c(set.place, prec_lowest(), depth, f);
   if let ast.ExprBinary(b) = set.value {
-    if (set.op.len() > 0 && b.op == set.op) {
+    if set.op.len() > 0 && b.op == set.op {
       let (rv, rf) = print_expr_c(b.right, prec_lowest(), depth, pf);
       return (f"{pv} {set.op}= {rv};", rf);
     }
@@ -2583,14 +2583,14 @@ function print_assign(set: AssignParts, depth: i32, f: Fmt): (string, Fmt) {
 }
 
 function assign_parts(st: ast.Stmt): Option[AssignParts] {
-  match (st) {
+  match st {
     ast.StmtAssign(a) => {
       return Some(ident_assign(a));
     },
     ast.StmtExpr(x) => {
       if let ast.ExprCall(c) = x.value {
         if let ast.ExprIdent(callee) = c.callee {
-          if (c.args.len() == 2 && (callee.name == "__set_index" || callee.name == "__set_field")) {
+          if c.args.len() == 2 && (callee.name == "__set_index" || callee.name == "__set_field") {
             return Some(AssignParts { place: c.args[0], value: c.args[1], op: x.op });
           }
         }
@@ -2604,7 +2604,7 @@ function assign_parts(st: ast.Stmt): Option[AssignParts] {
 }
 
 function is_block_stmt(st: ast.Stmt): bool {
-  match (st) {
+  match st {
     ast.StmtIf(ifs) => {
       return ifs.origin == "block";
     },
@@ -2616,7 +2616,7 @@ function is_block_stmt(st: ast.Stmt): bool {
 
 function block_stmts(st: ast.Stmt): ast.Stmt[] {
   let none: ast.Stmt[] = [];
-  match (st) {
+  match st {
     ast.StmtIf(ifs) => {
       return ifs.then_body;
     },
@@ -2639,14 +2639,14 @@ function print_if_chain(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
 }
 
 function print_else(els: ast.Stmt[], chained: bool, depth: i32, f: Fmt): (string, Fmt) {
-  if (els.len() == 0) {
+  if els.len() == 0 {
     let Some(at) = else_span(f) else {
       return ("", f);
     };
     let (empty_text, ge) = print_span_block(at, depth, Fmt { ...f, si: at + 1 });
     return (" else " + empty_text, ge);
   }
-  if (chained && els.len() == 1) {
+  if chained && els.len() == 1 {
     let (nested_text, g) = print_stmt_body(els[0], depth, anchored(f, ast.stmt_line(els[0])));
     return (" else " + nested_text, g);
   }
@@ -2655,14 +2655,14 @@ function print_else(els: ast.Stmt[], chained: bool, depth: i32, f: Fmt): (string
 }
 
 function loop_label(label: string): string {
-  if (label.len() == 0) {
+  if label.len() == 0 {
     return "";
   }
   return label + ": ";
 }
 
 function for_binder(fo: ast.StmtFor): string {
-  if (fo.destr.binds.len() == 0) {
+  if fo.destr.binds.len() == 0 {
     return fo.var_name;
   }
   return "(" + tuple_pattern_text(fo.destr) + ")";
@@ -2678,16 +2678,16 @@ function drop_first_stmt(stmts: ast.Stmt[]): ast.Stmt[] {
 
 function print_for_iter(e: ast.Expr, depth: i32, f: Fmt): (string, Fmt) {
   if let ast.ExprCall(c) = e {
-    if (c.args.len() == 2) {
+    if c.args.len() == 2 {
       let range = ast.range_call_name(e);
-      if (range == ast.RANGE_CALLEE || range == ast.RANGE_INCL_CALLEE) {
+      if range == ast.RANGE_CALLEE || range == ast.RANGE_INCL_CALLEE {
         let (lo, lf) = print_header_expr(c.args[0], depth, f);
         let (hi, hf) = print_header_expr(c.args[1], depth, lf);
-        return (lo + (if (range == ast.RANGE_CALLEE) { ".." } else { "..=" }) + hi, hf);
+        return (lo + (if range == ast.RANGE_CALLEE { ".." } else { "..=" }) + hi, hf);
       }
       // A range value keeps its parentheses: without them the header is
       // the counted loop, a different program.
-      if (range_desugar_op(c).len() > 0) {
+      if range_desugar_op(c).len() > 0 {
         let (text, g) = print_header_expr(e, depth, f);
         return ("(" + text + ")", g);
       }
@@ -2704,9 +2704,9 @@ function print_stmt(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
 function print_stmt_line(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
   let (text, g) = print_stmt_body(st, depth, anchored(f, ast.stmt_line(st)));
   let out = indent_str(depth) + text;
-  if (stmt_is_single_line(st)) {
+  if stmt_is_single_line(st) {
     let ln = ast.stmt_line(st);
-    if (ln > 0) {
+    if ln > 0 {
       let (tr, g2) = emit_after(g, ln);
       return (out + tr, g2);
     }
@@ -2718,10 +2718,10 @@ function print_stmt_line(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
 function tuple_pattern_text(d: ast.Destr): string {
   let out = "";
   for i in 0..d.binds.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
-    if (d.binds[i].nested.len() > 0) {
+    if d.binds[i].nested.len() > 0 {
       out += "(" + tuple_pattern_text(d.binds[i].nested[0]) + ")";
     } else {
       out += parser.written_name(d.binds[i].name);
@@ -2731,7 +2731,7 @@ function tuple_pattern_text(d: ast.Destr): string {
 }
 
 function destr_at_prefix(v: ast.StmtVar): string {
-  if (v.destr.at.len() == 0) {
+  if v.destr.at.len() == 0 {
     return "";
   }
   return v.destr.at + " @ ";
@@ -2746,11 +2746,11 @@ function struct_destr_pattern(v: ast.StmtVar): string {
   let fields = v.destr.fields;
   let out = v.destr.record + " { ";
   for i in 0..fields.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     out += fields[i];
-    if (i < v.destr.binds.len() && v.destr.binds[i].name != fields[i]) {
+    if i < v.destr.binds.len() && v.destr.binds[i].name != fields[i] {
       out += ": " + parser.written_name(v.destr.binds[i].name);
     }
   }
@@ -2759,31 +2759,31 @@ function struct_destr_pattern(v: ast.StmtVar): string {
 }
 
 function param_pattern_from(st: ast.Stmt, holder: string): string {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
-      if (!v.destr.prelude) {
+      if !v.destr.prelude {
         return "";
       }
       let from_holder = false;
-      match (v.init) {
+      match v.init {
         ast.ExprIdent(id) => {
-          if (id.name == holder) {
+          if id.name == holder {
             from_holder = true;
           }
         },
         _ => {}
       }
-      if (!from_holder) {
+      if !from_holder {
         return "";
       }
       let at = "";
-      if (!holder.starts_with("__ptuple_")) {
+      if !holder.starts_with("__ptuple_") {
         at = holder + " @ ";
       }
-      if (ast.record_destr(v.destr)) {
+      if ast.record_destr(v.destr) {
         return at + struct_destr_pattern(v);
       }
-      if (v.destr.binds.len() > 1) {
+      if v.destr.binds.len() > 1 {
         return at + "(" + tuple_pattern_text(v.destr) + ")";
       }
       return "";
@@ -2800,13 +2800,13 @@ function param_patterns_for(params: ast.ParamDecl[], body: ast.Stmt[]): (string[
   }
 
   let n = 0;
-  while (n < body.len()) {
+  while n < body.len() {
     let matched = false;
     let k = 0;
-    while (k < params.len()) {
-      if (pats[k].len() == 0) {
+    while k < params.len() {
+      if pats[k].len() == 0 {
         let pat = param_pattern_from(body[n], params[k].name);
-        if (pat.len() > 0) {
+        if pat.len() > 0 {
           pats = pats.with(k, pat);
           matched = true;
           k = params.len();
@@ -2814,7 +2814,7 @@ function param_patterns_for(params: ast.ParamDecl[], body: ast.Stmt[]): (string[
       }
       k += 1;
     }
-    if (!matched) {
+    if !matched {
       n = body.len();
     } else {
       n += 1;
@@ -2822,7 +2822,7 @@ function param_patterns_for(params: ast.ParamDecl[], body: ast.Stmt[]): (string[
   }
   let found = 0;
   for j in 0..pats.len() {
-    if (pats[j].len() > 0) {
+    if pats[j].len() > 0 {
       found += 1;
     }
   }
@@ -2830,12 +2830,12 @@ function param_patterns_for(params: ast.ParamDecl[], body: ast.Stmt[]): (string[
 }
 
 function print_nested_func_decl(v: ast.StmtVar, depth: i32, f: Fmt): (string, Fmt) {
-  match (v.init) {
+  match v.init {
     ast.ExprLambda(lm) => {
       let out = "function " + v.name + print_lambda_params(lm, depth);
-      if (lm.ret_type.len() > 0) {
+      if lm.ret_type.len() > 0 {
         out += ": ";
-        if (lm.ret_own) {
+        if lm.ret_own {
           out += "own ";
         }
         out += lm.ret_type;
@@ -2850,16 +2850,16 @@ function print_nested_func_decl(v: ast.StmtVar, depth: i32, f: Fmt): (string, Fm
 }
 
 function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
-  match (st) {
+  match st {
     ast.StmtDefer(d) => {
-      if (is_block_stmt(d.action)) {
+      if is_block_stmt(d.action) {
         let blk = block_stmts(d.action);
-        let head = if (d.on_error != 0) { "errdefer " } else { "defer " };
+        let head = if d.on_error != 0 { "errdefer " } else { "defer " };
         let inl = "{ ";
         for bi in 0..blk.len() {
           inl = inl + print_stmt_inline(blk[bi], 0) + " ";
         }
-        if (!util.contains(inl, "\n")) {
+        if !util.contains(inl, "\n") {
           return (head + inl + "}", f);
         }
         let out = "{\n";
@@ -2872,34 +2872,34 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
         return (head + out + indent_str(depth) + "}", g);
       }
       let (act, dg) = print_stmt_body(d.action, depth, f);
-      if (d.on_error != 0) {
+      if d.on_error != 0 {
         return ("errdefer " + act, dg);
       }
       return ("defer " + act, dg);
     },
     ast.StmtVar(v) => {
-      if (ast.record_destr(v.destr)) {
+      if ast.record_destr(v.destr) {
         return print_struct_destructure(v, depth, f);
       }
-      if (v.type_name == "@fndecl") {
+      if v.type_name == "@fndecl" {
         return print_nested_func_decl(v, depth, f);
       }
-      if (v.destr.binds.len() > 1) {
+      if v.destr.binds.len() > 1 {
         let (init, ig) = print_expr_c(v.init, prec_lowest(), depth, f);
         return ("let " + destr_at_prefix(v) + "(" + tuple_pattern_text(v.destr) + ") = " + init + ";", ig);
       }
       let ann = "";
-      if (v.type_name.len() > 0) {
+      if v.type_name.len() > 0 {
         ann = ": " + v.type_name;
       }
       let (ti, tf) = print_expr_c(v.init, prec_lowest(), depth, f);
       return ("let " + parser.written_name(v.name) + ann + " = " + ti + ";", tf);
     },
     ast.StmtReturn(r) => {
-      if (expr_is_missing(r.value)) {
+      if expr_is_missing(r.value) {
         return ("return;", f);
       }
-      match (as_use(r.value)) {
+      match as_use(r.value) {
         Some(us) => {
           return print_use(us, r.line, depth, f);
         },
@@ -2916,24 +2916,24 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
       return (xv + ";", xf);
     },
     ast.StmtIf(ifs) => {
-      if (ifs.sugar.tup.len() > 0 || ifs.sugar.lits.len() > 0 || ifs.sugar.arms.len() > 0) {
-        if (ifs.sugar.origin == "if_let") {
+      if ifs.sugar.tup.len() > 0 || ifs.sugar.lits.len() > 0 || ifs.sugar.arms.len() > 0 {
+        if ifs.sugar.origin == "if_let" {
           return print_sugared_if_let(ifs.sugar, depth, f);
         }
-        if (ifs.sugar.origin == "let_else") {
+        if ifs.sugar.origin == "let_else" {
           return print_sugared_let_else(ifs.sugar, depth, f);
         }
         return print_sugared_match(ifs.sugar, depth, f);
       }
-      if (ifs.origin == "block") {
+      if ifs.origin == "block" {
         return print_block(ifs.then_body, depth, f);
       }
-      if (ifs.origin == "unsafe") {
+      if ifs.origin == "unsafe" {
         let (unsafe_body, unsafe_fmt) = print_block(ifs.then_body, depth, f);
         return ("unsafe " + unsafe_body, unsafe_fmt);
       }
-      if (ifs.origin == "chain_assign") {
-        match (print_chain_assign(ifs.then_body, depth, f)) {
+      if ifs.origin == "chain_assign" {
+        match print_chain_assign(ifs.then_body, depth, f) {
           Some(chain) => {
             return chain;
           },
@@ -2942,16 +2942,16 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
           }
         }
       }
-      if (ifs.origin == ast.ORIGIN_ASSERT) {
+      if ifs.origin == ast.ORIGIN_ASSERT {
         return print_assert(ifs, depth, f);
       }
-      if (ifs.origin == ast.ORIGIN_TODO) {
+      if ifs.origin == ast.ORIGIN_TODO {
         return print_todo(ifs.then_body, depth, f);
       }
       return print_if_chain(ifs, depth, f);
     },
     ast.StmtWhile(w) => {
-      if (w.is_loop) {
+      if w.is_loop {
         let (lb, lg) = print_block(w.body, depth, f);
         return (loop_label(w.label) + "loop " + lb, lg);
       }
@@ -2963,10 +2963,10 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
       return print_assign(ident_assign(a), depth, f);
     },
     ast.StmtMatch(m) => {
-      if (m.origin == "let_else" && m.arms.len() >= 2) {
+      if m.origin == "let_else" && m.arms.len() >= 2 {
         return print_let_else(m, depth, f);
       }
-      if (m.origin == "if_let" && m.arms.len() >= 2) {
+      if m.origin == "if_let" && m.arms.len() >= 2 {
         return print_if_let(m, depth, f);
       }
       return print_match(m, depth, f);
@@ -2974,11 +2974,11 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
     ast.StmtFor(fo) => {
       let fo_body = fo.body;
       let fo_binder = for_binder(fo);
-      if (fo.var_name.starts_with("$forpat_") && fo.body.len() > 0) {
-        match (fo.body[0]) {
+      if fo.var_name.starts_with("$forpat_") && fo.body.len() > 0 {
+        match fo.body[0] {
           ast.StmtVar(fpv) => {
             fo_binder = destr_at_prefix(fpv);
-            if (ast.record_destr(fpv.destr)) {
+            if ast.record_destr(fpv.destr) {
               fo_binder += struct_destr_pattern(fpv);
             } else {
               fo_binder = fo_binder + "(" + tuple_pattern_text(fpv.destr) + ")";
@@ -2993,13 +2993,13 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
       return (loop_label(fo.label) + "for " + fo_binder + " in " + iter + " " + fb, fg);
     },
     ast.StmtBreak(b) => {
-      if (b.label.len() > 0) {
+      if b.label.len() > 0 {
         return ("break " + b.label + ";", f);
       }
       return ("break;", f);
     },
     ast.StmtContinue(c) => {
-      if (c.label.len() > 0) {
+      if c.label.len() > 0 {
         return ("continue " + c.label + ";", f);
       }
       return ("continue;", f);
@@ -3015,16 +3015,16 @@ function print_type_params(fd: ast.FuncDecl): string {
 }
 
 function print_tparam_list(names: string[], bounds: string[]): string {
-  if (names.len() == 0) {
+  if names.len() == 0 {
     return "";
   }
   let out = "[";
   for i in 0..names.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     let bound = "";
-    if (i < bounds.len()) {
+    if i < bounds.len() {
       bound = bounds[i];
     }
     out += print_tparam(names[i], bound);
@@ -3035,12 +3035,12 @@ function print_tparam_list(names: string[], bounds: string[]): string {
 // print_decl_tparams is the parameter list of a struct, an enum, a type
 // alias or a trait.
 function print_decl_tparams(type_params: string[], const_params: string[]): string {
-  if (type_params.len() == 0) {
+  if type_params.len() == 0 {
     return "";
   }
   let parts: string[] = [];
   for tp in type_params {
-    if (util.has_str(const_params, tp)) {
+    if util.has_str(const_params, tp) {
       parts = parts.append(print_tparam(tp, typeref.CONST_BOUND));
     } else {
       parts = parts.append(tp);
@@ -3050,10 +3050,10 @@ function print_decl_tparams(type_params: string[], const_params: string[]): stri
 }
 
 function print_tparam(name: string, bound: string): string {
-  if (typeref.is_const_bound(bound)) {
+  if typeref.is_const_bound(bound) {
     return "const " + name + ": i32";
   }
-  if (bound.len() == 0) {
+  if bound.len() == 0 {
     return name;
   }
   return name + ": " + parser.spaced_bounds(bound);
@@ -3061,7 +3061,7 @@ function print_tparam(name: string, bound: string): string {
 
 function print_resource_decl(rd: ast.ResourceDecl): string {
   let out = "";
-  if (rd.iface.len() > 0) {
+  if rd.iface.len() > 0 {
     out = "@import(" + quote_string(rd.iface) + ", " + quote_string(rd.wit) + ")\n";
   }
   return out + "resource " + rd.name + ";\n";
@@ -3069,12 +3069,12 @@ function print_resource_decl(rd: ast.ResourceDecl): string {
 
 // The @import or @callback line of a body-less function.
 function import_attr(fd: ast.FuncDecl): string {
-  if (fd.import_iface == parser.CALLBACK_IFACE) {
+  if fd.import_iface == parser.CALLBACK_IFACE {
     return "@callback(" + quote_string(fd.import_wit) + ")\n";
   }
-  if (fd.import_iface.len() > 0) {
-    let form = (if (fd.import_form.weak) { ", weak" } else { "" }) + (if (fd.import_form.data) { ", data" } else { "" });
-    if (fd.import_form.fixed >= 0) {
+  if fd.import_iface.len() > 0 {
+    let form = (if fd.import_form.weak { ", weak" } else { "" }) + (if fd.import_form.data { ", data" } else { "" });
+    if fd.import_form.fixed >= 0 {
       form += ", variadic(" + fd.import_form.fixed.to_string() + ")";
     }
     return "@import(" + quote_string(fd.import_iface) + ", " + quote_string(fd.import_wit) + form + ")\n";
@@ -3085,34 +3085,34 @@ function import_attr(fd: ast.FuncDecl): string {
 function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: bool, f: Fmt): (string, Fmt) {
   let out = "";
   out += import_attr(fd);
-  if (has_inline_hint) {
-    if (inline_never) {
+  if has_inline_hint {
+    if inline_never {
       out += "@noinline\n";
     } else {
       out += "@inline\n";
     }
   }
-  if (fd.is_pub) {
+  if fd.is_pub {
     out += "pub ";
   }
-  if (fd.is_package) {
+  if fd.is_package {
     out += "pub(package) ";
   }
-  if (fd.fip || fd.fbip) {
-    if (fd.fip) {
+  if fd.fip || fd.fbip {
+    if fd.fip {
       out += "fip";
     } else {
       out += "fbip";
     }
-    if (fd.fip_allowance > 0) {
+    if fd.fip_allowance > 0 {
       out = out + "(" + util.i32_to_string(fd.fip_allowance) + ")";
     }
     out += " ";
   }
-  if (fd.async) {
+  if fd.async {
     out += "async ";
   }
-  if (fd.is_unsafe) {
+  if fd.is_unsafe {
     out += "unsafe ";
   }
   let (recv, tps) = head_receiver(fd);
@@ -3120,33 +3120,33 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: 
   let (dpats, dpre) = param_patterns_for(fd.params, fd.body);
   out += "(";
   for i in 0..fd.params.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
-    if (fd.params[i].send) {
+    if fd.params[i].send {
       out += "send ";
-    } else if (fd.params[i].own) {
+    } else if fd.params[i].own {
       out += "own ";
     }
-    if (i < dpats.len() && dpats[i].len() > 0) {
+    if i < dpats.len() && dpats[i].len() > 0 {
       out += dpats[i];
     } else {
       out += parser.written_name(fd.params[i].name);
     }
-    if (fd.params[i].type_name.len() > 0) {
+    if fd.params[i].type_name.len() > 0 {
       out = out + ": " + fd.params[i].type_name;
     }
     out += print_param_default(fd.params[i], true, 0);
   }
   out += ")";
-  if (fd.ret_type.len() > 0) {
+  if fd.ret_type.len() > 0 {
     out += ": ";
-    if (fd.ret_own) {
+    if fd.ret_own {
       out += "own ";
     }
     out += fd.ret_type;
   }
-  if (fd.import_iface.len() > 0) {
+  if fd.import_iface.len() > 0 {
     return (out + ";\n", f);
   }
   let (body_text, g) = print_block(drop_prelude(fd.body, dpre), 0, anchored(f, fd.line));
@@ -3155,44 +3155,44 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: 
 
 function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
   let out = "";
-  if (sd.value_type) {
+  if sd.value_type {
     out += "@value\n";
   }
-  if (sd.secret) {
+  if sd.secret {
     out += "@secret\n";
   }
-  if (sd.derives.len() > 0) {
+  if sd.derives.len() > 0 {
     out += "@derive(";
     for di in 0..sd.derives.len() {
-      if (di > 0) {
+      if di > 0 {
         out += ", ";
       }
       out += sd.derives[di];
     }
     out += ")\n";
   }
-  if (sd.must_consume) {
+  if sd.must_consume {
     out += "@must_consume\n";
   }
-  if (sd.is_pub) {
+  if sd.is_pub {
     out += "pub ";
   }
-  if (sd.is_package) {
+  if sd.is_package {
     out += "pub(package) ";
   }
-  if (sd.opaque) {
+  if sd.opaque {
     out += "opaque ";
   }
   out = out + "struct " + sd.name + print_decl_tparams(sd.type_params, sd.const_params);
   let lns = field_lines_for(flines, sd.name, sd.line);
-  if (lns.len() == sd.fields.len() && lns.len() > 0 && keep_list_lines(f, sd.line, lns[lns.len() - 1])) {
+  if lns.len() == sd.fields.len() && lns.len() > 0 && keep_list_lines(f, sd.line, lns[lns.len() - 1]) {
     out += " {\n";
     for mi in 0..sd.fields.len() {
       let (lead, f1) = drain_leading(f, lns[mi], 1);
       out += lead;
       f = f1;
       out = out + indent_str(1) + sd.fields[mi].name + ": " + sd.fields[mi].type_name + ",";
-      if (mi + 1 == lns.len() || lns[mi + 1] != lns[mi]) {
+      if mi + 1 == lns.len() || lns[mi + 1] != lns[mi] {
         let (tr, f2) = emit_trailing(f, lns[mi]);
         out += tr;
         f = f2;
@@ -3203,7 +3203,7 @@ function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: F
   }
   out += " { ";
   for i in 0..sd.fields.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
     out = out + sd.fields[i].name + ": " + sd.fields[i].type_name;
@@ -3213,22 +3213,22 @@ function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: F
 
 function print_const_decl(fd: ast.FuncDecl, f: Fmt): (string, Fmt) {
   let out = "";
-  if (fd.is_pub) {
+  if fd.is_pub {
     out += "pub ";
   }
-  if (fd.is_package) {
+  if fd.is_package {
     out += "pub(package) ";
   }
   out = out + "const " + fd.name;
-  if (fd.ret_type.len() > 0) {
+  if fd.ret_type.len() > 0 {
     out += ": ";
-    if (fd.ret_own) {
+    if fd.ret_own {
       out += "own ";
     }
     out += fd.ret_type;
   }
   for i in 0..fd.body.len() {
-    match (fd.body[i]) {
+    match fd.body[i] {
       ast.StmtReturn(r) => {
         let (cv, cf) = print_expr_c(r.value, prec_lowest(), 0, f);
         return (out + " = " + cv + ";\n", cf);
@@ -3247,11 +3247,11 @@ function enum_variant_starts(enums: ast.EnumDecl[], structs: ast.StructDecl[]): 
   let out: i32[] = [];
   let si = 0;
   for ed in enums {
-    if (ed.variant_names.len() == 0) {
+    if ed.variant_names.len() == 0 {
       out = out.append(-1);
       continue;
     }
-    while (si < structs.len() && (structs[si].enum_owner != ed.name || structs[si].name != ed.variant_names[0])) {
+    while si < structs.len() && (structs[si].enum_owner != ed.name || structs[si].name != ed.variant_names[0]) {
       si += 1;
     }
     out = out.append(si);
@@ -3263,11 +3263,11 @@ function enum_variant_starts(enums: ast.EnumDecl[], structs: ast.StructDecl[]): 
 // d0 is the index in structs of the first variant of ed.
 function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
   let out = "";
-  if (d0 >= 0 && structs[d0].derives.len() > 0) {
+  if d0 >= 0 && structs[d0].derives.len() > 0 {
     out += "@derive(";
     let di = 0;
-    while (di < structs[d0].derives.len()) {
-      if (di > 0) {
+    while di < structs[d0].derives.len() {
+      if di > 0 {
         out += ", ";
       }
       out += structs[d0].derives[di];
@@ -3275,28 +3275,28 @@ function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, f
     }
     out += ")\n";
   }
-  if (ed.must_consume) {
+  if ed.must_consume {
     out += "@must_consume\n";
   }
-  if (ed.try_marker) {
+  if ed.try_marker {
     out += "@try\n";
   }
-  if (ed.is_pub) {
+  if ed.is_pub {
     out += "pub ";
   }
-  if (ed.is_package) {
+  if ed.is_package {
     out += "pub(package) ";
   }
   out = out + "enum " + ed.name + print_decl_tparams(ed.type_params, ed.const_params);
   let lns = field_lines_for(flines, ed.name, ed.line);
-  if (lns.len() == ed.variant_names.len() && lns.len() > 0 && keep_list_lines(f, ed.line, lns[lns.len() - 1])) {
+  if lns.len() == ed.variant_names.len() && lns.len() > 0 && keep_list_lines(f, ed.line, lns[lns.len() - 1]) {
     out += " {\n";
     for mvi in 0..ed.variant_names.len() {
       let (lead, f1) = drain_leading(f, lns[mvi], 1);
       out += lead;
       f = f1;
       out = out + indent_str(1) + print_enum_variant(structs[d0 + mvi]) + ",";
-      if (mvi + 1 == lns.len() || lns[mvi + 1] != lns[mvi]) {
+      if mvi + 1 == lns.len() || lns[mvi + 1] != lns[mvi] {
         let (tr, f2) = emit_trailing(f, lns[mvi]);
         out += tr;
         f = f2;
@@ -3307,7 +3307,7 @@ function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, f
   }
   out += " { ";
   for vi in 0..ed.variant_names.len() {
-    if (vi > 0) {
+    if vi > 0 {
       out += ", ";
     }
     out += print_enum_variant(structs[d0 + vi]);
@@ -3317,11 +3317,11 @@ function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, f
 
 function print_enum_variant(sd: ast.StructDecl): string {
   let out = sd.name;
-  if (sd.variant_field_names.len() > 0) {
+  if sd.variant_field_names.len() > 0 {
     out += " {";
     let ri = 0;
-    while (ri < sd.fields.len()) {
-      if (ri > 0) {
+    while ri < sd.fields.len() {
+      if ri > 0 {
         out += ",";
       }
       out = out + " " + sd.variant_field_names[ri] + ": " + sd.fields[ri].type_name;
@@ -3329,11 +3329,11 @@ function print_enum_variant(sd: ast.StructDecl): string {
     }
     return out + " }";
   }
-  if (sd.fields.len() > 0) {
+  if sd.fields.len() > 0 {
     out += "(";
     let fi = 0;
-    while (fi < sd.fields.len()) {
-      if (fi > 0) {
+    while fi < sd.fields.len() {
+      if fi > 0 {
         out += ", ";
       }
       out += sd.fields[fi].type_name;
@@ -3346,14 +3346,14 @@ function print_enum_variant(sd: ast.StructDecl): string {
 
 function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
   let out = "impl";
-  if (id.type_params.len() > 0) {
+  if id.type_params.len() > 0 {
     out += "[";
     for tpi in 0..id.type_params.len() {
-      if (tpi > 0) {
+      if tpi > 0 {
         out += ", ";
       }
       let bound = "";
-      if (tpi < id.bounds.len()) {
+      if tpi < id.bounds.len() {
         bound = id.bounds[tpi];
       }
       out += print_tparam(id.type_params[tpi], bound);
@@ -3361,11 +3361,11 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
     out += "]";
   }
   out = out + " " + id.trait_ref + " for " + id.type_ref;
-  if (id.methods.len() == 0 && id.assoc_names.len() == 0) {
+  if id.methods.len() == 0 && id.assoc_names.len() == 0 {
     return (out + " {}\n", f);
   }
   out += " {";
-  if (id.methods.len() == 0 || id.methods[0].line > id.line) {
+  if id.methods.len() == 0 || id.methods[0].line > id.line {
     let (tr, hf) = emit_trailing(f, id.line);
     out += tr;
     f = hf;
@@ -3373,14 +3373,14 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
   out += "\n";
   for abi in 0..id.assoc_names.len() {
     let abv = "";
-    if (abi < id.assoc_values.len()) {
+    if abi < id.assoc_values.len() {
       abv = id.assoc_values[abi];
     }
     out = out + indent_str(1) + "type " + id.assoc_names[abi] + " = " + abv + ";\n";
   }
   let g = f;
   for mi in 0..id.methods.len() {
-    if (mi > 0 && id.methods[mi - 1].line != id.methods[mi].line && g.blank_before(id.methods[mi].line)) {
+    if mi > 0 && id.methods[mi - 1].line != id.methods[mi].line && g.blank_before(id.methods[mi].line) {
       out += "\n";
     }
     let (lead, lg) = drain_leading(g, id.methods[mi].line, 1);
@@ -3394,19 +3394,19 @@ function print_impl_decl(id: parser.ImplDecl, f: Fmt): (string, Fmt) {
 // head_receiver gives the receiver clause of a function head, and the type
 // parameters that follow the name.
 function head_receiver(fd: ast.FuncDecl): (string, string) {
-  if (fd.receiver_name.len() == 0) {
+  if fd.receiver_name.len() == 0 {
     return ("", print_type_params(fd));
   }
   let rp = parser.receiver_with_bounds(fd);
   let clause = "(" + receiver_mode(fd) + fd.receiver_name;
-  if (rp.recv.len() > 0) {
+  if rp.recv.len() > 0 {
     clause = clause + ": " + rp.recv;
   }
   return (clause + ") ", print_tparam_list(rp.names, rp.bounds));
 }
 
 function receiver_mode(fd: ast.FuncDecl): string {
-  if (fd.receiver_own) {
+  if fd.receiver_own {
     return "own ";
   }
   return "";
@@ -3414,7 +3414,7 @@ function receiver_mode(fd: ast.FuncDecl): string {
 
 function print_const_member(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   let out = indent_str(1) + "const " + m.name + ": " + m.ret_type;
-  if (m.body.len() > 0) {
+  if m.body.len() > 0 {
     if let ast.StmtReturn(r) = m.body[0] {
       let (cv, cf) = print_expr_c(r.value, prec_lowest(), 0, f);
       return (out + " = " + cv + ";\n", cf);
@@ -3425,43 +3425,43 @@ function print_const_member(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
 }
 
 function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
-  if (m.is_const) {
+  if m.is_const {
     return print_const_member(m, f);
   }
   let out = indent_str(1);
-  if (m.always_inline) {
+  if m.always_inline {
     out = out + "@inline\n" + indent_str(1);
-  } else if (m.no_inline) {
+  } else if m.no_inline {
     out = out + "@noinline\n" + indent_str(1);
   }
-  if (m.is_unsafe) {
+  if m.is_unsafe {
     out += "unsafe ";
   }
   let (recv, tps) = head_receiver(m);
   out = out + "function " + recv + m.name + tps + "(";
   let first = true;
   for i in 0..m.params.len() {
-    if (!first) {
+    if !first {
       out += ", ";
     }
-    if (m.params[i].own) {
+    if m.params[i].own {
       out += "own ";
     }
     out += parser.written_name(m.params[i].name);
-    if (m.params[i].type_name.len() > 0) {
+    if m.params[i].type_name.len() > 0 {
       out = out + ": " + m.params[i].type_name;
     }
     first = false;
   }
   out += ")";
-  if (m.ret_type.len() > 0) {
+  if m.ret_type.len() > 0 {
     out += ": ";
-    if (m.ret_own) {
+    if m.ret_own {
       out += "own ";
     }
     out += m.ret_type;
   }
-  if (m.body.len() == 0) {
+  if m.body.len() == 0 {
     return (out + ";\n", f);
   }
   let (body, g) = print_block(m.body, 1, f);
@@ -3470,27 +3470,27 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
 
 function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
   let out = "";
-  if (td.is_pub) {
+  if td.is_pub {
     out += "pub ";
   }
-  if (td.is_package) {
+  if td.is_package {
     out += "pub(package) ";
   }
   out = out + "trait " + td.name + print_decl_tparams(td.type_params, td.const_params);
-  if (td.supertraits.len() > 0) {
+  if td.supertraits.len() > 0 {
     out += ": ";
     for spi in 0..td.supertraits.len() {
-      if (spi > 0) {
+      if spi > 0 {
         out += " + ";
       }
       out += td.supertraits[spi];
     }
   }
-  if (td.methods.len() == 0 && td.assoc_types.len() == 0) {
+  if td.methods.len() == 0 && td.assoc_types.len() == 0 {
     return (out + " {}\n", f);
   }
   out += " {";
-  if (td.methods.len() == 0 || td.methods[0].line > td.line) {
+  if td.methods.len() == 0 || td.methods[0].line > td.line {
     let (tr, hf) = emit_trailing(f, td.line);
     out += tr;
     f = hf;
@@ -3501,7 +3501,7 @@ function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
   }
   let g = f;
   for mi in 0..td.methods.len() {
-    if (mi > 0 && td.methods[mi - 1].line != td.methods[mi].line && g.blank_before(td.methods[mi].line)) {
+    if mi > 0 && td.methods[mi - 1].line != td.methods[mi].line && g.blank_before(td.methods[mi].line) {
       out += "\n";
     }
     let (lead, lg) = drain_leading(g, td.methods[mi].line, 1);
@@ -3513,36 +3513,36 @@ function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
 }
 
 function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
-  if (m.is_const) {
+  if m.is_const {
     return print_const_member(m, f);
   }
   let out = indent_str(1);
-  if (m.is_unsafe) {
+  if m.is_unsafe {
     out += "unsafe ";
   }
   let (recv, tps) = head_receiver(m);
   out = out + "function " + recv + m.name + tps + "(";
   for i in 0..m.params.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ", ";
     }
-    if (m.params[i].own) {
+    if m.params[i].own {
       out += "own ";
     }
     out += parser.written_name(m.params[i].name);
-    if (m.params[i].type_name.len() > 0) {
+    if m.params[i].type_name.len() > 0 {
       out = out + ": " + m.params[i].type_name;
     }
   }
   out += ")";
-  if (m.ret_type.len() > 0) {
+  if m.ret_type.len() > 0 {
     out += ": ";
-    if (m.ret_own) {
+    if m.ret_own {
       out += "own ";
     }
     out += m.ret_type;
   }
-  if (m.body.len() == 0) {
+  if m.body.len() == 0 {
     let (tr, g0) = emit_trailing(f, m.line);
     return (out + ";" + tr + "\n", g0);
   }
@@ -3551,17 +3551,17 @@ function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
 }
 
 function print_import(im: ast.Import): string {
-  if (im.is_reexport) {
+  if im.is_reexport {
     let re = "pub use " + quote_string(im.path) + ".{";
     for ri in 0..im.reexport_names.len() {
-      if (ri > 0) {
+      if ri > 0 {
         re += ", ";
       }
       re += im.reexport_names[ri];
     }
     return re + "};\n";
   }
-  if (im.alias.len() > 0) {
+  if im.alias.len() > 0 {
     return "import " + quote_string(im.path) + " as " + im.alias + ";\n";
   }
   return "import " + quote_string(im.path) + ";\n";
@@ -3582,19 +3582,19 @@ pub function format_parsed(pf: parser.ParsedFmt, comments: lexer.Comment[], blan
 function print_annotated_function(fd: ast.FuncDecl, mod: ast.Module, hints: parser.FunctionInlineHint[], cursor: i32, f: Fmt): (string, Fmt, i32) {
   let prefix = "";
   for mark in mod.marks {
-    if (mark.line != fd.line || mark.col != fd.col) {
+    if mark.line != fd.line || mark.col != fd.col {
       continue;
     }
-    if (mark.attr == "provide" || mark.attr == "interrupt") {
+    if mark.attr == "provide" || mark.attr == "interrupt" {
       prefix = prefix + "@" + mark.attr + "(" + quote_string(mark.arg) + ")\n";
     } else {
       prefix = prefix + "@" + mark.attr + "\n";
     }
   }
   for binding in mod.exports {
-    if (binding.func_name == fd.name && !binding.c_abi && fd.receiver_name.len() > 0 == binding.method) {
+    if binding.func_name == fd.name && !binding.c_abi && fd.receiver_name.len() > 0 == binding.method {
       let attr = "@export(";
-      if (binding.jni) {
+      if binding.jni {
         attr = "@jni(";
       }
       prefix = prefix + attr + quote_string(binding.iface) + ", " + quote_string(binding.wit) + ")\n";
@@ -3603,7 +3603,7 @@ function print_annotated_function(fd: ast.FuncDecl, mod: ast.Module, hints: pars
   let has_hint = cursor < hints.len() && hints[cursor].line == fd.line && hints[cursor].col == fd.col;
   let never = false;
   let next_hint = cursor;
-  if (has_hint) {
+  if has_hint {
     never = hints[cursor].never;
     next_hint = cursor + 1;
   }
@@ -3629,7 +3629,7 @@ function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], imp
   let enum_names = util.name_index(names);
   for i in 0..mod.structs.len() {
     let owner = mod.structs[i].enum_owner;
-    if (owner.len() == 0 || !enum_names.has(owner)) {
+    if owner.len() == 0 || !enum_names.has(owner) {
       kinds = kinds.append(0);
       idxs = idxs.append(i);
       lines = lines.append(mod.structs[i].line);
@@ -3657,16 +3657,16 @@ function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], imp
     lines = lines.append(impls[ipi].line);
   }
   for fi in 0..mod.funcs.len() {
-    if (mod.funcs[fi].line > 0) {
+    if mod.funcs[fi].line > 0 {
       kinds = kinds.append(3);
       idxs = idxs.append(fi);
       lines = lines.append(mod.funcs[fi].line);
     }
   }
   let si = 1;
-  while (si < lines.len()) {
+  while si < lines.len() {
     let sj = si;
-    while (sj > 0 && lines[sj - 1] > lines[sj]) {
+    while sj > 0 && lines[sj - 1] > lines[sj] {
       let tl = lines[sj - 1];
       let tk = kinds[sj - 1];
       let ti = idxs[sj - 1];
@@ -3683,36 +3683,36 @@ function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], imp
   let hint_cursor = 0;
   for di in 0..kinds.len() {
     let dline = lines[di];
-    if (di > 0 && !(kinds[di] == 6 && kinds[di - 1] == 6)) {
+    if di > 0 && !(kinds[di] == 6 && kinds[di - 1] == 6) {
       chunks = chunks.append("\n");
     }
-    if (dline > 0) {
+    if dline > 0 {
       let (lead, fl) = drain_decl_leading(f, dline);
       chunks = chunks.append(lead);
       f = fl;
     }
-    if (kinds[di] == 6) {
+    if kinds[di] == 6 {
       chunks = chunks.append(print_import(mod.imports[idxs[di]]));
-    } else if (kinds[di] == 0) {
+    } else if kinds[di] == 0 {
       let (stext, sf2) = print_struct_decl(mod.structs[idxs[di]], flines, f);
       chunks = chunks.append(stext);
       f = sf2;
-    } else if (kinds[di] == 1) {
+    } else if kinds[di] == 1 {
       let (etext, ef) = print_enum_decl(mod.enums[idxs[di]], mod.structs, variant_starts[idxs[di]], flines, f);
       chunks = chunks.append(etext);
       f = ef;
-    } else if (kinds[di] == 7) {
+    } else if kinds[di] == 7 {
       chunks = chunks.append(print_resource_decl(mod.resources[idxs[di]]));
-    } else if (kinds[di] == 4) {
+    } else if kinds[di] == 4 {
       let (ttext, tf) = print_trait_decl(traits[idxs[di]], f);
       chunks = chunks.append(ttext);
       f = tf;
-    } else if (kinds[di] == 5) {
+    } else if kinds[di] == 5 {
       let (itext, iff) = print_impl_decl(impls[idxs[di]], f);
       chunks = chunks.append(itext);
       f = iff;
     } else {
-      if (mod.funcs[idxs[di]].is_const) {
+      if mod.funcs[idxs[di]].is_const {
         let (ctext, cf) = print_const_decl(mod.funcs[idxs[di]], f);
         chunks = chunks.append(ctext);
         f = cf;
@@ -3736,16 +3736,16 @@ function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], imp
 // A declaration that takes one line keeps the trailing comment of its line.
 function trail_one_line_decl(text: string, line: i32, f: Fmt): (string, Fmt) {
   let n = text.len();
-  if (line <= 0 || n == 0 || text[n - 1] != b'\n') {
+  if line <= 0 || n == 0 || text[n - 1] != b'\n' {
     return (text, f);
   }
   for i in 0..n - 1 {
-    if (text[i] == b'\n') {
+    if text[i] == b'\n' {
       return (text, f);
     }
   }
   let (tr, g) = emit_trailing(f, line);
-  if (tr.len() == 0) {
+  if tr.len() == 0 {
     return (text, f);
   }
   return (slice_unchecked(text, 0, n - 1) + tr + "\n", g);
@@ -3753,17 +3753,17 @@ function trail_one_line_decl(text: string, line: i32, f: Fmt): (string, Fmt) {
 
 pub function diff_split_lines(s: string): string[] {
   let out: string[] = [];
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return out;
   }
   let start = 0;
   for i in 0..s.len() {
-    if (s[i] == b'\n') {
+    if s[i] == b'\n' {
       out = out.append(slice_unchecked(s, start, i + 1).to_owned());
       start = i + 1;
     }
   }
-  if (start < s.len()) {
+  if start < s.len() {
     out = out.append(slice_unchecked(s, start, s.len()).to_owned());
   }
   return out;
@@ -3784,7 +3784,7 @@ function diff_intern(a: string[], b: string[]): DiffIds {
   let next = 0;
   for i in 0..a.len() {
     let ida: i32 = ids.get_or(a[i], -1);
-    if (ida < 0) {
+    if ida < 0 {
       ida = next;
       ids = ids.insert(a[i], ida);
       next += 1;
@@ -3793,7 +3793,7 @@ function diff_intern(a: string[], b: string[]): DiffIds {
   }
   for j in 0..b.len() {
     let idb: i32 = ids.get_or(b[j], -1);
-    if (idb < 0) {
+    if idb < 0 {
       idb = next;
       ids = ids.insert(b[j], idb);
       next += 1;
@@ -3815,29 +3815,29 @@ function diff_furthest(vf: i32[], vr: i32[], off: i32, size: i32, alo: i32, ahi:
   for o in 0..size {
     let j = o - off;
     let xf = vf[o];
-    if (xf >= 0) {
+    if xf >= 0 {
       let yf = xf - j;
-      if (xf <= na && yf >= 0 && yf <= nb && xf + yf > best_f) {
+      if xf <= na && yf >= 0 && yf <= nb && xf + yf > best_f {
         best_f = xf + yf;
         fx = xf;
         fy = yf;
       }
     }
     let xr = vr[o];
-    if (xr >= 0) {
+    if xr >= 0 {
       let yr = xr - j;
-      if (xr <= na && yr >= 0 && yr <= nb && xr + yr > best_r) {
+      if xr <= na && yr >= 0 && yr <= nb && xr + yr > best_r {
         best_r = xr + yr;
         rx = na - xr;
         ry = nb - yr;
       }
     }
   }
-  if (best_f >= best_r) {
-    if (best_f > 0 && (fx < na || fy < nb)) {
+  if best_f >= best_r {
+    if best_f > 0 && (fx < na || fy < nb) {
       return (alo + fx, blo + fy);
     }
-  } else if (rx > 0 || ry > 0) {
+  } else if rx > 0 || ry > 0 {
     return (alo + rx, blo + ry);
   }
   return (alo + na / 2, blo + nb / 2);
@@ -3848,7 +3848,7 @@ function diff_bisect(ia: i32[], ib: i32[], alo: i32, ahi: i32, blo: i32, bhi: i3
   let nb = bhi - blo;
   let maxd: i32 = (na + nb + 3) / 2;
   let budget = maxd;
-  if (budget > max_cost) {
+  if budget > max_cost {
     budget = max_cost;
   }
   let off = budget + 1;
@@ -3869,54 +3869,54 @@ function diff_bisect(ia: i32[], ib: i32[], alo: i32, ahi: i32, blo: i32, bhi: i3
   let rhi = 0;
   for k in 0..budget {
     let jf = -k + flo;
-    while (jf <= k - fhi) {
+    while jf <= k - fhi {
       let o = off + jf;
       let x = 0;
-      if (jf == -k || jf != k && vf[o - 1] < vf[o + 1]) {
+      if jf == -k || jf != k && vf[o - 1] < vf[o + 1] {
         x = vf[o + 1];
       } else {
         x = vf[o - 1] + 1;
       }
       let y = x - jf;
-      while (x < na && y < nb && ia[alo + x] == ib[blo + y]) {
+      while x < na && y < nb && ia[alo + x] == ib[blo + y] {
         x += 1;
         y += 1;
       }
       vf = vf.with(o, x);
-      if (x > na) {
+      if x > na {
         fhi += 2;
-      } else if (y > nb) {
+      } else if y > nb {
         flo += 2;
-      } else if (meet_forward) {
+      } else if meet_forward {
         let ro = off + delta - jf;
-        if (ro >= 0 && ro < size && vr[ro] >= 0 && x >= na - vr[ro]) {
+        if ro >= 0 && ro < size && vr[ro] >= 0 && x >= na - vr[ro] {
           return (alo + x, blo + y);
         }
       }
       jf += 2;
     }
     let jr = -k + rlo;
-    while (jr <= k - rhi) {
+    while jr <= k - rhi {
       let o2 = off + jr;
       let x2 = 0;
-      if (jr == -k || jr != k && vr[o2 - 1] < vr[o2 + 1]) {
+      if jr == -k || jr != k && vr[o2 - 1] < vr[o2 + 1] {
         x2 = vr[o2 + 1];
       } else {
         x2 = vr[o2 - 1] + 1;
       }
       let y2 = x2 - jr;
-      while (x2 < na && y2 < nb && ia[ahi - 1 - x2] == ib[bhi - 1 - y2]) {
+      while x2 < na && y2 < nb && ia[ahi - 1 - x2] == ib[bhi - 1 - y2] {
         x2 += 1;
         y2 += 1;
       }
       vr = vr.with(o2, x2);
-      if (x2 > na) {
+      if x2 > na {
         rhi += 2;
-      } else if (y2 > nb) {
+      } else if y2 > nb {
         rlo += 2;
-      } else if (!meet_forward) {
+      } else if !meet_forward {
         let fo = off + delta - jr;
-        if (fo >= 0 && fo < size && vf[fo] >= 0 && vf[fo] >= na - x2) {
+        if fo >= 0 && fo < size && vf[fo] >= 0 && vf[fo] >= na - x2 {
           return (alo + vf[fo], blo + vf[fo] - (delta - jr));
         }
       }
@@ -3929,21 +3929,21 @@ function diff_bisect(ia: i32[], ib: i32[], alo: i32, ahi: i32, blo: i32, bhi: i3
 function diff_compare(anchors: i32[], ia: i32[], ib: i32[], alo: i32, ahi: i32, blo: i32, bhi: i32, max_cost: i32): i32[] {
   let lo_a = alo;
   let lo_b = blo;
-  while (lo_a < ahi && lo_b < bhi && ia[lo_a] == ib[lo_b]) {
+  while lo_a < ahi && lo_b < bhi && ia[lo_a] == ib[lo_b] {
     anchors = anchors.append(lo_a);
     anchors = anchors.append(lo_b);
     lo_a += 1;
     lo_b += 1;
   }
   let suffix = 0;
-  while (ahi - suffix > lo_a && bhi - suffix > lo_b && ia[ahi - 1 - suffix] == ib[bhi - 1 - suffix]) {
+  while ahi - suffix > lo_a && bhi - suffix > lo_b && ia[ahi - 1 - suffix] == ib[bhi - 1 - suffix] {
     suffix += 1;
   }
   let hi_a = ahi - suffix;
   let hi_b = bhi - suffix;
-  if (lo_a < hi_a && lo_b < hi_b) {
+  if lo_a < hi_a && lo_b < hi_b {
     let (x, y) = diff_bisect(ia, ib, lo_a, hi_a, lo_b, hi_b, max_cost);
-    if ((x != lo_a || y != lo_b) && (x != hi_a || y != hi_b)) {
+    if (x != lo_a || y != lo_b) && (x != hi_a || y != hi_b) {
       anchors = diff_compare(anchors, ia, ib, lo_a, x, lo_b, y, max_cost);
       anchors = diff_compare(anchors, ia, ib, x, hi_a, y, hi_b, max_cost);
     }
@@ -3963,11 +3963,11 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
   let ib = ids.ib;
 
   let pre = 0;
-  while (pre < m && pre < n && ia[pre] == ib[pre]) {
+  while pre < m && pre < n && ia[pre] == ib[pre] {
     pre += 1;
   }
   let suf = 0;
-  while (suf < m - pre && suf < n - pre && ia[m - 1 - suf] == ib[n - 1 - suf]) {
+  while suf < m - pre && suf < n - pre && ia[m - 1 - suf] == ib[n - 1 - suf] {
     suf += 1;
   }
 
@@ -3978,12 +3978,12 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
     in_b = in_b.append(false);
   }
   let i = pre;
-  while (i < m - suf) {
+  while i < m - suf {
     in_a = in_a.with(ia[i], true);
     i += 1;
   }
   let j = pre;
-  while (j < n - suf) {
+  while j < n - suf {
     in_b = in_b.with(ib[j], true);
     j += 1;
   }
@@ -3992,13 +3992,13 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
   let fb: i32[] = [];
   let map_b: i32[] = [];
   for i in pre..m - suf {
-    if (in_b[ia[i]]) {
+    if in_b[ia[i]] {
       fa = fa.append(ia[i]);
       map_a = map_a.append(i);
     }
   }
   for j in pre..n - suf {
-    if (in_a[ib[j]]) {
+    if in_a[ib[j]] {
       fb = fb.append(ib[j]);
       map_b = map_b.append(j);
     }
@@ -4009,22 +4009,22 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
   let kinds: i32[] = [];
   let lines: string[] = [];
   let p = 0;
-  while (p < pre) {
+  while p < pre {
     kinds = kinds.append(0);
     lines = lines.append(a[p]);
     p += 1;
   }
   let q = pre;
   let t = 0;
-  while (t < anchors.len()) {
+  while t < anchors.len() {
     let ai = map_a[anchors[t]];
     let bj = map_b[anchors[t + 1]];
-    while (p < ai) {
+    while p < ai {
       kinds = kinds.append(1);
       lines = lines.append(a[p]);
       p += 1;
     }
-    while (q < bj) {
+    while q < bj {
       kinds = kinds.append(2);
       lines = lines.append(b[q]);
       q += 1;
@@ -4035,17 +4035,17 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
     q += 1;
     t += 2;
   }
-  while (p < m - suf) {
+  while p < m - suf {
     kinds = kinds.append(1);
     lines = lines.append(a[p]);
     p += 1;
   }
-  while (q < n - suf) {
+  while q < n - suf {
     kinds = kinds.append(2);
     lines = lines.append(b[q]);
     q += 1;
   }
-  while (p < m) {
+  while p < m {
     kinds = kinds.append(0);
     lines = lines.append(a[p]);
     p += 1;
@@ -4054,12 +4054,12 @@ pub function diff_edit_script(a: string[], b: string[]): DiffScript {
 }
 
 pub function unified_diff(before: string, after: string, path_before: string, path_after: string): string {
-  if (before == after) {
+  if before == after {
     return "";
   }
   let script = diff_edit_script(diff_split_lines(before), diff_split_lines(after));
   let kinds = script.kinds;
-  if (kinds.len() == 0) {
+  if kinds.len() == 0 {
     return "";
   }
   let context = 3;
@@ -4067,15 +4067,15 @@ pub function unified_diff(before: string, after: string, path_before: string, pa
   let lo: i32[] = [];
   let hi: i32[] = [];
   let i = 0;
-  while (i < kinds.len()) {
-    if (kinds[i] == 0) {
+  while i < kinds.len() {
+    if kinds[i] == 0 {
       i += 1;
     } else {
       let s = i;
-      while (i < kinds.len() && kinds[i] != 0) {
+      while i < kinds.len() && kinds[i] != 0 {
         i += 1;
       }
-      if (lo.len() > 0 && s - hi[hi.len() - 1] <= 2 * context) {
+      if lo.len() > 0 && s - hi[hi.len() - 1] <= 2 * context {
         hi = hi.with(hi.len() - 1, i);
       } else {
         lo = lo.append(s);
@@ -4083,28 +4083,28 @@ pub function unified_diff(before: string, after: string, path_before: string, pa
       }
     }
   }
-  if (lo.len() == 0) {
+  if lo.len() == 0 {
     return "";
   }
 
   let out = "--- " + path_before + "\n+++ " + path_after + "\n";
   for h in 0..lo.len() {
     let start = lo[h] - context;
-    if (start < 0) {
+    if start < 0 {
       start = 0;
     }
     let end = hi[h] + context;
-    if (end > kinds.len()) {
+    if end > kinds.len() {
       end = kinds.len();
     }
     let a_pos = 0;
     let b_pos = 0;
     let k = 0;
-    while (k < start) {
-      if (kinds[k] != 2) {
+    while k < start {
+      if kinds[k] != 2 {
         a_pos += 1;
       }
-      if (kinds[k] != 1) {
+      if kinds[k] != 1 {
         b_pos += 1;
       }
       k += 1;
@@ -4112,11 +4112,11 @@ pub function unified_diff(before: string, after: string, path_before: string, pa
     let a_len = 0;
     let b_len = 0;
     k = start;
-    while (k < end) {
-      if (kinds[k] != 2) {
+    while k < end {
+      if kinds[k] != 2 {
         a_len += 1;
       }
-      if (kinds[k] != 1) {
+      if kinds[k] != 1 {
         b_len += 1;
       }
       k += 1;
@@ -4125,15 +4125,15 @@ pub function unified_diff(before: string, after: string, path_before: string, pa
       + " +" + util.i32_to_string(b_pos + 1) + "," + util.i32_to_string(b_len) + " @@\n";
     for k in start..end {
       let mark = " ";
-      if (kinds[k] == 1) {
+      if kinds[k] == 1 {
         mark = "-";
       }
-      if (kinds[k] == 2) {
+      if kinds[k] == 2 {
         mark = "+";
       }
       let line = script.lines[k];
       out = out + mark + line;
-      if (line.len() == 0 || line[line.len() - 1] != b'\n') {
+      if line.len() == 0 || line[line.len() - 1] != b'\n' {
         out += "\n";
       }
     }

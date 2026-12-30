@@ -4,11 +4,11 @@ import "std/clock";
 
 function test_file_lines_pass(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "lines-pass");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/output.txt";
-  match (write_file(path, "alpha\nbeta\ngamma\n")) {
+  match write_file(path, "alpha\nbeta\ngamma\n") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -27,11 +27,11 @@ function test_file_lines_pass(r: test.TestRunner): test.TestRunner {
 
 function test_file_lines_no_trailing_newline(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "lines-no-trail");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/output.txt";
-  match (write_file(path, "one\ntwo\nthree")) {
+  match write_file(path, "one\ntwo\nthree") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -46,22 +46,22 @@ function test_file_lines_no_trailing_newline(r: test.TestRunner): test.TestRunne
 
 function test_file_lines_mismatch_reports(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "lines-fail");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/output.txt";
-  match (write_file(path, "alpha\nWRONG\ngamma\n")) {
+  match write_file(path, "alpha\nWRONG\ngamma\n") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match (test.assert_file_lines(path, ["alpha", "beta", "gamma"])) {
+  match test.assert_file_lines(path, ["alpha", "beta", "gamma"]) {
     Pass => {
       return rr.it("expected mismatch fail", () => test.fail("missed"));
     },
     Fail(msg) => {
-      if (!msg.contains("line 2")) {
+      if !msg.contains("line 2") {
         rr = rr.it(
           "file_lines diff names line",
           () => test.fail("expected 'line 2': " + msg),
@@ -76,22 +76,22 @@ function test_file_lines_mismatch_reports(r: test.TestRunner): test.TestRunner {
 
 function test_file_line_count_wrong_reports(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "line-count-wrong");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/output.txt";
-  match (write_file(path, "a\nb\n")) {
+  match write_file(path, "a\nb\n") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match (test.assert_file_line_count(path, 5)) {
+  match test.assert_file_line_count(path, 5) {
     Pass => {
       return rr.it("count mismatch missed", () => test.fail("expected fail"));
     },
     Fail(msg) => {
-      if (!msg.contains("2") || !msg.contains("5")) {
+      if !msg.contains("2") || !msg.contains("5") {
         rr = rr.it(
           "count mismatch context",
           () => test.fail("expected '2' + '5': " + msg),
@@ -105,15 +105,15 @@ function test_file_line_count_wrong_reports(r: test.TestRunner): test.TestRunner
 }
 
 function test_file_lines_missing_file(): test.TestOutcome {
-  match (test.assert_file_lines(
+  match test.assert_file_lines(
     "/tmp/lang-test-no-such-file-zztop",
     ["x"],
-  )) {
+  ) {
     Pass => {
       return test.fail("missing file should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("failed to read")) {
+      if !msg.contains("failed to read") {
         return test.fail("expected 'failed to read': " + msg);
       }
       return test.pass();
@@ -127,12 +127,12 @@ function test_close_to_now_passes(): test.TestOutcome {
 
 function test_close_to_now_old_fails(): test.TestOutcome {
   let t = clock.now().sub(time.duration_hours(1));
-  match (test.assert_close_to_now(t, time.duration_seconds(1))) {
+  match test.assert_close_to_now(t, time.duration_seconds(1)) {
     Pass => {
       return test.fail("old timestamp should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("exceeds bound")) {
+      if !msg.contains("exceeds bound") {
         return test.fail("expected 'exceeds bound': " + msg);
       }
       return test.pass();
@@ -142,7 +142,7 @@ function test_close_to_now_old_fails(): test.TestOutcome {
 
 function test_close_to_now_future_skew_fails(): test.TestOutcome {
   let t = clock.now().add(time.duration_hours(1));
-  match (test.assert_close_to_now(t, time.duration_seconds(1))) {
+  match test.assert_close_to_now(t, time.duration_seconds(1)) {
     Pass => {
       return test.fail("future timestamp should fail");
     },

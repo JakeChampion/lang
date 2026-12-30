@@ -16,7 +16,7 @@ import "../ssauniquemeaning" as meaning;
 import "../ssauniqueunit" as unit;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -25,7 +25,7 @@ function find(rows: ssaprepare.Emitted[], name: string): i32 {
   let at = -1;
   let i = 0;
   for row in rows {
-    if (row.label_name == name) {
+    if row.label_name == name {
       require(at < 0, 201);
       at = i;
     }
@@ -39,7 +39,7 @@ function find(rows: ssaprepare.Emitted[], name: string): i32 {
 function kind_of(row: ssaprepare.Emitted, v: i32): i32 {
   for block in row.body.formed.f.blocks {
     for ins in block.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return ins.kind_tag;
       }
     }
@@ -54,9 +54,9 @@ function loaded_value(row: ssaprepare.Emitted, v: i32): bool {
   let loaded = false;
   for at in reached(row, v, []) {
     let kind = kind_of(row, at);
-    if (kind == 40) {
+    if kind == 40 {
       loaded = true;
-    } else if (kind != 8 && kind != 1 && !(kind == 6 && at < row.body.formed.f.nparams)) {
+    } else if kind != 8 && kind != 1 && !(kind == 6 && at < row.body.formed.f.nparams) {
       return false;
     }
   }
@@ -65,11 +65,11 @@ function loaded_value(row: ssaprepare.Emitted, v: i32): bool {
 
 // `v` and each value that a phi among them reads.
 function reached(row: ssaprepare.Emitted, v: i32, seen: i32[]): i32[] {
-  if (util.index_of_i32(seen, v) >= 0) {
+  if util.index_of_i32(seen, v) >= 0 {
     return seen;
   }
   let out = seen.append(v);
-  if (kind_of(row, v) == 8) {
+  if kind_of(row, v) == 8 {
     for a in phi_args(row, v) {
       out = reached(row, a, out);
     }
@@ -80,7 +80,7 @@ function reached(row: ssaprepare.Emitted, v: i32, seen: i32[]): i32[] {
 function phi_args(row: ssaprepare.Emitted, v: i32): i32[] {
   for block in row.body.formed.f.blocks {
     for ins in block.insts {
-      if (ins.result == v) {
+      if ins.result == v {
         return ins.args;
       }
     }
@@ -92,7 +92,7 @@ function loaded_link(row: ssaprepare.Emitted): () {
   let calls = 0;
   for block in row.body.formed.f.blocks {
     for op in block.insts {
-      if (op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique") {
+      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique" {
         require(op.args.len() == 1, 203);
         require(loaded_value(row, op.args[0]), 204);
         calls += 1;
@@ -129,10 +129,10 @@ function refusals(out: ssaprepare.Output, name: string): () {
 }
 
 function program(source: string, name: string, arm: bool): () {
-  let target = if (arm) { "arm64-darwin" } else { "x86-64-linux" };
+  let target = if arm { "arm64-darwin" } else { "x86-64-linux" };
   let g = semlower.program(semlower.driven(parser.parse_module(lexer.tokenize(source)), target));
   let sw = asmcore.Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
-  let out = if (arm) { asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true) } else { asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true) };
+  let out = if arm { asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true) } else { asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true) };
   refusals(out, name);
 }
 

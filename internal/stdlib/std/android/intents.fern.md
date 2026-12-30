@@ -97,11 +97,11 @@ pub struct Intent { held: jni.Global }
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
 function begin(e: jni.Env): bool {
-  if (e.is_null()) {
+  if e.is_null() {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     jni.delete_local_ref(e, pending);
     return false;
   }
@@ -115,7 +115,7 @@ function end(e: jni.Env): () {
 // The onNewIntent of the activity `activity`: the Java Intent `intent` is
 // now the intent of the activity, and the loop gets an event about it.
 pub function arrived(e: jni.Env, activity: usize, intent: usize): () {
-  if (intent == 0 as usize || !begin(e)) {
+  if intent == 0 as usize || !begin(e) {
     return;
   }
   defer end(e);
@@ -136,7 +136,7 @@ pub function arrived(e: jni.Env, activity: usize, intent: usize): () {
 // The event `e` of the loop tells that `arrived` gave an activity a new
 // intent.
 pub function event(e: android.Event): bool {
-  return match (e) {
+  return match e {
     android.Posted(kind, _) => kind == ARRIVED,
     _ => false,
   };
@@ -146,11 +146,11 @@ pub function event(e: android.Event): bool {
 // it, or the last intent that `arrived` got for it. It is None while the
 // loop has no activity.
 pub function current(ctx: usize): Option[Intent] {
-  if (android.detached(ctx)) {
+  if android.detached(ctx) {
     return None;
   }
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return None;
   }
   defer end(e);
@@ -161,11 +161,11 @@ pub function current(ctx: usize): Option[Intent] {
   let Ok(got) = c.get_intent(e, bindings.Activity { ref: android.activity_object(ctx) }) else {
     return None;
   };
-  if (got.is_null()) {
+  if got.is_null() {
     return None;
   }
   let held = jni.new_global_ref(e, got.ref);
-  if (held.is_null()) {
+  if held.is_null() {
     return None;
   }
   return Some(Intent { held: held });
@@ -178,7 +178,7 @@ const TAKEN: string = "dev.fern.intents.taken";
 // Java refuses the mark.
 function mark(ctx: usize, i: Intent): bool {
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return false;
   }
   defer end(e);
@@ -187,7 +187,7 @@ function mark(ctx: usize, i: Intent): bool {
   };
   defer c.release(e);
   let x = bindings.Intent { ref: i.held.ref };
-  if (c.get_boolean_extra(e, x, TAKEN, false).unwrap_or(true)) {
+  if c.get_boolean_extra(e, x, TAKEN, false).unwrap_or(true) {
     return false;
   }
   return c.put_extra_string_boolean(e, x, TAKEN, true).is_ok();
@@ -197,7 +197,7 @@ function mark(ctx: usize, i: Intent): bool {
 // gives None until the activity in front has another intent.
 pub function take(ctx: usize): Option[Intent] {
   let i = current(ctx)?;
-  if (mark(ctx, i)) {
+  if mark(ctx, i) {
     return Some(i);
   }
   release(ctx, i);
@@ -230,7 +230,7 @@ pub function current_extra(ctx: usize, name: string): string {
 // has none.
 function text_of(ctx: usize, i: Intent, read: (jni.Env, bindings.IntentClass, bindings.Intent) => Result[string, jni.JavaError]): string {
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return "";
   }
   defer end(e);
@@ -238,7 +238,7 @@ function text_of(ctx: usize, i: Intent, read: (jni.Env, bindings.IntentClass, bi
     return "";
   };
   defer c.release(e);
-  return match (read(e, c, bindings.Intent { ref: i.held.ref })) {
+  return match read(e, c, bindings.Intent { ref: i.held.ref }) {
     Ok(text) => text,
     Err(_) => "",
   };
@@ -276,7 +276,7 @@ function chars_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, nam
 
 // The `toString` of the object `got`, or "" for null.
 function shown_text(e: jni.Env, got: usize): Result[string, jni.JavaError] {
-  if (got == 0 as usize) {
+  if got == 0 as usize {
     return Ok("");
   }
   let text = jni.call_object(e, got, "toString", "()Ljava/lang/String;", []);
@@ -299,7 +299,7 @@ function uri_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name:
 // has no whole number with that name.
 pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32 {
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return otherwise;
   }
   defer end(e);
@@ -307,7 +307,7 @@ pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32
     return otherwise;
   };
   defer c.release(e);
-  return match (c.get_int_extra(e, bindings.Intent { ref: i.held.ref }, name, otherwise)) {
+  return match c.get_int_extra(e, bindings.Intent { ref: i.held.ref }, name, otherwise) {
     Ok(n) => n,
     Err(_) => otherwise,
   };
@@ -323,7 +323,7 @@ pub function release(ctx: usize, i: Intent): () {
 // owns the descriptor and closes it.
 pub function open(ctx: usize, uri: string): Option[i32] {
   let e = android.env(ctx);
-  if (uri == "" || android.detached(ctx) || !begin(e)) {
+  if uri == "" || android.detached(ctx) || !begin(e) {
     return None;
   }
   defer end(e);
@@ -331,8 +331,8 @@ pub function open(ctx: usize, uri: string): Option[i32] {
     return None;
   };
   defer c.release(e);
-  return match (descriptor(e, c, bindings.Context { ref: android.activity_object(ctx) }, uri)) {
-    Ok(fd) => if (fd < 0) { None } else { Some(fd) },
+  return match descriptor(e, c, bindings.Context { ref: android.activity_object(ctx) }, uri) {
+    Ok(fd) => if fd < 0 { None } else { Some(fd) },
     Err(_) => None,
   };
 }
@@ -340,11 +340,11 @@ pub function open(ctx: usize, uri: string): Option[i32] {
 function descriptor(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri: string): Result[i32, jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, app)?;
   let parsed = c.uri.parse(e, uri)?;
-  if (resolver.is_null() || parsed.is_null()) {
+  if resolver.is_null() || parsed.is_null() {
     return Ok(-1);
   }
   let file = c.content_resolver.open_file_descriptor(e, resolver, parsed, "r")?;
-  if (file.is_null()) {
+  if file.is_null() {
     return Ok(-1);
   }
   return c.parcel_file_descriptor.detach_fd(e, file);
@@ -355,7 +355,7 @@ function descriptor(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri:
 // content does not give it, or when the app cannot read the content.
 pub function named(ctx: usize, uri: string): (string, string) {
   let e = android.env(ctx);
-  if (uri == "" || android.detached(ctx) || !begin(e)) {
+  if uri == "" || android.detached(ctx) || !begin(e) {
     return ("", "");
   }
   defer end(e);
@@ -369,7 +369,7 @@ pub function named(ctx: usize, uri: string): (string, string) {
 
 // The text of `got`, or "" for an error. No exception stays.
 function text_or_none(e: jni.Env, got: Result[string, jni.JavaError]): string {
-  return match (got) {
+  return match got {
     Ok(text) => text,
     Err(_) => "",
   };
@@ -378,7 +378,7 @@ function text_or_none(e: jni.Env, got: Result[string, jni.JavaError]): string {
 function content_type(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri: string): Result[string, jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, app)?;
   let parsed = c.uri.parse(e, uri)?;
-  if (resolver.is_null() || parsed.is_null()) {
+  if resolver.is_null() || parsed.is_null() {
     return Ok("");
   }
   return c.content_resolver.get_type(e, resolver, parsed);
@@ -390,12 +390,12 @@ const DISPLAY_NAME: string = "_display_name";
 function display_name(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri: string): Result[string, jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, app)?;
   let parsed = c.uri.parse(e, uri)?;
-  if (resolver.is_null() || parsed.is_null()) {
+  if resolver.is_null() || parsed.is_null() {
     return Ok("");
   }
   let none = jni.Object { ref: 0 };
   let rows = c.content_resolver.query(e, resolver, parsed, none, "", none, "")?;
-  if (rows.is_null()) {
+  if rows.is_null() {
     return Ok("");
   }
   let name = first_name(e, c.cursor, rows);
@@ -404,11 +404,11 @@ function display_name(e: jni.Env, c: bindings.Classes, app: bindings.Context, ur
 }
 
 function first_name(e: jni.Env, c: bindings.CursorClass, rows: bindings.Cursor): Result[string, jni.JavaError] {
-  if (!c.move_to_first(e, rows)?) {
+  if !c.move_to_first(e, rows)? {
     return Ok("");
   }
   let column = c.get_column_index(e, rows, DISPLAY_NAME)?;
-  if (column < 0) {
+  if column < 0 {
     return Ok("");
   }
   return c.get_string(e, rows, column);
@@ -419,7 +419,7 @@ function first_name(e: jni.Env, c: bindings.CursorClass, rows: bindings.Cursor):
 // takes the link.
 pub function browse(ctx: usize, uri: string): bool {
   let e = android.env(ctx);
-  if (uri == "" || android.detached(ctx) || !begin(e)) {
+  if uri == "" || android.detached(ctx) || !begin(e) {
     return false;
   }
   defer end(e);
@@ -432,7 +432,7 @@ pub function browse(ctx: usize, uri: string): bool {
 
 function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[bool, jni.JavaError] {
   let parsed = c.uri.parse(e, uri)?;
-  if (parsed.is_null()) {
+  if parsed.is_null() {
     return Ok(false);
   }
   let intent = c.intent.new(e, "android.intent.action.VIEW", parsed)?;
@@ -452,7 +452,7 @@ pub enum Extra { Text(string, string), Whole(string, i32), Long(string, i64), Fl
 // intent, and when Android does not let the app start it.
 pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bool {
   let e = android.env(ctx);
-  if (action == "" || android.detached(ctx) || !begin(e)) {
+  if action == "" || android.detached(ctx) || !begin(e) {
     return false;
   }
   defer end(e);
@@ -465,15 +465,15 @@ pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bo
 
 function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[bool, jni.JavaError] {
   let parsed = bindings.Uri { ref: 0 as usize };
-  if (uri != "") {
+  if uri != "" {
     parsed = c.uri.parse(e, uri)?;
-    if (parsed.is_null()) {
+    if parsed.is_null() {
       return Ok(false);
     }
   }
   let intent = c.intent.new(e, action, parsed)?;
   for extra in extras {
-    let filled = match (extra) {
+    let filled = match extra {
       Text(name, value) => c.intent.put_extra_string_string(e, intent, name, value)?,
       Whole(name, value) => c.intent.put_extra_string_int(e, intent, name, value)?,
       Long(name, value) => c.intent.put_extra_string_long(e, intent, name, value)?,
@@ -489,7 +489,7 @@ function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, act
 // and when Android cannot show the sheet.
 pub function share(ctx: usize, text: string): bool {
   let e = android.env(ctx);
-  if (text == "" || android.detached(ctx) || !begin(e)) {
+  if text == "" || android.detached(ctx) || !begin(e) {
     return false;
   }
   defer end(e);
@@ -506,7 +506,7 @@ function offered(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, t
   let filled = c.intent.put_extra_string_string(e, intent, "android.intent.extra.TEXT", text)?;
   // A null title gives the title of the system.
   let sheet = c.intent.create_chooser(e, intent, jni.Object { ref: 0 as usize })?;
-  if (sheet.is_null()) {
+  if sheet.is_null() {
     return Ok(false);
   }
   c.activity.start_activity(e, activity, sheet)?;

@@ -39,7 +39,7 @@ const OFFSET_MAX: i32 = 2147483647;
 function bogosqrt(n_in: i32): i32 {
   let n = n_in;
   let i = 1;
-  while (n > 0) {
+  while n > 0 {
     i <<= 1;
     n >>= 2;
   }
@@ -50,13 +50,13 @@ function bogosqrt(n_in: i32): i32 {
 // `-H` gives `heuristic`.
 pub function gnu_search(n: i32, m: i32, minimal: bool, heuristic: bool): Search {
   let t = bogosqrt(n + m + 3).max(4096);
-  return Search { kind: GNU, heuristic: heuristic, too_expensive: if (minimal) { OFFSET_MAX } else { t } };
+  return Search { kind: GNU, heuristic: heuristic, too_expensive: if minimal { OFFSET_MAX } else { t } };
 }
 
 // The search of xdiff for `n` and `m` lines.
 pub function xdiff_search(n: i32, m: i32, minimal: bool): Search {
   let t = bogosqrt(n + m + 3).max(256);
-  return Search { kind: XDIFF, heuristic: true, too_expensive: if (minimal) { OFFSET_MAX } else { t } };
+  return Search { kind: XDIFF, heuristic: true, too_expensive: if minimal { OFFSET_MAX } else { t } };
 }
 
 // The offsets of the vectors of the search in one array: the forward
@@ -67,12 +67,12 @@ struct Space { fo: i32, bo: i32, ps: i32, s: Search }
 function part(own v: i32[], sp: Space, x: i32, y: i32, lo_min: bool, hi_min: bool): i32[] {
   v = v.with(sp.ps, x);
   v = v.with(sp.ps + 1, y);
-  v = v.with(sp.ps + 2, if (lo_min) { 1 } else { 0 });
-  return v.with(sp.ps + 3, if (hi_min) { 1 } else { 0 });
+  v = v.with(sp.ps + 2, if lo_min { 1 } else { 0 });
+  return v.with(sp.ps + 3, if hi_min { 1 } else { 0 });
 }
 
 function abs_i64(v: i64): i64 {
-  return if (v < 0i64) { -v } else { v };
+  return if v < 0i64 { -v } else { v };
 }
 
 // The midpoint of a shortest edit script for the box [xoff, xlim) x
@@ -92,97 +92,97 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
   let bmin = bmid;
   let bmax = bmid;
   let odd = (fmid - bmid & 1) != 0;
-  let heur_min = if (sp.s.kind == GNU) { 200 } else { 256 };
+  let heur_min = if sp.s.kind == GNU { 200 } else { 256 };
   v = v.with(fo + fmid, xoff);
   v = v.with(bo + bmid, xlim);
   let c = 1;
-  while (true) {
+  while true {
     let big_snake = false;
-    if (fmin > dmin) {
+    if fmin > dmin {
       fmin -= 1;
       v = v.with(fo + fmin - 1, -1);
     } else {
       fmin += 1;
     }
-    if (fmax < dmax) {
+    if fmax < dmax {
       fmax += 1;
       v = v.with(fo + fmax + 1, -1);
     } else {
       fmax -= 1;
     }
     let d = fmax;
-    while (d >= fmin) {
+    while d >= fmin {
       let tlo = v[fo + d - 1];
       let thi = v[fo + d + 1];
-      let x0 = if (tlo < thi) { thi } else { tlo + 1 };
+      let x0 = if tlo < thi { thi } else { tlo + 1 };
       let x = x0;
       let y = x0 - d;
       // Most diagonals match no line. Only a match can start a long snake.
-      if (x < xlim && y < ylim && xv[x] == yv[y]) {
+      if x < xlim && y < ylim && xv[x] == yv[y] {
         x += 1;
         y += 1;
-        while (x < xlim && y < ylim && xv[x] == yv[y]) {
+        while x < xlim && y < ylim && xv[x] == yv[y] {
           x += 1;
           y += 1;
         }
-        if (x - x0 > SNAKE_LIMIT) {
+        if x - x0 > SNAKE_LIMIT {
           big_snake = true;
         }
       }
       v = v.with(fo + d, x);
-      if (odd && bmin <= d && d <= bmax && v[bo + d] <= x) {
+      if odd && bmin <= d && d <= bmax && v[bo + d] <= x {
         return part(v, sp, x, y, true, true);
       }
       d -= 2;
     }
-    if (bmin > dmin) {
+    if bmin > dmin {
       bmin -= 1;
       v = v.with(bo + bmin - 1, OFFSET_MAX);
     } else {
       bmin += 1;
     }
-    if (bmax < dmax) {
+    if bmax < dmax {
       bmax += 1;
       v = v.with(bo + bmax + 1, OFFSET_MAX);
     } else {
       bmax -= 1;
     }
     d = bmax;
-    while (d >= bmin) {
+    while d >= bmin {
       let tlo = v[bo + d - 1];
       let thi = v[bo + d + 1];
-      let x0 = if (tlo < thi) { tlo } else { thi - 1 };
+      let x0 = if tlo < thi { tlo } else { thi - 1 };
       let x = x0;
       let y = x0 - d;
-      if (xoff < x && yoff < y && xv[x - 1] == yv[y - 1]) {
+      if xoff < x && yoff < y && xv[x - 1] == yv[y - 1] {
         x -= 1;
         y -= 1;
-        while (xoff < x && yoff < y && xv[x - 1] == yv[y - 1]) {
+        while xoff < x && yoff < y && xv[x - 1] == yv[y - 1] {
           x -= 1;
           y -= 1;
         }
-        if (x0 - x > SNAKE_LIMIT) {
+        if x0 - x > SNAKE_LIMIT {
           big_snake = true;
         }
       }
       v = v.with(bo + d, x);
-      if (!odd && fmin <= d && d <= fmax && x <= v[fo + d]) {
+      if !odd && fmin <= d && d <= fmax && x <= v[fo + d] {
         return part(v, sp, x, y, true, true);
       }
       d -= 2;
     }
-    if (!find_minimal) {
-      if (heur_min < c && big_snake && sp.s.heuristic) {
+    if !find_minimal {
+      if heur_min < c && big_snake && sp.s.heuristic {
         let fw = best_forward(v, sp, xv, yv, xoff, xlim, yoff, ylim, fmin, fmax, fmid, c);
-        if (fw.0 > 0i64) {
+        if fw.0 > 0i64 {
           return part(v, sp, fw.1, fw.2, true, false);
         }
         let bw = best_backward(v, sp, xv, yv, xoff, xlim, yoff, ylim, bmin, bmax, bmid, c);
-        if (bw.0 > 0i64) {
+        if bw.0 > 0i64 {
           return part(v, sp, bw.1, bw.2, false, true);
         }
       }
-      if (c >= sp.s.too_expensive) {
+      if c >= sp.s.too_expensive {
         return give_up(v, sp, xoff, xlim, yoff, ylim, fmin, fmax, bmin, bmax);
       }
     }
@@ -194,7 +194,7 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
 // `dd` from the middle diagonal, and true when it is worth more than the
 // cost `c` allows.
 function worth(s: Search, progress: i64, dd: i64, c: i32): (i64, bool) {
-  if (s.kind == GNU) {
+  if s.kind == GNU {
     return (progress, progress > 12i64 * (c as i64 + abs_i64(dd)));
   }
   let v = progress - abs_i64(dd);
@@ -208,15 +208,15 @@ function best_forward(v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim
   let bx = 0;
   let by = 0;
   let d = fmax;
-  while (d >= fmin) {
+  while d >= fmin {
     let dd = (d - fmid) as i64;
     let x = v[sp.fo + d];
     let y = x - d;
     let (gain, enough) = worth(sp.s, (x - xoff + (y - yoff)) as i64, dd, c);
-    if (enough && gain > best && xoff + SNAKE_LIMIT <= x && x < xlim && yoff + SNAKE_LIMIT <= y && y < ylim) {
+    if enough && gain > best && xoff + SNAKE_LIMIT <= x && x < xlim && yoff + SNAKE_LIMIT <= y && y < ylim {
       let k = 1;
-      while (xv[x - k] == yv[y - k]) {
-        if (k == SNAKE_LIMIT) {
+      while xv[x - k] == yv[y - k] {
+        if k == SNAKE_LIMIT {
           best = gain;
           bx = x;
           by = y;
@@ -235,15 +235,15 @@ function best_backward(v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xli
   let bx = 0;
   let by = 0;
   let d = bmax;
-  while (d >= bmin) {
+  while d >= bmin {
     let dd = (d - bmid) as i64;
     let x = v[sp.bo + d];
     let y = x - d;
     let (gain, enough) = worth(sp.s, (xlim - x + (ylim - y)) as i64, dd, c);
-    if (enough && gain > best && xoff < x && x <= xlim - SNAKE_LIMIT && yoff < y && y <= ylim - SNAKE_LIMIT) {
+    if enough && gain > best && xoff < x && x <= xlim - SNAKE_LIMIT && yoff < y && y <= ylim - SNAKE_LIMIT {
       let k = 0;
-      while (xv[x + k] == yv[y + k]) {
-        if (k == SNAKE_LIMIT - 1) {
+      while xv[x + k] == yv[y + k] {
+        if k == SNAKE_LIMIT - 1 {
           best = gain;
           bx = x;
           by = y;
@@ -263,17 +263,17 @@ function give_up(own v: i32[], sp: Space, xoff: i32, xlim: i32, yoff: i32, ylim:
   let fxybest = -1;
   let fxbest = 0;
   let d = fmax;
-  while (d >= fmin) {
+  while d >= fmin {
     let x = v[sp.fo + d];
-    if (x > xlim) {
+    if x > xlim {
       x = xlim;
     }
     let y = x - d;
-    if (ylim < y) {
+    if ylim < y {
       x = ylim + d;
       y = ylim;
     }
-    if (fxybest < x + y) {
+    if fxybest < x + y {
       fxybest = x + y;
       fxbest = x;
     }
@@ -282,23 +282,23 @@ function give_up(own v: i32[], sp: Space, xoff: i32, xlim: i32, yoff: i32, ylim:
   let bxybest = OFFSET_MAX;
   let bxbest = 0;
   d = bmax;
-  while (d >= bmin) {
+  while d >= bmin {
     let x = v[sp.bo + d];
-    if (x < xoff) {
+    if x < xoff {
       x = xoff;
     }
     let y = x - d;
-    if (y < yoff) {
+    if y < yoff {
       x = yoff + d;
       y = yoff;
     }
-    if (x + y < bxybest) {
+    if x + y < bxybest {
       bxybest = x + y;
       bxbest = x;
     }
     d -= 2;
   }
-  if (xlim + ylim - bxybest < fxybest - (xoff + yoff)) {
+  if xlim + ylim - bxybest < fxybest - (xoff + yoff) {
     return part(v, sp, fxbest, fxybest - fxbest, true, false);
   }
   return part(v, sp, bxbest, bxybest - bxbest, false, true);
@@ -306,7 +306,7 @@ function give_up(own v: i32[], sp: Space, xoff: i32, xlim: i32, yoff: i32, ylim:
 
 // Stack entries occupy five slots. A popped entry can be overwritten whole.
 function push_box(own stack: i32[], top: i32, xoff: i32, xlim: i32, yoff: i32, ylim: i32, minimal: i32): i32[] {
-  if (top == stack.len()) {
+  if top == stack.len() {
     return stack.append(xoff).append(xlim).append(yoff).append(ylim).append(minimal);
   }
   return stack.with(top, xoff).with(top + 1, xlim).with(top + 2, yoff).with(top + 3, ylim).with(top + 4, minimal);
@@ -318,11 +318,11 @@ function without_snakes(xv: i32[], yv: i32[], xoff_in: i32, xlim_in: i32, yoff_i
   let xlim = xlim_in;
   let yoff = yoff_in;
   let ylim = ylim_in;
-  while (xoff < xlim && yoff < ylim && xv[xoff] == yv[yoff]) {
+  while xoff < xlim && yoff < ylim && xv[xoff] == yv[yoff] {
     xoff += 1;
     yoff += 1;
   }
-  while (xoff < xlim && yoff < ylim && xv[xlim - 1] == yv[ylim - 1]) {
+  while xoff < xlim && yoff < ylim && xv[xlim - 1] == yv[ylim - 1] {
     xlim -= 1;
     ylim -= 1;
   }
@@ -332,7 +332,7 @@ function without_snakes(xv: i32[], yv: i32[], xoff_in: i32, xlim_in: i32, yoff_i
 // Marks the lines [from, to) of one sequence: the line `k` at
 // `flags[base + real[k]]`.
 function mark_all(own flags: u8[], real: i32[], base: i32, from: i32, to: i32): u8[] {
-  if (real.len() == 0) {
+  if real.len() == 0 {
     for k in from..to {
       flags = flags.with(base + k, 1 as u8);
     }
@@ -356,26 +356,26 @@ pub function compareseq(own flags: u8[], xv: i32[], xreal: i32[], yv: i32[], yre
   let diags = n + m + 3;
   let sp = Space { fo: m + 1, bo: diags + m + 1, ps: 2 * diags, s: s };
   let v = __alloc_i32(2 * diags + 4);
-  let stack = [0, n, 0, m, if (minimal) { 1 } else { 0 }];
+  let stack = [0, n, 0, m, if minimal { 1 } else { 0 }];
   let top = 5;
-  while (top > 0) {
+  while top > 0 {
     top -= 5;
     let xoff = stack[top];
     let xlim = stack[top + 1];
     let yoff = stack[top + 2];
     let ylim = stack[top + 3];
     let find_minimal = stack[top + 4] != 0;
-    while (true) {
+    while true {
       let (x0, x1, y0, y1) = without_snakes(xv, yv, xoff, xlim, yoff, ylim);
       xoff = x0;
       xlim = x1;
       yoff = y0;
       ylim = y1;
-      if (xoff == xlim) {
+      if xoff == xlim {
         flags = mark_all(flags, yreal, base1, yoff, ylim);
         break;
       }
-      if (yoff == ylim) {
+      if yoff == ylim {
         flags = mark_all(flags, xreal, base0, xoff, xlim);
         break;
       }
@@ -405,9 +405,9 @@ pub function lines_of(data: u8[]): Lines {
   let starts: i32[] = [0];
   let at = 0;
   let n = data.len();
-  while (at < n) {
+  while at < n {
     let nl = __memchr_bytes(data, 10, at);
-    at = if (nl < 0) { n } else { nl + 1 };
+    at = if nl < 0 { n } else { nl + 1 };
     starts = starts.append(at);
   }
   return Lines { data: data, starts: starts };
@@ -421,7 +421,7 @@ function same_line(a: Lines, i: i32, b: Lines, j: i32): bool {
   let s1 = a.starts[i];
   let n = a.starts[i + 1] - s1;
   let s2 = b.starts[j];
-  if (b.starts[j + 1] - s2 != n) {
+  if b.starts[j + 1] - s2 != n {
     return false;
   }
   return __mismatch_bytes(a.data, s1, b.data, s2, n) == n;
@@ -445,7 +445,7 @@ function classify(a: Lines, b: Lines): Classes {
   let n1 = a.count();
   let n2 = b.count();
   let size = 16;
-  while (size < 2 * (n1 + n2)) {
+  while size < 2 * (n1 + n2) {
     size *= 2;
   }
   let mask = (size - 1) as u64;
@@ -458,27 +458,27 @@ function classify(a: Lines, b: Lines): Classes {
   let hb = __alloc_i32(n2);
   let count = 0;
   for side in 0..2 {
-    let l = if (side == 0) { a } else { b };
+    let l = if side == 0 { a } else { b };
     for i in 0..l.count() {
       let at = (line_hash(l, i) & mask) as i32;
       let cls = -1;
-      while (slots[at] != 0) {
+      while slots[at] != 0 {
         let c = slots[at] - 1;
-        let fl = if (first_side[c] == 0) { a } else { b };
-        if (same_line(fl, first_line[c], l, i)) {
+        let fl = if first_side[c] == 0 { a } else { b };
+        if same_line(fl, first_line[c], l, i) {
           cls = c;
           break;
         }
         at = at + 1 & size - 1;
       }
-      if (cls < 0) {
+      if cls < 0 {
         cls = count;
         count += 1;
         slots = slots.with(at, cls + 1);
         first_side = first_side.append(side);
         first_line = first_line.append(i);
       }
-      if (side == 0) {
+      if side == 0 {
         ha = ha.with(i, cls);
       } else {
         hb = hb.with(i, cls);
@@ -532,40 +532,40 @@ const SIMSCAN_WINDOW: i32 = 100;
 // It follows the C line for line, so that the output stays that of git.
 // fern-lint: allow cyclomatic-complexity
 function clean_mmatch(dis: u8[], i: i32, s_in: i32, e_in: i32): bool {
-  let s = if (i - s_in > SIMSCAN_WINDOW) { i - SIMSCAN_WINDOW } else { s_in };
-  let e = if (e_in - i > SIMSCAN_WINDOW) { i + SIMSCAN_WINDOW } else { e_in };
+  let s = if i - s_in > SIMSCAN_WINDOW { i - SIMSCAN_WINDOW } else { s_in };
+  let e = if e_in - i > SIMSCAN_WINDOW { i + SIMSCAN_WINDOW } else { e_in };
   let rdis0 = 0;
   let rpdis0 = 1;
   let r = 1;
-  while (i - r >= s) {
+  while i - r >= s {
     let d = dis[i - r];
-    if (d == 0 as u8) {
+    if d == 0 as u8 {
       rdis0 += 1;
-    } else if (d == 2 as u8) {
+    } else if d == 2 as u8 {
       rpdis0 += 1;
     } else {
       break;
     }
     r += 1;
   }
-  if (rdis0 == 0) {
+  if rdis0 == 0 {
     return false;
   }
   let rdis1 = 0;
   let rpdis1 = 1;
   r = 1;
-  while (i + r <= e) {
+  while i + r <= e {
     let d = dis[i + r];
-    if (d == 0 as u8) {
+    if d == 0 as u8 {
       rdis1 += 1;
-    } else if (d == 2 as u8) {
+    } else if d == 2 as u8 {
       rpdis1 += 1;
     } else {
       break;
     }
     r += 1;
   }
-  if (rdis1 == 0) {
+  if rdis1 == 0 {
     return false;
   }
   rdis1 += rdis0;
@@ -578,11 +578,11 @@ function clean_mmatch(dis: u8[], i: i32, s_in: i32, e_in: i32): bool {
 function trim_ends(h1: i32[], lo1: i32, hi1: i32, h2: i32[], lo2: i32, hi2: i32): (i32, i32) {
   let start = 0;
   let lim = (hi1 - lo1).min(hi2 - lo2);
-  while (start < lim && h1[lo1 + start] == h2[lo2 + start]) {
+  while start < lim && h1[lo1 + start] == h2[lo2 + start] {
     start += 1;
   }
   let tail = 0;
-  while (tail < lim - start && h1[hi1 - 1 - tail] == h2[hi2 - 1 - tail]) {
+  while tail < lim - start && h1[hi1 - 1 - tail] == h2[hi2 - 1 - tail] {
     tail += 1;
   }
   return (start, tail);
@@ -595,7 +595,7 @@ function discards(h: i32[], other: i32[], lo: i32, dstart: i32, dend: i32, nrec:
   let dis = __alloc_u8(nrec + 1);
   for i in dstart..dend {
     let nm = other[h[i]];
-    dis = dis.with(i - lo, if (nm == 0) { 0 as u8 } else if (nm >= mlim) { 2 as u8 } else { 1 as u8 });
+    dis = dis.with(i - lo, if nm == 0 { 0 as u8 } else if nm >= mlim { 2 as u8 } else { 1 as u8 });
   }
   return dis;
 }
@@ -608,7 +608,7 @@ function kept_records(own rchg: u8[], h: i32[], dis: u8[], lo: i32, dstart: i32,
   let real: i32[] = [];
   for i in dstart..dend {
     let d = dis[i - lo];
-    if (d == 1 as u8 || d == 2 as u8 && !clean_mmatch(dis, i - lo, dstart - lo, dend - 1 - lo)) {
+    if d == 1 as u8 || d == 2 as u8 && !clean_mmatch(dis, i - lo, dstart - lo, dend - 1 - lo) {
       v = v.append(h[i]);
       real = real.append(i);
     } else {
@@ -664,7 +664,7 @@ function myers_of(own r: u8[], own c1: i32[], own c2: i32[], x: Side, lo1: i32, 
 
 // Marks the lines [line, line + count) of one side, counted from 1.
 function mark(own e: Env, side: i32, line: i32, count: i32): Env {
-  let b = if (side == 0) { base0(e) } else { base1(e) };
+  let b = if side == 0 { base0(e) } else { base1(e) };
   let rchg = e.rchg;
   for k in 0..count {
     rchg = rchg.with(b + line - 1 + k, 1 as u8);
@@ -689,7 +689,7 @@ function fill_hashmap(own e: Env, line1: i32, count1: i32, line2: i32, count2: i
   let has_matches = false;
   for k in 0..count1 {
     let c = e.ha[line1 - 1 + k];
-    if (first[c] == 0) {
+    if first[c] == 0 {
       first = first.with(c, line1 + k);
       order = order.append(c);
     } else {
@@ -698,9 +698,9 @@ function fill_hashmap(own e: Env, line1: i32, count1: i32, line2: i32, count2: i
   }
   for k in 0..count2 {
     let c = e.hb[line2 - 1 + k];
-    if (first[c] != 0) {
+    if first[c] != 0 {
       has_matches = true;
-      other = other.with(c, if (other[c] != 0) { NON_UNIQUE } else { line2 + k });
+      other = other.with(c, if other[c] != 0 { NON_UNIQUE } else { line2 + k });
     }
   }
   let (entry1, entry2) = unique_pairs(first, other, order);
@@ -721,7 +721,7 @@ function unique_pairs(first: i32[], other: i32[], order: i32[]): (i32[], i32[]) 
   let entry2: i32[] = [];
   for c in order {
     let l2 = other[c];
-    if (l2 != 0 && l2 != NON_UNIQUE) {
+    if l2 != 0 && l2 != NON_UNIQUE {
       entry1 = entry1.append(first[c]);
       entry2 = entry2.append(l2);
     }
@@ -738,27 +738,27 @@ function longest_sequence(entry2: i32[]): i32[] {
   for k in 0..entry2.len() {
     let left = -1;
     let right = longest;
-    while (left + 1 < right) {
+    while left + 1 < right {
       let middle = left + (right - left) / 2;
-      if (entry2[seq[middle]] > entry2[k]) {
+      if entry2[seq[middle]] > entry2[k] {
         right = middle;
       } else {
         left = middle;
       }
     }
-    previous = previous.with(k, if (left < 0) { -1 } else { seq[left] });
+    previous = previous.with(k, if left < 0 { -1 } else { seq[left] });
     let i = left + 1;
     seq = seq.with(i, k);
-    if (i == longest) {
+    if i == longest {
       longest += 1;
     }
   }
   let chain: i32[] = [];
-  if (longest == 0) {
+  if longest == 0 {
     return chain;
   }
   let at = seq[longest - 1];
-  while (at >= 0) {
+  while at >= 0 {
     chain = chain.append(at);
     at = previous[at];
   }
@@ -768,18 +768,18 @@ function longest_sequence(entry2: i32[]): i32[] {
 // The patience diff of the lines from `line1` (`count1` of them) and from
 // `line2`, counted from 1.
 function patience(own e: Env, line1: i32, count1: i32, line2: i32, count2: i32): Env {
-  if (count1 == 0) {
+  if count1 == 0 {
     return mark(e, 1, line2, count2);
   }
-  if (count2 == 0) {
+  if count2 == 0 {
     return mark(e, 0, line1, count1);
   }
   let (e1, entry1, entry2, has_matches) = fill_hashmap(e, line1, count1, line2, count2);
-  if (!has_matches) {
+  if !has_matches {
     return mark(mark(e1, 0, line1, count1), 1, line2, count2);
   }
   let chain = longest_sequence(entry2);
-  if (chain.len() == 0) {
+  if chain.len() == 0 {
     return myers(e1, line1 - 1, line1 - 1 + count1, line2 - 1, line2 - 1 + count2);
   }
   return walk_common(e1, entry1, entry2, chain, line1, count1, line2, count2);
@@ -795,28 +795,28 @@ function walk_common(own e: Env, entry1: i32[], entry2: i32[], chain: i32[], lin
   let end1 = line1 + count1;
   let end2 = line2 + count2;
   let at = 0;
-  while (true) {
+  while true {
     let next1 = end1;
     let next2 = end2;
-    if (at < chain.len()) {
+    if at < chain.len() {
       next1 = entry1[chain[at]];
       next2 = entry2[chain[at]];
-      while (next1 > line1 && next2 > line2 && e.ha[next1 - 2] == e.hb[next2 - 2]) {
+      while next1 > line1 && next2 > line2 && e.ha[next1 - 2] == e.hb[next2 - 2] {
         next1 -= 1;
         next2 -= 1;
       }
     }
-    while (line1 < next1 && line2 < next2 && e.ha[line1 - 1] == e.hb[line2 - 1]) {
+    while line1 < next1 && line2 < next2 && e.ha[line1 - 1] == e.hb[line2 - 1] {
       line1 += 1;
       line2 += 1;
     }
-    if (next1 > line1 || next2 > line2) {
+    if next1 > line1 || next2 > line2 {
       e = patience(e, line1, next1 - line1, line2, next2 - line2);
     }
-    if (at >= chain.len()) {
+    if at >= chain.len() {
       return e;
     }
-    while (at + 1 < chain.len() && entry1[chain[at + 1]] == entry1[chain[at]] + 1 && entry2[chain[at + 1]] == entry2[chain[at]] + 1) {
+    while at + 1 < chain.len() && entry1[chain[at + 1]] == entry1[chain[at]] + 1 && entry2[chain[at + 1]] == entry2[chain[at]] + 1 {
       at += 1;
     }
     line1 = entry1[chain[at]] + 1;
@@ -839,9 +839,9 @@ function scan_a(own e: Env, line1: i32, count1: i32): (Env, HistIndex) {
   let rcnt = e.scratch2;
   let next = __alloc_i32(count1);
   let ptr = line1 + count1 - 1;
-  while (line1 <= ptr) {
+  while line1 <= ptr {
     let c = e.ha[ptr - 1];
-    if (rcnt[c] > 0) {
+    if rcnt[c] > 0 {
       next = next.with(ptr - line1, rptr[c]);
     }
     rptr = rptr.with(c, ptr);
@@ -865,52 +865,52 @@ function try_lcs(e: Env, ix: HistIndex, best_in: HistBest, b_ptr: i32, line1: i3
   let best = best_in;
   let b_next = b_ptr + 1;
   let c = e.hb[b_ptr - 1];
-  if (ix.rcnt[c] == 0) {
+  if ix.rcnt[c] == 0 {
     return (best, b_next);
   }
   best = HistBest { ...best, has_common: true };
-  if (ix.rcnt[c] > best.cnt) {
+  if ix.rcnt[c] > best.cnt {
     return (best, b_next);
   }
   let a_s = ix.rptr[c];
-  while (true) {
+  while true {
     let np = ix.next[a_s - line1];
     let bs = b_ptr;
     let ae = a_s;
     let be = bs;
     let rc = ix.rcnt[c];
-    while (line1 < a_s && line2 < bs && e.ha[a_s - 2] == e.hb[bs - 2]) {
+    while line1 < a_s && line2 < bs && e.ha[a_s - 2] == e.hb[bs - 2] {
       a_s -= 1;
       bs -= 1;
-      if (1 < rc) {
+      if 1 < rc {
         rc = rc.min(ix.rcnt[e.ha[a_s - 1]]);
       }
     }
-    while (ae < end1 && be < end2 && e.ha[ae] == e.hb[be]) {
+    while ae < end1 && be < end2 && e.ha[ae] == e.hb[be] {
       ae += 1;
       be += 1;
-      if (1 < rc) {
+      if 1 < rc {
         rc = rc.min(ix.rcnt[e.ha[ae - 1]]);
       }
     }
-    if (b_next <= be) {
+    if b_next <= be {
       b_next = be + 1;
     }
-    if (best.lcs[1] - best.lcs[0] < ae - a_s || rc < best.cnt) {
+    if best.lcs[1] - best.lcs[0] < ae - a_s || rc < best.cnt {
       best = HistBest { ...best, lcs: [a_s, ae, bs, be], cnt: rc };
     }
-    if (np == 0) {
+    if np == 0 {
       break;
     }
     let stop = false;
-    while (np <= ae) {
+    while np <= ae {
       np = ix.next[np - line1];
-      if (np == 0) {
+      if np == 0 {
         stop = true;
         break;
       }
     }
-    if (stop) {
+    if stop {
       break;
     }
     a_s = np;
@@ -928,7 +928,7 @@ function find_lcs(own e: Env, line1: i32, count1: i32, line2: i32, count2: i32):
   let (e1, ix) = scan_a(e, line1, count1);
   let best = HistBest { lcs: [0, 0, 0, 0], cnt: MAX_CHAIN_LENGTH + 1, has_common: false };
   let b_ptr = line2;
-  while (b_ptr <= end2) {
+  while b_ptr <= end2 {
     let (b1, b_next) = try_lcs(e1, ix, best, b_ptr, line1, end1, line2, end2);
     best = b1;
     b_ptr = b_next;
@@ -939,7 +939,7 @@ function find_lcs(own e: Env, line1: i32, count1: i32, line2: i32, count2: i32):
     rptr = rptr.with(e1.ha[k - 1], 0);
     rcnt = rcnt.with(e1.ha[k - 1], 0);
   }
-  let fall_back = if (best.has_common && MAX_CHAIN_LENGTH < best.cnt) { 1 } else { 0 };
+  let fall_back = if best.has_common && MAX_CHAIN_LENGTH < best.cnt { 1 } else { 0 };
   return (Env { ...e1, scratch1: rptr, scratch2: rcnt }, fall_back, best.lcs);
 }
 
@@ -948,22 +948,22 @@ function histogram(own e: Env, line1_in: i32, count1_in: i32, line2_in: i32, cou
   let count1 = count1_in;
   let line2 = line2_in;
   let count2 = count2_in;
-  while (true) {
-    if (count1 <= 0 && count2 <= 0) {
+  while true {
+    if count1 <= 0 && count2 <= 0 {
       return e;
     }
-    if (count1 == 0) {
+    if count1 == 0 {
       return mark(e, 1, line2, count2);
     }
-    if (count2 == 0) {
+    if count2 == 0 {
       return mark(e, 0, line1, count1);
     }
     let (e1, fall_back, lcs) = find_lcs(e, line1, count1, line2, count2);
     e = e1;
-    if (fall_back == 1) {
+    if fall_back == 1 {
       return myers(e, line1 - 1, line1 - 1 + count1, line2 - 1, line2 - 1 + count2);
     }
-    if (lcs[0] == 0 && lcs[2] == 0) {
+    if lcs[0] == 0 && lcs[2] == 0 {
       return mark(mark(e, 0, line1, count1), 1, line2, count2);
     }
     e = histogram(e, line1, lcs[0] - line1, line2, lcs[2] - line2);
@@ -1023,15 +1023,15 @@ function get_indent(l: Lines, i: i32): i32 {
   let ret = 0;
   for k in l.starts[i]..l.starts[i + 1] {
     let c = l.data[k];
-    if (!is_space(c)) {
+    if !is_space(c) {
       return ret;
     }
-    if (c == b' ') {
+    if c == b' ' {
       ret += 1;
-    } else if (c == b'\t') {
+    } else if c == b'\t' {
       ret += 8 - ret % 8;
     }
-    if (ret >= MAX_INDENT) {
+    if ret >= MAX_INDENT {
       return MAX_INDENT;
     }
   }
@@ -1046,17 +1046,17 @@ struct Measure { end_of_file: bool, indent: i32, pre_blank: i32, pre_indent: i32
 function measure_split(l: Lines, split: i32): Measure {
   let nrec = l.count();
   let end_of_file = split >= nrec;
-  let indent = if (end_of_file) { -1 } else { get_indent(l, split) };
+  let indent = if end_of_file { -1 } else { get_indent(l, split) };
   let pre_blank = 0;
   let pre_indent = -1;
   let i = split - 1;
-  while (i >= 0) {
+  while i >= 0 {
     pre_indent = get_indent(l, i);
-    if (pre_indent != -1) {
+    if pre_indent != -1 {
       break;
     }
     pre_blank += 1;
-    if (pre_blank == MAX_BLANKS) {
+    if pre_blank == MAX_BLANKS {
       pre_indent = 0;
       break;
     }
@@ -1065,13 +1065,13 @@ function measure_split(l: Lines, split: i32): Measure {
   let post_blank = 0;
   let post_indent = -1;
   i = split + 1;
-  while (i < nrec) {
+  while i < nrec {
     post_indent = get_indent(l, i);
-    if (post_indent != -1) {
+    if post_indent != -1 {
       break;
     }
     post_blank += 1;
-    if (post_blank == MAX_BLANKS) {
+    if post_blank == MAX_BLANKS {
       post_indent = 0;
       break;
     }
@@ -1087,34 +1087,34 @@ function measure_split(l: Lines, split: i32): Measure {
 function score_add_split(m: Measure, score: (i32, i32)): (i32, i32) {
   let (effective, penalty_in) = score;
   let penalty = penalty_in;
-  if (m.pre_indent == -1 && m.pre_blank == 0) {
+  if m.pre_indent == -1 && m.pre_blank == 0 {
     penalty += START_OF_FILE_PENALTY;
   }
-  if (m.end_of_file) {
+  if m.end_of_file {
     penalty += END_OF_FILE_PENALTY;
   }
-  let post = if (m.indent == -1) { 1 + m.post_blank } else { 0 };
+  let post = if m.indent == -1 { 1 + m.post_blank } else { 0 };
   let total_blank = m.pre_blank + post;
   penalty += TOTAL_BLANK_WEIGHT * total_blank;
   penalty += POST_BLANK_WEIGHT * post;
-  let ind = if (m.indent != -1) { m.indent } else { m.post_indent };
+  let ind = if m.indent != -1 { m.indent } else { m.post_indent };
   let any_blanks = total_blank != 0;
-  if (ind == -1 || m.pre_indent == -1) {
+  if ind == -1 || m.pre_indent == -1 {
     // No adjustment.
-  } else if (ind > m.pre_indent) {
-    penalty += if (any_blanks) { RELATIVE_INDENT_WITH_BLANK_PENALTY } else { RELATIVE_INDENT_PENALTY };
-  } else if (ind == m.pre_indent) {
+  } else if ind > m.pre_indent {
+    penalty += if any_blanks { RELATIVE_INDENT_WITH_BLANK_PENALTY } else { RELATIVE_INDENT_PENALTY };
+  } else if ind == m.pre_indent {
     // No adjustment.
-  } else if (m.post_indent != -1 && m.post_indent > ind) {
-    penalty += if (any_blanks) { RELATIVE_OUTDENT_WITH_BLANK_PENALTY } else { RELATIVE_OUTDENT_PENALTY };
+  } else if m.post_indent != -1 && m.post_indent > ind {
+    penalty += if any_blanks { RELATIVE_OUTDENT_WITH_BLANK_PENALTY } else { RELATIVE_OUTDENT_PENALTY };
   } else {
-    penalty += if (any_blanks) { RELATIVE_DEDENT_WITH_BLANK_PENALTY } else { RELATIVE_DEDENT_PENALTY };
+    penalty += if any_blanks { RELATIVE_DEDENT_WITH_BLANK_PENALTY } else { RELATIVE_DEDENT_PENALTY };
   }
   return (effective + ind, penalty);
 }
 
 function score_cmp(s1: (i32, i32), s2: (i32, i32)): i32 {
-  let cmp_indents = if (s1.0 > s2.0) { 1 } else if (s1.0 < s2.0) { -1 } else { 0 };
+  let cmp_indents = if s1.0 > s2.0 { 1 } else if s1.0 < s2.0 { -1 } else { 0 };
   return INDENT_WEIGHT * cmp_indents + (s1.1 - s2.1);
 }
 
@@ -1127,42 +1127,42 @@ struct Group { start: i32, end: i32 }
 
 function group_init(r: u8[], s: Side): Group {
   let end = 0;
-  while (r[s.base + end] != 0 as u8) {
+  while r[s.base + end] != 0 as u8 {
     end += 1;
   }
   return Group { start: 0, end: end };
 }
 
 function group_next(r: u8[], s: Side, g: Group): (Group, bool) {
-  if (g.end == s.n) {
+  if g.end == s.n {
     return (g, false);
   }
   let start = g.end + 1;
   let end = start;
-  while (r[s.base + end] != 0 as u8) {
+  while r[s.base + end] != 0 as u8 {
     end += 1;
   }
   return (Group { start: start, end: end }, true);
 }
 
 function group_previous(r: u8[], s: Side, g: Group): (Group, bool) {
-  if (g.start == 0) {
+  if g.start == 0 {
     return (g, false);
   }
   let end = g.start - 1;
   let start = end;
-  while (r[s.base + start - 1] != 0 as u8) {
+  while r[s.base + start - 1] != 0 as u8 {
     start -= 1;
   }
   return (Group { start: start, end: end }, true);
 }
 
 function slide_down(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
-  if (g.end < s.n && s.h[g.start] == s.h[g.end]) {
+  if g.end < s.n && s.h[g.start] == s.h[g.end] {
     r = r.with(s.base + g.start, 0 as u8);
     r = r.with(s.base + g.end, 1 as u8);
     let end = g.end + 1;
-    while (r[s.base + end] != 0 as u8) {
+    while r[s.base + end] != 0 as u8 {
       end += 1;
     }
     return (r, Group { start: g.start + 1, end: end }, true);
@@ -1171,11 +1171,11 @@ function slide_down(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
 }
 
 function slide_up(own r: u8[], s: Side, g: Group): (u8[], Group, bool) {
-  if (g.start > 0 && s.h[g.start - 1] == s.h[g.end - 1]) {
+  if g.start > 0 && s.h[g.start - 1] == s.h[g.end - 1] {
     r = r.with(s.base + g.start - 1, 1 as u8);
     r = r.with(s.base + g.end - 1, 0 as u8);
     let start = g.start - 1;
-    while (r[s.base + start - 1] != 0 as u8) {
+    while r[s.base + start - 1] != 0 as u8 {
       start -= 1;
     }
     return (r, Group { start: start, end: g.end - 1 }, true);
@@ -1196,75 +1196,75 @@ function compact(own e: Env, l: Lines, xs: Side, os: Side, indent: bool, rediff:
   let c2 = e.scratch2;
   let g = group_init(r, xs);
   let go = group_init(r, os);
-  while (true) {
-    if (g.end != g.start) {
+  while true {
+    if g.end != g.start {
       let orig = g;
       let groupsize = 0;
       let earliest_end = 0;
       let end_matching_other = -1;
-      while (true) {
+      while true {
         groupsize = g.end - g.start;
         end_matching_other = -1;
-        while (true) {
+        while true {
           let (r1, g1, moved) = slide_up(r, xs, g);
           r = r1;
           g = g1;
-          if (!moved) {
+          if !moved {
             break;
           }
           let (go1, _) = group_previous(r, os, go);
           go = go1;
         }
         earliest_end = g.end;
-        if (go.end > go.start) {
+        if go.end > go.start {
           end_matching_other = g.end;
         }
-        while (true) {
+        while true {
           let (r2, g2, moved) = slide_down(r, xs, g);
           r = r2;
           g = g2;
-          if (!moved) {
+          if !moved {
             break;
           }
           let (go2, _) = group_next(r, os, go);
           go = go2;
-          if (go.end > go.start) {
+          if go.end > go.start {
             end_matching_other = g.end;
           }
         }
-        if (groupsize == g.end - g.start) {
+        if groupsize == g.end - g.start {
           break;
         }
       }
-      if (g.end == earliest_end) {
+      if g.end == earliest_end {
         // No shift is possible.
-      } else if (end_matching_other != -1) {
-        while (go.end == go.start) {
+      } else if end_matching_other != -1 {
+        while go.end == go.start {
           let (r3, g3, _) = slide_up(r, xs, g);
           r = r3;
           g = g3;
           let (go3, _) = group_previous(r, os, go);
           go = go3;
         }
-      } else if (indent) {
+      } else if indent {
         let shift = earliest_end;
-        if (g.end - groupsize - 1 > shift) {
+        if g.end - groupsize - 1 > shift {
           shift = g.end - groupsize - 1;
         }
-        if (g.end - INDENT_HEURISTIC_MAX_SLIDING > shift) {
+        if g.end - INDENT_HEURISTIC_MAX_SLIDING > shift {
           shift = g.end - INDENT_HEURISTIC_MAX_SLIDING;
         }
         let best_shift = -1;
         let best = (0, 0);
-        while (shift <= g.end) {
+        while shift <= g.end {
           let score = score_add_split(measure_split(l, shift - groupsize), score_add_split(measure_split(l, shift), (0, 0)));
-          if (best_shift == -1 || score_cmp(score, best) <= 0) {
+          if best_shift == -1 || score_cmp(score, best) <= 0 {
             best = score;
             best_shift = shift;
           }
           shift += 1;
         }
-        while (g.end > best_shift) {
+        while g.end > best_shift {
           let (r4, g4, _) = slide_up(r, xs, g);
           r = r4;
           g = g4;
@@ -1272,7 +1272,7 @@ function compact(own e: Env, l: Lines, xs: Side, os: Side, indent: bool, rediff:
           go = go4;
         }
       }
-      if (rediff && go.end != go.start && (g.start != orig.start || g.end != orig.end)) {
+      if rediff && go.end != go.start && (g.start != orig.start || g.end != orig.end) {
         for k in g.start..g.end {
           r = r.with(xs.base + k, 0 as u8);
         }
@@ -1286,7 +1286,7 @@ function compact(own e: Env, l: Lines, xs: Side, os: Side, indent: bool, rediff:
       }
     }
     let (gn, more) = group_next(r, xs, g);
-    if (!more) {
+    if !more {
       break;
     }
     g = gn;
@@ -1304,14 +1304,14 @@ function build_script(e: Env): Change[] {
   let b1 = base1(e);
   let i1 = 0;
   let i2 = 0;
-  while (i1 < e.n1 || i2 < e.n2) {
-    if (r[b0 + i1] != 0 as u8 || r[b1 + i2] != 0 as u8) {
+  while i1 < e.n1 || i2 < e.n2 {
+    if r[b0 + i1] != 0 as u8 || r[b1 + i2] != 0 as u8 {
       let s1 = i1;
       let s2 = i2;
-      while (r[b0 + i1] != 0 as u8) {
+      while r[b0 + i1] != 0 as u8 {
         i1 += 1;
       }
-      while (r[b1 + i2] != 0 as u8) {
+      while r[b1 + i2] != 0 as u8 {
         i2 += 1;
       }
       out = out.append(Change { i1: s1, i2: s2, del: i1 - s1, ins: i2 - s2 });
@@ -1326,17 +1326,17 @@ function build_script(e: Env): Change[] {
 pub function diff(a: Lines, b: Lines, o: Options): Change[] {
   let n1 = a.count();
   let n2 = b.count();
-  if (n1 == 0 && n2 == 0) {
+  if n1 == 0 && n2 == 0 {
     return [];
   }
-  if (n1 == 0 || n2 == 0) {
+  if n1 == 0 || n2 == 0 {
     return [Change { i1: 0, i2: 0, del: n1, ins: n2 }];
   }
   let cls = classify(a, b);
   let e = Env { a: a, b: b, ha: cls.ha, hb: cls.hb, n1: n1, n2: n2, rchg: __alloc_u8(n1 + n2 + 4), count: cls.count, minimal: o.minimal, scratch1: __alloc_i32(cls.count), scratch2: __alloc_i32(cls.count) };
-  if (o.algorithm == PATIENCE) {
+  if o.algorithm == PATIENCE {
     e = patience(e, 1, n1, 1, n2);
-  } else if (o.algorithm == HISTOGRAM) {
+  } else if o.algorithm == HISTOGRAM {
     e = histogram(e, 1, n1, 1, n2);
   } else {
     e = myers(e, 0, n1, 0, n2);
@@ -1355,10 +1355,10 @@ pub function common_tail_blocks(a: u8[], b: u8[], limit: i32): i32 {
   let block = 1024;
   let available = limit.min(a.len()).min(b.len());
   let matched = 0;
-  while (available - matched >= block) {
+  while available - matched >= block {
     let pa = a.len() - matched - block;
     let pb = b.len() - matched - block;
-    if (__mismatch_bytes(a, pa, b, pb, block) < block) {
+    if __mismatch_bytes(a, pa, b, pb, block) < block {
       break;
     }
     matched += block;
@@ -1369,11 +1369,11 @@ pub function common_tail_blocks(a: u8[], b: u8[], limit: i32): i32 {
 // Git trims equal trailing blocks after the first line end in those blocks.
 pub function common_tail(a: u8[], b: u8[]): i32 {
   let trimmed = common_tail_blocks(a, b, a.len().min(b.len()));
-  if (trimmed == 0) {
+  if trimmed == 0 {
     return 0;
   }
   let newline = __memchr_bytes(a, 10, a.len() - trimmed);
-  return if (newline < 0) { 0 } else { a.len() - newline - 1 };
+  return if newline < 0 { 0 } else { a.len() - newline - 1 };
 }
 
 // ---- Hunks ----
@@ -1392,9 +1392,9 @@ function hunk_end(script: Change[], k: i32, em: Emit): i32 {
   let max_common = 2 * em.context + em.interhunk;
   let last = k;
   let j = k + 1;
-  while (j < script.len()) {
+  while j < script.len() {
     let distance = script[j].i1 - (script[j - 1].i1 + script[j - 1].del);
-    if (distance > max_common) {
+    if distance > max_common {
       break;
     }
     last = j;
@@ -1409,16 +1409,16 @@ function hunk_end(script: Change[], k: i32, em: Emit): i32 {
 function func_line(l: Lines, i: i32): Option[(i32, i32)] {
   let s = l.starts[i];
   let len = l.starts[i + 1] - s;
-  if (len == 0) {
+  if len == 0 {
     return None;
   }
   let c = l.data[s];
-  if (!(is_alpha(c) || c == b'_' || c == b'$')) {
+  if !(is_alpha(c) || c == b'_' || c == b'$') {
     return None;
   }
   let n = len.min(80);
-  while (n > 0) {
-    if (!is_space(l.data[s + n - 1])) {
+  while n > 0 {
+    if !is_space(l.data[s + n - 1]) {
       break;
     }
     n -= 1;
@@ -1430,11 +1430,11 @@ function func_line(l: Lines, i: i32): Option[(i32, i32)] {
 // to the line after `limit`: `get_func_line`.
 function get_func_line(a: Lines, start: i32, limit: i32, em: Emit): Option[(i32, i32)] {
   let l = start;
-  while (l != limit && 0 <= l && l < a.count()) {
-    match (em.find_func) {
+  while l != limit && 0 <= l && l < a.count() {
+    match em.find_func {
       Some(find) => {
         let span = find(a.data, a.starts[l], a.starts[l + 1]);
-        if (span.0 >= 0) {
+        if span.0 >= 0 {
           return Some(span);
         }
       },
@@ -1452,9 +1452,9 @@ function get_func_line(a: Lines, start: i32, limit: i32, em: Emit): Option[(i32,
 // Writes the header `@@ -s1,c1 +s2,c2 @@` of a hunk, with the bytes
 // [func_s, func_e) of `a` as its function line: `xdl_emit_hunk_hdr`.
 function emit_hunk_hdr(out: usize, s1: i32, c1: i32, s2: i32, c2: i32, a: Lines, func_s: i32, func_e: i32): () {
-  let head = "@@ -" + (if (c1 != 0) { s1 } else { s1 - 1 }).to_string() + (if (c1 != 1) { "," + c1.to_string() } else { "" }) + " +" + (if (c2 != 0) { s2 } else { s2 - 1 }).to_string() + (if (c2 != 1) { "," + c2.to_string() } else { "" }) + " @@";
+  let head = "@@ -" + (if c1 != 0 { s1 } else { s1 - 1 }).to_string() + (if c1 != 1 { "," + c1.to_string() } else { "" }) + " +" + (if c2 != 0 { s2 } else { s2 - 1 }).to_string() + (if c2 != 1 { "," + c2.to_string() } else { "" }) + " @@";
   buf_push(out, head);
-  if (func_e > func_s) {
+  if func_e > func_s {
     // The header of xdiff has 128 bytes with its line end.
     buf_push_byte(out, b' ' as i32);
     buf_push_bytes_range(out, a.data, func_s, func_e.min(func_s + 126 - head.len()));
@@ -1467,7 +1467,7 @@ function put_line(out: usize, l: Lines, i: i32, prefix: i32): () {
   let s = l.starts[i];
   let e = l.starts[i + 1];
   buf_push_bytes_range(out, l.data, s, e);
-  if (e > s && l.data[e - 1] != b'\n') {
+  if e > s && l.data[e - 1] != b'\n' {
     buf_push(out, "\n\\ No newline at end of file\n");
   }
 }
@@ -1484,7 +1484,7 @@ pub function unified(out: usize, a: Lines, b: Lines, script: Change[], em: Emit)
   let func_e = 0;
   let funclineprev = -1;
   let k = 0;
-  while (k < script.len()) {
+  while k < script.len() {
     let last = hunk_end(script, k, em);
     let first = script[k];
     let end = script[last];
@@ -1493,7 +1493,7 @@ pub function unified(out: usize, a: Lines, b: Lines, script: Change[], em: Emit)
     let lctx = em.context.min(n1 - (end.i1 + end.del)).min(n2 - (end.i2 + end.ins));
     let e1 = end.i1 + end.del + lctx;
     let e2 = end.i2 + end.ins + lctx;
-    if (em.funcnames) {
+    if em.funcnames {
       if let Some(span) = get_func_line(a, s1 - 1, funclineprev, em) {
         func_s = span.0;
         func_e = span.1;
@@ -1502,7 +1502,7 @@ pub function unified(out: usize, a: Lines, b: Lines, script: Change[], em: Emit)
     }
     emit_hunk_hdr(out, s1 + 1, e1 - s1, s2 + 1, e2 - s2, a, func_s, func_e);
     let j2 = s2;
-    while (j2 < first.i2) {
+    while j2 < first.i2 {
       put_line(out, b, j2, b' ' as i32);
       j2 += 1;
     }
@@ -1510,7 +1510,7 @@ pub function unified(out: usize, a: Lines, b: Lines, script: Change[], em: Emit)
     let p2 = first.i2;
     for c in k..last + 1 {
       let ch = script[c];
-      while (p1 < ch.i1 && p2 < ch.i2) {
+      while p1 < ch.i1 && p2 < ch.i2 {
         put_line(out, b, p2, b' ' as i32);
         p1 += 1;
         p2 += 1;
@@ -1586,10 +1586,10 @@ struct Region { mode: i32, i0: i32, chg0: i32, i1: i32, chg1: i32, i2: i32, chg2
 // (`xdl_append_merge`).
 function add_region(own c: Region[], r: Region): Region[] {
   let n = c.len();
-  if (n > 0) {
+  if n > 0 {
     let m = c[n - 1];
-    if (r.i1 <= m.i1 + m.chg1 || r.i2 <= m.i2 + m.chg2) {
-      let mode = if (r.mode != m.mode) { 0 } else { m.mode };
+    if r.i1 <= m.i1 + m.chg1 || r.i2 <= m.i2 + m.chg2 {
+      let mode = if r.mode != m.mode { 0 } else { m.mode };
       return c.with(n - 1, Region { mode: mode, i0: m.i0, chg0: r.i0 + r.chg0 - m.i0, i1: m.i1, chg1: r.i1 + r.chg1 - m.i1, i2: m.i2, chg2: r.i2 + r.chg2 - m.i2 });
     }
   }
@@ -1598,7 +1598,7 @@ function add_region(own c: Region[], r: Region): Region[] {
 
 function same_lines(a: Lines, i: i32, b: Lines, j: i32, count: i32): bool {
   for k in 0..count {
-    if (!same_line(a, i + k, b, j + k)) {
+    if !same_line(a, i + k, b, j + k) {
       return false;
     }
   }
@@ -1623,7 +1623,7 @@ function conflict_region(x: Change, y: Change): Region {
   let i0 = x.i1;
   let i1 = x.i2;
   let i2 = y.i2;
-  if (off > 0) {
+  if off > 0 {
     i0 -= off;
     i1 -= off;
   } else {
@@ -1632,7 +1632,7 @@ function conflict_region(x: Change, y: Change): Region {
   let chg0 = x.i1 + x.del - i0;
   let chg1 = x.i2 + x.ins - i1;
   let chg2 = y.i2 + y.ins - i2;
-  if (ffo < 0) {
+  if ffo < 0 {
     chg0 -= ffo;
     chg1 -= ffo;
   } else {
@@ -1653,25 +1653,25 @@ function regions(s1: Change[], s2: Change[], base: Lines, ours: Lines, theirs: L
   let c: Region[] = [];
   let a = 0;
   let b = 0;
-  while (a < s1.len() && b < s2.len()) {
+  while a < s1.len() && b < s2.len() {
     let x = s1[a];
     let y = s2[b];
     let e1 = x.i1 + x.del;
     let e2 = y.i1 + y.del;
-    if (e1 < y.i1) {
+    if e1 < y.i1 {
       c = add_region(c, ours_region(x, y.i2 - y.i1));
       a += 1;
-    } else if (e2 < x.i1) {
+    } else if e2 < x.i1 {
       c = add_region(c, theirs_region(y, x.i2 - x.i1));
       b += 1;
     } else {
-      if (!same_change(x, y, ours, theirs, level)) {
+      if !same_change(x, y, ours, theirs, level) {
         c = add_region(c, conflict_region(x, y));
       }
-      if (e1 >= e2) {
+      if e1 >= e2 {
         b += 1;
       }
-      if (e2 >= e1) {
+      if e2 >= e1 {
         a += 1;
       }
     }
@@ -1694,12 +1694,12 @@ function line_range(l: Lines, i: i32, count: i32): Lines {
 function refine_conflicts(c: Region[], ours: Lines, theirs: Lines, o: Options): Region[] {
   let out: Region[] = [];
   for m in c {
-    if (m.mode != 0 || m.chg1 == 0 || m.chg2 == 0) {
+    if m.mode != 0 || m.chg1 == 0 || m.chg2 == 0 {
       out = out.append(m);
       continue;
     }
     let script = diff(line_range(ours, m.i1, m.chg1), line_range(theirs, m.i2, m.chg2), o);
-    if (script.len() == 0) {
+    if script.len() == 0 {
       out = out.append(Region { ...m, mode: 4 });
       continue;
     }
@@ -1713,7 +1713,7 @@ function refine_conflicts(c: Region[], ours: Lines, theirs: Lines, o: Options): 
 function has_alnum(l: Lines, begin: i32, end: i32): bool {
   for k in l.starts[begin]..l.starts[end] {
     let ch = l.data[k];
-    if (ch >= b'0' && ch <= b'9' || ch >= b'A' && ch <= b'Z' || ch >= b'a' && ch <= b'z') {
+    if ch >= b'0' && ch <= b'9' || ch >= b'A' && ch <= b'Z' || ch >= b'a' && ch <= b'z' {
       return true;
     }
   }
@@ -1727,14 +1727,14 @@ function join_conflicts(c: Region[], ours: Lines, no_alnum: bool): Region[] {
   let out: Region[] = [];
   for next in c {
     let n = out.len();
-    if (n == 0) {
+    if n == 0 {
       out = out.append(next);
       continue;
     }
     let m = out[n - 1];
     let begin = m.i1 + m.chg1;
     let end = next.i1;
-    if (m.mode != 0 || next.mode != 0 || end - begin > 3 && (!no_alnum || has_alnum(ours, begin, end))) {
+    if m.mode != 0 || next.mode != 0 || end - begin > 3 && (!no_alnum || has_alnum(ours, begin, end)) {
       out = out.append(next);
     } else {
       out = out.with(n - 1, Region { ...m, chg1: next.i1 + next.chg1 - m.i1, chg2: next.i2 + next.chg2 - m.i2 });
@@ -1748,7 +1748,7 @@ function join_conflicts(c: Region[], ours: Lines, no_alnum: bool): Region[] {
 function trim_conflicts(c: Region[], ours: Lines, theirs: Lines): Region[] {
   let out: Region[] = [];
   for m in c {
-    if (m.mode != 0) {
+    if m.mode != 0 {
       out = out.append(m);
       continue;
     }
@@ -1756,13 +1756,13 @@ function trim_conflicts(c: Region[], ours: Lines, theirs: Lines): Region[] {
     let i2 = m.i2;
     let chg1 = m.chg1;
     let chg2 = m.chg2;
-    while (chg1 > 0 && chg2 > 0 && same_line(ours, i1, theirs, i2)) {
+    while chg1 > 0 && chg2 > 0 && same_line(ours, i1, theirs, i2) {
       chg1 -= 1;
       chg2 -= 1;
       i1 += 1;
       i2 += 1;
     }
-    while (chg1 > 0 && chg2 > 0 && same_line(ours, i1 + chg1 - 1, theirs, i2 + chg2 - 1)) {
+    while chg1 > 0 && chg2 > 0 && same_line(ours, i1 + chg1 - 1, theirs, i2 + chg2 - 1) {
       chg1 -= 1;
       chg2 -= 1;
     }
@@ -1775,35 +1775,35 @@ function trim_conflicts(c: Region[], ours: Lines, theirs: Lines): Region[] {
 // only. It is -1 when the text does not show its line end.
 function eol_crlf(l: Lines, i: i32): i32 {
   let n = l.count();
-  if (n == 0) {
+  if n == 0 {
     return -1;
   }
   let s = l.starts[i];
   let e = l.starts[i + 1];
-  if (i < n - 1 || l.data[e - 1] == b'\n') {
-    return if (e - s > 1 && l.data[e - 2] == b'\r') { 1 } else { 0 };
+  if i < n - 1 || l.data[e - 1] == b'\n' {
+    return if e - s > 1 && l.data[e - 2] == b'\r' { 1 } else { 0 };
   }
-  if (i == 0) {
+  if i == 0 {
     return -1;
   }
-  return if (s - l.starts[i - 1] > 1 && l.data[s - 2] == b'\r') { 1 } else { 0 };
+  return if s - l.starts[i - 1] > 1 && l.data[s - 2] == b'\r' { 1 } else { 0 };
 }
 
 // Reports whether the markers of the region end with CR LF: the line end
 // of the line before each side, then that of the first line of the base.
 function cr_needed(base: Lines, ours: Lines, theirs: Lines, m: Region): bool {
   let cr = eol_crlf(ours, (m.i1 - 1).max(0));
-  if (cr != 0) {
+  if cr != 0 {
     cr = eol_crlf(theirs, (m.i2 - 1).max(0));
   }
-  if (cr != 0) {
+  if cr != 0 {
     cr = eol_crlf(base, 0);
   }
   return cr > 0;
 }
 
 function put_eol(out: usize, cr: bool): () {
-  if (cr) {
+  if cr {
     buf_push_byte(out, b'\r' as i32);
   }
   buf_push_byte(out, b'\n' as i32);
@@ -1812,12 +1812,12 @@ function put_eol(out: usize, cr: bool): () {
 // Writes `count` lines from line `i`. With `add_nl`, a last line with no
 // line end gets one.
 function put_lines(out: usize, l: Lines, i: i32, count: i32, cr: bool, add_nl: bool): () {
-  if (count < 1) {
+  if count < 1 {
     return;
   }
   let e = l.starts[i + count];
   buf_push_bytes_range(out, l.data, l.starts[i], e);
-  if (add_nl && l.data[e - 1] != b'\n') {
+  if add_nl && l.data[e - 1] != b'\n' {
     put_eol(out, cr);
   }
 }
@@ -1826,7 +1826,7 @@ function put_marker(out: usize, ch: u8, size: i32, name: string, cr: bool): () {
   for k in 0..size {
     buf_push_byte(out, ch as i32);
   }
-  if (name != "") {
+  if name != "" {
     buf_push_byte(out, b' ' as i32);
     buf_push(out, name);
   }
@@ -1834,10 +1834,10 @@ function put_marker(out: usize, ch: u8, size: i32, name: string, cr: bool): () {
 }
 
 function put_conflict(out: usize, base: Lines, ours: Lines, theirs: Lines, m: Region, o: Merge, cr: bool): () {
-  let size = if (o.marker_size > 0) { o.marker_size } else { 7 };
+  let size = if o.marker_size > 0 { o.marker_size } else { 7 };
   put_marker(out, b'<', size, o.ours, cr);
   put_lines(out, ours, m.i1, m.chg1, cr, true);
-  if (o.style != STYLE_MERGE) {
+  if o.style != STYLE_MERGE {
     put_marker(out, b'|', size, o.base, cr);
     put_lines(out, base, m.i0, m.chg0, cr, true);
   }
@@ -1852,20 +1852,20 @@ function put_regions(out: usize, c: Region[], base: Lines, ours: Lines, theirs: 
   let conflicts = 0;
   let at = 0;
   for m in c {
-    let mode = if (m.mode == 0) { o.favor } else { m.mode };
-    if (mode == 4) {
+    let mode = if m.mode == 0 { o.favor } else { m.mode };
+    if mode == 4 {
       continue;
     }
     put_lines(out, ours, at, m.i1 - at, false, false);
     let cr = cr_needed(base, ours, theirs, m);
-    if (mode == 0) {
+    if mode == 0 {
       conflicts += 1;
       put_conflict(out, base, ours, theirs, m, o, cr);
     }
-    if ((mode & 1) != 0) {
+    if (mode & 1) != 0 {
       put_lines(out, ours, m.i1, m.chg1, cr, (mode & 2) != 0);
     }
-    if ((mode & 2) != 0) {
+    if (mode & 2) != 0 {
       put_lines(out, theirs, m.i2, m.chg2, false, false);
     }
     at = m.i1 + m.chg1;
@@ -1880,19 +1880,19 @@ function put_regions(out: usize, c: Region[], base: Lines, ours: Lines, theirs: 
 pub function merge(out: usize, base: Lines, ours: Lines, theirs: Lines, o: Merge): i32 {
   let s1 = diff(base, ours, o.diff);
   let s2 = diff(base, theirs, o.diff);
-  if (s1.len() == 0) {
+  if s1.len() == 0 {
     buf_push_bytes_range(out, theirs.data, 0, theirs.data.len());
     return 0;
   }
-  if (s2.len() == 0) {
+  if s2.len() == 0 {
     buf_push_bytes_range(out, ours.data, 0, ours.data.len());
     return 0;
   }
-  let level = if (o.style == STYLE_DIFF3) { o.level.min(MERGE_EAGER) } else { o.level };
+  let level = if o.style == STYLE_DIFF3 { o.level.min(MERGE_EAGER) } else { o.level };
   let c = regions(s1, s2, base, ours, theirs, level);
-  if (o.style == STYLE_ZDIFF3) {
+  if o.style == STYLE_ZDIFF3 {
     c = trim_conflicts(c, ours, theirs);
-  } else if (level >= MERGE_ZEALOUS) {
+  } else if level >= MERGE_ZEALOUS {
     c = join_conflicts(refine_conflicts(c, ours, theirs, o.diff), ours, level > MERGE_ZEALOUS);
   }
   return put_regions(out, c, base, ours, theirs, o);

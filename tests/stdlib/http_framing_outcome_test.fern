@@ -7,7 +7,7 @@ import "std/headers";
 // or Malformed(status). Only the request framing adds Continue.
 
 function request_outcome(wire: string): string {
-  match (http.parse_request_framed(wire.bytes())) {
+  match http.parse_request_framed(wire.bytes()) {
     Complete(f) => {
       return "Complete " + f.request.path;
     },
@@ -25,7 +25,7 @@ function request_outcome(wire: string): string {
 }
 
 function head_outcome(wire: string): string {
-  match (http.parse_request_head_from(wire.bytes(), 0, http.limits(), http.request("GET", "/"))) {
+  match http.parse_request_head_from(wire.bytes(), 0, http.limits(), http.request("GET", "/")) {
     Complete(h) => {
       return "Complete " + h.request.path;
     },
@@ -40,7 +40,7 @@ function head_outcome(wire: string): string {
 }
 
 function response_outcome(wire: string): string {
-  match (http.parse_response_framed(wire.bytes(), "GET", false, http.limits())) {
+  match http.parse_response_framed(wire.bytes(), "GET", false, http.limits()) {
     Complete(f) => {
       return "Complete " + f.response.status.to_string();
     },
@@ -70,7 +70,7 @@ function test_response_framing_outcomes(): test.TestOutcome {
 }
 
 function keep_alive(wire: string, method: string): string {
-  match (http.parse_response_framed(wire.bytes(), method, true, http.limits())) {
+  match http.parse_response_framed(wire.bytes(), method, true, http.limits()) {
     Complete(f) => {
       return f.keep_alive.to_string();
     },
@@ -99,10 +99,10 @@ function test_response_keep_alive(): test.TestOutcome {
 }
 
 function response_head(wire: string, method: string): string {
-  match (http.parse_response_head_from(wire.bytes(), 0, method, http.limits(), headers.new())) {
+  match http.parse_response_head_from(wire.bytes(), 0, method, http.limits(), headers.new()) {
     HeadComplete(h) => {
       let body = "none";
-      match (h.body) {
+      match h.body {
         BodyNone => {},
         BodyOfLength(n) => {
           body = "length " + n.to_string();

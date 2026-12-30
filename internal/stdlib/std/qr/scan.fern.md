@@ -126,14 +126,14 @@ function wide(count: i32, n: i32, module: i32): bool {
 // True when five runs have the ratio 1:1:3:1:1.
 function finder_ratio(r0: i32, r1: i32, r2: i32, r3: i32, r4: i32): bool {
   let total = r0 + r1 + r2 + r3 + r4;
-  if (total < 7) {
+  if total < 7 {
     return false;
   }
   let module = (total << 8) / 7;
-  if (!wide(r0, 1, module) || !wide(r1, 1, module)) {
+  if !wide(r0, 1, module) || !wide(r1, 1, module) {
     return false;
   }
-  if (!wide(r3, 1, module) || !wide(r4, 1, module)) {
+  if !wide(r3, 1, module) || !wide(r4, 1, module) {
     return false;
   }
   return wide(r2, 3, module);
@@ -145,7 +145,7 @@ function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: bool, most:
   let n = 0;
   let px = x;
   let py = y;
-  while (n <= most && px >= 0 && py >= 0 && px < m.width && py < m.height && m.dark[py * m.width + px] != 0u8 == dark) {
+  while n <= most && px >= 0 && py >= 0 && px < m.width && py < m.height && m.dark[py * m.width + px] != 0u8 == dark {
     n += 1;
     px += dx;
     py += dy;
@@ -167,10 +167,10 @@ function cross(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, middle: i32, to
   let f1 = run(m, x + (1 + f2) * dx, y + (1 + f2) * dy, dx, dy, false, middle);
   let f0 = run(m, x + (1 + f2 + f1) * dx, y + (1 + f2 + f1) * dy, dx, dy, true, middle);
   let sum = b0 + b1 + b2 + f2 + f1 + f0;
-  if (dx * dy == 0 && 5 * (sum - total).abs() >= 2 * total) {
+  if dx * dy == 0 && 5 * (sum - total).abs() >= 2 * total {
     return None;
   }
-  if (!finder_ratio(b0, b1, b2 + f2, f1, f0)) {
+  if !finder_ratio(b0, b1, b2 + f2, f1, f0) {
     return None;
   }
   return Some((f2 - b2 + 2) as f64 / 2.0);
@@ -188,12 +188,12 @@ const STRONGEST: i32 = 48;
 function merged(own found: Finder[], x: f64, y: f64, module: f64): Finder[] {
   for i in 0..found.len() {
     let f = found[i];
-    if ((f.x - x).abs() <= module && (f.y - y).abs() <= module && (f.module - module).abs() <= f.module.max(1.0)) {
+    if (f.x - x).abs() <= module && (f.y - y).abs() <= module && (f.module - module).abs() <= f.module.max(1.0) {
       let k = f.count as f64;
       return found.with(i, Finder { x: (f.x * k + x) / (k + 1.0), y: (f.y * k + y) / (k + 1.0), module: (f.module * k + module) / (k + 1.0), count: f.count + 1 });
     }
   }
-  if (found.len() >= CANDIDATES) {
+  if found.len() >= CANDIDATES {
     return found;
   }
   return found.append(Finder { x: x, y: y, module: module, count: 1 });
@@ -229,10 +229,10 @@ function scan_row(m: vision.Mask, y: i32, own found: Finder[]): Finder[] {
   // The row starts with a light run, which can have no pixels.
   let start = 0;
   let dark = false;
-  while (start < m.width) {
+  while start < m.width {
     let end = m.run_end(start, y, dark);
     let r4 = end - start;
-    if (dark && finder_ratio(r0, r1, r2, r3, r4)) {
+    if dark && finder_ratio(r0, r1, r2, r3, r4) {
       found = confirm(m, end, y, r2, r3 + r4, r0 + r1 + r2 + r3 + r4, found);
     }
     r0 = r1;
@@ -248,8 +248,8 @@ function scan_row(m: vision.Mask, y: i32, own found: Finder[]): Finder[] {
 // `strong` with `f` added. The patterns are in the sequence of their
 // counts, from the largest, and the list keeps `STRONGEST` patterns.
 function with_finder(own strong: Finder[], f: Finder): Finder[] {
-  if (strong.len() == STRONGEST) {
-    if (strong[STRONGEST - 1].count >= f.count) {
+  if strong.len() == STRONGEST {
+    if strong[STRONGEST - 1].count >= f.count {
       return strong;
     }
     strong = strong.with(STRONGEST - 1, f);
@@ -257,7 +257,7 @@ function with_finder(own strong: Finder[], f: Finder): Finder[] {
     strong = strong.append(f);
   }
   let at = strong.len() - 1;
-  while (at > 0 && strong[at - 1].count < f.count) {
+  while at > 0 && strong[at - 1].count < f.count {
     strong = strong.with(at, strong[at - 1]);
     at -= 1;
   }
@@ -270,9 +270,9 @@ function with_finder(own strong: Finder[], f: Finder): Finder[] {
 function settled(own open: Finder[], y: f64, own strong: Finder[]): (Finder[], Finder[]) {
   let still: Finder[] = [];
   for f in open {
-    if (f.y + 2.0 * f.module + 1.0 >= y) {
+    if f.y + 2.0 * f.module + 1.0 >= y {
       still = still.append(f);
-    } else if (f.count >= 2) {
+    } else if f.count >= 2 {
       strong = with_finder(strong, f);
     }
   }
@@ -284,9 +284,9 @@ function settled(own open: Finder[], y: f64, own strong: Finder[]): (Finder[], F
 function finders(m: vision.Mask): Finder[] {
   let open: Finder[] = [];
   let strong: Finder[] = [];
-  let step = if (m.height < 240) { 1 } else { 2 };
+  let step = if m.height < 240 { 1 } else { 2 };
   let y = step - 1;
-  while (y < m.height) {
+  while y < m.height {
     let (still, done) = settled(scan_row(m, y, open), y as f64, strong);
     open = still;
     strong = done;
@@ -326,7 +326,7 @@ function distance2(a: Finder, b: Finder): f64 {
 function group(found: Finder[], i: i32, j: i32, k: i32): Option[Group] {
   let least = found[i].module.min(found[j].module).min(found[k].module);
   let most = found[i].module.max(found[j].module).max(found[k].module);
-  if (most > least * 2.5) {
+  if most > least * 2.5 {
     return None;
   }
   let ij = distance2(found[i], found[j]);
@@ -334,10 +334,10 @@ function group(found: Finder[], i: i32, j: i32, k: i32): Option[Group] {
   let jk = distance2(found[j], found[k]);
   let c = ij.max(ik).max(jk);
   // The two sides at the corner.
-  let (corner, a, b, p, q) = if (jk == c) { (i, ij, ik, j, k) } else if (ik == c) { (j, ij, jk, i, k) } else { (k, ik, jk, i, j) };
+  let (corner, a, b, p, q) = if jk == c { (i, ij, ik, j, k) } else if ik == c { (j, ij, jk, i, k) } else { (k, ik, jk, i, j) };
   let score = ((c - 2.0 * a).abs() + (c - 2.0 * b).abs()) / c;
   // The middles of two finder patterns are 14 modules or more apart.
-  if (score >= WORST || a.min(b) < 100.0 * least * least) {
+  if score >= WORST || a.min(b) < 100.0 * least * least {
     return None;
   }
   return Some(Group { score: score, corner: corner, p: p, q: q });
@@ -346,8 +346,8 @@ function group(found: Finder[], i: i32, j: i32, k: i32): Option[Group] {
 // `groups` with `g` added, in the sequence of the scores. The list keeps
 // the `GROUPS` best groups.
 function with_group(own groups: Group[], g: Group): Group[] {
-  if (groups.len() == GROUPS) {
-    if (groups[GROUPS - 1].score <= g.score) {
+  if groups.len() == GROUPS {
+    if groups[GROUPS - 1].score <= g.score {
       return groups;
     }
     groups = groups.with(GROUPS - 1, g);
@@ -355,7 +355,7 @@ function with_group(own groups: Group[], g: Group): Group[] {
     groups = groups.append(g);
   }
   let at = groups.len() - 1;
-  while (at > 0 && groups[at - 1].score > g.score) {
+  while at > 0 && groups[at - 1].score > g.score {
     groups = groups.with(at, groups[at - 1]);
     at -= 1;
   }
@@ -397,15 +397,15 @@ function dark_ring(m: vision.Mask, x: f64, y: f64, ux: f64, uy: f64, limit: f64)
   let dark = true;
   let start = 0.0;
   let d = 0.0;
-  while (d < limit) {
+  while d < limit {
     let now = m.at((x + d * ux).floor() as i32, (y + d * uy).floor() as i32);
-    if (now != dark) {
+    if now != dark {
       changes += 1;
       dark = now;
-      if (changes == 2) {
+      if changes == 2 {
         start = d;
       }
-      if (changes == 3) {
+      if changes == 3 {
         return (start, d);
       }
     }
@@ -420,7 +420,7 @@ function module_along(m: vision.Mask, f: Finder, ux: f64, uy: f64): f64 {
   let limit = f.module * 8.0;
   let (_, ahead) = dark_ring(m, f.x, f.y, ux, uy, limit);
   let (_, back) = dark_ring(m, f.x, f.y, -ux, -uy, limit);
-  if (ahead < 0.0 || back < 0.0) {
+  if ahead < 0.0 || back < 0.0 {
     return f.module;
   }
   return (ahead + back) / 7.0;
@@ -430,7 +430,7 @@ function module_along(m: vision.Mask, f: Finder, ux: f64, uy: f64): f64 {
 // step (ux, uy) to the middle of its dark ring.
 function ring_middle_along(m: vision.Mask, f: Finder, ux: f64, uy: f64): f64 {
   let (start, end) = dark_ring(m, f.x, f.y, ux, uy, f.module * 8.0);
-  if (end < 0.0) {
+  if end < 0.0 {
     return 3.0 * f.module;
   }
   return (start + end) / 2.0;
@@ -446,7 +446,7 @@ function changes(m: vision.Mask, x0: f64, y0: f64, x1: f64, y1: f64): i32 {
   for i in 1..steps + 1 {
     let t = i as f64 / (steps as f64);
     let now = m.at((x0 + dx * t).floor() as i32, (y0 + dy * t).floor() as i32);
-    if (now != dark) {
+    if now != dark {
       count += 1;
       dark = now;
     }
@@ -471,10 +471,10 @@ function timing_size(m: vision.Mask, a: Finder, b: Finder, ux: f64, uy: f64): i3
 // estimate, or the permitted size below it and the one above it.
 function with_estimate(own sizes: i32[], estimate: i32): i32[] {
   let below = 17 + (estimate - 17) / 4 * 4;
-  let first = if (estimate - below > 2) { below + 4 } else { below };
-  let second = if (first == below) { below + 4 } else { below };
+  let first = if estimate - below > 2 { below + 4 } else { below };
+  let second = if first == below { below + 4 } else { below };
   for size in [first, second] {
-    if (permitted(size) && !sizes.contains(size) && (size == estimate || !permitted(estimate))) {
+    if permitted(size) && !sizes.contains(size) && (size == estimate || !permitted(estimate)) {
       sizes = sizes.append(size);
     }
   }
@@ -515,9 +515,9 @@ struct Line { x: f64, y: f64, dx: f64, dy: f64 }
 function leave(m: vision.Mask, x: f64, y: f64, ux: f64, uy: f64, from: f64, to: f64): f64 {
   let d = from;
   let dark = false;
-  while (d < to) {
+  while d < to {
     let now = m.at((x + d * ux).floor() as i32, (y + d * uy).floor() as i32);
-    if (dark && !now) {
+    if dark && !now {
       return d;
     }
     dark = now;
@@ -542,7 +542,7 @@ function fit(along: f64[], out: f64[]): (f64, f64) {
     sao += along[i] * out[i];
   }
   let below = n * saa - sa * sa;
-  if (below == 0.0) {
+  if below == 0.0 {
     return (so / n, 0.0);
   }
   let slope = (n * sao - sa * so) / below;
@@ -553,7 +553,7 @@ function fit(along: f64[], out: f64[]): (f64, f64) {
 function farthest(along: f64[], out: f64[], at: f64, slope: f64): i32 {
   let worst = 0;
   for i in 1..along.len() {
-    if ((out[i] - at - slope * along[i]).abs() > (out[worst] - at - slope * along[worst]).abs()) {
+    if (out[i] - at - slope * along[i]).abs() > (out[worst] - at - slope * along[worst]).abs() {
       worst = i;
     }
   }
@@ -564,7 +564,7 @@ function farthest(along: f64[], out: f64[], at: f64, slope: f64): i32 {
 function without(values: f64[], at: i32): f64[] {
   let out: f64[] = [];
   for i in 0..values.len() {
-    if (i != at) {
+    if i != at {
       out = out.append(values[i]);
     }
   }
@@ -582,19 +582,19 @@ function finder_edge(m: vision.Mask, f: Finder, ox: f64, oy: f64, ax: f64, ay: f
   for j in -6..7 {
     let a = j as f64 * 0.5 * along_module;
     let d = leave(m, f.x + a * ax, f.y + a * ay, ox, oy, 2.2 * out_module, 5.0 * out_module);
-    if (d >= 0.0) {
+    if d >= 0.0 {
       along = along.append(a);
       out = out.append(d);
     }
   }
-  if (along.len() < 6) {
+  if along.len() < 6 {
     return None;
   }
   // Remove the point that is farthest from the line, while one is far.
   for _ in 0..4 {
     let (at, slope) = fit(along, out);
     let worst = farthest(along, out, at, slope);
-    if (along.len() > 6 && (out[worst] - at - slope * along[worst]).abs() > 0.25 * out_module) {
+    if along.len() > 6 && (out[worst] - at - slope * along[worst]).abs() > 0.25 * out_module {
       along = without(along, worst);
       out = without(out, worst);
     }
@@ -606,7 +606,7 @@ function finder_edge(m: vision.Mask, f: Finder, ox: f64, oy: f64, ax: f64, ay: f
 // The point where two lines cross.
 function crossing(a: Line, b: Line): Option[(f64, f64)] {
   let below = a.dx * b.dy - a.dy * b.dx;
-  if (below.abs() < 0.000001) {
+  if below.abs() < 0.000001 {
     return None;
   }
   let t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / below;
@@ -650,7 +650,7 @@ function ring_middle(m: vision.Mask, x: i32, y: i32, module: f64): Option[f64] {
   let above = run(m, x, y - up, 0, -1, false, most);
   let below_middle = run(m, x, y + 1, 0, 1, true, most);
   let below = run(m, x, y + 1 + below_middle, 0, 1, false, most);
-  if (!ring(above, up + below_middle, below, module)) {
+  if !ring(above, up + below_middle, below, module) {
     return None;
   }
   return Some(y as f64 + (below_middle - up + 2) as f64 / 2.0);
@@ -667,11 +667,11 @@ function ring_row(m: vision.Mask, y: i32, x0: i32, x1: i32, module: f64, px: f64
   let dark = m.dark[row + x0] != 0u8;
   for x in x0..x1 {
     let now = m.dark[row + x] != 0u8;
-    if (now == dark) {
+    if now == dark {
       r2 += 1;
     } else {
       // A light run ended: the three runs are light, dark, light.
-      if (!dark && ring(r0, r1, r2, module)) {
+      if !dark && ring(r0, r1, r2, module) {
         let cx = x - r2 - (r1 + 1) / 2;
         if let Some(cy) = ring_middle(m, cx, y, module) {
           out = nearer(out, (x - r2) as f64 - r1 as f64 / 2.0, cy, px, py);
@@ -689,7 +689,7 @@ function ring_row(m: vision.Mask, y: i32, x0: i32, x1: i32, module: f64, px: f64
 // The point (x, y), or `best` when that one is nearer to (px, py).
 function nearer(best: Option[(f64, f64)], x: f64, y: f64, px: f64, py: f64): Option[(f64, f64)] {
   if let Some((bx, by)) = best {
-    if ((bx - px) * (bx - px) + (by - py) * (by - py) <= (x - px) * (x - px) + (y - py) * (y - py)) {
+    if (bx - px) * (bx - px) + (by - py) * (by - py) <= (x - px) * (x - px) + (y - py) * (y - py) {
       return best;
     }
   }
@@ -705,7 +705,7 @@ function alignment(m: vision.Mask, px: f64, py: f64, module: f64): Option[(f64, 
     let y0 = ((py - reach * module).floor() as i32).max(0);
     let y1 = ((py + reach * module).ceil() as i32).min(m.height);
     let best: Option[(f64, f64)] = None;
-    if (x1 - x0 >= 3) {
+    if x1 - x0 >= 3 {
       for y in y0..y1 {
         best = ring_row(m, y, x0, x1, module, px, py, best);
       }
@@ -743,7 +743,7 @@ function sample(p: vision.Picture, t: vision.Transform, size: i32): bool[] {
   let out = __alloc_bool(size * size);
   for v in 0..size {
     for u in 0..size {
-      if (dark_module(p, t, u, v)) {
+      if dark_module(p, t, u, v) {
         out = out.with(v * size + u, true);
       }
     }
@@ -763,7 +763,7 @@ function finder_errors(p: vision.Picture, t: vision.Transform, left: i32, top: i
   let errors = 0;
   for v in 0..7 {
     for u in 0..7 {
-      if (dark_module(p, t, left + u, top + v) != finder_module(u, v)) {
+      if dark_module(p, t, left + u, top + v) != finder_module(u, v) {
         errors += 1;
       }
     }
@@ -777,10 +777,10 @@ function timing_errors(p: vision.Picture, t: vision.Transform, size: i32): i32 {
   let errors = 0;
   for k in 8..size - 8 {
     let dark = k % 2 == 0;
-    if (dark_module(p, t, k, 6) != dark) {
+    if dark_module(p, t, k, 6) != dark {
       errors += 1;
     }
-    if (dark_module(p, t, 6, k) != dark) {
+    if dark_module(p, t, 6, k) != dark {
       errors += 1;
     }
   }
@@ -809,7 +809,7 @@ function transform(tl: Finder, tr: Finder, bl: Finder, size: i32, u: f64, x: f64
 // modules.
 function shown(p: vision.Picture, size: i32, t: Option[vision.Transform]): Option[vision.Transform] {
   let found = t?;
-  return if (shows_patterns(p, found, size)) { Some(found) } else { None };
+  return if shows_patterns(p, found, size) { Some(found) } else { None };
 }
 
 // The transform through the alignment pattern near the place that the
@@ -842,7 +842,7 @@ function read_aligned(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, siz
   let Some((t, near)) = through_alignment(p.mask, tl, tr, bl, size, guess) else {
     return (None, false);
   };
-  if (!shows_patterns(p, t, size)) {
+  if !shows_patterns(p, t, size) {
     return (None, false);
   }
   return (read_through(p, t, size), near);
@@ -858,15 +858,15 @@ function read_size(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: 
   }
   // With no perspective, the symbol is a parallelogram.
   let flat = () => shown(p, size, transform(tl, tr, bl, size, s - 3.5, tr.x + bl.x - tl.x, tr.y + bl.y - tl.y));
-  let guess = match (edges) { Some(t) => t, None => flat()? };
-  let (aligned, sure) = if (size > 21) { read_aligned(p, tl, tr, bl, size, guess) } else { (None, false) };
-  let found = if (aligned.is_none()) { read_through(p, guess, size) } else { aligned };
-  if (found.is_some()) {
+  let guess = match edges { Some(t) => t, None => flat()? };
+  let (aligned, sure) = if size > 21 { read_aligned(p, tl, tr, bl, size, guess) } else { (None, false) };
+  let found = if aligned.is_none() { read_through(p, guess, size) } else { aligned };
+  if found.is_some() {
     return found;
   }
   // The alignment pattern and the edges give the same perspective, so the
   // parallelogram is not better.
-  if (sure || edges.is_none()) {
+  if sure || edges.is_none() {
     return None;
   }
   return read_through(p, flat()?, size);
@@ -892,9 +892,9 @@ function within(c: [(f64, f64)], x: f64, y: f64): bool {
     let (ax, ay) = c[k];
     let (bx, by) = c[(k + 1) % c.len()];
     let side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-    if (side > 0.0) {
+    if side > 0.0 {
       left += 1;
-    } else if (side < 0.0) {
+    } else if side < 0.0 {
       right += 1;
     }
   }
@@ -905,7 +905,7 @@ function within(c: [(f64, f64)], x: f64, y: f64): bool {
 // not one of its three finder patterns is a part of its data.
 function with_used(own used: bool[], found: Finder[], s: Symbol): bool[] {
   for i in 0..found.len() {
-    if (within(s.corners, found[i].x, found[i].y)) {
+    if within(s.corners, found[i].x, found[i].y) {
       used = used.with(i, true);
     }
   }
@@ -920,7 +920,7 @@ function read_one(picture: vision.Picture, found: Finder[], g: Group): Option[Sy
   // In a picture, y grows down: the top right pattern is on the left of
   // the line from the top left pattern to the bottom left one.
   let turn = (p.x - tl.x) * (q.y - tl.y) - (p.y - tl.y) * (q.x - tl.x);
-  if (turn > 0.0) {
+  if turn > 0.0 {
     return read_group(picture, tl, p, q);
   }
   return read_group(picture, tl, q, p);
@@ -933,7 +933,7 @@ function symbols_with(picture: vision.Picture): (Symbol[], i32) {
   let out: Symbol[] = [];
   let tries = 0;
   for group in groups_of(found) {
-    if (tries < TRIES && !used[group.corner] && !used[group.p] && !used[group.q]) {
+    if tries < TRIES && !used[group.corner] && !used[group.p] && !used[group.q] {
       tries += 1;
       if let Some(s) = read_one(picture, found, group) {
         used = with_used(used, found, s);
@@ -948,7 +948,7 @@ function symbols_with(picture: vision.Picture): (Symbol[], i32) {
 pub function symbols_in(p: vision.Picture): Symbol[] {
   let (out, patterns) = symbols_with(p);
   // A small picture has one level, and that level is the global one.
-  if (out.len() > 0 || patterns == 0 || p.levels.across * p.levels.down == 1) {
+  if out.len() > 0 || patterns == 0 || p.levels.across * p.levels.down == 1 {
     return out;
   }
   let (again, _) = symbols_with(vision.levels_global(p.gray).picture(p.gray));

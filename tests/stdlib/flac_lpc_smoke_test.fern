@@ -21,7 +21,7 @@ function options(): test.TestOutcome {
 function budgets(): test.TestOutcome {
   let input: i32[] = [];
   for at in 0..128 {
-    input = input.append(if (at % 2 == 0) { 1000 } else { -3000 });
+    input = input.append(if at % 2 == 0 { 1000 } else { -3000 });
   }
   let format = pcm.Format { sample_rate: 48000, channels: 1, bits_per_sample: 16 };
   let options = encoder.Options { ...encoder.default_options(), block_frames: 128, max_lpc_order: 2 };
@@ -31,7 +31,7 @@ function budgets(): test.TestOutcome {
   let Ok(fixed) = encoder.encode(input, format, encoder.Options { ...options, max_lpc_order: 0 }, pcm.default_limits()) else {
     return test.fail("fixed stream");
   };
-  if (encoded.len() >= fixed.len()) {
+  if encoded.len() >= fixed.len() {
     return test.fail("periodic LPC compression");
   }
   let limits = pcm.Limits { max_input_bytes: encoded.len(), max_samples: input.len() };
@@ -65,14 +65,14 @@ function partition_storage(): test.TestOutcome {
     let Ok(encoded) = encoder.encode(input, format, options, pcm.default_limits()) else {
       return test.fail("large partition hint");
     };
-    if (bench.fresh_bytes_after(started) > 65536i64) {
+    if bench.fresh_bytes_after(started) > 65536i64 {
       return test.fail("partition storage must follow the frame extent");
     }
     let Ok(decoded) = flac.decode(encoded, pcm.default_limits()) else {
       return test.fail("partition stream or MD5");
     };
     for at in 0..frames {
-      if (decoded.samples[at] != at * 37 - 512) {
+      if decoded.samples[at] != at * 37 - 512 {
         return test.fail("partition PCM");
       }
     }

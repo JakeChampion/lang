@@ -39,7 +39,7 @@ function points_text(pointers: android.TouchPointer[]): string {
 // One line for an event, so a test compares what it carries.
 function text_of(ev: wallpaper.Event): string {
   let slot = wallpaper.engine_of(ev).slot.to_string();
-  return match (ev) {
+  return match ev {
     wallpaper.Created(_, p) => "created " + slot + " " + p.to_string(),
     wallpaper.SurfaceCreated(_, w) => "surface " + slot + " " + (w.ptr as i64).to_string(),
     wallpaper.SurfaceChanged(_, w, width, height) => "changed " + slot + " " + (w.ptr as i64).to_string() + " " + width.to_string() + "x" + height.to_string(),
@@ -76,7 +76,7 @@ function test_round_trip(): test.TestOutcome {
     }
     wallpaper.release(carried);
   }
-  if (got != want) {
+  if got != want {
     return test.assert_eq(got, want);
   }
   return test.assert_eq(got, "created 1 true\nsurface 0 4096\nchanged 1 8192 1080x2400\ngone 0 4096\nvisible 1 true\nmoved 0 75 50 25 100 -270 0\ndestroyed 1\ntouched 0 5 1 0/1@10,20,5000000 3/1@300,400,5000000\n");
@@ -84,7 +84,7 @@ function test_round_trip(): test.TestOutcome {
 
 function test_other_events(): test.TestOutcome {
   for e in [android.Posted(45, 8 as usize), android.Posted(54, 8 as usize), android.Posted(47, 0 as usize), android.Resume, android.Tick] {
-    if (wallpaper.event(e).is_some()) {
+    if wallpaper.event(e).is_some() {
       return test.fail("an event of another module is an event of the wallpaper");
     }
   }
@@ -96,11 +96,11 @@ function test_other_events(): test.TestOutcome {
 function state_of(es: wallpaper.Engines): string {
   let out = "";
   for v in es.views {
-    let w = match (v.window) {
+    let w = match v.window {
       Some(win) => (win.ptr as i64).to_string(),
       None => "-",
     };
-    out += v.engine.slot.to_string() + (if (v.preview) { "p" } else { "" }) + (if (v.visible) { "v" } else { "" }) + " " + w + " " + v.width.to_string() + "x" + v.height.to_string() + "; ";
+    out += v.engine.slot.to_string() + (if v.preview { "p" } else { "" }) + (if v.visible { "v" } else { "" }) + " " + w + " " + v.width.to_string() + "x" + v.height.to_string() + "; ";
   }
   out += "draw";
   for v in es.drawable() {

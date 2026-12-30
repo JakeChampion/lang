@@ -11,7 +11,7 @@ function digit_text(d: i32[]): string {
 
 function inside(rs: face.Rect[], w: i32, h: i32): bool {
   for r in rs {
-    if (r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h) {
+    if r.x < 0 || r.y < 0 || r.x + r.w > w || r.y + r.h > h {
       return false;
     }
   }

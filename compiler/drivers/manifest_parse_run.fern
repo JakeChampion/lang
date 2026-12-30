@@ -14,7 +14,7 @@ function data(m: fern_toml.Manifest): string {
   let out = "ok " + docsummary.quote(m.name) + "|" + docsummary.quote(m.lib) + "|" + docsummary.quote(m.index);
   for d in util.sorted_by(m.deps, dep_after) {
     let governed = "false";
-    if (d.governed) {
+    if d.governed {
       governed = "true";
     }
     out = out + "|dep " + docsummary.quote(d.name) + "|" + d.kind + "|" + docsummary.quote(d.path)
@@ -38,10 +38,10 @@ function data(m: fern_toml.Manifest): string {
 }
 
 function verdict(path: string): string {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(src) => {
       let m = fern_toml.parse(src);
-      if (m.err.len() > 0) {
+      if m.err.len() > 0 {
         return "err " + fern_toml.diagnostic("", m);
       }
       return data(m);

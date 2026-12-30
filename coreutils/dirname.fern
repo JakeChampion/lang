@@ -19,10 +19,10 @@ pub function main(): i32 {
   let opts: gnu.Opt[] = [gnu.flag("z", "zero", 1)];
   let g = gnu.getopt_new(argv, opts, "dirname", help_text(), 1);
   let zero = false;
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(_) => {
         zero = true;
       },
@@ -32,15 +32,15 @@ pub function main(): i32 {
     }
   }
   let operands = g.operands();
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
-  let term = if (zero) { "\x00" } else { "\n" };
+  let term = if zero { "\x00" } else { "\n" };
   let o = gnu.stdio_new();
   let h = buf_new(o.cap);
   for name in operands {
     let end = gnu.dir_end(name);
-    if (end == 0) {
+    if end == 0 {
       o = o.write_field(h, ".", 0, 1, term);
     } else {
       o = o.write_field(h, name, 0, end, term);

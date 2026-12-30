@@ -14,7 +14,7 @@ function endpoints(q: bounded_ring.Ring[i64]): i64 {
 }
 
 function operation(own q: bounded_ring.Ring[i64], value: i64, mode: string): bounded_ring.Ring[i64] {
-  if (mode == "flow") {
+  if mode == "flow" {
     q = bounded_ring.drop(q);
   }
   return bounded_ring.push(q, value);
@@ -44,7 +44,7 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
   for i in 0..turns {
     let value = capacity as i64 + i as i64 + 1i64;
     let duration = 0i64;
-    if (sharing == "shared") {
+    if sharing == "shared" {
       let saved = snapshot(q);
       let t = clock.monotonic_nanos();
       q = operation(q, value, mode);
@@ -57,10 +57,10 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
       duration = clock.monotonic_nanos() - t;
     }
     samples = samples.with(i, duration);
-    if (q.count != capacity || mode == "flow" && q.status != 0 || mode == "full" && q.status != 1) {
+    if q.count != capacity || mode == "flow" && q.status != 0 || mode == "full" && q.status != 1 {
       return 3;
     }
-    if (i == 0) {
+    if i == 0 {
       first_allocs = bench.allocs_after(mark);
     }
   }
@@ -69,14 +69,14 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
   let fresh = bench.fresh_bytes_after(fresh_mark);
   let sum = 0i64;
   for i in 0..capacity {
-    let expected = if (mode == "flow") { i as i64 + 1i64 + turns as i64 } else { i as i64 + 1i64 };
+    let expected = if mode == "flow" { i as i64 + 1i64 + turns as i64 } else { i as i64 + 1i64 };
     let actual = bounded_ring.at_or(q, i, -1i64);
-    if (actual != expected) {
+    if actual != expected {
       return 4;
     }
     sum += actual;
   }
-  if (export_samples) {
+  if export_samples {
     for i in 0..turns {
       print(f"sample,{i},{samples[i]}");
     }
@@ -93,7 +93,7 @@ function run(capacity: i32, turns: i32, mode: string, sharing: string, export_sa
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 5 || argv.len() > 6) {
+  if argv.len() < 5 || argv.len() > 6 {
     return 2;
   }
   let Ok(capacity) = argv[1].parse[i32]() else {
@@ -102,13 +102,13 @@ function main(): i32 {
   let Ok(turns) = argv[2].parse[i32]() else {
     return 2;
   };
-  if (capacity < 1 || capacity > 4096 || turns < 1 || turns > 1000000) {
+  if capacity < 1 || capacity > 4096 || turns < 1 || turns > 1000000 {
     return 2;
   }
-  if (argv[3] != "flow" && argv[3] != "full" || argv[4] != "unique" && argv[4] != "shared") {
+  if argv[3] != "flow" && argv[3] != "full" || argv[4] != "unique" && argv[4] != "shared" {
     return 2;
   }
-  if (argv.len() == 6 && argv[5] != "samples") {
+  if argv.len() == 6 && argv[5] != "samples" {
     return 2;
   }
   return run(capacity, turns, argv[3], argv[4], argv.len() == 6);

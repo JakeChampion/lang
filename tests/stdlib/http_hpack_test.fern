@@ -7,7 +7,7 @@ function fields_text(fs: hpack.Field[]): string {
   let out = "";
   for f in fs {
     out = out + f.name + ": " + f.value;
-    if (f.sensitive) {
+    if f.sensitive {
       out += " (sensitive)";
     }
     out += "\n";
@@ -16,7 +16,7 @@ function fields_text(fs: hpack.Field[]): string {
 }
 
 function decoded(d: hpack.Decoder, block: string): string {
-  match (d.decode(__codec_bytes(hex.decode(block)))) {
+  match d.decode(__codec_bytes(hex.decode(block))) {
     Ok(got) => {
       return fields_text(got.fields) + "table " + got.decoder.table_size().to_string();
     },
@@ -34,7 +34,7 @@ function encoded(e: hpack.Encoder, fs: hpack.Field[]): string {
 function test_literals(): test.TestOutcome {
   let d = hpack.decoder(4096, 65536);
   let got = decoded(d, "400a637573746f6d2d6b65790d637573746f6d2d686561646572") + "|" + decoded(d, "040c2f73616d706c652f70617468") + "|" + decoded(d, "100870617373776f726406736563726574") + "|" + decoded(d, "82");
-  if (got != "custom-key: custom-header\ntable 55|:path: /sample/path\ntable 0|password: secret (sensitive)\ntable 0|:method: GET\ntable 0") {
+  if got != "custom-key: custom-header\ntable 55|:path: /sample/path\ntable 0|password: secret (sensitive)\ntable 0|:method: GET\ntable 0" {
     return test.fail(got);
   }
   let e = hpack.encoder(4096).without_huffman();
@@ -43,10 +43,10 @@ function test_literals(): test.TestOutcome {
 }
 
 function request_fields(n: i32): hpack.Field[] {
-  if (n == 1) {
+  if n == 1 {
     return [hpack.field(":method", "GET"), hpack.field(":scheme", "http"), hpack.field(":path", "/"), hpack.field(":authority", "www.example.com")];
   }
-  if (n == 2) {
+  if n == 2 {
     return [hpack.field(":method", "GET"), hpack.field(":scheme", "http"), hpack.field(":path", "/"), hpack.field(":authority", "www.example.com"), hpack.field("cache-control", "no-cache")];
   }
   return [hpack.field(":method", "GET"), hpack.field(":scheme", "https"), hpack.field(":path", "/index.html"), hpack.field(":authority", "www.example.com"), hpack.field("custom-key", "custom-value")];
@@ -54,22 +54,22 @@ function request_fields(n: i32): hpack.Field[] {
 
 function three_requests(blocks: string[], huffman: bool): string {
   let e = hpack.encoder(4096);
-  if (!huffman) {
+  if !huffman {
     e = e.without_huffman();
   }
   let d = hpack.decoder(4096, 65536);
   let out = "";
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     let enc = e.encode(request_fields(i + 1));
     e = enc.encoder;
-    if (hex.encode(enc.bytes) != blocks[i]) {
+    if hex.encode(enc.bytes) != blocks[i] {
       return "request " + (i + 1).to_string() + " encoded as " + hex.encode(enc.bytes);
     }
-    match (d.decode(enc.bytes)) {
+    match d.decode(enc.bytes) {
       Ok(got) => {
         d = got.decoder;
-        if (fields_text(got.fields) != fields_text(request_fields(i + 1))) {
+        if fields_text(got.fields) != fields_text(request_fields(i + 1)) {
           return "request " + (i + 1).to_string() + " decoded as " + fields_text(got.fields);
         }
         out = out + d.table_size().to_string() + " ";
@@ -92,10 +92,10 @@ function test_requests_huffman(): test.TestOutcome {
 }
 
 function response_fields(n: i32): hpack.Field[] {
-  if (n == 1) {
+  if n == 1 {
     return [hpack.field(":status", "302"), hpack.field("cache-control", "private"), hpack.field("date", "Mon, 21 Oct 2013 20:13:21 GMT"), hpack.field("location", "https://www.example.com")];
   }
-  if (n == 2) {
+  if n == 2 {
     return [hpack.field(":status", "307"), hpack.field("cache-control", "private"), hpack.field("date", "Mon, 21 Oct 2013 20:13:21 GMT"), hpack.field("location", "https://www.example.com")];
   }
   return [hpack.field(":status", "200"), hpack.field("cache-control", "private"), hpack.field("date", "Mon, 21 Oct 2013 20:13:22 GMT"), hpack.field("location", "https://www.example.com"), hpack.field("content-encoding", "gzip"), hpack.field("set-cookie", "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1")];
@@ -103,22 +103,22 @@ function response_fields(n: i32): hpack.Field[] {
 
 function three_responses(blocks: string[], huffman: bool): string {
   let e = hpack.encoder(4096).with_max_table(256);
-  if (!huffman) {
+  if !huffman {
     e = e.without_huffman();
   }
   let d = hpack.decoder(4096, 65536);
   let out = "";
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     let enc = e.encode(response_fields(i + 1));
     e = enc.encoder;
-    if (hex.encode(enc.bytes) != blocks[i]) {
+    if hex.encode(enc.bytes) != blocks[i] {
       return "response " + (i + 1).to_string() + " encoded as " + hex.encode(enc.bytes);
     }
-    match (d.decode(enc.bytes)) {
+    match d.decode(enc.bytes) {
       Ok(got) => {
         d = got.decoder;
-        if (fields_text(got.fields) != fields_text(response_fields(i + 1))) {
+        if fields_text(got.fields) != fields_text(response_fields(i + 1)) {
           return "response " + (i + 1).to_string() + " decoded as " + fields_text(got.fields);
         }
         out = out + d.table_size().to_string() + " ";
@@ -143,7 +143,7 @@ function test_responses_huffman(): test.TestOutcome {
 function test_size_updates(): test.TestOutcome {
   let e = hpack.encoder(4096).with_max_table(0).without_huffman();
   let enc = e.encode([hpack.field(":method", "GET"), hpack.field("x", "y")]);
-  if (hex.encode(enc.bytes) != "20824001780179" || enc.encoder.table_size() != 0) {
+  if hex.encode(enc.bytes) != "20824001780179" || enc.encoder.table_size() != 0 {
     return test.fail(hex.encode(enc.bytes));
   }
   let d = hpack.decoder(100, 65536);
@@ -158,7 +158,7 @@ function test_malformed(): test.TestOutcome {
 }
 
 function decoded_twice(d: hpack.Decoder, first: u8[], second: u8[]): string {
-  match (d.decode(first)) {
+  match d.decode(first) {
     Ok(got) => {
       return decoded(got.decoder, hex.encode(second));
     },
@@ -183,16 +183,16 @@ function test_bounds(): test.TestOutcome {
 function test_round_trip(): test.TestOutcome {
   let all: u8[] = [];
   let i = 0;
-  while (i < 256) {
+  while i < 256 {
     all = all.append(i as u8);
     i += 1;
   }
   let value = unsafe { string_from_bytes_unchecked(all) };
   let e = hpack.encoder(4096);
   let enc = e.encode([hpack.field("x-all", value), hpack.sensitive("authorization", "Bearer 0123456789")]);
-  match (hpack.decoder(4096, 65536).decode(enc.bytes)) {
+  match hpack.decoder(4096, 65536).decode(enc.bytes) {
     Ok(got) => {
-      if (got.fields.len() != 2 || got.fields[0].value != value || !got.fields[1].sensitive || got.fields[1].value != "Bearer 0123456789") {
+      if got.fields.len() != 2 || got.fields[0].value != value || !got.fields[1].sensitive || got.fields[1].value != "Bearer 0123456789" {
         return test.fail(fields_text(got.fields));
       }
       return test.assert_eq(got.decoder.table_size().to_string() + " " + enc.encoder.table_size().to_string(), "293 293");
@@ -212,11 +212,11 @@ function test_field_by_field(): test.TestOutcome {
     en = en.put(f.name, f.value, f.sensitive);
   }
   let parts = en.finish();
-  if (hex.encode(parts.bytes) != hex.encode(whole.bytes)) {
+  if hex.encode(parts.bytes) != hex.encode(whole.bytes) {
     return test.fail("field by field " + hex.encode(parts.bytes) + ", whole " + hex.encode(whole.bytes));
   }
   let behind = hpack.encoder(4096).with_max_table(256).begin_in([1 as u8, 2 as u8]).put(":status", "200", false).finish();
-  if (hex.encode(behind.bytes) != "0102" + hex.encode(hpack.encoder(4096).with_max_table(256).encode([hpack.field(":status", "200")]).bytes)) {
+  if hex.encode(behind.bytes) != "0102" + hex.encode(hpack.encoder(4096).with_max_table(256).encode([hpack.field(":status", "200")]).bytes) {
     return test.fail("begun behind bytes " + hex.encode(behind.bytes));
   }
   return test.assert_eq(parts.encoder.table_size(), whole.encoder.table_size());
@@ -225,17 +225,17 @@ function test_field_by_field(): test.TestOutcome {
 function read_fields(d: hpack.Decoder, block: u8[]): string {
   let st = d.start(block);
   let out = "";
-  while (st.more()) {
+  while st.more() {
     st = st.next(block);
-    if (st.has) {
+    if st.has {
       out = out + st.name + ": " + st.value;
-      if (st.sensitive) {
+      if st.sensitive {
         out += " (sensitive)";
       }
       out += "\n";
     }
   }
-  match (st.error) {
+  match st.error {
     Some(e) => {
       return e.message();
     },
@@ -247,13 +247,13 @@ function read_fields(d: hpack.Decoder, block: u8[]): string {
 function read_fields_in(d: hpack.Decoder, bytes: u8[], from: i32, end: i32): string {
   let st = d.start_in(from, end);
   let out = "";
-  while (st.more()) {
+  while st.more() {
     st = st.next(bytes);
-    if (st.has) {
+    if st.has {
       out = out + st.name + ": " + st.value + "\n";
     }
   }
-  match (st.error) {
+  match st.error {
     Some(e) => {
       return e.message();
     },
@@ -275,14 +275,14 @@ function test_field_at_a_time(): test.TestOutcome {
   let e = hpack.encoder(4096);
   let d = hpack.decoder(4096, 65536);
   let i = 0;
-  while (i < 3) {
+  while i < 3 {
     let enc = e.encode(request_fields(i + 1));
     e = enc.encoder;
     let one = read_fields(d, enc.bytes);
-    if (one != decoded(d, hex.encode(enc.bytes))) {
+    if one != decoded(d, hex.encode(enc.bytes)) {
       return test.fail("request " + (i + 1).to_string() + " read as " + one);
     }
-    match (d.decode(enc.bytes)) {
+    match d.decode(enc.bytes) {
       Ok(got) => {
         d = got.decoder;
       },
@@ -314,18 +314,18 @@ const STATIC_TABLE: string[] = [
 
 function test_static_entries(): test.TestOutcome {
   let i = 0;
-  while (i < STATIC_TABLE.len() / 2) {
+  while i < STATIC_TABLE.len() / 2 {
     let name = STATIC_TABLE[2 * i];
     let whole = hpack.encoder(4096).without_huffman().encode([hpack.field(name, STATIC_TABLE[2 * i + 1])]);
-    if (hex.encode(whole.bytes) != hex.encode([(128 + i + 1) as u8])) {
+    if hex.encode(whole.bytes) != hex.encode([(128 + i + 1) as u8]) {
       return test.fail(name + " " + STATIC_TABLE[2 * i + 1] + " is " + hex.encode(whole.bytes));
     }
     let first = i;
-    while (first > 0 && STATIC_TABLE[2 * (first - 1)] == name) {
+    while first > 0 && STATIC_TABLE[2 * (first - 1)] == name {
       first -= 1;
     }
     let other = hpack.encoder(4096).without_huffman().encode([hpack.field(name, "x")]);
-    if (hex.encode(other.bytes) != hex.encode([(64 + first + 1) as u8, 1 as u8, 120 as u8])) {
+    if hex.encode(other.bytes) != hex.encode([(64 + first + 1) as u8, 1 as u8, 120 as u8]) {
       return test.fail(name + " x is " + hex.encode(other.bytes));
     }
     i += 1;
@@ -353,7 +353,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

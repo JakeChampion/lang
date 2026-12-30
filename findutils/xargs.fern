@@ -172,33 +172,33 @@ function usage_fail(msg: string): () {
 // end. The second value says whether the text is a number.
 function parse_long(s: string): (i64, bool) {
   let i = 0;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < s.len() && (s[i] == b'+' || s[i] == b'-')) {
+  if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
     neg = s[i] == b'-';
     i += 1;
   }
   let start = i;
   let v = 0i64;
   let big = false;
-  while (i < s.len() && s[i] >= b'0' && s[i] <= b'9') {
+  while i < s.len() && s[i] >= b'0' && s[i] <= b'9' {
     let digit = (s[i] as i32 - 48) as i64;
-    if (v > 922337203685477580i64 || v == 922337203685477580i64 && digit > 7i64) {
+    if v > 922337203685477580i64 || v == 922337203685477580i64 && digit > 7i64 {
       big = true;
     } else {
       v = v * 10i64 + digit;
     }
     i += 1;
   }
-  if (i == start || i != s.len()) {
+  if i == start || i != s.len() {
     return (0i64, false);
   }
-  if (big) {
-    return (if (neg) { -9223372036854775807i64 - 1i64 } else { 9223372036854775807i64 }, true);
+  if big {
+    return (if neg { -9223372036854775807i64 - 1i64 } else { 9223372036854775807i64 }, true);
   }
-  if (neg) {
+  if neg {
     v = 0i64 - v;
   }
   return (v, true);
@@ -208,10 +208,10 @@ function parse_long(s: string): (i64, bool) {
 // in the messages.
 function count_value(text: string, letter: string, low: i64): i64 {
   let (v, ok) = parse_long(text);
-  if (!ok) {
+  if !ok {
     usage_fail("invalid number \"" + text + "\" for -" + letter + " option");
   }
-  if (v < low) {
+  if v < low {
     usage_fail("value " + text + " for -" + letter + " option should be >= " + low.to_string());
   }
   return v;
@@ -219,14 +219,14 @@ function count_value(text: string, letter: string, low: i64): i64 {
 
 // The delimiter of -d: one byte, or an escape that names one.
 function delimiter_of(spec: string): i32 {
-  if (spec.len() == 1) {
+  if spec.len() == 1 {
     return spec[0] as i32;
   }
-  if (spec.len() < 2 || spec[0] != b'\\') {
+  if spec.len() < 2 || spec[0] != b'\\' {
     fail("Invalid input delimiter specification " + spec + ": the delimiter must be either a single character or an escape sequence starting with \\.", EXIT_USAGE);
   }
   let c = spec[1] as i32;
-  let named = match (c) {
+  let named = match c {
     97 => 7,
     98 => 8,
     102 => 12,
@@ -237,13 +237,13 @@ function delimiter_of(spec: string): i32 {
     92 => 92,
     _ => -1,
   };
-  if (named >= 0) {
+  if named >= 0 {
     return named;
   }
-  if (c == 120) {
+  if c == 120 {
     return escape_number(spec, 2, 16);
   }
-  if (gnu.is_digit(c)) {
+  if gnu.is_digit(c) {
     return escape_number(spec, 1, 8);
   }
   fail("Invalid escape sequence " + spec + " in input delimiter specification.", EXIT_USAGE);
@@ -251,13 +251,13 @@ function delimiter_of(spec: string): i32 {
 }
 
 function digit_value(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  if (c >= 97 && c <= 102) {
+  if c >= 97 && c <= 102 {
     return c - 87;
   }
-  if (c >= 65 && c <= 70) {
+  if c >= 65 && c <= 70 {
     return c - 55;
   }
   return 99;
@@ -267,33 +267,33 @@ function digit_value(c: i32): i32 {
 // If no digit converts, GNU reports trailing text from the original start.
 function escape_number(spec: string, from: i32, base: i32): i32 {
   let i = from;
-  while (i < spec.len() && gnu.is_blank(spec[i] as i32)) {
+  while i < spec.len() && gnu.is_blank(spec[i] as i32) {
     i += 1;
   }
   let negative = i < spec.len() && spec[i] == b'-';
-  if (negative || i < spec.len() && spec[i] == b'+') {
+  if negative || i < spec.len() && spec[i] == b'+' {
     i += 1;
   }
-  if (base == 16 && i + 2 < spec.len() && spec[i] == b'0' && (spec[i + 1] == b'x' || spec[i + 1] == b'X') && digit_value(spec[i + 2] as i32) < 16) {
+  if base == 16 && i + 2 < spec.len() && spec[i] == b'0' && (spec[i + 1] == b'x' || spec[i + 1] == b'X') && digit_value(spec[i + 2] as i32) < 16 {
     i += 2;
   }
   let start = i;
-  while (i < spec.len() && digit_value(spec[i] as i32) < base) {
+  while i < spec.len() && digit_value(spec[i] as i32) < base {
     i += 1;
   }
   let value = 0u64;
-  if (i == start) {
+  if i == start {
     i = from;
   } else {
-    value = match (slice_unchecked(spec, start, i).parse_radix[u64](base)) {
-      Ok(n) => if (negative) { 0u64 - n } else { n },
+    value = match slice_unchecked(spec, start, i).parse_radix[u64](base) {
+      Ok(n) => if negative { 0u64 - n } else { n },
       Err(_) => 256u64,
     };
   }
-  if (value > 255u64) {
-    fail("Invalid escape sequence " + spec + " in input delimiter specification; character values must not exceed " + (if (base == 16) { "ff" } else { "377" }) + ".", EXIT_USAGE);
+  if value > 255u64 {
+    fail("Invalid escape sequence " + spec + " in input delimiter specification; character values must not exceed " + (if base == 16 { "ff" } else { "377" }) + ".", EXIT_USAGE);
   }
-  if (i < spec.len()) {
+  if i < spec.len() {
     fail("Invalid escape sequence " + spec + " in input delimiter specification; trailing characters " + slice_unchecked(spec, i, spec.len()) + " not recognised.", EXIT_USAGE);
   }
   return value as i32;
@@ -302,8 +302,8 @@ function escape_number(spec: string, from: i32, base: i32): i32 {
 // The group limit that the option sets, with GNU's warning when it ends
 // another one.
 function set_limit(own o: Opts, kind: i32, name: string): Opts {
-  if (o.limit != LIMIT_NONE && o.limit != kind) {
-    let prev = match (o.limit) {
+  if o.limit != LIMIT_NONE && o.limit != kind {
+    let prev = match o.limit {
       LIMIT_LINES => "--max-lines",
       LIMIT_ARGS => "--max-args",
       _ => "--replace",
@@ -315,23 +315,23 @@ function set_limit(own o: Opts, kind: i32, name: string): Opts {
 
 function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
   let id = m.id;
-  if (id == OPT_NULL) {
+  if id == OPT_NULL {
     return Opts { ...o, null: true, delim: 0 };
   }
-  if (id == OPT_ARG_FILE) {
+  if id == OPT_ARG_FILE {
     return Opts { ...o, arg_file: m.value, has_arg_file: m.value != "-" };
   }
-  if (id == OPT_DELIM) {
+  if id == OPT_DELIM {
     return Opts { ...o, delim: delimiter_of(m.value), null: false };
   }
-  if (id == OPT_EOF_E) {
+  if id == OPT_EOF_E {
     return Opts { ...o, eof: m.value, has_eof: m.value.len() > 0 };
   }
-  if (id == OPT_EOF_E_LOWER) {
+  if id == OPT_EOF_E_LOWER {
     return Opts { ...o, eof: m.value, has_eof: m.has_value && m.value.len() > 0 };
   }
-  if (id == OPT_REPLACE_I || id == OPT_REPLACE_I_LOWER) {
-    let r = if (id == OPT_REPLACE_I || m.has_value) { m.value } else { "{}" };
+  if id == OPT_REPLACE_I || id == OPT_REPLACE_I_LOWER {
+    let r = if id == OPT_REPLACE_I || m.has_value { m.value } else { "{}" };
     let o2 = set_limit(o, LIMIT_REPLACE, "--replace/-I/-i");
     return Opts { ...o2, replace: r, has_replace: true, max_lines: 1i64, max_args: 0i64 };
   }
@@ -340,53 +340,53 @@ function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
 
 function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
   let id = m.id;
-  if (id == OPT_LINES_L || id == OPT_LINES_L_LOWER) {
-    let letter = if (id == OPT_LINES_L) { "L" } else { "l" };
+  if id == OPT_LINES_L || id == OPT_LINES_L_LOWER {
+    let letter = if id == OPT_LINES_L { "L" } else { "l" };
     let n = 1i64;
-    if (id == OPT_LINES_L || m.has_value) {
+    if id == OPT_LINES_L || m.has_value {
       n = count_value(m.value, letter, 1i64);
     }
-    let name = if (id == OPT_LINES_L) { "-L" } else { "--max-lines/-l" };
+    let name = if id == OPT_LINES_L { "-L" } else { "--max-lines/-l" };
     let o2 = set_limit(o, LIMIT_LINES, name);
     return Opts { ...o2, max_lines: n, max_args: 0i64, has_replace: false };
   }
-  if (id == OPT_ARGS) {
+  if id == OPT_ARGS {
     let n2 = count_value(m.value, "n", 1i64);
-    if (o.limit == LIMIT_REPLACE && n2 == 1i64) {
+    if o.limit == LIMIT_REPLACE && n2 == 1i64 {
       return o;
     }
     let o3 = set_limit(o, LIMIT_ARGS, "--max-args/-n");
     return Opts { ...o3, max_args: n2, max_lines: 0i64, has_replace: false };
   }
-  if (id == OPT_CHARS) {
+  if id == OPT_CHARS {
     let (v, ok) = parse_long(m.value);
-    if (!ok) {
+    if !ok {
       usage_fail("invalid number \"" + m.value + "\" for -s option");
     }
     let s = v;
-    if (s < 1i64) {
+    if s < 1i64 {
       gnu.error("value " + m.value + " for -s option should be >= 1");
       s = 1i64;
     }
     let top = cmdline.posix_limit();
-    if (s > top) {
+    if s > top {
       gnu.error("value " + m.value + " for -s option should be <= " + top.to_string());
       s = top;
     }
     return Opts { ...o, max_chars: s, has_max_chars: true };
   }
-  if (id == OPT_PROCS) {
+  if id == OPT_PROCS {
     let p = count_value(m.value, "P", 0i64);
-    if (p > INT_MAX) {
+    if p > INT_MAX {
       usage_fail("value " + m.value + " for -P option should be <= 2147483647");
     }
     return Opts { ...o, procs: p };
   }
-  if (id == OPT_SLOT_VAR) {
-    if (m.value.contains("=")) {
+  if id == OPT_SLOT_VAR {
+    if m.value.contains("=") {
       fail("option --process-slot-var may not be set to a value which includes `='", 1);
     }
-    if (m.value.len() == 0) {
+    if m.value.len() == 0 {
       fail("failed to unset environment variable : Invalid argument", 1);
     }
     return Opts { ...o, slot_var: m.value, env: cmdline.without_var(o.env, m.value) };
@@ -406,12 +406,12 @@ struct Input { r: Reader, buf: u8[], pos: i32, eof: bool, failed: bool, nul_warn
 struct Item { text: string, has: bool, line_end: bool, end: bool, error: string }
 
 function read_more(own inp: Input): Input {
-  if (inp.eof) {
+  if inp.eof {
     return inp;
   }
-  match (inp.r.read_chunk_bytes(CHUNK)) {
+  match inp.r.read_chunk_bytes(CHUNK) {
     Ok(b) => {
-      if (b.len() == 0) {
+      if b.len() == 0 {
         return Input { ...inp, buf: [], pos: 0, eof: true };
       }
       return Input { ...inp, buf: b, pos: 0 };
@@ -439,38 +439,38 @@ function long_item(h: usize): Item {
 function delimited_item(own inp: Input, delim: i32, cap: i64): (Item, Input) {
   // GNU compares the unsigned input byte with a plain C char. The high
   // bytes therefore never terminate an argument on targets with signed char.
-  let separator = if (delim >= 128 && (target_arch() == "x86-64" || target_os() == "darwin")) { delim - 256 } else { delim };
-  if (inp.pos == inp.buf.len()) {
+  let separator = if delim >= 128 && (target_arch() == "x86-64" || target_os() == "darwin") { delim - 256 } else { delim };
+  if inp.pos == inp.buf.len() {
     inp = read_more(inp);
   }
-  let at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
-  if (at >= 0 && (at - inp.pos) as i64 < cap) {
+  let at = if separator < 0 { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
+  if at >= 0 && (at - inp.pos) as i64 < cap {
     let text = unsafe { string_from_bytes_range_unchecked(inp.buf, inp.pos, at) };
     return (Item { text: text, has: true, line_end: true, end: false, error: "" }, Input { ...inp, pos: at + 1 });
   }
   let h = buf_new(64);
   loop {
-    if (inp.eof) {
+    if inp.eof {
       let text = take(h);
       buf_free(h);
       let got = text.len() > 0;
       return (Item { text: text, has: got, line_end: got, end: true, error: "" }, inp);
     }
-    let end = if (at < 0) { inp.buf.len() } else { at };
+    let end = if at < 0 { inp.buf.len() } else { at };
     let room = (cap - buf_len(h) as i64).max(1i64);
-    if ((end - inp.pos) as i64 >= room) {
+    if (end - inp.pos) as i64 >= room {
       let stop = inp.pos + room as i32;
       buf_push_bytes_range(h, inp.buf, inp.pos, stop);
       return (long_item(h), Input { ...inp, pos: stop });
     }
     buf_push_bytes_range(h, inp.buf, inp.pos, end);
-    if (at >= 0) {
+    if at >= 0 {
       let text = take(h);
       buf_free(h);
       return (Item { text: text, has: true, line_end: true, end: false, error: "" }, Input { ...inp, pos: at + 1 });
     }
     inp = read_more(inp);
-    at = if (separator < 0) { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
+    at = if separator < 0 { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
   }
   return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
 }
@@ -482,7 +482,7 @@ function is_space(c: i32): bool {
 // Arguments passed to an external command end at the first NUL.
 function arg_text(text: string): string {
   let i = __memchr(text, 0, 0);
-  return if (i < 0) { text } else { slice_unchecked(text, 0, i).to_owned() };
+  return if i < 0 { text } else { slice_unchecked(text, 0, i).to_owned() };
 }
 
 // Read one quoted word, or a whole line when replacing. A blank-separated
@@ -496,23 +496,23 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
   let prev = -1;
   let pos = inp.pos;
   loop {
-    if (pos == inp.buf.len()) {
+    if pos == inp.buf.len() {
       inp = read_more(inp);
       pos = inp.pos;
     }
     let c = -1;
-    if (pos < inp.buf.len()) {
+    if pos < inp.buf.len() {
       c = inp.buf[pos] as i32;
       pos += 1;
     }
-    if (c < 0 || c == 10 && !escaped) {
-      if (c == 10 && !started) {
+    if c < 0 || c == 10 && !escaped {
+      if c == 10 && !started {
         continue;
       }
       let text = take(h);
       buf_free(h);
-      if (quote != 0 && (c == 10 || text.len() > 0)) {
-        let which = if (quote == 39) { "single" } else { "double" };
+      if quote != 0 && (c == 10 || text.len() > 0) {
+        let which = if quote == 39 { "single" } else { "double" };
         return (Item { text: "", has: false, line_end: false, end: true, error: "unmatched " + which + " quote; by default quotes are special to xargs unless you use the -0 option" }, Input { ...inp, pos: pos });
       }
       let marker = o.has_eof && (c == 10 || !inp.continued) && arg_text(text) == o.eof;
@@ -520,35 +520,35 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
       return (Item { text: text, has: has, line_end: !is_space(prev), end: c < 0 || marker, error: "" }, Input { ...inp, pos: pos, continued: false });
     }
     prev = c;
-    if (!started && (is_space(c) || c >= 11 && c <= 13)) {
+    if !started && (is_space(c) || c >= 11 && c <= 13) {
       continue;
     }
     started = true;
-    if (escaped) {
+    if escaped {
       escaped = false;
-    } else if (quote != 0) {
-      if (c == quote) {
+    } else if quote != 0 {
+      if c == quote {
         quote = 0;
         continue;
       }
-    } else if (c == 39 || c == 34) {
+    } else if c == 39 || c == 34 {
       quote = c;
       continue;
-    } else if (c == 92) {
+    } else if c == 92 {
       escaped = true;
       continue;
-    } else if (!o.has_replace && is_space(c)) {
+    } else if !o.has_replace && is_space(c) {
       let text = take(h);
       buf_free(h);
       let marker = o.has_eof && arg_text(text) == o.eof;
       return (Item { text: text, has: !marker, line_end: false, end: marker, error: "" }, Input { ...inp, pos: pos, continued: true });
     }
-    if (c == 0 && !inp.nul_warned) {
+    if c == 0 && !inp.nul_warned {
       gnu.error("WARNING: a NUL character occurred in the input.  It cannot be passed through in the argument list.  Did you mean to use the --null option?");
       inp = Input { ...inp, nul_warned: true };
     }
     buf_push_byte(h, c);
-    if (buf_len(h) as i64 >= cap) {
+    if buf_len(h) as i64 >= cap {
       return (long_item(h), Input { ...inp, pos: pos });
     }
   }
@@ -556,42 +556,42 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
 }
 
 function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
-  if (o.null || o.delim >= 0) {
+  if o.null || o.delim >= 0 {
     return delimited_item(inp, o.delim, cap);
   }
   // A complete plain word, including one enclosed in a single pair of
   // quotes, can use its byte range without staging each character.
-  if (inp.pos == inp.buf.len()) {
+  if inp.pos == inp.buf.len() {
     inp = read_more(inp);
   }
   let start = inp.pos;
-  while (start < inp.buf.len()) {
+  while start < inp.buf.len() {
     let c = inp.buf[start];
-    if (c != 32u8 && (c < 9u8 || c > 13u8)) {
+    if c != 32u8 && (c < 9u8 || c > 13u8) {
       break;
     }
     start += 1;
   }
   let quoted = start < inp.buf.len() && (inp.buf[start] == 34u8 || inp.buf[start] == 39u8);
-  let from = if (quoted) { start + 1 } else { start };
+  let from = if quoted { start + 1 } else { start };
   let pos = from;
-  while (pos < inp.buf.len()) {
+  while pos < inp.buf.len() {
     let byte = inp.buf[pos];
-    if (byte <= 32u8 || byte == 34u8 || byte == 39u8 || byte == 92u8) {
-      if (!quoted && o.has_replace && is_space(byte as i32)) {
+    if byte <= 32u8 || byte == 34u8 || byte == 39u8 || byte == 92u8 {
+      if !quoted && o.has_replace && is_space(byte as i32) {
         pos += 1;
         continue;
       }
-      if (!quoted || byte == inp.buf[start] || byte == 0u8 || byte == 10u8) {
+      if !quoted || byte == inp.buf[start] || byte == 0u8 || byte == 10u8 {
         break;
       }
     }
     pos += 1;
   }
-  let stop = if (quoted && pos < inp.buf.len() && inp.buf[pos] == inp.buf[start]) { pos + 1 } else { pos };
-  if (stop > start && (!quoted || stop > pos) && stop < inp.buf.len() && (pos - from) as i64 < cap) {
+  let stop = if quoted && pos < inp.buf.len() && inp.buf[pos] == inp.buf[start] { pos + 1 } else { pos };
+  if stop > start && (!quoted || stop > pos) && stop < inp.buf.len() && (pos - from) as i64 < cap {
     let end = inp.buf[stop] as i32;
-    if (end == 10 || !o.has_replace && is_space(end)) {
+    if end == 10 || !o.has_replace && is_space(end) {
       let text = unsafe { string_from_bytes_range_unchecked(inp.buf, from, pos) };
       let marker = o.has_eof && text == o.eof;
       let line_end = end == 10 && (!o.has_replace || !is_space(inp.buf[stop - 1] as i32));
@@ -632,8 +632,8 @@ struct Run {
 function shown(argv: string[], printable: [i32]): string {
   let h = buf_new(64);
   let i = 0;
-  while (i < argv.len()) {
-    if (i > 0) {
+  while i < argv.len() {
+    if i > 0 {
       buf_push_byte(h, 32);
     }
     buf_push(h, gnu.quote_shell_findutils(argv[i], 3, printable));
@@ -658,10 +658,10 @@ function confirm(own run: Run, argv: string[]): (bool, Run) {
   let text = shown(argv, run.printable);
   run = write_trace(run, text);
   let tty = run.tty;
-  match (tty) {
+  match tty {
     Some(_) => {},
     None => {
-      match (open_reader("/dev/tty")) {
+      match open_reader("/dev/tty") {
         Ok(t) => {
           tty = Some(t);
         },
@@ -674,7 +674,7 @@ function confirm(own run: Run, argv: string[]): (bool, Run) {
   run = write_trace(run, "?...");
   let yes = false;
   if let Some(t) = tty {
-    match (read_confirmation(t)) {
+    match read_confirmation(t) {
       Ok(answer) => {
         yes = answer;
       },
@@ -690,15 +690,15 @@ function confirm(own run: Run, argv: string[]): (bool, Run) {
 function read_confirmation(t: Reader): Result[bool, string] {
   let first = -1;
   loop {
-    match (t.read_chunk_bytes(1)) {
+    match t.read_chunk_bytes(1) {
       Ok(b) => {
-        if (b.len() == 0) {
+        if b.len() == 0 {
           return Err("Failed to read from stdin");
         }
-        if (b[0] == 10u8) {
+        if b[0] == 10u8 {
           return Ok(first == 121 || first == 89);
         }
-        if (first < 0) {
+        if first < 0 {
           first = b[0] as i32;
         }
       },
@@ -713,11 +713,11 @@ function read_confirmation(t: Reader): Result[bool, string] {
 // The status that ends xargs when a command ends with a signal or with
 // 255, after its message. It is 0 when the command ended in another way.
 function abort_status(name: string, res: cmdline.Outcome): i32 {
-  if (res.signal != 0) {
+  if res.signal != 0 {
     gnu.error(name + ": terminated by signal " + res.signal.to_string());
     return EXIT_CHILD_SIGNAL;
   }
-  if (res.code == 255) {
+  if res.code == 255 {
     gnu.error(name + ": exited with status 255; aborting");
     return EXIT_CHILD_255;
   }
@@ -735,10 +735,10 @@ function catch_usr_signals(): () {
 function take_usr_signals(own run: Run): (bool, Run) {
   let more = signal.taken(signals.number("USR1"));
   let procs = run.procs;
-  if (more && procs < MAX_PROCS) {
+  if more && procs < MAX_PROCS {
     procs += 1i64;
   }
-  if (signal.taken(signals.number("USR2")) && procs > 1i64) {
+  if signal.taken(signals.number("USR2")) && procs > 1i64 {
     procs -= 1i64;
   }
   return (more, Run { ...run, procs: procs });
@@ -752,28 +752,28 @@ function take_usr_signals(own run: Run): (bool, Run) {
 function wait_child(own run0: Run, early: bool, block: bool): (i32, Run) {
   let run = run0;
   loop {
-    let r = if (block) { proc_wait_any() } else { proc_wait_any_nohang() };
-    if (r == 0) {
+    let r = if block { proc_wait_any() } else { proc_wait_any_nohang() };
+    if r == 0 {
       return (-1, run);
     }
-    if (r > 0) {
+    if r > 0 {
       let count = run.children.len();
       run = Run { ...run, children: without(run.children, (r >> 32) as i32) };
-      if (run.children.len() < count) {
+      if run.children.len() < count {
         return ((r & 65535) as i32, run);
       }
       continue;
     }
     let err = -(r as i32);
-    if (err == errno.ECHILD) {
+    if err == errno.ECHILD {
       return (-1, Run { ...run, children: [] });
     }
-    if (err != errno.EINTR) {
+    if err != errno.EINTR {
       fail("error waiting for child process: " + errno.text(err), 1);
     }
     let (more, r2) = take_usr_signals(run);
     run = r2;
-    if (more && early) {
+    if more && early {
       return (-2, run);
     }
   }
@@ -784,9 +784,9 @@ function wait_child(own run0: Run, early: bool, block: bool): (i32, Run) {
 // when it moves into the space left by a completed command.
 function without(own children: Child[], pid: i32): Child[] {
   for i in 0..children.len() {
-    if (children[i].pid == pid) {
+    if children[i].pid == pid {
       let last = children.len() - 1;
-      if (i != last) {
+      if i != last {
         children = children.with(i, children[last]);
       }
       return children.truncate(last);
@@ -799,22 +799,22 @@ function without(own children: Child[], pid: i32): Child[] {
 function reap(own run0: Run, wait_first: bool): Run {
   let run = run0;
   let block = wait_first;
-  while (run.children.len() > 0) {
+  while run.children.len() > 0 {
     let (st, next) = wait_child(run, block, block);
     run = next;
     block = false;
-    if (st == -2) {
+    if st == -2 {
       continue;
     }
-    if (st < 0) {
+    if st < 0 {
       break;
     }
     let res = cmdline.outcome_of(st);
     let abort = abort_status(run.cmd[0], res);
-    if (abort != 0) {
+    if abort != 0 {
       exit(finish(run, abort));
     }
-    if (res.code != 0) {
+    if res.code != 0 {
       run = Run { ...run, status: EXIT_CHILD_FAILED };
     }
   }
@@ -824,13 +824,13 @@ function reap(own run0: Run, wait_first: bool): Run {
 // GNU reports a pending stdin error at exit. An ordinary child failure exits
 // with 123 before this final stream check.
 function stream_status(run: Run, code: i32): i32 {
-  if (code == EXIT_CHILD_FAILED) {
+  if code == EXIT_CHILD_FAILED {
     return code;
   }
-  if (!run.stdin_failed) {
-    return if (run.limits_write_failed) { EXIT_USAGE } else { code };
+  if !run.stdin_failed {
+    return if run.limits_write_failed { EXIT_USAGE } else { code };
   }
-  match (stdin().close()) {
+  match stdin().close() {
     Ok(_) => {
       gnu.error("error closing file");
     },
@@ -847,21 +847,21 @@ function stream_status(run: Run, code: i32): i32 {
 // failed, or `code`.
 function finish(own run0: Run, code: i32): i32 {
   let run = run0;
-  while (run.children.len() > 0) {
+  while run.children.len() > 0 {
     let (st, r2) = wait_child(run, false, true);
     run = r2;
-    if (st >= 0) {
+    if st >= 0 {
       let res = cmdline.outcome_of(st);
       let abort = abort_status(run.cmd[0], res);
-      if (abort != 0) {
+      if abort != 0 {
         exit(stream_status(run, abort));
       }
-      if (res.code != 0) {
+      if res.code != 0 {
         run = Run { ...run, status: EXIT_CHILD_FAILED };
       }
     }
   }
-  if (run.status != 0) {
+  if run.status != 0 {
     return run.status;
   }
   return stream_status(run, code);
@@ -878,21 +878,21 @@ function stop(own run: Run, msg: string, code: i32): () {
 function free_slot(children: Child[]): i32 {
   let n = children.len();
   let i = 0;
-  while (i < n && children[i].slot == i) {
+  while i < n && children[i].slot == i {
     i += 1;
   }
-  if (i == n) {
+  if i == n {
     return n;
   }
   let used = __alloc_u8(n - i);
   for j in i..n {
     let slot = children[j].slot;
-    if (slot >= i && slot < n) {
+    if slot >= i && slot < n {
       used = used.with(slot - i, 1u8);
     }
   }
   for j in 0..used.len() {
-    if (used[j] == 0u8) {
+    if used[j] == 0u8 {
       return i + j;
     }
   }
@@ -900,10 +900,10 @@ function free_slot(children: Child[]): i32 {
 }
 
 function stdin_mode(o: Opts): i32 {
-  if (o.open_tty) {
+  if o.open_tty {
     return cmdline.STDIN_TTY;
   }
-  if (o.has_arg_file) {
+  if o.has_arg_file {
     return cmdline.STDIN_KEEP;
   }
   return cmdline.STDIN_NULL;
@@ -912,43 +912,43 @@ function stdin_mode(o: Opts): i32 {
 // Runs one command line, with -t and -p before it.
 function execute(o: Opts, own run0: Run, argv: string[]): Run {
   let run = run0;
-  if (!run.ran && (o.verbose || o.interactive) && locale.utf8()) {
+  if !run.ran && (o.verbose || o.interactive) && locale.utf8() {
     run = Run { ...run, printable: libc_ctype.class_ranges("print") };
   }
   run = Run { ...run, ran: true };
   let (_, r1) = take_usr_signals(run);
   run = r1;
-  while (run.procs > 0i64 && run.children.len() as i64 >= run.procs) {
+  while run.procs > 0i64 && run.children.len() as i64 >= run.procs {
     run = reap(run, true);
   }
-  if (o.interactive) {
+  if o.interactive {
     let (yes, r2) = confirm(run, argv);
     run = r2;
-    if (!yes) {
+    if !yes {
       return run;
     }
   }
-  if (o.verbose && !o.interactive) {
+  if o.verbose && !o.interactive {
     let text = shown(argv, run.printable) + "\n";
     run = write_trace(run, text);
   }
   run = reap(run, false);
   let slot = 0;
   let envp = run.env;
-  if (o.slot_var.len() > 0) {
+  if o.slot_var.len() > 0 {
     slot = free_slot(run.children);
     envp = envp.append(o.slot_var + "=" + slot.to_string());
   }
   let (pid, err) = cmdline.start(argv, "", stdin_mode(o), envp);
-  if (err != 0) {
-    let code = if (err == errno.ENOENT) { EXIT_NOT_FOUND } else { EXIT_CANNOT_RUN };
+  if err != 0 {
+    let code = if err == errno.ENOENT { EXIT_NOT_FOUND } else { EXIT_CANNOT_RUN };
     stop(run, argv[0] + ": " + errno.text(err), code);
   }
   return Run { ...run, children: run.children.append(Child { pid: pid, slot: slot }) };
 }
 
 function flush_args(o: Opts, own run: Run): Run {
-  if (run.args.len() == 0) {
+  if run.args.len() == 0 {
     return run;
   }
   let argv = run.cmd;
@@ -964,28 +964,28 @@ function flush_args(o: Opts, own run: Run): Run {
 function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
   let run = run0;
   let need = cmdline.arg_size(it.text);
-  if (run.size + need > run.limit) {
+  if run.size + need > run.limit {
     // With -x, an item that cannot fit by itself stops the run before the
     // waiting command runs.
-    if (run.args.len() == 0 || o.exit_size && run.base + need > run.limit) {
+    if run.args.len() == 0 || o.exit_size && run.base + need > run.limit {
       stop(run, "argument line too long", 1);
     }
-    if (o.exit_size && (o.max_args > 0i64 || o.max_lines > 0i64)) {
+    if o.exit_size && (o.max_args > 0i64 || o.max_lines > 0i64) {
       stop(run, "argument list too long", 1);
     }
     run = flush_args(o, run);
-    if (run.size + need > run.limit) {
+    if run.size + need > run.limit {
       stop(run, "argument line too long", 1);
     }
   }
   run = Run { ...run, args: run.args.append(text), size: run.size + need };
-  if (o.max_args > 0i64 && run.args.len() as i64 >= o.max_args) {
+  if o.max_args > 0i64 && run.args.len() as i64 >= o.max_args {
     return flush_args(o, run);
   }
-  if (o.max_lines > 0i64 && it.line_end) {
+  if o.max_lines > 0i64 && it.line_end {
     let lines = run.lines + 1i64;
     run = Run { ...run, lines: lines };
-    if (lines >= o.max_lines) {
+    if lines >= o.max_lines {
       return flush_args(o, run);
     }
   }
@@ -995,43 +995,43 @@ function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
 // The bytes that one input item must stay below. With -I, the name of the
 // command takes its room from each line after the first command.
 function item_cap(o: Opts, run: Run): i64 {
-  if (!o.has_replace) {
+  if !o.has_replace {
     return run.limit - run.base;
   }
-  if (run.ran) {
+  if run.ran {
     return run.limit - cmdline.arg_size(run.cmd[0]);
   }
   return run.limit;
 }
 
 function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, may_have_nul: bool): Run {
-  if (line.len() as i64 >= item_cap(o, run)) {
+  if line.len() as i64 >= item_cap(o, run) {
     stop(run, "argument line too long", 1);
   }
   let argv = [run.cmd[0]];
   let size = cmdline.arg_size(run.cmd[0]);
-  if (size > run.limit) {
+  if size > run.limit {
     stop(run, "cannot fit single argument within argument list size limit", 1);
   }
   let has_nul = may_have_nul && __memchr(line, 0, 0) >= 0;
   for i in 1..run.cmd.len() {
     // An empty replace string matches at each position without end.
-    if (o.replace.len() == 0) {
+    if o.replace.len() == 0 {
       stop(run, "command too long", 1);
     }
     let arg = run.cmd[i];
     let offsets = templates[i - 1];
     let length = arg.len() as i64 + offsets.len() as i64 * (line.len() as i64 - o.replace.len() as i64);
     // GNU builds each argument in a buffer of the size limit, less one byte.
-    if (length + 1i64 >= run.limit) {
+    if length + 1i64 >= run.limit {
       stop(run, "command too long", 1);
     }
     size += length + 1i64;
-    if (size > run.limit) {
+    if size > run.limit {
       stop(run, "argument list too long", 1);
     }
     let filled = cmdline.fill_template(arg, offsets, o.replace.len(), line, length as i32);
-    argv = argv.append(if (has_nul && offsets.len() > 0) { arg_text(filled) } else { filled });
+    argv = argv.append(if has_nul && offsets.len() > 0 { arg_text(filled) } else { filled });
   }
   return execute(o, run, argv);
 }
@@ -1046,9 +1046,9 @@ function show_limits(o: Opts, command: string): Result[(), IoError] {
   out += "Maximum length of command we could actually use: " + (posix - env).to_string() + "\n";
   out += "Size of command buffer we are actually using: " + o.max_chars.to_string() + "\n";
   out += "Maximum parallelism (--max-procs must be no greater): 2147483647\n";
-  if (terminal.is_terminal(0)) {
+  if terminal.is_terminal(0) {
     out += "\nExecution of xargs will continue now, and it will try to read its input and run commands; if this is not what you wanted to happen, please type the end-of-file keystroke.\n";
-    if (!o.no_empty) {
+    if !o.no_empty {
       out += "Warning: " + command + " will be run at least once.  If you do not want that to happen, then press the interrupt keystroke.\n";
     }
   }
@@ -1056,10 +1056,10 @@ function show_limits(o: Opts, command: string): Result[(), IoError] {
 }
 
 function open_input(o: Opts): Reader {
-  if (!o.has_arg_file) {
+  if !o.has_arg_file {
     return stdin();
   }
-  match (open_reader(o.arg_file)) {
+  match open_reader(o.arg_file) {
     Ok(r) => {
       return r;
     },
@@ -1075,7 +1075,7 @@ function opts_new(): Opts {
 }
 
 function main(): i32 {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     gnu.error("cannot run commands: this system has no processes");
     return 1;
   } else {
@@ -1087,7 +1087,7 @@ function run_xargs(): i32 {
   let argv = args();
   let g = gnu.getopt_new(argv, options(), "xargs", help_text(), EXIT_USAGE).in_package("findutils").in_order();
   let o = opts_new();
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
     let Some(m) = r.0 else {
@@ -1095,30 +1095,30 @@ function run_xargs(): i32 {
     };
     o = apply_option(o, m);
   }
-  if (o.limit == LIMIT_REPLACE || o.limit == LIMIT_LINES) {
+  if o.limit == LIMIT_REPLACE || o.limit == LIMIT_LINES {
     o = Opts { ...o, exit_size: true };
   }
-  if (!o.has_max_chars) {
+  if !o.has_max_chars {
     o = Opts { ...o, max_chars: cmdline.buffer_size() };
   }
-  if (o.has_eof && (o.null || o.delim >= 0)) {
+  if o.has_eof && (o.null || o.delim >= 0) {
     gnu.error("warning: the -E option has no effect if -0 or -d is used.\n");
     o = Opts { ...o, has_eof: false };
   }
   let cmd = g.operands();
-  if (cmd.len() == 0) {
+  if cmd.len() == 0 {
     cmd = ["echo"];
   }
-  let limits_write_failed = o.show_limits && match (show_limits(o, cmd[0])) { Err(_) => true, Ok(_) => false };
+  let limits_write_failed = o.show_limits && match show_limits(o, cmd[0]) { Err(_) => true, Ok(_) => false };
   // With -I, each initial argument after the command name is a template, and
   // its size is known only after the replacement.
   let base = cmdline.arg_size(cmd[0]);
-  if (!o.has_replace) {
+  if !o.has_replace {
     for i in 1..cmd.len() {
       base += cmdline.arg_size(cmd[i]);
     }
   }
-  if (!o.has_replace && base > o.max_chars) {
+  if !o.has_replace && base > o.max_chars {
     fail("cannot fit single argument within argument list size limit", 1);
   }
   catch_usr_signals();
@@ -1126,7 +1126,7 @@ function run_xargs(): i32 {
   let run = Run { cmd: cmd, env: o.env, base: base, args: [], size: base, lines: 0i64, limit: o.max_chars, status: 0, stdin_failed: false, limits_write_failed: limits_write_failed, children: [], ran: false, printable: [], tty: None, procs: o.procs };
   // A template has the same non-overlapping placeholder positions for every input line.
   let templates: i32[][] = [];
-  if (o.has_replace) {
+  if o.has_replace {
     for i in 1..cmd.len() {
       templates = templates.append(cmd[i].find_all(o.replace));
     }
@@ -1136,33 +1136,33 @@ function run_xargs(): i32 {
     // GNU stops reading an item that cannot fit in a command by itself.
     let (it, i2) = next_item(o, inp, item_cap(o, run));
     inp = i2;
-    if (inp.failed && !o.has_arg_file) {
+    if inp.failed && !o.has_arg_file {
       run = Run { ...run, stdin_failed: true };
     }
-    if (it.error.len() > 0) {
+    if it.error.len() > 0 {
       error = it.error;
       break;
     }
-    if (it.has) {
+    if it.has {
       // A zero separator excludes NUL. In text mode the parser warns on the first one.
       let may_have_nul = o.delim > 0 || inp.nul_warned;
-      if (o.has_replace) {
+      if o.has_replace {
         run = run_replace(o, run, templates, it.text, may_have_nul);
       } else {
-        run = add_item(o, run, it, if (may_have_nul) { arg_text(it.text) } else { it.text });
+        run = add_item(o, run, it, if may_have_nul { arg_text(it.text) } else { it.text });
       }
     }
-    if (it.end) {
+    if it.end {
       break;
     }
   }
-  if (error.len() > 0) {
-    if (!o.exit_size && o.max_lines == 0i64) {
+  if error.len() > 0 {
+    if !o.exit_size && o.max_lines == 0i64 {
       run = flush_args(o, run);
     }
     stop(run, error, 1);
   }
-  if (!o.has_replace && (run.args.len() > 0 || !run.ran && !o.no_empty)) {
+  if !o.has_replace && (run.args.len() > 0 || !run.ran && !o.no_empty) {
     let argv2 = run.cmd;
     for a in run.args {
       argv2 = argv2.append(a);

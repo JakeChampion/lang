@@ -56,7 +56,7 @@ pub function known_rules(): string {
 }
 
 function parse_severity(v: string): Option[Severity] {
-  return match (v) {
+  return match v {
     "allow" => Some(Allow),
     "warn" => Some(Warn),
     "deny" => Some(Deny),
@@ -65,15 +65,15 @@ function parse_severity(v: string): Option[Severity] {
 }
 
 function severity_name(sev: Severity): string {
-  return match (sev) { Allow => "allow", Warn => "warn", Deny => "deny" };
+  return match sev { Allow => "allow", Warn => "warn", Deny => "deny" };
 }
 
 // Why `rule` takes no `<rule>.<key>` option, or "".
 function option_rule_error(dotted: string, rule: string): string {
-  if (rule == MODERN || rule == UNREACHABLE) {
+  if rule == MODERN || rule == UNREACHABLE {
     return "lint option " + dotted + ": " + rule + " has no options";
   }
-  if (rule != COMPLEXITY && rule != RISK) {
+  if rule != COMPLEXITY && rule != RISK {
     return "unknown lint rule \"" + rule + "\" (" + known_rules() + ")";
   }
   return "";
@@ -81,51 +81,51 @@ function option_rule_error(dotted: string, rule: string): string {
 
 pub function set_option(c: Config, dotted: string, value: string): (Config, string) {
   let dot = util.index_of_sub(dotted, ".");
-  if (dot < 0) {
+  if dot < 0 {
     return (c, "lint option \"" + dotted + "\" must be spelled <rule>.<key>");
   }
   let rule = slice_unchecked(dotted, 0, dot).to_owned();
   let key = slice_unchecked(dotted, dot + 1, dotted.len()).to_owned();
   let bad_rule = option_rule_error(dotted, rule);
-  if (bad_rule.len() > 0) {
+  if bad_rule.len() > 0 {
     return (c, bad_rule);
   }
-  if (key != "max") {
+  if key != "max" {
     return (c, "lint option " + dotted + ": unknown option \"" + key + "\" (want max)");
   }
-  if (value.len() == 0 || value.len() > 9 || !util.is_decimal_i32(value)) {
+  if value.len() == 0 || value.len() > 9 || !util.is_decimal_i32(value) {
     return (c, "lint option " + dotted + ": max: \"" + value + "\" is not a number");
   }
   let n = util.digits_to_i32(value);
-  if (n < 1) {
+  if n < 1 {
     return (c, "lint option " + dotted + ": max: must be at least 1, got " + value);
   }
-  if (rule == RISK) {
+  if rule == RISK {
     return (Config { ...c, risk_max: n, risk_configured: true }, "");
   }
   return (Config { ...c, max: n }, "");
 }
 
 pub function set_pair(c: Config, key: string, value: string): (Config, string) {
-  if (util.index_of_sub(key, ".") >= 0) {
+  if util.index_of_sub(key, ".") >= 0 {
     return set_option(c, key, value);
   }
-  let sev: Severity = match (parse_severity(value)) {
+  let sev: Severity = match parse_severity(value) {
     Some(found) => found,
     None => {
       return (c, "lint rule " + key + ": unknown severity \"" + value + "\" (want allow, warn, or deny)");
     },
   };
-  if (key == RISK) {
+  if key == RISK {
     return (Config { ...c, risk: sev, risk_configured: true }, "");
   }
-  if (key == MODERN) {
+  if key == MODERN {
     return (Config { ...c, modern: sev }, "");
   }
-  if (key == UNREACHABLE) {
+  if key == UNREACHABLE {
     return (Config { ...c, unreachable: sev }, "");
   }
-  if (key != COMPLEXITY) {
+  if key != COMPLEXITY {
     return (c, "unknown lint rule \"" + key + "\" (" + known_rules() + ")");
   }
   return (Config { ...c, complexity: sev }, "");
@@ -166,17 +166,17 @@ function arm_forks(arms: ast.MatchArm[]): i32 {
 
 function arm_fork(wild: bool, has_guard: bool, guard: ast.Expr, body: ast.Stmt[]): i32 {
   let n = stmts_forks(body);
-  if (!wild) {
+  if !wild {
     n += 1;
   }
-  if (has_guard) {
+  if has_guard {
     n = n + 1 + expr_forks(guard);
   }
   return n;
 }
 
 function is_wild(p: ast.Pattern): bool {
-  match (p) {
+  match p {
     ast.PatWildcard => {
       return true;
     },
@@ -205,13 +205,13 @@ function has_sugar(sg: ast.MatchSugar): bool {
 }
 
 function stmt_forks(st: ast.Stmt): i32 {
-  match (st) {
+  match st {
     ast.StmtIf(i) => {
-      if (has_sugar(i.sugar)) {
+      if has_sugar(i.sugar) {
         return sugar_forks(i.sugar);
       }
       let own_fork = 1;
-      if (i.origin == "block" || i.origin == "unsafe" || i.origin == "chain_assign" || i.origin == ast.ORIGIN_ASSERT || i.origin == ast.ORIGIN_TODO) {
+      if i.origin == "block" || i.origin == "unsafe" || i.origin == "chain_assign" || i.origin == ast.ORIGIN_ASSERT || i.origin == ast.ORIGIN_TODO {
         own_fork = 0;
       }
       return own_fork + expr_forks(i.cond) + stmts_forks(i.then_body) + stmts_forks(i.else_body);
@@ -223,7 +223,7 @@ function stmt_forks(st: ast.Stmt): i32 {
       return 1 + expr_forks(f.iter) + stmts_forks(f.body);
     },
     ast.StmtMatch(m) => {
-      if (m.sugar.len() > 0) {
+      if m.sugar.len() > 0 {
         return expr_forks(m.scrutinee) + arm_forks(m.sugar);
       }
       return expr_forks(m.scrutinee) + arm_forks(m.arms);
@@ -258,17 +258,17 @@ function exprs_forks(es: ast.Expr[]): i32 {
 }
 
 function expr_forks(e: ast.Expr): i32 {
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
       let own_fork = 0;
-      if (b.op == "&&" || b.op == "||") {
+      if b.op == "&&" || b.op == "||" {
         own_fork = 1;
       }
       return own_fork + expr_forks(b.left) + expr_forks(b.right);
     },
     ast.ExprUnary(u) => {
       let own_fork = 0;
-      if (u.op == "try_") {
+      if u.op == "try_" {
         own_fork = 1;
       }
       return own_fork + expr_forks(u.operand);
@@ -285,7 +285,7 @@ function expr_forks(e: ast.Expr): i32 {
     ast.ExprFString(fs) => {
       let n = 0;
       for i in 0..fs.exprs.len() {
-        if (fs.is_expr[i]) {
+        if fs.is_expr[i] {
           n += expr_forks(fs.exprs[i]);
         }
       }
@@ -302,7 +302,7 @@ function expr_forks(e: ast.Expr): i32 {
     },
     ast.ExprStructLit(sl) => {
       let n = exprs_forks(sl.field_values);
-      if (sl.has_base) {
+      if sl.has_base {
         n += expr_forks(sl.base);
       }
       return n;
@@ -321,7 +321,7 @@ function expr_forks(e: ast.Expr): i32 {
 
 pub function display_name(fd: ast.FuncDecl): string {
   let t = fd.receiver_type;
-  if (t.len() == 0 || util.index_of_sub(t, "[") >= 0 || util.has_str(PRIMITIVES, t)) {
+  if t.len() == 0 || util.index_of_sub(t, "[") >= 0 || util.has_str(PRIMITIVES, t) {
     return fd.name;
   }
   return t + "." + fd.name;
@@ -344,7 +344,7 @@ function split_src(src: string): string[] {
   let out: string[] = [];
   let start = 0;
   for i in 0..=src.len() {
-    if (i == src.len() || src[i] == b'\n') {
+    if i == src.len() || src[i] == b'\n' {
       out = out.append(slice_unchecked(src, start, i).to_owned());
       start = i + 1;
     }
@@ -353,7 +353,7 @@ function split_src(src: string): string[] {
 }
 
 function comment_only(lines: string[], c: lexer.Comment): bool {
-  if (c.line < 1 || c.line > lines.len()) {
+  if c.line < 1 || c.line > lines.len() {
     return false;
   }
   let text = lines[c.line - 1];
@@ -368,20 +368,20 @@ function attribute_only(line: string): bool {
 }
 
 function target_line(lines: string[], comments: lexer.Comment[], c: lexer.Comment): i32 {
-  if (!comment_only(lines, c)) {
+  if !comment_only(lines, c) {
     return c.line;
   }
   for ln in c.line + 1..=lines.len() {
     let skip = is_blank(lines[ln - 1]) || attribute_only(lines[ln - 1]);
-    if (!skip) {
+    if !skip {
       for o in comments {
-        if (o.line == ln && comment_only(lines, o)) {
+        if o.line == ln && comment_only(lines, o) {
           skip = true;
           break;
         }
       }
     }
-    if (!skip) {
+    if !skip {
       return ln;
     }
   }
@@ -394,7 +394,7 @@ function directive_finding(c: lexer.Comment, msg: string, help: string): Finding
 
 function comment_body(text: string): string {
   let t = text.trim();
-  if (t.starts_with("//")) {
+  if t.starts_with("//") {
     t = slice_unchecked(t, 2, t.len()).to_owned().trim();
   }
   return t;
@@ -405,47 +405,47 @@ function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressi
   let sup = Suppressions { file_rules: [], lines: [], rules: [], bad: [] };
   for c in comments {
     let text = comment_body(c.text);
-    if (!text.starts_with("fern-lint:")) {
+    if !text.starts_with("fern-lint:") {
       continue;
     }
     let body = slice_unchecked(text, 10, text.len()).to_owned().trim();
     let sp = util.index_of_sub(body, " ");
     let verb = body;
     let rest = "";
-    if (sp >= 0) {
+    if sp >= 0 {
       verb = slice_unchecked(body, 0, sp).to_owned();
       rest = slice_unchecked(body, sp + 1, body.len()).to_owned();
     }
-    if (verb != "allow" && verb != "allow-file") {
+    if verb != "allow" && verb != "allow-file" {
       sup = Suppressions { ...sup, bad: sup.bad.append(directive_finding(c, "unknown lint directive \"" + verb + "\" (want `fern-lint: allow RULE` or `fern-lint: allow-file RULE`)", "")) };
       continue;
     }
     let names: string[] = [];
     let start = 0;
     for i in 0..=rest.len() {
-      if (i == rest.len() || rest[i] == b',') {
+      if i == rest.len() || rest[i] == b',' {
         let r = slice_unchecked(rest, start, i).to_owned().trim();
-        if (r.len() > 0) {
+        if r.len() > 0 {
           names = names.append(r);
         }
         start = i + 1;
       }
     }
-    if (names.len() == 0) {
+    if names.len() == 0 {
       sup = Suppressions { ...sup, bad: sup.bad.append(directive_finding(c, "lint directive `" + verb + "` names no rule", "")) };
       continue;
     }
     for r in names {
-      if (!util.has_str([COMPLEXITY, RISK, MODERN, UNREACHABLE], r)) {
+      if !util.has_str([COMPLEXITY, RISK, MODERN, UNREACHABLE], r) {
         sup = Suppressions { ...sup, bad: sup.bad.append(directive_finding(c, "`allow` names no such lint rule: \"" + r + "\"", known_rules())) };
         continue;
       }
-      if (verb == "allow-file") {
+      if verb == "allow-file" {
         sup = Suppressions { ...sup, file_rules: sup.file_rules.append(r) };
         continue;
       }
       let target = target_line(lines, comments, c);
-      if (target == 0) {
+      if target == 0 {
         sup = Suppressions { ...sup, bad: sup.bad.append(directive_finding(c, "`allow " + r + "` covers no code — nothing follows this comment", "use `fern-lint: allow-file` to silence the rule for the whole file")) };
         continue;
       }
@@ -456,11 +456,11 @@ function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressi
 }
 
 function allows(sup: Suppressions, rule: string, line: i32): bool {
-  if (util.has_str(sup.file_rules, rule)) {
+  if util.has_str(sup.file_rules, rule) {
     return true;
   }
   for i in 0..sup.lines.len() {
-    if (sup.lines[i] == line && sup.rules[i] == rule) {
+    if sup.lines[i] == line && sup.rules[i] == rule {
       return true;
     }
   }
@@ -468,17 +468,17 @@ function allows(sup: Suppressions, rule: string, line: i32): bool {
 }
 
 function before(a: Finding, b: Finding): bool {
-  if (a.line != b.line) {
+  if a.line != b.line {
     return a.line < b.line;
   }
-  if (a.col != b.col) {
+  if a.col != b.col {
     return a.col < b.col;
   }
   return util.str_less(a.rule, b.rule);
 }
 
 pub function scored(m: ast.Module, fd: ast.FuncDecl): bool {
-  if (fd.is_const || fd.line == 0 || fd.body.len() == 0 && fd.import_wit.len() > 0) {
+  if fd.is_const || fd.line == 0 || fd.body.len() == 0 && fd.import_wit.len() > 0 {
     return false;
   }
   return fd.impl_trait.len() == 0 || !parser.is_inherited_default(m.impls, m.trait_reqs, fd);
@@ -494,7 +494,7 @@ function span_end(fd: ast.FuncDecl): i32 {
 
 function max_stmt_line(st: ast.Stmt, own acc: i32): i32 {
   let l = ast.stmt_line(st);
-  if (l > acc) {
+  if l > acc {
     return l;
   }
   return acc;
@@ -502,7 +502,7 @@ function max_stmt_line(st: ast.Stmt, own acc: i32): i32 {
 
 function max_expr_line(e: ast.Expr, own acc: i32): i32 {
   let l = ast.expr_line(e);
-  if (l > acc) {
+  if l > acc {
     return l;
   }
   return acc;
@@ -512,10 +512,10 @@ pub function cover_of(cover: coverreport.File[], file: string): i32 {
   let best: i32 = -1;
   for i in 0..cover.len() {
     let n = cover[i].name;
-    if (n == file) {
+    if n == file {
       return i;
     }
-    if ((n.ends_with("/" + file) || file.ends_with("/" + n)) && (best < 0 || n.len() > cover[best].name.len())) {
+    if (n.ends_with("/" + file) || file.ends_with("/" + n)) && (best < 0 || n.len() > cover[best].name.len()) {
       best = i;
     }
   }
@@ -525,7 +525,7 @@ pub function cover_of(cover: coverreport.File[], file: string): i32 {
 pub function cover_names(cover: coverreport.File[]): string {
   let out = "";
   for f in cover {
-    if (out.len() > 0) {
+    if out.len() > 0 {
       out += ", ";
     }
     out += f.name;
@@ -536,9 +536,9 @@ pub function cover_names(cover: coverreport.File[]): string {
 function lines_hit(f: coverreport.File, lo: i32, hi: i32): (i32, i32) {
   let a = 0;
   let b = f.lines.len();
-  while (a < b) {
+  while a < b {
     let mid = a + (b - a) / 2;
-    if (f.lines[mid] < lo) {
+    if f.lines[mid] < lo {
       a = mid + 1;
     } else {
       b = mid;
@@ -546,9 +546,9 @@ function lines_hit(f: coverreport.File, lo: i32, hi: i32): (i32, i32) {
   }
   let total = 0;
   let hit = 0;
-  while (a < f.lines.len() && f.lines[a] <= hi) {
+  while a < f.lines.len() && f.lines[a] <= hi {
     total += 1;
-    if (f.hits[a] > 0) {
+    if f.hits[a] > 0 {
       hit += 1;
     }
     a += 1;
@@ -571,24 +571,24 @@ pub function lint_file(c: Config, file: string, src: string, m: ast.Module, comm
   for b in sup.bad {
     out = out.append(Finding { ...b, file: file });
   }
-  if (c.complexity != Allow) {
+  if c.complexity != Allow {
     out = complexity_findings(c, file, m, sup, out);
   }
-  if (c.modern != Allow) {
+  if c.modern != Allow {
     out = modern_findings(c, file, m, sup, out);
   }
-  if (c.unreachable != Allow) {
+  if c.unreachable != Allow {
     out = unreachable_findings(c, file, m, sup, out);
   }
   let cf = cover_of(cover, file);
-  if (c.risk != Allow && cf >= 0) {
+  if c.risk != Allow && cf >= 0 {
     out = risk_findings(c, file, m, sup, cover[cf], out);
   }
   let i = 1;
-  while (i < out.len()) {
+  while i < out.len() {
     let f = out[i];
     let j = i - 1;
-    while (j >= 0 && before(f, out[j])) {
+    while j >= 0 && before(f, out[j]) {
       out = out.with(j + 1, out[j]);
       j -= 1;
     }
@@ -600,11 +600,11 @@ pub function lint_file(c: Config, file: string, src: string, m: ast.Module, comm
 
 function complexity_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
   for fd in m.funcs {
-    if (!scored(m, fd)) {
+    if !scored(m, fd) {
       continue;
     }
     let sc = score(fd);
-    if (sc <= c.max || allows(sup, COMPLEXITY, fd.line)) {
+    if sc <= c.max || allows(sup, COMPLEXITY, fd.line) {
       continue;
     }
     out = out.append(Finding {
@@ -624,7 +624,7 @@ function complexity_findings(c: Config, file: string, m: ast.Module, sup: Suppre
 // syntax of the initializer gives its type.
 function modern_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
   for fd in m.funcs {
-    if (!scored(m, fd)) {
+    if !scored(m, fd) {
       continue;
     }
     for st in fd.body {
@@ -639,14 +639,14 @@ function modern_finding(c: Config, file: string, line: i32, col: i32, msg: strin
 }
 
 function modern_stmt(c: Config, file: string, sup: Suppressions, st: ast.Stmt, own out: Finding[]): Finding[] {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
-      if (v.type_name.len() > 0 && evident_type(v.init) == v.type_name && !allows(sup, MODERN, v.line)) {
+      if v.type_name.len() > 0 && evident_type(v.init) == v.type_name && !allows(sup, MODERN, v.line) {
         return out.append(modern_finding(c, file, v.line, v.col, "the initializer of `" + v.name + "` is already " + v.type_name, "write `let " + v.name + " = ...` with no annotation"));
       }
     },
     ast.StmtAssign(a) => {
-      if (a.op.len() == 0 && !allows(sup, MODERN, a.line)) {
+      if a.op.len() == 0 && !allows(sup, MODERN, a.line) {
         return modern_assign(c, file, a, out);
       }
     },
@@ -659,7 +659,7 @@ function modern_stmt(c: Config, file: string, sup: Suppressions, st: ast.Stmt, o
 function modern_assign(c: Config, file: string, a: ast.StmtAssign, own out: Finding[]): Finding[] {
   if let ast.ExprBinary(b) = a.value {
     if let ast.ExprIdent(id) = b.left {
-      if (id.name == a.target && util.has_str(["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"], b.op)) {
+      if id.name == a.target && util.has_str(["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"], b.op) {
         return out.append(modern_finding(c, file, a.target_line, a.target_col, "`" + a.target + " = " + a.target + " " + b.op + " ...` repeats `" + a.target + "`", "write `" + a.target + " " + b.op + "= ...`"));
       }
     }
@@ -670,7 +670,7 @@ function modern_assign(c: Config, file: string, a: ast.StmtAssign, own out: Find
 function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, own out: Finding[]): Finding[] {
   if let ast.ExprBinary(b) = e {
     if let ast.ExprNumber(n) = b.left {
-      if (b.op == "-" && !n.is_float && n.text == "0" && n.suffix.len() == 0 && !literal(b.right) && !allows(sup, MODERN, b.line)) {
+      if b.op == "-" && !n.is_float && n.text == "0" && n.suffix.len() == 0 && !literal(b.right) && !allows(sup, MODERN, b.line) {
         return out.append(modern_finding(c, file, n.line, n.col, "`0 - e` subtracts from zero", "write `-e`"));
       }
     }
@@ -682,7 +682,7 @@ function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, ow
 function unreachable_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
   let noret = util.name_index([]);
   for fd in m.funcs {
-    if (!scored(m, fd)) {
+    if !scored(m, fd) {
       continue;
     }
     out = unreachable_block(c, file, sup, noret, fd.body, out);
@@ -696,9 +696,9 @@ function unreachable_findings(c: Config, file: string, m: ast.Module, sup: Suppr
 // One finding for each block, at the first statement that cannot run.
 function unreachable_block(c: Config, file: string, sup: Suppressions, noret: util.NameIndex, body: ast.Stmt[], own out: Finding[]): Finding[] {
   for i in 1..body.len() {
-    if (checker.ow_block_diverges([body[i - 1]], noret)) {
+    if checker.ow_block_diverges([body[i - 1]], noret) {
       let line = ast.stmt_line(body[i]);
-      if (line == 0 || allows(sup, UNREACHABLE, line)) {
+      if line == 0 || allows(sup, UNREACHABLE, line) {
         return out;
       }
       let col = ast.stmt_col(body[i]);
@@ -712,7 +712,7 @@ function unreachable_block(c: Config, file: string, sup: Suppressions, noret: ut
 }
 
 function unreachable_stmt(c: Config, file: string, sup: Suppressions, noret: util.NameIndex, st: ast.Stmt, own out: Finding[]): Finding[] {
-  match (st) {
+  match st {
     ast.StmtIf(f) => {
       return unreachable_block(c, file, sup, noret, f.else_body, unreachable_block(c, file, sup, noret, f.then_body, out));
     },
@@ -751,7 +751,7 @@ function literal(e: ast.Expr): bool {
 
 // The type that the syntax of `e` gives, or "" when only the checker knows.
 function evident_type(e: ast.Expr): string {
-  match (e) {
+  match e {
     ast.ExprString(_) => {
       return "string";
     },
@@ -769,7 +769,7 @@ function evident_type(e: ast.Expr): string {
       return sl.type_name;
     },
     ast.ExprUnary(u) => {
-      if (u.op == ast.CAST) {
+      if u.op == ast.CAST {
         return u.cast;
       }
     },
@@ -780,16 +780,16 @@ function evident_type(e: ast.Expr): string {
 
 function risk_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, cf: coverreport.File, own out: Finding[]): Finding[] {
   for fd in m.funcs {
-    if (!scored(m, fd) || allows(sup, RISK, fd.line)) {
+    if !scored(m, fd) || allows(sup, RISK, fd.line) {
       continue;
     }
     let (total, hit) = lines_hit(cf, fd.line, span_end(fd));
-    if (total == 0) {
+    if total == 0 {
       continue;
     }
     let sc = score(fd);
     let risk = risk_score(sc, total, hit);
-    if (risk <= c.risk_max) {
+    if risk <= c.risk_max {
       continue;
     }
     out = out.append(Finding {
@@ -806,7 +806,7 @@ function risk_findings(c: Config, file: string, m: ast.Module, sup: Suppressions
 
 pub function failed(fs: Finding[]): bool {
   for f in fs {
-    if (f.severity == Deny) {
+    if f.severity == Deny {
       return true;
     }
   }
@@ -814,7 +814,7 @@ pub function failed(fs: Finding[]): bool {
 }
 
 function plural(n: i32, word: string): string {
-  if (n == 1) {
+  if n == 1 {
     return "1 " + word;
   }
   return util.i32_to_string(n) + " " + word + "s";
@@ -824,23 +824,23 @@ pub function summary(fs: Finding[]): string {
   let warns = 0;
   let denies = 0;
   for f in fs {
-    if (f.severity == Deny) {
+    if f.severity == Deny {
       denies += 1;
-    } else if (f.severity == Warn) {
+    } else if f.severity == Warn {
       warns += 1;
     }
   }
   let out = "";
-  if (denies > 0) {
+  if denies > 0 {
     out = plural(denies, "error");
   }
-  if (warns > 0) {
-    if (out.len() > 0) {
+  if warns > 0 {
+    if out.len() > 0 {
       out += " and ";
     }
     out += plural(warns, "warning");
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return "";
   }
   return out + " generated";

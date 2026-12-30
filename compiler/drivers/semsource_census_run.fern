@@ -19,8 +19,8 @@ struct Hist { keys: string[], counts: i32[] }
 
 function hist_bump(h: Hist, k: string): Hist {
   let i = 0;
-  while (i < h.keys.len()) {
-    if (h.keys[i] == k) {
+  while i < h.keys.len() {
+    if h.keys[i] == k {
       return Hist { keys: h.keys, counts: h.counts.with(i, h.counts[i] + 1) };
     }
     i += 1;
@@ -33,17 +33,17 @@ function hist_print(label: string, h: Hist): () {
   let order: i32[] = [];
   let used: bool[] = [];
   let i = 0;
-  while (i < h.keys.len()) {
+  while i < h.keys.len() {
     used = used.append(false);
     i += 1;
   }
   let n = 0;
-  while (n < h.keys.len()) {
+  while n < h.keys.len() {
     let best: i32 = -1;
     let j = 0;
-    while (j < h.keys.len()) {
-      if (!used[j]) {
-        if (best < 0 || h.counts[j] > h.counts[best]) {
+    while j < h.keys.len() {
+      if !used[j] {
+        if best < 0 || h.counts[j] > h.counts[best] {
           best = j;
         }
       }
@@ -61,9 +61,9 @@ function hist_print(label: string, h: Hist): () {
 function leaf(why: string): string {
   let tag = "call target was refused: ";
   let out = why;
-  while (out.len() > tag.len()) {
+  while out.len() > tag.len() {
     let head = slice_unchecked(out, 0, tag.len()).to_owned();
-    if (head != tag) {
+    if head != tag {
       return out;
     }
     out = slice_unchecked(out, tag.len(), out.len()).to_owned();
@@ -75,11 +75,11 @@ struct Stage { planned: bool, lowered: bool, plan_why: string, rc_why: string }
 
 function stage_of(p: semsource.Produced, tab: irtables.StructTab): Stage {
   let plan = ssaunits.plan(p.func, p.modes, ssaunits.no_view());
-  if (!plan.ok) {
+  if !plan.ok {
     return Stage { planned: false, lowered: false, plan_why: plan.why, rc_why: "" };
   }
   let no_names: string[] = [];
-  match (ssarc.lower(p.func, p.modes, plan, tab, ssaunits.no_grows(), util.name_index(no_names), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())) {
+  match ssarc.lower(p.func, p.modes, plan, tab, ssaunits.no_grows(), util.name_index(no_names), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()) {
     Ok(_) => {
       return Stage { planned: true, lowered: true, plan_why: "", rc_why: "" };
     },
@@ -92,12 +92,12 @@ function stage_of(p: semsource.Produced, tab: irtables.StructTab): Stage {
 function template_stage(key: string, instances: semsource.Produced[], stages: Stage[]): Stage {
   let out = Stage { planned: true, lowered: true, plan_why: "", rc_why: "" };
   let i = 0;
-  while (i < instances.len()) {
-    if (instances[i].key == key) {
-      if (!stages[i].planned) {
+  while i < instances.len() {
+    if instances[i].key == key {
+      if !stages[i].planned {
         return stages[i];
       }
-      if (!stages[i].lowered) {
+      if !stages[i].lowered {
         out = stages[i];
       }
     }
@@ -113,7 +113,7 @@ function listed_leaf(): string {
 function measured_build(merged: ast.Module): semsource.Built {
   let built = semsource.build_module(merged);
   let widened = semsource.with_inferred_modes(built);
-  if (!semsource.any_row_changed(semsource.changed_rows(built, widened))) {
+  if !semsource.any_row_changed(semsource.changed_rows(built, widened)) {
     return built;
   }
   return widened;
@@ -136,38 +136,38 @@ function report(merged: ast.Module, tab: irtables.StructTab): () {
   let stages: Stage[] = [];
   for inst in built.instances {
     let st = Stage { planned: false, lowered: false, plan_why: "", rc_why: "" };
-    if (inst.ok) {
+    if inst.ok {
       n_instances += 1;
       st = stage_of(inst, tab);
     }
     stages = stages.append(st);
   }
   let i = 0;
-  while (i < built.decls.len()) {
+  while i < built.decls.len() {
     let p = built.decls[i];
-    if (p.bodyless) {
+    if p.bodyless {
       n_bodyless += 1;
-    } else if (p.dropped) {
+    } else if p.dropped {
       n_spliced += 1;
-    } else if (!p.ok) {
+    } else if !p.ok {
       refusals = hist_bump(refusals, p.why);
       leaves = hist_bump(leaves, leaf(p.why));
-      if (listed != "" && leaf(p.why) == listed) {
+      if listed != "" && leaf(p.why) == listed {
         print("  refused " + merged.funcs[i].name + ": " + p.why);
       }
     } else {
       n_produced += 1;
       let st = Stage { planned: false, lowered: false, plan_why: "", rc_why: "" };
-      if (p.template) {
+      if p.template {
         st = template_stage(p.key, built.instances, stages);
       } else {
         st = stage_of(p, tab);
       }
-      if (!st.planned) {
+      if !st.planned {
         plan_why = hist_bump(plan_why, st.plan_why);
       } else {
         n_planned += 1;
-        if (!st.lowered) {
+        if !st.lowered {
           rc_why = hist_bump(rc_why, st.rc_why);
         } else {
           n_lowered += 1;
@@ -195,13 +195,13 @@ function embedded_stdlib(): modloader.Overlay {
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 2) {
+  if av.len() < 2 {
     eprint("usage: semsource_census_run <entry.fern>");
     return 2;
   }
   let entry_path = av[1];
   let dir = modloader.dirname(entry_path);
-  match (read_file(entry_path)) {
+  match read_file(entry_path) {
     Ok(src) => {
       let entry = parser.parse_module(lexer.tokenize(src));
       let ov = embedded_stdlib();
@@ -209,7 +209,7 @@ function main(): i32 {
       entry = g.entry;
       let loaded = g.loaded;
       let missing = g.missing;
-      if (modloader.report_unresolved(missing, "semsource_census_run")) {
+      if modloader.report_unresolved(missing, "semsource_census_run") {
         return 2;
       }
       let merged = modloader.bundle(ov, entry_path, entry, loaded, "arm64-linux", "");

@@ -6,7 +6,7 @@ pub function e_number(text: string, suffix: string, is_float: bool): ast.Expr {
 }
 
 pub function literal_bits(text: string, is_float: bool): i64 {
-  if (!is_float) {
+  if !is_float {
     return util.lit_to_i64(text);
   }
   return util.parse_f64_bits(text);
@@ -253,7 +253,7 @@ pub function p_wildcard(): ast.Pattern {
 }
 
 pub function p_variant_n(type_name: string, prefix: string, n: i32): ast.Pattern {
-  if (n <= 0) {
+  if n <= 0 {
     return p_variant(type_name, "");
   }
   let extra: string[] = [];

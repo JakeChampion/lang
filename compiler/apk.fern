@@ -112,7 +112,7 @@ function usb_filters(devices: UsbDevice[]): androidxml.Element {
   for d in devices {
     let attrs: androidxml.Attr[] = [];
     for k in 0..USB_ATTRS.len() {
-      if (d.values[k] >= 0) {
+      if d.values[k] >= 0 {
         attrs = attrs.append(androidxml.text_attr(USB_ATTRS[k], 0, util.i32_to_string(d.values[k])));
       }
     }
@@ -205,7 +205,7 @@ pub struct Service { name: string, types: i32, kind: ServiceKind, icon: u8[] }
 pub function with_icon(services: Service[], name: string, png: u8[]): Service[] {
   let out: Service[] = [];
   for sv in services {
-    if (sv.kind.icon == name) {
+    if sv.kind.icon == name {
       out = out.append(Service { ...sv, icon: png });
     } else {
       out = out.append(sv);
@@ -219,7 +219,7 @@ pub function iconed(app: App): Service[] {
   let out: Service[] = [];
   let names: string[] = [];
   for sv in app.services {
-    if (sv.icon.len() > 0 && !util.has_str(names, sv.kind.icon)) {
+    if sv.icon.len() > 0 && !util.has_str(names, sv.kind.icon) {
       names = names.append(sv.kind.icon);
       out = out.append(sv);
     }
@@ -238,11 +238,11 @@ function service_xml(app: App): ServiceKind[] {
   for sv in app.services {
     let fresh = sv.kind.xml.len() > 0;
     for k in out {
-      if (k.xml == sv.kind.xml) {
+      if k.xml == sv.kind.xml {
         fresh = false;
       }
     }
-    if (fresh) {
+    if fresh {
       out = out.append(sv.kind);
     }
   }
@@ -320,13 +320,13 @@ pub struct XmlFile { path: string, root: androidxml.Element }
 // accessibility service has the name of the app as its description.
 pub function xml_files(app: App): XmlFile[] {
   let out: XmlFile[] = [];
-  if (app.widget.provider.len() > 0) {
+  if app.widget.provider.len() > 0 {
     out = out.append(XmlFile { path: WIDGET_LAYOUT_PATH, root: widget_layout(app.widget) }).append(XmlFile { path: WIDGET_INFO_PATH, root: widget_info() });
   }
-  if (for_car(app)) {
+  if for_car(app) {
     out = out.append(XmlFile { path: CAR_PATH, root: car_desc() });
   }
-  if (!app.backup) {
+  if !app.backup {
     let excludes = backup_exclusions();
     let rules = androidxml.element("data-extraction-rules", [], [androidxml.element("cloud-backup", [], excludes), androidxml.element("device-transfer", [], excludes)]);
     out = out.append(XmlFile { path: EXTRACTION_PATH, root: rules });
@@ -335,21 +335,21 @@ pub function xml_files(app: App): XmlFile[] {
   for kind in service_xml(app) {
     let attrs: androidxml.Attr[] = [];
     for a in app.activities {
-      if (kind.xml == WALLPAPER_XML && a.wallpaper_settings) {
+      if kind.xml == WALLPAPER_XML && a.wallpaper_settings {
         attrs = [text_attr("settingsActivity", a.name)];
       }
     }
     let kids: androidxml.Element[] = [];
-    if (kind.xml == CARD_XML) {
+    if kind.xml == CARD_XML {
       attrs = [text_attr("description", app.label), flag("requireDeviceUnlock", false)];
       kids = card_groups(app);
     }
-    if (kind.xml == ACCESS_XML) {
+    if kind.xml == ACCESS_XML {
       attrs = [text_attr("description", app.label), attr("accessibilityFeedbackType", androidxml.INT_HEX, FEEDBACK_GENERIC), flag("canRetrieveWindowContent", true)];
     }
     out = out.append(XmlFile { path: service_xml_path(kind.xml), root: androidxml.element(kind.root, attrs, kids) });
   }
-  if (app.usb.len() > 0) {
+  if app.usb.len() > 0 {
     out = out.append(XmlFile { path: USB_PATH, root: usb_filters(app.usb) });
   }
   return out;
@@ -362,7 +362,7 @@ pub struct Asset { name: string, data: u8[] }
 // reads classes.dex first, then classes2.dex, and so on.
 pub function dex_files(app: App): Asset[] {
   let all: u8[][] = [];
-  if (app.dex.len() > 0) {
+  if app.dex.len() > 0 {
     all = all.append(app.dex);
   }
   for d in app.more_dex {
@@ -371,7 +371,7 @@ pub function dex_files(app: App): Asset[] {
   let out: Asset[] = [];
   for k in 0..all.len() {
     let name = "classes.dex";
-    if (k > 0) {
+    if k > 0 {
       name = "classes" + (k + 1).to_string() + ".dex";
     }
     out = out.append(Asset { name: name, data: all[k] });
@@ -394,10 +394,10 @@ pub function foreground_types(permissions: Permission[]): i32 {
   let types = 0;
   for p in permissions {
     let k = util.index_of_str(names, p.name.replace("android.permission.FOREGROUND_SERVICE_", ""));
-    if (p.name.starts_with("android.permission.FOREGROUND_SERVICE_") && k >= 0) {
+    if p.name.starts_with("android.permission.FOREGROUND_SERVICE_") && k >= 0 {
       types |= 1 << k;
     }
-    if (p.name == "android.permission.FOREGROUND_SERVICE_SPECIAL_USE") {
+    if p.name == "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" {
       types |= 1073741824;
     }
   }
@@ -448,7 +448,7 @@ function text_attr(name: string, text: string): androidxml.Attr {
 }
 
 function flag(name: string, on: bool): androidxml.Attr {
-  return attr(name, androidxml.BOOLEAN, if (on) { -1 } else { 0 });
+  return attr(name, androidxml.BOOLEAN, if on { -1 } else { 0 });
 }
 
 function named(tag: string, name: string): androidxml.Element {
@@ -484,22 +484,22 @@ function documents_element(name: string): androidxml.Element {
 
 function service_element(app: App, sv: Service): androidxml.Element {
   let attrs: androidxml.Attr[] = [];
-  if (sv.icon.len() > 0) {
+  if sv.icon.len() > 0 {
     attrs = [attr("icon", androidxml.REFERENCE, resource_id(app, "drawable", sv.kind.icon))];
   }
   attrs = attrs.append(text_attr("name", sv.name));
-  if (sv.kind.permission.len() > 0) {
+  if sv.kind.permission.len() > 0 {
     attrs = attrs.append(text_attr("permission", sv.kind.permission));
   }
   attrs = attrs.append(flag("exported", sv.kind.exported));
-  if (sv.types != 0) {
+  if sv.types != 0 {
     attrs = attrs.append(attr("foregroundServiceType", androidxml.INT_HEX, sv.types));
   }
   let kids: androidxml.Element[] = [];
-  if (sv.kind.action.len() > 0) {
+  if sv.kind.action.len() > 0 {
     kids = [androidxml.element("intent-filter", [], [named("action", sv.kind.action)])];
   }
-  if (sv.kind.meta.len() > 0) {
+  if sv.kind.meta.len() > 0 {
     kids = kids.append(androidxml.element("meta-data", [text_attr("name", sv.kind.meta), attr("resource", androidxml.REFERENCE, resource_id(app, "xml", sv.kind.xml))], []));
   }
   return androidxml.element("service", attrs, kids);
@@ -519,10 +519,10 @@ function receiver_element(w: Widget): androidxml.Element {
 
 function permission_element(p: Permission): androidxml.Element {
   let attrs: androidxml.Attr[] = [text_attr("name", p.name)];
-  if (p.max_sdk > 0) {
+  if p.max_sdk > 0 {
     attrs = attrs.append(attr("maxSdkVersion", androidxml.INT_DEC, p.max_sdk));
   }
-  if (p.flags != 0) {
+  if p.flags != 0 {
     attrs = attrs.append(attr("usesPermissionFlags", androidxml.INT_HEX, p.flags));
   }
   return androidxml.element("uses-permission", attrs, []);
@@ -533,9 +533,9 @@ function permission_element(p: Permission): androidxml.Element {
 // A feature of the app replaces the feature of a TV with its name.
 function features(app: App): Feature[] {
   let out: Feature[] = [];
-  if (app.tv) {
+  if app.tv {
     for name in [LEANBACK, TOUCHSCREEN] {
-      if (!app.features.any((f: Feature): bool => f.name == name)) {
+      if !app.features.any((f: Feature): bool => f.name == name) {
         out = out.append(Feature { name: name, required: false, version: -1 });
       }
     }
@@ -545,7 +545,7 @@ function features(app: App): Feature[] {
 
 function feature_element(f: Feature): androidxml.Element {
   let attrs: androidxml.Attr[] = [text_attr("name", f.name), flag("required", f.required)];
-  if (f.version >= 0) {
+  if f.version >= 0 {
     attrs = attrs.append(attr("version", androidxml.INT_DEC, f.version));
   }
   return androidxml.element("uses-feature", attrs, []);
@@ -573,23 +573,23 @@ function filter_element(f: IntentFilter): androidxml.Element {
   for d in f.data {
     kids = kids.append(androidxml.element("data", [text_attr(d.attr, d.value)], []));
   }
-  return androidxml.element("intent-filter", if (f.label == "") { [] } else { [text_attr("label", f.label)] }, kids);
+  return androidxml.element("intent-filter", if f.label == "" { [] } else { [text_attr("label", f.label)] }, kids);
 }
 
 // An activity of `app` after the first one. It has the standard launch
 // mode, so an activity of another task can start it in that task.
 function activity_element(app: App, a: Activity): androidxml.Element {
   let label = a.label;
-  if (label.len() == 0) {
+  if label.len() == 0 {
     label = app.label;
   }
   let attrs: androidxml.Attr[] = [text_attr("label", label)];
-  if (app.icon.len() > 0) {
+  if app.icon.len() > 0 {
     attrs = attrs.append(attr("icon", androidxml.REFERENCE, ICON_ID));
   }
   attrs = attrs.append(text_attr("name", a.name)).append(flag("exported", a.exported)).append(attr("configChanges", androidxml.INT_HEX, CONFIG_CHANGES | app.config_changes)).append(attr("windowSoftInputMode", androidxml.INT_HEX, 16));
   let kids: androidxml.Element[] = [lib_meta(app)];
-  if (a.filter.actions.len() > 0) {
+  if a.filter.actions.len() > 0 {
     kids = kids.append(filter_element(a.filter));
   }
   return androidxml.element("activity", attrs, kids);
@@ -609,7 +609,7 @@ pub function manifest_tree(app: App): androidxml.Element {
   for f in features(app) {
     top = top.append(feature_element(f));
   }
-  if (app.queries.len() > 0) {
+  if app.queries.len() > 0 {
     let intents: androidxml.Element[] = [];
     for action in app.queries {
       intents = intents.append(androidxml.element("intent", [], [named("action", action)]));
@@ -617,42 +617,42 @@ pub function manifest_tree(app: App): androidxml.Element {
     top = top.append(androidxml.element("queries", [], intents));
   }
   let theme = APP_THEME;
-  if (app.home) {
+  if app.home {
     theme = HOME_THEME;
   }
   let app_attrs: androidxml.Attr[] = [attr("theme", androidxml.REFERENCE, theme), text_attr("label", app.label)];
   let activity_attrs: androidxml.Attr[] = [text_attr("label", app.label)];
-  if (app.icon.len() > 0) {
+  if app.icon.len() > 0 {
     app_attrs = app_attrs.append(attr("icon", androidxml.REFERENCE, ICON_ID));
     activity_attrs = activity_attrs.append(attr("icon", androidxml.REFERENCE, ICON_ID));
   }
   app_attrs = app_attrs.append(flag("hasCode", app.dex.len() > 0));
-  if (app.debuggable) {
+  if app.debuggable {
     app_attrs = app_attrs.append(flag("debuggable", true));
   }
   app_attrs = app_attrs.append(flag("allowBackup", app.backup));
-  if (app.banner.len() > 0) {
+  if app.banner.len() > 0 {
     app_attrs = app_attrs.append(attr("banner", androidxml.REFERENCE, banner_id(app)));
   }
   app_attrs = app_attrs.append(flag("extractNativeLibs", app.compress || app.programs.len() > 0));
-  if (!app.backup) {
+  if !app.backup {
     app_attrs = app_attrs.append(attr("fullBackupContent", androidxml.REFERENCE, resource_id(app, "xml", "full_backup_content")));
   }
-  if (app.cleartext) {
+  if app.cleartext {
     app_attrs = app_attrs.append(flag("usesCleartextTraffic", true));
   }
   let category = util.index_of_str(CATEGORIES, app.category);
-  if (category >= 0) {
+  if category >= 0 {
     app_attrs = app_attrs.append(attr("appCategory", androidxml.INT_DEC, category));
   }
-  if (!app.backup) {
+  if !app.backup {
     app_attrs = app_attrs.append(attr("dataExtractionRules", androidxml.REFERENCE, resource_id(app, "xml", "data_extraction_rules")));
   }
   // The back key goes to the OnBackInvokedCallback of std/android from
   // Android 13, as it must for an app that targets Android 16.
   app_attrs = app_attrs.append(flag("enableOnBackInvokedCallback", true));
   activity_attrs = activity_attrs.append(text_attr("name", app.activity)).append(flag("exported", true));
-  if (app.home) {
+  if app.home {
     // One task, which Android does not keep in the recents and starts again
     // with no saved state.
     activity_attrs = activity_attrs.append(text_attr("taskAffinity", "")).append(flag("clearTaskOnLaunch", true)).append(flag("stateNotNeeded", true)).append(flag("excludeFromRecents", true));
@@ -666,29 +666,29 @@ pub function manifest_tree(app: App): androidxml.Element {
   // changes size or layout (CONFIG_SCREEN_LAYOUT and
   // CONFIG_SMALLEST_SCREEN_SIZE), as it does in the small window.
   let changes = CONFIG_CHANGES | app.config_changes;
-  if (app.pip) {
+  if app.pip {
     changes |= 2304;
   }
   activity_attrs = activity_attrs.append(attr("launchMode", androidxml.INT_DEC, 2)).append(attr("configChanges", androidxml.INT_HEX, changes)).append(attr("windowSoftInputMode", androidxml.INT_HEX, 16));
-  if (app.home) {
+  if app.home {
     // resumeWhilePausing, so home shows at once.
     activity_attrs = activity_attrs.append(flag("resumeWhilePausing", true));
   }
-  if (app.pip) {
+  if app.pip {
     activity_attrs = activity_attrs.append(flag("resizeableActivity", true)).append(flag("supportsPictureInPicture", true));
   }
   let filter: androidxml.Element[] = [named("action", "android.intent.action.MAIN"), named("category", "android.intent.category.LAUNCHER")];
-  if (app.tv) {
+  if app.tv {
     filter = filter.append(named("category", LEANBACK_LAUNCHER));
   }
-  if (app.home) {
+  if app.home {
     filter = filter.append(named("category", "android.intent.category.HOME")).append(named("category", "android.intent.category.DEFAULT"));
   }
   let activity_kids: androidxml.Element[] = [lib_meta(app), androidxml.element("intent-filter", [], filter)];
   for f in app.filters {
     activity_kids = activity_kids.append(filter_element(f));
   }
-  if (app.usb.len() > 0) {
+  if app.usb.len() > 0 {
     // UsbManager finds the filters in the meta-data with the name of the
     // action.
     activity_kids = activity_kids.append(androidxml.element("intent-filter", [], [named("action", USB_ATTACHED)])).append(androidxml.element("meta-data", [text_attr("name", USB_ATTACHED), attr("resource", androidxml.REFERENCE, resource_id(app, "xml", USB_XML))], []));
@@ -706,10 +706,10 @@ pub function manifest_tree(app: App): androidxml.Element {
   for name in app.documents {
     parts = parts.append(documents_element(name));
   }
-  if (app.widget.provider.len() > 0) {
+  if app.widget.provider.len() > 0 {
     parts = parts.append(receiver_element(app.widget));
   }
-  if (for_car(app)) {
+  if for_car(app) {
     parts = parts.append(androidxml.element("meta-data", [text_attr("name", CAR_META), attr("resource", androidxml.REFERENCE, resource_id(app, "xml", "automotive_app_desc"))], []));
   }
   top = top.append(androidxml.element("application", app_attrs, parts));
@@ -727,7 +727,7 @@ pub function manifest(app: App): u8[] {
 const ICON_ID: i32 = 2130771968;
 
 function banner_id(app: App): i32 {
-  if (app.icon.len() > 0) {
+  if app.icon.len() > 0 {
     return ICON_ID + 1;
   }
   return ICON_ID;
@@ -744,7 +744,7 @@ function package_name(name: string): u8[] {
   let out: u8[] = [];
   let units = androidxml.utf16(name);
   for k in 0..128 {
-    if (k < units.len()) {
+    if k < units.len() {
       out = androidxml.put16(out, units[k]);
     } else {
       out = androidxml.put16(out, 0);
@@ -777,10 +777,10 @@ pub const WIDGET_INFO_PATH: string = "res/xml/widget.xml";
 // file of the USB devices come last in their type.
 pub function res_types(app: App): ResType[] {
   let images: Res[] = [];
-  if (app.icon.len() > 0) {
+  if app.icon.len() > 0 {
     images = images.append(Res { key: "icon", path: ICON_PATH });
   }
-  if (app.banner.len() > 0) {
+  if app.banner.len() > 0 {
     images = images.append(Res { key: "banner", path: BANNER_PATH });
   }
   for sv in iconed(app) {
@@ -790,7 +790,7 @@ pub function res_types(app: App): ResType[] {
   let all = [images];
   let xml: Res[] = [];
   let ids: Res[] = [];
-  if (app.widget.provider.len() > 0) {
+  if app.widget.provider.len() > 0 {
     names = names.append("layout");
     all = all.append([Res { key: "widget", path: WIDGET_LAYOUT_PATH }]);
     xml = xml.append(Res { key: "widget_info", path: WIDGET_INFO_PATH });
@@ -798,23 +798,23 @@ pub function res_types(app: App): ResType[] {
       ids = ids.append(Res { key: item.name, path: "" });
     }
   }
-  if (for_car(app)) {
+  if for_car(app) {
     xml = xml.append(Res { key: "automotive_app_desc", path: CAR_PATH });
   }
-  if (!app.backup) {
+  if !app.backup {
     xml = xml.append(Res { key: "data_extraction_rules", path: EXTRACTION_PATH }).append(Res { key: "full_backup_content", path: BACKUP_PATH });
   }
   for kind in service_xml(app) {
     xml = xml.append(Res { key: kind.xml, path: service_xml_path(kind.xml) });
   }
-  if (app.usb.len() > 0) {
+  if app.usb.len() > 0 {
     xml = xml.append(Res { key: USB_XML, path: USB_PATH });
   }
-  if (xml.len() > 0) {
+  if xml.len() > 0 {
     names = names.append("xml");
     all = all.append(xml);
   }
-  if (ids.len() > 0) {
+  if ids.len() > 0 {
     names = names.append("id");
     all = all.append(ids);
   }
@@ -830,7 +830,7 @@ pub function res_types(app: App): ResType[] {
 pub function resource_id(app: App, kind: string, key: string): i32 {
   for t in res_types(app) {
     for k in 0..t.entries.len() {
-      if (t.name == kind && t.entries[k].key == key) {
+      if t.name == kind && t.entries[k].key == key {
         return 2130706432 | t.id << 16 | k;
       }
     }
@@ -854,7 +854,7 @@ function type_chunks(t: ResType, first: i32, paths: string[]): u8[] {
   }
   let spec = chunk(514, androidxml.put32(androidxml.put16(util.put_u8(util.put_u8([], t.id), 0), 0), n), flags);
   let config: u8[] = androidxml.put32([], 64);
-  while (config.len() < 64) {
+  while config.len() < 64 {
     config = config.append(0 as u8);
   }
   let header = util.append_bytes(androidxml.put32(androidxml.put32(androidxml.put16(util.put_u8(util.put_u8([], t.id), 0), 0), n), 8 + 12 + config.len() + 4 * n), config);
@@ -864,7 +864,7 @@ function type_chunks(t: ResType, first: i32, paths: string[]): u8[] {
     let r = t.entries[k];
     let kind = androidxml.STRING;
     let data = util.index_of_str(paths, r.path);
-    if (r.path.len() == 0) {
+    if r.path.len() == 0 {
       kind = androidxml.BOOLEAN;
       data = 0;
     }
@@ -884,14 +884,14 @@ function resource_table(app: App): u8[] {
   for t in types {
     kinds = kinds.append(t.name);
     for r in t.entries {
-      if (r.path.len() > 0) {
+      if r.path.len() > 0 {
         paths = paths.append(r.path);
       }
     }
   }
   let body: u8[] = [];
   for t in types {
-    if (t.entries.len() > 0) {
+    if t.entries.len() > 0 {
       body = util.append_bytes(body, type_chunks(t, keys.len(), paths));
       for r in t.entries {
         keys = keys.append(r.key);
@@ -921,7 +921,7 @@ pub function widget_layout(w: Widget): androidxml.Element {
   for k in 0..w.items.len() {
     let item = w.items[k];
     let attrs: androidxml.Attr[] = [attr("textSize", androidxml.DIMENSION, sp(14)), attr("textColor", androidxml.COLOR_ARGB8, -1), attr("id", androidxml.REFERENCE, WIDGET_ITEM_ID + k), attr("layout_width", androidxml.DIMENSION, dp(0)), attr("layout_height", androidxml.INT_DEC, -2), text_attr("text", item.label), attr("maxLines", androidxml.INT_DEC, 1), attr("layout_weight", androidxml.FLOAT, 1065353216)];
-    if (item.button) {
+    if item.button {
       attrs = [attr("textSize", androidxml.DIMENSION, sp(16)), attr("textColor", androidxml.COLOR_ARGB8, -1), attr("gravity", androidxml.INT_HEX, 17), attr("id", androidxml.REFERENCE, WIDGET_ITEM_ID + k), attr("padding", androidxml.DIMENSION, dp(12)), attr("layout_width", androidxml.INT_DEC, -2), attr("layout_height", androidxml.INT_DEC, -2), text_attr("text", item.label)];
     }
     kids = kids.append(androidxml.element("TextView", attrs, []));
@@ -945,7 +945,7 @@ pub struct Entry { name: string, data: u8[], deflated: bool }
 pub struct Zip { body: u8[], central: u8[], count: i32 }
 
 function align_of(e: Entry): i32 {
-  if (e.name.ends_with(".so") && !e.deflated) {
+  if e.name.ends_with(".so") && !e.deflated {
     return 16384;
   }
   return 4;
@@ -957,7 +957,7 @@ function add_entry(z: Zip, e: Entry): Zip {
   let align = align_of(e);
   let method = 0;
   let data = e.data;
-  if (e.deflated) {
+  if e.deflated {
     method = 8;
     data = deflate.deflate(e.data);
   }
@@ -1042,7 +1042,7 @@ pub function certificate(key: ecdsa.PrivateKey): u8[] {
 }
 
 pub function sign(key: ecdsa.PrivateKey, msg: [u8]): u8[] {
-  match (key.sign(sha2.Sha256, msg)) {
+  match key.sign(sha2.Sha256, msg) {
     Ok(sig) => {
       return sig;
     },
@@ -1055,7 +1055,7 @@ pub function sign(key: ecdsa.PrivateKey, msg: [u8]): u8[] {
 // The PKCS #8 encoding of the P-256 scalar `d`, as a PEM file.
 pub function key_pem(d: [u8]): string {
   let point: u8[] = [];
-  match (ecdsa.private_key(ecdsa.P256, d)) {
+  match ecdsa.private_key(ecdsa.P256, d) {
     Ok(key) => {
       point = key.public_point();
     },
@@ -1068,9 +1068,9 @@ pub function key_pem(d: [u8]): string {
   let b64 = base64.encode(pk);
   let out = "-----BEGIN PRIVATE KEY-----\n";
   let i = 0;
-  while (i < b64.len()) {
+  while i < b64.len() {
     let j = i + 64;
-    if (j > b64.len()) {
+    if j > b64.len() {
       j = b64.len();
     }
     out = out + slice_unchecked(b64, i, j) + "\n";
@@ -1083,22 +1083,22 @@ struct Tlv { tag: i32, start: i32, end: i32 }
 
 // The DER element at `at`: its tag and the span of its content.
 function tlv(b: [u8], at: i32): Tlv {
-  if (at + 2 > b.len()) {
+  if at + 2 > b.len() {
     return Tlv { tag: -1, start: at, end: at };
   }
   let n = b[at + 1] as i32;
   let start = at + 2;
-  if (n > 128 && n <= 130) {
+  if n > 128 && n <= 130 {
     let len = 0;
     for k in 0..n - 128 {
-      if (start + k < b.len()) {
+      if start + k < b.len() {
         len = len << 8 | b[start + k] as i32;
       }
     }
     start = start + n - 128;
     n = len;
   }
-  if (start + n > b.len()) {
+  if start + n > b.len() {
     return Tlv { tag: -1, start: at, end: at };
   }
   return Tlv { tag: b[at] as i32, start: start, end: start + n };
@@ -1110,11 +1110,11 @@ function tlv(b: [u8], at: i32): Tlv {
 pub function key_scalar(pem: string): u8[] {
   let body = "";
   for line in pem.split("\n") {
-    if (line.len() > 0 && !line.starts_with("-----")) {
+    if line.len() > 0 && !line.starts_with("-----") {
       body += line;
     }
   }
-  match (base64.decode(body)) {
+  match base64.decode(body) {
     Ok(raw) => {
       return scalar_of(raw);
     },
@@ -1128,14 +1128,14 @@ function scalar_of(raw: [u8]): u8[] {
   let top = tlv(raw, 0);
   let version = tlv(raw, top.start);
   let next = tlv(raw, version.end);
-  if (top.tag != 48 || version.tag != 2) {
+  if top.tag != 48 || version.tag != 2 {
     return [];
   }
-  if (next.tag == 4 && next.end - next.start == 32) {
+  if next.tag == 4 && next.end - next.start == 32 {
     return slice_bytes(raw, next.start, next.end);
   }
   let wrapped = tlv(raw, next.end);
-  if (next.tag != 48 || wrapped.tag != 4) {
+  if next.tag != 48 || wrapped.tag != 4 {
     return [];
   }
   return scalar_of(slice_bytes(raw, wrapped.start, wrapped.end));
@@ -1143,9 +1143,9 @@ function scalar_of(raw: [u8]): u8[] {
 
 // A new random P-256 scalar.
 pub function new_scalar(): u8[] {
-  while (true) {
+  while true {
     let d = rand.bytes(32);
-    match (ecdsa.private_key(ecdsa.P256, d)) {
+    match ecdsa.private_key(ecdsa.P256, d) {
       Ok(_) => {
         return d;
       },
@@ -1164,7 +1164,7 @@ function chunk_digests(out: u8[], b: [u8]): (u8[], i32) {
   for k in 0..n {
     let at = k * CHUNK;
     let to = at + CHUNK;
-    if (to > b.len()) {
+    if to > b.len() {
       to = b.len();
     }
     out = util.append_bytes(out, crypto.sha256(util.append_bytes(androidxml.put32([165 as u8], to - at), b[at:to])));
@@ -1199,7 +1199,7 @@ pub function signing_block(key: ecdsa.PrivateKey, cert: [u8], digest: [u8]): u8[
 // The signed APK of `app`, with the manifest, then one library for each
 // ABI, signed with the P-256 scalar `d`.
 pub function write(app: App, libs: Lib[], d: [u8]): u8[] {
-  match (ecdsa.private_key(ecdsa.P256, d)) {
+  match ecdsa.private_key(ecdsa.P256, d) {
     Ok(key) => {
       return signed(app, libs, key);
     },
@@ -1214,13 +1214,13 @@ function signed(app: App, libs: Lib[], key: ecdsa.PrivateKey): u8[] {
   for d in dex_files(app) {
     entries = entries.append(Entry { name: d.name, data: d.data, deflated: false });
   }
-  if (has_resources(app)) {
+  if has_resources(app) {
     entries = entries.append(Entry { name: "resources.arsc", data: resource_table(app), deflated: false });
   }
-  if (app.icon.len() > 0) {
+  if app.icon.len() > 0 {
     entries = entries.append(Entry { name: ICON_PATH, data: app.icon, deflated: false });
   }
-  if (app.banner.len() > 0) {
+  if app.banner.len() > 0 {
     entries = entries.append(Entry { name: BANNER_PATH, data: app.banner, deflated: false });
   }
   for sv in iconed(app) {

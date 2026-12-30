@@ -13,7 +13,7 @@ import "../util";
 import "./ssaretainedrelease" as release;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -34,7 +34,7 @@ function bindings(row: ssaprepare.Emitted): () {
   stale(ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { ...entry, counted: !entry.counted } });
   stale(ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { ...entry, unique_drop: entry.unique_drop + "_wrong" } });
   let result = bound.resolve([row], row.label_name, row.context.architecture);
-  if (entry.counted) {
+  if entry.counted {
     require(result.rows.len() == 0 && result.error == "unproved native release entry effects", 81);
   } else {
     require(result.rows.len() == 1 && result.error == "", 82);
@@ -44,7 +44,7 @@ function bindings(row: ssaprepare.Emitted): () {
 function contexts(row: ssaprepare.Emitted): () {
   let c = row.context;
   stale(ssaprepare.Emitted { ...row, context: ssaprepare.Context { ...c, rc_free_debug: !c.rc_free_debug } });
-  if (row.release_entry.unique_drop != "") {
+  if row.release_entry.unique_drop != "" {
     stale(ssaprepare.Emitted { ...row, context: ssaprepare.Context { ...c, reg_entries: irtables.sig_reg_of([]) } });
     stale(ssaprepare.Emitted { ...row, release_entry: ssaprepare.ReleaseEntry { counted: true, unique_drop: "" } });
   }
@@ -78,7 +78,7 @@ function selectors(r: irtables.Lowered): () {
 
 function emit(g: ircore.Gated, arm: bool, debug: bool, retain: bool): ssaprepare.Output {
   let sw = asmcore.Switches { backtrace: false, sanitize: debug, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
-  if (arm) {
+  if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, retain);
   }
   return asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, retain);
@@ -98,17 +98,17 @@ pub function run(): () {
       for row in on.bodies {
         consistent(row);
         bindings(row);
-        if (row.label_name == "__sem_release_Parent") {
+        if row.label_name == "__sem_release_Parent" {
           hits += 1;
           require(row.release_entry.counted == !debug, 77);
-          let drop = if (arm || debug) { "" } else { "__sem_drop_Parent" };
+          let drop = if arm || debug { "" } else { "__sem_drop_Parent" };
           require(row.release_entry.unique_drop == drop, 78);
           selectors(row.body.lowered);
           contexts(row);
         }
       }
       require(hits == 1, 79);
-      release.run(on.bodies, if (arm) { "arm64" } else { "x86-64" });
+      release.run(on.bodies, if arm { "arm64" } else { "x86-64" });
     }
   }
 }

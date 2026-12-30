@@ -31,10 +31,10 @@ function test_spawn_missing_binary(): test.TestOutcome {
 }
 
 function test_temp_dir_writes_and_reads(): test.TestOutcome {
-  match (temp_dir("lang-process-assert")) {
+  match temp_dir("lang-process-assert") {
     Ok(dir) => {
       let path = dir + "/fixture.txt";
-      match (write_file(path, "hello tempdir")) {
+      match write_file(path, "hello tempdir") {
         Ok(_) => {},
         Err(_) => {
           return test.fail("write_file failed under " + dir);
@@ -54,7 +54,7 @@ function main(): i32 {
   let r = test.new("process assertions");
 
   let probe = subprocess("sh", ["-c", "exit 0"], "");
-  if (probe.exit_code == 127) {
+  if probe.exit_code == 127 {
     r = r.skip("posix tools probe", "sh / echo / cat not on $PATH");
     return r.finish();
   }

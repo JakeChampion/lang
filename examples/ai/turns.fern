@@ -25,14 +25,14 @@ function timed(own h: session.Held, prompt: string, limit: i32): Timed {
   let text = cell_new("");
   let failed = cell_new("");
   let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): bool => {
-    if (part[0] == 1u8) {
-      if (first.get() < 0i64) {
+    if part[0] == 1u8 {
+      if first.get() < 0i64 {
         first.set(clock.monotonic_nanos() / 1000000i64 - start);
       }
       count.set(count.get() + 1);
       text.set(text.get() + utf8.from_bytes_lossy(part.slice(5, part.len())));
     }
-    if (part[0] == 3u8) {
+    if part[0] == 3u8 {
       failed.set(utf8.from_bytes_lossy(part.slice(1, part.len())));
     }
     return true;
@@ -41,8 +41,8 @@ function timed(own h: session.Held, prompt: string, limit: i32): Timed {
 }
 
 function main(): i32 {
-  let turns = if (args().len() == 3) { args()[2].parse[i32]().unwrap_or(0) } else { 4 };
-  if (args().len() < 2 || args().len() > 3 || turns < 1 || turns > 4) {
+  let turns = if args().len() == 3 { args()[2].parse[i32]().unwrap_or(0) } else { 4 };
+  if args().len() < 2 || args().len() > 3 || turns < 1 || turns > 4 {
     eprint("usage: turns DIR [TURNS]");
     return 2;
   }
@@ -57,8 +57,8 @@ function main(): i32 {
     let cold = timed(session.held(dir), prompt, limit);
     let warm = timed(h, prompt, limit);
     h = warm.h;
-    if (cold.failed != "" || warm.failed != "") {
-      eprint("turns: " + (if (cold.failed != "") { cold.failed } else { warm.failed }));
+    if cold.failed != "" || warm.failed != "" {
+      eprint("turns: " + (if cold.failed != "" { cold.failed } else { warm.failed }));
       return 1;
     }
     print("turn first_token_ms new=" + cold.first.to_string() + " kept=" + warm.first.to_string() + " prompt_read new=" + cold.h.read.to_string() + " kept=" + h.read.to_string() + " same_text=" + (cold.text == warm.text).to_string() + " tokens=" + warm.tokens.to_string());

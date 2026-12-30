@@ -21,7 +21,7 @@ function stable(own stream: input.Stream): bool {
     if let input.End = step.event {} else {
       return false;
     }
-    if (stream.operations != operations) {
+    if stream.operations != operations {
       return false;
     }
   }
@@ -29,8 +29,8 @@ function stable(own stream: input.Stream): bool {
 }
 
 function amount(count: i32, left: i32, short: i32): i32 {
-  let take = if (count < left) { count } else { left };
-  return if (short > 0 && short < take) { short } else { take };
+  let take = if count < left { count } else { left };
+  return if short > 0 && short < take { short } else { take };
 }
 
 pub function collect(bytes: u8[], short: i32, configured: input.Limits): Result[Summary, input.ReadError] {
@@ -39,7 +39,7 @@ pub function collect(bytes: u8[], short: i32, configured: input.Limits): Result[
   let largest = cell_new(0);
   let read = (count: i32): Result[u8[], IoError] => {
     reads.set(reads.get() + 1);
-    if (count > largest.get()) {
+    if count > largest.get() {
       largest.set(count);
     }
     let left = bytes.len() - cursor.get();
@@ -54,16 +54,16 @@ pub function collect(bytes: u8[], short: i32, configured: input.Limits): Result[
     let before = reads.get();
     let step = stream.step_with(read)?;
     stream = step.stream;
-    if (reads.get() > before + 1) {
+    if reads.get() > before + 1 {
       return Err(input.ReadVideo(frame.State));
     }
-    match (step.event) {
+    match step.event {
       input.Waiting => {},
       input.PacketReady(packet) => {
         packets = packets.append(packet);
       },
       input.End => {
-        if (!stable(stream)) {
+        if !stable(stream) {
           return Err(input.ReadVideo(frame.State));
         }
         return Ok(Summary { packets: packets, offset: cursor.get() as i64, reads: reads.get(), largest: largest.get() });

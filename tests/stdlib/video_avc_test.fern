@@ -14,7 +14,7 @@ function reference(): test.TestOutcome {
     let Ok(sequence) = avc.inspect_sps(bytes, frame.default_limits()) else {
       return test.fail(vector.name + " sequence header");
     };
-    if (check.values(sequence) != vector.values) {
+    if check.values(sequence) != vector.values {
       return test.fail(vector.name + " independent metadata");
     }
   }
@@ -35,7 +35,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("extra trailing byte");
     }
     let corrupted = bytes.with(bytes.len() - 1, 0);
-    if (avc.inspect_sps(corrupted, frame.default_limits()).is_ok()) {
+    if avc.inspect_sps(corrupted, frame.default_limits()).is_ok() {
       return test.fail("missing stop bit");
     }
   }
@@ -48,7 +48,7 @@ function limits(): test.TestOutcome {
       return test.fail("reference bytes");
     };
     let exact = frame.Limits { max_pixels: (vector.values[7] * vector.values[8]) as i32, max_packet_bytes: bytes.len() };
-    if (avc.inspect_sps(bytes, exact).is_err()) {
+    if avc.inspect_sps(bytes, exact).is_err() {
       return test.fail("exact header and coded pixel limits");
     }
     for restricted in [frame.Limits { ...exact, max_pixels: exact.max_pixels - 1 }, frame.Limits { ...exact, max_packet_bytes: bytes.len() - 1 }] {
@@ -91,7 +91,7 @@ function syntax(): test.TestOutcome {
     let Ok(sequence) = avc.inspect_sps(bytes, frame.default_limits()) else {
       return test.fail(vector.name + " bounded syntax");
     };
-    if (check.values(sequence) != vector.values) {
+    if check.values(sequence) != vector.values {
       return test.fail(vector.name + " independent syntax metadata");
     }
     for size in [4, bytes.len() / 2, bytes.len() - 1] {
@@ -108,9 +108,9 @@ function invalid_syntax(): test.TestOutcome {
     let Ok(bytes) = hex.decode(vector.bytes) else {
       return test.fail("invalid syntax bytes");
     };
-    match (avc.inspect_sps(bytes, frame.default_limits())) {
+    match avc.inspect_sps(bytes, frame.default_limits()) {
       Err(error) => {
-        if (error != vector.error) {
+        if error != vector.error {
           return test.fail(vector.name + " error category");
         }
       },
@@ -124,7 +124,7 @@ function invalid_syntax(): test.TestOutcome {
 
 function storage_ceiling(): test.TestOutcome {
   let bytes: u8[] = [0x67, 255, 0, 40, 128];
-  while (bytes.len() < avc.MAX_SPS_BYTES) {
+  while bytes.len() < avc.MAX_SPS_BYTES {
     bytes = bytes.append(255);
   }
   if let Err(frame.Unsupported) = avc.inspect_sps(bytes, frame.default_limits()) {} else {

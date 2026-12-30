@@ -339,7 +339,7 @@ function test_cartridge_clock(): test.TestOutcome {
 function loudest(m: gba.Machine): i32 {
   let most = 0;
   for v in gba.sound(m) {
-    if (v > most) {
+    if v > most {
       most = v;
     }
   }

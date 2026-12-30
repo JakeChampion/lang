@@ -56,7 +56,7 @@ function plaza(x: i32, z: i32, radius: i32): bool {
 
 @export("fern:showcase/voxel", "height")
 pub function height(x: i32, z: i32): i32 {
-  if (plaza(x, z, 14)) {
+  if plaza(x, z, 14) {
     return 13;
   }
   return 6 + noise(x, z, 32, 15) + noise(x, z, 8, 4);
@@ -64,52 +64,52 @@ pub function height(x: i32, z: i32): i32 {
 
 @export("fern:showcase/voxel", "terrain")
 pub function terrain(x: i32, y: i32, z: i32): i32 {
-  if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y < 0) {
+  if x < 0 || z < 0 || x >= SIZE || z >= SIZE || y < 0 {
     return 3;
   }
-  if (y >= HEIGHT) {
+  if y >= HEIGHT {
     return 0;
   }
   let top = height(x, z);
-  if (y <= top) {
-    if (y == 0 || y < top - 3) {
+  if y <= top {
+    if y == 0 || y < top - 3 {
       return 3;
     }
-    if (y < top) {
+    if y < top {
       return 2;
     }
-    if (top <= 10) {
+    if top <= 10 {
       return 4;
     }
-    if (plaza(x, z, 14) && (x % 5 == 0 || z % 5 == 0)) {
+    if plaza(x, z, 14) && (x % 5 == 0 || z % 5 == 0) {
       return 9;
     }
     return 1;
   }
-  if (y <= 10) {
+  if y <= 10 {
     return 11;
   }
-  if (y > top + 9 || plaza(x, z, 20)) {
+  if y > top + 9 || plaza(x, z, 20) {
     return 0;
   }
   let feature = hash(x / 8, z / 8);
-  if (feature % 5 > 1) {
+  if feature % 5 > 1 {
     return 0;
   }
   let tx = x / 8 * 8 + 3 + (feature & 1);
   let tz = z / 8 * 8 + 3 + (feature >> 1 & 1);
   let base = height(tx, tz);
   let crown = base + 5 + feature % 2;
-  if (base <= 10) {
+  if base <= 10 {
     return 0;
   }
-  if (x == tx && z == tz && y <= crown && y > base) {
+  if x == tx && z == tz && y <= crown && y > base {
     return 5;
   }
   let dx = (x - tx).abs();
   let dz = (z - tz).abs();
   let dy = (y - crown).abs();
-  if (dx <= 2 && dz <= 2 && dy <= 2 && dx + dz + dy <= 4) {
+  if dx <= 2 && dz <= 2 && dy <= 2 && dx + dz + dy <= 4 {
     return 6;
   }
   return 0;
@@ -117,7 +117,7 @@ pub function terrain(x: i32, y: i32, z: i32): i32 {
 
 @export("fern:showcase/voxel", "solid")
 pub function solid(material: i32): i32 {
-  return if (material > 0 && material != 11) { 1 } else { 0 };
+  return if material > 0 && material != 11 { 1 } else { 0 };
 }
 ```
 
@@ -134,10 +134,10 @@ Hosts resolve x, z, and then y. The vertical rule supplies gravity, jump speed, 
 <<Collision>>=
 @export("fern:showcase/voxel", "vertical")
 pub function vertical(velocity: f64, grounded: i32, jump: i32, flying: i32, up: f64, seconds: f64): f64 {
-  if (flying != 0) {
+  if flying != 0 {
     return up.max(-1.0).min(1.0) * 7.0;
   }
-  if (grounded != 0 && jump != 0) {
+  if grounded != 0 && jump != 0 {
     return 7.5;
   }
   return (velocity - 22.0 * seconds.max(0.0).min(0.025)).max(-24.0);
@@ -152,7 +152,7 @@ pub function clip(x: f64, y: f64, z: f64, delta: f64, axis: i32, low: i32, high:
   let nx = x;
   let ny = y;
   let nz = z;
-  match (axis) {
+  match axis {
     0 => {
       nx += delta;
     },
@@ -165,35 +165,35 @@ pub function clip(x: f64, y: f64, z: f64, delta: f64, axis: i32, low: i32, high:
     _ => {}
   }
   for at in 0..45 {
-    if ((mask >> at as u64 & 1) != 0) {
+    if (mask >> at as u64 & 1) != 0 {
       let bx = (ox + at % 3) as f64;
       let by = (oy + at / 9) as f64;
       let bz = (oz + at / 3 % 3) as f64;
-      if (nx + 0.3 > bx + 0.000001 && nx - 0.3 < bx + 1.0 - 0.000001
+      if nx + 0.3 > bx + 0.000001 && nx - 0.3 < bx + 1.0 - 0.000001
         && ny + 1.7 > by + 0.000001 && ny < by + 1.0 - 0.000001
-        && nz + 0.3 > bz + 0.000001 && nz - 0.3 < bz + 1.0 - 0.000001) {
-        if (axis == 0 && delta > 0.0) {
+        && nz + 0.3 > bz + 0.000001 && nz - 0.3 < bz + 1.0 - 0.000001 {
+        if axis == 0 && delta > 0.0 {
           nx = nx.min(bx - 0.3);
         }
-        if (axis == 0 && delta < 0.0) {
+        if axis == 0 && delta < 0.0 {
           nx = nx.max(bx + 1.3);
         }
-        if (axis == 1 && delta > 0.0) {
+        if axis == 1 && delta > 0.0 {
           ny = ny.min(by - 1.7);
         }
-        if (axis == 1 && delta < 0.0) {
+        if axis == 1 && delta < 0.0 {
           ny = ny.max(by + 1.0);
         }
-        if (axis == 2 && delta > 0.0) {
+        if axis == 2 && delta > 0.0 {
           nz = nz.min(bz - 0.3);
         }
-        if (axis == 2 && delta < 0.0) {
+        if axis == 2 && delta < 0.0 {
           nz = nz.max(bz + 1.3);
         }
       }
     }
   }
-  return match (axis) { 0 => nx.max(0.31).min(511.69), 1 => ny.max(1.0).min(45.9), _ => nz.max(0.31).min(511.69) };
+  return match axis { 0 => nx.max(0.31).min(511.69), 1 => ny.max(1.0).min(45.9), _ => nz.max(0.31).min(511.69) };
 }
 ```
 

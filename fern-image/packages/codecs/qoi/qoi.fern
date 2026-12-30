@@ -28,14 +28,14 @@ function be32(input: [u8], at: i32): u32 {
 }
 
 function checked_layout(width: u32, height: u32, channels: i32, limits: pixels.Limits): Result[pixels.Layout, QoiError] {
-  if (width == 0 || height == 0 || width > 2147483647u32 || height > 2147483647u32) {
+  if width == 0 || height == 0 || width > 2147483647u32 || height > 2147483647u32 {
     return Err(QoiError.Dimensions);
   }
   let Some(stride) = width as i32 *? channels else {
     return Err(QoiError.Dimensions);
   };
-  let format = if (channels == 3) { pixels.RGB8 } else { pixels.RGBA8 };
-  return match (pixels.checked_layout(width as i32, height as i32, stride, format, limits)) {
+  let format = if channels == 3 { pixels.RGB8 } else { pixels.RGBA8 };
+  return match pixels.checked_layout(width as i32, height as i32, stride, format, limits) {
     Ok(layout) => Ok(layout), Err(pixels.Limit) => Err(QoiError.Limit), Err(_) => Err(QoiError.Dimensions),
   };
 }
@@ -46,21 +46,21 @@ function signature(input: [u8]): bool {
 
 // Inspect the header only. Decode validates the complete pixel stream.
 pub function inspect(input: [u8], limits: Limits): Result[Header, QoiError] {
-  if (limits.max_input_bytes <= 0 || input.len() > limits.max_input_bytes) {
+  if limits.max_input_bytes <= 0 || input.len() > limits.max_input_bytes {
     return Err(QoiError.Limit);
   }
-  if (input.len() < 14) {
+  if input.len() < 14 {
     return Err(QoiError.Truncated);
   }
-  if (!signature(input)) {
+  if !signature(input) {
     return Err(QoiError.Signature);
   }
   let channels = input[12] as i32;
-  if (channels != 3 && channels != 4 || input[13] > 1) {
+  if channels != 3 && channels != 4 || input[13] > 1 {
     return Err(QoiError.Header);
   }
   let layout = checked_layout(be32(input, 4), be32(input, 8), channels, limits.pixels)?;
-  let color_space = if (input[13] == 0) { Srgb } else { Linear };
+  let color_space = if input[13] == 0 { Srgb } else { Linear };
   return Ok(Header { layout: layout, color_space: color_space });
 }
 
@@ -89,16 +89,16 @@ function initial_pixel(): u32 {
 }
 
 function end_at(input: [u8]): Result[i32, QoiError] {
-  if (input.len() < 22) {
+  if input.len() < 22 {
     return Err(QoiError.Truncated);
   }
   let at = input.len() - 8;
   for i in 0..7 {
-    if (input[at + i] != 0) {
+    if input[at + i] != 0 {
       return Err(QoiError.EndMarker);
     }
   }
-  if (input[at + 7] != 1) {
+  if input[at + 7] != 1 {
     return Err(QoiError.EndMarker);
   }
   return Ok(at);
@@ -109,38 +109,38 @@ function difference(p: u32, dr: i32, dg: i32, db: i32): u32 {
 }
 
 function literal(input: [u8], end: i32, tag: u8, own cursor: Cursor): Result[Cursor, QoiError] {
-  let n = if (tag == 254) { 3 } else { 4 };
-  if (end - cursor.at < n) {
+  let n = if tag == 254 { 3 } else { 4 };
+  if end - cursor.at < n {
     return Err(QoiError.Truncated);
   }
   let at = cursor.at;
-  let alpha = if (n == 4) { input[at + 3] } else { channel(cursor.pixel, 0) };
+  let alpha = if n == 4 { input[at + 3] } else { channel(cursor.pixel, 0) };
   let p = pack(input[at], input[at + 1], input[at + 2], alpha);
   return Ok(Cursor { ...cursor, at: at + n, pixel: p });
 }
 
 function next(input: [u8], end: i32, own cursor: Cursor): Result[Chunk, QoiError] {
-  if (cursor.at >= end) {
+  if cursor.at >= end {
     return Err(QoiError.Truncated);
   }
   let tag = input[cursor.at];
   cursor = Cursor { ...cursor, at: cursor.at + 1 };
-  if (tag >= 254) {
+  if tag >= 254 {
     return Ok(Chunk { cursor: literal(input, end, tag, cursor)?, count: 1 });
   }
   let kind = tag as i32 & 192;
-  if (kind == 192) {
+  if kind == 192 {
     return Ok(Chunk { cursor: cursor, count: (tag as i32 & 63) + 1 });
   }
   let p = cursor.pixel;
-  if (kind == 0) {
+  if kind == 0 {
     p = cursor.index[tag as i32];
   }
-  if (kind == 64) {
+  if kind == 64 {
     p = difference(p, (tag as i32 >> 4 & 3) - 2, (tag as i32 >> 2 & 3) - 2, (tag as i32 & 3) - 2);
   }
-  if (kind == 128) {
-    if (cursor.at >= end) {
+  if kind == 128 {
+    if cursor.at >= end {
       return Err(QoiError.Truncated);
     }
     let second = input[cursor.at] as i32;
@@ -153,14 +153,14 @@ function next(input: [u8], end: i32, own cursor: Cursor): Result[Chunk, QoiError
 
 function store(own bytes: u8[], at: i32, n: i32, p: u32): u8[] {
   bytes = bytes.with(at, channel(p, 24)).with(at + 1, channel(p, 16)).with(at + 2, channel(p, 8));
-  if (n == 4) {
+  if n == 4 {
     bytes = bytes.with(at + 3, channel(p, 0));
   }
   return bytes;
 }
 
 pub function decode(input: [u8], limits: Limits, cancelled: () => bool): Result[Decoded, QoiError] {
-  if (cancelled()) {
+  if cancelled() {
     return Err(QoiError.Cancelled);
   }
   let header = inspect(input, limits)?;
@@ -175,13 +175,13 @@ function decode_pixels(input: [u8], layout: pixels.Layout, end: i32, cancelled: 
   let total = layout.bytes / n;
   let cursor = Cursor { at: 14, pixel: initial_pixel(), index: empty_index() };
   let done = 0;
-  while (done < total) {
-    if (cancelled()) {
+  while done < total {
+    if cancelled() {
       return Err(QoiError.Cancelled);
     }
     let chunk = next(input, end, cursor)?;
     cursor = chunk.cursor;
-    if (chunk.count > total - done) {
+    if chunk.count > total - done {
       return Err(QoiError.Pixels);
     }
     cursor = Cursor { ...cursor, index: cursor.index.with(hash(cursor.pixel), cursor.pixel) };
@@ -190,17 +190,17 @@ function decode_pixels(input: [u8], layout: pixels.Layout, end: i32, cancelled: 
       done += 1;
     }
   }
-  if (cursor.at != end) {
+  if cursor.at != end {
     return Err(QoiError.Trailing);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(QoiError.Cancelled);
   }
   return Ok(pixels.Image { layout: layout, data: bytes });
 }
 
 function emit(own bytes: u8[], token: u64, count: i32, limit: i32): Result[u8[], QoiError] {
-  if (bytes.len() > limit - 8 - count) {
+  if bytes.len() > limit - 8 - count {
     return Err(QoiError.Limit);
   }
   for i in 0..count {
@@ -210,7 +210,7 @@ function emit(own bytes: u8[], token: u64, count: i32, limit: i32): Result[u8[],
 }
 
 function flush(own state: Encoder, limit: i32): Result[Encoder, QoiError] {
-  if (state.run == 0) {
+  if state.run == 0 {
     return Ok(state);
   }
   return Ok(Encoder { ...state, bytes: emit(state.bytes, (192 | state.run - 1) as u64, 1, limit)?, run: 0 });
@@ -228,12 +228,12 @@ function rgb_token(own bytes: u8[], p: u32, previous: u32, limit: i32): Result[u
   let dr = delta(channel(p, 24), channel(previous, 24));
   let dg = delta(channel(p, 16), channel(previous, 16));
   let db = delta(channel(p, 8), channel(previous, 8));
-  if (in_range(dr, -2, 1) && in_range(dg, -2, 1) && in_range(db, -2, 1)) {
+  if in_range(dr, -2, 1) && in_range(dg, -2, 1) && in_range(db, -2, 1) {
     return emit(bytes, (64 | dr + 2 << 4 | dg + 2 << 2 | db + 2) as u64, 1, limit);
   }
   let rg = dr - dg;
   let bg = db - dg;
-  if (in_range(dg, -32, 31) && in_range(rg, -8, 7) && in_range(bg, -8, 7)) {
+  if in_range(dg, -32, 31) && in_range(rg, -8, 7) && in_range(bg, -8, 7) {
     let token = (128 | dg + 32) as u64 << 8 | (rg + 8 << 4 | bg + 8) as u64;
     return emit(bytes, token, 2, limit);
   }
@@ -241,24 +241,24 @@ function rgb_token(own bytes: u8[], p: u32, previous: u32, limit: i32): Result[u
 }
 
 function encode_pixel(own state: Encoder, p: u32, limit: i32): Result[Encoder, QoiError] {
-  if (p == state.previous) {
+  if p == state.previous {
     state = Encoder { ...state, run: state.run + 1 };
-    if (state.run == 62) {
+    if state.run == 62 {
       return flush(state, limit);
     }
     return Ok(state);
   }
-  if (state.run > 0) {
+  if state.run > 0 {
     state = flush(state, limit)?;
   }
   let slot = hash(p);
   let seen = state.index[slot];
   let bytes = state.bytes;
-  if (seen == p) {
+  if seen == p {
     bytes = emit(bytes, slot as u64, 1, limit)?;
     return Ok(Encoder { ...state, bytes: bytes, previous: p });
   }
-  if (channel(p, 0) != channel(state.previous, 0)) {
+  if channel(p, 0) != channel(state.previous, 0) {
     bytes = emit(bytes, 255u64 << 32 | p as u64, 5, limit)?;
   } else {
     bytes = rgb_token(bytes, p, state.previous, limit)?;
@@ -269,10 +269,10 @@ function encode_pixel(own state: Encoder, p: u32, limit: i32): Result[Encoder, Q
 function source_layout(image: pixels.Image): Result[pixels.Layout, QoiError] {
   let l = image.layout;
   let limits = pixels.default_limits();
-  let checked = match (pixels.checked_layout(l.width, l.height, l.stride, l.format, limits)) {
+  let checked = match pixels.checked_layout(l.width, l.height, l.stride, l.format, limits) {
     Ok(value) => value, Err(_) => { return Err(QoiError.Storage); },
   };
-  if (checked.bytes != l.bytes || image.data.len() != l.bytes) {
+  if checked.bytes != l.bytes || image.data.len() != l.bytes {
     return Err(QoiError.Storage);
   }
   return Ok(checked);
@@ -281,7 +281,7 @@ function source_layout(image: pixels.Image): Result[pixels.Layout, QoiError] {
 function header_bytes(layout: pixels.Layout, color_space: ColorSpace): u8[] {
   let w = layout.width as u32;
   let h = layout.height as u32;
-  let c: u8 = match (color_space) { Srgb => 0, Linear => 1 };
+  let c: u8 = match color_space { Srgb => 0, Linear => 1 };
   return [
     b'q', b'o', b'i', b'f', (w >> 24) as u8, (w >> 16) as u8, (w >> 8) as u8, w as u8,
     (h >> 24) as u8, (h >> 16) as u8, (h >> 8) as u8, h as u8, pixels.channels(layout.format) as u8, c,
@@ -289,10 +289,10 @@ function header_bytes(layout: pixels.Layout, color_space: ColorSpace): u8[] {
 }
 
 pub function encode(image: pixels.Image, color_space: ColorSpace, max_bytes: i32, cancelled: () => bool): Result[u8[], QoiError] {
-  if (cancelled()) {
+  if cancelled() {
     return Err(QoiError.Cancelled);
   }
-  if (max_bytes < 22) {
+  if max_bytes < 22 {
     return Err(QoiError.Limit);
   }
   let l = source_layout(image)?;
@@ -304,7 +304,7 @@ pub function encode(image: pixels.Image, color_space: ColorSpace, max_bytes: i32
     bytes = bytes.append(0);
   }
   bytes = bytes.append(1);
-  if (cancelled()) {
+  if cancelled() {
     return Err(QoiError.Cancelled);
   }
   return Ok(bytes);
@@ -315,11 +315,11 @@ function encode_rows(own state: Encoder, image: pixels.Image, max_bytes: i32, ca
   let n = pixels.channels(l.format);
   for y in 0..l.height {
     for x in 0..l.width {
-      if (cancelled()) {
+      if cancelled() {
         return Err(QoiError.Cancelled);
       }
       let at = y * l.stride + x * n;
-      let alpha: u8 = if (n == 4) { image.data[at + 3] } else { 255 };
+      let alpha: u8 = if n == 4 { image.data[at + 3] } else { 255 };
       let p = pack(image.data[at], image.data[at + 1], image.data[at + 2], alpha);
       state = encode_pixel(state, p, max_bytes)?;
     }

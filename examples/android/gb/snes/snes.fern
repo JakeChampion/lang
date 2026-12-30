@@ -70,12 +70,12 @@ function now(g: block.Block): i32 {
 // instruction.
 function run_two(g: block.Block, from: i32, ticks: i32): () {
   let t = second.other(g);
-  while (now(g) - from < ticks) {
+  while now(g) - from < ticks {
     cpu.step(g);
     let to = now(g);
     second.timed(t, to);
-    while (block.get(t, state.H) - to < 0) {
-      if (second.runs(t)) {
+    while block.get(t, state.H) - to < 0 {
+      if second.runs(t) {
         cpu.step(t);
       } else {
         block.set(t, state.H, to);
@@ -86,19 +86,19 @@ function run_two(g: block.Block, from: i32, ticks: i32): () {
 
 // The machine runs for `seconds` seconds, to the end of an instruction.
 pub function run(m: Machine, seconds: f64): () {
-  let clock = if (block.get(m.g, state.SLOW) != 0) { state.CLOCK_50 } else { state.CLOCK };
+  let clock = if block.get(m.g, state.SLOW) != 0 { state.CLOCK_50 } else { state.CLOCK };
   let from = now(m.g);
   let ticks = (seconds * (clock as f64)) as i32;
-  if (block.get(m.g, state.PART) == state.SECOND) {
+  if block.get(m.g, state.PART) == state.SECOND {
     run_two(m.g, from, ticks);
   }
-  if (block.get(m.g, state.PART) == state.PLOTTER) {
-    while (now(m.g) - from < ticks) {
+  if block.get(m.g, state.PART) == state.PLOTTER {
+    while now(m.g) - from < ticks {
       cpu.step(m.g);
       plotter.run(m.g, now(m.g));
     }
   }
-  while (now(m.g) - from < ticks) {
+  while now(m.g) - from < ticks {
     cpu.step(m.g);
   }
   spc.sync(m.g);
@@ -135,7 +135,7 @@ pub function saved(m: Machine): u8[] {
 // Puts the bytes of a file in the memory of the cartridge. The result is
 // false for a file that is not such a memory.
 pub function restore(m: Machine, bytes: [u8]): bool {
-  if (!m.battery || bytes.len() == 0 || bytes.len() != block.get(m.g, state.RAM_BYTES)) {
+  if !m.battery || bytes.len() == 0 || bytes.len() != block.get(m.g, state.RAM_BYTES) {
     return false;
   }
   block.put(m.g, state.SAVE, bytes);
@@ -148,7 +148,7 @@ const FORM_NOW: i32 = 0x53460001;
 pub function snapshot(m: Machine): u8[] {
   block.set(m.g, state.FORM, FORM_NOW);
   let first = block.take(m.g, 0, state.ROM);
-  if (block.get(m.g, state.PART) != state.SECOND) {
+  if block.get(m.g, state.PART) != state.SECOND {
     return first;
   }
   return first.concat(block.take(m.g, block.get(m.g, state.OTHER), second.TWIN_BYTES));
@@ -158,17 +158,17 @@ pub function snapshot(m: Machine): u8[] {
 // false for bytes that are not a state of a ROM of this size and mapping.
 pub function resume(m: Machine, bytes: [u8]): bool {
   let two = block.get(m.g, state.PART) == state.SECOND;
-  if (bytes.len() != state.ROM + (if (two) { second.TWIN_BYTES } else { 0 }) || block.word_of(bytes, state.FORM) != FORM_NOW) {
+  if bytes.len() != state.ROM + (if two { second.TWIN_BYTES } else { 0 }) || block.word_of(bytes, state.FORM) != FORM_NOW {
     return false;
   }
   for word in [state.SIZE, state.MAPPING, state.RAM_BYTES, state.PART] {
-    if (block.word_of(bytes, word) != block.get(m.g, word)) {
+    if block.word_of(bytes, word) != block.get(m.g, word) {
       return false;
     }
   }
   let rate = block.get(m.g, dsp.RATE);
   block.put(m.g, 0, bytes[0:state.ROM]);
-  if (two) {
+  if two {
     block.put(m.g, block.get(m.g, state.OTHER), bytes[state.ROM:]);
   }
   block.set(m.g, dsp.RATE, rate);

@@ -5,16 +5,16 @@ import "std/i64";
 // The reference uses truncation and an exact residual, without a rounding bias.
 function reference(x: f64): f64 {
   let t = x.trunc();
-  if ((x - t).abs() >= 0.5) {
-    return t + (if (x < 0.0) { -1.0 } else { 1.0 });
+  if (x - t).abs() >= 0.5 {
+    return t + (if x < 0.0 { -1.0 } else { 1.0 });
   }
   return t;
 }
 
 function check64_lane(x: f64, bits: i64): () {
   let actual = f64_from_bits(bits);
-  if (x.is_nan()) {
-    if (!actual.is_nan()) {
+  if x.is_nan() {
+    if !actual.is_nan() {
       eprint("SIMD round must retain NaN");
       exit(1);
     }
@@ -22,10 +22,10 @@ function check64_lane(x: f64, bits: i64): () {
   }
   let want = reference(x);
   // Zero signs and NaN payloads remain non-portable under FLOAT-SEMANTICS.md.
-  if (want == 0.0 && actual == 0.0) {
+  if want == 0.0 && actual == 0.0 {
     return;
   }
-  if (bits != f64_bits(want)) {
+  if bits != f64_bits(want) {
     eprint("SIMD f64 round differs at input bits " + f64_bits(x).to_string());
     exit(1);
   }
@@ -40,18 +40,18 @@ function check64(a: f64, b: f64): () {
 
 function check32_lane(x: f32, bits: i32): () {
   let actual = f32_from_bits(bits) as f64;
-  if ((x as f64).is_nan()) {
-    if (!actual.is_nan()) {
+  if (x as f64).is_nan() {
+    if !actual.is_nan() {
       eprint("SIMD round must retain NaN");
       exit(1);
     }
     return;
   }
   let want = reference(x as f64) as f32;
-  if (want == 0.0 as f32 && actual == 0.0) {
+  if want == 0.0 as f32 && actual == 0.0 {
     return;
   }
-  if (bits != f32_bits(want)) {
+  if bits != f32_bits(want) {
     eprint("SIMD f32 round differs at input bits " + f32_bits(x).to_string());
     exit(1);
   }

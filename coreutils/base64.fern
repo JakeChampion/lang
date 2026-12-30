@@ -44,14 +44,14 @@ pub function main(): i32 {
   let decode = false;
   let ignore = false;
   let wrap = 76 as i64;
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_decode()) {
+        if m.id == opt_decode() {
           decode = true;
-        } else if (m.id == opt_ignore()) {
+        } else if m.id == opt_ignore() {
           ignore = true;
         } else {
           wrap = base.parse_wrap(m.value);
@@ -63,11 +63,11 @@ pub function main(): i32 {
     }
   }
   let ops = g.operands();
-  if (ops.len() > 1) {
+  if ops.len() > 1 {
     gnu.die_usage("extra operand " + gnu.quote(ops[1]), 1);
   }
   let file = "";
-  if (ops.len() == 1) {
+  if ops.len() == 1 {
     file = ops[0];
   }
   base.run(base.base64(), decode, ignore, wrap, ops.len() == 1, file);

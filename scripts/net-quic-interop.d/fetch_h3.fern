@@ -18,7 +18,7 @@ import "std/option";
 import "std/result";
 
 function shown(label: string, r: Result[HttpResponse, fetch.FetchError]): string {
-  match (r) {
+  match r {
     Ok(resp) => {
       let out = f"fern fetch: {label} -> {resp.status} {utf8.from_bytes_lossy(resp.body_bytes())} |";
       for i in 0..resp.trailers.names.len() {
@@ -72,7 +72,7 @@ function main(): i32 {
   let resumed = fetch.send_on(tr, fetch.get(base + "/hello").with_timeouts(bounds), policy);
   print(shown("GET /hello resumed", resumed));
   fetch.close_idle(tr);
-  if (first.is_ok() && again.is_ok() && posted.is_ok() && resumed.is_ok()) {
+  if first.is_ok() && again.is_ok() && posted.is_ok() && resumed.is_ok() {
     return 0;
   }
   return 1;

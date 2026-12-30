@@ -21,14 +21,14 @@ function same(value: matrix_eval.LinearRGB, r: f64, g: f64, b: f64): bool {
 
 function projections(): test.TestOutcome {
   for value in [-2.0, -1.0, -0.0, 0.0, f64_from_bits(1), f64_from_bits(0x0010000000000000), 0.25, 1.0, 2.0] {
-    if (match (eval([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], xyz(value, value, value))) { Ok(out) => !same(out, value, value, value), _ => true }) {
+    if match eval([65536, 0, 0, 0, 65536, 0, 0, 0, 65536], xyz(value, value, value)) { Ok(out) => !same(out, value, value, value), _ => true } {
       return test.fail("identity preserves every input bit");
     }
   }
-  if (match (eval([0, 0, 65536, 65536, 0, 0, 0, 65536, 0], xyz(-0.0, 0.5, 1.0))) { Ok(out) => !same(out, 0.5, 1.0, -0.0), _ => true }) {
+  if match eval([0, 0, 65536, 65536, 0, 0, 0, 65536, 0], xyz(-0.0, 0.5, 1.0)) { Ok(out) => !same(out, 0.5, 1.0, -0.0), _ => true } {
     return test.fail("inverse permutation and negative zero");
   }
-  return test.assert_true(match (eval([-65536, 0, 0, 0, -65536, 0, 0, 0, -65536], xyz(-0.0, 0.5, -0.75))) { Ok(out) => same(out, 0.0, -0.5, 0.75), _ => false });
+  return test.assert_true(match eval([-65536, 0, 0, 0, -65536, 0, 0, 0, -65536], xyz(-0.0, 0.5, -0.75)) { Ok(out) => same(out, 0.0, -0.5, 0.75), _ => false });
 }
 
 function dyadic(): test.TestOutcome {
@@ -38,7 +38,7 @@ function dyadic(): test.TestOutcome {
     ([1, 1, 0, 1, 2, 0, 0, 0, 1], xyz(3.0 / 65536.0, 5.0 / 65536.0, 1.0 / 65536.0), 1.0, 2.0, 1.0),
     ([65536, 65535, 0, 65535, 65534, 0, 0, 0, 65536], xyz(0.74999237060546875, 0.749980926513671875, 0.75), 0.25, 0.5, 0.75),
   ] {
-    if (match (eval(coefficients, input)) { Ok(out) => !same(out, r, g, b), _ => true }) {
+    if match eval(coefficients, input) { Ok(out) => !same(out, r, g, b), _ => true } {
       return test.fail("exact dyadic and near-singular controls remain unclipped");
     }
   }
@@ -58,7 +58,7 @@ function admission(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return false;
     });
-    if (polls.get() != 0 || match (result) { Err(actual) => actual != error, _ => true }) {
+    if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("shape and singularity before callbacks");
     }
   }
@@ -70,7 +70,7 @@ function admission(): test.TestOutcome {
         polls.set(polls.get() + 1);
         return false;
       });
-      if (polls.get() != 0 || match (result) { Err(matrix_solve.SolveError.Unsupported) => false, _ => true }) {
+      if polls.get() != 0 || match result { Err(matrix_solve.SolveError.Unsupported) => false, _ => true } {
         return test.fail("every coefficient bound before callbacks");
       }
     }
@@ -82,8 +82,8 @@ function admission(): test.TestOutcome {
         polls.set(polls.get() + 1);
         return false;
       });
-      let expected = if (value.is_finite()) { matrix_solve.SolveError.Unsupported } else { matrix_solve.SolveError.Input };
-      if (polls.get() != 0 || match (result) { Err(actual) => actual != expected, _ => true }) {
+      let expected = if value.is_finite() { matrix_solve.SolveError.Unsupported } else { matrix_solve.SolveError.Input };
+      if polls.get() != 0 || match result { Err(actual) => actual != expected, _ => true } {
         return test.fail("every XYZ component before callbacks");
       }
     }
@@ -98,7 +98,7 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (polls.get() != stop || match (result) { Err(matrix_solve.SolveError.Cancelled) => false, _ => true }) {
+    if polls.get() != stop || match result { Err(matrix_solve.SolveError.Cancelled) => false, _ => true } {
       return test.fail("both solve cancellation polls");
     }
   }
@@ -115,10 +115,10 @@ function numerical_cancellation(): test.TestOutcome {
   let low = f64_from_bits(0x3c4f45e6375fd47c);
   let high = f64_from_bits(0x3c4f45e6375fd480);
   let ordinary = naive(input);
-  if (ordinary >= low && ordinary <= high) {
+  if ordinary >= low && ordinary <= high {
     return test.fail("ordinary inverse and dot must lose the residual");
   }
-  return test.assert_true(match (eval([28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787], input)) { Ok(out) => out.r >= low && out.r <= high, _ => false });
+  return test.assert_true(match eval([28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787], input) { Ok(out) => out.r >= low && out.r <= high, _ => false });
 }
 
 function ownership(): test.TestOutcome {
@@ -130,10 +130,10 @@ function ownership(): test.TestOutcome {
     shared.set(shared.get().with(4, -65536));
     return false;
   });
-  if (polls.get() != 2 || coefficients[4] != 65536 || shared.get()[4] != -65536 || match (result) { Ok(out) => !same(out, -0.0, 0.5, 1.0), _ => true }) {
+  if polls.get() != 2 || coefficients[4] != 65536 || shared.get()[4] != -65536 || match result { Ok(out) => !same(out, -0.0, 0.5, 1.0), _ => true } {
     return test.fail("borrowed input COW and retained output");
   }
-  return test.assert_true(match (eval(shared.get(), xyz(0.25, 0.5, 0.75))) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false });
+  return test.assert_true(match eval(shared.get(), xyz(0.25, 0.5, 0.75)) { Ok(out) => same(out, 0.25, -0.5, 0.75), _ => false });
 }
 
 pub function main(): i32 {

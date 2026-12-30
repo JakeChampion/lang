@@ -7,7 +7,7 @@ import "std/result";
 // 128 kbit/s, 44100 Hz, two channels.
 function frame(): u8[] {
   let out: u8[] = [255u8, 251u8, 144u8, 0u8];
-  while (out.len() < 417) {
+  while out.len() < 417 {
     out = out.append(0u8);
   }
   return out;
@@ -17,7 +17,7 @@ function frame(): u8[] {
 // before them tells their number.
 pub function silent_mp3(frames: i32, told: bool): u8[] {
   let out: u8[] = [];
-  if (told) {
+  if told {
     let first = frame();
     let info = [73u8, 110u8, 102u8, 111u8, 0u8, 0u8, 0u8, 1u8, (frames >> 24) as u8, (frames >> 16 & 255) as u8, (frames >> 8 & 255) as u8, (frames & 255) as u8];
     for i in 0..info.len() {
@@ -55,7 +55,7 @@ pub function id3v2(title: string, padding: i32): u8[] {
 // `size` bytes and starts as a JPEG file.
 pub function id3v2_picture(title: string, size: i32): u8[] {
   let image: u8[] = [255u8, 216u8, 255u8, 224u8];
-  while (image.len() < size) {
+  while image.len() < size {
     image = image.append(7u8);
   }
   // The encoding, "image/jpeg", the type 3 of a front cover, and no
@@ -89,7 +89,7 @@ pub function id3v1(title: string): u8[] {
   for i in 0..title.len() {
     out = out.append(title[i]);
   }
-  while (out.len() < 128) {
+  while out.len() < 128 {
     out = out.append(0u8);
   }
   return out;

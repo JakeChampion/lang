@@ -136,47 +136,47 @@ pub function checkable(): Algo[] {
 enum Ctx { CMd5(crypto.Md5), CSha1(crypto.Sha1), CSha2(crypto.Sha256), CSha5(crypto.Sha512), CB2(crypto.Blake2b), CSm3(crypto.Sm3), CSha3(crypto.Sha3) }
 
 function ctx_new(kind: i32, bits: i32): Ctx {
-  if (kind == k_md5()) {
+  if kind == k_md5() {
     return CMd5(crypto.md5_new());
   }
-  if (kind == k_sha1()) {
+  if kind == k_sha1() {
     return CSha1(crypto.sha1_new());
   }
-  if (kind == k_sha224()) {
+  if kind == k_sha224() {
     return CSha2(crypto.sha224_new());
   }
-  if (kind == k_sha256()) {
+  if kind == k_sha256() {
     return CSha2(crypto.sha256_new());
   }
-  if (kind == k_sha384()) {
+  if kind == k_sha384() {
     return CSha5(crypto.sha384_new());
   }
-  if (kind == k_sha512()) {
+  if kind == k_sha512() {
     return CSha5(crypto.sha512_new());
   }
-  if (kind == k_sm3()) {
+  if kind == k_sm3() {
     return CSm3(crypto.sm3_new());
   }
-  if (kind == k_sha2fam()) {
-    if (bits == 224) {
+  if kind == k_sha2fam() {
+    if bits == 224 {
       return CSha2(crypto.sha224_new());
     }
-    if (bits == 256) {
+    if bits == 256 {
       return CSha2(crypto.sha256_new());
     }
-    if (bits == 384) {
+    if bits == 384 {
       return CSha5(crypto.sha384_new());
     }
     return CSha5(crypto.sha512_new());
   }
-  if (kind == k_sha3()) {
-    if (bits == 224) {
+  if kind == k_sha3() {
+    if bits == 224 {
       return CSha3(crypto.sha3_224_new());
     }
-    if (bits == 256) {
+    if bits == 256 {
       return CSha3(crypto.sha3_256_new());
     }
-    if (bits == 384) {
+    if bits == 384 {
       return CSha3(crypto.sha3_384_new());
     }
     return CSha3(crypto.sha3_512_new());
@@ -251,7 +251,7 @@ function help_text(a: Algo): string {
   out += "\n";
   out += "  -b, --binary          read in binary mode\n";
   out += "  -c, --check           read checksums from the FILEs and check them\n";
-  if (a.variable) {
+  if a.variable {
     out += "  -l, --length=BITS     digest length in bits; must not exceed the max for\n";
     out += "                          the blake2 algorithm and must be a multiple of 8\n";
   }
@@ -279,7 +279,7 @@ function help_text(a: Algo): string {
 }
 
 function byte_range(data: u8[], lo: i32, hi: i32): u8[] {
-  if (lo == 0 && hi == data.len()) {
+  if lo == 0 && hi == data.len() {
     return data;
   }
   let h = buf_new(hi - lo);
@@ -290,7 +290,7 @@ function byte_range(data: u8[], lo: i32, hi: i32): u8[] {
 }
 
 function at(s: u8[], i: i32): i32 {
-  if (i < 0 || i >= s.len()) {
+  if i < 0 || i >= s.len() {
     return 0;
   }
   return s[i] as i32;
@@ -313,10 +313,10 @@ function isxdigit(b: i32): bool {
 }
 
 function hex_value(b: i32): i32 {
-  if (isdigit(b)) {
+  if isdigit(b) {
     return b - 48;
   }
-  if (b >= 97) {
+  if b >= 97 {
     return b - 87;
   }
   return b - 55;
@@ -324,9 +324,9 @@ function hex_value(b: i32): i32 {
 
 pub function needs_escape(name: string): bool {
   let i = 0;
-  while (i < name.len()) {
+  while i < name.len() {
     let b = name[i] as i32;
-    if (b == 92 || b == 10 || b == 13) {
+    if b == 92 || b == 10 || b == 13 {
       return true;
     }
     i += 1;
@@ -337,15 +337,15 @@ pub function needs_escape(name: string): bool {
 pub function escape_name(name: string): string {
   let bs: u8[] = [];
   let i = 0;
-  while (i < name.len()) {
+  while i < name.len() {
     let b = name[i] as i32;
-    if (b == 92) {
+    if b == 92 {
       bs = bs.append(92 as u8);
       bs = bs.append(92 as u8);
-    } else if (b == 10) {
+    } else if b == 10 {
       bs = bs.append(92 as u8);
       bs = bs.append(110 as u8);
-    } else if (b == 13) {
+    } else if b == 13 {
       bs = bs.append(92 as u8);
       bs = bs.append(114 as u8);
     } else {
@@ -358,19 +358,19 @@ pub function escape_name(name: string): string {
 
 function unescape(name: u8[]): (bool, u8[]) {
   let escape = __memchr_bytes(name, 92, 0);
-  if (escape < 0) {
+  if escape < 0 {
     return (true, name);
   }
   let h = buf_new(name.len());
   let start = 0;
-  while (escape >= 0) {
+  while escape >= 0 {
     buf_push_bytes_range(h, name, start, escape);
     let code = at(name, escape + 1);
-    if (code == 92) {
+    if code == 92 {
       buf_push_byte(h, 92);
-    } else if (code == 110) {
+    } else if code == 110 {
       buf_push_byte(h, 10);
-    } else if (code == 114) {
+    } else if code == 114 {
       buf_push_byte(h, 13);
     } else {
       buf_free(h);
@@ -388,7 +388,7 @@ function unescape(name: u8[]): (bool, u8[]) {
 pub struct Sum { bin: u8[], err: Option[IoError], failed: bool }
 
 function digest_reader(own r: Reader, kind: i32, bits: i32, owned: bool): Sum {
-  return match (ctx_new(kind, bits)) {
+  return match ctx_new(kind, bits) {
     CMd5(h) => digest_chunks(r, h, owned),
     CSha1(h) => digest_chunks(r, h, owned),
     CSha2(h) => digest_chunks(r, h, owned),
@@ -401,23 +401,23 @@ function digest_reader(own r: Reader, kind: i32, bits: i32, owned: bool): Sum {
 
 function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: bool): Sum {
   let c = state;
-  while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+  while true {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         c = c.update(chunk);
       },
       Err(e) => {
-        if (owned) {
+        if owned {
           r.close();
         }
         return Sum { bin: [], err: Some(e), failed: true };
       }
     }
   }
-  if (owned) {
+  if owned {
     r.close();
   }
   let bin = c.finish();
@@ -425,10 +425,10 @@ function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: bool): 
 }
 
 pub function digest_path(path: string, kind: i32, bits: i32): Sum {
-  if (path == "-") {
+  if path == "-" {
     return digest_reader(stdin(), kind, bits, false);
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       return digest_reader(r, kind, bits, true);
     },
@@ -439,7 +439,7 @@ pub function digest_path(path: string, kind: i32, bits: i32): Sum {
 }
 
 pub function sum_error_text(s: Sum): string {
-  match (s.err) {
+  match s.err {
     Some(e) => {
       return gnu.io_error_text(e);
     },
@@ -450,9 +450,9 @@ pub function sum_error_text(s: Sum): string {
 }
 
 pub function sum_is_missing(s: Sum): bool {
-  match (s.err) {
+  match s.err {
     Some(e) => {
-      match (e) {
+      match e {
         NotFound(_) => {
           return true;
         },
@@ -468,7 +468,7 @@ pub function sum_is_missing(s: Sum): bool {
 }
 
 pub function tag_prefix(a: Algo, bits: i32): string {
-  if (a.fam == fam_sha3() || a.variable && bits != a.bits) {
+  if a.fam == fam_sha3() || a.variable && bits != a.bits {
     return a.tag + "-" + bits.to_string();
   }
   return a.tag;
@@ -477,20 +477,20 @@ pub function tag_prefix(a: Algo, bits: i32): string {
 pub function sum_line(a: Algo, s: Settings, digest: string, name: string): string {
   let shown = name;
   let out = "";
-  if (!s.zero && needs_escape(name)) {
+  if !s.zero && needs_escape(name) {
     shown = escape_name(name);
     out = "\\";
   }
-  if (s.tag) {
+  if s.tag {
     out = out + tag_prefix(a, s.bits) + " (" + shown + ") = " + digest;
   } else {
     let mark = " ";
-    if (s.binary == 1) {
+    if s.binary == 1 {
       mark = "*";
     }
     out = out + digest + " " + mark + shown;
   }
-  if (s.zero) {
+  if s.zero {
     return out + "\x00";
   }
   return out + "\n";
@@ -513,24 +513,24 @@ function isubase64(b: i32): bool {
 }
 
 function read_digest(s: Settings, bytes: u8[], n: i32): Option[RecordedDigest] {
-  if (s.cksum && bytes.len() == base64_len(n)) {
+  if s.cksum && bytes.len() == base64_len(n) {
     let digits = (n * 8 + 5) / 6;
     let i = 0;
-    while (i < digits && isubase64(bytes[i] as i32)) {
+    while i < digits && isubase64(bytes[i] as i32) {
       i += 1;
     }
-    if (i != digits) {
+    if i != digits {
       return None;
     }
-    while (i < bytes.len() && bytes[i] == 61 as u8) {
+    while i < bytes.len() && bytes[i] == 61 as u8 {
       i += 1;
     }
-    if (i != bytes.len()) {
+    if i != bytes.len() {
       return None;
     }
     return Some(Base64Text(unsafe { string_from_bytes_unchecked(bytes) }));
   }
-  if (bytes.len() != n * 2) {
+  if bytes.len() != n * 2 {
     return None;
   }
   let Ok(field) = utf8.from_bytes(bytes) else {
@@ -544,60 +544,60 @@ function read_digest(s: Settings, bytes: u8[], n: i32): Option[RecordedDigest] {
 
 function strtou_base0(s: u8[], i: i32): (i32, i32) {
   let p = i;
-  while (isspace(at(s, p))) {
+  while isspace(at(s, p)) {
     p += 1;
   }
-  if (at(s, p) == 43) {
+  if at(s, p) == 43 {
     p += 1;
   }
   let pick: (i32, i32) = base_of(s, p);
   let base = pick.0;
   p = pick.1;
-  if (base == 0) {
+  if base == 0 {
     return (0, p);
   }
   let v = 0;
   let digits = 0;
-  while (in_base(at(s, p), base)) {
+  while in_base(at(s, p), base) {
     v = v * base + hex_value(at(s, p));
-    if (v > 1000000) {
+    if v > 1000000 {
       v = 1000000;
     }
     digits += 1;
     p += 1;
   }
-  if (digits > 0) {
+  if digits > 0 {
     return (v, p);
   }
-  if (base == 8) {
+  if base == 8 {
     return (0, p);
   }
   return (0, i);
 }
 
 function base_of(s: u8[], p: i32): (i32, i32) {
-  if (at(s, p) != 48) {
+  if at(s, p) != 48 {
     return (10, p);
   }
   let n = at(s, p + 1);
   // Darwin strtoumax with base zero does not recognize a binary prefix.
-  if ((n == 98 || n == 66) && target_os() != "darwin") {
+  if (n == 98 || n == 66) && target_os() != "darwin" {
     return (2, p + 2);
   }
-  if (n != 120 && n != 88) {
+  if n != 120 && n != 88 {
     return (8, p + 1);
   }
-  if (isxdigit(at(s, p + 2))) {
+  if isxdigit(at(s, p + 2)) {
     return (16, p + 2);
   }
   return (0, p + 1);
 }
 
 function in_base(b: i32, base: i32): bool {
-  if (base == 16) {
+  if base == 16 {
     return isxdigit(b);
   }
-  if (base < 10) {
+  if base < 10 {
     return b >= 48 && b < 48 + base;
   }
   return isdigit(b);
@@ -605,30 +605,30 @@ function in_base(b: i32, base: i32): bool {
 
 function tag_open(a: Algo, s: Settings, cs: u8[], i: i32): (i32, i32) {
   let bits = a.bits;
-  if (!tag_name_at(a, cs, i)) {
+  if !tag_name_at(a, cs, i) {
     return (-1, bits);
   }
   let j = i + a.tag.len();
-  if (a.variable || s.cksum) {
-    if (at(cs, j) == 45) {
-      if (!isdigit(at(cs, j + 1))) {
+  if a.variable || s.cksum {
+    if at(cs, j) == 45 {
+      if !isdigit(at(cs, j + 1)) {
         return (-1, bits);
       }
       let n: (i32, i32) = strtou_base0(cs, j + 1);
-      if (n.1 == j + 1) {
+      if n.1 == j + 1 {
         return (-1, bits);
       }
       bits = n.0;
       j = n.1;
-      if (a.fam != fam_none() && !sha2_size(bits)) {
+      if a.fam != fam_none() && !sha2_size(bits) {
         return (-1, bits);
       }
     }
   }
-  if (at(cs, j) == 32) {
+  if at(cs, j) == 32 {
     j += 1;
   }
-  if (at(cs, j) != 40) {
+  if at(cs, j) != 40 {
     return (-1, bits);
   }
   return (j + 1, bits);
@@ -636,8 +636,8 @@ function tag_open(a: Algo, s: Settings, cs: u8[], i: i32): (i32, i32) {
 
 function tag_name_at(a: Algo, cs: u8[], i: i32): bool {
   let k = 0;
-  while (k < a.tag.len()) {
-    if (at(cs, i + k) != a.tag[k] as i32) {
+  while k < a.tag.len() {
+    if at(cs, i + k) != a.tag[k] as i32 {
       return false;
     }
     k += 1;
@@ -647,29 +647,29 @@ function tag_name_at(a: Algo, cs: u8[], i: i32): bool {
 }
 
 function bsd_split(a: Algo, s: Settings, cs: u8[], start: i32, bits: i32, full_len: i32, escaped: bool): Line {
-  if (cs.len() != full_len) {
+  if cs.len() != full_len {
     return bad_line(a);
   }
-  if (bits == 0 || bits % 8 != 0 || bits > a.bits) {
+  if bits == 0 || bits % 8 != 0 || bits > a.bits {
     return bad_line(a);
   }
   let i = cs.len() - 1;
-  while (i > start && at(cs, i) != 41) {
+  while i > start && at(cs, i) != 41 {
     i -= 1;
   }
-  if (i < start || at(cs, i) != 41) {
+  if i < start || at(cs, i) != 41 {
     return bad_line(a);
   }
   let name = byte_range(cs, start, i);
   i += 1;
-  while (iswhite(at(cs, i))) {
+  while iswhite(at(cs, i)) {
     i += 1;
   }
-  if (at(cs, i) != 61) {
+  if at(cs, i) != 61 {
     return bad_line(a);
   }
   i += 1;
-  while (iswhite(at(cs, i))) {
+  while iswhite(at(cs, i)) {
     i += 1;
   }
   let Some(d) = read_digest(s, byte_range(cs, i, cs.len()), bits / 8) else {
@@ -681,62 +681,62 @@ function bsd_split(a: Algo, s: Settings, cs: u8[], start: i32, bits: i32, full_l
 function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escaped: bool, legacy: Cell[Option[bool]]): Line {
   let n = 0;
   let bits = a.bits;
-  if (a.variable) {
+  if a.variable {
     let hexn = 0;
-    while (isxdigit(at(cs, i + hexn))) {
+    while isxdigit(at(cs, i + hexn)) {
       hexn += 1;
     }
     let b64n = hexn;
-    while (isubase64(at(cs, i + b64n))) {
+    while isubase64(at(cs, i + b64n)) {
       b64n += 1;
     }
     let eqs = 0;
-    while (at(cs, i + b64n + eqs) == 61) {
+    while at(cs, i + b64n + eqs) == 61 {
       eqs += 1;
     }
     n = hexn;
-    if (a.fam != fam_none()) {
-      if (!sha2_size(n * 4)) {
+    if a.fam != fam_none() {
+      if !sha2_size(n * 4) {
         n = 0;
         let ms = sha2_members();
         let mi = 0;
-        while (mi < ms.len()) {
-          if (base64_len(ms[mi].bits / 8) == b64n + eqs) {
+        while mi < ms.len() {
+          if base64_len(ms[mi].bits / 8) == b64n + eqs {
             n = ms[mi].bits / 4;
           }
           mi += 1;
         }
-        if (n == 0) {
+        if n == 0 {
           return bad_line(a);
         }
       }
-    } else if (hexn < b64n) {
+    } else if hexn < b64n {
       let j = 8;
-      while (j <= a.bits) {
-        if (base64_len(j / 8) == b64n + eqs && j % 3 == eqs) {
+      while j <= a.bits {
+        if base64_len(j / 8) == b64n + eqs && j % 3 == eqs {
           n = j / 4;
           j = a.bits;
         }
         j += 8;
       }
     }
-    if (n < 2 || n > a.bits / 4 || n % 2 != 0) {
+    if n < 2 || n > a.bits / 4 || n % 2 != 0 {
       return bad_line(a);
     }
     bits = n * 4;
     n = 0;
-    while (i + n < cs.len() && !iswhite(at(cs, i + n))) {
+    while i + n < cs.len() && !iswhite(at(cs, i + n)) {
       n += 1;
     }
   } else {
-    while (i + n < cs.len() && !iswhite(at(cs, i + n))) {
+    while i + n < cs.len() && !iswhite(at(cs, i + n)) {
       n += 1;
     }
-    if (!s.cksum && full_len - i < a.bits / 4 + 2) {
+    if !s.cksum && full_len - i < a.bits / 4 + 2 {
       return bad_line(a);
     }
   }
-  if (!iswhite(at(cs, i + n))) {
+  if !iswhite(at(cs, i + n)) {
     return bad_line(a);
   }
   let Some(d) = read_digest(s, byte_range(cs, i, i + n), bits / 8) else {
@@ -747,20 +747,20 @@ function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escape
   let marked = p + 1 < full_len && (c == 32 || c == 42);
   let previous = legacy.get();
   let use_legacy = previous.unwrap_or(!marked);
-  if (previous.is_none()) {
+  if previous.is_none() {
     legacy.set(Some(use_legacy));
   }
-  if (!use_legacy) {
-    if (!marked) {
+  if !use_legacy {
+    if !marked {
       return bad_line(a);
     }
     p += 1;
   }
-  if (escaped && cs.len() != full_len) {
+  if escaped && cs.len() != full_len {
     return bad_line(a);
   }
   let name: u8[] = [];
-  if (p < cs.len()) {
+  if p < cs.len() {
     name = byte_range(cs, p, cs.len());
   }
   return finish_line(a, d, bits, name, escaped);
@@ -768,9 +768,9 @@ function raw_split(a: Algo, s: Settings, cs: u8[], i: i32, full_len: i32, escape
 
 function finish_line(a: Algo, d: RecordedDigest, bits: i32, raw_name: u8[], escaped: bool): Line {
   let name = raw_name;
-  if (escaped) {
+  if escaped {
     let u: (bool, u8[]) = unescape(raw_name);
-    if (!u.0) {
+    if !u.0 {
       return bad_line(a);
     }
     name = u.1;
@@ -781,33 +781,33 @@ function finish_line(a: Algo, d: RecordedDigest, bits: i32, raw_name: u8[], esca
 
 function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: Algo[], legacy: Cell[Option[bool]]): Line {
   let i = 0;
-  while (iswhite(at(cs, i))) {
+  while iswhite(at(cs, i)) {
     i += 1;
   }
   let escaped = false;
-  if (at(cs, i) == 92) {
+  if at(cs, i) == 92 {
     i += 1;
     escaped = true;
   }
-  if (s.detect || a.fam == fam_sha2()) {
+  if s.detect || a.fam == fam_sha2() {
     let k = 0;
-    while (k < candidates.len()) {
+    while k < candidates.len() {
       let candidate = candidates[k];
-      if (tag_name_at(candidate, cs, i)) {
+      if tag_name_at(candidate, cs, i) {
         let d: (i32, i32) = tag_open(candidate, s, cs, i);
-        if (d.0 < 0) {
+        if d.0 < 0 {
           return bad_line(candidate);
         }
         return bsd_split(candidate, s, cs, d.0, d.1, full_len, escaped);
       }
       k += 1;
     }
-    if (s.detect) {
+    if s.detect {
       return bad_line(a);
     }
   }
   let t: (i32, i32) = tag_open(a, s, cs, i);
-  if (t.0 >= 0) {
+  if t.0 >= 0 {
     return bsd_split(a, s, cs, t.0, t.1, full_len, escaped);
   }
   return raw_split(a, s, cs, i, full_len, escaped, legacy);
@@ -816,7 +816,7 @@ function parse_line(a: Algo, s: Settings, cs: u8[], full_len: i32, candidates: A
 struct Check { properly: i64, improper: i64, openfail: i64, mismatch: i64, matched: bool, out: io_buffered.BufWriter }
 
 function plural(n: i64, one: string, many: string): string {
-  if (n == 1 as i64) {
+  if n == 1 as i64 {
     return one;
   }
   return many;
@@ -826,30 +826,30 @@ function check_one(s: Settings, ln: Line, c: Check): Check {
   let st = c;
   let sum = digest_path(ln.name, ln.algo.kind, ln.bits);
   let shown = gnu.quotef(ln.name);
-  if (sum.failed) {
-    if (s.ignore_missing && sum_is_missing(sum)) {
+  if sum.failed {
+    if s.ignore_missing && sum_is_missing(sum) {
       return st;
     }
     let w = gnu.error_out(st.out, gnu.quotef(ln.name) + ": " + sum_error_text(sum));
     st = Check { ...st, out: w, openfail: st.openfail + 1 as i64 };
-    if (!s.status) {
+    if !s.status {
       st = Check { ...st, out: gnu.put(st.out, shown + ": FAILED open or read\n") };
     }
     return st;
   }
-  let matches = match (ln.digest) {
+  let matches = match ln.digest {
     HexBytes(bytes) => sum.bin.len() >= bytes.len() && __mismatch_bytes(sum.bin, 0, bytes, 0, bytes.len()) == bytes.len(),
     Base64Text(text) => base64.encode(sum.bin.truncate(ln.bits / 8)) == text,
   };
-  if (matches) {
+  if matches {
     st = Check { ...st, matched: true };
-    if (!s.status && !s.quiet) {
+    if !s.status && !s.quiet {
       st = Check { ...st, out: gnu.put(st.out, shown + ": OK\n") };
     }
     return st;
   }
   st = Check { ...st, mismatch: st.mismatch + 1 as i64 };
-  if (!s.status) {
+  if !s.status {
     st = Check { ...st, out: gnu.put(st.out, shown + ": FAILED\n") };
   }
   return st;
@@ -857,10 +857,10 @@ function check_one(s: Settings, ln: Line, c: Check): Check {
 
 function line_length(line: u8[]): i32 {
   let end = line.len();
-  if (end > 0 && line[end - 1] as i32 == 10) {
+  if end > 0 && line[end - 1] as i32 == 10 {
     end -= 1;
   }
-  if (end > 0 && line[end - 1] as i32 == 13) {
+  if end > 0 && line[end - 1] as i32 == 13 {
     end -= 1;
   }
   return end;
@@ -871,10 +871,10 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
   let lr = io_buffered.byte_line_reader_new(r, 10, read_size());
   let no = 0 as i64;
   let cur = a;
-  let candidates: Algo[] = if (s.detect) { checkable() } else if (a.fam == fam_sha2()) { sha2_members() } else { [] };
-  while (true) {
+  let candidates: Algo[] = if s.detect { checkable() } else if a.fam == fam_sha2() { sha2_members() } else { [] };
+  while true {
     let nx: (Option[u8[]], io_buffered.ByteLineReader) = (None, lr);
-    match (lr.next_line_bytes()) {
+    match lr.next_line_bytes() {
       Ok(read) => {
         nx = read;
       },
@@ -883,26 +883,26 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
       }
     }
     lr = nx.1;
-    match (nx.0) {
+    match nx.0 {
       Some(raw) => {
         no = no + 1 as i64;
         let length = line_length(raw);
-        if (length == 0 || raw[0] as i32 == 35) {
+        if length == 0 || raw[0] as i32 == 35 {
           continue;
         }
         let nul = __memchr_bytes(raw, 0, 0);
-        let end = if (nul < 0) { length } else { nul };
+        let end = if nul < 0 { length } else { nul };
         let ln = parse_line(cur, s, raw.truncate(end), length, candidates, legacy);
         cur = ln.algo;
-        if (!ln.ok) {
+        if !ln.ok {
           st = Check { ...st, improper: st.improper + 1 as i64 };
-          if (s.warn) {
+          if s.warn {
             st = Check { ...st, out: gnu.error_out(st.out, gnu.quotef(file) + ": " + no.to_string() + ": improperly formatted " + cur.tag + " checksum line") };
           }
           continue;
         }
         st = Check { ...st, properly: st.properly + 1 as i64 };
-        if (gnu.unsupported_path_bytes(ln.name)) {
+        if gnu.unsupported_path_bytes(ln.name) {
           st = Check { ...st, openfail: st.openfail + 1i64, out: gnu.error_out(st.out, gnu.quotef(file) + ": " + no.to_string() + ": invalid UTF-8 file name") };
           continue;
         }
@@ -919,44 +919,44 @@ function check_lines(a: Algo, s: Settings, r: Reader, file: string, o: io_buffer
 
 function report(s: Settings, st: Check, file: string): (bool, io_buffered.BufWriter) {
   let w = st.out;
-  if (st.properly < 0 as i64) {
+  if st.properly < 0 as i64 {
     w = gnu.error_out(w, gnu.quotef(file) + ": read error");
     return (false, w);
   }
-  if (st.properly == 0 as i64) {
+  if st.properly == 0 as i64 {
     w = gnu.error_out(w, gnu.quotef(file) + ": no properly formatted checksum lines found");
     return (false, w);
   }
-  if (!s.status) {
-    if (st.improper > 0 as i64) {
+  if !s.status {
+    if st.improper > 0 as i64 {
       w = gnu.error_out(w, "WARNING: " + st.improper.to_string() + plural(st.improper, " line is", " lines are") + " improperly formatted");
     }
-    if (st.openfail > 0 as i64) {
+    if st.openfail > 0 as i64 {
       w = gnu.error_out(w, "WARNING: " + st.openfail.to_string() + plural(st.openfail, " listed file could not be read", " listed files could not be read"));
     }
-    if (st.mismatch > 0 as i64) {
+    if st.mismatch > 0 as i64 {
       w = gnu.error_out(w, "WARNING: " + st.mismatch.to_string() + plural(st.mismatch, " computed checksum did NOT match", " computed checksums did NOT match"));
     }
-    if (s.ignore_missing && !st.matched) {
+    if s.ignore_missing && !st.matched {
       w = gnu.error_out(w, gnu.quotef(file) + ": no file was verified");
     }
   }
   let ok = st.mismatch == 0 as i64 && st.openfail == 0 as i64;
-  if (s.strict && st.improper > 0 as i64) {
+  if s.strict && st.improper > 0 as i64 {
     ok = false;
   }
-  if (s.ignore_missing && !st.matched) {
+  if s.ignore_missing && !st.matched {
     ok = false;
   }
   return (ok, w);
 }
 
 function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter, legacy: Cell[Option[bool]]): (bool, io_buffered.BufWriter) {
-  if (file == "-") {
+  if file == "-" {
     let st = check_lines(a, s, stdin(), "standard input", o, legacy);
     return report(s, st, "standard input");
   }
-  match (open_reader(file)) {
+  match open_reader(file) {
     Ok(r) => {
       let st = check_lines(a, s, r, file, o, legacy);
       r.close();
@@ -971,7 +971,7 @@ function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter
 pub function parse_bits(a: Algo, v: string): i32 {
   let bits = parse_bits_value(v);
   check_bits_max(a, bits, v);
-  if (bits == 0) {
+  if bits == 0 {
     return a.bits;
   }
   return bits;
@@ -979,19 +979,19 @@ pub function parse_bits(a: Algo, v: string): i32 {
 
 pub function parse_bits_value(v: string): i32 {
   let i = 0;
-  while (i < v.len() && isspace(v[i] as i32)) {
+  while i < v.len() && isspace(v[i] as i32) {
     i += 1;
   }
   let negative = i < v.len() && v[i] as i32 == 45;
-  if (negative || i < v.len() && v[i] as i32 == 43) {
+  if negative || i < v.len() && v[i] as i32 == 43 {
     i += 1;
   }
   let digits = 0;
   let over = false;
   let acc = 0 as u64;
-  while (i < v.len() && isdigit(v[i] as i32)) {
+  while i < v.len() && isdigit(v[i] as i32) {
     let d = (v[i] as i32 - 48) as u64;
-    if (over || acc > 1844674407370955161 as u64 || acc == 1844674407370955161 as u64 && d > 5 as u64) {
+    if over || acc > 1844674407370955161 as u64 || acc == 1844674407370955161 as u64 && d > 5 as u64 {
       over = true;
     } else {
       acc = acc * (10 as u64) + d;
@@ -999,27 +999,27 @@ pub function parse_bits_value(v: string): i32 {
     digits += 1;
     i += 1;
   }
-  if (digits == 0 || i != v.len()) {
+  if digits == 0 || i != v.len() {
     gnu.error("invalid length: " + gnu.quote(v));
     exit(1);
   }
-  if (negative && (over || acc != 0 as u64)) {
+  if negative && (over || acc != 0 as u64) {
     gnu.error("invalid length: " + gnu.quote(v) + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  if (over || acc > 100000 as u64) {
+  if over || acc > 100000 as u64 {
     return 100000;
   }
   return acc as i32;
 }
 
 pub function check_bits_max(a: Algo, bits: i32, v: string): () {
-  if (bits > a.bits) {
+  if bits > a.bits {
     gnu.error("invalid length: " + gnu.quote(v));
     gnu.error("maximum digest length for " + gnu.quote(a.tag) + " is " + a.bits.to_string() + " bits");
     exit(1);
   }
-  if (bits % 8 != 0) {
+  if bits % 8 != 0 {
     gnu.error("invalid length: " + gnu.quote(v));
     gnu.error("length is not a multiple of 8");
     exit(1);
@@ -1028,7 +1028,7 @@ pub function check_bits_max(a: Algo, bits: i32, v: string): () {
 
 function options(a: Algo): gnu.Opt[] {
   let opts: gnu.Opt[] = [];
-  if (a.variable) {
+  if a.variable {
     opts = opts.append(gnu.valued("l", "length", opt_length()));
   }
   opts = opts.append(gnu.flag("c", "check", opt_check()));
@@ -1045,68 +1045,68 @@ function options(a: Algo): gnu.Opt[] {
 }
 
 function apply(a: Algo, s: Settings, m: gnu.OptMatch): Settings {
-  if (m.id == opt_binary()) {
+  if m.id == opt_binary() {
     return Settings { ...s, binary: 1 };
   }
-  if (m.id == opt_text()) {
+  if m.id == opt_text() {
     return Settings { ...s, binary: 0 };
   }
-  if (m.id == opt_tag()) {
+  if m.id == opt_tag() {
     return Settings { ...s, tag: true };
   }
-  if (m.id == opt_check()) {
+  if m.id == opt_check() {
     return Settings { ...s, check: true };
   }
-  if (m.id == opt_zero()) {
+  if m.id == opt_zero() {
     return Settings { ...s, zero: true };
   }
-  if (m.id == opt_length()) {
+  if m.id == opt_length() {
     return Settings { ...s, bits_text: m.value, has_bits: true };
   }
-  if (m.id == opt_ignore_missing()) {
+  if m.id == opt_ignore_missing() {
     return Settings { ...s, ignore_missing: true };
   }
-  if (m.id == opt_status()) {
+  if m.id == opt_status() {
     return Settings { ...s, status: true, warn: false, quiet: false };
   }
-  if (m.id == opt_warn()) {
+  if m.id == opt_warn() {
     return Settings { ...s, status: false, warn: true, quiet: false };
   }
-  if (m.id == opt_quiet()) {
+  if m.id == opt_quiet() {
     return Settings { ...s, status: false, warn: false, quiet: true };
   }
   return Settings { ...s, strict: true };
 }
 
 function validate(s: Settings): () {
-  if (s.zero && s.check) {
+  if s.zero && s.check {
     gnu.die_usage("the --zero option is not supported when verifying checksums", 1);
   }
-  if (s.tag && s.check) {
+  if s.tag && s.check {
     gnu.die_usage("the --tag option is meaningless when verifying checksums", 1);
   }
-  if (s.tag && s.binary == 0) {
+  if s.tag && s.binary == 0 {
     gnu.die_usage("--tag does not support --text mode", 1);
   }
-  if (s.binary >= 0 && s.check) {
+  if s.binary >= 0 && s.check {
     gnu.die_usage("the --binary and --text options are meaningless when verifying checksums", 1);
   }
-  if (s.check) {
+  if s.check {
     return;
   }
-  if (s.ignore_missing) {
+  if s.ignore_missing {
     gnu.die_usage("the --ignore-missing option is meaningful only when verifying checksums", 1);
   }
-  if (s.status) {
+  if s.status {
     gnu.die_usage("the --status option is meaningful only when verifying checksums", 1);
   }
-  if (s.warn) {
+  if s.warn {
     gnu.die_usage("the --warn option is meaningful only when verifying checksums", 1);
   }
-  if (s.quiet) {
+  if s.quiet {
     gnu.die_usage("the --quiet option is meaningful only when verifying checksums", 1);
   }
-  if (s.strict) {
+  if s.strict {
     gnu.die_usage("the --strict option is meaningful only when verifying checksums", 1);
   }
 }
@@ -1115,10 +1115,10 @@ function compute(a: Algo, s: Settings, names: string[], o: io_buffered.BufWriter
   let out = o;
   let ok = true;
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     let name = names[i];
     let sum = digest_path(name, a.kind, s.bits);
-    if (sum.failed) {
+    if sum.failed {
       out = gnu.error_out(out, gnu.quotef(name) + ": " + sum_error_text(sum));
       ok = false;
     } else {
@@ -1135,10 +1135,10 @@ pub function verify(a: Algo, s: Settings, names: string[], o: io_buffered.BufWri
   let unknown: Option[bool] = None;
   let legacy = cell_new(unknown);
   let i = 0;
-  while (i < names.len()) {
+  while i < names.len() {
     let r: (bool, io_buffered.BufWriter) = check_file(a, s, names[i], out, legacy);
     out = r.1;
-    if (!r.0) {
+    if !r.0 {
       ok = false;
     }
     i += 1;
@@ -1150,10 +1150,10 @@ pub function run(a: Algo): i32 {
   let argv = args();
   let s = settings_new(a.bits);
   let g = gnu.getopt_new(argv, options(a), a.name, help_text(a), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
         s = apply(a, s, m);
       },
@@ -1162,18 +1162,18 @@ pub function run(a: Algo): i32 {
       }
     }
   }
-  if (s.has_bits) {
+  if s.has_bits {
     s = Settings { ...s, bits: parse_bits(a, s.bits_text) };
   }
   validate(s);
 
   let names = g.operands();
-  if (names.len() == 0) {
+  if names.len() == 0 {
     names = ["-"];
   }
   let out = gnu.out_new();
   let ok = true;
-  if (s.check) {
+  if s.check {
     let rv: (bool, io_buffered.BufWriter) = verify(a, s, names, out);
     ok = rv.0;
     out = rv.1;
@@ -1183,7 +1183,7 @@ pub function run(a: Algo): i32 {
     out = rc.1;
   }
   gnu.close_stdout(out, false);
-  if (!ok) {
+  if !ok {
     return 1;
   }
   return 0;

@@ -10,7 +10,7 @@ function seal(seed: u8[]): Result[u8[], string] {
 }
 
 function open(bytes: u8[]): Result[u8[], string] {
-  if (bytes.len() != 33 || bytes[0] != 1u8) {
+  if bytes.len() != 33 || bytes[0] != 1u8 {
     return Err("invalid test envelope");
   }
   return Ok(bytes.drop(1));
@@ -46,7 +46,7 @@ function main(): i32 {
   let r = test.new("walkie key files");
   let (old, r1) = test.must_temp_dir(r, "walkie-old");
   let (keys, r2) = test.must_temp_dir(r1, "walkie-keys");
-  if (old == "" || keys == "") {
+  if old == "" || keys == "" {
     return r2.finish();
   }
   let identity = write_file(old + "/identity", SEED);

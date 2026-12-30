@@ -12,11 +12,11 @@ function __fern_watch_parent(parent: i32, worker: i32): () {
   // PROC_PIDLISTFDS returns eight-byte proc_fdinfo entries, fd first.
   let me = __syscall3(20, 0, 0, 0);
   let size = __syscall6(336, 2, me, 1, 0, 0, 0) as i32;
-  if (size > 0) {
+  if size > 0 {
     let fds = __raw_alloc(size);
     let bytes = __syscall6(336, 2, me, 1, 0, fds as i64, size as i64) as i32;
     let index = 0;
-    while (index < bytes / 8) {
+    while index < bytes / 8 {
       let fd = __raw_load_ptr(fds, index) as i32;
       __syscall3(6, fd as i64, 0, 0);
       index += 1;
@@ -24,7 +24,7 @@ function __fern_watch_parent(parent: i32, worker: i32): () {
     let owned = __raw_string(fds, size);
   }
   let kq = __syscall3(362, 0, 0, 0) as i32;
-  if (kq >= 0) {
+  if kq >= 0 {
     let ev = __raw_alloc(208);
     let out = ev + 64 as usize;
     let zero = ev + 128 as usize;
@@ -34,18 +34,18 @@ function __fern_watch_parent(parent: i32, worker: i32): () {
     __raw_store_ptr(zero, 0, 0 as usize);
     __raw_store_ptr(zero, 1, 0 as usize);
     let n = __syscall6(363, kq as i64, ev as i64, 2, out as i64, 2, zero as i64) as i32;
-    if (n == 0) {
+    if n == 0 {
       // proc_info PROC_PIDT_SHORTBSDINFO: pbsi_ppid is the second u32.
       let got = __syscall6(336, 2, worker as i64, 13, 0, info as i64, 64) as i32;
-      if (got == 64 && (__raw_load_ptr(info, 0) >> 32) as i32 != parent) {
+      if got == 64 && (__raw_load_ptr(info, 0) >> 32) as i32 != parent {
         __syscall3(37, worker as i64, 15, 0);
         __syscall3(1, 0, 0, 0);
       }
       n = __syscall6(363, kq as i64, 0, 0, out as i64, 1, 0) as i32;
     }
     let i = 0;
-    while (i < n) {
-      if (__raw_load_ptr(out, i * 4) as i32 == parent) {
+    while i < n {
+      if __raw_load_ptr(out, i * 4) as i32 == parent {
         __syscall3(37, worker as i64, 15, 0);
       }
       i += 1;

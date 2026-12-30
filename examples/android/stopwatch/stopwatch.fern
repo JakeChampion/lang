@@ -7,7 +7,7 @@ import "../look";
 // A stopwatch is two numbers. `started_at` is the wall-clock time of the
 // current run, or 0 when paused. `anteriority` is the sum of all earlier runs.
 pub function elapsed_ms(started_at: i64, anteriority: i64, now: i64): i64 {
-  if (started_at == 0) {
+  if started_at == 0 {
     return anteriority;
   }
   return anteriority + nonneg(now - started_at);
@@ -19,7 +19,7 @@ pub function is_running(started_at: i64): bool {
 
 // The new `started_at` after a start. Starting a running stopwatch keeps it.
 pub function start(started_at: i64, now: i64): i64 {
-  if (started_at != 0) {
+  if started_at != 0 {
     return started_at;
   }
   return now;
@@ -36,7 +36,7 @@ pub function stopwatch_text(elapsed: i64, show_seconds: bool): string {
   let h = total_s / 3600;
   let m = total_s / 60 % 60;
   let text = h.to_string() + ":" + two_digits(m);
-  if (show_seconds) {
+  if show_seconds {
     return text + ":" + two_digits(total_s % 60);
   }
   return text;
@@ -52,7 +52,7 @@ pub function clock_text(local_ms: i64): string {
 // once per second, or once per minute when the seconds are hidden. The extra
 // 10 ms makes sure that the tick lands after the boundary, not before it.
 pub function stopwatch_tick_in(elapsed: i64, show_seconds: bool): i64 {
-  if (show_seconds) {
+  if show_seconds {
     return 1010 - floor_mod(elapsed, 1000);
   }
   return 60010 - floor_mod(elapsed, 60000);
@@ -66,7 +66,7 @@ pub function clock_tick_in(local_ms: i64): i64 {
 // The colour of the digits. They are red while the stopwatch is paused with
 // time on it, and white otherwise.
 pub function stopwatch_color(running: bool, elapsed: i64): i32 {
-  if (!running && elapsed > 0) {
+  if !running && elapsed > 0 {
     return look.red();
   }
   return look.ink();
@@ -74,10 +74,10 @@ pub function stopwatch_color(running: bool, elapsed: i64): i32 {
 
 // The words under the digits.
 pub function status_text(running: bool, elapsed: i64): string {
-  if (running) {
+  if running {
     return "RUNNING";
   }
-  if (elapsed > 0) {
+  if elapsed > 0 {
     return "HOLD TO RESET";
   }
   return "TAP TO START";
@@ -90,7 +90,7 @@ pub const RING_DOTS: i32 = 60;
 // The dot of the ring that the stopwatch is on.
 pub function ring_position(elapsed: i64, show_seconds: bool): i32 {
   let unit: i64 = 1000;
-  if (!show_seconds) {
+  if !show_seconds {
     unit = 60000;
   }
   return (nonneg(elapsed) / unit % (RING_DOTS as i64)) as i32;
@@ -101,13 +101,13 @@ pub function ring_position(elapsed: i64, show_seconds: bool): i32 {
 // runs. The other dots are dim.
 pub function ring_color(k: i32, elapsed: i64, show_seconds: bool, running: bool): i32 {
   let at = ring_position(elapsed, show_seconds);
-  if (running && k == at) {
+  if running && k == at {
     return look.red();
   }
-  if (k < at && running) {
+  if k < at && running {
     return look.ink();
   }
-  if (k < at) {
+  if k < at {
     return look.muted();
   }
   return look.outline();
@@ -130,9 +130,9 @@ pub function beep_samples(rate: i32): i32[] {
   let out: i32[] = [];
   for k in 0..n {
     let gain: f64 = 1.0;
-    if (k < edge) {
+    if k < edge {
       gain = k as f64 / (edge as f64);
-    } else if (n - k < edge) {
+    } else if n - k < edge {
       gain = (n - k) as f64 / (edge as f64);
     }
     let a: f64 = 6.283185307179586 * (BEEP_HZ as f64) * (k as f64) / (rate as f64);
@@ -160,11 +160,11 @@ pub const BURN_IN_MAX: i32 = 10;
 // non-negative number.
 pub function burn_in_offset(panel: i32, content: i32, reserved: i32, displacement: i32, random: i32): i32 {
   let space = panel - content - 2 * reserved;
-  if (content <= 0 || space <= 0) {
+  if content <= 0 || space <= 0 {
     return 0;
   }
   let reach = clamp(displacement, 0, BURN_IN_MAX) * space / (2 * BURN_IN_MAX);
-  if (reach == 0) {
+  if reach == 0 {
     return 0;
   }
   return (nonneg(random as i64) % ((2 * reach + 1) as i64)) as i32 - reach;
@@ -173,7 +173,7 @@ pub function burn_in_offset(panel: i32, content: i32, reserved: i32, displacemen
 // Milliseconds until the next beep, or -1 when the beeper is off. The beeper
 // sounds at each whole multiple of the interval on the stopwatch.
 pub function next_beep_in(elapsed: i64, interval_minutes: i32): i64 {
-  if (interval_minutes <= 0) {
+  if interval_minutes <= 0 {
     return -1;
   }
   let period = interval_minutes as i64 * 60000;
@@ -184,7 +184,7 @@ pub function next_beep_in(elapsed: i64, interval_minutes: i32): i64 {
 // value. The value of `key` in `text`, or `fallback` when no line has it.
 pub function stored(text: string, key: string, fallback: i64): i64 {
   for line in text.split("\n") {
-    if (line.starts_with(key + "=")) {
+    if line.starts_with(key + "=") {
       if let Some(v) = parse_i64(line.drop(key.len() + 1)) {
         return v;
       }
@@ -208,10 +208,10 @@ pub function load_settings(text: string): i32[] {
   let out: i32[] = [];
   for s in all {
     let v = stored(text, s.key, s.default as i64);
-    if (v < s.min as i64) {
+    if v < s.min as i64 {
       v = s.min as i64;
     }
-    if (v > s.max as i64) {
+    if v > s.max as i64 {
       v = s.max as i64;
     }
     out = out.append(v as i32);
@@ -233,7 +233,7 @@ pub function save_settings(values: i32[]): string {
 // The value of setting `key` in `values`, or 0 when there is no such setting.
 pub function value(values: i32[], key: string): i32 {
   let i = setting_index(key);
-  if (i < 0 || i >= values.len()) {
+  if i < 0 || i >= values.len() {
     return 0;
   }
   return values[i];
@@ -244,26 +244,26 @@ pub function on(values: i32[], key: string): bool {
 }
 
 function parse_i64(s: string): Option[i64] {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return None;
   }
   let neg = s[0] as i32 == 45;
   let start = 0;
-  if (neg) {
+  if neg {
     start = 1;
   }
-  if (start >= s.len()) {
+  if start >= s.len() {
     return None;
   }
   let v: i64 = 0;
   for k in start..s.len() {
     let c = s[k] as i32;
-    if (c < 48 || c > 57) {
+    if c < 48 || c > 57 {
       return None;
     }
     v = v * 10 + (c - 48) as i64;
   }
-  if (neg) {
+  if neg {
     return Some(-v);
   }
   return Some(v);
@@ -272,7 +272,7 @@ function parse_i64(s: string): Option[i64] {
 pub function about_text(total_runtime_ms: i64): string {
   let hours = nonneg(total_runtime_ms) / 3600000;
   let unit = " hours";
-  if (hours == 1) {
+  if hours == 1 {
     unit = " hour";
   }
   return "Usage\nStart or pause: tap\nReset: long tap\nMenu: tap anywhere\n\nStats\nTotal runtime: " + hours.to_string() + unit + "\n\nThe logic of this app is written in Fern.";
@@ -293,7 +293,7 @@ pub struct Setting {
 
 function toggle(key: string, section: string, title: string, summary: string, on: bool): Setting {
   let d = 0;
-  if (on) {
+  if on {
     d = 1;
   }
   return Setting { key: key, section: section, title: title, summary: summary, toggle: true, min: 0, max: 1, default: d };
@@ -325,8 +325,8 @@ pub function settings(): Setting[] {
 pub function setting_index(key: string): i32 {
   let all = settings();
   let i = 0;
-  while (i < all.len()) {
-    if (all[i].key == key) {
+  while i < all.len() {
+    if all[i].key == key {
       return i;
     }
     i += 1;
@@ -344,30 +344,30 @@ pub function setting_clamp(i: i32, value: i32): i32 {
 pub function setting_value_text(i: i32, value: i32): string {
   let s = settings()[i];
   let v = clamp(value, s.min, s.max);
-  if (s.key == "beep_interval") {
-    if (v == 0) {
+  if s.key == "beep_interval" {
+    if v == 0 {
       return "Off";
     }
     return v.to_string() + " min";
   }
-  if (s.key == "burn_in" && v == 0) {
+  if s.key == "burn_in" && v == 0 {
     return "Off";
   }
-  if (s.key == "clock_size" || s.key == "stopwatch_size") {
+  if s.key == "clock_size" || s.key == "stopwatch_size" {
     return v.to_string() + " sp";
   }
   return v.to_string();
 }
 
 function two_digits(n: i64): string {
-  if (n < 10) {
+  if n < 10 {
     return "0" + n.to_string();
   }
   return n.to_string();
 }
 
 function nonneg(n: i64): i64 {
-  if (n < 0) {
+  if n < 0 {
     return 0;
   }
   return n;
@@ -375,17 +375,17 @@ function nonneg(n: i64): i64 {
 
 function floor_mod(n: i64, d: i64): i64 {
   let r = n % d;
-  if (r < 0) {
+  if r < 0 {
     return r + d;
   }
   return r;
 }
 
 function clamp(v: i32, lo: i32, hi: i32): i32 {
-  if (v < lo) {
+  if v < lo {
     return lo;
   }
-  if (v > hi) {
+  if v > hi {
     return hi;
   }
   return v;

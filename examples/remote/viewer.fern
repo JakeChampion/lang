@@ -44,7 +44,7 @@ function refuse(own v: Viewer, code: u16): (Viewer, u8[][]) {
 
 function start(own v: Viewer, s: protocol.StreamInfo): (Viewer, u8[][]) {
   let format = frame.Format { width: s.width, height: s.height };
-  if (s.codec != protocol.CODEC_QTRLE) {
+  if s.codec != protocol.CODEC_QTRLE {
     return refuse(v, protocol.ERROR_CODEC);
   }
   let Ok(blank) = frame.create(format, limits()) else {
@@ -54,16 +54,16 @@ function start(own v: Viewer, s: protocol.StreamInfo): (Viewer, u8[][]) {
 }
 
 function lose(own v: Viewer): (Viewer, u8[][]) {
-  let ask: u8[][] = if (v.waits_for_key) { [] } else { [protocol.encode(protocol.KeyframeRequest)] };
+  let ask: u8[][] = if v.waits_for_key { [] } else { [protocol.encode(protocol.KeyframeRequest)] };
   return (Viewer { ...v, waits_for_key: true, dropped: v.dropped + 1i64 }, ask);
 }
 
 function show(own v: Viewer, info: protocol.FrameInfo, data: [u8]): (Viewer, u8[][]) {
-  if (v.pixels.len() == 0) {
+  if v.pixels.len() == 0 {
     return refuse(v, protocol.ERROR_PROTOCOL);
   }
   let is_key = (info.flags & protocol.FRAME_KEY) != 0u8;
-  if (!is_key && (v.waits_for_key || info.sequence != v.next)) {
+  if !is_key && (v.waits_for_key || info.sequence != v.next) {
     return lose(v);
   }
   let format = v.format;
@@ -75,7 +75,7 @@ function show(own v: Viewer, info: protocol.FrameInfo, data: [u8]): (Viewer, u8[
 }
 
 function dispatch(own v: Viewer, m: protocol.Message): (Viewer, u8[][]) {
-  return match (m) {
+  return match m {
     protocol.Stream(s) => start(v, s),
     protocol.Frame(info, data) => show(v, info, data),
     protocol.Ping(nonce) => (v, [protocol.encode(protocol.Pong(nonce))]),
@@ -90,19 +90,19 @@ function dispatch(own v: Viewer, m: protocol.Message): (Viewer, u8[][]) {
 // One encoded message from the host. The second result holds the encoded
 // messages to send. After a refusal the viewer is closed.
 pub function (own v: Viewer) receive(message: [u8]): (Viewer, u8[][]) {
-  if (v.closed) {
+  if v.closed {
     return (v, []);
   }
   let Ok(m) = protocol.decode(message) else {
     return refuse(v, protocol.ERROR_PROTOCOL);
   };
   if let protocol.Hello(hello) = m {
-    if (v.greeted || hello.role != protocol.ROLE_HOST || hello.version != protocol.VERSION) {
+    if v.greeted || hello.role != protocol.ROLE_HOST || hello.version != protocol.VERSION {
       return refuse(v, protocol.ERROR_PROTOCOL);
     }
     return (Viewer { ...v, greeted: true, can_send_input: (hello.capabilities & protocol.CAP_INPUT) != 0u32 }, []);
   }
-  if (!v.greeted) {
+  if !v.greeted {
     return refuse(v, protocol.ERROR_PROTOCOL);
   }
   return dispatch(v, m);

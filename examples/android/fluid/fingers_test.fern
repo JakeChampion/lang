@@ -62,8 +62,8 @@ function drag(own d: Drag, from_ns: i64, to_ns: i64, late_ms: i64): Drag {
   let grew = d.grew;
   let sent = from_ns / (8i64 * MS) * (8i64 * MS);
   let now = from_ns / (16i64 * MS) * (16i64 * MS) + 16i64 * MS;
-  while (now <= to_ns) {
-    while (sent + 8i64 * MS + late_ms * MS <= now) {
+  while now <= to_ns {
+    while sent + 8i64 * MS + late_ms * MS <= now {
       sent += 8i64 * MS;
       f = f.moved(0, 0.5, 0.1 + 0.6 * (sent as f64 / 1.0e9), sent);
     }
@@ -74,7 +74,7 @@ function drag(own d: Drag, from_ns: i64, to_ns: i64, late_ms: i64): Drag {
       push += p.dy;
     }
     pushes = pushes.append(push);
-    if (longer) {
+    if longer {
       grew += 1;
     }
     now += 16i64 * MS;
@@ -122,7 +122,7 @@ function test_places_that_come_late_make_the_lag_longer(): test.TestOutcome {
   for p in d.pushes {
     back = back || p < 0.0;
   }
-  if (d.f.lag_ns < 12i64 * MS || d.f.lag_ns > 20i64 * MS) {
+  if d.f.lag_ns < 12i64 * MS || d.f.lag_ns > 20i64 * MS {
     return test.fail("the lag is " + (d.f.lag_ns / MS).to_string() + " ms");
   }
   // With the longer lag, each frame takes the same move, and no frame takes
@@ -136,7 +136,7 @@ function test_the_lag_gets_shorter_when_the_places_come_in_time_again(): test.Te
   let grew = late.grew;
   let d = drag(late, SECOND, 3i64 * SECOND, 1i64);
   let (low, high) = range(d.pushes, frames + 2);
-  if (d.f.lag_ns > 11i64 * MS) {
+  if d.f.lag_ns > 11i64 * MS {
     return test.fail("the lag stays at " + (d.f.lag_ns / MS).to_string() + " ms");
   }
   // While the lag gets shorter, a frame takes at most 2 parts in 100 more
@@ -158,16 +158,16 @@ const REACH: i32 = 4;
 
 // The place of the finger of the motion `kind` at `t` seconds.
 function place(kind: i32, t: f64): (f64, f64) {
-  if (kind == LINE) {
+  if kind == LINE {
     return (0.5, 0.1 + 0.6 * t);
   }
-  if (kind == SLOW_WAVE) {
+  if kind == SLOW_WAVE {
     return (0.5, 0.5 + 0.3 * (2.0 * PI * t).sin());
   }
-  if (kind == FAST_WAVE) {
+  if kind == FAST_WAVE {
     return (0.5, 0.5 + 0.3 * (4.0 * PI * t).sin());
   }
-  if (kind == CIRCLE) {
+  if kind == CIRCLE {
     return (0.5 + 0.2 * (3.0 * PI * t).cos(), 0.5 + 0.2 * (3.0 * PI * t).sin());
   }
   // A reach of 0.3 seconds with the least jerk. The finger then stays.
@@ -195,28 +195,28 @@ function follow(kind: i32, hz: i32, touch_hz: i32, prediction: f64): Miss {
   let count = 0;
   let after = 0.0;
   let end = SECOND;
-  if (kind == REACH) {
+  if kind == REACH {
     end = SECOND / 2i64;
   }
   let now = period;
-  while (now < end) {
-    while (true) {
+  while now < end {
+    while true {
       let (r1, delay) = rand.rng_between(rng, 1, 4);
-      if (sent + step + delay as i64 * MS > now) {
+      if sent + step + delay as i64 * MS > now {
         break;
       }
       sent += step;
       let (r2, nx) = rand.rng_between(r1, -25, 26);
       let (r3, ny) = rand.rng_between(r2, -25, 26);
       rng = r3;
-      if (kind != REACH || sent <= 300i64 * MS) {
+      if kind != REACH || sent <= 300i64 * MS {
         let (px, py) = place(kind, sent as f64 / 1.0e9);
         f = f.moved(0, px + nx as f64 / 200000.0, py + ny as f64 / 200000.0, sent);
       }
     }
     let (next, pushes, longer) = f.frame(now, period as f64 / 1.0e9, 2i64 * period, prediction);
     f = next;
-    if (now > 100i64 * MS) {
+    if now > 100i64 * MS {
       let (tx, ty) = place(kind, (now + 2i64 * period) as f64 / 1.0e9);
       for p in pushes {
         sum += (p.x - tx) * (p.x - tx) + (p.y - ty) * (p.y - ty);
@@ -226,7 +226,7 @@ function follow(kind: i32, hz: i32, touch_hz: i32, prediction: f64): Miss {
     }
     now += period;
   }
-  if (count == 0) {
+  if count == 0 {
     return Miss { usual: 1.0, after: 1.0 };
   }
   return Miss { usual: (sum / (count as f64)).sqrt(), after: after };
@@ -239,7 +239,7 @@ function test_the_dye_is_near_a_finger_that_moves(): test.TestOutcome {
       // The dye of a finger with a constant speed is at the finger, to 3
       // pixels of 2000.
       let line = follow(LINE, hz, touch_hz, 1.0);
-      if (line.usual > 0.0015) {
+      if line.usual > 0.0015 {
         return test.fail("a line at " + name + " is " + (line.usual * 2000.0).to_string() + " pixels from the finger");
       }
       // With no estimate, the dye is where the finger was 2 refreshes and
@@ -247,14 +247,14 @@ function test_the_dye_is_near_a_finger_that_moves(): test.TestOutcome {
       for kind in [SLOW_WAVE, FAST_WAVE, CIRCLE, REACH] {
         let behind = follow(kind, hz, touch_hz, 0.0);
         let near = follow(kind, hz, touch_hz, 1.0);
-        if (near.usual * 3.0 > behind.usual) {
+        if near.usual * 3.0 > behind.usual {
           return test.fail("the motion " + kind.to_string() + " at " + name + " is " + (near.usual * 2000.0).to_string() + " pixels from the finger, and " + (behind.usual * 2000.0).to_string() + " with no estimate");
         }
       }
       // The dye does not go more than 20 pixels of 2000 after the place
       // where the finger stops.
       let reach = follow(REACH, hz, touch_hz, 1.0);
-      if (reach.after > 0.01) {
+      if reach.after > 0.01 {
         return test.fail("the dye goes " + (reach.after * 2000.0).to_string() + " pixels after the end of a reach at " + name);
       }
     }

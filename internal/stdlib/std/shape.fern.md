@@ -257,7 +257,7 @@ function characters(text: string): Chars {
     let n = c as i32;
     masks = masks.with(i, GLOBAL);
     shown = shown.with(i, n);
-    if (n < FIRST_MARK) {
+    if n < FIRST_MARK {
       pair = false;
       clusters = clusters.with(i, i);
       continue;
@@ -265,7 +265,7 @@ function characters(text: string): Chars {
     let ri = n >= 0x1F1E6 && n <= 0x1F1FF;
     let continues = i > 0 && (c.is_mark() || in_ranges(n, GRAPHEME_EXTENDERS) || ri && pair);
     pair = ri && !continues;
-    clusters = clusters.with(i, if (continues) { clusters[i - 1] } else { i });
+    clusters = clusters.with(i, if continues { clusters[i - 1] } else { i });
   }
   return Chars { cps: cps, clusters: clusters, masks: masks, shown: shown, unicode: cps };
 }
@@ -274,8 +274,8 @@ function characters(text: string): Chars {
 // and the last code point of each range, in order.
 function in_ranges(n: i32, ranges: i32[]): bool {
   let k = 0;
-  while (k + 1 < ranges.len() && n >= ranges[k]) {
-    if (n <= ranges[k + 1]) {
+  while k + 1 < ranges.len() && n >= ranges[k] {
+    if n <= ranges[k + 1] {
       return true;
     }
     k += 2;
@@ -286,16 +286,16 @@ function in_ranges(n: i32, ranges: i32[]): bool {
 // The properties of `c` for std/truetype.
 function char_props(c: char): i32 {
   let n = c as i32;
-  if (!default_ignorable(n)) {
+  if !default_ignorable(n) {
     return 0;
   }
-  if (n == 0x200C) {
+  if n == 0x200C {
     return truetype.IGNORABLE | truetype.ZWNJ;
   }
-  if (n == 0x200D) {
+  if n == 0x200D {
     return truetype.IGNORABLE | truetype.ZWJ;
   }
-  return truetype.IGNORABLE | (if (in_ranges(n, HIDDEN_CHARS)) { truetype.HIDDEN } else { 0 });
+  return truetype.IGNORABLE | (if in_ranges(n, HIDDEN_CHARS) { truetype.HIDDEN } else { 0 });
 }
 
 // Whether HarfBuzz hides `n`: a default ignorable code point, but not a
@@ -306,7 +306,7 @@ pub function default_ignorable(n: i32): bool {
 
 function holds(xs: i32[], v: i32): bool {
   for x in xs {
-    if (x == v) {
+    if x == v {
       return true;
     }
   }
@@ -337,7 +337,7 @@ function invalid_pairs(script: string): i32[] {
     [0x11680, 0x116AD, 0x116B4, 0x116B5, 0, 0x11686, 0x116B2, 0],
   ];
   for k in 0..tags.len() {
-    if (tags[k] == script) {
+    if tags[k] == script {
       return pairs[k];
     }
   }
@@ -348,11 +348,11 @@ function invalid_pairs(script: string): i32[] {
 // Whether the vowel `a` and the matra `b` are one of the pairs `pairs`.
 function invalid_pair(pairs: i32[], a: i32, b: i32): bool {
   let k = 0;
-  while (k < pairs.len()) {
+  while k < pairs.len() {
     let vowel = pairs[k];
     k += 1;
-    while (k < pairs.len() && pairs[k] != 0) {
-      if (vowel == a && pairs[k] == b) {
+    while k < pairs.len() && pairs[k] != 0 {
+      if vowel == a && pairs[k] == b {
         return true;
       }
       k += 1;
@@ -367,10 +367,10 @@ function invalid_pair(pairs: i32[], a: i32, b: i32): bool {
 function circle_before(cps: char[], i: i32, script: string, pairs: i32[]): i32 {
   let n = cps.len();
   let c = cps[i] as i32;
-  if (script == "deva" && c == 0x930 && i + 2 < n && cps[i + 1] as i32 == 0x94D && cps[i + 2] as i32 == 0x907) {
+  if script == "deva" && c == 0x930 && i + 2 < n && cps[i + 1] as i32 == 0x94D && cps[i + 2] as i32 == 0x907 {
     return i + 2;
   }
-  return if (i + 1 < n && invalid_pair(pairs, c, cps[i + 1] as i32)) { i + 1 } else { 0 };
+  return if i + 1 < n && invalid_pair(pairs, c, cps[i + 1] as i32) { i + 1 } else { 0 };
 }
 
 // `cs` with a dotted circle before each matra of a pair of `invalid_pairs`
@@ -381,9 +381,9 @@ function vowel_constrained(cs: Chars, script: string): Chars {
   let out = no_chars();
   let start = 0;
   let i = 0;
-  while (i < cs.cps.len()) {
+  while i < cs.cps.len() {
     let at = circle_before(cs.cps, i, script, pairs);
-    if (at == 0) {
+    if at == 0 {
       i += 1;
       continue;
     }
@@ -392,7 +392,7 @@ function vowel_constrained(cs: Chars, script: string): Chars {
     start = at + 1;
     i = start;
   }
-  if (start == 0) {
+  if start == 0 {
     return cs;
   }
   return with_chars(out, cs, start, cs.cps.len());
@@ -402,10 +402,10 @@ function vowel_constrained(cs: Chars, script: string): Chars {
 function ordered(cs: Chars, script: string): Chars {
   let order = mark_order(cs.unicode, script);
   let i = 0;
-  while (i < order.len() && order[i] == i) {
+  while i < order.len() && order[i] == i {
     i += 1;
   }
-  if (i == order.len()) {
+  if i == order.len() {
     return cs;
   }
   let out = no_chars();
@@ -433,7 +433,7 @@ const KHMER_SPLITS: i32[] = [0x17BE, 0x17BF, 0x17C0, 0x17C4, 0x17C5];
 
 // One step of the decomposition of `c` for the shaper of `n`.
 function step_of(c: char, n: Normalizer): char[] {
-  if (n.script == "khmr" && holds(KHMER_SPLITS, c as i32)) {
+  if n.script == "khmr" && holds(KHMER_SPLITS, c as i32) {
     return [0x17C1 as char, c];
   }
   return unicode.decomposition_step(c);
@@ -445,9 +445,9 @@ function step_of(c: char, n: Normalizer): char[] {
 function normalized(f: truetype.Font, cs: Chars, n: Normalizer): Chars {
   let parts = decomposed(f, cs, n);
   for i in 1..cs.cps.len() {
-    if (cs.unicode[i].is_mark()) {
+    if cs.unicode[i].is_mark() {
       let sorted = ordered(parts, n.script);
-      return if (n.none) { sorted } else { composed(f, sorted, n) };
+      return if n.none { sorted } else { composed(f, sorted, n) };
     }
   }
   return parts;
@@ -467,7 +467,7 @@ function decomposed(f: truetype.Font, cs: Chars, n: Normalizer): Chars {
       start = i + 1;
     }
   }
-  if (start == 0) {
+  if start == 0 {
     return cs;
   }
   return with_chars(out, cs, start, cs.cps.len());
@@ -479,14 +479,14 @@ function decomposed(f: truetype.Font, cs: Chars, n: Normalizer): Chars {
 // The Indic shaper keeps each of KEPT_WHOLE.
 function parts_of(f: truetype.Font, cs: Chars, i: i32, n: Normalizer): Option[char[]] {
   let c = cs.cps[i];
-  if (c as i32 < FIRST_SPLIT) {
+  if c as i32 < FIRST_SPLIT {
     return None;
   }
-  if (n.indic && holds(KEPT_WHOLE, c as i32)) {
+  if n.indic && holds(KEPT_WHOLE, c as i32) {
     return None;
   }
   let shortest = shortest_at(cs, i, n);
-  if (shortest && f.glyph(c as i32) != 0) {
+  if shortest && f.glyph(c as i32) != 0 {
     return None;
   }
   return steps_of(f, c, shortest, n);
@@ -504,24 +504,24 @@ function shortest_at(cs: Chars, i: i32, n: Normalizer): bool {
 // `c` does not decompose so.
 function steps_of(f: truetype.Font, c: char, shortest: bool, n: Normalizer): Option[char[]] {
   let step = step_of(c, n);
-  if (step[0] == c) {
+  if step[0] == c {
     return None;
   }
   let none: char[] = [];
-  let tail = if (step.len() == 2) { [step[1]] } else { none };
+  let tail = if step.len() == 2 { [step[1]] } else { none };
   for b in tail {
-    if (f.glyph(b as i32) == 0) {
+    if f.glyph(b as i32) == 0 {
       return None;
     }
   }
   let has_first = f.glyph(step[0] as i32) != 0;
-  if (shortest && has_first) {
+  if shortest && has_first {
     return Some(step);
   }
   if let Some(parts) = steps_of(f, step[0], shortest, n) {
     return Some(parts.concat(tail));
   }
-  return if (has_first) { Some(step) } else { None };
+  return if has_first { Some(step) } else { None };
 }
 
 // `cs` with each mark composed with the starter before it, when no mark
@@ -535,10 +535,10 @@ function composed(f: truetype.Font, cs: Chars, n: Normalizer): Chars {
   let starter = 0;
   for i in 1..cs.cps.len() {
     let c = cs.unicode[i];
-    let last = if (changed) { out.cps.len() - 1 } else { i - 1 };
+    let last = if changed { out.cps.len() - 1 } else { i - 1 };
     let both = composite(f, out, starter, last, cs.cps[i], c, n);
-    if (both != 0) {
-      if (!changed) {
+    if both != 0 {
+      if !changed {
         out = with_chars(no_chars(), cs, 0, i);
         changed = true;
       }
@@ -553,10 +553,10 @@ function composed(f: truetype.Font, cs: Chars, n: Normalizer): Chars {
       out = Chars { ...out, cps: out.cps.with(starter, both as char), clusters: clusters, shown: out.shown.with(starter, both), unicode: out.unicode.with(starter, both as char) };
       continue;
     }
-    if (changed) {
+    if changed {
       out = with_char(out, cs, i);
     }
-    if (sort_class(c) == 0) {
+    if sort_class(c) == 0 {
       starter = last + 1;
     }
   }
@@ -569,19 +569,19 @@ function composed(f: truetype.Font, cs: Chars, n: Normalizer): Chars {
 function composite(f: truetype.Font, out: Chars, starter: i32, last: i32, c: char, props: char, n: Normalizer): i32 {
   let us = out.unicode;
   let free = props.is_mark() && !(n.marks_stay && us[starter].is_mark()) && (starter == last || sort_class(us[last]) < sort_class(props));
-  let both = if (free) { composition_of(out.cps[starter], c, n) } else { 0 };
-  return if (both != 0 && f.glyph(both) != 0) { both } else { 0 };
+  let both = if free { composition_of(out.cps[starter], c, n) } else { 0 };
+  return if both != 0 && f.glyph(both) != 0 { both } else { 0 };
 }
 
 // The composition of `a` and `b`. The Indic shaper also composes U+09AF
 // and the nukta, which Unicode excludes. With `n.forms`, the Hebrew shaper
 // composes the presentation forms that Unicode excludes.
 function composition_of(a: char, b: char, n: Normalizer): i32 {
-  if (n.indic && a as i32 == 0x9AF && b as i32 == 0x9BC) {
+  if n.indic && a as i32 == 0x9AF && b as i32 == 0x9BC {
     return 0x9DF;
   }
   let both = unicode.composition(a, b);
-  return if (both == 0 && n.forms) { hebrew_form(a as i32, b as i32) } else { both };
+  return if both == 0 && n.forms { hebrew_form(a as i32, b as i32) } else { both };
 }
 
 // The Hebrew presentation forms that HarfBuzz composes for a font with no
@@ -595,12 +595,12 @@ const DAGESH_FORMS: i32[] = [0xFB30, 0xFB31, 0xFB32, 0xFB33, 0xFB34, 0xFB35, 0xF
 
 // The Hebrew presentation form of the letter `a` with the point `b`, or 0.
 function hebrew_form(a: i32, b: i32): i32 {
-  if (b == 0x5BC && a >= 0x5D0 && a <= 0x5EA) {
+  if b == 0x5BC && a >= 0x5D0 && a <= 0x5EA {
     return DAGESH_FORMS[a - 0x5D0];
   }
   let k = 0;
-  while (k < HEBREW_FORMS.len()) {
-    if (HEBREW_FORMS[k] == a && HEBREW_FORMS[k + 1] == b) {
+  while k < HEBREW_FORMS.len() {
+    if HEBREW_FORMS[k] == a && HEBREW_FORMS[k + 1] == b {
       return HEBREW_FORMS[k + 2];
     }
     k += 3;
@@ -615,24 +615,24 @@ function run_of_chars(f: truetype.Font, cs: Chars, masks: i32[], vars: i32[], ma
   let glyphs = __alloc_i32(cs.cps.len());
   let props = __alloc_i32(cs.cps.len());
   let needs_vars = vars.len() == 0;
-  let chars = __alloc_i32(if (needs_vars) { cs.cps.len() } else { 0 });
+  let chars = __alloc_i32(if needs_vars { cs.cps.len() } else { 0 });
   for i in 0..cs.cps.len() {
     glyphs = glyphs.with(i, glyph_of(f, cs.shown[i]));
     let u = cs.unicode[i];
-    let p = if (keeps_marks_apart(cs, i)) { char_props(u) } else { char_props(u) & ~truetype.HIDDEN };
+    let p = if keeps_marks_apart(cs, i) { char_props(u) } else { char_props(u) & ~truetype.HIDDEN };
     props = props.with(i, p | class_of_char(u, marks) << truetype.CLASS_SHIFT);
-    if (needs_vars) {
+    if needs_vars {
       chars = chars.with(i, cs.cps[i] as i32 << CP_SHIFT);
     }
   }
-  return truetype.Run { ...truetype.run_of(glyphs, cs.clusters, masks), props: props, vars: if (needs_vars) { chars } else { vars } };
+  return truetype.Run { ...truetype.run_of(glyphs, cs.clusters, masks), props: props, vars: if needs_vars { chars } else { vars } };
 }
 
 // Whether the character at `i` of `cs` is not a CGJ that HarfBuzz makes
 // skippable after the normalization: a CGJ between two characters whose
 // marks would keep their order without it.
 function keeps_marks_apart(cs: Chars, i: i32): bool {
-  if (cs.cps[i] as i32 != 0x34F || i == 0 || i + 1 >= cs.cps.len()) {
+  if cs.cps[i] as i32 != 0x34F || i == 0 || i + 1 >= cs.cps.len() {
     return true;
   }
   let next = sort_class(cs.unicode[i + 1]);
@@ -644,10 +644,10 @@ function keeps_marks_apart(cs: Chars, i: i32): bool {
 // ignorable, else 1, a base. It is 0 when `marks`, the ranges of Mn, is
 // empty.
 function class_of_char(c: char, marks: i32[]): i32 {
-  if (marks.len() == 0) {
+  if marks.len() == 0 {
     return 0;
   }
-  return if (in_sorted_ranges(c as i32, marks) && !default_ignorable(c as i32)) { 3 } else { 1 };
+  return if in_sorted_ranges(c as i32, marks) && !default_ignorable(c as i32) { 3 } else { 1 };
 }
 
 // The ranges of the general category Mn, each its first and its last code
@@ -664,11 +664,11 @@ function nonspacing_marks(): i32[] {
 function in_sorted_ranges(n: i32, ranges: i32[]): bool {
   let lo = 0;
   let hi = ranges.len() / 2;
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
-    if (n < ranges[2 * mid]) {
+    if n < ranges[2 * mid] {
       hi = mid;
-    } else if (n > ranges[2 * mid + 1]) {
+    } else if n > ranges[2 * mid + 1] {
       lo = mid + 1;
     } else {
       return true;
@@ -681,13 +681,13 @@ function in_sorted_ranges(n: i32, ranges: i32[]): bool {
 // glyph of the space, and U+2011 takes that of U+2010, as in HarfBuzz.
 function glyph_of(f: truetype.Font, n: i32): i32 {
   let g = f.glyph(n);
-  if (g != 0) {
+  if g != 0 {
     return g;
   }
-  if (space_width(n) != NO_SPACE) {
+  if space_width(n) != NO_SPACE {
     return f.glyph(0x20);
   }
-  return if (n == 0x2011) { f.glyph(0x2010) } else { 0 };
+  return if n == 0x2011 { f.glyph(0x2010) } else { 0 };
 }
 
 // The width that HarfBuzz gives a space with no glyph of its own: the em
@@ -709,11 +709,11 @@ const SPACES: i32[] = [0x20, 0xA0, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x200
 const SPACE_WIDTHS: i32[] = [0, 0, 2, 1, 2, 1, 3, 4, 6, FIGURE_SPACE, PUNCTUATION_SPACE, 5, 16, NARROW_SPACE, MATH_SPACE, 1];
 
 function space_width(n: i32): i32 {
-  if (n > 0x20 && n < 0x2000 && n != 0xA0 || n > 0x3000) {
+  if n > 0x20 && n < 0x2000 && n != 0xA0 || n > 0x3000 {
     return NO_SPACE;
   }
   for k in 0..SPACES.len() {
-    if (SPACES[k] == n) {
+    if SPACES[k] == n {
       return SPACE_WIDTHS[k];
     }
   }
@@ -727,7 +727,7 @@ function with_space_widths(f: truetype.Font, r: truetype.Run): truetype.Run {
   for i in 0..r.glyphs.len() {
     let n = r.vars[i] >> CP_SHIFT;
     let w = space_width(n);
-    if (w != NO_SPACE && w != 0 && f.glyph(n) == 0 && (r.props[i] & truetype.LIGATED) == 0) {
+    if w != NO_SPACE && w != 0 && f.glyph(n) == 0 && (r.props[i] & truetype.LIGATED) == 0 {
       p = truetype.Positions { ...p, advances: p.advances.with(i, fallback_advance(f, w, p.advances[i])) };
     }
   }
@@ -738,18 +738,18 @@ function with_space_widths(f: truetype.Font, r: truetype.Run): truetype.Run {
 // `advance` of the space.
 function fallback_advance(f: truetype.Font, w: i32, advance: i32): i32 {
   let em = f.units_per_em;
-  if (w > 0) {
+  if w > 0 {
     return (em + w / 2) / w;
   }
-  if (w == MATH_SPACE) {
+  if w == MATH_SPACE {
     return em * 4 / 18;
   }
-  if (w == NARROW_SPACE) {
+  if w == NARROW_SPACE {
     return advance / 2;
   }
-  let chars = if (w == FIGURE_SPACE) { [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39] } else { [0x2E, 0x2C] };
+  let chars = if w == FIGURE_SPACE { [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39] } else { [0x2E, 0x2C] };
   for c in chars {
-    if (f.glyph(c) != 0) {
+    if f.glyph(c) != 0 {
       return f.advance(f.glyph(c));
     }
   }
@@ -773,17 +773,17 @@ const MODIFIED_CLASSES: i32[] = [22, 15, 16, 17, 23, 18, 19, 20, 21, 14, 24, 12,
 // The combining class of `c`, as HarfBuzz changes it to sort the marks.
 function sort_class(c: char): i32 {
   let n = c as i32;
-  if (n == 0x1A60 || n == 0xFC6) {
+  if n == 0x1A60 || n == 0xFC6 {
     return 254;
   }
-  if (n == 0xF39) {
+  if n == 0xF39 {
     return 127;
   }
   let k = unicode.combining_class(c);
-  if (k >= 10 && k <= 36) {
+  if k >= 10 && k <= 36 {
     return MODIFIED_CLASSES[k - 10];
   }
-  return match (k) {
+  return match k {
     84 => 4,
     91 => 5,
     103 => 3,
@@ -796,7 +796,7 @@ function sort_class(c: char): i32 {
 // The modifier combining marks of Unicode Technical Report 53.
 function is_mcm(c: char): bool {
   for m in [0x654, 0x655, 0x658, 0x6DC, 0x6E3, 0x6E7, 0x6E8, 0x8CA, 0x8CB, 0x8CD, 0x8CE, 0x8CF, 0x8D3, 0x8F3] {
-    if (c as i32 == m) {
+    if c as i32 == m {
       return true;
     }
   }
@@ -809,21 +809,21 @@ function is_mcm(c: char): bool {
 function mark_order(cps: char[], script: string): i32[] {
   let order: i32[] = [];
   let i = 0;
-  while (i < cps.len()) {
+  while i < cps.len() {
     let j = i;
-    while (j < cps.len() && unicode.combining_class(cps[j]) != 0) {
+    while j < cps.len() && unicode.combining_class(cps[j]) != 0 {
       j += 1;
     }
-    if (j == i) {
+    if j == i {
       order = order.append(i);
       i += 1;
       continue;
     }
     let run = sorted_marks(cps, i, j);
-    if (j - i <= MAX_MARKS && script == "arab") {
+    if j - i <= MAX_MARKS && script == "arab" {
       run = mcm_first(cps, run);
     }
-    if (j - i <= MAX_MARKS && script == "hebr") {
+    if j - i <= MAX_MARKS && script == "hebr" {
       run = hebrew_swapped(cps, run);
     }
     for k in run {
@@ -840,12 +840,12 @@ function sorted_marks(cps: char[], i: i32, j: i32): i32[] {
   for k in i..j {
     out = out.append(k);
   }
-  if (j - i > MAX_MARKS) {
+  if j - i > MAX_MARKS {
     return out;
   }
   for a in 1..out.len() {
     let b = a;
-    while (b > 0 && sort_class(cps[out[b - 1]]) > sort_class(cps[out[b]])) {
+    while b > 0 && sort_class(cps[out[b - 1]]) > sort_class(cps[out[b]]) {
       let t = out[b];
       out = out.with(b, out[b - 1]).with(b - 1, t);
       b -= 1;
@@ -861,20 +861,20 @@ function mcm_first(cps: char[], run: i32[]): i32[] {
   let start = 0;
   let i = 0;
   for cc in [220, 230] {
-    while (i < out.len() && sort_class(cps[out[i]]) < cc) {
+    while i < out.len() && sort_class(cps[out[i]]) < cc {
       i += 1;
     }
-    if (i == out.len()) {
+    if i == out.len() {
       break;
     }
-    if (sort_class(cps[out[i]]) > cc) {
+    if sort_class(cps[out[i]]) > cc {
       continue;
     }
     let j = i;
-    while (j < out.len() && sort_class(cps[out[j]]) == cc && is_mcm(cps[out[j]])) {
+    while j < out.len() && sort_class(cps[out[j]]) == cc && is_mcm(cps[out[j]]) {
       j += 1;
     }
-    if (j == i) {
+    if j == i {
       continue;
     }
     out = moved_to(out, start, i, j);
@@ -891,7 +891,7 @@ function hebrew_swapped(cps: char[], run: i32[]): i32[] {
     let a = sort_class(cps[run[k - 2]]);
     let b = sort_class(cps[run[k - 1]]);
     let c = sort_class(cps[run[k]]);
-    if ((a == 20 || a == 21) && (b == 22 || b == 23) && (c == 25 || c == 220)) {
+    if (a == 20 || a == 21) && (b == 22 || b == 23) && (c == 25 || c == 220) {
       return run.with(k - 1, run[k]).with(k, run[k - 1]);
     }
   }
@@ -944,16 +944,16 @@ function forms(cps: char[]): i32[] {
   for i in 0..cps.len() {
     let t = unicode.joining_type(cps[i]);
     out = out.append(0);
-    if (t == JT_T) {
+    if t == JT_T {
       continue;
     }
-    if (t == JT_U) {
+    if t == JT_U {
       prev = -1;
       continue;
     }
     let joins_left = prev_type == JT_D || prev_type == JT_L || prev_type == JT_C;
-    if (prev >= 0 && joins_left && t != JT_L) {
-      out = out.with(i, FINA).with(prev, if (out[prev] == FINA) { MEDI } else { INIT });
+    if prev >= 0 && joins_left && t != JT_L {
+      out = out.with(i, FINA).with(prev, if out[prev] == FINA { MEDI } else { INIT });
     } else {
       out = out.with(i, ISOL);
     }
@@ -986,7 +986,7 @@ const FALLBACK_MASKS: i32[] = [INIT, MEDI, FINA, ISOL];
 function with_arabic_fallback(shaper: Shaper, prepare: bool): Shaper {
   let f = shaper.font;
   for tag in ["isol", "fina", "medi", "init"] {
-    if (f.has_feature("arab", tag)) {
+    if f.has_feature("arab", tag) {
       return shaper;
     }
   }
@@ -1011,7 +1011,7 @@ function with_arabic_fallback(shaper: Shaper, prepare: bool): Shaper {
     ls = ls.append(i);
     opts = opts.append(0);
   }
-  return Shaper { ...shaper, forms: g, fallback: Stage { lookups: ls, masks: masks, opts: opts, prepared: if (prepare) { g.prepare_lookups(ls, false) } else { [] } } };
+  return Shaper { ...shaper, forms: g, fallback: Stage { lookups: ls, masks: masks, opts: opts, prepared: if prepare { g.prepare_lookups(ls, false) } else { [] } } };
 }
 
 // The single substitution that changes each letter to its form `k`, as
@@ -1022,12 +1022,12 @@ function forms_lookup(f: truetype.Font, k: i32): Option[u8[]] {
   let pairs: i32[] = [];
   for u in first..last + 1 {
     let s = presentation.form(u, k);
-    let (a, b) = (f.glyph(u), if (s == 0) { 0 } else { f.glyph(s) });
-    if (a != 0 && b != 0 && a != b) {
+    let (a, b) = (f.glyph(u), if s == 0 { 0 } else { f.glyph(s) });
+    if a != 0 && b != 0 && a != b {
       pairs = inserted_pair(pairs, a, b);
     }
   }
-  if (pairs.len() == 0) {
+  if pairs.len() == 0 {
     return None;
   }
   let n = pairs.len() / 2;
@@ -1043,8 +1043,8 @@ function forms_lookup(f: truetype.Font, k: i32): Option[u8[]] {
 // pair of a glyph that is there already does not go in.
 function inserted_pair(pairs: i32[], a: i32, b: i32): i32[] {
   let at = 0;
-  while (at < pairs.len() && pairs[at] <= a) {
-    if (pairs[at] == a) {
+  while at < pairs.len() && pairs[at] <= a {
+    if pairs[at] == a {
       return pairs;
     }
     at += 2;
@@ -1057,13 +1057,13 @@ function inserted_pair(pairs: i32[], a: i32, b: i32): i32[] {
 // none of them. The ligatures of letters skip the marks.
 function ligatures_lookup(f: truetype.Font, kind: i32): Option[u8[]] {
   let table = presentation.ligatures(kind);
-  let size = if (kind == 0) { 4 } else { 3 };
+  let size = if kind == 0 { 4 } else { 3 };
   // The glyph of each first letter, then the offset of its first entry.
   let firsts: i32[] = [];
   let k = 0;
-  while (k < table.len()) {
+  while k < table.len() {
     let g = f.glyph(table[k]);
-    if (g != 0 && (k == 0 || table[k - size] != table[k])) {
+    if g != 0 && (k == 0 || table[k - size] != table[k]) {
       firsts = inserted_after(firsts, g, k);
     }
     k += size;
@@ -1072,22 +1072,22 @@ function ligatures_lookup(f: truetype.Font, kind: i32): Option[u8[]] {
   let glyphs: i32[] = [];
   for j in 0..firsts.len() / 2 {
     let set = ligature_set(f, table, firsts[2 * j + 1], size);
-    if (set.len() > 0) {
+    if set.len() > 0 {
       sets = sets.append(set);
       glyphs = glyphs.concat([firsts[2 * j], 0]);
     }
   }
-  if (sets.len() == 0) {
+  if sets.len() == 0 {
     return None;
   }
-  return Some(lookup_head(4, if (kind == 2) { 0 } else { 8 }).concat(offset_table(be16([1, 0, sets.len()]), sets, coverage_of(glyphs, 2))));
+  return Some(lookup_head(4, if kind == 2 { 0 } else { 8 }).concat(offset_table(be16([1, 0, sets.len()]), sets, coverage_of(glyphs, 2))));
 }
 
 // `firsts`, pairs of a glyph and an offset in the order of the glyphs, with
 // the pair `g` and `at` after the pairs of `g`.
 function inserted_after(firsts: i32[], g: i32, at: i32): i32[] {
   let k = 0;
-  while (k < firsts.len() && firsts[k] <= g) {
+  while k < firsts.len() && firsts[k] <= g {
     k += 2;
   }
   return firsts.take(k).concat([g, at]).concat(firsts.drop(k));
@@ -1098,15 +1098,15 @@ function inserted_after(firsts: i32[], g: i32, at: i32): i32[] {
 function ligature_set(f: truetype.Font, table: i32[], start: i32, size: i32): u8[] {
   let ligatures: u8[][] = [];
   let k = start;
-  while (k < table.len() && table[k] == table[start]) {
+  while k < table.len() && table[k] == table[start] {
     let parts = table.drop(k + 1).take(size - 2);
     let glyphs = [f.glyph(table[k + size - 1])].concat(parts.map((u: i32): i32 => f.glyph(u)));
-    if (!holds(glyphs, 0)) {
+    if !holds(glyphs, 0) {
       ligatures = ligatures.append(be16([glyphs[0], size - 1]).concat(be16(glyphs.drop(1))));
     }
     k += size;
   }
-  return if (ligatures.len() == 0) { [] } else { offset_table(be16([ligatures.len()]), ligatures, []) };
+  return if ligatures.len() == 0 { [] } else { offset_table(be16([ligatures.len()]), ligatures, []) };
 }
 
 // The table `head` of 16-bit values, then an offset to each of `items` from
@@ -1120,7 +1120,7 @@ function offset_table(head: u8[], items: u8[][], tail: u8[]): u8[] {
     offsets = offsets.append(at + body.len());
     body = body.concat(item);
   }
-  let start = if (tail.len() > 0) { head.take(2).concat(be16([at + body.len()])).concat(head.drop(4)) } else { head };
+  let start = if tail.len() > 0 { head.take(2).concat(be16([at + body.len()])).concat(head.drop(4)) } else { head };
   return start.concat(be16(offsets)).concat(body).concat(tail);
 }
 
@@ -1135,7 +1135,7 @@ function lookup_head(kind: i32, flag: i32): u8[] {
 function coverage_of(pairs: i32[], step: i32): u8[] {
   let glyphs: i32[] = [];
   let k = 0;
-  while (k < pairs.len()) {
+  while k < pairs.len() {
     glyphs = glyphs.append(pairs[k]);
     k += step;
   }
@@ -1177,9 +1177,9 @@ const THAI_ABOVE: i32[] = [0xE31, 0xE31, 0xE34, 0xE37, 0xE3B, 0xE3B, 0xE47, 0xE4
 function sara_am_split(cs0: Chars): Chars {
   let cs = cs0;
   let i = 0;
-  while (i < cs.cps.len()) {
+  while i < cs.cps.len() {
     let u = cs.cps[i] as i32;
-    if (u == 0xE33 || u == 0xEB3) {
+    if u == 0xE33 || u == 0xEB3 {
       cs = am_split_at(cs, i, u);
       i += 1;
     }
@@ -1195,19 +1195,19 @@ function am_split_at(cs0: Chars, i: i32, u: i32): Chars {
   let cs = with_new_char(no_chars(), cs0, i, nikhahit);
   let all = no_chars();
   for k in 0..cs0.cps.len() {
-    all = if (k == i) { with_char(all, cs, 0) } else { all };
+    all = if k == i { with_char(all, cs, 0) } else { all };
     all = with_char(all, cs0, k);
   }
   all = Chars { ...all, cps: all.cps.with(i + 1, (u - 1) as char), shown: all.shown.with(i + 1, u - 1) };
   let end = i + 2;
   let start = i;
-  while (start > 0 && thai_above(all.cps[start - 1] as i32)) {
+  while start > 0 && thai_above(all.cps[start - 1] as i32) {
     start -= 1;
   }
-  if (start + 2 < end) {
+  if start + 2 < end {
     all = char_moved(Chars { ...all, clusters: truetype.merged_clusters(all.clusters, start, end) }, i, start);
   }
-  return if (start > 0) { Chars { ...all, clusters: truetype.merged_clusters(all.clusters, start - 1, end) } } else { all };
+  return if start > 0 { Chars { ...all, clusters: truetype.merged_clusters(all.clusters, start - 1, end) } } else { all };
 }
 
 // Whether `n` is an above-base mark of Thai or Lao.
@@ -1219,10 +1219,10 @@ function thai_above(n: i32): bool {
 function char_moved(cs: Chars, from: i32, to: i32): Chars {
   let out = no_chars();
   for k in 0..cs.cps.len() {
-    if (k == to) {
+    if k == to {
       out = with_char(out, cs, from);
     }
-    if (k != from) {
+    if k != from {
       out = with_char(out, cs, k);
     }
   }
@@ -1267,16 +1267,16 @@ const RD_GLYPHS: i32[] = [0xE0D, 0xF70F, 0xF89A, 0xE10, 0xF700, 0xF89E];
 // a descender that can go, 3 with a descender that stays, or 4 for another
 // character.
 function consonant_kind(u: i32): i32 {
-  if (u == 0xE1B || u == 0xE1D || u == 0xE1F) {
+  if u == 0xE1B || u == 0xE1D || u == 0xE1F {
     return 1;
   }
-  if (u == 0xE0D || u == 0xE10) {
+  if u == 0xE0D || u == 0xE10 {
     return 2;
   }
-  if (u == 0xE0E || u == 0xE0F) {
+  if u == 0xE0E || u == 0xE0F {
     return 3;
   }
-  return if (u >= 0xE01 && u <= 0xE2E) { 0 } else { 4 };
+  return if u >= 0xE01 && u <= 0xE2E { 0 } else { 4 };
 }
 
 // The above vowels of the machines of the Thai marks, as ranges.
@@ -1285,13 +1285,13 @@ const THAI_ABOVE_VOWELS: i32[] = [0xE31, 0xE31, 0xE34, 0xE37, 0xE47, 0xE47, 0xE4
 // The kind of the Thai mark `u`: 0 above vowel, 1 below vowel, 2 tone mark,
 // or -1 for another character.
 function thai_mark_kind(u: i32): i32 {
-  if (in_ranges(u, THAI_ABOVE_VOWELS)) {
+  if in_ranges(u, THAI_ABOVE_VOWELS) {
     return 0;
   }
-  if (u >= 0xE38 && u <= 0xE3A) {
+  if u >= 0xE38 && u <= 0xE3A {
     return 1;
   }
-  return if (u >= 0xE48 && u <= 0xE4C) { 2 } else { -1 };
+  return if u >= 0xE48 && u <= 0xE4C { 2 } else { -1 };
 }
 
 // `cs` with the glyphs of the private use area that the machines give, when
@@ -1304,7 +1304,7 @@ function thai_pua(f: truetype.Font, cs: Chars): Chars {
   for i in 0..cs.cps.len() {
     let u = cs.cps[i] as i32;
     let kind = thai_mark_kind(u);
-    if (kind < 0) {
+    if kind < 0 {
       let ck = consonant_kind(u);
       above = ABOVE_STARTS[ck];
       below = BELOW_STARTS[ck];
@@ -1315,8 +1315,8 @@ function thai_pua(f: truetype.Font, cs: Chars): Chars {
     let down = BELOW_EDGES[below * 3 + kind];
     above = up % 4;
     below = down % 4;
-    let action = if (up / 4 != 0) { up / 4 } else { down / 4 };
-    let at = if (action == RD) { base } else { i };
+    let action = if up / 4 != 0 { up / 4 } else { down / 4 };
+    let at = if action == RD { base } else { i };
     shown = shown.with(at, pua_glyph(f, shown[at], action));
   }
   return Chars { ...cs, shown: shown };
@@ -1326,14 +1326,14 @@ function thai_pua(f: truetype.Font, cs: Chars): Chars {
 // `action`, when the font `f` has its glyph, or else `u`.
 function pua_glyph(f: truetype.Font, u: i32, action: i32): i32 {
   let table = [SD_GLYPHS, SL_GLYPHS, SDL_GLYPHS, RD_GLYPHS];
-  if (action == 0) {
+  if action == 0 {
     return u;
   }
   let t = table[action - 1];
   let k = 0;
-  while (k < t.len()) {
-    if (t[k] == u) {
-      return if (f.glyph(t[k + 1]) != 0) { t[k + 1] } else if (f.glyph(t[k + 2]) != 0) { t[k + 2] } else { u };
+  while k < t.len() {
+    if t[k] == u {
+      return if f.glyph(t[k + 1]) != 0 { t[k + 1] } else if f.glyph(t[k + 2]) != 0 { t[k + 2] } else { u };
     }
     k += 3;
   }
@@ -1365,7 +1365,7 @@ function position_features(): Feature[] {
 // The features of the direction of a run, which apply in the stage after
 // `rvrn`. The feature `rtlm` applies to the characters that do not mirror.
 function direction_features(rtl: bool): Feature[] {
-  if (rtl) {
+  if rtl {
     return [feature("rtla", GLOBAL, 0), feature("rtlm", RTLM, 0)];
   }
   return [feature("ltra", GLOBAL, 0), feature("ltrm", GLOBAL, 0)];
@@ -1392,10 +1392,10 @@ function features_of(tags: string[], opts: i32): Feature[] {
 // when the font has no `rclt`.
 function default_features(f: truetype.Font, script: string, rtl: bool): Feature[][] {
   let zwj = truetype.MANUAL_ZWJ;
-  if (script == "arab") {
+  if script == "arab" {
     let start = [[feature("rvrn", GLOBAL, 0)], direction_features(true), [feature("ccmp", GLOBAL, zwj), feature("locl", GLOBAL, zwj)], [feature("isol", ISOL, zwj)], [feature("fina", FINA, zwj)], [feature("medi", MEDI, zwj)], [feature("init", INIT, zwj)], [feature("rlig", GLOBAL, zwj)]];
     let last = [feature("liga", GLOBAL, zwj), feature("clig", GLOBAL, zwj), feature("mset", GLOBAL, zwj)];
-    if (f.has_feature(script, "rclt")) {
+    if f.has_feature(script, "rclt") {
       return start.append([feature("calt", GLOBAL, zwj), feature("rclt", GLOBAL, 0)].concat(last));
     }
     return start.append([feature("calt", GLOBAL, zwj)]).append(last);
@@ -1439,7 +1439,7 @@ pub function (shaper: Shaper) has_words_apart(): bool {
 // kern table divides the distance of a pair between the two glyphs, so a
 // word does not have the full distance.
 function words_apart(shaper: Shaper): bool {
-  let plain = match (shaper.kind) {
+  let plain = match shaper.kind {
     Default => shaper.script != "arab" && !shaper.placing.rtl && !shaper.placing.kern,
     _ => false,
   };
@@ -1465,7 +1465,7 @@ pub function shaper(f: truetype.Font, script: string): Shaper {
 // The shaper of `script` in `font`. With `prepare`, it keeps the tables that
 // make each run faster.
 function shaper_of(font: truetype.Font, script: string, prepare: bool): Shaper {
-  let f = if (prepare) { font.with_glyph_classes().with_character_table() } else { font };
+  let f = if prepare { font.with_glyph_classes().with_character_table() } else { font };
   let (kind, gsub, gpos) = kind_of(f, script, prepare);
   let stages: Stage[] = [];
   for features in shaper_features(f, kind, script) {
@@ -1473,24 +1473,24 @@ function shaper_of(font: truetype.Font, script: string, prepare: bool): Shaper {
   }
   let none = Stage { lookups: [], masks: [], opts: [], prepared: [] };
   let placing = placing_of(f, kind, script, gpos);
-  let positioning = if (placing.gpos) { stage_lookups(f, gpos, position_features(), true, prepare) } else { none };
-  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none, marks: if (f.has_glyph_classes()) { [] } else { nonspacing_marks() }, apart: false };
-  if (script == "arab") {
+  let positioning = if placing.gpos { stage_lookups(f, gpos, position_features(), true, prepare) } else { none };
+  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none, marks: if f.has_glyph_classes() { [] } else { nonspacing_marks() }, apart: false };
+  if script == "arab" {
     return with_arabic_fallback(shaper, prepare);
   }
-  return if (prepare) { Shaper { ...shaper, apart: words_apart(shaper) } } else { shaper };
+  return if prepare { Shaper { ...shaper, apart: words_apart(shaper) } } else { shaper };
 }
 
 // The shaper of `script` in the font `f`, and the scripts of its GSUB and
 // GPOS lookups.
 function kind_of(f: truetype.Font, script: string, prepare: bool): (Kind, string, string) {
-  if (script == "khmr") {
+  if script == "khmr" {
     return (Khmer, script, script);
   }
-  if (script == "hang") {
+  if script == "hang" {
     return (Hangul, script, script);
   }
-  if (script == "mymr") {
+  if script == "mymr" {
     if let Some((gsub, gpos)) = myanmar_tags(f) {
       return (Myanmar, gsub, gpos);
     }
@@ -1506,7 +1506,7 @@ function kind_of(f: truetype.Font, script: string, prepare: bool): (Kind, string
 
 // The features of each stage of GSUB.
 function shaper_features(f: truetype.Font, kind: Kind, script: string): Feature[][] {
-  return match (kind) {
+  return match kind {
     Khmer => khmer_features(),
     Hangul => hangul_features(),
     Myanmar => myanmar_features(),
@@ -1518,7 +1518,7 @@ function shaper_features(f: truetype.Font, kind: Kind, script: string): Feature[
 
 // The glyphs of `text`, as `shape` gives them.
 pub function (shaper: Shaper) shape(text: string): truetype.Run {
-  return match (shaper.kind) {
+  return match shaper.kind {
     Khmer => khmer_shaped(shaper, text),
     Hangul => hangul_shaped(shaper, text),
     Myanmar => myanmar_shaped(shaper, text),
@@ -1547,7 +1547,7 @@ pub function script_tag(code: string): string {
   let codes = ["laoo", "nkoo", "vaii", "yiii", "hira", "zyyy", "zinh", "zzzz"];
   let tags = ["lao ", "nko ", "vai ", "yi  ", "kana", "DFLT", "DFLT", "DFLT"];
   for k in 0..codes.len() {
-    if (codes[k] == code) {
+    if codes[k] == code {
       return tags[k];
     }
   }
@@ -1570,7 +1570,7 @@ function default_shaped(shaper: Shaper, text: string): truetype.Run {
   let r = run_of_chars(f, cs, masks_of(cs, arabic), [], shaper.marks);
   for k in 0..shaper.stages.len() {
     r = staged(shaper, r, k);
-    if (arabic && k == RLIG_STAGE) {
+    if arabic && k == RLIG_STAGE {
       r = apply_lookups(shaper.forms, r, shaper.fallback, false);
     }
   }
@@ -1579,7 +1579,7 @@ function default_shaped(shaper: Shaper, text: string): truetype.Run {
 
 // The mask of each character of `cs`, with its joining form in Arabic.
 function masks_of(cs: Chars, arabic: bool): i32[] {
-  if (!arabic) {
+  if !arabic {
     return cs.masks;
   }
   let shapes = forms(cs.cps);
@@ -1593,7 +1593,7 @@ function masks_of(cs: Chars, arabic: bool): i32[] {
 // The script of the GPOS lookups of the default shaper. HarfBuzz takes the
 // new Myanmar tag first.
 function gpos_tag(f: truetype.Font, script: string): string {
-  return if (script == "mymr" && f.has_script("mym2", true)) { "mym2" } else { script };
+  return if script == "mymr" && f.has_script("mym2", true) { "mym2" } else { script };
 }
 
 // `cs` after the steps of HarfBuzz before the normalization: the split of
@@ -1601,11 +1601,11 @@ function gpos_tag(f: truetype.Font, script: string): string {
 // Thai font with no Thai GSUB script, and the mirrors in a run from right
 // to left.
 function preprocessed(f: truetype.Font, cs: Chars, script: string, rtl: bool): Chars {
-  let out = if (script == "thai" || script == "lao ") { sara_am_split(cs) } else { cs };
-  if (script == "thai" && !f.has_script("thai", false)) {
+  let out = if script == "thai" || script == "lao " { sara_am_split(cs) } else { cs };
+  if script == "thai" && !f.has_script("thai", false) {
     out = thai_pua(f, out);
   }
-  return if (rtl) { mirrored(f, out) } else { out };
+  return if rtl { mirrored(f, out) } else { out };
 }
 
 // `cs` with each character that has a mirror in the font `f` changed to
@@ -1614,7 +1614,7 @@ function mirrored(f: truetype.Font, cs: Chars): Chars {
   let out = cs;
   for i in 0..cs.cps.len() {
     let m = unicode.bidi_mirror(cs.cps[i]);
-    if (m >= 0 && m != cs.cps[i] as i32 && f.glyph(m) != 0) {
+    if m >= 0 && m != cs.cps[i] as i32 && f.glyph(m) != 0 {
       out = Chars { ...out, cps: out.cps.with(i, m as char), shown: out.shown.with(i, m) };
     } else {
       out = Chars { ...out, masks: out.masks.with(i, out.masks[i] | RTLM) };
@@ -1640,8 +1640,8 @@ function stage_lookups(f: truetype.Font, script: string, features: Feature[], gp
     let ms: i32[] = [];
     let os: i32[] = [];
     let at = 0;
-    for li in if (gpos) { f.position_lookups(script, ft.tag) } else { f.feature_lookups(script, ft.tag) } {
-      while (at < n && lookups[at] < li) {
+    for li in if gpos { f.position_lookups(script, ft.tag) } else { f.feature_lookups(script, ft.tag) } {
+      while at < n && lookups[at] < li {
         ls = ls.append(lookups[at]);
         ms = ms.append(masks[at]);
         os = os.append(opts[at]);
@@ -1649,7 +1649,7 @@ function stage_lookups(f: truetype.Font, script: string, features: Feature[], gp
       }
       let mask = ft.mask;
       let opt = ft.opts;
-      if (at < n && lookups[at] == li) {
+      if at < n && lookups[at] == li {
         mask |= masks[at];
         opt |= opts[at];
         at += 1;
@@ -1667,16 +1667,16 @@ function stage_lookups(f: truetype.Font, script: string, features: Feature[], gp
     masks = ms;
     opts = os;
   }
-  return Stage { lookups: lookups, masks: masks, opts: opts, prepared: if (prepare) { f.prepare_lookups(lookups, gpos) } else { [] } };
+  return Stage { lookups: lookups, masks: masks, opts: opts, prepared: if prepare { f.prepare_lookups(lookups, gpos) } else { [] } };
 }
 
 function apply_lookups(f: truetype.Font, r: truetype.Run, stage: Stage, gpos: bool): truetype.Run {
-  if (stage.prepared.len() > 0) {
+  if stage.prepared.len() > 0 {
     return truetype.apply_each(stage.prepared, r, stage.masks, stage.opts);
   }
   let run = r;
   for k in 0..stage.lookups.len() {
-    run = if (gpos) { f.position(run, stage.lookups[k], stage.masks[k], stage.opts[k]) } else { f.substitute(run, stage.lookups[k], stage.masks[k], stage.opts[k]) };
+    run = if gpos { f.position(run, stage.lookups[k], stage.masks[k], stage.opts[k]) } else { f.substitute(run, stage.lookups[k], stage.masks[k], stage.opts[k]) };
   }
   return run;
 }
@@ -1770,7 +1770,7 @@ function with_syllables(r: truetype.Run, grammar: string): truetype.Run {
   let props = r.props;
   let serial = 1;
   let i = 0;
-  while (i < cats.len()) {
+  while i < cats.len() {
     let (end, kind) = syllable_by(grammar, cats, i);
     for k in i..end {
       props = props.with(k, props[k] & (1 << truetype.SYLLABLE_SHIFT) - 1 | (serial << 4 | kind) << truetype.SYLLABLE_SHIFT);
@@ -1784,10 +1784,10 @@ function with_syllables(r: truetype.Run, grammar: string): truetype.Run {
 // The end and the type of the syllable of the grammar `grammar` that starts
 // at `i`.
 function syllable_by(grammar: string, cats: i32[], i: i32): (i32, i32) {
-  if (grammar == "khmer") {
+  if grammar == "khmer" {
     return khmer_syllable_from(cats, i);
   }
-  return if (grammar == "myanmar") { myanmar_syllable_from(cats, i) } else { syllable_from(cats, i) };
+  return if grammar == "myanmar" { myanmar_syllable_from(cats, i) } else { syllable_from(cats, i) };
 }
 
 // The end and the type of the syllable that starts at `i`. A lone SMPst is
@@ -1796,32 +1796,32 @@ function syllable_from(cats: i32[], i: i32): (i32, i32) {
   let at = [i];
   // Only the consonant production can consume an ordinary consonant first.
   // Ra has its own category and may instead start a reph.
-  if (cats[i] == CAT_C) {
+  if cats[i] == CAT_C {
     let consonant = consonant_syllable(cats, at);
     return (consonant[consonant.len() - 1], 0);
   }
   let best = i;
   let kind = SYL_OTHER;
   for k in 0..=SYL_BROKEN {
-    let e = match (k) {
+    let e = match k {
       0 => consonant_syllable(cats, at),
       1 => vowel_syllable(cats, at),
       2 => standalone_cluster(cats, at),
       SYL_SYMBOL => symbol_cluster(cats, at),
       _ => broken_cluster(cats, at),
     };
-    if (k == SYL_BROKEN && cats[i] == CAT_SMPST && best == i) {
+    if k == SYL_BROKEN && cats[i] == CAT_SMPST && best == i {
       best = i + 1;
     }
-    if (e.len() > 0 && e[e.len() - 1] > best) {
+    if e.len() > 0 && e[e.len() - 1] > best {
       best = e[e.len() - 1];
       kind = k;
-      if (best == cats.len()) {
+      if best == cats.len() {
         return (best, kind);
       }
     }
   }
-  return if (best == i) { (i + 1, SYL_OTHER) } else { (best, kind) };
+  return if best == i { (i + 1, SYL_OTHER) } else { (best, kind) };
 }
 
 // The positions after a character of a category of `set` at each position
@@ -1829,7 +1829,7 @@ function syllable_from(cats: i32[], i: i32): (i32, i32) {
 function step(cats: i32[], xs: i32[], set: i64): i32[] {
   let out: i32[] = [];
   for x in xs {
-    if (steps_at(cats, x, set)) {
+    if steps_at(cats, x, set) {
       out = out.append(x + 1);
     }
   }
@@ -1838,26 +1838,26 @@ function step(cats: i32[], xs: i32[], set: i64): i32[] {
 
 // The positions of `xs` and `ys`, in order, each one time.
 function either(xs: i32[], ys: i32[]): i32[] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return ys;
   }
-  if (ys.len() == 0 || holds_all(xs, ys)) {
+  if ys.len() == 0 || holds_all(xs, ys) {
     return xs;
   }
-  if (holds_all(ys, xs)) {
+  if holds_all(ys, xs) {
     return ys;
   }
   let out: i32[] = [];
   let (i, j) = (0, 0);
-  while (i < xs.len() || j < ys.len()) {
+  while i < xs.len() || j < ys.len() {
     let take_x = j >= ys.len() || i < xs.len() && xs[i] <= ys[j];
-    let v = if (take_x) { xs[i] } else { ys[j] };
-    if (take_x) {
+    let v = if take_x { xs[i] } else { ys[j] };
+    if take_x {
       i += 1;
     } else {
       j += 1;
     }
-    if (out.len() == 0 || out[out.len() - 1] != v) {
+    if out.len() == 0 || out[out.len() - 1] != v {
       out = out.append(v);
     }
   }
@@ -1866,15 +1866,15 @@ function either(xs: i32[], ys: i32[]): i32[] {
 
 // Whether each position of `ys` is in `xs`. Both are in order, each one time.
 function holds_all(xs: i32[], ys: i32[]): bool {
-  if (ys.len() > xs.len()) {
+  if ys.len() > xs.len() {
     return false;
   }
   let i = 0;
   for y in ys {
-    while (i < xs.len() && xs[i] < y) {
+    while i < xs.len() && xs[i] < y {
       i += 1;
     }
-    if (i == xs.len() || xs[i] != y) {
+    if i == xs.len() || xs[i] != y {
       return false;
     }
   }
@@ -1884,19 +1884,19 @@ function holds_all(xs: i32[], ys: i32[]): bool {
 // The positions of `xs`, and those after one character of `set`.
 function optional(cats: i32[], xs: i32[], set: i64): i32[] {
   let first = 0;
-  while (first < xs.len() && !steps_at(cats, xs[first], set)) {
+  while first < xs.len() && !steps_at(cats, xs[first], set) {
     first += 1;
   }
-  if (first == xs.len()) {
+  if first == xs.len() {
     return xs;
   }
   let out: i32[] = [];
   for k in 0..xs.len() {
     let x = xs[k];
-    if (out.len() == 0 || out[out.len() - 1] != x) {
+    if out.len() == 0 || out[out.len() - 1] != x {
       out = out.append(x);
     }
-    if (k >= first && steps_at(cats, x, set)) {
+    if k >= first && steps_at(cats, x, set) {
       out = out.append(x + 1);
     }
   }
@@ -1911,22 +1911,22 @@ function steps_at(cats: i32[], x: i32, set: i64): bool {
 // The positions after any count of characters of `set`.
 function any_of(cats: i32[], xs: i32[], set: i64): i32[] {
   let first = 0;
-  while (first < xs.len() && !steps_at(cats, xs[first], set)) {
+  while first < xs.len() && !steps_at(cats, xs[first], set) {
     first += 1;
   }
-  if (first == xs.len()) {
+  if first == xs.len() {
     return xs;
   }
   let out: i32[] = [];
   let end = -1;
   for start in xs {
     // An earlier match already reached every position through end.
-    if (start <= end) {
+    if start <= end {
       continue;
     }
     end = start;
     out = out.append(end);
-    while (end < cats.len() && (set >> cats[end] as i64 & 1i64) != 0i64) {
+    while end < cats.len() && (set >> cats[end] as i64 & 1i64) != 0i64 {
       end += 1;
       out = out.append(end);
     }
@@ -1985,7 +1985,7 @@ function halant_or_matra_group(cats: i32[], xs: i32[]): i32[] {
   let final_halant = either(halant_group(cats, xs), step(cats, step(cats, xs, cat_bit(CAT_H)), cat_bit(CAT_ZWNJ)));
   let all = xs;
   let next = xs;
-  while (next.len() > 0) {
+  while next.len() > 0 {
     next = matra_group(cats, next);
     all = either(all, next);
   }
@@ -1994,12 +1994,12 @@ function halant_or_matra_group(cats: i32[], xs: i32[]): i32[] {
 
 // complex_syllable_tail = (halant_group cn)* CM? halant_or_matra_group syllable_tail
 function complex_tail(cats: i32[], xs: i32[]): i32[] {
-  if (xs.len() == 0) {
+  if xs.len() == 0 {
     return xs;
   }
   let all = xs;
   let next = xs;
-  while (next.len() > 0) {
+  while next.len() > 0 {
     next = consonant_group(cats, halant_group(cats, next));
     all = either(all, next);
   }
@@ -2134,7 +2134,7 @@ function indic_config(script: string): Option[Config] {
   let rephs = [REPH_BEFORE_POST, REPH_AFTER_SUB, REPH_BEFORE_SUB, REPH_BEFORE_POST, REPH_AFTER_MAIN, REPH_AFTER_POST, REPH_AFTER_POST, REPH_AFTER_POST, REPH_AFTER_MAIN];
   let modes = [MODE_IMPLICIT, MODE_IMPLICIT, MODE_IMPLICIT, MODE_IMPLICIT, MODE_IMPLICIT, MODE_IMPLICIT, MODE_EXPLICIT, MODE_IMPLICIT, MODE_LOG_REPHA];
   for k in 0..scripts.len() {
-    if (scripts[k] == script) {
+    if scripts[k] == script {
       let post_only = script == "telu" || script == "knda";
       return Some(Config { script: script, tag: tags[k], virama: viramas[k], reph_pos: rephs[k], reph_mode: modes[k], post_only: post_only });
     }
@@ -2145,12 +2145,12 @@ function indic_config(script: string): Option[Config] {
 // The rules of the Indic shaper for the script of `c` in `f`, or None when
 // the default shaper applies.
 function rules_of(f: truetype.Font, c: Config): Option[IndicRules] {
-  let gsub = if (f.has_script(c.tag, false)) { c.tag } else { c.script };
+  let gsub = if f.has_script(c.tag, false) { c.tag } else { c.script };
   let neither = gsub == c.script && !f.has_script(c.script, false);
-  if (neither && (f.has_script("DFLT", false) || !f.has_script("dflt", false) && f.has_script("latn", false))) {
+  if neither && (f.has_script("DFLT", false) || !f.has_script("dflt", false) && f.has_script("latn", false)) {
     return None;
   }
-  let gpos = if (f.has_script(c.tag, true)) { c.tag } else { c.script };
+  let gpos = if f.has_script(c.tag, true) { c.tag } else { c.script };
   let old_spec = gsub != c.tag;
   return Some(IndicRules {
     config: c, gsub: gsub, gpos: gpos, old_spec: old_spec, zero: !old_spec && c.script != "mlym",
@@ -2203,7 +2203,7 @@ function indic_features(): Feature[][] {
 // consonant.
 function indic_rules(f: truetype.Font, script: string, prepare: bool): Option[IndicRules] {
   let p = rules_of(f, indic_config(script)?)?;
-  return Some(if (prepare) { IndicRules { ...p, consonants: consonant_table(f, p) } } else { p });
+  return Some(if prepare { IndicRules { ...p, consonants: consonant_table(f, p) } } else { p });
 }
 
 function indic_shaped(shaper: Shaper, p: IndicRules, text: string): truetype.Run {
@@ -2234,12 +2234,12 @@ function glyphs_of(r: truetype.Run): Glyph[] {
 
 // Reuse a shared glyph column until reordering changes one of its values.
 function updated_value(own xs: i32[], at: i32, value: i32): i32[] {
-  return if (xs[at] == value) { xs } else { xs.with(at, value) };
+  return if xs[at] == value { xs } else { xs.with(at, value) };
 }
 
 // `r` with the glyphs `gs`. `r` has no positions yet.
 function run_of_glyphs(r: truetype.Run, gs: Glyph[]): truetype.Run {
-  if (gs.len() == r.glyphs.len()) {
+  if gs.len() == r.glyphs.len() {
     let glyphs = r.glyphs;
     let clusters = r.clusters;
     let masks = r.masks;
@@ -2317,7 +2317,7 @@ function ligated_alone(g: Glyph): bool {
 // The end of the syllable that starts at `start`.
 function syllable_end(gs: Glyph[], start: i32): i32 {
   let end = start + 1;
-  while (end < gs.len() && syllable_of(gs[end]) == syllable_of(gs[start])) {
+  while end < gs.len() && syllable_of(gs[end]) == syllable_of(gs[start]) {
     end += 1;
   }
   return end;
@@ -2327,7 +2327,7 @@ function syllable_end(gs: Glyph[], start: i32): i32 {
 // merge_clusters of HarfBuzz joins them: the range grows over the glyphs
 // next to it that have the cluster of its ends.
 function merged(gs: Glyph[], start: i32, end: i32): Glyph[] {
-  if (end - start < 2) {
+  if end - start < 2 {
     return gs;
   }
   let cl = gs[start].cluster;
@@ -2335,13 +2335,13 @@ function merged(gs: Glyph[], start: i32, end: i32): Glyph[] {
     cl = cl.min(gs[i].cluster);
   }
   let (a, b) = (start, end);
-  if (cl != gs[b - 1].cluster) {
-    while (b < gs.len() && gs[b - 1].cluster == gs[b].cluster) {
+  if cl != gs[b - 1].cluster {
+    while b < gs.len() && gs[b - 1].cluster == gs[b].cluster {
       b += 1;
     }
   }
-  if (cl != gs[a].cluster) {
-    while (a > 0 && gs[a - 1].cluster == gs[a].cluster) {
+  if cl != gs[a].cluster {
+    while a > 0 && gs[a - 1].cluster == gs[a].cluster {
       a -= 1;
     }
   }
@@ -2357,13 +2357,13 @@ function merged(gs: Glyph[], start: i32, end: i32): Glyph[] {
 function moved(gs: Glyph[], from: i32, to: i32): Glyph[] {
   let g = gs[from];
   let out = gs;
-  if (from < to) {
+  if from < to {
     for i in from..to {
       out = out.with(i, out[i + 1]);
     }
   } else {
     let i = from;
-    while (i > to) {
+    while i > to {
       out = out.with(i, out[i - 1]);
       i -= 1;
     }
@@ -2384,10 +2384,10 @@ function reversed(gs: Glyph[], start: i32, end: i32): Glyph[] {
 function initially_reordered(f: truetype.Font, p: IndicRules, gs0: Glyph[]): Glyph[] {
   let gs = with_dotted_circles(f, with_consonant_positions(p, gs0), SYL_BROKEN, INDIC_CIRCLE, CAT_REPHA);
   let start = 0;
-  while (start < gs.len()) {
+  while start < gs.len() {
     let end = syllable_end(gs, start);
     let kind = syllable_of(gs[start]) & 15;
-    if (kind <= SYL_BROKEN && kind != SYL_SYMBOL) {
+    if kind <= SYL_BROKEN && kind != SYL_SYMBOL {
       gs = reordered_syllable(p, gs, start, end);
     }
     start = end;
@@ -2399,26 +2399,26 @@ function initially_reordered(f: truetype.Font, p: IndicRules, gs0: Glyph[]): Gly
 // when the lookups of blwf or vatu join it with the virama, and after the
 // base when those of pstf or pref do.
 function with_consonant_positions(p: IndicRules, gs0: Glyph[]): Glyph[] {
-  if (p.virama == 0) {
+  if p.virama == 0 {
     return gs0;
   }
   let gs = gs0;
   let known: i32[] = [];
   let found: i32[] = [];
   for i in 0..gs.len() {
-    if (pos_of(gs[i]) != POS_BASE_C) {
+    if pos_of(gs[i]) != POS_BASE_C {
       continue;
     }
     let id = gs[i].id;
-    if (id >= 0 && id < p.consonants.len() && p.consonants[id] != 0) {
+    if id >= 0 && id < p.consonants.len() && p.consonants[id] != 0 {
       gs = gs.with(i, with_pos(gs[i], p.consonants[id]));
       continue;
     }
     let k = 0;
-    while (k < known.len() && known[k] != gs[i].id) {
+    while k < known.len() && known[k] != gs[i].id {
       k += 1;
     }
-    if (k == known.len()) {
+    if k == known.len() {
       known = known.append(gs[i].id);
       found = found.append(consonant_position(p, gs[i].id));
     }
@@ -2430,7 +2430,7 @@ function with_consonant_positions(p: IndicRules, gs0: Glyph[]): Glyph[] {
 // The position of the glyph of each base consonant of the block of the
 // script of `p`, by glyph, as `consonant_position` gives it.
 function consonant_table(f: truetype.Font, p: IndicRules): i32[] {
-  if (p.virama == 0) {
+  if p.virama == 0 {
     return [];
   }
   let block = p.config.virama & ~127;
@@ -2439,7 +2439,7 @@ function consonant_table(f: truetype.Font, p: IndicRules): i32[] {
   for c in block..block + 128 {
     let g = f.glyph(c);
     // A format 12 character map can give a glyph that is not in 16 bits.
-    if (g > 0 && g <= 65535 && (indic.properties(c) >> POS_SHIFT & 15) == POS_BASE_C) {
+    if g > 0 && g <= 65535 && (indic.properties(c) >> POS_SHIFT & 15) == POS_BASE_C {
       ids = ids.append(g);
       most = most.max(g);
     }
@@ -2452,10 +2452,10 @@ function consonant_table(f: truetype.Font, p: IndicRules): i32[] {
 }
 
 function consonant_position(p: IndicRules, g: i32): i32 {
-  if (with_virama(p, p.blwf_lookups, g) || with_virama(p, p.vatu_lookups, g)) {
+  if with_virama(p, p.blwf_lookups, g) || with_virama(p, p.vatu_lookups, g) {
     return POS_BELOW_C;
   }
-  if (with_virama(p, p.pstf_lookups, g) || with_virama(p, p.pref_lookups, g)) {
+  if with_virama(p, p.pstf_lookups, g) || with_virama(p, p.pref_lookups, g) {
     return POS_POST_C;
   }
   return POS_BASE_C;
@@ -2464,7 +2464,7 @@ function consonant_position(p: IndicRules, g: i32): i32 {
 // Whether one of the lookups joins the virama and the glyph `g`, in either
 // order: some fonts have the order of the old specification in new tables.
 function with_virama(p: IndicRules, lookups: truetype.PreparedLookup[], g: i32): bool {
-  if (lookups.len() == 0) {
+  if lookups.len() == 0 {
     return false;
   }
   return truetype.would_substitute_lookups(lookups, [p.virama, g], p.zero) || truetype.would_substitute_lookups(lookups, [g, p.virama], p.zero);
@@ -2475,14 +2475,14 @@ function with_virama(p: IndicRules, lookups: truetype.PreparedLookup[], g: i32):
 // glyph. The circle has the shaper value `value`.
 function with_dotted_circles(f: truetype.Font, gs: Glyph[], broken: i32, value: i32, repha: i32): Glyph[] {
   let first = 0;
-  while (first < gs.len() && (syllable_of(gs[first]) & 15) != broken) {
+  while first < gs.len() && (syllable_of(gs[first]) & 15) != broken {
     first += 1;
   }
-  if (first == gs.len()) {
+  if first == gs.len() {
     return gs;
   }
   let circle = f.glyph(0x25CC);
-  if (circle == 0) {
+  if circle == 0 {
     return gs;
   }
   let out: Glyph[] = [];
@@ -2491,16 +2491,16 @@ function with_dotted_circles(f: truetype.Font, gs: Glyph[], broken: i32, value: 
   }
   let last = 0;
   let i = first;
-  while (i < gs.len()) {
+  while i < gs.len() {
     let s = syllable_of(gs[i]);
-    if (s == last || (s & 15) != broken) {
+    if s == last || (s & 15) != broken {
       out = out.append(gs[i]);
       i += 1;
       continue;
     }
     last = s;
     let g = Glyph { id: circle, cluster: gs[i].cluster, mask: gs[i].mask, lig: 0, prop: s << truetype.SYLLABLE_SHIFT, var: value, key: 0 };
-    while (i < gs.len() && syllable_of(gs[i]) == s && cat_of(gs[i]) == repha) {
+    while i < gs.len() && syllable_of(gs[i]) == s && cat_of(gs[i]) == repha {
       out = out.append(gs[i]);
       i += 1;
     }
@@ -2515,7 +2515,7 @@ function with_dotted_circles(f: truetype.Font, gs: Glyph[], broken: i32, value: 
 function base_of(p: IndicRules, gs: Glyph[], start: i32, end: i32): (i32, bool) {
   let limit = reph_limit(p, gs, start, end);
   let reph = limit > start;
-  let base = base_search(gs, start, end, limit, if (reph) { start } else { end });
+  let base = base_search(gs, start, end, limit, if reph { start } else { end });
   // A Ra and a virama with no other consonant do not form a reph.
   return (base, reph && !(base == start && limit - base <= 2));
 }
@@ -2524,11 +2524,11 @@ function base_of(p: IndicRules, gs: Glyph[], start: i32, end: i32): (i32, bool) 
 // when no reph forms there. In Malayalam the reph is a repha character.
 function reph_limit(p: IndicRules, gs: Glyph[], start: i32, end: i32): i32 {
   let logical = p.config.reph_mode == MODE_LOG_REPHA;
-  if (logical && cat_of(gs[start]) != CAT_REPHA || !logical && (!p.rphf || start + 3 > end || !reph_formed(p, gs, start))) {
+  if logical && cat_of(gs[start]) != CAT_REPHA || !logical && (!p.rphf || start + 3 > end || !reph_formed(p, gs, start)) {
     return start;
   }
-  let limit = start + (if (logical) { 1 } else { 2 });
-  while (limit < end && is_one_of(gs[limit], joiner_bits())) {
+  let limit = start + (if logical { 1 } else { 2 });
+  while limit < end && is_one_of(gs[limit], joiner_bits()) {
     limit += 1;
   }
   return limit;
@@ -2538,7 +2538,7 @@ function reph_limit(p: IndicRules, gs: Glyph[], start: i32, end: i32): i32 {
 // must follow them.
 function reph_formed(p: IndicRules, gs: Glyph[], start: i32): bool {
   let two = [gs[start].id, gs[start + 1].id];
-  if (p.config.reph_mode == MODE_IMPLICIT) {
+  if p.config.reph_mode == MODE_IMPLICIT {
     return !is_one_of(gs[start + 2], joiner_bits()) && truetype.would_substitute_lookups(p.rphf_lookups, two, p.zero);
   }
   return cat_of(gs[start + 2]) == CAT_ZWJ && (truetype.would_substitute_lookups(p.rphf_lookups, two, p.zero) || truetype.would_substitute_lookups(p.rphf_lookups, two.append(gs[start + 2].id), p.zero));
@@ -2551,18 +2551,18 @@ function base_search(gs: Glyph[], start: i32, end: i32, limit: i32, base0: i32):
   let base = base0;
   let i = end;
   let below = false;
-  while (true) {
+  while true {
     i -= 1;
-    if (is_one_of(gs[i], consonant_bits())) {
+    if is_one_of(gs[i], consonant_bits()) {
       base = i;
-      if (full_form(pos_of(gs[i]), below)) {
+      if full_form(pos_of(gs[i]), below) {
         break;
       }
       below = below || pos_of(gs[i]) == POS_BELOW_C;
-    } else if (half_requested(gs, start, i)) {
+    } else if half_requested(gs, start, i) {
       break;
     }
-    if (i <= limit) {
+    if i <= limit {
       break;
     }
   }
@@ -2587,20 +2587,20 @@ function reordered_syllable(p: IndicRules, gs0: Glyph[], start: i32, end: i32): 
   for i in start..base {
     gs = gs.with(i, with_pos(gs[i], pos_of(gs[i]).min(POS_PRE_C)));
   }
-  if (base < end) {
+  if base < end {
     gs = gs.with(base, with_pos(gs[base], POS_BASE_C));
   }
-  if (reph) {
+  if reph {
     gs = gs.with(start, with_pos(gs[start], POS_RA_TO_BECOME_REPH));
   }
-  if (p.old_spec) {
+  if p.old_spec {
     gs = halant_moved(gs, base, end, p.config.script == "knda");
   }
   gs = marks_attached(gs, start, end, base);
   gs = sorted_syllable(p, gs, start, end);
   let new_base = end;
   for i in start..end {
-    if (pos_of(gs[i]) == POS_BASE_C) {
+    if pos_of(gs[i]) == POS_BASE_C {
       new_base = i;
       break;
     }
@@ -2611,7 +2611,7 @@ function reordered_syllable(p: IndicRules, gs0: Glyph[], start: i32, end: i32): 
 // In Kannada a Ra, a halant and a ZWJ at the start of a syllable act as a
 // Ra, a ZWJ and a halant.
 function kannada_swapped(p: IndicRules, gs: Glyph[], start: i32, end: i32): Glyph[] {
-  if (p.config.script != "knda" || start + 3 > end || !is_one_of(gs[start], cat_bit(CAT_RA)) || !is_one_of(gs[start + 1], cat_bit(CAT_H)) || !is_one_of(gs[start + 2], cat_bit(CAT_ZWJ))) {
+  if p.config.script != "knda" || start + 3 > end || !is_one_of(gs[start], cat_bit(CAT_RA)) || !is_one_of(gs[start + 1], cat_bit(CAT_H)) || !is_one_of(gs[start + 2], cat_bit(CAT_ZWJ)) {
     return gs;
   }
   let out = merged(gs, start + 1, start + 3);
@@ -2623,14 +2623,14 @@ function kannada_swapped(p: IndicRules, gs: Glyph[], start: i32, end: i32): Glyp
 // as the old specification asks. In Kannada a second halant stops the move.
 function halant_moved(gs: Glyph[], base: i32, end: i32, kannada: bool): Glyph[] {
   for i in base + 1..end {
-    if (cat_of(gs[i]) != CAT_H) {
+    if cat_of(gs[i]) != CAT_H {
       continue;
     }
     let j = end - 1;
-    while (j > i && !is_one_of(gs[j], consonant_bits()) && !(kannada && cat_of(gs[j]) == CAT_H)) {
+    while j > i && !is_one_of(gs[j], consonant_bits()) && !(kannada && cat_of(gs[j]) == CAT_H) {
       j -= 1;
     }
-    return if (cat_of(gs[j]) != CAT_H && j > i) { moved(gs, i, j) } else { gs };
+    return if cat_of(gs[j]) != CAT_H && j > i { moved(gs, i, j) } else { gs };
   }
   return gs;
 }
@@ -2647,12 +2647,12 @@ function misc_attached(gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let misc = joiner_bits() | cat_bit(CAT_N) | cat_bit(CAT_RS) | cat_bit(CAT_CM) | cat_bit(CAT_H);
   let last_pos = 0;
   for i in start..end {
-    if (in_set(gs[i], misc)) {
+    if in_set(gs[i], misc) {
       // A halant does not move with a pre-base matra.
       let halant = cat_of(gs[i]) == CAT_H && last_pos == POS_PRE_M;
-      gs = gs.with(i, with_pos(gs[i], if (halant) { pos_before_matras(gs, start, i) } else { last_pos }));
-    } else if (pos_of(gs[i]) != POS_SMVD) {
-      if (cat_of(gs[i]) == CAT_MPST && i > start && cat_of(gs[i - 1]) == CAT_SM) {
+      gs = gs.with(i, with_pos(gs[i], if halant { pos_before_matras(gs, start, i) } else { last_pos }));
+    } else if pos_of(gs[i]) != POS_SMVD {
+      if cat_of(gs[i]) == CAT_MPST && i > start && cat_of(gs[i - 1]) == CAT_SM {
         gs = gs.with(i - 1, with_pos(gs[i - 1], pos_of(gs[i])));
       }
       last_pos = pos_of(gs[i]);
@@ -2665,8 +2665,8 @@ function misc_attached(gs0: Glyph[], start: i32, end: i32): Glyph[] {
 // or that of a pre-base matra when there is none.
 function pos_before_matras(gs: Glyph[], start: i32, i: i32): i32 {
   let j = i;
-  while (j > start) {
-    if (pos_of(gs[j - 1]) != POS_PRE_M) {
+  while j > start {
+    if pos_of(gs[j - 1]) != POS_PRE_M {
       return pos_of(gs[j - 1]);
     }
     j -= 1;
@@ -2680,14 +2680,14 @@ function owned_by_consonants(gs0: Glyph[], base: i32, end: i32): Glyph[] {
   let gs = gs0;
   let last = base;
   for i in base + 1..end {
-    if (is_one_of(gs[i], consonant_bits())) {
+    if is_one_of(gs[i], consonant_bits()) {
       for j in last + 1..i {
-        if (pos_of(gs[j]) < POS_SMVD) {
+        if pos_of(gs[j]) < POS_SMVD {
           gs = gs.with(j, with_pos(gs[j], pos_of(gs[i])));
         }
       }
       last = i;
-    } else if (in_set(gs[i], cat_bit(CAT_M) | cat_bit(CAT_MPST))) {
+    } else if in_set(gs[i], cat_bit(CAT_M) | cat_bit(CAT_MPST)) {
       last = i;
     }
   }
@@ -2701,13 +2701,13 @@ function sorted_syllable(p: IndicRules, gs0: Glyph[], start: i32, end: i32): Gly
   let gs = by_position(gs0, start, end);
   let base = end;
   for i in start..end {
-    if (pos_of(gs[i]) == POS_BASE_C) {
+    if pos_of(gs[i]) == POS_BASE_C {
       base = i;
       break;
     }
   }
   gs = left_matras_flipped(gs, start, base);
-  if (p.old_spec || end - start > 127) {
+  if p.old_spec || end - start > 127 {
     return merged(gs, base, end);
   }
   return cycles_merged(gs, start, end, base);
@@ -2722,7 +2722,7 @@ function by_position(gs0: Glyph[], start: i32, end: i32): Glyph[] {
   }
   for a in start + 1..end {
     let b = a;
-    while (b > start && pos_of(gs[b - 1]) > pos_of(gs[b])) {
+    while b > start && pos_of(gs[b - 1]) > pos_of(gs[b]) {
       let t = gs[b];
       gs = gs.with(b, gs[b - 1]).with(b - 1, t);
       b -= 1;
@@ -2736,18 +2736,18 @@ function by_position(gs0: Glyph[], start: i32, end: i32): Glyph[] {
 function left_matras_flipped(gs: Glyph[], start: i32, base: i32): Glyph[] {
   let (first, last) = (-1, -1);
   for i in start..base {
-    if (pos_of(gs[i]) == POS_PRE_M) {
-      first = if (first < 0) { i } else { first };
+    if pos_of(gs[i]) == POS_PRE_M {
+      first = if first < 0 { i } else { first };
       last = i;
     }
   }
-  if (first < 0 || first == last) {
+  if first < 0 || first == last {
     return gs;
   }
   let out = reversed(gs, first, last + 1);
   let i = first;
   for j in first..last + 1 {
-    if (in_set(out[j], cat_bit(CAT_M) | cat_bit(CAT_MPST))) {
+    if in_set(out[j], cat_bit(CAT_M) | cat_bit(CAT_MPST)) {
       out = reversed(out, i, j + 1);
       i = j + 1;
     }
@@ -2763,12 +2763,12 @@ function cycles_merged(gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
     done = done.append(false);
   }
   for i in base..end {
-    if (done[i - start]) {
+    if done[i - start] {
       continue;
     }
     let (lo, hi) = (i, i);
     let j = start + gs[i].key;
-    while (j != i) {
+    while j != i {
       lo = lo.min(j);
       hi = hi.max(j);
       done = done.with(j - start, true);
@@ -2783,10 +2783,10 @@ function cycles_merged(gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
 // syllable from `start` to `end` with the base at `base`.
 function with_initial_masks(p: IndicRules, gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
   let gs = side_masked(p, gs0, start, end, base);
-  if (p.old_spec && p.config.script == "deva") {
+  if p.old_spec && p.config.script == "deva" {
     gs = eyelash_masked(gs, start, base);
   }
-  if (p.pref && base + 2 < end) {
+  if p.pref && base + 2 < end {
     gs = pref_masked(p, gs, base, end);
   }
   return zwnj_masked(gs, start, end);
@@ -2804,11 +2804,11 @@ function with_mask(gs: Glyph[], k: i32, m: i32): Glyph[] {
 function side_masked(p: IndicRules, gs0: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
   let gs = gs0;
   let i = start;
-  while (i < end && pos_of(gs[i]) == POS_RA_TO_BECOME_REPH) {
+  while i < end && pos_of(gs[i]) == POS_RA_TO_BECOME_REPH {
     gs = with_mask(gs, i, RPHF);
     i += 1;
   }
-  let pre = if (p.old_spec || p.config.post_only) { HALF } else { HALF | BLWF };
+  let pre = if p.old_spec || p.config.post_only { HALF } else { HALF | BLWF };
   for k in start..base {
     gs = with_mask(gs, k, pre);
   }
@@ -2823,7 +2823,7 @@ function side_masked(p: IndicRules, gs0: Glyph[], start: i32, end: i32, base: i3
 function eyelash_masked(gs0: Glyph[], start: i32, base: i32): Glyph[] {
   let gs = gs0;
   for k in start..base - 1 {
-    if (cat_of(gs[k]) == CAT_RA && cat_of(gs[k + 1]) == CAT_H && (k + 2 == base || cat_of(gs[k + 2]) != CAT_ZWJ)) {
+    if cat_of(gs[k]) == CAT_RA && cat_of(gs[k + 1]) == CAT_H && (k + 2 == base || cat_of(gs[k + 2]) != CAT_ZWJ) {
       gs = with_mask(with_mask(gs, k, BLWF), k + 1, BLWF);
     }
   }
@@ -2833,7 +2833,7 @@ function eyelash_masked(gs0: Glyph[], start: i32, base: i32): Glyph[] {
 // `gs` with pref on the first two glyphs after the base that pref joins.
 function pref_masked(p: IndicRules, gs: Glyph[], base: i32, end: i32): Glyph[] {
   for k in base + 1..end - 1 {
-    if (truetype.would_substitute_lookups(p.pref_lookups, [gs[k].id, gs[k + 1].id], p.zero)) {
+    if truetype.would_substitute_lookups(p.pref_lookups, [gs[k].id, gs[k + 1].id], p.zero) {
       return with_mask(with_mask(gs, k, PREF), k + 1, PREF);
     }
   }
@@ -2844,14 +2844,14 @@ function pref_masked(p: IndicRules, gs: Glyph[], base: i32, end: i32): Glyph[] {
 function zwnj_masked(gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let gs = gs0;
   for k in start + 1..end {
-    if (!is_one_of(gs[k], joiner_bits()) || cat_of(gs[k]) != CAT_ZWNJ) {
+    if !is_one_of(gs[k], joiner_bits()) || cat_of(gs[k]) != CAT_ZWNJ {
       continue;
     }
     let j = k;
-    while (true) {
+    while true {
       j -= 1;
       gs = gs.with(j, Glyph { ...gs[j], mask: gs[j].mask & ~HALF });
-      if (j <= start || is_one_of(gs[j], consonant_bits())) {
+      if j <= start || is_one_of(gs[j], consonant_bits()) {
         break;
       }
     }
@@ -2863,7 +2863,7 @@ function zwnj_masked(gs0: Glyph[], start: i32, end: i32): Glyph[] {
 function finally_reordered(p: IndicRules, gs0: Glyph[]): Glyph[] {
   let gs = gs0;
   let start = 0;
-  while (start < gs.len()) {
+  while start < gs.len() {
     let end = syllable_end(gs, start);
     gs = final_syllable(p, gs, start, end);
     start = end;
@@ -2878,20 +2878,20 @@ function finally_reordered(p: IndicRules, gs0: Glyph[]): Glyph[] {
 // the base.
 function final_base(p: IndicRules, gs0: Glyph[], start: i32, end: i32): (Glyph[], i32, bool) {
   let base = start;
-  while (base < end && pos_of(gs0[base]) < POS_BASE_C) {
+  while base < end && pos_of(gs0[base]) < POS_BASE_C {
     base += 1;
   }
-  if (base == end) {
+  if base == end {
     return (gs0, adjusted_base(gs0, start, end, base), p.pref);
   }
   let (gs, b, try_pref) = pref_rebased(gs0, base, end, p.pref);
   base = b;
-  if (base < end && p.config.script == "mlym") {
+  if base < end && p.config.script == "mlym" {
     let (gs1, b1) = below_forms_skipped(gs, base, end);
     gs = gs1;
     base = b1;
   }
-  if (base < end && start < base && pos_of(gs[base]) > POS_BASE_C) {
+  if base < end && start < base && pos_of(gs[base]) > POS_BASE_C {
     base -= 1;
   }
   return (gs, adjusted_base(gs, start, end, base), try_pref);
@@ -2901,10 +2901,10 @@ function final_base(p: IndicRules, gs0: Glyph[], start: i32, end: i32): (Glyph[]
 // that did not ligate makes the glyph after its halants the base.
 function pref_rebased(gs: Glyph[], base: i32, end: i32, try_pref: bool): (Glyph[], i32, bool) {
   let to = pref_base(gs, base, end, try_pref);
-  if (to < 0) {
+  if to < 0 {
     return (gs, base, try_pref);
   }
-  return (if (to < end) { gs.with(to, with_pos(gs[to], POS_BASE_C)) } else { gs }, to, false);
+  return (if to < end { gs.with(to, with_pos(gs[to], POS_BASE_C)) } else { gs }, to, false);
 }
 
 // `gs` and the base after the Malayalam step: each halant after the base,
@@ -2914,13 +2914,13 @@ function below_forms_skipped(gs0: Glyph[], base0: i32, end: i32): (Glyph[], i32)
   let gs = gs0;
   let base = base0;
   let i = base + 1;
-  while (i < end) {
+  while i < end {
     i = after_joiners(gs, i, end);
-    if (i == end || !is_one_of(gs[i], cat_bit(CAT_H))) {
+    if i == end || !is_one_of(gs[i], cat_bit(CAT_H)) {
       break;
     }
     i = after_joiners(gs, i + 1, end);
-    if (i < end && is_one_of(gs[i], consonant_bits()) && pos_of(gs[i]) == POS_BELOW_C) {
+    if i < end && is_one_of(gs[i], consonant_bits()) && pos_of(gs[i]) == POS_BELOW_C {
       base = i;
       gs = gs.with(base, with_pos(gs[base], POS_BASE_C));
     }
@@ -2932,7 +2932,7 @@ function below_forms_skipped(gs0: Glyph[], base0: i32, end: i32): (Glyph[], i32)
 // The first index from `i` that is not a joiner, or `end`.
 function after_joiners(gs: Glyph[], i0: i32, end: i32): i32 {
   let i = i0;
-  while (i < end && is_one_of(gs[i], joiner_bits())) {
+  while i < end && is_one_of(gs[i], joiner_bits()) {
     i += 1;
   }
   return i;
@@ -2941,18 +2941,18 @@ function after_joiners(gs: Glyph[], i0: i32, end: i32): i32 {
 // The glyph after the halants of a pref candidate after `base` that did not
 // ligate, or -1 when the candidate ligated, or there is none.
 function pref_base(gs: Glyph[], base: i32, end: i32, try_pref: bool): i32 {
-  if (!try_pref || base + 1 >= end) {
+  if !try_pref || base + 1 >= end {
     return -1;
   }
   for i in base + 1..end {
-    if ((gs[i].mask & PREF) == 0) {
+    if (gs[i].mask & PREF) == 0 {
       continue;
     }
-    if (has_prop(gs[i], truetype.SUBSTITUTED) && ligated_alone(gs[i])) {
+    if has_prop(gs[i], truetype.SUBSTITUTED) && ligated_alone(gs[i]) {
       return -1;
     }
     let b = i;
-    while (b < end && is_one_of(gs[b], cat_bit(CAT_H))) {
+    while b < end && is_one_of(gs[b], cat_bit(CAT_H)) {
       b += 1;
     }
     return b;
@@ -2964,10 +2964,10 @@ function pref_base(gs: Glyph[], base: i32, end: i32, try_pref: bool): i32 {
 // over the nuktas and halants before it.
 function adjusted_base(gs: Glyph[], start: i32, end: i32, base0: i32): i32 {
   let base = base0;
-  if (base == end && start < base && is_one_of(gs[base - 1], cat_bit(CAT_ZWJ))) {
+  if base == end && start < base && is_one_of(gs[base - 1], cat_bit(CAT_ZWJ)) {
     base -= 1;
   }
-  while (base < end && start < base && is_one_of(gs[base], cat_bit(CAT_N) | cat_bit(CAT_H))) {
+  while base < end && start < base && is_one_of(gs[base], cat_bit(CAT_N) | cat_bit(CAT_H)) {
     base -= 1;
   }
   return base;
@@ -2978,7 +2978,7 @@ function final_syllable(p: IndicRules, gs0: Glyph[], start: i32, end: i32): Glyp
   let (gs1, base0, try_pref) = final_base(p, viramas_restored(p, gs0, start, end), start, end);
   let gs = gs1;
   let base = base0;
-  if (start + 1 < end && start < base) {
+  if start + 1 < end && start < base {
     let (gs2, b) = pre_matras_moved(p, gs, start, end, base);
     gs = gs2;
     base = b;
@@ -2986,11 +2986,11 @@ function final_syllable(p: IndicRules, gs0: Glyph[], start: i32, end: i32): Glyp
   let (gs3, b3) = reph_moved(p, gs, start, end, base);
   gs = gs3;
   base = b3;
-  if (try_pref && base + 1 < end) {
+  if try_pref && base + 1 < end {
     gs = pref_moved(p, gs, start, end, base);
   }
   // A pre-base matra at the start of a word takes the init feature.
-  if (pos_of(gs[start]) == POS_PRE_M && (start == 0 || !letter_like(gs[start - 1].var >> CP_SHIFT))) {
+  if pos_of(gs[start]) == POS_PRE_M && (start == 0 || !letter_like(gs[start - 1].var >> CP_SHIFT)) {
     gs = with_mask(gs, start, INIT);
   }
   return gs;
@@ -3001,7 +3001,7 @@ function final_syllable(p: IndicRules, gs0: Glyph[], start: i32, end: i32): Glyp
 function viramas_restored(p: IndicRules, gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let gs = gs0;
   for i in start..end {
-    if (p.virama != 0 && gs[i].id == p.virama && has_prop(gs[i], truetype.LIGATED) && has_prop(gs[i], truetype.MULTIPLIED)) {
+    if p.virama != 0 && gs[i].id == p.virama && has_prop(gs[i], truetype.LIGATED) && has_prop(gs[i], truetype.MULTIPLIED) {
       gs = gs.with(i, Glyph { ...gs[i], var: gs[i].var & ~31 | CAT_H, prop: gs[i].prop & ~(truetype.LIGATED | truetype.MULTIPLIED) });
     }
   }
@@ -3013,11 +3013,11 @@ function viramas_restored(p: IndicRules, gs0: Glyph[], start: i32, end: i32): Gl
 // not.
 function reph_moved(p: IndicRules, gs: Glyph[], start: i32, end: i32, base: i32): (Glyph[], i32) {
   let reph = start + 1 < end && pos_of(gs[start]) == POS_RA_TO_BECOME_REPH;
-  if (!reph || cat_of(gs[start]) == CAT_REPHA == ligated_alone(gs[start])) {
+  if !reph || cat_of(gs[start]) == CAT_REPHA == ligated_alone(gs[start]) {
     return (gs, base);
   }
   let to = reph_target(p, gs, start, end, base);
-  let b = if (start < base && base <= to) { base - 1 } else { base };
+  let b = if start < base && base <= to { base - 1 } else { base };
   return (moved(merged(gs, start, to + 1), start, to), b);
 }
 
@@ -3027,12 +3027,12 @@ function pre_matras_moved(p: IndicRules, gs0: Glyph[], start: i32, end: i32, bas
   let gs = gs0;
   let base = base0;
   let new_pos = pre_matra_target(p, gs, start, end, base);
-  if (start < new_pos && pos_of(gs[new_pos]) != POS_PRE_M) {
+  if start < new_pos && pos_of(gs[new_pos]) != POS_PRE_M {
     let i = new_pos;
-    while (i > start) {
-      if (pos_of(gs[i - 1]) == POS_PRE_M) {
+    while i > start {
+      if pos_of(gs[i - 1]) == POS_PRE_M {
         let old = i - 1;
-        base = if (old < base && base <= new_pos) { base - 1 } else { base };
+        base = if old < base && base <= new_pos { base - 1 } else { base };
         gs = merged(moved(gs, old, new_pos), new_pos, end.min(base + 1));
         new_pos -= 1;
       }
@@ -3041,7 +3041,7 @@ function pre_matras_moved(p: IndicRules, gs0: Glyph[], start: i32, end: i32, bas
     return (gs, base);
   }
   for i in start..base {
-    if (pos_of(gs[i]) == POS_PRE_M) {
+    if pos_of(gs[i]) == POS_PRE_M {
       return (merged(gs, i, end.min(base + 1)), base);
     }
   }
@@ -3052,16 +3052,16 @@ function pre_matras_moved(p: IndicRules, gs0: Glyph[], start: i32, end: i32, bas
 // does not belong to a matra and that no ZWJ follows, or `start`. In Tamil
 // and Malayalam, the glyph before the base.
 function pre_matra_target(p: IndicRules, gs: Glyph[], start: i32, end: i32, base: i32): i32 {
-  let at = if (base == end) { base - 2 } else { base - 1 };
-  if (no_half_forms(p)) {
+  let at = if base == end { base - 2 } else { base - 1 };
+  if no_half_forms(p) {
     return at;
   }
-  while (true) {
+  while true {
     at = last_mover(gs, start, at);
-    if (!is_one_of(gs[at], cat_bit(CAT_H)) || pos_of(gs[at]) == POS_PRE_M) {
+    if !is_one_of(gs[at], cat_bit(CAT_H)) || pos_of(gs[at]) == POS_PRE_M {
       return start;
     }
-    if (!(at + 1 < end && cat_of(gs[at + 1]) == CAT_ZWJ && at > start)) {
+    if !(at + 1 < end && cat_of(gs[at + 1]) == CAT_ZWJ && at > start) {
       return at;
     }
     at -= 1;
@@ -3077,7 +3077,7 @@ function no_half_forms(p: IndicRules): bool {
 // The last matra or halant from `at` back to `start`, or `start`.
 function last_mover(gs: Glyph[], start: i32, at0: i32): i32 {
   let at = at0;
-  while (at > start && !is_one_of(gs[at], cat_bit(CAT_M) | cat_bit(CAT_MPST) | cat_bit(CAT_H))) {
+  while at > start && !is_one_of(gs[at], cat_bit(CAT_M) | cat_bit(CAT_MPST) | cat_bit(CAT_H)) {
     at -= 1;
   }
   return at;
@@ -3090,15 +3090,15 @@ function last_mover(gs: Glyph[], start: i32, at0: i32): i32 {
 function reph_target(p: IndicRules, gs: Glyph[], start: i32, end: i32, base: i32): i32 {
   let rp = p.config.reph_pos;
   let after = after_halant(gs, start, base);
-  if (after >= 0) {
+  if after >= 0 {
     return after;
   }
-  if (rp == REPH_AFTER_MAIN || rp == REPH_AFTER_SUB) {
+  if rp == REPH_AFTER_MAIN || rp == REPH_AFTER_SUB {
     let to = base;
-    while (to + 1 < end && before_reph(pos_of(gs[to + 1]), rp)) {
+    while to + 1 < end && before_reph(pos_of(gs[to + 1]), rp) {
       to += 1;
     }
-    if (to < end) {
+    if to < end {
       return to;
     }
   }
@@ -3109,18 +3109,18 @@ function reph_target(p: IndicRules, gs: Glyph[], start: i32, end: i32, base: i32
 // a joiner that follows it, or -1.
 function after_halant(gs: Glyph[], start: i32, base: i32): i32 {
   let to = start + 1;
-  while (to < base && !is_one_of(gs[to], cat_bit(CAT_H))) {
+  while to < base && !is_one_of(gs[to], cat_bit(CAT_H)) {
     to += 1;
   }
-  if (to >= base) {
+  if to >= base {
     return -1;
   }
-  return if (to + 1 < base && is_one_of(gs[to + 1], joiner_bits())) { to + 1 } else { to };
+  return if to + 1 < base && is_one_of(gs[to + 1], joiner_bits()) { to + 1 } else { to };
 }
 
 // Whether a reph of the position `rp` goes after a glyph at `pos`.
 function before_reph(pos: i32, rp: i32): bool {
-  if (rp == REPH_AFTER_MAIN) {
+  if rp == REPH_AFTER_MAIN {
     return pos <= POS_AFTER_MAIN;
   }
   return pos != POS_POST_C && pos != POS_AFTER_POST && pos != POS_SMVD;
@@ -3130,15 +3130,15 @@ function before_reph(pos: i32, rp: i32): bool {
 // modifiers, and before a halant after a matra.
 function reph_end(gs: Glyph[], start: i32, end: i32, base: i32): i32 {
   let to = end - 1;
-  while (to > start && pos_of(gs[to]) == POS_SMVD) {
+  while to > start && pos_of(gs[to]) == POS_SMVD {
     to -= 1;
   }
-  if (!is_one_of(gs[to], cat_bit(CAT_H))) {
+  if !is_one_of(gs[to], cat_bit(CAT_H)) {
     return to;
   }
   let i = base + 1;
-  while (i < to) {
-    if (in_set(gs[i], cat_bit(CAT_M) | cat_bit(CAT_MPST))) {
+  while i < to {
+    if in_set(gs[i], cat_bit(CAT_M) | cat_bit(CAT_MPST)) {
       to -= 1;
     }
     i += 1;
@@ -3151,14 +3151,14 @@ function reph_end(gs: Glyph[], start: i32, end: i32, base: i32): i32 {
 // Malayalam it goes just before the base.
 function pref_moved(p: IndicRules, gs: Glyph[], start: i32, end: i32, base: i32): Glyph[] {
   for i in base + 1..end {
-    if ((gs[i].mask & PREF) == 0) {
+    if (gs[i].mask & PREF) == 0 {
       continue;
     }
-    if (!ligated_alone(gs[i])) {
+    if !ligated_alone(gs[i]) {
       return gs;
     }
-    let new_pos = if (no_half_forms(p)) { base } else { last_mover_before(gs, start, base) };
-    if (new_pos > start && is_one_of(gs[new_pos - 1], cat_bit(CAT_H)) && new_pos < end && is_one_of(gs[new_pos], joiner_bits())) {
+    let new_pos = if no_half_forms(p) { base } else { last_mover_before(gs, start, base) };
+    if new_pos > start && is_one_of(gs[new_pos - 1], cat_bit(CAT_H)) && new_pos < end && is_one_of(gs[new_pos], joiner_bits()) {
       new_pos += 1;
     }
     return moved(merged(gs, new_pos, i + 1), i, new_pos);
@@ -3169,7 +3169,7 @@ function pref_moved(p: IndicRules, gs: Glyph[], start: i32, end: i32, base: i32)
 // The index after the last matra or halant before `base`, or `start`.
 function last_mover_before(gs: Glyph[], start: i32, base: i32): i32 {
   let at = base;
-  while (at > start && !is_one_of(gs[at - 1], cat_bit(CAT_M) | cat_bit(CAT_MPST) | cat_bit(CAT_H))) {
+  while at > start && !is_one_of(gs[at - 1], cat_bit(CAT_M) | cat_bit(CAT_MPST) | cat_bit(CAT_H)) {
     at -= 1;
   }
   return at;
@@ -3180,17 +3180,17 @@ function last_mover_before(gs: Glyph[], start: i32, base: i32): i32 {
 // character, a surrogate or an unassigned code point.
 function letter_like(cp: i32): bool {
   let c = cp as char;
-  if (c.is_letter() || c.is_mark()) {
+  if c.is_letter() || c.is_mark() {
     return true;
   }
-  if (cp < 0x80) {
+  if cp < 0x80 {
     return false;
   }
   for name in ["Cf", "Co", "Cs", "Cn"] {
     if let Some(ranges) = unicode.property_ranges(name) {
       let k = 0;
-      while (k + 1 < ranges.len()) {
-        if (cp >= ranges[k] && cp <= ranges[k + 1]) {
+      while k + 1 < ranges.len() {
+        if cp >= ranges[k] && cp <= ranges[k + 1] {
           return true;
         }
         k += 2;
@@ -3237,12 +3237,12 @@ function khmer_syllable_from(cats: i32[], i: i32): (i32, i32) {
   let kind = SYL_OTHER;
   for k in 0..ends.len() {
     let e = ends[k];
-    if (e.len() > 0 && e[e.len() - 1] > best) {
+    if e.len() > 0 && e[e.len() - 1] > best {
       best = e[e.len() - 1];
       kind = kinds[k];
     }
   }
-  return if (best == i) { (i + 1, SYL_OTHER) } else { (best, kind) };
+  return if best == i { (i + 1, SYL_OTHER) } else { (best, kind) };
 }
 
 // c = C | Ra | V
@@ -3260,7 +3260,7 @@ function khmer_cn(cats: i32[], xs: i32[]): i32[] {
 function xgroup(cats: i32[], xs: i32[]): i32[] {
   let all = xs;
   let next = xs;
-  while (next.len() > 0) {
+  while next.len() > 0 {
     next = step(cats, any_of(cats, next, joiner_bits()), cat_bit(CAT_XGROUP));
     all = either(all, next);
   }
@@ -3286,7 +3286,7 @@ function khmer_tail(cats: i32[], xs: i32[]): i32[] {
 function khmer_broken_cluster(cats: i32[], xs: i32[]): i32[] {
   let all = optional(cats, xs, cat_bit(CAT_ROBATIC));
   let next = all;
-  while (next.len() > 0) {
+  while next.len() > 0 {
     next = khmer_cn(cats, step(cats, next, cat_bit(CAT_H)));
     all = either(all, next);
   }
@@ -3334,10 +3334,10 @@ function khmer_reordered(f: truetype.Font, gs0: Glyph[]): Glyph[] {
   let gs = with_dotted_circles(f, gs0, SYL_BROKEN, INDIC_CIRCLE, -1);
   let cfar = f.has_feature("khmr", "cfar");
   let start = 0;
-  while (start < gs.len()) {
+  while start < gs.len() {
     let end = syllable_end(gs, start);
     let kind = syllable_of(gs[start]) & 15;
-    if (kind == 0 || kind == SYL_BROKEN) {
+    if kind == 0 || kind == SYL_BROKEN {
       gs = khmer_syllable(gs, start, end, cfar);
     }
     start = end;
@@ -3355,13 +3355,13 @@ function khmer_syllable(gs0: Glyph[], start: i32, end: i32, cfar: bool): Glyph[]
   let coengs = 0;
   for i in start + 1..end {
     let c = cat_of(gs[i]);
-    if (c == CAT_H && coengs <= 2 && i + 1 < end) {
+    if c == CAT_H && coengs <= 2 && i + 1 < end {
       coengs += 1;
-      if (cat_of(gs[i + 1]) == CAT_RA) {
+      if cat_of(gs[i + 1]) == CAT_RA {
         gs = coeng_ro_moved(gs, start, end, i, cfar);
         coengs = 2;
       }
-    } else if (c == CAT_VPRE) {
+    } else if c == CAT_VPRE {
       gs = moved(merged(gs, start, i + 1), i, start);
     }
   }
@@ -3374,7 +3374,7 @@ function khmer_syllable(gs0: Glyph[], start: i32, end: i32, cfar: bool): Glyph[]
 function coeng_ro_moved(gs0: Glyph[], start: i32, end: i32, i: i32, cfar: bool): Glyph[] {
   let gs = with_mask(with_mask(gs0, i, PREF), i + 1, PREF);
   gs = moved(moved(merged(gs, start, i + 2), i, start), i + 1, start + 1);
-  if (cfar) {
+  if cfar {
     for j in i + 2..end {
       gs = with_mask(gs, j, CFAR);
     }
@@ -3417,10 +3417,10 @@ const CAT_ML: i32 = 35;
 // None when HarfBuzz takes the default shaper.
 function myanmar_tags(f: truetype.Font): Option[(string, string)] {
   let old = f.has_script("mymr", false) || f.has_script("DFLT", false) || !f.has_script("dflt", false) && f.has_script("latn", false);
-  if (!f.has_script("mym2", false) && old) {
+  if !f.has_script("mym2", false) && old {
     return None;
   }
-  return Some(("mym2", if (f.has_script("mym2", true)) { "mym2" } else { "mymr" }));
+  return Some(("mym2", if f.has_script("mym2", true) { "mym2" } else { "mymr" }));
 }
 
 // The end and the type of the Myanmar syllable that starts at `i`. A lone
@@ -3430,26 +3430,26 @@ function myanmar_syllable_from(cats: i32[], i: i32): (i32, i32) {
   let best = i;
   let kind = SYL_OTHER;
   let syllable = myanmar_consonant_syllable(cats, at);
-  if (syllable.len() > 0 && syllable[syllable.len() - 1] > best) {
+  if syllable.len() > 0 && syllable[syllable.len() - 1] > best {
     best = syllable[syllable.len() - 1];
     kind = 0;
   }
-  if (best == i && ((joiner_bits() | cat_bit(CAT_SMPST)) >> cats[i] as i64 & 1i64) != 0i64) {
+  if best == i && ((joiner_bits() | cat_bit(CAT_SMPST)) >> cats[i] as i64 & 1i64) != 0i64 {
     best = i + 1;
   }
   let broken = myanmar_broken_cluster(cats, at);
-  if (broken.len() > 0 && broken[broken.len() - 1] > best) {
+  if broken.len() > 0 && broken[broken.len() - 1] > best {
     best = broken[broken.len() - 1];
     kind = SYL_BROKEN;
   }
-  return if (best == i) { (i + 1, SYL_OTHER) } else { (best, kind) };
+  return if best == i { (i + 1, SYL_OTHER) } else { (best, kind) };
 }
 
 // The positions after any count of the rule `rule` from the positions `xs`.
 function repeated(cats: i32[], xs: i32[], rule: (i32[], i32[]) => i32[]): i32[] {
   let all = xs;
   let next = xs;
-  while (next.len() > 0) {
+  while next.len() > 0 {
     next = rule(cats, next);
     all = either(all, next);
   }
@@ -3560,10 +3560,10 @@ function myanmar_features(): Feature[][] {
 function myanmar_reordered(f: truetype.Font, gs0: Glyph[]): Glyph[] {
   let gs = with_dotted_circles(f, gs0, SYL_BROKEN, INDIC_CIRCLE, -1);
   let start = 0;
-  while (start < gs.len()) {
+  while start < gs.len() {
     let end = syllable_end(gs, start);
     let kind = syllable_of(gs[start]) & 15;
-    if (kind == 0 || kind == SYL_BROKEN) {
+    if kind == 0 || kind == SYL_BROKEN {
       gs = myanmar_left_flipped(sorted_merged(myanmar_positioned(gs, start, end), start, end), start, end);
     }
     start = end;
@@ -3581,8 +3581,8 @@ function myanmar_consonant_bits(): i64 {
 // syllable starts with a kinzi.
 function myanmar_base(gs: Glyph[], start: i32, end: i32): (i32, bool) {
   let kinzi = start + 3 <= end && cat_of(gs[start]) == CAT_RA && cat_of(gs[start + 1]) == CAT_AS && cat_of(gs[start + 2]) == CAT_H;
-  for i in if (kinzi) { start + 3 } else { start }..end {
-    if (is_one_of(gs[i], myanmar_consonant_bits())) {
+  for i in if kinzi { start + 3 } else { start }..end {
+    if is_one_of(gs[i], myanmar_consonant_bits()) {
       return (i, kinzi);
     }
   }
@@ -3595,20 +3595,20 @@ function myanmar_positioned(gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let (base, kinzi) = myanmar_base(gs0, start, end);
   let gs = gs0;
   let i = start;
-  while (i < start + (if (kinzi) { 3 } else { 0 })) {
+  while i < start + (if kinzi { 3 } else { 0 }) {
     gs = gs.with(i, with_pos(gs[i], POS_AFTER_MAIN));
     i += 1;
   }
-  while (i < base) {
+  while i < base {
     gs = gs.with(i, with_pos(gs[i], POS_PRE_C));
     i += 1;
   }
-  if (i < end) {
+  if i < end {
     gs = gs.with(i, with_pos(gs[i], POS_BASE_C));
     i += 1;
   }
   let pos = POS_AFTER_MAIN;
-  while (i < end) {
+  while i < end {
     let (next, at) = myanmar_position(cat_of(gs[i]), pos, pos_of(gs[i - 1]));
     pos = next;
     gs = gs.with(i, with_pos(gs[i], at));
@@ -3621,22 +3621,22 @@ function myanmar_positioned(gs0: Glyph[], start: i32, end: i32): Glyph[] {
 // the position of the glyph, from the state `pos` and the position `prev`
 // of the glyph before it.
 function myanmar_position(c: i32, pos: i32, prev: i32): (i32, i32) {
-  if (c == CAT_MR) {
+  if c == CAT_MR {
     return (pos, POS_PRE_C);
   }
-  if (c == CAT_VPRE) {
+  if c == CAT_VPRE {
     return (pos, POS_PRE_M);
   }
-  if (c == CAT_VS) {
+  if c == CAT_VS {
     return (pos, prev);
   }
-  if (pos == POS_AFTER_MAIN && c == CAT_VBLW) {
+  if pos == POS_AFTER_MAIN && c == CAT_VBLW {
     return (POS_BELOW_C, POS_BELOW_C);
   }
-  if (pos == POS_BELOW_C && c == CAT_A) {
+  if pos == POS_BELOW_C && c == CAT_A {
     return (pos, POS_BEFORE_SUB);
   }
-  if (pos == POS_BELOW_C && c != CAT_VBLW) {
+  if pos == POS_BELOW_C && c != CAT_VBLW {
     return (POS_AFTER_SUB, POS_AFTER_SUB);
   }
   return (pos, pos);
@@ -3649,10 +3649,10 @@ function sorted_merged(gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let gs = gs0;
   for i in start + 1..end {
     let j = i;
-    while (j > start && pos_of(gs[j - 1]) > pos_of(gs[i])) {
+    while j > start && pos_of(gs[j - 1]) > pos_of(gs[i]) {
       j -= 1;
     }
-    if (j < i) {
+    if j < i {
       gs = moved(merged(gs, j, i + 1), i, j);
     }
   }
@@ -3665,18 +3665,18 @@ function myanmar_left_flipped(gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let first = end;
   let last = end;
   for i in start..end {
-    if (pos_of(gs0[i]) == POS_PRE_M) {
-      first = if (first == end) { i } else { first };
+    if pos_of(gs0[i]) == POS_PRE_M {
+      first = if first == end { i } else { first };
       last = i;
     }
   }
-  if (first >= last) {
+  if first >= last {
     return gs0;
   }
   let gs = reversed(gs0, first, last + 1);
   let i = first;
   for j in first..last + 1 {
-    if (cat_of(gs[j]) == CAT_VPRE) {
+    if cat_of(gs[j]) == CAT_VPRE {
       gs = reversed(gs, i, j + 1);
       i = j + 1;
     }
@@ -3822,7 +3822,7 @@ const INDIC_USE_TAGS: string[] = ["deva", "dev3", "beng", "bng3", "guru", "gur3"
 // Whether `xs` holds `s`.
 function has_tag(xs: string[], s: string): bool {
   for x in xs {
-    if (x == s) {
+    if x == s {
       return true;
     }
   }
@@ -3834,9 +3834,9 @@ function has_tag(xs: string[], s: string): bool {
 // As in HarfBuzz, a font whose GSUB table has only `DFLT` or `latn` for the
 // script takes the default shaper.
 function use_tags(f: truetype.Font, script: string): Option[(string, string)] {
-  if (has_tag(USE_SCRIPTS, script)) {
+  if has_tag(USE_SCRIPTS, script) {
     let other = f.has_script("DFLT", false) || !f.has_script("dflt", false) && f.has_script("latn", false);
-    return if (!f.has_script(script, false) && other) { None } else { Some((script, script)) };
+    return if !f.has_script(script, false) && other { None } else { Some((script, script)) };
   }
   return indic_use_tags(f, script);
 }
@@ -3845,15 +3845,15 @@ function use_tags(f: truetype.Font, script: string): Option[(string, string)] {
 // script `script`, when the font `f` has its third tag, or None.
 function indic_use_tags(f: truetype.Font, script: string): Option[(string, string)] {
   let k = 0;
-  while (k < INDIC_USE_TAGS.len() && INDIC_USE_TAGS[k] != script) {
+  while k < INDIC_USE_TAGS.len() && INDIC_USE_TAGS[k] != script {
     k += 2;
   }
-  if (k == INDIC_USE_TAGS.len() || !f.has_script(INDIC_USE_TAGS[k + 1], false)) {
+  if k == INDIC_USE_TAGS.len() || !f.has_script(INDIC_USE_TAGS[k + 1], false) {
     return None;
   }
   let third = INDIC_USE_TAGS[k + 1];
   let second = if let Some(c) = indic_config(script) { c.tag } else { script };
-  let gpos = if (f.has_script(third, true)) { third } else if (f.has_script(second, true)) { second } else { script };
+  let gpos = if f.has_script(third, true) { third } else if f.has_script(second, true) { second } else { script };
   return Some((third, gpos));
 }
 
@@ -3864,12 +3864,12 @@ function use_shaped(shaper: Shaper, text: string): truetype.Run {
   let script = shaper.script;
   let joining = has_tag(USE_JOINING, script);
   let chars = vowel_constrained(characters(text), script);
-  let cs = normalized(f, if (shaper.placing.rtl) { mirrored(f, chars) } else { chars }, syllabic_normalizer(script, true));
+  let cs = normalized(f, if shaper.placing.rtl { mirrored(f, chars) } else { chars }, syllabic_normalizer(script, true));
   let vars: i32[] = [];
   for c in cs.cps {
     vars = vars.append(universal.category(c as i32) | c as i32 << CP_SHIFT);
   }
-  let masks = if (joining) { use_joining_masks(cs, script) } else { cs.masks };
+  let masks = if joining { use_joining_masks(cs, script) } else { cs.masks };
   let r = started(shaper, run_of_chars(f, cs, masks, vars, shaper.marks));
   r = use_masked(f, with_use_syllables(r), shaper.gsub, joining);
   r = use_substituted(shaper, r);
@@ -3892,13 +3892,13 @@ function use_features(rtl: bool): Feature[][] {
 // free variation selector takes the form of the character before it.
 function use_joining_masks(cs: Chars, script: string): i32[] {
   let masks = masks_of(cs, true);
-  if (script != "mong") {
+  if script != "mong" {
     return masks;
   }
   let shapes = ISOL | FINA | MEDI | INIT;
   for i in 1..cs.cps.len() {
     let n = cs.cps[i] as i32;
-    if (n >= 0x180B && n <= 0x180D || n == 0x180F) {
+    if n >= 0x180B && n <= 0x180D || n == 0x180F {
       masks = masks.with(i, masks[i] & ~shapes | masks[i - 1] & shapes);
     }
   }
@@ -3911,7 +3911,7 @@ function use_joining_masks(cs: Chars, script: string): i32[] {
 // orthographic units.
 function use_substituted(shaper: Shaper, r0: truetype.Run): truetype.Run {
   let r = staged(shaper, substitutions_cleared(staged(shaper, r0, 2)), 3);
-  r = if (shaper.font.has_feature(shaper.gsub, "rphf")) { recorded(r, U_R, RPHF) } else { r };
+  r = if shaper.font.has_feature(shaper.gsub, "rphf") { recorded(r, U_R, RPHF) } else { r };
   r = staged(shaper, substitutions_cleared(r), 4);
   return staged(shaper, recorded(r, U_VPRE, GLOBAL), 5);
 }
@@ -3927,17 +3927,17 @@ function substitutions_cleared(r: truetype.Run): truetype.Run {
 function recorded(r: truetype.Run, cat: i32, mask: i32): truetype.Run {
   let vars = r.vars;
   let i = 0;
-  while (i < vars.len()) {
+  while i < vars.len() {
     let s = r.props[i] >> truetype.SYLLABLE_SHIFT;
     let end = i;
-    while (end < vars.len() && r.props[end] >> truetype.SYLLABLE_SHIFT == s) {
+    while end < vars.len() && r.props[end] >> truetype.SYLLABLE_SHIFT == s {
       end += 1;
     }
     let k = i;
-    while (k < end && (r.masks[k] & mask) != 0 && (r.props[k] & truetype.SUBSTITUTED) == 0) {
+    while k < end && (r.masks[k] & mask) != 0 && (r.props[k] & truetype.SUBSTITUTED) == 0 {
       k += 1;
     }
-    if (k < end && (r.masks[k] & mask) != 0) {
+    if k < end && (r.masks[k] & mask) != 0 {
       vars = vars.with(k, vars[k] & ~CAT_MASK | cat);
     }
     i = end;
@@ -3954,7 +3954,7 @@ function with_use_syllables(r: truetype.Run): truetype.Run {
   let kept: i32[] = [];
   let cats: i32[] = [];
   for i in 0..n {
-    if (use_seen(r.vars, i)) {
+    if use_seen(r.vars, i) {
       kept = kept.append(i);
       cats = cats.append(r.vars[i] & CAT_MASK);
     }
@@ -3962,9 +3962,9 @@ function with_use_syllables(r: truetype.Run): truetype.Run {
   let props = r.props;
   let serial = 1;
   let k = 0;
-  while (k < cats.len()) {
+  while k < cats.len() {
     let (end, kind) = use_syllable_from(cats, k);
-    let to = if (end < kept.len()) { kept[end] } else { n };
+    let to = if end < kept.len() { kept[end] } else { n };
     for i in kept[k]..to {
       props = props.with(i, props[i] & (1 << truetype.SYLLABLE_SHIFT) - 1 | (serial << 4 | kind) << truetype.SYLLABLE_SHIFT);
     }
@@ -3977,14 +3977,14 @@ function with_use_syllables(r: truetype.Run): truetype.Run {
 // Whether the grammar sees the glyph at `i`, of the shaper values `vars`.
 function use_seen(vars: i32[], i: i32): bool {
   let cat = vars[i] & CAT_MASK;
-  if (cat == U_CGJ) {
+  if cat == U_CGJ {
     return false;
   }
-  if (cat != U_ZWNJ) {
+  if cat != U_ZWNJ {
     return true;
   }
   for j in i + 1..vars.len() {
-    if ((vars[j] & CAT_MASK) != U_CGJ) {
+    if (vars[j] & CAT_MASK) != U_CGJ {
       return !((vars[j] >> CP_SHIFT) as char).is_mark();
     }
   }
@@ -4000,19 +4000,19 @@ function use_syllable_from(cats: i32[], i: i32): (i32, i32) {
   let kind = USE_NON;
   for k in 0..ends.len() {
     let e = optional(cats, ends[k], cat_bit(U_ZWNJ));
-    if (e.len() > 0 && e[e.len() - 1] > best) {
+    if e.len() > 0 && e[e.len() - 1] > best {
       best = e[e.len() - 1];
       kind = kinds[k];
     }
   }
-  if (best == i && cats[i] == U_FMPST) {
+  if best == i && cats[i] == U_FMPST {
     return (i + 1, USE_NON);
   }
   let broken = optional(cats, use_broken_cluster(cats, at), cat_bit(U_ZWNJ));
-  if (broken.len() > 0 && broken[broken.len() - 1] > best) {
+  if broken.len() > 0 && broken[broken.len() - 1] > best {
     return (broken[broken.len() - 1], USE_BROKEN);
   }
-  return if (best == i) { (i + 1, USE_NON) } else { (best, kind) };
+  return if best == i { (i + 1, USE_NON) } else { (best, kind) };
 }
 
 // h = H | HVM | IS | Sk
@@ -4149,23 +4149,23 @@ function use_broken_cluster(cats: i32[], xs: i32[]): i32[] {
 function use_masked(f: truetype.Font, r: truetype.Run, gsub: string, joining: bool): truetype.Run {
   let masks = r.masks;
   let starts = syllable_starts(r);
-  if (f.has_feature(gsub, "rphf")) {
+  if f.has_feature(gsub, "rphf") {
     for k in 0..starts.len() - 1 {
       let (start, end) = (starts[k], starts[k + 1]);
-      let limit = if ((r.vars[start] & CAT_MASK) == U_R) { 1 } else { (end - start).min(3) };
+      let limit = if (r.vars[start] & CAT_MASK) == U_R { 1 } else { (end - start).min(3) };
       for i in start..start + limit {
         masks = masks.with(i, masks[i] | RPHF);
       }
     }
   }
-  return truetype.Run { ...r, masks: if (joining) { masks } else { topographical(f, r, masks, gsub, starts) } };
+  return truetype.Run { ...r, masks: if joining { masks } else { topographical(f, r, masks, gsub, starts) } };
 }
 
 // The start of each syllable of `r`, and its end.
 function syllable_starts(r: truetype.Run): i32[] {
   let out: i32[] = [];
   for i in 0..r.props.len() {
-    if (i == 0 || r.props[i] >> truetype.SYLLABLE_SHIFT != r.props[i - 1] >> truetype.SYLLABLE_SHIFT) {
+    if i == 0 || r.props[i] >> truetype.SYLLABLE_SHIFT != r.props[i - 1] >> truetype.SYLLABLE_SHIFT {
       out = out.append(i);
     }
   }
@@ -4178,7 +4178,7 @@ function syllable_starts(r: truetype.Run): i32[] {
 function topographical(f: truetype.Font, r: truetype.Run, masks0: i32[], gsub: string, starts: i32[]): i32[] {
   let have = form_bits(f, gsub);
   let all = have[0] | have[1] | have[2] | have[3];
-  if (all == 0) {
+  if all == 0 {
     return masks0;
   }
   let masks = masks0;
@@ -4187,15 +4187,15 @@ function topographical(f: truetype.Font, r: truetype.Run, masks0: i32[], gsub: s
   for k in 0..starts.len() - 1 {
     let (start, end) = (starts[k], starts[k + 1]);
     let kind = r.props[start] >> truetype.SYLLABLE_SHIFT & 15;
-    if (kind == USE_HIEROGLYPH || kind == USE_NON) {
+    if kind == USE_HIEROGLYPH || kind == USE_NON {
       last = -1;
     } else {
       let join = last == 3 || last == 0;
-      if (join) {
-        last = if (last == 3) { 2 } else { 1 };
+      if join {
+        last = if last == 3 { 2 } else { 1 };
         masks = with_form(masks, last_start, start, all, have[last]);
       }
-      last = if (join) { 3 } else { 0 };
+      last = if join { 3 } else { 0 };
       masks = with_form(masks, start, end, all, have[last]);
     }
     last_start = start;
@@ -4210,7 +4210,7 @@ function form_bits(f: truetype.Font, gsub: string): i32[] {
   let tags = ["isol", "init", "medi", "fina"];
   let have: i32[] = [];
   for k in 0..4 {
-    have = have.append(if (f.has_feature(gsub, tags[k])) { bits[k] } else { 0 });
+    have = have.append(if f.has_feature(gsub, tags[k]) { bits[k] } else { 0 });
   }
   return have;
 }
@@ -4229,10 +4229,10 @@ function with_form(masks0: i32[], start: i32, end: i32, all: i32, form: i32): i3
 function use_reordered(f: truetype.Font, gs0: Glyph[]): Glyph[] {
   let gs = with_dotted_circles(f, gs0, USE_BROKEN, U_B, U_R);
   let start = 0;
-  while (start < gs.len()) {
+  while start < gs.len() {
     let end = syllable_end(gs, start);
     let kind = syllable_of(gs[start]) & 15;
-    if (kind == USE_VIRAMA || kind == USE_SAKOT || kind == USE_STANDARD || kind == USE_SYMBOL || kind == USE_BROKEN) {
+    if kind == USE_VIRAMA || kind == USE_SAKOT || kind == USE_STANDARD || kind == USE_SYMBOL || kind == USE_BROKEN {
       gs = use_pre_bases_moved(use_repha_moved(gs, start, end), start, end);
     }
     start = end;
@@ -4257,14 +4257,14 @@ function post_base_bits(): i64 {
 // `gs` with the repha at the start of the syllable from `start` to `end`
 // moved before the first post-base glyph, or to the end.
 function use_repha_moved(gs: Glyph[], start: i32, end: i32): Glyph[] {
-  if (cat_of(gs[start]) != U_R || end - start <= 1) {
+  if cat_of(gs[start]) != U_R || end - start <= 1 {
     return gs;
   }
   let post = post_base_bits();
   for i in start + 1..end {
     let before = in_set(gs[i], post) || use_halant(gs[i]);
-    if (before || i == end - 1) {
-      let to = if (before) { i - 1 } else { i };
+    if before || i == end - 1 {
+      let to = if before { i - 1 } else { i };
       return moved(merged(gs, start, to + 1), start, to);
     }
   }
@@ -4278,9 +4278,9 @@ function use_pre_bases_moved(gs0: Glyph[], start: i32, end: i32): Glyph[] {
   let gs = gs0;
   let j = start;
   for i in start..end {
-    if (use_halant(gs[i])) {
+    if use_halant(gs[i]) {
       j = i + 1;
-    } else if (in_set(gs[i], cat_bit(U_VPRE) | cat_bit(U_VMPRE)) && truetype.lig_part(gs[i].lig) == 0 && j < i) {
+    } else if in_set(gs[i], cat_bit(U_VPRE) | cat_bit(U_VMPRE)) && truetype.lig_part(gs[i].lig) == 0 && j < i {
       gs = moved(merged(gs, j, i + 1), i, j);
     }
   }
@@ -4342,7 +4342,7 @@ function hangul_shaped(shaper: Shaper, text: string): truetype.Run {
   let cs = normalized(f, hangul_preprocessed(f, characters(text)), n);
   let masks: i32[] = [];
   for i in 0..cs.cps.len() {
-    masks = masks.append(cs.masks[i] | (if (is_jamo(cs.cps[i] as i32)) { 0 } else { CALT }));
+    masks = masks.append(cs.masks[i] | (if is_jamo(cs.cps[i] as i32) { 0 } else { CALT }));
   }
   return placed(shaper, started(shaper, run_of_chars(f, cs, masks, [], shaper.marks)));
 }
@@ -4363,8 +4363,8 @@ function hangul_preprocessed(f: truetype.Font, cs: Chars): Chars {
   let pos = 0;
   let start = 0;
   let end = 0;
-  while (pos < all.cps.len()) {
-    if (in_ranges(all.cps[pos] as i32, [0x302E, 0x302F])) {
+  while pos < all.cps.len() {
+    if in_ranges(all.cps[pos] as i32, [0x302E, 0x302F]) {
       let (next, at) = tone_placed(f, all, pos, start, end);
       all = next;
       pos = at;
@@ -4386,16 +4386,16 @@ function hangul_preprocessed(f: truetype.Font, cs: Chars): Chars {
 // the place after it.
 function tone_placed(f: truetype.Font, all: Chars, pos: i32, start: i32, end: i32): (Chars, i32) {
   let u = all.cps[pos] as i32;
-  if (start < end && end == pos) {
-    if (zero_width(f, u)) {
+  if start < end && end == pos {
+    if zero_width(f, u) {
       return (all, pos + 1);
     }
     return (char_moved(Chars { ...all, clusters: truetype.merged_clusters(all.clusters, start, end + 1) }, end, start), pos + 1);
   }
-  if (f.glyph(0x25CC) == 0) {
+  if f.glyph(0x25CC) == 0 {
     return (all, pos + 1);
   }
-  let shown = if (zero_width(f, u)) { [0x25CC, u] } else { [u, 0x25CC] };
+  let shown = if zero_width(f, u) { [0x25CC, u] } else { [u, 0x25CC] };
   return (replaced(all, pos, 1, [u as char, u as char], shown), pos + 2);
 }
 
@@ -4403,10 +4403,10 @@ function tone_placed(f: truetype.Font, all: Chars, pos: i32, start: i32, end: i3
 // and the end of the syllable, or `pos` when no syllable starts there.
 function hangul_syllable(f: truetype.Font, all: Chars, pos: i32): (Chars, i32, i32) {
   let u = all.cps[pos] as i32;
-  if (in_ranges(u, L_JAMO) && pos + 1 < all.cps.len() && in_ranges(all.cps[pos + 1] as i32, V_JAMO)) {
+  if in_ranges(u, L_JAMO) && pos + 1 < all.cps.len() && in_ranges(all.cps[pos + 1] as i32, V_JAMO) {
     return jamo_syllable(f, all, pos);
   }
-  if (u >= S_BASE && u < S_BASE + 19 * N_COUNT) {
+  if u >= S_BASE && u < S_BASE + 19 * N_COUNT {
     return syllable_split(f, all, pos);
   }
   return (all, pos + 1, pos);
@@ -4417,11 +4417,11 @@ function hangul_syllable(f: truetype.Font, all: Chars, pos: i32): (Chars, i32, i
 function jamo_syllable(f: truetype.Font, all: Chars, pos: i32): (Chars, i32, i32) {
   let l = all.cps[pos] as i32;
   let v = all.cps[pos + 1] as i32;
-  let t = if (pos + 2 < all.cps.len() && in_ranges(all.cps[pos + 2] as i32, T_JAMO)) { all.cps[pos + 2] as i32 } else { 0 };
-  let k = if (t != 0) { 3 } else { 2 };
-  if (jamo_compose(l, v, t)) {
-    let s = S_BASE + (l - L_BASE) * N_COUNT + (v - V_BASE) * T_COUNT + (if (t != 0) { t - T_BASE } else { 0 });
-    if (f.glyph(s) != 0) {
+  let t = if pos + 2 < all.cps.len() && in_ranges(all.cps[pos + 2] as i32, T_JAMO) { all.cps[pos + 2] as i32 } else { 0 };
+  let k = if t != 0 { 3 } else { 2 };
+  if jamo_compose(l, v, t) {
+    let s = S_BASE + (l - L_BASE) * N_COUNT + (v - V_BASE) * T_COUNT + (if t != 0 { t - T_BASE } else { 0 });
+    if f.glyph(s) != 0 {
       return (replaced(all, pos, k, [s as char], [s]), pos + 1, pos + 1);
     }
   }
@@ -4449,21 +4449,21 @@ function syllable_split(f: truetype.Font, all: Chars, pos: i32): (Chars, i32, i3
   let s = all.cps[pos] as i32;
   let has = f.glyph(s) != 0;
   let parts = jamo_of(s);
-  if (split_wanted(all, pos, has) && parts.all((c: i32): bool => f.glyph(c) != 0)) {
-    let k = parts.len() + (if (has && parts.len() == 2) { 1 } else { 0 });
+  if split_wanted(all, pos, has) && parts.all((c: i32): bool => f.glyph(c) != 0) {
+    let k = parts.len() + (if has && parts.len() == 2 { 1 } else { 0 });
     let out = replaced(all, pos, 1, parts.map((c: i32): char => c as char), parts);
     return (jamo_masked(out, pos, k), pos + k, pos + k);
   }
-  return (all, pos + 1, if (has) { pos + 1 } else { pos });
+  return (all, pos + 1, if has { pos + 1 } else { pos });
 }
 
 // `all` with the syllable of Unicode with no trailing jamo at `pos` and
 // the trailing jamo after it composed, when the font `f` has the result.
 function lv_t_composed(f: truetype.Font, all: Chars, pos: i32): Option[(Chars, i32, i32)] {
   let s = all.cps[pos] as i32;
-  let next = if (pos + 1 < all.cps.len()) { all.cps[pos + 1] as i32 } else { 0 };
+  let next = if pos + 1 < all.cps.len() { all.cps[pos + 1] as i32 } else { 0 };
   let with_t = s + next - T_BASE;
-  if ((s - S_BASE) % T_COUNT != 0 || next <= T_BASE || next >= T_BASE + T_COUNT || f.glyph(with_t) == 0) {
+  if (s - S_BASE) % T_COUNT != 0 || next <= T_BASE || next >= T_BASE + T_COUNT || f.glyph(with_t) == 0 {
     return None;
   }
   return Some((replaced(all, pos, 2, [with_t as char], [with_t]), pos + 1, pos + 1));
@@ -4481,7 +4481,7 @@ function split_wanted(all: Chars, pos: i32, has: bool): bool {
 function jamo_of(s: i32): i32[] {
   let t = (s - S_BASE) % T_COUNT;
   let parts = [L_BASE + (s - S_BASE) / N_COUNT, V_BASE + (s - S_BASE) % N_COUNT / T_COUNT];
-  return if (t != 0) { parts.append(T_BASE + t) } else { parts };
+  return if t != 0 { parts.append(T_BASE + t) } else { parts };
 }
 
 // `all` with the `k` characters at `pos` replaced by the characters `cps`,
@@ -4553,7 +4553,7 @@ function placing_of(f: truetype.Font, kind: Kind, script: string, gpos: string):
   let kern = fallback && f.has_kern_table() && !(positioned && f.has_position_feature(gpos, "kern"));
   let adjust = !positioned && !(kern && f.has_cross_kern());
   let rtl = rtl(script);
-  return Placing { gpos: positioned, kern: kern, zeroing: if (kern && f.has_kern_machine()) { ZERO_NONE } else { zero }, shift: adjust && !rtl, bases: adjust && fallback, rtl: rtl, marks: if (adjust && fallback) { nonspacing_marks() } else { [] } };
+  return Placing { gpos: positioned, kern: kern, zeroing: if kern && f.has_kern_machine() { ZERO_NONE } else { zero }, shift: adjust && !rtl, bases: adjust && fallback, rtl: rtl, marks: if adjust && fallback { nonspacing_marks() } else { [] } };
 }
 
 // Whether the GPOS table of `f` applies to `script`. In Hebrew, it applies
@@ -4565,7 +4565,7 @@ function is_positioned(f: truetype.Font, script: string): bool {
 // When the marks lose their advance with `shaper`, and whether it applies the
 // kern table and puts the marks on their bases.
 function zeroing_of(kind: Kind, script: string): (i32, bool) {
-  return match (kind) {
+  return match kind {
     Default => (ZERO_LATE, script != "thai" && script != "lao "),
     Hangul => (ZERO_NONE, true),
     Khmer => (ZERO_NONE, false),
@@ -4580,11 +4580,11 @@ function placed(shaper: Shaper, r0: truetype.Run): truetype.Run {
   let f = shaper.font;
   let p = shaper.placing;
   let r = with_space_widths(f, f.with_advances(r0, p.rtl));
-  r = if (p.zeroing == ZERO_EARLY) { marks_zeroed(f, r, p.shift) } else { r };
-  r = if (p.gpos) { apply_lookups(f, r, shaper.positioning, true) } else { r };
-  r = if (p.kern) { f.with_kern_table(r) } else { r };
-  r = finished(if (p.zeroing == ZERO_LATE) { marks_zeroed(f, r, p.shift) } else { r });
-  return hidden(f, if (p.bases) { fallback_placed(f, r, p.shift, p.marks) } else { r });
+  r = if p.zeroing == ZERO_EARLY { marks_zeroed(f, r, p.shift) } else { r };
+  r = if p.gpos { apply_lookups(f, r, shaper.positioning, true) } else { r };
+  r = if p.kern { f.with_kern_table(r) } else { r };
+  r = finished(if p.zeroing == ZERO_LATE { marks_zeroed(f, r, p.shift) } else { r });
+  return hidden(f, if p.bases { fallback_placed(f, r, p.shift, p.marks) } else { r });
 }
 
 // `r` with no advance and no offset for each default ignorable glyph, and
@@ -4592,15 +4592,15 @@ function placed(shaper: Shaper, r0: truetype.Run): truetype.Run {
 function finished(r: truetype.Run): truetype.Run {
   let p = r.pos;
   for i in 0..r.glyphs.len() {
-    if (truetype.is_ignorable(r.props[i])) {
+    if truetype.is_ignorable(r.props[i]) {
       p = truetype.Positions { ...p, advances: p.advances.with(i, 0), dx: p.dx.with(i, 0), dy: p.dy.with(i, 0) };
     }
   }
   let n = r.glyphs.len();
   let rtl = p.rtl;
-  for k in 0..if (p.chain.any((c: i32): bool => c != 0)) { n } else { 0 } {
-    let i = if (rtl) { n - 1 - k } else { k };
-    if (p.chain[i] != 0) {
+  for k in 0..if p.chain.any((c: i32): bool => c != 0) { n } else { 0 } {
+    let i = if rtl { n - 1 - k } else { k };
+    if p.chain[i] != 0 {
       p = propagated(p, i, MAX_CHAIN);
     }
   }
@@ -4614,11 +4614,11 @@ function marks_zeroed(f: truetype.Font, r: truetype.Run, shift: bool): truetype.
   let (gs, classes) = (r.glyphs, f.classes);
   for i in 0..gs.len() {
     let g = gs[i];
-    if (g >= 0 && g < classes.len() && classes[g] != 3u8) {
+    if g >= 0 && g < classes.len() && classes[g] != 3u8 {
       continue;
     }
-    if (f.class_at(r, i) == 3) {
-      let back = if (shift) { p.advances[i] } else { 0 };
+    if f.class_at(r, i) == 3 {
+      let back = if shift { p.advances[i] } else { 0 };
       p = truetype.Positions { ...p, advances: p.advances.with(i, 0), dx: p.dx.with(i, p.dx[i] - back) };
     }
   }
@@ -4664,19 +4664,19 @@ const CLASS_DOUBLE_ABOVE: i32 = 234;
 // class of a mark, which some marks of the general category Mn change.
 // `mn` holds the ranges of Mn.
 function placing_class(r: truetype.Run, i: i32, mn: i32[]): i32 {
-  if (!is_mark_at(r, i, mn)) {
+  if !is_mark_at(r, i, mn) {
     return 0;
   }
   let c = char_at(r, i);
   let k = sort_class(c);
   let n = c as i32;
-  if (k >= 200 || !nonspacing_at(r, i, mn)) {
+  if k >= 200 || !nonspacing_at(r, i, mn) {
     return k;
   }
-  if (n >> 8 == 0xE && k == 0) {
+  if n >> 8 == 0xE && k == 0 {
     return pair_value(THAI_PLACING, n, 0);
   }
-  if (n == 0xE3A) {
+  if n == 0xE3A {
     return CLASS_BELOW_RIGHT;
   }
   return pair_value(PLACING_CLASSES, k, k);
@@ -4685,8 +4685,8 @@ function placing_class(r: truetype.Run, i: i32, mn: i32[]): i32 {
 // The value after the key `key` in the pairs `pairs`, or `none`.
 function pair_value(pairs: i32[], key: i32, none: i32): i32 {
   let k = 0;
-  while (k < pairs.len()) {
-    if (pairs[k] == key) {
+  while k < pairs.len() {
+    if pairs[k] == key {
       return pairs[k + 1];
     }
     k += 2;
@@ -4717,7 +4717,7 @@ function fallback_placed(f: truetype.Font, r: truetype.Run, shift: bool, mn: i32
   let p = r.pos;
   let start = 0;
   for i in 1..r.glyphs.len() {
-    if (!is_mark_at(r, i, mn) && !passed_over(r, i)) {
+    if !is_mark_at(r, i, mn) && !passed_over(r, i) {
       p = cluster_placed(f, truetype.Run { ...r, pos: p }, start, i, shift, mn);
       start = i;
     }
@@ -4735,17 +4735,17 @@ function passed_over(r: truetype.Run, i: i32): bool {
 // placed on the first base of each sequence of a base and its marks.
 function cluster_placed(f: truetype.Font, r: truetype.Run, start: i32, end: i32, shift: bool, mn: i32[]): truetype.Positions {
   let p = r.pos;
-  if (end - start < 2) {
+  if end - start < 2 {
     return p;
   }
   let i = start;
-  while (i < end) {
-    if (is_mark_at(r, i, mn)) {
+  while i < end {
+    if is_mark_at(r, i, mn) {
       i += 1;
       continue;
     }
     let j = i + 1;
-    while (j < end && (passed_over(r, j) || is_mark_at(r, j, mn))) {
+    while j < end && (passed_over(r, j) || is_mark_at(r, j, mn)) {
       j += 1;
     }
     p = around_base(f, truetype.Run { ...r, pos: p }, i, j, shift, mn);
@@ -4764,27 +4764,27 @@ function around_base(f: truetype.Font, r: truetype.Run, base: i32, end: i32, shi
   let box = truetype.Extents { ...e, x_bearing: 0, y_bearing: e.y_bearing + p.dy[base], width: f.advance(r.glyphs[base]) };
   let id = truetype.lig_id(r.ligs[base]);
   let parts = truetype.lig_parts(f, r, base);
-  let (x, y) = (if (p.rtl) { 0 } else { -p.advances[base] }, 0);
+  let (x, y) = (if p.rtl { 0 } else { -p.advances[base] }, 0);
   let part_box = box;
   let last_part = -1;
   let last_class = 255;
   let cluster_box = box;
   for i in base + 1..end {
     let cc = placing_class(r, i, mn);
-    if (cc == 0) {
-      x = if (p.rtl) { x + p.advances[i] } else { x - p.advances[i] };
+    if cc == 0 {
+      x = if p.rtl { x + p.advances[i] } else { x - p.advances[i] };
       continue;
     }
-    if (parts > 1) {
+    if parts > 1 {
       let part = part_of(r, i, id, parts);
-      if (part != last_part) {
+      if part != last_part {
         last_part = part;
         last_class = 255;
-        let at = if (p.rtl) { parts - 1 - part } else { part };
+        let at = if p.rtl { parts - 1 - part } else { part };
         part_box = truetype.Extents { ...box, x_bearing: box.x_bearing + at * box.width / parts, width: box.width / parts };
       }
     }
-    if (cc != last_class) {
+    if cc != last_class {
       last_class = cc;
       cluster_box = part_box;
     }
@@ -4800,7 +4800,7 @@ function around_base(f: truetype.Font, r: truetype.Run, base: i32, end: i32, shi
 // `parts` parts.
 function part_of(r: truetype.Run, i: i32, id: i32, parts: i32): i32 {
   let part = truetype.lig_part(r.ligs[i]) - 1;
-  return if (id == 0 || id != truetype.lig_id(r.ligs[i]) || part >= parts) { parts - 1 } else { part };
+  return if id == 0 || id != truetype.lig_id(r.ligs[i]) || part >= parts { parts - 1 } else { part };
 }
 
 // The positions of `r` with no advance for each glyph of a character of
@@ -4809,8 +4809,8 @@ function part_of(r: truetype.Run, i: i32, id: i32, parts: i32): i32 {
 function nonspacing_zeroed(r: truetype.Run, start: i32, end: i32, shift: bool, mn: i32[]): truetype.Positions {
   let p = r.pos;
   for i in start..end {
-    if (nonspacing_at(r, i, mn)) {
-      let back = if (shift) { p.advances[i] } else { 0 };
+    if nonspacing_at(r, i, mn) {
+      let back = if shift { p.advances[i] } else { 0 };
       p = truetype.Positions { ...p, advances: p.advances.with(i, 0), dx: p.dx.with(i, p.dx[i] - back) };
     }
   }
@@ -4831,13 +4831,13 @@ function mark_placed(f: truetype.Font, p: truetype.Positions, box: truetype.Exte
 // The x offset of the mark with the box `m` and the class `cc` on the box
 // `b`: at its center, its left or its right edge.
 function mark_x(b: truetype.Extents, m: truetype.Extents, cc: i32, rtl: bool): i32 {
-  if (cc == CLASS_DOUBLE_BELOW || cc == CLASS_DOUBLE_ABOVE) {
-    return if (rtl) { b.x_bearing - m.width / 2 - m.x_bearing } else { b.x_bearing + b.width - m.width / 2 - m.x_bearing };
+  if cc == CLASS_DOUBLE_BELOW || cc == CLASS_DOUBLE_ABOVE {
+    return if rtl { b.x_bearing - m.width / 2 - m.x_bearing } else { b.x_bearing + b.width - m.width / 2 - m.x_bearing };
   }
-  if (cc == CLASS_ATTACHED_BELOW_LEFT || cc == CLASS_BELOW_LEFT || cc == CLASS_ABOVE_LEFT) {
+  if cc == CLASS_ATTACHED_BELOW_LEFT || cc == CLASS_BELOW_LEFT || cc == CLASS_ABOVE_LEFT {
     return b.x_bearing - m.x_bearing;
   }
-  if (cc == CLASS_ATTACHED_ABOVE_RIGHT || cc == CLASS_BELOW_RIGHT || cc == CLASS_ABOVE_RIGHT) {
+  if cc == CLASS_ATTACHED_ABOVE_RIGHT || cc == CLASS_BELOW_RIGHT || cc == CLASS_ABOVE_RIGHT {
     return b.x_bearing + b.width - m.width - m.x_bearing;
   }
   return b.x_bearing + (b.width - m.width) / 2 - m.x_bearing;
@@ -4849,11 +4849,11 @@ function mark_x(b: truetype.Extents, m: truetype.Extents, cc: i32, rtl: bool): i
 function mark_y(b: truetype.Extents, m: truetype.Extents, cc: i32, gap: i32): (truetype.Extents, i32) {
   let below = [CLASS_DOUBLE_BELOW, CLASS_BELOW_LEFT, CLASS_BELOW, CLASS_BELOW_RIGHT];
   let above = [CLASS_DOUBLE_ABOVE, CLASS_ABOVE_LEFT, CLASS_ABOVE, CLASS_ABOVE_RIGHT];
-  if (holds(below, cc) || cc == CLASS_ATTACHED_BELOW_LEFT || cc == CLASS_ATTACHED_BELOW) {
-    return mark_below(if (holds(below, cc)) { truetype.Extents { ...b, height: b.height - gap } } else { b }, m, gap);
+  if holds(below, cc) || cc == CLASS_ATTACHED_BELOW_LEFT || cc == CLASS_ATTACHED_BELOW {
+    return mark_below(if holds(below, cc) { truetype.Extents { ...b, height: b.height - gap } } else { b }, m, gap);
   }
-  if (holds(above, cc) || cc == CLASS_ATTACHED_ABOVE || cc == CLASS_ATTACHED_ABOVE_RIGHT) {
-    return mark_above(if (holds(above, cc)) { truetype.Extents { ...b, y_bearing: b.y_bearing + gap, height: b.height - gap } } else { b }, m, gap);
+  if holds(above, cc) || cc == CLASS_ATTACHED_ABOVE || cc == CLASS_ATTACHED_ABOVE_RIGHT {
+    return mark_above(if holds(above, cc) { truetype.Extents { ...b, y_bearing: b.y_bearing + gap, height: b.height - gap } } else { b }, m, gap);
   }
   return (b, 0);
 }
@@ -4863,7 +4863,7 @@ function mark_y(b: truetype.Extents, m: truetype.Extents, cc: i32, gap: i32): (t
 function mark_below(b0: truetype.Extents, m: truetype.Extents, gap: i32): (truetype.Extents, i32) {
   let b = b0;
   let dy = b.y_bearing + b.height - m.y_bearing;
-  if (gap > 0 == dy > 0) {
+  if gap > 0 == dy > 0 {
     b = truetype.Extents { ...b, height: b.height - dy };
     dy = 0;
   }
@@ -4875,7 +4875,7 @@ function mark_below(b0: truetype.Extents, m: truetype.Extents, gap: i32): (truet
 function mark_above(b0: truetype.Extents, m: truetype.Extents, gap: i32): (truetype.Extents, i32) {
   let b = b0;
   let dy = b.y_bearing - m.y_bearing - m.height;
-  if (gap > 0 != dy > 0) {
+  if gap > 0 != dy > 0 {
     let correction = -(dy / 2);
     b = truetype.Extents { ...b, y_bearing: b.y_bearing + correction, height: b.height - correction };
     dy += correction;
@@ -4887,19 +4887,19 @@ function mark_above(b0: truetype.Extents, m: truetype.Extents, gap: i32): (truet
 // no default ignorable glyphs in a font with no space.
 function hidden(f: truetype.Font, r: truetype.Run): truetype.Run {
   let first = 0;
-  while (first < r.glyphs.len() && !truetype.is_ignorable(r.props[first])) {
+  while first < r.glyphs.len() && !truetype.is_ignorable(r.props[first]) {
     first += 1;
   }
-  if (first == r.glyphs.len()) {
+  if first == r.glyphs.len() {
     return r;
   }
   let space = f.glyph(0x20);
-  if (space == 0) {
+  if space == 0 {
     return without_ignorables(r);
   }
   let gs = r.glyphs.with(first, space);
   for i in first + 1..gs.len() {
-    if (truetype.is_ignorable(r.props[i])) {
+    if truetype.is_ignorable(r.props[i]) {
       gs = gs.with(i, space);
     }
   }
@@ -4914,24 +4914,24 @@ function without_ignorables(r: truetype.Run): truetype.Run {
   let n = r.glyphs.len();
   let order: i32[] = [];
   for k in 0..n {
-    order = order.append(if (r.pos.rtl) { n - 1 - k } else { k });
+    order = order.append(if r.pos.rtl { n - 1 - k } else { k });
   }
   let cs = picked(r.clusters, order);
   let keep: i32[] = [];
   let out: i32[] = [];
   for k in 0..n {
-    if (!truetype.is_ignorable(r.props[order[k]])) {
+    if !truetype.is_ignorable(r.props[order[k]]) {
       keep = keep.append(order[k]);
       out = out.append(cs[k]);
-    } else if (k + 1 < n && cs[k + 1] == cs[k]) {
+    } else if k + 1 < n && cs[k + 1] == cs[k] {
       continue;
-    } else if (out.len() > 0) {
+    } else if out.len() > 0 {
       out = merged_back(out, cs[k]);
     } else {
       cs = merged_forward(cs, k);
     }
   }
-  if (r.pos.rtl) {
+  if r.pos.rtl {
     return kept(r, reversed_ints(keep), reversed_ints(out));
   }
   return kept(r, keep, out);
@@ -4943,7 +4943,7 @@ function merged_back(out0: i32[], cl: i32): i32[] {
   let out = out0;
   let old = out[out.len() - 1];
   let j = out.len();
-  while (cl < old && j > 0 && out[j - 1] == old) {
+  while cl < old && j > 0 && out[j - 1] == old {
     out = out.with(j - 1, cl);
     j -= 1;
   }
@@ -4953,10 +4953,10 @@ function merged_back(out0: i32[], cl: i32): i32[] {
 // `cs` with the cluster after `k` joined to the cluster at `k`.
 function merged_forward(cs0: i32[], k: i32): i32[] {
   let cs = cs0;
-  let old = if (k + 1 < cs.len()) { cs[k + 1] } else { cs[k] };
+  let old = if k + 1 < cs.len() { cs[k + 1] } else { cs[k] };
   let cl = cs[k].min(old);
   let j = k + 1;
-  while (j < cs.len() && cs[j] == old) {
+  while j < cs.len() && cs[j] == old {
     cs = cs.with(j, cl);
     j += 1;
   }
@@ -4966,7 +4966,7 @@ function merged_forward(cs0: i32[], k: i32): i32[] {
 function reversed_ints(xs: i32[]): i32[] {
   let out: i32[] = [];
   let k = xs.len();
-  while (k > 0) {
+  while k > 0 {
     k -= 1;
     out = out.append(xs[k]);
   }
@@ -4994,20 +4994,20 @@ function picked(xs: i32[], keep: i32[]): i32[] {
 // advances between them, and the glyph of a cursive join by the y offset.
 function propagated(own p: truetype.Positions, i: i32, depth: i32): truetype.Positions {
   let chain = p.chain[i];
-  if (chain == 0) {
+  if chain == 0 {
     return p;
   }
   let out = truetype.Positions { ...p, chain: p.chain.with(i, 0) };
   let j = i + chain;
-  if (j < 0 || j >= p.chain.len() || depth == 0) {
+  if j < 0 || j >= p.chain.len() || depth == 0 {
     return out;
   }
   out = propagated(out, j, depth - 1);
-  if (out.attach[i] == 2) {
+  if out.attach[i] == 2 {
     return truetype.Positions { ...out, dy: out.dy.with(i, out.dy[i] + out.dy[j]) };
   }
   let dx = out.dx[i] + out.dx[j];
-  let (from, to, sign) = if (out.rtl) { (j + 1, i + 1, 1) } else { (j, i, -1) };
+  let (from, to, sign) = if out.rtl { (j + 1, i + 1, 1) } else { (j, i, -1) };
   for k in from..to {
     dx += sign * out.advances[k];
   }

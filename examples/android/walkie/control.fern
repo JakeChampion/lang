@@ -17,7 +17,7 @@ pub struct Stream { sock: Socket, peer: net.IpAddr, connected: bool, pending: u8
 // The datagram `data` of the LAN transport goes over the stream: a message
 // of the key exchange, a control frame or a proof of identity.
 pub function carries(data: [u8]): bool {
-  if (data.len() < 2) {
+  if data.len() < 2 {
     return false;
   }
   let kind = data[1] as i32;
@@ -39,12 +39,12 @@ pub function frame(data: [u8]): u8[] {
 pub function frames(inbox: [u8]): (u8[], u8[][], bool) {
   let out: u8[][] = [];
   let at = 0;
-  while (inbox.len() - at >= 2) {
+  while inbox.len() - at >= 2 {
     let n = inbox[at] as i32 << 8 | inbox[at + 1] as i32;
-    if (n == 0 || n > MAX_FRAME) {
+    if n == 0 || n > MAX_FRAME {
       return ([], out, true);
     }
-    if (inbox.len() - at - 2 < n) {
+    if inbox.len() - at - 2 < n {
       break;
     }
     out = out.append(part(inbox, at + 2, at + 2 + n));
@@ -107,8 +107,8 @@ pub function send(own st: Stream, data: [u8]): Stream {
 // Finishes the connection, sends what is pending, and reads what came.
 pub function step(own st: Stream): Stream {
   let s = Stream { ...st, frames: [] };
-  if (!s.connected) {
-    match (net.connect_result(s.sock)) {
+  if !s.connected {
+    match net.connect_result(s.sock) {
       Ok(_) => {},
       Err(e) => {
         return Stream { ...s, lost: !e.eq(net.InProgress) };
@@ -125,9 +125,9 @@ function receive(own st: Stream): Stream {
   let inbox = st.inbox;
   let closed = false;
   for k in 0..16 {
-    match (net.read_up_to(st.sock, MAX_FRAME)) {
+    match net.read_up_to(st.sock, MAX_FRAME) {
       Ok(got) => {
-        if (got.len() == 0) {
+        if got.len() == 0 {
           closed = true;
           break;
         }
@@ -140,12 +140,12 @@ function receive(own st: Stream): Stream {
     }
   }
   let (rest, out, bad) = frames(inbox);
-  return Stream { ...st, inbox: if (closed) { [] } else { rest }, frames: out, lost: bad || closed };
+  return Stream { ...st, inbox: if closed { [] } else { rest }, frames: out, lost: bad || closed };
 }
 
 // The step of a stream that may not be there.
 pub function step_option(own o: Option[Stream]): Option[Stream] {
-  match (o) {
+  match o {
     Some(st) => {
       return Some(step(st));
     },
@@ -157,7 +157,7 @@ pub function step_option(own o: Option[Stream]): Option[Stream] {
 
 // The stream with each of `data` to send, when it is there.
 pub function send_all(own o: Option[Stream], data: u8[][]): Option[Stream] {
-  match (o) {
+  match o {
     Some(st) => {
       let t = st;
       for d in data {
@@ -177,7 +177,7 @@ pub function close(own st: Stream): () {
 
 // Closes the stream when it is there, and gives None.
 pub function close_option(own o: Option[Stream]): Option[Stream] {
-  match (o) {
+  match o {
     Some(st) => {
       close(st);
     },
@@ -188,7 +188,7 @@ pub function close_option(own o: Option[Stream]): Option[Stream] {
 
 // Closes the listening socket when it is there, and gives None.
 pub function close_listener(own o: Option[Socket]): Option[Socket] {
-  match (o) {
+  match o {
     Some(l) => {
       let closed = net.close(l);
     },

@@ -8,7 +8,7 @@ import "../util";
 import "../sourcepos";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -17,7 +17,7 @@ function fixture(name: string, callee: string, slot: i32): ssasem.Func {
   let size: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
   let array: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: size, view: false });
   let arguments: i32[] = [0, 1];
-  if (callee == "__raw_arr_ptr") {
+  if callee == "__raw_arr_ptr" {
     arguments = [slot];
   }
   let insts: ssa.SInst[] = [
@@ -38,7 +38,7 @@ function fixture(name: string, callee: string, slot: i32): ssasem.Func {
 function chain(reverse: bool, slot: i32): () {
   let keys: string[] = ["first", "second", "third", "leaf"];
   let funcs: ssasem.Func[] = [fixture("first", "second", slot), fixture("second", "third", slot), fixture("third", "leaf", slot), fixture("leaf", "__raw_arr_ptr", slot)];
-  if (reverse) {
+  if reverse {
     keys = [keys[3], keys[2], keys[1], keys[0]];
     funcs = [funcs[3], funcs[2], funcs[1], funcs[0]];
   }

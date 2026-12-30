@@ -15,7 +15,7 @@ import "std/string";
 // Primitive display implementations load as runtime dependencies, without
 // source import edges that expose unrelated library methods.
 function display_needs_body(e: ast.Expr): bool {
-  match (e) {
+  match e {
     ast.ExprString(_) => {
       return false;
     },
@@ -30,7 +30,7 @@ function display_needs_body(e: ast.Expr): bool {
 
 function display_args_need_body(args: ast.Expr[]): bool {
   for arg in args {
-    if (display_needs_body(arg)) {
+    if display_needs_body(arg) {
       return true;
     }
   }
@@ -38,17 +38,17 @@ function display_args_need_body(args: ast.Expr[]): bool {
 }
 
 function display_visit(e: ast.Expr, own found: bool): bool {
-  if (found) {
+  if found {
     return true;
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprFieldAccess(fa) = c.callee {
-      if (fa.field == "to_string" && c.args.len() == 0 && display_needs_body(fa.obj)) {
+      if fa.field == "to_string" && c.args.len() == 0 && display_needs_body(fa.obj) {
         return true;
       }
     }
     if let ast.ExprIdent(id) = c.callee {
-      if (id.name == "print" || id.name == "write" || id.name == "eprint") {
+      if id.name == "print" || id.name == "write" || id.name == "eprint" {
         return display_args_need_body(c.args);
       }
     }
@@ -59,12 +59,12 @@ function display_visit(e: ast.Expr, own found: bool): bool {
 pub function needs_primitive_display(mod: ast.Module): bool {
   for fd in mod.funcs {
     for param in fd.params {
-      if (param.has_default && astwalk.fold_expr(param.default_value, false, display_visit)) {
+      if param.has_default && astwalk.fold_expr(param.default_value, false, display_visit) {
         return true;
       }
     }
     for st in fd.body {
-      if (astwalk.fold_stmt(st, false, display_visit)) {
+      if astwalk.fold_stmt(st, false, display_visit) {
         return true;
       }
     }
@@ -81,7 +81,7 @@ function display_import(): ast.Import {
 pub function dirname(path: string): string {
   let cut = 0;
   for i in 0..path.len() {
-    if (path[i] == b'/') {
+    if path[i] == b'/' {
       cut = i + 1;
     }
   }
@@ -89,7 +89,7 @@ pub function dirname(path: string): string {
 }
 
 function rel_path(path: string): string {
-  if (path.len() >= 2 && path.starts_with("./")) {
+  if path.len() >= 2 && path.starts_with("./") {
     return util.without_fern_ext(slice_unchecked(path, 2, path.len()).to_owned());
   }
   return util.without_fern_ext(path);
@@ -120,7 +120,7 @@ pub function no_buffers(): Buffers {
 
 function read_text(bufs: Buffers, path: string): Result[string, IoError] {
   let i = util.index_of_str(bufs.paths, util.clean_path(path));
-  if (i >= 0) {
+  if i >= 0 {
     return Ok(bufs.srcs[i]);
   }
   return read_file(path);
@@ -128,30 +128,30 @@ function read_text(bufs: Buffers, path: string): Result[string, IoError] {
 
 pub function read_module(bufs: Buffers, path: string): Resolved {
   let plain = util.index_of_str(bufs.paths, util.clean_path(path));
-  if (plain >= 0) {
+  if plain >= 0 {
     return Resolved { ...res_none(), src: bufs.srcs[plain], ok: true, shown: path };
   }
   let document = util.index_of_str(bufs.paths, util.clean_path(path + ".md"));
-  if (document >= 0) {
+  if document >= 0 {
     return tangle_module(path, path + ".md", bufs.srcs[document]);
   }
-  match (read_text(bufs, path)) {
+  match read_text(bufs, path) {
     Ok(s) => {
       return Resolved { ...res_none(), src: s, ok: true, shown: path };
     },
     Err(e) => {
-      if (unreadable(e)) {
+      if unreadable(e) {
         return Resolved { ...res_none(), err: e.message(), err_path: path };
       }
     }
   }
   let doc = path + ".md";
-  match (read_text(bufs, doc)) {
+  match read_text(bufs, doc) {
     Ok(s) => {
       return tangle_module(path, doc, s);
     },
     Err(e) => {
-      if (unreadable(e)) {
+      if unreadable(e) {
         return Resolved { ...res_none(), err: e.message(), err_path: doc };
       }
     }
@@ -161,10 +161,10 @@ pub function read_module(bufs: Buffers, path: string): Resolved {
 
 function tangle_module(path: string, doc: string, src: string): Resolved {
   let d = literate.parse(src);
-  if (literate.file_paths(d).len() > 0) {
+  if literate.file_paths(d).len() > 0 {
     return Resolved { ...res_none(), err: "a multi-file literate document tangles to several modules, not one importable module", err_path: doc };
   }
-  match (literate.tangle(d)) {
+  match literate.tangle(d) {
     Ok(o) => {
       return Resolved { ...res_none(), src: o.code, ok: true, shown: path, map: util.LineMap { doc: doc, lits: o.lits, shifts: o.shifts } };
     },
@@ -186,11 +186,11 @@ pub function embedded_sources(assets: (string, string)[], sealed: bool): Overlay
   let files = no_buffers();
   for asset in assets {
     let name = asset.0;
-    if (!util.is_stdlib_path(name) || !name.ends_with(".fern") && !name.ends_with(".fern.md")) {
+    if !util.is_stdlib_path(name) || !name.ends_with(".fern") && !name.ends_with(".fern.md") {
       continue;
     }
     let module = util.without_fern_ext(name);
-    if (!util.has_str(paths, module)) {
+    if !util.has_str(paths, module) {
       paths = paths.append(module);
       srcs = srcs.append(asset.1);
     }
@@ -201,36 +201,36 @@ pub function embedded_sources(assets: (string, string)[], sealed: bool): Overlay
 
 pub function resolve_module(ov: Overlay, dir: string, path: string): Resolved {
   let oi = util.index_of_str(ov.paths, rel_path(path));
-  if (oi >= 0) {
+  if oi >= 0 {
     let source = "stdlib://" + rel_path(path) + ".fern";
-    if (util.has_str(ov.files.paths, util.clean_path(source)) || util.has_str(ov.files.paths, util.clean_path(source + ".md"))) {
+    if util.has_str(ov.files.paths, util.clean_path(source)) || util.has_str(ov.files.paths, util.clean_path(source + ".md")) {
       return read_module(ov.files, source);
     }
     return Resolved { ...res_none(), src: ov.srcs[oi], ok: true, shown: "stdlib://" + rel_path(path) + ".fern" };
   }
-  if (ov.sealed) {
+  if ov.sealed {
     return Resolved { ...res_none(), err_path: "stdlib://" + rel_path(path) + ".fern" };
   }
   if let Some(declared) = declared_module(ov, dir, path) {
     return declared;
   }
   let direct = res_read(ov, dir, rel_path(path));
-  if (direct.ok || direct.err.len() > 0) {
+  if direct.ok || direct.err.len() > 0 {
     return direct;
   }
   let man = try_manifest(ov, dir, path);
-  if (man.ok || man.err.len() > 0) {
+  if man.ok || man.err.len() > 0 {
     return man;
   }
   return direct;
 }
 
 function import_manifest(from: string, path: string): Option[(string, fern_toml.Manifest)] {
-  if (util.is_stdlib_path(path) || util.is_local(path)) {
+  if util.is_stdlib_path(path) || util.is_local(path) {
     return None;
   }
   let dir = manifest_dir(from);
-  match (read_file(dir + "fern.toml")) {
+  match read_file(dir + "fern.toml") {
     Ok(src) => {
       return Some((dir, fern_toml.parse(src)));
     },
@@ -242,7 +242,7 @@ function import_manifest(from: string, path: string): Option[(string, fern_toml.
 pub function declared_module(ov: Overlay, from: string, path: string): Option[Resolved] {
   if let Some(found) = import_manifest(from, path) {
     let name = util.dep_name(path);
-    if (fern_toml.has_dep(found.1, name)) {
+    if fern_toml.has_dep(found.1, name) {
       return Some(load_dependency(ov, found.1, found.0, path, name));
     }
   }
@@ -252,7 +252,7 @@ pub function declared_module(ov: Overlay, from: string, path: string): Option[Re
 pub function try_manifest(ov: Overlay, from: string, path: string): Resolved {
   if let Some(found) = import_manifest(from, path) {
     let name = util.dep_name(path);
-    if (fern_toml.has_dep(found.1, name)) {
+    if fern_toml.has_dep(found.1, name) {
       return load_dependency(ov, found.1, found.0, path, name);
     }
     return Resolved { ...res_none(), err: undeclared_dependency(name, found.0 + "fern.toml") };
@@ -261,13 +261,13 @@ pub function try_manifest(ov: Overlay, from: string, path: string): Resolved {
 }
 
 function load_dependency(ov: Overlay, m: fern_toml.Manifest, dir: string, path: string, name: string): Resolved {
-  match (dep_dir(m, dir, name)) {
+  match dep_dir(m, dir, name) {
     Ok(Some(dd)) => {
-      if (!util.is_dir(dd) && dd.starts_with(store_root() + "/")) {
+      if !util.is_dir(dd) && dd.starts_with(store_root() + "/") {
         return Resolved { ...res_none(), err: "dependency \"" + name + "\" is not in the package store — run `fern -fetch " + dir + "fern.toml` to download and verify it", err_path: dd };
       }
       let rest = util.dep_subpath(path);
-      if (rest.len() == 0) {
+      if rest.len() == 0 {
         return load_lib(ov, dd);
       }
       return res_read(ov, dd, rest);
@@ -282,26 +282,26 @@ function load_dependency(ov: Overlay, m: fern_toml.Manifest, dir: string, path: 
 
 function dep_dir(m: fern_toml.Manifest, dir: string, name: string): Result[Option[string], string] {
   let kind = fern_toml.dep_kind(m, name);
-  if (kind.len() == 0) {
+  if kind.len() == 0 {
     return Ok(None);
   }
-  match (vendor_dir(dir, name)) {
+  match vendor_dir(dir, name) {
     Some(vd) => {
       return Ok(Some(vd));
     },
     None => {}
   }
-  if (kind == "path") {
-    match (fern_toml.dep_path(m, name)) {
+  if kind == "path" {
+    match fern_toml.dep_path(m, name) {
       Some(dp) => {
         return Ok(Some(dir + dp + "/"));
       },
       None => {}
     }
-  } else if (kind == "workspace") {
+  } else if kind == "workspace" {
     return Ok(workspace_member_dir(dir, name));
-  } else if (kind == "version") {
-    match (locked_dir(dir, name, fern_toml.dep_version(m, name))) {
+  } else if kind == "version" {
+    match locked_dir(dir, name, fern_toml.dep_version(m, name)) {
       Ok(dd) => {
         return Ok(Some(dd));
       },
@@ -309,8 +309,8 @@ function dep_dir(m: fern_toml.Manifest, dir: string, name: string): Result[Optio
         return Err(message);
       }
     }
-  } else if (kind == "url") {
-    match (fern_toml.dep_hash(m, name)) {
+  } else if kind == "url" {
+    match fern_toml.dep_hash(m, name) {
       Some(h) => {
         return Ok(store_dir(h));
       },
@@ -322,7 +322,7 @@ function dep_dir(m: fern_toml.Manifest, dir: string, name: string): Result[Optio
 
 pub function dependency_dir(m: fern_toml.Manifest, dir: string, name: string): Option[string] {
   // Capability grants omit unresolved dependencies until an import needs them.
-  match (dep_dir(m, dir, name)) {
+  match dep_dir(m, dir, name) {
     Ok(found) => {
       return found;
     },
@@ -333,7 +333,7 @@ pub function dependency_dir(m: fern_toml.Manifest, dir: string, name: string): O
 }
 
 pub function manifest_dir(dir: string): string {
-  match (find_manifest(dir)) {
+  match find_manifest(dir) {
     Some(d) => {
       return d;
     },
@@ -346,13 +346,13 @@ pub function manifest_dir(dir: string): string {
 pub function find_manifest(dir: string): Option[string] {
   let d = dir;
   for steps in 0..64 {
-    match (read_file(d + "fern.toml")) {
+    match read_file(d + "fern.toml") {
       Ok(src) => {
         return Some(d);
       },
       Err(e) => {}
     }
-    match (up_dir(d)) {
+    match up_dir(d) {
       Some(u) => {
         d = u;
       },
@@ -366,7 +366,7 @@ pub function find_manifest(dir: string): Option[string] {
 
 function load_lib(ov: Overlay, depdir: string): Resolved {
   let deplib = "lib.fern";
-  match (read_file(depdir + "fern.toml")) {
+  match read_file(depdir + "fern.toml") {
     Ok(src) => {
       deplib = fern_toml.parse(src).lib;
     },
@@ -376,27 +376,27 @@ function load_lib(ov: Overlay, depdir: string): Resolved {
 }
 
 pub function up_dir(dir: string): Option[string] {
-  if (dir == "/") {
+  if dir == "/" {
     return None;
   }
   let up = util.clean_path(dir + "..");
-  if (up == "/") {
+  if up == "/" {
     return Some(up);
   }
-  if (up == ".") {
+  if up == "." {
     return Some("");
   }
   up += "/";
-  if (up.starts_with("../") && same_dir(dir, up)) {
+  if up.starts_with("../") && same_dir(dir, up) {
     return None;
   }
   return Some(up);
 }
 
 function same_dir(a: string, b: string): bool {
-  match (stat(a + ".")) {
+  match stat(a + ".") {
     Ok(sa) => {
-      match (stat(b + ".")) {
+      match stat(b + ".") {
         Ok(sb) => {
           return sa.dev == sb.dev && sa.ino == sb.ino;
         },
@@ -411,10 +411,10 @@ function same_dir(a: string, b: string): bool {
 function vendor_dir(dir: string, name: string): Option[string] {
   let d = dir;
   for steps in 0..64 {
-    if (util.is_dir(d + "vendor/" + name)) {
+    if util.is_dir(d + "vendor/" + name) {
       return Some(d + "vendor/" + name + "/");
     }
-    match (up_dir(d)) {
+    match up_dir(d) {
       Some(u) => {
         d = u;
       },
@@ -429,13 +429,13 @@ function vendor_dir(dir: string, name: string): Option[string] {
 function workspace_member_dir(dir: string, name: string): Option[string] {
   let d = dir;
   for steps in 0..64 {
-    match (read_file(d + "fern.toml")) {
+    match read_file(d + "fern.toml") {
       Ok(src) => {
         let wm = fern_toml.parse(src);
-        if (wm.members.len() > 0) {
+        if wm.members.len() > 0 {
           for mi in 0..wm.members.len() {
             let memdir = d + wm.members[mi] + "/";
-            if (member_name(memdir) == name) {
+            if member_name(memdir) == name {
               return Some(memdir);
             }
           }
@@ -444,7 +444,7 @@ function workspace_member_dir(dir: string, name: string): Option[string] {
       },
       Err(e) => {}
     }
-    match (up_dir(d)) {
+    match up_dir(d) {
       Some(u) => {
         d = u;
       },
@@ -457,7 +457,7 @@ function workspace_member_dir(dir: string, name: string): Option[string] {
 }
 
 function member_name(memdir: string): string {
-  match (read_file(memdir + "fern.toml")) {
+  match read_file(memdir + "fern.toml") {
     Ok(src) => {
       return fern_toml.parse(src).name;
     },
@@ -468,12 +468,12 @@ function member_name(memdir: string): string {
 }
 
 function locked_dir(dir: string, name: string, minimum: string): Result[string, string] {
-  match (read_file(dir + "fern.lock")) {
+  match read_file(dir + "fern.lock") {
     Ok(src) => {
-      let entries: fern_toml.LockEntry[] = match (fern_toml.parse_lock(src)) { Ok(lock) => lock.entries, Err(message) => { return Err(dir + message); } };
+      let entries: fern_toml.LockEntry[] = match fern_toml.parse_lock(src) { Ok(lock) => lock.entries, Err(message) => { return Err(dir + message); } };
       for entry in entries {
-        if (entry.name == name) {
-          if (lock_below_minimum(entry.version, minimum)) {
+        if entry.name == name {
+          if lock_below_minimum(entry.version, minimum) {
             return Err("dependency \"" + name + "\" is locked at " + entry.version + " but " + dir + "fern.toml demands at least " + minimum + " — run `fern -resolve " + dir + "fern.toml`");
           }
           return locked_entry_dir(entry, dir);
@@ -482,7 +482,7 @@ function locked_dir(dir: string, name: string, minimum: string): Result[string, 
       return Err("dependency \"" + name + "\" is not in " + dir + "fern.lock — run `fern -resolve " + dir + "fern.toml`");
     },
     Err(e) => {
-      if (unreadable(e)) {
+      if unreadable(e) {
         return Err(dir + "fern.lock: " + e.message());
       }
       return Err("dependency \"" + name + "\" is versioned but " + util.clean_path(dir) + " has no fern.lock — run `fern -resolve " + dir + "fern.toml`");
@@ -492,20 +492,20 @@ function locked_dir(dir: string, name: string, minimum: string): Result[string, 
 
 // A lock below the manifest's demand is stale.
 function lock_below_minimum(locked: string, minimum: string): bool {
-  let want: pkgversion.Version = match (pkgversion.parse(minimum)) { Ok(v) => v, Err(_) => { return false; } };
-  let have: pkgversion.Version = match (pkgversion.parse(locked)) { Ok(v) => v, Err(_) => { return false; } };
+  let want: pkgversion.Version = match pkgversion.parse(minimum) { Ok(v) => v, Err(_) => { return false; } };
+  let have: pkgversion.Version = match pkgversion.parse(locked) { Ok(v) => v, Err(_) => { return false; } };
   return pkgversion.compare(have, want) < 0;
 }
 
 function locked_entry_dir(entry: fern_toml.LockEntry, dir: string): Result[string, string] {
-  if (entry.path.len() > 0) {
+  if entry.path.len() > 0 {
     return Ok(entry.path + "/");
   }
   if let Err(message) = fern_toml.validate_hash(entry.hash) {
     return Err("dependency \"" + entry.name + "\": hash " + message);
   }
   if let Some(dd) = store_dir(entry.hash) {
-    if (util.is_dir(dd)) {
+    if util.is_dir(dd) {
       return Ok(dd);
     }
   }
@@ -514,7 +514,7 @@ function locked_entry_dir(entry: fern_toml.LockEntry, dir: string): Result[strin
 
 pub function store_root(): string {
   let base = util.cache_base();
-  if (base.len() == 0) {
+  if base.len() == 0 {
     return "";
   }
   return base + "/pkgs";
@@ -523,7 +523,7 @@ pub function store_root(): string {
 pub function store_dir(hash: string): Option[string] {
   let checked = fern_toml.validate_hash(hash);
   let root = store_root();
-  if (root.len() == 0) {
+  if root.len() == 0 {
     return None;
   }
   if let Ok(hex) = checked {
@@ -533,10 +533,10 @@ pub function store_dir(hash: string): Option[string] {
 }
 
 pub function unresolved_import(path: string, tried: string, reason: string): string {
-  if (reason.len() == 0) {
+  if reason.len() == 0 {
     return "cannot resolve import \"" + path + "\": not found";
   }
-  if (tried.len() == 0) {
+  if tried.len() == 0 {
     return "cannot resolve import \"" + path + "\": " + reason;
   }
   return "cannot resolve import \"" + path + "\": " + tried + ": " + reason;
@@ -562,11 +562,11 @@ pub function report_unresolved(missing: string[], driver: string): bool {
 }
 
 function stdlib_not_given(ov: Overlay, dir: string, path: string): bool {
-  if (overlay_gives_stdlib(ov) || !util.is_stdlib_path(path)) {
+  if overlay_gives_stdlib(ov) || !util.is_stdlib_path(path) {
     return false;
   }
   let tree = "core";
-  if (path.starts_with("std/")) {
+  if path.starts_with("std/") {
     tree = "std";
   }
   return !util.is_dir(dir + tree);
@@ -575,7 +575,7 @@ function stdlib_not_given(ov: Overlay, dir: string, path: string): bool {
 pub struct Graph { entry: ast.Module, loaded: flatten.LoadedModule[], files: string[], missing: string[] }
 
 function import_base(path: string, dir: string, root: string): string {
-  if (util.is_stdlib_path(path)) {
+  if util.is_stdlib_path(path) {
     return root;
   }
   return dir;
@@ -584,17 +584,17 @@ function import_base(path: string, dir: string, root: string): string {
 // What decides the file that an import names. A bare path can name a declared
 // dependency or a file beside the importer, so its key is not a file path.
 pub function import_key(ov: Overlay, path: string, dir: string, root: string): string {
-  if (util.index_of_str(ov.paths, rel_path(path)) >= 0) {
+  if util.index_of_str(ov.paths, rel_path(path)) >= 0 {
     return "stdlib://" + rel_path(path);
   }
-  if (!util.is_local(path) && !util.is_stdlib_path(path)) {
+  if !util.is_local(path) && !util.is_stdlib_path(path) {
     return dir + "\n" + rel_path(path);
   }
   return util.clean_path(import_base(path, dir, root) + rel_path(path));
 }
 
 pub function resolved_ident(r: Resolved): string {
-  if (r.shown.starts_with("stdlib://")) {
+  if r.shown.starts_with("stdlib://") {
     return flatten.module_ident(r.shown);
   }
   return flatten.module_ident(util.clean_path(r.shown));
@@ -607,7 +607,7 @@ pub function stamp_imports(ov: Overlay, mod: ast.Module, dir: string, root: stri
   for imp in mod.imports {
     let k = keys.find(import_key(ov, imp.path, dir, root));
     let r = "";
-    if (k >= 0) {
+    if k >= 0 {
       r = idents[k];
     }
     out = out.append(ast.Import { ...imp, resolved: r });
@@ -621,12 +621,12 @@ pub function import_name_clash(mod: ast.Module): Option[(ast.Import, string)] {
   let names = flatten.mod_names(mod);
   for i in 0..names.len() {
     let imp = mod.imports[i];
-    if (imp.is_reexport || imp.resolved.len() == 0) {
+    if imp.is_reexport || imp.resolved.len() == 0 {
       continue;
     }
     for k in 0..i {
       let first = mod.imports[k];
-      if (names[k] == names[i] && !first.is_reexport && first.resolved.len() > 0 && first.resolved != imp.resolved) {
+      if names[k] == names[i] && !first.is_reexport && first.resolved.len() > 0 && first.resolved != imp.resolved {
         return Some((imp, "import \"" + imp.path + "\" has the name `" + names[i] + "`, which import \"" + first.path + "\" has already: give one of them a different name with `as`"));
       }
     }
@@ -639,15 +639,15 @@ function overlay_gives_stdlib(ov: Overlay): bool {
 }
 
 function vendored_stdlib_dir(ov: Overlay, dir: string): string {
-  if (overlay_gives_stdlib(ov)) {
+  if overlay_gives_stdlib(ov) {
     return dir;
   }
   let d = dir;
   for steps in 0..64 {
-    if (util.is_dir(d + "std") || util.is_dir(d + "core")) {
+    if util.is_dir(d + "std") || util.is_dir(d + "core") {
       return d;
     }
-    match (up_dir(d)) {
+    match up_dir(d) {
       Some(u) => {
         d = u;
       },
@@ -661,8 +661,8 @@ function vendored_stdlib_dir(ov: Overlay, dir: string): string {
 
 function missing_line(ov: Overlay, imp: ast.Import, base: string, r: Resolved, entry_path: string, files: string[]): string {
   let msg = unresolved_import(imp.path, r.err_path, r.err);
-  if (r.err.len() == 0 && util.is_stdlib_path(imp.path)) {
-    if (stdlib_not_given(ov, base, imp.path)) {
+  if r.err.len() == 0 && util.is_stdlib_path(imp.path) {
+    if stdlib_not_given(ov, base, imp.path) {
       return "";
     }
     msg = unknown_stdlib_module(imp.path);
@@ -679,11 +679,11 @@ function graph_queue_module(q: GraphQueue, mod: ast.Module, dir: string): GraphQ
   for imp in mod.imports {
     imps = imps.append(imp);
     dirs = dirs.append(dir);
-    if (imp.path == "core/primitive_text" || imp.path == "core/primitive_text.fern") {
+    if imp.path == "core/primitive_text" || imp.path == "core/primitive_text.fern" {
       display_queued = true;
     }
   }
-  if (!display_queued && needs_primitive_display(mod)) {
+  if !display_queued && needs_primitive_display(mod) {
     imps = imps.append(display_import());
     dirs = dirs.append(dir);
     display_queued = true;
@@ -693,9 +693,9 @@ function graph_queue_module(q: GraphQueue, mod: ast.Module, dir: string): GraphQ
 
 function graph_stdlib_dir(ov: Overlay, dir: string, root: string): string {
   let sroot = root;
-  if (sroot.len() == 0) {
+  if sroot.len() == 0 {
     sroot = vendored_stdlib_dir(ov, dir);
-  } else if (sroot[sroot.len() - 1] != b'/') {
+  } else if sroot[sroot.len() - 1] != b'/' {
     sroot += "/";
   }
   return sroot;
@@ -713,38 +713,38 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root
   let idents: string[] = [];
   let queue = graph_queue_module(GraphQueue { imports: [], dirs: [], display_queued: false }, entry, edir);
   let qi = 0;
-  while (qi < queue.imports.len()) {
+  while qi < queue.imports.len() {
     let imp = queue.imports[qi];
     let path = imp.path;
     let dir = queue.dirs[qi];
     qi += 1;
     let key = import_key(ov, path, dir, sroot);
-    if (keys.has(key)) {
+    if keys.has(key) {
       continue;
     }
     keys = keys.added(key);
     let base = import_base(path, dir, sroot);
     let r = resolve_module(ov, base, path);
-    if (!r.ok) {
+    if !r.ok {
       idents = idents.append("");
       let line = missing_line(ov, imp, base, r, entry_path, files);
-      if (line.len() > 0) {
+      if line.len() > 0 {
         missing = missing.append(line);
       }
       continue;
     }
     let ident = resolved_ident(r);
     idents = idents.append(ident);
-    if (util.has_str(loaded_ids, ident)) {
+    if util.has_str(loaded_ids, ident) {
       continue;
     }
     let origin = "";
-    if (r.shown == "stdlib://" + rel_path(path) + ".fern" || r.shown == base + rel_path(path) + ".fern") {
+    if r.shown == "stdlib://" + rel_path(path) + ".fern" || r.shown == base + rel_path(path) + ".fern" {
       origin = path;
     }
     let m = parser.with_stdlib_origin(parser.parse_module(lexer.tokenize_from(r.src, util.line_base(files.len()) + 1)), origin);
     let mdir = dir;
-    if (!r.shown.starts_with("stdlib://")) {
+    if !r.shown.starts_with("stdlib://") {
       mdir = dirname(util.clean_path(r.shown));
     }
     files = files.append(r.shown);
@@ -771,7 +771,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root
 
 // A sealed overlay reads no manifest from the disk.
 function package_owner(ov: Overlay, path: string): string {
-  if (ov.sealed) {
+  if ov.sealed {
     return dirname(path);
   }
   return manifest_dir(dirname(path));
@@ -780,7 +780,7 @@ function package_owner(ov: Overlay, path: string): string {
 pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, stdlib: string): ast.Module {
   // An overlay stdlib has stdlib:// idents and no directory on the disk.
   let root = "";
-  if (!overlay_gives_stdlib(ov)) {
+  if !overlay_gives_stdlib(ov) {
     root = graph_stdlib_dir(ov, dirname(entry_path), stdlib);
   }
   let packages: string[] = [visibility.package_root(flatten.module_ident(entry_path), root, package_owner(ov, entry_path))];
@@ -791,7 +791,7 @@ pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: 
 }
 
 pub function merge_builtins(dir: string, merged: ast.Module): ast.Module {
-  match (read_file(dir + "builtins.fern")) {
+  match read_file(dir + "builtins.fern") {
     Ok(bsrc) => {
       let bmod = parser.parse_module(lexer.tokenize(bsrc));
       return ast.Module {
@@ -838,8 +838,8 @@ pub function module_dep_ns(parts: flatten.PerModule[], infmods: ast.Module[], id
   let deps = import_closure_ns(parts, infmods, idx);
   let out = "";
   for j in 0..parts.len() {
-    if (util.has_str(deps, parts[j].ns)) {
-      if (out.len() > 0) {
+    if util.has_str(deps, parts[j].ns) {
+      if out.len() > 0 {
         out += ",";
       }
       out += parts[j].ns;
@@ -850,29 +850,29 @@ pub function module_dep_ns(parts: flatten.PerModule[], infmods: ast.Module[], id
 
 pub function module_src(ov: Overlay, entry_path: string, parts: flatten.PerModule[], idx: i32): Option[string] {
   let path = entry_path;
-  if (!parts[idx].is_entry) {
+  if !parts[idx].is_entry {
     let id = parts[idx].ident;
-    if (id.starts_with("stdlib://")) {
+    if id.starts_with("stdlib://") {
       let source = resolve_module(ov, "", slice_unchecked(id, 9, id.len()).to_owned());
-      if (!source.ok) {
+      if !source.ok {
         return None;
       }
       return Some(source.src);
     }
     path = id + ".fern";
   }
-  if (path.ends_with(".fern.md")) {
+  if path.ends_with(".fern.md") {
     path = slice_unchecked(path, 0, path.len() - 3).to_owned();
   }
   let source = read_module(ov.files, path);
-  if (source.ok) {
+  if source.ok {
     return Some(source.src);
   }
   return None;
 }
 
 pub function module_src_hash(ov: Overlay, entry_path: string, parts: flatten.PerModule[], idx: i32): string {
-  match (module_src(ov, entry_path, parts, idx)) {
+  match module_src(ov, entry_path, parts, idx) {
     Some(src) => {
       return util.hash_key(src);
     },
@@ -884,11 +884,11 @@ pub function module_src_hash(ov: Overlay, entry_path: string, parts: flatten.Per
 
 function import_part_ns(parts: flatten.PerModule[], imp: ast.Import): string {
   for k in 0..parts.len() {
-    if (imp.resolved.len() > 0) {
-      if (parts[k].ident == imp.resolved) {
+    if imp.resolved.len() > 0 {
+      if parts[k].ident == imp.resolved {
         return parts[k].ns;
       }
-    } else if (!parts[k].is_entry && parts[k].ns == util.mangle_prefix(util.path_base(imp.path))) {
+    } else if !parts[k].is_entry && parts[k].ns == util.mangle_prefix(util.path_base(imp.path)) {
       return parts[k].ns;
     }
   }
@@ -898,13 +898,13 @@ function import_part_ns(parts: flatten.PerModule[], imp: ast.Import): string {
 pub function import_closure_ns(parts: flatten.PerModule[], infmods: ast.Module[], idx: i32): string[] {
   let seen: string[] = [];
   let grew = true;
-  while (grew) {
+  while grew {
     grew = false;
     for j in 0..parts.len() {
-      if (j == idx || util.has_str(seen, parts[j].ns)) {
+      if j == idx || util.has_str(seen, parts[j].ns) {
         for imp in infmods[j].imports {
           let nm = import_part_ns(parts, imp);
-          if (nm.len() > 0 && !util.has_str(seen, nm)) {
+          if nm.len() > 0 && !util.has_str(seen, nm) {
             seen = seen.append(nm);
             grew = true;
           }
@@ -922,14 +922,14 @@ function ident_tokens(s: string): string[] {
   let start: i32 = -1;
   for i in 0..=s.len() {
     let word = false;
-    if (i < s.len()) {
+    if i < s.len() {
       let c = s[i] as i32;
       word = c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c == 95;
     }
-    if (word && start < 0) {
+    if word && start < 0 {
       start = i;
     }
-    if (!word && start >= 0) {
+    if !word && start >= 0 {
       out = out.append(slice_unchecked(s, start, i).to_owned());
       start = -1;
     }
@@ -968,20 +968,20 @@ pub function module_fact_hashes(infmods: ast.Module[], rows: string[]): FactHash
     for j in 0..names.len() {
       let owned = false;
       for t in toks {
-        if (util.has_str(names[j], t)) {
+        if util.has_str(names[j], t) {
           owned = true;
         }
       }
-      if (owned) {
+      if owned {
         owners = owners.append(j);
       }
     }
-    if (owners.len() == 0) {
+    if owners.len() == 0 {
       owners = [infmods.len()];
     }
     for o in owners {
       let k: string = util.i32_to_string(o) + "|" + row;
-      if (seen.get_or(k, 0) == 0) {
+      if seen.get_or(k, 0) == 0 {
         seen = seen.insert(k, 1);
         sa = sa.with(o, sa[o] + util.hash_bucket(row, 1073741823) & 1073741823);
         sb = sb.with(o, sb[o] + roll131(row) & 1073741823);
@@ -1004,17 +1004,17 @@ pub function fact_sig_hashes(infmods: ast.Module[], fh: FactHashes): string[] {
 }
 
 pub function module_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[]): string {
-  if (src_hash == "?") {
+  if src_hash == "?" {
     return "";
   }
   let key = parts[idx].ns + "|" + src_hash;
   let deps = import_closure_ns(parts, infmods, idx);
   for j in 0..parts.len() {
-    if (util.has_str(deps, parts[j].ns)) {
+    if util.has_str(deps, parts[j].ns) {
       key = key + "#" + sighashes[j];
     }
   }
-  if (parts[idx].is_entry) {
+  if parts[idx].is_entry {
     let ex = "";
     for ei in 0..extra.len() {
       ex = ex + extra[ei] + ",";
@@ -1026,7 +1026,7 @@ pub function module_cache_key(parts: flatten.PerModule[], infmods: ast.Module[],
 
 pub function module_unit_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[], lo: i32, hi: i32, fh: FactHashes): string {
   let key = module_cache_key(parts, infmods, sighashes, idx, src_hash, extra);
-  if (key.len() == 0) {
+  if key.len() == 0 {
     return "";
   }
   return key + "|r" + util.i32_to_string(lo) + ":" + util.i32_to_string(hi) + "|f" + fh.global + ":" + fh.per_mod[idx];

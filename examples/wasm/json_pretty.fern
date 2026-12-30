@@ -5,12 +5,12 @@ import "std/string";
 function pretty(v: json.JsonValue, depth: i32): string {
   let pad = "  ".repeat(depth);
   let pad_inner = "  ".repeat(depth + 1);
-  match (v) {
+  match v {
     JNull => {
       return "null";
     },
     JBool(b) => {
-      return if (b) { "true" } else { "false" };
+      return if b { "true" } else { "false" };
     },
     JNumber(n) => {
       return n;
@@ -19,13 +19,13 @@ function pretty(v: json.JsonValue, depth: i32): string {
       return json.encode(JString(s));
     },
     JArray(elems) => {
-      if (elems.len() == 0) {
+      if elems.len() == 0 {
         return "[]";
       }
       let arr_out = "[\n";
       for i in 0..elems.len() {
         arr_out += pad_inner + pretty(elems[i], depth + 1);
-        if (i + 1 < elems.len()) {
+        if i + 1 < elems.len() {
           arr_out += ",";
         }
         arr_out += "\n";
@@ -33,14 +33,14 @@ function pretty(v: json.JsonValue, depth: i32): string {
       return f"{arr_out}{pad}]";
     },
     JObject(m) => {
-      if (m.len() == 0) {
+      if m.len() == 0 {
         return "{}";
       }
       let obj_out = "{\n";
       let keys = m.keys();
       let values = m.values();
       for i in 0..keys.len() {
-        if (i > 0) {
+        if i > 0 {
           obj_out += ",\n";
         }
         obj_out += f"{pad_inner}{json.encode(JString(keys[i]))}: {pretty(values[i], depth + 1)}";

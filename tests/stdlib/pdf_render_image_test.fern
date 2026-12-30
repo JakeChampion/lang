@@ -74,11 +74,11 @@ function test_vectors(): test.TestOutcome {
     let Ok(want) = hex.decode(c.rgb) else {
       return test.fail(c.name + ": the vector has no pixels");
     };
-    if (p.width != c.width || p.height != c.height || want.len() != 3 * p.width * p.height) {
+    if p.width != c.width || p.height != c.height || want.len() != 3 * p.width * p.height {
       return test.fail(c.name + ": the picture is " + p.width.to_string() + " by " + p.height.to_string());
     }
     let (most, sum) = error_of(p, want);
-    if (most > c.slack || sum > want.len()) {
+    if most > c.slack || sum > want.len() {
       return test.fail(c.name + ": a level is " + most.to_string() + " away, and the sum is " + sum.to_string());
     }
   }
@@ -120,12 +120,12 @@ function crop_errors(file: string, scale: f64): i32 {
   let Ok(got) = render.section(d, p, scale, at) else {
     return -1;
   };
-  if (got.width != want.width || got.height != want.height || got.rgba.len() != want.rgba.len()) {
+  if got.width != want.width || got.height != want.height || got.rgba.len() != want.rgba.len() {
     return -1;
   }
   let wrong = 0;
   for k in 0..want.rgba.len() {
-    if (want.rgba[k] != got.rgba[k]) {
+    if want.rgba[k] != got.rgba[k] {
       wrong += 1;
     }
   }
@@ -139,7 +139,7 @@ function test_vector_sections(): test.TestOutcome {
     let file = file_of(c.page, c.resources, c.content, c.extra);
     for scale in [1.0, 2.5] {
       let wrong = crop_errors(file, scale);
-      if (wrong != 0) {
+      if wrong != 0 {
         return test.fail(c.name + " at the scale " + scale.to_string() + ": " + wrong.to_string() + " bytes of the section are different");
       }
     }
@@ -228,7 +228,7 @@ function pattern(width: i32, height: i32, parts: i32, more: string): string {
     }
     rows = rows.append(row);
   }
-  let space = if (parts == 1) { "/DeviceGray" } else { "/DeviceRGB" };
+  let space = if parts == 1 { "/DeviceGray" } else { "/DeviceRGB" };
   return image(f"/Width {width} /Height {height} /BitsPerComponent 8 /ColorSpace {space} {more}", rows.join(""));
 }
 
@@ -252,10 +252,10 @@ function wrong(k: i32, parts: i32, across: i32, down: i32): i32 {
         let sum = 0;
         for j in 0..k {
           for i in 0..k {
-            sum += level(k * x + i, k * y + j, if (parts == 1) { 0 } else { c });
+            sum += level(k * x + i, k * y + j, if parts == 1 { 0 } else { c });
           }
         }
-        if (p.rgba[4 * (y * across + x) + c] as i32 != (sum + k * k / 2) / (k * k)) {
+        if p.rgba[4 * (y * across + x) + c] as i32 != (sum + k * k / 2) / (k * k) {
           bad += 1;
         }
       }
@@ -274,7 +274,7 @@ function off_colour(width: i32, height: i32, across: i32, down: i32): i32 {
   };
   let bad = 0;
   for i in 0..across * down {
-    if (p.rgba[4 * i] != 200u8 || p.rgba[4 * i + 1] != 100u8 || p.rgba[4 * i + 2] != 50u8) {
+    if p.rgba[4 * i] != 200u8 || p.rgba[4 * i + 1] != 100u8 || p.rgba[4 * i + 2] != 50u8 {
       bad += 1;
     }
   }
@@ -339,7 +339,7 @@ function place(step: f64, at: f64, count: i32): i32 {
 // with more samples than pixels gives a pixel the mean of four places.
 function shown(width: i32, height: i32, across: i32, down: i32, x: i32, y: i32, part: i32): i32 {
   let (sx, sy) = (width as f64 / (across as f64), height as f64 / (down as f64));
-  let half = if (width > across || height > down) { 0.25 } else { 0.0 };
+  let half = if width > across || height > down { 0.25 } else { 0.0 };
   let (left, right) = (place(sx, x as f64 + 0.5 - half, width), place(sx, x as f64 + 0.5 + half, width));
   let (above, below) = (place(sy, y as f64 + 0.5 - half, height), place(sy, y as f64 + 0.5 + half, height));
   return (level(left, above, part) + level(right, above, part) + level(left, below, part) + level(right, below, part) + 2) / 4;
@@ -355,8 +355,8 @@ function amiss(p: render.Picture, width: i32, height: i32, parts: i32, first: i3
     for x in 0..p.width {
       for c in 0..3 {
         let inside = x >= first && x < end;
-        let want = if (inside) { shown(width, height, p.width, p.height, x, y, if (parts == 1) { 0 } else { c }) } else { 255 };
-        if (p.rgba[4 * (y * p.width + x) + c] as i32 != want) {
+        let want = if inside { shown(width, height, p.width, p.height, x, y, if parts == 1 { 0 } else { c }) } else { 255 };
+        if p.rgba[4 * (y * p.width + x) + c] as i32 != want {
           bad += 1;
         }
       }
@@ -445,8 +445,8 @@ function rough(p: render.Picture, width: i32, height: i32, parts: i32): i32 {
       for c in 0..3 {
         let u = width as f64 / (p.width as f64) * (x as f64 + 0.5);
         let v = height as f64 / (p.height as f64) * (y as f64 + 0.5);
-        let want = among(width, height, u, v, if (parts == 1) { 0 } else { c });
-        if ((p.rgba[4 * (y * p.width + x) + c] as i32 - want).abs() > 1) {
+        let want = among(width, height, u, v, if parts == 1 { 0 } else { c });
+        if (p.rgba[4 * (y * p.width + x) + c] as i32 - want).abs() > 1 {
           bad += 1;
         }
       }
@@ -622,14 +622,14 @@ function test_lab(): test.TestOutcome {
   let seed = 7;
   for k in 0..256 {
     seed = seed * 1103515245 + 12345 & 0x7fffffff;
-    let light = if (k % 2 == 0) { (seed >> 8) % 40 } else { (seed >> 8) % 256 };
+    let light = if k % 2 == 0 { (seed >> 8) % 40 } else { (seed >> 8) % 256 };
     digits += hex.encode([light as u8, (96 + (seed >> 16) % 64) as u8, (96 + (seed >> 22) % 64) as u8]);
     indexes += hex.encode([k as u8]);
   }
   let direct = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [image("/Width 16 /Height 16 /BitsPerComponent 8 /ColorSpace " + wide, digits)]), read.LIMIT);
   let listed = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [image("/Width 16 /Height 16 /BitsPerComponent 8 /ColorSpace [/Indexed " + wide + " 255 <" + digits + ">]", indexes)]), read.LIMIT);
-  let same = match ((direct, listed)) {
-    (Some(p), Some(q)) => if (hex.encode(p.rgba) == hex.encode(q.rgba)) { "same" } else { hex.encode(p.rgba) + " and " + hex.encode(q.rgba) },
+  let same = match (direct, listed) {
+    (Some(p), Some(q)) => if hex.encode(p.rgba) == hex.encode(q.rgba) { "same" } else { hex.encode(p.rgba) + " and " + hex.encode(q.rgba) },
     (_, _) => "no picture",
   };
   return all_of([
@@ -715,12 +715,12 @@ function jpeg_drawn(file: [u8], space: string, more: string[], want: [u8], parts
   let Some(p) = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [object].concat(more)), read.LIMIT) else {
     return "no picture";
   };
-  if (p.width != 16 || p.height != 16 || want.len() != 256 * parts) {
+  if p.width != 16 || p.height != 16 || want.len() != 256 * parts {
     return "size";
   }
   for i in 0..256 {
     for c in 0..3 {
-      if (p.rgba[4 * i + c] != want[parts * i + c % parts]) {
+      if p.rgba[4 * i + c] != want[parts * i + c % parts] {
         return f"pixel {i} of {space}";
       }
     }
@@ -770,9 +770,9 @@ function test_jpeg_spaces(): test.TestOutcome {
 function ink_colours(levels: [u8], reversed: bool): u8[] {
   let out: u8[] = [];
   for i in 0..levels.len() / 4 {
-    let k = if (reversed) { 255 - levels[4 * i + 3] as i32 } else { levels[4 * i + 3] as i32 };
+    let k = if reversed { 255 - levels[4 * i + 3] as i32 } else { levels[4 * i + 3] as i32 };
     for c in 0..3 {
-      let ink = if (reversed) { 255 - levels[4 * i + c] as i32 } else { levels[4 * i + c] as i32 };
+      let ink = if reversed { 255 - levels[4 * i + c] as i32 } else { levels[4 * i + c] as i32 };
       out = out.append((255 - (ink + k).min(255)) as u8);
     }
   }
@@ -791,7 +791,7 @@ function test_jpeg_inks(): test.TestOutcome {
     let Ok(p) = jpeg.decode_pixels(file, 256i64) else {
       return test.fail("the file");
     };
-    if (p.channels != 4) {
+    if p.channels != 4 {
       continue;
     }
     let found = [
@@ -799,7 +799,7 @@ function test_jpeg_inks(): test.TestOutcome {
       jpeg_page(file, "/DeviceCMYK", ink_colours(p.bytes, false), 3),
       jpeg_drawn(file, "[/ICCBased 6 0 R]", ["<< /N 4 /Length 0 >>\nstream\n\nendstream"], ink_colours(p.bytes, false), 3),
     ].join("");
-    if (found != "") {
+    if found != "" {
       wrong += f"{v.name}: {found}; ";
     }
   }
@@ -854,7 +854,7 @@ function test_changed(): test.TestOutcome {
   let colours = image("/Width 2 /Height 2 /BitsPerComponent 4 /ColorSpace [/Indexed /DeviceRGB 3 <FF0000 00FF00 0000FF 808080>] /SMask 6 0 R /Decode [3 0]", "01 23");
   let file = file_of(BOX, IM1, WHOLE + " BI /W 2 /H 1 /BPC 1 /IM true /D [1 0] ID x EI", [colours, soft]).bytes();
   let n = file.len() - 520;
-  while (n < file.len()) {
+  while n < file.len() {
     for value in [0u8, file[n] ^ 1u8, file[n] ^ 16u8] {
       if let Ok(d) = read.open(file.with(n, value)) {
         if let Some(p) = d.page(0) {

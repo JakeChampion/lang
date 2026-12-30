@@ -74,7 +74,7 @@ function two_thirds(x: [i32]): i32[] {
   let out: i32[] = [];
   let left = x.len();
   let at = 0;
-  while (left > 2) {
+  while left > 2 {
     let (a, b, c, d) = (filtered[at], filtered[at + 1], filtered[at + 2], filtered[at + 3]);
     let first = math.smlawb(math.smlawb(math.smlawb(math.smulwb(a, 4697), b, 10739), c, 8276), d, 1567);
     let second = math.smlawb(math.smlawb(math.smlawb(math.smulwb(b, 1567), c, 8276), d, 10739), filtered[at + 4], 4697);
@@ -96,10 +96,10 @@ function floats(x: [i32]): f32[] {
 // The residual at 8 kHz as integers.
 function at_8khz(x: [f32], rate: i32, count: i32): i32[] {
   let input = samples(x, count);
-  if (rate == 16) {
+  if rate == 16 {
     return halved(input);
   }
-  return if (rate == 12) { two_thirds(input) } else { input };
+  return if rate == 12 { two_thirds(input) } else { input };
 }
 
 // The residual at 4 kHz, after a low-pass filter of two taps.
@@ -107,7 +107,7 @@ function at_4khz(x: [i32]): f32[] {
   let half = halved(x);
   let out: f32[] = [];
   for i in 0..half.len() {
-    let before = if (i == 0) { 0 } else { half[i - 1] };
+    let before = if i == 0 { 0 } else { half[i - 1] };
     out = out.append(math.sat16(half[i] + before) as f32);
   }
   return out;
@@ -135,7 +135,7 @@ function coarse_correlation(x: [f32], subframes: i32): f32[] {
     let cross = pitch.pitch_xcorr(x, target, x, target - COARSE_MAX, length, COARSE_MAX - COARSE_MIN + 1).xcorr;
     let normalizer = analysis.energy(x, target, length) + analysis.energy(x, target - COARSE_MIN, length) + (length as f32 * 4000.0f32) as f64;
     for lag in COARSE_MIN..COARSE_MAX + 1 {
-      if (lag > COARSE_MIN) {
+      if lag > COARSE_MIN {
         let enters = x[target - lag] as f64;
         let leaves = x[target - lag + length] as f64;
         normalizer += enters * enters - leaves * leaves;
@@ -154,15 +154,15 @@ function coarse_correlation(x: [f32], subframes: i32): f32[] {
 function largest(values: [f32]): i32[] {
   let out: i32[] = [];
   for lag in COARSE_MIN..COARSE_MAX + 1 {
-    if (out.len() < COARSE_LAGS) {
+    if out.len() < COARSE_LAGS {
       out = out.append(lag);
-    } else if (values[lag] > values[out[COARSE_LAGS - 1]]) {
+    } else if values[lag] > values[out[COARSE_LAGS - 1]] {
       out = out.with(COARSE_LAGS - 1, lag);
     } else {
       continue;
     }
     let j = out.len() - 1;
-    while (j > 0 && values[lag] > values[out[j - 1]]) {
+    while j > 0 && values[lag] > values[out[j - 1]] {
       out = out.with(j, out[j - 1]).with(j - 1, lag);
       j -= 1;
     }
@@ -187,7 +187,7 @@ const MIDDLE_ROW: i32 = 149;
 // The marks spread by one lag to each side, and then by two or three.
 function spread(own marks: i32[], reach: i32): i32[] {
   let lag = MIDDLE_MAX + 3;
-  while (lag >= MIDDLE_MIN) {
+  while lag >= MIDDLE_MIN {
     let sum = marks[lag];
     for j in 1..reach + 1 {
       sum += marks[lag - j];
@@ -210,14 +210,14 @@ function middle_lags(coarse: [i32]): (i32[], i32[]) {
   marks = spread(marks, 2);
   let search: i32[] = [];
   for lag in MIDDLE_MIN..MIDDLE_MAX + 1 {
-    if (marks[lag + 1] > 0) {
+    if marks[lag + 1] > 0 {
       search = search.append(lag);
     }
   }
   marks = spread(marks, 3);
   let compute: i32[] = [];
   for lag in MIDDLE_MIN..MIDDLE_MAX + 4 {
-    if (marks[lag] > 0) {
+    if marks[lag] > 0 {
       compute = compute.append(lag - 2);
     }
   }
@@ -231,7 +231,7 @@ function middle_correlation(x: [f32], lags: [i32], subframes: i32): f32[] {
     let own_energy = analysis.energy(x, target, 40) + 1.0;
     for lag in lags {
       let cross = analysis.inner_product(x, target - lag, x, target, 40);
-      if (cross > 0.0) {
+      if cross > 0.0 {
         out = out.with(k * MIDDLE_ROW + lag, (2.0 * cross / (analysis.energy(x, target - lag, 40) + own_energy)) as f32);
       }
     }
@@ -246,8 +246,8 @@ function log2(x: f32): f32 {
 // The change of lag of a subframe. Only an 8 kHz frame of 20 ms has more
 // than three contours at this stage.
 function middle_contour(contour: i32, subframe: i32, subframes: i32): i32 {
-  if (subframes == 2) {
-    return if (contour == subframe + 1) { 1 } else { 0 };
+  if subframes == 2 {
+    return if contour == subframe + 1 { 1 } else { 0 };
   }
   return tables.CODEBOOK_SUBFRAME_PITCH_COUNTER_NARROWBAND20_MS[contour * 4 + subframe];
 }
@@ -256,14 +256,14 @@ struct Middle { lag: i32, contour: i32, correlation: f32 }
 
 // The lag of the previous frame at 8 kHz, or 0.
 function previous_at_8khz(lag: i32, rate: i32): i32 {
-  return if (rate == 12) { 2 * lag / 3 } else if (rate == 16) { lag >> 1 } else { lag };
+  return if rate == 12 { 2 * lag / 3 } else if rate == 16 { lag >> 1 } else { lag };
 }
 
 // fern-lint: allow cyclomatic-complexity
 function middle_search(c: [f32], lags: [i32], previous: i32, previous_correlation: f32, threshold: f32, rate: i32, subframes: i32): Middle {
   let count = subframes as f32;
-  let contours = if (subframes == 4 && rate == 8) { 11 } else { 3 };
-  let previous_log = if (previous > 0) { log2(previous as f32) } else { 0.0f32 };
+  let contours = if subframes == 4 && rate == 8 { 11 } else { 3 };
+  let previous_log = if previous > 0 { log2(previous as f32) } else { 0.0f32 };
   let best = Middle { lag: -1, contour: 0, correlation: 0.0f32 };
   let best_biased = -1000.0f32;
   for lag in lags {
@@ -274,19 +274,19 @@ function middle_search(c: [f32], lags: [i32], previous: i32, previous_correlatio
       for i in 0..subframes {
         sum += c[i * MIDDLE_ROW + lag + middle_contour(j, i, subframes)];
       }
-      if (sum > value) {
+      if sum > value {
         value = sum;
         contour = j;
       }
     }
     let lag_log = log2(lag as f32);
     let biased = value - 0.2f32 * count * lag_log;
-    if (previous > 0) {
+    if previous > 0 {
       let change = lag_log - previous_log;
       change *= change;
       biased -= 0.2f32 * count * previous_correlation * change / (change + 0.5f32);
     }
-    if (biased > best_biased && value > count * threshold) {
+    if biased > best_biased && value > count * threshold {
       best_biased = biased;
       best = Middle { lag: lag, contour: contour, correlation: value };
     }
@@ -310,7 +310,7 @@ const FINE_LOW_10_MS: i32[] = [-3, -2];
 const FINE_HIGH_10_MS: i32[] = [7, 7];
 
 function fine_contour(contour: i32, subframe: i32, subframes: i32): i32 {
-  if (subframes == 2) {
+  if subframes == 2 {
     return tables.CODEBOOK_SUBFRAME_PITCH_COUNTER_MEDIUMBAND_OR_WIDEBAND10_MS[contour * 2 + subframe];
   }
   return tables.CODEBOOK_SUBFRAME_PITCH_COUNTER_MEDIUMBAND_OR_WIDEBAND20_MS[contour * 4 + subframe];
@@ -323,7 +323,7 @@ struct Fine { cross: f32[], energy: f32[], low: i32[] }
 // The correlation and the energy at each lag of each subframe. A row
 // starts at the lag `start + low`.
 function fine_rows(x: [f32], start: i32, length: i32, subframes: i32): Fine {
-  let (low, high) = if (subframes == 2) { (FINE_LOW_10_MS, FINE_HIGH_10_MS) } else { (FINE_LOW, FINE_HIGH) };
+  let (low, high) = if subframes == 2 { (FINE_LOW_10_MS, FINE_HIGH_10_MS) } else { (FINE_LOW, FINE_HIGH) };
   let cross = analysis.zeros(subframes * FINE_ROW);
   let energies = analysis.zeros(subframes * FINE_ROW);
   for k in 0..subframes {
@@ -333,7 +333,7 @@ function fine_rows(x: [f32], start: i32, length: i32, subframes: i32): Fine {
     let from = target - start - low[k];
     let sum = analysis.energy(x, from, length) + 0.001;
     for i in 0..count {
-      if (i > 0) {
+      if i > 0 {
         let leaves = x[from + length - i] as f64;
         let enters = x[from - i] as f64;
         sum -= leaves * leaves;
@@ -350,8 +350,8 @@ function fine_search(x: [f32], lag: i32, rate: i32, subframes: i32): (i32, i32) 
   let length = 5 * rate;
   let min = 2 * rate;
   let max = 18 * rate - 1;
-  let start = if (lag - 2 > min) { lag - 2 } else { min };
-  let end = if (lag + 2 < max) { lag + 2 } else { max };
+  let start = if lag - 2 > min { lag - 2 } else { min };
+  let end = if lag + 2 < max { lag + 2 } else { max };
   let rows = fine_rows(x, start, length, subframes);
   let bias = 0.05f32 / (lag as f32);
   let own_energy = analysis.energy(x, 4 * length, subframes * length) + 1.0;
@@ -359,7 +359,7 @@ function fine_search(x: [f32], lag: i32, rate: i32, subframes: i32): (i32, i32) 
   let best_lag = lag;
   let best_contour = 0;
   for d in start..end + 1 {
-    for j in 0..if (subframes == 2) { 12 } else { 24 } {
+    for j in 0..if subframes == 2 { 12 } else { 24 } {
       let cross = 0.0;
       let total = own_energy;
       for k in 0..subframes {
@@ -368,12 +368,12 @@ function fine_search(x: [f32], lag: i32, rate: i32, subframes: i32): (i32, i32) 
         total += rows.energy[at] as f64;
       }
       let value = 0.0f32;
-      if (cross > 0.0) {
+      if cross > 0.0 {
         value = (2.0 * cross / total) as f32;
         value *= 1.0f32 - bias * (j as f32);
       }
       // libopus tests the range with the 20 ms contours for each frame size.
-      if (value > best && d + fine_contour(j, 0, 4) <= max) {
+      if value > best && d + fine_contour(j, 0, 4) <= max {
         best = value;
         best_lag = d;
         best_contour = j;
@@ -393,7 +393,7 @@ function fine_search(x: [f32], lag: i32, rate: i32, subframes: i32): (i32, i32) 
 pub struct Pitch { voiced: bool, lag: i32, contour: i32, lags: i32[], correlation: f32 }
 
 pub function unvoiced(subframes: i32): Pitch {
-  return Pitch { voiced: false, lag: 0, contour: 0, lags: if (subframes == 2) { [0, 0] } else { [0, 0, 0, 0] }, correlation: 0.0f32 };
+  return Pitch { voiced: false, lag: 0, contour: 0, lags: if subframes == 2 { [0, 0] } else { [0, 0, 0, 0] }, correlation: 0.0f32 };
 }
 
 // `previous_lag` and `previous_correlation` are those of the last frame.
@@ -405,33 +405,33 @@ pub function search(x: [f32], previous_lag: i32, previous_correlation: f32, coar
   let coarse = coarse_correlation(at_4khz(integers), subframes);
   let best = largest(coarse);
   let top = coarse[best[0]];
-  if (top < 0.2f32) {
+  if top < 0.2f32 {
     return unvoiced(subframes);
   }
   let kept: i32[] = [];
   for lag in best {
-    if (!(coarse[lag] > coarse_threshold * top)) {
+    if !(coarse[lag] > coarse_threshold * top) {
       break;
     }
     kept = kept.append(lag);
   }
   let (lags, compute) = middle_lags(kept);
-  let c = if (rate == 8) { middle_correlation(x, compute, subframes) } else { middle_correlation(floats(integers), compute, subframes) };
+  let c = if rate == 8 { middle_correlation(x, compute, subframes) } else { middle_correlation(floats(integers), compute, subframes) };
   let middle = middle_search(c, lags, previous_at_8khz(previous_lag, rate), previous_correlation, threshold, rate, subframes);
-  if (middle.lag < 0) {
+  if middle.lag < 0 {
     return unvoiced(subframes);
   }
   let lag = middle.lag;
   let contour = middle.contour;
-  if (rate > 8) {
-    lag = if (rate == 12) { math.rshift_round32(3 * lag, 1) } else { 2 * lag };
+  if rate > 8 {
+    lag = if rate == 12 { math.rshift_round32(3 * lag, 1) } else { 2 * lag };
     let (fine_lag, chosen) = fine_search(x, math.clamp(2 * rate, lag, 18 * rate - 1), rate, subframes);
     lag = fine_lag;
     contour = chosen;
   }
   let out: i32[] = [];
   for k in 0..subframes {
-    let change = if (rate == 8) { middle_contour(contour, k, subframes) } else { fine_contour(contour, k, subframes) };
+    let change = if rate == 8 { middle_contour(contour, k, subframes) } else { fine_contour(contour, k, subframes) };
     out = out.append(math.clamp(2 * rate, lag + change, 18 * rate));
   }
   return Pitch { voiced: true, lag: lag, contour: contour, lags: out, correlation: middle.correlation / (subframes as f32) };

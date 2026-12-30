@@ -79,7 +79,7 @@ pub enum Stop {
 }
 
 pub function (s: Stop) name(): string {
-  match (s) {
+  match s {
     StopToken(id) => {
       return "the stop token " + id.to_string();
     },
@@ -123,7 +123,7 @@ pub function after(own c: decoder.Cache, scores: f32[], stops: i32[], limit: i32
 // and to the tokens of the answer.
 pub function (own r: Run) sampled(o: sample.Options, prompt: [i32]): Run {
   let seen: i32[] = [];
-  if (o.penalises()) {
+  if o.penalises() {
     for id in prompt {
       seen = seen.append(id);
     }
@@ -147,7 +147,7 @@ function ended(own r: Run, why: Stop): Run {
 
 function has(ids: i32[], id: i32): bool {
   for x in ids {
-    if (x == id) {
+    if x == id {
       return true;
     }
   }
@@ -173,31 +173,31 @@ function read(m: decoder.Model, own r: Run): Result[Run, decoder.Error] {
 // The next token of the answer, and the run after it. None when the
 // answer ended: `stop` then gives the cause.
 pub function next(m: decoder.Model, own r: Run): Result[(Run, Option[i32]), decoder.Error] {
-  if (r.ended.is_some()) {
+  if r.ended.is_some() {
     return Ok((r, None));
   }
-  if (r.made >= r.limit) {
+  if r.made >= r.limit {
     return Ok((ended(r, TokenLimit), None));
   }
-  if (r.waiting >= 0) {
-    if (r.cache.room() == 0) {
+  if r.waiting >= 0 {
+    if r.cache.room() == 0 {
       return Ok((ended(r, ContextFull), None));
     }
     r = read(m, r)?;
   }
   // A model has one token at least, so there is a largest score.
   let token = 0;
-  if (r.options.is_greedy()) {
+  if r.options.is_greedy() {
     token = tensor.argmax(r.scores).unwrap_or(0);
   } else {
     let (rng, drawn) = sample.pick(r.scores, r.seen, r.options, r.rng);
     r = Run { ...r, rng: rng };
     token = drawn;
   }
-  if (has(r.stops, token)) {
+  if has(r.stops, token) {
     return Ok((ended(r, StopToken(token)), None));
   }
-  if (r.options.penalises()) {
+  if r.options.penalises() {
     r = Run { ...r, seen: r.seen.append(token) };
   }
   return Ok((Run { ...r, waiting: token, made: r.made + 1 }, Some(token)));
@@ -218,10 +218,10 @@ pub function greedy(m: decoder.Model, own c: decoder.Cache, prompt: [i32], stops
   let r = start(m, c, prompt, stops, limit)?;
   let tokens: i32[] = [];
   let stop = TokenLimit;
-  while (true) {
+  while true {
     let (after, token) = next(m, r)?;
     r = after;
-    match (token) {
+    match token {
       Some(id) => {
         tokens = tokens.append(id);
       },

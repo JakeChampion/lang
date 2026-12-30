@@ -9,7 +9,7 @@ import "./printer";
 
 function roundtrip(src: string): string {
   let r = parser.parse(src);
-  if (r.diags.len() > 0) {
+  if r.diags.len() > 0 {
     return "ERR:" + r.diags[0].msg;
   }
   return printer.print_program(r.decls);
@@ -102,13 +102,13 @@ function test_set_compound_op(): test.TestOutcome {
 
 function test_return_forms(): test.TestOutcome {
   let out = roundtrip("sub s { return (hash); } sub t { return (synth(750, \"Moved\")); } sub u { return; }");
-  if (!out.contains("return (hash);")) {
+  if !out.contains("return (hash);") {
     return test.fail("bare action lost: " + out);
   }
-  if (!out.contains("return (synth(750, \"Moved\"));")) {
+  if !out.contains("return (synth(750, \"Moved\"));") {
     return test.fail("synth args lost: " + out);
   }
-  if (!out.contains("return;\n")) {
+  if !out.contains("return;\n") {
     return test.fail("bare return lost: " + out);
   }
   return test.pass();
@@ -116,10 +116,10 @@ function test_return_forms(): test.TestOutcome {
 
 function test_new_and_method_call(): test.TestOutcome {
   let out = roundtrip("sub vcl_init { new rr = directors.round_robin(); rr.add_backend(o); }");
-  if (!out.contains("new rr = directors.round_robin();")) {
+  if !out.contains("new rr = directors.round_robin();") {
     return test.fail(out);
   }
-  if (!out.contains("rr.add_backend(o);")) {
+  if !out.contains("rr.add_backend(o);") {
     return test.fail(out);
   }
   return test.pass();
@@ -127,10 +127,10 @@ function test_new_and_method_call(): test.TestOutcome {
 
 function test_unset_and_call(): test.TestOutcome {
   let out = roundtrip("sub s { unset req.http.Cookie; call helper; }");
-  if (!out.contains("unset req.http.Cookie;")) {
+  if !out.contains("unset req.http.Cookie;") {
     return test.fail(out);
   }
-  if (!out.contains("call helper;")) {
+  if !out.contains("call helper;") {
     return test.fail(out);
   }
   return test.pass();
@@ -139,16 +139,16 @@ function test_unset_and_call(): test.TestOutcome {
 function test_elseif_spellings_preserved(): test.TestOutcome {
   let src = "sub s { if (a) { call x; } elseif (b) { call y; } elsif (c) { call z; } else if (d) { call w; } else { call v; } }";
   let out = roundtrip(src);
-  if (!out.contains("} elseif (b) {")) {
+  if !out.contains("} elseif (b) {") {
     return test.fail("elseif lost: " + out);
   }
-  if (!out.contains("} elsif (c) {")) {
+  if !out.contains("} elsif (c) {") {
     return test.fail("elsif lost: " + out);
   }
-  if (!out.contains("} else if (d) {")) {
+  if !out.contains("} else if (d) {") {
     return test.fail("else if lost: " + out);
   }
-  if (!out.contains("} else {")) {
+  if !out.contains("} else {") {
     return test.fail("else lost: " + out);
   }
   return test.pass();
@@ -159,7 +159,7 @@ function test_inline_c_block(): test.TestOutcome {
 }
 
 function shape(e: ast.Expr): string {
-  match (e) {
+  match e {
     EBinary(b) => {
       return f"({b.op} {shape(b.lhs)} {shape(b.rhs)})";
     },
@@ -183,7 +183,7 @@ function shape(e: ast.Expr): string {
 
 function cond_shape(src: string): string {
   let r = parser.parse(f"sub s {{ if ({src}) {{ call x; }} }}");
-  if (r.diags.len() > 0) {
+  if r.diags.len() > 0 {
     return "ERR:" + r.diags[0].msg;
   }
   let DSub(sub) = r.decls[0] else {
@@ -242,13 +242,13 @@ function test_acl_match_and_negation(): test.TestOutcome {
 
 function test_long_string_forms(): test.TestOutcome {
   let out = roundtrip("sub s { set a = {\"has \" quote\"}; set b = \"\"\"triple\"\"\"; set c = \"plain\"; }");
-  if (!out.contains("{\"has \" quote\"}")) {
+  if !out.contains("{\"has \" quote\"}") {
     return test.fail("brace form lost: " + out);
   }
-  if (!out.contains("\"\"\"triple\"\"\"")) {
+  if !out.contains("\"\"\"triple\"\"\"") {
     return test.fail("triple form lost: " + out);
   }
-  if (!out.contains("\"plain\"")) {
+  if !out.contains("\"plain\"") {
     return test.fail("short form lost: " + out);
   }
   return test.pass();
@@ -256,13 +256,13 @@ function test_long_string_forms(): test.TestOutcome {
 
 function test_duration_and_bytes_survive(): test.TestOutcome {
   let out = roundtrip("sub s { set beresp.ttl = 1h; set x = 256KB; set y = 100ms; }");
-  if (!out.contains("= 1h;")) {
+  if !out.contains("= 1h;") {
     return test.fail(out);
   }
-  if (!out.contains("= 256KB;")) {
+  if !out.contains("= 256KB;") {
     return test.fail(out);
   }
-  if (!out.contains("= 100ms;")) {
+  if !out.contains("= 100ms;") {
     return test.fail(out);
   }
   return test.pass();
@@ -274,7 +274,7 @@ function test_recovers_within_a_block(): test.TestOutcome {
 
 function test_recovers_across_declarations(): test.TestOutcome {
   let r = parser.parse("backend { .host = \"x\"; } sub vcl_recv { call ok; }");
-  if (r.diags.len() == 0) {
+  if r.diags.len() == 0 {
     return test.fail("expected a diagnostic for the unnamed backend");
   }
   return test.assert_eq(r.decls.len(), 1);
@@ -286,7 +286,7 @@ function test_error_inside_if_body_is_reported(): test.TestOutcome {
 
 function test_diagnostic_position(): test.TestOutcome {
   let r = parser.parse("sub s {\n  set = 1;\n}");
-  if (r.diags.len() != 1) {
+  if r.diags.len() != 1 {
     return test.fail("expected one diagnostic");
   }
   return test.assert_eq(r.diags[0].render("f.vcl"), "f.vcl:2:7: expected a variable name after 'set', found '='");

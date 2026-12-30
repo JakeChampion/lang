@@ -28,7 +28,7 @@ const COMMANDS: string[][] = [
 // file that -z does not decompress.
 pub function command(name: string): string[] {
   for k in 0..EXTENSIONS.len() {
-    if (name.ends_with(EXTENSIONS[k])) {
+    if name.ends_with(EXTENSIONS[k]) {
       return COMMANDS[k];
     }
   }

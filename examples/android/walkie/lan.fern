@@ -51,7 +51,7 @@ pub function encode(kind: i32, from: i64, body: [u8]): u8[] {
 
 // The packet in the first `n` bytes of `b`.
 pub function decode(b: [u8], n: i32): Option[Packet] {
-  if (n < 10 || n > b.len() || b[0] != MAGIC) {
+  if n < 10 || n > b.len() || b[0] != MAGIC {
     return None;
   }
   let from: i64 = 0i64;
@@ -113,10 +113,10 @@ pub const ROLE_FOLLOW: i32 = 2;
 // The ID of a phone with `role`, from a random value.
 pub function role_id(role: i32, random: i64): i64 {
   let low = random & (1i64 << 61i64) - 1i64;
-  if (role == ROLE_LEAD) {
+  if role == ROLE_LEAD {
     return low;
   }
-  if (role == ROLE_FOLLOW) {
+  if role == ROLE_FOLLOW {
     return low | 1i64 << 62i64;
   }
   return low | 1i64 << 61i64;
@@ -141,9 +141,9 @@ pub struct Step { link: Link, out: u8[][], heard: Heard }
 
 // The beacon to broadcast, or nothing once a peer is found.
 pub function beacon(l: Link, now: i64): (Link, u8[][]) {
-  match (l.phase) {
+  match l.phase {
     Searching => {
-      if (now >= l.resend_at) {
+      if now >= l.resend_at {
         return (Link { ...l, resend_at: now + RESEND_MS }, [encode(BEACON, l.me, [])]);
       }
     },
@@ -160,7 +160,7 @@ pub function pair(l: Link, peer: i64, now: i64, own random_key: u8[], random_non
   let first = l.me < peer;
   let h = secure.start(first, random_key, random_nonce, random_kem);
   let out = encode(BEACON, l.me, []);
-  if (first) {
+  if first {
     out = encode(HANDSHAKE, l.me, secure.first(h));
   }
   return (Link { ...l, peer: peer, phase: Pairing, hs: Some(h), last_out: out, resend_at: now + RESEND_MS, pair_until: now + PAIR_TIMEOUT_MS }, [out]);
@@ -176,9 +176,9 @@ pub function expired(l: Link, now: i64): bool {
 
 // The last handshake message again, when the peer has not answered it.
 pub function resend(l: Link, now: i64): (Link, u8[][]) {
-  match (l.phase) {
+  match l.phase {
     Pairing => {
-      if (now >= l.resend_at && l.last_out.len() > 0) {
+      if now >= l.resend_at && l.last_out.len() > 0 {
         return (Link { ...l, resend_at: now + RESEND_MS }, [l.last_out]);
       }
     },
@@ -189,24 +189,24 @@ pub function resend(l: Link, now: i64): (Link, u8[][]) {
 
 function exchange(l: Link, body: u8[], h: secure.Handshake, now: i64): Step {
   let (h1, reply) = secure.receive(h, body);
-  if (h1.failed) {
+  if h1.failed {
     return Step { link: Link { ...l, phase: Closed, hs: None }, out: [], heard: Failed };
   }
-  if (reply.len() == 0 && !h1.done) {
+  if reply.len() == 0 && !h1.done {
     // The handshake did not use the message.
     return Step { link: Link { ...l, hs: Some(h1) }, out: [], heard: Nothing };
   }
   let out: u8[][] = [];
   let last = l.last_out;
-  if (reply.len() > 0) {
+  if reply.len() > 0 {
     last = encode(HANDSHAKE, l.me, reply);
     out = [last];
   }
   let next = Link { ...l, last_in: body, last_out: last, resend_at: now + RESEND_MS };
-  if (!h1.done) {
+  if !h1.done {
     return Step { link: Link { ...next, hs: Some(h1) }, out: out, heard: Nothing };
   }
-  match (secure.keys(h1)) {
+  match secure.keys(h1) {
     Some(k) => {
       let sas = k.sas;
       return Step { link: Link { ...next, phase: Verifying, hs: None, keys: Some(k), sas: sas }, out: out, heard: Verify(sas) };
@@ -218,20 +218,20 @@ function exchange(l: Link, body: u8[], h: secure.Handshake, now: i64): Step {
 }
 
 function handshake(l: Link, body: u8[], now: i64): Step {
-  if (body == l.last_in) {
+  if body == l.last_in {
     // The peer did not get this side's answer: send it again.
-    if (l.last_out.len() > 0) {
+    if l.last_out.len() > 0 {
       return Step { link: l, out: [l.last_out], heard: Nothing };
     }
     return Step { link: l, out: [], heard: Nothing };
   }
-  match (l.phase) {
+  match l.phase {
     Pairing => {},
     _ => {
       return Step { link: l, out: [], heard: Nothing };
     }
   }
-  match (l.hs) {
+  match l.hs {
     Some(h) => {
       return exchange(l, body, h, now);
     },
@@ -242,34 +242,34 @@ function handshake(l: Link, body: u8[], now: i64): Step {
 
 // The meaning of packet `p`, and the datagrams to send to the peer.
 pub function heard(l: Link, p: Packet, now: i64): Step {
-  if (p.from == l.me) {
+  if p.from == l.me {
     return Step { link: l, out: [], heard: Nothing };
   }
-  match (l.phase) {
+  match l.phase {
     Searching => {
-      if (p.kind == BEACON || p.kind == HANDSHAKE) {
+      if p.kind == BEACON || p.kind == HANDSHAKE {
         return Step { link: l, out: [], heard: Found(p.from) };
       }
       return Step { link: l, out: [], heard: Nothing };
     },
     _ => {}
   }
-  if (p.from != l.peer) {
+  if p.from != l.peer {
     return Step { link: l, out: [], heard: Nothing };
   }
-  if (p.kind == HANDSHAKE) {
+  if p.kind == HANDSHAKE {
     return handshake(l, p.body, now);
   }
-  if (p.kind == IDENTITY) {
-    match (l.phase) {
+  if p.kind == IDENTITY {
+    match l.phase {
       Verifying => {
         return Step { link: l, out: [], heard: Identity(p.body) };
       },
       _ => {}
     }
   }
-  if (p.kind == CONTROL || p.kind == VOICE) {
-    match (l.phase) {
+  if p.kind == CONTROL || p.kind == VOICE {
+    match l.phase {
       Ready => {
         return Step { link: l, out: [], heard: Frame(p.kind, p.body) };
       },
@@ -281,7 +281,7 @@ pub function heard(l: Link, p: Packet, now: i64): Step {
 
 // The users confirmed the string: the channel of the session.
 pub function confirm(l: Link): (Link, Option[secure.Channel]) {
-  match (l.keys) {
+  match l.keys {
     Some(k) => {
       return (Link { ...l, phase: Ready, keys: None }, Some(secure.channel(k)));
     },
@@ -292,13 +292,13 @@ pub function confirm(l: Link): (Link, Option[secure.Channel]) {
 
 // A user rejected the string, or the session ended before it was checked.
 pub function close(own l: Link): Link {
-  match (l.keys) {
+  match l.keys {
     Some(k) => {
       secure.close_keys(k);
     },
     None => {}
   }
-  match (l.hs) {
+  match l.hs {
     Some(h) => {
       secure.close_handshake(h);
     },

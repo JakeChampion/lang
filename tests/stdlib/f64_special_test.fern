@@ -6,7 +6,7 @@ import "std/test";
 function same(cases: (string, f64, f64)[]): test.TestOutcome {
   for c in cases {
     let (name, got, want) = c;
-    if (f64_bits(got) != f64_bits(want)) {
+    if f64_bits(got) != f64_bits(want) {
       return test.fail(name + ": got " + got.to_string() + ", want " + want.to_string());
     }
   }

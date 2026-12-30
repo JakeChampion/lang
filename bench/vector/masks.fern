@@ -10,7 +10,7 @@ import "std/vector";
 function count_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -38,7 +38,7 @@ function star(): vector.Path {
 // width, and the stroke of the pen for the other pens.
 function mask_of(p: vector.Path, pen: vector.Pen, size: i32): vector.Mask {
   let within = vector.Region { left: 0, top: 0, width: size, height: size };
-  if (pen.width == 0.0) {
+  if pen.width == 0.0 {
     return vector.fill(p, vector.NonZero, within);
   }
   return vector.stroke(p, pen, vector.identity(), within);
@@ -51,7 +51,7 @@ function report(p: vector.Path, pen: vector.Pen, size: i32, runs: i32): () {
     let start = clock.monotonic_nanos();
     let m = mask_of(p, pen, size);
     let spent = clock.monotonic_nanos() - start;
-    least = if (run == 0) { spent } else { least.min(spent) };
+    least = if run == 0 { spent } else { least.min(spent) };
     sum = 0i64;
     for v in m.coverage {
       sum += v as i64;
@@ -62,7 +62,7 @@ function report(p: vector.Path, pen: vector.Pen, size: i32, runs: i32): () {
 
 function main(): i32 {
   let argv = args();
-  let runs = if (argv.len() > 1) { count_of(argv[1]) } else { 1 };
+  let runs = if argv.len() > 1 { count_of(argv[1]) } else { 1 };
   let none = vector.pen(0.0);
   let round = vector.Pen { width: 4.0, cap: vector.RoundCap, join: vector.RoundJoin, miter_limit: 4.0, dashes: [], phase: 0.0 };
   let dashes = vector.Pen { width: 3.0, cap: vector.Butt, join: vector.Miter, miter_limit: 4.0, dashes: [10.0, 5.0], phase: 0.0 };

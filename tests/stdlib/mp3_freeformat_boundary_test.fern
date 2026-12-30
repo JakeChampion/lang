@@ -17,7 +17,7 @@ function crc16(input: [u8], initial: i32): i32 {
   for byte in input {
     crc ^= byte as i32 << 8;
     for _ in 0..8 {
-      crc = (crc << 1 ^ (if ((crc & 32768) != 0) { 32773 } else { 0 })) & 65535;
+      crc = (crc << 1 ^ (if (crc & 32768) != 0 { 32773 } else { 0 })) & 65535;
     }
   }
   return crc;
@@ -57,11 +57,11 @@ function silent(bytes: [u8], frames: i32): bool {
   let Ok(value) = mp3.decode(bytes, pcm.default_limits()) else {
     return false;
   };
-  if (value.sample_rate != 44100 || value.channels != 2 || value.samples.len() != frames * 2304) {
+  if value.sample_rate != 44100 || value.channels != 2 || value.samples.len() != frames * 2304 {
     return false;
   }
   for sample in value.samples {
-    if (sample != 0.0f32) {
+    if sample != 0.0f32 {
       return false;
     }
   }
@@ -76,7 +76,7 @@ function false_sync(): test.TestOutcome {
   let Ok(h) = mp3.inspect(bytes, 0, pcm.default_limits()) else {
     return test.fail("frame discovery");
   };
-  if (h.bytes != 417 || h.bitrate != 0 || !silent(bytes, 3)) {
+  if h.bytes != 417 || h.bitrate != 0 || !silent(bytes, 3) {
     return test.fail("false sync selected as a frame boundary");
   }
   let ref = mp3_input_check.Reference { sample_rate: 44100, channels: 2, frames: 3456i64, start: 0i64, samples: zeros(6912) };
@@ -90,7 +90,7 @@ function false_sync(): test.TestOutcome {
   let Ok(framing.Pending(next)) = framing.probe(bytes, state, 417, false) else {
     return test.fail("bounded first probe");
   };
-  if (next.next - state.next > 256) {
+  if next.next - state.next > 256 {
     return test.fail("probe work bound");
   }
   return test.pass();
@@ -99,7 +99,7 @@ function false_sync(): test.TestOutcome {
 function emphasis_boundaries(): test.TestOutcome {
   for flags in [0u8, 1u8, 2u8, 3u8] {
     let parsed = header.parse([255u8, 251u8, 144u8, flags], 0);
-    if (parsed.is_ok() == (flags == 2u8)) {
+    if parsed.is_ok() == (flags == 2u8) {
       return test.fail("Layer III emphasis field");
     }
   }
@@ -108,10 +108,10 @@ function emphasis_boundaries(): test.TestOutcome {
     for invalid in [64, 128] {
       let bytes = frame();
       for at in [64, 128, 200, 400] {
-        let flags = if (at == invalid) { 2u8 } else if (at == 200) { 1u8 } else { 3u8 };
+        let flags = if at == invalid { 2u8 } else if at == 200 { 1u8 } else { 3u8 };
         bytes = bytes.with(at, 255u8).with(at + 1, (249 | layer << 1) as u8).with(at + 2, 0u8).with(at + 3, flags);
       }
-      if (framing.discover(bytes, search, 200).unwrap_or(0) != 200) {
+      if framing.discover(bytes, search, 200).unwrap_or(0) != 200 {
         return test.fail("reserved emphasis selected a false frame boundary");
       }
     }
@@ -122,7 +122,7 @@ function emphasis_boundaries(): test.TestOutcome {
 function adjacent_context(): test.TestOutcome {
   let one = frame();
   let (_, fresh) = mp3.decoder().decode_frame(one, 0, pcm.default_limits());
-  match (fresh) {
+  match fresh {
     Err(pcm.Truncated) => {},
     _ => {
       return test.fail("one frame cannot establish a free-format extent");
@@ -133,11 +133,11 @@ function adjacent_context(): test.TestOutcome {
   let Ok(value) = value else {
     return test.fail("known isolated extent");
   };
-  if (value.bytes_read != 417 || value.frames != 1152) {
+  if value.bytes_read != 417 || value.frames != 1152 {
     return test.fail("isolated frame count");
   }
   let two = coded(2);
-  if (!silent(two, 2)) {
+  if !silent(two, 2) {
     return test.fail("two frames at physical EOF");
   }
   let ref = mp3_input_check.Reference { sample_rate: 44100, channels: 2, frames: 2304i64, start: 0i64, samples: zeros(4608) };
@@ -149,13 +149,13 @@ function adjacent_context(): test.TestOutcome {
 
 function metadata(): test.TestOutcome {
   let two = data.concat(coded(2), data.id3v1());
-  if (!silent(two, 2)) {
+  if !silent(two, 2) {
     return test.fail("two-frame track with a trailing tag");
   }
   let Ok(raw) = mp3.decode_raw(two, pcm.default_limits()) else {
     return test.fail("raw audio end before trailing metadata");
   };
-  if (raw.samples.len() != 4608) {
+  if raw.samples.len() != 4608 {
     return test.fail("raw metadata boundary");
   }
   let ref = mp3_input_check.Reference { sample_rate: 44100, channels: 2, frames: 2304i64, start: 0i64, samples: zeros(4608) };
@@ -164,7 +164,7 @@ function metadata(): test.TestOutcome {
   }
   let indexed = repair(frame().with(2, 144u8), 32);
   let mixed = data.concat(indexed, coded(2));
-  if (!silent(mixed, 3) || !silent(data.concat(mixed, data.id3v1()), 3)) {
+  if !silent(mixed, 3) || !silent(data.concat(mixed, data.id3v1()), 3) {
     return test.fail("free-format discovery after an indexed frame with trailing metadata");
   }
   let tagged = data.concat(data.concat(data.id3(9000, true), coded(3)), data.concat(data.ape(data.pattern(12000), true), data.id3v1()));
@@ -187,10 +187,10 @@ function stream_limit(bytes: u8[], window: i32, budget: i32): bool {
   let src = io.mock(bytes);
   for _ in 0..10000 {
     let before = src.operations.get();
-    match (state.step_with(io.source_read(src, 17))) {
+    match state.step_with(io.source_read(src, 17)) {
       Ok((next, event)) => {
         state = next;
-        if (src.operations.get() - before > 1 || state.buffer.bytes.len() > window) {
+        if src.operations.get() - before > 1 || state.buffer.bytes.len() > window {
           return false;
         }
         if let input.Output(_) = event {
@@ -210,13 +210,13 @@ function stream_limit(bytes: u8[], window: i32, budget: i32): bool {
 
 function limits(): test.TestOutcome {
   let bytes = coded(3);
-  if (!stream_limit(bytes, 800, 4096) || !stream_limit(bytes, 4096, 416)) {
+  if !stream_limit(bytes, 800, 4096) || !stream_limit(bytes, 4096, 416) {
     return test.fail("discovery resource limits");
   }
   let Ok(h) = header.parse(bytes, 0) else {
     return test.fail("header");
   };
-  match (framing.resolve(bytes, 0, h, 0, 416)) {
+  match framing.resolve(bytes, 0, h, 0, 416) {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("complete-input discovery limit");
@@ -224,13 +224,13 @@ function limits(): test.TestOutcome {
   }
   let invalid = mp3.Decoder { ...mp3.decoder(), free_bytes: -1 };
   let (reset, value) = invalid.decode_frame(bytes, 0, pcm.default_limits());
-  match (value) {
+  match value {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("invalid cached state");
     }
   }
-  if (reset.free_bytes != 0 || reset.sample_rate != 0) {
+  if reset.free_bytes != 0 || reset.sample_rate != 0 {
     return test.fail("error resets the frame cache");
   }
   return test.pass();
@@ -239,7 +239,7 @@ function limits(): test.TestOutcome {
 function interrupted(): test.TestOutcome {
   let src = io.mock(coded(3));
   let read = (requested: i32): Result[u8[], IoError] => {
-    if (src.position.get() >= 4i64) {
+    if src.position.get() >= 4i64 {
       return Err(IoError.Interrupted);
     }
     return io.source_read(src, 4)(requested);
@@ -248,7 +248,7 @@ function interrupted(): test.TestOutcome {
     return test.fail("input");
   };
   for _ in 0..20 {
-    match (state.step_with(read)) {
+    match state.step_with(read) {
       Ok((next, event)) => {
         state = next;
         if let input.Output(_) = event {
@@ -272,20 +272,20 @@ function protected_metadata(): test.TestOutcome {
   let Ok(bytes) = hex.decode(v.bytes) else {
     return test.fail("protected indexed fixture");
   };
-  match (mp3.decode(bytes.with(4, bytes[4] ^ 1u8), pcm.default_limits())) {
+  match mp3.decode(bytes.with(4, bytes[4] ^ 1u8), pcm.default_limits()) {
     Err(pcm.Checksum) => {},
     _ => {
       return test.fail("metadata CRC");
     }
   }
   let changed = repair(bytes.with(6, 1u8), 32);
-  match (mp3.decode(changed, pcm.default_limits())) {
+  match mp3.decode(changed, pcm.default_limits()) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("non-silent protected metadata prefix");
     }
   }
-  match (mp3.decode(bytes.with(43, bytes[43] | 16u8), pcm.default_limits())) {
+  match mp3.decode(bytes.with(43, bytes[43] | 16u8), pcm.default_limits()) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("protected metadata flags");

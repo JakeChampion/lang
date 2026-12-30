@@ -16,8 +16,8 @@ function is_space_byte(b: u8): bool {
 
 function is_blank(line: string): bool {
   let i = 0;
-  while (i < line.len()) {
-    if (!is_space_byte(line[i])) {
+  while i < line.len() {
+    if !is_space_byte(line[i]) {
       return false;
     }
     i += 1;
@@ -27,7 +27,7 @@ function is_blank(line: string): bool {
 
 function indent_of(line: string): string {
   let i = 0;
-  while (i < line.len() && is_space_byte(line[i])) {
+  while i < line.len() && is_space_byte(line[i]) {
     i += 1;
   }
   return line.take(i).to_owned();
@@ -36,15 +36,15 @@ function indent_of(line: string): string {
 function words_of(line: string): string[] {
   let out = no_words();
   let i = 0;
-  while (i < line.len()) {
-    while (i < line.len() && is_space_byte(line[i])) {
+  while i < line.len() {
+    while i < line.len() && is_space_byte(line[i]) {
       i += 1;
     }
     let start = i;
-    while (i < line.len() && !is_space_byte(line[i])) {
+    while i < line.len() && !is_space_byte(line[i]) {
       i += 1;
     }
-    if (i > start) {
+    if i > start {
       out = out.append(line.drop(start).take(i - start).to_owned());
     }
   }
@@ -54,7 +54,7 @@ function words_of(line: string): string[] {
 function concat(a: string[], b: string[]): string[] {
   let out = a;
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     out = out.append(b[i]);
     i += 1;
   }
@@ -64,8 +64,8 @@ function concat(a: string[], b: string[]): string[] {
 function join_lines(lines: string[]): string {
   let out = "";
   let i = 0;
-  while (i < lines.len()) {
-    if (i > 0) {
+  while i < lines.len() {
+    if i > 0 {
       out += "\n";
     }
     out += lines[i];
@@ -78,10 +78,10 @@ function parse(text: string): Block[] {
   let lines = text.split("\n");
   let blocks: Block[] = [];
   let i = 0;
-  while (i < lines.len()) {
-    if (is_blank(lines[i])) {
+  while i < lines.len() {
+    if is_blank(lines[i]) {
       let n = 0;
-      while (i < lines.len() && is_blank(lines[i])) {
+      while i < lines.len() && is_blank(lines[i]) {
         n += 1;
         i += 1;
       }
@@ -89,7 +89,7 @@ function parse(text: string): Block[] {
     } else {
       let ind = indent_of(lines[i]);
       let ws = no_words();
-      while (i < lines.len() && !is_blank(lines[i]) && indent_of(lines[i]) == ind) {
+      while i < lines.len() && !is_blank(lines[i]) && indent_of(lines[i]) == ind {
         ws = concat(ws, words_of(lines[i]));
         i += 1;
       }
@@ -101,7 +101,7 @@ function parse(text: string): Block[] {
 
 function avail_for(indent: string, width: i32): i32 {
   let a = width - indent.len();
-  if (a < 1) {
+  if a < 1 {
     a = 1;
   }
   return a;
@@ -112,10 +112,10 @@ function wrap(indent: string, words: string[], width: i32): string[] {
   let lines: string[] = [];
   let cur = "";
   let i = 0;
-  while (i < words.len()) {
-    if (cur.len() == 0) {
+  while i < words.len() {
+    if cur.len() == 0 {
       cur = words[i];
-    } else if (cur.len() + 1 + words[i].len() <= avail) {
+    } else if cur.len() + 1 + words[i].len() <= avail {
       cur = cur + " " + words[i];
     } else {
       lines = lines.append(indent + cur);
@@ -123,7 +123,7 @@ function wrap(indent: string, words: string[], width: i32): string[] {
     }
     i += 1;
   }
-  if (cur.len() > 0) {
+  if cur.len() > 0 {
     lines = lines.append(indent + cur);
   }
   return lines;
@@ -133,10 +133,10 @@ function reflow(text: string, width: i32): string {
   let blocks = parse(text);
   let lines: string[] = [];
   let i = 0;
-  while (i < blocks.len()) {
-    if (blocks[i].kind == "blank") {
+  while i < blocks.len() {
+    if blocks[i].kind == "blank" {
       let n = 0;
-      while (n < blocks[i].count) {
+      while n < blocks[i].count {
         lines = lines.append("");
         n += 1;
       }
@@ -151,8 +151,8 @@ function reflow(text: string, width: i32): string {
 function join_range(words: string[], from: i32, to: i32): string {
   let out = "";
   let i = from;
-  while (i < to) {
-    if (i > from) {
+  while i < to {
+    if i > from {
       out += " ";
     }
     out += words[i];
@@ -165,11 +165,11 @@ function bf_wrap(indent: string, words: string[], width: i32): string[] {
   let avail = avail_for(indent, width);
   let lines: string[] = [];
   let i = 0;
-  while (i < words.len()) {
+  while i < words.len() {
     let best = 1;
     let k = 1;
-    while (i + k <= words.len()) {
-      if (join_range(words, i, i + k).len() <= avail) {
+    while i + k <= words.len() {
+      if join_range(words, i, i + k).len() <= avail {
         best = k;
       }
       k += 1;
@@ -206,7 +206,7 @@ function all_words(text: string): string[] {
   let out = no_words();
   let lines = text.split("\n");
   let i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     out = concat(out, words_of(lines[i]));
     i += 1;
   }
@@ -214,12 +214,12 @@ function all_words(text: string): string[] {
 }
 
 function words_equal(a: string[], b: string[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -230,8 +230,8 @@ function words_equal(a: string[], b: string[]): bool {
 function show_words(ws: string[]): string {
   let out = "";
   let i = 0;
-  while (i < ws.len()) {
-    if (i > 0) {
+  while i < ws.len() {
+    if i > 0 {
       out += " ";
     }
     out += ws[i];
@@ -248,12 +248,12 @@ function test_the_word_sequence_is_unchanged(): test.TestOutcome {
   let ds = docs();
   let ws = widths();
   let i = 0;
-  while (i < ds.len()) {
+  while i < ds.len() {
     let j = 0;
-    while (j < ws.len()) {
+    while j < ws.len() {
       let before = all_words(ds[i]);
       let after = all_words(reflow(ds[i], ws[j]));
-      if (!words_equal(before, after)) {
+      if !words_equal(before, after) {
         return test.fail("doc " + i.to_string() + " at width " + ws[j].to_string()
           + ": words were [" + show_words(before) + "] and became ["
           + show_words(after) + "]");
@@ -269,13 +269,13 @@ function test_no_line_is_wider_than_asked_unless_it_is_one_word(): test.TestOutc
   let ds = docs();
   let ws = widths();
   let i = 0;
-  while (i < ds.len()) {
+  while i < ds.len() {
     let j = 0;
-    while (j < ws.len()) {
+    while j < ws.len() {
       let lines = reflow(ds[i], ws[j]).split("\n");
       let k = 0;
-      while (k < lines.len()) {
-        if (lines[k].len() > ws[j] && words_of(lines[k]).len() != 1) {
+      while k < lines.len() {
+        if lines[k].len() > ws[j] && words_of(lines[k]).len() != 1 {
           return test.fail("doc " + i.to_string() + " at width " + ws[j].to_string()
             + ": line \"" + lines[k] + "\" is " + lines[k].len().to_string()
             + " wide and holds " + words_of(lines[k]).len().to_string() + " words");
@@ -293,19 +293,19 @@ function test_every_line_is_full(): test.TestOutcome {
   let ds = docs();
   let ws = widths();
   let i = 0;
-  while (i < ds.len()) {
+  while i < ds.len() {
     let j = 0;
-    while (j < ws.len()) {
+    while j < ws.len() {
       let blocks = parse(ds[i]);
       let b = 0;
-      while (b < blocks.len()) {
-        if (blocks[b].kind == "para") {
+      while b < blocks.len() {
+        if blocks[b].kind == "para" {
           let limit = blocks[b].indent.len() + avail_for(blocks[b].indent, ws[j]);
           let lines = wrap(blocks[b].indent, blocks[b].words, ws[j]);
           let k = 0;
-          while (k + 1 < lines.len()) {
+          while k + 1 < lines.len() {
             let next_word = words_of(lines[k + 1])[0];
-            if (lines[k].len() + 1 + next_word.len() <= limit) {
+            if lines[k].len() + 1 + next_word.len() <= limit {
               return test.fail("doc " + i.to_string() + " at width "
                 + ws[j].to_string() + ": \"" + next_word
                 + "\" would have fitted on \"" + lines[k] + "\"");
@@ -326,28 +326,28 @@ function test_blank_runs_and_indents_survive(): test.TestOutcome {
   let ds = docs();
   let ws = widths();
   let i = 0;
-  while (i < ds.len()) {
+  while i < ds.len() {
     let j = 0;
-    while (j < ws.len()) {
+    while j < ws.len() {
       let before = parse(ds[i]);
       let after = parse(reflow(ds[i], ws[j]));
-      if (before.len() != after.len()) {
+      if before.len() != after.len() {
         return test.fail("doc " + i.to_string() + " at width " + ws[j].to_string()
           + ": " + before.len().to_string() + " blocks became "
           + after.len().to_string());
       }
       let b = 0;
-      while (b < before.len()) {
-        if (before[b].kind != after[b].kind) {
+      while b < before.len() {
+        if before[b].kind != after[b].kind {
           return test.fail("doc " + i.to_string() + " block " + b.to_string()
             + ": " + before[b].kind + " became " + after[b].kind);
         }
-        if (before[b].count != after[b].count) {
+        if before[b].count != after[b].count {
           return test.fail("doc " + i.to_string() + " block " + b.to_string()
             + ": blank run of " + before[b].count.to_string() + " became "
             + after[b].count.to_string());
         }
-        if (before[b].indent != after[b].indent) {
+        if before[b].indent != after[b].indent {
           return test.fail("doc " + i.to_string() + " block " + b.to_string()
             + ": indent of " + before[b].indent.len().to_string()
             + " became " + after[b].indent.len().to_string());
@@ -365,12 +365,12 @@ function test_reflowing_twice_changes_nothing(): test.TestOutcome {
   let ds = docs();
   let ws = widths();
   let i = 0;
-  while (i < ds.len()) {
+  while i < ds.len() {
     let j = 0;
-    while (j < ws.len()) {
+    while j < ws.len() {
       let once = reflow(ds[i], ws[j]);
       let twice = reflow(once, ws[j]);
-      if (once != twice) {
+      if once != twice {
         return test.fail("doc " + i.to_string() + " at width " + ws[j].to_string()
           + " is not a fixed point:\n--- once ---\n" + once
           + "\n--- twice ---\n" + twice);
@@ -386,12 +386,12 @@ function test_a_wider_target_never_needs_more_lines(): test.TestOutcome {
   let ds = docs();
   let ws = widths();
   let i = 0;
-  while (i < ds.len()) {
+  while i < ds.len() {
     let j = 1;
-    while (j < ws.len()) {
+    while j < ws.len() {
       let narrow = count_lines(reflow(ds[i], ws[j - 1]));
       let wide = count_lines(reflow(ds[i], ws[j]));
-      if (wide > narrow) {
+      if wide > narrow {
         return test.fail("doc " + i.to_string() + ": width " + ws[j - 1].to_string()
           + " gives " + narrow.to_string() + " lines but width "
           + ws[j].to_string() + " gives " + wide.to_string());
@@ -407,16 +407,16 @@ function test_the_greedy_fill_matches_the_brute_force_one(): test.TestOutcome {
   let ds = docs();
   let ws = widths();
   let i = 0;
-  while (i < ds.len()) {
+  while i < ds.len() {
     let j = 0;
-    while (j < ws.len()) {
+    while j < ws.len() {
       let blocks = parse(ds[i]);
       let b = 0;
-      while (b < blocks.len()) {
-        if (blocks[b].kind == "para") {
+      while b < blocks.len() {
+        if blocks[b].kind == "para" {
           let fast = wrap(blocks[b].indent, blocks[b].words, ws[j]);
           let slow = bf_wrap(blocks[b].indent, blocks[b].words, ws[j]);
-          if (!words_equal(fast, slow)) {
+          if !words_equal(fast, slow) {
             return test.fail("doc " + i.to_string() + " block " + b.to_string()
               + " at width " + ws[j].to_string() + ": greedy gave\n"
               + join_lines(fast) + "\nbrute force gave\n" + join_lines(slow));
@@ -434,14 +434,14 @@ function test_the_greedy_fill_matches_the_brute_force_one(): test.TestOutcome {
 function test_an_indent_change_starts_a_new_paragraph(): test.TestOutcome {
   let src = "alpha beta\n    gamma delta\nepsilon";
   let out = reflow(src, 40);
-  if (out != "alpha beta\n    gamma delta\nepsilon") {
+  if out != "alpha beta\n    gamma delta\nepsilon" {
     return test.fail("expected three separately indented lines, got:\n" + out);
   }
   let blocks = parse(src);
-  if (blocks.len() != 3) {
+  if blocks.len() != 3 {
     return test.fail("expected 3 blocks, got " + blocks.len().to_string());
   }
-  if (blocks[1].indent.len() != 4) {
+  if blocks[1].indent.len() != 4 {
     return test.fail("middle paragraph lost its indent");
   }
   return test.pass();
@@ -451,22 +451,22 @@ function test_an_indent_wider_than_the_target(): test.TestOutcome {
   let src = "        deeply indented words here";
   let out = reflow(src, 4);
   let lines = out.split("\n");
-  if (lines.len() != 4) {
+  if lines.len() != 4 {
     return test.fail("expected one word per line, got " + lines.len().to_string()
       + " lines:\n" + out);
   }
   let i = 0;
-  while (i < lines.len()) {
-    if (words_of(lines[i]).len() != 1) {
+  while i < lines.len() {
+    if words_of(lines[i]).len() != 1 {
       return test.fail("line \"" + lines[i] + "\" holds "
         + words_of(lines[i]).len().to_string() + " words");
     }
-    if (indent_of(lines[i]).len() != 8) {
+    if indent_of(lines[i]).len() != 8 {
       return test.fail("line \"" + lines[i] + "\" lost the 8-column indent");
     }
     i += 1;
   }
-  if (!words_equal(all_words(src), all_words(out))) {
+  if !words_equal(all_words(src), all_words(out)) {
     return test.fail("words were lost: [" + show_words(all_words(out)) + "]");
   }
   return test.pass();
@@ -485,12 +485,12 @@ function main(): i32 {
 
   let ws: i32[] = [28, 44];
   let i = 0;
-  while (i < ws.len()) {
+  while i < ws.len() {
     eprint("");
     eprint("  --- width " + ws[i].to_string() + " ---");
     let lines = reflow(demo, ws[i]).split("\n");
     let k = 0;
-    while (k < lines.len()) {
+    while k < lines.len() {
       eprint("  |" + lines[k]);
       k += 1;
     }

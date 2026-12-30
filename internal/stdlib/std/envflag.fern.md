@@ -51,7 +51,7 @@ pub function value_on(value: string): bool {
 }
 
 pub function on(name: string): bool {
-  match (env(name)) {
+  match env(name) {
     Some(v) => {
       return value_on(v);
     },
@@ -62,9 +62,9 @@ pub function on(name: string): bool {
 }
 
 pub function value(name: string): Option[string] {
-  match (env(name)) {
+  match env(name) {
     Some(v) => {
-      if (v != "") {
+      if v != "" {
         return Some(v);
       }
     },
@@ -79,16 +79,16 @@ pub function value(name: string): Option[string] {
 ```fern
 <<3 function __folds_to(s: string, w: string): bool>>=
 function __folds_to(s: string, w: string): bool {
-  if (s.len() != w.len()) {
+  if s.len() != w.len() {
     return false;
   }
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i];
-    if (c >= b'A' && c <= b'Z') {
+    if c >= b'A' && c <= b'Z' {
       c += 32u8;
     }
-    if (c != w[i]) {
+    if c != w[i] {
       return false;
     }
     i += 1;

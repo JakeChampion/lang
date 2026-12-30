@@ -35,7 +35,7 @@ pub struct View {
 // about 17 dp high.
 pub function text_scale(w: i32, h: i32): i32 {
   let s = (screen.dp(w, h, 17) + draw.text_height(1) / 2) / draw.text_height(1);
-  if (s < 1) {
+  if s < 1 {
     return 1;
   }
   return s;
@@ -56,7 +56,7 @@ pub function summaries(w: i32, h: i32): string[][] {
   let chars = inner / draw.text_width("x", text_scale(w, h));
   let out: string[][] = [];
   for s in all {
-    if (s.summary.len() == 0) {
+    if s.summary.len() == 0 {
       out = out.append([]);
     } else {
       out = out.append(look.wrap(s.summary, chars));
@@ -92,7 +92,7 @@ pub function about_parts(text: string): AboutPart[] {
   let out: AboutPart[] = [];
   for para in text.split("\n\n") {
     let lines = para.split("\n");
-    if (lines.len() == 1) {
+    if lines.len() == 1 {
       out = out.append(AboutPart { heading: "", lines: lines });
     } else {
       out = out.append(AboutPart { heading: lines[0], lines: lines.drop(1) });
@@ -113,7 +113,7 @@ pub function about_boxes(w: i32, h: i32, parts: AboutPart[]): screen.Rect[] {
   let y = screen.list_top(w, h);
   let m = screen.margin(w, h);
   for part in parts {
-    if (part.heading.len() == 0) {
+    if part.heading.len() == 0 {
       y += screen.dp(w, h, 24);
       out = out.append(look.Rect { x: m, y: y, w: w - 2 * m, h: line_h(w, h) });
       y += line_h(w, h);
@@ -129,7 +129,7 @@ pub function about_boxes(w: i32, h: i32, parts: AboutPart[]): screen.Rect[] {
 
 pub function about_max_scroll(w: i32, h: i32, text: string): i32 {
   let boxes = about_boxes(w, h, about_parts(text));
-  if (boxes.len() == 0) {
+  if boxes.len() == 0 {
     return 0;
   }
   let last = boxes[boxes.len() - 1];
@@ -139,9 +139,9 @@ pub function about_max_scroll(w: i32, h: i32, text: string): i32 {
 // Draws the view `v` on the whole frame.
 function paint(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
-  if (v.page == screen.SETTINGS) {
+  if v.page == screen.SETTINGS {
     settings(f, v);
-  } else if (v.page == screen.ABOUT) {
+  } else if v.page == screen.ABOUT {
     about(f, v);
   } else {
     main_screen(f, v);
@@ -164,10 +164,10 @@ function scrolled(r: screen.Rect, scroll: i32): screen.Rect {
 // the menu outside its items does nothing.
 function main_targets(v: View, w: i32, h: i32): scene.Node[] {
   let ns: scene.Node[] = [];
-  if (v.chrome) {
+  if v.chrome {
     ns = ns.append(target(screen.corner_button(w, h, "MENU"), "menu", 0));
   }
-  if (v.menu) {
+  if v.menu {
     ns = ns.append(target(screen.menu_panel(w, h), "panel", 0)).append(target(screen.menu_item(w, h, 0), "settings", 0)).append(target(screen.menu_item(w, h, 1), "about", 0));
   }
   return ns;
@@ -179,7 +179,7 @@ function settings_targets(v: View, w: i32, h: i32): scene.Node[] {
   let ns: scene.Node[] = [];
   let all = stopwatch.settings();
   for k in 0..all.len() {
-    if (all[k].toggle) {
+    if all[k].toggle {
       ns = ns.append(target(scrolled(setting_card(w, h, k), v.scroll), "toggle", k));
     }
   }
@@ -191,9 +191,9 @@ function settings_targets(v: View, w: i32, h: i32): scene.Node[] {
 pub function nodes(v: View, w: i32, h: i32): scene.Node[] {
   let ns = [scene.node(0, 0, w, h, scene.Custom("screen", 0, (f: draw.Frame, x: i32, y: i32, bw: i32, bh: i32): () => paint(f, v)))];
   let targets = main_targets(v, w, h);
-  if (v.page == screen.SETTINGS) {
+  if v.page == screen.SETTINGS {
     targets = settings_targets(v, w, h);
-  } else if (v.page == screen.ABOUT) {
+  } else if v.page == screen.ABOUT {
     targets = [target(scrolled(screen.corner_button(w, h, "BACK"), v.scroll), "back", 0)];
   }
   for n in targets {
@@ -210,7 +210,7 @@ pub function render(f: draw.Frame, v: View): () {
 // The radius of a dot of text with `pitch`, for the thin font or the normal
 // font.
 function dot_r(pitch: i32, thin: bool): i32 {
-  if (thin) {
+  if thin {
     return pitch * 26 / 100;
   }
   return pitch * 2 / 5;
@@ -219,22 +219,22 @@ function dot_r(pitch: i32, thin: bool): i32 {
 function main_screen(f: draw.Frame, v: View): () {
   let w = f.width;
   let h = f.height;
-  if (stopwatch.on(v.values, "clock_enabled")) {
+  if stopwatch.on(v.values, "clock_enabled") {
     let r = screen.clock_box(w, h, v.values, v.clock, v.dx, v.dy);
     let p = screen.clock_pitch(w, h, v.values);
     let color = look.faded(look.ink(), stopwatch.value(v.values, "clock_opacity"));
     matrix.text_dots(f, r.x, r.y, v.clock, p, dot_r(p, stopwatch.on(v.values, "clock_thin")), color);
   }
-  if (stopwatch.on(v.values, "stopwatch_enabled")) {
+  if stopwatch.on(v.values, "stopwatch_enabled") {
     dial(f, screen.dial_box(w, h, v.values, v.clock, v.dx, v.dy), v);
   }
-  if (v.chrome) {
+  if v.chrome {
     let t = screen.title_box(w, h, TITLE);
     let tp = screen.title_pitch(w, h);
     matrix.text(f, t.x, t.y + (t.h - matrix.height(tp)) / 2, TITLE, tp, look.ink());
     look.outlined(f, screen.corner_button(w, h, "MENU"), "MENU", look.muted());
   }
-  if (v.menu) {
+  if v.menu {
     look.card(f, screen.menu_panel(w, h), look.outline());
     look.outlined(f, screen.menu_item(w, h, 0), "SETTINGS", look.ink());
     look.outlined(f, screen.menu_item(w, h, 1), "ABOUT", look.ink());
@@ -260,10 +260,10 @@ function dial(f: draw.Frame, r: screen.Rect, v: View): () {
   let text = stopwatch.stopwatch_text(v.elapsed, seconds);
   let p = screen.size_pitch(f.width, f.height, stopwatch.value(v.values, "stopwatch_size"));
   let fit = rad * 13 / 10 / (text.len() * (matrix.COLS + 1) - 1);
-  if (fit < p) {
+  if fit < p {
     p = fit;
   }
-  if (p < 1) {
+  if p < 1 {
     p = 1;
   }
   let th = matrix.height(p);
@@ -272,7 +272,7 @@ function dial(f: draw.Frame, r: screen.Rect, v: View): () {
   matrix.text_dots(f, cx - matrix.width(text, p) / 2, top, text, p, dot_r(p, stopwatch.on(v.values, "stopwatch_thin")), color);
   let status = stopwatch.status_text(v.running, v.elapsed);
   let sp = rad / 60;
-  if (sp < 1) {
+  if sp < 1 {
     sp = 1;
   }
   matrix.text(f, cx - matrix.width(status, sp) / 2, top + th + th * 55 / 100, status, sp, look.faded(look.muted(), opacity));
@@ -308,12 +308,12 @@ function settings(f: draw.Frame, v: View): () {
   for k in 0..all.len() {
     let c = screen.setting_card(w, h, k, counts, lh, title_h(w, h));
     let r = look.Rect { ...c, y: c.y - v.scroll };
-    if (all[k].section != section) {
+    if all[k].section != section {
       section = all[k].section;
       let name = section;
       matrix.text(f, r.x + screen.dp(w, h, 4), r.y - screen.dp(w, h, 10) - matrix.height(sp), name, sp, look.muted());
     }
-    if (visible(f, r)) {
+    if visible(f, r) {
       setting(f, v, k, r, p, lines[k], lh, ts);
     }
   }
@@ -330,7 +330,7 @@ function setting(f: draw.Frame, v: View, k: i32, r: screen.Rect, p: i32, summary
   let pad = screen.pad(w, h);
   let th = draw.text_height(ts);
   let head = screen.head_h(w, h, s.toggle, th);
-  if (s.toggle) {
+  if s.toggle {
     toggle(f, screen.switch_box(w, h, r, th), value != 0);
   } else {
     let text = stopwatch.setting_value_text(k, value);
@@ -350,7 +350,7 @@ function setting(f: draw.Frame, v: View, k: i32, r: screen.Rect, p: i32, summary
 // grey dot when off.
 function toggle(f: draw.Frame, r: screen.Rect, on: bool): () {
   let rad = r.h / 2;
-  if (on) {
+  if on {
     f.round_rect(r.x, r.y, r.w, r.h, rad, look.ink());
     f.disc(r.x + r.w - rad, r.y + rad, rad / 2, look.bg());
     return;
@@ -365,16 +365,16 @@ function toggle(f: draw.Frame, r: screen.Rect, on: bool): () {
 function slider(f: draw.Frame, r: screen.Rect, value: i32, lo: i32, hi: i32): () {
   let kn = screen.knob(f.width, f.height);
   let small = screen.dp(f.width, f.height, 24) / 10;
-  if (small < 1) {
+  if small < 1 {
     small = 1;
   }
   let at = screen.slider_dot(value, lo, hi);
   let cy = r.y + r.h / 2;
   for i in 0..screen.SLIDER_DOTS {
     let x = r.x + kn + i * (r.w - 2 * kn) / (screen.SLIDER_DOTS - 1);
-    if (i == at) {
+    if i == at {
       f.disc(x, cy, kn, look.ink());
-    } else if (i < at) {
+    } else if i < at {
       f.disc(x, cy, small, look.ink());
     } else {
       f.disc(x, cy, small, look.outline());
@@ -394,7 +394,7 @@ function about(f: draw.Frame, v: View): () {
   let pad = screen.pad(w, h);
   for k in 0..parts.len() {
     let r = look.Rect { ...boxes[k], y: boxes[k].y - v.scroll };
-    if (parts[k].heading.len() == 0) {
+    if parts[k].heading.len() == 0 {
       for line in look.wrap(parts[k].lines[0], (r.w - screen.dp(w, h, 8)) / draw.text_width("x", ts)) {
         f.text(r.x + screen.dp(w, h, 4), r.y, line, ts, look.muted());
         r = look.Rect { ...r, y: r.y + line_h(w, h) };
@@ -417,7 +417,7 @@ function about(f: draw.Frame, v: View): () {
 function about_line(f: draw.Frame, r: screen.Rect, pad: i32, y: i32, line: string, ts: i32): () {
   let parts = line.split(": ");
   f.text(r.x + pad, y, parts[0], ts, look.ink());
-  if (parts.len() > 1) {
+  if parts.len() > 1 {
     let value = parts[1];
     f.text(r.x + r.w - pad - draw.text_width(value, ts), y, value, ts, look.muted());
   }
@@ -436,9 +436,9 @@ pub function icon(f: draw.Frame): () {
   for k in 0..dots {
     let a: f64 = 6.283185307179586 * (k as f64) / (dots as f64);
     let color = look.outline();
-    if (k < 16) {
+    if k < 16 {
       color = look.ink();
-    } else if (k == 16) {
+    } else if k == 16 {
       color = look.red();
     }
     f.disc(c + ((c * 76 / 100) as f64 * a.sin()) as i32, c - ((c * 76 / 100) as f64 * a.cos()) as i32, c / 15, color);

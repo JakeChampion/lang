@@ -57,7 +57,7 @@ function rows(): i32[] {
 }
 
 function named(what: string, bits: i32, got: f32, want: i32): string {
-  if (f32_bits(got) == want) {
+  if f32_bits(got) == want {
     return "";
   }
   return f"{what} of the bits {bits} is {f32_bits(got)}, not {want}; ";
@@ -76,7 +76,7 @@ function test_nearest(): test.TestOutcome {
 
 function test_whole_powers(): test.TestOutcome {
   for n in -126..128 {
-    if (f32_bits((n as f32).exp2()) != n + 127 << 23) {
+    if f32_bits((n as f32).exp2()) != n + 127 << 23 {
       return test.fail(f"exp2 of {n} is not exact");
     }
   }
@@ -86,15 +86,15 @@ function test_whole_powers(): test.TestOutcome {
 function test_specials(): test.TestOutcome {
   let nans = [f32.NAN.sin(), f32.NAN.cos(), f32.NAN.tan(), f32.NAN.exp2(), f32.INFINITY.sin(), f32.NEG_INFINITY.cos(), f32.INFINITY.tan()];
   for v in nans {
-    if (v == v) {
+    if v == v {
       return test.fail("a NaN or an infinity gives " + v.to_string());
     }
   }
   let minus_zero = -2147483647 - 1;
-  if (f32_bits(f32_from_bits(minus_zero).sin()) != minus_zero || f32_bits(f32_from_bits(minus_zero).tan()) != minus_zero) {
+  if f32_bits(f32_from_bits(minus_zero).sin()) != minus_zero || f32_bits(f32_from_bits(minus_zero).tan()) != minus_zero {
     return test.fail("the sign of a zero is lost");
   }
-  if (f32.INFINITY.exp2() != f32.INFINITY || f32.NEG_INFINITY.exp2() != 0.0f32 || 128.0f32.exp2() != f32.INFINITY || (-150.0f32).exp2() != 0.0f32) {
+  if f32.INFINITY.exp2() != f32.INFINITY || f32.NEG_INFINITY.exp2() != 0.0f32 || 128.0f32.exp2() != f32.INFINITY || (-150.0f32).exp2() != 0.0f32 {
     return test.fail("exp2 is wrong at its limits");
   }
   return test.assert_eq(0.0f32.cos(), 1.0f32);

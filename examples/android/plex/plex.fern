@@ -46,7 +46,7 @@ pub function headers(c: Client): (string, string)[] {
     ("X-Plex-Device", c.device),
     ("X-Plex-Device-Name", c.device),
   ];
-  if (c.token.len() > 0) {
+  if c.token.len() > 0 {
     out = out.append(("X-Plex-Token", c.token));
   }
   return out;
@@ -75,13 +75,13 @@ pub function (r: Reply) text(): string {
 
 // What went wrong with a reply that is not ok, for the screen.
 pub function (r: Reply) problem(): string {
-  if (r.status == 0) {
-    if (r.error.len() > 0) {
+  if r.status == 0 {
+    if r.error.len() > 0 {
       return r.error;
     }
     return "no reply";
   }
-  if (r.status == 401) {
+  if r.status == 401 {
     return "not signed in (401)";
   }
   return "HTTP " + r.status.to_string();
@@ -97,7 +97,7 @@ function text_at(d: json.Document, n: i32): string {
     return t;
   }
   if let Some(b) = d.as_bool(n) {
-    if (b) {
+    if b {
       return "true";
     }
     return "false";
@@ -131,8 +131,8 @@ function digits(s: string): i64 {
   let v = 0i64;
   let any = false;
   for c in s.bytes() {
-    if (c < 48u8 || c > 57u8) {
-      if (any) {
+    if c < 48u8 || c > 57u8 {
+      if any {
         return v;
       }
       return 0i64;
@@ -165,11 +165,11 @@ pub function elements(d: json.Document, n: i32, key: string): i32[] {
 
 pub function items_of(d: json.Document, a: i32): i32[] {
   let out: i32[] = [];
-  if (!d.is_array(a)) {
+  if !d.is_array(a) {
     return out;
   }
   let child = d.first(a);
-  while (true) {
+  while true {
     let Some(c) = child else {
       break;
     };
@@ -207,7 +207,7 @@ pub function parse_pin(body: string): Option[Pin] {
   };
   let r = d.root();
   let id = int(d, r, "id");
-  if (id == 0i64) {
+  if id == 0i64 {
     return None;
   }
   return Some(Pin { id: id, code: str(d, r, "code"), token: str(d, r, "authToken") });
@@ -235,7 +235,7 @@ pub function parse_home_users(body: string): HomeUser[] {
   };
   for n in elements(d, d.root(), "users") {
     let uuid = str(d, n, "uuid");
-    if (uuid.len() > 0) {
+    if uuid.len() > 0 {
       out = out.append(HomeUser { uuid: uuid, title: str(d, n, "title"), protected: flag(d, n, "protected"), admin: flag(d, n, "admin") });
     }
   }
@@ -246,7 +246,7 @@ pub function parse_home_users(body: string): HomeUser[] {
 // one. The reply holds the token of that user.
 pub function switch_user(c: Client, uuid: string, pin: string): Request {
   let u = CLIENTS + "/api/v2/home/users/" + url.encode(uuid) + "/switch";
-  if (pin.len() > 0) {
+  if pin.len() > 0 {
     u = u + "?" + url.query_encode([("pin", pin)]);
   }
   return post(c, u);
@@ -266,10 +266,10 @@ pub function parse_account(body: string): Account {
   };
   let r = d.root();
   let name = str(d, r, "friendlyName");
-  if (name.len() == 0) {
+  if name.len() == 0 {
     name = str(d, r, "username");
   }
-  if (name.len() == 0) {
+  if name.len() == 0 {
     name = str(d, r, "title");
   }
   let language = "";
@@ -278,7 +278,7 @@ pub function parse_account(body: string): Account {
     language = str(d, profile, "defaultAudioLanguage");
     if let Some(mode) = d.get(profile, "autoSelectSubtitle") {
       if let Some(m) = d.as_i64(mode) {
-        if (m >= 0i64 && m <= 2i64) {
+        if m >= 0i64 && m <= 2i64 {
           subtitles = m as i32;
         }
       }
@@ -305,7 +305,7 @@ pub function parse_servers(body: string): Server[] {
     return out;
   };
   for n in items_of(d, d.root()) {
-    if (str(d, n, "provides").contains("server")) {
+    if str(d, n, "provides").contains("server") {
       out = out.append(server_of(d, n));
     }
   }
@@ -316,7 +316,7 @@ function server_of(d: json.Document, n: i32): Server {
   let conns: Connection[] = [];
   for c in elements(d, n, "connections") {
     let uri = str(d, c, "uri");
-    if (uri.len() > 0) {
+    if uri.len() > 0 {
       conns = conns.append(Connection { uri: uri, local: flag(d, c, "local"), relay: flag(d, c, "relay"), address: str(d, c, "address"), port: int(d, c, "port") as i32, protocol: str(d, c, "protocol"), ipv6: flag(d, c, "IPv6") });
     }
   }
@@ -336,27 +336,27 @@ pub function connection_order(s: Server): string[] {
   let out: string[] = [];
   for v6 in [false, true] {
     for c in s.connections {
-      if (c.local && !c.relay && c.ipv6 == v6) {
+      if c.local && !c.relay && c.ipv6 == v6 {
         out = add_new(out, c.uri);
       }
     }
   }
   for v6 in [false, true] {
     for c in s.connections {
-      if (c.ipv6 == v6) {
+      if c.ipv6 == v6 {
         out = add_new(out, http_fallback(c));
       }
     }
   }
   for v6 in [false, true] {
     for c in s.connections {
-      if (!c.local && !c.relay && c.ipv6 == v6) {
+      if !c.local && !c.relay && c.ipv6 == v6 {
         out = add_new(out, c.uri);
       }
     }
   }
   for c in s.connections {
-    if (c.relay) {
+    if c.relay {
       out = add_new(out, c.uri);
     }
   }
@@ -364,11 +364,11 @@ pub function connection_order(s: Server): string[] {
 }
 
 function add_new(own out: string[], uri: string): string[] {
-  if (uri.len() == 0) {
+  if uri.len() == 0 {
     return out;
   }
   for u in out {
-    if (u == uri) {
+    if u == uri {
       return out;
     }
   }
@@ -378,14 +378,14 @@ function add_new(own out: string[], uri: string): string[] {
 // The plain HTTP address of a local HTTPS connection on a private network,
 // as "http://address:port", or "".
 pub function http_fallback(c: Connection): string {
-  if (!c.local || c.relay || c.protocol != "https" || c.port <= 0 || !private_host(c.address)) {
+  if !c.local || c.relay || c.protocol != "https" || c.port <= 0 || !private_host(c.address) {
     return "";
   }
-  if (!c.uri.contains(".plex.direct") && !ip_literal(c.address)) {
+  if !c.uri.contains(".plex.direct") && !ip_literal(c.address) {
     return "";
   }
   let host = c.address;
-  if (host.contains(":") && !host.starts_with("[")) {
+  if host.contains(":") && !host.starts_with("[") {
     host = "[" + host + "]";
   }
   return "http://" + host + ":" + c.port.to_string();
@@ -394,16 +394,16 @@ pub function http_fallback(c: Connection): string {
 // The four numbers of an IPv4 address, or None.
 function ipv4_parts(host: string): Option[i32[]] {
   let parts = host.split(".");
-  if (parts.len() != 4) {
+  if parts.len() != 4 {
     return None;
   }
   let out: i32[] = [];
   for p in parts {
-    if (p.len() == 0 || p.len() > 3 || digits(p) > 255i64) {
+    if p.len() == 0 || p.len() > 3 || digits(p) > 255i64 {
       return None;
     }
     for b in p.bytes() {
-      if (b < 48u8 || b > 57u8) {
+      if b < 48u8 || b > 57u8 {
         return None;
       }
     }
@@ -429,13 +429,13 @@ pub function private_host(host: string): bool {
     return a[0] == 10 || a[0] == 127 || a[0] == 172 && a[1] >= 16 && a[1] <= 31 || a[0] == 192 && a[1] == 168 || a[0] == 100 && a[1] >= 64 && a[1] <= 127 || a[0] == 169 && a[1] == 254;
   }
   let h = host.to_ascii_lower();
-  if (h.starts_with("[") && h.ends_with("]")) {
+  if h.starts_with("[") && h.ends_with("]") {
     h = h.split_at(h.len() - 1).0.split_at(1).1;
   }
-  if (h.contains(":")) {
+  if h.contains(":") {
     return h.starts_with("fc") || h.starts_with("fd") || h == "::1";
   }
-  if (h == "localhost" || h.len() > 0 && !h.contains(".")) {
+  if h == "localhost" || h.len() > 0 && !h.contains(".") {
     return true;
   }
   return h.ends_with(".local") || h.ends_with(".lan") || h.ends_with(".home.arpa") || h.ends_with(".internal") || h.ends_with(".ts.net");
@@ -447,7 +447,7 @@ pub function manual_server(uri: string, token: string): Server {
 }
 
 function trim_slash(s: string): string {
-  if (s.ends_with("/")) {
+  if s.ends_with("/") {
     return s.split_at(s.len() - 1).0;
   }
   return s;
@@ -482,7 +482,7 @@ pub function section_items(c: Client, b: Base, key: string, start: i32, size: i3
 }
 
 function unwatched_filter(own q: (string, string)[], unwatched: bool): (string, string)[] {
-  if (unwatched) {
+  if unwatched {
     return q.append(("unwatched", "1"));
   }
   return q;
@@ -493,7 +493,7 @@ function unwatched_filter(own q: (string, string)[], unwatched: bool): (string, 
 pub function first_letters(c: Client, b: Base, key: string, unwatched: bool): Request {
   let q = url.query_encode(unwatched_filter([], unwatched));
   let path = b.uri + "/library/sections/" + key + "/firstCharacter";
-  if (q.len() > 0) {
+  if q.len() > 0 {
     path = path + "?" + q;
   }
   return get(c.with_token(b.token), path);
@@ -510,11 +510,11 @@ pub function parse_letters(body: string): Letter[] {
   };
   for n in elements(d, container(d), "Directory") {
     let key = str(d, n, "title");
-    if (key.len() == 0) {
+    if key.len() == 0 {
       key = str(d, n, "key");
     }
     let size = int(d, n, "size") as i32;
-    if (key.len() > 0 && size > 0) {
+    if key.len() > 0 && size > 0 {
       out = out.append(Letter { key: key, size: size });
     }
   }
@@ -550,7 +550,7 @@ pub function search(c: Client, b: Base, query: string): Request {
 // Marks an item watched, or unwatched.
 pub function scrobble(c: Client, b: Base, key: string, watched: bool): Request {
   let verb = "/:/unscrobble?";
-  if (watched) {
+  if watched {
     verb = "/:/scrobble?";
   }
   let q = url.query_encode([("identifier", "com.plexapp.plugins.library"), ("key", key)]);
@@ -591,7 +591,7 @@ pub function parse_sections(body: string): Section[] {
   };
   for n in elements(d, container(d), "Directory") {
     let kind = str(d, n, "type");
-    if (kind == "movie" || kind == "show" || kind == "artist") {
+    if kind == "movie" || kind == "show" || kind == "artist" {
       out = out.append(Section { key: str(d, n, "key"), kind: kind, title: str(d, n, "title") });
     }
   }
@@ -652,7 +652,7 @@ pub struct Marker { kind: string, start_ms: i64, end_ms: i64 }
 // The item as the server sees it after it is marked watched, or not
 // watched when `seen` is false.
 pub function marked(it: Item, seen: bool): Item {
-  if (seen) {
+  if seen {
     return Item { ...it, views: 1, offset_ms: 0i64, viewed_leaves: it.leaves };
   }
   return Item { ...it, views: 0, viewed_leaves: 0 };
@@ -666,7 +666,7 @@ function tags(d: json.Document, n: i32, key: string): string[] {
   let out: string[] = [];
   for t in elements(d, n, key) {
     let s = str(d, t, "tag");
-    if (s.len() > 0) {
+    if s.len() > 0 {
       out = out.append(s);
     }
   }
@@ -692,7 +692,7 @@ function media_of(d: json.Document, n: i32): Media[] {
 function picture_of(d: json.Document, m: i32): (bool, f32) {
   for p in elements(d, m, "Part") {
     for t in elements(d, p, "Stream") {
-      if (int(d, t, "streamType") == 1i64) {
+      if int(d, t, "streamType") == 1i64 {
         let curve = str(d, t, "colorTrc");
         let hdr = curve == "smpte2084" || curve == "arib-std-b67" || flag(d, t, "DOVIPresent");
         let rate = 0.0f32;
@@ -711,7 +711,7 @@ function picture_of(d: json.Document, m: i32): (bool, f32) {
 
 function rating_of(d: json.Document, n: i32): string {
   let r = str(d, n, "audienceRating");
-  if (r.len() == 0) {
+  if r.len() == 0 {
     r = str(d, n, "rating");
   }
   return r;
@@ -752,7 +752,7 @@ function markers_of(d: json.Document, n: i32): Marker[] {
   let out: Marker[] = [];
   for m in elements(d, n, "Marker") {
     let kind = str(d, m, "type");
-    if (kind == "intro" || kind == "credits") {
+    if kind == "intro" || kind == "credits" {
       out = out.append(Marker { kind: kind, start_ms: int(d, m, "startTimeOffset"), end_ms: int(d, m, "endTimeOffset") });
     }
   }
@@ -762,7 +762,7 @@ function markers_of(d: json.Document, n: i32): Marker[] {
 // The marker that `ms` is in, or None.
 pub function marker_at(it: Item, ms: i64): Option[Marker] {
   for m in it.markers {
-    if (m.start_ms <= ms && ms < m.end_ms) {
+    if m.start_ms <= ms && ms < m.end_ms {
       return Some(m);
     }
   }
@@ -783,7 +783,7 @@ pub function parse_items(body: string): Page {
     items = items.append(item_of(d, n));
   }
   let total = int(d, m, "totalSize") as i32;
-  if (total == 0) {
+  if total == 0 {
     total = int(d, m, "size") as i32;
   }
   return Page { items: items, total: total };
@@ -792,7 +792,7 @@ pub function parse_items(body: string): Page {
 // The first item of a reply, as /library/metadata/KEY gives it.
 pub function parse_item(body: string): Option[Item] {
   let page = parse_items(body);
-  if (page.items.len() == 0) {
+  if page.items.len() == 0 {
     return None;
   }
   return Some(page.items[0]);
@@ -810,11 +810,11 @@ pub function parse_hubs(body: string): Hub[] {
     let items: Item[] = [];
     for n in elements(d, h, "Metadata") {
       let it = item_of(d, n);
-      if (playable_kind(it.kind) || it.kind == "show" || it.kind == "season" || it.kind == "artist" || it.kind == "album") {
+      if playable_kind(it.kind) || it.kind == "show" || it.kind == "season" || it.kind == "artist" || it.kind == "album" {
         items = items.append(it);
       }
     }
-    if (items.len() > 0) {
+    if items.len() > 0 {
       out = out.append(Hub { title: str(d, h, "title"), ident: str(d, h, "hubIdentifier"), items: items });
     }
   }
@@ -830,13 +830,13 @@ pub function playable_kind(kind: string): bool {
 // The image of the item for a card: an episode shows its show, a track its
 // album.
 pub function poster(it: Item): string {
-  if (it.kind == "episode" && it.grandparent_thumb.len() > 0) {
+  if it.kind == "episode" && it.grandparent_thumb.len() > 0 {
     return it.grandparent_thumb;
   }
-  if (it.kind == "track" && it.parent_thumb.len() > 0) {
+  if it.kind == "track" && it.parent_thumb.len() > 0 {
     return it.parent_thumb;
   }
-  if (it.thumb.len() > 0) {
+  if it.thumb.len() > 0 {
     return it.thumb;
   }
   return it.parent_thumb;
@@ -844,7 +844,7 @@ pub function poster(it: Item): string {
 
 // The name of the item on a card.
 pub function card_title(it: Item): string {
-  if (it.kind == "episode" && it.grandparent.len() > 0) {
+  if it.kind == "episode" && it.grandparent.len() > 0 {
     return it.grandparent;
   }
   return it.title;
@@ -852,19 +852,19 @@ pub function card_title(it: Item): string {
 
 // The second line of a card: "S1 E3", a year, or the artist of an album.
 pub function card_subtitle(it: Item): string {
-  if (it.kind == "episode") {
+  if it.kind == "episode" {
     return episode_code(it);
   }
-  if (it.kind == "season") {
-    if (it.leaves > 0) {
+  if it.kind == "season" {
+    if it.leaves > 0 {
       return it.leaves.to_string() + " episodes";
     }
     return "";
   }
-  if (it.kind == "album" || it.kind == "track") {
+  if it.kind == "album" || it.kind == "track" {
     return it.parent;
   }
-  if (it.year > 0) {
+  if it.year > 0 {
     return it.year.to_string();
   }
   return "";
@@ -884,11 +884,11 @@ pub function shelves(items: Item[]): Shelf[] {
     let card = shelf_card(it);
     let at = -1;
     for k in 0..out.len() {
-      if (out[k].card.key == card.key) {
+      if out[k].card.key == card.key {
         at = k;
       }
     }
-    if (at < 0) {
+    if at < 0 {
       out = out.append(Shelf { card: card, items: [it] });
     } else {
       out = out.with(at, Shelf { ...out[at], items: in_order(out[at].items.append(it)) });
@@ -898,14 +898,14 @@ pub function shelves(items: Item[]): Shelf[] {
 }
 
 function shelf_card(it: Item): Item {
-  if (it.kind == "episode" && it.grandparent.len() > 0) {
+  if it.kind == "episode" && it.grandparent.len() > 0 {
     let key = it.grandparent_key;
-    if (key.len() == 0) {
+    if key.len() == 0 {
       key = "saved-show:" + it.grandparent;
     }
     return Item { ...no_item(), key: key, kind: "show", title: it.grandparent, thumb: it.grandparent_thumb, art: it.art };
   }
-  if (it.kind == "track" && it.parent.len() > 0) {
+  if it.kind == "track" && it.parent.len() > 0 {
     return Item { ...no_item(), key: "saved-album:" + it.grandparent + "/" + it.parent, kind: "album", title: it.parent, parent: it.grandparent, thumb: it.parent_thumb };
   }
   return it;
@@ -923,7 +923,7 @@ function in_order(items: Item[]): Item[] {
   for it in items {
     let at = out.len();
     for k in 0..out.len() {
-      if (at == out.len() && (it.parent_index < out[k].parent_index || it.parent_index == out[k].parent_index && it.index < out[k].index)) {
+      if at == out.len() && (it.parent_index < out[k].parent_index || it.parent_index == out[k].parent_index && it.index < out[k].index) {
         at = k;
       }
     }
@@ -935,7 +935,7 @@ function in_order(items: Item[]): Item[] {
 // The full name of the item, for a download: "Show · S1 E3 · Title" for an
 // episode, else its title.
 pub function full_title(it: Item): string {
-  if (it.kind == "episode" && it.grandparent.len() > 0) {
+  if it.kind == "episode" && it.grandparent.len() > 0 {
     return it.grandparent + " · " + episode_line(it);
   }
   return it.title;
@@ -944,7 +944,7 @@ pub function full_title(it: Item): string {
 // The line under the name of an item in a list: the code and the title of
 // an episode, else the second line of its card.
 pub function episode_line(it: Item): string {
-  if (it.kind == "episode") {
+  if it.kind == "episode" {
     return episode_code(it) + " · " + it.title;
   }
   return card_subtitle(it);
@@ -955,7 +955,7 @@ pub function episode_code(it: Item): string {
 }
 
 pub function watched(it: Item): bool {
-  if (it.leaves > 0) {
+  if it.leaves > 0 {
     return it.viewed_leaves >= it.leaves;
   }
   return it.views > 0 && it.offset_ms == 0i64;
@@ -964,11 +964,11 @@ pub function watched(it: Item): bool {
 // The part of the item that the user has seen, from 0 to 1000, for the bar
 // on a card. 0 when the user has not started it.
 pub function progress(it: Item): i32 {
-  if (it.duration_ms <= 0i64 || it.offset_ms <= 0i64) {
+  if it.duration_ms <= 0i64 || it.offset_ms <= 0i64 {
     return 0;
   }
   let p = it.offset_ms * 1000i64 / it.duration_ms;
-  if (p > 1000i64) {
+  if p > 1000i64 {
     return 1000;
   }
   return p as i32;
@@ -977,10 +977,10 @@ pub function progress(it: Item): i32 {
 // A duration as "1h 52m", or "48m".
 pub function duration_text(ms: i64): string {
   let minutes = ms / 60000i64;
-  if (minutes >= 60i64) {
+  if minutes >= 60i64 {
     let h = minutes / 60i64;
     let m = minutes % 60i64;
-    if (m == 0i64) {
+    if m == 0i64 {
       return h.to_string() + "h";
     }
     return h.to_string() + "h " + m.to_string() + "m";
@@ -989,7 +989,7 @@ pub function duration_text(ms: i64): string {
 }
 
 function two(n: i64): string {
-  if (n < 10i64) {
+  if n < 10i64 {
     return "0" + n.to_string();
   }
   return n.to_string();
@@ -998,13 +998,13 @@ function two(n: i64): string {
 // A position as "1:02:03", or "2:03" under an hour.
 pub function clock_text(ms: i64): string {
   let total = ms / 1000i64;
-  if (total < 0i64) {
+  if total < 0i64 {
     total = 0i64;
   }
   let h = total / 3600i64;
   let m = total / 60i64 % 60i64;
   let s = total % 60i64;
-  if (h > 0i64) {
+  if h > 0i64 {
     return h.to_string() + ":" + two(m) + ":" + two(s);
   }
   return m.to_string() + ":" + two(s);
@@ -1013,34 +1013,34 @@ pub function clock_text(ms: i64): string {
 // The facts on the detail screen, as one line: "2010 · 2h 28m · PG-13 · 8.7".
 pub function facts(it: Item): string {
   let parts: string[] = [];
-  if (it.kind == "episode") {
+  if it.kind == "episode" {
     parts = parts.append(episode_code(it));
-  } else if (it.year > 0) {
+  } else if it.year > 0 {
     parts = parts.append(it.year.to_string());
   }
-  if (it.duration_ms > 0i64) {
+  if it.duration_ms > 0i64 {
     parts = parts.append(duration_text(it.duration_ms));
   }
-  if (it.content_rating.len() > 0) {
+  if it.content_rating.len() > 0 {
     parts = parts.append(it.content_rating);
   }
-  if (it.rating.len() > 0) {
+  if it.rating.len() > 0 {
     parts = parts.append(it.rating);
   }
-  if (it.media.len() > 0 && it.media[0].resolution.len() > 0) {
+  if it.media.len() > 0 && it.media[0].resolution.len() > 0 {
     parts = parts.append(resolution_badge(it.media[0].resolution));
   }
   return parts.join(" · ");
 }
 
 pub function resolution_badge(r: string): string {
-  if (r == "4k") {
+  if r == "4k" {
     return "4K";
   }
-  if (r == "sd") {
+  if r == "sd" {
     return "SD";
   }
-  if (r.len() > 0 && r[0] >= 48u8 && r[0] <= 57u8) {
+  if r.len() > 0 && r[0] >= 48u8 && r[0] <= 57u8 {
     return r + "p";
   }
   return r.to_ascii_upper();
@@ -1099,7 +1099,7 @@ pub function codec_mime(codec: string): string {
     ("alac", "audio/alac"),
   ];
   for row in table {
-    if (row.0 == codec) {
+    if row.0 == codec {
       return row.1;
     }
   }
@@ -1114,11 +1114,11 @@ pub function baseline_decoders(): string[] {
 
 // Whether a decoder of `decoders` takes `codec`. No codec needs no decoder.
 function decodes(decoders: string[], codec: string): bool {
-  if (codec.len() == 0) {
+  if codec.len() == 0 {
     return true;
   }
   let known = decoders;
-  if (known.len() == 0) {
+  if known.len() == 0 {
     known = baseline_decoders();
   }
   return known.contains(codec_mime(codec));
@@ -1134,7 +1134,7 @@ pub function direct_playable(it: Item, decoders: string[]): bool {
 // on a window in SDR, so a video in HDR plays as a transcode, in which the
 // server maps its colours to SDR.
 pub function direct_with(it: Item, decoders: string[], choice: Choice): bool {
-  if (it.media.len() == 0 || it.media[0].parts.len() == 0) {
+  if it.media.len() == 0 || it.media[0].parts.len() == 0 {
     return false;
   }
   let m = it.media[0];
@@ -1151,9 +1151,9 @@ pub function download_request(c: Client, b: Base, it: Item): Request {
 // extension of its container, or of Matroska for a transcode.
 pub function download_name(it: Item, transcoded: bool): string {
   let ext = "bin";
-  if (transcoded) {
+  if transcoded {
     ext = "transcode.mkv";
-  } else if (it.media.len() > 0 && it.media[0].container.len() > 0) {
+  } else if it.media.len() > 0 && it.media[0].container.len() > 0 {
     ext = it.media[0].container;
   }
   return it.key + "." + ext;
@@ -1163,7 +1163,7 @@ pub function download_name(it: Item, transcoded: bool): string {
 // before its name said so has the name of an MKV file of an item that is
 // not MKV.
 pub function transcoded_file(it: Item, name: string): bool {
-  if (name.ends_with(".transcode.mkv")) {
+  if name.ends_with(".transcode.mkv") {
     return true;
   }
   return name.ends_with(".mkv") && (it.media.len() == 0 || it.media[0].container != "mkv");
@@ -1174,21 +1174,21 @@ pub function transcoded_file(it: Item, name: string): bool {
 // chosen one in. A file as it is keeps each subtitle of images inside it,
 // which the player draws.
 pub function file_item(it: Item, transcoded: bool): Item {
-  if (it.media.len() == 0 || it.media[0].parts.len() == 0) {
+  if it.media.len() == 0 || it.media[0].parts.len() == 0 {
     return it;
   }
   let sounds = audio_tracks(it);
   let sound = remembered(it).audio;
-  if (sound.len() == 0 && sounds.len() > 0) {
+  if sound.len() == 0 && sounds.len() > 0 {
     sound = sounds[0].id;
   }
   let kept: Track[] = [];
   for t in it.media[0].parts[0].tracks {
-    if (t.kind == 2 && transcoded) {
-      if (t.id == sound) {
+    if t.kind == 2 && transcoded {
+      if t.id == sound {
         kept = kept.append(Track { ...t, selected: true });
       }
-    } else if (t.kind != 3 || text_codec(t.codec) || !transcoded && !t.external && image_codec(t.codec)) {
+    } else if t.kind != 3 || text_codec(t.codec) || !transcoded && !t.external && image_codec(t.codec) {
       kept = kept.append(t);
     }
   }
@@ -1213,10 +1213,10 @@ pub function direct_url(b: Base, it: Item, session: string): string {
 // so the parameter escapes its characters once more.
 pub function profile_extra(q: Quality, protocol: string, decoders: string[]): string {
   let parts = ["add-settings(DirectPlayStreamSelection=true)"];
-  if (q.kbps > 0) {
+  if q.kbps > 0 {
     parts = parts.append("add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitrate&value=" + q.kbps.to_string() + "&replace=true)");
   }
-  let container = if (protocol == "hls") { "mpegts" } else { "mkv" };
+  let container = if protocol == "hls" { "mpegts" } else { "mkv" };
   let sounds = ["aac", "ac3", "eac3"].filter((c: string): bool => c == "aac" || decodes(decoders, c));
   parts = parts.append("add-transcode-target(type=videoProfile&context=streaming&protocol=" + protocol + "&container=" + container + "&videoCodec=h264&audioCodec=" + sounds.join(",") + ")");
   return parts.join("+");
@@ -1241,7 +1241,7 @@ pub function download_transcode_request(c: Client, b: Base, it: Item, q: Quality
 // a stream, or "http" for one file.
 function transcode_url(c: Client, b: Base, it: Item, q: Quality, session: string, decoders: string[], choice: Choice, protocol: string): string {
   let copy = "0";
-  if (q.kbps == 0) {
+  if q.kbps == 0 {
     copy = "1";
   }
   let pairs: (string, string)[] = [
@@ -1269,21 +1269,21 @@ function transcode_url(c: Client, b: Base, it: Item, q: Quality, session: string
     ("X-Plex-Device", c.device),
     ("X-Plex-Token", b.token),
   ];
-  if (q.kbps > 0) {
+  if q.kbps > 0 {
     pairs = pairs.append(("videoResolution", q.resolution));
     pairs = pairs.append(("videoQuality", q.video_quality.to_string()));
   }
-  if (choice.audio.len() > 0) {
+  if choice.audio.len() > 0 {
     pairs = pairs.append(("audioStreamID", choice.audio));
   }
   // The server burns the subtitles that the client selected on the part,
   // unless the app draws them.
   let subtitles = "none";
-  if (choice.subtitle.len() > 0 && text_subtitle(it, choice).is_none()) {
+  if choice.subtitle.len() > 0 && text_subtitle(it, choice).is_none() {
     subtitles = "burn";
   }
   pairs = pairs.append(("subtitles", subtitles));
-  if (protocol != "hls") {
+  if protocol != "hls" {
     return b.uri + "/video/:/transcode/universal/start?" + url.query_encode(pairs);
   }
   pairs = pairs.append(("fastSeek", "1")).append(("X-Plex-Incomplete-Segments", "1"));
@@ -1305,7 +1305,7 @@ pub struct Stream { url: string, transcode: bool, offset_ms: i64 }
 // in a transcode.
 pub function stream_for(c: Client, b: Base, it: Item, q: Quality, offset_ms: i64, session: string, decoders: string[], choice: Choice): Stream {
   let shown = choice.subtitle.len() == 0 || text_subtitle(it, choice).is_some() || image_subtitle_index(it, choice) >= 0;
-  if (q.kbps == 0 && shown && direct_with(it, decoders, choice)) {
+  if q.kbps == 0 && shown && direct_with(it, decoders, choice) {
     return Stream { url: direct_url(b, it, session), transcode: false, offset_ms: offset_ms };
   }
   return transcode_for(c, b, it, q, offset_ms, session, decoders, choice);
@@ -1320,7 +1320,7 @@ pub function transcode_for(c: Client, b: Base, it: Item, q: Quality, offset_ms: 
 // The quality of a transcode at `q`. A transcode at Original or Auto
 // copies only H.264 video, and encodes other video at 1080p 8 Mbps.
 function transcode_quality(it: Item, q: Quality, decoders: string[]): Quality {
-  if (q.kbps == 0 && !(it.media.len() > 0 && it.media[0].video == "h264" && decodes(decoders, "h264"))) {
+  if q.kbps == 0 && !(it.media.len() > 0 && it.media[0].video == "h264" && decodes(decoders, "h264")) {
     return qualities()[2];
   }
   return q;
@@ -1331,9 +1331,9 @@ function tracks_of(d: json.Document, n: i32): Track[] {
   let out: Track[] = [];
   for t in elements(d, n, "Stream") {
     let kind = int(d, t, "streamType") as i32;
-    if (kind == 2 || kind == 3) {
+    if kind == 2 || kind == 3 {
       let title = str(d, t, "displayTitle");
-      if (title.len() == 0) {
+      if title.len() == 0 {
         title = str(d, t, "language");
       }
       out = out.append(Track { id: int(d, t, "id").to_string(), kind: kind, title: title, language: str(d, t, "languageCode"), codec: str(d, t, "codec"), selected: flag(d, t, "selected"), external: str(d, t, "key").len() > 0, key: str(d, t, "key"), forced: flag(d, t, "forced") });
@@ -1343,7 +1343,7 @@ function tracks_of(d: json.Document, n: i32): Track[] {
 }
 
 function tracks_of_kind(it: Item, kind: i32): Track[] {
-  if (it.media.len() == 0 || it.media[0].parts.len() == 0) {
+  if it.media.len() == 0 || it.media[0].parts.len() == 0 {
     return [];
   }
   return it.media[0].parts[0].tracks.filter((t: Track): bool => t.kind == kind);
@@ -1362,7 +1362,7 @@ pub function subtitle_tracks(it: Item): Track[] {
 // The id of the track of `ts` that the server remembers, or "".
 pub function selected_id(ts: Track[]): string {
   for t in ts {
-    if (t.selected) {
+    if t.selected {
       return t.id;
     }
   }
@@ -1412,7 +1412,7 @@ pub function languages(): Language[] {
 pub function language_code(code: string): string {
   let short = code.split("-")[0].to_ascii_lower();
   for l in languages() {
-    if (l.code == short || l.codes.contains(short)) {
+    if l.code == short || l.codes.contains(short) {
       return l.code;
     }
   }
@@ -1422,7 +1422,7 @@ pub function language_code(code: string): string {
 // The name of the language with the two-letter code `code`, or "".
 pub function language_name(code: string): string {
   for l in languages() {
-    if (l.code == code) {
+    if l.code == code {
       return l.name;
     }
   }
@@ -1453,16 +1453,16 @@ pub function preferred(it: Item, lang: string, subs: i32): Choice {
   let base = remembered(it);
   let sounds = audio_tracks(it);
   let texts = subtitle_tracks(it).filter((t: Track): bool => speaks(t, lang));
-  if (!sounds.any((t: Track): bool => speaks(t, lang)) && texts.len() == 0) {
+  if !sounds.any((t: Track): bool => speaks(t, lang)) && texts.len() == 0 {
     return base;
   }
   let audio = base.audio;
-  if (!sounds.any((t: Track): bool => t.id == audio && speaks(t, lang))) {
+  if !sounds.any((t: Track): bool => t.id == audio && speaks(t, lang)) {
     let in_lang = sounds.filter((t: Track): bool => speaks(t, lang));
     let plain = in_lang.filter((t: Track): bool => !t.title.to_ascii_lower().contains("comment"));
-    if (plain.len() > 0) {
+    if plain.len() > 0 {
       audio = plain[0].id;
-    } else if (in_lang.len() > 0) {
+    } else if in_lang.len() > 0 {
       audio = in_lang[0].id;
     }
   }
@@ -1470,14 +1470,14 @@ pub function preferred(it: Item, lang: string, subs: i32): Choice {
   let full = texts.filter((t: Track): bool => !t.forced);
   let forced = texts.filter((t: Track): bool => t.forced);
   let sub = "";
-  if (subs == SUBS_ALWAYS || subs == SUBS_FOREIGN && !heard) {
+  if subs == SUBS_ALWAYS || subs == SUBS_FOREIGN && !heard {
     sub = base.subtitle;
-    if (full.len() > 0) {
+    if full.len() > 0 {
       sub = full[0].id;
-    } else if (forced.len() > 0) {
+    } else if forced.len() > 0 {
       sub = forced[0].id;
     }
-  } else if (forced.len() > 0) {
+  } else if forced.len() > 0 {
     sub = forced[0].id;
   }
   return Choice { audio: audio, subtitle: sub };
@@ -1487,11 +1487,11 @@ pub function preferred(it: Item, lang: string, subs: i32): Choice {
 // subtitle id of "0" turns subtitles off.
 pub function select_tracks(c: Client, b: Base, part_id: string, choice: Choice): Request {
   let pairs: (string, string)[] = [];
-  if (choice.audio.len() > 0) {
+  if choice.audio.len() > 0 {
     pairs = pairs.append(("audioStreamID", choice.audio));
   }
   let sub = choice.subtitle;
-  if (sub.len() == 0) {
+  if sub.len() == 0 {
     sub = "0";
   }
   pairs = pairs.append(("subtitleStreamID", sub)).append(("allParts", "1"));
@@ -1501,11 +1501,11 @@ pub function select_tracks(c: Client, b: Base, part_id: string, choice: Choice):
 // The codec of the sound that plays with `choice`.
 function audio_codec(it: Item, choice: Choice): string {
   for t in audio_tracks(it) {
-    if (t.id == choice.audio) {
+    if t.id == choice.audio {
       return t.codec;
     }
   }
-  if (it.media.len() == 0) {
+  if it.media.len() == 0 {
     return "";
   }
   return it.media[0].audio;
@@ -1514,12 +1514,12 @@ function audio_codec(it: Item, choice: Choice): string {
 // The address `u` with no X-Plex-Token in its query.
 function without_token(u: string): string {
   let parts = u.split("?");
-  if (parts.len() < 2) {
+  if parts.len() < 2 {
     return u;
   }
   let kept: string[] = [];
   for pair in parts[1].split("&") {
-    if (!pair.starts_with("X-Plex-Token=")) {
+    if !pair.starts_with("X-Plex-Token=") {
       kept = kept.append(pair);
     }
   }
@@ -1537,11 +1537,11 @@ pub function cache_name(u: string): string {
 // The chosen subtitle track when it is text that the app draws itself:
 // SubRip, WebVTT, ASS or SSA, in a file beside the video or inside it.
 pub function text_subtitle(it: Item, choice: Choice): Option[Track] {
-  if (choice.subtitle.len() == 0) {
+  if choice.subtitle.len() == 0 {
     return None;
   }
   for t in subtitle_tracks(it) {
-    if (t.id == choice.subtitle && text_codec(t.codec)) {
+    if t.id == choice.subtitle && text_codec(t.codec) {
       return Some(t);
     }
   }
@@ -1562,12 +1562,12 @@ function image_codec(codec: string): bool {
 // The place of the chosen subtitle among the subtitle tracks inside the
 // file, when it is a subtitle of images that the player shows, or -1.
 pub function image_subtitle_index(it: Item, choice: Choice): i32 {
-  if (choice.subtitle.len() == 0) {
+  if choice.subtitle.len() == 0 {
     return -1;
   }
   let inside = subtitle_tracks(it).filter((t: Track): bool => !t.external);
   for k in 0..inside.len() {
-    if (inside[k].id == choice.subtitle && image_codec(inside[k].codec)) {
+    if inside[k].id == choice.subtitle && image_codec(inside[k].codec) {
       return k;
     }
   }
@@ -1577,7 +1577,7 @@ pub function image_subtitle_index(it: Item, choice: Choice): i32 {
 // The text of a subtitle track. The server gives a track inside the file
 // at the address that a file beside the video has.
 pub function subtitle_request(c: Client, b: Base, t: Track): Request {
-  let at = if (t.key.len() > 0) { t.key } else { "/library/streams/" + t.id };
+  let at = if t.key.len() > 0 { t.key } else { "/library/streams/" + t.id };
   return get(c.with_token(b.token), b.uri + at);
 }
 
@@ -1594,13 +1594,13 @@ pub function parse_cues(text: string): Cue[] {
   let events = false;
   let format = ["Layer", "Start", "End", "Style", "Name", "MarginL", "MarginR", "MarginV", "Effect", "Text"];
   let i = 0;
-  while (i < lines.len()) {
+  while i < lines.len() {
     let line = lines[i];
-    if (line.starts_with("[")) {
+    if line.starts_with("[") {
       events = line.trim() == "[Events]";
-    } else if (events && line.starts_with("Format:")) {
+    } else if events && line.starts_with("Format:") {
       format = line.split_at(7).1.split(",").map((f: string): string => f.trim());
-    } else if (line.starts_with("Dialogue:")) {
+    } else if line.starts_with("Dialogue:") {
       if let Some(c) = dialogue_cue(line.split_at(9).1, format) {
         out = out.append(c);
       }
@@ -1616,11 +1616,11 @@ pub function parse_cues(text: string): Cue[] {
       let end = cue_time(end_text);
       let words: string[] = [];
       i += 1;
-      while (i < lines.len() && lines[i].trim().len() > 0) {
+      while i < lines.len() && lines[i].trim().len() > 0 {
         words = words.append(untagged(lines[i].trim()));
         i += 1;
       }
-      if (start >= 0i64 && end > start) {
+      if start >= 0i64 && end > start {
         out = out.append(Cue { start_ms: start, end_ms: end, text: words.join("\n") });
       }
     } else {
@@ -1641,13 +1641,13 @@ function dialogue_cue(fields: string, format: string[]): Option[Cue] {
   let Some(end_at) = format.index_of("End") else {
     return None;
   };
-  if (format[format.len() - 1] != "Text" || parts.len() < format.len()) {
+  if format[format.len() - 1] != "Text" || parts.len() < format.len() {
     return None;
   }
   let start = cue_time(parts[start_at].trim());
   let end = cue_time(parts[end_at].trim());
   let words = untagged(parts.drop(format.len() - 1).join(",")).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ");
-  if (start < 0i64 || end <= start) {
+  if start < 0i64 || end <= start {
     return None;
   }
   return Some(Cue { start_ms: start, end_ms: end, text: words.trim() });
@@ -1656,7 +1656,7 @@ function dialogue_cue(fields: string, format: string[]): Option[Cue] {
 // The time of "hh:mm:ss,mmm" or "mm:ss.mmm" in milliseconds, or -1.
 function cue_time(t: string): i64 {
   let parts = t.replace(",", ".").split(":");
-  if (parts.len() < 2 || parts.len() > 3) {
+  if parts.len() < 2 || parts.len() > 3 {
     return -1i64;
   }
   let total = 0i64;
@@ -1670,9 +1670,9 @@ function cue_time(t: string): i64 {
     secs = last.split_at(dot).0;
     let frac = last.split_at(dot + 1).1;
     ms = digits(frac);
-    if (frac.len() == 1) {
+    if frac.len() == 1 {
       ms *= 100i64;
-    } else if (frac.len() == 2) {
+    } else if frac.len() == 2 {
       ms *= 10i64;
     }
   }
@@ -1685,17 +1685,17 @@ function untagged(s: string): string {
   let out: u8[] = [];
   let skip = 0u8;
   for c in s.bytes() {
-    if (skip != 0u8) {
-      if (c == skip) {
+    if skip != 0u8 {
+      if c == skip {
         skip = 0u8;
       }
       continue;
     }
-    if (c == 60u8) {
+    if c == 60u8 {
       skip = 62u8;
       continue;
     }
-    if (c == 123u8) {
+    if c == 123u8 {
       skip = 125u8;
       continue;
     }
@@ -1707,7 +1707,7 @@ function untagged(s: string): string {
 // The words of the cue that shows at `ms`, or "".
 pub function cue_at(cues: Cue[], ms: i64): string {
   for c in cues {
-    if (ms >= c.start_ms && ms < c.end_ms) {
+    if ms >= c.start_ms && ms < c.end_ms {
       return c.text;
     }
   }
@@ -1721,7 +1721,7 @@ pub function bif_request(c: Client, b: Base, id: string): Request {
 // The part of the first version of an item that has preview thumbnails,
 // or None.
 pub function thumbnail_part(it: Item): Option[Part] {
-  if (it.media.len() == 0 || it.media[0].parts.len() == 0 || it.media[0].parts[0].indexes != "sd") {
+  if it.media.len() == 0 || it.media[0].parts.len() == 0 || it.media[0].parts[0].indexes != "sd" {
     return None;
   }
   return Some(it.media[0].parts[0]);
@@ -1742,20 +1742,20 @@ const BIF_MAGIC: u8[] = [137u8, 66u8, 73u8, 70u8, 13u8, 10u8, 26u8, 10u8];
 // at byte 16, where 0 means 1000. The index at byte 64 holds a time and an
 // offset for each frame, and an end entry after the last.
 pub function parse_bif(b: u8[]): Option[Bif] {
-  if (b.len() < 64) {
+  if b.len() < 64 {
     return None;
   }
   for i in 0..8 {
-    if (b[i] != BIF_MAGIC[i]) {
+    if b[i] != BIF_MAGIC[i] {
       return None;
     }
   }
   let count = u32_le(b, 12);
   let unit = u32_le(b, 16);
-  if (unit == 0i64) {
+  if unit == 0i64 {
     unit = 1000i64;
   }
-  if (count < 0i64 || 64i64 + (count + 1i64) * 8i64 > b.len() as i64) {
+  if count < 0i64 || 64i64 + (count + 1i64) * 8i64 > b.len() as i64 {
     return None;
   }
   let n = count as i32;
@@ -1766,7 +1766,7 @@ pub function parse_bif(b: u8[]): Option[Bif] {
     let at = 64 + i * 8;
     let start = u32_le(b, at + 4);
     let end = u32_le(b, at + 12);
-    if (start < 0i64 || end < start || end > b.len() as i64) {
+    if start < 0i64 || end < start || end > b.len() as i64 {
       return None;
     }
     times = times.append(u32_le(b, at) * unit);
@@ -1782,9 +1782,9 @@ pub function bif_frame(f: Bif, ms: i64): i32 {
   let lo = 0;
   let hi = f.times_ms.len() - 1;
   let found = -1;
-  while (lo <= hi) {
+  while lo <= hi {
     let mid = (lo + hi) / 2;
-    if (f.times_ms[mid] <= ms) {
+    if f.times_ms[mid] <= ms {
       found = mid;
       lo = mid + 1;
     } else {
@@ -1806,9 +1806,9 @@ pub function bif_jpeg(f: Bif, i: i32): u8[] {
 // The next episode after `key` in `episodes`, or None at the end.
 pub function next_episode(episodes: Item[], key: string): Option[Item] {
   let i = 0;
-  while (i < episodes.len()) {
-    if (episodes[i].key == key) {
-      if (i + 1 < episodes.len()) {
+  while i < episodes.len() {
+    if episodes[i].key == key {
+      if i + 1 < episodes.len() {
         return Some(episodes[i + 1]);
       }
       return None;

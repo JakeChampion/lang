@@ -91,7 +91,7 @@ function scaled(b0: f64, b1: f64, b2: f64, a0: f64, a1: f64, a2: f64): Filter {
 
 // The biquad of the band `b` at the sample rate `rate`.
 pub function filter(rate: i32, b: Band): Filter {
-  if (rate <= 0 || b.q <= 0.0 || b.hz <= 0.0 || b.hz * 2.0 >= rate as f64 || b.db == 0.0) {
+  if rate <= 0 || b.q <= 0.0 || b.hz <= 0.0 || b.hz * 2.0 >= rate as f64 || b.db == 0.0 {
     return identity();
   }
   let a = (b.db / 40.0).exp10();
@@ -99,7 +99,7 @@ pub function filter(rate: i32, b: Band): Filter {
   let cw = w0.cos();
   let alpha = w0.sin() / (2.0 * b.q);
   let k = 2.0 * a.sqrt() * alpha;
-  return match (b.shape) {
+  return match b.shape {
     Peak => scaled(1.0 + alpha * a, -2.0 * cw, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * cw, 1.0 - alpha / a),
     LowShelf => scaled(a * (a + 1.0 - (a - 1.0) * cw + k), 2.0 * a * (a - 1.0 - (a + 1.0) * cw), a * (a + 1.0 - (a - 1.0) * cw - k), a + 1.0 + (a - 1.0) * cw + k, -2.0 * (a - 1.0 + (a + 1.0) * cw), a + 1.0 + (a - 1.0) * cw - k),
     HighShelf => scaled(a * (a + 1.0 + (a - 1.0) * cw + k), -2.0 * a * (a - 1.0 + (a + 1.0) * cw), a * (a + 1.0 + (a - 1.0) * cw - k), a + 1.0 - (a - 1.0) * cw + k, 2.0 * (a - 1.0 - (a + 1.0) * cw), a + 1.0 - (a - 1.0) * cw - k),
@@ -108,7 +108,7 @@ pub function filter(rate: i32, b: Band): Filter {
 
 // The change in dB that the filter `f` makes at `hz`, at the rate `rate`.
 pub function gain_at(f: Filter, rate: i32, hz: f64): f64 {
-  if (rate <= 0) {
+  if rate <= 0 {
     return 0.0;
   }
   let w = TAU * hz / (rate as f64);
@@ -140,7 +140,7 @@ function zeros(count: i32): f64[] {
 
 function all_flat(bands: Band[]): bool {
   for b in bands {
-    if (b.db != 0.0) {
+    if b.db != 0.0 {
       return false;
     }
   }
@@ -156,7 +156,7 @@ pub function new(rate: i32, channels: i32, bands: Band[]): Equalizer {
 // The equalizer with the bands `bands`. It keeps the values of its
 // filters when it has the same number of bands.
 pub function (e: Equalizer) retuned(bands: Band[]): Equalizer {
-  let kept = if (e.bands.len() == bands.len()) { e.state } else { zeros(2 * bands.len() * e.channels) };
+  let kept = if e.bands.len() == bands.len() { e.state } else { zeros(2 * bands.len() * e.channels) };
   return Equalizer { rate: e.rate, channels: e.channels, bands: bands, filters: bands.map((b: Band): Filter => filter(e.rate, b)), state: kept, flat: all_flat(bands) };
 }
 
@@ -189,7 +189,7 @@ pub function (e: Equalizer) response(hz: f64): f64 {
 // The equalizer after the samples `samples`, and the samples that it
 // gives for them, in the place of the input.
 pub function (e: Equalizer) run(own samples: i32[]): (Equalizer, i32[]) {
-  if (e.flat) {
+  if e.flat {
     return (e, samples);
   }
   let channels = e.channels;

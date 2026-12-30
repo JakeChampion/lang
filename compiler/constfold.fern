@@ -5,7 +5,7 @@ import "./astwalk";
 
 function lit_int(v: i64, suffix: string): ast.Expr {
   let s = util.i64_to_string(v);
-  if (v >= 0) {
+  if v >= 0 {
     return num_lit(s, suffix);
   }
   return ast.unary("-", num_lit(slice_unchecked(s, 1, s.len()), suffix), 0, 0, "");
@@ -16,7 +16,7 @@ function num_lit(text: string, suffix: string): ast.Expr {
 }
 
 function fits(v: i64, suffix: string, peak: i64): bool {
-  return match (suffix) {
+  return match suffix {
     "" => v >= 0 && (v <= 255i64 || peak > 255i64 && v <= 2147483647i64),
     "i32" => v >= -2147483648i64 && v <= 2147483647i64,
     "u32" => v >= 0 && v <= 4294967295i64,
@@ -36,17 +36,17 @@ function lit_string(s: string): ast.Expr {
 struct IntLiteral { v: i64, suffix: string }
 
 function as_int_lit(e: ast.Expr): Option[IntLiteral] {
-  match (e) {
+  match e {
     ast.ExprNumber(n) => {
-      if (n.is_float) {
+      if n.is_float {
         return None;
       }
       return Some(IntLiteral { v: util.lit_to_i64(n.text), suffix: n.suffix });
     },
     ast.ExprUnary(u) => {
-      if (u.op == "-") {
+      if u.op == "-" {
         if let Some(inner) = as_int_lit(u.operand) {
-          if (!float_negative_zero(inner.v, inner.suffix)) {
+          if !float_negative_zero(inner.v, inner.suffix) {
             return Some(IntLiteral { v: -inner.v, suffix: inner.suffix });
           }
         }
@@ -64,7 +64,7 @@ pub function fold_expr(e: ast.Expr): ast.Expr {
 }
 
 function fold_node(e: ast.Expr): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprBinary(b) => {
       return fold_binary(b.op, b.left, b.right, e);
     },
@@ -80,43 +80,43 @@ function fold_node(e: ast.Expr): ast.Expr {
 function fold_binary(op: string, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Expr): ast.Expr {
   if let Some(li) = as_int_lit(lhs) {
     if let Some(ri) = as_int_lit(rhs) {
-      if (li.suffix == ri.suffix && fits(li.v, li.suffix, li.v) && fits(ri.v, ri.suffix, ri.v) && !float_differs(op, li.v, ri.v, li.suffix)) {
+      if li.suffix == ri.suffix && fits(li.v, li.suffix, li.v) && fits(ri.v, ri.suffix, ri.v) && !float_differs(op, li.v, ri.v, li.suffix) {
         let sfx = li.suffix;
         let peak = li.v;
-        if (ri.v > peak) {
+        if ri.v > peak {
           peak = ri.v;
         }
         if let Some(ar) = int_arith(op, li.v, ri.v) {
           return fold_arith(ar, sfx, peak, unfolded);
         }
-        if (op == "/") {
-          if (ri.v == 0) {
+        if op == "/" {
+          if ri.v == 0 {
             return unfolded;
           }
           return fold_arith(li.v / ri.v, sfx, peak, unfolded);
         }
-        if (op == "%") {
-          if (ri.v == 0) {
+        if op == "%" {
+          if ri.v == 0 {
             return unfolded;
           }
           return fold_arith(li.v % ri.v, sfx, peak, unfolded);
         }
-        if (op == "<") {
+        if op == "<" {
           return lit_bool(li.v < ri.v);
         }
-        if (op == "<=") {
+        if op == "<=" {
           return lit_bool(li.v <= ri.v);
         }
-        if (op == ">") {
+        if op == ">" {
           return lit_bool(li.v > ri.v);
         }
-        if (op == ">=") {
+        if op == ">=" {
           return lit_bool(li.v >= ri.v);
         }
-        if (op == "==") {
+        if op == "==" {
           return lit_bool(li.v == ri.v);
         }
-        if (op == "!=") {
+        if op == "!=" {
           return lit_bool(li.v != ri.v);
         }
       }
@@ -124,29 +124,29 @@ function fold_binary(op: string, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Exp
   }
   if let ast.ExprBool(lb) = lhs {
     if let ast.ExprBool(rb) = rhs {
-      if (op == "&&") {
+      if op == "&&" {
         return lit_bool(lb.value && rb.value);
       }
-      if (op == "||") {
+      if op == "||" {
         return lit_bool(lb.value || rb.value);
       }
-      if (op == "==") {
+      if op == "==" {
         return lit_bool(lb.value == rb.value);
       }
-      if (op == "!=") {
+      if op == "!=" {
         return lit_bool(lb.value != rb.value);
       }
     }
   }
   if let ast.ExprString(ls) = lhs {
     if let ast.ExprString(rs) = rhs {
-      if (op == "+") {
+      if op == "+" {
         return lit_string(ls.value + rs.value);
       }
-      if (op == "==") {
+      if op == "==" {
         return lit_bool(ls.value == rs.value);
       }
-      if (op == "!=") {
+      if op == "!=" {
         return lit_bool(ls.value != rs.value);
       }
     }
@@ -157,13 +157,13 @@ function fold_binary(op: string, lhs: ast.Expr, rhs: ast.Expr, unfolded: ast.Exp
 // An unsuffixed literal can settle to a float later, so a fold must give the
 // value that float arithmetic gives.
 function float_differs(op: string, l: i64, r: i64, suffix: string): bool {
-  if (suffix.len() > 0) {
+  if suffix.len() > 0 {
     return false;
   }
-  if (op == "/") {
+  if op == "/" {
     return r != 0 && (l % r != 0 || l == 0 && r < 0);
   }
-  if (op == "*") {
+  if op == "*" {
     return l == 0 && r < 0 || r == 0 && l < 0;
   }
   return false;
@@ -174,7 +174,7 @@ function float_negative_zero(v: i64, suffix: string): bool {
 }
 
 function int_arith(op: string, l: i64, r: i64): Option[i64] {
-  return match (op) {
+  return match op {
     "+" => Some(l + r),
     "-" => Some(l - r),
     "*" => Some(l * r),
@@ -183,21 +183,21 @@ function int_arith(op: string, l: i64, r: i64): Option[i64] {
 }
 
 function fold_arith(v: i64, suffix: string, peak: i64, unfolded: ast.Expr): ast.Expr {
-  if (!fits(v, suffix, peak)) {
+  if !fits(v, suffix, peak) {
     return unfolded;
   }
   return lit_int(v, suffix);
 }
 
 function fold_unary(op: string, operand: ast.Expr, unfolded: ast.Expr): ast.Expr {
-  if (op == "-") {
+  if op == "-" {
     if let Some(oi) = as_int_lit(operand) {
-      if (!float_negative_zero(oi.v, oi.suffix) && fits(-oi.v, oi.suffix, oi.v)) {
+      if !float_negative_zero(oi.v, oi.suffix) && fits(-oi.v, oi.suffix, oi.v) {
         return lit_int(-oi.v, oi.suffix);
       }
     }
   }
-  if (op == "!") {
+  if op == "!" {
     if let ast.ExprBool(ob) = operand {
       return lit_bool(!ob.value);
     }
@@ -243,9 +243,9 @@ function keep_applies(e: ast.Expr): bool {
 }
 
 function keep_expr(e: ast.Expr, a: i32): (ast.Expr, i32, bool) {
-  match (e) {
+  match e {
     ast.ExprLambda(lm) => {
-      if (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR) {
+      if lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR {
         return (ast.ExprLambda(ast.ExprLambda { ...lm, body: prune_arm(lm.body) }), a, true);
       }
       return (e, a, false);
@@ -257,7 +257,7 @@ function keep_expr(e: ast.Expr, a: i32): (ast.Expr, i32, bool) {
 }
 
 function prune_arm(body: ast.Stmt[]): ast.Stmt[] {
-  if (body.len() == 0) {
+  if body.len() == 0 {
     return body;
   }
   let leading: ast.Stmt[] = [];
@@ -266,7 +266,7 @@ function prune_arm(body: ast.Stmt[]): ast.Stmt[] {
   }
   let out = prune_block(leading);
   let last = body[body.len() - 1];
-  match (last) {
+  match last {
     ast.StmtIf(f) => {
       return out.append(ast.StmtIf(ast.StmtIf { ...f, cond: fold_expr(f.cond), then_body: prune_arm(f.then_body), else_body: prune_arm(f.else_body) }));
     },
@@ -280,7 +280,7 @@ function prune_arm(body: ast.Stmt[]): ast.Stmt[] {
 }
 
 function prune_stmt(s: ast.Stmt, a: i32): (ast.Stmt, i32, bool) {
-  match (s) {
+  match s {
     ast.StmtIf(f) => {
       return (pruned_if(f), a, true);
     },
@@ -294,7 +294,7 @@ function pruned_if(f: ast.StmtIf): ast.Stmt {
   let cond = fold_expr(f.cond);
   let none: ast.Stmt[] = [];
   if let ast.ExprBool(lit) = cond {
-    if (lit.value) {
+    if lit.value {
       return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: none, else_chained: false });
     }
     return ast.StmtIf(ast.StmtIf { ...f, cond: lit_bool(true), then_body: prune_block(f.else_body), else_body: none, else_chained: false });
@@ -311,14 +311,14 @@ const PTR_WIDTH_BUILTIN: string = "__ptr_width";
 struct TargetAcc { env: string, arch: string }
 
 pub function fold_target_name(mod: ast.Module, env: string, arch: string): ast.Module {
-  if (env.len() == 0) {
+  if env.len() == 0 {
     return mod;
   }
   let acc = TargetAcc { env: env, arch: arch };
   let named = util.name_index([TARGET_OS_BUILTIN, TARGET_ARCH_BUILTIN, PTR_WIDTH_BUILTIN]);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
-    if (!astwalk.names_any(fd.body, named)) {
+    if !astwalk.names_any(fd.body, named) {
       funcs = funcs.append(fd);
       continue;
     }
@@ -331,7 +331,7 @@ pub function fold_target_name(mod: ast.Module, env: string, arch: string): ast.M
 
 // The bytes of a word on the ISA `arch`.
 function ptr_width_of(arch: string): i64 {
-  if (arch == "wasm32") {
+  if arch == "wasm32" {
     return 4;
   }
   return 8;
@@ -350,20 +350,20 @@ function to_applies(e: ast.Expr): bool {
 }
 
 function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, bool) {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
-      if (c.args.len() != 0) {
+      if c.args.len() != 0 {
         return (e, a, false);
       }
-      match (c.callee) {
+      match c.callee {
         ast.ExprIdent(id) => {
-          if (id.name == TARGET_OS_BUILTIN) {
+          if id.name == TARGET_OS_BUILTIN {
             return (ast.ExprString(ast.ExprString { value: a.env, line: c.line, col: c.col }), a, true);
           }
-          if (id.name == TARGET_ARCH_BUILTIN) {
+          if id.name == TARGET_ARCH_BUILTIN {
             return (ast.ExprString(ast.ExprString { value: a.arch, line: c.line, col: c.col }), a, true);
           }
-          if (id.name == PTR_WIDTH_BUILTIN) {
+          if id.name == PTR_WIDTH_BUILTIN {
             return (lit_int(ptr_width_of(a.arch), ""), a, true);
           }
         },
@@ -386,16 +386,16 @@ pub function elide_asserts(mod: ast.Module): ast.Module {
 }
 
 function elided_lambda_captures(lm: ast.ExprLambda): ast.ExprLambda {
-  if (!lm.captures_known || lm.captures.len() == 0) {
+  if !lm.captures_known || lm.captures.len() == 0 {
     return lm;
   }
   let captures: ast.TypedBinding[] = [];
   let seen: string[] = [];
   for name in astwalk.collect_lambda_idents(lm, []) {
-    if (!util.has_str(seen, name)) {
+    if !util.has_str(seen, name) {
       seen = seen.append(name);
       for cap in lm.captures {
-        if (cap.name == name) {
+        if cap.name == name {
           captures = captures.append(cap);
         }
       }
@@ -406,9 +406,9 @@ function elided_lambda_captures(lm: ast.ExprLambda): ast.ExprLambda {
 
 function drop_assert(st: ast.Stmt): ast.Stmt[] {
   let keep: ast.Stmt[] = [st];
-  match (st) {
+  match st {
     ast.StmtIf(f) => {
-      if (f.origin == ast.ORIGIN_ASSERT) {
+      if f.origin == ast.ORIGIN_ASSERT {
         let gone: ast.Stmt[] = [];
         return gone;
       }

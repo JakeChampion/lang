@@ -10,17 +10,17 @@ function check_name(): string {
 }
 
 pub function get_name(unchecked: bool): string {
-  if (unchecked) {
+  if unchecked {
     return "__sem_byte_view_get_nc";
   }
   return "__sem_byte_view_get";
 }
 
 pub function word_name(bytes: i32): string {
-  if (bytes == 8) {
+  if bytes == 8 {
     return "__sem_byte_view_word8";
   }
-  if (bytes == 2) {
+  if bytes == 2 {
     return "__sem_byte_view_word2";
   }
   return "__sem_byte_view_word4";
@@ -29,7 +29,7 @@ pub function word_name(bytes: i32): string {
 // The bytes of the word that the view read `name` loads, or 0.
 pub function word_bytes(name: string): i32 {
   for bytes in [2, 4, 8] {
-    if (name == word_name(bytes)) {
+    if name == word_name(bytes) {
       return bytes;
     }
   }
@@ -37,7 +37,7 @@ pub function word_bytes(name: string): i32 {
 }
 
 pub function swap_name(bytes: i32): string {
-  if (bytes == 8) {
+  if bytes == 8 {
     return "__sem_bswap8";
   }
   return "__sem_bswap4";
@@ -58,7 +58,7 @@ pub function read_word(value: i32, bytes: i32): ir.Op {
 
 pub function read(value: i32, indexed: bool, unchecked: bool): ir.Op {
   let op = ir.op_call_direct(length_name(), 1);
-  if (indexed) {
+  if indexed {
     op = ir.op_call_direct(get_name(unchecked), 2);
   }
   return ir.Op { ...op, i64_imm: value as i64 + 1 };
@@ -79,11 +79,11 @@ function element_name(): string {
 }
 
 function read_value(op: ir.Op, call_direct: i32): i32 {
-  if (op.kind_tag == call_direct && op.i64_imm > 0
-    && (op.str == length_name() || op.str == data_name() || op.str == get_name(false) || op.str == get_name(true) || op.str == check_name() || word_bytes(op.str) > 0)) {
+  if op.kind_tag == call_direct && op.i64_imm > 0
+    && (op.str == length_name() || op.str == data_name() || op.str == get_name(false) || op.str == get_name(true) || op.str == check_name() || word_bytes(op.str) > 0) {
     return (op.i64_imm - 1) as i32;
   }
-  if (op.kind_tag != call_direct && op.str == element_name()) {
+  if op.kind_tag != call_direct && op.str == element_name() {
     return op.decl;
   }
   return -1;
@@ -106,40 +106,40 @@ function decode(value: i32, base: i32): ir.Op[] {
 }
 
 function decoded_read(op: ir.Op, base: i32, index: i32): ir.Op[] {
-  if (op.str == length_name()) {
+  if op.str == length_name() {
     return [ir.op_drop(), ir.op_load_local(base + 1)];
   }
-  if (op.str == data_name()) {
+  if op.str == data_name() {
     return [ir.op_drop(), ir.op_load_local(base)];
   }
   // No view length reaches 2^31, so a zero-extended index fails the check whenever the signed one does.
   let ops: ir.Op[] = [ir.op_u32_wrap(), ir.op_store_local(index), ir.op_drop()];
-  if (op.str == get_name(false) || op.str == check_name() || op.str == element_name() && op.i32_imm == 0) {
+  if op.str == get_name(false) || op.str == check_name() || op.str == element_name() && op.i32_imm == 0 {
     ops = joined(ops, [ir.op_load_local(index), ir.op_load_local(base + 1), ir.op_bin("ge_u", 0, false)]);
     ops = abort_if(ops);
   }
   // A lane read takes 16 bytes from the index of a view of bytes, and
   // otherwise one element for each lane. The index is below the length here,
   // so the sum does not wrap.
-  if (op.str == element_name() && op.i32_imm == 0 && op.kind_tag == ir.kind_id("vget")) {
-    let span = if (op.unsigned) { 16 } else { 128 / op.width };
+  if op.str == element_name() && op.i32_imm == 0 && op.kind_tag == ir.kind_id("vget") {
+    let span = if op.unsigned { 16 } else { 128 / op.width };
     ops = joined(ops, [ir.op_load_local(index), ir.op_const_i32(span), ir.op_bin("add", 0, false), ir.op_load_local(base + 1), ir.op_bin("gt_u", 0, false)]);
     ops = abort_if(ops);
   }
-  if (op.str == element_name()) {
+  if op.str == element_name() {
     let slot = ir.Op { ...op, str: "", decl: -1, i32_imm: 1 };
     return joined(ops, [ir.op_load_local(base), ir.op_const_i32(-8), ir.op_raw_addr(), ir.op_load_local(index), slot]);
   }
-  if (op.str == check_name()) {
+  if op.str == check_name() {
     return ops.append(ir.op_const_i32(0));
   }
-  if (op.str == word_name(2)) {
+  if op.str == word_name(2) {
     return joined(ops, [ir.op_load_local(base), ir.op_load_local(index), ir.op_raw_addr(), ir.op_load_u16()]);
   }
-  if (op.str == word_name(4)) {
+  if op.str == word_name(4) {
     return joined(ops, [ir.op_load_local(base), ir.op_load_local(index), ir.op_raw_addr(), ir.op_load_i32()]);
   }
-  if (op.str == word_name(8)) {
+  if op.str == word_name(8) {
     return joined(ops, [ir.op_load_local(base), ir.op_load_local(index), ir.op_raw_addr(), ir.op_load_i64()]);
   }
   return joined(ops, [ir.op_load_local(base), ir.op_load_local(index), ir.op_raw_load8()]);
@@ -149,36 +149,36 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
   let call_direct = ir.K_CALL_DIRECT;
   let reads = false;
   for op in r.ops {
-    if (read_value(op, call_direct) >= 0) {
+    if read_value(op, call_direct) >= 0 {
       reads = true;
       break;
     }
   }
-  if (!reads) {
+  if !reads {
     return r;
   }
   let slots: i32[] = [];
   let i = 0;
-  while (i < r.n_locals) {
+  while i < r.n_locals {
     slots = slots.append(-1);
     i += 1;
   }
   let next = r.n_locals;
   for op in r.ops {
     let value = read_value(op, call_direct);
-    if (value >= 0 && slots[value] < 0) {
+    if value >= 0 && slots[value] < 0 {
       slots = slots.with(value, next);
       next += 2;
     }
   }
-  if (next == r.n_locals) {
+  if next == r.n_locals {
     return r;
   }
   let store_local = ir.K_STORE_LOCAL;
   let tee_local = ir.K_TEE_LOCAL;
   let ops: ir.Op[] = [];
   for i in 0..r.n_params {
-    if (slots[i] >= 0) {
+    if slots[i] >= 0 {
       ops = joined(ops, decode(i, slots[i]));
     }
   }
@@ -188,15 +188,15 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
   for at in 0..r.ops.len() {
     let op = r.ops[at];
     let value = read_value(op, call_direct);
-    if (value >= 0) {
+    if value >= 0 {
       ops = joined(ops, decoded_read(op, slots[value], next));
     } else {
       ops = ops.append(op);
-      if ((op.kind_tag == store_local || op.kind_tag == tee_local) && slots[op.i32_imm] >= 0) {
+      if (op.kind_tag == store_local || op.kind_tag == tee_local) && slots[op.i32_imm] >= 0 {
         waiting = joined(waiting, decode(op.i32_imm, slots[op.i32_imm]));
       }
     }
-    if (waiting.len() > 0 && op.kind_tag != ir.K_CALL_WORD && !(at + 1 < r.ops.len() && r.ops[at + 1].kind_tag == ir.K_CALL_WORD)) {
+    if waiting.len() > 0 && op.kind_tag != ir.K_CALL_WORD && !(at + 1 < r.ops.len() && r.ops[at + 1].kind_tag == ir.K_CALL_WORD) {
       ops = joined(ops, waiting);
       waiting = [];
     }
@@ -208,16 +208,16 @@ pub function lower_state_reads(own r: irtables.LowerState): irtables.LowerState 
 // 32 for 2-byte and 4-byte integers, 64 for eight-byte slots, and
 // ir.width_ptr() for pointer-width slots.
 pub function slice_name(width: i32): string {
-  if (width == 8) {
+  if width == 8 {
     return "__sem_byte_view_slice";
   }
-  if (width == 16) {
+  if width == 16 {
     return "__sem_view_slice_16";
   }
-  if (width == 32) {
+  if width == 32 {
     return "__sem_view_slice_32";
   }
-  if (width == 64) {
+  if width == 64 {
     return "__sem_view_slice_wide";
   }
   return "__sem_view_slice";
@@ -225,11 +225,11 @@ pub function slice_name(width: i32): string {
 
 // Turns the i32 element index on the stack into a byte offset.
 pub function scaled(width: i32): ir.Op[] {
-  if (width == 8) {
+  if width == 8 {
     return [];
   }
   let stride: ir.Op[] = [ir.op_ptr_width(), ir.op_int_extend(true)];
-  if (width == 16 || width == 32 || width == 64) {
+  if width == 16 || width == 32 || width == 64 {
     stride = [ir.op_const_i64((width / 8) as i64)];
   }
   let ops = joined([ir.op_int_extend(true)], stride);
@@ -438,34 +438,34 @@ pub function reading_helpers(): string[] {
 
 // A kernel helper serves one builtin. The view lowering calls the other helpers itself.
 pub function served_builtin(helper: string): string {
-  if (helper == crc32_name()) {
+  if helper == crc32_name() {
     return "__crc32_cksum_array";
   }
-  if (helper == crc32_ieee_name()) {
+  if helper == crc32_ieee_name() {
     return "__crc32_ieee_array";
   }
-  if (helper == mismatch_name()) {
+  if helper == mismatch_name() {
     return "__mismatch_bytes";
   }
-  if (helper == sum_name()) {
+  if helper == sum_name() {
     return "__sum_bytes_array";
   }
-  if (helper == bsd_name()) {
+  if helper == bsd_name() {
     return "__bsd_sum_bytes";
   }
-  if (helper == memchr_name()) {
+  if helper == memchr_name() {
     return "__memchr_bytes";
   }
-  if (helper == rmemchr_name()) {
+  if helper == rmemchr_name() {
     return "__rmemchr_bytes";
   }
-  if (helper == scan_set_name()) {
+  if helper == scan_set_name() {
     return "__scan_set_bytes";
   }
-  if (helper == scan_masks_name()) {
+  if helper == scan_masks_name() {
     return "__scan_masks_bytes";
   }
-  if (helper == expanded_name()) {
+  if helper == expanded_name() {
     return "buf_push_bytes_expanded";
   }
   return "";

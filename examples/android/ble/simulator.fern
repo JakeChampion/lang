@@ -110,7 +110,7 @@ pub enum Command {
 // The event for a command that Android refuses, so that the simulator
 // does not wait for an event that does not come.
 pub function (c: Command) refused(): Option[Event] {
-  return match (c) {
+  return match c {
     Open => Some(NoServer),
     Add(service) => Some(Added(service.id, FAILURE)),
     Advertise(_, _) => Some(AdvertiseFailed(FAILURE)),
@@ -120,10 +120,10 @@ pub function (c: Command) refused(): Option[Event] {
 }
 
 pub function (c: Command) to_string(): string {
-  return match (c) {
+  return match c {
     Open => "open",
     Add(service) => "add " + service.id.brief(),
-    Advertise(ids, name) => "advertise " + ids.map((u: uuid.Uuid) => u.brief()).join(",") + (if (name) { "" } else { " with no name" }),
+    Advertise(ids, name) => "advertise " + ids.map((u: uuid.Uuid) => u.brief()).join(",") + (if name { "" } else { " with no name" }),
     Respond { address, id, status, offset, value } => f"respond {address} {id} status {status} at {offset} " + hex.encode(value),
     Notify { address, ch, value } => f"notify {address} " + ch.id.brief() + " " + hex.encode(value),
     Shut => "shut",
@@ -165,7 +165,7 @@ pub function new(): Simulator {
 pub function (s: Simulator) deadline(): Option[i64] {
   if let On = s.stage {
     for c in s.centrals {
-      if (c.rate != queue.Off) {
+      if c.rate != queue.Off {
         return Some(s.beat_at);
       }
     }
@@ -175,7 +175,7 @@ pub function (s: Simulator) deadline(): Option[i64] {
 
 function index_of(s: Simulator, address: string): Option[i32] {
   for k in 0..s.centrals.len() {
-    if (s.centrals[k].address == address) {
+    if s.centrals[k].address == address {
       return Some(k);
     }
   }
@@ -200,24 +200,24 @@ function value_of(s: Simulator, c: Option[Central], r: Request): Option[u8[]] {
     let Some(of) = c else {
       return None;
     };
-    if (d != uuid.CLIENT_CONFIGURATION) {
+    if d != uuid.CLIENT_CONFIGURATION {
       return None;
     }
-    if (r.ch == RATE) {
+    if r.ch == RATE {
       return Some(of.rate.encode());
     }
-    if (r.ch == LEVEL) {
+    if r.ch == LEVEL {
       return Some(of.level.encode());
     }
     return None;
   }
-  if (r.ch == PLACE) {
+  if r.ch == PLACE {
     return Some(profile.Chest.encode());
   }
-  if (r.ch == LEVEL) {
+  if r.ch == LEVEL {
     return Some([s.percent as u8]);
   }
-  if (r.ch == MAKER) {
+  if r.ch == MAKER {
     return Some(owned("Fern".as_bytes()));
   }
   return None;
@@ -230,7 +230,7 @@ function read(s: Simulator, r: Request): Command {
   let Some(value) = value_of(s, central, r) else {
     return Respond { address: r.address, id: r.id, status: READ_NOT_PERMITTED, offset: r.offset, value: [] };
   };
-  if (r.offset < 0 || r.offset > value.len()) {
+  if r.offset < 0 || r.offset > value.len() {
     return Respond { address: r.address, id: r.id, status: INVALID_OFFSET, offset: r.offset, value: [] };
   }
   return Respond { address: r.address, id: r.id, status: SUCCESS, offset: r.offset, value: owned(value[r.offset:value.len()]) };
@@ -240,13 +240,13 @@ function read(s: Simulator, r: Request): Command {
 // bytes that the phone refuses. The characteristics of the phone notify,
 // and they do not indicate.
 function mode_of(value: [u8]): Result[queue.Mode, i32] {
-  if (value.len() != 2) {
+  if value.len() != 2 {
     return Err(INVALID_LENGTH);
   }
-  if (value[0] == 0u8 && value[1] == 0u8) {
+  if value[0] == 0u8 && value[1] == 0u8 {
     return Ok(queue.Off);
   }
-  if (value[0] == 1u8 && value[1] == 0u8) {
+  if value[0] == 1u8 && value[1] == 0u8 {
     return Ok(queue.Notify);
   }
   return Err(REQUEST_NOT_SUPPORTED);
@@ -257,20 +257,20 @@ function mode_of(value: [u8]): Result[queue.Mode, i32] {
 // central can write is the descriptor 2902 of a characteristic that
 // notifies.
 function written(c: Central, r: Request, value: [u8], prepared: bool): Result[Central, i32] {
-  if (prepared) {
+  if prepared {
     return Err(REQUEST_NOT_SUPPORTED);
   }
   let Some(d) = r.descriptor else {
     return Err(WRITE_NOT_PERMITTED);
   };
-  if (d != uuid.CLIENT_CONFIGURATION || r.offset != 0) {
+  if d != uuid.CLIENT_CONFIGURATION || r.offset != 0 {
     return Err(WRITE_NOT_PERMITTED);
   }
   let mode = mode_of(value)?;
-  if (r.ch == RATE) {
+  if r.ch == RATE {
     return Ok(Central { ...c, rate: mode });
   }
-  if (r.ch == LEVEL) {
+  if r.ch == LEVEL {
     // A central that asks for the level gets the level of this moment in
     // its first notification.
     return Ok(Central { ...c, level: mode, level_due: mode != queue.Off });
@@ -297,7 +297,7 @@ function write(own s0: Simulator, now: i64, r: Request, value: [u8], respond: bo
   let (s, k) = joined(s0, r.address);
   let before = s.deadline().is_some();
   let status = SUCCESS;
-  match (written(s.centrals[k], r, value, prepared)) {
+  match written(s.centrals[k], r, value, prepared) {
     Ok(c) => {
       s = Simulator { ...s, centrals: s.centrals.with(k, c) };
     },
@@ -305,12 +305,12 @@ function write(own s0: Simulator, now: i64, r: Request, value: [u8], respond: bo
       status = refusal;
     }
   }
-  if (!before && s.deadline().is_some()) {
+  if !before && s.deadline().is_some() {
     // The first central that asks for the heart rate starts the clock.
     s = Simulator { ...s, beat_at: now + PERIOD_MS };
   }
   let out: Command[] = [];
-  if (respond) {
+  if respond {
     out = out.append(Respond { address: r.address, id: r.id, status: status, offset: r.offset, value: owned(value) });
   }
   let (next, sends) = flush(s);
@@ -323,7 +323,7 @@ function flush(own s: Simulator): (Simulator, Command[]) {
   let out: Command[] = [];
   for k in 0..s.centrals.len() {
     let c = s.centrals[k];
-    if (c.level_due && !c.busy && c.level != queue.Off) {
+    if c.level_due && !c.busy && c.level != queue.Off {
       out = out.append(Notify { address: c.address, ch: LEVEL, value: [s.percent as u8] });
       s = Simulator { ...s, centrals: s.centrals.with(k, Central { ...c, busy: true, level_due: false }) };
     }
@@ -335,11 +335,11 @@ function flush(own s: Simulator): (Simulator, Command[]) {
 // that has a notification on its way gets none this time: Android sends
 // one notification at a time to a central.
 function beat(own s: Simulator, now: i64): (Simulator, Command[]) {
-  if (s.deadline().is_none() || now < s.beat_at) {
+  if s.deadline().is_none() || now < s.beat_at {
     return (s, []);
   }
   let at = s.beat_at;
-  while (at <= now) {
+  while at <= now {
     at += PERIOD_MS;
   }
   let out: Command[] = [];
@@ -347,7 +347,7 @@ function beat(own s: Simulator, now: i64): (Simulator, Command[]) {
   let centrals = s.centrals;
   for k in 0..centrals.len() {
     let c = centrals[k];
-    if (c.rate != queue.Off && !c.busy) {
+    if c.rate != queue.Off && !c.busy {
       out = out.append(Notify { address: c.address, ch: RATE, value: measurement(s.bpm) });
       centrals = centrals.with(k, Central { ...c, busy: true });
       sent += 1;
@@ -359,7 +359,7 @@ function beat(own s: Simulator, now: i64): (Simulator, Command[]) {
 function without(centrals: Central[], address: string): Central[] {
   let out: Central[] = [];
   for c in centrals {
-    if (c.address != address) {
+    if c.address != address {
       out = out.append(c);
     }
   }
@@ -370,13 +370,13 @@ function without(centrals: Central[], address: string): Central[] {
 // the next service, or the advertisement after the last one.
 function after_service(own s: Simulator, k: i32, id: uuid.Uuid, status: i32): (Simulator, Command[]) {
   let all = services();
-  if (k >= all.len() || all[k].id != id) {
+  if k >= all.len() || all[k].id != id {
     return (s, []);
   }
-  if (status != SUCCESS) {
+  if status != SUCCESS {
     return (Simulator { ...s, stage: Failed(f"Android did not take a service. The status is {status}.") }, [Shut]);
   }
-  if (k + 1 < all.len()) {
+  if k + 1 < all.len() {
     return (Simulator { ...s, stage: Adding(k + 1) }, [Add(all[k + 1])]);
   }
   return (Simulator { ...s, stage: Starting(true) }, [Advertise([uuid.HEART_RATE], true)]);
@@ -392,7 +392,7 @@ function sent(own s: Simulator, address: string): (Simulator, Command[]) {
 // The simulator after an event of the start: a service that the server
 // took, or the advertisement.
 function started(own s: Simulator, e: Event): (Simulator, Command[]) {
-  match (e) {
+  match e {
     Added(id, status) => {
       if let Adding(k) = s.stage {
         return after_service(s, k, id, status);
@@ -405,7 +405,7 @@ function started(own s: Simulator, e: Event): (Simulator, Command[]) {
     },
     AdvertiseFailed(code) => {
       if let Starting(named) = s.stage {
-        if (named && code == DATA_TOO_LARGE) {
+        if named && code == DATA_TOO_LARGE {
           // The name of the phone can be too long for the scan response.
           return (Simulator { ...s, stage: Starting(false) }, [Advertise([uuid.HEART_RATE], false)]);
         }
@@ -418,7 +418,7 @@ function started(own s: Simulator, e: Event): (Simulator, Command[]) {
 }
 
 function radio(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
-  match (e) {
+  match e {
     NoServer => {
       return (Simulator { ...s, stage: Failed("Android gave no GATT server. Turn Bluetooth on, and try again.") }, []);
     },
@@ -453,7 +453,7 @@ function radio(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
 // The simulator after an event of the GATT server. A simulator that is
 // off ignores it.
 function event(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
-  if (!s.running()) {
+  if !s.running() {
     return (s, []);
   }
   if let Opening = s.stage {
@@ -469,7 +469,7 @@ function event(own s: Simulator, now: i64, e: Event): (Simulator, Command[]) {
 
 // True from Start to Stop, and false after a failure.
 pub function (s: Simulator) running(): bool {
-  return match (s.stage) {
+  return match s.stage {
     Off => false,
     Failed(_) => false,
     _ => true,
@@ -480,7 +480,7 @@ pub function (s: Simulator) running(): bool {
 // the level gets it.
 function level_set(own s: Simulator, percent: i32): (Simulator, Command[]) {
   let to = percent.max(0).min(100);
-  if (to == s.percent) {
+  if to == s.percent {
     return (s, []);
   }
   let centrals: Central[] = [];
@@ -491,14 +491,14 @@ function level_set(own s: Simulator, percent: i32): (Simulator, Command[]) {
 }
 
 function start(own s: Simulator): (Simulator, Command[]) {
-  if (s.running()) {
+  if s.running() {
     return (s, []);
   }
   return (Simulator { ...s, stage: Opening, centrals: [], sent: 0 }, [Open, Add(services()[0])]);
 }
 
 function stop(own s: Simulator): (Simulator, Command[]) {
-  if (!s.running()) {
+  if !s.running() {
     return (Simulator { ...s, stage: Off }, []);
   }
   return (Simulator { ...s, stage: Off, centrals: [] }, [Shut]);
@@ -507,7 +507,7 @@ function stop(own s: Simulator): (Simulator, Command[]) {
 // The simulator after `input` at the time `now`, and the commands for the
 // GATT server of the phone.
 pub function step(own s: Simulator, now: i64, input: Input): (Simulator, Command[]) {
-  match (input) {
+  match input {
     Start => {
       return start(s);
     },

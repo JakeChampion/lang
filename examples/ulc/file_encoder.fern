@@ -15,9 +15,9 @@ function checkpoints(source: audio.Audio, template: encoder.Encoder, begins: [i3
   let control = template.control;
   let cursor = 0;
   let next_checkpoint = 0;
-  while (next_checkpoint < begins.len()) {
-    let start = if (begins[next_checkpoint] > 2) { begins[next_checkpoint] - 2 } else { 0 };
-    if (cursor == start) {
+  while next_checkpoint < begins.len() {
+    let start = if begins[next_checkpoint] > 2 { begins[next_checkpoint] - 2 } else { 0 };
+    if cursor == start {
       states = states.append(encoder.Encoder { ...template, pending: old, detector: detector, control: control });
       next_checkpoint += 1;
       continue;
@@ -32,7 +32,7 @@ function checkpoints(source: audio.Audio, template: encoder.Encoder, begins: [i3
 }
 
 function part(source: audio.Audio, state0: encoder.Encoder, begin: i32, end: i32): Result[Part, string] {
-  let start = if (begin > 2) { begin - 2 } else { 0 };
+  let start = if begin > 2 { begin - 2 } else { 0 };
   let state = encoder.Encoder { ...state0 };
   let n = state0.block_size;
   let bytes: u8[] = [];
@@ -40,12 +40,12 @@ function part(source: audio.Audio, state0: encoder.Encoder, begin: i32, end: i32
   for b in start..end {
     let block = encoder.encode_block(state, audio.sample_block(source, b, n))?;
     state = block.state;
-    if (b >= begin) {
-      if (bytes.len() > 1073741799 - block.bytes.len()) {
+    if b >= begin {
+      if bytes.len() > 1073741799 - block.bytes.len() {
         return Err("encoded file exceeds the in-memory limit");
       }
       bytes = bytes.concat(block.bytes);
-      if (block.bytes.len() > maximum) {
+      if block.bytes.len() > maximum {
         maximum = block.bytes.len();
       }
     }
@@ -58,11 +58,11 @@ function finish(parts: Part[], source: audio.Audio, n: i32, blocks: i32): Result
   let maximum = 0;
   for part in parts {
     total += part.bytes.len() as u64;
-    if (part.maximum > maximum) {
+    if part.maximum > maximum {
       maximum = part.maximum;
     }
   }
-  if (total > 1073741799u64) {
+  if total > 1073741799u64 {
     return Err("encoded file exceeds the in-memory limit");
   }
   let bytes = __alloc_u8(total as i32);
@@ -75,21 +75,21 @@ function finish(parts: Part[], source: audio.Audio, n: i32, blocks: i32): Result
 }
 
 pub function encode(source: audio.Audio, mode: encoder.Mode, n: i32, threads: i32): Result[u8[], string] {
-  if (threads != 1 && threads != 2 && threads != 4) {
+  if threads != 1 && threads != 2 && threads != 4 {
     return Err("encoder threads must be 1, 2, or 4");
   }
   let template = encoder.create(n, source.channels, source.rate, mode)?;
-  if (source.samples.len() % source.channels != 0 || source.samples.len() > 134217728) {
+  if source.samples.len() % source.channels != 0 || source.samples.len() > 134217728 {
     return Err("invalid audio sample count");
   }
   let frames = source.samples.len() / source.channels;
   let blocks = (frames + n - 1) / n + 2;
-  if (threads == 1 || blocks < 32 || target_os() != "linux") {
+  if threads == 1 || blocks < 32 || target_os() != "linux" {
     let encoded = part(source, template, 0, blocks)?;
     return finish([encoded], source, n, blocks);
   }
   let half = blocks / 2;
-  if (threads == 2) {
+  if threads == 2 {
     let states = checkpoints(source, template, [0, half])?;
     let left = worker.spawn((): Result[Part, string] => part(source, states[0], 0, half));
     let right = part(source, states[1], half, blocks);

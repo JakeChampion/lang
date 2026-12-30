@@ -11,7 +11,7 @@ function look(m: pmap.PMap, n: i32, seed: i64): (i64, i64) {
   for i in 0..n {
     x = pmap.next(x);
     let v = pmap.find(m, pmap.key_of(x));
-    if (v >= 0i64) {
+    if v >= 0i64 {
       hits += 1i64;
       sum += v;
     }

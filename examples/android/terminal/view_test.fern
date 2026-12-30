@@ -31,7 +31,7 @@ function seen(t: term.Term, back: i32): view.View {
 function count(v: view.View): i32 {
   let n = 0;
   for c in v.changed {
-    if (c) {
+    if c {
       n += 1;
     }
   }
@@ -47,8 +47,8 @@ function hex(n: i32): string {
 function listed(list: [i32], width: i32): string {
   let out = "";
   for i in 0..list.len() {
-    let sep = if (i == 0) { "" } else if (i % width == 0) { " | " } else { " " };
-    out += sep + (if (i % width == 2) { hex(list[i]) } else { list[i].to_string() });
+    let sep = if i == 0 { "" } else if i % width == 0 { " | " } else { " " };
+    out += sep + (if i % width == 2 { hex(list[i]) } else { list[i].to_string() });
   }
   return out;
 }

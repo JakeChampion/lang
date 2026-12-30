@@ -15,7 +15,7 @@ function bloom_new(nbits: i32, k: i32): Bloom {
   let nwords: i32 = (nbits + 31) / 32;
   let w: u32[] = [];
   let i = 0;
-  while (i < nwords) {
+  while i < nwords {
     w = w.append(0 as u32);
     i += 1;
   }
@@ -43,7 +43,7 @@ function set_bit(b: Bloom, i: i32): Bloom {
 function bloom_add(b0: Bloom, s: string): Bloom {
   let b = b0;
   let i = 0;
-  while (i < b.k) {
+  while i < b.k {
     b = set_bit(b, bit_index(b, s, i));
     i += 1;
   }
@@ -52,8 +52,8 @@ function bloom_add(b0: Bloom, s: string): Bloom {
 
 function might_contain(b: Bloom, s: string): bool {
   let i = 0;
-  while (i < b.k) {
-    if (!get_bit(b, bit_index(b, s, i))) {
+  while i < b.k {
+    if !get_bit(b, bit_index(b, s, i)) {
       return false;
     }
     i += 1;
@@ -64,7 +64,7 @@ function might_contain(b: Bloom, s: string): bool {
 function popcount_bits(b: Bloom): i32 {
   let total = 0;
   let i = 0;
-  while (i < b.words.len()) {
+  while i < b.words.len() {
     total = total + b.words[i].count_ones() as i32;
     i += 1;
   }
@@ -74,8 +74,8 @@ function popcount_bits(b: Bloom): i32 {
 function count_bits_by_hand(b: Bloom): i32 {
   let total = 0;
   let i = 0;
-  while (i < b.nbits) {
-    if (get_bit(b, i)) {
+  while i < b.nbits {
+    if get_bit(b, i) {
       total += 1;
     }
     i += 1;
@@ -91,7 +91,7 @@ function estimated_fp_permille(b: Bloom): i32 {
   let fill = fill_permille(b);
   let acc = 1000;
   let i = 0;
-  while (i < b.k) {
+  while i < b.k {
     acc = acc * fill / 1000;
     i += 1;
   }
@@ -101,8 +101,8 @@ function estimated_fp_permille(b: Bloom): i32 {
 function measured_fp_permille(b: Bloom, probes: string[]): i32 {
   let hits = 0;
   let i = 0;
-  while (i < probes.len()) {
-    if (might_contain(b, probes[i])) {
+  while i < probes.len() {
+    if might_contain(b, probes[i]) {
       hits += 1;
     }
     i += 1;
@@ -113,7 +113,7 @@ function measured_fp_permille(b: Bloom, probes: string[]): i32 {
 function keys(prefix: string, n: i32): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(prefix + i.to_string());
     i += 1;
   }
@@ -131,7 +131,7 @@ function test_no_false_negatives(): test.TestOutcome {
         b = bloom_add(b, ins[i]);
       }
       for j in 0..ins.len() {
-        if (!might_contain(b, ins[j])) {
+        if !might_contain(b, ins[j]) {
           return test.fail("false negative for " + ins[j]
             + " at nbits=" + sizes[si].to_string()
             + " k=" + ks[ki].to_string());
@@ -144,12 +144,12 @@ function test_no_false_negatives(): test.TestOutcome {
 
 function test_empty_filter_contains_nothing(): test.TestOutcome {
   let b = bloom_new(256, 3);
-  if (popcount_bits(b) != 0) {
+  if popcount_bits(b) != 0 {
     return test.fail("a fresh filter had bits set");
   }
   let probes = keys("probe-", 50);
   for i in 0..probes.len() {
-    if (might_contain(b, probes[i])) {
+    if might_contain(b, probes[i]) {
       return test.fail("empty filter claimed to contain " + probes[i]);
     }
   }
@@ -163,7 +163,7 @@ function test_popcount_agrees_with_a_manual_count(): test.TestOutcome {
     b = bloom_add(b, ins[i]);
     let fast = popcount_bits(b);
     let slow = count_bits_by_hand(b);
-    if (fast != slow) {
+    if fast != slow {
       return test.fail("popcount says " + fast.to_string()
         + ", manual count says " + slow.to_string()
         + " after " + (i + 1).to_string() + " inserts");
@@ -182,7 +182,7 @@ function test_more_bits_means_lower_fill(): test.TestOutcome {
       b = bloom_add(b, ins[j]);
     }
     let f = fill_permille(b);
-    if (f > prev) {
+    if f > prev {
       return test.fail("fill rose from " + prev.to_string() + " to "
         + f.to_string() + " when nbits grew to "
         + sizes[i].to_string());
@@ -204,10 +204,10 @@ function test_measured_and_estimated_rates_agree(): test.TestOutcome {
   let estimated = estimated_fp_permille(b);
 
   let diff = measured - estimated;
-  if (diff < 0) {
+  if diff < 0 {
     diff = 0 - diff;
   }
-  if (diff > 150 + estimated) {
+  if diff > 150 + estimated {
     return test.fail("measured " + measured.to_string()
       + " and estimated " + estimated.to_string()
       + " per-mille disagree beyond the sampling band");
@@ -220,11 +220,11 @@ function test_reinsert_sets_no_new_bits(): test.TestOutcome {
   b = bloom_add(b, "hello");
   let after_first = popcount_bits(b);
   b = bloom_add(b, "hello");
-  if (popcount_bits(b) != after_first) {
+  if popcount_bits(b) != after_first {
     return test.fail("re-inserting set new bits: " + after_first.to_string()
       + " -> " + popcount_bits(b).to_string());
   }
-  if (!might_contain(b, "hello")) {
+  if !might_contain(b, "hello") {
     return test.fail("re-inserted key went missing");
   }
   return test.pass();

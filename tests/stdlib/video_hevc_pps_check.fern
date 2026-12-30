@@ -2,7 +2,7 @@
 import "std/video/hevc/pps";
 
 function flag(value: bool): i64 {
-  return if (value) { 1i64 } else { 0i64 };
+  return if value { 1i64 } else { 0i64 };
 }
 
 pub function values(p: pps.PictureParameters): i64[] {

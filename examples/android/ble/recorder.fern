@@ -104,7 +104,7 @@ pub function restart(own r: Recorder, start: i64, now: i64): Recorder {
 // that came after `at` is not a value of that time.
 function live(v: Option[Timed], at: i64, stale_ms: i64): Option[i32] {
   if let Some(t) = v {
-    if (t.at <= at && at - t.at <= stale_ms) {
+    if t.at <= at && at - t.at <= stale_ms {
       return Some(t.value);
     }
   }
@@ -119,7 +119,7 @@ function limited(v: i32, max: i32): i32 {
 function row(r: Recorder, at: i64): session.Sample {
   let stale = r.config.stale_ms;
   let distance: Option[u32] = None;
-  if (r.moved) {
+  if r.moved {
     distance = Some((r.distance_mm / 10).min(0xfffffffe) as u32);
   }
   return session.Sample {
@@ -153,7 +153,7 @@ pub function tick(own r: Recorder, now: i64): Recorder {
   let cycled = r.cycled;
   let ran = r.ran;
   let at = r.deadline();
-  while (at <= now) {
+  while at <= now {
     log = session.add(log, row(r, at));
     cycled = cycled || fresh(r, r.wheel_at, at) || fresh(r, r.crank_at, at);
     ran = ran || fresh(r, r.run_at, at);
@@ -167,7 +167,7 @@ pub function tick(own r: Recorder, now: i64): Recorder {
 // revolution, the wheel or the crank is not in motion, and the value is 0.
 function stopped(v: Option[Timed], now: i64, stale_ms: i64): Option[Timed] {
   if let Some(t) = v {
-    if (t.value == 0 || now - t.at >= stale_ms) {
+    if t.value == 0 || now - t.at >= stale_ms {
       return Some(Timed { value: 0, at: now });
     }
   }
@@ -184,7 +184,7 @@ function with_wheel(own r: Recorder, now: i64, w: profile.Wheel): Recorder {
   let speed = r.speed;
   let distance_mm = r.distance_mm;
   if let Some(before) = r.wheel {
-    if (follows(r.wheel_at, now)) {
+    if follows(r.wheel_at, now) {
       if let Some(turn) = profile.wheel_turn(before, w) {
         speed = Some(Timed { value: turn.speed(r.config.wheel_mm).max(0), at: now });
         distance_mm += turn.distance(r.config.wheel_mm).max(0);
@@ -199,7 +199,7 @@ function with_wheel(own r: Recorder, now: i64, w: profile.Wheel): Recorder {
 function with_crank(own r: Recorder, now: i64, c: profile.Crank): Recorder {
   let cadence = r.cadence;
   if let Some(before) = r.crank {
-    if (follows(r.crank_at, now)) {
+    if follows(r.crank_at, now) {
       if let Some(turn) = profile.crank_turn(before, c) {
         cadence = Some(Timed { value: turn.cadence(), at: now });
       } else {
@@ -231,7 +231,7 @@ function with_rsc(own r: Recorder, now: i64, m: profile.Rsc): Recorder {
       let gone: u32 = total - before;
       distance_mm += gone as i64 * 100;
     }
-  } else if (r.run_at > 0 && now - r.run_at <= r.config.stale_ms) {
+  } else if r.run_at > 0 && now - r.run_at <= r.config.stale_ms {
     distance_mm += speed as i64 * (now - r.run_at) / 1000;
   }
   return Recorder {
@@ -253,25 +253,25 @@ function fault(own r: Recorder): Recorder {
 // came at the time `now`. A value that its decoder refuses adds one to
 // `faults`. A characteristic that the log has no column for changes nothing.
 pub function value(own r: Recorder, now: i64, id: uuid.Uuid, bytes: [u8]): Recorder {
-  if (id == uuid.HEART_RATE_MEASUREMENT) {
+  if id == uuid.HEART_RATE_MEASUREMENT {
     if let Ok(m) = profile.heart_rate(bytes) {
       return Recorder { ...r, heart_rate: Some(Timed { value: m.bpm, at: now }) };
     }
     return fault(r);
   }
-  if (id == uuid.CSC_MEASUREMENT) {
+  if id == uuid.CSC_MEASUREMENT {
     if let Ok(m) = profile.csc(bytes) {
       return with_csc(r, now, m);
     }
     return fault(r);
   }
-  if (id == uuid.RSC_MEASUREMENT) {
+  if id == uuid.RSC_MEASUREMENT {
     if let Ok(m) = profile.rsc(bytes) {
       return with_rsc(r, now, m);
     }
     return fault(r);
   }
-  if (id == uuid.TEMPERATURE) {
+  if id == uuid.TEMPERATURE {
     if let Ok(t) = profile.temperature(bytes) {
       return Recorder { ...r, temperature: t.map((v: i16) => Timed { value: v, at: now }) };
     }
