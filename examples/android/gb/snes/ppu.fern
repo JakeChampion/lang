@@ -7,7 +7,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -41,14 +41,14 @@ function video_at(g: block.Block): i32 {
 const STEPS: i32[] = [1, 32, 128, 128];
 
 // The address goes on after the byte that VMAIN tells.
-function video_next(g: block.Block, high: bool): void {
+function video_next(g: block.Block, high: bool): () {
   let mode = last(g, 0x15);
   if ((mode & 0x80) != 0 == high) {
     set(g, state.V_ADDRESS, get(g, state.V_ADDRESS) + STEPS[mode & 3] & 0xFFFF);
   }
 }
 
-function video_write(g: block.Block, high: bool, v: i32): void {
+function video_write(g: block.Block, high: bool, v: i32): () {
   block.set_byte(g, video_at(g) + (if (high) { 1 } else { 0 }), v);
   video_next(g, high);
 }
@@ -63,7 +63,7 @@ function video_read(g: block.Block, high: bool): i32 {
   return if (high) { held >> 8 } else { held & 0xFF };
 }
 
-function video_address(g: block.Block, high: bool, v: i32): void {
+function video_address(g: block.Block, high: bool, v: i32): () {
   let a = get(g, state.V_ADDRESS);
   set(g, state.V_ADDRESS, if (high) { a & 0xFF | v << 8 } else { a & 0xFF00 | v });
   set(g, state.V_HELD, block.half(g, video_at(g)));
@@ -75,7 +75,7 @@ function object_at(a: i32): i32 {
   return state.OAM + (if (a >= 0x200) { 0x200 | a & 0x1F } else { a });
 }
 
-function object_write(g: block.Block, v: i32): void {
+function object_write(g: block.Block, v: i32): () {
   let a = get(g, state.O_ADDRESS);
   if (a >= 0x200) {
     block.set_byte(g, object_at(a), v);
@@ -88,11 +88,11 @@ function object_write(g: block.Block, v: i32): void {
   set(g, state.O_ADDRESS, a + 1 & 0x3FF);
 }
 
-function object_address(g: block.Block): void {
+function object_address(g: block.Block): () {
   set(g, state.O_ADDRESS, (last(g, 2) | (last(g, 3) & 1) << 8) * 2);
 }
 
-function color_write(g: block.Block, v: i32): void {
+function color_write(g: block.Block, v: i32): () {
   let a = get(g, state.C_ADDRESS);
   if ((a & 1) == 0) {
     set(g, state.C_HELD, v);
@@ -104,7 +104,7 @@ function color_write(g: block.Block, v: i32): void {
 
 // The registers of the scroll take two writes. The console keeps parts of
 // the writes before.
-function scroll_write(g: block.Block, r: i32, v: i32): void {
+function scroll_write(g: block.Block, r: i32, v: i32): () {
   let n = r - 0x0D >> 1;
   let old = get(g, state.LAST_1);
   if ((r - 0x0D & 1) == 0) {
@@ -120,7 +120,7 @@ function scroll_write(g: block.Block, r: i32, v: i32): void {
 }
 
 // The registers of the mode 7 take two writes also.
-function turn_write(g: block.Block, word: i32, v: i32): void {
+function turn_write(g: block.Block, word: i32, v: i32): () {
   set(g, word, (v << 8 | get(g, state.TURN_LAST)) << 16 >> 16);
   set(g, state.TURN_LAST, v);
 }
@@ -131,7 +131,7 @@ function product(g: block.Block): i32 {
   return get(g, state.TURN) * (get(g, state.TURN + 1) >> 8);
 }
 
-function fixed_write(g: block.Block, v: i32): void {
+function fixed_write(g: block.Block, v: i32): () {
   let c = get(g, state.FIXED);
   for k in 0..3 {
     if ((v >> k + 5 & 1) != 0) {
@@ -143,7 +143,7 @@ function fixed_write(g: block.Block, v: i32): void {
 
 // A write of `v` to the register 2100 + `r`.
 // fern-lint: allow cyclomatic-complexity
-pub function write(g: block.Block, r: i32, v: i32): void {
+pub function write(g: block.Block, r: i32, v: i32): () {
   block.set_byte(g, state.REGS + r, v);
   match (r) {
     0x02 | 0x03 => {
@@ -184,7 +184,7 @@ pub function write(g: block.Block, r: i32, v: i32): void {
 }
 
 // Keeps the place of the display for the registers 213C and 213D.
-pub function latch(g: block.Block): void {
+pub function latch(g: block.Block): () {
   set(g, state.H_LATCH, get(g, state.H) / 4);
   set(g, state.V_LATCH, get(g, state.LINE));
   set(g, state.LATCHED, 0x40);
@@ -260,12 +260,12 @@ pub function read(g: block.Block, r: i32): i32 {
 }
 
 // A picture starts.
-pub function started(g: block.Block): void {
+pub function started(g: block.Block): () {
   set(g, state.OBJECT_FLAGS, 0);
 }
 
 // The lines of a picture are over: the picture shows.
-pub function ended(g: block.Block): void {
+pub function ended(g: block.Block): () {
   block.copy(g, state.FRONT, state.BACK, state.LCD_W * state.LCD_H * 2);
   set(g, state.FRAMES, get(g, state.FRAMES) + 1);
   if (!dark(g)) {
@@ -274,7 +274,7 @@ pub function ended(g: block.Block): void {
 }
 
 // The display starts dark.
-pub function start(g: block.Block): void {
+pub function start(g: block.Block): () {
   block.set_byte(g, state.REGS, 0x80);
   for b in 0..256 {
     let word = 0;
