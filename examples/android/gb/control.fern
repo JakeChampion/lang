@@ -2422,21 +2422,9 @@ function render(f: draw.Frame, s: App): () {
   ui.render(f, v);
 }
 
-// The frame `old` when it has the size `w` by `h`, or a new frame of that
-// size in its place. True for a new frame.
-function sized(old: Option[draw.Frame], w: i32, h: i32): (draw.Frame, bool) {
-  if let Some(f) = old {
-    if f.width == w && f.height == h {
-      return (f, false);
-    }
-    draw.release(f);
-  }
-  return (draw.offscreen(w, h), true);
-}
-
 // The picture of the machine at its own size, for a GPU to make larger.
 function shot(s: App, m: console.Console, v: ui.View): draw.Frame {
-  let (small, _) = sized(s.small, console.width(m), console.height(m));
+  let (small, _) = arcade.sized(s.small, console.width(m), console.height(m));
   if early(s) {
     console.ahead(m, s.ahead, (): () => ui.picture(small, m, v));
   } else {
@@ -2452,7 +2440,7 @@ function layered(own s: App): App {
   if w <= 0 || h <= 0 {
     return s;
   }
-  let (over, fresh) = sized(s.over, w, h);
+  let (over, fresh) = arcade.sized(s.over, w, h);
   let v = view(s);
   let changed = fresh || s.dirty;
   if changed {

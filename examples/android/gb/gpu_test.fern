@@ -5,9 +5,9 @@
 import "std/android/draw";
 import "std/android/gl";
 import "std/android/testkit";
+import "../gpu";
 import "./console";
 import "./demo";
-import "./gpu";
 import "./panel";
 import "./ui";
 
@@ -43,7 +43,7 @@ function same(g: gpu.Gpu, over: draw.Frame, small: draw.Frame, m: console.Consol
     ui.render_over(over, v);
   }
   ui.picture(small, m, v);
-  let drawn = g.draw(over, changed, Some(small), ui.lcd(W, H, v));
+  let drawn = g.draw(draw.rgb(0, 0, 0), over, changed, Some(small), ui.lcd(W, H, v));
   let got = drawn.canvas.read();
   let want = draw.offscreen(W, H);
   ui.render(want, v);

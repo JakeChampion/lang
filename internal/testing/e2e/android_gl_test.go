@@ -181,6 +181,12 @@ func TestAndroidGbGPU(t *testing.T) {
 	runGLCheck(t, "examples/android/gb/gpu_test.fern", "1111")
 }
 
+// The GPU of Fern Salvo draws the title, a game, and a game with a finger
+// on a button, as the CPU draws them.
+func TestAndroidSalvoGPU(t *testing.T) {
+	runGLCheck(t, "examples/android/salvo/gpu_test.fern", "111")
+}
+
 // The painter of std/android/ui draws a page of elements, the page with
 // its list scrolled, the page in the dark theme, and a page at half alpha
 // over another, as the CPU draws them. A frame that stays the same draws

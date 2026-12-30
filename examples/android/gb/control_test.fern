@@ -12,6 +12,7 @@ import "std/string";
 import "std/test";
 import "std/zip";
 import "../arcade";
+import "../compose";
 import "../look";
 import "./console";
 import "./control";
@@ -118,42 +119,12 @@ function ticked(l: Log): i64 {
   return l.now.get();
 }
 
-// The work of the GPU, on the frame `f`: the picture `small` made larger to
-// the rectangle `to`, and the frame `over` over it.
-function composed(f: draw.Frame, over: draw.Frame, small: Option[draw.Frame], to: look.Rect): () {
-  f.store(0, 0, f.width, f.height, draw.rgb(0, 0, 0));
-  if let Some(p) = small {
-    let k = to.w / p.width;
-    for y in 0..p.height {
-      for x in 0..p.width {
-        f.store(to.x + x * k, to.y + y * k, k, k, p.pixel(x, y));
-      }
-    }
-  }
-  for y in 0..f.height {
-    for x in 0..f.width {
-      let top = over.pixel(x, y);
-      let a = top >> 24 & 255;
-      if a == 255 {
-        f.store(x, y, 1, 1, top);
-      } else if a > 0 {
-        let under = f.pixel(x, y);
-        let mixed = 0;
-        for shift in [0, 8, 16] {
-          mixed |= (top >> shift & 255) + (under >> shift & 255) * (255 - a) / 255 << shift;
-        }
-        f.store(x, y, 1, 1, mixed | 255 << 24);
-      }
-    }
-  }
-}
-
 function showed(f: draw.Frame, l: Log, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () {
   l.shows.set(l.shows.get() + 1);
   if changed {
     l.redrawn.set(l.redrawn.get() + 1);
   }
-  composed(f, over, small, to);
+  compose.composed(f, draw.rgb(0, 0, 0), over, small, to);
 }
 
 function fake(f: draw.Frame, l: Log): control.Device {
@@ -331,22 +302,6 @@ function test_fast_display(): test.TestOutcome {
   return test.assert_eq(f"{shown == pictures(s) - made} {shown >= 29 && shown <= 31}", "true true");
 }
 
-// The count of the pixels of `f` that are not near the bytes `want`.
-function wrong(f: draw.Frame, want: u8[]): i32 {
-  let got = f.bytes();
-  let n = 0;
-  for i in 0..got.len() / 4 {
-    for k in 0..3 {
-      let d = got[i * 4 + k] as i32 - want[i * 4 + k] as i32;
-      if d > 2 || d < -2 {
-        n += 1;
-        break;
-      }
-    }
-  }
-  return n;
-}
-
 // With a GPU, the app draws its frame one time and then gives only the
 // pictures of the machine. The GPU shows the picture that the CPU draws,
 // in each look of the display.
@@ -367,7 +322,7 @@ function test_layers(): test.TestOutcome {
     let gpu = f.bytes();
     l.layers.set(false);
     s = at(control.App { ...s, dirty: true }, android.Focus(true));
-    got += f" {wrong(f, gpu)}";
+    got += f" {compose.differ(f, gpu, 2)}";
   }
   if let Some(over) = s.over {
     draw.release(over);

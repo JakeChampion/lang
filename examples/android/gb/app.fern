@@ -9,7 +9,6 @@ import "std/android/audio";
 import "std/android/clipboard";
 import "std/android/download";
 import "std/android/draw";
-import "std/android/gl";
 import "std/android/intents";
 import "std/android/launch";
 import "std/android/property";
@@ -21,9 +20,9 @@ import "std/process";
 import "std/option";
 import "std/result";
 import "../document";
+import "../gpu";
 import "../look";
 import "./control";
-import "./gpu";
 import "./party";
 import "./wire";
 
@@ -91,53 +90,6 @@ function window_size(window: usize): (i32, i32) {
 function lock(window: usize): draw.Frame {
   let w = android.Window { ptr: window };
   return w.lock();
-}
-
-// The GPU that draws on the window `window`. `off` tells that the phone
-// gave no canvas, and the app then draws with the CPU.
-struct Screen { gpu: Option[gpu.Gpu], window: usize, off: bool }
-
-// The canvas closes, and its textures go with it.
-function closed(screen: Cell[Screen]): () {
-  let s = screen.get();
-  if let Some(g) = s.gpu {
-    gpu.close(g);
-  }
-  screen.set(Screen { gpu: None, window: 0 as usize, off: s.off });
-}
-
-// Puts a canvas on the window, one time for each window. False on a phone
-// that gives none.
-function layered(screen: Cell[Screen], window: usize): bool {
-  let s = screen.get();
-  if s.off {
-    return false;
-  }
-  if s.gpu.is_some() && s.window == window {
-    return true;
-  }
-  closed(screen);
-  let Some(c) = gl.open(android.Window { ptr: window }) else {
-    log.warn("gb: no OpenGL ES 2, so the app draws with the CPU");
-    screen.set(Screen { gpu: None, window: 0 as usize, off: true });
-    return false;
-  };
-  screen.set(Screen { gpu: Some(gpu.on(c)), window: window, off: false });
-  return true;
-}
-
-// The GPU shows the frame `over` on the picture `small`. A context that
-// the phone lost closes the canvas, and the next frame opens a new one.
-function show(screen: Cell[Screen], over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () {
-  let s = screen.get();
-  let Some(g) = s.gpu else {
-    return;
-  };
-  let drawn = g.draw(over, changed, small, to);
-  screen.set(Screen { ...s, gpu: Some(drawn) });
-  if drawn.canvas.present() == gl.Lost {
-    closed(screen);
-  }
 }
 
 // The x and then the y of each finger that is on the window after the
@@ -238,7 +190,7 @@ function fetch(ctx: usize, url: string, name: string, title: string): i64 {
   return download.start(ctx, url, [], name, title);
 }
 
-function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[Screen]): control.Device {
+function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen]): control.Device {
   let floor = cell_new(0);
   return control.Device {
     read: (path: string): string => read_text(path),
@@ -249,8 +201,8 @@ function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[Screen]):
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),
-    layered: (window: usize): bool => layered(screen, window),
-    show: (window: usize, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () => show(screen, over, changed, small, to),
+    layered: (window: usize): bool => gpu.attached(screen, window, "gb"),
+    show: (window: usize, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () => gpu.show(screen, draw.rgb(0, 0, 0), over, changed, small, to),
     immersive: (on: bool): () => android.immersive(ctx, on),
     keep_screen_on: (on: bool): () => android.keep_screen_on(ctx, on),
     finish: (): () => android.finish(ctx),
@@ -363,9 +315,9 @@ struct Shell { app: control.App, net: wire.Net }
 
 // The network goes to the app before a frame of the display, and it gets the
 // orders of the app after each event.
-function shell_step(ctx: usize, screen: Cell[Screen], own s: Shell, e: android.Event): Shell {
+function shell_step(ctx: usize, screen: Cell[gpu.Screen], own s: Shell, e: android.Event): Shell {
   if let android.WindowDestroyed(_) = e {
-    closed(screen);
+    gpu.closed(screen);
   }
   if let android.Vsync(_) = e {
     return ordered(app_step(ctx, mailed(s), e));
@@ -396,10 +348,10 @@ function ordered(own s: Shell): Shell {
 function app_main(ctx: usize): usize {
   android.joystick_events(ctx, true);
   let stream = cell_new(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
-  let screen = cell_new(Screen { gpu: None, window: 0 as usize, off: false });
+  let screen = gpu.screen();
   let first = Shell { app: control.new(device(ctx, stream, screen), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
   let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, screen, s, e), (s: Shell): i32 => control.timeout(s.app));
-  closed(screen);
+  gpu.closed(screen);
   quiet(stream);
   log.info("gb: destroyed");
   return 0 as usize;
