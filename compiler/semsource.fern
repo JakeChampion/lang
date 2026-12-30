@@ -3,6 +3,7 @@ import "./ast";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./dyntraits";
 import "./typeref";
 import "./astbuild";
 import "./lexer";
@@ -10723,7 +10724,7 @@ pub function check_views(mod: ast.Module): util.Diag[] {
 }
 
 function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
-  let impls = impls_of(parser.impls_with_derives(mod));
+  let impls = impls_of(dyntraits.impls_with_derives(mod));
   return produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls));
 }
 

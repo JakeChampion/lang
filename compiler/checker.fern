@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./dyntraits";
 import "./assocproj";
 import "./typevars";
 import "./variantfields";
@@ -47548,7 +47549,7 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
       for derive in sd.derives {
         let sdd = e021_derive_one_diag(mod, recv, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
         if (sdd.len() > 0) {
-          let smn = parser.derive_method_name(typeref.derive_simple_name(derive));
+          let smn = dyntraits.derive_method_name(typeref.derive_simple_name(derive));
           if (smn.len() > 0) {
             keys = keys.append(sd.name + "." + smn);
           }
@@ -47578,7 +47579,7 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
         edd = [dg_at("E021", "cannot @derive(" + ederive + ") for " + ed.name + ": only a struct has a C layout", ed.line, ed.col)];
       }
       if (edd.len() > 0) {
-        let emn = parser.derive_method_name(typeref.derive_simple_name(ederive));
+        let emn = dyntraits.derive_method_name(typeref.derive_simple_name(ederive));
         if (emn.len() > 0) {
           keys = keys.append(ed.name + "." + emn);
         }
