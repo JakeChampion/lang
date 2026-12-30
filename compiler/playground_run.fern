@@ -334,7 +334,6 @@ function emit(merged: parser.Module, files: string[], target: string, form: stri
   }
   merged = checked.typed;
   let errs = asmcore.check_call_arity(defaultargs.fill_module(merged));
-  errs = util.append_diags(errs, asmcore.check_map_new_chain(merged));
   errs = util.append_diags(errs, asmcore.check_undefined_calls(merged));
   if (report_diags(errs, files)) {
     return 1;
