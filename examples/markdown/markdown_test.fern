@@ -298,6 +298,17 @@ function test_definitions(): test.TestOutcome {
   ])
 }
 
+// The links of a document use at most 100000 bytes of definitions when
+// the source is smaller than that, as in cmark. A definition of 2000 bytes
+// thus gives 50 links, and each later use of its label is text.
+function test_reference_budget(): test.TestOutcome {
+  let md = "[a]: " + "u".repeat(2000) + "\n\n" + "[a] ".repeat(60);
+  let html = text(markdown.to_html(md.bytes(), markdown.options()));
+  let links = html.split("<a href").len() - 1;
+  let plain = html.split("[a]").len() - 1;
+  test.assert_eq(links.to_string() + " " + plain.to_string(), "50 10")
+}
+
 function test_normalize(): test.TestOutcome {
   let cases = [
     ("Foo  Bar", "foo bar"), ("  a\t\nb ", "a b"), ("ẞ", "ss"), ("ΑΓΩ", "αγω"), ("x", "x"), ("foo bar-1 ~[x]", "foo bar-1 ~[x]"), ("a  b", "a b"), ("a ", "a"), (" a", "a"), ("aZ", "az"),
@@ -718,6 +729,7 @@ function main(): i32 {
   r = r.it("details that cmark gives", test_cmark_details);
   r = r.it("a byte order mark", test_bom);
   r = r.it("link reference definitions", test_definitions);
+  r = r.it("the links use a limited size of definitions", test_reference_budget);
   r = r.it("label normalization", test_normalize);
   r = r.it("tags and HTML block conditions", test_tags);
   r = r.it("backslash unescaping", test_unescape);

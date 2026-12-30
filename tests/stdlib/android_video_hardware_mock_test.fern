@@ -170,6 +170,29 @@ function decoders(): i32 {
   if jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
     return 156;
   }
+  // The AVC type has a hardware decoder and software decoders. The HEVC
+  // decoder is not software only in mode 0, and it is in mode 8.
+  jni_mode(0);
+  let Ok(mixed) = capabilities.accelerated_decoder_types(env, 29, capabilities.default_limits()) else {
+    return 157;
+  };
+  jni_mode(8);
+  let Ok(fast) = capabilities.accelerated_decoder_types(env, 29, capabilities.default_limits()) else {
+    return 158;
+  };
+  let Ok(old) = capabilities.accelerated_decoder_types(env, 28, capabilities.default_limits()) else {
+    return 159;
+  };
+  let Ok(all) = capabilities.decoder_types(env, capabilities.default_limits()) else {
+    return 160;
+  };
+  if mixed != ["video/avc", "video/hevc"] || fast != ["video/avc"] || old != ["video/avc", "video/hevc"] || all != ["video/avc", "video/hevc"] {
+    return 161;
+  }
+  if jni_pending() != 0 || jni_frames() != 0 || jni_globals() != 0 {
+    return 162;
+  }
+  jni_mode(0);
   0
 }
 

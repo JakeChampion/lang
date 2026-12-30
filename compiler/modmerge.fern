@@ -1,0 +1,86 @@
+import "./assocproj";
+import "./ast";
+
+function concat_enums(a: ast.EnumDecl[], b: ast.EnumDecl[]): ast.EnumDecl[] {
+  let out = a;
+  for i in 0..b.len() {
+    out = out.append(b[i]);
+  }
+  out
+}
+
+pub function merge_module(into: ast.Module, from: ast.Module): ast.Module {
+  let nfuncs = into.funcs;
+  for fi in 0..from.funcs.len() {
+    nfuncs = nfuncs.append(from.funcs[fi]);
+  }
+  let nstructs = into.structs;
+  for si in 0..from.structs.len() {
+    nstructs = nstructs.append(from.structs[si]);
+  }
+  let nresources = into.resources;
+  for ri in 0..from.resources.len() {
+    nresources = nresources.append(from.resources[ri]);
+  }
+  let nmarks = into.marks;
+  for pv in from.marks {
+    nmarks = nmarks.append(pv);
+  }
+  let nexports = into.exports;
+  for xi in 0..from.exports.len() {
+    nexports = nexports.append(from.exports[xi]);
+  }
+  let nimpls = into.impls;
+  for nii in 0..from.impls.len() {
+    nimpls = nimpls.append(from.impls[nii]);
+  }
+  let ntdecls = into.trait_decls;
+  for tdi2 in 0..from.trait_decls.len() {
+    ntdecls = ntdecls.append(from.trait_decls[tdi2]);
+  }
+  let ntreqs = into.trait_reqs;
+  for nti in 0..from.trait_reqs.len() {
+    ntreqs = ntreqs.append(from.trait_reqs[nti]);
+  }
+  assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls })
+}
+
+pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: string): ast.Module {
+  let nfuncs = into.funcs;
+  for fi in 0..from.funcs.len() {
+    let fd = from.funcs[fi];
+    nfuncs = nfuncs.append(ast.FuncDecl { ...fd, name: prefix + "." + fd.name, is_pub: true });
+  }
+  let nstructs = into.structs;
+  for si in 0..from.structs.len() {
+    let sd = from.structs[si];
+    nstructs = nstructs.append(ast.StructDecl { name: prefix + "." + sd.name, fields: sd.fields, type_params: sd.type_params, const_params: sd.const_params, derives: sd.derives, line: sd.line, col: sd.col, enum_owner: sd.enum_owner, must_consume: sd.must_consume, secret: sd.secret, value_type: sd.value_type, variant_field_names: sd.variant_field_names, is_pub: true, is_package: false, opaque: sd.opaque, module: sd.module });
+  }
+  let nresources = into.resources;
+  for ri in 0..from.resources.len() {
+    let rd = from.resources[ri];
+    nresources = nresources.append(ast.ResourceDecl { ...rd, name: prefix + "." + rd.name });
+  }
+  let nmarks = into.marks;
+  for pv in from.marks {
+    nmarks = nmarks.append(ast.FuncMark { ...pv, func_name: prefix + "." + pv.func_name });
+  }
+  let nexports = into.exports;
+  for xi in 0..from.exports.len() {
+    let xb = from.exports[xi];
+    nexports = nexports.append(ast.ExportBinding { func_name: prefix + "." + xb.func_name, iface: xb.iface, wit: xb.wit, c_abi: xb.c_abi, method: xb.method, jni: xb.jni });
+  }
+  let nimpls = into.impls;
+  for nii in 0..from.impls.len() {
+    nimpls = nimpls.append(from.impls[nii]);
+  }
+  let ntdecls = into.trait_decls;
+  for tdi2 in 0..from.trait_decls.len() {
+    ntdecls = ntdecls.append(from.trait_decls[tdi2]);
+  }
+  let ntreqs = into.trait_reqs;
+  for nti in 0..from.trait_reqs.len() {
+    ntreqs = ntreqs.append(from.trait_reqs[nti]);
+  }
+  assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls })
+}

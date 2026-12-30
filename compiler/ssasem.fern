@@ -4684,6 +4684,12 @@ function borrows_storage(ins: ssa.SInst, f: Func): bool {
   reference(f.values[ins.args[0]]) && is_usize(f.values[ins.result])
 }
 
+// Whether a value of `t` that a function reads from a box needs the box to
+// stay. The index of a variant is a copy, so it does not.
+function borrows_box(f: Func, t: typeinfo.Type): bool {
+  semtypes.needs_anchor(t) && !immediate_enum(f, t)
+}
+
 // These projections borrow stored values from an immutable container.
 // Their source retains the projected storage across a control-flow join.
 function stored_projection(kind: i32): bool {
@@ -4884,7 +4890,7 @@ function borrow_parents(f: Func): i32[][] {
         addresses = addresses.with(ins.result, true);
         parents = parents.with(ins.result, [base]);
       }
-      let anchors = projects(ins.kind_tag) && semtypes.needs_anchor(f.values[ins.result]);
+      let anchors = projects(ins.kind_tag) && borrows_box(f, f.values[ins.result]);
       if anchors || borrows_storage(ins, f) || ins.kind_tag == cell_get() && cell_borrowed(cells, ins.result) {
         parents = parents.with(ins.result, [ins.args[0]]);
       }
@@ -4903,9 +4909,41 @@ function borrow_parents(f: Func): i32[][] {
           parents = parents.with(ins.result, args);
         }
       }
+      if ins.result >= 0 && holds_view(f, f.values[ins.result]) {
+        let sources = unnamed_view_sources(f, ins);
+        if sources.len() > 0 {
+          parents = parents.with(ins.result, sources);
+        }
+      }
     }
   }
   view_roots(f, parents)
+}
+
+// The values that a view result of `ins` can view, when the call does not
+// name one callee: each counted operand of a call of a function value, and
+// each argument that an arm of a `dyn` call anchors its result to.
+function unnamed_view_sources(f: Func, ins: ssa.SInst): i32[] {
+  let out: i32[] = [];
+  if ins.kind_tag == call_value() {
+    for arg in ins.args {
+      if arg >= 0 && (counted(f, f.values[arg]) || holds_view(f, f.values[arg])) && util.index_of_i32(out, arg) < 0 {
+        out = out.append(arg);
+      }
+    }
+    return out;
+  }
+  if ins.kind_tag != call() || !is_dyn_call(ins.str) {
+    return out;
+  }
+  for arm in dyn_call_arms(ins.str) {
+    for k in anchor_params(f.anchors, arm) {
+      if k < ins.args.len() && util.index_of_i32(out, ins.args[k]) < 0 {
+        out = out.append(ins.args[k]);
+      }
+    }
+  }
+  out
 }
 
 // Implicit drops can invoke user finalizers through contained values. Only a
@@ -5184,7 +5222,7 @@ pub function cell_borrows(f: Func): bool[] {
     let b = f.graph.blocks[bi];
     for pos in 0..b.insts.len() {
       let ins = b.insts[pos];
-      if ins.kind_tag != cell_get() || ins.result < 0 || ins.result >= f.graph.nvals || !semtypes.needs_anchor(f.values[ins.result]) {
+      if ins.kind_tag != cell_get() || ins.result < 0 || ins.result >= f.graph.nvals || !borrows_box(f, f.values[ins.result]) {
         continue;
       }
       if quiet_cell_read(f.graph, bi, pos, ins.result) {

@@ -67,11 +67,11 @@ x86_64/http_hello.text	18964
 x86_64/http_hello.ir	19868352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
-x86_64/map_int.text	5219
-x86_64/map_int.ir	21739168
-x86_64/map_probe_chain.text	5225
-x86_64/map_probe_chain.ir	215130437
-x86_64/map_string.text	6501
+x86_64/map_int.text	5253
+x86_64/map_int.ir	21723642
+x86_64/map_probe_chain.text	5259
+x86_64/map_probe_chain.ir	214919946
+x86_64/map_string.text	6535
 x86_64/map_string.ir	42201494	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62112979
@@ -152,7 +152,7 @@ aarch64/map_probe_chain.text	5179
 aarch64/map_probe_chain.ir	183341328
 aarch64/map_string.text	6532
 aarch64/map_string.ir	39348358	2
-aarch64/ordmap_insert.text	6823
+aarch64/ordmap_insert.text	6754
 aarch64/ordmap_insert.ir	77030651
 aarch64/pmap_insert.text	4266
 aarch64/pmap_insert.ir	49487265
@@ -299,8 +299,8 @@ x86_64/hex_decode.dr	11554916
 x86_64/hex_encode.dr	2110771
 x86_64/http_hello.dr	4740038
 x86_64/int_loop.dr	2
-x86_64/map_int.dr	4609812
-x86_64/map_probe_chain.dr	40997017
+x86_64/map_int.dr	4609855
+x86_64/map_probe_chain.dr	40997278
 x86_64/map_string.dr	9710603 2
 x86_64/ordmap_insert.dr	16237369
 x86_64/perceus_cfold.dr	9574885

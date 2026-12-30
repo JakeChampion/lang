@@ -914,22 +914,22 @@ function test_no_streams(): test.TestOutcome {
 }
 
 function peer_update(p: Pair, payload: u8[]): u8[] {
-  let Some(k) = p.client.spaces[2].send else {
+  let Some(k) = p.client.spaces[recovery.ApplicationSpace.index()].send else {
     return [];
   };
-  packet.seal_short(server_of(p).scid, p.client.spaces[2].next_pn, 2, true, false, payload, k.updated())
+  packet.seal_short(server_of(p).scid, p.client.spaces[recovery.ApplicationSpace.index()].next_pn, 2, true, false, payload, k.updated())
 }
 
 function updated_ack(p: Pair, datagrams: u8[][]): bool {
-  let Some(k) = p.client.spaces[2].recv else {
+  let Some(k) = p.client.spaces[recovery.ApplicationSpace.index()].recv else {
     return false;
   };
-  let want = p.client.spaces[2].next_pn;
+  let want = p.client.spaces[recovery.ApplicationSpace.index()].next_pn;
   for d in datagrams {
     let Ok(h) = packet.parse(d, 0, 8) else {
       continue;
     };
-    let Ok(o) = packet.open(d, h, k.updated(), p.client.spaces[2].largest_recv) else {
+    let Ok(o) = packet.open(d, h, k.updated(), p.client.spaces[recovery.ApplicationSpace.index()].largest_recv) else {
       continue;
     };
     let Ok(fs) = frames.read_all(o.payload) else {
@@ -949,10 +949,10 @@ function updated_ack(p: Pair, datagrams: u8[][]): bool {
 }
 
 function peer_frame(p: Pair, payload: u8[]): u8[] {
-  let Some(k) = p.client.spaces[2].send else {
+  let Some(k) = p.client.spaces[recovery.ApplicationSpace.index()].send else {
     return [];
   };
-  packet.seal_short(server_of(p).scid, p.client.spaces[2].next_pn, 2, false, false, payload, k)
+  packet.seal_short(server_of(p).scid, p.client.spaces[recovery.ApplicationSpace.index()].next_pn, 2, false, false, payload, k)
 }
 
 function refused_by_server(payload: u8[]): string {
@@ -1006,11 +1006,11 @@ function test_crypto_gap_limit(): test.TestOutcome {
   let Ok(p) = settled_pair() else {
     return test.fail("start failed");
   };
-  let Some(k) = p.client.spaces[2].send else {
+  let Some(k) = p.client.spaces[recovery.ApplicationSpace.index()].send else {
     return test.fail("no key");
   };
   let s = server_of(p);
-  let base = s.spaces[2].crypto_in.delivered() + 10;
+  let base = s.spaces[recovery.ApplicationSpace.index()].crypto_in.delivered() + 10;
   let out = "";
   let i = 0;
   let sent = 0;
@@ -1022,7 +1022,7 @@ function test_crypto_gap_limit(): test.TestOutcome {
       i += 1;
       n += 1;
     }
-    s = s.receive(packet.seal_short(s.scid, p.client.spaces[2].next_pn + sent as i64, 2, false, false, payload, k), at_ns(p.now));
+    s = s.receive(packet.seal_short(s.scid, p.client.spaces[recovery.ApplicationSpace.index()].next_pn + sent as i64, 2, false, false, payload, k), at_ns(p.now));
     out += noted("server", s);
     sent += 1;
   }
@@ -1103,10 +1103,10 @@ function test_path_validation_fails(): test.TestOutcome {
 
 function server_frame(p: Pair, payload: u8[]): u8[] {
   let s = server_of(p);
-  let Some(k) = s.spaces[2].send else {
+  let Some(k) = s.spaces[recovery.ApplicationSpace.index()].send else {
     return [];
   };
-  packet.seal_short(p.client.scid, s.spaces[2].next_pn, 2, false, false, payload, k)
+  packet.seal_short(p.client.scid, s.spaces[recovery.ApplicationSpace.index()].next_pn, 2, false, false, payload, k)
 }
 
 function test_client_ignores_unknown_server_path(): test.TestOutcome {
@@ -1120,7 +1120,7 @@ function test_client_ignores_unknown_server_path(): test.TestOutcome {
 }
 
 function retired_in(p: Pair, datagrams: u8[][]): string {
-  let Some(k) = p.client.spaces[2].recv else {
+  let Some(k) = p.client.spaces[recovery.ApplicationSpace.index()].recv else {
     return "no keys";
   };
   let out = "";
@@ -1128,7 +1128,7 @@ function retired_in(p: Pair, datagrams: u8[][]): string {
     let Ok(h) = packet.parse(d, 0, 8) else {
       continue;
     };
-    let Ok(o) = packet.open(d, h, k, p.client.spaces[2].largest_recv) else {
+    let Ok(o) = packet.open(d, h, k, p.client.spaces[recovery.ApplicationSpace.index()].largest_recv) else {
       continue;
     };
     let Ok(fs) = frames.read_all(o.payload) else {
@@ -1180,7 +1180,7 @@ function test_peer_key_update_stream(): test.TestOutcome {
 }
 
 function phase_packet(p: Pair, pn: i64, generations: i32): u8[] {
-  let Some(k) = p.client.spaces[2].send else {
+  let Some(k) = p.client.spaces[recovery.ApplicationSpace.index()].send else {
     return [];
   };
   let i = 0;
@@ -1204,7 +1204,7 @@ function close_code(c: conn.Conn): i64 {
 }
 
 function received_pn(c: conn.Conn, pn: i64): bool {
-  for r in c.spaces[2].ranges {
+  for r in c.spaces[recovery.ApplicationSpace.index()].ranges {
     if r.low <= pn && pn <= r.high {
       return true;
     }
@@ -1244,7 +1244,7 @@ function test_key_update_reordering(): test.TestOutcome {
   let Ok(p) = key_pair() else {
     return test.fail("pair");
   };
-  let pn = p.client.spaces[2].next_pn;
+  let pn = p.client.spaces[recovery.ApplicationSpace.index()].next_pn;
   let old = server_of(p);
   let promoted = old.receive(phase_packet(p, pn + 3, 1), at_ns(p.now));
   let reordered = promoted.receive(phase_packet(p, pn + 1, 0), at_ns(p.now));
@@ -1266,7 +1266,7 @@ function test_forged_key_phase(): test.TestOutcome {
     return test.fail("pair");
   };
   let s = server_of(p);
-  let wire = phase_packet(p, p.client.spaces[2].next_pn, 1);
+  let wire = phase_packet(p, p.client.spaces[recovery.ApplicationSpace.index()].next_pn, 1);
   let corrupt = wire.with(wire.len() - 1, (wire[wire.len() - 1] as i32 ^ 1) as u8);
   let rejected = s.receive(corrupt, at_ns(p.now));
   let Some(before) = s.key_next_recv else {
@@ -1294,7 +1294,7 @@ function test_double_key_update(): test.TestOutcome {
   };
   let first = server_of(p).receive(peer_update(p, frames.encode(frames.Ping)), at_ns(p.now));
   let ready = first.tick(at_ns(first.key_generate_at));
-  let rejected = ready.receive(phase_packet(p, p.client.spaces[2].next_pn + 1, 2), at_ns(first.key_generate_at));
+  let rejected = ready.receive(phase_packet(p, p.client.spaces[recovery.ApplicationSpace.index()].next_pn + 1, 2), at_ns(first.key_generate_at));
   test.assert_eq(first.key_unacked.to_string() + " " + close_code(rejected).to_string(), "true 14")
 }
 
@@ -1307,8 +1307,8 @@ function test_second_key_update(): test.TestOutcome {
   let _ = acked.datagrams();
   acked = acked.sent();
   let ready = acked.tick(at_ns(first.key_generate_at));
-  let second = ready.receive(phase_packet(p, p.client.spaces[2].next_pn + 1, 2), at_ns(first.key_generate_at));
-  test.assert_eq(acked.key_unacked.to_string() + " " + ready.key_next_recv.is_some().to_string() + " " + second.key_phase.to_string() + " " + second.spaces[2].largest_recv.to_string() + " " + close_code(second).to_string(), "false true false " + (p.client.spaces[2].next_pn + 1).to_string() + " -1")
+  let second = ready.receive(phase_packet(p, p.client.spaces[recovery.ApplicationSpace.index()].next_pn + 1, 2), at_ns(first.key_generate_at));
+  test.assert_eq(acked.key_unacked.to_string() + " " + ready.key_next_recv.is_some().to_string() + " " + second.key_phase.to_string() + " " + second.spaces[recovery.ApplicationSpace.index()].largest_recv.to_string() + " " + close_code(second).to_string(), "false true false " + (p.client.spaces[recovery.ApplicationSpace.index()].next_pn + 1).to_string() + " -1")
 }
 
 function test_key_generation_timer(): test.TestOutcome {
@@ -1316,7 +1316,7 @@ function test_key_generation_timer(): test.TestOutcome {
     return test.fail("pair");
   };
   let first = server_of(p).receive(peer_update(p, frames.encode(frames.Ping)), at_ns(p.now));
-  let invalid = first.receive(phase_packet(p, p.client.spaces[2].next_pn + 1, 2), at_ns(p.now));
+  let invalid = first.receive(phase_packet(p, p.client.spaces[recovery.ApplicationSpace.index()].next_pn + 1, 2), at_ns(p.now));
   let ready = invalid.tick(at_ns(first.key_generate_at));
   test.assert_eq(first.key_next_recv.is_none().to_string() + " " + invalid.key_next_recv.is_none().to_string() + " " + (invalid.key_generate_at == first.key_generate_at).to_string() + " " + invalid.failed_auth.to_string() + " " + ready.key_next_recv.is_some().to_string() + " " + ready.key_generate_at.to_string(), "true true true 1 true 0")
 }
@@ -1326,7 +1326,7 @@ function test_nonmonotonic_key_update(): test.TestOutcome {
     return test.fail("pair");
   };
   let s = server_of(p);
-  let rejected = s.receive(phase_packet(p, s.spaces[2].largest_recv, 1), at_ns(p.now));
+  let rejected = s.receive(phase_packet(p, s.spaces[recovery.ApplicationSpace.index()].largest_recv, 1), at_ns(p.now));
   test.assert_eq(close_code(rejected).to_string(), "14")
 }
 
@@ -1335,7 +1335,7 @@ function test_key_authentication_limit(): test.TestOutcome {
     return test.fail("pair");
   };
   let s = conn.Conn { ...server_of(p), failed_auth: 4503599627370495 as i64 };
-  let bytes = phase_packet(p, p.client.spaces[2].next_pn, 1);
+  let bytes = phase_packet(p, p.client.spaces[recovery.ApplicationSpace.index()].next_pn, 1);
   let bad = bytes.with(bytes.len() - 1, (bytes[bytes.len() - 1] as i32 ^ 1) as u8);
   let closed = s.receive(bad, at_ns(p.now));
   let again = closed.receive(bytes, at_ns(p.now));

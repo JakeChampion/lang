@@ -401,6 +401,10 @@ function tv_obj_ident(e: ast.Expr, sc: TvScope): ast.Expr {
     if k >= 0 && !util.has_str(sc.values, id.name) {
       return ast.ExprIdent(ast.ExprIdent { ...id, name: sc.cts[k] });
     }
+    // `Self` in an impl of a generic type is the type with its arguments.
+    if k < 0 && !typeref.plain_type_spelling(id.name) {
+      return ast.ExprIdent(ast.ExprIdent { ...id, name: typeref.subst_ty(id.name, sc.vars, sc.cts) });
+    }
   }
   e
 }

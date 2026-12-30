@@ -22,8 +22,10 @@ import "std/hyphen";
 import "std/hyphen/en_us";
 import "std/linebreak";
 import "std/paragraph";
+import "std/icc";
 import "std/jbig2";
 import "std/jpeg";
+import "std/jpeg2000";
 import "std/png";
 import "std/http/h2";
 import "std/http/h2/frame";
@@ -1148,6 +1150,64 @@ function jbig2_summary(raw: u8[]): string {
     },
     Err(e) => {
       return "jbig2 refused " + e.message();
+    }
+  }
+}
+
+const JPEG2000_LIMIT: i64 = 1048576i64;
+
+// The size, the count of the planes and the work of the decoder, then
+// the count of the bytes of a pixel, of the pixels and of the opacity,
+// then the samples with 2 bytes each. The first byte of the input is
+// the count of the levels that the decoder does not keep.
+function jpeg2000_summary(raw: u8[]): string {
+  let reduce = if raw.len() > 0 { raw[0] as i32 & 7 } else { 0 };
+  let (decoded, work) = jpeg2000.decode_with_work(raw[1.min(raw.len()):raw.len()], JPEG2000_LIMIT, reduce);
+  match decoded {
+    Ok(image) => {
+      let bytes: u8[] = [];
+      for p in image.planes {
+        for k in 0..p.width * p.height {
+          let v = image.samples[p.base + k];
+          bytes = bytes.append((v >> 8 & 255) as u8).append((v & 255) as u8);
+        }
+      }
+      let head = f"jpeg2000 ok {image.width} {image.height} {image.planes.len()} {work}";
+      let p = image.pixels();
+      return f"{head} {p.channels} {p.bytes.len()} {p.alpha.len()} {digest(bytes)}";
+    },
+    Err(e) => {
+      return "jpeg2000 refused " + e.message();
+    }
+  }
+}
+
+// The channels of the profile, the count from its header, and whether
+// its colours are those of sRGB. Then the largest difference of a level
+// of its table from the level of `srgb`, for 96 colours from the bytes
+// of the input, and the levels of the table.
+function icc_summary(raw: u8[]): string {
+  match icc.parse(raw) {
+    Ok(p) => {
+      let src: u8[] = [];
+      for i in 0..96 * p.channels {
+        src = src.append(if raw.len() > 0 { raw[i * 7 % raw.len()] ^ (i * 29) as u8 } else { 0u8 });
+      }
+      let got = p.table().rgb(src, 96);
+      let largest = 0;
+      for i in 0..96 {
+        let n: f64[] = [];
+        for k in 0..p.channels {
+          n = n.append(src[p.channels * i + k] as f64 / 255.0);
+        }
+        let (r, g, b) = p.srgb(n);
+        largest = largest.max((got[3 * i] as i32 - r).abs()).max((got[3 * i + 1] as i32 - g).abs()).max((got[3 * i + 2] as i32 - b).abs());
+      }
+      let same = if p.is_srgb() { 1 } else { 0 };
+      return f"icc ok {p.channels} {icc.channels_of(raw)} {same} {largest} {digest(got)}";
+    },
+    Err(e) => {
+      return "icc refused " + e.message();
     }
   }
 }
@@ -2378,7 +2438,7 @@ function page_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if av.len() < 3 {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|icc|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2505,6 +2565,14 @@ function main(): i32 {
   }
   if av[1] == "jbig2" {
     print(jbig2_summary(raw));
+    return 0;
+  }
+  if av[1] == "jpeg2000" {
+    print(jpeg2000_summary(raw));
+    return 0;
+  }
+  if av[1] == "icc" {
+    print(icc_summary(raw));
     return 0;
   }
   if av[1] == "png" {

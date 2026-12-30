@@ -146,6 +146,7 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
     attach: (p: painter.Painter, window: usize): painter.Painter => painter.attach(p, window),
     detach: (p: painter.Painter): painter.Painter => painter.detach(p),
     close: (p: painter.Painter): painter.Painter => painter.close(p),
+    trim: (p: painter.Painter): painter.Painter => painter.trim(p),
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => present(p, window, nodes, background, under),
     publish: (items: android.AccessItem[]): () => access.publish(ctx, items),
     show_keyboard: (text: string, lines: bool): () => show_keyboard(ctx, text, lines),

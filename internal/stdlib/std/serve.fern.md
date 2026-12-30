@@ -3530,9 +3530,13 @@ function __serve_expire[D: async.Driver](drv: D, own c: __Conns, opts: Config, n
 
 ```fern
 <<53 struct __Body>>=
-struct __Body { state: Cell[i32], rest: Cell[u8[]], tls: Cell[Option[server.Session]] }
+// Where the read of a request body is.
+@derive(cmp.Eq)
+enum __BodyState { BodyOpen, BodyRead, BodyFaulted }
 
-struct __Pull { fd: i32, sock: Socket, left: Cell[i32], dstate: Cell[i32], dheld: Cell[u8[]], dleft: Cell[i32], dbudget: Cell[i32], droom: Cell[i32], pending: Cell[u8[]], since: Cell[i64], got: Cell[i32], continue_owed: Cell[i32], opts: Config, body: __Body, fault: Cell[Option[StreamFault]] }
+struct __Body { state: Cell[__BodyState], rest: Cell[u8[]], tls: Cell[Option[server.Session]] }
+
+struct __Pull { fd: i32, sock: Socket, left: Cell[i32], part: Cell[http.ChunkPart], dheld: Cell[u8[]], dleft: Cell[i32], dbudget: Cell[i32], droom: Cell[i32], pending: Cell[u8[]], since: Cell[i64], got: Cell[i32], continue_owed: Cell[i32], opts: Config, body: __Body, fault: Cell[Option[StreamFault]] }
 ```
 
 ### `54 function __body_source(sock: Socket, head: http.HttpHead, initial: u8[], opts: Config, body: __Body): BodySource`
@@ -3547,7 +3551,7 @@ function __body_source(sock: Socket, head: http.HttpHead, initial: u8[], opts: C
     owed = 1;
   }
   let empty: u8[] = [];
-  let p = __Pull { fd: sock.fd, sock: sock, left: cell_new(head.length), dstate: cell_new(0), dheld: cell_new(empty), dleft: cell_new(0), dbudget: cell_new(opts.limits.header_bytes), droom: cell_new(opts.limits.body), pending: cell_new(initial), since: cell_new(0 as i64), got: cell_new(0), continue_owed: cell_new(owed), opts: opts, body: body, fault: fault };
+  let p = __Pull { fd: sock.fd, sock: sock, left: cell_new(head.length), part: cell_new(http.SizeLine), dheld: cell_new(empty), dleft: cell_new(0), dbudget: cell_new(opts.limits.header_bytes), droom: cell_new(opts.limits.body), pending: cell_new(initial), since: cell_new(0 as i64), got: cell_new(0), continue_owed: cell_new(owed), opts: opts, body: body, fault: fault };
   BodySource { next: (): Option[u8[]] => __body_next(p), fault: fault, send: (bytes: u8[]): i32 => __pull_write(p, bytes) }
 }
 
@@ -3608,14 +3612,14 @@ function __idle_ms(opts: Config): i32 {
 }
 
 function __body_next(p: __Pull): Option[u8[]] {
-  if p.body.state.get() != 0 {
+  if p.body.state.get() != BodyOpen {
     return None;
   }
   if p.continue_owed.get() == 1 {
     p.continue_owed.set(0);
     __pull_send(p, "HTTP/1.1 100 Continue\r\n\r\n".bytes());
   }
-  while p.body.state.get() == 0 {
+  while p.body.state.get() == BodyOpen {
     let bytes = __body_take(p);
     if bytes.len() > 0 {
       let out = __body_decode(p, bytes);
@@ -3664,7 +3668,7 @@ function __pull_chunk(p: __Pull): Option[u8[]] {
   if n > 0 {
     p.got.set(p.got.get() + n);
     let data = __pull_read(p, scratch.take(n));
-    if data.len() > 0 || p.body.state.get() != 0 {
+    if data.len() > 0 || p.body.state.get() != BodyOpen {
       return Some(data);
     }
     return None;
@@ -3774,7 +3778,7 @@ function __body_decode(p: __Pull, bytes: u8[]): u8[] {
     return bytes;
   }
   p.left.set(0);
-  p.body.state.set(1);
+  p.body.state.set(BodyRead);
   if bytes.len() == left {
     return bytes;
   }
@@ -3783,10 +3787,10 @@ function __body_decode(p: __Pull, bytes: u8[]): u8[] {
 }
 
 function __body_decode_chunked(p: __Pull, bytes: u8[]): u8[] {
-  let d: http.ChunkDecoder = http.ChunkDecoder { state: p.dstate.get(), held: p.dheld.get(), left: p.dleft.get(), budget: p.dbudget.get(), room: p.droom.get(), fields: p.opts.limits.header_fields, trailers: HeaderMap { names: [], values: [] } };
+  let d: http.ChunkDecoder = http.ChunkDecoder { part: p.part.get(), held: p.dheld.get(), left: p.dleft.get(), budget: p.dbudget.get(), room: p.droom.get(), fields: p.opts.limits.header_fields, trailers: HeaderMap { names: [], values: [] } };
   match d.feed(bytes) {
     http.ChunkData(next, data) => {
-      p.dstate.set(next.state);
+      p.part.set(next.part);
       p.dheld.set(next.held);
       p.dleft.set(next.left);
       p.dbudget.set(next.budget);
@@ -3795,7 +3799,7 @@ function __body_decode_chunked(p: __Pull, bytes: u8[]): u8[] {
     },
     http.ChunkEnd(data, trailers, rest) => {
       p.body.rest.set(rest);
-      p.body.state.set(1);
+      p.body.state.set(BodyRead);
       return data;
     },
     http.ChunkRefused(status) => {
@@ -3817,7 +3821,7 @@ function __chunk_fault(status: i32): StreamFault {
 function __body_fault(p: __Pull, fault: StreamFault): u8[] {
   let none: u8[] = [];
   p.fault.set(Some(fault));
-  p.body.state.set(2);
+  p.body.state.set(BodyFaulted);
   none
 }
 ```
@@ -3829,7 +3833,7 @@ function __body_fault(p: __Pull, fault: StreamFault): u8[] {
 function __body_live(fl: __Flight): bool {
   match fl.body {
     Some(b) => {
-      return b.state.get() == 0;
+      return b.state.get() == BodyOpen;
     },
     None => {
       return false;
@@ -3844,7 +3848,7 @@ function __body_settled[D: async.Driver](drv: D, own c: __Conns, at: i32, body: 
     c = __Conns { ...c, bufs: c.bufs.with(at, rest.concat(__bytes_from(c.bufs[at], c.offs[at]))), offs: c.offs.with(at, 0) };
   }
   drv.watch(c.fds[at], __read_interest(c, c.tls[at]));
-  if body.state.get() != 1 {
+  if body.state.get() != BodyRead {
     return __Conns { ...c, keep: c.keep.with(at, false) };
   }
   c
@@ -3916,7 +3920,7 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
   let fd = c.fds[at];
   let buf = c.bufs[at];
   let empty: u8[] = [];
-  let body = __Body { state: cell_new(0), rest: cell_new(empty), tls: cell_new(None) };
+  let body = __Body { state: cell_new(BodyOpen), rest: cell_new(empty), tls: cell_new(None) };
   match c.tls[at] {
     Secured(sess) => {
       body.tls.set(Some(sess));

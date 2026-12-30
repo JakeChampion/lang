@@ -326,6 +326,21 @@ function test_meter(): test.TestOutcome {
   test.assert_true(reds[0] == 0 && reds[1] > 0 && reds[2] > reds[1] * 3)
 }
 
+// The keys draw again only for a picture that is not the same.
+function shown(m: board.Model, trail: i32[]): screen.Shown {
+  screen.Shown { t: theme.of(theme.DARK, false), m: m, hints: ["one"], trail: trail, popup: keys.no_popup(), below: 0, width: 1080, height: 660 }
+}
+
+function test_shown(): test.TestOutcome {
+  let (asking, _) = board.update(board.start(), board.Pressed(keys.Mic));
+  let (m, _) = board.update(asking, board.Before(""));
+  let (quiet, _) = board.update(m, board.Level(3));
+  let (same, _) = board.update(m, board.Level(3));
+  let (loud, _) = board.update(m, board.Level(10));
+  let got = f"{shown(quiet, []) == shown(same, [])} {shown(quiet, []) == shown(loud, [])} {shown(quiet, [1, 2]) == shown(quiet, [1, 2])} {shown(quiet, [1, 2]) == shown(quiet, [1, 3])}";
+  test.assert_eq(got, "true false true false")
+}
+
 // The font has each character of the words that the app draws.
 function test_words(): test.TestOutcome {
   let words = screen.page_lines(true, board.NO_MODEL).concat(screen.page_lines(false, board.MODEL_READY)).append(board.MODEL_COPYING).append(board.MODEL_HALF).append(board.NOT_READ).append("NOT A FILE OF THE SPEECH MODEL").append("WRONG FILE model.safetensors").append(board.NO_SPEECH).append(board.HOW_TO_KEEP).append(board.KEPT_MOST).append(board.NO_PERMISSION).append(board.NO_MICROPHONE).append(board.MICROPHONE_LOST).append(board.NOT_STARTED).append("THE RECOGNIZER FAILED 0123456789").append("STARTING").append("LISTENING").append("FINISHING");
@@ -615,6 +630,7 @@ function main(): i32 {
   r = r.it("the keys at the sizes of a phone that folds", test_sizes);
   r = r.it("each icon draws in its key", test_icons);
   r = r.it("the meter shows the level in red", test_meter);
+  r = r.it("a picture is the same only with the same model and trail", test_shown);
   r = r.it("the cells above a key, the digits and the locked Shift key", test_popup);
   r = r.it("the page lists the functions of the keyboard", test_features);
   r = r.it("a dialog asks before the keyboard forgets the learned words", test_forget_dialog);

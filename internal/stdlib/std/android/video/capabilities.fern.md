@@ -6,7 +6,7 @@ The regular codec list excludes codecs that require secure or tunneled operation
 Android 29 or later supplies hardware, software, vendor, and alias attributes.
 Earlier versions report `Unknown` and never infer hardware from a codec name.
 
-`decoder_types` lists each MIME type that a regular decoder takes, for audio and for video.
+`decoder_types` lists each MIME type that a regular decoder takes, for audio and for video. `accelerated_decoder_types` leaves out each video type that only software decoders take, for an app that can get the video in another type.
 A player can compare a stream with this list before it plays the stream as it is.
 
 Each result describes support for one exact request through `isFormatSupported`.
@@ -355,16 +355,20 @@ function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, request: 
   Ok(out)
 }
 
-// The types of codec `info` when it is a decoder, else none.
-function decoder_types_of(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo): Result[string[], frame.VideoError] {
+// The types of codec `info` when it is a decoder, else none. With
+// `accelerated`, a decoder that is software only gives no video type.
+function decoder_types_of(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, api_level: i32, accelerated: bool): Result[string[], frame.VideoError] {
   if is_encoder(env, c, info)? {
     return Ok([]);
   }
-  supported_types(env, c, info)
+  let types = supported_types(env, c, info)?;
+  if !accelerated || attributes(env, c, info, api_level)?.implementation != Software {
+    return Ok(types);
+  }
+  Ok(types.filter((t: string): bool => !t.starts_with("video/")))
 }
 
-// Each MIME type that a regular decoder of the device takes, once.
-pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame.VideoError] {
+function decoder_types_with(env: jni.Env, api_level: i32, accelerated: bool, limits: Limits): Result[string[], frame.VideoError] {
   if env.is_null() {
     return Err(frame.Header);
   }
@@ -385,7 +389,7 @@ pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame
   let out: string[] = [];
   for i in 0..count {
     let info = info_at(env, infos, i)?;
-    let got = decoder_types_of(env, c, info);
+    let got = decoder_types_of(env, c, info, api_level, accelerated);
     let _ = jni.delete_local_ref(env, info.local());
     let types = got?;
     for t in types {
@@ -395,6 +399,18 @@ pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame
     }
   }
   Ok(out)
+}
+
+// Each MIME type that a regular decoder of the device takes, once.
+pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame.VideoError] {
+  decoder_types_with(env, 0, false, limits)
+}
+
+// The types of `decoder_types`, less each video type that only software
+// decoders take. Android below API level 29 does not tell which decoders
+// are software only, and each type stays.
+pub function accelerated_decoder_types(env: jni.Env, api_level: i32, limits: Limits): Result[string[], frame.VideoError] {
+  decoder_types_with(env, api_level, true, limits)
 }
 
 pub function discover(env: jni.Env, api_level: i32, request: Request, limits: Limits): Result[CodecInfo[], frame.VideoError] {

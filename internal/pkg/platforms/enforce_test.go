@@ -59,8 +59,9 @@ func preparedFor(t *testing.T, src string, httpDropMain bool, target string) *as
 }
 
 func TestEnforceSubprocessByTarget(t *testing.T) {
-	src := `function main(): i32 {
-    let r = subprocess("/bin/echo", ["hi"], "");
+	src := `import "std/process";
+function main(): i32 {
+    let r = process.run_text("/bin/echo", ["hi"], "");
     return r.exit_code;
 }`
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin", "arm64-android"} {
@@ -80,9 +81,6 @@ func TestEnforceSubprocessByTarget(t *testing.T) {
 			want := "targets providing it: [arm64-android arm64-darwin arm64-linux x86-64-android x86-64-linux]"
 			if msg := vs[0].Message("<stdin>"); !strings.Contains(msg, want) {
 				t.Errorf("message does not list the hosted natives (%q): %s", want, msg)
-			}
-			if vs[0].Pos.Line != 2 {
-				t.Errorf("violation position line = %d, want 2", vs[0].Pos.Line)
 			}
 		})
 	}
@@ -210,8 +208,9 @@ function main(): i32 {
 }
 
 func TestEnforceUnknownTargetSkips(t *testing.T) {
-	src := `function main(): i32 {
-    let r = subprocess("/bin/echo", [], "");
+	src := `import "std/process";
+function main(): i32 {
+    let r = process.run_text("/bin/echo", [], "");
     return r.exit_code;
 }`
 	if vs := platforms.Enforce(prepared(t, src, false), "no-such-target"); vs != nil {

@@ -226,8 +226,8 @@ def main():
     strip = '-Wl,-dead_strip' if platform.system() == 'Darwin' else '-Wl,--gc-sections'
     run('build-reference', [cxx, *objects, strip, '-o', oracle])
     binary = out / ('worker.wasm' if args.target == 'wasm32-wasi' else 'worker')
-    run('build-worker', [compiler, '-target', args.target, '-sanitize', '-o', binary,
-                         repo / 'fern-image/tests/jxl_integers_corpus.fern', repo / 'internal/stdlib'], cwd=repo)
+    run('build-worker', [compiler, '-stdlib', repo / 'internal/stdlib', '-target', args.target, '-sanitize', '-o', binary,
+                         repo / 'fern-image/tests/jxl_integers_corpus.fern'], cwd=repo)
     record['binary_sha256'] = dict(worker=digest(binary), reference=digest(oracle))
     selected = list(islice(cases(), args.max_cases))
     for start in range(0, len(selected), 16):

@@ -217,7 +217,7 @@ function read_by(r: frames.Reader, payload: u8[]): string {
     } else {
       got += describe(r.frame);
     }
-    got = got + flag(r.elicited, "e") + flag(r.permitted(frames.IN_ZERO_RTT), "0rtt") + ";";
+    got = got + flag(r.elicited, "e") + flag(r.permitted(frames.ZeroRttPacket), "0rtt") + ";";
   }
   got
 }
@@ -258,14 +258,8 @@ function test_permitted(): test.TestOutcome {
   let got = "";
   for f in fs {
     let row = "";
-    let space = 0;
-    while space < 4 {
-      if f.permitted(space) {
-        row += "y";
-      } else {
-        row += "n";
-      }
-      space += 1;
+    for packet in [frames.InitialPacket, frames.ZeroRttPacket, frames.HandshakePacket, frames.OneRttPacket] {
+      row += if f.permitted(packet) { "y" } else { "n" };
     }
     if f.ack_eliciting() {
       row += " e";

@@ -188,7 +188,7 @@ func TestSelfHostPlaygroundRefusesWhatTheTargetLacks(t *testing.T) {
 	for _, tc := range []struct {
 		name, target, src, builtin string
 	}{
-		{"native-only", "wasm32-wasi", "function main(): i32 { return subprocess(\"/bin/true\", [], \"\").exit_code; }\n", "`subprocess`"},
+		{"native-only", "wasm32-wasi", "import \"std/process\";\nfunction main(): i32 { return process.run_text(\"/bin/true\", [], \"\").exit_code; }\n", "`subprocess`"},
 		{"private-runtime-floor", "wasm32-wasi", "function main(): i32 { let p: usize = __raw_alloc(64); return 0; }\n", "__raw_alloc"},
 		{"no-stdout-on-http", "wasm32-wasi-http", httpWrites, "`write`"},
 	} {

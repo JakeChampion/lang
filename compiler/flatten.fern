@@ -1,6 +1,9 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./consttable";
+import "./traitparams";
+import "./reserved";
 import "./dyntraits";
 import "./variantfields";
 import "./typeref";
@@ -829,7 +832,7 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
 
 // A variant under a built-in type's name does not take that name in a type.
 function bare_type(tn: string, ctx: RewriteCtx): string {
-  let builtin = parser.is_reserved_struct_name(tn) || parser.is_reserved_enum_name(tn);
+  let builtin = reserved.is_reserved_struct_name(tn) || reserved.is_reserved_enum_name(tn);
   if builtin && (util.has_str(ctx.own_variants, tn) || !ctx.declnames.has(tn)) {
     return tn;
   }
@@ -1683,9 +1686,9 @@ function desugar_imported_trait_params(entry: ast.Module, imports: LoadedModule[
   let index = TraitModules { ids: util.name_index(ids), names: util.name_index(names) };
   let out: LoadedModule[] = [];
   for lm in imports {
-    out = out.append(LoadedModule { ...lm, mod: parser.desugar_trait_params(lm.mod, imported_trait_spellings(lm.mod, imports, index), true) });
+    out = out.append(LoadedModule { ...lm, mod: traitparams.desugar_trait_params(lm.mod, imported_trait_spellings(lm.mod, imports, index), true) });
   }
-  (parser.desugar_trait_params(entry, imported_trait_spellings(entry, imports, index), true), out)
+  (traitparams.desugar_trait_params(entry, imported_trait_spellings(entry, imports, index), true), out)
 }
 
 pub struct Qualifiers { aliases: string[], prefixes: string[], own: string, reexport_keys: string[], reexport_targets: string[] }
@@ -1814,7 +1817,7 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
     todo_sites: e.todo_sites,
     sights: module_sights(entry, imports, graph, ids, pfxs, rx),
   };
-  let read = parser.rewrite_assoc_const_reads(parser.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
+  let read = consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
   let settled = ast.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
   streamsig.lower_stream_signatures(parser.route_inherited_defaults(dyntraits.resolve_dyn_traits(settled)))
 }
@@ -1829,9 +1832,9 @@ function mangled_substituted_consts(imports: LoadedModule[], pfxs: string[], ent
   util.append_all(out, entry.substituted_consts)
 }
 
-function merged_const_table(funcs: ast.FuncDecl[], inferred: string[]): parser.ConstTable {
+function merged_const_table(funcs: ast.FuncDecl[], inferred: string[]): consttable.ConstTable {
   let nothing: string[] = [];
-  parser.inferred_const_table(funcs, inferred, parser.ConstTable { names: nothing, values: [] })
+  consttable.inferred_const_table(funcs, inferred, consttable.ConstTable { names: nothing, values: [] })
 }
 
 pub struct ReexportTable { keys: string[], targets: string[] }
@@ -1984,8 +1987,8 @@ pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], tar
   let table = merged_const_table(all_funcs, inferred);
   let out: PerModule[] = [];
   for j in 0..imports.len() {
-    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(mods[j], table))), is_entry: false });
+    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(mods[j], table))), is_entry: false });
   }
-  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(e, table))), is_entry: true });
+  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(e, table))), is_entry: true });
   out
 }

@@ -544,6 +544,7 @@ pub struct Violation {
   col: i32,
   fn_name: string,
   fn_module: string,
+  fn_index: i32,
 }
 
 pub function enforce(mod: ast.Module, target: string): Violation[] {
@@ -577,6 +578,7 @@ pub function enforce(mod: ast.Module, target: string): Violation[] {
             col: calls[ci].col,
             fn_name: util.mangled_name(fd.name),
             fn_module: util.mangled_module(fd.name),
+            fn_index: fi,
           });
         }
       }
@@ -596,10 +598,8 @@ pub function reach(mod: ast.Module): string[] {
   let found: string[] = [];
   for fi in 0..mod.funcs.len() {
     let calls: astwalk.CallSite[] = [];
-    let bi = 0;
-    while bi < mod.funcs[fi].body.len() {
-      calls = astwalk.collect_calls_stmt(mod.funcs[fi].body[bi], want, calls);
-      bi += 1;
+    for st in mod.funcs[fi].body {
+      calls = astwalk.collect_calls_stmt(st, want, calls);
     }
     for ci in 0..calls.len() {
       if !calls[ci].method {
@@ -680,7 +680,7 @@ function provider_params(capability: string, params: ast.ParamDecl[]): bool {
 }
 
 pub function violation_diag(v: Violation): util.Diag {
-  util.violation_diag("E066", violation_message(v), v.fn_module, v.line, v.col)
+  util.violation_diag("E066", violation_message(v), "", v.line, v.col)
 }
 
 pub function violation_message(v: Violation): string {

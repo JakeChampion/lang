@@ -2,10 +2,12 @@
 // black background, white and grey dots, and red only for what is live.
 // Labels are rows of round dots in the font of matrix.fern. It draws on a
 // frame and does no other I/O, so the host tests it on a frame in memory.
+import "core/cmp";
 import "std/android/draw";
 import "std/string";
 import "./matrix";
 
+@derive(cmp.Eq)
 pub struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
 pub function contains(r: Rect, x: f32, y: f32): bool {

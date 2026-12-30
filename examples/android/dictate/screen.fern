@@ -1,5 +1,6 @@
 // The pictures of the app: the keys of the keyboard, and the page of the
 // activity. It draws on a frame and does no other I/O.
+import "core/cmp";
 import "std/android/draw";
 import "std/android/text";
 import "../look";
@@ -241,6 +242,11 @@ function meter(f: draw.Frame, t: theme.Theme, strip: look.Rect, level: i32): () 
     f.disc(strip.w - pitch - (9 - k) * pitch, strip.h / 2, r, color);
   }
 }
+
+// All that `paint` draws the keys from, without the fonts. Two values that
+// are equal give the same picture.
+@derive(cmp.Eq)
+pub struct Shown { t: theme.Theme, m: board.Model, hints: string[], trail: i32[], popup: keys.Popup, below: i32, width: i32, height: i32 }
 
 // The keys of the state `m` on the frame in the theme `t`, above the bottom `below` pixels,
 // which a system bar covers. While the microphone can

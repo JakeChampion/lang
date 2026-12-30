@@ -6218,6 +6218,10 @@ type checker struct {
 	checkedN     int
 	inferReturns *[]ast.Type
 	loopLabels   []string
+	// heldAction is "a `defer`" or "an `errdefer`" while the checker is in a
+	// deferred action. heldLabels holds the labels of the loops around it.
+	heldAction string
+	heldLabels []string
 
 	ownFuncs map[string][]bool
 	// sendLambdas holds each closure written as the argument of a `send`
@@ -6291,6 +6295,20 @@ type captureEntry struct {
 	// send is the `send` parameter that the closure of this entry is the
 	// argument of, or "".
 	send string
+}
+
+// selfReceiver is the type that `Self` names here: the receiver type of the
+// method that holds this code, through each lambda. It is "" outside a method.
+func (c *checker) selfReceiver() string {
+	if c.current != nil && c.current.MethodRecv != "" {
+		return c.current.MethodRecv
+	}
+	for i := len(c.captureChain) - 1; i >= 0; i-- {
+		if d := c.captureChain[i].outer; d != nil && d.MethodRecv != "" {
+			return d.MethodRecv
+		}
+	}
+	return ""
 }
 
 func (c *checker) typeParamDecl(name string) *ast.FuncDecl {
@@ -6800,9 +6818,24 @@ func (c *checker) resolveType(slot *ast.Type, params map[string]bool, pos ast.Po
 	}
 }
 
+// withSelf is params with `Self`, which names a type in a trait or an impl.
+func withSelf(params map[string]bool, more ...string) map[string]bool {
+	out := map[string]bool{"Self": true}
+	for name := range params {
+		out[name] = true
+	}
+	for _, name := range more {
+		out[name] = true
+	}
+	return out
+}
+
 func (c *checker) validateKnownTypes(prog *ast.Program) {
 	for _, fn := range prog.Funcs {
 		params := typeParamSet(fn.TypeParams)
+		if fn.ImplWritten != nil || fn.ImplTrait != "" || fn.TraitDefault != "" {
+			params = withSelf(params)
+		}
 		if fn.Receiver != nil {
 			c.checkTypeKnown(fn.Receiver.Type, params, fn.P)
 		}
@@ -6860,6 +6893,21 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 	for _, impl := range prog.Impls {
 		params := typeParamSet(impl.TypeParams)
 		c.checkTypeKnown(impl.Type, params, impl.P)
+	}
+	for _, td := range prog.Traits {
+		// The load keeps a trait of another module, but not each type that
+		// the trait names.
+		if td.SourceModule != "" && td.SourceModule != c.entryModule {
+			continue
+		}
+		known := withSelf(typeParamSet(td.TypeParams), td.AssocTypes...)
+		for _, m := range td.Methods {
+			params := withSelf(known, m.TypeParams...)
+			for i := range m.Params {
+				c.checkTypeKnown(m.Params[i].Type, params, paramPos(m.Params[i], m.P))
+			}
+			c.checkTypeKnown(m.Result, params, m.P)
+		}
 	}
 	for _, cd := range prog.Consts {
 		c.checkTypeKnown(cd.Type, nil, cd.P)
@@ -6975,6 +7023,11 @@ func (c *checker) checkTypeNames(t ast.Type, params map[string]bool, pos ast.Pos
 		for _, a := range x.Args {
 			c.checkTypeNames(a, params, pos)
 		}
+	case ast.SelfType:
+		if !params["Self"] {
+			c.errfCode(pos, "E064", "cannot find type %q in this scope%s", "Self", c.unknownTypeHint("Self"))
+			c.noteUnknownType("Self")
+		}
 	case ast.EnumType:
 		if !c.knownTypeName(x.Name, params) {
 			c.errfCode(pos, "E064", "cannot find type %q in this scope%s", demangle(x.Name), c.unknownTypeHint(x.Name))
@@ -7034,6 +7087,8 @@ func (c *checker) isUnknownType(t ast.Type) bool {
 		name = x.Name
 	case ast.EnumType:
 		name = x.Name
+	case ast.SelfType:
+		return c.unknownTypeNames["Self"]
 	default:
 		return false
 	}
@@ -7113,6 +7168,8 @@ func (c *checker) unknownTypeHint(name string) string {
 		return " (did you mean `f64`?)"
 	case "String":
 		return " (did you mean `string`?)"
+	case "Self":
+		return " (`Self` names a type only in a trait or an impl)"
 	}
 	return ""
 }
@@ -10472,6 +10529,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"reactor_new":          "reactor.open from \"std/reactor\"",
 	"reactor_ctl":          "the methods of reactor.Reactor from \"std/reactor\"",
 	"reactor_wait":         "the wait method of reactor.Reactor from \"std/reactor\"",
+	"subprocess":           "process.run_text from \"std/process\"",
 	"pipe":                 "process.new_pipe from \"std/process\"",
 	"proc_fork":            "process.fork from \"std/process\"",
 	"proc_exec":            "process.exec from \"std/process\"",
@@ -10800,6 +10858,12 @@ func typeMentionsSig(t ast.Type, sig *ast.FuncType) bool {
 }
 
 func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
+	if t, ok := settledBesideLiteral(a, b); ok {
+		return t, true
+	}
+	if t, ok := settledBesideLiteral(b, a); ok {
+		return t, true
+	}
 	if ast.Equal(a, b) {
 		return a, true
 	}
@@ -10808,12 +10872,6 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	}
 	if _, ok := b.(ast.NeverType); ok {
 		return a, true
-	}
-	if t, ok := settledBesideLiteral(a, b); ok {
-		return t, true
-	}
-	if t, ok := settledBesideLiteral(b, a); ok {
-		return t, true
 	}
 	ea, aok := a.(ast.EnumType)
 	eb, bok := b.(ast.EnumType)
@@ -11431,12 +11489,26 @@ func (c *checker) mapColumnType(e ast.Expr, t, column ast.Type) ast.Type {
 }
 
 func (c *checker) labelInScope(label string) bool {
-	for _, l := range c.loopLabels {
-		if l == label {
-			return true
-		}
+	return slices.Contains(c.loopLabels, label)
+}
+
+// heldExit reports a jump that leaves a deferred action.
+func (c *checker) heldExit(word string, pos ast.Position) {
+	c.errfCode(pos, "E079", "`%s` is not allowed to leave %s action: a deferred action must run to its end", word, c.heldAction)
+}
+
+func (c *checker) checkJump(word, label string, pos ast.Position) {
+	switch {
+	case c.loopDepth == 0 && c.heldAction != "":
+		c.heldExit(word, pos)
+	case c.loopDepth == 0:
+		c.errfCode(pos, "E011", "%s outside of a loop", word)
+	case label == "" || c.labelInScope(label):
+	case slices.Contains(c.heldLabels, label):
+		c.heldExit(word, pos)
+	default:
+		c.errfCode(pos, "E058", "%s label %q does not match any enclosing loop", word, label)
 	}
-	return false
 }
 
 func (c *checker) checkStmt(st ast.Stmt, s *scope) {
@@ -11503,18 +11575,13 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		c.loopDepth--
 	case *ast.Break:
-		if c.loopDepth == 0 {
-			c.errfCode(n.P, "E011", "break outside of a loop")
-		} else if n.Label != "" && !c.labelInScope(n.Label) {
-			c.errfCode(n.P, "E058", "break label %q does not match any enclosing loop", n.Label)
-		}
+		c.checkJump("break", n.Label, n.P)
 	case *ast.Continue:
-		if c.loopDepth == 0 {
-			c.errfCode(n.P, "E011", "continue outside of a loop")
-		} else if n.Label != "" && !c.labelInScope(n.Label) {
-			c.errfCode(n.P, "E058", "continue label %q does not match any enclosing loop", n.Label)
-		}
+		c.checkJump("continue", n.Label, n.P)
 	case *ast.Return:
+		if c.heldAction != "" {
+			c.heldExit("return", n.P)
+		}
 		want := c.current.ReturnType
 		if c.inferReturns != nil && c.current.ReturnUnannotated {
 			if n.Value == nil {
@@ -11580,6 +11647,16 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.inferReturns = nil
 			defer func() { c.inferReturns = prevInfer }()
 		}
+		prevDepth, prevLabels, prevHeld, prevHeldLabels := c.loopDepth, c.loopLabels, c.heldAction, c.heldLabels
+		c.heldLabels = slices.Concat(c.heldLabels, c.loopLabels)
+		c.loopDepth, c.loopLabels = 0, nil
+		c.heldAction = "a `defer`"
+		if n.OnError {
+			c.heldAction = "an `errdefer`"
+		}
+		defer func() {
+			c.loopDepth, c.loopLabels, c.heldAction, c.heldLabels = prevDepth, prevLabels, prevHeld, prevHeldLabels
+		}()
 		if blk, ok := n.Expr.(*ast.BlockExpr); ok {
 			bs := newScope(s)
 			prevMutualRec := c.mutualRecSiblings
@@ -14258,6 +14335,25 @@ func (c *checker) errE040GenericFuncAsValue(p ast.Position, name string, fn *ast
 		name, plural, tps, strings.Join(params, ", "), name, strings.Join(args, ", "))
 }
 
+// selfTypeArgs gives the type arguments of a call of the associated function
+// name on `Self`: the type parameters of the impl, which the function that
+// holds the call has too. It is nil when name has a type parameter of its own.
+func (c *checker) selfTypeArgs(name string) []ast.Type {
+	gd := c.info.Generics[name]
+	if gd == nil {
+		return nil
+	}
+	inScope := c.typeParamsInScope()
+	var args []ast.Type
+	for _, tp := range gd.GenericTypeParams() {
+		if !inScope[tp] {
+			return nil
+		}
+		args = append(args, ast.ParamType{Name: tp})
+	}
+	return args
+}
+
 func (c *checker) typeParamsInScope() map[string]bool {
 	var set map[string]bool
 	add := func(d *ast.FuncDecl) {
@@ -14427,6 +14523,8 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	}
 	c.current = fn
 	c.loopDepth = 0
+	prevHeld := c.heldAction
+	c.heldAction = ""
 	mySiblings := c.mutualRecSiblings
 	c.captureSink = func(name string, t ast.Type) {
 		if _, ok := captured[name]; ok {
@@ -14455,6 +14553,7 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 		c.captureOuter = prevOuter
 		c.captureChain = c.captureChain[:len(c.captureChain)-1]
 		c.loopDepth = prevLoop
+		c.heldAction = prevHeld
 	}()
 
 	c.checkBlock(fn.Body, root)
@@ -15303,8 +15402,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if fa, ok := n.Callee.(*ast.FieldAccess); ok {
 			if tid, ok := fa.Target.(*ast.Ident); ok {
-				if tid.Name == "Self" && c.current != nil && c.current.MethodRecv != "" {
-					tid.Name = c.current.MethodRecv
+				onSelf := false
+				if recv := c.selfReceiver(); tid.Name == "Self" && recv != "" {
+					tid.Name = recv
+					onSelf = true
 				}
 				if _, shadowed := c.identValueBinding(tid.Name, s); !shadowed {
 					if c.typeParamDecl(tid.Name) != nil {
@@ -15361,6 +15462,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 								n.Callee = &ast.Ident{P: fa.P, Name: mangled}
 								if n.SourceCallee == "" {
 									n.SourceCallee = fa.Field
+								}
+								if onSelf && len(n.TypeArgs) == 0 {
+									n.TypeArgs = c.selfTypeArgs(mangled)
 								}
 							} else {
 								c.errfCode(n.P, "E043", "%s.%s is a method; call it on a value (`v.%s(...)`), not on the type — only associated functions (no receiver) use `%s.%s(...)`",
@@ -16920,6 +17024,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.inferReturns = &lamRets
 		}
 		c.loopDepth = 0
+		prevHeld := c.heldAction
+		c.heldAction = ""
 		c.captureSink = func(name string, t ast.Type) {
 			if _, ok := captured[name]; ok {
 				return
@@ -16939,6 +17045,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.captureSink = prevSink
 		c.captureOuter = prevOuter
 		c.loopDepth = prevLoop
+		c.heldAction = prevHeld
 		c.inferReturns = prevInfer
 		var openResult *litLocal
 		var openVals []ast.Expr
@@ -21021,7 +21128,7 @@ func commonIntegerWidth(lt, rt ast.Type) (ast.NumberType, bool) {
 		return ast.NumberType{}, false
 	}
 	if ln.IsSigned() != rn.IsSigned() {
-		for _, candidate := range []ast.NumberType{{Width: 32, Signed: true}, {Width: 64, Signed: true}} {
+		for _, candidate := range []ast.NumberType{{Width: 16, Signed: true}, {Width: 32, Signed: true}, {Width: 64, Signed: true}} {
 			if (ast.Equal(ln, candidate) || losslessNumericWiden(ln, candidate)) && (ast.Equal(rn, candidate) || losslessNumericWiden(rn, candidate)) {
 				return candidate, true
 			}

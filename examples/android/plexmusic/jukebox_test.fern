@@ -306,7 +306,7 @@ function asked(part: string): i32 {
 // and `place` are the last texts that it kept. `started` has each stream
 // that it started, and `answers` has each answer that it gave to a media
 // browser.
-struct Rig { dir: string, clock: Cell[i64], sounds: Cell[i32[]], shown: Cell[string[]], session: Cell[string], prefs: Cell[string], place: Cell[string], backs: Cell[i32], started: Cell[i32[]], answers: Cell[string[]] }
+struct Rig { dir: string, clock: Cell[i64], sounds: Cell[i32[]], shown: Cell[string[]], session: Cell[string], prefs: Cell[string], place: Cell[string], backs: Cell[i32], started: Cell[i32[]], answers: Cell[string[]], wakes: Cell[string[]] }
 
 function rig(name: string): Rig {
   let dir = ROOT + "/phone-" + name;
@@ -320,7 +320,7 @@ function rig(name: string): Rig {
   let cleared = write_file(ROOT + "/log.txt", "");
   let none: i32[] = [];
   let no_text: string[] = [];
-  Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none), answers: cell_new(no_text) }
+  Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none), answers: cell_new(no_text), wakes: cell_new(no_text) }
 }
 
 function part(path: string, at: i64, n: i32): u8[] {
@@ -399,8 +399,11 @@ function device(r: Rig): player.Device {
     show: (now: tune.Now): () => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
     quit: (title: string): () => {},
     answer: (id: i32, items: jukebox.Shown[]): () => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if i.playable { "!" } else { "" })).join(","))),
-    wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
-    sleep: (a: tune.Awake): () => {},
+    wake: (radio: bool): tune.Awake => {
+      r.wakes.set(r.wakes.get().append(if radio { "radio" } else { "cpu" }));
+      tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: if radio { 1 as usize } else { 0 as usize } } }
+    },
+    sleep: (a: tune.Awake): () => r.wakes.set(r.wakes.get().append("sleep")),
     size: (path: string): i64 => file_len(path),
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
     read: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
@@ -547,6 +550,17 @@ function test_a_track_plays(): test.TestOutcome {
   let words = sim.shows(s, "Morning comes");
   let told = r.shown.get();
   test.assert_eq(queue(m) + " " + state + " " + sound + " " + flags([open, words, asked("/:/timeline") > 0, told.contains("Morning Fern true true")]), "301,302 at 0 true true true true true true -602 -350 2 301 302 true true true true")
+}
+
+// The Wi-Fi radio stays awake while the files of the tracks come. When the
+// phone has them, only the CPU stays awake, until the track stops.
+function test_the_radio_sleeps_with_the_files_on_the_phone(): test.TestOutcome {
+  let r = rig("radio");
+  let s = open_album(r, started(r), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "1. Morning Fern")), 400i64);
+  let playing = r.wakes.get().join(" ");
+  s = wait(r, sim.send(s, jukebox.Toggle), 100i64);
+  test.assert_eq(playing + " / " + r.wakes.get().join(" "), "radio sleep cpu / radio sleep cpu sleep")
 }
 
 function test_the_next_track_follows(): test.TestOutcome {
@@ -1014,6 +1028,7 @@ pub function main(): i32 {
   r = r.it("a person signs in with a code, and the player finds the server and the library", test_the_sign_in);
   r = r.it("the tabs show the artists, the albums and the playlists of the library", test_the_library);
   r = r.it("a tap on a track gets its file and plays it", test_a_track_plays);
+  r = r.it("the Wi-Fi radio sleeps when the phone has the files", test_the_radio_sleeps_with_the_files_on_the_phone);
   r = r.it("the next track follows in the same stream, and the queue ends", test_the_next_track_follows);
   r = r.it("a track plays while its file comes, and waits for more of it", test_a_track_plays_while_its_file_comes);
   r = r.it("a track plays on when its file gets its name during a read", test_the_file_gets_its_name_while_the_player_reads);

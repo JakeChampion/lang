@@ -3415,7 +3415,7 @@ function binds_lambda(stmts: ast.Stmt[]): bool {
 }
 
 function is_wide_cap_type(t: string): bool {
-  parser.is_wide_int_type_name(t) || typeinfo.is_float_type_name(t) || typeref.looks_type_var(t)
+  typeinfo.is_wide_int_type_name(t) || typeinfo.is_float_type_name(t) || typeref.looks_type_var(t)
 }
 
 function wcap_cell_name(c: string): string {

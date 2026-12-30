@@ -4,7 +4,11 @@ import "./astbuild";
 import "./derive";
 import "./astwalk";
 import "./util";
+import "./instkey";
+import "./consttable";
 import "./lexer";
+import "./traitparams";
+import "./reserved";
 import "./builtinsigs";
 import "./typeinfo";
 import "./typeref";
@@ -319,14 +323,6 @@ function enum_variant_names(variants: ast.StructDecl[]): string[] {
   out
 }
 
-function concat_enums(a: ast.EnumDecl[], b: ast.EnumDecl[]): ast.EnumDecl[] {
-  let out = a;
-  for i in 0..b.len() {
-    out = out.append(b[i]);
-  }
-  out
-}
-
 // The name as the source writes it: a discard is `_`.
 pub function written_name(name: string): string {
   if name.starts_with("__discard_") {
@@ -340,14 +336,6 @@ pub function discard_name(name: string, line: i32, col: i32, nth: i32): string {
     return name;
   }
   "__discard_" + util.i32_to_string(line) + "_" + util.i32_to_string(col) + "_" + util.i32_to_string(nth)
-}
-
-pub function is_quoted_literal(n: ast.ExprNumber): bool {
-  n.raw.len() > 0 && (n.raw[0] == b'\'' || n.raw.len() > 1 && n.raw[0] == b'b' && n.raw[1] == b'\'')
-}
-
-pub function is_cast_op(op: string): bool {
-  op == ast.CAST
 }
 
 function cast_result_name(u: ast.ExprUnary): string {
@@ -9612,22 +9600,6 @@ pub function import_paths(mod: ast.Module): string[] {
   out
 }
 
-// import_qualifier is the name an import gives to the module it loads: its
-// alias, or the last segment of its path (`json` for `import "std/json"`).
-pub function import_qualifier(im: ast.Import): string {
-  if im.alias.len() > 0 {
-    return im.alias;
-  }
-  let p = util.without_fern_ext(im.path);
-  let start = 0;
-  for i in 0..p.len() {
-    if p[i] == b'/' {
-      start = i + 1;
-    }
-  }
-  slice_unchecked(p, start, p.len()).to_owned()
-}
-
 pub function std_qualifier(mod: ast.Module, name: string): string {
   module_qualifier(mod, "std/" + name)
 }
@@ -9636,7 +9608,7 @@ pub function std_qualifier(mod: ast.Module, name: string): string {
 pub function module_qualifier(mod: ast.Module, want: string): string {
   for imp in mod.imports {
     if library_path_is(imp.path, want) {
-      return import_qualifier(imp);
+      return ast.import_qualifier(imp);
     }
   }
   ""
@@ -9812,271 +9784,6 @@ function without_params(params: string[], bounds: string[], drop: string[]): (st
   (ps, bs)
 }
 
-pub function split_dunder(s: string): string[] {
-  s.split(util.NAME_SEP)
-}
-
-pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): string[] {
-  if util.contains(s, ";") {
-    return util.split_char(s, b';');
-  }
-  // A key with a bracket is the spelling of one type, not a mangled name.
-  if n <= 1 && (util.contains(s, "[") || util.contains(s, "(")) {
-    return [s];
-  }
-  let tokens = split_dunder(s);
-  if n <= 1 && tokens.len() == 1 {
-    return [s];
-  }
-  if n > 1 && tokens.len() <= n {
-    return tokens;
-  }
-  let want = n;
-  if want < 1 {
-    want = 1;
-  }
-  let g = group_tokens(tokens, 0, want, tokens.len() - want, structs, enums);
-  if g.pieces.len() != want || g.at != tokens.len() {
-    if n <= 1 {
-      return [s];
-    }
-    return tokens;
-  }
-  g.pieces
-}
-
-struct Grouped { pieces: string[], at: i32 }
-
-function group_tokens(tokens: string[], at0: i32, n: i32, spare0: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
-  let pieces: string[] = [];
-  let at = at0;
-  let spare = spare0;
-  while pieces.len() < n && at < tokens.len() {
-    let one = take_piece(tokens, at, spare, structs, enums);
-    spare -= one.at - at - 1;
-    pieces = pieces.append(one.pieces[0]);
-    at = one.at;
-  }
-  Grouped { pieces: pieces, at: at }
-}
-
-function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
-  if tokens[at] == "view" && at + 1 < tokens.len() {
-    let elem = take_piece(tokens, at + 1, spare - 1, structs, enums);
-    return Grouped { pieces: ["[" + elem.pieces[0] + "]"], at: elem.at };
-  }
-  if tokens[at] == "arr" && at + 1 < tokens.len() {
-    let elem = take_piece(tokens, at + 1, spare - 1, structs, enums);
-    return Grouped { pieces: [elem.pieces[0] + "[]"], at: elem.at };
-  }
-  if tokens[at] == "tup" {
-    let tup = take_tuple(tokens, at, structs, enums);
-    if tup.at + 1 < tokens.len() && tokens[tup.at] == "fto" {
-      let rest = spare - (tup.at + 1 - at);
-      if rest < 0 {
-        rest = 0;
-      }
-      let ret = take_piece(tokens, tup.at + 1, rest, structs, enums);
-      return Grouped { pieces: [tup.pieces[0] + " => " + ret.pieces[0]], at: ret.at };
-    }
-    return tup;
-  }
-  let span = declared_span(tokens, at, spare + 1, structs, enums);
-  while span > 0 {
-    let k = span - 1;
-    let end = at + span;
-    let cand = join_dunder(tokens, at, end);
-    let params = declared_params(cand, structs, enums);
-    if params == 0 {
-      return Grouped { pieces: [cand], at: end };
-    }
-    if params > 0 && spare - k - params >= 0 {
-      let args = group_tokens(tokens, end, params, spare - k - params, structs, enums);
-      if args.pieces.len() == params {
-        // Built-in enums and generic structs keep their arguments in the
-        // spelling rather than getting a nominal clone with a mangled name.
-        if is_reserved_enum_name(cand) || reserved_generic_params(cand) > 0 {
-          return Grouped { pieces: [cand + "[" + typeref.subst_ty_join(args.pieces, ",", [], []) + "]"], at: args.at };
-        }
-        return Grouped { pieces: [instance_name(cand, join_dunder(args.pieces, 0, params))], at: args.at };
-      }
-    }
-    span = declared_span(tokens, at, k, structs, enums);
-  }
-  Grouped { pieces: [tokens[at]], at: at + 1 }
-}
-
-// The largest count of tokens from `at`, `limit` at most, that spell a
-// declared name. One token is a candidate each time.
-function declared_span(tokens: string[], at: i32, limit: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): i32 {
-  if limit < 2 {
-    return limit;
-  }
-  let best = 1;
-  for sd in structs {
-    let span = name_span(sd.name, tokens, at);
-    if span > best && span <= limit {
-      best = span;
-    }
-  }
-  for ed in enums {
-    let span = name_span(ed.name, tokens, at);
-    if span > best && span <= limit {
-      best = span;
-    }
-  }
-  best
-}
-
-// The count of tokens from `at` that `name` spells, or 0 when it spells no
-// run of them.
-function name_span(name: string, tokens: string[], at: i32): i32 {
-  let pos = 0;
-  for i in at..tokens.len() {
-    if !util.str_eq_at(name, pos, tokens[i]) {
-      return 0;
-    }
-    pos += tokens[i].len();
-    if pos == name.len() {
-      return i - at + 1;
-    }
-    if !util.str_eq_at(name, pos, util.NAME_SEP) {
-      return 0;
-    }
-    pos += util.NAME_SEP.len();
-  }
-  0
-}
-
-function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
-  let close = at + 1;
-  let depth = 1;
-  while close < tokens.len() && depth > 0 {
-    if tokens[close] == "tup" {
-      depth += 1;
-    } else if tokens[close] == "put" {
-      depth -= 1;
-    }
-    if depth > 0 {
-      close += 1;
-    }
-  }
-  let elems = "";
-  let j = at + 1;
-  while j < close {
-    let e = take_piece(tokens, j, close - j - 1, structs, enums);
-    if elems.len() > 0 {
-      elems += ", ";
-    }
-    elems += e.pieces[0];
-    j = e.at;
-  }
-  Grouped { pieces: ["(" + elems + ")"], at: close + 1 }
-}
-
-function declared_params(name: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): i32 {
-  if is_reserved_enum_name(name) {
-    return reserved_enum_tparams(name).len();
-  }
-  if reserved_generic_params(name) > 0 {
-    return reserved_generic_params(name);
-  }
-  for sd in structs {
-    if sd.name == name {
-      return sd.type_params.len();
-    }
-  }
-  for ed in enums {
-    if ed.name == name {
-      return ed.type_params.len();
-    }
-  }
-  -1
-}
-
-function join_dunder(xs: string[], from: i32, to: i32): string {
-  let out = "";
-  for i in from..to {
-    if i > from {
-      out += "__";
-    }
-    out += xs[i];
-  }
-  out
-}
-
-// The name of the instance of the generic `base` that `key` selects.
-pub function instance_name(base: string, key: string): string {
-  util.mangled(base, sanitize_key(key))
-}
-
-pub function sanitize_key(s: string): string {
-  if !util.contains(s, "[]") {
-    return sanitize_plain_key(s);
-  }
-  let out = "";
-  for part in util.split_char(s, b';') {
-    if out.len() > 0 {
-      out += "__";
-    }
-    out += array_key_ref(typeref.parse_type_ref(part));
-  }
-  out
-}
-
-function array_key_ref(t: typeref.TypeRef): string {
-  if t.is_view {
-    return "view__" + array_key_ref(t.args[0]);
-  }
-  if t.array_depth > 0 {
-    return "arr__" + array_key_ref(typeref.TypeRef { ...t, array_depth: t.array_depth - 1 });
-  }
-  let out = sanitize_plain_key(t.base);
-  if t.is_tuple || t.is_fn {
-    out = "tup";
-  }
-  for i in 0..t.args.len() {
-    if t.is_fn && i + 1 == t.args.len() {
-      out += "__put__fto";
-    }
-    out = out + "__" + array_key_ref(t.args[i]);
-  }
-  if t.is_tuple {
-    out += "__put";
-  }
-  out
-}
-
-pub function sanitize_plain_key(s: string): string {
-  let out = "";
-  let run = 0;
-  let i = 0;
-  while i < s.len() {
-    let ch = s[i];
-    let at = i;
-    let rep = "";
-    let plain = false;
-    if ch == b'[' || ch == b',' || ch == b';' {
-      rep = "__";
-    } else if ch == b'(' {
-      rep = "tup__";
-    } else if ch == b')' {
-      rep = "__put";
-    } else if ch == b'=' && i + 1 < s.len() && s[i + 1] == b'>' {
-      rep = "__fto__";
-      i += 1;
-    } else if ch != b']' && ch != b' ' {
-      plain = true;
-    }
-    i += 1;
-    if !plain {
-      out = out + slice_unchecked(s, run, at) + rep;
-      run = i;
-    }
-  }
-  out + slice_unchecked(s, run, s.len())
-}
-
 function spelling_mentions_tparam(name: string, tparams: string[]): bool {
   if name.len() == 0 {
     return false;
@@ -10101,7 +9808,7 @@ function open_enum_settles(have: string, concrete: string, enums: ast.EnumDecl[]
 
 // generic_enum_name is true when name is a generic enum, a built-in one too.
 function generic_enum_name(name: string, enums: ast.EnumDecl[]): bool {
-  genum_index(enums, name) >= 0 || reserved_enum_tparams(name).len() > 0
+  genum_index(enums, name) >= 0 || reserved.reserved_enum_tparams(name).len() > 0
 }
 
 // settle_open_parts gives each open part of have the part of other at the same
@@ -10220,7 +9927,7 @@ function bind_argument_types(pattern: string, concrete: string, tparams: string[
     if concrete.len() > mpfx.len() && concrete.starts_with(mpfx) {
       let pp = typeref.split_top_commas(slice_unchecked(pattern, pb + 1, pattern.len() - 1));
       let ckey = slice_unchecked(concrete, mpfx.len(), concrete.len());
-      let cp = split_key(ckey + "", pp.len(), structs, enums);
+      let cp = instkey.split_key(ckey + "", pp.len(), structs, enums);
       if pp.len() == cp.len() {
         let b2 = binds;
         for j2 in 0..pp.len() {
@@ -10850,7 +10557,7 @@ function clone_recv_ret_of(funcs: MFns, tyname: string, method: string): string 
   for sd in generic {
     if is_clone_of(tyname, sd.name) {
       let key = slice_unchecked(tyname, sd.name.len() + 2, tyname.len()).to_owned();
-      let args = split_key(key, sd.type_params.len(), funcs.structs, funcs.enums);
+      let args = instkey.split_key(key, sd.type_params.len(), funcs.structs, funcs.enums);
       if args.len() != sd.type_params.len() {
         return "";
       }
@@ -11625,7 +11332,7 @@ pub function inst_struct(ot: string, funcs: MFns): InstStruct {
         let gi = first_struct_named(funcs, slice_unchecked(ot, 0, k).to_owned(), true);
         if gi >= 0 && (si < 0 || gi < si) {
           si = gi;
-          cts = split_key(slice_unchecked(ot, k + 2, ot.len()).to_owned(), funcs.structs[gi].type_params.len(), funcs.structs, funcs.enums);
+          cts = instkey.split_key(slice_unchecked(ot, k + 2, ot.len()).to_owned(), funcs.structs[gi].type_params.len(), funcs.structs, funcs.enums);
         }
       }
       k += 1;
@@ -11731,6 +11438,10 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       }
       if k >= 0 {
         return ast.ExprIdent(ast.ExprIdent { ...id, name: cts[k] });
+      }
+      // `Self` in an impl of a generic type is the type with its arguments.
+      if !typeref.plain_type_spelling(id.name) {
+        return ast.ExprIdent(ast.ExprIdent { ...id, name: typeref.subst_ty(id.name, tparams, cts) });
       }
       return e;
     },
@@ -12257,7 +11968,7 @@ pub function concrete_array_method_name(receiver: string, method: string): strin
   if typeref.spelling_is_view(receiver) {
     prefix = "__cviewm_";
   }
-  util.mangled(prefix + sanitize_key(elem), method)
+  util.mangled(prefix + instkey.sanitize_key(elem), method)
 }
 
 pub function generic_array_method_name(receiver: string, method: string): string {
@@ -12480,7 +12191,7 @@ pub function mg_ty(ty: string, gstructs: ast.StructDecl[], ins: Insts): TyIns {
         key += pr.ty;
       }
       cur = cur.iadd(base, key);
-      return TyIns { ty: instance_name(base, key), mins: cur };
+      return TyIns { ty: instkey.instance_name(base, key), mins: cur };
     }
     let cur2 = ins;
     let ninner = "";
@@ -12999,57 +12710,6 @@ pub function param_names(params: ast.ParamDecl[]): string[] {
   out
 }
 
-pub function is_reserved_enum_name(name: string): bool {
-  name == "Option" || name == "Result" || name == "IoError" || name == "Body" || name == "StreamFault"
-}
-
-pub function reserved_enum_tparams(name: string): string[] {
-  if name == "Option" {
-    return ["T"];
-  }
-  if name == "Result" {
-    return ["T", "E"];
-  }
-  let none: string[] = [];
-  none
-}
-
-// The type parameters of a built-in generic struct, which has no
-// declaration in the program, or 0 for any other name.
-pub function reserved_generic_params(name: string): i32 {
-  if name == "Map" {
-    return 2;
-  }
-  if name == "Cell" {
-    return 1;
-  }
-  0
-}
-
-pub function is_reserved_struct_name(name: string): bool {
-  if name.len() == 0 || name[0] < b'A' || name[0] > b'Z' {
-    return false;
-  }
-  let reserved: string[] = [
-    "BodySource", "ByteStream", "Cell", "ChunkProducer", "Dir", "DirEntry", "DirEntryBytes", "FileStat",
-    "FsStat", "HeaderMap", "HttpRequest", "HttpResponse", "Map",
-    "MountEntry", "Pipe", "ProcessResult", "Pty",
-    "Reader", "Socket", "WinSize", "Writer",
-  ];
-  util.index_of_str(reserved, name) >= 0
-}
-
-pub function reserved_struct_tparams(name: string): string[] {
-  if name == "Cell" {
-    return ["T"];
-  }
-  if name == "Map" {
-    return ["K", "V"];
-  }
-  let none: string[] = [];
-  none
-}
-
 pub function resource_collision(mod: ast.Module, idx: i32): string {
   let name = mod.resources[idx].name;
   for j in 0..idx {
@@ -13057,7 +12717,7 @@ pub function resource_collision(mod: ast.Module, idx: i32): string {
       return "resource";
     }
   }
-  if is_reserved_struct_name(name) {
+  if reserved.is_reserved_struct_name(name) {
     return "struct";
   }
   for sd in mod.structs {
@@ -13065,7 +12725,7 @@ pub function resource_collision(mod: ast.Module, idx: i32): string {
       return "struct";
     }
   }
-  if is_reserved_enum_name(name) {
+  if reserved.is_reserved_enum_name(name) {
     return "enum";
   }
   for ed in mod.enums {
@@ -13149,82 +12809,6 @@ pub function named_marker_value(e: ast.Expr): ast.Expr {
     },
     _ => {
       return e;
-    }
-  }
-}
-
-pub function default_nonconst_reason(e: ast.Expr): (string, bool) {
-  match e {
-    ast.ExprBytes(_) => {
-      return ("is an array literal", true);
-    },
-    ast.ExprNumber(n) => {
-      return ("", false);
-    },
-    ast.ExprString(st) => {
-      return ("", false);
-    },
-    ast.ExprBool(b) => {
-      return ("", false);
-    },
-    ast.ExprIdent(id) => {
-      return ("reads \"" + id.name + "\"", true);
-    },
-    ast.ExprUnary(u) => {
-      if is_cast_op(u.op) {
-        return ("is a cast", true);
-      }
-      return default_nonconst_reason(u.operand);
-    },
-    ast.ExprBinary(b) => {
-      let (lwhy, lbad) = default_nonconst_reason(b.left);
-      if lbad {
-        return (lwhy, true);
-      }
-      return default_nonconst_reason(b.right);
-    },
-    ast.ExprCall(c) => {
-      match c.callee {
-        ast.ExprIdent(id) => {
-          return ("calls \"" + id.name + "\"", true);
-        },
-        _ => {
-          return ("is a call", true);
-        }
-      }
-    },
-    ast.ExprFieldAccess(fa) => {
-      return ("is a field access", true);
-    },
-    ast.ExprIndex(ix) => {
-      return ("is an index", true);
-    },
-    ast.ExprLambda(lm) => {
-      return ("is a lambda", true);
-    },
-    ast.ExprStructLit(sl) => {
-      return ("is a struct literal", true);
-    },
-    ast.ExprArray(al) => {
-      return ("is an array literal", true);
-    },
-    ast.ExprTuple(tl) => {
-      return ("is a tuple literal", true);
-    },
-    ast.ExprSlice(sl) => {
-      return ("is not a constant expression", true);
-    },
-    ast.ExprMapLit(ml) => {
-      return ("is not a constant expression", true);
-    },
-    ast.ExprFString(fs) => {
-      return ("is not a constant expression", true);
-    },
-    ast.ExprUnknown(uk) => {
-      return ("", false);
-    },
-    ast.ExprZero(_) => {
-      return ("", false);
     }
   }
 }
@@ -13606,40 +13190,6 @@ function erase_view_struct(sd: ast.StructDecl): ast.StructDecl {
   ast.StructDecl { ...sd, fields: fields }
 }
 
-pub function desugar_trait_params(mod: ast.Module, traits: string[], spelled: bool): ast.Module {
-  if traits.len() == 0 {
-    return mod;
-  }
-  let funcs: ast.FuncDecl[] = [];
-  for fd in mod.funcs {
-    funcs = funcs.append(desugar_fn_trait_params(fd, traits, spelled));
-  }
-  ast.Module { ...mod, funcs: funcs }
-}
-
-function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bool): ast.FuncDecl {
-  if fd.impl_trait.len() > 0 {
-    return fd;
-  }
-  let params: ast.ParamDecl[] = [];
-  let type_params = fd.type_params;
-  let bound_traits = fd.bound_traits;
-  let all_type_params = fd.all_type_params;
-  for p in fd.params {
-    let tr = typeref.parse_type_ref(p.type_name);
-    if tr.array_depth > 0 || tr.is_tuple || tr.is_fn || tr.is_view || !util.has_str(traits, tr.base) || util.has_str(all_type_params, tr.base) {
-      params = params.append(p);
-      continue;
-    }
-    let tp = fresh_trait_param("T_" + p.name, all_type_params, spelled);
-    type_params = type_params.append(tp);
-    bound_traits = bound_traits.append(p.type_name);
-    all_type_params = all_type_params.append(tp);
-    params = params.append(ast.ParamDecl { ...p, type_name: tp });
-  }
-  ast.FuncDecl { ...fd, params: params, type_params: type_params, bound_traits: bound_traits, all_type_params: all_type_params }
-}
-
 pub function is_platform_param(fd: ast.FuncDecl, i: i32, qual: string): bool {
   let t = fd.params[i].type_name;
   for name in ["Host", "Platform"] {
@@ -13686,19 +13236,6 @@ pub function trait_decl_names(traits: ast.TraitDecl[]): string[] {
     out = out.append(t.name);
   }
   out
-}
-
-function fresh_trait_param(want: string, taken: string[], spelled: bool): string {
-  let name = want;
-  let n = 1;
-  while util.has_str(taken, name) || util.has_str(taken, "0_" + name) {
-    name = want + util.i32_to_string(n);
-    n += 1;
-  }
-  if spelled {
-    return "0_" + name;
-  }
-  name
 }
 
 pub struct TraitDefault { trait_name: string, trait_params: string[], trait_consts: string[], method: ast.FuncDecl }
@@ -13865,7 +13402,7 @@ pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
   }
   let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
   for imported in mod.imports {
-    if import_qualifier(imported) == qualifier {
+    if ast.import_qualifier(imported) == qualifier {
       return true;
     }
   }
@@ -15238,166 +14775,6 @@ function skip_decl_modifier(p: Par, name: string, before: string): Par {
   probe
 }
 
-pub function is_lanes_type_name(t: string): bool {
-  typeinfo.lanes_width(t) > 0
-}
-
-// The names of the types that a 64-bit integer slot holds. A Socket is one:
-// its descriptor number, and above it the close count of that number.
-pub function is_wide_int_type_name(t: string): bool {
-  t == "i64" || t == "u64" || t == "Socket"
-}
-
-pub struct ConstTable { names: string[], values: ast.Expr[] }
-
-pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: ConstTable): ConstTable {
-  let wanted = util.name_index(names);
-  let found = util.name_index(t.names);
-  let values = t.values;
-  for fd in funcs {
-    if fd.is_const && wanted.has(fd.name) && fd.body.len() == 1 {
-      if let ast.StmtReturn(r) = fd.body[0] {
-        values = values.append(astwalk.substitute_consts_expr(const_value(fd, r.value), found, values));
-        found = util.grown(found, fd.name);
-      }
-    }
-  }
-  ConstTable { names: found.names, values: values }
-}
-
-pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
-  if t.names.len() == 0 {
-    return mod;
-  }
-  let named = util.name_index(t.names);
-  // The place in `mod.funcs` of the first const with each name of the table.
-  let ranks = util.filled(t.names.len(), mod.funcs.len());
-  for at in 0..mod.funcs.len() {
-    if mod.funcs[at].is_const {
-      let k = named.find(mod.funcs[at].name);
-      if k >= 0 && ranks[k] > at {
-        ranks = ranks.with(k, at);
-      }
-    }
-  }
-  let funcs: ast.FuncDecl[] = [];
-  for at in 0..mod.funcs.len() {
-    let fd = mod.funcs[at];
-    if fd.is_const {
-      if astwalk.names_any(fd.body, named) {
-        funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts_before(fd.body, named, t.values, ranks, at) });
-      } else {
-        funcs = funcs.append(fd);
-      }
-      continue;
-    }
-    let bound: string[] = [];
-    let params: ast.ParamDecl[] = [];
-    for p in fd.params {
-      params = params.append(ast.ParamDecl { ...p, default_value: astwalk.substitute_consts_expr(p.default_value, named, t.values) });
-      bound = astwalk.append_bound_name(bound, p.name);
-    }
-    if fd.receiver_name.len() > 0 {
-      bound = bound.append(fd.receiver_name);
-    }
-    if !astwalk.names_any(fd.body, named) {
-      funcs = funcs.append(ast.FuncDecl { ...fd, params: params });
-      continue;
-    }
-    funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, named, t.values) });
-  }
-  ast.Module { ...mod, funcs: funcs }
-}
-
-pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
-  let qualifiers: string[] = [];
-  for imp in mod.imports {
-    qualifiers = qualifiers.append(import_qualifier(imp));
-  }
-  let types: string[] = [];
-  for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "bool", "string", "str", "char"] {
-    if !util.has_str(qualifiers, prim) {
-      types = types.append(prim);
-    }
-  }
-  for sd in mod.structs {
-    types = types.append(sd.name);
-  }
-  let enums: string[] = [];
-  for ed in mod.enums {
-    types = types.append(ed.name);
-    enums = enums.append(ed.name);
-  }
-  let enum_assoc: string[] = [];
-  for im in mod.impls {
-    let im_base = util.base_type_name(im.impl_type);
-    if util.has_str(enums, im_base) {
-      for mn in im.method_names {
-        enum_assoc = enum_assoc.append(im_base + "." + mn);
-      }
-    }
-  }
-  let index = util.name_index(types);
-  let funcs: ast.FuncDecl[] = [];
-  for fd in mod.funcs {
-    let bound: string[] = [];
-    for p in fd.params {
-      bound = astwalk.append_bound_name(bound, p.name);
-    }
-    if fd.receiver_name.len() > 0 {
-      bound = bound.append(fd.receiver_name);
-    }
-    let fn_types = astwalk.TypeNames { index: index, params: util.append_all(fd.type_params, fd.all_type_params) };
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.rewrite_assoc_const_reads(fd.body, bound, fn_types, enums, enum_assoc) });
-  }
-  ast.Module { ...mod, funcs: funcs }
-}
-
-// The consts whose uses become their value: each one without a type, and
-// each one whose value is a literal of exactly its declared type.
-function substituted_const_names(funcs: ast.FuncDecl[]): string[] {
-  let out: string[] = [];
-  for fd in funcs {
-    if fd.is_const && (fd.ret_type == "" || typed_literal_const(fd)) {
-      out = out.append(fd.name);
-    }
-  }
-  out
-}
-
-function typed_literal_const(fd: ast.FuncDecl): bool {
-  if fd.body.len() != 1 {
-    return false;
-  }
-  let ast.StmtReturn(r) = fd.body[0] else {
-    return false;
-  };
-  match r.value {
-    ast.ExprNumber(n) => {
-      return fd.ret_type == "i32" && n.suffix == "" && !n.is_float && !ast.is_unit_literal(n) && !is_quoted_literal(n);
-    },
-    ast.ExprBool(_) => {
-      return fd.ret_type == "bool";
-    },
-    ast.ExprString(_) => {
-      return fd.ret_type == "string";
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-// A typed const's literal keeps its declared type at each use.
-function const_value(fd: ast.FuncDecl, value: ast.Expr): ast.Expr {
-  if let ast.ExprNumber(n) = value {
-    if fd.ret_type == "i32" && n.suffix == "" {
-      return ast.ExprNumber(ast.ExprNumber { ...n, suffix: "i32" });
-    }
-  }
-  value
-}
-
 function settle_const_types(funcs: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[]): ast.FuncDecl[] {
   let known: ast.ParamDecl[] = [];
   let out: ast.FuncDecl[] = [];
@@ -15749,12 +15126,12 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
   }
   let parsed = ast.Module { funcs: funcs, structs: structs, imports: imports, faults: faults, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
   if !verbatim {
-    let inferred = substituted_const_names(funcs);
+    let inferred = consttable.substituted_const_names(funcs);
     let nothing: string[] = [];
-    parsed = substitute_const_refs(parsed, inferred_const_table(funcs, inferred, ConstTable { names: nothing, values: [] }));
-    parsed = rewrite_assoc_const_reads(parsed);
+    parsed = consttable.substitute_const_refs(parsed, consttable.inferred_const_table(funcs, inferred, consttable.ConstTable { names: nothing, values: [] }));
+    parsed = consttable.rewrite_assoc_const_reads(parsed);
     parsed = ast.Module { ...parsed, funcs: settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
-    parsed = desugar_trait_params(parsed, trait_decl_names(traits), false);
+    parsed = traitparams.desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
   let labelled = labels.resolve_labels_module(assocproj.resolve_assoc_projections(parsed));
   if !verbatim {
@@ -15901,80 +15278,4 @@ function mute_funcs_at(funcs: ast.FuncDecl[], at: FaultAt): ast.FuncDecl[] {
     out = out.append(ast.FuncDecl { ...fd, body: body, params: params });
   }
   out
-}
-
-pub function merge_module(into: ast.Module, from: ast.Module): ast.Module {
-  let nfuncs = into.funcs;
-  for fi in 0..from.funcs.len() {
-    nfuncs = nfuncs.append(from.funcs[fi]);
-  }
-  let nstructs = into.structs;
-  for si in 0..from.structs.len() {
-    nstructs = nstructs.append(from.structs[si]);
-  }
-  let nresources = into.resources;
-  for ri in 0..from.resources.len() {
-    nresources = nresources.append(from.resources[ri]);
-  }
-  let nmarks = into.marks;
-  for pv in from.marks {
-    nmarks = nmarks.append(pv);
-  }
-  let nexports = into.exports;
-  for xi in 0..from.exports.len() {
-    nexports = nexports.append(from.exports[xi]);
-  }
-  let nimpls = into.impls;
-  for nii in 0..from.impls.len() {
-    nimpls = nimpls.append(from.impls[nii]);
-  }
-  let ntdecls = into.trait_decls;
-  for tdi2 in 0..from.trait_decls.len() {
-    ntdecls = ntdecls.append(from.trait_decls[tdi2]);
-  }
-  let ntreqs = into.trait_reqs;
-  for nti in 0..from.trait_reqs.len() {
-    ntreqs = ntreqs.append(from.trait_reqs[nti]);
-  }
-  assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls })
-}
-
-pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: string): ast.Module {
-  let nfuncs = into.funcs;
-  for fi in 0..from.funcs.len() {
-    let fd = from.funcs[fi];
-    nfuncs = nfuncs.append(ast.FuncDecl { ...fd, name: prefix + "." + fd.name, is_pub: true });
-  }
-  let nstructs = into.structs;
-  for si in 0..from.structs.len() {
-    let sd = from.structs[si];
-    nstructs = nstructs.append(ast.StructDecl { name: prefix + "." + sd.name, fields: sd.fields, type_params: sd.type_params, const_params: sd.const_params, derives: sd.derives, line: sd.line, col: sd.col, enum_owner: sd.enum_owner, must_consume: sd.must_consume, secret: sd.secret, value_type: sd.value_type, variant_field_names: sd.variant_field_names, is_pub: true, is_package: false, opaque: sd.opaque, module: sd.module });
-  }
-  let nresources = into.resources;
-  for ri in 0..from.resources.len() {
-    let rd = from.resources[ri];
-    nresources = nresources.append(ast.ResourceDecl { ...rd, name: prefix + "." + rd.name });
-  }
-  let nmarks = into.marks;
-  for pv in from.marks {
-    nmarks = nmarks.append(ast.FuncMark { ...pv, func_name: prefix + "." + pv.func_name });
-  }
-  let nexports = into.exports;
-  for xi in 0..from.exports.len() {
-    let xb = from.exports[xi];
-    nexports = nexports.append(ast.ExportBinding { func_name: prefix + "." + xb.func_name, iface: xb.iface, wit: xb.wit, c_abi: xb.c_abi, method: xb.method, jni: xb.jni });
-  }
-  let nimpls = into.impls;
-  for nii in 0..from.impls.len() {
-    nimpls = nimpls.append(from.impls[nii]);
-  }
-  let ntdecls = into.trait_decls;
-  for tdi2 in 0..from.trait_decls.len() {
-    ntdecls = ntdecls.append(from.trait_decls[tdi2]);
-  }
-  let ntreqs = into.trait_reqs;
-  for nti in 0..from.trait_reqs.len() {
-    ntreqs = ntreqs.append(from.trait_reqs[nti]);
-  }
-  assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls })
 }

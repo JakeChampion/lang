@@ -397,7 +397,29 @@ function test_sound(): test.TestOutcome {
   bus.write16(g, 0x04000062, 0xF080);
   bus.write16(g, 0x04000064, 0x8700);
   gba.run(m, gba.FRAME_CYCLES);
-  test.assert_eq(quiet.to_string() + " " + queue.to_string() + " " + (loudest(m) > 1000).to_string(), "0 4096 true")
+  test.assert_eq(quiet.to_string() + " " + queue.to_string() + " " + (loudest(m) > 1000).to_string(), "0 8192 true")
+}
+
+// The third channel plays one table while the program changes the other one.
+function test_two_tables(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let g = m.g;
+  bus.write16(g, 0x04000084, 0x80);
+  bus.write16(g, 0x04000082, 0x0002);
+  bus.write16(g, 0x04000080, 0x4477);
+  // The table 1 plays, and the table 0 gets a tone.
+  bus.write16(g, 0x04000070, 0xC0);
+  for k in 0..4 {
+    bus.write32(g, 0x04000090 + k * 4, if k < 2 { 0xFFFFFFFFu32 as i32 } else { 0 });
+  }
+  bus.write16(g, 0x04000072, 0x2000);
+  bus.write16(g, 0x04000074, 0x8600);
+  gba.run(m, gba.FRAME_CYCLES);
+  let first = loudest(m);
+  bus.write16(g, 0x04000070, 0x80);
+  gba.run(m, gba.FRAME_CYCLES);
+  test.assert_eq((first < 200).to_string() + " " + (loudest(m) > 1000).to_string(), "true true")
 }
 
 // A queue that plays 131072 samples a second, each the opposite of the
@@ -435,7 +457,7 @@ function test_sound_side(): test.TestOutcome {
   gba.run(m, gba.FRAME_CYCLES);
   let frames = gba.sound(m);
   let n = frames.len();
-  test.assert_eq(frames[n - 2].to_string() + " " + frames[n - 1].to_string(), "4096 0")
+  test.assert_eq(frames[n - 2].to_string() + " " + frames[n - 1].to_string(), "8192 0")
 }
 
 // A button that is down is a 0 in the register of the buttons.
@@ -489,6 +511,7 @@ function main(): i32 {
   r = r.it("a small memory", test_small_memory);
   r = r.it("a plain memory", test_plain_memory);
   r = r.it("the clock of a cartridge", test_cartridge_clock);
+  r = r.it("the two tables of a wave", test_two_tables);
   r = r.it("the sound", test_sound);
   r = r.it("the mean of a fast queue", test_sound_mean);
   r = r.it("a queue on one side", test_sound_side);

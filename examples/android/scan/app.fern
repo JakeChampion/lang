@@ -76,7 +76,6 @@ function controlled(c: camera.Camera, k: scanner.Control): bool {
 
 function app_main(ctx: usize): usize {
   android.orientation(ctx, android.ORIENTATION_PORTRAIT);
-  android.keep_screen_on(ctx, true);
   let seen = cell_new(false);
   let hot = cell_new(-1);
   let d = scanner.Device {
@@ -93,6 +92,7 @@ function app_main(ctx: usize): usize {
     save: (name: string, bytes: u8[]): bool => media.save(android.env(ctx), android.activity_object(ctx), name, PDF, scanner.FOLDER, bytes),
     share: (name: string, bytes: u8[]): bool => media.share(ctx, name, PDF, scanner.FOLDER, bytes),
     heat: (): i32 => heat(hot, ctx),
+    awake: (on: bool): () => android.keep_screen_on(ctx, on),
   };
   let last = app.run(ctx, scanner.start(), scanner.program(d));
   if let Some(c) = last.cam {

@@ -1,0 +1,347 @@
+// Tests of std/jpeg2000: the images of the data of the vectors, the
+// files, the errors, the limits, and each cut of the data.
+import "std/base64";
+import "std/hash/crc32";
+import "std/i32";
+import "std/jpeg2000";
+import "std/option";
+import "std/test";
+import "./jpeg2000_vectors";
+
+// The limit of the pixels for the decoder in these tests.
+const LIMIT: i64 = 1000000i64;
+
+function vector(name: string): u8[] {
+  for c in jpeg2000_vectors.cases() {
+    if c.name == name {
+      return base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  []
+}
+
+// The sample of the picture of scripts/gen-jpeg2000-vectors.py at the
+// column `x` and the row `y` of the component `k`.
+function level(x: i32, y: i32, k: i32, bits: i32, signed: bool): i32 {
+  let mask = (1i64 << bits) - 1i64;
+  let noise = (x * 7 + y * 13 + k * 31 + (x * y >> 2)) as i64 * 2654435761i64 >> 7 & mask;
+  let smooth = (x * 3 + y * 5 + k * 11) as i64 << (bits - 8).max(0) & mask;
+  let v = if (x / 11 + y / 6) % 4 == 0 { noise } else { smooth };
+  v as i32 - (if signed { 1 << bits - 1 } else { 0 })
+}
+
+// The size of `i`, the count of its planes, and the CRC-32 of its
+// samples with 2 bytes each.
+function summary(i: jpeg2000.Image): string {
+  let bytes: u8[] = [];
+  for p in i.planes {
+    for k in 0..p.width * p.height {
+      let v = i.samples[p.base + k];
+      bytes = bytes.append((v >> 8 & 255) as u8).append((v & 255) as u8);
+    }
+  }
+  f"{i.width}x{i.height} {i.planes.len()} {crc32.of(bytes)}"
+}
+
+// The image of `data` as `summary` gives it, or the error.
+function image(data: [u8], most: i64, reduce: i32): string {
+  match jpeg2000.decode(data, most, reduce) {
+    Ok(i) => summary(i),
+    Err(e) => e.message(),
+  }
+}
+
+// The largest error of a sample of `i` against the picture, and the sum
+// of the errors.
+function errors(i: jpeg2000.Image, c: jpeg2000_vectors.Case): (i32, i32) {
+  let most = 0;
+  let total = 0;
+  for k in 0..i.planes.len() {
+    let p = i.planes[k];
+    for at in 0..p.width * p.height {
+      let e = (i.samples[p.base + at] - level(at % p.width, at / p.width, k, c.bits, c.signed)).abs();
+      most = most.max(e);
+      total += e;
+    }
+  }
+  (most, total)
+}
+
+// What is wrong with the image of the case `c`, or no text.
+function fault(c: jpeg2000_vectors.Case): string {
+  let data = base64.decode(c.data).unwrap_or([]);
+  if c.most == 0 {
+    let got = image(data, LIMIT, c.reduce);
+    return if got == c.want { "" } else { c.name + ": " + got + ", and not " + c.want };
+  }
+  let Ok(i) = jpeg2000.decode(data, LIMIT, c.reduce) else {
+    return c.name + ": no image";
+  };
+  let (most, total) = errors(i, c);
+  let size = f"{i.width}x{i.height} {i.planes.len()}";
+  if size != c.want || most > c.most || total > c.total {
+    return f"{c.name}: {size} with errors of {most} and {total}, and not {c.want} with {c.most} and {c.total}";
+  }
+  ""
+}
+
+// Each case gives the picture that the encoder started from, or the
+// samples that the reference decoder gives.
+function test_vectors(): test.TestOutcome {
+  for c in jpeg2000_vectors.cases() {
+    let wrong = fault(c);
+    if wrong != "" {
+      return test.fail(wrong);
+    }
+  }
+  test.assert_eq(jpeg2000_vectors.cases().len() > 60, true)
+}
+
+function name_of(c: jpeg2000.Colour): string {
+  match c {
+    jpeg2000.Gray => "gray",
+    jpeg2000.Rgb => "rgb",
+    jpeg2000.Ycc => "ycc",
+    jpeg2000.Cmyk => "cmyk",
+    jpeg2000.Unknown => "unknown",
+  }
+}
+
+// The pixels of the file `data`: the size, the count of the bytes of a
+// pixel, the colour space, the plane of the opacity, the count of the
+// planes, and the CRC-32 of the pixels and the opacity.
+function pixels(data: [u8]): string {
+  let Ok(i) = jpeg2000.decode(data, LIMIT, 0) else {
+    return "no image";
+  };
+  let p = i.pixels();
+  let bytes: u8[] = [];
+  bytes = bytes.concat(p.bytes).concat(p.alpha);
+  f"{p.width}x{p.height} {p.channels} {name_of(i.colour)} {i.opacity} {i.planes.len()} {crc32.of(bytes)}"
+}
+
+// Each file gives the pixels that its boxes make from the picture.
+function test_files(): test.TestOutcome {
+  for c in jpeg2000_vectors.files() {
+    let got = pixels(base64.decode(c.data).unwrap_or([]));
+    if got != c.want {
+      return test.fail(c.name + ": " + got + ", and not " + c.want);
+    }
+  }
+  test.assert_eq(jpeg2000_vectors.files().len(), 16)
+}
+
+// The offset in `data` of the first marker `marker`, or -1.
+function marker_at(data: [u8], marker: i32): i32 {
+  for k in 0..data.len() - 1 {
+    if data[k] == 0xffu8 && data[k + 1] as i32 == marker {
+      return k;
+    }
+  }
+  -1
+}
+
+// `data` with `more` before its byte `at`.
+function inserted(data: [u8], at: i32, more: [u8]): u8[] {
+  let out: u8[] = [];
+  out.concat(data[0:at]).concat(more).concat(data[at:data.len()])
+}
+
+// A file of one box that is not the codestream, after the signature.
+function no_codestream(): u8[] {
+  [0, 0, 0, 12, 0x6a, 0x50, 0x20, 0x20, 13, 10, 0x87, 10, 0, 0, 0, 12, 0x66, 0x74, 0x79, 0x70, 0x6a, 0x70, 0x32, 0x20]
+}
+
+function test_errors(): test.TestOutcome {
+  let data = vector("one component");
+  let code = marker_at(data, 0x52);
+  let tile = marker_at(data, 0x90);
+  let got = [
+    image([], LIMIT, 0),
+    image([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], LIMIT, 0),
+    image(no_codestream(), LIMIT, 0),
+    image(data[0:2], LIMIT, 0),
+    image(data[0:40], LIMIT, 0),
+    image(data[0:tile], LIMIT, 0),
+    // A sample of 17 bits, and a size of 0.
+    image(data.with(42, 16u8), LIMIT, 0),
+    image(data.with(11, 0u8), LIMIT, 0),
+    // Code-blocks of 2048 samples across, code-blocks of Part 15, and a
+    // transform with no name.
+    image(data.with(code + 10, 9u8), LIMIT, 0),
+    image(data.with(code + 12, 0x40u8), LIMIT, 0),
+    image(data.with(code + 13, 2u8), LIMIT, 0),
+    // Packet headers in the main header.
+    image(inserted(data, tile, [0xff, 0x60, 0, 3, 0]), LIMIT, 0),
+    // A segment that the decoder does not know.
+    image(inserted(data, tile, [0xff, 0x77, 0, 4, 1, 2]), LIMIT, 0),
+    // A tile that the image does not have.
+    image(data.with(tile + 5, 9u8), LIMIT, 0),
+  ];
+  let whole = image(data, LIMIT, 0);
+  let want = [
+    "jpeg2000: the data is not a JPEG 2000 image",
+    "jpeg2000: the data is not a JPEG 2000 image",
+    "jpeg2000: the data ends early",
+    "jpeg2000: the data is not a JPEG 2000 image",
+    "jpeg2000: the data ends early",
+    "36x28 1 " + crc32.of(__alloc_u8(2 * 36 * 28)).to_string(),
+    "jpeg2000: the module does not read an image of this type",
+    "jpeg2000: a header is not valid",
+    "jpeg2000: a header is not valid",
+    "jpeg2000: the module does not read an image of this type",
+    "jpeg2000: a header is not valid",
+    "jpeg2000: the module does not read an image of this type",
+    whole,
+    "jpeg2000: a header is not valid",
+  ];
+  test.assert_eq(got.join(" | "), want.join(" | "))
+}
+
+// A word for each value of `flags`.
+function words(flags: [bool]): string {
+  let out: string[] = [];
+  for f in flags {
+    out = out.append(if f { "true" } else { "false" });
+  }
+  out.join(" ")
+}
+
+// `data` with the 4 bytes of `v` from the byte `at`.
+function with_u32(data: [u8], at: i32, v: i32): u8[] {
+  let out: u8[] = [];
+  out = out.concat(data);
+  out.with(at, (v >> 24 & 255) as u8).with(at + 1, (v >> 16 & 255) as u8).with(at + 2, (v >> 8 & 255) as u8).with(at + 3, (v & 255) as u8)
+}
+
+// `data` with an image area and a tile of `size` by `size` samples.
+function sized(data: [u8], size: i32): u8[] {
+  with_u32(with_u32(with_u32(with_u32(data, 8, size), 12, size), 24, size), 28, size)
+}
+
+// An image of 2^20 by 2^20 samples in one tile, with 20 levels of the
+// 9/7 transform and one quantization step for all the sub-bands. Its
+// first level is one sample.
+function huge(): u8[] {
+  let data = vector("the 9/7 transform");
+  let steps = marker_at(data, 0x5c);
+  let after = steps + 2 + (data[steps + 2] as i32 << 8 | data[steps + 3] as i32);
+  let out: u8[] = [];
+  out = out.concat(data[0:steps]).concat([0xff, 0x5c, 0, 5, 0x41, 0x48, 0]).concat(data[after:data.len()]);
+  let large = sized(out, 1 << 20);
+  large.with(marker_at(large, 0x52) + 9, 20u8)
+}
+
+// The work of the decode of `data` in a budget of `budget` units, or
+// minus that work for an error.
+function within(data: [u8], budget: i64): i64 {
+  let (image, used) = jpeg2000.decode_in_budget(data, LIMIT, 0, budget);
+  if image.is_ok() { used } else { -used }
+}
+
+function test_limits(): test.TestOutcome {
+  let data = vector("three components with the colour transform");
+  let (ok, work) = jpeg2000.decode_with_work(data, LIMIT, 0);
+  let (refused, all) = jpeg2000.decode_with_work(data, 3023i64, 0);
+  let got = [
+    // 3024 samples, and 756 samples without the last level.
+    image(data, 3024i64, 0) == image(data, LIMIT, 0),
+    image(data, 3023i64, 0) == "jpeg2000: the image is larger than the limit",
+    image(data, 756i64, 1) == image(data, LIMIT, 1),
+    image(data, 755i64, 1) == "jpeg2000: the image is larger than the limit",
+    // More levels than the image has.
+    image(data, LIMIT, 9) == image(data, LIMIT, 3),
+    image(data, LIMIT, -1) == image(data, LIMIT, 0),
+    ok.is_ok() && work > 3024i64 && work < 256i64 * 3024i64,
+    // An error in the headers gives no work.
+    refused.is_err() && all == 0i64,
+    // The work of the image is in a budget of that size, and not in a
+    // smaller one.
+    within(data, work) == work,
+    within(data, work - 1i64) == 1i64 - work,
+    // One tile of a size that an array does not hold.
+    image(sized(data, 1 << 30), 0x7fffffffffffi64, 0) == "jpeg2000: the image is larger than the limit",
+    // The structure of the tile is larger than its room, but the image
+    // that the decoder keeps is one sample.
+    image(huge(), LIMIT, 20) == "jpeg2000: the image is larger than the limit",
+    image(huge(), LIMIT, 0) == "jpeg2000: the image is larger than the limit",
+  ];
+  test.assert_eq(words(got), "true true true true true true true true true true true true true")
+}
+
+function test_size(): test.TestOutcome {
+  let file: u8[] = [];
+  for c in jpeg2000_vectors.files() {
+    if c.name == "a palette" {
+      file = base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  let sizes = [jpeg2000.size_of(vector("one row")), jpeg2000.size_of(file), jpeg2000.size_of(vector("one row")[0:30]), jpeg2000.size_of([1, 2, 3])];
+  let got: string[] = [];
+  for s in sizes {
+    got = got.append(match s {
+      Some(pair) => {
+        let (w, h) = pair;
+        f"{w}x{h}"
+      },
+      None => "none",
+    });
+  }
+  test.assert_eq(got.join(" "), "37x1 36x28 none none")
+}
+
+// The count of the cuts of `data` that give an image of the size of
+// the whole image, or -1 if a cut gives a different image. A cut gives
+// an image or an error, and the decoder does not stop the program. The
+// cuts are at each byte before the byte `each`, and at each byte number
+// `step` after it.
+function cuts(data: [u8], each: i32, step: i32): i32 {
+  let Ok(whole) = jpeg2000.decode(data, LIMIT, 0) else {
+    return -1;
+  };
+  let images = 0;
+  let n = 0;
+  while n < data.len() {
+    match jpeg2000.decode(data[0:n], LIMIT, 0) {
+      Ok(i) => {
+        if i.width != whole.width || i.height != whole.height || i.samples.len() != whole.samples.len() {
+          return -1;
+        }
+        images += 1;
+      },
+      Err(_) => {}
+    }
+    n += if n < each { 1 } else { step };
+  }
+  images
+}
+
+// A cut in the main header gives no image, and a cut after it gives
+// one.
+function test_cut(): test.TestOutcome {
+  let file: u8[] = [];
+  for c in jpeg2000_vectors.files() {
+    if c.name == "a palette and channels in a different order" {
+      file = base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  let names = ["one component", "all the mode switches with layers", "tile-parts by level", "the 9/7 transform with tiles"];
+  let counts = [cuts(file, marker_at(file, 0x93) + 4, 53).to_string()];
+  for name in names {
+    let data = vector(name);
+    let images = cuts(data, marker_at(data, 0x93) + 4, data.len() / 12);
+    counts = counts.append(images.to_string());
+  }
+  test.assert_eq(counts.join(" "), "19 27 28 28 28")
+}
+
+function main(): i32 {
+  let r = test.new("std/jpeg2000");
+  r = r.it("the images of the vectors", test_vectors);
+  r = r.it("the pixels of the files", test_files);
+  r = r.it("errors", test_errors);
+  r = r.it("limits", test_limits);
+  r = r.it("the size of an image", test_size);
+  r = r.it("each cut of the data", test_cut);
+  r.finish()
+}

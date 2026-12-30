@@ -50,14 +50,22 @@ function frame(c: gl.Canvas): bool {
 }
 
 // The mock holds `windows` window surfaces, one pbuffer and one context,
-// and a layer for each window surface.
-function holds(windows: i32): bool {
-  mock_windows() == windows && mock_pbuffers() == 1 && mock_contexts() == 1 && mock_textures() == windows && mock_framebuffers() == windows
+// and `layers` layers.
+function holds(windows: i32, layers: i32): bool {
+  mock_windows() == windows && mock_pbuffers() == 1 && mock_contexts() == 1 && mock_textures() == layers && mock_framebuffers() == layers
+}
+
+// `c` with its layer, after it drew into it.
+function layered(c: gl.Canvas): gl.Canvas {
+  let on = c.begin_layer();
+  on.end_layer();
+  on
 }
 
 // Each check is a digit of the result:
 // 1. Two canvases of one context are on two windows, each with the size of
-//    its window, its own surface and its own layer.
+//    its window and its own surface. A canvas has no layer before it
+//    draws into one, and then each canvas has its own.
 // 2. Frames go to the two windows in turn. Each frame goes to the surface
 //    of its window, and no window gets a second surface.
 // 3. One window is destroyed. Its surface and its layer are gone, its
@@ -75,22 +83,26 @@ pub function check(): i32 {
   let a = root.attach(window(320));
   let b = a.beside().attach(window(200));
   let n = 0;
-  if a.attached() && b.attached() && a.surface != b.surface && a.width == 320 && a.height == 160 && b.width == 200 && b.height == 100 && mock_made() == 2 && holds(2) {
-    n += 1;
+  if a.attached() && b.attached() && a.surface != b.surface && a.width == 320 && a.height == 160 && b.width == 200 && b.height == 100 && mock_made() == 2 && holds(2, 0) {
+    a = layered(a);
+    b = layered(b);
+    if holds(2, 2) && layered(a).layer.id == a.layer.id {
+      n += 1;
+    }
   }
   let drew = true;
   for i in 0..3 {
     drew = drew && frame(a) && frame(b);
   }
-  if drew && mock_made() == 2 && mock_swaps(a.surface) == 3 && mock_swaps(b.surface) == 3 && holds(2) {
+  if drew && mock_made() == 2 && mock_swaps(a.surface) == 3 && mock_swaps(b.surface) == 3 && holds(2, 2) {
     n += 10;
   }
   let off = b.detach();
-  if !off.attached() && holds(1) && off.make_current() == gl.NoSurface && off.present() == gl.NoWindow && frame(a) && mock_swaps(a.surface) == 4 {
+  if !off.attached() && holds(1, 1) && off.make_current() == gl.NoSurface && off.present() == gl.NoWindow && frame(a) && mock_swaps(a.surface) == 4 {
     n += 100;
   }
   let c = off.attach(window(480));
-  if c.attached() && c.width == 480 && mock_made() == 3 && holds(2) && frame(a) && frame(c) && frame(a) {
+  if c.attached() && c.width == 480 && mock_made() == 3 && holds(2, 1) && frame(a) && frame(c) && frame(a) {
     n += 1000;
   }
   mock_lose();
@@ -105,7 +117,7 @@ pub function check(): i32 {
   };
   let a2 = root2.attach(window(320));
   let b2 = a2.beside().attach(window(200));
-  let again = holds(2) && frame(a2) && frame(b2) && frame(a2);
+  let again = holds(2, 0) && frame(a2) && frame(b2) && frame(a2);
   let rest = b2.detach();
   gl.close(a2);
   if none && again && mock_windows() == 0 && mock_pbuffers() == 0 && mock_contexts() == 0 && mock_textures() == 0 && mock_framebuffers() == 0 {

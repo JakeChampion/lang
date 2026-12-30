@@ -13,35 +13,36 @@ import (
 
 // Each check is a child that the three pipes of subprocess must serve at the
 // same time. The exit status is the number of the check that failed.
-const subprocessPipesSrc = `import "std/string";
+const subprocessPipesSrc = `import "std/process";
+import "std/string";
 
 function main(): i32 {
-  let big = subprocess("sh", ["-c", "head -c 300000 /dev/zero | tr '\\0' x"], "");
+  let big = process.run_text("sh", ["-c", "head -c 300000 /dev/zero | tr '\\0' x"], "");
   if (big.exit_code != 0 || big.stdout.len() != 300000 || big.stdout[299999] != b'x') {
     return 1;
   }
   let input = "0123456789abcdef".repeat(65536);
-  let echoed = subprocess("cat", [], input);
+  let echoed = process.run_text("cat", [], input);
   if (echoed.exit_code != 0 || echoed.stdout != input) {
     return 2;
   }
-  let both = subprocess("sh", ["-c", "head -c 200000 /dev/zero | tr '\\0' e >&2; echo done"], "");
+  let both = process.run_text("sh", ["-c", "head -c 200000 /dev/zero | tr '\\0' e >&2; echo done"], "");
   if (both.stderr.len() != 200000 || both.stdout != "done\n") {
     return 3;
   }
-  let ignored = subprocess("true", [], input);
+  let ignored = process.run_text("true", [], input);
   if (ignored.exit_code != 0) {
     return 4;
   }
-  let small = subprocess("sh", ["-c", "cat; exit 7"], "piped");
+  let small = process.run_text("sh", ["-c", "cat; exit 7"], "piped");
   if (small.exit_code != 7 || small.stdout != "piped") {
     return 5;
   }
-  let first = subprocess("sh", ["-c", "head -c 1048576 /dev/zero; cat"], input);
+  let first = process.run_text("sh", ["-c", "head -c 1048576 /dev/zero; cat"], input);
   if (first.exit_code != 0 || first.stdout.len() != 2097152 || !first.stdout.ends_with(input)) {
     return 6;
   }
-  let piped = subprocess("sh", ["-c", "kill -PIPE $$; exit 7"], "");
+  let piped = process.run_text("sh", ["-c", "kill -PIPE $$; exit 7"], "");
   if (piped.exit_code != 141) {
     return 7;
   }

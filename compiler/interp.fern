@@ -4980,7 +4980,7 @@ function call_host_tty(heap: interpheap.Heap, name: string, args: Value[]): Valu
 
 function call_host_proc(name: string, args: Value[]): Value {
   if name == "subprocess" {
-    let r = subprocess(arg_str(args, 0), arg_strs(args, 1), arg_str(args, 2));
+    let r = process.run_text(arg_str(args, 0), arg_strs(args, 1), arg_str(args, 2));
     return v_struct("ProcessResult", ["stdout", "stderr", "exit_code"], [v_string(r.stdout), v_string(r.stderr), v_int(r.exit_code)]);
   }
   if name == "pipe" {
@@ -7354,7 +7354,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
             if applied.len() > 0 {
               static_type = applied;
             }
-            recv = v_type(static_type);
+            recv = v_type(bound_type_spelling(static_type, env));
           } else {
             if !recv_read {
               let recv_r = eval_expr(fa.obj, env);
@@ -8025,7 +8025,34 @@ function eval_expr_struct_lit(sl: ast.ExprStructLit, own env: Env): ExprResult {
     fvs = literal_fields_joined(decl, sl, fvs, env);
   }
   let (names, values) = declared_field_order(decl, sl.field_names, fvs);
-  with_env(VStruct(VStruct { type_name: sl.type_name, field_names: names, field_values: values, owner: sl.enum_owner, targs: struct_targs(sl.type_name, env), key: interpheap.serial(env.heap) }), env)
+  let made = struct_targs(sl.type_name, env);
+  if made.len() == 0 {
+    made = literal_targs(decl, sl.field_names, fvs, env.funcs);
+  }
+  with_env(VStruct(VStruct { type_name: sl.type_name, field_names: names, field_values: values, owner: sl.enum_owner, targs: made, key: interpheap.serial(env.heap) }), env)
+}
+
+// The type arguments that the field values of a literal give its struct. The
+// result is empty when some type parameter has no value that names it.
+function literal_targs(decl: Option[ast.StructDecl], field_names: string[], fvs: Value[], funcs: Funcs): string[] {
+  let none: string[] = [];
+  let Some(sd) = decl else {
+    return none;
+  };
+  let out: string[] = [];
+  for tp in sd.type_params {
+    let concrete = "";
+    for i in 0..field_names.len() {
+      if concrete.len() == 0 {
+        concrete = tyarg_match(funcs, field_type_name(sd, field_names[i]), tp, fvs[i]);
+      }
+    }
+    if concrete.len() == 0 {
+      return none;
+    }
+    out = out.append(concrete);
+  }
+  out
 }
 
 // An integer literal in a field of a generic struct literal takes the float

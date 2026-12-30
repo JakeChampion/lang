@@ -1,5 +1,6 @@
 // The keys of the keyboard: where each one is, and which one a touch hits.
 // The top of the view is a strip with three buttons and the suggestions.
+import "core/cmp";
 import "std/f32";
 import "std/string";
 import "std/unicode";
@@ -17,8 +18,10 @@ import "../look";
 // shows the menu, and `Setting` has the index of a setting of it. `Hand`
 // moves the keys for one hand, with the value of that setting. `Globe`
 // changes the language.
+@derive(cmp.Eq)
 pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More, Editing(i32), Menu, Setting(i32), Hand(i32), Globe }
 
+@derive(cmp.Eq)
 pub struct Button { key: Key, rect: look.Rect, label: string }
 
 // The keys for small letters, for capital letters, for digits and marks,
@@ -368,6 +371,7 @@ pub function alternates(l: language.Language, key: Key): Key[] {
 
 // Cells above a key that a finger is on. `pick` is the index of the cell
 // that the finger selects.
+@derive(cmp.Eq)
 pub struct Popup { cells: Button[], pick: i32 }
 
 pub function no_popup(): Popup {

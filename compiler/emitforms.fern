@@ -1,6 +1,6 @@
 import "./asmcore";
 import "./ircore";
-import "./parser";
+import "./modmerge";
 import "./ast";
 import "./rtmodule";
 import "./util";
@@ -16,7 +16,7 @@ pub function entry_module(entry: ast.Module, target: string): ast.Module {
     return entry;
   }
   let stub = rtmodule.template("__wasi_http_handle", [], []);
-  ast.Module { ...parser.merge_module(entry, stub), imports: util.append_all(entry.imports, stub.imports) }
+  ast.Module { ...modmerge.merge_module(entry, stub), imports: util.append_all(entry.imports, stub.imports) }
 }
 
 // http_entry_refused is why a wasm32-wasi-http entry cannot be built, or a

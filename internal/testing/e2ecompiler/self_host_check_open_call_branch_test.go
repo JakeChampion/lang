@@ -37,6 +37,29 @@ func TestSelfHostCheckOpenCallBranchAgreesWithGo(t *testing.T) {
 	})
 }
 
+func TestSelfHostCheckReadBranchAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T,\n}\n" +
+		"function idt[T](a: T): T {\n  return a;\n}\n" +
+		"function main(): i32 {\n  let c = true;\n  let u: u8 = 1;\n  let k: i64 = 9;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let w = if (c) { [[2]][0] } else { [u] }; let g: bool = w;",
+		"let w = if (c) { [u] } else { ([2], 1).0 }; let g: bool = w;",
+		"let w = if (c) { [(2, 3)][0] } else { (u, 3) }; let g: bool = w;",
+		"let w = if (c) { [Box { v: 2 }][0] } else { Box { v: u } }; let g: bool = w;",
+		"let w: u8[] = if (c) { [[2]][0] } else { idt([1]) }; let g: bool = w;",
+		// Each literal that the read can yield must fit the typed branch value.
+		"let w = if (c) { [300] } else { [u] };",
+		"let w = if (c) { [[300]][0] } else { [u] };",
+		"let w = if (c) { [[1], [300]][0] } else { [u] };",
+		"let w = if (c) { [(300, 3)][0] } else { (u, 3) };",
+		"let w = if (c) { [Box { v: 300 }][0] } else { Box { v: u } };",
+		"let w: Box[u8] = if (c) { [Box { v: 1 }, Box { v: 300 }][0] } else { idt(Box { v: 1 }) };",
+		// A read of a typed value does not take the type of the other branch.
+		"let w: i64[] = if (c) { [[2], [u]][0] } else { [k] };",
+		"let w = if (c) { [[\"s\"]][0] } else { [u] };",
+	})
+}
+
 func TestSelfHostOpenCallBranchRuns(t *testing.T) {
 	selfHostExitsZeroOnEveryTarget(t, "struct Box[T] {\n  v: T,\n}\n"+
 		"function idt[T](a: T): T {\n  return a;\n}\n"+

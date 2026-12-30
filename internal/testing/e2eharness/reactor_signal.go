@@ -1,8 +1,9 @@
 package e2eharness
 
 func ReactorSignalProbe(mode string) string {
-	deliver := `function deliver(): i32 {
-    let p = subprocess("/bin/sh", ["-c", "kill -USR1 $PPID"], "");
+	deliver := `import "std/process";
+function deliver(): i32 {
+    let p = process.run_text("/bin/sh", ["-c", "kill -USR1 $PPID"], "");
     return p.exit_code;
 }
 `

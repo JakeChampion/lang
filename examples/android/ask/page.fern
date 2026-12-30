@@ -432,6 +432,10 @@ pub struct Page {
   idle: i64,
   // The screen for questions about a picture.
   look: pictures.State,
+  // The Markdown blocks of the answers of the conversation, and of the
+  // answers about a picture.
+  forms: markdown.Forms,
+  look_forms: markdown.Forms,
   // The speech model, which writes what the person says.
   ears: ears.State,
 }
@@ -507,7 +511,7 @@ function shelf(dirs: Dirs): string {
 pub function start_with(dirs: Dirs, memory: i64): Page {
   let came = fetch.coming(library.coming_path(dirs.model));
   let index = archive.kept(shelf(dirs));
-  Page { memory: memory, choice: "", loaded: "", have: [], settled: false, dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if index.address == "" { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if dirs.model == "" { "" } else { dirs.model + "-pictures" }, dirs.shared, memory), ears: ears.start(if dirs.model == "" { "" } else { dirs.model + "-speech" }, dirs.shared) }
+  Page { memory: memory, choice: "", loaded: "", have: [], settled: false, dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if index.address == "" { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if dirs.model == "" { "" } else { dirs.model + "-pictures" }, dirs.shared, memory), forms: markdown.forms(), look_forms: markdown.forms(), ears: ears.start(if dirs.model == "" { "" } else { dirs.model + "-speech" }, dirs.shared) }
 }
 
 // The model that the page downloads: the choice of the person, or the
@@ -743,10 +747,10 @@ function question_el(text: string): ui.El[Msg] {
   ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)])
 }
 
-// The answer `text`, with the forms of its Markdown.
-function answer_el(text: string, turn: i32): ui.El[Msg] {
+// The answer `text` of the turn `turn`, with the forms of its Markdown.
+function answer_el(forms: markdown.Forms, text: string, turn: i32): ui.El[Msg] {
   let out: ui.El[Msg][] = [];
-  let blocks = markdown.blocks(text);
+  let blocks = forms.at(turn, text);
   for i in 0..blocks.len() {
     out = out.append(block_el(blocks[i], "block " + turn.to_string() + " " + i.to_string()));
   }
@@ -863,7 +867,7 @@ function current(p: Page): ui.El[Msg][] {
   if p.answer == "" && p.thought != "" {
     out = out.append(thought_el(p.thought));
   } else {
-    out = out.concat(folded(p, p.past.len(), p.thought)).append(answer_el(p.answer, p.past.len()).on_long(Copy(p.past.len())));
+    out = out.concat(folded(p, p.past.len(), p.thought)).append(answer_el(p.forms, p.answer, p.past.len()).on_long(Copy(p.past.len())));
   }
   if p.phase == READY {
     out = out.concat(sources_el(p.sources));
@@ -996,7 +1000,7 @@ function talk(p: Page): ui.El[Msg][] {
   }
   for i in 0..p.past.len() {
     // A long press on an answer copies it.
-    said = said.append(question_el(p.past[i].question)).concat(file_el(p.past[i].attached)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer, i).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
+    said = said.append(question_el(p.past[i].question)).concat(file_el(p.past[i].attached)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.forms, p.past[i].answer, i).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
   }
   if p.prompt != "" {
     said = said.concat(current(p));
@@ -1454,7 +1458,7 @@ function seated(own p: Page, id: string): Page {
 
 pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   if p.look.open {
-    return pictures.view(p.look, s, (m: pictures.Msg): Msg => Picture(m), answer_el);
+    return pictures.view(p.look, s, (m: pictures.Msg): Msg => Picture(m), (text: string, turn: i32): ui.El[Msg] => answer_el(p.look_forms, text, turn));
   }
   if p.setting {
     return settings_view(p);

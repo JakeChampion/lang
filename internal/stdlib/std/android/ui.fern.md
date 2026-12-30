@@ -3081,7 +3081,8 @@ A change asks for a frame, and the frame draws at the next vsync. So many change
 // descriptor of a job to the looper, which then gives
 // `android.Ready(android.IDENT_JOBS)` when the job ends. It is false for a
 // descriptor that the looper does not take. `unwatch` takes the descriptor
-// from the looper.
+// from the looper. `trim` frees the images of the painter, for an app that
+// the system asks for memory.
 pub struct Device {
   stays: () => bool,
   size: (usize) => (i32, i32),
@@ -3094,6 +3095,7 @@ pub struct Device {
   attach: (painter.Painter, usize) => painter.Painter,
   detach: (painter.Painter) => painter.Painter,
   close: (painter.Painter) => painter.Painter,
+  trim: (painter.Painter) => painter.Painter,
   present: (own painter.Painter, usize, scene.Node[], i32) => painter.Painter,
   publish: (android.AccessItem[]) => (),
   show_keyboard: (string, bool) => (),
@@ -3830,6 +3832,13 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
     },
     android.Focus(false) => {
       return told_maybe(Shell { ...s, host: Host { ...h, awake: false, backspace_at: 0i64 } }, p, p.system(e));
+    },
+    android.Posted(kind, level) => {
+      // A screen that does not show can make its images again.
+      if kind == android.MEMORY && level as i32 >= android.TRIM_UI_HIDDEN {
+        return told_maybe(Shell { ...s, host: changed(Host { ...h, paint: h.dev.trim(h.paint) }) }, p, p.system(e));
+      }
+      return told_maybe(s, p, p.system(e));
     },
     android.Destroy => {
       let t = told_maybe(s, p, p.system(e));

@@ -42,6 +42,7 @@ pub function provided_names(): string[] {
     "__fern_task_take",
     "__fern_task_pop_w",
     "__fern_rc_underflow_get",
+    "__fern_set_args",
     "__fern_account_entry",
     "__fern_arr_share_inc",
     "__fern_arr_share_dec",

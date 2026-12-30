@@ -1,0 +1,11 @@
+enum H { Has(Fooo) }
+
+function main(): i32 {
+  let h: H = Has(3);
+  match (h) {
+    Has(n) => {
+      print(n.to_string());
+    }
+  }
+  return 0;
+}

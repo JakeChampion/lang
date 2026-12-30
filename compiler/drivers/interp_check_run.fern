@@ -12,6 +12,7 @@ import "../interpheap";
 import "../lexer";
 import "../lexical";
 import "../parser";
+import "../modmerge";
 import "../platforms";
 import "../typeinfo";
 import "../util";
@@ -1289,7 +1290,7 @@ function check_maps(): test.TestOutcome {
   let modSrc88 = "pub function parse_module(): i32 { return 42; }";
   let mainMod88 = parser.parse_module(lexer.tokenize(mainSrc88));
   let pMod88 = parser.parse_module(lexer.tokenize(modSrc88));
-  let merged88 = parser.merge_module_prefixed(mainMod88, pMod88, "parser");
+  let merged88 = modmerge.merge_module_prefixed(mainMod88, pMod88, "parser");
   let r88 = interp.eval_module(merged88);
   match r88 {
     interp.VInt(i) => {

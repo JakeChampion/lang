@@ -9,11 +9,12 @@ import (
 
 func TestSelfHostUnusedMapKeyMethodsStayUnreachable(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	const source = `import "core/cmp";
+	const source = `import "std/process";
+import "core/cmp";
 import "core/map";
 struct Unused { code: i32 }
 impl cmp.Hash for Unused {
-  function (self: Unused) hash(): i32 { subprocess("true", [], ""); return 0; }
+  function (self: Unused) hash(): i32 { process.run_text("true", [], ""); return 0; }
 }
 function main(): i32 { MAIN }
 `

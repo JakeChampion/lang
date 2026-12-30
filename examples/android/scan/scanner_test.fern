@@ -132,6 +132,7 @@ struct Fake {
   asks: Cell[i32],
   opens: Cell[i32],
   closes: Cell[i32],
+  awake: Cell[string[]],
   frames: Cell[camera.Frame[]],
   copied: Cell[string[]],
   browsed: Cell[string[]],
@@ -177,6 +178,7 @@ function fake(allowed: bool): Fake {
     asks: cell_new(0),
     opens: cell_new(0),
     closes: cell_new(0),
+    awake: cell_new(no_texts),
     frames: cell_new(no_frames),
     copied: cell_new(no_texts),
     browsed: cell_new(no_texts),
@@ -259,6 +261,7 @@ function device(f: Fake): scanner.Device {
       f.shares.get()
     },
     heat: (): i32 => f.heat.get(),
+    awake: (on: bool): () => { f.awake.set(f.awake.get().append(on.to_string())); },
   }
 }
 
@@ -524,6 +527,20 @@ function test_pause_closes_the_camera(): test.TestOutcome {
   s = sim.event(s, android.Resume);
   s = sim.event(s, android.Resume);
   test.assert_eq([paused, off, f.opens.get().to_string()].join(", "), "1 true true, 1 one, 2")
+}
+
+// The screen stays on while the camera shows its picture. A phone with no
+// camera, or with no permission, does not keep the screen on.
+function test_the_screen_stays_on_with_the_camera(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.event(sim.event(resumed(f), android.Pause), android.Resume);
+  let with_camera = f.awake.get().join(" ");
+  let g = fake(true);
+  g.has_camera.set(false);
+  let t = resumed(g);
+  let h = fake(false);
+  let u = resumed(h);
+  test.assert_eq([with_camera, g.awake.get().join(" "), h.awake.get().join(" ")].join(", "), "true false true, , ")
 }
 
 function test_copy(): test.TestOutcome {
@@ -1239,6 +1256,7 @@ function main(): i32 {
   r = r.it("a slow detector", test_slow_detector);
   r = r.it("a hot phone reads fewer frames", test_hot_phone);
   r = r.it("a pause closes the camera", test_pause_closes_the_camera);
+  r = r.it("the screen stays on only with the camera", test_the_screen_stays_on_with_the_camera);
   r = r.it("copies a message", test_copy);
   r = r.it("a copy of no entry", test_copy_of_no_entry);
   r = r.it("a link opens", test_open);

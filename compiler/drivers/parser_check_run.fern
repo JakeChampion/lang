@@ -6,6 +6,7 @@ import "../astwalk";
 import "../builtinsigs";
 import "../lexer";
 import "../parser";
+import "../modmerge";
 import "../typeref";
 import "../monomorph";
 import "../returninfer";
@@ -1466,7 +1467,7 @@ function check_generics(): test.TestOutcome {
   let greetSrc = "pub function hello(): i32 { return 42; }";
   let mainMod = parser.parse_module(lexer.tokenize(mainSrc));
   let greetMod = parser.parse_module(lexer.tokenize(greetSrc));
-  let merged = parser.merge_module(mainMod, greetMod);
+  let merged = modmerge.merge_module(mainMod, greetMod);
   if merged.funcs.len() != 2 {
     return test.fail("merged.funcs.len() != 2");
   }
@@ -1482,7 +1483,7 @@ function check_generics(): test.TestOutcome {
 
   let pSrc = "pub function parse_module(): i32 { return 1; } pub struct Token { v: i32 }";
   let pMod = parser.parse_module(lexer.tokenize(pSrc));
-  let withImp = parser.merge_module_prefixed(mainMod, pMod, "parser");
+  let withImp = modmerge.merge_module_prefixed(mainMod, pMod, "parser");
   if withImp.funcs.len() != 2 {
     return test.fail("withImp.funcs.len() != 2");
   }

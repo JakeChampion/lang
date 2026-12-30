@@ -271,6 +271,12 @@ pub struct Model {
   jobs: Job[],
 }
 
+// A file of a track comes from the server while a track plays. The Wi-Fi
+// radio must then stay awake with the screen off.
+pub function needs_radio(m: Model): bool {
+  m.playing && m.fetching.len() > 0
+}
+
 pub enum Msg {
   Beat,
   SignIn,

@@ -162,7 +162,9 @@ when the iteration ends normally, it is dropped without running.
 
 `?` cannot appear directly inside a `defer` or `errdefer` action
 (`E079`): the action runs on the function's exits, including the one `?`
-would take.
+would take. A `return`, a `break` or a `continue` cannot leave the action
+either (`E079`): a deferred action must run to its end. A loop in the action
+can use `break` and `continue` for itself.
 
 ## Refutable bindings — `let … else` and `if let`
 

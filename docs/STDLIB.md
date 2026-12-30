@@ -224,6 +224,8 @@ It finds the objects by a search when the cross-reference data is bad.
 `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
 The filters are Flate, LZW, ASCII85, ASCIIHex, run length, CCITT fax and JBIG2, with the PNG and the TIFF predictors.
 
+A stream stops at the two image filters `DCTDecode` and `JPXDecode`, and `std/pdf/render` decodes those with `std/jpeg` and `std/jpeg2000`.
+
 `std/fax.decode(data, options)` decodes the rows of a black-and-white picture from fax data: the codes of ITU-T T.4 (Group 3) and of ITU-T T.6 (Group 4).
 `fax.options(scheme, columns)` gives the options for one of the three schemes: `OneD`, `Mixed` and `TwoD`.
 The result has the rows before the first error, the error, and the bit of the data after the codes of the last row.
@@ -235,6 +237,29 @@ It reads generic regions with the arithmetic code and with the MMR code, symbol 
 It also reads pattern dictionaries and halftone regions.
 A symbol dictionary and a text region can have refinement, and they can have the Huffman code with the tables of codes of the file.
 `max_pixels` is the limit of the pixels of the page, and four times that value is the budget of the work of its segments.
+
+`std/jpeg2000.decode(data, max_pixels, reduce)` gives the samples of a JPEG 2000 image, from a JP2 file or from a codestream.
+It reads the 5/3 and the 9/7 wavelet transforms, tiles, tile-parts, layers, precincts, each progression order and each mode switch of the code-blocks.
+It also reads a region of interest and components with fewer samples than the image.
+A sample has 1 to 16 bits, with a sign or without one.
+
+`reduce` is the count of the last levels of the transform that the decoder does not keep. Each level makes the width and the height one half, and the decode is faster.
+`Image.pixels()` gives 8-bit pixels and the opacity, with the palette, the channel order and the colour space of a JP2 file.
+`size_of(data)` gives the width and the height from the header only.
+
+`max_pixels` is the limit of the samples of the image that the decoder keeps, and it also sets the budget of the work.
+`decode_in_budget(data, max_pixels, reduce, work)` takes the budget of the work from the caller, and it gives the work that the decoder did.
+The module does not read the code-blocks of Part 15 (HTJ2K) or the extensions of Part 2.
+
+`std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
+
+`std/icc.parse(data)` reads an ICC profile with a matrix and a curve for each channel: a gray profile or an RGB profile.
+`Profile.srgb(numbers)` gives the sRGB levels of a colour of the profile, and `Profile.table()` gives a table that changes the bytes of a picture.
+The module changes a colour from the white of the profile to the white of sRGB with the Bradford method.
+
+`icc.calibrated(white, gammas, matrix)` makes a profile from the numbers of a `CalGray` or a `CalRGB` space of PDF.
+`parse` gives `Unsupported` for a profile with a table of colours and for a CMYK profile, and a caller then uses the device colour.
+The colours agree with Little CMS within 2 levels for the profiles of `scripts/gen-icc-vectors.py`.
 
 `Document.page(index)` gives the boxes, the rotation, the unit, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
@@ -274,6 +299,7 @@ A reader thus shows a page at a scale whose whole picture is too large, and `ren
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It applies the blend mode and the soft mask of a graphics state, and it paints a transparency group as one object.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces, `Lab` spaces and `Indexed` spaces.
+A colour of a calibrated space, or of an `ICCBased` space whose profile `std/icc` reads, has the sRGB colour of that space.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
 It paints the text of a Type 3 font from the content streams of its glyphs.

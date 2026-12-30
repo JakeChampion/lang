@@ -68,7 +68,7 @@ func localsCompileInLinearTime(t *testing.T, cli, stdlib string) {
 				paths = append(paths, path)
 			}
 			base, short, long, over := growthTimes(8, func(i int) time.Duration {
-				return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
+				return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, "-stdlib", stdlib, paths[i])
 			})
 			t.Logf("no locals: %v, %d locals: +%v, %d locals: +%v", base, locals, short, 4*locals, long)
 			// Four times the count gives 4 for a linear time and 16 for a

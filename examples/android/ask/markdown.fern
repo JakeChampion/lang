@@ -272,6 +272,42 @@ function table_at(lines: [string], at: i32, in_code: bool): Option[(Block, i32)]
   Some((Table(fitted(head, head.len()), rows), next))
 }
 
+// The blocks of the texts of a page, which `at` parsed.
+struct Parsed { text: string, blocks: Block[] }
+
+// The blocks of the texts that a page shows, by the number of each text.
+// `parsed` counts the texts that `at` parsed.
+pub struct Forms { known: Cell[Parsed[]], parsed: Cell[i32] }
+
+pub function forms(): Forms {
+  let none: Parsed[] = [];
+  Forms { known: cell_new(none), parsed: cell_new(0) }
+}
+
+// The blocks of the text `text` with the number `number`. A text that did
+// not change since the last call is not parsed again, so a page can call
+// this for each frame.
+pub function (f: Forms) at(number: i32, text: string): Block[] {
+  let known = f.known.get();
+  if number < known.len() && known[number].text == text {
+    return known[number].blocks;
+  }
+  let made = blocks(text);
+  f.parsed.set(f.parsed.get() + 1);
+  let next: Parsed[] = [];
+  for i in 0..known.len().max(number + 1) {
+    if i == number {
+      next = next.append(Parsed { text: text, blocks: made });
+    } else if i < known.len() {
+      next = next.append(known[i]);
+    } else {
+      next = next.append(Parsed { text: "", blocks: [] });
+    }
+  }
+  f.known.set(next);
+  made
+}
+
 // The blocks of the text `text`.
 pub function blocks(text: string): Block[] {
   let out: Block[] = [];

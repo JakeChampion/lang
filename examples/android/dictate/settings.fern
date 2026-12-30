@@ -1,6 +1,7 @@
 // The settings of the keyboard: what the person can turn on and off. The
 // page of the app changes them, and a file keeps them.
 
+import "core/cmp";
 import "std/string";
 import "./language";
 import "./theme";
@@ -16,6 +17,7 @@ import "./theme";
 // `second` is the index of the second language, or 0 for none, and `other`
 // tells that the keys are for that language now. `check` lets Parakeet
 // check the text of the speech model in use.
+@derive(cmp.Eq)
 pub struct Settings { vibrate: bool, correct: bool, capitals: bool, stops: bool, swipe: bool, spoken: bool, digits: bool, size: i32, hold: i32, split: bool, sound: bool, names: bool, hand: i32, theme: i32, model: i32, wanted: i32, second: i32, check: bool, other: bool }
 
 pub function defaults(): Settings {

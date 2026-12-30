@@ -26,6 +26,9 @@ const SWEEP_TIMER: i32 = 7;
 
 const SWEEP_ON: i32 = 8;
 
+// 1 when the sweep made a lower frequency after the start of the channel.
+const LOWERED: i32 = 9;
+
 // The words of all the channels.
 const SEQ_TIMER: i32 = 90;
 
@@ -48,11 +51,27 @@ const CAP_R: i32 = 98;
 // The count of the frames of sound that wait.
 pub const WAITING: i32 = 99;
 
+// The level below 0 of the converters of the left side and of the right
+// side, times 1024.
+const BELOW_L: i32 = 121;
+
+const BELOW_R: i32 = 122;
+
+// 1 for the sound of the Game Boy Advance console, whose third channel has
+// two tables.
+const TWO_TABLES: i32 = 123;
+
+const NR30: i32 = 0x1A;
+
 const NR50: i32 = 0x24;
 
 const NR51: i32 = 0x25;
 
 const NR52: i32 = 0x26;
+
+// The second table is at this offset from the first one, in registers that
+// the sound does not have.
+const SECOND_TABLE: i32 = 0x20;
 
 function word(n: i32): i32 {
   mem.APU + 10 * n
@@ -85,7 +104,7 @@ function period(g: mem.Gb, n: i32): i32 {
 // The channel `n` has a converter that is on.
 function dac(g: mem.Gb, n: i32): bool {
   if n == 2 {
-    return (mem.io(g, 0x1A) & 0x80) != 0;
+    return (mem.io(g, NR30) & 0x80) != 0;
   }
   (mem.io(g, reg(n) + 2) & 0xF8) != 0
 }
@@ -105,6 +124,7 @@ function swept(g: mem.Gb): i32 {
   let r = mem.io(g, 0x10);
   let delta = shadow >> (r & 7);
   if (r & 8) != 0 {
+    mem.set(g, word(0) + LOWERED, 1);
     return shadow - delta;
   }
   shadow + delta
@@ -139,7 +159,20 @@ function timed(g: mem.Gb, n: i32, cycles: i32): () {
     }
   }
   mem.set(g, w + TIMER, t);
-  mem.set(g, w + POS, pos & 31);
+  mem.set(g, w + POS, pos & 63);
+}
+
+// The address of the byte of the table that the third channel plays. With
+// two tables, a bit of NR30 selects one, and a bit plays one after the other.
+function played(g: mem.Gb): i32 {
+  let pos = mem.get(g, word(2) + POS);
+  let at = 0x30 + (pos & 31) / 2;
+  if mem.get(g, TWO_TABLES) == 0 {
+    return at;
+  }
+  let r = mem.io(g, NR30);
+  let table = r >> 6 & 1 ^ r >> 5 & 1 & pos >> 5;
+  at + table * SECOND_TABLE
 }
 
 // The level from 0 to 15 of a channel that is on.
@@ -150,8 +183,11 @@ function digital(g: mem.Gb, n: i32): i32 {
   }
   if n == 2 {
     let pos = mem.get(g, w + POS);
-    let pair = mem.io(g, 0x30 + pos / 2);
+    let pair = mem.io(g, played(g));
     let nibble = if (pos & 1) == 0 { pair >> 4 } else { pair & 15 };
+    if mem.get(g, TWO_TABLES) == 1 && (mem.io(g, 0x1C) & 0x80) != 0 {
+      return nibble * 3 / 4;
+    }
     let code = mem.io(g, 0x1C) >> 5 & 3;
     if code == 0 {
       return 0;
@@ -274,6 +310,29 @@ function sequenced(g: mem.Gb): () {
   }
 }
 
+// The level below 0 that the converters that are on have on one side. `side`
+// is 4 for the left side, or 0.
+function depth(g: mem.Gb, side: i32): i32 {
+  let out = 0;
+  for n in 0..4 {
+    if dac(g, n) && (mem.io(g, NR51) >> side + n & 1) == 1 {
+      out += 15 * 1024;
+    }
+  }
+  out
+}
+
+// The level that the converters take from one side, for the time of a
+// sample. A program that changes only the volume makes a sound with it. When
+// a converter goes on or off, the level changes slowly, so it makes no click.
+function below(g: mem.Gb, at: i32, side: i32): i32 {
+  let goal = depth(g, side);
+  let now = mem.get(g, at);
+  let next = if now < goal { now + 2 } else if now > goal { now - 2 } else { now };
+  mem.set(g, at, next);
+  next * ((mem.io(g, NR50) >> side & 7) + 1) * mem.get(g, SUM_CYCLES) / 1024
+}
+
 // The sample of the sum `sum` after the filter that takes a constant level
 // out. `cap` is the word of the filter.
 function filtered(g: mem.Gb, sum: i32, cap: i32): i32 {
@@ -286,8 +345,8 @@ function filtered(g: mem.Gb, sum: i32, cap: i32): i32 {
 // Puts one frame of sound in the block. The block drops a frame that it
 // has no room for.
 function sampled(g: mem.Gb): () {
-  let left = filtered(g, mem.get(g, SUM_L), CAP_L);
-  let right = filtered(g, mem.get(g, SUM_R), CAP_R);
+  let left = filtered(g, mem.get(g, SUM_L) - below(g, BELOW_L, 4), CAP_L);
+  let right = filtered(g, mem.get(g, SUM_R) - below(g, BELOW_R, 0), CAP_R);
   mem.set(g, SUM_L, 0);
   mem.set(g, SUM_R, 0);
   mem.set(g, SUM_CYCLES, 0);
@@ -332,10 +391,23 @@ function sweep_started(g: mem.Gb): () {
   let r = mem.io(g, 0x10);
   let each = r >> 4 & 7;
   mem.set(g, w + SHADOW, freq(g, 0));
+  mem.set(g, w + LOWERED, 0);
   mem.set(g, w + SWEEP_TIMER, if each == 0 { 8 } else { each });
   mem.set(g, w + SWEEP_ON, if each != 0 || (r & 7) != 0 { 1 } else { 0 });
   if (r & 7) != 0 && swept(g) > 2047 {
     mem.set(g, w + ON, 0);
+  }
+}
+
+// The length of the channel `n` starts to count. In the half of the time
+// after a step of the lengths, it counts one at once.
+function length_on(g: mem.Gb, n: i32): () {
+  let left = mem.get(g, word(n) + LEN);
+  if (mem.io(g, reg(n) + 4) & 0x40) != 0 && (mem.get(g, SEQ_STEP) & 1) == 0 && left > 0 {
+    mem.set(g, word(n) + LEN, left - 1);
+    if left == 1 {
+      mem.set(g, word(n) + ON, 0);
+    }
   }
 }
 
@@ -345,6 +417,7 @@ function trigger(g: mem.Gb, n: i32): () {
   mem.set(g, w + ON, if dac(g, n) { 1 } else { 0 });
   if mem.get(g, w + LEN) == 0 {
     mem.set(g, w + LEN, longest(n));
+    length_on(g, n);
   }
   mem.set(g, w + TIMER, period(g, n));
   let r = mem.io(g, reg(n) + 2);
@@ -371,8 +444,9 @@ function off(g: mem.Gb): () {
   }
 }
 
-// A write of `v` to the register at FF00 + `a` of a channel.
-function channel_write(g: mem.Gb, a: i32, v: i32): () {
+// A write of `v` to the register at FF00 + `a` of a channel, which had the
+// value `was`.
+function channel_write(g: mem.Gb, a: i32, v: i32, was: i32): () {
   let n = (a - 0x10) / 5;
   let part = (a - 0x10) % 5;
   if part == 1 {
@@ -381,20 +455,38 @@ function channel_write(g: mem.Gb, a: i32, v: i32): () {
   if !dac(g, n) {
     mem.set(g, word(n) + ON, 0);
   }
+  if a == 0x10 && (v & 8) == 0 && mem.get(g, word(0) + LOWERED) == 1 {
+    mem.set(g, word(0) + ON, 0);
+  }
+  if part == 4 && (was & 0x40) == 0 {
+    length_on(g, n);
+  }
   if part == 4 && (v & 0x80) != 0 {
     trigger(g, n);
   }
 }
 
+// The address of the byte of the table of the wave for the address
+// FF00 + `a`. While the channel runs, each address is the byte that it
+// plays. With two tables, the program uses the one that does not play.
+function wave(g: mem.Gb, a: i32): i32 {
+  if mem.get(g, TWO_TABLES) == 1 {
+    return a + (1 - (mem.io(g, NR30) >> 6 & 1)) * SECOND_TABLE;
+  }
+  if mem.get(g, word(2) + ON) == 1 { played(g) } else { a }
+}
+
 // A write of `v` to the register of the sound at FF00 + `a`.
 pub function write(g: mem.Gb, a: i32, v: i32): () {
   if a >= 0x30 {
-    mem.set_io(g, a, v);
+    mem.set_io(g, wave(g, a), v);
     return;
   }
   if a == NR52 {
     if (v & 0x80) == 0 {
       off(g);
+    } else if (mem.io(g, NR52) & 0x80) == 0 {
+      mem.set(g, SEQ_STEP, 7);
     }
     mem.set_io(g, NR52, v & 0x80);
     return;
@@ -402,9 +494,10 @@ pub function write(g: mem.Gb, a: i32, v: i32): () {
   if (mem.io(g, NR52) & 0x80) == 0 || a > NR52 {
     return;
   }
+  let was = mem.io(g, a);
   mem.set_io(g, a, v);
   if a < NR50 {
-    channel_write(g, a, v);
+    channel_write(g, a, v, was);
   }
 }
 
@@ -420,7 +513,7 @@ function mask(a: i32): i32 {
 // The register of the sound at FF00 + `a`.
 pub function read(g: mem.Gb, a: i32): i32 {
   if a >= 0x30 {
-    return mem.io(g, a);
+    return mem.io(g, wave(g, a));
   }
   if a == NR52 {
     let on = mem.io(g, NR52) & 0x80 | 0x70;
@@ -432,10 +525,25 @@ pub function read(g: mem.Gb, a: i32): i32 {
   mem.io(g, a) | mask(a)
 }
 
+// The third channel has two tables.
+pub function two_tables(g: mem.Gb): () {
+  mem.set(g, TWO_TABLES, 1);
+}
+
 // The machine makes `rate` frames of sound a second.
 pub function start(g: mem.Gb, rate: i32): () {
   mem.set(g, RATE, rate);
   mem.set(g, SEQ_TIMER, 8192);
+}
+
+// The registers have the values of the start, and the machine is quiet.
+pub function settled(g: mem.Gb): () {
+  for k in 0..2 {
+    let side = 4 - k * 4;
+    let now = depth(g, side);
+    mem.set(g, BELOW_L + k, now);
+    mem.set(g, CAP_L + k, -(now / 1024 * ((mem.io(g, NR50) >> side & 7) + 1) * 640));
+  }
 }
 
 // The frames of sound that wait, left then right, and no frame waits after.

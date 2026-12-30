@@ -1,6 +1,7 @@
 // The emoji of the keyboard: the groups of emoji_list.fern, a search by
 // name, the skin tones and the kind of the font.
 
+import "core/cmp";
 import "std/number_parse";
 import "std/result";
 import "std/string";
@@ -26,6 +27,7 @@ pub const OLDEST: i32 = 110;
 // The emoji that the keys show. `all` has the emoji of each group, and
 // `names` the names of each emoji: its name and a comma, and then other
 // words that a person can look for.
+@derive(cmp.Eq)
 pub struct Set { all: string[][], names: string[][] }
 
 function listed(group: i32): string[] {

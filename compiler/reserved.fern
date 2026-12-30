@@ -1,0 +1,52 @@
+import "./util";
+
+pub function is_reserved_enum_name(name: string): bool {
+  name == "Option" || name == "Result" || name == "IoError" || name == "Body" || name == "StreamFault"
+}
+
+pub function reserved_enum_tparams(name: string): string[] {
+  if name == "Option" {
+    return ["T"];
+  }
+  if name == "Result" {
+    return ["T", "E"];
+  }
+  let none: string[] = [];
+  none
+}
+
+// The type parameters of a built-in generic struct, which has no
+// declaration in the program, or 0 for any other name.
+pub function reserved_generic_params(name: string): i32 {
+  if name == "Map" {
+    return 2;
+  }
+  if name == "Cell" {
+    return 1;
+  }
+  0
+}
+
+pub function is_reserved_struct_name(name: string): bool {
+  if name.len() == 0 || name[0] < b'A' || name[0] > b'Z' {
+    return false;
+  }
+  let reserved: string[] = [
+    "BodySource", "ByteStream", "Cell", "ChunkProducer", "Dir", "DirEntry", "DirEntryBytes", "FileStat",
+    "FsStat", "HeaderMap", "HttpRequest", "HttpResponse", "Map",
+    "MountEntry", "Pipe", "ProcessResult", "Pty",
+    "Reader", "Socket", "WinSize", "Writer",
+  ];
+  util.index_of_str(reserved, name) >= 0
+}
+
+pub function reserved_struct_tparams(name: string): string[] {
+  if name == "Cell" {
+    return ["T"];
+  }
+  if name == "Map" {
+    return ["K", "V"];
+  }
+  let none: string[] = [];
+  none
+}

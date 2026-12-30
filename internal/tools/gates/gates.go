@@ -8,6 +8,7 @@ import (
 	"github.com/jakechampion/lang/internal/check/ambient"
 	"github.com/jakechampion/lang/internal/check/checker"
 	"github.com/jakechampion/lang/internal/check/constfold"
+	"github.com/jakechampion/lang/internal/check/effects"
 	"github.com/jakechampion/lang/internal/oracle/monomorph"
 	"github.com/jakechampion/lang/internal/oracle/treeshake"
 	"github.com/jakechampion/lang/internal/pkg/embed"
@@ -166,15 +167,63 @@ func Target(entry string, prog *ast.Program, info *checker.Info, target string, 
 		return nil
 	}
 	entry = entryModule(entry)
+	callers := callersOf(prog)
 	var errs diag.Errors
 	for _, v := range vs {
 		ce := &checker.Error{Pos: v.Pos, Msg: v.Message(entry), ErrCode: "E066"}
 		if v.FuncModule != "" && v.FuncModule != entry {
-			ce.Pos = ast.Position{}
+			ce.Pos = entryCall(callers, v.FuncName, entry)
 		}
 		errs = append(errs, ce)
 	}
 	return errs
+}
+
+// callersOf maps each function to the functions that reach it, in program order.
+func callersOf(prog *ast.Program) map[string][]*ast.FuncDecl {
+	g := effects.Build(prog, func(string) bool { return false })
+	callers := map[string][]*ast.FuncDecl{}
+	for _, name := range g.Order {
+		for _, callee := range g.Edges[name] {
+			callers[callee] = append(callers[callee], g.Funcs[name])
+		}
+	}
+	return callers
+}
+
+// entryCall is the position of the call in the entry module that reaches the
+// function name. The nearest function of the entry wins. It is the position of
+// that function when its body reaches name without a call.
+func entryCall(callers map[string][]*ast.FuncDecl, name, entry string) ast.Position {
+	seen := map[string]bool{name: true}
+	queue := []string{name}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, fn := range callers[cur] {
+			if m := fn.BodyModule(); m == "" || m == entry {
+				return callPosition(fn, cur)
+			}
+			if !seen[fn.Name] {
+				seen[fn.Name] = true
+				queue = append(queue, fn.Name)
+			}
+		}
+	}
+	return ast.Position{}
+}
+
+func callPosition(fn *ast.FuncDecl, callee string) ast.Position {
+	pos, found := fn.P, false
+	ast.Walk(fn.Body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.Call); ok && !found {
+			if id, ok := call.Callee.(*ast.Ident); ok && id.Name == callee {
+				pos, found = call.P, true
+			}
+		}
+		return !found
+	})
+	return pos
 }
 
 func entryModule(entry string) string {

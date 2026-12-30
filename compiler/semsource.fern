@@ -2256,7 +2256,7 @@ function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type)
   if u.op == ast.CHECKED_CAST {
     return downcast(e, u, s);
   }
-  if parser.is_cast_op(u.op) {
+  if ast.is_cast_op(u.op) {
     return cast(e, u, s);
   }
   let want = typeinfo.unchecked();

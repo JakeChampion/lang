@@ -115,12 +115,14 @@ func TestSelfHostTargetCapabilityDifferentialX86_64(t *testing.T) {
 		target string
 		src    string
 	}{
-		{"proc-fork-wasm", "wasm32-wasi", "function main(): i32 {\n    let pid: i32 = proc_fork();\n    return pid;\n}\n"},
-		{"proc-fork-native-ok", "x86-64-linux", "function main(): i32 {\n    let pid: i32 = proc_fork();\n    return pid;\n}\n"},
+		{"proc-fork-wasm", "wasm32-wasi", "import \"std/process\";\nfunction main(): i32 {\n    let pid: i32 = process.fork();\n    return pid;\n}\n"},
+		{"proc-fork-native-ok", "x86-64-linux", "import \"std/process\";\nfunction main(): i32 {\n    let pid: i32 = process.fork();\n    return pid;\n}\n"},
 		{"heap-mark-wasm", "wasm32-wasi", "function main(): i32 {\n    unsafe {\n        let m: i64 = __heap_mark();\n        __heap_release_to(m);\n    }\n    return 0;\n}\n"},
 		{"heap-bump-bytes-wasm-ok", "wasm32-wasi", "function main(): i32 {\n    return __heap_bump_bytes();\n}\n"},
-		{"subprocess-wasm", "wasm32-wasi", "function main(): i32 {\n    let argv: string[] = [];\n    let r: i32 = run_it(argv);\n    return r;\n}\nfunction run_it(argv: string[]): i32 {\n    subprocess(\"ls\", argv, \"\");\n    return 0;\n}\n"},
-		{"subprocess-native-ok", "x86-64-linux", "function main(): i32 {\n    let argv: string[] = [];\n    let r: i32 = run_it(argv);\n    return r;\n}\nfunction run_it(argv: string[]): i32 {\n    subprocess(\"ls\", argv, \"\");\n    return 0;\n}\n"},
+		{"subprocess-wasm", "wasm32-wasi", "import \"std/process\";\nfunction main(): i32 {\n    let argv: string[] = [];\n    let r: i32 = run_it(argv);\n    return r;\n}\nfunction run_it(argv: string[]): i32 {\n    process.run_text(\"ls\", argv, \"\");\n    return 0;\n}\n"},
+		{"subprocess-native-ok", "x86-64-linux", "import \"std/process\";\nfunction main(): i32 {\n    let argv: string[] = [];\n    let r: i32 = run_it(argv);\n    return r;\n}\nfunction run_it(argv: string[]): i32 {\n    process.run_text(\"ls\", argv, \"\");\n    return 0;\n}\n"},
+		{"function-value-wasm", "wasm32-wasi", "import \"std/process\";\nfunction apply(f: (i32) => i32): i32 {\n    return f(1);\n}\nfunction main(): i32 {\n    return apply(process.wait_status);\n}\n"},
+		{"method-wasm", "wasm32-wasi", "import \"std/process\";\nstruct Job { pid: i32 }\nfunction (j: Job) done(): i32 {\n    return process.wait_code(j.pid);\n}\nfunction main(): i32 {\n    return Job { pid: 1 }.done();\n}\n"},
 		{"fs-wasm-ok", "wasm32-wasi", "function main(): i32 {\n    match (read_file(\"x\")) {\n        Ok(s) => { return s.len(); },\n        Err(e) => { return 1; },\n    }\n    return 0;\n}\n"},
 		{"print-wasm-ok", "wasm32-wasi", "function main(): i32 {\n    print(\"hi\");\n    return 0;\n}\n"},
 		{"clock-wasm-ok", "wasm32-wasi", "import \"std/clock\";\nfunction main(): i32 {\n    return (clock.unix_millis() as i32);\n}\n"},
@@ -135,6 +137,12 @@ func TestSelfHostTargetCapabilityDifferentialX86_64(t *testing.T) {
 
 			want := e066Sites(string(nativeOut))
 			got := e066Sites(string(shOut))
+			if refused := !strings.HasSuffix(c.name, "-ok"); refused != (len(want) > 0) {
+				t.Errorf("refused = %v, want %v:\n%s", len(want) > 0, refused, nativeOut)
+			}
+			if strings.Contains(strings.Join(want, " "), "<no position>") {
+				t.Errorf("a refusal has no position:\n%s", nativeOut)
+			}
 			if strings.Join(want, " ") != strings.Join(got, " ") {
 				t.Errorf("E066 sites differ: native %v, self-host %v\n--- native ---\n%s\n--- self-host ---\n%s",
 					want, got, nativeOut, shOut)

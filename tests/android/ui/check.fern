@@ -106,7 +106,9 @@ function same(got: draw.Frame, want: draw.Frame, name: string): bool {
 
 // Each check is a digit of the result: the page, the page with its list
 // scrolled, the page in the dark theme, the light page at half alpha over
-// the dark page, and a frame that draws one time while it stays the same.
+// the dark page, a frame that draws one time while it stays the same, and
+// the page after the painter gave its images back, and the images of
+// nodes that left the window, which the painter frees over its budget.
 pub function check(): i32 {
   let fs = test_fonts();
   let canvas = gl.open_offscreen(W, H);
@@ -169,6 +171,32 @@ pub function check(): i32 {
   if kept && drew && painter.frames(back) == shown + 2i64 && painter.frames(sized) == shown + 3i64 {
     n += 10000;
   }
-  let closed = painter.close(sized);
+  // A painter that gave its images and its glyphs back holds none, and it
+  // draws the same page again.
+  let bare = painter.trim(sized);
+  let empty = bare.bytes == 0i64 && bare.images.len() == 0 && bare.slots.len() == 0;
+  let (got5, p5) = gpu_frame(bare, page, light.theme.background);
+  let want5 = cpu(fs, top, light.theme.background);
+  if sized.bytes > 0i64 && empty && p5.bytes > 0i64 && same(got5, want5, "trimmed") {
+    n += 100000;
+  }
+  draw.release(got5);
+  draw.release(want5);
+  // Thirteen images of 8 MB each pass the budget of the painter. They stay
+  // while their nodes show. When twelve nodes are below the window, the
+  // painter frees their images.
+  let large: scene.Node[] = [];
+  let away: scene.Node[] = [];
+  for i in 0..13 {
+    large = large.append(scene.node(0, 0, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
+    away = away.append(scene.node(0, if i == 0 { 0 } else { H + 100 }, 2048, 1024, scene.Fill(draw.rgb(i * 10, 0, 0), 8)));
+  }
+  let full = painter.present(painter.trim(p5), [scene.Pass { nodes: large, dy: 0, alpha: 1.0 }], light.theme.background);
+  let held = full.bytes;
+  let less = painter.present(full, [scene.Pass { nodes: away, dy: 0, alpha: 1.0 }], light.theme.background);
+  if held == 13i64 * 2048i64 * 1024i64 * 4i64 && less.bytes == 2048i64 * 1024i64 * 4i64 {
+    n += 1000000;
+  }
+  let closed = painter.close(less);
   n
 }
