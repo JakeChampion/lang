@@ -1,0 +1,89 @@
+// Draws the page of the game with the GPU on an offscreen canvas, and
+// checks it against the same page drawn on the CPU. It is a shared object:
+// check() gives one digit for each check that passes.
+// internal/testing/e2e loads it with Mesa's OpenGL ES 2 on the host.
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/testkit";
+import "../gpu";
+import "./console";
+import "./demo";
+import "./panel";
+import "./ui";
+
+const W: i32 = 540;
+
+const H: i32 = 1200;
+
+// The CPU makes a dark line from two shifts of the colour, and the GPU
+// from a blend with black.
+const TOLERANCE: i32 = 3;
+
+function running(): console.Console {
+  match console.load(demo.rom(), 48000) {
+    Ok(m) => {
+      console.run(m, 10.0 * 70224.0 / 4194304.0);
+      return m;
+    },
+    Err(_) => {
+      return running();
+    }
+  }
+}
+
+function view(m: console.Console, kind: i32, palette: i32): ui.View {
+  ui.View { covers: [], query: "", cursor: -1, look: kind, soft: false, page: ui.PLAY, top: 0, rows: [], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: palette, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, times: "", machine: Some(m) }
+}
+
+// The GPU draws the view `v` of the machine `m`. `changed` tells it to
+// take the frame of the app again. True when the canvas then shows the
+// view as the CPU draws it.
+function same(g: gpu.Gpu, over: draw.Frame, small: draw.Frame, m: console.Console, v: ui.View, changed: bool): (gpu.Gpu, bool) {
+  if changed {
+    ui.render_over(over, v);
+  }
+  ui.picture(small, m, v);
+  let drawn = g.draw(draw.rgb(0, 0, 0), over, changed, Some(small), ui.lcd(W, H, v));
+  let got = drawn.canvas.read();
+  let want = draw.offscreen(W, H);
+  ui.render(want, v);
+  let ok = testkit.differ(got, want, TOLERANCE) == 0;
+  draw.release(got);
+  draw.release(want);
+  (drawn, ok)
+}
+
+// One digit for each look of the display, and one for a picture with other
+// colours under the same frame of the app, in the same two textures.
+pub function check(): i32 {
+  let Some(c) = gl.open_offscreen(W, H) else {
+    return 9;
+  };
+  let m = running();
+  let over = draw.offscreen(W, H);
+  let small = draw.offscreen(console.width(m), console.height(m));
+  let g = gpu.on(c);
+  let n = 0;
+  let place = 1;
+  for kind in [0, 1, 2] {
+    let (next, ok) = same(g, over, small, m, view(m, kind, 0), true);
+    g = next;
+    if ok {
+      n += place;
+    }
+    place *= 10;
+  }
+  let (last, ok) = same(g, over, small, m, view(m, 2, 1), false);
+  if ok && last.over.id == g.over.id && last.small.id == g.small.id && g.small.id != 0 {
+    n += place;
+  }
+  draw.release(over);
+  draw.release(small);
+  console.release(m);
+  gpu.close(last);
+  n
+}
+
+function main(): i32 {
+  0
+}

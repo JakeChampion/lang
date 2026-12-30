@@ -38,6 +38,7 @@ import "../discovery";
 import "../endpoint";
 import "../session";
 import "./again";
+import "./gpu";
 import "./input";
 import "./kept";
 import "./screen";
@@ -73,7 +74,7 @@ const KEPT_FILE: string = "/remote-kept";
 
 // `why` tells why the session is over. `again` is the state of the
 // connections after a lost link, or None when the link is not lost.
-struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, edges: screen.Edges, drawn: i64, pushed_ms: i64, open: bool, streams: bool, again: Option[again.Again], over: bool, why: string }
+struct App { ctx: usize, window: usize, wanted: settings.Settings, keys: kept.Kept, plan: settings.Plan, end: endpoint.ClientEnd, pad: input.Pad, view: screen.View, edges: screen.Edges, drawn: i64, pushed_ms: i64, open: bool, streams: bool, again: Option[again.Again], over: bool, why: string, screen: Cell[gpu.Screen] }
 
 // The state of an app that has no session: it shows `why`.
 struct Idle { ctx: usize, window: usize, why: string }
@@ -209,9 +210,10 @@ function app_main(ctx: usize): usize {
   match start(ctx) {
     Ok((wanted, keys, plan, end)) => {
       android.keep_screen_on(ctx, true);
-      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(intents.current_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), edges: screen.no_edges(), drawn: 0i64, pushed_ms: 0i64, open: false, streams: false, again: None, over: false, why: "" };
+      let first = App { ctx: ctx, window: 0 as usize, wanted: wanted, keys: keys, plan: plan, end: end, pad: input.pad().with_trackpad(intents.current_extra(ctx, "pointer") == "trackpad"), view: screen.whole(), edges: screen.no_edges(), drawn: 0i64, pushed_ms: 0i64, open: false, streams: false, again: None, over: false, why: "", screen: gpu.new_screen() };
       let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => timeout(s));
       log.info("remote: destroyed after " + last.end.viewer.shown.to_string() + " pictures");
+      gpu.closed(last.screen);
       last.end.close();
     },
     Err(why) => {
@@ -295,6 +297,7 @@ function step(own s: App, e: android.Event): App {
       return draw(App { ...s, window: w.ptr });
     },
     android.WindowDestroyed(_) => {
+      gpu.closed(s.screen);
       return App { ...s, window: 0 as usize };
     },
     android.Insets(left, top, right, bottom) => {
@@ -461,7 +464,7 @@ function send(own s: App, messages: [u8[]]): App {
   if messages.len() == 0 || s.over {
     return s;
   }
-  App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, edges: s.edges, drawn: s.drawn, pushed_ms: s.pushed_ms, open: s.open, streams: s.streams, again: s.again, over: false, why: "" }
+  App { ctx: s.ctx, window: s.window, wanted: s.wanted, keys: s.keys, plan: s.plan, end: deliver(s.end, messages), pad: s.pad, view: s.view, edges: s.edges, drawn: s.drawn, pushed_ms: s.pushed_ms, open: s.open, streams: s.streams, again: s.again, over: false, why: "", screen: s.screen }
 }
 
 // The record when the session opens, with the host in it, or None when
@@ -555,6 +558,7 @@ function poll(own s: App): App {
   let view = s.view;
   let edges = s.edges;
   let drawn = s.drawn;
+  let shows = s.screen;
   let last_push = s.pushed_ms;
   let open = s.open;
   let streams = s.streams;
@@ -576,7 +580,7 @@ function poll(own s: App): App {
   if !open && end.peer.open() {
     let Some(checked) = check(ctx, wanted, keys, end.peer.remote_key()) else {
       let why = "The host does not have the key of the invite";
-      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, view: view, edges: edges, drawn: drawn, pushed_ms: last_push, open: false, streams: streams, again: None, over: true, why: why });
+      return draw(App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end.stop(), pad: pad, view: view, edges: edges, drawn: drawn, pushed_ms: last_push, open: false, streams: streams, again: None, over: true, why: why, screen: shows });
     };
     keys = checked;
     open = true;
@@ -618,19 +622,21 @@ function poll(own s: App): App {
     android.keep_screen_on(ctx, false);
   }
   let changed = label(trying) != before;
-  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, view: view, edges: edges, drawn: drawn, pushed_ms: last_push, open: open, streams: streams, again: trying, over: over, why: why };
+  let next = App { ctx: ctx, window: window, wanted: wanted, keys: keys, plan: plan, end: end, pad: pad, view: view, edges: edges, drawn: drawn, pushed_ms: last_push, open: open, streams: streams, again: trying, over: over, why: why, screen: shows };
   if next.end.viewer.shown == drawn && !over && !changed {
     return next;
   }
   draw(next)
 }
 
-// A white cross with a black edge at the pointer of the trackpad mode.
-function mark(f: draw.Frame, x: i32, y: i32): () {
-  f.fill(x - 13, y - 3, 26, 6, android.rgb(0, 0, 0));
-  f.fill(x - 3, y - 13, 6, 26, android.rgb(0, 0, 0));
-  f.fill(x - 11, y - 1, 22, 2, android.rgb(255, 255, 255));
-  f.fill(x - 1, y - 11, 2, 22, android.rgb(255, 255, 255));
+// Shows the message `text` in place of the picture.
+function told(s: App, text: string): () {
+  if let Some(g) = gpu.attached(s.screen, s.window) {
+    let w = android.Window { ptr: s.window };
+    gpu.show(s.screen, g.message(w.width(), w.height(), text));
+  } else {
+    message(s.window, text);
+  }
 }
 
 function draw(own s: App): App {
@@ -639,31 +645,39 @@ function draw(own s: App): App {
   }
   let v = s.end.viewer;
   if s.over {
-    message(s.window, s.why);
+    told(s, s.why);
     return s;
   }
   if let Some(a) = s.again {
-    message(s.window, a.text());
+    told(s, a.text());
     return s;
   }
   if v.pixels.len() == 0 {
-    message(s.window, "Connecting");
+    told(s, "Connecting");
     return s;
   }
   let w = android.Window { ptr: s.window };
-  let f = w.lock();
-  if f.width == 0 {
-    return s;
-  }
   let box = place(s);
-  let part = screen.visible(box, room(s));
-  f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
-  f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, box, part) });
+  let pointer: Option[(i32, i32)] = None;
   if s.pad.is_trackpad() {
     let (px, py) = s.pad.pointer();
-    mark(f, box.x + (px * (box.width as f32)) as i32, box.y + (py * (box.height as f32)) as i32);
+    pointer = Some((box.x + (px * (box.width as f32)) as i32, box.y + (py * (box.height as f32)) as i32));
   }
-  android.post(f);
+  if let Some(g) = gpu.attached(s.screen, s.window) {
+    gpu.show(s.screen, g.draw(w.width(), w.height(), v.pixels, v.format.width, v.format.height, v.shown, box, room(s), pointer));
+  } else {
+    let f = w.lock();
+    if f.width == 0 {
+      return s;
+    }
+    let part = screen.visible(box, room(s));
+    f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+    f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(v.pixels, v.format.width, v.format.height, box, part) });
+    if let Some((x, y)) = pointer {
+      gpu.cross(f, x, y);
+    }
+    android.post(f);
+  }
   if v.shown == 1i64 || v.shown / LOG_EACH != s.drawn / LOG_EACH {
     log.info("remote: picture " + (v.pixels[0] & 0xFFFFFF as u32).to_string() + " shown " + v.shown.to_string() + " at " + box.width.to_string() + "x" + box.height.to_string());
   }

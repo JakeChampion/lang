@@ -70,8 +70,14 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha.
 - The blend mode is the `BM` of the graphics state. The module reads the 16 modes of the PDF specification, and `Compatible` is `Normal`. An array gives its first name that the module reads. A value with no such name gives `Normal`.
 - A paint with a blend mode uses the colour of the pixels below it only where they have paint. Where the page has no paint, the colour of the paint goes on the page as it is. A fill and a stroke of one operator are one paint.
+- The stroke of an operator that also fills replaces the fill, also when the stroke is not opaque. A stroke with a pattern goes over the fill.
 - A form with a `Group` whose `S` is `Transparency` is a transparency group. Its content starts with the alpha 1 and the blend mode `Normal`. The `ca` and the blend mode of the graphics state apply to the group one time, when it goes over the page.
-- A blend mode in a layer uses only the pixels of that layer. Thus a group that is not isolated has the result of an isolated group. The module does not read the `K` of a group.
+- A group whose `I` is true is *isolated*. A blend mode in an isolated group uses only the paint of that group.
+- An isolated group paints in a layer when the graphics state has an alpha, a blend mode or a soft mask. It also paints in a layer when a paint of its content can have a blend mode. Such content has `gs` and a graphics state with a blend mode, `Do` and a form, or `Tf` and a Type 3 font. The module reads 32 entries at most of each such dictionary of the resources, and more entries have the same result as a blend mode. The check uses the cost of the bytes of the content, and the cost of each read.
+- A blend mode in a group that is not isolated also uses the pixels below the group. The module paints such a group over those pixels, and then it removes their colour from the result, as the PDF specification says. The alpha, the blend mode and the soft mask of the graphics state then apply to that colour.
+- A group whose `K` is true is a *knockout* group. An element of such a group replaces the paint of the elements before it, and it uses the pixels below the group. An element is the fill or the stroke of one operator, the text of one operator, an image, a shading or a group.
+- An element of a knockout group replaces the paint in its *shape*. An alpha and a soft mask do not change the shape. A pattern of tiles and a mask of an image do. The module does not read the `AIS` of a graphics state.
+- An element of a knockout group paints two times when it can let the pixels below it show. The two paints use the budget as two elements, and 2 more for each pixel of the shape. Each other element paints one time.
 - The soft mask is the `SMask` of the graphics state. A dictionary gives a new soft mask, and each other value removes the soft mask. `Q` gives back the soft mask that `q` saved.
 - The `G` of a soft mask is a reference to its group, which is a form. The group paints in a layer when the content sets the graphics state. The matrix of the content at that time, with the `Matrix` of the form, places the group. The group starts with the graphics state of a page.
 - A mask whose `S` is `Alpha` has the alpha of each pixel of its group as its value. Each other mask has the luminosity of the group over the colour `BC`: 0.30 of the red, 0.59 of the green and 0.11 of the blue. `BC` is in the `CS` of the group, or in the device space with its count of numbers. A mask with no `BC` has black.
@@ -80,10 +86,15 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A soft mask has no effect when it has no `G`, or when its `G` is not a stream that the module reads. A group that is in itself has no paint, and so does a group that is more than 16 deep with the forms.
 - A soft mask uses 1 of the budget for each pixel of the rectangle of the clip, and the cost of its group. The group paints only in that rectangle.
 - A layer has the size of the page. The module keeps one spare layer for each depth of groups. A new layer uses the cost of a mask of the page. Each paint in a layer uses 16 times the cost of the rectangle of that paint.
+- The content of a group that is not isolated can paint two times: in a layer, and on the pixels below the group. That is a group with a blend mode in its content, when the graphics state has an alpha, a blend mode or a soft mask. The second paint uses the budget as the first, and 2 more for each 16 pixels of the clip.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
 - The module paints the normal appearance of each annotation of the page, after the content, in the order of the `Annots` array. The appearance gets the place and the size of the rectangle of the annotation. It starts with the graphics state of the start of a page.
-- An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. An annotation with no appearance stream does not paint: the module makes no appearance from the other keys of an annotation. The flags `NoZoom` and `NoRotate` have no effect.
+- An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. The flag `NoRotate` keeps an annotation upright on a page that turns, with its top left corner in its place. The flag `NoZoom` has no effect, because a picture has no usual size.
+- An annotation with no appearance stream paints from its other keys when its kind is one of these: `Link`, `Highlight`, `Underline`, `StrikeOut`, `Squiggly`, `Square`, `Circle`, `Line`, `PolyLine`, `Polygon`, `Ink` and `Text`. Each other kind then paints nothing, for example `FreeText`, `Stamp` and `Widget`.
+- The colour of such an annotation is `C`, and the colour of its inside is `IC`. An annotation with no `C` is black, but a `Highlight` and a `Text` are yellow. An empty array gives no paint. `CA` is the opacity.
+- The border has the width and the dashes of `BS`, or those of `Border`. It is 1 unit wide when the annotation has neither. The border is all in the rectangle. The radii of the corners in `Border`, and the effects of `BE`, have no effect. The styles `B` and `I` paint as `S`.
+- A `Highlight` multiplies the colours below it. The lines of `Underline`, `StrikeOut` and `Squiggly` have a width from the height of the text. A `Text` paints as a small sheet of paper, for each value of `Name`.
 - The read of the annotations uses the cost that `std/pdf/read` gives for it. Each appearance uses 1024, and the budget of a form.
 - Content in a marked-content sequence with the tag `OC` paints only when its optional content shows. The `Properties` resources of the content name its group or its membership dictionary. An image, a form and an annotation with an `OC` key paint in the same condition. `Document.layers` and `Document.shows` of `std/pdf/read` tell the state: that of the start of the document, for a page on a screen.
 - Content that does not show changes the graphics state and the text state. Its clip applies to the content after it, and its text moves the text after it. Its text also goes into the clip in a text render mode that clips.
@@ -227,6 +238,8 @@ import "std/vector";
 <<glyph procedures>>
 
 <<content>>
+
+<<annotations>>
 
 <<pub function page>>
 ```
@@ -965,6 +978,9 @@ struct Graphics {
   // True in the content of a cell of a pattern that has no colours of its
   // own. That content cannot change a colour.
   fixed: bool,
+  // True when a paint gives the shape of an object: each alpha is then 1,
+  // and the paint uses no blend mode and no soft mask.
+  solid: bool,
   fill_alpha: i32,
   stroke_alpha: i32,
   // The blend mode, as its index in `MODES`.
@@ -1076,6 +1092,9 @@ function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Obje
         return (g.dashed(dashes, read.real(phase)), cost + more);
       }
     }
+    return (g, 0i64);
+  }
+  if g.solid && (key == "BM" || key == "CA" || key == "ca") {
     return (g, 0i64);
   }
   if key == "BM" {
@@ -2032,41 +2051,113 @@ function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
   Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) }
 }
 
-// `r` after a fill of `path` with the rule `rule`.
-function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
-  if r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_pattern.len() == 0 {
+// Whether a fill with the graphics state of `r` has a paint.
+function (r: Run) fills(): bool {
+  r.g.fill_alpha != 0 && (!r.g.fill.none || r.g.fill_pattern.len() > 0)
+}
+
+// Whether a stroke with the graphics state of `r` has a paint.
+function (r: Run) draws(): bool {
+  r.g.stroke_alpha != 0 && (!r.g.stroke.none || r.g.stroke_pattern.len() > 0)
+}
+
+// The pixels of a fill of `path` with the rule `rule`, and `r` after the
+// cost of them.
+function (own r: Run) fill_mask(path: vector.Path, rule: vector.Rule): (Run, vector.Mask) {
+  let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h), r.budget);
+  (Run { ...r, budget: r.budget - work }, m)
+}
+
+// The pixels of a stroke of `path`, and `r` after the cost of them.
+function (own r: Run) stroke_mask(path: vector.Path): (Run, vector.Mask) {
+  let most = if r.budget / EDGE < vector.MAX_EDGES as i64 { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
+  let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most, r.budget);
+  (Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work }, m)
+}
+
+// `r` after a paint of the pixels `m` with the colour or the pattern of a
+// fill.
+function (own r: Run) fill_in(m: vector.Mask): Run {
+  if r.budget < 0i64 {
     return r;
   }
-  let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h), r.budget);
-  let spent = Run { ...r, budget: r.budget - work };
-  if spent.budget < 0i64 {
-    return spent;
+  let (c, alpha) = (r.g.fill, r.g.fill_alpha);
+  if r.g.fill_pattern.len() > 0 {
+    let p = r.g.fill_pattern[0];
+    return r.with_pattern(m, p, alpha);
   }
-  let (c, alpha) = (spent.g.fill, spent.g.fill_alpha);
-  if spent.g.fill_pattern.len() > 0 {
-    let p = spent.g.fill_pattern[0];
-    return spent.with_pattern(m, p, alpha);
+  r.paint(m, c, alpha)
+}
+
+// `r` after a paint of the pixels `m` with the colour or the pattern of a
+// stroke.
+function (own r: Run) stroke_in(m: vector.Mask): Run {
+  if r.budget < 0i64 {
+    return r;
   }
-  spent.paint(m, c, alpha)
+  let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
+  if r.g.stroke_pattern.len() > 0 {
+    let p = r.g.stroke_pattern[0];
+    return r.with_pattern(m, p, alpha);
+  }
+  r.paint(m, c, alpha)
+}
+
+// `r` after a fill of `path` with the rule `rule`.
+function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
+  if !r.fills() {
+    return r;
+  }
+  let (spent, m) = r.fill_mask(path, rule);
+  spent.fill_in(m)
 }
 
 // `r` after a stroke of `path`.
 function (own r: Run) stroked(path: vector.Path): Run {
-  if r.g.stroke_alpha == 0 || r.g.stroke.none && r.g.stroke_pattern.len() == 0 {
+  if !r.draws() {
     return r;
   }
-  let most = if r.budget / EDGE < vector.MAX_EDGES as i64 { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
-  let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most, r.budget);
-  let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
-  let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work };
-  if spent.budget < 0i64 {
-    return spent;
+  let (spent, m) = r.stroke_mask(path);
+  spent.stroke_in(m)
+}
+
+// The mask `m` of a paint below a paint with the mask `top` and the alpha
+// `alpha`. The result has no part of the pixels of `top`. A pixel that
+// `top` covers in part gets more, because the paint of `top` then takes a
+// part of it.
+function below(own m: vector.Mask, top: vector.Mask, alpha: i32): vector.Mask {
+  let vector.Mask { left, top: first, width, height, coverage: out } = m;
+  let from = left.max(top.left);
+  let to = (left + width).min(top.left + top.width);
+  for y in first.max(top.top)..(first + height).min(top.top + top.height) {
+    let (row, over) = ((y - first) * width - left, (y - top.top) * top.width - top.left);
+    for x in from..to {
+      let n = top.coverage[over + x] as i32;
+      if n != 0 {
+        let left_over = 65025 - n * alpha;
+        let share = if left_over == 0 { 0 } else { (out[row + x] as i32 * (255 - n) * 255 + left_over / 2) / left_over };
+        out = out.with(row + x, share as u8);
+      }
+    }
   }
-  if spent.g.stroke_pattern.len() > 0 {
-    let p = spent.g.stroke_pattern[0];
-    return spent.with_pattern(m, p, alpha);
+  vector.Mask { left: left, top: first, width: width, height: height, coverage: out }
+}
+
+// `r` after a fill and a stroke of `path` by one operator. The stroke
+// replaces the fill, also when it is not opaque.
+function (own r: Run) filled_and_stroked(path: vector.Path, rule: vector.Rule): Run {
+  let alpha = r.g.stroke_alpha;
+  let hides = alpha == 255 && r.g.veil.len() == 0;
+  if hides || !r.fills() || !r.draws() || r.g.stroke_pattern.len() > 0 {
+    return r.filled(path, rule).stroked(path);
   }
-  spent.paint(m, c, alpha)
+  let (one, inside) = r.fill_mask(path, rule);
+  let (two, line) = one.stroke_mask(path);
+  if two.budget < 0i64 {
+    return two;
+  }
+  let spent = Run { ...two, budget: two.budget - cost_of(line) };
+  spent.fill_in(below(inside, line, alpha)).stroke_in(line)
 }
 
 // `r` with a clip that has only the pixels in `path`, whose points are
@@ -2108,10 +2199,11 @@ function (own r: Run) shown(name: string): Run {
   let path = if closes(name) { open.close() } else { open };
   let rule = fill_of(name);
   r = rest;
-  if rule != 0 {
+  if rule != 0 && strokes(name) {
+    r = r.filled_and_stroked(path, rule_of(rule));
+  } else if rule != 0 {
     r = r.filled(path, rule_of(rule));
-  }
-  if strokes(name) {
+  } else if strokes(name) {
     r = r.stroked(path);
   }
   if clip != 0 {
@@ -2128,7 +2220,17 @@ A *layer* has the pixels of a paint that does not go over the page directly. The
 
 A blend mode other than `Normal` needs a layer. The module paints the object in the layer, and then the layer goes over the page. For each pixel, the colour of the layer and the colour of the page give a third colour by the function of the blend mode. A pixel of the page with no paint has no colour for that function: the colour of the layer goes there as it is.
 
-A *transparency group* is a form that paints as one object. When the graphics state has an alpha or a blend mode, the content of the group paints in a layer. The alpha then applies to the layer one time.
+A *transparency group* is a form that paints as one object. A blend mode in an *isolated* group uses only the paint of the group, so such a group paints in a layer. The alpha of the graphics state applies to the layer one time. When the graphics state has no alpha, no blend mode and no soft mask, only a blend mode in the group needs the layer. A layer has a cost for each pixel, so the module first looks for a possible blend mode in the content and its resources. When there is none, the content paints directly on the pixels below the group.
+
+A group that is not isolated has the pixels below it as its *backdrop*: a blend mode in the group uses them. With no alpha, no blend mode and no soft mask in the graphics state, the content of such a group paints directly on those pixels. If not, the content paints in a layer first. A layer has only the paint of the group, so its colours are correct when no paint in the group had a blend mode.
+
+When a paint had a blend mode, the content paints a second time, directly on the backdrop. The layer then gives the alpha of the group at each pixel. The second paint gives the colour, after the module removes the colour of the backdrop from it. For the alpha `b` of the backdrop and the alpha `g` of the group, the colour is `full + (full - below) * (b / g - b)`.
+
+In a *knockout* group, each element replaces the paint of the elements before it. The module first paints the element in a spare layer with no alpha, no blend mode and no soft mask. That paint gives the *shape* of the element. It then paints the element on a *canvas*, which has the pixels below the group. For the part `s` of a pixel in the shape, the new level is `canvas + (1 - s) * (before - below)`. The levels of a pixel and its alpha have the same rule.
+
+An element that hides the pixels below its shape has the same result from a usual paint. The module thus uses the canvas only for the other elements, and it makes the canvas at the first of them.
+
+A blend mode uses the colour of the paint below it, without the white of the paper. The pixels of a page have that white as a part of their levels, and the pixels of a layer do not. A run thus knows which of the two its pixels are.
 
 A *soft mask* has a value from 0 to 1 for each pixel, and that value multiplies the alpha of a paint. The values come from a group, which paints in a layer one time, when the content sets the graphics state. The module then keeps the values as a part of the clip: each paint function has the clip already. The graphics state also keeps the clip with no soft mask, for the state that removes the mask.
 
@@ -2172,24 +2274,49 @@ function (m: Mark) region(w: i32, h: i32): vector.Region {
 
 // The state of the layers of a run. `mark` is the rectangle of the paint
 // in the pixels of the run. `spare` is a layer with no paint for the
-// next paint that needs one, or no bytes.
-struct Layer { spare: u8[], mark: Mark }
+// next paint that needs one, or no bytes. `paper` is true when the
+// pixels of the run are those of a page, which have white paper below
+// their paint. The pixels of each other run are those of a layer.
+// `blends` is true when a paint in the pixels had a blend mode other
+// than `Normal`.
+// `knock` has the backdrop of a knockout group.
+struct Layer { spare: u8[], mark: Mark, paper: bool, blends: bool, knock: Knock }
 
 function no_layer(): Layer {
-  Layer { spare: [], mark: no_mark() }
+  Layer { spare: [], mark: no_mark(), paper: false, blends: false, knock: no_knock() }
+}
+
+function (own l: Layer) with_knock(knock: Knock): Layer {
+  let Layer { spare, mark, paper, blends, knock: _ } = l;
+  Layer { spare: spare, mark: mark, paper: paper, blends: blends, knock: knock }
 }
 
 function (own l: Layer) with_mark(m: Mark): Layer {
-  let Layer { spare, mark } = l;
-  Layer { spare: spare, mark: mark.with(m.left, m.top, m.right - m.left, m.bottom - m.top) }
+  let Layer { spare, mark, paper, blends, knock } = l;
+  Layer { spare: spare, mark: mark.with(m.left, m.top, m.right - m.left, m.bottom - m.top), paper: paper, blends: blends, knock: knock }
+}
+
+// The state of the pixels below a layer: the parts of their `Layer`
+// without the spare layer.
+struct Under { mark: Mark, paper: bool, blends: bool, knock: Knock }
+
+// The pixels below a knockout group, for a run whose content is that
+// group: `on` is false for each other run. `base` has the pixels of the
+// rectangle `box`, or no bytes when they have no paint. `canvas` has the
+// size of a layer and the same pixels in `box`. It has no bytes before
+// the first element that needs it.
+struct Knock { on: bool, box: vector.Region, base: u8[], canvas: u8[] }
+
+function no_knock(): Knock {
+  Knock { on: false, box: vector.Region { left: 0, top: 0, width: 0, height: 0 }, base: [], canvas: [] }
 }
 
 function (own l: Layer) with_mask(m: vector.Mask): Layer {
   if l.mark.has(m.left, m.top, m.width, m.height) {
     return l;
   }
-  let Layer { spare, mark } = l;
-  Layer { spare: spare, mark: mark.with(m.left, m.top, m.width, m.height) }
+  let Layer { spare, mark, paper, blends, knock } = l;
+  Layer { spare: spare, mark: mark.with(m.left, m.top, m.width, m.height), paper: paper, blends: blends, knock: knock }
 }
 
 // The level of a channel of a layer with no alpha as a factor. `level`
@@ -2351,32 +2478,120 @@ function blend_of(mode: i32, b: Color, s: Color): Color {
   Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false }
 }
 
-// `page` with the pixel at `i` of the layer `layer` over its pixel at
-// `i`. The pixel of the layer has paint. `alpha` is the alpha of the
-// layer, and `mode` is its blend mode.
-function blended_pixel(own page: u8[], layer: [u8], i: i32, mode: i32, alpha: i32): u8[] {
-  let cover = layer[i + 3] as i32;
-  let s = Color { r: bare(layer[i], cover), g: bare(layer[i + 1], cover), b: bare(layer[i + 2], cover), none: false };
+// The colour of the paint of the pixel at `i` of `pixels`. The part `a`
+// of the pixel has paint, and `a` is not 0. `paper` is true for the
+// pixels of a page.
+@inline
+function paint_at(pixels: [u8], i: i32, a: i32, paper: bool): Color {
+  if a == 255 {
+    return Color { r: pixels[i] as i32, g: pixels[i + 1] as i32, b: pixels[i + 2] as i32, none: false };
+  }
+  if paper {
+    return Color { r: unpapered(pixels[i], a), g: unpapered(pixels[i + 1], a), b: unpapered(pixels[i + 2], a), none: false };
+  }
+  Color { r: bare(pixels[i], a), g: bare(pixels[i + 1], a), b: bare(pixels[i + 2], a), none: false }
+}
+
+// `page` with the colour `s` over its pixel at `i`, with the alpha `a`
+// and the blend mode `mode`.
+function blended_color(own page: u8[], i: i32, s: Color, a: i32, mode: i32, paper: bool): u8[] {
   let below = page[i + 3] as i32;
-  let a = (cover * alpha + 127) / 255;
   if mode == 0 || below == 0 {
     return over(page, i, s, a);
   }
-  let c = blend_of(mode, Color { r: unpapered(page[i], below), g: unpapered(page[i + 1], below), b: unpapered(page[i + 2], below), none: false }, s);
+  let c = blend_of(mode, paint_at(page, i, below, paper), s);
   let none = 255 - below;
   let both = Color { r: (none * s.r + below * c.r + 127) / 255, g: (none * s.g + below * c.g + 127) / 255, b: (none * s.b + below * c.b + 127) / 255, none: false };
   over(page, i, both, a)
 }
 
 // `page` with the pixels of the layer `layer` over it, in the rectangle
-// `box`. The two have `w` pixels in a row. `values` has the value of a
-// soft mask for each pixel of the layer that has paint.
-function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: Clip): u8[] {
+// `box`. The two have `w` pixels in a row. `alpha` is the alpha of the
+// layer, and `mode` is its blend mode. `values` has the value of a soft
+// mask for each pixel of the layer that has paint.
+function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: Clip, paper: bool): u8[] {
+  let whole = alpha == 255 && values.all;
   for y in box.top..box.top + box.height {
     for x in box.left..box.left + box.width {
       let i = 4 * (y * w + x);
-      if layer[i + 3] != 0u8 {
-        page = blended_pixel(page, layer, i, mode, (alpha * clip_at(values, x, y) + 127) / 255);
+      let cover = layer[i + 3] as i32;
+      if cover != 0 {
+        let a = if whole { cover } else { (cover * ((alpha * clip_at(values, x, y) + 127) / 255) + 127) / 255 };
+        page = blended_color(page, i, paint_at(layer, i, cover, false), a, mode, paper);
+      }
+    }
+  }
+  page
+}
+
+// The pixels of the rectangle `box` of `pixels`, which has `w` pixels in
+// a row.
+function pixels_in(pixels: [u8], w: i32, box: vector.Region): u8[] {
+  let out = __alloc_u8(4 * box.width * box.height);
+  for y in 0..box.height {
+    let from = 4 * ((box.top + y) * w + box.left);
+    let to = 4 * y * box.width;
+    for k in 0..4 * box.width {
+      out = out.with(to + k, pixels[from + k]);
+    }
+  }
+  out
+}
+
+// `pixels` with the pixels `kept` of `pixels_in` in the rectangle `box`
+// again.
+function put_back(own pixels: u8[], w: i32, box: vector.Region, kept: [u8]): u8[] {
+  for y in 0..box.height {
+    let to = 4 * ((box.top + y) * w + box.left);
+    let from = 4 * y * box.width;
+    for k in 0..4 * box.width {
+      pixels = pixels.with(to + k, kept[from + k]);
+    }
+  }
+  pixels
+}
+
+// The part of the rectangle `a` that is in the rectangle `b`.
+function overlap(a: vector.Region, b: vector.Region): vector.Region {
+  let (left, top) = (a.left.max(b.left), a.top.max(b.top));
+  let (right, bottom) = ((a.left + a.width).min(b.left + b.width), (a.top + a.height).min(b.top + b.height));
+  if right <= left || bottom <= top {
+    return vector.Region { left: 0, top: 0, width: 0, height: 0 };
+  }
+  vector.Region { left: left, top: top, width: right - left, height: bottom - top }
+}
+
+// The level `full` of the paint of a group over a backdrop, without the
+// level `below` of the backdrop. The part `a` of the pixel had paint
+// before the group, and the group has the alpha `cover`.
+@inline
+function without(full: i32, below: i32, a: i32, cover: i32): i32 {
+  (full + (full - below) * a * (255 - cover) / (255 * cover)).clamp(0, 255)
+}
+
+// `page` with the paint of a group that is not isolated over it, in the
+// rectangle `box`. `layer` has the paint of the group alone, which gives
+// its alpha. `full` has the pixels of the rectangle `kept` with the
+// group over the pixels of `page`, with no alpha and no blend mode of the
+// group. The colour of the group at a pixel is the colour of `full`
+// without the colour of `page`.
+function backed(own page: u8[], layer: [u8], full: [u8], w: i32, kept: vector.Region, box: vector.Region, mode: i32, alpha: i32, values: Clip, paper: bool): u8[] {
+  for y in box.top..box.top + box.height {
+    for x in box.left..box.left + box.width {
+      let i = 4 * (y * w + x);
+      let j = 4 * ((y - kept.top) * kept.width + x - kept.left);
+      let cover = layer[i + 3] as i32;
+      let all = full[j + 3] as i32;
+      if cover != 0 && all != 0 {
+        let below = page[i + 3] as i32;
+        let n = paint_at(full, j, all, paper);
+        let s = n;
+        if below != 0 && cover != 255 {
+          let b = paint_at(page, i, below, paper);
+          s = Color { r: without(n.r, b.r, below, cover), g: without(n.g, b.g, below, cover), b: without(n.b, b.b, below, cover), none: false };
+        }
+        let a = (cover * ((alpha * clip_at(values, x, y) + 127) / 255) + 127) / 255;
+        page = blended_color(page, i, s, a, mode, paper);
       }
     }
   }
@@ -2428,40 +2643,43 @@ function cleared(own layer: u8[], w: i32, box: vector.Region): u8[] {
 // The pixels below a new layer and the rectangle of their paint, and `r`
 // with that layer for its paint. The paint in the layer has the blend
 // mode `Normal`.
-function (own r: Run) lifted(): (u8[], Mark, Run) {
+function (own r: Run) lifted(): (u8[], Under, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let Layer { spare, mark } = layer;
+  let Layer { spare, mark, paper, blends, knock } = layer;
   let made = spare.len() != 4 * w * h;
   let top = if made { __alloc_u8(4 * w * h) } else { spare };
   let cost = if made { (w * h / 16 + 1) as i64 } else { 0i64 };
   let plain = Graphics { ...g, blend: 0 };
-  (out, mark, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() })
+  (out, Under { mark: mark, paper: paper, blends: blends, knock: knock }, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() })
 }
 
 // `r` with its layer over the pixels `page`, which become its pixels
 // again. `under` is the rectangle of the paint in `page`. `mode` is the
 // blend mode of the layer and of `r` after it, and `alpha` is the alpha
 // of the layer. `values` has the values of a soft mask for the layer.
-function (own r: Run) settled(own page: u8[], under: Mark, mode: i32, alpha: i32, values: Clip): Run {
+function (own r: Run) settled(own page: u8[], own under: Under, mode: i32, alpha: i32, values: Clip): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let Under { mark: before, paper, blends: had, knock } = under;
   let box = layer.mark.region(w, h);
-  let next = composed(page, out, w, box, mode, alpha, values);
+  let next = composed(page, out, w, box, mode, alpha, values, paper);
   let spare = cleared(out, w, box);
   let cost = box.width as i64 * (box.height as i64);
   let after = Graphics { ...g, blend: mode };
-  let both = Layer { spare: spare, mark: under.with(box.left, box.top, box.width, box.height) };
+  let blends = had || mode != 0;
+  let both = Layer { spare: spare, mark: before.with(box.left, box.top, box.width, box.height), paper: paper, blends: blends, knock: knock };
   Run { out: next, w: w, h: h, g: after, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: both }
 }
 
 // The values of the soft mask `soft` in the rectangle `box`, from the
 // layer of `r`. Also `r` with the pixels `page` again, as they were
 // before `lifted`. Each pixel of `box` uses 1 of the budget.
-function (own r: Run) lowered(own page: u8[], under: Mark, soft: Soft, box: vector.Region): (Clip, Run) {
+function (own r: Run) lowered(own page: u8[], own under: Under, soft: Soft, box: vector.Region): (Clip, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let Under { mark, paper, blends, knock } = under;
   let values = soft.values(out, w, box);
   let spare = cleared(out, w, layer.mark.region(w, h));
   let cost = box.width as i64 * (box.height as i64);
-  (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: under } })
+  (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: mark, paper: paper, blends: blends, knock: knock } })
 }
 ```
 
@@ -2679,10 +2897,11 @@ function (own r: Run) inked(path: vector.Path, mode: i32): Run {
   if path.verbs.len() == 0 {
     return r;
   }
-  if mode % 2 == 0 {
+  if mode % 4 == 2 {
+    r = r.filled_and_stroked(path, vector.NonZero);
+  } else if mode % 2 == 0 {
     r = r.filled(path, vector.NonZero);
-  }
-  if mode % 4 == 1 || mode % 4 == 2 {
+  } else if mode % 4 == 1 {
     r = r.stroked(path);
   }
   if mode >= 4 {
@@ -4455,11 +4674,21 @@ function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object
   if s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0 {
     return spent;
   }
+  let shown = if spent.g.solid && has_opacity(dict) { Samples { ...s, alpha: [] } } else { s };
   if !fresh {
-    return spent.imaged(s);
+    return spent.imaged(shown);
   }
   let kept = spent.keeping(number, s, cost);
-  kept.imaged(s)
+  kept.imaged(shown)
+}
+
+// Whether the image of the dictionary `dict` has a soft mask. A mask of
+// each other type changes the shape of the image.
+function has_opacity(dict: pdf.Object): bool {
+  if let pdf.Ref(_) = read.get(dict, "SMask") {
+    return true;
+  }
+  read.int_of(read.get(dict, "SMaskInData"), 0) != 0
 }
 ```
 
@@ -7027,21 +7256,357 @@ function (own r: Run) blended_image(d: read.Document, number: i32, dict: pdf.Obj
   top.with_image(d, number, dict).settled(page, under, mode, 255, no_clip())
 }
 
-// `r` after the content `content` of a form with the dictionary `dict`.
-// A transparency group paints in a layer when the graphics state has an
-// alpha, a blend mode or a soft mask. The content of the group starts
-// with no alpha, with the blend mode `Normal` and with no soft mask.
-function (own r: Run) grouped(d: read.Document, dict: pdf.Object, content: [u8]): Run {
-  let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
-  let plain = mode == 0 && alpha == 255 && veil.len() == 0;
-  if plain || read.name_of(d.get(d.get(dict, "Group"), "S")) != "Transparency" {
-    return interpreted(d, r, content);
+// The state of a run before the content of a group, without its pixels
+// and its path.
+struct Start { g: Graphics, saved: Graphics[], depth: i32, floor: i32, scope: Scope, forms: i32[], text: vector.Matrix, line: vector.Matrix, letters: vector.Path }
+
+// `r` with its layer over the pixels `page`, as `settled` gives it, for
+// the layer of a group that is not isolated. A paint in the group had a
+// blend mode, and such a paint uses the pixels below the group. The
+// content `content` of the group thus paints a second time, on `page`.
+// `start` has the state of `r` before the content, which starts with no
+// path.
+function (own r: Run) settled_on_backdrop(d: read.Document, content: [u8], own page: u8[], own under: Under, own start: Start, knocks: bool, mode: i32, alpha: i32, values: Clip): Run {
+  let Run { out: group, w, h, g, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers, layer } = r;
+  let Start { g: inside, saved: stack, depth: deep, floor: low, scope: names, forms: outer, text: place, line: row, letters: glyphs } = start;
+  let Layer { spare: deeper, mark: painted_in, paper: _, blends: _, knock: _ } = layer;
+  let Under { mark: before, paper, blends: _, knock: outside } = under;
+  let kept = overlap(region_of(inside.clip, w, h), vector.Region { left: 0, top: 0, width: w, height: h });
+  let area = kept.width as i64 * (kept.height as i64);
+  let back = pixels_in(page, w, kept);
+  let knock = if knocks { Knock { on: true, box: kept, base: back, canvas: [] } } else { no_knock() };
+  let on_page = Layer { spare: deeper, mark: no_mark(), paper: paper, blends: true, knock: knock };
+  let again = Run {
+    out: page,
+    w: w,
+    h: h,
+    g: inside,
+    saved: stack,
+    depth: deep,
+    floor: low,
+    trace: no_trace(),
+    scope: names,
+    forms: outer,
+    budget: budget - area / 8i64 - 1i64,
+    text: place,
+    line: row,
+    letters: glyphs,
+    known: known,
+    layers: layers,
+    layer: on_page,
+  };
+  let second = interpreted(d, again, content);
+  let Run { out: painted, w: _, h: _, g: _, saved, depth, floor, trace, scope, forms, budget: left, text, line, letters, known: fonts, layers: shown, layer: _ } = second;
+  let full = pixels_in(painted, w, kept);
+  let whole = painted_in.region(w, h);
+  let box = overlap(whole, kept);
+  let next = backed(put_back(painted, w, kept, back), group, full, w, kept, box, mode, alpha, values, paper);
+  let both = Layer { spare: cleared(group, w, whole), mark: before.with(box.left, box.top, box.width, box.height), paper: paper, blends: true, knock: outside };
+  let cost = box.width as i64 * (box.height as i64);
+  Run { out: next, w: w, h: h, g: Graphics { ...g, blend: mode }, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left - cost, text: text, line: line, letters: letters, known: fonts, layers: shown, layer: both }
+}
+
+const STATES: i32 = 1;
+
+const OBJECTS: i32 = 2;
+
+const FONTS: i32 = 4;
+
+// The kind of the resources of the operator with the bytes `a` and `b`, or
+// 0 for each operator that uses none of the three kinds.
+@inline
+function kind_of_pair(a: u8, b: u8): i32 {
+  if a == 103u8 && b == 115u8 {
+    return STATES;
   }
+  if a == 68u8 && b == 111u8 {
+    return OBJECTS;
+  }
+  if a == 84u8 && b == 102u8 { FONTS } else { 0 }
+}
+
+// Whether the two bytes of `content` at `i` have no regular character
+// before them and after them.
+function is_word(content: [u8], i: i32): bool {
+  (i == 0 || !read.is_regular(content[i - 1])) && (i + 2 == content.len() || !read.is_regular(content[i + 2]))
+}
+
+// The resources that the operators of `content` use, of those that can
+// give a blend mode to a paint: the sum of `STATES` for `gs`, `OBJECTS`
+// for `Do` and `FONTS` for `Tf`.
+function used_in(content: [u8]): i32 {
+  let found = 0;
+  for i in 0..content.len() - 1 {
+    let kind = kind_of_pair(content[i], content[i + 1]);
+    if kind != 0 && is_word(content, i) {
+      found |= kind;
+    }
+  }
+  found
+}
+
+// Whether the graphics state dictionary `state` has a blend mode other
+// than `Normal`, and the cost of the read.
+function state_blends(d: read.Document, state: pdf.Object): (bool, i64) {
+  let pdf.Dict(entries) = state else {
+    return (false, 0i64);
+  };
+  let cost = entries.len() as i64;
+  for e in entries {
+    if e.key == "BM" {
+      let (value, read_cost) = d.resolved_with_cost(e.value);
+      let (mode, more) = mode_of(d, value);
+      cost += read_cost + more;
+      if mode != 0 {
+        return (true, cost);
+      }
+    }
+  }
+  (false, cost)
+}
+
+// The most entries of a dictionary of resources that `blend_in` reads.
+const WALKED: i32 = 32;
+
+// Whether an entry of the dictionary `dict` of resources can give a
+// blend mode to a paint, and the cost of the read. Such an entry is a
+// graphics state with a blend mode other than `Normal`, a form, or a
+// Type 3 font. `kind` is `STATES`, `OBJECTS` or `FONTS`. A dictionary
+// with more than `WALKED` entries has the answer true.
+function blend_in(d: read.Document, dict: pdf.Object, kind: i32): (bool, i64) {
+  let pdf.Dict(entries) = dict else {
+    return (false, 0i64);
+  };
+  if entries.len() > WALKED {
+    return (true, 0i64);
+  }
+  let cost = entries.len() as i64;
+  for e in entries {
+    let (value, more) = d.resolved_with_cost(e.value);
+    cost += more;
+    if kind == STATES {
+      let (blends, third) = state_blends(d, value);
+      cost += third;
+      if blends {
+        return (true, cost);
+      }
+    } else if read.name_of(read.get(value, "Subtype")) == (if kind == OBJECTS { "Form" } else { "Type3" }) {
+      return (true, cost);
+    }
+  }
+  (false, cost)
+}
+
+// Whether a paint of the content `content` can have a blend mode other
+// than `Normal`, and the cost of the answer. The content starts with the
+// mode `Normal`, and `scope` has its resources. A form and a Type 3 font
+// have content of their own, and the answer is true for them.
+function can_blend(d: read.Document, scope: Scope, content: [u8]): (bool, i64) {
+  let used = used_in(content);
+  let cost = content.len() as i64;
+  let dicts = [scope.states, scope.objects, scope.fonts];
+  let kinds = [STATES, OBJECTS, FONTS];
+  for k in 0..3 {
+    if (used & kinds[k]) != 0 {
+      let (found, more) = blend_in(d, dicts[k], kinds[k]);
+      cost += more;
+      if found {
+        return (true, cost);
+      }
+    }
+  }
+  (false, cost)
+}
+
+// An element of a knockout group: the operator of a paint, an image with
+// its object number, or a group with its content.
+enum Element { Act(read.Operation), Image(i32, pdf.Object), Group(pdf.Object, u8[]) }
+
+// `r` after a paint of the element `e` over the pixels of `r`.
+function (own r: Run) with_element(d: read.Document, e: Element): Run {
+  match e {
+    Act(op) => {
+      return if r.g.blend != 0 { r.blended(d, op) } else { r.acted(d, op) };
+    },
+    Image(number, dict) => {
+      return if r.g.blend != 0 { r.blended_image(d, number, dict) } else { r.with_image(d, number, dict) };
+    },
+    Group(dict, content) => {
+      return r.grouped(d, dict, content);
+    }
+  }
+}
+
+// Whether each paint in the graphics state `g` hides the pixels below it.
+function (g: Graphics) is_opaque(): bool {
+  g.blend == 0 && g.fill_alpha == 255 && g.stroke_alpha == 255 && g.veil.len() == 0
+}
+
+// Whether the paint operator `name` hides the pixels below its shape. In
+// a knockout group, such a paint has the result of a usual paint.
+function (r: Run) plain_paint(name: string): bool {
+  if !r.g.is_opaque() || r.g.fill_pattern.len() + r.g.stroke_pattern.len() != 0 {
+    return false;
+  }
+  if SHOWS.contains(name) {
+    if let Drawn(_) = r.known.faces[r.g.style.face].program {
+      return false;
+    }
+  }
+  true
+}
+
+// `r` after the content `content` of a knockout group that is not
+// isolated, directly on the pixels of `r`.
+function (own r: Run) knocking(d: read.Document, content: [u8]): Run {
+  let whole = vector.Region { left: 0, top: 0, width: r.w, height: r.h };
+  let box = overlap(region_of(r.g.clip, r.w, r.h), whole);
+  let area = box.width as i64 * (box.height as i64);
+  let knock = Knock { on: true, box: box, base: pixels_in(r.out, r.w, box), canvas: [] };
+  let start = Run { ...r, layer: r.layer.with_knock(knock), budget: r.budget - area / 16i64 - 1i64 };
+  let done = interpreted(d, start, content);
+  Run { ...done, layer: done.layer.with_knock(no_knock()) }
+}
+
+// A canvas with the pixels of `base` in `box`.
+function canvas_of(base: [u8], w: i32, h: i32, box: vector.Region): u8[] {
+  let out = __alloc_u8(4 * w * h);
+  if base.len() == 0 { out } else { put_back(out, w, box, base) }
+}
+
+// `out` with an element of a knockout group, in the rectangle `area`.
+// `painted` has the element over the pixels below the group, `base` has
+// those pixels in the rectangle `box`, and the alpha of `shape` is the
+// shape of the element. The element replaces the paint that is in its
+// shape.
+function replaced(own out: u8[], painted: [u8], shape: [u8], base: [u8], w: i32, box: vector.Region, area: vector.Region): u8[] {
+  for y in area.top..area.top + area.height {
+    for x in area.left..area.left + area.width {
+      let i = 4 * (y * w + x);
+      let rest = 255 - shape[i + 3] as i32;
+      let j = 4 * ((y - box.top) * box.width + x - box.left);
+      for k in 0..4 {
+        let below = if base.len() == 0 { 0 } else { base[j + k] as i32 };
+        let stays = (rest * (out[i + k] as i32 - below + 255) + 127) / 255 - rest;
+        out = out.with(i + k, (painted[i + k] as i32 + stays).clamp(0, 255) as u8);
+      }
+    }
+  }
+  out
+}
+
+// `r` after the element `e` of a knockout group. The element paints two
+// times: one time to give its shape, and one time over the pixels below
+// the group.
+function (own r: Run) knocked(d: read.Document, e: Element): Run {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let Layer { spare, mark, paper, blends, knock } = layer;
+  let Knock { on: _, box, base, canvas: old } = knock;
+  let made = old.len() == 0;
+  let canvas = if made { canvas_of(base, w, h, box) } else { old };
+  let blank = if spare.len() == 4 * w * h { spare } else { __alloc_u8(4 * w * h) };
+  let start = if made { (w * h / 8 + 1) as i64 } else { 0i64 };
+  let bare = g.unveiled();
+  let outline = Run {
+    out: blank,
+    w: w,
+    h: h,
+    g: Graphics { ...bare, solid: true, fill_alpha: 255, stroke_alpha: 255, blend: 0 },
+    saved: saved,
+    depth: depth,
+    floor: floor,
+    trace: Trace { path: vector.path().with_path(trace.path, vector.identity()), x: trace.x, y: trace.y, sx: trace.sx, sy: trace.sy, clip: 0 },
+    scope: scope,
+    forms: forms,
+    budget: budget - start,
+    text: text,
+    line: line,
+    letters: vector.path(),
+    known: known,
+    layers: layers,
+    layer: no_layer(),
+  };
+  let Run { out: shape, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget: left, text: _, line: _, letters: _, known: fonts, layers: shown, layer: first } = outline.with_element(d, e);
+  let over = Layer { ...no_layer(), paper: paper };
+  let second = Run { out: canvas, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts, layers: shown, layer: over }.with_element(d, e);
+  let Run { out: painted, w: _, h: _, g: after, saved: stack, depth: deep, floor: low, trace: path, scope: names, forms: outer, budget: rest, text: place, line: row, letters: glyphs, known: faces, layers: seen, layer: top } = second;
+  let area = overlap(first.mark.region(w, h), box);
+  let next = replaced(out, painted, shape, base, w, box, area);
+  let touched = overlap(top.mark.region(w, h), box);
+  let clean = restored(painted, base, w, box, touched);
+  let both = Layer { spare: cleared(shape, w, first.mark.region(w, h)), mark: mark.with(area.left, area.top, area.width, area.height), paper: paper, blends: blends || top.blends || g.blend != 0, knock: Knock { on: true, box: box, base: base, canvas: clean } };
+  let cost = 2i64 * (area.width as i64) * (area.height as i64);
+  Run { out: next, w: w, h: h, g: after, saved: stack, depth: deep, floor: low, trace: path, scope: names, forms: outer, budget: rest - cost, text: place, line: row, letters: glyphs, known: faces, layers: seen, layer: both }
+}
+
+// `canvas` with the pixels of `base` in the rectangle `area` again.
+// `base` has the pixels of the rectangle `box`.
+function restored(own canvas: u8[], base: [u8], w: i32, box: vector.Region, area: vector.Region): u8[] {
+  if base.len() == 0 {
+    return cleared(canvas, w, area);
+  }
+  for y in area.top..area.top + area.height {
+    let from = 4 * ((y - box.top) * box.width + area.left - box.left);
+    let to = 4 * (y * w + area.left);
+    for k in 0..4 * area.width {
+      canvas = canvas.with(to + k, base[from + k]);
+    }
+  }
+  canvas
+}
+
+// `r` after the content `content` of a transparency group, which paints
+// in a layer. The group is isolated when `isolated` is true, and it is a
+// knockout group when `knocks` is true.
+function (own r: Run) layered(d: read.Document, content: u8[], isolated: bool, knocks: bool): Run {
+  let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
   let values = if veil.len() == 0 { no_clip() } else { veil[0].values };
   let (page, under, top) = r.lifted();
   let bare = top.g.unveiled();
-  let inside = Run { ...top, g: Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 } };
-  interpreted(d, inside, content).settled(page, under, mode, alpha, values)
+  let g = Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 };
+  let (saved, depth, floor) = (top.saved, top.depth, top.floor);
+  let (scope, forms, text, line) = (top.scope, top.forms, top.text, top.line);
+  let letters = vector.path().with_path(top.letters, vector.identity());
+  let whole = vector.Region { left: 0, top: 0, width: top.w, height: top.h };
+  let layer = Layer { ...no_layer(), knock: Knock { ...no_knock(), on: knocks, box: overlap(region_of(g.clip, top.w, top.h), whole) } };
+  let done = interpreted(d, Run { ...top, g: g, layer: layer }, content);
+  if isolated || !done.layer.blends {
+    return done.settled(page, under, mode, alpha, values);
+  }
+  let start = Start { g: g, saved: saved, depth: depth, floor: floor, scope: scope, forms: forms, text: text, line: line, letters: letters };
+  done.settled_on_backdrop(d, content, page, under, start, knocks, mode, alpha, values)
+}
+
+// `r` after the content `content` of a form with the dictionary `dict`.
+// The content of a transparency group starts with no alpha, with the
+// blend mode `Normal` and with no soft mask. The content paints on the
+// pixels of `r` when the graphics state has no alpha, no blend mode and
+// no soft mask, and the group is not isolated or `can_blend` is false.
+// If not, the content paints in a layer. For a group that is not
+// isolated, `settled_on_backdrop` gives the result when a paint in the
+// layer had a blend mode.
+function (own r: Run) grouped(d: read.Document, dict: pdf.Object, content: u8[]): Run {
+  let group = d.get(dict, "Group");
+  if r.g.solid || read.name_of(d.get(group, "S")) != "Transparency" {
+    return interpreted(d, r, content);
+  }
+  if r.layer.knock.on {
+    return r.knocked(d, Group(dict, content));
+  }
+  let knocks = is_true(d.get(group, "K"));
+  let isolated = is_true(d.get(group, "I"));
+  let direct = r.g.blend == 0 && r.g.fill_alpha == 255 && r.g.veil.len() == 0;
+  if direct && !isolated {
+    return if knocks { r.knocking(d, content) } else { interpreted(d, r, content) };
+  }
+  if direct && !knocks {
+    let (blends, cost) = can_blend(d, r.scope, content);
+    r = Run { ...r, budget: r.budget - cost };
+    if !blends {
+      return interpreted(d, r, content);
+    }
+  }
+  r.layered(d, content, isolated, knocks)
 }
 
 // The table of a soft mask with the transfer function `o`, and the cost
@@ -7146,6 +7711,9 @@ function (own r: Run) with_veil(d: read.Document, mask: pdf.Object): Run {
 // dictionary gives a new soft mask. Each other value removes the soft
 // mask.
 function (own r: Run) softened(d: read.Document, state: pdf.Object): Run {
+  if r.g.solid {
+    return r;
+  }
   let (value, cost) = d.get_with_cost(state, "SMask");
   if let pdf.Null = value {
     return Run { ...r, budget: r.budget - cost };
@@ -7170,7 +7738,9 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
     return spent;
   }
   if subtype == "Image" {
-    return if spent.g.blend == 0 { spent.with_image(d, number, dict) } else { spent.blended_image(d, number, dict) };
+    let faint = has_opacity(dict) || !spent.g.is_opaque();
+    let e = Image(number, dict);
+    return if spent.layer.knock.on && faint { spent.knocked(d, e) } else { spent.with_element(d, e) };
   }
   if subtype != "Form" || spent.forms.len() >= FORMS {
     return spent;
@@ -7366,7 +7936,15 @@ function (own r: Run) done(d: read.Document, before: read.Operation): Run {
   if r.scope.hidden > 0 {
     return r.passed(d, op);
   }
-  if r.g.blend != 0 && paints(op.operator) { r.blended(d, op) } else { r.acted(d, op) }
+  if paints(op.operator) { r.with_paint(d, op) } else { r.acted(d, op) }
+}
+
+// `r` after the paint operator `op`.
+function (own r: Run) with_paint(d: read.Document, op: read.Operation): Run {
+  if r.layer.knock.on && !r.plain_paint(op.operator) {
+    return r.knocked(d, Act(op));
+  }
+  if r.g.blend != 0 { r.blended(d, op) } else { r.acted(d, op) }
 }
 
 // Whether `name` is an operator that paints. `Do` is not one of them: an
@@ -7422,13 +8000,477 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
 }
 ```
 
+### Annotations
+
+An annotation with an appearance paints after the content of the page. The appearance is a form. A matrix moves its box, after the matrix of the form, to the rectangle of the annotation.
+
+An annotation with no appearance has the values of its *mark* in its dictionary: a colour, a width, and the points of its lines. The module makes the operators of a content stream from these values, and it paints them as the content of a page.
+
+A mark on text has the four corners of each part of the text in `QuadPoints`. The standard gives the corners in the order of a turn from the bottom left corner. Almost all programs write the two corners at the top first, from left to right, and then the two at the bottom. The directions of the two sides show which order a file uses.
+
+```fern
+<<annotations>>=
+// The matrix that moves the appearance `dict` to the rectangle `to` of
+// its annotation, and the cost of the read. The box of the appearance,
+// after the matrix of the appearance, gets the place and the size of the
+// rectangle. `None` for a box or a rectangle with no area.
+function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vector.Matrix], i64) {
+  let (matrix, first) = d.get_with_cost(dict, "Matrix");
+  let (six, second) = numbers_of(d, matrix);
+  let (box, third) = d.get_with_cost(dict, "BBox");
+  let (four, fourth) = numbers_of(d, box);
+  let cost = first + second + third + fourth;
+  if four.len() != 4 {
+    return (None, cost);
+  }
+  let m = matrix_of(six);
+  let (x0, y0) = m.apply(four[0], four[1]);
+  let (x1, y1) = m.apply(four[2], four[1]);
+  let (x2, y2) = m.apply(four[2], four[3]);
+  let (x3, y3) = m.apply(four[0], four[3]);
+  let (left, bottom) = (x0.min(x1).min(x2).min(x3), y0.min(y1).min(y2).min(y3));
+  let (w, h) = (x0.max(x1).max(x2).max(x3) - left, y0.max(y1).max(y2).max(y3) - bottom);
+  if !(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom) {
+    return (None, cost);
+  }
+  let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
+  (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost)
+}
+
+// The kinds of annotations that have a mark with no appearance.
+const MARKED: string[] = ["Link", "Highlight", "Underline", "StrikeOut", "Squiggly", "Square", "Circle", "Line", "Polygon", "PolyLine", "Ink", "Text"];
+
+// The kinds of the marks on the parts of a text.
+const ON_TEXT: string[] = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
+
+// The kinds of the marks that are only lines.
+const LINES: string[] = ["Line", "PolyLine", "Ink"];
+
+// Whether a reader shows the annotation `a` on a screen. A `Popup` shows
+// only when a person opens it.
+function shows(a: read.Annotation): bool {
+  (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup" && (a.appearance > 0 || MARKED.contains(a.kind))
+}
+
+// The operation of the operator `name` with the numbers `numbers`.
+function operation(name: string, numbers: f64[]): read.Operation {
+  let operands: pdf.Object[] = [];
+  for n in numbers {
+    operands = operands.append(pdf.Real(n));
+  }
+  read.Operation { operator: name, operands: operands, next: 0 }
+}
+
+// The number `o`, or `usual` for an object that is not a number.
+function real_or(o: pdf.Object, usual: f64): f64 {
+  match o {
+    pdf.Int(n) => n as f64,
+    pdf.Real(x) => x,
+    _ => usual,
+  }
+}
+
+// The width of the line of a mark and its dashes. `under` is true for a
+// line only at the bottom of a rectangle.
+struct Border { width: f64, dashes: f64[], under: bool }
+
+// The border of the annotation `dict`, and the cost of the reads. It is
+// the `BS` dictionary, or the `Border` array of a file with no `BS`.
+function border_of(d: read.Document, dict: pdf.Object): (Border, i64) {
+  let usual = Border { width: 1.0, dashes: [], under: false };
+  let (style, first) = d.get_with_cost(dict, "BS");
+  if let pdf.Dict(_) = style {
+    let (width, second) = d.get_with_cost(style, "W");
+    let (kind, third) = d.get_with_cost(style, "S");
+    let (dashes, fourth) = numbers_of(d, read.get(style, "D"));
+    let name = read.name_of(kind);
+    let pattern = if dashes.len() == 0 { [3.0] } else { dashes };
+    let border = Border {
+      width: real_or(width, 1.0),
+      dashes: if name == "D" { pattern } else { [] },
+      under: name == "U",
+    };
+    return (border, first + second + third + fourth);
+  }
+  let (list, second) = d.get_with_cost(dict, "Border");
+  let pdf.List(items) = list else {
+    return (usual, first + second);
+  };
+  if items.len() < 3 {
+    return (usual, first + second);
+  }
+  let (width, third) = d.resolved_with_cost(items[2]);
+  let (dashes, fourth) = if items.len() > 3 { numbers_of(d, items[3]) } else { ([], 0i64) };
+  (Border { width: read.real(width), dashes: dashes, under: false }, first + second + third + fourth)
+}
+
+// The operation that sets the colour with the numbers `c`, for a stroke
+// when `line` is true. `None` for a count of numbers that gives no
+// colour.
+function color_operation(c: f64[], line: bool): Option[read.Operation] {
+  let (fill, stroke) = if c.len() == 1 { ("g", "G") } else if c.len() == 3 { ("rg", "RG") } else if c.len() == 4 { ("k", "K") } else { ("", "") };
+  if fill == "" { None } else { Some(operation(if line { stroke } else { fill }, c)) }
+}
+
+// `r` after the operations `all`.
+function (own r: Run) followed(d: read.Document, all: read.Operation[]): Run {
+  for op in all {
+    if r.budget < 0i64 {
+      break;
+    }
+    r = Run { ...r, budget: r.budget - OPERATOR }.done(d, op);
+  }
+  r
+}
+
+// The numbers of the key `key` of `dict`, or `usual` when `dict` does not
+// have the key, and `r` after the cost of the read.
+function (own r: Run) numbers_at(d: read.Document, dict: pdf.Object, key: string, usual: f64[]): (Run, f64[]) {
+  let value = read.get(dict, key);
+  if let pdf.Null = value {
+    return (r, usual);
+  }
+  let (numbers, cost) = numbers_of(d, value);
+  (Run { ...r, budget: r.budget - cost }, numbers)
+}
+
+// The operations of a path through the points of `numbers`, each an x and
+// a y.
+function line_through(numbers: f64[]): read.Operation[] {
+  let out: read.Operation[] = [];
+  let i = 0;
+  while i + 2 <= numbers.len() {
+    out = out.append(operation(if i == 0 { "m" } else { "l" }, [numbers[i], numbers[i + 1]]));
+    i += 2;
+  }
+  out
+}
+
+// The operations of the path of an ellipse with the centre (x, y) and the
+// radii `a` and `b`.
+function ellipse(x: f64, y: f64, a: f64, b: f64): read.Operation[] {
+  let k = 0.5522847498307936;
+  let (p, q) = (k * a, k * b);
+  [
+    operation("m", [x + a, y]),
+    operation("c", [x + a, y + q, x + p, y + b, x, y + b]),
+    operation("c", [x - p, y + b, x - a, y + q, x - a, y]),
+    operation("c", [x - a, y - q, x - p, y - b, x, y - b]),
+    operation("c", [x + p, y - b, x + a, y - q, x + a, y]),
+    operation("h", []),
+  ]
+}
+
+// The shape of the end `name` of a line, and whether it is closed. The
+// numbers are an x and a y for each point. The x goes along the line to
+// its end, which is at (0, 0). The unit is the size of the shape.
+function end_shape(name: string): (f64[], bool) {
+  match name {
+    "OpenArrow" => ([-0.866, 0.5, 0.0, 0.0, -0.866, -0.5], false),
+    "ClosedArrow" => ([-0.866, 0.5, 0.0, 0.0, -0.866, -0.5], true),
+    "ROpenArrow" => ([0.866, 0.5, 0.0, 0.0, 0.866, -0.5], false),
+    "RClosedArrow" => ([0.866, 0.5, 0.0, 0.0, 0.866, -0.5], true),
+    "Butt" => ([0.0, 0.5, 0.0, -0.5], false),
+    "Slash" => ([0.25, 0.433, -0.25, -0.433], false),
+    "Square" => ([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5], true),
+    "Diamond" => ([-0.5, 0.0, 0.0, -0.5, 0.5, 0.0, 0.0, 0.5], true),
+    _ => ([], false),
+  }
+}
+
+// The operations of the end `name` of a line. The line goes from (ax, ay)
+// to its end (x, y), and the shape has the size `size`. `both` is the
+// operator that paints a closed shape.
+function line_end(name: string, ax: f64, ay: f64, x: f64, y: f64, size: f64, both: string): read.Operation[] {
+  if name == "Circle" {
+    return ellipse(x, y, 0.5 * size, 0.5 * size).append(operation(both, []));
+  }
+  let (shape, closed) = end_shape(name);
+  let length = ((x - ax) * (x - ax) + (y - ay) * (y - ay)).sqrt();
+  if shape.len() == 0 || !(length > 0.0) {
+    return [];
+  }
+  let (ux, uy) = (size * (x - ax) / length, size * (y - ay) / length);
+  let points: f64[] = [];
+  let i = 0;
+  while i + 2 <= shape.len() {
+    let (along, across) = (shape[i], shape[i + 1]);
+    points = points.append(x + along * ux - across * uy).append(y + along * uy + across * ux);
+    i += 2;
+  }
+  let path = line_through(points);
+  if closed { path.append(operation("h", [])).append(operation(both, [])) } else { path.append(operation("S", [])) }
+}
+
+// A part of a text that has a mark: its top side from (ax, ay) to
+// (bx, by), and its bottom side from (cx, cy) to (dx, dy).
+struct Quad { ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64 }
+
+// The part of a text with the eight numbers of `n` from `at`. The two
+// orders of the corners are in the text above.
+function quad_at(n: f64[], at: i32): Quad {
+  let (x0, y0, x1, y1) = (n[at], n[at + 1], n[at + 2], n[at + 3]);
+  let (x2, y2, x3, y3) = (n[at + 4], n[at + 5], n[at + 6], n[at + 7]);
+  if (x1 - x0) * (x3 - x2) + (y1 - y0) * (y3 - y2) < 0.0 {
+    return Quad { ax: x3, ay: y3, bx: x2, by: y2, cx: x0, cy: y0, dx: x1, dy: y1 };
+  }
+  Quad { ax: x0, ay: y0, bx: x1, by: y1, cx: x2, cy: y2, dx: x3, dy: y3 }
+}
+
+// The point of `q` at `along` from its left side to its right side, and
+// at `up` from its bottom side to its top side. The two are from 0 to 1.
+function (q: Quad) at(along: f64, up: f64): (f64, f64) {
+  let (lx, ly) = (q.cx + (q.ax - q.cx) * up, q.cy + (q.ay - q.cy) * up);
+  let (rx, ry) = (q.dx + (q.bx - q.dx) * up, q.dy + (q.by - q.dy) * up);
+  (lx + (rx - lx) * along, ly + (ry - ly) * along)
+}
+
+// The length of the line between two points of `q`.
+function (q: Quad) between(a: (f64, f64), b: (f64, f64)): f64 {
+  let ((ax, ay), (bx, by)) = (a, b);
+  ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt()
+}
+
+// The operations of a straight line in `q` at `up` of its height.
+function (q: Quad) ruled(up: f64): read.Operation[] {
+  let ((ax, ay), (bx, by)) = (q.at(0.0, up), q.at(1.0, up));
+  let height = q.between(q.at(0.5, 0.0), q.at(0.5, 1.0));
+  [operation("w", [height / 16.0]), operation("m", [ax, ay]), operation("l", [bx, by]), operation("S", [])]
+}
+
+// The most parts of a line that goes up and down.
+const WAVES: i32 = 256;
+
+// The operations of a line at the bottom of `q` that goes up and down.
+function (q: Quad) waved(): read.Operation[] {
+  let height = q.between(q.at(0.5, 0.0), q.at(0.5, 1.0));
+  let n = (q.between(q.at(0.0, 0.0), q.at(1.0, 0.0)) / (height / 12.0)).ceil().max(1.0).min(WAVES as f64) as i32;
+  let points: f64[] = [];
+  for i in 0..n + 1 {
+    let (x, y) = q.at(i as f64 / (n as f64), if i % 2 == 0 { 0.03 } else { 0.12 });
+    points = points.append(x).append(y);
+  }
+  [operation("w", [height / 24.0])].concat(line_through(points)).append(operation("S", []))
+}
+
+// The operations of the area of `q`.
+function (q: Quad) area(): read.Operation[] {
+  line_through([q.ax, q.ay, q.bx, q.by, q.dx, q.dy, q.cx, q.cy]).append(operation("h", []))
+}
+
+// `r` after the mark `a` on the parts of a text. A highlight uses the
+// colours of the text below it.
+function (own r: Run) text_marked(d: read.Document, a: read.Annotation): Run {
+  let (s, n) = r.numbers_at(d, a.dict, "QuadPoints", []);
+  if a.kind == "Highlight" {
+    s = Run { ...s, g: Graphics { ...s.g, blend: MODES.index_of("Multiply").unwrap_or(0) } };
+  }
+  let at = 0;
+  while at + 8 <= n.len() && s.budget >= 0i64 {
+    let q = quad_at(n, at);
+    let marks = match a.kind {
+      "Highlight" => q.area(),
+      "Underline" => q.ruled(0.0625),
+      "StrikeOut" => q.ruled(0.5),
+      _ => q.waved(),
+    };
+    s = s.followed(d, marks);
+    at += 8;
+  }
+  if a.kind == "Highlight" { s.done(d, operation("f", [])) } else { s }
+}
+
+// `r` after the mark `a` of the kind `Link`, `Square` or `Circle`: a
+// border that is all in the rectangle of the annotation. `paint` is the
+// operator that paints it.
+function (own r: Run) boxed(d: read.Document, a: read.Annotation, b: Border, paint: string): Run {
+  let (s, inset) = if a.kind == "Link" { (r, [0.0]) } else { r.numbers_at(d, a.dict, "RD", []) };
+  let (left, bottom, right, top) = if inset.len() == 4 { (inset[0], inset[1], inset[2], inset[3]) } else { (0.0, 0.0, 0.0, 0.0) };
+  let half = 0.5 * b.width;
+  let (x0, y0) = (a.box.left + left + half, a.box.bottom + bottom + half);
+  let (x1, y1) = (a.box.right - right - half, a.box.top - top - half);
+  if !(x1 >= x0) || !(y1 >= y0) {
+    return s;
+  }
+  if b.under {
+    return s.followed(d, line_through([a.box.left + left, y0, a.box.right - right, y0]).append(operation("S", [])));
+  }
+  let path = if a.kind == "Circle" { ellipse(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (x1 - x0), 0.5 * (y1 - y0)) } else { [operation("re", [x0, y0, x1 - x0, y1 - y0])] };
+  s.followed(d, path.append(operation(paint, [])))
+}
+
+// `r` after the mark `a` of the kind `Line`, `PolyLine` or `Polygon`.
+// `both` is the operator that paints a closed shape.
+function (own r: Run) lines_marked(d: read.Document, a: read.Annotation, b: Border, both: string): Run {
+  let (s, n) = r.numbers_at(d, a.dict, if a.kind == "Line" { "L" } else { "Vertices" }, []);
+  let last = n.len() / 2 * 2 - 2;
+  if last < 2 {
+    return s;
+  }
+  let path = line_through(n);
+  if a.kind == "Polygon" {
+    return s.followed(d, path.append(operation("h", [])).append(operation(both, [])));
+  }
+  let (ends, cost) = d.get_with_cost(a.dict, "LE");
+  let t = Run { ...s, budget: s.budget - cost };
+  t = t.followed(d, path.append(operation("S", [])));
+  let pdf.List(names) = ends else {
+    return t;
+  };
+  if names.len() != 2 || !(b.width > 0.0) {
+    return t;
+  }
+  let size = 6.0 * b.width;
+  // The ends have no dashes.
+  t = t.followed(d, [read.Operation { operator: "d", operands: [pdf.List([]), pdf.Int(0i64)], next: 0 }]);
+  t = t.followed(d, line_end(read.name_of(names[0]), n[2], n[3], n[0], n[1], size, both));
+  t.followed(d, line_end(read.name_of(names[1]), n[last - 2], n[last - 1], n[last], n[last + 1], size, both))
+}
+
+// `r` after the mark `a` of the kind `Ink`: the lines of a pen, which has
+// a round point.
+function (own r: Run) drawn_by_pen(d: read.Document, a: read.Annotation): Run {
+  let (list, first) = d.get_with_cost(a.dict, "InkList");
+  let s = Run { ...r, budget: r.budget - first }.followed(d, [operation("J", [1.0]), operation("j", [1.0])]);
+  let pdf.List(items) = list else {
+    return s;
+  };
+  for item in items {
+    if s.budget < 0i64 {
+      break;
+    }
+    let (n, cost) = numbers_of(d, item);
+    s = Run { ...s, budget: s.budget - cost - 1i64 };
+    if n.len() >= 2 {
+      // A line to its own start is a point of the pen.
+      let points = if n.len() < 4 { [n[0], n[1], n[0], n[1]] } else { n };
+      s = s.followed(d, line_through(points).append(operation("S", [])));
+    }
+  }
+  s
+}
+
+// `r` after the mark `a` of the kind `Text`: a sheet of paper of 18 by 18
+// units with three lines, at the top left corner of the rectangle.
+function (own r: Run) sheet(d: read.Document, a: read.Annotation): Run {
+  let (x, y) = (a.box.left, a.box.top);
+  let s = r.followed(d, [operation("w", [1.0]), operation("G", [0.0]), operation("re", [x + 1.5, y - 16.5, 15.0, 15.0]), operation("B", [])]);
+  for k in 0..3 {
+    let at = y - 5.0 - 4.0 * (k as f64);
+    s = s.followed(d, line_through([x + 4.5, at, x + 13.5, at]).append(operation("S", [])));
+  }
+  s
+}
+
+// The operator that paints a closed shape with a line, an inside or the
+// two.
+function closed_paint(line: bool, inside: bool): string {
+  if line {
+    return if inside { "B" } else { "S" };
+  }
+  if inside { "f" } else { "n" }
+}
+
+// `r` after the mark `a` of a line or a shape. `colored` is true when its
+// line has a colour.
+function (own r: Run) shape_marked(d: read.Document, a: read.Annotation, colored: bool): Run {
+  let (s, inside) = if a.kind == "Link" { (r, []) } else { r.numbers_at(d, a.dict, "IC", []) };
+  let (b, cost) = border_of(d, a.dict);
+  let fill = color_operation(inside, false);
+  let strokes = colored && b.width > 0.0;
+  if !strokes && LINES.contains(a.kind) {
+    return s;
+  }
+  let g = Graphics { ...s.g, pen: vector.Pen { ...s.g.pen, width: b.width } };
+  let t = Run { ...s, g: g.dashed(b.dashes, 0.0), budget: s.budget - cost };
+  if let Some(op) = fill {
+    t = t.done(d, op);
+  }
+  let paint = closed_paint(strokes, fill.is_some());
+  match a.kind {
+    "Link" | "Square" | "Circle" => t.boxed(d, a, b, paint),
+    "Ink" => t.drawn_by_pen(d, a),
+    _ => t.lines_marked(d, a, b, paint),
+  }
+}
+
+// `r` after the mark of the annotation `a`, which has no appearance.
+function (own r: Run) marked_by(d: read.Document, a: read.Annotation): Run {
+  let yellow = a.kind == "Highlight" || a.kind == "Text";
+  let (s, c) = r.numbers_at(d, a.dict, "C", if yellow { [1.0, 1.0, 0.0] } else { [0.0] });
+  let (alpha, cost) = d.get_with_cost(a.dict, "CA");
+  let part = real_or(alpha, 1.0);
+  let t = Run { ...s, g: s.g.with_number("CA", part).with_number("ca", part), budget: s.budget - cost };
+  let Some(op) = color_operation(c, !yellow) else {
+    return if yellow || ON_TEXT.contains(a.kind) { t } else { t.shape_marked(d, a, false) };
+  };
+  t = t.done(d, op);
+  if a.kind == "Text" {
+    return t.sheet(d, a);
+  }
+  if ON_TEXT.contains(a.kind) { t.text_marked(d, a) } else { t.shape_marked(d, a, true) }
+}
+
+// The matrix that keeps the annotation `a` upright on a page that turns
+// to the right by `turn` quarters of a circle. The top left corner of the
+// annotation stays in its place.
+function upright(a: read.Annotation, turn: i32): vector.Matrix {
+  if turn == 0 || (a.flags & read.NO_ROTATE) == 0 && a.kind != "Text" {
+    return vector.identity();
+  }
+  let (x, y) = (a.box.left, a.box.top);
+  let (c, s) = if turn == 1 { (0.0, 1.0) } else if turn == 2 { (-1.0, 0.0) } else { (0.0, -1.0) };
+  vector.Matrix { a: c, b: s, c: 0.0 - s, d: c, e: x - c * x + s * y, f: y - s * x - c * y }
+}
+
+// `r` after the annotation `a` of a page whose view has the matrix `view`
+// and the turn `turn`. The annotation starts with the graphics state of
+// the start of a page.
+function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.Matrix, turn: i32): Run {
+  if !shows(a) {
+    return r;
+  }
+  let (seen, first) = d.shows_with_cost(r.layers, a.layer, 0i64);
+  let spent = Run { ...r, budget: r.budget - PAINT - first };
+  if !seen {
+    return spent;
+  }
+  let m = upright(a, turn).then(view);
+  let start = Run { ...spent, g: first_state(m), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
+  if a.appearance <= 0 {
+    return start.marked_by(d, a);
+  }
+  let (dict, cost) = d.object_with_cost(a.appearance);
+  let (place, more) = fitted(d, dict, a.box);
+  start = Run { ...start, budget: start.budget - cost - more };
+  let Some(moved) = place else {
+    return start;
+  };
+  Run { ...start, g: first_state(moved.then(m)) }.formed(d, a.appearance, dict)
+}
+
+// `r` after the annotations of the page `p`, in the order of the page.
+function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Matrix): Run {
+  if r.budget < 0i64 {
+    return r;
+  }
+  let (all, cost) = d.annotations_with_cost(p);
+  r = Run { ...r, budget: r.budget - cost };
+  for a in all {
+    if r.budget < 0i64 {
+      break;
+    }
+    r = r.noted(d, a, view, quarters(p));
+  }
+  r
+}
+```
+
 ### `page`
 
 The *view* of a page is the size of the picture, and the transform from the units of the page to its pixels. The y of a page goes up, and the rows of a picture go down. A rotation of the page turns the picture to the right by that angle.
 
 A *section* is a rectangle of the picture of a page. A reader that shows a page at a large scale asks for the section on its screen. The view of a section is the view of the page, moved by the corner of the section. Each paint asks `std/vector` for the pixels of the section only.
-
-An annotation with an appearance paints after the content of the page. The appearance is a form. A matrix moves its box, after the matrix of the form, to the rectangle of the annotation.
 
 ```fern
 <<pub function page>>=
@@ -7441,6 +8483,11 @@ struct View { matrix: vector.Matrix, width: i32, height: i32 }
 function pixels_of(length: f64): i32 {
   let n = (length - 0.000001).ceil();
   if n >= 1.0 && n <= MAX_PIXELS as f64 { n as i32 } else { 0 }
+}
+
+// The turn of the page `p` to the right, in quarters of a circle.
+function quarters(p: read.Page): i32 {
+  (p.rotate / 90 % 4 + 4) % 4
 }
 
 // The matrix of the crop box `b` at the scale `s`, for the rotation
@@ -7468,7 +8515,7 @@ function view_of(p: read.Page, scale: f64): Option[View] {
   if !(s > 0.0) || !s.is_finite() {
     return None;
   }
-  let turn = (p.rotate / 90 % 4 + 4) % 4;
+  let turn = quarters(p);
   let across = (p.crop.right - p.crop.left).abs() * s;
   let up = (p.crop.top - p.crop.bottom).abs() * s;
   let (w, h) = if turn % 2 == 1 { (pixels_of(up), pixels_of(across)) } else { (pixels_of(across), pixels_of(up)) };
@@ -7561,6 +8608,7 @@ function first_state(m: vector.Matrix): Graphics {
     fill_pattern: [],
     stroke_pattern: [],
     fixed: false,
+    solid: false,
     fill_alpha: 255,
     stroke_alpha: 255,
     blend: 0,
@@ -7569,77 +8617,6 @@ function first_state(m: vector.Matrix): Graphics {
     veil: [],
     style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
   }
-}
-
-// The matrix that moves the appearance `dict` to the rectangle `to` of
-// its annotation, and the cost of the read. The box of the appearance,
-// after the matrix of the appearance, gets the place and the size of the
-// rectangle. `None` for a box or a rectangle with no area.
-function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vector.Matrix], i64) {
-  let (matrix, first) = d.get_with_cost(dict, "Matrix");
-  let (six, second) = numbers_of(d, matrix);
-  let (box, third) = d.get_with_cost(dict, "BBox");
-  let (four, fourth) = numbers_of(d, box);
-  let cost = first + second + third + fourth;
-  if four.len() != 4 {
-    return (None, cost);
-  }
-  let m = matrix_of(six);
-  let (x0, y0) = m.apply(four[0], four[1]);
-  let (x1, y1) = m.apply(four[2], four[1]);
-  let (x2, y2) = m.apply(four[2], four[3]);
-  let (x3, y3) = m.apply(four[0], four[3]);
-  let (left, bottom) = (x0.min(x1).min(x2).min(x3), y0.min(y1).min(y2).min(y3));
-  let (w, h) = (x0.max(x1).max(x2).max(x3) - left, y0.max(y1).max(y2).max(y3) - bottom);
-  if !(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom) {
-    return (None, cost);
-  }
-  let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
-  (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost)
-}
-
-// Whether a reader shows the annotation `a` on a screen. A `Popup` shows
-// only when a person opens it.
-function shows(a: read.Annotation): bool {
-  a.appearance > 0 && (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup"
-}
-
-// `r` after the appearance of the annotation `a` of a page whose view
-// has the matrix `view`. The appearance starts with the graphics state
-// of the start of a page.
-function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.Matrix): Run {
-  if !shows(a) {
-    return r;
-  }
-  let (seen, first) = d.shows_with_cost(r.layers, a.layer, 0i64);
-  let (dict, cost) = d.object_with_cost(a.appearance);
-  let (place, more) = fitted(d, dict, a.box);
-  let spent = Run { ...r, budget: r.budget - PAINT - first - cost - more };
-  let Some(m) = place else {
-    return spent;
-  };
-  if !seen {
-    return spent;
-  }
-  let start = Run { ...spent, g: first_state(m.then(view)), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
-  start.formed(d, a.appearance, dict)
-}
-
-// `r` after the appearances of the annotations of the page `p`, in the
-// order of the page.
-function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Matrix): Run {
-  if r.budget < 0i64 {
-    return r;
-  }
-  let (all, cost) = d.annotations_with_cost(p);
-  r = Run { ...r, budget: r.budget - cost };
-  for a in all {
-    if r.budget < 0i64 {
-      break;
-    }
-    r = r.noted(d, a, view);
-  }
-  r
 }
 
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
@@ -7709,7 +8686,7 @@ function page_through(d: read.Document, p: read.Page, view: vector.Matrix, w: i3
     letters: vector.path(),
     known: known,
     layers: d.layers(),
-    layer: no_layer(),
+    layer: Layer { spare: [], mark: no_mark(), paper: true, blends: false, knock: no_knock() },
   };
   let done = interpreted(d, start, content).annotated(d, p, view);
   let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget: _, text: _, line: _, letters: _, known: fonts, layers: _, layer: _ } = done;

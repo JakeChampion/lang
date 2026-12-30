@@ -745,7 +745,7 @@ function text_of(s: store.Store, hash: string): (store.Store, u8[]) {
 // each: `collect_diff`, with the common end that xdiff leaves out. The
 // search is Myers with no heuristic, whatever the options of the patch.
 function hunks_of(a: u8[], b: u8[]): (i32[], i32[]) {
-  let algo = linediff.Options { algorithm: linediff.MYERS, minimal: false, indent_heuristic: false };
+  let algo = linediff.Options { algorithm: linediff.Myers, minimal: false, indent_heuristic: false };
   let (la, lb) = patch.diff_lines(a, b, true);
   let parent: i32[] = [];
   let target: i32[] = [];

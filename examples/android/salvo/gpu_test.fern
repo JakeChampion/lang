@@ -1,0 +1,68 @@
+// Draws pages of Fern Salvo with the GPU on an offscreen canvas, and checks
+// each one against the same page drawn on the CPU. It is a shared object:
+// check() gives one digit for each page that matches.
+// internal/testing/e2e loads it with Mesa's OpenGL ES 2 on the host.
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/testkit";
+import "../arcade";
+import "../gpu";
+import "../look";
+import "./salvo";
+import "./ui";
+
+const W: i32 = 1200;
+
+const H: i32 = 540;
+
+// The CPU truncates each blend and the GPU rounds it.
+const TOLERANCE: i32 = 4;
+
+// The GPU draws the view `v`. True when the canvas then shows the view as
+// the CPU draws it.
+function same(g: gpu.Gpu, over: draw.Frame, small: draw.Frame, v: ui.View): (gpu.Gpu, bool) {
+  ui.render_over(over, v);
+  ui.picture(small, v);
+  let drawn = g.draw(look.bg(), over, true, Some(small), ui.place(W, H));
+  let got = drawn.canvas.read();
+  let want = draw.offscreen(W, H);
+  ui.render(want, v);
+  let ok = testkit.differ(got, want, TOLERANCE) == 0;
+  draw.release(got);
+  draw.release(want);
+  (drawn, ok)
+}
+
+// One digit for the title, one for a game, and one for a game with a
+// finger on the button of the beam and no pod.
+pub function check(): i32 {
+  let Some(c) = gl.open_offscreen(W, H) else {
+    return 9;
+  };
+  let l = ui.layout(W, H);
+  let over = draw.offscreen(W, H);
+  let small = draw.offscreen(l.w, ui.HIGH);
+  let game = salvo.new_game(l.w as f64);
+  let title = ui.View { page: arcade.TITLE, game: game, scores: [], place: -1, sound: true, time: 1.5 };
+  let n = 0;
+  let (g1, ok1) = same(gpu.on(c), over, small, title);
+  if ok1 {
+    n += 1;
+  }
+  let (g2, ok2) = same(g1, over, small, ui.View { ...title, page: arcade.PLAYING });
+  if ok2 {
+    n += 10;
+  }
+  let (g3, ok3) = same(g2, over, small, ui.View { ...title, page: arcade.PLAYING, game: salvo.Game { ...game, held: true, pod: 0 } });
+  if ok3 && g3.small.id == g1.small.id && g3.over.id == g1.over.id {
+    n += 100;
+  }
+  draw.release(over);
+  draw.release(small);
+  gpu.close(g3);
+  n
+}
+
+function main(): i32 {
+  0
+}

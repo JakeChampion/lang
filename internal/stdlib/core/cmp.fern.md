@@ -1091,6 +1091,91 @@ impl Debug for string {
     }
   }
 }
+
+impl Debug for usize {
+  function (self: usize) to_debug(): string {
+    self.to_string()
+  }
+}
+
+// A char shows in quotes, as the source has it: `'a'`, `'\n'`, `'\''`.
+impl Debug for char {
+  function (self: char) to_debug(): string {
+    if self == '\'' {
+      return "'\\''";
+    }
+    if self == '\\' {
+      return "'\\\\'";
+    }
+    if self == '\n' {
+      return "'\\n'";
+    }
+    if self == '\t' {
+      return "'\\t'";
+    }
+    "'" + self.to_string() + "'"
+  }
+}
+
+// An array, an Option, a Result and a tuple show their parts in the form
+// that the source has: `[1, 2]`, `Some("a")`, `Err(3)`, `(1, "a")`.
+
+impl[T: Debug] Debug for T[] {
+  function (self: T[]) to_debug(): string {
+    let out = "[";
+    for i in 0..self.len() {
+      if i > 0 {
+        out += ", ";
+      }
+      out += self[i].to_debug();
+    }
+    out + "]"
+  }
+}
+
+impl[T: Debug] Debug for Option[T] {
+  function (self: Option[T]) to_debug(): string {
+    match self {
+      Some(v) => {
+        return "Some(" + v.to_debug() + ")";
+      },
+      None => {
+        return "None";
+      }
+    }
+  }
+}
+
+impl[T: Debug, E: Debug] Debug for Result[T, E] {
+  function (self: Result[T, E]) to_debug(): string {
+    match self {
+      Ok(v) => {
+        return "Ok(" + v.to_debug() + ")";
+      },
+      Err(e) => {
+        return "Err(" + e.to_debug() + ")";
+      }
+    }
+  }
+}
+
+impl[A: Debug, B: Debug] Debug for (A, B) {
+  function (self: (A, B)) to_debug(): string {
+    "(" + self.0.to_debug() + ", " + self.1.to_debug() + ")"
+  }
+}
+
+impl[A: Debug, B: Debug, C: Debug] Debug for (A, B, C) {
+  function (self: (A, B, C)) to_debug(): string {
+    "(" + self.0.to_debug() + ", " + self.1.to_debug() + ", " + self.2.to_debug() + ")"
+  }
+}
+
+impl[A: Debug, B: Debug, C: Debug, D: Debug] Debug for (A, B, C, D) {
+  function (self: (A, B, C, D)) to_debug(): string {
+    "(" + self.0.to_debug() + ", " + self.1.to_debug() + ", " + self.2.to_debug() + ", " + self.3.to_debug() + ")"
+  }
+}
 ```
 ### `9 pub function min[T: Ord](a: T, b: T): T`
 

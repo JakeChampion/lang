@@ -16,30 +16,32 @@ var signalCatchCheckerCases = []struct {
 	src  string
 	ok   bool
 }{
-	{"catch answers an i32", `import "std/signal";
-function main(): i32 { let r: i32 = signal.catch(10); return r; }`, true},
+	{"catch answers a result", `import "std/signal";
+function main(): i32 { let r: Result[(), IoError] = signal.catch(10); return 0; }`, true},
 	{"catch is not a boolean", `import "std/signal";
 function main(): i32 { if (signal.catch(10)) { return 1; } return 0; }`, false},
 	{"catch takes a number", `import "std/signal";
-function main(): i32 { return signal.catch("USR1"); }`, false},
+function main(): i32 { let _ = signal.catch("USR1"); return 0; }`, false},
 	{"taken answers a boolean", `import "std/signal";
 function main(): i32 { if (signal.taken(10)) { return 1; } return 0; }`, true},
 	{"taken is not an i32", `import "std/signal";
 function main(): i32 { let n: i32 = signal.taken(10); return n; }`, false},
 	{"taken takes a number", `import "std/signal";
 function main(): i32 { if (signal.taken(true)) { return 1; } return 0; }`, false},
-	{"interrupting catch answers an i32", `import "std/signal";
-function main(): i32 { let r: i32 = signal.catch_interrupting(2); return r; }`, true},
+	{"interrupting catch answers a result", `import "std/signal";
+function main(): i32 { let r: Result[(), IoError] = signal.catch_interrupting(2); return 0; }`, true},
 	{"interrupting catch is not a boolean", `import "std/signal";
 function main(): i32 { if (signal.catch_interrupting(2)) { return 1; } return 0; }`, false},
 	{"interrupting catch takes a number", `import "std/signal";
-function main(): i32 { return signal.catch_interrupting("INT"); }`, false},
-	{"raise answers an i32", `import "std/signal";
-function main(): i32 { let r: i32 = signal.raise(15); return r; }`, true},
+function main(): i32 { let _ = signal.catch_interrupting("INT"); return 0; }`, false},
+	{"raise answers a result", `import "std/signal";
+function main(): i32 { let r: Result[(), IoError] = signal.raise(15); return 0; }`, true},
 	{"raise is not a boolean", `import "std/signal";
 function main(): i32 { if (signal.raise(15)) { return 1; } return 0; }`, false},
+	{"a status is not an i32", `import "std/signal";
+function main(): i32 { let r: i32 = signal.ignore(13); return r; }`, false},
 	{"raise takes a number", `import "std/signal";
-function main(): i32 { return signal.raise("TERM"); }`, false},
+function main(): i32 { let _ = signal.raise("TERM"); return 0; }`, false},
 }
 
 func TestSelfHostCheckerSignalCatch(t *testing.T) {

@@ -991,6 +991,50 @@ function test_type3_known(): test.TestOutcome {
   ])
 }
 
+// The largest difference of a level between two pages with the text
+// `text`. The first page has it with the alpha one half in a group with
+// the keys `kind`. The second page has it in a usual group with that alpha.
+function knock_difference(kind: string, text: string): i32 {
+  let win = font_of("text of a font with a Unicode map");
+  let states = "/ExtGState << /H << /ca 0.5 /CA 0.5 >> >>";
+  let group = (k: string, content: string) => {
+    let keys = "<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << " + states + " /Font << /F1 5 0 R >> >> /Group << /S /Transparency" + k + " >>";
+    win.append(keys + " /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream")
+  };
+  let page = (content: string, extra: string[]) => drawn(file_of(BOX, states + " /XObject << /G 8 0 R >>", content, extra), 1.0, read.LIMIT);
+  let Some(a) = page("/G Do", group(kind, "/H gs " + text)) else {
+    return -1;
+  };
+  let Some(b) = page("/H gs /G Do", group("", text)) else {
+    return -1;
+  };
+  let most = 0;
+  let ink = 0;
+  for i in 0..a.rgba.len() {
+    most = most.max((a.rgba[i] as i32 - b.rgba[i] as i32).abs());
+    ink += if b.rgba[i] == 127u8 { 1 } else { 0 };
+  }
+  if ink == 0 { -2 } else { most }
+}
+
+// In a knockout group, a string is one element for its fill and one for
+// its stroke. The text moves one time, and the clip of a string applies
+// after its paint.
+function test_text_knockout(): test.TestOutcome {
+  let at = (mode: i32, more: string) => {
+    let most = knock_difference(" /K true", "1 w BT /F1 10 Tf " + mode.to_string() + " Tr 1 2 Td (C) Tj (C) Tj ET" + more);
+    most >= 0 && most <= 2
+  };
+  all_of([
+    // The stroke of a string replaces its fill also in a usual group.
+    test.assert_eq(knock_difference("", "1 w BT /F1 10 Tf 2 Tr 1 2 Td (C) Tj ET") <= 2, true),
+    test.assert_eq(at(0, ""), true),
+    test.assert_eq(at(1, ""), true),
+    test.assert_eq(at(2, ""), true),
+    test.assert_eq(at(6, " 0 0 16 16 re f"), true),
+  ])
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/render text");
   r = r.it("text of fonts with no program", test_text_fonts);
@@ -1018,6 +1062,7 @@ function main(): i32 {
   r = r.it("the content of a glyph of a Type 3 font", test_type3_content);
   r = r.it("a glyph of a Type 3 font in 16 forms", test_type3_depth);
   r = r.it("a glyph of a Type 3 font that the budget stops", test_type3_unread);
+  r = r.it("text in a knockout group", test_text_knockout);
   r = r.it("text of a Type 3 font with a pattern", test_type3_pattern);
   r = r.it("the budget of a glyph of a Type 3 font", test_type3_budget);
   r = r.it("the glyphs of a Type 3 font stay for the next page", test_type3_known);

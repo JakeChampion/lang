@@ -124,6 +124,19 @@ function test_alpha_shapes(): test.TestOutcome {
   test.assert_eq(got, "true true true true")
 }
 
+// `store_words` writes one opaque pixel for each word, and refuses words
+// that are not the size of the frame.
+function test_store_words(): test.TestOutcome {
+  let f = draw.offscreen(2, 2);
+  defer draw.release(f);
+  let short = f.store_words([1u32, 2u32, 3u32]);
+  let empty = f.pixel(0, 0);
+  let ok = f.store_words([0x102030u32, 0xFF0000u32, 0xFF00FF00u32, 255u32]);
+  let want = [draw.rgb(16, 32, 48), draw.rgb(255, 0, 0), draw.rgb(0, 255, 0), draw.rgb(0, 0, 255)];
+  let got = [f.pixel(0, 0), f.pixel(1, 0), f.pixel(0, 1), f.pixel(1, 1)];
+  test.assert_eq(f"{short} {empty} {ok} {got == want}", "false 0 true true")
+}
+
 // `store` writes the pixel word with no blend, and clips to the frame.
 function test_store(): test.TestOutcome {
   let f = frame(10, 8);
@@ -405,6 +418,35 @@ function test_scaled(): test.TestOutcome {
     reds = reds.append((big.pixel(x, 1) & 255).to_string());
   }
   test.assert_eq(big.width.to_string() + "x" + big.height.to_string() + " " + reds.join(" "), "4x2 0 64 191 255")
+}
+
+// `bytes` gives the pixels row after row, with no byte of the space
+// between two rows.
+function test_bytes(): test.TestOutcome {
+  let f = draw.offscreen(2, 2);
+  defer draw.release(f);
+  f.store(0, 0, 2, 2, 0);
+  f.store(0, 0, 2, 1, draw.rgb(1, 2, 3));
+  f.store(1, 1, 1, 1, draw.rgba(9, 8, 7, 6));
+  let got: string[] = [];
+  for b in f.bytes() {
+    got = got.append(b.to_string());
+  }
+  test.assert_eq(got.join(" "), "1 2 3 255 1 2 3 255 0 0 0 0 9 8 7 6")
+}
+
+// Each channel of a pixel blends by itself, alpha included, and an image
+// at its own size keeps its pixels.
+function test_scaled_channels(): test.TestOutcome {
+  let img = draw.Image { width: 2, height: 2, pixels: [200u8, 0u8, 40u8, 255u8, 0u8, 100u8, 40u8, 55u8, 200u8, 0u8, 40u8, 255u8, 0u8, 100u8, 40u8, 55u8] };
+  let big = img.scaled(4, 4);
+  let got: string[] = [];
+  for x in 0..4 {
+    let at = (4 + x) * 4;
+    got = got.append(f"{big.pixels[at]},{big.pixels[at + 1]},{big.pixels[at + 2]},{big.pixels[at + 3]}");
+  }
+  let same = img.scaled(2, 2).pixels == img.pixels;
+  test.assert_eq(got.join(" ") + f" {same}", "200,0,40,255 150,25,40,205 50,75,40,105 0,100,40,55 true")
 }
 
 function test_offscreen_blit(): test.TestOutcome {
@@ -934,6 +976,7 @@ function main(): i32 {
   r = r.it("text outside the frame is clipped", test_text_outside_is_clipped);
   r = r.it("rgba carries an alpha", test_rgba);
   r = r.it("store writes the pixel word with no blend", test_store);
+  r = r.it("store_words writes the words of a picture", test_store_words);
   r = r.it("a shape with an alpha blends", test_alpha_shapes);
   r = r.it("the Latin letters and the punctuation have glyphs", test_latin_letters_have_glyphs);
   r = r.it("an unknown code point draws as a question mark", test_unknown_code_points_draw_as_question_marks);
@@ -944,6 +987,8 @@ function main(): i32 {
   r = r.it("clip_corners rounds the corners of a box", test_clip_corners);
   r = r.it("cover blends a colour by the part of a pixel it covers", test_cover);
   r = r.it("scaled blends the four nearest pixels", test_scaled);
+  r = r.it("bytes gives the pixels of a frame", test_bytes);
+  r = r.it("scaled blends each channel by itself", test_scaled_channels);
   r = r.it("blit copies an offscreen frame", test_offscreen_blit);
   r = r.it("blend_frame blends a frame by an alpha", test_blend_frame);
   r = r.it("blend_frame blends a wide frame as each channel gives", test_blend_frame_wide);

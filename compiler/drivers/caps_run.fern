@@ -1,5 +1,6 @@
 import "../lexer";
 import "../parser";
+import "../builtinsigs";
 import "../ast";
 import "../caps";
 import "../util";
@@ -69,7 +70,7 @@ function main(): i32 {
     }
   }
 
-  let reg = parser.builtin_function_names();
+  let reg = builtinsigs.builtin_function_names();
   for r in 0..reg.len() {
     if !caps.classified(reg[r]) {
       eprint("caps: unclassified builtin: " + reg[r]);

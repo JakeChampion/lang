@@ -2802,7 +2802,8 @@ function main(): i32 {
     }
     return acc % 101;
 }`},
-	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/filemode";
+	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/process";
+import "std/filemode";
 import "std/system";
 import "std/terminal";
 import "std/identity";
@@ -2817,7 +2818,7 @@ function queries(): i32 {
     if (terminal.is_terminal(1) || !terminal.is_terminal(1)) { n = n + 32; }
     let old: i32 = filemode.set_mask(18);
     if (filemode.set_mask(old) == 18) { n = n + 64; }
-    if (environ().len() > 0) { n = n + 128; }
+    if (process.environment().len() > 0) { n = n + 128; }
     return n;
 }
 function main(): i32 { return queries(); }
@@ -2948,14 +2949,15 @@ function main(): i32 {
 	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/identity";
 import "std/poll";
 import "std/process";
+import "std/result";
 import "std/signal";
 import "std/workdir";
 
 function signals(): i32 {
     let n: i32 = 0;
-    if (signal.ignore(2) >= 0) { n = n + 1; }
-    if (signal.disposition(2) >= 0) { n = n + 1; }
-    if (signal.default(2) >= 0) { n = n + 1; }
+    if (signal.ignore(2).is_ok()) { n = n + 1; }
+    if (signal.disposition(2) == Some(signal.Ignored)) { n = n + 1; }
+    if (signal.default(2).is_ok()) { n = n + 1; }
     let was: i64 = signal.block(0i64);
     if (was >= 0i64) { n = n + 1; }
     if (process.niceness() > -21) { n = n + 1; }
@@ -3191,7 +3193,7 @@ function each(dir: string): i32 {
     if (host.len() > 0) { n = n + 1; }
     let sys: string = system.uname(0);
     n = n + sys.len() % 7;
-    let env: string[] = environ();
+    let env: string[] = process.environment();
     if (env.len() > 0) { n = n + 1; }
     match (filesystem.symlink("target", dir + "/lnk")) {
         Ok(_) => {
@@ -4856,7 +4858,7 @@ import "std/workdir";
 function main(): i32 {
     let n: i32 = 0;
     match (env("FERN_SEM_PROBE")) { Some(v) => { n = n + v.len(); }, None => { n = n + 100; } }
-    if (environ().len() > 0) { n = n + 1; }
+    if (process.environment().len() > 0) { n = n + 1; }
     match (workdir.current()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
     if (system.host_name().len() > 0) { n = n + 1; }
     if (system.uname(0).len() > 0) { n = n + 1; }

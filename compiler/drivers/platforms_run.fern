@@ -198,6 +198,14 @@ function main(): i32 {
     return 36;
   }
 
+  let rings = "function main(): i32 { return ring_new(1) as i32; }\n";
+  if count(rings, "arm64-android") != 1 || count(rings, "x86-64-android") != 1 {
+    return 93;
+  }
+  if count(rings, "arm64-linux") != 0 || count(rings, "x86-64-linux") != 0 {
+    return 94;
+  }
+
   let twice = "function f(): i32 { let a: i32 = proc_fork(); return a + proc_fork(); }\n";
   if count(twice, "wasm32-wasi") != 1 {
     return 37;

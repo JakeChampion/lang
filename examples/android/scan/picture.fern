@@ -17,6 +17,25 @@ function clamped(v: i32): u8 {
   v.max(0).min(255) as u8
 }
 
+// For each of the `n` columns of the place, or each of its rows, the part
+// that it gives to the place of a pixel in the luma plane and in a chroma
+// plane. A chroma plane has `cw` bytes in a row.
+function parts(f: rules.Fit, n: i32, columns: bool, odd: bool, cw: i32): (i32[], i32[]) {
+  let luma: i32[] = [];
+  let chroma: i32[] = [];
+  for k in 0..n {
+    let (sx, sy) = if columns { f.source(k, 0, f.w, f.h) } else { f.source(0, k, f.w, f.h) };
+    if columns != odd {
+      luma = luma.append(sx);
+      chroma = chroma.append(sx / 2);
+    } else {
+      luma = luma.append(sy * f.fw);
+      chroma = chroma.append(sy / 2 * cw);
+    }
+  }
+  (luma, chroma)
+}
+
 // The frame at the place `f`, as an image of `f.w` by `f.h` pixels. `y` has
 // one byte for each pixel of the frame, and `u` and `v` have one byte for
 // each square of four pixels. The colours are those of BT.601. The image is
@@ -27,19 +46,27 @@ pub function image(f: rules.Fit, y: u8[], u: u8[], v: u8[]): draw.Image {
   if f.w <= 0 || f.h <= 0 || f.fw % 2 != 0 || f.fh % 2 != 0 || y.len() < f.fw * f.fh || u.len() < chroma || v.len() < chroma {
     return no_image();
   }
+  // The place of a pixel in a plane is the sum of a part from its column
+  // and a part from its row. A quarter turn makes the column give the row
+  // of the frame.
+  let odd = f.turns % 2 == 1;
+  let (col_y, col_c) = parts(f, f.w, true, odd, cw);
+  let (row_y, row_c) = parts(f, f.h, false, odd, cw);
   let px = __alloc_u8(f.w * f.h * 4);
+  let to = 0;
   for row in 0..f.h {
+    let ry = row_y[row];
+    let rc = row_c[row];
     for col in 0..f.w {
-      let (sx, sy) = f.source(col, row, f.w, f.h);
-      let c = (y[sy * f.fw + sx] as i32 - 16) * 298;
-      let at = sy / 2 * cw + sx / 2;
+      let c = (y[ry + col_y[col]] as i32 - 16) * 298;
+      let at = rc + col_c[col];
       let d = u[at] as i32 - 128;
       let e = v[at] as i32 - 128;
-      let to = (row * f.w + col) * 4;
       px = px.with(to, clamped(c + 409 * e + 128 >> 8));
       px = px.with(to + 1, clamped(c - 100 * d - 208 * e + 128 >> 8));
       px = px.with(to + 2, clamped(c + 516 * d + 128 >> 8));
       px = px.with(to + 3, 255u8);
+      to += 4;
     }
   }
   draw.Image { width: f.w, height: f.h, pixels: px }

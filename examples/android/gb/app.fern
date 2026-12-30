@@ -1,8 +1,8 @@
 // The Fern GB app: a NativeActivity with two Java methods. One gets the
 // document that the person chose, and one gets a file that another app
 // gives. control.fern holds its behaviour. This
-// file gives it the device of the phone: the files of the app, the window,
-// the frames of the display, the audio stream, the fingers, the picker of
+// file gives it the device of the phone: the files of the app, the window
+// and the GPU that draws on it, the frames of the display, the audio stream, the fingers, the picker of
 // documents and the system calls of the activity.
 import "std/android";
 import "std/android/audio";
@@ -20,6 +20,8 @@ import "std/process";
 import "std/option";
 import "std/result";
 import "../document";
+import "../gpu";
+import "../look";
 import "./control";
 import "./party";
 import "./wire";
@@ -188,8 +190,23 @@ function fetch(ctx: usize, url: string, name: string, title: string): i64 {
   download.start(ctx, url, [], name, title)
 }
 
-function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
+// The seconds of the local time from UTC. `at` has the second of the last
+// answer of the phone and that answer, so the app asks the Java side one
+// time each second and not one time each picture.
+function zone(ctx: usize, at: Cell[(i64, i32)]): i32 {
+  let ms = clock.unix_millis();
+  let (second, seconds) = at.get();
+  if second == ms / 1000i64 {
+    return seconds;
+  }
+  let now = android.utc_offset_ms(ctx, ms) / 1000;
+  at.set((ms / 1000i64, now));
+  now
+}
+
+function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Screen]): control.Device {
   let floor = cell_new(0);
+  let zoned = cell_new((0i64, 0));
   control.Device {
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): () => write_text(path, text),
@@ -199,6 +216,8 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),
+    layered: (window: usize): bool => gpu.attached(screen, window, "gb"),
+    show: (window: usize, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () => gpu.show(screen, draw.rgb(0, 0, 0), over, changed, small, to),
     immersive: (on: bool): () => android.immersive(ctx, on),
     keep_screen_on: (on: bool): () => android.keep_screen_on(ctx, on),
     finish: (): () => android.finish(ctx),
@@ -214,7 +233,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     pick: (): () => { let shown = document.pick(ctx, "*/*", document.DOWNLOADS, REQUEST); },
     create: (name: string): () => { let shown = document.create(ctx, "application/zip", name, CREATE); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
-    zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
+    zone: (): i32 => zone(ctx, zoned),
     waiting: (): i32 => waiting(stream, floor),
     now: (): i64 => clock.monotonic_nanos(),
     fetch: (url: string, name: string, title: string): i64 => fetch(ctx, url, name, title),
@@ -311,7 +330,10 @@ struct Shell { app: control.App, net: wire.Net }
 
 // The network goes to the app before a frame of the display, and it gets the
 // orders of the app after each event.
-function shell_step(ctx: usize, own s: Shell, e: android.Event): Shell {
+function shell_step(ctx: usize, screen: Cell[gpu.Screen], own s: Shell, e: android.Event): Shell {
+  if let android.WindowDestroyed(_) = e {
+    gpu.closed(screen);
+  }
   if let android.Vsync(_) = e {
     return ordered(app_step(ctx, mailed(s), e));
   }
@@ -341,8 +363,10 @@ function ordered(own s: Shell): Shell {
 function app_main(ctx: usize): usize {
   android.joystick_events(ctx, true);
   let stream = cell_new(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
-  let first = Shell { app: control.new(device(ctx, stream), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
-  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, s, e), (s: Shell): i32 => control.timeout(s.app));
+  let screen = gpu.screen();
+  let first = Shell { app: control.new(device(ctx, stream, screen), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
+  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, screen, s, e), (s: Shell): i32 => control.timeout(s.app));
+  gpu.closed(screen);
   quiet(stream);
   log.info("gb: destroyed");
   0 as usize

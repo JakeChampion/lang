@@ -1,0 +1,157 @@
+// The GPU of the client: a canvas on the window, the texture of the
+// picture of the host, and the textures of the pointer and of a message.
+// The GPU makes the picture larger or smaller, so a pan or a zoom costs the
+// CPU nothing.
+import "std/android";
+import "std/android/draw";
+import "std/android/gl";
+import "std/log";
+import "std/option";
+import "./screen";
+
+// Half of the width of the cross of the pointer.
+const ARM: i32 = 13;
+
+// `frame` has the pixels of `picture`, and `shown` is the count of the
+// picture of the host that they are. `text` is the message of `note`.
+pub struct Gpu { canvas: gl.Canvas, picture: gl.Texture, frame: Option[draw.Frame], shown: i64, cross: gl.Texture, note: gl.Texture, text: string }
+
+function no_texture(): gl.Texture {
+  gl.Texture { id: 0, width: 0, height: 0 }
+}
+
+pub function on(c: gl.Canvas): Gpu {
+  Gpu { canvas: c, picture: no_texture(), frame: None, shown: -1i64, cross: no_texture(), note: no_texture(), text: "" }
+}
+
+// The canvas closes, and its textures go with it.
+pub function close(g: Gpu): () {
+  if let Some(f) = g.frame {
+    draw.release(f);
+  }
+  gl.close(g.canvas);
+}
+
+// A white cross with a black edge, with its middle at x and y.
+pub function cross(f: draw.Frame, x: i32, y: i32): () {
+  f.fill(x - ARM, y - 3, 2 * ARM, 6, android.rgb(0, 0, 0));
+  f.fill(x - 3, y - ARM, 6, 2 * ARM, android.rgb(0, 0, 0));
+  f.fill(x - ARM + 2, y - 1, 2 * ARM - 4, 2, android.rgb(255, 255, 255));
+  f.fill(x - 1, y - ARM + 2, 2, 2 * ARM - 4, android.rgb(255, 255, 255));
+}
+
+// The GPU with picture `shown` of the host in its texture. `pixels` has the
+// `width` by `height` pixels of the picture.
+function (g: Gpu) loaded(pixels: [u32], width: i32, height: i32, shown: i64): Gpu {
+  if g.picture.id != 0 && g.shown == shown && g.picture.width == width && g.picture.height == height {
+    return g;
+  }
+  let f = draw.offscreen(width, height);
+  if let Some(old) = g.frame {
+    if old.width == width && old.height == height {
+      draw.release(f);
+      f = old;
+    } else {
+      draw.release(old);
+    }
+  }
+  let stored = f.store_words(pixels);
+  if g.picture.id != 0 && g.picture.update(f) {
+    return Gpu { ...g, frame: Some(f), shown: shown };
+  }
+  gl.free(g.picture);
+  Gpu { ...g, picture: gl.texture(f), frame: Some(f), shown: shown }
+}
+
+function (g: Gpu) sized(width: i32, height: i32): Gpu {
+  if g.canvas.width == width && g.canvas.height == height {
+    return g;
+  }
+  Gpu { ...g, canvas: g.canvas.sized(width, height) }
+}
+
+// Draws picture `shown` of the host on a black window of `width` by
+// `height` pixels. The picture fills the box `box`, and only its part in
+// the room `room` shows. `pointer` is the place of the cross in the window,
+// or None.
+pub function (g: Gpu) draw(width: i32, height: i32, pixels: [u32], w0: i32, h0: i32, shown: i64, box: screen.Place, room: screen.Place, pointer: Option[(i32, i32)]): Gpu {
+  let next = g.sized(width, height).loaded(pixels, w0, h0, shown);
+  let c = next.canvas;
+  c.clear(android.rgb(0, 0, 0));
+  c.columns(room.x, room.x + room.width).draw_part(next.picture, gl.Part { x: 0, y: 0, w: w0, h: h0 }, gl.Part { x: box.x, y: box.y, w: box.width, h: box.height }, 1.0, gl.no_fade(), room.y, room.y + room.height);
+  let Some((x, y)) = pointer else {
+    return next;
+  };
+  if next.cross.id == 0 {
+    let f = draw.offscreen(2 * ARM, 2 * ARM);
+    f.store(0, 0, f.width, f.height, 0);
+    cross(f, ARM, ARM);
+    next = Gpu { ...next, cross: gl.texture(f) };
+    draw.release(f);
+  }
+  c.draw(next.cross, x - ARM, y - ARM, 1.0, 0, height);
+  next
+}
+
+// Draws the message `text` on a black window of `width` by `height`
+// pixels.
+pub function (g: Gpu) message(width: i32, height: i32, text: string): Gpu {
+  let next = g.sized(width, height);
+  if next.note.id == 0 || next.text != text {
+    let f = draw.offscreen(draw.text_width(text, 2).max(1), draw.text_height(2));
+    f.fill(0, 0, f.width, f.height, android.rgb(0, 0, 0));
+    f.text(0, 0, text, 2, android.rgb(200, 200, 200));
+    gl.free(next.note);
+    next = Gpu { ...next, note: gl.texture(f), text: text };
+    draw.release(f);
+  }
+  next.canvas.clear(android.rgb(0, 0, 0));
+  next.canvas.draw(next.note, 24, height / 2, 1.0, 0, height);
+  next
+}
+
+// The GPU that draws on the window `window`. `off` tells that the phone
+// gave no canvas, and the app then draws with the CPU.
+pub struct Screen { gpu: Option[Gpu], window: usize, off: bool }
+
+pub function new_screen(): Cell[Screen] {
+  cell_new(Screen { gpu: None, window: 0 as usize, off: false })
+}
+
+// The canvas closes, and its textures go with it.
+pub function closed(at: Cell[Screen]): () {
+  let s = at.get();
+  if let Some(g) = s.gpu {
+    close(g);
+  }
+  at.set(Screen { gpu: None, window: 0 as usize, off: s.off });
+}
+
+// The GPU of the window `window`, with a canvas put on the window one time
+// for each window. None on a phone that gives no canvas.
+pub function attached(at: Cell[Screen], window: usize): Option[Gpu] {
+  let s = at.get();
+  if s.off {
+    return None;
+  }
+  if s.gpu.is_some() && s.window == window {
+    return s.gpu;
+  }
+  closed(at);
+  let Some(c) = gl.open(android.Window { ptr: window }) else {
+    log.warn("remote: no OpenGL ES 2, so the app draws with the CPU");
+    at.set(Screen { gpu: None, window: 0 as usize, off: true });
+    return None;
+  };
+  at.set(Screen { gpu: Some(on(c)), window: window, off: false });
+  Some(on(c))
+}
+
+// Shows what `g` drew. A context that the phone lost closes the canvas,
+// and the next draw opens a new one.
+pub function show(at: Cell[Screen], g: Gpu): () {
+  at.set(Screen { ...at.get(), gpu: Some(g) });
+  if g.canvas.present() == gl.Lost {
+    closed(at);
+  }
+}

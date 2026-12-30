@@ -55,6 +55,12 @@ function main(): i32 { return 0; }`,
 		"map key type f64 is not yet supported",
 	},
 	{
+		"unit value in a literal",
+		`import "core/map";
+function main(): i32 { let m = Map { "a": () }; return m.len(); }`,
+		MapVoidValue,
+	},
+	{
 		"empty literal with an annotation",
 		`import "core/map";
 function main(): i32 { let m: Map[f64, i32] = Map {}; return 0; }`,

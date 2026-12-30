@@ -1,0 +1,15 @@
+// An append does not give an element type to a literal that holds an empty
+// array.
+function main(): i32 {
+  let a = [[]].append([2]);
+  let (b, n) = ([[]].append([2]), 1);
+  let c = [[]][0];
+  let d = [[], []].append([]).len();
+  for x in [[]].append([3]) {
+    print("x");
+  }
+  for x in [] {
+    print("x");
+  }
+  return n + d;
+}

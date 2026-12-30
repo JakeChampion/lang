@@ -24,7 +24,7 @@ func TestRingAndKTLSTargetCapabilities(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
-		// Only the standard library can call tcp_ktls (E097).
+		// Only the standard library can call these builtins (E097).
 		prog.Funcs[0].SourceModule = "stdlib://std/example"
 		if _, err := checker.Check(prog); err != nil {
 			t.Fatalf("check: %v", err)

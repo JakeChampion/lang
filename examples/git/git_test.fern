@@ -1318,11 +1318,11 @@ function test_merge_text(): test.TestOutcome {
   if text("1\n2\n3\n4\n5\n6\n7\n8\n", "1\nA\n3\n4\n5\nB\n7\n8\n", "1\nX\n3\n4\n5\nY\n7\n8\n") != "1:1\n<<<<<<< ours\nA\n3\n4\n5\nB\n=======\nX\n3\n4\n5\nY\n>>>>>>> theirs\n7\n8\n" {
     return test.fail("two conflicts that are near");
   }
-  let diff3 = merge.Options { ...o, style: linediff.STYLE_DIFF3 };
+  let diff3 = merge.Options { ...o, style: linediff.Diff3 };
   if merged_text(diff3, "text", 7, false, "a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\n<<<<<<< ours\nx\ny\n||||||| base\nb\n=======\nx\nz\n>>>>>>> theirs\nc\n" {
     return test.fail("the style diff3");
   }
-  let zdiff3 = merge.Options { ...o, style: linediff.STYLE_ZDIFF3 };
+  let zdiff3 = merge.Options { ...o, style: linediff.Zdiff3 };
   if merged_text(zdiff3, "text", 7, false, "a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\nx\n<<<<<<< ours\ny\n||||||| base\nb\n=======\nz\n>>>>>>> theirs\nc\n" {
     return test.fail("the style zdiff3");
   }
@@ -1368,11 +1368,11 @@ function test_merge_binary(): test.TestOutcome {
 function test_merge_config(): test.TestOutcome {
   let read = (text: string): merge.Configured => merge.configured(config.Config { ...config.parse(text), file: ".git/config" }, merge.defaults(), "");
   let plain = read("");
-  if plain.fatal != "" || !plain.o.renames || !plain.o.dir_renames || plain.o.dir_moves || plain.o.rename_limit != 7000 || plain.o.style != linediff.STYLE_MERGE || plain.o.algo.algorithm != linediff.HISTOGRAM {
+  if plain.fatal != "" || !plain.o.renames || !plain.o.dir_renames || plain.o.dir_moves || plain.o.rename_limit != 7000 || plain.o.style != linediff.TwoSides || plain.o.algo.algorithm != linediff.Histogram {
     return test.fail("the settings with no configuration");
   }
   let set = read("[merge]\n\tconflictStyle = zdiff3\n\trenameLimit = 2k\n\trenames = false\n\tdirectoryRenames = true\n\tdefault = union\n[diff]\n\talgorithm = patience\n[merge \"mine\"]\n\tdriver = true\n\trecursive = binary\n");
-  if set.fatal != "" || set.o.style != linediff.STYLE_ZDIFF3 || set.o.rename_limit != 2048 || set.o.renames || !set.o.dir_moves || set.o.default_driver != "union" || set.o.algo.algorithm != linediff.PATIENCE {
+  if set.fatal != "" || set.o.style != linediff.Zdiff3 || set.o.rename_limit != 2048 || set.o.renames || !set.o.dir_moves || set.o.default_driver != "union" || set.o.algo.algorithm != linediff.Patience {
     return test.fail("the settings of a configuration");
   }
   let Some(driver) = set.o.drivers.get("mine") else {

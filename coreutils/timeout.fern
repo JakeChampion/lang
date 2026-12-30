@@ -143,7 +143,7 @@ function with_handled(sigs: i32[], n: i32, term: i32): i32[] {
   if n <= 0 || has(sigs, n) {
     return sigs;
   }
-  if n != sig_alrm() && n != term && signal.disposition(n) == signal.IGN {
+  if n != sig_alrm() && n != term && signal.disposition(n) == Some(signal.Ignored) {
     return sigs;
   }
   sigs.append(n)
@@ -203,7 +203,7 @@ function send(pid: i32, sig: i32): () {
 }
 
 function run_child(cmd: string, argv: string[]): () {
-  let en = gnu.exec_command(cmd, argv, environ());
+  let en = gnu.exec_command(cmd, argv, process.environment());
   gnu.error("failed to run command " + diagnostic.quote(cmd) + ": " + errno.text(en));
   if en == 2 {
     exit(127);

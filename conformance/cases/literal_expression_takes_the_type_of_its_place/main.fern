@@ -1,0 +1,28 @@
+// An expression of integer literals has the type of the field, the element or
+// the tuple part that it gives a value to.
+
+struct Wide {
+  a: i64,
+  b: u8,
+  u: u64,
+  xs: i64[],
+}
+
+struct Pair[T] {
+  v: T,
+  vs: T[],
+}
+
+function main(): i32 {
+  let w = Wide { a: 2147483647 + 1, b: 200 + 50, u: 1 << 63, xs: [1 << 40] };
+  print(f"{w.a} {w.b} {w.u} {w.xs[0]}");
+  let arr: i64[] = [1 << 40, 65536 * 65536, -(1 << 40)];
+  print(f"{arr[0]} {arr[1]} {arr[2]}");
+  let nested: i64[][] = [[1 << 37], [7 - 9]];
+  print(f"{nested[0][0]} {nested[1][0]}");
+  let t: (i64, (u8, i64[])) = (2147483647 + 1, (2 + 3, [1 << 36]));
+  print(f"{t.0} {t.1.0} {t.1.1[0]}");
+  let p: Pair[i64] = Pair { v: 1 << 33, vs: [1 << 34, 3 * 5] };
+  print(f"{p.v} {p.vs[0]} {p.vs[1]}");
+  return 0;
+}

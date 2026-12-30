@@ -6,6 +6,7 @@ import "std/android/download";
 import "std/android/draw";
 import "std/clock";
 import "std/test";
+import "../look";
 import "./console";
 import "./control";
 import "./party";
@@ -48,6 +49,8 @@ function fake(l: Log, name: string): control.Device {
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): () => {},
+    layered: (window: usize): bool => false,
+    show: (window: usize, over: draw.Frame, changed: bool, small: Option[draw.Frame], to: look.Rect): () => {},
     immersive: (on: bool): () => {},
     keep_screen_on: (on: bool): () => {},
     finish: (): () => {},

@@ -26,6 +26,18 @@ pub function dp(w: i32, h: i32, n: i32): i32 {
   n * short / 400
 }
 
+// The frame `old` when it has the size `w` by `h`, or a new frame of that
+// size in its place. True for a new frame.
+pub function sized(old: Option[draw.Frame], w: i32, h: i32): (draw.Frame, bool) {
+  if let Some(f) = old {
+    if f.width == w && f.height == h {
+      return (f, false);
+    }
+    draw.release(f);
+  }
+  (draw.offscreen(w, h), true)
+}
+
 // The larger of `n` and `least`.
 pub function at_least(n: i32, least: i32): i32 {
   if n < least {

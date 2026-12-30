@@ -1,0 +1,27 @@
+// An append or a with call gives the type of its place to a literal that
+// holds an empty array.
+function total(rows: i32[][]): i32 {
+  let sum = 0;
+  for row in rows {
+    for x in row {
+      sum += x;
+    }
+  }
+  return sum;
+}
+
+function made(): i32[][] {
+  return [[]].append([4]);
+}
+
+function main(): i32 {
+  let one: i32[][] = [[]].append([2]);
+  let chain: i32[][] = [[], []].append([]).with(0, [5]);
+  let deep: i32[][][] = [[[]]].append([[7]]);
+  let pairs: (i32[], i32)[] = [([], 1)].append(([2], 3));
+  let sum = total(one) + total(chain) + total(deep[1]) + total(made());
+  for (xs, n) in pairs {
+    sum += xs.len() * n;
+  }
+  return sum + total([[]].append([8]));
+}

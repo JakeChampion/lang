@@ -29,7 +29,10 @@ import "./ui";
 
 // The input and output of the app. `read` gives "" and `read_bytes` gives
 // no byte for a file that does not exist. `size` and `lock` take the
-// pointer of a window. `request_frame` asks for a Vsync event at the next
+// pointer of a window. `layered` tells that a GPU draws on the window.
+// `show` then shows a frame of the size of the window over the picture of
+// the machine, which the GPU makes larger to a rectangle. Its flag tells
+// that the frame changed. With no picture it shows the frame only. `request_frame` asks for a Vsync event at the next
 // frame of the display. `rate` opens the audio stream and gives its frames
 // a second. `sound` plays frames of sound, left then right, and `quiet`
 // closes the stream. `touches` gives the x and then the y of each finger
@@ -53,6 +56,8 @@ pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
   post: (draw.Frame) => (),
+  layered: (usize) => bool,
+  show: (usize, draw.Frame, bool, Option[draw.Frame], look.Rect) => (),
   immersive: (bool) => (),
   keep_screen_on: (bool) => (),
   finish: () => (),
@@ -126,7 +131,10 @@ pub struct Device {
 // they wait for the other phone, both in seconds.
 // `shown` tells that the window shows. `awake` tells that the app keeps
 // the screen on. `dirty` tells that the screen is not the picture of the
-// app. `away` tells that Android paused the app.
+// app, and `pictured` that the machine made a picture that the screen does
+// not show. `over` and `small` are the frames that a GPU shows: the app
+// with no picture of the machine, and that picture at its own size.
+// `away` tells that Android paused the app.
 pub struct App {
   dev: Device,
   window: usize,
@@ -199,12 +207,15 @@ pub struct App {
   shown: bool,
   awake: bool,
   dirty: bool,
+  pictured: bool,
+  over: Option[draw.Frame],
+  small: Option[draw.Frame],
   away: bool,
 }
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, away: false }
+  App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, pictured: false, over: None, small: None, away: false }
 }
 
 // The most ROMs that the list keeps.
@@ -1010,7 +1021,7 @@ function timed(own s: App, start: i64): App {
   if now.line != s.meter.line {
     log.info("gb: times " + now.line);
   }
-  App { ...s, meter: now }
+  App { ...s, meter: now, dirty: s.dirty || now.line != s.meter.line }
 }
 
 function event(own s: App, e: android.Event): App {
@@ -1070,7 +1081,10 @@ function window_event(own s: App, e: android.Event): App {
       return App { ...s, window: w.ptr, dirty: true };
     },
     android.WindowDestroyed(_) => {
-      return App { ...s, window: 0 as usize };
+      if let Some(f) = s.over {
+        draw.release(f);
+      }
+      return App { ...s, window: 0 as usize, over: None };
     },
     android.Insets(_, top, _, _) => {
       return fitted(App { ...s, top: top });
@@ -2036,9 +2050,10 @@ function frame(own s: App, ns: i64): App {
   let lit_frames = if s.lit_frames > 0 { s.lit_frames - 1 } else { 0 };
   let lit = if lit_frames > 0 { s.lit } else { 0 };
   // A display faster than the machine gets frames with no new picture.
-  let changed = console.frames(m) != before || lit != s.lit;
+  let made = console.frames(m) != before;
+  let relit = lit != s.lit;
   let t = wound(s, m);
-  App { ...t, last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: t.dirty || changed }
+  App { ...t, last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: t.dirty || relit, pictured: t.pictured || made }
 }
 
 // The page of the game of two persons shows, and the search for a phone
@@ -2296,7 +2311,10 @@ function together(own s: App, m: console.Console, ns: i64): App {
   }
   heard(s, m);
   let still = if ran > 0 { 0.0 } else { s.still + dt };
-  App { ...s, party: p, owed: if owed > 4.0 * STEP { 4.0 * STEP } else { owed }, still: still, last_ns: ns, dirty: true }
+  let waits = still > STILL;
+  let waited = s.still > STILL;
+  let told = waits != waited;
+  App { ...s, party: p, owed: if owed > 4.0 * STEP { 4.0 * STEP } else { owed }, still: still, last_ns: ns, dirty: s.dirty || told, pictured: s.pictured || ran > 0 }
 }
 
 // The consoles run for one step with the buttons `one` and `two`.
@@ -2386,11 +2404,16 @@ function view(s: App): ui.View {
   ui.View { covers: pictures(s), query: s.query, cursor: cursor(s), look: s.look, soft: s.soft, page: s.page, top: s.top, rows: rows(s), details: details(s), values: row_values(s), crossed: first_cross(s), doomed: red_row(s), scroll: s.scroll, note: if s.page == ui.LINK { link_note(s) } else { s.note }, palette: s.palette, keys: all_held(s), fast: s.fast, rewound: s.rewound, lit: s.lit, slots: s.slots, ages: ages(s), tweaks: tweaks(s), group: s.group, times: if s.still > STILL { "THE OTHER PHONE WAITS" } else if s.times { s.meter.line } else { "" }, machine: s.machine }
 }
 
-// Draws the app on the frame `f`. A machine that runs at the speed of the
-// console can show its pictures early.
+// A machine that runs at the speed of the console can show its pictures
+// early.
+function early(s: App): bool {
+  s.page == ui.PLAY && s.ahead > 0 && !s.fast && !s.rewound && s.other.is_none()
+}
+
+// Draws the app on the frame `f`.
 function render(f: draw.Frame, s: App): () {
   let v = view(s);
-  if s.page == ui.PLAY && s.ahead > 0 && !s.fast && !s.rewound && s.other.is_none() {
+  if early(s) {
     if let Some(m) = s.machine {
       console.ahead(m, s.ahead, (): () => ui.render(f, v));
       return;
@@ -2399,9 +2422,49 @@ function render(f: draw.Frame, s: App): () {
   ui.render(f, v);
 }
 
-function drawn(own s: App): App {
-  if !s.dirty || s.window == 0 as usize || !s.shown {
+// The picture of the machine at its own size, for a GPU to make larger.
+function shot(s: App, m: console.Console, v: ui.View): draw.Frame {
+  let (small, _) = arcade.sized(s.small, console.width(m), console.height(m));
+  if early(s) {
+    console.ahead(m, s.ahead, (): () => ui.picture(small, m, v));
+  } else {
+    ui.picture(small, m, v);
+  }
+  small
+}
+
+// The GPU shows the frame of the app over the picture of the machine. The
+// app draws its frame again only when the frame changed.
+function layered(own s: App): App {
+  let (w, h) = s.dev.size(s.window);
+  if w <= 0 || h <= 0 {
     return s;
+  }
+  let (over, fresh) = arcade.sized(s.over, w, h);
+  let v = view(s);
+  let changed = fresh || s.dirty;
+  if changed {
+    ui.render_over(over, v);
+  }
+  let to = ui.lcd(w, h, v);
+  let small = s.small;
+  let shown: Option[draw.Frame] = None;
+  if to.w > 0 {
+    if let Some(m) = s.machine {
+      small = Some(shot(s, m, v));
+      shown = small;
+    }
+  }
+  s.dev.show(s.window, over, changed, shown, to);
+  App { ...s, over: Some(over), small: small, dirty: false, pictured: false }
+}
+
+function drawn(own s: App): App {
+  if !s.dirty && !s.pictured || s.window == 0 as usize || !s.shown {
+    return s;
+  }
+  if s.dev.layered(s.window) {
+    return layered(s);
   }
   let f = s.dev.lock(s.window);
   if f.width == 0 {
@@ -2409,7 +2472,7 @@ function drawn(own s: App): App {
   }
   render(f, s);
   s.dev.post(f);
-  App { ...s, dirty: false }
+  App { ...s, dirty: false, pictured: false }
 }
 
 // A machine that runs on a window that shows gets each frame of the

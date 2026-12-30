@@ -934,7 +934,7 @@ function words_show(t_in: Text, o: Opts, minus: u8[], plus: u8[]): Text {
   let ma = word_lines(minus, mb, me);
   let pa = word_lines(plus, pb, pe);
   let (la, lb) = diff_lines(ma, pa, true);
-  let plain = linediff.Options { algorithm: linediff.MYERS, minimal: false, indent_heuristic: false };
+  let plain = linediff.Options { algorithm: linediff.Myers, minimal: false, indent_heuristic: false };
   let current = 0;
   let last_minus = 0;
   for ch in linediff.diff(la, lb, plain) {
@@ -1387,7 +1387,7 @@ pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (sto
     let incomplete = (rule & ws.INCOMPLETE_LINE) != 0 && b.len() > 0 && b[b.len() - 1] != b'\n';
     let la = linediff.lines_of(a);
     let lb = linediff.lines_of(b);
-    let plain = linediff.Options { algorithm: linediff.MYERS, minimal: false, indent_heuristic: false };
+    let plain = linediff.Options { algorithm: linediff.Myers, minimal: false, indent_heuristic: false };
     for ch in linediff.diff(la, lb, plain) {
       for j in ch.i2..ch.i2 + ch.ins {
         let line = objects.part_bytes(lb.data, lb.starts[j], lb.starts[j + 1]);
@@ -1586,7 +1586,7 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opt
     }
     let la = linediff.lines_of(a);
     let lb = linediff.lines_of(b);
-    let plain = linediff.Options { algorithm: linediff.MYERS, minimal: false, indent_heuristic: false };
+    let plain = linediff.Options { algorithm: linediff.Myers, minimal: false, indent_heuristic: false };
     let script = linediff.diff(la, lb, plain);
     let hunk = buf_new(1024);
     linediff.unified(hunk, la, lb, script, linediff.Emit { context: 3, interhunk: 0, funcnames: false, find_func: None });

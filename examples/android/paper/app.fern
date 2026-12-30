@@ -856,13 +856,12 @@ function stoppable(ctx: usize, pkgs: string[]): string[] {
   out
 }
 
-// The text of the "Force stop" button in the language of the settings app
-// `host`.
-function force_label(ctx: usize, e: jni.Env, j: bindings.Classes, host: string): string {
-  let out = "Force stop";
+// The text `key` of the settings app `host` in its language, or `plain`.
+function host_text(ctx: usize, e: jni.Env, j: bindings.Classes, host: string, key: string, plain: string): string {
+  let out = plain;
   let pm = package_manager(ctx, e, j);
   if let Ok(res) = j.package_manager.get_resources_for_application(e, pm, host) {
-    let id = value_or(j.resources.get_identifier(e, res, "force_stop", "string", host), 0);
+    let id = value_or(j.resources.get_identifier(e, res, key, "string", host), 0);
     if id != 0 {
       let text = value_or(j.resources.get_string(e, res, id), "");
       if text.len() > 0 {
@@ -903,36 +902,67 @@ function press_node(e: jni.Env, j: bindings.Classes, n: bindings.AccessibilityNo
   out
 }
 
-// Presses the first node of `list` whose text is `exact`, or the first
-// node when `exact` is empty, and deletes the references.
-function press_first(e: jni.Env, j: bindings.Classes, list: bindings.List, exact: string): i32 {
-  if list.is_null() {
-    return control.PRESS_NONE;
+// The most nodes of a window that a search looks at.
+const SEARCH_NODES: i32 = 600;
+
+// The first node below `n`, or `n`, whose text is `want`, and the nodes
+// that the search can still look at. The caller deletes the reference of a
+// node that is not `n`. Android has a search of its own, but a page that
+// Compose draws gives it no node.
+function find_text(e: jni.Env, j: bindings.Classes, n: bindings.AccessibilityNodeInfo, want: string, left: i32): (bindings.AccessibilityNodeInfo, i32) {
+  if left <= 0 {
+    return (no_node(), 0);
   }
-  let out = control.PRESS_NONE;
-  for i in 0..value_or(j.list.size(e, list), 0) {
-    let n = bindings.AccessibilityNodeInfo { ref: value_or(j.list.get(e, list, i), jni.Object { ref: 0 as usize }).ref };
-    if n.is_null() {
+  if paper.fold(text_of(e, j, j.accessibility_node_info.get_text(e, n)).trim()) == want {
+    return (n, left - 1);
+  }
+  let rest = left - 1;
+  for i in 0..value_or(j.accessibility_node_info.get_child_count(e, n), 0) {
+    let kid = value_or(j.accessibility_node_info.get_child(e, n, i), no_node());
+    if kid.is_null() {
       continue;
     }
-    if out == control.PRESS_NONE && (exact.len() == 0 || paper.fold(text_of(e, j, j.accessibility_node_info.get_text(e, n)).trim()) == paper.fold(exact)) {
-      out = press_node(e, j, n, 3);
+    let (found, after) = find_text(e, j, kid, want, rest);
+    rest = after;
+    if found.ref != kid.ref {
+      drop(e, kid.local());
     }
-    drop(e, n.local());
+    if !found.is_null() || rest <= 0 {
+      return (found, rest);
+    }
   }
-  drop(e, list.local());
+  (no_node(), rest)
+}
+
+// True when a node of the window `root` has the text `want`.
+function shows_text(e: jni.Env, j: bindings.Classes, root: bindings.AccessibilityNodeInfo, want: string): bool {
+  let (found, _) = find_text(e, j, root, paper.fold(want), SEARCH_NODES);
+  if found.is_null() {
+    return false;
+  }
+  if found.ref != root.ref {
+    drop(e, found.local());
+  }
+  true
+}
+
+// Presses the node of the window `root` that has the text `label`.
+function press_text(e: jni.Env, j: bindings.Classes, root: bindings.AccessibilityNodeInfo, label: string): i32 {
+  let (found, _) = find_text(e, j, root, paper.fold(label), SEARCH_NODES);
+  if found.is_null() {
+    return control.PRESS_NONE;
+  }
+  let out = press_node(e, j, found, 3);
+  if found.ref != root.ref {
+    drop(e, found.local());
+  }
   out
 }
 
-function no_list(): bindings.List {
-  bindings.List { ref: 0 as usize }
-}
-
-// Presses a button of the settings app in the window that shows: with no
-// `name`, the first button of the dialog that asks, and else the button
-// `label` of the App info page that shows the app `name`. It presses
-// nothing in a window of an app other than `host`. The text of the result
-// says what the window showed, for the log.
+// Presses the button `label` of the settings app in the window that
+// shows. With a `name`, it presses only on the App info page that shows
+// the app `name`. It presses nothing in a window of an app other than
+// `host`. The text of the result says what the window showed, for the log.
 function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string, name: string, label: string): (i32, string) {
   let root = value_or(j.accessibility_service.get_root_in_active_window(e, bindings.AccessibilityService { ref: service }), no_node());
   if root.is_null() {
@@ -941,19 +971,11 @@ function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string,
   let out = control.PRESS_NONE;
   let saw = text_of(e, j, j.accessibility_node_info.get_package_name(e, root));
   if saw == host {
-    saw = "no button";
-    if name.len() == 0 {
-      out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_view_id(e, root, "android:id/button1"), no_list()), "");
+    if name.len() > 0 && !shows_text(e, j, root, name) {
+      saw = "no name " + name;
     } else {
-      let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, name), no_list());
-      let shown = !named.is_null() && value_or(j.list.size(e, named), 0) > 0;
-      drop(e, named.local());
-      if !shown {
-        saw = "no name " + name;
-      }
-      if shown {
-        out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, label), no_list()), label);
-      }
+      saw = "no button " + label;
+      out = press_text(e, j, root, label);
     }
   }
   drop(e, root.local());
@@ -961,7 +983,7 @@ function press_in(e: jni.Env, j: bindings.Classes, service: usize, host: string,
 }
 
 // Asks the UI thread to press a button for `pkg`: "Force stop" for the
-// `what` "force", and the first button of the dialog for "ok". The answer
+// `what` "force", and the "OK" button of the dialog for "ok". The answer
 // comes as a `Posted(control.KIND_PRESS, _)` event. The field of the class
 // Press holds the request as a Java string: a letter for each number up to
 // `seq`, `what`, the package, the settings app, the name of the app and
@@ -974,10 +996,10 @@ function stop_ask(ctx: usize, pkg: string, what: string, seq: i32): () {
   };
   let host = settings_package(ctx, e, j);
   let name = "";
-  let label = "";
+  let label = host_text(ctx, e, j, host, "okay", "OK");
   if what != "ok" {
     name = app_label_of(e, j, context(ctx).ref, pkg);
-    label = force_label(ctx, e, j, host);
+    label = host_text(ctx, e, j, host, "force_stop", "Force stop");
   }
   let count = "";
   for i in 0..seq {

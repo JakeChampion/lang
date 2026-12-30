@@ -1,0 +1,3 @@
+main.fern:28:19: error[E040]: could not infer type parameter T for Box.N — supply it explicitly at the call site (e.g. Box.N[i32](...)) or annotate the binding
+main.fern:29:24: error[E040]: could not infer type parameter T for Box.unit — supply it explicitly at the call site (e.g. Box.unit[i32](...)) or annotate the binding
+main.fern:30:22: error[E040]: could not infer type parameter T for Box.make — supply it explicitly at the call site (e.g. Box.make[i32](...)) or annotate the binding

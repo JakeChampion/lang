@@ -43,7 +43,7 @@ import "./walk";
 // (`text_eol_is_crlf` of git). `filters` holds the filter drivers by name,
 // and `filter_error` is the error and the message of git for a bad setting
 // of one.
-pub struct Options { repo: Option[refs.Repo], style: i32, algo: linediff.Options, renames: bool, renormalize: bool, autocrlf: bool, autocrlf_crlf: bool, eol_crlf: bool, filters: Map[string, Filter], filter_error: Option[(string, string)], patch_headers: bool, dir_renames: bool, dir_moves: bool, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
+pub struct Options { repo: Option[refs.Repo], style: linediff.Style, algo: linediff.Options, renames: bool, renormalize: bool, autocrlf: bool, autocrlf_crlf: bool, eol_crlf: bool, filters: Map[string, Filter], filter_error: Option[(string, string)], patch_headers: bool, dir_renames: bool, dir_moves: bool, rename_limit: i64, default_driver: string, driver_error: Option[(string, string)], drivers: Map[string, Driver], verbosity: i32, abbrev: i32, attrs: attr.Attrs[] }
 
 // A merge driver of the configuration (`merge.NAME.*`). `command` is
 // `merge.NAME.driver`, and `recursive` names the driver of an inner merge.
@@ -59,7 +59,7 @@ function gap(what: string): string {
 
 // The settings of git with no configuration.
 pub function defaults(): Options {
-  Options { repo: None, style: linediff.STYLE_MERGE, algo: linediff.Options { algorithm: linediff.HISTOGRAM, minimal: false, indent_heuristic: false }, renames: true, renormalize: false, autocrlf: false, autocrlf_crlf: false, eol_crlf: false, filters: Map { }, filter_error: None, patch_headers: true, dir_renames: true, dir_moves: false, rename_limit: 7000, default_driver: "", driver_error: None, drivers: Map { }, verbosity: 2, abbrev: 7, attrs: [] }
+  Options { repo: None, style: linediff.TwoSides, algo: linediff.Options { algorithm: linediff.Histogram, minimal: false, indent_heuristic: false }, renames: true, renormalize: false, autocrlf: false, autocrlf_crlf: false, eol_crlf: false, filters: Map { }, filter_error: None, patch_headers: true, dir_renames: true, dir_moves: false, rename_limit: 7000, default_driver: "", driver_error: None, drivers: Map { }, verbosity: 2, abbrev: 7, attrs: [] }
 }
 
 // The settings of a merge from the configuration, or the message of git
@@ -75,6 +75,25 @@ function last_entry(c: config.Config, name: string): config.Entry[] {
     }
   }
   found
+}
+
+// The search that the name of an algorithm selects, or None for a name that
+// git does not know.
+pub function diff_algorithm(a: linediff.Options, name: string): Option[linediff.Options] {
+  let n = name.to_ascii_lower();
+  if n == "myers" || n == "default" {
+    return Some(linediff.Options { ...a, algorithm: linediff.Myers });
+  }
+  if n == "minimal" {
+    return Some(linediff.Options { ...a, algorithm: linediff.Myers, minimal: true });
+  }
+  if n == "patience" {
+    return Some(linediff.Options { ...a, algorithm: linediff.Patience });
+  }
+  if n == "histogram" {
+    return Some(linediff.Options { ...a, algorithm: linediff.Histogram });
+  }
+  None
 }
 
 // The settings `base` with those of the configuration `c`, as
@@ -141,19 +160,9 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
     if e.bare {
       return missing(e);
     }
-    let low = e.value.to_ascii_lower();
-    let a = o.algo;
-    if low == "myers" || low == "default" {
-      a = linediff.Options { ...a, algorithm: linediff.MYERS };
-    } else if low == "minimal" {
-      a = linediff.Options { ...a, algorithm: linediff.MYERS, minimal: true };
-    } else if low == "patience" {
-      a = linediff.Options { ...a, algorithm: linediff.PATIENCE };
-    } else if low == "histogram" {
-      a = linediff.Options { ...a, algorithm: linediff.HISTOGRAM };
-    } else {
+    let Some(a) = diff_algorithm(o.algo, e.value) else {
       return stop("unknown value for config 'diff.algorithm': " + e.value);
-    }
+    };
     o = Options { ...o, algo: a };
   }
   for e in c.entries {
@@ -162,11 +171,11 @@ pub function configured(c: config.Config, base: Options, verbosity: string): Con
         return missing(e);
       }
       if e.value == "merge" {
-        o = Options { ...o, style: linediff.STYLE_MERGE };
+        o = Options { ...o, style: linediff.TwoSides };
       } else if e.value == "diff3" {
-        o = Options { ...o, style: linediff.STYLE_DIFF3 };
+        o = Options { ...o, style: linediff.Diff3 };
       } else if e.value == "zdiff3" {
-        o = Options { ...o, style: linediff.STYLE_ZDIFF3 };
+        o = Options { ...o, style: linediff.Zdiff3 };
       } else {
         return Configured { o: base, error: "error: unknown style '" + e.value + "' given for 'merge.conflictstyle'", fatal: c.bad(e) };
       }
@@ -289,7 +298,7 @@ pub function merge_text(o: Options, driver: string, marker: i32, inner: bool, ba
     return Text { status: BINARY_CONFLICT, bytes: ours };
   }
   let out = buf_new(ours.len() + theirs.len() + 64);
-  let m = linediff.Merge { diff: o.algo, level: linediff.MERGE_ZEALOUS, style: o.style, favor: if driver == "union" { linediff.FAVOR_UNION } else { linediff.FAVOR_NONE }, marker_size: marker, ours: l.ours, base: l.base, theirs: l.theirs };
+  let m = linediff.Merge { diff: o.algo, level: linediff.Zealous, style: o.style, favor: if driver == "union" { linediff.Union } else { linediff.NoSide }, marker_size: marker, ours: l.ours, base: l.base, theirs: l.theirs };
   let n = linediff.merge(out, linediff.lines_of(base), linediff.lines_of(ours), linediff.lines_of(theirs), m);
   let bytes = buf_take_bytes(out);
   buf_free(out);

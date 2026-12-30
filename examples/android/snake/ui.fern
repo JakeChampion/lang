@@ -110,9 +110,20 @@ function grid(f: draw.Frame, l: Layout, g: snake.Game): () {
   if g.bonus >= 0 {
     // The red food becomes small while its time goes.
     let p = cell_point(l, g.bonus);
-    let part = 40 + (60.0 * g.bonus_left / snake.BONUS_S) as i32;
-    f.disc(p.0, p.1, arcade.at_least(l.cell * 42 / 100 * part / 100, 2), look.red());
+    f.disc(p.0, p.1, arcade.at_least(l.cell * 42 / 100 * bonus_part(g) / 100, 2), look.red());
   }
+}
+
+// The size of the red food, from 100 down to 40 while its time goes.
+function bonus_part(g: snake.Game): i32 {
+  40 + (60.0 * g.bonus_left / snake.BONUS_S) as i32
+}
+
+// True when the games `a` and `b` have the same picture.
+pub function same(a: snake.Game, b: snake.Game): bool {
+  let bonus = a.bonus == b.bonus && (a.bonus < 0 || bonus_part(a) == bonus_part(b));
+  let cells = a.rows == b.rows && a.body == b.body && a.food == b.food && a.rocks == b.rocks;
+  cells && bonus && a.score == b.score && a.chain == b.chain && a.best_chain == b.best_chain && a.started == b.started
 }
 
 // The bar: the score, the multiplier of the chain and the best score.

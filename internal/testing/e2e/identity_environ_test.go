@@ -10,6 +10,7 @@ import (
 func identitySource(uid, gid, euid, egid int, groups []int, envCount int, probe string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `import "std/identity";
+import "std/process";
 function main(): i32 {
     if (identity.user() != (%d as u32)) { return 1; }
     if (identity.group() != (%d as u32)) { return 2; }
@@ -21,7 +22,7 @@ function main(): i32 {
 	for i, g := range groups {
 		fmt.Fprintf(&b, "    if (gs[%d] != %d) { return %d; }\n", i, g, 10+i)
 	}
-	fmt.Fprintf(&b, `    let e: string[] = environ();
+	fmt.Fprintf(&b, `    let e: string[] = process.environment();
     if (e.len() != %d) { return 6; }
     let seen: i32 = 0;
     let i: i32 = 0;
@@ -86,8 +87,9 @@ func TestInterpIdentityAndEnviron(t *testing.T) {
 	}
 }
 
-const wasmEnvironSrc = `function main(): i32 {
-    let e: string[] = environ();
+const wasmEnvironSrc = `import "std/process";
+function main(): i32 {
+    let e: string[] = process.environment();
     let seen: i32 = 0;
     let i: i32 = 0;
     while (i < e.len()) {

@@ -1,24 +1,42 @@
 import "std/i32";
 import "std/i64";
 import "std/clock";
+import "std/errno";
 import "std/signal";
 
+function outcome(r: Result[(), IoError]): string {
+  return match r {
+    Ok(_) => "ok",
+    Err(e) => errno.of(e).to_string() + " " + e.message(),
+  };
+}
+
+function policy(sig: i32): string {
+  return match signal.disposition(sig) {
+    Some(signal.Default) => "default",
+    Some(signal.Ignored) => "ignored",
+    Some(signal.Caught) => "caught",
+    None => "none",
+  };
+}
+
 function main(): i32 {
-  print(f"ignore: {signal.ignore(10)}");
-  print(f"disposition ignored: {signal.disposition(10)}");
-  print(f"raise ignored: {signal.raise(10)}");
-  print(f"default: {signal.default(10)}");
-  print(f"disposition default: {signal.disposition(10)}");
-  print(f"catch: {signal.catch(12)}");
+  print(f"ignore: {outcome(signal.ignore(10))}");
+  print(f"disposition ignored: {policy(10)}");
+  print(f"raise ignored: {outcome(signal.raise(10))}");
+  print(f"default: {outcome(signal.default(10))}");
+  print(f"disposition default: {policy(10)}");
+  print(f"catch: {outcome(signal.catch(12))}");
   print(f"taken before: {signal.taken(12)}");
-  print(f"raise caught: {signal.raise(12)}");
+  print(f"raise caught: {outcome(signal.raise(12))}");
   clock.sleep_millis(100i64);
   print(f"taken after: {signal.taken(12)}");
   print(f"taken again: {signal.taken(12)}");
-  print(f"catch_interrupting: {signal.catch_interrupting(12)}");
-  print(f"disposition caught: {signal.disposition(12)}");
-  print(f"ignore kill: {signal.ignore(9)}");
+  print(f"catch_interrupting: {outcome(signal.catch_interrupting(12))}");
+  print(f"disposition caught: {policy(12)}");
+  print(f"ignore kill: {outcome(signal.ignore(9))}");
   print(f"mask query: {signal.block(0i64)}");
-  print(f"default 12: {signal.default(12)}");
+  print(f"disposition none: {policy(65)}");
+  print(f"default 12: {outcome(signal.default(12))}");
   return 0;
 }

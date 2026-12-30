@@ -16,7 +16,7 @@ A canvas draws an external texture only when it has the program that `external` 
 
 `open` makes a context and attaches it to a window in one call. `attach_offscreen` puts the canvas on an image in GPU memory, `open_offscreen` does both steps, and `read` copies the pixels of the canvas into a frame.
 
-A `Texture` holds the pixels of an offscreen frame of `std/android/draw`. Those pixels are premultiplied: each channel holds its value times the alpha, as `draw` makes them on a frame that starts transparent.
+A `Texture` holds the pixels of an offscreen frame of `std/android/draw`. Those pixels are premultiplied: each channel holds its value times the alpha, as `draw` makes them on a frame that starts transparent. `update` puts the pixels of a frame of the same size in a texture that exists, so a picture that changes each frame keeps one texture. A texture has no filter: `draw_part` on a larger rectangle gives each pixel of the texture as a block.
 
 A frame of the app has these steps:
 
@@ -903,6 +903,18 @@ function upload(pixels: usize, width: i32, height: i32): Texture {
   gl_pixel_store(3317, 4);
   gl_tex_image(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
   Texture { id: id, width: width, height: height }
+}
+
+// Puts the pixels of the offscreen frame `f` in the texture `t`. The frame
+// must have the size of the texture. False when the texture did not change.
+pub function (t: Texture) update(f: draw.Frame): bool {
+  if t.id == 0 || f.width != t.width || f.height != t.height || f.stride != f.width {
+    return false;
+  }
+  gl_bind_texture(GL_TEXTURE_2D, t.id);
+  gl_pixel_store(3317, 4);
+  gl_tex_sub_image(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, f.bits);
+  true
 }
 
 pub function free(t: Texture): () {

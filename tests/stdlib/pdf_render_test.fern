@@ -1560,6 +1560,163 @@ function one_note(keys: string): string {
   note_pixel(RED_PAGE, ["<< /Subtype /Square /Rect [8 8 16 16] " + keys + " >>"], forms, 12, 4)
 }
 
+// The colours of the pixels `points` of a page of one colour. The page has
+// one annotation with no appearance, the rectangle from (2, 2) to (14, 14)
+// and the keys `keys`.
+function marks(page: string, keys: string, points: [(i32, i32)]): string {
+  let notes = ["<< /Rect [2 2 14 14] " + keys + " >>"];
+  let Some(p) = drawn(file_of(BOX + page + " /Annots [5 0 R]", "", "1 0.8 0.6 rg 0 0 16 16 re f", notes), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let out: string[] = [];
+  for (x, y) in points {
+    let at = 4 * (y * p.width + x);
+    out = out.append(p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string());
+  }
+  out.join("|")
+}
+
+const PAPER: string = "255 204 153";
+
+// The border of a link and the shapes. The points are on the border, and
+// in the middle.
+function test_shape_marks(): test.TestOutcome {
+  let two: (i32, i32)[] = [(2, 8), (8, 8)];
+  let at = (keys: string) => marks("", keys, two);
+  let blue = "/C [0 0 1] /IC [0 1 0] /BS << /W 2 >>";
+  all_of([
+    test.assert_eq(at("/Subtype /Link"), "0 0 0|" + PAPER),
+    test.assert_eq(at("/Subtype /Link /Border [0 0 0]") + "|" + at("/Subtype /Link /C []"), PAPER + "|" + PAPER + "|" + PAPER + "|" + PAPER),
+    test.assert_eq(at("/Subtype /Link /Border [0 0 1] /C [1 0 0] /IC [0 1 0]"), "255 0 0|" + PAPER),
+    // A border with an underline, and one with dashes of 4 units that
+    // start at the bottom left corner.
+    test.assert_eq(marks("", "/Subtype /Link /C [0 0 1] /BS << /W 2 /S /U >>", [(8, 13), (2, 8), (8, 2)]), "0 0 255|" + PAPER + "|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Link /C [0 0 1] /Border [0 0 2 [4]]", [(4, 13), (9, 13)]), "0 0 255|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Link /C [0 0 1] /BS << /W 2 /S /D /D [4] >>", [(4, 13), (9, 13)]), "0 0 255|" + PAPER),
+    test.assert_eq(at("/Subtype /Square " + blue), "0 0 255|0 255 0"),
+    test.assert_eq(at("/Subtype /Square /IC [0.5]"), "0 0 0|128 128 128"),
+    test.assert_eq(at("/Subtype /Square /C [0 0 0 0] /IC [0 1 1 0]"), "255 255 255|255 0 0"),
+    test.assert_eq(at("/Subtype /Square /RD [3 3 3 3] " + blue), PAPER + "|0 255 0"),
+    // The opacity applies one time where the border meets the inside.
+    test.assert_eq(marks("", "/Subtype /Square /CA 0.5 /C [0 0 1] /IC [0 1 0] /BS << /W 4 >>", [(3, 8), (5, 8), (8, 8)]), "127 102 204|127 102 204|127 230 76"),
+    // A circle does not have the corner of its rectangle.
+    test.assert_eq(marks("", "/Subtype /Circle " + blue, [(3, 8), (8, 8), (2, 2)]), "0 0 255|0 255 0|" + PAPER),
+    // A border that is wider than the rectangle.
+    test.assert_eq(at("/Subtype /Square /C [0 0 1] /BS << /W 40 >>"), PAPER + "|" + PAPER),
+    // The flags apply, and the module does not know each kind.
+    test.assert_eq(at("/Subtype /Link /F 2") + "|" + at("/Subtype /Stamp /C [1 0 0]"), PAPER + "|" + PAPER + "|" + PAPER + "|" + PAPER),
+  ])
+}
+
+// The marks on text. The part of the text goes from (2, 4) to (14, 12).
+function test_text_marks(): test.TestOutcome {
+  let usual = " /QuadPoints [2 12 14 12 2 4 14 4]";
+  let turn = " /QuadPoints [2 4 14 4 14 12 2 12]";
+  let three: (i32, i32)[] = [(8, 5), (8, 8), (8, 1)];
+  let at = (keys: string) => marks("", keys, three);
+  let lines = (kind: string, quad: string) => marks("", "/Subtype /" + kind + " /C [0 0 1]" + quad, [(8, 7), (8, 11), (8, 4)]);
+  all_of([
+    // A highlight multiplies the colour below it.
+    test.assert_eq(at("/Subtype /Highlight /C [1 1 0]" + usual), "255 204 0|255 204 0|" + PAPER),
+    test.assert_eq(at("/Subtype /Highlight" + turn), "255 204 0|255 204 0|" + PAPER),
+    test.assert_eq(at("/Subtype /Highlight /C []" + usual) + "|" + at("/Subtype /Highlight /C [1 1 0] /QuadPoints [2 12 14 12]"), [PAPER, PAPER, PAPER, PAPER, PAPER, PAPER].join("|")),
+    // Two parts that meet paint one time.
+    test.assert_eq(at("/Subtype /Highlight /CA 0.5 /C [1 1 0] /QuadPoints [2 12 14 12 2 4 14 4 2 12 14 12 2 4 14 4]"), "255 204 76|255 204 76|" + PAPER),
+    // A line below the text and a line through it. The two orders of the
+    // corners give the same line.
+    test.assert_eq(lines("Underline", usual), lines("Underline", turn)),
+    test.assert_eq(lines("StrikeOut", usual), lines("StrikeOut", turn)),
+    test.assert_eq(lines("Underline", usual), PAPER + "|127 102 204|" + PAPER),
+    test.assert_eq(lines("StrikeOut", usual), "191 153 179|" + PAPER + "|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Squiggly /C [0 0 1]" + usual, [(8, 11)]) == PAPER, false),
+    test.assert_eq(marks("", "/Subtype /Squiggly /C [0 0 1]" + usual, [(8, 8)]), PAPER),
+    // A part of a text with no height.
+    test.assert_eq(at("/Subtype /Squiggly /QuadPoints [2 4 14 4 2 4 14 4]") == "no picture", false),
+  ])
+}
+
+// The lines, the pen and the notes.
+function test_line_marks(): test.TestOutcome {
+  let blue = "/C [0 0 1] /IC [0 1 0] /BS << /W 2 >>";
+  let level = blue + " /L [2 8 14 8]";
+  let ends = (name: string, x: i32, y: i32) => marks("", "/Subtype /Line /C [0 0 1] /IC [0 1 0] /BS << /W 1 >> /L [2 8 9 8] /LE [/None /" + name + "]", [(x, y)]);
+  all_of([
+    test.assert_eq(marks("", "/Subtype /Line " + level, [(8, 8), (8, 4)]), "0 0 255|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Line " + blue + " /L [2 8]", [(2, 8)]), PAPER),
+    // The ends of a line: closed shapes have the colour of the inside, and
+    // an open arrow does not.
+    test.assert_eq(ends("Square", 9, 7) + "|" + ends("Diamond", 9, 7) + "|" + ends("Circle", 9, 7), "0 255 0|0 255 0|0 255 0"),
+    test.assert_eq(ends("None", 9, 7) + "|" + ends("Square", 13, 6), PAPER + "|" + PAPER),
+    test.assert_eq(ends("ClosedArrow", 5, 7) + "|" + (ends("OpenArrow", 5, 7) == "0 255 0").to_string(), "0 255 0|false"),
+    test.assert_eq(ends("RClosedArrow", 12, 7) + "|" + ends("ROpenArrow", 12, 7), "0 255 0|" + PAPER),
+    test.assert_eq(ends("Butt", 9, 5) == PAPER, false),
+    test.assert_eq(ends("Slash", 10, 5) == PAPER, false),
+    test.assert_eq(marks("", "/Subtype /Polygon " + blue + " /Vertices [2 2 14 2 8 14]", [(8, 10), (8, 13)]), "0 255 0|0 0 255"),
+    test.assert_eq(marks("", "/Subtype /PolyLine " + blue + " /Vertices [2 2 14 2 14 14]", [(8, 13), (13, 8), (8, 8)]), "0 0 255|0 0 255|" + PAPER),
+    // The pen has a round point, also for one point.
+    test.assert_eq(marks("", "/Subtype /Ink /C [0 0 1] /BS << /W 2 >> /InkList [[2 8 14 8] [8 2]]", [(8, 8), (8, 13), (8, 4)]), "0 0 255|64 51 229|" + PAPER),
+    test.assert_eq(marks("", "/Subtype /Ink /C [0 0 1] /BS << /W 0 >> /InkList [[2 8 14 8]]", [(8, 8)]), PAPER),
+    // A note is yellow, and it has its place at the top left corner.
+    test.assert_eq(marks("", "/Subtype /Text", [(5, 5), (3, 8), (1, 8)]), "255 255 0|0 0 0|" + PAPER),
+  ])
+}
+
+// The pixels at (12, 12), (4, 4) and (12, 4) of a page that turns by
+// `turn` degrees. The rectangle of the annotation is 6 by 2 units from
+// the top left corner (6, 10).
+function turned_note(turn: i32, flags: i32): string {
+  let green = form("/BBox [0 0 6 2]", "0 1 0 rg 0 0 6 2 re f 0 0 1 rg 0 0 2 2 re f");
+  let note = "<< /Subtype /Stamp /Rect [6 8 12 10] /F " + flags.to_string() + " /AP << /N 6 0 R >> >>";
+  let Some(p) = drawn(file_of(BOX + " /Rotate " + turn.to_string() + " /Annots [5 0 R]", "", "", [note, green]), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let out = "";
+  for y in 0..p.height {
+    for x in 0..p.width {
+      let at = 4 * (y * p.width + x);
+      if p.rgba[at] == 0u8 && p.rgba[at + 2] == 255u8 {
+        return "blue from " + x.to_string() + " " + y.to_string();
+      }
+    }
+  }
+  "no blue"
+}
+
+function test_upright(): test.TestOutcome {
+  all_of([
+    test.assert_eq(turned_note(0, 16) + "|" + turned_note(0, 0), "blue from 6 6|blue from 6 6"),
+    // The top left corner of the rectangle stays, and the annotation goes
+    // to the right and down from it.
+    test.assert_eq(turned_note(90, 16) + "|" + turned_note(90, 0), "blue from 10 6|blue from 8 6"),
+    test.assert_eq(turned_note(180, 16) + "|" + turned_note(180, 0), "blue from 10 10|blue from 8 8"),
+    test.assert_eq(turned_note(270, 16) + "|" + turned_note(270, 0), "blue from 6 10|blue from 6 8"),
+  ])
+}
+
+// The stroke of an operator that also fills replaces the fill. The path
+// starts 4 units from the sides of the page, and the stroke is 8 units
+// wide. The points are on the two sides of the path, and in the middle.
+function test_fill_and_stroke(): test.TestOutcome {
+  let states = "/ExtGState << /Same << /ca 0.5 /CA 0.5 >> /Line << /CA 0.5 >> /Mixed << /ca 0.5 /CA 0.25 /BM /Multiply >> /Soft << /SMask << /S /Luminosity /G 5 0 R >> >> >>";
+  let mask = form("/BBox [0 0 24 24] /Group << /S /Transparency /CS /DeviceGray >>", "0.5 g 0 0 24 24 re f");
+  let at = (state: string, paint: string) => {
+    let content = "1 0.8 0.6 rg 0 0 24 24 re f /" + state + " gs 0 0 1 rg 1 0 0 RG 8 w 4 4 16 16 re " + paint;
+    let Some(p) = drawn(file_of("/MediaBox [0 0 24 24]", states, content, [mask]), 1.0, read.LIMIT) else {
+      return "no picture";
+    };
+    let one = (x: i32) => p.rgba[4 * (12 * 24 + x)].to_string() + " " + p.rgba[4 * (12 * 24 + x) + 1].to_string() + " " + p.rgba[4 * (12 * 24 + x) + 2].to_string();
+    one(2) + "|" + one(6) + "|" + one(12)
+  };
+  all_of([
+    test.assert_eq(at("Same", "B"), "255 102 76|255 102 76|127 102 204"),
+    test.assert_eq(at("Line", "b"), "255 102 76|255 102 76|0 0 255"),
+    test.assert_eq(at("Mixed", "B*"), "255 153 115|255 153 115|127 102 153"),
+    test.assert_eq(at("Soft", "B"), "255 102 76|255 102 76|127 102 204"),
+    test.assert_eq(at("Same", "S"), "255 102 76|255 102 76|" + PAPER),
+    test.assert_eq(at("Same", "f"), PAPER + "|127 102 204|127 102 204"),
+  ])
+}
+
 function test_annotations(): test.TestOutcome {
   let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
   let square = ["<< /Subtype /Square /Rect [8 8 16 16] /AP << /N 6 0 R >> >>"];
@@ -1703,6 +1860,157 @@ function test_groups(): test.TestOutcome {
   ])
 }
 
+const GROUP_STATES: string = "/Mul << /BM /Multiply >> /Half << /ca 0.5 >> /Scr << /BM /Screen >> /Both << /ca 0.5 /BM /Multiply >> /Soft << /SMask << /S /Luminosity /G 6 0 R >> >>";
+
+// The pixel (8, 8) of a page with the content `content`, which paints
+// the form `F0`. The form is a group with the keys `group` and the
+// content `inner`. `states` has the graphics states of the page and of
+// the form. `F1` is a group with a blue fill, which is not isolated.
+// `F2` is a form with a blue fill in the mode `Multiply`. The glyph "A"
+// of the Type 3 font `T3` is a square of 1 unit with such a fill.
+function group_pixel_in(states: string, content: string, group: string, inner: string): string {
+  let mask = form("/BBox [0 0 16 16] /Group << /S /Transparency /CS /DeviceGray >>", "0.5 g 0 0 16 16 re f");
+  let blue = form("/BBox [0 0 16 16] /Group << /S /Transparency >>", "0 0 1 rg 0 0 16 16 re f");
+  let mixed = form("/BBox [0 0 16 16]", "/Mul gs 0 0 1 rg 0 0 16 16 re f");
+  let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /Encoding << /Type /Encoding /Differences [65 /a] >> /FirstChar 65 /LastChar 65 /Widths [1] /CharProcs << /a 10 0 R >> /Resources << /ExtGState << /Mul << /BM /Multiply >> >> >> >>";
+  let glyph = "<< /Length 37 >>\nstream\n1 0 d0 /Mul gs 0 0 1 rg 0 0 1 1 re f \nendstream";
+  let first = form("/BBox [0 0 16 16] /Resources << /ExtGState << " + states + " >> /XObject << /F1 7 0 R /F2 8 0 R >> /Font << /T3 9 0 R >> >> /Group << /S /Transparency " + group + " >>", inner);
+  pixel_of("/ExtGState << " + states + " >> /XObject << /F0 5 0 R >>", content, [first, mask, blue, mixed, font, glyph], 8, 8)
+}
+
+// The states are a blend mode, an alpha of one half, and a soft mask
+// with the value of one half.
+function group_pixel(content: string, group: string, inner: string): string {
+  group_pixel_in(GROUP_STATES, content, group, inner)
+}
+
+// A paint with a blend mode in a group that is not isolated uses the
+// pixels below the group. In an isolated group, it uses only the paint
+// of the group. Poppler 24.02 gives each colour within 1 level.
+function test_backdrops(): test.TestOutcome {
+  let red = "1 0 0 rg 0 0 16 16 re f ";
+  let orange = "1 0.5 0 rg 0 0 16 16 re f ";
+  let fill = " 0 0 16 16 re f";
+  let blue = "/Mul gs 0 0 1 rg" + fill;
+  let screen = "/Scr gs 0 0.5 1 rg" + fill;
+  let isolated = "/I true";
+  all_of([
+    // No alpha, no blend mode and no soft mask of the group.
+    test.assert_eq(group_pixel(red + "/F0 Do", isolated, blue) + "|" + group_pixel(red + "/F0 Do", "", blue), "0 0 255|0 0 0"),
+    test.assert_eq(group_pixel("/F0 Do", isolated, blue) + "|" + group_pixel("/Half gs /F0 Do", "", blue), "0 0 255|127 127 255"),
+    // An alpha, and a soft mask.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", isolated, blue) + "|" + group_pixel(red + "/Half gs /F0 Do", "", blue), "127 0 128|127 0 0"),
+    test.assert_eq(group_pixel(red + "/Soft gs /F0 Do", isolated, blue) + "|" + group_pixel(red + "/Soft gs /F0 Do", "", blue), "127 0 128|127 0 0"),
+    // With no blend mode in the group, the pixels below it do not change
+    // its colour.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", "", "0 1 0 rg" + fill), "127 128 0"),
+    // A blend mode of the group, and a blend mode in the group.
+    test.assert_eq(group_pixel(orange + "/Mul gs /F0 Do", isolated, screen) + "|" + group_pixel(orange + "/Mul gs /F0 Do", "", screen), "0 64 0|255 96 0"),
+    test.assert_eq(group_pixel(orange + "/Mul gs /F0 Do", "", "/Half gs " + screen), "255 112 0"),
+    test.assert_eq(group_pixel(orange + "/Both gs /F0 Do", "", screen), "255 112 0"),
+    // The group has an alpha of less than 1 at the pixel.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", "", "/Half gs 0 1 0 rg" + fill + " /Mul gs 0.5 0.5 1 rg" + fill), "175 48 0"),
+    // A group in the group, with a blend mode of its own.
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", "", "/Mul gs /F1 Do"), "127 0 0"),
+    test.assert_eq(group_pixel(red + "/Half gs /F0 Do", isolated, "/Mul gs /F1 Do"), "127 0 128"),
+    // A blend mode on the page uses the colour of the paint of the page,
+    // without the white of the paper.
+    test.assert_eq(group_pixel("q /Half gs 1 0 0 rg" + fill + " Q /Mul gs 0 0 1 rg" + fill, "", "") + "|" + group_pixel("q /Half gs 1 1 0 rg" + fill + " Q /Mul gs 0 1 1 rg" + fill, "", ""), "0 0 127|0 255 127"),
+    // A blend mode in a layer uses the colour of the paint of the layer,
+    // which has the alpha of one half here.
+    test.assert_eq(group_pixel(red + "/F0 Do", isolated, "/Half gs 1 g" + fill + " /Mul gs 0 0 1 rg" + fill), "127 64 192"),
+    test.assert_eq(group_pixel("/F0 Do", isolated, "/Half gs 1 1 0 rg" + fill + " /Mul gs 0 1 1 rg" + fill), "127 255 127"),
+  ])
+}
+
+// An isolated group paints on the pixels below it only when no paint of
+// its content can have a blend mode. A blend mode can come from a
+// graphics state, from a form, and from a glyph of a Type 3 font.
+function test_isolated_groups(): test.TestOutcome {
+  let red = "1 0 0 rg 0 0 16 16 re f /F0 Do";
+  let isolated = "/I true";
+  let fill = " 0 0 16 16 re f";
+  let text = "BT /T3 16 Tf (A) Tj ET";
+  let many = "";
+  for k in 0..40 {
+    many += f"/S{k} << /ca 1 >> ";
+  }
+  all_of([
+    // No blend mode in the content.
+    test.assert_eq(group_pixel(red, isolated, "/Half gs 0 0 1 rg" + fill) + "|" + group_pixel(red, isolated, "0 0 1 rg" + fill), "127 0 128|0 0 255"),
+    // The operator `gs` can have a delimiter after it.
+    test.assert_eq(group_pixel(red, isolated, "/Mul gs[] 0 d 0 0 1 rg" + fill), "0 0 255"),
+    // A graphics state after many others.
+    test.assert_eq(group_pixel_in(many + GROUP_STATES, red, isolated, "/Mul gs 0 0 1 rg" + fill), "0 0 255"),
+    test.assert_eq(group_pixel_in(GROUP_STATES + " " + many, red, isolated, "/S7 gs 0 1 0 rg" + fill), "0 255 0"),
+    // A form in the group, and a glyph of a Type 3 font.
+    test.assert_eq(group_pixel(red, isolated, "/F2 Do") + "|" + group_pixel(red, "", "/F2 Do"), "0 0 255|0 0 0"),
+    test.assert_eq(group_pixel(red, isolated, text) + "|" + group_pixel(red, "", text), "0 0 255|0 0 0"),
+  ])
+}
+
+// The pixel (8, 8) of a page with a red fill and then a knockout group
+// with the content `inner`. `F` is a group with a blue fill of the alpha
+// one half, and `I` is a blue image with a soft mask of one half. The
+// glyph "A" of the Type 3 font `T` has a green fill and then a blue fill
+// of that alpha. The group has the keys `keys`.
+function knocked_in(keys: string, inner: string): string {
+  let states = "/ExtGState << /H << /ca 0.5 >> /Z << /ca 0 >> /Two << /ca 0 /CA 0.5 >> /Same << /ca 0.5 /CA 0.5 >> >>";
+  let group = form("/BBox [0 0 16 16] /Resources << " + states + " /XObject << /F 6 0 R /I 7 0 R >> /Font << /T 9 0 R >> >> /Group << /S /Transparency /K true " + keys + ">>", inner);
+  let faint = form("/BBox [0 0 16 16] /Resources << " + states + " >> /Group << /S /Transparency >>", "/H gs 0 0 1 rg 0 0 16 16 re f");
+  let image = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /SMask 8 0 R /Filter /ASCIIHexDecode /Length 7 >>\nstream\n0000FF>\nendstream";
+  let soft = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /ASCIIHexDecode /Length 3 >>\nstream\n80>\nendstream";
+  let font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /Encoding << /Type /Encoding /Differences [65 /a] >> /FirstChar 65 /LastChar 65 /Widths [1] /CharProcs << /a 10 0 R >> /Resources << " + states + " >> >>";
+  let paint = "1 0 d0 /H gs 0 1 0 rg 0 0 1 1 re f 0 0 1 rg 0 0 1 1 re f";
+  let glyph = "<< /Length " + paint.len().to_string() + " >>\nstream\n" + paint + "\nendstream";
+  pixel_of("/XObject << /K 5 0 R >>", "1 0 0 rg 0 0 16 16 re f /K Do", [group, faint, image, soft, font, glyph], 8, 8)
+}
+
+function knocked_pixel(inner: string): string {
+  knocked_in("", inner)
+}
+
+// An element of a knockout group replaces the paint of the elements
+// before it, and it uses the pixels below the group. Ghostscript 10.02
+// gives each colour within 1 level.
+function test_knockout(): test.TestOutcome {
+  let red = "1 0 0 rg 0 0 16 16 re f ";
+  let orange = "1 0.5 0 rg 0 0 16 16 re f ";
+  let fill = " 0 0 16 16 re f ";
+  let two = "/Half gs 0 1 0 rg" + fill + "0 0 1 rg" + fill;
+  let mix = "0 1 0 rg" + fill + "/Mul gs 0.5 0.5 1 rg" + fill;
+  let (k, both) = ("/K true", "/K true /I true");
+  all_of([
+    test.assert_eq(group_pixel(red + "/F0 Do", k, two) + "|" + group_pixel(red + "/F0 Do", both, two) + "|" + group_pixel(red + "/F0 Do", "/K false", two), "127 0 128|127 0 128|63 64 128"),
+    test.assert_eq(group_pixel("/F0 Do", k, two) + "|" + group_pixel(red + "/Half gs /F0 Do", k, two), "127 127 255|191 0 64"),
+    // An element with no paint at the pixel does not change it.
+    test.assert_eq(group_pixel(red + "/F0 Do", k, "/Half gs 0 1 0 rg" + fill + "0 0 1 rg 0 0 4 4 re f"), "127 128 0"),
+    // A blend mode uses the pixels below the group, or none.
+    test.assert_eq(group_pixel(orange + "/F0 Do", k, mix) + "|" + group_pixel(orange + "/F0 Do", both, mix), "128 64 0|128 128 255"),
+    test.assert_eq(group_pixel(orange + "/Half gs /F0 Do", k, mix) + "|" + group_pixel(orange + "/Mul gs /F0 Do", k, "/Half gs 0 1 0 rg" + fill + "0 0.5 1 rg" + fill), "191 96 0|127 96 0"),
+    // A soft mask, a group, a form and a glyph of a Type 3 font.
+    test.assert_eq(group_pixel(red + "/F0 Do", k, "0 1 0 rg" + fill + "/Soft gs 0 0 1 rg" + fill), "127 0 128"),
+    test.assert_eq(group_pixel(red + "/F0 Do", k, "0 1 0 rg" + fill + "/Half gs /F1 Do"), "127 0 128"),
+    test.assert_eq(group_pixel("/F0 Do", k, "0 1 0 rg" + fill + "/F2 Do") + "|" + group_pixel("/F0 Do", k, "0 1 0 rg" + fill + "BT /T3 16 Tf (A) Tj ET"), "0 0 255|0 0 255"),
+    // The alpha in a group and the soft mask of an image do not change
+    // the shape of the element.
+    test.assert_eq(knocked_pixel("0 1 0 rg" + fill + "/F Do") + "|" + knocked_pixel("0 1 0 rg" + fill + "16 0 0 16 0 0 cm /I Do"), "127 0 128|127 0 128"),
+    // A glyph of a Type 3 font is one element.
+    test.assert_eq(knocked_pixel("0 1 0 rg" + fill + "BT /T 16 Tf (A) Tj ET"), "63 64 128"),
+    // An isolated group with no blend mode in its resources.
+    test.assert_eq(knocked_in("/I true ", "/H gs 0 1 0 rg" + fill + "0 0 1 rg" + fill), "127 0 128"),
+    // An element with the alpha 0 also removes the paint before it.
+    test.assert_eq(knocked_pixel("0 1 0 rg" + fill + "/Z gs" + fill), "255 0 0"),
+    // A stroke replaces the fill of the same operator.
+    test.assert_eq(knocked_pixel("0 1 0 rg" + fill + "/Two gs 0 0 1 RG 20 w 0 0 16 16 re B"), "127 0 128"),
+    test.assert_eq(knocked_pixel("/Same gs 0 1 0 rg 0 0 1 RG 20 w 0 0 16 16 re B*") + "|" + knocked_pixel("/Same gs 0 1 0 rg 0 0 1 RG 4 w 0 0 16 16 re B"), "127 0 128|127 128 0"),
+    // The clip that ends the path applies one time.
+    test.assert_eq(knocked_pixel("/Same gs 0 1 0 rg 0 0 1 RG 1 w 0 0 4 4 re W B 0 0 0 rg" + fill), "255 0 0"),
+    // The clip and the text matrix are as after one paint.
+    test.assert_eq(knocked_pixel("/H gs 0 0 1 rg 0 0 4 4 re W f 0 1 0 rg" + fill), "255 0 0"),
+  ])
+}
+
 // The appearance of a highlight has the mode `Multiply`: the text below
 // it shows.
 function test_highlight(): test.TestOutcome {
@@ -1718,13 +2026,25 @@ function test_highlight(): test.TestOutcome {
 function test_layer_rates(): test.TestOutcome {
   let page = " 0 0 256 256 re ";
   let group = [form("/BBox [0 0 256 256] /Group << /S /Transparency >>", "0 0 256 256 re f")];
+  let blend = "/BBox [0 0 256 256] /Resources << /ExtGState << /M << /BM /Multiply >> >> >> /Group << /S /Transparency ";
+  let alone = [form(blend + "/I true >>", "/M gs 0 0 256 256 re f")];
+  let twice = [form(blend + ">>", "/M gs 0 0 256 256 re f")];
+  let faded = state("/ca 0.5") + " /XObject << /F0 5 0 R >>";
+  let knock = [form("/BBox [0 0 256 256] /Resources << /ExtGState << /H << /ca 0.5 >> >> >> /Group << /S /Transparency /K true >>", "/H gs" + " 0 0 256 256 re f".repeat(10))];
   all_of([
     // A fill in a layer uses 1 time the cost of its mask, and the layer.
     test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + (page + "f").repeat(10) + " Q", [], 800000, 600000), "true false"),
     // A small paint in a layer uses the rectangle of that paint only.
     test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + " 0 0 16 16 re f".repeat(10) + " Q", [], 40000, 6000), "true false"),
     // A group also uses the budget of a form, which has a clip.
-    test.assert_eq(reached_large(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "q /G0 gs" + " /F0 Do".repeat(10) + " Q", group, 900000, 700000), "true false"),
+    test.assert_eq(reached_large(faded, "q /G0 gs" + " /F0 Do".repeat(10) + " Q", group, 900000, 700000), "true false"),
+    // The content of an isolated group with a blend mode paints one time.
+    test.assert_eq(reached_large(faded, "q /G0 gs" + " /F0 Do".repeat(10) + " Q", alone, 1500000, 1300000), "true false"),
+    // Each of these 10 elements of a knockout group paints two times.
+    test.assert_eq(reached_large("/XObject << /F0 5 0 R >>", "/F0 Do", knock, 1500000, 1000000), "true false"),
+    // The content of a group with a blend mode that is not isolated paints
+    // two times.
+    test.assert_eq(reached_large(faded, "q /G0 gs" + " /F0 Do".repeat(10) + " Q", twice, 2300000, 2100000), "true false"),
   ])
 }
 
@@ -2079,6 +2399,11 @@ function main(): i32 {
   r = r.it("the steps of a paint", test_paint_steps);
   r = r.it("forms", test_forms);
   r = r.it("the appearances of annotations", test_annotations);
+  r = r.it("the marks of shapes with no appearance", test_shape_marks);
+  r = r.it("the marks on text with no appearance", test_text_marks);
+  r = r.it("the marks of lines with no appearance", test_line_marks);
+  r = r.it("an annotation that stays upright", test_upright);
+  r = r.it("a stroke that replaces the fill", test_fill_and_stroke);
   r = r.it("the budget of the annotations", test_annotation_budget);
   r = r.it("the budget of a stroke", test_stroke_budget);
   r = r.it("optional content", test_layers);
@@ -2086,6 +2411,9 @@ function main(): i32 {
   r = r.it("optional content with an expression that has no end", test_layer_budget);
   r = r.it("blend modes", test_blends);
   r = r.it("transparency groups", test_groups);
+  r = r.it("the pixels below a group", test_backdrops);
+  r = r.it("an isolated group with a blend mode", test_isolated_groups);
+  r = r.it("a knockout group", test_knockout);
   r = r.it("the appearance of a highlight", test_highlight);
   r = r.it("the budget of a layer", test_layer_rates);
   r = r.it("soft masks", test_soft_masks);

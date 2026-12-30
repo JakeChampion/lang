@@ -1,0 +1,271 @@
+import "./assocproj";
+import "./ast";
+import "./astwalk";
+import "./derive";
+import "./typeref";
+import "./typevars";
+import "./util";
+
+function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
+  match e {
+    ast.ExprIdent(id) => {
+      let k = typeref.tp_index(id.name, tparams);
+      if k >= 0 && typeref.is_const_arg(cts[k]) {
+        return e;
+      }
+      if k >= 0 {
+        return ast.ExprIdent(ast.ExprIdent { ...id, name: cts[k] });
+      }
+      // `Self` in an impl of a generic type is the type with its arguments.
+      if !typeref.plain_type_spelling(id.name) {
+        return ast.ExprIdent(ast.ExprIdent { ...id, name: typeref.subst_ty(id.name, tparams, cts) });
+      }
+      return e;
+    },
+    ast.ExprFieldAccess(fa) => {
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: subst_expr(fa.obj, tparams, cts) });
+    },
+    ast.ExprCall(c) => {
+      match c.callee {
+        ast.ExprFieldAccess(cfa) => {
+          match cfa.obj {
+            ast.ExprIdent(oid) => {
+              if c.args.len() == 0 {
+                let pk = typeref.tp_index(oid.name, tparams);
+                if pk >= 0 {
+                  if cfa.field == "default" && derive.dv_is_scalar(cts[pk]) {
+                    return derive.dv_default_expr(cts[pk]);
+                  }
+                  if cfa.field == "zero" && derive.dv_is_num_scalar(cts[pk]) {
+                    return derive.dv_num_identity_expr(cts[pk], false);
+                  }
+                  if cfa.field == "one" && derive.dv_is_num_scalar(cts[pk]) {
+                    return derive.dv_num_identity_expr(cts[pk], true);
+                  }
+                }
+              }
+            },
+            _ => {}
+          }
+        },
+        _ => {}
+      }
+      let na: ast.Expr[] = [];
+      for ci in 0..c.args.len() {
+        na = na.append(subst_expr(c.args[ci], tparams, cts));
+      }
+      return ast.ExprCall(ast.ExprCall { callee: subst_expr(c.callee, tparams, cts), args: na, line: c.line, col: c.col, type_args: typeref.subst_ty_each(c.type_args, tparams, cts), ty: c.ty });
+    },
+    ast.ExprStructLit(sl) => {
+      let nv: ast.Expr[] = [];
+      for si in 0..sl.field_values.len() {
+        nv = nv.append(subst_expr(sl.field_values[si], tparams, cts));
+      }
+      let nb = sl.base;
+      if sl.has_base {
+        nb = subst_expr(sl.base, tparams, cts);
+      }
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nb, written: typeref.subst_ty(sl.written, tparams, cts) });
+    },
+    ast.ExprBinary(b) => {
+      return ast.binary(b.op, subst_expr(b.left, tparams, cts), subst_expr(b.right, tparams, cts), b.line, b.col, b.ty);
+    },
+    ast.ExprUnary(u) => {
+      return ast.ExprUnary(ast.rebuild_unary(u, subst_expr(u.operand, tparams, cts), u.line, u.col, u.ty));
+    },
+    ast.ExprIndex(ix) => {
+      return ast.ExprIndex(ast.ExprIndex { array: subst_expr(ix.array, tparams, cts), index: subst_expr(ix.index, tparams, cts), unchecked: ix.unchecked, ty: ix.ty, line: ix.line, col: ix.col });
+    },
+    ast.ExprSlice(sl2) => {
+      return ast.ExprSlice(ast.ExprSlice { ...sl2, array: subst_expr(sl2.array, tparams, cts), start: subst_expr(sl2.start, tparams, cts), end: subst_expr(sl2.end, tparams, cts) });
+    },
+    ast.ExprArray(ar) => {
+      let ne: ast.Expr[] = [];
+      for ai in 0..ar.elements.len() {
+        ne = ne.append(subst_expr(ar.elements[ai], tparams, cts));
+      }
+      return ast.ExprArray(ast.ExprArray { ...ar, elements: ne, elem_ty: typeref.subst_ty(ar.elem_ty, tparams, cts) });
+    },
+    ast.ExprTuple(tp) => {
+      let nt: ast.Expr[] = [];
+      for ti in 0..tp.elements.len() {
+        nt = nt.append(subst_expr(tp.elements[ti], tparams, cts));
+      }
+      return ast.ExprTuple(ast.ExprTuple { ...tp, elements: nt });
+    },
+    ast.ExprLambda(lm) => {
+      let lps: ast.ParamDecl[] = [];
+      for lpd in lm.params {
+        lps = lps.append(ast.ParamDecl { ...lpd, type_name: typeref.subst_ty(lpd.type_name, tparams, cts), fn_ret: typeref.subst_ty(lpd.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(lpd.fn_param_types, tparams, cts) });
+      }
+      return ast.ExprLambda(ast.ExprLambda { ...lm, params: lps, ret_type: typeref.subst_ty(lm.ret_type, tparams, cts), ret_fn_ret: typeref.subst_ty(lm.ret_fn_ret, tparams, cts), ret_fn_param_types: typeref.subst_ty_each(lm.ret_fn_param_types, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false });
+    },
+    _ => {
+      return e;
+    }
+  }
+}
+
+pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  for i in 0..stmts.len() {
+    let st = stmts[i];
+    match st {
+      ast.StmtVar(v) => {
+        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: typeref.subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, fn_ret: typeref.subst_ty(v.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(v.fn_param_types, tparams, cts), destr: v.destr, header: v.header, lit_until: v.lit_until }));
+      },
+      ast.StmtReturn(r) => {
+        out = out.append(ast.StmtReturn(ast.StmtReturn { value: subst_expr(r.value, tparams, cts), line: r.line, col: r.col }));
+      },
+      ast.StmtExpr(x) => {
+        out = out.append(ast.StmtExpr(ast.StmtExpr { ...x, value: subst_expr(x.value, tparams, cts) }));
+      },
+      ast.StmtAssign(a) => {
+        out = out.append(ast.StmtAssign(ast.StmtAssign { ...a, value: subst_expr(a.value, tparams, cts) }));
+      },
+      ast.StmtIf(f) => {
+        out = out.append(ast.StmtIf(ast.StmtIf { ...f, cond: subst_expr(f.cond, tparams, cts), then_body: subst_stmts(f.then_body, tparams, cts), else_body: subst_stmts(f.else_body, tparams, cts) }));
+      },
+      ast.StmtWhile(w) => {
+        out = out.append(ast.StmtWhile(ast.StmtWhile { cond: subst_expr(w.cond, tparams, cts), body: subst_stmts(w.body, tparams, cts), label: w.label, line: w.line, is_loop: w.is_loop }));
+      },
+      ast.StmtFor(fr) => {
+        out = out.append(ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: subst_expr(fr.iter, tparams, cts), body: subst_stmts(fr.body, tparams, cts), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }));
+      },
+      ast.StmtMatch(m) => {
+        let arms: ast.MatchArm[] = [];
+        for j in 0..m.arms.len() {
+          arms = arms.append(ast.MatchArm { pattern: m.arms[j].pattern, body: subst_stmts(m.arms[j].body, tparams, cts), line: m.arms[j].line, col: m.arms[j].col, guard: subst_expr(m.arms[j].guard, tparams, cts), has_guard: m.arms[j].has_guard, alt_cont: false });
+        }
+        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: subst_expr(m.scrutinee, tparams, cts), arms: arms }));
+      },
+      ast.StmtDefer(d) => {
+        out = out.append(ast.StmtDefer(ast.StmtDefer { ...d, action: subst_stmts([d.action], tparams, cts)[0] }));
+      },
+      _ => {
+        out = out.append(st);
+      }
+    }
+  }
+  out
+}
+
+pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], cts: string[]): ast.Stmt[] {
+  let vars: string[] = [];
+  let lits: string[] = [];
+  let i = 0;
+  while i < tparams.len() && i < cts.len() {
+    if typeref.is_const_arg(cts[i]) {
+      vars = vars.append(tparams[i]);
+      lits = lits.append(cts[i]);
+    }
+    i += 1;
+  }
+  if vars.len() == 0 {
+    return body;
+  }
+  let values = astwalk.append_bound_name([], fd.receiver_name);
+  for pd in fd.params {
+    values = astwalk.append_bound_name(values, pd.name);
+  }
+  typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: lits, values: values, lits: true })
+}
+
+pub function subst_self(ty: string, impl_type: string): string {
+  if ty.len() == 0 {
+    return ty;
+  }
+  let out = "";
+  let run = 0;
+  let i = 0;
+  while i < ty.len() {
+    if i + 4 <= ty.len() && util.str_eq_at(ty, i, "Self") {
+      let prev_ok = true;
+      if i > 0 && typeref.ident_byte(ty[i - 1] as i32) {
+        prev_ok = false;
+      }
+      let next_ok = true;
+      if i + 4 < ty.len() && typeref.ident_byte(ty[i + 4] as i32) {
+        next_ok = false;
+      }
+      if prev_ok && next_ok {
+        out = out + slice_unchecked(ty, run, i) + impl_type;
+        i += 4;
+        run = i;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  out + slice_unchecked(ty, run, ty.len())
+}
+
+// trait_const_reads puts in each read of a trait's const parameter the
+// impl's argument for it: the integer of `impl Fixed[8] for B`, or the name
+// of `impl[const M: i32] Fixed[M] for Ring[M, i32]`.
+pub function trait_const_reads(m: ast.FuncDecl, body: ast.Stmt[], consts: string[], trait_params: string[], args: string[]): ast.Stmt[] {
+  let vars: string[] = [];
+  let cts: string[] = [];
+  for i in 0..trait_params.len() {
+    if i < args.len() && util.has_str(consts, trait_params[i]) && args[i] != trait_params[i] {
+      vars = vars.append(trait_params[i]);
+      cts = cts.append(args[i]);
+    }
+  }
+  if vars.len() == 0 {
+    return body;
+  }
+  let values = astwalk.append_bound_name([], m.receiver_name);
+  for pd in m.params {
+    values = astwalk.append_bound_name(values, pd.name);
+  }
+  typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: cts, values: values, lits: true })
+}
+
+// instantiate_func is the instance of fd at the type arguments cts. impls has
+// each impl that gives an associated type.
+pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ast.ImplInfo[]): ast.FuncDecl {
+  let (pvars, pvals) = projection_args(tparams, cts, impls);
+  let nparams: ast.ParamDecl[] = [];
+  for i in 0..fd.params.len() {
+    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: typeref.subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
+  }
+  let notp: string[] = [];
+  ast.FuncDecl {
+    ...fd,
+    name: name,
+    receiver_name: "",
+    receiver_type: "",
+    type_params: notp,
+    all_type_params: [],
+    instance: true,
+    bound_traits: notp,
+    params: nparams,
+    ret_type: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.ret_type, tparams, cts), impls),
+    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, tparams, cts),
+    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, tparams, cts),
+    body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
+  }
+}
+
+// The substitutions of a body: each type parameter, then each associated type
+// of its argument. `T::Item` takes what the impl for the argument binds.
+function projection_args(tparams: string[], cts: string[], impls: ast.ImplInfo[]): (string[], string[]) {
+  let vars = tparams;
+  let vals = cts;
+  for i in 0..tparams.len().min(cts.len()) {
+    let bare = util.base_type_name(cts[i]);
+    for im in impls {
+      if util.base_type_name(im.impl_type) == bare {
+        for n in im.assoc_names {
+          let bound = assocproj.assoc_binding_for(impls, cts[i], n);
+          if bound.len() > 0 && !util.has_str(vars, tparams[i] + "::" + n) {
+            vars = vars.append(tparams[i] + "::" + n);
+            vals = vals.append(bound);
+          }
+        }
+      }
+    }
+  }
+  (vars, vals)
+}

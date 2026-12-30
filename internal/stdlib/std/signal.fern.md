@@ -10,6 +10,8 @@ Signal helpers install an ignore, default, or catch policy. Poll helpers report 
 
 These operations change process state. A signal number is the number of the host. Each public constant has one number on Linux and on Darwin, and `sigchld()` gives the number of the host.
 
+A change of policy fails for a number that is no signal, and for a signal that the host does not let a process change. The error has the error number of the host.
+
 A program reaches the signal builtins only through this module. The `signal_*` builtins are reserved for the standard library (E097).
 
 ## Module assembly
@@ -22,11 +24,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<2 pub const SIGINT: i32>>
 
-<<3 pub function ignore(sig: i32): i32>>
+<<3 pub function ignore(sig: i32): Result[(), IoError]>>
 
-<<4 pub const DFL: i32>>
+<<4 pub enum Disposition>>
 
-<<5 pub function disposition(sig: i32): i32>>
+<<5 pub function disposition(sig: i32): Option[Disposition]>>
 
 <<6 const HOW_BLOCK: i32>>
 ```
@@ -36,6 +38,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<module introduction>>=
 // This module configures process signals and reports caught signals.
+
+import "core/cmp";
 ```
 
 ### `2 pub const SIGINT: i32`
@@ -61,28 +65,40 @@ pub function sigchld(): i32 {
 }
 ```
 
-### `3 pub function ignore(sig: i32): i32`
+### `3 pub function ignore(sig: i32): Result[(), IoError]`
 
 ```fern
-<<3 pub function ignore(sig: i32): i32>>=
-pub function ignore(sig: i32): i32 {
-  signal_ignore(sig)
+<<3 pub function ignore(sig: i32): Result[(), IoError]>>=
+pub function ignore(sig: i32): Result[(), IoError] {
+  __outcome(signal_ignore(sig))
 }
 
-pub function default(sig: i32): i32 {
-  signal_default(sig)
+pub function default(sig: i32): Result[(), IoError] {
+  __outcome(signal_default(sig))
 }
 
-pub function catch(sig: i32): i32 {
-  signal_catch(sig)
+pub function catch(sig: i32): Result[(), IoError] {
+  __outcome(signal_catch(sig))
 }
 
-pub function catch_interrupting(sig: i32): i32 {
-  signal_catch_interrupting(sig)
+pub function catch_interrupting(sig: i32): Result[(), IoError] {
+  __outcome(signal_catch_interrupting(sig))
 }
 
-pub function raise(sig: i32): i32 {
-  signal_raise(sig)
+pub function raise(sig: i32): Result[(), IoError] {
+  __outcome(signal_raise(sig))
+}
+
+// The error number for a signal that has no policy to change.
+const EINVAL: i32 = 22;
+
+// The outcome of a status that is 0, or the negative of an error number.
+function __outcome(status: i32): Result[(), IoError] {
+  if status >= 0 {
+    return Ok(());
+  }
+  let what = if status == -EINVAL { "Invalid argument" } else { "Operation not supported" };
+  Err(Other("signal", what, -status))
 }
 
 // Sends `sig` to the process `pid`.
@@ -115,23 +131,28 @@ pub function bit(sig: i32): i64 {
 }
 ```
 
-### `4 pub const DFL: i32`
+### `4 pub enum Disposition`
 
 ```fern
-<<4 pub const DFL: i32>>=
-pub const DFL: i32 = 0;
-
-pub const IGN: i32 = 1;
-
-pub const HANDLER: i32 = 2;
+<<4 pub enum Disposition>>=
+// What the process does with a signal: the action of the system, nothing, or a
+// record for `taken`.
+@derive(cmp.Eq)
+pub enum Disposition { Default, Ignored, Caught }
 ```
 
-### `5 pub function disposition(sig: i32): i32`
+### `5 pub function disposition(sig: i32): Option[Disposition]`
 
 ```fern
-<<5 pub function disposition(sig: i32): i32>>=
-pub function disposition(sig: i32): i32 {
-  signal_disposition(sig)
+<<5 pub function disposition(sig: i32): Option[Disposition]>>=
+// The disposition of `sig`, or None for a signal that the host does not have.
+pub function disposition(sig: i32): Option[Disposition] {
+  match signal_disposition(sig) {
+    0 => Some(Default),
+    1 => Some(Ignored),
+    2 => Some(Caught),
+    _ => None,
+  }
 }
 ```
 

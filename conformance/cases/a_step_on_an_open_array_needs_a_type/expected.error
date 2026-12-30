@@ -1,0 +1,6 @@
+main.fern:4:3: error[E020]: empty array literal needs a type annotation
+main.fern:5:3: error[E020]: empty array literal needs a type annotation
+main.fern:6:3: error[E020]: empty array literal needs a type annotation
+main.fern:7:11: error[E020]: empty array literal needs a type annotation
+main.fern:8:3: error[E020]: empty array literal needs a type annotation
+main.fern:11:3: error[E020]: empty array literal needs a type annotation

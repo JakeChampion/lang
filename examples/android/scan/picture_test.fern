@@ -59,6 +59,19 @@ function test_colors(): test.TestOutcome {
   test.assert_eq(rgb_at(img, 0) + " " + rgb_at(img, 5) + " " + rgb_at(img, 2) + " " + rgb_at(img, 7), "255,0,0 255,0,0 0,0,255 0,0,255")
 }
 
+// After a turn, the red square and the blue square stay with their pixels.
+// The frame has a red square on the left and a blue square on the right.
+function test_turned_colors(): test.TestOutcome {
+  let y = [81u8, 81u8, 41u8, 41u8, 81u8, 81u8, 41u8, 41u8];
+  let got: string[] = [];
+  for degrees in [90, 180, 270] {
+    let img = picture.image(rules.sized(4, 2, degrees, 640), y, [90u8, 240u8], [240u8, 110u8]);
+    let last = img.width * img.height - 1;
+    got = got.append(f"{img.width}x{img.height} {rgb_at(img, 0)} {rgb_at(img, last)}");
+  }
+  test.assert_eq(got.join(" | "), "2x4 255,0,0 0,0,255 | 4x2 0,0,255 255,0,0 | 2x4 0,0,255 255,0,0")
+}
+
 function test_bad_frames(): test.TestOutcome {
   let none = [128u8, 128u8];
   let short_y = picture.image(rules.sized(4, 2, 0, 640), [16u8, 16u8, 16u8], none, none);
@@ -148,6 +161,7 @@ function main(): i32 {
   r = r.it("a frame after each turn", test_turned_images);
   r = r.it("a smaller image", test_smaller_image);
   r = r.it("the colours of a frame", test_colors);
+  r = r.it("the colours of a frame after each turn", test_turned_colors);
   r = r.it("a frame with a short plane or an odd side", test_bad_frames);
   r = r.it("an outline", test_outline);
   r = r.it("a thick outline", test_thick_outline);

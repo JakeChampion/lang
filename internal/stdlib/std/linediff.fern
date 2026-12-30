@@ -14,21 +14,20 @@
 // git writes them, with the function line in each hunk header. `merge`
 // writes the three-way merge of xdiff, with the conflict markers of git.
 
+import "core/cmp";
 import "std/array";
 
 // ---- The Myers search ----
 
-// The heuristics of GNU diff.
-pub const GNU: i32 = 0;
+// The program whose heuristics a search follows.
+@derive(cmp.Eq)
+pub enum Heuristics { Gnu, Xdiff }
 
-// The heuristics of xdiff.
-pub const XDIFF: i32 = 1;
-
-// The heuristics of a search. `kind` is GNU or XDIFF. With `heuristic`,
-// a search that costs too much takes a diagonal with a long snake (`-H`
-// of GNU diff; xdiff always does). `too_expensive` is the cost after
-// which the search takes the best point that it has.
-pub struct Search { kind: i32, heuristic: bool, too_expensive: i32 }
+// The heuristics of a search. With `heuristic`, a search that costs too much
+// takes a diagonal with a long snake (`-H` of GNU diff; xdiff always does).
+// `too_expensive` is the cost after which the search takes the best point that
+// it has.
+pub struct Search { kind: Heuristics, heuristic: bool, too_expensive: i32 }
 
 // The longest run of equal lines that is not a snake.
 const SNAKE_LIMIT: i32 = 20;
@@ -50,13 +49,13 @@ function bogosqrt(n_in: i32): i32 {
 // `-H` gives `heuristic`.
 pub function gnu_search(n: i32, m: i32, minimal: bool, heuristic: bool): Search {
   let t = bogosqrt(n + m + 3).max(4096);
-  Search { kind: GNU, heuristic: heuristic, too_expensive: if minimal { OFFSET_MAX } else { t } }
+  Search { kind: Gnu, heuristic: heuristic, too_expensive: if minimal { OFFSET_MAX } else { t } }
 }
 
 // The search of xdiff for `n` and `m` lines.
 pub function xdiff_search(n: i32, m: i32, minimal: bool): Search {
   let t = bogosqrt(n + m + 3).max(256);
-  Search { kind: XDIFF, heuristic: true, too_expensive: if minimal { OFFSET_MAX } else { t } }
+  Search { kind: Xdiff, heuristic: true, too_expensive: if minimal { OFFSET_MAX } else { t } }
 }
 
 // The offsets of the vectors of the search in one array: the forward
@@ -92,7 +91,7 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
   let bmin = bmid;
   let bmax = bmid;
   let odd = (fmid - bmid & 1) != 0;
-  let heur_min = if sp.s.kind == GNU { 200 } else { 256 };
+  let heur_min = if sp.s.kind == Gnu { 200 } else { 256 };
   v = v.with(fo + fmid, xoff);
   v = v.with(bo + bmid, xlim);
   let c = 1;
@@ -194,7 +193,7 @@ function diag(own v: i32[], sp: Space, xv: i32[], yv: i32[], xoff: i32, xlim: i3
 // `dd` from the middle diagonal, and true when it is worth more than the
 // cost `c` allows.
 function worth(s: Search, progress: i64, dd: i64, c: i32): (i64, bool) {
-  if s.kind == GNU {
+  if s.kind == Gnu {
     return (progress, progress > 12i64 * (c as i64 + abs_i64(dd)));
   }
   let v = progress - abs_i64(dd);
@@ -490,18 +489,16 @@ function classify(a: Lines, b: Lines): Classes {
 
 // ---- xdiff ----
 
-pub const MYERS: i32 = 0;
-
-pub const PATIENCE: i32 = 1;
-
-pub const HISTOGRAM: i32 = 2;
+// The search of a diff.
+@derive(cmp.Eq)
+pub enum Algorithm { Myers, Patience, Histogram }
 
 // The options of a diff: the search, `--minimal`, and the indent
 // heuristic of the compaction.
-pub struct Options { algorithm: i32, minimal: bool, indent_heuristic: bool }
+pub struct Options { algorithm: Algorithm, minimal: bool, indent_heuristic: bool }
 
 pub function defaults(): Options {
-  Options { algorithm: MYERS, minimal: false, indent_heuristic: true }
+  Options { algorithm: Myers, minimal: false, indent_heuristic: true }
 }
 
 // One change: `del` lines of the old text from line `i1`, for `ins` lines
@@ -1334,16 +1331,14 @@ pub function diff(a: Lines, b: Lines, o: Options): Change[] {
   }
   let cls = classify(a, b);
   let e = Env { a: a, b: b, ha: cls.ha, hb: cls.hb, n1: n1, n2: n2, rchg: __alloc_u8(n1 + n2 + 4), count: cls.count, minimal: o.minimal, scratch1: __alloc_i32(cls.count), scratch2: __alloc_i32(cls.count) };
-  if o.algorithm == PATIENCE {
-    e = patience(e, 1, n1, 1, n2);
-  } else if o.algorithm == HISTOGRAM {
-    e = histogram(e, 1, n1, 1, n2);
-  } else {
-    e = myers(e, 0, n1, 0, n2);
-  }
+  e = match o.algorithm {
+    Myers => myers(e, 0, n1, 0, n2),
+    Patience => patience(e, 1, n1, 1, n2),
+    Histogram => histogram(e, 1, n1, 1, n2),
+  };
   let s0 = Side { base: base0(e), n: n1, h: e.ha };
   let s1 = Side { base: base1(e), n: n2, h: e.hb };
-  let rediff = o.algorithm == HISTOGRAM;
+  let rediff = o.algorithm == Histogram;
   e = compact(e, a, s0, s1, o.indent_heuristic, rediff);
   e = compact(e, b, s1, s0, o.indent_heuristic, rediff);
   build_script(e)
@@ -1533,54 +1528,43 @@ pub function unified(out: usize, a: Lines, b: Lines, script: Change[], em: Emit)
 
 // ---- Merge (xmerge.c) ----
 
-// The levels of a merge. MINIMAL makes a conflict of each pair of changes
-// that touch. EAGER takes two equal changes as one change. ZEALOUS also
-// keeps only the lines of a conflict that differ between the two sides.
-// ZEALOUS_ALNUM also joins two conflicts when no line between them has a
-// letter or a digit.
-pub const MERGE_MINIMAL: i32 = 0;
+// The level of a merge. Minimal makes a conflict of each pair of changes that
+// touch. Eager takes two equal changes as one change. Zealous also keeps only
+// the lines of a conflict that differ between the two sides. ZealousAlnum also
+// joins two conflicts when no line between them has a letter or a digit.
+@derive(cmp.Eq)
+pub enum Level { Minimal, Eager, Zealous, ZealousAlnum }
 
-pub const MERGE_EAGER: i32 = 1;
+// The style of a conflict. TwoSides shows the two sides. Diff3 also shows the
+// lines of the base between them. Zdiff3 is Diff3 without the lines that start
+// or end the two sides.
+@derive(cmp.Eq)
+pub enum Style { TwoSides, Diff3, Zdiff3 }
 
-pub const MERGE_ZEALOUS: i32 = 2;
-
-pub const MERGE_ZEALOUS_ALNUM: i32 = 3;
-
-// The styles of a conflict. STYLE_MERGE shows the two sides. STYLE_DIFF3
-// also shows the lines of the base between them. STYLE_ZDIFF3 is
-// STYLE_DIFF3 without the lines that start or end the two sides.
-pub const STYLE_MERGE: i32 = 0;
-
-pub const STYLE_DIFF3: i32 = 1;
-
-pub const STYLE_ZDIFF3: i32 = 2;
-
-// The side that a conflict takes with no marker: none, the first side,
-// the second side, or the two sides one after the other.
-pub const FAVOR_NONE: i32 = 0;
-
-pub const FAVOR_OURS: i32 = 1;
-
-pub const FAVOR_THEIRS: i32 = 2;
-
-pub const FAVOR_UNION: i32 = 3;
+// The side that a conflict takes with no marker: none, the first side, the
+// second side, or the two sides one after the other.
+@derive(cmp.Eq)
+pub enum Favor { NoSide, Ours, Theirs, Union }
 
 // The options of a merge. `marker_size` is the count of characters of a
 // conflict marker. `ours`, `base` and `theirs` are the names after the
 // markers. An empty name gives a marker with no name.
-pub struct Merge { diff: Options, level: i32, style: i32, favor: i32, marker_size: i32, ours: string, base: string, theirs: string }
+pub struct Merge { diff: Options, level: Level, style: Style, favor: Favor, marker_size: i32, ours: string, base: string, theirs: string }
 
 // The options of `git merge-file`.
 pub function merge_defaults(): Merge {
-  Merge { diff: Options { algorithm: MYERS, minimal: false, indent_heuristic: false }, level: MERGE_ZEALOUS_ALNUM, style: STYLE_MERGE, favor: FAVOR_NONE, marker_size: 7, ours: "", base: "", theirs: "" }
+  Merge { diff: Options { algorithm: Myers, minimal: false, indent_heuristic: false }, level: ZealousAlnum, style: TwoSides, favor: NoSide, marker_size: 7, ours: "", base: "", theirs: "" }
 }
 
-// One region of a merge. `mode` is 0 for a conflict and 4 for a conflict
-// whose sides are equal. It is 1 for the lines of the first side, 2 for
-// the lines of the second side, and 3 for the two. The region is `chg0`
-// lines of the base from `i0` and `chg1` lines of the first side from
-// `i1`. It is `chg2` lines of the second side from `i2`.
-struct Region { mode: i32, i0: i32, chg0: i32, i1: i32, chg1: i32, i2: i32, chg2: i32 }
+// Where the lines of a region come from. Settled is a conflict whose sides are
+// equal.
+@derive(cmp.Eq)
+enum Origin { Conflicting, FromOurs, FromTheirs, Settled }
+
+// One region of a merge. The region is `chg0` lines of the base from `i0` and
+// `chg1` lines of the first side from `i1`. It is `chg2` lines of the second
+// side from `i2`.
+struct Region { origin: Origin, i0: i32, chg0: i32, i1: i32, chg1: i32, i2: i32, chg2: i32 }
 
 // Adds a region, or extends the last region when the two touch
 // (`xdl_append_merge`).
@@ -1589,8 +1573,8 @@ function add_region(own c: Region[], r: Region): Region[] {
   if n > 0 {
     let m = c[n - 1];
     if r.i1 <= m.i1 + m.chg1 || r.i2 <= m.i2 + m.chg2 {
-      let mode = if r.mode != m.mode { 0 } else { m.mode };
-      return c.with(n - 1, Region { mode: mode, i0: m.i0, chg0: r.i0 + r.chg0 - m.i0, i1: m.i1, chg1: r.i1 + r.chg1 - m.i1, i2: m.i2, chg2: r.i2 + r.chg2 - m.i2 });
+      let origin = if r.origin != m.origin { Conflicting } else { m.origin };
+      return c.with(n - 1, Region { origin: origin, i0: m.i0, chg0: r.i0 + r.chg0 - m.i0, i1: m.i1, chg1: r.i1 + r.chg1 - m.i1, i2: m.i2, chg2: r.i2 + r.chg2 - m.i2 });
     }
   }
   c.append(r)
@@ -1608,11 +1592,11 @@ function same_lines(a: Lines, i: i32, b: Lines, j: i32, count: i32): bool {
 // The region of a change `x` of the first side only. `shift` is the count
 // of lines that the second side has more than the base before the change.
 function ours_region(x: Change, shift: i32): Region {
-  Region { mode: 1, i0: x.i1, chg0: x.del, i1: x.i2, chg1: x.ins, i2: x.i1 + shift, chg2: x.del }
+  Region { origin: FromOurs, i0: x.i1, chg0: x.del, i1: x.i2, chg1: x.ins, i2: x.i1 + shift, chg2: x.del }
 }
 
 function theirs_region(y: Change, shift: i32): Region {
-  Region { mode: 2, i0: y.i1, chg0: y.del, i1: y.i1 + shift, chg1: y.del, i2: y.i2, chg2: y.ins }
+  Region { origin: FromTheirs, i0: y.i1, chg0: y.del, i1: y.i1 + shift, chg1: y.del, i2: y.i2, chg2: y.ins }
 }
 
 // The conflict of the changes `x` and `y`, which touch: each side from
@@ -1638,18 +1622,18 @@ function conflict_region(x: Change, y: Change): Region {
   } else {
     chg2 += ffo;
   }
-  Region { mode: 0, i0: i0, chg0: chg0, i1: i1, chg1: chg1, i2: i2, chg2: chg2 }
+  Region { origin: Conflicting, i0: i0, chg0: chg0, i1: i1, chg1: chg1, i2: i2, chg2: chg2 }
 }
 
-// Reports whether the two sides make the same change. MERGE_MINIMAL does
+// Reports whether the two sides make the same change. Minimal does
 // not compare them.
-function same_change(x: Change, y: Change, ours: Lines, theirs: Lines, level: i32): bool {
-  level != MERGE_MINIMAL && x.i1 == y.i1 && x.del == y.del && x.ins == y.ins && same_lines(ours, x.i2, theirs, y.i2, x.ins)
+function same_change(x: Change, y: Change, ours: Lines, theirs: Lines, level: Level): bool {
+  level != Minimal && x.i1 == y.i1 && x.del == y.del && x.ins == y.ins && same_lines(ours, x.i2, theirs, y.i2, x.ins)
 }
 
 // The regions of the changes `s1` from the base to `ours` and `s2` from
 // the base to `theirs` (the first part of `xdl_do_merge`).
-function regions(s1: Change[], s2: Change[], base: Lines, ours: Lines, theirs: Lines, level: i32): Region[] {
+function regions(s1: Change[], s2: Change[], base: Lines, ours: Lines, theirs: Lines, level: Level): Region[] {
   let c: Region[] = [];
   let a = 0;
   let b = 0;
@@ -1694,17 +1678,17 @@ function line_range(l: Lines, i: i32, count: i32): Lines {
 function refine_conflicts(c: Region[], ours: Lines, theirs: Lines, o: Options): Region[] {
   let out: Region[] = [];
   for m in c {
-    if m.mode != 0 || m.chg1 == 0 || m.chg2 == 0 {
+    if m.origin != Conflicting || m.chg1 == 0 || m.chg2 == 0 {
       out = out.append(m);
       continue;
     }
     let script = diff(line_range(ours, m.i1, m.chg1), line_range(theirs, m.i2, m.chg2), o);
     if script.len() == 0 {
-      out = out.append(Region { ...m, mode: 4 });
+      out = out.append(Region { ...m, origin: Settled });
       continue;
     }
     for ch in script {
-      out = out.append(Region { mode: 0, i0: m.i0, chg0: m.chg0, i1: ch.i1 + m.i1, chg1: ch.del, i2: ch.i2 + m.i2, chg2: ch.ins });
+      out = out.append(Region { origin: Conflicting, i0: m.i0, chg0: m.chg0, i1: ch.i1 + m.i1, chg1: ch.del, i2: ch.i2 + m.i2, chg2: ch.ins });
     }
   }
   out
@@ -1734,7 +1718,7 @@ function join_conflicts(c: Region[], ours: Lines, no_alnum: bool): Region[] {
     let m = out[n - 1];
     let begin = m.i1 + m.chg1;
     let end = next.i1;
-    if m.mode != 0 || next.mode != 0 || end - begin > 3 && (!no_alnum || has_alnum(ours, begin, end)) {
+    if m.origin != Conflicting || next.origin != Conflicting || end - begin > 3 && (!no_alnum || has_alnum(ours, begin, end)) {
       out = out.append(next);
     } else {
       out = out.with(n - 1, Region { ...m, chg1: next.i1 + next.chg1 - m.i1, chg2: next.i2 + next.chg2 - m.i2 });
@@ -1748,7 +1732,7 @@ function join_conflicts(c: Region[], ours: Lines, no_alnum: bool): Region[] {
 function trim_conflicts(c: Region[], ours: Lines, theirs: Lines): Region[] {
   let out: Region[] = [];
   for m in c {
-    if m.mode != 0 {
+    if m.origin != Conflicting {
       out = out.append(m);
       continue;
     }
@@ -1837,7 +1821,7 @@ function put_conflict(out: usize, base: Lines, ours: Lines, theirs: Lines, m: Re
   let size = if o.marker_size > 0 { o.marker_size } else { 7 };
   put_marker(out, b'<', size, o.ours, cr);
   put_lines(out, ours, m.i1, m.chg1, cr, true);
-  if o.style != STYLE_MERGE {
+  if o.style != TwoSides {
     put_marker(out, b'|', size, o.base, cr);
     put_lines(out, base, m.i0, m.chg0, cr, true);
   }
@@ -1852,21 +1836,31 @@ function put_regions(out: usize, c: Region[], base: Lines, ours: Lines, theirs: 
   let conflicts = 0;
   let at = 0;
   for m in c {
-    let mode = if m.mode == 0 { o.favor } else { m.mode };
-    if mode == 4 {
+    if m.origin == Settled {
       continue;
     }
     put_lines(out, ours, at, m.i1 - at, false, false);
     let cr = cr_needed(base, ours, theirs, m);
-    if mode == 0 {
-      conflicts += 1;
-      put_conflict(out, base, ours, theirs, m, o, cr);
-    }
-    if (mode & 1) != 0 {
-      put_lines(out, ours, m.i1, m.chg1, cr, (mode & 2) != 0);
-    }
-    if (mode & 2) != 0 {
-      put_lines(out, theirs, m.i2, m.chg2, false, false);
+    let side = match m.origin {
+      FromOurs => Ours,
+      FromTheirs => Theirs,
+      _ => o.favor,
+    };
+    match side {
+      NoSide => {
+        conflicts += 1;
+        put_conflict(out, base, ours, theirs, m, o, cr);
+      },
+      Ours => {
+        put_lines(out, ours, m.i1, m.chg1, cr, false);
+      },
+      Theirs => {
+        put_lines(out, theirs, m.i2, m.chg2, false, false);
+      },
+      Union => {
+        put_lines(out, ours, m.i1, m.chg1, cr, true);
+        put_lines(out, theirs, m.i2, m.chg2, false, false);
+      }
     }
     at = m.i1 + m.chg1;
   }
@@ -1888,12 +1882,13 @@ pub function merge(out: usize, base: Lines, ours: Lines, theirs: Lines, o: Merge
     buf_push_bytes_range(out, ours.data, 0, ours.data.len());
     return 0;
   }
-  let level = if o.style == STYLE_DIFF3 { o.level.min(MERGE_EAGER) } else { o.level };
+  // A Diff3 conflict shows its sides whole, so no level refines it.
+  let level = if o.style == Diff3 && o.level != Minimal { Eager } else { o.level };
   let c = regions(s1, s2, base, ours, theirs, level);
-  if o.style == STYLE_ZDIFF3 {
+  if o.style == Zdiff3 {
     c = trim_conflicts(c, ours, theirs);
-  } else if level >= MERGE_ZEALOUS {
-    c = join_conflicts(refine_conflicts(c, ours, theirs, o.diff), ours, level > MERGE_ZEALOUS);
+  } else if level == Zealous || level == ZealousAlnum {
+    c = join_conflicts(refine_conflicts(c, ours, theirs, o.diff), ours, level == ZealousAlnum);
   }
   put_regions(out, c, base, ours, theirs, o)
 }

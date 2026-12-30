@@ -1,0 +1,95 @@
+// Draws pictures of a host with the GPU on an offscreen canvas, and checks
+// each one against the same picture that the CPU makes. It is a shared
+// object: check() gives one digit for each case that matches.
+// internal/testing/e2e loads it with Mesa's OpenGL ES 2 on the host.
+import "std/android";
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/testkit";
+import "./gpu";
+import "./screen";
+
+const W: i32 = 320;
+
+const H: i32 = 200;
+
+// A picture of `w` by `h` pixels with a different colour in each pixel.
+function host(w: i32, h: i32, seed: i32): u32[] {
+  let out: u32[] = [];
+  for y in 0..h {
+    for x in 0..w {
+      out = out.append(((x * 5 + seed & 255) << 16 | (y * 7 & 255) << 8 | (x + y) * 3 & 255) as u32);
+    }
+  }
+  out
+}
+
+// The window as the CPU draws it.
+function wanted(pixels: [u32], w0: i32, h0: i32, box: screen.Place, room: screen.Place, pointer: Option[(i32, i32)]): draw.Frame {
+  let f = draw.offscreen(W, H);
+  let part = screen.visible(box, room);
+  f.fill(0, 0, W, H, android.rgb(0, 0, 0));
+  f.image(part.x, part.y, part.width, part.height, draw.Image { width: part.width, height: part.height, pixels: screen.scaled(pixels, w0, h0, box, part) });
+  if let Some((x, y)) = pointer {
+    gpu.cross(f, x, y);
+  }
+  f
+}
+
+function same(g: gpu.Gpu, pixels: [u32], w0: i32, h0: i32, shown: i64, box: screen.Place, room: screen.Place, pointer: Option[(i32, i32)]): (gpu.Gpu, bool) {
+  let drawn = g.draw(W, H, pixels, w0, h0, shown, box, room, pointer);
+  let got = drawn.canvas.read();
+  let want = wanted(pixels, w0, h0, box, room, pointer);
+  let ok = testkit.differ(got, want, 0) == 0;
+  draw.release(got);
+  draw.release(want);
+  (drawn, ok)
+}
+
+// One digit for each of these: a picture made larger, a new picture in the
+// same texture, a picture made larger than the window with a pointer and a
+// room that is not the window, a picture made smaller, and a message.
+pub function check(): i32 {
+  let Some(c) = gl.open_offscreen(W, H) else {
+    return 9;
+  };
+  let room = screen.Place { x: 0, y: 0, width: W, height: H };
+  let n = 0;
+  let first = host(80, 50, 0);
+  let (g1, ok1) = same(gpu.on(c), first, 80, 50, 1i64, screen.Place { x: 0, y: 0, width: 320, height: 200 }, room, None);
+  if ok1 {
+    n += 1;
+  }
+  let second = host(80, 50, 90);
+  let (g2, ok2) = same(g1, second, 80, 50, 2i64, screen.Place { x: 0, y: 0, width: 320, height: 200 }, room, None);
+  if ok2 && g2.picture.id == g1.picture.id {
+    n += 10;
+  }
+  let (g3, ok3) = same(g2, second, 80, 50, 2i64, screen.Place { x: -100, y: -60, width: 640, height: 400 }, screen.Place { x: 10, y: 20, width: 280, height: 150 }, Some((150, 90)));
+  if ok3 {
+    n += 100;
+  }
+  // At this size the middle of a pixel of the window is not on the edge
+  // of a pixel of the picture, where the CPU and the GPU can differ.
+  let third = host(480, 300, 7);
+  let (g4, ok4) = same(g3, third, 480, 300, 3i64, screen.Place { x: 0, y: 0, width: 320, height: 200 }, room, None);
+  if ok4 && g4.picture.id != 0 {
+    n += 1000;
+  }
+  let told = g4.message(W, H, "Connecting");
+  let got = told.canvas.read();
+  let want = draw.offscreen(W, H);
+  want.fill(0, 0, W, H, android.rgb(0, 0, 0));
+  want.text(24, H / 2, "Connecting", 2, android.rgb(200, 200, 200));
+  if testkit.differ(got, want, 0) == 0 {
+    n += 10000;
+  }
+  draw.release(got);
+  draw.release(want);
+  gpu.close(told);
+  n
+}
+
+function main(): i32 {
+  0
+}

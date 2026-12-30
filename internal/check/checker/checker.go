@@ -4060,20 +4060,23 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 		}
 	}
 	wantParams := tm.Params[1:]
+	result := c.cloneSpelling(ast.SubstSelf(tm.Result, dt))
 	if len(n.Args) != len(wantParams) {
 		c.errfCode(n.P, "E004", "%s", arityMsg(fmt.Sprintf("method %q", fa.Field), len(wantParams), len(n.Args), "argument"))
-		return ast.SubstSelf(tm.Result, dt)
+		return result
 	}
+	signature := []ast.Type{result}
 	for i, arg := range n.Args {
 		at := c.checkExpr(arg, s)
-		want := ast.SubstSelf(wantParams[i].Type, dt)
+		want := c.cloneSpelling(ast.SubstSelf(wantParams[i].Type, dt))
+		signature = append(signature, want)
 		if at != nil && !c.argOK(&n.Args[i], want, at, wantParams[i].Own) {
 			c.errfCode(arg.Pos(), "E038", "argument %d to %q: expected %s, got %s", i+1, fa.Field, want, at)
 		}
 	}
-	n.Method = &ast.MethodCallSite{Field: fa.Field, FieldPos: fa.FieldPos, Receiver: dt, OwnerTrait: ownerTrait}
+	n.Method = &ast.MethodCallSite{Field: fa.Field, FieldPos: fa.FieldPos, Receiver: dt, OwnerTrait: ownerTrait, DynSignature: signature}
 	n.DynTrait = ownerTrait
-	return ast.SubstSelf(tm.Result, dt)
+	return result
 }
 
 func (c *checker) normalizeEnumKinds(t ast.Type) ast.Type {
@@ -4127,7 +4130,7 @@ func sigMatches(sig *ast.FuncType, want []ast.Type, wantRet ast.Type) bool {
 const cmpImport = "`import \"core/cmp\";`"
 
 // cmpHint says where a cmp trait for t can come from. core/cmp implements Eq,
-// Ord and Hash for Option, Result, owned arrays and tuples when their parts
+// Ord, Hash and Debug for Option, Result, owned arrays and tuples when their parts
 // do, so the hint moves to the first part that is not a scalar, or else asks
 // for the import. A type that no module can implement the trait for gets
 // advice on its parts, not an impl that the orphan rule refuses.
@@ -4373,22 +4376,62 @@ func (dc *deriveConf) conforms(td *ast.TraitDecl, dn, tn string) bool {
 	return required
 }
 
-// deriveFieldGap finds the first field whose type does not implement dn. The
-// last result says that no module can implement dn for that type.
-func (dc *deriveConf) deriveFieldGap(td *ast.TraitDecl, dn string, labels []string, types []ast.Type, typeParams []string) (string, string, bool, bool) {
-	for i, t := range types {
-		if _, fn := t.(*ast.FuncType); fn {
-			return labels[i], t.String(), true, true
-		}
-		tn, ok := methodTypeName(t)
-		if !ok || slices.Contains(typeParams, tn) {
-			continue
-		}
-		if !dc.conforms(td, dn, tn) {
-			return labels[i], tn, true, tn == "Map" || tn == "Cell"
+// A deriveGap says why a field of a @derive does not implement the trait. part
+// is the type that has no impl: the type of the field, or a type in it.
+type deriveGap struct {
+	label  string
+	field  ast.Type
+	part   ast.Type
+	sealed bool
+}
+
+// typeGap finds the type in t that does not implement dn. The last result
+// says that no module can implement dn for that type. An array, an Option, a
+// Result and a tuple implement Eq, Ord, Hash and Debug when their parts do,
+// and no module can implement Display for them.
+func (dc *deriveConf) typeGap(td *ast.TraitDecl, dn, kind string, t ast.Type, typeParams []string) (ast.Type, bool) {
+	if _, fn := t.(*ast.FuncType); fn {
+		return t, true
+	}
+	if parts, ok := cmpParts(t); ok {
+		switch kind {
+		case "Display":
+			return t, true
+		case "Eq", "Ord", "Hash", "Debug":
+			for _, part := range parts {
+				if bad, sealed := dc.typeGap(td, dn, kind, part, typeParams); bad != nil {
+					return bad, sealed
+				}
+			}
+			return nil, false
 		}
 	}
-	return "", "", false, false
+	tn, ok := methodTypeName(t)
+	if !ok || slices.Contains(typeParams, tn) || dc.conforms(td, dn, tn) {
+		return nil, false
+	}
+	return t, tn == "Map" || tn == "Cell"
+}
+
+// deriveFieldGap finds the first field whose type does not implement dn.
+func (dc *deriveConf) deriveFieldGap(td *ast.TraitDecl, dn, kind string, labels []string, types []ast.Type, typeParams []string) (deriveGap, bool) {
+	for i, t := range types {
+		if part, sealed := dc.typeGap(td, dn, kind, t, typeParams); part != nil {
+			return deriveGap{label: labels[i], field: t, part: part, sealed: sealed}, true
+		}
+	}
+	return deriveGap{}, false
+}
+
+// deriveTypeLabel names t in an E021 of a @derive: the name of a struct or an
+// enum without its type arguments, and each other type as written.
+func deriveTypeLabel(t ast.Type) string {
+	if _, structural := cmpParts(t); !structural {
+		if tn, ok := methodTypeName(t); ok {
+			return demangle(tn)
+		}
+	}
+	return t.String()
 }
 
 func (c *checker) preCheckDeriveFields(dc *deriveConf, td *ast.TraitDecl, dn, kind, what string, p ast.Position, labels []string, types []ast.Type, typeParams []string) bool {
@@ -4398,17 +4441,23 @@ func (c *checker) preCheckDeriveFields(dc *deriveConf, td *ast.TraitDecl, dn, ki
 	if kind == "Default" {
 		labels, types = nominalFields(labels, types)
 	}
-	label, tn, bad, sealed := dc.deriveFieldGap(td, dn, labels, types, typeParams)
+	gap, bad := dc.deriveFieldGap(td, dn, kind, labels, types, typeParams)
 	if !bad {
 		return false
 	}
-	if sealed {
+	field := deriveTypeLabel(gap.field)
+	switch {
+	case gap.sealed:
 		c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s, and no module can implement it for that type — remove the derive",
-			demangle(dn), demangle(what), label, demangle(tn), demangle(dn))
-		return true
+			demangle(dn), demangle(what), gap.label, field, demangle(dn))
+	case !ast.Equal(gap.part, gap.field):
+		part := deriveTypeLabel(gap.part)
+		c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s, because its part %s does not — add `impl %s for %s` (or remove the derive)",
+			demangle(dn), demangle(what), gap.label, field, demangle(dn), part, demangle(dn), part)
+	default:
+		c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s — add `impl %s for %s` (or remove the derive)",
+			demangle(dn), demangle(what), gap.label, field, demangle(dn), demangle(dn), field)
 	}
-	c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s — add `impl %s for %s` (or remove the derive)",
-		demangle(dn), demangle(what), label, demangle(tn), demangle(dn), demangle(dn), demangle(tn))
 	return true
 }
 
@@ -4416,6 +4465,9 @@ func nominalFields(labels []string, types []ast.Type) ([]string, []ast.Type) {
 	var ls []string
 	var ts []ast.Type
 	for i, t := range types {
+		if _, structural := cmpParts(t); structural {
+			continue
+		}
 		switch t.(type) {
 		case ast.StructType, ast.EnumType:
 			ls = append(ls, labels[i])
@@ -4690,6 +4742,9 @@ func (c *checker) cloneSpelling(t ast.Type) ast.Type {
 		for i, a := range x.Args {
 			args[i] = c.cloneSpelling(a)
 		}
+		if name := ast.MangleInst(x.Name, args); c.info.Enums[name] != nil {
+			return ast.EnumType{Name: name}
+		}
 		return ast.EnumType{Name: x.Name, Args: args}
 	case ast.TupleType:
 		out := ast.TupleType{Elems: make([]ast.Type, len(x.Elems))}
@@ -4699,6 +4754,14 @@ func (c *checker) cloneSpelling(t ast.Type) ast.Type {
 		return out
 	case ast.ArrayType:
 		return ast.ArrayType{Elem: c.cloneSpelling(x.Elem)}
+	case ast.SliceType:
+		return ast.SliceType{Elem: c.cloneSpelling(x.Elem)}
+	case *ast.FuncType:
+		out := &ast.FuncType{Result: c.cloneSpelling(x.Result), ParamOwn: x.ParamOwn, ResultOwn: x.ResultOwn, Once: x.Once}
+		for _, p := range x.Params {
+			out.Params = append(out.Params, c.cloneSpelling(p))
+		}
+		return out
 	}
 	return t
 }
@@ -5347,6 +5410,9 @@ func synthEnumHash(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 }
 
 func defaultDeriveExpr(t ast.Type) (ast.Expr, bool) {
+	if _, structural := cmpParts(t); structural {
+		return nil, false
+	}
 	switch ft := t.(type) {
 	case ast.NumberType:
 		return &ast.NumberLit{}, true
@@ -6897,7 +6963,7 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 	for _, td := range prog.Traits {
 		// The load keeps a trait of another module, but not each type that
 		// the trait names.
-		if td.SourceModule != "" && td.SourceModule != c.entryModule {
+		if prog.Monomorphized || td.SourceModule != "" && td.SourceModule != c.entryModule {
 			continue
 		}
 		known := withSelf(typeParamSet(td.TypeParams), td.AssocTypes...)
@@ -10529,7 +10595,13 @@ var StdlibOnlyBuiltins = map[string]string{
 	"reactor_new":          "reactor.open from \"std/reactor\"",
 	"reactor_ctl":          "the methods of reactor.Reactor from \"std/reactor\"",
 	"reactor_wait":         "the wait method of reactor.Reactor from \"std/reactor\"",
+	"ring_new":             "async.real_driver_io_uring from \"std/async\"",
+	"ring_ctl":             "the methods of async.RealDriver from \"std/async\"",
+	"ring_wait":            "the methods of async.RealDriver from \"std/async\"",
+	"ring_recv":            "the methods of async.RealDriver from \"std/async\"",
+	"ring_send_zc":         "the methods of async.RealDriver from \"std/async\"",
 	"subprocess":           "process.run_text from \"std/process\"",
+	"environ":              "process.environment from \"std/process\"",
 	"pipe":                 "process.new_pipe from \"std/process\"",
 	"proc_fork":            "process.fork from \"std/process\"",
 	"proc_exec":            "process.exec from \"std/process\"",
@@ -11845,7 +11917,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			s.set(name, elemT)
 			c.info.VarTypes[v] = elemT
 			c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
-			c.bindDestructuredPart(tempVar, strconv.Itoa(i), v, s)
+			c.bindDestructuredPart(tempVar, strconv.Itoa(i), v, s, nil)
 		}
 		for i := range n.Nested {
 			if n.Nested[i] != nil {
@@ -11978,7 +12050,7 @@ func (c *checker) checkStructDestructure(n *ast.Destructure, got ast.Type, s *sc
 		s.set(name, ft)
 		c.info.VarTypes[v] = ft
 		c.info.Locals[c.current] = append(c.info.Locals[c.current], v)
-		c.bindDestructuredPart(tempVar, field, v, s)
+		c.bindDestructuredPart(tempVar, field, v, s, nil)
 	}
 }
 
@@ -13369,6 +13441,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 		return
 	}
 	n.StructMatch = st.Name
+	holder := c.structScrutinee(n.Tag, st, s)
 	var sub map[string]ast.Type
 	if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 		sub = make(map[string]ast.Type, len(sd.TypeParams))
@@ -13463,6 +13536,7 @@ func (c *checker) checkStructMatch(n *ast.Match, st ast.StructType, s *scope) {
 			}
 			seen[b] = true
 			armScope.set(b, ft)
+			c.bindStructLiteralField(holder, field, b, &arm.BindingTypes[k], armScope)
 		}
 		structArms = append(structArms, structArmPatOf(sd, arm.Bindings, arm.FieldNames, arm.Payloads, arm.BindingTypes, arm.Guard != nil))
 		irrefutable := !armPayloadsRefutable(arm.Payloads)
@@ -13699,6 +13773,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		return nil
 	}
 	n.StructMatch = st.Name
+	holder := c.structScrutinee(n.Tag, st, s)
 	var sub map[string]ast.Type
 	if len(sd.TypeParams) > 0 && len(st.Args) == len(sd.TypeParams) {
 		sub = make(map[string]ast.Type, len(sd.TypeParams))
@@ -13821,6 +13896,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 			}
 			seen[b] = true
 			armScope.set(b, ft)
+			c.bindStructLiteralField(holder, field, b, &arm.BindingTypes[k], armScope)
 		}
 		structArms = append(structArms, structArmPatOf(sd, arm.Bindings, arm.FieldNames, arm.Payloads, arm.BindingTypes, arm.Guard != nil))
 		irrefutable := !armPayloadsRefutable(arm.Payloads)
@@ -15701,7 +15777,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(fa.Target.Pos(), "E038", "an interpolated value of type %s does not implement `Display` — %s", tt, displayHint(tt))
 				return ast.StringType{}
 			}
-			if at, ok := tt.(ast.ArrayType); ok && at.Elem == nil {
+			if at, ok := tt.(ast.ArrayType); ok && (at.Elem == nil || litArrayStepArg(n, fa) < 0 && holdsOpenArray(tt) && openArrayLit(fa.Target)) {
 				for _, arg := range n.Args {
 					c.checkExpr(arg, s)
 				}
@@ -17569,6 +17645,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			if msg := c.mapKeyTypeError(keyType); msg != "" && !holdsOpenCallResult(keyType) {
 				c.errfCode(n.Entries[0].Key.Pos(), "E045", "%s", msg)
+			}
+			if _, void := valueType.(ast.VoidType); void {
+				c.errfCode(n.Entries[0].Value.Pos(), "E045", "%s", MapVoidValue)
 			}
 		}
 		openKey := holdsOpenCallResult(keyType)

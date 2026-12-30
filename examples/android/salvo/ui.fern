@@ -947,6 +947,40 @@ function controls(f: draw.Frame, g: salvo.Game): () {
   }
 }
 
+// The place of the picture on a window of `w` by `h`, and the size of the
+// picture before the GPU makes it larger.
+pub function place(w: i32, h: i32): look.Rect {
+  let l = layout(w, h);
+  if l.x0 < 0 || l.y0 < 0 {
+    return look.Rect { x: 0, y: 0, w: l.w, h: HIGH };
+  }
+  look.Rect { x: l.x0, y: l.y0, w: l.w * l.scale, h: HIGH * l.scale }
+}
+
+// The text that is the same for two views with the same frame of
+// `render_over`.
+pub function over_key(v: View): string {
+  f"{v.page} {v.game.held} {v.game.pod == 0} {v.sound}"
+}
+
+// Draws the parts of the view `v` that are not in its picture: the buttons
+// of the game and the button of the sound. The other pixels are
+// transparent. A GPU draws this frame over the picture, which it makes
+// larger from the frame of `picture`, in the rectangle of `place`.
+pub function render_over(f: draw.Frame, v: View): () {
+  f.store(0, 0, f.width, f.height, 0);
+  buttons(f, v);
+}
+
+function buttons(f: draw.Frame, v: View): () {
+  if v.page == arcade.PLAYING {
+    controls(f, v.game);
+  }
+  if v.page == arcade.TITLE {
+    look.outlined(f, sound_button(f.width, f.height), if v.sound { "SOUND ON" } else { "SOUND OFF" }, look.muted());
+  }
+}
+
 // Draws the view `v` on the whole window.
 pub function render(f: draw.Frame, v: View): () {
   let l = layout(f.width, f.height);
@@ -957,12 +991,7 @@ pub function render(f: draw.Frame, v: View): () {
   }
   grown(f, small, l);
   draw.release(small);
-  if v.page == arcade.PLAYING {
-    controls(f, v.game);
-  }
-  if v.page == arcade.TITLE {
-    look.outlined(f, sound_button(f.width, f.height), if v.sound { "SOUND ON" } else { "SOUND OFF" }, look.muted());
-  }
+  buttons(f, v);
 }
 
 // The launcher icon on a square frame: the ship and its pod in front of a

@@ -415,7 +415,8 @@ run of characters.
 | `roam.fern` | The way of a controller from one part of a page to the next. |
 | `ui.fern` | The look of each page and the launcher icon. It draws on a frame and does no other I/O. |
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display and the files. Each input and output goes through a `Device`. |
-| `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
+| `../gpu.fern` | The GPU makes the picture of the machine larger and draws the frame of the app on it. The app draws its frame again only when the frame changed. Fern Salvo uses it also. |
+| `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. On a phone with no OpenGL ES 2, the app draws each frame with the CPU. |
 | `testrom.fern` | Small ROMs for the tests. |
 | `../secure.fern`, `../tcp.fern` | The keys and the messages between two phones. The walkie-talkie uses them also. |
 | `../document.fern` | The pickers of Android for a document and for a new document, and the bytes of the document. |

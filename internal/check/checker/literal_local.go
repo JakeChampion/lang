@@ -494,11 +494,21 @@ func litStepRoot(e ast.Expr) ast.Expr {
 		if !ok {
 			return e
 		}
-		fa, ok := call.Callee.(*ast.FieldAccess)
-		if !ok || litArrayStepArg(call, fa) < 0 {
+		switch callee := call.Callee.(type) {
+		case *ast.FieldAccess:
+			if litArrayStepArg(call, callee) < 0 {
+				return e
+			}
+			e = callee.Target
+		case *ast.Ident:
+			// The form of a step that is already checked.
+			if len(call.Args) == 0 || callee.Name != "__method_Array_push" && callee.Name != "__method_Array_set" {
+				return e
+			}
+			e = call.Args[0]
+		default:
 			return e
 		}
-		e = fa.Target
 	}
 }
 
@@ -1283,6 +1293,30 @@ func (c *checker) bindTupleLiteralParts(tag ast.Expr, holder *ast.Var, elems []a
 	c.bindLitPatternParts(c.litCompositeReads[id], path, elems, types, armScope, tag.Pos())
 }
 
+// structScrutinee is a hidden literal struct local that holds tag, a struct
+// scrutinee, so that the names of a struct pattern follow their first use. It
+// is nil when tag holds no literal part.
+func (c *checker) structScrutinee(tag ast.Expr, st ast.StructType, s *scope) *ast.Var {
+	holder := &ast.Var{P: tag.Pos(), Name: c.destructTempName(tag.Pos()), Type: st, Init: tag}
+	c.beginLitCompositeLocal(holder, st.Args, s)
+	c.beginLitNestedLocal(holder, s)
+	if c.litCompositeOf[holder] == nil && c.litNestedOf[holder] == nil {
+		return nil
+	}
+	return holder
+}
+
+// bindStructLiteralField binds name to the literal part that a struct
+// pattern takes from field of holder, the hidden local of the scrutinee.
+func (c *checker) bindStructLiteralField(holder *ast.Var, field, name string, t *ast.Type, armScope *scope) {
+	if holder == nil {
+		return
+	}
+	armScope.bindVar(holder.Name, holder.Type, holder)
+	v := &ast.Var{P: holder.P, Name: name, Type: *t}
+	c.bindDestructuredPart(holder, field, v, armScope, func(w ast.Type) { *t = w })
+}
+
 // literalScrutinee is a hidden literal tuple local that holds tag, a tuple
 // scrutinee that is not a place, so that the names of a tuple pattern follow
 // their first use. It is nil when tag is a place or holds no literal part.
@@ -1327,7 +1361,8 @@ func (c *checker) bindLitPatternParts(owner *ast.Var, path []int, elems []ast.Tu
 // bindDestructuredPart binds v, the name that a destructure takes from field
 // of its holder, to the literal part of the holder that the field reads. A
 // composite name reads its part of the holder as a literal local of its own.
-func (c *checker) bindDestructuredPart(holder *ast.Var, field string, v *ast.Var, s *scope) {
+// settled, when it is not nil, takes the type that a scalar part settles to.
+func (c *checker) bindDestructuredPart(holder *ast.Var, field string, v *ast.Var, s *scope, settled func(ast.Type)) {
 	if c.litNestedOf[holder] == nil && c.litCompositeOf[holder] == nil {
 		return
 	}
@@ -1339,6 +1374,9 @@ func (c *checker) bindDestructuredPart(holder *ast.Var, field string, v *ast.Var
 			v.Type = w
 			c.info.VarTypes[v] = w
 			s.set(v.Name, w)
+			if settled != nil {
+				settled(w)
+			}
 		})
 		return
 	}
@@ -3980,10 +4018,7 @@ func (c *checker) readLitLocalAsFloat(id *ast.Ident, ll *litLocal, hf ast.FloatT
 // array literal that nothing gives an element type. It reads the literal as
 // the self-host checker does.
 func openArrayLit(e ast.Expr) bool {
-	if emptyArrayRooted(e) {
-		return true
-	}
-	switch x := e.(type) {
+	switch x := litStepRoot(e).(type) {
 	case *ast.TupleLit:
 		for _, el := range x.Elems {
 			if openArrayLit(el) {
@@ -3992,6 +4027,8 @@ func openArrayLit(e ast.Expr) bool {
 		}
 	case *ast.ArrayLit:
 		return openElements(x.Elems)
+	case *ast.Index:
+		return openArrayLit(x.Array)
 	}
 	return false
 }
@@ -4024,7 +4061,7 @@ func openElements(els []ast.Expr) bool {
 		if emptyArrayRooted(el) {
 			continue
 		}
-		a, ok := el.(*ast.ArrayLit)
+		a, ok := litStepRoot(el).(*ast.ArrayLit)
 		if !ok {
 			return false
 		}
@@ -4036,14 +4073,8 @@ func openElements(els []ast.Expr) bool {
 // emptyArrayRooted is true for an empty array literal, and for an append or a
 // with call on one.
 func emptyArrayRooted(e ast.Expr) bool {
-	switch x := e.(type) {
-	case *ast.ArrayLit:
-		return len(x.Elems) == 0
-	case *ast.Call:
-		fa, ok := x.Callee.(*ast.FieldAccess)
-		return ok && litArrayStepArg(x, fa) >= 0 && emptyArrayRooted(fa.Target)
-	}
-	return false
+	lit, ok := litStepRoot(e).(*ast.ArrayLit)
+	return ok && len(lit.Elems) == 0
 }
 
 // holdsOpenArray is true when t is, or holds in a tuple or array part, an

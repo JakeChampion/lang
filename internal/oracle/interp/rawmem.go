@@ -179,6 +179,39 @@ func builtinRawMemcpyFromView(ip *Interp, args []Value) (Value, error) {
 	return Void{}, nil
 }
 
+// A view shares the storage of its array, so the copy changes the array.
+func builtinRawMemcpyToView(ip *Interp, args []Value) (Value, error) {
+	const name = "__memcpy"
+	dst, ok := args[0].(Array)
+	if !ok {
+		return nil, fmt.Errorf("%s: expected a [u8] destination, got %T", name, args[0])
+	}
+	src, srcOK := args[1].(Number)
+	n, sizeOK := args[2].(Number)
+	if !srcOK || !sizeOK {
+		return nil, fmt.Errorf("%s: source and length must be numbers", name)
+	}
+	if n < 0 || int64(n) > int64(dst.Len()) {
+		return nil, fmt.Errorf("%s: length %d exceeds destination view bounds [0, %d]", name, n, dst.Len())
+	}
+	if dst.b.ofString {
+		return nil, fmt.Errorf("%s: the destination view has the bytes of a string", name)
+	}
+	span, err := ip.raw.span(name, int64(src), int64(n))
+	if err != nil {
+		return nil, err
+	}
+	if b, narrow := dst.Bytes(); narrow {
+		copy(b, span)
+		return Void{}, nil
+	}
+	elems := dst.Elems()
+	for k, v := range span {
+		elems[k] = Number(v)
+	}
+	return Void{}, nil
+}
+
 func builtinRawMemcpy(ip *Interp, args []Value) (Value, error) {
 	a, err := rawArgs("__memcpy", args, 3)
 	if err != nil {

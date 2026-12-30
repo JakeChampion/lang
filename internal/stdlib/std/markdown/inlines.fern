@@ -804,7 +804,7 @@ function node(t: nodes.Tree, w: Work, s: u8[], k: i32, c: Cursor): (nodes.Tree, 
   if kind == LINK || kind == IMAGE {
     return (link_node(t, w, s, x, c, start), c);
   }
-  let x2 = t.open;
+  let x2 = t.current();
   let (_, sc, _, _) = t.pos(x2);
   (t.set_start(x2, c.line, sc).set_end(x2, c.line, col(c, end - 1)).leave(), c)
 }
@@ -906,7 +906,7 @@ function run_nodes(t0: nodes.Tree, w: Work, d: i32, c: Cursor, start: i32, end: 
   let m = dget(w, d, D_CLOSE);
   while m >= 0 {
     used += w.em[m * MS];
-    t = t.set_end(t.open, c.line, used).leave();
+    t = t.set_end(t.current(), c.line, used).leave();
     m = w.em[m * MS + 1];
   }
   let opened = col(c, end - 1) + 1;
@@ -932,7 +932,7 @@ function run_nodes(t0: nodes.Tree, w: Work, d: i32, c: Cursor, start: i32, end: 
       kind = nodes.STRONG;
     }
     t = t.enter(kind);
-    t = t.set_start(t.open, c.line, opened);
+    t = t.set_start(t.current(), c.line, opened);
     opened += w.em[m * MS];
     m = w.em[m * MS + 2];
   }

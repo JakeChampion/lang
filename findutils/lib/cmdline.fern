@@ -183,12 +183,12 @@ pub function env_size(envp: string[]): i64 {
 
 // The largest command line POSIX allows here.
 pub function posix_limit(): i64 {
-  arg_max() - HEADROOM - env_size(environ())
+  arg_max() - HEADROOM - env_size(process.environment())
 }
 
 // The largest command line that fits after the environment.
 pub function usable_limit(): i64 {
-  posix_limit() - env_size(environ())
+  posix_limit() - env_size(process.environment())
 }
 
 // The size of the buffer that the command lines fill.

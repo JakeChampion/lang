@@ -82,3 +82,24 @@ func TestIntegerLiteralLocalSharesItsInitWidth(t *testing.T) {
 		})
 	}
 }
+
+// A name in a struct pattern reads its literal field, so the literal takes the
+// type of the first use of the name.
+func TestStructPatternNameReadsItsLiteralField(t *testing.T) {
+	const box = "struct Box[T] { v: T }\n"
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"literal takes u8", "function main(): i32 { match (Box { v: 3 }) { Box { v: a } => { let r: u8 = a + 5u8; } } return 0; }\n", ""},
+		{"literal does not fit", "function main(): i32 { match (Box { v: 300 }) { Box { v: a } => { let r: u8 = a + 5u8; } } return 0; }\n", "E047"},
+		{"local does not fit", "function main(): i32 { let t = Box { v: 300 }; match (t) { Box { v: a } => { let r: u8 = a + 5u8; } } return 0; }\n", "E047"},
+		{"value match does not fit", "function main(): i32 { let r: u8 = match (Box { v: 300 }) { Box { v: a } => a + 5u8 }; return 0; }\n", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, box+test.src)
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

@@ -60,6 +60,8 @@ var typeFuzzCases = []struct {
 		[]string{"2:64 E045 map key type i32, expected string"}},
 	{"map-value-type", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, i32] = Map { \"a\": 1, \"b\": \"x\" }; return m.len(); }\n",
 		[]string{"2:69 E045 map value type string, expected i32"}},
+	{"map-unit-value-of-a-call", "import \"core/map\";\nfunction main(): i32 { let m = map.from([(\"a\", ())]); return m.len(); }\n",
+		[]string{"2:24 E045 map value type () is not supported — a set of keys is std/pset's `PSet`"}},
 	{"map-wide-later-value", "import \"core/map\";\nfunction main(): i32 { let m = Map { 1: 2, 3: 4294967296 }; return m.len(); }\n",
 		[]string{"2:47 E047 literal 4294967296 does not fit in i32"}},
 	{"map-value-past-its-annotation", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, u8] = Map { \"a\": 1, \"b\": 300 }; return m.len(); }\n",

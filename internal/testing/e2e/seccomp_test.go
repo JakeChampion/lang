@@ -204,11 +204,12 @@ function main(): i32 {
     if (port <= 0) { return 2; }
     return 0;
 }`},
-		{"caught signal", `import "std/signal";
+		{"caught signal", `import "std/result";
+import "std/signal";
 import "std/clock";
 import "std/process";
 function main(): i32 {
-    if (signal.catch(10) != 0) { return 1; }
+    if (signal.catch(10).is_err()) { return 1; }
     match (process.set_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 2; }
@@ -228,18 +229,20 @@ function main(): i32 {
     }
     return 4;
 }`},
-		{"raised signal", `import "std/signal";
+		{"raised signal", `import "std/result";
+import "std/signal";
 function main(): i32 {
-    if (signal.catch(10) != 0) { return 1; }
-    if (signal.raise(10) != 0) { return 2; }
+    if (signal.catch(10).is_err()) { return 1; }
+    if (signal.raise(10).is_err()) { return 2; }
     if (!signal.taken(10)) { return 3; }
     print("raised");
     return 0;
 }`},
-		{"interrupting catch", `import "std/signal";
+		{"interrupting catch", `import "std/result";
+import "std/signal";
 function main(): i32 {
-    if (signal.catch_interrupting(10) != 0) { return 1; }
-    if (signal.raise(10) != 0) { return 2; }
+    if (signal.catch_interrupting(10).is_err()) { return 1; }
+    if (signal.raise(10).is_err()) { return 2; }
     if (!signal.taken(10)) { return 3; }
     print("caught");
     return 0;

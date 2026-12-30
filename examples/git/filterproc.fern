@@ -58,7 +58,7 @@ pub function apply(p: Processes, cmd: string, top: string, path: string, input: 
   let before = signal.disposition(signal.SIGPIPE);
   signal.ignore(signal.SIGPIPE);
   let (status, ok, output, request_errors, fatal) = request(p, cmd, path, input, wanted, blob);
-  if before != signal.IGN {
+  if before != Some(signal.Ignored) {
     signal.default(signal.SIGPIPE);
   }
   errors = errors.concat(request_errors);
@@ -177,7 +177,7 @@ function start(p: Processes, cmd: string, top: string): (bool, string[], string)
   let before = signal.disposition(signal.SIGPIPE);
   signal.ignore(signal.SIGPIPE);
   let (caps, problem, fatal) = handshake(p, cmd);
-  if before != signal.IGN {
+  if before != Some(signal.Ignored) {
     signal.default(signal.SIGPIPE);
   }
   if fatal != "" {

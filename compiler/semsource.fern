@@ -1264,7 +1264,7 @@ function index(ix: ast.ExprIndex, s: State): Value {
     return define(s, ssasem.str_index(), [container.id, at.id], unchecked, "", typeinfo.t_u8());
   }
   let elem = typeinfo.array_elem(s.values[container.id]);
-  if !semtypes.concrete(elem, false) {
+  if !semtypes.concrete(elem, true) {
     return refused(s, "array projection contract");
   }
   define(s, ssasem.array_get(), [container.id, at.id], unchecked, "", elem)
@@ -1511,7 +1511,7 @@ function record_field(fa: ast.ExprFieldAccess, s: State): Value {
     return refused(s, "unsupported projection");
   };
   let at = util.index_of_str(sig.field_names, fa.field);
-  if at < 0 || !semtypes.concrete(sig.field_types[at], false) {
+  if at < 0 || !semtypes.concrete(sig.field_types[at], true) {
     return refused(s, "record projection contract");
   }
   field_read(s, container.id, at, fa.field, sig.field_types[at])
@@ -1533,7 +1533,7 @@ function written_fields(sl: ast.ExprStructLit, sig: checker.StructSig, s: State)
       return Written { s: s, ids: [], at: [] };
     }
     if !semtypes.equal(s.values[v.id], sig.field_types[slot]) {
-      return Written { s: fail(s, "record field type"), ids: [], at: [] };
+      return Written { s: fail(s, "record field type: " + typeinfo.spelling(s.values[v.id]) + " at " + typeinfo.spelling(sig.field_types[slot])), ids: [], at: [] };
     }
     v = kept_view(unaliased_view(v));
     s = v.s;
@@ -2802,7 +2802,7 @@ function builtin_length(recv: i32, s: State): Value {
 function builtin_append(c: ast.ExprCall, recv: i32, s: State): Value {
   let t = s.values[recv];
   let elem = typeinfo.array_elem(t);
-  if !semtypes.concrete(elem, false) {
+  if !semtypes.concrete(elem, true) {
     return refused(s, "unsupported call target");
   }
   let v = expr(c.args[0], s, elem);
@@ -2820,7 +2820,7 @@ function builtin_append(c: ast.ExprCall, recv: i32, s: State): Value {
 function builtin_with(c: ast.ExprCall, recv: i32, s: State): Value {
   let t = s.values[recv];
   let elem = typeinfo.array_elem(t);
-  if !semtypes.concrete(elem, false) {
+  if !semtypes.concrete(elem, true) {
     return refused(s, "unsupported call target");
   }
   let at = expr(c.args[0], s, typeinfo.t_i32());
@@ -2850,7 +2850,7 @@ function builtin_with(c: ast.ExprCall, recv: i32, s: State): Value {
 function builtin_swap(c: ast.ExprCall, recv: i32, s: State): Value {
   let t = s.values[recv];
   let elem = typeinfo.array_elem(t);
-  if !semtypes.concrete(elem, false) {
+  if !semtypes.concrete(elem, true) {
     return refused(s, "unsupported call target");
   }
   let i = expr(c.args[0], s, typeinfo.t_i32());
@@ -2875,7 +2875,7 @@ function builtin_swap(c: ast.ExprCall, recv: i32, s: State): Value {
 
 function builtin_truncate(c: ast.ExprCall, recv: i32, s: State): Value {
   let t = s.values[recv];
-  if !semtypes.concrete(typeinfo.array_elem(t), false) {
+  if !semtypes.concrete(typeinfo.array_elem(t), true) {
     return refused(s, "unsupported call target");
   }
   let n = expr(c.args[0], s, typeinfo.t_i32());
@@ -2902,7 +2902,7 @@ function concat_kernel(name: string, c: ast.ExprCall, s: State): bool {
   }
   let t = checked(c.args[0], s);
   if let typeinfo.TypeArray(a) = t {
-    return !a.view && !ssasem.is_view(a.elem) && semtypes.concrete(a.elem, false) && ssasem.same_elements(checked(c.args[1], s), t);
+    return !a.view && !ssasem.is_view(a.elem) && semtypes.concrete(a.elem, true) && ssasem.same_elements(checked(c.args[1], s), t);
   }
   false
 }
@@ -3265,6 +3265,8 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     } else if ssasem.is_map(checked(ast.ExprCall(c), s)) {
       want = checked(ast.ExprCall(c), s);
     }
+  } else if checker.is_array_step(c) && !semtypes.concrete(checked(fa.obj, s), false) {
+    want = expected;
   }
   let produced = expr(fa.obj, s, want);
   s = produced.s;
@@ -3533,7 +3535,7 @@ function cell_construction(c: ast.ExprCall, s: State, expected: typeinfo.Type): 
     return v;
   }
   let elem = s.values[v.id];
-  if !semtypes.concrete(elem, false) {
+  if !semtypes.concrete(elem, true) {
     return refused(s, "unresolved cell element type");
   }
   if ssasem.is_view(elem) {
@@ -4837,7 +4839,7 @@ function destructure_record(d: ast.Destr, whole: i32, s: State): State {
   }
   for i in 0..d.binds.len() {
     let at = util.index_of_str(sig.field_names, d.fields[i]);
-    if at < 0 || !semtypes.concrete(sig.field_types[at], false) {
+    if at < 0 || !semtypes.concrete(sig.field_types[at], true) {
       return fail(s, "record projection contract");
     }
     let part = field_read(s, whole, at, d.fields[i], sig.field_types[at]);
@@ -5892,7 +5894,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
     vtype = ssasem.map_value(m);
     elem = ssasem.map_key(m);
   }
-  if !semtypes.concrete(elem, false) {
+  if !semtypes.concrete(elem, true) {
     return fail(s, "unsupported iterable: " + typeinfo.spelling(s.values[it]));
   }
   let before = s.names.len();
@@ -7144,7 +7146,7 @@ function enum_members(e: semrecords.Enum, s: State, own out: Schemas): Schemas {
 
 function fields_resolved(sig: checker.StructSig): bool {
   for t in sig.field_types {
-    if !semtypes.concrete(t, false) {
+    if !semtypes.concrete(t, true) {
       return false;
     }
   }
@@ -7192,7 +7194,7 @@ function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, own out: 
   let variants = typed_variants(s, t);
   for v in variants {
     for field in v.fields {
-      if !semtypes.is_never(field.ty) && !semtypes.concrete(field.ty, false) {
+      if !semtypes.is_never(field.ty) && !semtypes.concrete(field.ty, true) {
         return Schemas { ...out, ok: false, why: "unresolved variant field type" };
       }
     }
@@ -7825,7 +7827,7 @@ function builtin_enum_entry(t: typeinfo.Type, s: State, own out: Schemas): Schem
   }
   for v in variants {
     for field in v.fields {
-      if !semtypes.is_never(field.ty) && !semtypes.concrete(field.ty, false) {
+      if !semtypes.is_never(field.ty) && !semtypes.concrete(field.ty, true) {
         return Schemas { ...out, ok: false, why: "unresolved variant field type" };
       }
     }

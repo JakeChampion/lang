@@ -4767,7 +4767,11 @@ function interp_findings(merged: ast.Module, pkgs: caps.Pkg[]): Finding[] {
 }
 
 function interp_findings_with_file(merged: ast.Module, pkgs: caps.Pkg[], entry_file: string): Finding[] {
-  let fs = errors_of(checker.build_gate_diags_with_file(merged, entry_file));
+  let gate = checker.build_gate_with_file(merged, entry_file);
+  let fs = errors_of(gate.diags);
+  if !has_error(fs) {
+    fs = with_findings(fs, errors_of(semlower.view_escape_diags(gate.typed)));
+  }
   if !has_error(fs) {
     fs = with_findings(fs, package_findings(merged, pkgs, host_target()));
   }

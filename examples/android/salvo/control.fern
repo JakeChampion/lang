@@ -18,7 +18,11 @@ import "./ui";
 pub struct Finger { id: i32, x: f32, y: f32 }
 
 // The input and output of the app. `read` gives "" for a file that does
-// not exist. `size` and `lock` take the pointer of a window. `request_frame`
+// not exist. `size` and `lock` take the pointer of a window. `layered` tells
+// that a GPU draws on the window. `show` then fills the window with a
+// colour and shows a frame of the size of the window over the picture of
+// the game, which the GPU makes larger to a rectangle. Its flag tells that
+// the frame changed. `request_frame`
 // asks for a Vsync event at the next frame of the display. `fingers` gives
 // each finger that is on the window after the touch event with its action.
 // `rate` opens the audio stream and gives its frames a second, `waiting`
@@ -30,6 +34,8 @@ pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
   post: (draw.Frame) => (),
+  layered: (usize) => bool,
+  show: (usize, i32, draw.Frame, bool, draw.Frame, look.Rect) => (),
   immersive: (bool) => (),
   keep_screen_on: (bool) => (),
   finish: () => (),
@@ -56,6 +62,9 @@ const NO_STEER: Steer = Steer { id: -1, x: 0.0f32, y: 0.0f32 };
 // that a Vsync event comes. `shown` tells that the window shows: from the
 // Start event to the Stop event. `awake` tells that the app keeps the screen
 // on. `dirty` tells that the screen is not the picture of the app.
+// `over` and `small` are the frames that a GPU shows: the buttons of the
+// app, and the picture of the game at its own size. `over_key` is the key
+// of the buttons that `over` shows.
 pub struct App {
   dev: Device,
   window: usize,
@@ -77,11 +86,14 @@ pub struct App {
   shown: bool,
   awake: bool,
   dirty: bool,
+  over: Option[draw.Frame],
+  small: Option[draw.Frame],
+  over_key: string,
 }
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: salvo.new_game(salvo.MIN_W), scores: [], place: -1, last_ns: 0, title_s: 0.0, pressed: false, steer: NO_STEER, on_beam: false, on_pod: false, keys: 0, sound: true, player: music.silent(), asked: false, shown: false, awake: false, dirty: true }
+  App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: salvo.new_game(salvo.MIN_W), scores: [], place: -1, last_ns: 0, title_s: 0.0, pressed: false, steer: NO_STEER, on_beam: false, on_pod: false, keys: 0, sound: true, player: music.silent(), asked: false, shown: false, awake: false, dirty: true, over: None, small: None, over_key: "" }
 }
 
 // The text of the file of settings when the sound is off.
@@ -151,7 +163,10 @@ function window_event(own s: App, e: android.Event): App {
       return App { ...s, window: w.ptr, dirty: true };
     },
     android.WindowDestroyed(_) => {
-      return App { ...s, window: 0 as usize };
+      if let Some(f) = s.over {
+        draw.release(f);
+      }
+      return App { ...s, window: 0 as usize, over: None };
     },
     _ => {
       return s;
@@ -471,9 +486,32 @@ function view(s: App): ui.View {
   ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, sound: s.sound, time: s.title_s }
 }
 
+// The GPU shows the buttons of the app over the picture of the game. The
+// app draws the buttons again only when they changed.
+function layered(own s: App): App {
+  let (w, h) = s.dev.size(s.window);
+  if w <= 0 || h <= 0 {
+    return s;
+  }
+  let v = view(s);
+  let (over, fresh) = arcade.sized(s.over, w, h);
+  let key = ui.over_key(v);
+  let changed = fresh || key != s.over_key;
+  if changed {
+    ui.render_over(over, v);
+  }
+  let (small, _) = arcade.sized(s.small, ui.layout(w, h).w, ui.HIGH);
+  ui.picture(small, v);
+  s.dev.show(s.window, look.bg(), over, changed, small, ui.place(w, h));
+  App { ...s, over: Some(over), small: Some(small), over_key: key, dirty: false }
+}
+
 function drawn(own s: App): App {
   if !s.dirty || s.window == 0 as usize || !s.shown {
     return s;
+  }
+  if s.dev.layered(s.window) {
+    return layered(s);
   }
   let f = s.dev.lock(s.window);
   if f.width == 0 {

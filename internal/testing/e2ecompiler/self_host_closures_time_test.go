@@ -255,7 +255,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 }
 
 // The time to compile a Map of N entries must grow less than the square of N.
-// A map literal is a chain of N calls, as is a written chain of `insert`, and
+// A map literal is a chain of N calls, and
 // the receiver of each call is the rest of the chain. The time grew with the
 // fourth power of N when each query on a call read that chain again (#21646).
 func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
@@ -267,7 +267,6 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 	}{
 		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 900},
 		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 900},
-		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n", 600},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program := func(entries int) string {
@@ -284,6 +283,38 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", tc.entries, short, 4*tc.entries, long)
 			}
 		})
+	}
+}
+
+// The memo of the checker compares two calls by address first, and then reads
+// no more of the chain (#21903). The limit is a multiple of the time of the
+// program with no calls, because a shorter chain takes too little to measure.
+func TestSelfHostMethodChainCompilesFast(t *testing.T) {
+	// The parser refuses a written chain of 2500 calls.
+	const calls, limit = 2400, 8
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	dir := t.TempDir()
+	compile := func(calls int) time.Duration {
+		var b strings.Builder
+		b.WriteString("import \"core/map\";\nfunction main(): i32 {\n  let m = Map { \"none\": 0 }")
+		for i := range calls {
+			fmt.Fprintf(&b, "\n    .insert(\"key%d\", %d)", i, i)
+		}
+		b.WriteString(";\n  return m.len();\n}\n")
+		src := filepath.Join(dir, "chain.fern")
+		if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", filepath.Join(dir, "out"), src, stdlib)
+	}
+	base, chain := compile(0), compile(calls)
+	for range 4 {
+		base, chain = min(base, compile(0)), min(chain, compile(calls))
+	}
+	t.Logf("no calls: %v, %d calls: +%v", base, calls, chain-base)
+	if chain-base > limit*base {
+		t.Errorf("%d calls take %v, more than %d times the %v of a program with no calls", calls, chain-base, limit, base)
 	}
 }
 

@@ -142,6 +142,9 @@ type formatter struct {
 	// The line of the brace that closes the brace at each position.
 	closes  map[ast.Position]int
 	columns map[int]ast.LineColumns
+	// Set in a trial print that looks for a line break. A value in it makes no
+	// trial of its own, so the time does not double at each level.
+	trial bool
 }
 
 func (f *formatter) blankBefore(line int) bool {
@@ -1456,8 +1459,12 @@ func isLetElseValue(e ast.Expr) bool {
 }
 
 func (f *formatter) spansLines(stmts []ast.Stmt) bool {
+	if f.trial {
+		return false
+	}
 	saved, ci := f.b, f.ci
-	defer func() { f.b, f.ci = saved, ci }()
+	defer func() { f.b, f.ci, f.trial = saved, ci, false }()
+	f.trial = true
 	for _, s := range stmts {
 		f.b = strings.Builder{}
 		f.formatStmt(s, 0)
@@ -2560,8 +2567,12 @@ func armLine(arms []*ast.MatchExprArm, groups []int, g int) int {
 }
 
 func (f *formatter) armsSpanLines(arms []*ast.MatchExprArm, groups []int) bool {
+	if f.trial {
+		return false
+	}
 	saved, ci := f.b, f.ci
-	defer func() { f.b, f.ci = saved, ci }()
+	defer func() { f.b, f.ci, f.trial = saved, ci, false }()
+	f.trial = true
 	for g, i := range groups {
 		f.b = strings.Builder{}
 		f.formatBefore(armLine(arms, groups, g+1), func() { f.formatExprArmGroup(arms, i) })

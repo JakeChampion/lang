@@ -143,6 +143,11 @@ function well(f: draw.Frame, l: Layout, g: blocks.Game): () {
   piece(f, g.piece, l.x0 + g.piece.x * l.cell, l.y0 + g.piece.y * l.cell, l.cell, look.ink());
 }
 
+// True when the games `a` and `b` have the same picture.
+pub function same(a: blocks.Game, b: blocks.Game): bool {
+  a.well == b.well && a.piece == b.piece && a.next == b.next && a.score == b.score && a.lines == b.lines && a.state == b.state
+}
+
 // The bar: the score, the next piece and the best score. The line below
 // it has the level and the count of the rows.
 function bar(f: draw.Frame, l: Layout, v: View): () {

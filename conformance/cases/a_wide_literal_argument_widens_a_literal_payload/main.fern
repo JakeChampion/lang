@@ -1,0 +1,27 @@
+// A literal argument that needs 64 bits gives `i64` to a receiver whose
+// payload is a literal.
+import "std/option";
+
+function two[T](x: T, y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  let c = args().len() >= 0;
+  print(Some(3).unwrap_or(5000000000));
+  let a = Some(3);
+  print(a.unwrap_or(5000000000));
+  let q = 4;
+  let b = Some(q);
+  print(b.unwrap_or(5000000000) + 5000000000);
+  let d = if c { None } else { Some(3) };
+  print(d.unwrap_or(-5000000000));
+  let e = Some(if c { let k = 6; k } else { 2 });
+  print(e.unwrap_or(two(1, 5000000000)));
+  let f = Some(Some(7));
+  print(f.unwrap_or(None).unwrap_or(5000000000));
+  let g = Some(8);
+  let h: i32 = g.unwrap_or(1);
+  print(h);
+  return 0;
+}

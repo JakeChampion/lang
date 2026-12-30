@@ -120,7 +120,7 @@ A worker on a scheduler holds the scheduler and its index there. A process worke
 <<2 pub struct Worker[T]>>=
 /// A worker whose result `join` returns. Every worker is joined (E067).
 @must_consume
-pub struct Worker[T] { sched: Option[dyn Scheduler], index: i32, pid: i32, region: i64, size: i64, ended: i32 }
+pub opaque struct Worker[T] { sched: Option[dyn Scheduler], index: i32, pid: i32, region: i64, size: i64, ended: i32 }
 ```
 
 ### `3 pub function spawn[T: Send](send body: () => T): Worker[T]`

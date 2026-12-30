@@ -593,6 +593,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 
 	info.GenericFuncs = map[string]*ast.FuncDecl{}
 	info.GenericStructs = map[string]*ast.StructDecl{}
+	prog.Monomorphized = true
 	newInfo, err := checker.CheckTarget(prog, info.Target)
 	if len(refused) > 0 {
 		// The generic functions of the refused calls are not instances, so
@@ -1103,6 +1104,7 @@ func substituteNode(n ast.Node, sub map[string]ast.Type) {
 				site.Receiver = substituteType(site.Receiver, sub)
 				x.Method = &site
 			}
+			mapDynSignature(x, func(t ast.Type) ast.Type { return substituteType(t, sub) })
 		case *ast.Ident:
 			for i := range x.TypeArgs {
 				x.TypeArgs[i] = substituteType(x.TypeArgs[i], sub)
@@ -1579,6 +1581,19 @@ func rewriteType(t ast.Type, info *checker.Info, into map[instKey][]ast.Type) as
 	return t
 }
 
+// mapDynSignature copies the call site, because clones of a body share it.
+func mapDynSignature(call *ast.Call, f func(ast.Type) ast.Type) {
+	if call.Method == nil || len(call.Method.DynSignature) == 0 {
+		return
+	}
+	site := *call.Method
+	site.DynSignature = make([]ast.Type, len(call.Method.DynSignature))
+	for i, t := range call.Method.DynSignature {
+		site.DynSignature[i] = f(t)
+	}
+	call.Method = &site
+}
+
 func rewriteBlockTypes(b *ast.Block, info *checker.Info, into map[instKey][]ast.Type) {
 	if b == nil {
 		return
@@ -1602,6 +1617,7 @@ func rewriteBlockTypes(b *ast.Block, info *checker.Info, into map[instKey][]ast.
 			for i := range x.TypeArgs {
 				x.TypeArgs[i] = rewrite(x.TypeArgs[i])
 			}
+			mapDynSignature(x, rewrite)
 		case *ast.Ident:
 			for i := range x.TypeArgs {
 				x.TypeArgs[i] = rewrite(x.TypeArgs[i])

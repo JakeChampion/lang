@@ -1,0 +1,154 @@
+// The signatures that a trait gives its methods, and the types that a call
+// through `dyn` reads from them.
+
+import "./ast";
+import "./parser";
+import "./typeref";
+import "./util";
+
+// The result type that the traits of `ty`, a `dyn` spelling, give the method
+// `name`, at the type arguments and the pinned types of `ty`.
+pub function dyn_result(ty: string, name: string, reqs: ast.TraitReq[]): Option[string] {
+  for tr in parser.dyn_trait_set(ty) {
+    let at = trait_index(util.base_type_name(tr), reqs);
+    if at >= 0 {
+      if let Some(m) = trait_method(reqs[at], name) {
+        return Some(at_trait_args(typeref.fn_tag_spelling(m.ret_type, m.ret_fn_ret, m.ret_fn_param_types), tr, reqs[at].type_params));
+      }
+    }
+  }
+  None
+}
+
+pub function exact_trait(tr: string, trait_reqs: ast.TraitReq[]): i32 {
+  let dot = tr.len() - 1;
+  while dot >= 0 && tr[dot] != b'.' {
+    dot -= 1;
+  }
+  let q = "";
+  let name = tr;
+  if dot >= 0 {
+    q = slice_unchecked(tr, 0, dot).to_owned();
+    name = slice_unchecked(tr, dot + 1, tr.len()).to_owned();
+  }
+  for i in 0..trait_reqs.len() {
+    if trait_reqs[i].trait_name == name && trait_reqs[i].module == q {
+      return i;
+    }
+  }
+  -1
+}
+
+function named_trait(tr: string, trait_reqs: ast.TraitReq[]): i32 {
+  for i in 0..trait_reqs.len() {
+    if trait_reqs[i].trait_name == tr {
+      return i;
+    }
+  }
+  -1
+}
+
+pub function trait_index(tr: string, reqs: ast.TraitReq[]): i32 {
+  let exact = exact_trait(util.base_type_name(tr), reqs);
+  if exact >= 0 {
+    return exact;
+  }
+  let i = named_trait(tr, reqs);
+  if i >= 0 {
+    return i;
+  }
+  let simple = typeref.derive_simple_name(tr);
+  if simple == tr {
+    return -1;
+  }
+  named_trait(simple, reqs)
+}
+
+pub function trait_method(req: ast.TraitReq, name: string): Option[ast.FuncDecl] {
+  for m in req.req_sigs {
+    if m.name == name {
+      return Some(m);
+    }
+  }
+  for m in req.default_sigs {
+    if m.name == name {
+      return Some(m);
+    }
+  }
+  None
+}
+
+pub function bracket_open(t: string): i32 {
+  if t.len() < 2 || t[t.len() - 1] != b']' {
+    return -1;
+  }
+  let bal = 0;
+  let i = t.len() - 1;
+  while i >= 0 {
+    if t[i] == b']' {
+      bal += 1;
+    } else if t[i] == b'[' {
+      bal -= 1;
+      if bal == 0 {
+        return i;
+      }
+    }
+    i -= 1;
+  }
+  -1
+}
+
+pub function at_trait_args(ret: string, spelling: string, tparams: string[]): string {
+  let open = bracket_open(spelling);
+  if open < 0 {
+    return ret;
+  }
+  let args: string[] = [];
+  let out = ret;
+  for raw in typeref.split_top_commas(slice_unchecked(spelling, open + 1, spelling.len() - 1).to_owned()) {
+    let entry = raw.trim();
+    let eq = pin_eq(entry);
+    if eq > 0 {
+      out = subst_self_proj(out, slice_unchecked(entry, 0, eq).to_owned().trim(), slice_unchecked(entry, eq + 1, entry.len()).to_owned().trim());
+    } else {
+      args = args.append(entry);
+    }
+  }
+  if args.len() == tparams.len() {
+    out = typeref.subst_ty(out, tparams, args);
+  }
+  out
+}
+
+function pin_eq(entry: string): i32 {
+  let depth = 0;
+  for i in 0..entry.len() {
+    let c = entry[i];
+    if c == b'(' || c == b'[' {
+      depth += 1;
+    } else if c == b')' || c == b']' {
+      depth -= 1;
+    } else if c == b'=' && depth == 0 && !(i + 1 < entry.len() && entry[i + 1] == b'>') {
+      return i;
+    }
+  }
+  -1
+}
+
+function subst_self_proj(t: string, name: string, val: string): string {
+  let pat = "Self::" + name;
+  let out = "";
+  let run = 0;
+  let i = 0;
+  while i < t.len() {
+    let end = i + pat.len();
+    if end <= t.len() && util.str_range_eq(t, i, end, pat) && (end == t.len() || !typeref.ident_byte(t[end] as i32)) && (i == 0 || !typeref.ident_byte(t[i - 1] as i32)) {
+      out = out + slice_unchecked(t, run, i) + val;
+      i = end;
+      run = i;
+    } else {
+      i += 1;
+    }
+  }
+  out + slice_unchecked(t, run, t.len())
+}

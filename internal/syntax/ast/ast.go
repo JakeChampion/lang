@@ -1327,6 +1327,9 @@ type MethodCallSite struct {
 	Receiver   Type
 	OwnerTrait string
 	Assoc      bool
+	// DynSignature holds the result and then the parameter types of a call
+	// through `dyn`, so that instances of them are made.
+	DynSignature []Type
 }
 
 type ModuleCallSite struct {
@@ -2375,20 +2378,23 @@ const EntryShadowPrefix = "__entry__"
 type LineColumns struct{ Head, Comma int }
 
 type Program struct {
-	Funcs             []*FuncDecl
-	Structs           []*StructDecl
-	TodoSites         []Position
-	Resources         []*ResourceDecl
-	Traits            []*TraitDecl
-	Impls             []*ImplDecl
-	Enums             []*EnumDecl
-	Consts            []*ConstDecl
-	FoldedConsts      []*ConstDecl // the consts constfold folded, as written, for the checker to type
-	Imports           []*Import
-	PubUses           []*PubUse
-	ModuleImports     map[string]map[string]bool
-	ModuleReexports   map[string]map[string]bool // the mangled names of the types each module re-exports
-	EntryModule       string
+	Funcs           []*FuncDecl
+	Structs         []*StructDecl
+	TodoSites       []Position
+	Resources       []*ResourceDecl
+	Traits          []*TraitDecl
+	Impls           []*ImplDecl
+	Enums           []*EnumDecl
+	Consts          []*ConstDecl
+	FoldedConsts    []*ConstDecl // the consts constfold folded, as written, for the checker to type
+	Imports         []*Import
+	PubUses         []*PubUse
+	ModuleImports   map[string]map[string]bool
+	ModuleReexports map[string]map[string]bool // the mangled names of the types each module re-exports
+	EntryModule     string
+	// Monomorphized reports that instances replaced the generic declarations.
+	// The signature of a trait method can still name one of them.
+	Monomorphized     bool
 	DirectImports     map[string]map[string]bool
 	LoadedStdlibPaths map[string]bool
 	CapGrants         map[string][]string

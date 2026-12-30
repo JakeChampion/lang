@@ -298,6 +298,8 @@ The `look` of a font tells its family, and whether it is bold or italic.
 A reader thus shows a page at a scale whose whole picture is too large, and `render.extent_of(page, scale)` gives the size of that whole picture.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It applies the blend mode and the soft mask of a graphics state, and it paints a transparency group as one object.
+In a group that is not isolated, a blend mode uses the pixels below the group.
+In a knockout group, each element replaces the paint of the elements before it.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces, `Lab` spaces and `Indexed` spaces.
 A colour of a calibrated space, or of an `ICCBased` space whose profile `std/icc` reads, has the sRGB colour of that space.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
@@ -307,6 +309,7 @@ It paints image XObjects and inline images: samples with no image filter, fax da
 It paints the shadings of the types 1 to 7, which include the meshes, for the operator `sh` and for a pattern with a shading.
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
 It paints the appearance stream of each annotation of the page, after the content.
+For an annotation with no such stream, it paints a mark for the usual kinds: the border of a link, a highlight, a line, a shape or a note.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page, in a `render.Known`.
 It also keeps the samples of the images, so the module reads an image one time for many paints and for many sections.
