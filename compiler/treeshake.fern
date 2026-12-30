@@ -2,6 +2,7 @@ import "./ast";
 import "./astwalk";
 import "./lexer";
 import "./parser";
+import "./typeref";
 import "./typeinfo";
 import "./util";
 import "std/string";
@@ -225,7 +226,7 @@ function ts_called_method(fa: ast.ExprFieldAccess, arity: i32, own acc: string[]
   let tag = ast.receiver_tag(fa.obj);
   let ft = util.base_type_name(tag);
   let m = ts_arity_root(fa.field, arity);
-  if (parser.type_ends_arr(tag)) {
+  if (typeref.type_ends_arr(tag)) {
     return acc.append(ts_qualified_root(ts_array_tag(), m)).append(ts_any_root(m));
   }
   if (ts_named_tag(ft)) {
@@ -542,12 +543,12 @@ function typed_method_name_of(fa: ast.ExprFieldAccess, arity: i32, lt: LocalType
     if (k >= 0) {
       let spelled = lt.types[k];
       if (spelled.starts_with("impl ")) {
-        for b in parser.split_plus_bounds(slice_unchecked(spelled, 5, spelled.len()).to_owned()) {
+        for b in typeref.split_plus_bounds(slice_unchecked(spelled, 5, spelled.len()).to_owned()) {
           acc = acc.append(ts_qualified_root(ts_impl_tag(b), m));
         }
         return acc;
       }
-      if (parser.type_ends_arr(spelled)) {
+      if (typeref.type_ends_arr(spelled)) {
         return acc.append(ts_qualified_root(ts_array_tag(), m)).append(ts_any_root(m));
       }
       let base = util.base_type_name(spelled);

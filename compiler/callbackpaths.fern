@@ -1,4 +1,3 @@
-import "./parser";
 import "./typeref";
 import "./ast";
 import "./util";
@@ -151,7 +150,7 @@ function projection_type_in(table: StructTable, ty: string, part: string): strin
     for member in decl.fields {
       if (util.str_range_eq(part, 2, part.len(), member.name) && part.starts_with("f:")) {
         if (args.len() == decl.type_params.len()) {
-          return parser.subst_ty(typeref.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types), decl.type_params, args);
+          return typeref.subst_ty(typeref.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types), decl.type_params, args);
         }
         return typeref.fn_tag_spelling(member.type_name, member.fn_ret, member.fn_param_types);
       }
@@ -176,7 +175,7 @@ function projection_variant_type(table: StructTable, ty: string, args: string[],
     if let Some(decl) = declaration(table, parts[1]) {
       if (slot >= 0 && slot < decl.fields.len()) {
         if (args.len() == decl.type_params.len()) {
-          return parser.subst_ty(decl.fields[slot].type_name, decl.type_params, args);
+          return typeref.subst_ty(decl.fields[slot].type_name, decl.type_params, args);
         }
         return decl.fields[slot].type_name;
       }

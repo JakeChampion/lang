@@ -3040,7 +3040,7 @@ function print_decl_tparams(type_params: string[], const_params: string[]): stri
   let parts: string[] = [];
   for tp in type_params {
     if (util.has_str(const_params, tp)) {
-      parts = parts.append(print_tparam(tp, parser.CONST_BOUND));
+      parts = parts.append(print_tparam(tp, typeref.CONST_BOUND));
     } else {
       parts = parts.append(tp);
     }
@@ -3049,7 +3049,7 @@ function print_decl_tparams(type_params: string[], const_params: string[]): stri
 }
 
 function print_tparam(name: string, bound: string): string {
-  if (parser.is_const_bound(bound)) {
+  if (typeref.is_const_bound(bound)) {
     return "const " + name + ": i32";
   }
   if (bound.len() == 0) {
