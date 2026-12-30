@@ -1,0 +1,8 @@
+import "std/array";
+
+function main(): i32 {
+  let xs = [5, 3, 8];
+  let n = xs.count();
+  print(f"{n}");
+  return 0;
+}

@@ -74,6 +74,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "core/cmp";
 import "std/quic/frames";
 import "std/quic/params";
 import "std/quic/recovery";
@@ -253,7 +254,7 @@ struct Stream {
   fin_sent: bool,
   fin_acked: bool,
   send_reset: i64,
-  reset_state: i32,
+  reset_state: __Delivery,
   blocked_at: i64,
   has_recv: bool,
   data: Reassembly,
@@ -264,17 +265,13 @@ struct Stream {
   max_dirty: bool,
   recv_reset: i64,
   stop: i64,
-  stop_state: i32,
+  stop_state: __Delivery,
   fin_read: bool,
 }
 
-const NONE: i32 = 0;
-
-const TO_SEND: i32 = 1;
-
-const SENT: i32 = 2;
-
-const ACKED: i32 = 3;
+// The delivery of a RESET_STREAM or a STOP_SENDING frame of a stream.
+@derive(cmp.Eq)
+enum __Delivery { NotAsked, ToSend, Sent, Acked }
 
 pub enum Event { Opened(i64), Readable(i64), ResetByPeer(i64, i64), StopRequested(i64, i64) }
 
@@ -388,7 +385,7 @@ function (s: Streams) __send_window(id: i64): i64 {
 function (s: Streams) __new_stream(id: i64): Stream {
   let window = s.__recv_window(id);
   let local = s.__is_local(id);
-  return Stream { id: id, closed: false, has_send: local || !__is_uni(id), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, send_reset: -1i64, reset_state: NONE, blocked_at: -1i64, has_recv: !local || !__is_uni(id), data: reassembly(), highest: 0 as i64, final_size: -1i64, recv_max: window, window: window, max_dirty: false, recv_reset: -1i64, stop: -1i64, stop_state: NONE, fin_read: false };
+  return Stream { id: id, closed: false, has_send: local || !__is_uni(id), buf: [], base: 0 as i64, sent: 0 as i64, acked: [], lost: [], send_max: s.__send_window(id), fin: false, fin_sent: false, fin_acked: false, send_reset: -1i64, reset_state: NotAsked, blocked_at: -1i64, has_recv: !local || !__is_uni(id), data: reassembly(), highest: 0 as i64, final_size: -1i64, recv_max: window, window: window, max_dirty: false, recv_reset: -1i64, stop: -1i64, stop_state: NotAsked, fin_read: false };
 }
 
 function (s: Streams) __find(id: i64): i32 {
@@ -560,7 +557,7 @@ pub function (s: Streams) stop(id: i64, code: i64): Streams {
   if st.stop >= 0 || st.recv_reset >= 0 || st.fin_read {
     return s.__refuse("");
   }
-  return s.__refuse("").__put(i, Stream { ...st, stop: code, stop_state: TO_SEND, data: st.data.__discard() });
+  return s.__refuse("").__put(i, Stream { ...st, stop: code, stop_state: ToSend, data: st.data.__discard() });
 }
 
 pub function (s: Streams) buffered(id: i64): i64 {
@@ -584,7 +581,7 @@ function __reset_send(st: Stream, code: i64): Stream {
   if st.send_reset >= 0 || st.fin_acked && st.buf.len() == 0 {
     return st;
   }
-  return Stream { ...st, buf: [], lost: [], acked: [], base: st.sent, send_reset: code, reset_state: TO_SEND };
+  return Stream { ...st, buf: [], lost: [], acked: [], base: st.sent, send_reset: code, reset_state: ToSend };
 }
 ```
 
@@ -839,17 +836,17 @@ function (s: Streams) __signals(room: i32): Streams {
   let i = 0;
   while i < cur.list.len() {
     let st = cur.list[i];
-    if st.reset_state == TO_SEND {
+    if st.reset_state == ToSend {
       cur = cur.__add(room, frames.ResetStreamFrame(frames.ResetStream { stream: st.id, code: st.send_reset, final_size: st.sent }));
       if cur.fit {
-        cur = cur.__put(i, Stream { ...st, reset_state: SENT });
+        cur = cur.__put(i, Stream { ...st, reset_state: Sent });
         st = cur.list[i];
       }
     }
-    if st.stop_state == TO_SEND {
+    if st.stop_state == ToSend {
       cur = cur.__add(room, frames.StopSending(st.id, st.stop));
       if cur.fit {
-        cur = cur.__put(i, Stream { ...st, stop_state: SENT });
+        cur = cur.__put(i, Stream { ...st, stop_state: Sent });
       }
     }
     i += 1;
@@ -1085,7 +1082,7 @@ pub function (s: Streams) acked(item: recovery.Resend): Streams {
         return s;
       }
       let st = s.list[i];
-      return s.__put(i, Stream { ...st, reset_state: ACKED }).__retire_done(i);
+      return s.__put(i, Stream { ...st, reset_state: Acked }).__retire_done(i);
     },
     _ => {
       return s;
@@ -1226,11 +1223,11 @@ function (s: Streams) __restate(id: i64, send: bool): Streams {
     return s;
   }
   let st = s.list[i];
-  if send && st.reset_state == SENT {
-    return s.__put(i, Stream { ...st, reset_state: TO_SEND });
+  if send && st.reset_state == Sent {
+    return s.__put(i, Stream { ...st, reset_state: ToSend });
   }
-  if !send && st.stop_state == SENT && st.recv_reset < 0 && st.final_size < 0 {
-    return s.__put(i, Stream { ...st, stop_state: TO_SEND });
+  if !send && st.stop_state == Sent && st.recv_reset < 0 && st.final_size < 0 {
+    return s.__put(i, Stream { ...st, stop_state: ToSend });
   }
   return s;
 }
@@ -1306,7 +1303,7 @@ function __send_done(st: Stream): bool {
     return true;
   }
   if st.send_reset >= 0 {
-    return st.reset_state == ACKED;
+    return st.reset_state == Acked;
   }
   return st.fin_acked && st.buf.len() == 0;
 }

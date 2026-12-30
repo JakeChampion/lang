@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./reserved";
 import "./dyntraits";
 import "./variantfields";
 import "./typeref";
@@ -829,7 +830,7 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
 
 // A variant under a built-in type's name does not take that name in a type.
 function bare_type(tn: string, ctx: RewriteCtx): string {
-  let builtin = parser.is_reserved_struct_name(tn) || parser.is_reserved_enum_name(tn);
+  let builtin = reserved.is_reserved_struct_name(tn) || reserved.is_reserved_enum_name(tn);
   if builtin && (util.has_str(ctx.own_variants, tn) || !ctx.declnames.has(tn)) {
     return tn;
   }

@@ -224,6 +224,8 @@ It finds the objects by a search when the cross-reference data is bad.
 `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
 The filters are Flate, LZW, ASCII85, ASCIIHex, run length, CCITT fax and JBIG2, with the PNG and the TIFF predictors.
 
+A stream stops at the two image filters `DCTDecode` and `JPXDecode`, and `std/pdf/render` decodes those with `std/jpeg` and `std/jpeg2000`.
+
 `std/fax.decode(data, options)` decodes the rows of a black-and-white picture from fax data: the codes of ITU-T T.4 (Group 3) and of ITU-T T.6 (Group 4).
 `fax.options(scheme, columns)` gives the options for one of the three schemes: `OneD`, `Mixed` and `TwoD`.
 The result has the rows before the first error, the error, and the bit of the data after the codes of the last row.
@@ -246,6 +248,7 @@ A sample has 1 to 16 bits, with a sign or without one.
 `size_of(data)` gives the width and the height from the header only.
 
 `max_pixels` is the limit of the samples of the image that the decoder keeps, and it also sets the budget of the work.
+`decode_in_budget(data, max_pixels, reduce, work)` takes the budget of the work from the caller, and it gives the work that the decoder did.
 The module does not read the code-blocks of Part 15 (HTJ2K) or the extensions of Part 2.
 
 `std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.

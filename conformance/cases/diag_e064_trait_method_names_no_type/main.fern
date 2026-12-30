@@ -1,0 +1,7 @@
+trait Tr {
+  function (self: Self) m(x: i32): Baar;
+}
+
+function main(): i32 {
+  return 0;
+}

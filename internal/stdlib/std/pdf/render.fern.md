@@ -116,11 +116,14 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - An image with the filter `DCTDecode` is a JPEG file. The file gives the count of its columns and of its rows, and each level of a component is a sample of 8 bits. The `Decode` array, the colour key and the colour space apply to those samples.
 - A JPEG file with four components has the four numbers of a CMYK colour. Adobe software writes a level of 255 for no ink, and the `Decode` array of such an image is `[1 0 1 0 1 0 1 0]`.
 - A JPEG file with three components gives its reds to a space with one number. A file with one component gives its level to each of the three numbers of a space. A file with a different count of components than the numbers of the space paints nothing.
+- An image with the filter `JPXDecode` is a JPEG 2000 image, which `std/jpeg2000` decodes. The file gives the count of its columns and of its rows. Each level is a sample of 8 bits, and the `Decode` array does not apply. The image needs no `BitsPerComponent` entry.
+- A JPEG 2000 image with no `ColorSpace` entry has the colour space of its file: gray, RGB or CMYK. A file with the sYCC space gives RGB levels. A file with no space is gray, RGB or CMYK for 1, 3 or 4 channels. In an `Indexed` space, the samples of the file are the entries of the table.
+- The `SMaskInData` entry of a JPEG 2000 image gives the opacity of the file to the image. A value of 1 makes the opacity the alpha of each sample. A value of 2 also says that the colours have the opacity as a factor, and the module removes the factor. A value of 0 gives an opaque image. A JPEG 2000 image with `ImageMask` paints nothing.
 - A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
 - An image with `Interpolate` and with fewer samples than pixels, across or down, has a colour between its samples. The colour of a pixel is between the four samples about its middle, and the middle of a sample has the colour of the sample. The alpha of a stencil and of a mask is between the samples too. An image with no such entry has the nearest sample, and so has an image with a sample or more for each pixel.
-- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with the filter `JPXDecode`. A JPEG file with damage also paints nothing.
+- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read. A JPEG file with damage also paints nothing, and so does JPEG 2000 data that `std/jpeg2000` does not read.
 - Data that stops before the end of an image has samples of 0 after its end.
-- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. A JPEG 2000 image also uses the work of its decoder, in the units of `std/jpeg2000`. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
 - `Known` keeps the samples of the images that the module read: 64 images and 67108864 bytes at most, and `with_image_limit` gives a different count of bytes. The oldest images go first. A later paint of such an image does not read it again. That paint uses the budget of the first read, so a page has the same picture with the image and without it.
 - The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The read of a mesh also uses 1 for each number that the module keeps. The paint of a mesh also uses 8 for each triangle. The box of a triangle is its part of the rectangle of the mask. The paint uses 4 for each row of the box, and 1 for each pixel of the box. A patch uses 1 for each corner of its grid, and it uses the work of the triangles of the grid. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
@@ -177,6 +180,7 @@ import "core/map";
 import "std/f64";
 import "std/i32";
 import "std/jpeg";
+import "std/jpeg2000";
 import "std/option";
 import "std/pdf";
 import "std/pdf/font";
@@ -2811,8 +2815,9 @@ function no_samples(): Samples {
 
 // What the dictionary of an image gives. `parts` is the count of the
 // numbers of a sample, and `key` has the ranges of a colour key mask.
-// `smooth` is the `Interpolate` entry.
-struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[], smooth: bool }
+// `smooth` is the `Interpolate` entry. `jpx` is true for an image with
+// the filter `JPXDecode`, and `soft` is its `SMaskInData` entry.
+struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[], smooth: bool, jpx: bool, soft: i32 }
 
 // The count of the numbers of a colour in the space `s`, or 0.
 function parts_of(s: Space): i32 {
@@ -2856,6 +2861,7 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
   let stencil = is_true(mask);
   let (space, seventh) = if stencil { (plain(GRAY), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
   let (smooth, eighth) = d.get_with_cost(dict, "Interpolate");
+  let (codec, ninth) = d.codec_with_cost(dict);
   let h = Header {
     width: read.int_of(width, 0),
     height: read.int_of(height, 0),
@@ -2866,8 +2872,10 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
     decode: decode,
     key: key,
     smooth: is_true(smooth),
+    jpx: codec == "JPXDecode",
+    soft: read.int_of(read.get(dict, "SMaskInData"), 0),
   };
-  return (h, first + second + third + fourth + fifth + sixth + seventh + eighth);
+  return (h, first + second + third + fourth + fifth + sixth + seventh + eighth + ninth);
 }
 
 // The count of the bytes of a row of the image `h`.
@@ -2887,16 +2895,23 @@ function (h: Header) work(): i64 {
   return count + h.space.tint[0].steps() * (if h.parts == 1 { 256i64 } else { count });
 }
 
+// Whether the image `h` has a size that the module reads.
+function (h: Header) is_sized(): bool {
+  return h.width >= 1 && h.height >= 1 && h.width as i64 * (h.height as i64) <= SAMPLES;
+}
+
 // Whether the module reads the samples of an image with the header `h`.
+// A JPEG 2000 image has its own count of bits, and it can have its own
+// colour space.
 function (h: Header) is_read(): bool {
+  if h.jpx {
+    return h.is_sized() && !h.stencil;
+  }
   let bits = h.bits;
   if bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16 {
     return false;
   }
-  if h.width < 1 || h.height < 1 || h.parts < 1 {
-    return false;
-  }
-  return h.width as i64 * (h.height as i64) <= SAMPLES && h.stride() * (h.height as i64) <= read.LIMIT as i64;
+  return h.parts >= 1 && h.is_sized() && h.stride() * (h.height as i64) <= read.LIMIT as i64;
 }
 
 // The value of the part `i` of the row of samples that starts at the byte
@@ -3233,8 +3248,13 @@ function refitted(bytes: u8[], channels: i32, parts: i32, count: i32): u8[] {
 
 // The header of the image `h` with the data `data`. A JPEG file gives
 // the size of its frame, and its samples have 8 bits. Data that is not a
-// JPEG file gives a header with no size.
+// JPEG file gives a header with no size. The same applies to a JPEG
+// 2000 image, which also has no `Decode` array.
 function framed(h: Header, data: read.Data): Header {
+  if data.codec == "JPXDecode" {
+    let (width, height) = jpeg2000.size_of(data.bytes).unwrap_or((0, 0));
+    return Header { ...h, width: width, height: height, bits: 8, decode: [] };
+  }
   if data.codec != "DCTDecode" {
     return h;
   }
@@ -3263,6 +3283,72 @@ function coloured(h: Header, b: u8[]): Samples {
     return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha, smooth: h.smooth };
   }
   return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth };
+}
+
+// The entries of an `Indexed` space from the first plane of `image`: one
+// byte for each sample. A plane with a different size gives no entries.
+function entries_of(image: jpeg2000.Image): u8[] {
+  let p = image.planes[0];
+  if p.width != image.width || p.height != image.height {
+    return [];
+  }
+  let out = __alloc_u8(p.width * p.height);
+  for i in 0..out.len() {
+    out = out.with(i, image.samples[p.base + i].clamp(0, 255) as u8);
+  }
+  return out;
+}
+
+// The levels `data` of samples with `parts` levels each, without the
+// factor of the alpha `alpha`.
+function unfactored(own data: u8[], alpha: [u8], parts: i32): u8[] {
+  for i in 0..alpha.len() {
+    let a = alpha[i] as i32;
+    if a > 0 && a < 255 {
+      for k in 0..parts {
+        data = data.with(parts * i + k, (data[parts * i + k] as i32 * 255 / a).min(255) as u8);
+      }
+    }
+  }
+  return data;
+}
+
+// The samples `s` of a JPEG 2000 image with the opacity `alpha` of its
+// file. `soft` is the `SMaskInData` entry of the image: 1 for an opacity
+// that is the alpha, and 2 for colours that also have it as a factor.
+function with_opacity(own s: Samples, alpha: u8[], soft: i32): Samples {
+  if soft < 1 || soft > 2 || alpha.len() != s.width * s.height {
+    return s;
+  }
+  let Samples { width, height, parts, data, alpha: _, smooth } = s;
+  let levels = if soft == 2 { unfactored(data, alpha, parts) } else { data };
+  return Samples { width: width, height: height, parts: parts, data: levels, alpha: alpha, smooth: smooth };
+}
+
+// The samples of the JPEG 2000 image `b` of an image with the header
+// `h`, which has the size of the image of `b`. An image with no colour
+// space in `h` has the space of `b`.
+function jpx_samples(h: Header, image: jpeg2000.Image): Samples {
+  let jpeg2000.Pixels { width, height, channels, bytes, alpha } = image.pixels();
+  let space = if h.parts > 0 { h.space } else { plain(channels) };
+  let real = Header { ...h, space: space, parts: parts_of(space) };
+  let count = h.width * h.height;
+  let levels = if space.kind == INDEXED { entries_of(image) } else { refitted(bytes, channels, real.parts, count) };
+  if width != h.width || height != h.height || levels.len() != real.parts * count {
+    return no_samples();
+  }
+  return with_opacity(coloured(real, levels), alpha, h.soft);
+}
+
+// The samples of the JPEG 2000 image `b` as `jpx_samples` gives them,
+// and the work of the decoder. `left` is the budget that remains. An
+// image that needs more has no samples, and a cost of more than `left`.
+function jpx_of(h: Header, b: [u8], left: i64): (Samples, i64) {
+  let (decoded, work) = jpeg2000.decode_in_budget(b, SAMPLES, 0, left);
+  let Ok(image) = decoded else {
+    return (no_samples(), if work >= left { left + 1i64 } else { work });
+  };
+  return (jpx_samples(h, image), work);
 }
 
 // The samples of the data `data` of an image with the header `h`. Data
@@ -3294,6 +3380,10 @@ function read_samples(h: Header, data: read.Data, left: i64): (Samples, i64) {
   let work = real.work();
   if work > left {
     return (no_samples(), left + 1i64);
+  }
+  if data.codec == "JPXDecode" {
+    let (samples, more) = jpx_of(real, data.bytes, left - work);
+    return (samples, work + more);
   }
   return (samples_of(real, data), work);
 }

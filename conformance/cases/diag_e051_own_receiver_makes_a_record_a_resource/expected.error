@@ -1,0 +1,2 @@
+E051
+the call that gives it can return a value that it does not own. A value of "Samples" is not a copy, because the method "wider" takes an `own` receiver: declare the record `@value` if each value is plain data

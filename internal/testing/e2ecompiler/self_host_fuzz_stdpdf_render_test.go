@@ -145,14 +145,41 @@ func pdfDrawnFontFile(shows string) []byte {
 	return drawn.table("/Root 1 0 R")
 }
 
+// The content of pdfJPXFile.
+const pdfJPXPaints = "q 36 0 0 28 0 0 cm /Im1 Do Q q 36 0 0 28 36 0 cm /Im2 Do Q"
+
+// pdfJPXFile returns a file with the page content paints and two JPEG 2000
+// images of tests/stdlib/jpeg2000_vectors.fern. The first image is a
+// codestream with a colour space of the PDF file. The second image is a JP2
+// file with its own colour space and its opacity.
+func pdfJPXFile(tb testing.TB, paints string) []byte {
+	tb.Helper()
+	data := map[string][]byte{}
+	for _, v := range jpeg2000Vectors(tb) {
+		data[v.name] = v.data
+	}
+	stream, file := data["one component"], data["opacity after the colours"]
+	if stream == nil || file == nil {
+		tb.Fatal("jpeg2000_vectors.fern does not have the two cases of the file")
+	}
+	w := newPDF()
+	w.object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	w.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 72 28] >>")
+	w.object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R /Im2 6 0 R >> >> >>")
+	w.stream(4, "", []byte(paints))
+	w.stream(5, "/Subtype /Image /Width 36 /Height 28 /ColorSpace /DeviceGray /Filter /JPXDecode", stream)
+	w.stream(6, "/Subtype /Image /Width 36 /Height 28 /SMaskInData 1 /Filter /JPXDecode", file)
+	return w.table("/Root 1 0 R")
+}
+
 // pdfPaintedSeeds returns the files that the renderer tests compare with
 // PDFium: paths, text with each kind of font program, images, shadings,
 // patterns and forms. The two files with fonts that have no font program
-// follow them.
+// follow them, and then the file with JPEG 2000 images.
 func pdfPaintedSeeds(tb testing.TB) [][]byte {
 	tb.Helper()
 	files := append(pdfVectorFiles(tb, "pdf_render_vectors.fern"), pdfVectorFiles(tb, "pdf_render_image_vectors.fern")...)
-	return append(files, pdfNamedFontFile(pdfNamedShows), pdfDrawnFontFile(pdfDrawnShows))
+	return append(files, pdfNamedFontFile(pdfNamedShows), pdfDrawnFontFile(pdfDrawnShows), pdfJPXFile(tb, pdfJPXPaints))
 }
 
 func pdfRenderSeeds(tb testing.TB) [][]byte {
@@ -197,5 +224,9 @@ func TestSelfHostStdPDFRenderSeeds(t *testing.T) {
 		if with, blank := runStdReader(t, bin, "pdf-render", file(shows)), runStdReader(t, bin, "pdf-render", file("q Q")); with == blank {
 			t.Errorf("the %s font: the page with text and the page with no text have the same picture, %q", name, with)
 		}
+	}
+	// The JPEG 2000 images have ink.
+	if with, blank := runStdReader(t, bin, "pdf-render", pdfJPXFile(t, pdfJPXPaints)), runStdReader(t, bin, "pdf-render", pdfJPXFile(t, "q Q")); with == blank {
+		t.Errorf("the page with JPEG 2000 images and the page with no image have the same picture, %q", with)
 	}
 }

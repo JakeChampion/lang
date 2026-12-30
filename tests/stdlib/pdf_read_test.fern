@@ -448,6 +448,30 @@ function with_stream(keys: string, data: [u8]): Result[read.Document, test.TestO
   return opened(one_page().stream(5, keys, data).table("/Root 1 0 R"));
 }
 
+// The image filter where `Document.stream` stops for the stream 5 of a
+// file whose stream has the keys `keys`, and the cost of the read.
+function codec_of(keys: string): string {
+  let Ok(d) = with_stream(keys, "FFD8>".as_bytes()) else {
+    return "no document";
+  };
+  let (name, cost) = d.codec_with_cost(d.object(5));
+  return name + " " + cost.to_string();
+}
+
+// `codec_with_cost` gives the image filter of a stream from its
+// dictionary. An array of filters has a cost, and so does a reference
+// to the filters.
+function test_codec(): test.TestOutcome {
+  let Ok(d) = with_stream("", "x".as_bytes()) else {
+    return test.fail("no document");
+  };
+  let (name, cost) = d.codec_with_cost(pdf.Null);
+  return all_of([
+    test.assert_eq([codec_of("/Filter [/ASCIIHexDecode /DCTDecode]"), codec_of("/Filter /JPXDecode"), codec_of("/Filter /DCT"), codec_of("/Filter [/AHx /Fl]"), codec_of(""), codec_of("/Filter 4 0 R")].join("|"), "DCTDecode 2|JPXDecode 0|DCTDecode 0| 2| 0| 34"),
+    test.assert_eq(name + " " + cost.to_string(), " 0"),
+  ]);
+}
+
 function test_filters(): Result[test.TestOutcome, test.TestOutcome] {
   let hex = with_stream("/Filter /ASCIIHexDecode", "48 65 6c\n6C 6F 2>".as_bytes())?;
   let a85 = with_stream("/Filter /ASCII85Decode", "9jqo^BlbD-BleB1DJ+*+F(f,q z @/~>".as_bytes())?;
@@ -1500,6 +1524,7 @@ function main(): i32 {
   r = r.it("a second save replaces, frees and adds objects", () => settled(test_updates()));
   r = r.it("a table that names a cross-reference stream", () => settled(test_table_with_stream()));
   r = r.it("each filter decodes", () => settled(test_filters()));
+  r = r.it("the image filter of a stream", test_codec);
   r = r.it("LZW with clear codes, and a code that is not in the table", () => settled(test_lzw()));
   r = r.it("the PNG and the TIFF predictors", () => settled(test_predictors()));
   r = r.it("fax data", () => settled(test_fax()));
