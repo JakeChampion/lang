@@ -5491,7 +5491,7 @@ func TestSelfHostCheckerBundleDifferentialX86_64(t *testing.T) {
 		{"send-impl-by-hand-e021", "import \"std/worker\";\nstruct Box { n: i32 }\nimpl worker.Send for Box {}\nfunction main(): i32 { return 0; }\n"},
 		{"send-unbounded-type-parameter-e100", "import \"std/worker\";\nfunction once[T](x: T): T { let w = worker.spawn((): T => x); return w.join(); }\nfunction main(): i32 { return once(1); }\n"},
 		{"send-result-crosses-e021", "import \"std/worker\";\nfunction main(): i32 { let w = worker.spawn((): Cell[i32] => cell_new(1)); return 0; }\n"},
-		{"send-service-state-stays", "import \"std/worker\";\nstruct Held { p: worker.Pool, n: i32 }\nfunction main(): i32 { let s = worker.service((): Held => Held { p: worker.pool(1, (b: u8[]): u8[] => b), n: 0 }, (own h: Held, request: u8[], out: worker.Outbox): Held => h); return 0; }\n"},
+		{"send-service-state-stays", "import \"std/worker\";\nstruct Held { p: worker.Pool, n: i32 }\nfunction main(): i32 { let s = worker.service((): own Held => Held { p: worker.pool(1, (b: u8[]): u8[] => b), n: 0 }, (own h: Held, request: u8[], out: worker.Outbox): own Held => h); return 0; }\n"},
 	}
 
 	for _, tc := range progs {
