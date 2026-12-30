@@ -20,6 +20,13 @@ func TestAndroidReadBook(t *testing.T) {
 	runAppSuite(t, readApp, "book_test.fern")
 }
 
+// shelf_test.fern checks the text that the app saves: the place and the
+// bookmarks of each document. It checks also a text that the module did
+// not write, the order of the bookmarks, and the most documents.
+func TestAndroidReadShelf(t *testing.T) {
+	runAppSuite(t, readApp, "shelf_test.fern")
+}
+
 // paint_test.fern checks the painter of a page: the glyphs of the text at
 // two scales, the colours of the two themes, the lines of a link, a rule
 // and a picture.
@@ -43,8 +50,8 @@ func TestAndroidReadPdfBook(t *testing.T) {
 // touches and the keys that turn a page, the bar, the size of the text,
 // the table of contents, the saved place, a book from a different app, a
 // new size of the window, the links, the night theme, the items for an
-// accessibility service, the voice that reads the book, and the bar of a
-// search with the keyboard of the system. It runs the app on a PDF file
+// accessibility service, the voice that reads the book, the bookmarks,
+// and the bar of a search with the keyboard of the system. It runs the app on a PDF file
 // also: its pages, its links, its outline, a page that is larger than
 // the column, its saved page, the voice, and a search. A page with much
 // work does not stop the app, and the voice waits for the text of such a

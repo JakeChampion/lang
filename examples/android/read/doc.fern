@@ -6,6 +6,7 @@ import "std/option";
 import "std/pdf/font";
 import "std/result";
 import "std/string";
+import "std/utf8";
 import "./book";
 import "./paint";
 import "./pdfbook";
@@ -254,6 +255,39 @@ pub function (own d: Reading) at_mark(m: book.Mark): Reading {
   return match (d) {
     Epub(r) => Epub(r.at_mark(m)),
     Pdf(r) => Pdf(r.at(m.spine)),
+  };
+}
+
+// True when the place `m` is on the open page.
+pub function (d: Reading) holds(m: book.Mark): boolean {
+  return match (d) {
+    Epub(r) => m.spine == r.chapter.spine && r.chapter.shaped.page_at(r.chapter.pages, m.place) == r.page,
+    Pdf(r) => m.spine == r.page,
+  };
+}
+
+// The most characters of the words of a label.
+const LABEL: i32 = 60;
+
+// A name for the open page, for a bookmark: the first words of the page.
+// A page of a PDF file has its number before the words. A page with no
+// text has only its number.
+pub function (d: Reading) label(m: Room): string {
+  let words = "";
+  for p in d.passages(m) {
+    if (words == "") {
+      words = p.text.replace("\n", " ").trim().to_owned();
+    }
+  }
+  let cs = words.chars();
+  let cut = if (cs.len() > LABEL) { utf8.encode_all(cs.take(LABEL)).trim_end() + "..." } else { words };
+  let number = "Page " + (d.page() + 1).to_string();
+  if (cut == "") {
+    return number;
+  }
+  return match (d) {
+    Epub(_) => cut,
+    Pdf(_) => number + ": " + cut,
   };
 }
 

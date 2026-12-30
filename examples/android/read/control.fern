@@ -15,6 +15,7 @@ import "std/utf8";
 import "./book";
 import "./doc";
 import "./paint";
+import "./shelf";
 
 // The input and output of the app. `size` and `lock` take the pointer of a
 // window. `given` gives the bytes of a book that a different app sent,
@@ -67,6 +68,9 @@ const FOOT: i32 = 40;
 const BAR: i32 = 56;
 
 const ENTRY: i32 = 48;
+
+// The width of the button for a bookmark, above the table of contents.
+const MARK: i32 = 176;
 
 // The least room for the title of the book in the bar. The bar of a
 // narrow window has no title.
@@ -136,6 +140,10 @@ pub struct App {
   reader: Option[doc.Reading],
   // The places that the person left with a link, the last one at the end.
   trail: book.Mark[],
+  // What the app saved for the documents that are not open.
+  shelf: shelf.Shelf,
+  // The bookmarks of the open document, in the order of the pages.
+  marks: shelf.Bookmark[],
   // True when the device has a voice that can read.
   speaks: boolean,
   // The passage of the page that the voice reads, or -1.
@@ -161,7 +169,8 @@ pub struct App {
 // window. `density` is the count of the pixels of one density-independent
 // pixel.
 pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f64, bytes: u8[]): App {
-  let zoom = saved_zoom(dev.load());
+  let saved = shelf.parse(dev.load());
+  let zoom = if (ZOOMS.contains(saved.zoom)) { saved.zoom } else { 100 };
   let theme = if (dev.night()) { paint.night() } else { paint.day() };
   return App {
     dev: dev,
@@ -181,6 +190,8 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     sent: false,
     reader: None,
     trail: [],
+    shelf: saved,
+    marks: [],
     speaks: false,
     aloud: -1,
     waits: false,
@@ -204,44 +215,14 @@ function (a: App) scale(): f64 {
   return a.density * (a.zoom as f64) / 100.0;
 }
 
-// The saved text has the size of the text and the place in a book in its
-// first line: four numbers. Its second line is the identifier of the book.
-function numbers_of(saved: string): i32[] {
-  let out: i32[] = [];
-  let lines = saved.split("\n");
-  if (lines.len() == 0) {
-    return out;
-  }
-  for word in lines[0].split(" ") {
-    if let Ok(v) = word.parse[i32]() {
-      out = out.append(v);
-    }
-  }
-  return out;
-}
-
-function saved_zoom(saved: string): i32 {
-  let ns = numbers_of(saved);
-  return if (ns.len() == 4 && ZOOMS.contains(ns[0])) { ns[0] } else { 100 };
-}
-
-// The place that the saved text has for the book `id`.
-function saved_mark(saved: string, id: string): Option[book.Mark] {
-  let ns = numbers_of(saved);
-  let lines = saved.split("\n");
-  if (ns.len() != 4 || lines.len() < 2 || lines[1] != id || id == "") {
-    return None;
-  }
-  return Some(book.Mark { spine: ns[1], place: page.Place { block: ns[2], at: ns[3] } });
-}
-
-// Saves the size of the text and the place of the reader.
+// Saves the size of the text, and the place and the bookmarks of the
+// open document. The records of the other documents stay.
 function kept(a: App): void {
   let Some(r) = a.reader else {
     return;
   };
-  let m = r.mark();
-  a.dev.save(a.zoom.to_string() + " " + m.spine.to_string() + " " + m.place.block.to_string() + " " + m.place.at.to_string() + "\n" + r.id());
+  let open = shelf.Volume { id: r.id(), place: r.mark(), marks: a.marks };
+  a.dev.save(shelf.Shelf { ...a.shelf, zoom: a.zoom }.with(open).text());
 }
 
 // Asks the loop for a frame, one time for each `Vsync`.
@@ -309,12 +290,14 @@ function opened(own a: App, m: doc.Room, bytes: u8[]): App {
       if (sent) {
         a.dev.keep(bytes);
       }
-      let at = saved_mark(a.dev.load(), r.id());
-      let placed = if let Some(mark) = at { r.at_mark(mark) } else { r };
-      return App { ...a, reader: Some(placed), trail: [], problem: "", layer: Page, query: "", scroll: 0 };
+      let saved = shelf.parse(a.dev.load());
+      let record = saved.volume(r.id());
+      let marks = record.map((v: shelf.Volume): shelf.Bookmark[] => v.marks).unwrap_or([]);
+      let placed = if let Some(v) = record { r.at_mark(v.place) } else { r };
+      return App { ...a, reader: Some(placed), trail: [], shelf: saved, marks: marks, problem: "", layer: Page, query: "", scroll: 0 };
     },
     Err(why) => {
-      return App { ...a, reader: None, trail: [], problem: "The app cannot open this book: " + why + ".", layer: Page };
+      return App { ...a, reader: None, trail: [], marks: [], problem: "The app cannot open this book: " + why + ".", layer: Page };
     }
   }
 }
@@ -557,7 +540,32 @@ function (a: App) quiet(): i32 {
   return draw.with_alpha(a.theme.ink, 150);
 }
 
+// True when the open page has a bookmark.
+function (a: App) marked(): boolean {
+  let Some(r) = a.reader else {
+    return false;
+  };
+  for b in a.marks {
+    if (r.holds(b.mark)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Draws the ribbon of a bookmark above the column, with its right edge
+// at `right`. The lower end of the ribbon has a notch.
+function (a: App) ribbon(f: draw.Frame, right: i32): void {
+  let half = a.dp(5);
+  let tall = a.dp(HEAD - 3);
+  f.fill(right - 2 * half, a.top, 2 * half, tall, a.theme.ink);
+  for j in 0..half {
+    f.fill(right - half - j - 1, a.top + tall - half + j, 2 * (j + 1), 1, a.theme.paper);
+  }
+}
+
 // Draws the page of the reader, or the problem, and the line below it.
+// A page with a bookmark has a ribbon.
 function with_page(own a: App, f: draw.Frame): App {
   let (x, y, w, h) = a.column();
   let Some(r) = a.reader else {
@@ -568,6 +576,9 @@ function with_page(own a: App, f: draw.Frame): App {
   };
   let mark = doc.Mark { passage: a.aloud, pad: a.dp(3), color: a.theme.mark };
   a = App { ...a, painter: r.draw(f, a.painter, x, y, a.room(), mark) };
+  if (a.marked()) {
+    a.ribbon(f, x + w);
+  }
   let line = a.footer();
   let quiet = a.quiet();
   let base = y + h + a.dp(26);
@@ -598,12 +609,23 @@ function with_bar(own a: App, f: draw.Frame): App {
   return if (room < least) { a } else { a.written(f, name, 700, 17, from, base, room, ink) };
 }
 
-// The height of the table of contents in pixels.
+// The height of the list of the bookmarks and of the table of contents
+// in pixels.
 function (a: App) list_height(): i32 {
   if let Some(r) = a.reader {
-    return r.entry_count() * a.dp(ENTRY);
+    return (a.marks.len() + r.entry_count()) * a.dp(ENTRY);
   }
   return 0;
+}
+
+// What the button for a bookmark does, for its label.
+function (a: App) mark_label(): string {
+  return if (a.marked()) { "Remove the bookmark" } else { "Add a bookmark" };
+}
+
+// The left edge of the button for a bookmark in a window `w` wide.
+function (a: App) mark_left(w: i32): i32 {
+  return w - a.right - a.dp(MARK);
 }
 
 // The top of the first entry of the table of contents in the window.
@@ -611,8 +633,23 @@ function (a: App) list_top(): i32 {
   return a.top + a.dp(BAR);
 }
 
-// Draws the table of contents: a title, and an entry for each part of
-// the book. The entry of the open page is bold.
+// The row `k` of the list above which the table of contents shows: its
+// text, how far its text is from the left edge in steps, and whether
+// its text is bold. The bookmarks are first, each with a ribbon before
+// its text, and the bookmarks of the open page are bold. The entries of
+// the table of contents follow, and `here` is the entry of the open page.
+function (a: App) row(r: doc.Reading, k: i32, here: i32): (string, i32, boolean) {
+  let n = a.marks.len();
+  if (k < n) {
+    return (a.marks[k].label, 1, r.holds(a.marks[k].mark));
+  }
+  let p = r.entry_at(k - n);
+  return (p.title, p.depth.min(4), k - n == here);
+}
+
+// Draws the bookmarks and the table of contents: a title, the button
+// for a bookmark of the open page, and a row for each bookmark and for
+// each part of the book. The entry of the open page is bold.
 function with_contents(own a: App, f: draw.Frame): App {
   let Some(r) = a.reader else {
     return a;
@@ -622,20 +659,27 @@ function with_contents(own a: App, f: draw.Frame): App {
   let here = r.entry();
   let ink = a.theme.ink;
   let x = a.left + a.dp(SIDE);
-  for k in 0..r.entry_count() {
+  for k in 0..a.marks.len() + r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
     if (top + row > a.list_top() && top < f.height) {
-      let p = r.entry_at(k);
-      let from = x + p.depth.min(4) * a.dp(16);
+      let (words, depth, bold) = a.row(r, k, here);
+      let from = x + depth * a.dp(16);
       let base = top + row / 2 + a.dp(6);
       let room = f.width - a.right - a.dp(SIDE) - from;
-      a = a.written(f, p.title, if (k == here) { 700 } else { 400 }, 16, from, base, room, ink);
+      if (k < a.marks.len()) {
+        f.fill(x, top + row / 2 - a.dp(8), a.dp(4), a.dp(16), ink);
+      }
+      a = a.written(f, words, if (bold) { 700 } else { 400 }, 16, from, base, room, ink);
     }
   }
   f.fill(0, 0, f.width, a.list_top(), a.theme.paper);
   f.fill(0, a.list_top(), f.width, a.dp(1).max(1), a.quiet());
   let base = a.top + a.dp(BAR) / 2 + a.dp(6);
-  return a.written(f, "Contents", 700, 17, x, base, f.width, ink);
+  let label = a.mark_label();
+  let middle = a.mark_left(f.width) + a.dp(MARK) / 2;
+  let room = a.mark_left(f.width) - x;
+  a = a.centred(f, label, 700, 15, middle, base, ink);
+  return a.written(f, "Contents", 700, 17, x, base, room, ink);
 }
 
 // Draws the screen of the app on `f`.
@@ -650,8 +694,8 @@ pub function picture(own a: App, f: draw.Frame): App {
 }
 
 // The ids of the items that an accessibility service reads. A passage of
-// the page has an id from ITEM_TEXT, and an entry of the table of
-// contents has an id from ITEM_ENTRY.
+// the page has an id from ITEM_TEXT. A row of the list of the bookmarks
+// and of the table of contents has an id from ITEM_ENTRY.
 const ITEM_BEFORE: i32 = 1;
 
 const ITEM_NEXT: i32 = 2;
@@ -677,6 +721,8 @@ const ITEM_FIND_BEFORE: i32 = 11;
 const ITEM_FIND_NEXT: i32 = 12;
 
 const ITEM_FIND_DONE: i32 = 13;
+
+const ITEM_MARK: i32 = 14;
 
 const ITEM_TEXT: i32 = 100;
 
@@ -705,7 +751,7 @@ function (a: App) place(): string {
   let Some(r) = a.reader else {
     return "";
   };
-  let pages = "page " + (r.page() + 1).to_string() + " of " + r.count().to_string();
+  let pages = "page " + (r.page() + 1).to_string() + " of " + r.count().to_string() + (if (a.marked()) { ", with a bookmark" } else { "" });
   let name = a.title();
   let told = if (name == "") { pages } else { name + ", " + pages };
   let note = a.note();
@@ -759,20 +805,25 @@ function (a: App) bar_items(): android.AccessItem[] {
   return out;
 }
 
-// The entries of the table of contents that show.
+// The title, the button for a bookmark, and the bookmarks and the
+// entries of the table of contents that show.
 function (a: App) entry_items(): android.AccessItem[] {
   let (w, h) = a.dev.size(a.window);
   let x = a.left + a.dp(SIDE);
   let wide = w - a.right - a.dp(SIDE) - x;
   let row = a.dp(ENTRY);
-  let out = [item(ITEM_HEADING, x, a.top, wide, a.dp(BAR), "Contents", 0)];
+  let out = [item(ITEM_HEADING, x, a.top, a.mark_left(w) - x, a.dp(BAR), "Contents", 0)];
   let Some(r) = a.reader else {
     return out;
   };
-  for k in 0..r.entry_count() {
+  let action = if (a.marked()) { "Remove the bookmark of this page" } else { "Add a bookmark for this page" };
+  out = out.append(item(ITEM_MARK, a.mark_left(w), a.top, a.dp(MARK), a.dp(BAR), action, android.ACCESS_CLICK));
+  for k in 0..a.marks.len() + r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
     if (top >= a.list_top() && top + row <= h) {
-      out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, r.entry_at(k).title, android.ACCESS_CLICK));
+      let (words, _, _) = a.row(r, k, -1);
+      let name = if (k < a.marks.len()) { "Bookmark: " + words } else { words };
+      out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, name, android.ACCESS_CLICK));
     }
   }
   return out;
@@ -887,23 +938,46 @@ function page_tap(own a: App, x: i32, y: i32): App {
   return moved(a, forward);
 }
 
-// A touch of the table of contents at the row `y`: the reader goes to
-// the entry there.
-function contents_tap(own a: App, y: i32): App {
+// The app with a bookmark for the open page, or with no bookmark for a
+// page that has one. The app shows the page again.
+function bookmarked(own a: App): App {
+  let Some(r) = a.reader else {
+    return a;
+  };
+  let marks = if (a.marked()) {
+    a.marks.filter((b: shelf.Bookmark): boolean => !r.holds(b.mark))
+  } else { shelf.added(a.marks, shelf.Bookmark { mark: r.mark(), label: r.label(a.room()) }) };
+  return turned(App { ...a, marks: marks, layer: Page });
+}
+
+// A touch of the list of the bookmarks and of the table of contents at
+// (x, y): the reader goes to the row there. A touch of the button above
+// the list sets the bookmark of the open page.
+function contents_tap(own a: App, x: i32, y: i32): App {
+  let (w, _) = a.dev.size(a.window);
+  if (y < a.list_top() && y >= a.top && x >= a.mark_left(w)) {
+    return bookmarked(a);
+  }
   let k = if (y < a.list_top()) { -1 } else { (y - a.list_top() + a.scroll) / a.dp(ENTRY) };
   return entered(a, k);
 }
 
-// The page of the entry `k` of the table of contents, or the page that
-// the reader has for a `k` that is no entry.
+// The app at the page of the row `k` of the list. The list has the
+// bookmarks and then the table of contents. A `k` that is no row keeps
+// the page of the reader.
 function entered(own a: App, k: i32): App {
   let Some(r) = a.reader else {
     return a;
   };
-  if (k < 0 || k >= r.entry_count()) {
+  let n = a.marks.len();
+  if (k < 0 || k >= n + r.entry_count()) {
     return ask(App { ...a, layer: Page });
   }
-  return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_entry(k)));
+  if (k < n) {
+    let m = a.marks[k].mark;
+    return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_mark(m)));
+  }
+  return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_entry(k - n)));
 }
 
 // The app at the first page with the text of the field of the search.
@@ -953,6 +1027,9 @@ function accessed(own a: App, id: i32): App {
   if (id >= ITEM_ENTRY) {
     return if (a.layer == Contents) { entered(a, id - ITEM_ENTRY) } else { a };
   }
+  if (id == ITEM_MARK) {
+    return if (a.layer == Contents) { bookmarked(a) } else { a };
+  }
   if (id == ITEM_BEFORE || id == ITEM_NEXT) {
     return moved(a, id == ITEM_NEXT);
   }
@@ -968,7 +1045,7 @@ function accessed(own a: App, id: i32): App {
 // A finger that went up at (x, y) and did not move.
 function tapped(own a: App, x: i32, y: i32): App {
   return match (a.layer) {
-    Contents => contents_tap(a, y),
+    Contents => contents_tap(a, x, y),
     Bar => if (y < a.top + a.dp(BAR)) {
       bar_tap(a, x)
     } else { ask(App { ...a, layer: Page }) },
@@ -1270,7 +1347,7 @@ pub function targets(a: App): string {
   let size = a.dp(BAR);
   let y = a.top + size / 2;
   let bs = a.buttons(w);
-  let entry = a.list_top() + a.dp(ENTRY) / 2;
+  let entry = a.list_top() + a.marks.len() * a.dp(ENTRY) + a.dp(ENTRY) / 2;
   return f"contents {bs[0].x + size},{y} larger {bs[1].x + size / 2},{y} smaller {bs[2].x + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
 }
 

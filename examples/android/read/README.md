@@ -57,6 +57,12 @@ size of the text, from 80% to 200%. `Contents` shows the table of
 contents, and a touch of an entry opens that part of the book. The back
 key closes the table of contents or the bar, and then the app.
 
+`Add a bookmark`, above the table of contents, sets a bookmark for the
+open page. A page with a bookmark has a ribbon at its top right corner.
+The bookmarks show above the table of contents with the first words of
+their pages, and a touch of a bookmark opens its page. On a page with a
+bookmark, the button is `Remove the bookmark`.
+
 An accessibility service, such as TalkBack, reads the text of the page,
 one paragraph at a time. Below the text, it finds the name of the part
 of the book with the number of the page. Two buttons there turn the
@@ -94,6 +100,11 @@ shows also the number of the page and the count of the pages of the
 document. The app saves the place and the size of the text at each turn
 of a page. A new size of the text or of the window keeps the first words
 of the page on the page.
+
+The app saves the place and the bookmarks of each of the last 64
+documents that you read. A document that you open again starts at its
+place. A bookmark of a book is a place in the text, so it stays with its
+words when the size of the text changes.
 
 The app breaks a word at the end of a line with a hyphen, for text in
 English. The language of a document that gives none is the language of
@@ -146,6 +157,7 @@ the widths of the 14 standard fonts of PDF.
 | `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
+| `shelf.fern` | The text that the app saves: the size of the text, and the place and the bookmarks of each document. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
@@ -222,6 +234,11 @@ let after = reader.next().settled(-1);
 `control.fern` holds a `doc.Reading`. A function of the app that changes
 the document moves it out of the app, and puts the new document in.
 
+`shelf.fern` reads and writes the saved text. The text has one record on
+each line: the size of the text, and then the identifier, the place and
+the bookmarks of each document. `shelf.parse` gives an empty shelf for a
+text that the module did not write.
+
 The tests of each part run on the host. `control_test.fern` runs the app
 on a device with a frame in memory. `emulator_check.py` runs the APK on
 an emulator.
@@ -246,7 +263,7 @@ documentation of `std/epub/page` has the time of each step.
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
-- Bookmarks, and a selection of text.
+- Highlights and notes, and a selection of text.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
