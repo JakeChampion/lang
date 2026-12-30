@@ -10,6 +10,7 @@ import "./reserved";
 import "./builtinenums";
 import "./typeargs";
 import "./dyntraits";
+import "./dynsigs";
 import "./assocproj";
 import "./typevars";
 import "./variantfields";
@@ -3927,15 +3928,6 @@ function tp_bound_for(ptype: string, type_params: string[], bound_traits: string
   return "";
 }
 
-function e021_trait_idx(tr: string, trait_reqs: ast.TraitReq[]): i32 {
-  for i in 0..trait_reqs.len() {
-    if trait_reqs[i].trait_name == tr {
-      return i;
-    }
-  }
-  return -1;
-}
-
 function e021_scope_has_impl(impls: ast.ImplInfo[], trait_name: string, impl_type: string): bool {
   let base = util.base_type_name(impl_type);
   for imp in impls {
@@ -4317,7 +4309,7 @@ function trait_entails(reqs: ast.TraitReq[], have: string, want: string, seen: s
   if simple == want {
     return true;
   }
-  let idx = trait_req_idx(have, reqs);
+  let idx = dynsigs.trait_index(have, reqs);
   if idx < 0 || util.has_str(seen, simple) {
     return false;
   }
@@ -4521,7 +4513,7 @@ function declared_bound_trait_req(mod: ast.Module, base: string, module: string)
         let qi = util.index_of_str(sight.qualifiers, q);
         if qi >= 0 && qi < sight.direct.len() {
           let canonical = decltypes.canonical_imported_trait(sight.direct[qi], name, sight.reexport_keys, sight.reexport_targets);
-          return derive_trait_idx(canonical, mod.trait_reqs);
+          return dynsigs.exact_trait(canonical, mod.trait_reqs);
         }
       }
     }
@@ -15614,7 +15606,7 @@ function unsafe_impl_diags(mod: ast.Module): util.Diag[] {
     if !fd.is_unsafe || fd.impl_trait.len() == 0 {
       continue;
     }
-    let idx = trait_req_idx(fd.impl_trait, mod.trait_reqs);
+    let idx = dynsigs.trait_index(fd.impl_trait, mod.trait_reqs);
     if idx < 0 {
       continue;
     }
@@ -15653,9 +15645,9 @@ function qualified_sig_name(fa: ast.ExprFieldAccess, s: Scope): string {
 
 function dyn_method_unsafe(traits: string, name: string, s: Scope): bool {
   for tr in parser.dyn_trait_set("dyn " + traits) {
-    let idx = trait_req_idx(util.base_type_name(tr), s.trait_reqs);
+    let idx = dynsigs.trait_index(util.base_type_name(tr), s.trait_reqs);
     if idx >= 0 {
-      if let Some(m) = trait_req_sig(s.trait_reqs[idx], name) {
+      if let Some(m) = dynsigs.trait_method(s.trait_reqs[idx], name) {
         return m.is_unsafe;
       }
     }
@@ -19850,13 +19842,20 @@ function array_step(c: ast.ExprCall): (ast.Expr, ast.Expr, bool) {
   return (c.callee, c.callee, false);
 }
 
+// The receiver of an append or a with call has the type of the call.
+pub function is_array_step(c: ast.ExprCall): bool {
+  return array_step(c).2;
+}
+
 // holds_open_array is true when `e` is, or holds in a tuple or array part, an
-// empty array literal that nothing gives an element type.
+// empty array literal that nothing gives an element type. An append or a with
+// call on such a value is one too.
 function holds_open_array(e: ast.Expr): bool {
-  if empty_array_rooted(e) {
+  let root = array_step_root(e);
+  if empty_array_literal(root) {
     return true;
   }
-  if let ast.ExprTuple(t) = e {
+  if let ast.ExprTuple(t) = root {
     for el in t.elements {
       if holds_open_array(el) {
         return true;
@@ -19864,8 +19863,11 @@ function holds_open_array(e: ast.Expr): bool {
     }
     return false;
   }
-  if let ast.ExprArray(arr) = e {
+  if let ast.ExprArray(arr) = root {
     return open_elements(arr.elements);
+  }
+  if let ast.ExprIndex(ix) = root {
+    return holds_open_array(ix.array);
   }
   return false;
 }
@@ -19898,7 +19900,7 @@ function open_elements(els: ast.Expr[]): bool {
   let inner: ast.Expr[] = [];
   for el in els {
     if !empty_array_rooted(el) {
-      let ast.ExprArray(a) = el else {
+      let ast.ExprArray(a) = array_step_root(el) else {
         return false;
       };
       for x in a.elements {
@@ -20491,22 +20493,6 @@ function assoc_miss(): AssocHit {
   return AssocHit { generic_decl: None, ret_own: false, found: false, ret: "", owner: "", params: [], param_own: [], is_const: false };
 }
 
-function trait_req_idx(tr: string, reqs: ast.TraitReq[]): i32 {
-  let exact = derive_trait_idx(util.base_type_name(tr), reqs);
-  if exact >= 0 {
-    return exact;
-  }
-  let i = e021_trait_idx(tr, reqs);
-  if i >= 0 {
-    return i;
-  }
-  let simple = typeref.derive_simple_name(tr);
-  if simple == tr {
-    return -1;
-  }
-  return e021_trait_idx(simple, reqs);
-}
-
 function bounds_in_module(b: string, module: string): string {
   if module.len() == 0 || typeref.is_const_bound(b) {
     return b;
@@ -20526,7 +20512,7 @@ function bounds_in_module(b: string, module: string): string {
 }
 
 function trait_assoc_req(reqs: ast.TraitReq[], tr: string, field: string, seen: string[]): AssocHit {
-  let idx = trait_req_idx(util.base_type_name(tr), reqs);
+  let idx = dynsigs.trait_index(util.base_type_name(tr), reqs);
   if idx < 0 {
     return assoc_miss();
   }
@@ -20561,9 +20547,9 @@ function trait_assoc_req(reqs: ast.TraitReq[], tr: string, field: string, seen: 
 
 function dyn_method(traits: string, name: string, s: Scope): Option[ast.FuncDecl] {
   for tr in parser.dyn_trait_set("dyn " + traits) {
-    let idx = trait_req_idx(util.base_type_name(tr), s.trait_reqs);
+    let idx = dynsigs.trait_index(util.base_type_name(tr), s.trait_reqs);
     if idx >= 0 {
-      match trait_req_sig(s.trait_reqs[idx], name) {
+      match dynsigs.trait_method(s.trait_reqs[idx], name) {
         Some(m) => {
           return Some(m);
         },
@@ -20574,54 +20560,31 @@ function dyn_method(traits: string, name: string, s: Scope): Option[ast.FuncDecl
   return None;
 }
 
-function trait_req_sig(req: ast.TraitReq, name: string): Option[ast.FuncDecl] {
-  for m in req.req_sigs {
-    if m.name == name {
-      return Some(m);
-    }
-  }
-  for m in req.default_sigs {
-    if m.name == name {
-      return Some(m);
-    }
-  }
-  return None;
-}
-
 function dyn_method_type(traits: string, name: string, s: Scope): typeinfo.Type {
-  for tr in parser.dyn_trait_set("dyn " + traits) {
-    let idx = trait_req_idx(util.base_type_name(tr), s.trait_reqs);
-    if idx >= 0 {
-      match trait_req_sig(s.trait_reqs[idx], name) {
-        Some(m) => {
-          let ret = dyn_ret_at_spelling(m.ret_type, tr, s.trait_reqs[idx].type_params);
-          if ret.len() == 0 || typesubst.subst_self(ret, "__dyn") != ret {
-            return t_unknown("dyn method result spells Self");
-          }
-          return s.resolve_type(ret);
-        },
-        None => {}
-      }
-    }
+  let Some(ret) = dynsigs.dyn_result("dyn " + traits, name, s.trait_reqs) else {
+    return t_unknown("no method `" + name + "` on `dyn " + traits + "`");
+  };
+  if ret.len() == 0 || typesubst.subst_self(ret, "__dyn") != ret {
+    return t_unknown("dyn method result spells Self");
   }
-  return t_unknown("no method `" + name + "` on `dyn " + traits + "`");
+  return enum_instances(s.resolve_type(ret), s);
 }
 
 function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinfo.Type {
   for tr in parser.dyn_trait_set("dyn " + traits) {
-    let idx = trait_req_idx(util.base_type_name(tr), s.trait_reqs);
+    let idx = dynsigs.trait_index(util.base_type_name(tr), s.trait_reqs);
     if idx >= 0 {
-      match trait_req_sig(s.trait_reqs[idx], name) {
+      match dynsigs.trait_method(s.trait_reqs[idx], name) {
         Some(m) => {
           if k >= m.params.len() {
             return t_unknown("no such parameter");
           }
           let p = m.params[k];
-          let pt = dyn_ret_at_spelling(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), tr, s.trait_reqs[idx].type_params);
+          let pt = dynsigs.at_trait_args(typeref.fn_tag_spelling(p.type_name, p.fn_ret, p.fn_param_types), tr, s.trait_reqs[idx].type_params);
           if pt.len() == 0 || typesubst.subst_self(pt, "__dyn") != pt {
             return t_unknown("dyn method parameter spells Self");
           }
-          return s.resolve_type(pt);
+          return enum_instances(s.resolve_type(pt), s);
         },
         None => {}
       }
@@ -20630,59 +20593,35 @@ function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinf
   return t_unknown("no method `" + name + "` on `dyn " + traits + "`");
 }
 
-function dyn_ret_at_spelling(ret: string, spelling: string, tparams: string[]): string {
-  let open = e021_bracket_open(spelling);
-  if open < 0 {
-    return ret;
-  }
-  let args: string[] = [];
-  let out = ret;
-  for raw in typeref.split_top_commas(slice_unchecked(spelling, open + 1, spelling.len() - 1).to_owned()) {
-    let entry = raw.trim();
-    let eq = pin_eq(entry);
-    if eq > 0 {
-      out = subst_self_proj(out, slice_unchecked(entry, 0, eq).to_owned().trim(), slice_unchecked(entry, eq + 1, entry.len()).to_owned().trim());
-    } else {
-      args = args.append(entry);
-    }
-  }
-  if args.len() == tparams.len() {
-    out = typeref.subst_ty(out, tparams, args);
-  }
-  return out;
+// The type that names the instances of the generic enums in `t`. A module
+// before the enum instances has none, and `t` stays as it is.
+function enum_instances(t: typeinfo.Type, s: Scope): typeinfo.Type {
+  return parts_mapped(t, (p: typeinfo.Type) => enum_instance(p, s));
 }
 
-function pin_eq(entry: string): i32 {
-  let depth = 0;
-  for i in 0..entry.len() {
-    let c = entry[i];
-    if c == b'(' || c == b'[' {
-      depth += 1;
-    } else if c == b')' || c == b']' {
-      depth -= 1;
-    } else if c == b'=' && depth == 0 && !(i + 1 < entry.len() && entry[i + 1] == b'>') {
-      return i;
+// The instance of the enum `t`, whose arguments already name instances.
+function enum_instance(t: typeinfo.Type, s: Scope): typeinfo.Type {
+  if let typeinfo.TypeFunc(f) = t {
+    let params = f.param_types.map((p: typeinfo.Type) => enum_instances(p, s));
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: params, ret_type: enum_instances(f.ret_type, s) });
+  }
+  let typeinfo.TypeUnion(u) = t else {
+    return t;
+  };
+  if u.args.len() == 0 {
+    return t;
+  }
+  for sig in s.unions.unions {
+    if sig.instance.len() > 0 && util.has_mangled_head(sig.name, u.name) {
+      if let typeinfo.TypeUnion(of) = s.resolve_type(sig.instance) {
+        let args = of.args.map((a: typeinfo.Type) => enum_instances(a, s));
+        if of.name == u.name && semtypes.equal_list(args, u.args) {
+          return s.resolve_type(sig.name);
+        }
+      }
     }
   }
-  return -1;
-}
-
-function subst_self_proj(t: string, name: string, val: string): string {
-  let pat = "Self::" + name;
-  let out = "";
-  let run = 0;
-  let i = 0;
-  while i < t.len() {
-    let end = i + pat.len();
-    if end <= t.len() && util.str_range_eq(t, i, end, pat) && (end == t.len() || !typeref.ident_byte(t[end] as i32)) && (i == 0 || !typeref.ident_byte(t[i - 1] as i32)) {
-      out = out + slice_unchecked(t, run, i) + val;
-      i = end;
-      run = i;
-    } else {
-      i += 1;
-    }
-  }
-  return out + slice_unchecked(t, run, t.len());
+  return t;
 }
 
 function dyn_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, traits: string, s: Scope): util.Diag[] {
@@ -20791,7 +20730,7 @@ function bound_method_owners(s: Scope, tname: string, field: string, receiver: b
 }
 
 function trait_method_owners(s: Scope, bound: string, field: string, receiver: bool, acc: string[]): string[] {
-  let idx = trait_req_idx(typeref.parse_type_ref(bound).base, s.trait_reqs);
+  let idx = dynsigs.trait_index(typeref.parse_type_ref(bound).base, s.trait_reqs);
   if idx < 0 {
     return acc;
   }
@@ -20835,7 +20774,7 @@ function trait_key_name(key: string): string {
 
 function trait_bound_method(s: Scope, bound: string, self: string, field: string, seen: string[]): Option[MethodSig] {
   let ref = typeref.parse_type_ref(bound);
-  let idx = trait_req_idx(ref.base, s.trait_reqs);
+  let idx = dynsigs.trait_index(ref.base, s.trait_reqs);
   if idx < 0 {
     return None;
   }
@@ -20878,7 +20817,7 @@ function trait_bound_method(s: Scope, bound: string, self: string, field: string
 }
 
 function trait_provides(reqs: ast.TraitReq[], tr: string, field: string, seen: string[]): bool {
-  let idx = trait_req_idx(tr, reqs);
+  let idx = dynsigs.trait_index(tr, reqs);
   if idx < 0 {
     return true;
   }
@@ -21696,7 +21635,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
   let (recv, stored, step) = array_step(c);
   if let ast.ExprFieldAccess(efa) = c.callee {
     if let ast.ExprArray(root) = array_step_root(efa.obj) {
-      if !step && root.elements.len() == 0 && root.elem_ty.len() == 0 {
+      if !step && root.elem_ty.len() == 0 && open_elements(root.elements) {
         return out.append(dg_at("E020", "empty array literal needs a type annotation", root.line, root.col));
       }
     }
@@ -25665,6 +25604,9 @@ function (s: Scope) bound_method_param_types(c: ast.ExprCall, asig: MethodSig, r
 }
 
 function for_iter_diags(fr: ast.StmtFor, s: Scope): util.Diag[] {
+  if holds_open_array(fr.iter) {
+    return [dg_at("E020", "empty array literal needs a type annotation", fr.line, fr.col)];
+  }
   let none: util.Diag[] = [];
   if let ast.ExprCall(rc) = fr.iter {
     if for_iter_is_range(fr.iter) {
@@ -40301,7 +40243,7 @@ function tp_bound_send(s: Scope, tname: string): bool {
 // Whether the trait spelled tr is `std/worker`'s `Send`: the marker that
 // every send-safe type satisfies and that no impl declares.
 function is_send_trait(s: Scope, tr: string): bool {
-  let idx: i32 = trait_req_idx(util.base_type_name(tr), s.trait_reqs);
+  let idx: i32 = dynsigs.trait_index(util.base_type_name(tr), s.trait_reqs);
   if idx < 0 {
     return false;
   }
@@ -47696,7 +47638,7 @@ function e021_self_matches(req: ast.FuncDecl, im: ast.ImplInfo, tparams: string[
 function e021_req_spelling(t: string, im: ast.ImplInfo, tparams: string[], impls: ast.ImplInfo[]): string {
   let spelled = typesubst.subst_self(t, im.impl_type);
   if tparams.len() > 0 {
-    spelled = dyn_ret_at_spelling(spelled, im.trait_ref, tparams);
+    spelled = dynsigs.at_trait_args(spelled, im.trait_ref, tparams);
   }
   return assocproj.resolve_proj_in_type(spelled, impls);
 }
@@ -47711,7 +47653,7 @@ function e021_has_impl(mod: ast.Module, trait_name: string, impl_type: string): 
 }
 
 function e021_supertrait_impl(mod: ast.Module, spelling: string, self: string): bool {
-  let idx = trait_req_idx(util.base_type_name(spelling), mod.trait_reqs);
+  let idx = dynsigs.trait_index(util.base_type_name(spelling), mod.trait_reqs);
   if idx < 0 {
     return false;
   }
@@ -47781,7 +47723,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
   let recv = e021_receivers(mod);
   for req in mod.trait_reqs {
     for parent in req.supertraits {
-      let idx = trait_req_idx(util.base_type_name(parent), mod.trait_reqs);
+      let idx = dynsigs.trait_index(util.base_type_name(parent), mod.trait_reqs);
       if idx >= 0 {
         let want = mod.trait_reqs[idx].type_params.len();
         let got = typeref.parse_type_ref(parent).args.len();
@@ -47931,25 +47873,6 @@ function e021_derive_conforms(mod: ast.Module, recv: util.NameIndex, tr: string,
   return true;
 }
 
-function derive_trait_idx(tr: string, trait_reqs: ast.TraitReq[]): i32 {
-  let dot = tr.len() - 1;
-  while dot >= 0 && tr[dot] != b'.' {
-    dot -= 1;
-  }
-  let q = "";
-  let name = tr;
-  if dot >= 0 {
-    q = slice_unchecked(tr, 0, dot).to_owned();
-    name = slice_unchecked(tr, dot + 1, tr.len()).to_owned();
-  }
-  for i in 0..trait_reqs.len() {
-    if trait_reqs[i].trait_name == name && trait_reqs[i].module == q {
-      return i;
-    }
-  }
-  return -1;
-}
-
 function derive_import_unloaded(mod: ast.Module, tr: string): bool {
   let dot = tr.len() - 1;
   while dot >= 0 && tr[dot] != b'.' {
@@ -48066,7 +47989,7 @@ function derive_type_gap(mod: ast.Module, recv: util.NameIndex, tr: string, tidx
 
 function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
   let kind = typeref.derive_simple_name(tr);
-  let tidx = derive_trait_idx(tr, mod.trait_reqs);
+  let tidx = dynsigs.exact_trait(tr, mod.trait_reqs);
   if tidx < 0 {
     let written = parser.derive_spelling(tr);
     // A derive with the mark has no import that a driver did not load.
@@ -48312,7 +48235,7 @@ function e021_dyn_target(type_name: string): string {
     return "";
   }
   let t = e021_dyn_element(type_name);
-  let cut = e021_bracket_open(t);
+  let cut = dynsigs.bracket_open(t);
   if cut > 0 {
     return slice_unchecked(t, 0, cut).to_owned();
   }
@@ -48327,33 +48250,13 @@ function e021_dyn_element(type_name: string): string {
   return t + "";
 }
 
-function e021_bracket_open(t: string): i32 {
-  if t.len() < 2 || t[t.len() - 1] != b']' {
-    return -1;
-  }
-  let bal = 0;
-  let i = t.len() - 1;
-  while i >= 0 {
-    if t[i] == b']' {
-      bal += 1;
-    } else if t[i] == b'[' {
-      bal -= 1;
-      if bal == 0 {
-        return i;
-      }
-    }
-    i -= 1;
-  }
-  return -1;
-}
-
 function e021_dyn_pin_names(type_name: string): string[] {
   let out: string[] = [];
   if type_name.len() < 5 || !type_name.starts_with("dyn ") {
     return out;
   }
   let t = e021_dyn_element(type_name);
-  let open = e021_bracket_open(t);
+  let open = dynsigs.bracket_open(t);
   if open < 0 {
     return out;
   }

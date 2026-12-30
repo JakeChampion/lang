@@ -4060,20 +4060,23 @@ func (c *checker) checkDynMethodCall(n *ast.Call, fa *ast.FieldAccess, dt ast.Dy
 		}
 	}
 	wantParams := tm.Params[1:]
+	result := c.cloneSpelling(ast.SubstSelf(tm.Result, dt))
 	if len(n.Args) != len(wantParams) {
 		c.errfCode(n.P, "E004", "%s", arityMsg(fmt.Sprintf("method %q", fa.Field), len(wantParams), len(n.Args), "argument"))
-		return ast.SubstSelf(tm.Result, dt)
+		return result
 	}
+	signature := []ast.Type{result}
 	for i, arg := range n.Args {
 		at := c.checkExpr(arg, s)
-		want := ast.SubstSelf(wantParams[i].Type, dt)
+		want := c.cloneSpelling(ast.SubstSelf(wantParams[i].Type, dt))
+		signature = append(signature, want)
 		if at != nil && !c.argOK(&n.Args[i], want, at, wantParams[i].Own) {
 			c.errfCode(arg.Pos(), "E038", "argument %d to %q: expected %s, got %s", i+1, fa.Field, want, at)
 		}
 	}
-	n.Method = &ast.MethodCallSite{Field: fa.Field, FieldPos: fa.FieldPos, Receiver: dt, OwnerTrait: ownerTrait}
+	n.Method = &ast.MethodCallSite{Field: fa.Field, FieldPos: fa.FieldPos, Receiver: dt, OwnerTrait: ownerTrait, DynSignature: signature}
 	n.DynTrait = ownerTrait
-	return ast.SubstSelf(tm.Result, dt)
+	return result
 }
 
 func (c *checker) normalizeEnumKinds(t ast.Type) ast.Type {
@@ -4740,6 +4743,9 @@ func (c *checker) cloneSpelling(t ast.Type) ast.Type {
 		for i, a := range x.Args {
 			args[i] = c.cloneSpelling(a)
 		}
+		if name := ast.MangleInst(x.Name, args); c.info.Enums[name] != nil {
+			return ast.EnumType{Name: name}
+		}
 		return ast.EnumType{Name: x.Name, Args: args}
 	case ast.TupleType:
 		out := ast.TupleType{Elems: make([]ast.Type, len(x.Elems))}
@@ -4749,6 +4755,14 @@ func (c *checker) cloneSpelling(t ast.Type) ast.Type {
 		return out
 	case ast.ArrayType:
 		return ast.ArrayType{Elem: c.cloneSpelling(x.Elem)}
+	case ast.SliceType:
+		return ast.SliceType{Elem: c.cloneSpelling(x.Elem)}
+	case *ast.FuncType:
+		out := &ast.FuncType{Result: c.cloneSpelling(x.Result), ParamOwn: x.ParamOwn, ResultOwn: x.ResultOwn, Once: x.Once}
+		for _, p := range x.Params {
+			out.Params = append(out.Params, c.cloneSpelling(p))
+		}
+		return out
 	}
 	return t
 }
@@ -15769,7 +15783,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.errfCode(fa.Target.Pos(), "E038", "an interpolated value of type %s does not implement `Display` — %s", tt, displayHint(tt))
 				return ast.StringType{}
 			}
-			if at, ok := tt.(ast.ArrayType); ok && at.Elem == nil {
+			if at, ok := tt.(ast.ArrayType); ok && (at.Elem == nil || litArrayStepArg(n, fa) < 0 && holdsOpenArray(tt) && openArrayLit(fa.Target)) {
 				for _, arg := range n.Args {
 					c.checkExpr(arg, s)
 				}

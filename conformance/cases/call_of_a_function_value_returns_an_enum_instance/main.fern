@@ -1,0 +1,93 @@
+// A call of a function value gives an instance of a generic enum. A local
+// that takes it has no written type.
+
+struct Box[T] { item: T }
+
+enum Tree[T] { Leaf, Node(Box[T]) }
+
+struct Maker[T] { make: (T) => Tree[T] }
+
+struct Seed { base: i32 }
+
+trait Plants[T] {
+  function (self: Self) maker(): (T) => Tree[T];
+}
+
+impl Plants[i32] for i32 {
+  function (self: i32) maker(): (i32) => Tree[i32] {
+    let k = self;
+    return (n: i32): Tree[i32] => Node(Box { item: n + k });
+  }
+}
+
+function maker(k: i32): (i32) => Tree[i32] {
+  return (n: i32): Tree[i32] => Node(Box { item: n + k });
+}
+
+function twice(k: i32): (i32) => (i32) => Tree[i32] {
+  return (a: i32): ((i32) => Tree[i32]) => maker(a + k);
+}
+
+function (s: Seed) maker(): (i32) => Tree[i32] {
+  return maker(s.base);
+}
+
+function from_local(): i32 {
+  let m = maker(1);
+  let t = m(1);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_written_type(): i32 {
+  let m: (i32) => Tree[i32] = maker(1);
+  let t = m(2);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_call(): i32 {
+  let t = maker(2)(2);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_two_calls(): i32 {
+  let m = twice(1);
+  let next = m(2);
+  let t = next(2);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_method(): i32 {
+  let s = Seed { base: 3 };
+  let m = s.maker();
+  let t = m(3);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_field(): i32 {
+  let h = Maker { make: maker(3) };
+  let make = h.make;
+  let t = make(4);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_field_call(): i32 {
+  let h = Maker { make: maker(4) };
+  let t = h.make(4);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_dyn(d: dyn Plants[i32]): i32 {
+  let m = d.maker();
+  let t = m(4);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function from_param(m: (i32) => Tree[i32]): i32 {
+  let t = m(5);
+  return match t { Leaf => 0, Node(b) => b.item };
+}
+
+function main(): i32 {
+  // 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 = 54
+  return from_local() + from_written_type() + from_call() + from_two_calls() + from_method() + from_field() + from_field_call() + from_dyn(5) + from_param(maker(5));
+}
