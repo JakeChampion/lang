@@ -91,6 +91,7 @@ class BackNavigationTests(unittest.TestCase):
                             wait_for=device.wait_for, paper_part=device.frame,
                             open_clock=lambda: None, finish=lambda out=None: None,
                             check_filter=lambda out, width, height: None, check_held_intent=lambda out: None,
+                            check_force_stop=lambda out, width, height: None,
                             check_wallpaper=lambda out, width, height: None,
                             fail=device.failures.append), patch.object(check.time, "sleep"):
             check.main("paper.apk", "notify.apk", out)
@@ -580,6 +581,42 @@ class HeldIntentTests(unittest.TestCase):
     def test_successful_send_without_activity_launch_fails(self):
         self.assertEqual(self.run_probe(True, "topResumedActivity dev.fern.paper/.Home"),
                          ["the held PendingIntent did not bring the notification test app to the front"])
+
+
+class ForceStopTests(unittest.TestCase):
+    def run_stop(self, logged, package="stopped=true", row=(100, 200, "")):
+        failures = []
+        with patch.multiple(check, adb=lambda *args, check=True: package,
+                            wait_for=lambda pattern, timeout=30: any(word in pattern for word in logged),
+                            ui_dump=lambda out, name: "", free_point=lambda dump, width, height: (10, 20),
+                            wait_for_node=lambda *args: row, tap=lambda point: None,
+                            fail=failures.append), patch.object(check.time, "sleep"):
+            check.check_force_stop(".", 320, 640)
+        return failures
+
+    def test_a_run_that_stops_the_test_app_passes(self):
+        self.assertEqual(self.run_stop(["connected", "stop ok", "stop home"]), [])
+
+    def test_a_service_that_does_not_connect_fails(self):
+        self.assertEqual(self.run_stop([]), ["Android did not connect the accessibility service of Paper"])
+
+    def test_a_run_that_presses_no_button_fails(self):
+        self.assertEqual(self.run_stop(["connected"]), ["Paper did not press Force stop and OK for the notification test app"])
+
+    def test_a_run_that_does_not_go_home_fails(self):
+        self.assertEqual(self.run_stop(["connected", "stop ok"]), ["the run of force stops did not end on the home screen"])
+
+    def test_an_app_that_android_still_runs_fails(self):
+        self.assertEqual(self.run_stop(["connected", "stop ok", "stop home"], package="stopped=false"),
+                         ["Android does not have the notification test app as stopped"])
+
+    def test_a_row_below_the_sheet_shows_after_a_drag(self):
+        found = iter([None, None, (100, 300, "")])
+        swipes = []
+        with patch.multiple(check, adb=lambda *args, check=True: swipes.append(args),
+                            wait_for_node=lambda *args: next(found)):
+            row = check.settings_row(".", "ui", "Background", 320, 640)
+        self.assertEqual((row, len(swipes)), ((100, 300, ""), 2))
 
 
 if __name__ == "__main__":

@@ -85,11 +85,20 @@ function test_moved(): test.TestOutcome {
 
 function test_settings_round_trip(): test.TestOutcome {
   let s = paper.with_name(paper.defaults(), "a/b", "My\tMail");
-  s = paper.Settings { ...s, favourites: ["a/b", "c/d"], hidden: ["e/f"], mindful: ["c/d"], music: "x.music", units: "c", auto_open: false, search_hidden: false, filter_on: true, allowed: ["com.phone"], allowed_set: true, asked_location: true, system_wallpaper: true, weather: false, music_button: false, rotate: true };
+  s = paper.Settings { ...s, favourites: ["a/b", "c/d"], hidden: ["e/f"], mindful: ["c/d"], music: "x.music", units: "c", auto_open: false, search_hidden: false, filter_on: true, allowed: ["com.phone"], allowed_set: true, asked_location: true, system_wallpaper: true, weather: false, music_button: false, rotate: true, keep: ["com.bank"] };
   s = paper.with_block(s, "c/d", 5000i64, 1000i64);
   let text = paper.format_settings(s);
   let saved = paper.parse_settings(text);
-  return test.assert_eq(!saved.search_hidden && saved.system_wallpaper && !saved.weather && !saved.music_button && saved.rotate && paper.format_settings(saved) == text, true);
+  return test.assert_eq(!saved.search_hidden && saved.system_wallpaper && !saved.weather && !saved.music_button && saved.rotate && saved.keep.join(",") == "com.bank" && paper.format_settings(saved) == text, true);
+}
+
+// "Force stop other apps" takes each package one time, without Paper and
+// the packages to keep.
+function test_stop_targets(): test.TestOutcome {
+  let all = apps().append(paper.entry("com.google.android.gm", "Compose", "Compose", ""));
+  let s = paper.Settings { ...paper.defaults(), keep: ["com.spotify.music"] };
+  let got = paper.stop_targets(all, s);
+  return test.assert_eq(paper.has(got, paper.OWN_PACKAGE).to_string() + " " + paper.has(got, "com.spotify.music").to_string() + " " + got.filter((p: string): boolean => p == "com.google.android.gm").len().to_string() + " " + (got.len() > 1).to_string(), "false false 1 true");
 }
 
 // A settings file from before the keys shows the weather and the music
@@ -179,6 +188,7 @@ function main(): i32 {
   r = r.it("settings file round trip", test_settings_round_trip);
   r = r.it("the wallpaper of Paper is the default background", test_system_wallpaper_default);
   r = r.it("the weather and the music button show by default, and the screen stays upright", test_feature_defaults);
+  r = r.it("force stop takes each package but Paper and the kept ones", test_stop_targets);
   r = r.it("blocks end", test_blocks);
   r = r.it("notification filter rules", test_holds);
   r = r.it("held notifications round trip", test_held_round_trip);
