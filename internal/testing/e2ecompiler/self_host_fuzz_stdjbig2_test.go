@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"regexp"
@@ -62,7 +63,24 @@ func jbig2Seeds(tb testing.TB) [][]byte {
 	// The page information segment of the first case is 30 bytes.
 	first := vectors[0].data
 	seeds = append(seeds, jbig2Input(first[:30], first[30:]))
-	return append(seeds, damaged(jbig2Input(nil, first))...)
+	seeds = append(seeds, damaged(jbig2Input(nil, first))...)
+	// The first case with a symbol dictionary after its page information
+	// gives a seed with the dictionary in the shared segments.
+	for _, v := range vectors {
+		d := v.data
+		if len(d) < 41 || d[34] != 0 {
+			continue
+		}
+		end := 41 + int(binary.BigEndian.Uint32(d[37:41]))
+		if end >= len(d) || end-30 > 255 {
+			continue
+		}
+		page := append(append([]byte{}, d[:30]...), d[end:]...)
+		seeds = append(seeds, jbig2Input(d[30:end], page))
+		return append(seeds, damaged(jbig2Input(nil, d))...)
+	}
+	tb.Fatal("jbig2_vectors.fern has no case with a symbol dictionary")
+	return nil
 }
 
 // jbig2Holds checks the page of a summary: its rows have one bit for each

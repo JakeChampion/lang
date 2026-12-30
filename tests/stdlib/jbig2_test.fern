@@ -36,17 +36,28 @@ function test_vectors(): test.TestOutcome {
       return test.fail(c.name + ": " + got + ", and not " + c.want);
     }
   }
-  return test.assert_eq(jbig2_vectors.cases().len() > 30, true);
+  return test.assert_eq(jbig2_vectors.cases().len() > 70, true);
 }
 
-// The page information segment can be in the shared segments.
+// The length of the data of the segment whose header starts at the byte
+// `at` and refers to `refers` segments.
+function data_length(data: [u8], at: i32, refers: i32): i32 {
+  let k = at + 7 + refers;
+  return data[k] as i32 << 24 | data[k + 1] as i32 << 16 | data[k + 2] as i32 << 8 | data[k + 3] as i32;
+}
+
+// The page information segment can be in the shared segments, and so
+// can a symbol dictionary.
 function test_globals(): test.TestOutcome {
   let data = vector("the template 0");
   let head: u8[] = [];
   let rest: u8[] = [];
   head = head.concat(data[0:30]);
   rest = rest.concat(data[30:data.len()]);
-  return test.assert_eq(page(rest, head, LIMIT), page(data, [], LIMIT));
+  let text = vector("a text region");
+  let after = 41 + data_length(text, 30, 0);
+  let got = [page(rest, head, LIMIT), page(patched(text, 30, text[after:text.len()]), text[30:after], LIMIT)];
+  return test.assert_eq(got.join(" | "), page(data, [], LIMIT) + " | " + page(text, [], LIMIT));
 }
 
 // A segment of the type `kind` with no data, for the page 1.
@@ -111,28 +122,115 @@ function test_errors(): test.TestOutcome {
   let want = [
     "jbig2: the data has no page",
     "37x23 95938661",
-    "jbig2: the image has more pixels than the limit",
-    "jbig2: the image has more pixels than the limit",
+    "jbig2: the image is larger than the limit",
+    "jbig2: the image is larger than the limit",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
     "jbig2: the module does not read a segment of this type",
-    "jbig2: the module does not read a segment of this type",
-    "jbig2: the module does not read a segment of this type",
     "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
     "jbig2: the module does not read a segment of this type",
     "jbig2: a segment is not valid",
     "jbig2: a segment is not valid",
-    "jbig2: the image has more pixels than the limit",
+    "jbig2: the image is larger than the limit",
     "jbig2: the data ends early",
     "37x23 95938661",
     "37x23 95938661",
     "37x23 726030034",
-    "jbig2: the image has more pixels than the limit",
-    "jbig2: the data of a region is not valid",
+    "jbig2: the image is larger than the limit",
+    "jbig2: the data of a segment is not valid",
     "37x23 95938661",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+// `data` with the byte `v` in each of the `count` bytes from `at`.
+function filled(data: [u8], at: i32, count: i32, v: u8): u8[] {
+  let out: u8[] = [];
+  out = out.concat(data);
+  for k in 0..count {
+    out = out.with(at + k, v);
+  }
+  return out;
+}
+
+// The data of the case "a text region" has a page information segment
+// of 30 bytes, a symbol dictionary and a text region. The header of the
+// dictionary is 11 bytes, and its data starts at the byte 41 with its
+// flags. The count of the symbols that it exports is at the byte 51,
+// and the count of its new symbols is at the byte 55.
+//
+// The header of the text region is 12 bytes, and the number of the
+// dictionary is at its byte 6. Its data starts at the byte `t`. The
+// flags are at the byte 17 of the data, and the count of the symbols
+// is at the byte 19.
+function test_symbol_errors(): test.TestOutcome {
+  let data = vector("a text region");
+  let d = 41 + data_length(data, 30, 0);
+  let t = d + 12;
+  let region = data[d:data.len() - 11];
+  let got = [
+    page(data, [], 2816i64),
+    page(data, [], 2815i64),
+    // The Huffman code, refinement, and contexts that a different
+    // dictionary made.
+    page(data.with(42, 1u8), [], LIMIT),
+    page(data.with(42, 2u8), [], LIMIT),
+    page(data.with(41, 1u8), [], LIMIT),
+    page(data.with(t + 18, data[t + 18] | 1u8), [], LIMIT),
+    page(data.with(t + 18, data[t + 18] | 2u8), [], LIMIT),
+    // A dictionary of 4294967295 new symbols, of 4 and of 6. The data
+    // has 5.
+    page(filled(data, 55, 4, 255u8), [], LIMIT),
+    page(data.with(58, 4u8), [], LIMIT),
+    page(data.with(58, 6u8), [], LIMIT),
+    // A dictionary that exports 1 symbol and 9 symbols. The data
+    // exports 5.
+    page(data.with(54, 1u8), [], LIMIT),
+    page(data.with(54, 9u8), [], LIMIT),
+    page(data.with(40, 1u8), [], LIMIT),
+    // A text region that refers to no dictionary of the data, one of
+    // 4294967295 symbols, and one of no symbols.
+    page(data.with(d + 6, 9u8), [], LIMIT),
+    page(filled(data, t + 19, 4, 255u8), [], LIMIT),
+    page(filled(data, t + 19, 4, 0u8), [], LIMIT),
+    page(data.with(t, 127u8), [], LIMIT),
+    page(data[30:data.len()], [], LIMIT),
+    // The text region two times and four times, with a limit of 4000
+    // pixels. The page has 2816 pixels.
+    page(patched(data, d, repeated(region, 2)), [], 4000i64),
+    page(patched(data, d, repeated(region, 4)), [], 4000i64),
+    // The dictionary 5 times and 40 times, with the same limit.
+    page(patched(data, 30, repeated(data[30:d], 5)).concat(region), [], 4000i64),
+    page(patched(data, 30, repeated(data[30:d], 40)).concat(region), [], 4000i64),
+  ];
+  let want = [
+    "64x44 676264150",
+    "jbig2: the image is larger than the limit",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the data of a segment is not valid",
+    "jbig2: the data of a segment is not valid",
+    "jbig2: the data of a segment is not valid",
+    "jbig2: the data of a segment is not valid",
+    "64x44 676264150",
+    "jbig2: the data ends early",
+    "jbig2: the data of a segment is not valid",
+    "jbig2: the data of a segment is not valid",
+    "64x44 4222436969",
+    "jbig2: the image is larger than the limit",
+    "jbig2: a segment is not valid",
+    "64x44 676264150",
+    "jbig2: the image is larger than the limit",
+    "64x44 676264150",
+    "jbig2: the image is larger than the limit",
   ];
   return test.assert_eq(got.join(" | "), want.join(" | "));
 }
@@ -142,7 +240,7 @@ function test_errors(): test.TestOutcome {
 // gives a page after it.
 function test_cut(): test.TestOutcome {
   let counts: string[] = [];
-  for name in ["the template 0", "stripes of a page with an unknown height", "a file in the random-access organization", "an MMR region with an unknown length"] {
+  for name in ["the template 0", "stripes of a page with an unknown height", "a file in the random-access organization", "an MMR region with an unknown length", "a text region", "a dictionary that exports symbols of a different dictionary"] {
     let data = vector(name);
     let pages = 0;
     for n in 0..data.len() {
@@ -152,7 +250,7 @@ function test_cut(): test.TestOutcome {
     }
     counts = counts.append(pages.to_string());
   }
-  return test.assert_eq(counts.join(" "), "2 5 0 2");
+  return test.assert_eq(counts.join(" "), "2 5 0 2 3 4");
 }
 
 function main(): i32 {
@@ -160,6 +258,7 @@ function main(): i32 {
   r = r.it("the pages of the vectors", test_vectors);
   r = r.it("shared segments", test_globals);
   r = r.it("errors", test_errors);
+  r = r.it("errors of symbols and of text", test_symbol_errors);
   r = r.it("each cut of the data", test_cut);
   return r.finish();
 }

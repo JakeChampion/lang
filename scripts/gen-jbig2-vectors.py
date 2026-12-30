@@ -18,7 +18,8 @@ file as an image with the `JBIG2Decode` filter. The pixels that PDFium
 gives for the image must be the pixels of the page. A case with a file
 header has no such check, because a PDF file holds the segments only.
 PDFium does not read an MMR region with an unknown length, and it reads
-one page only, so those two cases have no such check.
+one page only, so those two cases have no such check. PDFium gives no
+number to a symbol of no width, so that case has no such check.
 """
 import base64
 import io
@@ -187,6 +188,155 @@ def generic_segment(number, page, rows, template=0, at=None, typical=False, x=0,
     return segment(number, kind, page, region(len(rows[0]), len(rows), x, y, op) + bytes([flags]) + ats + enc.flush())
 
 
+def integer(enc, cx, value):
+    """Encode an integer with the 512 contexts `cx`. None is the value
+    "out of band"."""
+    prev = 1
+
+    def bit(b):
+        nonlocal prev
+        enc.encode(cx[prev], b)
+        prev = (prev << 1 | b) if prev < 256 else ((prev << 1 | b) & 511) | 256
+
+    sign, size = (1, 0) if value is None else ((1, -value) if value < 0 else (0, value))
+    bit(sign)
+    ranges = (((0,), 2, 0), ((1, 0), 4, 4), ((1, 1, 0), 6, 20), ((1, 1, 1, 0), 8, 84), ((1, 1, 1, 1, 0), 12, 340), ((1, 1, 1, 1, 1), 32, 4436))
+    for prefix, count, offset in ranges:
+        if size < offset + (1 << count) or count == 32:
+            for b in prefix:
+                bit(b)
+            for k in range(count - 1, -1, -1):
+                bit(size - offset >> k & 1)
+            return
+
+
+def identifier(enc, cx, value, length):
+    prev = 1
+    for k in range(length - 1, -1, -1):
+        b = value >> k & 1
+        enc.encode(cx[prev], b)
+        prev = prev << 1 | b
+
+
+def id_length(count):
+    n = 0
+    while 1 << n < count:
+        n += 1
+    return n
+
+
+def symbol_dictionary(number, symbols, template=0, exported=None, at=None, refers=(), inputs=0):
+    """A symbol dictionary segment with the bitmaps `symbols`, which are
+    in the order of their heights. `inputs` is the count of the symbols
+    of the dictionaries that the segment refers to. `exported` has a 1
+    for each input symbol and each new symbol that the segment
+    exports."""
+    at = at or NOMINAL[template]
+    enc = Encoder()
+    pixels, heights, widths, runs = contexts(1 << 16), contexts(512), contexts(512), contexts(512)
+    height = 0
+    k = 0
+    while k < len(symbols):
+        h = len(symbols[k])
+        integer(enc, heights, h - height)
+        height = h
+        width = 0
+        while k < len(symbols) and len(symbols[k]) == h:
+            w = len(symbols[k][0])
+            integer(enc, widths, w - width)
+            width = w
+            if w > 0:
+                generic(enc, pixels, symbols[k], template, at)
+            k += 1
+        integer(enc, widths, None)
+    flags = exported if exported is not None else [0] * inputs + [1] * len(symbols)
+    run, current = 0, 0
+    for f in flags:
+        if f != current:
+            integer(enc, runs, run)
+            run, current = 0, f
+        run += 1
+    integer(enc, runs, run)
+    head = struct.pack('>H', template << 10) + b''.join(struct.pack('bb', dx, dy) for dx, dy in at)
+    head += struct.pack('>II', sum(flags), len(symbols))
+    return segment(number, 0, 0, head + enc.flush(), refers=refers)
+
+
+def text_segment(number, page, width, height, instances, symbols, refers, strips=1, corner=1, transposed=False, op=0,
+                 fill=0, offset=0, start=0, x=0, y=0, region_op=0, kind=6):
+    """A text region segment. An instance is (s, t, id): `t` is the
+    coordinate across the strips, and `s` is the coordinate along the
+    strip. The instances are in the order of their strips. The first
+    strip is at -`start` strips."""
+    enc = Encoder()
+    strip, first, next_s, row = contexts(512), contexts(512), contexts(512), contexts(512)
+    length = id_length(len(symbols))
+    ids = contexts(1 << length)
+    integer(enc, strip, start)
+    strip_t, first_s = -start * strips, 0
+    k = 0
+    while k < len(instances):
+        t = instances[k][1] // strips * strips
+        integer(enc, strip, (t - strip_t) // strips)
+        strip_t = t
+        cur_s = None
+        while k < len(instances) and instances[k][1] // strips * strips == t:
+            s, ti, sym = instances[k]
+            if cur_s is None:
+                integer(enc, first, s - first_s)
+                first_s = s
+            else:
+                integer(enc, next_s, s - cur_s - offset)
+            if strips > 1:
+                integer(enc, row, ti - t)
+            identifier(enc, ids, sym, length)
+            cur_s = s + (len(symbols[sym]) if transposed else len(symbols[sym][0])) - 1
+            k += 1
+        integer(enc, next_s, None)
+    flags = {1: 0, 2: 1, 4: 2, 8: 3}[strips] << 2 | corner << 4 | (64 if transposed else 0) | op << 7 | fill << 9 | (offset & 31) << 10
+    head = region(width, height, x, y, region_op) + struct.pack('>HI', flags, len(instances))
+    return segment(number, kind, page, head + enc.flush(), refers=refers)
+
+
+def text_rows(width, height, instances, symbols, corner=1, transposed=False, op=0, fill=0):
+    """The pixels of a text region."""
+    rows = [[fill] * width for _ in range(height)]
+    for s, t, sym in instances:
+        bitmap = symbols[sym]
+        w, h = len(bitmap[0]), len(bitmap)
+        if transposed:
+            x, y = (t if corner in (0, 1) else t - w + 1), s
+        else:
+            x, y = s, (t if corner in (1, 3) else t - h + 1)
+        for j, line in enumerate(bitmap):
+            for i, d in enumerate(line):
+                if 0 <= y + j < height and 0 <= x + i < width:
+                    o = rows[y + j][x + i]
+                    rows[y + j][x + i] = [o | d, o & d, o ^ d, 1 - (o ^ d)][op]
+    return rows
+
+
+def glyphs(sizes, seed):
+    """A bitmap for each size, in the order of the heights."""
+    r = random.Random(seed)
+    return [[[1 if r.random() < 0.6 else 0 for _ in range(w)] for _ in range(h)] for w, h in sorted(sizes, key=lambda size: size[1])]
+
+
+def lines_of(symbols, tops, count, seed, along=lambda bitmap: len(bitmap[0]), drift=1):
+    """`count` instances on each line of `tops`, with a space after each
+    one. `drift` is the count of the rows that an instance can be below
+    the top of its line."""
+    r = random.Random(seed)
+    out = []
+    for top in tops:
+        s = 3
+        for _ in range(count):
+            sym = r.randrange(len(symbols))
+            out.append((s, top + r.randrange(drift), sym))
+            s += along(symbols[sym]) + r.randrange(1, 4)
+    return out
+
+
 def pdf(stream, width, height, global_segments=None):
     """A PDF file of one page with one image of the JBIG2 data `stream`."""
     objects = []
@@ -352,6 +502,81 @@ def cases():
     add('a file in the random-access organization', name + b'\0\0\0\0\1' + heads + b''.join(d for _, _, d in parts), rows, False)
     second = segment(5, 48, 2, page_info(8, 8)) + generic_segment(6, 2, noise(8, 8, 3)) + segment(7, 49, 2, b'')
     add('two pages', whole(rows, generic_segment(1, 1, rows)) + second, rows, False)
+    return out + text_cases()
+
+
+def text_cases():
+    out = []
+    width, height = 64, 44
+    blank = [[0] * width for _ in range(height)]
+
+    def add(name, body, rows, checked=True, flags=0):
+        data = whole(blank, body, flags)
+        if checked:
+            try:
+                got = pdfium_rows(data, width, height)
+            except Exception as e:
+                raise SystemExit('%s: PDFium gives no image: %s' % (name, e))
+            assert got == rows, name
+        out.append((name, data, rows))
+
+    symbols = glyphs([(5, 7), (6, 7), (4, 9), (8, 9), (3, 5)], 4)
+    words = lines_of(symbols, (2, 14, 27), 6, 4)
+    plain = text_rows(width, height, words, symbols)
+    add('a text region', symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, words, symbols, (1,)), plain)
+    add('a text region of the lossless type', symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, words, symbols, (1,), kind=7), plain)
+    for template, at in ((1, None), (2, None), (3, None), (0, [(-6, 0), (5, -1), (-4, -3), (7, -2)]), (1, [(-7, -2)]), (3, [(-9, 0)])):
+        name = 'symbols with the template %d' % template + (' and adaptive pixels in other places' if at else '')
+        add(name, symbol_dictionary(1, symbols, template, at=at) + text_segment(2, 1, width, height, words, symbols, (1,)), plain)
+    corners = ('bottom left', 'top left', 'bottom right', 'top right')
+    for transposed in (False, True):
+        along = (lambda bitmap: len(bitmap)) if transposed else (lambda bitmap: len(bitmap[0]))
+        for corner, corner_name in enumerate(corners):
+            placed = lines_of(symbols, (12, 26, 40), 4, corner, along)
+            rows = text_rows(width, height, placed, symbols, corner, transposed)
+            name = 'a text region with the corner at the %s' % corner_name + (', transposed' if transposed else '')
+            add(name, symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, placed, symbols, (1,), corner=corner, transposed=transposed), rows)
+    for strips in (2, 4, 8):
+        placed = sorted(lines_of(symbols, (0, 16, 32), 6, strips, drift=strips), key=lambda i: i[1] // strips)
+        rows = text_rows(width, height, placed, symbols)
+        add('a text region with strips of %d rows' % strips, symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, placed, symbols, (1,), strips=strips), rows)
+    close = [(s - 2 * k, t, sym) for k, (s, t, sym) in enumerate(lines_of(symbols, (3,), 9, 9))]
+    for op, op_name in enumerate(('OR', 'AND', 'XOR', 'XNOR')):
+        for fill in (0, 1):
+            rows = text_rows(width, height, close, symbols, op=op, fill=fill)
+            name = 'a text region with the operator %s and the pixel %d at the start' % (op_name, fill)
+            add(name, symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, close, symbols, (1,), op=op, fill=fill), rows)
+    for offset in (3, -2):
+        add('a text region with the offset %d' % offset, symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, words, symbols, (1,), offset=offset), plain)
+    add('a text region whose first strip is not at the row 0', symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, words, symbols, (1,), start=5), plain)
+    edge = [(-3, -2, 3), (60, 10, 3), (20, 40, 2), (61, 41, 1), (-9, 20, 0), (30, -30, 0)]
+    rows = text_rows(width, height, edge, symbols)
+    add('symbols that are partly off the text region', symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, edge, symbols, (1,)), rows)
+    small = text_rows(40, 30, [i for i in words if i[1] < 20], symbols)
+    for op, op_name in ((0, 'OR'), (2, 'XOR'), (4, 'REPLACE')):
+        under = [[1 if (x + y) % 3 == 0 else 0 for x in range(width)] for y in range(height)]
+        page = painted([row[:] for row in under], small, 13, 9, op)
+        body = generic_segment(1, 1, under) + symbol_dictionary(2, symbols)
+        body += text_segment(3, 1, 40, 30, [i for i in words if i[1] < 20], symbols, (2,), x=13, y=9, region_op=op)
+        add('a text region on the page with the operator %s' % op_name, body, page, flags=0x40)
+    more = glyphs([(7, 6), (2, 11), (9, 8)], 6)
+    both = symbols + more
+    mixed = lines_of(both, (2, 15, 29), 5, 7)
+    rows = text_rows(width, height, mixed, both)
+    add('a text region with two dictionaries', symbol_dictionary(1, symbols) + symbol_dictionary(2, more) + text_segment(3, 1, width, height, mixed, both, (1, 2)), rows)
+    kept = [1, 0, 1, 1, 0, 0, 1, 1]
+    subset = [bitmap for bitmap, keep in zip(both, kept) if keep]
+    mixed = lines_of(subset, (2, 15, 29), 5, 8)
+    rows = text_rows(width, height, mixed, subset)
+    body = symbol_dictionary(1, symbols) + symbol_dictionary(2, more, exported=kept, refers=(1,), inputs=len(symbols))
+    add('a dictionary that exports symbols of a different dictionary', body + text_segment(3, 1, width, height, mixed, subset, (2,)), rows)
+    one = glyphs([(6, 8)], 2)
+    single = [(4, 5, 0), (20, 9, 0), (40, 30, 0)]
+    add('a dictionary of one symbol', symbol_dictionary(1, one) + text_segment(2, 1, width, height, single, one, (1,)), text_rows(width, height, single, one))
+    add('a text region with no instances', symbol_dictionary(1, symbols) + text_segment(2, 1, width, height, [], symbols, (1,)), blank)
+    thin = [[[] for _ in range(7)]] + glyphs([(5, 7), (6, 7)], 3)
+    spaced = [(3, 4, 1), (12, 4, 0), (15, 4, 2), (30, 20, 0), (33, 20, 1)]
+    add('a symbol of no width', symbol_dictionary(1, thin) + text_segment(2, 1, width, height, spaced, thin, (1,)), text_rows(width, height, spaced, thin), False)
     return out
 
 
