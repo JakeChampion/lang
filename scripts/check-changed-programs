@@ -25,6 +25,10 @@ fi
 
 go build -o "$tmp/fern" ./cmd/fern || exit 1
 
+# A check is one short process. Fewer collections make it about 25% faster, for
+# about 1 GB in the largest program.
+export GOGC=400
+
 check() {
   [ -f "$2" ] || return 0
   local out rc
