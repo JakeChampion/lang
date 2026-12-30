@@ -380,8 +380,8 @@ function coerce_to_declared(val: Value, type_name: string, types: TypeTable): Va
       }
       let elem = a.elem;
       if (elem.len() == 0) {
-        let declared = if (is_view) { typeref.render_type_ref(ty.args[0]) } else { parser.elem_spelling(type_name) };
-        if (parser.type_str_vars(declared, []).len() == 0) {
+        let declared = if (is_view) { typeref.render_type_ref(ty.args[0]) } else { typeref.elem_spelling(type_name) };
+        if (typeref.type_str_vars(declared, []).len() == 0) {
           elem = declared;
         }
       }
@@ -1200,7 +1200,7 @@ function applied_spelling(spelling: string, vars: string[], args: typeref.TypeRe
   for a in args {
     cts = cts.append(typeref.render_type_ref(a));
   }
-  return parser.subst_ty(spelling, vars, cts);
+  return typeref.subst_ty(spelling, vars, cts);
 }
 
 function add_variant_decl(acc: ast.StructDecl[], name: string, arity: i32, enum_name: string): ast.StructDecl[] {
@@ -1440,7 +1440,7 @@ struct RetInstance { type_args: string[], ret: string }
 // write, each parsed one time. `bound` has the result of bound_type_spelling for a frame that binds
 // no type name, or "" when a part of the type can name a constant. `targs`
 // has the spelling of each type argument. `substitutable` is true when
-// subst_ref on the parsed type gives what parser.subst_ty gives for the
+// subst_ref on the parsed type gives what typeref.subst_ty gives for the
 // spelling, for type arguments that are plain names.
 pub struct TypeTable { index: util.NameIndex, refs: typeref.TypeRef[], bound: string[], targs: string[][], substitutable: bool[] }
 
@@ -1448,7 +1448,7 @@ function no_types(): TypeTable {
   return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [], substitutable: [] };
 }
 
-// False for each shape that parser.subst_ty spells in a different way from
+// False for each shape that typeref.subst_ty spells in a different way from
 // render_type_ref: a function type, a `Vec`, a qualified name, an `own`
 // prefix, and an array of tuples.
 function ref_substitutable(ref: typeref.TypeRef): bool {
@@ -1481,16 +1481,16 @@ function subst_ref(ref: typeref.TypeRef, vars: string[], cts: string[]): typeref
   return typeref.TypeRef { ...ref, args: args };
 }
 
-// parser.subst_ty(spelling, vars, cts), done on the parsed type when the
+// typeref.subst_ty(spelling, vars, cts), done on the parsed type when the
 // table holds the spelling and each of `cts` is a plain name.
 function (t: TypeTable) subst(spelling: string, vars: string[], cts: string[]): string {
   let at = t.index.find(spelling);
   if (at < 0 || !t.substitutable[at]) {
-    return parser.subst_ty(spelling, vars, cts);
+    return typeref.subst_ty(spelling, vars, cts);
   }
   for c in cts {
     if (!typeref.plain_type_spelling(c)) {
-      return parser.subst_ty(spelling, vars, cts);
+      return typeref.subst_ty(spelling, vars, cts);
     }
   }
   return typeref.render_type_ref(subst_ref(t.refs[at], vars, cts));
@@ -1519,7 +1519,7 @@ function with_spelling(own acc: util.NameIndex, spelling: string): util.NameInde
     return acc;
   }
   let grown = util.grown(acc, spelling);
-  return if (spelling.ends_with("[]")) { with_spelling(grown, parser.elem_spelling(spelling)) } else { grown };
+  return if (spelling.ends_with("[]")) { with_spelling(grown, typeref.elem_spelling(spelling)) } else { grown };
 }
 
 // The type spellings of a module, and each call of a named function that
@@ -7339,7 +7339,7 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
             let written = env.static_type_of(fa.obj);
             let bounds = env.bounds_of(written);
             if (bounds.len() > 0) {
-              name = parser.dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), parser.split_plus_bounds(bounds), name);
+              name = parser.dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), typeref.split_plus_bounds(bounds), name);
             }
             recv_static = bound_type_spelling(written, env);
             name = dyn_method_name(name, recv_static, recv, env.funcs);
@@ -8063,7 +8063,7 @@ function float_width_at(v: Value, ty: string, tp: string, env: Env): string {
   }
   let sd = env.type_decls.decls[at];
   for i in 0..sv.field_names.len().min(sv.field_values.len()) {
-    let width = float_width_at(sv.field_values[i], parser.subst_ty(field_type_name(sd, sv.field_names[i]), sd.type_params, args), tp, env);
+    let width = float_width_at(sv.field_values[i], typeref.subst_ty(field_type_name(sd, sv.field_names[i]), sd.type_params, args), tp, env);
     if (width.len() > 0) {
       return width;
     }
@@ -8098,7 +8098,7 @@ function literal_settled_at(v: Value, e: ast.Expr, ty: string, tp: string, width
   for i in 0..sl.field_names.len() {
     let at = util.index_of_str(sv.field_names, sl.field_names[i]);
     if (at >= 0 && at < values.len()) {
-      values = values.with(at, literal_settled_at(values[at], sl.field_values[i], parser.subst_ty(field_type_name(sd, sl.field_names[i]), sd.type_params, args), tp, width, env));
+      values = values.with(at, literal_settled_at(values[at], sl.field_values[i], typeref.subst_ty(field_type_name(sd, sl.field_names[i]), sd.type_params, args), tp, width, env));
     }
   }
   return VStruct(VStruct { ...sv, field_values: values });
@@ -8176,7 +8176,7 @@ function settled_field(decl: Option[ast.StructDecl], targs: string[], field: str
   if let Some(sd) = decl {
     for fd in sd.fields {
       if (fd.name == field) {
-        let ty = if (targs.len() == sd.type_params.len()) { parser.subst_ty(fd.type_name, sd.type_params, targs) } else { fd.type_name };
+        let ty = if (targs.len() == sd.type_params.len()) { typeref.subst_ty(fd.type_name, sd.type_params, targs) } else { fd.type_name };
         return coerce_declared(fv, ast.scalar_of(ty), ty, funcs);
       }
     }
@@ -8614,7 +8614,7 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: bool, recv: Value, ar
     if (at < type_args.len()) {
       concrete = type_args[at];
     }
-    if (parser.is_const_arg(concrete)) {
+    if (typeref.is_const_arg(concrete)) {
       e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
       t += 1;
       continue;
@@ -8632,7 +8632,7 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: bool, recv: Value, ar
     if (concrete.len() == 0 && expect.len() > 0) {
       concrete = match_call_spelling(e.funcs, fd.ret_type, tp, expect);
     }
-    if (parser.is_const_arg(concrete)) {
+    if (typeref.is_const_arg(concrete)) {
       e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
     } else if (concrete.len() > 0 && !util.has_str(fd.type_params, concrete)) {
       e = e.bind_type(tp, v_type(concrete));
@@ -8679,7 +8679,7 @@ function bind_receiver_consts(env: Env, receiver: typeref.TypeRef, recv_type: st
   let actual = env.funcs.types.ref_of(recv_type);
   for name in names {
     let concrete = tyarg_match_refs(receiver, name, actual);
-    if (parser.is_const_arg(concrete)) {
+    if (typeref.is_const_arg(concrete)) {
       e = e.bind_type(name, v_int(util.digits_to_i32(concrete)));
     }
   }

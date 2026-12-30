@@ -7244,7 +7244,7 @@ function is_nominal_ret_name(n: string): bool {
 }
 
 function ret_spelling_is_array(name: string): bool {
-  return type_ends_arr(name) || typeref.spelling_is_view(name);
+  return typeref.type_ends_arr(name) || typeref.spelling_is_view(name);
 }
 
 function fn_ret_admitted(rr_name: string): string {
@@ -8265,7 +8265,7 @@ function parse_type_param_list(p: Par): (TpList, Par) {
     if (p.peek_keyword() == "const") {
       let (cname, cp) = parse_const_tparam(p);
       names = names.append(cname);
-      bounds = bounds.append(CONST_BOUND);
+      bounds = bounds.append(typeref.CONST_BOUND);
       p = tparam_sep(cp);
       continue;
     }
@@ -8363,12 +8363,6 @@ function tparam_sep(p: Par): Par {
   return p;
 }
 
-pub const CONST_BOUND: string = "const";
-
-pub function is_const_bound(bound: string): bool {
-  return bound == CONST_BOUND;
-}
-
 function parse_const_tparam(p: Par): (string, Par) {
   p = p.advance();
   let name = p.peek_ident();
@@ -8388,7 +8382,7 @@ function parse_const_tparam(p: Par): (string, Par) {
 
 function refuse_const_tparams(p: Par, at: Par, tpl: TpList): Par {
   for i in 0..tpl.tnames.len() {
-    if (is_const_bound(tpl.tbounds[i])) {
+    if (typeref.is_const_bound(tpl.tbounds[i])) {
       return Par { ...p, type_errs: p.type_errs.append(s_unknown(at, decl_fault("const parameter " + tpl.tnames[i] + ": " + const_param_owners()))) };
     }
   }
@@ -9793,54 +9787,6 @@ pub function bg_find(fns: MFns, name: string): i32 {
   return -1;
 }
 
-function tp_index(name: string, tparams: string[]): i32 {
-  for i in 0..tparams.len() {
-    if (tparams[i] == name) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-// The array of `elem`, the opposite of `elem_spelling`. A function type
-// needs parentheses, or the array would be its result.
-function array_of_spelling(elem: string): string {
-  if (typeref.parse_type_ref(elem).is_fn) {
-    return "(" + elem + ")[]";
-  }
-  return elem + "[]";
-}
-
-pub function elem_spelling(arr: string): string {
-  let el = slice_unchecked(arr, 0, arr.len() - 2).to_owned();
-  if (el.len() < 2 || el[0] != b'(' || el[el.len() - 1] != b')') {
-    return el;
-  }
-  let depth = 0;
-  for i in 0..el.len() {
-    if (el[i] == b'(') {
-      depth += 1;
-    } else if (el[i] == b')') {
-      depth -= 1;
-      if (depth == 0 && i < el.len() - 1) {
-        return el;
-      }
-    }
-  }
-  let inner = slice_unchecked(el, 1, el.len() - 1).to_owned();
-  if (typeref.parse_type_ref(inner).is_fn) {
-    return inner;
-  }
-  return el;
-}
-
-pub function type_ends_arr(s: string): bool {
-  if (s.len() < 2) {
-    return false;
-  }
-  return s.ends_with("[]") && typeref.top_arrow_at(s) < 0;
-}
-
 pub function import_paths(mod: ast.Module): string[] {
   let out: string[] = [];
   for im in mod.imports {
@@ -9926,7 +9872,7 @@ function generic_vec_impl(impl_type: string, tparams: string[]): bool {
   if (ref.base != "Vec" || ref.args.len() != 2 || ref.array_depth > 0) {
     return false;
   }
-  return tp_index(ref.args[0].base, tparams) >= 0 || tp_index(ref.args[1].base, tparams) >= 0;
+  return typeref.tp_index(ref.args[0].base, tparams) >= 0 || typeref.tp_index(ref.args[1].base, tparams) >= 0;
 }
 
 pub function declares_vec(structs: ast.StructDecl[], enums: ast.EnumDecl[], traits: ast.TraitDecl[]): bool {
@@ -9975,7 +9921,7 @@ function vec_binding(args: typeref.TypeRef[], tparams: string[], parts: string[]
   for k in 0..2 {
     let a = args[k];
     let bound = names_param(a, tparams);
-    let at = tp_index(a.base, names);
+    let at = typeref.tp_index(a.base, names);
     if (!bound && a.base != parts[k] || bound && at >= 0 && values[at] != parts[k]) {
       return [];
     }
@@ -9988,7 +9934,7 @@ function vec_binding(args: typeref.TypeRef[], tparams: string[], parts: string[]
 }
 
 function names_param(a: typeref.TypeRef, tparams: string[]): bool {
-  return a.args.len() == 0 && a.array_depth == 0 && tp_index(a.base, tparams) >= 0;
+  return a.args.len() == 0 && a.array_depth == 0 && typeref.tp_index(a.base, tparams) >= 0;
 }
 
 function vec_binding_values(args: typeref.TypeRef[], names: string[], parts: string[]): string[] {
@@ -10016,7 +9962,7 @@ function bound_vec_impl(v: VecImpl, lane: string, names: string[], cts: string[]
 function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: string[]): ast.FuncDecl {
   let params: ast.ParamDecl[] = [];
   for pd in fd.params {
-    params = params.append(ast.ParamDecl { ...pd, type_name: subst_ty(pd.type_name, names, cts), fn_ret: subst_ty(pd.fn_ret, names, cts), fn_param_types: subst_ty_each(pd.fn_param_types, names, cts) });
+    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, names, cts), fn_ret: typeref.subst_ty(pd.fn_ret, names, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, names, cts) });
   }
   let (tps, tbs) = without_params(fd.type_params, fd.bound_traits, names);
   let (all, _) = without_params(fd.all_type_params, [], names);
@@ -10027,9 +9973,9 @@ function bound_vec_method(fd: ast.FuncDecl, lane: string, names: string[], cts: 
     bound_traits: tbs,
     all_type_params: all,
     params: params,
-    ret_type: subst_ty(fd.ret_type, names, cts),
-    ret_fn_ret: subst_ty(fd.ret_fn_ret, names, cts),
-    ret_fn_param_types: subst_ty_each(fd.ret_fn_param_types, names, cts),
+    ret_type: typeref.subst_ty(fd.ret_type, names, cts),
+    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, names, cts),
+    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, names, cts),
     body: const_reads(fd, subst_stmts(fd.body, names, cts), names, cts),
   };
 }
@@ -10039,7 +9985,7 @@ function without_params(params: string[], bounds: string[], drop: string[]): (st
   let ps: string[] = [];
   let bs: string[] = [];
   for i in 0..params.len() {
-    if (tp_index(params[i], drop) < 0) {
+    if (typeref.tp_index(params[i], drop) < 0) {
       ps = ps.append(params[i]);
       if (i < bounds.len()) {
         bs = bs.append(bounds[i]);
@@ -10133,7 +10079,7 @@ function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDe
         // Built-in enums and generic structs keep their arguments in the
         // spelling rather than getting a nominal clone with a mangled name.
         if (is_reserved_enum_name(cand) || reserved_generic_params(cand) > 0) {
-          return Grouped { pieces: [cand + "[" + subst_ty_join(args.pieces, ",", [], []) + "]"], at: args.at };
+          return Grouped { pieces: [cand + "[" + typeref.subst_ty_join(args.pieces, ",", [], []) + "]"], at: args.at };
         }
         return Grouped { pieces: [instance_name(cand, join_dunder(args.pieces, 0, params))], at: args.at };
       }
@@ -10318,8 +10264,8 @@ function spelling_mentions_tparam(name: string, tparams: string[]): bool {
   if (name.len() == 0) {
     return false;
   }
-  for v in type_str_vars(name, []) {
-    if (tp_index(v, tparams) >= 0) {
+  for v in typeref.type_str_vars(name, []) {
+    if (typeref.tp_index(v, tparams) >= 0) {
       return true;
     }
   }
@@ -10347,8 +10293,8 @@ pub function settle_open_parts(have: string, other: string, enums: ast.EnumDecl[
   if (open_enum_settles(have, other, enums)) {
     return other;
   }
-  if (type_ends_arr(have) && type_ends_arr(other)) {
-    return settle_open_parts(elem_spelling(have), elem_spelling(other), enums) + "[]";
+  if (typeref.type_ends_arr(have) && typeref.type_ends_arr(other)) {
+    return settle_open_parts(typeref.elem_spelling(have), typeref.elem_spelling(other), enums) + "[]";
   }
   if (util.is_tuple_type_name(have) && have.ends_with(")") && util.is_tuple_type_name(other) && other.ends_with(")")) {
     let hp = typeref.split_top_commas(slice_unchecked(have, 1, have.len() - 1));
@@ -10378,8 +10324,8 @@ pub function has_open_part(t: string, enums: ast.EnumDecl[]): bool {
   if (generic_enum_name(t, enums)) {
     return true;
   }
-  if (type_ends_arr(t)) {
-    return has_open_part(elem_spelling(t), enums);
+  if (typeref.type_ends_arr(t)) {
+    return has_open_part(typeref.elem_spelling(t), enums);
   }
   let parts = type_args_of(t);
   if (util.is_tuple_type_name(t) && t.ends_with(")")) {
@@ -10394,7 +10340,7 @@ pub function has_open_part(t: string, enums: ast.EnumDecl[]): bool {
 }
 
 function bind_argument_types(pattern: string, concrete: string, tparams: string[], binds: MEnv, structs: ast.StructDecl[], enums: ast.EnumDecl[]): MEnv {
-  if (tp_index(pattern, tparams) >= 0) {
+  if (typeref.tp_index(pattern, tparams) >= 0) {
     let have = binds.elook(pattern);
     if (concrete.len() > 0 && have.len() == 0) {
       return binds.ebind(pattern, concrete);
@@ -10404,8 +10350,8 @@ function bind_argument_types(pattern: string, concrete: string, tparams: string[
     }
     return binds;
   }
-  if (type_ends_arr(pattern) && type_ends_arr(concrete)) {
-    return bind_argument_types(elem_spelling(pattern), elem_spelling(concrete), tparams, binds, structs, enums);
+  if (typeref.type_ends_arr(pattern) && typeref.type_ends_arr(concrete)) {
+    return bind_argument_types(typeref.elem_spelling(pattern), typeref.elem_spelling(concrete), tparams, binds, structs, enums);
   }
   if (typeref.spelling_is_view(pattern)) {
     let elem = array_method_element(concrete);
@@ -10601,38 +10547,10 @@ pub function binds_to_key(tparams: string[], binds: MEnv): string {
   return key;
 }
 
-pub function tv_word_char(c: i32): bool {
-  return c >= 65 && c <= 90 || c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 95;
-}
-
 pub function type_list_vars(tys: string[], acc: string[]): string[] {
   let out = acc;
   for t in tys {
-    out = type_str_vars(t, out);
-  }
-  return out;
-}
-
-pub function type_str_vars(ty: string, acc: string[]): string[] {
-  let out = acc;
-  let i = 0;
-  let n = ty.len();
-  while (i < n) {
-    if (tv_word_char(ty[i] as i32)) {
-      let start = i;
-      while (i < n && tv_word_char(ty[i] as i32)) {
-        i += 1;
-      }
-      let word = slice_unchecked(ty, start, i);
-      if (looks_type_var(word)) {
-        let name = word.to_owned();
-        if (!util.has_str(out, name)) {
-          out = out.append(name);
-        }
-      }
-    } else {
-      i += 1;
-    }
+    out = typeref.type_str_vars(t, out);
   }
   return out;
 }
@@ -10697,7 +10615,7 @@ function fn_value_spelling(e: ast.Expr, env: MEnv, funcs: MFns): string {
       let sd = funcs.structs[owner.at];
       for f in sd.fields {
         if (f.name == fa.field && f.type_name == "fn" && f.fn_ret.len() > 0) {
-          return "(" + subst_ty_join(f.fn_param_types, ", ", sd.type_params, owner.cts) + ") => " + subst_ty(f.fn_ret, sd.type_params, owner.cts);
+          return "(" + typeref.subst_ty_join(f.fn_param_types, ", ", sd.type_params, owner.cts) + ") => " + typeref.subst_ty(f.fn_ret, sd.type_params, owner.cts);
         }
       }
     }
@@ -10765,7 +10683,7 @@ function bound_binds(fd: ast.FuncDecl, binds: MEnv, funcs: MFns): MEnv {
   while (k < fd.type_params.len() && k < fd.bound_traits.len()) {
     let subject = binds.elook(fd.type_params[k]);
     if (subject.len() > 0) {
-      for entry in split_plus_bounds(fd.bound_traits[k]) {
+      for entry in typeref.split_plus_bounds(fd.bound_traits[k]) {
         let (n2, t2) = bound_entry_substitutions(entry, subject, funcs.impls, ns, ts);
         ns = n2;
         ts = t2;
@@ -10807,11 +10725,11 @@ pub function fn_value_binds(fd: ast.FuncDecl, expected: string, funcs: MFns): ME
     return binds;
   }
   for i in 0..ps.len() {
-    if (type_str_vars(ps[i], []).len() == 0) {
+    if (typeref.type_str_vars(ps[i], []).len() == 0) {
       binds = bind_unify(param_spelling(fd.params[i]), ps[i], fd.type_params, binds, funcs);
     }
   }
-  if (type_str_vars(ret, []).len() == 0) {
+  if (typeref.type_str_vars(ret, []).len() == 0) {
     binds = bind_unify(decl_ret_spelling(fd), ret, fd.type_params, binds, funcs);
   }
   return binds;
@@ -10826,9 +10744,9 @@ function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: M
     return binds;
   }
   let g = funcs.decls[bg_find(funcs, name)];
-  let own = fn_value_binds(g, subst_ty(param_spelling(p), binds.mnames, binds.mtypes), funcs);
-  let ret = subst_ty(decl_ret_spelling(g), own.mnames, own.mtypes);
-  if (type_str_vars(ret, []).len() > 0) {
+  let own = fn_value_binds(g, typeref.subst_ty(param_spelling(p), binds.mnames, binds.mtypes), funcs);
+  let ret = typeref.subst_ty(decl_ret_spelling(g), own.mnames, own.mtypes);
+  if (typeref.type_str_vars(ret, []).len() > 0) {
     return binds;
   }
   return bind_unify(p.fn_ret, ret, vars, binds, funcs);
@@ -10867,7 +10785,7 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, v
       }
       if (fd.params[i].type_name == "fn" && spelling_mentions_tparam(fd.params[i].fn_ret, vars)) {
         let lr = lambda_ret_of(args[i], env, funcs);
-        if (lr.len() > 0 && type_str_vars(lr, []).len() == 0) {
+        if (lr.len() > 0 && typeref.type_str_vars(lr, []).len() == 0) {
           binds = bind_unify(fd.params[i].fn_ret, lr, vars, binds, funcs);
         }
       }
@@ -10875,7 +10793,7 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, v
         let fpts = fd.params[i].fn_param_types;
         let lpts = lambda_param_types_of(args[i], env, funcs);
         for q in 0..fpts.len() {
-          if (q < lpts.len() && lpts[q].len() > 0 && spelling_mentions_tparam(fpts[q], vars) && type_str_vars(lpts[q], []).len() == 0) {
+          if (q < lpts.len() && lpts[q].len() > 0 && spelling_mentions_tparam(fpts[q], vars) && typeref.type_str_vars(lpts[q], []).len() == 0) {
             binds = bind_unify(fpts[q], lpts[q], vars, binds, funcs);
           }
         }
@@ -11000,7 +10918,7 @@ function decl_call_ret_type(funcs: MFns, fd: ast.FuncDecl, args: ast.Expr[], env
   // A function result is spelled whole, as a lambda gives it.
   let ret = typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types);
   if (fd.type_params.len() == 0) {
-    let evars = type_str_vars(ret, []);
+    let evars = typeref.type_str_vars(ret, []);
     if (evars.len() == 0) {
       return ret;
     }
@@ -11014,8 +10932,8 @@ function decl_call_ret_type(funcs: MFns, fd: ast.FuncDecl, args: ast.Expr[], env
   if (fd.type_params.len() != 1) {
     cts = util.split_char(key, b';');
   }
-  let rt = resolve_proj_in_type(subst_ty(ret, fd.type_params, cts), funcs.impls);
-  let rvars = type_str_vars(rt, []);
+  let rt = resolve_proj_in_type(typeref.subst_ty(ret, fd.type_params, cts), funcs.impls);
+  let rvars = typeref.type_str_vars(rt, []);
   if (rvars.len() > 0) {
     rt = resolve_residual_ret(fd, args, env, funcs, rt, rvars);
   }
@@ -11037,7 +10955,7 @@ function resolve_residual_ret(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, fun
     }
     rcts = rcts.append(bv);
   }
-  return subst_ty(rt0, rvars, rcts);
+  return typeref.subst_ty(rt0, rvars, rcts);
 }
 
 // The result type of the first function named method with the receiver type
@@ -11078,7 +10996,7 @@ function recv_method_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEn
   if (mrt.len() == 0) {
     mrt = clone_recv_ret_of(funcs, rvt, cfa.field);
   }
-  if (looks_type_var(mrt)) {
+  if (typeref.looks_type_var(mrt)) {
     return "";
   }
   return mrt;
@@ -11099,7 +11017,7 @@ function generic_recv_ret_of(funcs: ast.FuncDecl[], tyname: string, method: stri
       if (n2.len() == 0) {
         return "";
       }
-      return subst_ty(funcs[i].ret_type, n2, t2);
+      return typeref.subst_ty(funcs[i].ret_type, n2, t2);
     }
   }
   return "";
@@ -11255,7 +11173,7 @@ function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: MFns
     }
     parts = parts.append(b);
   }
-  return ed.name + "[" + subst_ty_join(parts, ", ", [], []) + "]";
+  return ed.name + "[" + typeref.subst_ty_join(parts, ", ", [], []) + "]";
 }
 
 // open_variant_type is the generic enum without arguments, such as `Op`, when
@@ -11338,7 +11256,7 @@ function explicit_call_ret(c: ast.ExprCall, name: string, funcs: MFns): string {
   if (key.len() == 0) {
     return "";
   }
-  return subst_ty(funcs.decls[at].ret_type, funcs.decls[at].type_params, key_parts(funcs.decls[at], key));
+  return typeref.subst_ty(funcs.decls[at].ret_type, funcs.decls[at].type_params, key_parts(funcs.decls[at], key));
 }
 
 // The result type of a call to the function that the field `cfa.field` of
@@ -11511,8 +11429,8 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
               el = array_fold_binding(funcs.decls[amgi].params[0].type_name, recvt);
             }
             if (amgi >= 0 && el.len() > 0) {
-              let amrt = subst_ty(funcs.decls[amgi].ret_type, [funcs.decls[amgi].type_params[0]], [el + ""]);
-              let amvars = type_str_vars(amrt, []);
+              let amrt = typeref.subst_ty(funcs.decls[amgi].ret_type, [funcs.decls[amgi].type_params[0]], [el + ""]);
+              let amvars = typeref.type_str_vars(amrt, []);
               if (amvars.len() > 0) {
                 let amargs: ast.Expr[] = [cfa.obj];
                 for amk in 0..c.args.len() {
@@ -11540,7 +11458,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
               }
               let skey = infer_inst(funcs.decls[sgi], sargs, env, funcs);
               if (skey.len() > 0) {
-                return subst_ty(funcs.decls[sgi].ret_type, funcs.decls[sgi].type_params, util.split_char(skey, b';'));
+                return typeref.subst_ty(funcs.decls[sgi].ret_type, funcs.decls[sgi].type_params, util.split_char(skey, b';'));
               }
             }
           }
@@ -11638,7 +11556,7 @@ function hides_var(t: string, funcs: MFns): bool {
 }
 
 function hides_bare_var(t: string, funcs: MFns): bool {
-  return !funcs.keep_vars && looks_type_var(t);
+  return !funcs.keep_vars && typeref.looks_type_var(t);
 }
 
 function inserted_map(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, funcs: MFns): string {
@@ -11707,12 +11625,12 @@ function mapm_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, func
   if (key.len() == 0) {
     return "";
   }
-  return subst_ty(funcs.decls[gi].ret_type, funcs.decls[gi].type_params, util.split_char(key, b';'));
+  return typeref.subst_ty(funcs.decls[gi].ret_type, funcs.decls[gi].type_params, util.split_char(key, b';'));
 }
 
 pub function mono_ty_mentions_var(t: string): bool {
   let none: string[] = [];
-  return type_str_vars(t, none).len() > 0;
+  return typeref.type_str_vars(t, none).len() > 0;
 }
 
 function mono_variant_payload_ty(sty: string, vname: string, fns: MFns): string {
@@ -11851,12 +11769,12 @@ function variant_fields_of(sty: string, ed: ast.EnumDecl, variant: ast.StructDec
       if (at < 0 || at >= fields.len()) {
         return [];
       }
-      out = out.append(subst_ty(fields[at].type_name, ed.type_params, cts));
+      out = out.append(typeref.subst_ty(fields[at].type_name, ed.type_params, cts));
     }
     return out;
   }
   for fi in 0..fields.len() {
-    out = out.append(subst_ty(fields[fi].type_name, ed.type_params, cts));
+    out = out.append(typeref.subst_ty(fields[fi].type_name, ed.type_params, cts));
   }
   return out;
 }
@@ -11881,7 +11799,7 @@ function struct_field_ty_inst(ot: string, fname: string, funcs: MFns): string {
   }
   for f in structs[owner.at].fields {
     if (f.name == fname) {
-      return subst_ty(field_spelling(f), structs[owner.at].type_params, owner.cts);
+      return typeref.subst_ty(field_spelling(f), structs[owner.at].type_params, owner.cts);
     }
   }
   return "";
@@ -12000,93 +11918,11 @@ pub function env_from_decl(fd: ast.FuncDecl): MEnv {
   return e.ebind(fd.receiver_name, fd.receiver_type);
 }
 
-pub function subst_ty_join(parts: string[], sep: string, tparams: string[], cts: string[]): string {
-  let out = "";
-  for i in 0..parts.len() {
-    if (i > 0) {
-      out += sep;
-    }
-    out += subst_ty(parts[i], tparams, cts);
-  }
-  return out;
-}
-
-pub function subst_ty_each(tys: string[], tparams: string[], cts: string[]): string[] {
-  let out: string[] = [];
-  for t in tys {
-    out = out.append(subst_ty(t, tparams, cts));
-  }
-  return out;
-}
-
-pub function subst_ty(name: string, tparams: string[], cts: string[]): string {
-  let k = tp_index(name, tparams);
-  if (k >= 0) {
-    return cts[k];
-  }
-  if (name.len() > 4 && name.starts_with("own ")) {
-    return "own " + subst_ty(slice_unchecked(name, 4, name.len()).to_owned(), tparams, cts);
-  }
-  let once = typeref.once_fn_body(name);
-  if (once.len() > 0) {
-    return "once " + subst_ty(once, tparams, cts);
-  }
-  if (typeref.spelling_is_view(name)) {
-    return "[" + subst_ty(slice_unchecked(name, 1, name.len() - 1).to_owned(), tparams, cts) + "]";
-  }
-  if (type_ends_arr(name)) {
-    return array_of_spelling(subst_ty(elem_spelling(name), tparams, cts));
-  }
-  if (name.len() > 0 && name[0] == b'(' && util.contains(name, "=>")) {
-    let fref = typeref.parse_type_ref(name);
-    if (fref.is_fn) {
-      let parts: string[] = [];
-      let changed = false;
-      for a in fref.args {
-        let sp = typeref.render_type_ref(a);
-        let sub = subst_ty(sp, tparams, cts);
-        if (sub != sp) {
-          changed = true;
-        }
-        parts = parts.append(sub);
-      }
-      if (!changed) {
-        return name;
-      }
-      let out = "(";
-      let i = 0;
-      while (i + 1 < parts.len()) {
-        if (i > 0) {
-          out += ", ";
-        }
-        out += parts[i];
-        i += 1;
-      }
-      return out + ") => " + parts[parts.len() - 1];
-    }
-  }
-  if (util.is_tuple_type_name(name) && name.ends_with(")")) {
-    return "(" + subst_ty_join(typeref.split_top_commas(slice_unchecked(name, 1, name.len() - 1)), ", ", tparams, cts) + ")";
-  }
-  let lb = typeref.first_bracket(name);
-  if (lb > 0 && name.ends_with("]")) {
-    return typeref.canon_vec(slice_unchecked(name, 0, lb) + "[" + subst_ty_join(typeref.split_top_commas(slice_unchecked(name, lb + 1, name.len() - 1)), ", ", tparams, cts) + "]");
-  }
-  let ps = name.len() - 1;
-  while (ps > 0 && typeref.ident_byte(name[ps] as i32)) {
-    ps -= 1;
-  }
-  if (ps > 1 && ps < name.len() - 1 && name[ps] == b':' && name[ps - 1] == b':') {
-    return subst_ty(slice_unchecked(name, 0, ps - 1).to_owned(), tparams, cts) + slice_unchecked(name, ps - 1, name.len());
-  }
-  return name;
-}
-
 function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
   match (e) {
     ast.ExprIdent(id) => {
-      let k = tp_index(id.name, tparams);
-      if (k >= 0 && is_const_arg(cts[k])) {
+      let k = typeref.tp_index(id.name, tparams);
+      if (k >= 0 && typeref.is_const_arg(cts[k])) {
         return e;
       }
       if (k >= 0) {
@@ -12103,7 +11939,7 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
           match (cfa.obj) {
             ast.ExprIdent(oid) => {
               if (c.args.len() == 0) {
-                let pk = tp_index(oid.name, tparams);
+                let pk = typeref.tp_index(oid.name, tparams);
                 if (pk >= 0) {
                   if (cfa.field == "default" && derive.dv_is_scalar(cts[pk])) {
                     return derive.dv_default_expr(cts[pk]);
@@ -12126,7 +11962,7 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       for ci in 0..c.args.len() {
         na = na.append(subst_expr(c.args[ci], tparams, cts));
       }
-      return ast.ExprCall(ast.ExprCall { callee: subst_expr(c.callee, tparams, cts), args: na, line: c.line, col: c.col, type_args: subst_ty_each(c.type_args, tparams, cts), ty: c.ty });
+      return ast.ExprCall(ast.ExprCall { callee: subst_expr(c.callee, tparams, cts), args: na, line: c.line, col: c.col, type_args: typeref.subst_ty_each(c.type_args, tparams, cts), ty: c.ty });
     },
     ast.ExprStructLit(sl) => {
       let nv: ast.Expr[] = [];
@@ -12137,7 +11973,7 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       if (sl.has_base) {
         nb = subst_expr(sl.base, tparams, cts);
       }
-      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nb, written: subst_ty(sl.written, tparams, cts) });
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nb, written: typeref.subst_ty(sl.written, tparams, cts) });
     },
     ast.ExprBinary(b) => {
       return ast.binary(b.op, subst_expr(b.left, tparams, cts), subst_expr(b.right, tparams, cts), b.line, b.col, b.ty);
@@ -12156,7 +11992,7 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
       for ai in 0..ar.elements.len() {
         ne = ne.append(subst_expr(ar.elements[ai], tparams, cts));
       }
-      return ast.ExprArray(ast.ExprArray { ...ar, elements: ne, elem_ty: subst_ty(ar.elem_ty, tparams, cts) });
+      return ast.ExprArray(ast.ExprArray { ...ar, elements: ne, elem_ty: typeref.subst_ty(ar.elem_ty, tparams, cts) });
     },
     ast.ExprTuple(tp) => {
       let nt: ast.Expr[] = [];
@@ -12168,9 +12004,9 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
     ast.ExprLambda(lm) => {
       let lps: ast.ParamDecl[] = [];
       for lpd in lm.params {
-        lps = lps.append(ast.ParamDecl { ...lpd, type_name: subst_ty(lpd.type_name, tparams, cts), fn_ret: subst_ty(lpd.fn_ret, tparams, cts), fn_param_types: subst_ty_each(lpd.fn_param_types, tparams, cts) });
+        lps = lps.append(ast.ParamDecl { ...lpd, type_name: typeref.subst_ty(lpd.type_name, tparams, cts), fn_ret: typeref.subst_ty(lpd.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(lpd.fn_param_types, tparams, cts) });
       }
-      return ast.ExprLambda(ast.ExprLambda { ...lm, params: lps, ret_type: subst_ty(lm.ret_type, tparams, cts), ret_fn_ret: subst_ty(lm.ret_fn_ret, tparams, cts), ret_fn_param_types: subst_ty_each(lm.ret_fn_param_types, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false });
+      return ast.ExprLambda(ast.ExprLambda { ...lm, params: lps, ret_type: typeref.subst_ty(lm.ret_type, tparams, cts), ret_fn_ret: typeref.subst_ty(lm.ret_fn_ret, tparams, cts), ret_fn_param_types: typeref.subst_ty_each(lm.ret_fn_param_types, tparams, cts), body: subst_stmts(lm.body, tparams, cts), captures: [], captures_known: false });
     },
     _ => {
       return e;
@@ -12184,7 +12020,7 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
     let st = stmts[i];
     match (st) {
       ast.StmtVar(v) => {
-        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, fn_ret: subst_ty(v.fn_ret, tparams, cts), fn_param_types: subst_ty_each(v.fn_param_types, tparams, cts), destr: v.destr, header: v.header, lit_until: v.lit_until }));
+        out = out.append(ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: typeref.subst_ty(v.type_name, tparams, cts), init: subst_expr(v.init, tparams, cts), line: v.line, col: v.col, fn_ret: typeref.subst_ty(v.fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(v.fn_param_types, tparams, cts), destr: v.destr, header: v.header, lit_until: v.lit_until }));
       },
       ast.StmtReturn(r) => {
         out = out.append(ast.StmtReturn(ast.StmtReturn { value: subst_expr(r.value, tparams, cts), line: r.line, col: r.col }));
@@ -12246,7 +12082,7 @@ pub function bound_entry_substitutions(entry: string, concrete: string, impls: a
     let ns = names;
     let ts = types;
     for j in 0..bref.args.len() {
-      let got = subst_ty(typeref.render_type_ref(iref.args[j]), pn2, pt2);
+      let got = typeref.subst_ty(typeref.render_type_ref(iref.args[j]), pn2, pt2);
       let (n3, t3) = ref_bind(bref.args[j], typeref.parse_type_ref(got), [], ns, ts);
       ns = n3;
       ts = t3;
@@ -12269,9 +12105,9 @@ pub function ref_bind(pattern: typeref.TypeRef, actual: typeref.TypeRef, vars: s
     let leaf = pattern.base;
     let binds = util.index_of_str(vars, leaf) >= 0;
     if (vars.len() == 0) {
-      binds = looks_type_var(leaf);
+      binds = typeref.looks_type_var(leaf);
     }
-    if (binds && tp_index(leaf, ns) < 0) {
+    if (binds && typeref.tp_index(leaf, ns) < 0) {
       ns = ns.append(leaf);
       ts = ts.append(typeref.render_type_ref(actual));
     }
@@ -12286,30 +12122,6 @@ pub function ref_bind(pattern: typeref.TypeRef, actual: typeref.TypeRef, vars: s
     ts = t2;
   }
   return (ns, ts);
-}
-
-pub function split_plus_bounds(bound: string): string[] {
-  let out: string[] = [];
-  if (is_const_bound(bound)) {
-    return out;
-  }
-  let start = 0;
-  let depth = 0;
-  for i in 0..=bound.len() {
-    if (i < bound.len() && bound[i] == b'[') {
-      depth += 1;
-    } else if (i < bound.len() && bound[i] == b']') {
-      depth -= 1;
-    }
-    if (i == bound.len() || depth == 0 && bound[i] == b'+') {
-      let entry = slice_unchecked(bound, start, i).to_owned().trim();
-      if (entry.len() > 0) {
-        out = out.append(entry);
-      }
-      start = i + 1;
-    }
-  }
-  return out;
 }
 
 struct BoundUse { env: MEnv, funcs: MFns, ord: string[], eq: string[], routed: string[], bases: string[], traits: string[][], by_trait: bool }
@@ -12350,7 +12162,7 @@ function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: MFns): (string[], 
     if (fd.bound_traits[k].len() > 0 && util.has_str(funcs.renamed, base)) {
       routed = routed.append(fd.type_params[k]);
       bases = bases.append(base);
-      traits = traits.append(split_plus_bounds(fd.bound_traits[k]));
+      traits = traits.append(typeref.split_plus_bounds(fd.bound_traits[k]));
     }
     k += 1;
   }
@@ -12382,7 +12194,7 @@ function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
 }
 
 function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
-  for entry in split_plus_bounds(bound) {
+  for entry in typeref.split_plus_bounds(bound) {
     for ri in trait_closure(reqs, derive_simple_name(util.base_type_name(entry)), "") {
       if (util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method)) {
         return true;
@@ -12438,8 +12250,8 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, bool) {
     ast.StmtFor(fr) => {
       let ety = "";
       let ity = mono_infer(fr.iter, ctx.env, ctx.funcs);
-      if (type_ends_arr(ity)) {
-        ety = elem_spelling(ity);
+      if (typeref.type_ends_arr(ity)) {
+        ety = typeref.elem_spelling(ity);
       }
       let (fb, fa) = bc_body(fr.body, BoundUse { ...ctx, env: ctx.env.ebind(fr.var_name, ety) });
       return (ast.StmtFor(ast.StmtFor { ...fr, iter: bc_rewrite(fr.iter, ctx), body: fb }), ctx, true);
@@ -12524,7 +12336,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
   let (pvars, pvals) = projection_args(tparams, cts, impls);
   let nparams: ast.ParamDecl[] = [];
   for i in 0..fd.params.len() {
-    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: resolve_proj_in_type(subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
+    nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: typeref.subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
   }
   let notp: string[] = [];
   return ast.FuncDecl {
@@ -12537,9 +12349,9 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     instance: true,
     bound_traits: notp,
     params: nparams,
-    ret_type: resolve_proj_in_type(subst_ty(fd.ret_type, tparams, cts), impls),
-    ret_fn_ret: subst_ty(fd.ret_fn_ret, tparams, cts),
-    ret_fn_param_types: subst_ty_each(fd.ret_fn_param_types, tparams, cts),
+    ret_type: resolve_proj_in_type(typeref.subst_ty(fd.ret_type, tparams, cts), impls),
+    ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, tparams, cts),
+    ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, tparams, cts),
     body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
   };
 }
@@ -12571,7 +12383,7 @@ pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], 
   let lits: string[] = [];
   let i = 0;
   while (i < tparams.len() && i < cts.len()) {
-    if (is_const_arg(cts[i])) {
+    if (typeref.is_const_arg(cts[i])) {
       vars = vars.append(tparams[i]);
       lits = lits.append(cts[i]);
     }
@@ -12587,21 +12399,9 @@ pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], 
   return tv_obj_body(body, TvScope { vars: vars, cts: lits, values: values, lits: true });
 }
 
-pub function looks_type_var(s: str): bool {
-  if (s.len() < 3 || s[0] != b'0' || s[1] != b'_' || s[2] >= b'0' && s[2] <= b'9') {
-    return false;
-  }
-  for i in 2..s.len() {
-    if (!tv_word_char(s[i] as i32)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 pub function array_method_element(spelling: string): string {
-  if (type_ends_arr(spelling)) {
-    return elem_spelling(spelling);
+  if (typeref.type_ends_arr(spelling)) {
+    return typeref.elem_spelling(spelling);
   }
   if (typeref.spelling_is_view(spelling)) {
     return typeref.render_type_ref(typeref.parse_type_ref(spelling).args[0]);
@@ -12621,7 +12421,7 @@ pub function array_method_var(receiver: string): string {
     }
     elem = inner;
   }
-  if (looks_type_var(elem)) {
+  if (typeref.looks_type_var(elem)) {
     return elem;
   }
   return "";
@@ -12672,7 +12472,7 @@ pub function array_method_symbol(fd: ast.FuncDecl): string {
   if (elem.len() == 0) {
     return "";
   }
-  if (type_str_vars(elem, []).len() == 0) {
+  if (typeref.type_str_vars(elem, []).len() == 0) {
     return concrete_array_method_name(fd.receiver_type, fd.name);
   }
   if (array_method_var(fd.receiver_type).len() > 0) {
@@ -12700,13 +12500,13 @@ pub function concrete_array_method_at(funcs: MFns, receiver: string, method: str
 }
 
 function collect_tvars(name: string, acc: string[]): string[] {
-  if (looks_type_var(name)) {
+  if (typeref.looks_type_var(name)) {
     if (util.has_str(acc, name)) {
       return acc;
     }
     return acc.append(name);
   }
-  if (type_ends_arr(name)) {
+  if (typeref.type_ends_arr(name)) {
     return collect_tvars(slice_unchecked(name, 0, name.len() - 2), acc);
   }
   if (util.is_tuple_type_name(name) && name.ends_with(")")) {
@@ -12808,7 +12608,7 @@ pub function mg_ty(ty: string, gstructs: ast.StructDecl[], ins: Insts): TyIns {
     let v = mg_ty(slice_unchecked(ty, 1, ty.len() - 1).to_owned(), gstructs, ins);
     return TyIns { ty: "[" + v.ty + "]", mins: v.mins };
   }
-  if (type_ends_arr(ty)) {
+  if (typeref.type_ends_arr(ty)) {
     let r = mg_ty(slice_unchecked(ty, 0, ty.len() - 2), gstructs, ins);
     return TyIns { ty: r.ty + "[]", mins: r.mins };
   }
@@ -13177,7 +12977,7 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
         if (fs[j].name == fname) {
           let targs = type_args_of(sname);
           if (structs[i].type_params.len() > 0 && targs.len() == structs[i].type_params.len()) {
-            return subst_ty(fs[j].type_name, structs[i].type_params, targs);
+            return typeref.subst_ty(fs[j].type_name, structs[i].type_params, targs);
           }
           return fs[j].type_name;
         }
@@ -13198,7 +12998,7 @@ pub function me_field_type_in(funcs: MFns, sname: string, fname: string): string
         if (f.name == fname) {
           let targs = type_args_of(sname);
           if (sd.type_params.len() > 0 && targs.len() == sd.type_params.len()) {
-            return subst_ty(f.type_name, sd.type_params, targs);
+            return typeref.subst_ty(f.type_name, sd.type_params, targs);
           }
           return f.type_name;
         }
@@ -13237,13 +13037,13 @@ pub function lit_field_spelling(funcs: MFns, sname: string, written: string, fna
     let sd = funcs.structs[i];
     if (sd.name == base) {
       if (sd.type_params.len() > 0 && args.len() == sd.type_params.len()) {
-        spelling = subst_ty(spelling, sd.type_params, args);
+        spelling = typeref.subst_ty(spelling, sd.type_params, args);
       }
       break;
     }
     i = funcs.snames.next[i];
   }
-  if (type_str_vars(spelling, []).len() > 0) {
+  if (typeref.type_str_vars(spelling, []).len() > 0) {
     return "";
   }
   return spelling;
@@ -13767,19 +13567,7 @@ function const_first_generics(funcs: ast.FuncDecl[]): string[] {
 
 pub function is_const_tparam(fd: ast.FuncDecl, name: string): bool {
   let i = util.index_of_str(fd.type_params, name);
-  return i >= 0 && i < fd.bound_traits.len() && is_const_bound(fd.bound_traits[i]);
-}
-
-pub function is_const_arg(spelling: string): bool {
-  if (spelling.len() == 0) {
-    return false;
-  }
-  for ch in spelling {
-    if (ch < b'0' || ch > b'9') {
-      return false;
-    }
-  }
-  return true;
+  return i >= 0 && i < fd.bound_traits.len() && typeref.is_const_bound(fd.bound_traits[i]);
 }
 
 pub function const_arg_text(text: string): string {
@@ -14167,7 +13955,7 @@ function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[],
       return fd.ret_type;
     }
     if (call.type_args.len() == vars.len()) {
-      return subst_ty(fd.ret_type, vars, call.type_args);
+      return typeref.subst_ty(fd.ret_type, vars, call.type_args);
     }
     let binds = MEnv { mnames: [], mtypes: [] };
     for i in 0..fd.params.len().min(call.args.len()) {
@@ -14184,7 +13972,7 @@ function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[],
         return "";
       }
     }
-    return subst_ty(fd.ret_type, binds.mnames, binds.mtypes);
+    return typeref.subst_ty(fd.ret_type, binds.mnames, binds.mtypes);
   }
   return "";
 }
@@ -14321,7 +14109,7 @@ function erase_view_struct(sd: ast.StructDecl): ast.StructDecl {
 }
 
 function tvar_spelling(name: string): string {
-  if (looks_type_var(name)) {
+  if (typeref.looks_type_var(name)) {
     return name;
   }
   return "0_" + name;
@@ -14378,7 +14166,7 @@ pub function is_platform_param(fd: ast.FuncDecl, i: i32, qual: string): bool {
   if (k < 0 || k >= fd.bound_traits.len()) {
     return false;
   }
-  for b in split_plus_bounds(fd.bound_traits[k]) {
+  for b in typeref.split_plus_bounds(fd.bound_traits[k]) {
     if (trait_simple_name(b) == "Platform") {
       return true;
     }
@@ -14494,7 +14282,7 @@ function tvar_respellings(vars: string[], written: bool): string[] {
 
 // written_type_var is the type variable v as the source writes it.
 pub function written_type_var(v: string): string {
-  if (looks_type_var(v)) {
+  if (typeref.looks_type_var(v)) {
     return slice_unchecked(v, 2, v.len()).to_owned();
   }
   return v;
@@ -14570,7 +14358,7 @@ function fn_type_vars(fd: ast.FuncDecl, mod: ast.Module, types: TypeNames, respe
     vars = add_tvars(vars, decl_type_vars(fd.receiver_type, mod, types));
   }
   if (respelled) {
-    vars = type_str_vars(fd.receiver_type, vars);
+    vars = typeref.type_str_vars(fd.receiver_type, vars);
   } else {
     vars = add_tvars(vars, receiver_type_vars(typeref.parse_type_ref(fd.receiver_type), types));
   }
@@ -14631,7 +14419,7 @@ function receiver_type_vars(r: typeref.TypeRef, types: TypeNames): string[] {
 pub function rename_ty_list(list: string[], vars: string[], cts: string[]): string[] {
   let out: string[] = [];
   for t in list {
-    out = out.append(subst_ty(t, vars, cts));
+    out = out.append(typeref.subst_ty(t, vars, cts));
   }
   return out;
 }
@@ -14639,16 +14427,16 @@ pub function rename_ty_list(list: string[], vars: string[], cts: string[]): stri
 function rename_bounds(bounds: string[], vars: string[], cts: string[]): string[] {
   let out: string[] = [];
   for b in bounds {
-    if (is_const_bound(b)) {
+    if (typeref.is_const_bound(b)) {
       out = out.append(b);
       continue;
     }
     let joined = "";
-    for entry in split_plus_bounds(b) {
+    for entry in typeref.split_plus_bounds(b) {
       if (joined.len() > 0) {
         joined += "+";
       }
-      joined += subst_ty(entry, vars, cts);
+      joined += typeref.subst_ty(entry, vars, cts);
     }
     out = out.append(joined);
   }
@@ -14660,7 +14448,7 @@ function rename_param_type_vars(pd: ast.ParamDecl, vars: string[], cts: string[]
   if (pd.has_default) {
     dv = astwalk.map_expr(dv, (e: ast.Expr): ast.Expr => rename_tv_expr(e, vars, cts));
   }
-  return ast.ParamDecl { ...pd, type_name: subst_ty(pd.type_name, vars, cts), fn_ret: subst_ty(pd.fn_ret, vars, cts), fn_param_types: subst_ty_each(pd.fn_param_types, vars, cts), default_value: dv };
+  return ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, vars, cts), fn_ret: typeref.subst_ty(pd.fn_ret, vars, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, vars, cts), default_value: dv };
 }
 
 function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mvals: string[]): ast.FuncDecl {
@@ -14689,9 +14477,9 @@ function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mv
     params = params.append(rp);
   }
   return ast.FuncDecl {
-    ...fd, receiver_type: subst_ty(fd.receiver_type, vars, cts), type_params: rename_ty_list(fd.type_params, vars, cts),
+    ...fd, receiver_type: typeref.subst_ty(fd.receiver_type, vars, cts), type_params: rename_ty_list(fd.type_params, vars, cts),
     all_type_params: rename_ty_list(fd.all_type_params, vars, cts), bound_traits: rename_bounds(fd.bound_traits, vars, cts), params: params,
-    ret_type: subst_ty(fd.ret_type, vars, cts), ret_fn_ret: subst_ty(fd.ret_fn_ret, vars, cts), ret_fn_param_types: subst_ty_each(fd.ret_fn_param_types, vars, cts),
+    ret_type: typeref.subst_ty(fd.ret_type, vars, cts), ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, vars, cts), ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, vars, cts),
     body: tv_obj_body(rename_tv_stmts(fd.body, vars, cts), sc),
   };
 }
@@ -14702,7 +14490,7 @@ function rename_struct_type_vars(sd: ast.StructDecl, vars: string[], cts: string
   }
   let fields: ast.StructFieldDecl[] = [];
   for f in sd.fields {
-    fields = fields.append(ast.StructFieldDecl { ...f, type_name: subst_ty(f.type_name, vars, cts), fn_ret: subst_ty(f.fn_ret, vars, cts), fn_param_types: subst_ty_each(f.fn_param_types, vars, cts) });
+    fields = fields.append(ast.StructFieldDecl { ...f, type_name: typeref.subst_ty(f.type_name, vars, cts), fn_ret: typeref.subst_ty(f.fn_ret, vars, cts), fn_param_types: typeref.subst_ty_each(f.fn_param_types, vars, cts) });
   }
   return ast.StructDecl { ...sd, fields: fields, type_params: rename_ty_list(sd.type_params, vars, cts), const_params: rename_ty_list(sd.const_params, vars, cts) };
 }
@@ -14712,9 +14500,9 @@ function rename_impl_type_vars(im: ast.ImplInfo, vars: string[], cts: string[]):
     return im;
   }
   return ast.ImplInfo {
-    ...im, impl_type: subst_ty(im.impl_type, vars, cts), type_params: rename_ty_list(im.type_params, vars, cts),
+    ...im, impl_type: typeref.subst_ty(im.impl_type, vars, cts), type_params: rename_ty_list(im.type_params, vars, cts),
     all_type_params: rename_ty_list(im.all_type_params, vars, cts), bounds: rename_bounds(im.bounds, vars, cts),
-    trait_ref: subst_ty(im.trait_ref, vars, cts), assoc_values: rename_ty_list(im.assoc_values, vars, cts),
+    trait_ref: typeref.subst_ty(im.trait_ref, vars, cts), assoc_values: rename_ty_list(im.assoc_values, vars, cts),
   };
 }
 
@@ -14725,34 +14513,34 @@ function rename_tv_stmts(stmts: ast.Stmt[], vars: string[], cts: string[]): ast.
 function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
   match (e) {
     ast.ExprIdent(id) => {
-      return ast.ExprIdent(ast.ExprIdent { ...id, ty: subst_ty(id.ty, vars, cts) });
+      return ast.ExprIdent(ast.ExprIdent { ...id, ty: typeref.subst_ty(id.ty, vars, cts) });
     },
     ast.ExprCall(c) => {
-      return ast.ExprCall(ast.ExprCall { ...c, type_args: rename_ty_list(c.type_args, vars, cts), ty: subst_ty(c.ty, vars, cts) });
+      return ast.ExprCall(ast.ExprCall { ...c, type_args: rename_ty_list(c.type_args, vars, cts), ty: typeref.subst_ty(c.ty, vars, cts) });
     },
     ast.ExprBinary(b) => {
-      return ast.binary(b.op, b.left, b.right, b.line, b.col, subst_ty(b.ty, vars, cts));
+      return ast.binary(b.op, b.left, b.right, b.line, b.col, typeref.subst_ty(b.ty, vars, cts));
     },
     ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.with_cast(ast.rebuild_unary(u, u.operand, u.line, u.col, subst_ty(u.ty, vars, cts)), subst_ty(u.cast, vars, cts)));
+      return ast.ExprUnary(ast.with_cast(ast.rebuild_unary(u, u.operand, u.line, u.col, typeref.subst_ty(u.ty, vars, cts)), typeref.subst_ty(u.cast, vars, cts)));
     },
     ast.ExprIndex(ix) => {
-      return ast.ExprIndex(ast.ExprIndex { ...ix, ty: subst_ty(ix.ty, vars, cts) });
+      return ast.ExprIndex(ast.ExprIndex { ...ix, ty: typeref.subst_ty(ix.ty, vars, cts) });
     },
     ast.ExprSlice(sl) => {
-      return ast.ExprSlice(ast.ExprSlice { ...sl, ty: subst_ty(sl.ty, vars, cts) });
+      return ast.ExprSlice(ast.ExprSlice { ...sl, ty: typeref.subst_ty(sl.ty, vars, cts) });
     },
     ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, ty: subst_ty(fa.ty, vars, cts) });
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, ty: typeref.subst_ty(fa.ty, vars, cts) });
     },
     ast.ExprArray(ar) => {
-      return ast.ExprArray(ast.ExprArray { ...ar, elem_ty: subst_ty(ar.elem_ty, vars, cts) });
+      return ast.ExprArray(ast.ExprArray { ...ar, elem_ty: typeref.subst_ty(ar.elem_ty, vars, cts) });
     },
     ast.ExprZero(z) => {
-      return ast.ExprZero(ast.ExprZero { ...z, type_name: subst_ty(z.type_name, vars, cts) });
+      return ast.ExprZero(ast.ExprZero { ...z, type_name: typeref.subst_ty(z.type_name, vars, cts) });
     },
     ast.ExprStructLit(sl) => {
-      return ast.ExprStructLit(ast.ExprStructLit { ...sl, type_name: subst_ty(sl.type_name, vars, cts), written: subst_ty(sl.written, vars, cts) });
+      return ast.ExprStructLit(ast.ExprStructLit { ...sl, type_name: typeref.subst_ty(sl.type_name, vars, cts), written: typeref.subst_ty(sl.written, vars, cts) });
     },
     ast.ExprLambda(lm) => {
       let lps: ast.ParamDecl[] = [];
@@ -14760,8 +14548,8 @@ function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
         lps = lps.append(rename_param_type_vars(lpd, vars, cts));
       }
       return ast.ExprLambda(ast.ExprLambda {
-        ...lm, params: lps, ret_type: subst_ty(lm.ret_type, vars, cts), ret_fn_ret: subst_ty(lm.ret_fn_ret, vars, cts),
-        ret_fn_param_types: subst_ty_each(lm.ret_fn_param_types, vars, cts), body: rename_tv_annots(lm.body, vars, cts),
+        ...lm, params: lps, ret_type: typeref.subst_ty(lm.ret_type, vars, cts), ret_fn_ret: typeref.subst_ty(lm.ret_fn_ret, vars, cts),
+        ret_fn_param_types: typeref.subst_ty_each(lm.ret_fn_param_types, vars, cts), body: rename_tv_annots(lm.body, vars, cts),
       });
     },
     _ => {
@@ -14800,8 +14588,8 @@ function tv_obj_in(e: ast.Expr, sc: TvScope): ast.Expr {
 
 function tv_obj_ident(e: ast.Expr, sc: TvScope): ast.Expr {
   if let ast.ExprIdent(id) = e {
-    let k = tp_index(id.name, sc.vars);
-    if (k >= 0 && !util.has_str(sc.values, id.name) && sc.lits && is_const_arg(sc.cts[k])) {
+    let k = typeref.tp_index(id.name, sc.vars);
+    if (k >= 0 && !util.has_str(sc.values, id.name) && sc.lits && typeref.is_const_arg(sc.cts[k])) {
       return astbuild.e_spelled_at(sc.cts[k], "", "", false, id.line, id.col);
     }
     if (k >= 0 && !util.has_str(sc.values, id.name)) {
@@ -14903,7 +14691,7 @@ function rename_tv_annots(stmts: ast.Stmt[], vars: string[], cts: string[]): ast
 function rename_tv_annot(st: ast.Stmt, vars: string[], cts: string[]): ast.Stmt {
   match (st) {
     ast.StmtVar(v) => {
-      return ast.StmtVar(ast.StmtVar { ...v, type_name: subst_ty(v.type_name, vars, cts), fn_ret: subst_ty(v.fn_ret, vars, cts), fn_param_types: subst_ty_each(v.fn_param_types, vars, cts) });
+      return ast.StmtVar(ast.StmtVar { ...v, type_name: typeref.subst_ty(v.type_name, vars, cts), fn_ret: typeref.subst_ty(v.fn_ret, vars, cts), fn_param_types: typeref.subst_ty_each(v.fn_param_types, vars, cts) });
     },
     ast.StmtIf(f) => {
       return ast.StmtIf(ast.StmtIf { ...f, then_body: rename_tv_annots(f.then_body, vars, cts), else_body: rename_tv_annots(f.else_body, vars, cts) });
@@ -15110,7 +14898,7 @@ pub function dyn_trait_set(ty: string): string[] {
   if (ty.len() <= 4 || !ty.starts_with("dyn ")) {
     return out;
   }
-  for piece in split_plus_bounds(slice_unchecked(ty, 4, ty.len()).to_owned()) {
+  for piece in typeref.split_plus_bounds(slice_unchecked(ty, 4, ty.len()).to_owned()) {
     let part = piece.trim();
     if (part.len() > 0) {
       out = out.append(part);
@@ -15688,7 +15476,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
   let impl_tps: string[] = [];
   let impl_tbs: string[] = [];
   for itpi in 0..impl_tpl.tnames.len() {
-    if (impl_tpl.tbounds[itpi].len() > 0 && !is_const_bound(impl_tpl.tbounds[itpi])) {
+    if (impl_tpl.tbounds[itpi].len() > 0 && !typeref.is_const_bound(impl_tpl.tbounds[itpi])) {
       impl_tps = impl_tps.append(impl_tpl.tnames[itpi]);
       impl_tbs = impl_tbs.append(impl_tpl.tbounds[itpi]);
     }
@@ -16273,7 +16061,7 @@ pub function token_in_tuple_param(ty: string, name: string): bool {
     return false;
   }
   let t = ty;
-  while (type_ends_arr(t)) {
+  while (typeref.type_ends_arr(t)) {
     t = slice_unchecked(t, 0, t.len() - 2).to_owned();
   }
   if (t.len() < 2 || !t.starts_with("(") || !t.ends_with(")")) {
@@ -16347,7 +16135,7 @@ function renamed_list(xs: string[], from: string[], to: string[]): string[] {
 function tparam_consts(tpl: TpList): string[] {
   let out: string[] = [];
   for i in 0..tpl.tnames.len() {
-    if (is_const_bound(tpl.tbounds[i])) {
+    if (typeref.is_const_bound(tpl.tbounds[i])) {
       out = out.append(tpl.tnames[i]);
     }
   }
@@ -16400,9 +16188,9 @@ pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_cons
   to = to.append(im.impl_type);
   let params: ast.ParamDecl[] = [];
   for pd in m.params {
-    params = params.append(ast.ParamDecl { ...pd, type_name: subst_ty(pd.type_name, from, to), fn_ret: subst_ty(pd.fn_ret, from, to), fn_param_types: subst_ty_each(pd.fn_param_types, from, to) });
+    params = params.append(ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, from, to), fn_ret: typeref.subst_ty(pd.fn_ret, from, to), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, from, to) });
   }
-  let sub = ast.FuncDecl { ...m, type_params: renamed_list(m.type_params, from, to), all_type_params: renamed_list(m.all_type_params, from, to), params: params, ret_type: subst_ty(m.ret_type, from, to), ret_fn_ret: subst_ty(m.ret_fn_ret, from, to), ret_fn_param_types: subst_ty_each(m.ret_fn_param_types, from, to), body: trait_const_reads(m, subst_stmts(m.body, from, to), trait_consts, trait_params, args) };
+  let sub = ast.FuncDecl { ...m, type_params: renamed_list(m.type_params, from, to), all_type_params: renamed_list(m.all_type_params, from, to), params: params, ret_type: typeref.subst_ty(m.ret_type, from, to), ret_fn_ret: typeref.subst_ty(m.ret_fn_ret, from, to), ret_fn_param_types: typeref.subst_ty_each(m.ret_fn_param_types, from, to), body: trait_const_reads(m, subst_stmts(m.body, from, to), trait_consts, trait_params, args) };
   let modules: string[] = [];
   for i in 0..m.type_params.len() {
     let module = m.module;
@@ -17374,7 +17162,7 @@ function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): strin
   let ps: string[] = [];
   let cs: string[] = [];
   for k in 0..pats.len() {
-    if (tp_index(pats[k], im.all_type_params) >= 0) {
+    if (typeref.tp_index(pats[k], im.all_type_params) >= 0) {
       ps = ps.append(pats[k]);
       cs = cs.append(args[k]);
     }
@@ -17382,7 +17170,7 @@ function subst_impl_params(im: ast.ImplInfo, base: string, bound: string): strin
   if (ps.len() == 0) {
     return bound;
   }
-  return subst_ty(bound, ps, cs);
+  return typeref.subst_ty(bound, ps, cs);
 }
 
 function assoc_binding_for(impls: ast.ImplInfo[], base: string, name: string): string {
