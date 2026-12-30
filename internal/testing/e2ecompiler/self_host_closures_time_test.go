@@ -750,3 +750,30 @@ func TestSelfHostIfExpressionsCompileInLinearTime(t *testing.T) {
 		t.Errorf("%d `if` expressions take %v and %d take %v: the time grows faster than the count", ifs, short, 4*ifs, long)
 	}
 }
+
+// The time to compile a function with N nests of loops and N values that are
+// live across all of them must not grow with the cube of N. The allocator
+// compares each value in memory with the loops where it is live.
+func TestSelfHostValuesAcrossLoopNestsCompileInLessThanCubicTime(t *testing.T) {
+	program := func(nests int) string {
+		var b strings.Builder
+		b.WriteString("@noinline function g(k: i32, s: i32): i32 {\n  let t = 0;\n")
+		for i := range nests {
+			fmt.Fprintf(&b, "  let x%d = s * %d ^ %d;\n", i, i+3, i)
+		}
+		for i := range nests {
+			fmt.Fprintf(&b, "  for w in 0..k { for u in 0..w { t = t ^ u * x%[1]d; if (t > 9) { t -= x%[1]d; } } }\n", i)
+		}
+		for i := range nests {
+			fmt.Fprintf(&b, "  t = t * 3 + x%d;\n", i)
+		}
+		b.WriteString("  return t;\n}\nfunction main(): i32 { return g(args().len(), 5) & 1; }\n")
+		return b.String()
+	}
+	const nests = 250
+	short, long, over := compileGrowth(t, program, nests, 18)
+	// A scan of all the loops for each value gives 37.
+	if over {
+		t.Errorf("%d nests take %v and %d nests take %v: the time grows too fast", nests, short, 4*nests, long)
+	}
+}
