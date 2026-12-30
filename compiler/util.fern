@@ -282,6 +282,29 @@ pub function (ix: LastIndex) find_position(list: i64[], at: i64): i32 {
   return k;
 }
 
+// The marks of `seed`, and a mark on each direct or indirect caller of a marked
+// row. callers[i] holds the rows that call row i.
+pub function spread_marks(seed: bool[], callers: i32[][]): bool[] {
+  let marks = seed;
+  let work: i32[] = [];
+  for i in 0..marks.len() {
+    if (marks[i]) {
+      work = work.append(i);
+    }
+  }
+  let next = 0;
+  while (next < work.len()) {
+    for c in callers[work[next]] {
+      if (!marks[c]) {
+        marks = marks.with(c, true);
+        work = work.append(c);
+      }
+    }
+    next += 1;
+  }
+  return marks;
+}
+
 pub function name_index(names: string[]): NameIndex {
   if (names.len() == 0) {
     return NameIndex { names: names, head: [], next: [] };
