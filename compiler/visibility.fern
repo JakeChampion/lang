@@ -6,7 +6,7 @@ import "./astwalk";
 import "./checker";
 import "std/string";
 
-function import_quals(mod: parser.Module): string[] {
+function import_quals(mod: ast.Module): string[] {
   let out: string[] = [];
   for im in mod.imports {
     if (im.alias.len() > 0) {
@@ -39,7 +39,7 @@ function declaration_visible(is_pub: bool, is_package: bool, with_package: bool)
   return is_pub || with_package && is_package;
 }
 
-function visible_enum_names(en: parser.EnumDecl, with_package: bool, own names: string[]): string[] {
+function visible_enum_names(en: ast.EnumDecl, with_package: bool, own names: string[]): string[] {
   if (declaration_visible(en.is_pub, en.is_package, with_package)) {
     names = names.append(en.name);
     for name in en.variant_names {
@@ -49,7 +49,7 @@ function visible_enum_names(en: parser.EnumDecl, with_package: bool, own names: 
   return names;
 }
 
-function visible_names(mod: parser.Module, with_package: bool): util.NameIndex {
+function visible_names(mod: ast.Module, with_package: bool): util.NameIndex {
   let names: string[] = [];
   for f in mod.funcs {
     if (f.receiver_name.len() == 0 && declaration_visible(f.is_pub, f.is_package, with_package)) {
@@ -69,7 +69,7 @@ function visible_names(mod: parser.Module, with_package: bool): util.NameIndex {
 
 // Cache private declarations and constructors once for all reference checks.
 // Receiver methods use value dispatch and follow a separate visibility rule.
-function append_hidden_variants(out: string[], en: parser.EnumDecl, prefix: string, visible: util.NameIndex, reexported: string[]): string[] {
+function append_hidden_variants(out: string[], en: ast.EnumDecl, prefix: string, visible: util.NameIndex, reexported: string[]): string[] {
   for name in en.variant_names {
     if (!visible.has(name) && !util.has_str(reexported, name)) {
       out = out.append(prefix + "." + name);
@@ -125,7 +125,7 @@ function private_keys(loaded: flatten.LoadedModule[]): string[] {
 
 // The names of the top-level functions and consts of mod that another
 // module can use.
-function exported_function_names(mod: parser.Module): string[] {
+function exported_function_names(mod: ast.Module): string[] {
   let out: string[] = [];
   for f in mod.funcs {
     if (f.receiver_name.len() == 0 && f.receiver_type.len() == 0 && !private_top_function(f)) {
@@ -159,13 +159,13 @@ pub function package_root(ident: string, root: string, owner: string): string {
 
 // Restrict bare constructors and patterns through the checker's enum metadata.
 // Qualified references also retain their earlier source visibility checks.
-pub function scope_enums(mod: parser.Module, prefixes: string[], packages: string[]): parser.Module {
+pub function scope_enums(mod: ast.Module, prefixes: string[], packages: string[]): ast.Module {
   let modules: string[] = [""];
   for prefix in prefixes {
     modules = modules.append(prefix);
   }
   let index = util.name_index(modules);
-  let enums: parser.EnumDecl[] = [];
+  let enums: ast.EnumDecl[] = [];
   for en in mod.enums {
     let viewers = en.visible_from;
     if (!en.is_pub) {
@@ -180,18 +180,18 @@ pub function scope_enums(mod: parser.Module, prefixes: string[], packages: strin
         }
       }
     }
-    enums = enums.append(parser.EnumDecl { ...en, visible_from: viewers });
+    enums = enums.append(ast.EnumDecl { ...en, visible_from: viewers });
   }
-  let sights: parser.ModuleSight[] = [];
+  let sights: ast.ModuleSight[] = [];
   for sg in mod.sights {
     let at = index.find(sg.module);
     if (at >= 0 && at < packages.len()) {
-      sights = sights.append(parser.ModuleSight { ...sg, package: packages[at] });
+      sights = sights.append(ast.ModuleSight { ...sg, package: packages[at] });
     } else {
       sights = sights.append(sg);
     }
   }
-  return parser.Module { ...mod, enums: enums, sights: sights };
+  return ast.Module { ...mod, enums: enums, sights: sights };
 }
 
 function package_keys(loaded: flatten.LoadedModule[]): string[] {
@@ -302,7 +302,7 @@ function shorter_len(a: string, b: string): i32 {
   return b.len();
 }
 
-function enum_exported(mod: parser.Module, name: string): bool {
+function enum_exported(mod: ast.Module, name: string): bool {
   for en in mod.enums {
     if (en.name == name) {
       return en.is_pub;
@@ -311,11 +311,11 @@ function enum_exported(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function struct_exported(mod: parser.Module, sd: ast.StructDecl): bool {
+function struct_exported(mod: ast.Module, sd: ast.StructDecl): bool {
   return sd.is_pub || sd.enum_owner.len() > 0 && enum_exported(mod, sd.enum_owner);
 }
 
-function member_candidates(mod: parser.Module, methods: bool): string[] {
+function member_candidates(mod: ast.Module, methods: bool): string[] {
   let out: string[] = [];
   for f in mod.funcs {
     if (f.is_pub && f.receiver_name.len() > 0 == methods) {
@@ -351,7 +351,7 @@ function missing_kind(r: astwalk.QualRef): string {
   return "function or const";
 }
 
-function missing_member(mod: parser.Module, name: string, r: astwalk.QualRef, kind: string): util.Diag {
+function missing_member(mod: ast.Module, name: string, r: astwalk.QualRef, kind: string): util.Diag {
   let methods = member_candidates(mod, true);
   let hint = "";
   let message = "";
@@ -374,7 +374,7 @@ function missing_member(mod: parser.Module, name: string, r: astwalk.QualRef, ki
 
 // Reference checks share the module declarations and package identities.
 struct VisCtx {
-  src: parser.Module,
+  src: ast.Module,
   quals: string[],
   loaded: flatten.LoadedModule[],
   priv: util.NameIndex,
@@ -386,7 +386,7 @@ struct VisCtx {
   packages: string[],
 }
 
-function vis_ctx(src: parser.Module, src_ident: string, loaded: flatten.LoadedModule[], priv: util.NameIndex, priv_consts: string[], pkg: util.NameIndex, declared: util.NameIndex, owners: util.NameIndex, packages: string[]): VisCtx {
+function vis_ctx(src: ast.Module, src_ident: string, loaded: flatten.LoadedModule[], priv: util.NameIndex, priv_consts: string[], pkg: util.NameIndex, declared: util.NameIndex, owners: util.NameIndex, packages: string[]): VisCtx {
   let at = owners.find(src_ident);
   let own = "";
   if (at >= 0 && at < packages.len()) {
@@ -395,7 +395,7 @@ function vis_ctx(src: parser.Module, src_ident: string, loaded: flatten.LoadedMo
   return VisCtx { src: src, quals: import_quals(src), loaded: loaded, priv: priv, declared: declared, priv_consts: priv_consts, pkg: pkg, src_pkg: own, owners: owners, packages: packages };
 }
 
-function owner_ident(src: parser.Module, qual: string): string {
+function owner_ident(src: ast.Module, qual: string): string {
   for im in src.imports {
     if (im.alias == qual || im.alias.len() == 0 && util.import_qualifier(im.path) == qual) {
       return im.resolved;
@@ -505,7 +505,7 @@ function ref_diag(cx: VisCtx, r: astwalk.QualRef, out: util.Diag[]): util.Diag[]
 }
 
 // its own resolved file. Package identities follow the entry and loaded order.
-pub function export_diags(entry: parser.Module, entry_ident: string, loaded: flatten.LoadedModule[], packages: string[]): util.Diag[] {
+pub function export_diags(entry: ast.Module, entry_ident: string, loaded: flatten.LoadedModule[], packages: string[]): util.Diag[] {
   let priv = util.name_index(private_keys(loaded));
   let priv_consts = private_const_keys(loaded);
   let pkg = util.name_index(package_keys(loaded));
@@ -559,7 +559,7 @@ function qual_type_parts(tn: string): (string, string) {
   return (q, slice_unchecked(rest, 0, cut).to_owned());
 }
 
-function declares_private_type(mod: parser.Module, name: string): bool {
+function declares_private_type(mod: ast.Module, name: string): bool {
   for i in 0..mod.structs.len() {
     if (mod.structs[i].name == name) {
       let owner = mod.structs[i].enum_owner;
@@ -579,7 +579,7 @@ function declares_private_type(mod: parser.Module, name: string): bool {
 
 // declares_trait_or_resource is true for a name that a type position can hold
 // and that is not a struct, an enum or an alias.
-function declares_trait_or_resource(mod: parser.Module, name: string): bool {
+function declares_trait_or_resource(mod: ast.Module, name: string): bool {
   for td in mod.trait_decls {
     if (td.name == name) {
       return true;
@@ -593,7 +593,7 @@ function declares_trait_or_resource(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function declares_private_trait(mod: parser.Module, name: string): bool {
+function declares_private_trait(mod: ast.Module, name: string): bool {
   for td in mod.trait_decls {
     if (td.name == name) {
       return !td.is_pub && !td.is_package;
@@ -602,7 +602,7 @@ function declares_private_trait(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function declares_variant(mod: parser.Module, name: string): bool {
+function declares_variant(mod: ast.Module, name: string): bool {
   for en in mod.enums {
     if (util.has_str(en.variant_names, name)) {
       return true;
@@ -611,7 +611,7 @@ function declares_variant(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function type_kind_word(mod: parser.Module, name: string): string {
+function type_kind_word(mod: ast.Module, name: string): string {
   for sd in mod.structs {
     if (sd.name == name) {
       return "struct";
@@ -768,7 +768,7 @@ function type_diags(cx: VisCtx): util.Diag[] {
   return out;
 }
 
-function declares_const(mod: parser.Module, name: string): bool {
+function declares_const(mod: ast.Module, name: string): bool {
   for f in mod.funcs {
     if (f.is_const && f.receiver_type.len() == 0 && f.name == name) {
       return true;
@@ -844,7 +844,7 @@ function stmt_type_diags(st: ast.Stmt, cx: VisCtx, own acc: util.Diag[]): util.D
   return astwalk.fold_stmt_nodes(st, acc, in_stmt, in_expr, astwalk.descend_all);
 }
 
-function public_value_name(mod: parser.Module, name: string): bool {
+function public_value_name(mod: ast.Module, name: string): bool {
   for f in mod.funcs {
     if (f.is_pub && f.receiver_name.len() == 0 && f.name == name) {
       return true;
@@ -853,7 +853,7 @@ function public_value_name(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function public_aggregate_name(mod: parser.Module, name: string): bool {
+function public_aggregate_name(mod: ast.Module, name: string): bool {
   for sd in mod.structs {
     if (sd.is_pub && sd.enum_owner.len() == 0 && sd.name == name) {
       return true;
@@ -862,7 +862,7 @@ function public_aggregate_name(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function public_enum_or_trait_name(mod: parser.Module, name: string): bool {
+function public_enum_or_trait_name(mod: ast.Module, name: string): bool {
   for en in mod.enums {
     if (en.is_pub && en.name == name) {
       return true;
@@ -876,11 +876,11 @@ function public_enum_or_trait_name(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function public_declared_name(mod: parser.Module, name: string): bool {
+function public_declared_name(mod: ast.Module, name: string): bool {
   return public_value_name(mod, name) || public_aggregate_name(mod, name) || public_enum_or_trait_name(mod, name);
 }
 
-function reexport_of_name(mod: parser.Module, name: string): Option[parser.Import] {
+function reexport_of_name(mod: ast.Module, name: string): Option[ast.Import] {
   for imp in mod.imports {
     if (imp.is_reexport && util.has_str(imp.reexport_names, name)) {
       return Some(imp);
@@ -889,7 +889,7 @@ function reexport_of_name(mod: parser.Module, name: string): Option[parser.Impor
   return None;
 }
 
-function reexport_refusal(imp: parser.Import, name: string, loaded: flatten.LoadedModule[], ids: util.NameIndex): Option[parser.Import] {
+function reexport_refusal(imp: ast.Import, name: string, loaded: flatten.LoadedModule[], ids: util.NameIndex): Option[ast.Import] {
   let at = imp;
   for steps in 0..=loaded.len() {
     let mi = ids.find(at.resolved);
@@ -912,7 +912,7 @@ function reexport_refusal(imp: parser.Import, name: string, loaded: flatten.Load
   return Some(at);
 }
 
-function module_reexport_diags(mod: parser.Module, loaded: flatten.LoadedModule[], ids: util.NameIndex, out: util.Diag[]): util.Diag[] {
+function module_reexport_diags(mod: ast.Module, loaded: flatten.LoadedModule[], ids: util.NameIndex, out: util.Diag[]): util.Diag[] {
   for imp in mod.imports {
     if (imp.is_reexport) {
       for name in imp.reexport_names {
@@ -925,7 +925,7 @@ function module_reexport_diags(mod: parser.Module, loaded: flatten.LoadedModule[
   return out;
 }
 
-pub function reexport_diags(entry: parser.Module, loaded: flatten.LoadedModule[]): util.Diag[] {
+pub function reexport_diags(entry: ast.Module, loaded: flatten.LoadedModule[]): util.Diag[] {
   let idents: string[] = [];
   for lm in loaded {
     idents = idents.append(lm.ident);

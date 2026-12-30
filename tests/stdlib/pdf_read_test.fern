@@ -1,14 +1,17 @@
 // Tests of std/pdf/read: the syntax of the objects, the cross-reference
 // data, the filters, the repair of a damaged file, the pages and the text
 // strings.
+import "std/base64";
 import "std/deflate";
 import "std/fuzz";
+import "std/hash/crc32";
 import "std/option";
 import "std/pdf";
 import "std/pdf/read";
 import "std/result";
 import "std/test";
 import "std/utf8";
+import "./jbig2_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
   for outcome in outcomes {
@@ -1390,6 +1393,102 @@ function test_fax(): Result[test.TestOutcome, test.TestOutcome] {
   ]));
 }
 
+// The bytes of the stream `number` as hexadecimal digits, or the error.
+function stream_hex(d: read.Document, number: i32): string {
+  match (d.stream(number)) {
+    Ok(got) => {
+      return hex_text(got.bytes).replace(">", "") + (if (got.codec != "") { " codec " + got.codec } else { "" }) + (if (got.damaged) { " damaged" } else { "" });
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+// The data of the case `name` of the JBIG2 vectors.
+function jbig2_case(name: string): u8[] {
+  for c in jbig2_vectors.cases() {
+    if (c.name == name) {
+      return base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  return [];
+}
+
+// The count of the bytes of the stream `number` and the CRC-32 of the
+// opposite bits, which are the rows of the JBIG2 page. Or the error.
+function page_sum(d: read.Document, number: i32): string {
+  match (d.stream(number)) {
+    Ok(got) => {
+      let out: u8[] = [];
+      for b in got.bytes {
+        out = out.append(0xffu8 ^ b);
+      }
+      return out.len().to_string() + " " + crc32.of(out).to_string();
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+// The cost of the read of the stream `number`.
+function stream_cost(d: read.Document, number: i32): i64 {
+  let (_, cost) = d.stream_with_cost(number, read.LIMIT);
+  return cost;
+}
+
+// A JBIG2 page of 8 by 2 pixels: each row has 3 white pixels and 5 black
+// pixels. The filter gives a 0 bit for a black pixel.
+const SMALL_JBIG2: u8[] = [
+  0, 0, 0, 0, 48, 0, 1, 0, 0, 0, 19, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 1, 38, 0, 1, 0, 0, 0, 20, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0x30, 0x78,
+];
+
+function test_jbig2(): Result[test.TestOutcome, test.TestOutcome] {
+  let image = "/Subtype /Image /BitsPerComponent 1 /ColorSpace /DeviceGray ";
+  let small = with_stream(image + "/Width 8 /Height 2 /Filter /JBIG2Decode", SMALL_JBIG2)?;
+  let chain = with_stream(image + "/Width 8 /Height 2 /Filter [/AHx /JBIG2Decode]", hex_text(SMALL_JBIG2).as_bytes())?;
+  // An image with more columns and more rows than the page, and an
+  // image with more columns and fewer rows.
+  let wide = with_stream(image + "/Width 12 /Height 3 /Filter /JBIG2Decode", SMALL_JBIG2)?;
+  let flat = with_stream(image + "/Width 16 /Height 1 /Filter /JBIG2Decode", SMALL_JBIG2)?;
+  let few = with_stream(image + "/Width 4 /Height 1 /Filter /JBIG2Decode", SMALL_JBIG2)?;
+  let none = with_stream("/Filter /JBIG2Decode", SMALL_JBIG2)?;
+  // The page information is 30 bytes. The header of the dictionary is
+  // 11 bytes, and its last 4 bytes are the length of the data.
+  let text = jbig2_case("a text region");
+  let end = 41 + (text[39] as i32 << 8 | text[40] as i32);
+  let size = image + "/Width 64 /Height 44 ";
+  let whole = with_stream(size + "/Filter /JBIG2Decode", text)?;
+  let page: u8[] = [];
+  page = page.concat(text[0:30]).concat(text[end:text.len()]);
+  let split = opened(one_page().stream(5, size + "/Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 6 0 R >>", page).stream(6, "", text[30:end]).table("/Root 1 0 R"))?;
+  let listed = opened(one_page().stream(5, size + "/Filter [/JBIG2Decode] /DecodeParms [<< /JBIG2Globals 6 0 R >>]", page).stream(6, "", text[30:end]).table("/Root 1 0 R"))?;
+  let alone = with_stream(size + "/Filter /JBIG2Decode", page)?;
+  let nested = opened(one_page().stream(5, size + "/Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 6 0 R >>", page).stream(6, size + "/Filter /JBIG2Decode", text).table("/Root 1 0 R"))?;
+  let photo = opened(one_page().stream(5, size + "/Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 6 0 R >>", page).stream(6, "/Filter /DCTDecode", text[30:end]).table("/Root 1 0 R"))?;
+  return Ok(all_of([
+    test.assert_eq(stream_hex(small, 5), "e0e0"),
+    test.assert_eq(stream_hex(chain, 5), "e0e0"),
+    test.assert_eq(stream_hex(wide, 5), "e0f0e0f0fff0"),
+    test.assert_eq(stream_hex(flat, 5), "e0ff"),
+    test.assert_eq(stream_hex(few, 5), "pdf: JBIG2Decode: jbig2: the image is larger than the limit at byte " + unknown_offset(few).to_string()),
+    test.assert_eq(stream_hex(none, 5), "pdf: JBIG2Decode: the stream has no size at byte " + unknown_offset(none).to_string()),
+    test.assert_eq(stream_size(small, 5, 2), "2"),
+    test.assert_eq(stream_size(small, 5, 1).starts_with("pdf: JBIG2Decode: the output is above the limit at byte "), true),
+    test.assert_eq(page_sum(whole, 5), "352 676264150"),
+    test.assert_eq(page_sum(split, 5), "352 676264150"),
+    test.assert_eq(page_sum(listed, 5), "352 676264150"),
+    test.assert_eq(page_sum(alone, 5), "pdf: JBIG2Decode: jbig2: the data of a segment is not valid at byte " + unknown_offset(alone).to_string()),
+    test.assert_eq(page_sum(nested, 5), "pdf: the filter JBIG2Decode is not supported at byte " + unknown_offset(nested).to_string()),
+    test.assert_eq(page_sum(photo, 5), "pdf: JBIG2Decode: the shared segments have the filter DCTDecode at byte " + unknown_offset(photo).to_string()),
+    // The data with an error costs four times the 2816 pixels of the
+    // image. The bytes of the object and of the stream cost 231.
+    test.assert_eq(stream_cost(whole, 5).to_string() + " " + stream_cost(alone, 5).to_string(), "7394 11495"),
+  ]));
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/read");
   r = r.it("each kind of object reads", () => settled(test_syntax()));
@@ -1404,6 +1503,7 @@ function main(): i32 {
   r = r.it("LZW with clear codes, and a code that is not in the table", () => settled(test_lzw()));
   r = r.it("the PNG and the TIFF predictors", () => settled(test_predictors()));
   r = r.it("fax data", () => settled(test_fax()));
+  r = r.it("JBIG2 data", () => settled(test_jbig2()));
   r = r.it("a damaged FlateDecode stream", () => settled(test_damaged_flate()));
   r = r.it("the length of a stream", () => settled(test_stream_length()));
   r = r.it("a file with bad cross-reference data is searched", () => settled(test_repair()));

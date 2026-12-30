@@ -20,6 +20,7 @@ A row can start with an end-of-line code: 11 or more 0 bits, and a 1 bit. The da
 - A white pixel is a 1 bit, and a black pixel is a 0 bit. With `Options.black_one`, a black pixel is a 1 bit. The bits after the last pixel of a row are white.
 - The decode stops after `Options.rows` rows. With 0 rows, it stops at the end of the data or at two end-of-line codes with no row between them. Data that end before `Options.rows` rows are not an error.
 - With `Options.aligned`, each row starts at the first bit of a byte.
+- `Decoded.end` is the bit of the data after the codes of the last row. The end-of-line codes that end the data are after that bit.
 - `decode_with_limit` refuses output above a limit of bytes: the error is `OutputLimit`.
 - The module does not read the uncompressed mode of T.6: the error is `Unsupported`.
 - A row can have at most 1048576 pixels, and the data at most 268435455 bytes. The error is `BadSize`.
@@ -119,8 +120,9 @@ pub function options(scheme: Scheme, columns: i32): Options {
   return Options { scheme: scheme, columns: columns, rows: 0, aligned: false, black_one: false };
 }
 
-// The rows before an error, and the error.
-pub struct Decoded { rows: i32, out: u8[], error: Option[FaxError] }
+// The rows before an error, and the error. `end` is the bit of the data
+// after the codes of the last row.
+pub struct Decoded { rows: i32, out: u8[], end: i32, error: Option[FaxError] }
 
 // The largest count of the pixels of a row.
 pub const MAX_COLUMNS: i32 = 1048576;
@@ -556,7 +558,7 @@ function grown(own out: u8[], bytes: i32, paper: u8): u8[] {
 }
 
 // The state of a decode: the rows, their count, the changes of the last
-// row, the bit of the next row, and whether the data ended.
+// row, the bit after the codes of that row, and whether the data ended.
 struct State { out: u8[], rows: i32, before: i32[], spare: i32[], pos: i32, done: bool, error: Option[FaxError] }
 
 // The start of the next row of `d` from the bit `pos`: the bit of its
@@ -586,7 +588,7 @@ function row_start(d: [u8], o: Options, pos: i32): (i32, bool, bool) {
 function (own s: State) next(d: [u8], c: Codes, o: Options, limit: i32): State {
   let (pos, flat, done) = row_start(d, o, s.pos);
   if (done) {
-    return State { ...s, pos: pos, done: true };
+    return State { ...s, done: true };
   }
   let width = (o.columns + 7) / 8;
   if (limit - s.rows * width < width) {
@@ -614,7 +616,7 @@ function white(columns: i32): i32[] {
 pub function decode_with_limit(data: [u8], o: Options, limit: i32): Decoded {
   let width = (o.columns + 7) / 8;
   if (o.columns < 1 || o.columns > MAX_COLUMNS || o.rows < 0 || data.len() > MAX_BYTES) {
-    return Decoded { rows: 0, out: [], error: Some(BadSize) };
+    return Decoded { rows: 0, out: [], end: 0, error: Some(BadSize) };
   }
   let c = codes();
   let d = padded(data);
@@ -622,7 +624,7 @@ pub function decode_with_limit(data: [u8], o: Options, limit: i32): Decoded {
   while (!s.done && s.error.is_none() && (o.rows == 0 || s.rows < o.rows)) {
     s = s.next(d, c, o, limit);
   }
-  return Decoded { rows: s.rows, out: s.out.truncate(s.rows * width), error: s.error };
+  return Decoded { rows: s.rows, out: s.out.truncate(s.rows * width), end: s.pos, error: s.error };
 }
 
 // decode gives the rows of the fax data `data` before the first error, and

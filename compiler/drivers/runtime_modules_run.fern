@@ -1,6 +1,5 @@
 import "../ast";
 import "../lexer";
-import "../parser";
 import "../rtmodule";
 import "../semlower";
 import "../util";
@@ -12,7 +11,7 @@ function require(ok: bool, code: i32): void {
   }
 }
 
-function has(mod: parser.Module, name: string): bool {
+function has(mod: ast.Module, name: string): bool {
   for fd in mod.funcs {
     if (fd.name == name) {
       return true;

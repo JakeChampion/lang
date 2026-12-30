@@ -614,7 +614,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
   return (out, acc);
 }
 
-pub function hoist_local_funcs_module(mod: parser.Module, box_captures: (ast.FuncDecl) => ast.FuncDecl): parser.Module {
+pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDecl) => ast.FuncDecl): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   let hoisted: ast.FuncDecl[] = [];
   let fns = parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls);
@@ -650,5 +650,5 @@ pub function hoist_local_funcs_module(mod: parser.Module, box_captures: (ast.Fun
   for j in 0..hoisted.len() {
     funcs = funcs.append(hoisted[j]);
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }

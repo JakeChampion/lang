@@ -11,7 +11,7 @@ func TestSelfHostNdarrayAdapterPrune(t *testing.T) {
 import "./irtables";
 import "./valueclass";
 import "./lexer";
-import "./parser";
+import "./parser"; import "./ast";
 import "./semndprune";
 function body(name: string, ops: ir.Op[]): irtables.LowerResult {
   return irtables.LowerResult { ...irtables.empty_result(name), ops: ops, result_kind: valueclass.Unknown };
@@ -29,9 +29,9 @@ function main(): i32 {
   if (!shared.bodies[1].superseded || shared.extra.len() != 3) { return 3; }
   let address = semndprune.unused_adapter(mod, bodies.with(0, body("", [ir.op_const_str("address:ndarray__inner_kernel;payload")])), extra);
   if (address.bodies[1].superseded) { return 4; }
-  let exported = parser.Module { ...mod, exports: [parser.ExportBinding { func_name: "ndarray__inner_kernel", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
+  let exported = ast.Module { ...mod, exports: [ast.ExportBinding { func_name: "ndarray__inner_kernel", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
   if (semndprune.unused_adapter(exported, bodies, extra).bodies[1].superseded) { return 5; }
-  let kept_child = parser.Module { ...mod, exports: [parser.ExportBinding { func_name: "ndarray__made", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
+  let kept_child = ast.Module { ...mod, exports: [ast.ExportBinding { func_name: "ndarray__made", iface: "", wit: "", c_abi: true, method: false, jni: false }] };
   let kept = semndprune.unused_adapter(kept_child, bodies, extra);
   if (!kept.bodies[1].superseded || kept.extra.len() != 3) { return 6; }
   let implicit = [body("ndarray__Record.method", []), body("__runtime", [])];

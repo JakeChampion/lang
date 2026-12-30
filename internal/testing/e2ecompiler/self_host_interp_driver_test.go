@@ -10,12 +10,12 @@ import (
 
 const interpDriverMod = "import \"std/io\";\n" +
 	"import \"./lexer\";\n" +
-	"import \"./parser\";\n" +
+	"import \"./parser\"; import \"./ast\";\n" +
 	"import \"./interp\";\n" +
 	"function main(): i32 {\n" +
 	"    let src: string = \"\";\n" +
 	"    match (io.read_all_stdin()) { Ok(text) => { src = text; }, Err(_) => { return 253; } }\n" +
-	"    let mod: parser.Module = parser.parse_module(lexer.tokenize(src));\n" +
+	"    let mod: ast.Module = parser.parse_module(lexer.tokenize(src));\n" +
 	"    let v = interp.eval_module(mod);\n" +
 	"    let (is_status, status) = interp.exit_status(v);\n" +
 	"    if (is_status) { return status; }\n" +

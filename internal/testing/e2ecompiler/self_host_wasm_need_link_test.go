@@ -12,7 +12,7 @@ const wasmNeedLinkDriver = `import "./asmcore";
 import "./ir";
 import "./irtables";
 import "./lexer";
-import "./parser";
+import "./parser"; import "./ast";
 import "./util";
 import "./wasm_ir";
 import "./semlower";
@@ -22,7 +22,7 @@ function unit(o: ir.Op): irtables.LowerResult[] {
 }
 
 function main(): i32 {
-    let mod: parser.Module = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
+    let mod: ast.Module = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
     let text: wasm_ir.WasmUnit = wasm_ir.WasmUnit { ns: "", text: "  (func $main (result i32) (i32.const 0))\n", strs: [], caggs: [], fns: [] };
     for op in wasm_ir.need_ops() {
         let o: ir.Op = ir.Op { source: 0,  decl: 0 - 1, kind_tag: ir.kind_id(op), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };

@@ -274,7 +274,7 @@ pub function ssa_block_id_collision(name: string, id: i32): i32 {
   return 0;
 }
 
-function defined_reg(mod: parser.Module, extra: irtables.LowerResult[]): irtables.SigReg {
+function defined_reg(mod: ast.Module, extra: irtables.LowerResult[]): irtables.SigReg {
   let rows: string[] = [];
   for fd in mod.funcs {
     rows = rows.append(fd.name);
@@ -302,7 +302,7 @@ pub function flip_int_cmp_kind(id: i32): i32 {
   };
 }
 
-pub function scale_f64_maps_module(mod: parser.Module): parser.Module {
+pub function scale_f64_maps_module(mod: ast.Module): ast.Module {
   let names = stdlib_array_maps(mod.funcs);
   if (names.len() == 0) {
     return mod;
@@ -313,7 +313,7 @@ pub function scale_f64_maps_module(mod: parser.Module): parser.Module {
   for fd in mod.funcs {
     out = out.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rewrite) });
   }
-  return parser.Module { ...mod, funcs: out };
+  return ast.Module { ...mod, funcs: out };
 }
 
 function stdlib_array_maps(funcs: ast.FuncDecl[]): string[] {
@@ -394,20 +394,20 @@ function scale_is_f64_literal(e: ast.Expr): bool {
   return false;
 }
 
-pub function lift_lambdas(mod: parser.Module): parser.Module {
+pub function lift_lambdas(mod: ast.Module): ast.Module {
   return lift_lambdas_view(mod, []);
 }
 
-pub function lift_lambdas_view(mod: parser.Module, view: ast.FuncDecl[]): parser.Module {
+pub function lift_lambdas_view(mod: ast.Module, view: ast.FuncDecl[]): ast.Module {
   return with_builtin_enums(lift.lift_lambdas_view(scale_f64_maps_module(mod), view));
 }
 
-pub function lift_lambdas_typed(mod: parser.Module): parser.Module {
+pub function lift_lambdas_typed(mod: ast.Module): ast.Module {
   return with_builtin_enums(lift.lift_lambdas_typed(scale_f64_maps_module(mod)));
 }
 
-function with_builtin_enums(lifted: parser.Module): parser.Module {
-  return parser.Module { funcs: lifted.funcs, structs: parser.inject_builtin_enums(lifted.structs), imports: lifted.imports, faults: lifted.faults, enums: lifted.enums, resources: lifted.resources, exports: lifted.exports, marks: lifted.marks, impls: lifted.impls, trait_reqs: lifted.trait_reqs, trait_decls: lifted.trait_decls, substituted_consts: lifted.substituted_consts, todo_sites: lifted.todo_sites, sights: lifted.sights };
+function with_builtin_enums(lifted: ast.Module): ast.Module {
+  return ast.Module { funcs: lifted.funcs, structs: parser.inject_builtin_enums(lifted.structs), imports: lifted.imports, faults: lifted.faults, enums: lifted.enums, resources: lifted.resources, exports: lifted.exports, marks: lifted.marks, impls: lifted.impls, trait_reqs: lifted.trait_reqs, trait_decls: lifted.trait_decls, substituted_consts: lifted.substituted_consts, todo_sites: lifted.todo_sites, sights: lifted.sights };
 }
 
 // The fill and move kernels are needs by their own names (asmcore.need_array_helper).
@@ -512,8 +512,8 @@ pub struct Sub {
   physical_finalizers: ssasem.Finalizer[],
   physical_lent: string[],
   physical_origins: physicalbody.Origins,
-  rt_lower: (parser.Module) => physicalbody.Lowered,
-  lifted: parser.Module,
+  rt_lower: (ast.Module) => physicalbody.Lowered,
+  lifted: ast.Module,
   has_lifted: bool,
   records: ast.StructDecl[],
   checked: bool,
@@ -522,22 +522,22 @@ pub struct Sub {
 }
 
 pub function no_sub(): Sub {
-  let none = parser.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
+  let none = ast.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
   return Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] };
 }
 
-pub function sub_lifted(sub: Sub, annotated: parser.Module): parser.Module {
+pub function sub_lifted(sub: Sub, annotated: ast.Module): ast.Module {
   if (sub.has_lifted) {
     return viewerase.erase_view_module(sub.lifted);
   }
   return lift_lambdas(annotated);
 }
 
-pub function with_records(mod: parser.Module, sub: Sub): parser.Module {
+pub function with_records(mod: ast.Module, sub: Sub): ast.Module {
   if (sub.records.len() == 0) {
     return mod;
   }
-  return parser.Module { ...mod, structs: irtables.replaced_decls(mod.structs, sub.records) };
+  return ast.Module { ...mod, structs: irtables.replaced_decls(mod.structs, sub.records) };
 }
 
 pub function produced(bodies: irtables.LowerResult[], i: i32, fd: ast.FuncDecl): irtables.LowerResult {
@@ -554,7 +554,7 @@ pub struct Lowered {
   physical: physicalbody.Collection,
 }
 
-pub function gate(mod: parser.Module, sub: Sub): Option[Lowered] {
+pub function gate(mod: ast.Module, sub: Sub): Option[Lowered] {
   let cache: irtables.LowerResult[] = [];
   let origins: physicalbody.Origin[] = [];
   let freg = defined_reg(mod, sub.extra);
@@ -593,25 +593,25 @@ pub function gate(mod: parser.Module, sub: Sub): Option[Lowered] {
 }
 
 pub struct Gated {
-  im: parser.Module,
+  im: ast.Module,
   stab: irtables.StructTab,
   cache: irtables.LowerResult[],
   physical: physicalbody.Collection,
 }
 
-pub function gate_program(lifted: parser.Module, sub: Sub): Option[Gated] {
+pub function gate_program(lifted: ast.Module, sub: Sub): Option[Gated] {
   let im = with_records(returninfer.infer_ret_types_module(lifted), sub);
   let stab = irtables.struct_tab(im.structs, im.enums);
   let g = match (gate(im, sub)) { Some(g) => g, None => { return None; } };
   return Some(Gated { im: im, stab: stab, cache: g.cache, physical: g.physical });
 }
 
-pub struct Units { mods: parser.Module[], caches: irtables.LowerResult[][], loose: ast.FuncDecl[], physical: physicalbody.Collection[] }
+pub struct Units { mods: ast.Module[], caches: irtables.LowerResult[][], loose: ast.FuncDecl[], physical: physicalbody.Collection[] }
 
-pub function split_units(g: Gated, parts: parser.Module[], entry: i32): Units {
+pub function split_units(g: Gated, parts: ast.Module[], entry: i32): Units {
   let declared = declared_owners(g, parts);
   let owner = unit_owners(g, declared, entry);
-  let mods: parser.Module[] = [];
+  let mods: ast.Module[] = [];
   let caches: irtables.LowerResult[][] = [];
   let physical: physicalbody.Collection[] = [];
   for k in 0..parts.len() {
@@ -634,7 +634,7 @@ pub function split_units(g: Gated, parts: parser.Module[], entry: i32): Units {
         i += 1;
       }
     }
-    mods = mods.append(parser.Module { ...g.im, funcs: funcs, imports: parts[k].imports });
+    mods = mods.append(ast.Module { ...g.im, funcs: funcs, imports: parts[k].imports });
     caches = caches.append(cache);
     physical = physical.append(physicalbody.Collection { producers: g.physical.producers, rows: origins });
   }
@@ -647,7 +647,7 @@ pub function split_units(g: Gated, parts: parser.Module[], entry: i32): Units {
   return Units { mods: mods, caches: caches, loose: loose, physical: physical };
 }
 
-function declared_owners(g: Gated, parts: parser.Module[]): i32[] {
+function declared_owners(g: Gated, parts: ast.Module[]): i32[] {
   let declared: Map[string, i32] = map_new(g.im.funcs.len() + 1);
   let types: Map[string, i32] = map_new(64);
   for p in 0..parts.len() {
@@ -725,12 +725,12 @@ pub function no_unit_keys(): UnitKeys {
 }
 
 pub function unit_keys(u: Units, stab: irtables.StructTab, contracts: string[]): UnitKeys {
-  let sigmods: parser.Module[] = [];
+  let sigmods: ast.Module[] = [];
   for m in u.mods {
-    sigmods = sigmods.append(parser.Module { ...m, structs: [] });
+    sigmods = sigmods.append(ast.Module { ...m, structs: [] });
   }
   let fh = modloader.module_fact_hashes(sigmods, contracts);
-  let loose = modloader.module_sig_string(parser.Module { ...sigmods[0], funcs: u.loose });
+  let loose = modloader.module_sig_string(ast.Module { ...sigmods[0], funcs: u.loose });
   return UnitKeys { sighashes: modloader.fact_sig_hashes(sigmods, fh), facts: fh, view: util.hash_key(loose + struct_table_text(stab.decls)) };
 }
 
@@ -830,7 +830,7 @@ function inline_leaf_ops(): i32 {
 // A function that lends its result stays a call: the certifier reads the
 // call by its contract, and a spliced body hands it a join of the argument
 // that holds no unit.
-pub function inline_tiny_leaves(mod: parser.Module, cache: irtables.LowerResult[], lent: string[]): irtables.LowerResult[] {
+pub function inline_tiny_leaves(mod: ast.Module, cache: irtables.LowerResult[], lent: string[]): irtables.LowerResult[] {
   let names: string[] = [];
   let at: i32[] = [];
   let unit = 0;
@@ -873,7 +873,7 @@ pub function inline_tiny_leaves(mod: parser.Module, cache: irtables.LowerResult[
   return cull_spliced_leaves(mod, out, names, at);
 }
 
-function cull_spliced_leaves(mod: parser.Module, cache: irtables.LowerResult[], names: string[], at: i32[]): irtables.LowerResult[] {
+function cull_spliced_leaves(mod: ast.Module, cache: irtables.LowerResult[], names: string[], at: i32[]): irtables.LowerResult[] {
   let dead: bool[] = [];
   let k = 0;
   while (k < names.len()) {

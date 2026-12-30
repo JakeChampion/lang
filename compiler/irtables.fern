@@ -159,7 +159,7 @@ function stab_buckets(): i32 {
 // The tag of a shape is the index of its first declaration, so the variants
 // of an enum, and the members of a union, must have consecutive first
 // declarations for a dense index.
-pub function struct_tab(given: ast.StructDecl[], enums: parser.EnumDecl[]): StructTab {
+pub function struct_tab(given: ast.StructDecl[], enums: ast.EnumDecl[]): StructTab {
   let decls = enum_grouped(union_grouped(given, enums));
   let nb = stab_buckets();
   let head = util.minus_ones(nb);
@@ -241,7 +241,7 @@ pub function enum_tag_gap(decls: ast.StructDecl[]): string {
 
 // The first declarations of the members of `e`, in order. It is empty when
 // `e` is generic, or when `shapes` has no plain struct for a variant of `e`.
-function union_members(e: parser.EnumDecl, shapes: util.NameIndex): i32[] {
+function union_members(e: ast.EnumDecl, shapes: util.NameIndex): i32[] {
   let out: i32[] = [];
   if (e.type_params.len() > 0) {
     return out;
@@ -262,7 +262,7 @@ function index_after(a: i32, b: i32): bool {
 
 // `decls` with the member structs of each union moved to the place of its
 // first member. A struct that an earlier union holds stays with that union.
-pub function union_grouped(decls: ast.StructDecl[], enums: parser.EnumDecl[]): ast.StructDecl[] {
+pub function union_grouped(decls: ast.StructDecl[], enums: ast.EnumDecl[]): ast.StructDecl[] {
   let names: string[] = [];
   for d in decls {
     names = names.append(decl_shape(d));

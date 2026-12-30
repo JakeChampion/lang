@@ -339,6 +339,37 @@ function test_encode(): test.TestOutcome {
   return test.assert_eq(done, pictures.len());
 }
 
+// The 24 bits of `data` from the bit `pos`.
+function bits_24(data: [u8], pos: i32): i32 {
+  let out = 0;
+  for at in pos..pos + 24 {
+    out = out << 1 | data[at >> 3] as i32 >> 7 - (at & 7) & 1;
+  }
+  return out;
+}
+
+// `Decoded.end` is the bit after the codes of the last row. In the data
+// of the encoder, the two end-of-line codes are at that bit. A 1 bit
+// is the code of a row that is a copy of the row above.
+function test_end(): test.TestOutcome {
+  let o = fax.options(fax.TwoD, 16);
+  let ones = [0xffu8, 0xffu8];
+  let Ok(data) = fax.encode_group4([0xa5u8, 0x3fu8, 0x5au8, 0xffu8, 0xffu8, 0x3fu8], 10) else {
+    return test.fail("the encoder gave an error");
+  };
+  let d = fax.decode(data, fax.options(fax.TwoD, 10));
+  let got = [
+    fax.decode(ones, o).end.to_string(),
+    fax.decode(ones, fax.Options { scheme: fax.TwoD, columns: 16, rows: 3, aligned: false, black_one: false }).end.to_string(),
+    fax.decode_with_limit(ones, o, 7).end.to_string(),
+    fax.decode([], o).end.to_string(),
+    fax.decode([0xe0u8, 0x1fu8], o).end.to_string(),
+    bits_24(data, d.end).to_string(),
+    ((data.len() * 8 - d.end) / 8).to_string(),
+  ];
+  return test.assert_eq(got.join(" "), "16 3 3 0 3 4097 3");
+}
+
 // The encoder does not read the bits after the last pixel of a row. A
 // decode of its data gives the rows with white bits there.
 function test_encode_pad(): test.TestOutcome {
@@ -395,6 +426,7 @@ function main(): i32 {
   r = r.it("rows that the test writes", test_by_hand);
   r = r.it("data that are not valid", test_errors);
   r = r.it("output above the limit", test_limit);
+  r = r.it("the bit after the last row", test_end);
   r = r.it("damaged data", test_damaged);
   r = r.it("the encoder gives the bytes of libtiff", test_encode);
   r = r.it("the encoder and the bits after a row", test_encode_pad);

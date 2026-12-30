@@ -10,7 +10,7 @@ import "core/map";
 import "std/string";
 import "std/test";
 
-function roundtrip_verbatim(src: string): parser.Module {
+function roundtrip_verbatim(src: string): ast.Module {
   let mod = parser.parse_module_verbatim(lexer.tokenize(src)).pmod;
   return parser.parse_module_verbatim(lexer.tokenize(printer.print_module(mod))).pmod;
 }
@@ -20,7 +20,7 @@ function in_main(stmts: string): string {
   return "function main(): i32 { " + stmts + " }";
 }
 
-function roundtrip_module(src: string): parser.Module {
+function roundtrip_module(src: string): ast.Module {
   let toks = lexer.tokenize(src);
   let mod = parser.parse_module(toks);
   let emitted = printer.print_module(mod);

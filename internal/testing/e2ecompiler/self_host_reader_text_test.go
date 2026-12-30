@@ -58,10 +58,10 @@ func checkReaderTextInterpreter(t *testing.T, compiler string, runner []string, 
 	copySelfHostDriver(t, dir, "lexer.fern", "parser.fern", "interp.fern")
 	entry := filepath.Join(dir, "interp_run.fern")
 	source := fmt.Sprintf(`import "./lexer";
-import "./parser";
+import "./parser"; import "./ast";
 import "./interp";
 function main(): i32 {
-  let mod: parser.Module = parser.parse_module(lexer.tokenize(%q));
+  let mod: ast.Module = parser.parse_module(lexer.tokenize(%q));
   match (interp.eval_module(mod)) {
     interp.VInt(v) => { return v.v; },
     _ => { return 254; }

@@ -15540,7 +15540,7 @@ function emit_log_write(name: string, s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    movq -8(%rbp), %rax\n    leave\n    ret\n");
 }
 
-function emit_runtime_module(m: parser.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
   let fns = m.funcs;
   asmcore.refuse_runtime_name(s, fns);
   let lit0 = s.string_lits.len();
@@ -15633,7 +15633,7 @@ function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asm
   return s;
 }
 
-function emit_module_funcs(mod: parser.Module, all_funcs: ast.FuncDecl[], s: asmcore.EmitState, globl_defs: bool, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection): asmcore.EmitState {
+function emit_module_funcs(mod: ast.Module, all_funcs: ast.FuncDecl[], s: asmcore.EmitState, globl_defs: bool, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection): asmcore.EmitState {
   let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   let hh = hi;
   if (hh < 0 || hh > mod.funcs.len()) {
@@ -15660,7 +15660,7 @@ function emit_named_bodies(cache: irtables.LowerResult[], physical: physicalbody
   return s;
 }
 
-pub function module_runtime_needs(mod: parser.Module, all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, cache: irtables.LowerResult[], physical: physicalbody.Collection): string[] {
+pub function module_runtime_needs(mod: ast.Module, all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, cache: irtables.LowerResult[], physical: physicalbody.Collection): string[] {
   let s = asmcore.new_state();
   s = asmcore.with_funcs(asmcore.EmitState { ...s, struct_decls: all_structs, retain_prepared: false, memo: irverifygate.open_memo("x86-64") }, all_funcs);
   s = emit_module_funcs(mod, all_funcs, s, false, 0, -1, cache, physical);
@@ -15669,7 +15669,7 @@ pub function module_runtime_needs(mod: parser.Module, all_funcs: ast.FuncDecl[],
   return s.needed;
 }
 
-pub function emit_module_or_error_sub(mod: parser.Module, sub: ircore.Sub, recs: usize): string {
+pub function emit_module_or_error_sub(mod: ast.Module, sub: ircore.Sub, recs: usize): string {
   if (!sub.checked) {
     let parse_errs = asmcore.parse_unknown_errors_module(mod);
     if (parse_errs.len() > 0) {
@@ -15698,16 +15698,16 @@ pub function emit_module_or_error_sub(mod: parser.Module, sub: ircore.Sub, recs:
   return "";
 }
 
-pub function emit_module_ir_gated_sub(mod: parser.Module, sub: ircore.Sub, recs: usize): string {
+pub function emit_module_ir_gated_sub(mod: ast.Module, sub: ircore.Sub, recs: usize): string {
   let g = match (ircore.gate_program(mod, sub)) { Some(g) => g, None => { return ""; } };
   return emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent), g.physical, sub.rt_lower, recs, sub.switches);
 }
 
-pub function emit_module_ir_unit_flat(mod: parser.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (parser.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches): string {
+pub function emit_module_ir_unit_flat(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches): string {
   return emit_module_ir_unit_prepared(mod, is_entry, globl_defs, str_ns, extra_needs, all_funcs, all_structs, lo, hi, cache, physical, rt, recs, sw, false).text;
 }
 
-pub function emit_module_ir_unit_prepared(mod: parser.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (parser.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches, retain: bool): ssaprepare.Output {
+pub function emit_module_ir_unit_prepared(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: usize, sw: asmcore.Switches, retain: bool): ssaprepare.Output {
   let s = asmcore.new_state();
   s = asmcore.EmitState { ...s, retain_prepared: retain, memo: irverifygate.open_memo("x86-64") };
   s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, struct_decls: all_structs, str_ns: str_ns, split_units: globl_defs, rt_lower: rt, recs: recs }, sw), mod), all_funcs);
@@ -15808,7 +15808,7 @@ function emit_entry_runtime_settled(s0: asmcore.EmitState): asmcore.EmitState {
   return out;
 }
 
-function emit_process_entry(mod: parser.Module, own s: asmcore.EmitState): asmcore.EmitState {
+function emit_process_entry(mod: ast.Module, own s: asmcore.EmitState): asmcore.EmitState {
   if (s.pie) {
     s = s.write("    .section .data\n    .align 8\n.Lfern_relanchor:\n    .quad .Lfern_relanchor\n__fern_reloc_list:\n    .quad 0\n__fern_reloc_count:\n    .quad 0\n    .text\n");
   }
@@ -16382,7 +16382,7 @@ function emit_cpu_limit(s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    addq $16, %rsp\n");
 }
 
-function emit_process_finish(mod: parser.Module, own s: asmcore.EmitState): asmcore.EmitState {
+function emit_process_finish(mod: ast.Module, own s: asmcore.EmitState): asmcore.EmitState {
   if (asmcore.has_main(mod)) {
     s = emit_cpu_limit(s);
     s = s.write("    call __fn_main\n");

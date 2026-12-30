@@ -12,6 +12,7 @@ import "./ircore";
 import "./lexer";
 import "./modloader";
 import "./parser";
+import "./ast";
 import "./variantfields";
 import "./defaultargs";
 import "./astpasses";
@@ -76,7 +77,7 @@ function report_diags(diags: util.Diag[], files: string[]): bool {
   return diags.len() > 0;
 }
 
-function check(merged: parser.Module, files: string[], target: string, target_given: bool): i32 {
+function check(merged: ast.Module, files: string[], target: string, target_given: bool): i32 {
   if (report_diags(asmcore.parse_errors(merged), files)) {
     return 1;
   }
@@ -90,7 +91,7 @@ function check(merged: parser.Module, files: string[], target: string, target_gi
   return 0;
 }
 
-function interpret(merged: parser.Module, prog_args: string[]): i32 {
+function interpret(merged: ast.Module, prog_args: string[]): i32 {
   let argv: string[] = [PROGRAM_NAME];
   for a in prog_args {
     argv = argv.append(a);
@@ -315,7 +316,7 @@ function run(): i32 {
   return emit(merged, files, target, form);
 }
 
-function native_output(full: parser.Module, sub: ircore.Sub, target: string): string {
+function native_output(full: ast.Module, sub: ircore.Sub, target: string): string {
   if (platforms.for_target(target).isa == "x86-64") {
     return asm_ir.emit_module_or_error_sub(full, sub, 0 as usize);
   }
@@ -325,7 +326,7 @@ function native_output(full: parser.Module, sub: ircore.Sub, target: string): st
   return asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize);
 }
 
-function emit(merged: parser.Module, files: string[], target: string, form: string): i32 {
+function emit(merged: ast.Module, files: string[], target: string, form: string): i32 {
   if (report_diags(asmcore.parse_errors(merged), files)) {
     return 1;
   }

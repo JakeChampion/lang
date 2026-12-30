@@ -60,7 +60,7 @@ function run(): i32 {
   if (asmcore.refuse_parse_errors([mod])) {
     return 1;
   }
-  let siblings: parser.Module[] = [];
+  let siblings: ast.Module[] = [];
   for sp in 0..sig_paths.len() {
     let ssrc = "";
     let sok = false;
@@ -107,7 +107,7 @@ function run(): i32 {
   return 0;
 }
 
-function typed_unit(mod: parser.Module, siblings: parser.Module[], is_entry: bool, ns: string, extra: string[], target: string): string {
+function typed_unit(mod: ast.Module, siblings: ast.Module[], is_entry: bool, ns: string, extra: string[], target: string): string {
   let t = typed_units(mod, siblings, target);
   ircore.refuse_claims(t.d.sub.refused);
   let needs: string[] = [];
@@ -119,24 +119,24 @@ function typed_unit(mod: parser.Module, siblings: parser.Module[], is_entry: boo
 
 struct TypedUnits { d: semlower.Driven, g: ircore.Gated, u: ircore.Units }
 
-function typed_units(mod: parser.Module, siblings: parser.Module[], target: string): TypedUnits {
+function typed_units(mod: ast.Module, siblings: ast.Module[], target: string): TypedUnits {
   let d = semlower.driven(with_siblings(mod, siblings), target);
   let g = semlower.program(d);
-  let parts: parser.Module[] = [mod];
+  let parts: ast.Module[] = [mod];
   for sm in siblings {
     parts = parts.append(sm);
   }
   return TypedUnits { d: d, g: g, u: ircore.split_units(g, parts, 0) };
 }
 
-function with_siblings(mod: parser.Module, siblings: parser.Module[]): parser.Module {
+function with_siblings(mod: ast.Module, siblings: ast.Module[]): ast.Module {
   let whole = mod;
   for sm in siblings {
     let calls: ast.FuncDecl[] = [];
     for fd in sm.funcs {
       calls = calls.append(ast.FuncDecl { ...fd, no_inline: true });
     }
-    whole = parser.Module {
+    whole = ast.Module {
       ...whole,
       funcs: util.append_all(whole.funcs, calls),
       structs: util.append_all(whole.structs, sm.structs),

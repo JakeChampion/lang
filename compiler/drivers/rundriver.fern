@@ -1,8 +1,9 @@
 import "std/io";
 import "../lexer";
 import "../parser";
+import "../ast";
 
-pub function parse_stdin(driver: string): parser.Module {
+pub function parse_stdin(driver: string): ast.Module {
   let src = read_stdin(driver);
   let mod = parser.parse_module(lexer.tokenize(src));
   let _unresolved = parser.warn_unresolved_imports(mod, driver);

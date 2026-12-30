@@ -5,11 +5,12 @@ import "../ircore";
 import "../irtables";
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../physicalbody";
 import "../semlower";
 import "../ssaprepare";
 
-pub function runtime(mod: parser.Module): physicalbody.Lowered {
+pub function runtime(mod: ast.Module): physicalbody.Lowered {
   if (mod.funcs.len() == 1 && mod.funcs[0].name == "__fern_str_cmp") {
     return semlower.runtime_lowering("function __fern_str_cmp(a: string, b: string): i32 { let p = __raw_alloc(1); let text = __raw_string(p, 1); return text.len(); }");
   }
@@ -24,10 +25,10 @@ pub function emit(g: ircore.Gated, cache: irtables.LowerResult[], physical: phys
   return asm_ir.emit_module_ir_unit_prepared(g.im, entry, false, "", ["str_cmp"], g.im.funcs, g.stab, lo, hi, cache, physical, runtime, 0 as usize, sw, retain);
 }
 
-pub function module(): parser.Module {
+pub function module(): ast.Module {
   return parser.parse_module(lexer.tokenize("@noinline function first(): i32 { return 7; } @noinline function second(): i32 { return first(); } function main(): i32 { return second(); }"));
 }
 
-pub function program(mod: parser.Module): ircore.Gated {
+pub function program(mod: ast.Module): ircore.Gated {
   return semlower.program(semlower.driven(mod, "x86-64-linux"));
 }

@@ -19,7 +19,7 @@ function tagged(body: ast.Stmt[], origin: string): ast.Stmt {
 function format(body: ast.Stmt[]): string {
   let mod = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; }"));
   let fd = ast.FuncDecl { ...mod.funcs[0], body: body };
-  return printer.print_module(parser.Module { ...mod, funcs: [fd] });
+  return printer.print_module(ast.Module { ...mod, funcs: [fd] });
 }
 
 function unchanged(body: ast.Stmt[]): bool {

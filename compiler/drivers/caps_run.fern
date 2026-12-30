@@ -4,13 +4,13 @@ import "../ast";
 import "../caps";
 import "../util";
 
-function parse(src: string): parser.Module {
+function parse(src: string): ast.Module {
   let mod = parser.parse_module(lexer.tokenize(src));
   let funcs: ast.FuncDecl[] = [];
   for f in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...f, module: util.mangled_module(f.name) });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 function app_pkgs(governed: bool, grants: string[]): caps.Pkg[] {
@@ -77,7 +77,7 @@ function main(): i32 {
     }
   }
 
-  let two: parser.Module = parse("function main(): i32 { helper__save(\"x\"); return 0; }\n"
+  let two: ast.Module = parse("function main(): i32 { helper__save(\"x\"); return 0; }\n"
     + "function helper__save(s: string): void { write_file(\"/tmp/x\", s); }\n");
   let granted = caps.analyze(two, app_pkgs(true, ["fs"]));
   if (granted.len() != 2) {
@@ -94,7 +94,7 @@ function main(): i32 {
     return 13;
   }
 
-  let dead: parser.Module = parse("function main(): i32 { return 0; }\n"
+  let dead: ast.Module = parse("function main(): i32 { return 0; }\n"
     + "function helper__unused(): void { tcp_close(0); }\n");
   if (row_caps(caps.analyze(dead, app_pkgs(true, ["net"])), "helper") != "net") {
     return 14;
@@ -103,7 +103,7 @@ function main(): i32 {
     return 15;
   }
 
-  let thru: parser.Module = parse("function main(): i32 { helper__get(); return 0; }\n"
+  let thru: ast.Module = parse("function main(): i32 { helper__get(); return 0; }\n"
     + "function helper__get(): void { fetch__send(); }\n"
     + "function fetch__send(): void { tcp_close(0); }\n");
   let trows = caps.analyze(thru, app_pkgs(true, ["net"]));
@@ -117,21 +117,21 @@ function main(): i32 {
     return 18;
   }
 
-  let meth: parser.Module = parse("struct Client { id: i32 }\n"
+  let meth: ast.Module = parse("struct Client { id: i32 }\n"
     + "function main(): i32 { let c: Client = Client { id: 1 }; helper__use(c); return 0; }\n"
     + "function helper__use(c: Client): void { c.save(); }\n"
     + "function (c: Client) save(): void { write_file(\"/tmp/x\", \"y\"); }\n");
   if (row_caps(caps.analyze(meth, app_pkgs(true, ["fs"])), "helper") != "fs") {
     return 19;
   }
-  let shadow: parser.Module = parse("struct Sb { n: i32 }\n"
+  let shadow: ast.Module = parse("struct Sb { n: i32 }\n"
     + "function main(): i32 { return 0; }\n"
     + "function helper__probe(s: Sb): void { s.stat(); }\n"
     + "function (s: Sb) stat(): void { }\n");
   if (row_caps(caps.analyze(shadow, app_pkgs(true, ["fs"])), "helper") != "-") {
     return 20;
   }
-  let other: parser.Module = parse("struct Pad { n: i32 }\n"
+  let other: ast.Module = parse("struct Pad { n: i32 }\n"
     + "struct Disk { n: i32 }\n"
     + "function main(): i32 { return 0; }\n"
     + "function helper__probe(p: Pad): void { p.save(); }\n"

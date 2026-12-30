@@ -8,8 +8,8 @@ function decl(name: string, owner: string): ast.StructDecl {
   return ast.StructDecl { name: name, fields: [], type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: owner, must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: true, is_package: false, opaque: false, module: "" };
 }
 
-function union(name: string, members: string[], type_params: string[]): parser.EnumDecl {
-  return parser.EnumDecl { name: name, variant_names: members, type_params: type_params, const_params: [], line: 0, col: 0, must_consume: false, try_marker: false, is_pub: true, is_package: false, module: "", instance: "", visible_from: [] };
+function union(name: string, members: string[], type_params: string[]): ast.EnumDecl {
+  return ast.EnumDecl { name: name, variant_names: members, type_params: type_params, const_params: [], line: 0, col: 0, must_consume: false, try_marker: false, is_pub: true, is_package: false, module: "", instance: "", visible_from: [] };
 }
 
 function order(decls: ast.StructDecl[]): string {

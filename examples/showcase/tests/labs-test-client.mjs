@@ -70,7 +70,25 @@ export async function join(base, app, room) {
       latencies: [],
       frames: 0,
       bytes: 0,
+      held: null,
     };
+  peer.decode = (data) => {
+    try {
+      peer.frame = factoryPacket(data, peer.frame);
+    } catch (error) {
+      peer.error = error;
+    }
+  };
+  // The decode of a frame delays each message behind it. hold() keeps the
+  // frames that arrive, and release() decodes them in order.
+  peer.hold = () => {
+    peer.held = [];
+  };
+  peer.release = () => {
+    const frames = peer.held;
+    peer.held = null;
+    frames.forEach(peer.decode);
+  };
   socket.binaryType = "arraybuffer";
   socket.onmessage = ({ data }) => {
     try {
@@ -93,9 +111,10 @@ export async function join(base, app, room) {
           }
         }
       } else {
-        peer.frame = factoryPacket(data, peer.frame);
         peer.frames++;
         peer.bytes += data.byteLength;
+        if (peer.held) peer.held.push(data);
+        else peer.decode(data);
       }
     } catch (error) {
       peer.error = error;

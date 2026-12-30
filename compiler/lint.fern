@@ -477,7 +477,7 @@ function before(a: Finding, b: Finding): bool {
   return util.str_less(a.rule, b.rule);
 }
 
-pub function scored(m: parser.Module, fd: ast.FuncDecl): bool {
+pub function scored(m: ast.Module, fd: ast.FuncDecl): bool {
   if (fd.is_const || fd.line == 0 || fd.body.len() == 0 && fd.import_wit.len() > 0) {
     return false;
   }
@@ -565,7 +565,7 @@ function risk_score(complexity: i32, total: i32, hit: i32): i32 {
   return complexity + ((num + den / 2) / den) as i32;
 }
 
-pub function lint_file(c: Config, file: string, src: string, m: parser.Module, comments: lexer.Comment[], cover: coverreport.File[]): Finding[] {
+pub function lint_file(c: Config, file: string, src: string, m: ast.Module, comments: lexer.Comment[], cover: coverreport.File[]): Finding[] {
   let sup = collect_suppressions(src, comments);
   let out: Finding[] = [];
   for b in sup.bad {
@@ -598,7 +598,7 @@ pub function lint_file(c: Config, file: string, src: string, m: parser.Module, c
   return out;
 }
 
-function complexity_findings(c: Config, file: string, m: parser.Module, sup: Suppressions, own out: Finding[]): Finding[] {
+function complexity_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
   for fd in m.funcs {
     if (!scored(m, fd)) {
       continue;
@@ -622,7 +622,7 @@ function complexity_findings(c: Config, file: string, m: parser.Module, sup: Sup
 // already gives, a compound assignment for `x = x op e`, and `-e` for `0 - e`.
 // The parse tree has no types, so an annotation is redundant only when the
 // syntax of the initializer gives its type.
-function modern_findings(c: Config, file: string, m: parser.Module, sup: Suppressions, own out: Finding[]): Finding[] {
+function modern_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
   for fd in m.funcs {
     if (!scored(m, fd)) {
       continue;
@@ -679,7 +679,7 @@ function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, ow
 }
 
 // The parse tree has no scopes, so a call never leaves: `noret` is empty.
-function unreachable_findings(c: Config, file: string, m: parser.Module, sup: Suppressions, own out: Finding[]): Finding[] {
+function unreachable_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
   let noret = util.name_index([]);
   for fd in m.funcs {
     if (!scored(m, fd)) {
@@ -778,7 +778,7 @@ function evident_type(e: ast.Expr): string {
   return "";
 }
 
-function risk_findings(c: Config, file: string, m: parser.Module, sup: Suppressions, cf: coverreport.File, own out: Finding[]): Finding[] {
+function risk_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, cf: coverreport.File, own out: Finding[]): Finding[] {
   for fd in m.funcs {
     if (!scored(m, fd) || allows(sup, RISK, fd.line)) {
       continue;

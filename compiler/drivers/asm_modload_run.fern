@@ -24,7 +24,7 @@ import "../semlower";
 import "../rtmodule";
 import "std/string";
 
-function verify_provided_module(merged: parser.Module, target: string): i32 {
+function verify_provided_module(merged: ast.Module, target: string): i32 {
   let d = semlower.driven(merged, target);
   let names: string[] = [];
   let bodies: ir.Op[][] = [];
@@ -103,14 +103,14 @@ struct View {
   all_funcs: ast.FuncDecl[],
   stab: irtables.StructTab,
   contracts: string[],
-  rt: (parser.Module) => physicalbody.Lowered,
+  rt: (ast.Module) => physicalbody.Lowered,
   refused: util.Diag[],
 }
 
-function per_module_view(entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], target: string): View {
+function per_module_view(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], target: string): View {
   let d = semlower.driven_units(modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, target, ""), target);
   let g = semlower.program(d);
-  let raw: parser.Module[] = [];
+  let raw: ast.Module[] = [];
   let entry_at = 0;
   for k in 0..parts.len() {
     raw = raw.append(parts[k].mod);
@@ -121,7 +121,7 @@ function per_module_view(entry_path: string, entry: parser.Module, loaded: flatt
   return View { u: ircore.split_units(g, raw, entry_at), all_funcs: g.im.funcs, stab: g.stab, contracts: d.sub.contracts, rt: d.sub.rt_lower, refused: d.sub.refused };
 }
 
-function merged_program(entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], target: string): parser.Module {
+function merged_program(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string): ast.Module {
   let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, target, "");
   let md = platforms.for_target(target);
   merged = constfold.fold_target_name(merged, md.environment, md.isa);
@@ -130,7 +130,7 @@ function merged_program(entry_path: string, entry: parser.Module, loaded: flatte
 
 // Annotated before the shake, as fern.fern does: the display desugar of
 // `print(x)` reaches a primitive's `to_string` only through the annotation.
-function merged_emitted(merged: parser.Module): parser.Module {
+function merged_emitted(merged: ast.Module): ast.Module {
   let errs = asmcore.check_undefined_calls(merged);
   if (errs.len() > 0) {
     eprint(util.format_diags(errs));
@@ -239,7 +239,7 @@ function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32,
   return proc_waitpid(pid);
 }
 
-function emit_per_module_spawned(entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], target: string, func_budget: i32, batch: i32, self_exe: string, cache_dir: string): i32 {
+function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, func_budget: i32, batch: i32, self_exe: string, cache_dir: string): i32 {
   if (self_exe.len() == 0) {
     return 1;
   }
@@ -347,7 +347,7 @@ function nth_field_i32(s: string, n: i32): i32 {
   return util.digits_to_i32(slice_unchecked(s, i, s.len()).to_owned());
 }
 
-function flat_unit_list(entry_path: string, parts: flatten.PerModule[], infmods: parser.Module[], func_budget: i32): string[] {
+function flat_unit_list(entry_path: string, parts: flatten.PerModule[], infmods: ast.Module[], func_budget: i32): string[] {
   let units: string[] = [];
   for idx in 0..parts.len() {
     let fcount = infmods[idx].funcs.len();
@@ -406,7 +406,7 @@ function emit_window_size(funcs: i32, bytes: i32, func_budget: i32): i32 {
   return window;
 }
 
-function run_per_module(entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_extra: string[], cache_dir: string, pm_lo: i32, pm_hi: i32, target: string, out_dir: string, func_budget: i32, unit_lo: i32, unit_hi: i32): i32 {
+function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_extra: string[], cache_dir: string, pm_lo: i32, pm_hi: i32, target: string, out_dir: string, func_budget: i32, unit_lo: i32, unit_hi: i32): i32 {
   let parts = flatten.bundle_per_module(entry, loaded, target);
   if (pm_mode == "count") {
     print(util.i32_to_string(parts.len()) + "\n");
@@ -528,7 +528,7 @@ function run_per_module(entry_path: string, entry: parser.Module, loaded: flatte
   return 0;
 }
 
-function fold_target_calls(entry: parser.Module, loaded: flatten.LoadedModule[], target: string): (parser.Module, flatten.LoadedModule[]) {
+function fold_target_calls(entry: ast.Module, loaded: flatten.LoadedModule[], target: string): (ast.Module, flatten.LoadedModule[]) {
   let d = platforms.for_target(target);
   let e2 = constfold.fold_target_name(entry, d.environment, d.isa);
   let out: flatten.LoadedModule[] = [];
@@ -655,7 +655,7 @@ function main(): i32 {
       let (fentry, floaded) = fold_target_calls(entry, loaded, target);
       entry = fentry;
       loaded = floaded;
-      let parsed: parser.Module[] = [entry];
+      let parsed: ast.Module[] = [entry];
       for lm in loaded {
         parsed = parsed.append(lm.mod);
       }

@@ -282,10 +282,10 @@ function range_for_at(st: ast.Stmt, own acc: bool): bool {
   return acc;
 }
 
-pub function desugar_ranges_module(mod: parser.Module): parser.Module {
+pub function desugar_ranges_module(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(desugar_ranges_func(mod.funcs[i]));
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
