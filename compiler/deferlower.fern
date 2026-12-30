@@ -868,10 +868,10 @@ function dl_ll_expr_kids(e: ast.Expr): ast.Expr {
   return astwalk.map_expr_children(e, dl_ll_expr);
 }
 
-pub function lower_defers_module(mod: parser.Module): parser.Module {
+pub function lower_defers_module(mod: ast.Module): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(lower_defers_func(mod.funcs[i]));
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }

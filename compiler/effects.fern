@@ -1,7 +1,6 @@
 import "./ast";
 import "./astwalk";
 import "./caps";
-import "./parser";
 import "./platforms";
 import "./treeshake";
 import "./util";
@@ -199,7 +198,7 @@ function scan(ctx: Ctx, funcs: ast.FuncDecl[], fd: ast.FuncDecl): Scan {
   return s;
 }
 
-function context(mod: parser.Module, tagged: string[]): Ctx {
+function context(mod: ast.Module, tagged: string[]): Ctx {
   let names: string[] = [];
   for fd in mod.funcs {
     if (fd.receiver_type.len() > 0) {
@@ -239,7 +238,7 @@ function add_scan(g: Graph, k: i32, s: Scan): Graph {
   return Graph { ...g, edge_at: g.edge_at.append(g.edges.len()), edges: edges, builtin_at: g.builtin_at.append(g.builtins.len()), builtins: builtins, indirect: g.indirect.append(s.indirect), esc_builtins: esc_b };
 }
 
-function build(mod: parser.Module, tagged: string[]): Graph {
+function build(mod: ast.Module, tagged: string[]): Graph {
   let ctx = context(mod, tagged);
   let g = Graph { funcs: mod.funcs, edge_at: [], edges: [], builtin_at: [], builtins: [], indirect: [], escaping: [], esc_builtins: [] };
   let esc: bool[] = [];
@@ -548,7 +547,7 @@ function direct_origin(g: Graph, v: Vocab, k: i32): bool {
   return false;
 }
 
-pub function report(mod: parser.Module): string {
+pub function report(mod: ast.Module): string {
   let a = authority();
   let h = host();
   let tagged = a.builtins;

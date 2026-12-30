@@ -1,7 +1,6 @@
 import "std/string";
 import "./ast";
 import "./astwalk";
-import "./parser";
 import "./util";
 import "core/cmp";
 import "std/utf8";
@@ -204,11 +203,11 @@ const ASSET_ALL: string = "__fern_assets";
 
 const ASSET_ALL_BYTES: string = "__fern_assets_bytes";
 
-pub struct Folded { module: parser.Module, errs: util.Diag[] }
+pub struct Folded { module: ast.Module, errs: util.Diag[] }
 
 struct FoldAcc { assets: Assets, errs: util.Diag[] }
 
-pub function fold_assets(mod: parser.Module, assets: Assets): Folded {
+pub function fold_assets(mod: ast.Module, assets: Assets): Folded {
   let acc = FoldAcc { assets: assets, errs: [] };
   let named = util.name_index([ASSET_ALL, ASSET_ALL_BYTES, ASSET_ONE, ASSET_ONE_BYTES]);
   let funcs: ast.FuncDecl[] = [];
@@ -221,7 +220,7 @@ pub function fold_assets(mod: parser.Module, assets: Assets): Folded {
     acc = a2;
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  return Folded { module: parser.Module { ...mod, funcs: funcs }, errs: acc.errs };
+  return Folded { module: ast.Module { ...mod, funcs: funcs }, errs: acc.errs };
 }
 
 function fa_keep_stmt(s: ast.Stmt, a: FoldAcc): (ast.Stmt, FoldAcc, bool) {

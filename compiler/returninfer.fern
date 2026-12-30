@@ -21,7 +21,7 @@ function irt_unify(a: string, b: string): string {
   return "";
 }
 
-function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: parser.Module, acc: string[]): string[] {
+function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: ast.Module, acc: string[]): string[] {
   let out = acc;
   for i in 0..stmts.len() {
     if let ast.StmtVar(v) = stmts[i] {
@@ -51,7 +51,7 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: pa
   return out;
 }
 
-function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: parser.Module, acc: string[]): string[] {
+function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: ast.Module, acc: string[]): string[] {
   match (st) {
     ast.StmtReturn(r) => {
       return acc.append(parser.irt_guess(r.value, params, mod.funcs, mod.structs, mod.enums));
@@ -87,7 +87,7 @@ function irt_is_scalar_ty(t: string): bool {
     || t == "usize" || t == "f64" || t == "f32";
 }
 
-function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.ParamDecl[], mod: parser.Module): ast.ParamDecl[] {
+function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.ParamDecl[], mod: ast.Module): ast.ParamDecl[] {
   if let ast.PatVariant(pv) = pattern {
     if (pv.binding == "" && pv.extra_bindings.len() == 0) {
       return params;
@@ -129,7 +129,7 @@ function irt_bind_param(params: ast.ParamDecl[], name: string, ty: string, fn_re
   return params.append(binding);
 }
 
-function irt_infer_func(fd: ast.FuncDecl, mod: parser.Module): string {
+function irt_infer_func(fd: ast.FuncDecl, mod: ast.Module): string {
   let empty: string[] = [];
   let rets = irt_collect_returns(fd.body, fd.params, mod, empty);
   let unified = "";
@@ -149,7 +149,7 @@ function irt_infer_func(fd: ast.FuncDecl, mod: parser.Module): string {
   return unified;
 }
 
-pub function infer_func_returns(mod: parser.Module, widen_lambdas: bool): ast.FuncDecl[] {
+pub function infer_func_returns(mod: ast.Module, widen_lambdas: bool): ast.FuncDecl[] {
   let funcs = mod.funcs;
   let changed = true;
   while (changed) {
@@ -162,7 +162,7 @@ pub function infer_func_returns(mod: parser.Module, widen_lambdas: bool): ast.Fu
       if (fd.ret_type != "" && !(widen_lambdas && fd.ret_type == "i32" && parser.is_lambda_name(fd.name))) {
         continue;
       }
-      let inferred = irt_infer_func(fd, parser.Module { ...mod, funcs: funcs });
+      let inferred = irt_infer_func(fd, ast.Module { ...mod, funcs: funcs });
       if (inferred != "" && (fd.ret_type == "" || inferred == "i64" || inferred == "u64" || inferred == "f64")) {
         funcs = funcs.with(i, ast.FuncDecl { ...fd, ret_type: inferred });
         changed = true;
@@ -172,6 +172,6 @@ pub function infer_func_returns(mod: parser.Module, widen_lambdas: bool): ast.Fu
   return funcs;
 }
 
-pub function infer_ret_types_module(mod: parser.Module): parser.Module {
-  return parser.Module { ...mod, funcs: infer_func_returns(mod, true) };
+pub function infer_ret_types_module(mod: ast.Module): ast.Module {
+  return ast.Module { ...mod, funcs: infer_func_returns(mod, true) };
 }

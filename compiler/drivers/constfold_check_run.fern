@@ -6,11 +6,11 @@ import "std/test";
 
 struct FoldCase { src: string, at: i32, want: string }
 
-function fold_source(src: string): parser.Module {
+function fold_source(src: string): ast.Module {
   return constfold.fold_module(parser.parse_module(lexer.tokenize(src)));
 }
 
-function elided(src: string): parser.Module {
+function elided(src: string): ast.Module {
   return constfold.elide_asserts(fold_source(src));
 }
 
@@ -45,7 +45,7 @@ function in_main(stmts: string): string {
   return "function main(): i32 {\n" + stmts + "\n}";
 }
 
-function main_init(mod: parser.Module, at: i32): ast.Expr {
+function main_init(mod: ast.Module, at: i32): ast.Expr {
   if let ast.StmtVar(v) = mod.funcs[0].body[at] {
     return v.init;
   }

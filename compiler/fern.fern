@@ -856,7 +856,7 @@ function shared_export_names(list: string, jni: JniMethod[]): string[] {
   return out;
 }
 
-function shared_export_refusal(merged: parser.Module, names: string[]): string {
+function shared_export_refusal(merged: ast.Module, names: string[]): string {
   for n in names {
     let Some(k) = export_func_index(merged, n) else {
       return "-export " + n + ": the program has no top-level function " + n;
@@ -918,7 +918,7 @@ function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: st
   return "";
 }
 
-pub function native_import_refusal(m: parser.Module, target: string): string {
+pub function native_import_refusal(m: ast.Module, target: string): string {
   for f in m.funcs {
     if (parser.is_c_library(f.import_iface)) {
       let bad = c_import_refusal(f, m.structs, target);
@@ -936,7 +936,7 @@ pub function native_import_refusal(m: parser.Module, target: string): string {
 // arm64-darwin executable has one, dyld. A declaration that nothing reaches
 // is not refused, so a host program can use the types of a module for
 // Android.
-function reached_native_refusal(m: parser.Module, target: string, shared: bool): string {
+function reached_native_refusal(m: ast.Module, target: string, shared: bool): string {
   let darwin = target == "arm64-darwin";
   for f in m.funcs {
     if (is_callback(f) && !is_native_target(target)) {
@@ -967,7 +967,7 @@ function is_callback(f: ast.FuncDecl): bool {
 
 // The functions that @callback declarations give to C. Each one gets a C
 // entry, and no dynamic symbol.
-function callback_targets(m: parser.Module): string[] {
+function callback_targets(m: ast.Module): string[] {
   let out: string[] = [];
   for f in m.funcs {
     if (is_callback(f) && !util.has_str(out, f.import_wit)) {
@@ -977,7 +977,7 @@ function callback_targets(m: parser.Module): string[] {
   return out;
 }
 
-function callback_refusal(m: parser.Module): string {
+function callback_refusal(m: ast.Module): string {
   for f in m.funcs {
     if (is_callback(f)) {
       let what = "@callback " + f.name + ": ";
@@ -1001,7 +1001,7 @@ function callback_refusal(m: parser.Module): string {
 
 // The target of `f`, where `f` is a callback declaration and the target has a
 // struct in its signature.
-function struct_callback(m: parser.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
+function struct_callback(m: ast.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
   if (is_callback(f)) {
     if let Some(k) = export_func_index(m, f.import_wit) {
       if (cabi.has_struct(m.funcs[k])) {
@@ -1014,7 +1014,7 @@ function struct_callback(m: parser.Module, f: ast.FuncDecl): Option[ast.FuncDecl
 
 // The module where the callback declaration of a target with a struct in its
 // signature names a function that takes a register frame and calls the target.
-function callback_frames(m: parser.Module, target: string): parser.Module {
+function callback_frames(m: ast.Module, target: string): ast.Module {
   if (!is_native_target(target)) {
     return m;
   }
@@ -1037,12 +1037,12 @@ function callback_frames(m: parser.Module, target: string): parser.Module {
   if (made.len() == 0) {
     return m;
   }
-  return parser.Module { ...m, funcs: funcs.concat(made) };
+  return ast.Module { ...m, funcs: funcs.concat(made) };
 }
 
 // The C entries of a shared object: its exports, then the callback targets
 // that are not exports.
-function entry_names(merged: parser.Module, roots: string[]): string[] {
+function entry_names(merged: ast.Module, roots: string[]): string[] {
   let out = roots;
   for t in callback_targets(merged) {
     if (!util.has_str(out, t)) {
@@ -1055,10 +1055,10 @@ function entry_names(merged: parser.Module, roots: string[]): string[] {
 // The module with a C export for the target of each callback declaration
 // that the program reaches. The later passes then keep the target, which
 // only its C entry calls.
-function callback_exports(merged: parser.Module): parser.Module {
+function callback_exports(merged: ast.Module): ast.Module {
   for name in callback_targets(merged) {
     if let Some(k) = export_func_index(merged, name) {
-      merged = parser.Module { ...merged, exports: merged.exports.append(parser.ExportBinding { func_name: merged.funcs[k].name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+      merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: merged.funcs[k].name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
     }
   }
   return merged;
@@ -1067,7 +1067,7 @@ function callback_exports(merged: parser.Module): parser.Module {
 // The C entries of the callback targets of an executable. No entry takes the
 // busy lock: C code calls the entry on the thread that runs the program,
 // during a call that the program made.
-function executable_entries(merged: parser.Module, arm64: bool, harden: bool, apple: bool): string {
+function executable_entries(merged: ast.Module, arm64: bool, harden: bool, apple: bool): string {
   let out = "";
   for n in callback_targets(merged) {
     let Some(k) = export_func_index(merged, n) else {
@@ -1086,7 +1086,7 @@ function executable_entries(merged: parser.Module, arm64: bool, harden: bool, ap
 
 // The body of each callback declaration of an ELF executable, which has no
 // import stubs.
-function callback_entries(merged: parser.Module, arm64: bool): string {
+function callback_entries(merged: ast.Module, arm64: bool): string {
   let out = "";
   for f in merged.funcs {
     if (is_callback(f)) {
@@ -1110,7 +1110,7 @@ function callback_entry(f: ast.FuncDecl, arm64: bool): string {
 // contents: the address that the dynamic loader writes there. Then the body
 // of each callback declaration. On arm64-darwin the slot names its symbol,
 // so the link makes a bind for it.
-function import_entries(merged: parser.Module, target: string): string {
+function import_entries(merged: ast.Module, target: string): string {
   let arm64 = target.starts_with("arm64");
   let out = "";
   for f in merged.funcs {
@@ -1137,7 +1137,7 @@ function import_entries(merged: parser.Module, target: string): string {
 
 // The libraries and symbols of the import stubs. The slots are found after
 // assembly.
-function so_imports(merged: parser.Module): elf.SoImports {
+function so_imports(merged: ast.Module): elf.SoImports {
   let imp = elf.no_so_imports();
   for f in merged.funcs {
     if (parser.is_c_library(f.import_iface)) {
@@ -1149,7 +1149,7 @@ function so_imports(merged: parser.Module): elf.SoImports {
 
 // The dylibs of an arm64-darwin executable, and the dylib of each import
 // stub in the order of import_stub_names. The link finds the slots.
-function darwin_imports(merged: parser.Module): arm64_native.MachoImports {
+function darwin_imports(merged: ast.Module): arm64_native.MachoImports {
   let imp = arm64_native.macho_no_imports();
   for f in merged.funcs {
     if (parser.is_c_library(f.import_iface)) {
@@ -1176,7 +1176,7 @@ function shared_environ_import(imp: elf.SoImports, slot: i32, target: string): e
   return elf.SoImports { libs: imp.libs.append(libc), syms: imp.syms.append("environ"), slots: imp.slots.append(slot), data: imp.data.append(true), weak: imp.weak.append(false) };
 }
 
-function import_stub_names(merged: parser.Module): string[] {
+function import_stub_names(merged: ast.Module): string[] {
   let out: string[] = [];
   for f in merged.funcs {
     if (parser.is_c_library(f.import_iface)) {
@@ -1227,7 +1227,7 @@ function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], targe
     + stub_decl(f, k);
 }
 
-function has_c_imports(m: parser.Module): bool {
+function has_c_imports(m: ast.Module): bool {
   for f in m.funcs {
     if (parser.is_c_library(f.import_iface)) {
       return true;
@@ -1236,7 +1236,7 @@ function has_c_imports(m: parser.Module): bool {
   return false;
 }
 
-pub function native_imports(m: parser.Module, target: string, shared: bool): parser.Module {
+pub function native_imports(m: ast.Module, target: string, shared: bool): ast.Module {
   if (!is_native_target(target) || !(shared || target == "arm64-darwin") || !has_c_imports(m)) {
     return m;
   }
@@ -1268,11 +1268,11 @@ pub function native_imports(m: parser.Module, target: string, shared: bool): par
         to = to.append(direct);
       }
       if (direct.len() > 0) {
-        marks = marks.append(parser.FuncMark { attr: norc.DIRECT_C_IMPORT, arg: "", func_name: direct, line: f.line, col: f.col });
+        marks = marks.append(ast.FuncMark { attr: norc.DIRECT_C_IMPORT, arg: "", func_name: direct, line: f.line, col: f.col });
       }
     }
   }
-  return parser.Module { ...m, funcs: norc_redirected(m, funcs, from, to), marks: marks };
+  return ast.Module { ...m, funcs: norc_redirected(m, funcs, from, to), marks: marks };
 }
 
 function unlocked_import(k: i32): string {
@@ -1280,7 +1280,7 @@ function unlocked_import(k: i32): string {
 }
 
 // The functions that the `@norc` functions of `m` call by name.
-function norc_callees(m: parser.Module): string[] {
+function norc_callees(m: ast.Module): string[] {
   let sites: astwalk.CallSite[] = [];
   let all: string[] = [];
   for f in m.funcs {
@@ -1303,7 +1303,7 @@ function norc_callees(m: parser.Module): string[] {
 
 // Each call that a `@norc` function makes to the name `from[i]` calls
 // `to[i]` instead.
-function norc_redirected(m: parser.Module, funcs: ast.FuncDecl[], from: string[], to: string[]): ast.FuncDecl[] {
+function norc_redirected(m: ast.Module, funcs: ast.FuncDecl[], from: string[], to: string[]): ast.FuncDecl[] {
   if (from.len() == 0) {
     return funcs;
   }
@@ -1654,7 +1654,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string, structs: 
 
 // The module with its C imports and its JNI wrappers, and the JNI methods,
 // or the first refusal of either.
-function native_bindings(m: parser.Module, target: string, shared: bool, java_dir: string): (parser.Module, JniMethod[], string) {
+function native_bindings(m: ast.Module, target: string, shared: bool, java_dir: string): (ast.Module, JniMethod[], string) {
   let none: JniMethod[] = [];
   let callback_bad = callback_refusal(m);
   if (callback_bad.len() > 0) {
@@ -1674,7 +1674,7 @@ function native_bindings(m: parser.Module, target: string, shared: bool, java_di
 
 // The JNI methods of a build, or a refusal: they need a native -shared
 // build, and -jni-java needs at least one.
-function jni_build_methods(m: parser.Module, target: string, shared: bool, java_dir: string): (JniMethod[], string) {
+function jni_build_methods(m: ast.Module, target: string, shared: bool, java_dir: string): (JniMethod[], string) {
   let (jni, bad) = jni_methods(m);
   if (bad.len() > 0) {
     return (jni, bad);
@@ -1689,7 +1689,7 @@ function jni_build_methods(m: parser.Module, target: string, shared: bool, java_
 }
 
 // The JNI methods of the module, or the first refusal.
-pub function jni_methods(m: parser.Module): (JniMethod[], string) {
+pub function jni_methods(m: ast.Module): (JniMethod[], string) {
   let out: JniMethod[] = [];
   let symbols: string[] = [];
   for b in m.exports {
@@ -1804,7 +1804,7 @@ function jni_abi_type(structs: ast.StructDecl[], t: string): string {
 
 // Each JNI method becomes a C-ABI export named by its JNI symbol, which
 // calls the Fern function.
-pub function jni_wrappers(m: parser.Module, methods: JniMethod[]): parser.Module {
+pub function jni_wrappers(m: ast.Module, methods: JniMethod[]): ast.Module {
   if (methods.len() == 0) {
     return m;
   }
@@ -1827,7 +1827,7 @@ pub function jni_wrappers(m: parser.Module, methods: JniMethod[]): parser.Module
   }
   let gen = parser.parse_module(lexer.tokenize(src));
   let funcs = m.funcs;
-  let exports: parser.ExportBinding[] = [];
+  let exports: ast.ExportBinding[] = [];
   for b in m.exports {
     if (!b.jni) {
       exports = exports.append(b);
@@ -1838,7 +1838,7 @@ pub function jni_wrappers(m: parser.Module, methods: JniMethod[]): parser.Module
     let f = methods[i].func;
     funcs = funcs.append(ast.FuncDecl { ...g, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
   }
-  return parser.Module { ...m, funcs: funcs, exports: exports };
+  return ast.Module { ...m, funcs: funcs, exports: exports };
 }
 
 // The native declaration of `jm` in its Java class.
@@ -2058,22 +2058,22 @@ function jni_export_refusal(f: ast.FuncDecl): string {
 }
 
 // The functions a freestanding build exports: -export, or main without it.
-pub function freestanding_roots(merged: parser.Module, export_list: string): (parser.Module, string[], string) {
+pub function freestanding_roots(merged: ast.Module, export_list: string): (ast.Module, string[], string) {
   return shared_exports(merged, true, export_list, []);
 }
 
 // A provider of a capability that the target does not grant is an entry. The
 // runtime calls it, as an embedder calls an -export entry.
-pub function provider_entries(m: parser.Module, target: string): parser.Module {
+pub function provider_entries(m: ast.Module, target: string): ast.Module {
   for pv in parser.marked(m, "provide") {
     if (platforms.provider_used(target, pv.arg)) {
-      m = parser.Module { ...m, exports: m.exports.append(parser.ExportBinding { func_name: pv.func_name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+      m = ast.Module { ...m, exports: m.exports.append(ast.ExportBinding { func_name: pv.func_name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
     }
   }
   return m;
 }
 
-function shared_exports(merged: parser.Module, shared: bool, export_list: string, jni: JniMethod[]): (parser.Module, string[], string) {
+function shared_exports(merged: ast.Module, shared: bool, export_list: string, jni: JniMethod[]): (ast.Module, string[], string) {
   let roots: string[] = [];
   if (!shared) {
     return (merged, roots, "");
@@ -2088,12 +2088,12 @@ function shared_exports(merged: parser.Module, shared: bool, export_list: string
       continue;
     };
     let f = merged.funcs[k];
-    merged = parser.Module { ...merged, exports: merged.exports.append(parser.ExportBinding { func_name: f.name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
+    merged = ast.Module { ...merged, exports: merged.exports.append(ast.ExportBinding { func_name: f.name, iface: "", wit: "", c_abi: true, method: false, jni: false }) };
   }
   return (merged, roots, "");
 }
 
-function export_func_index(merged: parser.Module, name: string): Option[i32] {
+function export_func_index(merged: ast.Module, name: string): Option[i32] {
   for i in 0..merged.funcs.len() {
     let f = merged.funcs[i];
     if ((f.name == name || f.name == util.ENTRY_SHADOW_PREFIX + name) && f.receiver_name == "" && f.import_iface == "" && f.import_wit == "") {
@@ -2103,7 +2103,7 @@ function export_func_index(merged: parser.Module, name: string): Option[i32] {
   return None;
 }
 
-function export_entries(merged: parser.Module, names: string[], arm64: bool, harden: bool): string {
+function export_entries(merged: ast.Module, names: string[], arm64: bool, harden: bool): string {
   let out = "";
   for n in names {
     let Some(k) = export_func_index(merged, n) else {
@@ -2123,7 +2123,7 @@ function export_entries(merged: parser.Module, names: string[], arm64: bool, har
 // The export entries of a freestanding artifact. Each one is a global symbol
 // with the name of its function, and no lock, because only one context calls
 // in.
-pub function freestanding_exports(merged: parser.Module, names: string[], arm64: bool): string {
+pub function freestanding_exports(merged: ast.Module, names: string[], arm64: bool): string {
   let out = "";
   for n in names {
     let Some(k) = export_func_index(merged, n) else {
@@ -2364,7 +2364,7 @@ function shared_symbol_ranges(names: string[], sym_names: string[], sym_offs: i3
   return (vals, sizes);
 }
 
-function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: parser.Module, note: bool): u8[] {
+function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: ast.Module, note: bool): u8[] {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if (p.unknown.len() > 0) {
     return elfimage.arm64_refusals(target, "assembler", p.unknown);
@@ -2406,7 +2406,7 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
   return util.to_u8(so);
 }
 
-function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: parser.Module, note: bool): u8[] {
+function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: string, merged: ast.Module, note: bool): u8[] {
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   let tv = elf.elf_text_off_so(note);
   let hdr_len = x86_native.x86_eh_frame_hdr_len(a);
@@ -2472,7 +2472,7 @@ function queued(paths: string[], dirs: string[], ip: string, from_dir: string): 
   return false;
 }
 
-function queue_display(q: ImportQueue, mod: parser.Module, from_dir: string, root: string): ImportQueue {
+function queue_display(q: ImportQueue, mod: ast.Module, from_dir: string, root: string): ImportQueue {
   if (root.len() == 0 || q.display_queued || !modloader.needs_primitive_display(mod)) {
     return q;
   }
@@ -2487,7 +2487,7 @@ function queue_display(q: ImportQueue, mod: parser.Module, from_dir: string, roo
   };
 }
 
-function queue_imports(q: ImportQueue, mod: parser.Module, from_dir: string, root: string, deps: string[], parent_stdlib: bool): ImportQueue {
+function queue_imports(q: ImportQueue, mod: ast.Module, from_dir: string, root: string, deps: string[], parent_stdlib: bool): ImportQueue {
   let paths = q.paths;
   let dirs = q.dirs;
   let lines = q.lines;
@@ -3338,12 +3338,12 @@ function host_target(): string {
 }
 
 // The module without the branches that a build for `target` does not take.
-function built_for(merged: parser.Module, target: string): parser.Module {
+function built_for(merged: ast.Module, target: string): ast.Module {
   let desc = platforms.for_target(target);
   return constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
 }
 
-pub function capability_diags(merged: parser.Module, target: string): util.Diag[] {
+pub function capability_diags(merged: ast.Module, target: string): util.Diag[] {
   let out = util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target));
   if (out.len() > 0 || platforms.enforce(merged, target).len() == 0) {
     return out;
@@ -3356,7 +3356,7 @@ pub function capability_diags(merged: parser.Module, target: string): util.Diag[
 
 // Each `@interrupt` handler as "slot symbol", for the vector table of the
 // kernel image.
-function interrupt_entries(merged: parser.Module): string[] {
+function interrupt_entries(merged: ast.Module): string[] {
   let out: string[] = [];
   for m in parser.marked(merged, "interrupt") {
     out = out.append(m.arg + " __fn_" + asmcore.sanitize_label(m.func_name));
@@ -3366,7 +3366,7 @@ function interrupt_entries(merged: parser.Module): string[] {
 
 // Whether a function calls __user_run. A kernel image then holds the
 // lower-level trap entries that return to it.
-function calls_user_run(merged: parser.Module): bool {
+function calls_user_run(merged: ast.Module): bool {
   let want = util.name_index(["__user_run"]);
   for fd in merged.funcs {
     let calls: astwalk.CallSite[] = [];
@@ -3385,7 +3385,7 @@ function calls_user_run(merged: parser.Module): bool {
 // The label of the function that marks `attr`: the `@early` hook, which the
 // reset entry calls before the heap starts, or the `@secondary` entry, which
 // the secondary entry of another core calls. "" without one.
-function marked_entry(merged: parser.Module, attr: string): string {
+function marked_entry(merged: ast.Module, attr: string): string {
   for m in parser.marked(merged, attr) {
     return "__fn_" + asmcore.sanitize_label(m.func_name);
   }
@@ -3394,11 +3394,11 @@ function marked_entry(merged: parser.Module, attr: string): string {
 
 // The diagnostics of the rules that read the annotated module: E080, E102,
 // E103 and E104.
-pub function annotated_diags(merged: parser.Module): util.Diag[] {
+pub function annotated_diags(merged: ast.Module): util.Diag[] {
   return util.append_diags(ambient_diags(merged), norc_diags(merged));
 }
 
-function norc_diags(merged: parser.Module): util.Diag[] {
+function norc_diags(merged: ast.Module): util.Diag[] {
   if (norc.marks(merged).len() == 0) {
     let none: util.Diag[] = [];
     return none;
@@ -3406,7 +3406,7 @@ function norc_diags(merged: parser.Module): util.Diag[] {
   return util.append_diags(util.append_diags(util.append_diags(norc.interrupt_diags(merged), norc.early_diags(merged)), norc.secondary_diags(merged)), norc.diags(checker.annotate_functions(merged, norc.read(merged))));
 }
 
-function ambient_diags(merged: parser.Module): util.Diag[] {
+function ambient_diags(merged: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let has_bag = false;
   for fd in merged.funcs {
@@ -4283,11 +4283,11 @@ function is_vendorable(name: string): bool {
 }
 
 struct Bundle {
-  entry: parser.Module,
+  entry: ast.Module,
   entry_ident: string,
   root: string,
   loaded: flatten.LoadedModule[],
-  merged: parser.Module,
+  merged: ast.Module,
   pkgs: caps.Pkg[],
   package_roots: string[],
   files: string[],
@@ -4437,7 +4437,7 @@ function module_package_at(mdir: string, module_gov: Governed, root_gov_dir: str
   return pkggrants.ModuleAt { dir: actual_dir, owner_dir: package_dir, name: package_name, stdlib: is_stdlib };
 }
 
-function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target: string): Bundle {
+function load_bundle(s: Sources, entry_mod: ast.Module, root: string, target: string): Bundle {
   let entry_path = s.paths[0];
   let entry_ident = flatten.module_ident(util.clean_path(entry_path));
   let dir = util.dir_of(entry_path);
@@ -4609,7 +4609,7 @@ function load_checked(s: Sources, root: string, target: string, embed_dir: strin
   return Loaded { b: folded, refused: errors_of(vis) };
 }
 
-function parse_findings(mod: parser.Module): Finding[] {
+function parse_findings(mod: ast.Module): Finding[] {
   return errors_of(asmcore.parse_errors(mod));
 }
 
@@ -4661,7 +4661,7 @@ function report_checked(st: DiagStyle, c: Checked): i32 {
   return 1;
 }
 
-function executable_entry_diags(mod: parser.Module, target: string, shared: bool, form: string): util.Diag[] {
+function executable_entry_diags(mod: ast.Module, target: string, shared: bool, form: string): util.Diag[] {
   if (shared || form == "asm" || platforms.for_target(target).environment == "wasi-http") {
     return [];
   }
@@ -4706,7 +4706,7 @@ function check_bundle(b: Bundle, entry_path: string, target: string, target_give
   return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
 }
 
-function todo_warnings(sites: parser.TodoSite[], entry_path: string): Finding[] {
+function todo_warnings(sites: ast.TodoSite[], entry_path: string): Finding[] {
   let name = entry_display(entry_path);
   let out: Finding[] = [];
   for site in sites {
@@ -4737,11 +4737,11 @@ function file_readable(path: string): bool {
   }
 }
 
-function interp_findings(merged: parser.Module, pkgs: caps.Pkg[]): Finding[] {
+function interp_findings(merged: ast.Module, pkgs: caps.Pkg[]): Finding[] {
   return interp_findings_with_file(merged, pkgs, "");
 }
 
-function interp_findings_with_file(merged: parser.Module, pkgs: caps.Pkg[], entry_file: string): Finding[] {
+function interp_findings_with_file(merged: ast.Module, pkgs: caps.Pkg[], entry_file: string): Finding[] {
   let fs = errors_of(checker.build_gate_diags_with_file(merged, entry_file));
   if (!has_error(fs)) {
     fs = with_findings(fs, package_findings(merged, pkgs, host_target()));
@@ -4845,7 +4845,7 @@ function repl_declares(line: string): bool {
   return false;
 }
 
-function repl_parse_error(m: parser.Module, st: DiagStyle, line_number: i32, length: i32, prefix: i32): bool {
+function repl_parse_error(m: ast.Module, st: DiagStyle, line_number: i32, length: i32, prefix: i32): bool {
   let fs = parse_findings(m);
   for f in fs {
     let col = f.diag.col - prefix;
@@ -5894,11 +5894,11 @@ function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
   return caps.Pkg { module: "", dir: dir, name: name, root: true, governed: false, grants: no_grants };
 }
 
-function package_rows(merged: parser.Module, pkgs: caps.Pkg[], target: string): caps.Row[] {
+function package_rows(merged: ast.Module, pkgs: caps.Pkg[], target: string): caps.Row[] {
   return caps.analyze(checker.annotate_module(built_for(merged, target)), pkgs);
 }
 
-function package_findings(merged: parser.Module, pkgs: caps.Pkg[], target: string): Finding[] {
+function package_findings(merged: ast.Module, pkgs: caps.Pkg[], target: string): Finding[] {
   let out: Finding[] = [];
   if (!caps.enforceable(merged, pkgs)) {
     return out;
@@ -5917,7 +5917,7 @@ function package_findings(merged: parser.Module, pkgs: caps.Pkg[], target: strin
   return out;
 }
 
-function violation_diag(merged: parser.Module, v: caps.Violation): util.Diag {
+function violation_diag(merged: ast.Module, v: caps.Violation): util.Diag {
   let line = 0;
   let col = 0;
   if (v.chain.len() > 0) {
@@ -6983,7 +6983,7 @@ function apk_abis(): (string, string)[] {
   return [("arm64-v8a", "arm64-android"), ("x86_64", "x86-64-android")];
 }
 
-function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): (apk.Lib[], u8[], i32) {
+function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): (apk.Lib[], u8[], i32) {
   let libs: apk.Lib[] = [];
   let status = 0;
   let dex_path = dir + "/classes.dex";
@@ -7064,7 +7064,7 @@ function apk_program_names(programs: ApkProgram[]): string[] {
 // The executable of each program for each ABI. `rest` has the arguments of
 // the build of the app, and each build has the file of its program in the
 // position of `entry_path`.
-function apk_program_libs(fern: string, rest: string[], entry_path: string, dir: string, programs: ApkProgram[], abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): (apk.Lib[], i32) {
+function apk_program_libs(fern: string, rest: string[], entry_path: string, dir: string, programs: ApkProgram[], abis: (string, string)[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): (apk.Lib[], i32) {
   let libs: apk.Lib[] = [];
   if (programs.len() == 0) {
     return (libs, 0);
@@ -7912,7 +7912,7 @@ function toml_path(dir: string, path: string): string {
 
 // fern -apk: builds the library of the app for each Android ABI, then
 // writes the signed APK.
-function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): i32 {
+function run_apk(av: string[], flags: ApkOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): i32 {
   let (rest, bad) = mode_build_args(av, "-apk", "fern: -apk builds the library for both Android ABIs itself, so it takes no ");
   if (bad.len() > 0) {
     eprint(bad);
@@ -8131,7 +8131,7 @@ function list_names(list: string): string[] {
 
 // fern -app: builds the executable for arm64-darwin into a new bundle, writes
 // the files beside it, and signs it with a seal of those files.
-function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): i32 {
+function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): i32 {
   let (rest, bad) = mode_build_args(av, "-app", "fern: -app builds the executable for arm64-darwin itself, so it takes no ");
   if (bad.len() > 0) {
     eprint(bad);
@@ -8728,14 +8728,14 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
   return o;
 }
 
-function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult): i32 {
+function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult): i32 {
   return run_gated(av, embedded_root, fetcher, gate, true, phasereport.off());
 }
 
 // With `lean`, the gate does not read the body of a standard library function
 // that the program cannot reach. The run starts again without `lean` when the
 // tree shake of the typed module keeps such a function.
-function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (parser.Module, string, bool[]) => checker.GateResult, lean: bool, clock: phasereport.Clock): i32 {
+function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: (ast.Module, string, bool[]) => checker.GateResult, lean: bool, clock: phasereport.Clock): i32 {
   let o = parse_cli_flags(av, embedded_root);
   if (o.status >= 0) {
     return o.status;

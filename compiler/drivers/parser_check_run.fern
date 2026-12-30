@@ -156,7 +156,7 @@ function check_invalid_ownership_prefixes(): test.TestOutcome {
 }
 
 // Whether m records a P001 fault whose message holds text, in its own faults or in a function body.
-function has_fault(m: parser.Module, text: string): bool {
+function has_fault(m: ast.Module, text: string): bool {
   let stmts = m.faults;
   for f in m.funcs {
     stmts = stmts.concat(f.body);
@@ -1978,7 +1978,7 @@ function check_nested_payload_returns(): test.TestOutcome {
       return test.fail("expected one function");
     }
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let inferred = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let inferred = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (inferred.funcs[0].ret_type != payload) {
       return test.fail("expected " + payload + ", got " + inferred.funcs[0].ret_type);
     }
@@ -1992,7 +1992,7 @@ function check_receiver_returns(): test.TestOutcome {
     let source = defs + " function unpack(b: Box[" + ty + "]): " + ty + " { return b.read(); }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [mod.funcs[0], missing] });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [mod.funcs[0], missing] });
     if (out.funcs[1].ret_type != ty) {
       return test.fail("expected " + ty + " from Box[" + ty + "].read(), got " + out.funcs[1].ret_type);
     }
@@ -2005,7 +2005,7 @@ function check_text_concat_returns(): test.TestOutcome {
     let source = "function join(a: str, b: string): string { return " + expr + "; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != "string") {
       return test.fail("expected string from " + expr + ", got " + out.funcs[0].ret_type);
     }
@@ -2018,7 +2018,7 @@ function check_interpolation_returns(): test.TestOutcome {
     let source = "function label(n: i32): string { return f\"" + text + "\"; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != "string") {
       return test.fail("expected string for " + text + ", got " + out.funcs[0].ret_type);
     }
@@ -2033,7 +2033,7 @@ function check_checked_integer_returns(): test.TestOutcome {
       let source = "function checked(a: u16): " + want + " { return " + expr + "; }";
       let mod = parser.parse_module(lexer.tokenize(source));
       let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-      let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+      let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
       if (out.funcs[0].ret_type != want) {
         return test.fail("expected " + want + " from " + expr + ", got " + out.funcs[0].ret_type);
       }
@@ -2047,7 +2047,7 @@ function check_complement_returns(): test.TestOutcome {
     let source = "function invert(n: " + ty + "): " + ty + " { return ~n; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != ty) {
       return test.fail("expected " + ty + " for ~n, got " + out.funcs[0].ret_type);
     }
@@ -2061,7 +2061,7 @@ function check_string_subscript_returns(): test.TestOutcome {
       let source = "function pick(s: " + input + "): " + want + " { return " + expr + "; }";
       let mod = parser.parse_module(lexer.tokenize(source));
       let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-      let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+      let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
       if (out.funcs[0].ret_type != want) {
         return test.fail("expected " + want + " from " + expr + " on " + input + ", got " + out.funcs[0].ret_type);
       }
@@ -2075,7 +2075,7 @@ function check_try_returns(): test.TestOutcome {
     let source = "function flatten(x: " + carrier + "): " + payload + " { return x?; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != payload) {
       return test.fail("expected " + payload + " from " + carrier + ", got " + out.funcs[0].ret_type);
     }
@@ -2088,7 +2088,7 @@ function check_cast_returns(): test.TestOutcome {
     let source = "function convert(n: i32): " + want + " { return " + expr + "; }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != want) {
       return test.fail("expected " + want + " from " + expr + ", got " + out.funcs[0].ret_type);
     }
@@ -2110,7 +2110,7 @@ function check_result_payload_returns(): test.TestOutcome {
       return test.fail("expected one function");
     }
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let inferred = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let inferred = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (inferred.funcs[0].ret_type != "string") {
       return test.fail("expected string in " + fixture.1 + ", got " + inferred.funcs[0].ret_type);
     }
@@ -2125,7 +2125,7 @@ function check_declared_payload_returns(): test.TestOutcome {
       + pattern + " => { return text; }, _ => { return fallback; } } }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
     if (out.funcs[0].ret_type != "string") {
       return test.fail("expected string from " + pattern + ", got " + out.funcs[0].ret_type);
     }
@@ -2150,7 +2150,7 @@ function check_local_returns(): test.TestOutcome {
     let source = prefix + "function run(text: string, callback: (i32) => string): i32 { " + body + " }";
     let mod = parser.parse_module(lexer.tokenize(source));
     let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: mod.funcs.with(1, missing) });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(1, missing) });
     if (out.funcs[1].ret_type != want) {
       return test.fail("expected '" + want + "' from " + body + ", got '" + out.funcs[1].ret_type + "'");
     }
@@ -2167,7 +2167,7 @@ function check_indexed_callback_returns(): test.TestOutcome {
       let source = "function run(fs: " + fixture.0 + "): i32 { " + body + " }";
       let mod = parser.parse_module(lexer.tokenize(source));
       let missing = ast.FuncDecl { ...mod.funcs[0], ret_type: "" };
-      let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: [missing] });
+      let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: [missing] });
       if (out.funcs[0].ret_type != fixture.1) {
         return test.fail("expected '" + fixture.1 + "' from indexing " + fixture.0 + " in " + body + ", got '" + out.funcs[0].ret_type + "'");
       }
@@ -2185,7 +2185,7 @@ function check_callback_returns(): test.TestOutcome {
       return test.fail("expected the module function and caller");
     }
     let missing = ast.FuncDecl { ...mod.funcs[1], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: mod.funcs.with(1, missing) });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(1, missing) });
     if (out.funcs[1].ret_type != fixture.1) {
       return test.fail("expected '" + fixture.1 + "' from " + fixture.0 + ", got '" + out.funcs[1].ret_type + "'");
     }
@@ -2202,7 +2202,7 @@ function check_generic_call_returns(): test.TestOutcome {
       return test.fail("expected both callees and the caller");
     }
     let missing = ast.FuncDecl { ...mod.funcs[2], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: mod.funcs.with(2, missing) });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(2, missing) });
     if (out.funcs[2].ret_type != fixture.1) {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[2].ret_type);
     }
@@ -2221,7 +2221,7 @@ function check_generic_result_substitution(): test.TestOutcome {
       return test.fail("expected three generic functions and their caller");
     }
     let missing = ast.FuncDecl { ...mod.funcs[3], ret_type: "" };
-    let out = returninfer.infer_ret_types_module(parser.Module { ...mod, funcs: mod.funcs.with(3, missing) });
+    let out = returninfer.infer_ret_types_module(ast.Module { ...mod, funcs: mod.funcs.with(3, missing) });
     if (out.funcs[3].ret_type != fixture.1) {
       return test.fail("expected " + fixture.1 + " from " + fixture.0 + ", got " + out.funcs[3].ret_type);
     }

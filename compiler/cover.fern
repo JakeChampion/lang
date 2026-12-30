@@ -9,7 +9,7 @@ import "./rtmodule";
 // exits: the calls of the function being covered that end the process.
 struct Ctx { files: string[], entry: string, exits: checker.ExitCalls }
 
-pub function instrument(m: parser.Module, files: string[], entry: string): parser.Module {
+pub function instrument(m: ast.Module, files: string[], entry: string): ast.Module {
   let ret = main_ret(m);
   let wrap = ret == "i32" || ret == "" || ret == "void";
   let marked: ast.FuncDecl[] = [];
@@ -38,10 +38,10 @@ pub function instrument(m: parser.Module, files: string[], entry: string): parse
   for h in helpers.funcs {
     funcs = funcs.append(h);
   }
-  return parser.Module { ...m, funcs: funcs };
+  return ast.Module { ...m, funcs: funcs };
 }
 
-function main_ret(m: parser.Module): string {
+function main_ret(m: ast.Module): string {
   for f in m.funcs {
     if (f.name == "main" && f.receiver_type == "") {
       return f.ret_type;
@@ -343,7 +343,7 @@ function cover_value_lambda(lm: ast.ExprLambda, c: Ctx): ast.Expr {
   return ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.ORIGIN_BLOCK, body: prefix.append(astbuild.s_return(inner)) });
 }
 
-function helper_module(keys: string[], ret: string): parser.Module {
+function helper_module(keys: string[], ret: string): ast.Module {
   let roots = "__fern_cov_hit __fern_cov_report";
   if (ret == "i32") {
     roots += " __fern_cov_entry_i32";
@@ -364,5 +364,5 @@ function helper_module(keys: string[], ret: string): parser.Module {
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, name: name });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }

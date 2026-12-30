@@ -85,7 +85,7 @@ function bytes_of(e: ast.Expr): string {
   return out;
 }
 
-function var_init_of(mod: parser.Module): ast.Expr {
+function var_init_of(mod: ast.Module): ast.Expr {
   for fd in mod.funcs {
     if (fd.name != "main") {
       continue;

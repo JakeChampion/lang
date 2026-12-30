@@ -98,7 +98,7 @@ function quote(s: string): string {
 
 // The structs and enums of a module that are not public. A function on
 // one of them, written or derived, is not part of the public API either.
-function private_types(mod: parser.Module): string[] {
+function private_types(mod: ast.Module): string[] {
   let out: string[] = [];
   for sd in mod.structs {
     if (!sd.is_pub && sd.enum_owner.len() == 0) {
@@ -121,7 +121,7 @@ function on_private_type(fd: ast.FuncDecl, private: string[]): bool {
   return util.has_str(private, name);
 }
 
-pub function public_decls(mod: parser.Module): DocDecl[] {
+pub function public_decls(mod: ast.Module): DocDecl[] {
   let out: DocDecl[] = [];
   let private = private_types(mod);
   for i in 0..mod.funcs.len() {
@@ -185,7 +185,7 @@ function before(a: DocDecl, b: DocDecl): bool {
   return a.col < b.col;
 }
 
-pub function first_decl_line(mod: parser.Module): i32 {
+pub function first_decl_line(mod: ast.Module): i32 {
   let min = 0;
   for i in 0..mod.funcs.len() {
     min = min_line(min, mod.funcs[i].line);
@@ -366,7 +366,7 @@ function variant_payloads(enum_name: string, variant: string, structs: ast.Struc
   return "";
 }
 
-function render_enum(ed: parser.EnumDecl, structs: ast.StructDecl[], doc: string): string {
+function render_enum(ed: ast.EnumDecl, structs: ast.StructDecl[], doc: string): string {
   let out: string = "## `enum " + ed.name + "`\n\n```fern\npub enum "
     + ed.name + join_type_params(ed.type_params) + " {\n";
   for v in 0..ed.variant_names.len() {
@@ -376,7 +376,7 @@ function render_enum(ed: parser.EnumDecl, structs: ast.StructDecl[], doc: string
   return out + "}\n```\n\n" + doc_block(doc);
 }
 
-function render_trait(td: parser.TraitDecl, doc: string): string {
+function render_trait(td: ast.TraitDecl, doc: string): string {
   let out = "## `trait " + td.name + "`\n\n```fern\npub trait " + td.name + join_type_params(td.type_params);
   if (td.supertraits.len() > 0) {
     out = out + ": " + join_plus(td.supertraits);
@@ -400,14 +400,14 @@ function render_trait(td: parser.TraitDecl, doc: string): string {
   return out + "}\n```\n\n" + doc_block(doc);
 }
 
-function trait_label(im: parser.ImplInfo): string {
+function trait_label(im: ast.ImplInfo): string {
   if (im.trait_spelling.len() > 0) {
     return im.trait_spelling;
   }
   return im.trait_name;
 }
 
-function render_impls(impls: parser.ImplInfo[]): string {
+function render_impls(impls: ast.ImplInfo[]): string {
   let order: string[] = [];
   let cells: string[] = [];
   for i in 0..impls.len() {

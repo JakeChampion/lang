@@ -33,12 +33,12 @@ pub function names(target: string): string[] {
   return out;
 }
 
-pub function load(target: string, roots: string): parser.Module {
+pub function load(target: string, roots: string): ast.Module {
   return load_with(target, roots, rtprofile.mode(), rtprofile.output(), true);
 }
 
 // The files form one internal module. Each file declares one runtime symbol.
-pub function load_with(target: string, roots: string, mode: i32, path: string, reuse: bool): parser.Module {
+pub function load_with(target: string, roots: string, mode: i32, path: string, reuse: bool): ast.Module {
   let keys = ["__FERN_PROFILE_MODE", "__FERN_PROFILE_PATH", "__FERN_RUNTIME_REUSE"];
   let values: ast.Expr[] = [
     astbuild.e_number(util.i32_to_string(mode), "", false),
@@ -48,12 +48,12 @@ pub function load_with(target: string, roots: string, mode: i32, path: string, r
   return load_bound(target, roots, keys, values);
 }
 
-pub function load_bound(target: string, roots: string, keys: string[], values: ast.Expr[]): parser.Module {
+pub function load_bound(target: string, roots: string, keys: string[], values: ast.Expr[]): ast.Module {
   let files = Files { index: util.name_index(rtbundle.names()), indices: rtbundle.indices(target), contents: rtbundle.contents(), paths: rtbundle.paths(), offset: 0, target: target };
   return load_files(files, roots, keys, values, false);
 }
 
-pub function template(roots: string, keys: string[], values: ast.Expr[]): parser.Module {
+pub function template(roots: string, keys: string[], values: ast.Expr[]): ast.Module {
   let files = Files { index: util.name_index(rttemplates.names()), indices: rttemplates.indices("compiler"), contents: rttemplates.contents(), paths: rttemplates.paths(), offset: rtbundle.paths().len(), target: "compiler" };
   return load_files(files, roots, keys, values, false);
 }
@@ -61,14 +61,14 @@ pub function template(roots: string, keys: string[], values: ast.Expr[]): parser
 // Keep native source contents outside the Wasm driver's dependency closure.
 // The backend calls only the roots by name, so each other function is marked
 // as reached by direct calls alone, and can go once its calls are spliced.
-pub function load_wasm(target: string, roots: string): parser.Module {
+pub function load_wasm(target: string, roots: string): ast.Module {
   let files = Files { index: util.name_index(rtwasm.names()), indices: rtwasm.indices(target), contents: rtwasm.contents(), paths: rtwasm.paths(), offset: rtbundle.paths().len() + rttemplates.paths().len(), target: target };
   return load_files(files, roots, [], [], true);
 }
 
 struct Files { index: util.NameIndex, indices: i32[], contents: string[], paths: string[], offset: i32, target: string }
 
-function load_files(files: Files, roots: string, keys: string[], values: ast.Expr[], mark_direct: bool): parser.Module {
+function load_files(files: Files, roots: string, keys: string[], values: ast.Expr[], mark_direct: bool): ast.Module {
   let index = files.index;
   let indices = files.indices;
   if (indices.len() == 0) {
@@ -108,7 +108,7 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
       eprint(files.paths[file] + ": error: the runtime file does not declare " + name);
       exit(3);
     }
-    mod = parser.Module { ...parser.merge_module(mod, parsed), imports: util.append_all(mod.imports, parsed.imports) };
+    mod = ast.Module { ...parser.merge_module(mod, parsed), imports: util.append_all(mod.imports, parsed.imports) };
     for token in tokens {
       if let lexer.TokIdent(id) = token {
         if (index.has(id.name) && !seen.has(id.name)) {
@@ -126,17 +126,17 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
   return returninfer.infer_ret_types_module(shaken);
 }
 
-function direct_marked(mod: parser.Module, roots: util.NameIndex): parser.Module {
+function direct_marked(mod: ast.Module, roots: util.NameIndex): ast.Module {
   let marks = mod.marks;
   for fd in mod.funcs {
     if (!roots.has(fd.name)) {
-      marks = marks.append(parser.FuncMark { attr: parser.DIRECT_MARK, arg: "", func_name: fd.name, line: fd.line, col: fd.col });
+      marks = marks.append(ast.FuncMark { attr: parser.DIRECT_MARK, arg: "", func_name: fd.name, line: fd.line, col: fd.col });
     }
   }
-  return parser.Module { ...mod, marks: marks };
+  return ast.Module { ...mod, marks: marks };
 }
 
-function declared(mod: parser.Module, name: string): bool {
+function declared(mod: ast.Module, name: string): bool {
   for fd in mod.funcs {
     if (fd.name == name) {
       return true;
@@ -150,11 +150,11 @@ function declared(mod: parser.Module, name: string): bool {
   return false;
 }
 
-function configure(mod: parser.Module, keys: string[], values: ast.Expr[]): parser.Module {
+function configure(mod: ast.Module, keys: string[], values: ast.Expr[]): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   let consts = util.name_index(keys);
   for fd in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts(fd.body, [], consts, values) });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }

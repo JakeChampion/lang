@@ -1,12 +1,11 @@
 import "./ast";
-import "./parser";
 import "./astbuild";
 import "./rtmodule";
 import "./ssasem";
 import "./typeinfo";
 import "./util";
 
-pub function module(keys: typeinfo.Type[]): parser.Module {
+pub function module(keys: typeinfo.Type[]): ast.Module {
   let templates = rtmodule.template("__fern_key_eq __fern_key_hash", [], []);
   let funcs: ast.FuncDecl[] = [];
   for key in keys {
@@ -21,7 +20,7 @@ pub function module(keys: typeinfo.Type[]): parser.Module {
       funcs = funcs.append(ast.FuncDecl { ...prototype, name: ssasem.keyed_map_key_fn(key, kind), params: params, body: body, line: 0, col: 0 });
     }
   }
-  return parser.Module { ...templates, funcs: funcs };
+  return ast.Module { ...templates, funcs: funcs };
 }
 
 function number(n: i32): ast.Expr {

@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-const enumKeysDriver = `import "../parser";
+const enumKeysDriver = `import "../ast";
 import "../astpasses";
 import "./rundriver";
 
 function main(): i32 {
-    let m: parser.Module = astpasses.module_with_builtins(rundriver.parse_stdin("enum_keys"));
+    let m: ast.Module = astpasses.module_with_builtins(rundriver.parse_stdin("enum_keys"));
     for e in m.enums { print(e.name + "|" + e.instance + "\n"); }
     return 0;
 }

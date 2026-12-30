@@ -212,11 +212,11 @@ func TestSelfHostVerdictBoolean(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	dir := writeSelfHostAsmProject(t)
 	copySelfHostDriver(t, dir, "drivers/asm_pathprobe_run.fern")
-	const src = `import "../parser";
+	const src = `import "../ast";
 import "./rundriver";
 import "../semlower";
 function main(): i32 {
-  let mod: parser.Module = rundriver.parse_stdin("verdict_boolean");
+  let mod: ast.Module = rundriver.parse_stdin("verdict_boolean");
   for target in ["x86-64-linux", "arm64-linux", "arm64-darwin", "wasm32-wasi"] {
     let detailed: semlower.Verdict = semlower.verdict(mod, target);
     let ok: bool = semlower.verdict_ok(mod, target);

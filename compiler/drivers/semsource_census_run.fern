@@ -2,6 +2,7 @@ import "std/io";
 import "../util";
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../astpasses";
 import "../flatten";
 import "../modloader";
@@ -109,7 +110,7 @@ function listed_leaf(): string {
   return util.debug_env("FERN_DEBUG_CENSUS_LIST", "FERN_CENSUS_LIST").unwrap_or("");
 }
 
-function measured_build(merged: parser.Module): semsource.Built {
+function measured_build(merged: ast.Module): semsource.Built {
   let built = semsource.build_module(merged);
   let widened = semsource.with_inferred_modes(built);
   if (!semsource.any_row_changed(semsource.changed_rows(built, widened))) {
@@ -118,7 +119,7 @@ function measured_build(merged: parser.Module): semsource.Built {
   return widened;
 }
 
-function report(merged: parser.Module, tab: irtables.StructTab): void {
+function report(merged: ast.Module, tab: irtables.StructTab): void {
   let listed = listed_leaf();
   let built = measured_build(merged);
   let total = built.decls.len();

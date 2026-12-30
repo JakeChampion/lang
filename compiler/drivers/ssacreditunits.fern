@@ -1,5 +1,6 @@
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../semlower";
 import "../ircore";
 import "../physicalbody";
@@ -15,14 +16,14 @@ function same(a: physicalbody.Origin, b: physicalbody.Origin): bool {
   return helpers.same(a, b);
 }
 
-function parts(g: ircore.Gated): parser.Module[] {
-  let empty = parser.Module { ...g.im, funcs: [], structs: [] };
-  let out = [parser.Module { ...empty, structs: g.im.structs }, empty, empty, empty];
+function parts(g: ircore.Gated): ast.Module[] {
+  let empty = ast.Module { ...g.im, funcs: [], structs: [] };
+  let out = [ast.Module { ...empty, structs: g.im.structs }, empty, empty, empty];
   for fd in g.im.funcs {
     if (fd.name == "first") {
-      out = out.with(2, parser.Module { ...out[2], funcs: [fd] });
+      out = out.with(2, ast.Module { ...out[2], funcs: [fd] });
     } else if (fd.name == "main" || fd.name == "keyed") {
-      out = out.with(1, parser.Module { ...out[1], funcs: out[1].funcs.append(fd) });
+      out = out.with(1, ast.Module { ...out[1], funcs: out[1].funcs.append(fd) });
     }
   }
   return out;
