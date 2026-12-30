@@ -7,7 +7,10 @@ pub const PEAK: i16 = 32767;
 pub struct Block { start: u16, samples: i16[] }
 
 // The sample at `at`, or 0 past the end.
-pub function sample(b: Block, at: u16): i16 {
+pub function sample(b: Block, at: u16): i16
+  requires at >= b.start, "at is before the block"
+  ensures result <= PEAK
+{
   if (at as i32 >= b.samples.len()) {
     return 0;
   }

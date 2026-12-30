@@ -6,6 +6,7 @@ import "./astwalk";
 import "./util";
 import "./instkey";
 import "./consttable";
+import "./contracts";
 import "./blockspans";
 import "./implmethods";
 import "./lexer";
@@ -8526,6 +8527,13 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     fn_ret_fn_ret = fr.fn_ret;
     fn_ret_fn_ptys = fr.fn_params;
   }
+  let clauses: ast.Stmt[] = [];
+  if (item == "" || item == "impl") && !p.stuck_since(errs_before) {
+    let owner = if receiver_type.len() > 0 { strip_struct_base(receiver_type) + "." + name } else { name };
+    let (read, clauses_end) = parse_contract(p, owner);
+    clauses = read;
+    p = clauses_end;
+  }
   let declared_bound = bounded_tps.len() > 0;
   for ui in 0..unbounded_tps.len() {
     let un = unbounded_tps[ui];
@@ -8593,7 +8601,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
   } else {
     p = sync_to_top_level(p.expect("{"));
   }
-  let fbody = prepend_param_destrs(blk_body, pd);
+  let fbody = prepend_param_destrs(clauses.concat(blk_body), pd);
   if p.type_errs.len() > errs_before {
     let kept: ast.Stmt[] = [];
     for tei in 0..p.type_errs.len() {
@@ -8640,6 +8648,68 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     }
   }
   return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: fbody, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+}
+
+// clause_text is the source text of the tokens from p to the token at end,
+// with one space in each gap.
+function clause_text(p: Par, end: i32): string {
+  let out = "";
+  let gap_at = -1;
+  while p.pos < end {
+    let text = clause_token_text(p.peek());
+    let col = p.peek_col();
+    let closes = text == ")" || text == "]" || text == "," || text == ".";
+    if out.len() > 0 && (if gap_at >= 0 { col != gap_at } else { !closes }) {
+      out += " ";
+    }
+    out += text;
+    // A literal can have a source text of a different length.
+    gap_at = -1;
+    if p.peek_ident().len() > 0 || p.peek_keyword().len() > 0 || p.peek_punct().len() > 0 {
+      gap_at = col + text.len();
+    }
+    p = p.advance();
+  }
+  return out;
+}
+
+function clause_token_text(t: lexer.Token): string {
+  if let lexer.TokString(s) = t {
+    return go_quoted(s.value);
+  }
+  if let lexer.TokFString(_) = t {
+    return "f\"...\"";
+  }
+  let quoted = tok_desc(t);
+  return slice_unchecked(quoted, 1, quoted.len() - 1).to_owned();
+}
+
+// parse_contract reads the requires and ensures clauses before a body. Each
+// one is an `if` that ends the program when its condition is false. The
+// message says which side of the call broke the contract.
+function parse_contract(p: Par, owner: string): (ast.Stmt[], Par) {
+  let clauses: ast.Stmt[] = [];
+  let kind = p.peek_ident();
+  while kind == "requires" || kind == "ensures" {
+    let start = p.advance();
+    let (cond, after) = parse_expr(start.with_no_struct(true));
+    let who = if kind == "requires" { "the caller of " + owner } else { owner };
+    let broken = "contract broken by " + who + ": " + kind + " " + clause_text(start, after.pos);
+    let text = astbuild.e_string(broken);
+    if after.peek_punct() == "," {
+      let (message, end) = parse_expr(after.advance());
+      text = astbuild.e_binary(ast.AddOp, astbuild.e_string(broken + ": "), message);
+      after = end;
+    }
+    let origin = if kind == "requires" { ast.ORIGIN_REQUIRES } else { ast.ORIGIN_ENSURES };
+    clauses = clauses.append(astbuild.s_if_origin(astbuild.e_unary_at(ast.NotOp, cond, p.peek_line(), p.peek_col()), abort_body(text, "1"), [], origin));
+    p = after.with_no_struct(p.no_struct);
+    kind = p.peek_ident();
+  }
+  if clauses.len() > 0 && p.peek_punct() == ";" {
+    p = p.expect("{");
+  }
+  return (clauses, p);
 }
 
 function parse_struct_field(p: Par): (ast.StructFieldDecl, Par) {
@@ -14214,6 +14284,9 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       faults = kept.append(ast.StmtUnknown(end));
     },
     None => {}
+  }
+  if !verbatim {
+    funcs = contracts.lower_contracts(funcs);
   }
   let parsed = ast.Module { funcs: funcs, structs: structs, imports: imports, faults: faults, enums: enums, resources: resources, exports: exports, marks: marks, impls: impl_infos, trait_reqs: trait_reqs, trait_decls: traits, substituted_consts: [], todo_sites: p.todos, sights: [] };
   if !verbatim {

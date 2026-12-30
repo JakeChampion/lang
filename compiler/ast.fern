@@ -1195,6 +1195,11 @@ pub const ORIGIN_ASSERT: string = "assert";
 
 pub const ORIGIN_TODO: string = "todo";
 
+// A contract clause of a function, before contracts.lower_contracts.
+pub const ORIGIN_REQUIRES: string = "requires";
+
+pub const ORIGIN_ENSURES: string = "ensures";
+
 pub const ORIGIN_MATCH_EXPR: string = "match_expr";
 
 pub const ORIGIN_PATTERN_PROBE: string = "pattern_probe";

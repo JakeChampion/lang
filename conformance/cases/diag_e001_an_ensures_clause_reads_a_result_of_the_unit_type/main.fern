@@ -1,0 +1,10 @@
+function f(n: i32): ()
+  ensures result > 0
+{
+  print(n);
+}
+
+function main(): i32 {
+  f(1);
+  return 0;
+}

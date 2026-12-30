@@ -46,7 +46,10 @@ FuncMod     = 'fip' [ NUMBER ] | 'fbip' [ NUMBER ] | 'async' ;
 UnsafeMod   = 'unsafe' ;
 
 FuncDecl    = { FuncMod } [ UnsafeMod ] 'function' [ Receiver ] IDENT [ TypeParams ]
-              '(' [ ParamList ] ')' [ ':' FnResult ] ( Block | ';' ) ;
+              '(' [ ParamList ] ')' [ ':' FnResult ] ( { Clause } Block | ';' ) ;
+# `requires` and `ensures` are contextual: they open a clause only between a
+# signature and its body. The second expression is the message.
+Clause      = ( 'requires' | 'ensures' ) NoStructExpr [ ',' NoStructExpr ] ;
 # A method is written `function (self: T) name(...)`. The receiver
 # introduces the type parameters that its type names. A RecvBound writes the
 # bound of one of them, and only a receiver type can hold a RecvBound:

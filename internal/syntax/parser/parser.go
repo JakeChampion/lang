@@ -714,7 +714,12 @@ func (p *parser) parseProgram() *ast.Program {
 			if id != nil {
 				id.Methods = methods
 				prog.Impls = append(prog.Impls, id)
-				prog.Funcs = append(prog.Funcs, methods...)
+				for _, m := range methods {
+					prog.Funcs = append(prog.Funcs, m)
+					if body := p.lowerContract(m); body != nil {
+						prog.Funcs = append(prog.Funcs, body)
+					}
+				}
 			}
 			continue
 		}
@@ -771,6 +776,9 @@ func (p *parser) parseProgram() *ast.Program {
 					"function %q has no body (only @import functions may omit a body)", fn.Name))
 			}
 			prog.Funcs = append(prog.Funcs, fn)
+			if body := p.lowerContract(fn); body != nil {
+				prog.Funcs = append(prog.Funcs, body)
+			}
 		}
 	}
 	return prog
@@ -2150,12 +2158,30 @@ func (p *parser) parseFunctionDecl(item bool) (*ast.FuncDecl, error) {
 		retAnnotated = true
 	}
 
+	owner := name.Text
+	if recvClause {
+		recv := receiver
+		if recv == nil {
+			recv = &params[0]
+		}
+		if base, ok := ast.ReceiverTypeName(recv.Type); ok {
+			owner = base + "." + owner
+		}
+	}
+	clauses, err := p.parseContract(owner)
+	if err != nil {
+		return nil, err
+	}
+
 	var body *ast.Block
-	if _, ok := p.accept(lexer.Punct, ";"); !ok {
+	if len(clauses) > 0 || !p.match(lexer.Punct, ";") {
 		body, err = p.parseFuncBody(ret)
 		if err != nil {
 			return nil, err
 		}
+	}
+	if body == nil {
+		p.advance()
 	}
 	if len(paramDestrs) > 0 {
 		if body == nil {
@@ -2183,6 +2209,7 @@ func (p *parser) parseFunctionDecl(item bool) (*ast.FuncDecl, error) {
 		Body:              body,
 		Receiver:          receiver,
 		RecvClause:        recvClause && item,
+		Clauses:           clauses,
 	}, nil
 }
 
