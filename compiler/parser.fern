@@ -9740,7 +9740,7 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: as
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {
   let out: string[] = [];
   for fd in decls {
-    if (fd.receiver_type.len() > 0 && derive_simple_name(fd.name) != fd.name) {
+    if (fd.receiver_type.len() > 0 && typeref.derive_simple_name(fd.name) != fd.name) {
       let base = util.base_type_name(fd.receiver_type);
       if (!util.has_str(out, base)) {
         out = out.append(base);
@@ -12058,7 +12058,7 @@ pub function bound_entry_substitutions(entry: string, concrete: string, impls: a
   if (bref.args.len() == 0) {
     return (names, types);
   }
-  let tr_name = derive_simple_name(util.base_type_name(entry));
+  let tr_name = typeref.derive_simple_name(util.base_type_name(entry));
   let cref = typeref.parse_type_ref(concrete);
   for im in impls {
     if (im.trait_name != tr_name) {
@@ -12174,7 +12174,7 @@ function bound_method(ty: string, m: string, receiver: bool, ctx: BoundUse): str
   };
   let fd = ctx.funcs.decls[at];
   if (ctx.by_trait && receiver && fd.impl_trait.len() > 0) {
-    return fd.impl_trait + "." + derive_simple_name(fd.name);
+    return fd.impl_trait + "." + typeref.derive_simple_name(fd.name);
   }
   return fd.name;
 }
@@ -12190,7 +12190,7 @@ function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
 
 function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
   for entry in typeref.split_plus_bounds(bound) {
-    for ri in trait_closure(reqs, derive_simple_name(util.base_type_name(entry)), "") {
+    for ri in trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
       if (util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method)) {
         return true;
       }
@@ -13967,91 +13967,11 @@ function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[],
   return "";
 }
 
-pub function erase_view_spelling(ty: string): string {
-  return fold_view_spelling(erase_str_names(ty));
-}
-
-function view_opens_at(ty: string, i: i32): bool {
-  if (i + 1 < ty.len() && ty[i + 1] == b']') {
-    return false;
-  }
-  if (i == 0) {
-    return true;
-  }
-  let prev = ty[i - 1];
-  return prev == b'(' || prev == b'[' || prev == b',' || prev == b' ';
-}
-
-function fold_view_spelling(ty: string): string {
-  for i in 0..ty.len() {
-    if (ty[i] == b'[' && view_opens_at(ty, i)) {
-      let close = typeref.matching_bracket(ty, i);
-      if (close < 0) {
-        return ty;
-      }
-      let inner = fold_view_spelling(slice_unchecked(ty, i + 1, close).to_owned());
-      return slice_unchecked(ty, 0, i) + inner + "[]" + fold_view_spelling(slice_unchecked(ty, close + 1, ty.len()).to_owned());
-    }
-  }
-  return ty;
-}
-
-function erase_str_names(ty: string): string {
-  let out = "";
-  let start = 0;
-  let i = 0;
-  while (i < ty.len()) {
-    if (!typeref.ident_byte(ty[i] as i32)) {
-      i += 1;
-      continue;
-    }
-    let j = i;
-    while (j < ty.len() && typeref.ident_byte(ty[j] as i32)) {
-      j += 1;
-    }
-    let qualified = i > 0 && (ty[i - 1] == b'.' || ty[i - 1] == b':') || j < ty.len() && (ty[j] == b'.' || ty[j] == b':');
-    if (j - i == 3 && !qualified && util.str_range_eq(ty, i, j, "str")) {
-      out = out + slice_unchecked(ty, start, i) + "string";
-      start = j;
-    }
-    i = j;
-  }
-  if (start == 0) {
-    return ty;
-  }
-  return out + slice_unchecked(ty, start, ty.len());
-}
-
-pub function receiver_base(receiver: string): string {
-  let tuple = tuple_namespace(receiver);
-  if (tuple.len() > 0) {
-    return tuple;
-  }
-  return util.base_type_name(erase_view_spelling(receiver));
-}
-
-// tuple_namespace names the method namespace of a tuple spelling, `tuple2`
-// for `(A, B)`, and is empty for any other spelling.
-pub function tuple_namespace(spelling: string): string {
-  if (!util.is_tuple_type_name(spelling)) {
-    return "";
-  }
-  let r = typeref.parse_type_ref(spelling);
-  if (!r.is_tuple || r.array_depth > 0) {
-    return "";
-  }
-  return tuple_arity_namespace(r.args.len());
-}
-
-pub function tuple_arity_namespace(arity: i32): string {
-  return "tuple" + util.i32_to_string(arity);
-}
-
 pub function decl_key(fd: ast.FuncDecl): string {
   if (fd.receiver_type.len() == 0) {
     return fd.name;
   }
-  return receiver_base(fd.receiver_type) + "." + fd.name;
+  return typeref.receiver_base(fd.receiver_type) + "." + fd.name;
 }
 
 pub function receiver_namespace(receiver: string): string {
@@ -14062,7 +13982,7 @@ pub function receiver_namespace(receiver: string): string {
   if (r.is_view) {
     return "slice";
   }
-  return receiver_base(receiver);
+  return typeref.receiver_base(receiver);
 }
 
 pub function spells_view(ty: string): bool {
@@ -14070,7 +13990,7 @@ pub function spells_view(ty: string): bool {
   let n = ty.len();
   while (i < n) {
     let b = ty[i];
-    if (b == b'[' && view_opens_at(ty, i)) {
+    if (b == b'[' && typeref.view_opens_at(ty, i)) {
       return true;
     }
     if (b == b's' && i + 2 < n && ty[i + 1] == b't' && ty[i + 2] == b'r'
@@ -14093,7 +14013,7 @@ pub function erase_view_structs(sds: ast.StructDecl[]): ast.StructDecl[] {
 function erase_view_struct(sd: ast.StructDecl): ast.StructDecl {
   let fields: ast.StructFieldDecl[] = [];
   for f in sd.fields {
-    fields = fields.append(ast.StructFieldDecl { ...f, type_name: erase_view_spelling(f.type_name), fn_ret: erase_view_spelling(f.fn_ret), fn_param_types: f.fn_param_types.map((t: string): string => erase_view_spelling(t)) });
+    fields = fields.append(ast.StructFieldDecl { ...f, type_name: typeref.erase_view_spelling(f.type_name), fn_ret: typeref.erase_view_spelling(f.fn_ret), fn_param_types: f.fn_param_types.map((t: string): string => typeref.erase_view_spelling(t)) });
   }
   return ast.StructDecl { ...sd, fields: fields };
 }
@@ -14253,7 +14173,7 @@ pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
       owner = sd.enum_owner;
     }
     for d in sd.derives {
-      let name = derive_simple_name(d);
+      let name = typeref.derive_simple_name(d);
       let method = derive_method_name(name);
       if (method.len() == 0 || util.has_str(seen, owner + " " + d)) {
         continue;
@@ -14276,7 +14196,7 @@ pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
     let own: string[] = [];
     let base = "";
     if (fd.receiver_type.len() > 0 && !fd.receiver_type.ends_with("[]")) {
-      base = receiver_base(fd.receiver_type);
+      base = typeref.receiver_base(fd.receiver_type);
       if (fd.impl_trait.len() > 0) {
         own = own.append(fd.impl_trait);
       }
@@ -14287,7 +14207,7 @@ pub function resolve_dyn_traits(mod: ast.Module): ast.Module {
   let ix = util.name_index(bases);
   for im in impls_with_derives(mod) {
     if (im.trait_name.len() > 0 && !im.impl_type.ends_with("[]")) {
-      let bn = receiver_base(im.impl_type);
+      let bn = typeref.receiver_base(im.impl_type);
       for ri in trait_closure(mod.trait_reqs, im.trait_name, im.trait_module) {
         let req = mod.trait_reqs[ri];
         for m in req.provided {
@@ -14314,7 +14234,7 @@ function answering_method(funcs: ast.FuncDecl[], ix: util.NameIndex, bn: string,
   let inherent: i32 = -1;
   let i = ix.chain(bn);
   while (i >= 0) {
-    if (ix.names[i] == bn && derive_simple_name(funcs[i].name) == m) {
+    if (ix.names[i] == bn && typeref.derive_simple_name(funcs[i].name) == m) {
       if (funcs[i].impl_trait == tn) {
         return i;
       }
@@ -14349,7 +14269,7 @@ function trait_closure(reqs: ast.TraitReq[], tn: string, module: string): i32[] 
 
 function trait_req_index(reqs: ast.TraitReq[], tn: string, module: string): i32 {
   let base = util.base_type_name(tn);
-  let name = derive_simple_name(base);
+  let name = typeref.derive_simple_name(base);
   let owner = module;
   if (base.len() > name.len()) {
     owner = slice_unchecked(base, 0, base.len() - name.len() - 1).to_owned();
@@ -14390,11 +14310,11 @@ function answers_traits(fd: ast.FuncDecl, traits: string[], method: string): boo
   if (traits.len() == 0) {
     return fd.name == method;
   }
-  if (derive_simple_name(fd.name) != method) {
+  if (typeref.derive_simple_name(fd.name) != method) {
     return false;
   }
   for t in traits {
-    if (util.has_str(fd.dyn_traits, derive_simple_name(util.base_type_name(t)))) {
+    if (util.has_str(fd.dyn_traits, typeref.derive_simple_name(util.base_type_name(t)))) {
       return true;
     }
   }
@@ -14445,7 +14365,7 @@ pub function route_inherited_defaults(mod: ast.Module): ast.Module {
 }
 
 pub function is_inherited_default(impls: ast.ImplInfo[], reqs: ast.TraitReq[], fd: ast.FuncDecl): bool {
-  let name = derive_simple_name(fd.name);
+  let name = typeref.derive_simple_name(fd.name);
   if (!has_default_sig(reqs, fd.impl_trait, name)) {
     return false;
   }
@@ -14474,7 +14394,7 @@ function has_default_sig(reqs: ast.TraitReq[], trait_name: string, name: string)
 // The function is the `drop` of its receiver type.
 pub function drop_provider(fd: ast.FuncDecl): bool {
   let provider = fd.impl_trait == "Drop" || fd.impl_trait == "" && util.index_of_str(fd.dyn_traits, "Drop") >= 0;
-  return provider && derive_simple_name(fd.name) == "drop" && fd.receiver_type != "";
+  return provider && typeref.derive_simple_name(fd.name) == "drop" && fd.receiver_type != "";
 }
 
 // The mark of a derive whose qualifier its module does not import. With the
@@ -14492,7 +14412,7 @@ pub function derive_spelling(d: string): string {
 // Whether `mod` imports the qualifier of the derive `d`. A derive with no
 // qualifier needs no import.
 pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
-  let name = derive_simple_name(d);
+  let name = typeref.derive_simple_name(d);
   if (name.len() == d.len()) {
     return true;
   }
@@ -14505,23 +14425,10 @@ pub function derive_qualifier_imported(mod: ast.Module, d: string): bool {
   return false;
 }
 
-pub function derive_simple_name(name: string): string {
-  let last_dot: i32 = -1;
-  for i in 0..name.len() {
-    if (name[i] == b'.') {
-      last_dot = i;
-    }
-  }
-  if (last_dot >= 0) {
-    return slice_unchecked(name, last_dot + 1, name.len()).to_owned();
-  }
-  return name;
-}
-
 function derive_kinds(derives: string[]): string[] {
   let kinds: string[] = [];
   for d in derives {
-    kinds = kinds.append(derive_simple_name(d));
+    kinds = kinds.append(typeref.derive_simple_name(d));
   }
   return kinds;
 }
@@ -14642,7 +14549,7 @@ function attr_conflict(attrs: DeclAttr[], next_attr: DeclAttr): string {
 
 // Whether the derive `d` makes a method that takes a value of the type without `own`.
 function derived_method_reads_value(d: string): bool {
-  let kind = derive_simple_name(d);
+  let kind = typeref.derive_simple_name(d);
   return kind != "Default" && kind != "FromJson";
 }
 
@@ -15088,7 +14995,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
   if (open && p.peek_punct() == "}") {
     p = p.advance();
   }
-  return (out, derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, trait_line: first_at.peek_line(), trait_col: first_at.peek_col(), assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
+  return (out, typeref.derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, trait_line: first_at.peek_line(), trait_col: first_at.peek_col(), assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
 }
 
 function is_builtin_generic_base(b: string): bool {
@@ -15756,7 +15663,7 @@ function parse_trait_decl(p: Par): (TraitDefault[], ast.TraitReq, ast.TraitDecl,
   if (tname.len() > 0) {
     p = p.advance();
   }
-  let simple = derive_simple_name(tname);
+  let simple = typeref.derive_simple_name(tname);
   // Trait parameters bind arguments in requirements and inherited methods.
   let (trait_tps, trait_tp_p) = parse_type_param_list(p);
   p = trait_tp_p;

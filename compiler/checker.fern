@@ -2912,7 +2912,7 @@ function impl_table(impls: ast.ImplInfo[]): ImplTable {
   let bases: string[] = [];
   let types: string[] = [];
   for imp in impls {
-    bases = bases.append(parser.receiver_base(imp.impl_type));
+    bases = bases.append(typeref.receiver_base(imp.impl_type));
     types = types.append(impl_receiver(imp));
   }
   return ImplTable { list: impls, by_recv: util.name_index(bases), by_type: util.name_index(types) };
@@ -2964,7 +2964,7 @@ function (t: MethodTable) taking(simple: string, receiver: string): i32[] {
 }
 
 function method_base(receiver: string): string {
-  let tuple = parser.tuple_namespace(receiver);
+  let tuple = typeref.tuple_namespace(receiver);
   if (tuple.len() > 0) {
     return tuple;
   }
@@ -3875,7 +3875,7 @@ function derives_trait(s: Scope, tyname: string, tr: string): bool {
   for sd in s.structs.structs {
     if (sd.name == tyname || sd.enum_owner == tyname) {
       for derive in sd.derives {
-        if (parser.derive_simple_name(derive) == tr) {
+        if (typeref.derive_simple_name(derive) == tr) {
           return true;
         }
       }
@@ -3890,7 +3890,7 @@ function derives_instance(s: Scope, t: typeinfo.Type, tyname: string, tr: string
   for sd in s.structs.structs {
     if (sd.name == tyname || sd.enum_owner == tyname) {
       for derive in sd.derives {
-        if (parser.derive_simple_name(derive) == tr) {
+        if (typeref.derive_simple_name(derive) == tr) {
           return derived_args_hold(s, t, derive, sd.module);
         }
       }
@@ -3902,7 +3902,7 @@ function derives_instance(s: Scope, t: typeinfo.Type, tyname: string, tr: string
 function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr: string): bool {
   let key = util.base_type_name(tr);
   let implemented = false;
-  let base = parser.receiver_base(tyname);
+  let base = typeref.receiver_base(tyname);
   let at = s.impls.by_recv.chain(base);
   while (at >= 0) {
     let imp = s.impls.list[at];
@@ -3914,7 +3914,7 @@ function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr
     }
     at = s.impls.by_recv.next[at];
   }
-  return !implemented && derives_instance(s, from, tyname, parser.derive_simple_name(key));
+  return !implemented && derives_instance(s, from, tyname, typeref.derive_simple_name(key));
 }
 
 // impl_pins reports whether the implementation gives the trait, for the type
@@ -4220,7 +4220,7 @@ function rigid_bound_diags(tp: string, bound: string, module: string, site: stri
 
 // Whether a bound of the type parameter tp, or a supertrait of one, is the trait base.
 function tp_bounds_entail(s: Scope, tp: string, base: string): bool {
-  let want = parser.derive_simple_name(util.base_type_name(base));
+  let want = typeref.derive_simple_name(util.base_type_name(base));
   for have in tp_bound_traits(s, tp) {
     if (trait_entails(s.trait_reqs, have, want, [])) {
       return true;
@@ -4230,7 +4230,7 @@ function tp_bounds_entail(s: Scope, tp: string, base: string): bool {
 }
 
 function trait_entails(reqs: ast.TraitReq[], have: string, want: string, seen: string[]): bool {
-  let simple = parser.derive_simple_name(util.base_type_name(have));
+  let simple = typeref.derive_simple_name(util.base_type_name(have));
   if (simple == want) {
     return true;
   }
@@ -4262,9 +4262,9 @@ function type_implements(s: Scope, t: typeinfo.Type, base: string, module: strin
     return send_unsafe_reason(t, s, []).len() == 0;
   }
   if let typeinfo.TypeDyn(d) = t {
-    let want = parser.derive_simple_name(base);
+    let want = typeref.derive_simple_name(base);
     for tr in parser.dyn_trait_set("dyn " + d.traits) {
-      if (parser.derive_simple_name(util.base_type_name(tr)) == want) {
+      if (typeref.derive_simple_name(util.base_type_name(tr)) == want) {
         return true;
       }
     }
@@ -4340,7 +4340,7 @@ function impl_type_name(t: typeinfo.Type): string {
       return if (a.view) { "slice" } else { "Array" };
     },
     typeinfo.TypeTuple(tup) => {
-      return parser.tuple_arity_namespace(tup.elements.len());
+      return typeref.tuple_arity_namespace(tup.elements.len());
     },
     _ => {
       return "";
@@ -4356,7 +4356,7 @@ function derives_bound(s: Scope, t: typeinfo.Type, tyname: string, base: string,
   for sd in s.structs.structs {
     if (sd.name == tyname || sd.enum_owner == tyname) {
       for derive in sd.derives {
-        let name = parser.derive_simple_name(derive);
+        let name = typeref.derive_simple_name(derive);
         if (bound_names_trait(base, module, name, spelling_qualifier(derive, name))) {
           return derived_args_hold(s, t, base, module);
         }
@@ -4393,7 +4393,7 @@ function spelling_qualifier(spelling: string, name: string): string {
 }
 
 function bound_trait_display(base: string, module: string, reqs: ast.TraitReq[]): string {
-  let name = parser.derive_simple_name(base);
+  let name = typeref.derive_simple_name(base);
   if (util.index_of_sub(base, ".") < 0) {
     if (module.len() == 0) {
       return name;
@@ -4408,7 +4408,7 @@ function bound_trait_display(base: string, module: string, reqs: ast.TraitReq[])
 }
 
 function bound_trait_req(base: string, module: string, reqs: ast.TraitReq[]): i32 {
-  let name = parser.derive_simple_name(base);
+  let name = typeref.derive_simple_name(base);
   let q = spelling_qualifier(base, name);
   let want = module;
   if (q.len() > 0) {
@@ -4427,7 +4427,7 @@ function bound_trait_req(base: string, module: string, reqs: ast.TraitReq[]): i3
 }
 
 function declared_bound_trait_req(mod: ast.Module, base: string, module: string): i32 {
-  let name = parser.derive_simple_name(base);
+  let name = typeref.derive_simple_name(base);
   let q = spelling_qualifier(base, name);
   if (q.len() > 0) {
     for sight in mod.sights {
@@ -4444,7 +4444,7 @@ function declared_bound_trait_req(mod: ast.Module, base: string, module: string)
 }
 
 function bound_import_unloaded(base: string, imports: string[], reqs: ast.TraitReq[]): bool {
-  let q = spelling_qualifier(base, parser.derive_simple_name(base));
+  let q = spelling_qualifier(base, typeref.derive_simple_name(base));
   if (q.len() == 0) {
     return false;
   }
@@ -4490,7 +4490,7 @@ function bound_entry_decl_diags(mod: ast.Module, entry: string, fd: ast.FuncDecl
     return none;
   }
   let display = bound_trait_display(bref.base, module, reqs);
-  if (spelling_qualifier(bref.base, parser.derive_simple_name(bref.base)).len() > 0) {
+  if (spelling_qualifier(bref.base, typeref.derive_simple_name(bref.base)).len() > 0) {
     display = bref.base;
   }
   let idx = declared_bound_trait_req(mod, bref.base, module);
@@ -6710,7 +6710,7 @@ pub function receiver_key(t: typeinfo.Type): string {
       return typeinfo.lanes_spelling(l.width, l.kind);
     },
     typeinfo.TypeTuple(tup) => {
-      return parser.tuple_arity_namespace(tup.elements.len());
+      return typeref.tuple_arity_namespace(tup.elements.len());
     },
     _ => {
       return "";
@@ -9052,10 +9052,10 @@ function impl_trait_args(bound: typeref.TypeRef, module: string, at: typeinfo.Ty
 
 function dyn_trait_args(bound: typeref.TypeRef, traits: string, s: Scope): typeinfo.Type[] {
   let none: typeinfo.Type[] = [];
-  let want = parser.derive_simple_name(bound.base);
+  let want = typeref.derive_simple_name(bound.base);
   for tr in parser.dyn_trait_set("dyn " + traits) {
     let ref = typeref.parse_type_ref(tr);
-    if (parser.derive_simple_name(ref.base) == want) {
+    if (typeref.derive_simple_name(ref.base) == want) {
       let out: typeinfo.Type[] = [];
       for targ in ref.args {
         let ty = type_from_ref_subst(targ, [], [], s.type_names());
@@ -9071,7 +9071,7 @@ function dyn_trait_args(bound: typeref.TypeRef, traits: string, s: Scope): typei
 }
 
 function bound_names_trait(base: string, module: string, name: string, trait_module: string): bool {
-  if (parser.derive_simple_name(base) != name) {
+  if (typeref.derive_simple_name(base) != name) {
     return false;
   }
   if (util.index_of_sub(base, ".") >= 0) {
@@ -11205,7 +11205,7 @@ function derived_receiver_diags(recv: typeinfo.Type, msig: MethodSig, method: st
   for sd in s.structs.structs {
     if (sd.name == msig.receiver_type || sd.enum_owner == msig.receiver_type) {
       for derive in sd.derives {
-        if (parser.derive_simple_name(derive) == msig.impl_trait) {
+        if (typeref.derive_simple_name(derive) == msig.impl_trait) {
           for i in 0..args.len() {
             if (i < tps.len() && !is_unknown(args[i]) && !is_type_variable(args[i])) {
               out = util.append_diags(out, tp_bound_diags(tps[i], derive, sd.module, util.demangle(msig.receiver_type) + "." + method, args[i], s, ln, cl));
@@ -20144,7 +20144,7 @@ function trait_req_idx(tr: string, reqs: ast.TraitReq[]): i32 {
   if (i >= 0) {
     return i;
   }
-  let simple = parser.derive_simple_name(tr);
+  let simple = typeref.derive_simple_name(tr);
   if (simple == tr) {
     return -1;
   }
@@ -21356,7 +21356,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
       match (receiver) {
         typeinfo.TypeTuple(mtt) => {
           let tdg = tuple_field_diags(mfa.field, mtt, mfa.line, mfa.col);
-          if (mfa.display || s.lookup_method(mfa.field, parser.tuple_arity_namespace(mtt.elements.len())).is_some()) {
+          if (mfa.display || s.lookup_method(mfa.field, typeref.tuple_arity_namespace(mtt.elements.len())).is_some()) {
             tdg = [];
           }
           if (tdg.len() > 0) {
@@ -21579,7 +21579,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
     typeinfo.TypeTuple(tup) => {
       if (tuple_element_field(recv, mfa.field)) {
         out = util.append_diags(out, callable_arg_diags(c, check_expr(c.callee, s), s));
-      } else if let Some(tmsig) = s.lookup_method(mfa.field, parser.tuple_arity_namespace(tup.elements.len())) {
+      } else if let Some(tmsig) = s.lookup_method(mfa.field, typeref.tuple_arity_namespace(tup.elements.len())) {
         out = util.append_diags(out, method_arity_diags(c, mfa.field, tmsig.param_types.len()));
         out = util.append_diags(out, method_arg_diags(c, mfa.field, tmsig, recv, s));
         out = util.append_diags(out, method_type_arg_diags(c, mfa.field, tmsig, recv, s));
@@ -26991,7 +26991,7 @@ function receiver_type_ok(rt: string, types: typevars.TypeNames): bool {
       return true;
     }
   }
-  if (rt.len() >= 4 && rt.starts_with("dyn ") || parser.tuple_namespace(rt).len() > 0) {
+  if (rt.len() >= 4 && rt.starts_with("dyn ") || typeref.tuple_namespace(rt).len() > 0) {
     return true;
   }
   let base = util.base_type_name(rt);
@@ -43215,17 +43215,17 @@ function ow_dyn_parts(tn: string, dx: OwnDecls, impls: ast.ImplInfo[], open: str
   }
   acc = OwKinds { ...acc, visited: acc.visited.append(tn) };
   for tr in parser.dyn_trait_set(tn) {
-    let want = parser.derive_simple_name(util.base_type_name(tr));
+    let want = typeref.derive_simple_name(util.base_type_name(tr));
     for sd in dx.structs {
       for derived in sd.derives {
-        if (parser.derive_simple_name(derived) == want) {
+        if (typeref.derive_simple_name(derived) == want) {
           return ow_add_kind(acc, "*");
         }
       }
     }
     let found = false;
     for imp in impls {
-      if (parser.derive_simple_name(util.base_type_name(imp.trait_name)) == want) {
+      if (typeref.derive_simple_name(util.base_type_name(imp.trait_name)) == want) {
         found = true;
         acc = ow_shared_parts(imp.impl_type, dx, impls, util.append_all(open, imp.all_type_params), gives, acc);
       }
@@ -47429,7 +47429,7 @@ function derive_field_sealed(raw: string): bool {
 }
 
 function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
-  let kind = parser.derive_simple_name(tr);
+  let kind = typeref.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
   if (tidx < 0) {
     let written = parser.derive_spelling(tr);
@@ -47545,7 +47545,7 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
       for derive in sd.derives {
         let sdd = e021_derive_one_diag(mod, recv, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
         if (sdd.len() > 0) {
-          let smn = parser.derive_method_name(parser.derive_simple_name(derive));
+          let smn = parser.derive_method_name(typeref.derive_simple_name(derive));
           if (smn.len() > 0) {
             keys = keys.append(sd.name + "." + smn);
           }
@@ -47571,11 +47571,11 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
     }
     for ederive in ederives {
       let edd = e021_derive_one_diag(mod, recv, ederive, ed.name, elabels, eftys, ed.type_params, ed.line, ed.col);
-      if (edd.len() == 0 && parser.derive_simple_name(ederive) == "CLayout") {
+      if (edd.len() == 0 && typeref.derive_simple_name(ederive) == "CLayout") {
         edd = [dg_at("E021", "cannot @derive(" + ederive + ") for " + ed.name + ": only a struct has a C layout", ed.line, ed.col)];
       }
       if (edd.len() > 0) {
-        let emn = parser.derive_method_name(parser.derive_simple_name(ederive));
+        let emn = parser.derive_method_name(typeref.derive_simple_name(ederive));
         if (emn.len() > 0) {
           keys = keys.append(ed.name + "." + emn);
         }

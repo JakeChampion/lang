@@ -4,6 +4,7 @@ import "./ast";
 import "./astwalk";
 import "./callsubst";
 import "./parser";
+import "./typeref";
 import "./astbuild";
 import "./util";
 import "std/string";
@@ -636,7 +637,7 @@ pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDe
     }
     let owner = fn.name;
     if (fn.receiver_type.len() > 0) {
-      owner = parser.receiver_base(fn.receiver_type) + "$" + fn.name;
+      owner = typeref.receiver_base(fn.receiver_type) + "$" + fn.name;
     }
     let (fn_body, r_hoisted) = hl_rewrite(fn.body, HlScope { names: encl, env: env, fns: fns, owner: owner }, hoisted);
     let h = hoisted.len();

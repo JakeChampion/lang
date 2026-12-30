@@ -1,5 +1,4 @@
 import "./ast";
-import "./parser";
 import "./typeref";
 import "./astbuild";
 import "./typeinfo";
@@ -60,7 +59,7 @@ pub function param_from_type(name: string, t: typeinfo.Type): ast.ParamDecl {
   if let typeinfo.TypeFunc(f) = t {
     return fn_param_from_type(name, t);
   }
-  return ast.ParamDecl { ...declined(name), type_name: parser.erase_view_spelling(capture_spelling(t)) };
+  return ast.ParamDecl { ...declined(name), type_name: typeref.erase_view_spelling(capture_spelling(t)) };
 }
 
 pub function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamDecl {
