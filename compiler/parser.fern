@@ -9,6 +9,7 @@ import "./builtinsigs";
 import "./typeinfo";
 import "./typeref";
 import "./settle";
+import "./labels";
 import "./variantfields";
 import "std/option";
 
@@ -1119,142 +1120,6 @@ pub function s_defer(action: ast.Stmt): ast.Stmt {
 
 function s_errdefer(action: ast.Stmt): ast.Stmt {
   return ast.StmtDefer(ast.StmtDefer { action: action, on_error: 1, line: 0 });
-}
-
-function label_depth(labels: string[], name: string): i32 {
-  let i = labels.len() - 1;
-  while (i >= 0) {
-    if (labels[i] == name) {
-      return labels.len() - 1 - i;
-    }
-    i -= 1;
-  }
-  return -1;
-}
-
-function resolve_labels_stmt(st: ast.Stmt, labels: string[]): ast.Stmt {
-  match (st) {
-    ast.StmtBreak(b) => {
-      if (b.label.len() == 0) {
-        return st;
-      }
-      let d = label_depth(labels, b.label);
-      if (d < 0) {
-        d = 0;
-      }
-      return ast.StmtBreak(ast.StmtBreak { tag: d, line: b.line, col: b.col, label: b.label });
-    },
-    ast.StmtContinue(c) => {
-      if (c.label.len() == 0) {
-        return st;
-      }
-      let d2 = label_depth(labels, c.label);
-      if (d2 < 0) {
-        d2 = 0;
-      }
-      return ast.StmtContinue(ast.StmtContinue { tag: d2, line: c.line, col: c.col, label: c.label });
-    },
-    ast.StmtWhile(w) => {
-      return ast.StmtWhile(ast.StmtWhile { cond: rl_expr(w.cond, labels), body: resolve_labels_block(w.body, labels.append(w.label)), label: w.label, line: w.line, is_loop: w.is_loop });
-    },
-    ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rl_expr(fr.iter, labels), body: resolve_labels_block(fr.body, labels.append(fr.label)), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
-    },
-    ast.StmtIf(f) => {
-      return ast.StmtIf(ast.StmtIf { ...f, cond: rl_expr(f.cond, labels), then_body: resolve_labels_block(f.then_body, labels), else_body: resolve_labels_block(f.else_body, labels) });
-    },
-    ast.StmtMatch(m) => {
-      let arms2: ast.MatchArm[] = [];
-      for ai in 0..m.arms.len() {
-        let a = m.arms[ai];
-        let ag = a.guard;
-        if (a.has_guard) {
-          ag = rl_expr(a.guard, labels);
-        }
-        arms2 = arms2.append(ast.MatchArm { ...a, body: resolve_labels_block(a.body, labels), guard: ag });
-      }
-      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rl_expr(m.scrutinee, labels), arms: arms2 });
-    },
-    ast.StmtDefer(dd) => {
-      return ast.StmtDefer(ast.StmtDefer { action: resolve_labels_stmt(dd.action, labels), on_error: dd.on_error, line: dd.line });
-    },
-    ast.StmtVar(v) => {
-      return ast.StmtVar(ast.StmtVar { ...v, init: rl_expr(v.init, labels) });
-    },
-    ast.StmtReturn(r) => {
-      return ast.StmtReturn(ast.StmtReturn { ...r, value: rl_expr(r.value, labels) });
-    },
-    ast.StmtExpr(x) => {
-      return ast.StmtExpr(ast.StmtExpr { ...x, value: rl_expr(x.value, labels) });
-    },
-    ast.StmtAssign(a) => {
-      return ast.StmtAssign(ast.StmtAssign { ...a, value: rl_expr(a.value, labels) });
-    },
-    _ => {
-      return st;
-    }
-  }
-}
-
-function rl_expr(e: ast.Expr, labels: string[]): ast.Expr {
-  match (e) {
-    ast.ExprLambda(lm) => {
-      let fresh: string[] = [];
-      return ast.ExprLambda(ast.ExprLambda { ...lm, body: resolve_labels_block(lm.body, fresh) });
-    },
-    ast.ExprCall(c) => {
-      if (ast.is_value_block(c)) {
-        return ast.dl_vb_rebuild(c, resolve_labels_block(ast.vb_body(c), labels));
-      }
-      return rl_expr_kids(e, labels);
-    },
-    _ => {
-      return rl_expr_kids(e, labels);
-    }
-  }
-}
-
-function rl_expr_kids(e: ast.Expr, labels: string[]): ast.Expr {
-  return astwalk.map_expr_children(e, (k: ast.Expr): ast.Expr => rl_expr(k, labels));
-}
-
-pub function resolve_labels_block(stmts: ast.Stmt[], labels: string[]): ast.Stmt[] {
-  let out: ast.Stmt[] = [];
-  for i in 0..stmts.len() {
-    out = out.append(resolve_labels_stmt(stmts[i], labels));
-  }
-  return out;
-}
-
-pub function resolve_labels_module(mod: ast.Module): ast.Module {
-  let funcs: ast.FuncDecl[] = [];
-  let none: string[] = [];
-  for i in 0..mod.funcs.len() {
-    let fd = mod.funcs[i];
-    if (has_labeled_jump(fd.body)) {
-      fd = ast.FuncDecl { ...fd, body: resolve_labels_block(fd.body, none) };
-    }
-    funcs = funcs.append(fd);
-  }
-  return ast.Module { ...mod, funcs: funcs };
-}
-
-pub function has_labeled_jump(stmts: ast.Stmt[]): bool {
-  let found = false;
-  for st in stmts {
-    found = astwalk.fold_stmt_nodes(st, found, labeled_jump_at, astwalk.keep_flag, astwalk.descend_all);
-  }
-  return found;
-}
-
-function labeled_jump_at(st: ast.Stmt, own acc: bool): bool {
-  if let ast.StmtBreak(b) = st {
-    return acc || b.label.len() > 0;
-  }
-  if let ast.StmtContinue(c) = st {
-    return acc || c.label.len() > 0;
-  }
-  return acc;
 }
 
 // The kinds of body that can end in a tail: a value branch, whose tail is its
@@ -17274,7 +17139,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
     parsed = ast.Module { ...parsed, funcs: settle_const_types(parsed.funcs, structs, parsed.enums), substituted_consts: inferred };
     parsed = desugar_trait_params(parsed, trait_decl_names(traits), false);
   }
-  let labelled = resolve_labels_module(resolve_assoc_projections(parsed));
+  let labelled = labels.resolve_labels_module(resolve_assoc_projections(parsed));
   if (!verbatim) {
     labelled = variantfields.resolve_variant_fields_module(labelled);
   }
