@@ -10,6 +10,9 @@ Receiver methods extend arrays with statistics, transforms, and set operations. 
 
 Operations that require an element use options for empty input. Integer averages retain integer arithmetic. Collection results must replace the caller value when an update is required.
 
+`union`, `intersection`, `difference` and `distinct` need `cmp.Eq` and `cmp.Hash` on the element type.
+Each one takes time that is linear in the lengths of its inputs, and keeps the first of each group of equal elements.
+
 `chunks` and `chunks_exact` return no chunks when the size is zero or negative.
 This differs from `string.chunks`, which returns one chunk for a nonempty string at those sizes.
 
@@ -61,11 +64,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<11 pub function (xs: T[]) scan[A](init: A, f: (A, T)>>
 
-<<12 pub function (a: (T: cmp.Eq)[]) difference(b: T[]): T[]>>
+<<12 pub function (a: (T: cmp.Eq + cmp.Hash)[]) difference(b: T[]): T[]>>
 
 <<13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): bool>>
 
-<<14 pub function (xs: (T: cmp.Eq)[]) distinct(): T[]>>
+<<14 pub function (xs: (T: cmp.Eq + cmp.Hash)[]) distinct(): T[]>>
 ```
 
 ### `module introduction`
@@ -240,16 +243,7 @@ pub function (arr: string[]) count_non_empty(): i32 {
 }
 
 pub function (arr: string[]) distinct_count(): i32 {
-  let n = arr.len();
-  let seen: string[] = [];
-  let i = 0;
-  while i < n {
-    if !cmp.contains(seen, arr[i]) {
-      seen = seen.append(arr[i]);
-    }
-    i += 1;
-  }
-  return seen.len();
+  return arr.distinct().len();
 }
 
 pub function (arr: string[]) max_by_len(): Option[string] {
@@ -1198,44 +1192,91 @@ pub function (xs: (T: cmp.Eq)[]) count(target: T): i32 {
   return c;
 }
 
-pub function (a: (T: cmp.Eq)[]) union(b: T[]): T[] {
+// A table of positions into an array of elements. A slot holds a position
+// plus one, and 0 marks an empty slot. At most half of the slots are in use.
+function __seen_table(n: i32): i32[] {
+  let size = 8;
+  while size / 2 < n {
+    size *= 2;
+  }
+  return __alloc_i32(size);
+}
+
+// The slot of x in table, or the empty slot that x goes into.
+function __seen_slot[T: cmp.Eq + cmp.Hash](table: i32[], kept: T[], x: T): i32 {
+  let mask = table.len() - 1;
+  let i = x.hash() & mask;
+  while table[i] != 0 && !kept[table[i] - 1].eq(x) {
+    let next = i + 1;
+    i = next & mask;
+  }
+  return i;
+}
+
+// The table of the elements of xs.
+function __seen_all[T: cmp.Eq + cmp.Hash](xs: T[]): i32[] {
+  let table = __seen_table(xs.len());
+  for i in 0..xs.len() {
+    let at = __seen_slot(table, xs, xs[i]);
+    if table[at] == 0 {
+      table = table.with(at, i + 1);
+    }
+  }
+  return table;
+}
+
+// Each element of a that is in b when keep_common is true, or that is not in
+// b when it is false. An element is in the result once, in the sequence of a.
+function __seen_select[T: cmp.Eq + cmp.Hash](a: T[], b: T[], keep_common: bool): T[] {
+  let in_b = __seen_all(b);
+  let table = __seen_table(a.len());
   let out: T[] = [];
   for x in a {
-    if !cmp.contains(out, x) {
+    let common = in_b[__seen_slot(in_b, b, x)] != 0;
+    if common == keep_common {
+      let at = __seen_slot(table, out, x);
+      if table[at] == 0 {
+        out = out.append(x);
+        table = table.with(at, out.len());
+      }
+    }
+  }
+  return out;
+}
+
+// Each element of a and then of b, once. The time is linear in the two lengths.
+pub function (a: (T: cmp.Eq + cmp.Hash)[]) union(b: T[]): T[] {
+  let table = __seen_table(a.len() + b.len());
+  let out: T[] = [];
+  for x in a {
+    let at = __seen_slot(table, out, x);
+    if table[at] == 0 {
       out = out.append(x);
+      table = table.with(at, out.len());
     }
   }
   for y in b {
-    if !cmp.contains(out, y) {
+    let at = __seen_slot(table, out, y);
+    if table[at] == 0 {
       out = out.append(y);
+      table = table.with(at, out.len());
     }
   }
   return out;
 }
 
-pub function (a: (T: cmp.Eq)[]) intersection(b: T[]): T[] {
-  let out: T[] = [];
-  for x in a {
-    if cmp.contains(b, x) && !cmp.contains(out, x) {
-      out = out.append(x);
-    }
-  }
-  return out;
+// Each element of a that is also in b, once. The time is linear in the two lengths.
+pub function (a: (T: cmp.Eq + cmp.Hash)[]) intersection(b: T[]): T[] {
+  return __seen_select(a, b, true);
 }
 ```
 
-### `12 pub function (a: (T: cmp.Eq)[]) difference(b: T[]): T[]`
+### `12 pub function (a: (T: cmp.Eq + cmp.Hash)[]) difference(b: T[]): T[]`
 
 ```fern
-<<12 pub function (a: (T: cmp.Eq)[]) difference(b: T[]): T[]>>=
-pub function (a: (T: cmp.Eq)[]) difference(b: T[]): T[] {
-  let out: T[] = [];
-  for x in a {
-    if !cmp.contains(b, x) && !cmp.contains(out, x) {
-      out = out.append(x);
-    }
-  }
-  return out;
+<<12 pub function (a: (T: cmp.Eq + cmp.Hash)[]) difference(b: T[]): T[]>>=
+pub function (a: (T: cmp.Eq + cmp.Hash)[]) difference(b: T[]): T[] {
+  return __seen_select(a, b, false);
 }
 
 pub function (xs: (T: cmp.Eq)[]) index_of_last(target: T): Option[i32] {
@@ -1461,11 +1502,12 @@ pub function (xs: (T: cmp.Ord + ops.Sub)[]) spread(): Option[T] {
 }
 ```
 
-### `14 pub function (xs: (T: cmp.Eq)[]) distinct(): T[]`
+### `14 pub function (xs: (T: cmp.Eq + cmp.Hash)[]) distinct(): T[]`
 
 ```fern
-<<14 pub function (xs: (T: cmp.Eq)[]) distinct(): T[]>>=
-pub function (xs: (T: cmp.Eq)[]) distinct(): T[] {
-  return cmp.distinct(xs);
+<<14 pub function (xs: (T: cmp.Eq + cmp.Hash)[]) distinct(): T[]>>=
+pub function (xs: (T: cmp.Eq + cmp.Hash)[]) distinct(): T[] {
+  let none: T[] = [];
+  return xs.union(none);
 }
 ```

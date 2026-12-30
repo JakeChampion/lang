@@ -1,0 +1,37 @@
+// A call through `dyn` of a generic trait can return an instance of a generic
+// type that the type argument of the trait selects.
+struct Box[T] { item: T }
+
+enum Tree[T] { Leaf, Node(Box[T]) }
+
+trait Pack[T] {
+  function (self: Self) pack(): Box[T];
+  function (self: Self) tree(by: Box[T]): Tree[T];
+}
+
+impl Pack[i32] for i32 {
+  function (self: i32) pack(): Box[i32] {
+    return Box { item: self };
+  }
+  function (self: i32) tree(by: Box[i32]): Tree[i32] {
+    return Node(Box { item: self * by.item });
+  }
+}
+
+// No type implements `Pack[bool]`.
+function never(d: dyn Pack[bool]): bool {
+  return d.pack().item;
+}
+
+function via(d: dyn Pack[i32]): i32 {
+  let grown = match d.tree(Box { item: 4 }) { Leaf => 0, Node(b) => b.item };
+  return d.pack().item + grown;
+}
+
+function through[T](d: dyn Pack[T]): T {
+  return d.pack().item;
+}
+
+function main(): i32 {
+  return via(6) + through(5 as dyn Pack[i32]);
+}

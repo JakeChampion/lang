@@ -308,19 +308,21 @@ func truetypeSeeds(tb testing.TB) [][]byte {
 			seeds = append(seeds, moved)
 		}
 	}
-	return append(seeds, bitmapFonts(tb)...)
+	seeds = append(seeds, vectorFonts(tb, "bitmap_vectors.fern", `return "([A-Za-z0-9+/=]+)";`)...)
+	return append(seeds, vectorFonts(tb, "shape_vertical_vectors.fern", `, "([A-Za-z0-9+/=]{100,})"\]`)...)
 }
 
-// bitmapFonts returns the fonts of tests/stdlib/bitmap_vectors.fern, which
-// have color bitmaps and no outlines.
-func bitmapFonts(tb testing.TB) [][]byte {
+// vectorFonts returns the fonts of the file name of tests/stdlib, whose
+// base64 is the group of pattern: fonts with color bitmaps and no outlines,
+// or fonts with metrics for vertical lines.
+func vectorFonts(tb testing.TB, name, pattern string) [][]byte {
 	tb.Helper()
-	src, err := os.ReadFile(e2eharness.RepoPath("tests", "stdlib", "bitmap_vectors.fern"))
+	src, err := os.ReadFile(e2eharness.RepoPath("tests", "stdlib", name))
 	if err != nil {
 		tb.Fatal(err)
 	}
 	var out [][]byte
-	for _, m := range regexp.MustCompile(`return "([A-Za-z0-9+/=]+)";`).FindAllSubmatch(src, -1) {
+	for _, m := range regexp.MustCompile(pattern).FindAllSubmatch(src, -1) {
 		font, err := base64.StdEncoding.DecodeString(string(m[1]))
 		if err != nil {
 			tb.Fatal(err)
@@ -328,7 +330,7 @@ func bitmapFonts(tb testing.TB) [][]byte {
 		out = append(out, font)
 	}
 	if len(out) == 0 {
-		tb.Fatal("bitmap_vectors.fern has no fonts")
+		tb.Fatal(name + " has no fonts")
 	}
 	return out
 }

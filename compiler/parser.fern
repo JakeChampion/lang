@@ -6989,81 +6989,20 @@ pub function parse_program(toks: lexer.Token[]): ast.Stmt[] {
   return out;
 }
 
-function is_scalar_ret_name(n: string): bool {
-  return n == "i32" || n == "i64" || n == "u8" || n == "u16" || n == "i16" || n == "u32" || n == "u64"
-    || n == "f32" || n == "f64" || n == "bool";
-}
-
-pub function is_struct_ret_name(n: string): bool {
-  if n.len() == 0 {
-    return false;
-  }
-  for i in 0..n.len() {
-    let c = n[i] as i32;
-    if c == 91 || c == 93 || c == 40 || c == 41 || c == 44 || c == 46 || c == 32 {
-      return false;
-    }
-  }
-  if n == "i32" || n == "i64" || n == "u8" || n == "u16" || n == "i16" || n == "u32" || n == "u64"
-    || n == "f32" || n == "f64" || n == "string" || n == "bool" || n == "()"
-    || n == "fn" || n == "unknown" || n == "any" {
-    return false;
-  }
-  return true;
-}
-
-function is_nominal_ret_name(n: string): bool {
-  if n.len() == 0 {
-    return false;
-  }
-  let base = n;
-  let bi = 0;
-  while bi < n.len() {
-    if n[bi] == b'[' {
-      base = slice_unchecked(n, 0, bi).to_owned();
-      bi = n.len();
-    } else {
-      bi += 1;
-    }
-  }
-  if base.len() == 0 {
-    return false;
-  }
-  if base[0] == b'(' {
-    return false;
-  }
-  if base == "i32" || base == "i64" || base == "u8" || base == "u16" || base == "i16" || base == "u32" || base == "u64"
-    || base == "f32" || base == "f64" || base == "string" || base == "bool" || base == "()"
-    || base == "fn" || base == "unknown" || base == "any" {
-    return false;
-  }
-  return true;
-}
-
 function ret_spelling_is_array(name: string): bool {
   return typeref.type_ends_arr(name) || typeref.spelling_is_view(name);
 }
 
-function fn_ret_admitted(rr_name: string): string {
-  if ret_spelling_is_array(rr_name) {
-    return rr_name;
+// The result type of a function type as written, or "" for a spelling that
+// names no type.
+function fn_ret_admitted(name: string): string {
+  if ret_spelling_is_array(name) || util.is_tuple_type_name(name) {
+    return name;
   }
-  if is_struct_ret_name(rr_name) {
-    return rr_name;
-  }
-  if is_nominal_ret_name(rr_name) {
-    return rr_name;
-  }
-  if rr_name == "string" {
-    return "string";
-  }
-  if is_scalar_ret_name(rr_name) {
-    return rr_name;
-  }
-  if util.is_tuple_type_name(rr_name) {
-    return rr_name;
-  }
-  return "";
+  let open = typeref.first_bracket(name);
+  let base = if open < 0 { name } else { slice_unchecked(name, 0, open).to_owned() };
+  let named = base.len() > 0 && base[0] != b'(' && base != "fn" && base != "unknown" && base != "any";
+  return if named { name } else { "" };
 }
 
 // Whether the token n after p is the arrow of a function type. No type starts
@@ -10087,7 +10026,7 @@ function generic_base(t: string, funcs: monofns.MFns): string {
 }
 
 function stamped_type(tag: string): string {
-  if util.has_str(["i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "string", "bool"], tag) {
+  if tag == "string" || tag != "char" && typeinfo.is_scalar_type_name(tag) {
     return tag;
   }
   let elem = array_method_element(tag);
@@ -10308,7 +10247,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
         for el in a.elements {
           if !number_literal_tree(el) {
             let st = mono_infer(el, env, funcs);
-            if is_scalar_ret_name(st) && st != "bool" {
+            if typeinfo.is_scalar_type_name(st) && st != "bool" && st != "char" {
               return st + "[]";
             }
           }
@@ -11751,9 +11690,9 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
         if fs[j].name == fname {
           let targs = typeref.type_args_of(sname);
           if structs[i].type_params.len() > 0 && targs.len() == structs[i].type_params.len() {
-            return typeref.subst_ty(fs[j].type_name, structs[i].type_params, targs);
+            return typeref.subst_ty(field_spelling(fs[j]), structs[i].type_params, targs);
           }
-          return fs[j].type_name;
+          return field_spelling(fs[j]);
         }
       }
     }
@@ -11772,9 +11711,9 @@ pub function me_field_type_in(funcs: monofns.MFns, sname: string, fname: string)
         if f.name == fname {
           let targs = typeref.type_args_of(sname);
           if sd.type_params.len() > 0 && targs.len() == sd.type_params.len() {
-            return typeref.subst_ty(f.type_name, sd.type_params, targs);
+            return typeref.subst_ty(field_spelling(f), sd.type_params, targs);
           }
-          return f.type_name;
+          return field_spelling(f);
         }
       }
     }
@@ -11824,18 +11763,8 @@ pub function lit_field_spelling(funcs: monofns.MFns, sname: string, written: str
 }
 
 pub function me_fn_ret_spelling(t: string): string {
-  let last: i32 = -1;
-  let i = 0;
-  while i + 4 <= t.len() {
-    if util.str_eq_at(t, i, " => ") {
-      last = i;
-    }
-    i += 1;
-  }
-  if last < 0 {
-    return "";
-  }
-  return slice_unchecked(t, last + 4, t.len()).to_owned();
+  let at = typeref.top_arrow_at(t);
+  return if at < 0 { "" } else { slice_unchecked(t, at + 3, t.len()).to_owned() };
 }
 
 pub function me_tuple_elem_type(ty: string, field: string): string {

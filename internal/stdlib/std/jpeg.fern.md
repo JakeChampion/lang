@@ -403,6 +403,14 @@ pub function decode_image_limit(data: [u8], max_pixels: i64): Result[Image, Deco
   return Ok(Image { width: width, height: height, pixels: bytes });
 }
 
+// As `decode_image_limit`, for an image `shrink` times smaller in each
+// direction. `shrink` is 1, 2, 4 or 8. A different number gives the next
+// one of these that is smaller, or 1.
+pub function decode_image_smaller(data: [u8], max_pixels: i64, shrink: i32): Result[Image, DecodeError] {
+  let Pixels { width, height, channels: _, bytes } = decode_file(data, max_pixels, block_size(shrink), true)?;
+  return Ok(Image { width: width, height: height, pixels: bytes });
+}
+
 // The pixels of the JPEG file `data` with the channels of the file, or an
 // error for a frame of more than `max_pixels` pixels. A file with one
 // component gives one gray byte for each pixel. A file with three
@@ -416,8 +424,13 @@ pub function decode_pixels(data: [u8], max_pixels: i64): Result[Pixels, DecodeEr
 // `shrink` is 1, 2, 4 or 8. A different number gives the next one of these
 // that is smaller, or 1.
 pub function decode_smaller(data: [u8], max_pixels: i64, shrink: i32): Result[Pixels, DecodeError] {
-  let size = if shrink >= 8 { 1 } else if shrink >= 4 { 2 } else if shrink >= 2 { 4 } else { 8 };
-  return decode_file(data, max_pixels, size, false);
+  return decode_file(data, max_pixels, block_size(shrink), false);
+}
+
+// The samples of a block of 8 in each direction for an image `shrink`
+// times smaller.
+function block_size(shrink: i32): i32 {
+  return if shrink >= 8 { 1 } else if shrink >= 4 { 2 } else if shrink >= 2 { 4 } else { 8 };
 }
 
 // The width and the height of the frame of the JPEG file `data`, or None
