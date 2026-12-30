@@ -1918,10 +1918,30 @@ function (c: Conn) __crypto(space: i32, offset: i64, data: u8[], now: i64): Conn
   if (bytes.len() == 0) {
     return cur;
   }
-  return cur.__tls_read(space, bytes, now);
+  return cur.__tls_read(__keys_of(space), bytes, now);
 }
 
-function (c: Conn) __tls_read(level: i32, bytes: u8[], now: i64): Conn {
+// The packet number space of the packets that the keys protect. The packets
+// of early data count in the space of the application data (RFC 9001).
+function __space_of(keys: handshake.KeyEpoch): i32 {
+  return match (keys) {
+    handshake.InitialKeys => recovery.INITIAL,
+    handshake.HandshakeKeys => recovery.HANDSHAKE,
+    handshake.EarlyKeys | handshake.ApplicationKeys => recovery.APPLICATION,
+  };
+}
+
+function __keys_of(space: i32): handshake.KeyEpoch {
+  if (space == recovery.INITIAL) {
+    return handshake.InitialKeys;
+  }
+  if (space == recovery.HANDSHAKE) {
+    return handshake.HandshakeKeys;
+  }
+  return handshake.ApplicationKeys;
+}
+
+function (c: Conn) __tls_read(level: handshake.KeyEpoch, bytes: u8[], now: i64): Conn {
   match (c.tls) {
     TlsClient(t) => {
       return c.__client_step(t, t.state.read_crypto(level, bytes), now);
@@ -1971,8 +1991,9 @@ function (c: Conn) __tls_events(events: handshake.Event[], now: i64): Conn {
 function (c: Conn) __tls_event(e: handshake.Event, now: i64): Conn {
   match (e) {
     handshake.Crypto(f) => {
-      let s = c.spaces[f.level];
-      return Conn { ...c, spaces: c.spaces.with(f.level, Space { ...s, crypto_out: s.crypto_out.concat(f.bytes) }) };
+      let space = __space_of(f.level);
+      let s = c.spaces[space];
+      return Conn { ...c, spaces: c.spaces.with(space, Space { ...s, crypto_out: s.crypto_out.concat(f.bytes) }) };
     },
     handshake.Secret(t) => {
       return c.__secret(t);
@@ -1989,7 +2010,7 @@ function (c: Conn) __tls_event(e: handshake.Event, now: i64): Conn {
 // __early_settled resends in 1-RTT what a client sent in 0-RTT when the
 // server rejected its early data (RFC 9001 section 4.6.2).
 function (c: Conn) __early_settled(): Conn {
-  if (c.server || c.early_state() != handshake.EARLY_REJECTED) {
+  if (c.server || c.early_state() != handshake.EarlyRejected) {
     return c;
   }
   let cur = c;
@@ -1999,21 +2020,21 @@ function (c: Conn) __early_settled(): Conn {
   return Conn { ...cur, recovery: cur.recovery.discard(recovery.APPLICATION) };
 }
 
-// early_state is a client's handshake.EARLY_* state, and on a server
-// EARLY_ACCEPTED when it took the client's early data.
-pub function (c: Conn) early_state(): i32 {
+// What came of the early data. A server gives EarlyAccepted when it took the
+// early data of the client, and NoEarlyData otherwise.
+pub function (c: Conn) early_state(): handshake.EarlyData {
   match (c.tls) {
     TlsClient(t) => {
       return t.state.early_state();
     },
     TlsServer(t) => {
       if (t.early_accepted()) {
-        return handshake.EARLY_ACCEPTED;
+        return handshake.EarlyAccepted;
       }
-      return handshake.EARLY_NONE;
+      return handshake.NoEarlyData;
     },
     TlsNone => {
-      return handshake.EARLY_NONE;
+      return handshake.NoEarlyData;
     }
   }
 }
@@ -2039,18 +2060,19 @@ function (c: Conn) __wall_ms(now: i64): i64 {
 }
 
 function (c: Conn) __secret(t: handshake.TrafficSecret): Conn {
-  if (t.level == handshake.EARLY_LEVEL) {
+  if (t.level == handshake.EarlyKeys) {
     return c.__early_secret(t);
   }
   let k = packet.keys(__suite(c), t.secret);
-  let s = c.spaces[t.level];
+  let space = __space_of(t.level);
+  let s = c.spaces[space];
   if (t.write) {
     s = Space { ...s, send: Some(k) };
   } else {
     s = Space { ...s, recv: Some(k) };
   }
-  let cur = Conn { ...c, spaces: c.spaces.with(t.level, s) };
-  if (t.level == recovery.APPLICATION) {
+  let cur = Conn { ...c, spaces: c.spaces.with(space, s) };
+  if (space == recovery.APPLICATION) {
     if (t.write) {
       cur = Conn { ...cur, key_next_send: Some(k.updated()), zero_rtt: false };
     } else {
