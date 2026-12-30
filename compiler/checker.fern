@@ -57021,6 +57021,9 @@ function lit_is_cmp(op: string): bool {
 }
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if (lit_demanded(e, want, false, st)) {
+    return st;
+  }
   if (settled_type(want) && !settled_number(want) && lit_ctor_literal(e, s)) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
@@ -59486,18 +59489,36 @@ function lit_first_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitI
 }
 
 // lit_second_demand gives want to an argument that lit_first_demand can have
-// settled. An argument that is not itself a call keeps its first type when want
-// has none.
+// settled. An argument keeps its first type when want is not settled.
 function lit_second_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let call = plain_call(arg);
-  if (st.demanded.len() > 0 && (call || gives_open_call(arg, s))) {
-    for d in st.demanded {
-      if (expr_line(d.arg) == expr_line(arg) && expr_col(d.arg) == expr_col(arg) && (asteq.same_type(d.want, want) || !call && !settled_type(want)) && asteq.same_expr(d.arg, arg)) {
-        return st;
-      }
+  return if (!settled_type(want) && lit_demanded(arg, want, true, st)) { st } else { lit_demand(arg, want, s, st) };
+}
+
+// lit_demanded is true when lit_first_demand gave arg the type want, or a
+// type of any kind when any is true.
+function lit_demanded(arg: ast.Expr, want: typeinfo.Type, any: bool, st: LitInfer): bool {
+  for d in st.demanded {
+    if (expr_line(d.arg) == expr_line(arg) && expr_col(d.arg) == expr_col(arg) && (any || asteq.same_type(d.want, want)) && asteq.same_expr(d.arg, arg)) {
+      return true;
     }
   }
-  return lit_demand(arg, want, s, st);
+  return false;
+}
+
+// lit_callee gives the receiver of c its type, then walks the callee. It does
+// not go again into a receiver that has its type. Without that, each level of
+// a nest of method calls doubles the time.
+function lit_callee(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
+  let first = st.demanded.len();
+  let out = lit_typed_receiver(c, s, st);
+  let walked = false;
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    walked = lit_demanded(fa.obj, t_unknown("a type of any kind"), true, out);
+  }
+  if (!walked) {
+    out = lit_init(c.callee, s, out);
+  }
+  return LitInfer { ...out, demanded: out.demanded.truncate(first) };
 }
 
 function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -60362,7 +60383,7 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   if (whole) {
     st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, c.args.len())), ptypes: st.ptypes.append(want) };
   }
-  return lit_demand(fa.obj, want, s, st);
+  return lit_first_demand(fa.obj, want, s, st);
 }
 
 // settled_literal is the type an untyped literal settles to by default.
@@ -60442,7 +60463,7 @@ function lit_given_whole(c: ast.ExprCall, k: i32, st: LitInfer): typeinfo.Type {
 }
 
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
-  let out = lit_init(c.callee, s, lit_typed_receiver(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st)))));
+  let out = lit_callee(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st))));
   out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
   // An argument that reads a literal or holds an open generic call takes the
   // type of its parameter.
