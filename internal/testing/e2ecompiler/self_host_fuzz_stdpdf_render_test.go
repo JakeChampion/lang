@@ -172,14 +172,36 @@ func pdfJPXFile(tb testing.TB, paints string) []byte {
 	return w.table("/Root 1 0 R")
 }
 
+// The content of pdfGroupsFile.
+const pdfGroupPaints = "1 0.5 0 rg 0 0 40 32 re f /M gs /G1 Do /H gs /G2 Do /S gs /G3 Do"
+
+// pdfGroupsFile returns a file with the page content paints and three
+// transparency groups: a group that is not isolated, an isolated group, and
+// a knockout group with the two others and a soft mask in it.
+func pdfGroupsFile(paints string) []byte {
+	const states = "/ExtGState << /M << /BM /Multiply >> /H << /BM /Normal /ca 0.5 /CA 0.5 >> /S << /SMask << /S /Luminosity /G 8 0 R >> >> >>"
+	const group = "/Subtype /Form /BBox [0 0 64 32] /Resources << " + states + " /XObject << /G1 5 0 R /G2 6 0 R >> >> /Group << /S /Transparency"
+	w := newPDF()
+	w.object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	w.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 64 32] >>")
+	w.object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << "+states+" /XObject << /G1 5 0 R /G2 6 0 R /G3 7 0 R >> >> >>")
+	w.stream(4, "", []byte(paints))
+	w.stream(5, group+" >>", []byte("/M gs 0 0 1 rg 4 4 30 20 re f"))
+	w.stream(6, group+" /I true >>", []byte("/H gs 0 1 0 rg 8 8 30 20 re f /M gs 1 0 1 rg 20 2 30 20 re f"))
+	w.stream(7, group+" /K true >>", []byte("/H gs 0 1 1 rg 4 w 6 6 40 20 re B /G1 Do q 0 0 32 32 re W n /S gs 0.2 g 0 0 64 16 re f Q /G2 Do"))
+	w.stream(8, "/Subtype /Form /BBox [0 0 64 32] /Group << /S /Transparency /CS /DeviceGray >>", []byte("0.5 g 0 0 64 32 re f"))
+	return w.table("/Root 1 0 R")
+}
+
 // pdfPaintedSeeds returns the files that the renderer tests compare with
 // PDFium: paths, text with each kind of font program, images, shadings,
 // patterns and forms. The two files with fonts that have no font program
-// follow them, and then the file with JPEG 2000 images.
+// follow them, and then the file with JPEG 2000 images and the file with
+// transparency groups.
 func pdfPaintedSeeds(tb testing.TB) [][]byte {
 	tb.Helper()
 	files := append(pdfVectorFiles(tb, "pdf_render_vectors.fern"), pdfVectorFiles(tb, "pdf_render_image_vectors.fern")...)
-	return append(files, pdfNamedFontFile(pdfNamedShows), pdfDrawnFontFile(pdfDrawnShows), pdfJPXFile(tb, pdfJPXPaints))
+	return append(files, pdfNamedFontFile(pdfNamedShows), pdfDrawnFontFile(pdfDrawnShows), pdfJPXFile(tb, pdfJPXPaints), pdfGroupsFile(pdfGroupPaints))
 }
 
 func pdfRenderSeeds(tb testing.TB) [][]byte {
@@ -228,5 +250,10 @@ func TestSelfHostStdPDFRenderSeeds(t *testing.T) {
 	// The JPEG 2000 images have ink.
 	if with, blank := runStdReader(t, bin, "pdf-render", pdfJPXFile(t, pdfJPXPaints)), runStdReader(t, bin, "pdf-render", pdfJPXFile(t, "q Q")); with == blank {
 		t.Errorf("the page with JPEG 2000 images and the page with no image have the same picture, %q", with)
+	}
+	// The knockout group has ink.
+	const before = "1 0.5 0 rg 0 0 40 32 re f"
+	if with, blank := runStdReader(t, bin, "pdf-render", pdfGroupsFile(before+" /G3 Do")), runStdReader(t, bin, "pdf-render", pdfGroupsFile(before)); with == blank {
+		t.Errorf("the page with a knockout group and the page with no group have the same picture, %q", with)
 	}
 }

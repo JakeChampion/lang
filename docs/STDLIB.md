@@ -299,6 +299,7 @@ A reader thus shows a page at a scale whose whole picture is too large, and `ren
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It applies the blend mode and the soft mask of a graphics state, and it paints a transparency group as one object.
 In a group that is not isolated, a blend mode uses the pixels below the group.
+In a knockout group, each element replaces the paint of the elements before it.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces, `Lab` spaces and `Indexed` spaces.
 A colour of a calibrated space, or of an `ICCBased` space whose profile `std/icc` reads, has the sRGB colour of that space.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
