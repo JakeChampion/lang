@@ -8,12 +8,27 @@ import (
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
-// rawMemory is the byte arena behind __alloc. A value's own memory has no
-// address here, so a load or store must fall inside a live __alloc block.
+// rawMemory is the byte arena behind __alloc. A value's own memory is not
+// in it, so a load or store must fall inside a live __alloc block.
 type rawMemory struct {
-	bytes  []byte
-	blocks []rawBlock
-	free   map[int64][]int
+	bytes   []byte
+	blocks  []rawBlock
+	free    map[int64][]int
+	structs uint32
+}
+
+// structAddr is the address that `s as usize` gives: one number for each
+// struct, from 4 GiB down, where no block is.
+func (m *rawMemory) structAddr(s *Struct) (int64, error) {
+	if s.addr == 0 {
+		next := (m.structs + 1) * rawAlign
+		if int64(next) > 1<<31 {
+			return 0, fmt.Errorf("the interpreter has no address left for a struct")
+		}
+		m.structs++
+		s.addr = -next
+	}
+	return int64(s.addr), nil
 }
 
 type rawBlock struct {
