@@ -1,5 +1,5 @@
 {
-  "reference": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "reference": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
   "vectors": [
     {
       "name": "aiff-pcm_s8-1ch",
@@ -1233,7 +1233,7 @@
       "rate": 8000,
       "frames": 33,
       "floating": true,
-      "encoded_sha256": "77c5a3406797d467d22e844af21bdfd9e52c97faff4605d41dbbd8b09d86142a",
+      "encoded_sha256": "270f315dffc7742fd9cc1dccc87751acb3aa16b606f5d801d0db8721da1c1b1c",
       "integer_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "float64_sha256": "0d329cf54f515d313214050a5f5599c0bff4b52be6397ed422b04e863cc1d333"
     },
@@ -1245,7 +1245,7 @@
       "rate": 44100,
       "frames": 33,
       "floating": true,
-      "encoded_sha256": "921c6ee90723a0f9614b376ef242f9acde5f1d3400567fcf7e31fc223a6f2495",
+      "encoded_sha256": "152ec0f1c3ad7cea4786da4120f4a61a02124f7c41efcd8399fe6546f21d0216",
       "integer_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "float64_sha256": "3a5c451261e5d2097979535044b36c78af9533a6de3ff7609a2b99610c147875"
     },

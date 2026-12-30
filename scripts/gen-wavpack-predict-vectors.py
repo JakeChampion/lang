@@ -168,7 +168,7 @@ def fern(cases, encoded):
         'import "wavpack_check";',
         "",
         "pub function all(): wavpack_predict_check.Vector[] {",
-        "  return [",
+        "  [",
     ]
     for case in cases:
         lines.append(
@@ -191,7 +191,7 @@ def fern(cases, encoded):
             + " },"
         )
     lines += [
-        "  ];",
+        "  ]",
         "}",
         "",
         "pub function file(): wavpack_check.Vector {",

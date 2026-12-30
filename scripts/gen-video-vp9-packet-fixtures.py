@@ -84,14 +84,14 @@ def reference(directory, name, data):
 def main():
     lines = ['// Generated with the FFmpeg VP9 superframe splitter.',
              'pub struct Vector { name: string, bytes: string, offsets: i32[], sizes: i32[], index_offset: i32, trailing: i32 }',
-             'pub function vectors(): Vector[] {', '  return [']
+             'pub function vectors(): Vector[] {', '  [']
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         _, cases = generate(directory)
         for name, data in cases + controls():
             offsets, sizes, start, trailing, _ = reference(directory, name, data)
             lines.append(f'    Vector {{ name: "{name}", bytes: "{data.hex()}", offsets: {offsets}, sizes: {sizes}, index_offset: {start}, trailing: {trailing} }},')
-    lines += ['  ];', '}']
+    lines += ['  ]', '}']
     target = ROOT / 'tests/stdlib/video_vp9_packet_vectors.fern'
     target.write_text('\n'.join(lines) + '\n')
     compiler = os.environ.get('FERN') or subprocess.check_output([str(ROOT / 'bootstrap/bootstrap.sh'), 'stage0'], text=True).strip()

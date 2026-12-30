@@ -210,17 +210,17 @@ def main():
              'import "std/video/frame";',
              "pub struct Vector { name: string, bytes: string, values: i64[] }",
              "pub struct Invalid { name: string, bytes: string, error: frame.VideoError }",
-             "pub function vectors(): Vector[] {", "  return ["]
+             "pub function vectors(): Vector[] {", "  ["]
     with tempfile.TemporaryDirectory() as temporary:
         for name, data in controls():
             path = Path(temporary) / (name + ".sps")
             path.write_bytes(data)
             values = reference(binary, path)
             lines.append(f'    Vector {{ name: "{name}", bytes: "{data.hex()}", values: [' + ", ".join(f"{n}i64" for n in values) + "] },")
-    lines += ["  ];", "}", "pub function invalid(): Invalid[] {", "  return ["]
+    lines += ["  ]", "}", "pub function invalid(): Invalid[] {", "  ["]
     for name, data, category in invalid():
         lines.append(f'    Invalid {{ name: "{name}", bytes: "{data.hex()}", error: frame.{category} }},')
-    lines += ["  ];", "}"]
+    lines += ["  ]", "}"]
     target = ROOT / "tests/stdlib/video_avc_syntax_vectors.fern"
     target.write_text("\n".join(lines) + "\n")
     compiler = os.environ.get("FERN") or subprocess.check_output([str(ROOT / "bootstrap/bootstrap.sh"), "stage0"], text=True).strip()

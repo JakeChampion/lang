@@ -111,9 +111,9 @@ func coverageStringTransfer(chunk genFnChunk, name string, call int, allocator s
 			}
 			tail := producer.text[allocation[1]+allocationEnd+1:]
 			store := regexp.MustCompile(`__raw_store_ptr\(\s*__raw_cover\(\)\s*,\s*0\s*,\s*` + pointer + `\s*\)\s*;`).FindStringIndex(tail)
-			returned := regexp.MustCompile(`\breturn\s+` + pointer + `\s*;`).FindStringIndex(tail)
+			returned := regexp.MustCompile(`\n\s*` + pointer + `\s*\n\}`).FindStringIndex(tail)
 			assigned := regexp.MustCompile(`(?m)(?:^\s*|\blet\s+)` + pointer + `\s*(?::[^;=\n]+)?(?:(?:[+\-*/%&|^]|<<|>>)?=|\+\+|--)`)
-			if store != nil && returned != nil && returned[0] > store[1] && !assigned.MatchString(tail) && len(regexp.MustCompile(`\breturn\b`).FindAllStringIndex(tail, -1)) == 1 {
+			if store != nil && returned != nil && returned[0] > store[1] && !assigned.MatchString(tail) && !regexp.MustCompile(`\breturn\b`).MatchString(tail) {
 				return true
 			}
 		}
@@ -220,7 +220,7 @@ func TestCoverageStringTransfer(t *testing.T) {
 	const producer = `function __fern_cov_table(): usize {
   let t: usize = __raw_alloc(__FERN_COVER_COUNT * 8 + 8);
   __raw_store_ptr(__raw_cover(), 0, t);
-  return t;
+  t
 }`
 	const report = `function __fern_cov_report(): () {
   let t: usize = __raw_load_ptr(__raw_cover(), 0);

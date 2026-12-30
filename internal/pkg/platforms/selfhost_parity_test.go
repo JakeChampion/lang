@@ -182,7 +182,7 @@ func TestSelfHostEntryShapesMatch(t *testing.T) {
 			shapes[env] = EntryShape(m[2])
 		}
 	}
-	fallback := regexp.MustCompile(`\n  return "([^"]+)";\s*$`).FindStringSubmatch(body[1])
+	fallback := regexp.MustCompile(`\n  "([^"]+)"\s*$`).FindStringSubmatch(body[1])
 	if len(shapes) == 0 || fallback == nil {
 		t.Fatalf("extracted %d entry shapes and fallback %v from %s — the extraction pattern has gone stale", len(shapes), fallback, selfHostPlatformsSrc)
 	}

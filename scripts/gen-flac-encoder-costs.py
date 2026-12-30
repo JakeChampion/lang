@@ -85,9 +85,9 @@ import "std/test";
 struct Case { depth: i32, order: i32, partition: i32, bits: i64, samples: i32[] }
 
 function cases(): Case[] {
-  return [
+  [
 '''+ '\n'.join(rows)+'''
-  ];
+  ]
 }
 
 function costs(): test.TestOutcome {
@@ -95,17 +95,17 @@ function costs(): test.TestOutcome {
     let Ok((chosen, _)) = plan.choose(value.samples, 1, 0, 0, value.depth, value.order, value.partition, []) else {
       return test.fail("plan rejected");
     };
-    if (chosen.bit_count() != value.bits) {
+    if chosen.bit_count() != value.bits {
       return test.fail("exhaustive minimum: depth " + value.depth.to_string() + ", expected " + value.bits.to_string() + ", actual " + chosen.bit_count().to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("FLAC exhaustive Rice cost oracle");
   runner = runner.it("147 independent minima over predictors, partitions, Rice/Rice2, raw escapes, and wasted bits", costs);
-  return runner.finish();
+  runner.finish()
 }
 '''
 destination=ROOT/'tests/stdlib/flac_encoder_cost_test.fern'

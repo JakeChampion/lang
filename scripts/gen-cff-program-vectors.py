@@ -214,7 +214,7 @@ def main():
         'pub struct Case { name: string, data: string, cid: bool, units: i32, names: string, codes: string, box: i32[] }',
         '',
         'pub function cases(): Case[] {',
-        '  return [',
+        '  [',
     ]
     for name, data, units, note in fonts:
         # fontTools does not read the supplement of an encoding, so it
@@ -229,7 +229,7 @@ def main():
         lines.append('    Case { name: "%s", data: "%s", cid: %s, units: %d, names: "%s", codes: "%s", box: [%s] },' % (
             name, base64.b64encode(data).decode('ascii'), 'true' if name == 'cid' else 'false', units,
             ' '.join(names), ' '.join(codes), ', '.join(str(n) for n in box)))
-    lines += ['  ];', '}']
+    lines += ['  ]', '}']
     with open(OUT, 'w') as out:
         out.write('\n'.join(lines) + '\n')
 

@@ -106,8 +106,8 @@ def main():
         freeze('whole-final-packet-trim', 0, file(modified), frames=4094)
     if smoke is None:
         raise ValueError("missing CAF smoke fixture")
-    text = header + 'pub function vectors(): Vector[] {\n  return [\n' + ''.join(rows) + '  ];\n}\n'
-    smoke_text = header + 'pub function vector(): Vector {\n  return ' + smoke.strip().removesuffix(',') + ';\n}\n'
+    text = header + 'pub function vectors(): Vector[] {\n  [\n' + ''.join(rows) + '  ]\n}\n'
+    smoke_text = header + 'pub function vector(): Vector {\n  ' + smoke.strip().removesuffix(',') + '\n}\n'
     for name, value in [('caf_vectors.fern', text), ('caf_smoke_vectors.fern', smoke_text)]:
         target = ROOT / 'tests/stdlib' / name
         if args.check:

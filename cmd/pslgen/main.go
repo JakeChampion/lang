@@ -229,7 +229,7 @@ pub function public_suffix(host: string): string {
   if labels.len() == 0 {
     return "";
   }
-  return labels[labels.len() - 1];
+  labels[labels.len() - 1]
 }
 
 pub function registrable_domain(host: string): Option[string] {
@@ -242,12 +242,12 @@ pub function registrable_domain(host: string): Option[string] {
   if n >= labels.len() {
     return None;
   }
-  return Some(__join(labels, labels.len() - n - 1));
+  Some(__join(labels, labels.len() - n - 1))
 }
 
 pub function is_public_suffix(host: string): bool {
   let labels = __labels(host);
-  return labels.len() > 0 && public_suffix(host) == __join(labels, 0);
+  labels.len() > 0 && public_suffix(host) == __join(labels, 0)
 }
 
 function __labels(host: string): string[] {
@@ -265,15 +265,15 @@ function __labels(host: string): string[] {
       return none;
     }
   }
-  return labels;
+  labels
 }
 
 function __join(labels: string[], from: i32): string {
-  return labels.slice(from, labels.len()).join(".");
+  labels.slice(from, labels.len()).join(".")
 }
 
 function __rule(r: string): bool {
-  return __rules().contains("\n" + r + "\n");
+  __rules().contains("\n" + r + "\n")
 }
 
 function __rules(): string {

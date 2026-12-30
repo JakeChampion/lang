@@ -74,19 +74,19 @@ class AstEqGeneratorTest(unittest.TestCase):
             "function expr_call_left(a: ast.ExprCall, b: ast.ExprCall, left: i32): i32 {\n"
             "  if left <= 0 || a.line != b.line || a.tags != b.tags {\n    return -1;\n  }\n"
             "  left = expr_list_left(a.args, b.args, left - 1);\n  if left < 0 {\n    return -1;\n  }\n"
-            "  return expr_left(a.callee, b.callee, left);\n}", out)
+            "  expr_left(a.callee, b.callee, left)\n}", out)
         self.assertIn("  if left <= 0 || a.name != b.name {\n    return -1;\n  }\n"
-                      "  return type_left(a.of, b.of, left - 1);\n}", out)
+                      "  type_left(a.of, b.of, left - 1)\n}", out)
 
     def test_a_comparison_has_a_limit(self):
         out = render()
         self.assertIn(f"const LIMIT: i32 = {gen_ast_eq.LIMIT};", out)
         self.assertIn("pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): bool {\n"
-                      "  return expr_call_left(a, b, LIMIT) >= 0;\n}", out)
+                      "  expr_call_left(a, b, LIMIT) >= 0\n}", out)
         self.assertIn("pub function same_type(a: typeinfo.Type, b: typeinfo.Type): bool {\n"
-                      "  return type_left(a, b, LIMIT) >= 0;\n}", out)
+                      "  type_left(a, b, LIMIT) >= 0\n}", out)
         # A struct with no node below it is one node.
-        self.assertIn("  if left <= 0 || a.width != b.width {\n    return -1;\n  }\n  return left - 1;\n}", out)
+        self.assertIn("  if left <= 0 || a.width != b.width {\n    return -1;\n  }\n  left - 1\n}", out)
         # Each element of a list takes from the same number.
         self.assertIn("    left = expr_left(a[i], b[i], left);\n    if left < 0 {\n      return -1;\n    }", out)
 
@@ -117,14 +117,14 @@ class AstEqGeneratorTest(unittest.TestCase):
     def test_a_written_arm_is_compared_without_its_body(self):
         out = render(ast=MATCH)
         self.assertIn("  left = match_arm_list_left(a.arms, b.arms, left - 1);\n  if left < 0 {\n    return -1;\n  }\n"
-                      "  return match_arm_written_list_left(a.sugar, b.sugar, left);\n}", out)
+                      "  match_arm_written_list_left(a.sugar, b.sugar, left)\n}", out)
         self.assertIn("function match_arm_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {\n"
                       "  if left <= 0 || a.line != b.line {\n    return -1;\n  }\n"
                       "  left = expr_left(a.pattern, b.pattern, left - 1);\n  if left < 0 {\n    return -1;\n  }\n"
-                      "  return expr_list_left(a.body, b.body, left);\n}", out)
+                      "  expr_list_left(a.body, b.body, left)\n}", out)
         self.assertIn("function match_arm_written_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {\n"
                       "  if left <= 0 || a.line != b.line {\n    return -1;\n  }\n"
-                      "  return expr_left(a.pattern, b.pattern, left - 1);\n}", out)
+                      "  expr_left(a.pattern, b.pattern, left - 1)\n}", out)
         self.assertIn("    left = match_arm_written_left(a[i], b[i], left);", out)
 
     def test_a_written_arm_with_no_body_is_refused(self):

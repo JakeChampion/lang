@@ -243,10 +243,10 @@ def render_fern_region(g, indent):
 
     def array_fn(name, vals, per_line):
         w("function %s(): f64[] {" % name)
-        w("  return [")
+        w("  [")
         for k in range(0, len(vals), per_line):
             w("    " + " ".join(literal(v) + "," for v in vals[k : k + per_line]))
-        w("  ];")
+        w("  ]")
         w("}")
 
     w("// _log_poly holds coefficients through degree %d." % (MAIN_DEGREE + 3))

@@ -1156,7 +1156,7 @@ def main():
              '// the form of a case.', '',
              'pub struct Case { name: string, catalog: string, page: string, resources: string, content: string, '
              'extra: string[], slack: i32, width: i32, height: i32, rgb: string }', '',
-             'pub function cases(): Case[] {', '  return [']
+             'pub function cases(): Case[] {', '  [']
     with tempfile.TemporaryDirectory() as tmp:
         for case in (CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES
                      + LAYER_CASES + LAYER_TEXT_CASES + BLEND_CASES + BLEND_TEXT_CASES + SOFT_CASES
@@ -1170,12 +1170,12 @@ def main():
                          'slack: %d, width: %d, height: %d, rgb: %s },'
                          % (quoted(name), quoted(''.join(case[6:])), quoted(page), quoted(resources), quoted(content),
                             ', '.join(quoted(body) for body in extra), slack, width, height, quoted(rgb)))
-    lines += ['  ];', '}', '',
+    lines += ['  ]', '}', '',
               '// The objects of a composite font with 80 glyphs after the glyph 0. The',
               '// glyph `k` is a rectangle that is 500 units high and `50 * (k % 8 + 1)`',
               '// units wide. The last glyph is a square of 4 ems.',
               'pub function many(): string[] {',
-              '  return [%s];' % ', '.join(quoted(body) for body in composite('Identity-H', '', MANY, [])),
+              '  [%s]' % ', '.join(quoted(body) for body in composite('Identity-H', '', MANY, [])),
               '}', '']
     with open(os.path.join(root, 'tests', 'stdlib', 'pdf_render_vectors.fern'), 'w') as out:
         out.write('\n'.join(lines))
