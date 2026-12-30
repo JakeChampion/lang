@@ -14,7 +14,7 @@ text over an illustrated wallpaper. The app is in Fern only. It is a NativeActiv
 | Type | Filters the list. When one app matches, it opens. |
 | Enter | Opens the first match, or searches the web when no app matches. |
 | Swipe down | Opens the notification shade. |
-| Long-press the wallpaper | Opens the settings: the home apps, the music app, the notification filter, °F or °C, the hidden apps, and the background. |
+| Long-press the wallpaper | Opens the settings: the home apps, the weather, the music button, the notification filter, the hidden apps, the rotation and the background. |
 | Long-press an app | Add to home, move, rename, hide, block for a while, pause before opening, app info, uninstall. |
 | Tap the time or the date | Opens the clock app or the calendar. |
 | Tap the weather | Asks for the location, or gets the weather again. |
@@ -25,6 +25,12 @@ text over an illustrated wallpaper. The app is in Fern only. It is a NativeActiv
 - "Rename" gives an app a name of your choice, such as "Email" or "Web
   browser". A search finds an app by your name and by its own name.
 - To exclude hidden apps from search results, turn off **Search hidden apps** in Paper settings.
+- **Weather: off** takes the weather off the home screen. Paper then sends
+  no weather request and does not ask for the location.
+- **Music button: off** takes the round button off the home screen.
+- Paper keeps the screen upright, so Android shows no rotate button in the
+  navigation bar when the phone turns. **Rotate with the phone: on** lets
+  the screen turn again.
 - "Pause before opening" shows a calm screen for 5 seconds before the app
   opens.
 - "Block for a while" closes an app for 15 minutes, 1 hour, 4 hours or the
@@ -41,6 +47,8 @@ Paper also does these things:
   for the approximate location.
 - The home key goes back to the home screen, with Android's home-screen
   transitions.
+- While another app shows, Paper draws nothing and asks for no vsync. It
+  wakes one time each hour, or when an event comes.
 
 ## The background
 
