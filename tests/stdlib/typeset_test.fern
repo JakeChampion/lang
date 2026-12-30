@@ -613,6 +613,43 @@ function test_spacing(fx: Fixture): test.TestOutcome {
 // No line ends in the parts that come after `joined(true)`, or between
 // two of them. A line can end before the first of them and after the
 // last of them, and a line feed in them ends a line.
+// A group has the width that it asks for, and no line ends in it. The
+// free space goes between two characters of Japanese text, and at the
+// two ends for each other text.
+function test_held(fx: Fixture): test.TestOutcome {
+  let Some(font) = font_of(shape_vertical_vectors.fonts()[5][3]) else {
+    return test.fail("the font did not parse");
+  };
+  let ragged = typeset.Options { ...typeset.options(), justify: false };
+  let word = typeset.prepare(typeset.text().add("aa ", 0).add("bb cc", 0).held(3, 3250).add(" dd", 0), fx.faces, ragged);
+  let same = typeset.prepare(typeset.text().add("aa bb", 0).held(3, 900), fx.faces, ragged);
+  let back = typeset.prepare(typeset.text().add("aabb", 0).held(0, 2600), fx.faces, typeset.Options { ...ragged, direction: bidi.RTL });
+  let turned = typeset.prepare(typeset.text().add("\u{202E}ab", 0).held(3, 1400), fx.faces, ragged);
+  let faces = [typeset.vertical_face(font, "kana", 1000)];
+  let kana = typeset.prepare(typeset.text().add("日あ", 0).held(0, 2600).add("日", 0).held(6, 1100).add("あA日", 0).held(9, 0), faces, ragged);
+  let column = kana.lines([2700]);
+  let plain = typeset.prepare(typeset.text().add("日あ日", 0), faces, ragged);
+  let tops = (p: typeset.Prepared, l: typeset.Line): string => joined(p.glyphs(l).xs);
+  let empty = typeset.text().held(0, 500).held(-4, 500);
+  return all_of([
+    test.assert_eq(shown(word, word.lines([4000])), "aa|bb cc|dd"),
+    test.assert_eq(widths_of(word.lines([4000])), "1000,3250,1000"),
+    test.assert_eq(joined(word.glyphs(word.lines([4000])[1]).xs), "500,1000,1500,1750,2250"),
+    test.assert_eq(word.width_of(3, 8), 3250),
+    test.assert_eq(word.width_of(0, 2), 1000),
+    test.assert_eq(word.width_of(8, 3), 0),
+    test.assert_eq(widths_of(same.lines([9000])), "2250"),
+    test.assert_eq(joined(back.glyphs(back.lines([9000])[0]).xs), "300,800,1300,1800"),
+    test.assert_eq(joined(turned.glyphs(turned.lines([9000])[0]).xs), "0,200,700"),
+    test.assert_eq(shown(kana, column), "日あ|日|あA日"),
+    test.assert_eq(widths_of(column), "2600,1100,2500"),
+    test.assert_eq(tops(kana, column[0]), "1030,2330"),
+    test.assert_eq(tops(kana, column[1]), "930"),
+    test.assert_eq(tops(plain, plain.lines([9000])[0]), "880,1880,2880"),
+    test.assert_eq(empty.groups.len(), 0),
+  ]);
+}
+
 function test_joined(fx: Fixture): test.TestOutcome {
   let ragged = typeset.Options { ...typeset.options(), justify: false };
   let plain = typeset.prepare(typeset.text().add("aaaa bbbb cccc dddd", 0), fx.faces, ragged);
@@ -923,6 +960,7 @@ function main(): i32 {
   r = r.it("boxes in a line", () => test_boxes(fx));
   r = r.it("a space after each character", () => test_spacing(fx));
   r = r.it("parts in which no line ends", () => test_joined(fx));
+  r = r.it("a group", () => test_held(fx));
   r = r.it("a store of the words that are known", () => test_known_words(fx));
   r = r.it("vertical lines", test_vertical);
   r = r.it("a long text", () => test_cost(fx));

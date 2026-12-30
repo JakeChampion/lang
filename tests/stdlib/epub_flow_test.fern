@@ -287,6 +287,39 @@ function test_start_side(): test.TestOutcome {
   ]);
 }
 
+// The text of the flow, and each ruby: the text at its side, its base, and
+// the size of its font.
+function rubies(sheet: string, body: string): string {
+  let Some(f) = flow_of(sheet, body, 400.0) else {
+    return "no document";
+  };
+  let out = f.text;
+  for r in f.rubies {
+    out += f"|{r.text}={f.text[r.from:r.to].unwrap_or("?")}@{num(f.styles[r.style].size)}";
+  }
+  return out;
+}
+
+function test_ruby(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(rubies("", "<p>a<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>b</p>"), "a漢字b|かんじ=漢字@8"),
+    test.assert_eq(rubies("", "<p><ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby></p>"), "漢字|かん=漢@8|じ=字@8"),
+    test.assert_eq(rubies("", "<p>x <ruby>\n<rb>漢</rb>\n<rb>字</rb>\n<rt> か\n ん </rt>\n<rt>じ</rt>\n</ruby></p>"), "x 漢字|か ん=漢@8|じ=字@8"),
+    test.assert_eq(rubies("", "<p>a <ruby> b <rt>c</rt> d <rt>e</rt></ruby> f</p>"), "a b d f|c=b@8|e=d@8"),
+    test.assert_eq(rubies("", "<p><ruby><b>a</b><i>b</i><rt><b>c</b>d</rt></ruby></p>"), "ab|cd=ab@8"),
+    test.assert_eq(rubies("", "<p><ruby>a<rt>b</rt><rt>c</rt><rt></rt></ruby></p>"), "a|b c=a@8"),
+    test.assert_eq(rubies("", "<p><ruby>a<rt></rt>b<rt>c</rt></ruby></p>"), "ab|c=b@8"),
+    test.assert_eq(rubies("", "<p><ruby>a<br/>b<rt>c</rt></ruby></p>"), "a\nb|c=b@8"),
+    test.assert_eq(rubies("", "<p><ruby><ruby>a<rt>b</rt></ruby>c<rt>d</rt></ruby></p>"), "ac|b=a@8|d=c@8"),
+    test.assert_eq(rubies("", "<div><ruby>a<p>b</p>c<rt>d</rt></ruby></div>"), "abc|d=c@8"),
+    test.assert_eq(rubies("", "<p><ruby><rt>a</rt></ruby>b</p>"), "b"),
+    test.assert_eq(rubies("", "<p>a<rt>b</rt><rp>c</rp></p>"), "ab"),
+    test.assert_eq(rubies("rt{font-size:12px;text-transform:uppercase}", "<p><ruby>a<rt>b</rt></ruby></p>"), "a|B=a@12"),
+    test.assert_eq(rubies("rt{display:none}", "<p><ruby>a<rt>b</rt></ruby></p>"), "a"),
+    test.assert_eq(rubies("", "<p><ruby><img src='a'/><rt>b</rt></ruby></p>"), "￼|b=￼@8"),
+  ]);
+}
+
 // The boxes of the document with the body `body` on a page that is 400
 // CSS pixels wide and 600 high, when `mode` is the style of its root
 // element. The boxes have `v` before them when the lines are vertical.
@@ -346,7 +379,6 @@ function test_hidden(): test.TestOutcome {
   return all_of([
     test.assert_eq(texts(".x{display:none}", "<p>one<span class='x'> gone</span></p><div class='x'><p>gone</p></div><script>var x;</script><style>p{}</style><p hidden='hidden'>h</p><template><p>t</p></template><p>two</p>"), "[one]|[two]|"),
     test.assert_eq(boxes("", "<table><caption>cap</caption><thead><tr><th>h1</th><th>h2</th></tr></thead><tbody><tr><td>a</td><td>b <b>c</b></td></tr></tbody></table><p>after</p>"), "[cap] 0 0 0|[h1] 1 1 1|[h2] 2 1 1|[a] 2 1 1|[b ][c] 2 1 1|[after] 17 0 0|16"),
-    test.assert_eq(texts("", "<ruby>a<rp>(</rp><rt>b</rt><rp>)</rp></ruby><audio>no</audio><video>no</video><iframe>no</iframe><canvas>no</canvas>"), "[a][(][b][)]|"),
   ]);
 }
 
@@ -613,6 +645,7 @@ function main(): i32 {
   r = r.it("the left and the right edge", test_widths);
   r = r.it("white space", test_white_space);
   r = r.it("the markers of lists", test_lists);
+  r = r.it("the text of a ruby", test_ruby);
   r = r.it("a vertical document", test_vertical);
   r = r.it("the free space of a box from right to left", test_free_space);
   r = r.it("pictures and rules", test_pictures);

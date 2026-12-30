@@ -18,6 +18,8 @@ A `Text` is the text of one paragraph in parts, and each part has a face. `text(
 
 A `Text` can have more than text. `add_box(face, width, ascent, descent)` adds a box: a picture or a different object that is in the line. `spaced(by)` gives each character of the parts that come next more space after it, as `letter-spacing` of CSS does. `joined(true)` starts parts in which no line ends, as `white-space: nowrap` of CSS does, and `joined(false)` ends them.
 
+`held(from, width)` makes a group of the text from the byte `from` to the end of the text. No line ends in a group, and it is `width` units wide or more. A program can thus put a small text above a word, as a `ruby` element of HTML does. `width_of(from, to)` of a `Prepared` gives the width of a part of the text.
+
 `prepare(text, faces, options)` does the work that does not change with the width of the lines. It shapes each part, it finds each place where a line can end, and it makes the list of items that `std/paragraph` reads. Its result is a `Prepared`.
 
 A document has most of its words many times. `prepare_with(text, faces, options, known, ids)` gives the result of `prepare`, and it shapes each different word one time only. `known` is a store of words. `words()` gives an empty store. The call gives the store back with the new words, and the program gives it to the call for the next paragraph. `ids[k]` is a number for `faces[k]`: two faces that are not the same must have different numbers for one store.
@@ -49,6 +51,7 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 - A face has one font and one script. For a part that `add` gives, the module does not use a second font: a character that the font does not have gets the glyph 0 of the font. `add_scripts` selects the face of each character from the faces.
 - The shaper of a face shapes in the direction of its script, and the level of a character gives the direction on the line. A program gives the text of each script a face of that script. The digits in an Arabic or Hebrew text stay in the face of that text.
 - A bracket at a level from right to left shows its mirror. For a face whose script has the other direction, the module changes the character to its mirror before the shaper gets it. The font must have the two brackets.
+- The width that `held` gives is the least width of its group. A group that is wider keeps its width. A character that ends a line does so in a group also.
 - A line feed starts a new paragraph for the direction. With `bidi.AUTO`, each such paragraph has the direction of its own first strong letter.
 - A text with no character from U+0590 has no level, unless the direction is `bidi.RTL`. The module then does no work for the direction.
 - The spaces of a justified line change in a line from right to left also. The module does not make an Arabic line wider with kashidas.
@@ -228,12 +231,13 @@ One string has all the parts, so that a place where a line can end is found with
 // not end in a part with `whole[k]`. `boxes[k]` is the number of the box
 // of a part that is a box, or -1. `sizes` has the width, the ascent and
 // the descent of each box. `track` and `unbroken` are the values for the
-// parts that come next.
-pub struct Text { text: string, ends: i32[], faces: i32[], tracks: i32[], whole: bool[], boxes: i32[], sizes: i32[], track: i32, unbroken: bool }
+// parts that come next. `groups` has the first byte, the end and the
+// width of each group of `held`.
+pub struct Text { text: string, ends: i32[], faces: i32[], tracks: i32[], whole: bool[], boxes: i32[], sizes: i32[], track: i32, unbroken: bool, groups: i32[] }
 
 // A text with no part.
 pub function text(): Text {
-  return Text { text: "", ends: [], faces: [], tracks: [], whole: [], boxes: [], sizes: [], track: 0, unbroken: false };
+  return Text { text: "", ends: [], faces: [], tracks: [], whole: [], boxes: [], sizes: [], track: 0, unbroken: false, groups: [] };
 }
 
 // `true` when a new part with the face `face` continues the last part of
@@ -266,6 +270,18 @@ pub function (own t: Text) spaced(by: i32): Text {
 // line can end before the first of these parts and after the last of them.
 pub function (own t: Text) joined(on: bool): Text {
   return Text { ...t, unbroken: on };
+}
+
+// `t` in which the text from the byte `from` of `t.text` to its end is a
+// group: no line ends in it, and it is `width` units wide or more. The
+// text of the group is after each other group.
+pub function (own t: Text) held(from: i32, width: i32): Text {
+  let n = t.groups.len();
+  let start = if n > 0 { from.max(t.groups[n - 2]) } else { from.max(0) };
+  if start >= t.text.len() {
+    return t;
+  }
+  return Text { ...t, groups: t.groups.append(start).append(t.text.len()).append(size_of(width)) };
 }
 
 // A number from 0 to `LIMIT`.
@@ -791,6 +807,84 @@ function glyph_at(s: Shaped, from: i32, offset: i32): i32 {
 }
 ```
 
+### The groups
+
+A group that is not as wide as its `held` asks gets the free space around its characters. Between two characters of Chinese or Japanese text, a part of the space goes in. One half of such a part goes at each end of the group. Thus two kana over a long word are far apart, as in a Japanese book. The letters of Latin stay together, and their space is at the two ends.
+
+```fern
+<<the glyphs of a text>>=
+// Can space go between the glyphs `j` and `j + 1` of `s`, which are of the
+// text `b`? It can between two characters of Chinese or Japanese text.
+function is_open(s: Shaped, b: [u8], j: i32): bool {
+  let (i, k) = (s.at[j], s.at[j + 1]);
+  return i != k && s.pen[j + 2] > s.pen[j + 1] && char_at(b, i) >> 3 >= 0x2e80 && char_at(b, k) >> 3 >= 0x2e80;
+}
+
+// The space in each place of the glyphs `first` to `last - 1` of `s` that
+// share `free` units.
+function share(s: Shaped, b: [u8], first: i32, last: i32, free: i64): i64 {
+  let count = 1i64;
+  for j in first..last - 1 {
+    if is_open(s, b, j) {
+      count += 1;
+    }
+  }
+  return free / count;
+}
+
+// The places of the glyphs with the space of the groups. `pen` has the
+// new places of the first glyphs, and `more` is the space before the next
+// glyph.
+struct Room { pen: i64[], dx: i32[], more: i64 }
+
+// `r` with the places of the glyphs of `s` before the glyph `to`, and the
+// place of the glyph `to`.
+function (own r: Room) up_to(s: Shaped, to: i32): Room {
+  let pen = r.pen;
+  for j in pen.len()..to + 1 {
+    pen = pen.append(s.pen[j] + r.more);
+  }
+  return Room { ...r, pen: pen };
+}
+
+// `r` with the glyphs `first` to `last - 1` of `s`, which share `free`
+// units.
+function (own r: Room) widened(s: Shaped, b: [u8], first: i32, last: i32, free: i64): Room {
+  let by = share(s, b, first, last, free);
+  // The glyphs of a line from right to left start at the right.
+  let back = s.level.len() > 0 && s.level[first] % 2u8 == 1u8;
+  let Room { pen, dx, more } = r;
+  let end = more + free;
+  for j in first..last {
+    let mine = if j + 1 == last { end - more } else if is_open(s, b, j) { by } else { 0i64 };
+    dx = dx.with(j, clamped(dx[j] as i64 + (if back { mine - by / 2 } else { by / 2 })));
+    more += mine;
+    pen = pen.append(s.pen[j + 1] + more);
+  }
+  return Room { pen: pen, dx: dx, more: more };
+}
+
+// `s` in which each group of `t` is as wide as it asks.
+function with_groups(own s: Shaped, t: Text): Shaped {
+  if t.groups.len() == 0 {
+    return s;
+  }
+  let b = t.text.as_bytes();
+  let r = Room { pen: [], dx: s.dx, more: 0 };
+  let last = 0;
+  for q in 0..t.groups.len() / 3 {
+    let first = glyph_at(s, last, t.groups[3 * q]);
+    last = glyph_at(s, first, t.groups[3 * q + 1]);
+    let free = t.groups[3 * q + 2] as i64 - (s.pen[last] - s.pen[first]);
+    if free > 0 && last > first {
+      r = r.up_to(s, first).widened(s, b, first, last, free);
+    }
+  }
+  let Room { pen, dx, more: _ } = r.up_to(s, s.pen.len() - 1);
+  return Shaped { ...s, pen: pen, dx: dx };
+}
+```
+
 ### The words that are known
 
 `Words` keeps the scaled glyphs of each different word of a face, so that the shaper gets each word one time. `with_words` finds the words of a part in the store, and it gives the shaper all the new words of the part in one text. `with_known` then copies the glyphs of each word.
@@ -1116,19 +1210,25 @@ function in_whole(t: Text, k: i32, at: i32): bool {
 
 // The places of `all` where a line of `t` can end. A place in a part in
 // which no line ends is not one of them, and neither is a place between two
-// such parts. A place where a line must end stays.
+// such parts. A place in a group is not one of them also. A place where a
+// line must end stays.
 function permitted(t: Text, all: i32[]): i32[] {
-  if !has_whole(t) {
+  if !has_whole(t) && t.groups.len() == 0 {
     return all;
   }
   let out: i32[] = [];
   let k = 0;
+  let q = 0;
   for place in all {
     let at = place >> 2;
     while k < t.ends.len() && t.ends[k] <= at {
       k += 1;
     }
-    if (place & 3) == MANDATORY || !in_whole(t, k, at) {
+    while q < t.groups.len() && t.groups[q + 1] <= at {
+      q += 3;
+    }
+    let held = q < t.groups.len() && t.groups[q] < at;
+    if (place & 3) == MANDATORY || !held && !in_whole(t, k, at) {
       out = out.append(place);
     }
   }
@@ -1443,6 +1543,26 @@ pub struct Prepared {
   box_at: i32[],
 }
 
+// The first glyph of `p` whose character is at `offset` or after it.
+function (p: Prepared) glyph_from(offset: i32): i32 {
+  let low = 0;
+  let high = p.at.len();
+  while low < high {
+    let mid = low + (high - low) / 2;
+    if p.at[mid] < offset {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
+}
+
+// The width of the bytes `from` to `to` of the text on one line.
+pub function (p: Prepared) width_of(from: i32, to: i32): i32 {
+  return clamped(p.pen[p.glyph_from(to.max(from))] - p.pen[p.glyph_from(from)]);
+}
+
 // The index of each glyph of `glyph` that is a box.
 function boxes_of(t: Text, glyph: i32[]): i32[] {
   let out: i32[] = [];
@@ -1470,7 +1590,8 @@ pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
 // with no entry in `ids` does not use `known`.
 pub function prepare_with(t: Text, faces: Face[], o: Options, own known: Words, ids: i32[]): (Prepared, Words) {
   let levels = levels_of(t.text, o.direction);
-  let Work { shaped: s, words: after, ids: _ } = shaped(t, faces, levels.of, known, ids);
+  let Work { shaped: plain, words: after, ids: _ } = shaped(t, faces, levels.of, known, ids);
+  let s = with_groups(plain, t);
   let c = setup_of(faces, o);
   let p = parts_of(t, s, c, o.patterns);
   let count = p.kind.len();
@@ -1547,13 +1668,21 @@ function rounded(v: f64): i64 {
 }
 
 // The face of the byte `offset` of the text.
-function face_at(t: Text, offset: i32): i32 {
-  for k in 0..t.ends.len() {
-    if offset < t.ends[k] {
-      return t.faces[k];
+pub function (t: Text) face_of(offset: i32): i32 {
+  if t.ends.len() == 0 {
+    return 0;
+  }
+  let low = 0;
+  let high = t.ends.len() - 1;
+  while low < high {
+    let mid = low + (high - low) / 2;
+    if offset < t.ends[mid] {
+      high = mid;
+    } else {
+      low = mid + 1;
     }
   }
-  return if t.faces.len() > 0 { t.faces[t.faces.len() - 1] } else { 0 };
+  return t.faces[low];
 }
 
 // The larger of `have` and the value of the face `face` in `of`.
@@ -1578,7 +1707,7 @@ function height(p: Prepared, of: i32[], first: i32, last: i32): i32 {
       found = true;
     }
   }
-  return if found { out } else { larger(0, of, face_at(p.text, p.from[first])) };
+  return if found { out } else { larger(0, of, p.text.face_of(p.from[first])) };
 }
 
 // The first box of `p` whose glyph is `g` or a later glyph.

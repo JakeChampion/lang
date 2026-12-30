@@ -532,6 +532,44 @@ function shown_boxes(boxes: page.Box[]): string {
   return boxes.map((b: page.Box): string => f"{page_checks.px(b.x)},{page_checks.px(b.y)} {page_checks.px(b.width)}x{page_checks.px(b.height)}").join(" ");
 }
 
+// The text of a ruby goes above its base, or at its right on a vertical
+// page. A font of `plain` at 20 pixels has letters of 10 by 20 pixels,
+// and its em box goes 16 pixels above the baseline.
+function test_ruby(): test.TestOutcome {
+  let two = "<ruby>aa<rt>bb</rt></ruby>";
+  let inks = (sheet: string, body: string): string => {
+    let Some(s) = shaped_of(sheet, body, 100.0, 200.0) else {
+      return "no document";
+    };
+    let p = s.pages();
+    let out = page_checks.shown(p);
+    for row in 0..p.rows(0).len() {
+      out += " " + page_checks.inked(s, p, row);
+    }
+    return out;
+  };
+  let Some(s) = shaped_of("", "<p>a" + two + "c</p>", 100.0, 200.0) else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  let Some(down) = vertical_of("p{font-family:kana}", "<p>日<ruby>日日<rt>あ</rt></ruby></p>") else {
+    return test.fail("no document");
+  };
+  let turned = down.pages();
+  return all_of([
+    test.assert_eq(inks("", "<p>a" + two + "c</p>"), "{0.0 0,20 40x20^16;} p0,36 p10,36 p20,36 p30,36 mp15,18 mp20,18 "),
+    test.assert_eq(inks("p{line-height:40px}", "<p>a" + two + "c</p>"), "{0.0 0,20 40x40^26;} p0,46 p10,46 p20,46 p30,46 mp15,28 mp20,28 "),
+    test.assert_eq(inks("", "<p>a<ruby>a<rt>bbbb</rt></ruby>c</p>"), "{0.0 0,20 40x20^16;} p0,36 p15,36 p30,36 mp10,18 mp15,18 mp20,18 mp25,18 "),
+    test.assert_eq(inks("", "<p>aaaa aaaa " + two + "</p>"), "{0.0 0,20 85x20^16;0.1 0,40 20x30^26;} p0,36 p10,36 p20,36 p30,36 p45,36 p55,36 p65,36 p75,36  p0,66 p10,66 mp5,48 mp10,48 "),
+    test.assert_eq(inks("", "<p><ruby><img src='a' width='30' height='50'/><rt>bb</rt></ruby></p>"), "{0.0 0,20 30x54^50;} #0@0,70 mp10,18 mp15,18 "),
+    test.assert_eq(s.words(p, 0), "aaac"),
+    test.assert_eq(shown_boxes(s.boxes(p, 0, 0, 1, 3)), "10,20 20x20"),
+    test.assert_eq(s.spans(p, 0).len(), 3),
+    test.assert_eq(page_checks.shown(turned), "{0.0 0,0 60x30^20;}"),
+    test.assert_eq(page_checks.inked(down, turned, 0), "p17.59,30 p37.59,30 p57.59,30 mp43.8,10 "),
+  ]);
+}
+
 // The glyphs of a vertical line: 日 and あ are upright, and A turns. A
 // rectangle and a point have their places on the page.
 function test_vertical_ink(): test.TestOutcome {
@@ -603,11 +641,11 @@ function test_hostile(): test.TestOutcome {
   ]);
 }
 
-const OPEN: string[] = ["<p>", "<div>", "<div class='a'>", "<p class='b'>", "<span>", "<span class='c'>", "<b>", "<li>", "<ul>", "<ol dir='rtl'>", "<a href='x'>", "<pre>", "<blockquote class='b'>", "<h2 class='a'>", "<p class='c' lang='en'>", "<i>"];
+const OPEN: string[] = ["<ruby>", "<p>", "<div>", "<div class='a'>", "<p class='b'>", "<span>", "<span class='c'>", "<b>", "<li>", "<ul>", "<ol dir='rtl'>", "<a href='x'>", "<pre>", "<blockquote class='b'>", "<h2 class='a'>", "<p class='c' lang='en'>", "<i>"];
 
-const CLOSE: string[] = ["</p>", "</div>", "</div>", "</p>", "</span>", "</span>", "</b>", "</li>", "</ul>", "</ol>", "</a>", "</pre>", "</blockquote>", "</h2>", "</p>", "</i>"];
+const CLOSE: string[] = ["</ruby>", "</p>", "</div>", "</div>", "</p>", "</span>", "</span>", "</b>", "</li>", "</ul>", "</ol>", "</a>", "</pre>", "</blockquote>", "</h2>", "</p>", "</i>"];
 
-const LEAF: string[] = ["a", " ", "bb cc", "  d\n", "<br/>", "<img src='i.png' width='9' height='30'/>", "<hr/>", "אב", "eeeeeeeeeeee", "<img class='a' src='j'/>", "ff\u{00AD}gg", "<sup>1</sup>", "fi", "\t"];
+const LEAF: string[] = ["a", "<ruby>aa b<rt>cccc</rt>d<rt>e</rt></ruby>", "<ruby>אבג<rt>a</rt></ruby>", "<rt>f</rt>", " ", "bb cc", "  d\n", "<br/>", "<img src='i.png' width='9' height='30'/>", "<hr/>", "אב", "eeeeeeeeeeee", "<img class='a' src='j'/>", "ff\u{00AD}gg", "<sup>1</sup>", "fi", "\t"];
 
 const RULES: string[] = [
   ".a{margin:10px 0}", ".a{margin:-7px 5%}", ".b{padding:3px;border:1px solid}", ".b{text-align:justify}", ".c{white-space:pre}",
@@ -695,6 +733,7 @@ function main(): i32 {
   r = r.it("the text of a row", test_words);
   r = r.it("places in a book", test_places);
   r = r.it("a new size of the page", test_again);
+  r = r.it("the text of a ruby", test_ruby);
   r = r.it("the rows of a vertical page", test_vertical_rows);
   r = r.it("the glyphs of a vertical page", test_vertical_ink);
   r = r.it("documents and sizes that are not trusted", test_hostile);

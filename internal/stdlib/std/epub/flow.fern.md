@@ -56,7 +56,9 @@ The module gives no lines. `std/typeset` breaks the text of a block into lines, 
 - A table gives the blocks of its cells in the order of the document. Each cell has the full width of the table.
 - The module makes no box for `::before`, `::after`, `::first-line` and `::first-letter`. It keeps no counter but the counter of the items of a list. A list with `reversed` counts up.
 - A list style that the module does not know is `decimal`. The module knows `disc`, `circle`, `square`, `none`, `decimal`, `decimal-leading-zero`, `lower-alpha`, `upper-alpha`, `lower-latin`, `upper-latin`, `lower-roman`, `upper-roman` and `lower-greek`.
-- An `rt` and an `rp` element of a `ruby` element are text in the line. Thus the parentheses of the `rp` elements show.
+- The text of an `rt` element of a `ruby` element is in `Flow.rubies` and not in `Flow.text`. An `rp` element gives no text. `ruby-position` and `ruby-align` change nothing.
+- The first `rt` element after an `rb` element is for the first `rb` element that has no `rt` element yet. With no `rb` element, an `rt` element is for the text of the `ruby` element from the `rt` element before it. The text of an `rt` element that is for no text goes after the text of the `rt` element before it.
+- An `rt` element is for text of one block and of one line. With a `br` element in that text, it is for the text after the `br` element.
 - `monospace` has no smaller font size, which it has in a browser.
 - An `svg` element is a picture with the source "". `Picture.node` is its element.
 - A border and a background of a block give no box to draw. The width of a border is space.
@@ -160,6 +162,7 @@ const SHEET: string[] = [
   "ol,ul,dir,menu{-webkit-padding-start:40px}ul,dir,menu{list-style-type:disc}ol{list-style-type:decimal}",
   "ol ol,ol ul,ul ol,ul ul{-webkit-margin-before:0;-webkit-margin-after:0}ol ul,ul ul{list-style-type:circle}ol ol ul,ol ul ul,ul ol ul,ul ul ul{list-style-type:square}",
   "dd{-webkit-margin-start:40px}center{text-align:center}hr{-webkit-margin-before:.5em;-webkit-margin-after:.5em;-webkit-margin-start:auto;-webkit-margin-end:auto;border:1px inset}",
+  "rp{display:none}rt{display:ruby-text;font-size:50%}",
   "[dir=rtl]{direction:rtl}[dir=ltr]{direction:ltr}[align=left]{text-align:left}[align=right]{text-align:right}[align=center]{text-align:center}[align=justify]{text-align:justify}",
 ];
 
@@ -270,13 +273,21 @@ pub struct Inline {
 // `height` are in CSS pixels, or 0.
 pub struct Picture { node: i32, source: string, alt: string, width: f64, height: f64 }
 
-// `places[k]` is the block of the element with the id `ids[k]`.
+// The small text of an `rt` element, which goes at the side of the bytes
+// `from` to `to` of the text of the flow. The bytes are in one block, and
+// `text` is not in the text of the flow. `node` is the `rt` element.
+pub struct Ruby { from: i32, to: i32, text: string, style: i32, node: i32 }
+
+// `places[k]` is the block of the element with the id `ids[k]`. `rubies`
+// is in the order of the text, and no two of them have a byte that is the
+// same.
 pub struct Flow {
   text: string,
   blocks: Block[],
   runs: Run[],
   styles: Inline[],
   pictures: Picture[],
+  rubies: Ruby[],
   links: string[],
   ids: string[],
   places: i32[],
@@ -520,7 +531,10 @@ const S_MINE: i32 = 3;
 // block: the largest positive margin, the least negative margin, and the
 // space that does not collapse. The first `based` frames of the stack
 // have a `base`. `brk` is the break before the next block. `marker` is the marker of the list item `marked`, which has no
-// block yet.
+// block yet. `bases` has the open `ruby` elements, and `starts` the starts of their
+// texts. `rubies` has the text
+// of each `rt` element, and the space at the ends of its bytes is not
+// yet removed.
 struct Walk {
   keys: i32[],
   texts: string[],
@@ -541,6 +555,9 @@ struct Walk {
   runs: Run[],
   inlines: Inline[],
   pictures: Picture[],
+  bases: Bases[],
+  starts: i32[],
+  rubies: Ruby[],
   links: string[],
   ids: string[],
   places: i32[],
@@ -1495,7 +1512,7 @@ function (own w: Walk) line_break(n: i32): Walk {
 function (own w: Walk) text(d: xml.Document, n: i32): Walk {
   let f = w.top();
   let keeps = f.white == WHITE_PRE || f.white == 3 || f.white == 5;
-  if !keeps && !w.open && d.is_blank(n) {
+  if !keeps && (!w.open || w.in_ruby()) && d.is_blank(n) {
     return w;
   }
   let s = shaped(d.value(n), f.transform, w.word);
@@ -1679,6 +1696,107 @@ function (own w: Walk) rule(n: i32, up: Frame): Walk {
   return at.emitted(Rule, n, from, -1).margin(m.bottom);
 }
 
+// An open `ruby` element, whose place in the stack is `depth`. The texts
+// that its next `rt` elements are for start at `starts[next]` and at the
+// places after it, and each one ends where the next one starts. `first`
+// is the count of the places before the element.
+struct Bases { depth: i32, first: i32, next: i32 }
+
+// Is the element of the top frame a `ruby` element?
+function (w: Walk) in_ruby(): bool {
+  return w.bases.len() > 0 && w.bases[w.bases.len() - 1].depth == w.stack.len() - 1;
+}
+
+// `w` in the element `n` of the top frame, which can be a `ruby` element
+// or an `rb` element.
+function (own w: Walk) based_at(d: xml.Document, n: i32): Walk {
+  let here = buf_len(w.h);
+  if d.has_local(n, "ruby") {
+    let count = w.starts.len();
+    return Walk { ...w, bases: w.bases.append(Bases { depth: w.stack.len() - 1, first: count, next: count }), starts: w.starts.append(here) };
+  }
+  if w.bases.len() == 0 || !d.has_local(n, "rb") || w.starts[w.starts.len() - 1] == here {
+    return w;
+  }
+  return Walk { ...w, starts: w.starts.append(here) };
+}
+
+// `text` with one space for each sequence of white space, and with no
+// space at its ends.
+function trimmed(text: string): string {
+  let words: string[] = [];
+  let i = 0;
+  while i < text.len() {
+    let j = if is_space(text[i]) { i } else { word_end(text, i) };
+    if j > i {
+      words = words.append(slice_unchecked(text, i, j).to_owned());
+    }
+    i = j.max(i + 1);
+  }
+  return words.join(" ");
+}
+
+// `w` with the text of the `rt` element `n`.
+function (own w: Walk) noted(d: xml.Document, n: i32, transform: i32): Walk {
+  let last = w.bases.len() - 1;
+  let b = w.bases[last];
+  let here = buf_len(w.h);
+  let from = w.starts[b.next];
+  if b.next + 1 == w.starts.len() {
+    w = Walk { ...w, starts: w.starts.append(here) };
+  }
+  let to = w.starts[b.next + 1];
+  let line = if w.open && w.runs.len() > w.first { w.runs[w.first].from } else { here };
+  let at = Walk { ...w, bases: w.bases.with(last, Bases { ...b, next: b.next + 1 }) }.styled();
+  let text = trimmed(shaped(d.text(n), transform, false));
+  let r = Ruby { from: from.max(line).min(to), to: to, text: text, style: at.top().style, node: n };
+  return if text == "" { at } else { Walk { ...at, rubies: at.rubies.append(r) } };
+}
+
+// The bytes `from` to `to` of `text` with no space at the ends, and with
+// no text before a line feed.
+function inner_of(text: string, from: i32, to: i32): (i32, i32) {
+  let a = from;
+  let z = to;
+  while z > a && is_space(text[z - 1]) {
+    z -= 1;
+  }
+  for i in a..z {
+    if text[i] == 10u8 {
+      a = i + 1;
+    }
+  }
+  while a < z && is_space(text[a]) {
+    a += 1;
+  }
+  return (a, z);
+}
+
+// The texts `all` with their bytes in `text`. A text for no byte goes
+// after the text before it when nothing is between them.
+function rubies_of(text: string, all: Ruby[]): Ruby[] {
+  let out: Ruby[] = [];
+  let parts: string[] = [];
+  let end = 0;
+  for r in all {
+    let (from, to) = inner_of(text, r.from.max(end), r.to.max(end));
+    if from < to {
+      out = with_parts(out, parts).append(Ruby { ...r, from: from, to: to });
+      parts = [r.text];
+    } else if r.from <= end {
+      parts = parts.append(r.text);
+    }
+    end = end.max(r.to);
+  }
+  return with_parts(out, parts);
+}
+
+// `out` whose last ruby has the texts `parts`.
+function with_parts(own out: Ruby[], parts: string[]): Ruby[] {
+  let last = out.len() - 1;
+  return if last < 0 || parts.len() < 2 { out } else { out.with(last, Ruby { ...out[last], text: parts.join(" ") }) };
+}
+
 const XML_SPACE: string = "http://www.w3.org/XML/1998/namespace";
 
 // `w` and the frame `f` of the element `n` with what its attributes
@@ -1705,8 +1823,9 @@ function (own w: Walk) attributed(d: xml.Document, n: i32, own f: Frame): (Walk,
   return (Walk { ...at, links: at.links.append(href) }, Frame { ...f, link: link });
 }
 
-// 1 for a line break, 2 for a picture and 3 for a rule: the elements
-// that the module gives no children of. 0 for each other element.
+// 1 for a line break, 2 for a picture, 3 for a rule and 4 for an `rt`
+// element: the elements that the module gives no children of. 0 for each
+// other element.
 function replaced(d: xml.Document, n: i32): i32 {
   let name = d.local(n);
   if name.len() != 2 && name.len() != 3 {
@@ -1715,17 +1834,20 @@ function replaced(d: xml.Document, n: i32): i32 {
   if name == "br" {
     return 1;
   }
-  return if name == "img" || name == "svg" { 2 } else if name == "hr" { 3 } else { 0 };
+  return if name == "img" || name == "svg" { 2 } else if name == "hr" { 3 } else if name == "rt" { 4 } else { 0 };
 }
 
 // `w` with the box of the element `n` that has no children in the flow:
-// a line break, a picture or a rule.
+// a line break, a picture, a rule or the text of a `ruby` element.
 function (own w: Walk) atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: i32): Walk {
   if what == 1 {
     return w.line_break(n);
   }
   if what == 2 {
     return w.picture(d, n, f, kind);
+  }
+  if what == 4 {
+    return w.noted(d, n, f.transform);
   }
   return w.rule(n, f);
 }
@@ -1744,7 +1866,8 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
   let up = ready.top();
   let own_frame = ready.inherited(up, n, bound(st.size_at(k)));
   let (at, f) = ready.attributed(d, n, own_frame);
-  let what = replaced(d, n);
+  let name = replaced(d, n);
+  let what = if name == 4 && at.bases.len() == 0 { 0 } else { name };
   if what != 0 {
     let with = Walk { ...at, stack: at.stack.append(f) };
     let pushed = with.atom(d, n, what, f, kind);
@@ -1752,7 +1875,7 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
     return (Walk { ...pushed, stack: pushed.stack.truncate(depth), based: pushed.based.min(depth) }, false);
   }
   if !level {
-    return (Walk { ...at, stack: at.stack.append(f) }, true);
+    return (Walk { ...at, stack: at.stack.append(f) }.based_at(d, n), true);
   }
   let style = f.list;
   let (edged, boxed) = at.block_top(f, kind);
@@ -1764,6 +1887,10 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
 // `w` at the end of the element of the top frame.
 function (own w: Walk) left(): Walk {
   let depth = w.stack.len() - 1;
+  if w.in_ruby() {
+    let last = w.bases.len() - 1;
+    w = Walk { ...w, starts: w.starts.truncate(w.bases[last].first), bases: w.bases.truncate(last) };
+  }
   if !w.stack[depth].block {
     return Walk { ...w, stack: w.stack.truncate(depth), based: w.based.min(depth) };
   }
@@ -1854,6 +1981,8 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
   let runs: Run[] = [];
   let inlines: Inline[] = [];
   let pictures: Picture[] = [];
+  let bases: Bases[] = [];
+  let rubies: Ruby[] = [];
   let names: string[] = [];
   let start = Walk {
     keys: keys(styles.names()),
@@ -1875,6 +2004,9 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     runs: runs,
     inlines: inlines,
     pictures: pictures,
+    bases: bases,
+    starts: none,
+    rubies: rubies,
     links: names,
     ids: names,
     places: none,
@@ -1900,6 +2032,6 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
   let w = Walk { ...start, stack: [root_frame(if width > 0.0 { bound(width) } else { 0.0 }, o.language)] }.walked(d, styles, d.top()).closed();
   let text = buf_take(w.h);
   buf_free(w.h);
-  return Flow { text: text, blocks: w.blocks, runs: w.runs, styles: w.inlines, pictures: w.pictures, links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical };
+  return Flow { text: text, blocks: w.blocks, runs: w.runs, styles: w.inlines, pictures: w.pictures, rubies: rubies_of(text, w.rubies), links: w.links, ids: w.ids, places: w.places, below: w.solid + w.pos + w.neg, vertical: w.vertical };
 }
 ```

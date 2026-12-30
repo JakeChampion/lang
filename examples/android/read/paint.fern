@@ -92,9 +92,9 @@ function (p: Painter) color(c: css.Color): i32 {
 }
 
 // The style of the run `run` of the flow `f`, or of the block `block` for
-// the marker of a list item. -1 is no style.
+// the marker of a list item, or of a ruby. -1 is no style.
 function style_of(f: flow.Flow, run: i32, block: i32): i32 {
-  let k = if run >= 0 && run < f.runs.len() { f.runs[run].style } else { f.blocks[block].style };
+  let k = if run < -1 { f.rubies[-2 - run].style } else if run >= 0 && run < f.runs.len() { f.runs[run].style } else { f.blocks[block].style };
   return if k >= 0 && k < f.styles.len() { k } else { -1 };
 }
 

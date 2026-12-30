@@ -391,6 +391,7 @@ It also has the values for its lines and for the pages.
 
 The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
 `flow.sheet()` is the style sheet of the defaults of XHTML.
+`rubies` has the small text of each `ruby` element, and the part of the text that it is for.
 The module gives no lines: `std/epub/page` breaks the text of a block.
 
 `std/epub/page` puts the blocks of a flow on pages.

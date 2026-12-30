@@ -323,7 +323,7 @@ documentation of `std/epub/page` has the time of each step.
 - SVG pictures. An animated GIF or WebP picture shows its first frame
   only.
 - The layout of fixed pages. In a book with vertical lines, no digits go
-  side by side, and the text of a `ruby` element is in the line.
+  side by side.
 - For a PDF file: the text of a composite font that the file does not
   hold and gives no characters for.
   The parts of PDF that `std/pdf/render` does not draw are in its

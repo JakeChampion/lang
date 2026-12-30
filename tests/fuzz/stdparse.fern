@@ -2011,6 +2011,26 @@ function sheet_end(raw: u8[], from: i32): i32 {
 // style sheet of the document, and the bytes after it are the document.
 // "holds" tells that the runs and the blocks are in order, and that a
 // column of a different width gives the same text.
+// Do the rubies of `f` have text of one block each, in the order of the
+// text?
+function flow_rubies_hold(f: flow.Flow): bool {
+  let block = 0;
+  let end = 0;
+  for r in f.rubies {
+    while block < f.blocks.len() && (f.blocks[block].from == f.blocks[block].to || f.runs[f.blocks[block].to - 1].to <= r.from) {
+      block += 1;
+    }
+    if block >= f.blocks.len() || r.from < end || r.from >= r.to || r.to > f.runs[f.blocks[block].to - 1].to || r.from < f.runs[f.blocks[block].from].from {
+      return false;
+    }
+    if r.text == "" || r.style < 0 || r.style >= f.styles.len() || !utf8.is_valid(f.text[r.from:r.to].unwrap_or("")) {
+      return false;
+    }
+    end = r.to;
+  }
+  return true;
+}
+
 function flow_summary(raw: u8[]): string {
   let cut = sheet_end(raw, 0);
   let Ok(d) = xml.parse_bytes(raw[(cut + 1).min(raw.len()):raw.len()]) else {
@@ -2020,7 +2040,7 @@ function flow_summary(raw: u8[]): string {
   let styles = st.style(d);
   let f = flow.flow(d, styles, flow.options(400.0));
   let narrow = flow.flow(d, styles, flow.options(37.0).with_height(53.0));
-  let holds = utf8.is_valid(f.text) && flow_runs_hold(f) && flow_blocks_hold(f) && flow_runs_hold(narrow) && flow_blocks_hold(narrow) && narrow.text == f.text;
+  let holds = utf8.is_valid(f.text) && flow_runs_hold(f) && flow_blocks_hold(f) && flow_runs_hold(narrow) && flow_blocks_hold(narrow) && flow_rubies_hold(f) && narrow.text == f.text && narrow.rubies.len() == f.rubies.len();
   return "flow ok " + f.blocks.len().to_string() + " runs " + f.runs.len().to_string() + " crc " + crc32.of(f.text.as_bytes()).to_string() + (if holds { " holds" } else { " broken" });
 }
 
