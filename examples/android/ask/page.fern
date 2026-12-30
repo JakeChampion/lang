@@ -3162,7 +3162,7 @@ function read_next(own p: Page, sys: System): Page {
   let job = worker.spawn((): string => document.whole_of_fd(f.name, f.mime, file).unwrap_or(""));
   // The worker process has its own copy of the descriptor.
   if (worker.parallel()) {
-    if let Ok(mine) = reader_from_fd(file) {
+    if let Ok(mine) = process.reader_on(file) {
       let closed = mine.close();
     }
   }
