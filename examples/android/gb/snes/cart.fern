@@ -189,7 +189,7 @@ function work_place(a: i32): i32 {
 }
 
 // Puts the ROM and the memories in the address space, in pages of 8 KB.
-function pages(g: block.Block, h: Header, size: i32): void {
+function pages(g: block.Block, h: Header, size: i32): () {
   for page in 0..0x800 {
     let a = page << 13;
     let work = work_place(a);
@@ -211,7 +211,7 @@ pub function block_bytes(h: Header, rom: [u8]): i32 {
 }
 
 // Puts the cartridge in the machine.
-pub function insert(g: block.Block, h: Header, rom: [u8]): void {
+pub function insert(g: block.Block, h: Header, rom: [u8]): () {
   let size = rom.len() - h.skip;
   block.put(g, state.ROM, rom[h.skip:]);
   block.set(g, state.ROM_BYTES, size);

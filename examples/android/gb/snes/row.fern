@@ -23,19 +23,19 @@ pub function color(g: block.Block, k: i32): i32 {
 }
 
 // Clears `count` words from `at`.
-pub function cleared(g: block.Block, at: i32, count: i32): void {
+pub function cleared(g: block.Block, at: i32, count: i32): () {
   for k in 0..count {
     block.set(g, at + k, 0);
   }
 }
 
 // Clears the row of one background.
-pub function row_cleared(g: block.Block): void {
+pub function row_cleared(g: block.Block): () {
   cleared(g, ROW_AT - 8, ROW_WORDS);
 }
 
 // Puts the dot `v` in the row, if it is in front of the dot there.
-pub function in_front(g: block.Block, at: i32, v: i32): void {
+pub function in_front(g: block.Block, at: i32, v: i32): () {
   if (v > block.get(g, at)) {
     block.set(g, at, v);
   }
