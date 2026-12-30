@@ -935,7 +935,7 @@ function check_const_and_for_sugar(): test.TestOutcome {
 
   let srcLabels = "function main(): i32 { let t: i32 = 0; outer: while (t < 10) { inner: for i in 0..3 { if (i == 2) { continue outer; } break inner; } t = t + 1; } return t; }";
   let outLabels = printer.print_module(parser.parse_module(lexer.tokenize(srcLabels)));
-  if (!util.contains(outLabels, "outer: while (t < 10) {")) {
+  if (!util.contains(outLabels, "outer: while t < 10 {")) {
     return test.fail("!util.contains(outLabels, \"outer: while (t < 10) {\")");
   }
   if (!util.contains(outLabels, "inner: for i in 0..3 {")) {

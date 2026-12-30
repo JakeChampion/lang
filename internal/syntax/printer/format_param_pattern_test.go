@@ -16,7 +16,7 @@ func TestFormatDestructuringParamRoundTrips(t *testing.T) {
 	}{
 		{
 			name: "arrow_tuple_param",
-			src:  "function main(): i32 {\n    let b = ((p, q): (i32, i32)) => p - q;\n    if (b((5, 2)) != 3) { return 1; }\n    return 0;\n}",
+			src:  "function main(): i32 {\n    let b = ((p, q): (i32, i32)) => p - q;\n    if b((5, 2)) != 3 { return 1; }\n    return 0;\n}",
 			want: "((p, q): (i32, i32)) => p - q",
 		},
 		{

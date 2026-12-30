@@ -575,13 +575,13 @@ function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
   }
   let then_dead = ifs.origin == ast.ORIGIN_IF_DEAD_THEN || ifs.origin == ast.ORIGIN_IF_DEAD_BOTH;
   let else_dead = ifs.origin == ast.ORIGIN_IF_DEAD_ELSE || ifs.origin == ast.ORIGIN_IF_DEAD_BOTH;
-  let (cond, g) = print_expr_c(ifs.cond, prec_lowest(), depth, f);
+  let (cond, g) = print_header_expr(ifs.cond, depth, f);
   let (tv, g1) = print_if_value_branch(ifs.then_body, then_dead, depth, g);
   let (ev, g2) = print_if_value_else(ifs, else_dead, depth, g1);
   if (tv == "" || ev == "") {
     return ("", f);
   }
-  return ("if (" + cond + ") " + tv + " else " + ev, g2);
+  return ("if " + cond + " " + tv + " else " + ev, g2);
 }
 
 function print_if_value_else(ifs: ast.StmtIf, dead: bool, depth: i32, f: Fmt): (string, Fmt) {
@@ -690,13 +690,13 @@ function print_literal_scrut_iife(body: ast.Stmt[], parent_prec: i32, depth: i32
 }
 
 function print_plain_if_iife(ifs: ast.StmtIf, parent_prec: i32, depth: i32, f: Fmt): (string, Fmt) {
-  let (cond, g) = print_expr_c(ifs.cond, prec_lowest(), depth, f);
+  let (cond, g) = print_header_expr(ifs.cond, depth, f);
   let (tv, g1) = print_return_only_c(ifs.then_body, depth, g);
   let (ev, g2) = print_return_only_c(ifs.else_body, depth, g1);
   if (tv.len() == 0 || ev.len() == 0) {
     return ("", f);
   }
-  return (if_value_parens("if (" + cond + ") { " + tv + " } else { " + ev + " }", parent_prec), g2);
+  return (if_value_parens("if " + cond + " { " + tv + " } else { " + ev + " }", parent_prec), g2);
 }
 
 function print_value_local_iife(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
@@ -813,7 +813,7 @@ function print_value_if_let(sg: ast.MatchSugar, arms: WrittenArm[], v: string, d
 // on lines after the line open of its brace, or when an arm group does not
 // fit on one line.
 function print_value_match(sg: ast.MatchSugar, arms: WrittenArm[], v: string, depth: i32, f: Fmt): (string, Fmt) {
-  let (sv, sf) = print_expr_c(sg.scrut, prec_lowest(), depth, f);
+  let (sv, sf) = print_header_expr(sg.scrut, depth, f);
   let close = arms_close(sf, sg.line, sg.col);
   let (text, g) = print_value_match_in(sv, sg.arms_open, arms, v, depth, limited(sf, close));
   if (text.len() == 0) {
@@ -823,7 +823,7 @@ function print_value_match(sg: ast.MatchSugar, arms: WrittenArm[], v: string, de
 }
 
 function print_value_match_in(sv: string, open: i32, arms: WrittenArm[], v: string, depth: i32, g: Fmt): (string, Fmt) {
-  let head = "match (" + sv + ") {";
+  let head = "match " + sv + " {";
   if (keep_list_lines(g, open, arms[arms.len() - 1].line)) {
     return value_match_lines(head, arms, v, depth, g);
   }
@@ -2187,8 +2187,8 @@ function arm_leading(f: Fmt, line: i32, depth: i32): (string, Fmt) {
 function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, Fmt) {
   let pad = indent_str(depth);
   let arms = sugar_written_arms(sg);
-  let (scrut, g) = print_expr_c(sg.scrut, prec_lowest(), depth, f);
-  let out = "match (" + scrut + ") {";
+  let (scrut, g) = print_header_expr(sg.scrut, depth, f);
+  let out = "match " + scrut + " {";
   if (sg.line > 0 && arms.len() > 0 && (arms[0].line > sg.line || arms_close(g, sg.line, sg.col) == sg.line)) {
     let (tr, gh) = emit_trailing(g, sg.line);
     out += tr;
@@ -2300,8 +2300,8 @@ function print_lit_pat(a: ast.LitArm): string {
 
 function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
   let pad = indent_str(depth);
-  let (scrut, g) = print_expr_c(m.scrutinee, prec_lowest(), depth, f);
-  let out = "match (" + scrut + ") {";
+  let (scrut, g) = print_header_expr(m.scrutinee, depth, f);
+  let out = "match " + scrut + " {";
   let arms = m.arms;
   if (m.sugar.len() > 0) {
     arms = m.sugar;
@@ -2632,10 +2632,10 @@ function print_stmt_inline(st: ast.Stmt, depth: i32): string {
 }
 
 function print_if_chain(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
-  let (cond_text, cf) = print_expr_c(ifs.cond, prec_lowest(), depth, f);
+  let (cond_text, cf) = print_header_expr(ifs.cond, depth, f);
   let (then_text, g) = print_block(ifs.then_body, depth, limited(cf, next_line(ifs.else_body, -1, 0)));
   let (else_text, g2) = print_else(ifs.else_body, ifs.else_chained, depth, Fmt { ...g, limit: f.limit });
-  return ("if (" + cond_text + ") " + then_text + else_text, g2);
+  return ("if " + cond_text + " " + then_text + else_text, g2);
 }
 
 function print_else(els: ast.Stmt[], chained: bool, depth: i32, f: Fmt): (string, Fmt) {
@@ -2955,9 +2955,9 @@ function print_stmt_body(st: ast.Stmt, depth: i32, f: Fmt): (string, Fmt) {
         let (lb, lg) = print_block(w.body, depth, f);
         return (loop_label(w.label) + "loop " + lb, lg);
       }
-      let (wc, wcf) = print_expr_c(w.cond, prec_lowest(), depth, f);
+      let (wc, wcf) = print_header_expr(w.cond, depth, f);
       let (wb, wg) = print_block(w.body, depth, wcf);
-      return (loop_label(w.label) + "while (" + wc + ") " + wb, wg);
+      return (loop_label(w.label) + "while " + wc + " " + wb, wg);
     },
     ast.StmtAssign(a) => {
       return print_assign(ident_assign(a), depth, f);
