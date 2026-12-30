@@ -84,7 +84,7 @@ These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
-`window_content = true` lets the accessibility service of the app read the content of the windows of other apps. Without it, the service can draw and act, but it cannot read a screen.
+`window_content = true` lets the accessibility service of the app read the content of the windows of other apps. Without it, the service can draw and act, but it cannot read a screen. With it, Android also sends the service the events of a change to a window or to its content, because the nodes that a service read stay as they were until such an event.
 
 `home = true` makes the app a home screen. Android offers it as the home app. The theme of the app puts the wallpaper of the system behind its window. NativeActivity starts with an opaque window, so the wallpaper stays hidden. `translucent` of `std/android` gives the window a pixel format with an alpha.
 
