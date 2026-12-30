@@ -62,6 +62,9 @@ func TestAndroidDimApk(t *testing.T) {
 	if bytes.Contains(access, utf16le("canRetrieveWindowContent")) {
 		t.Error("the accessibility service can read the windows with no window_content")
 	}
+	if bytes.Contains(access, utf16le("accessibilityEventTypes")) {
+		t.Error("the accessibility service gets the events of the windows with no window_content")
+	}
 	classes := readZipEntry(t, zr, "classes.dex")
 	checkDex(t, classes)
 	if !bytes.Contains(classes, []byte("Ldev/fern/android/Overlay;")) {
