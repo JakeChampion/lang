@@ -44,3 +44,19 @@ func TestCompositeArgumentDecidesTheReceiver(t *testing.T) {
 		}
 	}
 }
+
+// A receiver built from a literal local follows the type that a later use gives the local.
+func TestBuiltReceiverFollowsItsLocals(t *testing.T) {
+	src := boxSrc + "function (xs: T[]) count(): i32 { return 1; }\nfunction (b: Box[T]) size(): i32 { return 1; }\n"
+	for _, stmt := range []string{
+		"let k = 5; let n = [k].count(); let r: i64 = k;",
+		"let k = 5; let n = [2, k].count(); let r: i64 = k;",
+		"let k = 5; let n = [(k, 1)].count(); let r: i64 = k;",
+		"let k = 5; let n = Box { v: k }.size(); let r: i64 = k;",
+		"let k = 2.5; let n = [k].count(); let r: f32 = k;",
+	} {
+		if msg := checkSrc(t, src+"function main(): i32 { "+stmt+" return 0; }\n"); msg != "" {
+			t.Errorf("%s: %s", stmt, msg)
+		}
+	}
+}

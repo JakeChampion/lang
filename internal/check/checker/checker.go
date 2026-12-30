@@ -15689,19 +15689,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !openParts && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = st.Args, true
-						c.followLitReceiver(n, fa.Target)
+						c.followLitReceiver(n, fa.Target, tt, s)
 					}
 					if et, ok := tt.(ast.EnumType); ok && len(et.Args) > 0 && !openParts && c.info.GenericFuncs[mangled] != nil && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = et.Args, true
-						c.followLitReceiver(n, fa.Target)
+						c.followLitReceiver(n, fa.Target, tt, s)
 					}
 					nested := c.nestedListReceiver(mangled)
 					if at, ok := tt.(ast.ArrayType); ok && !nested {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
 						n.TypeArgs, recvTypeArgs = []ast.Type{at.Elem}, true
 						if !step {
-							c.followLitReceiver(n, fa.Target)
+							c.followLitReceiver(n, fa.Target, tt, s)
 						}
 					}
 					if sl, ok := tt.(ast.SliceType); ok && !nested {
@@ -16231,7 +16231,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if openPartsRecv {
 					// The call takes each literal part of the receiver once a use fixes it.
-					c.followLitReceiver(n, n.Args[0])
+					c.followLitReceiver(n, n.Args[0], argTypes[0], s)
 					c.followOpenReceiver(n, n.Args[0])
 				}
 				c.followLitArgs(n, genericFn, recvIsArg0, sub)
