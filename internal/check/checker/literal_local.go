@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 
@@ -3214,8 +3215,8 @@ func (c *checker) litPartLocal(recv ast.Expr) *litLocal {
 // followLitReceiver gives the method call the type arguments of its array,
 // struct or enum receiver, a literal local, once a use settles a part of
 // that receiver. An append or a with step follows its result instead.
-func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
-	c.followLitPlace(recv, func(t ast.Type) {
+func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, s *scope) {
+	retarget := func(t ast.Type) {
 		switch t := t.(type) {
 		case ast.ArrayType:
 			c.retargetReceiver(call, t, []ast.Type{t.Elem})
@@ -3224,7 +3225,52 @@ func (c *checker) followLitReceiver(call *ast.Call, recv ast.Expr) {
 		case ast.EnumType:
 			c.retargetReceiver(call, t, t.Args)
 		}
-	})
+	}
+	if c.followLitPlace(recv, retarget) != nil || !holdsPolymorphicNumeric(t) || !c.buildsFromLitLocal(recv) {
+		return
+	}
+	// The receiver has no name. Its parts follow the locals in it as those of
+	// a local with the same value do.
+	decl := &ast.Var{P: recv.Pos(), Type: t, Init: recv}
+	switch t := t.(type) {
+	case ast.StructType:
+		c.beginLitCompositeLocal(decl, t.Args, s)
+	case ast.EnumType:
+		c.beginLitCompositeLocal(decl, t.Args, s)
+	}
+	c.beginLitNestedLocal(decl, s)
+	for _, ll := range append(slices.Clone(c.litCompositeOf[decl]), c.litNestedOf[decl]...) {
+		switch {
+		case ll == nil || ll.fixed:
+		case ll.float:
+			ll.onFloatFix = append(ll.onFloatFix, func(ast.FloatType) { retarget(decl.Type) })
+		default:
+			ll.onFix = append(ll.onFix, func(ast.NumberType) { retarget(decl.Type) })
+		}
+	}
+}
+
+// buildsFromLitLocal is true for a composite literal or a variant that has an
+// open number literal local in it, such as `[k]` or `Some((k, 1))`.
+func (c *checker) buildsFromLitLocal(e ast.Expr) bool {
+	holds := func(e ast.Expr) bool {
+		if id, ok := e.(*ast.Ident); ok {
+			ll := cmp.Or(c.litIdents[id], c.litFloatIdents[id])
+			return ll != nil && !ll.fixed
+		}
+		return c.buildsFromLitLocal(e)
+	}
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		return slices.ContainsFunc(x.Elems, holds)
+	case *ast.TupleLit:
+		return slices.ContainsFunc(x.Elems, holds)
+	case *ast.StructLit:
+		return slices.ContainsFunc(x.Fields, func(f ast.FieldInit) bool { return holds(f.Value) })
+	case *ast.Call:
+		return isVariantCall(x) && slices.ContainsFunc(x.Args, holds)
+	}
+	return false
 }
 
 // followLitArgs gives the generic call n each type argument that the literal
@@ -3362,7 +3408,8 @@ func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft 
 	}
 	want := map[string]ast.Type{}
 	for tp, t := range probe {
-		if isPolymorphicNumeric(sub[tp]) && settledNumeric(t) {
+		have := sub[tp]
+		if isPolymorphicNumeric(have) && settledNumeric(t) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
 			want[tp] = t
 		}
 	}

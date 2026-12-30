@@ -1,0 +1,46 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function twice[T](x: T): T[] {
+  return [x, x];
+}
+
+function yes(): bool {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let calls = [wrap(5000000000), wrap(1)];
+  print(calls[0].v.to_string());
+  let list = Some([5000000001]).unwrap_or([2i64]);
+  print(list[0].to_string());
+  let small = Some([5]).unwrap_or([2u8]);
+  print((small[0] + 250).to_string());
+  let pair = Some((5000000002, 1)).unwrap_or((2i64, 1));
+  print(pair.0.to_string());
+  let box = Some(wrap(5000000003)).unwrap_or(wrap(2));
+  print(box.v.to_string());
+  let typed = Some(wrap(6)).unwrap_or(wrap(2i64));
+  print((typed.v + 5000000000).to_string());
+  let half = Some([2.5]).unwrap_or([0.5f32]);
+  print(half[0].to_string());
+  let all_open: u64 = Some([5000000004]).unwrap_or([1])[0];
+  print(all_open.to_string());
+  let made = (x: i32) => wrap(5000000005);
+  print(made(1).v.to_string());
+  let single: f32 = (if (yes()) { wrap(7.5) } else { wrap(1.5) }).v;
+  print(single.to_string());
+  let mixed: i64 = (if (yes()) { Box { v: 6000000001 } } else { wrap(6000000001) }).v;
+  print(mixed.to_string());
+  let matched: i64 = match (yes()) { true => wrap(6000000002), false => wrap(1) }.v;
+  print(matched.to_string());
+  let element: u8 = (if (yes()) { twice(7) } else { [1] })[0];
+  print(element.to_string());
+  print((if (yes()) { wrap(6000000003) } else { wrap(1) }).v.to_string());
+  return 0;
+}

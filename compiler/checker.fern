@@ -56997,8 +56997,11 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if (settled_type(want) && !settled_number(want) && lit_ctor_literal(e, s)) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
+  if (settled_type(want)) {
+    st = lit_method_read_demand(e, want, s, st);
+  }
   if (is_integer(want) || is_float(want)) {
-    st = lit_open_leaves(e, want, s, lit_method_read_demand(e, want, s, st));
+    st = lit_open_leaves(e, want, s, st);
   }
   if (lit_call_place(e, s)) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
@@ -57034,7 +57037,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   if (lit_field_or_index(e) && settled_type(want)) {
     let (root, lifted, ok) = lit_place_root(e, want, s);
-    if (ok && (lit_holds_open_call(root, s) || !settled_number(want) && !lit_pure_place(root))) {
+    if (ok && (lit_holds_open_call(root, s) || lit_marked_method(root, s) || !settled_number(want) && !lit_pure_place(root))) {
       return lit_demand(root, lifted, s, st);
     }
   }
@@ -57069,19 +57072,22 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   return lit_other_demand(e, want, s, st);
 }
 
-// lit_method_read_demand gives a number type to the literal marker that a
+// lit_method_read_demand gives the type want to the literal markers that a
 // method call reads, such as the value type of `m` in `m.get(1).unwrap_or(0)`.
 function lit_method_read_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  return if (lit_marked_method(e, s)) { lit_type_demand(check_expr(e, s), want, st) } else { st };
+}
+
+// lit_marked_method is true for a method call whose result holds a literal
+// marker.
+function lit_marked_method(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
-    return st;
+    return false;
   };
   if let ast.ExprFieldAccess(_) = c.callee {
-    let k = lit_id(check_expr(e, s));
-    if (k >= 0) {
-      return lit_fix(st, [k], want);
-    }
+    return lit_marked(check_expr(e, s));
   }
-  return st;
+  return false;
 }
 
 // lit_place_type is the type, with its literal markers, of a local or of an element or a tuple part of one.
@@ -60190,6 +60196,51 @@ function lit_array_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   return st;
 }
 
+// lit_construction is true for an array, a tuple, a struct literal, and a
+// variant with a payload. Its type holds the literal locals that are in it.
+function lit_construction(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprArray(a) = e {
+    return a.elements.len() > 0;
+  }
+  if let ast.ExprCall(c) = e {
+    return c.args.len() > 0 && lit_variant_ctor(c, s);
+  }
+  if let ast.ExprTuple(_) = e {
+    return true;
+  }
+  if let ast.ExprStructLit(_) = e {
+    return true;
+  }
+  return false;
+}
+
+// literal_arg_type is the type of an argument that has the type at, when it
+// stands beside a value of the type held. A part that holes leaves open comes
+// from a literal and takes the part of held. A literal that needs 64 bits
+// keeps its type.
+function literal_arg_type(holes: typeinfo.Type, at: typeinfo.Type, held: typeinfo.Type): typeinfo.Type {
+  if (!number_change_alone(at, held) && !number_change_alone(held, at)) {
+    return at;
+  }
+  let open = unbound_enum_argument(holes);
+  if let typeinfo.TypeArray(a) = at {
+    let hole = if (open) { holes } else { typeinfo.array_elem(holes) };
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: literal_arg_type(hole, a.elem, typeinfo.array_elem(held)) });
+  }
+  if (open_shaped(at)) {
+    let ats = open_type_args(at);
+    let helds = open_type_args(held);
+    let hs = open_type_args(holes);
+    let args: typeinfo.Type[] = [];
+    for i in 0..ats.len() {
+      args = args.append(literal_arg_type(if (open) { holes } else { hs[i] }, ats[i], helds[i]));
+    }
+    return with_open_type_args(at, args);
+  }
+  let wide = type_eq(at, typeinfo.t_i64()) && type_eq(held, typeinfo.t_i32());
+  return if (open && !wide) { held } else { at };
+}
+
 // lit_typed_receiver gives a literal receiver the type that a typed argument
 // gives a type parameter of the receiver, such as `u8[]` for `xs` in
 // `xs.has(y)` with `y: u8`, or in `xs.mapped((a: u8): bool => a > 3)`.
@@ -60206,14 +60257,8 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let whole = struct_lit_without_base(fa.obj) && composite_literal(fa.obj);
   let holds = lit_holds_composite(fa.obj) || whole || lit_open_call_value(fa.obj, s);
   let ctor = block || read || place || holds || lit_ctor_literal(fa.obj, s);
-  let recv = if (ctor) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
-  let marked = ctor || lit_marked(recv) || lit_open_name(recv).len() > 0;
-  if let typeinfo.TypeStruct(rs) = recv {
-    for arg in rs.args {
-      marked = marked || lit_marked(arg);
-    }
-  }
-  if (!marked) {
+  let recv = if (ctor || lit_construction(fa.obj, s)) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
+  if (!ctor && !lit_marked(recv) && lit_open_name(recv).len() == 0) {
     return st;
   }
   let found: Option[MethodSig] = None;
@@ -60233,20 +60278,37 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let rref = typeref.parse_type_ref(ms.receiver_type);
   let tps = ref_type_vars(rref, ms.all_type_params, s, []);
   let ts = lit_typed_scope(s, st);
+  let (hn, ht) = gc_bind_param(rref, check_expr(fa.obj, ts), tps, s.type_names(), [], []);
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   for k in 0..c.args.len() {
     if (lit_open_arg(c.args[k], s)) {
       continue;
     }
-    let (n2, t2) = gc_bind_param(typeref.parse_type_ref(ms.param_type_names[k]), check_expr(c.args[k], ts), tps, s.type_names(), bn, bt);
+    let pref = typeref.parse_type_ref(ms.param_type_names[k]);
+    let at = check_expr(c.args[k], ts);
+    let held = if (hn.len() == tps.len()) { type_from_ref_subst(pref, hn, ht, s.type_names()) } else { at };
+    if (!type_eq(at, held)) {
+      let holes = if (literal_parts_take(c.args[k], at, held, ts)) { t_unbound("literal") } else { literal_holes(c.args[k], at, ts) };
+      at = literal_arg_type(holes, at, held);
+      // An argument that takes the type of the receiver decides nothing.
+      if (type_eq(at, held)) {
+        continue;
+      }
+    }
+    let (n2, t2) = gc_bind_param(pref, at, tps, s.type_names(), bn, bt);
     bn = n2;
     bt = t2;
   }
   let types: typeinfo.Type[] = [];
   for tp in tps {
     let bi = util.index_of_str(bn, tp);
-    if (bi < 0 || !settled_number(bt[bi])) {
+    if (bi < 0) {
+      return st;
+    }
+    let hi = util.index_of_str(hn, tp);
+    let parts = hi >= 0 && settled_type(bt[bi]) && number_change_alone(ht[hi], bt[bi]);
+    if (!settled_number(bt[bi]) && !parts) {
       return st;
     }
     types = types.append(bt[bi]);

@@ -44,6 +44,60 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 	c.noteSettledRead(e, want)
 }
 
+// settleReadOfBranches gives the type want to the read e of the value if or
+// match target, whose branches join at the type join, such as
+// `(if (c) { wrap(1) } else { wrap(2) }).v`. The read takes want when each
+// branch then has it.
+func (c *checker) settleReadOfBranches(e, target ast.Expr, join, want ast.Type) {
+	var whole ast.Type
+	switch x := e.(type) {
+	case *ast.Index:
+		if _, ok := join.(ast.ArrayType); ok {
+			whole = ast.ArrayType{Elem: want}
+		}
+	case *ast.FieldAccess:
+		whole = c.typeWithField(join, x.Field, want)
+	}
+	if whole == nil {
+		return
+	}
+	c.settleNumeric(target, whole)
+	for _, leaf := range valueLeaves(target) {
+		t := c.settledProjectionType(leaf)
+		if t == nil {
+			t = c.postSettleType(leaf, join)
+		}
+		if !ast.Equal(t, whole) {
+			return
+		}
+	}
+	c.noteSettledRead(e, want)
+}
+
+// readsOfBranches gives the read e of a value if, match or block as the same
+// read of each branch. It is empty for a read of any other value.
+func readsOfBranches(e ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	switch x := e.(type) {
+	case *ast.Index:
+		if x.IsString || x.IsSlice {
+			return nil
+		}
+		for _, leaf := range valueLeaves(x.Array) {
+			if leaf != x.Array {
+				out = append(out, &ast.Index{P: x.P, Array: leaf, Idx: x.Idx})
+			}
+		}
+	case *ast.FieldAccess:
+		for _, leaf := range valueLeaves(x.Target) {
+			if leaf != x.Target {
+				out = append(out, &ast.FieldAccess{P: x.P, Target: leaf, Field: x.Field})
+			}
+		}
+	}
+	return out
+}
+
 // litReadSiblings gives, for the read e of a field of a struct literal, the
 // values of the other fields whose declared type is the same type parameter.
 // A settle of the read settles those fields too.
