@@ -5,6 +5,7 @@ import "./derive";
 import "./astwalk";
 import "./util";
 import "./lexer";
+import "./reserved";
 import "./builtinsigs";
 import "./typeinfo";
 import "./typeref";
@@ -9858,7 +9859,7 @@ function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDe
       if (args.pieces.len() == params) {
         // Built-in enums and generic structs keep their arguments in the
         // spelling rather than getting a nominal clone with a mangled name.
-        if (is_reserved_enum_name(cand) || reserved_generic_params(cand) > 0) {
+        if (reserved.is_reserved_enum_name(cand) || reserved.reserved_generic_params(cand) > 0) {
           return Grouped { pieces: [cand + "[" + typeref.subst_ty_join(args.pieces, ",", [], []) + "]"], at: args.at };
         }
         return Grouped { pieces: [instance_name(cand, join_dunder(args.pieces, 0, params))], at: args.at };
@@ -9938,11 +9939,11 @@ function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums:
 }
 
 function declared_params(name: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): i32 {
-  if (is_reserved_enum_name(name)) {
-    return reserved_enum_tparams(name).len();
+  if (reserved.is_reserved_enum_name(name)) {
+    return reserved.reserved_enum_tparams(name).len();
   }
-  if (reserved_generic_params(name) > 0) {
-    return reserved_generic_params(name);
+  if (reserved.reserved_generic_params(name) > 0) {
+    return reserved.reserved_generic_params(name);
   }
   for sd in structs {
     if (sd.name == name) {
@@ -10064,7 +10065,7 @@ function open_enum_settles(have: string, concrete: string, enums: ast.EnumDecl[]
 
 // generic_enum_name is true when name is a generic enum, a built-in one too.
 function generic_enum_name(name: string, enums: ast.EnumDecl[]): bool {
-  return genum_index(enums, name) >= 0 || reserved_enum_tparams(name).len() > 0;
+  return genum_index(enums, name) >= 0 || reserved.reserved_enum_tparams(name).len() > 0;
 }
 
 // settle_open_parts gives each open part of have the part of other at the same
@@ -12962,57 +12963,6 @@ pub function param_names(params: ast.ParamDecl[]): string[] {
   return out;
 }
 
-pub function is_reserved_enum_name(name: string): bool {
-  return name == "Option" || name == "Result" || name == "IoError" || name == "Body" || name == "StreamFault";
-}
-
-pub function reserved_enum_tparams(name: string): string[] {
-  if (name == "Option") {
-    return ["T"];
-  }
-  if (name == "Result") {
-    return ["T", "E"];
-  }
-  let none: string[] = [];
-  return none;
-}
-
-// The type parameters of a built-in generic struct, which has no
-// declaration in the program, or 0 for any other name.
-pub function reserved_generic_params(name: string): i32 {
-  if (name == "Map") {
-    return 2;
-  }
-  if (name == "Cell") {
-    return 1;
-  }
-  return 0;
-}
-
-pub function is_reserved_struct_name(name: string): bool {
-  if (name.len() == 0 || name[0] < b'A' || name[0] > b'Z') {
-    return false;
-  }
-  let reserved: string[] = [
-    "BodySource", "ByteStream", "Cell", "ChunkProducer", "Dir", "DirEntry", "DirEntryBytes", "FileStat",
-    "FsStat", "HeaderMap", "HttpRequest", "HttpResponse", "Map",
-    "MountEntry", "Pipe", "ProcessResult", "Pty",
-    "Reader", "Socket", "WinSize", "Writer",
-  ];
-  return util.index_of_str(reserved, name) >= 0;
-}
-
-pub function reserved_struct_tparams(name: string): string[] {
-  if (name == "Cell") {
-    return ["T"];
-  }
-  if (name == "Map") {
-    return ["K", "V"];
-  }
-  let none: string[] = [];
-  return none;
-}
-
 pub function resource_collision(mod: ast.Module, idx: i32): string {
   let name = mod.resources[idx].name;
   for j in 0..idx {
@@ -13020,7 +12970,7 @@ pub function resource_collision(mod: ast.Module, idx: i32): string {
       return "resource";
     }
   }
-  if (is_reserved_struct_name(name)) {
+  if (reserved.is_reserved_struct_name(name)) {
     return "struct";
   }
   for sd in mod.structs {
@@ -13028,7 +12978,7 @@ pub function resource_collision(mod: ast.Module, idx: i32): string {
       return "struct";
     }
   }
-  if (is_reserved_enum_name(name)) {
+  if (reserved.is_reserved_enum_name(name)) {
     return "enum";
   }
   for ed in mod.enums {
