@@ -51,7 +51,7 @@ func TestSelfHostFmtCommentBeforeClosingBrace(t *testing.T) {
 		"}\n" +
 		"\n" +
 		"function f(x: i32): i32 {\n" +
-		"  match (x) {\n" +
+		"  match x {\n" +
 		"    1 => {\n" +
 		"      print(\"a\");\n" +
 		"    },\n" +
@@ -60,7 +60,7 @@ func TestSelfHostFmtCommentBeforeClosingBrace(t *testing.T) {
 		"    }\n" +
 		"    // after the last arm\n" +
 		"  }\n" +
-		"  let r = match (x) {\n" +
+		"  let r = match x {\n" +
 		"    1 => 5,\n" +
 		"    _ => 6,\n" +
 		"    // after the last value\n" +
