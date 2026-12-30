@@ -50238,12 +50238,50 @@ function settle_generic_lit_fields(sl: ast.ExprStructLit, fields: ast.Expr[], de
     if let Some(ft) = dests[i] {
       if (generic) {
         v = settle_wide_literals(v, ft);
+      } else {
+        v = settle_int_parts(v, ft, s);
       }
       v = settle_lit_read_at(v, ft, s);
     }
     out = out.append(v);
   }
   return out;
+}
+
+// settle_int_parts gives an expression of integer literals the type of its
+// place in the written type t: the value itself, an element of an array or a
+// part of a tuple. A type that the checker infers from e is not a place.
+function settle_int_parts(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if (is_integer(t) && settled_number(t)) {
+    if let ast.ExprNumber(_) = e {
+      return e;
+    }
+    if (int_literal_side(e, s)) {
+      return settle_int_side(e, t, s);
+    }
+    return e;
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(at) = t {
+      let elements: ast.Expr[] = [];
+      for element in a.elements {
+        elements = elements.append(settle_int_parts(element, at.elem, s));
+      }
+      return ast.ExprArray(ast.ExprArray { ...a, elements: elements });
+    }
+  }
+  if let ast.ExprTuple(tup) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if (tup.elements.len() == tt.elements.len()) {
+        let parts: ast.Expr[] = [];
+        for i in 0..tup.elements.len() {
+          parts = parts.append(settle_int_parts(tup.elements[i], tt.elements[i], s));
+        }
+        return ast.ExprTuple(ast.ExprTuple { ...tup, elements: parts });
+      }
+    }
+  }
+  return e;
 }
 
 function settle_wide_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
@@ -51802,7 +51840,7 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
 // Apply the local's type to its annotated initializer and record its callable signature.
 function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type): ast.Stmt {
   if (v.type_name.len() > 0) {
-    init = settle_at(init, t, s);
+    init = settle_int_parts(settle_at(init, t, s), t, s);
   }
   let callable = decltypes.fn_param_from_type(v.name, t);
   if (callable.type_name == "fn") {
