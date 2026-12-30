@@ -379,6 +379,7 @@ var stdlibModuleReach = map[string]string{
 	"std/io/traits":                           "",
 	"std/io_buffered":                         "",
 	"std/ip":                                  "mmio,privileged",
+	"std/jbig2":                               "",
 	"std/jni":                                 "cabi",
 	"std/jni/bind":                            "",
 	"std/jpeg":                                "",
