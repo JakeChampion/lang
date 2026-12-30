@@ -9,6 +9,7 @@ import "std/android/draw";
 import "std/android/testkit";
 import "std/string";
 import "std/test";
+import "std/zip";
 import "../arcade";
 import "../look";
 import "./console";
@@ -435,6 +436,33 @@ function test_import(): test.TestOutcome {
   return test.assert_eq(got + again.page.to_string() + " " + again.name + " " + (pictures(again) > 0).to_string(), "1 MY-GAME-V1 MY-GAME-V1| 32768 MY-GAME-V1|SECOND| 2 1 SECOND true");
 }
 
+// A patch waits for a tap on its ROM and then makes a new ROM, which starts.
+// The old ROM stays. The patch and the ROM come in ZIP files.
+function test_patch(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  // The byte 0x7FFF of the ROM becomes 5A.
+  let patch: u8[] = [80u8, 65u8, 84u8, 67u8, 72u8, 0u8, 0x7Fu8, 0xFFu8, 0u8, 1u8, 0x5Au8, 69u8, 79u8, 70u8];
+  let Ok(zipped) = zip.write([zip.File { name: "Old.gb", data: demo.rom() }]) else {
+    return test.fail("no archive");
+  };
+  let s = control.imported(shown(f, l), "x.zip", zipped);
+  let got = s.name + " ";
+  s = control.imported(s, "New one.ips", patch);
+  save(f, "patch");
+  got += s.page.to_string() + " " + s.note + " ";
+  // The cartridge row is the third one: RESUME, DEMO, OLD.
+  s = tap_row(s, 2);
+  got += s.page.to_string() + " " + s.name + " " + text(l, "/data/library").replace("\n", "|") + " ";
+  got += (file(l, "/data/NEW-ONE.gb")[0x7FFF] as i32).to_string() + " " + (file(l, "/data/OLD.gb")[0x7FFF] as i32 != 0x5A).to_string() + " ";
+  // A tap on DEMO forgets the patch.
+  s = control.imported(s, "other.ips", patch);
+  s = tap_row(s, 1);
+  defer free_machine(s);
+  return test.assert_eq(got + s.page.to_string() + " " + s.patch.len().to_string(), "OLD 0 Tap the ROM of this patch. 1 NEW-ONE NEW-ONE|OLD| 90 true 0 0");
+}
+
 // A ROM of the Game Boy Advance console starts the machine of that
 // console: its display is wider, and a finger holds L or R.
 function test_import_advance(): test.TestOutcome {
@@ -782,6 +810,7 @@ function main(): i32 {
   r = r.it("the picker", test_pick);
   r = r.it("a ROM that the person chose", test_import);
   r = r.it("a ROM of the Game Boy Advance console", test_import_advance);
+  r = r.it("a patch for a ROM", test_patch);
   r = r.it("a ROM of the NES console", test_import_nes);
   r = r.it("a ROM of the SNES console", test_import_snes);
   r = r.it("a file that is not a ROM", test_refused);

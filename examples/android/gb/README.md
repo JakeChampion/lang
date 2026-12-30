@@ -26,6 +26,8 @@ run. Use only the ROM files that you have the right to use.
 - Tap OPEN A ROM to choose a ROM file with the picker of documents of
   Android. The app copies the file to its private directory, puts its
   name in the list and starts it. The app needs no permission for this.
+- A ROM can be in a ZIP file.
+- Open a patch file (IPS, BPS or UPS) to use a ROM hack.
 - Tap the cross of a ROM to delete it. The row asks first. Tap the row to
   delete the ROM and its saves, or tap the cross again to keep them.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
@@ -33,6 +35,13 @@ run. Use only the ROM files that you have the right to use.
 A different app, such as a file manager, can also give a ROM to Fern GB. Use
 the "open with" or the "share" of that app if the picker does not show the
 file.
+
+After you open a patch, tap the ROM that it is for. The app makes a new ROM
+with the name of the patch and starts it. The old ROM stays in the list.
+
+A BPS or a UPS patch knows its ROM, so the app refuses a different one. An
+IPS patch does not, so the new ROM does not work if the old ROM is wrong.
+The app has no patches with it.
 
 ## The free games
 
@@ -279,6 +288,8 @@ run of characters.
 | `snes/ppu.fern`, `snes/draw.fern`, `snes/layers.fern`, `snes/objects.fern`, `snes/row.fern` | The registers of the display, the line of the picture, the backgrounds, the objects and the row of dots of a layer. |
 | `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
+| `patch.fern` | The patches in the formats IPS, BPS and UPS. |
+| `archive.fern` | The ROM or the patch in a ZIP file. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
 | `ui.fern` | The layout and the look of each page, the buttons below the fingers, and the launcher icon. It draws on a frame and does no other I/O. |
@@ -312,7 +323,8 @@ and it builds the APK. It requires that `icon.png` is the icon that
 `gb_test.fern` runs small programs on the machine and reads their
 results. It checks each part of the table above. `gba_test.fern` does the
 same for the second machine, `nes_test.fern` for the third and
-`snes_test.fern` for the fourth.
+`snes_test.fern` for the fourth. `patch_test.fern` checks the patches and
+the ZIP files.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg

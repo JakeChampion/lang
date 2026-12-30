@@ -14,7 +14,9 @@ A ZIP archive ends with a central directory. The directory has one record for ea
 
 ## Contracts
 
-`parse` refuses bytes with no central directory. It refuses a record with a bad signature, and a record that ends past the bytes. It refuses a name that is not UTF-8.
+`parse` refuses bytes with no central directory. It refuses a record with a bad signature, and a record that ends past the bytes. It refuses a name that has the mark of UTF-8 and is not UTF-8.
+
+Many tools write a name in UTF-8 and do not set the mark. Old tools write it in the code page 437 of MS-DOS. Thus `parse` first reads a name with no mark as UTF-8. If that is not possible, it reads the name in the code page 437.
 
 `parse` refuses an archive in the ZIP64 format and an archive with more than one disk. Thus the limits are 65534 entries and 2 GiB for each size and each offset.
 
@@ -200,6 +202,29 @@ function end_record(b: [u8]): Result[i32, ZipError] {
   return Err(ZipError { offset: 0, reason: "the archive has no central directory" });
 }
 
+// The characters of the code page 437 from 128 to 255.
+const PAGE_437: string = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{00A0}";
+
+// The flag of an entry that tells that its name is UTF-8.
+const UTF8_NAME: i32 = 0x800;
+
+// The name of the bytes `b`, or None for a name with the mark of UTF-8 that
+// is not UTF-8.
+function name_of(b: [u8], flags: i32): Option[string] {
+  if let Ok(name) = utf8.from_bytes(b) {
+    return Some(name);
+  }
+  if ((flags & UTF8_NAME) != 0) {
+    return None;
+  }
+  let page = PAGE_437.chars();
+  let out: char[] = [];
+  for c in b {
+    out = out.append(if (c < 128u8) { c as char } else { page[c as i32 - 128] });
+  }
+  return Some(utf8.encode_all(out));
+}
+
 // The entry of the record at `p`, and the offset of the next record.
 function record(b: [u8], p: i32): Result[(Entry, i32), ZipError] {
   let head = need(b, p, RECORD_BYTES)?;
@@ -209,7 +234,7 @@ function record(b: [u8], p: i32): Result[(Entry, i32), ZipError] {
   let name_bytes = le16(b, p + 28);
   let next = p + RECORD_BYTES + name_bytes + le16(b, p + 30) + le16(b, p + 32);
   let all = need(b, p, next - p)?;
-  let Ok(name) = utf8.from_bytes(b[p + RECORD_BYTES:p + RECORD_BYTES + name_bytes]) else {
+  let Some(name) = name_of(b[p + RECORD_BYTES:p + RECORD_BYTES + name_bytes], le16(b, p + 8)) else {
     return Err(ZipError { offset: p + RECORD_BYTES, reason: "the name is not UTF-8" });
   };
   let packed = size_at(b, p + 20)?;
