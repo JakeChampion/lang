@@ -10804,6 +10804,12 @@ func typeMentionsSig(t ast.Type, sig *ast.FuncType) bool {
 }
 
 func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
+	if t, ok := settledBesideLiteral(a, b); ok {
+		return t, true
+	}
+	if t, ok := settledBesideLiteral(b, a); ok {
+		return t, true
+	}
 	if ast.Equal(a, b) {
 		return a, true
 	}
@@ -10812,12 +10818,6 @@ func unifyReturnType(a, b ast.Type) (ast.Type, bool) {
 	}
 	if _, ok := b.(ast.NeverType); ok {
 		return a, true
-	}
-	if t, ok := settledBesideLiteral(a, b); ok {
-		return t, true
-	}
-	if t, ok := settledBesideLiteral(b, a); ok {
-		return t, true
 	}
 	ea, aok := a.(ast.EnumType)
 	eb, bok := b.(ast.EnumType)

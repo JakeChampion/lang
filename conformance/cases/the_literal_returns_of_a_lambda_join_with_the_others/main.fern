@@ -1,0 +1,58 @@
+import "std/i64";
+import "std/option";
+
+function call[T, U](x: T, f: (T) => U): U {
+  return f(x);
+}
+
+function each[T, U](x: T, f: (T) => U): U[] {
+  return [f(x)];
+}
+
+function main(): i32 {
+  let wide = (x: i32) => {
+    if (x > 5) {
+      return 1;
+    }
+    return 5000000000;
+  };
+  print(wide(1));
+  print(wide(9));
+  let typed = (x: i32) => {
+    if (x > 5) {
+      return 1;
+    }
+    return 5i64;
+  };
+  print(typed(1) + 5000000000);
+  let picked = (x: i32) => {
+    match (x) {
+      1 => {
+        return 1;
+      },
+      _ => {
+        return 5000000000 + 1;
+      }
+    }
+  };
+  print(picked(2));
+  print(call(1, (x: i32) => {
+    if (x > 5) {
+      return 1;
+    }
+    return 5000000000;
+  }));
+  let r = Some(3).map((x: i32) => {
+    if (x > 5) {
+      return 1;
+    }
+    return 5000000000;
+  });
+  print(r.unwrap_or(0));
+  // The array takes the type that a later use gives to `k`.
+  let k = 5;
+  let ks = each(1, (x: i32) => k);
+  let z: i64 = k;
+  print(ks[0] + z + 5000000000);
+  return 0;
+}
