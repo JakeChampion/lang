@@ -1674,7 +1674,7 @@ function is_plain_method_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], enums:
 }
 
 function is_plain_receiver(name: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): bool {
-  if typeinfo.is_primitive_type_name(name) && name != "()" {
+  if typeinfo.is_primitive_type_name(name) {
     return true;
   }
   for sd in structs {

@@ -1368,7 +1368,12 @@ func containsParamType(t ast.Type) bool {
 	return false
 }
 
-func concreteTypeNameOf(t ast.Type) (string, bool) { return ast.ReceiverTypeName(t) }
+func concreteTypeNameOf(t ast.Type) (string, bool) {
+	if _, unit := t.(ast.VoidType); unit {
+		return t.String(), true
+	}
+	return ast.ReceiverTypeName(t)
+}
 
 func cloneFuncDecl(fn *ast.FuncDecl) *ast.FuncDecl {
 	c := *fn

@@ -4425,6 +4425,9 @@ function impl_type_name(t: typeinfo.Type): string {
     typeinfo.TypeTuple(tup) => {
       return typeref.tuple_arity_namespace(tup.elements.len());
     },
+    typeinfo.TypeVoid(_) => {
+      return typeref.tuple_arity_namespace(0);
+    },
     _ => {
       return "";
     }
@@ -6794,6 +6797,9 @@ pub function receiver_key(t: typeinfo.Type): string {
     },
     typeinfo.TypeTuple(tup) => {
       return typeref.tuple_arity_namespace(tup.elements.len());
+    },
+    typeinfo.TypeVoid(_) => {
+      return typeref.tuple_arity_namespace(0);
     },
     _ => {
       return "";
@@ -21321,6 +21327,9 @@ function scalar_receiver_name(t: typeinfo.Type): string {
     typeinfo.TypeFloat(f) => {
       return float_label(f);
     },
+    typeinfo.TypeVoid(_) => {
+      return typeref.tuple_arity_namespace(0);
+    },
     _ => {
       return "";
     }
@@ -22009,6 +22018,12 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("bool", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
       }
       out = util.append_diags(out, declared_method_diags(c, recv, "bool", mfa.field, s, dest));
+    },
+    typeinfo.TypeVoid(_) => {
+      if s.method_missing(recv, mfa.field) {
+        out = out.append(s.method_fix(dg_at("E043", s.unknown_method_advice("()", mfa.field, recv), mfa.line, mfa.col), mfa, recv));
+      }
+      out = util.append_diags(out, declared_method_diags(c, recv, typeref.tuple_arity_namespace(0), mfa.field, s, dest));
     },
     typeinfo.TypeLanes(l) => {
       let lanes = typeinfo.lanes_spelling(l.width, l.kind);
@@ -47865,7 +47880,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
 }
 
 function e021_derive_scalar(fty: string): bool {
-  return fty == "i32" || fty == "i64" || fty == "u8" || fty == "u16" || fty == "i16" || fty == "u32" || fty == "u64" || fty == "f32" || fty == "f64" || fty == "bool" || fty == "char" || fty == "string";
+  return fty == "i32" || fty == "i64" || fty == "u8" || fty == "u16" || fty == "i16" || fty == "u32" || fty == "u64" || fty == "f32" || fty == "f64" || fty == "bool" || fty == "char" || fty == "string" || fty == "()";
 }
 
 function e021_derive_field_known(mod: ast.Module, fty: string): bool {
@@ -47894,7 +47909,7 @@ function e021_derive_conforms(mod: ast.Module, recv: util.NameIndex, tr: string,
     return false;
   }
   for req in reqs {
-    if e021_recv_method_idx(mod, recv, fty, req, "") < 0 {
+    if e021_recv_method_idx(mod, recv, parser.receiver_namespace(fty), req, "") < 0 {
       return false;
     }
   }
