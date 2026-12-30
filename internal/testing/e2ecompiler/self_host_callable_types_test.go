@@ -12,7 +12,7 @@ func TestSelfHostCallableTypes(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/callable_types_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/callable_types_run.fern", "callable_types")
 	want := strings.Join([]string{
-		"fn()->void",
+		"fn()->()",
 		"unknown(fn names no signature)",
 		"fn(i64,string)->bool",
 		"fn(i32)->array<string>",
