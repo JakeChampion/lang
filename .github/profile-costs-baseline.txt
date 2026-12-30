@@ -66,14 +66,14 @@ profile/arm64-linux/int_loop.minimal.bytes	2152
 profile/arm64-linux/int_loop.minimal.emit	323
 profile/arm64-linux/int_loop.safe.bytes	2392
 profile/arm64-linux/int_loop.safe.emit	385
-profile/arm64-linux/map_string.diagnostic.bytes	103408
-profile/arm64-linux/map_string.diagnostic.emit	11207
-profile/arm64-linux/map_string.hardened.bytes	35448
-profile/arm64-linux/map_string.hardened.emit	7885
-profile/arm64-linux/map_string.minimal.bytes	30136
-profile/arm64-linux/map_string.minimal.emit	6529
-profile/arm64-linux/map_string.safe.bytes	29816
-profile/arm64-linux/map_string.safe.emit	6486
+profile/arm64-linux/map_string.diagnostic.bytes	104640
+profile/arm64-linux/map_string.diagnostic.emit	11370
+profile/arm64-linux/map_string.hardened.bytes	35688
+profile/arm64-linux/map_string.hardened.emit	7941
+profile/arm64-linux/map_string.minimal.bytes	30392
+profile/arm64-linux/map_string.minimal.emit	6586
+profile/arm64-linux/map_string.safe.bytes	30056
+profile/arm64-linux/map_string.safe.emit	6542
 profile/arm64-linux/startup.diagnostic.bytes	9392
 profile/arm64-linux/startup.diagnostic.emit	1150
 profile/arm64-linux/startup.hardened.bytes	2840
@@ -166,17 +166,17 @@ profile/x86-64-linux/int_loop.minimal.ir	12000077
 profile/x86-64-linux/int_loop.safe.bytes	2224
 profile/x86-64-linux/int_loop.safe.emit	298
 profile/x86-64-linux/int_loop.safe.ir	12000077
-profile/x86-64-linux/map_string.diagnostic.bytes	93904
-profile/x86-64-linux/map_string.diagnostic.emit	9862
+profile/x86-64-linux/map_string.diagnostic.bytes	94984
+profile/x86-64-linux/map_string.diagnostic.emit	9991
 profile/x86-64-linux/map_string.diagnostic.ir	141618865	2
-profile/x86-64-linux/map_string.hardened.bytes	31872
-profile/x86-64-linux/map_string.hardened.emit	6937
+profile/x86-64-linux/map_string.hardened.bytes	32224
+profile/x86-64-linux/map_string.hardened.emit	6989
 profile/x86-64-linux/map_string.hardened.ir	43686318	2
-profile/x86-64-linux/map_string.minimal.bytes	26592
-profile/x86-64-linux/map_string.minimal.emit	6393
+profile/x86-64-linux/map_string.minimal.bytes	26864
+profile/x86-64-linux/map_string.minimal.emit	6457
 profile/x86-64-linux/map_string.minimal.ir	44057249	2
-profile/x86-64-linux/map_string.safe.bytes	28192
-profile/x86-64-linux/map_string.safe.emit	6501
+profile/x86-64-linux/map_string.safe.bytes	28208
+profile/x86-64-linux/map_string.safe.emit	6553
 profile/x86-64-linux/map_string.safe.ir	42265864	2
 profile/x86-64-linux/startup.diagnostic.bytes	9448
 profile/x86-64-linux/startup.diagnostic.emit	956
