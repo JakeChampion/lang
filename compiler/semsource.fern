@@ -3732,6 +3732,10 @@ function block_type(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.T
     if (semtypes.equal(expected, typeinfo.t_string()) && semtypes.equal(checked(e, s), typeinfo.t_str())) {
       return typeinfo.t_str();
     }
+    // `kernel_argument` takes the number out of the socket after the block.
+    if (ssasem.is_i32(expected) && semtypes.is_socket(checked(e, s))) {
+      return checked(e, s);
+    }
     return expected;
   }
   let ty = checked(e, s);

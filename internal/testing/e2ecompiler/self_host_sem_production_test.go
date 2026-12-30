@@ -2945,6 +2945,7 @@ function main(): i32 {
 }
 `},
 	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/identity";
+import "std/poll";
 import "std/process";
 import "std/signal";
 import "std/workdir";
@@ -2971,15 +2972,16 @@ function signals(): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
-    let fds: i32[] = [timer_fd(1)];
-    if (poll(fds, 2000) > 0) { n = n + 1; }
-    if (poll([], 0) == 0) { n = n + 1; }
+    let fds: i32[] = [poll.timer(1).token];
+    if (poll.wait(fds, 2000) > 0) { n = n + 1; }
+    if (poll.wait([], 0) == 0) { n = n + 1; }
     return n;
 }
 function main(): i32 { return signals(); }
 `},
 	{name: "os-floor-sockets-and-ids", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/filesystem";
 import "std/identity";
+import "std/poll";
 import "std/process";
 function sockets(): i32 {
     let n: i32 = 0;
@@ -2990,7 +2992,7 @@ function sockets(): i32 {
             let a: Socket = tcp_accept(listener);
             if (a.fd >= 0) {
                 if (tcp_send_bytes(c, [112u8, 105u8, 110u8, 103u8]) == 4) { n = n + 1; }
-                if (tcp_pollable(c.fd) == c.fd) { n = n + 1; }
+                if (poll.socket(c.fd).token == c.fd) { n = n + 1; }
                 let got: u8[] = __alloc_u8(16);
                 if (tcp_recv_into(a, got) == 4 && got[0] as i32 == 112) { n = n + 1; }
                 if (tcp_close(a) >= 0) { n = n + 1; }
@@ -4865,7 +4867,8 @@ function main(): i32 {
 		"runtime __fern_sp_exec_at: produced", "runtime __fern_proc_fork: produced",
 		"runtime __fern_proc_waitpid: produced", "runtime __fern_signal_mask: produced",
 		"runtime __fern_timer_fd: produced",
-	}, src: `import "std/signal";
+	}, src: `import "std/poll";
+import "std/signal";
 
 function main(): i32 {
     let n: i32 = 0;
@@ -4877,7 +4880,7 @@ function main(): i32 {
     n = n + st * 1000;
     let old: i64 = signal.block(0 as i64);
     if (old >= (0 as i64)) { n = n + 1; }
-    let tfd: i32 = timer_fd(5);
+    let tfd: i32 = poll.timer(5).token;
     if (tfd >= 0) { n = n + 1; }
     return n % 256;
 }

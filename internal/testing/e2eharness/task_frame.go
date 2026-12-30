@@ -2,6 +2,7 @@ package e2eharness
 
 const TaskFrameProgram = `import "std/time";
 import "std/async";
+import "std/poll";
 import "std/i32";
 import "std/string";
 
@@ -12,7 +13,7 @@ function hold_views(s: string): i32 {
   let own: string = s + "!!";
   let w: str = own.trim();
   let b: [u8] = s.as_bytes();
-  let set: i32[] = [timer_fd(10), 1];
+  let set: i32[] = [poll.timer(10).token, 1];
   let r: i32 = 0 - 1;
   if let Woke(at) = async.wait_any(set, None) {
     r = at;
@@ -24,7 +25,7 @@ function hold_views(s: string): i32 {
 function counter(): i32 {
   let n: i32 = 0;
   let bump: () => i32 = (): i32 => { n = n + 1; return n; };
-  let set: i32[] = [timer_fd(10), 1];
+  let set: i32[] = [poll.timer(10).token, 1];
   let r: i32 = 0 - 1;
   if let Woke(at) = async.wait_any(set, None) {
     r = at;
@@ -45,7 +46,7 @@ function counter(): i32 {
   total = total + gone.len();
   let i: i32 = 0;
   while (i < 3) {
-    let set: i32[] = [timer_fd(5), 1];
+    let set: i32[] = [poll.timer(5).token, 1];
     let r: i32 = 0 - 1;
     if let Woke(at) = async.wait_any(set, None) {
       r = at;

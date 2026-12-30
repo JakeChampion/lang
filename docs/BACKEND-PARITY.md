@@ -362,7 +362,8 @@ and the tokens it waits on carry their own capability (`tcp_pollable` is
 on, which only the two wasi profiles grant, so E066 refuses them on the
 natives and the freestanding targets. A native readiness token is the
 descriptor itself, a native deadline is the wait's timeout, and `timer_fd`
-is the native timer. std/async reaches the timer and the drop under a
+is the native timer. A program reaches all of these through `std/poll`.
+`std/async` reaches the timer and the drop under a
 `target_os()` branch. Both interpreters answer them as a host without
 pollables would: -1 for a timer and a `wasm_poll`, 0 for a block and a drop.
 

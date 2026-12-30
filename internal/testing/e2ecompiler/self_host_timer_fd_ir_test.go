@@ -12,10 +12,11 @@ func TestSelfHostTimerFdIRX86_64(t *testing.T) {
 		src  string
 		exit int
 	}{
-		{"timerfd-ready", `function main(): i32 {
-    let fd: i32 = timer_fd(1);
+		{"timerfd-ready", `import "std/poll";
+function main(): i32 {
+    let fd: i32 = poll.timer(1).token;
     let fds: i32[] = [fd];
-    return poll(fds, 500);
+    return poll.wait(fds, 500);
 }`, 0},
 	}
 

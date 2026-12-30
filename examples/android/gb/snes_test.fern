@@ -122,14 +122,14 @@ function test_slow(): test.TestOutcome {
 }
 
 // Writes each pair of an address and a byte.
-function set(m: snes.Machine, pairs: i32[]): void {
+function set(m: snes.Machine, pairs: i32[]): () {
   for k in 0..pairs.len() / 2 {
     bus.write(m.g, pairs[k * 2], pairs[k * 2 + 1]);
   }
 }
 
 // Writes `words` in the memory of the display from the word `a`.
-function show(m: snes.Machine, a: i32, words: i32[]): void {
+function show(m: snes.Machine, a: i32, words: i32[]): () {
   set(m, [0x2115, 0x80, 0x2116, a & 255, 0x2117, a >> 8]);
   for w in words {
     set(m, [0x2118, w & 255, 0x2119, w >> 8]);
@@ -137,14 +137,14 @@ function show(m: snes.Machine, a: i32, words: i32[]): void {
 }
 
 // Sets the colour `k` of the palettes.
-function paint(m: snes.Machine, k: i32, color: i32): void {
+function paint(m: snes.Machine, k: i32, color: i32): () {
   set(m, [0x2121, k, 0x2122, color & 255, 0x2122, color >> 8]);
 }
 
 // The background 1 of the mode 1 has a white tile at the tile 2 of the
 // line 1. The objects are red, and the colour behind is black. The objects
 // have 4 bytes each in `objects`.
-function drawn(m: snes.Machine, objects: i32[]): void {
+function drawn(m: snes.Machine, objects: i32[]): () {
   set(m, [0x2100, 0x80, 0x2105, 1, 0x210B, 1, 0x2101, 1, 0x212C, 0x11]);
   show(m, 0x1010, [255, 255, 255, 255, 255, 255, 255, 255]);
   show(m, 0x2010, [255, 255, 255, 255, 255, 255, 255, 255]);

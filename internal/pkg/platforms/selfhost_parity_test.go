@@ -198,20 +198,6 @@ func TestSelfHostEntryShapesMatch(t *testing.T) {
 	}
 }
 
-func TestSelfHostEquivalentsMatch(t *testing.T) {
-	body := regexp.MustCompile(`(?s)function equivalent\(builtin: string\): string \{(.*?)\n\}`).FindStringSubmatch(readSelfHostPlatforms(t))
-	if body == nil {
-		t.Fatalf("no equivalent() found in %s — the extraction pattern has gone stale", selfHostPlatformsSrc)
-	}
-	found := map[string]string{}
-	for _, m := range regexp.MustCompile(`if \(builtin == "([^"]+)"\) \{\s*return "([^"]+)";`).FindAllStringSubmatch(body[1], -1) {
-		found[m[1]] = m[2]
-	}
-	if !maps.Equal(found, equivalents) {
-		t.Errorf("equivalents here %v, in the self-host %v", equivalents, found)
-	}
-}
-
 func TestSelfHostProvidersMatch(t *testing.T) {
 	src := readSelfHostPlatforms(t)
 	list := regexp.MustCompile(`(?s)pub function providable\(\): string\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(src)

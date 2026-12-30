@@ -23,7 +23,7 @@ function get(g: block.Block, word: i32): i32 {
   return block.get(g, word);
 }
 
-function set(g: block.Block, word: i32, v: i32): void {
+function set(g: block.Block, word: i32, v: i32): () {
   block.set(g, word, v);
 }
 
@@ -64,7 +64,7 @@ function object_x(g: block.Block, k: i32): i32 {
 }
 
 // Draws the 8 dots of an object at `x`, over the objects that are there.
-function object_dots(g: block.Block, x: i32, dots: i32, turned: bool, base: i32, word: i32): void {
+function object_dots(g: block.Block, x: i32, dots: i32, turned: bool, base: i32, word: i32): () {
   for k in 0..8 {
     let v = dots >> (if (turned) { 7 - k } else { k }) * 4 & 15;
     let at = x + k;
@@ -127,7 +127,7 @@ function object(g: block.Block, k: i32, line: i32, count: i32): i32 {
   return tiles;
 }
 
-function object_flag(g: block.Block, bit: i32): void {
+function object_flag(g: block.Block, bit: i32): () {
   set(g, state.OBJECT_FLAGS, get(g, state.OBJECT_FLAGS) | bit);
 }
 
@@ -155,7 +155,7 @@ function objects_found(g: block.Block, line: i32): i32 {
 // The objects go in their row. The console draws the last object first,
 // so an object that is before the others loses its tiles when the line has
 // too many.
-pub function objects(g: block.Block, line: i32): void {
+pub function objects(g: block.Block, line: i32): () {
   row.cleared(g, row.OBJECTS_AT, 256);
   let count = objects_found(g, line);
   let tiles = 0;

@@ -21,7 +21,7 @@ func TestSelfHostWasmPollGuestStorage(t *testing.T) {
 		{"poll(ps, 2147483647)", 2147483647}, {"poll(ps, 0 - 2147483647 - 1)", -2147483648}} {
 		t.Run(tc.expr, func(t *testing.T) {
 			cmd := runX86_64Bin(runner, bin)
-			cmd.Stdin = strings.NewReader(e2eharness.WasiPollStorageProbe(tc.expr))
+			cmd.Stdin = strings.NewReader(e2eharness.WasiPollStorageProbe(e2eharness.WasiPollBuiltins, tc.expr))
 			wat, err := cmd.Output()
 			if err != nil {
 				t.Fatal(err)
@@ -38,14 +38,14 @@ func TestSelfHostWasmPollGuestStorage(t *testing.T) {
 func TestSelfHostWasmPollLifecycleCensus(t *testing.T) {
 	for _, expr := range []string{"wasm_poll(ps)", "poll(ps, -1)", "poll(ps, 0)", "poll(ps, 5)"} {
 		t.Run(expr, func(t *testing.T) {
-			component := buildWasiSocketCensusComponent(t, e2eharness.WasiPollCensusProbe(expr))
+			component := buildWasiSocketCensusComponent(t, e2eharness.WasiPollCensusProbe(e2eharness.WasiPollBuiltins, expr))
 			e2eharness.CheckWasiSocketCensus(t, component)
 		})
 	}
 }
 
 func TestSelfHostWasmPollDeadlines(t *testing.T) {
-	for _, tc := range e2eharness.WasiPollDeadlineCases("", "monotonic_ns()") {
+	for _, tc := range e2eharness.WasiPollDeadlineCases(e2eharness.WasiPollBuiltins) {
 		t.Run(tc.Name, func(t *testing.T) {
 			component := buildWasiSocketCensusComponent(t, tc.Source)
 			e2eharness.CheckWasiSocketCensus(t, component)

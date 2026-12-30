@@ -56,10 +56,11 @@ function main(): i32 {
 
 	t.Run("poll_empty_set", func(t *testing.T) {
 		const src = `import "core/int";
+import "std/poll";
 
 function main(): i32 {
     let fds: i32[] = [];
-    print(poll(fds, 0).to_string());
+    print(poll.wait(fds, 0).to_string());
     return 0;
 }
 `

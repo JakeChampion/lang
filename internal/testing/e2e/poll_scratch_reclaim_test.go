@@ -59,11 +59,12 @@ func checkPollScratch(t *testing.T, target, qemu string) {
 			}
 			dir := t.TempDir()
 			path := filepath.Join(dir, "probe.fern")
-			src := fmt.Sprintf(`function exercise(): i32 {
+			src := fmt.Sprintf(`import "std/poll";
+function exercise(): i32 {
     let fds: i32[] = %s;
     let i: i32 = 0;
     while (i < %d) {
-        if (poll(fds, %d) != %d) { return 1; }
+        if (poll.wait(fds, %d) != %d) { return 1; }
         i = i + 1;
     }
     return 0;

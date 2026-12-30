@@ -1,6 +1,7 @@
 package e2eharness
 
 const TaskCombinatorsProgram = `import "std/async";
+import "std/poll";
 import "std/clock";
 import "std/i32";
 import "std/time";
@@ -9,7 +10,7 @@ import "std/time";
 // Its defer runs either way.
 function nap(label: string, ms: i32, v: i32): i32 {
   defer print("done " + label);
-  let set: i32[] = [timer_fd(ms), 1];
+  let set: i32[] = [poll.timer(ms).token, 1];
   if let async.Wake.Cancelled = async.wait_any(set, None) {
     print("cancelled " + label);
     return 0 - 1;
@@ -27,7 +28,7 @@ function mk(v: i32): async.Future[i32] {
 
 // later is a future that resolves to v once its timer fires.
 function later(ms: i32, v: i32): async.Future[i32] {
-  let set: i32[] = [timer_fd(ms), 1];
+  let set: i32[] = [poll.timer(ms).token, 1];
   return Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => mk(v));
 }
 

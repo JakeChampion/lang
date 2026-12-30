@@ -15,20 +15,22 @@ import (
 func TestSelfHostWasmSemanticTCPPollable(t *testing.T) {
 	wasmtime := e2eharness.Wasmtime(t)
 	dir := t.TempDir()
-	driver := selfHostCLIForHost(t).cli
+	h := selfHostCLIForHost(t)
+	driver := h.cli
 	src, wat := filepath.Join(dir, "main.fern"), filepath.Join(dir, "main.wat")
-	const probe = `function main(): i32 {
+	const probe = `import "std/poll";
+function main(): i32 {
     let fd: Socket = tcp_listen(0);
     if (fd.fd < 0) { return 1; }
-    let p: i32 = tcp_pollable(fd.fd);
-    if (p < 0) { return 2; }
-    if (wasm_pollable_drop(p) != 0) { return 3; }
+    let p = poll.socket(fd.fd);
+    if (p.token < 0) { return 2; }
+    if (!p.close()) { return 3; }
     return tcp_close(fd);
 }`
 	if err := os.WriteFile(src, []byte(probe), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(driver, "-target", "wasm32-wasi", "-emit", "asm", "-o", wat, src)
+	cmd := exec.Command(driver, "-target", "wasm32-wasi", "-emit", "asm", "-o", wat, src, h.stdlib)
 	cmd.Env = append(os.Environ(), "FERN_STRICT_IR=1", "FERN_SEM_IR_REPORT=1")
 	report, err := cmd.CombinedOutput()
 	if err != nil {
@@ -43,7 +45,7 @@ func TestSelfHostWasmSemanticTCPPollable(t *testing.T) {
 		t.Fatal("semantic tcp_pollable call was not emitted")
 	}
 	component := filepath.Join(dir, "main.wasm")
-	if out, err := exec.Command(driver, "-target", "wasm32-wasi", "-o", component, src).CombinedOutput(); err != nil {
+	if out, err := exec.Command(driver, "-target", "wasm32-wasi", "-o", component, src, h.stdlib).CombinedOutput(); err != nil {
 		t.Fatalf("compile to a component: %v\n%s", err, out)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

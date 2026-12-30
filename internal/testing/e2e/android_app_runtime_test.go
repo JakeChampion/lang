@@ -38,13 +38,14 @@ func TestAndroidAppRuntimeFallback(t *testing.T) {
 	}
 	src := filepath.Join(t.TempDir(), "fallback.fern")
 	body := `import "std/async";
+import "std/poll";
 function invalid(): Socket {
   unsafe { return __socket_from_fd(-1); }
 }
 function main(): i32 {
   let d: async.RealDriver = async.real_driver_io_uring();
   if (d.io_uring()) { return 1; }
-  if (poll([-1], 0) != -1) { return 2; }
+  if (poll.wait([-1], 0) != -1) { return 2; }
   if (tcp_accept(invalid()).fd != -9) { return 3; }
   let handle: i32 = d.handle();
   if (handle < 0) { return 4; }

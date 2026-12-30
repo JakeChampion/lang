@@ -367,13 +367,8 @@ func (v Violation) Message(entryModule string) string {
 	if _, ok := providerSignatures[v.Capability]; ok {
 		msg += fmt.Sprintf("; or import a module with a `@provide(\"%s\")` function", v.Capability)
 	}
-	if alt, ok := equivalents[v.Builtin]; ok && HasCapability(v.Target, gatedBuiltins[alt]) {
-		msg += fmt.Sprintf("; use `%s`, which this target provides", alt)
-	}
 	return msg
 }
-
-var equivalents = map[string]string{"timer_fd": "wasm_timer_pollable", "wasm_timer_pollable": "timer_fd"}
 
 // providerSignatures holds each capability that a module can implement with
 // @provide, and the signature of its provider. A `log` provider is a byte sink

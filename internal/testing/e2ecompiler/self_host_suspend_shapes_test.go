@@ -10,9 +10,10 @@ import (
 
 const suspendShapesProgram = `import "std/time";
 import "std/async";
+import "std/poll";
 
 function wait(): i32 {
-  let set: i32[] = [timer_fd(5), 1];
+  let set: i32[] = [poll.timer(5).token, 1];
   match (async.wait_any(set, None)) {
     Woke(i) => {
       return i;

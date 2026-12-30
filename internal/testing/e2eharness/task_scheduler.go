@@ -2,12 +2,13 @@ package e2eharness
 
 const TaskSchedulerProgram = `import "std/time";
 import "std/async";
+import "std/poll";
 import "std/i32";
 
 // leaf parks twice: once per call. mid calls it inside a loop and a branch;
 // top holds a string across the whole thing.
 function leaf(n: i32): i32 {
-  let set: i32[] = [timer_fd(1), 1];
+  let set: i32[] = [poll.timer(1).token, 1];
   if let Woke(r) = async.wait_any(set, None) {
     return r + n;
   }
