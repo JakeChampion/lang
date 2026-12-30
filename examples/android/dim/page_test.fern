@@ -224,6 +224,24 @@ function test_permission(): test.TestOutcome {
   return test.assert_eq(taken(f), "note Screen darker by 40%;");
 }
 
+// Each colour has 40 dp of its own in the card on a phone that is 320 dp wide.
+function test_narrow(): test.TestOutcome {
+  let f = fake();
+  let s = sim.resized(ready(f), 880, 1760);
+  saved(s, "narrow");
+  let last = 0;
+  for t in dim.tints() {
+    let Some((x, _)) = sim.place_of(s, t.name + " tint, " + (if (t.name == "None") { "selected" } else { "not selected" }), 0) else {
+      return test.fail(t.name + " is not on the screen");
+    };
+    if (x - last < 110 || x + 55 > 792) {
+      return test.fail(t.name + " has its middle at " + x.to_string() + " of 880, after " + last.to_string());
+    }
+    last = x;
+  }
+  return test.assert_eq(taken(f), "");
+}
+
 function test_notice(): test.TestOutcome {
   let f = fake();
   let s = sim.send(sim.send(ready(f), page.Notify(dim.Hidden)), page.Turn);
@@ -245,6 +263,7 @@ function main(): i32 {
   r = r.it("a new start of the phone", test_a_new_start_of_the_phone);
   r = r.it("a new overlay gets the colour", test_overlay_again);
   r = r.it("the notification goes again at a Resume", test_permission);
+  r = r.it("each colour is in its card on a narrow phone", test_narrow);
   r = r.it("no notification and a quiet one", test_notice);
   return r.finish();
 }

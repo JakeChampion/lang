@@ -103,6 +103,7 @@ import "core/cmp";
 import "core/error";
 import "std/fax";
 import "std/i32";
+import "std/mq";
 
 <<the bitmap and the errors>>
 
@@ -329,30 +330,6 @@ A context is one byte: twice the number of its state, and the more probable bit.
 
 ```fern
 <<the arithmetic decoder>>=
-// For each context byte, the size of the smaller part of the interval.
-const QE: i32[] = [
-  0x5601, 0x5601, 0x3401, 0x3401, 0x1801, 0x1801, 0x0ac1, 0x0ac1, 0x0521, 0x0521, 0x0221, 0x0221, 0x5601, 0x5601, 0x5401, 0x5401,
-  0x4801, 0x4801, 0x3801, 0x3801, 0x3001, 0x3001, 0x2401, 0x2401, 0x1c01, 0x1c01, 0x1601, 0x1601, 0x5601, 0x5601, 0x5401, 0x5401,
-  0x5101, 0x5101, 0x4801, 0x4801, 0x3801, 0x3801, 0x3401, 0x3401, 0x3001, 0x3001, 0x2801, 0x2801, 0x2401, 0x2401, 0x2201, 0x2201,
-  0x1c01, 0x1c01, 0x1801, 0x1801, 0x1601, 0x1601, 0x1401, 0x1401, 0x1201, 0x1201, 0x1101, 0x1101, 0x0ac1, 0x0ac1, 0x09c1, 0x09c1,
-  0x08a1, 0x08a1, 0x0521, 0x0521, 0x0441, 0x0441, 0x02a1, 0x02a1, 0x0221, 0x0221, 0x0141, 0x0141, 0x0111, 0x0111, 0x0085, 0x0085,
-  0x0049, 0x0049, 0x0025, 0x0025, 0x0015, 0x0015, 0x0009, 0x0009, 0x0005, 0x0005, 0x0001, 0x0001, 0x5601, 0x5601,
-];
-
-// For each context byte, the context byte after the more probable bit.
-const AFTER_MORE: u8[] = [
-  2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 76, 77, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 58, 59, 30, 31, 32, 33,
-  34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65,
-  66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 90, 91, 92, 93,
-];
-
-// For each context byte, the context byte after the less probable bit.
-const AFTER_LESS: u8[] = [
-  3, 2, 12, 13, 18, 19, 24, 25, 58, 59, 66, 67, 13, 12, 28, 29, 28, 29, 28, 29, 34, 35, 36, 37, 40, 41, 42, 43, 29, 28, 28, 29,
-  30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-  60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 92, 93,
-];
-
 // The state of the decoder: the code register, the interval, the count
 // of the bits before the next byte, the offset of the byte that the
 // decoder took last, the end of the data, the last bit, and the
@@ -360,38 +337,19 @@ const AFTER_LESS: u8[] = [
 // starts at.
 struct Coder { c: i64, a: i32, ct: i32, at: i32, end: i32, bit: i32, cx: u8[], pos: i64 }
 
-function byte_at(data: [u8], at: i32, end: i32): i64 {
-  return if (at < end) { data[at] as i64 } else { 0xffi64 };
-}
-
-// The code register `c` with the byte after the byte at `at`, the count
-// of the new bits, and the offset of that byte. After the byte 0xFF, a
-// byte above 0x8F is a marker: that is the end of the code, and the
-// decoder takes 1 bits.
-function fed(data: [u8], c: i64, at: i32, end: i32): (i64, i32, i32) {
-  let next = byte_at(data, at + 1, end);
-  if (byte_at(data, at, end) != 0xffi64) {
-    return (c + (next << 8), 8, at + 1);
-  }
-  if (next > 0x8fi64) {
-    return (c + 0xff00i64, 8, at);
-  }
-  return (c + (next << 9), 7, at + 1);
-}
-
 // A decoder for the bytes of `data` from `at` to `end`, with `count`
 // contexts.
 function coder(data: [u8], at: i32, end: i32, count: i32): Coder {
-  let (c, ct, next) = fed(data, byte_at(data, at, end) << 16, at, end);
-  return Coder { c: c << 7, a: 0x8000, ct: ct - 7, at: next, end: end, bit: 0, cx: __alloc_u8(count), pos: 8i64 * (at as i64) };
+  let (c, ct, next) = mq.begun(data, at, end);
+  return Coder { c: c, a: 0x8000, ct: ct, at: next, end: end, bit: 0, cx: __alloc_u8(count), pos: 8i64 * (at as i64) };
 }
 
 // `s` with the arithmetic decoder at its start for the bytes of `data`
 // from `at`. The contexts stay.
 function (own s: Coder) restarted(data: [u8], at: i32): Coder {
   let Coder { end, cx, pos, .. } = s;
-  let (c, ct, next) = fed(data, byte_at(data, at, end) << 16, at, end);
-  return Coder { c: c << 7, a: 0x8000, ct: ct - 7, at: next, end: end, bit: 0, cx: cx, pos: pos };
+  let (c, ct, next) = mq.begun(data, at, end);
+  return Coder { c: c, a: 0x8000, ct: ct, at: next, end: end, bit: 0, cx: cx, pos: pos };
 }
 
 // `s` with its next Huffman code at the bit `pos` of the data.
@@ -399,43 +357,16 @@ function (own s: Coder) at_bit(pos: i64): Coder {
   return Coder { ...s, pos: pos };
 }
 
-// The registers of the decoder, a context byte and a bit.
-struct Step { c: i64, a: i32, ct: i32, at: i32, v: u8, bit: i32 }
-
-// The registers after a bit that makes the interval smaller than its
-// least size, and the context byte after the bit. `a` is the interval
-// less `qe`, and `v` is the context byte of the bit.
-function step(data: [u8], code: i64, a: i32, count: i32, place: i32, end: i32, v: i32, qe: i32): Step {
-  let lower = code >> 16 < qe as i64;
-  let c = if (lower) { code } else { code - (qe as i64 << 16) };
-  let less = lower != a < qe;
-  let size = if (lower) { qe } else { a };
-  let ct = count;
-  let at = place;
-  while ((size & 0x8000) == 0) {
-    if (ct == 0) {
-      let (more, bits, next) = fed(data, c, at, end);
-      c = more;
-      ct = bits;
-      at = next;
-    }
-    size <<= 1;
-    c <<= 1;
-    ct -= 1;
-  }
-  return Step { c: c, a: size, ct: ct, at: at, v: if (less) { AFTER_LESS[v] } else { AFTER_MORE[v] }, bit: if (less) { 1 - (v & 1) } else { v & 1 } };
-}
-
 // `s` after one bit with the context `k`. The bit is `bit`.
 function (own s: Coder) next(data: [u8], k: i32): Coder {
   let Coder { c, a, ct, at, end, cx, pos, .. } = s;
   let v = cx[k] as i32;
-  let qe = QE[v];
+  let qe = mq.QE[v];
   a -= qe;
   if (c >> 16 >= qe as i64 && (a & 0x8000) != 0) {
     return Coder { c: c - (qe as i64 << 16), a: a, ct: ct, at: at, end: end, bit: v & 1, cx: cx, pos: pos };
   }
-  let n = step(data, c, a, ct, at, end, v, qe);
+  let n = mq.step(data, c, a, ct, at, end, v, qe);
   return Coder { c: n.c, a: n.a, ct: n.ct, at: n.at, end: end, bit: n.bit, cx: cx.with(k, n.v), pos: pos };
 }
 ```
@@ -901,13 +832,13 @@ function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i3
     for j in 0..count {
       let i = if (usual) { context } else { moved(context, bits, g, 8 * k + j, y) };
       let v = cx[i] as i32;
-      let qe = QE[v];
+      let qe = mq.QE[v];
       a -= qe;
       if (c >> 16 >= qe as i64 && (a & 0x8000) != 0) {
         c -= qe as i64 << 16;
         d = v & 1;
       } else {
-        let n = step(data, c, a, ct, at, end, v, qe);
+        let n = mq.step(data, c, a, ct, at, end, v, qe);
         c = n.c;
         a = n.a;
         ct = n.ct;
