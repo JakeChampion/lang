@@ -4775,7 +4775,7 @@ groups are the order of work. Each sub-issue names its group.
   test. **All of #9085's five are lowered now**, and the completeness test
   landed with no exemption list: `TestSelfHostKnowsEveryNativeBuiltin` in
   `internal/check/checker` pins every bare builtin the checker registers against
-  `builtin_function_names()` in the self-hosted parser, and fails naming
+  `builtin_function_names()` in `compiler/builtinsigs.fern`, and fails naming
   each one that is missing. Lowered: `sleep_ns` (266), `rename` (267),
   `chmod` (268), `set_file_times` (269), `statfs` (270), `process_alive`
   (271), `rlimit_nofile` (272), `truncate` (273), `mknod` (274),

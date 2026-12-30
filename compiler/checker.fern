@@ -3717,7 +3717,7 @@ function is_resolvable_value(name: string, s: Scope): bool {
   if (floor >= 0 || name.starts_with("__raw_") || name.starts_with("__syscall")) {
     return floor >= 0 && raw_floor_allowed(s.sigs, name);
   }
-  return is_resolvable_raw_name(name) || parser.is_builtin_function(name);
+  return is_resolvable_raw_name(name) || builtinsigs.is_builtin_function(name);
 }
 
 // The parser's desugar names, the runtime's own entry points, and the
@@ -27225,7 +27225,7 @@ function (s: Scope) visible_names(): string[] {
     out = astwalk.append_bound_name(out, s.bound_name(i));
     i -= 1;
   }
-  let funcs = parser.builtin_function_names();
+  let funcs = builtinsigs.builtin_function_names();
   for sig in s.sigs.sigs {
     if (sig.receiver.len() == 0) {
       funcs = funcs.append(sig.name);
