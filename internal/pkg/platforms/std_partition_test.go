@@ -376,6 +376,7 @@ var stdlibModuleReach = map[string]string{
 	"std/i16":                                 "",
 	"std/i18n":                                "fs",
 	"std/i32":                                 "",
+	"std/icc":                                 "",
 	"std/i64":                                 "",
 	"std/io":                                  "env,fs,random,stdin",
 	"std/io/traits":                           "",
