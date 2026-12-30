@@ -4,12 +4,15 @@
 import "std/deflate";
 import "std/fuzz";
 import "std/hex";
+import "std/base64";
 import "std/i32";
+import "std/icc";
 import "std/option";
 import "std/pdf/read";
 import "std/pdf/render";
 import "std/result";
 import "std/test";
+import "./icc_vectors";
 import "./pdf_render_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -386,7 +389,9 @@ function test_colours(): test.TestOutcome {
     test.assert_eq(pixel("0.2 0.4 0.6 0.1 k" + square, 3, 3), "178 127 76"),
     test.assert_eq(pixel("2 -1 0.5 rg" + square, 3, 3), "255 0 128"),
     test.assert_eq(in_space("/Icc cs 1 0.5 0 sc"), "255 128 0"),
-    test.assert_eq(in_space("/Cal cs 0 1 0.2 scn"), "0 255 51"),
+    // The white point of `Cal` has equal parts, which is not the white of
+    // sRGB.
+    test.assert_eq(in_space("/Cal cs 0 1 0.2 scn"), "0 255 34"),
     test.assert_eq(in_space("0.5 g /Spot cs 0.5 scn"), "0 0 0"),
     test.assert_eq(in_space("0.5 g /None cs"), "0 0 0"),
     test.assert_eq(in_space("/Ink cs"), "255 255 255"),
@@ -400,6 +405,83 @@ function test_colours(): test.TestOutcome {
     // The colour of a stroke is not the colour of a fill.
     test.assert_eq(pixel("0 0 1 RG 1 0 0 rg 4 w 0 8 m 16 8 l S", 3, 8), "0 0 255"),
     test.assert_eq(pixel("0 0 1 RG 1 0 0 rg 0 0 1 rg 0.5 G" + square, 3, 3), "0 0 255"),
+  ]);
+}
+
+// The bytes of the profile `name` of the vectors of std/icc.
+function profile_named(name: string): u8[] {
+  for c in icc_vectors.cases() {
+    if c.name == name {
+      return base64.decode(c.profile).unwrap_or([]);
+    }
+  }
+  return [];
+}
+
+// The object of a stream with the bytes `data` of a profile, for a space
+// with `n` numbers.
+function profile_stream(data: [u8], n: i32): string {
+  let digits = hex.encode(data);
+  return "<< /N " + n.to_string() + " /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream";
+}
+
+// The levels that std/icc gives for the colour `n` in the profile `name`.
+function in_profile(name: string, n: [f64]): string {
+  let Ok(p) = icc.parse(profile_named(name)) else {
+    return "no profile";
+  };
+  let (r, g, b) = p.srgb(n);
+  return f"{r} {g} {b}";
+}
+
+// The numbers of a white point and a matrix for a `CalRGB` space with
+// the white and the primaries of sRGB.
+const SRGB_CAL: string = "/WhitePoint [0.9505 1 1.089] /Matrix [0.4124 0.2126 0.0193 0.3576 0.7152 0.1192 0.1805 0.0722 0.9505]";
+
+// The colour of a fill of a page with the content `content`, with
+// calibrated spaces and spaces of ICC profiles.
+function profile_pixel(content: string): string {
+  let p3 = profile_named("the P3 primaries");
+  let cal = "/Lin [/CalRGB << " + SRGB_CAL + " >>] /Curved [/CalRGB << " + SRGB_CAL + " /Gamma [2.2 2.2 2.2] >>] /G1 [/CalGray << /WhitePoint [0.9505 1 1.089] >>] /G2 [/CalGray << /WhitePoint [0.9505 1 1.089] /Gamma 3 >>]";
+  let device = " /NoWhite [/CalGray << /Gamma 3 >>] /FewGammas [/CalRGB << " + SRGB_CAL + " /Gamma [3 3] >>]";
+  let profiles = " /P3 [/ICCBased 5 0 R] /Same [/ICCBased 6 0 R] /Gray [/ICCBased 7 0 R] /Wrong [/ICCBased 8 0 R] /Bad [/ICCBased 9 0 R] /Inks [/ICCBased 11 0 R]";
+  let more = " /Spot [/Separation /Gold [/ICCBased 5 0 R] 10 0 R] /Table [/Indexed [/ICCBased 5 0 R] 1 <000000 CC6633>]";
+  let extra = [
+    profile_stream(p3, 3),
+    profile_stream(profile_named("the sRGB primaries and curve"), 3),
+    profile_stream(profile_named("a gray profile with a gamma"), 1),
+    profile_stream(p3, 1),
+    profile_stream("not a profile".bytes(), 3),
+    "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [0.8 0.4 0.2] /N 1 >>",
+    profile_stream(p3, 4),
+  ];
+  return pixel_of("/ColorSpace << " + cal + device + profiles + more + " >>", content + " 0 0 16 16 re f", extra, 3, 3);
+}
+
+// A calibrated space and a space of an ICC profile give the colour of
+// sRGB for a colour. A gamma of 1 is linear light, so one half is the
+// level 188.
+function test_profiles(): test.TestOutcome {
+  let p3 = in_profile("the P3 primaries", [0.8, 0.4, 0.2]);
+  let gray = in_profile("a gray profile with a gamma", [0.25]);
+  return all_of([
+    test.assert_eq(profile_pixel("/Lin cs 0.5 0.5 0.5 sc") + ", " + profile_pixel("/Lin cs 1 0 0 sc") + ", " + profile_pixel("/Lin cs"), "188 188 188, 255 0 0, 0 0 0"),
+    test.assert_eq(profile_pixel("/Curved cs 0.5 0.25 0.75 sc"), "128 61 193"),
+    test.assert_eq(profile_pixel("/G1 cs 0.5 sc") + ", " + profile_pixel("/G2 cs 0.5 sc") + ", " + profile_pixel("/G2 cs 1 sc"), "188 188 188, 99 99 99, 255 255 255"),
+    // A space with no white point, or with two gammas, is a device space
+    // or has no gamma.
+    test.assert_eq(profile_pixel("/NoWhite cs 0.5 sc") + ", " + profile_pixel("/FewGammas cs 0.5 0.5 0.5 sc"), "128 128 128, 188 188 188"),
+    // The colours of a profile, also as the second space of an ink and as
+    // the space of a table.
+    test.assert_eq(p3 + ", " + gray, "219 94 31, 62 62 62"),
+    test.assert_eq(profile_pixel("/P3 cs 0.8 0.4 0.2 sc") + ", " + profile_pixel("/Gray cs 0.25 sc"), p3 + ", " + gray),
+    test.assert_eq(profile_pixel("/Spot cs 1 scn") + ", " + profile_pixel("/Table cs 1 sc"), p3 + ", " + p3),
+    test.assert_eq(profile_pixel("/P3 CS 0.8 0.4 0.2 SC 8 w 0 12 m 16 12 l S 0 0 1 1 re W n"), p3),
+    // A profile with the colours of sRGB does not change a colour.
+    test.assert_eq(profile_pixel("/Same cs 0.8 0.4 0.2 sc"), "204 102 51"),
+    // A profile for a different count of numbers, and a stream that is
+    // not a profile, give the device space of the count.
+    test.assert_eq(profile_pixel("/Wrong cs 0.25 sc") + ", " + profile_pixel("/Bad cs 0.8 0.4 0.2 sc") + ", " + profile_pixel("/Inks cs 0 1 1 0 sc"), "64 64 64, 204 102 51, 255 0 0"),
   ]);
 }
 
@@ -1899,13 +1981,20 @@ function test_lookup_budget(): test.TestOutcome {
 // for the bytes that each filter made.
 function test_read_budget(): test.TestOutcome {
   let wide = " ".repeat(1000);
-  let space = "/ColorSpace << /C 5 0 R >>";
+  let (spaces, chosen) = ("", "");
+  for k in 0..20 {
+    spaces += f"/C{k} 5 0 R ";
+    chosen += f"/C{k} cs ";
+  }
+  let space = "/ColorSpace << " + spaces + ">>";
   let state = "/ExtGState << /S << /D [[5 0 R 5 0 R] 0] >> >>";
   let object = "/XObject << /X 5 0 R >>";
   let bomb = hex.encode(deflate.zlib_compress(" ".repeat(50000).bytes(), 6));
   return all_of([
-    // A colour space of 1000 bytes, 20 times.
-    test.assert_eq(reached(space, "/C cs ".repeat(20), ["[/Indexed /DeviceRGB 0 <000000>" + wide + "]"], 60000, 12000), "true false"),
+    // A colour space of 1000 bytes with 20 names. The module reads a
+    // space one time for each name.
+    test.assert_eq(reached(space, chosen, ["[/Indexed /DeviceRGB 0 <000000>" + wide + "]"], 60000, 12000), "true false"),
+    test.assert_eq(reaches(space, "/C0 cs ".repeat(20), ["[/Indexed /DeviceRGB 0 <000000>" + wide + "]"], 12000), true),
     // Two numbers of 1000 bytes in the dashes of a graphics state, 20 times.
     test.assert_eq(reached(state, "/S gs ".repeat(20), [wide + "3"], 100000, 25000), "true false"),
     // A form with a matrix of 1000 bytes, 20 times. Each `Do` uses 1024,
@@ -1963,6 +2052,7 @@ function main(): i32 {
   r = r.it("the unit of a page", test_unit);
   r = r.it("the matrix of a page", test_matrix);
   r = r.it("colour spaces", test_colours);
+  r = r.it("calibrated spaces and ICC profiles", test_profiles);
   r = r.it("a Lab space", test_lab);
   r = r.it("colour spaces with inks", test_inks);
   r = r.it("shadings along a line", test_axial_shadings);

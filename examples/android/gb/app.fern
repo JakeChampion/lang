@@ -342,7 +342,7 @@ function app_main(ctx: usize): usize {
   android.joystick_events(ctx, true);
   let stream = cell_new(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
   let first = Shell { app: control.new(device(ctx, stream), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
-  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, s, e), (s: Shell): i32 => -1);
+  let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, s, e), (s: Shell): i32 => control.timeout(s.app));
   quiet(stream);
   log.info("gb: destroyed");
   return 0 as usize;

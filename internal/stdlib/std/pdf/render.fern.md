@@ -34,7 +34,12 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A section and the same rectangle of the whole picture can be different in a small number of pixels. The move of the view changes the last bit of a place. Thus a place at the edge between two pixels, or between two samples of an image, can go to the other side.
 - Each `section` reads the content of the page from its start, and it has the full budget of a page.
 - `page` gives an error when a content stream of the page does not decode.
-- The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces that the module reads as one of them: `CalGray`, `CalRGB` and `ICCBased` with 1, 3 or 4 numbers. An `Indexed` space with one of those bases gives the colours of its table. The module does not change the colours for the profile of a space.
+- The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces with a profile: `CalGray`, `CalRGB` and `ICCBased`. An `Indexed` space with one of those bases gives the colours of its table.
+- A colour of a `CalGray` or a `CalRGB` space has the sRGB colour that the eye sees as the same colour. `std/icc` gives that colour from the `WhitePoint`, the `Gamma` and the `Matrix` of the space. A `CalRGB` space has a gamma of 1 when `Gamma` does not have three numbers. It has the unit matrix when `Matrix` does not have nine numbers. The module does not read the `BlackPoint`.
+- A calibrated space with no white point is the device space with the same count of numbers. That is also a space with a white point that is not above 0, and the name of the family with no dictionary.
+- An `ICCBased` space has the colours of its profile when `std/icc` reads the profile. That is a gray profile or an RGB profile with a matrix and curves. Its count of channels must be the `N` of the stream. Each other space with 1, 3 or 4 numbers is the device space with that count. Thus a CMYK profile, a profile with a table of colours, and data that is not a profile do not change a colour.
+- A profile whose colours are the colours of sRGB within 1 level does not change a colour.
+- A sample of an image in a space with a profile first becomes a level from 0 to 255. Its colour is then within 1 level of the colour of that level.
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
 - A colour of a `Lab` space has the sRGB colour that the eye sees as the same colour. The module changes the colour from the white point of the space to the white of sRGB with the Bradford method. A colour that sRGB does not have gets the nearest level for each of its red, its green and its blue.
 - A number of a `Lab` colour that is not in its range has the nearest number of the range. The range of L* is 0 to 100, and the `Range` entry gives that of a* and of b*. A pair of that entry that is not in order is -100 and 100.
@@ -127,6 +132,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - `Known` keeps the samples of the images that the module read: 64 images and 67108864 bytes at most, and `with_image_limit` gives a different count of bytes. The oldest images go first. A later paint of such an image does not read it again. That paint uses the budget of the first read, so a page has the same picture with the image and without it.
 - The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The read of a mesh also uses 1 for each number that the module keeps. The paint of a mesh also uses 8 for each triangle. The box of a triangle is its part of the rectangle of the mask. The paint uses 4 for each row of the box, and 1 for each pixel of the box. A patch uses 1 for each corner of its grid, and it uses the work of the triangles of the grid. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
+- A scope also keeps the last 16 colour spaces that its content named. The read of a space uses the cost of its objects, and the cost of the stream of its profile. A space that the scope keeps uses 1 of the budget.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
@@ -179,6 +185,7 @@ function main(): i32 {
 import "core/map";
 import "std/f64";
 import "std/i32";
+import "std/icc";
 import "std/jpeg";
 import "std/jpeg2000";
 import "std/option";
@@ -488,6 +495,10 @@ const NO_INK: i32 = 8;
 
 const LAB: i32 = 9;
 
+// A space with a profile: a calibrated space, or a space of an ICC
+// profile whose colours are not the colours of sRGB.
+const PROFILE: i32 = 10;
+
 // What a `Lab` space keeps. `range` has the least and the largest value
 // of a* and of b*. `light` is a matrix in rows. It gives the red, the
 // green and the blue in linear light for the three parts of the white
@@ -499,11 +510,13 @@ struct Lab { range: f64[], light: f64[] }
 // space of the kind `TINT` has its tint function in `tint`. Its `base` is
 // the kind of the space of the outputs of that function. A space of the
 // kind `LAB`, and a space whose `base` is `LAB`, has one item in `lab`.
-struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[], lab: Lab[] }
+// A space of the kind `PROFILE`, and a space whose `base` is `PROFILE`,
+// has one item in `profile`.
+struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[], lab: Lab[], profile: icc.Profile[] }
 
 @inline
 function plain(kind: i32): Space {
-  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [] };
+  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [], profile: [] };
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
@@ -551,14 +564,6 @@ function device(kind: i32, n: f64[]): Color {
   return Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
 }
 
-// The level of the sRGB colour for the linear light `x`.
-function encoded(x: f64): i32 {
-  if !(x > 0.0031308) {
-    return level(12.92 * x);
-  }
-  return level(1.055 * x.pow(1.0 / 2.4) - 0.055);
-}
-
 // The part of the white point for the value `t` of a `Lab` colour.
 @inline
 function uncubed(t: f64): f64 {
@@ -586,12 +591,20 @@ function lab_color(s: Lab, n: f64[]): Color {
   let y = uncubed(m);
   let z = uncubed(m - held(part(n, 2), s.range[2], s.range[3]) / 200.0);
   let t = s.light;
-  return Color { r: encoded(light_at(t, 0, x, y, z)), g: encoded(light_at(t, 3, x, y, z)), b: encoded(light_at(t, 6, x, y, z)), none: false };
+  return Color { r: icc.encoded(light_at(t, 0, x, y, z)), g: icc.encoded(light_at(t, 3, x, y, z)), b: icc.encoded(light_at(t, 6, x, y, z)), none: false };
+}
+
+// The colour of the numbers `n` in the profile `p`.
+function profile_color(p: icc.Profile, n: f64[]): Color {
+  let (r, g, b) = p.srgb(n);
+  return Color { r: r, g: g, b: b, none: false };
 }
 
 // The colour of the numbers `n` in the space that the `base` of `s` is.
-@inline
 function based(s: Space, n: f64[]): Color {
+  if s.base == PROFILE {
+    return profile_color(s.profile[0], n);
+  }
   return if s.base == LAB { lab_color(s.lab[0], n) } else { device(s.base, n) };
 }
 
@@ -616,6 +629,9 @@ function color_in(s: Space, n: f64[]): Color {
   }
   if s.kind == LAB {
     return lab_color(s.lab[0], n);
+  }
+  if s.kind == PROFILE {
+    return profile_color(s.profile[0], n);
   }
   if s.kind != INDEXED {
     return device(s.kind, n);
@@ -653,45 +669,73 @@ function family(name: string): Space {
   return plain(if name == "Pattern" { PATTERN } else { UNKNOWN });
 }
 
-// The space of an `ICCBased` profile stream, from its count of numbers,
-// and the cost of the read.
+// The space of an `ICCBased` profile stream, and the cost of the read.
+// A profile that `std/icc` reads gives its own colours, unless they are
+// the colours of sRGB. Each other profile gives the device space of its
+// count of numbers.
 function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   let (count, cost) = d.get_with_cost(stream, "N");
   let n = read.real(count) as i32;
-  return (plain(if n == GRAY || n == RGB || n == CMYK { n } else { UNKNOWN }), cost);
+  let device = plain(if n == GRAY || n == RGB || n == CMYK { n } else { UNKNOWN });
+  let pdf.Ref(number) = stream else {
+    return (device, cost);
+  };
+  if n != GRAY && n != RGB {
+    return (device, cost);
+  }
+  let (data, more) = d.stream_with_cost(number, d.limit);
+  let Ok(got) = data else {
+    return (device, cost + more);
+  };
+  let Ok(p) = icc.parse(got.bytes) else {
+    return (device, cost + more);
+  };
+  if p.channels != n || p.is_srgb() {
+    return (device, cost + more);
+  }
+  return (Space { ...plain(PROFILE), profile: [p] }, cost + more);
 }
 
-// The Bradford matrix in rows. It gives the responses of the cones of
-// the eye for a CIE XYZ colour.
-const CONES: f64[] = [0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296];
+// The gamma of a `CalGray` space: the number `o`, or 1 for no number.
+function gamma_of(o: pdf.Object): f64 {
+  match o {
+    pdf.Null => {
+      return 1.0;
+    },
+    _ => {
+      return read.real(o);
+    }
+  }
+}
 
-// The responses of the cones for the white of sRGB, which is D65.
-const WHITE: f64[] = [0.9414285, 1.0404175, 1.0895327];
-
-// A matrix in rows. It gives the linear light of sRGB for the responses
-// of the cones.
-const LIGHT: f64[] = [2.538044, -1.2932769, -0.0402366, -0.1460037, 1.1166483, -0.0223291, -0.0422986, -0.0716073, 1.0227527];
+// The space of a `CalGray` or a `CalRGB` family with the dictionary `o`,
+// and the cost of the read. `parts` is the count of its numbers. A
+// dictionary with no white point gives the device space.
+function calibrated(d: read.Document, o: pdf.Object, parts: i32): (Space, i64) {
+  let (dict, first) = d.resolved_with_cost(o);
+  let (white, second) = numbers_of(d, read.get(dict, "WhitePoint"));
+  let (curve, third) = d.resolved_with_cost(read.get(dict, "Gamma"));
+  let (gammas, fourth) = numbers_of(d, curve);
+  let (matrix, fifth) = numbers_of(d, read.get(dict, "Matrix"));
+  let cost = first + second + third + fourth + fifth + read.entry_count(dict);
+  let found = if parts == 1 {
+    icc.calibrated(white, [gamma_of(curve)], [])
+  } else {
+    icc.calibrated(white, if gammas.len() == 3 { gammas } else { [1.0, 1.0, 1.0] }, if matrix.len() == 9 { matrix } else { [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] })
+  };
+  let Some(p) = found else {
+    return (plain(parts), cost);
+  };
+  return (Space { ...plain(PROFILE), profile: [p] }, cost);
+}
 
 // The `light` matrix of a `Lab` space with the white point `w`. The
-// Bradford method changes a colour for the white of sRGB. The result is
-// empty for a white point that has no such change.
+// result is empty for a white point that has no such matrix.
 function light_of(w: f64[]): f64[] {
-  let seen: f64[] = [];
-  for k in 0..3 {
-    let cone = CONES[3 * k] * w[0] + CONES[3 * k + 1] * w[1] + CONES[3 * k + 2] * w[2];
-    if !(cone > 0.0) || !cone.is_finite() {
-      return [];
-    }
-    seen = seen.append(WHITE[k] / cone);
-  }
+  let t = icc.light_of(w);
   let out: f64[] = [];
-  for at in 0..9 {
-    let (i, j) = (at / 3, at % 3);
-    let sum = 0.0;
-    for k in 0..3 {
-      sum += LIGHT[3 * i + k] * seen[k] * CONES[3 * k + j];
-    }
-    out = out.append(sum * w[j]);
+  for at in 0..t.len() {
+    out = out.append(t[at] * w[at % 3]);
   }
   return out;
 }
@@ -761,7 +805,7 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
     return (plain(NO_INK), first);
   }
   let (other, second) = space_in(d, items[2], 2);
-  if !is_device(other.kind) && other.kind != LAB {
+  if !is_device(other.kind) && other.kind != LAB && other.kind != PROFILE {
     return (plain(UNKNOWN), first + second);
   }
   let budget = d.limit as i64;
@@ -773,7 +817,7 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   if tint.outputs < parts_of(other) {
     return (plain(UNKNOWN), cost);
   }
-  return (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab }, cost);
+  return (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab, profile: other.profile }, cost);
 }
 
 // The least and the largest number of the part `k` of a colour of `s`.
@@ -835,6 +879,9 @@ function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32)
 function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
   if items.len() > 1 && name == "ICCBased" {
     return profiled(d, items[1]);
+  }
+  if items.len() > 1 && (name == "CalGray" || name == "CalRGB") {
+    return calibrated(d, items[1], if name == "CalGray" { GRAY } else { RGB });
   }
   if items.len() > 1 && name == "Lab" {
     return lab_space(d, items[1]);
@@ -1859,13 +1906,17 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 
 ```fern
 <<paints>>=
+// A colour space that the content named `name`.
+struct Chosen { name: string, space: Space }
+
 // The parts of the resources that the content names. `base` is the
 // matrix at the start of the content, which takes the space of a pattern
 // to pixels. `kept` has the shadings that the content named, and `tiles`
 // has the pictures of the patterns of tiles that it named. `marks` is
 // the count of the marked-content sequences that are open. `hidden` is
 // that count at the start of the sequence that hides the content, or 0
-// for content that shows.
+// for content that shows. `chosen` has the last colour spaces that the
+// content named, `KEPT` of them at most.
 struct Scope {
   resources: pdf.Object,
   objects: pdf.Object,
@@ -1880,6 +1931,7 @@ struct Scope {
   properties: pdf.Object,
   marks: i32,
   hidden: i32,
+  chosen: Chosen[],
 }
 
 // The scope of the resources `resources` for content that starts with the
@@ -1906,6 +1958,7 @@ function scope_of(d: read.Document, resources: pdf.Object, base: vector.Matrix):
     properties: properties,
     marks: 0,
     hidden: 0,
+    chosen: [],
   };
   return (scope, first + second + third + fourth + fifth + sixth + seventh);
 }
@@ -2830,6 +2883,9 @@ function parts_of(s: Space): i32 {
   if s.kind == LAB {
     return 3;
   }
+  if s.kind == PROFILE {
+    return s.profile[0].channels;
+  }
   return if is_device(s.kind) { s.kind } else { 0 };
 }
 
@@ -3093,12 +3149,12 @@ const CURVE: i32 = 4096;
 function curve_of(): u8[] {
   let out = __alloc_u8(CURVE + 1);
   for i in 0..CURVE + 1 {
-    out = out.with(i, encoded(i as f64 / (CURVE as f64)) as u8);
+    out = out.with(i, icc.encoded(i as f64 / (CURVE as f64)) as u8);
   }
   return out;
 }
 
-// The level that `encoded` gives for the linear light `x`, with the
+// The level that `icc.encoded` gives for the linear light `x`, with the
 // table `curve` of `curve_of`. Each number between two entries with the
 // same level has that level, and it needs no power function.
 @inline
@@ -3110,7 +3166,7 @@ function quick(curve: [u8], x: f64): u8 {
     return 255u8;
   }
   let i = (x * (CURVE as f64)) as i32;
-  return if curve[i] == curve[i + 1] { curve[i] } else { encoded(x) as u8 };
+  return if curve[i] == curve[i + 1] { curve[i] } else { icc.encoded(x) as u8 };
 }
 
 // What each value of a sample of an image in a `Lab` space gives. `m`
@@ -3157,6 +3213,17 @@ function lab_samples(h: Header, b: [u8]): u8[] {
   return out;
 }
 
+// The sRGB level of each sample of the image `h` with the bytes `b`. The
+// space of the image has a profile with one channel.
+function profile_grays(h: Header, b: u8[]): u8[] {
+  let levels = h.space.profile[0].table().gray;
+  let out = gray_levels(h, b);
+  for i in 0..out.len() {
+    out = out.with(i, levels[out[i]]);
+  }
+  return out;
+}
+
 // The colours of the image `h` with the bytes `b`: three bytes for each
 // sample.
 function colors_of(h: Header, b: u8[]): u8[] {
@@ -3168,6 +3235,9 @@ function colors_of(h: Header, b: u8[]): u8[] {
   }
   if h.space.kind == LAB {
     return lab_samples(h, b);
+  }
+  if h.space.kind == PROFILE {
+    return h.space.profile[0].table().rgb(rgb_samples(h, b), h.width * h.height);
   }
   return if h.space.kind == CMYK { cmyk_samples(h, b) } else { indexed_samples(h, b) };
 }
@@ -3281,6 +3351,9 @@ function coloured(h: Header, b: u8[]): Samples {
   let alpha = key_alpha(h, b);
   if h.space.kind == GRAY {
     return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha, smooth: h.smooth };
+  }
+  if h.space.kind == PROFILE && h.parts == 1 {
+    return Samples { width: h.width, height: h.height, parts: 1, data: profile_grays(h, b), alpha: alpha, smooth: h.smooth };
   }
   return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth };
 }
@@ -6839,6 +6912,22 @@ function kind_of(name: string): i32 {
   return if name == "k" || name == "K" { CMYK } else { UNKNOWN };
 }
 
+// `r` with the space that the content names `name` as the space of a
+// fill, or of a stroke for `stroke`. The scope keeps the space, thus the
+// module reads the profile of a space one time for each scope.
+function (own r: Run) in_space(d: read.Document, stroke: bool, name: string): Run {
+  for k in r.scope.chosen {
+    if k.name == name {
+      return Run { ...r, g: r.g.colored(stroke, k.space, first_in(k.space)), budget: r.budget - 1i64 };
+    }
+  }
+  let (s, cost) = space_named(d, r.scope.spaces, name);
+  let old = r.scope.chosen;
+  let chosen: Chosen[] = [];
+  chosen = chosen.concat(old[if old.len() < KEPT { 0 } else { 1 }:old.len()]).append(Chosen { name: name, space: s });
+  return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), scope: Scope { ...r.scope, chosen: chosen }, budget: r.budget - cost };
+}
+
 // `r` after the colour operator `op`. An operator with a capital letter
 // first sets the colour of a stroke.
 function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
@@ -6853,8 +6942,7 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: r.g.colored(stroke, plain(kind), device(kind, n)) };
   }
   if name == "cs" || name == "CS" {
-    let (s, cost) = space_named(d, r.scope.spaces, read.name_of(op.operands[0]));
-    return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), budget: r.budget - cost };
+    return r.in_space(d, stroke, read.name_of(op.operands[0]));
   }
   if NUMBERS.contains(name) {
     if named {

@@ -95,6 +95,12 @@ enum Msg { A, B }
 		{"a method with a typed argument on an if value of a call", 8, func(n int) string {
 			return "El { n: " + strings.Repeat("(if (c > 0) { same(", n) + "Some(5000000000)" + strings.Repeat(") } else { Some(1) }).or(Some(2i64))", n) + ".unwrap_or(0i64) as i32 }"
 		}},
+		{"a method on an if value that binds a name beside an i32 literal", 8, func(n int) string {
+			return "El { n: " + strings.Repeat("(if (c > 0) { let q = 1; ", n) + "Some(5)" + strings.Repeat(" } else { Some(1) }).or(Some(2))", n) + ".unwrap_or(0) }"
+		}},
+		{"an element of a call of an if value that binds a name", 8, func(n int) string {
+			return "El { n: " + strings.Repeat("[same((if (c > 0) { let q = 1; ", n) + "Some(5000000000)" + strings.Repeat(" } else { Some(1) }))][0]", n) + ".unwrap_or(0i64) as i32 }"
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -164,7 +170,9 @@ func TestSelfHostCheckOfACallOnALargeValueIsFast(t *testing.T) {
 
 // The memo of the checker reads the number of a scope as the identity of the
 // scope. A copy of a scope with a change and with the number of its source
-// makes the memo give the answer of a different scope.
+// makes the memo give the answer of a different scope. A copy that a step_id
+// numbers has the number of an equal copy: the source, the step, the name and
+// the type are the key of the number.
 func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 	root := repoRootFromTest(t)
 	src, err := os.ReadFile(filepath.Join(root, "compiler", "checker.fern"))
@@ -176,10 +184,10 @@ func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 	if len(found) < 10 {
 		t.Fatalf("found %d copies of a scope in compiler/checker.fern: the pattern is stale", len(found))
 	}
-	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\))? \}`)
+	numbered := regexp.MustCompile(`\bid: \w+(\.next_id\(\)|\.step_id\(Step\w+, [^\n]*\))? \}`)
 	for _, line := range found {
 		if !numbered.MatchString(line) {
-			t.Errorf("a copy of a scope does not take a number of its own (`id: s.next_id()`):\n  %s", line)
+			t.Errorf("a copy of a scope does not take a number of its own (`id: s.next_id()` or `id: s.step_id(...)`):\n  %s", line)
 		}
 	}
 	// keyed_id reads the number of a list of binding sites as the identity of

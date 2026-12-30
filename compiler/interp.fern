@@ -4980,7 +4980,7 @@ function call_host_tty(heap: interpheap.Heap, name: string, args: Value[]): Valu
 
 function call_host_proc(name: string, args: Value[]): Value {
   if name == "subprocess" {
-    let r = subprocess(arg_str(args, 0), arg_strs(args, 1), arg_str(args, 2));
+    let r = process.run_text(arg_str(args, 0), arg_strs(args, 1), arg_str(args, 2));
     return v_struct("ProcessResult", ["stdout", "stderr", "exit_code"], [v_string(r.stdout), v_string(r.stderr), v_int(r.exit_code)]);
   }
   if name == "pipe" {

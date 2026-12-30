@@ -809,6 +809,16 @@ function __hash_mix_i32(x: i32): i32 {
   h = h ^ (h as u32 >> 15 as u32) as i32;
   return h;
 }
+
+// Each bit of `x` changes about half of the bits of the result. The first
+// product brings the low bits up, the shift brings the high bits down, and
+// the second product brings all of them to the high half.
+pub(package) function __hash_mix_i64(x: i64): i32 {
+  let k = 0x9e3779b97f4a7c15 as u64;
+  let h = x as u64 * k;
+  h = (h ^ h >> 32 as u64) * k;
+  return (h >> 32 as u64) as i32;
+}
 ```
 ### `7 impl Hash for i32`
 
@@ -852,17 +862,13 @@ impl Hash for char {
 
 impl Hash for i64 {
   function (self: i64) hash(): i32 {
-    let lo = self as i32;
-    let hi = (self >> 32 as i64) as i32;
-    return __hash_mix_i32(lo ^ hi);
+    return __hash_mix_i64(self);
   }
 }
 
 impl Hash for u64 {
   function (self: u64) hash(): i32 {
-    let lo = self as i32;
-    let hi = (self >> 32 as u64) as i32;
-    return __hash_mix_i32(lo ^ hi);
+    return __hash_mix_i64(self as i64);
   }
 }
 
@@ -875,8 +881,7 @@ impl Hash for f64 {
     if self != self {
       return __hash_mix_i32(0x7ff80000);
     }
-    let bits = f64_bits(self);
-    return __hash_mix_i32(bits as i32 ^ (bits >> 32 as i64) as i32);
+    return __hash_mix_i64(f64_bits(self));
   }
 }
 
@@ -892,13 +897,9 @@ impl Hash for f32 {
   }
 }
 
-// Folded through u64 so a 32-bit usize (wasm) never shifts by its own width.
 impl Hash for usize {
   function (self: usize) hash(): i32 {
-    let w = self as u64;
-    let lo = w as i32;
-    let hi = (w >> 32 as u64) as i32;
-    return __hash_mix_i32(lo ^ hi);
+    return __hash_mix_i64(self as i64);
   }
 }
 

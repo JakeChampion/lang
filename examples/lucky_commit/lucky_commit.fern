@@ -12,6 +12,7 @@
 //
 // The search runs on every CPU, in share-nothing `std/worker` workers. A
 // repository with the SHA-256 object format gets a SHA-256 search.
+import "std/process";
 import "std/system";
 import "./lucky";
 
@@ -43,7 +44,7 @@ function workers(): i32 {
 }
 
 function git(argv: string[], input: string): Option[string] {
-  let r = subprocess("git", argv, input);
+  let r = process.run_text("git", argv, input);
   if r.exit_code != 0 {
     eprint(r.stderr + "lucky_commit: git " + argv[0] + " finished with exit code " + f"{r.exit_code}");
     return None;

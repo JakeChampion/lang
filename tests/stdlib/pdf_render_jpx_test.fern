@@ -4,6 +4,7 @@
 import "std/base64";
 import "std/hex";
 import "std/i32";
+import "std/icc";
 import "std/jpeg2000";
 import "std/option";
 import "std/pdf/read";
@@ -172,6 +173,12 @@ function test_spaces(): test.TestOutcome {
     dark = dark.append(255u8 - levels[i]);
   }
   let tint = "<< /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>";
+  // A calibrated space with the primaries of sRGB and a gamma of 2.2.
+  let matrix = [0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505];
+  let Some(profile) = icc.calibrated([0.9505, 1.0, 1.089], [2.2, 2.2, 2.2], matrix) else {
+    return test.fail("the calibrated space");
+  };
+  let cal = "[/CalRGB << /WhitePoint [0.9505 1 1.089] /Gamma [2.2 2.2 2.2] /Matrix [0.4124 0.2126 0.0193 0.3576 0.7152 0.1192 0.1805 0.0722 0.9505] >>]";
   let got = [
     painted(SIZE + " /BitsPerComponent 8 /ColorSpace /DeviceRGB", colours, [], pixels_of(colours).bytes, 3, 0),
     painted(SIZE + " /ColorSpace /DeviceGray", colours, [], each(pixels_of(colours).bytes, 0, 3), 1, 0),
@@ -179,8 +186,10 @@ function test_spaces(): test.TestOutcome {
     painted(SIZE + " /ColorSpace [/Separation /Spot /DeviceGray " + tint + "]", gray, [], dark, 1, 0),
     // The samples of the file are the entries of the table.
     painted(SIZE + " /ColorSpace [/Indexed /DeviceRGB 3 <FF0000 00FF00 0000FF 808080>]", small, [], entries, 3, 0),
+    // The levels of the file are colours of the profile of the space.
+    painted(SIZE + " /ColorSpace " + cal, colours, [], profile.table().rgb(pixels_of(colours).bytes, COUNT), 3, 0),
   ];
-  return test.assert_eq(got.join("|"), "||||");
+  return test.assert_eq(got.join("|"), "|||||");
 }
 
 // The file gives the size of the image, and the `Decode` array does not

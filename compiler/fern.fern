@@ -3372,7 +3372,8 @@ pub function capability_diags(merged: ast.Module, target: string): util.Diag[] {
   if out.len() > 0 || platforms.enforce(merged, target).len() == 0 {
     return out;
   }
-  for v in platforms.enforce(treeshake.treeshake(checker.annotate_module(built_for(merged, target))), target) {
+  let built = treeshake.treeshake(checker.annotate_module(built_for(merged, target)));
+  for v in ambient.at_entry_calls(built, platforms.enforce(built, target)) {
     out = out.append(platforms.violation_diag(v));
   }
   return out;
@@ -8244,7 +8245,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
 
 // The ABI of the device that adb sees, with its -target.
 function device_abi(adb: string): ((string, string), string) {
-  let r = subprocess(adb, ["shell", "getprop", "ro.product.cpu.abi"], "");
+  let r = process.run_text(adb, ["shell", "getprop", "ro.product.cpu.abi"], "");
   let abi = strip_lines(r.stdout);
   for a in apk_abis() {
     if a.0 == abi {
@@ -8261,13 +8262,13 @@ function device_abi(adb: string): ((string, string), string) {
 // of its process until the process stops. The shell of the device waits
 // for the process, so adb ends when the app does.
 function apk_launch(adb: string, path: string, app: apk.App): i32 {
-  let installed = subprocess(adb, ["install", "-r", path], "");
+  let installed = process.run_text(adb, ["install", "-r", path], "");
   if installed.exit_code != 0 {
     eprint("fern: -apk-run: adb install failed: " + strip_lines(installed.stdout + installed.stderr));
     return 1;
   }
   let component = app.package + "/" + app.activity;
-  let started = subprocess(adb, ["shell", "am", "start", "-W", "-n", component], "");
+  let started = process.run_text(adb, ["shell", "am", "start", "-W", "-n", component], "");
   if started.exit_code != 0 || started.stdout.contains("Error") {
     eprint("fern: -apk-run: cannot start " + component + ": " + strip_lines(started.stdout + started.stderr));
     return 1;
@@ -8275,7 +8276,7 @@ function apk_launch(adb: string, path: string, app: apk.App): i32 {
   let pid = "";
   let tries = 0;
   while pid.len() == 0 && tries < 50 {
-    pid = strip_lines(subprocess(adb, ["shell", "pidof", app.package], "").stdout);
+    pid = strip_lines(process.run_text(adb, ["shell", "pidof", app.package], "").stdout);
     if pid.len() == 0 {
       clock.sleep_millis(100i64);
     }

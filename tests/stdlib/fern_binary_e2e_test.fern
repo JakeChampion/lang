@@ -1,26 +1,27 @@
+import "std/process";
 import "std/test";
 
 function test_interp_returns_exit_code(fern_bin: string): test.TestOutcome {
   let src = "function main(): i32 { return 7; }";
-  let r = subprocess(fern_bin, ["-interp", "-"], src);
+  let r = process.run_text(fern_bin, ["-interp", "-"], src);
   return test.assert_exit(r, 7);
 }
 
 function test_interp_stdout_contains(fern_bin: string): test.TestOutcome {
   let src = "function main(): i32 { print(\"from-fern-test\"); return 0; }";
-  let r = subprocess(fern_bin, ["-interp", "-"], src);
+  let r = process.run_text(fern_bin, ["-interp", "-"], src);
   return test.assert_process(r, 0, "from-fern-test");
 }
 
 function test_check_passes_clean_program(fern_bin: string): test.TestOutcome {
   let src = "function add(a: i32, b: i32): i32 { return a + b; } function main(): i32 { return add(2, 3); }";
-  let r = subprocess(fern_bin, ["-check", "-"], src);
+  let r = process.run_text(fern_bin, ["-check", "-"], src);
   return test.assert_exit(r, 0);
 }
 
 function test_check_rejects_type_error(fern_bin: string): test.TestOutcome {
   let src = "function main(): i32 { return \"not an int\"; }";
-  let r = subprocess(fern_bin, ["-check", "-"], src);
+  let r = process.run_text(fern_bin, ["-check", "-"], src);
   if r.exit_code == 0 {
     return test.fail("expected non-zero exit on type error, got 0");
   }
@@ -39,7 +40,7 @@ function test_interp_reads_a_file(fern_bin: string, dir: string): test.TestOutco
       return test.fail("write_file failed for " + src_path);
     }
   }
-  let r = subprocess(fern_bin, ["-interp", src_path], "");
+  let r = process.run_text(fern_bin, ["-interp", src_path], "");
   return test.assert_process(r, 42, "file-mode");
 }
 
@@ -56,7 +57,7 @@ function main(): i32 {
       return r.finish();
     }
   }
-  let probe: ProcessResult = subprocess(
+  let probe: ProcessResult = process.run_text(
     fern_bin, ["-interp", "-"],
     "function main(): i32 { return 0; }",
   );

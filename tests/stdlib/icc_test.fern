@@ -1,0 +1,339 @@
+// Tests of std/icc: the colours of the profiles of the vectors, the
+// calibrated spaces, the curves, the errors, and each cut of the data.
+import "std/base64";
+import "std/f64";
+import "std/i32";
+import "std/icc";
+import "std/option";
+import "std/result";
+import "std/test";
+import "./icc_vectors";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function bytes_of(text: string): u8[] {
+  return base64.decode(text).unwrap_or([]);
+}
+
+// The profile `name` of the vectors.
+function vector(name: string): u8[] {
+  for c in icc_vectors.cases() {
+    if c.name == name {
+      return bytes_of(c.profile);
+    }
+  }
+  return [];
+}
+
+// The colours of a profile with `channels` channels.
+function given(channels: i32): u8[] {
+  return bytes_of(if channels == 1 { icc_vectors.grays() } else { icc_vectors.colours() });
+}
+
+// The largest difference of a level of `got` from `want`, and the count
+// of the levels that are different. A different length gives -1.
+function apart(got: [u8], want: [u8]): (i32, i32) {
+  if got.len() != want.len() {
+    return (-1, -1);
+  }
+  let (most, count) = (0, 0);
+  for i in 0..got.len() {
+    let d = (got[i] as i32 - want[i] as i32).abs();
+    most = most.max(d);
+    count += if d > 0 { 1 } else { 0 };
+  }
+  return (most, count);
+}
+
+// The sRGB levels that `Profile.srgb` gives for each colour of `src`.
+function exact(p: icc.Profile, src: [u8]): u8[] {
+  let out: u8[] = [];
+  for i in 0..src.len() / p.channels {
+    let n: f64[] = [];
+    for k in 0..p.channels {
+      n = n.append(src[p.channels * i + k] as f64 / 255.0);
+    }
+    let (r, g, b) = p.srgb(n);
+    out = out.append(r as u8).append(g as u8).append(b as u8);
+  }
+  return out;
+}
+
+// `Profile.srgb` gives the levels of exact arithmetic, and a table gives
+// each level within 1. The few different levels of `Profile.srgb` are
+// where the exact level is at the middle of two levels.
+function test_vectors(): test.TestOutcome {
+  let bad: string[] = [];
+  let count = 0;
+  for c in icc_vectors.cases() {
+    count += 1;
+    let Ok(p) = icc.parse(bytes_of(c.profile)) else {
+      bad = bad.append(c.name + ": no profile");
+      continue;
+    };
+    let src = given(c.channels);
+    let want = bytes_of(c.want);
+    let (most, different) = apart(exact(p, src), want);
+    let (far, _) = apart(p.table().rgb(src, src.len() / c.channels), want);
+    if p.channels != c.channels || most < 0 || most > 1 || different > 2 || far < 0 || far > 1 {
+      bad = bad.append(f"{c.name}: {p.channels} {most} {different} {far}");
+    }
+  }
+  return test.assert_eq(f"{count} " + bad.join("|"), "15 ");
+}
+
+// Only the profile with the primaries and the curve of sRGB is sRGB, and
+// its colours do not change.
+function test_srgb(): test.TestOutcome {
+  let same: string[] = [];
+  for c in icc_vectors.cases() {
+    if let Ok(p) = icc.parse(bytes_of(c.profile)) {
+      if p.is_srgb() {
+        same = same.append(c.name);
+      }
+    }
+  }
+  let Ok(p) = icc.parse(vector("the sRGB primaries and curve")) else {
+    return test.fail("no profile");
+  };
+  let src = given(3);
+  let (most, _) = apart(exact(p, src), src);
+  let (far, _) = apart(p.table().rgb(src, src.len() / 3), src);
+  return test.assert_eq(same.join("|") + f" {most} {far}", "the sRGB primaries and curve 0 0");
+}
+
+// Each step of light of a table has the level of `encoded`.
+function test_levels(): test.TestOutcome {
+  let Ok(p) = icc.parse(vector("the P3 primaries")) else {
+    return test.fail("no profile");
+  };
+  let levels = p.table().levels;
+  let wrong = 0;
+  for s in 0..levels.len() {
+    wrong += if levels[s] as i32 == icc.encoded(s as f64 / 16384.0) { 0 } else { 1 };
+  }
+  return test.assert_eq(f"{levels.len()} {wrong}", "16385 0");
+}
+
+// The levels of the colour `n` in the profile `p`, or "none".
+function levels(p: Option[icc.Profile], n: [f64]): string {
+  let Some(found) = p else {
+    return "none";
+  };
+  let (r, g, b) = found.srgb(n);
+  return f"{r} {g} {b}";
+}
+
+// The matrix of a `CalRGB` space with the primaries of sRGB: the three
+// parts of the red, of the green and of the blue.
+const PRIMARIES: f64[] = [0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505];
+
+const D65: f64[] = [0.9505, 1.0, 1.089];
+
+// A calibrated space with a gamma of 1 has linear light: one half of the
+// light is the level 188. The first three numbers of the matrix are the
+// parts of the red. A gamma of 2.2 is near the sRGB curve. A white point
+// with a different scale gives the same colours.
+function test_calibrated(): test.TestOutcome {
+  let linear = icc.calibrated(D65, [1.0, 1.0, 1.0], PRIMARIES);
+  let curved = icc.calibrated(D65, [2.2, 2.2, 2.2], PRIMARIES);
+  let scaled = icc.calibrated([1.901, 2.0, 2.178], [1.0, 1.0, 1.0], PRIMARIES);
+  let gray = icc.calibrated(D65, [2.2], []);
+  return all_of([
+    test.assert_eq(levels(linear, [1.0, 1.0, 1.0]) + ", " + levels(linear, [0.5, 0.5, 0.5]) + ", " + levels(linear, [1.0, 0.0, 0.0]), "255 255 255, 188 188 188, 255 0 0"),
+    test.assert_eq(levels(curved, [0.5, 0.5, 0.5]) + ", " + levels(curved, [0.0, 1.0, 0.0]), "128 128 128, 0 255 0"),
+    test.assert_eq(levels(scaled, [0.5, 0.5, 0.5]), "188 188 188"),
+    test.assert_eq(levels(gray, [1.0]) + ", " + levels(gray, [0.5]) + ", " + levels(gray, [0.0]), "255 255 255, 128 128 128, 0 0 0"),
+    // A colour outside the numbers of a space is at their limit.
+    test.assert_eq(levels(gray, [7.0]) + ", " + levels(gray, [-1.0]) + ", " + levels(gray, [f64.NAN]) + ", " + levels(gray, []), "255 255 255, 0 0 0, 0 0 0, 0 0 0"),
+    test.assert_eq(levels(icc.calibrated([0.0, 0.0, 0.0], [1.0], []), [1.0]), "none"),
+    test.assert_eq(levels(icc.calibrated([0.9505, 1.0], [1.0], []), [1.0]), "none"),
+    test.assert_eq(levels(icc.calibrated(D65, [1.0, 1.0], PRIMARIES), [1.0]), "none"),
+    test.assert_eq(levels(icc.calibrated(D65, [1.0, 1.0, 1.0], [1.0, 0.0, 0.0]), [1.0]), "none"),
+  ]);
+}
+
+// A number with 4 digits after the point.
+function shown(x: f64): string {
+  return ((x * 10000.0).round() as i32).to_string();
+}
+
+function test_curves(): test.TestOutcome {
+  let square = icc.gamma(2.0);
+  let sampled = icc.Curve { ...icc.gamma(1.0), samples: [0.0, 0.5, 0.6] };
+  // The sRGB curve: a linear part below the level 0.04045.
+  let parted = icc.Curve { g: 2.4, a: 1.0 / 1.055, b: 0.055 / 1.055, c: 1.0 / 12.92, d: 0.04045, e: 0.0, f: 0.0, samples: [] };
+  let moved = icc.Curve { g: 1.0, a: 1.0, b: -0.5, c: 0.0, d: 0.5, e: 0.25, f: 0.25, samples: [] };
+  return all_of([
+    test.assert_eq([shown(square.at(0.5)), shown(square.at(0.0)), shown(square.at(1.0)), shown(square.at(-3.0)), shown(square.at(3.0)), shown(square.at(f64.NAN))].join(" "), "2500 0 10000 0 10000 0"),
+    test.assert_eq([shown(sampled.at(0.0)), shown(sampled.at(0.25)), shown(sampled.at(0.5)), shown(sampled.at(0.75)), shown(sampled.at(1.0))].join(" "), "0 2500 5000 5500 6000"),
+    test.assert_eq([shown(parted.at(0.02)), shown(parted.at(0.5)), shown(parted.at(1.0))].join(" "), "15 2140 10000"),
+    test.assert_eq([shown(moved.at(0.2)), shown(moved.at(0.5)), shown(moved.at(1.0))].join(" "), "2500 2500 7500"),
+    test.assert_eq([icc.encoded(0.0), icc.encoded(-1.0), icc.encoded(0.002), icc.encoded(0.5), icc.encoded(1.0), icc.encoded(9.0), icc.encoded(f64.NAN)].map((v: i32): string => v.to_string()).join(" "), "0 0 7 188 255 255 0"),
+  ]);
+}
+
+// The matrix for the white of sRGB is the matrix of sRGB.
+function test_white(): test.TestOutcome {
+  let m = icc.light_of(D65);
+  let rows: string[] = [];
+  for v in m {
+    rows = rows.append(((v * 100.0).round() as i32).to_string());
+  }
+  return all_of([
+    test.assert_eq(rows.join(" "), "324 -154 -50 -97 188 4 6 -20 106"),
+    test.assert_eq(icc.light_of([0.0, 0.0, 0.0]).len(), 0),
+    test.assert_eq(icc.light_of([0.9, 1.0]).len(), 0),
+    test.assert_eq(icc.light_of([f64.NAN, 1.0, 1.0]).len(), 0),
+  ]);
+}
+
+function fault(data: [u8]): string {
+  return match icc.parse(data) {
+    Ok(p) => f"a profile with {p.channels} channels",
+    Err(e) => e.message(),
+  };
+}
+
+// `data` with the 4 bytes of `v` from the byte `at`.
+function with_u32(data: [u8], at: i32, v: i64): u8[] {
+  let out: u8[] = [];
+  out = out.concat(data);
+  return out.with(at, (v >> 24 & 255i64) as u8).with(at + 1, (v >> 16 & 255i64) as u8).with(at + 2, (v >> 8 & 255i64) as u8).with(at + 3, (v & 255i64) as u8);
+}
+
+// The offset of the row of the tag `sig` in the tag table of `data`.
+function row_of(data: [u8], sig: string): i32 {
+  let s = sig.bytes();
+  let k = 132;
+  while k + 12 <= data.len() {
+    if data[k] == s[0] && data[k + 1] == s[1] && data[k + 2] == s[2] && data[k + 3] == s[3] {
+      return k;
+    }
+    k += 12;
+  }
+  return -1;
+}
+
+// The offset of the data of the tag `sig`.
+function data_of(data: [u8], sig: string): i32 {
+  let row = row_of(data, sig);
+  return data[row + 4] as i32 << 24 | data[row + 5] as i32 << 16 | data[row + 6] as i32 << 8 | data[row + 7] as i32;
+}
+
+const NOT_PROFILE: string = "icc: the data is not an ICC profile";
+
+const TRUNCATED: string = "icc: the data ends early";
+
+const BAD_TAG: string = "icc: a tag is not valid";
+
+const UNSUPPORTED: string = "icc: the module does not read a profile of this type";
+
+function test_errors(): test.TestOutcome {
+  let good = vector("the sRGB primaries and curve");
+  let gray = vector("a gray profile with a gamma");
+  let refused: string[] = [];
+  for c in icc_vectors.refused() {
+    refused = refused.append(fault(bytes_of(c.profile)));
+  }
+  let curve = data_of(good, "rTRC");
+  let table = data_of(vector("a curve of 5 samples"), "rTRC");
+  return all_of([
+    test.assert_eq(fault([]), NOT_PROFILE),
+    test.assert_eq(fault(good[0:131]), NOT_PROFILE),
+    test.assert_eq(fault(with_u32(good, 36, 0i64)), NOT_PROFILE),
+    test.assert_eq(refused.join("|"), [UNSUPPORTED, UNSUPPORTED, UNSUPPORTED].join("|")),
+    // A count of tags that the data does not have.
+    test.assert_eq(fault(with_u32(good, 128, 4000000000i64)), TRUNCATED),
+    test.assert_eq(fault(good[0:good.len() - 1]), TRUNCATED),
+    // A tag that starts after the end, and a tag with a size of 4 GB.
+    test.assert_eq(fault(with_u32(good, row_of(good, "gXYZ") + 4, 100000i64)), TRUNCATED),
+    test.assert_eq(fault(with_u32(good, row_of(good, "bTRC") + 8, 4294967295i64)), TRUNCATED),
+    // No tag for the curve of the green, and no curve for a gray.
+    test.assert_eq(fault(with_u32(good, row_of(good, "gTRC"), 0i64)), BAD_TAG),
+    test.assert_eq(fault(with_u32(gray, row_of(gray, "kTRC"), 0i64)), BAD_TAG),
+    test.assert_eq(fault(with_u32(good, row_of(good, "rXYZ"), 0i64)), BAD_TAG),
+    // A colorant that is not XYZ data, and a curve of an unknown type.
+    test.assert_eq(fault(with_u32(good, data_of(good, "bXYZ"), 0i64)), BAD_TAG),
+    test.assert_eq(fault(with_u32(good, curve, 0x6d667432i64)), BAD_TAG),
+    // A parametric curve of the type 5, and one with no slope.
+    test.assert_eq(fault(with_u32(good, curve + 8, 0x50000i64)), BAD_TAG),
+    test.assert_eq(fault(with_u32(with_u32(good, curve + 8, 0x10000i64), curve + 16, 0i64)), BAD_TAG),
+    // A curve with more samples than its tag has.
+    test.assert_eq(fault(with_u32(vector("a curve of 5 samples"), table + 8, 4000000000i64)), BAD_TAG),
+    test.assert_eq(fault(good), "a profile with 3 channels"),
+    test.assert_eq(fault(gray), "a profile with 1 channels"),
+  ]);
+}
+
+function test_channels(): test.TestOutcome {
+  let counts: string[] = [];
+  for c in icc_vectors.refused() {
+    counts = counts.append(icc.channels_of(bytes_of(c.profile)).to_string());
+  }
+  let good = vector("the P3 primaries");
+  return all_of([
+    test.assert_eq(icc.channels_of(good), 3),
+    test.assert_eq(icc.channels_of(vector("a gray profile with a gamma")), 1),
+    test.assert_eq(counts.join(" "), "3 3 4"),
+    test.assert_eq(icc.channels_of(with_u32(good, 16, 0x4c616220i64)), 0),
+    test.assert_eq(icc.channels_of(good[0:100]), 0),
+    test.assert_eq(icc.channels_of(with_u32(good, 36, 1i64)), 0),
+  ]);
+}
+
+// A cut of a profile gives an error, but for a cut in the 0 bytes after
+// the last tag. A profile with one changed byte gives an error or a
+// profile, and each such profile gives levels. One changed byte in each
+// 16 also gives a table.
+function test_cuts(): test.TestOutcome {
+  let (errors, kept, read, total) = (0, 0, 0, 0);
+  for name in ["the sRGB primaries and curve", "a curve of 5 samples", "a gray profile with a curve of 17 samples"] {
+    let data = vector(name);
+    total += 2 * data.len();
+    for cut in 0..data.len() {
+      if icc.parse(data[0:cut]).is_err() {
+        errors += 1;
+      } else {
+        kept += 1;
+      }
+    }
+    for at in 0..data.len() {
+      let changed: u8[] = [];
+      changed = changed.concat(data);
+      match icc.parse(changed.with(at, (data[at] as i32 ^ 0xff) as u8)) {
+        Ok(p) => {
+          let (r, _, _) = p.srgb([0.5, 0.5, 0.5]);
+          let tabled = at % 16 != 0 || p.table().rgb([1u8, 2u8, 3u8], 1).len() == 3;
+          read += if r >= 0 && r <= 255 && tabled { 1 } else { 0 };
+        },
+        Err(_) => {
+          errors += 1;
+        }
+      }
+    }
+  }
+  // Two of the profiles have 2 such bytes.
+  return test.assert_eq(f"{errors + kept + read - total} {kept}", "0 4");
+}
+
+function main(): i32 {
+  let r = test.new("std/icc");
+  r = r.it("the colours of the vectors", test_vectors);
+  r = r.it("a profile that is sRGB", test_srgb);
+  r = r.it("the levels of a table", test_levels);
+  r = r.it("calibrated spaces", test_calibrated);
+  r = r.it("curves", test_curves);
+  r = r.it("the matrix of a white point", test_white);
+  r = r.it("errors", test_errors);
+  r = r.it("the channels of a header", test_channels);
+  r = r.it("each cut and each changed byte", test_cuts);
+  return r.finish();
+}

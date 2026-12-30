@@ -504,6 +504,14 @@ pub function wait_any_now(): i64 {
   return proc_wait_any_nohang();
 }
 
+// Runs `program` with the arguments `args`, writes the text `input` to its
+// standard input, and waits for it. The result has its output and its exit
+// code as text and a number. The exit code is 127 when the program does not
+// start.
+pub function run_text(program: string, args: string[], input: string): ProcessResult {
+  return subprocess(program, args, input);
+}
+
 // A new pipe: its reader gives the bytes that its writer takes. The two ends
 // close on `exec`.
 pub function new_pipe(): Result[Pipe, IoError] {

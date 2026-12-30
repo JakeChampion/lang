@@ -222,8 +222,8 @@ function quit(ctx: usize, media: Media, title: string): () {
   }
 }
 
-function wake(ctx: usize): tune.Awake {
-  let a = service.stay_awake(ctx, "fern:plexmusic");
+function wake(ctx: usize, radio: bool): tune.Awake {
+  let a = if radio { service.stay_awake(ctx, "fern:plexmusic") } else { service.cpu_awake(ctx, "fern:plexmusic") };
   return tune.Awake { wake: a.wake, wifi: a.wifi };
 }
 
@@ -367,7 +367,7 @@ function device(ctx: usize, home: string, dir: string, media: Media, asks: Cell[
     show: (now: tune.Now): () => show(ctx, media, now),
     quit: (title: string): () => quit(ctx, media, title),
     answer: (id: i32, items: jukebox.Shown[]): () => answer(ctx, asks, id, items),
-    wake: (): tune.Awake => wake(ctx),
+    wake: (radio: bool): tune.Awake => wake(ctx, radio),
     sleep: (a: tune.Awake): () => service.release_awake(ctx, service.Awake { wake: a.wake, wifi: a.wifi }),
     size: (path: string): i64 => size(path),
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
