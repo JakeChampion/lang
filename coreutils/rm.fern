@@ -187,7 +187,7 @@ function ent_lstat(e: Ent): Result[FileStat, IoError] {
       return d.lstat(e.name);
     },
     None => {
-      return lstat(e.path);
+      return filesystem.link_metadata(e.path);
     }
   }
 }
@@ -362,7 +362,7 @@ function refuse_dir(st: St, s: Settings, path: string, top: bool, cl_dev: i64, i
 }
 
 function is_root_dir(info: FileStat): bool {
-  match lstat("/") {
+  match filesystem.link_metadata("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -373,7 +373,7 @@ function is_root_dir(info: FileStat): bool {
 }
 
 function crosses_device(path: string, info: FileStat): bool {
-  match lstat(parent_name(path)) {
+  match filesystem.link_metadata(parent_name(path)) {
     Ok(parent) => {
       return info.dev != parent.dev;
     },
@@ -511,7 +511,7 @@ function removable_operand_hint(argv: string[]): string {
   while i < argv.len() {
     let a = argv[i];
     if a.len() > 1 && a[0] as i32 == 45 {
-      match lstat(a) {
+      match filesystem.link_metadata(a) {
         Ok(_) => {
           return "Try '" + gnu.prog() + " ./" + gnu.quotef(a) + "' to remove the file " + gnu.quotea(a) + ".";
         },

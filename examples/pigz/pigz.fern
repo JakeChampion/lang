@@ -11,6 +11,7 @@
 //   $ pigz -l file.gz        # lists file.gz
 //
 // With no file, pigz reads the standard input and writes the standard output.
+import "std/filesystem";
 import "std/io";
 import "std/result";
 import "std/array";
@@ -729,7 +730,7 @@ struct Source {
   path: string,
   // The input, or None in a copy of the source for its name and status.
   reader: Option[Reader],
-  // The status from lstat(), or None for the standard input.
+  // The status from filesystem.link_metadata(), or None for the standard input.
   st: Option[FileStat],
   // The time to keep in the header, from the status before the read.
   mtime: i64,
@@ -904,15 +905,15 @@ function open_stdin(r: Run): Result[Opened, gz.Fail] {
   return Ok(File(r, Source { path: "<stdin>", reader: Some(stdin()), st: none, mtime: mtime }));
 }
 
-// The name of the input and its lstat(). A decompression of a name that
+// The name of the input and its filesystem.link_metadata(). A decompression of a name that
 // does not exist tries the name with each compressed suffix.
 function looked_up(o: gz.Options, path: string): (string, Result[FileStat, IoError]) {
-  let looked = lstat(path);
+  let looked = filesystem.link_metadata(path);
   if !(looked.is_err() && (o.list || o.decode != 0) && is_missing(looked)) {
     return (path, looked);
   }
   for sufx in gz.suffixes() {
-    let next = lstat(path + sufx);
+    let next = filesystem.link_metadata(path + sufx);
     if next.is_ok() {
       return (path + sufx, next);
     }
@@ -1102,7 +1103,7 @@ function destination(r: Run, src: Source, h: gz.Header): Result[Dest, gz.Fail] {
     return Ok(ToStdout);
   }
   let outf = if o.decode != 0 { gz.decompressed_name(src.path, h.name, (o.headis & 1) != 0) } else { src.path + o.sufx };
-  if lstat(outf).is_ok() && !o.force && !overwrite(r, outf) {
+  if filesystem.link_metadata(outf).is_ok() && !o.force && !overwrite(r, outf) {
     return Ok(Refused(complain(r, "skipping: " + outf + " exists")));
   }
   return Ok(ToFile(outf));

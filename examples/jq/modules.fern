@@ -104,7 +104,7 @@ function resolve(p: string): Option[string] {
       continue;
     }
     let next = resolved + "/" + part;
-    let Ok(st) = lstat(next) else {
+    let Ok(st) = filesystem.link_metadata(next) else {
       return None;
     };
     let kind = st.mode & S_IFMT;

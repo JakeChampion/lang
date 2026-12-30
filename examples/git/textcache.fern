@@ -126,7 +126,7 @@ pub function put(r: refs.Repo, name: string, command: string, oid: string, outpu
   let result = make_commit(r, name, command, oid, output);
   let wrote = match result { Ok(commit) => w.write_bytes((commit + "\n").bytes()).is_ok(), Err(_) => false };
   let closed = w.close();
-  if wrote && closed.is_ok() && rename(lock, path).is_ok() {
+  if wrote && closed.is_ok() && filesystem.replace(lock, path).is_ok() {
     return;
   }
   remove_file(lock);

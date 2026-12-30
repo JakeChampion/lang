@@ -245,7 +245,7 @@ function stat_of(path: string): Info {
 }
 
 function lstat_of(path: string): Info {
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(st) => {
       return info_of(st, true);
     },

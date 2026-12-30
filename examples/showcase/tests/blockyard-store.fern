@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "core/map";
 import "std/array";
 import "std/result";
@@ -5,7 +6,7 @@ import "../blockyard_store" as store;
 import "../blockyard_world" as model;
 
 function main(): i32 {
-  let Ok(directory) = temp_dir("blockyard-store") else {
+  let Ok(directory) = filesystem.make_temporary_directory("blockyard-store") else {
     return 1;
   };
   let disk = store.store(directory, "test", 0);

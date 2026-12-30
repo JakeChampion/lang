@@ -62,7 +62,7 @@ function stdlib_root(): string {
       }
     }
   }
-  match rename(tmp, root) {
+  match filesystem.replace(tmp, root) {
     Ok(_) => {
       return root;
     },

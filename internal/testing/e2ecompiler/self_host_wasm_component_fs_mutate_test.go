@@ -57,9 +57,10 @@ func TestSelfHostWasmComponentTempDirRemoveFile(t *testing.T) {
 	requireWasmTools(t)
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	comp, printed := buildFsMutateComponent(t, cli, dir, `function main(): i32 {
+	comp, printed := buildFsMutateComponent(t, cli, dir, `import "std/filesystem";
+function main(): i32 {
     let d: string = "";
-    match (temp_dir("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
+    match (filesystem.make_temporary_directory("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (write_file(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_file(d + "/a.txt")) {
         Err(e) => { return 1; },

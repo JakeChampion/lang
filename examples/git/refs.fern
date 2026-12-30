@@ -1,5 +1,6 @@
 // The repository of the current directory, and the names of its objects:
 // full and short hashes, `HEAD`, and the refs.
+import "std/filesystem";
 import "../../coreutils/lib/canon";
 import "std/array";
 import "std/errno";
@@ -349,7 +350,7 @@ function with_object_dir(r: Repo, base: string): Repo {
 }
 
 function valid_head(head: string): bool {
-  let Ok(st) = lstat(head) else {
+  let Ok(st) = filesystem.link_metadata(head) else {
     return false;
   };
   if (st.mode & 0o170000u32) == 0o120000u32 {

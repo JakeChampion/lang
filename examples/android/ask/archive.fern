@@ -100,7 +100,7 @@ pub function keep(dir: string, x: Index): bool {
     all = all.append(json.JObject(json.object().insert("id", json.JString(f.id)).insert("name", json.JString(f.name)).insert("mime", json.JString(f.mime)).insert("size", number(f.size)).insert("changed", number(f.changed)).insert("number", number(item.number as i64)).insert("words", number(item.words as i64))));
   }
   let part = state(dir) + ".part";
-  return write_file(part, json.encode(json.JObject(json.object().insert("folder", json.JString(x.address)).insert("files", json.JArray(all))))).is_ok() && rename(part, state(dir)).is_ok();
+  return write_file(part, json.encode(json.JObject(json.object().insert("folder", json.JString(x.address)).insert("files", json.JArray(all))))).is_ok() && filesystem.replace(part, state(dir)).is_ok();
 }
 
 // Deletes the index of `dir` and each text.

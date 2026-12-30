@@ -56,7 +56,7 @@ function preview(s: sim.Sim[files.Model, files.Msg], name: string): () {
 
 // A storage with two folders and three files.
 function fixture(): string {
-  let dir = temp_dir("fern-files").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files").unwrap_or("");
   let made = filesystem.make_directories(dir + "/Download/old").is_ok() && filesystem.make_directories(dir + "/Music").is_ok();
   let wrote = write_file(dir + "/notes.txt", "Buy milk.\nCall the plumber.\n").is_ok() && write_file_bytes(dir + "/photo.jpg", [1u8, 2u8, 3u8, 4u8]).is_ok() && write_file(dir + "/.secret", "x").is_ok();
   return dir;

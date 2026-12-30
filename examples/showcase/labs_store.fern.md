@@ -73,7 +73,7 @@ pub function save(directory: string, name: string, payload: string): Result[(), 
   let closed = writer.close();
   synced.map_err((e: IoError): string => e.message())?;
   closed.map_err((e: IoError): string => e.message())?;
-  rename(path + ".next", path).map_err((e: IoError): string => e.message())?;
+  filesystem.replace(path + ".next", path).map_err((e: IoError): string => e.message())?;
   let reader = open_reader(directory).map_err((e: IoError): string => e.message())?;
   let directory_synced = reader.fsync();
   let directory_closed = reader.close();

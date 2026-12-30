@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/i32";
 import "std/i64";
@@ -466,7 +467,7 @@ function next_free(prefix: string, len: i32): string {
   let tries = 0;
   while tries < 4096 {
     let name = index_name(idx, chars);
-    match lstat(prefix + name) {
+    match filesystem.link_metadata(prefix + name) {
       Err(_) => {
         return name;
       },
@@ -510,7 +511,7 @@ function wipe_names(path: string, s: Settings): string {
     if cand.len() == 0 {
       return current;
     }
-    match rename(current, prefix + cand) {
+    match filesystem.replace(current, prefix + cand) {
       Err(_) => {
         return current;
       },

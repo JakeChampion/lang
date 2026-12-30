@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/kv";
 import "std/option";
 import "std/test";
@@ -41,7 +42,7 @@ function corrupt(): test.TestOutcome {
 }
 
 function files(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-kv") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-kv") else {
     return test.fail("temp dir");
   };
   let path = dir + "/settings.kv";
@@ -78,7 +79,7 @@ function files(): test.TestOutcome {
 }
 
 function bad_file(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-kv") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-kv") else {
     return test.fail("temp dir");
   };
   let path = dir + "/settings.kv";

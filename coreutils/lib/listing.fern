@@ -896,7 +896,7 @@ function stat_record(c: Cfg, e: Ent, cmdline: bool): (Ent, bool, string) {
       }
     }
   }
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(s) => {
       out = Ent { ...out, st: s, stated: true };
     },
@@ -2268,7 +2268,7 @@ function dir_entries(c: Cfg, o: Out, path: string, seed: pwdb.Names, read: DirEn
     if !r.1 {
       let at = ent_path(e);
       out = fail(out, "cannot access " + gnu.quotea(at) + ": " + r.2, status_minor());
-      match lstat(at) {
+      match filesystem.link_metadata(at) {
         Ok(s) => {
           e = Ent { ...e, link_mode: s.mode };
         },

@@ -2,6 +2,7 @@
 // its workers get the files of the tracks from the server, and it gives
 // the samples of a file to a stream of sound. The device is a set of
 // functions, so a test gives one that plays nothing.
+import "std/filesystem";
 import "std/android/draw";
 import "std/array";
 import "std/android/ui";
@@ -307,7 +308,7 @@ function made(open: (plex.Request, i32) => Flow, dir: string, c: plex.Client, b:
   if file_size(part) == 0i64 {
     return jukebox.Fetched(t.key, false, problem + ": the server gave no bytes");
   }
-  if rename(part, whole_path(dir, t)).is_err() {
+  if filesystem.replace(part, whole_path(dir, t)).is_err() {
     return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
   }
   return jukebox.Fetched(t.key, true, "");
@@ -402,7 +403,7 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
       return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
     }
   }
-  if rename(part, path).is_err() {
+  if filesystem.replace(part, path).is_err() {
     return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
   }
   let gone = remove_file(part_path(dir, t));

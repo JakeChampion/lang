@@ -933,7 +933,7 @@ function stat_side(name: string, follow: bool): Side {
   if name == "-" {
     return stdin_side(name);
   }
-  return match if follow { stat(name) } else { lstat(name) } {
+  return match if follow { stat(name) } else { filesystem.link_metadata(name) } {
     Ok(st) => Side { name: name, kind: K_UNOPENED, st: st, err: 0, err_text: "", shared: false },
     Err(e) => error_side(name, e),
   };

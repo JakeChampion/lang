@@ -812,7 +812,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
     }
   }
   defer workdir.change(back);
-  let dir = match temp_dir("git-blob") { Ok(d) => d, Err(e) => { return Err("unable to create temp directory: " + why(e)); } };
+  let dir = match filesystem.make_temporary_directory("git-blob") { Ok(d) => d, Err(e) => { return Err("unable to create temp directory: " + why(e)); } };
   defer filesystem.remove_directory(dir);
   let basename = gnu.base_name(path);
   if basename == "." || basename == ".." || path == "" {
@@ -5457,7 +5457,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
   let m = mailmap.empty();
   if r.top.len() > 0 {
     let path = r.top + "/.mailmap";
-    let link = match lstat(path) {
+    let link = match filesystem.link_metadata(path) {
       Ok(st) => (st.mode & 61440) == 40960,
       Err(_) => true,
     };
@@ -6125,7 +6125,7 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
 // Named indexes replace the directory entry even if the previous index is read-only.
 function replace_index(path: string, bytes: u8[]): Result[(), string] {
   let temp = stage_pack_file(path, "idx", 0o444, bytes)?;
-  if let Err(e) = rename(temp, path) {
+  if let Err(e) = filesystem.replace(temp, path) {
     remove_file(temp);
     return Err("unable to create '" + path + "': " + why(e));
   }

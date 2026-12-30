@@ -12,7 +12,7 @@ function tree(): string {
   if av.len() > 1 {
     dir = av[1];
   } else {
-    match temp_dir("fern-embed-run") {
+    match filesystem.make_temporary_directory("fern-embed-run") {
       Ok(d) => {
         dir = d;
       },

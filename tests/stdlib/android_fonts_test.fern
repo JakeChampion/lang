@@ -1,6 +1,7 @@
 // Tests of the file names of std/android/fonts with a directory of empty
 // files. The font matcher needs a device; the emulator check of
 // examples/android/paper draws its text with the font that it gives.
+import "std/filesystem";
 import "std/android/fonts";
 import "std/string";
 import "std/test";
@@ -74,7 +75,7 @@ function found(dir: string, family: string, weight: i32): string {
 }
 
 function test_find_in(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-fonts") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-fonts") else {
     return test.fail("no temporary directory");
   };
   if !written(dir, android8()) {
@@ -87,7 +88,7 @@ function test_find_in(): test.TestOutcome {
 }
 
 function test_find_in_other_default(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-fonts") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-fonts") else {
     return test.fail("no temporary directory");
   };
   if !written(dir, ["NotoSans-Bold.ttf", "NotoSans-Regular.ttf", "Other.ttf"]) {
@@ -95,7 +96,7 @@ function test_find_in_other_default(): test.TestOutcome {
   }
   let got = found(dir, "Roboto", 700);
   let removed = remove_dir_all(dir);
-  let Ok(empty) = temp_dir("fern-fonts") else {
+  let Ok(empty) = filesystem.make_temporary_directory("fern-fonts") else {
     return test.fail("no temporary directory");
   };
   got = got + ", " + found(empty, "Roboto", 700);
@@ -138,7 +139,7 @@ function found_italic(dir: string, family: string, weight: i32): string {
 // A directory with no italic file gives the upright file, and tells that
 // the file has no italic design.
 function test_find_italic_in(): test.TestOutcome {
-  let (Ok(dir), Ok(plain)) = (temp_dir("fern-fonts"), temp_dir("fern-fonts")) else {
+  let (Ok(dir), Ok(plain)) = (filesystem.make_temporary_directory("fern-fonts"), filesystem.make_temporary_directory("fern-fonts")) else {
     return test.fail("no temporary directory");
   };
   if !written(dir, android8()) || !written(plain, ["Roboto-Regular.ttf", "Roboto-Bold.ttf"]) {

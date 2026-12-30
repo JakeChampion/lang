@@ -1,5 +1,6 @@
 // The models that read pictures: the files of each one, its directory on
 // the phone, and the selection of the person. It has no Android code.
+import "std/filesystem";
 import "std/ai/install";
 import "std/ai/picture";
 import "std/ai/scene";
@@ -119,7 +120,7 @@ function selection(dir: string): string {
 // Keeps `name` as the model that reads the pictures.
 pub function select(dir: string, name: string): bool {
   let part = selection(dir) + ".part";
-  return dir != "" && write_file(part, name).is_ok() && rename(part, selection(dir)).is_ok();
+  return dir != "" && write_file(part, name).is_ok() && filesystem.replace(part, selection(dir)).is_ok();
 }
 
 // The model of `have` that reads the pictures: the selection of the

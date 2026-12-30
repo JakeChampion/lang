@@ -2,6 +2,7 @@
 // the address of the top folder, the user and the password, with spaces
 // between them. FILES_DAV_LARGE holds the path of a large file.
 // scripts/files-dav-check runs this program against wsgidav.
+import "std/filesystem";
 import "std/number_parse";
 import "std/result";
 import "std/string";
@@ -43,7 +44,7 @@ function test_wrong_password(): test.TestOutcome {
 // size, and comes back in parts.
 function test_round_trip(): test.TestOutcome {
   let s = server();
-  let Ok(dir) = temp_dir("fern-files-dav") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-files-dav") else {
     return test.fail("no temp dir");
   };
   let data: u8[] = [];

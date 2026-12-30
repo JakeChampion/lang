@@ -17,9 +17,10 @@ func TestCmdLangComponentTempDirRemoveFile(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "fsmut.fern")
-	src := []byte(`function main(): i32 {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
     let d: string = "";
-    match (temp_dir("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
+    match (filesystem.make_temporary_directory("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (write_file(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_file(d + "/a.txt")) {
         Err(e) => { return 1; },
@@ -191,7 +192,7 @@ func TestCmdLangComponentReadDirRemoveDirAll(t *testing.T) {
 	src := []byte(`import "std/filesystem";
 function main(): i32 {
     let d: string = "";
-    match (temp_dir("rd")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
+    match (filesystem.make_temporary_directory("rd")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (write_file(d + "/a.txt", "aaa")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (write_file(d + "/b.txt", "bb")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_dir(d)) {

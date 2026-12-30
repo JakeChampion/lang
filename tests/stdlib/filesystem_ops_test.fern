@@ -4,7 +4,7 @@ import "std/test";
 import "std/io";
 
 function test_temp_dir_returns_abs_path(): test.TestOutcome {
-  match temp_dir("fs-ops") {
+  match filesystem.make_temporary_directory("fs-ops") {
     Ok(dir) => {
       let ok = dir.starts_with("/") || dir.starts_with("\\");
       match remove_dir_all(dir) {
@@ -102,7 +102,7 @@ function temp_file_in_steps(dir: Dir): Result[string, string] {
 
 // temp_file_in makes its file relative to a directory handle, with mode 0600.
 function test_temp_file_in_a_directory(): test.TestOutcome {
-  let Ok(root) = temp_dir("fs-in") else {
+  let Ok(root) = filesystem.make_temporary_directory("fs-in") else {
     return test.fail("temp_dir returned Err");
   };
   let Ok(dir) = filesystem.directory(root) else {
@@ -129,7 +129,7 @@ function test_temp_file_in_a_directory(): test.TestOutcome {
 
 // Bit 1024 of the flag word gives a file that the open creates mode 0600.
 function test_open_writer_with_private_bit(): test.TestOutcome {
-  let Ok(root) = temp_dir("fs-private") else {
+  let Ok(root) = filesystem.make_temporary_directory("fs-private") else {
     return test.fail("temp_dir returned Err");
   };
   let path = root + "/private";
@@ -168,7 +168,7 @@ function test_temp_file_refuses_a_separator(): test.TestOutcome {
 }
 
 function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
-  match temp_dir("readdir-fixture") {
+  match filesystem.make_temporary_directory("readdir-fixture") {
     Ok(dir) => {
       match write_file(dir + "/a.txt", "a") {
         Ok(_) => {},
@@ -214,7 +214,7 @@ function test_read_dir_lists_what_we_wrote(): test.TestOutcome {
 }
 
 function test_remove_file_removes_a_single_file(): test.TestOutcome {
-  match temp_dir("rmfile-fixture") {
+  match filesystem.make_temporary_directory("rmfile-fixture") {
     Ok(dir) => {
       let keep = dir + "/keep.txt";
       let doomed = dir + "/doomed.txt";
@@ -277,7 +277,7 @@ function test_remove_file_on_missing_target_is_an_error(): test.TestOutcome {
 }
 
 function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
-  match temp_dir("mkdirp-fixture") {
+  match filesystem.make_temporary_directory("mkdirp-fixture") {
     Ok(dir) => {
       let leaf = dir + "/one/two/three";
       match filesystem.make_directories(leaf) {
@@ -325,7 +325,7 @@ function test_create_dir_all_builds_a_missing_chain(): test.TestOutcome {
 }
 
 function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
-  match temp_dir("mkdirp-exists") {
+  match filesystem.make_temporary_directory("mkdirp-exists") {
     Ok(dir) => {
       match filesystem.make_directories(dir) {
         Ok(_) => {
@@ -353,7 +353,7 @@ function test_create_dir_all_on_existing_path_is_ok(): test.TestOutcome {
 
 // The parent exists, so only the leaf is new.
 function test_create_dir_all_makes_a_leaf_under_an_existing_parent(): test.TestOutcome {
-  match temp_dir("mkdirp-leaf") {
+  match filesystem.make_temporary_directory("mkdirp-leaf") {
     Ok(dir) => {
       let made = filesystem.make_directories(dir + "/leaf").is_ok() && write_file(dir + "/leaf/f", "x").is_ok();
       match remove_dir_all(dir) {
@@ -369,7 +369,7 @@ function test_create_dir_all_makes_a_leaf_under_an_existing_parent(): test.TestO
 }
 
 function test_create_dir_all_under_a_file_is_an_error(): test.TestOutcome {
-  match temp_dir("mkdirp-notdir") {
+  match filesystem.make_temporary_directory("mkdirp-notdir") {
     Ok(dir) => {
       let blocker = dir + "/blocker";
       match write_file(blocker, "x") {

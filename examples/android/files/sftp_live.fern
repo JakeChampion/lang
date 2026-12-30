@@ -4,6 +4,7 @@
 // each kind of host key. FILES_SFTP_KEY holds the seed of the key that
 // the server takes for the user. With FILES_SFTP_LINE_OF, the program
 // only prints the public key line of that seed.
+import "std/filesystem";
 import "std/number_parse";
 import "std/result";
 import "std/string";
@@ -68,7 +69,7 @@ function test_round_trip(): test.TestOutcome {
   // The file has more bytes than one step of a copy, and than the window
   // of the channel.
   let size = 12000000;
-  let Ok(dir) = temp_dir("fern-files-live") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-files-live") else {
     return test.fail("no temp dir");
   };
   let data: u8[] = [];

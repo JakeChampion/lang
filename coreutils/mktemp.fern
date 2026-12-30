@@ -199,7 +199,7 @@ struct Attempt { name: string, ok: bool, text: string }
 
 function try_once(s: Settings, name: string): (Attempt, bool) {
   if s.dry_run {
-    match lstat(name) {
+    match filesystem.link_metadata(name) {
       Ok(_) => {
         return (Attempt { name: name, ok: false, text: "File exists" }, true);
       },

@@ -174,7 +174,7 @@ pub function half_weights(dir: string): Option[string] {
   if files.halve(from, part).is_err() {
     return None;
   }
-  if rename(part, to).is_err() {
+  if filesystem.replace(part, to).is_err() {
     let _ = remove_file(part);
     return None;
   }

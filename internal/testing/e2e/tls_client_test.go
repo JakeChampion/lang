@@ -160,7 +160,8 @@ func (w *tlsWorld) source(total time.Duration) string {
 	).Replace(tlsClientSource)
 }
 
-const tlsClientSource = `import "std/fetch";
+const tlsClientSource = `import "std/filesystem";
+import "std/fetch";
 import "std/http";
 import "std/string";
 import "std/time";
@@ -177,7 +178,7 @@ function interop_get(url: string): fetch.Request {
 // HTTP/2 stream.
 function upload_file(): string {
   let path = "fern-tls-client-upload.bin";
-  if let Ok(dir) = temp_dir("fern_tls_client") {
+  if let Ok(dir) = filesystem.make_temporary_directory("fern_tls_client") {
     path = dir + "/upload.bin";
   }
   let data: u8[] = [];

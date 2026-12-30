@@ -2,6 +2,7 @@
 // address, the region, the bucket, the access key and the secret, with
 // spaces between them. scripts/files-s3-check runs this program against
 // scripts/files-s3-server.py, which requires the correct signature.
+import "std/filesystem";
 import "core/cmp";
 import "std/array";
 import "std/result";
@@ -56,7 +57,7 @@ function test_round_trip(): test.TestOutcome {
   let remote = store.Remote(store.S3(server()));
   // The file has more bytes than one step of a copy.
   let size = 12000000;
-  let Ok(dir) = temp_dir("fern-files-live") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-files-live") else {
     return test.fail("no temp dir");
   };
   let data: u8[] = [];

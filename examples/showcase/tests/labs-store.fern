@@ -1,10 +1,11 @@
+import "std/filesystem";
 import "../labs_store" as store;
 import "std/result";
 import "std/option";
 import "std/string";
 
 function main(): i32 {
-  let Ok(directory) = temp_dir("fern-labs-store") else {
+  let Ok(directory) = filesystem.make_temporary_directory("fern-labs-store") else {
     return 1;
   };
   let Ok(absent) = store.load(directory, "book") else {

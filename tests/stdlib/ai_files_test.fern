@@ -326,7 +326,7 @@ function test_halve_faults(): test.TestOutcome {
 
 // The errors of a directory that is not a checkpoint with pictures.
 function test_viewer_errors(): test.TestOutcome {
-  let Ok(dir) = temp_dir("ai-files-test") else {
+  let Ok(dir) = filesystem.make_temporary_directory("ai-files-test") else {
     return test.fail("there is no temporary directory");
   };
   let lines: string[] = [];

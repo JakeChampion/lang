@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/process";
 import "std/test";
 
@@ -32,7 +33,7 @@ function test_spawn_missing_binary(): test.TestOutcome {
 }
 
 function test_temp_dir_writes_and_reads(): test.TestOutcome {
-  match temp_dir("lang-process-assert") {
+  match filesystem.make_temporary_directory("lang-process-assert") {
     Ok(dir) => {
       let path = dir + "/fixture.txt";
       match write_file(path, "hello tempdir") {

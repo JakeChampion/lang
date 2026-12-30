@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/filemode";
 import "std/identity";
 import "std/terminal";
@@ -419,7 +420,7 @@ function kind_of(path: string, follow: bool): u32 {
       }
     }
   }
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(st) => {
       return filetype.kind(st.mode);
     },
