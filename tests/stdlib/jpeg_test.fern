@@ -492,6 +492,38 @@ function test_smaller(): test.TestOutcome {
   return test.assert_eq(got, "8x8x1 64 549393786|4x4x1 16 714979280|2x2x1 4 2248446\n8x8x3 192 519953328|4x4x3 48 68864760|2x2x3 12 554515978\n8x8x3 192 723692821|4x4x3 48 841278973|2x2x3 12 398668390\n8x8x3 192 723692821|4x4x3 48 841278973|2x2x3 12 398668390\n");
 }
 
+// The smaller image has the samples of `decode_smaller`, with an alpha
+// byte of 255 for each pixel. A gray sample gives three equal bytes.
+function test_image_smaller(): test.TestOutcome {
+  let got = "";
+  for file in [image_vectors.jpeg_gray(), image_vectors.jpeg_base444(), image_vectors.jpeg_prog420()] {
+    for shrink in [2, 4, 8] {
+      let Ok(p) = jpeg.decode_smaller(file, 100000i64, shrink) else {
+        return test.fail("decode_smaller");
+      };
+      let Ok(img) = jpeg.decode_image_smaller(file, 100000i64, shrink) else {
+        return test.fail("decode_image_smaller");
+      };
+      let differs = if img.width == p.width && img.height == p.height && img.pixels.len() == p.width * p.height * 4 { 0 } else { -1 };
+      if differs == 0 {
+        for i in 0..p.width * p.height {
+          for c in 0..3 {
+            let want = p.bytes[i * p.channels + (if p.channels == 1 { 0 } else { c })];
+            if img.pixels[i * 4 + c] != want {
+              differs += 1;
+            }
+          }
+          if img.pixels[i * 4 + 3] != 255u8 {
+            differs += 1;
+          }
+        }
+      }
+      got += f"{img.width}x{img.height}:{differs} ";
+    }
+  }
+  return test.assert_eq(got, "8x8:0 4x4:0 2x2:0 8x8:0 4x4:0 2x2:0 8x8:0 4x4:0 2x2:0 ");
+}
+
 // The limit is for the pixels of the frame and not of the smaller image.
 function test_smaller_limit(): test.TestOutcome {
   let refused = match jpeg.decode_smaller(image_vectors.jpeg_gray(), 255i64, 8) {
@@ -696,6 +728,7 @@ function main(): i32 {
   r = r.it("EXIF orientation", test_orientation);
   r = r.it("smaller images", test_smaller);
   r = r.it("smaller image limit", test_smaller_limit);
+  r = r.it("smaller image with four bytes for each pixel", test_image_smaller);
   r = r.it("separate scans", test_separate_scans);
   r = r.it("four components, and components that are colours", test_inks);
   r = r.it("smaller image of four components", test_inks_smaller);

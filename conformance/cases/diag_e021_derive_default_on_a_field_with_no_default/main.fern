@@ -1,0 +1,20 @@
+import "core/cmp";
+
+@derive(cmp.Default)
+struct Rows { n: i32, all: i32[] }
+
+@derive(cmp.Default)
+struct Maybe { one: Option[i32] }
+
+@derive(cmp.Default)
+struct Pair { both: (i32, string) }
+
+@derive(cmp.Default)
+struct Mark { c: char }
+
+@derive(cmp.Default)
+enum Shape { Many(string, bool[]), None }
+
+function main(): i32 {
+  return 0;
+}

@@ -992,9 +992,9 @@ function test_type3_known(): test.TestOutcome {
 }
 
 // The largest difference of a level between two pages with the text
-// `text`. The first page has it with the alpha one half in a knockout
-// group. The second page has it in a usual group with that alpha.
-function knock_difference(text: string): i32 {
+// `text`. The first page has it with the alpha one half in a group with
+// the keys `kind`. The second page has it in a usual group with that alpha.
+function knock_difference(kind: string, text: string): i32 {
   let win = font_of("text of a font with a Unicode map");
   let states = "/ExtGState << /H << /ca 0.5 /CA 0.5 >> >>";
   let group = (k: string, content: string) => {
@@ -1002,7 +1002,7 @@ function knock_difference(text: string): i32 {
     return win.append(keys + " /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream");
   };
   let page = (content: string, extra: string[]) => drawn(file_of(BOX, states + " /XObject << /G 8 0 R >>", content, extra), 1.0, read.LIMIT);
-  let Some(a) = page("/G Do", group(" /K true", "/H gs " + text)) else {
+  let Some(a) = page("/G Do", group(kind, "/H gs " + text)) else {
     return -1;
   };
   let Some(b) = page("/H gs /G Do", group("", text)) else {
@@ -1022,10 +1022,12 @@ function knock_difference(text: string): i32 {
 // after its paint.
 function test_text_knockout(): test.TestOutcome {
   let at = (mode: i32, more: string) => {
-    let most = knock_difference("1 w BT /F1 10 Tf " + mode.to_string() + " Tr 1 2 Td (C) Tj (C) Tj ET" + more);
+    let most = knock_difference(" /K true", "1 w BT /F1 10 Tf " + mode.to_string() + " Tr 1 2 Td (C) Tj (C) Tj ET" + more);
     return most >= 0 && most <= 2;
   };
   return all_of([
+    // The stroke of a string replaces its fill also in a usual group.
+    test.assert_eq(knock_difference("", "1 w BT /F1 10 Tf 2 Tr 1 2 Td (C) Tj ET") <= 2, true),
     test.assert_eq(at(0, ""), true),
     test.assert_eq(at(1, ""), true),
     test.assert_eq(at(2, ""), true),

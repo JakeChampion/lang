@@ -123,6 +123,7 @@ A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.line
 `linebreak.breaks(text)` gives the byte offset of each break, and it tells which breaks are mandatory.
 `std/linebreak/table` has the tables, which `scripts/gen-linebreak-table.py` makes from the rules and the Unicode Character Database.
 
+`shape.vertical_shaper(font, script)` gives the glyphs of a vertical line, for Japanese, Chinese and Korean text.
 `std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
 `typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
 `typeset.prepare_with` does the same with a store of words, `typeset.words()`, so that a long document shapes each different word one time.
@@ -309,6 +310,7 @@ It paints image XObjects and inline images: samples with no image filter, fax da
 It paints the shadings of the types 1 to 7, which include the meshes, for the operator `sh` and for a pattern with a shading.
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
 It paints the appearance stream of each annotation of the page, after the content.
+For an annotation with no such stream, it paints a mark for the usual kinds: the border of a link, a highlight, a line, a shape or a note.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page, in a `render.Known`.
 It also keeps the samples of the images, so the module reads an image one time for many paints and for many sections.
