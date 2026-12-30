@@ -73,6 +73,12 @@ dictation come from the model in use only. The two models are in memory at
 the same time. For the 73 recordings of the benchmarks, the rule keeps all
 the corrections: 44 wrong words, and 56 with Moonshine medium only.
 
+After each change of the editor, the keyboard reads the text before the
+cursor. When the text of the dictation is not there, the dictation ends
+and writes no more words. An app does this when it sends the message and
+makes the editor empty. A person does it with a touch at a different
+place.
+
 A dictation ends after 1.8 seconds of quiet that follow speech, so a pause
 between two phrases is not the end. It ends with the line NO SPEECH after
 8 seconds with no speech. A click and steady noise are not speech.
