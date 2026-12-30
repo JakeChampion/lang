@@ -596,6 +596,11 @@ function on_event(own s: App, e: android.Event): App {
       return laid_out(App { ...s, mt: overlay.Metrics { ...s.mt, top: top, bottom: bottom } });
     },
     android.Vsync(ns) => {
+      // An activity with no window shows no fluid, so the fluid waits for
+      // the next window.
+      if (s.window == 0 as usize) {
+        return s;
+      }
       // The next frame is asked for before this one draws. A frame that
       // draws for a long time thus does not make the next one late.
       if (s.model.animating(ns / 1000000i64)) {
