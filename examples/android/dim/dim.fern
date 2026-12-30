@@ -45,7 +45,7 @@ pub function color(s: Settings): i32 {
   let rgb = tints()[s.tint].color;
   let out = rounded(alpha * 255.0) << 24;
   for shift in [16, 8, 0] {
-    out = out | rounded((rgb >> shift & 255) as f64 * part) << shift;
+    out |= rounded((rgb >> shift & 255) as f64 * part) << shift;
   }
   return out;
 }
