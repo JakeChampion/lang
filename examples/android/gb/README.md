@@ -1,13 +1,14 @@
 # Fern GB
 
-Fern GB is an emulator of three game consoles for Android: the Game Boy,
-the Game Boy Color and the Game Boy Advance. It runs the program of a ROM
-file. The header of the ROM tells which machine runs it.
+Fern GB is an emulator of four game consoles for Android: the Game Boy,
+the Game Boy Color, the Game Boy Advance and the NES. It runs the program
+of a ROM file. The header of the ROM tells which machine runs it.
 
 The first machine is the Game Boy, with the display of four shades. It is
 the colour model for a ROM that asks for it. The second machine is the
-Game Boy Advance. Each machine has the processor, the display, the sound,
-the timers and the buttons of its console. Each part is Fern code.
+Game Boy Advance, and the third machine is the NES. Each machine has the
+processor, the display, the sound, the timers and the buttons of its
+console. Each part is Fern code.
 
 The app is a NativeActivity, and its only Java method gets the file that
 the person chose. It has the dot-matrix look of the other Fern Android
@@ -35,7 +36,7 @@ file.
 
 ## The free games
 
-The page of the free games has 28 games from the Homebrew Hub of
+The page of the free games has 33 games from the Homebrew Hub of
 gbdev.io. Their makers give each one with an open licence. The app has only
 their names and addresses, and the ROM comes from the hub.
 
@@ -60,6 +61,11 @@ hub can stop working.
 | Minicraft | Game Boy Advance | Vulcalien | GPL-3.0 |
 | uCity Advance | Game Boy Advance | AntonioND | GPL-3.0 |
 | MeteoRain | Game Boy Advance | Dr. Ludos | MIT |
+| Annalog | NES | mdsteele | GPL-3.0 |
+| Nova the Squirrel | NES | Nova Squirrel | GPL-3.0, CC-BY-NC-SA-4.0 |
+| Thwaite | NES | Damian Yerrick | GPL-3.0 |
+| Concentration Room | NES | Damian Yerrick | GPL-3.0 |
+| Cybercoaster | NES | Fizzer, noby | CC-BY-4.0 |
 | GBHack | Game Boy Color | statico | MIT |
 | Airaki | Game Boy Color | furrtek | GPL-3.0 |
 | Geometrix | Game Boy Color | AntonioND | GPL-3.0 |
@@ -170,6 +176,26 @@ The second machine does not have these parts:
 - The values that the console gives for a read of an address with no
   memory.
 
+## What the third machine has
+
+| Part | What it does |
+|---|---|
+| Processor | Each instruction, with those that the maker did not document. Each read and each write takes one cycle, and the other parts go on at each cycle. |
+| Display | The background and the objects of 8 or 16 lines, one dot at a time. It has the limit of 8 objects on a line, the hit of the first object, and the interrupt of the end of a picture. |
+| Sound | The two square waves, the triangle, the noise and the samples from the memory of the program. |
+| Cartridge | The chips with these numbers in the header: 0 to 5, 7, 9 to 11, 13, 19, 21 to 26, 28, 30, 34, 66, 69 to 71, 73, 75, 78, 79, 85, 87, 89, 93, 94, 97, 118, 119, 140, 146, 152, 180, 184 and 206. |
+| Consoles | The console of 60 pictures a second, and the console of 50 for a ROM with that mark in its header. |
+
+The third machine does not have these parts:
+
+- A cartridge with a different chip. The list shows the number of the
+  chip, and the machine does not start.
+- The sound that a chip of a cartridge adds.
+- The disk drive, the light gun and the second pad.
+- The colours of one television. The machine makes its colours from the
+  signal of the console, so they can be different from those of other
+  emulators.
+
 ## The settings
 
 The SETTINGS button on the list opens the page of the settings. A tap on
@@ -188,7 +214,7 @@ run of characters.
 |---|---|
 | `library` | The names of the ROMs of the list, the newest first. The list keeps 200 names. |
 | `download` | The number of the download that runs, and its game. |
-| `NAME.gb` | The ROM, for each of the two machines. |
+| `NAME.gb` | The ROM, for each of the machines. |
 | `NAME.sav` | The memory of a cartridge with a battery, and then its clock. Other emulators use the same file. |
 | `NAME.state` | The state of the machine that SAVE kept. A later version of the app can refuse it. |
 | `settings` | The sound and the shades. |
@@ -204,7 +230,7 @@ run of characters.
 | `apu.fern` | The sound. |
 | `cart.fern` | The header of a ROM and the chips of the cartridges. |
 | `gb.fern` | The machine: it starts a ROM, runs it for a count of cycles, takes the buttons, and gives the picture and the sound. |
-| `console.fern` | The two machines behind one face. The header of a ROM tells which machine runs it. |
+| `console.fern` | The machines behind one face. The header of a ROM tells which machine runs it. |
 | `advance/gba.fern` | The second machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `advance/arm.fern`, `advance/thumb.fern`, `advance/cpu.fern` | The processor of the second machine: the long instructions and the short instructions. |
 | `advance/bios.fern` | The calls of the system. |
@@ -214,6 +240,12 @@ run of characters.
 | `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
 | `advance/save.fern`, `advance/rtc.fern` | The memory and the clock of a cartridge. |
+| `block.fern` | The block of memory of a machine, and the sound that waits in it. The third machine uses it. |
+| `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
+| `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
+| `nes/ppu.fern`, `nes/apu.fern` | The display and the sound of the third machine. |
+| `nes/cart.fern`, `nes/banks.fern` | The header of a ROM of the third machine, and the places of its banks. |
+| `nes/plain.fern`, `nes/mmc.fern`, `nes/mmc5.fern`, `nes/counters.fern` | The chips of the cartridges of the third machine. |
 | `demo.fern` | The ROM of the app. |
 | `free.fern` | The free games and their addresses. |
 | `ui.fern` | The layout and the look of each page, the buttons below the fingers, and the launcher icon. It draws on a frame and does no other I/O. |
@@ -246,7 +278,7 @@ and it builds the APK. It requires that `icon.png` is the icon that
 
 `gb_test.fern` runs small programs on the machine and reads their
 results. It checks each part of the table above. `gba_test.fern` does the
-same for the second machine.
+same for the second machine, and `nes_test.fern` for the third.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg
@@ -273,6 +305,18 @@ FuzzARM set. It passed the pages of the long instructions of
 The 34 examples of the Tonc guide of Jasper Vijn drew their pictures. No
 person compared those pictures with a console. Those ROM files are not in
 the repository.
+
+The third machine ran the public test ROM `nestest` of Kevin Horton. Each
+of its 8991 lines of registers and cycles was the same as in the log of
+that ROM. The machine also ran 50 test ROMs of Blargg for the processor,
+the display, the sound and the chip MMC3. It passed 48 of them. The other
+two test the first revision of the MMC3, and the colours of one console
+when its power comes on.
+
+It ran 24 games and tools from the Homebrew Hub for 1500 frames, with the
+same buttons as the emulator Nestopia. Most of their pictures were the
+same in each dot. The others were a frame apart, or had numbers that the
+game takes at random. Those ROM files are not in the repository.
 
 The Android CI lane runs the APK on an x86-64 emulator with
 `emulator_check.py`. The check reads the log lines of the app and the

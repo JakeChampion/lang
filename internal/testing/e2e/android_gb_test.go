@@ -27,6 +27,14 @@ func TestAndroidGbAdvanceMachine(t *testing.T) {
 	runAppSuite(t, gbApp, "gba_test.fern")
 }
 
+// nes_test.fern checks the machine of the NES console: the header of a ROM,
+// the processor and its time on small programs, the display, the buttons,
+// the sound, the chips of the cartridges with their interrupts, the memory
+// of a cartridge, and the state of the machine.
+func TestAndroidGbNesMachine(t *testing.T) {
+	runAppSuite(t, gbApp, "nes_test.fern")
+}
+
 // control_test.fern gives the app touches, keys and frames of the display
 // through a fake device: a tap on a row starts the machine, the fingers
 // hold its buttons, the back key shows the list, and a ROM that the person

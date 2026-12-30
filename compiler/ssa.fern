@@ -2918,7 +2918,7 @@ struct GapRules { nregs: i32, nsaved: i32, abi_reg: i32, fixed: ssafixed.Table, 
 // The positions where each value is live, as one range for each block. The
 // ranges of v are at start[v] to start[v + 1] - 1. `enters` and `leaves` say
 // that the value is live at the start and after the end of the block.
-struct LiveRanges { start: i32[], lo: i32[], hi: i32[], enters: bool[], leaves: bool[] }
+struct LiveRanges { start: i32[], blk: i32[], lo: i32[], hi: i32[], enters: bool[], leaves: bool[] }
 
 // Each value that stays in memory takes a register whose values are all dead
 // where it is live, the largest gain first. A saved register must be in the
@@ -2957,7 +2957,9 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
     let left: i32[] = [];
     for v in order {
       let free = usable & ~busy_in(busy, ranges, v);
-      free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[v], v);
+      if ((free & saved) != 0 && wants.best > weight[v]) {
+        free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[v], v);
+      }
       let r = if (free != 0 && gap_gain(moves, reg_of, hi, weight, v) > 0) { gap_register(free, moves, reg_of, ranges, rules, v) } else { -1 };
       if (r < 0) {
         left = left.append(v);
@@ -2985,7 +2987,9 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
       }
       let m = web[next];
       let free = usable & ~busy_in(busy, ranges, m);
-      free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[m], m);
+      if ((free & saved) != 0 && wants.best > weight[m]) {
+        free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[m], m);
+      }
       let r = if (free != 0) { gap_register(free, moves, reg_of, ranges, rules, m) } else { -1 };
       if (r < 0) {
         continue;
@@ -3011,91 +3015,134 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
 }
 
 // The loops where entry_homes can give a value in memory a saved register, by
-// position, from the end of the block before each loop to its last latch. The
-// values of loop i are at start[i] to start[i + 1] - 1. `gain` is the weight
-// of the reads in the loop less the load, and `most` is the largest of them.
-struct LoopWants { lo: i32[], hi: i32[], start: i32[], value: i32[], gain: i32[], most: i32[] }
+// the position of the header: `lo` is the end of the block before the loop,
+// and `hi` is the end of its last latch. The values of loop h are at start[h]
+// to start[h + 1] - 1. `gain` is the weight of the reads in the loop less the
+// load, most[h] is the largest of them, and `best` that of all loops. `inner` is the header of the
+// innermost loop of each block, and `outer` that of the loop around a loop.
+struct LoopWants { lo: i32[], hi: i32[], start: i32[], value: i32[], gain: i32[], most: i32[], best: i32, inner: i32[], outer: i32[] }
 
 function loop_wants(f: SFunc, reg_of: i32[], hi: i32[], fl: bool[], sites: ReadSites, shape: SlotShape, bw: i32[]): LoopWants {
-  let w = LoopWants { lo: [], hi: [], start: [0], value: [], gain: [], most: [] };
+  let n = f.blocks.len();
   let latch = furthest_latches(f, shape.at);
-  let homeless: i32[] = [];
-  for v in 0..f.nvals {
-    if (reg_of[v] == -1 && hi[v] >= 0 && (v >= fl.len() || !fl[v]) && sites.start[v] < sites.start[v + 1]) {
-      homeless = homeless.append(v);
+  let inner = util.minus_ones(n);
+  let outer = util.minus_ones(n);
+  let pre = util.minus_ones(n);
+  let lo = __alloc_i32(n);
+  let end = __alloc_i32(n);
+  let top: i32 = -1;
+  for b in 0..n {
+    while (top >= 0 && latch[top] < b) {
+      top = outer[top];
     }
+    if (latch[b] > b) {
+      outer = outer.with(b, top);
+      top = b;
+      pre = pre.with(b, entry_block(f, shape.at, b));
+      if (pre[b] >= 0) {
+        lo = lo.with(b, sites.first[pre[b]] + f.blocks[pre[b]].insts.len());
+        end = end.with(b, sites.first[latch[b]] + f.blocks[latch[b]].insts.len());
+      }
+    }
+    inner = inner.with(b, top);
   }
-  for h in 0..latch.len() {
-    let pre = if (latch[h] > h) { entry_block(f, shape.at, h) } else { -1 };
-    if (pre < 0) {
+  // The gains in the order of the values, and then in the order of the loops.
+  let of: i32[] = [];
+  let values: i32[] = [];
+  let gains: i32[] = [];
+  let most = __alloc_i32(n);
+  let best = 0;
+  let reads = __alloc_i32(n);
+  let weight = __alloc_i32(n);
+  for v in 0..f.nvals {
+    if (reg_of[v] != -1 || hi[v] < 0 || v < fl.len() && fl[v]) {
       continue;
     }
-    let most = 0;
-    for v in homeless {
-      if (shape.def_blk[v] >= h) {
+    let touched: i32[] = [];
+    for i in sites.start[v]..sites.start[v + 1] {
+      let b = sites.blk[i];
+      // A phi reads at the end of a block, and it keeps its read.
+      if (sites.pos[i] >= sites.first[b] + f.blocks[b].insts.len()) {
         continue;
       }
-      let gain = -bw[pre];
-      let outside = false;
-      for i in sites.start[v]..sites.start[v + 1] {
-        let b = sites.blk[i];
-        // A phi reads at the end of a block, and it keeps its read.
-        if (b >= h && b <= latch[h] && sites.pos[i] < sites.first[b] + f.blocks[b].insts.len()) {
-          gain += bw[b];
-        } else {
-          outside = true;
+      let h = inner[b];
+      while (h > shape.def_blk[v] && h >= 0) {
+        if (reads[h] == 0) {
+          touched = touched.append(h);
         }
-      }
-      if (outside && gain > 0) {
-        w = LoopWants { ...w, value: w.value.append(v), gain: w.gain.append(gain) };
-        most = most.max(gain);
+        reads = reads.with(h, reads[h] + 1);
+        weight = weight.with(h, weight[h] + bw[b]);
+        h = outer[h];
       }
     }
-    if (most > 0) {
-      w = LoopWants {
-        ...w,
-        lo: w.lo.append(sites.first[pre] + f.blocks[pre].insts.len()),
-        hi: w.hi.append(sites.first[latch[h]] + f.blocks[latch[h]].insts.len()),
-        start: w.start.append(w.value.len()),
-        most: w.most.append(most),
-      };
+    for h in touched {
+      let gain = if (pre[h] >= 0) { weight[h] - bw[pre[h]] } else { 0 };
+      if (gain > 0 && reads[h] < sites.start[v + 1] - sites.start[v]) {
+        of = of.append(h);
+        values = values.append(v);
+        gains = gains.append(gain);
+        most = most.with(h, most[h].max(gain));
+        best = best.max(gain);
+      }
+      reads = reads.with(h, 0);
+      weight = weight.with(h, 0);
     }
   }
-  return w;
+  let start = __alloc_i32(n + 1);
+  for h in of {
+    start = start.with(h + 1, start[h + 1] + 1);
+  }
+  for h in 0..n {
+    start = start.with(h + 1, start[h + 1] + start[h]);
+  }
+  let fill = start;
+  let value = __alloc_i32(of.len());
+  let gain = __alloc_i32(of.len());
+  for i in 0..of.len() {
+    let k = fill[of[i]];
+    fill = fill.with(of[i], k + 1);
+    value = value.with(k, values[i]);
+    gain = gain.with(k, gains[i]);
+  }
+  return LoopWants { lo: lo, hi: end, start: start, value: value, gain: gain, most: most, best: best, inner: inner, outer: outer };
 }
 
 // The registers of `saved` that v must leave to a loop: values that gain more
 // than `weight` there need each register that the loop has free.
 function kept_for_loops(w: LoopWants, reg_of: i32[], ranges: LiveRanges, busy: i32[], saved: i32, weight: i32, v: i32): i32 {
   let kept = 0;
-  for l in 0..w.lo.len() {
-    if (w.most[l] <= weight || !live_between(ranges, v, w.lo[l], w.hi[l])) {
-      continue;
-    }
-    let open = saved;
-    for p in w.lo[l]..=w.hi[l] {
-      open &= ~busy[p];
-    }
-    let left = open;
-    for i in w.start[l]..w.start[l + 1] {
-      if (w.value[i] != v && w.gain[i] > weight && reg_of[w.value[i]] == -1) {
-        left &= left - 1;
+  let last: i32 = -1;
+  for i in ranges.start[v]..ranges.start[v + 1] {
+    let innermost = w.inner[ranges.blk[i]];
+    let h = innermost;
+    // The ranges are in the order of the blocks, so a loop that starts at or
+    // before the last one seen was seen with it, or it is around it.
+    while (h > last) {
+      if (w.most[h] > weight) {
+        kept |= wanted_in_loop(w, h, reg_of, busy, saved, weight, v);
       }
+      h = w.outer[h];
     }
-    if (left == 0) {
-      kept |= open;
-    }
+    last = last.max(innermost);
   }
   return kept;
 }
 
-function live_between(ranges: LiveRanges, v: i32, lo: i32, hi: i32): bool {
-  for i in ranges.start[v]..ranges.start[v + 1] {
-    if (ranges.lo[i] <= hi && ranges.hi[i] >= lo) {
-      return true;
+function wanted_in_loop(w: LoopWants, h: i32, reg_of: i32[], busy: i32[], saved: i32, weight: i32, v: i32): i32 {
+  let open = saved;
+  for p in w.lo[h]..=w.hi[h] {
+    open &= ~busy[p];
+    if (open == 0) {
+      return 0;
     }
   }
-  return false;
+  let left = open;
+  for i in w.start[h]..w.start[h + 1] {
+    if (w.value[i] != v && w.gain[i] > weight && reg_of[w.value[i]] == -1) {
+      left &= left - 1;
+    }
+  }
+  return if (left == 0) { open } else { 0 };
 }
 
 // The most values that fill_register_gaps tries to place together.
@@ -3263,6 +3310,7 @@ function live_ranges(f: SFunc, values: i32[], live: SpillLive, sites: ReadSites,
   let out = util.minus_ones(f.nvals);
   // The ranges in the order of the blocks, and then in the order of the values.
   let of: i32[] = [];
+  let blk: i32[] = [];
   let lo: i32[] = [];
   let hi: i32[] = [];
   let enters: bool[] = [];
@@ -3340,13 +3388,14 @@ function live_ranges(f: SFunc, values: i32[], live: SpillLive, sites: ReadSites,
     }
     for v in touched {
       of = of.append(v);
+      blk = blk.append(bi);
       lo = lo.append(first[v]);
       hi = hi.append(last[v]);
       enters = enters.append(shape.def_blk[v] != bi);
       leaves = leaves.append(out[v] == bi);
     }
   }
-  return ranges_by_value(f.nvals, of, LiveRanges { start: [], lo: lo, hi: hi, enters: enters, leaves: leaves });
+  return ranges_by_value(f.nvals, of, LiveRanges { start: [], blk: blk, lo: lo, hi: hi, enters: enters, leaves: leaves });
 }
 
 // The ranges `r`, where range i is of the value of[i], in the order of the values.
@@ -3359,6 +3408,7 @@ function ranges_by_value(nvals: i32, of: i32[], r: LiveRanges): LiveRanges {
     start = start.with(v + 1, start[v + 1] + start[v]);
   }
   let fill = start;
+  let blk = __alloc_i32(of.len());
   let lo = __alloc_i32(of.len());
   let hi = __alloc_i32(of.len());
   let enters = __alloc_bool(of.len());
@@ -3366,12 +3416,13 @@ function ranges_by_value(nvals: i32, of: i32[], r: LiveRanges): LiveRanges {
   for i in 0..of.len() {
     let k = fill[of[i]];
     fill = fill.with(of[i], k + 1);
+    blk = blk.with(k, r.blk[i]);
     lo = lo.with(k, r.lo[i]);
     hi = hi.with(k, r.hi[i]);
     enters = enters.with(k, r.enters[i]);
     leaves = leaves.with(k, r.leaves[i]);
   }
-  return LiveRanges { start: start, lo: lo, hi: hi, enters: enters, leaves: leaves };
+  return LiveRanges { start: start, blk: blk, lo: lo, hi: hi, enters: enters, leaves: leaves };
 }
 
 // A phi in a register whose only reads are phis in memory, one of which is

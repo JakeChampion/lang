@@ -234,10 +234,19 @@ page. One painter is for one document at one size.
 `pdfbook.open_with` takes the password of an encrypted file. The
 reader has a service of `std/worker`. The worker holds the file, and the
 fonts that `std/pdf/render` and `std/pdf/text` read for the pages before.
-For each page, the reader sends the page and the size of the column. The
-worker gives the pixels of the picture, and then the passages of the
-text with the rectangle of each of their lines. The rectangles of the
-places of the query come last.
+For each page, the reader sends its place on the page and the size of
+the column. The worker gives the pixels of the picture, and then the
+passages of the text with the rectangle of each of their lines. The
+rectangles of the places of the query come last.
+
+`std/pdf/render` makes a picture of 16777216 pixels at most. For a
+page whose picture is larger at the size that the person set, the
+worker makes a rectangle of the picture with `render.section`. The
+rectangle has two times the width and three times the height of the
+column, with the column in its centre. When the column leaves the
+rectangle, the reader asks for the picture of a new rectangle and for no
+other part. The pixels that the reader does not have are white before
+that picture comes.
 
 The last part of a page is its text with the rectangle of each word.
 `word_at` gives the word at a pixel of the column. `rects_of` and

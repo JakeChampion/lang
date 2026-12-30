@@ -1,0 +1,46 @@
+import "./ast";
+
+pub function lower_stream_signatures(mod: ast.Module): ast.Module {
+  let funcs: ast.FuncDecl[] = [];
+  for f in mod.funcs {
+    if (f.async && f.import_iface.len() > 0) {
+      funcs = funcs.append(lower_stream_signature(f));
+    } else {
+      funcs = funcs.append(f);
+    }
+  }
+  return ast.Module { ...mod, funcs: funcs };
+}
+
+function lower_stream_signature(f: ast.FuncDecl): ast.FuncDecl {
+  let slots: i32[] = [];
+  let ret = f.ret_type;
+  if (stream_elem(ret).len() > 0) {
+    ret = stream_elem(ret) + "[]";
+    slots = slots.append(-1);
+  }
+  let params: ast.ParamDecl[] = [];
+  for i in 0..f.params.len() {
+    let p = f.params[i];
+    if (stream_elem(p.type_name).len() > 0) {
+      p = ast.ParamDecl { ...p, type_name: stream_elem(p.type_name) + "[]" };
+      slots = slots.append(i);
+    }
+    params = params.append(p);
+  }
+  return ast.FuncDecl { ...f, ret_type: ret, params: params, streams: slots };
+}
+
+function stream_elem(t: string): string {
+  let pre = "Stream[";
+  if (t.len() <= pre.len() + 1 || !t.starts_with(pre) || t[t.len() - 1] != b']') {
+    return "";
+  }
+  let bytes: u8[] = [];
+  for i in pre.len()..t.len() - 1 {
+    bytes = bytes.append(t[i]);
+  }
+  unsafe {
+    return string_from_bytes_unchecked(bytes);
+  }
+}

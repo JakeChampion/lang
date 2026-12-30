@@ -1,0 +1,53 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function same[T](x: T): T {
+  return x;
+}
+
+function or_default[T](o: Option[T], d: T): T {
+  return match (o) { Some(x) => x, None => d };
+}
+
+function (b: Box[T]) or_value(d: T): T {
+  return if (yes()) { b.v } else { d };
+}
+
+function yes(): bool {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let field = wrap(Some(5)).v.unwrap_or(2u8);
+  print(field.to_string());
+  let direct = same(Some(6)).unwrap_or(2i64);
+  print((direct + 5000000000).to_string());
+  let half = same(Some(5.5)).unwrap_or(2.5f32);
+  print(half.to_string());
+  let argument = or_default(wrap(Some(7)).v, 2u8);
+  print(argument.to_string());
+  let nested = or_default(same(same(Some(8))), 2u8);
+  print(nested.to_string());
+  let element = same([Some(9)])[0].unwrap_or(2u8);
+  print(element.to_string());
+  let branch = wrap(if (yes()) { Some(10) } else { None }).v.unwrap_or(2u8);
+  print(branch.to_string());
+  let written: Option[u8] = same([Some(11)][0]);
+  print(written.unwrap_or(1).to_string());
+  let picked: Option[u8] = wrap(if (yes()) { Some(12) } else { None }).v;
+  print(picked.unwrap_or(1).to_string());
+  let listed: Option[u8][] = same([same(Some(13))]);
+  print(listed[0].unwrap_or(1).to_string());
+  let paired: Option[u8] = ((Some(15), 90).0, 25).0;
+  print(paired.unwrap_or(1).to_string());
+  let chosen = or_default(if (yes()) { (Some(16), 7).0 } else { None }, 2u8);
+  print(chosen.to_string());
+  let receiver = Box { v: 14 }.or_value(2u8);
+  print(receiver.to_string());
+  return 0;
+}

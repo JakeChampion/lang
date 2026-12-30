@@ -4,6 +4,7 @@ import "./parser";
 import "./variantfields";
 import "./typeref";
 import "./settle";
+import "./streamsig";
 import "./astbuild";
 import "./decltypes";
 import "./astwalk";
@@ -1814,7 +1815,7 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
   };
   let read = parser.rewrite_assoc_const_reads(parser.substitute_const_refs(merged, merged_const_table(funcs, inferred)));
   let settled = ast.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
-  return parser.lower_stream_signatures(parser.route_inherited_defaults(parser.resolve_dyn_traits(settled)));
+  return streamsig.lower_stream_signatures(parser.route_inherited_defaults(parser.resolve_dyn_traits(settled)));
 }
 
 function mangled_substituted_consts(imports: LoadedModule[], pfxs: string[], entry: ast.Module): string[] {
@@ -1982,8 +1983,8 @@ pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], tar
   let table = merged_const_table(all_funcs, inferred);
   let out: PerModule[] = [];
   for j in 0..imports.len() {
-    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: parser.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(mods[j], table))), is_entry: false });
+    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(mods[j], table))), is_entry: false });
   }
-  out = out.append(PerModule { ns: "__entry", ident: "", mod: parser.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(e, table))), is_entry: true });
+  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(parser.rewrite_assoc_const_reads(parser.substitute_const_refs(e, table))), is_entry: true });
   return out;
 }
