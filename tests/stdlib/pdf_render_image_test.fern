@@ -418,6 +418,105 @@ function test_rows(): test.TestOutcome {
   ]);
 }
 
+// The level between the levels of the byte `part` of four samples of a
+// pattern image of `width` by `height` samples. The samples are the two
+// columns and the two rows about the place (u, v).
+function among(width: i32, height: i32, u: f64, v: f64, part: i32): i32 {
+  let (s, t) = (u.min(width as f64).max(0.5) - 0.5, v.min(height as f64).max(0.5) - 0.5);
+  let (left, above) = (s.floor() as i32, t.floor() as i32);
+  let (right, below) = ((left + 1).min(width - 1), (above + 1).min(height - 1));
+  let (fx, fy) = (s - s.floor(), t - t.floor());
+  let first = level(left, above, part) as f64 * (1.0 - fx) + level(right, above, part) as f64 * fx;
+  let second = level(left, below, part) as f64 * (1.0 - fx) + level(right, below, part) as f64 * fx;
+  return (first * (1.0 - fy) + second * fy + 0.5) as i32;
+}
+
+// The count of the bytes of colour of the picture `p` that are more than
+// 1 from the level between the samples of a pattern image. The image has
+// `width` by `height` samples of `parts` bytes, and it is the whole page.
+function rough(p: render.Picture, width: i32, height: i32, parts: i32): i32 {
+  let bad = 0;
+  for y in 0..p.height {
+    for x in 0..p.width {
+      for c in 0..3 {
+        let u = width as f64 / (p.width as f64) * (x as f64 + 0.5);
+        let v = height as f64 / (p.height as f64) * (y as f64 + 0.5);
+        let want = among(width, height, u, v, if (parts == 1) { 0 } else { c });
+        if ((p.rgba[4 * (y * p.width + x) + c] as i32 - want).abs() > 1) {
+          bad += 1;
+        }
+      }
+    }
+  }
+  return bad;
+}
+
+// `rough` for a pattern image with `Interpolate` as the whole page of
+// `across` by `down` pixels.
+function whole_rough(width: i32, height: i32, parts: i32, across: i32, down: i32): i32 {
+  let Some(p) = shrunk_page(across, down, [pattern(width, height, parts, "/Interpolate true")]) else {
+    return -1;
+  };
+  return rough(p, width, height, parts);
+}
+
+// The red, the green and the blue of the pixels `places` of a page of 10
+// by 10 units, as `pixels` gives them.
+function ten(content: string, extra: string[], places: [i32]): string {
+  let Some(p) = drawn(file_of("/MediaBox [0 0 10 10]", IM1, content, extra), read.LIMIT) else {
+    return "no picture";
+  };
+  let out: string[] = [];
+  for k in 0..places.len() / 2 {
+    let at = 4 * (places[2 * k + 1] * p.width + places[2 * k]);
+    out = out.append(p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string());
+  }
+  return out.join(", ");
+}
+
+// An image with `Interpolate` and with fewer samples than pixels has a
+// colour between its samples. The middle of a sample has the colour of
+// the sample.
+function test_between(): test.TestOutcome {
+  let whole = "q 10 0 0 10 0 0 cm /Im1 Do Q";
+  let gray = "/BitsPerComponent 8 /ColorSpace /DeviceGray /Interpolate true";
+  let across = image("/Width 2 /Height 1 " + gray, "00 FF");
+  let down = image("/Width 1 /Height 2 " + gray, "00 FF");
+  let nearest = image("/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 FF");
+  let colours = image("/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Interpolate true", "FF0000 0000FF");
+  let stencil = image("/Width 2 /Height 1 /ImageMask true /Interpolate true", "80");
+  let soft = image("/Width 2 /Height 1 /SMask 6 0 R " + gray, "00 00");
+  let mask = image("/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 FF");
+  let even = image("/Width 4 /Height 4 " + gray, "00 FF 00 FF".repeat(4));
+  let row = [0, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 9, 0];
+  let column = [0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 9];
+  let steps = "0 0 0, 0 0 0, 51 51 51, 102 102 102, 152 152 152, 203 203 203, 255 255 255, 255 255 255";
+  let fades = "255 255 255, 255 255 255, 204 204 204, 153 153 153, 103 103 103, 52 52 52, 0 0 0, 0 0 0";
+  return all_of([
+    // The middles of the two samples are at 2.5 and at 7.5 of 10 pixels.
+    test.assert_eq(ten(whole, [across], row), steps),
+    test.assert_eq(ten(whole, [down], column), steps),
+    test.assert_eq(ten(whole, [nearest], [4, 0, 5, 0]), "0 0 0, 255 255 255"),
+    test.assert_eq(ten(whole, [colours], row), "255 0 0, 255 0 0, 204 0 51, 153 0 102, 103 0 152, 52 0 203, 0 0 255, 0 0 255"),
+    // A quarter of a turn: the first sample is at the bottom of the page.
+    test.assert_eq(ten("q 0 10 -10 0 10 0 cm /Im1 Do Q", [across], [0, 9, 0, 7, 0, 6, 0, 5, 0, 4, 0, 3, 0, 2, 0, 0]), steps),
+    // The alpha of a stencil and of a mask is between the samples too.
+    test.assert_eq(ten(whole, [stencil], row), fades),
+    test.assert_eq(ten(whole, [soft, mask], row), fades),
+    test.assert_eq(ten("q 10 0 0 10 0 0 cm BI /W 2 /H 1 /BPC 8 /CS /G /I true /F /AHx ID 00 FF> EI Q", [], row), steps),
+    // An image with one sample for each pixel has the nearest sample,
+    // also when the samples are not at the middles of the pixels.
+    test.assert_eq(ten("q 4 0 0 4 2.3 3 cm /Im1 Do Q", [even], [3, 4, 4, 4, 5, 4]), "255 255 255, 0 0 0, 255 255 255"),
+    // Rows of 16 pixels and more, with one byte and with three bytes.
+    test.assert_eq(whole_rough(5, 3, 1, 40, 7), 0),
+    test.assert_eq(whole_rough(5, 3, 3, 37, 7), 0),
+    test.assert_eq(whole_rough(16, 1, 1, 40, 1), 0),
+    // An image with a pixel for each sample, and one with more samples.
+    test.assert_eq(whole_rough(16, 2, 3, 16, 2), 0),
+    test.assert_eq(number_of(40, 12, [pattern(163, 47, 1, "/Interpolate true")]), 824014137i64),
+  ]);
+}
+
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
 function reaches(content: string, extra: string[], limit: i32): bool {
@@ -867,6 +966,7 @@ function main(): i32 {
   r = r.it("an image with more samples than pixels", test_smaller);
   r = r.it("the blocks of an image with many samples", test_blocks);
   r = r.it("an opaque image in rows of 16 pixels", test_rows);
+  r = r.it("an image with Interpolate", test_between);
   r = r.it("the budget of an image", test_budget);
   r = r.it("an image in a space with inks", test_inks);
   r = r.it("an image in a Lab space", test_lab);
