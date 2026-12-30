@@ -1,0 +1,27 @@
+struct Point { k: i64, d: f64 }
+
+struct Pair[T] { a: T, d: f64 }
+
+function same[T](x: T): T {
+  return x;
+}
+
+function yes(): bool {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let half = same((if (yes()) { Point { k: 5, d: 1.5 } } else { Point { k: 6, d: 2.5 } }).d);
+  print(half.to_string());
+  let wide = same((if (yes()) { Point { k: 5, d: 1.5 } } else { Point { k: 6, d: 2.5 } }).k);
+  print((wide + 5000000000).to_string());
+  let text = same((if (yes()) { (5, "a") } else { (6, "b") }).1);
+  print(text);
+  let flag = same((if (yes()) { (5, true) } else { (6, false) }).1);
+  print(flag.to_string());
+  let fixed = same((if (yes()) { Pair { a: 5, d: 1.5 } } else { Pair { a: 6, d: 2.5 } }).d);
+  print(fixed.to_string());
+  let open: u8 = same((if (yes()) { Pair { a: 7, d: 1.5 } } else { Pair { a: 6, d: 2.5 } }).a);
+  print(open.to_string());
+  return 0;
+}

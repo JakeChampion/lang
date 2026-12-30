@@ -897,7 +897,7 @@ y
 ```
 
 or with the utility named as its first argument, `fern-coreutils yes`.
-That form calls `set_args` with argv shifted by one before dispatching
+That form calls `process.set_arguments` with argv shifted by one before dispatching
 (#9694), so the utility sees its own name as argv[0] there too.
 
 Nothing in `lib/gnu.fern` or the utilities changes to support this, and
@@ -4405,7 +4405,7 @@ still declared, since their getopt behaviour is observable either way.
 ## Open gaps
 
 **`ls -R` is the one directory walk bounded by PATH_MAX, as GNU's is.** The
-directory handle #9074 asked for exists (`open_dir` and `Dir`, #12024): a
+directory handle #9074 asked for exists (`filesystem.directory` and `Dir`, #12024): a
 directory held open whose methods list, stat, open, chmod, chown and remove
 entries by name, the openat / fstatat / unlinkat family GNU's fts runs on.
 `du`, `rm`, `chmod -R`, `chown -R` and `chgrp -R` walk through it. None of them

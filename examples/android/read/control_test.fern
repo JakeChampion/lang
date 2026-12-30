@@ -14,6 +14,7 @@ import "./doc";
 import "./fixture";
 import "./paint";
 import "./sample";
+import "./shelf";
 
 const W: i32 = 720;
 
@@ -83,6 +84,7 @@ struct Run {
   sent: Cell[u8[]],
   dark: Cell[bool],
   tree: Cell[android.AccessItem[]],
+  clock: Cell[i64],
 }
 
 function taken(sent: Cell[u8[]]): Option[u8[]] {
@@ -110,6 +112,7 @@ function made_in(bytes: u8[], saved: string, night: bool, patience: i32): Run {
   let window = cell_new(Size { w: W, h: H });
   let kept = cell_new(saved);
   let sent: Cell[u8[]] = cell_new([]);
+  let clock = cell_new(0i64);
   let f = draw.offscreen(W, H);
   let dev = control.Device {
     size: (ptr: usize): (i32, i32) => (window.get().w, window.get().h),
@@ -121,7 +124,13 @@ function made_in(bytes: u8[], saved: string, night: bool, patience: i32): Run {
     browse: (uri: string): void => note(log, "browse " + uri),
     access: (items: android.AccessItem[]): void => tree.set(items),
     say: (words: string): void => note(log, "say " + words),
+    voice_in: (language: string): void => note(log, "voice in " + language),
     hush: (): void => note(log, "hush"),
+    show_keyboard: (field: string, input: i32, action: i32): void => note(log, f"{if (input == android.INPUT_PASSWORD) { "secret " } else { "" }}keyboard{if (action == android.ACTION_SEARCH) { "" } else { f" {action}" }} {field}"),
+    hide_keyboard: (): void => note(log, "no keyboard"),
+    set_field: (field: string): void => note(log, "field " + field),
+    copy: (words: string): void => note(log, "copy " + words),
+    now: (): i64 => clock.get(),
     night: (): bool => dark.get(),
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
@@ -129,7 +138,7 @@ function made_in(bytes: u8[], saved: string, night: bool, patience: i32): Run {
     patience: patience,
   };
   let ui = ui_fonts();
-  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark, tree: tree };
+  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark, tree: tree, clock: clock };
 }
 
 function on(own r: Run, e: android.Event): Run {
@@ -180,6 +189,23 @@ function colored(r: Run, color: i32, top: i32, bottom: i32): i32 {
 }
 
 // The place of the reader, or "" for an app that shows no book.
+// What a saved text has for its first document: the size of the text,
+// the three numbers of the place, and on the next line the identifier.
+function record(saved: string): string {
+  let s = shelf.parse(saved);
+  if (s.volumes.len() == 0) {
+    return f"{s.zoom}";
+  }
+  let v = s.volumes[0];
+  return f"{s.zoom} {v.place.spine} {v.place.place.block} {v.place.place.at}\n{v.id}";
+}
+
+// A saved text with the size `zoom` and the place `spine` of the
+// document `id`.
+function saved_at(zoom: i32, spine: i32, id: string): string {
+  return f"fern-read 1\nzoom {zoom}\nbook {id}\nat {spine} 0 0\n";
+}
+
 function where(a: control.App): string {
   let s = control.shows(a);
   return if (s.starts_with("page ")) { s.drop(5) } else { "" };
@@ -240,8 +266,8 @@ function test_turns(): test.TestOutcome {
   return done(r, [
     test.assert_starts_with(first, "0:1/"),
     test.assert_eq(frames, 1),
-    test.assert_starts_with(saved, "100 0 "),
-    test.assert_contains(saved, "\nurn:fern:read:the-lighthouse-clock"),
+    test.assert_starts_with(record(saved), "100 0 "),
+    test.assert_contains(record(saved), "\nurn:fern:read:the-lighthouse-clock"),
     test.assert_eq(posts, 2),
     test.assert_starts_with(back, "0:0/"),
     test.assert_starts_with(stays, "0:0/"),
@@ -283,11 +309,11 @@ function test_bar(): test.TestOutcome {
   return done(r, [
     test.assert_gt(bar, 500),
     test.assert_eq(pages, "0:0/3"),
-    test.assert_starts_with(saved, "115 0 "),
-    test.assert_starts_with(largest, "200 0 "),
+    test.assert_starts_with(record(saved), "115 0 "),
+    test.assert_starts_with(record(largest), "200 0 "),
     test.assert_starts_with(larger, "0:0/"),
     test.assert_false(larger == "0:0/3" || larger == "0:0/4"),
-    test.assert_starts_with(smaller, "80 0 "),
+    test.assert_starts_with(record(smaller), "80 0 "),
     test.assert_eq(hidden, 0),
     test.assert_starts_with(where(r.app), "0:1/"),
   ]);
@@ -335,7 +361,7 @@ function test_saved(): test.TestOutcome {
   let again = shown(sample.book(), saved);
   let same = where(again.app);
   draw.release(again.frame);
-  let other = shown(sample.book(), "130 2 0 0\nurn:another:book");
+  let other = shown(sample.book(), saved_at(130, 2, "urn:another:book"));
   let large = shown(sample.book(), "");
   let pages = where(large.app);
   draw.release(large.frame);
@@ -563,9 +589,9 @@ function test_access(): test.TestOutcome {
     test.assert_contains(second, "page 2 of 3*|"),
     test.assert_neq(second, first),
     test.assert_eq(again, first),
-    test.assert_starts_with(bar, "Smaller text*|Larger text*|Contents*|The keeper|"),
+    test.assert_starts_with(bar, "Find*|Smaller text*|Larger text*|Contents*|The keeper|"),
     test.assert_eq(larger, 115),
-    test.assert_eq(contents, "Contents|The keeper*|The storm*|The morning*|The rules of the keeper*|"),
+    test.assert_eq(contents, "Contents|Add a bookmark for this page*|The keeper*|The storm*|The morning*|The rules of the keeper*|"),
     test.assert_true(listed),
     test.assert_starts_with(storm, "1:0/"),
     test.assert_starts_with(read(r), "The storm|"),
@@ -600,33 +626,37 @@ function voice(own r: Run, v: control.Voice): Run {
   return on(Run { ...r, app: control.voiced(app, v) }, android.Vsync(0i64));
 }
 
-// The count of the passages of the page that shows.
-function passages(a: control.App): i32 {
+// The count of the sentences of the page that shows.
+function sentences(a: control.App): i32 {
   return match (a.reader) {
-    Some(doc.Epub(r)) => r.passages().len(),
-    Some(doc.Pdf(r)) => r.passages.len(),
+    Some(doc.Epub(r)) => r.sayings().len(),
+    Some(doc.Pdf(r)) => r.sayings().len(),
     None => 0,
   };
 }
 
-// The voice reads the passages of a page in sequence, and it goes on
-// with the next page. The passage that it reads has the colour of the
-// mark behind it. A turn of the page by the person starts the voice at
-// the new page. The button of the bar stops the voice.
+// The voice reads the sentences of a page in sequence, and it goes on
+// with the next page. The sentence that it reads has the colour of the
+// mark behind it: the third sentence is in the row 400 of the window,
+// and the next sentence starts in the row 440. A turn of the page by
+// the person starts the voice at the new page. The button of the bar
+// stops the voice.
 function test_aloud(): test.TestOutcome {
   let mark = paint.day().mark;
   let r = touched(shown(sample.book(), ""), 360, 600);
   let mute = read(r);
-  r = voice(touched(touched(r, 216, 50), 360, 600), control.CanSpeak);
+  r = voice(touched(r, 360, 600), control.CanSpeak);
   let none = says(r);
   r = touched(touched(r, 360, 600), 216, 50);
   let first = said(r);
   let marked = colored(r, mark, 0, H);
   let page = read(r);
-  let count = passages(r.app);
+  let count = sentences(r.app);
   r = voice(r, control.Spoke);
   let second = control.aloud(r.app);
-  for _ in 1..count {
+  r = voice(r, control.Spoke);
+  let third_said = f"{said(r)}|{tint(r, 400, mark) > 100}|{tint(r, 440, mark)}";
+  for _ in 2..count {
     r = voice(r, control.Spoke);
   }
   let turned = where(r.app);
@@ -648,19 +678,29 @@ function test_aloud(): test.TestOutcome {
     test.assert_eq(first, "The keeper"),
     test.assert_gt(marked, 1000),
     test.assert_starts_with(page, "The keeper|"),
-    test.assert_gt(count, 2),
+    test.assert_gt(count, 8),
     test.assert_eq(second, 1),
+    test.assert_eq(third_said, "It was not wrong by much.|true|0"),
+    // The voice gets the language of the book one time, before the
+    // first sentence.
+    test.assert_eq(tongues(r), "voice in en"),
+    test.assert_lt(r.log.get().index_of("voice in en").unwrap_or(9999), r.log.get().index_of("say The keeper").unwrap_or(-1)),
     test.assert_starts_with(turned, "0:1/"),
     test.assert_eq(texts, count + 1),
     test.assert_eq(control.aloud(r.app), -1),
     test.assert_starts_with(third, "0:2/"),
     test.assert_eq(restarted, texts + 1),
-    test.assert_starts_with(bar, "Stop the voice*|Smaller text*|"),
+    test.assert_starts_with(bar, "Find*|Stop the voice*|Smaller text*|"),
     test.assert_eq(hushed, 1),
     test.assert_eq(quiet, restarted),
     test.assert_eq(colored(r, mark, 0, H), 0),
     test.assert_false(read(r).contains("Read aloud")),
   ]);
+}
+
+// Each language that the app gave to the voice.
+function tongues(r: Run): string {
+  return r.log.get().filter((c: string): bool => c.starts_with("voice in ")).join("|");
 }
 
 function count_of(r: Run, call: string): i32 {
@@ -689,6 +729,68 @@ function test_aloud_ends(): test.TestOutcome {
     test.assert_eq(count_of(r, "hush"), 1),
     test.assert_eq(control.aloud(r.app), -1),
     test.assert_starts_with(where(r.app), "0:0/"),
+  ]);
+}
+
+// The voice gets the language of a text before the first sentence in
+// that language. A book with no language gives the voice the language
+// of the device again, which is the empty tag.
+function test_voice_language(): test.TestOutcome {
+  let r = voice(shown(with_site(), ""), control.CanSpeak);
+  r = click(touched(r, 360, 600), "Read aloud");
+  let none = tongues(r);
+  r.sent.set(sample.book());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  r = click(touched(r, 360, 600), "Read aloud");
+  let english = tongues(r);
+  r.sent.set(with_site());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  r = click(touched(r, 360, 600), "Read aloud");
+  return done(r, [
+    test.assert_eq(none, ""),
+    test.assert_eq(english, "voice in en"),
+    test.assert_eq(tongues(r), "voice in en|voice in "),
+    test.assert_eq(said(r), "The site and nothing"),
+  ]);
+}
+
+// An encrypted PDF file shows a field for its password, with the
+// keyboard of the system for a password. The field shows a dot for
+// each character, and an accessibility service gets only the count of
+// the characters. A password that does not open the file keeps the
+// field. The back key closes the field, and a touch of the page shows
+// it again. The password of the file opens it. The app keeps an
+// encrypted file that a different app sent before it has the password.
+function test_password(): test.TestOutcome {
+  let ink = paint.day().ink;
+  let r = shown(sample.book(), "");
+  r.sent.set(fixture.locked());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  let asked = f"{read(r)} / {count(r.log, "secret keyboard 6 ")} {count(r.log, f"keep {fixture.locked().len()}")} {where(r.app)}";
+  let none = colored(r, ink, 0, 112);
+  r = on(on(r, android.Text("User")), android.Vsync(0i64));
+  let typed = read(r);
+  let four = colored(r, ink, 0, 112) - none;
+  r = on(on(r, android.Text("UserUser")), android.Vsync(0i64));
+  let eight = colored(r, ink, 0, 112) - none;
+  r = on(on(r, android.Text("User")), android.Vsync(0i64));
+  r = on(on(r, android.TextAction(android.ACTION_DONE)), android.Vsync(0i64));
+  let wrong = f"{read(r)} / {count(r.log, "secret keyboard 6 ")}";
+  r = on(key(r, 4), android.Vsync(0i64));
+  let closed = f"{read(r)} / {count(r.log, "no keyboard")}";
+  r = touched(r, 360, 600);
+  let again = f"{read(r)} / {count(r.log, "secret keyboard 6 ")}";
+  r = on(on(r, android.Text("user")), android.Vsync(0i64));
+  r = touched(r, 664, 50);
+  return done(r, [
+    test.assert_eq(asked, "Password: 0 characters*|Open the file*|This file needs a password.| / 1 1 "),
+    test.assert_eq(typed, "Password: 4 characters*|Open the file*|This file needs a password.|"),
+    test.assert_eq(f"{four > 40} {eight * 2 > four * 3}", "true true"),
+    test.assert_eq(wrong, "Password: 0 characters*|Open the file*|That password does not open the file.| / 2"),
+    test.assert_eq(closed, "That password does not open the file.| / 2"),
+    test.assert_eq(again, "Password: 0 characters*|Open the file*|That password does not open the file.| / 3"),
+    test.assert_eq(f"{read(r)} / {where(r.app)}", "The page text|Page before*|A secret title, page 1 of 1*|Next page*| / 0:0/1"),
+    test.assert_eq(count(r.log, f"keep {fixture.locked().len()}"), 1),
   ]);
 }
 
@@ -808,7 +910,7 @@ function test_pdf_turns(): test.TestOutcome {
   r = finger(r, 500, 600, -200, 10);
   return done(r, [
     test.assert_eq(forward.join("|"), "0:1/4 632x948 0,0|0:2/4 632x2844 0,0|0:2/4 632x2844 0,1047|0:2/4 632x2844 0,1680|0:3/4 632x474 0,0|0:3/4 632x474 0,0"),
-    test.assert_starts_with(saved, "100 3 0 0\npdf "),
+    test.assert_starts_with(record(saved), "100 3 0 0\npdf "),
     test.assert_eq(before, "0:2/4 632x2844 0,1680"),
     test.assert_eq(up, "632x2844 0,633"),
     test.assert_eq(pulled, "0:2/4 632x2844 0,833"),
@@ -909,7 +1011,7 @@ function test_pdf_contents(): test.TestOutcome {
   return done(r, [
     test.assert_gt(list, 1000),
     test.assert_eq(below, 0),
-    test.assert_eq(entries, "Contents|One*|Two*|Tall*|Web*|"),
+    test.assert_eq(entries, "Contents|Add a bookmark for this page*|One*|Two*|Tall*|Web*|"),
     test.assert_eq(tall, "0:2/4"),
     test.assert_eq(web, "0:2/4"),
     test.assert_eq(where(r.app), "0:1/4"),
@@ -937,7 +1039,7 @@ function test_pdf_zoom(): test.TestOutcome {
   r = tap(tap(tap(r, 360, 600), 720 - 112 * 4 + 20, 50), 720 - 112 * 4 + 20, 50);
   return done(r, [
     test.assert_eq(larger, "727x1091 0,0"),
-    test.assert_starts_with(saved, "115 0 0 0\npdf "),
+    test.assert_starts_with(record(saved), "115 0 0 0\npdf "),
     test.assert_eq(moved, "0:0/4 727x1091 50,0"),
     test.assert_eq(most, "0:0/4 727x1091 95,0"),
     test.assert_true(inside),
@@ -952,23 +1054,24 @@ function test_pdf_saved(): test.TestOutcome {
   let first = tap(tap(shown(fixture.file(), ""), 650, 600), 650, 600);
   let saved = first.saved.get();
   draw.release(first.frame);
-  let other = shown(fixture.file(), "100 2 0 0\npdf 1 2");
+  let other = shown(fixture.file(), saved_at(100, 2, "pdf 1 2"));
   let fresh = where(other.app);
   draw.release(other.frame);
   let again = shown(fixture.file(), saved);
   return done(again, [
-    test.assert_starts_with(saved, "100 2 0 0\npdf "),
+    test.assert_starts_with(record(saved), "100 2 0 0\npdf "),
     test.assert_eq(fresh, "0:0/4"),
     test.assert_eq(where(again.app), "0:2/4"),
   ]);
 }
 
-// The voice reads the text of each page of a PDF file. It goes over the
-// third page, which has no text, and it stops at the end of the file.
-// The lines of the passage that it reads have the colour of the mark
-// over the white of the page. The first page has two such lines, each
-// 39 pixels high, and no pixel outside them has that colour. No pixel
-// at the sides of the page has the colour of the mark of a book.
+// The voice reads the sentences of each page of a PDF file. It goes
+// over the third page, which has no text, and it stops at the end of
+// the file. The sentence that it reads has the colour of the mark over
+// the white of the page. The first page has two sentences, each in a
+// line 39 pixels high. No pixel outside the line of the first sentence
+// has that colour. No pixel at the sides of the page has the colour of
+// the mark of a book.
 function test_pdf_aloud(): test.TestOutcome {
   let tint = draw.over(draw.with_alpha(paint.day().mark, 112), draw.rgb(255, 255, 255));
   let r = voice(shown(fixture.file(), ""), control.CanSpeak);
@@ -978,6 +1081,8 @@ function test_pdf_aloud(): test.TestOutcome {
   let lines = [colored(r, tint, 0, 745), colored(r, tint, 745, 784), colored(r, tint, 784, 789), colored(r, tint, 789, 828), colored(r, tint, 828, H)];
   let beside = colored(r, paint.day().mark, 0, H);
   r = voice(r, control.Spoke);
+  let next = f"{said(r)} {where(r.app)} {colored(r, tint, 745, 784)} {colored(r, tint, 789, 828) > 5000}";
+  r = voice(r, control.Spoke);
   let second = said(r) + " " + where(r.app);
   r = voice(r, control.Spoke);
   let last = said(r) + " " + where(r.app);
@@ -985,14 +1090,478 @@ function test_pdf_aloud(): test.TestOutcome {
   return done(r, [
     test.assert_eq(before, 0),
     test.assert_eq(beside, 0),
-    test.assert_eq(lines.map((n: i32): string => if (n > 5000) { "much" } else { n.to_string() }).join(" "), "0 much 0 much 0"),
+    test.assert_eq(lines.map((n: i32): string => if (n > 5000) { "much" } else { n.to_string() }).join(" "), "0 much 0 0 0"),
     test.assert_eq(colored(r, tint, 0, H), 0),
-    test.assert_eq(first, "The first page. It has two lines."),
+    test.assert_eq(first, "The first page."),
+    test.assert_eq(next, "It has two lines. 0:0/4 0 true"),
     test.assert_eq(second, "The second page. 0:1/4"),
     test.assert_eq(last, "The last page. 0:3/4"),
     test.assert_eq(control.aloud(r.app), -1),
-    test.assert_eq(says(r), 3),
+    test.assert_eq(says(r), 4),
+    test.assert_eq(tongues(r), "voice in en-GB"),
     test.assert_eq(where(r.app), "0:3/4"),
+  ]);
+}
+
+// `Find` of the bar shows the bar of a search and the keyboard of the
+// system. The action key of the keyboard goes to the first page with the
+// text of the field. That page shows each place of the text in the
+// colour of the mark. The word `page` of the first page is in the rows
+// 745 to 784 of the window.
+//
+// The buttons `>` and `<` go to the next page with the text and to the
+// page before with it. The third page has no text. `Done` closes the
+// search.
+function test_pdf_find(): test.TestOutcome {
+  let tint = draw.over(draw.with_alpha(paint.day().mark, 112), draw.rgb(255, 255, 255));
+  let r = touched(touched(shown(fixture.file(), ""), 360, 600), 216, 50);
+  let bar = read(r);
+  let keyboards = count(r.log, "keyboard ");
+  r = on(on(r, android.Text("PAGE")), android.Vsync(0i64));
+  let typed = read(r);
+  r = on(on(r, android.TextAction(android.ACTION_SEARCH)), android.Vsync(0i64));
+  let first = f"{where(r.app)} {colored(r, tint, 0, 745)} {colored(r, tint, 745, 784) > 1500} {colored(r, tint, 784, H)} {count(r.log, "no keyboard")}";
+  r = touched(r, 552, 50);
+  let second = f"{where(r.app)} {colored(r, tint, 0, H) > 1500}";
+  r = touched(r, 552, 50);
+  let last = where(r.app);
+  r = touched(r, 552, 50);
+  let end = where(r.app) + " " + read(r);
+  r = touched(r, 440, 50);
+  let before = where(r.app) + " " + read(r);
+  // A touch of the field shows the keyboard with the text of the field.
+  r = touched(r, 200, 50);
+  let again = count(r.log, "keyboard PAGE");
+  // A turn of the page keeps the search, and the next page has no text.
+  r = touched(r, 650, 600);
+  let turned = f"{where(r.app)} {read(r).starts_with("Find: PAGE*|")} {colored(r, tint, 0, H)}";
+  r = touched(touched(r, 440, 50), 664, 50);
+  let closed = f"{where(r.app)} {colored(r, tint, 0, H)} {read(r).starts_with("Find")}";
+  return done(r, [
+    test.assert_starts_with(bar, "Find: *|Page before with the text*|Next page with the text*|Close the search*|The first page."),
+    test.assert_eq(keyboards, 1),
+    test.assert_starts_with(typed, "Find: PAGE*|"),
+    test.assert_eq(first, "0:0/4 0 true 0 1"),
+    test.assert_eq(second, "0:1/4 true"),
+    test.assert_eq(last, "0:3/4"),
+    test.assert_starts_with(end, "0:3/4 Find: PAGE*|"),
+    test.assert_contains(end, "|No more pages have this text. The fixture, page 4 of 4*|"),
+    test.assert_starts_with(before, "0:1/4 "),
+    test.assert_contains(before, "|The fixture, page 2 of 4*|"),
+    test.assert_eq(again, 1),
+    test.assert_eq(turned, "0:2/4 true 0"),
+    test.assert_eq(closed, "0:1/4 0 false"),
+  ]);
+}
+
+// The keys of a hardware keyboard type in the field of a search. The
+// field of the keyboard of the system gets the same text. The delete
+// key removes the last character, and the Enter key starts the search.
+// The space bar does not turn the page then.
+function test_find_keys(): test.TestOutcome {
+  let r = touched(touched(shown(fixture.file(), ""), 360, 600), 216, 50);
+  for c in "las té".chars() {
+    r = on(r, android.Char(c as i32));
+  }
+  r = on(key(on(key(r, 62), android.Char(7)), 67), android.Vsync(0i64));
+  let typed = read(r);
+  r = on(key(key(r, 67), 67), android.Vsync(0i64));
+  let cut = read(r);
+  r = on(key(on(r, android.Char(116)), 66), android.Vsync(0i64));
+  let found = f"{where(r.app)} {count(r.log, "field last")} {count(r.log, "field las t")}";
+  return done(r, [
+    test.assert_starts_with(typed, "Find: las t*|"),
+    test.assert_starts_with(cut, "Find: las*|"),
+    test.assert_eq(found, "0:3/4 1 2"),
+  ]);
+}
+
+// The back key closes the search, and it does not close the app. An
+// accessibility service does a search with its clicks. The keyboard
+// changes nothing while no search shows. With a voice, `Find` is left
+// of the button of the voice.
+function test_find_controls(): test.TestOutcome {
+  let r = touched(touched(shown(fixture.file(), ""), 360, 600), 216, 50);
+  r = on(r, android.Text("last"));
+  r = click(r, "Next page with the text");
+  let found = where(r.app);
+  r = click(r, "Page before with the text");
+  let none = f"{where(r.app)} {read(r).contains("No more pages have this text")}";
+  r = on(key(r, 4), android.Vsync(0i64));
+  let left = f"{where(r.app)} {read(r).starts_with("Find")} {count(r.log, "finish")}";
+  r = on(on(r, android.Text("page")), android.TextAction(android.ACTION_SEARCH));
+  let idle = where(r.app);
+  let loud = touched(voice(shown(fixture.file(), ""), control.CanSpeak), 360, 600);
+  let both = read(loud);
+  draw.release(loud.frame);
+  return done(r, [
+    test.assert_eq(found, "0:3/4"),
+    test.assert_eq(none, "0:3/4 true"),
+    test.assert_eq(left, "0:3/4 false 0"),
+    test.assert_eq(idle, "0:3/4"),
+    test.assert_starts_with(both, "Find*|Read aloud*|Smaller text*|Larger text*|Contents*|"),
+  ]);
+}
+
+// A search in a book. The search reads one document of the book for
+// each event, and the app shows the open page while it reads. The app
+// saves the place that the search found, and the places of the text
+// have the colour of the mark. A document that is open has its places
+// at once.
+function test_book_find(): test.TestOutcome {
+  let mark = paint.day().mark;
+  let r = touched(touched(shown(sample.book(), ""), 360, 600), 216, 50);
+  let bar = read(r);
+  r = on(on(on(r, android.Text("Capital")), android.TextAction(android.ACTION_SEARCH)), android.Vsync(0i64));
+  let far = f"{where(r.app)} {control.wait(r.app) >= 0} {colored(r, mark, 0, H)} {read(r).contains("The search is in progress")}";
+  r = ticked(r);
+  let found = f"{where(r.app)} {control.wait(r.app)} {colored(r, mark, 0, H) > 500}";
+  let saved = r.saved.get();
+  r = on(on(on(r, android.Text("watch")), android.TextAction(android.ACTION_SEARCH)), android.Vsync(0i64));
+  let here = f"{where(r.app)} {control.wait(r.app)}";
+  r = ticked(touched(r, 440, 50));
+  let before = where(r.app);
+  for _ in 0..3 {
+    r = ticked(touched(r, 440, 50));
+  }
+  let end = f"{where(r.app)} {read(r).contains("No more pages have this text")}";
+  r = on(touched(r, 664, 50), android.Vsync(0i64));
+  return done(r, [
+    test.assert_starts_with(bar, "Find: *|Page before with the text*|Next page with the text*|Close the search*|"),
+    test.assert_eq(far, "0:0/3 true 0 true"),
+    test.assert_eq(found, "2:1/2 -1 true"),
+    test.assert_starts_with(record(saved), "100 2 "),
+    test.assert_eq(here, "2:1/2 -1"),
+    test.assert_eq(before, "2:0/2"),
+    test.assert_eq(end, "0:1/3 true"),
+    test.assert_eq(f"{colored(r, mark, 0, H)} {read(r).starts_with("Find")}", "0 false"),
+  ]);
+}
+
+// The app with the list of the bookmarks and of the table of contents.
+function listed(own r: Run): Run {
+  return on(tap(tap(r, 360, 600), 720 - 112, 50), android.Vsync(0i64));
+}
+
+// The button above the table of contents sets a bookmark for the open
+// page. The page then has a ribbon in the rows 0 to 29 of the window,
+// with its right edge at the column 676. The app saves the bookmark
+// with the first words of the page, and the record of a different book
+// stays in the saved text.
+//
+// The bookmark is a row above the table of contents, and a touch of the
+// row goes to its page. The same button removes the bookmark.
+function test_bookmarks(): test.TestOutcome {
+  let ink = paint.day().ink;
+  let other = saved_at(100, 2, "urn:another:book") + "mark 1 0 0 x\n";
+  let label = "the log was not a place for thoughts, and the inspector read...";
+  let r = listed(tap(shown(sample.book(), other), 650, 600));
+  let button = 0;
+  for x in 368..720 {
+    button += if (r.frame.pixel(x, 56) == paint.day().paper) { 0 } else { 1 };
+  }
+  let plain = f"{read(r).starts_with("Contents|Add a bookmark for this page*|The keeper*|")} {button > 20}";
+  r = touched(r, 540, 50);
+  let set = f"{where(r.app)} {r.frame.pixel(660, 5) == ink} {r.frame.pixel(666, 29) == ink} {read(r).contains("page 2 of 3, with a bookmark")}";
+  let saved = r.saved.get();
+  r = touched(r, 650, 600);
+  let next = f"{where(r.app)} {r.frame.pixel(660, 5) == ink} {read(r).contains("with a bookmark")}";
+  r = listed(r);
+  let rows = read(r);
+  let places = control.targets(r.app);
+  let ribbons = r.frame.pixel(45, 112 + 48) == ink;
+  r = touched(r, 300, 112 + 40);
+  let back = f"{where(r.app)} {r.frame.pixel(660, 5) == ink}";
+  r = listed(r);
+  let held = read(r).starts_with("Contents|Remove the bookmark of this page*|Bookmark: ");
+  r = on(click(r, "Remove the bookmark of this page"), android.Vsync(0i64));
+  let removed = f"{where(r.app)} {r.frame.pixel(660, 5) == ink}";
+  return done(r, [
+    test.assert_eq(plain, "true true"),
+    test.assert_eq(set, "0:1/3 true false true"),
+    test.assert_eq(saved, "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 4 839\nmark 0 4 839 " + label + "\nbook urn:another:book\nat 2 0 0\nmark 1 0 0 x\n"),
+    test.assert_eq(next, "0:2/3 false false"),
+    test.assert_starts_with(rows, "Contents|Add a bookmark for this page*|Bookmark: " + label + "*|The keeper*|The storm*|"),
+    test.assert_ends_with(places, " entry 360,256 step 96"),
+    test.assert_true(ribbons),
+    test.assert_eq(back, "0:1/3 true"),
+    test.assert_true(held),
+    test.assert_eq(removed, "0:1/3 false"),
+    test.assert_eq(r.saved.get(), "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 4 839\nbook urn:another:book\nat 2 0 0\nmark 1 0 0 x\n"),
+  ]);
+}
+
+// The app opens a document with its saved bookmarks, in the order of
+// the pages. A bookmark of a book is a place in the text. Thus it is on
+// the correct page after a change of the size of the text. A bookmark
+// of a PDF file has the number of its page before its words.
+function test_bookmarks_saved(): test.TestOutcome {
+  let id = "urn:fern:read:the-lighthouse-clock";
+  let r = listed(shown(sample.book(), saved_at(100, 0, id) + "mark 2 0 0 last\nmark 0 4 839 first\n"));
+  let rows = read(r);
+  r = touched(r, 300, 112 + 40);
+  let first = where(r.app);
+  r = touched(touched(touched(r, 360, 600), 440, 50), 440, 50);
+  let large = f"{control.zoom(r.app)} {read(r).contains("with a bookmark")}";
+  r = touched(listed(touched(r, 360, 600)), 300, 112 + 96 + 40);
+  let last = f"{where(r.app).starts_with("2:0/")} {read(r).contains("with a bookmark")}";
+  draw.release(r.frame);
+  let f = listed(ticked(tap(shown(fixture.file(), ""), 650, 600)));
+  f = listed(touched(touched(f, 540, 50), 100, 600));
+  let pdf = f"{where(f.app)} {read(f).contains("|Bookmark: Page 2: ")} {f.saved.get().contains("\nmark 1 0 0 Page 2: ")}";
+  f = touched(f, 300, 112 + 40);
+  let there = f"{where(f.app)} {read(f).contains("with a bookmark")}";
+  let app = f.app;
+  control.closed(app);
+  draw.release(f.frame);
+  return all_of([
+    test.assert_starts_with(rows, "Contents|Add a bookmark for this page*|Bookmark: first*|Bookmark: last*|The keeper*|"),
+    test.assert_eq(first, "0:1/3"),
+    test.assert_eq(large, "130 true"),
+    test.assert_eq(last, "true true"),
+    test.assert_eq(pdf, "0:0/4 true true"),
+    test.assert_eq(there, "0:1/4 true"),
+  ]);
+}
+
+// A finger that goes down at (x, y) and stays there for the time of a
+// long touch.
+function hold(own r: Run, x: i32, y: i32): Run {
+  r = on(r, android.Touch(0, x as f32, y as f32));
+  r.clock.set(r.clock.get() + 600i64);
+  return on(on(r, android.Tick), android.Vsync(0i64));
+}
+
+// The finger of a long touch goes to (x, y) and goes up there.
+function lift(own r: Run, x: i32, y: i32): Run {
+  r = on(r, android.Touch(2, x as f32, y as f32));
+  return on(on(r, android.Touch(1, x as f32, y as f32)), android.Vsync(0i64));
+}
+
+// The count of the pixels of the row `y` of the frame with `color`.
+function tint(r: Run, y: i32, color: i32): i32 {
+  let n = 0;
+  for x in 0..W {
+    n += if (r.frame.pixel(x, y) == color) { 1 } else { 0 };
+  }
+  return n;
+}
+
+// The texts that the app put on the clipboard.
+function copies(r: Run): string {
+  return r.log.get().filter((l: string): bool => l.starts_with("copy ")).join("|");
+}
+
+// A finger that stays on a word for 500 milliseconds selects the word,
+// and the app asks for a `Tick` at that time. The selection has a
+// colour behind it. A move of the finger selects to the word below it.
+// The bar of the selection shows when the finger goes up, and `Copy`
+// puts the text on the clipboard. The page does not turn.
+function test_select(): test.TestOutcome {
+  let pick = paint.day().pick;
+  let paper = paint.day().paper;
+  let r = on(shown(sample.book(), ""), android.Touch(0, 300.0f32, 400.0f32));
+  let first = control.wait(r.app);
+  r.clock.set(200i64);
+  let second = control.wait(r.app);
+  r.clock.set(500i64);
+  r = on(on(r, android.Tick), android.Vsync(0i64));
+  let word = f"{first} {second} {control.wait(r.app)} {read(r).starts_with("Selection: wrong|Copy the selection*|Write a note*|Highlight the selection*|Close the selection*|The keeper|")}";
+  let narrow = tint(r, 400, pick);
+  let hidden = r.frame.pixel(10, 112) == paper;
+  r = on(on(r, android.Touch(2, 500.0f32, 480.0f32)), android.Vsync(0i64));
+  let words = "wrong by much. Each evening it lost a little time, and each morning it had the time back again. She wound it on";
+  let more = f"{read(r).starts_with("Selection: " + words + "|")} {tint(r, 400, pick) > narrow} {tint(r, 480, pick) > narrow}";
+  r = on(on(r, android.Touch(1, 500.0f32, 480.0f32)), android.Vsync(0i64));
+  let bar = f"{where(r.app)} {hidden} {r.frame.pixel(10, 112) == paper} {in_window(r)}";
+  r = touched(r, 216, 50);
+  let after = f"{read(r).starts_with("The keeper|")} {tint(r, 400, pick)} {where(r.app)}";
+  let one = copies(r);
+  r = touched(lift(hold(r, 300, 400), 300, 720), 216, 50);
+  return done(r, [
+    test.assert_eq(word, "500 300 -1 true"),
+    test.assert_true(narrow > 20 && narrow < 150),
+    test.assert_eq(more, "true true true"),
+    test.assert_eq(bar, "0:0/3 true false true"),
+    test.assert_eq(after, "true 0 0:0/3"),
+    test.assert_eq(one, "copy " + words),
+    test.assert_ends_with(copies(r), "Only the sea did not agree with them.\nThe tide came"),
+  ]);
+}
+
+// `Highlight` keeps the selection with a colour, and the app saves it.
+// The highlight is a row of the list above the table of contents, after
+// the bookmarks. A touch of the row goes to its page. A long touch of a
+// word of a highlight selects all of the highlight, and `Remove`
+// removes it.
+function test_highlight(): test.TestOutcome {
+  let light = paint.day().light;
+  let words = "wrong by much. Each evening it lost a little time, and each...";
+  let r = touched(lift(hold(shown(sample.book(), ""), 300, 400), 500, 480), 496, 50);
+  let lit = f"{read(r).starts_with("The keeper|")} {tint(r, 400, light) > 150} {tint(r, 480, light) > 100}";
+  let saved = r.saved.get();
+  let again = shown(sample.book(), saved);
+  let kept = tint(again, 400, light) > 150;
+  draw.release(again.frame);
+  r = touched(listed(touched(r, 650, 600)), 540, 50);
+  r = listed(touched(r, 650, 600));
+  let rows = read(r);
+  let places = control.targets(r.app);
+  let sign = r.frame.pixel(50, 112 + 96 + 48) == light;
+  r = touched(r, 300, 112 + 96 + 40);
+  let back = where(r.app);
+  r = lift(hold(r, 400, 440), 400, 440);
+  let all = read(r);
+  r = click(r, "Remove the highlight");
+  return done(r, [
+    test.assert_eq(lit, "true true true"),
+    test.assert_eq(saved, "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 0 0\nlight 0 2 127 2 238 " + words + "\n"),
+    test.assert_true(kept),
+    test.assert_contains(rows, "|Bookmark: the log was not a place for thoughts, and the inspector read...*|Highlight: " + words + "*|The keeper*|"),
+    test.assert_ends_with(places, " entry 360,352 step 96"),
+    test.assert_true(sign),
+    test.assert_eq(back, "0:0/3"),
+    test.assert_starts_with(all, "Selection: wrong by much. Each evening it lost a little time, and each morning it had the time back again. She wound it on|Copy the selection*|Write a note*|Remove the highlight*|"),
+    test.assert_eq(f"{tint(r, 400, light)} {r.saved.get().contains("light ")} {read(r).starts_with("The keeper|")}", "0 false true"),
+  ]);
+}
+
+// `Note` of the bar of a selection makes a highlight and shows a field
+// with the keyboard of the system. The action key of the keyboard puts
+// the note in the saved text. The highlight then has a line below it,
+// and its row of the list shows the note. `Note` for that highlight
+// shows the field with the note, and a note of no text removes the
+// note. A touch of the page closes the field and keeps the note.
+function test_note(): test.TestOutcome {
+  let ink = paint.day().ink;
+  let light = "light 0 2 127 2 132 wrong\n";
+  let r = touched(lift(hold(shown(sample.book(), ""), 300, 400), 300, 400), 328, 50);
+  let field = f"{read(r).starts_with("Note: *|Close the note*|The keeper|")} {count(r.log, "keyboard 6 ")} {r.saved.get().ends_with(light)} {tint(r, 400, paint.day().pick) > 20}";
+  let plain = tint(r, 414, ink);
+  r = on(on(r, android.Text("a first\nnote")), android.Vsync(0i64));
+  let typed = read(r).starts_with("Note: a first\nnote*|Close the note*|");
+  r = on(on(r, android.TextAction(android.ACTION_DONE)), android.Vsync(0i64));
+  let saved = r.saved.get();
+  let line = f"{read(r).starts_with("The keeper|")} {count(r.log, "no keyboard")} {tint(r, 414, ink) - plain > 50}";
+  r = listed(r);
+  let rows = read(r);
+  r = lift(hold(touched(r, 300, 112 + 40), 300, 400), 300, 400);
+  let again = read(r);
+  r = touched(r, 328, 50);
+  let edit = f"{read(r).starts_with("Note: a first note*|Close the note*|")} {count(r.log, "keyboard 6 a first note")}";
+  r = key(key(key(key(key(r, 67), 67), 67), 67), 67);
+  r = touched(on(r, android.Char(33)), 650, 900);
+  let kept = f"{where(r.app)} {r.saved.get().ends_with(light + "note 0 2 127 2 132 a first!\n")} {count(r.log, "field a first!")}";
+  r = touched(lift(hold(r, 300, 400), 300, 400), 328, 50);
+  r = touched(on(r, android.Text(" ")), 664, 50);
+  return done(r, [
+    test.assert_eq(field, "true 1 true true"),
+    test.assert_true(typed),
+    test.assert_ends_with(saved, light + "note 0 2 127 2 132 a first note\n"),
+    test.assert_eq(line, "true 1 true"),
+    test.assert_contains(rows, "|Highlight: wrong. Note: a first note*|The keeper*|"),
+    test.assert_starts_with(again, "Selection: wrong. Note: a first note|Copy the selection*|Write a note*|Remove the highlight*|"),
+    test.assert_eq(edit, "true 1"),
+    test.assert_eq(kept, "0:0/3 true 1"),
+    test.assert_ends_with(r.saved.get(), light),
+  ]);
+}
+
+// A long touch selects a word of a page of a PDF file when the worker
+// gave the words of the page. The first line of the page is from the
+// row 745 of the window, and the page is white there. The selection
+// and a highlight have a colour over the page. The saved highlight is
+// a range of the text of its page, and it shows again with its note
+// when the app opens the file. A long touch of no word selects nothing.
+function test_pdf_select(): test.TestOutcome {
+  let white = draw.rgb(255, 255, 255);
+  let early = on(shown(fixture.file(), ""), android.Touch(0, 160.0f32, 760.0f32));
+  let waits = control.wait(early.app) == 500;
+  let app = early.app;
+  control.closed(app);
+  draw.release(early.frame);
+  let r = ticked(shown(fixture.file(), ""));
+  let plain = r.frame.pixel(109, 747) == white;
+  r = lift(hold(r, 160, 760), 300, 810);
+  let picked = f"{read(r).starts_with("Selection: The first page. It has two lines|Copy the selection*|")} {r.frame.pixel(109, 747) == white}";
+  r = touched(r, 216, 50);
+  let copied = copies(r);
+  r = touched(lift(hold(r, 160, 760), 160, 760), 328, 50);
+  r = on(on(on(r, android.Text("a note")), android.TextAction(android.ACTION_DONE)), android.Vsync(0i64));
+  let saved = r.saved.get();
+  let lit = f"{read(r).contains("Selection")} {r.frame.pixel(109, 747) == white} {where(r.app)}";
+  r = listed(r);
+  let rows = read(r);
+  r = lift(hold(touched(r, 300, 112 + 40), 650, 400), 650, 400);
+  let none = f"{where(r.app)} {read(r).contains("Selection")}";
+  let first = r.app;
+  control.closed(first);
+  draw.release(r.frame);
+  let again = ticked(shown(fixture.file(), saved));
+  let kept = again.frame.pixel(109, 747) == white;
+  let last = again.app;
+  control.closed(last);
+  draw.release(again.frame);
+  return all_of([
+    test.assert_true(plain),
+    test.assert_eq(picked, "true false"),
+    test.assert_eq(copied, "copy The first page. It has two lines"),
+    test.assert_ends_with(saved, "\nat 0 0 0\nlight 0 0 0 0 3 The\nnote 0 0 0 0 3 a note\n"),
+    test.assert_eq(lit, "false false 0:0/4"),
+    test.assert_contains(rows, "|Highlight: The. Note: a note*|One*|"),
+    test.assert_eq(none, "0:0/4 false"),
+    test.assert_false(kept),
+  ]);
+}
+
+// A finger that moves before the time of a long touch turns the page.
+// A long touch of no word selects nothing, and it does not turn the
+// page. A touch of the page and the back key close a selection. The
+// bar is at the lower edge of the window when the bar at the top hides
+// the selection.
+function test_select_rules(): test.TestOutcome {
+  let r = on(on(shown(sample.book(), ""), android.Touch(0, 600.0f32, 400.0f32)), android.Touch(2, 300.0f32, 400.0f32));
+  r.clock.set(600i64);
+  r = on(on(on(r, android.Tick), android.Touch(1, 300.0f32, 400.0f32)), android.Vsync(0i64));
+  let swipe = f"{where(r.app)} {read(r).contains("Selection")}";
+  r = lift(hold(touched(r, 100, 600), 300, 100), 300, 100);
+  let none = f"{where(r.app)} {read(r).contains("Selection")}";
+  r = touched(lift(hold(r, 300, 400), 300, 400), 650, 900);
+  let closed = f"{where(r.app)} {read(r).contains("Selection")}";
+  r = key(lift(hold(r, 300, 400), 300, 400), 4);
+  r = on(r, android.Vsync(0i64));
+  let left = f"{read(r).contains("Selection")} {r.log.get().contains("finish")}";
+  r = lift(hold(r, 400, 150), 400, 150);
+  let low = f"{read(r).starts_with("Selection: keeper|")} {r.tree.get()[1].y} {r.frame.pixel(10, 112) == paint.day().paper} {in_window(r)}";
+  r = touched(r, 216, 1200);
+  let copied = copies(r);
+  draw.release(r.frame);
+  return all_of([
+    test.assert_eq(swipe, "0:1/3 false"),
+    test.assert_eq(none, "0:0/3 false"),
+    test.assert_eq(closed, "0:0/3 false"),
+    test.assert_eq(left, "false false"),
+    test.assert_eq(low, "true 1168 true true"),
+    test.assert_eq(copied, "copy keeper"),
+  ]);
+}
+
+// A search does not stop the app. The worker of the document looks for
+// the page while the app shows the open page. The app saves the place
+// of the page that the search found.
+function test_find_waits(): test.TestOutcome {
+  let r = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  r = touched(touched(ticked(r), 360, 600), 216, 50);
+  r = on(on(r, android.Text("quick")), android.TextAction(android.ACTION_SEARCH));
+  r = ticked(r);
+  let found = f"{where(r.app)} {control.wait(r.app)} {r.frame.pixel(360, 600) == draw.rgb(0, 255, 0)}";
+  let saved = r.saved.get();
+  let app = r.app;
+  control.closed(app);
+  draw.release(r.frame);
+  return all_of([
+    test.assert_eq(found, "0:1/2 -1 true"),
+    test.assert_starts_with(record(saved), "100 1 0 0\n"),
   ]);
 }
 
@@ -1010,6 +1579,8 @@ function main(): i32 {
   r = r.it("an accessibility service", test_access);
   r = r.it("a voice reads the book", test_aloud);
   r = r.it("the end of the book and a new book", test_aloud_ends);
+  r = r.it("the language of the voice", test_voice_language);
+  r = r.it("the password of a PDF file", test_password);
   r = r.it("the first page of a PDF file", test_pdf);
   r = r.it("the turns of the pages of a PDF file", test_pdf_turns);
   r = r.it("the links of a page of a PDF file", test_pdf_links);
@@ -1019,5 +1590,17 @@ function main(): i32 {
   r = r.it("a page of a PDF file that is wider than the column", test_pdf_zoom);
   r = r.it("the saved page of a PDF file", test_pdf_saved);
   r = r.it("a voice reads a PDF file", test_pdf_aloud);
+  r = r.it("a search in a PDF file", test_pdf_find);
+  r = r.it("a search in a book", test_book_find);
+  r = r.it("a bookmark of a page", test_bookmarks);
+  r = r.it("the saved bookmarks of a document", test_bookmarks_saved);
+  r = r.it("a selection of text", test_select);
+  r = r.it("a highlight of text", test_highlight);
+  r = r.it("the note of a highlight", test_note);
+  r = r.it("a selection in a PDF file", test_pdf_select);
+  r = r.it("the rules of a long touch", test_select_rules);
+  r = r.it("the controls of a search", test_find_controls);
+  r = r.it("a search with the keys of a hardware keyboard", test_find_keys);
+  r = r.it("a search that takes time", test_find_waits);
   return r.finish();
 }

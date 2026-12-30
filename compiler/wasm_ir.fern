@@ -1488,7 +1488,7 @@ function array_helper_needs(calls: Map[string, bool], own out: string[]): string
 }
 
 // A byte-copy helper that the module defines itself gets no runtime copy.
-function byte_copy_need(needs: string[], key: string, name: string, mod: parser.Module): bool {
+function byte_copy_need(needs: string[], key: string, name: string, mod: ast.Module): bool {
   if (!need(needs, key)) {
     return false;
   }
@@ -1500,7 +1500,7 @@ function byte_copy_need(needs: string[], key: string, name: string, mod: parser.
   return true;
 }
 
-function array_helper_parts(needs: string[], mod: parser.Module, own parts: string[], empty: i32): string[] {
+function array_helper_parts(needs: string[], mod: ast.Module, own parts: string[], empty: i32): string[] {
   if (need(needs, "@uses_arr_str_join")) {
     parts = parts.append(arr_str_join_helper());
   }
@@ -1615,7 +1615,7 @@ function all_lowered_ok(cache: irtables.LowerResult[]): bool {
   return true;
 }
 
-pub function wasm_unsupported_import(mod: parser.Module): string {
+pub function wasm_unsupported_import(mod: ast.Module): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.funcs.len() {
     let f = mod.funcs[i];
@@ -1889,7 +1889,7 @@ pub function config_env_func_p2(): string {
   return o;
 }
 
-function module_is_proxy(mod: parser.Module): bool {
+function module_is_proxy(mod: ast.Module): bool {
   for e in mod.exports {
     if (e.iface == "wasi:http/incoming-handler@0.2.0") {
       return true;
@@ -2990,7 +2990,7 @@ pub function component_io_imports(needs: string[], stderr: bool, proxy: bool): s
   return o + fs_imports_p2(needs);
 }
 
-pub function component_uses_stderr(mod: parser.Module, needs: string[]): bool {
+pub function component_uses_stderr(mod: ast.Module, needs: string[]): bool {
   return needs_abort(needs) || need(needs, "eprint_str") || called_names(mod).has("stderr");
 }
 
@@ -2998,7 +2998,7 @@ pub function needs_abort(needs: string[]): bool {
   return need(needs, "@allocates") || need(needs, "free") || need(needs, "@abort_checks") || need(needs, "@uses_random");
 }
 
-function runtime_needs(mod: parser.Module, needs: string[]): string[] {
+function runtime_needs(mod: ast.Module, needs: string[]): string[] {
   if (need(needs, "read_dir_bytes")) {
     needs = needs.append("read_dir");
   }
@@ -3150,7 +3150,7 @@ pub function component_io_shims(needs: string[], stderr: bool, proxy: bool, lc: 
   return o;
 }
 
-pub function emit_ir_module_mode(mod: parser.Module, ir_cache: irtables.LowerResult[], mode: i32, sw: asmcore.Switches, physical: physicalbody.Collection, rt_lower: (parser.Module) => physicalbody.Lowered): string {
+pub function emit_ir_module_mode(mod: ast.Module, ir_cache: irtables.LowerResult[], mode: i32, sw: asmcore.Switches, physical: physicalbody.Collection, rt_lower: (ast.Module) => physicalbody.Lowered): string {
   let sv = str_values(ir_cache);
   let cv = const_agg_values(ir_cache);
   let ft = fn_value_table(ir_cache);
@@ -3169,7 +3169,7 @@ pub function emit_ir_module_mode(mod: parser.Module, ir_cache: irtables.LowerRes
   );
 }
 
-pub function ir_route_ok(lm: parser.Module, component: bool, io: bool, sub: ircore.Sub): bool {
+pub function ir_route_ok(lm: ast.Module, component: bool, io: bool, sub: ircore.Sub): bool {
   return match (ircore.gate(ircore.with_records(lm, sub), sub)) { Some(g) => ir_route_final(g.cache, component, io, module_is_proxy(lm)), None => false };
 }
 
@@ -3177,13 +3177,13 @@ pub function ir_route_final(cache: irtables.LowerResult[], component: bool, io: 
   return wasm_ir_deferrals_ok(cache) && (!component || component_refused_need(needs_of(cache), io, proxy) == "");
 }
 
-pub function emit_module_mode_or_error_sub(mod: parser.Module, component: bool, io: bool, sub: ircore.Sub): string {
+pub function emit_module_mode_or_error_sub(mod: ast.Module, component: bool, io: bool, sub: ircore.Sub): string {
   return emit_core_or_error_sub(mod, component, io, sub).wat;
 }
 
 pub struct EmittedCore { wat: string, needs: string[] }
 
-pub function emit_core_or_error_sub(mod: parser.Module, component: bool, io: bool, sub: ircore.Sub): EmittedCore {
+pub function emit_core_or_error_sub(mod: ast.Module, component: bool, io: bool, sub: ircore.Sub): EmittedCore {
   ircore.refuse_claims(sub.refused);
   let lm = ircore.with_records(route_normalized(mod), sub);
   let bad_import = wasm_unsupported_import(lm);
@@ -4343,18 +4343,18 @@ pub function wasm_poll_func(): string {
   return o;
 }
 
-pub function route_normalized(mod: parser.Module): parser.Module {
+pub function route_normalized(mod: ast.Module): ast.Module {
   return lift_lambdas(ircore.scale_f64_maps_module(mod));
 }
 
-pub function lift_lambdas(mod: parser.Module): parser.Module {
+pub function lift_lambdas(mod: ast.Module): ast.Module {
   return lift.lift_lambdas(mod);
 }
 
-pub function lift_lambdas_parts(mods: parser.Module[]): parser.Module[] {
+pub function lift_lambdas_parts(mods: ast.Module[]): ast.Module[] {
   mods = lift.prepare_lambda_parts(mods);
   let view = lift.module_sig_view(mods);
-  let out: parser.Module[] = [];
+  let out: ast.Module[] = [];
   for i in 0..mods.len() {
     out = out.append(returninfer.infer_ret_types_module(lift.lift_lambdas_view(mods[i], view)));
   }
@@ -5932,7 +5932,7 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
   return util.str_join_chunks(parts);
 }
 
-pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: bool, quick: bool): string {
+pub function emit_functions_view(ns: string, mod: ast.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: bool, quick: bool): string {
   mod = returninfer.infer_ret_types_module(mod);
   let strs = placed_strs(str_values(cache));
   let caggs = placed_caggs(const_agg_values(cache), 0);
@@ -5953,7 +5953,7 @@ pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables
   return util.str_join_chunks(parts);
 }
 
-pub function emit_functions_ns(ns: string, mod: parser.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: bool, quick: bool): string {
+pub function emit_functions_ns(ns: string, mod: ast.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: bool, quick: bool): string {
   let im = returninfer.infer_ret_types_module(mod);
   return emit_functions_view(ns, im, cache, im.funcs, irtables.struct_tab(im.structs, im.enums), physical, san, quick);
 }
@@ -9319,7 +9319,7 @@ function lc_exit_report(lc: bool): string {
   return "    (global.set $__fern_lc_exited (i32.const 1))\n    (call $__fern_lc_report)\n";
 }
 
-function main_result_wat(mod: parser.Module): string {
+function main_result_wat(mod: ast.Module): string {
   for fd in mod.funcs {
     if (fd.name == "main" && fd.receiver_type.len() == 0 && (fd.ret_type == "i64" || fd.ret_type == "u64")) {
       return "(i32.wrap_i64 (call $main))";
@@ -10795,7 +10795,7 @@ function needs_str_split(needs: string[]): bool {
   return need(needs, "str_split") || need(needs, "@uses_str_lines");
 }
 
-pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (parser.Module) => physicalbody.Lowered, san: bool, quick: bool): WasmUnit[] {
+pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (ast.Module) => physicalbody.Lowered, san: bool, quick: bool): WasmUnit[] {
   let roots = "";
   if (need(needs, "@uses_str_cmp")) {
     roots += " __fern_strcmp";
@@ -10870,14 +10870,14 @@ pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (p
 
 // The runtime functions that the lowering kept. A function spliced into each
 // of its callers has no body.
-function declared_runtime(mod: parser.Module, declared: util.NameIndex): parser.Module {
+function declared_runtime(mod: ast.Module, declared: util.NameIndex): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     if (declared.has(fd.name)) {
       funcs = funcs.append(fd);
     }
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
 function module_needs_type_ids(units: WasmUnit[], needs: string[]): bool {
@@ -11064,7 +11064,7 @@ function path_fs_directory_bodies(parts: string[], needs: string[], mode: i32, s
   return parts;
 }
 
-pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: string[], fn_sigs: string[], mode: i32, sw: asmcore.Switches): string {
+pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: string[], fn_sigs: string[], mode: i32, sw: asmcore.Switches): string {
   let lc = census_on(sw);
   needs = runtime_needs(mod, needs);
   let reports_abort = mode != 1 && needs_abort(needs);
@@ -11622,7 +11622,7 @@ function has_extern_f32(f: ast.FuncDecl): bool {
   return false;
 }
 
-pub function is_extern_composite_ret(mod: parser.Module, t: string): bool {
+pub function is_extern_composite_ret(mod: ast.Module, t: string): bool {
   return t == "string" || t == "u8[]" || t == "bool[]" || extern_array_param_supported(t) || extern_record_result_supported(mod, t) || extern_sum_result_supported(t) || extern_variant_result_supported(mod, t) || extern_string_tuple_array_result(t) || extern_tuple_param_supported(t);
 }
 
@@ -11665,7 +11665,7 @@ function extern_param_field_load(ft: string, addr: string): string {
   return "(" + extern_field_load_op(ft) + " " + addr + ")";
 }
 
-function extern_record_leaf_valtypes(mod: parser.Module, t: string): string[] {
+function extern_record_leaf_valtypes(mod: ast.Module, t: string): string[] {
   let out: string[] = [];
   for i in 0..mod.structs.len() {
     if (mod.structs[i].name == t) {
@@ -11687,7 +11687,7 @@ function extern_record_leaf_valtypes(mod: parser.Module, t: string): string[] {
   return out;
 }
 
-pub function extern_record_leaf_count(mod: parser.Module, t: string): i32 {
+pub function extern_record_leaf_count(mod: ast.Module, t: string): i32 {
   for i in 0..mod.structs.len() {
     if (mod.structs[i].name == t) {
       let n = mod.structs[i].fields.len();
@@ -11708,7 +11708,7 @@ pub function extern_record_leaf_count(mod: parser.Module, t: string): i32 {
   return 0;
 }
 
-pub function extern_record_nestable(mod: parser.Module, t: string): bool {
+pub function extern_record_nestable(mod: ast.Module, t: string): bool {
   for i in 0..mod.structs.len() {
     if (mod.structs[i].name == t) {
       let n = mod.structs[i].fields.len();
@@ -11730,7 +11730,7 @@ pub function extern_record_nestable(mod: parser.Module, t: string): bool {
   return false;
 }
 
-pub function extern_record_depth(mod: parser.Module, t: string): i32 {
+pub function extern_record_depth(mod: ast.Module, t: string): i32 {
   for i in 0..mod.structs.len() {
     if (mod.structs[i].name == t) {
       let n = mod.structs[i].fields.len();
@@ -11750,7 +11750,7 @@ pub function extern_record_depth(mod: parser.Module, t: string): i32 {
   return 0;
 }
 
-pub function extern_record_param_supported(mod: parser.Module, t: string): bool {
+pub function extern_record_param_supported(mod: ast.Module, t: string): bool {
   if (!extern_record_nestable(mod, t)) {
     return false;
   }
@@ -11758,7 +11758,7 @@ pub function extern_record_param_supported(mod: parser.Module, t: string): bool 
   return leaves >= 1 && leaves <= 16;
 }
 
-pub function extern_record_result_supported(mod: parser.Module, t: string): bool {
+pub function extern_record_result_supported(mod: ast.Module, t: string): bool {
   if (!extern_record_param_supported(mod, t)) {
     return false;
   }
@@ -11766,7 +11766,7 @@ pub function extern_record_result_supported(mod: parser.Module, t: string): bool
   return extern_record_leaf_count(mod, t) > 1 || extern_field_is_scalar(struct_field_type_at(stab, t, 0));
 }
 
-pub function extern_plain_enum_param(mod: parser.Module, t: string): bool {
+pub function extern_plain_enum_param(mod: ast.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -11786,7 +11786,7 @@ pub function extern_plain_enum_param(mod: parser.Module, t: string): bool {
   return false;
 }
 
-pub function extern_variant_param_supported(mod: parser.Module, t: string): bool {
+pub function extern_variant_param_supported(mod: ast.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -11854,7 +11854,7 @@ pub function extern_variant_param_supported(mod: parser.Module, t: string): bool
   return false;
 }
 
-pub function extern_variant_max_fields(mod: parser.Module, t: string): i32 {
+pub function extern_variant_max_fields(mod: ast.Module, t: string): i32 {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -11872,7 +11872,7 @@ pub function extern_variant_max_fields(mod: parser.Module, t: string): i32 {
   return 0;
 }
 
-pub function extern_variant_is_multifield(mod: parser.Module, t: string): bool {
+pub function extern_variant_is_multifield(mod: ast.Module, t: string): bool {
   return extern_variant_max_fields(mod, t) >= 2;
 }
 
@@ -11899,7 +11899,7 @@ function extern_flat_join(a: string, b: string): string {
   return "i64";
 }
 
-function extern_variant_slot_join(mod: parser.Module, t: string, j: i32): string {
+function extern_variant_slot_join(mod: ast.Module, t: string, j: i32): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let join = "";
   for ei in 0..mod.enums.len() {
@@ -11946,7 +11946,7 @@ function extern_flat_coerce(v: string, from: string, to: string): string {
   return "(i64.reinterpret_f64 " + v + ")";
 }
 
-pub function extern_variant_multifield_slot(mod: parser.Module, t: string, j: i32, boxloc: string): string {
+pub function extern_variant_multifield_slot(mod: ast.Module, t: string, j: i32, boxloc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let join = extern_variant_slot_join(mod, t, j);
   for ei in 0..mod.enums.len() {
@@ -11965,7 +11965,7 @@ pub function extern_variant_multifield_slot(mod: parser.Module, t: string, j: i3
   return "(" + join + ".const 0)";
 }
 
-pub function extern_variant_arm_slot(mod: parser.Module, vn: string, j: i32, join: string, boxloc: string): string {
+pub function extern_variant_arm_slot(mod: ast.Module, vn: string, j: i32, join: string, boxloc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (j < struct_field_count(stab, vn)) {
     let ft = struct_field_type_at(stab, vn, j);
@@ -11975,7 +11975,7 @@ pub function extern_variant_arm_slot(mod: parser.Module, vn: string, j: i32, joi
   return "(" + join + ".const 0)";
 }
 
-function extern_variant_payload_align(mod: parser.Module, t: string): i32 {
+function extern_variant_payload_align(mod: ast.Module, t: string): i32 {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let a = 4;
   for ei in 0..mod.enums.len() {
@@ -12004,7 +12004,7 @@ function extern_flat_size(flat: string): i32 {
   return 4;
 }
 
-function extern_arm_canon_offs(mod: parser.Module, vn: string): i32[] {
+function extern_arm_canon_offs(mod: ast.Module, vn: string): i32[] {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let offs: i32[] = [];
   let off = 0;
@@ -12019,7 +12019,7 @@ function extern_arm_canon_offs(mod: parser.Module, vn: string): i32[] {
   return offs.append(off);
 }
 
-function extern_variant_multifield_lift(mod: parser.Module, t: string, poff: i32): string {
+function extern_variant_multifield_lift(mod: ast.Module, t: string, poff: i32): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let o = "";
   for ei in 0..mod.enums.len() {
@@ -12050,7 +12050,7 @@ function extern_variant_multifield_lift(mod: parser.Module, t: string, poff: i32
   return o;
 }
 
-function extern_variant_area_size(mod: parser.Module, t: string): i32 {
+function extern_variant_area_size(mod: ast.Module, t: string): i32 {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let big = 0;
   for ei in 0..mod.enums.len() {
@@ -12068,7 +12068,7 @@ function extern_variant_area_size(mod: parser.Module, t: string): i32 {
   return extern_variant_payload_align(mod, t) + big;
 }
 
-pub function extern_variant_join_is64(mod: parser.Module, t: string): bool {
+pub function extern_variant_join_is64(mod: ast.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -12088,7 +12088,7 @@ pub function extern_variant_join_is64(mod: parser.Module, t: string): bool {
   return false;
 }
 
-pub function extern_variant_is_uniform_f64(mod: parser.Module, t: string): bool {
+pub function extern_variant_is_uniform_f64(mod: ast.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -12109,7 +12109,7 @@ pub function extern_variant_is_uniform_f64(mod: parser.Module, t: string): bool 
   return false;
 }
 
-pub function extern_variant_has_f32_arm(mod: parser.Module, t: string): bool {
+pub function extern_variant_has_f32_arm(mod: ast.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for i in 0..mod.enums.len() {
     if (mod.enums[i].name == t) {
@@ -12126,7 +12126,7 @@ pub function extern_variant_has_f32_arm(mod: parser.Module, t: string): bool {
   return false;
 }
 
-pub function extern_variant_payload_join_i64(mod: parser.Module, t: string, boxloc: string): string {
+pub function extern_variant_payload_join_i64(mod: ast.Module, t: string, boxloc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -12144,7 +12144,7 @@ pub function extern_variant_payload_join_i64(mod: parser.Module, t: string, boxl
   return "(i64.const 0)";
 }
 
-pub function extern_variant_arm_join_i64(mod: parser.Module, vn: string, boxloc: string): string {
+pub function extern_variant_arm_join_i64(mod: ast.Module, vn: string, boxloc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (struct_field_count(stab, vn) == 1) {
     let ft = struct_field_type_at(stab, vn, 0);
@@ -12157,7 +12157,7 @@ pub function extern_variant_arm_join_i64(mod: parser.Module, vn: string, boxloc:
   return "(i64.const 0)";
 }
 
-pub function extern_variant_payload_join_i32_f32(mod: parser.Module, t: string, boxloc: string): string {
+pub function extern_variant_payload_join_i32_f32(mod: ast.Module, t: string, boxloc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -12175,7 +12175,7 @@ pub function extern_variant_payload_join_i32_f32(mod: parser.Module, t: string, 
   return "(i32.const 0)";
 }
 
-pub function extern_variant_arm_join_i32_f32(mod: parser.Module, vn: string, boxloc: string): string {
+pub function extern_variant_arm_join_i32_f32(mod: ast.Module, vn: string, boxloc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (struct_field_count(stab, vn) == 1) {
     let poff = util.i32_to_string(xbox_field_off(0));
@@ -12187,7 +12187,7 @@ pub function extern_variant_arm_join_i32_f32(mod: parser.Module, vn: string, box
   return "(i32.const 0)";
 }
 
-pub function extern_variant_result_store_f32(mod: parser.Module, t: string): string {
+pub function extern_variant_result_store_f32(mod: ast.Module, t: string): string {
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
       let n = mod.enums[ei].variant_names.len();
@@ -12203,7 +12203,7 @@ pub function extern_variant_result_store_f32(mod: parser.Module, t: string): str
   return "(i32.store offset=" + util.i32_to_string(xbox_field_off(0)) + " (local.get $s) (i32.load offset=4 (local.get $rb)))";
 }
 
-pub function extern_variant_result_store_f32_arm(mod: parser.Module, vn: string): string {
+pub function extern_variant_result_store_f32_arm(mod: ast.Module, vn: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let poff = util.i32_to_string(xbox_field_off(0));
   if (struct_field_count(stab, vn) == 1 && struct_field_type_at(stab, vn, 0) == "f32") {
@@ -12212,11 +12212,11 @@ pub function extern_variant_result_store_f32_arm(mod: parser.Module, vn: string)
   return "(i32.store offset=" + poff + " (local.get $s) (i32.load offset=4 (local.get $rb)))";
 }
 
-pub function extern_variant_result_supported(mod: parser.Module, t: string): bool {
+pub function extern_variant_result_supported(mod: ast.Module, t: string): bool {
   return extern_variant_param_supported(mod, t) || extern_variant_string_arms(mod, t).len() > 0;
 }
 
-pub function extern_variant_string_arms(mod: parser.Module, t: string): i32[] {
+pub function extern_variant_string_arms(mod: ast.Module, t: string): i32[] {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let arms: i32[] = [];
   for i in 0..mod.enums.len() {
@@ -12252,7 +12252,7 @@ function extern_variant_string_arm_test(arms: i32[]): string {
   return acc;
 }
 
-pub function extern_plain_enum_disc(mod: parser.Module, t: string, eploc: string): string {
+pub function extern_plain_enum_disc(mod: ast.Module, t: string, eploc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   if (irtables.enum_immediate(stab, mod.funcs, t)) {
     return "(local.get " + eploc + ")";
@@ -12273,7 +12273,7 @@ pub function extern_plain_enum_disc(mod: parser.Module, t: string, eploc: string
   return "(i32.const 0)";
 }
 
-pub function extern_plain_enum_sid(mod: parser.Module, t: string, dloc: string): string {
+pub function extern_plain_enum_sid(mod: ast.Module, t: string, dloc: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   for ei in 0..mod.enums.len() {
     if (mod.enums[ei].name == t) {
@@ -12334,7 +12334,7 @@ function extern_slot_store(ft: string, addr: string, v: string): string {
   return "(i32.store " + addr + " " + v + ")";
 }
 
-pub function extern_canon_field_align(mod: parser.Module, ft: string): i32 {
+pub function extern_canon_field_align(mod: ast.Module, ft: string): i32 {
   if (extern_span_type(ft)) {
     return 4;
   }
@@ -12353,7 +12353,7 @@ pub function extern_canon_field_align(mod: parser.Module, ft: string): i32 {
   return maxa;
 }
 
-pub function extern_canon_field_csize(mod: parser.Module, ft: string): i32 {
+pub function extern_canon_field_csize(mod: ast.Module, ft: string): i32 {
   if (extern_span_type(ft)) {
     return 8;
   }
@@ -12363,7 +12363,7 @@ pub function extern_canon_field_csize(mod: parser.Module, ft: string): i32 {
   return extern_canon_record_size_nested(mod, ft);
 }
 
-pub function extern_canon_top_off(mod: parser.Module, tn: string, idx: i32): i32 {
+pub function extern_canon_top_off(mod: ast.Module, tn: string, idx: i32): i32 {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let pos = 0;
   for i in 0..idx {
@@ -12383,7 +12383,7 @@ pub function extern_canon_top_off(mod: parser.Module, tn: string, idx: i32): i32
   return pos;
 }
 
-pub function extern_canon_record_size_nested(mod: parser.Module, tn: string): i32 {
+pub function extern_canon_record_size_nested(mod: ast.Module, tn: string): i32 {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let n = struct_field_count(stab, tn);
   if (n == 0) {
@@ -12406,7 +12406,7 @@ pub function extern_canon_record_size_nested(mod: parser.Module, tn: string): i3
   return size;
 }
 
-pub function extern_emit_record_fill(mod: parser.Module, dst: string, tn: string, canon_base: i32, depth: i32): string {
+pub function extern_emit_record_fill(mod: ast.Module, dst: string, tn: string, canon_base: i32, depth: i32): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   let nf = struct_field_count(stab, tn);
@@ -12441,7 +12441,7 @@ pub function extern_emit_record_fill(mod: parser.Module, dst: string, tn: string
   return util.str_join_chunks(parts);
 }
 
-pub function extern_emit_record_param_leaves(mod: parser.Module, base_expr: string, tn: string): string {
+pub function extern_emit_record_param_leaves(mod: ast.Module, base_expr: string, tn: string): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   let n = struct_field_count(stab, tn);
@@ -12471,7 +12471,7 @@ pub function struct_field_type_at(structs: irtables.StructTab, tn: string, idx: 
   return "";
 }
 
-pub function extern_record_ret_direct(mod: parser.Module, t: string): bool {
+pub function extern_record_ret_direct(mod: ast.Module, t: string): bool {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   return extern_record_result_supported(mod, t)
     && struct_field_count(stab, t) == 1
@@ -12591,7 +12591,7 @@ pub function extern_tuple_param_supported(t: string): bool {
   return true;
 }
 
-pub function has_extern_mem_param(mod: parser.Module, f: ast.FuncDecl): bool {
+pub function has_extern_mem_param(mod: ast.Module, f: ast.FuncDecl): bool {
   for i in 0..f.params.len() {
     let pt = f.params[i].type_name;
     if (pt == "string" || extern_array_param_supported(pt) || extern_byte_array_param(pt) || extern_record_param_supported(mod, pt) || extern_sum_param_supported(pt) || extern_tuple_param_supported(pt) || extern_plain_enum_param(mod, pt) || extern_variant_param_supported(mod, pt)) {
@@ -12601,19 +12601,19 @@ pub function has_extern_mem_param(mod: parser.Module, f: ast.FuncDecl): bool {
   return false;
 }
 
-function extern_marshals(mod: parser.Module, f: ast.FuncDecl): bool {
+function extern_marshals(mod: ast.Module, f: ast.FuncDecl): bool {
   if (has_extern_mem_param(mod, f)) {
     return true;
   }
   return has_extern_f32(f) && (extern_sum_result_supported(f.ret_type) || !is_extern_composite_ret(mod, f.ret_type) && !extern_plain_enum_param(mod, f.ret_type));
 }
 
-pub function extern_needs_wrapper(mod: parser.Module, f: ast.FuncDecl): bool {
+pub function extern_needs_wrapper(mod: ast.Module, f: ast.FuncDecl): bool {
   return is_extern_composite_ret(mod, f.ret_type) || has_extern_mem_param(mod, f) || extern_plain_enum_param(mod, f.ret_type)
     || has_extern_f32(f) || !returns_value(f.ret_type);
 }
 
-function extern_core_params(mod: parser.Module, f: ast.FuncDecl): string {
+function extern_core_params(mod: ast.Module, f: ast.FuncDecl): string {
   let parts: string[] = [];
   for p in f.params {
     parts = parts.append(extern_core_param(mod, p.type_name));
@@ -12621,7 +12621,7 @@ function extern_core_params(mod: parser.Module, f: ast.FuncDecl): string {
   return util.str_join_chunks(parts);
 }
 
-function extern_core_param(mod: parser.Module, t: string): string {
+function extern_core_param(mod: ast.Module, t: string): string {
   let parts: string[] = [];
   for ty in extern_param_valtypes(mod, t) {
     parts = parts.append(" (param " + ty + ")");
@@ -12629,7 +12629,7 @@ function extern_core_param(mod: parser.Module, t: string): string {
   return util.str_join_chunks(parts);
 }
 
-function extern_param_valtypes(mod: parser.Module, t: string): string[] {
+function extern_param_valtypes(mod: ast.Module, t: string): string[] {
   let parts: string[] = [];
   if (t == "string" || extern_array_param_supported(t) || extern_byte_array_param(t) || extern_sum_param_supported(t)) {
     return ["i32", "i32"];
@@ -12663,7 +12663,7 @@ function extern_param_valtypes(mod: parser.Module, t: string): string[] {
   return parts;
 }
 
-pub function extern_imports(mod: parser.Module): string {
+pub function extern_imports(mod: ast.Module): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   for i in 0..mod.funcs.len() {
@@ -12697,7 +12697,7 @@ pub function extern_imports(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-pub function export_func_ret(mod: parser.Module, name: string): string {
+pub function export_func_ret(mod: ast.Module, name: string): string {
   for i in 0..mod.funcs.len() {
     if (mod.funcs[i].receiver_type.len() == 0 && mod.funcs[i].name == name) {
       return mod.funcs[i].ret_type;
@@ -12706,7 +12706,7 @@ pub function export_func_ret(mod: parser.Module, name: string): string {
   return "";
 }
 
-pub function export_func_params(mod: parser.Module, name: string): ast.ParamDecl[] {
+pub function export_func_params(mod: ast.Module, name: string): ast.ParamDecl[] {
   let none: ast.ParamDecl[] = [];
   for i in 0..mod.funcs.len() {
     if (mod.funcs[i].receiver_type.len() == 0 && mod.funcs[i].name == name) {
@@ -12734,7 +12734,7 @@ pub function export_has_numeric_array_param(params: ast.ParamDecl[]): bool {
   return false;
 }
 
-pub function module_has_array_param_export(mod: parser.Module): bool {
+pub function module_has_array_param_export(mod: ast.Module): bool {
   for i in 0..mod.exports.len() {
     if (export_has_numeric_array_param(export_func_params(mod, mod.exports[i].func_name))) {
       return true;
@@ -12933,7 +12933,7 @@ pub function build_export_wrapper(fname: string, params: ast.ParamDecl[], ret: s
   return head + locals + body + cleanup + "  )\n";
 }
 
-pub function export_needs_heap(mod: parser.Module): bool {
+pub function export_needs_heap(mod: ast.Module): bool {
   for i in 0..mod.exports.len() {
     let nm = mod.exports[i].func_name;
     let params = export_func_params(mod, nm);
@@ -12944,7 +12944,7 @@ pub function export_needs_heap(mod: parser.Module): bool {
   return false;
 }
 
-pub function export_needs_realloc(mod: parser.Module): bool {
+pub function export_needs_realloc(mod: ast.Module): bool {
   for i in 0..mod.exports.len() {
     let params = export_func_params(mod, mod.exports[i].func_name);
     if (export_has_param(params, "string") || export_has_numeric_array_param(params)) {
@@ -12954,7 +12954,7 @@ pub function export_needs_realloc(mod: parser.Module): bool {
   return false;
 }
 
-pub function extern_exports(mod: parser.Module): string {
+pub function extern_exports(mod: ast.Module): string {
   let parts: string[] = [];
   for i in 0..mod.exports.len() {
     let x = mod.exports[i];
@@ -12978,11 +12978,11 @@ pub function extern_exports(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-function lifts_async(mod: parser.Module, mode: i32): bool {
+function lifts_async(mod: ast.Module, mode: i32): bool {
   return mode == 2 && !module_is_proxy(mod) && async_exports(mod).len() > 0;
 }
 
-pub function async_exports(mod: parser.Module): ast.FuncDecl[] {
+pub function async_exports(mod: ast.Module): ast.FuncDecl[] {
   let out: ast.FuncDecl[] = [];
   for f in mod.funcs {
     if (f.async && f.import_iface.len() == 0) {
@@ -12996,7 +12996,7 @@ pub function is_sync_extern(f: ast.FuncDecl): bool {
   return f.import_iface.len() > 0 && !f.async;
 }
 
-pub function async_imports(mod: parser.Module): ast.FuncDecl[] {
+pub function async_imports(mod: ast.Module): ast.FuncDecl[] {
   let out: ast.FuncDecl[] = [];
   for f in mod.funcs {
     if (f.async && f.import_iface.len() > 0) {
@@ -13006,7 +13006,7 @@ pub function async_imports(mod: parser.Module): ast.FuncDecl[] {
   return out;
 }
 
-function async_lower_imports(mod: parser.Module): string {
+function async_lower_imports(mod: ast.Module): string {
   let fs = async_imports(mod);
   if (fs.len() == 0) {
     return "";
@@ -13092,7 +13092,7 @@ function stream_imports(fs: ast.FuncDecl[]): string {
   return util.str_join_chunks(parts);
 }
 
-function async_lower_wrappers(mod: parser.Module): string {
+function async_lower_wrappers(mod: ast.Module): string {
   let parts: string[] = [];
   for f in async_imports(mod) {
     parts = parts.append(async_lower_wrapper(mod, f));
@@ -13100,7 +13100,7 @@ function async_lower_wrappers(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-function async_lower_wrapper(mod: parser.Module, f: ast.FuncDecl): string {
+function async_lower_wrapper(mod: ast.Module, f: ast.FuncDecl): string {
   let streamed = is_stream_slot(f, -1);
   let composite = is_extern_composite_ret(mod, f.ret_type);
   let rvt = "i32";
@@ -13141,7 +13141,7 @@ function async_lower_wrapper(mod: parser.Module, f: ast.FuncDecl): string {
   return o + "    (local.get $r))\n";
 }
 
-function async_lower_args(mod: parser.Module, f: ast.FuncDecl): string {
+function async_lower_args(mod: ast.Module, f: ast.FuncDecl): string {
   let args = "";
   for i in 0..f.params.len() {
     if (is_stream_slot(f, i)) {
@@ -13284,7 +13284,7 @@ pub function async_lift_valtype(t: string): i32 {
   return -1;
 }
 
-function async_lift_imports(mod: parser.Module): string {
+function async_lift_imports(mod: ast.Module): string {
   let parts: string[] = [];
   for f in async_exports(mod) {
     let p = "";
@@ -13296,7 +13296,7 @@ function async_lift_imports(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-function async_lift_wrappers(mod: parser.Module): string {
+function async_lift_wrappers(mod: ast.Module): string {
   let parts: string[] = [];
   for f in async_exports(mod) {
     let head = "  (func $__fern_async_lift_" + f.name;
@@ -13325,7 +13325,7 @@ function async_lift_wrappers(mod: parser.Module): string {
   return util.str_join_chunks(parts);
 }
 
-pub function module_has_extern_composite_result(mod: parser.Module): bool {
+pub function module_has_extern_composite_result(mod: ast.Module): bool {
   for i in 0..mod.funcs.len() {
     if (mod.funcs[i].import_iface.len() > 0 && is_extern_composite_ret(mod, mod.funcs[i].ret_type)) {
       return true;
@@ -13334,13 +13334,13 @@ pub function module_has_extern_composite_result(mod: parser.Module): bool {
   return false;
 }
 
-pub function module_extern_needs_heap(mod: parser.Module): bool {
+pub function module_extern_needs_heap(mod: ast.Module): bool {
   return module_needs_extern_wrappers(mod) || module_has_extern_composite_result(mod)
     || export_needs_heap(mod) || export_needs_realloc(mod) || module_has_array_param_export(mod)
     || async_imports(mod).len() > 0;
 }
 
-pub function module_needs_extern_wrappers(mod: parser.Module): bool {
+pub function module_needs_extern_wrappers(mod: ast.Module): bool {
   for i in 0..mod.funcs.len() {
     if (is_sync_extern(mod.funcs[i]) && extern_needs_wrapper(mod, mod.funcs[i])) {
       return true;
@@ -13463,7 +13463,7 @@ function extern_niche_option_tail(heap: string): string {
   return o + "    (local.get $s))\n";
 }
 
-function extern_tuple_result_wrapper(mod: parser.Module, f: ast.FuncDecl): string {
+function extern_tuple_result_wrapper(mod: ast.Module, f: ast.FuncDecl): string {
   let n = tuple_type_elem_count(f.ret_type);
   let parts: string[] = [];
   parts = parts.append("  (func $" + f.name);
@@ -13481,7 +13481,7 @@ function extern_tuple_result_wrapper(mod: parser.Module, f: ast.FuncDecl): strin
   return util.str_join_chunks(parts);
 }
 
-function extern_param_decls(mod: parser.Module, f: ast.FuncDecl): string {
+function extern_param_decls(mod: ast.Module, f: ast.FuncDecl): string {
   let parts: string[] = [];
   for pp in 0..f.params.len() {
     let ppn = "$ep" + util.i32_to_string(pp);
@@ -13494,7 +13494,7 @@ function extern_param_decls(mod: parser.Module, f: ast.FuncDecl): string {
   return util.str_join_chunks(parts);
 }
 
-function extern_marshal_args(mod: parser.Module, f: ast.FuncDecl): string {
+function extern_marshal_args(mod: ast.Module, f: ast.FuncDecl): string {
   let margs = "";
   for fi in 0..f.params.len() {
     margs += extern_marshal_arg(mod, f.params[fi].type_name, fi);
@@ -13509,7 +13509,7 @@ function extern_canon_span(t: string, ptr: string): string {
   return " (i32.add " + ptr + " (i32.const 8)) (i32.load " + ptr + ")";
 }
 
-function extern_marshal_arg(mod: parser.Module, t: string, fi: i32): string {
+function extern_marshal_arg(mod: ast.Module, t: string, fi: i32): string {
   let fppn = "$ep" + util.i32_to_string(fi);
   let margs = "";
   if (extern_span_type(t)) {
@@ -13583,7 +13583,7 @@ function extern_composite_lift(ret: string): string {
   return util.str_join_chunks(parts);
 }
 
-function extern_record_wrapper(mod: parser.Module, f: ast.FuncDecl, stab: irtables.StructTab): string {
+function extern_record_wrapper(mod: ast.Module, f: ast.FuncDecl, stab: irtables.StructTab): string {
   let t = f.ret_type;
   let nf = struct_field_count(stab, t);
   let head = "  (func $" + f.name + extern_param_decls(mod, f) + " (result i32)\n";
@@ -13604,7 +13604,7 @@ function extern_record_wrapper(mod: parser.Module, f: ast.FuncDecl, stab: irtabl
     + box + extern_emit_record_fill(mod, "$s", t, 0, 0) + extern_ret_area_free(size) + "    (local.get $s))\n";
 }
 
-pub function extern_wrappers(mod: parser.Module): string {
+pub function extern_wrappers(mod: ast.Module): string {
   let stab = irtables.struct_tab(mod.structs, mod.enums);
   let parts: string[] = [];
   for i in 0..mod.funcs.len() {
@@ -13942,7 +13942,7 @@ function call_name_of(e: ast.Expr, own acc: Map[string, bool]): Map[string, bool
   return acc;
 }
 
-function called_names(mod: parser.Module): util.NameIndex {
+function called_names(mod: ast.Module): util.NameIndex {
   let acc: Map[string, bool] = map_new(64);
   for f in 0..mod.funcs.len() {
     let i = 0;
@@ -13960,7 +13960,7 @@ pub function census_on(sw: asmcore.Switches): bool {
   return sw.sanitize || sw.leak_check;
 }
 
-function host_needs(mod: parser.Module, census: bool): HostNeeds {
+function host_needs(mod: ast.Module, census: bool): HostNeeds {
   let calls = called_names(mod);
   return HostNeeds {
     io: calls.has("print") || calls.has("write") || calls.has("putchar") || calls.has("stdout"),
@@ -14018,7 +14018,7 @@ function wait_builtins(): string[] {
   ];
 }
 
-pub function lowered_shape(mod: parser.Module, sw: asmcore.Switches, bodies: irtables.LowerResult[]): i32 {
+pub function lowered_shape(mod: ast.Module, sw: asmcore.Switches, bodies: irtables.LowerResult[]): i32 {
   if (needs_abort(runtime_needs(mod, needs_of(bodies)))) {
     return -1;
   }
@@ -14029,12 +14029,12 @@ pub function lowered_shape(mod: parser.Module, sw: asmcore.Switches, bodies: irt
   return shape;
 }
 
-pub function component_needs_host(mod: parser.Module, sw: asmcore.Switches): bool {
+pub function component_needs_host(mod: ast.Module, sw: asmcore.Switches): bool {
   let n = host_needs(mod, census_on(sw));
   return n.io || n.rd || n.wr || n.env || n.args || n.rnd || n.clkw || n.clkm || n.clkres || n.ep || n.ex || n.net || n.fs || n.wait;
 }
 
-pub function component_shape(mod: parser.Module, sw: asmcore.Switches): i32 {
+pub function component_shape(mod: ast.Module, sw: asmcore.Switches): i32 {
   let n = host_needs(mod, census_on(sw));
   let io = n.io;
   let rd = n.rd;

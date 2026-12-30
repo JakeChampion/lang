@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./variantfields";
 import "./typeref";
 import "./localfuncs";
 import "./rangeloops";
@@ -1318,7 +1319,7 @@ pub struct CallParams { names: string[], types: string[], scalars: ast.Scalar[],
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: typeref.TypeRef[], captures: string[][][], cleanups: deferlower.Cleanup[], plain: bool[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: typeref.TypeRef[], captures: string[][][], cleanups: deferlower.Cleanup[], plain: bool[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: ast.ImplInfo[] }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1732,7 +1733,7 @@ function param_layout(fd: ast.FuncDecl): CallParams {
   return CallParams { names: names, types: types, scalars: scalars, result_scalar: ast.scalar_of(fd.ret_type) };
 }
 
-function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], structs: ast.StructDecl[], impls: parser.ImplInfo[]): Funcs {
+function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], structs: ast.StructDecl[], impls: ast.ImplInfo[]): Funcs {
   let moves: Cell[Option[interpheap.MoveKeys]][] = [];
   let bodies: Cell[Option[ast.Stmt[]]][] = [];
   let params: CallParams[] = [];
@@ -1826,7 +1827,7 @@ function closed_bound_spelling(spelling: string, funcs: Funcs): string {
 
 function find_ret_instance(list: RetInstance[], targs: string[]): i32 {
   for i in 0..list.len() {
-    if (parser.same_names(list[i].type_args, targs)) {
+    if (variantfields.same_names(list[i].type_args, targs)) {
       return i;
     }
   }
@@ -4391,7 +4392,7 @@ function call_host_process(heap: interpheap.Heap, name: string, vals: Value[]): 
     return string_array_value(heap, args());
   }
   if (name == "set_args") {
-    set_args(arg_strs(vals, 0));
+    process.set_arguments(arg_strs(vals, 0));
     return v_void();
   }
   if (name == "env" || name == "config_get") {
@@ -5060,7 +5061,7 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return mounts_result_value(heap, filesystem.mounted());
   }
   if (name == "open_dir") {
-    return dir_result_value(open_dir(path));
+    return dir_result_value(filesystem.directory(path));
   }
   return v_err("undefined function: " + name);
 }
@@ -8312,7 +8313,7 @@ function is_array_recv_type(t: string): bool {
   return t[n - 2] == b'[' && t[n - 1] == b']';
 }
 
-function enum_type_params(enums: parser.EnumDecl[], name: string): string[] {
+function enum_type_params(enums: ast.EnumDecl[], name: string): string[] {
   for ed in enums {
     if (ed.name == name) {
       return ed.type_params;
@@ -8325,7 +8326,7 @@ function enum_type_params(enums: parser.EnumDecl[], name: string): string[] {
 // The enum that owns each named-field variant, which is a struct.
 struct VariantOwner { name: string, variants: string[], type_params: string[] }
 
-function variant_owners(types: ast.StructDecl[], enums: parser.EnumDecl[]): VariantOwner[] {
+function variant_owners(types: ast.StructDecl[], enums: ast.EnumDecl[]): VariantOwner[] {
   let out: VariantOwner[] = [];
   for i in 0..types.len() {
     let owner = types[i].enum_owner;
@@ -13242,14 +13243,14 @@ pub function exit_status(v: Value): (bool, i32) {
   }
 }
 
-pub function eval_module(raw_mod: parser.Module): Value {
+pub function eval_module(raw_mod: ast.Module): Value {
   let dash: string[] = ["-"];
   return eval_module_argv(raw_mod, dash);
 }
 
-pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
+pub function eval_module_argv(raw_mod: ast.Module, argv: string[]): Value {
   let heap = interpheap.create();
-  set_args(argv);
+  process.set_arguments(argv);
   let (mod, uses) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
   let all_owners = variant_owners(all_variants.decls, mod.enums);
@@ -13261,23 +13262,23 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   return call_func(heap, "main", empty_args, funcs, all_owners, all_variants);
 }
 
-pub struct Session { decls: parser.Module, env: Env }
+pub struct Session { decls: ast.Module, env: Env }
 
 pub function new_session(): Session {
   let heap = interpheap.create();
-  set_args(["-"]);
+  process.set_arguments(["-"]);
   return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([], None, [], []), [], module_type_decls([])) };
 }
 
 // The module that the interpreter runs, and the facts for the last-use keys
 // of each of its functions.
-function lowered(raw: parser.Module): (parser.Module, Option[checker.InterpLastUses]) {
+function lowered(raw: ast.Module): (ast.Module, Option[checker.InterpLastUses]) {
   let typed = checker.annotate_module(raw);
   let funcs: ast.FuncDecl[] = [];
   for fd in typed.funcs {
     funcs = funcs.append(lexical.resolve_func(fd).func);
   }
-  let resolved = parser.Module { ...typed, funcs: funcs };
+  let resolved = ast.Module { ...typed, funcs: funcs };
   let mod = defaultargs.fill_module(rangeloops.desugar_ranges_module(deferlower.lower_defers_module(resolved)));
   if (mod.funcs.len() != typed.funcs.len()) {
     return (mod, None);
@@ -13419,7 +13420,7 @@ function single(ix: util.NameIndex, name: string): bool {
   return true;
 }
 
-pub function (s: Session) declare(m: parser.Module): Session {
+pub function (s: Session) declare(m: ast.Module): Session {
   let funcs: ast.FuncDecl[] = [];
   for f in s.decls.funcs {
     if (!declares_func(m, f.name)) {
@@ -13433,7 +13434,7 @@ pub function (s: Session) declare(m: parser.Module): Session {
   for d in m.structs {
     structs = structs.append(d);
   }
-  let decls = parser.Module { ...s.decls, funcs: funcs, structs: structs };
+  let decls = ast.Module { ...s.decls, funcs: funcs, structs: structs };
   let (mod, uses) = lowered(decls);
   let types = module_type_decls(mod.structs);
   let owners = variant_owners(types.decls, mod.enums);
@@ -13441,7 +13442,7 @@ pub function (s: Session) declare(m: parser.Module): Session {
   return Session { decls: decls, env: Env { ...s.env, funcs: with_values, owners: owners, type_decls: types } };
 }
 
-function declares_func(m: parser.Module, name: string): bool {
+function declares_func(m: ast.Module, name: string): bool {
   for f in m.funcs {
     if (f.name == name) {
       return true;
@@ -13450,7 +13451,7 @@ function declares_func(m: parser.Module, name: string): bool {
   return false;
 }
 
-pub function (s: Session) run(m: parser.Module, name: string): (Session, bool, Value) {
+pub function (s: Session) run(m: ast.Module, name: string): (Session, bool, Value) {
   let body: ast.Stmt[] = [];
   let moves = interpheap.no_moves();
   let (mod, uses) = lowered(m);

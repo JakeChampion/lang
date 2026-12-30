@@ -4208,11 +4208,11 @@ function unwrap_sole_iife_return(fd: ast.FuncDecl): ast.FuncDecl {
   }
 }
 
-pub function lift_lambdas(raw_mod: parser.Module): parser.Module {
+pub function lift_lambdas(raw_mod: ast.Module): ast.Module {
   return lift_lambdas_view(raw_mod, []);
 }
 
-pub function module_sig_view(mods: parser.Module[]): ast.FuncDecl[] {
+pub function module_sig_view(mods: ast.Module[]): ast.FuncDecl[] {
   let view: ast.FuncDecl[] = [];
   for i in 0..mods.len() {
     let f = 0;
@@ -4224,19 +4224,19 @@ pub function module_sig_view(mods: parser.Module[]): ast.FuncDecl[] {
   return view;
 }
 
-pub function prepare_lambda_parts(mods: parser.Module[]): parser.Module[] {
-  let prepared: parser.Module[] = [];
+pub function prepare_lambda_parts(mods: ast.Module[]): ast.Module[] {
+  let prepared: ast.Module[] = [];
   for mod in mods {
     prepared = prepared.append(defaultargs.fill_module(mod));
   }
   return checker.ensure_annotated_parts(prepared);
 }
 
-pub function lift_lambdas_view(raw_mod: parser.Module, view: ast.FuncDecl[]): parser.Module {
+pub function lift_lambdas_view(raw_mod: ast.Module, view: ast.FuncDecl[]): ast.Module {
   return viewerase.erase_view_module(lift_lambdas_view_typed(raw_mod, view));
 }
 
-pub function lift_lambdas_typed(raw_mod: parser.Module): parser.Module {
+pub function lift_lambdas_typed(raw_mod: ast.Module): ast.Module {
   return lift_lambdas_view_typed(raw_mod, []);
 }
 
@@ -4279,7 +4279,7 @@ function free_fn_names(decls: ast.FuncDecl[]): string[] {
   return names;
 }
 
-pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[]): parser.Module {
+pub function lift_lambdas_view_typed(raw_mod: ast.Module, view: ast.FuncDecl[]): ast.Module {
   let mod = checker.ensure_annotated(defaultargs.fill_module(raw_mod));
   let sigs = mod.funcs;
   if (view.len() > 0) {
@@ -4337,6 +4337,6 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[
     acc = LiftAcc { funcs: [], counter: acc.counter };
     wi += 1;
   }
-  let result = parser.Module { funcs: stamp_fn_local_types(newfuncs), structs: mod.structs, imports: mod.imports, faults: mod.faults, enums: mod.enums, resources: mod.resources, exports: mod.exports, marks: mod.marks, impls: mod.impls, trait_reqs: mod.trait_reqs, trait_decls: mod.trait_decls, substituted_consts: mod.substituted_consts, todo_sites: mod.todo_sites, sights: mod.sights };
+  let result = ast.Module { funcs: stamp_fn_local_types(newfuncs), structs: mod.structs, imports: mod.imports, faults: mod.faults, enums: mod.enums, resources: mod.resources, exports: mod.exports, marks: mod.marks, impls: mod.impls, trait_reqs: mod.trait_reqs, trait_decls: mod.trait_decls, substituted_consts: mod.substituted_consts, todo_sites: mod.todo_sites, sights: mod.sights };
   return returninfer.infer_ret_types_module(deferlower.lower_defers_module(result));
 }

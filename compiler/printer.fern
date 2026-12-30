@@ -1895,7 +1895,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
       if (pv.at_binding.len() > 0) {
         head = pv.at_binding + " @ " + pv.type_name;
       }
-      if (parser.is_record_pattern(pv)) {
+      if (ast.is_record_pattern(pv)) {
         return head + " " + print_record_fields(pv);
       }
       if (pv.nested.len() > 0) {
@@ -1907,7 +1907,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
           if (parser.pattern_needs_probe(pv.nested[ni])) {
             np += print_pattern_ctx(pv.nested[ni], true);
           } else {
-            np += payload_slot(pv, parser.payload_binder(pv, ni));
+            np += payload_slot(pv, ast.payload_binder(pv, ni));
           }
         }
         return np + ")";
@@ -2091,7 +2091,7 @@ function print_record_fields(pv: ast.PatVariant): string {
       out += ", ";
     }
     let field = pv.field_names[i];
-    let slot = payload_slot(pv, parser.payload_binder(pv, i));
+    let slot = payload_slot(pv, ast.payload_binder(pv, i));
     if (i < pv.nested.len() && parser.pattern_needs_probe(pv.nested[i])) {
       slot = print_pattern_ctx(pv.nested[i], true);
     }
@@ -3058,7 +3058,7 @@ function print_tparam(name: string, bound: string): string {
   return name + ": " + parser.spaced_bounds(bound);
 }
 
-function print_resource_decl(rd: parser.ResourceDecl): string {
+function print_resource_decl(rd: ast.ResourceDecl): string {
   let out = "";
   if (rd.iface.len() > 0) {
     out = "@import(" + quote_string(rd.iface) + ", " + quote_string(rd.wit) + ")\n";
@@ -3242,7 +3242,7 @@ function print_const_decl(fd: ast.FuncDecl, f: Fmt): (string, Fmt) {
 // variant, or -1 for an enum with no variant. The parser appends the variants
 // of an enum in order and together, so a name that the source declares twice
 // still gets its own variants.
-function enum_variant_starts(enums: parser.EnumDecl[], structs: ast.StructDecl[]): i32[] {
+function enum_variant_starts(enums: ast.EnumDecl[], structs: ast.StructDecl[]): i32[] {
   let out: i32[] = [];
   let si = 0;
   for ed in enums {
@@ -3260,7 +3260,7 @@ function enum_variant_starts(enums: parser.EnumDecl[], structs: ast.StructDecl[]
 }
 
 // d0 is the index in structs of the first variant of ed.
-function print_enum_decl(ed: parser.EnumDecl, structs: ast.StructDecl[], d0: i32, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
+function print_enum_decl(ed: ast.EnumDecl, structs: ast.StructDecl[], d0: i32, flines: parser.FieldLines[], f: Fmt): (string, Fmt) {
   let out = "";
   if (d0 >= 0 && structs[d0].derives.len() > 0) {
     out += "@derive(";
@@ -3467,7 +3467,7 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   return (out + " " + body + "\n", g);
 }
 
-function print_trait_decl(td: parser.TraitDecl, f: Fmt): (string, Fmt) {
+function print_trait_decl(td: ast.TraitDecl, f: Fmt): (string, Fmt) {
   let out = "";
   if (td.is_pub) {
     out += "pub ";
@@ -3549,7 +3549,7 @@ function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
   return (out + " " + body + "\n", g);
 }
 
-function print_import(im: parser.Import): string {
+function print_import(im: ast.Import): string {
   if (im.is_reexport) {
     let re = "pub use " + quote_string(im.path) + ".{";
     for ri in 0..im.reexport_names.len() {
@@ -3566,11 +3566,11 @@ function print_import(im: parser.Import): string {
   return "import " + quote_string(im.path) + ";\n";
 }
 
-pub function print_module(mod: parser.Module): string {
+pub function print_module(mod: ast.Module): string {
   return format_module(parser.written_type_vars_module(mod), [], [], [], [], []);
 }
 
-pub function format_module(mod: parser.Module, traits: parser.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], comments: lexer.Comment[], blanks: bool[]): string {
+pub function format_module(mod: ast.Module, traits: ast.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], comments: lexer.Comment[], blanks: bool[]): string {
   return format_module_with_inline(mod, traits, impls, flines, [], no_spans(), comments, blanks);
 }
 
@@ -3578,7 +3578,7 @@ pub function format_parsed(pf: parser.ParsedFmt, comments: lexer.Comment[], blan
   return format_module_with_inline(pf.pmod, pf.ptraits, pf.pimpls, pf.pflines, pf.pinline, pf.pspans, comments, blanks);
 }
 
-function print_annotated_function(fd: ast.FuncDecl, mod: parser.Module, hints: parser.FunctionInlineHint[], cursor: i32, f: Fmt): (string, Fmt, i32) {
+function print_annotated_function(fd: ast.FuncDecl, mod: ast.Module, hints: parser.FunctionInlineHint[], cursor: i32, f: Fmt): (string, Fmt, i32) {
   let prefix = "";
   for mark in mod.marks {
     if (mark.line != fd.line || mark.col != fd.col) {
@@ -3610,7 +3610,7 @@ function print_annotated_function(fd: ast.FuncDecl, mod: parser.Module, hints: p
   return (prefix + text, next, next_hint);
 }
 
-function format_module_with_inline(mod: parser.Module, traits: parser.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: parser.BlockSpans, comments: lexer.Comment[], blanks: bool[]): string {
+function format_module_with_inline(mod: ast.Module, traits: ast.TraitDecl[], impls: parser.ImplDecl[], flines: parser.FieldLines[], hints: parser.FunctionInlineHint[], spans: parser.BlockSpans, comments: lexer.Comment[], blanks: bool[]): string {
   let f = Fmt { comments: comments, ci: 0, blanks: blanks, spans: spans, si: 0, at: 0, own: -1, close: 0, limit: 0, end: 0 };
   let chunks: string[] = [];
   let kinds: i32[] = [];

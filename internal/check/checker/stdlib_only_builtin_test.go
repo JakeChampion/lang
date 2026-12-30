@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/pkg/modload"
+	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 // A program reaches the host clock through std/clock. The builtins below it
@@ -300,6 +301,7 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`clone_file("a", "b")`, `filesystem.clone("a", "b")`},
 		{`truncate("p", 0)`, `filesystem.resize("p", 0)`},
 		{`write_file_exec("p", "t")`, `filesystem.write_program("p", "t")`},
+		{`open_dir("d")`, `filesystem.directory("d")`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
@@ -327,6 +329,8 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`set_priority(5)`, `process.set_niceness(5)`},
 		{`rlimit_nofile()`, `process.max_open_files()`},
 		{`disable_core_dumps()`, `process.disable_dumps()`},
+		{`reader_from_fd(3)`, `process.reader_on(3)`},
+		{`set_args(["a"])`, `process.set_arguments(["a"])`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
@@ -357,5 +361,54 @@ func TestFileTimesBuiltinIsStdlibOnly(t *testing.T) {
 	}
 	if err != nil {
 		t.Fatalf("filetime.set_with: %v", err)
+	}
+}
+
+// These builtins are E097 on each target, and the std functions check.
+func TestConfigKtlsAndMapBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ builtin, body, imports, use string }{
+		{
+			"config_get", `let _ = config_get("K");`,
+			`import "std/platform";`, `let _ = platform.host().config("K");`,
+		},
+		{
+			"tcp_ktls", `let _ = tcp_ktls(unsafe { __socket_from_fd(3) }, 1, 0, []);`,
+			`import "std/tls/handshake"; import "std/tls/ktls";`,
+			`let _ = ktls.install(unsafe { __socket_from_fd(3) }, handshake.KernelKeys { transmit: [], receive: [] });`,
+		},
+		{
+			"map_file_unchecked", `let _ = unsafe { map_file_unchecked("p") };`,
+			`import "std/filesystem";`, `let _ = unsafe { filesystem.map_unchecked("p") };`,
+		},
+	} {
+		for _, target := range []string{"", "x86-64-linux", "wasm32-wasi-http"} {
+			t.Run(tc.builtin+"/"+target, func(t *testing.T) {
+				prog, err := parser.Parse("function main(): i32 { " + tc.body + " return 0; }")
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = CheckTarget(prog, target)
+				if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[tc.builtin]) {
+					t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[tc.builtin], err)
+				}
+			})
+		}
+		t.Run(tc.builtin+"/std", func(t *testing.T) {
+			prog, _, err := modload.LoadSource(tc.imports + " function main(): i32 { " + tc.use + " return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	// A call of map_unchecked needs an unsafe block.
+	prog, _, err := modload.LoadSource(`import "std/filesystem"; function main(): i32 { let _ = filesystem.map_unchecked("p"); return 0; }`)
+	if err == nil {
+		_, err = Check(prog)
+	}
+	if err == nil || !hasCode(err, "E095") {
+		t.Fatalf("want E095 with no unsafe block, got %v", err)
 	}
 }

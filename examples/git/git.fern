@@ -6388,7 +6388,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
       Err(e) => Err(e),
     }
   } else {
-    unsafe { map_file_unchecked(a.file) }
+    unsafe { filesystem.map_unchecked(a.file) }
   };
   let bytes = match (data) {
     Ok(b) => b,
@@ -6755,7 +6755,7 @@ function existing_pack_error(a: i32, data: string, actual: pack.Index): string {
 function verify_one(a: i32, file: string, verbose: bool, stats: bool): bool {
   let path = pack_path(file);
   let idx_path = objects.part(path, 0, path.len() - 5) + ".idx";
-  let Ok(data) = unsafe { map_file_unchecked(path) } else {
+  let Ok(data) = unsafe { filesystem.map_unchecked(path) } else {
     eprint("fatal: Cannot open existing pack file '" + idx_path + "'");
     return false;
   };

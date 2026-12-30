@@ -292,6 +292,31 @@ function test_not_read(): test.TestOutcome {
   ]);
 }
 
+// A JBIG2 page of 8 by 2 pixels as hexadecimal digits: each row has 3
+// white pixels and 5 black pixels.
+const JBIG2_PAGE: string = "00000000 30 00 01 00000013 00000008 00000002 00000000 00000000 00 0000 "
+  + "00000001 26 00 01 00000014 00000008 00000002 00000000 00000000 00 01 3078";
+
+// An image with JBIG2 data has the pixels of the page of the data.
+function test_jbig2(): test.TestOutcome {
+  let filter = "/Filter [/ASCIIHexDecode /JBIG2Decode]";
+  let digits = JBIG2_PAGE + ">";
+  let object = (keys: string, data: string): string => "<< /Type /XObject /Subtype /Image " + keys + " /Length " + data.len().to_string() + " " + filter + " >>\nstream\n" + data + "\nendstream";
+  let gray = object("/Width 8 /Height 2 /BitsPerComponent 1 /ColorSpace /DeviceGray", digits);
+  let stencil = object("/Width 8 /Height 2 /ImageMask true", digits);
+  let taller = object("/Width 8 /Height 4 /BitsPerComponent 1 /ColorSpace /DeviceGray", digits);
+  // The data stop in the page information.
+  let cut = object("/Width 8 /Height 2 /BitsPerComponent 1 /ColorSpace /DeviceGray", "00000000 30 00 01 00000013 00000008>");
+  return all_of([
+    test.assert_eq(pixels(WHOLE, [gray], [0, 0, 2, 7, 3, 0, 7, 7]), "255 255 255, 255 255 255, 0 0 0, 0 0 0"),
+    // A stencil paints the 0 bits, which are the black pixels of the page.
+    test.assert_eq(pixels("1 0 0 rg " + WHOLE, [stencil], [0, 0, 3, 0, 7, 7]), "255 255 255, 255 0 0, 255 0 0"),
+    // The rows that the page does not have are white.
+    test.assert_eq(pixels(WHOLE, [taller], [7, 0, 7, 3, 7, 4, 7, 7]), "0 0 0, 0 0 0, 255 255 255, 255 255 255"),
+    test.assert_eq(pixels(WHOLE, [cut], [0, 0, 7, 0]), "255 255 255, 255 255 255"),
+  ]);
+}
+
 // The object of an image with the keys `keys`, whose bytes are the JPEG
 // file `file`.
 function jpeg_image(keys: string, file: [u8]): string {
@@ -476,6 +501,7 @@ function main(): i32 {
   r = r.it("an image in a space with inks", test_inks);
   r = r.it("an image in a Lab space", test_lab);
   r = r.it("images that the module does not read", test_not_read);
+  r = r.it("an image with JBIG2 data", test_jbig2);
   r = r.it("a JPEG file in each colour space", test_jpeg_spaces);
   r = r.it("a JPEG file with four components", test_jpeg_inks);
   r = r.it("the keys of a JPEG image", test_jpeg_keys);

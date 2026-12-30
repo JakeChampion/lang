@@ -9,7 +9,7 @@ import "./lift";
 import "./returninfer";
 import "./rangeloops";
 
-pub function desugar_prepass_module(raw: parser.Module): parser.Module {
+pub function desugar_prepass_module(raw: ast.Module): ast.Module {
   let mod = parser.retag_type_arg_indexes(raw);
   let need_fda = defaultargs.needed(mod);
   let none: string[] = [];
@@ -28,15 +28,15 @@ pub function desugar_prepass_module(raw: parser.Module): parser.Module {
     body = rangeloops.desugar_ranges_body(body);
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  return parser.Module { ...mod, funcs: funcs };
+  return ast.Module { ...mod, funcs: funcs };
 }
 
-pub function module_with_builtins(mod: parser.Module): parser.Module {
+pub function module_with_builtins(mod: ast.Module): ast.Module {
   return viewerase.erase_view_module(module_with_builtins_typed(mod));
 }
 
-pub function module_with_builtins_typed(mod: parser.Module): parser.Module {
-  let declared = parser.Module { ...mod, structs: parser.inject_builtin_enums(mod.structs) };
+pub function module_with_builtins_typed(mod: ast.Module): ast.Module {
+  let declared = ast.Module { ...mod, structs: parser.inject_builtin_enums(mod.structs) };
   let hoisted = localfuncs.hoist_local_funcs_module(desugar_prepass_module(declared), lift.box_recursive_captures);
   return monomorph.monomorphize_all(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(resourcedrops.lower_defers_prepass_module(hoisted, returninfer.infer_func_returns(hoisted, false))))));
 }

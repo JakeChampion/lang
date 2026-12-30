@@ -12,13 +12,13 @@ uses no WebView.
 | The package, the spine and the table of contents | `std/epub` |
 | The style of each element | `std/css` |
 | The blocks and the text of a document | `std/epub/flow` |
-| The lines and the pages | `std/epub/page`, with `std/typeset` and `std/paragraph` |
+| The lines and the pages, and the places of a text on a page | `std/epub/page`, with `std/typeset` and `std/paragraph` |
 | The hyphens | `std/hyphen` |
 | The glyphs | `std/truetype` |
-| The pictures | `std/png` and `std/jpeg` |
+| The pictures | `std/png`, `std/jpeg`, `std/gif` and `std/webp` |
 | The objects, the pages and the outline of a PDF file | `std/pdf/read` |
 | The picture of a page of a PDF file | `std/pdf/render` |
-| The text of a page of a PDF file, for a voice | `std/pdf/text` |
+| The text of a page of a PDF file, for a voice and for a search | `std/pdf/text` |
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -57,6 +57,30 @@ size of the text, from 80% to 200%. `Contents` shows the table of
 contents, and a touch of an entry opens that part of the book. The back
 key closes the table of contents or the bar, and then the app.
 
+`Add a bookmark`, above the table of contents, sets a bookmark for the
+open page. A page with a bookmark has a ribbon at its top right corner.
+The bookmarks show above the table of contents with the first words of
+their pages, and a touch of a bookmark opens its page. On a page with a
+bookmark, the button is `Remove the bookmark`.
+
+To select the text of a page, keep a finger on a word for half a second.
+Then move the finger to the last word of the text, and lift it. A bar
+shows with four buttons:
+
+- `Copy` puts the text on the clipboard.
+- `Note` keeps the text as a highlight, and shows a field for a note
+  with the keyboard. The action key of the keyboard keeps the note. A
+  highlight with a note has a line below its text.
+- `Highlight` keeps the text with a colour behind it. The highlights
+  show above the table of contents, after the bookmarks, and a touch of
+  a highlight opens its page. A highlight with a note shows its note
+  there.
+- `Done` closes the selection. So does a touch of the page.
+
+A long touch of a highlight selects all of it. The bar then shows the
+note of the highlight, `Note` changes that note, and `Remove` removes
+the highlight.
+
 An accessibility service, such as TalkBack, reads the text of the page,
 one paragraph at a time. Below the text, it finds the name of the part
 of the book with the number of the page. Two buttons there turn the
@@ -64,10 +88,32 @@ page. The buttons of the bar and the entries of the table of contents
 have names also.
 
 `Read` in the bar starts a voice that reads the book from the top of
-the page. The paragraph that the voice reads has a colour behind it. The
-voice turns the pages, and it stops at the end of the book. `Stop` in
+the page. It reads one sentence at a time, and that sentence has a
+colour behind it. A full stop after a title such as `Dr` does not end a
+sentence.
+
+The voice turns the pages, and it stops at the end of the book. `Stop` in
 the bar stops it. The button shows only when the device has a speech
-engine. The voice reads in the language of the device.
+engine. The voice reads each sentence in the language that the book
+gives for it, when the engine has that language. If not, it reads in
+the language of the device.
+
+`Find` in the bar shows the bar of a search and the keyboard of the
+system. Type a text, and touch the search key of the keyboard. The app
+goes to the first page with that text, from the open page. Each place of
+the text on the page has a colour.
+
+`>` goes to the next page with the text, and `<` goes to the page before
+with it. The line below the page tells when no more pages have the text.
+The pages that you turn to show the places of the text also. `Done` and
+the back key close the search. The keys of a hardware keyboard type in
+the field also, and the Enter key starts the search.
+
+- A letter of ASCII is equal to its other case. Each other character
+  must be the same.
+- The end of a line is equal to a space.
+- A text that starts in one paragraph of a book and ends in the next
+  paragraph is not found.
 
 The app has dark paper when the system uses the dark theme. Text with a
 dark colour then shows in the light ink of the app.
@@ -77,6 +123,12 @@ shows also the number of the page and the count of the pages of the
 document. The app saves the place and the size of the text at each turn
 of a page. A new size of the text or of the window keeps the first words
 of the page on the page.
+
+The app saves the place, the bookmarks, the highlights and the notes of
+each of the last 64 documents that you read. A document that you open again
+starts at its place. A bookmark of a book is a place in the text, so it
+stays with its words when the size of the text changes. A highlight is a
+range of the text in the same way.
 
 The app breaks a word at the end of a line with a hyphen, for text in
 English. The language of a document that gives none is the language of
@@ -96,17 +148,27 @@ the page in the file.
   moves a page that is wider than the column in each direction. Such a
   page turns with a touch of its sides and with the keys.
 - The app saves the page and the size, as it does for a book.
+
+An encrypted file that does not open with the empty password shows a
+field for its password. `Open` and the action key of the keyboard open
+the file. The field shows a dot for each character. The back key closes
+the field, and a touch of the page shows it again. The app does not save
+the password, so it asks again at its next start.
 - A touch of a link goes to its page, and the back key comes back. A
   browser shows a link to a web page.
 
+A search finds the text of the pages of the file. A word that a line
+breaks with a hyphen is two words for the search.
+
 The voice reads the text of each page, and it goes over a page with no
-text. The lines of the passage that the voice reads have a colour over
-them. An accessibility service reads the same text, and each passage
+text. It reads in the language that the catalog of the file gives. The sentence that the voice reads has a colour over it. An
+accessibility service reads the same text in passages, and each passage
 has the rectangle of its lines that show. A page of a PDF file has its
 own colours in the dark theme.
 
 A worker process makes the picture and the text of each page, so a page
-with much work does not stop the app. The app waits 250 milliseconds for
+with much work does not stop the app. The same worker looks for the
+page of a search. The app waits 250 milliseconds for
 the worker. After that time it shows a white page of the correct size,
 and the picture comes when the worker gives it. A turn to a different
 page stops the work on the page before. The voice waits for the text of
@@ -121,10 +183,11 @@ the widths of the 14 standard fonts of PDF.
 
 | File | Contents |
 |---|---|
-| `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. |
-| `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It keeps the place on the page. |
+| `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. It looks for the text of a search in the documents of the book, and it gives the word at a place of a page. |
+| `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also, and it gives the words of a page for a selection. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
+| `shelf.fern` | The text that the app saves: the size of the text, and the place, the bookmarks, the highlights and the notes of each document. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
@@ -138,6 +201,17 @@ has the place of the reader.
 
 `mark` and `at_mark` save and restore a place, and `at_entry` goes to an
 entry of the table of contents.
+
+`searched` gives the reader a query and a direction. The reader goes to
+the nearest page of the open document that has the query. When the open
+document has no such page, `seeks` is true. Each call of `sought` then
+reads the text of one more document. The reader makes the pages only of
+a document that has the query, so the app does not stop for a long
+book.
+
+`found` gives the rectangles of the places on the open page, from
+`boxes` of `std/epub/page`. `missed` tells that the search found no
+page.
 
 The text shows in the fonts of the book. An `@font-face` rule of a
 style sheet names a font file of the book: an OpenType font, or a WOFF
@@ -156,12 +230,25 @@ The painter keeps the bitmap of each glyph that it drew, for each quarter
 of a pixel of the pen. It keeps also each picture at the size of the
 page. One painter is for one document at one size.
 
-`pdfbook.open` gives a `Reading` at the first page of a PDF file. The
+`pdfbook.open` gives a `Reading` at the first page of a PDF file, and
+`pdfbook.open_with` takes the password of an encrypted file. The
 reader has a service of `std/worker`. The worker holds the file, and the
 fonts that `std/pdf/render` and `std/pdf/text` read for the pages before.
 For each page, the reader sends the page and the size of the column. The
 worker gives the pixels of the picture, and then the passages of the
-text with the rectangle of each of their lines.
+text with the rectangle of each of their lines. The rectangles of the
+places of the query come last.
+
+The last part of a page is its text with the rectangle of each word.
+`word_at` gives the word at a pixel of the column. `rects_of` and
+`text_of` give the rectangles and the text of a range of the text. A
+highlight of a PDF file is such a range of the text of one page.
+
+`searched` gives the reader a query and a direction. The worker reads
+the text of each page from the first page of the search. It gives
+the number of the first page with the query. The parts of that page
+follow. `found` gives the rectangles of the places that show, and
+`missed` tells that the search found no page.
 
 `spares` has the fonts for the text of a font with no font program in
 the file. `doc.open` makes them from the fonts of a book.
@@ -182,6 +269,16 @@ let after = reader.next().settled(-1);
 
 `control.fern` holds a `doc.Reading`. A function of the app that changes
 the document moves it out of the app, and puts the new document in.
+
+`shelf.fern` reads and writes the saved text. The text has one record on
+each line: the size of the text, and then the identifier, the place,
+the bookmarks, the highlights and the notes of each document. `shelf.parse` gives
+an empty shelf for a text that the module did not write.
+
+`word_at` of `book.fern` gives the range of the word at a place of the
+page. `boxes_of` gives the rectangles of a range on the page, and
+`text_of` gives its text. A `book.Range` is in one document of the
+spine, and it can go across pages.
 
 The tests of each part run on the host. `control_test.fern` runs the app
 on a device with a frame in memory. `emulator_check.py` runs the APK on
@@ -207,13 +304,11 @@ documentation of `std/epub/page` has the time of each step.
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
-- A search of the text, bookmarks, and a selection of text.
 - A choice of the theme. The app follows the theme of the system.
-- GIF, WebP and SVG pictures.
+- SVG pictures. An animated GIF or WebP picture shows its first frame
+  only.
 - Text from the top to the bottom, and the layout of fixed pages.
-- A mark for the sentence that the voice reads, and a voice in the
-  language of the book.
 - For a PDF file: the text of a composite font that the file does not
-  hold and gives no characters for, and a password.
+  hold and gives no characters for.
   The parts of PDF that `std/pdf/render` does not draw are in its
   documentation.

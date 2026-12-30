@@ -1,10 +1,11 @@
 import "./interp";
 import "./interpheap";
 import "./parser";
+import "./ast";
 import "./lexer";
 import "std/number_parse";
 
-function parse(text: string): parser.Module {
+function parse(text: string): ast.Module {
   return parser.parse_module(lexer.tokenize(text));
 }
 
@@ -16,7 +17,7 @@ function require(ok: bool): void {
 }
 
 @noinline
-function exercise(s: interp.Session, entry: parser.Module): void {
+function exercise(s: interp.Session, entry: ast.Module): void {
   let (_, emitted, value) = s.run(entry, "step");
   let (status, code) = interp.exit_status(value);
   require(emitted && status && code == 0);

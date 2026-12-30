@@ -49,6 +49,7 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdProtobuf` | the protobuf reader of `std/protobuf`, and the reader again on each length-delimited field | `tests/fuzz/stdparse.fern protobuf` | the same |
 | `FuzzSelfHostStdJPEG` | the JPEG decoder of `std/jpeg` under a limit of 1048576 pixels, compared with Go's `image/jpeg` | `tests/fuzz/stdparse.fern jpeg` | the same, and the dimensions that Go reads when both accept the file |
 | `FuzzSelfHostStdPNG` | the PNG decoder of `std/png` under a limit of 1048576 pixels, compared with Go's `image/png` | `tests/fuzz/stdparse.fern png` | the same, and the dimensions and the pixels that Go reads when both accept the file |
+| `FuzzSelfHostStdGIF` | the GIF decoder of `std/gif` under a limit of 1048576 pixels for the canvases of the frames together, compared with Go's `image/gif` | `tests/fuzz/stdparse.fern gif` | the same, and the size of the canvas, the count of the frames, their time and their canvases that Go reads when both accept the file |
 | `FuzzSelfHostStdELF` | the ELF64 reader of `std/elf`: the header, the program headers and the bytes of each segment | `tests/fuzz/stdparse.fern elf` | the same, and the summary that a second reader of the format rules gives, written in Go |
 | `FuzzSelfHostStdCpio` | the cpio reader of `std/cpio`, and a read of each entry, a lookup by its name and a list of its children | `tests/fuzz/stdparse.fern cpio` | the same |
 | `FuzzSelfHostStdClassFile` | the class file reader of `std/classfile`, and the descriptor readers on each field and method | `tests/fuzz/stdparse.fern classfile` | the same |
@@ -64,8 +65,9 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdZip` | the ZIP reader of `std/zip`, and a read of each entry whose size is under the limit. Also a write and a second read of each archive whose entries all read | `tests/fuzz/stdparse.fern zip` | the same, and the same names and bytes from the second read |
 | `FuzzSelfHostStdEPUB` | the EPUB reader of `std/epub` on the bytes of an archive: the container file, the package document, the two tables of contents and the encryption file. Also a read of the first items of each book that it accepts, and their XHTML | `tests/fuzz/stdparse.fern epub` | the same |
 | `FuzzSelfHostStdWOFF` | the decoder of WOFF files and WOFF2 files of `std/woff`: the directory, the zlib tables, the Brotli stream, and the transforms of the `glyf`, `loca` and `hmtx` tables. Also a check of the structure of each font that it gives, and a parse of that font by `std/truetype` | `tests/fuzz/stdparse.fern woff` | a summary with exit 0. Each font has a sorted directory, tables in the font and correct checksums. A WOFF file that a decoder in Go reads gives the same font |
-| `FuzzSelfHostStdPDF` | the PDF reader of `std/pdf/read` under the same limit: the cross-reference data, the object streams, the search for objects, the encryption with each revision of the standard security handler, and the first 32 objects, streams and pages. Also the text of those pages from `std/pdf/text`: the fonts, the character maps and the forms | `tests/fuzz/stdparse.fern pdf` | the same |
+| `FuzzSelfHostStdPDF` | the PDF reader of `std/pdf/read` under the same limit: the cross-reference data, the object streams, the search for objects, the encryption with each revision of the standard security handler, and the first 32 objects, streams and pages. A stream with the `JBIG2Decode` filter reaches the decoder of `std/jbig2`. Also the text of those pages from `std/pdf/text`: the fonts, the character maps and the forms | `tests/fuzz/stdparse.fern pdf` | the same |
 | `FuzzSelfHostStdPDFRender` | the PDF renderer of `std/pdf/render` under the same limit: the content of the first 4 pages, with the paths, the clips, the images, the shadings, the patterns, the forms and the text. The text has each kind of font program, and a substitute font for a font with no font program. Also the outline of the file from `std/pdf/read` | `tests/fuzz/stdparse.fern pdf-render` | the same, and each picture has 4 bytes for each of its pixels |
+| `FuzzSelfHostStdJBIG2` | the JBIG2 decoder of `std/jbig2` under a limit of 1048576 pixels: the segment headers, the generic regions with the arithmetic code and with the MMR code, the symbol dictionaries, the text regions, the refinement of a symbol and of a region, the pattern dictionaries, the halftone regions, the Huffman code with the tables of codes of the file, and the page. The first byte of the input divides it into the shared segments and the segments of the page | `tests/fuzz/stdparse.fern jbig2` | the same, and rows with a whole count of bytes for each row of the page |
 | `FuzzSelfHostStdXML` | the XML parser of `std/xml` on the bytes of a document, with namespaces and without them: the encoding, the prolog, the entities of the internal subset and the tree. Also a write and a second read of each document that it accepts | `tests/fuzz/stdparse.fern xml` | the same, and the same document from the second read |
 | `FuzzSelfHostStdHyphen` | the compiler of hyphenation patterns of `std/hyphen` and the breaks of a word. For an input of ASCII bytes, the breaks and each refusal are compared with a model in Go that looks for each part of the word in a map | `tests/fuzz/stdparse.fern hyphen` | the same |
 | `FuzzSelfHostStdParagraph` | the line breaker of `std/paragraph`. A model in Go searches each pair of breaks with no list of active breaks. The pass, the least total of demerits and the glue of each line are compared with the model | `tests/fuzz/stdparse.fern paragraph` | the same |
@@ -167,6 +169,13 @@ Other seeds carry a frame of 65535 by 65535 pixels, a lossless frame and a file 
 The PNG seeds are files that Go's encoder wrote, and damaged copies. There is one file for each color type at 8 and at 16 bits, and one with a palette.
 `TestSelfHostStdPNGAgainstGo` requires the dimensions and the pixels that Go reads for each Go file.
 
+The GIF seeds are an image and an animation that Go's encoder wrote, damaged copies, and the small files of `tests/stdlib/gif_vectors.fern`.
+Go keeps the disposal method of a frame for the frames after it. The decoder gives a frame with no graphic control extension the disposal method 0, and the comparison does the same.
+`TestSelfHostStdGIFAgainstGo` requires the canvases that Go reads for each Go file and for each vector that Go accepts.
+The JBIG2 seeds are the small cases of `tests/stdlib/jbig2_vectors.fern` and damaged copies.
+One seed has its page information in the shared segments, and one seed has its symbol dictionary there.
+`TestSelfHostStdJBIG2Seeds` requires the page of each case, or the error of a case of data that is not valid. PDFium reads the same page from each case that a PDF file can hold.
+
 Every input runs in a child process under two budgets, 20 seconds of wall time and 512 MiB of resident memory.
 A hang, a signal or a budget breach fails the input whatever the exit status.
 An input that passes the wall time runs one more time, unless it reads a stdin stream.
@@ -236,6 +245,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdProtobuf` | 53336 | 1 | none |
 | `FuzzSelfHostStdJPEG` | 10861 | 1 | three, fixed in this change |
 | `FuzzSelfHostStdPNG` | 19755 in 150 s (2026-12-22) | 0 | none |
+| `FuzzSelfHostStdGIF` | 78931 in 150 s (2026-12-30) | 0 | none |
 | `FuzzSelfHostStdELF` | 5382 in 180 s (2026-11-14) | 5 | none by the target. One by the review of the loader, fixed in the same change |
 | `FuzzSelfHostStdCpio` | 17466 in 120 s (2026-11-14) | 1 | none |
 | `FuzzSelfHostStdClassFile` | 16916 in 120 s (2026-11-14) | 1 | none |
@@ -249,8 +259,9 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdXz` | 11669 in 90 s (2026-11-15) | 0 | none |
 | `FuzzSelfHostStdLzma` | 11512 in 90 s (2026-11-15) | 0 | none by the target. One by the review of the decoder, fixed in this change |
 | `FuzzSelfHostStdZip` | 11926 in 90 s (2026-11-15), and 37516 in 90 s with the write and the second read (2026-12-27) | 2 | none |
-| `FuzzSelfHostStdPDF` | 211824 in 90 s (2026-12-26) | 0 | none by the target. Hostile files made by hand found two slow paths, fixed in this change |
-| `FuzzSelfHostStdPDFRender` | 351034 in 600 s (2026-12-29), and 5360 in 150 s of the coverage-guided loop | 0 | none by the target. Hostile files made by hand found #21687: the budget of a page did not limit its time. `scripts/bench-pdf-budget` makes such files |
+| `FuzzSelfHostStdPDF` | 161962 in 150 s (2026-12-30) | 0 | none by the target. Hostile files made by hand found two slow paths, fixed in this change |
+| `FuzzSelfHostStdPDFRender` | 351034 in 600 s (2026-12-29), and 5360 in 150 s of the coverage-guided loop | 1 | one by the nightly run of 2026-12-30 (#21771): `vector.fill` stopped with an index out of range. A cut at a side of a mask left an edge with no height at the last row. Hostile files made by hand found #21687: the budget of a page did not limit its time. `scripts/bench-pdf-budget` makes such files |
+| `FuzzSelfHostStdJBIG2` | 59921 in 150 s (2026-12-30) | 1 | one, fixed in the change that added the target: a region of 0 by 2147472407 pixels ran for more than 20 seconds |
 | `FuzzSelfHostStdXML` | 45756 in 90 s (2026-12-27), and 11099 in 150 s of the coverage-guided loop | 0 | none by the target. The test of the module found a method that read outside the tape for a very large node number, fixed in this change |
 | `FuzzSelfHostStdEPUB` | 29623 in 90 s (2026-12-27), and 7320 in 150 s of the coverage-guided loop | 1 | none |
 | `FuzzSelfHostStdWOFF` | 46776 in 90 s (2026-12-27), and 9709 in 150 s of the coverage-guided loop | 0 | none by the target. The review of the decoder found three limit checks that came too late, fixed in this change |
@@ -258,7 +269,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdParagraph` | 49126 in 90 s (2026-12-27), and 9861 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdLinebreak` | 48721 in 90 s (2026-12-27), and 8022 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdTypeset` | 66281 in 240 s of the coverage-guided loop (2026-12-27) | 0 | none |
-| `FuzzSelfHostStdCSS` | 36391 in 90 s, 42391 in 90 s with the values (2026-12-27), and 45059 in 90 s with the style pass (2026-12-28) | 0 | none by the target. The fuzz case of the test of the module found a token of no length for a NUL byte in a name, fixed in this change |
+| `FuzzSelfHostStdCSS` | 36391 in 90 s, 42391 in 90 s with the values (2026-12-27), and 45059 in 90 s with the style pass (2026-12-28) | 1 | one by the nightly run of 2026-12-30 (#21771), fixed in the change that added the entry: a value that ends with a backslash before a line end did not read again before `!important`. The fuzz case of the test of the module found a token of no length for a NUL byte in a name |
 | `FuzzSelfHostStdFlow` | 29482 in 60 s (2026-12-28) | 0 | none by the target. `TestSelfHostStdFlowCost` found a hash of the styles that gave one key to each number above 30000, fixed in this change |
 | `FuzzSelfHostStdPage` | 28384 in 60 s (2026-12-28) | 0 | none by the target. `TestSelfHostStdPageCost` found three costs that were not in proportion to the size: the line breaker for very small letters, a copy of the text of a paragraph for each run (#21491), and a `page_at` that read each row of a block. The three are fixed in this change. The hardened run of the test found a buffer that the module did not free |
 

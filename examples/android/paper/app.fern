@@ -4,7 +4,8 @@
 // request, the system bars and the files of the app. It also holds the
 // Java classes of the app, which have native methods only: the activity,
 // which hears the home key, a task for the UI thread that sets the system
-// bars, and the notification listener of the notification filter.
+// bars, the notification listener of the notification filter, and the
+// accessibility service that presses "Force stop" for the user.
 import "std/android";
 import "std/android/launch";
 import "std/android/access";
@@ -33,8 +34,6 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 
 @callback("app_main")
 function app_main_entry(): usize;
-
-const OWN_PACKAGE: string = "dev.fern.paper";
 
 // --- small JNI helpers
 
@@ -292,6 +291,15 @@ function intent_for(ctx: usize, e: jni.Env, j: bindings.Classes, what: string, a
   if (what == "wallpaper") {
     return value_or(j.intent.new_string(e, bindings.INTENT_ACTION_SET_WALLPAPER), no_intent());
   }
+  if (what == "access-settings") {
+    return value_or(j.intent.new_string(e, "android.settings.ACCESSIBILITY_SETTINGS"), no_intent());
+  }
+  if (what == "stop-info") {
+    // One page of the settings at a time, with no animation to wait for.
+    let intent = uri_intent(e, j, "android.settings.APPLICATION_DETAILS_SETTINGS", "package:" + arg);
+    drop(e, value_or(j.intent.add_flags(e, intent, bindings.INTENT_FLAG_ACTIVITY_CLEAR_TASK | bindings.INTENT_FLAG_ACTIVITY_NO_ANIMATION), no_intent()).local());
+    return intent;
+  }
   if (what == "listener-settings") {
     return value_or(j.intent.new_string(e, "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), no_intent());
   }
@@ -487,11 +495,20 @@ function listener_on(ctx: usize): bool {
   let Ok(j) = bindings.classes(e) else {
     return false;
   };
-  let cr = value_or(j.context.get_content_resolver(e, context(ctx)), bindings.ContentResolver { ref: 0 as usize });
-  let text = value_or(j.settings_secure.get_string(e, cr, "enabled_notification_listeners"), "");
-  drop(e, cr.local());
+  let text = secure(ctx, e, j, "enabled_notification_listeners");
   j.release(e);
   return text.contains(LISTENER);
+}
+
+// The secure setting `name` of the system, or "".
+function secure(ctx: usize, e: jni.Env, j: bindings.Classes, name: string): string {
+  let cr = value_or(j.context.get_content_resolver(e, context(ctx)), bindings.ContentResolver { ref: 0 as usize });
+  let text = match (j.settings_secure.get_string(e, cr, name)) {
+    Ok(v) => v,
+    Err(_) => "",
+  };
+  drop(e, cr.local());
+  return text;
 }
 
 // The phone app and the SMS app, whose notifications pass the filter until
@@ -623,7 +640,7 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
   let category = value_or(j.notification.category(e, n), "");
   let clearable = value_or(j.status_bar_notification.is_clearable(e, sbn), false);
   let ongoing = value_or(j.status_bar_notification.is_ongoing(e, sbn), false);
-  if (!paper.holds(settings, OWN_PACKAGE, pkg, category, clearable, ongoing)) {
+  if (!paper.holds(settings, paper.OWN_PACKAGE, pkg, category, clearable, ongoing)) {
     drop(e, n.local());
     return;
   }
@@ -744,6 +761,231 @@ function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bo
   return sent;
 }
 
+// --- force stop
+
+// The accessibility service of Paper. Android has no call that lets an app
+// stop another app, so the service presses "Force stop" and "OK" on the App
+// info page of the settings. It asks for no events: the loop looks at the
+// window when it needs to. The static field `fern` of the class holds a
+// global reference to the connected service, or 0.
+@jni("dev.fern.paper.Stopper extends android.accessibilityservice.AccessibilityService", "void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent)")
+pub function stopper_event(env: jni.Env, thiz: usize, event: usize): void {}
+
+@jni("dev.fern.paper.Stopper", "void onInterrupt()")
+pub function stopper_interrupt(env: jni.Env, thiz: usize): void {}
+
+@jni("dev.fern.paper.Stopper", "void onServiceConnected()")
+pub function stopper_connected(env: jni.Env, thiz: usize): void {
+  log.info("paper: stopper connected");
+  set_stopper(env, thiz, jni.new_global_ref(env, thiz).ref);
+}
+
+@jni("dev.fern.paper.Stopper", "boolean onUnbind(android.content.Intent)")
+pub function stopper_unbind(env: jni.Env, thiz: usize, intent: usize): u8 {
+  set_stopper(env, thiz, 0 as usize);
+  return 0u8;
+}
+
+// Keeps `service` in the field of the class of `thiz`, and frees the
+// reference that the field held.
+function set_stopper(env: jni.Env, thiz: usize, service: usize): void {
+  let class = jni.get_object_class(env, thiz);
+  let field = jni.get_static_field_id(env, class.borrow(), "fern", "J");
+  let old = jni.get_static_long_field(env, class.borrow(), field);
+  let set = jni.set_static_long_field(env, class.borrow(), field, service);
+  if (old != 0 as usize) {
+    let gone = jni.delete_global_ref(env, jni.Global { ref: old });
+  }
+  jni.delete_local_class(env, class);
+}
+
+// The connected service, or 0 when the user has not turned it on.
+function stopper(ctx: usize, e: jni.Env): usize {
+  let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.paper.Stopper");
+  if (failed(e) || class.is_null()) {
+    return 0 as usize;
+  }
+  let service = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
+  jni.delete_local_class(e, class);
+  return service;
+}
+
+// The package of the settings app, which shows the App info pages.
+function settings_package(ctx: usize, e: jni.Env, j: bindings.Classes): string {
+  let intent = uri_intent(e, j, "android.settings.APPLICATION_DETAILS_SETTINGS", "package:" + paper.OWN_PACKAGE);
+  let pm = package_manager(ctx, e, j);
+  let ri = value_or(j.package_manager.resolve_activity(e, pm, intent, bindings.PACKAGE_MANAGER_MATCH_DEFAULT_ONLY), bindings.ResolveInfo { ref: 0 as usize });
+  let pkg = "";
+  if (!ri.is_null()) {
+    let (found, cls) = activity_of(e, j, ri);
+    pkg = found;
+    drop(e, ri.local());
+  }
+  drop(e, pm.local());
+  drop(e, intent.local());
+  return pkg;
+}
+
+// The packages of `pkgs` that a force stop changes and does not break: a
+// package that is not stopped now, and is not the settings app, the
+// keyboard, the phone app or the SMS app.
+function stoppable(ctx: usize, pkgs: string[]): string[] {
+  let kept = default_allowed(ctx);
+  let e = android.env(ctx);
+  let out: string[] = [];
+  let Ok(j) = bindings.classes(e) else {
+    return out;
+  };
+  kept = kept.append(settings_package(ctx, e, j));
+  let keyboard = secure(ctx, e, j, "default_input_method");
+  let pm = package_manager(ctx, e, j);
+  for pkg in pkgs {
+    if (paper.has(kept, pkg) || keyboard.starts_with(pkg + "/")) {
+      continue;
+    }
+    let info = value_or(j.package_manager.get_application_info(e, pm, pkg, 0), bindings.ApplicationInfo { ref: 0 as usize });
+    if (!info.is_null()) {
+      if ((value_or(j.application_info.flags(e, info), 0) & bindings.APPLICATION_INFO_FLAG_STOPPED) == 0) {
+        out = out.append(pkg);
+      }
+      drop(e, info.local());
+    }
+  }
+  drop(e, pm.local());
+  j.release(e);
+  return out;
+}
+
+// The text of the "Force stop" button in the language of the settings app
+// `host`.
+function force_label(ctx: usize, e: jni.Env, j: bindings.Classes, host: string): string {
+  let out = "Force stop";
+  let pm = package_manager(ctx, e, j);
+  if let Ok(res) = j.package_manager.get_resources_for_application(e, pm, host) {
+    let id = value_or(j.resources.get_identifier(e, res, "force_stop", "string", host), 0);
+    if (id != 0) {
+      let text = value_or(j.resources.get_string(e, res, id), "");
+      if (text.len() > 0) {
+        out = text;
+      }
+    }
+    drop(e, res.local());
+  }
+  drop(e, pm.local());
+  return out;
+}
+
+function no_node(): bindings.AccessibilityNodeInfo {
+  return bindings.AccessibilityNodeInfo { ref: 0 as usize };
+}
+
+// Presses `n`, or the first of its three nearest ancestors that takes a
+// click. control.PRESS_OFF when the node is disabled.
+function press_node(e: jni.Env, j: bindings.Classes, n: bindings.AccessibilityNodeInfo, up: i32): i32 {
+  if (!value_or(j.accessibility_node_info.is_enabled(e, n), false)) {
+    return control.PRESS_OFF;
+  }
+  if (value_or(j.accessibility_node_info.is_clickable(e, n), false)) {
+    if (value_or(j.accessibility_node_info.perform_action(e, n, bindings.ACCESSIBILITY_NODE_INFO_ACTION_CLICK), false)) {
+      return control.PRESS_DONE;
+    }
+    return control.PRESS_NONE;
+  }
+  if (up == 0) {
+    return control.PRESS_NONE;
+  }
+  let parent = value_or(j.accessibility_node_info.get_parent(e, n), no_node());
+  if (parent.is_null()) {
+    return control.PRESS_NONE;
+  }
+  let out = press_node(e, j, parent, up - 1);
+  drop(e, parent.local());
+  return out;
+}
+
+// Presses the first node of `list` whose text is `exact`, or the first
+// node when `exact` is empty, and deletes the references.
+function press_first(e: jni.Env, j: bindings.Classes, list: bindings.List, exact: string): i32 {
+  if (list.is_null()) {
+    return control.PRESS_NONE;
+  }
+  let out = control.PRESS_NONE;
+  for i in 0..value_or(j.list.size(e, list), 0) {
+    let n = bindings.AccessibilityNodeInfo { ref: value_or(j.list.get(e, list, i), jni.Object { ref: 0 as usize }).ref };
+    if (n.is_null()) {
+      continue;
+    }
+    if (out == control.PRESS_NONE && (exact.len() == 0 || paper.fold(text_of(e, j, j.accessibility_node_info.get_text(e, n)).trim()) == paper.fold(exact))) {
+      out = press_node(e, j, n, 3);
+    }
+    drop(e, n.local());
+  }
+  drop(e, list.local());
+  return out;
+}
+
+function no_list(): bindings.List {
+  return bindings.List { ref: 0 as usize };
+}
+
+// Presses a button of the settings app in the window that shows: for
+// "force", the "Force stop" button of the App info page of `pkg`, and for
+// "ok", the first button of the dialog that asks. It presses nothing in a
+// window of another app, or on the page of another package.
+function press_in(ctx: usize, e: jni.Env, j: bindings.Classes, service: usize, pkg: string, what: string): i32 {
+  let root = value_or(j.accessibility_service.get_root_in_active_window(e, bindings.AccessibilityService { ref: service }), no_node());
+  if (root.is_null()) {
+    return control.PRESS_NONE;
+  }
+  let host = settings_package(ctx, e, j);
+  let out = control.PRESS_NONE;
+  if (text_of(e, j, j.accessibility_node_info.get_package_name(e, root)) == host) {
+    if (what == "ok") {
+      out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_view_id(e, root, "android:id/button1"), no_list()), "");
+    } else {
+      let named = value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, app_label_of(e, j, context(ctx).ref, pkg)), no_list());
+      let shown = !named.is_null() && value_or(j.list.size(e, named), 0) > 0;
+      drop(e, named.local());
+      if (shown) {
+        let label = force_label(ctx, e, j, host);
+        out = press_first(e, j, value_or(j.accessibility_node_info.find_accessibility_node_infos_by_text(e, root, label), no_list()), label);
+      }
+    }
+  }
+  drop(e, root.local());
+  return out;
+}
+
+function stop_press(ctx: usize, pkg: string, what: string): i32 {
+  let e = android.env(ctx);
+  let service = stopper(ctx, e);
+  if (service == 0 as usize) {
+    return control.PRESS_NONE;
+  }
+  let Ok(j) = bindings.classes(e) else {
+    return control.PRESS_NONE;
+  };
+  let out = press_in(ctx, e, j, service, pkg, what);
+  j.release(e);
+  let cleared = failed(e);
+  log.info("paper: stop " + what + " " + pkg + " " + out.to_string());
+  return out;
+}
+
+// Goes to the home screen, as the home key does.
+function stop_home(ctx: usize): void {
+  log.info("paper: stop home");
+  let e = android.env(ctx);
+  let service = stopper(ctx, e);
+  if (service == 0 as usize) {
+    return;
+  }
+  if let Ok(j) = bindings.classes(e) {
+    let went = value_or(j.accessibility_service.perform_global_action(e, bindings.AccessibilityService { ref: service }, bindings.ACCESSIBILITY_SERVICE_GLOBAL_ACTION_HOME), false);
+    j.release(e);
+  }
+}
+
 // --- the device
 
 function asset_bytes(ctx: usize, name: string): u8[] {
@@ -793,6 +1035,10 @@ function device(ctx: usize, wall: u8[]): control.Device {
     open: (what: string, arg: string): bool => open(ctx, what, arg),
     translucent: (on: bool): void => translucent(ctx, on),
     rotate: (on: bool): void => rotate(ctx, on),
+    stop_ready: (): bool => stopper(ctx, android.env(ctx)) != 0 as usize,
+    stoppable: (pkgs: string[]): string[] => stoppable(ctx, pkgs),
+    stop_press: (pkg: string, what: string): i32 => stop_press(ctx, pkg, what),
+    stop_home: (): void => stop_home(ctx),
     notifications: (): void => expand_notifications(ctx),
     show_field: (text: string, action: i32): void => keyboard.show(ctx, text, android.INPUT_TEXT, action),
     set_field: (text: string): void => keyboard.set_text(ctx, text),
@@ -865,7 +1111,7 @@ function step(own s: control.App, e: android.Event): control.App {
     log.info("paper: layer " + t.layer.to_string());
   }
   if (t.installed.len() != apps) {
-    let listed = paper.find_package(t.installed, OWN_PACKAGE).is_some();
+    let listed = paper.find_package(t.installed, paper.OWN_PACKAGE).is_some();
     log.info("paper: apps " + t.installed.len().to_string() + ", Paper listed " + listed.to_string());
   }
   return t;

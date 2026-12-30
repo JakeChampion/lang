@@ -1,6 +1,7 @@
 import "../util";
 import "../lexer";
 import "../parser";
+import "../ast";
 import "../flatten";
 import "../modloader";
 import "../checker";
@@ -14,22 +15,22 @@ import "../platforms";
 import "../ircore";
 import "../semlower";
 
-function shaken_program(typed: parser.Module, prune: bool): parser.Module {
+function shaken_program(typed: ast.Module, prune: bool): ast.Module {
   if (!prune) {
     return typed;
   }
   return treeshake.treeshake(typed);
 }
 
-function lowered(typed: parser.Module, target: string, shaken: bool): semlower.Driven {
+function lowered(typed: ast.Module, target: string, shaken: bool): semlower.Driven {
   if (shaken) {
     return semlower.driven_shaken(typed, target);
   }
   return semlower.driven_annotated(typed, target);
 }
 
-function part_mods(parts: flatten.PerModule[]): parser.Module[] {
-  let out: parser.Module[] = [];
+function part_mods(parts: flatten.PerModule[]): ast.Module[] {
+  let out: ast.Module[] = [];
   for pt in parts {
     out = out.append(pt.mod);
   }
@@ -45,12 +46,12 @@ function entry_index(parts: flatten.PerModule[]): i32 {
   return 0;
 }
 
-function targeted(merged: parser.Module, target: string): parser.Module {
+function targeted(merged: ast.Module, target: string): ast.Module {
   let md = platforms.for_target(target);
   return constfold.prune_literal_branches(constfold.fold_target_name(merged, md.environment, md.isa));
 }
 
-function checked_or_exit(merged: parser.Module, prune: bool, target: string): parser.Module {
+function checked_or_exit(merged: ast.Module, prune: bool, target: string): ast.Module {
   let gated = checker.build_gate_diags(merged);
   if (gated.len() > 0) {
     eprint(util.format_diags(gated));
@@ -59,7 +60,7 @@ function checked_or_exit(merged: parser.Module, prune: bool, target: string): pa
   return shaken_program(checker.annotate_module(targeted(merged, target)), prune);
 }
 
-function decided(merged: parser.Module, prune: bool, target: string): semlower.Verdict {
+function decided(merged: ast.Module, prune: bool, target: string): semlower.Verdict {
   let gated = checker.build_gate_diags(merged);
   if (gated.len() > 0) {
     return semlower.Verdict { ok: false, errors: gated, rows: [] };
@@ -150,7 +151,7 @@ function main(): i32 {
   entry_mod = g.entry;
   let loaded = g.loaded;
 
-  let parsed: parser.Module[] = [entry_mod];
+  let parsed: ast.Module[] = [entry_mod];
   for lm in loaded {
     parsed = parsed.append(lm.mod);
   }

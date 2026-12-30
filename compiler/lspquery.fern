@@ -11,11 +11,11 @@ import "./util";
 import "core/cmp";
 import "std/string";
 
-pub struct Program { merged: parser.Module, entry: parser.Module, loaded: flatten.LoadedModule[], srcs: string[], view: Option[View] }
+pub struct Program { merged: ast.Module, entry: ast.Module, loaded: flatten.LoadedModule[], srcs: string[], view: Option[View] }
 
 pub struct View { types: checker.QueryView, quals: flatten.Qualifiers[] }
 
-pub function program(merged: parser.Module, entry: parser.Module, loaded: flatten.LoadedModule[], srcs: string[]): Program {
+pub function program(merged: ast.Module, entry: ast.Module, loaded: flatten.LoadedModule[], srcs: string[]): Program {
   return Program { merged: merged, entry: entry, loaded: loaded, srcs: srcs, view: None };
 }
 
@@ -156,7 +156,7 @@ pub function module_toks(p: Program, m: i32): Tok[] {
   return out;
 }
 
-pub function parsed_module(p: Program, m: i32): parser.Module {
+pub function parsed_module(p: Program, m: i32): ast.Module {
   if (m > 0 && m <= p.loaded.len()) {
     return p.loaded[m - 1].mod;
   }
@@ -408,7 +408,7 @@ pub function call_parts(v: checker.QueryView, site: Site): Option[Option[Parts]]
   return Some(None);
 }
 
-pub function enclosing(mod: parser.Module, toks: Tok[], m: i32, line: i32, col: i32): Option[i32] {
+pub function enclosing(mod: ast.Module, toks: Tok[], m: i32, line: i32, col: i32): Option[i32] {
   let best: Option[i32] = None;
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];

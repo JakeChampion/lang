@@ -2,27 +2,32 @@
 // the app and no network: if the model calls the correct function for a
 // question, and if its answer has the facts of the results.
 //
-//   measure [--plain] [--seed N] [--least-function N] [--least-answer N] DIR CASES
+//   measure [--plain] [--seed N] [--least-function N] [--least-answer N] [--files FILES] DIR CASES
 //
 // DIR has the files of a checkpoint. CASES is a file of questions, and
 // score.fern tells its form. The file of results of a case is in the
-// directory of CASES. Each question is a new conversation on a fixed
+// directory of CASES. The person has the files of the directory FILES, and
+// the model can search them. Each question is a new conversation on a fixed
 // date. With --plain, the model gets no system message and no function.
 // The program ends with the status 1 when a score is less than the
 // number of --least-function or of --least-answer.
 import "std/ai/session";
+import "std/android/folder";
 import "std/cli";
+import "std/clock";
+import "std/i64";
 import "std/number_parse";
 import "std/path";
 import "std/string";
 import "./agenda";
 import "./answer";
+import "./archive";
 import "./score";
 import "./talk";
 import "./tools";
 import "./websearch";
 
-const USAGE: string = "usage: measure [--plain] [--seed N] [--least-function N] [--least-answer N] DIR CASES";
+const USAGE: string = "usage: measure [--plain] [--seed N] [--least-function N] [--least-answer N] [--files FILES] DIR CASES";
 
 const DATE: string = "Friday, 25 December 2026";
 
@@ -41,9 +46,23 @@ function form_for(f: talk.Form, c: score.Case): talk.Form {
   return talk.Form { ...f.remembering(tools.memory_of(who)), context: tools.context(DATE, PLACE, who) };
 }
 
+// Keeps the texts of the files of the directory `from` in `shelf`, as the
+// app does for a folder.
+function shelve(shelf: string, from: string): bool {
+  let x = archive.Index { address: from, items: [] };
+  for name in read_dir(from).unwrap_or([]) {
+    let text = read_file(path.join([from, name])).unwrap_or("");
+    x = archive.put(shelf, x, folder.File { id: name, name: name, mime: "text/plain", size: text.len() as i64, changed: 1i64 }, text);
+  }
+  return archive.words(x) > 0;
+}
+
 // The text that the model reads for the use `u` in the case `c`. A
 // function that needs the network or the clock gives a fixed text.
-function result_of(dir: string, c: score.Case, u: tools.Use): string {
+function result_of(dir: string, shelf: string, c: score.Case, u: tools.Use): string {
+  if (u.name == archive.SEARCH) {
+    return archive.search(shelf, u.text);
+  }
   if (u.name == tools.TIME) {
     return CLOCK;
   }
@@ -57,6 +76,17 @@ function result_of(dir: string, c: score.Case, u: tools.Use): string {
     return websearch.FAILED;
   }
   return read_file(path.join([dir, c.results])).unwrap_or(websearch.FAILED);
+}
+
+// The question of the case `c`, with the part of a file that fits it.
+function question_of(f: talk.Form, shelf: string, c: score.Case): string {
+  if (!f.files) {
+    return c.question;
+  }
+  return match (archive.found(shelf, c.question)) {
+    Some((name, text)) => talk.heard(c.question, talk.filed(name, text)),
+    None => c.question,
+  };
 }
 
 function mark(ok: bool): string {
@@ -102,14 +132,15 @@ function counted(n: Scores, c: score.Case, told: answer.Told): Scores {
 }
 
 // The scores of the model of `s` for the cases of the text `cases`, whose
-// files of results are in `dir`.
-function measured(own s: session.Session, f: talk.Form, dir: string, cases: string): (session.Session, Result[Scores, string]) {
+// files of results are in `dir`. The texts of the files of the person are
+// in `shelf`.
+function measured(own s: session.Session, f: talk.Form, dir: string, shelf: string, cases: string): (session.Session, Result[Scores, string]) {
   let n = Scores { chosen: 0, cases: 0, agreed: 0, facts: 0 };
   for line in cases.split("\n") {
     let Some(c) = score.case_of(line) else {
       continue;
     };
-    let (after, got) = answer.to(s, form_for(f, c), [], c.question, (u: tools.Use): string => result_of(dir, c, u), (part: string): void => {});
+    let (after, got) = answer.to(s, form_for(f, c), [], question_of(f, shelf, c), (u: tools.Use): string => result_of(dir, shelf, c, u), (part: string): void => {});
     s = after;
     match (got) {
       Ok(told) => {
@@ -124,7 +155,7 @@ function measured(own s: session.Session, f: talk.Form, dir: string, cases: stri
 }
 
 // What the arguments ask for.
-struct Asked { checkpoint: string, cases: string, form: talk.Form, least_function: i32, least_answer: i32 }
+struct Asked { checkpoint: string, cases: string, files: string, form: talk.Form, least_function: i32, least_answer: i32 }
 
 // None when an argument is not correct.
 function asked(a: cli.CliArgs): Option[Asked] {
@@ -132,13 +163,14 @@ function asked(a: cli.CliArgs): Option[Asked] {
   if (operands.len() != 2) {
     return None;
   }
+  let files = a.value("files").unwrap_or("").to_owned();
   let seed = a.value("seed").unwrap_or("0").parse[i64]().ok()?;
   let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.nobody()), seed);
-  return Some(Asked { checkpoint: operands[0], cases: operands[1], form: f, least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
+  return Some(Asked { checkpoint: operands[0], cases: operands[1], files: files, form: f.with_files(files != ""), least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
 }
 
 function main(): i32 {
-  let spec = cli.new("measure", "Measures the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no function.").option("seed", "", "The seed for the choice of each token.").option("least-function", "", "The least score of the choice of a function.").option("least-answer", "", "The least score of the answers.");
+  let spec = cli.new("measure", "Measures the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no function.").option("seed", "", "The seed for the choice of each token.").option("least-function", "", "The least score of the choice of a function.").option("least-answer", "", "The least score of the answers.").option("files", "", "A directory with the files of the person.");
   let Ok(a) = spec.parse(args()) else {
     eprint(USAGE);
     return 2;
@@ -151,7 +183,13 @@ function main(): i32 {
     eprint("measure: cannot read " + q.cases);
     return 2;
   };
-  let (s, got) = measured(session.start(q.checkpoint), q.form, path.parent(q.cases).unwrap_or("."), text);
+  let shelf = "/tmp/fern-ask-measure-" + clock.unix_nanos().to_string();
+  if (q.files != "" && !shelve(shelf, q.files)) {
+    eprint("measure: no text in " + q.files);
+    return 2;
+  }
+  let (s, got) = measured(session.start(q.checkpoint), q.form, path.parent(q.cases).unwrap_or("."), shelf, text);
+  let _ = archive.forget(shelf);
   let _ = s.close();
   let n = match (got) {
     Ok(n) => n,

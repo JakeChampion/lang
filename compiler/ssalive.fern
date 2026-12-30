@@ -2,6 +2,8 @@ import "./ssa";
 import "./util";
 import "core/cmp";
 
+// `live_in` and `live_out` have one row for each block, with one bit for each
+// value that has a slot.
 // `slot` gives the bit of a value in each row, or -1 when no row has the value.
 // A value that only phis read, and only on the edges out of its own block, is
 // live nowhere but at the end of that block. It has no bit: its slot is -2
@@ -10,9 +12,8 @@ import "core/cmp";
 pub struct Flow {
   ok: bool,
   why: string,
-  words: i32,
-  live_in: i64[],
-  live_out: i64[],
+  live_in: Rows,
+  live_out: Rows,
   slot: i32[],
   slot_value: i32[],
   at: i32[],
@@ -21,8 +22,72 @@ pub struct Flow {
   leaving_from: i32[],
 }
 
+// Rows of bits that are zero in most words. The row of block bi has one bit
+// for each of its words in `span` words of `marks`, from bi * span. `words`
+// has the words with a set mark one after the other, from at[bi]. Each other
+// word is zero.
+struct Rows { span: i32, marks: i64[], at: i32[], words: i64[] }
+
+function no_rows(span: i32, nb: i32): Rows {
+  return Rows { span: span, marks: __alloc_i64(nb * span), at: __alloc_i32(nb), words: [] };
+}
+
+function row_word(rows: Rows, bi: i32, w: i32): i64 {
+  let base = bi * rows.span;
+  let mark = rows.marks[base + w / 64];
+  let bit = 1i64 << (w % 64) as i64;
+  if ((mark & bit) == 0i64) {
+    return 0i64;
+  }
+  let k = rows.at[bi] + __popcount64((mark & bit - 1i64) as u64);
+  for m in base..base + w / 64 {
+    k += __popcount64(rows.marks[m] as u64);
+  }
+  return rows.words[k];
+}
+
+// Gives block bi the words of `row` that `marks` marks.
+function with_row(own rows: Rows, bi: i32, row: i64[], marks: i64[]): Rows {
+  let Rows { span, marks: held, at, words } = rows;
+  let base = bi * span;
+  let same = true;
+  for m in 0..span {
+    if (held[base + m] != marks[m]) {
+      same = false;
+      held = held.with(base + m, marks[m]);
+    }
+  }
+  // The new words fit in the place of the old ones only when the marks agree.
+  if (!same) {
+    at = at.with(bi, words.len());
+  }
+  let k = at[bi];
+  for m in 0..span {
+    let left = marks[m];
+    while (left != 0i64) {
+      let x = row[m * 64 + __ctz64(left as u64)];
+      words = if (same) { words.with(k, x) } else { words.append(x) };
+      k += 1;
+      left &= left - 1i64;
+    }
+  }
+  return Rows { span: span, marks: held, at: at, words: words };
+}
+
+// `row` with zero in each word that `marks` marks.
+function cleared(own row: i64[], marks: i64[]): i64[] {
+  for m in 0..marks.len() {
+    let left = marks[m];
+    while (left != 0i64) {
+      row = row.with(m * 64 + __ctz64(left as u64), 0i64);
+      left &= left - 1i64;
+    }
+  }
+  return row;
+}
+
 pub function failed(why: string): Flow {
-  return Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [], leaving: [], leaving_from: [] };
+  return Flow { ok: false, why: why, live_in: no_rows(0, 0), live_out: no_rows(0, 0), slot: [], slot_value: [], at: [], none: [], leaving: [], leaving_from: [] };
 }
 
 pub function position(fl: Flow, id: i32): i32 {
@@ -30,12 +95,12 @@ pub function position(fl: Flow, id: i32): i32 {
 }
 
 pub function live_in_has(fl: Flow, bi: i32, v: i32): bool {
-  return bit_has(fl.live_in, bi * fl.words, slot_of(fl, v));
+  return row_has(fl.live_in, bi, slot_of(fl, v));
 }
 
 pub function live_out_has(fl: Flow, bi: i32, v: i32): bool {
   let slot = slot_of(fl, v);
-  return slot == leaves_from(bi) || bit_has(fl.live_out, bi * fl.words, slot);
+  return slot == leaves_from(bi) || row_has(fl.live_out, bi, slot);
 }
 
 function leaves_from(bi: i32): i32 {
@@ -50,15 +115,15 @@ function slot_of(fl: Flow, v: i32): i32 {
 }
 
 pub function live_in_ids(fl: Flow, bi: i32): i32[] {
-  return set_ids(fl.live_in, bi * fl.words, [], 0, fl.words, fl.slot_value);
+  return set_ids(fl, fl.live_in, bi, -1);
 }
 
 pub function live_out_ids(fl: Flow, bi: i32): i32[] {
-  return with_leaving(fl, bi, set_ids(fl.live_out, bi * fl.words, [], 0, fl.words, fl.slot_value));
+  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, -1));
 }
 
 pub function out_not_in(fl: Flow, bi: i32, si: i32): i32[] {
-  return with_leaving(fl, bi, set_ids(fl.live_out, bi * fl.words, fl.live_in, si * fl.words, fl.words, fl.slot_value));
+  return with_leaving(fl, bi, set_ids(fl, fl.live_out, bi, si));
 }
 
 // `ids` with the values that leave block `bi`, in the order of the values.
@@ -85,35 +150,31 @@ function with_leaving(fl: Flow, bi: i32, ids: i32[]): i32[] {
   return out;
 }
 
-function set_ids(rows: i64[], base: i32, minus: i64[], mbase: i32, words: i32, values: i32[]): i32[] {
-  if (rows.len() == 0) {
-    return [];
+// The values of row `bi` of `rows` that are not live into block `less`. -1 as
+// `less` takes none away.
+function set_ids(fl: Flow, rows: Rows, bi: i32, less: i32): i32[] {
+  let out: i32[] = [];
+  if (rows.span == 0) {
+    return out;
   }
-  let n = 0;
-  let w = 0;
-  while (w < words) {
-    n += __popcount64(set_word(rows, base, minus, mbase, w) as u64);
-    w += 1;
-  }
-  let out = __alloc_i32(n);
-  let k = 0;
-  for w in 0..words {
-    let x = set_word(rows, base, minus, mbase, w);
-    while (x != 0i64) {
-      out = out.with(k, values[w * 64 + __ctz64(x as u64)]);
+  let k = rows.at[bi];
+  for m in 0..rows.span {
+    let left = rows.marks[bi * rows.span + m];
+    while (left != 0i64) {
+      let w = m * 64 + __ctz64(left as u64);
+      let x = rows.words[k];
+      if (less >= 0) {
+        x &= row_word(fl.live_in, less, w) ^ 0i64 - 1i64;
+      }
+      while (x != 0i64) {
+        out = out.append(fl.slot_value[w * 64 + __ctz64(x as u64)]);
+        x &= x - 1i64;
+      }
       k += 1;
-      x &= x - 1i64;
+      left &= left - 1i64;
     }
   }
   return out;
-}
-
-function set_word(rows: i64[], base: i32, minus: i64[], mbase: i32, w: i32): i64 {
-  let x = rows[base + w];
-  if (minus.len() != 0) {
-    x &= minus[mbase + w] ^ 0i64 - 1i64;
-  }
-  return x;
 }
 
 pub function live_in_bits(fl: Flow, nblocks: i32, nvals: i32): bool[] {
@@ -136,11 +197,11 @@ pub function live_out_bits(fl: Flow, nblocks: i32, nvals: i32): bool[] {
   return out;
 }
 
-function bit_has(rows: i64[], base: i32, v: i32): bool {
-  if (v < 0 || rows.len() == 0) {
+function row_has(rows: Rows, bi: i32, v: i32): bool {
+  if (v < 0 || rows.span == 0) {
     return false;
   }
-  return (rows[base + v / 64] >> (v % 64) as i64 & 1i64) != 0i64;
+  return (row_word(rows, bi, v / 64) >> (v % 64) as i64 & 1i64) != 0i64;
 }
 
 function bit_set(own rows: i64[], base: i32, v: i32): i64[] {
@@ -263,6 +324,22 @@ function add_use(own bits: i64[], slot: i32[], value: i32, dependencies: i32[][]
     bits = bit_set(bits, 0, slot[dep]);
   }
   return bits;
+}
+
+// The bit that marks the word of `slot`, or -1 for a value with no slot.
+function mark_of(slot: i32): i32 {
+  return if (slot < 0) { -1 } else { slot / 64 };
+}
+
+function mark_use(own marks: i64[], slot: i32[], value: i32, dependencies: i32[][]): i64[] {
+  if (value < 0) {
+    return marks;
+  }
+  marks = bit_set(marks, 0, mark_of(slot[value]));
+  for dep in dependencies[value] {
+    marks = bit_set(marks, 0, mark_of(slot[dep]));
+  }
+  return marks;
 }
 
 // How the rows need a value. An `Edge` value is read only on the edges out of
@@ -527,24 +604,45 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
     }
   }
   let words: i32 = (slot_value.len() + 63) / 64;
-  if (words > 0 && nb > 2147483647 / words) {
-    return failed("live matrix overflow");
-  }
-  let uses = __alloc_i64(nb * words);
-  let defs = __alloc_i64(nb * words);
-  for b in 0..nb {
-    for j in up_from[b]..up_from[b + 1] {
-      uses = bit_set(uses, b * words, slot[up[j]]);
-    }
-  }
+  let span: i32 = (words + 63) / 64;
+  // The slots that each block defines: def_slots from def_from[b].
+  let def_from = __alloc_i32(nb + 1);
   for sv in slot_value {
     if (def_b[sv] >= 0) {
-      defs = bit_set(defs, def_b[sv] * words, slot[sv]);
+      def_from = def_from.with(def_b[sv] + 1, def_from[def_b[sv] + 1] + 1);
     }
   }
-  let live_in = __alloc_i64(nb * words);
-  let live_out = __alloc_i64(nb * words);
+  for b in 0..nb {
+    def_from = def_from.with(b + 1, def_from[b + 1] + def_from[b]);
+  }
+  let def_fill = def_from;
+  let def_slots = __alloc_i32(def_from[nb]);
+  for sv in slot_value {
+    if (def_b[sv] >= 0) {
+      def_slots = def_slots.with(def_fill[def_b[sv]], slot[sv]);
+      def_fill = def_fill.with(def_b[sv], def_fill[def_b[sv]] + 1);
+    }
+  }
+  // The row in work and its marks. Both are zero between blocks.
   let row = __alloc_i64(words);
+  let row_marks = __alloc_i64(span);
+  // The uses of a block are live into it. The sweeps below only add to them.
+  let live_in = no_rows(span, nb);
+  for b in 0..nb {
+    if (up_from[b] == up_from[b + 1]) {
+      continue;
+    }
+    for j in up_from[b]..up_from[b + 1] {
+      row = bit_set(row, 0, slot[up[j]]);
+      row_marks = bit_set(row_marks, 0, mark_of(slot[up[j]]));
+    }
+    live_in = with_row(live_in, b, row, row_marks);
+    row = cleared(row, row_marks);
+    for m in 0..span {
+      row_marks = row_marks.with(m, 0i64);
+    }
+  }
+  let live_out = no_rows(span, nb);
   let dirty: bool[] = [];
   for _ in 0..nb {
     dirty = dirty.append(true);
@@ -564,53 +662,69 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
       dirty = dirty.with(bi, false);
       pending -= 1;
       let b = f.blocks[bi];
-      let base = bi * words;
-      let w = 0;
-      let seeded = false;
       for si in 0..ssa.edge_count(b.term) {
         let target = ssa.successor_id(b.term, si);
         if (target >= 0) {
           let sb = at[target];
-          w = 0;
-          if (seeded) {
-            while (w < words) {
-              row = row.with(w, row[w] | live_in[sb * words + w]);
-              w += 1;
-            }
-          } else {
-            while (w < words) {
-              row = row.with(w, live_in[sb * words + w]);
-              w += 1;
+          let k = live_in.at[sb];
+          for m in 0..span {
+            let left = live_in.marks[sb * span + m];
+            row_marks = row_marks.with(m, row_marks[m] | left);
+            while (left != 0i64) {
+              let w = m * 64 + __ctz64(left as u64);
+              row = row.with(w, row[w] | live_in.words[k]);
+              k += 1;
+              left &= left - 1i64;
             }
           }
-          seeded = true;
           let pj = phi_from[sb];
           if (pj < phi_from[sb + 1]) {
             let pi = pred_index(f.blocks[sb], b.id);
             while (pj < phi_from[sb + 1]) {
-              row = add_use(row, slot, f.blocks[sb].insts[phi_at[pj]].args[pi], dependencies);
+              let used = f.blocks[sb].insts[phi_at[pj]].args[pi];
+              row = add_use(row, slot, used, dependencies);
+              row_marks = mark_use(row_marks, slot, used, dependencies);
               pj += 1;
             }
           }
         }
       }
-      if (!seeded) {
-        w = 0;
-        while (w < words) {
-          row = row.with(w, 0i64);
-          w += 1;
-        }
+      live_out = with_row(live_out, bi, row, row_marks);
+      for j in def_from[bi]..def_from[bi + 1] {
+        let w = def_slots[j] / 64;
+        row = row.with(w, row[w] & (1i64 << (def_slots[j] % 64) as i64 ^ 0i64 - 1i64));
       }
+      // The row at the start of the block: what was there, and what is new.
       let grew = false;
-      for w in 0..words {
-        if (row[w] != live_out[base + w]) {
-          live_out = live_out.with(base + w, row[w]);
+      let k = live_in.at[bi];
+      for m in 0..span {
+        let held = live_in.marks[bi * span + m];
+        let left = row_marks[m] | held;
+        let marks = 0i64;
+        while (left != 0i64) {
+          let bit = left & 0i64 - left;
+          let w = m * 64 + __ctz64(left as u64);
+          let was = 0i64;
+          if ((held & bit) != 0i64) {
+            was = live_in.words[k];
+            k += 1;
+          }
+          let now = was | row[w];
+          grew = grew || now != was;
+          row = row.with(w, now);
+          if (now != 0i64) {
+            marks |= bit;
+          }
+          left ^= bit;
         }
-        let inw = uses[base + w] | row[w] & (defs[base + w] ^ 0i64 - 1i64);
-        if (inw != live_in[base + w]) {
-          live_in = live_in.with(base + w, inw);
-          grew = true;
-        }
+        row_marks = row_marks.with(m, marks);
+      }
+      if (grew) {
+        live_in = with_row(live_in, bi, row, row_marks);
+      }
+      row = cleared(row, row_marks);
+      for m in 0..span {
+        row_marks = row_marks.with(m, 0i64);
       }
       if (grew) {
         for pid in b.preds {
@@ -623,7 +737,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
       }
     }
   }
-  return Flow { ok: true, why: "", words: words, live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals), leaving: leaving, leaving_from: leaving_from };
+  return Flow { ok: true, why: "", live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals), leaving: leaving, leaving_from: leaving_from };
 }
 
 // The allocator gives one position to each instruction and to each terminator.

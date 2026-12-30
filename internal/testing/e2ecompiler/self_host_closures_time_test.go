@@ -236,11 +236,15 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 // the receiver of each call is the rest of the chain. The time grew with the
 // fourth power of N when each query on a call read that chain again (#21646).
 func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
-	const entries = 300
-	for _, tc := range []struct{ name, head, entry, tail string }{
-		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n"},
-		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n"},
-		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n"},
+	// The time of the entries must be large beside the start of the compiler.
+	// The parser refuses a written chain of 2500 calls.
+	for _, tc := range []struct {
+		name, head, entry, tail string
+		entries                 int
+	}{
+		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 900},
+		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 900},
+		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n", 600},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program := func(entries int) string {
@@ -252,9 +256,9 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 				b.WriteString(tc.tail + "  return m.len();\n}\n")
 				return b.String()
 			}
-			short, long, over := compileGrowth(t, program, entries, 16)
+			short, long, over := compileGrowth(t, program, tc.entries, 16)
 			if over {
-				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", entries, short, 4*entries, long)
+				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", tc.entries, short, 4*tc.entries, long)
 			}
 		})
 	}

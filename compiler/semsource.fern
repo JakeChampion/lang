@@ -5152,7 +5152,7 @@ function pattern_shape_error(pv: ast.PatVariant): string {
   if (pv.nested.len() > 0 || pv.has_lit_cond) {
     return "unsupported pattern";
   }
-  if (pv.tup_kinds.len() > 0 || parser.is_record_pattern(pv)) {
+  if (pv.tup_kinds.len() > 0 || ast.is_record_pattern(pv)) {
     return "unsupported pattern";
   }
   if (qualified(pv.type_name)) {
@@ -5743,16 +5743,16 @@ function write_of(st: ast.Stmt, own acc: string[]): string[] {
 
 // The positions of the visible bindings that `writes` names, in order.
 function written_at(s: State, count: i32, writes: string[]): i32[] {
-  let written = __alloc_bool(count);
+  let found: i32[] = [];
   for name in writes {
     let i = s.by_name.find(s.names, name);
-    if (i >= 0) {
-      written = written.with(i, true);
+    if (i >= 0 && i < count) {
+      found = found.append(i);
     }
   }
   let at: i32[] = [];
-  for i in 0..count {
-    if (written[i]) {
+  for i in util.sorted_by(found, (a: i32, b: i32): bool => a > b) {
+    if (at.len() == 0 || at[at.len() - 1] != i) {
       at = at.append(i);
     }
   }
@@ -6591,15 +6591,15 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
 // the module names: in a parameter, a result, a field or a payload.
 // The impls of a module, and the answers of `trait_set_implementers` and
 // `dyn_arms` by their arguments. The functions of the module do not change.
-struct Impls { list: parser.ImplInfo[], found: Cell[ImplMemo] }
+struct Impls { list: ast.ImplInfo[], found: Cell[ImplMemo] }
 
 struct ImplMemo { sets: util.NameIndex, names: util.NameIndex[], calls: util.NameIndex, arms: string[][] }
 
-function impls_of(list: parser.ImplInfo[]): Impls {
+function impls_of(list: ast.ImplInfo[]): Impls {
   return Impls { list: list, found: cell_new(ImplMemo { sets: util.name_index([]), names: [], calls: util.name_index([]), arms: [] }) };
 }
 
-function declared_dyn_implementers(mod: parser.Module, impls: Impls): string[] {
+function declared_dyn_implementers(mod: ast.Module, impls: Impls): string[] {
   let sets: string[] = [];
   for fd in mod.funcs {
     sets = spelled_dyn_sets(fd.ret_type, spelled_dyn_sets(fd.ret_fn_ret, spelled_dyn_sets(fd.receiver_type, sets)));
@@ -8105,7 +8105,7 @@ function trait_set_implementers(traits: string[], impls: Impls): util.NameIndex 
   return memo.names[at];
 }
 
-function found_implementers(traits: string[], impls: parser.ImplInfo[]): string[] {
+function found_implementers(traits: string[], impls: ast.ImplInfo[]): string[] {
   let out: string[] = [];
   if (traits.len() == 0) {
     return out;
@@ -8132,7 +8132,7 @@ function found_implementers(traits: string[], impls: parser.ImplInfo[]): string[
   return out;
 }
 
-function implementers_of(tr: string, impls: parser.ImplInfo[]): util.NameIndex {
+function implementers_of(tr: string, impls: ast.ImplInfo[]): util.NameIndex {
   let names: string[] = [];
   for imp in impls {
     if (implements_trait(imp, tr)) {
@@ -8167,7 +8167,7 @@ function with_finalizers(all: Produced[], rows: ssasem.Finalizer[]): Produced[] 
   return all;
 }
 
-function finalized_types(mod: parser.Module): ssasem.Finalizer[] {
+function finalized_types(mod: ast.Module): ssasem.Finalizer[] {
   let out: ssasem.Finalizer[] = [];
   for fd in mod.funcs {
     if (parser.drop_provider(fd) && !generic_decl(fd)) {
@@ -8182,7 +8182,7 @@ function finalized_types(mod: parser.Module): ssasem.Finalizer[] {
   return out;
 }
 
-function shadowed_builtins(mod: parser.Module, builtins: Builtins): string[] {
+function shadowed_builtins(mod: ast.Module, builtins: Builtins): string[] {
   let out: string[] = [];
   let keys: string[] = [];
   let std_string = false;
@@ -8214,7 +8214,7 @@ function any_implementer(impls: Impls, traits: string[]): bool {
   return trait_set_implementers(traits, impls).names.len() > 0;
 }
 
-function implements_trait(imp: parser.ImplInfo, tr: string): bool {
+function implements_trait(imp: ast.ImplInfo, tr: string): bool {
   if (parser.impl_trait_key(imp) != util.base_type_name(tr)) {
     return false;
   }
@@ -8242,7 +8242,7 @@ function implements_trait(imp: parser.ImplInfo, tr: string): bool {
   return true;
 }
 
-function pins_assoc(imp: parser.ImplInfo, name: string, value: string): bool {
+function pins_assoc(imp: ast.ImplInfo, name: string, value: string): bool {
   let i = util.index_of_str(imp.assoc_names, name);
   return i >= 0 && same_modulo_spaces(imp.assoc_values[i], value);
 }
@@ -8831,7 +8831,7 @@ function hands_back(body: FlowBody, known: Handers): Kept {
 }
 
 // The names of the fields of a function type.
-function closure_fields(mod: parser.Module): string[] {
+function closure_fields(mod: ast.Module): string[] {
   let out: string[] = [];
   for sd in mod.structs {
     for f in sd.fields {
@@ -8843,7 +8843,7 @@ function closure_fields(mod: parser.Module): string[] {
   return out;
 }
 
-function enum_variant_names(mod: parser.Module): string[] {
+function enum_variant_names(mod: ast.Module): string[] {
   let out: string[] = [];
   for ed in mod.enums {
     out = out.concat(ed.variant_names);
@@ -8851,7 +8851,7 @@ function enum_variant_names(mod: parser.Module): string[] {
   return out;
 }
 
-function handers(mod: parser.Module): Handers {
+function handers(mod: ast.Module): Handers {
   let bodies: FlowBody[] = [];
   for fd in mod.funcs {
     bodies = bodies.append(body_of(fd));
@@ -8965,7 +8965,7 @@ function callee_name(call: ast.ExprCall): string {
   return "";
 }
 
-function contracts(mod: parser.Module, scopes: checker.Scope[], builtins: Builtins): ssasem.Contracts {
+function contracts(mod: ast.Module, scopes: checker.Scope[], builtins: Builtins): ssasem.Contracts {
   let out: ssasem.Contract[] = [];
   let keys: string[] = [];
   for fd in mod.funcs {
@@ -9459,7 +9459,7 @@ function unlocked_c_calls(p: Produced): Produced {
 }
 
 // The names of the bodies that the build gave direct C imports.
-function direct_c_imports(mod: parser.Module): util.NameIndex {
+function direct_c_imports(mod: ast.Module): util.NameIndex {
   let out: string[] = [];
   for m in mod.marks {
     if (m.attr == norc.DIRECT_C_IMPORT) {
@@ -9471,7 +9471,7 @@ function direct_c_imports(mod: parser.Module): util.NameIndex {
 
 // A `@norc` function whose results stay in a tuple is a refusal, because the
 // tuple is a heap box.
-function without_norc_boxes(all: Produced[], mod: parser.Module): Produced[] {
+function without_norc_boxes(all: Produced[], mod: ast.Module): Produced[] {
   if (norc.marks(mod).len() == 0) {
     return all;
   }
@@ -10692,11 +10692,11 @@ pub function plain_build(): BuildOpts {
   return BuildOpts { debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() };
 }
 
-pub function build_module(mod: parser.Module): Built {
+pub function build_module(mod: ast.Module): Built {
   return produce_module(mod, true, plain_build());
 }
 
-pub function build_module_with(mod: parser.Module, opts: BuildOpts): Built {
+pub function build_module_with(mod: ast.Module, opts: BuildOpts): Built {
   return produce_module(mod, true, opts);
 }
 
@@ -10709,7 +10709,7 @@ function stores_view(all: Produced[]): bool {
   return false;
 }
 
-pub function check_views(mod: parser.Module): util.Diag[] {
+pub function check_views(mod: ast.Module): util.Diag[] {
   let built = produce_module(mod, false, plain_build());
   if (stores_view(built.decls) || stores_view(built.instances)) {
     // Only a build with debug lines has the position of the store.
@@ -10718,7 +10718,7 @@ pub function check_views(mod: parser.Module): util.Diag[] {
   return view_escape_diags(mod, built);
 }
 
-function produce_module(mod: parser.Module, verify: bool, opts: BuildOpts): Built {
+function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
   let impls = impls_of(parser.impls_with_derives(mod));
   return produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls));
 }
@@ -10726,7 +10726,7 @@ function produce_module(mod: parser.Module, verify: bool, opts: BuildOpts): Buil
 // `dyn_held` has the enums that a `dyn` value can hold. A body can find one
 // more in a `dyn` type that only a body names, and then the module is
 // produced again.
-function produce_with(mod: parser.Module, verify: bool, opts: BuildOpts, impls: Impls, dyn_held: string[]): Built {
+function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Impls, dyn_held: string[]): Built {
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
   let builtins = module_builtins();
@@ -10882,7 +10882,7 @@ function laid_records(records: semrecords.Records, laid: semrecords.Record[]): s
   return semrecords.Records { ...records, list: list };
 }
 
-pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
+pub function view_escape_diags(mod: ast.Module, built: Built): util.Diag[] {
   let kinds: i32[] = [];
   let stored: sourcepos.SourcePos[] = [];
   let names: string[] = [];
@@ -11105,7 +11105,7 @@ function version_loops(all: Produced[], one: bool): Produced[] {
 // gives its parameters, and its checks use that. Each function knows the
 // length of an array field that each record of the program fills alike, and
 // the length of the array that a call gives back.
-function caller_ranges(all: Produced[], names: string[], mod: parser.Module): Produced[] {
+function caller_ranges(all: Produced[], names: string[], mod: ast.Module): Produced[] {
   let funcs: ssasem.Func[] = [];
   let direct: bool[] = [];
   let bodies: bool[] = [];
@@ -11253,7 +11253,7 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
   return out;
 }
 
-function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opts: BuildOpts, roots: i32[], lowered: util.NameIndex): Spliced {
+function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, roots: i32[], lowered: util.NameIndex): Spliced {
   if (!opts.passes.inline) {
     return Spliced { all: all, spliced: [], laid: [] };
   }
@@ -11296,7 +11296,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   return Spliced { all: result, spliced: out.spliced, laid: out.laid };
 }
 
-function without_unnamed(all: Produced[], names: string[], spliced: bool[], mod: parser.Module): Produced[] {
+function without_unnamed(all: Produced[], names: string[], spliced: bool[], mod: ast.Module): Produced[] {
   let gone = unnamed(all, names, spliced, mod);
   let out: Produced[] = [];
   for i in 0..all.len() {
@@ -11309,7 +11309,7 @@ function without_unnamed(all: Produced[], names: string[], spliced: bool[], mod:
   return out;
 }
 
-function reach_module(all: Produced[], names: string[], mod: parser.Module, opts: BuildOpts, prune: bool): Produced[] {
+function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, prune: bool): Produced[] {
   if (!opts.whole || !opts.passes.reach) {
     return all;
   }
@@ -11370,7 +11370,7 @@ function with_reached(all: Produced[], usable: bool[], r: semreach.Reached): Pro
 // The names of the declarations that are roots of the reach pass only because
 // the lowering selects its kernels after that pass. The place of each other
 // declaration has "".
-pub function late_roots(mod: parser.Module, names: string[], opts: BuildOpts): string[] {
+pub function late_roots(mod: ast.Module, names: string[], opts: BuildOpts): string[] {
   let out: string[] = [];
   for i in 0..names.len() {
     let late = opts.whole && opts.passes.reach && i < mod.funcs.len() && flatten.is_runtime_helper_name(names[i]) && !entry_decl(mod.funcs[i], mod);
@@ -11379,7 +11379,7 @@ pub function late_roots(mod: parser.Module, names: string[], opts: BuildOpts): s
   return out;
 }
 
-function reach_roots(all: Produced[], names: string[], entries: bool[], mod: parser.Module): bool[] {
+function reach_roots(all: Produced[], names: string[], entries: bool[], mod: ast.Module): bool[] {
   let named = util.name_index(outside_names(all, mod));
   let roots: bool[] = [];
   let templates: string[] = [];
@@ -11427,7 +11427,7 @@ function envs_left(rows: ssasem.EnvRow[], gone: util.NameIndex): ssasem.EnvRow[]
   return out;
 }
 
-function outside_names(all: Produced[], mod: parser.Module): string[] {
+function outside_names(all: Produced[], mod: ast.Module): string[] {
   let out = treeshake.entry_roots(mod);
   for x in mod.exports {
     out = out.append(x.func_name);
@@ -11443,7 +11443,7 @@ function outside_names(all: Produced[], mod: parser.Module): string[] {
   return out;
 }
 
-function entry_decl(fd: ast.FuncDecl, mod: parser.Module): bool {
+function entry_decl(fd: ast.FuncDecl, mod: ast.Module): bool {
   return parser.decl_named_outside(mod, fd) || fd.import_iface != "";
 }
 
@@ -11453,7 +11453,7 @@ function rooted_method(fd: ast.FuncDecl, drops: util.NameIndex): bool {
 }
 
 // The name of each method of each impl of Drop.
-function drop_methods(mod: parser.Module): util.NameIndex {
+function drop_methods(mod: ast.Module): util.NameIndex {
   let names: string[] = [];
   for im in mod.impls {
     if (im.trait_name == "Drop") {
@@ -11465,7 +11465,7 @@ function drop_methods(mod: parser.Module): util.NameIndex {
   return util.name_index(names);
 }
 
-function unnamed(all: Produced[], names: string[], spliced: bool[], mod: parser.Module): bool[] {
+function unnamed(all: Produced[], names: string[], spliced: bool[], mod: ast.Module): bool[] {
   let candidates: string[] = [];
   let at: i32[] = [];
   let out: bool[] = [];
@@ -11517,7 +11517,7 @@ function inlinable_decl(fd: ast.FuncDecl): bool {
   return !fd.no_inline && !fd.fip && !fd.fbip;
 }
 
-function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module): bool {
+function outside_unnamed(p: Produced, name: string, i: i32, mod: ast.Module): bool {
   if (p.template || p.bodyless || !p.ok || name == "main" || util.is_reserved_name(name) && !parser.reached_directly(mod, name) || util.contains(name, ".")) {
     return false;
   }
@@ -11527,7 +11527,7 @@ function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module):
 // A body that only direct calls reach: a private free function, or a method or
 // an instance of a generic method that no export, interface, dyn arm, map key closure, derive or Drop names.
 // Such a body may be spliced into its one caller and dropped.
-function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module, late: util.NameIndex, drops: util.NameIndex): bool {
+function outside_uncalled(p: Produced, name: string, i: i32, mod: ast.Module, late: util.NameIndex, drops: util.NameIndex): bool {
   if (outside_unnamed(p, name, i, mod)) {
     return true;
   }
@@ -11544,14 +11544,14 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module,
   return fd.receiver_type.len() > 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd) && !rooted_method(fd, drops);
 }
 
-function decl_unnamed(fd: ast.FuncDecl, mod: parser.Module): bool {
+function decl_unnamed(fd: ast.FuncDecl, mod: ast.Module): bool {
   return fd.receiver_type.len() == 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd);
 }
 
 // roots[i] is the entry that all[i] is a clone of, or i.
 struct Specialised { all: Produced[], names: string[], table: ssasem.Contracts, roots: i32[] }
 
-function specialize_calls(all: Produced[], names: string[], table: ssasem.Contracts, mod: parser.Module, passes: PassSwitches, lowered: util.NameIndex): Specialised {
+function specialize_calls(all: Produced[], names: string[], table: ssasem.Contracts, mod: ast.Module, passes: PassSwitches, lowered: util.NameIndex): Specialised {
   if (!passes.inline) {
     return Specialised { all: all, names: names, table: table, roots: seminline.own_roots(all.len()) };
   }
@@ -11601,7 +11601,7 @@ function specialize_calls(all: Produced[], names: string[], table: ssasem.Contra
 
 // The calls a later pass reads by name with their closure arguments: the
 // ndarray kernels, and the std/array map that the rc lowering writes in place.
-function kernel_calls(all: Produced[], names: string[], mod: parser.Module): string[] {
+function kernel_calls(all: Produced[], names: string[], mod: ast.Module): string[] {
   let out = stdlib_names(all, names, mod.funcs, "std/ndarray");
   for name in stdlib_names(all, names, mod.funcs, "std/array") {
     if (name.starts_with("__arrm_map__")) {
@@ -11760,7 +11760,7 @@ function ndarray_kernels_needed(names: string[], enabled: bool, products: bool, 
   return semndarray.has_kernel(names) || report && semndarray.any_operation(names);
 }
 
-function scale_ndarray_maps(all: Produced[], names: string[], mod: parser.Module, sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
+function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
   let report = sink != semarrayreport.Off;
   let enabled = passes.scale_kernel;
   let products = passes.product_kernel;
@@ -11810,7 +11810,7 @@ function stdlib_names(all: Produced[], names: string[], decls: ast.FuncDecl[], l
   return trusted;
 }
 
-function ndarray_open(all: Produced[], names: string[], mod: parser.Module, funcs: ssasem.Func[]): bool[] {
+function ndarray_open(all: Produced[], names: string[], mod: ast.Module, funcs: ssasem.Func[]): bool[] {
   let roots: string[] = ["main"];
   for fd in mod.funcs {
     if (fd.receiver_type != "") {

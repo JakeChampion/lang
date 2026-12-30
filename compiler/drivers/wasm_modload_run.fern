@@ -24,8 +24,8 @@ function unit_ns(idx: i32, lo: i32): string {
   return base;
 }
 
-function whole_program_view(parts: flatten.PerModule[]): parser.Module[] {
-  let mods: parser.Module[] = [];
+function whole_program_view(parts: flatten.PerModule[]): ast.Module[] {
+  let mods: ast.Module[] = [];
   for i in 0..parts.len() {
     mods = mods.append(parts[i].mod);
   }
@@ -76,7 +76,7 @@ function whole_module_plan(nmods: i32): ShardRef[] {
   return out;
 }
 
-function unit_obj(ns: string, unit: parser.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_stab: irtables.StructTab, physical: physicalbody.Collection): wasm_objfile.UnitObj {
+function unit_obj(ns: string, unit: ast.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_stab: irtables.StructTab, physical: physicalbody.Collection): wasm_objfile.UnitObj {
   return wasm_objfile.UnitObj {
     strs: wasm_ir.str_values(cache),
     caggs: wasm_ir.const_agg_values(cache),
@@ -161,7 +161,7 @@ function link_missing(l: Linked): bool {
   return true;
 }
 
-function link_text(l: Linked, merged: parser.Module): string {
+function link_text(l: Linked, merged: ast.Module): string {
   return wasm_ir.emit_ir_module_units(wasm_ir.with_runtime_units(l.units, l.needs, semlower.runtime_module_lowering, false, false), merged, l.needs, l.fn_sigs, 0, asmcore.env_switches());
 }
 
@@ -172,7 +172,7 @@ function typed_units(parts: flatten.PerModule[], d: semlower.Driven, cache_dir: 
   let stab = irtables.struct_tab(im.structs, im.enums);
   let l = match (ircore.gate(im, d.sub)) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); exit(1); } };
   let g = ircore.Gated { im: im, stab: stab, cache: l.cache, physical: l.physical };
-  let raw: parser.Module[] = [];
+  let raw: ast.Module[] = [];
   let entry_at = 0;
   for k in 0..parts.len() {
     raw = raw.append(parts[k].mod);
@@ -188,7 +188,7 @@ function typed_units(parts: flatten.PerModule[], d: semlower.Driven, cache_dir: 
   return Typed { g: g, u: u, keys: keys };
 }
 
-struct TypedUnit { mod: parser.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection }
+struct TypedUnit { mod: ast.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection }
 
 function typed_unit(t: Typed, idx: i32, lo: i32, hi: i32): TypedUnit {
   let m = t.u.mods[idx];
@@ -215,7 +215,7 @@ function typed_unit(t: Typed, idx: i32, lo: i32, hi: i32): TypedUnit {
       i += 1;
     }
   }
-  return TypedUnit { mod: parser.Module { ...m, funcs: fs }, cache: cache, physical: physicalbody.Collection { ...physical, rows: origins } };
+  return TypedUnit { mod: ast.Module { ...m, funcs: fs }, cache: cache, physical: physicalbody.Collection { ...physical, rows: origins } };
 }
 
 function typed_file(entry_path: string, parts: flatten.PerModule[], t: Typed, idx: i32, lo: i32, hi: i32, cache_dir: string): string {
@@ -230,7 +230,7 @@ function typed_file(entry_path: string, parts: flatten.PerModule[], t: Typed, id
   return cache_dir + "/" + parts[idx].ns + unit_ns(idx, lo) + "__" + util.hash_key(key) + ".wu";
 }
 
-function run_typed(entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
+function run_typed(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
   let d = semlower.driven_units(modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, "wasm32-wasi", ""), "wasm32-wasi");
   let t = typed_units(parts, d, cache_dir);
   if (pm_mode == "func-counts") {
@@ -276,7 +276,7 @@ function typed_obj(entry_path: string, parts: flatten.PerModule[], t: Typed, u: 
   return obj;
 }
 
-function run_per_module(entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
+function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_lo: i32, pm_hi: i32, cache_dir: string, plan_file: string): i32 {
   let parts = flatten.bundle_per_module(entry, loaded, "wasm32-wasi");
   if (pm_mode == "count") {
     print(util.i32_to_string(parts.len()) + "\n");
@@ -358,7 +358,7 @@ function main(): i32 {
       if (modloader.report_unresolved(missing, "wasm_modload_run")) {
         return 1;
       }
-      let parsed: parser.Module[] = [entry];
+      let parsed: ast.Module[] = [entry];
       for lm in loaded {
         parsed = parsed.append(lm.mod);
       }

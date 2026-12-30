@@ -439,9 +439,9 @@ function test_zero_rtt(): test.TestOutcome {
       }
       i += 1;
     }
-    line = line + "; " + name + " " + hex.encode(e.got) + " early " + early.to_string() + " states " + e.p.client.early_state().to_string() + " " + server_of(e.p).early_state().to_string();
+    line = line + "; " + name + " " + hex.encode(e.got) + " early " + early.to_string() + " states " + e.p.client.early_state().name() + " " + server_of(e.p).early_state().name();
   }
-  return test.assert_eq(line, "max 4294967295; taken 70696e67 early true states 2 2; refused 70696e67 early false states 3 0");
+  return test.assert_eq(line, "max 4294967295; taken 70696e67 early true states accepted accepted; refused 70696e67 early false states rejected none");
 }
 
 // Over a path that carries the marks, both ends keep marking ECT(0) through

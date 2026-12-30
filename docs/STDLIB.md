@@ -222,12 +222,19 @@ A black-and-white image has the fax data of Group 4 when they are smaller than i
 It finds the objects by a search when the cross-reference data is bad.
 `Document.object(number)` gives an object, and `Document.stream(number)` gives the bytes of a stream after its filters.
 `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
-The filters are Flate, LZW, ASCII85, ASCIIHex, run length and CCITT fax, with the PNG and the TIFF predictors.
+The filters are Flate, LZW, ASCII85, ASCIIHex, run length, CCITT fax and JBIG2, with the PNG and the TIFF predictors.
 
 `std/fax.decode(data, options)` decodes the rows of a black-and-white picture from fax data: the codes of ITU-T T.4 (Group 3) and of ITU-T T.6 (Group 4).
 `fax.options(scheme, columns)` gives the options for one of the three schemes: `OneD`, `Mixed` and `TwoD`.
-The result has the rows before the first error, and the error.
+The result has the rows before the first error, the error, and the bit of the data after the codes of the last row.
 `fax.encode_group4(rows, columns)` gives the fax data of rows in the scheme of Group 4.
+
+`std/jbig2.decode(data, globals, max_pixels)` gives the first page of a JBIG2 image as a `Bitmap` with one bit for each pixel.
+`data` is the stream of a PDF image or a JBIG2 file, and `globals` is the shared segments.
+It reads generic regions with the arithmetic code and with the MMR code, symbol dictionaries, text regions and refinement regions.
+It also reads pattern dictionaries and halftone regions.
+A symbol dictionary and a text region can have refinement, and they can have the Huffman code with the tables of codes of the file.
+`max_pixels` is the limit of the pixels of the page, and four times that value is the budget of the work of its segments.
 
 `Document.page(index)` gives the boxes, the rotation, the unit, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
@@ -357,7 +364,8 @@ It obeys the page breaks, the widows and the orphans of the flow.
 
 `ink(pages, row)` gives the glyphs of a row and the place of each on the page.
 `place` and `page_at` keep the place of a reader in the book when the size of the page changes.
-`words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
+`words(pages, row)` and `span(pages, row)` give the text of a row and its bytes in the flow, for a search and for a voice.
+`boxes(pages, k, block, from, to)` gives the rectangles of a range of text on a page, for the marks of a search. `place_at(pages, k, x, y)` gives the place of the character at a point of a page, for the word that a person touches.
 `shape_again` then shapes only the blocks that changed.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.

@@ -518,6 +518,24 @@ The encoder of SmolVLM reads one picture in 3.6 s on arm64 and in 4.7 s on
 x86-64. The answer on the x86-64 computer of GitHub is almost as fast
 before as after, so more cores do not help it there.
 
+### Qwen3-VL-2B with one picture
+
+This record is from the x86-64 container with 4 cores on 2026-12-30. It has
+the median of three runs of `ask` with weights of 8 bits, for
+`examples/ai/checkpoints/house.png` and the question "What is in this
+picture?" (#21690).
+
+| Work | Value |
+| --- | --- |
+| The load of the two files | 0.8 s |
+| The encoder, with 1,024 squares | 8.8 s |
+| The prompt of 272 tokens | 7.2 s, 37.9 tokens/s |
+| The first token | 16.0 s |
+| The answer | 15.3 tokens/s |
+| The peak memory | 2,691 MB |
+
+No phone has a figure for this model.
+
 One complete record of the BF16 build:
 
 ```

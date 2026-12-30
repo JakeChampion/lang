@@ -511,7 +511,7 @@ pub function provider_used(target: string, capability: string): bool {
 }
 
 // The capabilities that a provider in the program adds to the target's set.
-pub function provided(mod: parser.Module): string[] {
+pub function provided(mod: ast.Module): string[] {
   let out: string[] = [];
   for pv in parser.marked(mod, "provide") {
     if (util.has_str(providable(), pv.arg) && !util.has_str(out, pv.arg)) {
@@ -546,7 +546,7 @@ pub struct Violation {
   fn_module: string,
 }
 
-pub function enforce(mod: parser.Module, target: string): Violation[] {
+pub function enforce(mod: ast.Module, target: string): Violation[] {
   let out: Violation[] = [];
   let forbidden = forbidden_gates(target, provided(mod));
   if (forbidden.len() == 0) {
@@ -585,7 +585,7 @@ pub function enforce(mod: parser.Module, target: string): Violation[] {
   return out;
 }
 
-pub function reach(mod: parser.Module): string[] {
+pub function reach(mod: ast.Module): string[] {
   let gates = gated_builtins();
   let wanted: string[] = [];
   for wi in 0..gates.len() {
@@ -639,7 +639,7 @@ function sorted(xs: string[]): string[] {
 // The E101 diagnostics of the program's marks: a capability that takes no
 // provider, a provider with the wrong signature, or two providers of one
 // capability.
-pub function provider_diags(mod: parser.Module): util.Diag[] {
+pub function provider_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let seen: string[] = [];
   let seen_fn: string[] = [];
@@ -659,7 +659,7 @@ pub function provider_diags(mod: parser.Module): util.Diag[] {
   return out;
 }
 
-function provider_problem(mod: parser.Module, pv: parser.FuncMark): string {
+function provider_problem(mod: ast.Module, pv: ast.FuncMark): string {
   let sig = provider_signature(pv.arg);
   if (sig.len() == 0) {
     return "`@provide(\"" + pv.arg + "\")`: no capability `" + pv.arg + "` takes a provider; a provider can implement `log` or `exit`";

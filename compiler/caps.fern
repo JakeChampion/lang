@@ -1,4 +1,5 @@
 import "./parser";
+import "./ast";
 import "./astwalk";
 import "./util";
 import "./capvocab";
@@ -324,7 +325,7 @@ function pkg_head(pkgs: Pkg[], module: string): Option[i32] {
   return None;
 }
 
-pub function enforceable(mod: parser.Module, pkgs: Pkg[]): bool {
+pub function enforceable(mod: ast.Module, pkgs: Pkg[]): bool {
   let non_root = false;
   for p in pkgs {
     if (!p.root) {
@@ -357,7 +358,7 @@ function has_i32(xs: i32[], v: i32): bool {
   return false;
 }
 
-pub function func_index(mod: parser.Module, name: string): Option[i32] {
+pub function func_index(mod: ast.Module, name: string): Option[i32] {
   for i in 0..mod.funcs.len() {
     if (mod.funcs[i].name == name) {
       return Some(i);
@@ -377,7 +378,7 @@ function analysis_want(): string[] {
   return want;
 }
 
-function chain_of(mod: parser.Module, order: i32[], parent: i32[], at: i32, builtin: string): string[] {
+function chain_of(mod: ast.Module, order: i32[], parent: i32[], at: i32, builtin: string): string[] {
   let rev: string[] = [];
   let p = at;
   while (p >= 0) {
@@ -393,7 +394,7 @@ function chain_of(mod: parser.Module, order: i32[], parent: i32[], at: i32, buil
   return out.append(builtin);
 }
 
-function walk(mod: parser.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex): Use[] {
+function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex): Use[] {
   let order: i32[] = [];
   let parent: i32[] = [];
   for ri in 0..roots.len() {
@@ -472,7 +473,7 @@ function sort_rows(rows: Row[]): Row[] {
   return out;
 }
 
-pub function analyze(mod: parser.Module, pkgs: Pkg[]): Row[] {
+pub function analyze(mod: ast.Module, pkgs: Pkg[]): Row[] {
   let want = util.name_index(analysis_want());
   let heads: i32[] = [];
   for f in mod.funcs {
@@ -574,7 +575,7 @@ pub function enforce(rows: Row[], pkgs: Pkg[]): Violation[] {
   return out;
 }
 
-pub function source_chain(mod: parser.Module, chain: string[]): string[] {
+pub function source_chain(mod: ast.Module, chain: string[]): string[] {
   let out: string[] = [];
   for name in chain {
     let shown = name;

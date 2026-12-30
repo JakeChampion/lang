@@ -6,9 +6,11 @@
 // DIR is the directory of that checkpoint.
 import "std/ai/chat";
 import "std/ai/files";
+import "std/ai/install";
 import "std/ai/session";
 import "std/android";
 import "std/android/calendar";
+import "std/android/folder";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -16,7 +18,10 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/clock";
+import "std/crypto";
+import "std/f64";
 import "std/filesystem";
+import "std/hex";
 import "std/i64";
 import "std/number_parse";
 import "std/result";
@@ -24,8 +29,11 @@ import "std/test";
 import "std/time";
 import "std/tz";
 import "std/worker";
+import "dictate/moonshine/engine";
+import "./archive";
 import "./assistants";
 import "./document";
+import "./ears";
 import "./fetch";
 import "./library";
 import "./page";
@@ -448,6 +456,123 @@ function test_use_a_different_model(): test.TestOutcome {
   return test.assert_eq([first, second.join(" "), answered.to_string(), again, last].join("|"), CHECKPOINT + "|Qwen3-0.6B What is a fern? Qwen3-0.6B," + CHECKPOINT + " true false|true|Qwen3-0.6B|" + CHECKPOINT);
 }
 
+// A descriptor that gives the text `text`.
+function open_text(text: string): Option[i32] {
+  let Ok(p) = pipe() else {
+    return None;
+  };
+  let wrote = p.w.write(text);
+  let closed = p.w.close();
+  return Some(p.r.fd);
+}
+
+// The person chooses a folder with three files. The model searches them,
+// and its answer names the file. A second look reads only the file that
+// changed, and a folder that the person leaves goes with its texts.
+function test_files(): test.TestOutcome {
+  let texts = [("1", "trip.md", "The train to Leeds goes at nine."), ("2", "house/boiler.txt", "The code of the boiler is 4417."), ("3", "food.txt", "Bread needs flour.")];
+  let changed = cell_new(1i64);
+  let opened = cell_new("");
+  let dropped = cell_new("");
+  let base = searches("");
+  let sys = page.System {
+    ...base,
+    folders: page.Folders {
+      pick: (): bool => true,
+      list: (address: string): Option[folder.File[]] => Some(texts.map(((id, name, text): (string, string, string)): folder.File => folder.File { id: id, name: name, mime: "text/plain", size: text.len() as i64, changed: if (id == "3") { changed.get() } else { 1i64 } })),
+      open: (address: string, id: string): Option[i32] => {
+        opened.set(opened.get() + id);
+        return open_text(texts[id.parse[i32]().unwrap_or(1) - 1].2);
+      },
+      drop: (address: string): void => dropped.set(dropped.get() + address),
+    },
+    run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)),
+  };
+  let talks = new_dir("files");
+  let s = settings(ready_in(talks, sys), page.FILES_CHOOSE);
+  s = read_all(sim.send(sim.tap(s, page.FILES_CHOOSE), page.Folder("content://x/tree/primary%3ANotes")));
+  let shown = [sim.shows(s, "Folder: Notes").to_string(), sim.shows(s, "The model can search 3 files.").to_string(), opened.get()];
+  let picture = save_page(s, "files.png");
+  changed.set(2i64);
+  s = read_all(sim.tap(s, page.FILES_AGAIN));
+  shown = shown.append(opened.get());
+  s = until(ask(sim.back(sim.back(s)), "What is my boiler code?"), page.READY);
+  let told = [s.shell.app.answer, sim.shows(s, page.FILE_LABEL + "house/boiler.txt").to_string()];
+  let fits = save_page(s, "file-part.png");
+  s = until(ask(sim.send(s, page.New(false)), "Search my notes"), page.READY);
+  told = told.concat([s.shell.app.answer, lines(s.shell.app)]);
+  s = sim.event(s, android.Destroy);
+  s = read_all(ready_in(talks, sys));
+  shown = shown.append(opened.get());
+  s = sim.after(sim.tap(settings(s, page.FILES_LEAVE), page.FILES_LEAVE), 30i64);
+  let gone = [archive.kept(talks + "/files").items.len().to_string(), dropped.get(), s.shell.app.form.files.to_string()];
+  s = until(ask(sim.back(sim.back(s)), "France?"), page.READY);
+  gone = gone.append(s.shell.app.form.files.to_string());
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq([shown.join(" "), told.join("|"), gone.join(" ")].join("\n"), "true true 123 1233 1233\nThe code is 4417.|true|It is 4417, from house/boiler.txt.|Searched your files: boiler code\n0 content://x/tree/primary%3ANotes true false");
+}
+
+// The page after the app read each file of the folder.
+function read_all(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  s = sim.after(s, 30i64);
+  while ((s.shell.app.filing != 0 || s.shell.app.todo.len() > 0 || s.shell.app.reader.is_some()) && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  return s;
+}
+
+// Below an answer of the small model, a button asks the stronger model of
+// the phone the same question. The answer of that model has no such button.
+function test_stronger(): test.TestOutcome {
+  let private = new_dir("private");
+  pretend(private, library.small());
+  pretend(private, library.large());
+  let _ = library.select(private, "Qwen3-0.6B");
+  let sys = page.System { ...searches(""), model: (dir: string): own session.Session => session.scripted([session.Line { has: "France", text: if (dir.contains("1.7B")) { "<think>\n</think>\n\nThe city of Paris." } else { "<think>\n</think>\n\nParis." } }]) };
+  let s = until(started_on(page.Dirs { model: private, shared: "", talks: new_dir("stronger") }, sys), page.READY);
+  let label = page.STRONGER_LABEL + "Qwen3-1.7B";
+  s = until(ask(s, "France?"), page.READY);
+  let first = [s.shell.app.answer, s.shell.app.loaded, sim.shows(s, label).to_string()];
+  s = until_asked(sim.tap(s, label));
+  let p = s.shell.app;
+  let second = [p.answer, p.loaded, sim.shows(s, label).to_string(), p.prompt, p.draft, p.past.len().to_string(), library.current(private)];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(first.join("|") + "\n" + second.join("|"), "Paris.|Qwen3-0.6B|true\nThe city of Paris.|Qwen3-1.7B|false|France?||0|Qwen3-1.7B");
+}
+
+// With the automatic choice, a short question loads the small model, and a
+// question of two sentences loads the strong one. The next questions of a
+// conversation keep its model, and the button for the strong model does
+// too.
+function test_automatic(): test.TestOutcome {
+  let private = new_dir("private");
+  pretend(private, library.small());
+  pretend(private, library.large());
+  let _ = library.select(private, "Qwen3-1.7B");
+  let sys = page.System { ...searches(""), model: (dir: string): own session.Session => session.scripted([session.Line { has: "?", text: "<think>\n</think>\n\nYes." }]) };
+  let s = until(started_on(page.Dirs { model: private, shared: "", talks: new_dir("automatic") }, sys), page.READY);
+  let out: string[] = [];
+  s = settings(s, page.AUTOMATIC_START);
+  s = sim.back(sim.back(sim.tap(s, page.AUTOMATIC_START)));
+  for q in ["Is it?", "I have two. Is it more?", "new", "I have two. Is it more?", "Is it?", "new", "Is it?"] {
+    if (q == "new") {
+      s = sim.send(s, page.New(false));
+      continue;
+    }
+    s = until_asked(ask(s, q));
+    out = out.append(s.shell.app.prompt + " " + s.shell.app.loaded);
+  }
+  s = until_asked(sim.tap(s, page.STRONGER_LABEL + "Qwen3-1.7B"));
+  out = out.append(s.shell.app.loaded);
+  s = sim.tap(settings(s, page.USE_LABEL + "Qwen3-0.6B"), page.USE_LABEL + "Qwen3-0.6B");
+  out = out.append(s.shell.app.who.automatic.to_string());
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(out.join("|"), "Is it? Qwen3-0.6B|I have two. Is it more? Qwen3-0.6B|I have two. Is it more? Qwen3-1.7B|Is it? Qwen3-1.7B|Is it? Qwen3-0.6B|Qwen3-1.7B|false");
+}
+
 // A model answers while the system downloads a different one. The app finds
 // the download again after a new start. After the copy, the settings show
 // the new model, and the model in use stays.
@@ -850,6 +975,9 @@ const PLANS: string = "<tool_call>\n{\"name\": \"get_events\", \"arguments\": {\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "From the file house/boiler.txt:\nThe code of the boiler is 4417.", text: "<think>\nThe file tells.\n</think>\n\nIt is 4417, from house/boiler.txt." },
+    session.Line { has: "What is my boiler code?\n\nThe text of the file house/boiler.txt:\nThe code of the boiler is 4417.<|im_end|>", text: "<think>\n</think>\n\nThe code is 4417." },
+    session.Line { has: "Search my notes<|im_end|>\n<|im_start|>assistant\n", text: "<tool_call>\n{\"name\": \"search_files\", \"arguments\": {\"query\": \"boiler code\"}}\n</tool_call>" },
     session.Line { has: "Snow today: Leeds\nThe calendar has no events", text: "<think>\nI read it.\n</think>\n\nA dry day with a dentist." },
     session.Line { has: "Summary again?", text: "<think>\nI have the notes.\n</think>\n\nStill a manual." },
     session.Line { has: "The warranty of the pump ends after 18 months.", text: "<think>\nThe part tells.\n</think>\n\nAfter 18 months." },
@@ -965,6 +1093,7 @@ function test_settings(): test.TestOutcome {
   let s = until(ask(ready_in(talks, searches("")), "What is the capital of France?"), page.READY);
   let before = s.shell.app.answer;
   s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  s = down_to(s, "Your name");
   s = sim.type_in(sim.type_in(s, "name", "Ada"), "notes", "Be brief.");
   let who = store.person(talks);
   s = down_to(s, page.FORGET_LABEL);
@@ -1206,12 +1335,17 @@ function test_day(): test.TestOutcome {
   s = sim.after(sim.send(sim.send(s, page.Open(old)), page.OpenDay), 30i64);
   let opened = (s.shell.app.talk == id).to_string();
   s = sim.event(s, android.Destroy);
+  let before = plans.get();
   let none = sim.after(started_on(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: talks }, sys), 30i64);
   none = sim.after(sim.send(none, page.Morning), 100i64);
   let kept = daily.time_of(none.shell.app.who.daily) + " " + none.shell.app.who.daily.city;
+  // "Delete all" also takes the job of the summary back.
+  none = settings(none, page.FORGET_LABEL);
+  none = sim.after(sim.tap(sim.tap(none, page.FORGET_LABEL), page.SURE_LABEL), 30i64);
+  let stopped = plans.get().drop(before.len());
   none = sim.event(none, android.Destroy);
-  let got = [plans.get(), waits, wrote.join("|"), opened, briefs.get(), kept];
-  return test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds");
+  let got = [before, stopped, waits, wrote.join("|"), opened, briefs.get(), kept];
+  return test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nfalse 07:30;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds");
 }
 
 // The page after the model wrote the next questions, or stopped.
@@ -1721,6 +1855,87 @@ function test_speech(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+const SPEECH_WORDS: string = "{\"model\":{\"vocab\":{\"<unk>\":0,\"▁a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"j\":10,\"k\":11}}}";
+
+function speech_file(name: string, bytes: u8[]): install.File {
+  return install.File { name: name, size: bytes.len() as i64, sha256: hex.encode(crypto.sha256(bytes)) };
+}
+
+// `ms` milliseconds of a sound with the amplitude `loud`.
+function sound(ms: i32, loud: f64): i32[] {
+  let out: i32[] = [];
+  for i in 0..ms * 16 {
+    let x = i as f64;
+    out = out.append((loud * ((i * 37 % 201 - 100) as f64 / 250.0 * (x / 900.0).sin())) as i32);
+  }
+  return out;
+}
+
+// The person downloads the speech model in the settings. The phone has no
+// recognizer of its own, and the button "Speak" shows after the download.
+// The words of a recording then go to the field of the question. "Delete"
+// takes the model away.
+function test_speech_model(): test.TestOutcome {
+  let shared = new_dir("speech-shared");
+  let tiny = read_file_bytes("../dictate/parakeet/testdata/tiny.gguf").unwrap_or([]);
+  let f = page.Fetch {
+    start: (address: string, name: string, wifi: bool): i64 => {
+      let put = write_file_bytes(shared + "/" + name, if (name.ends_with(engine.TOKENIZER)) { SPEECH_WORDS.bytes() } else { tiny });
+      return 7i64;
+    },
+    state: (id: i64): (i32, i64) => (page.FETCH_DONE, 10i64),
+    remove: (id: i64): void => {},
+  };
+  let speech = sound(400, 0.0).concat(sound(2000, 9000.0));
+  let at = cell_new(0);
+  let closes = cell_new(0);
+  let mic = ears.Mic {
+    open: (): i32 => engine.RATE,
+    read: (): Option[i32[]] => {
+      let from = at.get();
+      at.set(from + 1600);
+      return Some(if (from >= speech.len()) { sound(100, 0.0) } else { speech.slice(from, (from + 1600).min(speech.len())) });
+    },
+    close: (): void => closes.set(closes.get() + 1),
+  };
+  let files = install.Manifest { model: "tiny/speech", revision: "1", licence: "", files: [speech_file(engine.TOKENIZER, SPEECH_WORDS.bytes()), speech_file(engine.BLOCKS, tiny)] };
+  let sys = page.System { ...page.system(f), ears: ears.System { fetch: f, files: files, mic: mic } };
+  let private = new_dir("speech-private");
+  let first = sim.event(until(started_on(page.Dirs { model: private, shared: fixture_dir(), talks: "" }, sys), page.READY), android.Destroy);
+  let s = until(started_on(page.Dirs { model: private, shared: shared, talks: "" }, sys), page.READY);
+  let before = sim.shows(s, page.SPEAK_LABEL).to_string();
+  s = sim.send(s, page.Speech(ears.Download(true)));
+  for _ in 0..500 {
+    if (sim.shows(s, page.SPEAK_LABEL)) {
+      break;
+    }
+    s = sim.after(s, 30i64);
+    clock.sleep_millis(5i64);
+  }
+  let came = sim.shows(s, page.SPEAK_LABEL).to_string();
+  s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
+  let listens = s.shell.app.note;
+  for _ in 0..500 {
+    if (s.shell.app.ear == page.EAR_QUIET) {
+      break;
+    }
+    s = sim.after(s, 60i64);
+    clock.sleep_millis(5i64);
+  }
+  let heard = [s.shell.app.note, (s.shell.app.draft.len() > 0).to_string(), closes.get().to_string(), s.shell.app.ears.model.is_none().to_string()];
+  s = sim.after(sim.send(s, page.Drop(ears.MODEL)), 30i64);
+  let one = s.shell.app.ears.ready().to_string();
+  s = sim.after(sim.send(s, page.Drop(ears.MODEL)), 30i64);
+  s = settings(s, ears.MODEL);
+  save_page(s, "speech.png");
+  s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
+  let gone = [one, s.shell.app.ears.ready().to_string(), sim.shows(s, page.SPEAK_LABEL).to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [before, came, listens, heard.join("|"), gone.join("|")];
+  let want = ["false", "true", page.NOTE_LISTENING, page.NOTE_HEARD + "|true|1|true", "true|false|false"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // The state of the page after a shortcut: the focus and the caret of the
 // field, the microphone, and the conversation.
 function state_of(s: sim.Sim[page.Page, page.Msg]): string {
@@ -1821,6 +2036,7 @@ function main(): i32 {
   r = r.it("a file from a different app starts a conversation about it", test_a_shared_file);
   r = r.it("a text that the person selected in a different app", test_a_selected_text);
   r = r.it("the microphone", test_speech);
+  r = r.it("the speech model of the app", test_speech_model);
   r = r.it("a conversation by voice needs no tap for a turn", test_a_conversation_by_voice);
   r = r.it("a summary of the older turns", test_summary);
   r = r.it("the example questions of an empty conversation", test_examples);
@@ -1835,6 +2051,9 @@ function main(): i32 {
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the calendar of the phone", test_calendar);
   r = r.it("the summary of the day", test_day);
+  r = r.it("the files of a folder", test_files);
+  r = r.it("the automatic choice of the model", test_automatic);
+  r = r.it("the same question to a stronger model", test_stronger);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("the model reads the start of the next prompt", test_read_ahead);
   r = r.it("a change of the facts deletes the file of the reading", test_the_file_of_the_reading);

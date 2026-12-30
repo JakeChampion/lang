@@ -312,7 +312,7 @@ function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], 
   return mark_known(x, i, kind, acc);
 }
 
-function type_params(mod: parser.Module): string[] {
+function type_params(mod: ast.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
     out = util.append_all(out, fd.type_params);

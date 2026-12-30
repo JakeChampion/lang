@@ -1,5 +1,4 @@
 import "../lexer";
-import "../parser";
 import "../ast";
 import "../returninfer";
 import "../defaultargs";
@@ -27,8 +26,8 @@ function slice_cache(c: irtables.LowerResult[], lo: i32, hi: i32): irtables.Lowe
   return out;
 }
 
-function with_funcs(m: parser.Module, fs: ast.FuncDecl[]): parser.Module {
-  return parser.Module {
+function with_funcs(m: ast.Module, fs: ast.FuncDecl[]): ast.Module {
+  return ast.Module {
     funcs: fs,
     structs: m.structs,
     imports: m.imports,

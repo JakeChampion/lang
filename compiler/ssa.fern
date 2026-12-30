@@ -2568,7 +2568,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let hard = hard_spans(f, bw, cold, lo, hi, weight, fl, Clobbering { cum: cum, crossing: crossing }, Clobbering { cum: cum_float, crossing: crossing_float });
   let sole = sole_readers(f);
 
-  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], first: [], nparams: f.nparams };
+  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], first: [], nparams: f.nparams, walk: cell_new(SiteWalk { table: [], walks: 0 }) };
   let phi_only: bool[] = [];
   let lent_to: bool[] = [];
   let wanted = MateStarts { start: [], lo: [] };
@@ -2579,6 +2579,9 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     reg_of = reg_of.with(i, -1);
     shared_with = shared_with.with(i, -1);
   }
+  // For each value, a position that no interval of its chain ends after. The
+  // chain of a value is the value and each value that shared_with leads to.
+  let chain_end = hi;
 
   let order = order_by_lo(f.nvals, lo);
   let split = order.len();
@@ -2754,6 +2757,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         }
         reg_of = reg_of.with(v, hr);
         shared_with = shared_with.with(v, h);
+        chain_end = chain_end.with(v, chain_end[v].max(chain_end[h]));
         act_val = act_val.append(v);
         act_hi = act_hi.append(hi[v]);
         act_reg = act_reg.append(hr);
@@ -2770,7 +2774,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       let share = act_hi[ha] == lo[v] && reads_mate[v];
       if (!share && (h == mates.hint[v] && (mates.carried[v] || ci == 7) || h == mates.alt[v])) {
         sites = cached_read_sites(f, sites, at, blk_start);
-        share = chain_dead_at_def(sites, act_val[ha], v, shared_with, lo, hi, def_blk, def_pos);
+        share = chain_dead_at_def(sites, act_val[ha], v, shared_with, chain_end, lo, hi, def_blk, def_pos);
       }
       if (!share) {
         continue;
@@ -2782,6 +2786,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       act_reg = drop_active_at(act_reg, ha);
       reg_of = reg_of.with(v, hr);
       shared_with = shared_with.with(v, holder);
+      chain_end = chain_end.with(v, chain_end[v].max(chain_end[holder]));
       act_val = act_val.append(v);
       act_hi = act_hi.append(top);
       act_reg = act_reg.append(hr);
@@ -2804,7 +2809,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       let lend: i32 = -1;
       if (lends_caller) {
         let caller = Lender { cbase: cbase, sat: sat, cabi: cabi, abi_ok: abi_ok, keeps: phi_only, wanted: wanted, first: true };
-        if let Some(ai) = borrowable(sites, v, act_val, act_reg, act_hi, caller, Reads { all: reads, a: -1, b: -1 }, fixed, shared_with, lo, hi, def_blk, def_pos) {
+        if let Some(ai) = borrowable(sites, v, act_val, act_reg, act_hi, caller, Reads { all: reads, a: -1, b: -1 }, fixed, shared_with, chain_end, lo, hi, def_blk, def_pos) {
           lend = ai;
         }
       }
@@ -2813,7 +2818,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
           mate_lo = mate_starts(mates, def_a, def_b, lo, hi, f.nvals);
         }
         let saved = Lender { cbase: sat, sat: sat + nsaved, cabi: -1, abi_ok: true, keeps: phi_only, wanted: mate_lo, first: false };
-        if let Some(ai) = borrowable(sites, v, act_val, act_reg, act_hi, saved, Reads { all: reads, a: def_a[v], b: def_b[v] }, fixed, shared_with, lo, hi, def_blk, def_pos) {
+        if let Some(ai) = borrowable(sites, v, act_val, act_reg, act_hi, saved, Reads { all: reads, a: def_a[v], b: def_b[v] }, fixed, shared_with, chain_end, lo, hi, def_blk, def_pos) {
           lend = ai;
         }
       }
@@ -2826,6 +2831,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         act_reg = drop_active_at(act_reg, lend);
         reg_of = reg_of.with(v, lent);
         shared_with = shared_with.with(v, holder);
+        chain_end = chain_end.with(v, chain_end[v].max(chain_end[holder]));
         if (lent_to.len() == 0) {
           lent_to = __alloc_bool(f.nvals);
         }
@@ -5334,7 +5340,12 @@ function still_in(occ: i32[], hi: i32[], from: i32): i32[] {
 // `first` has the position of the first instruction of each block.
 // `succ` has the positions of the distinct successors of each block. The
 // successors of block b are succ[succ_at[b]] to succ[succ_at[b + 1] - 1].
-struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], phi_end: i32[], first: i32[], nparams: i32 }
+// `walk` is the work table of live_at_def, which each walk takes and gives back.
+struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], phi_end: i32[], first: i32[], nparams: i32, walk: Cell[SiteWalk] }
+
+// The stack of blocks to visit, then the last walk that reached each block,
+// then the last walk whose value each block reads.
+struct SiteWalk { table: i32[], walks: i32 }
 
 function cached_read_sites(f: SFunc, own sites: ReadSites, at: i32[], blk_start: i32[]): ReadSites {
   if (sites.start.len() == 0) {
@@ -5436,7 +5447,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
     }
     pass += 1;
   }
-  return ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, first: blk_start, nparams: f.nparams };
+  return ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, first: blk_start, nparams: f.nparams, walk: cell_new(SiteWalk { table: __alloc_i32(3 * f.blocks.len()), walks: 0 }) };
 }
 
 // keeps marks each phi. The copies of an edge write a phi before its block,
@@ -5577,7 +5588,7 @@ function held_until(act_reg: i32[], act_hi: i32[], first: i32, last: i32, until:
 // takes the first such register. Without it, the values of the register hold
 // it to the end of v or longer, so v keeps it from no later value, and v
 // takes the one that comes free first.
-function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], act_hi: i32[], ln: Lender, reads: Reads, fixed: ssafixed.Table, shared_with: i32[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): Option[i32] {
+function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], act_hi: i32[], ln: Lender, reads: Reads, fixed: ssafixed.Table, shared_with: i32[], chain_end: i32[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): Option[i32] {
   if (ln.keeps[v]) {
     return None;
   }
@@ -5585,7 +5596,7 @@ function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], ac
   for ai in 0..act_val.len() {
     let hr = act_reg[ai];
     let open = hr >= ln.cbase && hr < ln.sat && (hr != ln.cabi || ln.abi_ok) && ssafixed.allows(fixed, hr, lo[v], hi[v]);
-    if (open && (ln.first || act_hi[ai] >= hi[v]) && (best < 0 || !ln.first && act_hi[ai] < act_hi[best]) && !chain_wanted(ln.wanted, act_val[ai], shared_with, lo[v], hi[v]) && chain_dead_at_def(sites, act_val[ai], v, shared_with, lo, hi, def_blk, def_pos) && dead_at_chain(sites, v, act_val[ai], shared_with, reads, lo, hi, def_blk, def_pos)) {
+    if (open && (ln.first || act_hi[ai] >= hi[v]) && (best < 0 || !ln.first && act_hi[ai] < act_hi[best]) && !chain_wanted(ln.wanted, act_val[ai], shared_with, lo[v], hi[v]) && chain_dead_at_def(sites, act_val[ai], v, shared_with, chain_end, lo, hi, def_blk, def_pos) && dead_at_chain(sites, v, act_val[ai], shared_with, chain_end, reads, lo, hi, def_blk, def_pos)) {
       best = ai;
     }
   }
@@ -5595,9 +5606,9 @@ function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], ac
   return Some(best);
 }
 
-function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[], reads: Reads, lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): bool {
+function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[], chain_end: i32[], reads: Reads, lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): bool {
   let m = holder;
-  while (m >= 0) {
+  while (m >= 0 && chain_end[m] >= lo[v]) {
     if (hi[m] >= lo[v] && (m != reads.a && m != reads.b && util.index_of_i32(reads.all, m) >= 0 || live_at_def(sites, v, m, hi[v], def_blk, def_pos))) {
       return false;
     }
@@ -5606,9 +5617,9 @@ function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[]
   return true;
 }
 
-function chain_dead_at_def(sites: ReadSites, holder: i32, a: i32, shared_with: i32[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): bool {
+function chain_dead_at_def(sites: ReadSites, holder: i32, a: i32, shared_with: i32[], chain_end: i32[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): bool {
   let m = holder;
-  while (m >= 0) {
+  while (m >= 0 && chain_end[m] >= lo[a]) {
     if (hi[m] >= lo[a] && live_at_def(sites, m, a, hi[m], def_blk, def_pos)) {
       return false;
     }
@@ -5659,30 +5670,38 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, last: i32, def_blk: i32[]
   if (near != 2) {
     return near == 1;
   }
-  let ab = def_blk[a];
-  let rb = def_blk[r];
+  let SiteWalk { table, walks } = sites.walk.get();
+  // The cell gives up the table, so the writes of the walk are in place.
+  sites.walk.set(SiteWalk { table: [], walks: 0 });
+  let (used, reached) = walk_to_read(sites, table, walks + 1, r, def_blk[a], def_blk[r], last);
+  sites.walk.set(SiteWalk { table: used, walks: walks + 1 });
+  return reached;
+}
+
+// Whether a path from block `ab` that does not go through block `rb` gets to a
+// block that reads r. `id` is the number of this walk.
+function walk_to_read(sites: ReadSites, own walk: i32[], id: i32, r: i32, ab: i32, rb: i32, last: i32): (i32[], bool) {
   let n = sites.succ_at.len() - 1;
-  let walk = __alloc_i32(3 * n);
   for i in sites.start[r]..sites.start[r + 1] {
-    walk = walk.with(2 * n + sites.blk[i], 1);
+    walk = walk.with(2 * n + sites.blk[i], id);
   }
   let top = 0;
   let b = ab;
   while (true) {
     for i in sites.succ_at[b]..sites.succ_at[b + 1] {
       let s = sites.succ[i];
-      if (s != rb && sites.first[s] <= last && walk[n + s] == 0) {
-        walk = walk.with(n + s, 1).with(top, s);
+      if (s != rb && sites.first[s] <= last && walk[n + s] != id) {
+        walk = walk.with(n + s, id).with(top, s);
         top += 1;
       }
     }
     if (top == 0) {
-      return false;
+      return (walk, false);
     }
     top -= 1;
     b = walk[top];
-    if (walk[2 * n + b] == 1) {
-      return true;
+    if (walk[2 * n + b] == id) {
+      return (walk, true);
     }
   }
 }
@@ -12164,21 +12183,21 @@ function costly_constant(ins: SInst, multiplied: bool, immediates: bool): bool {
   return c < 0i64 || c > 4095i64 || multiplied && c != 0i64;
 }
 
-// The operands of the multiplications of the loop from `h` to `last`.
-function multiplied_values(blocks: SBlock[], h: i32, last: i32, nvals: i32): bool[] {
-  let out = __alloc_bool(nvals);
+// Marks the operands of the multiplications of the loop from `h` to `last`
+// with h + 1.
+function mark_multiplied(own marks: i32[], blocks: SBlock[], h: i32, last: i32): i32[] {
   for bi in h..=last {
     for ins in blocks[bi].insts {
       if (ins.kind_tag == BINARY && ins.ir_kind == ir.K_MUL) {
         for a in ins.args {
-          if (a >= 0 && a < nvals) {
-            out = out.with(a, true);
+          if (a >= 0 && a < marks.len()) {
+            marks = marks.with(a, h + 1);
           }
         }
       }
     }
   }
-  return out;
+  return marks;
 }
 
 // Moves each costly constant of a loop to the one block that enters the
@@ -12198,6 +12217,7 @@ pub function hoisted_constants(f: SFunc, immediates: bool): SFunc {
   }
   let preds = position_preds(f, at);
   let blocks = f.blocks;
+  let multiplied = __alloc_i32(f.nvals);
   for k in 0..latch.len() {
     let h = latch.len() - 1 - k;
     let last = latch[h];
@@ -12205,12 +12225,12 @@ pub function hoisted_constants(f: SFunc, immediates: bool): SFunc {
     if (pre < 0 || loop_calls(blocks, h, last)) {
       continue;
     }
-    let multiplied = multiplied_values(blocks, h, last, f.nvals);
+    multiplied = mark_multiplied(multiplied, blocks, h, last);
     let moving: SInst[] = [];
     for bi in h..=last {
       let kept: SInst[] = [];
       for ins in blocks[bi].insts {
-        if (ins.result >= 0 && ins.result < f.nvals && costly_constant(ins, multiplied[ins.result], immediates)) {
+        if (ins.result >= 0 && ins.result < f.nvals && costly_constant(ins, multiplied[ins.result] == h + 1, immediates)) {
           moving = moving.append(ins);
         } else {
           kept = kept.append(ins);

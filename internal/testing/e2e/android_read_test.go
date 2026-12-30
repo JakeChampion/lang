@@ -15,9 +15,18 @@ const readApp = "examples/android/read"
 // book_test.fern checks the reader of a book: the pages of each document
 // of the spine, a new size of the page, the table of contents, the links,
 // a saved place, the pictures, the hyphens, the passages of a page, the
-// fonts of a book, and bytes that are not a book.
+// fonts of a book, a search for a text, the word at a place of a page,
+// the sentences of a page for a voice, and bytes that are not a book.
 func TestAndroidReadBook(t *testing.T) {
 	runAppSuite(t, readApp, "book_test.fern")
+}
+
+// shelf_test.fern checks the text that the app saves: the place, the
+// bookmarks, the highlights and the notes of each document. It checks also a text
+// that the module did not write, the order of the bookmarks, and the
+// most documents.
+func TestAndroidReadShelf(t *testing.T) {
+	runAppSuite(t, readApp, "shelf_test.fern")
 }
 
 // paint_test.fern checks the painter of a page: the glyphs of the text at
@@ -31,10 +40,10 @@ func TestAndroidReadPaint(t *testing.T) {
 // page for the size of the column, the turns of a page that is longer
 // than the column, a page that is wider than the column, a page with a
 // unit of two points, the links of a page, the lines of the passages of
-// a page, the outline, the next page for a voice, and bytes that are not
-// a PDF file. It checks
-// the worker of the reader also: a page with much work, and a worker
-// that ended.
+// a page, and the words of a page. It checks also the outline, the next
+// page for a voice, a search for a text, a file with a password, and
+// bytes that are not a PDF file. It checks the worker of the reader also: a page with much work,
+// and a worker that ended.
 func TestAndroidReadPdfBook(t *testing.T) {
 	runAppSuite(t, readApp, "pdfbook_test.fern")
 }
@@ -43,10 +52,15 @@ func TestAndroidReadPdfBook(t *testing.T) {
 // touches and the keys that turn a page, the bar, the size of the text,
 // the table of contents, the saved place, a book from a different app, a
 // new size of the window, the links, the night theme, the items for an
-// accessibility service, and the voice that reads the book. It runs the
-// app on a PDF file also: its pages, its links, its outline, a page that
-// is larger than the column, its saved page, and the voice. A page with much work
-// does not stop the app, and the voice waits for the text of such a page.
+// accessibility service, the voice that reads the book, the bookmarks,
+// and the bar of a search with the keyboard of the system. It checks
+// also the selection of text with a long touch in a book and in a PDF
+// file, the highlights and their notes. It runs the app on a PDF file
+// also: its pages, its links, its outline, a page that is larger than
+// the column, its saved page, the voice, a search, and the field for
+// the password of an encrypted file. A page with much
+// work does not stop the app, and the voice waits for the text of such a
+// page.
 func TestAndroidReadControl(t *testing.T) {
 	runAppSuite(t, readApp, "control_test.fern")
 }

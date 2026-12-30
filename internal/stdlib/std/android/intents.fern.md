@@ -27,7 +27,7 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `action`, `data`, `mime`, `extra`, `extra_int` and `extra_uri` read an intent. The extras of an intent are not a list that the app can trust: the app asks for each extra by its name.
 
-`open` opens the content of a URI of the content scheme for reading. The data of a VIEW intent and the stream extra of a SEND intent are such URIs. It gives a file descriptor that the app owns. The app reads it with `reader_from_fd` and closes that reader. The sender of the intent gives the app the permission to read the URI, and that permission ends with the activity.
+`open` opens the content of a URI of the content scheme for reading. The data of a VIEW intent and the stream extra of a SEND intent are such URIs. It gives a file descriptor that the app owns. The app reads it with `process.reader_on` and closes that reader. The sender of the intent gives the app the permission to read the URI, and that permission ends with the activity.
 
 `named` gives the name and the MIME type of the content of such a URI, as its provider tells them. The name is the `_display_name` column of the provider. The module asks the provider with an empty selection and an empty sort order. Each value is "" when the provider does not give it. The provider is a different app, so treat the name and the type as input that is not trusted.
 

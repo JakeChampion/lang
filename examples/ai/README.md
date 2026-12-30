@@ -117,7 +117,7 @@ The capital of France is Paris.
 | `--repeat R` | The penalty for a token that the model read or wrote. The default, 1, is no penalty. |
 | `--seed S` | The seed of the draws. One seed gives the same answer each time. The default is 0. |
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
-| `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `smolvlm`, `qwen3`, `qwen3-q8`, `qwen3-1.7b-q8`, `qwen3-1.7b-q4` or `qwen3-4b-q4`. It gives the chat template and the sums. The default is `smollm2`, or `smolvlm` with a picture. |
+| `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `smolvlm`, `qwen3-vl-2b-q8`, `qwen3`, `qwen3-q8`, `qwen3-1.7b-q8`, `qwen3-1.7b-q4` or `qwen3-4b-q4`. It gives the chat template and the sums. The default is `smollm2`, or `smolvlm` with a picture. |
 | `--picture FILE` | The question is about the picture in `FILE`, a PNG or JPEG file. The directory has a checkpoint that reads pictures. |
 | `--think` | A Qwen3 model writes its thoughts before the answer, between `<think>` and `</think>`. |
 | `--raw` | The model reads the question with no chat template. |
@@ -154,6 +154,24 @@ The tool changes the picture to a square of 512 pixels on each side. The
 model reads it as 64 rows between the tokens of the question
 (`std/ai/picture`). The tool does not cut a large picture into parts, so
 the model does not read small text in a large picture.
+
+Qwen3-VL-2B-Instruct is a stronger model for pictures (`std/ai/scene`). It
+keeps the shape of a picture, reads text in it, and knows many persons and
+places. Its files are 2.3 GB, and it uses 2.7 GB of memory.
+`checkpoints/manifest.tsv` has the repositories, the commits and the sums.
+
+```sh
+hf=https://huggingface.co/Qwen
+base=$hf/Qwen3-VL-2B-Instruct/resolve/89644892e4d85e24eaac8bacfd4f463576704203
+blocks=$hf/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503
+mkdir qwen3-vl
+for name in config.json generation_config.json tokenizer.json; do
+  curl -sSL --fail -o qwen3-vl/$name $base/$name
+done
+curl -sSL --fail -o qwen3-vl/model.gguf $blocks/Qwen3VL-2B-Instruct-Q8_0.gguf
+curl -sSL --fail -o qwen3-vl/eyes.gguf $blocks/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf
+./ask --checkpoint qwen3-vl-2b-q8 --picture checkpoints/house.png qwen3-vl "Where is the sun?"
+```
 
 ## The reference
 

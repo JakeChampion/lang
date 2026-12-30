@@ -166,19 +166,19 @@ function erase_view_funcs(fds: ast.FuncDecl[]): ast.FuncDecl[] {
   return out;
 }
 
-pub function erase_view_module(mod: parser.Module): parser.Module {
+pub function erase_view_module(mod: ast.Module): ast.Module {
   let structs = parser.erase_view_structs(mod.structs);
-  let impls: parser.ImplInfo[] = [];
+  let impls: ast.ImplInfo[] = [];
   for im in mod.impls {
-    impls = impls.append(parser.ImplInfo { ...im, impl_type: parser.erase_view_spelling(im.impl_type), trait_spelling: parser.erase_view_spelling(im.trait_spelling), trait_ref: parser.erase_view_spelling(im.trait_ref), assoc_values: erase_view_list(im.assoc_values) });
+    impls = impls.append(ast.ImplInfo { ...im, impl_type: parser.erase_view_spelling(im.impl_type), trait_spelling: parser.erase_view_spelling(im.trait_spelling), trait_ref: parser.erase_view_spelling(im.trait_ref), assoc_values: erase_view_list(im.assoc_values) });
   }
-  let reqs: parser.TraitReq[] = [];
+  let reqs: ast.TraitReq[] = [];
   for tr in mod.trait_reqs {
-    reqs = reqs.append(parser.TraitReq { ...tr, req_sigs: erase_view_funcs(tr.req_sigs), assoc_sigs: erase_view_funcs(tr.assoc_sigs), default_sigs: erase_view_funcs(tr.default_sigs) });
+    reqs = reqs.append(ast.TraitReq { ...tr, req_sigs: erase_view_funcs(tr.req_sigs), assoc_sigs: erase_view_funcs(tr.assoc_sigs), default_sigs: erase_view_funcs(tr.default_sigs) });
   }
-  let tdecls: parser.TraitDecl[] = [];
+  let tdecls: ast.TraitDecl[] = [];
   for td in mod.trait_decls {
-    tdecls = tdecls.append(parser.TraitDecl { ...td, methods: erase_view_funcs(td.methods) });
+    tdecls = tdecls.append(ast.TraitDecl { ...td, methods: erase_view_funcs(td.methods) });
   }
-  return parser.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, impls: impls, trait_reqs: reqs, trait_decls: tdecls };
+  return ast.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, impls: impls, trait_reqs: reqs, trait_decls: tdecls };
 }

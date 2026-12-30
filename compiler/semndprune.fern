@@ -1,4 +1,5 @@
 import "./parser";
+import "./ast";
 import "./irtables";
 import "./util";
 import "std/string";
@@ -35,12 +36,12 @@ function referenced(all: irtables.LowerResult[], at: i32): bool {
   return false;
 }
 
-function ordinary_candidate(mod: parser.Module, r: irtables.LowerResult): bool {
+function ordinary_candidate(mod: ast.Module, r: irtables.LowerResult): bool {
   return r.ok && !r.superseded && r.name.starts_with("ndarray__")
     && !util.contains(r.name, ".") && !parser.named_outside(mod, r.name);
 }
 
-function adapter_index(mod: parser.Module, declared: i32): Option[i32] {
+function adapter_index(mod: ast.Module, declared: i32): Option[i32] {
   for i in 0..declared {
     if (mod.funcs[i].name == "ndarray__inner_kernel") {
       return Some(i);
@@ -49,15 +50,15 @@ function adapter_index(mod: parser.Module, declared: i32): Option[i32] {
   return None;
 }
 
-pub function unused_adapter(mod: parser.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[]): Result {
+pub function unused_adapter(mod: ast.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[]): Result {
   return pruned_adapter(mod, bodies, extra, false).result;
 }
 
-pub function unused_adapter_mapped(mod: parser.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[]): MappedResult {
+pub function unused_adapter_mapped(mod: ast.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[]): MappedResult {
   return pruned_adapter(mod, bodies, extra, true);
 }
 
-function pruned_adapter(mod: parser.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[], mapped: bool): MappedResult {
+function pruned_adapter(mod: ast.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[], mapped: bool): MappedResult {
   let declared = if (bodies.len() < mod.funcs.len()) { bodies.len() } else { mod.funcs.len() };
   let Some(adapter) = adapter_index(mod, declared) else {
     return unchanged(bodies, extra, mapped);

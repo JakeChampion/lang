@@ -56,7 +56,7 @@ function display_visit(e: ast.Expr, own found: bool): bool {
   return false;
 }
 
-pub function needs_primitive_display(mod: parser.Module): bool {
+pub function needs_primitive_display(mod: ast.Module): bool {
   for fd in mod.funcs {
     for param in fd.params {
       if (param.has_default && astwalk.fold_expr(param.default_value, false, display_visit)) {
@@ -72,8 +72,8 @@ pub function needs_primitive_display(mod: parser.Module): bool {
   return false;
 }
 
-function display_import(): parser.Import {
-  return parser.Import { path: "core/primitive_text", is_reexport: false, reexport_names: [], alias: "", line: 0, col: 0, resolved: "" };
+function display_import(): ast.Import {
+  return ast.Import { path: "core/primitive_text", is_reexport: false, reexport_names: [], alias: "", line: 0, col: 0, resolved: "" };
 }
 
 // dirname returns everything up to and including the last '/', or "" when
@@ -572,7 +572,7 @@ function stdlib_not_given(ov: Overlay, dir: string, path: string): bool {
   return !util.is_dir(dir + tree);
 }
 
-pub struct Graph { entry: parser.Module, loaded: flatten.LoadedModule[], files: string[], missing: string[] }
+pub struct Graph { entry: ast.Module, loaded: flatten.LoadedModule[], files: string[], missing: string[] }
 
 function import_base(path: string, dir: string, root: string): string {
   if (util.is_stdlib_path(path)) {
@@ -602,22 +602,22 @@ pub function resolved_ident(r: Resolved): string {
 
 // `mod` with the ident of its module in each import. The import with
 // the key `keys.names[k]` has the ident `idents[k]`.
-pub function stamp_imports(ov: Overlay, mod: parser.Module, dir: string, root: string, keys: util.NameIndex, idents: string[]): parser.Module {
-  let out: parser.Import[] = [];
+pub function stamp_imports(ov: Overlay, mod: ast.Module, dir: string, root: string, keys: util.NameIndex, idents: string[]): ast.Module {
+  let out: ast.Import[] = [];
   for imp in mod.imports {
     let k = keys.find(import_key(ov, imp.path, dir, root));
     let r = "";
     if (k >= 0) {
       r = idents[k];
     }
-    out = out.append(parser.Import { ...imp, resolved: r });
+    out = out.append(ast.Import { ...imp, resolved: r });
   }
-  return parser.Module { ...mod, imports: out };
+  return ast.Module { ...mod, imports: out };
 }
 
 // The first import of `mod` that gives the name of an earlier import to a
 // different module, with its message. The imports have their idents.
-pub function import_name_clash(mod: parser.Module): Option[(parser.Import, string)] {
+pub function import_name_clash(mod: ast.Module): Option[(ast.Import, string)] {
   let names = flatten.mod_names(mod);
   for i in 0..names.len() {
     let imp = mod.imports[i];
@@ -659,7 +659,7 @@ function vendored_stdlib_dir(ov: Overlay, dir: string): string {
   return dir;
 }
 
-function missing_line(ov: Overlay, imp: parser.Import, base: string, r: Resolved, entry_path: string, files: string[]): string {
+function missing_line(ov: Overlay, imp: ast.Import, base: string, r: Resolved, entry_path: string, files: string[]): string {
   let msg = unresolved_import(imp.path, r.err_path, r.err);
   if (r.err.len() == 0 && util.is_stdlib_path(imp.path)) {
     if (stdlib_not_given(ov, base, imp.path)) {
@@ -670,9 +670,9 @@ function missing_line(ov: Overlay, imp: parser.Import, base: string, r: Resolved
   return util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg;
 }
 
-struct GraphQueue { imports: parser.Import[], dirs: string[], display_queued: bool }
+struct GraphQueue { imports: ast.Import[], dirs: string[], display_queued: bool }
 
-function graph_queue_module(q: GraphQueue, mod: parser.Module, dir: string): GraphQueue {
+function graph_queue_module(q: GraphQueue, mod: ast.Module, dir: string): GraphQueue {
   let imps = q.imports;
   let dirs = q.dirs;
   let display_queued = q.display_queued;
@@ -701,7 +701,7 @@ function graph_stdlib_dir(ov: Overlay, dir: string, root: string): string {
   return sroot;
 }
 
-pub function load_graph(ov: Overlay, entry_path: string, entry: parser.Module, root: string): Graph {
+pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root: string): Graph {
   let edir = dirname(entry_path);
   let sroot = graph_stdlib_dir(ov, edir, root);
   let loaded: flatten.LoadedModule[] = [];
@@ -777,7 +777,7 @@ function package_owner(ov: Overlay, path: string): string {
   return manifest_dir(dirname(path));
 }
 
-pub function bundle(ov: Overlay, entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], target: string, stdlib: string): parser.Module {
+pub function bundle(ov: Overlay, entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, stdlib: string): ast.Module {
   // An overlay stdlib has stdlib:// idents and no directory on the disk.
   let root = "";
   if (!overlay_gives_stdlib(ov)) {
@@ -790,11 +790,11 @@ pub function bundle(ov: Overlay, entry_path: string, entry: parser.Module, loade
   return visibility.scope_enums(flatten.bundle(entry, loaded, target), flatten.assign_prefixes(loaded), packages);
 }
 
-pub function merge_builtins(dir: string, merged: parser.Module): parser.Module {
+pub function merge_builtins(dir: string, merged: ast.Module): ast.Module {
   match (read_file(dir + "builtins.fern")) {
     Ok(bsrc) => {
       let bmod = parser.parse_module(lexer.tokenize(bsrc));
-      return parser.Module {
+      return ast.Module {
         funcs: merged.funcs,
         structs: util.append_all(merged.structs, bmod.structs),
         imports: merged.imports,
@@ -813,7 +813,7 @@ pub function merge_builtins(dir: string, merged: parser.Module): parser.Module {
   }
 }
 
-pub function module_sig_string(mod: parser.Module): string {
+pub function module_sig_string(mod: ast.Module): string {
   let out = "";
   for fi in 0..mod.funcs.len() {
     let f = mod.funcs[fi];
@@ -834,7 +834,7 @@ pub function module_sig_string(mod: parser.Module): string {
   return out;
 }
 
-pub function module_dep_ns(parts: flatten.PerModule[], infmods: parser.Module[], idx: i32): string {
+pub function module_dep_ns(parts: flatten.PerModule[], infmods: ast.Module[], idx: i32): string {
   let deps = import_closure_ns(parts, infmods, idx);
   let out = "";
   for j in 0..parts.len() {
@@ -882,7 +882,7 @@ pub function module_src_hash(ov: Overlay, entry_path: string, parts: flatten.Per
   }
 }
 
-function import_part_ns(parts: flatten.PerModule[], imp: parser.Import): string {
+function import_part_ns(parts: flatten.PerModule[], imp: ast.Import): string {
   for k in 0..parts.len() {
     if (imp.resolved.len() > 0) {
       if (parts[k].ident == imp.resolved) {
@@ -895,7 +895,7 @@ function import_part_ns(parts: flatten.PerModule[], imp: parser.Import): string 
   return "";
 }
 
-pub function import_closure_ns(parts: flatten.PerModule[], infmods: parser.Module[], idx: i32): string[] {
+pub function import_closure_ns(parts: flatten.PerModule[], infmods: ast.Module[], idx: i32): string[] {
   let seen: string[] = [];
   let grew = true;
   while (grew) {
@@ -945,7 +945,7 @@ function roll131(s: string): i32 {
   return b * 131 + s.len() & 1073741823;
 }
 
-pub function module_fact_hashes(infmods: parser.Module[], rows: string[]): FactHashes {
+pub function module_fact_hashes(infmods: ast.Module[], rows: string[]): FactHashes {
   let names: string[][] = [];
   for m in infmods {
     let ns: string[] = [];
@@ -995,7 +995,7 @@ pub function module_fact_hashes(infmods: parser.Module[], rows: string[]): FactH
   return FactHashes { per_mod: per, global: util.i32_to_string(sa[infmods.len()]) + "_" + util.i32_to_string(sb[infmods.len()]) };
 }
 
-pub function fact_sig_hashes(infmods: parser.Module[], fh: FactHashes): string[] {
+pub function fact_sig_hashes(infmods: ast.Module[], fh: FactHashes): string[] {
   let out: string[] = [];
   for j in 0..infmods.len() {
     out = out.append(util.hash_key(module_sig_string(infmods[j]) + "|f" + fh.per_mod[j]));
@@ -1003,7 +1003,7 @@ pub function fact_sig_hashes(infmods: parser.Module[], fh: FactHashes): string[]
   return out;
 }
 
-pub function module_cache_key(parts: flatten.PerModule[], infmods: parser.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[]): string {
+pub function module_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[]): string {
   if (src_hash == "?") {
     return "";
   }
@@ -1024,7 +1024,7 @@ pub function module_cache_key(parts: flatten.PerModule[], infmods: parser.Module
   return key;
 }
 
-pub function module_unit_cache_key(parts: flatten.PerModule[], infmods: parser.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[], lo: i32, hi: i32, fh: FactHashes): string {
+pub function module_unit_cache_key(parts: flatten.PerModule[], infmods: ast.Module[], sighashes: string[], idx: i32, src_hash: string, extra: string[], lo: i32, hi: i32, fh: FactHashes): string {
   let key = module_cache_key(parts, infmods, sighashes, idx, src_hash, extra);
   if (key.len() == 0) {
     return "";

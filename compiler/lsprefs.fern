@@ -4,7 +4,6 @@ import "./checker";
 import "./flatten";
 import "./lexical";
 import "./lspquery";
-import "./parser";
 import "./typeinfo";
 import "./util";
 import "core/cmp";
@@ -201,7 +200,7 @@ function struct_declared(q: lspquery.Query, toks: lspquery.Tok[], sd: ast.Struct
   return None;
 }
 
-function enum_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], ed: parser.EnumDecl): Option[Target] {
+function enum_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], ed: ast.EnumDecl): Option[Target] {
   let a = named_after(toks, ed.line, ed.col, util.unqualified(ed.name, q.quals.own));
   if (at_site(a, q.site)) {
     return Some(named_target(TypeName, ed.name, a));

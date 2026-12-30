@@ -18,13 +18,13 @@ import (
 // parser closure costs far more than one parse. Each case's output ends
 // with parseErrPosSep.
 const parseErrPosProbe = `import "./lexer";
-import "./parser";
+import "./parser"; import "./ast";
 import "./asmcore";
 import "./util";
 function main(): i32 {
     let srcs: string[] = [%s];
     for src in srcs {
-        let mod: parser.Module = parser.parse_module(lexer.tokenize(src));
+        let mod: ast.Module = parser.parse_module(lexer.tokenize(src));
         print(util.format_diags(asmcore.parse_unknown_errors_module(mod)));
         print("` + parseErrPosSep + `");
     }

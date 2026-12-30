@@ -30,8 +30,8 @@ struct Found { diags: util.Diag[], calls: string[] }
 
 // The marks that the `@norc` rule checks: each `@norc`, `@interrupt`, `@early`
 // and `@secondary`.
-pub function marks(mod: parser.Module): parser.FuncMark[] {
-  let out: parser.FuncMark[] = [];
+pub function marks(mod: ast.Module): ast.FuncMark[] {
+  let out: ast.FuncMark[] = [];
   for m in mod.marks {
     if (m.attr == "norc" || m.attr == "interrupt" || m.attr == "early" || m.attr == "secondary") {
       out = out.append(m);
@@ -86,13 +86,13 @@ function slot_of(target: string, slot: string): bool {
   return x86_vector(slot) >= 0;
 }
 
-function handler_text(m: parser.FuncMark): string {
+function handler_text(m: ast.FuncMark): string {
   return "`@interrupt` function \"" + util.mangled_name(m.func_name) + "\" ";
 }
 
 // E103: a handler takes no parameters and returns void, and each slot has at
 // most one handler.
-pub function interrupt_diags(mod: parser.Module): util.Diag[] {
+pub function interrupt_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let seen: string[] = [];
   for m in parser.marked(mod, "interrupt") {
@@ -111,7 +111,7 @@ pub function interrupt_diags(mod: parser.Module): util.Diag[] {
 
 // E103: only a kernel target has a vector table, and the slot must be one of
 // its ISA.
-pub function interrupt_target_diags(mod: parser.Module, target: string): util.Diag[] {
+pub function interrupt_target_diags(mod: ast.Module, target: string): util.Diag[] {
   let out: util.Diag[] = [];
   let kernel = target == "arm64-kernel" || target == "x86-64-kernel";
   for m in parser.marked(mod, "interrupt") {
@@ -127,7 +127,7 @@ pub function interrupt_target_diags(mod: parser.Module, target: string): util.Di
 
 // E104: the hook takes no parameters and returns void, and a program has at
 // most one.
-pub function early_diags(mod: parser.Module): util.Diag[] {
+pub function early_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let first = "";
   for m in parser.marked(mod, "early") {
@@ -148,7 +148,7 @@ pub function early_diags(mod: parser.Module): util.Diag[] {
 }
 
 // E104: only a kernel target has a reset entry to call the hook.
-pub function early_target_diags(mod: parser.Module, target: string): util.Diag[] {
+pub function early_target_diags(mod: ast.Module, target: string): util.Diag[] {
   let out: util.Diag[] = [];
   if (target == "arm64-kernel" || target == "x86-64-kernel") {
     return out;
@@ -161,7 +161,7 @@ pub function early_target_diags(mod: parser.Module, target: string): util.Diag[]
 
 // E105: the entry takes one usize, the context id of the start, and returns
 // void, and a program has at most one.
-pub function secondary_diags(mod: parser.Module): util.Diag[] {
+pub function secondary_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let first = "";
   for m in parser.marked(mod, "secondary") {
@@ -182,7 +182,7 @@ pub function secondary_diags(mod: parser.Module): util.Diag[] {
 }
 
 // E105: only -target arm64-kernel starts a second core.
-pub function secondary_target_diags(mod: parser.Module, target: string): util.Diag[] {
+pub function secondary_target_diags(mod: ast.Module, target: string): util.Diag[] {
   let out: util.Diag[] = [];
   if (target == "arm64-kernel") {
     return out;
@@ -193,27 +193,27 @@ pub function secondary_target_diags(mod: parser.Module, target: string): util.Di
   return out;
 }
 
-function secondary_text(m: parser.FuncMark): string {
+function secondary_text(m: ast.FuncMark): string {
   return "`@secondary` function \"" + util.mangled_name(m.func_name) + "\" ";
 }
 
-function early_text(m: parser.FuncMark): string {
+function early_text(m: ast.FuncMark): string {
   return "`@early` function \"" + util.mangled_name(m.func_name) + "\" ";
 }
 
 // Whether the mark is this function's: a method may share a name with a
 // marked free function, so the mark's position decides.
-function marks_function(fd: ast.FuncDecl, m: parser.FuncMark): bool {
+function marks_function(fd: ast.FuncDecl, m: ast.FuncMark): bool {
   return fd.name == m.func_name && fd.line == m.line && fd.col == m.col;
 }
 
 // `fd` has a mark of the `@norc` rule. Such a function touches no heap, so
 // another thread can call it while the lock of the heap is held.
-pub function marked(mod: parser.Module, fd: ast.FuncDecl): bool {
+pub function marked(mod: ast.Module, fd: ast.FuncDecl): bool {
   return marked_by(marks(mod), fd);
 }
 
-function marked_by(rule: parser.FuncMark[], fd: ast.FuncDecl): bool {
+function marked_by(rule: ast.FuncMark[], fd: ast.FuncDecl): bool {
   for m in rule {
     if (marks_function(fd, m)) {
       return true;
@@ -222,7 +222,7 @@ function marked_by(rule: parser.FuncMark[], fd: ast.FuncDecl): bool {
   return false;
 }
 
-function interrupt_shape(mod: parser.Module, m: parser.FuncMark, what: string, module: string): util.Diag[] {
+function interrupt_shape(mod: ast.Module, m: ast.FuncMark, what: string, module: string): util.Diag[] {
   let out: util.Diag[] = [];
   for fd in mod.funcs {
     if (marks_function(fd, m) && (fd.params.len() > 0 || fd.ret_type != "void")) {
@@ -262,7 +262,7 @@ pub function intrinsics(): string[] {
 
 // The functions whose bodies the rule reads: `out[k]` is true when the
 // function `k` of `mod` has a mark of the rule.
-pub function read(mod: parser.Module): bool[] {
+pub function read(mod: ast.Module): bool[] {
   let rule = marks(mod);
   let out: bool[] = [];
   for fd in mod.funcs {
@@ -273,7 +273,7 @@ pub function read(mod: parser.Module): bool[] {
 
 // Each function of `read(mod)` is annotated, so each identifier and call in
 // it carries its type.
-pub function diags(mod: parser.Module): util.Diag[] {
+pub function diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   let rule = marks(mod);
   if (rule.len() == 0) {
@@ -315,7 +315,7 @@ function function_key(fd: ast.FuncDecl): string {
   return if (fd.receiver_name.len() > 0) { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name };
 }
 
-function tuple_functions(mod: parser.Module, rule: parser.FuncMark[]): string[] {
+function tuple_functions(mod: ast.Module, rule: ast.FuncMark[]): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
     if (scalar_tuple(fd.ret_type) && marked_by(rule, fd)) {
@@ -325,7 +325,7 @@ function tuple_functions(mod: parser.Module, rule: parser.FuncMark[]): string[] 
   return out;
 }
 
-struct Body { mark: parser.FuncMark, key: string, calls: string[] }
+struct Body { mark: ast.FuncMark, key: string, calls: string[] }
 
 // The place in `bodies` of each function that the function `from` calls,
 // and that those functions call.
@@ -370,7 +370,7 @@ function recursion_diags(bodies: Body[], own out: util.Diag[]): util.Diag[] {
   return out;
 }
 
-function earlier(a: parser.FuncMark, b: parser.FuncMark): bool {
+function earlier(a: ast.FuncMark, b: ast.FuncMark): bool {
   return a.line < b.line || a.line == b.line && a.col < b.col;
 }
 
@@ -390,7 +390,7 @@ function receiver_type(e: ast.Expr): string {
 // modules can give one scalar a method with one name, and the rule does not
 // know which of them a call reaches. Thus a key with a declaration that has
 // no mark is not in the result.
-function scalar_methods(mod: parser.Module, rule: parser.FuncMark[]): string[] {
+function scalar_methods(mod: ast.Module, rule: ast.FuncMark[]): string[] {
   let with_mark: string[] = [];
   let no_mark: string[] = [];
   for fd in mod.funcs {
@@ -429,7 +429,7 @@ function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Fo
   return Found { ...out, diags: out.diags.append(util.violation_diag("E102", "`@" + cx.attr + "` function \"" + cx.fname + "\" " + what, cx.module, line, col)) };
 }
 
-function check_function(fd: ast.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: Found): own Found {
+function check_function(fd: ast.FuncDecl, cx: Ctx, m: ast.FuncMark, own out: Found): own Found {
   // The parser erases a type parameter that binds nothing, so the written
   // list tells that the function is generic.
   if (fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !scalar(fd.receiver_type)) {
