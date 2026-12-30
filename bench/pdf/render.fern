@@ -45,7 +45,7 @@ function run(own bytes: u8[], scale: f64): Option[Run] {
     return None;
   };
   let out = Run { pages: d.page_count(), pixels: 0i64, ink: 0i64, nanos: clock.monotonic_nanos() - start };
-  let known = render.fonts();
+  let known = render.known();
   for k in 0..d.page_count() {
     let Some(p) = d.page(k) else {
       continue;
@@ -58,7 +58,7 @@ function run(own bytes: u8[], scale: f64): Option[Run] {
         out = Run { pages: out.pages, pixels: out.pixels + (picture.width * picture.height) as i64, ink: out.ink + ink(picture), nanos: out.nanos + took };
       },
       Err(_) => {
-        known = render.fonts();
+        known = render.known();
         out = Run { ...out, nanos: out.nanos + clock.monotonic_nanos() - from };
       }
     }

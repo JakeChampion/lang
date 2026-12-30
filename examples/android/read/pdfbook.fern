@@ -26,17 +26,18 @@ pub struct Room { width: i32, height: i32, zoom: i32 }
 pub struct Spare { family: font.Family, bold: bool, italic: bool, program: truetype.Font }
 
 // The fonts of no page, with `spares` as the substitute fonts.
-function fresh(spares: [Spare]): render.Fonts {
-  let out = render.fonts();
+function fresh(spares: [Spare]): render.Known {
+  let out = render.known();
   for s in spares {
     out = out.with_substitute(s.family, s.bold, s.italic, s.program);
   }
   return out;
 }
 
-// What the worker of a reader keeps: the file, and the fonts that the
-// pages before used for their pictures and for their text.
-struct Held { file: read.Document, fonts: render.Fonts, words: text.Fonts, spares: Spare[] }
+// What the worker of a reader keeps: the file, and what the pages before
+// used for their pictures and for their text. That is their fonts, and
+// the samples of their images.
+struct Held { file: read.Document, fonts: render.Known, words: text.Fonts, spares: Spare[] }
 
 // A PDF file that a person reads: the open page, and the pixel of its
 // picture at the top left corner of the column. `width` and `height` are
@@ -400,7 +401,7 @@ function word_at(bytes: [u8], at: i32): i32 {
 // The pixels of the rectangle `at` of the picture of the page `p` of
 // `file` for `room`, and the fonts for the next page. A page that the
 // worker cannot draw has no pixel.
-function painted(file: read.Document, p: read.Page, room: Room, at: render.Section, own fonts: render.Fonts, spares: Spare[]): (u8[], render.Fonts) {
+function painted(file: read.Document, p: read.Page, room: Room, at: render.Section, own fonts: render.Known, spares: Spare[]): (u8[], render.Known) {
   match (render.section_with(file, p, scale_of(p, room), at, fonts)) {
     Ok((picture, after)) => {
       return (picture.rgba, after);
