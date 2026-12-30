@@ -51,6 +51,14 @@ function test_u16_byte_orders(): test.TestOutcome {
   test.assert_eq(order && a == 0x0102 as u16 && b == a, true)
 }
 
+function test_direct_reads(): test.TestOutcome {
+  let b: u8[] = [0, 255, 2, 3, 4, 5, 6, 7, 248];
+  let small = binary.u16_be_at(b, 1) == 0xFF02 as u16 && binary.u16_le_at(b, 7) == 0xF807 as u16;
+  let word = binary.u32_be_at(b, 1) == 0xFF020304 as u32 && binary.u32_le_at(b, 5) == 0xF8070605 as u32;
+  let wide = binary.u64_be_at(b, 1) == 0xFF020304050607F8 as u64 && binary.u64_le_at(b, 1) == 0xF8070605040302FF as u64;
+  test.assert_eq(small && word && wide, true)
+}
+
 function test_u16_reads_stay_in_bounds(): test.TestOutcome {
   let b = binary.append_u16_be(binary.append_u16_be([], 1 as u16), 2 as u16);
   let Ok(second) = binary.read_u16_be(b, 2) else {
@@ -67,6 +75,7 @@ function main(): i32 {
   r = r.it("u64 fields round-trip in both byte orders", test_u64_byte_orders);
   r = r.it("little-endian reads stay inside the bytes", test_le_reads_stay_in_bounds);
   r = r.it("u16 fields round-trip in both byte orders", test_u16_byte_orders);
+  r = r.it("the direct reads give the integer in each byte order", test_direct_reads);
   r = r.it("u16 reads stay inside the bytes", test_u16_reads_stay_in_bounds);
   r.finish()
 }
