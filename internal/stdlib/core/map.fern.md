@@ -1624,7 +1624,8 @@ pub function (m: Map[K, V]) get_or_insert(k: K, fallback: V): (Map[K, V], V) {
 
 pub function (m: Map[K, V]) update(k: K, init: V, fn: (V) => V): Map[K, V] {
   let cur = m.get_or(k, init);
-  return m.insert(k, fn(cur));
+  let held = m.insert(k, init);
+  return held.insert(k, fn(cur));
 }
 
 pub function (m: Map[K, V]) is_empty(): bool {
