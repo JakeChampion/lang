@@ -43,6 +43,7 @@ The module gives no lines. `std/typeset` breaks the text of a block into lines, 
 ## Contracts
 
 - All the lines of a document are horizontal, or all of them are vertical. The `writing-mode` of the `body` element tells it, or that of the root element. The property changes nothing on a different element. `vertical-lr` gives the flow of `vertical-rl`.
+- `text-combine-upright: all` gives `Inline.across`. The names `-webkit-text-combine` and `-epub-text-combine` with the value `horizontal` give it also. The value `digits` of the property gives nothing, as in a browser.
 - With no `with_height`, the lines of each document are horizontal.
 - `styles` is the result of `style` of a styler for the document `d`, and the styler has the sheet of `sheet()`. With a different style, the result has blocks, but they are not the blocks of the document.
 - A document from another program is not trusted. No document and no style sheet makes the module read outside an array or loop without an end. The module does not call itself for a child element.
@@ -253,7 +254,8 @@ pub struct Run { from: i32, to: i32, style: i32, node: i32, link: i32, picture: 
 // The style of the text of a run. `size` and `spacing` are in CSS pixels.
 // `weight` is from 1 to 1000, and 400 is normal. `shift` is 1 for text
 // above the baseline, -1 for text below it, and more for text in such
-// text. `wrap` tells that a line can end in the text.
+// text. `wrap` tells that a line can end in the text. `across` tells that
+// the text goes side by side in a vertical line.
 pub struct Inline {
   family: string,
   size: f64,
@@ -266,6 +268,7 @@ pub struct Inline {
   shift: i32,
   spacing: f64,
   wrap: bool,
+  across: bool,
   lang: string,
 }
 
@@ -409,6 +412,8 @@ const P_MAX_HEIGHT: i32 = 58;
 
 const P_WRITING: i32 = 59;
 
+const P_COMBINE: i32 = 60;
+
 const NAMES: string[] = [
   "display", "margin-top", "margin-right", "margin-bottom", "margin-left",
   "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width",
@@ -422,12 +427,13 @@ const NAMES: string[] = [
   "-webkit-margin-end", "padding-inline-start", "padding-inline-end", "-webkit-padding-start", "-webkit-padding-end",
   "margin-block-start", "margin-block-end", "-webkit-margin-before", "-webkit-margin-after", "padding-block-start",
   "padding-block-end", "-webkit-padding-before", "-webkit-padding-after", "max-height", "writing-mode",
+  "text-combine-upright",
 ];
 
 // A second name of a property, and the number of the property.
-const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens", "-webkit-writing-mode", "-epub-writing-mode"];
+const OTHER_NAMES: string[] = ["page-break-before", "page-break-after", "page-break-inside", "text-decoration-line", "font-variant-caps", "-webkit-hyphens", "-epub-hyphens", "-webkit-writing-mode", "-epub-writing-mode", "-webkit-text-combine", "-epub-text-combine"];
 
-const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40, 59, 59];
+const OTHER_KEYS: i32[] = [35, 36, 37, 30, 28, 40, 40, 59, 59, 60, 60];
 
 // For each name of `names`, the number of its property, or -1.
 function keys(names: string[]): i32[] {
@@ -487,6 +493,7 @@ struct Frame {
   widows: i32,
   orphans: i32,
   hyphens: i32,
+  across: bool,
   block: bool,
   item: bool,
   left: f64,
@@ -607,6 +614,7 @@ function root_frame(width: f64, lang: string): Frame {
     widows: 2,
     orphans: 2,
     hyphens: 0,
+    across: false,
     block: true,
     item: false,
     left: 0.0,
@@ -708,6 +716,8 @@ const BREAKS: string[] = ["auto", "avoid", "page", "left", "right", "always", "a
 const BREAK_KINDS: i32[] = [0, 1, 2, 3, 4, 2, 1, 4, 3];
 
 const HYPHENS: string[] = ["manual", "auto", "none"];
+
+const COMBINES: string[] = ["none", "all", "horizontal"];
 
 const WEIGHTS: string[] = ["normal", "bold", "bolder", "lighter"];
 
@@ -842,6 +852,7 @@ function (w: Walk) texts(own f: Frame): Frame {
     white: w.pick(P_WHITE, WHITES, f.white),
     transform: w.pick(P_TRANSFORM, TRANSFORMS, f.transform),
     hyphens: w.pick(P_HYPHENS, HYPHENS, f.hyphens),
+    across: w.pick(P_COMBINE, COMBINES, if f.across { 1 } else { 0 }) > 0,
     list: w.pick(P_LIST, LISTS, if w.has(P_LIST) { 4 } else { f.list }),
     widows: w.count(P_WIDOWS, f.widows, 2),
     orphans: w.count(P_ORPHANS, f.orphans, 2),
@@ -937,7 +948,7 @@ function same_font(a: Inline, b: Inline): bool {
 
 function same_paint(a: Inline, b: Inline): bool {
   let color = a.color.r == b.color.r && a.color.g == b.color.g && a.color.b == b.color.b && a.color.a == b.color.a;
-  return color && a.underline == b.underline && a.strike == b.strike && a.shift == b.shift && a.spacing == b.spacing && a.wrap == b.wrap;
+  return color && a.underline == b.underline && a.strike == b.strike && a.shift == b.shift && a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across;
 }
 
 const PRIME: u32 = 16777619u32;
@@ -967,7 +978,7 @@ function key_of(s: Inline): u32 {
   for k in 0..s.lang.len() {
     h = (h ^ s.lang[k] as u32) * PRIME;
   }
-  let flags = (if s.italic { 1 } else { 0 }) | (if s.caps { 2 } else { 0 }) | (if s.underline { 4 } else { 0 }) | (if s.strike { 8 } else { 0 }) | (if s.wrap { 16 } else { 0 });
+  let flags = (if s.italic { 1 } else { 0 }) | (if s.caps { 2 } else { 0 }) | (if s.underline { 4 } else { 0 }) | (if s.strike { 8 } else { 0 }) | (if s.wrap { 16 } else { 0 }) | (if s.across { 32 } else { 0 });
   let color = s.color.r as u32 << 24 | s.color.g as u32 << 16 | s.color.b as u32 << 8 | s.color.a as u32;
   h = (h ^ (s.weight << 8 | flags) as u32) * PRIME;
   h = (h ^ color) * PRIME;
@@ -1027,6 +1038,7 @@ function (own w: Walk) styled_at(at: i32): Walk {
     shift: f.shift,
     spacing: f.spacing,
     wrap: f.white != WHITE_NOWRAP && f.white != WHITE_PRE,
+    across: f.across,
     lang: f.lang,
   };
   let key = key_of(s);

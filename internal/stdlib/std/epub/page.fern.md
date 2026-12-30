@@ -38,6 +38,8 @@ A flow with `Flow.vertical` has vertical lines. The first line is at the right o
 
 `Row.base` gives the center line of a vertical row. `Ink.sides[k]` tells that the glyph `k` turns by 90 degrees clockwise about its origin, as a letter of Latin does. Each other glyph stays upright.
 
+A text with `Inline.across`, such as the two digits of a day, goes side by side in a vertical line. It is as high as one character. A text that is wider than 1.1 em gets a smaller font.
+
 ### The text of a ruby
 
 A Japanese book gives the sound of a word in a small text above it, or at its right in a vertical line. `Flow.rubies` has these texts. The small text goes in the middle of its base, and the two stay on one line. The one with less width gets more space between its characters when they are Chinese or Japanese. In an `Ink`, `runs[k]` is `-2 - j` for a glyph of the ruby `j`.
@@ -92,6 +94,7 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - The height of a line is the largest height of its text and of the text of its block element. `Leading.Normal` is the ascent, the descent and the line gap of the font of the text. `Leading.Times` and `Leading.Pixels` put the same space above and below the text, as CSS does.
 - Text above or below the baseline does not make its line higher. Text above the baseline goes up by 2/5 of its font size for each level. Text below the baseline goes down by 1/5 of its font size for each level.
 - The text of a ruby in the first line of a page can go above the top of the page. It goes there by its own height at the most.
+- A text with `Inline.across` that has a space in it, or more than 6 characters, is as each other text of the vertical line.
 - The text of a ruby does not go over the characters at the two sides of its base. When it is wider than its base, the line has free space there.
 - A picture in a line stands on the baseline. In a vertical line, its middle is on the center line.
 - A picture is not wider than the column of its block, and not higher than the page. The module keeps the ratio of its width and its height. A picture with no size in the document and no size in `natural` has the size 0. The module does not show the `alt` text.
@@ -598,6 +601,33 @@ function (own b: Build) written(f: Fonts, part: string, order: i32[], size: i32)
   return b;
 }
 
+// The most characters that go side by side in a vertical line.
+const SIDE_BY_SIDE: i32 = 6;
+
+// `b` with `part` side by side across a vertical line, one em high. A text
+// that is wider than 1.1 em gets a smaller font, and the spaces at the
+// ends of `part` stay in the vertical line. A text with a space in it or
+// with too many characters stays in the vertical line also.
+function (own b: Build) side_by_side(f: Fonts, part: string, order: i32[], size: i32): Build {
+  let clean = utf8.from_bytes_lossy(part.as_bytes());
+  let text = clean.trim();
+  if text == "" || text.contains(" ") || text.contains("\n") || text.codepoint_count() > SIDE_BY_SIDE {
+    return b.written(f, clean, order, size);
+  }
+  let from = clean.index_of(text).unwrap_or(0);
+  b = b.written(f, clean[0:from].unwrap_or(""), order, size);
+  let (c, _) = utf8.decode_at(text, 0).unwrap_or((0xFFFD, 1));
+  let font = font_with(f, order, c);
+  let tag = shape.script_tag(unicode.script_runs(text)[0].script);
+  b = b.face(f, font, tag, size);
+  let one = typeset.prepare(typeset.text().add(text, 0), [b.faces[b.last]], typeset.options());
+  let most = size as i64 * 11 / 10;
+  let wide = one.width_of(0, LIMIT) as i64;
+  b = b.placed(f, font, tag, if wide > most { (size as i64 * most / wide) as i32 } else { size });
+  b = Build { ...b, text: b.text.add_across(text, b.last, size) };
+  return b.written(f, clean[from + text.len():clean.len()].unwrap_or(""), order, size);
+}
+
 // `part` with no soft hyphen.
 function unhyphenated(part: string): string {
   if !part.contains("\u{00AD}") {
@@ -750,7 +780,7 @@ function style_of(f: flow.Flow, k: i32): flow.Inline {
   if k >= 0 && k < f.styles.len() {
     return f.styles[k];
   }
-  return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 }, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, lang: "" };
+  return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 }, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, across: false, lang: "" };
 }
 
 // The fonts of each style of `f`.
@@ -794,6 +824,9 @@ function (own b: Build) run(fonts: Fonts, f: flow.Flow, known: Known, block: flo
   }
   let part = if hyphens_of(block.hyphens) == 2 { unhyphenated(f.part(r)) } else { f.part(r) };
   b = Build { ...b, text: b.text.spaced(units(style.spacing)).joined(!style.wrap) };
+  if f.vertical && style.across && order.len() > 0 {
+    return b.side_by_side(fonts, part, order, size);
+  }
   return b.written(fonts, part, order, size);
 }
 
@@ -1113,7 +1146,7 @@ function same_style(a: flow.Inline, b: flow.Inline): bool {
   if a.family != b.family || a.size != b.size || a.weight != b.weight || a.italic != b.italic {
     return false;
   }
-  return a.spacing == b.spacing && a.wrap == b.wrap && a.lang == b.lang;
+  return a.spacing == b.spacing && a.wrap == b.wrap && a.across == b.across && a.lang == b.lang;
 }
 
 function same_run(a: flow.Run, b: flow.Run): bool {

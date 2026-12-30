@@ -570,6 +570,30 @@ function test_ruby(): test.TestOutcome {
   ]);
 }
 
+// Text with `text-combine-upright` goes side by side in one em. A text
+// that is wider than 1.1 em has a smaller font, and a long text or a text
+// of a horizontal line is as each other text.
+function test_side_by_side(): test.TestOutcome {
+  let one = (sheet: string, body: string): string => {
+    let Some(s) = vertical_of("p{font-family:kana}b{text-combine-upright:all;font-weight:400}" + sheet, "<p>" + body + "</p>") else {
+      return "no document";
+    };
+    let p = s.pages();
+    let i = s.ink(p, 0);
+    let sides = i.sides.map((side: bool): string => if side { "r" } else { "u" }).join("");
+    let sizes = i.faces.map((k: i32): string => page_checks.px(s.faces[k].size)).join(",");
+    return page_checks.shown(p) + " " + page_checks.inked(s, p, 0) + sides + " " + sizes + " " + s.words(p, 0);
+  };
+  return all_of([
+    test.assert_eq(one("", "日<b>AA</b>日"), "{0.0 0,0 60x20^10;} p17.59,20 p37.59,20 p37.59,10 p57.59,20 uuuu 20,20,20,20 日AA日"),
+    test.assert_eq(one("", "<b> AAAA </b>日"), "{0.0 0,0 50x20^10;} p14.17,21 p14.17,15.5 p14.17,10 p14.17,4.5 p47.59,20 uuuuu 11,11,11,11,20 AAAA 日"),
+    test.assert_eq(one("", "<b>AAAAAAA</b>"), "{0.0 0,0 70x20^10;} p0,17.59 p10,17.59 p20,17.59 p30,17.59 p40,17.59 p50,17.59 p60,17.59 rrrrrrr 20,20,20,20,20,20,20 AAAAAAA"),
+    test.assert_eq(one("", "<b>A A</b>"), "{0.0 0,0 30x20^10;} p0,17.59 p20,17.59 rr 20,20 A A"),
+    test.assert_eq(one("b{text-combine-upright:none}", "<b>AA</b>"), "{0.0 0,0 20x20^10;} p0,17.59 p10,17.59 rr 20,20 AA"),
+    test.assert_eq(one("html{writing-mode:horizontal-tb}", "<b>AA</b>"), "{0.0 0,0 20x19.98^17.59;} p0,17.59 p10,17.59 uu 20,20 AA"),
+  ]);
+}
+
 // The glyphs of a vertical line: 日 and あ are upright, and A turns. A
 // rectangle and a point have their places on the page.
 function test_vertical_ink(): test.TestOutcome {
@@ -653,7 +677,9 @@ const RULES: string[] = [
   ".a{width:50%;margin:0 auto}", ".c{font-size:150%;font-family:rich;letter-spacing:1px}", "p{widows:3;orphans:1}", ".a{line-height:3}", "span{line-height:5px}",
   ".b{margin:1e30px;text-indent:-1e30%}", "img{display:block;margin:auto}", ".c{hyphens:none}", ".b{text-indent:9px;text-align:right}", ".a{white-space:nowrap}",
   "b{font-size:300px}", ".b{direction:rtl}", "p{line-height:0}", ".c{font-size:0}",
+  "span,b{text-combine-upright:all}",
   "html{writing-mode:vertical-rl}",
+  "b,.c{text-combine-upright:all}",
 ];
 
 // The style sheet and the body that the bytes of `input` are for, after
@@ -734,6 +760,7 @@ function main(): i32 {
   r = r.it("places in a book", test_places);
   r = r.it("a new size of the page", test_again);
   r = r.it("the text of a ruby", test_ruby);
+  r = r.it("text side by side in a vertical line", test_side_by_side);
   r = r.it("the rows of a vertical page", test_vertical_rows);
   r = r.it("the glyphs of a vertical page", test_vertical_ink);
   r = r.it("documents and sizes that are not trusted", test_hostile);

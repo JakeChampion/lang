@@ -300,6 +300,23 @@ function rubies(sheet: string, body: string): string {
   return out;
 }
 
+// Is each run of the document in the text that goes side by side?
+function test_across(): test.TestOutcome {
+  let marks = (sheet: string, body: string): string => {
+    let Some(f) = flow_of(sheet, body, 400.0) else {
+      return "no document";
+    };
+    return f.runs.map((r: flow.Run): string => if f.styles[r.style].across { "x" } else { "-" }).join("");
+  };
+  let body = "<p>a<b>b<i>c</i></b>d</p>";
+  return all_of([
+    test.assert_eq(marks("b{text-combine-upright:all}", body), "-xx-"),
+    test.assert_eq(marks("b{-epub-text-combine:horizontal}i{text-combine-upright:none}", body), "-x--"),
+    test.assert_eq(marks("b{-webkit-text-combine:horizontal}i{text-combine-upright:initial}", body), "-x--"),
+    test.assert_eq(marks("b{text-combine-upright:digits 2}", body), "----"),
+  ]);
+}
+
 function test_ruby(): test.TestOutcome {
   return all_of([
     test.assert_eq(rubies("", "<p>a<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>b</p>"), "a漢字b|かんじ=漢字@8"),
@@ -646,6 +663,7 @@ function main(): i32 {
   r = r.it("white space", test_white_space);
   r = r.it("the markers of lists", test_lists);
   r = r.it("the text of a ruby", test_ruby);
+  r = r.it("text side by side", test_across);
   r = r.it("a vertical document", test_vertical);
   r = r.it("the free space of a box from right to left", test_free_space);
   r = r.it("pictures and rules", test_pictures);

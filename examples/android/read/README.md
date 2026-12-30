@@ -322,8 +322,7 @@ documentation of `std/epub/page` has the time of each step.
 - A choice of the theme. The app follows the theme of the system.
 - SVG pictures. An animated GIF or WebP picture shows its first frame
   only.
-- The layout of fixed pages. In a book with vertical lines, no digits go
-  side by side.
+- The layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
   hold and gives no characters for.
   The parts of PDF that `std/pdf/render` does not draw are in its
