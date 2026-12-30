@@ -32,14 +32,14 @@ function ranges(): test.TestOutcome {
     let Ok(Some(tu)) = annex_b.next_temporal_unit(bytes, 0, annex_b.default_limits()) else {
       return test.fail("size forms");
     };
-    if (!temporal_range(tu, bytes.len())) {
+    if !temporal_range(tu, bytes.len()) {
       return test.fail("temporal range");
     }
     let fu = tu.frames[0];
-    if (!frame_range(fu, bytes.len())) {
+    if !frame_range(fu, bytes.len()) {
       return test.fail("frame range");
     }
-    if (!payload_ranges(fu, bytes)) {
+    if !payload_ranges(fu, bytes) {
       return test.fail("independent payload ranges");
     }
   }
@@ -50,7 +50,7 @@ function frames(): test.TestOutcome {
   let Ok(Some(tu)) = parse("0a05011002785503027866", annex_b.default_limits()) else {
     return test.fail("two frames");
   };
-  if (tu.frames.len() != 2 || tu.frames[0].offset != 2 || tu.frames[0].size != 5 || tu.frames[1].offset != 8 || tu.frames[1].size != 3) {
+  if tu.frames.len() != 2 || tu.frames[0].offset != 2 || tu.frames[0].size != 5 || tu.frames[1].offset != 8 || tu.frames[1].size != 3 {
     return test.fail("independent frame boundaries");
   }
   let unit = tu.frames[1].units[0];
@@ -65,7 +65,7 @@ function cursors(): test.TestOutcome {
     let Ok(Some(tu)) = annex_b.next_temporal_unit(bytes, at, annex_b.default_limits()) else {
       return test.fail("temporal cursor");
     };
-    if (tu.offset != at + 1 || tu.next_offset != at + 7 || tu.frames[0].units[1].offset != at + 6) {
+    if tu.offset != at + 1 || tu.next_offset != at + 7 || tu.frames[0].units[1].offset != at + 6 {
       return test.fail("absolute offsets");
     }
   }
@@ -130,7 +130,7 @@ function leb(value: i32, width: i32): u8[] {
   let bytes: u8[] = [];
   let remaining = value;
   for i in 0..width {
-    bytes = bytes.append((remaining & 127 | (if (i + 1 < width) { 128 } else { 0 })) as u8);
+    bytes = bytes.append((remaining & 127 | (if i + 1 < width { 128 } else { 0 })) as u8);
     remaining >>= 7;
   }
   return bytes;
@@ -152,7 +152,7 @@ function widths(): test.TestOutcome {
     let Ok(Some(tu)) = annex_b.next_temporal_unit(bytes, 0, annex_b.default_limits()) else {
       return test.fail("all LEB128 widths");
     };
-    if (tu.offset != width || tu.frames[0].offset != width * 2 || tu.frames[0].units[1].offset != width * 4 + 2 || tu.next_offset != bytes.len()) {
+    if tu.offset != width || tu.frames[0].offset != width * 2 || tu.frames[0].units[1].offset != width * 4 + 2 || tu.next_offset != bytes.len() {
       return test.fail("nonminimal length offsets");
     }
   }
@@ -188,15 +188,15 @@ function limits(): test.TestOutcome {
 }
 
 function extension_case(kind: i32, sized: bool, extra: i32): bool {
-  let count = if (sized) { 3 } else { 2 };
-  let byte = kind * 8 + 4 + (if (sized) { 2 } else { 0 });
+  let count = if sized { 3 } else { 2 };
+  let byte = kind * 8 + 4 + (if sized { 2 } else { 0 });
   let bytes: u8[] = [(count + 4) as u8, (count + 3) as u8, 1, 16, count as u8, byte as u8, (extra * 8) as u8];
-  if (sized) {
+  if sized {
     bytes = bytes.append(0u8);
   }
   let result = annex_b.next_temporal_unit(bytes, 0, annex_b.default_limits());
-  if (kind == 1 || kind == 2 || kind == 8) {
-    return match (result) { Err(frame.Header) => true, _ => false };
+  if kind == 1 || kind == 2 || kind == 8 {
+    return match result { Err(frame.Header) => true, _ => false };
   }
   let Ok(Some(tu)) = result else {
     return false;
@@ -213,7 +213,7 @@ function extensions(): test.TestOutcome {
   for sized in [false, true] {
     for kind in [1, 2, 3, 4, 5, 6, 7, 8, 15] {
       for extra in 0..32 {
-        if (!extension_case(kind, sized, extra)) {
+        if !extension_case(kind, sized, extra) {
           return test.fail("all layer identifiers in both size forms");
         }
       }

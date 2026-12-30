@@ -46,21 +46,21 @@ pub function back_rect(w: i32, h: i32): look.Rect {
 // the button that gets it. A tap on the card of a model that is on the
 // phone makes the keyboard use it.
 pub function tap(cards: Card[], w: i32, h: i32, x: f32, y: f32): Tap {
-  if (look.contains(back_rect(w, h), x, y)) {
+  if look.contains(back_rect(w, h), x, y) {
     return Back;
   }
   for k in 0..cards.len() {
     let (test, change) = card_buttons(w, h, k);
-    if (look.contains(change, x, y)) {
-      return if (cards[k].there) { Remove(k) } else { Get(k) };
+    if look.contains(change, x, y) {
+      return if cards[k].there { Remove(k) } else { Get(k) };
     }
-    if (!cards[k].there) {
+    if !cards[k].there {
       continue;
     }
-    if (look.contains(test, x, y)) {
+    if look.contains(test, x, y) {
       return Test(k);
     }
-    if (look.contains(card_rect(w, h, k), x, y)) {
+    if look.contains(card_rect(w, h, k), x, y) {
       return Use(k);
     }
   }
@@ -74,10 +74,10 @@ pub function title(c: Card): string {
 
 // The state of a model, for the right side of the first line.
 pub function state(c: Card): string {
-  if (c.used) {
+  if c.used {
     return "In use";
   }
-  return if (c.there) { "On the phone" } else { "Not on the phone" };
+  return if c.there { "On the phone" } else { "Not on the phone" };
 }
 
 // `ms` milliseconds as seconds with one decimal place.
@@ -120,13 +120,13 @@ pub function no_live(): Live {
 // has its set-up and the tokens. `live` is of the live part, and a test
 // with no live part has -1 for its times.
 pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], live: Live): string {
-  let load = file_ms + (if (first_ms > next_ms) { first_ms - next_ms } else { 0i64 });
+  let load = file_ms + (if first_ms > next_ms { first_ms - next_ms } else { 0i64 });
   let times = parts.map(hundredths);
-  if (times.len() < 4) {
+  if times.len() < 4 {
     return "Load " + seconds(load) + " s. All " + seconds(next_ms) + " s";
   }
   let whole = "Load " + seconds(load) + ". Encoder " + times.slice(0, 2).join(" ") + ", decoder " + times.slice(2, 4).join(" ") + ". All " + seconds(next_ms) + " s";
-  if (live.last_ms < 0i64) {
+  if live.last_ms < 0i64 {
     return whole;
   }
   let w = live.worst;

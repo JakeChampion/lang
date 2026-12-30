@@ -21,27 +21,27 @@ function main(): i32 {
   let expected: string[] = [];
   for line in shape_vectors.deva_cases().split("\n") {
     let fields = line.split("\t");
-    if (fields.len() == 5 && fields[0] == "deva") {
+    if fields.len() == 5 && fields[0] == "deva" {
       expected = expected.append(fields[2] + " " + fields[3] + " " + fields[4]);
       words = words.append(fields[1]);
     }
   }
-  if (words.len() == 0) {
+  if words.len() == 0 {
     return 1;
   }
   let argv = args();
   let prepared = argv.len() == 2 && argv[1] == "--prepared";
-  if (argv.len() > 1 && !prepared) {
+  if argv.len() > 1 && !prepared {
     return 1;
   }
-  let plan = if (prepared) { Some(shape.shaper(font, "deva")) } else { None };
+  let plan = if prepared { Some(shape.shaper(font, "deva")) } else { None };
   let checksum = 0i64;
   let start = __heap_alloc_count();
   let passes = 3;
   let started = clock.monotonic_nanos();
   for pass in 0..passes {
     for word in words {
-      let run = match (plan) { Some(p) => p.shape(word), None => shape.shape(font, word, "deva") };
+      let run = match plan { Some(p) => p.shape(word), None => shape.shape(font, word, "deva") };
       for glyph in run.glyphs {
         checksum += glyph as i64;
       }
@@ -51,15 +51,15 @@ function main(): i32 {
   let allocations = __heap_alloc_count() - start;
   // Validate after timing so reference formatting is excluded from both metrics.
   for i in 0..words.len() {
-    let run = match (plan) { Some(p) => p.shape(words[i]), None => shape.shape(font, words[i], "deva") };
-    if (shape_reference.describe(run, true) != expected[i]) {
+    let run = match plan { Some(p) => p.shape(words[i]), None => shape.shape(font, words[i], "deva") };
+    if shape_reference.describe(run, true) != expected[i] {
       print("HarfBuzz mismatch for " + words[i]);
       return 1;
     }
   }
   print(allocations.to_string());
   print(checksum.to_string());
-  if (plan.is_some()) {
+  if plan.is_some() {
     print("ns_per_word=" + (elapsed / ((passes * words.len()) as i64)).to_string());
   }
   return 0;

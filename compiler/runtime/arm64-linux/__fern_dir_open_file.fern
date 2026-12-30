@@ -1,11 +1,11 @@
 function __fern_dir_open_file(dirfd: i32, path: string, flags: i32, write: i32): Result[i32, IoError] {
   let f: i32 = __fern_open_flags(flags, write);
-  if (write == 2) {
+  if write == 2 {
     f = f | 512;
   }
   // Bit 1024 of the flag word makes a file that the open creates private to its owner.
   let mode = 438;
-  if ((flags & 1024) != 0) {
+  if (flags & 1024) != 0 {
     mode = 384;
   }
   return __fern_dir_openat(dirfd, path, f | 32768 | 524288, mode);

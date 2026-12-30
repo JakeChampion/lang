@@ -147,7 +147,7 @@ pub function start(now: i64, allowed: bool): Model {
 
 // The text for an operation of the person that did not succeed, or "".
 pub function outcome_text(o: queue.Outcome): string {
-  return match (o) {
+  return match o {
     queue.Failed(status) => f"The sensor refused the operation with the status {status}.",
     queue.TimedOut => "The sensor gave no answer.",
     queue.NotConnected => "The sensor has no connection.",
@@ -158,7 +158,7 @@ pub function outcome_text(o: queue.Outcome): string {
 function noted(note: string, notices: hub.Notice[]): string {
   let out = note;
   for n in notices {
-    match (n) {
+    match n {
       hub.NoScan(_) => {
         return "Android did not start the scan. Turn Bluetooth on, and try again.";
       },
@@ -195,10 +195,10 @@ function opened(own m: Model, now: i64, page: Page): Model {
 // is not hex digits in pairs.
 pub function hex_bytes(text: string): Option[u8[]] {
   let digits = text.split(" ").join("").split(":").join("");
-  if (digits.len() == 0) {
+  if digits.len() == 0 {
     return None;
   }
-  return match (hex.decode(digits)) {
+  return match hex.decode(digits) {
     Ok(bytes) => Some(bytes),
     Err(_) => None,
   };
@@ -207,7 +207,7 @@ pub function hex_bytes(text: string): Option[u8[]] {
 // The model after the person asked for a write of the field of the
 // characteristic `part`.
 function written(own m: Model, now: i64, address: string, part: i32): Model {
-  if (part != m.draft_part) {
+  if part != m.draft_part {
     return m;
   }
   let Some(bytes) = hex_bytes(m.draft) else {
@@ -219,7 +219,7 @@ function written(own m: Model, now: i64, address: string, part: i32): Model {
 // The name that the scan saw for the device, or "".
 function seen_name(h: hub.Hub, address: string): string {
   for s in h.seen {
-    if (s.advert.address == address) {
+    if s.advert.address == address {
       return s.advert.name;
     }
   }
@@ -239,7 +239,7 @@ pub function wheel_size(text: string): Option[i32] {
   let Ok(mm) = text.trim().to_owned().parse[i32]() else {
     return None;
   };
-  if (mm < recorder.WHEEL_MIN || mm > recorder.WHEEL_MAX) {
+  if mm < recorder.WHEEL_MIN || mm > recorder.WHEEL_MAX {
     return None;
   }
   return Some(mm);
@@ -257,7 +257,7 @@ function wheel_typed(own m: Model, now: i64, text: string): Model {
 
 // fern-lint: allow cyclomatic-complexity
 pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
-  match (msg) {
+  match msg {
     Radio(input) => {
       return fed(m, now, input);
     },
@@ -272,7 +272,7 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     },
     Shown(on) => {
       // Nobody reads the scan screen of a hidden app, so its scan stops.
-      if (!on) {
+      if !on {
         if let Scan = m.page {
           return opened(Model { ...m, shown: false }, now, Home);
         }
@@ -333,14 +333,14 @@ function in_use(m: Model): bool {
 // runs while a session records and while the phone is a sensor. With no
 // service, the two still go on while the app is on the screen.
 function kept(own m: Model, d: Device): Model {
-  if (!in_use(m)) {
+  if !in_use(m) {
     if let Kept = m.keep {
       let stopped = d.keep(false);
     }
     return Model { ...m, keep: Idle };
   }
   if let Idle = m.keep {
-    if (d.keep(true)) {
+    if d.keep(true) {
       return Model { ...m, keep: Kept };
     }
     return Model { ...m, keep: Refused, note: "Android did not start the service of the app. Keep the app on the screen while a session records or the sensor is on." };
@@ -357,7 +357,7 @@ function two(n: i32): string {
 pub function file_name(start: i64, offset_ms: i32, file: File): string {
   let at = time.timestamp_from_unix_millis(start + offset_ms as i64).to_datetime();
   let stem = "sensors-" + at.date.format_iso() + "-" + two(at.time.hour) + two(at.time.minute) + two(at.time.second);
-  return match (file) {
+  return match file {
     Csv => stem + ".csv",
     Fit => stem + ".fit",
   };
@@ -366,15 +366,15 @@ pub function file_name(start: i64, offset_ms: i32, file: File): string {
 // The sport of the FIT file: the kind of the sensors that gave a value to
 // a row of the session.
 pub function sport(r: recorder.Recorder): fit.Sport {
-  if (r.cycled != r.ran) {
-    return if (r.cycled) { fit.Cycling } else { fit.Running };
+  if r.cycled != r.ran {
+    return if r.cycled { fit.Cycling } else { fit.Running };
   }
   return fit.Generic;
 }
 
 // The MIME type and the bytes of a file of the last session.
 pub function file_bytes(r: recorder.Recorder, offset_ms: i32, file: File): (string, u8[]) {
-  match (file) {
+  match file {
     Csv => {
       return ("text/csv", csv_file.encode(r.log).bytes());
     },
@@ -393,27 +393,27 @@ function sent(own m: Model, d: Device): Model {
   let offset = d.offset(log.start);
   let name = file_name(log.start, offset, e.file);
   let (mime, bytes) = file_bytes(m.hub.recorder, offset, e.file);
-  let ok = if (e.share) { d.share(name, mime, bytes) } else { d.save(name, mime, bytes) };
-  if (ok && e.share) {
+  let ok = if e.share { d.share(name, mime, bytes) } else { d.save(name, mime, bytes) };
+  if ok && e.share {
     return Model { ...m, out: None };
   }
-  let note = if (ok) { "The file " + name + " is in " + FOLDER + "." } else { "Android did not take the file." };
+  let note = if ok { "The file " + name + " is in " + FOLDER + "." } else { "Android did not take the file." };
   return Model { ...m, out: None, note: note };
 }
 
 // The input that tells the hub that Android refused the effect, or None
 // when Android took it.
 function refusal(e: hub.Effect, d: Device): Option[hub.Input] {
-  match (e) {
+  match e {
     hub.StartScan => {
-      return if (d.scan(true)) { None } else { Some(hub.ScanFailed(SCAN_REFUSED)) };
+      return if d.scan(true) { None } else { Some(hub.ScanFailed(SCAN_REFUSED)) };
     },
     hub.StopScan => {
       let stopped = d.scan(false);
       return None;
     },
     hub.Effect.Gatt { address, command } => {
-      if (d.gatt(address, command)) {
+      if d.gatt(address, command) {
         return None;
       }
       return command.refused().map((event: queue.Event) => hub.Input.Gatt { address: address, event: event });
@@ -429,16 +429,16 @@ const ROUNDS: i32 = 8;
 // the hub does not wait for an answer that does not come.
 pub function effects(own m: Model, d: Device): Model {
   let was = m.ask;
-  if (was) {
+  if was {
     d.ask();
   }
-  if (m.hide) {
+  if m.hide {
     d.hide();
   }
   let allowed = m.allowed || d.allowed();
   let m1 = sent(Model { ...m, ask: false, hide: false, allowed: allowed }, d);
   for _ in 0..ROUNDS {
-    if (m1.todo.len() == 0) {
+    if m1.todo.len() == 0 {
       break;
     }
     let todo = m1.todo;
@@ -456,13 +456,13 @@ pub function effects(own m: Model, d: Device): Model {
 // value that changes with time, a Tick comes each second.
 pub function wait(m: Model): i32 {
   let busy = !m.allowed && m.shown || m.hub.scanning || m.hub.sensors.len() > 0;
-  let most = if (busy) { 1000 } else { -1 };
-  let own_wait = match (m.hub.deadline()) {
+  let most = if busy { 1000 } else { -1 };
+  let own_wait = match m.hub.deadline() {
     Some(at) => (at - m.now).clamp(0, 1000) as i32,
     None => most,
   };
   let sensor = simulator_screen.wait(m.sim, m.now);
-  if (own_wait < 0 || sensor < 0) {
+  if own_wait < 0 || sensor < 0 {
     return own_wait.max(sensor);
   }
   return own_wait.min(sensor);
@@ -471,7 +471,7 @@ pub function wait(m: Model): i32 {
 // The back key closes the scan screen. During a session it moves the app
 // behind the other apps, and the session goes on.
 pub function back(m: Model): Option[Msg] {
-  match (m.page) {
+  match m.page {
     Scan => {
       return Some(Open(Home));
     },
@@ -483,7 +483,7 @@ pub function back(m: Model): Option[Msg] {
     },
     Home => {}
   }
-  if (in_use(m)) {
+  if in_use(m) {
     return Some(Hide);
   }
   return None;
@@ -494,7 +494,7 @@ pub function back(m: Model): Option[Msg] {
 // speed in km/h, the distance in km, and the temperature in degrees
 // Celsius. A sample with no value there gives a dash.
 pub function reading(c: session.Channel, s: session.Sample): string {
-  let text = match (c) {
+  let text = match c {
     session.HeartRate => s.heart_rate.map((v: u8) => v.to_string()),
     session.Cadence => s.cadence.map((v: u8) => v.to_string()),
     session.Speed => s.speed.map((v: u16) => csv_file.decimal((v as i64 * 36 + 500) / 1000, 1)),
@@ -511,7 +511,7 @@ pub function clock_text(ms: i64): string {
 }
 
 pub function state_text(s: link.State): string {
-  return match (s) {
+  return match s {
     link.Stopped => "Off",
     link.Connecting => "Connecting",
     link.Discovering | link.Restoring => "Starting",
@@ -546,7 +546,7 @@ function range_line(name: string, r: Option[session.Range], unit: string): ui.El
 // minute, the speed in km/h, the distance in km, and the temperature in
 // degrees Celsius.
 pub function figure(c: session.Channel, v: i64): string {
-  return match (c) {
+  return match c {
     session.HeartRate => v.to_string() + " bpm",
     session.Cadence => v.to_string() + " rpm",
     session.Speed => csv_file.decimal((v * 36 + 500) / 1000, 1) + " km/h",
@@ -557,7 +557,7 @@ pub function figure(c: session.Channel, v: i64): string {
 
 // The least and the largest value of a chart as a text.
 pub function span_text(c: session.Channel, p: chart.Plot): string {
-  if (p.low == p.high) {
+  if p.low == p.high {
     return figure(c, p.low);
   }
   return "from " + figure(c, p.low) + " to " + figure(c, p.high);
@@ -598,11 +598,11 @@ function session_card(m: Model): ui.El[Msg] {
   let sum = log.summary();
   let distance = reading(session.Distance, session.Sample { ...session.sample(0), distance: sum.distance });
   let head: ui.El[Msg] = ui.row([tile("Time", clock_text(sum.duration), ""), tile("Distance", distance, "km")]).spaced(12.0).wide();
-  if (m.hub.recording) {
+  if m.hub.recording {
     let running: ui.El[Msg][] = [ui.text("Session").weighted(500), head];
     return ui.card(running.concat(charts(log)).append(ui.button("End the session", Msg.Finish))).spaced(12.0).wide();
   }
-  if (log.len() == 0) {
+  if log.len() == 0 {
     return ui.card([ui.text("Session").weighted(500), ui.text("A session keeps one row of values for each second.").colored(ui.MUTED).wrapped(), ui.button("Start a session", Record)]).spaced(12.0).wide();
   }
   let rows: ui.El[Msg][] = [ui.text("Last session").weighted(500), head];
@@ -612,7 +612,7 @@ function session_card(m: Model): ui.El[Msg] {
 }
 
 function sensor_name(s: hub.Sensor): string {
-  return if (s.name.len() > 0) { s.name } else { s.address };
+  return if s.name.len() > 0 { s.name } else { s.address };
 }
 
 function sensor_row(s: hub.Sensor): ui.El[Msg] {
@@ -629,11 +629,11 @@ function sensor_row(s: hub.Sensor): ui.El[Msg] {
 
 function sensors_card(m: Model): ui.El[Msg] {
   let rows: ui.El[Msg][] = [ui.text("Sensors").weighted(500)];
-  if (m.hub.sensors.len() == 0) {
+  if m.hub.sensors.len() == 0 {
     rows = rows.append(ui.text("The app has no sensor yet.").colored(ui.MUTED));
   }
   for s in m.hub.sensors {
-    if (!s.leaving) {
+    if !s.leaving {
       rows = rows.append(sensor_row(s));
     }
   }
@@ -649,7 +649,7 @@ function wheel_card(m: Model): ui.El[Msg] {
     ui.text("The circumference of the wheel in millimetres gives the speed and the distance of a cycling sensor.").colored(ui.MUTED).wrapped(),
     ui.field("wheel", m.wheel, used).on_edit((text: string): Msg => Msg.Wheel(text)),
   ];
-  if (wheel_size(m.wheel).is_none()) {
+  if wheel_size(m.wheel).is_none() {
     let limits = "A wheel is from " + recorder.WHEEL_MIN.to_string() + " mm to " + recorder.WHEEL_MAX.to_string() + " mm. The app uses " + used + " mm.";
     rows = rows.append(ui.text(limits).colored(ui.MUTED).wrapped());
   }
@@ -665,7 +665,7 @@ function permission_card(): ui.El[Msg] {
 }
 
 function note_card(m: Model): ui.El[Msg][] {
-  if (m.note.len() == 0) {
+  if m.note.len() == 0 {
     return [];
   }
   return [ui.card([ui.text(m.note).wrapped(), ui.text_button("OK", Dismiss)]).spaced(4.0).wide()];
@@ -674,7 +674,7 @@ function note_card(m: Model): ui.El[Msg][] {
 // The way to the page of the phone as a sensor, with the state of the
 // sensor.
 function simulator_card(m: Model): ui.El[Msg] {
-  let state = if (m.sim.sim.running()) { simulator_screen.stage_text(m.sim.sim.stage) } else { "This phone can be a heart rate sensor for a second phone." };
+  let state = if m.sim.sim.running() { simulator_screen.stage_text(m.sim.sim.stage) } else { "This phone can be a heart rate sensor for a second phone." };
   return ui.card([
     ui.text("Sensor simulator").weighted(500),
     ui.text(state).colored(ui.MUTED).wrapped(),
@@ -684,7 +684,7 @@ function simulator_card(m: Model): ui.El[Msg] {
 
 function home(m: Model): ui.El[Msg] {
   let cards: ui.El[Msg][] = note_card(m);
-  if (!m.allowed) {
+  if !m.allowed {
     cards = cards.append(permission_card());
   }
   cards = cards.append(live(m)).append(session_card(m)).append(sensors_card(m)).append(wheel_card(m)).append(simulator_card(m));
@@ -696,7 +696,7 @@ function home(m: Model): ui.El[Msg] {
 pub function choices(h: hub.Hub): hub.Advert[] {
   let out: hub.Advert[] = [];
   for s in h.seen {
-    if (h.find(s.advert.address).is_none()) {
+    if h.find(s.advert.address).is_none() {
       out = out.append(s.advert);
     }
   }
@@ -704,7 +704,7 @@ pub function choices(h: hub.Hub): hub.Advert[] {
 }
 
 function choice_row(a: hub.Advert): ui.El[Msg] {
-  let name = if (a.name.len() > 0) { a.name } else { "No name" };
+  let name = if a.name.len() > 0 { a.name } else { "No name" };
   let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(a.address + " · " + a.rssi.to_string() + " dBm").sized(13.0).colored(ui.MUTED)]).spaced(2.0).wide();
   return ui.row([texts, ui.text_button("Add", Msg.Add(a.address)).described("Add " + name)]).spaced(12.0).aligned(ui.CENTER).wide();
 }
@@ -712,7 +712,7 @@ function choice_row(a: hub.Advert): ui.El[Msg] {
 function scan_page(m: Model): ui.El[Msg] {
   let found = choices(m.hub);
   let rows: ui.El[Msg][] = note_card(m);
-  if (found.len() == 0) {
+  if found.len() == 0 {
     rows = rows.append(ui.text("The app looks for heart rate, cycling, running and temperature sensors. Wake the sensor up, and keep it near the phone.").colored(ui.MUTED).wrapped());
   }
   for a in found {
@@ -725,7 +725,7 @@ function scan_page(m: Model): ui.El[Msg] {
 // The name of a service or of a characteristic: the name that Bluetooth
 // gives to it, or its UUID.
 pub function uuid_text(u: uuid.Uuid): string {
-  return match (u.name()) {
+  return match u.name() {
     Some(name) => name + " (" + u.brief() + ")",
     None => u.to_string(),
   };
@@ -742,17 +742,17 @@ pub function properties_text(properties: i32): string {
   ];
   let out: string[] = [];
   for (bit, name) in names {
-    if ((properties & bit) != 0) {
+    if (properties & bit) != 0 {
       out = out.append(name);
     }
   }
-  return if (out.len() == 0) { "no operation" } else { out.join(", ") };
+  return if out.len() == 0 { "no operation" } else { out.join(", ") };
 }
 
 // Bytes as pairs of hex digits, such as `01 A0`. Bytes that are all
 // letters, digits and signs of ASCII also give their text.
 pub function value_text(bytes: [u8]): string {
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return "No bytes";
   }
   let digits = hex.encode_upper(bytes);
@@ -762,10 +762,10 @@ pub function value_text(bytes: [u8]): string {
     pairs = pairs.append(slice_unchecked(digits, k * 2, k * 2 + 2).to_owned());
     printable = printable && bytes[k] >= 0x20 && bytes[k] < 0x7f;
   }
-  if (!printable) {
+  if !printable {
     return pairs.join(" ");
   }
-  return match (utf8.from_bytes(bytes)) {
+  return match utf8.from_bytes(bytes) {
     Ok(text) => pairs.join(" ") + " \"" + text + "\"",
     Err(_) => pairs.join(" "),
   };
@@ -773,7 +773,7 @@ pub function value_text(bytes: [u8]): string {
 
 // The line with the last value of the characteristic and its age.
 function held_line(m: Model, s: hub.Sensor, p: hub.Part): string {
-  return match (s.value_of(p.ch)) {
+  return match s.value_of(p.ch) {
     Some(h) => value_text(h.value) + " · " + ago(m.now - h.at),
     None => "No value yet",
   };
@@ -781,10 +781,10 @@ function held_line(m: Model, s: hub.Sensor, p: hub.Part): string {
 
 function ago(ms: i64): string {
   let seconds = ms / 1000;
-  if (seconds < 1) {
+  if seconds < 1 {
     return "now";
   }
-  if (seconds < 60) {
+  if seconds < 60 {
     return f"{seconds} s ago";
   }
   return f"{seconds / 60} min ago";
@@ -797,17 +797,17 @@ function part_controls(m: Model, s: hub.Sensor, k: i32): ui.El[Msg][] {
   let p = s.parts[k];
   let name = uuid_text(p.ch.id);
   let out: ui.El[Msg][] = [];
-  if ((p.properties & hub.PROPERTY_READ) != 0) {
+  if (p.properties & hub.PROPERTY_READ) != 0 {
     out = out.append(ui.outlined_button("Read", Msg.Read(s.address, k)).described("Read " + name));
   }
   let sends = (p.properties & (hub.PROPERTY_NOTIFY | hub.PROPERTY_INDICATE)) != 0;
-  if (sends && !hub.known(p.ch.id)) {
+  if sends && !hub.known(p.ch.id) {
     let on = s.link.subscribed(p.ch) != queue.Off;
     let say = "New values of " + name;
     out = out.append(ui.row([ui.text("New values").wide(), ui.toggle(on, say, Msg.Watch(s.address, k, !on))]).spaced(12.0).aligned(ui.CENTER).wide());
   }
-  if ((p.properties & (hub.PROPERTY_WRITE | hub.PROPERTY_WRITE_NO_RESPONSE)) != 0) {
-    let draft = if (m.draft_part == k) { m.draft } else { "" };
+  if (p.properties & (hub.PROPERTY_WRITE | hub.PROPERTY_WRITE_NO_RESPONSE)) != 0 {
+    let draft = if m.draft_part == k { m.draft } else { "" };
     out = out.append(ui.row([
       ui.field(f"write:{k}", draft, "Bytes in hex").on_edit((text: string): Msg => Typed(k, text)),
       ui.outlined_button("Write", Msg.Write(s.address, k)).described("Write to " + name),
@@ -819,7 +819,7 @@ function part_controls(m: Model, s: hub.Sensor, k: i32): ui.El[Msg][] {
 // The names of the descriptors of a characteristic, or "" when it has
 // none.
 pub function descriptors_text(descriptors: uuid.Uuid[]): string {
-  if (descriptors.len() == 0) {
+  if descriptors.len() == 0 {
     return "";
   }
   return "Descriptors: " + descriptors.map((d: uuid.Uuid) => uuid_text(d)).join(", ");
@@ -829,7 +829,7 @@ function part_rows(m: Model, s: hub.Sensor, k: i32): ui.El[Msg] {
   let p = s.parts[k];
   let rows: ui.El[Msg][] = [ui.text(uuid_text(p.ch.id)).wrapped(), ui.text(properties_text(p.properties)).sized(13.0).colored(ui.MUTED).wrapped()];
   let descriptors = descriptors_text(p.descriptors);
-  if (descriptors.len() > 0) {
+  if descriptors.len() > 0 {
     rows = rows.append(ui.text(descriptors).sized(13.0).colored(ui.MUTED).wrapped());
   }
   rows = rows.append(ui.text(held_line(m, s, p)).sized(13.0).colored(ui.MUTED).wrapped());
@@ -841,13 +841,13 @@ function service_cards(m: Model, s: hub.Sensor): ui.El[Msg][] {
   let cards: ui.El[Msg][] = [];
   let done: uuid.Uuid[] = [];
   for p in s.parts {
-    if (done.contains(p.ch.service)) {
+    if done.contains(p.ch.service) {
       continue;
     }
     done = done.append(p.ch.service);
     let rows: ui.El[Msg][] = [ui.text(uuid_text(p.ch.service)).weighted(500).wrapped()];
     for k in 0..s.parts.len() {
-      if (s.parts[k].ch.service == p.ch.service) {
+      if s.parts[k].ch.service == p.ch.service {
         rows = rows.append(part_rows(m, s, k));
       }
     }
@@ -865,7 +865,7 @@ function explore_page(m: Model, address: string): ui.El[Msg] {
     let s = m.hub.sensors[i];
     title = sensor_name(s);
     rows = rows.append(ui.text(state_text(s.link.state) + " · " + s.address).colored(ui.MUTED).wrapped());
-    if (s.parts.len() == 0) {
+    if s.parts.len() == 0 {
       rows = rows.append(ui.text("The app has no list of the services of this sensor yet.").colored(ui.MUTED).wrapped());
     }
     rows = rows.concat(service_cards(m, s));
@@ -877,7 +877,7 @@ function explore_page(m: Model, address: string): ui.El[Msg] {
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return match (m.page) {
+  return match m.page {
     Home => home(m),
     Scan => scan_page(m),
     Explore(address) => explore_page(m, address),
@@ -891,7 +891,7 @@ pub function saved(m: Model, k: kv.Store): kv.Store {
   let n = 0;
   let out = k;
   for s in m.hub.sensors {
-    if (!s.leaving) {
+    if !s.leaving {
       out = out.set(f"sensor.{n}.address", s.address).set(f"sensor.{n}.name", s.name);
       n += 1;
     }
@@ -913,7 +913,7 @@ pub function restored(own m: Model, now: i64, k: kv.Store): Model {
 }
 
 function system(e: android.Event): Option[Msg] {
-  match (e) {
+  match e {
     android.Start => {
       return Some(Shown(true));
     },

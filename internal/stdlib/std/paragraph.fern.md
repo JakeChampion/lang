@@ -216,7 +216,7 @@ pub function (it: Items) len(): i32 {
 // and the last line gets glue that fills it.
 pub function (own it: Items) finish(): Items {
   let n = it.kind.len();
-  if (n == 0 || it.kind[n - 1] != GLUE && it.kind[n - 1] != FIL) {
+  if n == 0 || it.kind[n - 1] != GLUE && it.kind[n - 1] != FIL {
     return it.penalty(INFINITE).fil(0);
   }
   let out = items();
@@ -312,8 +312,8 @@ function next_kept(it: Items): i32[] {
   let next = n;
   out = out.with(n, n);
   let i = n - 1;
-  while (i >= 0) {
-    if (is_kept(it.kind[i])) {
+  while i >= 0 {
+    if is_kept(it.kind[i]) {
       next = i;
     }
     out = out.with(i, next);
@@ -333,10 +333,10 @@ function sums_of(it: Items): Sums {
     let k = it.kind[i];
     let spaced = k <= FIL;
     ordered = ordered && (!spaced || it.width[i] >= 0) && (k != GLUE || it.stretch[i] >= 0);
-    width = width.with(i + 1, width[i] + (if (spaced) { it.width[i] as i64 } else { 0i64 }));
-    stretch = stretch.with(i + 1, stretch[i] + (if (k == GLUE) { it.stretch[i] as i64 } else { 0i64 }));
-    shrink = shrink.with(i + 1, shrink[i] + (if (k == GLUE) { it.shrink[i] as i64 } else { 0i64 }));
-    fil = fil.with(i + 1, fil[i] + (if (k == FIL) { 1 } else { 0 }));
+    width = width.with(i + 1, width[i] + (if spaced { it.width[i] as i64 } else { 0i64 }));
+    stretch = stretch.with(i + 1, stretch[i] + (if k == GLUE { it.stretch[i] as i64 } else { 0i64 }));
+    shrink = shrink.with(i + 1, shrink[i] + (if k == GLUE { it.shrink[i] as i64 } else { 0i64 }));
+    fil = fil.with(i + 1, fil[i] + (if k == FIL { 1 } else { 0 }));
   }
   return Sums { width: width, stretch: stretch, shrink: shrink, fil: fil, kept: next_kept(it), ordered: ordered };
 }
@@ -360,26 +360,26 @@ function cubed(r: i64): i32 {
 // by `s`: about 100 times the cube of `t / s`, and 10000 at the most. The
 // function gives the value that TeX gives.
 function badness(t: i64, s: i64): i32 {
-  if (t == 0i64) {
+  if t == 0i64 {
     return 0;
   }
-  if (s <= 0i64) {
+  if s <= 0i64 {
     return INF_BAD;
   }
   let r = t;
-  if (t <= 7230584i64) {
+  if t <= 7230584i64 {
     // No division is necessary for a quotient of 0, or of more than 1290.
-    if (s > t * 297i64) {
+    if s > t * 297i64 {
       return 0;
     }
-    if (s <= t * 297i64 / 1291i64) {
+    if s <= t * 297i64 / 1291i64 {
       return INF_BAD;
     }
     r = t * 297i64 / s;
-  } else if (s >= 1663497i64) {
+  } else if s >= 1663497i64 {
     r = t / (s / 297i64);
   }
-  if (r > 1290i64) {
+  if r > 1290i64 {
     return INF_BAD;
   }
   return cubed(r);
@@ -388,14 +388,14 @@ function badness(t: i64, s: i64): i32 {
 // The badness and the class of a line that is `shortfall` shorter than its
 // place: the badness times 4, plus the class.
 function stretched(shortfall: i64, stretch: i64, fil: i32): i32 {
-  if (fil != 0) {
+  if fil != 0 {
     return DECENT;
   }
-  if (shortfall > 7230584i64 && stretch < 1663497i64) {
+  if shortfall > 7230584i64 && stretch < 1663497i64 {
     return INF_BAD << 2 | VERY_LOOSE;
   }
   let b = badness(shortfall, stretch);
-  return b << 2 | (if (b > 99) { VERY_LOOSE } else if (b > 12) { LOOSE } else { DECENT });
+  return b << 2 | (if b > 99 { VERY_LOOSE } else if b > 12 { LOOSE } else { DECENT });
 }
 
 // Tells that a line with no glue without a limit, which is `shortfall`
@@ -409,8 +409,8 @@ function too_loose(reach: i64, shortfall: i64, stretch: i64): bool {
 
 // The same for a line that is `excess` longer than its place.
 function shrunk(excess: i64, shrink: i64): i32 {
-  let b = if (excess > shrink) { INF_BAD + 1 } else { badness(excess, shrink) };
-  return b << 2 | (if (b > 12) { TIGHT } else { DECENT });
+  let b = if excess > shrink { INF_BAD + 1 } else { badness(excess, shrink) };
+  return b << 2 | (if b > 12 { TIGHT } else { DECENT });
 }
 ```
 
@@ -466,7 +466,7 @@ function start_nodes(): Nodes {
 @noinline
 function width_of(p: Pass, l: i32): i64 {
   let m = p.widths.len();
-  return p.widths[if (l < m) { l - 1 } else { m - 1 }] as i64;
+  return p.widths[if l < m { l - 1 } else { m - 1 }] as i64;
 }
 
 // The demerits of a line of the badness `b` that ends at a break of the
@@ -474,25 +474,25 @@ function width_of(p: Pass, l: i32): i64 {
 // hyphen, and `apart` tells that their classes are not near.
 function demerits(o: Options, b: i32, pi: i32, both: bool, at_end: bool, apart: bool): i64 {
   let d = o.line_penalty as i64 + b as i64;
-  d = if (d >= 10000i64 || d <= -10000i64) { 100000000i64 } else { d * d };
+  d = if d >= 10000i64 || d <= -10000i64 { 100000000i64 } else { d * d };
   let cost = pi as i64;
-  if (pi > 0) {
+  if pi > 0 {
     d += cost * cost;
-  } else if (pi > EJECT) {
+  } else if pi > EJECT {
     d -= cost * cost;
   }
-  if (both) {
-    d += (if (at_end) { o.final_hyphen } else { o.double_hyphen }) as i64;
+  if both {
+    d += (if at_end { o.final_hyphen } else { o.double_hyphen }) as i64;
   }
-  return if (apart) { d + o.adjacent as i64 } else { d };
+  return if apart { d + o.adjacent as i64 } else { d };
 }
 
 // The active list of `nd` without the node `r`, which is after `prev`.
 @noinline
 function without(own nd: Nodes, prev: i32, r: i32): Nodes {
   let after = nd.next[r];
-  let tail = if (after == END) { prev } else { nd.tail };
-  if (prev == END) {
+  let tail = if after == END { prev } else { nd.tail };
+  if prev == END {
     return Nodes { ...nd, head: after, tail: tail, count: nd.count - 1 };
   }
   let next = nd.next;
@@ -513,10 +513,10 @@ function with_node(own nd: Nodes, b: i32, start: i32, fit: i32, total: i64, via:
   let totals = nd.total;
   let from = nd.from;
   let next = nd.next;
-  let head = if (prev == END) { made } else { nd.head };
-  let tail = if (r == END) { made } else { nd.tail };
+  let head = if prev == END { made } else { nd.head };
+  let tail = if r == END { made } else { nd.tail };
   nd = Nodes { ...nd, pos: [], start: [], line: [], fit: [], total: [], from: [], next: [], tail: tail, count: nd.count + 1 };
-  if (prev != END) {
+  if prev != END {
     next = next.with(prev, made);
   }
   return Nodes { ...nd, pos: pos.append(b), start: starts.append(start), line: lines.append(line), fit: fits.append(fit), total: totals.append(total), from: from.append(via), next: next.append(r), head: head };
@@ -527,12 +527,12 @@ function with_node(own nd: Nodes, b: i32, start: i32, fit: i32, total: i64, via:
 // list after `prev` and before `r`.
 @noinline
 function with_nodes(own nd: Nodes, p: Pass, b: i32, start: i32, flag: i32, minimum: i64, prev: i32, r: i32): Nodes {
-  let adjacent = if (p.o.adjacent < 0) { 0i64 - p.o.adjacent as i64 } else { p.o.adjacent as i64 };
-  let limit = if (minimum + adjacent >= AWFUL) { AWFUL - 1i64 } else { minimum + adjacent };
+  let adjacent = if p.o.adjacent < 0 { 0i64 - p.o.adjacent as i64 } else { p.o.adjacent as i64 };
+  let limit = if minimum + adjacent >= AWFUL { AWFUL - 1i64 } else { minimum + adjacent };
   let last = prev;
   for fit in 0..4 {
     let total = nd.least[fit];
-    if (total <= limit) {
+    if total <= limit {
       let via = nd.place[fit];
       let line = nd.line[via] + 1;
       nd = with_node(nd, b, start, fit | flag, total, via, line, last, r);
@@ -559,7 +559,7 @@ function recorded(own nd: Nodes, fit: i32, d: i64, r: i32): Nodes {
 struct Break { at: i32, cost: i32, flag: i32, start: i32, width: i64, stretch: i64, shrink: i64, fil: i32, at_end: bool }
 
 function break_at(s: Sums, p: Pass, b: i32, pi: i32, flag: i32, hyphen: i64): Break {
-  return Break { at: b, cost: if (pi <= -INFINITE) { EJECT } else { pi }, flag: flag, start: s.kept[if (flag != 0 && b < s.kept.len() - 1) { b + 1 } else { b }], width: s.width[b] + hyphen, stretch: s.stretch[b] + p.extra, shrink: s.shrink[b], fil: s.fil[b], at_end: b == s.kept.len() - 1 };
+  return Break { at: b, cost: if pi <= -INFINITE { EJECT } else { pi }, flag: flag, start: s.kept[if flag != 0 && b < s.kept.len() - 1 { b + 1 } else { b }], width: s.width[b] + hyphen, stretch: s.stretch[b] + p.extra, shrink: s.shrink[b], fil: s.fil[b], at_end: b == s.kept.len() - 1 };
 }
 
 // The badness and the class of the line from the item `from` to the break
@@ -569,10 +569,10 @@ function break_at(s: Sums, p: Pass, b: i32, pi: i32, flag: i32, hyphen: i64): Br
 @inline
 function line_fit(s: Sums, k: Break, from: i32, width: i64, open: bool, reach: i64): i32 {
   let shortfall = width - (k.width - s.width[from]);
-  if (shortfall > 0i64) {
+  if shortfall > 0i64 {
     let stretch = k.stretch - s.stretch[from];
     let fil = k.fil - s.fil[from];
-    if (open && fil == 0 && too_loose(reach, shortfall, stretch)) {
+    if open && fil == 0 && too_loose(reach, shortfall, stretch) {
       return TOO_LOOSE;
     }
     return stretched(shortfall, stretch, fil);
@@ -612,23 +612,23 @@ function try_break(own nd: Nodes, s: Sums, p: Pass, b: i32, pi: i32, flag: i32, 
   // line from the item `seen`.
   let seen = -1;
   let fb = 0;
-  while (true) {
-    let l = if (r == END) { 0x7fffffff } else { nd.line[r] };
-    if (l > old) {
+  while true {
+    let l = if r == END { 0x7fffffff } else { nd.line[r] };
+    if l > old {
       seen = -1;
-      if (minimum < AWFUL && (old != easy || r == END)) {
+      if minimum < AWFUL && (old != easy || r == END) {
         nd = with_nodes(nd, p, b, k.start, flag, minimum, prev, r);
-        prev = if (r == END) { prev } else { nd.pos.len() - 1 };
+        prev = if r == END { prev } else { nd.pos.len() - 1 };
         minimum = AWFUL;
       }
-      if (r == END) {
+      if r == END {
         break;
       }
-      old = if (l > easy) { 0x7ffffffe } else { l };
+      old = if l > easy { 0x7ffffffe } else { l };
       width = width_of(p, l);
     }
     let after = nd.next[r];
-    if (nd.start[r] != seen) {
+    if nd.start[r] != seen {
       seen = nd.start[r];
       fb = line_fit(s, k, seen, width, open, p.reach);
       // The nodes of the last class are in the order of their items. When
@@ -636,13 +636,13 @@ function try_break(own nd: Nodes, s: Sums, p: Pass, b: i32, pi: i32, flag: i32, 
       // it has glue without a limit. The last node starts after the break
       // when the items between them are discarded, and then its line can
       // have a negative count of such glue.
-      if (fb == TOO_LOOSE && s.ordered && l > easy && s.fil[nd.start[nd.tail]] == k.fil) {
+      if fb == TOO_LOOSE && s.ordered && l > easy && s.fil[nd.start[nd.tail]] == k.fil {
         prev = nd.tail;
         r = END;
         continue;
       }
     }
-    if (fb == TOO_LOOSE) {
+    if fb == TOO_LOOSE {
       prev = r;
       r = after;
       continue;
@@ -650,14 +650,14 @@ function try_break(own nd: Nodes, s: Sums, p: Pass, b: i32, pi: i32, flag: i32, 
     let bad = fb >> 2;
     let ends = bad > INF_BAD || k.cost == EJECT;
     let forced = ends && p.last && minimum == AWFUL && after == END && prev == END;
-    if (bad <= p.threshold || forced) {
-      let d = if (forced) { nd.total[r] } else { total_of(nd, p.o, k, r, bad, fb & 3) };
-      if (d <= nd.least[fb & 3]) {
+    if bad <= p.threshold || forced {
+      let d = if forced { nd.total[r] } else { total_of(nd, p.o, k, r, bad, fb & 3) };
+      if d <= nd.least[fb & 3] {
         nd = recorded(nd, fb & 3, d, r);
-        minimum = if (d < minimum) { d } else { minimum };
+        minimum = if d < minimum { d } else { minimum };
       }
     }
-    if (ends) {
+    if ends {
       nd = without(nd, prev, r);
     } else {
       prev = r;
@@ -672,11 +672,11 @@ function try_break(own nd: Nodes, s: Sums, p: Pass, b: i32, pi: i32, flag: i32, 
 @inline
 function cost_at(it: Items, p: Pass, i: i32): i32 {
   let k = it.kind[i];
-  if (k == BOX || k == HYPHEN && !p.hyphens) {
+  if k == BOX || k == HYPHEN && !p.hyphens {
     return INFINITE;
   }
-  if (k <= FIL) {
-    return if (i > 0 && is_kept(it.kind[i - 1])) { 0 } else { INFINITE };
+  if k <= FIL {
+    return if i > 0 && is_kept(it.kind[i - 1]) { 0 } else { INFINITE };
   }
   return it.stretch[i];
 }
@@ -685,13 +685,13 @@ function cost_at(it: Items, p: Pass, i: i32): i32 {
 // totals leave the list. Of the nodes with one total, the last one leaves.
 @noinline
 function narrowed(own nd: Nodes, limit: i32): Nodes {
-  while (nd.count > limit) {
+  while nd.count > limit {
     let worst = nd.head;
     let before = END;
     let prev = nd.head;
     let r = nd.next[nd.head];
-    while (r != END) {
-      if (nd.total[r] >= nd.total[worst]) {
+    while r != END {
+      if nd.total[r] >= nd.total[worst] {
         worst = r;
         before = prev;
       }
@@ -710,15 +710,15 @@ function pass_of(it: Items, s: Sums, p: Pass): Nodes {
   let n = it.kind.len();
   for i in 0..n {
     let cost = cost_at(it, p, i);
-    if (cost >= INFINITE) {
+    if cost >= INFINITE {
       continue;
     }
     let at_hyphen = it.kind[i] >= HYPHEN;
-    nd = try_break(nd, s, p, i, cost, if (at_hyphen) { 4 } else { 0 }, if (at_hyphen) { it.width[i] as i64 } else { 0i64 });
-    if (nd.head == END) {
+    nd = try_break(nd, s, p, i, cost, if at_hyphen { 4 } else { 0 }, if at_hyphen { it.width[i] as i64 } else { 0i64 });
+    if nd.head == END {
       return nd;
     }
-    if (p.o.active > 0 && nd.count > p.o.active) {
+    if p.o.active > 0 && nd.count > p.o.active {
       nd = narrowed(nd, p.o.active);
     }
   }
@@ -736,8 +736,8 @@ function pass_of(it: Items, s: Sums, p: Pass): Nodes {
 function best_of(nd: Nodes): i32 {
   let best = END;
   let r = nd.head;
-  while (r != END) {
-    if (best == END || nd.total[r] < nd.total[best]) {
+  while r != END {
+    if best == END || nd.total[r] < nd.total[best] {
       best = r;
     }
     r = nd.next[r];
@@ -748,29 +748,29 @@ function best_of(nd: Nodes): i32 {
 // The line of the items from `from` to the break at `to`, for a place of
 // the width `width`.
 function line_of(it: Items, s: Sums, from: i32, to: i32, width: i64, extra: i64): Line {
-  let hyphen = if (to < it.kind.len() && it.kind[to] >= HYPHEN) { it.width[to] as i64 } else { 0i64 };
+  let hyphen = if to < it.kind.len() && it.kind[to] >= HYPHEN { it.width[to] as i64 } else { 0i64 };
   let shortfall = width - (s.width[to] - s.width[from] + hyphen);
   let fil = s.fil[to] - s.fil[from];
-  if (shortfall > 0i64 && fil != 0) {
+  if shortfall > 0i64 && fil != 0 {
     return Line { from: from, to: to, ratio: 0.0, fill: (shortfall / (fil as i64)) as i32, badness: 0 };
   }
-  let room = if (shortfall > 0i64) { s.stretch[to] - s.stretch[from] } else { s.shrink[to] - s.shrink[from] };
-  let bad = if (shortfall > 0i64) { stretched(shortfall, room + extra, 0) >> 2 } else { shrunk(-shortfall, room) >> 2 };
-  let ratio = if (room <= 0i64) { 0.0 } else { shortfall as f64 / (room as f64) };
-  return Line { from: from, to: to, ratio: if (ratio < -1.0) { -1.0 } else { ratio }, fill: 0, badness: bad };
+  let room = if shortfall > 0i64 { s.stretch[to] - s.stretch[from] } else { s.shrink[to] - s.shrink[from] };
+  let bad = if shortfall > 0i64 { stretched(shortfall, room + extra, 0) >> 2 } else { shrunk(-shortfall, room) >> 2 };
+  let ratio = if room <= 0i64 { 0.0 } else { shortfall as f64 / (room as f64) };
+  return Line { from: from, to: to, ratio: if ratio < -1.0 { -1.0 } else { ratio }, fill: 0, badness: bad };
 }
 
 // The lines of the path that ends at the node `best`.
 function path_of(it: Items, s: Sums, p: Pass, nd: Nodes, best: i32): Line[] {
   let ends: i32[] = [];
   let r = best;
-  while (nd.from[r] != END) {
+  while nd.from[r] != END {
     ends = ends.append(r);
     r = nd.from[r];
   }
   let out: Line[] = [];
   let k = ends.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     let e = ends[k];
     let from = nd.from[e];
     out = out.append(line_of(it, s, nd.start[from], nd.pos[e], width_of(p, nd.line[from]), p.extra));
@@ -782,14 +782,14 @@ function path_of(it: Items, s: Sums, p: Pass, nd: Nodes, best: i32): Line[] {
 // The least quotient of `badness` that gives a badness of more than
 // `threshold`, or -1 when no badness is more.
 function reach_of(threshold: i32): i64 {
-  if (threshold >= INF_BAD) {
+  if threshold >= INF_BAD {
     return -1i64;
   }
   let r = 0i64;
   let step = 1024i64;
-  while (step > 0i64) {
+  while step > 0i64 {
     let next = r + step;
-    if (next <= 1291i64 && cubed(next - 1i64) <= threshold) {
+    if next <= 1291i64 && cubed(next - 1i64) <= threshold {
       r = next;
     }
     step >>= 1i64;
@@ -799,20 +799,20 @@ function reach_of(threshold: i32): i64 {
 
 // The count of the passes for `o`.
 function passes(o: Options): i32 {
-  if (o.emergency_stretch <= 0) {
+  if o.emergency_stretch <= 0 {
     return 2;
   }
-  return if (o.first_stretch > 0 && o.first_stretch < o.emergency_stretch) { 4 } else { 3 };
+  return if o.first_stretch > 0 && o.first_stretch < o.emergency_stretch { 4 } else { 3 };
 }
 
 // The pass with the number `number`: 1 does not break at a hyphen, 2 does,
 // and each later pass adds a stretch for an emergency.
 function pass_at(widths: i32[], o: Options, number: i32): Pass {
   let count = passes(o);
-  let stretch = if (number == 3 && count == 4) { o.first_stretch } else { o.emergency_stretch };
-  let extra = if (number >= 3) { stretch as i64 } else { 0i64 };
-  let threshold = if (number == 1) { o.pretolerance } else { o.tolerance };
-  let most = if (threshold > INF_BAD) { INF_BAD } else { threshold };
+  let stretch = if number == 3 && count == 4 { o.first_stretch } else { o.emergency_stretch };
+  let extra = if number >= 3 { stretch as i64 } else { 0i64 };
+  let threshold = if number == 1 { o.pretolerance } else { o.tolerance };
+  let most = if threshold > INF_BAD { INF_BAD } else { threshold };
   return Pass { widths: widths, o: o, threshold: most, last: number == count, extra: extra, hyphens: number > 1, reach: reach_of(most) };
 }
 
@@ -824,17 +824,17 @@ function pass_at(widths: i32[], o: Options, number: i32): Pass {
 // of lines is in the tolerance, some lines are too wide or too loose, and
 // their badness tells so.
 pub function lines_shaped(it: Items, widths: i32[], o: Options): Paragraph {
-  if (widths.len() == 0 || it.kind.len() == 0) {
+  if widths.len() == 0 || it.kind.len() == 0 {
     return Paragraph { lines: [], demerits: 0i64, pass: 0 };
   }
   let s = sums_of(it);
-  let number = if (o.pretolerance >= 0) { 1 } else { 2 };
+  let number = if o.pretolerance >= 0 { 1 } else { 2 };
   let count = passes(o);
-  while (number <= count) {
+  while number <= count {
     let p = pass_at(widths, o, number);
     let nd = pass_of(it, s, p);
     let best = best_of(nd);
-    if (best != END) {
+    if best != END {
       return Paragraph { lines: path_of(it, s, p, nd, best), demerits: nd.total[best], pass: number };
     }
     number += 1;

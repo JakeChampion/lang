@@ -14,11 +14,11 @@ function writer(measure: bool): BitWriter {
 function write_nybble(own w: BitWriter, code: i32): BitWriter {
   let count = w.count.get();
   w.count.set(count + 1);
-  if (w.measure) {
+  if w.measure {
     return w;
   }
   let value = code & 15;
-  if ((count & 1) == 0) {
+  if (count & 1) == 0 {
     return BitWriter { ...w, low: value };
   }
   let byte = (w.low | value << 4) as u8;
@@ -27,7 +27,7 @@ function write_nybble(own w: BitWriter, code: i32): BitWriter {
 
 @inline
 function put[const MEASURE: i32](own w: BitWriter, code: i32): BitWriter {
-  if (MEASURE != 0) {
+  if MEASURE != 0 {
     let count = w.count.get();
     w.count.set(count + 1);
     return w;
@@ -36,11 +36,11 @@ function put[const MEASURE: i32](own w: BitWriter, code: i32): BitWriter {
 }
 
 function quantizer[const MEASURE: i32](own w: BitWriter, q: i32, lead: bool): BitWriter {
-  if (lead) {
+  if lead {
     w = put[MEASURE](w, 15);
   }
   let code = q - 5;
-  if (code < 14) {
+  if code < 14 {
     return put[MEASURE](w, code);
   }
   w = put[MEASURE](w, 14);
@@ -49,10 +49,10 @@ function quantizer[const MEASURE: i32](own w: BitWriter, q: i32, lead: bool): Bi
 
 function build_quantizer(peak: f64): i32 {
   let q = (5.584962500721156 - 1.4426950408889634 * peak.log()) as i32;
-  if (q < 5) {
+  if q < 5 {
     q = 5;
   }
-  if (q > 31) {
+  if q > 31 {
     q = 31;
   }
   return q;
@@ -60,7 +60,7 @@ function build_quantizer(peak: f64): i32 {
 
 function quantize(value: f64, multiplier: f64): i32 {
   let q = analysis.unsigned_quantize(value.abs() * multiplier, 7);
-  if (value < 0.0) {
+  if value < 0.0 {
     return -q;
   }
   return q;
@@ -71,28 +71,28 @@ struct Zone { writer: BitWriter, next: i32 }
 function zone[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f64], ranks: [i32], begin: i32, end: i32, next0: i32, quant: f64, keep: i32): Zone {
   let current = begin;
   let next = next0;
-  while (true) {
-    while (current < end && ranks[current] >= keep) {
+  while true {
+    while current < end && ranks[current] >= keep {
       current += 1;
     }
-    if (current >= end) {
+    if current >= end {
       break;
     }
-    if ((coefs[current] * quant).abs() < 2.5) {
+    if (coefs[current] * quant).abs() < 2.5 {
       current += 1;
       continue;
     }
     let run = current - next;
-    while (run > 0) {
-      if (run <= 2) {
+    while run > 0 {
+      if run <= 2 {
         let a = quantize(coefs[next], quant);
         let b = 0;
-        if (run == 2) {
+        if run == 2 {
           b = quantize(coefs[next + 1], quant);
         }
-        if (a.abs() > 1 && (run == 1 || b.abs() > 1)) {
+        if a.abs() > 1 && (run == 1 || b.abs() > 1) {
           w = put[MEASURE](w, a);
-          if (run == 2) {
+          if run == 2 {
             w = put[MEASURE](w, b);
           }
           next += run;
@@ -102,29 +102,29 @@ function zone[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f64], 
       let count = 0;
       let code = 0;
       let nq = 0;
-      if (run >= 16) {
+      if run >= 16 {
         code = run - 16;
-        if (code > 511) {
+        if code > 511 {
           code = 511;
         }
         count = code + 16;
         nq = analysis.noise_quantizer(noise, 0, next, count, quant);
       }
-      if (nq != 0) {
+      if nq != 0 {
         w = put[MEASURE](w, 8);
         w = put[MEASURE](w, code >> 5);
         w = put[MEASURE](w, code >> 1);
         w = put[MEASURE](w, code & 1 | nq - 1 << 1);
-      } else if (run < 33) {
+      } else if run < 33 {
         count = run;
-        if (count > 16) {
+        if count > 16 {
           count = 16;
         }
         w = put[MEASURE](w, 0);
         w = put[MEASURE](w, count - 1);
       } else {
         count = run;
-        if (count > 288) {
+        if count > 288 {
           count = 288;
         }
         code = count - 33;
@@ -135,7 +135,7 @@ function zone[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f64], 
       next += count;
       run -= count;
     }
-    if (MEASURE != 0) {
+    if MEASURE != 0 {
       w = put[MEASURE](w, 2);
     } else {
       w = put[MEASURE](w, quantize(coefs[current], quant));
@@ -154,30 +154,30 @@ function subblock[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f6
   let start = -1;
   let minimum = 1000.0;
   let maximum = -1000.0;
-  while (true) {
-    while (current < end && ranks[current] >= keep) {
+  while true {
+    while current < end && ranks[current] >= keep {
       current += 1;
     }
     let lo = 0.0;
     let hi = maximum;
     let level = 0.0;
-    if (current < end) {
+    if current < end {
       level = coefs[current].abs();
       lo = level;
       hi = level;
-      if (minimum < lo) {
+      if minimum < lo {
         lo = minimum;
       }
-      if (maximum > hi) {
+      if maximum > hi {
         hi = maximum;
       }
-      if (start == -1) {
+      if start == -1 {
         start = current;
       }
     }
-    if (hi > lo * 4.0) {
+    if hi > lo * 4.0 {
       let q = build_quantizer(maximum);
-      if (q != previous) {
+      if q != previous {
         w = quantizer[MEASURE](w, q, previous != -1);
         previous = q;
       }
@@ -192,23 +192,23 @@ function subblock[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f6
       maximum = hi;
     }
     current += 1;
-    if (current > end) {
+    if current > end {
       break;
     }
   }
   let tail = end - next;
-  if (tail > 4) {
-    if (previous != -1) {
+  if tail > 4 {
+    if previous != -1 {
       w = put[MEASURE](w, 15);
     }
     let nq = 0;
     let decay = 0;
-    if (previous != -1 && tail >= 16) {
+    if previous != -1 && tail >= 16 {
       let params = analysis.noise_tail(noise, 0, next, tail, (1u64 << previous as u64) as f64);
       nq = params.0;
       decay = params.1;
     }
-    if (nq != 0) {
+    if nq != 0 {
       w = put[MEASURE](w, 15);
       w = put[MEASURE](w, nq - 1);
       w = put[MEASURE](w, decay >> 4);
@@ -217,7 +217,7 @@ function subblock[const MEASURE: i32](own w: BitWriter, coefs: [f64], noise: [f6
       w = put[MEASURE](w, 14);
       w = put[MEASURE](w, 15);
     }
-  } else if (tail > 0) {
+  } else if tail > 0 {
     w = put[MEASURE](w, 0);
     w = put[MEASURE](w, tail - 1);
   }
@@ -228,13 +228,13 @@ pub struct Encoded { bytes: u8[], bits: i32 }
 
 function pass_impl[const MEASURE: i32](coefs: [f64], noise: [f64], ranks: [i32], block_size: i32, channels: i32, control: i32, keep: i32): Encoded {
   let w = put[MEASURE](writer(MEASURE != 0), control);
-  if ((control & 8) != 0) {
+  if (control & 8) != 0 {
     w = put[MEASURE](w, control >> 4);
   }
   let at = 0;
   for ch in 0..channels {
     let pattern = windows.pattern(control);
-    while (pattern != 0) {
+    while pattern != 0 {
       let size = block_size >> (pattern & 7);
       w = subblock[MEASURE](w, coefs, noise, ranks, at, size, keep);
       at += size;
@@ -243,14 +243,14 @@ function pass_impl[const MEASURE: i32](coefs: [f64], noise: [f64], ranks: [i32],
   }
   let bytes = w.bytes;
   let count = w.count.get();
-  if (MEASURE == 0 && (count & 1) != 0) {
+  if MEASURE == 0 && (count & 1) != 0 {
     bytes = bytes.append(w.low as u8);
   }
   return Encoded { bytes: bytes, bits: (count + 1) / 2 * 8 };
 }
 
 pub function pass(coefs: [f64], noise: [f64], ranks: [i32], block_size: i32, channels: i32, control: i32, keep: i32, measure: bool): Encoded {
-  if (measure) {
+  if measure {
     return pass_impl[1](coefs, noise, ranks, block_size, channels, control, keep);
   }
   return pass_impl[0](coefs, noise, ranks, block_size, channels, control, keep);

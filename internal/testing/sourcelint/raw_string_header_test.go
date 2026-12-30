@@ -95,7 +95,7 @@ func coverageStringTransfer(chunk genFnChunk, name string, call int, allocator s
 	if rebound.MatchString(before[loads[0][1]:]) {
 		return false
 	}
-	handoff := regexp.MustCompile(`(?s)if\s*\(\s*` + identifier + `\s*!=\s*0\s+as\s+usize\s*\)\s*\{\s*__raw_store_ptr\(\s*__raw_cover\(\)\s*,\s*0\s*,\s*0\s+as\s+usize\s*\)\s*;\s*let\s+[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*string\s*)?=\s*$`)
+	handoff := regexp.MustCompile(`(?s)if\s+` + identifier + `\s*!=\s*0\s+as\s+usize\s*\{\s*__raw_store_ptr\(\s*__raw_cover\(\)\s*,\s*0\s*,\s*0\s+as\s+usize\s*\)\s*;\s*let\s+[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*string\s*)?=\s*$`)
 	if !handoff.MatchString(before) {
 		return false
 	}
@@ -141,7 +141,7 @@ func uniqueArrayAdoption(chunk genFnChunk, arg string, call int) bool {
 	if rebound.MatchString(chunk.text) {
 		return false
 	}
-	guard := regexp.MustCompile(`if\s*\(\s*__fern_rc_is_unique\(\s*` + name + `\s*\)\s*!=\s*0\s*\)\s*\{`)
+	guard := regexp.MustCompile(`if\s+__fern_rc_is_unique\(\s*` + name + `\s*\)\s*!=\s*0\s*\{`)
 	before := chunk.text[:call]
 	locs := guard.FindAllStringIndex(before, -1)
 	if len(locs) == 0 {
@@ -162,7 +162,7 @@ func uniqueArrayAdoption(chunk genFnChunk, arg string, call int) bool {
 func TestUniqueArrayAdoption(t *testing.T) {
 	const helper = `function adopt(a: usize): string {
   let n = __load_i32(a);
-  if (__fern_rc_is_unique(a) != 0) {
+  if __fern_rc_is_unique(a) != 0 {
     return __raw_string(a + 8, n);
   }
   return "";
@@ -174,7 +174,7 @@ func TestUniqueArrayAdoption(t *testing.T) {
 		{"guarded-header", helper, true},
 		{"guarded-spare-word", strings.Replace(helper, "a + 8", "a + 16", 1), true},
 		{"other-offset", strings.Replace(helper, "a + 8", "a + 24", 1), false},
-		{"unguarded", strings.Replace(helper, "if (__fern_rc_is_unique(a) != 0)", "if (n > 0)", 1), false},
+		{"unguarded", strings.Replace(helper, "if __fern_rc_is_unique(a) != 0", "if n > 0", 1), false},
 		{"after-guard", strings.Replace(helper, "    return __raw_string(a + 8, n);\n  }", "  }\n  return __raw_string(a + 8, n);", 1), false},
 		{"other-guard", strings.Replace(helper, "__fern_rc_is_unique(a)", "__fern_rc_is_unique(n)", 1), false},
 		{"array-parameter", strings.Replace(helper, "a: usize", "a: i32[]", 1), false},
@@ -224,7 +224,7 @@ func TestCoverageStringTransfer(t *testing.T) {
 }`
 	const report = `function __fern_cov_report(): () {
   let t: usize = __raw_load_ptr(__raw_cover(), 0);
-  if (t != 0 as usize) {
+  if t != 0 as usize {
     __raw_store_ptr(__raw_cover(), 0, 0 as usize);
     let table_own: string = __raw_string(t, __FERN_COVER_COUNT * 8 + 8);
   }
@@ -243,11 +243,11 @@ func TestCoverageStringTransfer(t *testing.T) {
 		{"incremented-allocation", strings.Replace(producer, "  __raw_store_ptr", "  t++;\n  __raw_store_ptr", 1), report, "t", false},
 		{"uncleared-slot", producer, strings.Replace(report, "__raw_store_ptr(__raw_cover(), 0, 0 as usize);", "", 1), "t", false},
 		{"wrong-clear-slot", producer, strings.Replace(report, "__raw_cover(), 0, 0 as usize", "__raw_cover(), 1, 0 as usize", 1), "t", false},
-		{"missing-null-guard", producer, strings.Replace(report, "if (t != 0 as usize)", "if (true)", 1), "t", false},
-		{"reassigned-pointer", producer, strings.Replace(report, "  if (t", "  t = __raw_cover();\n  if (t", 1), "t", false},
-		{"compound-reassignment", producer, strings.Replace(report, "  if (t", "  t += 8;\n  if (t", 1), "t", false},
+		{"missing-null-guard", producer, strings.Replace(report, "if t != 0 as usize", "if true", 1), "t", false},
+		{"reassigned-pointer", producer, strings.Replace(report, "  if t", "  t = __raw_cover();\n  if t", 1), "t", false},
+		{"compound-reassignment", producer, strings.Replace(report, "  if t", "  t += 8;\n  if t", 1), "t", false},
 		{"offset-load", producer, strings.Replace(report, "__raw_load_ptr(__raw_cover(), 0);", "__raw_load_ptr(__raw_cover(), 0) + 8;", 1), "t", false},
-		{"shadowed-pointer", producer, strings.Replace(report, "  if (t", "  let t: usize = __raw_cover();\n  if (t", 1), "t", false},
+		{"shadowed-pointer", producer, strings.Replace(report, "  if t", "  let t: usize = __raw_cover();\n  if t", 1), "t", false},
 		{"foreign-pointer", producer, report, "foreign", false},
 		{"different-consumer", producer, strings.Replace(report, "__fern_cov_report", "different", 1), "t", false},
 	}

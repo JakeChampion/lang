@@ -169,7 +169,7 @@ func TestUnifiedDiffLargeMostlyChangedFile(t *testing.T) {
 	const lines = 50000
 	stmts := []string{
 		"let total = total + width;",
-		"if (n > 0) {",
+		"if n > 0 {",
 		"}",
 		"return acc;",
 		"push(out, item);",

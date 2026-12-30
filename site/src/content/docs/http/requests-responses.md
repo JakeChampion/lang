@@ -45,7 +45,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let parts: string[] = req.path.split("?");
     let query: string = "";
-    if (parts.len() > 1) {
+    if parts.len() > 1 {
         query = parts[1];
     }
     let q: string = url.query_get(query, "q").unwrap_or("");
@@ -117,7 +117,7 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, http.HttpError] {
     let name: string = req.headers.get("x-name")
         .ok_or(http.fail(400, "send an x-name header"))?;
-    if (name.len() > 64) {
+    if name.len() > 64 {
         return Err(http.fail(413, "that name is too long"));
     }
     return Ok(http.plain("hello, " + name + "\n"));
@@ -145,7 +145,7 @@ enum ShopError { OutOfStock(string), Closed }
 
 impl http.ToResponse for ShopError {
     function (self: ShopError) to_response(): HttpResponse {
-        match (self) {
+        match self {
             OutOfStock(item) => { return http.problem(409, "Out of stock", item + " is sold out"); },
             Closed => { return http.problem(503, "", "the shop is closed").with_header("retry-after", "3600"); }
         }
@@ -153,7 +153,7 @@ impl http.ToResponse for ShopError {
 }
 
 function buy(item: string): Result[string, ShopError] {
-    if (item == "axe") {
+    if item == "axe" {
         return Err(OutOfStock(item));
     }
     return Ok(item);
@@ -213,7 +213,7 @@ import "std/platform";
 import "std/time";
 
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, cookie.CookieError] {
-    match (req.cookie("sid")) {
+    match req.cookie("sid") {
         Some(sid) => { return Ok(http.plain("welcome back, " + sid + "\n")); },
         None => {}
     }

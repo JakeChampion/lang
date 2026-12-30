@@ -21,8 +21,8 @@ const OPEN_NANOS: i64 = 5000000000i64;
 
 // The text of `input` for a host that gives no events to a system.
 pub function describe(input: host.Input): string {
-  return match (input) {
-    host.Key(k) => "key " + k.usage.to_string() + (if (k.down) { " down" } else { " up" }),
+  return match input {
+    host.Key(k) => "key " + k.usage.to_string() + (if k.down { " down" } else { " up" }),
     host.Pointer(p) => "pointer " + p.kind.to_string() + " button " + p.button.to_string() + " at " + p.x.to_string() + " " + p.y.to_string(),
     host.Text(t) => "text " + t.len().to_string(),
   };
@@ -37,28 +37,28 @@ function serve(own p: peer.Peer, number: i32, format: frame.Format, picture: (i3
   let pin: u8[] = [];
   let shown = 0;
   let last = -1i64;
-  while (true) {
+  while true {
     let (next, inputs) = e.step();
     e = next;
     for input in inputs {
       give(input);
     }
-    if (pin.len() == 0 && e.peer.open() && e.peer.kind == session.PAIR) {
+    if pin.len() == 0 && e.peer.open() && e.peer.kind == session.PAIR {
       pin = e.peer.remote_key();
       print("paired " + hex.encode(pin));
       paired(pin);
     }
     let passed = clock.monotonic_nanos() - start;
-    if (e.over() || !e.peer.open() && passed > OPEN_NANOS) {
+    if e.over() || !e.peer.open() && passed > OPEN_NANOS {
       break;
     }
     let tick = passed / PICTURE_NANOS;
-    if (tick > last) {
+    if tick > last {
       last = tick;
       latest = picture(tick as i32).unwrap_or(latest);
       let (after, sent) = e.show(latest, (passed / 1000i64) as u64);
       e = after;
-      if (sent) {
+      if sent {
         shown += 1;
       }
     }
@@ -83,16 +83,16 @@ pub struct Settings { address: net.IpAddr, port: i32, key: u8[], secret: u8[], p
 // refuses the socket. A host with no beacon accepts clients that know its
 // address.
 function beacon(s: Settings, name: string, port: i32, public_key: u8[]): Option[discovery.Beacon] {
-  if (s.name.len() == 0) {
+  if s.name.len() == 0 {
     return None;
   }
   let addrs: net.IpAddr[] = [];
-  if (!s.address.is_unspecified()) {
+  if !s.address.is_unspecified() {
     addrs = [s.address];
   }
-  match (discovery.open(discovery.service(s.name, port, public_key, addrs), s.iface)) {
+  match discovery.open(discovery.service(s.name, port, public_key, addrs), s.iface) {
     Ok(b) => {
-      match (b.announce()) {
+      match b.announce() {
         Ok(_) => {
           print("announced " + s.name);
         },
@@ -120,7 +120,7 @@ pub function run(s: Settings, name: string, format: frame.Format, picture: (i32)
     eprint(name + ": the key is not valid");
     return 2;
   };
-  if (s.secret.len() != 0 && s.secret.len() != session.KEY_LEN) {
+  if s.secret.len() != 0 && s.secret.len() != session.KEY_LEN {
     eprint(name + ": the secret is not valid");
     return 2;
   }
@@ -141,11 +141,11 @@ pub function run(s: Settings, name: string, format: frame.Format, picture: (i32)
   let pins = s.pins;
   let latest: u32[] = [];
   let done = 0;
-  while (sessions == 0 || done < sessions) {
+  while sessions == 0 || done < sessions {
     let Some(l) = link.accept(listener) else {
       latest = picture(0).unwrap_or(latest);
       if let Some(b) = found {
-        while (b.answer()) {}
+        while b.answer() {}
       }
       clock.sleep_millis(5i64);
       continue;
@@ -153,7 +153,7 @@ pub function run(s: Settings, name: string, format: frame.Format, picture: (i32)
     done += 1;
     let (pin, kept) = serve(peer.host(l, id, secret, pins), done, format, picture, give, paired, latest);
     latest = kept;
-    if (pin.len() > 0) {
+    if pin.len() > 0 {
       pins = pins.append(pin);
       secret = [];
     }

@@ -7,7 +7,7 @@ import "aac_kernel_check" as ref;
 
 function stream(name: string): Result[u8[], string] {
   for v in aac_crc_vectors.vectors() {
-    if (v.name == name) {
+    if v.name == name {
       return ref.unpack(v.bytes);
     }
   }
@@ -38,7 +38,7 @@ function single_block(): test.TestOutcome {
   };
   let frame = (bytes[3] as i32 & 3) << 11 | bytes[4] as i32 << 3 | bytes[5] as i32 >> 5;
   for at in frame * 8..frame * 8 + 267 {
-    if (at < frame * 8 + 56 || at >= frame * 8 + 75) {
+    if at < frame * 8 + 56 || at >= frame * 8 + 75 {
       if let Ok(_) = aac.decode(bytes.with(at / 8, bytes[at / 8] ^ 1u8 << (7 - at % 8) as u8), pcm.default_limits()) {
         return test.fail("a flip of protected bit " + at.to_string() + " decodes");
       }
@@ -46,7 +46,7 @@ function single_block(): test.TestOutcome {
   }
   for at in frame + 7..frame + 9 {
     for bit in 0..8 {
-      if (!checksum(bytes, at, bit)) {
+      if !checksum(bytes, at, bit) {
         return test.fail("a flip of the stored CRC is not a checksum error");
       }
     }
@@ -66,7 +66,7 @@ function multi_block(): test.TestOutcome {
     let first_end = header_crc + 2 + (bytes[7] as i32 << 8 | bytes[8] as i32);
     for at in [header_crc, header_crc + 1, first_end - 2, first_end - 1, size - 2, size - 1] {
       for bit in 0..8 {
-        if (!checksum(bytes, at, bit)) {
+        if !checksum(bytes, at, bit) {
           return test.fail(name + " CRC byte " + at.to_string() + " bit " + bit.to_string());
         }
       }
@@ -85,7 +85,7 @@ function data_and_fill(): test.TestOutcome {
   };
   for at in 15..19 {
     for bit in 0..8 {
-      if (!checksum(bytes, at, bit)) {
+      if !checksum(bytes, at, bit) {
         return test.fail("data element byte " + at.to_string());
       }
     }

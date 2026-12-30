@@ -12,7 +12,7 @@ function independent(): test.TestOutcome {
     samples = samples.append(f32_from_bits(bits as i32));
   }
   let ref = mp3_input_check.Reference { sample_rate: 8000, channels: 1, frames: 576i64, start: mp3_seek_smoke_vectors.POSITION, samples: samples };
-  return match (mp3_input_check.run(bytes, ref, 1, false)) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+  return match mp3_input_check.run(bytes, ref, 1, false) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
 }
 
 function main(): i32 {

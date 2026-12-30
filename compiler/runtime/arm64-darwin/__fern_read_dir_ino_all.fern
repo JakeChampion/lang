@@ -1,36 +1,36 @@
 function __fern_read_dir_ino_all(path: string): Result[DirEntry[], IoError] {
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let plen = path.len();
   let pathz = __raw_alloc(plen + 1);
   let i = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i += 1;
   }
   __raw_store8(pathz, plen, 0);
   let fd = __syscall3(463, -2, pathz as i64, 1048576) as i32;
   let pathz_own = __raw_string(pathz, plen + 1);
-  if (fd < 0) {
+  if fd < 0 {
     return Err(__fern_io_error(-fd, __fern_path_copy(pathz_own, plen)));
   }
   let basep = __raw_alloc(8);
   let names: DirEntry[] = [];
   let bad = 0;
   let done = 0;
-  while (done == 0) {
+  while done == 0 {
     let buf = __raw_alloc(65536);
     let n = __syscall4(344, fd as i64, buf as i64, 65536, basep as i64) as i32;
-    if (n <= 0) {
+    if n <= 0 {
       done = 1;
       bad = n;
     } else {
       let pos = 0;
-      while (pos < n) {
+      while pos < n {
         let reclen = __raw_load8(buf, pos + 16) + __raw_load8(buf, pos + 17) * 256;
         let nlen = __raw_load8(buf, pos + 18) + __raw_load8(buf, pos + 19) * 256;
-        if (__fern_utf8_valid(buf + pos as usize + 21, nlen) == 0) {
+        if __fern_utf8_valid(buf + pos as usize + 21, nlen) == 0 {
           bad = -92;
           done = 1;
           pos = n;
@@ -46,7 +46,7 @@ function __fern_read_dir_ino_all(path: string): Result[DirEntry[], IoError] {
   }
   let basep_own = __raw_string(basep, 8);
   __syscall3(6, fd as i64, 0, 0);
-  if (bad < 0) {
+  if bad < 0 {
     return Err(__fern_io_error(-bad, __fern_path_copy(pathz_own, plen)));
   }
   return Ok(names);

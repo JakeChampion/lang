@@ -9,21 +9,21 @@ function main(): i32 {
   let dump_eh = false;
   let dump_eh_darwin = false;
   for i in 0..av.len() {
-    if (av[i] == "-words") {
+    if av[i] == "-words" {
       dump = true;
     }
-    if (av[i] == "-data") {
+    if av[i] == "-data" {
       dump_data = true;
     }
-    if (av[i] == "-ehframe") {
+    if av[i] == "-ehframe" {
       dump_eh = true;
     }
-    if (av[i] == "-ehframe-darwin") {
+    if av[i] == "-ehframe-darwin" {
       dump_eh_darwin = true;
     }
   }
   let src = "";
-  match (io.read_all_stdin()) {
+  match io.read_all_stdin() {
     Ok(text) => {
       src = text;
     },
@@ -41,35 +41,35 @@ function main(): i32 {
   let code = arm64_native.arm64_code_len(p);
   print("text=" + code.to_string() + " data=" + p.data.len().to_string()
     + " bump=" + __heap_bump_bytes().to_string() + " ro=" + (pa2.text.len() - code).to_string() + "\n");
-  if (p.unknown.len() > 0) {
+  if p.unknown.len() > 0 {
     for u in 0..p.unknown.len() {
       print("unknown=" + p.unknown[u]);
     }
   }
-  if (dump) {
+  if dump {
     let b = 0;
-    while (b + 3 < code) {
+    while b + 3 < code {
       let w: i64 = pa2.text[b] as i64 | pa2.text[b + 1] as i64 << 8
         | pa2.text[b + 2] as i64 << 16 | pa2.text[b + 3] as i64 << 24;
       print("word " + (b / 4).to_string() + " " + w.to_string());
       b += 4;
     }
   }
-  if (dump_data) {
+  if dump_data {
     for d in 0..p.data.len() {
       print("data " + d.to_string() + " " + p.data[d].to_string());
     }
   }
-  if (dump_eh) {
+  if dump_eh {
     let eh = arm64_native.arm64_eh_frame(p, 4194304 as i64, 4194560 as i64);
     let e = 0;
-    while (e < eh.len()) {
+    while e < eh.len() {
       print("eh " + e.to_string() + " " + eh[e].to_string());
       e += 1;
     }
     let hdr = arm64_native.arm64_eh_frame_hdr(p, 4194304 as i64, 4194560 as i64, 4194432 as i64);
     e = 0;
-    while (e < hdr.len()) {
+    while e < hdr.len() {
       print("hdr " + e.to_string() + " " + hdr[e].to_string());
       e += 1;
     }
@@ -78,7 +78,7 @@ function main(): i32 {
       print("dbg " + e.to_string() + " " + dbg[e].to_string());
     }
   }
-  if (dump_eh_darwin) {
+  if dump_eh_darwin {
     let deh = arm64_native.arm64_eh_frame_darwin(p, 4194304 as i64, 4194560 as i64);
     for de in 0..deh.len() {
       print("eh " + de.to_string() + " " + deh[de].to_string());

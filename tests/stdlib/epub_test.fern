@@ -86,7 +86,7 @@ function opened(bytes: u8[]): epub.Book {
 function shown_items(book: epub.Book): string {
   let out: string[] = [];
   for item in book.items {
-    out = out.append(item.id + "=" + item.path + (if (item.properties == "") { "" } else { " [" + item.properties + "]" }));
+    out = out.append(item.id + "=" + item.path + (if item.properties == "" { "" } else { " [" + item.properties + "]" }));
   }
   return out.join("; ");
 }
@@ -94,7 +94,7 @@ function shown_items(book: epub.Book): string {
 function shown_toc(book: epub.Book): string {
   let out: string[] = [];
   for p in book.toc {
-    out = out.append(p.depth.to_string() + " " + p.title + " -> " + p.path + (if (p.fragment == "") { "" } else { "#" + p.fragment }) + " @" + p.item.to_string());
+    out = out.append(p.depth.to_string() + " " + p.title + " -> " + p.path + (if p.fragment == "" { "" } else { "#" + p.fragment }) + " @" + p.item.to_string());
   }
   return out.join("; ");
 }
@@ -102,7 +102,7 @@ function shown_toc(book: epub.Book): string {
 function shown_spine(book: epub.Book): string {
   let out: string[] = [];
   for r in book.spine {
-    out = out.append(book.items[r.item].id + (if (r.linear) { "" } else { " (not linear)" }));
+    out = out.append(book.items[r.item].id + (if r.linear { "" } else { " (not linear)" }));
   }
   return out.join("; ");
 }
@@ -129,7 +129,7 @@ function test_nav(book: epub.Book): test.TestOutcome {
 }
 
 function text_of(book: epub.Book, result: Result[u8[], epub.EpubError]): string {
-  return match (result) {
+  return match result {
     Ok(data) => data.len().to_string() + " bytes",
     Err(e) => e.message(),
   };
@@ -139,7 +139,7 @@ function test_read(book: epub.Book): test.TestOutcome {
   let Ok(d) = book.document(1) else {
     return test.fail("the content document does not parse");
   };
-  let bad = match (book.document(2)) {
+  let bad = match book.document(2) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
@@ -262,8 +262,8 @@ function test_fonts(): test.TestOutcome {
   ]));
   let got: string[] = [];
   for index in 0..5 {
-    got = got.append(match (book.read(index)) {
-      Ok(data) => if (data.len() == plain.len() && data.len() == 3000 && crypto.sha1(data).len() == 20 && same(data, plain)) { "plain" } else { "different" },
+    got = got.append(match book.read(index) {
+      Ok(data) => if data.len() == plain.len() && data.len() == 3000 && crypto.sha1(data).len() == 20 && same(data, plain) { "plain" } else { "different" },
       Err(e) => e.message(),
     });
   }
@@ -276,11 +276,11 @@ function test_fonts(): test.TestOutcome {
 }
 
 function same(a: u8[], b: u8[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -288,7 +288,7 @@ function same(a: u8[], b: u8[]): bool {
 }
 
 function refusal(bytes: u8[], o: epub.Options): string {
-  return match (epub.open_with(bytes, o)) {
+  return match epub.open_with(bytes, o) {
     Ok(book) => "ok " + book.items.len().to_string() + " " + book.spine.len().to_string() + " " + book.toc.len().to_string(),
     Err(e) => e.message(),
   };
@@ -326,7 +326,7 @@ function test_hostile(): test.TestOutcome {
   let o = epub.options();
   // A file of 70000 zeros is less than a kilobyte in the archive.
   let zeros: u8[] = [0u8];
-  while (zeros.len() < 70000) {
+  while zeros.len() < 70000 {
     zeros = zeros.concat(zeros);
   }
   zeros = zeros.take(70000);
@@ -361,7 +361,7 @@ function test_hostile(): test.TestOutcome {
 // A book opens or gives an error for any bytes, and each list of an open
 // book reads to its end.
 function check_any(input: u8[]): test.TestOutcome {
-  match (epub.open_with(input, epub.Options { limit: 65536 })) {
+  match epub.open_with(input, epub.Options { limit: 65536 }) {
     Ok(book) => {
       let read = shown_items(book).len() + shown_toc(book).len() + shown_spine(book).len();
       for index in 0..book.items.len().min(8) {
@@ -372,12 +372,12 @@ function check_any(input: u8[]): test.TestOutcome {
           read += d.text(d.root()).len();
         }
       }
-      if (read < 0 || book.cover >= book.items.len()) {
+      if read < 0 || book.cover >= book.items.len() {
         return test.fail("the lists of the book are not correct");
       }
     },
     Err(e) => {
-      if (e.reason == "") {
+      if e.reason == "" {
         return test.fail("an error has no reason");
       }
     }

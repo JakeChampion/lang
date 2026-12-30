@@ -85,7 +85,7 @@ function italic_weights(): i32[] {
 // The sans-serif fonts of the system.
 function system_fonts(ctx: usize): text.Fonts {
   let fs = text.system_with_italics(ctx, "sans-serif", weights(), italic_weights());
-  if (fs.faces.len() > 0) {
+  if fs.faces.len() > 0 {
     return fs;
   }
   return text.system_with_italics(ctx, "Roboto", weights(), italic_weights());
@@ -94,7 +94,7 @@ function system_fonts(ctx: usize): text.Fonts {
 // `under` gives the picture that an app draws under its screen: the
 // painter, and the drawer of the picture or None for no picture.
 function present(own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): painter.Painter {
-  if (!painter.attached(p)) {
+  if !painter.attached(p) {
     return painter.present_cpu_new(p, window, nodes, background);
   }
   let passes = [scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }];
@@ -107,7 +107,7 @@ function present(own p: painter.Painter, window: usize, nodes: scene.Node[], bac
 
 // Shows the keyboard on `text`, for a field of one line or of more lines.
 function show_keyboard(ctx: usize, text: string, lines: bool): () {
-  if (lines) {
+  if lines {
     keyboard.show(ctx, text, android.INPUT_LINES, android.ACTION_DONE);
   } else {
     keyboard.show(ctx, text, android.INPUT_TEXT, android.ACTION_DONE);

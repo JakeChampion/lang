@@ -99,7 +99,7 @@ function app_main(ctx: usize): usize {
 
 // The canvas off the window of the engine `slot`, when it is on it.
 function off(s: App, slot: i32): App {
-  if (s.on != slot) {
+  if s.on != slot {
     return s;
   }
   if let Some(c) = s.canvas {
@@ -112,7 +112,7 @@ function off(s: App, slot: i32): App {
 // colour is the place of the home screen among its pages.
 function frame(s: App): App {
   let views = s.engines.drawable();
-  if (views.len() == 0) {
+  if views.len() == 0 {
     return s;
   }
   let v = views[0];
@@ -120,13 +120,13 @@ function frame(s: App): App {
     return s;
   };
   let canvas = s.canvas;
-  if (canvas.is_none()) {
+  if canvas.is_none() {
     canvas = gl.open_context();
   }
   let Some(c) = canvas else {
     return s;
   };
-  if (s.on != v.engine.slot) {
+  if s.on != v.engine.slot {
     c = c.attach(w);
     log.info("papertest: canvas " + v.engine.slot.to_string());
   }
@@ -139,7 +139,7 @@ function frame(s: App): App {
 // The main colours of the wallpaper for the theme of the system.
 function colors(ctx: usize): wallpaper.Colors {
   let dark = android.night_mode(ctx);
-  let primary = if (dark) { draw.rgb(20, 30, 60) } else { draw.rgb(120, 60, 120) };
+  let primary = if dark { draw.rgb(20, 30, 60) } else { draw.rgb(120, 60, 120) };
   return wallpaper.Colors { primary: primary, secondary: None, tertiary: None, dark_text: !dark, dark_theme: dark };
 }
 
@@ -161,7 +161,7 @@ function step(own s: App, e: android.Event): App {
     }
     if let wallpaper.Touched(en, action, _, _) = ev {
       // A finger that goes down changes the colour.
-      if (action == 0) {
+      if action == 0 {
         let green = (next.green + 40) % 256;
         log.info("papertest: touch " + en.slot.to_string() + " green " + green.to_string());
         return frame(App { ...next, green: green });

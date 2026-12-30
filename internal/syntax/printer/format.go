@@ -1415,6 +1415,9 @@ func headerNeedsParens(e ast.Expr) bool {
 	case *ast.Assign:
 		return headerNeedsParens(x.Target) || headerNeedsParens(x.Value)
 	case *ast.Call:
+		if x.IsPipe && len(x.Args) > 0 {
+			return headerNeedsParens(x.Args[max(x.PipeHole-1, 0)]) || headerNeedsParens(x.Callee)
+		}
 		return headerNeedsParens(x.Callee)
 	}
 	return false
@@ -1496,9 +1499,9 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 			f.formatAssert(x)
 			return
 		}
-		f.b.WriteString("if (")
-		f.formatExpr(x.Cond, precLowest)
-		f.b.WriteString(") ")
+		f.b.WriteString("if ")
+		f.formatHeaderExpr(x.Cond)
+		f.b.WriteString(" ")
 		next := 0
 		if els, ok := x.Else.(*ast.Block); ok {
 			next = startLine(els.Stmts)
@@ -1512,9 +1515,9 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 		}
 	case *ast.While:
 		f.formatLoopLabel(x.Label)
-		f.b.WriteString("while (")
-		f.formatExpr(x.Cond, precLowest)
-		f.b.WriteString(") ")
+		f.b.WriteString("while ")
+		f.formatHeaderExpr(x.Cond)
+		f.b.WriteString(" ")
 		f.formatStmt(x.Body, depth)
 	case *ast.Loop:
 		f.formatLoopLabel(x.Label)
@@ -1607,9 +1610,9 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 			}
 			return
 		}
-		f.b.WriteString("match (")
-		f.formatExpr(x.Tag, precLowest)
-		f.b.WriteString(") {")
+		f.b.WriteString("match ")
+		f.formatHeaderExpr(x.Tag)
+		f.b.WriteString(" {")
 		if x.P.Line > 0 && len(arms) > 0 && (arms[0].P.Line > x.P.Line || x.End.Line == x.P.Line) {
 			f.emitTrailing(x.P.Line)
 		}
@@ -2262,9 +2265,9 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 		if needsParens {
 			f.b.WriteByte('(')
 		}
-		f.b.WriteString("if (")
-		f.formatExpr(x.Cond, 0)
-		f.b.WriteString(") ")
+		f.b.WriteString("if ")
+		f.formatHeaderExpr(x.Cond)
+		f.b.WriteString(" ")
 		f.formatBranch(x.Then, x.ThenOpen)
 		f.formatElseBranch(x.Else, x.ElseChained, x.ElseOpen)
 		if needsParens {
@@ -2425,9 +2428,9 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 // written on lines after the brace that opens them, or when an arm group
 // does not fit on one line.
 func (f *formatter) formatMatchExpr(x *ast.MatchExpr) {
-	f.b.WriteString("match (")
-	f.formatExpr(x.Tag, precLowest)
-	f.b.WriteString(") {")
+	f.b.WriteString("match ")
+	f.formatHeaderExpr(x.Tag)
+	f.b.WriteString(" {")
 	end := f.closes[x.ArmsOpen]
 	defer func(restore func()) {
 		restore()

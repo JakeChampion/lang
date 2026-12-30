@@ -5,13 +5,13 @@ import "std/i32";
 
 function test_of_dedup(): test.TestOutcome {
   let s = pset.of([3, 1, 2, 3, 1]);
-  if (s.len() != 3 || !s.is_valid()) {
+  if s.len() != 3 || !s.is_valid() {
     return test.fail("len " + s.len().to_string() + " != 3");
   }
   let arr = s.to_array();
   let total = 0;
   let i = 0;
-  while (i < arr.len()) {
+  while i < arr.len() {
     total += arr[i];
     i += 1;
   }
@@ -21,7 +21,7 @@ function test_of_dedup(): test.TestOutcome {
 function test_insert_is_persistent(): test.TestOutcome {
   let a = pset.of([1, 2]);
   let b = a.insert(3);
-  if (a.len() != 2 || b.len() != 3) {
+  if a.len() != 2 || b.len() != 3 {
     return test.fail("insert mutated receiver");
   }
   return test.assert_true(!a.contains(3) && b.contains(3) && b.insert(3).len() == 3);
@@ -30,22 +30,22 @@ function test_insert_is_persistent(): test.TestOutcome {
 function test_remove(): test.TestOutcome {
   let s: pset.PSet[i32] = pset.new();
   let i = 0;
-  while (i < 1000) {
+  while i < 1000 {
     s = s.insert(i * 31 % 1000);
     i += 1;
   }
   let keep = s;
   i = 0;
-  while (i < 1000) {
-    if (i % 2 == 0) {
+  while i < 1000 {
+    if i % 2 == 0 {
       s = s.remove(i);
     }
     i += 1;
   }
-  if (s.len() != 500 || keep.len() != 1000 || !s.is_valid() || !keep.is_valid()) {
+  if s.len() != 500 || keep.len() != 1000 || !s.is_valid() || !keep.is_valid() {
     return test.fail("remove");
   }
-  if (s.contains(4) || !s.contains(5) || !keep.contains(4)) {
+  if s.contains(4) || !s.contains(5) || !keep.contains(4) {
     return test.fail("membership");
   }
   return test.assert_eq(s.remove(4).len(), 500);
@@ -57,16 +57,16 @@ function test_algebra(): test.TestOutcome {
   let u = a.union(b);
   let x = a.intersection(b);
   let d = a.difference(b);
-  if (u.len() != 6 || x.len() != 2 || d.len() != 2) {
+  if u.len() != 6 || x.len() != 2 || d.len() != 2 {
     return test.fail("sizes");
   }
-  if (!u.is_valid() || !x.is_valid() || !d.is_valid()) {
+  if !u.is_valid() || !x.is_valid() || !d.is_valid() {
     return test.fail("invalid");
   }
-  if (!x.contains(3) || !x.contains(4) || !d.contains(1) || d.contains(3) || !u.contains(6)) {
+  if !x.contains(3) || !x.contains(4) || !d.contains(1) || d.contains(3) || !u.contains(6) {
     return test.fail("members");
   }
-  if (!pset.of([3, 1]).is_subset(a) || a.is_subset(b) || a != pset.of([4, 3, 2, 1])) {
+  if !pset.of([3, 1]).is_subset(a) || a.is_subset(b) || a != pset.of([4, 3, 2, 1]) {
     return test.fail("subset/equals");
   }
   return test.assert_true(a.len() == 4 && b.len() == 4);
@@ -74,11 +74,11 @@ function test_algebra(): test.TestOutcome {
 
 function test_filter_fold_strings(): test.TestOutcome {
   let s = pset.of(["pear", "apple", "fig", "apple"]);
-  if (s.len() != 3 || !s.contains("fig") || s.contains("kiwi")) {
+  if s.len() != 3 || !s.contains("fig") || s.contains("kiwi") {
     return test.fail("string members");
   }
   let short: pset.PSet[string] = s.filter((x: string) => x.len() <= 4);
-  if (short.len() != 2 || !short.contains("pear") || short.contains("apple")) {
+  if short.len() != 2 || !short.contains("pear") || short.contains("apple") {
     return test.fail("filter");
   }
   let chars: i32 = s.fold(0, (a: i32, x: string) => a + x.len());

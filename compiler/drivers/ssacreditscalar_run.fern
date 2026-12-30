@@ -7,14 +7,14 @@ import "../ssa_lift";
 import "../ssacreditscalar" as scalar;
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function expect(f: ssa.SFunc, ok: bool, why: string, id: i32): () {
   let p = scalar.zero_or_exit(f);
-  if (p.ok != ok || p.function_name != f.name || p.message != why) {
+  if p.ok != ok || p.function_name != f.name || p.message != why {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
@@ -22,7 +22,7 @@ function expect(f: ssa.SFunc, ok: bool, why: string, id: i32): () {
 
 function expect_outcomes(f: ssa.SFunc, no: bool[], yes: bool[], id: i32): () {
   let p = scalar.outcomes(f);
-  if (!p.proof.ok || p.proof.function_name != f.name || p.returns.len() != 2 || p.exits.len() != 2 || p.returns[0] != no[0] || p.exits[0] != no[1] || p.returns[1] != yes[0] || p.exits[1] != yes[1]) {
+  if !p.proof.ok || p.proof.function_name != f.name || p.returns.len() != 2 || p.exits.len() != 2 || p.returns[0] != no[0] || p.exits[0] != no[1] || p.returns[1] != yes[0] || p.exits[1] != yes[1] {
     print(f.name + ": incorrect normal-return/exit outcomes");
     exit(id);
   }
@@ -33,7 +33,7 @@ function outcome_controls(f: ssa.SFunc): () {
   let reverse: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.BrIfTerm) {
+    if term.kind_tag == ssa.BrIfTerm {
       term = ssa.STerm { ...term, t: term.f, f: term.t };
     }
     reverse = reverse.append(ssa.SBlock { ...b, term: term });
@@ -42,7 +42,7 @@ function outcome_controls(f: ssa.SFunc): () {
   let unknown: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.BrIfTerm) {
+    if term.kind_tag == ssa.BrIfTerm {
       term = ssa.STerm { ...term, cond: 1 };
     }
     unknown = unknown.append(ssa.SBlock { ...b, term: term });
@@ -53,7 +53,7 @@ function outcome_controls(f: ssa.SFunc): () {
   let forced: ssa.SBlock[] = [];
   for b in f.blocks {
     let insts = b.insts;
-    if (b.id == f.entry) {
+    if b.id == f.entry {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.RT_CALL, result: f.nvals, args: [1], imm: 0, str: "exit", counted: false });
     }
     forced = forced.append(ssa.SBlock { ...b, insts: insts });
@@ -104,50 +104,50 @@ function changed(f: ssa.SFunc, mode: i32): ssa.SFunc {
     let insts: ssa.SInst[] = [];
     for op in b.insts {
       let next = op;
-      if (op.kind_tag == ssa.RT_CALL) {
-        if (mode == 0) {
+      if op.kind_tag == ssa.RT_CALL {
+        if mode == 0 {
           next = ssa.SInst { ...op, str: "unknown_effect" };
-        } else if (mode == 1) {
+        } else if mode == 1 {
           next = ssa.SInst { ...op, kind_tag: ssa.CALL, str: "__fern_rc_dec" };
-        } else if (mode == 2) {
+        } else if mode == 2 {
           next = ssa.SInst { ...op, kind_tag: ssa.LD_AT, str: "", imm: 8 };
-        } else if (mode == 3) {
+        } else if mode == 3 {
           next = ssa.SInst { ...op, args: [op.result] };
-        } else if (mode == 4) {
+        } else if mode == 4 {
           next = ssa.SInst { ...op, args: [] };
-        } else if (mode == 5) {
+        } else if mode == 5 {
           next = ssa.SInst { ...op, imm: 4 };
         }
-        if (mode < 6) {
+        if mode < 6 {
           hits += 1;
         }
       }
-      if (mode == 6 && b.term.kind_tag == ssa.RetTerm && !exiting && op.result == b.term.value) {
+      if mode == 6 && b.term.kind_tag == ssa.RetTerm && !exiting && op.result == b.term.value {
         next = ssa.SInst { ...op, imm: 7 };
         hits += 1;
-      } else if (mode == 7 && op.kind_tag == ssa.PHI) {
+      } else if mode == 7 && op.kind_tag == ssa.PHI {
         next = ssa.SInst { ...op, args: op.args.with(0, op.result) };
         hits += 1;
-      } else if (mode == 8 && op.kind_tag == ssa.PARAM && op.imm == 1) {
+      } else if mode == 8 && op.kind_tag == ssa.PARAM && op.imm == 1 {
         next = ssa.SInst { ...op, imm: 0 };
         hits += 1;
-      } else if (mode == 9 && op.kind_tag == ssa.PHI) {
+      } else if mode == 9 && op.kind_tag == ssa.PHI {
         next = ssa.SInst { ...op, args: [] };
         hits += 1;
-      } else if (mode == 10 && op.kind_tag == ssa.PHI) {
+      } else if mode == 10 && op.kind_tag == ssa.PHI {
         require(op.args.len() == 2, 7);
         next = ssa.SInst { ...op, args: [op.args[1], op.args[0]] };
         hits += 1;
-      } else if (mode == 11 && op.kind_tag == ssa.PARAM && op.imm == 1) {
+      } else if mode == 11 && op.kind_tag == ssa.PARAM && op.imm == 1 {
         next = ssa.SInst { ...op, result: 0 };
         hits += 1;
-      } else if (mode == 12 && b.term.kind_tag == ssa.RetTerm && !exiting && op.result == b.term.value) {
+      } else if mode == 12 && b.term.kind_tag == ssa.RetTerm && !exiting && op.result == b.term.value {
         next = ssa.SInst { ...op, kind_tag: ssa.COPY, args: [1] };
         hits += 1;
-      } else if (mode == 13 && op.kind_tag == ssa.RT_CALL) {
+      } else if mode == 13 && op.kind_tag == ssa.RT_CALL {
         next = ssa.SInst { ...op, args: [f.nvals - 1] };
         hits += 1;
-      } else if (mode == 14 && b.term.kind_tag == ssa.RetTerm && exiting && op.result == b.term.value) {
+      } else if mode == 14 && b.term.kind_tag == ssa.RetTerm && exiting && op.result == b.term.value {
         next = ssa.SInst { ...op, imm: 7 };
         hits += 1;
       }
@@ -164,7 +164,7 @@ function with_join_phi(f: ssa.SFunc): ssa.SFunc {
   let blocks: ssa.SBlock[] = [];
   let added = 0;
   for b in f.blocks {
-    if (b.preds.len() == 2) {
+    if b.preds.len() == 2 {
       let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals, args: join_phi_args(b.preds, ex), imm: 0, str: "", counted: false };
       blocks = blocks.append(ssa.SBlock { ...b, insts: prepended(phi, b.insts) });
       added += 1;
@@ -179,7 +179,7 @@ function with_join_phi(f: ssa.SFunc): ssa.SFunc {
 // A builtin exit ends its block, which returns zero behind it.
 function exits_in(b: ssa.SBlock): bool {
   for op in b.insts {
-    if (op.kind_tag == ssa.RT_CALL && op.str == "exit") {
+    if op.kind_tag == ssa.RT_CALL && op.str == "exit" {
       return true;
     }
   }
@@ -192,18 +192,18 @@ function joined_form(f: ssa.SFunc): ssa.SFunc {
   let normal: i32 = -1;
   let exiting: i32 = -1;
   for b in f.blocks {
-    if (b.term.kind_tag == ssa.RetTerm && exits_in(b)) {
+    if b.term.kind_tag == ssa.RetTerm && exits_in(b) {
       exiting = b.id;
-    } else if (b.term.kind_tag == ssa.RetTerm) {
+    } else if b.term.kind_tag == ssa.RetTerm {
       normal = b.id;
     }
   }
   require(normal >= 0 && exiting >= 0, 59);
   let blocks: ssa.SBlock[] = [];
   for b in f.blocks {
-    if (b.id == exiting) {
+    if b.id == exiting {
       blocks = blocks.append(ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: normal } });
-    } else if (b.id == normal) {
+    } else if b.id == normal {
       blocks = blocks.append(ssa.SBlock { ...b, preds: b.preds.append(exiting) });
     } else {
       blocks = blocks.append(b);
@@ -224,10 +224,10 @@ function exits_of(f: ssa.SFunc): Exits {
   let ex = Exits { zero: -1, blocks: [], results: [] };
   for b in f.blocks {
     for op in b.insts {
-      if (b.id == f.entry && op.kind_tag == ssa.CONST_INT && op.imm == 0) {
+      if b.id == f.entry && op.kind_tag == ssa.CONST_INT && op.imm == 0 {
         ex = Exits { ...ex, zero: op.result };
       }
-      if (op.kind_tag == ssa.RT_CALL) {
+      if op.kind_tag == ssa.RT_CALL {
         ex = Exits { ...ex, blocks: ex.blocks.append(b.id), results: ex.results.append(op.result) };
       }
     }
@@ -239,10 +239,10 @@ function join_phi_args(preds: i32[], ex: Exits): i32[] {
   let args: i32[] = [];
   for p in preds {
     let at = 0;
-    while (at < ex.blocks.len() && ex.blocks[at] != p) {
+    while at < ex.blocks.len() && ex.blocks[at] != p {
       at += 1;
     }
-    if (at < ex.results.len()) {
+    if at < ex.results.len() {
       args = args.append(ex.results[at]);
     } else {
       args = args.append(ex.zero);
@@ -260,7 +260,7 @@ function prepended(first: ssa.SInst, rest: ssa.SInst[]): ssa.SInst[] {
 }
 
 function control_form(f: ssa.SFunc, phi_form: ssa.SFunc, i: i32): ssa.SFunc {
-  if (i == 7 || i == 9 || i == 10) {
+  if i == 7 || i == 9 || i == 10 {
     return phi_form;
   }
   return f;
@@ -271,9 +271,9 @@ function target_checks(target: string): () {
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let funcs: ssa.SFunc[] = [];
   for body in sub.bodies {
-    if (body.name == "require") {
+    if body.name == "require" {
       require(body.ok, 3);
-      let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), body.name, body.n_params, body.n_locals, body.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(4); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), body.name, body.n_params, body.n_locals, body.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(4); } };
       funcs = funcs.append(lifted.func);
     }
   }
@@ -291,7 +291,7 @@ function target_checks(target: string): () {
   mutation_checks(joined, phi_form, reasons, 60);
   let reverse: ssa.SBlock[] = [];
   let i = f.blocks.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reverse = reverse.append(f.blocks[i]);
   }
@@ -308,9 +308,9 @@ function target_checks(target: string): () {
       preds = preds.append(2147483647 - p);
     }
     let term = b.term;
-    if (term.kind_tag == ssa.BrTerm) {
+    if term.kind_tag == ssa.BrTerm {
       term = ssa.STerm { ...term, target: 2147483647 - term.target };
-    } else if (term.kind_tag == ssa.BrIfTerm) {
+    } else if term.kind_tag == ssa.BrIfTerm {
       term = ssa.STerm { ...term, t: 2147483647 - term.t, f: 2147483647 - term.f };
     }
     sparse = sparse.append(ssa.SBlock { ...b, id: 2147483647 - b.id, preds: preds, term: term });
@@ -320,7 +320,7 @@ function target_checks(target: string): () {
   let broken: ssa.SBlock[] = [];
   for b in f.blocks {
     let term = b.term;
-    if (term.kind_tag == ssa.BrIfTerm) {
+    if term.kind_tag == ssa.BrIfTerm {
       term = ssa.STerm { ...term, cond: f.nvals - 1 };
     }
     broken = broken.append(ssa.SBlock { ...b, term: term });

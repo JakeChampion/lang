@@ -71,7 +71,7 @@ function test_main_text(): test.TestOutcome {
 function test_fitted(): test.TestOutcome {
   let words: string[] = [];
   for i in 0..900 {
-    words = words.append(if (i == 700) { "The ferry to Skye leaves at noon." } else { "filler" + (i % 17).to_string() });
+    words = words.append(if i == 700 { "The ferry to Skye leaves at noon." } else { "filler" + (i % 17).to_string() });
   }
   let long = websearch.fitted(words.join(" "), "When does the ferry to Skye leave?");
   let short = websearch.fitted("Ferns are old plants.", "When does the ferry leave?");

@@ -59,7 +59,7 @@ function help_text(): string {
 }
 
 function process_context(): string {
-  match (selinux.context()) {
+  match selinux.context() {
     Ok(c) => {
       return c;
     },
@@ -75,42 +75,42 @@ function is_blank_byte(c: i32): bool {
 
 function operand_uid(spec: string): Result[i64, string] {
   let i = 0;
-  while (i < spec.len() && is_blank_byte(spec[i] as i32)) {
+  while i < spec.len() && is_blank_byte(spec[i] as i32) {
     i += 1;
   }
-  if (i < spec.len() && spec[i] as i32 == 45) {
+  if i < spec.len() && spec[i] as i32 == 45 {
     return Err("");
   }
-  if (i < spec.len() && spec[i] as i32 == 43) {
+  if i < spec.len() && spec[i] as i32 == 43 {
     i += 1;
   }
   let start = i;
-  while (i < spec.len() && spec[i] as i32 == 48) {
+  while i < spec.len() && spec[i] as i32 == 48 {
     i += 1;
   }
   let sig = i;
-  while (i < spec.len() && spec[i] as i32 >= 48 && spec[i] as i32 <= 57) {
+  while i < spec.len() && spec[i] as i32 >= 48 && spec[i] as i32 <= 57 {
     i += 1;
   }
-  if (i == start) {
-    if (target_os() == "darwin") {
+  if i == start {
+    if target_os() == "darwin" {
       return Err("Invalid argument");
     }
     return Err("");
   }
-  if (exceeds_ulong(spec, sig, i)) {
+  if exceeds_ulong(spec, sig, i) {
     return Err(gnu.erange_text());
   }
-  if (i < spec.len() || i - sig > 10) {
+  if i < spec.len() || i - sig > 10 {
     return Err("");
   }
   let v: i64 = 0;
   let k = sig;
-  while (k < i) {
+  while k < i {
     v = v * (10 as i64) + (spec[k] as i32 - 48) as i64;
     k += 1;
   }
-  if (v >= 4294967295 as i64) {
+  if v >= 4294967295 as i64 {
     return Err("");
   }
   return Ok(v);
@@ -118,12 +118,12 @@ function operand_uid(spec: string): Result[i64, string] {
 
 function exceeds_ulong(s: string, from: i32, to: i32): bool {
   let max = "18446744073709551615";
-  if (to - from != max.len()) {
+  if to - from != max.len() {
     return to - from > max.len();
   }
   let i = 0;
-  while (i < max.len()) {
-    if (s[from + i] != max[i]) {
+  while i < max.len() {
+    if s[from + i] != max[i] {
       return s[from + i] > max[i];
     }
     i += 1;
@@ -132,18 +132,18 @@ function exceeds_ulong(s: string, from: i32, to: i32): bool {
 }
 
 function lookup_user(spec: string): Result[pwdb.User, string] {
-  if (spec.len() == 0) {
+  if spec.len() == 0 {
     return Err("");
   }
-  match (pwdb.user_by_name(spec)) {
+  match pwdb.user_by_name(spec) {
     Some(u) => {
       return Ok(u);
     },
     None => {}
   }
-  match (operand_uid(spec)) {
+  match operand_uid(spec) {
     Ok(uid) => {
-      match (pwdb.user_by_uid(uid)) {
+      match pwdb.user_by_uid(uid) {
         Some(u) => {
           return Ok(u);
         },
@@ -161,7 +161,7 @@ function lookup_user(spec: string): Result[pwdb.User, string] {
 pub struct Out { w: io_buffered.BufWriter, ok: bool }
 
 function name_or_number(o: Out, id: i64, name: Option[string], kind: string): Out {
-  match (name) {
+  match name {
     Some(n) => {
       return Out { w: gnu.put(o.w, n), ok: o.ok };
     },
@@ -173,7 +173,7 @@ function name_or_number(o: Out, id: i64, name: Option[string], kind: string): Ou
 }
 
 function print_user(o: Out, uid: i64, use_name: bool): Out {
-  if (!use_name) {
+  if !use_name {
     return Out { w: gnu.put(o.w, uid.to_string()), ok: o.ok };
   }
   let name = pwdb.user_name(uid);
@@ -181,7 +181,7 @@ function print_user(o: Out, uid: i64, use_name: bool): Out {
 }
 
 function print_group(o: Out, gid: i64, use_name: bool): Out {
-  if (!use_name) {
+  if !use_name {
     return Out { w: gnu.put(o.w, gid.to_string()), ok: o.ok };
   }
   return name_or_number(o, gid, pwdb.group_name(gid), "group");
@@ -189,12 +189,12 @@ function print_group(o: Out, gid: i64, use_name: bool): Out {
 
 function group_list_ids(rgid: i64, egid: i64, all: i64[]): i64[] {
   let out: i64[] = [rgid];
-  if (egid != rgid) {
+  if egid != rgid {
     out = out.append(egid);
   }
   let i = 0;
-  while (i < all.len()) {
-    if (all[i] != rgid && all[i] != egid) {
+  while i < all.len() {
+    if all[i] != rgid && all[i] != egid {
       out = out.append(all[i]);
     }
     i += 1;
@@ -205,8 +205,8 @@ function group_list_ids(rgid: i64, egid: i64, all: i64[]): i64[] {
 function print_group_list(o: Out, ids: i64[], use_name: bool, delim: string): Out {
   let acc = o;
   let i = 0;
-  while (i < ids.len()) {
-    if (i > 0) {
+  while i < ids.len() {
+    if i > 0 {
       acc = Out { w: gnu.put(acc.w, delim), ok: acc.ok };
     }
     acc = print_group(acc, ids[i], use_name);
@@ -216,7 +216,7 @@ function print_group_list(o: Out, ids: i64[], use_name: bool, delim: string): Ou
 }
 
 function id_with_name(id: i64, name: Option[string]): string {
-  match (name) {
+  match name {
     Some(n) => {
       return id.to_string() + "(" + n + ")";
     },
@@ -234,23 +234,23 @@ function user_field(label: string, uid: i64): string {
 function print_full_info(o: Out, ruid: i64, rgid: i64, euid: i64, egid: i64, all: i64[], context: string): Out {
   let line = user_field("uid=", ruid);
   line = line + " gid=" + id_with_name(rgid, pwdb.group_name(rgid));
-  if (euid != ruid) {
+  if euid != ruid {
     line = line + " " + user_field("euid=", euid);
   }
-  if (egid != rgid) {
+  if egid != rgid {
     line = line + " egid=" + id_with_name(egid, pwdb.group_name(egid));
   }
   line += " groups=";
   let names = pwdb.group_names(all);
   let i = 0;
-  while (i < all.len()) {
-    if (i > 0) {
+  while i < all.len() {
+    if i > 0 {
       line += ",";
     }
     line += id_with_name(all[i], names[i]);
     i += 1;
   }
-  if (context.len() > 0) {
+  if context.len() > 0 {
     line = line + " context=" + context;
   }
   return Out { w: gnu.put(o.w, line), ok: o.ok };
@@ -265,31 +265,31 @@ function failed(own o: Out, msg: string): Out {
 
 function print_one(o: Out, m: Mode, ruid: i64, rgid: i64, euid: i64, egid: i64, all: i64[], context: string, term: string, extra: bool): Out {
   let acc = o;
-  if (m.user) {
+  if m.user {
     let uid = euid;
-    if (m.real) {
+    if m.real {
       uid = ruid;
     }
     acc = print_user(acc, uid, m.name);
-  } else if (m.group) {
+  } else if m.group {
     let gid = egid;
-    if (m.real) {
+    if m.real {
       gid = rgid;
     }
     acc = print_group(acc, gid, m.name);
-  } else if (m.groups) {
+  } else if m.groups {
     let delim = " ";
-    if (m.zero) {
+    if m.zero {
       delim = term;
     }
     acc = print_group_list(acc, group_list_ids(rgid, egid, all), m.name, delim);
-  } else if (m.context) {
+  } else if m.context {
     acc = Out { w: gnu.put(acc.w, context), ok: acc.ok };
   } else {
     acc = print_full_info(acc, ruid, rgid, euid, egid, all, context);
   }
   acc = Out { w: gnu.put(acc.w, term), ok: acc.ok };
-  if (m.groups && m.zero && extra) {
+  if m.groups && m.zero && extra {
     acc = Out { w: gnu.put(acc.w, term), ok: acc.ok };
   }
   return acc;
@@ -307,24 +307,24 @@ function parse_mode(argv: string[]): (Mode, string[]) {
   opts = opts.append(gnu.flag("a", "", opt_ignored()));
   let g = gnu.getopt_new(argv, opts, "id", help_text(), 1);
   let m = Mode { user: false, group: false, groups: false, context: false, name: false, real: false, zero: false };
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(hit) => {
-        if (hit.id == opt_context()) {
+        if hit.id == opt_context() {
           m = Mode { ...m, context: true };
-        } else if (hit.id == opt_group()) {
+        } else if hit.id == opt_group() {
           m = Mode { ...m, group: true };
-        } else if (hit.id == opt_groups()) {
+        } else if hit.id == opt_groups() {
           m = Mode { ...m, groups: true };
-        } else if (hit.id == opt_name()) {
+        } else if hit.id == opt_name() {
           m = Mode { ...m, name: true };
-        } else if (hit.id == opt_real()) {
+        } else if hit.id == opt_real() {
           m = Mode { ...m, real: true };
-        } else if (hit.id == opt_user()) {
+        } else if hit.id == opt_user() {
           m = Mode { ...m, user: true };
-        } else if (hit.id == opt_zero()) {
+        } else if hit.id == opt_zero() {
           m = Mode { ...m, zero: true };
         }
       },
@@ -338,33 +338,33 @@ function parse_mode(argv: string[]): (Mode, string[]) {
 
 function check_mode(m: Mode): string {
   let only = 0;
-  if (m.user) {
+  if m.user {
     only += 1;
   }
-  if (m.group) {
+  if m.group {
     only += 1;
   }
-  if (m.groups) {
+  if m.groups {
     only += 1;
   }
-  if (m.context) {
+  if m.context {
     only += 1;
   }
-  if (only > 1) {
+  if only > 1 {
     gnu.error("cannot print \"only\" of more than one choice");
     exit(1);
   }
-  if (only == 0) {
-    if (m.name || m.real) {
+  if only == 0 {
+    if m.name || m.real {
       gnu.error("printing only names or real IDs requires -u, -g, or -G");
       exit(1);
     }
-    if (m.zero) {
+    if m.zero {
       gnu.error("option --zero not permitted in default format");
       exit(1);
     }
   }
-  if ((only == 0 || m.context) && selinux.enabled()) {
+  if (only == 0 || m.context) && selinux.enabled() {
     return process_context();
   }
   return "";
@@ -374,29 +374,29 @@ pub function main(): i32 {
   let parsed: (Mode, string[]) = parse_mode(args());
   let m = parsed.0;
   let operands = parsed.1;
-  if (m.context && !selinux.enabled()) {
+  if m.context && !selinux.enabled() {
     gnu.error("--context (-Z) works only on an SELinux-enabled kernel");
     return 1;
   }
   let context = check_mode(m);
   let term = "\n";
-  if (m.zero) {
+  if m.zero {
     term = "\x00";
   }
   let o = Out { w: gnu.out_new(), ok: true };
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     o = print_one(o, m, identity.user() as i64, identity.group() as i64, identity.effective_user() as i64, identity.effective_group() as i64, pwdb.process_groups(), context, term, false);
   } else {
     let extra = operands.len() > 1;
     let i = 0;
-    while (i < operands.len()) {
-      match (lookup_user(operands[i])) {
+    while i < operands.len() {
+      match lookup_user(operands[i]) {
         Ok(u) => {
           o = print_one(o, m, u.uid, u.gid, u.uid, u.gid, pwdb.group_list(u.name, u.gid), "", term, extra);
         },
         Err(why) => {
           let msg = gnu.quote(operands[i]) + ": no such user";
-          if (why.len() > 0) {
+          if why.len() > 0 {
             msg = msg + ": " + why;
           }
           o = failed(o, msg);
@@ -407,7 +407,7 @@ pub function main(): i32 {
   }
   let ok = o.ok;
   gnu.finish(o.w);
-  if (ok) {
+  if ok {
     return 0;
   }
   return 1;

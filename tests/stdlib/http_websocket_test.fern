@@ -28,11 +28,11 @@ function wired(req: HttpRequest, bytes: u8[], k: i32): (HttpRequest, Cell[u8[]])
   let src: BodySource = BodySource {
     next: (): Option[u8[]] => {
       let from = at.get();
-      if (from >= bytes.len()) {
+      if from >= bytes.len() {
         return None;
       }
       let to = from + k;
-      if (to > bytes.len()) {
+      if to > bytes.len() {
         to = bytes.len();
       }
       at.set(to);
@@ -69,7 +69,7 @@ function hex(bs: u8[]): string {
 }
 
 function echo(c: websocket.Conn, m: websocket.Message): () {
-  match (m) {
+  match m {
     Text(s) => {
       let r = c.send_text(s);
     },
@@ -85,7 +85,7 @@ function session(bytes: u8[], k: i32, opts: websocket.Options, h: websocket.Hand
 
 function session_on(req: HttpRequest, bytes: u8[], k: i32, opts: websocket.Options, h: websocket.Handlers): u8[] {
   let w: (HttpRequest, Cell[u8[]]) = wired(req, bytes, k);
-  match (websocket.accept(w.0, opts, h)) {
+  match websocket.accept(w.0, opts, h) {
     Ok(resp) => {
       let body = resp.body_bytes();
       return w.1.get();
@@ -107,7 +107,7 @@ function test_accept_key(): test.TestOutcome {
 }
 
 function refusal(req: HttpRequest): string {
-  match (websocket.accept(req, websocket.options(), websocket.handlers(echo))) {
+  match websocket.accept(req, websocket.options(), websocket.handlers(echo)) {
     Ok(resp) => {
       return "ok";
     },
@@ -132,7 +132,7 @@ function test_handshake_response(): test.TestOutcome {
   let opts = websocket.Options { ...websocket.options(), protocols: ["chat", "superchat"] };
   let none: u8[] = [];
   let w: (HttpRequest, Cell[u8[]]) = wired(req, none, 8);
-  match (websocket.accept(w.0, opts, websocket.handlers(echo))) {
+  match websocket.accept(w.0, opts, websocket.handlers(echo)) {
     Ok(resp) => {
       let got = resp.status.to_string() + " " + resp.headers.get("upgrade").unwrap_or("-") + " " + resp.headers.get("sec-websocket-accept").unwrap_or("-") + " " + resp.headers.get("sec-websocket-protocol").unwrap_or("-");
       return test.assert_eq(got, "101 websocket s3pPLMBiTxaQ9kYGzzhZRbK+xOo= chat");
@@ -218,7 +218,7 @@ function test_handler_close_and_results(): test.TestOutcome {
       let first = c.send_text("one");
       c.close(1001, "going");
       let after = c.send_text("two");
-      match (after) {
+      match after {
         Dropped => {
           seen.set(seen.get() + "dropped;");
         },
@@ -246,7 +246,7 @@ function test_backpressure(): test.TestOutcome {
       let d = c.send_binary("c".repeat(60).bytes());
       let shown = "";
       for r in [a, b, d] {
-        match (r) {
+        match r {
           Sent => {
             shown += "sent,";
           },
@@ -298,12 +298,12 @@ function deflated(bytes: u8[], k: i32): u8[] {
 
 function negotiated(offer: string, opts: websocket.Options): string {
   let req = handshake("/ws");
-  if (offer.len() > 0) {
+  if offer.len() > 0 {
     req = req.with_header("Sec-WebSocket-Extensions", offer);
   }
   let none: u8[] = [];
   let w: (HttpRequest, Cell[u8[]]) = wired(req, none, 8);
-  match (websocket.accept(w.0, opts, websocket.handlers(echo))) {
+  match websocket.accept(w.0, opts, websocket.handlers(echo)) {
     Ok(resp) => {
       return resp.headers.get("sec-websocket-extensions").unwrap_or("-");
     },
@@ -352,12 +352,12 @@ function test_deflate_context_takeover(): test.TestOutcome {
 function frames_of(got: u8[]): string {
   let out = "";
   let at = 0;
-  while (at + 2 <= got.len()) {
+  while at + 2 <= got.len() {
     let n = got[at + 1] as i32;
     let payload = array.slice(got, at + 2, at + 2 + n);
     let head = (got[at] as i32).to_string();
-    if ((got[at] as i32 & 64) != 0) {
-      match (deflate.inflate(payload.concat([0 as u8, 0 as u8, 255 as u8, 255 as u8, 1 as u8, 0 as u8, 0 as u8, 255 as u8, 255 as u8]), 1024)) {
+    if (got[at] as i32 & 64) != 0 {
+      match deflate.inflate(payload.concat([0 as u8, 0 as u8, 255 as u8, 255 as u8, 1 as u8, 0 as u8, 0 as u8, 255 as u8, 255 as u8]), 1024) {
         Ok(r) => {
           out = out + head + ":" + hex(r.out) + "|";
         },
@@ -389,7 +389,7 @@ function test_deflate_refusals(): test.TestOutcome {
 function test_close_reason_boundary(): test.TestOutcome {
   let rb: u8[] = [];
   let k = 0;
-  while (k < 62) {
+  while k < 62 {
     rb = rb.append(195 as u8).append(169 as u8);
     k += 1;
   }
@@ -419,7 +419,7 @@ function test_length_framing(): test.TestOutcome {
 function xormask(payload: u8[], m: u8[]): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < payload.len()) {
+  while i < payload.len() {
     out = out.append((payload[i] as i32 ^ m[i & 3] as i32) as u8);
     i += 1;
   }

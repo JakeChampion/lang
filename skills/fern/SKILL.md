@@ -43,13 +43,13 @@ The arguments of the program follow the file: `fern -run tool.fern -- --flag val
 import "std/i32";
 
 function fizz(n: i32): string {
-  if (n % 15 == 0) {
+  if n % 15 == 0 {
     return "FizzBuzz";
   }
-  if (n % 3 == 0) {
+  if n % 3 == 0 {
     return "Fizz";
   }
-  if (n % 5 == 0) {
+  if n % 5 == 0 {
     return "Buzz";
   }
   return n.to_string();
@@ -65,7 +65,7 @@ function main(): i32 {
 
 - The keyword is `function`, not `fn` or `func`. The result type comes after `:` and is necessary, also when it is `()`.
 - `main` returns `i32`, the exit code.
-- `if` and `while` have parentheses around the condition. `for` and `if let` do not.
+- `if`, `while`, `match` and `for` have no parentheses around the head: `if a < b {`. A head that contains a struct literal needs them: `if (P { x: 1 }.x == a) {`.
 - Each statement ends with `;`. A block has braces, also when it has one statement.
 - `print` writes one line to standard output. `eprint` writes to standard error.
 
@@ -158,7 +158,7 @@ enum Shape {
 }
 
 function area(s: Shape): f64 {
-  return match (s) {
+  return match s {
     Circle { r } => 3.0 * r * r,
     Rect { w, h } => w * h,
     Empty => 0.0,
@@ -166,7 +166,7 @@ function area(s: Shape): f64 {
 }
 
 function describe(n: i32): string {
-  return match (n) {
+  return match n {
     0 => "zero",
     1 | 2 => "small",
     x when x < 0 => "negative",
@@ -214,7 +214,7 @@ function parse_port(text: string): Result[i32, string] {
   let Ok(n) = text.parse[i32]() else {
     return Err(f"not a number: {text}");
   };
-  if (n < 1 || n > 65535) {
+  if n < 1 || n > 65535 {
     return Err(f"out of range: {n}");
   }
   return Ok(n);
@@ -222,7 +222,7 @@ function parse_port(text: string): Result[i32, string] {
 
 function parse_address(text: string): Result[string, string] {
   let parts: string[] = text.split(":");
-  if (parts.len() != 2) {
+  if parts.len() != 2 {
     return Err(f"no port: {text}");
   }
   let port: i32 = parse_port(parts[1])?;
@@ -231,7 +231,7 @@ function parse_address(text: string): Result[string, string] {
 
 function main(): i32 {
   for text in ["localhost:8080", "localhost", "localhost:http", "localhost:70000"] {
-    match (parse_address(text)) {
+    match parse_address(text) {
       Ok(address) => {
         print(address);
       },
@@ -269,7 +269,7 @@ function main(): i32 {
   let big: i32 = 2147483647;
   print((big + 1).to_string());
   print((big +| 1).to_string());
-  match (big +? 1) {
+  match big +? 1 {
     Some(n) => {
       print(n.to_string());
     },
@@ -279,7 +279,7 @@ function main(): i32 {
   }
   let wide: i64 = big as i64 + 1;
   print(wide.to_string());
-  match (300 as? u8) {
+  match 300 as? u8 {
     Some(b) => {
       print(b.to_string());
     },

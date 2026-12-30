@@ -54,7 +54,7 @@ function test_fonts(): text.Fonts {
 // --- the server
 
 function file_len(path: string): i64 {
-  match (stat(path)) {
+  match stat(path) {
     Ok(s) => {
       return s.size as i64;
     },
@@ -89,10 +89,10 @@ function track(key: string): string {
   let kinds = ["flac", "wav", "wav", "mp3", "wma"];
   let lengths = ["7499", "8000", "6665", "5000", "5000"];
   let n = music.hundredths(key) / 100 - 301;
-  let album = if (n < 2) { "\"parentTitle\":\"First Light\",\"parentRatingKey\":\"30\",\"parentThumb\":\"/library/metadata/30/thumb/1\"" } else { "\"parentTitle\":\"Second Light\",\"parentRatingKey\":\"31\",\"parentThumb\":\"/library/metadata/31/thumb/1\"" };
-  let index = if (n < 2) { n + 1 } else { n - 1 };
+  let album = if n < 2 { "\"parentTitle\":\"First Light\",\"parentRatingKey\":\"30\",\"parentThumb\":\"/library/metadata/30/thumb/1\"" } else { "\"parentTitle\":\"Second Light\",\"parentRatingKey\":\"31\",\"parentThumb\":\"/library/metadata/31/thumb/1\"" };
+  let index = if n < 2 { n + 1 } else { n - 1 };
   let part = "/library/parts/90" + (n + 1).to_string() + "/1/file." + kinds[n];
-  let size = if (n < 3) { file_len(ROOT + "/srv/90" + (n + 1).to_string()) } else { 4000i64 };
+  let size = if n < 3 { file_len(ROOT + "/srv/90" + (n + 1).to_string()) } else { 4000i64 };
   return "{\"ratingKey\":\"" + key + "\",\"type\":\"track\",\"title\":\"" + titles[n] + "\"," + album + ",\"grandparentTitle\":\"Fern\",\"grandparentRatingKey\":\"3\",\"duration\":" + lengths[n] + ",\"index\":" + index.to_string() + ",\"Media\":[{\"container\":\"" + kinds[n] + "\",\"Part\":[{\"key\":\"" + part + "\",\"size\":" + size.to_string() + ",\"container\":\"" + kinds[n] + "\"}]}]}";
 }
 
@@ -108,7 +108,7 @@ const RESOURCES: string = "[{\"name\":\"Den\",\"provides\":\"server\",\"clientId
 
 function header(r: plex.Request, name: string): string {
   for h in r.headers {
-    if (h.0 == name) {
+    if h.0 == name {
       return h.1;
     }
   }
@@ -118,7 +118,7 @@ function header(r: plex.Request, name: string): string {
 function whole(text: string): i32 {
   let n = 0;
   for i in 0..text.len() {
-    if (text[i] >= b'0' && text[i] <= b'9') {
+    if text[i] >= b'0' && text[i] <= b'9' {
       n = n * 10 + (text[i] - b'0') as i32;
     }
   }
@@ -129,12 +129,12 @@ function whole(text: string): i32 {
 function ranged(r: plex.Request, path: string): plex.Reply {
   let all = read_file_bytes(path).unwrap_or([]);
   let range = header(r, "Range");
-  if (!range.starts_with("bytes=")) {
+  if !range.starts_with("bytes=") {
     return plex.Reply { status: 200, body: all, error: "" };
   }
   let ends = range.drop(6).split("-");
   let from = whole(ends[0]);
-  let to = if (ends.len() > 1 && ends[1].len() > 0 && !ends[1].starts_with("-")) { whole(ends[1]) } else { all.len() - 1 };
+  let to = if ends.len() > 1 && ends[1].len() > 0 && !ends[1].starts_with("-") { whole(ends[1]) } else { all.len() - 1 };
   let out: u8[] = [];
   for i in from..(to + 1).min(all.len()) {
     out = out.append(all[i]);
@@ -145,22 +145,22 @@ function ranged(r: plex.Request, path: string): plex.Reply {
 // The reply of the server and of plex.tv to the request `r`.
 function answered(r: plex.Request): plex.Reply {
   let u = r.url;
-  if (u.contains("/api/v2/pins?")) {
+  if u.contains("/api/v2/pins?") {
     return ok("{\"id\":2918,\"code\":\"7XKP\",\"authToken\":null}");
   }
-  if (u.contains("/api/v2/pins/2918")) {
+  if u.contains("/api/v2/pins/2918") {
     return ok("{\"id\":2918,\"code\":\"7XKP\",\"authToken\":\"tok-123\"}");
   }
-  if (u.contains("/api/v2/resources")) {
+  if u.contains("/api/v2/resources") {
     return ok(RESOURCES);
   }
-  if (u.starts_with(FAR) && file_len(ROOT + "/moved") > 0i64) {
+  if u.starts_with(FAR) && file_len(ROOT + "/moved") > 0i64 {
     return answered_at(r, u.drop(FAR.len()).to_owned(), false);
   }
-  if (!u.starts_with(BASE)) {
+  if !u.starts_with(BASE) {
     return plex.Reply { status: 0, body: [], error: "no route" };
   }
-  if (file_len(ROOT + "/down") > 0i64) {
+  if file_len(ROOT + "/down") > 0i64 {
     return plex.Reply { status: 0, body: [], error: "no route" };
   }
   return answered_at(r, u.drop(BASE.len()).to_owned(), true);
@@ -169,84 +169,84 @@ function answered(r: plex.Request): plex.Reply {
 // The reply of the server to the request `r` for `path`. The address
 // `near` can lose its connections.
 function answered_at(r: plex.Request, path: string, near: bool): plex.Reply {
-  if (near && file_len(ROOT + "/small") > 0i64 && path != "/identity" && path != "/library/sections") {
+  if near && file_len(ROOT + "/small") > 0i64 && path != "/identity" && path != "/library/sections" {
     return plex.Reply { status: 0, body: [], error: "TLS: the peer closed the connection inside a record" };
   }
-  if (path == "/identity") {
+  if path == "/identity" {
     return ok("{\"MediaContainer\":{\"machineIdentifier\":\"abc\"}}");
   }
-  if (path == "/library/sections") {
+  if path == "/library/sections" {
     return ok("{\"MediaContainer\":{\"Directory\":[{\"key\":\"1\",\"type\":\"movie\",\"title\":\"Films\"},{\"key\":\"5\",\"type\":\"artist\",\"title\":\"Music\"}]}}");
   }
-  if (path.starts_with("/hubs/sections/5")) {
+  if path.starts_with("/hubs/sections/5") {
     return ok("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Recently Added\",\"Metadata\":[" + SECOND_LIGHT + "," + FIRST_LIGHT + "]},{\"title\":\"Most Played\",\"Metadata\":[" + track("302") + "," + track("303") + "]}]}}");
   }
-  if (path.starts_with("/hubs/search")) {
+  if path.starts_with("/hubs/search") {
     return ok("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Tracks\",\"Metadata\":[" + track("302") + "]},{\"title\":\"Albums\"}]}}");
   }
-  if (path.starts_with("/playlists?")) {
+  if path.starts_with("/playlists?") {
     return listing([RUN]);
   }
-  if (path.starts_with("/playlists/70/items") && r.method == "GET") {
+  if path.starts_with("/playlists/70/items") && r.method == "GET" {
     return listing([track("303").replace("\"type\"", "\"playlistItemID\":41,\"type\""), track("301").replace("\"type\"", "\"playlistItemID\":42,\"type\"")]);
   }
-  if (path.starts_with("/playlists")) {
+  if path.starts_with("/playlists") {
     return ok("{\"MediaContainer\":{}}");
   }
-  if (path.starts_with("/library/sections/5/all?type=8")) {
+  if path.starts_with("/library/sections/5/all?type=8") {
     return listing([FERN]);
   }
-  if (path.starts_with("/library/sections/5/all?type=9")) {
+  if path.starts_with("/library/sections/5/all?type=9") {
     return listing([FIRST_LIGHT, SECOND_LIGHT]);
   }
-  if (path.starts_with("/library/sections/5/all?type=10")) {
+  if path.starts_with("/library/sections/5/all?type=10") {
     return listing([track("303"), track("301"), track("302")]);
   }
-  if (path == "/library/metadata/3/children") {
+  if path == "/library/metadata/3/children" {
     return listing([FIRST_LIGHT, SECOND_LIGHT]);
   }
-  if (path == "/library/metadata/3/allLeaves") {
+  if path == "/library/metadata/3/allLeaves" {
     return listing([track("301"), track("302"), track("303")]);
   }
-  if (path == "/library/metadata/30/children") {
+  if path == "/library/metadata/30/children" {
     return listing([track("301"), track("302")]);
   }
-  if (path == "/library/metadata/31/children") {
+  if path == "/library/metadata/31/children" {
     return listing([track("303"), track("304"), track("305")]);
   }
-  if (path == "/library/metadata/3?includeStations=1") {
+  if path == "/library/metadata/3?includeStations=1" {
     return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\",\"type\":\"artist\",\"Stations\":[{\"key\":\"/library/metadata/3/station/x?type=10\"}]}]}}");
   }
-  if (path.starts_with("/playQueues?")) {
+  if path.starts_with("/playQueues?") {
     return listing([track("302"), track("303")]);
   }
-  if (path.starts_with("/library/metadata/303/nearest")) {
+  if path.starts_with("/library/metadata/303/nearest") {
     return listing([track("301")]);
   }
-  if (path == "/library/metadata/301") {
+  if path == "/library/metadata/301" {
     return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"301\",\"Media\":[{\"Part\":[{\"Stream\":[{\"streamType\":2,\"gain\":-6.02,\"albumGain\":-3.5},{\"streamType\":4,\"key\":\"/library/streams/77\"}]}]}]}]}}");
   }
-  if (path == "/library/streams/77") {
+  if path == "/library/streams/77" {
     return ok("{\"MediaContainer\":{\"size\":1,\"Lyrics\":[{\"timed\":\"1\",\"Line\":[{\"startOffset\":0,\"Span\":[{\"text\":\"Morning comes\"}]},{\"startOffset\":2000,\"Span\":[{\"text\":\"Over the fern\"}]}]}]}}");
   }
-  if (path.starts_with("/library/metadata/30")) {
+  if path.starts_with("/library/metadata/30") {
     return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"0\"}]}}");
   }
-  if (near && path.starts_with("/library/parts/903/") && !header(r, "Range").starts_with("bytes=0-") && file_len(ROOT + "/cut") > 0i64) {
+  if near && path.starts_with("/library/parts/903/") && !header(r, "Range").starts_with("bytes=0-") && file_len(ROOT + "/cut") > 0i64 {
     return plex.Reply { status: 0, body: [], error: "TLS: the peer closed the connection inside a record" };
   }
   for n in 1..4 {
-    if (path.starts_with("/library/parts/90" + n.to_string() + "/")) {
+    if path.starts_with("/library/parts/90" + n.to_string() + "/") {
       return ranged(r, ROOT + "/srv/90" + n.to_string());
     }
   }
-  if (path.starts_with("/music/:/transcode/universal/start.mp3?")) {
+  if path.starts_with("/music/:/transcode/universal/start.mp3?") {
     return plex.Reply { status: 200, body: read_file_bytes(ROOT + "/srv/906").unwrap_or([]), error: "" };
   }
-  if (path.starts_with("/photo/:/transcode")) {
+  if path.starts_with("/photo/:/transcode") {
     return plex.Reply { status: 200, body: [255u8, 216u8, 7u8], error: "" };
   }
-  if (path.starts_with("/:/")) {
+  if path.starts_with("/:/") {
     return ok("");
   }
   return plex.Reply { status: 404, body: [], error: "" };
@@ -256,7 +256,7 @@ function answered_at(r: plex.Request, path: string, near: bool): plex.Reply {
 function serve(r: plex.Request, seconds: i32): plex.Reply {
   if let Ok(out) = open_appender(ROOT + "/log.txt") {
     let range = header(r, "Range");
-    let wrote = out.write(r.method + " " + r.url + (if (range.len() > 0) { " " + range } else { "" }) + "\n");
+    let wrote = out.write(r.method + " " + r.url + (if range.len() > 0 { " " + range } else { "" }) + "\n");
     let closed = out.close();
   }
   return answered(r);
@@ -272,7 +272,7 @@ function flow(r: plex.Request, seconds: i32): player.Flow {
     error: reply.error,
     next: (): Result[Option[u8[]], string] => {
       let from = at.get();
-      if (from >= body.len()) {
+      if from >= body.len() {
         return Ok(None);
       }
       let to = (from + 100000).min(body.len());
@@ -291,7 +291,7 @@ function requests(): string[] {
 function asked(part: string): i32 {
   let n = 0;
   for line in requests() {
-    if (line.contains(part)) {
+    if line.contains(part) {
       n += 1;
     }
   }
@@ -329,11 +329,11 @@ function part(path: string, at: i64, n: i32): u8[] {
   };
   let out: u8[] = [];
   if let Ok(_) = reader.seek(at, 0) {
-    while (out.len() < n) {
+    while out.len() < n {
       let Ok(chunk) = reader.read_chunk_bytes(n - out.len()) else {
         break;
       };
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         break;
       }
       for b in chunk {
@@ -348,7 +348,7 @@ function part(path: string, at: i64, n: i32): u8[] {
 // The device decodes the bytes that start as a JPEG file: the image has 4
 // pixels in the color of its third byte.
 function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
-  if (bytes.len() < 3 || bytes[0] != 255u8 || bytes[1] != 216u8) {
+  if bytes.len() < 3 || bytes[0] != 255u8 || bytes[1] != 216u8 {
     return None;
   }
   let pixels: u8[] = [];
@@ -364,7 +364,7 @@ function spawn(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
 
 // A worker that gets no file: the test writes the files of the tracks.
 function spawn_no_files(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
-  match (job) {
+  match job {
     jukebox.Fetch(c, b, t) => {
       return worker.spawn((): jukebox.Msg => jukebox.Beat);
     },
@@ -398,10 +398,10 @@ function device(r: Rig): player.Device {
     to_back: (): () => r.backs.set(r.backs.get() + 1),
     show: (now: tune.Now): () => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
     quit: (title: string): () => {},
-    answer: (id: i32, items: jukebox.Shown[]): () => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if (i.playable) { "!" } else { "" })).join(","))),
+    answer: (id: i32, items: jukebox.Shown[]): () => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if i.playable { "!" } else { "" })).join(","))),
     wake: (radio: bool): tune.Awake => {
-      r.wakes.set(r.wakes.get().append(if (radio) { "radio" } else { "cpu" }));
-      return tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: if (radio) { 1 as usize } else { 0 as usize } } };
+      r.wakes.set(r.wakes.get().append(if radio { "radio" } else { "cpu" }));
+      return tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: if radio { 1 as usize } else { 0 as usize } } };
     },
     sleep: (a: tune.Awake): () => r.wakes.set(r.wakes.get().append("sleep")),
     size: (path: string): i64 => file_len(path),
@@ -430,7 +430,7 @@ function device(r: Rig): player.Device {
 function wait(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg], ms: i64): sim.Sim[player.Player, jukebox.Msg] {
   let left = ms;
   let state = s;
-  while (left > 0i64) {
+  while left > 0i64 {
     let step = left.min(20i64);
     r.clock.set(r.clock.get() + step);
     state = sim.after(state, step);
@@ -444,7 +444,7 @@ function wait(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg], ms: i64): sim.
 function settle(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg]): sim.Sim[player.Player, jukebox.Msg] {
   let state = wait(r, s, 20i64);
   let turns = 0;
-  while (state.shell.jobs.len() > 0 && turns < 40) {
+  while state.shell.jobs.len() > 0 && turns < 40 {
     state = wait(r, sim.jobs_done(state), 20i64);
     turns += 1;
   }
@@ -622,7 +622,7 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
     ...device(r),
     spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn_no_files(dir, job),
     part: (path: string, at: i64, n: i32): u8[] => {
-      if (armed.get() && path.ends_with(".part")) {
+      if armed.get() && path.ends_with(".part") {
         armed.set(false);
         let renamed = rename(path, dir + "/302.wav");
       }
@@ -641,11 +641,11 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
 }
 
 function same(a: u8[], b: u8[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -692,7 +692,7 @@ function test_the_worker_gets_the_bytes_of_a_seek_first(): test.TestOutcome {
   s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
   let order: string[] = [];
   for line in requests() {
-    if (line.contains("/library/parts/902") && line.contains("bytes=")) {
+    if line.contains("/library/parts/902") && line.contains("bytes=") {
       order = order.append(line.split("bytes=")[1]);
     }
   }

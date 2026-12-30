@@ -150,7 +150,7 @@ function bfly4_unit(own f: f32[], at: i32, n: i32): f32[] {
 }
 
 function bfly4(own f: f32[], at: i32, fstride: i32, m: i32, n: i32, mm: i32, twiddles: [f32]): f32[] {
-  if (m == 1) {
+  if m == 1 {
     return bfly4_unit(f, at, n);
   }
   for i in 0..n {
@@ -268,21 +268,21 @@ function factor(s: i32, i: i32): i32 {
 
 function stage(own f: f32[], at: i32, s: i32, i: i32, m: i32, stride: i32, twiddles: [f32]): f32[] {
   let shift = modes.FFT_SHIFT[s];
-  if (shift < 0) {
+  if shift < 0 {
     shift = 0;
   }
   let m2 = 1;
-  if (i != 0) {
+  if i != 0 {
     m2 = factor(s, 2 * i - 1);
   }
   let p = factor(s, 2 * i);
-  if (p == 2) {
+  if p == 2 {
     return bfly2(f, at, stride);
   }
-  if (p == 4) {
+  if p == 4 {
     return bfly4(f, at, stride << shift, m, stride, m2, twiddles);
   }
-  if (p == 3) {
+  if p == 3 {
     return bfly3(f, at, stride << shift, m, stride, m2, twiddles);
   }
   return bfly5(f, at, stride << shift, m, stride, m2, twiddles);
@@ -293,17 +293,17 @@ function fft_table(own f: f32[], at: i32, s: i32, twiddles: [f32]): f32[] {
   let fstride = [1];
   let l = 0;
   let m = 0;
-  while (m != 1) {
+  while m != 1 {
     m = factor(s, 2 * l + 1);
     fstride = fstride.append(fstride[l] * factor(s, 2 * l));
     l += 1;
   }
   m = factor(s, 2 * l - 1);
   let i = l - 1;
-  while (i >= 0) {
+  while i >= 0 {
     f = stage(f, at, s, i, m, fstride[i], twiddles);
     m = 1;
-    if (i != 0) {
+    if i != 0 {
       m = factor(s, 2 * i - 1);
     }
     i -= 1;

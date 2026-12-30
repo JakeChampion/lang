@@ -21,7 +21,7 @@ function help_text(): string {
 
 pub function main(): i32 {
   let argv = args();
-  if (argv.len() <= 1) {
+  if argv.len() <= 1 {
     gnu.die_usage("missing operand", 1);
   }
   let operands = gnu.parse_standard_options_only(argv, "sleep", help_text(), 1);
@@ -29,8 +29,8 @@ pub function main(): i32 {
   let total = f.from_i64(0 as i64);
   let bad = false;
   let i = 0;
-  while (i < operands.len()) {
-    match (duration.parse(f, operands[i])) {
+  while i < operands.len() {
+    match duration.parse(f, operands[i]) {
       Some(v) => {
         total = f.add(total, v);
       },
@@ -41,7 +41,7 @@ pub function main(): i32 {
     }
     i += 1;
   }
-  if (bad) {
+  if bad {
     gnu.try_help(1);
   }
   duration.sleep_seconds(f, total);

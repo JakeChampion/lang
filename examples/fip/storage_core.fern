@@ -40,8 +40,8 @@ pub fip function initial_word(page: i32, word: i32): i64 {
 }
 
 pub function new_state(pages: i32, frames: i32, width: i32, capacity: i32, batch: i32): Option[State] {
-  if (pages < 1 || pages > 256 || frames < 1 || frames > 128 || frames > pages
-    || width < 1 || width > 256 || capacity < 1 || capacity > 128 || batch < 1 || batch > capacity) {
+  if pages < 1 || pages > 256 || frames < 1 || frames > 128 || frames > pages
+    || width < 1 || width > 256 || capacity < 1 || capacity > 128 || batch < 1 || batch > capacity {
     return None;
   }
   let disk = __alloc_i64(pages * width);
@@ -74,8 +74,8 @@ pub fip function result(own s: State, status: i32, slot: i32, ticket: i64, value
 
 pub fip function lookup(s: State, page: i32): i32 {
   let i = 0;
-  while (i < s.frames) {
-    if (s.mapped[i] == page) {
+  while i < s.frames {
+    if s.mapped[i] == page {
       return i;
     }
     i += 1;
@@ -86,12 +86,12 @@ pub fip function lookup(s: State, page: i32): i32 {
 pub fip function victim(s: State): i32 {
   let best = -1;
   let i = 0;
-  while (i < s.frames) {
-    if (s.frame_pin[i] == 0 && s.dirty[i] == 0) {
-      if (s.mapped[i] < 0) {
+  while i < s.frames {
+    if s.frame_pin[i] == 0 && s.dirty[i] == 0 {
+      if s.mapped[i] < 0 {
         return i;
       }
-      if (best < 0 || s.touched[i] < s.touched[best]) {
+      if best < 0 || s.touched[i] < s.touched[best] {
         best = i;
       }
     }

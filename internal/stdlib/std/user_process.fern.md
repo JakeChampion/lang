@@ -156,14 +156,14 @@ On arm64, the trap frame of `__user_run` holds x0 to x30 from offset 0, then `SP
 <<constants>>=
 // The offsets of the stack pointer and of the PC in the trap frame.
 function sp_at(): usize {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return 248 as usize;
   }
   return 32 as usize;
 }
 
 function pc_at(): usize {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return 256 as usize;
   }
   return 128 as usize;
@@ -207,7 +207,7 @@ const ENOSYS: i64 = 38;
 
 // The ELF machine of this ISA: EM_AARCH64 or EM_X86_64.
 function machine(): u32 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return 183 as u32;
   }
   return 62 as u32;
@@ -244,7 +244,7 @@ function page_up(a: usize): usize {
 
 function zero(frame: usize): () {
   let i = ZERO;
-  while (i < PAGE) {
+  while i < PAGE {
     raw.store_u64(frame + i, 0 as u64);
     i += 8 as usize;
   }
@@ -259,9 +259,9 @@ function zero(frame: usize): () {
 <<memory>>=
 function (p: Process) region(va: usize): Option[Region] {
   let i = p.regions.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let r = p.regions[i];
-    if (va >= r.start && va < r.end) {
+    if va >= r.start && va < r.end {
       return Some(r);
     }
     i -= 1;
@@ -274,17 +274,17 @@ function (p: Process) page_in(va: usize): bool {
   let Some(r) = p.region(page) else {
     return false;
   };
-  if (!r.read && !r.write && !r.exec) {
+  if !r.read && !r.write && !r.exec {
     return false;
   }
-  if (p.tables.leaf(page).is_some()) {
+  if p.tables.leaf(page).is_some() {
     return false;
   }
   let Some(frame) = p.frames.alloc() else {
     return false;
   };
   zero(frame);
-  if (!p.tables.map_user(page, frame, PAGE, r.write, r.exec)) {
+  if !p.tables.map_user(page, frame, PAGE, r.write, r.exec) {
     return false;
   }
   p.tables.publish();
@@ -292,13 +292,13 @@ function (p: Process) page_in(va: usize): bool {
 }
 
 function (p: Process) resolve(va: usize, write: bool): Option[usize] {
-  if (p.tables.leaf(va).is_none() && !p.page_in(va)) {
+  if p.tables.leaf(va).is_none() && !p.page_in(va) {
     return None;
   }
   let Some(l) = p.tables.leaf(va) else {
     return None;
   };
-  if (!l.user || !l.valid || write && !l.write) {
+  if !l.user || !l.valid || write && !l.write {
     return None;
   }
   return Some(l.physical);
@@ -307,16 +307,16 @@ function (p: Process) resolve(va: usize, write: bool): Option[usize] {
 function (p: Process) copy_in(va: usize, len: usize): Option[u8[]] {
   let out = __alloc_u8(len as i32);
   let at = ZERO;
-  while (at < len) {
+  while at < len {
     let Some(pa) = p.resolve(va + at, false) else {
       return None;
     };
     let n = PAGE - (va + at) % PAGE;
-    if (n > len - at) {
+    if n > len - at {
       n = len - at;
     }
     let i = ZERO;
-    while (i < n) {
+    while i < n {
       out = out.with((at + i) as i32, raw.load_u8(pa + i));
       i += 1 as usize;
     }
@@ -328,16 +328,16 @@ function (p: Process) copy_in(va: usize, len: usize): Option[u8[]] {
 function (p: Process) copy_out(va: usize, data: u8[]): bool {
   let len = data.len() as usize;
   let at = ZERO;
-  while (at < len) {
+  while at < len {
     let Some(pa) = p.resolve(va + at, true) else {
       return false;
     };
     let n = PAGE - (va + at) % PAGE;
-    if (n > len - at) {
+    if n > len - at {
       n = len - at;
     }
     let i = ZERO;
-    while (i < n) {
+    while i < n {
       raw.store_u8(pa + i, data[(at + i) as i32]);
       i += 1 as usize;
     }
@@ -379,10 +379,10 @@ pub function load(f: frames.Frames, tables: pagetable.Tables, image: u8[], argv:
   let Ok(img) = elf.parse(image) else {
     return Err("the image is not an ELF64 file");
   };
-  if (img.kind != 2 as u32 || img.machine != machine()) {
+  if img.kind != 2 as u32 || img.machine != machine() {
     return Err("the image is not a static " + target_arch() + " executable");
   }
-  match (img.layout_fault()) {
+  match img.layout_fault() {
     Some(e) => {
       return Err("the image does not load: " + e.reason);
     },
@@ -405,7 +405,7 @@ pub function load(f: frames.Frames, tables: pagetable.Tables, image: u8[], argv:
   };
   raw.store_u64(frame + sp_at(), sp as u64);
   raw.store_u64(frame + pc_at(), img.entry);
-  if (target_arch() != "arm64") {
+  if target_arch() != "arm64" {
     // The reset value of MXCSR: each exception masked, round to nearest.
     raw.store_u64(frame + MXCSR_AT, 0x1f80 as u64);
   }
@@ -419,7 +419,7 @@ function (p: Process) add_region(start: usize, end: usize, read: bool, write: bo
 function (p: Process) load_segment(s: elf.Segment, image: u8[]): Result[Process, string] {
   let start = s.address as usize;
   let end = start + s.memory_size as usize;
-  if (start < PAGE || end < start || end > STACK_TOP - STACK_BYTES) {
+  if start < PAGE || end < start || end > STACK_TOP - STACK_BYTES {
     return Err("the segment lies outside the user range");
   }
   let Ok(data) = s.bytes(image) else {
@@ -427,12 +427,12 @@ function (p: Process) load_segment(s: elf.Segment, image: u8[]): Result[Process,
   };
   let file_end = start + data.len() as usize;
   let page = page_down(start);
-  while (page < file_end) {
+  while page < file_end {
     let Some(frame) = p.segment_page(page, s) else {
       return Err("the segment overlaps the kernel, or the frames ran out");
     };
     copy_page(frame, page, start, data);
-    if (s.executable()) {
+    if s.executable() {
       sync_code(frame);
     }
     page += PAGE;
@@ -446,10 +446,10 @@ function (p: Process) load_segment(s: elf.Segment, image: u8[]): Result[Process,
 function copy_page(frame: usize, page: usize, start: usize, data: u8[]): () {
   let end = start + data.len() as usize;
   let at = page;
-  if (at < start) {
+  if at < start {
     at = start;
   }
-  while (at < page + PAGE && at < end) {
+  while at < page + PAGE && at < end {
     raw.store_u8(frame + (at - page), data[(at - start) as i32]);
     at += 1 as usize;
   }
@@ -457,9 +457,9 @@ function copy_page(frame: usize, page: usize, start: usize, data: u8[]): () {
 
 // The frame of a page of segment s, which an earlier segment can already hold.
 function (p: Process) segment_page(page: usize, s: elf.Segment): Option[usize] {
-  match (p.tables.leaf(page)) {
+  match p.tables.leaf(page) {
     Some(l) => {
-      if (!l.user || !p.tables.protect_user(page, PAGE, true, l.write || s.writable(), l.exec || s.executable())) {
+      if !l.user || !p.tables.protect_user(page, PAGE, true, l.write || s.writable(), l.exec || s.executable()) {
         return None;
       }
       return Some(l.physical);
@@ -470,25 +470,25 @@ function (p: Process) segment_page(page: usize, s: elf.Segment): Option[usize] {
     return None;
   };
   zero(frame);
-  if (!p.tables.map_user(page, frame, PAGE, s.writable(), s.executable())) {
+  if !p.tables.map_user(page, frame, PAGE, s.writable(), s.executable()) {
     return None;
   }
   return Some(frame);
 }
 
 function sync_code(frame: usize): () {
-  if (target_arch() != "arm64") {
+  if target_arch() != "arm64" {
     return;
   }
   unsafe {
     let ctr = __sysreg_read("s3_3_c0_c0_1");
     let line = 4i64 << (ctr >> 16i64 & 15i64);
     let iline = 4i64 << (ctr & 15i64);
-    if (iline < line) {
+    if iline < line {
       line = iline;
     }
     let at = ZERO;
-    while (at < PAGE) {
+    while at < PAGE {
       __cache_sync_code(frame + at);
       at += line as usize;
     }
@@ -502,19 +502,19 @@ function (p: Process) start_stack(argv: string[], envp: string[], entry: u64): O
   for s in argv.concat(envp) {
     let bytes = s.bytes().append(0 as u8);
     top -= bytes.len() as usize;
-    if (!p.copy_out(top, bytes)) {
+    if !p.copy_out(top, bytes) {
       return None;
     }
     pointers = pointers.append(top as u64);
   }
   let vector: u8[] = u64_bytes(argv.len() as u64);
   for i in 0..pointers.len() {
-    if (i == argv.len()) {
+    if i == argv.len() {
       vector = vector.concat(u64_bytes(0 as u64));
     }
     vector = vector.concat(u64_bytes(pointers[i]));
   }
-  if (envp.len() == 0) {
+  if envp.len() == 0 {
     vector = vector.concat(u64_bytes(0 as u64));
   }
   vector = vector.concat(u64_bytes(0 as u64));
@@ -522,7 +522,7 @@ function (p: Process) start_stack(argv: string[], envp: string[], entry: u64): O
     vector = vector.concat(u64_bytes(v));
   }
   let sp = top - vector.len() as usize & ~(15 as usize);
-  if (sp < STACK_TOP - STACK_BYTES || !p.copy_out(sp, vector)) {
+  if sp < STACK_TOP - STACK_BYTES || !p.copy_out(sp, vector) {
     return None;
   }
   return Some(sp);
@@ -551,20 +551,20 @@ On x86-64, `__user_run` gives 0 for `syscall`, 1 for an interrupt and 2 for an e
 <<run>>=
 pub function (p: Process) run(): (Process, Stop) {
   p.tables.activate();
-  while (true) {
+  while true {
     let kind = 0i64;
     let esr = 0i64;
     let far = 0i64;
     unsafe {
       kind = __user_run(p.frame);
-      if (target_arch() == "arm64") {
+      if target_arch() == "arm64" {
         esr = __sysreg_read("esr_el1");
         far = __sysreg_read("far_el1");
       }
     }
     let (q, stop) = p.event(kind, esr, far);
     p = q;
-    match (stop) {
+    match stop {
       Some(s) => {
         return (p, s);
       },
@@ -576,20 +576,20 @@ pub function (p: Process) run(): (Process, Stop) {
 // Answers the end of a run in user mode: the kind of __user_run, and ESR_EL1
 // and FAR_EL1 after it. None means that the process continues.
 function (p: Process) event(kind: i64, esr: i64, far: i64): (Process, Option[Stop]) {
-  if (kind == 1i64) {
+  if kind == 1i64 {
     return (p, Some(Interrupted));
   }
-  if (target_arch() != "arm64") {
-    if (kind == 0i64) {
+  if target_arch() != "arm64" {
+    if kind == 0i64 {
       return p.syscall();
     }
     return (p, p.fault(reg(p.frame, 20) as i64, reg(p.frame, 21) as i64, reg(p.frame, 22) as usize));
   }
-  if (kind != 0i64) {
+  if kind != 0i64 {
     return (p, Some(Killed("an exception of kind " + kind.to_string())));
   }
   let class = esr >> 26i64 & 63i64;
-  if (class == 0x15i64) {
+  if class == 0x15i64 {
     return p.syscall();
   }
   return (p, p.fault(class, esr, far as usize));
@@ -598,10 +598,10 @@ function (p: Process) event(kind: i64, esr: i64, far: i64): (Process, Option[Sto
 // Pages in the address of a translation fault in a region, or ends the process.
 function (p: Process) fault(class: i64, esr: i64, far: usize): Option[Stop] {
   let translation = (esr & 0x3ci64) == 4i64 && (class == 0x20i64 || class == 0x24i64);
-  if (target_arch() != "arm64") {
+  if target_arch() != "arm64" {
     translation = class == 14i64 && (esr & 1i64) == 0i64;
   }
-  if (translation && p.page_in(far)) {
+  if translation && p.page_in(far) {
     return None;
   }
   return Some(Killed("a fault of class " + class.to_string() + " at " + far.to_string() + " from " + raw.load_u64(p.frame + pc_at()).to_string()));
@@ -651,8 +651,8 @@ pub function core_at(address: usize): Core {
 pub function serve_core(mailbox: usize): () {
   unsafe {
     let state = __atomic_load_acquire(mailbox);
-    while (state != CORE_QUIT) {
-      if (state == CORE_POSTED) {
+    while state != CORE_QUIT {
+      if state == CORE_POSTED {
         __sysreg_write("ttbr0_el1", __load_i64(mailbox + 16 as usize));
         __tlb_flush_all();
         let kind = __user_run(__load_i64(mailbox + 8 as usize) as usize);
@@ -687,7 +687,7 @@ pub function (c: Core) busy(): bool {
 // the process continues, and the caller posts it again.
 pub function (p: Process) collect(c: Core): (Process, Option[Stop]) {
   unsafe {
-    while (__atomic_load_acquire(c.mailbox) == CORE_POSTED) {}
+    while __atomic_load_acquire(c.mailbox) == CORE_POSTED {}
   }
   let kind = raw.load_u64(c.mailbox + 24 as usize) as i64;
   let esr = raw.load_u64(c.mailbox + 32 as usize) as i64;
@@ -719,7 +719,7 @@ pub function (c: Core) quit(): () {
 // The number of the call of the frame, as its arm64 number. NO_CALL is a
 // number of x86-64 that the kernel does not answer.
 function call_number(frame: usize): u64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return reg(frame, 8);
   }
   return generic_call(reg(frame, 0));
@@ -732,8 +732,8 @@ const X86_CALLS: i32[] = [0, 63, 1, 64, 3, 57, 5, 80, 8, 62, 9, 222, 10, 226, 13
 
 function generic_call(n: u64): u64 {
   let i = 0;
-  while (i < X86_CALLS.len()) {
-    if (X86_CALLS[i] as u64 == n) {
+  while i < X86_CALLS.len() {
+    if X86_CALLS[i] as u64 == n {
       return X86_CALLS[i + 1] as u64;
     }
     i += 2;
@@ -744,7 +744,7 @@ function generic_call(n: u64): u64 {
 // Argument i of the call of the frame: x0 to x5 on arm64, and %rdi, %rsi,
 // %rdx, %r10, %r8 and %r9 on x86-64.
 function arg(frame: usize, i: i32): u64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return reg(frame, i);
   }
   return reg(frame, [7, 6, 2, 10, 8, 9][i]);
@@ -756,28 +756,28 @@ function (p: Process) syscall(): (Process, Option[Stop]) {
   let a0 = arg(f, 0);
   let a1 = arg(f, 1);
   let a2 = arg(f, 2);
-  if (p.takes_net_call(n, a0)) {
+  if p.takes_net_call(n, a0) {
     return p.net_call(n, a0, a1, a2, arg(f, 3));
   }
-  if (n == 64 as u64) {
+  if n == 64 as u64 {
     return p.write_to(a0, p.copy_in(a1 as usize, limit(a2 as usize)));
   }
-  if (n == 66 as u64) {
+  if n == 66 as u64 {
     return p.write_to(a0, p.gather(a1 as usize, a2 as usize));
   }
-  if (n == 93 as u64 || n == 94 as u64) {
+  if n == 93 as u64 || n == 94 as u64 {
     return (p, Some(Exited((a0 & 255 as u64) as i32)));
   }
-  if (n == 222 as u64) {
+  if n == 222 as u64 {
     return p.mmap(a1 as usize, a2, arg(f, 3));
   }
-  if (n == 226 as u64) {
+  if n == 226 as u64 {
     return p.mprotect(a0 as usize, a1 as usize, a2);
   }
-  if (is_file_call(n)) {
+  if is_file_call(n) {
     return p.file_call(n, a0, a1, a2, arg(f, 3));
   }
-  if (is_write_call(n)) {
+  if is_write_call(n) {
     return p.write_call(n, a0, a1, a2, arg(f, 3));
   }
   return (p, p.signal_call(n, a0, a1, a2));
@@ -786,23 +786,23 @@ function (p: Process) syscall(): (Process, Option[Stop]) {
 // The signal calls, ioctl, clock_gettime, getrandom, and ENOSYS for each
 // other call.
 function (p: Process) signal_call(n: u64, a0: u64, a1: u64, a2: u64): Option[Stop] {
-  if (n == 113 as u64) {
+  if n == 113 as u64 {
     return p.clock_gettime(a0, a1 as usize);
   }
-  if (n == 278 as u64) {
+  if n == 278 as u64 {
     return p.getrandom(a0 as usize, a1 as usize, a2);
   }
-  if (n == 132 as u64) {
+  if n == 132 as u64 {
     // An old stack_t: no stack, with ss_flags SS_DISABLE.
     return p.answer(a1 == 0 as u64 || p.copy_out(a1 as usize, zeros(8).concat(u64_bytes(2 as u64)).concat(zeros(8))), 0i64);
   }
-  if (n == 134 as u64) {
+  if n == 134 as u64 {
     return p.sigaction(a0, a2, arg(p.frame, 3));
   }
-  if (n == 135 as u64) {
+  if n == 135 as u64 {
     return p.answer(a2 == 0 as u64 || p.copy_out(a2 as usize, zeros(8)), 0i64);
   }
-  if (n == 29 as u64) {
+  if n == 29 as u64 {
     return p.fail(ENOTTY);
   }
   return p.fail(ENOSYS);
@@ -810,14 +810,14 @@ function (p: Process) signal_call(n: u64, a0: u64, a1: u64, a2: u64): Option[Sto
 
 // SIGKILL and SIGSTOP take no action, and the kernel sigset is 8 bytes.
 function (p: Process) sigaction(signal: u64, old: u64, set_bytes: u64): Option[Stop] {
-  if (signal < 1 as u64 || signal > 64 as u64 || signal == 9 as u64 || signal == 19 as u64 || set_bytes != 8 as u64) {
+  if signal < 1 as u64 || signal > 64 as u64 || signal == 9 as u64 || signal == 19 as u64 || set_bytes != 8 as u64 {
     return p.fail(EINVAL);
   }
   return p.answer(old == 0 as u64 || p.copy_out(old as usize, zeros(32)), 0i64);
 }
 
 function limit(n: usize): usize {
-  if (n > WRITE_LIMIT) {
+  if n > WRITE_LIMIT {
     return WRITE_LIMIT;
   }
   return n;
@@ -825,7 +825,7 @@ function limit(n: usize): usize {
 
 // Sets the result of the call: v when ok, EFAULT when not.
 function (p: Process) answer(ok: bool, v: i64): Option[Stop] {
-  if (!ok) {
+  if !ok {
     return p.fail(EFAULT);
   }
   set_reg(p.frame, 0, v);
@@ -839,7 +839,7 @@ function (p: Process) fail(errno: i64): Option[Stop] {
 
 // fd 1 and 2 are the console, and a higher fd a file the process made.
 function (p: Process) write_to(fd: u64, bytes: Option[u8[]]): (Process, Option[Stop]) {
-  if (fd >= FIRST_FD) {
+  if fd >= FIRST_FD {
     let Some(b) = bytes else {
       return (p, p.fail(EFAULT));
     };
@@ -849,7 +849,7 @@ function (p: Process) write_to(fd: u64, bytes: Option[u8[]]): (Process, Option[S
 }
 
 function (p: Process) write(fd: u64, bytes: Option[u8[]]): Option[Stop] {
-  if (fd != 1 as u64 && fd != 2 as u64) {
+  if fd != 1 as u64 && fd != 2 as u64 {
     return p.fail(EBADF);
   }
   let Some(b) = bytes else {
@@ -861,12 +861,12 @@ function (p: Process) write(fd: u64, bytes: Option[u8[]]): Option[Stop] {
 
 // The bytes of the iovec array at iov, up to WRITE_LIMIT.
 function (p: Process) gather(iov: usize, count: usize): Option[u8[]] {
-  if (count > 1024 as usize) {
+  if count > 1024 as usize {
     return None;
   }
   let out: u8[] = [];
   let i = ZERO;
-  while (i < count && out.len() as usize < WRITE_LIMIT) {
+  while i < count && out.len() as usize < WRITE_LIMIT {
     let Some(entry) = p.copy_in(iov + 16 as usize * i, 16 as usize) else {
       return None;
     };
@@ -878,7 +878,7 @@ function (p: Process) gather(iov: usize, count: usize): Option[u8[]] {
     out = out.concat(b);
     i += 1 as usize;
   }
-  if (out.len() as usize > WRITE_LIMIT) {
+  if out.len() as usize > WRITE_LIMIT {
     return Some(out.slice(0, WRITE_LIMIT as i32));
   }
   return Some(out);
@@ -894,14 +894,14 @@ function raw_u64(b: u8[], at: i32): u64 {
 
 // MAP_ANONYMOUS is 0x20. MAP_FIXED is 0x10, and MAP_FIXED_NOREPLACE 0x100000.
 function (p: Process) mmap(len: usize, prot: u64, flags: u64): (Process, Option[Stop]) {
-  if ((flags & 0x20 as u64) == 0 as u64) {
+  if (flags & 0x20 as u64) == 0 as u64 {
     return (p, p.fail(EBADF));
   }
-  if ((flags & 0x100010 as u64) != 0 as u64 || len == ZERO) {
+  if (flags & 0x100010 as u64) != 0 as u64 || len == ZERO {
     return (p, p.fail(EINVAL));
   }
   let size = page_up(len);
-  if (size < len || size > MAP_END - p.next_map) {
+  if size < len || size > MAP_END - p.next_map {
     return (p, p.fail(ENOMEM));
   }
   let at = p.next_map;
@@ -911,13 +911,13 @@ function (p: Process) mmap(len: usize, prot: u64, flags: u64): (Process, Option[
 }
 
 function (p: Process) mprotect(va: usize, len: usize, prot: u64): (Process, Option[Stop]) {
-  if (va % PAGE != ZERO) {
+  if va % PAGE != ZERO {
     return (p, p.fail(EINVAL));
   }
   let size = page_up(len);
   let at = va;
-  while (at < va + size) {
-    if (p.region(at).is_none()) {
+  while at < va + size {
+    if p.region(at).is_none() {
       return (p, p.fail(ENOMEM));
     }
     at += PAGE;
@@ -925,7 +925,7 @@ function (p: Process) mprotect(va: usize, len: usize, prot: u64): (Process, Opti
   let read = (prot & 1 as u64) != 0 as u64;
   let write = (prot & 2 as u64) != 0 as u64;
   let exec = (prot & 4 as u64) != 0 as u64;
-  if (!p.tables.protect_user(va, size, read || write || exec, write, exec)) {
+  if !p.tables.protect_user(va, size, read || write || exec, write, exec) {
     return (p, p.fail(EINVAL));
   }
   p.tables.flush();
@@ -1015,7 +1015,7 @@ const SEND_CALLS: i32[] = [64, 206, 66];
 
 function one_of(n: u64, calls: i32[]): bool {
   for c in calls {
-    if (c as u64 == n) {
+    if c as u64 == n {
       return true;
     }
   }
@@ -1030,13 +1030,13 @@ function (p: Process) takes_net_call(n: u64, fd: u64): bool {
 
 // read, write, writev and close on a descriptor that is not a file.
 function (p: Process) special_fd_call(n: u64, fd: u64): bool {
-  if (n != 63 as u64 && n != 64 as u64 && n != 66 as u64 && n != 57 as u64) {
+  if n != 63 as u64 && n != 64 as u64 && n != 66 as u64 && n != 57 as u64 {
     return false;
   }
   let Some(f) = p.open_file(fd) else {
     return false;
   };
-  return match (f.backing) {
+  return match f.backing {
     File => false,
     _ => true,
   };
@@ -1044,19 +1044,19 @@ function (p: Process) special_fd_call(n: u64, fd: u64): bool {
 
 function (p: Process) net_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
   let q = p.pump();
-  if (one_of(n, DESCRIPTOR_CALLS)) {
+  if one_of(n, DESCRIPTOR_CALLS) {
     return q.descriptor_call(n, a0, a1, a2, a3);
   }
   let Some(f) = q.open_file(a0) else {
     return q.failed(EBADF);
   };
-  if (n == 57 as u64) {
+  if n == 57 as u64 {
     return q.close_special(a0, f);
   }
-  if (one_of(n, RECEIVE_CALLS)) {
+  if one_of(n, RECEIVE_CALLS) {
     return q.receive(f, a1 as usize, a2 as usize);
   }
-  if (one_of(n, SEND_CALLS)) {
+  if one_of(n, SEND_CALLS) {
     return q.send_call(n, f, a1 as usize, a2 as usize);
   }
   return q.socket_call(n, a0, f, a1, a2, a3);
@@ -1064,16 +1064,16 @@ function (p: Process) net_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Pro
 
 // socket, fcntl, the epoll calls and signalfd4.
 function (p: Process) descriptor_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
-  if (n == 198 as u64) {
+  if n == 198 as u64 {
     return p.socket(a0, a1);
   }
-  if (n == 25 as u64) {
+  if n == 25 as u64 {
     return p.fcntl(a0, a1, a2);
   }
-  if (n == 20 as u64) {
+  if n == 20 as u64 {
     return Process { ...p, epolls: p.epolls.append(Epoll { watches: [] }) }.add_file(special_file(Epolling(p.epolls.len()), 0o600 as u32, false));
   }
-  if (n == 74 as u64) {
+  if n == 74 as u64 {
     return p.signalfd(a0, a1 as usize, a2, a3);
   }
   return p.epoll_call(n, a0, a1, a2, a3);
@@ -1082,7 +1082,7 @@ function (p: Process) descriptor_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64
 // write and sendto take one buffer, and writev a vector.
 function (p: Process) send_call(n: u64, f: OpenFile, va: usize, len: usize): (Process, Option[Stop]) {
   let bytes = p.copy_in(va, limit(len));
-  if (n == 66 as u64) {
+  if n == 66 as u64 {
     bytes = p.gather(va, len);
   }
   let Some(b) = bytes else {
@@ -1093,7 +1093,7 @@ function (p: Process) send_call(n: u64, f: OpenFile, va: usize, len: usize): (Pr
 
 // bind, listen, accept, the names, the options and shutdown of a socket.
 function (p: Process) socket_call(n: u64, fd: u64, f: OpenFile, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
-  match (f.backing) {
+  match f.backing {
     Unconnected(_) => {},
     Listening => {},
     Connected(_) => {},
@@ -1101,7 +1101,7 @@ function (p: Process) socket_call(n: u64, fd: u64, f: OpenFile, a1: u64, a2: u64
       return p.failed(ENOTSOCK);
     }
   }
-  if (n == 200 as u64) {
+  if n == 200 as u64 {
     let Some(addr) = p.copy_in(a1 as usize, 4 as usize) else {
       return p.failed(EFAULT);
     };
@@ -1110,10 +1110,10 @@ function (p: Process) socket_call(n: u64, fd: u64, f: OpenFile, a1: u64, a2: u64
     };
     return p.set_file(fd, OpenFile { ...f, backing: Unconnected(addr[2] as i32 * 256 + addr[3] as i32) }).done(0i64);
   }
-  if (n == 201 as u64) {
+  if n == 201 as u64 {
     return p.listen(fd, f);
   }
-  if (n == 202 as u64 || n == 242 as u64) {
+  if n == 202 as u64 || n == 242 as u64 {
     return p.accept(f, a1 as usize, a2 as usize, a3);
   }
   return p.socket_option_call(n, f, a1, a2);
@@ -1121,14 +1121,14 @@ function (p: Process) socket_call(n: u64, fd: u64, f: OpenFile, a1: u64, a2: u64
 
 // The names, the options and shutdown of a socket.
 function (p: Process) socket_option_call(n: u64, f: OpenFile, a1: u64, a2: u64): (Process, Option[Stop]) {
-  if (n == 204 as u64 || n == 205 as u64) {
+  if n == 204 as u64 || n == 205 as u64 {
     return p.socket_name(n == 205 as u64, f, a1 as usize, a2 as usize);
   }
-  if (n == 209 as u64) {
+  if n == 209 as u64 {
     // getsockopt: every option reads 0, so SO_ERROR has no error.
     return (p, p.answer(p.copy_out(arg(p.frame, 3) as usize, zeros(4)) && p.copy_out(arg(p.frame, 4) as usize, u32_bytes(4 as u32)), 0i64));
   }
-  if (n == 210 as u64) {
+  if n == 210 as u64 {
     return p.end_stream(f, a1 != 0 as u64);
   }
   // setsockopt: the options change nothing that the kernel does.
@@ -1138,7 +1138,7 @@ function (p: Process) socket_option_call(n: u64, f: OpenFile, a1: u64, a2: u64):
 const SOCKET_MODE: u32 = 0o140777;
 
 function (f: OpenFile) listens(): bool {
-  return match (f.backing) {
+  return match f.backing {
     Listening => true,
     _ => false,
   };
@@ -1157,10 +1157,10 @@ function (p: Process) pump(): Process {
 }
 
 function (p: Process) socket(domain: u64, kind: u64): (Process, Option[Stop]) {
-  if (p.net.is_none() || domain != 2 as u64) {
+  if p.net.is_none() || domain != 2 as u64 {
     return p.failed(EAFNOSUPPORT);
   }
-  if ((kind & 15 as u64) != 1 as u64) {
+  if (kind & 15 as u64) != 1 as u64 {
     return p.failed(EOPNOTSUPP);
   }
   return p.add_file(special_file(Unconnected(0), SOCKET_MODE, (kind & O_NONBLOCK) != 0 as u64));
@@ -1183,7 +1183,7 @@ function (p: Process) accept(f: OpenFile, addr: usize, len: usize, flags: u64): 
   let Some(n) = p.net else {
     return p.failed(EINVAL);
   };
-  if (!f.listens()) {
+  if !f.listens() {
     return p.failed(EINVAL);
   }
   let (taken, found) = n.accept();
@@ -1191,7 +1191,7 @@ function (p: Process) accept(f: OpenFile, addr: usize, len: usize, flags: u64): 
     return p.would_block(f);
   };
   let q = Process { ...p, net: Some(taken) };
-  if (addr != ZERO && !q.copy_out(addr, sockaddr(taken.peer(c))) || len != ZERO && !q.copy_out(len, u32_bytes(16 as u32))) {
+  if addr != ZERO && !q.copy_out(addr, sockaddr(taken.peer(c))) || len != ZERO && !q.copy_out(len, u32_bytes(16 as u32)) {
     return q.failed(EFAULT);
   }
   return q.add_file(special_file(Connected(c), SOCKET_MODE, (flags & O_NONBLOCK) != 0 as u64));
@@ -1210,16 +1210,16 @@ function (p: Process) socket_name(peer: bool, f: OpenFile, addr: usize, len: usi
   };
   let any = [0u8, 0u8, 0u8, 0u8];
   let name: u8[] = [];
-  let connected = match (f.backing) {
+  let connected = match f.backing {
     Connected(_) => true,
     _ => false,
   };
-  if (peer && !connected) {
+  if peer && !connected {
     return p.failed(ENOTCONN);
   }
-  match (f.backing) {
+  match f.backing {
     Connected(c) => {
-      name = sockaddr(if (peer) { n.peer(c) } else { (n.iface.address, n.port()) });
+      name = sockaddr(if peer { n.peer(c) } else { (n.iface.address, n.port()) });
     },
     Listening => {
       name = sockaddr((any, n.port()));
@@ -1260,7 +1260,7 @@ function (p: Process) send(f: OpenFile, b: u8[]): (Process, Option[Stop]) {
     return p.failed(ENOTCONN);
   };
   let (written, ok) = n.write(c, b);
-  if (!ok) {
+  if !ok {
     return p.failed(EPIPE);
   }
   return Process { ...p, net: Some(written) }.pump().done(b.len() as i64);
@@ -1271,7 +1271,7 @@ function (p: Process) end_stream(f: OpenFile, write: bool): (Process, Option[Sto
   let Some(n) = p.net else {
     return p.done(0i64);
   };
-  if (write) {
+  if write {
     if let Connected(c) = f.backing {
       return Process { ...p, net: Some(n.close(c)) }.pump().done(0i64);
     }
@@ -1287,7 +1287,7 @@ function (p: Process) close_special(fd: u64, f: OpenFile): (Process, Option[Stop
   if let Connected(c) = f.backing {
     return Process { ...q, net: Some(n.close(c)) }.pump().done(0i64);
   }
-  if (f.listens()) {
+  if f.listens() {
     return Process { ...q, net: Some(n.unlisten()) }.done(0i64);
   }
   return q.done(0i64);
@@ -1295,7 +1295,7 @@ function (p: Process) close_special(fd: u64, f: OpenFile): (Process, Option[Stop
 
 // A blocking descriptor waits, and a nonblocking one gives EAGAIN.
 function (p: Process) would_block(f: OpenFile): (Process, Option[Stop]) {
-  if (f.nonblock) {
+  if f.nonblock {
     return p.failed(EAGAIN);
   }
   return p.wait();
@@ -1305,7 +1305,7 @@ function (p: Process) would_block(f: OpenFile): (Process, Option[Stop]) {
 // starts the call again. On x86-64, %rax still holds the number of the call.
 function (p: Process) wait(): (Process, Option[Stop]) {
   let length = 2 as u64;
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     length = 4 as u64;
   }
   raw.store_u64(p.frame + pc_at(), raw.load_u64(p.frame + pc_at()) - length);
@@ -1314,19 +1314,19 @@ function (p: Process) wait(): (Process, Option[Stop]) {
 
 function (p: Process) fcntl(fd: u64, cmd: u64, arg: u64): (Process, Option[Stop]) {
   let Some(f) = p.open_file(fd) else {
-    if (fd < FIRST_FD) {
+    if fd < FIRST_FD {
       return p.done(2i64);
     }
     return p.failed(EBADF);
   };
-  if (cmd == 3 as u64) {
+  if cmd == 3 as u64 {
     let flags = 2i64;
-    if (f.nonblock) {
+    if f.nonblock {
       flags |= O_NONBLOCK as i64;
     }
     return p.done(flags);
   }
-  if (cmd == 4 as u64) {
+  if cmd == 4 as u64 {
     return p.set_file(fd, OpenFile { ...f, nonblock: (arg & O_NONBLOCK) != 0 as u64 }).done(0i64);
   }
   // F_GETFD gives no flags, and F_SETFD and the other commands change nothing.
@@ -1334,14 +1334,14 @@ function (p: Process) fcntl(fd: u64, cmd: u64, arg: u64): (Process, Option[Stop]
 }
 
 function (p: Process) signalfd(fd: u64, mask_va: usize, size: u64, flags: u64): (Process, Option[Stop]) {
-  if (size != 8 as u64) {
+  if size != 8 as u64 {
     return p.failed(EINVAL);
   }
   let Some(m) = p.copy_in(mask_va, 8 as usize) else {
     return p.failed(EFAULT);
   };
   let mask = raw_u64(m, 0);
-  if (fd == 0xffffffffffffffff as u64) {
+  if fd == 0xffffffffffffffff as u64 {
     return p.add_file(special_file(Signals(mask), 0o600 as u32, (flags & O_NONBLOCK) != 0 as u64));
   }
   let Some(f) = p.open_file(fd) else {
@@ -1355,15 +1355,15 @@ function (p: Process) signalfd(fd: u64, mask_va: usize, size: u64, flags: u64): 
 
 // Gives the lowest pending signal of the mask as a signalfd_siginfo.
 function (p: Process) read_signal(f: OpenFile, mask: u64, va: usize, len: usize): (Process, Option[Stop]) {
-  if (len < SIGINFO_BYTES) {
+  if len < SIGINFO_BYTES {
     return p.failed(EINVAL);
   }
   let ready = p.signals & mask;
-  if (ready == 0 as u64) {
+  if ready == 0 as u64 {
     return p.would_block(f);
   }
   let signo = 1;
-  while ((ready & 1 as u64 << (signo - 1) as u64) == 0 as u64) {
+  while (ready & 1 as u64 << (signo - 1) as u64) == 0 as u64 {
     signo += 1;
   }
   let q = Process { ...p, signals: p.signals & ~(1 as u64 << (signo - 1) as u64) };
@@ -1378,33 +1378,33 @@ function (p: Process) epoll_call(n: u64, epfd: u64, a1: u64, a2: u64, a3: u64): 
   let Epolling(ep) = f.backing else {
     return p.failed(EINVAL);
   };
-  if (n == 21 as u64) {
+  if n == 21 as u64 {
     return p.epoll_ctl(ep, a1, a2, a3 as usize);
   }
   return p.epoll_wait(ep, a1 as usize, a2 as i32, (a3 as u32) as i32);
 }
 
 function (p: Process) epoll_ctl(ep: i32, op: u64, fd: u64, event: usize): (Process, Option[Stop]) {
-  if (p.open_file(fd).is_none()) {
+  if p.open_file(fd).is_none() {
     return p.failed(EBADF);
   }
   let watches = p.epoll(ep).watches;
   let kept: Watch[] = [];
   let found = false;
   for w in watches {
-    if (w.fd == fd) {
+    if w.fd == fd {
       found = true;
     } else {
       kept = kept.append(w);
     }
   }
-  if (op == 1 as u64 && found) {
+  if op == 1 as u64 && found {
     return p.failed(EEXIST);
   }
-  if (op != 1 as u64 && !found) {
+  if op != 1 as u64 && !found {
     return p.failed(ENOENT);
   }
-  if (op != 2 as u64) {
+  if op != 2 as u64 {
     let Some(e) = p.copy_in(event, (epoll_data_at() + 8) as usize) else {
       return p.failed(EFAULT);
     };
@@ -1422,16 +1422,16 @@ function (p: Process) set_epoll(ep: i32, e: Epoll): Process {
 }
 
 function (p: Process) epoll_wait(ep: i32, va: usize, max: i32, timeout: i32): (Process, Option[Stop]) {
-  if (max <= 0) {
+  if max <= 0 {
     return p.failed(EINVAL);
   }
   let (out, count) = p.ready_events(ep, max);
   let now = p.now();
-  if (count > 0 || timeout == 0 || p.wait_until != 0i64 && now >= p.wait_until) {
+  if count > 0 || timeout == 0 || p.wait_until != 0i64 && now >= p.wait_until {
     let q = Process { ...p, wait_until: 0i64 };
     return (q, q.answer(q.copy_out(va, out), count as i64));
   }
-  if (timeout > 0 && p.wait_until == 0i64) {
+  if timeout > 0 && p.wait_until == 0i64 {
     return Process { ...p, wait_until: now + timeout as i64 * 1000000i64 }.wait();
   }
   return p.wait();
@@ -1440,7 +1440,7 @@ function (p: Process) epoll_wait(ep: i32, va: usize, max: i32, timeout: i32): (P
 // The offset of the data of a struct epoll_event. The struct is packed on
 // x86-64, so the data follows the events with no padding.
 function epoll_data_at(): i32 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return 8;
   }
   return 4;
@@ -1452,7 +1452,7 @@ function (p: Process) ready_events(ep: i32, max: i32): (u8[], i32) {
   let count = 0;
   for w in p.epoll(ep).watches {
     let ready = p.readiness(w.fd) & (w.events | EPOLLHUP);
-    if (ready != 0 as u32 && count < max) {
+    if ready != 0 as u32 && count < max {
       out = out.concat(u32_bytes(ready)).concat(zeros(epoll_data_at() - 4)).concat(u64_bytes(w.data));
       count += 1;
     }
@@ -1465,7 +1465,7 @@ function (p: Process) readiness(fd: u64): u32 {
   let Some(f) = p.open_file(fd) else {
     return EPOLLHUP;
   };
-  match (f.backing) {
+  match f.backing {
     File => {
       return EPOLLIN | EPOLLOUT;
     },
@@ -1495,14 +1495,14 @@ function (p: Process) readiness(fd: u64): u32 {
 
 function connection_readiness(n: user_net.Net, c: user_net.Socket): u32 {
   let events = events_if(n.readable(c), EPOLLIN);
-  if (n.live(c)) {
+  if n.live(c) {
     return events | EPOLLOUT;
   }
   return events | EPOLLHUP;
 }
 
 function events_if(ok: bool, events: u32): u32 {
-  if (ok) {
+  if ok {
     return events;
   }
   return 0 as u32;
@@ -1534,7 +1534,7 @@ const O_TRUNC: u64 = 0x200;
 
 // O_DIRECTORY is 0o40000 on arm64 and 0o200000 on x86-64.
 function o_directory(): u64 {
-  if (target_arch() == "arm64") {
+  if target_arch() == "arm64" {
     return 0x4000 as u64;
   }
   return 0x10000 as u64;
@@ -1574,7 +1574,7 @@ pub function (p: Process) with_root(a: cpio.Archive): Process {
 // The time of the generic timer's counter, in nanoseconds since it started.
 // x86-64 has no counter of a known frequency, and gives 0.
 pub function counter_ns(): i64 {
-  if (target_arch() != "arm64") {
+  if target_arch() != "arm64" {
     return 0i64;
   }
   unsafe {
@@ -1592,7 +1592,7 @@ pub function (p: Process) with_counter(source: () => i64): Process {
 
 // The time of the counter of the process, in nanoseconds.
 function (p: Process) now(): i64 {
-  match (p.counter) {
+  match p.counter {
     Some(source) => {
       return source();
     },
@@ -1613,9 +1613,9 @@ pub function (p: Process) with_clock(unix_ns: i64): Process {
 // 6 and 7, are the counter.
 function (p: Process) clock_gettime(clock: u64, va: usize): Option[Stop] {
   let now = p.now();
-  if (clock == 0 as u64 || clock == 5 as u64) {
+  if clock == 0 as u64 || clock == 5 as u64 {
     now += p.epoch_ns;
-  } else if (clock != 1 as u64 && clock != 4 as u64 && clock != 6 as u64 && clock != 7 as u64) {
+  } else if clock != 1 as u64 && clock != 4 as u64 && clock != 6 as u64 && clock != 7 as u64 {
     return p.fail(EINVAL);
   }
   let ts = u64_bytes((now / 1000000000i64) as u64).concat(u64_bytes((now % 1000000000i64) as u64));
@@ -1633,7 +1633,7 @@ const EIO: i64 = 5;
 // GRND_NONBLOCK, GRND_RANDOM and GRND_INSECURE are the flags. A source never
 // blocks, so each flag gives the same bytes.
 function (p: Process) getrandom(va: usize, len: usize, flags: u64): Option[Stop] {
-  if ((flags & ~(7 as u64)) != 0 as u64) {
+  if (flags & ~(7 as u64)) != 0 as u64 {
     return p.fail(EINVAL);
   }
   let Some(source) = p.random else {
@@ -1660,7 +1660,7 @@ function (p: Process) exe_link(): cpio.Entry {
 
 // The path that the link at f points to.
 function (p: Process) link_target(f: OpenFile): u8[] {
-  if (f.path == SELF_EXE) {
+  if f.path == SELF_EXE {
     return p.exe.bytes();
   }
   let Some(a) = p.root else {
@@ -1670,13 +1670,13 @@ function (p: Process) link_target(f: OpenFile): u8[] {
 }
 
 function (p: Process) readlinkat(dirfd: u64, va: usize, buf: usize, len: usize): Option[Stop] {
-  match (p.find_at(dirfd, va, false)) {
+  match p.find_at(dirfd, va, false) {
     Ok(f) => {
-      if (!f.entry.is_symlink()) {
+      if !f.entry.is_symlink() {
         return p.fail(EINVAL);
       }
       let target = p.link_target(f);
-      if (target.len() as usize > len) {
+      if target.len() as usize > len {
         target = target.slice(0, len as i32);
       }
       return p.answer(p.copy_out(buf, target), target.len() as i64);
@@ -1692,17 +1692,17 @@ function (p: Process) readlinkat(dirfd: u64, va: usize, buf: usize, len: usize):
 const STATX_BASIC_STATS: u32 = 0x7ff;
 
 function (p: Process) statx(dirfd: u64, va: usize, flags: u64, buf: usize): Option[Stop] {
-  let path = match (p.path_in(va)) {
+  let path = match p.path_in(va) {
     Ok(s) => s,
     Err(errno) => {
       return p.fail(errno);
     },
   };
   let found: Option[OpenFile] = None;
-  if (path == "" && (flags & AT_EMPTY_PATH) != 0 as u64) {
+  if path == "" && (flags & AT_EMPTY_PATH) != 0 as u64 {
     found = p.open_file(dirfd);
   } else {
-    match (p.find_at(dirfd, va, (flags & AT_SYMLINK_NOFOLLOW) == 0 as u64)) {
+    match p.find_at(dirfd, va, (flags & AT_SYMLINK_NOFOLLOW) == 0 as u64) {
       Ok(f) => {
         found = Some(f);
       },
@@ -1735,38 +1735,38 @@ function is_file_call(n: u64): bool {
 }
 
 function (p: Process) file_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
-  if (n == 56 as u64) {
+  if n == 56 as u64 {
     return p.openat(a0, a1 as usize, a2, a3);
   }
-  if (n == 57 as u64) {
+  if n == 57 as u64 {
     return p.close(a0);
   }
-  if (n == 63 as u64) {
+  if n == 63 as u64 {
     return p.read(a0, a1 as usize, a2 as usize);
   }
-  if (n == 62 as u64) {
+  if n == 62 as u64 {
     return p.lseek(a0, a1 as i64, a2);
   }
-  if (n == 61 as u64) {
+  if n == 61 as u64 {
     return p.getdents(a0, a1 as usize, a2 as usize);
   }
-  if (n == 80 as u64) {
+  if n == 80 as u64 {
     return (p, p.stat_to(p.open_file(a0), a1 as usize));
   }
-  if (n == 79 as u64) {
+  if n == 79 as u64 {
     return (p, p.fstatat(a0, a1 as usize, a2 as usize, a3));
   }
-  if (n == 291 as u64) {
+  if n == 291 as u64 {
     return (p, p.statx(a0, a1 as usize, a2, arg(p.frame, 4) as usize));
   }
-  if (n == 78 as u64) {
+  if n == 78 as u64 {
     return (p, p.readlinkat(a0, a1 as usize, a2 as usize, a3 as usize));
   }
   return p.getcwd(a0 as usize, a1 as usize);
 }
 
 function (p: Process) getcwd(va: usize, len: usize): (Process, Option[Stop]) {
-  if (len < 2 as usize) {
+  if len < 2 as usize {
     return p.failed(ERANGE);
   }
   return (p, p.answer(p.copy_out(va, "/".bytes().append(0 as u8)), 2i64));
@@ -1784,13 +1784,13 @@ function (p: Process) failed(errno: i64): (Process, Option[Stop]) {
 // The NUL-terminated path at va.
 function (p: Process) path_in(va: usize): Result[string, i64] {
   let out: u8[] = [];
-  while (out.len() as usize < PATH_MAX) {
+  while out.len() as usize < PATH_MAX {
     let at = va + out.len() as usize;
     let Some(chunk) = p.copy_in(at, PAGE - at % PAGE) else {
       return Err(EFAULT);
     };
     for b in chunk {
-      if (b == 0 as u8) {
+      if b == 0 as u8 {
         return utf8_path(out);
       }
       out = out.append(b);
@@ -1809,16 +1809,16 @@ function utf8_path(b: u8[]): Result[string, i64] {
 // "." and ".." resolved.
 pub function resolve(base: string, path: string): string {
   let full = path;
-  if (!path.starts_with("/")) {
+  if !path.starts_with("/") {
     full = base + "/" + path;
   }
   let parts: string[] = [];
   for part in full.split("/") {
-    if (part == "..") {
-      if (parts.len() > 0) {
+    if part == ".." {
+      if parts.len() > 0 {
         parts = parts.slice(0, parts.len() - 1);
       }
-    } else if (part != "" && part != ".") {
+    } else if part != "" && part != "." {
       parts = parts.append(part);
     }
   }
@@ -1834,7 +1834,7 @@ function root_entry(): cpio.Entry {
 function (p: Process) lookup(path: string, follow: bool): Result[OpenFile, i64] {
   let at = path;
   for hops in 0..9 {
-    match (p.hop(at, follow)) {
+    match p.hop(at, follow) {
       Found(f) => {
         return Ok(f);
       },
@@ -1857,11 +1857,11 @@ function (p: Process) hop(at: string, follow: bool): Hop {
   let Some(a) = p.root else {
     return Missing;
   };
-  if (at == "") {
+  if at == "" {
     return Found(archive_file("", root_entry()));
   }
-  if (at == SELF_EXE && p.exe != "") {
-    if (follow) {
+  if at == SELF_EXE && p.exe != "" {
+    if follow {
       return Next(resolve("", p.exe));
     }
     return Found(archive_file(at, p.exe_link()));
@@ -1872,7 +1872,7 @@ function (p: Process) hop(at: string, follow: bool): Hop {
   let Some(e) = a.find(at) else {
     return Missing;
   };
-  if (!e.is_symlink() || !follow) {
+  if !e.is_symlink() || !follow {
     return Found(archive_file(at, e));
   }
   unsafe {
@@ -1898,11 +1898,11 @@ function parent_of(path: string): string {
 
 // The open file of descriptor fd.
 function (p: Process) open_file(fd: u64): Option[OpenFile] {
-  if (fd < FIRST_FD || fd - FIRST_FD >= p.files.len() as u64) {
+  if fd < FIRST_FD || fd - FIRST_FD >= p.files.len() as u64 {
     return None;
   }
   let f = p.files[(fd - FIRST_FD) as i32];
-  if (!f.open) {
+  if !f.open {
     return None;
   }
   return Some(f);
@@ -1910,22 +1910,22 @@ function (p: Process) open_file(fd: u64): Option[OpenFile] {
 
 // The directory that a relative path starts from.
 function (p: Process) base_of(dirfd: u64, path: string): Result[string, i64] {
-  if (path.starts_with("/") || dirfd == AT_FDCWD) {
+  if path.starts_with("/") || dirfd == AT_FDCWD {
     return Ok("");
   }
   let Some(f) = p.open_file(dirfd) else {
     return Err(EBADF);
   };
-  if (!f.entry.is_dir()) {
+  if !f.entry.is_dir() {
     return Err(ENOTDIR);
   }
   return Ok(f.path);
 }
 
 function (p: Process) find_at(dirfd: u64, va: usize, follow: bool): Result[OpenFile, i64] {
-  match (p.path_in(va)) {
+  match p.path_in(va) {
     Ok(path) => {
-      match (p.base_of(dirfd, path)) {
+      match p.base_of(dirfd, path) {
         Ok(base) => {
           return p.lookup(resolve(base, path), follow);
         },
@@ -1942,12 +1942,12 @@ function (p: Process) find_at(dirfd: u64, va: usize, follow: bool): Result[OpenF
 
 function (p: Process) openat(dirfd: u64, va: usize, flags: u64, mode: u64): (Process, Option[Stop]) {
   let write = (flags & 3 as u64) != 0 as u64;
-  match (p.find_at(dirfd, va, true)) {
+  match p.find_at(dirfd, va, true) {
     Ok(f) => {
       return p.open_found(f, flags, write);
     },
     Err(errno) => {
-      if (errno != ENOENT || (flags & O_CREAT) == 0 as u64) {
+      if errno != ENOENT || (flags & O_CREAT) == 0 as u64 {
         return p.failed(errno);
       }
       return p.create_at(dirfd, va, mode);
@@ -1959,11 +1959,11 @@ function (p: Process) openat(dirfd: u64, va: usize, flags: u64, mode: u64): (Pro
 function (p: Process) open_found(f: OpenFile, flags: u64, write: bool): (Process, Option[Stop]) {
   let trunc = (flags & O_TRUNC) != 0 as u64;
   let errno = open_errno(f, flags, write || trunc);
-  if (errno != 0i64) {
+  if errno != 0i64 {
     return p.failed(errno);
   }
   let q = p;
-  if (trunc) {
+  if trunc {
     q = p.set_node(f.path, [], 0);
   }
   return q.add_file(OpenFile { ...f, entry: q.entry_of(f), writable: write });
@@ -1972,12 +1972,12 @@ function (p: Process) open_found(f: OpenFile, flags: u64, write: bool): (Process
 // Gives f the lowest free descriptor.
 function (p: Process) add_file(f: OpenFile): (Process, Option[Stop]) {
   for i in 0..p.files.len() {
-    if (!p.files[i].open) {
+    if !p.files[i].open {
       let q = Process { ...p, files: p.files.with(i, f) };
       return q.done(FIRST_FD as i64 + i as i64);
     }
   }
-  if (p.files.len() >= MAX_FILES) {
+  if p.files.len() >= MAX_FILES {
     return p.failed(EMFILE);
   }
   let q = Process { ...p, files: p.files.append(f) };
@@ -1989,7 +1989,7 @@ function (p: Process) set_file(fd: u64, f: OpenFile): Process {
 }
 
 function (p: Process) close(fd: u64): (Process, Option[Stop]) {
-  if (fd < FIRST_FD) {
+  if fd < FIRST_FD {
     return p.done(0i64);
   }
   let Some(f) = p.open_file(fd) else {
@@ -2000,27 +2000,27 @@ function (p: Process) close(fd: u64): (Process, Option[Stop]) {
 }
 
 function (p: Process) read(fd: u64, va: usize, len: usize): (Process, Option[Stop]) {
-  if (fd == 0 as u64) {
+  if fd == 0 as u64 {
     return p.done(0i64);
   }
   let Some(f) = p.open_file(fd) else {
     return p.failed(EBADF);
   };
-  if (f.entry.is_dir()) {
+  if f.entry.is_dir() {
     return p.failed(EISDIR);
   }
   let size = p.size_of(f);
   let n = ZERO;
-  if (f.offset < size) {
+  if f.offset < size {
     n = size - f.offset;
   }
-  if (n > len) {
+  if n > len {
     n = len;
   }
-  if (n > READ_LIMIT) {
+  if n > READ_LIMIT {
     n = READ_LIMIT;
   }
-  if (!p.copy_out(va, p.bytes_of(f, f.offset, n))) {
+  if !p.copy_out(va, p.bytes_of(f, f.offset, n)) {
     return p.failed(EFAULT);
   }
   let q = p.set_file(fd, OpenFile { ...f, offset: f.offset + n });
@@ -2029,21 +2029,21 @@ function (p: Process) read(fd: u64, va: usize, len: usize): (Process, Option[Sto
 
 // SEEK_SET is 0, SEEK_CUR 1 and SEEK_END 2.
 function (p: Process) lseek(fd: u64, offset: i64, whence: u64): (Process, Option[Stop]) {
-  if (fd < FIRST_FD) {
+  if fd < FIRST_FD {
     return p.failed(ESPIPE);
   }
   let Some(f) = p.open_file(fd) else {
     return p.failed(EBADF);
   };
   let from = 0i64;
-  if (whence == 1 as u64) {
+  if whence == 1 as u64 {
     from = f.offset as i64;
-  } else if (whence == 2 as u64) {
+  } else if whence == 2 as u64 {
     from = p.size_of(f) as i64;
-  } else if (whence != 0 as u64) {
+  } else if whence != 0 as u64 {
     return p.failed(EINVAL);
   }
-  if (from + offset < 0i64) {
+  if from + offset < 0i64 {
     return p.failed(EINVAL);
   }
   let q = p.set_file(fd, OpenFile { ...f, offset: (from + offset) as usize });
@@ -2059,7 +2059,7 @@ function (p: Process) listing(f: OpenFile): cpio.Entry[] {
   let up = cpio.Entry { ...root_entry(), name: ".." };
   let out = [dot, up].concat(a.children(f.path));
   for n in p.nodes {
-    if (parent_of(n.path) == f.path) {
+    if parent_of(n.path) == f.path {
       out = out.append(n.entry);
     }
   }
@@ -2073,9 +2073,9 @@ function dirent(e: cpio.Entry, next: usize): u8[] {
   let bytes = name[name.len() - 1].bytes().append(0 as u8);
   let len = (19 + bytes.len() + 7) / 8 * 8;
   let kind = 8;
-  if (e.is_dir()) {
+  if e.is_dir() {
     kind = 4;
-  } else if (e.is_symlink()) {
+  } else if e.is_symlink() {
     kind = 10;
   }
   let out = u64_bytes(e.inode as u64).concat(u64_bytes(next as u64));
@@ -2087,24 +2087,24 @@ function (p: Process) getdents(fd: u64, va: usize, len: usize): (Process, Option
   let Some(f) = p.open_file(fd) else {
     return p.failed(EBADF);
   };
-  if (!f.entry.is_dir()) {
+  if !f.entry.is_dir() {
     return p.failed(ENOTDIR);
   }
   let names = p.listing(f);
   let out: u8[] = [];
   let i = f.offset;
-  while (i < names.len() as usize) {
+  while i < names.len() as usize {
     let record = dirent(names[i as i32], i + 1 as usize);
-    if (out.len() as usize + record.len() as usize > len) {
+    if out.len() as usize + record.len() as usize > len {
       break;
     }
     out = out.concat(record);
     i += 1 as usize;
   }
-  if (out.len() == 0 && i < names.len() as usize) {
+  if out.len() == 0 && i < names.len() as usize {
     return p.failed(EINVAL);
   }
-  if (!p.copy_out(va, out)) {
+  if !p.copy_out(va, out) {
     return p.failed(EFAULT);
   }
   let q = p.set_file(fd, OpenFile { ...f, offset: i });
@@ -2112,16 +2112,16 @@ function (p: Process) getdents(fd: u64, va: usize, len: usize): (Process, Option
 }
 
 function (p: Process) fstatat(dirfd: u64, va: usize, buf: usize, flags: u64): Option[Stop] {
-  let path = match (p.path_in(va)) {
+  let path = match p.path_in(va) {
     Ok(s) => s,
     Err(errno) => {
       return p.fail(errno);
     },
   };
-  if (path == "" && (flags & AT_EMPTY_PATH) != 0 as u64) {
+  if path == "" && (flags & AT_EMPTY_PATH) != 0 as u64 {
     return p.stat_to(p.open_file(dirfd), buf);
   }
-  match (p.find_at(dirfd, va, (flags & AT_SYMLINK_NOFOLLOW) == 0 as u64)) {
+  match p.find_at(dirfd, va, (flags & AT_SYMLINK_NOFOLLOW) == 0 as u64) {
     Ok(f) => {
       return p.stat_to(Some(f), buf);
     },
@@ -2138,7 +2138,7 @@ function (p: Process) stat_to(f: Option[OpenFile], buf: usize): Option[Stop] {
     return p.fail(EBADF);
   };
   let e = file.entry;
-  if (target_arch() != "arm64") {
+  if target_arch() != "arm64" {
     return p.answer(p.copy_out(buf, x86_stat(e)), 0i64);
   }
   let out = u64_bytes(1 as u64).concat(u64_bytes(e.inode as u64));
@@ -2227,7 +2227,7 @@ function join_chunks(chunks: u8[][]): u8[] {
 
 function (p: Process) node_index(path: string): Option[i32] {
   for i in 0..p.nodes.len() {
-    if (p.nodes[i].path == path) {
+    if p.nodes[i].path == path {
       return Some(i);
     }
   }
@@ -2236,7 +2236,7 @@ function (p: Process) node_index(path: string): Option[i32] {
 
 // The entry of f as it is now: a node can change after the open.
 function (p: Process) entry_of(f: OpenFile): cpio.Entry {
-  if (!f.memory) {
+  if !f.memory {
     return f.entry;
   }
   let Some(i) = p.node_index(f.path) else {
@@ -2251,7 +2251,7 @@ function (p: Process) size_of(f: OpenFile): usize {
 
 // n bytes of f from offset.
 function (p: Process) bytes_of(f: OpenFile, offset: usize, n: usize): u8[] {
-  if (!f.memory) {
+  if !f.memory {
     let Some(a) = p.root else {
       return [];
     };
@@ -2284,12 +2284,12 @@ function (p: Process) add_node(path: string, mode: u32, links: u32): Process {
 
 // The path at va from dirfd, and whether its parent is a directory.
 function (p: Process) new_path(dirfd: u64, va: usize): Result[string, i64] {
-  match (p.path_in(va)) {
+  match p.path_in(va) {
     Ok(path) => {
-      match (p.base_of(dirfd, path)) {
+      match p.base_of(dirfd, path) {
         Ok(base) => {
           let full = resolve(base, path);
-          if (full == "") {
+          if full == "" {
             return Err(EEXIST);
           }
           return p.parent_dir(full);
@@ -2306,9 +2306,9 @@ function (p: Process) new_path(dirfd: u64, va: usize): Result[string, i64] {
 }
 
 function (p: Process) parent_dir(full: string): Result[string, i64] {
-  match (p.lookup(parent_of(full), true)) {
+  match p.lookup(parent_of(full), true) {
     Ok(dir) => {
-      if (!dir.entry.is_dir()) {
+      if !dir.entry.is_dir() {
         return Err(ENOTDIR);
       }
       return Ok(full);
@@ -2321,23 +2321,23 @@ function (p: Process) parent_dir(full: string): Result[string, i64] {
 
 // Why f cannot be opened with flags, or 0. change is a write or a truncation.
 function open_errno(f: OpenFile, flags: u64, change: bool): i64 {
-  if ((flags & O_CREAT) != 0 as u64 && (flags & O_EXCL) != 0 as u64) {
+  if (flags & O_CREAT) != 0 as u64 && (flags & O_EXCL) != 0 as u64 {
     return EEXIST;
   }
-  if ((flags & o_directory()) != 0 as u64 && !f.entry.is_dir()) {
+  if (flags & o_directory()) != 0 as u64 && !f.entry.is_dir() {
     return ENOTDIR;
   }
-  if (change && f.entry.is_dir()) {
+  if change && f.entry.is_dir() {
     return EISDIR;
   }
-  if (change && !f.memory) {
+  if change && !f.memory {
     return EROFS;
   }
   return 0i64;
 }
 
 function (p: Process) create_at(dirfd: u64, va: usize, mode: u64): (Process, Option[Stop]) {
-  match (p.new_path(dirfd, va)) {
+  match p.new_path(dirfd, va) {
     Ok(path) => {
       let q = p.add_node(path, S_IFREG | (mode & 0xfff as u64) as u32, 1 as u32);
       let Some(i) = q.node_index(path) else {
@@ -2355,7 +2355,7 @@ function (p: Process) mkdirat(dirfd: u64, va: usize, mode: u64): (Process, Optio
   if let Ok(found) = p.find_at(dirfd, va, false) {
     return p.failed(EEXIST);
   }
-  match (p.new_path(dirfd, va)) {
+  match p.new_path(dirfd, va) {
     Ok(path) => {
       let q = p.add_node(path, S_IFDIR | (mode & 0xfff as u64) as u32, 2 as u32);
       return q.done(0i64);
@@ -2372,7 +2372,7 @@ function (p: Process) file_write(fd: u64, b: u8[]): (Process, Option[Stop]) {
   let Some(f) = p.open_file(fd) else {
     return p.failed(EBADF);
   };
-  if (!f.writable) {
+  if !f.writable {
     return p.failed(EBADF);
   }
   let Some(i) = p.node_index(f.path) else {
@@ -2381,13 +2381,13 @@ function (p: Process) file_write(fd: u64, b: u8[]): (Process, Option[Stop]) {
   let n = p.nodes[i];
   let size = n.entry.size as usize;
   let chunks = n.chunks;
-  if (f.offset == size) {
+  if f.offset == size {
     chunks = chunks.append(b);
   } else {
     chunks = [overwrite(join_chunks(chunks), f.offset, b)];
   }
   let end = f.offset + b.len() as usize;
-  if (end < size) {
+  if end < size {
     end = size;
   }
   let q = p.set_node(f.path, chunks, end as i32).set_file(fd, OpenFile { ...f, offset: f.offset + b.len() as usize });
@@ -2397,12 +2397,12 @@ function (p: Process) file_write(fd: u64, b: u8[]): (Process, Option[Stop]) {
 // all with b written at offset, and zeros before offset past the end.
 function overwrite(all: u8[], offset: usize, b: u8[]): u8[] {
   let out = all;
-  while (out.len() as usize < offset) {
+  while out.len() as usize < offset {
     out = out.append(0 as u8);
   }
   for i in 0..b.len() {
     let at = offset as i32 + i;
-    if (at < out.len()) {
+    if at < out.len() {
       out = out.with(at, b[i]);
     } else {
       out = out.append(b[i]);
@@ -2430,7 +2430,7 @@ function (p: Process) fchmod(fd: u64, mode: u64): (Process, Option[Stop]) {
 }
 
 function (p: Process) fchmodat(dirfd: u64, va: usize, mode: u64): (Process, Option[Stop]) {
-  match (p.find_at(dirfd, va, true)) {
+  match p.find_at(dirfd, va, true) {
     Ok(f) => {
       return p.set_mode(f.path, mode);
     },
@@ -2446,13 +2446,13 @@ function (p: Process) renameat(olddir: u64, oldva: usize, newdir: u64, newva: us
   let Ok(from) = p.find_at(olddir, oldva, false) else {
     return p.failed(ENOENT);
   };
-  if (!from.memory) {
+  if !from.memory {
     return p.failed(EROFS);
   }
-  match (p.new_path(newdir, newva)) {
+  match p.new_path(newdir, newva) {
     Ok(to) => {
       if let Ok(old) = p.lookup(to, false) {
-        if (!old.memory) {
+        if !old.memory {
           return p.failed(EROFS);
         }
       }
@@ -2468,7 +2468,7 @@ function (p: Process) renameat(olddir: u64, oldva: usize, newdir: u64, newva: us
 function (p: Process) without(path: string): Process {
   let kept: Node[] = [];
   for n in p.nodes {
-    if (n.path != path) {
+    if n.path != path {
       kept = kept.append(n);
     }
   }
@@ -2479,9 +2479,9 @@ function (p: Process) moved(from: string, to: string): Process {
   let out: Node[] = [];
   for n in p.nodes {
     let path = n.path;
-    if (path == from) {
+    if path == from {
       path = to;
-    } else if (path.starts_with(from + "/")) {
+    } else if path.starts_with(from + "/") {
       path = to + slice_unchecked(path, from.len(), path.len());
     }
     out = out.append(Node { ...n, path: path, entry: cpio.Entry { ...n.entry, name: path } });
@@ -2493,18 +2493,18 @@ function (p: Process) unlinkat(dirfd: u64, va: usize, flags: u64): (Process, Opt
   let Ok(f) = p.find_at(dirfd, va, false) else {
     return p.failed(ENOENT);
   };
-  if (!f.memory) {
+  if !f.memory {
     return p.failed(EROFS);
   }
   let dir = (flags & AT_REMOVEDIR) != 0 as u64;
-  if (dir != f.entry.is_dir()) {
-    if (dir) {
+  if dir != f.entry.is_dir() {
+    if dir {
       return p.failed(ENOTDIR);
     }
     return p.failed(EISDIR);
   }
   for n in p.nodes {
-    if (parent_of(n.path) == f.path) {
+    if parent_of(n.path) == f.path {
       return p.failed(ENOTEMPTY);
     }
   }
@@ -2517,23 +2517,23 @@ function is_write_call(n: u64): bool {
 }
 
 function (p: Process) write_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
-  if (n == 34 as u64) {
+  if n == 34 as u64 {
     return p.mkdirat(a0, a1 as usize, a2);
   }
-  if (n == 35 as u64) {
+  if n == 35 as u64 {
     return p.unlinkat(a0, a1 as usize, a2);
   }
-  if (n == 38 as u64 || n == 276 as u64) {
+  if n == 38 as u64 || n == 276 as u64 {
     return p.renameat(a0, a1 as usize, a2, a3 as usize);
   }
-  if (n == 52 as u64) {
+  if n == 52 as u64 {
     return p.fchmod(a0, a1);
   }
-  if (n == 53 as u64) {
+  if n == 53 as u64 {
     return p.fchmodat(a0, a1 as usize, a2);
   }
   // fsync and fdatasync: the files are in memory, so there is nothing to write.
-  if (p.open_file(a0).is_none()) {
+  if p.open_file(a0).is_none() {
     return p.failed(EBADF);
   }
   return p.done(0i64);

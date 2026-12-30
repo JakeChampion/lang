@@ -49,19 +49,19 @@ const BLANK: i32 = -2147483648;
 pub function parse(v: string): i32 {
   let low = v.to_ascii_lower();
   let number = v.len() > 0 && v.bytes().all((b: u8): bool => b >= b'0' && b <= b'9');
-  if (low == "" || low == "false" || low == "no" || low == "off" || number && v.bytes().all((b: u8): bool => b == b'0')) {
+  if low == "" || low == "false" || low == "no" || low == "off" || number && v.bytes().all((b: u8): bool => b == b'0') {
     return NO;
   }
-  if (low == "true" || low == "yes" || low == "on" || number || v == "default" || v == "zebra") {
+  if low == "true" || low == "yes" || low == "on" || number || v == "default" || v == "zebra" {
     return ZEBRA;
   }
-  if (v == "plain") {
+  if v == "plain" {
     return PLAIN;
   }
-  if (v == "blocks") {
+  if v == "blocks" {
     return BLOCKS;
   }
-  if (v == "dimmed-zebra" || v == "dimmed_zebra") {
+  if v == "dimmed-zebra" || v == "dimmed_zebra" {
     return DIMMED_ZEBRA;
   }
   return -1;
@@ -74,21 +74,21 @@ pub function parse_ws(v: string): (i32, string[]) {
   let errors: string[] = [];
   for part in v.split(",") {
     let w = part.trim();
-    if (w == "no") {
+    if w == "no" {
       mode = 0;
-    } else if (w == "ignore-space-change") {
+    } else if w == "ignore-space-change" {
       mode |= WS_IGNORE_CHANGE;
-    } else if (w == "ignore-space-at-eol") {
+    } else if w == "ignore-space-at-eol" {
       mode |= WS_IGNORE_AT_EOL;
-    } else if (w == "ignore-all-space") {
+    } else if w == "ignore-all-space" {
       mode |= WS_IGNORE_ALL;
-    } else if (w == "allow-indentation-change") {
+    } else if w == "allow-indentation-change" {
       mode |= WS_ALLOW_INDENT;
     } else {
       errors = errors.append("error: unknown color-moved-ws mode '" + w + "', possible values are 'ignore-space-change', 'ignore-space-at-eol', 'ignore-all-space', 'allow-indentation-change'");
     }
   }
-  if ((mode & WS_ALLOW_INDENT) != 0 && (mode & (WS_IGNORE_CHANGE | WS_IGNORE_AT_EOL | WS_IGNORE_ALL)) != 0) {
+  if (mode & WS_ALLOW_INDENT) != 0 && (mode & (WS_IGNORE_CHANGE | WS_IGNORE_AT_EOL | WS_IGNORE_ALL)) != 0 {
     errors = errors.append("error: color-moved-ws: allow-indentation-change cannot be combined with other whitespace modes");
   }
   return (mode, errors);
@@ -97,29 +97,29 @@ pub function parse_ws(v: string): (i32, string[]) {
 // The text that two lines share when they are the same for the modes of
 // white space, as `xdl_recmatch` of git compares them.
 function key_of(line: string, mode: i32): string {
-  if ((mode & WS_IGNORE_ALL) != 0) {
+  if (mode & WS_IGNORE_ALL) != 0 {
     let out: u8[] = [];
     for b in line.bytes() {
-      if (!objects.is_space(b)) {
+      if !objects.is_space(b) {
         out = out.append(b);
       }
     }
     return unsafe { string_from_bytes_unchecked(out) };
   }
   let end = line.len();
-  if ((mode & (WS_IGNORE_CHANGE | WS_IGNORE_AT_EOL)) != 0) {
-    while (end > 0 && objects.is_space(line[end - 1])) {
+  if (mode & (WS_IGNORE_CHANGE | WS_IGNORE_AT_EOL)) != 0 {
+    while end > 0 && objects.is_space(line[end - 1]) {
       end -= 1;
     }
   }
-  if ((mode & WS_IGNORE_CHANGE) == 0) {
+  if (mode & WS_IGNORE_CHANGE) == 0 {
     return objects.part(line, 0, end);
   }
   let out: u8[] = [];
   let i = 0;
-  while (i < end) {
-    if (objects.is_space(line[i])) {
-      while (i < end && objects.is_space(line[i])) {
+  while i < end {
+    if objects.is_space(line[i]) {
+      while i < end && objects.is_space(line[i]) {
         i += 1;
       }
       out = out.append(b' ');
@@ -136,18 +136,18 @@ function key_of(line: string, mode: i32): string {
 function indent_of(line: string, tab_width: i32): (i32, i32) {
   let len = line.len();
   let off = 0;
-  while (off < len && (line[off] == 12 || line[off] == 11 || off < len - 1 && line[off] == b'\r')) {
+  while off < len && (line[off] == 12 || line[off] == 11 || off < len - 1 && line[off] == b'\r') {
     off += 1;
   }
   let width = 0;
-  while (off < len) {
-    if (line[off] == b' ') {
+  while off < len {
+    if line[off] == b' ' {
       width += 1;
       off += 1;
-    } else if (line[off] == b'\t') {
+    } else if line[off] == b'\t' {
       width += tab_width - width % tab_width;
       off += 1;
-      while (off < len && line[off] == b'\t') {
+      while off < len && line[off] == b'\t' {
         width += tab_width;
         off += 1;
       }
@@ -156,10 +156,10 @@ function indent_of(line: string, tab_width: i32): (i32, i32) {
     }
   }
   let i = off;
-  while (i < len && objects.is_space(line[i])) {
+  while i < len && objects.is_space(line[i]) {
     i += 1;
   }
-  if (i == len) {
+  if i == len {
     return (BLANK, len);
   }
   return (width, off);
@@ -180,12 +180,12 @@ function lines_of(kinds: i32[], texts: string[], tab_widths: i32[], mode: i32): 
   let dels: i32[] = [];
   let prev = -1;
   for k in 0..n {
-    if (kinds[k] == OTHER) {
+    if kinds[k] == OTHER {
       prev = -1;
       continue;
     }
     let key = texts[k];
-    if ((mode & WS_ALLOW_INDENT) != 0) {
+    if (mode & WS_ALLOW_INDENT) != 0 {
       let (w, off) = indent_of(texts[k], tab_widths[k]);
       widths = widths.with(k, w);
       key = objects.part(key, off, key.len());
@@ -193,18 +193,18 @@ function lines_of(kinds: i32[], texts: string[], tab_widths: i32[], mode: i32): 
       key = key_of(key, mode);
     }
     let id = interned.get_or(key, -1);
-    if (id < 0) {
+    if id < 0 {
       id = adds.len();
       interned = interned.insert(key, id);
       adds = adds.append(-1);
       dels = dels.append(-1);
     }
     ids = ids.with(k, id);
-    if (prev >= 0 && kinds[prev] == kinds[k]) {
+    if prev >= 0 && kinds[prev] == kinds[k] {
       next_line = next_line.with(prev, k);
     }
     prev = k;
-    if (kinds[k] == PLUS) {
+    if kinds[k] == PLUS {
       next_match = next_match.with(k, adds[id]);
       adds = adds.with(id, k);
     } else {
@@ -219,15 +219,15 @@ function lines_of(kinds: i32[], texts: string[], tab_widths: i32[], mode: i32): 
 // it holds fewer than MIN_ALNUM letters and digits, and true when the
 // block stays: `adjust_last_block` of git.
 function adjust_last(flags_in: i32[], l: Lines, n: i32, length: i32, form: i32): (i32[], bool) {
-  if (form == PLAIN) {
+  if form == PLAIN {
     return (flags_in, length > 0);
   }
   let count = 0;
   for i in 1..length + 1 {
     for b in l.texts[n - i].bytes() {
-      if (b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z') {
+      if b >= b'0' && b <= b'9' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' {
         count += 1;
-        if (count >= MIN_ALNUM) {
+        if count >= MIN_ALNUM {
           return (flags_in, true);
         }
       }
@@ -243,7 +243,7 @@ function adjust_last(flags_in: i32[], l: Lines, n: i32, length: i32, form: i32):
 // The difference of the indents of a block: that of its lines, or BLANK
 // while its lines are blank.
 function delta_of(l: Lines, a: i32, b: i32): i32 {
-  if (l.widths[a] == BLANK && l.widths[b] == BLANK) {
+  if l.widths[a] == BLANK && l.widths[b] == BLANK {
     return BLANK;
   }
   return l.widths[a] - l.widths[b];
@@ -256,16 +256,16 @@ function advance(l: Lines, blocks: i32[], deltas: i32[], k: i32, mode: i32): (i3
   let out_deltas: i32[] = [];
   for i in 0..blocks.len() {
     let cur = l.next_line[blocks[i]];
-    if (cur < 0 || l.ids[cur] != l.ids[k]) {
+    if cur < 0 || l.ids[cur] != l.ids[k] {
       continue;
     }
     let delta = deltas[i];
-    if ((mode & WS_ALLOW_INDENT) != 0 && l.widths[cur] != BLANK) {
+    if (mode & WS_ALLOW_INDENT) != 0 && l.widths[cur] != BLANK {
       let d = l.widths[k] - l.widths[cur];
-      if (delta == BLANK) {
+      if delta == BLANK {
         delta = d;
       }
-      if (d != delta) {
+      if d != delta {
         continue;
       }
     }
@@ -288,19 +288,19 @@ pub function mark(kinds: i32[], texts: string[], tab_widths: i32[], form: i32, m
   let length = 0;
   let moved_kind = -1;
   let k = 0;
-  while (k < n) {
+  while k < n {
     let found = -1;
-    if (kinds[k] == PLUS) {
+    if kinds[k] == PLUS {
       found = l.dels[l.ids[k]];
-    } else if (kinds[k] == MINUS) {
+    } else if kinds[k] == MINUS {
       found = l.adds[l.ids[k]];
     } else {
       flipped = 0;
     }
-    if (blocks.len() > 0 && (found < 0 || kinds[k] != moved_kind)) {
+    if blocks.len() > 0 && (found < 0 || kinds[k] != moved_kind) {
       let (f1, kept) = adjust_last(flags, l, k, length, form);
       flags = f1;
-      if (!kept && length > 1) {
+      if !kept && length > 1 {
         found = -1;
         k -= length;
       }
@@ -309,12 +309,12 @@ pub function mark(kinds: i32[], texts: string[], tab_widths: i32[], form: i32, m
       length = 0;
       flipped = 0;
     }
-    if (found < 0) {
+    if found < 0 {
       moved_kind = -1;
       k += 1;
       continue;
     }
-    if (form == PLAIN) {
+    if form == PLAIN {
       flags = flags.with(k, flags[k] | MOVED);
       k += 1;
       continue;
@@ -322,33 +322,33 @@ pub function mark(kinds: i32[], texts: string[], tab_widths: i32[], form: i32, m
     let (b1, d1) = advance(l, blocks, deltas, k, mode);
     blocks = b1;
     deltas = d1;
-    if (blocks.len() == 0) {
+    if blocks.len() == 0 {
       let (f2, contiguous) = adjust_last(flags, l, k, length, form);
       flags = f2;
-      if (!contiguous && length > 1) {
+      if !contiguous && length > 1 {
         k -= length;
       } else {
         let m = found;
-        while (m >= 0) {
+        while m >= 0 {
           blocks = blocks.append(m);
-          deltas = deltas.append(if ((mode & WS_ALLOW_INDENT) != 0) { delta_of(l, k, m) } else { 0 });
+          deltas = deltas.append(if (mode & WS_ALLOW_INDENT) != 0 { delta_of(l, k, m) } else { 0 });
           m = l.next_match[m];
         }
       }
-      flipped = if (contiguous && blocks.len() > 0 && moved_kind == kinds[k]) { (flipped + 1) % 2 } else { 0 };
-      moved_kind = if (blocks.len() > 0) { kinds[k] } else { -1 };
+      flipped = if contiguous && blocks.len() > 0 && moved_kind == kinds[k] { (flipped + 1) % 2 } else { 0 };
+      moved_kind = if blocks.len() > 0 { kinds[k] } else { -1 };
       length = 0;
     }
-    if (blocks.len() > 0) {
+    if blocks.len() > 0 {
       length += 1;
-      let f = flags[k] | MOVED | (if (flipped == 1 && form != BLOCKS) { ALT } else { 0 });
+      let f = flags[k] | MOVED | (if flipped == 1 && form != BLOCKS { ALT } else { 0 });
       flags = flags.with(k, f);
     }
     k += 1;
   }
   let (f3, _) = adjust_last(flags, l, n, length, form);
   flags = f3;
-  if (form == DIMMED_ZEBRA) {
+  if form == DIMMED_ZEBRA {
     flags = dimmed(kinds, flags);
   }
   return flags;
@@ -360,17 +360,17 @@ function dimmed(kinds: i32[], flags_in: i32[]): i32[] {
   let flags = flags_in;
   let zebra = MOVED | ALT;
   for k in 0..kinds.len() {
-    if (kinds[k] == OTHER || (flags[k] & MOVED) == 0) {
+    if kinds[k] == OTHER || (flags[k] & MOVED) == 0 {
       continue;
     }
-    let prev = if (k > 0 && kinds[k - 1] != OTHER) { k - 1 } else { -1 };
-    let next = if (k + 1 < kinds.len() && kinds[k + 1] != OTHER) { k + 1 } else { -1 };
+    let prev = if k > 0 && kinds[k - 1] != OTHER { k - 1 } else { -1 };
+    let next = if k + 1 < kinds.len() && kinds[k + 1] != OTHER { k + 1 } else { -1 };
     let inside = prev >= 0 && (flags[prev] & zebra) == (flags[k] & zebra) && next >= 0 && (flags[next] & zebra) == (flags[k] & zebra);
-    if (!inside) {
-      if (prev >= 0 && (flags[prev] & MOVED) != 0 && (flags[prev] & ALT) != (flags[k] & ALT)) {
+    if !inside {
+      if prev >= 0 && (flags[prev] & MOVED) != 0 && (flags[prev] & ALT) != (flags[k] & ALT) {
         continue;
       }
-      if (next >= 0 && (flags[next] & MOVED) != 0 && (flags[next] & ALT) != (flags[k] & ALT)) {
+      if next >= 0 && (flags[next] & MOVED) != 0 && (flags[next] & ALT) != (flags[k] & ALT) {
         continue;
       }
     }

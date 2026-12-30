@@ -53,7 +53,7 @@ function word(state: u32): string {
 
 function decimal(state: u32, whole: u32): string {
   let fraction = (state % 1000).to_string();
-  while (fraction.len() < 3) {
+  while fraction.len() < 3 {
     fraction = "0" + fraction;
   }
   return f"{(state >> 10) % whole}.{fraction}";
@@ -65,7 +65,7 @@ pub function json_document(seed: i32, size: i32): string {
   let parts = ["["];
   let bytes = 1;
   let id = 0;
-  while (bytes < size) {
+  while bytes < size {
     let text: string[] = [];
     for i in 0..8 {
       s = rand(s);
@@ -75,7 +75,7 @@ pub function json_document(seed: i32, size: i32): string {
     let followers = s % 100000;
     s = rand(s);
     let geo = "null";
-    if (s % 3 == 0) {
+    if s % 3 == 0 {
       s = rand(s);
       geo = f"{{\"lat\":{decimal(s, 90)},\"lon\":{decimal(rand(s), 180)}}}";
     }
@@ -83,7 +83,7 @@ pub function json_document(seed: i32, size: i32): string {
     let record = f"{{\"id\":{100000 + id},\"user\":{{\"name\":\"{word(s)}_{s % 997}"
       + f"\",\"followers\":{followers},\"verified\":{s % 5 == 0}}},\"text\":\"{text.join(" ")}"
       + f"\",\"tags\":[\"{word(rand(s))}\",\"{word(rand(rand(s)))}\"],\"score\":{decimal(rand(s), 100)},\"geo\":{geo}}}";
-    if (id > 0) {
+    if id > 0 {
       record = "," + record;
     }
     parts = parts.append(record);
@@ -100,7 +100,7 @@ pub function access_log(seed: i32, size: i32): u8[] {
   let bytes = 0;
   let methods = ["GET", "GET", "GET", "POST", "PUT", "DELETE"];
   let statuses = ["200", "200", "200", "201", "304", "404", "500"];
-  while (bytes < size) {
+  while bytes < size {
     s = rand(s);
     let seconds = s % 86400;
     s = rand(s);
@@ -115,7 +115,7 @@ pub function access_log(seed: i32, size: i32): u8[] {
 }
 
 function two(value: u32): string {
-  if (value < 10) {
+  if value < 10 {
     return f"0{value}";
   }
   return value.to_string();
@@ -140,7 +140,7 @@ A count of −1 reports a parse error. Every engine must report the same count f
 ```fern
 <<JSON rounds>>=
 function tree_count(value: json.JsonValue): i32 {
-  match (value) {
+  match value {
     JArray(items) => {
       let total = 1;
       for item in items {
@@ -163,13 +163,13 @@ function tree_count(value: json.JsonValue): i32 {
 
 function tape_count(doc: json.Document, node: i32): i32 {
   let total = 1;
-  if (doc.is_array(node) || doc.is_object(node)) {
+  if doc.is_array(node) || doc.is_object(node) {
     let cursor = doc.first(node);
-    while (true) {
+    while true {
       let Some(child) = cursor else {
         break;
       };
-      if (doc.is_object(node)) {
+      if doc.is_object(node) {
         total += tape_count(doc, doc.value(child));
       } else {
         total += tape_count(doc, child);
@@ -184,9 +184,9 @@ function tape_count(doc: json.Document, node: i32): i32 {
 pub function parse_tree(text: string, rounds: i32): i32 {
   let count = -1;
   for round in 0..rounds {
-    match (json.parse(text)) {
+    match json.parse(text) {
       Ok(value) => {
-        if (round == rounds - 1) {
+        if round == rounds - 1 {
           count = tree_count(value);
         }
       },
@@ -202,9 +202,9 @@ pub function parse_tree(text: string, rounds: i32): i32 {
 pub function parse_tape(text: string, rounds: i32): i32 {
   let count = -1;
   for round in 0..rounds {
-    match (json.parse_document(text)) {
+    match json.parse_document(text) {
       Ok(doc) => {
-        if (round == rounds - 1) {
+        if round == rounds - 1 {
           count = tape_count(doc, doc.root());
         }
       },
@@ -228,7 +228,7 @@ A decode returns the checksum of its output, so the caller can confirm a lossles
 pub function compress(codec: i32, data: u8[], rounds: i32): u8[] {
   let packed: u8[] = [];
   for round in 0..rounds {
-    packed = match (codec) { 0 => deflate.gzip(data), 1 => brotli.compress(data), _ => zstd.compress(data) };
+    packed = match codec { 0 => deflate.gzip(data), 1 => brotli.compress(data), _ => zstd.compress(data) };
   }
   return packed;
 }
@@ -237,7 +237,7 @@ pub function compress(codec: i32, data: u8[], rounds: i32): u8[] {
 pub function decompress(codec: i32, packed: u8[], size: i32, rounds: i32): i32 {
   let sum = 0;
   for round in 0..rounds {
-    match (codec) {
+    match codec {
       0 => {
         let Ok(plain) = deflate.gunzip(packed, size) else {
           return 0;

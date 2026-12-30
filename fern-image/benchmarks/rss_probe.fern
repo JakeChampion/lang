@@ -17,29 +17,29 @@ function observe(checksum: i32): Result[Observation, i32] {
 }
 
 function source(): Result[pixels.Image, i32] {
-  return match (pixels.create(512, 512, 2048, pixels.RGBA8, pixels.default_limits())) { Ok(v) => Ok(v), Err(_) => Err(11) };
+  return match pixels.create(512, 512, 2048, pixels.RGBA8, pixels.default_limits()) { Ok(v) => Ok(v), Err(_) => Err(11) };
 }
 
 @noinline
 function update(image: pixels.Image, count: i32): Result[pixels.Image, i32] {
   let output = image;
   let i = 0;
-  while (i < count) {
-    output = match (pixels.write_pixel(output, i, i, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 })) { Ok(v) => v, Err(_) => { return Err(12); } };
+  while i < count {
+    output = match pixels.write_pixel(output, i, i, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 }) { Ok(v) => v, Err(_) => { return Err(12); } };
     i += 1;
   }
   return Ok(output);
 }
 
 function pixel_is(image: pixels.Image, x: i32, y: i32, red: u8, alpha: u8): bool {
-  return match (pixels.read_pixel(image, x, y)) { Ok(v) => v.r == red && v.a == alpha, Err(_) => false };
+  return match pixels.read_pixel(image, x, y) { Ok(v) => v.r == red && v.a == alpha, Err(_) => false };
 }
 
 @noinline
 function unique(count: i32): Result[Observation, i32] {
   let image = update(source()?, count)?;
   let result = observe(count * 17)?;
-  if (!pixel_is(image, count - 1, count - 1, 17, 128)) {
+  if !pixel_is(image, count - 1, count - 1, 17, 128) {
     return Err(13);
   }
   return Ok(result);
@@ -50,7 +50,7 @@ function shared(count: i32): Result[Observation, i32] {
   let original = source()?;
   let image = update(original, count)?;
   let result = observe(count * 17)?;
-  if (!pixel_is(original, 0, 0, 0, 0) || !pixel_is(image, count - 1, count - 1, 17, 128)) {
+  if !pixel_is(original, 0, 0, 0, 0) || !pixel_is(image, count - 1, count - 1, 17, 128) {
     return Err(14);
   }
   return Ok(result);
@@ -61,18 +61,18 @@ function retained(count: i32): Result[Observation, i32] {
   let image = source()?;
   let kept: pixels.Image[] = [];
   let i = 0;
-  while (i < count) {
-    image = match (pixels.write_pixel(image, i, i, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 })) { Ok(v) => v, Err(_) => { return Err(15); } };
+  while i < count {
+    image = match pixels.write_pixel(image, i, i, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 }) { Ok(v) => v, Err(_) => { return Err(15); } };
     kept = kept.append(image);
     i += 1;
   }
   let result = observe(count * 17)?;
   i = 0;
-  while (i < count) {
-    if (!pixel_is(kept[i], i, i, 17, 128)) {
+  while i < count {
+    if !pixel_is(kept[i], i, i, 17, 128) {
       return Err(16);
     }
-    if (i + 1 < count && !pixel_is(kept[i], i + 1, i + 1, 0, 0)) {
+    if i + 1 < count && !pixel_is(kept[i], i + 1, i + 1, 0, 0) {
       return Err(17);
     }
     i += 1;
@@ -85,25 +85,25 @@ function eager(count: i32, retain: bool): Result[Observation, i32] {
   let input = source()?;
   let kept: pixels.Image[] = [];
   let i = 0;
-  while (i < count) {
+  while i < count {
     let Ok(output) = resize.resize(input, 256, 256, resize.Nearest, pixels.default_limits()) else {
       return Err(18);
     };
-    if (!pixel_is(output, 255, 255, 0, 0) || output.data.len() != 262144) {
+    if !pixel_is(output, 255, 255, 0, 0) || output.data.len() != 262144 {
       return Err(19);
     }
-    if (retain) {
+    if retain {
       kept = kept.append(output);
     }
     i += 1;
   }
   let result = observe(count * 17)?;
   for output in kept {
-    if (!pixel_is(output, 255, 255, 0, 0)) {
+    if !pixel_is(output, 255, 255, 0, 0) {
       return Err(20);
     }
   }
-  if (!pixel_is(input, 511, 511, 0, 0)) {
+  if !pixel_is(input, 511, 511, 0, 0) {
     return Err(21);
   }
   return Ok(result);
@@ -125,21 +125,21 @@ function png_decodes(count: i32, retain: bool): Result[Observation, i32] {
     let Ok(output) = png.decode(encoded, limits) else {
       return Err(35);
     };
-    if (output.data.len() != 65536 || !pixel_is(output, 0, 0, 17, 128)
-      || !pixel_is(output, 127, 127, 0, 0)) {
+    if output.data.len() != 65536 || !pixel_is(output, 0, 0, 17, 128)
+      || !pixel_is(output, 127, 127, 0, 0) {
       return Err(36);
     }
     checksum += output.data[0] as i32;
-    if (retain) {
+    if retain {
       kept = kept.append(output);
     }
   }
   let observed = observe(checksum)?;
-  if (encoded.len() < 8 || encoded[0] != 137 || !pixel_is(input, 0, 0, 17, 128)) {
+  if encoded.len() < 8 || encoded[0] != 137 || !pixel_is(input, 0, 0, 17, 128) {
     return Err(37);
   }
   for output in kept {
-    if (!pixel_is(output, 0, 0, 17, 128)) {
+    if !pixel_is(output, 0, 0, 17, 128) {
       return Err(38);
     }
   }
@@ -155,7 +155,7 @@ function graph(): Result[pipeline.Graph, i32] {
   let Ok(graph) = pipeline.solid(1024, 10000, pixels.RGBA8, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 }, limits) else {
     return Err(22);
   };
-  return match (pipeline.bilinear(graph, 512, 20000, limits)) { Ok(v) => Ok(v), Err(_) => Err(23) };
+  return match pipeline.bilinear(graph, 512, 20000, limits) { Ok(v) => Ok(v), Err(_) => Err(23) };
 }
 
 @noinline
@@ -163,10 +163,10 @@ function rows(count: i32, retain: bool): Result[Observation, i32] {
   let input = graph()?;
   let seed: pixels.Image[] = [];
   let consume = (kept: pixels.Image[], row: pixels.Image): Result[pixels.Image[], i32] => {
-    if (!pixel_is(row, 511, 0, 17, 128) || row.data.len() != 2048) {
+    if !pixel_is(row, 511, 0, 17, 128) || row.data.len() != 2048 {
       return Err(24);
     }
-    if (retain) {
+    if retain {
       return Ok(kept.append(row));
     }
     return Ok(kept);
@@ -174,12 +174,12 @@ function rows(count: i32, retain: bool): Result[Observation, i32] {
   let Ok(result) = pipeline.fold_rows(input, 10000, count, pipeline.default_limits(), 12288, never_cancel, seed, consume) else {
     return Err(25);
   };
-  if (result.stats.rows != count || result.stats.hits == 0 || result.stats.peak_cache_bytes > 12288) {
+  if result.stats.rows != count || result.stats.hits == 0 || result.stats.peak_cache_bytes > 12288 {
     return Err(26);
   }
   let observation = observe(count * 17)?;
   for row in result.value {
-    if (!pixel_is(row, 511, 0, 17, 128)) {
+    if !pixel_is(row, 511, 0, 17, 128) {
       return Err(27);
     }
   }
@@ -193,7 +193,7 @@ function cancelled_rows(count: i32): Result[Observation, i32] {
   let delivered = cell_new(0);
   let cancelled = (): bool => delivered.get() == count;
   let consume = (kept: pixels.Image[], row: pixels.Image): Result[pixels.Image[], i32] => {
-    if (!pixel_is(row, 511, 0, 17, 128) || row.data.len() != 2048) {
+    if !pixel_is(row, 511, 0, 17, 128) || row.data.len() != 2048 {
       return Err(31);
     }
     delivered.set(delivered.get() + 1);
@@ -201,7 +201,7 @@ function cancelled_rows(count: i32): Result[Observation, i32] {
   };
   let seed: pixels.Image[] = [];
   let result = pipeline.fold_rows(input, 10000, count + 1, pipeline.default_limits(), 12288, cancelled, seed, consume);
-  match (result) {
+  match result {
     Err(pipeline.GraphFailure(pipeline.Cancelled)) => {},
     _ => {
       return Err(32);
@@ -215,23 +215,23 @@ function tiles(count: i32, retain: bool): Result[Observation, i32] {
   let input = graph()?;
   let kept: pixels.Image[] = [];
   let i = 0;
-  while (i < count) {
-    let result = match (regions.render_cached_tile(
+  while i < count {
+    let result = match regions.render_cached_tile(
       input, regions.Region { x: 400, y: 10000 + i, width: 64, height: 16 },
       pipeline.default_limits(), 12288, never_cancel,
-    )) { Ok(v) => v, Err(_) => { return Err(28); } };
-    if (result.stats.rows != 16 || result.stats.hits == 0 || result.image.data.len() != 4096
-      || !pixel_is(result.image, 63, 15, 17, 128)) {
+    ) { Ok(v) => v, Err(_) => { return Err(28); } };
+    if result.stats.rows != 16 || result.stats.hits == 0 || result.image.data.len() != 4096
+      || !pixel_is(result.image, 63, 15, 17, 128) {
       return Err(29);
     }
-    if (retain) {
+    if retain {
       kept = kept.append(result.image);
     }
     i += 1;
   }
   let observation = observe(count * 17)?;
   for tile in kept {
-    if (!pixel_is(tile, 63, 15, 17, 128)) {
+    if !pixel_is(tile, 63, 15, 17, 128) {
       return Err(30);
     }
   }
@@ -240,24 +240,24 @@ function tiles(count: i32, retain: bool): Result[Observation, i32] {
 
 function main(): i32 {
   let av = args();
-  if (av.len() != 3 || av[2] != "8" && av[2] != "32") {
+  if av.len() != 3 || av[2] != "8" && av[2] != "32" {
     eprint("usage: rss_probe MODE 8|32");
     return 1;
   }
-  let count = if (av[2] == "32") { 32 } else { 8 };
+  let count = if av[2] == "32" { 32 } else { 8 };
   let Ok(before) = linux_rss.snapshot() else {
     return 2;
   };
   let allocated = __heap_alloc_count();
   let bump = __heap_bump_bytes();
-  let work = match (av[1]) { "unique" => unique(count), "shared" => shared(count), "retained" => retained(count), "png" => png_decodes(count, false), "png-retained" => png_decodes(count, true), "eager" => eager(count, false), "eager-retained" => eager(count, true), "rows" => rows(count, false), "rows-retained" => rows(count, true), "rows-cancelled" => cancelled_rows(count), "tiles" => tiles(count, false), "tiles-retained" => tiles(count, true), _ => { return 3; } };
-  let observation = match (work) { Ok(v) => v, Err(code) => { return code; } };
+  let work = match av[1] { "unique" => unique(count), "shared" => shared(count), "retained" => retained(count), "png" => png_decodes(count, false), "png-retained" => png_decodes(count, true), "eager" => eager(count, false), "eager-retained" => eager(count, true), "rows" => rows(count, false), "rows-retained" => rows(count, true), "rows-cancelled" => cancelled_rows(count), "tiles" => tiles(count, false), "tiles-retained" => tiles(count, true), _ => { return 3; } };
+  let observation = match work { Ok(v) => v, Err(code) => { return code; } };
   let allocations = __heap_alloc_count() - allocated;
   let fresh = __heap_bump_bytes() - bump;
   let Ok(after) = linux_rss.snapshot() else {
     return 4;
   };
-  if (observation.checksum != count * 17 || allocations <= 0 || fresh <= 0) {
+  if observation.checksum != count * 17 || allocations <= 0 || fresh <= 0 {
     return 5;
   }
   print(f"mode={av[1]} count={count} checksum={observation.checksum} allocations={allocations} fresh_bytes={fresh} before_rss={before.rss_bytes} live_rss={observation.live.rss_bytes} live_hwm={observation.live.hwm_bytes} after_rss={after.rss_bytes} after_hwm={after.hwm_bytes} virtual_bytes={after.virtual_bytes}");

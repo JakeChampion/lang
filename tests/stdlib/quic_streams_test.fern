@@ -17,7 +17,7 @@ function server(bidi: i64): streams.Streams {
 function bytes(n: i32, seed: i32): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append((seed + i) as u8);
     i += 1;
   }
@@ -41,7 +41,7 @@ function fed(s: streams.Streams, fs: frames.Frame[]): Result[streams.Streams, st
 
 function open_on(s: streams.Streams, uni: bool): Result[(streams.Streams, i64), string] {
   let t = s.open(uni);
-  if (t.refused != "") {
+  if t.refused != "" {
     return Err(t.refused);
   }
   let id = t.last_opened;
@@ -50,7 +50,7 @@ function open_on(s: streams.Streams, uni: bool): Result[(streams.Streams, i64), 
 
 function write_on(s: streams.Streams, id: i64, data: u8[], fin: bool): Result[streams.Streams, string] {
   let t = s.write(id, data, fin);
-  if (t.refused != "") {
+  if t.refused != "" {
     return Err(t.refused);
   }
   return Ok(t);
@@ -58,7 +58,7 @@ function write_on(s: streams.Streams, id: i64, data: u8[], fin: bool): Result[st
 
 function read_on(s: streams.Streams, id: i64): Result[(streams.Streams, u8[], bool), string] {
   let t = s.read(id);
-  if (t.refused != "") {
+  if t.refused != "" {
     return Err(t.refused);
   }
   let data = t.read_data;
@@ -68,14 +68,14 @@ function read_on(s: streams.Streams, id: i64): Result[(streams.Streams, u8[], bo
 
 function stop_on(s: streams.Streams, id: i64, code: i64): Result[streams.Streams, string] {
   let t = s.stop(id, code);
-  if (t.refused != "") {
+  if t.refused != "" {
     return Err(t.refused);
   }
   return Ok(t);
 }
 
 function outcome(r: Result[streams.Streams, string]): string {
-  match (r) {
+  match r {
     Ok(_) => {
       return "ok";
     },
@@ -90,7 +90,7 @@ function events(s: streams.Streams): string {
   let _ = s.events_taken();
   let out = "";
   for e in evs {
-    match (e) {
+    match e {
       streams.Opened(id) => {
         out = out + "open " + id.to_string() + ",";
       },
@@ -109,10 +109,10 @@ function events(s: streams.Streams): string {
 }
 
 function sent(out: u8[]): string {
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return "";
   }
-  match (frames.read_all(out)) {
+  match frames.read_all(out) {
     Ok(fs) => {
       let text = "";
       for f in fs {
@@ -127,10 +127,10 @@ function sent(out: u8[]): string {
 }
 
 function frame_text(f: frames.Frame): string {
-  match (f) {
+  match f {
     frames.StreamFrame(d) => {
       let fin = "";
-      if (d.fin) {
+      if d.fin {
         fin = " fin";
       }
       return "STREAM " + d.stream.to_string() + "@" + d.offset.to_string() + "+" + d.data.len().to_string() + fin;
@@ -173,18 +173,18 @@ function test_reassembly_mixed_order(): test.TestOutcome {
   let got: u8[] = [];
   let seed = 12345;
   let round = 0;
-  while (r.delivered() < size as i64 && round < 20000) {
+  while r.delivered() < size as i64 && round < 20000 {
     seed = seed * 1103515245 + 12345 & 0x7fffffff;
     let at = seed >> 8 & 8191;
     seed = seed * 1103515245 + 12345 & 0x7fffffff;
     let n = 1 + (seed >> 8 & 63);
-    if (at < size) {
-      if (at + n > size) {
+    if at < size {
+      if at + n > size {
         n = size - at;
       }
       r = r.add(at as i64, bytes(n, at));
     }
-    if (round % 97 == 0) {
+    if round % 97 == 0 {
       let (next, out) = r.take();
       r = next;
       got = got.concat(out);
@@ -195,7 +195,7 @@ function test_reassembly_mixed_order(): test.TestOutcome {
   got = got.concat(out);
   let ordered = got.len() == size;
   let i = 0;
-  while (ordered && i < size) {
+  while ordered && i < size {
     ordered = got[i] == i as u8;
     i += 1;
   }
@@ -208,7 +208,7 @@ function test_reassembly_gap_limit(): test.TestOutcome {
   let one: u8[] = [7 as u8];
   let r = streams.reassembly();
   let i = 0;
-  while (i < streams.MAX_HELD_SPANS) {
+  while i < streams.MAX_HELD_SPANS {
     r = r.add((2 * i + 1) as i64, one);
     i += 1;
   }
@@ -219,7 +219,7 @@ function test_reassembly_gap_limit(): test.TestOutcome {
   r = r.add(4000 as i64, one).add(4002 as i64, one);
   let s = streams.table(true, limits(4 as i64, 1 as i64, 100000 as i64, 100000 as i64)).with_peer(limits(2 as i64, 2 as i64, 50 as i64, 80 as i64));
   i = 0;
-  while (i <= streams.MAX_HELD_SPANS) {
+  while i <= streams.MAX_HELD_SPANS {
     s = s.on_stream(0 as i64, (2 * i + 1) as i64, one, false);
     i += 1;
   }
@@ -237,7 +237,7 @@ function test_reassembly(): test.TestOutcome {
   let (r2, out) = r.take();
   let ordered = true;
   let i = 0;
-  while (i < out.len()) {
+  while i < out.len() {
     ordered = ordered && out[i] == i as u8;
     i += 1;
   }
@@ -246,7 +246,7 @@ function test_reassembly(): test.TestOutcome {
 
 function test_peer_opens(): test.TestOutcome {
   let three = "-";
-  match (fed(server(3 as i64), [data(8 as i64, 0 as i64, 5, false)])) {
+  match fed(server(3 as i64), [data(8 as i64, 0 as i64, 5, false)]) {
     Ok(s) => {
       three = events(s);
     },
@@ -261,7 +261,7 @@ function test_peer_opens(): test.TestOutcome {
 function test_directions(): test.TestOutcome {
   let s = server(2 as i64);
   let mine: i64 = 3;
-  match (open_on(s, true)) {
+  match open_on(s, true) {
     Ok(pair) => {
       s = pair.0;
       mine = pair.1;
@@ -292,7 +292,7 @@ function test_send_windows(): test.TestOutcome {
   let s = server(2 as i64);
   let a: i64 = 0;
   let b: i64 = 0;
-  match (open_on(s, false)) {
+  match open_on(s, false) {
     Ok(p) => {
       s = p.0;
       a = p.1;
@@ -301,7 +301,7 @@ function test_send_windows(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (open_on(s, false)) {
+  match open_on(s, false) {
     Ok(p) => {
       s = p.0;
       b = p.1;
@@ -310,7 +310,7 @@ function test_send_windows(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (write_on(s, a, bytes(60, 0), true)) {
+  match write_on(s, a, bytes(60, 0), true) {
     Ok(t) => {
       s = t;
     },
@@ -318,7 +318,7 @@ function test_send_windows(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (write_on(s, b, bytes(40, 0), false)) {
+  match write_on(s, b, bytes(40, 0), false) {
     Ok(t) => {
       s = t;
     },
@@ -331,7 +331,7 @@ function test_send_windows(): test.TestOutcome {
   let s2 = s1.fill([], 1200);
   let out2 = s2.filled;
   let s3 = s2;
-  match (fed(s2, [frames.MaxStreamData(a, 100 as i64), frames.MaxData(200 as i64)])) {
+  match fed(s2, [frames.MaxStreamData(a, 100 as i64), frames.MaxData(200 as i64)]) {
     Ok(t) => {
       s3 = t;
     },
@@ -346,7 +346,7 @@ function test_send_windows(): test.TestOutcome {
 
 function test_window_updates(): test.TestOutcome {
   let s = server(2 as i64);
-  match (fed(s, [data(0 as i64, 0 as i64, 60, false)])) {
+  match fed(s, [data(0 as i64, 0 as i64, 60, false)]) {
     Ok(t) => {
       s = t;
     },
@@ -356,7 +356,7 @@ function test_window_updates(): test.TestOutcome {
   }
   let quiet = s.fill([], 1200);
   let before = quiet.filled;
-  match (read_on(quiet, 0 as i64)) {
+  match read_on(quiet, 0 as i64) {
     Ok(r) => {
       let t5 = r.0.fill([], 1200);
       let after = t5.filled;
@@ -374,7 +374,7 @@ function served(s: streams.Streams, id: i64): Result[streams.Streams, string] {
   let t = s.on_frame(data(id, 0 as i64, 3, true)).write(id, bytes(2, 0), true).fill([], 1200);
   let resend = t.resend;
   let cur = t.fill_taken().read(id);
-  if (cur.refused != "") {
+  if cur.refused != "" {
     return Err(cur.refused);
   }
   for item in resend {
@@ -387,8 +387,8 @@ function test_limit_steps(): test.TestOutcome {
   let s = server(16 as i64);
   let log = "";
   let k: i64 = 0;
-  while (k < 5) {
-    match (served(s, k * 4)) {
+  while k < 5 {
+    match served(s, k * 4) {
       Ok(t) => {
         let f = t.fill([], 1200);
         log = log + k.to_string() + ": " + sent(f.filled) + "| ";
@@ -405,7 +405,7 @@ function test_limit_steps(): test.TestOutcome {
 
 function test_stream_credit(): test.TestOutcome {
   let s = server(1 as i64);
-  match (fed(s, [data(0 as i64, 0 as i64, 3, true)])) {
+  match fed(s, [data(0 as i64, 0 as i64, 3, true)]) {
     Ok(t) => {
       s = t;
     },
@@ -413,7 +413,7 @@ function test_stream_credit(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (write_on(s, 0 as i64, bytes(2, 0), true)) {
+  match write_on(s, 0 as i64, bytes(2, 0), true) {
     Ok(t) => {
       s = t;
     },
@@ -425,7 +425,7 @@ function test_stream_credit(): test.TestOutcome {
   let s1 = s.fill([], 1200);
   let out1 = s1.filled;
   let resend = s1.resend;
-  match (read_on(s1, 0 as i64)) {
+  match read_on(s1, 0 as i64) {
     Ok(r) => {
       let cur = r.0;
       for item in resend {
@@ -444,7 +444,7 @@ function test_stream_credit(): test.TestOutcome {
 
 function test_loss(): test.TestOutcome {
   let s = server(2 as i64);
-  match (open_on(s, false)) {
+  match open_on(s, false) {
     Ok(p) => {
       s = p.0;
     },
@@ -452,7 +452,7 @@ function test_loss(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (write_on(s, 1 as i64, bytes(30, 0), false)) {
+  match write_on(s, 1 as i64, bytes(30, 0), false) {
     Ok(t) => {
       s = t;
     },
@@ -483,7 +483,7 @@ function test_loss(): test.TestOutcome {
 
 function test_resets(): test.TestOutcome {
   let s = server(2 as i64);
-  match (fed(s, [data(0 as i64, 0 as i64, 10, false)])) {
+  match fed(s, [data(0 as i64, 0 as i64, 10, false)]) {
     Ok(t) => {
       s = t;
     },
@@ -491,7 +491,7 @@ function test_resets(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (write_on(s, 0 as i64, bytes(10, 0), false)) {
+  match write_on(s, 0 as i64, bytes(10, 0), false) {
     Ok(t) => {
       s = t;
     },
@@ -501,13 +501,13 @@ function test_resets(): test.TestOutcome {
   }
   let s1 = s.fill([], 1200);
   let out1 = s1.filled;
-  match (fed(s1, [frames.StopSending(0 as i64, 7 as i64), frames.ResetStreamFrame(frames.ResetStream { stream: 0 as i64, code: 9 as i64, final_size: 100 as i64 })])) {
+  match fed(s1, [frames.StopSending(0 as i64, 7 as i64), frames.ResetStreamFrame(frames.ResetStream { stream: 0 as i64, code: 9 as i64, final_size: 100 as i64 })]) {
     Ok(t) => {
       let note = events(t);
       let t12 = t.fill([], 1200);
       let out2 = t12.filled;
       let stopping = "-";
-      match (stop_on(s1, 0 as i64, 3 as i64)) {
+      match stop_on(s1, 0 as i64, 3 as i64) {
         Ok(st) => {
           let t13 = st.fill([], 1200);
           let out3 = t13.filled;
@@ -527,7 +527,7 @@ function test_resets(): test.TestOutcome {
 
 function test_stop_after_read(): test.TestOutcome {
   let s = server(2 as i64);
-  match (fed(s, [data(0 as i64, 0 as i64, 60, false)])) {
+  match fed(s, [data(0 as i64, 0 as i64, 60, false)]) {
     Ok(t) => {
       s = t;
     },
@@ -535,7 +535,7 @@ function test_stop_after_read(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (read_on(s, 0 as i64)) {
+  match read_on(s, 0 as i64) {
     Ok(r) => {
       s = r.0;
     },
@@ -543,7 +543,7 @@ function test_stop_after_read(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (fed(s, [data(0 as i64, 60 as i64, 10, false), data(0 as i64, 90 as i64, 5, false)])) {
+  match fed(s, [data(0 as i64, 60 as i64, 10, false), data(0 as i64, 90 as i64, 5, false)]) {
     Ok(t) => {
       s = t;
     },
@@ -552,7 +552,7 @@ function test_stop_after_read(): test.TestOutcome {
     }
   }
   let alias = s;
-  match (stop_on(s, 0 as i64, 3 as i64)) {
+  match stop_on(s, 0 as i64, 3 as i64) {
     Ok(t) => {
       s = t;
     },
@@ -561,7 +561,7 @@ function test_stop_after_read(): test.TestOutcome {
     }
   }
   let old_ready = 0;
-  match (read_on(alias, 0 as i64)) {
+  match read_on(alias, 0 as i64) {
     Ok(r) => {
       old_ready = r.1.len();
     },
@@ -570,7 +570,7 @@ function test_stop_after_read(): test.TestOutcome {
     }
   }
   let rs = frames.ResetStreamFrame(frames.ResetStream { stream: 0 as i64, code: 9 as i64, final_size: 100 as i64 });
-  match (fed(s, [data(0 as i64, 95 as i64, 5, false), rs, rs])) {
+  match fed(s, [data(0 as i64, 95 as i64, 5, false), rs, rs]) {
     Ok(t) => {
       let next = t.fill([], 1200);
       let out = next.filled;
@@ -586,13 +586,13 @@ function test_stop_after_read(): test.TestOutcome {
 
 function test_blocked_open(): test.TestOutcome {
   let s = streams.table(true, limits(2 as i64, 1 as i64, 100 as i64, 150 as i64)).with_peer(limits(0 as i64, 0 as i64, 50 as i64, 80 as i64));
-  match (open_on(s, false)) {
+  match open_on(s, false) {
     Ok(_) => {
       return test.fail("opened a bidirectional stream without credit");
     },
     Err(_) => {}
   }
-  match (open_on(s, true)) {
+  match open_on(s, true) {
     Ok(_) => {
       return test.fail("opened a unidirectional stream without credit");
     },
@@ -602,7 +602,7 @@ function test_blocked_open(): test.TestOutcome {
   let first = s1.filled;
   let s2 = s1.fill([], 1200);
   let quiet = s2.filled;
-  match (fed(s2, [frames.MaxStreams(true, 1 as i64)])) {
+  match fed(s2, [frames.MaxStreams(true, 1 as i64)]) {
     Ok(t) => {
       s = t;
     },
@@ -610,7 +610,7 @@ function test_blocked_open(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (open_on(s, false)) {
+  match open_on(s, false) {
     Ok(p) => {
       s = p.0;
     },
@@ -618,7 +618,7 @@ function test_blocked_open(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  match (open_on(s, false)) {
+  match open_on(s, false) {
     Ok(_) => {
       return test.fail("opened another stream without new credit");
     },

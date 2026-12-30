@@ -3,19 +3,19 @@ function __fern_writer_set_times(fd: i32, asec: i64, ansec: i64, msec: i64, mnse
   let a1 = ansec;
   let m0 = msec;
   let m1 = mnsec;
-  if ((flags & 8) != 0) {
+  if (flags & 8) != 0 {
     a0 = 0 as i64;
     a1 = 1073741823 as i64;
   }
-  if ((flags & 16) != 0) {
+  if (flags & 16) != 0 {
     m0 = 0 as i64;
     m1 = 1073741823 as i64;
   }
-  if ((flags & 2) != 0) {
+  if (flags & 2) != 0 {
     a0 = 0 as i64;
     a1 = 1073741822 as i64;
   }
-  if ((flags & 4) != 0) {
+  if (flags & 4) != 0 {
     m0 = 0 as i64;
     m1 = 1073741822 as i64;
   }
@@ -25,7 +25,7 @@ function __fern_writer_set_times(fd: i32, asec: i64, ansec: i64, msec: i64, mnse
   __store_i64(ts + 16, m0);
   __store_i64(ts + 24, m1);
   let rc = __syscall4(280, fd as i64, 0, ts as i64, 0) as i32;
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
   return Ok(());

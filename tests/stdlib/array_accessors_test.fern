@@ -2,7 +2,7 @@ import "std/test";
 import "std/array";
 
 function uw(o: Option[i32]): i32 {
-  match (o) {
+  match o {
     Some(v) => {
       return v;
     },
@@ -31,7 +31,7 @@ function test_last(): test.TestOutcome {
 
 function test_first_empty_none(): test.TestOutcome {
   let e: i32[] = [];
-  match (array.first(e)) {
+  match array.first(e) {
     Some(v) => {
       return test.fail("expected None for empty first");
     },
@@ -43,7 +43,7 @@ function test_first_empty_none(): test.TestOutcome {
 
 function test_last_empty_none(): test.TestOutcome {
   let e: i32[] = [];
-  match (array.last(e)) {
+  match array.last(e) {
     Some(v) => {
       return test.fail("expected None for empty last");
     },
@@ -58,7 +58,7 @@ function test_get_in_range(): test.TestOutcome {
 }
 
 function test_get_out_of_range(): test.TestOutcome {
-  match ([10, 20, 30].get(9)) {
+  match [10, 20, 30].get(9) {
     Some(v) => {
       return test.fail("expected None for OOB get");
     },
@@ -69,7 +69,7 @@ function test_get_out_of_range(): test.TestOutcome {
 }
 
 function test_get_negative(): test.TestOutcome {
-  match ([10, 20, 30].get(-1)) {
+  match [10, 20, 30].get(-1) {
     Some(v) => {
       return test.fail("expected None for negative get");
     },

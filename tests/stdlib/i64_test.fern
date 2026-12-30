@@ -58,20 +58,20 @@ function test_is_odd(): test.TestOutcome {
 }
 
 function test_signum(): test.TestOutcome {
-  if ((5 as i64).signum() != 1 as i64) {
+  if (5 as i64).signum() != 1 as i64 {
     return test.fail("positive");
   }
-  if ((0 as i64 - 5).signum() != 0 as i64 - 1) {
+  if (0 as i64 - 5).signum() != 0 as i64 - 1 {
     return test.fail("negative");
   }
   return test.assert_eq((0 as i64).signum(), 0 as i64);
 }
 
 function test_sign_predicates(): test.TestOutcome {
-  if (!(5 as i64).is_positive() || (0 as i64).is_positive()) {
+  if !(5 as i64).is_positive() || (0 as i64).is_positive() {
     return test.fail("is_positive");
   }
-  if (!(0 as i64 - 5).is_negative()) {
+  if !(0 as i64 - 5).is_negative() {
     return test.fail("is_negative");
   }
   return test.assert_true((0 as i64).is_zero() && !(1 as i64).is_zero());
@@ -80,10 +80,10 @@ function test_sign_predicates(): test.TestOutcome {
 function test_saturating(): test.TestOutcome {
   let MAX = 9223372036854775807 as i64;
   let MIN = 0 as i64 - 9223372036854775807 - 1;
-  if (MAX.saturating_add(1 as i64) != MAX) {
+  if MAX.saturating_add(1 as i64) != MAX {
     return test.fail("add overflow");
   }
-  if (MIN.saturating_sub(1 as i64) != MIN) {
+  if MIN.saturating_sub(1 as i64) != MIN {
     return test.fail("sub underflow");
   }
   return test.assert_eq((10 as i64).saturating_add(5 as i64), 15 as i64);
@@ -91,13 +91,13 @@ function test_saturating(): test.TestOutcome {
 
 function test_checked(): test.TestOutcome {
   let MAX = 9223372036854775807 as i64;
-  match (MAX.checked_add(1 as i64)) {
+  match MAX.checked_add(1 as i64) {
     Some(v) => {
       return test.fail("expected None on overflow");
     },
     None => {}
   }
-  match ((3 as i64).checked_add(4 as i64)) {
+  match (3 as i64).checked_add(4 as i64) {
     Some(v) => {
       return test.assert_eq(v, 7 as i64);
     },

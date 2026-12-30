@@ -16,17 +16,17 @@ pub const COUNT: i32 = 6953;
 pub function public_suffix(host: string): string {
   let labels = __labels(host);
   let i = 0;
-  while (i < labels.len()) {
+  while i < labels.len() {
     let candidate = __join(labels, i);
-    if (__rule("!" + candidate)) {
+    if __rule("!" + candidate) {
       return __join(labels, i + 1);
     }
-    if (__rule(candidate) || i + 1 < labels.len() && __rule("*." + __join(labels, i + 1))) {
+    if __rule(candidate) || i + 1 < labels.len() && __rule("*." + __join(labels, i + 1)) {
       return candidate;
     }
     i += 1;
   }
-  if (labels.len() == 0) {
+  if labels.len() == 0 {
     return "";
   }
   return labels[labels.len() - 1];
@@ -35,11 +35,11 @@ pub function public_suffix(host: string): string {
 pub function registrable_domain(host: string): Option[string] {
   let labels = __labels(host);
   let suffix = public_suffix(host);
-  if (suffix.len() == 0) {
+  if suffix.len() == 0 {
     return None;
   }
   let n = suffix.split(".").len();
-  if (n >= labels.len()) {
+  if n >= labels.len() {
     return None;
   }
   return Some(__join(labels, labels.len() - n - 1));
@@ -52,16 +52,16 @@ pub function is_public_suffix(host: string): bool {
 
 function __labels(host: string): string[] {
   let h = host.to_lower();
-  if (h.ends_with(".")) {
+  if h.ends_with(".") {
     h = h.slice_snap(0, h.len() - 1);
   }
   let none: string[] = [];
-  if (h.len() == 0) {
+  if h.len() == 0 {
     return none;
   }
   let labels = h.split(".");
   for l in labels {
-    if (l.len() == 0) {
+    if l.len() == 0 {
       return none;
     }
   }

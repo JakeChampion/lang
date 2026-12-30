@@ -29,5 +29,5 @@ pub function light(): Theme {
 // The theme for the setting `kind`. `night` tells that the phone uses its
 // dark theme.
 pub function of(kind: i32, night: bool): Theme {
-  return if (kind == LIGHT || kind == PHONE && !night) { light() } else { dark() };
+  return if kind == LIGHT || kind == PHONE && !night { light() } else { dark() };
 }

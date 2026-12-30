@@ -20,7 +20,7 @@ function statement_types(stmts: string): typeinfo.Type[] {
   let s = checker.module_scope(v);
   let out: typeinfo.Type[] = [];
   for fd in v.mod.funcs {
-    if (fd.name == "main") {
+    if fd.name == "main" {
       for st in fd.body {
         let r = checker.check_stmt(st, s);
         s = r.scope;
@@ -32,13 +32,13 @@ function statement_types(stmts: string): typeinfo.Type[] {
 }
 
 function shape(ty: typeinfo.Type): string {
-  if (checker.is_unknown(ty)) {
+  if checker.is_unknown(ty) {
     return "unknown";
   }
-  if (typeinfo.is_text(ty)) {
+  if typeinfo.is_text(ty) {
     return "text";
   }
-  match (ty) {
+  match ty {
     typeinfo.TypeArray(a) => {
       return shape(a.elem) + "[]";
     },
@@ -79,7 +79,7 @@ function test_statement_types(): test.TestOutcome {
   for c in cases {
     let got = shapes(statement_types(c.src));
     let want = c.want.join("; ");
-    if (got != want) {
+    if got != want {
       return test.fail("the statements of \"" + c.src + "\" have the types \"" + got + "\", want \"" + want + "\"");
     }
   }
@@ -88,7 +88,7 @@ function test_statement_types(): test.TestOutcome {
 
 function test_function_signature(): test.TestOutcome {
   let mt = check_source("function add(x: i32, y: i32): i32 { return x + y; } function main(): i32 { return add(2, 3); }");
-  if (mt.sigs.len() != 2) {
+  if mt.sigs.len() != 2 {
     return test.fail("the module has " + mt.sigs.len().to_string() + " signatures, want 2");
   }
   let add = mt.sigs[0];
@@ -145,8 +145,8 @@ function test_module_verdicts(): test.TestOutcome {
   ];
   for c in cases {
     let mt = check_source(c.src);
-    if (mt.all_well_typed != c.ok) {
-      if (c.ok) {
+    if mt.all_well_typed != c.ok {
+      if c.ok {
         return test.fail("the checker refuses \"" + c.src + "\": " + util.format_diags(mt.diags));
       }
       return test.fail("the checker accepts \"" + c.src + "\"");

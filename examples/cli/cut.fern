@@ -22,7 +22,7 @@ function parse_list(spec: string): (i32, i32)[] {
 function selected(pos: i32, ranges: (i32, i32)[]): bool {
   for r in ranges {
     let (lo, hi) = r;
-    if (pos >= lo && (hi == 0 || pos <= hi)) {
+    if pos >= lo && (hi == 0 || pos <= hi) {
       return true;
     }
   }
@@ -30,13 +30,13 @@ function selected(pos: i32, ranges: (i32, i32)[]): bool {
 }
 
 function cut_fields(line: string, delim: string, ranges: (i32, i32)[]): string {
-  if (!line.contains(delim)) {
+  if !line.contains(delim) {
     return line;
   }
   let fields = line.split(delim);
   let picked: string[] = [];
   for i in 0..fields.len() {
-    if (selected(i + 1, ranges)) {
+    if selected(i + 1, ranges) {
       picked = picked.append(fields[i]);
     }
   }
@@ -47,9 +47,9 @@ function cut_chars(line: string, ranges: (i32, i32)[]): string {
   let out = "";
   let i = 0;
   let position = 1;
-  while (i < line.len()) {
+  while i < line.len() {
     let end = utf8.ceil_char_boundary(line, i + 1);
-    if (selected(position, ranges)) {
+    if selected(position, ranges) {
       out += slice_unchecked(line, i, end);
     }
     i = end;
@@ -70,16 +70,16 @@ function main(): i32 {
   let inputs: string[] = [];
 
   let i = 1;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let a = argv[i];
-    if (a == "-d" && i + 1 < argv.len()) {
+    if a == "-d" && i + 1 < argv.len() {
       delim = argv[i + 1];
       i += 1;
-    } else if (a == "-f" && i + 1 < argv.len()) {
+    } else if a == "-f" && i + 1 < argv.len() {
       mode = "f";
       spec = argv[i + 1];
       i += 1;
-    } else if (a == "-c" && i + 1 < argv.len()) {
+    } else if a == "-c" && i + 1 < argv.len() {
       mode = "c";
       spec = argv[i + 1];
       i += 1;
@@ -89,18 +89,18 @@ function main(): i32 {
     i += 1;
   }
 
-  if (mode == "") {
+  if mode == "" {
     eprint("usage: cut -f LIST [-d DELIM] | -c LIST [FILE...]");
     return 2;
   }
-  if (inputs.len() == 0) {
+  if inputs.len() == 0 {
     inputs = inputs.append("-");
   }
   let ranges = parse_list(spec);
 
   for input in inputs {
     for line in slurp(input).lines() {
-      if (mode == "f") {
+      if mode == "f" {
         print(cut_fields(line, delim, ranges));
       } else {
         print(cut_chars(line, ranges));

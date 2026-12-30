@@ -19,7 +19,7 @@ function tag(text: string): u8[] {
 function chunk(name: string, body: [u8]): u8[] {
   let output = wire.put_be(tag(name), body.len() as u64, 4);
   output = join(output, body);
-  if (body.len() % 2 != 0) {
+  if body.len() % 2 != 0 {
     output = output.append(0u8);
   }
   return output;
@@ -92,7 +92,7 @@ function au_fields(): test.TestOutcome {
   }
   let unknown = field(input, 8, 4, 4294967295u64);
   if let Ok(index) = au.inspect(unknown, pcm.default_limits()) {
-    if (index.information().frames != 1) {
+    if index.information().frames != 1 {
       return test.fail("AU unknown-size extent");
     }
   } else {
@@ -154,7 +154,7 @@ function ranges(): test.TestOutcome {
   let Ok(end) = index.read_integer_into(input, 3, 0, [71], small) else {
     return test.fail("exact end");
   };
-  if (end.frames != 0 || end.samples.len() != 1 || end.samples[0] != 71) {
+  if end.frames != 0 || end.samples.len() != 1 || end.samples[0] != 71 {
     return test.fail("exact end storage");
   }
   let output = pcm.zeros(5).with(3, 71).with(4, 72);
@@ -162,7 +162,7 @@ function ranges(): test.TestOutcome {
     let Ok(block) = index.read_integer_into(input, i % 3, 1, output, pcm.default_limits()) else {
       return test.fail("repeated range");
     };
-    if (block.samples[0] != [-32768, 0, 32767][i % 3] || block.samples[3] != 71 || block.samples[4] != 72) {
+    if block.samples[0] != [-32768, 0, 32767][i % 3] || block.samples[3] != 71 || block.samples[4] != 72 {
       return test.fail("reused range or suffix");
     }
     output = block.samples;
@@ -175,7 +175,7 @@ function compression(): test.TestOutcome {
   let Ok(block) = aiff.decode(input, aiff.default_limits()) else {
     return test.fail("AIFF-C header");
   };
-  if (block.samples.len() != 1 || block.samples[0] != -32768) {
+  if block.samples.len() != 1 || block.samples[0] != -32768 {
     return test.fail("AIFF-C sample byte order");
   }
   if let Err(pcm.Header) = aiff.inspect(aifc_file("raw "), aiff.default_limits()) {} else {
@@ -210,7 +210,7 @@ function scalar_formats(): test.TestOutcome {
     return test.fail("unsigned scalar read");
   };
   for i in 0..3 {
-    if (block.samples[i] != [-128, 0, 127][i]) {
+    if block.samples[i] != [-128, 0, 127][i] {
       return test.fail("unsigned normalization");
     }
   }
@@ -245,8 +245,8 @@ function scalar_formats(): test.TestOutcome {
 
 function floats(): test.TestOutcome {
   for bits in [32, 64] {
-    for bad in if (bits == 32) { [2139095040u64, 4286578688u64, 2143289344u64] } else { [9218868437227405312u64, 18442240474082181120u64, 9221120237041090560u64] } {
-      let input = au_file(if (bits == 32) { 6u64 } else { 7u64 }, wire.put_be([], bad, bits / 8));
+    for bad in if bits == 32 { [2139095040u64, 4286578688u64, 2143289344u64] } else { [9218868437227405312u64, 18442240474082181120u64, 9221120237041090560u64] } {
+      let input = au_file(if bits == 32 { 6u64 } else { 7u64 }, wire.put_be([], bad, bits / 8));
       let Ok(index) = au.inspect(input, pcm.default_limits()) else {
         return test.fail("float header");
       };
@@ -265,7 +265,7 @@ function floats(): test.TestOutcome {
   let Ok(block) = index.read_float(input, 0, 2, pcm.default_limits()) else {
     return test.fail("finite float read");
   };
-  if (f64_bits(block.samples[0]) != f64_bits(-0f64) || block.samples[1] != 1.5f64) {
+  if f64_bits(block.samples[0]) != f64_bits(-0f64) || block.samples[1] != 1.5f64 {
     return test.fail("float sign or clipping");
   }
   return test.pass();
@@ -277,7 +277,7 @@ function empty(): test.TestOutcome {
   let Ok(block) = au.decode(input, limits) else {
     return test.fail("empty AU");
   };
-  if (block.samples.len() != 0) {
+  if block.samples.len() != 0 {
     return test.fail("empty AU samples");
   }
   let a = aiff_file([], 0, []);
@@ -287,7 +287,7 @@ function empty(): test.TestOutcome {
   let Ok(values) = index.read_float_into(a, 0, 0, [9.5f64], limits) else {
     return test.fail("empty float view");
   };
-  if (values.frames != 0 || values.samples[0] != 9.5f64) {
+  if values.frames != 0 || values.samples[0] != 9.5f64 {
     return test.fail("empty float storage");
   }
   return test.pass();
@@ -295,12 +295,12 @@ function empty(): test.TestOutcome {
 
 function mutations(): test.TestOutcome {
   for container in 0..2 {
-    let input = if (container == 0) { aiff_file([], 3, [128u8, 0u8, 0u8, 0u8, 127u8, 255u8]) } else { au_file(3u64, [128u8, 0u8, 0u8, 0u8, 127u8, 255u8]) };
+    let input = if container == 0 { aiff_file([], 3, [128u8, 0u8, 0u8, 0u8, 127u8, 255u8]) } else { au_file(3u64, [128u8, 0u8, 0u8, 0u8, 127u8, 255u8]) };
     for at in 0..input.len() {
       let changed = input.with(at, input[at] ^ 255u8);
-      if let Ok(index) = if (container == 0) { aiff.inspect(changed, aiff.default_limits()) } else { au.inspect(changed, pcm.default_limits()) } {
+      if let Ok(index) = if container == 0 { aiff.inspect(changed, aiff.default_limits()) } else { au.inspect(changed, pcm.default_limits()) } {
         let info = index.information();
-        let frames = if (info.frames < 8) { info.frames } else { 8 };
+        let frames = if info.frames < 8 { info.frames } else { 8 };
         let _ = index.read_float(changed, 0, frames, pcm.Limits { max_input_bytes: 1024, max_samples: 64 });
       }
     }

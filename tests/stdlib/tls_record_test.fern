@@ -39,7 +39,7 @@ function server_handshake_write(): record.Protection {
 }
 
 function shown_bytes(r: Result[u8[], record.RecordError]): string {
-  match (r) {
+  match r {
     Ok(b) => {
       return hex.encode(b);
     },
@@ -51,7 +51,7 @@ function shown_bytes(r: Result[u8[], record.RecordError]): string {
 }
 
 function sealed(r: Result[record.Sealed, record.RecordError]): string {
-  match (r) {
+  match r {
     Ok(s) => {
       return hex.encode(s.record);
     },
@@ -63,7 +63,7 @@ function sealed(r: Result[record.Sealed, record.RecordError]): string {
 }
 
 function opened(r: Result[record.Opened, record.RecordError]): string {
-  match (r) {
+  match r {
     Ok(o) => {
       return o.content_type.code().to_string() + " " + hex.encode(o.content);
     },
@@ -75,11 +75,11 @@ function opened(r: Result[record.Opened, record.RecordError]): string {
 }
 
 function deframed(r: Result[record.Deframed, record.RecordError]): string {
-  match (r) {
+  match r {
     Ok(d) => {
       let out = "";
       let i = 0;
-      while (i < d.records.len()) {
+      while i < d.records.len() {
         let rec = d.records[i];
         out = out + rec.content_type.code().to_string() + "/" + rec.version.to_string() + "/" + rec.fragment.len().to_string() + " ";
         i += 1;
@@ -94,7 +94,7 @@ function deframed(r: Result[record.Deframed, record.RecordError]): string {
 }
 
 function one(buf: u8[]): record.Record {
-  match (record.deframe(buf)) {
+  match record.deframe(buf) {
     Ok(d) => {
       return d.records[0];
     },
@@ -108,7 +108,7 @@ function one(buf: u8[]): record.Record {
 function filled(n: i32, b: i32): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(b as u8);
     i += 1;
   }
@@ -118,7 +118,7 @@ function filled(n: i32, b: i32): u8[] {
 function cat(a: u8[], b: u8[]): u8[] {
   let out = a;
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     out = out.append(b[i]);
     i += 1;
   }
@@ -136,23 +136,23 @@ function test_frame_server_hello(): test.TestOutcome {
 function test_frame_splits(): test.TestOutcome {
   let data = filled(16385, 7);
   let wire = record.frame(record.Handshake, 0x0303, data);
-  if (deframed(record.deframe(wire)) != "22/771/16384 22/771/1 rest 0") {
+  if deframed(record.deframe(wire)) != "22/771/16384 22/771/1 rest 0" {
     return test.fail(deframed(record.deframe(wire)));
   }
   return test.assert_eq(wire.len(), 16385 + 10);
 }
 
 function test_deframe(): test.TestOutcome {
-  match (server_handshake_write().seal(record.Handshake, server_flight(), 0)) {
+  match server_handshake_write().seal(record.Handshake, server_flight(), 0) {
     Ok(s) => {
       let start = __codec_bytes(hex.decode("170303"));
       let wire = cat(cat(__codec_bytes(hex.decode("160303005a020000560303a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772ed3e2692800130100002e00330024001d0020c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f002b00020304")), s.record), start);
-      match (record.deframe(wire)) {
+      match record.deframe(wire) {
         Ok(d) => {
-          if (deframed(Ok(d)) != "22/771/90 23/771/674 rest 3") {
+          if deframed(Ok(d)) != "22/771/90 23/771/674 rest 3" {
             return test.fail(deframed(Ok(d)));
           }
-          if (hex.encode(d.records[0].fragment) != hex.encode(server_hello())) {
+          if hex.encode(d.records[0].fragment) != hex.encode(server_hello()) {
             return test.fail("the ServerHello");
           }
           return test.assert_eq(hex.encode(d.rest), "170303");
@@ -171,26 +171,26 @@ function test_deframe(): test.TestOutcome {
 
 function test_deframe_waits(): test.TestOutcome {
   let sh = __codec_bytes(hex.decode("160303005a020000560303a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772ed3e2692800130100002e00330024001d0020c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f002b00020304"));
-  if (deframed(record.deframe(sh[0:4])) != "rest 4") {
+  if deframed(record.deframe(sh[0:4])) != "rest 4" {
     return test.fail("a partial header");
   }
   return test.assert_eq(deframed(record.deframe(sh[0:94])), "rest 94");
 }
 
 function test_deframe_refusals(): test.TestOutcome {
-  if (deframed(record.deframe(__codec_bytes(hex.decode("1603034001")))) != "tls record: 16385 bytes is over the record size limit") {
+  if deframed(record.deframe(__codec_bytes(hex.decode("1603034001")))) != "tls record: 16385 bytes is over the record size limit" {
     return test.fail("plaintext over 2^14");
   }
-  if (deframed(record.deframe(__codec_bytes(hex.decode("1703034101")))) != "tls record: 16641 bytes is over the record size limit") {
+  if deframed(record.deframe(__codec_bytes(hex.decode("1703034101")))) != "tls record: 16641 bytes is over the record size limit" {
     return test.fail("protected over 2^14 + 256");
   }
-  if (deframed(record.deframe(__codec_bytes(hex.decode("1703034100")))) != "rest 5") {
+  if deframed(record.deframe(__codec_bytes(hex.decode("1703034100")))) != "rest 5" {
     return test.fail("protected at 2^14 + 256");
   }
-  if (deframed(record.deframe(__codec_bytes(hex.decode("180303000100")))) != "tls record: unexpected content type 24") {
+  if deframed(record.deframe(__codec_bytes(hex.decode("180303000100")))) != "tls record: unexpected content type 24" {
     return test.fail("an unknown content type");
   }
-  if (deframed(record.deframe(__codec_bytes(hex.decode("000303000100")))) != "tls record: unexpected content type 0") {
+  if deframed(record.deframe(__codec_bytes(hex.decode("000303000100")))) != "tls record: unexpected content type 0" {
     return test.fail("the invalid content type");
   }
   return test.assert_eq(deframed(record.deframe(__codec_bytes(hex.decode("1503030000")))), "tls record: a handshake or alert record with no content");
@@ -198,9 +198,9 @@ function test_deframe_refusals(): test.TestOutcome {
 
 function test_seal(): test.TestOutcome {
   let p = client_write();
-  match (p.seal(record.ApplicationData, app_data(), 0)) {
+  match p.seal(record.ApplicationData, app_data(), 0) {
     Ok(s) => {
-      if (hex.encode(s.record) != "17030300431fd0486e9713f060eaebc04aadd9df0a5448b51a6675c2deacc5c3f774203c979cf2e49f999bcf33e553e632e48ba372130aed733b75a8db3a214bd3cadf535cc92bd5") {
+      if hex.encode(s.record) != "17030300431fd0486e9713f060eaebc04aadd9df0a5448b51a6675c2deacc5c3f774203c979cf2e49f999bcf33e553e632e48ba372130aed733b75a8db3a214bd3cadf535cc92bd5" {
         return test.fail("record 0");
       }
       p = s.next;
@@ -209,9 +209,9 @@ function test_seal(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (p.seal(record.Alert, close_notify(), 0)) {
+  match p.seal(record.Alert, close_notify(), 0) {
     Ok(s) => {
-      if (hex.encode(s.record) != "17030300135751bb89d96c0bfb14470003e6f006f1b2c0f8") {
+      if hex.encode(s.record) != "17030300135751bb89d96c0bfb14470003e6f006f1b2c0f8" {
         return test.fail("record 1");
       }
       p = s.next;
@@ -220,9 +220,9 @@ function test_seal(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (p.seal(record.ApplicationData, app_data(), 7)) {
+  match p.seal(record.ApplicationData, app_data(), 7) {
     Ok(s) => {
-      if (hex.encode(s.record) != "170303004a85e8b1c60ae361aede07b8140dfa333320bfde42832fc77f19c76902304519d6ff9492842e85bb2b4071e89971f2096ee7862d283ffe7309127d377b963b5f5c7ab84cf2b64b932645dd") {
+      if hex.encode(s.record) != "170303004a85e8b1c60ae361aede07b8140dfa333320bfde42832fc77f19c76902304519d6ff9492842e85bb2b4071e89971f2096ee7862d283ffe7309127d377b963b5f5c7ab84cf2b64b932645dd" {
         return test.fail("record 2");
       }
       return test.assert_eq(s.next.seq, 3 as u64);
@@ -239,10 +239,10 @@ function test_open(): test.TestOutcome {
   let records: string[] = ["17030300431fd0486e9713f060eaebc04aadd9df0a5448b51a6675c2deacc5c3f774203c979cf2e49f999bcf33e553e632e48ba372130aed733b75a8db3a214bd3cadf535cc92bd5", "17030300135751bb89d96c0bfb14470003e6f006f1b2c0f8", "170303004a85e8b1c60ae361aede07b8140dfa333320bfde42832fc77f19c76902304519d6ff9492842e85bb2b4071e89971f2096ee7862d283ffe7309127d377b963b5f5c7ab84cf2b64b932645dd"];
   let want: string[] = ["23 " + hex.encode(app_data()), "21 " + hex.encode(close_notify()), "23 " + hex.encode(app_data())];
   let i = 0;
-  while (i < 3) {
-    match (p.open(one(__codec_bytes(hex.decode(records[i]))))) {
+  while i < 3 {
+    match p.open(one(__codec_bytes(hex.decode(records[i])))) {
       Ok(o) => {
-        if (o.content_type.code().to_string() + " " + hex.encode(o.content) != want[i]) {
+        if o.content_type.code().to_string() + " " + hex.encode(o.content) != want[i] {
           return test.fail("record " + i.to_string());
         }
         p = o.next;
@@ -257,9 +257,9 @@ function test_open(): test.TestOutcome {
 }
 
 function test_seal_open_flight(): test.TestOutcome {
-  match (server_handshake_write().seal(record.Handshake, server_flight(), 0)) {
+  match server_handshake_write().seal(record.Handshake, server_flight(), 0) {
     Ok(s) => {
-      if (hex.encode(crypto.sha256_new().update(s.record).finish()) != "6c9225306ee6904ab39f8365c45ca9ce95f6a8443a9de5f21592a02cb27973d6") {
+      if hex.encode(crypto.sha256_new().update(s.record).finish()) != "6c9225306ee6904ab39f8365c45ca9ce95f6a8443a9de5f21592a02cb27973d6" {
         return test.fail("sealed");
       }
       return test.assert_eq(opened(server_handshake_write().open(one(s.record))), "22 " + hex.encode(server_flight()));
@@ -278,10 +278,10 @@ function test_open_out_of_order(): test.TestOutcome {
 function test_bad_record_mac(): test.TestOutcome {
   let rec = __codec_bytes(hex.decode("17030300431fd0486e9713f060eaebc04aadd9df0a5448b51a6675c2deacc5c3f774203c979cf2e49f999bcf33e553e632e48ba372130aed733b75a8db3a214bd3cadf535cc92bd5"));
   let n = rec.len();
-  if (opened(client_write().open(one(rec.with(n - 1, rec[n - 1] ^ 1 as u8)))) != "tls record: the record does not verify") {
+  if opened(client_write().open(one(rec.with(n - 1, rec[n - 1] ^ 1 as u8)))) != "tls record: the record does not verify" {
     return test.fail("a flipped tag bit");
   }
-  if (opened(client_write().open(one(rec.with(5, rec[5] ^ 0x80 as u8)))) != "tls record: the record does not verify") {
+  if opened(client_write().open(one(rec.with(5, rec[5] ^ 0x80 as u8)))) != "tls record: the record does not verify" {
     return test.fail("a flipped ciphertext bit");
   }
   return test.assert_eq(opened(client_write().open(one(rec.with(2, 1 as u8)))), "tls record: the record does not verify");
@@ -301,7 +301,7 @@ function test_open_protected_change_cipher_spec(): test.TestOutcome {
 }
 
 function test_open_empty(): test.TestOutcome {
-  if (opened(client_write().open(one(__codec_bytes(hex.decode("1703030011081d1a7419b93b44c850a45c2aeff8ca25"))))) != "23 ") {
+  if opened(client_write().open(one(__codec_bytes(hex.decode("1703030011081d1a7419b93b44c850a45c2aeff8ca25"))))) != "23 " {
     return test.fail("empty application data");
   }
   return test.assert_eq(opened(client_write().open(one(__codec_bytes(hex.decode("170303001109f1a520172c5ed29d8f4febad894b43f6"))))), "tls record: a handshake or alert record with no content");
@@ -313,7 +313,7 @@ function test_open_inner_overflow(): test.TestOutcome {
   let Ok(k) = chacha20poly1305.key(p.key) else {
     return test.fail("key");
   };
-  match (k.seal(p.iv, cat(filled(16385, 1), filled(1, 23)), header)) {
+  match k.seal(p.iv, cat(filled(16385, 1), filled(1, 23)), header) {
     Ok(ct) => {
       return test.assert_eq(opened(p.open(record.Record { content_type: record.ApplicationData, version: 0x0303, fragment: ct })), "tls record: 16386 bytes is over the record size limit");
     },
@@ -326,9 +326,9 @@ function test_open_inner_overflow(): test.TestOutcome {
 
 function test_largest_record(): test.TestOutcome {
   let content = filled(16384, 5);
-  match (client_write().seal(record.ApplicationData, content, 0)) {
+  match client_write().seal(record.ApplicationData, content, 0) {
     Ok(s) => {
-      if (s.record.len() != 5 + 16385 + 16) {
+      if s.record.len() != 5 + 16385 + 16 {
         return test.fail("record is " + s.record.len().to_string() + " bytes");
       }
       return test.assert_eq(opened(client_write().open(one(s.record))), "23 " + hex.encode(content));
@@ -342,13 +342,13 @@ function test_largest_record(): test.TestOutcome {
 
 function test_seal_refusals(): test.TestOutcome {
   let p = client_write();
-  if (sealed(p.seal(record.ApplicationData, filled(16385, 0), 0)) != "tls record: 16385 bytes is over the record size limit") {
+  if sealed(p.seal(record.ApplicationData, filled(16385, 0), 0)) != "tls record: 16385 bytes is over the record size limit" {
     return test.fail("content over 2^14");
   }
-  if (sealed(p.seal(record.ApplicationData, filled(16384, 0), 1)) != "tls record: 16385 bytes is over the record size limit") {
+  if sealed(p.seal(record.ApplicationData, filled(16384, 0), 1)) != "tls record: 16385 bytes is over the record size limit" {
     return test.fail("content and padding over 2^14");
   }
-  if (sealed(p.seal(record.ChangeCipherSpec, filled(1, 1), 0)) != "tls record: unexpected content type 20") {
+  if sealed(p.seal(record.ChangeCipherSpec, filled(1, 1), 0)) != "tls record: unexpected content type 20" {
     return test.fail("change_cipher_spec");
   }
   return test.assert_eq(sealed(p.seal(record.Handshake, [], 0)), "tls record: a handshake or alert record with no content");
@@ -361,7 +361,7 @@ function test_key_update(): test.TestOutcome {
 
 function test_sequence_exhausted(): test.TestOutcome {
   let p = record.Protection { ...client_write(), seq: 0xffffffffffffffff as u64 };
-  if (sealed(p.seal(record.ApplicationData, app_data(), 0)) != "tls record: the sequence number is exhausted") {
+  if sealed(p.seal(record.ApplicationData, app_data(), 0)) != "tls record: the sequence number is exhausted" {
     return test.fail("seal");
   }
   return test.assert_eq(opened(p.open(one(__codec_bytes(hex.decode("17030300431fd0486e9713f060eaebc04aadd9df0a5448b51a6675c2deacc5c3f774203c979cf2e49f999bcf33e553e632e48ba372130aed733b75a8db3a214bd3cadf535cc92bd5"))))), "tls record: the sequence number is exhausted");
@@ -372,15 +372,15 @@ function test_aes_128_gcm_trace(): test.TestOutcome {
   let p = record.protection(keyschedule.Aes128GcmSha256, secret);
   let app = "1703030043a23f7054b62c94d0affafe8228ba55cbefacea42f914aa66bcab3f2b9819a8a5b46b395bd54a9a20441e2b62974e1f5a6292a2977014bd1e3deae63aeebb21694915e4";
   let alert = "1703030013c9872760655666b74d7ff1153efd6db6d0b0e3";
-  match (p.seal(record.ApplicationData, app_data(), 0)) {
+  match p.seal(record.ApplicationData, app_data(), 0) {
     Ok(s) => {
-      if (hex.encode(s.record) != app) {
+      if hex.encode(s.record) != app {
         return test.fail("application data");
       }
-      if (sealed(s.next.seal(record.Alert, close_notify(), 0)) != alert) {
+      if sealed(s.next.seal(record.Alert, close_notify(), 0)) != alert {
         return test.fail("close_notify");
       }
-      if (opened(s.next.open(one(__codec_bytes(hex.decode(alert))))) != "21 " + hex.encode(close_notify())) {
+      if opened(s.next.open(one(__codec_bytes(hex.decode(alert))))) != "21 " + hex.encode(close_notify()) {
         return test.fail("open close_notify");
       }
     },
@@ -388,13 +388,13 @@ function test_aes_128_gcm_trace(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  if (opened(p.open(one(__codec_bytes(hex.decode(app))))) != "23 " + hex.encode(app_data())) {
+  if opened(p.open(one(__codec_bytes(hex.decode(app))))) != "23 " + hex.encode(app_data()) {
     return test.fail("open application data");
   }
   let flight = record.protection(keyschedule.Aes128GcmSha256, __codec_bytes(hex.decode("b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38")));
-  match (flight.seal(record.Handshake, server_flight(), 0)) {
+  match flight.seal(record.Handshake, server_flight(), 0) {
     Ok(s) => {
-      if (s.record.len() != 679 || hex.encode(crypto.sha256_new().update(s.record).finish()) != "a073d654259fa22ebda69c8b1207c06498a2619e8176e09575ff769dbe779f1e") {
+      if s.record.len() != 679 || hex.encode(crypto.sha256_new().update(s.record).finish()) != "a073d654259fa22ebda69c8b1207c06498a2619e8176e09575ff769dbe779f1e" {
         return test.fail("handshake flight");
       }
       return test.assert_eq(opened(flight.open(one(s.record))), "22 " + hex.encode(server_flight()));
@@ -409,12 +409,12 @@ function test_aes_128_gcm_trace(): test.TestOutcome {
 function test_aes_256_gcm(): test.TestOutcome {
   let p = record.protection(keyschedule.Aes256GcmSha384, __codec_bytes(hex.decode("9aabfb28a3106d6af28555d12ee08fb6b233680580a2a2b7df5cce8742aeba5f8cc14daf944fa21ab06a713deaf829a7")));
   let app = "17030300437d612b0a9ee647a72f72a6fd0ace618de23d41e6bc4524677da7e9cf1bf81eeca154b8f4d904d7439bbf07f92a3929639716695e84258b3e069cbfbd7d4fad064b289f";
-  match (p.seal(record.ApplicationData, app_data(), 0)) {
+  match p.seal(record.ApplicationData, app_data(), 0) {
     Ok(s) => {
-      if (hex.encode(s.record) != app) {
+      if hex.encode(s.record) != app {
         return test.fail("application data");
       }
-      if (sealed(s.next.seal(record.Alert, close_notify(), 0)) != "1703030013db44edf956e5922702279cecd2ec54643ce84e") {
+      if sealed(s.next.seal(record.Alert, close_notify(), 0)) != "1703030013db44edf956e5922702279cecd2ec54643ce84e" {
         return test.fail("close_notify");
       }
     },
@@ -427,7 +427,7 @@ function test_aes_256_gcm(): test.TestOutcome {
 
 function test_bad_keys(): test.TestOutcome {
   let p = record.Protection { ...client_write(), key: filled(16, 0) };
-  if (sealed(p.seal(record.ApplicationData, app_data(), 0)) != "tls record: a 16-byte key and a 12-byte iv do not fit the cipher suite") {
+  if sealed(p.seal(record.ApplicationData, app_data(), 0)) != "tls record: a 16-byte key and a 12-byte iv do not fit the cipher suite" {
     return test.fail("ChaCha20-Poly1305");
   }
   let aes = record.Protection { ...client_write(), suite: keyschedule.Aes128GcmSha256 };
@@ -447,12 +447,12 @@ function framed(content: [u8]): u8[] {
 
 function framed_matches(p: record.Protection, what: string): string {
   let want = sealed(p.seal(record.ApplicationData, app_data(), 0));
-  match (p.seal_framed(record.ApplicationData, framed(app_data()))) {
+  match p.seal_framed(record.ApplicationData, framed(app_data())) {
     Ok(s) => {
-      if (hex.encode(s.record) != want) {
+      if hex.encode(s.record) != want {
         return what + ": " + hex.encode(s.record);
       }
-      if (s.next.seq != p.seq + 1 as u64) {
+      if s.next.seq != p.seq + 1 as u64 {
         return what + ": sequence";
       }
       return opened(p.open(one(s.record)));
@@ -467,7 +467,7 @@ function framed_matches(p: record.Protection, what: string): string {
 function test_seal_framed(): test.TestOutcome {
   let aes = record.protection(keyschedule.Aes128GcmSha256, __codec_bytes(hex.decode("9e40646ce79a7f9dc05af8889bce6552875afa0b06df0087f792ebb7c17504a5")));
   let want = "23 " + hex.encode(app_data());
-  if (framed_matches(aes, "AES-128-GCM") != want) {
+  if framed_matches(aes, "AES-128-GCM") != want {
     return test.fail(framed_matches(aes, "AES-128-GCM"));
   }
   return test.assert_eq(framed_matches(client_write(), "ChaCha20-Poly1305"), want);
@@ -475,10 +475,10 @@ function test_seal_framed(): test.TestOutcome {
 
 function test_seal_framed_refusals(): test.TestOutcome {
   let p = client_write();
-  if (sealed(p.seal_framed(record.ApplicationData, __alloc_u8(21))) != "tls record: a handshake or alert record with no content") {
+  if sealed(p.seal_framed(record.ApplicationData, __alloc_u8(21))) != "tls record: a handshake or alert record with no content" {
     return test.fail("short");
   }
-  if (sealed(p.seal_framed(record.Handshake, framed([]))) != "tls record: a handshake or alert record with no content") {
+  if sealed(p.seal_framed(record.Handshake, framed([]))) != "tls record: a handshake or alert record with no content" {
     return test.fail("empty handshake");
   }
   return test.assert_eq(sealed(p.seal_framed(record.ApplicationData, framed(__alloc_u8(16385)))), "tls record: 16385 bytes is over the record size limit");
@@ -489,9 +489,9 @@ function test_seal_framed_refusals(): test.TestOutcome {
 function test_record_at(): test.TestOutcome {
   let app = __codec_bytes(hex.decode("17030300431fd0486e9713f060eaebc04aadd9df0a5448b51a6675c2deacc5c3f774203c979cf2e49f999bcf33e553e632e48ba372130aed733b75a8db3a214bd3cadf535cc92bd5"));
   let wire = cat(cat(close_notify_record(), app), __codec_bytes(hex.decode("170303004300")));
-  match (record.framed_end(wire)) {
+  match record.framed_end(wire) {
     Ok(end) => {
-      if (end != 5 + 2 + 72) {
+      if end != 5 + 2 + 72 {
         return test.fail("framed_end " + end.to_string());
       }
     },
@@ -499,16 +499,16 @@ function test_record_at(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  if (record.record_end(wire, 7) != 7 + 72) {
+  if record.record_end(wire, 7) != 7 + 72 {
     return test.fail("record_end");
   }
   let Ok(rec) = record.record_at(wire, 7) else {
     return test.fail("record_at");
   };
-  if (rec.version != 0x0303 || hex.encode(rec.fragment) != hex.encode(app[5:72])) {
+  if rec.version != 0x0303 || hex.encode(rec.fragment) != hex.encode(app[5:72]) {
     return test.fail("record_at fragment");
   }
-  if (opened(client_write().open(rec.owned())) != "23 " + hex.encode(app_data())) {
+  if opened(client_write().open(rec.owned())) != "23 " + hex.encode(app_data()) {
     return test.fail("open the copy");
   }
   return test.assert_eq(hex.encode(rec.fragment), hex.encode(app[5:72]));
@@ -550,7 +550,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

@@ -67,7 +67,7 @@ func parseFernStructDecls(t *testing.T, src string) map[string]string {
 
 func parseInjectedStructDecls(t *testing.T, src string) map[string]string {
 	t.Helper()
-	head := regexp.MustCompile(`(?m)^([ \t]*)if \(!(?:name|struct)_declared\(structs, "([A-Za-z_][A-Za-z0-9_]*)"\)\) \{`)
+	head := regexp.MustCompile(`(?m)^([ \t]*)if !(?:name|struct)_declared\(structs, "([A-Za-z_][A-Za-z0-9_]*)"\) \{`)
 	field := regexp.MustCompile(`StructFieldDecl \{[^}]*\}|bare_field\("[^"]*", "[^"]*"\)`)
 	out := map[string]string{}
 	for _, m := range head.FindAllStringSubmatchIndex(src, -1) {

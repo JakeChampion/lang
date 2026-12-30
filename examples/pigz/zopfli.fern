@@ -46,14 +46,14 @@ pub struct Options {
 // --- symbols ---
 
 function dist_extra_bits(dist: i32): i32 {
-  if (dist < 5) {
+  if dist < 5 {
     return 0;
   }
   return 31 - (dist - 1).leading_zeros() - 1;
 }
 
 function dist_symbol(dist: i32): i32 {
-  if (dist < 5) {
+  if dist < 5 {
     return dist - 1;
   }
   let l = 31 - (dist - 1).leading_zeros();
@@ -62,20 +62,20 @@ function dist_symbol(dist: i32): i32 {
 }
 
 function length_extra_bits(l: i32): i32 {
-  if (l < 11) {
+  if l < 11 {
     return 0;
   }
-  if (l == 258) {
+  if l == 258 {
     return 0;
   }
   return 31 - (l - 3).leading_zeros() - 2;
 }
 
 function length_symbol(l: i32): i32 {
-  if (l < 11) {
+  if l < 11 {
     return 254 + l;
   }
-  if (l == 258) {
+  if l == 258 {
     return 285;
   }
   let n = length_extra_bits(l);
@@ -83,14 +83,14 @@ function length_symbol(l: i32): i32 {
 }
 
 function length_symbol_extra_bits(s: i32): i32 {
-  if (s < 265 || s == 285) {
+  if s < 265 || s == 285 {
     return 0;
   }
   return s - 261 >> 2;
 }
 
 function dist_symbol_extra_bits(s: i32): i32 {
-  if (s < 4) {
+  if s < 4 {
     return 0;
   }
   return (s >> 1) - 1;
@@ -119,18 +119,18 @@ function new_store(): Store {
 }
 
 function snapshot(own counts: i32[], size: i32, n: i32): i32[] {
-  if (size % HISTOGRAM_STRIDE == 0) {
+  if size % HISTOGRAM_STRIDE == 0 {
     let previous = counts.len() - n;
     for i in 0..n {
-      counts = counts.append(if (size == 0) { 0 } else { counts[previous + i] });
+      counts = counts.append(if size == 0 { 0 } else { counts[previous + i] });
     }
   }
   return counts;
 }
 
 function store_lit_len_dist(own st: Store, length: i32, dist: i32, pos: i32): Store {
-  let ls = if (dist == 0) { length } else { length_symbol(length) };
-  let ds = if (dist == 0) { 0 } else { dist_symbol(dist) };
+  let ls = if dist == 0 { length } else { length_symbol(length) };
+  let ds = if dist == 0 { 0 } else { dist_symbol(dist) };
   return store_symbols(st, length, dist, pos, ls, ds);
 }
 
@@ -141,7 +141,7 @@ function store_symbols(own st: Store, length: i32, dist: i32, pos: i32, ls: i32,
   let llstart = NUM_LL * (size / HISTOGRAM_STRIDE);
   let dstart = NUM_D * (size / HISTOGRAM_STRIDE);
   llc = llc.with(llstart + ls, llc[llstart + ls] + 1);
-  if (dist != 0) {
+  if dist != 0 {
     dc = dc.with(dstart + ds, dc[dstart + ds] + 1);
   }
   return Store { litlens: st.litlens.append(length as u16), dists: st.dists.append(dist as u16), pos: st.pos.append(pos), ll_symbol: st.ll_symbol.append(ls as u16), d_symbol: st.d_symbol.append(ds as u8), ll_counts: llc, d_counts: dc };
@@ -155,11 +155,11 @@ function append_store(own target: Store, st: Store): Store {
 }
 
 function byte_range(st: Store, lstart: i32, lend: i32): i32 {
-  if (lstart == lend) {
+  if lstart == lend {
     return 0;
   }
   let l = lend - 1;
-  return st.pos[l] + (if (st.dists[l] == 0) { 1 } else { st.litlens[l] as i32 }) - st.pos[lstart];
+  return st.pos[l] + (if st.dists[l] == 0 { 1 } else { st.litlens[l] as i32 }) - st.pos[lstart];
 }
 
 function histogram_at(st: Store, lpos: i32): (i32[], i32[]) {
@@ -175,11 +175,11 @@ function histogram_at(st: Store, lpos: i32): (i32[], i32[]) {
     d = d.with(i, st.d_counts[dpos + i]);
   }
   let end = (block + 1) as i64 * (HISTOGRAM_STRIDE as i64);
-  let stop = if (end < st.litlens.len() as i64) { end as i32 } else { st.litlens.len() };
+  let stop = if end < st.litlens.len() as i64 { end as i32 } else { st.litlens.len() };
   for i in lpos + 1..stop {
     let ls = st.ll_symbol[i] as i32;
     ll = ll.with(ls, ll[ls] - 1);
-    if (st.dists[i] != 0) {
+    if st.dists[i] != 0 {
       let ds = st.d_symbol[i] as i32;
       d = d.with(ds, d[ds] - 1);
     }
@@ -188,13 +188,13 @@ function histogram_at(st: Store, lpos: i32): (i32[], i32[]) {
 }
 
 function histogram(st: Store, lstart: i32, lend: i32): (i32[], i32[]) {
-  if (lstart + NUM_LL * 3 > lend) {
+  if lstart + NUM_LL * 3 > lend {
     let ll = __alloc_i32(NUM_LL);
     let d = __alloc_i32(NUM_D);
     for i in lstart..lend {
       let s = st.ll_symbol[i] as i32;
       ll = ll.with(s, ll[s] + 1);
-      if (st.dists[i] != 0) {
+      if st.dists[i] != 0 {
         let ds = st.d_symbol[i] as i32;
         d = d.with(ds, d[ds] + 1);
       }
@@ -202,7 +202,7 @@ function histogram(st: Store, lstart: i32, lend: i32): (i32[], i32[]) {
     return (ll, d);
   }
   let (ll, d) = histogram_at(st, lend - 1);
-  if (lstart > 0) {
+  if lstart > 0 {
     let (ll2, d2) = histogram_at(st, lstart - 1);
     for i in 0..NUM_LL {
       ll = ll.with(i, ll[i] - ll2[i]);
@@ -230,18 +230,18 @@ struct Hash {
 }
 
 function new_hash(end: i32): Hash {
-  let slots = if (end < WINDOW_SIZE) { end } else { WINDOW_SIZE };
+  let slots = if end < WINDOW_SIZE { end } else { WINDOW_SIZE };
   return Hash { head: __alloc_i32(HASH_MASK + 1), prev: __alloc_u16(slots), val: 0, head2: __alloc_i32(HASH_MASK + 1), prev2: __alloc_u16(slots), hashval2: __alloc_u16(slots), val2: 0, same: __alloc_u16(slots) };
 }
 
 function chain_link(head: i32, pos: i32): u16 {
   let previous = head - 1;
-  return ((if (head != 0 && pos - previous < WINDOW_SIZE) { previous } else { pos }) & WINDOW_MASK) as u16;
+  return ((if head != 0 && pos - previous < WINDOW_SIZE { previous } else { pos }) & WINDOW_MASK) as u16;
 }
 
 function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   let hpos = pos & WINDOW_MASK;
-  let c = if (pos + MIN_MATCH <= end) { data[pos + MIN_MATCH - 1] as i32 } else { 0 };
+  let c = if pos + MIN_MATCH <= end { data[pos + MIN_MATCH - 1] as i32 } else { 0 };
   let val = (h.val << HASH_SHIFT ^ c) & HASH_MASK;
   let head = h.head;
   let prev = h.prev;
@@ -249,12 +249,12 @@ function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   head = head.with(val, pos + 1);
   let same = h.same;
   let amount = 0;
-  let before = if (pos > 0) { same[pos - 1 & WINDOW_MASK] as i32 } else { 0 };
-  if (before > 1) {
+  let before = if pos > 0 { same[pos - 1 & WINDOW_MASK] as i32 } else { 0 };
+  if before > 1 {
     amount = before - 1;
   }
   let first = data[pos];
-  while (pos + amount + 1 < end && first == data[pos + amount + 1] && amount < 65535) {
+  while pos + amount + 1 < end && first == data[pos + amount + 1] && amount < 65535 {
     amount += 1;
   }
   same = same.with(hpos, amount as u16);
@@ -269,7 +269,7 @@ function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
 
 function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   let val = (h.val << HASH_SHIFT ^ data[pos] as i32) & HASH_MASK;
-  if (pos + 1 < end) {
+  if pos + 1 < end {
     val = (val << HASH_SHIFT ^ data[pos + 1] as i32) & HASH_MASK;
   }
   return Hash { ...h, val: val };
@@ -277,7 +277,7 @@ function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
 
 // A new hash with the window before `instart` in it.
 function window_hash(data: u8[], instart: i32, inend: i32): Hash {
-  let windowstart = if (instart > WINDOW_SIZE) { instart - WINDOW_SIZE } else { 0 };
+  let windowstart = if instart > WINDOW_SIZE { instart - WINDOW_SIZE } else { 0 };
   let h = warmup_hash(new_hash(inend), data, windowstart, inend);
   for i in windowstart..instart {
     h = update_hash(h, data, i, inend);
@@ -300,13 +300,13 @@ struct Matcher {
 }
 
 function new_matcher(on: bool, blockstart: i32, blockend: i32): Matcher {
-  let n = if (on) { blockend - blockstart } else { 0 };
+  let n = if on { blockend - blockstart } else { 0 };
   return Matcher { on: on, blockstart: blockstart, length_code: __alloc_u16(n), dist: __alloc_u16(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) };
 }
 
 function max_cached_sublen(sub: u8[], lmcpos: i32): i32 {
   let base = CACHE_LENGTH * lmcpos * 3;
-  if (sub[base + 1] == 0 && sub[base + 2] == 0) {
+  if sub[base + 1] == 0 && sub[base + 2] == 0 {
     return 0;
   }
   return sub[base + (CACHE_LENGTH - 1) * 3] as i32 + 3;
@@ -314,33 +314,33 @@ function max_cached_sublen(sub: u8[], lmcpos: i32): i32 {
 
 function sublen_to_cache(own sub: u8[], sublen: i32[], lmcpos: i32, length: i32): u8[] {
   let base = CACHE_LENGTH * lmcpos * 3;
-  if (length < 3) {
+  if length < 3 {
     return sub;
   }
   let j = 0;
   let best = 0;
   let i = 3;
-  while (i <= length) {
-    if (i == length || sublen[i] != sublen[i + 1]) {
+  while i <= length {
+    if i == length || sublen[i] != sublen[i + 1] {
       sub = sub.with(base + j * 3, (i - 3) as u8);
       sub = sub.with(base + j * 3 + 1, (sublen[i] % 256) as u8);
       sub = sub.with(base + j * 3 + 2, (sublen[i] >> 8 & 255) as u8);
       best = i;
       j += 1;
-      if (j >= CACHE_LENGTH) {
+      if j >= CACHE_LENGTH {
         break;
       }
     }
     i += 1;
   }
-  if (j < CACHE_LENGTH) {
+  if j < CACHE_LENGTH {
     sub = sub.with(base + (CACHE_LENGTH - 1) * 3, (best - 3) as u8);
   }
   return sub;
 }
 
 function cache_to_sublen(sub: u8[], lmcpos: i32, length: i32, own sublen: i32[]): i32[] {
-  if (length < 3) {
+  if length < 3 {
     return sublen;
   }
   let maxlength = max_cached_sublen(sub, lmcpos);
@@ -350,11 +350,11 @@ function cache_to_sublen(sub: u8[], lmcpos: i32, length: i32, own sublen: i32[])
     let len = sub[base + j * 3] as i32 + 3;
     let dist = sub[base + j * 3 + 1] as i32 + 256 * (sub[base + j * 3 + 2] as i32);
     let i = prevlength;
-    while (i <= len) {
+    while i <= len {
       sublen = sublen.with(i, dist);
       i += 1;
     }
-    if (len == maxlength) {
+    if len == maxlength {
       break;
     }
     prevlength = len + 1;
@@ -376,12 +376,12 @@ struct Found {
 function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, limit0: i32, want: bool): Found {
   let limit = limit0;
   let lmcpos = pos - m.blockstart;
-  if (m.on) {
+  if m.on {
     let cl = m.length_code[lmcpos] as i32 - 1;
-    if (cl >= 0 && (limit == MAX_MATCH || cl <= limit || want && max_cached_sublen(m.sub, lmcpos) >= limit)) {
-      if (!want || cl <= max_cached_sublen(m.sub, lmcpos)) {
-        let length = if (cl > limit) { limit } else { cl };
-        if (want) {
+    if cl >= 0 && (limit == MAX_MATCH || cl <= limit || want && max_cached_sublen(m.sub, lmcpos) >= limit) {
+      if !want || cl <= max_cached_sublen(m.sub, lmcpos) {
+        let length = if cl > limit { limit } else { cl };
+        if want {
           let sublen = cache_to_sublen(m.sub, lmcpos, length, m.sublen);
           let d = sublen[length];
           return Found { m: Matcher { ...m, sublen: sublen }, dist: d, length: length };
@@ -392,10 +392,10 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
       limit = cl;
     }
   }
-  if (size - pos < MIN_MATCH) {
+  if size - pos < MIN_MATCH {
     return Found { m: m, dist: 0, length: 0 };
   }
-  if (pos + limit > size) {
+  if pos + limit > size {
     limit = size - pos;
   }
   let arrayend = pos + limit;
@@ -409,18 +409,18 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
   let sublen = m.sublen;
   let pp = hpos;
   let p = hprev[pp] as i32;
-  let dist = if (p < pp) { pp - p } else { WINDOW_SIZE - p + pp };
-  while (dist < WINDOW_SIZE) {
+  let dist = if p < pp { pp - p } else { WINDOW_SIZE - p + pp };
+  while dist < WINDOW_SIZE {
     let currentlength = 0;
-    if (dist > 0) {
+    if dist > 0 {
       let scan = pos;
       let mt = pos - dist;
-      if (pos + bestlength >= size || data[scan + bestlength] == data[mt + bestlength]) {
+      if pos + bestlength >= size || data[scan + bestlength] == data[mt + bestlength] {
         let same0 = same[hpos] as i32;
-        if (same0 > 2 && data[scan] == data[mt]) {
+        if same0 > 2 && data[scan] == data[mt] {
           let same1 = same[pos - dist & WINDOW_MASK] as i32;
-          let s = if (same0 < same1) { same0 } else { same1 };
-          if (s > limit) {
+          let s = if same0 < same1 { same0 } else { same1 };
+          if s > limit {
             s = limit;
           }
           scan += s;
@@ -428,45 +428,45 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
         }
         currentlength = scan - pos + __mismatch_bytes(data, scan, data, mt, arrayend - scan);
       }
-      if (currentlength > bestlength) {
-        if (want) {
+      if currentlength > bestlength {
+        if want {
           for j in bestlength + 1..currentlength + 1 {
             sublen = sublen.with(j, dist);
           }
         }
         bestdist = dist;
         bestlength = currentlength;
-        if (currentlength >= limit) {
+        if currentlength >= limit {
           break;
         }
       }
     }
-    if (!second && bestlength >= same[hpos] as i32 && h.val2 == h.hashval2[p] as i32) {
+    if !second && bestlength >= same[hpos] as i32 && h.val2 == h.hashval2[p] as i32 {
       second = true;
       hprev = h.prev2;
     }
     pp = p;
     p = hprev[p];
-    if (p == pp) {
+    if p == pp {
       break;
     }
-    dist += if (p < pp) { pp - p } else { WINDOW_SIZE - p + pp };
+    dist += if p < pp { pp - p } else { WINDOW_SIZE - p + pp };
     chain_counter -= 1;
-    if (chain_counter <= 0) {
+    if chain_counter <= 0 {
       break;
     }
   }
   m = Matcher { ...m, sublen: sublen };
-  if (m.on && limit == MAX_MATCH && want && m.length_code[lmcpos] == 0) {
+  if m.on && limit == MAX_MATCH && want && m.length_code[lmcpos] == 0 {
     let small = bestlength < MIN_MATCH;
-    m = Matcher { ...m, dist: m.dist.with(lmcpos, if (small) { 0u16 } else { bestdist as u16 }), length_code: m.length_code.with(lmcpos, if (small) { 1u16 } else { (bestlength + 1) as u16 }) };
+    m = Matcher { ...m, dist: m.dist.with(lmcpos, if small { 0u16 } else { bestdist as u16 }), length_code: m.length_code.with(lmcpos, if small { 1u16 } else { (bestlength + 1) as u16 }) };
     m = Matcher { ...m, sub: sublen_to_cache(m.sub, m.sublen, lmcpos, bestlength) };
   }
   return Found { m: m, dist: bestdist, length: bestlength };
 }
 
 function length_score(length: i32, distance: i32): i32 {
-  return if (distance > 1024) { length - 1 } else { length };
+  return if distance > 1024 { length - 1 } else { length };
 }
 
 // ZopfliLZ77Greedy: the greedy parse with one step of lazy matching.
@@ -474,7 +474,7 @@ function length_score(length: i32, distance: i32): i32 {
 // fern-lint: allow cyclomatic-complexity
 function greedy(own m: Matcher, data: u8[], instart: i32, inend: i32): (Matcher, Store) {
   let st = new_store();
-  if (instart == inend) {
+  if instart == inend {
     return (m, st);
   }
   let h = window_hash(data, instart, inend);
@@ -482,7 +482,7 @@ function greedy(own m: Matcher, data: u8[], instart: i32, inend: i32): (Matcher,
   let prev_match = 0;
   let available = false;
   let i = instart;
-  while (i < inend) {
+  while i < inend {
     h = update_hash(h, data, i, inend);
     let f = find_longest(m, h, data, i, inend, MAX_MATCH, true);
     m = f.m;
@@ -490,11 +490,11 @@ function greedy(own m: Matcher, data: u8[], instart: i32, inend: i32): (Matcher,
     let dist = f.dist;
     let score = length_score(leng, dist);
     let prevscore = length_score(prev_length, prev_match);
-    if (available) {
+    if available {
       available = false;
-      if (score > prevscore + 1) {
+      if score > prevscore + 1 {
         st = store_lit_len_dist(st, data[i - 1] as i32, 0, i - 1);
-        if (score >= MIN_MATCH && leng < MAX_MATCH) {
+        if score >= MIN_MATCH && leng < MAX_MATCH {
           available = true;
           prev_length = leng;
           prev_match = dist;
@@ -512,14 +512,14 @@ function greedy(own m: Matcher, data: u8[], instart: i32, inend: i32): (Matcher,
         i += 1;
         continue;
       }
-    } else if (score >= MIN_MATCH && leng < MAX_MATCH) {
+    } else if score >= MIN_MATCH && leng < MAX_MATCH {
       available = true;
       prev_length = leng;
       prev_match = dist;
       i += 1;
       continue;
     }
-    if (score >= MIN_MATCH) {
+    if score >= MIN_MATCH {
       st = store_lit_len_dist(st, leng, dist, i);
     } else {
       leng = 1;
@@ -554,11 +554,11 @@ function entropy(count: i32[]): f64[] {
   for c in count {
     sum = sum + c as i64 & 0xffffffffi64;
   }
-  let log2sum = (if (sum == 0i64) { (n as f64).log() } else { (sum as f64).log() }) * 1.4426950408889;
+  let log2sum = (if sum == 0i64 { (n as f64).log() } else { (sum as f64).log() }) * 1.4426950408889;
   let out = __alloc_f64(n);
   for i in 0..n {
-    let b = if (count[i] == 0) { log2sum } else { log2sum - (count[i] as f64).log() * 1.4426950408889 };
-    if (b < 0.0 && b > -1e-5) {
+    let b = if count[i] == 0 { log2sum } else { log2sum - (count[i] as f64).log() * 1.4426950408889 };
+    if b < 0.0 && b > -1e-5 {
       b = 0.0;
     }
     out = out.with(i, b);
@@ -605,7 +605,7 @@ function randomized(r0: Ran, f: i32[]): (Ran, i32[]) {
   for i in 0..freqs.len() {
     let (a, x) = ran_next(r);
     r = a;
-    if ((x >> 4) % 3i64 == 0i64) {
+    if (x >> 4) % 3i64 == 0i64 {
       let (b, y) = ran_next(r);
       r = b;
       freqs = freqs.with(i, freqs[(y % n) as i32]);
@@ -617,21 +617,21 @@ function randomized(r0: Ran, f: i32[]): (Ran, i32[]) {
 // The cost of a symbol: the fixed tree when `stat` is false, else the
 // entropy of the statistics.
 function cost(stat: bool, s: Stats, litlen: i32, dist: i32): f64 {
-  if (!stat) {
-    if (dist == 0) {
-      return if (litlen <= 143) { 8.0 } else { 9.0 };
+  if !stat {
+    if dist == 0 {
+      return if litlen <= 143 { 8.0 } else { 9.0 };
     }
-    let c = if (length_symbol(litlen) <= 279) { 7 } else { 8 };
+    let c = if length_symbol(litlen) <= 279 { 7 } else { 8 };
     return (c + 5 + dist_extra_bits(dist) + length_extra_bits(litlen)) as f64;
   }
-  if (dist == 0) {
+  if dist == 0 {
     return s.ll_symbols[litlen];
   }
   return (length_extra_bits(litlen) + dist_extra_bits(dist)) as f64 + s.ll_symbols[length_symbol(litlen)] + s.d_symbols[dist_symbol(dist)];
 }
 
 function min_cost(stat: bool, s: Stats): f64 {
-  if (!stat) {
+  if !stat {
     // Length three and distance one have no extra bits and the shortest fixed codes.
     return cost(false, s, MIN_MATCH, 1);
   }
@@ -642,7 +642,7 @@ function min_cost(stat: bool, s: Stats): f64 {
   let bestlength = 0;
   for i in lengths {
     let c = cost(true, s, i, 1);
-    if (c < mincost) {
+    if c < mincost {
       bestlength = i;
       mincost = c;
     }
@@ -651,7 +651,7 @@ function min_cost(stat: bool, s: Stats): f64 {
   let bestdist = 0;
   for d in dsymbols {
     let c = cost(true, s, 3, d);
-    if (c < mincost) {
+    if c < mincost {
       bestdist = d;
       mincost = c;
     }
@@ -670,14 +670,14 @@ function f32_of(x: f64): f64 {
 function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: bool, s: Stats): (Matcher, u16[]) {
   let blocksize = inend - instart;
   let lengths = __alloc_u16(blocksize + 1);
-  if (instart == inend) {
+  if instart == inend {
     return (m, lengths);
   }
   let mincost = min_cost(stat, s);
   let h = window_hash(data, instart, inend);
   // A transition reaches at most MAX_MATCH (258) positions ahead.
   // Recycle each slot after all outgoing transitions from it are processed.
-  let slots = if (blocksize < COST_WINDOW) { blocksize + 1 } else { COST_WINDOW };
+  let slots = if blocksize < COST_WINDOW { blocksize + 1 } else { COST_WINDOW };
   let mask = COST_WINDOW - 1;
   let costs = __alloc_f64(slots);
   let large = f32_of(LARGE_FLOAT);
@@ -685,10 +685,10 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     costs = costs.with(i, large);
   }
   let i = instart;
-  while (i < inend) {
+  while i < inend {
     let j = i - instart;
     h = update_hash(h, data, i, inend);
-    if (h.same[i & WINDOW_MASK] as i32 > MAX_MATCH * 2 && i > instart + MAX_MATCH + 1 && i + MAX_MATCH * 2 + 1 < inend && h.same[i - MAX_MATCH & WINDOW_MASK] as i32 > MAX_MATCH) {
+    if h.same[i & WINDOW_MASK] as i32 > MAX_MATCH * 2 && i > instart + MAX_MATCH + 1 && i + MAX_MATCH * 2 + 1 < inend && h.same[i - MAX_MATCH & WINDOW_MASK] as i32 > MAX_MATCH {
       let symbolcost = cost(stat, s, MAX_MATCH, 1);
       for _ in 0..MAX_MATCH {
         costs = costs.with(j + MAX_MATCH & mask, f32_of(costs[j & mask] + symbolcost));
@@ -704,21 +704,21 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     let leng = f.length;
     let cj = costs[j & mask];
     costs = costs.with(j & mask, large);
-    if (i + 1 <= inend) {
+    if i + 1 <= inend {
       let c = cost(stat, s, data[i] as i32, 0) + cj;
-      if (c < costs[j + 1 & mask]) {
+      if c < costs[j + 1 & mask] {
         costs = costs.with(j + 1 & mask, f32_of(c));
         lengths = lengths.with(j + 1, 1u16);
       }
     }
-    let kend = if (leng < inend - i) { leng } else { inend - i };
+    let kend = if leng < inend - i { leng } else { inend - i };
     let bound = mincost + cj;
     let sublen = m.sublen;
     let k = 3;
-    while (k <= kend) {
-      if (costs[j + k & mask] > bound) {
+    while k <= kend {
+      if costs[j + k & mask] > bound {
         let c = cost(stat, s, k, sublen[k]) + cj;
-        if (c < costs[j + k & mask]) {
+        if c < costs[j + k & mask] {
           costs = costs.with(j + k & mask, f32_of(c));
           lengths = lengths.with(j + k, k as u16);
         }
@@ -735,14 +735,14 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
   // consumes at least one input byte, so it only overwrites visited entries.
   let first = lengths.len();
   let index = inend - instart;
-  while (index > 0) {
+  while index > 0 {
     let length = lengths[index];
     first -= 1;
     lengths = lengths.with(first, length);
     index -= length as i32;
   }
   let st = new_store();
-  if (instart == inend) {
+  if instart == inend {
     return (m, st);
   }
   let h = window_hash(data, instart, inend);
@@ -750,7 +750,7 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
   for i in first..lengths.len() {
     let length = lengths[i] as i32;
     h = update_hash(h, data, pos, inend);
-    if (length >= MIN_MATCH) {
+    if length >= MIN_MATCH {
       let f = find_longest(m, h, data, pos, inend, length, false);
       m = f.m;
       st = store_lit_len_dist(st, length, f.dist, pos);
@@ -788,19 +788,19 @@ function lz77_optimal(data: u8[], instart: i32, inend: i32, iterations: i32): St
     let (m2, current) = optimal_run(m, data, instart, inend, true, stats);
     m = m2;
     let c = block_size(current, 0, current.litlens.len(), 2);
-    if (c < bestcost) {
+    if c < bestcost {
       best = current;
       beststats = stats;
       bestcost = c;
     }
     let laststats = stats;
     stats = statistics(current);
-    if (lastrandomstep != -1) {
+    if lastrandomstep != -1 {
       let ll = weighed(stats.litlens, 1.0, laststats.litlens, 0.5).with(256, 1);
       let d = weighed(stats.dists, 1.0, laststats.dists, 0.5);
       stats = calculated(ll, d);
     }
-    if (i > 5 && c == lastcost) {
+    if i > 5 && c == lastcost {
       let (r1, ll) = randomized(ran, beststats.litlens);
       let (r2, d) = randomized(r1, beststats.dists);
       ran = r2;
@@ -838,17 +838,17 @@ function pool_node(own p: Pool, weight: i64, count: i32, tail: i32): (Pool, i32)
 // chains of each list.
 function boundary_pm(own p: Pool, own lists: i32[], leaves: i64[], leafcount: i32[], numsymbols: i32, index: i32): (Pool, i32[]) {
   let lastcount = p.count[lists[2 * index + 1]];
-  if (index == 0 && lastcount >= numsymbols) {
+  if index == 0 && lastcount >= numsymbols {
     return (p, lists);
   }
   let oldchain = lists[2 * index + 1];
   lists = lists.with(2 * index, oldchain);
-  if (index == 0) {
+  if index == 0 {
     let (p1, node) = pool_node(p, leaves[lastcount], lastcount + 1, -1);
     return (p1, lists.with(2 * index + 1, node));
   }
   let sum = p.weight[lists[2 * index - 2]] + p.weight[lists[2 * index - 1]];
-  if (lastcount < numsymbols && sum > leaves[lastcount]) {
+  if lastcount < numsymbols && sum > leaves[lastcount] {
     let tail = p.tail[oldchain];
     let (p1, node) = pool_node(p, leaves[lastcount], lastcount + 1, tail);
     return (p1, lists.with(2 * index + 1, node));
@@ -862,11 +862,11 @@ function boundary_pm(own p: Pool, own lists: i32[], leaves: i64[], leafcount: i3
 function sort_i64(own xs: i64[]): i64[] {
   let n = xs.len();
   let gap = n / 2;
-  while (gap > 0) {
+  while gap > 0 {
     for i in gap..n {
       let v = xs[i];
       let j = i;
-      while (j >= gap && xs[j - gap] > v) {
+      while j >= gap && xs[j - gap] > v {
         xs = xs.with(j, xs[j - gap]);
         j -= gap;
       }
@@ -886,18 +886,18 @@ function code_lengths(frequencies: i32[], maxbits0: i32): i32[] {
   let bitlengths = __alloc_i32(n);
   let keys: i64[] = [];
   for i in 0..n {
-    if (frequencies[i] != 0) {
+    if frequencies[i] != 0 {
       keys = keys.append(frequencies[i] as i64 << 9 | i as i64);
     }
   }
   let numsymbols = keys.len();
-  if (numsymbols == 0) {
+  if numsymbols == 0 {
     return bitlengths;
   }
-  if (numsymbols == 1) {
+  if numsymbols == 1 {
     return bitlengths.with((keys[0] & 511i64) as i32, 1);
   }
-  if (numsymbols == 2) {
+  if numsymbols == 2 {
     bitlengths = bitlengths.with((keys[0] & 511i64) as i32, 1);
     return bitlengths.with((keys[1] & 511i64) as i32, 1);
   }
@@ -908,7 +908,7 @@ function code_lengths(frequencies: i32[], maxbits0: i32): i32[] {
     leaves = leaves.with(i, keys[i] >> 9);
     leafcount = leafcount.with(i, (keys[i] & 511i64) as i32);
   }
-  let maxbits = if (numsymbols - 1 < maxbits0) { numsymbols - 1 } else { maxbits0 };
+  let maxbits = if numsymbols - 1 < maxbits0 { numsymbols - 1 } else { maxbits0 };
   let size = maxbits * 2 * numsymbols;
   let p = Pool { weight: __alloc_i64(size), tail: __alloc_i32(size), count: __alloc_i32(size), next: 0 };
   let (p1, node0) = pool_node(p, leaves[0], 1, -1);
@@ -927,7 +927,7 @@ function code_lengths(frequencies: i32[], maxbits0: i32): i32[] {
   let index = maxbits - 1;
   let lastcount = p.count[lists[2 * index + 1]];
   let sum = p.weight[lists[2 * index - 2]] + p.weight[lists[2 * index - 1]];
-  if (lastcount < numsymbols && sum > leaves[lastcount]) {
+  if lastcount < numsymbols && sum > leaves[lastcount] {
     let at = p.next;
     let oldtail = p.tail[lists[2 * index + 1]];
     p = Pool { ...p, count: p.count.with(at, lastcount + 1), tail: p.tail.with(at, oldtail) };
@@ -938,7 +938,7 @@ function code_lengths(frequencies: i32[], maxbits0: i32): i32[] {
   let counts = __alloc_i32(16);
   let end = 16;
   let node = lists[2 * index + 1];
-  while (node != -1) {
+  while node != -1 {
     end -= 1;
     counts = counts.with(end, p.count[node]);
     node = p.tail[node];
@@ -946,8 +946,8 @@ function code_lengths(frequencies: i32[], maxbits0: i32): i32[] {
   let val = counts[15];
   let ptr = 15;
   let value = 1;
-  while (ptr >= end) {
-    while (val > counts[ptr - 1]) {
+  while ptr >= end {
+    while val > counts[ptr - 1] {
       bitlengths = bitlengths.with(leafcount[val - 1], value);
       val -= 1;
     }
@@ -974,7 +974,7 @@ function lengths_to_symbols(lengths: i32[], maxbits: i32): i32[] {
   }
   for i in 0..n {
     let len = lengths[i];
-    if (len != 0) {
+    if len != 0 {
       let canonical = next_code[len];
       let reversed = 0;
       for bit in 0..len {
@@ -997,19 +997,19 @@ struct Bits {
 }
 
 function add_bits(own w: Bits, symbol: i32, length: i32): Bits {
-  if (length == 0) {
+  if length == 0 {
     return w;
   }
   let out = w.out;
   let bits = (symbol & (1 << length) - 1) << w.bp;
   let used = w.bp + length;
-  if (w.bp != 0) {
+  if w.bp != 0 {
     let last = out.len() - 1;
     out = out.with(last, out[last] | bits as u8);
     bits = bits >> 8;
     used -= 8;
   }
-  while (used > 0) {
+  while used > 0 {
     out = out.append(bits as u8);
     bits = bits >> 8;
     used -= 8;
@@ -1020,17 +1020,17 @@ function add_bits(own w: Bits, symbol: i32, length: i32): Bits {
 function patch_distance_codes(own d: i32[]): i32[] {
   let num = 0;
   for i in 0..30 {
-    if (d[i] != 0) {
+    if d[i] != 0 {
       num += 1;
     }
-    if (num >= 2) {
+    if num >= 2 {
       return d;
     }
   }
-  if (num == 0) {
+  if num == 0 {
     return d.with(0, 1).with(1, 1);
   }
-  return d.with(if (d[0] != 0) { 1 } else { 0 }, 1);
+  return d.with(if d[0] != 0 { 1 } else { 0 }, 1);
 }
 
 function cl_order(): i32[] {
@@ -1044,10 +1044,10 @@ function cl_order(): i32[] {
 function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool, write: bool, own w: Bits): (i64, Bits) {
   let hlit = 29;
   let hdist = 29;
-  while (hlit > 0 && ll[257 + hlit - 1] == 0) {
+  while hlit > 0 && ll[257 + hlit - 1] == 0 {
     hlit -= 1;
   }
-  while (hdist > 0 && d[1 + hdist - 1] == 0) {
+  while hdist > 0 && d[1 + hdist - 1] == 0 {
     hdist -= 1;
   }
   let hlit2 = hlit + 257;
@@ -1056,22 +1056,22 @@ function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool,
   let rle: i32[] = [];
   let rle_bits: i32[] = [];
   let i = 0;
-  while (i < total) {
-    let symbol = if (i < hlit2) { ll[i] } else { d[i - hlit2] };
+  while i < total {
+    let symbol = if i < hlit2 { ll[i] } else { d[i - hlit2] };
     let count = 1;
-    if (use16 || symbol == 0 && (use17 || use18)) {
+    if use16 || symbol == 0 && (use17 || use18) {
       let j = i + 1;
-      while (j < total && symbol == (if (j < hlit2) { ll[j] } else { d[j - hlit2] })) {
+      while j < total && symbol == (if j < hlit2 { ll[j] } else { d[j - hlit2] }) {
         count += 1;
         j += 1;
       }
     }
     i += count - 1;
-    if (symbol == 0 && count >= 3) {
-      if (use18) {
-        while (count >= 11) {
-          let count2 = if (count > 138) { 138 } else { count };
-          if (write) {
+    if symbol == 0 && count >= 3 {
+      if use18 {
+        while count >= 11 {
+          let count2 = if count > 138 { 138 } else { count };
+          if write {
             rle = rle.append(18);
             rle_bits = rle_bits.append(count2 - 11);
           }
@@ -1079,10 +1079,10 @@ function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool,
           count -= count2;
         }
       }
-      if (use17) {
-        while (count >= 3) {
-          let count2 = if (count > 10) { 10 } else { count };
-          if (write) {
+      if use17 {
+        while count >= 3 {
+          let count2 = if count > 10 { 10 } else { count };
+          if write {
             rle = rle.append(17);
             rle_bits = rle_bits.append(count2 - 3);
           }
@@ -1091,16 +1091,16 @@ function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool,
         }
       }
     }
-    if (use16 && count >= 4) {
+    if use16 && count >= 4 {
       count -= 1;
       clcounts = clcounts.with(symbol, clcounts[symbol] + 1);
-      if (write) {
+      if write {
         rle = rle.append(symbol);
         rle_bits = rle_bits.append(0);
       }
-      while (count >= 3) {
-        let count2 = if (count > 6) { 6 } else { count };
-        if (write) {
+      while count >= 3 {
+        let count2 = if count > 6 { 6 } else { count };
+        if write {
           rle = rle.append(16);
           rle_bits = rle_bits.append(count2 - 3);
         }
@@ -1109,8 +1109,8 @@ function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool,
       }
     }
     clcounts = clcounts.with(symbol, clcounts[symbol] + count);
-    while (count > 0) {
-      if (write) {
+    while count > 0 {
+      if write {
         rle = rle.append(symbol);
         rle_bits = rle_bits.append(0);
       }
@@ -1121,10 +1121,10 @@ function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool,
   let clcl = code_lengths(clcounts, 7);
   let order = cl_order();
   let hclen = 15;
-  while (hclen > 0 && clcounts[order[hclen + 3]] == 0) {
+  while hclen > 0 && clcounts[order[hclen + 3]] == 0 {
     hclen -= 1;
   }
-  if (write) {
+  if write {
     let clsymbols = lengths_to_symbols(clcl, 7);
     w = add_bits(w, hlit, 5);
     w = add_bits(w, hdist, 5);
@@ -1135,11 +1135,11 @@ function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool,
     for k in 0..rle.len() {
       let r = rle[k];
       w = add_bits(w, clsymbols[r], clcl[r]);
-      if (r == 16) {
+      if r == 16 {
         w = add_bits(w, rle_bits[k], 2);
-      } else if (r == 17) {
+      } else if r == 17 {
         w = add_bits(w, rle_bits[k], 3);
-      } else if (r == 18) {
+      } else if r == 18 {
         w = add_bits(w, rle_bits[k], 7);
       }
     }
@@ -1161,7 +1161,7 @@ function best_tree(ll: i32[], d: i32[]): (i32, i64) {
   let bestsize = 0i64;
   for i in 0..8 {
     let (size, _) = encode_tree(ll, d, (i & 1) != 0, (i & 2) != 0, (i & 4) != 0, false, no_bits());
-    if (bestsize == 0i64 || size < bestsize) {
+    if bestsize == 0i64 || size < bestsize {
       bestsize = size;
       best = i;
     }
@@ -1172,7 +1172,7 @@ function best_tree(ll: i32[], d: i32[]): (i32, i64) {
 function fixed_tree(): (i32[], i32[]) {
   let ll = __alloc_i32(NUM_LL);
   for i in 0..NUM_LL {
-    ll = ll.with(i, if (i < 144) { 8 } else if (i < 256) { 9 } else if (i < 280) { 7 } else { 8 });
+    ll = ll.with(i, if i < 144 { 8 } else if i < 256 { 9 } else if i < 280 { 7 } else { 8 });
   }
   let d = __alloc_i32(NUM_D);
   for i in 0..NUM_D {
@@ -1186,7 +1186,7 @@ function symbol_size_small(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i3
   for i in lstart..lend {
     let ls = st.ll_symbol[i] as i32;
     result += ll[ls] as i64;
-    if (ls > 256) {
+    if ls > 256 {
       let ds = st.d_symbol[i] as i32;
       result += (d[ds] + length_symbol_extra_bits(ls) + dist_symbol_extra_bits(ds)) as i64;
     }
@@ -1195,7 +1195,7 @@ function symbol_size_small(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i3
 }
 
 function symbol_size_counts(llc: i32[], dc: i32[], ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
-  if (lstart + NUM_LL * 3 > lend) {
+  if lstart + NUM_LL * 3 > lend {
     return symbol_size_small(ll, d, st, lstart, lend);
   }
   let result = 0i64;
@@ -1212,7 +1212,7 @@ function symbol_size_counts(llc: i32[], dc: i32[], ll: i32[], d: i32[], st: Stor
 }
 
 function symbol_size(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
-  if (lstart + NUM_LL * 3 > lend) {
+  if lstart + NUM_LL * 3 > lend {
     return symbol_size_small(ll, d, st, lstart, lend);
   }
   let (llc, dc) = histogram(st, lstart, lend);
@@ -1220,7 +1220,7 @@ function symbol_size(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i6
 }
 
 function abs_diff(x: i32, y: i32): i32 {
-  return if (x > y) { x - y } else { y - x };
+  return if x > y { x - y } else { y - x };
 }
 
 // OptimizeHuffmanForRle: counts that the run-length codes of the tree can
@@ -1230,24 +1230,24 @@ function abs_diff(x: i32, y: i32): i32 {
 function optimize_for_rle(c: i32[]): i32[] {
   let counts = c;
   let length = counts.len();
-  while (length > 0 && counts[length - 1] == 0) {
+  while length > 0 && counts[length - 1] == 0 {
     length -= 1;
   }
-  if (length == 0) {
+  if length == 0 {
     return counts;
   }
   let good = __alloc_i32(length);
   let symbol = counts[0];
   let stride = 0;
   for i in 0..length + 1 {
-    if (i == length || counts[i] != symbol) {
-      if (symbol == 0 && stride >= 5 || symbol != 0 && stride >= 7) {
+    if i == length || counts[i] != symbol {
+      if symbol == 0 && stride >= 5 || symbol != 0 && stride >= 7 {
         for k in 0..stride {
           good = good.with(i - k - 1, 1);
         }
       }
       stride = 1;
-      if (i != length) {
+      if i != length {
         symbol = counts[i];
       }
     } else {
@@ -1258,13 +1258,13 @@ function optimize_for_rle(c: i32[]): i32[] {
   let limit = counts[0];
   let sum = 0;
   for i in 0..length + 1 {
-    if (i == length || good[i] != 0 || abs_diff(counts[i], limit) >= 4) {
-      if (stride >= 4 || stride >= 3 && sum == 0) {
+    if i == length || good[i] != 0 || abs_diff(counts[i], limit) >= 4 {
+      if stride >= 4 || stride >= 3 && sum == 0 {
         let count = (sum + stride / 2) / stride;
-        if (count < 1) {
+        if count < 1 {
           count = 1;
         }
-        if (sum == 0) {
+        if sum == 0 {
           count = 0;
         }
         for k in 0..stride {
@@ -1273,16 +1273,16 @@ function optimize_for_rle(c: i32[]): i32[] {
       }
       stride = 0;
       sum = 0;
-      if (length < 3 || i < length - 3) {
+      if length < 3 || i < length - 3 {
         limit = (counts[i] + counts[i + 1] + counts[i + 2] + counts[i + 3] + 2) / 4;
-      } else if (i < length) {
+      } else if i < length {
         limit = counts[i];
       } else {
         limit = 0;
       }
     }
     stride += 1;
-    if (i != length) {
+    if i != length {
       sum += counts[i];
     }
   }
@@ -1309,7 +1309,7 @@ function dynamic_lengths(st: Store, lstart: i32, lend: i32): Dynamic {
   let d2 = patch_distance_codes(code_lengths(optimize_for_rle(dc), 15));
   let (flags2, treesize2) = best_tree(ll2, d2);
   let datasize2 = symbol_size_counts(llc, dc, ll2, d2, st, lstart, lend);
-  if (treesize2 + datasize2 < treesize + datasize) {
+  if treesize2 + datasize2 < treesize + datasize {
     return Dynamic { tree_flags: flags2, ll: ll2, d: d2, size: treesize2 + datasize2 };
   }
   return Dynamic { tree_flags: flags, ll: ll, d: d, size: treesize + datasize };
@@ -1317,12 +1317,12 @@ function dynamic_lengths(st: Store, lstart: i32, lend: i32): Dynamic {
 
 // ZopfliCalculateBlockSize: the size in bits of a block of type btype.
 function block_size(st: Store, lstart: i32, lend: i32, btype: i32): f64 {
-  if (btype == 0) {
+  if btype == 0 {
     let length = byte_range(st, lstart, lend) as i64;
-    let blocks = length / 65535i64 + (if (length % 65535i64 != 0i64) { 1i64 } else { 0i64 });
+    let blocks = length / 65535i64 + (if length % 65535i64 != 0i64 { 1i64 } else { 0i64 });
     return (blocks * 5i64 * 8i64 + length * 8i64) as f64;
   }
-  if (btype == 1) {
+  if btype == 1 {
     let (ll, d) = fixed_tree();
     return 3.0 + symbol_size(ll, d, st, lstart, lend) as f64;
   }
@@ -1331,12 +1331,12 @@ function block_size(st: Store, lstart: i32, lend: i32, btype: i32): f64 {
 
 function block_size_auto(st: Store, lstart: i32, lend: i32): f64 {
   let uncompressed = block_size(st, lstart, lend, 0);
-  let fixed = if (st.litlens.len() > 1000) { uncompressed } else { block_size(st, lstart, lend, 1) };
+  let fixed = if st.litlens.len() > 1000 { uncompressed } else { block_size(st, lstart, lend, 1) };
   let dynamic = block_size(st, lstart, lend, 2);
-  if (uncompressed < fixed && uncompressed < dynamic) {
+  if uncompressed < fixed && uncompressed < dynamic {
     return uncompressed;
   }
-  return if (fixed < dynamic) { fixed } else { dynamic };
+  return if fixed < dynamic { fixed } else { dynamic };
 }
 
 // --- block splitting (blocksplitter.c) ---
@@ -1352,12 +1352,12 @@ function split_cost(st: Store, start: i32, i: i32, end: i32): f64 {
 function find_minimum(st: Store, lstart: i32, lend: i32, start0: i32, end0: i32): (i32, f64) {
   let start = start0;
   let end = end0;
-  if (end - start < 1024) {
+  if end - start < 1024 {
     let best = LARGE_FLOAT;
     let result = start;
     for i in start..end {
       let v = split_cost(st, lstart, i, lend);
-      if (v < best) {
+      if v < best {
         best = v;
         result = i;
       }
@@ -1369,7 +1369,7 @@ function find_minimum(st: Store, lstart: i32, lend: i32, start0: i32, end0: i32)
   let p = __alloc_i32(9);
   let vp = __alloc_f64(9);
   loop {
-    if (end - start <= 9) {
+    if end - start <= 9 {
       break;
     }
     for i in 0..9 {
@@ -1379,16 +1379,16 @@ function find_minimum(st: Store, lstart: i32, lend: i32, start0: i32, end0: i32)
     let besti = 0;
     let best = vp[0];
     for i in 1..9 {
-      if (vp[i] < best) {
+      if vp[i] < best {
         best = vp[i];
         besti = i;
       }
     }
-    if (best > lastbest) {
+    if best > lastbest {
       break;
     }
-    start = if (besti == 0) { start } else { p[besti - 1] };
-    end = if (besti == 8) { end } else { p[besti + 1] };
+    start = if besti == 0 { start } else { p[besti - 1] };
+    end = if besti == 8 { end } else { p[besti + 1] };
     pos = p[besti];
     lastbest = best;
   }
@@ -1399,13 +1399,13 @@ function add_sorted(points: i32[], value: i32): i32[] {
   let out: i32[] = [];
   let placed = false;
   for v in points {
-    if (!placed && v > value) {
+    if !placed && v > value {
       out = out.append(value);
       placed = true;
     }
     out = out.append(v);
   }
-  if (!placed) {
+  if !placed {
     out = out.append(value);
   }
   return out;
@@ -1418,7 +1418,7 @@ function add_sorted(points: i32[], value: i32): i32[] {
 function split_lz77(st: Store, maxblocks: i32): i32[] {
   let size = st.litlens.len();
   let points: i32[] = [];
-  if (size < 10) {
+  if size < 10 {
     return points;
   }
   let done = __alloc_u8(size);
@@ -1426,12 +1426,12 @@ function split_lz77(st: Store, maxblocks: i32): i32[] {
   let lend = size;
   let numblocks = 1;
   loop {
-    if (maxblocks > 0 && numblocks >= maxblocks) {
+    if maxblocks > 0 && numblocks >= maxblocks {
       break;
     }
     let (llpos, splitcost) = find_minimum(st, lstart, lend, lstart + 1, lend);
     let origcost = block_size_auto(st, lstart, lend);
-    if (splitcost > origcost || llpos == lstart + 1 || llpos == lend) {
+    if splitcost > origcost || llpos == lstart + 1 || llpos == lend {
       done = done.with(lstart, 1 as u8);
     } else {
       points = add_sorted(points, llpos);
@@ -1440,16 +1440,16 @@ function split_lz77(st: Store, maxblocks: i32): i32[] {
     let found = false;
     let longest = 0;
     for i in 0..points.len() + 1 {
-      let start = if (i == 0) { 0 } else { points[i - 1] };
-      let end = if (i == points.len()) { size - 1 } else { points[i] };
-      if (done[start] == 0 && end - start > longest) {
+      let start = if i == 0 { 0 } else { points[i - 1] };
+      let end = if i == points.len() { size - 1 } else { points[i] };
+      if done[start] == 0 && end - start > longest {
         lstart = start;
         lend = end;
         found = true;
         longest = end - start;
       }
     }
-    if (!found || lend - lstart < 10) {
+    if !found || lend - lstart < 10 {
       break;
     }
   }
@@ -1460,24 +1460,24 @@ function split_lz77(st: Store, maxblocks: i32): i32[] {
 // greedy parse.
 function block_split(data: u8[], instart: i32, inend: i32, maxblocks: i32): i32[] {
   // A byte contributes at most one LZ77 symbol to the split search.
-  if (maxblocks == 1 || inend - instart < 10) {
+  if maxblocks == 1 || inend - instart < 10 {
     return [];
   }
   let (_, st) = greedy(new_matcher(false, instart, inend), data, instart, inend);
   let lz = split_lz77(st, maxblocks);
   let points: i32[] = [];
-  if (lz.len() == 0) {
+  if lz.len() == 0 {
     return points;
   }
   let pos = instart;
   for i in 0..st.litlens.len() {
-    if (lz[points.len()] == i) {
+    if lz[points.len()] == i {
       points = points.append(pos);
-      if (points.len() == lz.len()) {
+      if points.len() == lz.len() {
         break;
       }
     }
-    pos += if (st.dists[i] == 0) { 1 } else { st.litlens[i] as i32 };
+    pos += if st.dists[i] == 0 { 1 } else { st.litlens[i] as i32 };
   }
   return points;
 }
@@ -1488,19 +1488,19 @@ function add_stored(own w: Bits, final: bool, data: u8[], instart: i32, inend: i
   let pos = instart;
   loop {
     let size = 65535;
-    if (pos + size > inend) {
+    if pos + size > inend {
       size = inend - pos;
     }
     let current = pos + size >= inend;
     let nlen = ~size & 65535;
-    w = add_bits(w, if (final && current) { 1 } else { 0 }, 1);
+    w = add_bits(w, if final && current { 1 } else { 0 }, 1);
     w = add_bits(w, 0, 2);
     let out = w.out.append((size & 255) as u8).append((size >> 8) as u8).append((nlen & 255) as u8).append((nlen >> 8) as u8);
     for i in 0..size {
       out = out.append(data[pos + i]);
     }
     w = Bits { out: out, bp: 0 };
-    if (current) {
+    if current {
       break;
     }
     pos += size;
@@ -1512,7 +1512,7 @@ function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i3
   for i in lstart..lend {
     let dist = st.dists[i] as i32;
     let litlen = st.litlens[i] as i32;
-    if (dist == 0) {
+    if dist == 0 {
       w = add_bits(w, llsym[litlen], ll[litlen]);
     } else {
       let ls = st.ll_symbol[i] as i32;
@@ -1528,17 +1528,17 @@ function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i3
 }
 
 function add_block(own w: Bits, btype: i32, final: bool, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
-  if (btype == 0) {
+  if btype == 0 {
     let length = byte_range(st, lstart, lend);
-    let pos = if (lstart == lend) { 0 } else { st.pos[lstart] };
+    let pos = if lstart == lend { 0 } else { st.pos[lstart] };
     return add_stored(w, final, data, pos, pos + length);
   }
-  w = add_bits(w, if (final) { 1 } else { 0 }, 1);
+  w = add_bits(w, if final { 1 } else { 0 }, 1);
   w = add_bits(w, btype & 1, 1);
   w = add_bits(w, btype >> 1 & 1, 1);
   let ll: i32[] = [];
   let d: i32[] = [];
-  if (btype == 1) {
+  if btype == 1 {
     let (fl, fd) = fixed_tree();
     ll = fl;
     d = fd;
@@ -1561,23 +1561,23 @@ function add_block_auto(own w: Bits, final: bool, st: Store, data: u8[], lstart:
   let fixedcost = block_size(st, lstart, lend, 1);
   let dyncost = block_size(st, lstart, lend, 2);
   let expensivefixed = st.litlens.len() < 1000 || fixedcost <= dyncost * 1.1;
-  if (lstart == lend) {
-    w = add_bits(w, if (final) { 1 } else { 0 }, 1);
+  if lstart == lend {
+    w = add_bits(w, if final { 1 } else { 0 }, 1);
     w = add_bits(w, 1, 2);
     return add_bits(w, 0, 7);
   }
   let fixedstore = new_store();
-  if (expensivefixed) {
+  if expensivefixed {
     let instart = st.pos[lstart];
     let inend = instart + byte_range(st, lstart, lend);
     fixedstore = lz77_optimal_fixed(data, instart, inend);
     fixedcost = block_size(fixedstore, 0, fixedstore.litlens.len(), 1);
   }
-  if (uncompressed < fixedcost && uncompressed < dyncost) {
+  if uncompressed < fixedcost && uncompressed < dyncost {
     return add_block(w, 0, final, st, data, lstart, lend);
   }
-  if (fixedcost < dyncost) {
-    if (expensivefixed) {
+  if fixedcost < dyncost {
+    if expensivefixed {
       return add_block(w, 1, final, fixedstore, data, 0, fixedstore.litlens.len());
     }
     return add_block(w, 1, final, st, data, lstart, lend);
@@ -1592,46 +1592,46 @@ function add_block_auto(own w: Bits, final: bool, st: Store, data: u8[], lstart:
 // It keeps the branches of ZopfliDeflatePart() of zopfli in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, final: bool): (u8[], i32) {
-  if (instart == inend) {
+  if instart == inend {
     // BFINAL, fixed Huffman block type, then the seven zero bits of end-of-block.
-    let empty: u8[] = [if (final) { 3u8 } else { 2u8 }, 0u8];
+    let empty: u8[] = [if final { 3u8 } else { 2u8 }, 0u8];
     return (empty, 2);
   }
   let starts: i32[] = [];
-  if (o.blocksplitting) {
+  if o.blocksplitting {
     starts = block_split(data, instart, inend, o.maxblocks);
   }
   let lz = new_store();
   let points: i32[] = [];
   let totalcost = 0.0;
   for i in 0..starts.len() + 1 {
-    let start = if (i == 0) { instart } else { starts[i - 1] };
-    let end = if (i == starts.len()) { inend } else { starts[i] };
+    let start = if i == 0 { instart } else { starts[i - 1] };
+    let end = if i == starts.len() { inend } else { starts[i] };
     let st = lz77_optimal(data, start, end, o.iterations);
-    if (starts.len() > 1) {
+    if starts.len() > 1 {
       totalcost += block_size_auto(st, 0, st.litlens.len());
     }
-    lz = if (i == 0) { st } else { append_store(lz, st) };
-    if (i < starts.len()) {
+    lz = if i == 0 { st } else { append_store(lz, st) };
+    if i < starts.len() {
       points = points.append(lz.litlens.len());
     }
   }
-  if (starts.len() > 1) {
+  if starts.len() > 1 {
     let points2 = split_lz77(lz, o.maxblocks);
     let totalcost2 = 0.0;
     for i in 0..points2.len() + 1 {
-      let start = if (i == 0) { 0 } else { points2[i - 1] };
-      let end = if (i == points2.len()) { lz.litlens.len() } else { points2[i] };
+      let start = if i == 0 { 0 } else { points2[i - 1] };
+      let end = if i == points2.len() { lz.litlens.len() } else { points2[i] };
       totalcost2 += block_size_auto(lz, start, end);
     }
-    if (totalcost2 < totalcost) {
+    if totalcost2 < totalcost {
       points = points2;
     }
   }
   let w = no_bits();
   for i in 0..points.len() + 1 {
-    let start = if (i == 0) { 0 } else { points[i - 1] };
-    let end = if (i == points.len()) { lz.litlens.len() } else { points[i] };
+    let start = if i == 0 { 0 } else { points[i - 1] };
+    let end = if i == points.len() { lz.litlens.len() } else { points[i] };
     w = add_block_auto(w, i == points.len() && final, lz, data, start, end);
   }
   return (w.out, w.bp);
@@ -1641,25 +1641,25 @@ pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, fina
 // data[window:from] before it, brought to a byte boundary as pigz does when
 // `more` is true. `setdict` is false for -i.
 pub function block(o: Options, data: u8[], window: i32, from: i32, len: i32, more: bool, setdict: bool): u8[] {
-  let part = if (window == 0 && from + len == data.len()) { data } else { array.slice(data, window, from + len) };
+  let part = if window == 0 && from + len == data.len() { data } else { array.slice(data, window, from + len) };
   let (out, bits0) = deflate_part(o, part, from - window, from - window + len, !more);
-  if (!more) {
+  if !more {
     return out;
   }
   let bits = bits0 & 7;
-  if ((bits & 1) != 0 || !setdict) {
-    if (bits == 0 || bits > 5) {
+  if (bits & 1) != 0 || !setdict {
+    if bits == 0 || bits > 5 {
       out = out.append(0 as u8);
     }
     out = out.append(0 as u8).append(0 as u8).append(255 as u8).append(255 as u8);
-  } else if (bits != 0) {
-    while (bits < 8) {
+  } else if bits != 0 {
+    while bits < 8 {
       let last = out.len() - 1;
       out = out.with(last, (out[last] as i32 + (2 << bits)) as u8).append(0 as u8);
       bits += 2;
     }
   }
-  if (!setdict) {
+  if !setdict {
     out = out.append(0 as u8).append(0 as u8).append(0 as u8).append(255 as u8).append(255 as u8);
   }
   return out;

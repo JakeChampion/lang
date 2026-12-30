@@ -62,10 +62,10 @@ function digits_of(text: string, digits: string): i32[] {
   let all: [u8] = digits.as_bytes();
   for c in text.as_bytes() {
     let k = 0;
-    while (k < all.len() && all[k] != c) {
+    while k < all.len() && all[k] != c {
       k += 1;
     }
-    if (k == all.len()) {
+    if k == all.len() {
       return [];
     }
     out = out.append(k);
@@ -91,7 +91,7 @@ pub function plain(text: string): string {
   for c in out.as_bytes() {
     let letter = c >= 65u8 && c <= 90u8;
     let digit = c >= 48u8 && c <= 58u8;
-    if (!letter && !digit && c != 45u8) {
+    if !letter && !digit && c != 45u8 {
       return "";
     }
   }
@@ -102,13 +102,13 @@ pub function plain(text: string): string {
 // digits with hyphens for the ROM.
 function classic(code: string): Result[Step[], string] {
   let d = digits_of(code.replace("-", ""), HEX);
-  if (code.len() == 8 && d.len() == 8) {
+  if code.len() == 8 && d.len() == 8 {
     return classic_memory(d);
   }
-  if (code.len() == 7 && d.len() == 6) {
+  if code.len() == 7 && d.len() == 6 {
     return classic_rom(d, -1);
   }
-  if (code.len() == 11 && d.len() == 9) {
+  if code.len() == 11 && d.len() == 9 {
     let c = d[6] << 4 | d[8];
     return classic_rom(d, (c >> 2 | c << 6 & 0xC0) ^ 0xBA);
   }
@@ -118,30 +118,30 @@ function classic(code: string): Result[Step[], string] {
 // The low digit of the types from 80 is the bank.
 function classic_memory(d: [i32]): Result[Step[], string] {
   let a = number(d, 6, 2) << 8 | number(d, 4, 2);
-  if (a < 0xA000) {
+  if a < 0xA000 {
     return Err(NOT_CODE);
   }
-  return Ok([Step { ...step(What.Write, a, number(d, 2, 2), 1), was: if (d[0] >= 8) { d[1] + 1 } else { 0 } }]);
+  return Ok([Step { ...step(What.Write, a, number(d, 2, 2), 1), was: if d[0] >= 8 { d[1] + 1 } else { 0 } }]);
 }
 
 function classic_rom(d: [i32], was: i32): Result[Step[], string] {
   let a = (d[5] ^ 15) << 12 | number(d, 2, 3);
-  return if (a < 0x8000) { Ok([rom(a, number(d, 0, 2), was)]) } else { Err(NOT_CODE) };
+  return if a < 0x8000 { Ok([rom(a, number(d, 0, 2), was)]) } else { Err(NOT_CODE) };
 }
 
 // The NES console: 6 or 8 letters, or an address, a value and the value
 // before with `:` between them.
 function letters(code: string): Result[Step[], string] {
-  if (code.contains(":")) {
+  if code.contains(":") {
     return pair(code, 4);
   }
   let n = digits_of(code, "APZLGITYEOXUKSVN");
-  if (n.len() != 6 && n.len() != 8) {
+  if n.len() != 6 && n.len() != 8 {
     return Err(NOT_CODE);
   }
   let a = 0x8000 | (n[3] & 7) << 12 | (n[5] & 7) << 8 | (n[4] & 8) << 8 | (n[2] & 7) << 4 | (n[1] & 8) << 4 | n[4] & 7 | n[3] & 8;
   let v = (n[1] & 7) << 4 | (n[0] & 8) << 4 | n[0] & 7;
-  if (n.len() == 6) {
+  if n.len() == 6 {
     return Ok([rom(a, v | n[5] & 8, -1)]);
   }
   let was = (n[7] & 7) << 4 | (n[6] & 8) << 4 | n[6] & 7 | n[5] & 8;
@@ -154,14 +154,14 @@ function pair(code: string, most: i32): Result[Step[], string] {
   let parts = code.split(":");
   let a = digits_of(parts[0], HEX);
   let v = digits_of(parts[1], HEX);
-  let c = if (parts.len() > 2) { digits_of(parts[2], HEX) } else { [0, 0] };
-  if (a.len() < 4 || a.len() > most || v.len() != 2 || c.len() != 2 || parts.len() > 3) {
+  let c = if parts.len() > 2 { digits_of(parts[2], HEX) } else { [0, 0] };
+  if a.len() < 4 || a.len() > most || v.len() != 2 || c.len() != 2 || parts.len() > 3 {
     return Err(NOT_CODE);
   }
   let at = number(a, 0, a.len());
   let value = number(v, 0, 2);
-  if (most == 4 && at >= 0x8000) {
-    return Ok([rom(at, value, if (parts.len() > 2) { number(c, 0, 2) } else { -1 })]);
+  if most == 4 && at >= 0x8000 {
+    return Ok([rom(at, value, if parts.len() > 2 { number(c, 0, 2) } else { -1 })]);
   }
   return Ok([step(What.Write, at, value, 1)]);
 }
@@ -169,12 +169,12 @@ function pair(code: string, most: i32): Result[Step[], string] {
 // The SNES console: 8 digits, or two groups of 4 letters of Game Genie. The
 // letters are other digits, and the bits of the address are mixed.
 function super_code(code: string): Result[Step[], string] {
-  if (code.contains(":")) {
+  if code.contains(":") {
     return pair(code, 6);
   }
-  if (code.len() == 9 && code.as_bytes()[4] == 45u8) {
+  if code.len() == 9 && code.as_bytes()[4] == 45u8 {
     let d = digits_of(code.replace("-", ""), "DF4709156BC8A23E");
-    if (d.len() != 8) {
+    if d.len() != 8 {
       return Err(NOT_CODE);
     }
     let x = number(d, 2, 6);
@@ -182,7 +182,7 @@ function super_code(code: string): Result[Step[], string] {
     return Ok([step(What.Write, a, number(d, 0, 2), 1)]);
   }
   let d = digits_of(code, HEX);
-  if (d.len() != 8) {
+  if d.len() != 8 {
     return Err(NOT_CODE);
   }
   return Ok([step(What.Write, number(d, 0, 6), number(d, 6, 2), 1)]);
@@ -194,10 +194,10 @@ struct Line { a: i32, v: i32, short: bool }
 function line(code: string): Option[Line] {
   let text = code.replace(":", "").replace("-", "");
   let d = digits_of(text, HEX);
-  if (d.len() == 12) {
+  if d.len() == 12 {
     return Some(Line { a: number(d, 0, 8), v: number(d, 8, 4), short: true });
   }
-  if (d.len() == 16) {
+  if d.len() == 16 {
     return Some(Line { a: number(d, 0, 8), v: number(d, 8, 8), short: false });
   }
   return None;
@@ -213,26 +213,26 @@ function memory(a: i32): bool {
 function breaker(lines: [Line]): Result[Step[], string] {
   let out: Step[] = [];
   let k = 0;
-  while (k < lines.len()) {
+  while k < lines.len() {
     let l = lines[k];
     let kind = l.a >> 28 & 15;
     let a = l.a & 0x0FFFFFFF;
     k += 1;
-    if (kind == 4 && k < lines.len()) {
+    if kind == 4 && k < lines.len() {
       out = out.append(slide(a, l.v, 2, lines[k].a & 0xFFFF, lines[k].v, lines[k].a >> 16 & 0xFFFF));
       k += 1;
       continue;
     }
-    if (kind > 1 && kind != 13 && !memory(a)) {
+    if kind > 1 && kind != 13 && !memory(a) {
       return Err(NOT_CODE);
     }
-    match (breaker_step(kind, a, l.v)) {
+    match breaker_step(kind, a, l.v) {
       Some(s) => {
         out = out.append(s);
       },
       None => {
         // The first two kinds only tell the device about the game.
-        if (kind > 1) {
+        if kind > 1 {
           return Err(NOT_KNOWN);
         }
       }
@@ -243,7 +243,7 @@ function breaker(lines: [Line]): Result[Step[], string] {
 
 // fern-lint: allow cyclomatic-complexity
 function breaker_step(kind: i32, a: i32, v: i32): Option[Step] {
-  return match (kind) {
+  return match kind {
     2 => Some(step(What.Or, a, v, 2)),
     3 => Some(step(What.Write, a, v & 0xFF, 1)),
     6 => Some(step(What.And, a, v, 2)),
@@ -312,7 +312,7 @@ function first_line(l: Line): bool {
   let kind = l.a >> 28 & 15;
   let a = l.a & 0x0FFFFFFF;
   let fits = own_memory(a);
-  return match (kind) {
+  return match kind {
     0 => fits && down(l.v, 8) == 0,
     1 | 13 => fits && down(l.v, 16) == 0,
     2 => fits,
@@ -327,7 +327,7 @@ function first_line(l: Line): bool {
 const LATER_KINDS: i32[] = [0x00, 0x08, 0x10, 0x12, 0x14, 0x18, 0x1A, 0x1C, 0x1E, 0x40, 0x60, 0x80, 0x82, 0x84];
 
 function later_line(l: Line): bool {
-  if (l.a == 0) {
+  if l.a == 0 {
     return LATER_KINDS.contains(l.v >> 24 & 0xFF);
   }
   return (l.a >> 25 & 0x7F) == 0x62 || (l.a & 0x01000000) == 0 && own_memory(far(l.a));
@@ -341,7 +341,7 @@ function later_lines(lines: [Line]): i32 {
   for l in lines {
     let good = value || later_line(l);
     value = !value && l.a == 0 && good && pairs(l.v >> 24 & 0xFF);
-    n += if (good) { 1 } else { 0 };
+    n += if good { 1 } else { 0 };
   }
   return n;
 }
@@ -349,7 +349,7 @@ function later_lines(lines: [Line]): i32 {
 function first_lines(lines: [Line]): i32 {
   let n = 0;
   for l in lines {
-    n += if (first_line(l)) { 1 } else { 0 };
+    n += if first_line(l) { 1 } else { 0 };
   }
   return n;
 }
@@ -361,10 +361,10 @@ function shark(lines: [Line]): Result[Step[], string] {
   let two = all_opened(lines, LATER_KEYS);
   let n = first_lines(one);
   let m = later_lines(two);
-  if (n == 0 && m == 0) {
+  if n == 0 && m == 0 {
     return Err(NOT_CODE);
   }
-  return if (n >= m) { first(one) } else { later(two) };
+  return if n >= m { first(one) } else { later(two) };
 }
 
 // The lines of a first device.
@@ -372,7 +372,7 @@ function first(lines: [Line]): Result[Step[], string] {
   let out: Step[] = [];
   for l in lines {
     let a = l.a & 0x0FFFFFFF;
-    match (l.a >> 28 & 15) {
+    match l.a >> 28 & 15 {
       0 => {
         out = out.append(step(What.Write, a, l.v & 0xFF, 1));
       },
@@ -415,10 +415,10 @@ function far(x: i32): i32 {
 function later(lines: [Line]): Result[Step[], string] {
   let out: Step[] = [];
   let k = 0;
-  while (k < lines.len()) {
+  while k < lines.len() {
     let l = lines[k];
     k += 1;
-    if (l.a != 0) {
+    if l.a != 0 {
       let Some(s) = later_step(l) else {
         return Err(NOT_KNOWN);
       };
@@ -426,12 +426,12 @@ function later(lines: [Line]): Result[Step[], string] {
       continue;
     }
     let kind = l.v >> 24 & 0xFF;
-    if (pairs(kind) && k < lines.len()) {
+    if pairs(kind) && k < lines.len() {
       out = out.concat(later_pair(kind, l.v, lines[k]));
       k += 1;
       continue;
     }
-    match (kind) {
+    match kind {
       // The end of the codes, and a wait of the device.
       0 | 8 => {},
       0x40 => {
@@ -457,10 +457,10 @@ function pairs(kind: i32): bool {
 // of the device is down, which this app does not have, a change of the ROM,
 // or many writes.
 function later_pair(kind: i32, x: i32, next: Line): Step[] {
-  if (kind < 0x18) {
+  if kind < 0x18 {
     return [];
   }
-  if (kind < 0x20) {
+  if kind < 0x20 {
     return [half_rom((x & 0xFFFFFF) << 1, next.a)];
   }
   let size = 1 << (kind >> 1 & 3);
@@ -472,19 +472,19 @@ function later_step(l: Line): Option[Step[]] {
   let kind = l.a >> 30 & 3;
   let way = l.a >> 27 & 7;
   let a = far(l.a);
-  let v = if (size == 4) { l.v } else { l.v & (1 << size * 8) - 1 };
-  if (size == 8) {
+  let v = if size == 4 { l.v } else { l.v & (1 << size * 8) - 1 };
+  if size == 8 {
     return None;
   }
-  if (way != 0) {
-    return if (kind == 3) { None } else { Some([condition(way - 1, a, v, size, [1, 2, -1][kind])]) };
+  if way != 0 {
+    return if kind == 3 { None } else { Some([condition(way - 1, a, v, size, [1, 2, -1][kind])]) };
   }
-  let more = if (size == 4) { 0 } else { down(l.v, size * 8) };
-  return match (kind) {
+  let more = if size == 4 { 0 } else { down(l.v, size * 8) };
+  return match kind {
     0 => Some([slide(a, v, size, more + 1, size, 0)]),
     1 => Some([Step { ...step(What.Pointer, a, v, size), was: more * size }]),
     2 => Some([step(What.Add, a, v, size)]),
-    _ => if ((l.a >> 25 & 0x7F) == 0x62) { Some([]) } else { None },
+    _ => if (l.a >> 25 & 0x7F) == 0x62 { Some([]) } else { None },
   };
 }
 
@@ -494,34 +494,34 @@ function advance(codes: [string]): Result[Step[], string] {
     let Some(l) = line(code) else {
       return Err(NOT_CODE);
     };
-    if (lines.len() > 0 && lines[0].short != l.short) {
+    if lines.len() > 0 && lines[0].short != l.short {
       return Err(NOT_CODE);
     }
     lines = lines.append(l);
   }
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     return Err(NOT_CODE);
   }
-  return if (lines[0].short) { breaker(lines) } else { shark(lines) };
+  return if lines[0].short { breaker(lines) } else { shark(lines) };
 }
 
 // The steps of the codes `codes` of one cheat for a machine of the kind
 // `kind`, or why there are none.
 pub function steps(kind: i32, codes: [string]): Result[Step[], string] {
-  if (kind == console.ADVANCE) {
+  if kind == console.ADVANCE {
     return advance(codes);
   }
   let out: Step[] = [];
   for code in codes {
-    out = out.concat((if (kind == console.CLASSIC) { classic(code) } else if (kind == console.NES) { letters(code) } else { super_code(code) })?);
+    out = out.concat((if kind == console.CLASSIC { classic(code) } else if kind == console.NES { letters(code) } else { super_code(code) })?);
   }
-  return if (out.len() == 0) { Err(NOT_CODE) } else { Ok(out) };
+  return if out.len() == 0 { Err(NOT_CODE) } else { Ok(out) };
 }
 
 // The text `text` has the form of one line of a code.
 function is_code(kind: i32, text: string): bool {
   let code = plain(text);
-  if (kind == console.ADVANCE) {
+  if kind == console.ADVANCE {
     return line(code).is_some();
   }
   return steps(kind, [code]).is_ok();
@@ -542,29 +542,29 @@ pub function parsed(kind: i32, text: string): Cheat[] {
   let now = Cheat { name: "", codes: [], on: true };
   for part in (text.replace("\r", "") + "\n").split("\n") {
     let codes = part.split("+");
-    if (part.trim().len() > 0 && is_code(kind, codes[0])) {
+    if part.trim().len() > 0 && is_code(kind, codes[0]) {
       for code in codes {
         now = Cheat { ...now, codes: now.codes.append(plain(code)) };
       }
       continue;
     }
-    if (now.codes.len() > 0) {
+    if now.codes.len() > 0 {
       out = with_cheat(kind, out, now);
     }
     now = Cheat { name: named(part), codes: [], on: !part.starts_with(OFF) };
   }
-  return if (now.codes.len() > 0) { with_cheat(kind, out, now) } else { out };
+  return if now.codes.len() > 0 { with_cheat(kind, out, now) } else { out };
 }
 
 function with_cheat(kind: i32, own all: Cheat[], c: Cheat): Cheat[] {
-  if (steps(kind, c.codes).is_err()) {
+  if steps(kind, c.codes).is_err() {
     return all;
   }
-  return all.append(Cheat { ...c, name: if (c.name.len() == 0) { c.codes[0] } else { c.name } });
+  return all.append(Cheat { ...c, name: if c.name.len() == 0 { c.codes[0] } else { c.name } });
 }
 
 function named(line: string): string {
-  let name = if (line.starts_with(ON) || line.starts_with(OFF)) { line.drop(2) } else { line };
+  let name = if line.starts_with(ON) || line.starts_with(OFF) { line.drop(2) } else { line };
   return name.trim().to_ascii_upper().take(MOST_NAME);
 }
 
@@ -572,7 +572,7 @@ function named(line: string): string {
 pub function text(all: [Cheat]): string {
   let out = "";
   for c in all {
-    out += (if (c.on) { ON } else { OFF }) + c.name + "\n" + c.codes.join("\n") + "\n\n";
+    out += (if c.on { ON } else { OFF }) + c.name + "\n" + c.codes.join("\n") + "\n\n";
   }
   return out;
 }
@@ -584,7 +584,7 @@ function read(m: console.Console, a: i32, size: i32, sign: bool): i32 {
     out |= console.peek(m, a + k) << k * 8;
   }
   let up = 32 - size * 8;
-  return if (sign) { out << up >> up } else { out };
+  return if sign { out << up >> up } else { out };
 }
 
 function write(m: console.Console, a: i32, v: i32, size: i32, bank: i32): () {
@@ -597,8 +597,8 @@ function holds(m: console.Console, s: Step): bool {
   let sign = s.was == LOW || s.was == HIGH;
   let x = read(m, s.a, s.size, sign);
   let up = 32 - s.size * 8;
-  let v = if (sign) { s.v << up >> up } else { s.v };
-  return match (s.was) {
+  let v = if sign { s.v << up >> up } else { s.v };
+  return match s.was {
     SAME => x == v,
     OTHER => x != v,
     LOW => x < v,
@@ -615,16 +615,16 @@ function holds(m: console.Console, s: Step): bool {
 pub function apply(m: console.Console, all: [Step], keys: i32): () {
   let rests = 0;
   for s in all {
-    if (rests != 0) {
+    if rests != 0 {
       rests = rested(s, rests);
       continue;
     }
-    match (s.what) {
+    match s.what {
       If => {
-        rests = if (holds(m, s)) { 0 } else { s.count };
+        rests = if holds(m, s) { 0 } else { s.count };
       },
       Keys => {
-        rests = if ((~keys & s.v) == 0) { 0 } else { s.count };
+        rests = if (~keys & s.v) == 0 { 0 } else { s.count };
       },
       Else => {
         rests = -1;
@@ -639,24 +639,24 @@ pub function apply(m: console.Console, all: [Step], keys: i32): () {
 
 // The steps that still rest after the step `s`.
 function rested(s: Step, rests: i32): i32 {
-  if (rests > 0) {
+  if rests > 0 {
     return rests - 1;
   }
-  return match (s.what) {
+  return match s.what {
     Else | End => 0,
     _ => rests,
   };
 }
 
 function changed(m: console.Console, s: Step): () {
-  if (s.what == What.Write) {
+  if s.what == What.Write {
     for k in 0..s.count {
       write(m, s.a + k * s.far, s.v + k * s.more, s.size, s.was);
     }
     return;
   }
-  let x = read(m, s.a, if (s.what == What.Pointer) { 4 } else { s.size }, false);
-  match (s.what) {
+  let x = read(m, s.a, if s.what == What.Pointer { 4 } else { s.size }, false);
+  match s.what {
     Pointer => {
       write(m, x + s.was, s.v, s.size, 0);
     },
@@ -677,12 +677,12 @@ function changed(m: console.Console, s: Step): () {
 pub function patched(m: console.Console, all: [Step]): i32[] {
   let out: i32[] = [];
   for s in all {
-    let (changes, was) = match (s.what) {
+    let (changes, was) = match s.what {
       Rom => (true, s.was),
       Write => (console.in_rom(m, s.a), -1),
       _ => (false, -1),
     };
-    if (changes) {
+    if changes {
       for k in 0..s.size {
         out = out.concat(console.patched(m, s.a + k, s.v >> k * 8 & 0xFF, was));
       }
@@ -694,7 +694,7 @@ pub function patched(m: console.Console, all: [Step]): i32[] {
 // The program of the machine has its own bytes again.
 pub function undone(m: console.Console, changes: [i32]): () {
   let k = changes.len() - 2;
-  while (k >= 0) {
+  while k >= 0 {
     console.unpatched(m, changes[k], changes[k + 1]);
     k -= 2;
   }

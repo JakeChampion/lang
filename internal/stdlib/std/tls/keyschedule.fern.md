@@ -72,7 +72,7 @@ pub enum Hash {
 ```fern
 <<4 pub function (h: Hash) size(): i32>>=
 pub function (h: Hash) size(): i32 {
-  match (h) {
+  match h {
     Sha256 => {
       return 32;
     },
@@ -83,7 +83,7 @@ pub function (h: Hash) size(): i32 {
 }
 
 pub function (h: Hash) digest(msg: [u8]): u8[] {
-  match (h) {
+  match h {
     Sha256 => {
       return crypto.sha256(msg);
     },
@@ -110,7 +110,7 @@ pub enum Aead {
 ```fern
 <<6 pub function (a: Aead) key_len(): i32>>=
 pub function (a: Aead) key_len(): i32 {
-  match (a) {
+  match a {
     Aes128Gcm => {
       return 16;
     },
@@ -140,7 +140,7 @@ pub enum CipherSuite {
 ```fern
 <<8 pub function (s: CipherSuite) code(): i32>>=
 pub function (s: CipherSuite) code(): i32 {
-  match (s) {
+  match s {
     Aes128GcmSha256 => {
       return 0x1301;
     },
@@ -154,20 +154,20 @@ pub function (s: CipherSuite) code(): i32 {
 }
 
 pub function cipher_suite(code: i32): Option[CipherSuite] {
-  if (code == 0x1301) {
+  if code == 0x1301 {
     return Some(Aes128GcmSha256);
   }
-  if (code == 0x1302) {
+  if code == 0x1302 {
     return Some(Aes256GcmSha384);
   }
-  if (code == 0x1303) {
+  if code == 0x1303 {
     return Some(ChaCha20Poly1305Sha256);
   }
   return None;
 }
 
 pub function (s: CipherSuite) hash(): Hash {
-  match (s) {
+  match s {
     Aes128GcmSha256 => {
       return Sha256;
     },
@@ -181,7 +181,7 @@ pub function (s: CipherSuite) hash(): Hash {
 }
 
 pub function (s: CipherSuite) aead(): Aead {
-  match (s) {
+  match s {
     Aes128GcmSha256 => {
       return Aes128Gcm;
     },
@@ -195,7 +195,7 @@ pub function (s: CipherSuite) aead(): Aead {
 }
 
 pub function hkdf_extract(h: Hash, salt: [u8], ikm: [u8]): u8[] {
-  match (h) {
+  match h {
     Sha256 => {
       return crypto.hkdf_sha256_extract(salt, ikm);
     },
@@ -207,7 +207,7 @@ pub function hkdf_extract(h: Hash, salt: [u8], ikm: [u8]): u8[] {
 
 pub function hkdf_expand_label(h: Hash, secret: [u8], label: string, context: [u8], length: i32): Result[u8[], crypto.HkdfError] {
   let info = __label_info(label, context, length);
-  match (h) {
+  match h {
     Sha256 => {
       return crypto.hkdf_sha256_expand(secret, info, length);
     },
@@ -228,7 +228,7 @@ function __label_info(label: string, context: [u8], length: i32): u8[] {
 }
 
 function __hmac_key(h: Hash, secret: [u8]): crypto.HmacKey {
-  match (h) {
+  match h {
     Sha256 => {
       return crypto.hmac_sha256_key(secret);
     },
@@ -265,7 +265,7 @@ pub function derive_secret(h: Hash, secret: [u8], label: string, transcript_hash
 <<9 function __put(own dst: u8[], at: i32, src: [u8]): u8[]>>=
 function __put(own dst: u8[], at: i32, src: [u8]): u8[] {
   let i = 0;
-  while (i < src.len()) {
+  while i < src.len() {
     dst = dst.with(at + i, src[i]);
     i += 1;
   }
@@ -280,7 +280,7 @@ function __next(h: Hash, secret: [u8], ikm: [u8]): u8[] {
 function __zeros(n: i32): u8[] {
   let z = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     z = z.with(i, 0 as u8);
     i += 1;
   }
@@ -304,7 +304,7 @@ pub struct MasterSecret { hash: Hash, secret: u8[] }
 ```fern
 <<11 pub function early_secret(h: Hash, psk: [u8]): EarlySecret>>=
 pub function early_secret(h: Hash, psk: [u8]): EarlySecret {
-  if (psk.len() == 0) {
+  if psk.len() == 0 {
     return EarlySecret { hash: h, secret: hkdf_extract(h, __zeros(h.size()), __zeros(h.size())) };
   }
   return EarlySecret { hash: h, secret: hkdf_extract(h, __zeros(h.size()), psk) };
@@ -381,7 +381,7 @@ pub function traffic_keys(suite: CipherSuite, traffic_secret: [u8]): TrafficKeys
 pub function finished_verify_data(h: Hash, base_key: [u8], transcript_hash: [u8]): u8[] {
   let none: u8[] = [];
   let finished_key = __protocol_label(h, base_key, "finished", none, h.size());
-  match (h) {
+  match h {
     Sha256 => {
       return crypto.hmac_sha256(finished_key, transcript_hash);
     },

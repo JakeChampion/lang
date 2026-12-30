@@ -9,7 +9,7 @@ function h(s: string): u8[] {
 }
 
 function element(r: Result[der.Element, der.DerError]): string {
-  match (r) {
+  match r {
     Ok(e) => {
       return e.tag.to_string() + " " + e.start.to_string() + " " + e.from.to_string() + " " + e.to.to_string();
     },
@@ -21,7 +21,7 @@ function element(r: Result[der.Element, der.DerError]): string {
 }
 
 function first(s: string): der.Element {
-  match (der.read(h(s), 0)) {
+  match der.read(h(s), 0) {
     Ok(e) => {
       return e;
     },
@@ -33,7 +33,7 @@ function first(s: string): der.Element {
 }
 
 function shown_bytes(r: Result[u8[], der.DerError]): string {
-  match (r) {
+  match r {
     Ok(b) => {
       return hex.encode(b);
     },
@@ -45,7 +45,7 @@ function shown_bytes(r: Result[u8[], der.DerError]): string {
 }
 
 function shown_string(r: Result[string, der.DerError]): string {
-  match (r) {
+  match r {
     Ok(s) => {
       return s;
     },
@@ -65,7 +65,7 @@ function oid(s: string): string {
 }
 
 function time(s: string): string {
-  match (der.time(h(s), first(s))) {
+  match der.time(h(s), first(s)) {
     Ok(t) => {
       return t.to_string();
     },
@@ -81,28 +81,28 @@ function text(s: string): string {
 }
 
 function test_lengths(): test.TestOutcome {
-  if (element(der.read(h("020105"), 0)) != "2 0 2 3") {
+  if element(der.read(h("020105"), 0)) != "2 0 2 3" {
     return test.fail("short form");
   }
   let long = "048180";
   let i = 0;
-  while (i < 128) {
+  while i < 128 {
     long += "00";
     i += 1;
   }
-  if (element(der.read(h(long), 0)) != "4 0 3 131") {
+  if element(der.read(h(long), 0)) != "4 0 3 131" {
     return test.fail("long form");
   }
-  if (element(der.read(h("04810500000000"), 0)) != "der: a length DER does not allow") {
+  if element(der.read(h("04810500000000"), 0)) != "der: a length DER does not allow" {
     return test.fail("long form for a short length");
   }
-  if (element(der.read(h("0482007f"), 0)) != "der: a length DER does not allow") {
+  if element(der.read(h("0482007f"), 0)) != "der: a length DER does not allow" {
     return test.fail("leading zero length octet");
   }
-  if (element(der.read(h("0480"), 0)) != "der: a length DER does not allow") {
+  if element(der.read(h("0480"), 0)) != "der: a length DER does not allow" {
     return test.fail("indefinite");
   }
-  if (element(der.read(h("020501"), 0)) != "der: truncated") {
+  if element(der.read(h("020501"), 0)) != "der: truncated" {
     return test.fail("truncated");
   }
   return test.assert_eq(element(der.read(h("1f0100"), 0)), "der: a high tag number that DER does not allow");
@@ -110,19 +110,19 @@ function test_lengths(): test.TestOutcome {
 
 function test_high_tags(): test.TestOutcome {
   let t701 = first("bf853d03020101");
-  if (t701.tag != der.context(701, true) || t701.from != 4 || t701.to != 7) {
+  if t701.tag != der.context(701, true) || t701.from != 4 || t701.to != 7 {
     return test.fail("[701] read as " + element(der.read(h("bf853d03020101"), 0)));
   }
   let t31 = first("9f1f00");
-  if (t31.tag != der.context(31, false) || t31.from != 3 || t31.to != 3) {
+  if t31.tag != der.context(31, false) || t31.from != 3 || t31.to != 3 {
     return test.fail("[31] read as " + element(der.read(h("9f1f00"), 0)));
   }
-  if (der.context(30, true) != 0xbe || der.context(5, false) != 0x85) {
+  if der.context(30, true) != 0xbe || der.context(5, false) != 0x85 {
     return test.fail("low tag numbers changed");
   }
   let refused = ["1f1e00", "1f80810100", "1f8181810100"];
   for s in refused {
-    if (element(der.read(h(s), 0)) != "der: a high tag number that DER does not allow") {
+    if element(der.read(h(s), 0)) != "der: a high tag number that DER does not allow" {
       return test.fail(s + " gave " + element(der.read(h(s), 0)));
     }
   }
@@ -131,9 +131,9 @@ function test_high_tags(): test.TestOutcome {
 
 function test_children(): test.TestOutcome {
   let b = h("3006020101020102");
-  match (der.children(b, first("3006020101020102"))) {
+  match der.children(b, first("3006020101020102")) {
     Ok(c) => {
-      if (c.len() != 2 || c[1].from != 7 || c[1].start != 5) {
+      if c.len() != 2 || c[1].from != 7 || c[1].start != 5 {
         return test.fail("two integers");
       }
     },
@@ -141,32 +141,32 @@ function test_children(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (der.children(h("3003020201ff"), first("3003020201ff"))) {
+  match der.children(h("3003020201ff"), first("3003020201ff")) {
     Ok(c) => {
       return test.fail("accepted");
     },
     Err(e) => {
-      if (e.message() != "der: truncated") {
+      if e.message() != "der: truncated" {
         return test.fail(e.message());
       }
     }
   }
-  if (element(der.only(h("020101ff"), der.INTEGER)) != "der: malformed trailing bytes") {
+  if element(der.only(h("020101ff"), der.INTEGER)) != "der: malformed trailing bytes" {
     return test.fail("trailing bytes");
   }
   return test.assert_eq(element(der.expect(h("0101ff"), 0, der.INTEGER)), "der: tag 1 where 2 was wanted");
 }
 
 function test_integers(): test.TestOutcome {
-  if (unsigned("020100") != "00" || unsigned("020200ff") != "ff" || unsigned("0203010001") != "010001") {
+  if unsigned("020100") != "00" || unsigned("020200ff") != "ff" || unsigned("0203010001") != "010001" {
     return test.fail("unsigned");
   }
-  if (unsigned("02020001") != "der: malformed integer" || unsigned("0201ff") != "der: malformed integer" || unsigned("0200") != "der: malformed integer") {
+  if unsigned("02020001") != "der: malformed integer" || unsigned("0201ff") != "der: malformed integer" || unsigned("0200") != "der: malformed integer" {
     return test.fail("refusals");
   }
-  match (der.small(h("0203010000"), first("0203010000"))) {
+  match der.small(h("0203010000"), first("0203010000")) {
     Ok(v) => {
-      if (v != 65536) {
+      if v != 65536 {
         return test.fail("small");
       }
     },
@@ -174,19 +174,19 @@ function test_integers(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (der.small(h("020500ffffffff"), first("020500ffffffff"))) {
+  match der.small(h("020500ffffffff"), first("020500ffffffff")) {
     Ok(v) => {
       return test.fail("2^32 - 1 accepted");
     },
     Err(e) => {
-      if (e.message() != "der: malformed integer") {
+      if e.message() != "der: malformed integer" {
         return test.fail(e.message());
       }
     }
   }
-  match (der.enumerated(h("0a0102"), first("0a0102"))) {
+  match der.enumerated(h("0a0102"), first("0a0102")) {
     Ok(v) => {
-      if (v != 2) {
+      if v != 2 {
         return test.fail("enumerated");
       }
     },
@@ -194,7 +194,7 @@ function test_integers(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (der.enumerated(h("020102"), first("020102"))) {
+  match der.enumerated(h("020102"), first("020102")) {
     Ok(v) => {
       return test.fail("an INTEGER read as ENUMERATED");
     },
@@ -206,13 +206,13 @@ function test_integers(): test.TestOutcome {
 }
 
 function test_oids(): test.TestOutcome {
-  if (oid("06092a864886f70d01010b") != "1.2.840.113549.1.1.11" || oid("06032b6570") != "1.3.101.112" || oid("0603550403") != "2.5.4.3") {
+  if oid("06092a864886f70d01010b") != "1.2.840.113549.1.1.11" || oid("06032b6570") != "1.3.101.112" || oid("0603550403") != "2.5.4.3" {
     return test.fail("known identifiers");
   }
-  if (oid("0603883703") != "2.999.3") {
+  if oid("0603883703") != "2.999.3" {
     return test.fail("a first arc of 2: " + oid("0603883703"));
   }
-  if (oid("0603808101") != "der: malformed object identifier") {
+  if oid("0603808101") != "der: malformed object identifier" {
     return test.fail("a non-minimal arc");
   }
   return test.assert_eq(oid("06022a86"), "der: malformed object identifier");
@@ -221,9 +221,9 @@ function test_oids(): test.TestOutcome {
 function test_booleans_and_bits(): test.TestOutcome {
   let t = der.boolean_value(h("0101ff"), first("0101ff"));
   let f = der.boolean_value(h("010100"), first("010100"));
-  match (t) {
+  match t {
     Ok(v) => {
-      if (!v) {
+      if !v {
         return test.fail("true");
       }
     },
@@ -231,9 +231,9 @@ function test_booleans_and_bits(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (f) {
+  match f {
     Ok(v) => {
-      if (v) {
+      if v {
         return test.fail("false");
       }
     },
@@ -241,19 +241,19 @@ function test_booleans_and_bits(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (der.boolean_value(h("010101"), first("010101"))) {
+  match der.boolean_value(h("010101"), first("010101")) {
     Ok(v) => {
       return test.fail("0x01 accepted");
     },
     Err(e) => {
-      if (e.message() != "der: malformed boolean") {
+      if e.message() != "der: malformed boolean" {
         return test.fail(e.message());
       }
     }
   }
-  match (der.bit_string(h("03020780"), first("03020780"))) {
+  match der.bit_string(h("03020780"), first("03020780")) {
     Ok(bs) => {
-      if (bs.unused != 7 || hex.encode(bs.bytes) != "80") {
+      if bs.unused != 7 || hex.encode(bs.bytes) != "80" {
         return test.fail("bit string");
       }
     },
@@ -261,7 +261,7 @@ function test_booleans_and_bits(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (der.bit_string(h("03020781"), first("03020781"))) {
+  match der.bit_string(h("03020781"), first("03020781")) {
     Ok(bs) => {
       return test.fail("a set unused bit accepted");
     },
@@ -273,32 +273,32 @@ function test_booleans_and_bits(): test.TestOutcome {
 }
 
 function test_times(): test.TestOutcome {
-  if (time("170d3236303130313030303030305a") != "1767225600") {
+  if time("170d3236303130313030303030305a") != "1767225600" {
     return test.fail("UTCTime 2026");
   }
-  if (time("170d3439313233313233353935395a") != "2524607999" || time("170d3530303130313030303030305a") != "-631152000") {
+  if time("170d3439313233313233353935395a") != "2524607999" || time("170d3530303130313030303030305a") != "-631152000" {
     return test.fail("UTCTime's century");
   }
-  if (time("180f32303234303232393132303030305a") != "1709208000") {
+  if time("180f32303234303232393132303030305a") != "1709208000" {
     return test.fail("GeneralizedTime on a leap day");
   }
-  if (time("180f32303233303232393132303030305a") != "der: malformed time") {
+  if time("180f32303233303232393132303030305a") != "der: malformed time" {
     return test.fail("29 February 2023");
   }
-  if (time("170d3236313330313030303030305a") != "der: malformed time") {
+  if time("170d3236313330313030303030305a") != "der: malformed time" {
     return test.fail("month 13");
   }
   return test.assert_eq(time("170d323630313031303030303030ff"), "der: malformed time");
 }
 
 function test_text(): test.TestOutcome {
-  if (text("0c03616263") != "abc" || text("1303616263") != "abc" || text("1603616263") != "abc") {
+  if text("0c03616263") != "abc" || text("1303616263") != "abc" || text("1603616263") != "abc" {
     return test.fail("UTF8String, PrintableString and IA5String");
   }
-  if (text("1e0400610062") != "ab" || text("1e0200e9") != "é") {
+  if text("1e0400610062") != "ab" || text("1e0200e9") != "é" {
     return test.fail("BMPString");
   }
-  if (text("160180") != "der: malformed string") {
+  if text("160180") != "der: malformed string" {
     return test.fail("a high byte in an IA5String");
   }
   return test.assert_eq(text("020101"), "der: tag 2 where 12 was wanted");
@@ -318,7 +318,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

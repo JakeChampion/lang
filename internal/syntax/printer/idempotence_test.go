@@ -9,10 +9,10 @@ var idempotenceMatrix = map[string]string{
 
 	"nested_if_while": `
 function classify(n: i32): i32 {
-	if (n > 0) {
-		while (n > 1) { n = n - 1; }
+	if n > 0 {
+		while n > 1 { n = n - 1; }
 		return 1;
-	} else if (n < 0) {
+	} else if n < 0 {
 		return 0 - 1;
 	}
 	return 0;
@@ -21,7 +21,7 @@ function classify(n: i32): i32 {
 	"match_arms": `
 enum Shape { Circle(i32), Rect(i32, i32) }
 function area(s: Shape): i32 {
-	match (s) {
+	match s {
 		Circle(r) => { return r * r; },
 		Rect(w, h) => { return w * h; }
 	}

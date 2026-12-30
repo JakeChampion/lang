@@ -22,7 +22,7 @@ function context(fname: string, lname: string, args: ast.Expr[], bindings: ast.T
 
 function shadow(ctx: Context, names: string[]): Context {
   for name in names {
-    if (name == ctx.fname || name == ctx.lname || util.has_str(ctx.injected, name)) {
+    if name == ctx.fname || name == ctx.lname || util.has_str(ctx.injected, name) {
       return Context { ...ctx, blocked: true };
     }
   }
@@ -34,7 +34,7 @@ function body(stmts: ast.Stmt[], ctx: Context): (ast.Stmt[], Context) {
   for stmt in stmts {
     let initctx = ctx;
     if let ast.StmtVar(v) = stmt {
-      if (ast.var_binds_itself(v)) {
+      if ast.var_binds_itself(v) {
         initctx = shadow(ctx, ast.append_var_names([], v));
       }
     }
@@ -76,29 +76,29 @@ function lambda(lm: ast.ExprLambda, ctx: Context): ast.Expr {
   }
   let (nb, tailctx) = body(lm.body, shadow(ctx, names));
   let rewritten = ast.ExprLambda { ...lm, body: nb };
-  if (!lm.captures_known) {
+  if !lm.captures_known {
     return ast.ExprLambda(rewritten);
   }
   let caps: ast.TypedBinding[] = [];
   let seen: string[] = [];
   for name in astwalk.collect_lambda_idents(rewritten, []) {
-    if (!util.has_str(seen, name)) {
+    if !util.has_str(seen, name) {
       seen = seen.append(name);
       let found = false;
       for cap in lm.captures {
-        if (cap.name == name) {
+        if cap.name == name {
           caps = caps.append(cap);
           found = true;
         }
       }
-      if (!found && util.has_str(ctx.injected, name)) {
+      if !found && util.has_str(ctx.injected, name) {
         for binding in ctx.bindings {
-          if (binding.name == name) {
+          if binding.name == name {
             caps = caps.append(binding);
             found = true;
           }
         }
-        if (!found) {
+        if !found {
           return ast.ExprLambda(lm);
         }
       }
@@ -108,17 +108,17 @@ function lambda(lm: ast.ExprLambda, ctx: Context): ast.Expr {
 }
 
 function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, bool) {
-  if (ctx.blocked) {
+  if ctx.blocked {
     return (e, ctx, true);
   }
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
       let args: ast.Expr[] = [];
       for arg in c.args {
         args = args.append(expr(arg, ctx));
       }
       if let ast.ExprIdent(i) = c.callee {
-        if (i.name == ctx.fname && !i.builtin) {
+        if i.name == ctx.fname && !i.builtin {
           for arg in ctx.args {
             args = args.append(arg);
           }
@@ -132,7 +132,7 @@ function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, bool) {
       return (lambda(lm, ctx), ctx, true);
     },
     ast.ExprIdent(i) => {
-      if (i.name == ctx.fname && !i.builtin) {
+      if i.name == ctx.fname && !i.builtin {
         if let Some(value) = ctx.value {
           return (value, ctx, true);
         }
@@ -146,10 +146,10 @@ function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, bool) {
 }
 
 function stmt_at(st: ast.Stmt, ctx: Context): (ast.Stmt, Context, bool) {
-  if (ctx.blocked) {
+  if ctx.blocked {
     return (st, ctx, true);
   }
-  match (st) {
+  match st {
     ast.StmtIf(f) => {
       let (tb, tc) = body(f.then_body, ctx);
       let (eb, ec) = body(f.else_body, ctx);
@@ -168,7 +168,7 @@ function stmt_at(st: ast.Stmt, ctx: Context): (ast.Stmt, Context, bool) {
       for arm in m.arms {
         let ac = shadow(ctx, astwalk.pattern_binders(arm.pattern, []));
         let guard = arm.guard;
-        if (arm.has_guard) {
+        if arm.has_guard {
           guard = expr(guard, ac);
         }
         let (ab, bc) = body(arm.body, ac);

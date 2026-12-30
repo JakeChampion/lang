@@ -22,10 +22,10 @@ function signal(frames: i32, cc: i32): i32[] {
   for i in 0..frames * cc {
     x = x * 1664525u32 + 1013904223u32;
     let v = (x >> 16) as i32 - 32768;
-    if (i % 7 < 3) {
+    if i % 7 < 3 {
       v = i * 31 % 65536 - 32768;
     }
-    if (i % 11 == 0) {
+    if i % 11 == 0 {
       v = 0;
     }
     samples = samples.append(v);
@@ -39,13 +39,13 @@ function qoa_reference(): test.TestOutcome {
     let Ok(encoded) = qoa.encode(signal(v.frames, v.channels), format, pcm.default_limits()) else {
       return test.fail("QOA encode");
     };
-    if (crc32.new().update(encoded).finish() != v.encoded_crc) {
+    if crc32.new().update(encoded).finish() != v.encoded_crc {
       return test.fail("QOA reference encoder");
     }
     let exact = pcm.Limits { max_input_bytes: encoded.len(), max_samples: v.frames * v.channels };
     // A multi-frame file can exceed its sample budget even when each frame fits.
     for short in [pcm.Limits { ...exact, max_samples: exact.max_samples - 1 }, pcm.Limits { ...exact, max_input_bytes: exact.max_input_bytes - 1 }] {
-      match (qoa.decode(encoded, short)) {
+      match qoa.decode(encoded, short) {
         Err(pcm.Limit) => {},
         _ => {
           return test.fail("QOA whole-file budget one below the reference extent");
@@ -55,7 +55,7 @@ function qoa_reference(): test.TestOutcome {
     let Ok(decoded) = qoa.decode(encoded, exact) else {
       return test.fail("QOA decode");
     };
-    if (sum(decoded.samples) != v.decoded_crc || decoded.format != format) {
+    if sum(decoded.samples) != v.decoded_crc || decoded.format != format {
       return test.fail("QOA reference decoder");
     }
     // Full static frames have 256 slices per channel and 16 bytes of LMS
@@ -63,12 +63,12 @@ function qoa_reference(): test.TestOutcome {
     let full_bytes = 8 + (16 + 256 * 8) * v.channels;
     let index = (v.frames - 1) / qoa.FRAME_LEN;
     let buffer = pcm.zeros(qoa.FRAME_LEN * v.channels);
-    while (index >= 0) {
+    while index >= 0 {
       let start = index * qoa.FRAME_LEN;
       let at = 8 + index * full_bytes;
       let frames = (v.frames - start).min(qoa.FRAME_LEN);
       let per_frame = pcm.Limits { ...exact, max_samples: frames * v.channels };
-      match (qoa.decode_frame(encoded, at, pcm.Limits { ...per_frame, max_samples: per_frame.max_samples - 1 })) {
+      match qoa.decode_frame(encoded, at, pcm.Limits { ...per_frame, max_samples: per_frame.max_samples - 1 }) {
         Err(pcm.Limit) => {},
         _ => {
           return test.fail("QOA frame budget one below its sample extent");
@@ -77,13 +77,13 @@ function qoa_reference(): test.TestOutcome {
       let Ok(frame) = qoa.decode_frame_into(encoded, at, buffer, per_frame) else {
         return test.fail("QOA seek to frame");
       };
-      let end = if (start + frames == v.frames) { encoded.len() } else { at + full_bytes };
-      if (frame.format != format || frame.frames != frames || at + frame.bytes_read != end) {
+      let end = if start + frames == v.frames { encoded.len() } else { at + full_bytes };
+      if frame.format != format || frame.frames != frames || at + frame.bytes_read != end {
         return test.fail("QOA frame extent");
       }
       buffer = frame.samples;
       for i in 0..frames * v.channels {
-        if (buffer[i] != decoded.samples[start * v.channels + i]) {
+        if buffer[i] != decoded.samples[start * v.channels + i] {
           return test.fail("QOA independent frame samples");
         }
       }
@@ -104,7 +104,7 @@ function qoa_final_frame(): test.TestOutcome {
   };
   let last = 8 + first.bytes_read;
   for end in last..bytes.len() {
-    match (qoa.decode(bytes[:end], limits)) {
+    match qoa.decode(bytes[:end], limits) {
       Err(pcm.Truncated) => {},
       _ => {
         return test.fail("QOA final frame truncation");
@@ -116,7 +116,7 @@ function qoa_final_frame(): test.TestOutcome {
     let at = last + offset;
     for bit in 0..8 {
       let changed = bytes.with(at, bytes[at] ^ 1u8 << bit as u8);
-      match (qoa.decode(changed, limits)) {
+      match qoa.decode(changed, limits) {
         Err(pcm.Header) => {},
         _ => {
           return test.fail("QOA inconsistent final frame header");
@@ -132,7 +132,7 @@ function flac_reference(): test.TestOutcome {
     let Ok(bytes) = hex.decode(v) else {
       return test.fail("invalid FLAC fixture");
     };
-    match (flac.decode(bytes, pcm.default_limits())) {
+    match flac.decode(bytes, pcm.default_limits()) {
       Err(pcm.Header) => {},
       _ => {
         return test.fail("forbidden FLAC subframe");
@@ -146,13 +146,13 @@ function flac_reference(): test.TestOutcome {
     let Ok(decoded) = flac.decode(bytes, pcm.default_limits()) else {
       return test.fail("FLAC " + v.name);
     };
-    if (decoded.samples.len() != v.count || sum(decoded.samples) != v.crc) {
+    if decoded.samples.len() != v.count || sum(decoded.samples) != v.crc {
       return test.fail("FLAC PCM " + v.name);
     }
     let Ok(unknown) = flac.decode(bytes.with(21, bytes[21] & 240u8).with(22, 0).with(23, 0).with(24, 0).with(25, 0), pcm.default_limits()) else {
       return test.fail("FLAC unknown total " + v.name);
     };
-    if (sum(unknown.samples) != v.crc) {
+    if sum(unknown.samples) != v.crc {
       return test.fail("FLAC unknown total samples");
     }
     let Ok(header) = flac.inspect(bytes, pcm.default_limits()) else {
@@ -160,18 +160,18 @@ function flac_reference(): test.TestOutcome {
     };
     let at = header.data_offset;
     let offset = 0;
-    while (at < bytes.len()) {
+    while at < bytes.len() {
       let Ok(frame) = flac.decode_frame_into(bytes, at, header, pcm.zeros(v.count + 1), pcm.default_limits()) else {
         return test.fail("FLAC buffer reuse");
       };
       let count = frame.frames * frame.format.channels;
-      if (sum(frame.samples[:count]) != sum(decoded.samples[offset:offset + count])) {
+      if sum(frame.samples[:count]) != sum(decoded.samples[offset:offset + count]) {
         return test.fail("FLAC frame " + v.name);
       }
       offset += count;
       at += frame.bytes_read;
     }
-    if (offset != v.count || at != bytes.len()) {
+    if offset != v.count || at != bytes.len() {
       return test.fail("FLAC frame chain");
     }
   }
@@ -183,30 +183,30 @@ function wave_pcm(): test.TestOutcome {
     for cc in [1, 2, 8] {
       let samples: i32[] = [];
       for i in 0..21 * cc {
-        let v = if (i % 3 == 0) { -((1i64 << (bits - 1) as i64) as i32) } else if (i % 3 == 1) { ((1i64 << (bits - 1) as i64) - 1i64) as i32 } else { 0 };
+        let v = if i % 3 == 0 { -((1i64 << (bits - 1) as i64) as i32) } else if i % 3 == 1 { ((1i64 << (bits - 1) as i64) - 1i64) as i32 } else { 0 };
         samples = samples.append(v);
       }
       let format = pcm.Format { sample_rate: 44100, channels: cc, bits_per_sample: bits };
       let Ok(bytes) = wav.encode(samples, format, pcm.default_limits()) else {
         return test.fail("WAVE encode");
       };
-      if (cc == 8 && (wire.le(bytes, 20, 2) != 65534u64 || wire.le(bytes, 40, 4) != 1599u64)) {
+      if cc == 8 && (wire.le(bytes, 20, 2) != 65534u64 || wire.le(bytes, 40, 4) != 1599u64) {
         return test.fail("WAVE multichannel layout");
       }
       let Ok(decoded) = wav.decode(bytes, pcm.default_limits()) else {
         return test.fail("WAVE decode");
       };
-      if (decoded.format != format || sum(decoded.samples) != sum(samples)) {
+      if decoded.format != format || sum(decoded.samples) != sum(samples) {
         return test.fail("WAVE samples");
       }
       let limits = pcm.Limits { max_input_bytes: 20000, max_samples: 2 * cc };
       let Ok(range) = wav.decode_range(bytes, 3, 2, limits) else {
         return test.fail("WAVE range");
       };
-      if (sum(range.samples) != sum(samples[3 * cc:5 * cc])) {
+      if sum(range.samples) != sum(samples[3 * cc:5 * cc]) {
         return test.fail("WAVE range samples");
       }
-      match (wav.decode(bytes, limits)) {
+      match wav.decode(bytes, limits) {
         Ok(_) => {
           return test.fail("WAVE allocation limit");
         },
@@ -222,11 +222,11 @@ function wave_bytes(): test.TestOutcome {
   let Ok(bytes) = wav.encode([-128, 0, 127], format, pcm.default_limits()) else {
     return test.fail("WAVE 8-bit");
   };
-  if (bytes.len() != 48 || bytes[44] != 0 || bytes[45] != 128 || bytes[46] != 255 || bytes[47] != 0 || wire.le(bytes, 4, 4) != 40u64) {
+  if bytes.len() != 48 || bytes[44] != 0 || bytes[45] != 128 || bytes[46] != 255 || bytes[47] != 0 || wire.le(bytes, 4, 4) != 40u64 {
     return test.fail("WAVE disk layout");
   }
   for n in 0..bytes.len() {
-    match (wav.decode(bytes[:n], pcm.default_limits())) {
+    match wav.decode(bytes[:n], pcm.default_limits()) {
       Ok(_) => {
         return test.fail("WAVE truncation");
       },
@@ -234,13 +234,13 @@ function wave_bytes(): test.TestOutcome {
     }
   }
   let bad = bytes.with(32, 3);
-  match (wav.decode(bad, pcm.default_limits())) {
+  match wav.decode(bad, pcm.default_limits()) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("WAVE block alignment");
     }
   }
-  match (wav.encode([128], format, pcm.default_limits())) {
+  match wav.encode([128], format, pcm.default_limits()) {
     Err(pcm.Sample) => {},
     _ => {
       return test.fail("WAVE sample bounds");
@@ -255,7 +255,7 @@ function corrupt_input(): test.TestOutcome {
     return test.fail("QOA fixture");
   };
   for n in 0..bytes.len() {
-    match (qoa.decode(bytes[:n], pcm.default_limits())) {
+    match qoa.decode(bytes[:n], pcm.default_limits()) {
       Ok(_) => {
         return test.fail("QOA truncation");
       },
@@ -263,7 +263,7 @@ function corrupt_input(): test.TestOutcome {
     }
   }
   for changed in [bytes.with(4, 127), bytes.with(8, 0), bytes.with(13, 0), bytes.with(15, 0), bytes.append(0)] {
-    match (qoa.decode(changed, pcm.default_limits())) {
+    match qoa.decode(changed, pcm.default_limits()) {
       Ok(_) => {
         return test.fail("QOA malformed frame");
       },
@@ -275,7 +275,7 @@ function corrupt_input(): test.TestOutcome {
     return test.fail("FLAC fixture");
   };
   for n in 0..flac_bytes.len() {
-    match (flac.decode(flac_bytes[:n], pcm.default_limits())) {
+    match flac.decode(flac_bytes[:n], pcm.default_limits()) {
       Ok(_) => {
         return test.fail("FLAC truncation");
       },
@@ -283,19 +283,19 @@ function corrupt_input(): test.TestOutcome {
     }
   }
   let last = flac_bytes.len() - 1;
-  match (flac.decode(flac_bytes.with(last, flac_bytes[last] ^ 1u8), pcm.default_limits())) {
+  match flac.decode(flac_bytes.with(last, flac_bytes[last] ^ 1u8), pcm.default_limits()) {
     Err(pcm.Checksum) => {},
     _ => {
       return test.fail("FLAC CRC-16");
     }
   }
-  match (flac.decode(flac_bytes.with(26, flac_bytes[26] ^ 1u8), pcm.default_limits())) {
+  match flac.decode(flac_bytes.with(26, flac_bytes[26] ^ 1u8), pcm.default_limits()) {
     Err(pcm.Checksum) => {},
     _ => {
       return test.fail("FLAC MD5");
     }
   }
-  match (flac.decode(flac_bytes.with(49, flac_bytes[49] ^ 1u8), pcm.default_limits())) {
+  match flac.decode(flac_bytes.with(49, flac_bytes[49] ^ 1u8), pcm.default_limits()) {
     Err(pcm.Checksum) => {},
     _ => {
       return test.fail("FLAC CRC-8");
@@ -318,22 +318,22 @@ function qoa_mutations(): test.TestOutcome {
       seed = seed * 1664525u32 + 1013904223u32;
       let at = (seed >> 8) as i32 % bytes.len();
       let changed = bytes.with(at, bytes[at] ^ 1u8 << (seed & 7u32) as u8);
-      match (qoa.decode(changed, limits)) {
+      match qoa.decode(changed, limits) {
         Ok(block) => {
-          if (!pcm.valid(block.format) || block.samples.len() > limits.max_samples || block.samples.len() % block.format.channels != 0) {
+          if !pcm.valid(block.format) || block.samples.len() > limits.max_samples || block.samples.len() % block.format.channels != 0 {
             return test.fail("QOA mutated block bounds");
           }
           for v in block.samples {
-            if (v < -32768 || v > 32767) {
+            if v < -32768 || v > 32767 {
               return test.fail("QOA mutated sample range");
             }
           }
         },
         Err(_) => {}
       }
-      match (qoa.decode_frame_into(changed, 8, pcm.zeros(320 * cc), limits)) {
+      match qoa.decode_frame_into(changed, 8, pcm.zeros(320 * cc), limits) {
         Ok(frame) => {
-          if (frame.frames * frame.format.channels > 320 * cc || frame.bytes_read > changed.len() - 8) {
+          if frame.frames * frame.format.channels > 320 * cc || frame.bytes_read > changed.len() - 8 {
             return test.fail("QOA mutated frame bounds");
           }
         },
@@ -360,21 +360,21 @@ function flac_mutations(): test.TestOutcome {
       seed = seed * 1664525u32 + 1013904223u32;
       let at = 4 + (seed >> 8) as i32 % (bytes.len() - 4);
       let changed = bytes.with(at, bytes[at] ^ 1u8 << (seed & 7u32) as u8);
-      match (flac.decode(changed, limits)) {
+      match flac.decode(changed, limits) {
         Ok(block) => {
-          if (at >= h.data_offset) {
+          if at >= h.data_offset {
             return test.fail("FLAC frame bit flip decoded " + v.name);
           }
-          if (!pcm.valid(block.format) || block.samples.len() > limits.max_samples || block.samples.len() % block.format.channels != 0) {
+          if !pcm.valid(block.format) || block.samples.len() > limits.max_samples || block.samples.len() % block.format.channels != 0 {
             return test.fail("FLAC mutated block bounds " + v.name);
           }
         },
         Err(_) => {}
       }
-      if (at >= h.data_offset) {
-        match (flac.decode_frame_into(changed, h.data_offset, h, pcm.zeros(v.count + 1), limits)) {
+      if at >= h.data_offset {
+        match flac.decode_frame_into(changed, h.data_offset, h, pcm.zeros(v.count + 1), limits) {
           Ok(frame) => {
-            if (frame.frames * frame.format.channels > v.count + 1 || frame.bytes_read > changed.len() - h.data_offset) {
+            if frame.frames * frame.format.channels > v.count + 1 || frame.bytes_read > changed.len() - h.data_offset {
               return test.fail("FLAC mutated frame bounds " + v.name);
             }
           },
@@ -393,28 +393,28 @@ function wave_extensible(): test.TestOutcome {
   let Ok(block) = wav.decode(bytes, pcm.default_limits()) else {
     return test.fail("extensible PCM and odd metadata chunk");
   };
-  if (block.format.channels != 2 || block.format.bits_per_sample != 16 || block.format.sample_rate != 48000 || sum(block.samples) != sum([-32768, 32767, 1, -1])) {
+  if block.format.channels != 2 || block.format.bits_per_sample != 16 || block.format.sample_rate != 48000 || sum(block.samples) != sum([-32768, 32767, 1, -1]) {
     return test.fail("extensible samples");
   }
-  match (wav.decode(bytes.with(48, 17), pcm.default_limits())) {
+  match wav.decode(bytes.with(48, 17), pcm.default_limits()) {
     Err(pcm.Unsupported) => {},
     _ => {
       return test.fail("valid bit depth");
     }
   }
-  match (wav.decode(bytes.with(54, 3), pcm.default_limits())) {
+  match wav.decode(bytes.with(54, 3), pcm.default_limits()) {
     Err(pcm.Unsupported) => {},
     _ => {
       return test.fail("subformat GUID");
     }
   }
-  match (wav.decode(bytes.with(50, 1), pcm.default_limits())) {
+  match wav.decode(bytes.with(50, 1), pcm.default_limits()) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("channel mask");
     }
   }
-  match (wav.decode(bytes.with(50, 6), pcm.default_limits())) {
+  match wav.decode(bytes.with(50, 6), pcm.default_limits()) {
     Err(pcm.Unsupported) => {},
     _ => {
       return test.fail("custom channel layout");
@@ -429,19 +429,19 @@ function limits(): test.TestOutcome {
     return test.fail("fixture");
   };
   let tiny = pcm.Limits { max_input_bytes: 100, max_samples: 0 };
-  match (qoa.decode(bytes, tiny)) {
+  match qoa.decode(bytes, tiny) {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("QOA sample limit");
     }
   }
-  match (qoa.decode_frame_into(bytes, 8, [], pcm.default_limits())) {
+  match qoa.decode_frame_into(bytes, 8, [], pcm.default_limits()) {
     Err(pcm.Buffer) => {},
     _ => {
       return test.fail("QOA buffer limit");
     }
   }
-  match (qoa.decode(bytes, pcm.Limits { max_input_bytes: -1, max_samples: -1 })) {
+  match qoa.decode(bytes, pcm.Limits { max_input_bytes: -1, max_samples: -1 }) {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("negative limits");
@@ -450,7 +450,7 @@ function limits(): test.TestOutcome {
   let Ok(flac_bytes) = hex.decode(audio_vectors.flacs()[0].bytes) else {
     return test.fail("FLAC fixture");
   };
-  match (flac.decode(flac_bytes, tiny)) {
+  match flac.decode(flac_bytes, tiny) {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("FLAC sample limit");
@@ -459,7 +459,7 @@ function limits(): test.TestOutcome {
   let Ok(h) = flac.inspect(flac_bytes, pcm.default_limits()) else {
     return test.fail("FLAC inspect");
   };
-  match (flac.decode_frame_into(flac_bytes, h.data_offset, h, [], pcm.default_limits())) {
+  match flac.decode_frame_into(flac_bytes, h.data_offset, h, [], pcm.default_limits()) {
     Err(pcm.Buffer) => {},
     _ => {
       return test.fail("FLAC buffer limit");
@@ -473,23 +473,23 @@ function quantization(): test.TestOutcome {
   let Ok(block) = pcm.quantize([-2.0f32, -1.0f32, -0.5f32, -0.0000152587890625f32, 0.0f32, 0.0000152587890625f32, 0.5f32, 1.0f32, 2.0f32], format, pcm.default_limits()) else {
     return test.fail("float conversion");
   };
-  if (sum(block.samples) != sum([-32768, -32768, -16384, -1, 0, 1, 16384, 32767, 32767])) {
+  if sum(block.samples) != sum([-32768, -32768, -16384, -1, 0, 1, 16384, 32767, 32767]) {
     return test.fail("quantization and clipping");
   }
   let wide = pcm.Format { ...format, bits_per_sample: 32 };
   let Ok(extremes) = pcm.quantize([-1.0f32, 1.0f32], wide, pcm.default_limits()) else {
     return test.fail("32-bit PCM");
   };
-  if (extremes.samples[0] != -2147483647 - 1 || extremes.samples[1] != 2147483647) {
+  if extremes.samples[0] != -2147483647 - 1 || extremes.samples[1] != 2147483647 {
     return test.fail("32-bit extrema");
   }
-  match (pcm.quantize([f32_from_bits(2143289344)], format, pcm.default_limits())) {
+  match pcm.quantize([f32_from_bits(2143289344)], format, pcm.default_limits()) {
     Err(pcm.Sample) => {},
     _ => {
       return test.fail("non-finite PCM");
     }
   }
-  match (pcm.quantize([0.0f32], format, pcm.Limits { max_input_bytes: 100, max_samples: 0 })) {
+  match pcm.quantize([0.0f32], format, pcm.Limits { max_input_bytes: 100, max_samples: 0 }) {
     Err(pcm.Limit) => {},
     _ => {
       return test.fail("PCM limit");

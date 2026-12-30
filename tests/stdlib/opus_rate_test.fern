@@ -18,7 +18,7 @@ function rnd(own g: Gen): (Gen, i32) {
 
 function show(tag: string, a: rate.Allocation, tell: i32): string {
   let dual = 0;
-  if (a.dual_stereo) {
+  if a.dual_stereo {
     dual = 1;
   }
   let s = tag + " " + a.coded_bands.to_string() + " " + a.intensity.to_string() + " " + dual.to_string() + " " + a.balance.to_string() + " " + tell.to_string() + " |";
@@ -38,7 +38,7 @@ function trace(seed: u32, cases: i32): u32 {
   for c in 0..cases {
     let (g1, r1) = rnd(g);
     let start = 0;
-    if (r1 % 4 == 0) {
+    if r1 % 4 == 0 {
       start = 17;
     }
     let (g2, r2) = rnd(g1);
@@ -56,7 +56,7 @@ function trace(seed: u32, cases: i32): u32 {
       let (ga, ra) = rnd(g);
       g = ga;
       let off = 0;
-      if (ra % 5 == 0) {
+      if ra % 5 == 0 {
         let (gb, rb) = rnd(g);
         g = gb;
         off = 8 * (rb % 40);
@@ -69,7 +69,7 @@ function trace(seed: u32, cases: i32): u32 {
     let total = r6 % (1275 * 64);
     let (g7, r7) = rnd(g6);
     g = g7;
-    if (r7 % 3 == 0) {
+    if r7 % 3 == 0 {
       let (g8, r8) = rnd(g);
       g = g8;
       total = r8 % 2000;
@@ -85,14 +85,14 @@ function trace(seed: u32, cases: i32): u32 {
     g = g12;
     let req = rate.Request { start: start, end: end, offsets: offsets, cap: cap, alloc_trim: trim, intensity: intensity, dual_stereo: dual, total: total, channels: ch, lm: lm, prev: prev, signal_bandwidth: sbw };
     let dualn = 0;
-    if (dual) {
+    if dual {
       dualn = 1;
     }
     t = line(t, "q " + start.to_string() + " " + end.to_string() + " " + lm.to_string() + " " + ch.to_string() + " " + trim.to_string() + " " + total.to_string() + " " + intensity.to_string() + " " + dualn.to_string() + " " + prev.to_string() + " " + sbw.to_string());
     let (ce, a) = rate.compute_allocation(range.Encoding(range.encoder(2000)), req);
     t = line(t, show("e", a, ce.tell_frac()));
     let packet: u8[] = [];
-    match (ce) {
+    match ce {
       range.Encoding(e) => {
         packet = e.done().bytes();
       },

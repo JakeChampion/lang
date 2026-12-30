@@ -36,7 +36,7 @@ func lookup(b *strings.Builder, fn, ret string, rows []string) {
 		return
 	}
 	allowLongTable(b, len(rows), "Each table row has one match arm.")
-	fmt.Fprintf(b, "function %s(mnem: string): %s {\n    match (mnem) {\n", fn, ret)
+	fmt.Fprintf(b, "function %s(mnem: string): %s {\n    match mnem {\n", fn, ret)
 	for _, r := range rows {
 		fmt.Fprintf(b, "        %s,\n", r)
 	}
@@ -84,7 +84,7 @@ func genFamily(b *strings.Builder) {
 	sort.Ints(lens)
 	b.WriteString("// arm64_gas_family returns the mnemonic family index, or -1 for an unknown mnemonic.\n")
 	b.WriteString("function arm64_gas_family(mnem: string): i32 {\n    let n: i32 = mnem.len();\n")
-	b.WriteString("    return match (n) {\n")
+	b.WriteString("    return match n {\n")
 	for _, n := range lens {
 		fmt.Fprintf(b, "        %d => arm64_gas_family_len%d(mnem),\n", n, n)
 	}
@@ -105,12 +105,12 @@ func genFamilyGroup(b *strings.Builder, name string, depth int, group []spelling
 		fmt.Fprintf(b, "function %s(mnem: string): i32 {\n", name)
 		if len(group) < matchSpellings {
 			for _, s := range group {
-				fmt.Fprintf(b, "    if (mnem == %q) { return %s(); }\n", s.mnem, familyID(arm64tbl.Scalar[s.fam]))
+				fmt.Fprintf(b, "    if mnem == %q { return %s(); }\n", s.mnem, familyID(arm64tbl.Scalar[s.fam]))
 			}
 			b.WriteString("    return -1;\n}\n")
 			return
 		}
-		b.WriteString("    return match (mnem) {\n")
+		b.WriteString("    return match mnem {\n")
 		for _, s := range group {
 			fmt.Fprintf(b, "        %q => %s(),\n", s.mnem, familyID(arm64tbl.Scalar[s.fam]))
 		}
@@ -144,11 +144,11 @@ func genFamilyGroup(b *strings.Builder, name string, depth int, group []spelling
 	for _, c := range order {
 		sub := byByte[c]
 		if len(sub) == 1 {
-			fmt.Fprintf(b, "    if (c == b'%c' && mnem == %q) { return %s(); }\n", c, sub[0].mnem, familyID(arm64tbl.Scalar[sub[0].fam]))
+			fmt.Fprintf(b, "    if c == b'%c' && mnem == %q { return %s(); }\n", c, sub[0].mnem, familyID(arm64tbl.Scalar[sub[0].fam]))
 			continue
 		}
 		subName := fmt.Sprintf("%s_%s", name, sub[0].mnem[:depth+1])
-		fmt.Fprintf(b, "    if (c == b'%c') { return %s(mnem); }\n", c, subName)
+		fmt.Fprintf(b, "    if c == b'%c' { return %s(mnem); }\n", c, subName)
 		subs = append(subs, step{subName, sub})
 	}
 	b.WriteString("    return -1;\n}\n")
@@ -184,9 +184,9 @@ func genScalar() string {
 	}
 	b.WriteString(`
 function arm64_gas_known(mnem: string): bool {
-    if (arm64_gas_family(mnem) >= 0) { return true; }
-    if (arm64_across_entry(mnem) >= 0) { return true; }
-    if (arm64_gas_vecgen_handles(mnem)) { return true; }
+    if arm64_gas_family(mnem) >= 0 { return true; }
+    if arm64_across_entry(mnem) >= 0 { return true; }
+    if arm64_gas_vecgen_handles(mnem) { return true; }
     return arm64_gas_is_bcond(mnem);
 }
 `)

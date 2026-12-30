@@ -12,9 +12,9 @@ function test_pick(): test.TestOutcome {
 function loudest(samples: [i32]): i32 {
   let most = 0;
   for v in samples {
-    if (v > most) {
+    if v > most {
       most = v;
-    } else if (-v > most) {
+    } else if -v > most {
       most = -v;
     }
   }
@@ -27,7 +27,7 @@ function test_each_sound(): test.TestOutcome {
   let bad = "";
   for s in [snake.S_TURN, snake.S_EAT, snake.S_BONUS, snake.S_ROCK, snake.S_OVER] {
     let v = sound.samples(s, 1, 48000);
-    if (v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > tone.PEAK || v[v.len() - 1] > 50 || v[v.len() - 1] < -50) {
+    if v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > tone.PEAK || v[v.len() - 1] > 50 || v[v.len() - 1] < -50 {
       bad += " " + s.to_string();
     }
   }
@@ -38,7 +38,7 @@ function test_each_sound(): test.TestOutcome {
 function crossings(samples: [i32]): i32 {
   let n = 0;
   for k in 1..samples.len() {
-    if (samples[k - 1] < 0 && samples[k] >= 0) {
+    if samples[k - 1] < 0 && samples[k] >= 0 {
       n += 1;
     }
   }

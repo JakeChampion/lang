@@ -78,7 +78,7 @@ function test_and(): test.TestOutcome {
   let ok: Result[i32, string] = Ok(5);
   let er: Result[i32, string] = Err("bad");
   let other: Result[i32, string] = Ok(9);
-  if (ok.and(other).unwrap_or(0) != 9) {
+  if ok.and(other).unwrap_or(0) != 9 {
     return test.fail("Ok.and should yield other");
   }
   return test.assert_true(er.and(other).is_err());
@@ -88,7 +88,7 @@ function test_or_else(): test.TestOutcome {
   let ok: Result[i32, string] = Ok(5);
   let er: Result[i32, string] = Err("bad");
   let recovered: Result[i32, string] = er.or_else((e: string): Result[i32, string] => Ok(e.len()));
-  if (recovered.unwrap_or(0) != 3) {
+  if recovered.unwrap_or(0) != 3 {
     return test.fail("or_else recovery wrong");
   }
   return test.assert_true(ok.or_else((e: string): Result[i32, string] => Ok(0)).unwrap_or(0) == 5);

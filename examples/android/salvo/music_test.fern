@@ -22,7 +22,7 @@ function test_songs(): test.TestOutcome {
     for second in 0..8 {
       let (samples, next) = music.played(p, 8000, 8000);
       let most = loudest(samples);
-      if (samples.len() != 16000 || most < 1500 || most > 20000) {
+      if samples.len() != 16000 || most < 1500 || most > 20000 {
         bad += " " + song.to_string() + ":" + second.to_string() + "=" + most.to_string();
       }
       p = next;
@@ -39,7 +39,7 @@ function test_pieces_join(): test.TestOutcome {
   let (second, _) = music.played(q, 589, RATE);
   let same = first.len() + second.len() == all.len();
   for k in 0..all.len() {
-    let v = if (k < first.len()) { first[k] } else { second[k - first.len()] };
+    let v = if k < first.len() { first[k] } else { second[k - first.len()] };
     same = same && v == all[k];
   }
   return test.assert_eq(same, true);
@@ -60,7 +60,7 @@ function test_each_sound(): test.TestOutcome {
   for bit in 0..12 {
     let (samples, _) = music.played(music.with_sounds(music.silent(), 1 << bit, RATE), 1000, RATE);
     let most = loudest(samples);
-    if (most < 1000 || most > 9000) {
+    if most < 1000 || most > 9000 {
       bad += " " + bit.to_string() + "=" + most.to_string();
     }
   }

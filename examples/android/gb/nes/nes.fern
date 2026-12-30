@@ -55,10 +55,10 @@ pub function press(m: Machine, keys: i32, two: i32): () {
 
 // The machine runs for `seconds` seconds, to the end of an instruction.
 pub function run(m: Machine, seconds: f64): () {
-  let clock = if (block.get(m.g, state.SLOW) != 0) { state.CLOCK_50 } else { state.CLOCK };
+  let clock = if block.get(m.g, state.SLOW) != 0 { state.CLOCK_50 } else { state.CLOCK };
   let from = block.get(m.g, state.CYCLES);
   let cycles = (seconds * (clock as f64)) as i32;
-  while (block.get(m.g, state.CYCLES) - from < cycles) {
+  while block.get(m.g, state.CYCLES) - from < cycles {
     cpu.step(m.g);
   }
 }
@@ -66,29 +66,29 @@ pub function run(m: Machine, seconds: f64): () {
 // The byte at `a` of the memory of the console or of the cartridge.
 pub function peek(m: Machine, a: i32): i32 {
   let at = place(m, a);
-  return if (at < 0) { 0 } else { block.byte(m.g, at) };
+  return if at < 0 { 0 } else { block.byte(m.g, at) };
 }
 
 pub function poke(m: Machine, a: i32, v: i32): () {
   let at = place(m, a);
-  if (at >= 0) {
+  if at >= 0 {
     block.set_byte(m.g, at, v);
   }
 }
 
 function place(m: Machine, a: i32): i32 {
-  if (a < 0x2000) {
+  if a < 0x2000 {
     return state.RAM + (a & 0x7FF);
   }
   let at = block.get(m.g, state.PRG6) + (a & 0x1FFF);
-  return if (a >= 0x6000 && a < 0x8000 && at < state.ROM) { at } else { -1 };
+  return if a >= 0x6000 && a < 0x8000 && at < state.ROM { at } else { -1 };
 }
 
 // Each read at `a` of the program gives `v`, if the byte is `was` or if `was`
 // is -1. The result is not empty when there was room for the code.
 pub function patched(m: Machine, a: i32, v: i32, was: i32): i32[] {
   let n = block.get(m.g, state.CODES / 4);
-  if (n == state.MOST_CODES) {
+  if n == state.MOST_CODES {
     return [];
   }
   block.set(m.g, state.CODES / 4 + 1 + n * 3, a);
@@ -130,7 +130,7 @@ pub function unsaved(m: Machine): bool {
 pub function saved(m: Machine): u8[] {
   block.set(m.g, state.RAM_DIRTY, 0);
   let n = state.SAVE_BYTES;
-  while (n > 0x2000 && empty(m.g, state.SAVE + n - 0x2000)) {
+  while n > 0x2000 && empty(m.g, state.SAVE + n - 0x2000) {
     n -= 0x2000;
   }
   return block.take(m.g, state.SAVE, n);
@@ -139,7 +139,7 @@ pub function saved(m: Machine): u8[] {
 // The 8 KB at the offset `at` have no byte but 0.
 function empty(g: block.Block, at: i32): bool {
   for k in 0..0x800 {
-    if (block.get(g, at / 4 + k) != 0) {
+    if block.get(g, at / 4 + k) != 0 {
       return false;
     }
   }
@@ -149,7 +149,7 @@ function empty(g: block.Block, at: i32): bool {
 // Puts the bytes of a file in the memory of the cartridge. The result is
 // false for a file that is not such a memory.
 pub function restore(m: Machine, bytes: [u8]): bool {
-  if (!m.battery || bytes.len() == 0 || bytes.len() > state.SAVE_BYTES || bytes.len() % 0x2000 != 0) {
+  if !m.battery || bytes.len() == 0 || bytes.len() > state.SAVE_BYTES || bytes.len() % 0x2000 != 0 {
     return false;
   }
   block.put(m.g, state.SAVE, bytes);
@@ -177,11 +177,11 @@ pub function snapshot(m: Machine): u8[] {
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of a ROM of this size and chip.
 pub function resume(m: Machine, bytes: [u8]): bool {
-  if (bytes.len() != state.ROM || block.word_of(bytes, state.FORM) != FORM_NOW) {
+  if bytes.len() != state.ROM || block.word_of(bytes, state.FORM) != FORM_NOW {
     return false;
   }
   for word in [state.SIZE, state.MAPPER, state.PRG_BYTES] {
-    if (block.word_of(bytes, word) != block.get(m.g, word)) {
+    if block.word_of(bytes, word) != block.get(m.g, word) {
       return false;
     }
   }

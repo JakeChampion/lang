@@ -26,7 +26,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 function shown(sheet: css.Stylesheet, r: i32): string {
   let out = sheet.name(r) + "[" + sheet.prelude(r) + "]{";
   for d in sheet.declarations(r) {
-    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+    out += d.name + "=" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
   for sel in sheet.selectors(r) {
     out += "<" + sheet.selector_text(sel) + ":" + sheet.specificity(sel).to_string() + ":" + sheet.pseudo_element(sel) + ">";
@@ -51,7 +51,7 @@ function read(text: string): string {
 function style(text: string): string {
   let out = "";
   for d in css.parse_declarations(text) {
-    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+    out += d.name + "=" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
   return out;
 }
@@ -61,8 +61,8 @@ function times(s: string, n: i32): string {
   let out = "";
   let part = s;
   let k = n;
-  while (k > 0) {
-    if ((k & 1) != 0) {
+  while k > 0 {
+    if (k & 1) != 0 {
       out += part;
     }
     part += part;
@@ -126,7 +126,7 @@ function kinds(text: string): string {
   let out = "";
   for r in sheet.rules() {
     for k in 0..all.len() {
-      if (sheet.kind(r) == all[k]) {
+      if sheet.kind(r) == all[k] {
         out += letters[k];
       }
     }
@@ -172,7 +172,7 @@ function test_at_rules(): test.TestOutcome {
 function url_of(text: string, n: i32): string {
   let sheet = css.parse(text);
   let rules = sheet.rules();
-  return if (n < rules.len()) { sheet.url(rules[n]) } else { "no rule" };
+  return if n < rules.len() { sheet.url(rules[n]) } else { "no rule" };
 }
 
 function test_urls(): test.TestOutcome {
@@ -194,7 +194,7 @@ function test_urls(): test.TestOutcome {
 // and its value.
 function reread(text: string): string {
   let d = css.parse_declarations(text)[0];
-  return style(d.name + ":" + d.value + (if (d.important) { "!important" } else { "" }));
+  return style(d.name + ":" + d.value + (if d.important { "!important" } else { "" }));
 }
 
 function test_style_attributes(): test.TestOutcome {
@@ -227,7 +227,7 @@ const XHTML: string = "@namespace 'http://www.w3.org/1999/xhtml';";
 function walk(sheet: css.Stylesheet, sel: i32, d: xml.Document, path: i32[]): string {
   let node = path[path.len() - 1];
   let out = "";
-  if (sheet.matches(sel, d, path)) {
+  if sheet.matches(sel, d, path) {
     if let Some(id) = d.attribute(node, "id") {
       out = id + " ";
     }
@@ -248,7 +248,7 @@ function ids_in(head: string, selector: string): string {
   };
   for r in sheet.rules() {
     let sels = sheet.selectors(r);
-    if (sels.len() > 0) {
+    if sels.len() > 0 {
       return walk(sheet, sels[0], d, [d.root()]).trim();
     }
   }
@@ -460,7 +460,7 @@ function test_bad_selectors(): test.TestOutcome {
   ];
   for selector in bad {
     let found = ids(selector);
-    if (found != "invalid") {
+    if found != "invalid" {
       return test.fail("the selector `" + selector + "` gives `" + found + "`");
     }
   }
@@ -534,7 +534,7 @@ function joined(a: u8[], b: u8[]): u8[] {
 function utf16(text: string, little: bool): u8[] {
   let out: u8[] = [];
   for b in text.bytes() {
-    out = if (little) { out.append(b).append(0u8) } else { out.append(0u8).append(b) };
+    out = if little { out.append(b).append(0u8) } else { out.append(0u8).append(b) };
   }
   return out;
 }
@@ -572,12 +572,12 @@ function test_encodings(): test.TestOutcome {
 // at the start of a text.
 function rereads(sheet: css.Stylesheet, sel: i32): bool {
   let text = sheet.selector_text(sel);
-  if (text.contains("|")) {
+  if text.contains("|") {
     return true;
   }
   let again = css.parse("x{}" + text + "{}");
   let rules = again.rules();
-  if (rules.len() != 2 || again.selectors(rules[1]).len() != 1) {
+  if rules.len() != 2 || again.selectors(rules[1]).len() != 1 {
     return false;
   }
   let one = again.selectors(rules[1])[0];
@@ -588,7 +588,7 @@ function rereads(sheet: css.Stylesheet, sel: i32): bool {
 // Is `name` made only of small letters and hyphens?
 function is_plain(name: string): bool {
   for b in name.bytes() {
-    if (b != 45u8 && (b < 97u8 || b > 122u8)) {
+    if b != 45u8 && (b < 97u8 || b > 122u8) {
       return false;
     }
   }
@@ -597,10 +597,10 @@ function is_plain(name: string): bool {
 
 // Does the declaration `d` read again from its name and its value?
 function redeclares(d: css.Declaration): bool {
-  if (!is_plain(d.name)) {
+  if !is_plain(d.name) {
     return true;
   }
-  let again = css.parse_declarations(d.name + ":" + d.value + (if (d.important) { "!important" } else { "" }));
+  let again = css.parse_declarations(d.name + ":" + d.value + (if d.important { "!important" } else { "" }));
   return again.len() == 1 && again[0].name == d.name && again[0].value == d.value && again[0].important == d.important;
 }
 
@@ -608,18 +608,18 @@ function redeclares(d: css.Declaration): bool {
 // `r`, or "".
 function rule_fault(sheet: css.Stylesheet, d: xml.Document, r: i32): string {
   for sel in sheet.selectors(r) {
-    if (sheet.selector_text(sel) == "" || walk(sheet, sel, d, [d.root()]).len() > 3 * ALL.len()) {
+    if sheet.selector_text(sel) == "" || walk(sheet, sel, d, [d.root()]).len() > 3 * ALL.len() {
       return "the selector " + sel.to_string() + " is not correct";
     }
-    if (!rereads(sheet, sel)) {
+    if !rereads(sheet, sel) {
       return "the selector " + sheet.selector_text(sel) + " changes when it is read again";
     }
   }
   for decl in sheet.declarations(r) {
-    if (decl.name == "") {
+    if decl.name == "" {
       return "a declaration has no name";
     }
-    if (!redeclares(decl)) {
+    if !redeclares(decl) {
       return "the declaration " + decl.name + ":" + decl.value + " changes when it is read again";
     }
   }
@@ -636,16 +636,16 @@ function check_any(input: u8[]): test.TestOutcome {
   };
   let level = sheet.rules();
   let seen = 0;
-  while (level.len() > 0) {
+  while level.len() > 0 {
     let next: i32[] = [];
     for r in level {
       seen += 1;
       let fault = rule_fault(sheet, d, r);
-      if (fault != "") {
+      if fault != "" {
         return test.fail(fault);
       }
       for inner in sheet.rules_in(r) {
-        if (inner <= r) {
+        if inner <= r {
           return test.fail("the rule " + inner.to_string() + " is in the block of a later rule");
         }
         next = next.append(inner);

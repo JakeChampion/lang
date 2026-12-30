@@ -206,7 +206,7 @@ function has_flag(p: P, d: i32, flag: i32): bool {
 @inline
 function set_flag(p: P, d: i32, flag: i32, on: bool): P {
   let f = sget(p, d, S_FLAGS);
-  if (on == ((f & flag) != 0)) {
+  if on == ((f & flag) != 0) {
     return p;
   }
   return sset(p, d, S_FLAGS, f ^ flag);
@@ -216,10 +216,10 @@ function set_flag(p: P, d: i32, flag: i32, on: bool): P {
 // at the end of every line, and nothing after it.
 @inline
 function at(src: u8[], le: i32, i: i32): i32 {
-  if (i < le) {
+  if i < le {
     return src[i] as i32;
   }
-  if (i == le) {
+  if i == le {
     return 10;
   }
   return 0;
@@ -231,7 +231,7 @@ function is_space_or_tab(c: i32): bool {
 }
 
 function can_contain(parent: i32, child: i32): bool {
-  if (parent == DOCUMENT || parent == QUOTE || parent == ITEM) {
+  if parent == DOCUMENT || parent == QUOTE || parent == ITEM {
     return child != ITEM;
   }
   return parent == LIST && child == ITEM;
@@ -247,11 +247,11 @@ function accepts_lines(k: i32): bool {
 function first_nonspace(src: u8[], le: i32, off: i32, col: i32): (i32, i32) {
   let i = off;
   let c = col;
-  while (i < le) {
+  while i < le {
     let b = src[i];
-    if (b == b' ') {
+    if b == b' ' {
       c += 1;
-    } else if (b == b'\t') {
+    } else if b == b'\t' {
       c += 4 - (c & 3);
     } else {
       break;
@@ -269,17 +269,17 @@ function advance(src: u8[], le: i32, off0: i32, col0: i32, partial0: bool, count
   let col = col0;
   let partial = partial0;
   let left = count;
-  while (left > 0 && off <= le) {
-    if (off < le && src[off] == b'\t') {
+  while left > 0 && off <= le {
+    if off < le && src[off] == b'\t' {
       let tab = 4 - (col & 3);
-      if (columns) {
+      if columns {
         partial = tab > left;
         let step = tab;
-        if (left < tab) {
+        if left < tab {
           step = left;
         }
         col += step;
-        if (!partial) {
+        if !partial {
           off += 1;
         }
         left -= step;
@@ -304,11 +304,11 @@ function advance(src: u8[], le: i32, off0: i32, col0: i32, partial0: bool, count
 function add_line(p: P, off: i32, col: i32, partial: bool, end: i32): P {
   let pad = 0;
   let start = off;
-  if (partial) {
+  if partial {
     start += 1;
     pad = 4 - (col & 3);
   }
-  if (start > end) {
+  if start > end {
     start = end;
   }
   return P { ...p, segs: p.segs.with(p.nseg, seg(start, end, pad)), nseg: p.nseg + 1 };
@@ -317,7 +317,7 @@ function add_line(p: P, off: i32, col: i32, partial: bool, end: i32): P {
 // Closes open blocks until the block at `depth` is the deepest open block.
 function close_below(p: P, src: u8[], depth: i32): P {
   let q = p;
-  while (q.depth - 1 > depth) {
+  while q.depth - 1 > depth {
     q = close_top(q, src);
   }
   return q;
@@ -326,13 +326,13 @@ function close_below(p: P, src: u8[], depth: i32): P {
 // What the parent of the block at `d` needs to know of it when it closes.
 function last_info(p: P, d: i32, k: i32): i32 {
   let info = 0;
-  if (has_flag(p, d, F_BLANK)) {
+  if has_flag(p, d, F_BLANK) {
     info = L_BLANK;
   }
   let last = sget(p, d, S_LAST);
-  if (k == LIST || k == ITEM && last != NONE) {
+  if k == LIST || k == ITEM && last != NONE {
     info |= L_DEEP;
-    if (ends_blank(last)) {
+    if ends_blank(last) {
       info |= L_DEEP_BLANK;
     }
   }
@@ -343,7 +343,7 @@ function last_info(p: P, d: i32, k: i32): i32 {
 // A list or an item ends with one when its last child does.
 @inline
 function ends_blank(info: i32): bool {
-  if ((info & L_DEEP) != 0) {
+  if (info & L_DEEP) != 0 {
     return (info & L_DEEP_BLANK) != 0;
   }
   return (info & L_BLANK) != 0;
@@ -355,14 +355,14 @@ function ends_blank(info: i32): bool {
 // list. A paragraph that holds only link reference definitions is not a
 // block, so the check for a paragraph waits until it closes.
 function check_loose(p: P, parent: i32, last: i32): P {
-  if (last == NONE) {
+  if last == NONE {
     return p;
   }
   let k = skind(p, parent);
-  if (k == ITEM && ends_blank(last)) {
+  if k == ITEM && ends_blank(last) {
     return set_flag(p, parent - 1, F_LOOSE, true);
   }
-  if (k == LIST && ((last & L_BLANK) != 0 || (last & L_DEEP_BLANK) != 0)) {
+  if k == LIST && ((last & L_BLANK) != 0 || (last & L_DEEP_BLANK) != 0) {
     return set_flag(p, parent, F_LOOSE, true);
   }
   return p;
@@ -372,17 +372,17 @@ function close_top(p0: P, src: u8[]): P {
   let d = p0.depth - 1;
   let k = skind(p0, d);
   let p = P { ...p0, depth: d };
-  if (k == PARAGRAPH) {
+  if k == PARAGRAPH {
     let (q, has_text) = take_defs(p, src, d);
-    if (!has_text) {
+    if !has_text {
       return q;
     }
     p = q;
   }
-  if (has_flag(p, d, F_PARA)) {
+  if has_flag(p, d, F_PARA) {
     p = check_loose(p, d - 1, sget(p, d - 1, S_LAST));
   }
-  if (p.kept.on) {
+  if p.kept.on {
     p = place(p, src, d, k);
   }
   p = write_record(p, src, d, k);
@@ -397,19 +397,19 @@ function place(p: P, src: u8[], d: i32, k: i32): P {
   let line = p.kept.line;
   let el = line - 1;
   let ec = p.kept.prev;
-  if (p.kept.end) {
+  if p.kept.end {
     el = line;
-  } else if (has_flag(p, d, F_FENCED) || k == HEADING && atx_width(src, sget(p, d, S_COL)) == 0) {
+  } else if has_flag(p, d, F_FENCED) || k == HEADING && atx_width(src, sget(p, d, S_COL)) == 0 {
     el = line;
     ec = p.kept.cur;
   }
   let r = p.log.len() / 2;
-  if (k == QUOTE || k == LIST || k == ITEM) {
+  if k == QUOTE || k == LIST || k == ITEM {
     r = sget(p, d, S_LOG) / 2;
   }
   let sc = column(src, sget(p, d, S_COL));
   let off = sc - 1;
-  if (k == HEADING) {
+  if k == HEADING {
     off += atx_width(src, sget(p, d, S_COL));
   }
   let sl = sget(p, d, S_LINE);
@@ -421,7 +421,7 @@ function place(p: P, src: u8[], d: i32, k: i32): P {
 // before the inline text.
 function record(rec0: i32[], r: i32, sl: i32, sc: i32, el: i32, ec: i32, off: i32): i32[] {
   let rec = rec0;
-  while (rec.len() < (r + 1) * POS_FIELDS) {
+  while rec.len() < (r + 1) * POS_FIELDS {
     rec = rec.append(0);
   }
   let i = r * POS_FIELDS;
@@ -432,10 +432,10 @@ function record(rec0: i32[], r: i32, sl: i32, sc: i32, el: i32, ec: i32, off: i3
 // cmark, the first line starts after a byte order mark.
 function column(src: u8[], i: i32): i32 {
   let j = i;
-  while (j > 0 && src[j - 1] != b'\n' && src[j - 1] != b'\r') {
+  while j > 0 && src[j - 1] != b'\n' && src[j - 1] != b'\r' {
     j -= 1;
   }
-  if (j == 0) {
+  if j == 0 {
     j = bom_length(src);
   }
   return i - j + 1;
@@ -446,10 +446,10 @@ function column(src: u8[], i: i32): i32 {
 // cannot start an ATX heading.
 function atx_width(src: u8[], i: i32): i32 {
   let le = i;
-  while (le < src.len() && src[le] != b'\n' && src[le] != b'\r') {
+  while le < src.len() && src[le] != b'\n' && src[le] != b'\r' {
     le += 1;
   }
-  if (le == i || src[i] != b'#') {
+  if le == i || src[i] != b'#' {
     return 0;
   }
   return atx_start(src, le, i);
@@ -467,16 +467,16 @@ function next_line(p: P, line: i32, ls: i32, le: i32): P {
 function write_record(p: P, src: u8[], d: i32, k: i32): P {
   let to = p.nseg;
   let from = sget(p, d, S_FROM);
-  if (k == PARAGRAPH || k == HTML || k == RULE) {
+  if k == PARAGRAPH || k == HTML || k == RULE {
     return P { ...p, log: p.log.append(head(k, 0)).append(span(from, to)) };
   }
-  if (k == HEADING) {
+  if k == HEADING {
     return P { ...p, log: p.log.append(head(k, sget(p, d, S_A))).append(span(from, to)) };
   }
-  if (k == CODE) {
+  if k == CODE {
     return write_code(p, src, d, from, to);
   }
-  if (k == LIST) {
+  if k == LIST {
     return write_list(p, d);
   }
   return P { ...p, log: p.log.append(head(END, k)).append(0i64) };
@@ -484,11 +484,11 @@ function write_record(p: P, src: u8[], d: i32, k: i32): P {
 
 // An indented code block has no blank lines at its end.
 function write_code(p: P, src: u8[], d: i32, from: i32, end: i32): P {
-  if (has_flag(p, d, F_FENCED)) {
+  if has_flag(p, d, F_FENCED) {
     return P { ...p, log: p.log.append(head(CODE | F_FENCED, 0)).append(span(from, end)) };
   }
   let to = end;
-  while (to > from && blank_segment(src, p.segs[to - 1])) {
+  while to > from && blank_segment(src, p.segs[to - 1]) {
     to -= 1;
   }
   return P { ...p, log: p.log.append(head(CODE, 0)).append(span(from, to)) };
@@ -498,11 +498,11 @@ function write_code(p: P, src: u8[], d: i32, from: i32, end: i32): P {
 // where it starts, and an END record.
 function write_list(p: P, d: i32): P {
   let flags = sget(p, d, S_FLAGS) & F_ORDERED;
-  if (sget(p, d, S_A) == 41) {
+  if sget(p, d, S_A) == 41 {
     flags |= F_PAREN;
   }
   let kind = flags | LIST;
-  if (!has_flag(p, d, F_LOOSE)) {
+  if !has_flag(p, d, F_LOOSE) {
     kind |= F_TIGHT;
   }
   let r = sget(p, d, S_LOG);
@@ -515,23 +515,23 @@ function write_list(p: P, d: i32): P {
 // the byte `start` of the line.
 function add_child(p0: P, src: u8[], depth: i32, k: i32, line: i32, start: i32): P {
   let p = close_below(p0, src, depth);
-  while (!can_contain(skind(p, p.depth - 1), k)) {
+  while !can_contain(skind(p, p.depth - 1), k) {
     p = close_top(p, src);
   }
   let parent = p.depth - 1;
   let flags = 0;
-  if (k == PARAGRAPH) {
+  if k == PARAGRAPH {
     flags = F_PARA;
   } else {
     p = check_loose(p, parent, sget(p, parent, S_LAST));
   }
   let d = p.depth;
   let at = d * SS;
-  if (at + SS > p.st.len()) {
+  if at + SS > p.st.len() {
     p = P { ...p, st: grow(p.st) };
   }
   let r = p.log.len();
-  if (k == QUOTE || k == LIST || k == ITEM) {
+  if k == QUOTE || k == LIST || k == ITEM {
     p = P { ...p, log: p.log.append(head(k, 0)).append(0i64) };
   }
   let from = p.nseg;
@@ -571,7 +571,7 @@ function source_end(src: u8[], segs: i64[], from: i32, to: i32): i32 {
   let next = seg_start(segs[from]);
   for k in from..to {
     let s = segs[k];
-    if (seg_pad(s) != 0 || seg_start(s) != next || seg_end(s) >= src.len() || src[seg_end(s)] != b'\n') {
+    if seg_pad(s) != 0 || seg_start(s) != next || seg_end(s) >= src.len() || src[seg_end(s)] != b'\n' {
       return -1;
     }
     next = seg_end(s) + 1;
@@ -583,7 +583,7 @@ function source_end(src: u8[], segs: i64[], from: i32, to: i32): i32 {
 // `found`. Gives the end of the definitions in the text of the segments.
 function read_defs(src: u8[], segs: i64[], from: i32, to: i32, found: Map[string, refs.Ref]): (i32, Map[string, refs.Ref]) {
   let stop = source_end(src, segs, from, to);
-  if (stop >= 0) {
+  if stop >= 0 {
     let start = seg_start(segs[from]);
     let (end, defs) = refs.take_defs(src, start, stop, found);
     return (end - start, defs);
@@ -602,7 +602,7 @@ pub function table_columns(src: u8[], segs: i64[], header: i32): i32[] {
 // definitions. The lines before its header remain inline paragraph text.
 function contains_table(src: u8[], segs: i64[], from: i32, to: i32): bool {
   for header in from..to - 1 {
-    if (table_columns(src, segs, header).len() > 0) {
+    if table_columns(src, segs, header).len() > 0 {
       return true;
     }
   }
@@ -614,20 +614,20 @@ function contains_table(src: u8[], segs: i64[], from: i32, to: i32): bool {
 function take_defs(p: P, src: u8[], d: i32): (P, bool) {
   let from = sget(p, d, S_FROM);
   let to = p.nseg;
-  if (from == to) {
+  if from == to {
     return (p, false);
   }
   let first = p.segs[from];
-  if (seg_pad(first) > 0 || src[seg_start(first)] != b'[') {
+  if seg_pad(first) > 0 || src[seg_start(first)] != b'[' {
     return (p, true);
   }
-  if (p.kept.tables && contains_table(src, p.segs, from, to)) {
+  if p.kept.tables && contains_table(src, p.segs, from, to) {
     return (p, true);
   }
   let (end, found) = read_defs(src, p.segs, from, to, p.kept.refs);
   let k = from;
   let pos = 0;
-  while (pos < end) {
+  while pos < end {
     let s = p.segs[k];
     pos += seg_pad(s) + seg_end(s) - seg_start(s) + 1;
     k += 1;
@@ -638,7 +638,7 @@ function take_defs(p: P, src: u8[], d: i32): (P, bool) {
 
 function blank_segment(src: u8[], s: i64): bool {
   for i in seg_start(s)..seg_end(s) {
-    if (!is_space_or_tab(src[i] as i32)) {
+    if !is_space_or_tab(src[i] as i32) {
       return false;
     }
   }
@@ -648,17 +648,17 @@ function blank_segment(src: u8[], s: i64): bool {
 // The length of a closing code fence of `fence` at `i`, or 0.
 function closing_fence(src: u8[], le: i32, i: i32, fence: i32): i32 {
   let j = i;
-  while (at(src, le, j) == fence) {
+  while at(src, le, j) == fence {
     j += 1;
   }
   let len = j - i;
-  if (len < 3) {
+  if len < 3 {
     return 0;
   }
-  while (is_space_or_tab(at(src, le, j))) {
+  while is_space_or_tab(at(src, le, j)) {
     j += 1;
   }
-  if (j != le) {
+  if j != le {
     return 0;
   }
   return len;
@@ -669,16 +669,16 @@ function closing_fence(src: u8[], le: i32, i: i32, fence: i32): i32 {
 function opening_fence(src: u8[], le: i32, i: i32): i32 {
   let fence = at(src, le, i);
   let j = i;
-  while (at(src, le, j) == fence) {
+  while at(src, le, j) == fence {
     j += 1;
   }
   let len = j - i;
-  if (len < 3) {
+  if len < 3 {
     return 0;
   }
-  if (fence == 96) {
+  if fence == 96 {
     for k in j..le {
-      if (src[k] == b'`') {
+      if src[k] == b'`' {
         return 0;
       }
     }
@@ -691,21 +691,21 @@ function opening_fence(src: u8[], le: i32, i: i32): i32 {
 @inline
 function atx_start(src: u8[], le: i32, i: i32): i32 {
   let j = i;
-  while (at(src, le, j) == 35 && j - i < 7) {
+  while at(src, le, j) == 35 && j - i < 7 {
     j += 1;
   }
   let level = j - i;
-  if (level > 6) {
+  if level > 6 {
     return 0;
   }
   let c = at(src, le, j);
-  if (c == 10) {
+  if c == 10 {
     return level + 1;
   }
-  if (!is_space_or_tab(c)) {
+  if !is_space_or_tab(c) {
     return 0;
   }
-  while (is_space_or_tab(at(src, le, j))) {
+  while is_space_or_tab(at(src, le, j)) {
     j += 1;
   }
   return j - i;
@@ -716,16 +716,16 @@ function atx_start(src: u8[], le: i32, i: i32): i32 {
 function setext_level(src: u8[], le: i32, i: i32): i32 {
   let c = at(src, le, i);
   let j = i;
-  while (at(src, le, j) == c) {
+  while at(src, le, j) == c {
     j += 1;
   }
-  while (is_space_or_tab(at(src, le, j))) {
+  while is_space_or_tab(at(src, le, j)) {
     j += 1;
   }
-  if (j != le) {
+  if j != le {
     return 0;
   }
-  if (c == 61) {
+  if c == 61 {
     return 1;
   }
   return 2;
@@ -735,14 +735,14 @@ function setext_level(src: u8[], le: i32, i: i32): i32 {
 // tabs between them.
 function is_rule(src: u8[], le: i32, i: i32): bool {
   let c = at(src, le, i);
-  if (c != 42 && c != 45 && c != 95) {
+  if c != 42 && c != 45 && c != 95 {
     return false;
   }
   let count = 0;
   let j = i;
   let d = c;
-  while (d == c || is_space_or_tab(d)) {
-    if (d == c) {
+  while d == c || is_space_or_tab(d) {
+    if d == c {
       count += 1;
     }
     j += 1;
@@ -755,10 +755,10 @@ function is_rule(src: u8[], le: i32, i: i32): bool {
 // sequence of `#` and without the spaces at its end.
 function atx_text_end(src: u8[], start: i32, le: i32): i32 {
   let (e, k) = trailing_hashes(src, start, le);
-  if (k != e - 1 && k >= start && is_space_or_tab(src[k] as i32)) {
+  if k != e - 1 && k >= start && is_space_or_tab(src[k] as i32) {
     return rtrim(src, start, k);
   }
-  if (k != e - 1 && k < start) {
+  if k != e - 1 && k < start {
     return start;
   }
   return e;
@@ -770,7 +770,7 @@ function atx_text_end(src: u8[], start: i32, le: i32): i32 {
 // heading, a line of only `#` keeps them.
 function chopped_end(src: u8[], ls: i32, le: i32): i32 {
   let (e, k) = trailing_hashes(src, ls, le);
-  if (k != e - 1 && k >= ls && is_space_or_tab(src[k] as i32)) {
+  if k != e - 1 && k >= ls && is_space_or_tab(src[k] as i32) {
     return rtrim(src, ls, k);
   }
   return e;
@@ -782,7 +782,7 @@ function chopped_end(src: u8[], ls: i32, le: i32): i32 {
 function trailing_hashes(src: u8[], start: i32, end: i32): (i32, i32) {
   let e = rtrim(src, start, end);
   let k = e - 1;
-  while (k >= start && src[k] == b'#') {
+  while k >= start && src[k] == b'#' {
     k -= 1;
   }
   return (e, k);
@@ -790,7 +790,7 @@ function trailing_hashes(src: u8[], start: i32, end: i32): (i32, i32) {
 
 function rtrim(src: u8[], start: i32, end: i32): i32 {
   let e = end;
-  while (e > start && refs.is_space(src[e - 1] as i32)) {
+  while e > start && refs.is_space(src[e - 1] as i32) {
     e -= 1;
   }
   return e;
@@ -807,7 +807,7 @@ pub function parse_options(source: u8[], positions: bool, tables: bool): Doc {
   let n = src.len();
   let ends = __alloc_u8(14).with(10, 1 as u8).with(13, 1 as u8);
   let lines = __count_byte_bytes(src, 10) + 1;
-  if (__memchr_bytes(src, 13, 0) < 0) {
+  if __memchr_bytes(src, 13, 0) < 0 {
     ends = [];
   } else {
     lines += __count_byte_bytes(src, 13);
@@ -817,20 +817,20 @@ pub function parse_options(source: u8[], positions: bool, tables: bool): Doc {
   let p = P { log: [], segs: __alloc_i64(lines), nseg: 0, st: st, depth: 1, pos: [], kept: kept };
   let pos = bom_length(src);
   let line = 0;
-  while (pos < n) {
+  while pos < n {
     let le = line_end(src, pos, ends);
     line += 1;
-    if (positions) {
+    if positions {
       p = next_line(p, line, pos, le);
     }
     p = process_line(p, src, pos, le, line);
     pos = le + 1;
-    if (le + 1 < n && src[le] == b'\r' && src[le + 1] == b'\n') {
+    if le + 1 < n && src[le] == b'\r' && src[le + 1] == b'\n' {
       pos += 1;
     }
   }
   p = P { ...p, kept: Kept { ...p.kept, prev: p.kept.cur, end: true } };
-  while (p.depth > 1) {
+  while p.depth > 1 {
     p = close_top(p, src);
   }
   return Doc { src: src, log: p.log, segs: p.segs, refs: p.kept.refs, pos: p.pos, lines: line, last: p.kept.prev };
@@ -851,7 +851,7 @@ pub function (d: Doc) text_base(r: i32): (i32, i32) {
 
 // 3 when the source starts with a UTF-8 byte order mark, and 0 otherwise.
 function bom_length(s: u8[]): i32 {
-  if (s.len() >= 3 && s[0] == 0xEF as u8 && s[1] == 0xBB as u8 && s[2] == 0xBF as u8) {
+  if s.len() >= 3 && s[0] == 0xEF as u8 && s[1] == 0xBB as u8 && s[2] == 0xBF as u8 {
     return 3;
   }
   return 0;
@@ -861,11 +861,11 @@ function bom_length(s: u8[]): i32 {
 // source with a carriage return gives the table of line ending bytes `ends`,
 // and other sources give an empty table.
 function line_end(src: u8[], pos: i32, ends: u8[]): i32 {
-  if (ends.len() > 0) {
+  if ends.len() > 0 {
     return __scan_set_bytes(src, pos, ends);
   }
   let le = __memchr_bytes(src, 10, pos);
-  if (le < 0) {
+  if le < 0 {
     return src.len();
   }
   return le;
@@ -873,13 +873,13 @@ function line_end(src: u8[], pos: i32, ends: u8[]): i32 {
 
 // The source with each NUL byte replaced by U+FFFD.
 function without_nul(s: u8[]): u8[] {
-  if (__memchr_bytes(s, 0, 0) < 0) {
+  if __memchr_bytes(s, 0, 0) < 0 {
     return s;
   }
   let b = buf_new(s.len() + 16);
   let from = 0;
   let i = __memchr_bytes(s, 0, 0);
-  while (i >= 0) {
+  while i >= 0 {
     buf_push_bytes_range(b, s, from, i);
     buf_push(b, "�");
     from = i + 1;
@@ -899,19 +899,19 @@ function process_line(p0: P, src: u8[], ls: i32, le: i32, line: i32): P {
   let partial = false;
   let i = 1;
   let all = true;
-  while (i < p.depth) {
-    if (skind(p, i) == LIST) {
+  while i < p.depth {
+    if skind(p, i) == LIST {
       let (q, stop) = list_line(p, src, le, i, off, col, partial);
-      if (stop) {
+      if stop {
         return q;
       }
       p = q;
     }
     let (verdict, o, c, t) = continues(p, src, le, i, off, col, partial);
-    if (verdict == ENDS) {
+    if verdict == ENDS {
       return close_top(p, src);
     }
-    if (verdict == STOPS) {
+    if verdict == STOPS {
       all = false;
       break;
     }
@@ -925,10 +925,10 @@ function process_line(p0: P, src: u8[], ls: i32, le: i32, line: i32): P {
   let cd = matched;
   let ck = skind(p, cd);
   let (fns, fnscol) = first_nonspace(src, le, off, col);
-  while (ck != CODE && ck != HTML && may_open(src, le, fns, fnscol - col, maybe_lazy)) {
+  while ck != CODE && ck != HTML && may_open(src, le, fns, fnscol - col, maybe_lazy) {
     let (q, started, o, c, t) = open_block(p, src, le, line, cd, all, maybe_lazy, off, col, partial, fns, fnscol);
     p = q;
-    if (!started) {
+    if !started {
       break;
     }
     off = o;
@@ -940,7 +940,7 @@ function process_line(p0: P, src: u8[], ls: i32, le: i32, line: i32): P {
     cd = p.depth - 1;
     ck = skind(p, cd);
     maybe_lazy = false;
-    if (accepts_lines(ck)) {
+    if accepts_lines(ck) {
       break;
     }
   }
@@ -954,14 +954,14 @@ function process_line(p0: P, src: u8[], ls: i32, le: i32, line: i32): P {
 // line stops.
 function list_line(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool): (P, bool) {
   let (fns, fnscol) = first_nonspace(src, le, off, col);
-  if (fns != le) {
+  if fns != le {
     return (set_flag(p, i, F_LIST_BLANK, false), false);
   }
-  if (!has_flag(p, i, F_LIST_BLANK) || fnscol != col) {
+  if !has_flag(p, i, F_LIST_BLANK) || fnscol != col {
     return (set_flag(p, i, F_LIST_BLANK, true), false);
   }
   let k = skind(p, p.depth - 1);
-  if (k == CODE || k == HTML) {
+  if k == CODE || k == HTML {
     return (add_line(p, off, col, partial, le), true);
   }
   return (p, true);
@@ -982,24 +982,24 @@ const ENDS: i32 = 2;
 function continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool): (i32, i32, i32, bool) {
   let (fns, fnscol) = first_nonspace(src, le, off, col);
   let k = skind(p, i);
-  if (k == QUOTE) {
+  if k == QUOTE {
     return quote_continues(src, le, off, col, partial, fns, fnscol - col);
   }
-  if (k == ITEM) {
+  if k == ITEM {
     return item_continues(p, src, le, i, off, col, partial, fns, fnscol);
   }
-  if (k == CODE) {
+  if k == CODE {
     return code_continues(p, src, le, i, off, col, partial, fns, fnscol);
   }
   let blank = fns == le;
-  if (k == HEADING || blank && (k == PARAGRAPH || k == HTML && sget(p, i, S_A) >= 6)) {
+  if k == HEADING || blank && (k == PARAGRAPH || k == HTML && sget(p, i, S_A) >= 6) {
     return (STOPS, off, col, partial);
   }
   return (GOES_ON, off, col, partial);
 }
 
 function quote_continues(src: u8[], le: i32, off: i32, col: i32, partial: bool, fns: i32, indent: i32): (i32, i32, i32, bool) {
-  if (indent <= 3 && fns < le && src[fns] == b'>') {
+  if indent <= 3 && fns < le && src[fns] == b'>' {
     let (o, c, t) = advance(src, le, off, col, partial, indent + 1, true);
     let (o2, c2, t2) = after_quote_marker(src, le, o, c, t);
     return (GOES_ON, o2, c2, t2);
@@ -1011,11 +1011,11 @@ function quote_continues(src: u8[], le: i32, off: i32, col: i32, partial: bool, 
 // line when the item is not empty.
 function item_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool, fns: i32, fnscol: i32): (i32, i32, i32, bool) {
   let width = sget(p, i, S_C) + sget(p, i, S_D);
-  if (fnscol - col >= width) {
+  if fnscol - col >= width {
     let (o, c, t) = advance(src, le, off, col, partial, width, true);
     return (GOES_ON, o, c, t);
   }
-  if (fns == le && (i + 1 < p.depth || sget(p, i, S_LAST) != NONE)) {
+  if fns == le && (i + 1 < p.depth || sget(p, i, S_LAST) != NONE) {
     return (GOES_ON, fns, fnscol, partial && fns == off);
   }
   return (STOPS, off, col, partial);
@@ -1023,12 +1023,12 @@ function item_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, pa
 
 function code_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool, fns: i32, fnscol: i32): (i32, i32, i32, bool) {
   let indent = fnscol - col;
-  if (!has_flag(p, i, F_FENCED)) {
-    if (indent >= 4) {
+  if !has_flag(p, i, F_FENCED) {
+    if indent >= 4 {
       let (o, c, t) = advance(src, le, off, col, partial, 4, true);
       return (GOES_ON, o, c, t);
     }
-    if (fns == le) {
+    if fns == le {
       return (GOES_ON, fns, fnscol, partial && fns == off);
     }
     return (STOPS, off, col, partial);
@@ -1040,14 +1040,14 @@ function code_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, pa
 // block without the indent of the opening fence.
 function fence_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, partial: bool, fns: i32, indent: i32): (i32, i32, i32, bool) {
   let fence = sget(p, i, S_A);
-  if (indent <= 3 && fns < le && src[fns] as i32 == fence && closing_fence(src, le, fns, fence) >= sget(p, i, S_B)) {
+  if indent <= 3 && fns < le && src[fns] as i32 == fence && closing_fence(src, le, fns, fence) >= sget(p, i, S_B) {
     return (ENDS, off, col, partial);
   }
   let o = off;
   let c = col;
   let t = partial;
   let n = sget(p, i, S_C);
-  while (n > 0 && o < le && is_space_or_tab(src[o] as i32)) {
+  while n > 0 && o < le && is_space_or_tab(src[o] as i32) {
     let (o1, c1, t1) = advance(src, le, o, c, t, 1, true);
     o = o1;
     c = c1;
@@ -1060,7 +1060,7 @@ function fence_continues(p: P, src: u8[], le: i32, i: i32, off: i32, col: i32, p
 // Moves the cursor over the space or tab after a `>`, if there is one.
 @inline
 function after_quote_marker(src: u8[], le: i32, off: i32, col: i32, partial: bool): (i32, i32, bool) {
-  if (off < le && is_space_or_tab(src[off] as i32)) {
+  if off < le && is_space_or_tab(src[off] as i32) {
     return advance(src, le, off, col, partial, 1, true);
   }
   return (off, col, partial);
@@ -1071,7 +1071,7 @@ function after_quote_marker(src: u8[], le: i32, off: i32, col: i32, partial: boo
 // digits.
 @inline
 function can_start(c: i32): bool {
-  if (c < 64) {
+  if c < 64 {
     return (0x73FF2C0800000000i64 >> c as i64 & 1i64) != 0i64;
   }
   return c == 95 || c == 96 || c == 126;
@@ -1081,7 +1081,7 @@ function can_start(c: i32): bool {
 // columns.
 @inline
 function may_open(src: u8[], le: i32, fns: i32, indent: i32, maybe_lazy: bool): bool {
-  if (indent >= 4) {
+  if indent >= 4 {
     return !maybe_lazy && fns < le;
   }
   return can_start(at(src, le, fns));
@@ -1092,18 +1092,18 @@ function may_open(src: u8[], le: i32, fns: i32, indent: i32, maybe_lazy: bool): 
 // the start of the block.
 function open_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool, maybe_lazy: bool, off: i32, col: i32, partial: bool, fns: i32, fnscol: i32): (P, bool, i32, i32, bool) {
   let indent = fnscol - col;
-  if (indent >= 4) {
+  if indent >= 4 {
     let (o, c, t) = advance(src, le, off, col, partial, 4, true);
     return (add_child(p, src, cd, CODE, line, o), true, o, c, t);
   }
   let c = at(src, le, fns);
-  if (c == 62) {
+  if c == 62 {
     let (o, c1, t) = advance(src, le, off, col, partial, fns + 1 - off, false);
     let (o2, c2, t2) = after_quote_marker(src, le, o, c1, t);
     return (add_child(p, src, cd, QUOTE, line, fns), true, o2, c2, t2);
   }
   let ck = skind(p, cd);
-  if (c == 35 || c == 96 || c == 126 || c == 60) {
+  if c == 35 || c == 96 || c == 126 || c == 60 {
     return open_leaf(p, src, le, line, cd, c, fns, off, col, partial, ck == PARAGRAPH || maybe_lazy);
   }
   return open_line_block(p, src, le, line, cd, all, c, ck, fns, indent, off, col, partial);
@@ -1112,18 +1112,18 @@ function open_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool, may
 // The blocks that start with `=`, `-`, `*`, `_`, `+` or a digit: a setext
 // heading line, a thematic break and a list item.
 function open_line_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool, c: i32, ck: i32, fns: i32, indent: i32, off: i32, col: i32, partial: bool): (P, bool, i32, i32, bool) {
-  if (ck == PARAGRAPH && (c == 61 || c == 45)) {
+  if ck == PARAGRAPH && (c == 61 || c == 45) {
     let level = setext_level(src, le, fns);
-    if (level > 0) {
+    if level > 0 {
       let (q, heading) = setext(p, src, cd, level);
-      if (heading) {
+      if heading {
         let (o, c1, t) = advance(src, le, off, col, partial, le - off, false);
         return (q, true, o, c1, t);
       }
       return (q, true, off, col, partial);
     }
   }
-  if (!(ck == PARAGRAPH && !all) && is_rule(src, le, fns)) {
+  if !(ck == PARAGRAPH && !all) && is_rule(src, le, fns) {
     let (o, c1, t) = advance(src, le, off, col, partial, le - off, false);
     return (add_child(p, src, cd, RULE, line, fns), true, o, c1, t);
   }
@@ -1133,11 +1133,11 @@ function open_line_block(p: P, src: u8[], le: i32, line: i32, cd: i32, all: bool
 // The blocks that start with `#`, a code fence or `<`: an ATX heading, a
 // fenced code block and an HTML block. Gives the cursor after the start.
 function open_leaf(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, fns: i32, off: i32, col: i32, partial: bool, in_paragraph: bool): (P, bool, i32, i32, bool) {
-  if (c == 35) {
+  if c == 35 {
     let len = atx_start(src, le, fns);
-    if (len > 0) {
+    if len > 0 {
       let level = 0;
-      while (at(src, le, fns + level) == 35) {
+      while at(src, le, fns + level) == 35 {
         level += 1;
       }
       let q = add_child(p, src, cd, HEADING, line, fns);
@@ -1145,9 +1145,9 @@ function open_leaf(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, fns: i3
       return (sset(q, q.depth - 1, S_A, level), true, o, c1, t);
     }
   }
-  if (c == 96 || c == 126) {
+  if c == 96 || c == 126 {
     let len = opening_fence(src, le, fns);
-    if (len > 0) {
+    if len > 0 {
       let q = add_child(p, src, cd, CODE, line, fns);
       let d = q.depth - 1;
       q = set_flag(sset(sset(sset(q, d, S_A, c), d, S_B, len), d, S_C, fns - off), d, F_FENCED, true);
@@ -1155,9 +1155,9 @@ function open_leaf(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, fns: i3
       return (q, true, o, c1, t);
     }
   }
-  if (c == 60) {
+  if c == 60 {
     let hk = tags.block_start(src, fns, le, in_paragraph);
-    if (hk > 0) {
+    if hk > 0 {
       let q = add_child(p, src, cd, HTML, line, fns);
       return (sset(q, q.depth - 1, S_A, hk), true, off, col, partial);
     }
@@ -1170,7 +1170,7 @@ function open_leaf(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, fns: i3
 // result is false.
 function setext(p: P, src: u8[], d: i32, level: i32): (P, bool) {
   let (q, has_text) = take_defs(p, src, d);
-  if (!has_text) {
+  if !has_text {
     return (q, false);
   }
   return (sset(sset(q, d, S_KIND, HEADING), d, S_A, level), true);
@@ -1180,17 +1180,17 @@ function setext(p: P, src: u8[], d: i32, level: i32): (P, bool) {
 // open list.
 function open_item(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, ck: i32, fns: i32, indent: i32, off: i32, col: i32, partial: bool): (P, bool, i32, i32, bool) {
   let (len, ordered, mark, start) = list_marker(src, le, fns, c);
-  if (len == 0 || !refs.is_space(at(src, le, fns + len))) {
+  if len == 0 || !refs.is_space(at(src, le, fns + len)) {
     return (p, false, off, col, partial);
   }
-  if (ck == PARAGRAPH && (ordered && start != 1 || rest_is_blank(src, le, fns + len))) {
+  if ck == PARAGRAPH && (ordered && start != 1 || rest_is_blank(src, le, fns + len)) {
     return (p, false, off, col, partial);
   }
   let (width, o, c1, t) = item_content(src, le, len, fns, off, col, partial);
   let q = p;
   let depth = cd;
   let same = skind(q, cd) == LIST && has_flag(q, cd, F_ORDERED) == ordered && sget(q, cd, S_A) == mark;
-  if (!same) {
+  if !same {
     q = add_child(q, src, cd, LIST, line, fns);
     depth = q.depth - 1;
     q = set_flag(sset(sset(q, depth, S_A, mark), depth, S_B, start), depth, F_ORDERED, ordered);
@@ -1204,17 +1204,17 @@ function open_item(p: P, src: u8[], le: i32, line: i32, cd: i32, c: i32, ck: i32
 // nine digits and `.` or `)`. Gives its length, true when it is ordered, the
 // byte that ends it, and the start number. A length of 0 is no marker.
 function list_marker(src: u8[], le: i32, fns: i32, c: i32): (i32, bool, i32, i32) {
-  if (c == 42 || c == 45 || c == 43) {
+  if c == 42 || c == 45 || c == 43 {
     return (1, false, c, 0);
   }
   let i = fns;
   let start = 0;
-  while (i - fns < 9 && is_digit(at(src, le, i))) {
+  while i - fns < 9 && is_digit(at(src, le, i)) {
     start = start * 10 + src[i] as i32 - 48;
     i += 1;
   }
   let mark = at(src, le, i);
-  if (i == fns || mark != 46 && mark != 41) {
+  if i == fns || mark != 46 && mark != 41 {
     return (0, false, 0, 0);
   }
   return (i + 1 - fns, true, mark, start);
@@ -1227,17 +1227,17 @@ function item_content(src: u8[], le: i32, len: i32, fns: i32, off: i32, col: i32
   let o = o0;
   let c = c0;
   let t = t0;
-  while (c - c0 <= 5 && o < le && is_space_or_tab(src[o] as i32)) {
+  while c - c0 <= 5 && o < le && is_space_or_tab(src[o] as i32) {
     let (o1, c1, t1) = advance(src, le, o, c, t, 1, true);
     o = o1;
     c = c1;
     t = t1;
   }
   let spaces = c - c0;
-  if (spaces < 5 && spaces >= 1 && o < le) {
+  if spaces < 5 && spaces >= 1 && o < le {
     return (len + spaces, o, c, t);
   }
-  if (spaces > 0) {
+  if spaces > 0 {
     let (o1, c1, t1) = advance(src, le, o0, c0, t0, 1, true);
     return (len + 1, o1, c1, t1);
   }
@@ -1251,7 +1251,7 @@ function is_digit(c: i32): bool {
 // True when only spaces and tabs are after `i` on the line.
 function rest_is_blank(src: u8[], le: i32, i: i32): bool {
   let j = i;
-  while (j < le && is_space_or_tab(src[j] as i32)) {
+  while j < le && is_space_or_tab(src[j] as i32) {
     j += 1;
   }
   return j == le;
@@ -1264,25 +1264,25 @@ function add_text(p0: P, src: u8[], le: i32, line: i32, cd: i32, matched: i32, o
   let blank = fns == le;
   let p = mark_blank(p0, cd, blank, line);
   let top = p.depth - 1;
-  if (is_lazy(p, top, cd, matched, blank)) {
+  if is_lazy(p, top, cd, matched, blank) {
     return add_line(p, off, col, partial, le);
   }
-  if (top > cd) {
+  if top > cd {
     p = close_below(p, src, cd);
   }
   let ck = skind(p, cd);
-  if (ck == CODE || ck == HTML) {
+  if ck == CODE || ck == HTML {
     return add_verbatim(p, src, le, cd, ck, off, col, partial, fns);
   }
-  if (blank) {
+  if blank {
     return p;
   }
   let t = partial && fns == off;
-  if (ck == PARAGRAPH) {
+  if ck == PARAGRAPH {
     return add_line(p, fns, fnscol, t, le);
   }
-  if (ck == HEADING) {
-    if (p.kept.on) {
+  if ck == HEADING {
+    if p.kept.on {
       p = P { ...p, kept: Kept { ...p.kept, cur: chopped_end(src, p.kept.ls, le) - p.kept.ls } };
     }
     return add_line(p, fns, fnscol, t, atx_text_end(src, fns, le));
@@ -1302,7 +1302,7 @@ function is_lazy(p: P, top: i32, cd: i32, matched: i32, blank: bool): bool {
 // The line can be the end of an HTML block.
 function add_verbatim(p: P, src: u8[], le: i32, cd: i32, ck: i32, off: i32, col: i32, partial: bool, fns: i32): P {
   let q = add_line(p, off, col, partial, le);
-  if (ck == HTML && tags.block_end(sget(q, cd, S_A), src, fns, le)) {
+  if ck == HTML && tags.block_end(sget(q, cd, S_A), src, fns, le) {
     return close_top(q, src);
   }
   return q;
@@ -1314,13 +1314,13 @@ function add_verbatim(p: P, src: u8[], le: i32, cd: i32, ck: i32, off: i32, col:
 @inline
 function mark_blank(p0: P, cd: i32, blank: bool, line: i32): P {
   let p = p0;
-  if (blank) {
+  if blank {
     p = mark_blank_line(p, cd, line);
-  } else if (has_flag(p, cd, F_BLANK)) {
+  } else if has_flag(p, cd, F_BLANK) {
     p = set_flag(p, cd, F_BLANK, false);
   }
   for d in 0..cd {
-    if (has_flag(p, d, F_BLANK)) {
+    if has_flag(p, d, F_BLANK) {
       p = set_flag(p, d, F_BLANK, false);
     }
   }
@@ -1330,11 +1330,11 @@ function mark_blank(p0: P, cd: i32, blank: bool, line: i32): P {
 // Marks the block at `cd` and its last child for a blank line.
 function mark_blank_line(p0: P, cd: i32, line: i32): P {
   let p = p0;
-  if (cd + 1 < p.depth) {
+  if cd + 1 < p.depth {
     p = set_flag(p, cd + 1, F_BLANK, true);
   } else {
     let last = sget(p, cd, S_LAST);
-    if (last != NONE && (last & L_BLANK) == 0) {
+    if last != NONE && (last & L_BLANK) == 0 {
       p = sset(p, cd, S_LAST, last | L_BLANK);
     }
   }
@@ -1346,13 +1346,13 @@ function mark_blank_line(p0: P, cd: i32, line: i32): P {
 // that is empty on its first line.
 function blank_counts(p: P, d: i32, line: i32): bool {
   let k = skind(p, d);
-  if (k == QUOTE || k == HEADING || k == RULE) {
+  if k == QUOTE || k == HEADING || k == RULE {
     return false;
   }
-  if (k == CODE) {
+  if k == CODE {
     return !has_flag(p, d, F_FENCED);
   }
-  if (k == ITEM) {
+  if k == ITEM {
     return d + 1 < p.depth || sget(p, d, S_LAST) != NONE || sget(p, d, S_LINE) != line;
   }
   return true;

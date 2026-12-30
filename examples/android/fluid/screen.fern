@@ -43,7 +43,7 @@ pub function free_art(a: Art): () {
 pub function advance(f: sim.Fluid, m: fluid.Model, fr: fluid.Frame): (sim.Fluid, fluid.Model) {
   let next = f;
   let model = m;
-  if (fr.burst > 0) {
+  if fr.burst > 0 {
     let (burst, rng) = next.burst(m.cfg, fr.burst, m.rng);
     next = burst;
     model = fluid.Model { ...m, rng: rng };
@@ -60,7 +60,7 @@ pub function advance(f: sim.Fluid, m: fluid.Model, fr: fluid.Frame): (sim.Fluid,
 // The slot with the picture for `key`. `make` draws it when the slot has
 // the picture of another key.
 function fresh(s: Slot, key: string, make: () => draw.Frame): Slot {
-  if (s.key == key && s.tex.id != 0) {
+  if s.key == key && s.tex.id != 0 {
     return s;
   }
   gl.free(s.tex);
@@ -71,7 +71,7 @@ function fresh(s: Slot, key: string, make: () => draw.Frame): Slot {
 }
 
 function backdrop(t: gl.Texture): gl.Texture {
-  if (t.id != 0) {
+  if t.id != 0 {
     return t;
   }
   let f = draw.offscreen(1, 1);
@@ -99,16 +99,16 @@ pub function paint(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.Metric
   let l = m.layout;
   let art = before;
   let size = mt.width.to_string() + "x" + mt.height.to_string() + "@" + mt.font.to_string();
-  if (unfit) {
+  if unfit {
     let note = fresh(art.note, UNFIT + size, (): draw.Frame => overlay.note_frame(fs, mt, UNFIT));
     c.draw(note.tex, (mt.width - note.tex.width) / 2, (mt.height - note.tex.height) / 2, 1.0, 0, mt.height);
     return Art { ...art, note: note };
   }
-  if (m.kid) {
+  if m.kid {
     let part = m.held(ms);
     let exit = fresh(art.exit, ((part * 200.0) as i32).to_string() + size, (): draw.Frame => overlay.exit_frame(mt, part));
     let alpha = 0.25;
-    if (part > 0.0) {
+    if part > 0.0 {
       alpha = 1.0;
     }
     c.draw(exit.tex, l.exit.x, l.exit.y, alpha, 0, mt.height);
@@ -119,7 +119,7 @@ pub function paint(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.Metric
     c.draw(button.tex, l.button.x, l.button.y, 1.0, 0, mt.height);
     art = Art { ...art, button: button };
   }
-  if (m.open) {
+  if m.open {
     let dark = backdrop(art.backdrop);
     c.draw_part(dark, gl.Part { x: 0, y: 0, w: 1, h: 1 }, gl.Part { x: 0, y: 0, w: mt.width, h: mt.height }, 1.0, gl.no_fade(), 0, mt.height);
     let panel = fresh(art.panel, m.speed + size, (): draw.Frame => overlay.panel_frame(fs, mt, l, m.speed));
@@ -131,7 +131,7 @@ pub function paint(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.Metric
     art = Art { ...art, backdrop: dark, panel: panel, list: list };
   }
   let text = m.note_at(ms);
-  if (text.len() > 0) {
+  if text.len() > 0 {
     let note = fresh(art.note, text + size, (): draw.Frame => overlay.note_frame(fs, mt, text));
     // The note goes away in its last 400 ms.
     let alpha = ((m.note_ms - ms) as f64 / 400.0).clamp01();

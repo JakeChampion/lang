@@ -1736,11 +1736,11 @@ function batch_1536(): Case[] {
 function check(cases: Case[]): bool {
   for c in cases {
     let actual = classes.result(c.mode, c.low, c.high, c.minimum, c.maximum);
-    if (actual.len() != c.expected.len()) {
+    if actual.len() != c.expected.len() {
       return false;
     }
     for at in 0..actual.len() {
-      if (actual[at] != c.expected[at]) {
+      if actual[at] != c.expected[at] {
         return false;
       }
     }
@@ -1749,103 +1749,103 @@ function check(cases: Case[]): bool {
 }
 
 pub function run(): bool {
-  if (!check(batch_0())) {
+  if !check(batch_0()) {
     return false;
   }
-  if (!check(batch_48())) {
+  if !check(batch_48()) {
     return false;
   }
-  if (!check(batch_96())) {
+  if !check(batch_96()) {
     return false;
   }
-  if (!check(batch_144())) {
+  if !check(batch_144()) {
     return false;
   }
-  if (!check(batch_192())) {
+  if !check(batch_192()) {
     return false;
   }
-  if (!check(batch_240())) {
+  if !check(batch_240()) {
     return false;
   }
-  if (!check(batch_288())) {
+  if !check(batch_288()) {
     return false;
   }
-  if (!check(batch_336())) {
+  if !check(batch_336()) {
     return false;
   }
-  if (!check(batch_384())) {
+  if !check(batch_384()) {
     return false;
   }
-  if (!check(batch_432())) {
+  if !check(batch_432()) {
     return false;
   }
-  if (!check(batch_480())) {
+  if !check(batch_480()) {
     return false;
   }
-  if (!check(batch_528())) {
+  if !check(batch_528()) {
     return false;
   }
-  if (!check(batch_576())) {
+  if !check(batch_576()) {
     return false;
   }
-  if (!check(batch_624())) {
+  if !check(batch_624()) {
     return false;
   }
-  if (!check(batch_672())) {
+  if !check(batch_672()) {
     return false;
   }
-  if (!check(batch_720())) {
+  if !check(batch_720()) {
     return false;
   }
-  if (!check(batch_768())) {
+  if !check(batch_768()) {
     return false;
   }
-  if (!check(batch_816())) {
+  if !check(batch_816()) {
     return false;
   }
-  if (!check(batch_864())) {
+  if !check(batch_864()) {
     return false;
   }
-  if (!check(batch_912())) {
+  if !check(batch_912()) {
     return false;
   }
-  if (!check(batch_960())) {
+  if !check(batch_960()) {
     return false;
   }
-  if (!check(batch_1008())) {
+  if !check(batch_1008()) {
     return false;
   }
-  if (!check(batch_1056())) {
+  if !check(batch_1056()) {
     return false;
   }
-  if (!check(batch_1104())) {
+  if !check(batch_1104()) {
     return false;
   }
-  if (!check(batch_1152())) {
+  if !check(batch_1152()) {
     return false;
   }
-  if (!check(batch_1200())) {
+  if !check(batch_1200()) {
     return false;
   }
-  if (!check(batch_1248())) {
+  if !check(batch_1248()) {
     return false;
   }
-  if (!check(batch_1296())) {
+  if !check(batch_1296()) {
     return false;
   }
-  if (!check(batch_1344())) {
+  if !check(batch_1344()) {
     return false;
   }
-  if (!check(batch_1392())) {
+  if !check(batch_1392()) {
     return false;
   }
-  if (!check(batch_1440())) {
+  if !check(batch_1440()) {
     return false;
   }
-  if (!check(batch_1488())) {
+  if !check(batch_1488()) {
     return false;
   }
-  if (!check(batch_1536())) {
+  if !check(batch_1536()) {
     return false;
   }
   return true;

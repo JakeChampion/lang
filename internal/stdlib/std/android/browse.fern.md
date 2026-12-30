@@ -81,13 +81,13 @@ pub function event(e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind == CONNECTED) {
+  if kind == CONNECTED {
     return Some(Connected(Service { held: jni.Global { ref: arg } }));
   }
-  if (kind == ASKED) {
+  if kind == ASKED {
     return Some(Asked(Request { held: jni.Global { ref: arg } }));
   }
-  if (kind == PLAY_FROM) {
+  if kind == PLAY_FROM {
     return Some(PlayFrom(MediaId { held: jni.Global { ref: arg } }));
   }
   return None;
@@ -107,15 +107,15 @@ A call that no loop takes deletes the reference that it made. A request that no 
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
 function begin(e: jni.Env): bool {
-  if (e.is_null()) {
+  if e.is_null() {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (!pending.is_null()) {
+  if !pending.is_null() {
     jni.delete_local_ref(e, pending);
     return false;
   }
-  if (!jni.push_local_frame(e, 64)) {
+  if !jni.push_local_frame(e, 64) {
     return false;
   }
   return true;
@@ -131,7 +131,7 @@ function end(e: jni.Env): () {
 pub function root(e: jni.Env, service: usize, thread_main: usize): usize {
   android.start_alone(e, service, thread_main, android.HOLDER_BROWSE);
   let held = jni.new_global_ref(e, service);
-  if (!android.tell(e, CONNECTED, held.ref)) {
+  if !android.tell(e, CONNECTED, held.ref) {
     jni.delete_global_ref(e, held);
   }
   let Ok(c) = bindings.media_browser_service_browser_root_class(e) else {
@@ -147,7 +147,7 @@ pub function root(e: jni.Env, service: usize, thread_main: usize): usize {
 // The onLoadChildren of the service, with the id of the parent and the
 // result.
 pub function children(e: jni.Env, service: usize, parent: usize, result: usize): () {
-  if (!begin(e)) {
+  if !begin(e) {
     return;
   }
   defer end(e);
@@ -155,18 +155,18 @@ pub function children(e: jni.Env, service: usize, parent: usize, result: usize):
     return;
   };
   defer c.release(e);
-  if (c.detach(e, bindings.MediaBrowserService_Result { ref: result }).is_err()) {
+  if c.detach(e, bindings.MediaBrowserService_Result { ref: result }).is_err() {
     return;
   }
   let object = jni.find_class(e, "java/lang/Object");
   let pair = jni.new_object_array(e, 2, object.borrow(), 0 as usize);
-  if (jni.check(e).is_err() || pair.is_null()) {
+  if jni.check(e).is_err() || pair.is_null() {
     return;
   }
   jni.set_object_array_element(e, pair.ref, 0, parent);
   jni.set_object_array_element(e, pair.ref, 1, result);
   let held = jni.new_global_ref(e, pair.ref);
-  if (!android.tell(e, ASKED, held.ref)) {
+  if !android.tell(e, ASKED, held.ref) {
     let sent = send(e, Request { held: held }, []);
   }
 }
@@ -174,7 +174,7 @@ pub function children(e: jni.Env, service: usize, parent: usize, result: usize):
 // The onPlayFromMediaId of the app's callback of its media session.
 pub function play_from(e: jni.Env, id: usize): () {
   let held = jni.new_global_ref(e, id);
-  if (!android.tell(e, PLAY_FROM, held.ref)) {
+  if !android.tell(e, PLAY_FROM, held.ref) {
     jni.delete_global_ref(e, held);
   }
 }
@@ -184,7 +184,7 @@ pub function play_from(e: jni.Env, id: usize): () {
 pub function destroyed(e: jni.Env, service: usize): () {
   android.hold_loop(e, android.HOLDER_BROWSE, false);
   let class = jni.find_class(e, "android/service/media/MediaBrowserService");
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return;
   }
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
@@ -203,7 +203,7 @@ pub function destroyed(e: jni.Env, service: usize): () {
 // go. A browser that waits connects then.
 pub function connect(ctx: usize, s: Service, token: jni.Global): bool {
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return false;
   }
   defer end(e);
@@ -218,12 +218,12 @@ pub function connect(ctx: usize, s: Service, token: jni.Global): bool {
 // The id of the item that the request `r` asks under.
 pub function parent(ctx: usize, r: Request): string {
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return "";
   }
   defer end(e);
   let id = jni.get_object_array_element(e, r.held.ref, 0);
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return "";
   }
   return jni.string_of(e, id.ref);
@@ -233,7 +233,7 @@ pub function parent(ctx: usize, r: Request): string {
 // not get them.
 pub function answer(ctx: usize, r: Request, items: Item[]): bool {
   let e = android.env(ctx);
-  if (!begin(e)) {
+  if !begin(e) {
     return false;
   }
   defer end(e);
@@ -242,7 +242,7 @@ pub function answer(ctx: usize, r: Request, items: Item[]): bool {
 
 function send(e: jni.Env, r: Request, items: Item[]): bool {
   defer jni.delete_global_ref(e, r.held);
-  match (bindings.classes(e)) {
+  match bindings.classes(e) {
     Ok(c) => {
       let sent = sent_list(e, c, r, items);
       c.release(e);
@@ -282,7 +282,7 @@ function media_item(e: jni.Env, c: bindings.Classes, it: Item): Result[bindings.
   let with_title = c.media_description_builder.set_title(e, with_id, jni.Object { ref: jni.new_string(e, it.title).ref })?;
   let with_subtitle = c.media_description_builder.set_subtitle(e, with_title, jni.Object { ref: jni.new_string(e, it.subtitle).ref })?;
   let d = c.media_description_builder.build(e, with_subtitle)?;
-  let flags = if (it.playable) { PLAYABLE } else { BROWSABLE };
+  let flags = if it.playable { PLAYABLE } else { BROWSABLE };
   return c.media_browser_media_item.new(e, d, flags);
 }
 

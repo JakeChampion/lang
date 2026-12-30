@@ -47,7 +47,7 @@ function rejected(source: pipeline.Graph, region: regions.Region, limits: pipeli
     polls.set(polls.get() + 1);
     return false;
   };
-  let result = match (regions.render_cached_tile(source, region, limits, bytes, cancelled)) { Err(e) => e == error, _ => false };
+  let result = match regions.render_cached_tile(source, region, limits, bytes, cancelled) { Err(e) => e == error, _ => false };
   return result && polls.get() == 1;
 }
 
@@ -75,25 +75,25 @@ function agrees(format: pixels.Format, bytes: i32): bool {
   };
   for y in 0..3 {
     for x in 0..3 {
-      let alpha = if (pixels.channels(format) == 4) { (x * 70 + y * 20) as u8 } else { 255 };
-      source = match (pixels.write_pixel(source, x, y, color.rgba((x * 80) as u8, (y * 60) as u8, ((x + y) * 30) as u8, alpha))) { Ok(v) => v, Err(_) => { return false; } };
+      let alpha = if pixels.channels(format) == 4 { (x * 70 + y * 20) as u8 } else { 255 };
+      source = match pixels.write_pixel(source, x, y, color.rgba((x * 80) as u8, (y * 60) as u8, ((x + y) * 30) as u8, alpha)) { Ok(v) => v, Err(_) => { return false; } };
     }
   }
   let Ok(input) = pipeline.from_image(source, limits) else {
     return false;
   };
-  input = match (pipeline.bilinear(input, 5, 7, limits)) { Ok(v) => v, Err(_) => { return false; } };
-  input = match (pipeline.nearest(input, 2, 3, limits)) { Ok(v) => v, Err(_) => { return false; } };
-  input = match (pipeline.bilinear(input, 4, 5, limits)) { Ok(v) => v, Err(_) => { return false; } };
+  input = match pipeline.bilinear(input, 5, 7, limits) { Ok(v) => v, Err(_) => { return false; } };
+  input = match pipeline.nearest(input, 2, 3, limits) { Ok(v) => v, Err(_) => { return false; } };
+  input = match pipeline.bilinear(input, 4, 5, limits) { Ok(v) => v, Err(_) => { return false; } };
   let Ok(eager) = resize.resize(source, 5, 7, resize.Bilinear, pixels.default_limits()) else {
     return false;
   };
-  eager = match (resize.resize(eager, 2, 3, resize.Nearest, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
-  eager = match (resize.resize(eager, 4, 5, resize.Bilinear, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
+  eager = match resize.resize(eager, 2, 3, resize.Nearest, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
+  eager = match resize.resize(eager, 4, 5, resize.Bilinear, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
   let Ok(tile) = regions.render_cached_tile(input, regions.Region { x: 1, y: 1, width: 2, height: 3 }, limits, bytes, never_cancel) else {
     return false;
   };
-  if (tile.stats.rows != 3 || tile.stats.peak_cache_bytes > bytes || tile.stats.peak_cache_entries > 8) {
+  if tile.stats.rows != 3 || tile.stats.peak_cache_bytes > bytes || tile.stats.peak_cache_entries > 8 {
     return false;
   }
   for y in 0..3 {
@@ -104,7 +104,7 @@ function agrees(format: pixels.Format, bytes: i32): bool {
       let Ok(b) = pixels.read_pixel(eager, x + 1, y + 1) else {
         return false;
       };
-      if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a) {
+      if a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a {
         return false;
       }
     }
@@ -125,7 +125,7 @@ function cancellation(): test.TestOutcome {
   let Ok(source) = pipeline.solid(256, 2, pixels.RGBA8, color.rgb(1, 2, 3), limits) else {
     return test.fail("source");
   };
-  source = match (pipeline.bilinear(source, 128, 8, limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
+  source = match pipeline.bilinear(source, 128, 8, limits) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
   let region = regions.Region { x: 0, y: 0, width: 128, height: 8 };
   let good = true;
   for stop in [1, 2, 3, 8, 14, 18, 19, 20, 24, 32] {
@@ -134,10 +134,10 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
-    let result = match (regions.render_cached_tile(source, region, limits, 3072, cancelled)) { Err(pipeline.Cancelled) => true, _ => false };
+    let result = match regions.render_cached_tile(source, region, limits, 3072, cancelled) { Err(pipeline.Cancelled) => true, _ => false };
     good = good && result && polls.get() == stop;
   }
-  let after = match (regions.render_cached_tile(source, region, limits, 3072, never_cancel)) { Ok(v) => v.stats.rows == 8 && v.stats.hits > 0, _ => false };
+  let after = match regions.render_cached_tile(source, region, limits, 3072, never_cancel) { Ok(v) => v.stats.rows == 8 && v.stats.hits > 0, _ => false };
   return test.assert_true(good && after);
 }
 
@@ -179,7 +179,7 @@ function fold_state(): test.TestOutcome {
   };
   let expected = args()[0] + ": fold error after heap state";
   let fail = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
-  let error = match (pipeline.fold_rows(source, 0, 8, pipeline.default_limits(), 96, never_cancel, expected, fail)) { Err(pipeline.ConsumerFailure(e)) => e == expected, _ => false };
+  let error = match pipeline.fold_rows(source, 0, 8, pipeline.default_limits(), 96, never_cancel, expected, fail) { Err(pipeline.ConsumerFailure(e)) => e == expected, _ => false };
   return test.assert_true(seed.len() == 0 && result.value.len() == 8 && result.stats.hits == 10 && error);
 }
 

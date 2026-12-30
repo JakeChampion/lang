@@ -11,11 +11,11 @@ function line_col(s: string, off: i32): Loc {
   let col = 1;
   let i = 0;
   let stop = off;
-  if (stop > s.len()) {
+  if stop > s.len() {
     stop = s.len();
   }
-  while (i < stop) {
-    if (s[i] as i32 == 10) {
+  while i < stop {
+    if s[i] as i32 == 10 {
       line += 1;
       col = 1;
     } else {
@@ -32,41 +32,41 @@ function is_ws(b: i32): bool {
 
 function skip_ws(s: string, p: Scan): Scan {
   let i = p.pos;
-  while (i < s.len() && is_ws(s[i] as i32)) {
+  while i < s.len() && is_ws(s[i] as i32) {
     i += 1;
   }
   return Scan { pos: i, err: p.err };
 }
 
 function fail(p: Scan): Scan {
-  if (p.err >= 0) {
+  if p.err >= 0 {
     return p;
   }
   return Scan { pos: p.pos, err: p.pos };
 }
 
 function lit(s: string, p: Scan, word: string): Scan {
-  if (p.pos + word.len() > s.len()) {
+  if p.pos + word.len() > s.len() {
     return fail(p);
   }
-  if (slice_unchecked(s, p.pos, p.pos + word.len()) != word) {
+  if slice_unchecked(s, p.pos, p.pos + word.len()) != word {
     return fail(p);
   }
   return Scan { pos: p.pos + word.len(), err: p.err };
 }
 
 function scan_string(s: string, p: Scan): Scan {
-  if (p.pos >= s.len() || s[p.pos] as i32 != 34) {
+  if p.pos >= s.len() || s[p.pos] as i32 != 34 {
     return fail(p);
   }
   let i = p.pos + 1;
-  while (i < s.len()) {
+  while i < s.len() {
     let b = s[i] as i32;
-    if (b == 92) {
+    if b == 92 {
       i += 2;
       continue;
     }
-    if (b == 34) {
+    if b == 34 {
       return Scan { pos: i + 1, err: p.err };
     }
     i += 1;
@@ -76,25 +76,25 @@ function scan_string(s: string, p: Scan): Scan {
 
 function scan_number(s: string, p: Scan): Scan {
   let i = p.pos;
-  if (i < s.len() && s[i] as i32 == 45) {
+  if i < s.len() && s[i] as i32 == 45 {
     i += 1;
   }
   let digits = 0;
-  while (i < s.len() && s[i] as i32 >= 48 && s[i] as i32 <= 57) {
+  while i < s.len() && s[i] as i32 >= 48 && s[i] as i32 <= 57 {
     i += 1;
     digits += 1;
   }
-  if (digits == 0) {
+  if digits == 0 {
     return fail(p);
   }
-  if (i < s.len() && s[i] as i32 == 46) {
+  if i < s.len() && s[i] as i32 == 46 {
     i += 1;
     let frac = 0;
-    while (i < s.len() && s[i] as i32 >= 48 && s[i] as i32 <= 57) {
+    while i < s.len() && s[i] as i32 >= 48 && s[i] as i32 <= 57 {
       i += 1;
       frac += 1;
     }
-    if (frac == 0) {
+    if frac == 0 {
       return fail(Scan { pos: i, err: p.err });
     }
   }
@@ -102,86 +102,86 @@ function scan_number(s: string, p: Scan): Scan {
 }
 
 function scan_value(s: string, p0: Scan, depth: i32): Scan {
-  if (depth > 64) {
+  if depth > 64 {
     return fail(p0);
   }
   let p = skip_ws(s, p0);
-  if (p.pos >= s.len()) {
+  if p.pos >= s.len() {
     return fail(p);
   }
   let b = s[p.pos] as i32;
 
-  if (b == 34) {
+  if b == 34 {
     return scan_string(s, p);
   }
-  if (b == 116) {
+  if b == 116 {
     return lit(s, p, "true");
   }
-  if (b == 102) {
+  if b == 102 {
     return lit(s, p, "false");
   }
-  if (b == 110) {
+  if b == 110 {
     return lit(s, p, "null");
   }
-  if (b == 45 || b >= 48 && b <= 57) {
+  if b == 45 || b >= 48 && b <= 57 {
     return scan_number(s, p);
   }
 
-  if (b == 91) {
+  if b == 91 {
     p = skip_ws(s, Scan { pos: p.pos + 1, err: p.err });
-    if (p.pos < s.len() && s[p.pos] as i32 == 93) {
+    if p.pos < s.len() && s[p.pos] as i32 == 93 {
       return Scan { pos: p.pos + 1, err: p.err };
     }
     loop {
       p = scan_value(s, p, depth + 1);
-      if (p.err >= 0) {
+      if p.err >= 0 {
         return p;
       }
       p = skip_ws(s, p);
-      if (p.pos >= s.len()) {
+      if p.pos >= s.len() {
         return fail(p);
       }
       let c = s[p.pos] as i32;
-      if (c == 44) {
+      if c == 44 {
         p = Scan { pos: p.pos + 1, err: p.err };
         continue;
       }
-      if (c == 93) {
+      if c == 93 {
         return Scan { pos: p.pos + 1, err: p.err };
       }
       return fail(p);
     }
   }
 
-  if (b == 123) {
+  if b == 123 {
     p = skip_ws(s, Scan { pos: p.pos + 1, err: p.err });
-    if (p.pos < s.len() && s[p.pos] as i32 == 125) {
+    if p.pos < s.len() && s[p.pos] as i32 == 125 {
       return Scan { pos: p.pos + 1, err: p.err };
     }
     loop {
       p = skip_ws(s, p);
       p = scan_string(s, p);
-      if (p.err >= 0) {
+      if p.err >= 0 {
         return p;
       }
       p = skip_ws(s, p);
-      if (p.pos >= s.len() || s[p.pos] as i32 != 58) {
+      if p.pos >= s.len() || s[p.pos] as i32 != 58 {
         return fail(p);
       }
       p = scan_value(s, Scan { pos: p.pos + 1, err: p.err }, depth + 1);
-      if (p.err >= 0) {
+      if p.err >= 0 {
         return p;
       }
       p = skip_ws(s, p);
-      if (p.pos >= s.len()) {
+      if p.pos >= s.len() {
         return fail(p);
       }
       let c2 = s[p.pos] as i32;
-      if (c2 == 44) {
+      if c2 == 44 {
         p = Scan { pos: p.pos + 1, err: p.err };
         continue;
       }
-      if (c2 == 125) {
+      if c2 == 125 {
         return Scan { pos: p.pos + 1, err: p.err };
       }
       return fail(p);
@@ -193,11 +193,11 @@ function scan_value(s: string, p0: Scan, depth: i32): Scan {
 
 function locate(s: string): Loc {
   let p = scan_value(s, Scan { pos: 0, err: -1 }, 0);
-  if (p.err >= 0) {
+  if p.err >= 0 {
     return line_col(s, p.err);
   }
   p = skip_ws(s, p);
-  if (p.pos < s.len()) {
+  if p.pos < s.len() {
     return line_col(s, p.pos);
   }
   return Loc { offset: -1, line: 0, col: 0 };
@@ -233,11 +233,11 @@ function test_good_documents_agree(): test.TestOutcome {
   let xs = good_docs();
   for i in 0..xs.len() {
     let loc = locate(xs[i]);
-    if (loc.offset >= 0) {
+    if loc.offset >= 0 {
       return test.fail("scanner rejected good doc " + i.to_string()
         + " at offset " + loc.offset.to_string());
     }
-    match (json.parse(xs[i])) {
+    match json.parse(xs[i]) {
       Ok(_) => {},
       Err(e) => {
         return test.fail("std/json rejected good doc " + i.to_string()
@@ -252,15 +252,15 @@ function test_bad_documents_agree_on_the_offset(): test.TestOutcome {
   let xs = bad_docs();
   for i in 0..xs.len() {
     let loc = locate(xs[i]);
-    if (loc.offset < 0) {
+    if loc.offset < 0 {
       return test.fail("scanner accepted bad doc " + i.to_string());
     }
-    match (json.parse(xs[i])) {
+    match json.parse(xs[i]) {
       Ok(_) => {
         return test.fail("std/json accepted bad doc " + i.to_string());
       },
       Err(e) => {
-        if (e.offset != loc.offset) {
+        if e.offset != loc.offset {
           return test.fail("doc " + i.to_string()
             + ": scanner says offset " + loc.offset.to_string()
             + ", std/json says " + e.offset.to_string());
@@ -274,18 +274,18 @@ function test_bad_documents_agree_on_the_offset(): test.TestOutcome {
 function test_line_and_column_are_derived_from_the_offset(): test.TestOutcome {
   let xs = bad_docs();
   for i in 0..xs.len() {
-    match (json.parse(xs[i])) {
+    match json.parse(xs[i]) {
       Ok(_) => {
         return test.fail("bad doc " + i.to_string() + " parsed");
       },
       Err(e) => {
-        if (e.line < 1 || e.col < 1) {
+        if e.line < 1 || e.col < 1 {
           return test.fail("doc " + i.to_string() + " has line "
             + e.line.to_string() + " col " + e.col.to_string()
             + "; both are 1-based");
         }
         let mine = line_col(xs[i], e.offset);
-        if (mine.line != e.line || mine.col != e.col) {
+        if mine.line != e.line || mine.col != e.col {
           return test.fail("doc " + i.to_string() + ": std/json says "
             + e.line.to_string() + ":" + e.col.to_string()
             + ", offset " + e.offset.to_string() + " is "
@@ -299,15 +299,15 @@ function test_line_and_column_are_derived_from_the_offset(): test.TestOutcome {
 
 function test_the_reported_line_is_the_offending_one(): test.TestOutcome {
   let doc = "{\n  \"a\": 1,\n  \"b\": ,\n}";
-  match (json.parse(doc)) {
+  match json.parse(doc) {
     Ok(_) => {
       return test.fail("malformed document parsed");
     },
     Err(e) => {
-      if (e.line != 3) {
+      if e.line != 3 {
         return test.fail("wanted line 3, got " + e.line.to_string());
       }
-      if (e.col != 8) {
+      if e.col != 8 {
         return test.fail("wanted col 8, got " + e.col.to_string());
       }
     }
@@ -319,7 +319,7 @@ function test_the_reported_line_is_the_offending_one(): test.TestOutcome {
 function test_parse_still_agrees(): test.TestOutcome {
   let good = good_docs();
   for i in 0..good.len() {
-    match (json.parse(good[i])) {
+    match json.parse(good[i]) {
       Ok(_) => {},
       Err(_) => {
         return test.fail("parse rejected good doc " + i.to_string());
@@ -328,7 +328,7 @@ function test_parse_still_agrees(): test.TestOutcome {
   }
   let bad = bad_docs();
   for j in 0..bad.len() {
-    match (json.parse(bad[j])) {
+    match json.parse(bad[j]) {
       Ok(_) => {
         return test.fail("parse accepted bad doc " + j.to_string());
       },
@@ -342,7 +342,7 @@ function main(): i32 {
   eprint("json_locate — locating the first syntax error in a document");
   let xs = bad_docs();
   for i in 0..xs.len() {
-    match (json.parse(xs[i])) {
+    match json.parse(xs[i]) {
       Ok(_) => {
         eprint("  doc " + i.to_string() + ": parsed");
       },

@@ -6,14 +6,14 @@ import "../util";
 import "std/string";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
 
 function has(mod: ast.Module, name: string): bool {
   for fd in mod.funcs {
-    if (fd.name == name) {
+    if fd.name == name {
       return true;
     }
   }

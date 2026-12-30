@@ -3,7 +3,7 @@ import "std/test";
 
 function test_argv_basic(): test.TestOutcome {
   let a = args();
-  if (a.len() < 1) {
+  if a.len() < 1 {
     return test.fail("args() returned empty (expected at least argv[0])");
   }
   return test.pass();
@@ -38,12 +38,12 @@ function test_map_has_i32_i32(): test.TestOutcome {
 function test_map_has_wrong_value_reports(): test.TestOutcome {
   let m: Map[string, string] = map_new(4);
   m = m.insert("k", "actual");
-  match (test.assert_map_has(m, "k", "expected")) {
+  match test.assert_map_has(m, "k", "expected") {
     Fail(msg) => {
-      if (!msg.contains("actual")) {
+      if !msg.contains("actual") {
         return test.fail("missing actual value in msg: " + msg);
       }
-      if (!msg.contains("expected")) {
+      if !msg.contains("expected") {
         return test.fail("missing expected value in msg: " + msg);
       }
       return test.pass();
@@ -57,7 +57,7 @@ function test_map_has_wrong_value_reports(): test.TestOutcome {
 
 function test_golden_bootstrap_and_compare(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "golden");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/golden.txt";
@@ -72,7 +72,7 @@ function test_golden_bootstrap_and_compare(r: test.TestRunner): test.TestRunner 
 }
 
 function invert_pass_b8(result: test.TestOutcome): test.TestOutcome {
-  match (result) {
+  match result {
     Fail(_) => {
       return test.pass();
     },

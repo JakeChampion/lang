@@ -53,7 +53,7 @@ function via_map_own(own xs: i64[]): i64[] {
 
 fip function via_with_own(own xs: i64[], n: i32): i64[] {
   let i = 0;
-  while (i < n) {
+  while i < n {
     xs = xs.with(i, elem_f(xs[i]));
     i += 1;
   }
@@ -64,7 +64,7 @@ fip function via_with_own(own xs: i64[], n: i32): i64[] {
 function via_with_borrowed(xs: i64[], n: i32): i64[] {
   let out = xs;
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(i, elem_f(out[i]));
     i += 1;
   }
@@ -72,14 +72,14 @@ function via_with_borrowed(xs: i64[], n: i32): i64[] {
 }
 
 function apply(variant: i32, own xs: i64[], n: i32): i64[] {
-  if (variant == 0) {
+  if variant == 0 {
     return via_map_own(xs);
   }
-  if (variant == 1) {
+  if variant == 1 {
     return via_with_own(xs, n);
   }
   let out = via_with_borrowed(xs, n);
-  if (out.len() != xs.len()) {
+  if out.len() != xs.len() {
     return xs;
   }
   return out;
@@ -95,11 +95,11 @@ function digest(xs: i64[]): i64 {
 
 function main(): i32 {
   let argv = args();
-  let name = if (argv.len() > 1) { argv[1] } else { "map_own" };
-  let variant = match (name) { "with_own" => 1, "with_borrowed" => 2, _ => 0 };
+  let name = if argv.len() > 1 { argv[1] } else { "map_own" };
+  let variant = match name { "with_own" => 1, "with_borrowed" => 2, _ => 0 };
 
-  let n = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(4096) } else { 4096 };
-  let rounds = if (argv.len() > 3) { argv[3].parse[i32]().unwrap_or(200) } else { 200 };
+  let n = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(4096) } else { 4096 };
+  let rounds = if argv.len() > 3 { argv[3].parse[i32]().unwrap_or(200) } else { 200 };
 
   let xs = build_input(n);
 

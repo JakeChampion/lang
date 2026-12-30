@@ -13,14 +13,14 @@ function pillow_pixels(): u8[] {
 }
 
 function encode_rgba(w: i32, h: i32, px: u8[]): u8[] {
-  return match (qoi.encode_rgba8(w, h, px)) {
+  return match qoi.encode_rgba8(w, h, px) {
     Ok(f) => f,
     Err(_) => [],
   };
 }
 
 function decoded(file: u8[]): u8[] {
-  return match (qoi.decode_image(file)) {
+  return match qoi.decode_image(file) {
     Ok(img) => img.pixels,
     Err(_) => [],
   };
@@ -50,7 +50,7 @@ function test_long_run(): test.TestOutcome {
 
 function test_rgb(): test.TestOutcome {
   let rgb: u8[] = [1, 2, 3, 250, 251, 252, 1, 2, 3];
-  let file = match (qoi.encode_rgb8(3, 1, rgb)) {
+  let file = match qoi.encode_rgb8(3, 1, rgb) {
     Ok(f) => f,
     Err(_) => [],
   };
@@ -62,14 +62,14 @@ function test_rgb(): test.TestOutcome {
 }
 
 function encode_message(w: i32, h: i32, px: u8[]): string {
-  return match (qoi.encode_rgba8(w, h, px)) {
+  return match qoi.encode_rgba8(w, h, px) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
 }
 
 function decode_message(file: u8[]): string {
-  return match (qoi.decode_image(file)) {
+  return match qoi.decode_image(file) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };

@@ -26,13 +26,13 @@ pub function parse(address: string, port: string, secret: string): Result[Settin
   let Ok(number) = port.parse[i32]() else {
     return Err("the port of the host is not valid");
   };
-  if (number < 1 || number > 65535) {
+  if number < 1 || number > 65535 {
     return Err("the port of the host is not valid");
   }
   let Ok(bytes) = hex.decode(secret) else {
     return Err("the pairing secret is not valid");
   };
-  if (bytes.len() != session.KEY_LEN && secret != "") {
+  if bytes.len() != session.KEY_LEN && secret != "" {
     return Err("the pairing secret is not valid");
   }
   return Ok(Settings { address: ip, port: number, secret: bytes, host_key: [] });
@@ -51,14 +51,14 @@ pub function from_invite(text: string): Result[Settings, string] {
 
 // True when a host with the public key `key` is the host of the settings.
 pub function (s: Settings) expects(key: [u8]): bool {
-  if (s.host_key.len() == 0) {
+  if s.host_key.len() == 0 {
     return true;
   }
-  if (key.len() != s.host_key.len()) {
+  if key.len() != s.host_key.len() {
     return false;
   }
   for n in 0..key.len() {
-    if (key[n] != s.host_key[n]) {
+    if key[n] != s.host_key[n] {
       return false;
     }
   }
@@ -77,14 +77,14 @@ pub enum Plan {
 // or None. A host that does not keep the key of the client refuses it, so
 // the client pairs again when it has a secret.
 pub function (s: Settings) retry(p: Plan): Option[Plan] {
-  return match (p) {
-    Known(_) => if (s.secret.len() > 0) { Some(Pair) } else { None },
+  return match p {
+    Known(_) => if s.secret.len() > 0 { Some(Pair) } else { None },
     Pair => None,
   };
 }
 
 function opening(id: session.Identity, s: Settings, p: Plan): Result[session.Opening, string] {
-  return match (p) {
+  return match p {
     Pair => session.client_pair(id, s.secret).map_err((e: session.SessionError): string => "the pairing secret is not valid"),
     Known(host) => session.client_known(id, host).map_err((e: session.SessionError): string => "the kept key of the host is not valid"),
   };
@@ -96,7 +96,7 @@ pub function connect(s: Settings, key: [u8], p: Plan): Result[endpoint.ClientEnd
     return Err("the key of this client is not valid");
   };
   let o = opening(id, s, p)?;
-  let kind = match (p) {
+  let kind = match p {
     Pair => session.PAIR,
     Known(_) => session.KNOWN,
   };

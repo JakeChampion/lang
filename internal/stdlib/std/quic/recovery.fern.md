@@ -69,7 +69,7 @@ pub const PACKET_SPACES: PacketSpace[] = [InitialSpace, HandshakeSpace, Applicat
 
 // The place of the state of the space in an array of one entry for each space.
 pub function (s: PacketSpace) index(): i32 {
-  return match (s) {
+  return match s {
     InitialSpace => 0,
     HandshakeSpace => 1,
     ApplicationSpace => 2,
@@ -77,7 +77,7 @@ pub function (s: PacketSpace) index(): i32 {
 }
 
 pub function (s: PacketSpace) name(): string {
-  return match (s) {
+  return match s {
     InitialSpace => "initial",
     HandshakeSpace => "handshake",
     ApplicationSpace => "application",
@@ -138,10 +138,10 @@ pub function new(max_datagram: i32, server: bool): Recovery {
   let empty = Space { sent: [], largest_acked: -1i64, loss_time: 0 as i64, last_ack_eliciting: 0 as i64, ce: 0 as i64 };
   let md = max_datagram as i64;
   let window = 14720;
-  if (window < 2 * md) {
+  if window < 2 * md {
     window = 2 * md;
   }
-  if (window > 10 * md) {
+  if window > 10 * md {
     window = 10 * md;
   }
   return Recovery { spaces: [empty, empty, empty], latest_rtt: 0 as i64, smoothed_rtt: INITIAL_RTT.as_nanos(), rttvar: INITIAL_RTT.as_nanos() / 2, min_rtt: 0 as i64, first_rtt_sample: 0 as i64, pto_count: 0, max_ack_delay: 0 as i64, max_datagram: md, bytes_in_flight: 0 as i64, cwnd: window, ssthresh: frames.MAX_VARINT, recovery_start: -1i64, handshake_confirmed: false, peer_validated: server, acked: [], lost: [], probe: None, refused: 0 as i64 };
@@ -161,7 +161,7 @@ pub function (r: Recovery) validated(): Recovery {
 
 pub function (r: Recovery) window(): i64 {
   let room = r.cwnd - r.bytes_in_flight;
-  if (room < 0) {
+  if room < 0 {
     return 0 as i64;
   }
   return room;
@@ -170,7 +170,7 @@ pub function (r: Recovery) window(): i64 {
 pub function (r: Recovery) in_flight(): bool {
   for s in r.spaces {
     for p in s.sent {
-      if (p.ack_eliciting) {
+      if p.ack_eliciting {
         return true;
       }
     }
@@ -181,11 +181,11 @@ pub function (r: Recovery) in_flight(): bool {
 pub function (r: Recovery) on_sent(space: PacketSpace, p: Sent): Recovery {
   let s = r.spaces[space.index()];
   s = Space { ...s, sent: s.sent.append(p) };
-  if (p.ack_eliciting) {
+  if p.ack_eliciting {
     s = Space { ...s, last_ack_eliciting: time.instant_nanos(p.at) };
   }
   let flight = r.bytes_in_flight;
-  if (p.in_flight) {
+  if p.in_flight {
     flight += p.size as i64;
   }
   return Recovery { ...r, spaces: r.spaces.with(space.index(), s), bytes_in_flight: flight };
@@ -202,22 +202,22 @@ pub function (r: Recovery) on_ack(space: PacketSpace, ack: frames.Ack, ack_delay
 
 function (r: Recovery) __on_ack(space: PacketSpace, ack: frames.Ack, ack_delay: i64, now: i64, largest_sent: i64): Recovery {
   let largest = ack.ranges[0].high;
-  if (largest > largest_sent) {
+  if largest > largest_sent {
     return Recovery { ...r, acked: [], lost: [], probe: None, refused: frames.PROTOCOL_VIOLATION };
   }
   let acked = __acked_of(r.spaces[space.index()].sent, ack);
   let cur = Recovery { ...r, spaces: r.spaces.with(space.index(), r.spaces[space.index()].__after_ack(ack, largest, acked.len() > 0)), acked: acked, lost: [], probe: None, refused: 0 as i64 };
-  if (acked.len() == 0) {
+  if acked.len() == 0 {
     return cur;
   }
   let newest = acked[acked.len() - 1];
-  if (newest.pn == largest && __any_eliciting(acked)) {
+  if newest.pn == largest && __any_eliciting(acked) {
     cur = cur.__rtt_sample(now - time.instant_nanos(newest.at), ack_delay, space);
   }
   cur = cur.__ecn_marks(space, ack, time.instant_nanos(newest.at), now);
   cur = cur.__on_acked(acked).__detect_lost(space, now);
   cur = cur.__on_lost(cur.lost, now);
-  if (!(space == InitialSpace && !cur.peer_validated)) {
+  if !(space == InitialSpace && !cur.peer_validated) {
     cur = Recovery { ...cur, pto_count: 0 };
   }
   return cur;
@@ -230,7 +230,7 @@ function (r: Recovery) __ecn_marks(space: PacketSpace, ack: frames.Ack, sent: i6
     return r;
   };
   let s = r.spaces[space.index()];
-  if (e.ce <= s.ce) {
+  if e.ce <= s.ce {
     return r;
   }
   return Recovery { ...r, spaces: r.spaces.with(space.index(), Space { ...s, ce: e.ce }) }.__congestion_event(sent, now);
@@ -248,10 +248,10 @@ pub function (r: Recovery) outcome_taken(): Recovery {
 
 function (s: Space) __after_ack(ack: frames.Ack, largest: i64, any: bool): Space {
   let top = s.largest_acked;
-  if (largest > top) {
+  if largest > top {
     top = largest;
   }
-  if (!any) {
+  if !any {
     return Space { ...s, largest_acked: top };
   }
   return Space { ...s, largest_acked: top, sent: __unacked(s.sent, ack) };
@@ -263,12 +263,12 @@ function (s: Space) __after_ack(ack: frames.Ack, largest: i64, any: bool): Space
 ```fern
 <<7 function __acked_of(sent: Sent[], ack: frames.Ack): Sent[]>>=
 function __acked_of(sent: Sent[], ack: frames.Ack): Sent[] {
-  if (__covers_all(sent, ack)) {
+  if __covers_all(sent, ack) {
     return sent;
   }
   let acked: Sent[] = [];
   for p in sent {
-    if (__covers(ack, p.pn)) {
+    if __covers(ack, p.pn) {
       acked = acked.append(p);
     }
   }
@@ -276,12 +276,12 @@ function __acked_of(sent: Sent[], ack: frames.Ack): Sent[] {
 }
 
 function __unacked(sent: Sent[], ack: frames.Ack): Sent[] {
-  if (__covers_all(sent, ack)) {
+  if __covers_all(sent, ack) {
     return [];
   }
   let kept: Sent[] = [];
   for p in sent {
-    if (!__covers(ack, p.pn)) {
+    if !__covers(ack, p.pn) {
       kept = kept.append(p);
     }
   }
@@ -290,7 +290,7 @@ function __unacked(sent: Sent[], ack: frames.Ack): Sent[] {
 
 function __covers_all(sent: Sent[], ack: frames.Ack): bool {
   for p in sent {
-    if (!__covers(ack, p.pn)) {
+    if !__covers(ack, p.pn) {
       return false;
     }
   }
@@ -299,7 +299,7 @@ function __covers_all(sent: Sent[], ack: frames.Ack): bool {
 
 function __covers(ack: frames.Ack, pn: i64): bool {
   for range in ack.ranges {
-    if (pn >= range.low && pn <= range.high) {
+    if pn >= range.low && pn <= range.high {
       return true;
     }
   }
@@ -308,7 +308,7 @@ function __covers(ack: frames.Ack, pn: i64): bool {
 
 function __any_eliciting(ps: Sent[]): bool {
   for p in ps {
-    if (p.ack_eliciting) {
+    if p.ack_eliciting {
       return true;
     }
   }
@@ -316,26 +316,26 @@ function __any_eliciting(ps: Sent[]): bool {
 }
 
 function (r: Recovery) __rtt_sample(latest: i64, ack_delay: i64, space: PacketSpace): Recovery {
-  if (r.first_rtt_sample == 0) {
+  if r.first_rtt_sample == 0 {
     return Recovery { ...r, latest_rtt: latest, min_rtt: latest, smoothed_rtt: latest, rttvar: latest / 2, first_rtt_sample: 1 as i64 };
   }
   let min = r.min_rtt;
-  if (latest < min) {
+  if latest < min {
     min = latest;
   }
   let delay = 0;
-  if (space == ApplicationSpace && r.handshake_confirmed) {
+  if space == ApplicationSpace && r.handshake_confirmed {
     delay = ack_delay;
-    if (delay > r.max_ack_delay) {
+    if delay > r.max_ack_delay {
       delay = r.max_ack_delay;
     }
   }
   let adjusted = latest;
-  if (latest >= min + delay) {
+  if latest >= min + delay {
     adjusted = latest - delay;
   }
   let diff = r.smoothed_rtt - adjusted;
-  if (diff < 0) {
+  if diff < 0 {
     diff = -diff;
   }
   return Recovery { ...r, latest_rtt: latest, min_rtt: min, rttvar: (3 * r.rttvar + diff) / 4, smoothed_rtt: (7 * r.smoothed_rtt + adjusted) / 8 };
@@ -345,14 +345,14 @@ function (r: Recovery) __on_acked(acked: Sent[]): Recovery {
   let flight = r.bytes_in_flight;
   let cwnd = r.cwnd;
   for p in acked {
-    if (!p.in_flight) {
+    if !p.in_flight {
       continue;
     }
     flight -= p.size as i64;
-    if (time.instant_nanos(p.at) <= r.recovery_start) {
+    if time.instant_nanos(p.at) <= r.recovery_start {
       continue;
     }
-    if (cwnd < r.ssthresh) {
+    if cwnd < r.ssthresh {
       cwnd += p.size as i64;
     } else {
       cwnd += r.max_datagram * (p.size as i64) / cwnd;
@@ -363,11 +363,11 @@ function (r: Recovery) __on_acked(acked: Sent[]): Recovery {
 
 function (r: Recovery) __loss_delay(): i64 {
   let rtt = r.latest_rtt;
-  if (r.smoothed_rtt > rtt) {
+  if r.smoothed_rtt > rtt {
     rtt = r.smoothed_rtt;
   }
   let d = rtt * 9 / 8;
-  if (d < GRANULARITY.as_nanos()) {
+  if d < GRANULARITY.as_nanos() {
     return GRANULARITY.as_nanos();
   }
   return d;
@@ -382,7 +382,7 @@ function (r: Recovery) __detect_lost(space: PacketSpace, now: i64): Recovery {
 function __lost_of(s: Space, lost_before: i64): Sent[] {
   let lost: Sent[] = [];
   for p in s.sent {
-    if (__is_lost(s, p, lost_before)) {
+    if __is_lost(s, p, lost_before) {
       lost = lost.append(p);
     }
   }
@@ -397,10 +397,10 @@ function (s: Space) __past_loss(lost_before: i64, delay: i64): Space {
   let kept: Sent[] = [];
   let loss_time = 0;
   for p in s.sent {
-    if (!__is_lost(s, p, lost_before)) {
+    if !__is_lost(s, p, lost_before) {
       kept = kept.append(p);
       let due = time.instant_nanos(p.at) + delay;
-      if (p.pn <= s.largest_acked && (loss_time == 0 || due < loss_time)) {
+      if p.pn <= s.largest_acked && (loss_time == 0 || due < loss_time) {
         loss_time = due;
       }
     }
@@ -414,21 +414,21 @@ function (s: Space) __past_loss(lost_before: i64, delay: i64): Space {
 ```fern
 <<8 function (r: Recovery) __on_lost(lost: Sent[], now: i64): Recovery>>=
 function (r: Recovery) __on_lost(lost: Sent[], now: i64): Recovery {
-  if (lost.len() == 0) {
+  if lost.len() == 0 {
     return r;
   }
   let flight = r.bytes_in_flight;
   let newest = 0;
   for p in lost {
-    if (p.in_flight) {
+    if p.in_flight {
       flight -= p.size as i64;
     }
-    if (time.instant_nanos(p.at) > newest) {
+    if time.instant_nanos(p.at) > newest {
       newest = time.instant_nanos(p.at);
     }
   }
   let cur = Recovery { ...r, bytes_in_flight: flight }.__congestion_event(newest, now);
-  if (cur.__persistent(lost)) {
+  if cur.__persistent(lost) {
     cur = Recovery { ...cur, cwnd: 2 * cur.max_datagram, recovery_start: -1i64 };
   }
   return cur;
@@ -437,31 +437,31 @@ function (r: Recovery) __on_lost(lost: Sent[], now: i64): Recovery {
 // __congestion_event halves the window, once per round trip: a packet sent
 // before the current recovery period began starts no new one.
 function (r: Recovery) __congestion_event(sent: i64, now: i64): Recovery {
-  if (sent <= r.recovery_start) {
+  if sent <= r.recovery_start {
     return r;
   }
   let half = r.cwnd / 2;
-  if (half < 2 * r.max_datagram) {
+  if half < 2 * r.max_datagram {
     half = 2 * r.max_datagram;
   }
   return Recovery { ...r, recovery_start: now, ssthresh: half, cwnd: half };
 }
 
 function (r: Recovery) __persistent(lost: Sent[]): bool {
-  if (r.first_rtt_sample == 0) {
+  if r.first_rtt_sample == 0 {
     return false;
   }
   let first = -1i64;
   let last = -1i64;
   for p in lost {
-    if (!p.ack_eliciting) {
+    if !p.ack_eliciting {
       continue;
     }
     let at = time.instant_nanos(p.at);
-    if (first < 0 || at < first) {
+    if first < 0 || at < first {
       first = at;
     }
-    if (at > last) {
+    if at > last {
       last = at;
     }
   }
@@ -470,7 +470,7 @@ function (r: Recovery) __persistent(lost: Sent[]): bool {
 }
 
 function __max(a: i64, b: i64): i64 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -488,7 +488,7 @@ pub function (r: Recovery) pto(space: PacketSpace): time.Duration {
 // The connection's own nanosecond bookkeeping reads these two.
 pub(package) function (r: Recovery) pto_ns(space: PacketSpace): i64 {
   let d = r.smoothed_rtt + __max(4 * r.rttvar, GRANULARITY.as_nanos());
-  if (space == ApplicationSpace) {
+  if space == ApplicationSpace {
     d += r.max_ack_delay;
   }
   return d;
@@ -507,7 +507,7 @@ pub(package) function (r: Recovery) timer_ns(): i64 {
 // When the loss or probe timer fires next, if one is armed.
 pub function (r: Recovery) timer(): Option[time.Instant] {
   let at = r.timer_ns();
-  if (at == 0) {
+  if at == 0 {
     return None;
   }
   return Some(time.instant_from_nanos(at));
@@ -525,7 +525,7 @@ function (r: Recovery) __earliest_loss(): Option[Due] {
   let due: Option[Due] = None;
   for space in PACKET_SPACES {
     let t = r.spaces[space.index()].loss_time;
-    if (t > 0) {
+    if t > 0 {
       due = __sooner(due, t, space);
     }
   }
@@ -537,7 +537,7 @@ function (r: Recovery) __pto_time(): Option[Due] {
   let due: Option[Due] = None;
   for space in PACKET_SPACES {
     let s = r.spaces[space.index()];
-    if (__eliciting_in(s) && !(space == ApplicationSpace && !r.handshake_confirmed)) {
+    if __eliciting_in(s) && !(space == ApplicationSpace && !r.handshake_confirmed) {
       due = __sooner(due, s.last_ack_eliciting + r.pto_ns(space) * backoff, space);
     }
   }
@@ -546,7 +546,7 @@ function (r: Recovery) __pto_time(): Option[Due] {
 
 function __sooner(due: Option[Due], at: i64, space: PacketSpace): Option[Due] {
   if let Some(d) = due {
-    if (d.at <= at) {
+    if d.at <= at {
       return due;
     }
   }
@@ -555,7 +555,7 @@ function __sooner(due: Option[Due], at: i64, space: PacketSpace): Option[Due] {
 
 function __eliciting_in(s: Space): bool {
   for p in s.sent {
-    if (p.ack_eliciting) {
+    if p.ack_eliciting {
       return true;
     }
   }
@@ -571,13 +571,13 @@ pub function (r: Recovery) on_timeout(at: time.Instant): Recovery {
   let now = time.instant_nanos(at);
   let cur = r.outcome_taken();
   if let Some(loss) = r.__earliest_loss() {
-    if (loss.at <= now) {
+    if loss.at <= now {
       cur = cur.__detect_lost(loss.space, now);
       return cur.__on_lost(cur.lost, now);
     }
   }
   if let Some(pto) = r.__pto_time() {
-    if (pto.at <= now) {
+    if pto.at <= now {
       return Recovery { ...cur, pto_count: cur.pto_count + 1, probe: Some(pto.space) };
     }
   }
@@ -592,7 +592,7 @@ pub function (r: Recovery) discard(space: PacketSpace): Recovery {
   let s = r.spaces[space.index()];
   let flight = r.bytes_in_flight;
   for p in s.sent {
-    if (p.in_flight) {
+    if p.in_flight {
       flight -= p.size as i64;
     }
   }

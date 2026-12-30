@@ -6,7 +6,7 @@ pub enum DctError { Shape, Cancelled }
 
 function uniform(samples: [u8]): bool {
   for i in 1..64 {
-    if (samples[i] != samples[0]) {
+    if samples[i] != samples[0] {
       return false;
     }
   }
@@ -16,11 +16,11 @@ function uniform(samples: [u8]): bool {
 function constant_block(sample: u8, cancelled: () => bool): Result[f64[], DctError] {
   let output = __alloc_f64(64);
   for row in 0..8 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(DctError.Cancelled);
     }
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(DctError.Cancelled);
   }
   return Ok(output.with(0, ((sample as i32 - 128) * 8) as f64));
@@ -28,7 +28,7 @@ function constant_block(sample: u8, cancelled: () => bool): Result[f64[], DctErr
 
 function repeats_row(samples: [u8], start: i32): bool {
   for x in 0..8 {
-    if (samples[start + x] != samples[start - 8 + x]) {
+    if samples[start + x] != samples[start - 8 + x] {
       return false;
     }
   }
@@ -38,11 +38,11 @@ function repeats_row(samples: [u8], start: i32): bool {
 function horizontal(samples: [u8], cancelled: () => bool): Result[f64[], DctError] {
   let rows = __alloc_f64(64);
   for y in 0..8 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(DctError.Cancelled);
     }
     let start = y * 8;
-    if (y > 0 && repeats_row(samples, start)) {
+    if y > 0 && repeats_row(samples, start) {
       for u in 0..8 {
         rows = rows.with(start + u, rows[start - 8 + u]);
       }
@@ -62,7 +62,7 @@ function horizontal(samples: [u8], cancelled: () => bool): Result[f64[], DctErro
 function vertical(rows: [f64], cancelled: () => bool): Result[f64[], DctError] {
   let output = __alloc_f64(64);
   for v in 0..8 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(DctError.Cancelled);
     }
     for u in 0..8 {
@@ -78,13 +78,13 @@ function vertical(rows: [f64], cancelled: () => bool): Result[f64[], DctError] {
 
 // T.81 A.3.1 and A.3.3: eight-bit level shift and natural-order coefficients.
 pub function forward(samples: [u8], cancelled: () => bool): Result[f64[], DctError] {
-  if (samples.len() != 64) {
+  if samples.len() != 64 {
     return Err(DctError.Shape);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(DctError.Cancelled);
   }
-  if (uniform(samples)) {
+  if uniform(samples) {
     return constant_block(samples[0], cancelled);
   }
   let rows = horizontal(samples, cancelled)?;
@@ -95,7 +95,7 @@ pub function forward(samples: [u8], cancelled: () => bool): Result[f64[], DctErr
     sum += sample as i32 - 128;
   }
   output = output.with(0, sum as f64 / 8.0);
-  if (cancelled()) {
+  if cancelled() {
     return Err(DctError.Cancelled);
   }
   return Ok(output);

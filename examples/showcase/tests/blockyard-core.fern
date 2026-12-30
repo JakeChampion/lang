@@ -41,7 +41,7 @@ function seats_and_interest(): test.TestOutcome {
     };
     seats = seats.append(seat);
   }
-  if (model.reserve(world, 0).is_ok()) {
+  if model.reserve(world, 0).is_ok() {
     return test.fail("accepted a 513th seat");
   }
   let old = seats[0];
@@ -50,14 +50,14 @@ function seats_and_interest(): test.TestOutcome {
     return test.fail("did not reuse a vacant seat");
   };
   model.release(world, old);
-  if (!model.owns(world, replacement) || model.control(world, old, input(1, 2, 127, 0, 0), 0).is_ok()) {
+  if !model.owns(world, replacement) || model.control(world, old, input(1, 2, 127, 0, 0), 0).is_ok() {
     return test.fail("an expired lease changed its replacement");
   }
   seats = seats.with(0, replacement);
   let players = world.players.get();
   world.players.set([] as model.Player[]);
   for at in 0..players.len() {
-    let position = if (at >= 256) { 450.5 } else { 32.5 };
+    let position = if at >= 256 { 450.5 } else { 32.5 };
     players = players.with(at, model.Player { ...players[at], x: position, y: 35, z: position, flags: 2 });
   }
   world.players.set(players);
@@ -65,23 +65,23 @@ function seats_and_interest(): test.TestOutcome {
   model.advance(world, 0);
   let near = model.packet(world, 17);
   let far = model.packet(world, 238);
-  if (near.len() != 4112 || far.len() != 4112 || model.read16(near, 8) != 256 || model.read16(near, 10) != 512) {
+  if near.len() != 4112 || far.len() != 4112 || model.read16(near, 8) != 256 || model.read16(near, 10) != 512 {
     return test.fail("interest snapshots included distant players");
   }
-  if (world.index.get().ids.len() != 512) {
+  if world.index.get().ids.len() != 512 {
     return test.fail("the spatial index lost a participant");
   }
-  if (model.control(world, replacement, input(1, 2, 127, 127, 0), 0).is_err()) {
+  if model.control(world, replacement, input(1, 2, 127, 127, 0), 0).is_err() {
     return test.fail("valid controls were rejected");
   }
-  if (model.control(world, replacement, input(1, 2, 0, 0, 0), 0).is_ok() || model.control(world, replacement, [] as u8[], 0).is_ok()) {
+  if model.control(world, replacement, input(1, 2, 0, 0, 0), 0).is_ok() || model.control(world, replacement, [] as u8[], 0).is_ok() {
     return test.fail("invalid sequence or length was accepted");
   }
   model.advance(world, 100000000);
   let moved = world.players.get()[replacement.at];
   let dx = moved.x - 32.5;
   let dz = moved.z - 32.5;
-  if (dx * dx + dz * dz > 0.491 || moved.applied != 1) {
+  if dx * dx + dz * dz > 0.491 || moved.applied != 1 {
     return test.fail("diagonal controls exceeded the speed limit");
   }
   for seat in seats {
@@ -105,31 +105,31 @@ function edit_authority(): test.TestOutcome {
   let Some(hit) = model.ray(world.blocks.get(), world.players.get()[0]) else {
     return test.fail("the ground was not visible");
   };
-  if (hit.x != 256 || hit.y != 13 || hit.z != 256) {
+  if hit.x != 256 || hit.y != 13 || hit.z != 256 {
     return test.fail("grid ray hit differs");
   }
   let hidden = model.Proposal { seat: seat, nonce: 1, action: 0, material: 3, x: 256, y: 12, z: 256 };
-  if (model.validate(world, world.blocks.get(), hidden).is_ok()) {
+  if model.validate(world, world.blocks.get(), hidden).is_ok() {
     return test.fail("a block behind the first hit was editable");
   }
   let overlap = model.Proposal { ...hidden, action: 1, y: 14 };
-  if (model.validate(world, world.blocks.get(), overlap).is_ok()) {
+  if model.validate(world, world.blocks.get(), overlap).is_ok() {
     return test.fail("a block could trap a participant");
   }
-  if (model.queue_edit(world, overlap.seat, edit(1, 0, 256, 13, 256), 0).is_err()) {
+  if model.queue_edit(world, overlap.seat, edit(1, 0, 256, 13, 256), 0).is_err() {
     return test.fail("valid edit was rejected");
   }
-  if (model.queue_edit(world, overlap.seat, edit(2, 0, 256, 13, 256), 1).is_ok()) {
+  if model.queue_edit(world, overlap.seat, edit(2, 0, 256, 13, 256), 1).is_ok() {
     return test.fail("edit rate limit did not apply");
   }
   model.advance(world, 0);
-  if (world.revision.get() != 1 || commits.get() != 1 || model.material(world.blocks.get(), 256, 13, 256) != 0) {
+  if world.revision.get() != 1 || commits.get() != 1 || model.material(world.blocks.get(), 256, 13, 256) != 0 {
     return test.fail("the committed edit was not published");
   }
-  if (world.chunks.get().get(model.chunk_key(256, 256)).unwrap_or([] as (i32, i32)[]).len() != 1) {
+  if world.chunks.get().get(model.chunk_key(256, 256)).unwrap_or([] as (i32, i32)[]).len() != 1 {
     return test.fail("chunk edit index differs");
   }
-  if (world.history.get().len() != 1 || model.event_start(world.history.get(), 1) != 1) {
+  if world.history.get().len() != 1 || model.event_start(world.history.get(), 1) != 1 {
     return test.fail("event cursor differs");
   }
   model.release(world, overlap.seat);
@@ -146,10 +146,10 @@ function storage_failure(): test.TestOutcome {
   world.players.set(players.with(0, model.Player { ...players[0], x: 256.5, y: 14, z: 256.5, pitch: -15500 }));
   let result = model.queue_edit(world, seat, edit(1, 0, 256, 13, 256), 0);
   model.advance(world, 0);
-  if (world.fault.get() != "disk unavailable" || world.revision.get() != 0 || model.material(world.blocks.get(), 256, 13, 256) == 0) {
+  if world.fault.get() != "disk unavailable" || world.revision.get() != 0 || model.material(world.blocks.get(), 256, 13, 256) == 0 {
     return test.fail("a failed durable commit changed the world");
   }
-  if (model.reserve(world, 0).is_ok()) {
+  if model.reserve(world, 0).is_ok() {
     return test.fail("a faulted world accepted another participant");
   }
   model.release(world, seat);
@@ -169,7 +169,7 @@ function jump_edge(): test.TestOutcome {
   let released = model.control(world, seat, input(2, 0, 0, 0, 0), 2);
   model.advance(world, 100000000);
   let player = world.players.get()[0];
-  if (player.y <= 14.2 || (player.flags & 1) != 0) {
+  if player.y <= 14.2 || (player.flags & 1) != 0 {
     return test.fail("a quick jump disappeared or remained pending after its tick");
   }
   model.release(world, seat);

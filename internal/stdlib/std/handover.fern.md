@@ -104,7 +104,7 @@ const MAX_WORDS: i32 = 1048576;
 // descriptor that `signal` writes one byte to, or -1.
 pub function new(capacity: i32, wake_fd: i32): usize {
   let words = 2;
-  while (words < capacity && words < MAX_WORDS) {
+  while words < capacity && words < MAX_WORDS {
     words *= 2;
   }
   let bytes = WORDS_AT + 8 * words;
@@ -136,7 +136,7 @@ pub function free(ring: usize): () {
 pub function pop(ring: usize): Option[i64] {
   unsafe {
     let read = __load_i64(ring + READ_AT as usize);
-    if (read == __atomic_load_acquire(ring + WRITE_AT as usize)) {
+    if read == __atomic_load_acquire(ring + WRITE_AT as usize) {
       return None;
     }
     let slot = read & __load_i64(ring + MASK_AT as usize);
@@ -151,7 +151,7 @@ pub function pop(ring: usize): Option[i64] {
 pub function park(ring: usize): bool {
   unsafe {
     let was = __atomic_cas(ring + PARKED_AT as usize, 0i64, 1i64);
-    if (__load_i64(ring + READ_AT as usize) == __atomic_load_acquire(ring + WRITE_AT as usize)) {
+    if __load_i64(ring + READ_AT as usize) == __atomic_load_acquire(ring + WRITE_AT as usize) {
       return true;
     }
     let now = __atomic_cas(ring + PARKED_AT as usize, 1i64, 0i64);
@@ -170,7 +170,7 @@ pub function push(ring: usize, word: i64): bool {
   unsafe {
     let write = __load_i64(ring + WRITE_AT as usize);
     let mask = __load_i64(ring + MASK_AT as usize);
-    if (write - __atomic_load_acquire(ring + READ_AT as usize) > mask) {
+    if write - __atomic_load_acquire(ring + READ_AT as usize) > mask {
       return false;
     }
     __store_i64(ring + WORDS_AT as usize + (8i64 * (write & mask)) as usize, word);
@@ -191,7 +191,7 @@ pub function wanted(ring: usize): bool {
 // Wakes the consumer when it waits: writes one byte to the wake descriptor.
 @norc
 pub function signal(ring: usize): () {
-  if (wanted(ring)) {
+  if wanted(ring) {
     unsafe {
       let fd = __load_i64(ring + WAKE_FD_AT as usize) as i32;
       let n = c_write(fd, ring + WAKE_FD_AT as usize, 1 as usize);
@@ -202,7 +202,7 @@ pub function signal(ring: usize): () {
 // `push`, then `signal` when the word is in the ring.
 @norc
 pub function send(ring: usize, word: i64): bool {
-  if (!push(ring, word)) {
+  if !push(ring, word) {
     return false;
   }
   signal(ring);

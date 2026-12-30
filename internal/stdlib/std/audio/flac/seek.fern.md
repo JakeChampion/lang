@@ -42,13 +42,13 @@ function follows(chain: Chain, frame: flac.Frame): bool {
 }
 
 function advance(own chain: Chain, frame: flac.Frame): Result[Chain, pcm.AudioError] {
-  if (chain.index == 0) {
+  if chain.index == 0 {
     chain = Chain { ...chain, variable: frame.variable, block_size: frame.frames };
-  } else if (!follows(chain, frame)) {
+  } else if !follows(chain, frame) {
     return Err(pcm.Header);
   }
-  let expected = if (chain.variable) { chain.frames as u64 } else { chain.index as u64 };
-  if (frame.number != expected) {
+  let expected = if chain.variable { chain.frames as u64 } else { chain.index as u64 };
+  if frame.number != expected {
     return Err(pcm.Header);
   }
   return Ok(Chain { ...chain, frames: chain.frames + frame.frames as i64, index: chain.index + 1, previous: frame.frames });
@@ -59,7 +59,7 @@ function complete(chain: Chain, stream: flac.Header): bool {
 }
 
 pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError] {
-  if (limits.max_entries < 1) {
+  if limits.max_entries < 1 {
     return Err(pcm.Limit);
   }
   let stream = flac.inspect(input, limits.audio)?;
@@ -70,8 +70,8 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
   let positions: i64[] = [];
   let chain = Chain { frames: 0i64, index: 0, variable: false, block_size: 0, previous: 0 };
   let at = stream.data_offset;
-  while (at < input.len()) {
-    if (chain.index >= limits.max_entries) {
+  while at < input.len() {
+    if chain.index >= limits.max_entries {
       return Err(pcm.Limit);
     }
     let (kept, result) = flac.decode_frame_with(input, at, stream, scratch, work, limits.audio);
@@ -83,7 +83,7 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     at += frame.bytes_read;
     scratch = frame.samples;
   }
-  if (!complete(chain, stream)) {
+  if !complete(chain, stream) {
     return Err(pcm.Truncated);
   }
   return Ok(Index { stream: stream, offsets: offsets, positions: positions, frames: chain.frames, input_bytes: input.len(), limits: limits });
@@ -96,9 +96,9 @@ pub function reader(own index: Index): Cursor {
 function entry_at(positions: [i64], position: i64): i32 {
   let low = 0;
   let high = positions.len();
-  while (low < high) {
+  while low < high {
     let middle = low + (high - low) / 2;
-    if (positions[middle] <= position) {
+    if positions[middle] <= position {
       low = middle + 1;
     } else {
       high = middle;
@@ -108,15 +108,15 @@ function entry_at(positions: [i64], position: i64): i32 {
 }
 
 pub function (own cursor: Cursor) seek(position: i64): Result[Cursor, pcm.AudioError] {
-  if (position < 0i64 || position > cursor.index.frames) {
+  if position < 0i64 || position > cursor.index.frames {
     return Err(pcm.Header);
   }
-  let entry = if (position == cursor.index.frames) { cursor.index.offsets.len() } else { entry_at(cursor.index.positions, position) };
+  let entry = if position == cursor.index.frames { cursor.index.offsets.len() } else { entry_at(cursor.index.positions, position) };
   return Ok(Cursor { index: cursor.index, entry: entry, target: position });
 }
 
 function samples(own frame: flac.Frame, start: i32): i32[] {
-  if (start == 0) {
+  if start == 0 {
     return frame.samples;
   }
   let output: i32[] = [];
@@ -127,15 +127,15 @@ function samples(own frame: flac.Frame, start: i32): i32[] {
 }
 
 pub function (own cursor: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio]), pcm.AudioError] {
-  if (input.len() != cursor.index.input_bytes) {
+  if input.len() != cursor.index.input_bytes {
     return Err(pcm.Header);
   }
-  if (cursor.entry == cursor.index.offsets.len()) {
+  if cursor.entry == cursor.index.offsets.len() {
     return Ok((cursor, None));
   }
   let frame = flac.decode_frame(input, cursor.index.offsets[cursor.entry], cursor.index.stream, cursor.index.limits.audio)?;
   let begin = cursor.index.positions[cursor.entry];
-  let start = if (cursor.target > begin) { (cursor.target - begin) as i32 } else { 0 };
+  let start = if cursor.target > begin { (cursor.target - begin) as i32 } else { 0 };
   let format = frame.format;
   let count = frame.frames - start;
   let audio = Audio { format: format, position: begin + start as i64, frames: count, samples: samples(frame, start) };

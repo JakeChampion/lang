@@ -2,46 +2,46 @@ import "std/test";
 import "std/strdist" as strdist;
 
 function test_levenshtein_basic(): test.TestOutcome {
-  if (strdist.levenshtein("", "") != 0) {
+  if strdist.levenshtein("", "") != 0 {
     return test.fail("empty/empty");
   }
-  if (strdist.levenshtein("abc", "abc") != 0) {
+  if strdist.levenshtein("abc", "abc") != 0 {
     return test.fail("identical");
   }
-  if (strdist.levenshtein("a", "") != 1) {
+  if strdist.levenshtein("a", "") != 1 {
     return test.fail("a/empty");
   }
-  if (strdist.levenshtein("", "abc") != 3) {
+  if strdist.levenshtein("", "abc") != 3 {
     return test.fail("empty/abc");
   }
   return test.pass();
 }
 
 function test_levenshtein_reference(): test.TestOutcome {
-  if (strdist.levenshtein("kitten", "sitting") != 3) {
+  if strdist.levenshtein("kitten", "sitting") != 3 {
     return test.fail("kitten/sitting");
   }
-  if (strdist.levenshtein("flaw", "lawn") != 2) {
+  if strdist.levenshtein("flaw", "lawn") != 2 {
     return test.fail("flaw/lawn");
   }
   return test.assert_eq(strdist.levenshtein("book", "back"), 2);
 }
 
 function test_codepoint_aware(): test.TestOutcome {
-  if (strdist.levenshtein("café", "cafe") != 1) {
+  if strdist.levenshtein("café", "cafe") != 1 {
     return test.fail("café/cafe");
   }
   return test.assert_eq(strdist.levenshtein("Ελλάδα", "Ελλάδα"), 0);
 }
 
 function test_similarity(): test.TestOutcome {
-  if (strdist.similarity("abc", "abc") != 1.0) {
+  if strdist.similarity("abc", "abc") != 1.0 {
     return test.fail("identical != 1");
   }
-  if (strdist.similarity("", "") != 1.0) {
+  if strdist.similarity("", "") != 1.0 {
     return test.fail("both empty != 1");
   }
-  if (strdist.similarity("abc", "xyz") != 0.0) {
+  if strdist.similarity("abc", "xyz") != 0.0 {
     return test.fail("disjoint != 0");
   }
   return test.assert_eq_f64_near(strdist.similarity("kitten", "sitting"), 0.5714, 0.001);

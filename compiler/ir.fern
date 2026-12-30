@@ -73,14 +73,14 @@ pub function op_const_f64(v: f64): Op {
 }
 
 pub function const_i64_text(o: Op): string {
-  if (o.str.len() > 0) {
+  if o.str.len() > 0 {
     return o.str;
   }
   return util.i64_to_string(o.i64_imm);
 }
 
 pub function const_f64_bits(o: Op): i64 {
-  if (o.str.len() > 0) {
+  if o.str.len() > 0 {
     return util.parse_f64_bits(o.str);
   }
   return f64_bits(o.f64_imm);
@@ -613,24 +613,24 @@ pub function is_compact(o: Op): bool {
 // The log2 of the elements that one word holds for the array op `o`: 3 for
 // bytes, 2 and 1 for 2-byte and 4-byte integers, and 0 for words.
 pub function elem_shift(o: Op): i32 {
-  if (is_packed(o)) {
+  if is_packed(o) {
     return 3;
   }
-  if (is_half(o)) {
+  if is_half(o) {
     return 2;
   }
-  return if (is_compact(o)) { 1 } else { 0 };
+  return if is_compact(o) { 1 } else { 0 };
 }
 
 // The suffix of the runtime names of an array of 2^shift elements to a word.
 pub function shift_suffix(shift: i32): string {
-  if (shift == 3) {
+  if shift == 3 {
     return "_u8";
   }
-  if (shift == 2) {
+  if shift == 2 {
     return "_u16";
   }
-  return if (shift == 1) { "_u32" } else { "" };
+  return if shift == 1 { "_u32" } else { "" };
 }
 
 pub function half(o: Op): Op {
@@ -796,7 +796,7 @@ pub function op_raw_string_frame(base: i32): Op {
 }
 
 pub function frame_box_base(o: Op): i32 {
-  if ((o.kind_tag == K_STR_SLICE || o.kind_tag == K_RAW_STRING) && o.i32_imm > 0) {
+  if (o.kind_tag == K_STR_SLICE || o.kind_tag == K_RAW_STRING) && o.i32_imm > 0 {
     return o.i32_imm - 1;
   }
   return -1;
@@ -1036,11 +1036,11 @@ pub function op_area(words: i32): Op {
 }
 
 pub function op_area_set(slot: i32, counted: bool): Op {
-  return Op { ...op0(K_AREA_SET), i32_imm: slot, i64_imm: if (counted) { 1 } else { 0 } };
+  return Op { ...op0(K_AREA_SET), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } };
 }
 
 pub function op_area_get(slot: i32, counted: bool): Op {
-  return Op { ...op0(K_AREA_GET), i32_imm: slot, i64_imm: if (counted) { 1 } else { 0 } };
+  return Op { ...op0(K_AREA_GET), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } };
 }
 
 pub function counted_area(o: Op): bool {
@@ -1702,19 +1702,19 @@ pub function is_privileged_kind(id: i32): bool {
 // others take one operand: the value of sysreg_write, the address of a cache
 // or TLB op, or the trap frame of user_run.
 function privileged_pops(id: i32): i32 {
-  if (id == K_HVC || id == K_SMC) {
+  if id == K_HVC || id == K_SMC {
     return 4;
   }
-  if (id == K_USER_RUN || id == K_CACHE_SYNC_CODE || id == K_ATOMIC_LOAD_ACQUIRE) {
+  if id == K_USER_RUN || id == K_CACHE_SYNC_CODE || id == K_ATOMIC_LOAD_ACQUIRE {
     return 1;
   }
-  if (id == K_ATOMIC_STORE_RELEASE || id == K_ATOMIC_FETCH_ADD) {
+  if id == K_ATOMIC_STORE_RELEASE || id == K_ATOMIC_FETCH_ADD {
     return 2;
   }
-  if (id == K_ATOMIC_CAS) {
+  if id == K_ATOMIC_CAS {
     return 3;
   }
-  if (id == K_WFI || id == K_BOOT_INFO || id == K_SYSREG_READ || id == K_TLB_FLUSH_ALL || id >= K_BREAKPOINT) {
+  if id == K_WFI || id == K_BOOT_INFO || id == K_SYSREG_READ || id == K_TLB_FLUSH_ALL || id >= K_BREAKPOINT {
     return 0;
   }
   return 1;
@@ -2328,7 +2328,7 @@ function kernel_builtin_ops(): Op[] {
 // The packed op of a builtin in KERNEL_BUILTINS, or None.
 pub function kernel_builtin_op(name: string): Option[Op] {
   for k in 0..KERNEL_BUILTINS.len() {
-    if (KERNEL_BUILTINS[k] == name) {
+    if KERNEL_BUILTINS[k] == name {
       return Some(packed(kernel_builtin_ops()[k]));
     }
   }
@@ -2360,7 +2360,7 @@ pub function is_sha_blocks_op(tag: i32): bool {
 // The runtime need of a byte kernel that each native backend calls by
 // symbol with its arguments in registers. Other ops give "".
 pub function kernel_need(tag: i32): string {
-  return match (tag) {
+  return match tag {
     410 => "sha256",
     441 => "sha1",
     579 => "sha256",
@@ -2384,53 +2384,53 @@ pub function kernel_need(tag: i32): string {
 }
 
 pub function kernel_symbol(tag: i32): string {
-  if (tag == K_SHA256_HW_DIGEST_BLOCK) {
+  if tag == K_SHA256_HW_DIGEST_BLOCK {
     return "__fern_sha256_hw_digest_block";
   }
-  if (tag == K_CHACHA20_XOR_INTO) {
+  if tag == K_CHACHA20_XOR_INTO {
     return "__fern_chacha20_xor_into";
   }
-  if (tag == K_POLY1305_BLOCKS) {
+  if tag == K_POLY1305_BLOCKS {
     return "__fern_poly1305_blocks";
   }
-  if (tag == K_CHACHA20_POLY1305_SEAL_INTO) {
+  if tag == K_CHACHA20_POLY1305_SEAL_INTO {
     return "__fern_chacha20_poly1305_seal_into";
   }
-  if (tag == K_CHACHA20_POLY1305_OPEN_INTO) {
+  if tag == K_CHACHA20_POLY1305_OPEN_INTO {
     return "__fern_chacha20_poly1305_open_into";
   }
-  if (tag == K_MONT_MUL) {
+  if tag == K_MONT_MUL {
     return "__fern_mont_mul";
   }
-  if (tag == K_SCRYPT_BLOCK_MIX) {
+  if tag == K_SCRYPT_BLOCK_MIX {
     return "__fern_scrypt_block_mix";
   }
-  if (is_matrix_op(tag)) {
+  if is_matrix_op(tag) {
     return "__fern_" + kernel_need(tag);
   }
   return "__fern_" + kernel_need(tag) + "_hw_blocks";
 }
 
 pub function kernel_arity(tag: i32): i32 {
-  if (tag == K_CHACHA20_XOR_INTO) {
+  if tag == K_CHACHA20_XOR_INTO {
     return 5;
   }
-  if (tag == K_POLY1305_BLOCKS) {
+  if tag == K_POLY1305_BLOCKS {
     return 4;
   }
-  if (is_chacha20_poly1305_op(tag)) {
+  if is_chacha20_poly1305_op(tag) {
     return 7;
   }
-  if (tag == K_MONT_MUL) {
+  if tag == K_MONT_MUL {
     return 3;
   }
-  if (tag == K_HALF_OF) {
+  if tag == K_HALF_OF {
     return 1;
   }
-  if (tag == K_HALF_ROWS || tag == K_BLOCK_ROWS || tag == K_NIBBLE_ROWS || tag == K_BF16_ROWS) {
+  if tag == K_HALF_ROWS || tag == K_BLOCK_ROWS || tag == K_NIBBLE_ROWS || tag == K_BF16_ROWS {
     return 4;
   }
-  if (tag == K_SCRYPT_BLOCK_MIX || is_attend_op(tag)) {
+  if tag == K_SCRYPT_BLOCK_MIX || is_attend_op(tag) {
     return 5;
   }
   return 2;
@@ -2442,7 +2442,7 @@ pub function is_crc32_op(tag: i32): bool {
 }
 
 pub function sha_builtin_tag(name: string): i32 {
-  return match (name) {
+  return match name {
     "__sha256_hw" => 409,
     "__sha256_hw_blocks" => 410,
     "__sha1_hw" => 440,
@@ -2456,7 +2456,7 @@ pub function sha_builtin_tag(name: string): i32 {
 }
 
 pub function sha_builtin_op(tag: i32): Op {
-  return match (tag) {
+  return match tag {
     409 => op_sha256_hw(),
     440 => op_sha1_hw(),
     552 => op_sha1x8_hw(),
@@ -2486,7 +2486,7 @@ pub function op_const_struct(type_name: string, nfields: i32, values: string): O
 
 pub function const_struct_type(packed: string): string {
   let i = 0;
-  while (i < packed.len() && packed[i] != 124) {
+  while i < packed.len() && packed[i] != 124 {
     i += 1;
   }
   return slice_unchecked(packed, 0, i).to_owned();
@@ -2501,10 +2501,10 @@ pub function const_struct_type_is(packed: string, name: string): bool {
 
 pub function const_struct_payload(packed: string): string {
   let i = 0;
-  while (i < packed.len() && packed[i] != 124 as u8) {
+  while i < packed.len() && packed[i] != 124 as u8 {
     i += 1;
   }
-  if (i == packed.len()) {
+  if i == packed.len() {
     return "";
   }
   return slice_unchecked(packed, i + 1, packed.len()).to_owned();
@@ -2513,24 +2513,24 @@ pub function const_struct_payload(packed: string): string {
 pub function const_struct_values(packed: string): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < packed.len() && packed[i] != 124) {
+  while i < packed.len() && packed[i] != 124 {
     i += 1;
   }
   i += 1;
   let start = i;
   let depth = 0;
-  while (i < packed.len()) {
-    if (packed[i] == b'{') {
+  while i < packed.len() {
+    if packed[i] == b'{' {
       depth += 1;
-    } else if (packed[i] == b'}') {
+    } else if packed[i] == b'}' {
       depth -= 1;
-    } else if (packed[i] == b',' && depth == 0) {
+    } else if packed[i] == b',' && depth == 0 {
       out = out.append(slice_unchecked(packed, start, i).to_owned());
       start = i + 1;
     }
     i += 1;
   }
-  if (start < packed.len()) {
+  if start < packed.len() {
     out = out.append(slice_unchecked(packed, start, packed.len()).to_owned());
   }
   return out;
@@ -2556,13 +2556,13 @@ pub function const_struct_is_str(packed: string): bool {
 
 pub function const_str_text(packed: string): string {
   let vals = const_struct_values(packed);
-  if (vals.len() == 0) {
+  if vals.len() == 0 {
     return "";
   }
   let hex = vals[0];
   let out: u8[] = [];
   let i = 0;
-  while (i + 1 < hex.len()) {
+  while i + 1 < hex.len() {
     out = out.append((hex_value(hex[i]) * 16 + hex_value(hex[i + 1])) as u8);
     i += 2;
   }
@@ -2572,14 +2572,14 @@ pub function const_str_text(packed: string): string {
 }
 
 function hex_value(c: u8): i32 {
-  if (c >= b'a') {
+  if c >= b'a' {
     return c as i32 - 87;
   }
   return c as i32 - 48;
 }
 
 pub function const_struct_ref(word: string): string {
-  if (word.len() < 2 || word[0] != b'{' || word[word.len() - 1] != b'}') {
+  if word.len() < 2 || word[0] != b'{' || word[word.len() - 1] != b'}' {
     return "";
   }
   return slice_unchecked(word, 1, word.len() - 1).to_owned();
@@ -2627,11 +2627,11 @@ pub function const_struct_is_wide_array(packed: string): bool {
 }
 
 pub function const_struct_fn_body(packed: string): string {
-  if (!packed.starts_with("&fn:")) {
+  if !packed.starts_with("&fn:") {
     return "";
   }
   let t = const_struct_type(packed);
-  if (t.len() <= 4 || !t.starts_with("&fn:")) {
+  if t.len() <= 4 || !t.starts_with("&fn:") {
     return "";
   }
   return slice_unchecked(t, 4, const_struct_fn_hash_at(t)).to_owned();
@@ -2641,7 +2641,7 @@ pub function const_struct_fn_body(packed: string): string {
 pub function const_struct_fn_sig(packed: string): i32 {
   let t = const_struct_type(packed);
   let at = const_struct_fn_hash_at(t);
-  if (at >= t.len()) {
+  if at >= t.len() {
     return 0;
   }
   return util.lit_to_i32(slice_unchecked(t, at + 1, t.len()).to_owned());
@@ -2649,10 +2649,10 @@ pub function const_struct_fn_sig(packed: string): i32 {
 
 function const_struct_fn_hash_at(t: string): i32 {
   let i = t.len();
-  while (i > 4 && t[i - 1] != b'#') {
+  while i > 4 && t[i - 1] != b'#' {
     i -= 1;
   }
-  if (i > 4) {
+  if i > 4 {
     return i - 1;
   }
   return t.len();
@@ -2728,7 +2728,7 @@ pub function op_variant_below(name: string, index: i32): Op {
 pub function op_variant_index(shapes: string[], index: i32): Op {
   let text = "";
   for k in 0..shapes.len() {
-    text = if (k == 0) { shapes[k] } else { text + " " + shapes[k] };
+    text = if k == 0 { shapes[k] } else { text + " " + shapes[k] };
   }
   return Op { source: 0, decl: -1, kind_tag: K_VARIANT_INDEX, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text };
 }
@@ -2775,7 +2775,7 @@ pub function op_call_direct(callee: string, argc: i32): Op {
 pub function op_dyn_dispatch(arms: string[], base_slot: i32, argc: i32): Op {
   let tag = "";
   for i in 0..arms.len() {
-    if (i > 0) {
+    if i > 0 {
       tag += ",";
     }
     tag += arms[i];
@@ -2787,8 +2787,8 @@ pub function dyn_dispatch_arms(tag: string): string[] {
   let out: string[] = [];
   let start = 0;
   for k in 0..=tag.len() {
-    if (k == tag.len() || tag[k] == b',') {
-      if (k > start) {
+    if k == tag.len() || tag[k] == b',' {
+      if k > start {
         out = out.append(slice_unchecked(tag, start, k).to_owned());
       }
       start = k + 1;
@@ -2833,7 +2833,7 @@ pub function with_call_units(o: Op, units: i32): Op {
 // The contract of a call through a function value, or -1 when none is known.
 pub function call_units(o: Op): i32 {
   let known = o.width & call_units_known();
-  if (o.kind_tag != K_CALL_INDIRECT || known == 0) {
+  if o.kind_tag != K_CALL_INDIRECT || known == 0 {
     return -1;
   }
   let below = call_units_known() - 1;
@@ -2855,10 +2855,10 @@ pub function cfi_sig_hash(tag: string): i32 {
   for i in 0..tag.len() {
     h = (h ^ tag[i] as i32) * 16777619;
   }
-  if (h == 0) {
+  if h == 0 {
     return 1;
   }
-  if (h == -721214369 || h == -98693133 || h == 1796276767 || h == 1796211231) {
+  if h == -721214369 || h == -98693133 || h == 1796276767 || h == 1796211231 {
     return h ^ 1;
   }
   return h;
@@ -2916,15 +2916,15 @@ pub function table_depths(o: Op): i32[] {
 // The deepest scope that a branch op leaves: its depth, the largest depth of a
 // table, or -1 for an op that does not branch.
 pub function branch_reach(o: Op): i32 {
-  if (o.kind_tag == K_BR || o.kind_tag == K_BRIF) {
+  if o.kind_tag == K_BR || o.kind_tag == K_BRIF {
     return o.i32_imm;
   }
-  if (o.kind_tag != K_BR_TABLE) {
+  if o.kind_tag != K_BR_TABLE {
     return -1;
   }
   let top = -1;
   for d in table_depths(o) {
-    if (d > top) {
+    if d > top {
       top = d;
     }
   }
@@ -4643,7 +4643,7 @@ const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 58
 // END GENERATED KIND ORDER
 
 pub function kind_name(id: i32): string {
-  if (id <= 0 || id >= KIND_NAMES.len() || KIND_NAMES[id] == "") {
+  if id <= 0 || id >= KIND_NAMES.len() || KIND_NAMES[id] == "" {
     return "invalid";
   }
   return KIND_NAMES[id];
@@ -4653,12 +4653,12 @@ pub function kind_name(id: i32): string {
 pub function kind_id(name: string): i32 {
   let lo = 0;
   let hi = KIND_ORDER.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = (lo + hi) / 2;
     let at = KIND_NAMES[KIND_ORDER[mid]];
-    if (at < name) {
+    if at < name {
       lo = mid + 1;
-    } else if (name < at) {
+    } else if name < at {
       hi = mid;
     } else {
       return KIND_ORDER[mid];
@@ -4850,44 +4850,44 @@ function pops3(t: i32): bool {
 
 // All buffer operations consume at least one operand. Other kinds return zero.
 pub function buf_arity(t: i32): i32 {
-  if (t >= K_BUF_PUSH_BASE64 && t <= K_BUF_DECODE_BASE32) {
+  if t >= K_BUF_PUSH_BASE64 && t <= K_BUF_DECODE_BASE32 {
     return 5;
   }
-  if (t == K_BUF_PUSH_BYTES_RANGE) {
+  if t == K_BUF_PUSH_BYTES_RANGE {
     return 4;
   }
-  if (t == K_BUF_TAKE_BYTES || t == K_BUF_CLEAR) {
+  if t == K_BUF_TAKE_BYTES || t == K_BUF_CLEAR {
     return 1;
   }
-  if (t == K_BUF_PUSH_U64 || t == K_BUF_PUSH_DECIMAL) {
+  if t == K_BUF_PUSH_U64 || t == K_BUF_PUSH_DECIMAL {
     return 2;
   }
-  if (t == K_BUF_PUSH_MAPPED || t == K_BUF_PUSH_FILTERED || t == K_BUF_PUSH_EXPANDED || t == K_BUF_PUSH_BYTES_MAPPED || t == K_BUF_PUSH_BYTES_FILTERED || t == K_BUF_PUSH_BYTES_EXPANDED) {
+  if t == K_BUF_PUSH_MAPPED || t == K_BUF_PUSH_FILTERED || t == K_BUF_PUSH_EXPANDED || t == K_BUF_PUSH_BYTES_MAPPED || t == K_BUF_PUSH_BYTES_FILTERED || t == K_BUF_PUSH_BYTES_EXPANDED {
     return 3;
   }
-  if (t < K_BUF_NEW || t > K_BUF_FREE) {
+  if t < K_BUF_NEW || t > K_BUF_FREE {
     return 0;
   }
-  if (t == K_BUF_PUSH_RANGE) {
+  if t == K_BUF_PUSH_RANGE {
     return 4;
   }
-  if (t == K_BUF_PUSH || t == K_BUF_PUSH_BYTE) {
+  if t == K_BUF_PUSH || t == K_BUF_PUSH_BYTE {
     return 2;
   }
   return 1;
 }
 
 function pops_dir(t: i32): i32 {
-  if (t == K_OPEN_DIR || t == K_DIR_ENTRIES) {
+  if t == K_OPEN_DIR || t == K_DIR_ENTRIES {
     return 1;
   }
-  if (t == K_DIR_ACCESS || t == K_DIR_OPEN_FILE) {
+  if t == K_DIR_ACCESS || t == K_DIR_OPEN_FILE {
     return 3;
   }
-  if (t == K_DIR_CHMOD) {
+  if t == K_DIR_CHMOD {
     return 4;
   }
-  if (t == K_DIR_CHOWN) {
+  if t == K_DIR_CHOWN {
     return 5;
   }
   return 2;
@@ -4899,7 +4899,7 @@ pub function op_pops(o: Op): i32 {
 
 pub function op_pops_by(by_kind: i32[], o: Op): i32 {
   let t = o.kind_tag;
-  if (t < 0 || t >= by_kind.len()) {
+  if t < 0 || t >= by_kind.len() {
     return op_pops(o);
   }
   return pops_of(by_kind[t], o);
@@ -4914,97 +4914,97 @@ pub function pops_by_kind(): i32[] {
 }
 
 function pops_of(fixed: i32, o: Op): i32 {
-  if (fixed >= 0) {
+  if fixed >= 0 {
     return fixed;
   }
   let t = o.kind_tag;
-  if (t == K_ARR_MAKE || t == K_STRUCT_MAKE || t == K_TUPLE_MAKE || t == K_CALL_DIRECT) {
+  if t == K_ARR_MAKE || t == K_STRUCT_MAKE || t == K_TUPLE_MAKE || t == K_CALL_DIRECT {
     return o.i32_imm;
   }
-  if (t == K_CALL_INDIRECT) {
+  if t == K_CALL_INDIRECT {
     return o.i32_imm + 1;
   }
   return -1;
 }
 
 function kind_pops(t: i32): i32 {
-  if (t == K_ALLOC_UNINIT) {
+  if t == K_ALLOC_UNINIT {
     return 1;
   }
-  if (t == K_VEXTRACT_BITS || t == K_VLOAD_F32 || t == K_VFROMINT || t == K_VTOINT) {
+  if t == K_VEXTRACT_BITS || t == K_VLOAD_F32 || t == K_VFROMINT || t == K_VTOINT {
     return 1;
   }
-  if (t == K_VPACK || t == K_VPERMUTE) {
+  if t == K_VPACK || t == K_VPERMUTE {
     return 2;
   }
-  if (is_lane_int_kind(t)) {
-    return if (t < K_VINEG || t >= K_VIREPLACE) { 2 } else { 1 };
+  if is_lane_int_kind(t) {
+    return if t < K_VINEG || t >= K_VIREPLACE { 2 } else { 1 };
   }
-  if (is_lane_shape_kind(t)) {
-    return if (t >= K_VINARROWS) { 2 } else { 1 };
+  if is_lane_shape_kind(t) {
+    return if t >= K_VINARROWS { 2 } else { 1 };
   }
-  if (is_lane_kind(t)) {
+  if is_lane_kind(t) {
     return lane_kind_pops()[t - LANE_KIND_FIRST];
   }
   let bufn = buf_arity(t);
-  if (bufn > 0) {
+  if bufn > 0 {
     return bufn;
   }
-  if (t >= K_OPEN_DIR && t <= K_DIR_OPEN_FILE) {
+  if t >= K_OPEN_DIR && t <= K_DIR_OPEN_FILE {
     return pops_dir(t);
   }
-  if (is_privileged_kind(t)) {
+  if is_privileged_kind(t) {
     return privileged_pops(t);
   }
-  if (pops0(t)) {
+  if pops0(t) {
     return 0;
   }
-  if (pops1_conv(t) || pops1_mem(t) || pops1_io(t)) {
+  if pops1_conv(t) || pops1_mem(t) || pops1_io(t) {
     return 1;
   }
-  if (pops2_arith(t) || pops2_mem(t) || pops2_io(t)) {
+  if pops2_arith(t) || pops2_mem(t) || pops2_io(t) {
     return 2;
   }
-  if (pops3(t)) {
+  if pops3(t) {
     return 3;
   }
-  if (t == K_SYSCALL3) {
+  if t == K_SYSCALL3 {
     return 4;
   }
-  if (t == K_TCP_LISTEN_WITH) {
+  if t == K_TCP_LISTEN_WITH {
     return 4;
   }
-  if (t == K_UDP_SENDTO || t == K_UDP_SENDTO_BYTES || t == K_UDP_SENDMMSG || t == K_UDP_RECVMMSG) {
+  if t == K_UDP_SENDTO || t == K_UDP_SENDTO_BYTES || t == K_UDP_SENDMMSG || t == K_UDP_RECVMMSG {
     return 4;
   }
-  if (t == K_REACTOR_CTL || t == K_RING_CTL || t == K_TCP_KTLS || t == K_UDP_MULTICAST || t == K_RING_SEND_ZC || t == K_POLY1305_BLOCKS || t == K_HALF_ROWS || t == K_BLOCK_ROWS || t == K_NIBBLE_ROWS || t == K_BF16_ROWS) {
+  if t == K_REACTOR_CTL || t == K_RING_CTL || t == K_TCP_KTLS || t == K_UDP_MULTICAST || t == K_RING_SEND_ZC || t == K_POLY1305_BLOCKS || t == K_HALF_ROWS || t == K_BLOCK_ROWS || t == K_NIBBLE_ROWS || t == K_BF16_ROWS {
     return 4;
   }
-  if (t == K_SYSCALL4 || t == K_CHACHA20_XOR_INTO || t == K_SCRYPT_BLOCK_MIX || is_attend_op(t)) {
+  if t == K_SYSCALL4 || t == K_CHACHA20_XOR_INTO || t == K_SCRYPT_BLOCK_MIX || is_attend_op(t) {
     return 5;
   }
-  if (t == K_MISMATCH || t == K_MISMATCH_BYTES || t == K_MISMATCH_BYTES_STR) {
+  if t == K_MISMATCH || t == K_MISMATCH_BYTES || t == K_MISMATCH_BYTES_STR {
     return 5;
   }
-  if (t == K_AES_GCM_SEAL_INTO || t == K_AES_GCM_OPEN_INTO) {
+  if t == K_AES_GCM_SEAL_INTO || t == K_AES_GCM_OPEN_INTO {
     return 9;
   }
-  if (t == K_SYSCALL5 || t == K_INNER_MUL_ADD_F64) {
+  if t == K_SYSCALL5 || t == K_INNER_MUL_ADD_F64 {
     return 6;
   }
-  if (t == K_SYSCALL6 || is_chacha20_poly1305_op(t)) {
+  if t == K_SYSCALL6 || is_chacha20_poly1305_op(t) {
     return 7;
   }
-  if (t == K_SET_FILE_TIMES || t == K_WRITER_SET_TIMES) {
+  if t == K_SET_FILE_TIMES || t == K_WRITER_SET_TIMES {
     return 6;
   }
-  if (t == K_MKNOD) {
+  if t == K_MKNOD {
     return 4;
   }
-  if (t == K_CHOWN_AT) {
+  if t == K_CHOWN_AT {
     return 4;
   }
-  if (t == K_CHMOD_AT) {
+  if t == K_CHMOD_AT {
     return 3;
   }
   return -1;
@@ -5012,13 +5012,13 @@ function kind_pops(t: i32): i32 {
 
 pub function pure_value_op(o: Op): bool {
   let t = o.kind_tag;
-  if (t == K_CONST_I32 || t == K_CONST_I64 || t == K_CONST_F64 || t == K_CONST_STR || t == K_CONST_FUNC || t == K_CONST_STRUCT || t == K_LOAD_LOCAL) {
+  if t == K_CONST_I32 || t == K_CONST_I64 || t == K_CONST_F64 || t == K_CONST_STR || t == K_CONST_FUNC || t == K_CONST_STRUCT || t == K_LOAD_LOCAL {
     return true;
   }
-  if (t == K_ARR_GET || t == K_STRUCT_GET || t == K_TUPLE_GET || t == K_ARR_LEN || t == K_STR_LEN || t == K_STR_INDEX) {
+  if t == K_ARR_GET || t == K_STRUCT_GET || t == K_TUPLE_GET || t == K_ARR_LEN || t == K_STR_LEN || t == K_STR_INDEX {
     return true;
   }
-  if (t == K_STORE_LOCAL || t == K_TEE_LOCAL) {
+  if t == K_STORE_LOCAL || t == K_TEE_LOCAL {
     return false;
   }
   return pops2_arith(t) || pops1_conv(t);
@@ -5026,19 +5026,19 @@ pub function pure_value_op(o: Op): bool {
 
 pub function op_pushes(o: Op): i32 {
   let t = o.kind_tag;
-  if (t == K_STORE_LOCAL || t == K_DROP || lane_writes(t)) {
+  if t == K_STORE_LOCAL || t == K_DROP || lane_writes(t) {
     return 0;
   }
-  if (t == K_LINE) {
+  if t == K_LINE {
     return 0;
   }
-  if (t == K_ARR_SET || t == K_OPT_SET_PAYLOAD || t == K_STRUCT_SET || t == K_TUPLE_SET) {
+  if t == K_ARR_SET || t == K_OPT_SET_PAYLOAD || t == K_STRUCT_SET || t == K_TUPLE_SET {
     return 0;
   }
-  if (t == K_BLOCK || t == K_LOOP || t == K_IF || t == K_ELSE || t == K_END) {
+  if t == K_BLOCK || t == K_LOOP || t == K_IF || t == K_ELSE || t == K_END {
     return 0;
   }
-  if (t == K_BR || t == K_BRIF || t == K_BR_TABLE || t == K_RETURN) {
+  if t == K_BR || t == K_BRIF || t == K_BR_TABLE || t == K_RETURN {
     return 0;
   }
   return 1;
@@ -5079,14 +5079,14 @@ function scan_if_block(ops: Op[], if_at: i32): IfSpan {
   let d = 0;
   for i in if_at + 1..ops.len() {
     let t = ops[i].kind_tag;
-    if (t == k_block || t == k_loop || t == k_if) {
+    if t == k_block || t == k_loop || t == k_if {
       d += 1;
-    } else if (t == k_end) {
-      if (d == 0) {
+    } else if t == k_end {
+      if d == 0 {
         return IfSpan { else_at: else_at, end_at: i };
       }
       d -= 1;
-    } else if (t == k_else && d == 0 && else_at < 0) {
+    } else if t == k_else && d == 0 && else_at < 0 {
       else_at = i;
     }
   }
@@ -5103,13 +5103,13 @@ function arm_escapes_scope(ops: Op[], lo: i32, hi: i32): bool {
   let d = 0;
   for i in lo..hi {
     let t = ops[i].kind_tag;
-    if (t == k_block || t == k_loop || t == k_if) {
+    if t == k_block || t == k_loop || t == k_if {
       d += 1;
-    } else if (t == k_end) {
-      if (d > 0) {
+    } else if t == k_end {
+      if d > 0 {
         d -= 1;
       }
-    } else if (branch_reach(ops[i]) >= d) {
+    } else if branch_reach(ops[i]) >= d {
       return true;
     }
   }
@@ -5130,17 +5130,17 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
   let k_f32_round = K_F32_ROUND;
   let cur = ops;
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     let out: Op[] = [];
     let copying = false;
     let i = 0;
-    while (i < cur.len()) {
+    while i < cur.len() {
       let folded = false;
       let at = i;
       let kt = cur[i].kind_tag;
-      if (kt != k_i32 && kt != k_i32_text && kt != k_i64 && kt != k_const_str && kt != k_const_f64) {
-        if (copying) {
+      if kt != k_i32 && kt != k_i32_text && kt != k_i64 && kt != k_const_str && kt != k_const_f64 {
+        if copying {
           out = out.append(cur[i]);
         }
         i += 1;
@@ -5148,36 +5148,36 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
       }
       let r32 = const_i32_readable(cur[i]);
       let r64 = const_i64_readable(cur[i]);
-      if (i + 1 < cur.len() && cur[i].kind_tag == k_const_f64 && cur[i + 1].kind_tag == k_fneg) {
+      if i + 1 < cur.len() && cur[i].kind_tag == k_const_f64 && cur[i + 1].kind_tag == k_fneg {
         out = out.append(op_const_f64(f64_from_bits(const_f64_bits(cur[i]) ^ 1i64 << 63)));
         i += 2;
         changed = true;
         folded = true;
       }
-      if (!folded && i + 1 < cur.len() && cur[i].kind_tag == k_const_f64 && cur[i + 1].kind_tag == k_f32_round) {
+      if !folded && i + 1 < cur.len() && cur[i].kind_tag == k_const_f64 && cur[i + 1].kind_tag == k_f32_round {
         let wide = f64_from_bits(const_f64_bits(cur[i]));
         // A NaN keeps its runtime rounding, which sets the quiet bit of its payload.
-        if (wide == wide) {
+        if wide == wide {
           out = out.append(op_const_f64((wide as f32) as f64));
           i += 2;
           changed = true;
           folded = true;
         }
       }
-      if (r32 && i + 2 < cur.len()) {
+      if r32 && i + 2 < cur.len() {
         let b = cur[i + 1];
         let o = cur[i + 2];
-        if (const_i32_readable(b)
+        if const_i32_readable(b)
           && is_foldable_binary_kind(o.kind_tag) && o.width == 0 && !o.unsigned
-          && !fold_would_divide_by_zero(o.kind_tag, const_i32_value(b))) {
+          && !fold_would_divide_by_zero(o.kind_tag, const_i32_value(b)) {
           out = out.append(op_const_i32(fold_binary_i32(o.kind_tag, const_i32_value(cur[i]), const_i32_value(b))));
           i += 3;
           changed = true;
           folded = true;
         }
       }
-      if (!folded && i + 2 < cur.len() && r64 && const_i64_readable(cur[i + 1])) {
-        match (fold_binary_i64(cur[i + 2], const_i64_value(cur[i]), const_i64_value(cur[i + 1]))) {
+      if !folded && i + 2 < cur.len() && r64 && const_i64_readable(cur[i + 1]) {
+        match fold_binary_i64(cur[i + 2], const_i64_value(cur[i]), const_i64_value(cur[i + 1])) {
           Some(value) => {
             out = out.append(value);
             i += 3;
@@ -5187,10 +5187,10 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
           None => {}
         }
       }
-      if (!folded && i + 1 < cur.len() && r32
-        && cur[i + 1].kind_tag == K_INT_EXTEND && cur[i + 1].width == 64) {
+      if !folded && i + 1 < cur.len() && r32
+        && cur[i + 1].kind_tag == K_INT_EXTEND && cur[i + 1].width == 64 {
         let xv = const_i32_value(cur[i]) as i64;
-        if (cur[i + 1].unsigned) {
+        if cur[i + 1].unsigned {
           xv &= 4294967295i64;
         }
         out = out.append(op_const_i64_text(util.i64_to_string(xv)));
@@ -5198,18 +5198,18 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         changed = true;
         folded = true;
       }
-      if (!folded && i + 1 < cur.len() && r64
+      if !folded && i + 1 < cur.len() && r64
         && cur[i + 1].kind_tag == K_INT_WRAP && cur[i + 1].width == 0
-        && (!cur[i + 1].unsigned || const_i64_value(cur[i]) as i32 >= 0)) {
+        && (!cur[i + 1].unsigned || const_i64_value(cur[i]) as i32 >= 0) {
         out = out.append(op_const_i32(const_i64_value(cur[i]) as i32));
         i += 2;
         changed = true;
         folded = true;
       }
-      if (!folded && i + 1 < cur.len()
-        && r32 && cur[i + 1].kind_tag == k_not) {
+      if !folded && i + 1 < cur.len()
+        && r32 && cur[i + 1].kind_tag == k_not {
         let nv = 0;
-        if (const_i32_value(cur[i]) == 0) {
+        if const_i32_value(cur[i]) == 0 {
           nv = 1;
         }
         out = out.append(op_const_i32(nv));
@@ -5217,11 +5217,11 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         changed = true;
         folded = true;
       }
-      if (!folded && i + 2 < cur.len()
+      if !folded && i + 2 < cur.len()
         && cur[i].kind_tag == k_const_str && cur[i + 1].kind_tag == k_const_str
-        && cur[i + 2].kind_tag == k_str_eq) {
+        && cur[i + 2].kind_tag == k_str_eq {
         let sv = 0;
-        if (cur[i].str == cur[i + 1].str) {
+        if cur[i].str == cur[i + 1].str {
           sv = 1;
         }
         out = out.append(op_const_i32(sv));
@@ -5229,8 +5229,8 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         changed = true;
         folded = true;
       }
-      if (!folded && i + 1 < cur.len() && r32) {
-        match (fold_width_op(cur[i + 1], const_i32_value(cur[i]))) {
+      if !folded && i + 1 < cur.len() && r32 {
+        match fold_width_op(cur[i + 1], const_i32_value(cur[i])) {
           Some(value) => {
             out = out.append(op_const_i32(value));
             i += 2;
@@ -5240,29 +5240,29 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
           None => {}
         }
       }
-      if (!folded && i + 1 < cur.len() && r32
-        && cur[i + 1].kind_tag == k_if && cur[i + 1].i32_imm == 0) {
+      if !folded && i + 1 < cur.len() && r32
+        && cur[i + 1].kind_tag == k_if && cur[i + 1].i32_imm == 0 {
         let span = scan_if_block(cur, i + 1);
-        if (span.end_at >= 0) {
+        if span.end_at >= 0 {
           let lo = i + 2;
           let hi = span.end_at;
-          if (const_i32_value(cur[i]) != 0) {
-            if (span.else_at >= 0) {
+          if const_i32_value(cur[i]) != 0 {
+            if span.else_at >= 0 {
               hi = span.else_at;
             }
-          } else if (span.else_at >= 0) {
+          } else if span.else_at >= 0 {
             lo = span.else_at + 1;
           } else {
             lo = span.end_at;
           }
           let wrap = arm_escapes_scope(cur, lo, hi);
-          if (wrap) {
+          if wrap {
             out = out.append(op_block(0));
           }
           for j in lo..hi {
             out = out.append(cur[j]);
           }
-          if (wrap) {
+          if wrap {
             out = out.append(op_end());
           }
           i = span.end_at + 1;
@@ -5270,26 +5270,26 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
           folded = true;
         }
       }
-      if (!folded && i + 1 < cur.len()
-        && r32 && cur[i + 1].kind_tag == k_brif) {
-        if (const_i32_value(cur[i]) != 0) {
+      if !folded && i + 1 < cur.len()
+        && r32 && cur[i + 1].kind_tag == k_brif {
+        if const_i32_value(cur[i]) != 0 {
           out = out.append(op_br(cur[i + 1].i32_imm));
         }
         i += 2;
         changed = true;
         folded = true;
       }
-      if (!folded) {
-        if (copying) {
+      if !folded {
+        if copying {
           out = out.append(cur[i]);
         }
         i += 1;
-      } else if (!copying) {
+      } else if !copying {
         out = fold_prefixed(cur, at, out);
         copying = true;
       }
     }
-    if (copying) {
+    if copying {
       cur = out;
     }
   }
@@ -5299,7 +5299,7 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
 function fold_prefixed(ops: Op[], at: i32, tail: Op[]): Op[] {
   let out: Op[] = [];
   let j = 0;
-  while (j < at) {
+  while j < at {
     out = out.append(ops[j]);
     j += 1;
   }
@@ -5310,10 +5310,10 @@ function fold_prefixed(ops: Op[], at: i32, tail: Op[]): Op[] {
 }
 
 pub function const_i32_readable(o: Op): bool {
-  if (o.kind_tag == K_CONST_I32) {
+  if o.kind_tag == K_CONST_I32 {
     return o.str.len() == 0;
   }
-  if (o.kind_tag != K_CONST_I32_TEXT) {
+  if o.kind_tag != K_CONST_I32_TEXT {
     return false;
   }
   return util.is_decimal_i32(o.str);
@@ -5328,110 +5328,110 @@ pub function const_i64_value(o: Op): i64 {
 }
 
 pub function const_i32_value(o: Op): i32 {
-  if (o.kind_tag == K_CONST_I32) {
+  if o.kind_tag == K_CONST_I32 {
     return o.i32_imm;
   }
   return util.digits_to_i32(o.str);
 }
 
 function fold_width_op(o: Op, v: i32): Option[i32] {
-  if (o.kind_tag == K_U32_WRAP) {
-    if (v < 0) {
+  if o.kind_tag == K_U32_WRAP {
+    if v < 0 {
       return None;
     }
     return Some(v);
   }
-  if (o.kind_tag != K_INT_CAST) {
+  if o.kind_tag != K_INT_CAST {
     return None;
   }
-  if (o.str == "i32") {
+  if o.str == "i32" {
     return Some(v);
   }
-  if (o.str == "u8") {
+  if o.str == "u8" {
     return Some(v & 255);
   }
-  if (o.str == "u16") {
+  if o.str == "u16" {
     return Some(v & 65535);
   }
-  if (o.str == "i16") {
+  if o.str == "i16" {
     return Some((v & 65535 ^ 32768) - 32768);
   }
-  if (o.str == "u32" && v >= 0) {
+  if o.str == "u32" && v >= 0 {
     return Some(v);
   }
   return None;
 }
 
 function fold_would_divide_by_zero(k: i32, rhs: i32): bool {
-  if (rhs != 0) {
+  if rhs != 0 {
     return false;
   }
   return k == K_DIV_S || k == K_REM_S;
 }
 
 function fold_binary_i32(k: i32, a: i32, b: i32): i32 {
-  if (k == K_ADD) {
+  if k == K_ADD {
     return a + b;
   }
-  if (k == K_SUB) {
+  if k == K_SUB {
     return a - b;
   }
-  if (k == K_MUL) {
+  if k == K_MUL {
     return a * b;
   }
-  if (k == K_DIV_S) {
+  if k == K_DIV_S {
     return a / b;
   }
-  if (k == K_REM_S) {
+  if k == K_REM_S {
     return a % b;
   }
-  if (k == K_AND) {
+  if k == K_AND {
     return a & b;
   }
-  if (k == K_OR) {
+  if k == K_OR {
     return a | b;
   }
-  if (k == K_XOR) {
+  if k == K_XOR {
     return a ^ b;
   }
-  if (k == K_SHL) {
+  if k == K_SHL {
     return a << b;
   }
-  if (k == K_SHR_S) {
+  if k == K_SHR_S {
     return a >> b;
   }
-  if (k == K_EQ) {
-    if (a == b) {
+  if k == K_EQ {
+    if a == b {
       return 1;
     }
     return 0;
   }
-  if (k == K_NE) {
-    if (a != b) {
+  if k == K_NE {
+    if a != b {
       return 1;
     }
     return 0;
   }
-  if (k == K_LT_S) {
-    if (a < b) {
+  if k == K_LT_S {
+    if a < b {
       return 1;
     }
     return 0;
   }
-  if (k == K_LE_S) {
-    if (a <= b) {
+  if k == K_LE_S {
+    if a <= b {
       return 1;
     }
     return 0;
   }
-  if (k == K_GT_S) {
-    if (a > b) {
+  if k == K_GT_S {
+    if a > b {
       return 1;
     }
     return 0;
   }
-  if (k == K_GE_S) {
-    if (a >= b) {
+  if k == K_GE_S {
+    if a >= b {
       return 1;
     }
     return 0;
@@ -5440,76 +5440,76 @@ function fold_binary_i32(k: i32, a: i32, b: i32): i32 {
 }
 
 function fold_binary_i64(o: Op, a: i64, b: i64): Option[Op] {
-  if (o.width != 64) {
+  if o.width != 64 {
     return None;
   }
   let k = o.kind_tag;
-  if (k == K_ADD) {
+  if k == K_ADD {
     return Some(op_const_i64_text(util.i64_to_string(a + b)));
   }
-  if (k == K_SUB) {
+  if k == K_SUB {
     return Some(op_const_i64_text(util.i64_to_string(a - b)));
   }
-  if (k == K_MUL) {
+  if k == K_MUL {
     return Some(op_const_i64_text(util.i64_to_string(a * b)));
   }
-  if (k == K_AND) {
+  if k == K_AND {
     return Some(op_const_i64_text(util.i64_to_string(a & b)));
   }
-  if (k == K_OR) {
+  if k == K_OR {
     return Some(op_const_i64_text(util.i64_to_string(a | b)));
   }
-  if (k == K_XOR) {
+  if k == K_XOR {
     return Some(op_const_i64_text(util.i64_to_string(a ^ b)));
   }
-  if (k == K_SHL) {
+  if k == K_SHL {
     return Some(op_const_i64_text(util.i64_to_string(a << (b & 63i64))));
   }
-  if (k == K_EQ) {
+  if k == K_EQ {
     return Some(op_const_i32(fold_bool64(a == b) as i32));
   }
-  if (k == K_NE) {
+  if k == K_NE {
     return Some(op_const_i32(fold_bool64(a != b) as i32));
   }
-  if (o.unsigned) {
+  if o.unsigned {
     return None;
   }
   let min: i64 = -9223372036854775807i64 - 1i64;
-  if (k == K_DIV_S) {
-    if (b == 0i64 || a == min && b == -1i64) {
+  if k == K_DIV_S {
+    if b == 0i64 || a == min && b == -1i64 {
       return None;
     }
     return Some(op_const_i64_text(util.i64_to_string(a / b)));
   }
-  if (k == K_REM_S) {
-    if (b == 0i64) {
+  if k == K_REM_S {
+    if b == 0i64 {
       return None;
     }
-    if (a == min && b == -1i64) {
+    if a == min && b == -1i64 {
       return Some(op_const_i64_text(util.i64_to_string(0i64)));
     }
     return Some(op_const_i64_text(util.i64_to_string(a % b)));
   }
-  if (k == K_SHR_S) {
+  if k == K_SHR_S {
     return Some(op_const_i64_text(util.i64_to_string(a >> (b & 63i64))));
   }
-  if (k == K_LT_S) {
+  if k == K_LT_S {
     return Some(op_const_i32(fold_bool64(a < b) as i32));
   }
-  if (k == K_LE_S) {
+  if k == K_LE_S {
     return Some(op_const_i32(fold_bool64(a <= b) as i32));
   }
-  if (k == K_GT_S) {
+  if k == K_GT_S {
     return Some(op_const_i32(fold_bool64(a > b) as i32));
   }
-  if (k == K_GE_S) {
+  if k == K_GE_S {
     return Some(op_const_i32(fold_bool64(a >= b) as i32));
   }
   return None;
 }
 
 function fold_bool64(c: bool): i64 {
-  if (c) {
+  if c {
     return 1i64;
   }
   return 0i64;
@@ -5545,15 +5545,15 @@ function strength_pair(a: Op, b: Op): Option[Op[]] {
 }
 
 function log2_i32(n: i32): i32 {
-  if (n <= 0) {
+  if n <= 0 {
     return -1;
   }
-  if ((n & n - 1) != 0) {
+  if (n & n - 1) != 0 {
     return -1;
   }
   let r = 0;
   let v = n;
-  while (v > 1) {
+  while v > 1 {
     r += 1;
     v >>= 1;
   }
@@ -5574,7 +5574,7 @@ pub struct MagicU {
 }
 
 function word_mask(w: i32): u64 {
-  if (w >= 64) {
+  if w >= 64 {
     return 0u64 - 1u64;
   }
   return (1u64 << w as u64) - 1u64;
@@ -5582,7 +5582,7 @@ function word_mask(w: i32): u64 {
 
 pub function derive_magic_s(d: i64): MagicS {
   let ad = d as u64;
-  if (d < 0i64) {
+  if d < 0i64 {
     ad = (0i64 - d) as u64;
   }
   let two: u64 = 1u64 << 63u64;
@@ -5594,27 +5594,27 @@ pub function derive_magic_s(d: i64): MagicS {
   let q2 = two / ad;
   let r2 = two - q2 * ad;
   let searching = true;
-  while (searching) {
+  while searching {
     p += 1;
     q1 *= 2u64;
     r1 *= 2u64;
-    if (r1 >= anc) {
+    if r1 >= anc {
       q1 += 1u64;
       r1 -= anc;
     }
     q2 *= 2u64;
     r2 *= 2u64;
-    if (r2 >= ad) {
+    if r2 >= ad {
       q2 += 1u64;
       r2 -= ad;
     }
     let delta = ad - r2;
-    if (q1 > delta || q1 == delta && r1 != 0u64) {
+    if q1 > delta || q1 == delta && r1 != 0u64 {
       searching = false;
     }
   }
   let mu = q2 + 1u64;
-  if (d < 0i64) {
+  if d < 0i64 {
     mu = 0u64 - mu;
   }
   let m = mu as i64;
@@ -5632,15 +5632,15 @@ pub struct MagicS32 {
 
 pub function derive_magic_s32(d: i64): MagicS32 {
   let ad = d;
-  if (d < 0i64) {
+  if d < 0i64 {
     ad = 0i64 - d;
   }
   let s: i32 = 31;
-  while (1i64 << s - 31 < ad) {
+  while 1i64 << s - 31 < ad {
     s += 1;
   }
   let c: i64 = (1i64 << s) / ad + 1i64;
-  if (d < 0i64) {
+  if d < 0i64 {
     c = 0i64 - c;
   }
   return MagicS32 { m: c, s: s };
@@ -5651,30 +5651,30 @@ pub function derive_magic_s32(d: i64): MagicS32 {
 pub enum ConstDivPlan { DivIdentity, DivZero, DivNegate, DivShift(i32), DivHardware, DivReciprocal }
 
 pub function const_div_plan(d: i64, bits: i32, uns: bool, remainder: bool): ConstDivPlan {
-  if (d == 0i64) {
-    return if (remainder) { DivIdentity } else { DivZero };
+  if d == 0i64 {
+    return if remainder { DivIdentity } else { DivZero };
   }
-  if (d == 1i64) {
-    return if (remainder) { DivZero } else { DivIdentity };
+  if d == 1i64 {
+    return if remainder { DivZero } else { DivIdentity };
   }
-  if (!uns && d == -1i64) {
-    return if (remainder) { DivZero } else { DivNegate };
+  if !uns && d == -1i64 {
+    return if remainder { DivZero } else { DivNegate };
   }
-  let minimum = if (bits == 32) { -2147483648i64 } else { -9223372036854775808i64 };
-  if (!uns && d == minimum) {
+  let minimum = if bits == 32 { -2147483648i64 } else { -9223372036854775808i64 };
+  if !uns && d == minimum {
     return DivHardware;
   }
-  let magnitude = if (!uns && d < 0i64) { -d } else { d };
+  let magnitude = if !uns && d < 0i64 { -d } else { d };
   let shift = pow2_shift_i64(magnitude);
-  return if (shift >= 0) { DivShift(shift) } else { DivReciprocal };
+  return if shift >= 0 { DivShift(shift) } else { DivReciprocal };
 }
 
 pub function pow2_shift_i64(mag: i64): i32 {
-  if (mag == 0i64 || (mag & mag - 1i64) != 0i64) {
+  if mag == 0i64 || (mag & mag - 1i64) != 0i64 {
     return -1;
   }
   let sh: i32 = 0;
-  while (1i64 << sh != mag) {
+  while 1i64 << sh != mag {
     sh += 1;
   }
   return sh;
@@ -5696,30 +5696,30 @@ pub function derive_magic_u_below(d: u64, w: i32, lz: i32): MagicU {
   let r2 = two - 1u64 - q2 * d;
   let add = false;
   let searching = true;
-  while (searching) {
+  while searching {
     p += 1;
-    if (r1 >= nc - r1) {
+    if r1 >= nc - r1 {
       q1 = q1 * 2u64 + 1u64 & mask;
       r1 = r1 * 2u64 - nc & mask;
     } else {
       q1 = q1 * 2u64 & mask;
       r1 = r1 * 2u64 & mask;
     }
-    if (r2 + 1u64 >= d - r2) {
-      if (q2 >= two - 1u64) {
+    if r2 + 1u64 >= d - r2 {
+      if q2 >= two - 1u64 {
         add = true;
       }
       q2 = q2 * 2u64 + 1u64 & mask;
       r2 = r2 * 2u64 + 1u64 - d & mask;
     } else {
-      if (q2 >= two) {
+      if q2 >= two {
         add = true;
       }
       q2 = q2 * 2u64 & mask;
       r2 = r2 * 2u64 + 1u64 & mask;
     }
     let delta = d - 1u64 - r2;
-    if (p >= 2 * w || q1 > delta || q1 == delta && r1 != 0u64) {
+    if p >= 2 * w || q1 > delta || q1 == delta && r1 != 0u64 {
       searching = false;
     }
   }
@@ -5734,39 +5734,39 @@ function strength_kinds(): StrengthKinds {
 
 function strength_rewrite(ks: StrengthKinds, k: i32, bop: Op): Option[Op[]] {
   let t = bop.kind_tag;
-  if (t == ks.mul) {
-    if (k == 1) {
+  if t == ks.mul {
+    if k == 1 {
       return strength_del();
     }
-    if (k == 0) {
+    if k == 0 {
       return strength_drop0();
     }
     let n = log2_i32(k);
-    if (n > 0) {
+    if n > 0 {
       return strength_pair(op_const_i32(n), op_bin("shl", 0, false));
     }
     return strength_none();
   }
-  if (t == ks.add || t == ks.sub || t == ks.or || t == ks.xor || t == ks.shl || t == ks.shr_s || t == ks.shr_u) {
-    if (k == 0) {
+  if t == ks.add || t == ks.sub || t == ks.or || t == ks.xor || t == ks.shl || t == ks.shr_s || t == ks.shr_u {
+    if k == 0 {
       return strength_del();
     }
     return strength_none();
   }
-  if (t == ks.and) {
-    if (k == 0) {
+  if t == ks.and {
+    if k == 0 {
       return strength_drop0();
     }
-    if (k == -1) {
+    if k == -1 {
       return strength_del();
     }
     return strength_none();
   }
-  if (t == ks.div_s || t == ks.div_u || t == ks.rem_s || t == ks.rem_u) {
+  if t == ks.div_s || t == ks.div_u || t == ks.rem_s || t == ks.rem_u {
     let uns = t == ks.div_u || t == ks.rem_u;
     let rem = t == ks.rem_s || t == ks.rem_u;
-    let divisor = if (uns) { (k as u32) as i64 } else { k as i64 };
-    match (const_div_plan(divisor, 32, uns, rem)) {
+    let divisor = if uns { (k as u32) as i64 } else { k as i64 };
+    match const_div_plan(divisor, 32, uns, rem) {
       DivIdentity => {
         return strength_del();
       },
@@ -5774,10 +5774,10 @@ function strength_rewrite(ks: StrengthKinds, k: i32, bop: Op): Option[Op[]] {
         return strength_drop0();
       },
       DivShift(n) => {
-        if (uns && rem) {
+        if uns && rem {
           return strength_pair(op_const_i32(k - 1), op_bin("and", 0, false));
         }
-        if (uns) {
+        if uns {
           return strength_pair(op_const_i32(n), op_bin("shr_u", 0, false));
         }
       },
@@ -5796,12 +5796,12 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
   let out: Op[] = [];
   let changed = false;
   let i = 0;
-  while (i < ops.len()) {
+  while i < ops.len() {
     let kt = ops[i].kind_tag;
-    if ((kt == K_F32_BITS || kt == K_F32_FROM_BITS) && i + 2 < ops.len()
-      && ops[i + 1].kind_tag == (if (kt == K_F32_BITS) { K_F32_FROM_BITS } else { K_F32_BITS })
-      && ops[i + 2].kind_tag == kt) {
-      if (!changed) {
+    if (kt == K_F32_BITS || kt == K_F32_FROM_BITS) && i + 2 < ops.len()
+      && ops[i + 1].kind_tag == (if kt == K_F32_BITS { K_F32_FROM_BITS } else { K_F32_BITS })
+      && ops[i + 2].kind_tag == kt {
+      if !changed {
         out = fold_prefixed(ops, i, []);
       }
       // Keep the first required precision conversion.
@@ -5811,20 +5811,20 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
       continue;
     }
     // The bits of an f32 and a value from f32 bits each need no rounding of their own.
-    if (i + 1 < ops.len() && (kt == K_F32_ROUND && (ops[i + 1].kind_tag == K_F32_BITS || ops[i + 1].kind_tag == K_F32_ROUND)
-      || kt == K_F32_FROM_BITS && ops[i + 1].kind_tag == K_F32_ROUND)) {
-      if (!changed) {
+    if i + 1 < ops.len() && (kt == K_F32_ROUND && (ops[i + 1].kind_tag == K_F32_BITS || ops[i + 1].kind_tag == K_F32_ROUND)
+      || kt == K_F32_FROM_BITS && ops[i + 1].kind_tag == K_F32_ROUND) {
+      if !changed {
         out = fold_prefixed(ops, i, []);
       }
-      out = out.append(if (kt == K_F32_ROUND) { ops[i + 1] } else { ops[i] });
+      out = out.append(if kt == K_F32_ROUND { ops[i + 1] } else { ops[i] });
       changed = true;
       i += 2;
       continue;
     }
-    if ((kt == k_i32 || kt == k_i32_text) && i + 1 < ops.len() && const_i32_readable(ops[i]) && ops[i + 1].width == 0) {
-      match (strength_rewrite(ks, const_i32_value(ops[i]), ops[i + 1])) {
+    if (kt == k_i32 || kt == k_i32_text) && i + 1 < ops.len() && const_i32_readable(ops[i]) && ops[i + 1].width == 0 {
+      match strength_rewrite(ks, const_i32_value(ops[i]), ops[i + 1]) {
         Some(repl) => {
-          if (!changed) {
+          if !changed {
             out = fold_prefixed(ops, i, []);
           }
           for r in 0..repl.len() {
@@ -5837,12 +5837,12 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
         None => {}
       }
     }
-    if (changed) {
+    if changed {
       out = out.append(ops[i]);
     }
     i += 1;
   }
-  if (changed) {
+  if changed {
     tv_dump("strength", ops, out);
     return StrengthResult { ops: out, changed: true };
   }
@@ -5850,9 +5850,9 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
 }
 
 function tv_dump(pass: string, before: Op[], after: Op[]): () {
-  match (util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP")) {
+  match util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP") {
     Some(want) => {
-      if (want == pass) {
+      if want == pass {
         eprint("fern-tv " + pass + "\n" + tv_ops("before", before) + tv_ops("after", after) + "fern-tv end");
       }
     },
@@ -5865,7 +5865,7 @@ function tv_ops(side: string, ops: Op[]): string {
   for i in 0..ops.len() {
     let o = ops[i];
     let u = "0";
-    if (o.unsigned) {
+    if o.unsigned {
       u = "1";
     }
     s = s + kind_name(o.kind_tag) + " " + util.i32_to_string(o.kind_tag) + " " + util.i32_to_string(o.i32_imm) + " " + util.i64_to_string(o.i64_imm) + " " + util.i64_to_string(f64_bits(o.f64_imm)) + " " + util.i32_to_string(o.width) + " " + u + " " + util.i32_to_string(o.decl) + " :" + hex_text(o.str) + "\n";
@@ -5892,29 +5892,29 @@ pub function eliminate_dead_code(ops: Op[]): Op[] {
   let k_return = K_RETURN;
   for i in 0..ops.len() {
     let t = ops[i].kind_tag;
-    if (t == k_end || t == k_else) {
-      if (dead && depth == dead_depth) {
+    if t == k_end || t == k_else {
+      if dead && depth == dead_depth {
         dead = false;
       }
     }
-    if (!dead) {
-      if (copying) {
+    if !dead {
+      if copying {
         out = out.append(ops[i]);
       }
-    } else if (!copying) {
+    } else if !copying {
       out = fold_prefixed(ops, i, []);
       copying = true;
     }
-    if (t == k_block || t == k_loop || t == k_if) {
+    if t == k_block || t == k_loop || t == k_if {
       depth += 1;
-    } else if (t == k_end) {
+    } else if t == k_end {
       depth -= 1;
-    } else if (!dead && (t == k_return || t == k_br || t == K_BR_TABLE)) {
+    } else if !dead && (t == k_return || t == k_br || t == K_BR_TABLE) {
       dead = true;
       dead_depth = depth;
     }
   }
-  if (copying) {
+  if copying {
     return out;
   }
   return ops;
@@ -5923,12 +5923,12 @@ pub function eliminate_dead_code(ops: Op[]): Op[] {
 pub function eliminate_dead_stores(ops: Op[]): Op[] {
   let cur = ops;
   let loads = slot_reads(ops);
-  while (true) {
+  while true {
     let stored = drop_dead_stores(cur, loads);
     let c = cancel_dropped_pushes(stored, loads);
     cur = c.ops;
     loads = c.loads;
-    if (!c.emptied) {
+    if !c.emptied {
       return cur;
     }
   }
@@ -5937,15 +5937,15 @@ pub function eliminate_dead_stores(ops: Op[]): Op[] {
 function drop_dead_stores(ops: Op[], loads: i32[]): Op[] {
   let k_store = K_STORE_LOCAL;
   let k_tee = K_TEE_LOCAL;
-  if (!writes_unread(ops, loads, k_store, k_tee)) {
+  if !writes_unread(ops, loads, k_store, k_tee) {
     return ops;
   }
   let out: Op[] = [];
   for o in ops {
-    if (o.kind_tag == k_tee && loads[o.i32_imm] == 0) {
+    if o.kind_tag == k_tee && loads[o.i32_imm] == 0 {
       continue;
     }
-    if (o.kind_tag == k_store && loads[o.i32_imm] == 0) {
+    if o.kind_tag == k_store && loads[o.i32_imm] == 0 {
       out = out.append(op_drop());
     } else {
       out = out.append(o);
@@ -5956,7 +5956,7 @@ function drop_dead_stores(ops: Op[], loads: i32[]): Op[] {
 
 function writes_unread(ops: Op[], loads: i32[], k_store: i32, k_tee: i32): bool {
   for o in ops {
-    if ((o.kind_tag == k_store || o.kind_tag == k_tee) && loads[o.i32_imm] == 0) {
+    if (o.kind_tag == k_store || o.kind_tag == k_tee) && loads[o.i32_imm] == 0 {
       return true;
     }
   }
@@ -5968,13 +5968,13 @@ function slot_reads(ops: Op[]): i32[] {
   let k_dyn = K_DYN_DISPATCH;
   let loads = __alloc_i32(cp_max_slot(ops) + 1);
   for o in ops {
-    if (o.kind_tag == k_load) {
+    if o.kind_tag == k_load {
       loads = loads.with(o.i32_imm, loads[o.i32_imm] + 1);
     }
-    if (frame_box_base(o) >= 0) {
+    if frame_box_base(o) >= 0 {
       loads = slots_read(loads, frame_box_base(o), 3);
     }
-    if (o.kind_tag == k_dyn) {
+    if o.kind_tag == k_dyn {
       loads = slots_read(loads, o.i32_imm, o.width);
     }
   }
@@ -5983,7 +5983,7 @@ function slot_reads(ops: Op[]): i32[] {
 
 function slots_read(own loads: i32[], first: i32, n: i32): i32[] {
   for s in first..first + n {
-    if (s >= 0 && s < loads.len()) {
+    if s >= 0 && s < loads.len() {
       loads = loads.with(s, loads[s] + 1);
     }
   }
@@ -6002,7 +6002,7 @@ function inert_unary(o: Op): bool {
 function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
   let expanded = false;
   for i in 1..ops.len() {
-    if (ops[i].kind_tag == K_DROP && ops[i - 1].kind_tag == K_VPERMUTE) {
+    if ops[i].kind_tag == K_DROP && ops[i - 1].kind_tag == K_VPERMUTE {
       // A discarded permutation still evaluates both operands.
       ops = ops.with(i - 1, op_drop());
       expanded = true;
@@ -6017,18 +6017,18 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
   let any = false;
   let emptied = expanded;
   let i = 0;
-  while (i < ops.len()) {
+  while i < ops.len() {
     let t = ops[i].kind_tag;
-    while (t == k_drop && top > 0 && inert_unary(ops[kept[top - 1]])) {
+    while t == k_drop && top > 0 && inert_unary(ops[kept[top - 1]]) {
       // Keep the drop for the input of the operation.
       top -= 1;
       gone = gone.with(kept[top], true);
       any = true;
     }
-    if (t == k_drop && top > 0 && util.index_of_i32(pushes, ops[kept[top - 1]].kind_tag) >= 0) {
+    if t == k_drop && top > 0 && util.index_of_i32(pushes, ops[kept[top - 1]].kind_tag) >= 0 {
       top -= 1;
       let pushed = ops[kept[top]];
-      if (pushed.kind_tag == k_load) {
+      if pushed.kind_tag == k_load {
         loads = loads.with(pushed.i32_imm, loads[pushed.i32_imm] - 1);
         emptied = emptied || loads[pushed.i32_imm] == 0;
       }
@@ -6040,12 +6040,12 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
     }
     i += 1;
   }
-  if (!any) {
+  if !any {
     return Cancelled { ops: ops, loads: loads, emptied: expanded };
   }
   let out: Op[] = [];
   for i in 0..ops.len() {
-    if (!gone[i]) {
+    if !gone[i] {
       out = out.append(ops[i]);
     }
   }
@@ -6053,20 +6053,20 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
 }
 
 function zg_mark(own first: i32[], sl: i32, at: i32): i32[] {
-  if (sl < 0 || sl >= first.len()) {
+  if sl < 0 || sl >= first.len() {
     return first;
   }
-  if (first[sl] <= at) {
+  if first[sl] <= at {
     return first;
   }
   return first.with(sl, at);
 }
 
 function zg_rezero(ops: Op[], i: i32): bool {
-  if (i == 0) {
+  if i == 0 {
     return false;
   }
-  if (!const_i32_readable(ops[i - 1])) {
+  if !const_i32_readable(ops[i - 1]) {
     return false;
   }
   return const_i32_value(ops[i - 1]) == 0;
@@ -6081,9 +6081,9 @@ function zg_first_write(ops: Op[], nslots: i32): i32[] {
   }
   for i in 0..ops.len() {
     let t = ops[i].kind_tag;
-    if ((t == k_store || t == k_tee) && !zg_rezero(ops, i)) {
+    if (t == k_store || t == k_tee) && !zg_rezero(ops, i) {
       first = zg_mark(first, ops[i].i32_imm, i);
-    } else if (frame_box_base(ops[i]) >= 0) {
+    } else if frame_box_base(ops[i]) >= 0 {
       for fk in 0..3 {
         first = zg_mark(first, frame_box_base(ops[i]) + fk, i);
       }
@@ -6093,14 +6093,14 @@ function zg_first_write(ops: Op[], nslots: i32): i32[] {
 }
 
 function zg_zero_guard(ops: Op[], i: i32, n_params: i32, first: i32[], k_call: i32): bool {
-  if (i + 1 >= ops.len()) {
+  if i + 1 >= ops.len() {
     return false;
   }
-  if (ops[i + 1].kind_tag != k_call || ops[i + 1].str != "__fern_rc_is_unique") {
+  if ops[i + 1].kind_tag != k_call || ops[i + 1].str != "__fern_rc_is_unique" {
     return false;
   }
   let sl = ops[i].i32_imm;
-  if (sl < n_params || sl >= first.len()) {
+  if sl < n_params || sl >= first.len() {
     return false;
   }
   return first[sl] > i;
@@ -6108,7 +6108,7 @@ function zg_zero_guard(ops: Op[], i: i32, n_params: i32, first: i32[], k_call: i
 
 pub function prune_zero_slot_guards(ops: Op[], n_params: i32): Op[] {
   let maxs = cp_max_slot(ops);
-  if (maxs < n_params) {
+  if maxs < n_params {
     return ops;
   }
   let first = zg_first_write(ops, maxs + 1);
@@ -6119,37 +6119,37 @@ pub function prune_zero_slot_guards(ops: Op[], n_params: i32): Op[] {
   let out: Op[] = [];
   let copying = false;
   let i = 0;
-  while (i < ops.len()) {
+  while i < ops.len() {
     let tag = ops[i].kind_tag;
-    if (tag == K_BLOCK || tag == K_IF) {
+    if tag == K_BLOCK || tag == K_IF {
       depth += 1;
-    } else if (tag == K_LOOP) {
-      if (loop_at < 0) {
+    } else if tag == K_LOOP {
+      if loop_at < 0 {
         loop_at = depth;
       }
       depth += 1;
-    } else if (tag == K_END && depth > 0) {
+    } else if tag == K_END && depth > 0 {
       depth -= 1;
-      if (depth == loop_at) {
+      if depth == loop_at {
         loop_at = -1;
       }
     }
-    if (tag == k_load && loop_at < 0
-      && zg_zero_guard(ops, i, n_params, first, k_call)) {
-      if (!copying) {
+    if tag == k_load && loop_at < 0
+      && zg_zero_guard(ops, i, n_params, first, k_call) {
+      if !copying {
         out = fold_prefixed(ops, i, []);
         copying = true;
       }
       out = out.append(op_const_i32(0));
       i += 2;
     } else {
-      if (copying) {
+      if copying {
         out = out.append(ops[i]);
       }
       i += 1;
     }
   }
-  if (copying) {
+  if copying {
     return out;
   }
   return ops;
@@ -6163,7 +6163,7 @@ pub struct OptimizedOps {
 function finish_ops(cur: Op[], n_locals: i32): OptimizedOps {
   let done = cleanup(fuse_tee(eliminate_dead_code(cur)));
   let again = reduce_strength_ex(done);
-  if (again.changed) {
+  if again.changed {
     done = cleanup(strength_fixpoint(fold_const_binaries(again.ops)));
   }
   return hoist_loop_invariants(done, n_locals);
@@ -6176,7 +6176,7 @@ function cleanup(ops: Op[]): Op[] {
 function propagate_fold(ops: Op[]): Op[] {
   let cur = propagate_copies(const_propagate(ops));
   let folded = fold_const_binaries(cur);
-  while (folded.len() < cur.len()) {
+  while folded.len() < cur.len() {
     cur = propagate_copies(const_propagate(folded));
     folded = fold_const_binaries(cur);
   }
@@ -6186,9 +6186,9 @@ function propagate_fold(ops: Op[]): Op[] {
 function strength_fixpoint(ops: Op[]): Op[] {
   let cur = ops;
   let rounds = 0;
-  while (rounds < 8) {
+  while rounds < 8 {
     let r = reduce_strength_ex(cur);
-    if (!r.changed) {
+    if !r.changed {
       return cur;
     }
     cur = fold_const_binaries(r.ops);
@@ -6206,24 +6206,24 @@ pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
   let k_loop = K_LOOP;
   let cur = OptimizedOps { ops: ops, n_locals: n_locals };
   let i = ops.len() - 1;
-  while (i >= 0 && ops[i].kind_tag != k_loop) {
+  while i >= 0 && ops[i].kind_tag != k_loop {
     i -= 1;
   }
-  if (i < 0) {
+  if i < 0 {
     return cur;
   }
   let maxs = cp_max_slot(ops);
   let stored = __alloc_i32(maxs + 1);
-  while (i >= 0) {
-    if (cur.ops[i].kind_tag == k_loop) {
+  while i >= 0 {
+    if cur.ops[i].kind_tag == k_loop {
       let pure = licm_hoist_pure(cur.ops, i, maxs + 1);
       cur = OptimizedOps { ...cur, ops: pure.ops };
       let h = licm_hoist_from_loop(cur, pure.at, maxs, stored);
       cur = h.cur;
       stored = h.stored;
-      if (cur.n_locals - 1 > maxs) {
+      if cur.n_locals - 1 > maxs {
         maxs = cur.n_locals - 1;
-        while (stored.len() <= maxs) {
+        while stored.len() <= maxs {
           stored = stored.append(0);
         }
       }
@@ -6251,7 +6251,7 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
   let stored = __alloc_bool(nslots);
   for j in loop_idx + 1..end {
     let t = ops[j].kind_tag;
-    if (t == K_STORE_LOCAL || t == K_TEE_LOCAL) {
+    if t == K_STORE_LOCAL || t == K_TEE_LOCAL {
       stored = stored.with(ops[j].i32_imm, true);
     }
   }
@@ -6259,12 +6259,12 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
   let moved = __alloc_bool(end - loop_idx);
   let pre: Op[] = [];
   let j = loop_idx + 1;
-  while (j < end) {
+  while j < end {
     let st = licm_pure_store(ops, j, end, stored);
-    if (st >= 0 && uses.stores.len() == 0) {
+    if st >= 0 && uses.stores.len() == 0 {
       uses = licm_slot_use(ops, nslots);
     }
-    if (st < 0 || !licm_stored_once(uses, ops[st].i32_imm, st, end)) {
+    if st < 0 || !licm_stored_once(uses, ops[st].i32_imm, st, end) {
       j += 1;
       continue;
     }
@@ -6276,7 +6276,7 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
     stored = stored.with(ops[j + n - 1].i32_imm, false);
     j += n;
   }
-  if (pre.len() == 0) {
+  if pre.len() == 0 {
     return PureHoist { ops: ops, at: loop_idx };
   }
   let out: Op[] = [];
@@ -6287,7 +6287,7 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
     out = out.append(p);
   }
   for k in loop_idx..ops.len() {
-    if (k >= end || !moved[k - loop_idx]) {
+    if k >= end || !moved[k - loop_idx] {
       out = out.append(ops[k]);
     }
   }
@@ -6296,14 +6296,14 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
 
 // The store that ends a pure sequence at j, or -1.
 function licm_pure_store(ops: Op[], j: i32, end: i32, stored: bool[]): i32 {
-  if (j + 3 >= end || !licm_invariant(ops[j], stored) || !licm_invariant(ops[j + 1], stored) || !licm_pure_binary(ops[j + 2].kind_tag)) {
+  if j + 3 >= end || !licm_invariant(ops[j], stored) || !licm_invariant(ops[j + 1], stored) || !licm_pure_binary(ops[j + 2].kind_tag) {
     return -1;
   }
   let k = j + 3;
-  if (ops[k].kind_tag == K_INT_CAST) {
+  if ops[k].kind_tag == K_INT_CAST {
     k += 1;
   }
-  if (k >= end || ops[k].kind_tag != K_STORE_LOCAL) {
+  if k >= end || ops[k].kind_tag != K_STORE_LOCAL {
     return -1;
   }
   return k;
@@ -6315,7 +6315,7 @@ function licm_stored_once(uses: SlotUse, t: i32, k: i32, end: i32): bool {
 }
 
 function licm_invariant(o: Op, stored: bool[]): bool {
-  if (o.kind_tag == K_CONST_I32 || o.kind_tag == K_CONST_I64) {
+  if o.kind_tag == K_CONST_I32 || o.kind_tag == K_CONST_I64 {
     return true;
   }
   return o.kind_tag == K_LOAD_LOCAL && o.i32_imm >= 0 && o.i32_imm < stored.len() && !stored[o.i32_imm];
@@ -6333,10 +6333,10 @@ function licm_slot_use(ops: Op[], n: i32): SlotUse {
   for i in 0..ops.len() {
     let t = ops[i].kind_tag;
     let s = ops[i].i32_imm;
-    if ((t == K_STORE_LOCAL || t == K_TEE_LOCAL) && s >= 0) {
+    if (t == K_STORE_LOCAL || t == K_TEE_LOCAL) && s >= 0 {
       stores = stores.with(s, stores[s] + 1);
-    } else if (t == K_LOAD_LOCAL && s >= 0) {
-      if (first[s] < 0) {
+    } else if t == K_LOAD_LOCAL && s >= 0 {
+      if first[s] < 0 {
         first = first.with(s, i);
       }
       last = last.with(s, i);
@@ -6354,13 +6354,13 @@ function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own s
   let mark = loop_idx + 1;
   stored = licm_stored_locals(ops, loop_idx + 1, end, stored, mark);
   let order = licm_candidates(ops, loop_idx, hdr_end, stored, mark);
-  if (order.len() == 0) {
+  if order.len() == 0 {
     return Hoisted { cur: cur, stored: stored };
   }
   let slot_for = util.minus_ones(maxs + 1);
   let pre: Op[] = [];
   let n = 0;
-  while (n < order.len()) {
+  while n < order.len() {
     slot_for = slot_for.with(order[n], cur.n_locals + n);
     pre = pre.append(op_load_local(order[n]));
     pre = pre.append(op_str_len());
@@ -6370,7 +6370,7 @@ function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own s
   let data_for = licm_data_slots(ops, loop_idx, end, slot_for, cur.n_locals + n);
   let slots = n;
   for d in 0..data_for.len() {
-    if (data_for[d] >= 0) {
+    if data_for[d] >= 0 {
       pre = pre.append(op_load_local(d));
       pre = pre.append(op_str_data());
       pre = pre.append(op_store_local(data_for[d]));
@@ -6379,7 +6379,7 @@ function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own s
   }
   let out: Op[] = [];
   let j = 0;
-  while (j < loop_idx) {
+  while j < loop_idx {
     out = out.append(ops[j]);
     j += 1;
   }
@@ -6391,17 +6391,17 @@ function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own s
   let k_len = K_STR_LEN;
   let k_data = K_STR_DATA;
   j = loop_idx + 1;
-  while (j < ops.len()) {
+  while j < ops.len() {
     let slot: i32 = -1;
-    if (j + 1 < end && ops[j].kind_tag == k_load && !is_view_string(ops[j + 1])) {
+    if j + 1 < end && ops[j].kind_tag == k_load && !is_view_string(ops[j + 1]) {
       let src = ops[j].i32_imm;
-      if (j + 1 < hdr_end && ops[j + 1].kind_tag == k_len) {
+      if j + 1 < hdr_end && ops[j + 1].kind_tag == k_len {
         slot = slot_for[src];
-      } else if (ops[j + 1].kind_tag == k_data && src < data_for.len()) {
+      } else if ops[j + 1].kind_tag == k_data && src < data_for.len() {
         slot = data_for[src];
       }
     }
-    if (slot >= 0) {
+    if slot >= 0 {
       out = out.append(op_load_local(slot));
       j += 2;
     } else {
@@ -6417,10 +6417,10 @@ function licm_data_slots(ops: Op[], loop_idx: i32, end: i32, slot_for: i32[], ne
   let k_data = K_STR_DATA;
   let out = util.minus_ones(slot_for.len());
   let j = loop_idx + 1;
-  while (j + 1 < end) {
-    if (ops[j].kind_tag == k_load && ops[j + 1].kind_tag == k_data && !is_view_string(ops[j + 1])) {
+  while j + 1 < end {
+    if ops[j].kind_tag == k_load && ops[j + 1].kind_tag == k_data && !is_view_string(ops[j + 1]) {
       let src = ops[j].i32_imm;
-      if (src < slot_for.len() && slot_for[src] >= 0 && out[src] < 0) {
+      if src < slot_for.len() && slot_for[src] >= 0 && out[src] < 0 {
         out = out.with(src, next);
         next += 1;
       }
@@ -6435,10 +6435,10 @@ function licm_candidates(ops: Op[], loop_idx: i32, hdr_end: i32, stored: i32[], 
   let k_len = K_STR_LEN;
   let order: i32[] = [];
   let j = loop_idx + 1;
-  while (j + 1 < hdr_end) {
-    if (ops[j].kind_tag == k_load && ops[j + 1].kind_tag == k_len && !is_view_string(ops[j + 1])) {
+  while j + 1 < hdr_end {
+    if ops[j].kind_tag == k_load && ops[j + 1].kind_tag == k_len && !is_view_string(ops[j + 1]) {
       let src = ops[j].i32_imm;
-      if (stored[src] != mark && !licm_listed(order, src)) {
+      if stored[src] != mark && !licm_listed(order, src) {
         order = order.append(src);
       }
     }
@@ -6449,7 +6449,7 @@ function licm_candidates(ops: Op[], loop_idx: i32, hdr_end: i32, stored: i32[], 
 
 function licm_listed(order: i32[], src: i32): bool {
   for i in 0..order.len() {
-    if (order[i] == src) {
+    if order[i] == src {
       return true;
     }
   }
@@ -6466,10 +6466,10 @@ function licm_header_end(ops: Op[], loop_idx: i32): i32 {
   let k_br = K_BR;
   let k_exit = K_EXIT;
   let j = loop_idx + 1;
-  while (j < ops.len()) {
+  while j < ops.len() {
     let t = ops[j].kind_tag;
-    if (t == k_return || t == k_br || t == k_exit || t == k_brif || t == K_BR_TABLE || t == k_if || t == k_else
-      || t == k_loop || t == k_end) {
+    if t == k_return || t == k_br || t == k_exit || t == k_brif || t == K_BR_TABLE || t == k_if || t == k_else
+      || t == k_loop || t == k_end {
       return j;
     }
     j += 1;
@@ -6485,11 +6485,11 @@ function licm_scope_end(ops: Op[], open: i32): Option[i32] {
   let depth = 0;
   for j in open..ops.len() {
     let t = ops[j].kind_tag;
-    if (t == k_block || t == k_loop || t == k_if) {
+    if t == k_block || t == k_loop || t == k_if {
       depth += 1;
-    } else if (t == k_end) {
+    } else if t == k_end {
       depth -= 1;
-      if (depth == 0) {
+      if depth == 0 {
         return Some(j);
       }
     }
@@ -6502,7 +6502,7 @@ function licm_stored_locals(ops: Op[], lo: i32, hi: i32, own stored: i32[], mark
   let k_tee = K_TEE_LOCAL;
   for j in lo..hi {
     let t = ops[j].kind_tag;
-    if (t == k_store || t == k_tee) {
+    if t == k_store || t == k_tee {
       stored = stored.with(ops[j].i32_imm, mark);
     }
   }
@@ -6516,8 +6516,8 @@ function cp_max_slot(ops: Op[]): i32 {
   let maxs: i32 = -1;
   for i in 0..ops.len() {
     let kt = ops[i].kind_tag;
-    if (kt == k_load || kt == k_store || kt == k_tee) {
-      if (ops[i].i32_imm > maxs) {
+    if kt == k_load || kt == k_store || kt == k_tee {
+      if ops[i].i32_imm > maxs {
         maxs = ops[i].i32_imm;
       }
     }
@@ -6530,7 +6530,7 @@ function cp_max_slot(ops: Op[]): i32 {
 struct CpWrites { slots: i32[], count: i32 }
 
 function (own w: CpWrites) wrote(s: i32): CpWrites {
-  if (w.count < w.slots.len()) {
+  if w.count < w.slots.len() {
     return CpWrites { slots: w.slots.with(w.count, s), count: w.count + 1 };
   }
   return CpWrites { slots: w.slots.append(s), count: w.count + 1 };
@@ -6554,22 +6554,22 @@ function cp_loop_body_kill(ops: Op[], at: i32, own has: bool[]): bool[] {
   let d = 0;
   for j in at + 1..ops.len() {
     let t = ops[j].kind_tag;
-    if (t == k_block || t == k_loop || t == k_if) {
+    if t == k_block || t == k_loop || t == k_if {
       d += 1;
-    } else if (t == k_end) {
-      if (d == 0) {
+    } else if t == k_end {
+      if d == 0 {
         return has;
       }
       d -= 1;
-    } else if (t == k_store || t == k_tee) {
+    } else if t == k_store || t == k_tee {
       let sl = ops[j].i32_imm;
-      if (sl >= 0 && sl < has.len()) {
+      if sl >= 0 && sl < has.len() {
         has = has.with(sl, false);
       }
-    } else if (frame_box_base(ops[j]) >= 0) {
+    } else if frame_box_base(ops[j]) >= 0 {
       let fb = frame_box_base(ops[j]);
       for fk in 0..3 {
-        if (fb + fk >= 0 && fb + fk < has.len()) {
+        if fb + fk >= 0 && fb + fk < has.len() {
           has = has.with(fb + fk, false);
         }
       }
@@ -6580,7 +6580,7 @@ function cp_loop_body_kill(ops: Op[], at: i32, own has: bool[]): bool[] {
 
 pub function const_propagate(ops: Op[]): Op[] {
   let maxs = cp_max_slot(ops);
-  if (maxs < 0) {
+  if maxs < 0 {
     return ops;
   }
   let nslots = maxs + 1;
@@ -6615,8 +6615,8 @@ pub function const_propagate(ops: Op[]): Op[] {
     let o = ops[i];
     let kt = o.kind_tag;
     let emit = o;
-    if (kt == k_block || kt == k_loop || kt == k_if) {
-      if (depth < fr_kind.len()) {
+    if kt == k_block || kt == k_loop || kt == k_if {
+      if depth < fr_kind.len() {
         fr_kind = fr_kind.with(depth, kt);
         fr_first = fr_first.with(depth, writes.count);
         fr_br = fr_br.with(depth, false);
@@ -6626,77 +6626,77 @@ pub function const_propagate(ops: Op[]): Op[] {
         fr_br = fr_br.append(false);
       }
       depth += 1;
-      if (kt == k_loop) {
+      if kt == k_loop {
         has = cp_loop_body_kill(ops, i, has);
       }
-    } else if (kt == k_else) {
-      if (depth > 0 && fr_kind[depth - 1] == k_if) {
+    } else if kt == k_else {
+      if depth > 0 && fr_kind[depth - 1] == k_if {
         has = cp_kill_from(has, writes, fr_first[depth - 1]);
         writes = CpWrites { ...writes, count: fr_first[depth - 1] };
       }
-    } else if (kt == k_end) {
-      if (depth > 0) {
+    } else if kt == k_end {
+      if depth > 0 {
         let straight = fr_kind[depth - 1] == k_block && !fr_br[depth - 1];
-        if (!straight) {
+        if !straight {
           has = cp_kill_from(has, writes, fr_first[depth - 1]);
           writes = CpWrites { ...writes, count: fr_first[depth - 1] };
         }
         depth -= 1;
       }
-    } else if (kt == k_br || kt == k_brif) {
+    } else if kt == k_br || kt == k_brif {
       let tgt = depth - 1 - o.i32_imm;
-      if (o.i32_imm >= 0 && tgt >= 0) {
+      if o.i32_imm >= 0 && tgt >= 0 {
         fr_br = fr_br.with(tgt, true);
       }
-    } else if (kt == K_BR_TABLE) {
+    } else if kt == K_BR_TABLE {
       for d in table_depths(o) {
-        if (d >= 0 && depth - 1 - d >= 0) {
+        if d >= 0 && depth - 1 - d >= 0 {
           fr_br = fr_br.with(depth - 1 - d, true);
         }
       }
-    } else if (frame_box_base(o) >= 0) {
+    } else if frame_box_base(o) >= 0 {
       let fb = frame_box_base(o);
       for fk in 0..3 {
         let fs = fb + fk;
-        if (fs >= 0 && fs < nslots) {
+        if fs >= 0 && fs < nslots {
           writes = writes.wrote(fs);
           has = has.with(fs, false);
         }
       }
-    } else if (kt == k_store || kt == k_tee) {
+    } else if kt == k_store || kt == k_tee {
       let sl = o.i32_imm;
-      if (sl >= 0 && sl < nslots) {
+      if sl >= 0 && sl < nslots {
         writes = writes.wrote(sl);
         let prev = cp_prev(ops, out, copying, i);
-        if (const_i32_readable(prev) || const_i64_readable(prev)) {
+        if const_i32_readable(prev) || const_i64_readable(prev) {
           known = known.with(sl, prev);
           has = has.with(sl, true);
-        } else if (has[sl]) {
+        } else if has[sl] {
           has = has.with(sl, false);
         }
       }
-    } else if (kt == k_load && o.i32_imm >= 0 && o.i32_imm < nslots && has[o.i32_imm]) {
+    } else if kt == k_load && o.i32_imm >= 0 && o.i32_imm < nslots && has[o.i32_imm] {
       emit = known[o.i32_imm];
-      if (!copying) {
+      if !copying {
         out = fold_prefixed(ops, i, []);
         copying = true;
       }
     }
-    if (copying) {
+    if copying {
       out = out.append(emit);
     }
   }
-  if (copying) {
+  if copying {
     return out;
   }
   return ops;
 }
 
 function cp_prev(ops: Op[], out: Op[], copying: bool, i: i32): Op {
-  if (i == 0) {
+  if i == 0 {
     return op_drop();
   }
-  if (copying) {
+  if copying {
     return out[out.len() - 1];
   }
   return ops[i - 1];
@@ -6708,31 +6708,31 @@ pub function propagate_copies(ops: Op[]): Op[] {
   let k_tee = K_TEE_LOCAL;
   let maxs: i32 = -1;
   let i = 0;
-  while (i < ops.len()) {
+  while i < ops.len() {
     let kt = ops[i].kind_tag;
-    if (kt == k_load || kt == k_store || kt == k_tee) {
-      if (ops[i].i32_imm > maxs) {
+    if kt == k_load || kt == k_store || kt == k_tee {
+      if ops[i].i32_imm > maxs {
         maxs = ops[i].i32_imm;
       }
     }
     i += 1;
   }
-  if (maxs < 0) {
+  if maxs < 0 {
     return ops;
   }
   let reads = __alloc_i32(maxs + 1);
   let stores = __alloc_i32(maxs + 1);
   let tees = __alloc_i32(maxs + 1);
   i = 0;
-  while (i < ops.len()) {
+  while i < ops.len() {
     let kt2 = ops[i].kind_tag;
     let sl = ops[i].i32_imm;
-    if (sl >= 0 && sl <= maxs) {
-      if (kt2 == k_load) {
+    if sl >= 0 && sl <= maxs {
+      if kt2 == k_load {
         reads = reads.with(sl, reads[sl] + 1);
-      } else if (kt2 == k_store) {
+      } else if kt2 == k_store {
         stores = stores.with(sl, stores[sl] + 1);
-      } else if (kt2 == k_tee) {
+      } else if kt2 == k_tee {
         tees = tees.with(sl, tees[sl] + 1);
       }
     }
@@ -6743,19 +6743,19 @@ pub function propagate_copies(ops: Op[]): Op[] {
   for i in 0..ops.len() {
     let dead_tee = false;
     let sl2 = ops[i].i32_imm;
-    if (ops[i].kind_tag == k_tee && sl2 >= 0 && sl2 <= maxs) {
+    if ops[i].kind_tag == k_tee && sl2 >= 0 && sl2 <= maxs {
       dead_tee = reads[sl2] == 0 && stores[sl2] == 0 && tees[sl2] == 1;
     }
-    if (!dead_tee) {
-      if (copying) {
+    if !dead_tee {
+      if copying {
         out = out.append(ops[i]);
       }
-    } else if (!copying) {
+    } else if !copying {
       out = fold_prefixed(ops, i, []);
       copying = true;
     }
   }
-  if (copying) {
+  if copying {
     return out;
   }
   return ops;
@@ -6767,25 +6767,25 @@ pub function fuse_tee(ops: Op[]): Op[] {
   let out: Op[] = [];
   let copying = false;
   let i = 0;
-  while (i < ops.len()) {
-    if (i + 1 < ops.len()
+  while i < ops.len() {
+    if i + 1 < ops.len()
       && ops[i].kind_tag == k_store
       && ops[i + 1].kind_tag == k_load
-      && ops[i].i32_imm == ops[i + 1].i32_imm) {
-      if (!copying) {
+      && ops[i].i32_imm == ops[i + 1].i32_imm {
+      if !copying {
         out = fold_prefixed(ops, i, []);
         copying = true;
       }
       out = out.append(op_tee_local(ops[i].i32_imm));
       i += 2;
     } else {
-      if (copying) {
+      if copying {
         out = out.append(ops[i]);
       }
       i += 1;
     }
   }
-  if (copying) {
+  if copying {
     return out;
   }
   return ops;
@@ -6798,168 +6798,168 @@ pub function is_commutative_kind(id: i32): bool {
 }
 
 pub function render_op(o: Op): string {
-  if (o.kind_tag == K_CONST_I32) {
+  if o.kind_tag == K_CONST_I32 {
     return "const_i32 " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_CONST_I32_TEXT) {
+  if o.kind_tag == K_CONST_I32_TEXT {
     return "const_i32_text " + o.str;
   }
-  if (o.kind_tag == K_CONST_I64) {
+  if o.kind_tag == K_CONST_I64 {
     return "const_i64 " + o.str;
   }
-  if (o.kind_tag == K_INT_EXTEND) {
+  if o.kind_tag == K_INT_EXTEND {
     return "int_extend";
   }
-  if (o.kind_tag == K_INT_WRAP) {
+  if o.kind_tag == K_INT_WRAP {
     return "int_wrap";
   }
-  if (o.kind_tag == K_CONST_STR) {
+  if o.kind_tag == K_CONST_STR {
     return "const_str " + o.str;
   }
-  if (o.kind_tag == K_LOAD_LOCAL) {
+  if o.kind_tag == K_LOAD_LOCAL {
     return "load_local " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_STORE_LOCAL) {
+  if o.kind_tag == K_STORE_LOCAL {
     return "store_local " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_TEE_LOCAL) {
+  if o.kind_tag == K_TEE_LOCAL {
     return "tee_local " + util.i32_to_string(o.i32_imm);
   }
   return render_op_part_1(o);
 }
 
 function render_op_part_1(o: Op): string {
-  if (o.kind_tag == K_CALL_DIRECT) {
+  if o.kind_tag == K_CALL_DIRECT {
     return "call_direct " + o.str + "/" + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_BR) {
+  if o.kind_tag == K_BR {
     return "br " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_BRIF) {
+  if o.kind_tag == K_BRIF {
     return "brif " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_BR_TABLE) {
+  if o.kind_tag == K_BR_TABLE {
     return "br_table " + o.str;
   }
-  if (o.kind_tag == K_LOAD) {
+  if o.kind_tag == K_LOAD {
     return "load w" + util.i32_to_string(o.width);
   }
-  if (o.kind_tag == K_STORE) {
+  if o.kind_tag == K_STORE {
     return "store w" + util.i32_to_string(o.width);
   }
-  if (o.kind_tag == K_ARR_MAKE) {
+  if o.kind_tag == K_ARR_MAKE {
     return "arr_make " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_STR_LEN) {
+  if o.kind_tag == K_STR_LEN {
     return "str_len";
   }
-  if (o.kind_tag == K_STR_CONCAT) {
+  if o.kind_tag == K_STR_CONCAT {
     return "str_concat";
   }
-  if (o.kind_tag == K_STR_EQ) {
+  if o.kind_tag == K_STR_EQ {
     return "str_eq";
   }
   return render_op_part_2(o);
 }
 
 function render_op_part_2(o: Op): string {
-  if (o.kind_tag == K_STR_CMP) {
+  if o.kind_tag == K_STR_CMP {
     return "str_cmp";
   }
-  if (o.kind_tag == K_STR_INDEX) {
+  if o.kind_tag == K_STR_INDEX {
     return "str_index";
   }
-  if (o.kind_tag == K_STR_SLICE) {
-    if (o.i32_imm > 0) {
+  if o.kind_tag == K_STR_SLICE {
+    if o.i32_imm > 0 {
       return "str_slice frame:" + util.i32_to_string(o.i32_imm - 1);
     }
     return "str_slice";
   }
-  if (o.kind_tag == K_RAW_STRING && o.i32_imm > 0) {
+  if o.kind_tag == K_RAW_STRING && o.i32_imm > 0 {
     return "raw_string frame:" + util.i32_to_string(o.i32_imm - 1);
   }
-  if (o.kind_tag == K_ARR_SLICE) {
+  if o.kind_tag == K_ARR_SLICE {
     return "arr_slice";
   }
-  if (o.kind_tag == K_OPT_MAKE) {
+  if o.kind_tag == K_OPT_MAKE {
     return "opt_make " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_OPT_TAG) {
+  if o.kind_tag == K_OPT_TAG {
     return "opt_tag";
   }
   return render_op_part_3(o);
 }
 
 function render_op_part_3(o: Op): string {
-  if (o.kind_tag == K_OPT_PAYLOAD) {
+  if o.kind_tag == K_OPT_PAYLOAD {
     return "opt_payload";
   }
-  if (o.kind_tag == K_OPT_SET_PAYLOAD) {
+  if o.kind_tag == K_OPT_SET_PAYLOAD {
     return "opt_set_payload";
   }
-  if (o.kind_tag == K_STRUCT_MAKE) {
+  if o.kind_tag == K_STRUCT_MAKE {
     return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_STRUCT_GET) {
+  if o.kind_tag == K_STRUCT_GET {
     return "struct_get " + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_STRUCT_SET) {
+  if o.kind_tag == K_STRUCT_SET {
     return "struct_set " + util.i32_to_string(o.i32_imm);
   }
-  if (is_static_variant_test(o)) {
-    return (if (is_paired_variant_test(o)) { "paired_variant_is " } else { "static_variant_is " }) + o.str;
+  if is_static_variant_test(o) {
+    return (if is_paired_variant_test(o) { "paired_variant_is " } else { "static_variant_is " }) + o.str;
   }
-  if (o.kind_tag == K_VARIANT_IS) {
+  if o.kind_tag == K_VARIANT_IS {
     return "variant_is " + o.str;
   }
-  if (o.kind_tag == K_VARIANT_BELOW) {
+  if o.kind_tag == K_VARIANT_BELOW {
     return "variant_below " + o.str;
   }
-  if (o.kind_tag == K_VARIANT_INDEX) {
+  if o.kind_tag == K_VARIANT_INDEX {
     return "variant_index " + o.str;
   }
-  if (o.kind_tag == K_CONST_STRUCT) {
+  if o.kind_tag == K_CONST_STRUCT {
     let cfb = const_struct_fn_body(o.str);
-    if (cfb.len() > 0) {
+    if cfb.len() > 0 {
       return "const_closure " + cfb;
     }
     return "const_struct " + const_struct_type(o.str) + "/" + util.i32_to_string(o.i32_imm);
   }
-  if (o.kind_tag == K_TUPLE_MAKE) {
+  if o.kind_tag == K_TUPLE_MAKE {
     return "tuple_make " + util.i32_to_string(o.i32_imm);
   }
   return render_op_part_4(o);
 }
 
 function render_op_part_4(o: Op): string {
-  if (o.kind_tag == K_TUPLE_GET) {
+  if o.kind_tag == K_TUPLE_GET {
     return "tuple_get " + util.i32_to_string(o.i32_imm);
   }
   return kind_name(o.kind_tag);
 }
 
 pub function call_needs_heap(name: string): bool {
-  if (rtbytecopy.is_helper(name)) {
+  if rtbytecopy.is_helper(name) {
     return true;
   }
-  if (name == "__fern_alloc_reuse" || name == "__fern_arr_dec") {
+  if name == "__fern_alloc_reuse" || name == "__fern_arr_dec" {
     return true;
   }
-  if (name == "__fern_rc_inc" || name == "__fern_rc_dec" || name == "__fern_rc_is_unique") {
+  if name == "__fern_rc_inc" || name == "__fern_rc_dec" || name == "__fern_rc_is_unique" {
     return true;
   }
-  if (name == "__fern_arr_share_inc" || name == "__fern_arr_share_dec") {
+  if name == "__fern_arr_share_inc" || name == "__fern_arr_share_dec" {
     return true;
   }
-  if (name == "__fern_arr_inc_elems" || name == "__fern_arr_own_elems" || name == "__fern_str_own" || name == "__fern_str_borrow"
+  if name == "__fern_arr_inc_elems" || name == "__fern_arr_own_elems" || name == "__fern_str_own" || name == "__fern_str_borrow"
     || name == "__fern_str_grow" || name == "__fern_str_grow_range"
-    || name == "__fern_str_grow_fresh" || name == "__fern_str_grow_fresh_range") {
+    || name == "__fern_str_grow_fresh" || name == "__fern_str_grow_fresh_range" {
     return true;
   }
-  if (name == "__fern_rc_underflow_count" || name == "__fern_rc_underflow_get") {
+  if name == "__fern_rc_underflow_count" || name == "__fern_rc_underflow_get" {
     return true;
   }
-  if (name == "__fern_set_args") {
+  if name == "__fern_set_args" {
     return true;
   }
   return name == "__fern_str_free" || name == "__fern_str_view_free" || name == "__fern_str_arr_free";
@@ -6970,121 +6970,121 @@ pub function op_needs_heap(o: Op): bool {
 }
 
 pub function op_allocates(tag: i32): bool {
-  if (tag == K_OUTER_MUL_F64 || tag == K_INNER_MUL_ADD_F64 || tag == K_ARR_RESERVE) {
+  if tag == K_OUTER_MUL_F64 || tag == K_INNER_MUL_ADD_F64 || tag == K_ARR_RESERVE {
     return true;
   }
-  if (is_byte_kernel_op(tag)) {
+  if is_byte_kernel_op(tag) {
     return true;
   }
-  if (tag == K_READ_CHUNK_BYTES || tag == K_WRITE_BYTES || tag == K_WRITE_SOME_BYTES || tag == K_WRITE_FILE_BYTES) {
+  if tag == K_READ_CHUNK_BYTES || tag == K_WRITE_BYTES || tag == K_WRITE_SOME_BYTES || tag == K_WRITE_FILE_BYTES {
     return true;
   }
-  if (tag == K_CONST_STRUCT) {
+  if tag == K_CONST_STRUCT {
     return true;
   }
-  if (tag == K_ALLOC || tag == K_ALLOC_U8 || tag == K_ARR_MAKE || tag == K_ARR_PUSH || tag == K_ARR_PUSH_OWNED || tag == K_ARR_PUSH_I64 || tag == K_ARR_PUSH_F64 || tag == K_ARR_PUSH_OWNED_I64 || tag == K_ARR_PUSH_OWNED_F64) {
+  if tag == K_ALLOC || tag == K_ALLOC_U8 || tag == K_ARR_MAKE || tag == K_ARR_PUSH || tag == K_ARR_PUSH_OWNED || tag == K_ARR_PUSH_I64 || tag == K_ARR_PUSH_F64 || tag == K_ARR_PUSH_OWNED_I64 || tag == K_ARR_PUSH_OWNED_F64 {
     return true;
   }
-  if (tag == K_CONST_STR || tag == K_STR_CONCAT || tag == K_STR_SLICE || tag == K_STR_FROM_BYTES || tag == K_STR_FROM_BYTES_RANGE) {
+  if tag == K_CONST_STR || tag == K_STR_CONCAT || tag == K_STR_SLICE || tag == K_STR_FROM_BYTES || tag == K_STR_FROM_BYTES_RANGE {
     return true;
   }
-  if (tag == K_STRUCT_MAKE || tag == K_TUPLE_MAKE) {
+  if tag == K_STRUCT_MAKE || tag == K_TUPLE_MAKE {
     return true;
   }
-  if (tag == K_OPT_MAKE) {
+  if tag == K_OPT_MAKE {
     return true;
   }
-  if (tag == K_RANDOM_BYTES || tag == K_STR_BYTES || tag == K_STR_SPLIT) {
+  if tag == K_RANDOM_BYTES || tag == K_STR_BYTES || tag == K_STR_SPLIT {
     return true;
   }
-  if (tag == K_ARGS) {
+  if tag == K_ARGS {
     return true;
   }
-  if (tag == K_READ_FILE || tag == K_WRITE_FILE) {
+  if tag == K_READ_FILE || tag == K_WRITE_FILE {
     return true;
   }
-  if (tag == K_OPEN_FILE || tag == K_OPEN_READER_WITH || tag == K_OPEN_WRITER_WITH || tag == K_READER_FROM_FD) {
+  if tag == K_OPEN_FILE || tag == K_OPEN_READER_WITH || tag == K_OPEN_WRITER_WITH || tag == K_READER_FROM_FD {
     return true;
   }
-  if (tag == K_WRITER_WRITE || tag == K_WRITE_SOME || tag == K_WRITER_SPLICE_FOREVER) {
+  if tag == K_WRITER_WRITE || tag == K_WRITE_SOME || tag == K_WRITER_SPLICE_FOREVER {
     return true;
   }
-  if (tag == K_READ_FILE_BYTES) {
+  if tag == K_READ_FILE_BYTES {
     return true;
   }
-  if (tag == K_REMOVE_DIR_ALL) {
+  if tag == K_REMOVE_DIR_ALL {
     return true;
   }
-  if (tag == K_REMOVE_FILE) {
+  if tag == K_REMOVE_FILE {
     return true;
   }
-  if (tag == K_TEMP_DIR) {
+  if tag == K_TEMP_DIR {
     return true;
   }
-  if (tag == K_CREATE_DIR_ALL) {
+  if tag == K_CREATE_DIR_ALL {
     return true;
   }
-  if (tag == K_CREATE_DIR || tag == K_REMOVE_DIR || tag == K_CREATE_LINK || tag == K_CREATE_SYMLINK || tag == K_READ_LINK || tag == K_RENAME || tag == K_SET_FILE_TIMES || tag == K_WRITER_SET_TIMES || tag == K_TRUNCATE || tag == K_RENAME_NOREPLACE || tag == K_RENAME_EXCHANGE || tag == K_GETXATTR || tag == K_LGETXATTR || tag == K_SETXATTR || tag == K_LSETXATTR || tag == K_CLONE_FILE || tag == K_MAP_FILE) {
+  if tag == K_CREATE_DIR || tag == K_REMOVE_DIR || tag == K_CREATE_LINK || tag == K_CREATE_SYMLINK || tag == K_READ_LINK || tag == K_RENAME || tag == K_SET_FILE_TIMES || tag == K_WRITER_SET_TIMES || tag == K_TRUNCATE || tag == K_RENAME_NOREPLACE || tag == K_RENAME_EXCHANGE || tag == K_GETXATTR || tag == K_LGETXATTR || tag == K_SETXATTR || tag == K_LSETXATTR || tag == K_CLONE_FILE || tag == K_MAP_FILE {
     return true;
   }
-  if (tag == K_READ_DIR || tag == K_READ_DIR_ALL || tag == K_READ_DIR_INO || tag == K_READ_DIR_INO_ALL) {
+  if tag == K_READ_DIR || tag == K_READ_DIR_ALL || tag == K_READ_DIR_INO || tag == K_READ_DIR_INO_ALL {
     return true;
   }
-  if (tag == K_ENV) {
+  if tag == K_ENV {
     return true;
   }
-  if (tag == K_STAT) {
+  if tag == K_STAT {
     return true;
   }
-  if (tag == K_STATFS) {
+  if tag == K_STATFS {
     return true;
   }
-  if (tag == K_MOUNTS) {
+  if tag == K_MOUNTS {
     return true;
   }
-  if (tag == K_SYSCTL) {
+  if tag == K_SYSCTL {
     return true;
   }
-  if (tag == K_WINDOW_SIZE || tag == K_PIPE || tag == K_PTY_OPEN) {
+  if tag == K_WINDOW_SIZE || tag == K_PIPE || tag == K_PTY_OPEN {
     return true;
   }
-  if (tag >= K_OPEN_DIR && tag <= K_DIR_OPEN_FILE) {
+  if tag >= K_OPEN_DIR && tag <= K_DIR_OPEN_FILE {
     return true;
   }
-  if (util.index_of_i32([241, 242, 281, 490, 307, 330, 407, 366], tag) >= 0) {
+  if util.index_of_i32([241, 242, 281, 490, 307, 330, 407, 366], tag) >= 0 {
     return true;
   }
-  if (tag == K_SUBPROCESS) {
+  if tag == K_SUBPROCESS {
     return true;
   }
-  if (tag == K_HOSTNAME || tag == K_UNAME_FIELD || tag == K_GETCWD) {
+  if tag == K_HOSTNAME || tag == K_UNAME_FIELD || tag == K_GETCWD {
     return true;
   }
-  if (tag == K_GETGROUPS || tag == K_ENVIRON) {
+  if tag == K_GETGROUPS || tag == K_ENVIRON {
     return true;
   }
-  if (tag == K_STR_TO_UPPER || tag == K_STR_TO_LOWER) {
+  if tag == K_STR_TO_UPPER || tag == K_STR_TO_LOWER {
     return true;
   }
-  if (tag == K_STR_REPEAT || tag == K_STR_TRIM) {
+  if tag == K_STR_REPEAT || tag == K_STR_TRIM {
     return true;
   }
-  if (tag == K_STR_REPLACE || tag == K_STR_LINES) {
+  if tag == K_STR_REPLACE || tag == K_STR_LINES {
     return true;
   }
-  if (tag == K_DYN_BOX) {
+  if tag == K_DYN_BOX {
     return true;
   }
-  if (tag == K_HEAP_BUMP_BYTES || tag == K_HEAP_ALLOC_COUNT) {
+  if tag == K_HEAP_BUMP_BYTES || tag == K_HEAP_ALLOC_COUNT {
     return true;
   }
-  if (tag == K_HEAP_MARK || tag == K_HEAP_RELEASE_TO || tag == K_HEAP_ADOPT) {
+  if tag == K_HEAP_MARK || tag == K_HEAP_RELEASE_TO || tag == K_HEAP_ADOPT {
     return true;
   }
-  if (tag == K_ARR_PUSH_SHARED_COUNT || tag == K_ARR_PUSH_SHARED_BYTES) {
+  if tag == K_ARR_PUSH_SHARED_COUNT || tag == K_ARR_PUSH_SHARED_BYTES {
     return true;
   }
-  if (tag == K_MAP_HASH_SEED) {
+  if tag == K_MAP_HASH_SEED {
     return true;
   }
   return false;

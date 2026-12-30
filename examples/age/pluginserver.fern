@@ -44,20 +44,20 @@ function fatal(msg: string): i32 {
 }
 
 function no_body(st: format.Stanza, want: i32): Option[string] {
-  if (st.args.len() != want) {
+  if st.args.len() != want {
     return Some(f"{st.kind} stanza has {st.args.len()} arguments, want {want}");
   }
-  if (st.body.len() != 0) {
+  if st.body.len() != 0 {
     return Some(f"{st.kind} stanza has {st.body.len()} bytes of body, want 0");
   }
   return None;
 }
 
 function with_body(st: format.Stanza, want: i32): Option[string] {
-  if (st.args.len() != want) {
+  if st.args.len() != want {
     return Some(f"{st.kind} stanza has {st.args.len()} arguments, want {want}");
   }
-  if (st.body.len() == 0) {
+  if st.body.len() == 0 {
     return Some(f"{st.kind} stanza has 0 bytes of body, want >0");
   }
   return None;
@@ -67,9 +67,9 @@ function with_body(st: format.Stanza, want: i32): Option[string] {
 function expect_ok(own s: Session): (Session, Option[string]) {
   let (c, got) = plugin.receive(s.conn);
   let s2 = Session { ...s, conn: c };
-  return match (got) {
+  return match got {
     Err(why) => (s2, Some("failed to read OK stanza: " + why)),
-    Ok(st) => if (st.kind != "ok") {
+    Ok(st) => if st.kind != "ok" {
       (s2, Some(f"expected OK stanza, got {q(st.kind)}"))
     } else {
       (s2, no_body(st, 0))
@@ -81,9 +81,9 @@ function expect_ok(own s: Session): (Session, Option[string]) {
 function expect_unsupported(own s: Session): (Session, Option[string]) {
   let (c, got) = plugin.receive(s.conn);
   let s2 = Session { ...s, conn: c };
-  return match (got) {
+  return match got {
     Err(why) => (s2, Some("failed to read unsupported stanza: " + why)),
-    Ok(st) => if (st.kind != "unsupported") {
+    Ok(st) => if st.kind != "unsupported" {
       (s2, Some(f"expected unsupported stanza, got {q(st.kind)}"))
     } else {
       (s2, no_body(st, 0))
@@ -121,7 +121,7 @@ function send_error(own s: Session, args: string[], msg: string): (Session, Opti
 // age's recipientError and identityError: exit 3 after the error stanza.
 function key_error(own s: Session, kind: string, index: i32, msg: string): i32 {
   let (_, failed) = send_error(s, [kind, index.to_string()], msg);
-  return match (failed) {
+  return match failed {
     Some(why) => fatal(why),
     None => 3,
   };
@@ -131,19 +131,19 @@ function key_error(own s: Session, kind: string, index: i32, msg: string): i32 {
 function ok_or_fail(own s: Session): (Session, Result[format.Stanza, string]) {
   let (c, got) = plugin.receive(s.conn);
   let s2 = Session { ...s, conn: c };
-  let st = match (got) {
+  let st = match got {
     Ok(st) => st,
     Err(why) => {
       return (s2, Err("failed to read response stanza: " + why));
     },
   };
-  if (st.kind == "fail") {
-    return match (no_body(st, 0)) {
+  if st.kind == "fail" {
+    return match no_body(st, 0) {
       Some(why) => (s2, Err(why)),
       None => (s2, Ok(st)),
     };
   }
-  if (st.kind == "ok") {
+  if st.kind == "ok" {
     return (s2, Ok(st));
   }
   return (s2, Err(f"expected ok or fail stanza, got {q(st.kind)}"));
@@ -163,7 +163,7 @@ function ask(own s: Session, st: format.Stanza, what: string): (Session, Result[
     return (broken(s, msg), Err(msg));
   }
   let (s2, got) = ok_or_fail(s);
-  return match (got) {
+  return match got {
     Err(why) => (broken(s2, why), Err(why)),
     Ok(answer) => (s2, Ok(answer)),
   };
@@ -172,16 +172,16 @@ function ask(own s: Session, st: format.Stanza, what: string): (Session, Result[
 // age's Plugin.DisplayMessage.
 pub function display_message(own s: Session, message: string): (Session, Option[string]) {
   let (s2, got) = ask(s, format.Stanza { kind: "msg", args: [], body: message.bytes() }, "msg stanza");
-  let answer = match (got) {
+  let answer = match got {
     Ok(a) => a,
     Err(why) => {
       return (s2, Some(why));
     },
   };
-  if (answer.kind == "fail") {
+  if answer.kind == "fail" {
     return (s2, Some("client failed to display message"));
   }
-  return match (no_body(answer, 0)) {
+  return match no_body(answer, 0) {
     Some(why) => (broken(s2, why), Some(why)),
     None => (s2, None),
   };
@@ -189,18 +189,18 @@ pub function display_message(own s: Session, message: string): (Session, Option[
 
 // age's Plugin.RequestValue.
 pub function request_value(own s: Session, prompt: string, secret: bool): (Session, Result[u8[], string]) {
-  let kind = if (secret) { "request-secret" } else { "request-public" };
+  let kind = if secret { "request-secret" } else { "request-public" };
   let (s2, got) = ask(s, format.Stanza { kind: kind, args: [], body: prompt.bytes() }, "stanza");
-  let answer = match (got) {
+  let answer = match got {
     Ok(a) => a,
     Err(why) => {
       return (s2, Err(why));
     },
   };
-  if (answer.kind == "fail") {
+  if answer.kind == "fail" {
     return (s2, Err("client failed to request value"));
   }
-  if (answer.args.len() != 0) {
+  if answer.args.len() != 0 {
     let why = f"{answer.kind} stanza has {answer.args.len()} arguments, want 0";
     return (broken(s2, why), Err(why));
   }
@@ -210,20 +210,20 @@ pub function request_value(own s: Session, prompt: string, secret: bool): (Sessi
 // age's Plugin.Confirm.
 pub function confirm(own s: Session, prompt: string, yes: string, no: string): (Session, Result[bool, string]) {
   let args = [text.b64_raw(yes.as_bytes())];
-  if (no.len() > 0) {
+  if no.len() > 0 {
     args = args.append(text.b64_raw(no.as_bytes()));
   }
   let (s2, got) = ask(s, format.Stanza { kind: "confirm", args: args, body: prompt.bytes() }, "confirm stanza");
-  let answer = match (got) {
+  let answer = match got {
     Ok(a) => a,
     Err(why) => {
       return (s2, Err(why));
     },
   };
-  if (answer.kind == "fail") {
+  if answer.kind == "fail" {
     return (s2, Err("client failed to request confirmation"));
   }
-  return match (no_body(answer, 1)) {
+  return match no_body(answer, 1) {
     Some(why) => (broken(s2, why), Err(why)),
     None => (s2, Ok(answer.args[0] == "yes")),
   };
@@ -237,13 +237,13 @@ function read_request(own c: plugin.Conn): (plugin.Conn, Result[Request, string]
   loop {
     let (c2, got) = plugin.receive(c);
     c = c2;
-    let st = match (got) {
+    let st = match got {
       Ok(st) => st,
       Err(why) => {
         return (c, Err("failed to read stanza: " + why));
       },
     };
-    let check = match (st.kind) {
+    let check = match st.kind {
       "add-recipient" | "add-identity" => no_body(st, 1),
       "extension-labels" | "done" => no_body(st, 0),
       "wrap-file-key" => with_body(st, 0),
@@ -252,14 +252,14 @@ function read_request(own c: plugin.Conn): (plugin.Conn, Result[Request, string]
     if let Some(why) = check {
       return (c, Err(why));
     }
-    r = match (st.kind) {
+    r = match st.kind {
       "add-recipient" => Request { ...r, recipients: r.recipients.append(st.args[0]) },
       "add-identity" => Request { ...r, identities: r.identities.append(st.args[0]) },
       "extension-labels" => Request { ...r, labels: true },
       "wrap-file-key" => Request { ...r, file_keys: r.file_keys.append(st.body) },
       _ => r,
     };
-    if (st.kind == "done") {
+    if st.kind == "done" {
       return (c, Ok(r));
     }
   }
@@ -268,7 +268,7 @@ function read_request(own c: plugin.Conn): (plugin.Conn, Result[Request, string]
 // A key from an encoding, or the message for the client.
 function key_of[K](name: string, parsed: Result[plugin.Decoded, string], handler: Option[(u8[]) => Result[K, string]], unsupported: string): Result[K, string] {
   let d = parsed?;
-  if (d.name != name) {
+  if d.name != name {
     return Err(f"unsupported plugin name: {q(d.name)}");
   }
   let Some(f) = handler else {
@@ -282,12 +282,12 @@ function key_of[K](name: string, parsed: Result[plugin.Decoded, string], handler
 function keys_of[K](h: Handlers[K], encodings: string[], identities: bool): Result[K[], (i32, string)] {
   let out: K[] = [];
   for i in 0..encodings.len() {
-    let k = if (identities) {
+    let k = if identities {
       key_of(h.name, plugin.parse_identity(encodings[i]), h.identity_as_recipient, "identity encodings not supported")
     } else {
       key_of(h.name, plugin.parse_recipient(encodings[i]), h.recipient, "recipient encodings not supported")
     };
-    match (k) {
+    match k {
       Ok(key) => {
         out = out.append(key);
       },
@@ -300,11 +300,11 @@ function keys_of[K](h: Handlers[K], encodings: string[], identities: bool): Resu
 }
 
 function same_labels(a: string[], b: string[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -320,18 +320,18 @@ function wrap_all[K](h: Handlers[K], own s: Session, keys: K[], kind: string, fi
   for j in 0..keys.len() {
     let (s2, got) = h.wrap(s, keys[j], file_key);
     s = s2;
-    if (s.broken) {
+    if s.broken {
       return (s, Wraps { ...w, broken: true });
     }
-    let r = match (got) {
+    let r = match got {
       Ok(r) => r,
       Err(why) => {
         return (s, Wraps { ...w, fail: Some((kind, j, why)) });
       },
     };
-    if (w.first) {
+    if w.first {
       w = Wraps { ...w, labels: r.labels, first: false };
-    } else if (!same_labels(r.labels, w.labels)) {
+    } else if !same_labels(r.labels, w.labels) {
       return (s, Wraps { ...w, fail: Some((kind, j, f"labels {quoted_list(r.labels)} do not match previous recipients {quoted_list(w.labels)}")) });
     }
     w = Wraps { ...w, stanzas: w.stanzas.concat(r.stanzas) };
@@ -345,30 +345,30 @@ function stopped(w: Wraps): bool {
 
 // age's Plugin.RecipientV1.
 function recipient_v1[K](h: Handlers[K], own s: Session): i32 {
-  if (h.recipient.is_none() && h.identity_as_recipient.is_none()) {
+  if h.recipient.is_none() && h.identity_as_recipient.is_none() {
     return fatal("recipient-v1 not supported");
   }
   let (c, got) = read_request(s.conn);
   s = Session { conn: c, broken: false };
-  let r = match (got) {
+  let r = match got {
     Ok(r) => r,
     Err(why) => {
       return fatal(why);
     },
   };
-  if (r.recipients.len() + r.identities.len() == 0) {
+  if r.recipients.len() + r.identities.len() == 0 {
     return fatal("no recipients or identities provided");
   }
-  if (r.file_keys.len() == 0) {
+  if r.file_keys.len() == 0 {
     return fatal("no file keys provided");
   }
-  let recipients = match (keys_of(h, r.recipients, false)) {
+  let recipients = match keys_of(h, r.recipients, false) {
     Ok(k) => k,
     Err((i, why)) => {
       return key_error(s, "recipient", i, why);
     },
   };
-  let identities = match (keys_of(h, r.identities, true)) {
+  let identities = match keys_of(h, r.identities, true) {
     Ok(k) => k,
     Err((i, why)) => {
       return key_error(s, "identity", i, why);
@@ -380,12 +380,12 @@ function recipient_v1[K](h: Handlers[K], own s: Session): i32 {
     let w = Wraps { stanzas: [], labels: labels, first: i == 0, broken: false, fail: None };
     let (s3, w2) = wrap_all(h, s, recipients, "recipient", r.file_keys[i], w);
     s = s3;
-    if (!stopped(w2)) {
+    if !stopped(w2) {
       let (s4, w3) = wrap_all(h, s, identities, "identity", r.file_keys[i], Wraps { ...w2, first: i == 0 && recipients.len() == 0 });
       s = s4;
       w2 = w3;
     }
-    if (w2.broken) {
+    if w2.broken {
       return 2;
     }
     if let Some((kind, j, why)) = w2.fail {
@@ -404,7 +404,7 @@ function send_result(own s: Session, files: format.Stanza[][], labels: string[],
   if let Some(why) = g {
     return fatal(why);
   }
-  if (with_labels) {
+  if with_labels {
     let (s3, failed) = send_expecting_ok(s, format.Stanza { kind: "labels", args: labels, body: [] }, "labels stanza");
     s = s3;
     if let Some(why) = failed {
@@ -435,25 +435,25 @@ function send_result(own s: Session, files: format.Stanza[][], labels: string[],
 struct Files { identities: string[], files: format.Stanza[][] }
 
 function file_index(arg: string, count: i32): Result[i32, string] {
-  let n = match (plugin.go_atoi(arg)) {
+  let n = match plugin.go_atoi(arg) {
     Some(n) => n,
     None => {
       return Err(f"failed to parse recipient-stanza stanza argument: strconv.Atoi: parsing {q(arg)}: invalid syntax");
     },
   };
-  if (n < 0i64 || n != count as i64 && n != (count - 1) as i64) {
+  if n < 0i64 || n != count as i64 && n != (count - 1) as i64 {
     return Err(f"unexpected file index {n}, previous was {count - 1}");
   }
   return Ok(n as i32);
 }
 
 function add_stanza(f: Files, st: format.Stanza): Result[Files, string] {
-  if (st.args.len() < 2) {
+  if st.args.len() < 2 {
     return Err(f"recipient-stanza stanza has {st.args.len()} arguments, want >=2");
   }
   let i = file_index(st.args[0], f.files.len())?;
   let ss = format.Stanza { kind: st.args[1], args: array.slice(st.args, 2, st.args.len()), body: st.body };
-  if (i == f.files.len()) {
+  if i == f.files.len() {
     return Ok(Files { ...f, files: f.files.append([ss]) });
   }
   return Ok(Files { ...f, files: f.files.with(i, f.files[i].append(ss)) });
@@ -464,25 +464,25 @@ function read_files(own c: plugin.Conn): (plugin.Conn, Result[Files, string]) {
   loop {
     let (c2, got) = plugin.receive(c);
     c = c2;
-    let st = match (got) {
+    let st = match got {
       Ok(st) => st,
       Err(why) => {
         return (c, Err("failed to read stanza: " + why));
       },
     };
-    if (st.kind == "add-identity" || st.kind == "done") {
-      if let Some(why) = no_body(st, if (st.kind == "done") { 0 } else { 1 }) {
+    if st.kind == "add-identity" || st.kind == "done" {
+      if let Some(why) = no_body(st, if st.kind == "done" { 0 } else { 1 }) {
         return (c, Err(why));
       }
     }
-    if (st.kind == "done") {
+    if st.kind == "done" {
       return (c, Ok(f));
     }
-    if (st.kind == "add-identity") {
+    if st.kind == "add-identity" {
       f = Files { ...f, identities: f.identities.append(st.args[0]) };
     }
-    if (st.kind == "recipient-stanza") {
-      f = match (add_stanza(f, st)) {
+    if st.kind == "recipient-stanza" {
+      f = match add_stanza(f, st) {
         Ok(next) => next,
         Err(why) => {
           return (c, Err(why));
@@ -498,17 +498,17 @@ function unwrap_file[K](h: Handlers[K], own s: Session, ids: K[], i: i32, stanza
   for id in ids {
     let (s2, got) = h.unwrap(s, id, stanzas);
     s = s2;
-    if (s.broken) {
+    if s.broken {
       return (s, 2);
     }
-    match (got) {
+    match got {
       format.FileKey(k) => {
         let (s3, failed) = send_expecting_ok(s, format.Stanza { kind: "file-key", args: [i.to_string()], body: k }, "file-key");
-        return (s3, if (failed.is_some()) { fatal(failed.unwrap_or("")) } else { 0 });
+        return (s3, if failed.is_some() { fatal(failed.unwrap_or("")) } else { 0 });
       },
       format.Invalid(why) | format.Missing(why, _) => {
         let (s3, failed) = send_error(s, ["stanza", i.to_string(), "0"], why);
-        return (s3, if (failed.is_some()) { fatal(failed.unwrap_or("")) } else { 0 });
+        return (s3, if failed.is_some() { fatal(failed.unwrap_or("")) } else { 0 });
       },
       format.Incorrect => {}
     }
@@ -523,21 +523,21 @@ function identity_v1[K](h: Handlers[K], own s: Session): i32 {
   };
   let (c, got) = read_files(s.conn);
   s = Session { conn: c, broken: false };
-  let f = match (got) {
+  let f = match got {
     Ok(f) => f,
     Err(why) => {
       return fatal(why);
     },
   };
-  if (f.identities.len() == 0) {
+  if f.identities.len() == 0 {
     return fatal("no identities provided");
   }
-  if (f.files.len() == 0) {
+  if f.files.len() == 0 {
     return fatal("no stanzas provided");
   }
   let ids: K[] = [];
   for i in 0..f.identities.len() {
-    match (key_of(h.name, plugin.parse_identity(f.identities[i]), Some(make), "identity encodings not supported")) {
+    match key_of(h.name, plugin.parse_identity(f.identities[i]), Some(make), "identity encodings not supported") {
       Ok(k) => {
         ids = ids.append(k);
       },
@@ -554,7 +554,7 @@ function identity_v1[K](h: Handlers[K], own s: Session): i32 {
     }
     let (s4, code) = unwrap_file(h, s, ids, i, f.files[i]);
     s = s4;
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }
@@ -567,10 +567,10 @@ function identity_v1[K](h: Handlers[K], own s: Session): i32 {
 // age's Plugin.Main for the state machine of --age-plugin.
 pub function serve[K](h: Handlers[K], machine: string): i32 {
   let s = Session { conn: plugin.conn_of(stdin(), stdout(), h.name), broken: false };
-  if (machine == "recipient-v1") {
+  if machine == "recipient-v1" {
     return recipient_v1(h, s);
   }
-  if (machine == "identity-v1") {
+  if machine == "identity-v1" {
     return identity_v1(h, s);
   }
   stderr().write("unknown state machine " + q(machine));
@@ -585,7 +585,7 @@ pub const VERSION: string = "v1.3.2";
 // exit code after the usage or a bad flag.
 pub function flags(names: goflag.Names, usage: string, args: string[]): Result[goflag.Flag[], i32] {
   let all = goflag.Names { bools: names.bools.append("version"), values: names.values.append("age-plugin") };
-  return match (goflag.parse(all, args)) {
+  return match goflag.parse(all, args) {
     goflag.Help => {
       eprint(usage);
       Err(0)
@@ -604,14 +604,14 @@ pub function machine_of(flags: goflag.Flag[]): (string, bool) {
   let machine = "";
   let version = false;
   for f in flags {
-    match (f) {
+    match f {
       goflag.ValueFlag(name, v) => {
-        if (name == "age-plugin") {
+        if name == "age-plugin" {
           machine = v;
         }
       },
       goflag.BoolFlag(name, v) => {
-        if (name == "version") {
+        if name == "version" {
           version = v;
         }
       }

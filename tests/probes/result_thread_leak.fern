@@ -16,7 +16,7 @@ function scan(l: Lx): Res {
 function run(src: string): i32 {
   let l = Lx { src: src, i: 0 };
   let out: Tok[] = [];
-  while (l.i < 5) {
+  while l.i < 5 {
     let r = scan(l);
     l = r.lex;
     out = out.append(r.tok);
@@ -27,7 +27,7 @@ function run(src: string): i32 {
 function main(): i32 {
   let acc = 0;
   let n = 0;
-  while (n < 100) {
+  while n < 100 {
     acc += run("abcdefgh");
     n += 1;
   }

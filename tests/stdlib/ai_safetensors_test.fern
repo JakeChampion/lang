@@ -25,7 +25,7 @@ function zeros(n: i32): u8[] {
 
 // The message of the error of `parse`, or "ok".
 function fault(bytes: u8[]): string {
-  match (safetensors.parse(bytes)) {
+  match safetensors.parse(bytes) {
     Ok(_) => {
       return "ok";
     },
@@ -95,11 +95,11 @@ function test_fill_counts(): test.TestOutcome {
   for count in 0..41 {
     let out = safetensors.fill(__alloc_f32(count + 3), 1, bytes, 3, count, safetensors.F32);
     for i in 0..count {
-      if (f32_bits(out[1 + i]) != i * 40503 + 1065353216) {
+      if f32_bits(out[1 + i]) != i * 40503 + 1065353216 {
         bad = bad.append(count.to_string() + "/" + i.to_string());
       }
     }
-    if (out[0] != 0.0f32 || out[count + 1] != 0.0f32 || out[count + 2] != 0.0f32) {
+    if out[0] != 0.0f32 || out[count + 1] != 0.0f32 || out[count + 2] != 0.0f32 {
       bad = bad.append(count.to_string() + " writes outside");
     }
   }
@@ -118,7 +118,7 @@ function test_read_of_short_bytes(): test.TestOutcome {
   for i in 0..bytes.len() - 1 {
     short = short.append(bytes[i]);
   }
-  match (safetensors.read(short, w)) {
+  match safetensors.read(short, w) {
     Ok(_) => {
       return test.fail("a read of short bytes gives values");
     },
@@ -178,7 +178,7 @@ function test_shape(): test.TestOutcome {
 // A parse of any bytes returns, and each tensor of a good header reads.
 // The names, the shapes and the values of all the tensors, or the error.
 function listed(found: Result[safetensors.Tensors, safetensors.Error]): string {
-  let all = match (found) {
+  let all = match found {
     Ok(all) => all,
     Err(e) => {
       return e.message();
@@ -186,7 +186,7 @@ function listed(found: Result[safetensors.Tensors, safetensors.Error]): string {
   };
   let parts: string[] = [];
   for name in ["b", "a", "none", "gone"] {
-    match (all.find(name)) {
+    match all.find(name) {
       Some(t) => {
         let line = name + " [";
         for n in t.shape {
@@ -266,7 +266,7 @@ function check_parse(input: u8[]): test.TestOutcome {
     let Ok(values) = safetensors.read(input, e) else {
       return test.fail("the tensor " + e.name + " of a good header does not read");
     };
-    if (values.len() != e.count) {
+    if values.len() != e.count {
       return test.fail("the tensor " + e.name + " has a wrong number of values");
     }
   }

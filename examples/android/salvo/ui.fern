@@ -74,7 +74,7 @@ function words(f: draw.Frame, x: i32, y: i32, text: string, color: i32): () {
   for k in 0..bytes.len() {
     for row in 0..matrix.ROWS {
       for col in 0..matrix.COLS {
-        if (matrix.lit(bytes[k], col, row)) {
+        if matrix.lit(bytes[k], col, row) {
           art.put(f, x + k * 6 + col + 1, y + row + 1, look.bg());
           art.put(f, x + k * 6 + col, y + row, color);
         }
@@ -96,10 +96,10 @@ function banner(f: draw.Frame, y: i32, text: string, n: i32, ramp: [i32]): () {
     for k in 0..bytes.len() {
       for row in 0..matrix.ROWS {
         for col in 0..matrix.COLS {
-          if (matrix.lit(bytes[k], col, row)) {
+          if matrix.lit(bytes[k], col, row) {
             let x = left + (k * 6 + col) * n;
             let at = y + row * n;
-            if (pass == 0) {
+            if pass == 0 {
               f.store(x - 1, at - 1, n + 3, n + 4, ramp[0]);
             } else {
               f.store(x, at, n, n, ramp[4 - row * 4 / matrix.ROWS]);
@@ -114,16 +114,16 @@ function banner(f: draw.Frame, y: i32, text: string, n: i32, ramp: [i32]): () {
 
 // The colors of the sky of each stage, from the top to the bottom.
 function sky(stage: i32): i32[] {
-  if (stage == 0) {
+  if stage == 0 {
     return [draw.rgb(4, 4, 18), draw.rgb(10, 10, 38), draw.rgb(22, 18, 62), draw.rgb(44, 28, 84), draw.rgb(80, 42, 98), draw.rgb(128, 64, 100)];
   }
-  if (stage == 1) {
+  if stage == 1 {
     return [draw.rgb(30, 8, 34), draw.rgb(22, 6, 30), draw.rgb(12, 6, 24), draw.rgb(8, 14, 26), draw.rgb(8, 26, 30), draw.rgb(12, 42, 36)];
   }
-  if (stage == 2) {
+  if stage == 2 {
     return [draw.rgb(4, 6, 14), draw.rgb(8, 14, 26), draw.rgb(12, 28, 42), draw.rgb(22, 48, 60), draw.rgb(56, 72, 70), draw.rgb(120, 96, 68)];
   }
-  if (stage == 3) {
+  if stage == 3 {
     return [draw.rgb(4, 10, 26), draw.rgb(6, 18, 40), draw.rgb(10, 30, 56), draw.rgb(14, 44, 66), draw.rgb(18, 56, 70), draw.rgb(10, 34, 52)];
   }
   return [draw.rgb(10, 4, 8), draw.rgb(22, 6, 10), draw.rgb(38, 10, 12), draw.rgb(58, 16, 14), draw.rgb(86, 26, 16), draw.rgb(128, 46, 20)];
@@ -135,7 +135,7 @@ function gradient(f: draw.Frame, colors: [i32]): () {
     for x in 0..4 {
       let color = colors[art.shade(v, colors.len(), x, y)];
       let at = x;
-      while (at < f.width) {
+      while at < f.width {
         art.put(f, at, y, color);
         at += 4;
       }
@@ -157,7 +157,7 @@ function stars(f: draw.Frame, at: f64): () {
     let x = around((k * 7919 % 1024) as f64 - at * (0.12 + 0.16 * (layer as f64)), 540.0) as i32;
     let y = k * 4337 % 196;
     art.put(f, x, y, colors[layer]);
-    if (layer == 2 && k % 2 == 0) {
+    if layer == 2 && k % 2 == 0 {
       art.put(f, x + 1, y, colors[1]);
     }
   }
@@ -175,7 +175,7 @@ function reef(f: draw.Frame, at: f64): () {
   for k in -78..79 {
     let y = 78 + k / 5;
     let high = (1.0 - (k * k) as f64 / 6100.0).max(0.0).sqrt() * 6.0;
-    if (k.abs() > 40) {
+    if k.abs() > 40 {
       art.put(f, x + k, y - high as i32, dusk()[3]);
       art.put(f, x + k, y - high as i32 + 1, dusk()[2]);
     }
@@ -197,7 +197,7 @@ function truss(f: draw.Frame, x: i32, y: i32, long: i32): () {
     f.store(x + k, top, 1, 3, light);
     f.store(x + k, top + 3 + zig, 1, 3, dark);
     f.store(x + k, top + 19, 1, 4, dark);
-    if (k % 28 == 0) {
+    if k % 28 == 0 {
       f.store(x + k, top, 3, 21, dark);
     }
   }
@@ -227,16 +227,16 @@ function fleet(f: draw.Frame, at: f64): () {
     let deep = 0.14 + 0.12 * ((k % 2) as f64);
     let x = around((k * 131) as f64 - at * deep, 800.0) as i32 - 200;
     let y = 34 + k * 53 % 110;
-    let body = if (k % 2 == 0) { draw.rgb(18, 34, 48) } else { draw.rgb(28, 46, 58) };
-    let edge = if (k % 2 == 0) { draw.rgb(34, 58, 74) } else { draw.rgb(56, 82, 92) };
+    let body = if k % 2 == 0 { draw.rgb(18, 34, 48) } else { draw.rgb(28, 46, 58) };
+    let edge = if k % 2 == 0 { draw.rgb(34, 58, 74) } else { draw.rgb(56, 82, 92) };
     for row in 0..18 {
       let cut = (row - 7).abs() * 5;
-      f.store(x + cut, y + row, 170 - cut * 3 / 2, 1, if (row == 0) { edge } else { body });
+      f.store(x + cut, y + row, 170 - cut * 3 / 2, 1, if row == 0 { edge } else { body });
     }
     f.store(x + 96, y - 9, 26, 10, body);
     f.store(x + 96, y - 9, 26, 1, edge);
     for n in 0..12 {
-      art.put(f, x + 40 + n * 8, y + 8, if (n % 3 == 0) { draw.rgb(250, 200, 110) } else { edge });
+      art.put(f, x + 40 + n * 8, y + 8, if n % 3 == 0 { draw.rgb(250, 200, 110) } else { edge });
     }
   }
 }
@@ -249,7 +249,7 @@ function deep(f: draw.Frame, at: f64, time: f64): () {
     let wide = 14 + k * 7 % 12;
     let lit = art.shade(0.5 + 0.4 * (time * 0.6 + k as f64).sin(), 2, 1, 1);
     for y in 0..FIELD {
-      if ((y + k) % (3 - lit) == 0) {
+      if (y + k) % (3 - lit) == 0 {
         f.store(x + y / 3, y, wide, 1, draw.rgb(16, 46, 72));
       }
     }
@@ -260,7 +260,7 @@ function deep(f: draw.Frame, at: f64, time: f64): () {
     let top = k % 2 == 0;
     for row in 0..high {
       let half = (high - row) / 5 + 1;
-      let y = if (top) { row } else { FIELD - 1 - row };
+      let y = if top { row } else { FIELD - 1 - row };
       f.store(x - half, y, half, 1, draw.rgb(14, 38, 62));
       f.store(x, y, half, 1, draw.rgb(8, 26, 46));
       art.put(f, x - half, y, draw.rgb(30, 70, 96));
@@ -291,20 +291,20 @@ function forge(f: draw.Frame, at: f64, time: f64): () {
 
 function backdrop(f: draw.Frame, stage: i32, at: f64, time: f64): () {
   gradient(f, sky(stage));
-  if (stage == 1) {
+  if stage == 1 {
     cave(f, at, time);
     return;
   }
-  if (stage == 3) {
+  if stage == 3 {
     deep(f, at, time);
     return;
   }
-  if (stage == 4) {
+  if stage == 4 {
     forge(f, at, time);
     return;
   }
   stars(f, at);
-  if (stage == 0) {
+  if stage == 0 {
     reef(f, at);
   } else {
     fleet(f, at);
@@ -319,35 +319,35 @@ function ground_ramp(stage: i32): i32[] {
 function plates(x: i32, y: i32, deep: i32): i32 {
   let col = x % 24;
   let row = (y + x / 24 * 8) % 16;
-  if (col == 0 || row == 0 || col % 20 == 3 && row % 10 == 3) {
+  if col == 0 || row == 0 || col % 20 == 3 && row % 10 == 3 {
     return 0;
   }
-  if (col == 1 || row == 1) {
-    return if (deep < 26) { 3 } else { 2 };
+  if col == 1 || row == 1 {
+    return if deep < 26 { 3 } else { 2 };
   }
   let lamp = (x / 24 * 31 + y / 16 * 17) % 7;
-  return if (lamp < 2 || deep > 40) { 1 } else { 2 };
+  return if lamp < 2 || deep > 40 { 1 } else { 2 };
 }
 
 // The light of the ground at the pixel (`x`, `y`) of the stage, `deep`
 // pixels below its surface: plates of metal, folds of the cave, faces of
 // crystal, or plates with lines of fire.
 function texture(stage: i32, x: i32, y: i32, deep: i32): i32 {
-  if (deep == 0) {
+  if deep == 0 {
     return 4;
   }
-  if (deep == 1) {
+  if deep == 1 {
     return 3;
   }
-  if (stage == 1) {
+  if stage == 1 {
     let v = 0.55 - 0.012 * (deep as f64) + 0.22 * (x as f64 * 0.21 + 3.0 * (y as f64 * 0.13).sin()).sin();
     return art.shade(v, 4, x, y);
   }
-  if (stage == 3) {
+  if stage == 3 {
     let faces = (x + y) / 9 % 2 + (x - y + 4000) / 13 % 2;
-    return if (deep < 30) { 1 + faces } else { faces };
+    return if deep < 30 { 1 + faces } else { faces };
   }
-  if (stage == 4 && deep > 3 && (y + x / 6 % 2 * 3) % 14 == 0 && x % 24 > 4) {
+  if stage == 4 && deep > 3 && (y + x / 6 % 2 * 3) % 14 == 0 && x % 24 > 4 {
     return 4;
   }
   return plates(x, y, deep);
@@ -373,7 +373,7 @@ function terrain(f: draw.Frame, g: salvo.Game): () {
 
 // The ship, with the fire of its engine.
 function ship(f: draw.Frame, g: salvo.Game): () {
-  if (g.state >= salvo.OVER || g.state == salvo.DYING || g.safe > 0.0 && (g.time * 16.0) as i32 % 2 == 0) {
+  if g.state >= salvo.OVER || g.state == salvo.DYING || g.safe > 0.0 && (g.time * 16.0) as i32 % 2 == 0 {
     return;
   }
   let x = px(g.x);
@@ -385,7 +385,7 @@ function ship(f: draw.Frame, g: salvo.Game): () {
     f.store(x - 18 - k, y - high + 1, 1, high * 2 + 1, fire[(4 - k * 4 / long).max(1)]);
   }
   art.picture(f, x, y, art.SHIP, art.hull(), art.PLAIN, false);
-  if (g.charge > salvo.AIM_S) {
+  if g.charge > salvo.AIM_S {
     charge(f, g, x + 21, y);
   }
 }
@@ -393,7 +393,7 @@ function ship(f: draw.Frame, g: salvo.Game): () {
 // The light at the nose of a ship that charges.
 function charge(f: draw.Frame, g: salvo.Game, x: i32, y: i32): () {
   let full = g.charge >= salvo.OVER_S;
-  let ramp = if (full) { art.ember() } else { art.ice() };
+  let ramp = if full { art.ember() } else { art.ice() };
   let r = 2 + (g.charge / salvo.OVER_S * 6.0).min(6.0) as i32;
   for k in 0..6 {
     let a = k as f64 * 1.0472 + g.time * 5.0;
@@ -410,7 +410,7 @@ function laser_ramp(color: i32): i32[] {
 
 // The pod is a ball with a bright core and claws that turn.
 function pod(f: draw.Frame, g: salvo.Game): () {
-  if (g.pod == 0) {
+  if g.pod == 0 {
     return;
   }
   let x = px(g.px);
@@ -436,23 +436,23 @@ function shot(f: draw.Frame, s: salvo.Shot): () {
   let x = px(s.x);
   let y = px(s.y);
   let r = px(salvo.shot_r(s));
-  if (s.kind == salvo.PLAIN) {
+  if s.kind == salvo.PLAIN {
     f.store(x - 5, y - 1, 10, 3, art.ice()[2]);
     f.store(x - 4, y, 9, 1, art.ice()[4]);
-  } else if (s.kind == salvo.BEAM) {
+  } else if s.kind == salvo.BEAM {
     beam(f, x, y, r);
-  } else if (s.kind == salvo.LANCE) {
+  } else if s.kind == salvo.LANCE {
     f.store(x - 9, y - 3, 18, 7, art.ember()[1]);
     f.store(x - 9, y - 2, 18, 5, art.ember()[2]);
     f.store(x - 9, y - 1, 18, 3, art.ember()[4]);
-  } else if (s.kind == salvo.PRISM) {
-    let up = if (s.vy == 0.0) { 0 } else if (s.vy > 0.0) { 1 } else { -1 };
-    let side = if (s.vx > 0.0) { 1 } else { -1 };
+  } else if s.kind == salvo.PRISM {
+    let up = if s.vy == 0.0 { 0 } else if s.vy > 0.0 { 1 } else { -1 };
+    let side = if s.vx > 0.0 { 1 } else { -1 };
     for k in -6..7 {
       f.store(x + k * side - 1, y + k * up - 1, 3, 3, art.ice()[2]);
       f.store(x + k * side, y + k * up, 1, 2, art.ice()[4]);
     }
-  } else if (s.kind == salvo.CREEPER) {
+  } else if s.kind == salvo.CREEPER {
     art.disc(f, x, y, 4, art.gold()[2]);
     art.disc(f, x, y, 2, art.gold()[4]);
     f.store(x - 9, y - 1, 6, 2, art.gold()[1]);
@@ -477,26 +477,26 @@ function beam(f: draw.Frame, x: i32, y: i32, r: i32): () {
 }
 
 function foe_ramp(kind: i32, stage: i32): i32[] {
-  if (kind == stages.CARRIER) {
+  if kind == stages.CARRIER {
     return art.gold();
   }
   return [art.rust(), art.moss(), art.steel(), art.violet(), art.bone()][stage];
 }
 
 function rows(e: salvo.Foe): string[] {
-  if (e.kind == stages.WALKER) {
-    return if ((e.age * 5.0) as i32 % 2 == 0) { art.WALKER } else { art.WALKER_STEP };
+  if e.kind == stages.WALKER {
+    return if (e.age * 5.0) as i32 % 2 == 0 { art.WALKER } else { art.WALKER_STEP };
   }
-  if (e.kind == stages.TURRET) {
+  if e.kind == stages.TURRET {
     return art.TURRET;
   }
-  if (e.kind == stages.HATCH) {
+  if e.kind == stages.HATCH {
     return art.HATCH;
   }
-  if (e.kind == stages.GUNSHIP) {
+  if e.kind == stages.GUNSHIP {
     return art.GUNSHIP;
   }
-  if (e.kind == stages.CARRIER) {
+  if e.kind == stages.CARRIER {
     return art.CARRIER;
   }
   return art.DART;
@@ -508,7 +508,7 @@ function hook(f: draw.Frame, e: salvo.Foe, ramp: [i32]): () {
     let a = e.age * 9.0 + 2.0944 * (k as f64);
     for n in 4..10 {
       let bend = a + 0.09 * (n as f64);
-      f.store(px(e.x + n as f64 * bend.cos()) - 1, px(e.y + n as f64 * bend.sin()) - 1, 3, 3, ramp[if (n > 7) { 4 } else { 3 }]);
+      f.store(px(e.x + n as f64 * bend.cos()) - 1, px(e.y + n as f64 * bend.sin()) - 1, 3, 3, ramp[if n > 7 { 4 } else { 3 }]);
     }
   }
   art.ball(f, px(e.x), px(e.y), 5, art.ember());
@@ -528,11 +528,11 @@ function mine(f: draw.Frame, e: salvo.Foe, ramp: [i32]): () {
 // The eye of a boss: the part that a shot must hit. A shut eye is dark.
 function eye(f: draw.Frame, x: i32, y: i32, r: i32, open: bool, lit: bool): () {
   art.ball(f, x, y, r, art.steel());
-  if (!open) {
+  if !open {
     f.store(x - r + 2, y - 1, r * 2 - 3, 3, art.steel()[0]);
     return;
   }
-  art.ball(f, x, y, r - 3, if (lit) { art.ice() } else { art.ember() });
+  art.ball(f, x, y, r - 3, if lit { art.ice() } else { art.ember() });
   art.disc(f, x - 2, y - 2, 2, look.ink());
 }
 
@@ -559,12 +559,12 @@ function eel(f: draw.Frame, e: salvo.Foe): () {
   for back in 1..all.len() {
     let p = all[all.len() - back];
     let r = px(p.r);
-    art.ball(f, px(p.x), px(p.y), r, if (back % 2 == 0) { art.moss() } else { art.flesh() });
+    art.ball(f, px(p.x), px(p.y), r, if back % 2 == 0 { art.moss() } else { art.flesh() });
     art.disc(f, px(p.x), px(p.y) - r - 1, 2, art.gold()[3]);
   }
   let x = px(e.x);
   let y = px(e.y);
-  let side = if ((e.age * 0.8).sin() > 0.0) { -1 } else { 1 };
+  let side = if (e.age * 0.8).sin() > 0.0 { -1 } else { 1 };
   art.ball(f, x, y, 15, art.moss());
   for k in 0..4 {
     f.store(x + side * (5 + k * 3), y + 5, 2, 5 - k, look.ink());
@@ -576,7 +576,7 @@ function engine(f: draw.Frame, e: salvo.Foe, time: f64): () {
   let x = px(e.x);
   let y = px(e.y);
   let mode = salvo.laser(e);
-  if (mode == 1 && (time * 14.0) as i32 % 2 == 0) {
+  if mode == 1 && (time * 14.0) as i32 % 2 == 0 {
     f.store(0, y, x - 38, 1, art.ember()[2]);
   }
   for k in 0..3 {
@@ -590,7 +590,7 @@ function engine(f: draw.Frame, e: salvo.Foe, time: f64): () {
   for k in 2..all.len() {
     art.ball(f, px(all[k].x), px(all[k].y), 10, art.violet());
   }
-  if (mode == 2) {
+  if mode == 2 {
     let wave = (time * 40.0) as i32 % 3;
     f.store(0, y - 11 - wave, x - 34, 23 + 2 * wave, art.ember()[1]);
     f.store(0, y - 8, x - 34, 17, art.ember()[3]);
@@ -612,9 +612,9 @@ function twins(f: draw.Frame, e: salvo.Foe, time: f64): () {
     let p = all[k];
     let x = px(p.x);
     let y = px(p.y);
-    let ramp = if (p.weak) { art.violet() } else { art.frost() };
+    let ramp = if p.weak { art.violet() } else { art.frost() };
     for n in 0..6 {
-      let a = 1.0472 * (n as f64) + e.age * (if (k == 0) { 1.6 } else { -1.6 });
+      let a = 1.0472 * (n as f64) + e.age * (if k == 0 { 1.6 } else { -1.6 });
       art.ball(f, x + (17.0 * a.cos()) as i32, y + (17.0 * a.sin()) as i32, 3, ramp);
     }
     art.ball(f, x, y, 16, ramp);
@@ -644,10 +644,10 @@ function press(f: draw.Frame, e: salvo.Foe, time: f64): () {
   art.plate(f, x + 8, y - 62, 44, 124, art.coal());
   for side in [-1, 1] {
     let at = y + side * px(salvo.RAM_Y);
-    if (mode == 1 && (time * 14.0) as i32 % 2 == 0) {
+    if mode == 1 && (time * 14.0) as i32 % 2 == 0 {
       f.store(0, at, from, 1, art.ember()[2]);
     }
-    if (mode == 2) {
+    if mode == 2 {
       ram(f, from, at, px(salvo.ram_reach(e)));
     }
     art.plate(f, from, at - 14, 44, 29, art.steel());
@@ -660,13 +660,13 @@ function press(f: draw.Frame, e: salvo.Foe, time: f64): () {
 }
 
 function boss(f: draw.Frame, e: salvo.Foe, time: f64): () {
-  if (e.kind == stages.WARDEN) {
+  if e.kind == stages.WARDEN {
     warden(f, e);
-  } else if (e.kind == stages.EEL) {
+  } else if e.kind == stages.EEL {
     eel(f, e);
-  } else if (e.kind == stages.ENGINE) {
+  } else if e.kind == stages.ENGINE {
     engine(f, e, time);
-  } else if (e.kind == stages.TWINS) {
+  } else if e.kind == stages.TWINS {
     twins(f, e, time);
   } else {
     press(f, e, time);
@@ -674,18 +674,18 @@ function boss(f: draw.Frame, e: salvo.Foe, time: f64): () {
 }
 
 function foe(f: draw.Frame, e: salvo.Foe, stage: i32, time: f64): () {
-  if (salvo.is_boss(e.kind)) {
+  if salvo.is_boss(e.kind) {
     boss(f, e, time);
     return;
   }
   let ramp = foe_ramp(e.kind, stage);
-  if (e.kind == stages.HOOK) {
+  if e.kind == stages.HOOK {
     hook(f, e, ramp);
-  } else if (e.kind == stages.MINE) {
+  } else if e.kind == stages.MINE {
     mine(f, e, ramp);
   } else {
     let half = e.kind == stages.DART || e.kind == stages.GUNSHIP || e.kind == stages.CARRIER;
-    let how = if (half) { art.MIRRORED } else if (e.up) { art.FLIPPED } else { art.PLAIN };
+    let how = if half { art.MIRRORED } else if e.up { art.FLIPPED } else { art.PLAIN };
     art.picture(f, px(e.x), px(e.y), rows(e), art.foe_colors(ramp), how, e.lit > 0.0);
   }
 }
@@ -707,7 +707,7 @@ function item(f: draw.Frame, i: salvo.Item, time: f64): () {
 
 // An explosion: a ball of fire that grows, and then smoke with holes.
 function burst(f: draw.Frame, b: salvo.Burst): () {
-  if (b.age < 0.0) {
+  if b.age < 0.0 {
     return;
   }
   let part = b.age / salvo.BURST_S;
@@ -719,7 +719,7 @@ function burst(f: draw.Frame, b: salvo.Burst): () {
     for x in -r..r + 1 {
       let d = ((x * x + y * y) as f64).sqrt() / (r as f64 + 0.5);
       let grain = ((x * 13 ^ y * 7) & 7) as f64 / 7.0;
-      if (d <= 1.0 && d > part * 1.25 - 0.45 * grain) {
+      if d <= 1.0 && d > part * 1.25 - 0.45 * grain {
         art.put(f, cx + x, cy + y, ramp[art.shade(1.15 - 0.75 * d - 0.5 * part, 5, x & 63, y & 63)]);
       }
     }
@@ -727,7 +727,7 @@ function burst(f: draw.Frame, b: salvo.Burst): () {
 }
 
 function field(f: draw.Frame, g: salvo.Game): () {
-  let at = g.cam + (if (g.fought) { g.time * 6.0 } else { 0.0 });
+  let at = g.cam + (if g.fought { g.time * 6.0 } else { 0.0 });
   backdrop(f, g.stage, at, g.time);
   terrain(f, g);
   for i in g.items {
@@ -744,7 +744,7 @@ function field(f: draw.Frame, g: salvo.Game): () {
   pod(f, g);
   for b in g.bullets {
     art.disc(f, px(b.x), px(b.y), 3, art.ember()[1]);
-    art.disc(f, px(b.x), px(b.y), 2, if ((g.time * 20.0) as i32 % 2 == 0) { look.ink() } else { art.ember()[3] });
+    art.disc(f, px(b.x), px(b.y), 2, if (g.time * 20.0) as i32 % 2 == 0 { look.ink() } else { art.ember()[3] });
   }
   for b in g.bursts {
     burst(f, b);
@@ -754,7 +754,7 @@ function field(f: draw.Frame, g: salvo.Game): () {
 // The warning before a boss goes on and off.
 function warns(g: salvo.Game): bool {
   for e in g.foes {
-    if (salvo.is_boss(e.kind)) {
+    if salvo.is_boss(e.kind) {
       return e.age < 2.6 && (e.age * 5.0) as i32 % 2 == 0;
     }
   }
@@ -764,19 +764,19 @@ function warns(g: salvo.Game): bool {
 // The words over the field: the name of a stage at its start, the boss that
 // comes, and the end of a stage.
 function notes(f: draw.Frame, g: salvo.Game): () {
-  if (g.state == salvo.CLEAR && g.clock > 1.6) {
+  if g.state == salvo.CLEAR && g.clock > 1.6 {
     let last = g.stage + 1 == stages.COUNT;
-    banner(f, 78, if (last) { "MISSION COMPLETE" } else { "STAGE CLEAR" }, if (last) { 2 } else { 3 }, art.gold());
+    banner(f, 78, if last { "MISSION COMPLETE" } else { "STAGE CLEAR" }, if last { 2 } else { 3 }, art.gold());
     return;
   }
-  if (g.state != salvo.PLAY) {
+  if g.state != salvo.PLAY {
     return;
   }
-  if (g.clock < 2.6) {
+  if g.clock < 2.6 {
     banner(f, 60, "STAGE " + (g.stage + 1 + g.lap * stages.COUNT).to_string(), 3, art.ice());
     centred(f, 92, stages.name(g.stage), look.ink());
   }
-  if (warns(g)) {
+  if warns(g) {
     banner(f, 78, "WARNING", 3, art.ember());
   }
 }
@@ -784,7 +784,7 @@ function notes(f: draw.Frame, g: salvo.Game): () {
 // The line that shows the strength of a boss.
 function boss_line(f: draw.Frame, g: salvo.Game): () {
   for e in g.foes {
-    if (salvo.is_boss(e.kind)) {
+    if salvo.is_boss(e.kind) {
       let wide = 120;
       let left = (f.width - wide) / 2;
       f.store(left - 1, 4, wide + 2, 5, look.bg());
@@ -812,9 +812,9 @@ function bar(f: draw.Frame, v: View): () {
   f.store(left + 1, y + 5, first, 7, art.ice()[2]);
   f.store(left + 1, y + 5, first, 2, art.ice()[3]);
   let over = ((g.charge - salvo.FULL_S) / (salvo.OVER_S - salvo.FULL_S) * 100.0).clamp(0.0, 100.0) as i32;
-  let hot = if (over == 100 && (g.time * 10.0) as i32 % 2 == 0) { art.ember()[4] } else { art.ember()[2] };
+  let hot = if over == 100 && (g.time * 10.0) as i32 % 2 == 0 { art.ember()[4] } else { art.ember()[2] };
   f.store(left + 1, y + 5, over, 7, hot);
-  let best = g.score.max(if (v.scores.len() > 0) { v.scores[0] } else { 0 });
+  let best = g.score.max(if v.scores.len() > 0 { v.scores[0] } else { 0 });
   let score = g.score.to_string().pad_start_str(7, "0");
   let high = "HI " + best.to_string().pad_start_str(7, "0");
   words(f, f.width - 6 - matrix.width(high, 1), y + 5, high, art.steel()[3]);
@@ -832,12 +832,12 @@ function blinks(time: f64): bool {
 // The table of the best scores from `y` down. The score at `place` is lit.
 function table(f: draw.Frame, y: i32, v: View): () {
   centred(f, y, "BEST SCORES", art.steel()[3]);
-  if (v.scores.len() == 0) {
+  if v.scores.len() == 0 {
     centred(f, y + 12, "NO SCORE YET", art.steel()[2]);
   }
   for k in 0..v.scores.len().min(5) {
     let text = (k + 1).to_string() + ". " + v.scores[k].to_string().pad_start_str(7, " ");
-    centred(f, y + 12 + k * 10, text, if (k == v.place) { art.gold()[3] } else { look.ink() });
+    centred(f, y + 12 + k * 10, text, if k == v.place { art.gold()[3] } else { look.ink() });
   }
 }
 
@@ -852,7 +852,7 @@ function title(f: draw.Frame, v: View): () {
   centred(f, 24, "FERN", art.ice()[3]);
   banner(f, 36, NAME, 7, art.ember());
   table(f, 104, v);
-  if (blinks(v.time)) {
+  if blinks(v.time) {
     centred(f, 180, "TAP TO START", look.ink());
   }
   f.store(0, FIELD, f.width, HIGH - FIELD, look.bg());
@@ -862,7 +862,7 @@ function title(f: draw.Frame, v: View): () {
 // Each second row of the picture becomes dark.
 function dimmed(f: draw.Frame): () {
   for y in 0..FIELD {
-    f.fill(0, y, f.width, 1, draw.rgba(0, 0, 12, if (y % 2 == 0) { 190 } else { 130 }));
+    f.fill(0, y, f.width, 1, draw.rgba(0, 0, 12, if y % 2 == 0 { 190 } else { 130 }));
   }
 }
 
@@ -870,7 +870,7 @@ function ended(f: draw.Frame, v: View): () {
   dimmed(f);
   banner(f, 28, "GAME OVER", 4, art.ember());
   centred(f, 68, "SCORE " + v.game.score.to_string(), look.ink());
-  if (v.place == 0) {
+  if v.place == 0 {
     centred(f, 80, "NEW BEST SCORE", art.gold()[3]);
   }
   table(f, 100, v);
@@ -886,16 +886,16 @@ function paused(f: draw.Frame): () {
 
 // Draws the view `v` on the picture `f`, which has HIGH rows.
 pub function picture(f: draw.Frame, v: View): () {
-  if (v.page == arcade.TITLE) {
+  if v.page == arcade.TITLE {
     title(f, v);
     return;
   }
   field(f, v.game);
   boss_line(f, v.game);
   bar(f, v);
-  if (v.page == arcade.PAUSED) {
+  if v.page == arcade.PAUSED {
     paused(f);
-  } else if (v.page == arcade.ENDED) {
+  } else if v.page == arcade.ENDED {
     ended(f, v);
   } else {
     notes(f, v.game);
@@ -906,7 +906,7 @@ pub function picture(f: draw.Frame, v: View): () {
 // its pixels.
 function grown(f: draw.Frame, small: draw.Frame, l: Layout): () {
   let wide = small.width.min((f.width - l.x0.max(0)) / l.scale);
-  if (l.x0 < 0 || l.y0 < 0) {
+  if l.x0 < 0 || l.y0 < 0 {
     f.blit(small, 0, 0);
     return;
   }
@@ -940,8 +940,8 @@ function controls(f: draw.Frame, g: salvo.Game): () {
   for k in 0..2 {
     let b = all[k];
     let on = k == 0 && g.held;
-    f.disc(b.x, b.y, b.r, draw.rgba(160, 200, 255, if (on) { 90 } else { 26 }));
-    let strong = if (k == 1 && g.pod == 0) { 60 } else { 150 };
+    f.disc(b.x, b.y, b.r, draw.rgba(160, 200, 255, if on { 90 } else { 26 }));
+    let strong = if k == 1 && g.pod == 0 { 60 } else { 150 };
     f.ring(b.x, b.y, b.r, edge, draw.rgba(210, 230, 255, strong));
     matrix.text(f, b.x - matrix.width(names[k], small) / 2, b.y - matrix.height(small) / 2, names[k], small, draw.rgba(255, 255, 255, strong + 40));
   }
@@ -952,16 +952,16 @@ pub function render(f: draw.Frame, v: View): () {
   let l = layout(f.width, f.height);
   let small = draw.offscreen(l.w, HIGH);
   picture(small, v);
-  if (l.x0 != 0 || l.y0 != 0 || l.w * l.scale != f.width) {
+  if l.x0 != 0 || l.y0 != 0 || l.w * l.scale != f.width {
     f.store(0, 0, f.width, f.height, look.bg());
   }
   grown(f, small, l);
   draw.release(small);
-  if (v.page == arcade.PLAYING) {
+  if v.page == arcade.PLAYING {
     controls(f, v.game);
   }
-  if (v.page == arcade.TITLE) {
-    look.outlined(f, sound_button(f.width, f.height), if (v.sound) { "SOUND ON" } else { "SOUND OFF" }, look.muted());
+  if v.page == arcade.TITLE {
+    look.outlined(f, sound_button(f.width, f.height), if v.sound { "SOUND ON" } else { "SOUND OFF" }, look.muted());
   }
 }
 
@@ -981,7 +981,7 @@ pub function icon(f: draw.Frame): () {
     for x in 0..side {
       let dx = 2 * x + 1 - side;
       let dy = 2 * y + 1 - side;
-      if (dx * dx + dy * dy <= side * side) {
+      if dx * dx + dy * dy <= side * side {
         art.put(f, x, y, small.pixel(x * n / side, y * n / side));
       }
     }

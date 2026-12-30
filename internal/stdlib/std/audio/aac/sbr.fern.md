@@ -121,7 +121,7 @@ function sorted(own values: i32[]): i32[] {
   for i in 1..values.len() {
     let value = values[i];
     let j = i;
-    while (j > 0 && values[j - 1] > value) {
+    while j > 0 && values[j - 1] > value {
       values = values.with(j, values[j - 1]);
       j -= 1;
     }
@@ -132,7 +132,7 @@ function sorted(own values: i32[]): i32[] {
 
 function contains(values: [i32], value: i32): bool {
   for v in values {
-    if (v == value) {
+    if v == value {
       return true;
     }
   }
@@ -162,10 +162,10 @@ pub function create(kind: i32, rate: i32): Element {
 }
 
 function ready_channels(own e: Element): Element {
-  if (e.data.len() > 0) {
+  if e.data.len() > 0 {
     return e;
   }
-  let count = if (e.kind == 1) { 2 } else { 1 };
+  let count = if e.kind == 1 { 2 } else { 1 };
   let data: Data[] = [];
   let signals: Signal[] = [];
   for _ in 0..count {
@@ -210,7 +210,7 @@ pub function kernel(): Kernel {
 
 // Add the constants of parametric stereo.
 pub function with_stereo_kernel(own k: Kernel): Kernel {
-  return if (k.stereo.is_empty()) { Kernel { ...k, stereo: ps.kernel() } } else { k };
+  return if k.stereo.is_empty() { Kernel { ...k, stereo: ps.kernel() } } else { k };
 }
 
 pub function (e: Element) is_stereo(): bool {
@@ -219,7 +219,7 @@ pub function (e: Element) is_stereo(): bool {
 
 // Give a single channel element a right output, which continues from the output that it has.
 pub function with_stereo(own e: Element): Element {
-  if (e.wide) {
+  if e.wide {
     return e;
   }
   e = ready_channels(e);
@@ -253,8 +253,8 @@ Float operations use binary32, as the band widths of the standard are rounded fr
 // Round to the nearest integer, and to the even one at a tie, as the default rounding mode does.
 function nearest(x: f32): i32 {
   let r = x.round();
-  if ((r - x).abs() == 0.5f32 && (r as i32 & 1) != 0) {
-    return r as i32 - (if (r > x) { 1 } else { -1 });
+  if (r - x).abs() == 0.5f32 && (r as i32 & 1) != 0 {
+    return r as i32 - (if r > x { 1 } else { -1 });
   }
   return r as i32;
 }
@@ -279,7 +279,7 @@ const SBR_ROWS: i32[] = [0, 1, 2, 3, 4, 4, 4, 5, 5];
 
 function offset_row(rate: i32): Result[i32, audio.AudioError] {
   for i in 0..SBR_RATES.len() {
-    if (SBR_RATES[i] == rate) {
+    if SBR_RATES[i] == rate {
       return Ok(SBR_ROWS[i]);
     }
   }
@@ -297,7 +297,7 @@ function part(values: [i32], from: i32, to: i32): i32[] {
 function accumulate(first: i32, steps: [i32]): Result[i32[], audio.AudioError] {
   let out: i32[] = [first];
   for step in steps {
-    if (step <= 0) {
+    if step <= 0 {
       return Err(audio.Header);
     }
     out = out.append(out[out.len() - 1] + step);
@@ -310,12 +310,12 @@ function band_count(ratio: f32, half: i32, warp: f32): i32 {
 }
 
 function stop_band(rate: i32, h: Header, k0: i32): i32 {
-  let temp = if (rate < 32000) { 3000 } else if (rate < 64000) { 4000 } else { 5000 };
+  let temp = if rate < 32000 { 3000 } else if rate < 64000 { 4000 } else { 5000 };
   let stop_min = ((temp << 8) + (rate >> 1)) / rate;
-  if (h.stop == 14) {
+  if h.stop == 14 {
     return 2 * k0;
   }
-  if (h.stop == 15) {
+  if h.stop == 15 {
     return 3 * k0;
   }
   let steps = sorted(make_bands(stop_min, 64, 13));
@@ -327,13 +327,13 @@ function stop_band(rate: i32, h: Header, k0: i32): i32 {
 }
 
 function max_subbands(rate: i32): Result[i32, audio.AudioError] {
-  if (rate <= 32000) {
+  if rate <= 32000 {
     return Ok(48);
   }
-  if (rate == 44100) {
+  if rate == 44100 {
     return Ok(35);
   }
-  if (rate >= 48000) {
+  if rate >= 48000 {
     return Ok(32);
   }
   return Err(audio.Unsupported);
@@ -343,7 +343,7 @@ function max_subbands(rate: i32): Result[i32, audio.AudioError] {
 function linear_master(h: Header, k0: i32, k2: i32): Result[i32[], audio.AudioError] {
   let dk = h.alter + 1;
   let count = k2 - k0 + (dk & 2) >> dk << 1;
-  if (count <= 0) {
+  if count <= 0 {
     return Err(audio.Header);
   }
   let steps: i32[] = [];
@@ -351,12 +351,12 @@ function linear_master(h: Header, k0: i32, k2: i32): Result[i32[], audio.AudioEr
     steps = steps.append(dk);
   }
   let diff = k2 - k0 - count * dk;
-  if (diff < 0) {
+  if diff < 0 {
     steps = steps.with(0, steps[0] - 1);
-    if (diff < -1 && count > 1) {
+    if diff < -1 && count > 1 {
       steps = steps.with(1, steps[1] - 1);
     }
-  } else if (diff > 0) {
+  } else if diff > 0 {
     steps = steps.with(count - 1, steps[count - 1] + 1);
   }
   let out: i32[] = [k0];
@@ -370,15 +370,15 @@ function linear_master(h: Header, k0: i32, k2: i32): Result[i32[], audio.AudioEr
 function upper_steps(own steps: i32[], widest: i32): i32[] {
   let narrowest = steps[0];
   for step in steps {
-    if (step < narrowest) {
+    if step < narrowest {
       narrowest = step;
     }
   }
-  if (narrowest < widest) {
+  if narrowest < widest {
     steps = sorted(steps);
     let last = steps.len() - 1;
     let half = steps[last] - steps[0] >> 1;
-    let change = if (widest - steps[0] < half) { widest - steps[0] } else { half };
+    let change = if widest - steps[0] < half { widest - steps[0] } else { half };
     steps = steps.with(0, steps[0] + change);
     steps = steps.with(last, steps[last] - change);
   }
@@ -389,19 +389,19 @@ function upper_steps(own steps: i32[], widest: i32): i32[] {
 function warped_master(h: Header, k0: i32, k2: i32): Result[i32[], audio.AudioError] {
   let half = 7 - h.scale;
   let two = 49 * k2 > 110 * k0;
-  let k1 = if (two) { 2 * k0 } else { k2 };
+  let k1 = if two { 2 * k0 } else { k2 };
   let count0 = band_count(k1 as f32 / (k0 as f32), half, 1.0f32);
-  if (count0 <= 0) {
+  if count0 <= 0 {
     return Err(audio.Header);
   }
   let steps0 = sorted(make_bands(k0, k1, count0));
   let master = accumulate(k0, steps0)?;
-  if (!two) {
+  if !two {
     return Ok(master);
   }
-  let warp = if (h.alter == 1) { 0.76923076923076923077f32 } else { 1.0f32 };
+  let warp = if h.alter == 1 { 0.76923076923076923077f32 } else { 1.0f32 };
   let count1 = band_count(k2 as f32 / (k1 as f32), half, warp);
-  if (count1 <= 0) {
+  if count1 <= 0 {
     return Err(audio.Header);
   }
   let upper = accumulate(k1, upper_steps(make_bands(k1, k2, count1), steps0[count0 - 1]))?;
@@ -421,9 +421,9 @@ function patches(own b: Bands, rate: i32, kx: i32, m: i32): Result[Bands, audio.
   let usb = kx;
   let goal = ((1000 << 11) + (rate >> 1)) / rate;
   let k = count;
-  if (goal < kx + m) {
+  if goal < kx + m {
     k = 0;
-    while (k < count && master[k] < goal) {
+    while k < count && master[k] < goal {
       k += 1;
     }
   }
@@ -432,30 +432,30 @@ function patches(own b: Bands, rate: i32, kx: i32, m: i32): Result[Bands, audio.
   let last_k = -1;
   let last_msb = -1;
   let sb = 0;
-  while (true) {
-    if (k == last_k && msb == last_msb) {
+  while true {
+    if k == last_k && msb == last_msb {
       return Err(audio.Header);
     }
     last_k = k;
     last_msb = msb;
     let i = k;
     let odd = 0;
-    while (true) {
-      if (i < 0) {
+    while true {
+      if i < 0 {
         return Err(audio.Header);
       }
       sb = master[i];
       odd = sb + k0 & 1;
       i -= 1;
-      if (sb <= k0 - 1 + msb - odd) {
+      if sb <= k0 - 1 + msb - odd {
         break;
       }
     }
-    if (sizes.len() > 5) {
+    if sizes.len() > 5 {
       return Err(audio.Header);
     }
-    let size = if (sb - usb > 0) { sb - usb } else { 0 };
-    if (size > 0) {
+    let size = if sb - usb > 0 { sb - usb } else { 0 };
+    if size > 0 {
       sizes = sizes.append(size);
       starts = starts.append(k0 - odd - size);
       usb = sb;
@@ -463,19 +463,19 @@ function patches(own b: Bands, rate: i32, kx: i32, m: i32): Result[Bands, audio.
     } else {
       msb = kx;
     }
-    if (master[k] - sb < 3) {
+    if master[k] - sb < 3 {
       k = count;
     }
-    if (sb == kx + m) {
+    if sb == kx + m {
       break;
     }
   }
-  if (sizes.len() > 1 && sizes[sizes.len() - 1] < 3) {
+  if sizes.len() > 1 && sizes[sizes.len() - 1] < 3 {
     sizes = part(sizes, 0, sizes.len() - 1);
     starts = part(starts, 0, starts.len() - 1);
   }
   for i in 0..sizes.len() {
-    if (starts[i] < 0 || starts[i] + sizes[i] > 32) {
+    if starts[i] < 0 || starts[i] + sizes[i] > 32 {
       return Err(audio.Header);
     }
   }
@@ -487,7 +487,7 @@ function patches(own b: Bands, rate: i32, kx: i32, m: i32): Result[Bands, audio.
 function limiter(b: Bands, kx: i32, limiter_bands: i32): i32[] {
   let low = b.low;
   let n_low = low.len() - 1;
-  if (limiter_bands == 0) {
+  if limiter_bands == 0 {
     return [low[0], low[n_low]];
   }
   let warp = WARP[limiter_bands - 1];
@@ -507,15 +507,15 @@ function limiter(b: Bands, kx: i32, limiter_bands: i32): i32[] {
   let count = n_low + patch_count - 1;
   let out = 0;
   let next = 1;
-  while (out < count && next < table.len()) {
-    if (table[next] as f32 >= table[out] as f32 * warp) {
+  while out < count && next < table.len() {
+    if table[next] as f32 >= table[out] as f32 * warp {
       out += 1;
       table = table.with(out, table[next]);
       next += 1;
-    } else if (table[next] == table[out] || !contains(borders, table[next])) {
+    } else if table[next] == table[out] || !contains(borders, table[next]) {
       next += 1;
       count -= 1;
-    } else if (!contains(borders, table[out])) {
+    } else if !contains(borders, table[out]) {
       table = table.with(out, table[next]);
       next += 1;
       count -= 1;
@@ -531,13 +531,13 @@ function limiter(b: Bands, kx: i32, limiter_bands: i32): i32[] {
 // The first and the last QMF subband of the master table.
 function band_limits(rate: i32, h: Header): Result[(i32, i32), audio.AudioError] {
   let row = offset_row(rate)?;
-  let temp = if (rate < 32000) { 3000 } else if (rate < 64000) { 4000 } else { 5000 };
+  let temp = if rate < 32000 { 3000 } else if rate < 64000 { 4000 } else { 5000 };
   let k0 = ((temp << 7) + (rate >> 1)) / rate + tab.OFFSETS[16 * row + h.start];
   let k2 = stop_band(rate, h, k0);
-  if (k2 > 64) {
+  if k2 > 64 {
     k2 = 64;
   }
-  if (k2 - k0 > max_subbands(rate)? || k0 <= 0) {
+  if k2 - k0 > max_subbands(rate)? || k0 <= 0 {
     return Err(audio.Header);
   }
   return Ok((k0, k2));
@@ -546,12 +546,12 @@ function band_limits(rate: i32, h: Header): Result[(i32, i32), audio.AudioError]
 // The high-resolution table from the crossover band, and the low-resolution table of each second border.
 function resolution_tables(master: [i32], xover: i32): Result[(i32[], i32[]), audio.AudioError] {
   let n_master = master.len() - 1;
-  if (n_master <= 0 || xover >= n_master) {
+  if n_master <= 0 || xover >= n_master {
     return Err(audio.Header);
   }
   let high = part(master, xover, master.len());
   let n_high = high.len() - 1;
-  if (high[n_high] > 64 || high[0] > 32 || n_high > ROW) {
+  if high[n_high] > 64 || high[0] > 32 || n_high > ROW {
     return Err(audio.Header);
   }
   let low: i32[] = [high[0]];
@@ -564,10 +564,10 @@ function resolution_tables(master: [i32], xover: i32): Result[(i32[], i32[]), au
 function noise_table(low: [i32], k2: i32, noise_bands: i32): Result[i32[], audio.AudioError] {
   let n_low = low.len() - 1;
   let n_q = nearest(noise_bands as f32 * (k2 as f32 / (low[0] as f32)).log2());
-  if (n_q < 1) {
+  if n_q < 1 {
     n_q = 1;
   }
-  if (n_q > 5) {
+  if n_q > 5 {
     return Err(audio.Header);
   }
   let noise: i32[] = [low[0]];
@@ -582,7 +582,7 @@ function noise_table(low: [i32], k2: i32, noise_bands: i32): Result[i32[], audio
 // Derive every frequency table from a new header. Return the bands, kx and M.
 function make_tables(rate: i32, h: Header): Result[(Bands, i32, i32), audio.AudioError] {
   let (k0, k2) = band_limits(rate, h)?;
-  let master = if (h.scale == 0) { linear_master(h, k0, k2)? } else { warped_master(h, k0, k2)? };
+  let master = if h.scale == 0 { linear_master(h, k0, k2)? } else { warped_master(h, k0, k2)? };
   let (low, high) = resolution_tables(master, h.xover)?;
   let kx = high[0];
   let m = high[high.len() - 1] - kx;
@@ -612,14 +612,14 @@ function read_header(input: [u8], at: bits.Reader, own e: Element): Result[(bits
   let (b6, extra2) = codes.read(input, b5, 1)?;
   let reader = b6;
   let h = Header { ...e.header, amp_res: amp, start: start, stop: stop, xover: xover, scale: 2, alter: 1, noise_bands: 2, limiter_bands: 2, limiter_gains: 2, interpolate: 1, smoothing: 1 };
-  if (extra1 == 1) {
+  if extra1 == 1 {
     let (c1, scale) = codes.read(input, reader, 2)?;
     let (c2, alter) = codes.read(input, c1, 1)?;
     let (c3, noise) = codes.read(input, c2, 2)?;
     reader = c3;
     h = Header { ...h, scale: scale, alter: alter, noise_bands: noise };
   }
-  if (extra2 == 1) {
+  if extra2 == 1 {
     let (c1, bands) = codes.read(input, reader, 2)?;
     let (c2, gains) = codes.read(input, c1, 2)?;
     let (c3, interpolate) = codes.read(input, c2, 1)?;
@@ -631,7 +631,7 @@ function read_header(input: [u8], at: bits.Reader, own e: Element): Result[(bits
   let changed = old.start != h.start || old.stop != h.stop || old.xover != h.xover || old.scale != h.scale || old.alter != h.alter || old.noise_bands != h.noise_bands;
   let limiter_changed = old.limiter_bands != h.limiter_bands;
   e = Element { ...e, header: h, start: true, ready: false, reset: e.reset || changed };
-  if (limiter_changed && !e.reset && e.bands.master.len() > 0) {
+  if limiter_changed && !e.reset && e.bands.master.len() > 0 {
     e = Element { ...e, bands: Bands { ...e.bands, limiter: limiter(e.bands, e.kx, h.limiter_bands) } };
   }
   return Ok((reader, e));
@@ -652,7 +652,7 @@ function resolutions(input: [u8], reader: bits.Reader, own res: i32[], count: i3
   for i in 0..count {
     let (next, v) = codes.read(input, reader, 1)?;
     reader = next;
-    values = values.with(if (backward) { count - 1 - i } else { i }, v);
+    values = values.with(if backward { count - 1 - i } else { i }, v);
   }
   for v in values {
     res = res.append(v);
@@ -671,15 +671,15 @@ function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): R
   let amp = amp_header;
   let t: i32[] = [];
   let res: i32[] = [prev.freq_res[prev.envelopes]];
-  if (class == 0) {
+  if class == 0 {
     let (b2, exponent) = codes.read(input, reader, 2)?;
     let (b3, r) = codes.read(input, b2, 1)?;
     reader = b3;
     count = 1 << exponent;
-    if (count > 5) {
+    if count > 5 {
       return Err(audio.Header);
     }
-    if (count == 1) {
+    if count == 1 {
       amp = 0;
     }
     let step = (trail + (count >> 1)) / count;
@@ -694,28 +694,28 @@ function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): R
     let lead_border = 0;
     let lead = 0;
     let rel = 0;
-    if (class != 1) {
+    if class != 1 {
       let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       lead_border = value;
     }
-    if (class != 2) {
+    if class != 2 {
       let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       trail += value;
     }
-    if (class != 1) {
+    if class != 1 {
       let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       lead = value;
     }
-    if (class != 2) {
+    if class != 2 {
       let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       rel = value;
     }
     count = lead + rel + 1;
-    if (count > 5) {
+    if count > 5 {
       return Err(audio.Header);
     }
     t = ints(count + 1).with(0, lead_border).with(count, trail);
@@ -728,28 +728,28 @@ function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): R
     pointer = p;
     res = all;
   }
-  if (pointer > count + 1) {
+  if pointer > count + 1 {
     return Err(audio.Header);
   }
   for i in 1..count + 1 {
-    if (t[i - 1] >= t[i]) {
+    if t[i - 1] >= t[i] {
       return Err(audio.Header);
     }
   }
-  let noises = if (count > 1) { 2 } else { 1 };
+  let noises = if count > 1 { 2 } else { 1 };
   let t_q: i32[] = [t[0]];
-  if (noises > 1) {
-    let middle = if (class == 0) { count >> 1 } else if ((class & 1) == 1) { count - (if (pointer - 1 > 1) { pointer - 1 } else { 1 }) } else if (pointer == 0) { 1 } else if (pointer == 1) { count - 1 } else { pointer - 1 };
+  if noises > 1 {
+    let middle = if class == 0 { count >> 1 } else if (class & 1) == 1 { count - (if pointer - 1 > 1 { pointer - 1 } else { 1 }) } else if pointer == 0 { 1 } else if pointer == 1 { count - 1 } else { pointer - 1 };
     t_q = t_q.append(t[middle]);
   }
   t_q = t_q.append(t[count]);
   let e_a1 = -1;
-  if ((class & 1) == 1 && pointer != 0) {
+  if (class & 1) == 1 && pointer != 0 {
     e_a1 = count + 1 - pointer;
-  } else if (class == 2 && pointer > 1) {
+  } else if class == 2 && pointer > 1 {
     e_a1 = pointer - 1;
   }
-  let e_a0 = if (prev.e_a1 != prev.envelopes) { -1 } else { 0 };
+  let e_a0 = if prev.e_a1 != prev.envelopes { -1 } else { 0 };
   return Ok((reader, Grid { class: class, envelopes: count, noises: noises, amp_res: amp, freq_res: res, t_env: t, t_q: t_q, t_env_old: prev.t_env[prev.envelopes], e_a0: e_a0, e_a1: e_a1 }));
 }
 
@@ -759,7 +759,7 @@ function shared_grid(prev: Grid, source: Grid): Grid {
   for i in 1..source.freq_res.len() {
     res = res.append(source.freq_res[i]);
   }
-  let e_a0 = if (prev.e_a1 != prev.envelopes) { -1 } else { 0 };
+  let e_a0 = if prev.e_a1 != prev.envelopes { -1 } else { 0 };
   return Grid { ...source, freq_res: res, t_env_old: prev.t_env[prev.envelopes], e_a0: e_a0 };
 }
 
@@ -792,13 +792,13 @@ function read_invf(input: [u8], reader: bits.Reader, own d: Data, n_q: i32): Res
 
 // The previous-row band that a delta in time refers to, when the two rows have different resolutions.
 function earlier_band(j: i32, now: i32, before: i32, odd: i32): i32 {
-  if (now == before) {
+  if now == before {
     return j;
   }
-  if (now == 1) {
+  if now == 1 {
     return j + odd >> 1;
   }
-  return if (j == 0) { 0 } else { 2 * j - odd };
+  return if j == 0 { 0 } else { 2 * j - odd };
 }
 
 // The coding of one table of scale factors: the step of each value, the width of a first value, two Huffman tables and the largest value.
@@ -809,12 +809,12 @@ function coded_value(input: [u8], reader: bits.Reader, c: Coding, q: [i32], earl
   let base = 0;
   let next = reader;
   let v = 0;
-  if (earlier >= 0) {
+  if earlier >= 0 {
     let (b1, value) = codes.huffman(input, reader, c.t_book)?;
     next = b1;
     v = value;
     base = q[earlier];
-  } else if (before >= 0) {
+  } else if before >= 0 {
     let (b1, value) = codes.huffman(input, reader, c.f_book)?;
     next = b1;
     v = value;
@@ -825,16 +825,16 @@ function coded_value(input: [u8], reader: bits.Reader, c: Coding, q: [i32], earl
     v = value;
   }
   let value = base + c.delta * v;
-  if (value < 0 || value > c.top) {
+  if value < 0 || value > c.top {
     return Err(audio.Header);
   }
   return Ok((next, value));
 }
 
 function envelope_coding(balance: bool, amp: bool): Coding {
-  let t_book = (if (balance) { T_BAL_15 } else { T_ENV_15 }) + (if (amp) { 4 } else { 0 });
-  let width = (if (balance) { 5 } else { 6 }) + (if (amp) { 0 } else { 1 });
-  return Coding { delta: if (balance) { 2 } else { 1 }, width: width, t_book: t_book, f_book: t_book + 1, top: 127 };
+  let t_book = (if balance { T_BAL_15 } else { T_ENV_15 }) + (if amp { 4 } else { 0 });
+  let width = (if balance { 5 } else { 6 }) + (if amp { 0 } else { 1 });
+  return Coding { delta: if balance { 2 } else { 1 }, width: width, t_book: t_book, f_book: t_book + 1, top: 127 };
 }
 
 function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, balance: bool): Result[(bits.Reader, Data), audio.AudioError] {
@@ -846,8 +846,8 @@ function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, 
     let now = grid.freq_res[i + 1];
     let in_time = d.df_env[i] == 1;
     for j in 0..envelope_count(b, now) {
-      let earlier = if (in_time) { ROW * i + earlier_band(j, now, grid.freq_res[i], n_high & 1) } else { -1 };
-      let before = if (in_time || j == 0) { -1 } else { ROW * (i + 1) + j - 1 };
+      let earlier = if in_time { ROW * i + earlier_band(j, now, grid.freq_res[i], n_high & 1) } else { -1 };
+      let before = if in_time || j == 0 { -1 } else { ROW * (i + 1) + j - 1 };
       let (next, value) = coded_value(input, reader, c, q, earlier, before)?;
       reader = next;
       q = q.with(ROW * (i + 1) + j, value);
@@ -860,13 +860,13 @@ function read_envelope(input: [u8], reader: bits.Reader, own d: Data, b: Bands, 
 }
 
 function read_noise(input: [u8], reader: bits.Reader, own d: Data, n_q: i32, balance: bool): Result[(bits.Reader, Data), audio.AudioError] {
-  let c = if (balance) { Coding { delta: 2, width: 5, t_book: T_NOISE_BAL_30, f_book: F_BAL_30, top: 30 } } else { Coding { delta: 1, width: 5, t_book: T_NOISE_30, f_book: F_ENV_30, top: 30 } };
+  let c = if balance { Coding { delta: 2, width: 5, t_book: T_NOISE_BAL_30, f_book: F_BAL_30, top: 30 } } else { Coding { delta: 1, width: 5, t_book: T_NOISE_30, f_book: F_ENV_30, top: 30 } };
   let q = d.noise_q;
   for i in 0..d.grid.noises {
     let in_time = d.df_noise[i] == 1;
     for j in 0..n_q {
-      let earlier = if (in_time) { NOISE_ROW * i + j } else { -1 };
-      let before = if (in_time || j == 0) { -1 } else { NOISE_ROW * (i + 1) + j - 1 };
+      let earlier = if in_time { NOISE_ROW * i + j } else { -1 };
+      let before = if in_time || j == 0 { -1 } else { NOISE_ROW * (i + 1) + j - 1 };
       let (next, value) = coded_value(input, reader, c, q, earlier, before)?;
       reader = next;
       q = q.with(NOISE_ROW * (i + 1) + j, value);
@@ -880,7 +880,7 @@ function read_noise(input: [u8], reader: bits.Reader, own d: Data, n_q: i32, bal
 
 function read_harmonics(input: [u8], reader: bits.Reader, own d: Data, n_high: i32): Result[(bits.Reader, Data), audio.AudioError] {
   let (b1, flag) = codes.read(input, reader, 1)?;
-  if (flag == 0) {
+  if flag == 0 {
     return Ok((b1, Data { ...d, harmonic: false }));
   }
   let (b2, values) = flags(input, b1, n_high)?;
@@ -889,7 +889,7 @@ function read_harmonics(input: [u8], reader: bits.Reader, own d: Data, n_high: i
 
 function read_single(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
   let (b1, extra) = codes.read(input, at, 1)?;
-  let reader = if (extra == 1) { bits.skip(input, b1, 4)? } else { b1 };
+  let reader = if extra == 1 { bits.skip(input, b1, 4)? } else { b1 };
   let b = e.bands;
   let n_q = b.noise.len() - 1;
   let d = e.data[0];
@@ -905,7 +905,7 @@ function read_single(input: [u8], at: bits.Reader, own e: Element): Result[(bits
 // fern-lint: allow cyclomatic-complexity
 function read_pair(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
   let (b1, extra) = codes.read(input, at, 1)?;
-  let (b2, coupling) = codes.read(input, if (extra == 1) { bits.skip(input, b1, 8)? } else { b1 }, 1)?;
+  let (b2, coupling) = codes.read(input, if extra == 1 { bits.skip(input, b1, 8)? } else { b1 }, 1)?;
   let reader = b2;
   let b = e.bands;
   let n_q = b.noise.len() - 1;
@@ -915,7 +915,7 @@ function read_pair(input: [u8], at: bits.Reader, own e: Element): Result[(bits.R
   let (c1, g0) = read_grid(input, reader, left.grid, e.header.amp_res)?;
   reader = c1;
   left = Data { ...left, grid: g0 };
-  if (coupling == 1) {
+  if coupling == 1 {
     right = Data { ...right, grid: shared_grid(right.grid, g0) };
   } else {
     let (c2, g1) = read_grid(input, reader, right.grid, e.header.amp_res)?;
@@ -927,14 +927,14 @@ function read_pair(input: [u8], at: bits.Reader, own e: Element): Result[(bits.R
   let (c5, l2) = read_invf(input, c4, l1, n_q)?;
   reader = c5;
   let r2 = Data { ...r1, invf_prev: r1.invf, invf: l2.invf };
-  if (coupling == 0) {
+  if coupling == 0 {
     let (c6, value) = read_invf(input, reader, r1, n_q)?;
     reader = c6;
     r2 = value;
   }
   let l4 = l2;
   let r4 = r2;
-  if (coupling == 1) {
+  if coupling == 1 {
     let (d1, l3) = read_envelope(input, reader, l2, b, false)?;
     let (d2, l) = read_noise(input, d1, l3, n_q, false)?;
     let (d3, r3) = read_envelope(input, d2, r2, b, true)?;
@@ -959,21 +959,21 @@ function read_pair(input: [u8], at: bits.Reader, own e: Element): Result[(bits.R
 // Read parametric stereo from the extended data, and skip each other extension.
 function extensions(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
   let (b1, present) = codes.read(input, at, 1)?;
-  if (present == 0) {
+  if present == 0 {
     return Ok((b1, e));
   }
   let (reader, size) = codes.size(input, b1)?;
   let end = bits.skip(input, reader, size * 8)?;
-  while (bits.left(input, reader) - bits.left(input, end) > 7i64) {
+  while bits.left(input, reader) - bits.left(input, end) > 7i64 {
     let (b4, id) = codes.read(input, reader, 2)?;
-    if (id != PS_EXTENSION) {
+    if id != PS_EXTENSION {
       break;
     }
     let (b5, next) = parametric(input, b4, e)?;
     reader = b5;
     e = next;
   }
-  if (bits.left(input, reader) < bits.left(input, end)) {
+  if bits.left(input, reader) < bits.left(input, end) {
     return Err(audio.Header);
   }
   return Ok((end, e));
@@ -981,11 +981,11 @@ function extensions(input: [u8], at: bits.Reader, own e: Element): Result[(bits.
 
 // A payload holds parametric stereo once at most, and only for a single channel element.
 function parametric(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
-  if (e.kind != 0) {
+  if e.kind != 0 {
     return Err(audio.Header);
   }
   e = with_stereo(e);
-  if (e.stereo.is_fresh()) {
+  if e.stereo.is_fresh() {
     return Err(audio.Header);
   }
   let stereo = e.stereo;
@@ -1001,12 +1001,12 @@ function used(from: bits.Reader, to: bits.Reader): i32 {
 // Read the optional header, and derive the frequency tables again when it changes them.
 function read_tables(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
   let (reader, header) = codes.read(input, at, 1)?;
-  if (header == 1) {
+  if header == 1 {
     let (b1, next) = read_header(input, reader, e)?;
     reader = b1;
     e = next;
   }
-  if (!e.reset) {
+  if !e.reset {
     return Ok((reader, e));
   }
   let (bands, kx, m) = make_tables(e.rate, e.header)?;
@@ -1020,7 +1020,7 @@ function read_tables(input: [u8], at: bits.Reader, own e: Element): Result[(bits
 // Check the CRC of the `count` bits after it, which include the alignment bits.
 function verified(input: [u8], at: bits.Reader, count: i32): Result[bits.Reader, audio.AudioError] {
   let (reader, expected) = codes.read(input, at, 10)?;
-  if (codes.checksum(input, reader, count)? != expected) {
+  if codes.checksum(input, reader, count)? != expected {
     return Err(audio.Checksum);
   }
   return Ok(reader);
@@ -1030,17 +1030,17 @@ function verified(input: [u8], at: bits.Reader, count: i32): Result[bits.Reader,
 // `kind` is the element that the payload follows: 0 for a single channel element and 1 for a channel pair.
 pub function read_payload(input: [u8], at: bits.Reader, bytes: i32, crc: bool, own e: Element): Result[Element, audio.AudioError] {
   e = ready_channels(Element { ...e, reset: false });
-  let reader = if (crc) { verified(input, at, bytes * 8 - 14)? } else { at };
+  let reader = if crc { verified(input, at, bytes * 8 - 14)? } else { at };
   let (b1, next) = read_tables(input, reader, Element { ...e, kx_prev: e.kx, m_prev: e.m, pushed: true })?;
   reader = b1;
   e = next;
-  if (e.start) {
-    let (b3, next) = if (e.kind == 1) { read_pair(input, reader, e)? } else { read_single(input, reader, e)? };
+  if e.start {
+    let (b3, next) = if e.kind == 1 { read_pair(input, reader, e)? } else { read_single(input, reader, e)? };
     let (b4, extended) = extensions(input, b3, next)?;
     reader = b4;
     e = Element { ...extended, ready: true };
   }
-  if (used(at, reader) > bytes * 8 - 4) {
+  if used(at, reader) > bytes * 8 - 4 {
     return Err(audio.Header);
   }
   return Ok(e);
@@ -1056,25 +1056,25 @@ In a coupled pair, the first channel holds the level and the second channel hold
 ```fern
 <<*>>=
 function exp2i(x: i32): f32 {
-  if (x >= -126 && x <= 128) {
+  if x >= -126 && x <= 128 {
     return f32_from_bits(x + 127 << 23);
   }
-  if (x > 128) {
+  if x > 128 {
     return f32_from_bits(255 << 23);
   }
-  if (x > -150) {
+  if x > -150 {
     return f32_from_bits(1 << x + 149);
   }
   return 0.0f32;
 }
 
 function half_step(x: i32): f32 {
-  let factor = if ((x & 1) == 1) { SQRT2 } else { 1.0 };
+  let factor = if (x & 1) == 1 { SQRT2 } else { 1.0 };
   return (exp2i(x >> 1) as f64 * factor) as f32;
 }
 
 function envelope_count(b: Bands, res: i32): i32 {
-  return if (res == 1) { b.high.len() - 1 } else { b.low.len() - 1 };
+  return if res == 1 { b.high.len() - 1 } else { b.low.len() - 1 };
 }
 
 function dequant_single(own d: Data, b: Bands): Data {
@@ -1083,8 +1083,8 @@ function dequant_single(own d: Data, b: Bands): Data {
   for e in 1..d.grid.envelopes + 1 {
     for k in 0..envelope_count(b, d.grid.freq_res[e]) {
       let q = d.env_q[ROW * e + k];
-      let value = if (d.grid.amp_res == 1) { exp2i(q + 6) } else { half_step(q + 12) };
-      env = env.with(ROW * e + k, if (value > 100000000000000000000.0f32) { 1.0f32 } else { value });
+      let value = if d.grid.amp_res == 1 { exp2i(q + 6) } else { half_step(q + 12) };
+      env = env.with(ROW * e + k, if value > 100000000000000000000.0f32 { 1.0f32 } else { value });
     }
   }
   for e in 1..d.grid.noises + 1 {
@@ -1097,16 +1097,16 @@ function dequant_single(own d: Data, b: Bands): Data {
 
 function dequant_coupled(left: Data, right: Data, b: Bands): (Data, Data) {
   let amp = left.grid.amp_res == 1;
-  let pan = if (amp) { 12 } else { 24 };
+  let pan = if amp { 12 } else { 24 };
   let le = left.env;
   let re = right.env;
   for e in 1..left.grid.envelopes + 1 {
     for k in 0..envelope_count(b, left.grid.freq_res[e]) {
       let q0 = left.env_q[ROW * e + k];
       let q1 = pan - right.env_q[ROW * e + k];
-      let t1 = if (amp) { exp2i(q0 + 7) } else { half_step(q0 + 14) };
-      let t2 = if (amp) { exp2i(q1) } else { half_step(q1) };
-      if (t1 > 100000000000000000000.0f32) {
+      let t1 = if amp { exp2i(q0 + 7) } else { half_step(q0 + 14) };
+      let t2 = if amp { exp2i(q1) } else { half_step(q1) };
+      if t1 > 100000000000000000000.0f32 {
         t1 = 1.0f32;
       }
       let fac = t1 / (1.0f32 + t2);
@@ -1140,7 +1140,7 @@ The synthesis bank joins 64 complex subbands into 64 output samples for each slo
 // Copy the core output of one channel after the 288 samples kept from the previous frame.
 pub function load(own e: Element, side: i32, pcm: [f32], at: i32, stride: i32): Result[Element, audio.AudioError] {
   e = ready_channels(e);
-  if (side < 0 || side >= e.signals.len() || at < 0 || stride < 1 || at + 1023 * stride >= pcm.len()) {
+  if side < 0 || side >= e.signals.len() || at < 0 || stride < 1 || at + 1023 * stride >= pcm.len() {
     return Err(audio.Buffer);
   }
   let signals = e.signals;
@@ -1209,7 +1209,7 @@ function low_band(w: [f32], ypos: i32, kx: i32, kx_prev: i32): f32[] {
 
 function synthesis(own buffer: f32[], at: i32, xre: [f32], xim: [f32], k: Kernel, own pcm: f32[], base: i32, stride: i32, channel: i32): Result[(f32[], i32, f32[]), audio.AudioError] {
   for l in 0..32 {
-    if (at < 128) {
+    if at < 128 {
       for i in 0..KEPT {
         buffer = buffer.with(SYNTH - KEPT + i, buffer[i]);
       }
@@ -1231,7 +1231,7 @@ function synthesis(own buffer: f32[], at: i32, xre: [f32], xim: [f32], k: Kernel
         out += buffer[at + 256 * i + 192 + n] * tab.QMF_WINDOW[128 * i + 64 + n];
       }
       let value = out / SCALE;
-      if (!value.is_finite()) {
+      if !value.is_finite() {
         return Err(audio.Sample);
       }
       pcm = pcm.with(base + (64 * l + n) * stride + channel, value);
@@ -1279,17 +1279,17 @@ function inverse_filter(x: [f32], k0: i32): f32[] {
     let dk = p210 * p100 - (p110 * p110 + p111 * p111) / 1.000001f32;
     let a1r = 0.0f32;
     let a1i = 0.0f32;
-    if (dk != 0.0f32) {
+    if dk != 0.0f32 {
       a1r = (p000 * p110 - p001 * p111 - p010 * p100) / dk;
       a1i = (p000 * p111 + p001 * p110 - p011 * p100) / dk;
     }
     let a0r = 0.0f32;
     let a0i = 0.0f32;
-    if (p100 != 0.0f32) {
+    if p100 != 0.0f32 {
       a0r = -(p000 + a1r * p110 + a1i * p111) / p100;
       a0i = -(p001 + a1i * p110 - a1r * p111) / p100;
     }
-    if (a1r * a1r + a1i * a1i >= 16.0f32 || a0r * a0r + a0i * a0i >= 16.0f32) {
+    if a1r * a1r + a1i * a1i >= 16.0f32 || a0r * a0r + a0i * a0i >= 16.0f32 {
       a0r = 0.0f32;
       a0i = 0.0f32;
       a1r = 0.0f32;
@@ -1303,9 +1303,9 @@ function inverse_filter(x: [f32], k0: i32): f32[] {
 function chirp(own d: Data, n_q: i32): Data {
   let bw = d.bw;
   for i in 0..n_q {
-    let target = if (d.invf[i] + d.invf_prev[i] == 1) { 0.6f32 } else { CHIRP[d.invf[i]] };
-    let value = if (target < bw[i]) { 0.75f32 * target + 0.25f32 * bw[i] } else { 0.90625f32 * target + 0.09375f32 * bw[i] };
-    bw = bw.with(i, if (value < 0.015625f32) { 0.0f32 } else { value });
+    let target = if d.invf[i] + d.invf_prev[i] == 1 { 0.6f32 } else { CHIRP[d.invf[i]] };
+    let value = if target < bw[i] { 0.75f32 * target + 0.25f32 * bw[i] } else { 0.90625f32 * target + 0.09375f32 * bw[i] };
+    bw = bw.with(i, if value < 0.015625f32 { 0.0f32 } else { value });
   }
   return Data { ...d, bw: bw };
 }
@@ -1319,11 +1319,11 @@ function high_band(x: [f32], alpha: [f32], bw: [f32], b: Bands, kx: i32, start: 
   for j in 0..b.patch_size.len() {
     for step in 0..b.patch_size[j] {
       let p = b.patch_start[j] + step;
-      while (g <= n_q && k >= b.noise[g]) {
+      while g <= n_q && k >= b.noise[g] {
         g += 1;
       }
       g -= 1;
-      if (g < 0 || g >= 5 || k >= 64) {
+      if g < 0 || g >= 5 || k >= 64 {
         return Err(audio.Header);
       }
       let a0 = alpha[4 * p + 2] * bw[g] * bw[g];
@@ -1353,7 +1353,7 @@ The noise table and the four sinusoid phases continue from one slot to the next,
 ```fern
 <<*>>=
 function table_for(b: Bands, res: i32): i32[] {
-  return if (res == 1) { b.high } else { b.low };
+  return if res == 1 { b.high } else { b.low };
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -1371,7 +1371,7 @@ function mapping(own d: Data, b: Bands, kx: i32): Result[(Data, Adjust), audio.A
   let n_high = b.high.len() - 1;
   for e in 0..grid.envelopes {
     let table = table_for(b, grid.freq_res[e + 1]);
-    if (table[0] != kx) {
+    if table[0] != kx {
       return Err(audio.Header);
     }
     for i in 0..table.len() - 1 {
@@ -1379,23 +1379,23 @@ function mapping(own d: Data, b: Bands, kx: i32): Result[(Data, Adjust), audio.A
         e_orig = e_orig.with(ROW * e + m - kx, d.env[ROW * (e + 1) + i]);
       }
     }
-    let floor = if (grid.noises > 1 && grid.t_env[e] >= grid.t_q[1]) { 2 } else { 1 };
+    let floor = if grid.noises > 1 && grid.t_env[e] >= grid.t_q[1] { 2 } else { 1 };
     for i in 0..n_q {
       for m in b.noise[i]..b.noise[i + 1] {
         q_mapped = q_mapped.with(ROW * e + m - kx, d.noise[NOISE_ROW * floor + i]);
       }
     }
-    if (d.harmonic) {
+    if d.harmonic {
       for i in 0..n_high {
         let middle = b.high[i] + b.high[i + 1] >> 1;
         let keep = e >= grid.e_a1 || s_index[middle - kx] == 1;
-        s_index = s_index.with(ROW * (e + 1) + middle - kx, if (keep) { d.harmonics[i] } else { 0 });
+        s_index = s_index.with(ROW * (e + 1) + middle - kx, if keep { d.harmonics[i] } else { 0 });
       }
     }
     for i in 0..table.len() - 1 {
       let present = 0;
       for m in table[i]..table[i + 1] {
-        if (s_index[ROW * (e + 1) + m - kx] != 0) {
+        if s_index[ROW * (e + 1) + m - kx] != 0 {
           present = 1;
         }
       }
@@ -1427,7 +1427,7 @@ function estimate(x: [f32], grid: Grid, b: Bands, kx: i32, m: i32, interpolate: 
   for e in 0..grid.envelopes {
     let from = 2 * grid.t_env[e] + 2;
     let to = 2 * grid.t_env[e + 1] + 2;
-    if (interpolate) {
+    if interpolate {
       let recip = 0.5f32 / ((grid.t_env[e + 1] - grid.t_env[e]) as f32);
       for band in 0..m {
         e_curr = e_curr.with(ROW * e + band, energy(x, band + kx, from, to) * recip);
@@ -1458,7 +1458,7 @@ function gains(own a: Adjust, d: Data, b: Bands, kx: i32, limiter_gains: i32): A
   let epsilon = 1.1920929e-07f32;
   let smallest = 1.17549435e-38f32;
   for e in 0..grid.envelopes {
-    let delta = if (e == grid.e_a1 || e == grid.e_a0) { 0.0f32 } else { 1.0f32 };
+    let delta = if e == grid.e_a1 || e == grid.e_a0 { 0.0f32 } else { 1.0f32 };
     for k in 0..b.limiter.len() - 1 {
       let low = ROW * e + b.limiter[k] - kx;
       let high = ROW * e + b.limiter[k + 1] - kx;
@@ -1466,7 +1466,7 @@ function gains(own a: Adjust, d: Data, b: Bands, kx: i32, limiter_gains: i32): A
         let temp = a.e_orig[m] / (1.0f32 + a.q_mapped[m]);
         q_m = q_m.with(m, (temp * a.q_mapped[m]).sqrt());
         s_m = s_m.with(m, (temp * (d.s_index[ROW * (e + 1) + m - ROW * e] as f32)).sqrt());
-        let value = if (a.s_mapped[m] == 0) { (a.e_orig[m] / ((1.0f32 + a.e_curr[m]) * (1.0f32 + a.q_mapped[m] * delta))).sqrt() } else { (a.e_orig[m] * a.q_mapped[m] / ((1.0f32 + a.e_curr[m]) * (1.0f32 + a.q_mapped[m]))).sqrt() };
+        let value = if a.s_mapped[m] == 0 { (a.e_orig[m] / ((1.0f32 + a.e_curr[m]) * (1.0f32 + a.q_mapped[m] * delta))).sqrt() } else { (a.e_orig[m] * a.q_mapped[m] / ((1.0f32 + a.e_curr[m]) * (1.0f32 + a.q_mapped[m]))).sqrt() };
         gain = gain.with(m, value + smallest);
       }
       let sum0 = 0.0f32;
@@ -1476,15 +1476,15 @@ function gains(own a: Adjust, d: Data, b: Bands, kx: i32, limiter_gains: i32): A
         sum1 += a.e_curr[m];
       }
       let gain_max = LIMITER_GAINS[limiter_gains] * ((epsilon + sum0) / (epsilon + sum1)).sqrt();
-      if (gain_max > 100000.0f32) {
+      if gain_max > 100000.0f32 {
         gain_max = 100000.0f32;
       }
       for m in low..high {
         let q_max = q_m[m] * gain_max / gain[m];
-        if (q_max < q_m[m]) {
+        if q_max < q_m[m] {
           q_m = q_m.with(m, q_max);
         }
-        if (gain_max < gain[m]) {
+        if gain_max < gain[m] {
           gain = gain.with(m, gain_max);
         }
       }
@@ -1492,11 +1492,11 @@ function gains(own a: Adjust, d: Data, b: Bands, kx: i32, limiter_gains: i32): A
       sum1 = 0.0f32;
       for m in low..high {
         sum0 += a.e_orig[m];
-        let noise = if (delta != 0.0f32 && s_m[m] == 0.0f32) { q_m[m] * q_m[m] } else { 0.0f32 };
+        let noise = if delta != 0.0f32 && s_m[m] == 0.0f32 { q_m[m] * q_m[m] } else { 0.0f32 };
         sum1 += a.e_curr[m] * gain[m] * gain[m] + s_m[m] * s_m[m] + noise;
       }
       let boost = ((epsilon + sum0) / (epsilon + sum1)).sqrt();
-      if (boost > 1.584893192f32) {
+      if boost > 1.584893192f32 {
         boost = 1.584893192f32;
       }
       for m in low..high {
@@ -1528,14 +1528,14 @@ function shift_rows(own values: f32[], to_row: i32, from_row: i32): f32[] {
 function assemble(own s: Signal, own d: Data, x: [f32], a: Adjust, kx: i32, m: i32, h: Header, reset: bool): (Signal, Data) {
   let Signal { analysis: x_kept, w, y, synth, synth_at, ypos, g_temp, q_temp } = s;
   let grid = d.grid;
-  let h_sl = if (h.smoothing == 1) { 0 } else { 4 };
+  let h_sl = if h.smoothing == 1 { 0 } else { 4 };
   let t0 = 2 * grid.t_env[0];
-  if (reset) {
+  if reset {
     for i in 0..h_sl {
       g_temp = copy_row(g_temp, i + t0, a.gain, 0, m);
       q_temp = copy_row(q_temp, i + t0, a.q_m, 0, m);
     }
-  } else if (h_sl > 0) {
+  } else if h_sl > 0 {
     for i in 0..4 {
       g_temp = shift_rows(g_temp, i + t0, i + 2 * grid.t_env_old);
       q_temp = shift_rows(q_temp, i + t0, i + 2 * grid.t_env_old);
@@ -1554,13 +1554,13 @@ function assemble(own s: Signal, own d: Data, x: [f32], a: Adjust, kx: i32, m: i
     let transient = e == grid.e_a0 || e == grid.e_a1;
     for i in 2 * grid.t_env[e]..2 * grid.t_env[e + 1] {
       let row = ((ypos * 38 + i) * 64 + kx) * 2;
-      let phi0 = if (index_sine == 0) { 1.0f32 } else if (index_sine == 2) { -1.0f32 } else { 0.0f32 };
-      let phi1 = if (index_sine == 1) { flip as f32 } else if (index_sine == 3) { (-flip) as f32 } else { 0.0f32 };
+      let phi0 = if index_sine == 0 { 1.0f32 } else if index_sine == 2 { -1.0f32 } else { 0.0f32 };
+      let phi1 = if index_sine == 1 { flip as f32 } else if index_sine == 3 { (-flip) as f32 } else { 0.0f32 };
       let noise = index_noise;
       for band in 0..m {
         let g_filt = 0.0f32;
         let q_filt = 0.0f32;
-        if (h_sl > 0 && !transient) {
+        if h_sl > 0 && !transient {
           for j in 0..h_sl + 1 {
             g_filt += g_temp[ROW * (i + h_sl - j) + band] * SMOOTH[j];
             q_filt += q_temp[ROW * (i + h_sl - j) + band] * SMOOTH[j];
@@ -1573,9 +1573,9 @@ function assemble(own s: Signal, own d: Data, x: [f32], a: Adjust, kx: i32, m: i
         let re = x[from] * g_filt;
         let im = x[from + 1] * g_filt;
         let sine = a.s_m[ROW * e + band];
-        if (!transient) {
+        if !transient {
           noise = noise + 1 & 511;
-          if (sine != 0.0f32) {
+          if sine != 0.0f32 {
             re += sine * phi0;
             im += sine * phi1;
           } else {
@@ -1584,10 +1584,10 @@ function assemble(own s: Signal, own d: Data, x: [f32], a: Adjust, kx: i32, m: i
           }
           phi1 = -phi1;
         } else {
-          let sign = if ((index_sine + (kx & 1) & 2) == 0) { 1.0f32 } else { -1.0f32 };
+          let sign = if (index_sine + (kx & 1) & 2) == 0 { 1.0f32 } else { -1.0f32 };
           let odd_band = (band & 1) == 1;
-          let factor = if (odd_band && (index_sine & 1) == 1) { -sign } else { sign };
-          if ((index_sine & 1) == 0) {
+          let factor = if odd_band && (index_sine & 1) == 1 { -sign } else { sign };
+          if (index_sine & 1) == 0 {
             re += sine * factor;
           } else {
             im += sine * factor;
@@ -1609,7 +1609,7 @@ function subbands(y: [f32], ypos: i32, x: [f32], d: Data, kx_prev: i32, m_prev: 
   let xre = floats(2432);
   let xim = floats(2432);
   let lead = 2 * d.grid.t_env_old - 32;
-  if (lead < 0) {
+  if lead < 0 {
     lead = 0;
   }
   let previous = 1 - ypos;
@@ -1629,7 +1629,7 @@ function subbands(y: [f32], ypos: i32, x: [f32], d: Data, kx_prev: i32, m_prev: 
       xre = xre.with(64 * i + k, x[(k * 40 + i + 2) * 2]);
       xim = xim.with(64 * i + k, x[(k * 40 + i + 2) * 2 + 1]);
     }
-    if (i < 32) {
+    if i < 32 {
       for k in kx..kx + m {
         let at = ((ypos * 38 + i) * 64 + k) * 2;
         xre = xre.with(64 * i + k, y[at]);
@@ -1662,7 +1662,7 @@ function channel(own e: Element, side: i32, k: Kernel, own pcm: f32[], base: i32
   let low = low_band(w, ypos, e.kx, e.kx_prev);
   ypos = 1 - ypos;
   s = Signal { analysis: x, w: w, y: y, synth: synth, synth_at: synth_at, ypos: ypos, g_temp: g_temp, q_temp: q_temp };
-  if (e.start) {
+  if e.start {
     let b = e.bands;
     let alpha = inverse_filter(low, b.k0);
     d = chirp(d, b.noise.len() - 1);
@@ -1677,7 +1677,7 @@ function channel(own e: Element, side: i32, k: Kernel, own pcm: f32[], base: i32
   }
   let Signal { analysis: x2, w: w2, y: y2, synth: buffer, synth_at: at, ypos: ypos2, g_temp: g2, q_temp: q2 } = s;
   let (xre, xim) = subbands(y2, ypos2, low, d, e.kx_prev, e.m_prev, e.kx, e.m);
-  if (e.wide) {
+  if e.wide {
     let stereo = e.stereo;
     let right_synth = e.right;
     e = Element { ...e, stereo: ps.idle(), right: [] };
@@ -1700,7 +1700,7 @@ function fits(outputs: i32, channels: i32, length: i32, base: i32, stride: i32):
 function dequantize(own e: Element): Element {
   let data = e.data;
   e = Element { ...e, data: [] };
-  if (e.kind == 1 && e.coupling) {
+  if e.kind == 1 && e.coupling {
     let (left, right) = dequant_coupled(data[0], data[1], e.bands);
     return Element { ...e, data: [left, right], ready: false };
   }
@@ -1714,17 +1714,17 @@ function dequantize(own e: Element): Element {
 // Write 2048 samples of each channel of the element, at `base + n * stride + outputs[side]`.
 pub function apply(own e: Element, k: Kernel, own pcm: f32[], base: i32, stride: i32, outputs: [i32]): Result[(Element, f32[]), audio.AudioError] {
   e = ready_channels(e);
-  if (!fits(outputs.len(), e.signals.len() + (if (e.wide) { 1 } else { 0 }), pcm.len(), base, stride)) {
+  if !fits(outputs.len(), e.signals.len() + (if e.wide { 1 } else { 0 }), pcm.len(), base, stride) {
     return Err(audio.Buffer);
   }
-  if (e.start && !e.ready) {
+  if e.start && !e.ready {
     e = turn_off(e);
   }
-  if (!e.pushed) {
+  if !e.pushed {
     e = Element { ...e, kx_prev: e.kx, m_prev: e.m };
   }
   e = Element { ...e, pushed: false };
-  if (e.start) {
+  if e.start {
     e = dequantize(e);
   }
   for side in 0..e.signals.len() {

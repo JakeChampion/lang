@@ -89,7 +89,7 @@ function long_pair(own samples: f32[], own overlap: f32[], at: i32, other: i32, 
 function long_output(value: f32x4, own samples: f32[], own overlap: f32[], at: i32, other: i32, ov: i32, ov_other: i32, window: i32, i: i32): (f32[], f32[]) {
   let co = __f32x4_of(__f32x4_lane(value, 0), __f32x4_lane(value, 2), 0.0f32, 0.0f32);
   let si = __f32x4_of(__f32x4_lane(value, 1), __f32x4_lane(value, 3), 0.0f32, 0.0f32);
-  if ((i & 1) != 0) {
+  if (i & 1) != 0 {
     si = -si;
   }
   let old = __f32x4_of(overlap[ov + i], overlap[ov_other + i], 0.0f32, 0.0f32);
@@ -105,8 +105,8 @@ function long_output(value: f32x4, own samples: f32[], own overlap: f32[], at: i
 
 function long_blocks(own samples: f32[], own overlap: f32[], base: i32, ov_at: i32, window: i32, count: i32): (f32[], f32[]) {
   let block = 0;
-  while (block < count) {
-    let other_block = if (block + 1 < count) { block + 1 } else { block };
+  while block < count {
+    let other_block = if block + 1 < count { block + 1 } else { block };
     let at = base + block * 18;
     let other = base + other_block * 18;
     let ov = ov_at + block * 9;
@@ -175,12 +175,12 @@ pub function hybrid(own samples: f32[], own overlap: f32[], base: i32, ov_at: i3
       samples = samples.with(d_at, u * tables.G_AA[8 + i] + d * tables.G_AA[i]);
     }
   }
-  if (longs != 0) {
+  if longs != 0 {
     let (a, b) = long_blocks(samples, overlap, base, ov_at, 0, longs);
     samples = a;
     overlap = b;
   }
-  let (a, b) = if (kind == 2) { short_blocks(samples, overlap, base + longs * 18, ov_at + longs * 9, 32 - longs) } else { long_blocks(samples, overlap, base + longs * 18, ov_at + longs * 9, if (kind == 3) { 18 } else { 0 }, 32 - longs) };
+  let (a, b) = if kind == 2 { short_blocks(samples, overlap, base + longs * 18, ov_at + longs * 9, 32 - longs) } else { long_blocks(samples, overlap, base + longs * 18, ov_at + longs * 9, if kind == 3 { 18 } else { 0 }, 32 - longs) };
   samples = a;
   overlap = b;
   for block in 0..16 {
@@ -326,7 +326,7 @@ function dct32x4_into(own samples: f32[], base: i32, groups: i32, own t: f32[]):
       let y1 = a + b;
       let y2 = __f32x4_load(t, (8 + i) * 4);
       let y3 = b;
-      if (i < 7) {
+      if i < 7 {
         let c = __f32x4_load(t, (24 + i + 1) * 4);
         y1 += c;
         y2 += __f32x4_load(t, (8 + i + 1) * 4);
@@ -369,14 +369,14 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
   let first = pair4(lines, offset + 60);
   let second = pair4(lines, offset + 124);
   output = output.with(out_at, __f32x4_lane(first, 0)).with(out_at + 16 * channels, __f32x4_lane(first, 2)).with(out_at + 32 * channels, __f32x4_lane(second, 0)).with(out_at + 48 * channels, __f32x4_lane(second, 2));
-  if (channels == 2) {
+  if channels == 2 {
     output = output.with(out_at + 1, __f32x4_lane(first, 1)).with(out_at + 16 * channels + 1, __f32x4_lane(first, 3)).with(out_at + 32 * channels + 1, __f32x4_lane(second, 1)).with(out_at + 48 * channels + 1, __f32x4_lane(second, 3));
   }
   let wa = 0;
   let i = 14;
   let a = __f32x4_splat(0.0f32);
   let b = __f32x4_splat(0.0f32);
-  while (i >= 0) {
+  while i >= 0 {
     lines = lines.with(z + 4 * i, samples[base + 18 * (31 - i)]).with(z + 4 * i + 1, samples[right + 18 * (31 - i)]);
     lines = lines.with(z + 4 * i + 2, samples[base + 1 + 18 * (31 - i)]).with(z + 4 * i + 3, samples[right + 1 + 18 * (31 - i)]);
     lines = lines.with(z + 4 * (i + 16), samples[base + 1 + 18 * (1 + i)]).with(z + 4 * (i + 16) + 1, samples[right + 1 + 18 * (1 + i)]);
@@ -390,7 +390,7 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
       let w1 = __f32x4_splat(tables.G_WIN[wa + 1]);
       let av = vz * w0 - vy * w1;
       let bv = vz * w1 + vy * w0;
-      if (pair == 0) {
+      if pair == 0 {
         a = av;
         b = bv;
       } else {
@@ -412,7 +412,7 @@ function synth(samples: [f32], base: i32, channels: i32, own lines: f32[], offse
     output = output.with(out_at + (17 + i) * channels, __f32x4_lane(b, 0));
     output = output.with(out_at + (47 - i) * channels, __f32x4_lane(a, 2));
     output = output.with(out_at + (49 + i) * channels, __f32x4_lane(b, 2));
-    if (channels == 2) {
+    if channels == 2 {
       output = output.with(out_at + (15 - i) * channels + 1, __f32x4_lane(a, 1));
       output = output.with(out_at + (17 + i) * channels + 1, __f32x4_lane(b, 1));
       output = output.with(out_at + (47 - i) * channels + 1, __f32x4_lane(a, 3));
@@ -437,7 +437,7 @@ function seed(own lines: f32[], history: [f32]): f32[] {
 // The caller keeps `lines` between frames. Only the history is copied, because `synth`
 // writes each new line before it reads it. An array of another length is replaced.
 pub function frame_lines_into(own lines: f32[], history: [f32]): f32[] {
-  if (lines.len() != FRAME_LINES) {
+  if lines.len() != FRAME_LINES {
     lines = spectral.zeros(FRAME_LINES);
   }
   return seed(lines, history);
@@ -445,7 +445,7 @@ pub function frame_lines_into(own lines: f32[], history: [f32]): f32[] {
 
 // A mono stream keeps the odd history entries.
 function history_at(own history: f32[], lines: [f32], channels: i32, at: i32): f32[] {
-  if (channels == 2) {
+  if channels == 2 {
     for i in 0..240 {
       history = __f32x4_with(history, i * 4, __f32x4_load_view(lines, at + i * 4));
     }

@@ -2,10 +2,10 @@ import "./ast";
 import "./astbuild";
 
 pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprNumber(n) => {
       let is_float = n.is_float || tag == "f32" || tag == "f64";
-      let bits = if (is_float == n.is_float) { n.bits } else { astbuild.literal_bits(n.text, is_float) };
+      let bits = if is_float == n.is_float { n.bits } else { astbuild.literal_bits(n.text, is_float) };
       return ast.ExprNumber(ast.ExprNumber { ...n, suffix: tag, is_float: is_float, bits: bits });
     },
     ast.ExprUnary(u) => {
@@ -24,16 +24,16 @@ pub function settle_int_tree(e: ast.Expr, tag: string): ast.Expr {
 }
 
 pub function settle_float_expr(e: ast.Expr): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprCall(_) => {
       return settle_float_value_branches(e);
     },
     _ => {}
   }
-  if (!ast.is_unsettled_int_literal(e)) {
+  if !ast.is_unsettled_int_literal(e) {
     return e;
   }
-  match (e) {
+  match e {
     ast.ExprNumber(n) => {
       return ast.ExprNumber(ast.ExprNumber { text: n.text, suffix: n.suffix, raw: n.raw, is_float: true, bits: astbuild.literal_bits(n.text, true), line: n.line, col: n.col });
     },
@@ -50,8 +50,8 @@ pub function settle_float_expr(e: ast.Expr): ast.Expr {
 }
 
 function settled_branch_value(body: ast.Stmt[]): (ast.Expr, bool) {
-  if (body.len() > 0) {
-    match (body[body.len() - 1]) {
+  if body.len() > 0 {
+    match body[body.len() - 1] {
       ast.StmtReturn(r) => {
         return (r.value, true);
       },
@@ -62,21 +62,21 @@ function settled_branch_value(body: ast.Stmt[]): (ast.Expr, bool) {
 }
 
 function float_settleable(e: ast.Expr): bool {
-  if (ast.is_unsettled_int_literal(e)) {
+  if ast.is_unsettled_int_literal(e) {
     return true;
   }
-  match (e) {
+  match e {
     ast.ExprNumber(n) => {
       return n.is_float;
     },
     ast.ExprUnary(u) => {
-      if (u.op != "-" && u.op != "+") {
+      if u.op != "-" && u.op != "+" {
         return false;
       }
       return float_settleable(u.operand);
     },
     ast.ExprBinary(b) => {
-      if (b.op != "+" && b.op != "-" && b.op != "*" && b.op != "/") {
+      if b.op != "+" && b.op != "-" && b.op != "*" && b.op != "/" {
         return false;
       }
       return float_settleable(b.left) && float_settleable(b.right);
@@ -91,21 +91,21 @@ function float_settleable(e: ast.Expr): bool {
 }
 
 function value_branches_float_settleable(e: ast.Expr): bool {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
-      if (c.args.len() != 0) {
+      if c.args.len() != 0 {
         return false;
       }
-      match (c.callee) {
+      match c.callee {
         ast.ExprLambda(lm) => {
-          if (lm.params.len() == 0 && lm.origin == ast.ORIGIN_BLOCK) {
+          if lm.params.len() == 0 && lm.origin == ast.ORIGIN_BLOCK {
             let (tv, t_ok) = settled_branch_value(lm.body);
             return t_ok && float_settleable(tv);
           }
-          if (lm.params.len() != 0 || lm.body.len() != 1) {
+          if lm.params.len() != 0 || lm.body.len() != 1 {
             return false;
           }
-          match (lm.body[0]) {
+          match lm.body[0] {
             ast.StmtIf(f) => {
               return if_branches_float_settleable(f);
             },
@@ -132,8 +132,8 @@ function settle_branch_body(body: ast.Stmt[]): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   for i in 0..body.len() {
     let keep = body[i];
-    if (i == body.len() - 1) {
-      match (body[i]) {
+    if i == body.len() - 1 {
+      match body[i] {
         ast.StmtReturn(r) => {
           keep = astbuild.s_return_at(settle_float_expr(r.value), r.line, r.col);
         },
@@ -147,11 +147,11 @@ function settle_branch_body(body: ast.Stmt[]): ast.Stmt[] {
 
 function if_branches_float_settleable(f: ast.StmtIf): bool {
   let (tv, t_ok) = settled_branch_value(f.then_body);
-  if (!t_ok || !float_settleable(tv)) {
+  if !t_ok || !float_settleable(tv) {
     return false;
   }
-  if (f.else_body.len() == 1) {
-    match (f.else_body[0]) {
+  if f.else_body.len() == 1 {
+    match f.else_body[0] {
       ast.StmtIf(nf) => {
         return if_branches_float_settleable(nf);
       },
@@ -165,8 +165,8 @@ function if_branches_float_settleable(f: ast.StmtIf): bool {
 function settle_if_branches(f: ast.StmtIf): ast.Stmt {
   let nelse: ast.Stmt[] = [];
   let chained = false;
-  if (f.else_body.len() == 1) {
-    match (f.else_body[0]) {
+  if f.else_body.len() == 1 {
+    match f.else_body[0] {
       ast.StmtIf(nf) => {
         nelse = nelse.append(settle_if_branches(nf));
         chained = true;
@@ -174,19 +174,19 @@ function settle_if_branches(f: ast.StmtIf): ast.Stmt {
       _ => {}
     }
   }
-  if (!chained) {
+  if !chained {
     nelse = settle_branch_body(f.else_body);
   }
   return ast.StmtIf(ast.StmtIf { ...f, then_body: settle_branch_body(f.then_body), else_body: nelse });
 }
 
 function match_arms_float_settleable(m: ast.StmtMatch): bool {
-  if (m.arms.len() == 0) {
+  if m.arms.len() == 0 {
     return false;
   }
   for a in 0..m.arms.len() {
     let (av, a_ok) = settled_branch_value(m.arms[a].body);
-    if (!a_ok || !float_settleable(av)) {
+    if !a_ok || !float_settleable(av) {
       return false;
     }
   }
@@ -202,9 +202,9 @@ function settle_match_arms(m: ast.StmtMatch): ast.Stmt {
 }
 
 function settle_float_value_branches(e: ast.Expr): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
-      if (!value_branches_float_settleable(e)) {
+      if !value_branches_float_settleable(e) {
         return e;
       }
       if let ast.ExprLambda(lm) = c.callee {
@@ -218,10 +218,10 @@ function settle_float_value_branches(e: ast.Expr): ast.Expr {
 }
 
 function settle_value_body(lm: ast.ExprLambda): ast.Stmt[] {
-  if (lm.origin == ast.ORIGIN_BLOCK) {
+  if lm.origin == ast.ORIGIN_BLOCK {
     return settle_branch_body(lm.body);
   }
-  match (lm.body[0]) {
+  match lm.body[0] {
     ast.StmtIf(f) => {
       return [settle_if_branches(f)];
     },
@@ -243,27 +243,27 @@ pub function branch_leaves(e: ast.Expr, own out: ast.Expr[]): (ast.Expr[], bool)
   let ast.ExprLambda(lm) = c.callee else {
     return (out, false);
   };
-  if (c.args.len() > 0 || lm.params.len() > 0) {
+  if c.args.len() > 0 || lm.params.len() > 0 {
     return (out, false);
   }
   return body_leaves(lm.body, out);
 }
 
 function body_leaves(body: ast.Stmt[], own out: ast.Expr[]): (ast.Expr[], bool) {
-  if (body.len() == 0) {
+  if body.len() == 0 {
     return (out, false);
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
     let (nested, ok) = branch_leaves(r.value, out);
-    if (ok) {
+    if ok {
       return (nested, true);
     }
     return (nested.append(r.value), true);
   }
   if let ast.StmtIf(f) = last {
     let (then_out, then_ok) = body_leaves(f.then_body, out);
-    if (!then_ok) {
+    if !then_ok {
       return (then_out, false);
     }
     return body_leaves(f.else_body, then_out);
@@ -290,7 +290,7 @@ function settle_int_branches(e: ast.Expr, tag: string): ast.Expr {
     return e;
   };
   let (_, ok) = branch_leaves(e, []);
-  if (!ok) {
+  if !ok {
     return e;
   }
   let nlam = ast.ExprLambda(ast.ExprLambda { ...lm, body: settle_body_leaves(lm.body, tag) });

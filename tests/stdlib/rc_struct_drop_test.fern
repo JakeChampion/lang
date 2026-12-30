@@ -28,7 +28,7 @@ function nest_sum(): i32 {
 function test_scalar_array_field(): test.TestOutcome {
   let s = 0;
   let i = 0;
-  while (i < 100) {
+  while i < 100 {
     s += bag_sum();
     i += 1;
   }
@@ -38,7 +38,7 @@ function test_scalar_array_field(): test.TestOutcome {
 function test_struct_array_field(): test.TestOutcome {
   let s = 0;
   let i = 0;
-  while (i < 100) {
+  while i < 100 {
     s += nest_sum();
     i += 1;
   }
@@ -48,7 +48,7 @@ function test_struct_array_field(): test.TestOutcome {
 function test_field_reclaim(): test.TestOutcome {
   let sum = 0;
   let i = 0;
-  while (i < 50) {
+  while i < 50 {
     let seed = Acc { items: [0] };
     let r = build(seed);
     sum = sum + r.items[0] + r.items[1] + r.items[2];

@@ -6,18 +6,18 @@ import "std/workdir";
 // "" when a part of it does not exist.
 pub function canonical(path: string): string {
   let abs = absolute(path);
-  if (abs == "") {
+  if abs == "" {
     return "";
   }
   let pending = parts_of(abs);
   let done: string[] = [];
   let links = 0;
   let at = 0;
-  while (at < pending.len()) {
+  while at < pending.len() {
     let part = pending[at];
     at += 1;
-    if (part == "..") {
-      if (done.len() > 0) {
+    if part == ".." {
+      if done.len() > 0 {
         done = done.take(done.len() - 1);
       }
       continue;
@@ -26,7 +26,7 @@ pub function canonical(path: string): string {
     let Ok(st) = lstat(candidate) else {
       return "";
     };
-    if ((st.mode & 0o170000u32) != 0o120000u32) {
+    if (st.mode & 0o170000u32) != 0o120000u32 {
       done = done.append(part);
       continue;
     }
@@ -34,11 +34,11 @@ pub function canonical(path: string): string {
     let Ok(bytes) = filesystem.link_target_bytes(candidate) else {
       return "";
     };
-    if (links > 40) {
+    if links > 40 {
       return "";
     }
     let target = unsafe { string_from_bytes_unchecked(bytes) };
-    if (target.starts_with("/")) {
+    if target.starts_with("/") {
       done = [];
     }
     pending = parts_of(target).concat(pending.drop(at));
@@ -50,18 +50,18 @@ pub function canonical(path: string): string {
 // The path from the root for `path`, or "" when the current directory is
 // not known.
 function absolute(path: string): string {
-  if (path.starts_with("/")) {
+  if path.starts_with("/") {
     return path;
   }
   let cwd = current_dir();
-  return if (cwd == "") { "" } else { cwd + "/" + path };
+  return if cwd == "" { "" } else { cwd + "/" + path };
 }
 
 // The parts of a path without the empty parts and `.`.
 function parts_of(path: string): string[] {
   let out: string[] = [];
   for part in path.split("/") {
-    if (part != "" && part != ".") {
+    if part != "" && part != "." {
       out = out.append(part);
     }
   }
@@ -71,7 +71,7 @@ function parts_of(path: string): string[] {
 // getcwd returns UTF-8 text. For a directory with another byte encoding,
 // find its physical name by matching each directory in its parent.
 pub function current_dir(): string {
-  match (workdir.current()) {
+  match workdir.current() {
     Ok(cwd) => {
       return cwd;
     },
@@ -89,7 +89,7 @@ pub function current_dir(): string {
   let here = start;
   let parent = "..";
   let path = "";
-  while (here.dev != root.dev || here.ino != root.ino) {
+  while here.dev != root.dev || here.ino != root.ino {
     let Ok(up) = stat(parent) else {
       return "";
     };
@@ -100,18 +100,18 @@ pub function current_dir(): string {
     for bytes in entries {
       let part = unsafe { string_from_bytes_unchecked(bytes) };
       if let Ok(entry) = lstat(parent + "/" + part) {
-        if (entry.dev == here.dev && entry.ino == here.ino) {
+        if entry.dev == here.dev && entry.ino == here.ino {
           name = part;
           break;
         }
       }
     }
-    if (name == "") {
+    if name == "" {
       return "";
     }
     path = "/" + name + path;
     here = up;
     parent += "/..";
   }
-  return if (path == "") { "/" } else { path };
+  return if path == "" { "/" } else { path };
 }

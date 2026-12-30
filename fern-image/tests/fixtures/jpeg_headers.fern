@@ -1,7 +1,7 @@
 import "std/hex";
 
 function bytes(text: string): u8[] {
-  return match (hex.decode(text)) { Ok(value) => value, Err(_) => [] };
+  return match hex.decode(text) { Ok(value) => value, Err(_) => [] };
 }
 
 pub function gray(): u8[] {

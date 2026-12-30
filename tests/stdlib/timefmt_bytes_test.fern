@@ -3,12 +3,12 @@ import "std/tz";
 import "std/utf8";
 
 function equal(a: u8[], b: u8[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -23,40 +23,40 @@ function exercise(): i32 {
   source = source.with(0, 65 as u8);
   let want: u8[] = [255 as u8, 49 as u8, 57 as u8, 55 as u8, 48 as u8, 226 as u8, 130 as u8];
   let i = 0;
-  while (i < 8) {
-    if (!equal(timefmt.format_bytes(raw, z, 0, 0), want)) {
+  while i < 8 {
+    if !equal(timefmt.format_bytes(raw, z, 0, 0), want) {
       return 1;
     }
     let text = timefmt.format(raw, z, 0, 0);
-    if (text != "�1970�" || !utf8.is_valid(text)) {
+    if text != "�1970�" || !utf8.is_valid(text) {
       return 2;
     }
     i += 1;
   }
   let unicode = timefmt.compile("é€🙂%Y|%5é|%^8é|%:é");
   let expected = "é€🙂1970|  %5é|    %^8é|%:é";
-  if (timefmt.format(unicode, z, 0, 0) != expected) {
+  if timefmt.format(unicode, z, 0, 0) != expected {
     return 3;
   }
-  if (!equal(timefmt.format_bytes(unicode, z, 0, 0), expected.bytes())) {
+  if !equal(timefmt.format_bytes(unicode, z, 0, 0), expected.bytes()) {
     return 4;
   }
   let all: u8[] = [];
   let bytes: u8[] = [];
   i = 0;
-  while (i < 256) {
+  while i < 256 {
     all = all.append(i as u8);
-    if (i == 37) {
+    if i == 37 {
       all = all.append(i as u8);
     }
     bytes = bytes.append(i as u8);
     i += 1;
   }
   let compiled = timefmt.compile_bytes(all);
-  if (!equal(timefmt.format_bytes(compiled, z, 0, 0), bytes)) {
+  if !equal(timefmt.format_bytes(compiled, z, 0, 0), bytes) {
     return 5;
   }
-  if (!utf8.is_valid(timefmt.format(compiled, z, 0, 0))) {
+  if !utf8.is_valid(timefmt.format(compiled, z, 0, 0)) {
     return 6;
   }
   return 0;
@@ -64,9 +64,9 @@ function exercise(): i32 {
 
 function main(): i32 {
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     let result = exercise();
-    if (result != 0) {
+    if result != 0 {
       return result;
     }
     i += 1;

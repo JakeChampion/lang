@@ -62,11 +62,11 @@ function compare_floats(m: audio.Buffered, values: [f32]): bool {
   let Ok(n) = m.write_f32(values) else {
     return false;
   };
-  if (n != values.len() || pull(n / 2) != 0) {
+  if n != values.len() || pull(n / 2) != 0 {
     return false;
   }
   for i in 0..n {
-    if (sample(i) != reference.samples[i]) {
+    if sample(i) != reference.samples[i] {
       return false;
     }
   }
@@ -75,7 +75,7 @@ function compare_floats(m: audio.Buffered, values: [f32]): bool {
 
 function floats(): i32 {
   let m = audio.buffered(48000, 2);
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return 20;
   }
   let values: f32[] = [0.0f32, -0.0f32, 1.0f32, -1.0f32, 1.5f32, -1.5f32, 0.0000152587890625f32, -0.0000152587890625f32, 0.0000457763671875f32, -0.0000457763671875f32, 0.999969482421875f32, -0.999969482421875f32];
@@ -88,14 +88,14 @@ function floats(): i32 {
   let Ok(count) = wrote else {
     return 22;
   };
-  if (count != values.len() || allocations != 0i64) {
+  if count != values.len() || allocations != 0i64 {
     return 23;
   }
-  if (pull(count / 2) != 0) {
+  if pull(count / 2) != 0 {
     return 24;
   }
   for i in 0..count {
-    if (sample(i) != reference.samples[i]) {
+    if sample(i) != reference.samples[i] {
       return 25;
     }
   }
@@ -104,7 +104,7 @@ function floats(): i32 {
     let Err(pcm.Sample) = m.write_f32([0.5f32, bad]) else {
       return 26;
     };
-    if (m.queued() != before_queue || pull(1) != 0 || sample(0) != 0 || sample(1) != 0) {
+    if m.queued() != before_queue || pull(1) != 0 || sample(0) != 0 || sample(1) != 0 {
       return 27;
     }
   }
@@ -118,7 +118,7 @@ function floats(): i32 {
         thresholds = thresholds.append(near).append(-near);
       }
     }
-    if (!compare_floats(m, thresholds)) {
+    if !compare_floats(m, thresholds) {
       return 37;
     }
   }
@@ -129,7 +129,7 @@ function floats(): i32 {
       extremes = extremes.append(value).append(-value);
     }
   }
-  if (!compare_floats(m, extremes)) {
+  if !compare_floats(m, extremes) {
     return 38;
   }
   let values: f32[] = [];
@@ -139,30 +139,30 @@ function floats(): i32 {
   let Ok(n) = m.write_f32(values) else {
     return 28;
   };
-  if (n != 96000) {
+  if n != 96000 {
     return 29;
   }
   let Ok(empty) = m.write_f32([f32_from_bits(2143289344), 0.0f32]) else {
     return 30;
   };
-  if (empty != 0 || pull(2) != 0) {
+  if empty != 0 || pull(2) != 0 {
     return 31;
   }
   let Ok(part) = m.write_f32([0.25f32, -0.25f32, 0.125f32, -0.125f32, f32_from_bits(2143289344)]) else {
     return 32;
   };
-  if (part != 4) {
+  if part != 4 {
     return 33;
   }
   for _ in 0..23 {
-    if (pull(2000) != 0) {
+    if pull(2000) != 0 {
       return 34;
     }
   }
-  if (pull(1998) != 0) {
+  if pull(1998) != 0 {
     return 35;
   }
-  if (pull(2) != 0 || pulled(4) != "8192,-8192,4096,-4096") {
+  if pull(2) != 0 || pulled(4) != "8192,-8192,4096,-4096" {
     return 36;
   }
   m.close();
@@ -172,34 +172,34 @@ function floats(): i32 {
 // The device goes away: the new stream plays what the ring holds.
 function reopened(): i32 {
   let m = audio.buffered(48000, 2);
-  if (m.ptr == 0 as usize || m.disconnected()) {
+  if m.ptr == 0 as usize || m.disconnected() {
     return 50;
   }
-  if (m.write([1, 2, 3, 4, 5, 6]) != 6 || !m.start() || pull(1) != 0 || pulled(2) != "1,2") {
+  if m.write([1, 2, 3, 4, 5, 6]) != 6 || !m.start() || pull(1) != 0 || pulled(2) != "1,2" {
     return 51;
   }
   let before = opened();
   disconnect();
-  if (!m.disconnected()) {
+  if !m.disconnected() {
     return 52;
   }
   let old = m.ptr;
   let next = m.reopen();
-  if (closed() != 0 || opened() != before + 1 || next.ptr == 0 as usize || next.ptr == old || next.ring != m.ring) {
+  if closed() != 0 || opened() != before + 1 || next.ptr == 0 as usize || next.ptr == old || next.ring != m.ring {
     return 53;
   }
-  if (next.disconnected() || next.rate != 48000 || next.channels != 2 || buffer_size() != 2400) {
+  if next.disconnected() || next.rate != 48000 || next.channels != 2 || buffer_size() != 2400 {
     return 54;
   }
-  if (!next.start() || pull(2) != 0 || pulled(4) != "3,4,5,6") {
+  if !next.start() || pull(2) != 0 || pulled(4) != "3,4,5,6" {
     return 55;
   }
   next.close();
-  if (closed() != 1) {
+  if closed() != 1 {
     return 56;
   }
   let none = audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize };
-  if (none.disconnected() || none.reopen().ptr != 0 as usize || opened() != before + 1) {
+  if none.disconnected() || none.reopen().ptr != 0 as usize || opened() != before + 1 {
     return 57;
   }
   return 0;
@@ -207,93 +207,93 @@ function reopened(): i32 {
 
 pub function main(): i32 {
   let m = audio.buffered(48000, 2);
-  if (m.ptr == 0 as usize || m.ring == 0 as usize || m.rate != 48000 || m.channels != 2) {
+  if m.ptr == 0 as usize || m.ring == 0 as usize || m.rate != 48000 || m.channels != 2 {
     return 1;
   }
   // The ring holds the sound, so the device keeps a buffer of a twentieth
   // of a second, not its whole capacity.
-  if (buffer_size() != 2400) {
+  if buffer_size() != 2400 {
     return 12;
   }
-  if (calls(m) != "0 0" || m.callbacks().largest_gap_ns != -1i64) {
+  if calls(m) != "0 0" || m.callbacks().largest_gap_ns != -1i64 {
     return 39;
   }
   // The device takes the samples on its own thread, in order.
-  if (m.write([1, 2, 3, 4, 5, 6, 7, 8]) != 8 || m.queued() != 4 + 2400) {
+  if m.write([1, 2, 3, 4, 5, 6, 7, 8]) != 8 || m.queued() != 4 + 2400 {
     return 2;
   }
-  if (pull(2) != 0 || pulled(4) != "1,2,3,4") {
+  if pull(2) != 0 || pulled(4) != "1,2,3,4" {
     return 3;
   }
   // One call gives no time between calls. The callback reads the clock, so
   // the second call comes at least 20 ms after the first.
-  if (m.callbacks().largest_gap_ns != -1i64) {
+  if m.callbacks().largest_gap_ns != -1i64 {
     return 42;
   }
   clock.sleep_millis(20i64);
   // The ring holds too few: silence follows the last samples.
-  if (pull(4) != 0 || pulled(8) != "5,6,7,8,0,0,0,0" || m.queued() != 2400) {
+  if pull(4) != 0 || pulled(8) != "5,6,7,8,0,0,0,0" || m.queued() != 2400 {
     return 4;
   }
   let gap = m.callbacks().largest_gap_ns;
-  if (gap < 20000000i64 || gap > 10000000000i64) {
+  if gap < 20000000i64 || gap > 10000000000i64 {
     return 43;
   }
-  if (joined(m.recent(4)) != "5,6,7,8" || joined(m.recent(100)) != "1,2,3,4,5,6,7,8") {
+  if joined(m.recent(4)) != "5,6,7,8" || joined(m.recent(100)) != "1,2,3,4,5,6,7,8" {
     return 5;
   }
   // A flush drops what the ring holds, and the samples after it play.
-  if (m.write([9, 10, 11, 12]) != 4) {
+  if m.write([9, 10, 11, 12]) != 4 {
     return 6;
   }
   m.pause();
   m.flush();
-  if (flushes() != 1 || m.write([13, 14]) != 2 || !m.start() || pull(1) != 0 || pulled(2) != "13,14") {
+  if flushes() != 1 || m.write([13, 14]) != 2 || !m.start() || pull(1) != 0 || pulled(2) != "13,14" {
     return 7;
   }
   // The history starts again at a flush: the samples that it dropped did
   // not play.
-  if (joined(m.recent(100)) != "13,14") {
+  if joined(m.recent(100)) != "13,14" {
     return 16;
   }
   // A sample out of range is clipped, and an odd sample waits for its frame.
-  if (m.write([40000, -40000, 7]) != 2 || pull(1) != 0 || pulled(2) != "32767,-32768") {
+  if m.write([40000, -40000, 7]) != 2 || pull(1) != 0 || pulled(2) != "32767,-32768" {
     return 8;
   }
   // The ring takes a second of sound and keeps the history: the rest waits.
   let room = (48000 + audio.HISTORY) * 2 - audio.HISTORY * 2;
-  if (m.write(counted(room + 10, 100)) != room || m.write([1, 2]) != 0) {
+  if m.write(counted(room + 10, 100)) != room || m.write([1, 2]) != 0 {
     return 9;
   }
-  if (pull(3) != 0 || pulled(6) != "100,101,102,103,104,105" || m.write([1, 2, 3, 4, 5, 6, 7, 8]) != 6) {
+  if pull(3) != 0 || pulled(6) != "100,101,102,103,104,105" || m.write([1, 2, 3, 4, 5, 6, 7, 8]) != 6 {
     return 10;
   }
   // Five calls of the callback, the largest for four frames.
-  if (calls(m) != "5 4" || m.callbacks().largest_gap_ns < gap) {
+  if calls(m) != "5 4" || m.callbacks().largest_gap_ns < gap {
     return 40;
   }
-  if (m.device_id() != Some(73)) {
+  if m.device_id() != Some(73) {
     return 16;
   }
   let Some(format) = m.stream_format() else {
     return 13;
   };
-  if (format.channels != 2 || format.sample_format != 1) {
+  if format.channels != 2 || format.sample_format != 1 {
     return 14;
   }
   if (audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }.stream_format().is_some()) {
     return 15;
   }
   let none = audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize };
-  if (calls(none) != "0 0" || none.callbacks().largest_gap_ns != -1i64) {
+  if calls(none) != "0 0" || none.callbacks().largest_gap_ns != -1i64 {
     return 41;
   }
   m.close();
-  if (closed() != 1) {
+  if closed() != 1 {
     return 11;
   }
   let again = reopened();
-  if (again != 0) {
+  if again != 0 {
     return again;
   }
   return floats();

@@ -64,13 +64,13 @@ function f(Point { x, .. }: Point): i32 { return x; }`,
 		{
 			name: "match_arm_rest",
 			src: `struct Point { x: i32, y: i32, z: i32 }
-function f(p: Point): i32 { match (p) { Point { x, .. } => { return x; } } }`,
+function f(p: Point): i32 { match p { Point { x, .. } => { return x; } } }`,
 			want: "Point { x, .. } => {",
 		},
 		{
 			name: "match_expr_arm_rest",
 			src: `struct Point { x: i32, y: i32, z: i32 }
-function f(p: Point): i32 { return match (p) { Point { x, .. } => x }; }`,
+function f(p: Point): i32 { return match p { Point { x, .. } => x }; }`,
 			want: "Point { x, .. } => x",
 		},
 		{

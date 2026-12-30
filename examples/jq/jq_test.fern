@@ -14,11 +14,11 @@ import "./reader";
 // them as "error: MESSAGE".
 function outputs(program: string, doc: string): string {
   let parsed = filter.parse(program);
-  if (parsed.error.len() > 0) {
+  if parsed.error.len() > 0 {
     return "compile: " + parsed.error;
   }
   let st = input.stream(doc);
-  if (st.error.len() > 0 || st.texts.len() != 1) {
+  if st.error.len() > 0 || st.texts.len() != 1 {
     return "bad input";
   }
   let env = eval.env().with("x", json.JString("1"));
@@ -27,7 +27,7 @@ function outputs(program: string, doc: string): string {
   for v in out.values {
     lines = lines.append(output.compact(v));
   }
-  if (out.error.len() > 0) {
+  if out.error.len() > 0 {
     lines = lines.append("error" + out.message());
   }
   return lines.join("\n");
@@ -41,7 +41,7 @@ function checks(cases: (string, string, string)[]): test.TestOutcome {
   for c in cases {
     let (program, doc, want) = c;
     let got = outputs(program, doc);
-    if (got != want) {
+    if got != want {
       return test.fail(program + " on " + doc + ": got \"" + got + "\", want \"" + want + "\"");
     }
   }
@@ -50,8 +50,8 @@ function checks(cases: (string, string, string)[]): test.TestOutcome {
 
 // The names of the calls of `f` that have the mark of a last step.
 function last_calls(f: filter.Ast): string[] {
-  return match (f) {
-    filter.Call(name, args, last) => (if (last) { [name] } else { [] }).concat(each_last(args)),
+  return match f {
+    filter.Call(name, args, last) => (if last { [name] } else { [] }).concat(each_last(args)),
     filter.Pipe(a, b) => each_last([a, b]),
     filter.Comma(a, b) => each_last([a, b]),
     filter.If(cond, yes, no) => each_last([cond, yes, no]),
@@ -86,7 +86,7 @@ function test_last_calls(): test.TestOutcome {
     let (program, want) = c;
     let parsed = filter.parse_unchecked(program, "<test>", 0);
     let got = last_calls(parsed.ast).join(" ");
-    if (parsed.error.len() > 0 || got != want) {
+    if parsed.error.len() > 0 || got != want {
       return test.fail(program + ": got \"" + got + "\", want \"" + want + "\" " + parsed.error);
     }
   }
@@ -506,7 +506,7 @@ function read_all(doc: string): string {
   for t in st.texts {
     parts = parts.append(output.compact(t.value));
   }
-  if (st.error.len() > 0) {
+  if st.error.len() > 0 {
     parts = parts.append("error: " + st.error);
   }
   return parts.join(" ");
@@ -515,7 +515,7 @@ function read_all(doc: string): string {
 function reads(cases: (string, string)[]): test.TestOutcome {
   for c in cases {
     let (doc, want) = c;
-    if (read_all(doc) != want) {
+    if read_all(doc) != want {
       return test.fail(doc + ": got \"" + read_all(doc) + "\", want \"" + want + "\"");
     }
   }
@@ -586,10 +586,10 @@ function seq_read(s: string, last_read: i32): string {
   for v in r.values {
     parts = parts.append(output.compact(v.value));
   }
-  if (r.error.len() > 0) {
+  if r.error.len() > 0 {
     parts = parts.append("error: " + r.error);
   }
-  if (r.resume >= 0) {
+  if r.resume >= 0 {
     parts = parts.append("@" + r.resume.to_string());
   }
   return parts.join(" ");
@@ -612,7 +612,7 @@ function test_reader_seq(): test.TestOutcome {
   ];
   for c in cases {
     let (s, last_read, want) = c;
-    if (seq_read(s, last_read) != want) {
+    if seq_read(s, last_read) != want {
       return test.fail(s + ": got \"" + seq_read(s, last_read) + "\", want \"" + want + "\"");
     }
   }
@@ -656,7 +656,7 @@ function test_nested_order(): test.TestOutcome {
 
 function test_reader_depth(): test.TestOutcome {
   let deep = "[".repeat(256) + "]".repeat(256);
-  if (input.stream(deep).error.len() > 0 || input.stream(deep).texts.len() != 1) {
+  if input.stream(deep).error.len() > 0 || input.stream(deep).texts.len() != 1 {
     return test.fail("256 open arrays: " + input.stream(deep).error);
   }
   return test.assert_eq(input.stream("[" + deep + "]").error, "Exceeds depth limit for parsing at line 1, column 257");
@@ -1322,7 +1322,7 @@ function test_numbers(): test.TestOutcome {
   let literals = [("1e2", "1E+2"), ("1.5e-10", "1.5E-10"), ("0.0000001", "1E-7"), ("0.000001", "0.000001"), ("-0", "-0"), ("0.10", "0.10"), ("12.30e1", "123.0"), ("00", "0"), ("1.0e0", "1.0"), ("0e5", "0E+5"), ("123456789012345678901234567890", "123456789012345678901234567890")];
   for c in literals {
     let (text, want) = c;
-    if (number.canonical(text) != want) {
+    if number.canonical(text) != want {
       return test.fail("canonical " + text + ": got " + number.canonical(text) + ", want " + want);
     }
   }
@@ -1351,7 +1351,7 @@ function test_stream(): test.TestOutcome {
 function test_undefined_var(): test.TestOutcome {
   for program in ["[$x, {$y}]", "$x + 1 * $y", "$x // $y", "map(has($y))", "if $x then 1 else $y end", "(1 as $y | $x) | $y", "reduce 1 as $z ($x; $z) | $y", "foreach $y as $z (1; 2; $z)", "try $x catch $y", "def f($a): $a + $x; f($y)", "def f: $x; $y", ".a[$x] = $y", "path($y)", "$x |= $y", "\"\\($x)\\($y)\"", "@json \"\\($y)\"", "[limit($x; range($y))]"] {
     let parsed = filter.parse(program);
-    if (filter.undefined_var(parsed.ast, ["x"]) != "y") {
+    if filter.undefined_var(parsed.ast, ["x"]) != "y" {
       return test.fail(program + ": got \"" + filter.undefined_var(parsed.ast, ["x"]) + "\", want \"y\"");
     }
   }

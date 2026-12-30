@@ -93,8 +93,8 @@ pub function new(): HeaderMap {
 
 pub function (h: HeaderMap) get(name: string): Option[string] {
   let i = 0;
-  while (i < h.names.len()) {
-    if (h.names[i].len() == name.len() && h.names[i].eq_ignore_ascii_case(name)) {
+  while i < h.names.len() {
+    if h.names[i].len() == name.len() && h.names[i].eq_ignore_ascii_case(name) {
       return Some(h.values[i]);
     }
     i += 1;
@@ -104,8 +104,8 @@ pub function (h: HeaderMap) get(name: string): Option[string] {
 
 pub function (h: HeaderMap) has(name: string): bool {
   let i = 0;
-  while (i < h.names.len()) {
-    if (h.names[i].len() == name.len() && h.names[i].eq_ignore_ascii_case(name)) {
+  while i < h.names.len() {
+    if h.names[i].len() == name.len() && h.names[i].eq_ignore_ascii_case(name) {
       return true;
     }
     i += 1;
@@ -116,8 +116,8 @@ pub function (h: HeaderMap) has(name: string): bool {
 pub function (h: HeaderMap) get_all(name: string): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < h.names.len()) {
-    if (h.names[i].len() == name.len() && h.names[i].eq_ignore_ascii_case(name)) {
+  while i < h.names.len() {
+    if h.names[i].len() == name.len() && h.names[i].eq_ignore_ascii_case(name) {
       out = out.append(h.values[i]);
     }
     i += 1;
@@ -140,13 +140,13 @@ pub function split_list(value: string): string[] {
   let start = 0;
   let quoted = false;
   let i = 0;
-  while (i < value.len()) {
+  while i < value.len() {
     let b = value[i];
-    if (quoted && b == 92 as u8) {
+    if quoted && b == 92 as u8 {
       i += 1;
-    } else if (b == 34 as u8) {
+    } else if b == 34 as u8 {
       quoted = !quoted;
-    } else if (b == 44 as u8 && !quoted) {
+    } else if b == 44 as u8 && !quoted {
       out = __list_member(out, value, start, i);
       start = i + 1;
     }
@@ -162,7 +162,7 @@ pub function split_list(value: string): string[] {
 <<4 function __list_member(out: string[], value: string, from: i32, to: i32): string[]>>=
 function __list_member(out: string[], value: string, from: i32, to: i32): string[] {
   let m = value.slice_snap(from, to).trim();
-  if (m.len() == 0) {
+  if m.len() == 0 {
     return out;
   }
   return out.append(m);
@@ -174,15 +174,15 @@ function __list_member(out: string[], value: string, from: i32, to: i32): string
 ```fern
 <<5 pub function unquote(s: string): string>>=
 pub function unquote(s: string): string {
-  if (s.len() < 2 || s[0] != 34 as u8 || s[s.len() - 1] != 34 as u8) {
+  if s.len() < 2 || s[0] != 34 as u8 || s[s.len() - 1] != 34 as u8 {
     return s;
   }
   let end = s.len() - 1;
   let out = "";
   let from = 1;
   let i = 1;
-  while (i < end) {
-    if (s[i] == 92 as u8 && i + 1 < end) {
+  while i < end {
+    if s[i] == 92 as u8 && i + 1 < end {
       out += s.slice_snap(from, i);
       from = i + 1;
       i += 2;
@@ -200,7 +200,7 @@ pub function (h: HeaderMap) preferred_coding(offers: string[]): Option[string] {
   let best_q = 0;
   for o in offers {
     let q = __coding_weight(members, o);
-    if (q > best_q && q >= floor) {
+    if q > best_q && q >= floor {
       best = Some(o);
       best_q = q;
     }
@@ -217,10 +217,10 @@ function __coding_weight(members: string[], coding: string): i32 {
   let star = -1;
   for m in members {
     let name = __member_token(m);
-    if (__same_coding(name, coding)) {
+    if __same_coding(name, coding) {
       return weight(m);
     }
-    if (name == "*") {
+    if name == "*" {
       star = weight(m);
     }
   }
@@ -235,7 +235,7 @@ function __member_token(m: string): string {
 }
 
 function __same_coding(name: string, coding: string): bool {
-  if (name.eq_ignore_ascii_case(coding)) {
+  if name.eq_ignore_ascii_case(coding) {
     return true;
   }
   return name.eq_ignore_ascii_case("x-gzip") && coding.eq_ignore_ascii_case("gzip");
@@ -249,9 +249,9 @@ function __same_coding(name: string, coding: string): bool {
 pub function weight(member: string): i32 {
   let params = member.split(";");
   let i = 1;
-  while (i < params.len()) {
+  while i < params.len() {
     let p = params[i].trim();
-    if (p.len() >= 2 && (p[0] == 113 as u8 || p[0] == 81 as u8) && p[1] == 61 as u8) {
+    if p.len() >= 2 && (p[0] == 113 as u8 || p[0] == 81 as u8) && p[1] == 61 as u8 {
       return __qvalue(p.slice_snap(2, p.len()));
     }
     i += 1;
@@ -265,14 +265,14 @@ pub function weight(member: string): i32 {
 ```fern
 <<8 function __qvalue(s: string): i32>>=
 function __qvalue(s: string): i32 {
-  if (s.len() == 0 || s.len() > 5 || s[0] != 48 as u8 && s[0] != 49 as u8) {
+  if s.len() == 0 || s.len() > 5 || s[0] != 48 as u8 && s[0] != 49 as u8 {
     return 0;
   }
-  if (s.len() > 1 && s[1] != 46 as u8) {
+  if s.len() > 1 && s[1] != 46 as u8 {
     return 0;
   }
   let q = (s[0] - 48 as u8) as i32 * 1000 + __thousandths(s);
-  if (q > 1000) {
+  if q > 1000 {
     return 0;
   }
   return q;
@@ -282,8 +282,8 @@ function __thousandths(s: string): i32 {
   let q = 0;
   let scale = 100;
   let i = 2;
-  while (i < s.len()) {
-    if (s[i] < 48 as u8 || s[i] > 57 as u8) {
+  while i < s.len() {
+    if s[i] < 48 as u8 || s[i] > 57 as u8 {
       return 1001;
     }
     q = q + (s[i] - 48 as u8) as i32 * scale;
@@ -319,9 +319,9 @@ pub function (h: HeaderMap) set(name: string, value: string): HeaderMap {
   let new_values: string[] = [];
   let inserted = false;
   let i = 0;
-  while (i < h.names.len()) {
-    if (h.names[i].eq_ignore_ascii_case(name)) {
-      if (!inserted) {
+  while i < h.names.len() {
+    if h.names[i].eq_ignore_ascii_case(name) {
+      if !inserted {
         new_names = new_names.append(name);
         new_values = new_values.append(value);
         inserted = true;
@@ -332,7 +332,7 @@ pub function (h: HeaderMap) set(name: string, value: string): HeaderMap {
     }
     i += 1;
   }
-  if (!inserted) {
+  if !inserted {
     new_names = new_names.append(name);
     new_values = new_values.append(value);
   }
@@ -343,8 +343,8 @@ pub function (h: HeaderMap) remove(name: string): HeaderMap {
   let new_names: string[] = [];
   let new_values: string[] = [];
   let i = 0;
-  while (i < h.names.len()) {
-    if (!h.names[i].eq_ignore_ascii_case(name)) {
+  while i < h.names.len() {
+    if !h.names[i].eq_ignore_ascii_case(name) {
       new_names = new_names.append(h.names[i]);
       new_values = new_values.append(h.values[i]);
     }

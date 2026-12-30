@@ -9,23 +9,23 @@ pub function initial(): ValidationState {
 
 function unfiltered(state: ValidationState, value: u8): ValidationState {
   let x = state.position - 1;
-  let left = if (x > 0) { state.current[x - 1] as i32 } else { 0 };
-  let above = if (state.row > 0) { state.previous[x] as i32 } else { 0 };
-  let upper_left = if (state.row > 0 && x > 0) { state.previous[x - 1] as i32 } else { 0 };
+  let left = if x > 0 { state.current[x - 1] as i32 } else { 0 };
+  let above = if state.row > 0 { state.previous[x] as i32 } else { 0 };
+  let upper_left = if state.row > 0 && x > 0 { state.previous[x - 1] as i32 } else { 0 };
   let sample = (value as i32 + filters.predict(state.filter, left, above, upper_left)) as u8;
   return ValidationState { ...state, position: state.position + 1, current: state.current.with(x, sample) };
 }
 
 function byte(state: ValidationState, value: u8, width: i32, stride: i32, table: palette.IndexedPalette, cancelled: () => bool): Result[ValidationState, palette.PaletteError] {
   let next = state;
-  if (state.position == 0) {
-    if (value > 4) {
+  if state.position == 0 {
+    if value > 4 {
       return Err(palette.Shape);
     }
     next = ValidationState { ...state, position: 1, filter: value as i32, current: __alloc_u8(stride) };
   } else {
     next = unfiltered(state, value);
-    if (next.position == stride + 1) {
+    if next.position == stride + 1 {
       palette.validate_row(next.current, width, table, cancelled)?;
       next = ValidationState { ...next, row: next.row + 1, position: 0, previous: next.current, current: [] };
     }
@@ -37,7 +37,7 @@ function byte(state: ValidationState, value: u8, width: i32, stride: i32, table:
 pub function chunk(state: ValidationState, bytes: [u8], width: i32, stride: i32, table: palette.IndexedPalette, cancelled: () => bool): Result[ValidationState, palette.PaletteError] {
   let next = state;
   for i in 0..bytes.len() {
-    if (i % 256 == 0 && cancelled()) {
+    if i % 256 == 0 && cancelled() {
       return Err(palette.Cancelled);
     }
     next = byte(next, bytes[i], width, stride, table, cancelled)?;

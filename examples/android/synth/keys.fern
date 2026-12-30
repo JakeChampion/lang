@@ -47,10 +47,10 @@ pub function has_black(b: Board, k: i32): bool {
 // across the white key `k`, from 0 to 1, or -1 for no black key.
 function black_at(b: Board, k: i32, within: f64): i32 {
   let half = BLACK_WIDTH / 2.0;
-  if (within >= 1.0 - half && has_black(b, k)) {
+  if within >= 1.0 - half && has_black(b, k) {
     return k;
   }
-  if (within < half && k > 0 && has_black(b, k - 1)) {
+  if within < half && k > 0 && has_black(b, k - 1) {
     return k - 1;
   }
   return -1;
@@ -59,13 +59,13 @@ function black_at(b: Board, k: i32, within: f64): i32 {
 // The note of the key at x and y, or -1 when the place is not on the
 // keyboard.
 pub function note_at(b: Board, x: f64, y: f64): i32 {
-  if (b.whites <= 0 || x < 0.0 || x >= 1.0 || y < 0.0 || y > 1.0) {
+  if b.whites <= 0 || x < 0.0 || x >= 1.0 || y < 0.0 || y > 1.0 {
     return -1;
   }
   let across = x * (b.whites as f64);
   let k = across as i32;
-  let left = if (y < BLACK_HEIGHT) { black_at(b, k, across - k as f64) } else { -1 };
-  if (left >= 0) {
+  let left = if y < BLACK_HEIGHT { black_at(b, k, across - k as f64) } else { -1 };
+  if left >= 0 {
     return white_note(b, left) + 1;
   }
   return white_note(b, k);
@@ -84,7 +84,7 @@ pub function keys(b: Board): Key[] {
     out = out.append(Key { note: white_note(b, k), x0: k as f64 / n, x1: (k + 1) as f64 / n, black: false });
   }
   for k in 0..b.whites {
-    if (has_black(b, k)) {
+    if has_black(b, k) {
       let edge = (k + 1) as f64;
       out = out.append(Key { note: white_note(b, k) + 1, x0: (edge - BLACK_WIDTH / 2.0) / n, x1: (edge + BLACK_WIDTH / 2.0) / n, black: true });
     }
@@ -95,14 +95,14 @@ pub function keys(b: Board): Key[] {
 // The white keys of a keyboard that is `width` dp wide.
 pub function whites_for(width: f64): i32 {
   let n = (width / KEY_DP) as i32;
-  return if (n < FEWEST) { FEWEST } else if (n > MOST) { MOST } else { n };
+  return if n < FEWEST { FEWEST } else if n > MOST { MOST } else { n };
 }
 
 // The first note `low` after a move of `octaves` octaves, in the range of
 // a keyboard.
 pub function shifted(low: i32, octaves: i32): i32 {
   let to = low + 12 * octaves;
-  return if (to < LOWEST) { LOWEST } else if (to > HIGHEST) { HIGHEST } else { to };
+  return if to < LOWEST { LOWEST } else if to > HIGHEST { HIGHEST } else { to };
 }
 
 // The name of a note: "C4" for the middle C, "F#2".
@@ -114,6 +114,6 @@ pub function name(note: i32): string {
 // The loudness of a key that a finger hits at `y` down the keyboard, from
 // 0 to 1: a key is louder near its front edge.
 pub function velocity(y: f64): f64 {
-  let part = if (y < 0.0) { 0.0 } else if (y > 1.0) { 1.0 } else { y };
+  let part = if y < 0.0 { 0.0 } else if y > 1.0 { 1.0 } else { y };
   return 0.4 + 0.6 * part;
 }

@@ -18,7 +18,7 @@ function missing(why: string): Witness {
 }
 
 function end(k: ssaunits.Keeps, row: i32): i32 {
-  return if (k.built[row] >= 0) { k.built[row] } else { k.taken[row] };
+  return if k.built[row] >= 0 { k.built[row] } else { k.taken[row] };
 }
 
 function contains(k: ssaunits.Keeps, row: i32, value: i32): bool {
@@ -27,12 +27,12 @@ function contains(k: ssaunits.Keeps, row: i32, value: i32): bool {
 
 function shared_value(k: ssaunits.Keeps, row: i32, other: i32): bool {
   for value in k.values[row] {
-    if (contains(k, other, value)) {
+    if contains(k, other, value) {
       return true;
     }
   }
   for value in k.moved[row] {
-    if (contains(k, other, value)) {
+    if contains(k, other, value) {
       return true;
     }
   }
@@ -52,7 +52,7 @@ function invalid_interval(k: ssaunits.Keeps, row: i32): bool {
 
 function negative_identity(values: i32[]): bool {
   for value in values {
-    if (value < 0) {
+    if value < 0 {
       return true;
     }
   }
@@ -65,18 +65,18 @@ function ambiguous_live(k: ssaunits.Keeps, row: i32, other: i32): bool {
 }
 
 function valid_rows(k: ssaunits.Keeps): string {
-  if (!same_row_lengths(k)) {
+  if !same_row_lengths(k) {
     return "keep row lengths differ";
   }
   for row in 0..k.donors.len() {
-    if (invalid_interval(k, row)) {
+    if invalid_interval(k, row) {
       return "invalid keep row interval";
     }
-    if (negative_identity(k.values[row]) || negative_identity(k.moved[row])) {
+    if negative_identity(k.values[row]) || negative_identity(k.moved[row]) {
       return "invalid keep value identity";
     }
     for other in 0..row {
-      if (ambiguous_live(k, row, other)) {
+      if ambiguous_live(k, row, other) {
         return "ambiguous live keep identity";
       }
     }
@@ -90,7 +90,7 @@ pub function bind(blocks: ssaunits.Keeps[], first: i32): Bound {
   let ends: i32[][] = [];
   for k in blocks {
     let why = valid_rows(k);
-    if (why != "") {
+    if why != "" {
       return invalid(why);
     }
     let highs: i32[] = [];
@@ -102,18 +102,18 @@ pub function bind(blocks: ssaunits.Keeps[], first: i32): Bound {
   }
   let region = ssatokens.region(starts, ends, first);
   let why = ssatokens.verify_region(starts, ends, first, region);
-  if (why != "") {
+  if why != "" {
     return invalid(why);
   }
   return Bound { ok: true, why: "", blocks: blocks, region: region };
 }
 
 pub function at(bound: Bound, block: i32, row: i32): Witness {
-  if (!bound.ok || block < 0 || block >= bound.blocks.len()) {
+  if !bound.ok || block < 0 || block >= bound.blocks.len() {
     return missing("invalid keep witness block");
   }
   let k = bound.blocks[block];
-  if (row < 0 || row >= k.donors.len()) {
+  if row < 0 || row >= k.donors.len() {
     return missing("invalid keep witness row");
   }
   return Witness {
@@ -128,12 +128,12 @@ function row_matches(k: ssaunits.Keeps, row: i32, pos: i32, value: i32, donor: b
 }
 
 function find_row(bound: Bound, block: i32, pos: i32, value: i32, donor: bool): i32 {
-  if (!bound.ok || block < 0 || block >= bound.blocks.len() || pos < 0 || value < 0) {
+  if !bound.ok || block < 0 || block >= bound.blocks.len() || pos < 0 || value < 0 {
     return -1;
   }
   let k = bound.blocks[block];
   for row in 0..k.donors.len() {
-    if (row_matches(k, row, pos, value, donor)) {
+    if row_matches(k, row, pos, value, donor) {
       return row;
     }
   }
@@ -141,11 +141,11 @@ function find_row(bound: Bound, block: i32, pos: i32, value: i32, donor: bool): 
 }
 
 function find(bound: Bound, block: i32, pos: i32, value: i32, donor: bool): Witness {
-  if (!bound.ok || block < 0 || block >= bound.blocks.len() || pos < 0 || value < 0) {
+  if !bound.ok || block < 0 || block >= bound.blocks.len() || pos < 0 || value < 0 {
     return missing("invalid keep witness query");
   }
   let row = find_row(bound, block, pos, value, donor);
-  if (row < 0) {
+  if row < 0 {
     return missing("no keep witness at this instruction");
   }
   return at(bound, block, row);

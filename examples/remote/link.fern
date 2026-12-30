@@ -68,7 +68,7 @@ pub function (l: Link) waiting(): i32 {
 // Adds bytes to send. The second result is false when too many bytes wait:
 // the link then does not hold `bytes`.
 pub function (own l: Link) send(bytes: [u8]): (Link, bool) {
-  if (bytes.len() > MAX_PENDING - l.pending.len()) {
+  if bytes.len() > MAX_PENDING - l.pending.len() {
     return (l, false);
   }
   return (Link { ...l, pending: l.pending.concat(bytes) }, true);
@@ -79,13 +79,13 @@ function receive(own l: Link): (Link, u8[][]) {
   let d = l.deframer;
   let lost = false;
   for _ in 0..16 {
-    match (net.read_up_to(l.sock, READ_CHUNK)) {
+    match net.read_up_to(l.sock, READ_CHUNK) {
       Ok(got) => {
-        if (got.len() == 0) {
+        if got.len() == 0 {
           lost = true;
           break;
         }
-        match (d.feed(got)) {
+        match d.feed(got) {
           Ok((next, records)) => {
             d = next;
             out = out.concat(records);
@@ -107,11 +107,11 @@ function receive(own l: Link): (Link, u8[][]) {
 // Finishes the connection, sends what the socket takes, and reads. The
 // second result holds the records that came in full, in order.
 pub function (own l: Link) step(): (Link, u8[][]) {
-  if (l.lost) {
+  if l.lost {
     return (l, []);
   }
-  if (!l.connected) {
-    match (net.connect_result(l.sock)) {
+  if !l.connected {
+    match net.connect_result(l.sock) {
       Ok(_) => {},
       Err(e) => {
         return (Link { ...l, lost: !e.eq(net.InProgress) }, []);

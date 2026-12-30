@@ -12,15 +12,15 @@ pub function default_limits(): entropy.BlockLimits {
 }
 
 function entropy_error(error: entropy.EntropyError): DecodeError {
-  return match (error) { entropy.EntropyCancelled => DecodeCancelled, entropy.EntropyHeader(header.Unsupported) => DecodeUnsupported, _ => DecodeEntropy(error) };
+  return match error { entropy.EntropyCancelled => DecodeCancelled, entropy.EntropyHeader(header.Unsupported) => DecodeUnsupported, _ => DecodeEntropy(error) };
 }
 
 function transform_error(error: idct.IdctError): DecodeError {
-  return match (error) { idct.Cancelled => DecodeCancelled, _ => DecodeTransform(error) };
+  return match error { idct.Cancelled => DecodeCancelled, _ => DecodeTransform(error) };
 }
 
 function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, values: [u8], cancelled: () => bool): Result[pixels.Image, DecodeError] {
-  if (values.len() != 64 || block.x < 0 || block.y < 0) {
+  if values.len() != 64 || block.x < 0 || block.y < 0 {
     return Err(DecodeStorage(pixels.Storage));
   }
   let Some(left) = block.x *? 8 else {
@@ -29,19 +29,19 @@ function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, v
   let Some(top) = block.y *? 8 else {
     return Err(DecodeStorage(pixels.Overflow));
   };
-  if (left >= image.layout.width || top >= image.layout.height) {
+  if left >= image.layout.width || top >= image.layout.height {
     return Err(DecodeStorage(pixels.Bounds));
   }
   // The decoder creates packed RGB8 storage. Clip the last block to its checked layout.
   let width = image.layout.width - left;
-  let columns = if (width < 8) { width } else { 8 };
+  let columns = if width < 8 { width } else { 8 };
   let data = image.data;
   for by in 0..8 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(DecodeCancelled);
     }
     let y = top + by;
-    if (y < image.layout.height) {
+    if y < image.layout.height {
       let row = y * image.layout.stride + left * 3;
       for bx in 0..columns {
         let value = values[by * 8 + bx];
@@ -55,8 +55,8 @@ function write_block(own image: pixels.Image, block: entropy.CoefficientBlock, v
 
 // RGB8 storage repeats the unmanaged component sample in all three channels.
 pub function decode(input: [u8], limits: entropy.BlockLimits, cancelled: () => bool): Result[pixels.Image, DecodeError] {
-  let inspection = match (entropy.inspect_blocks(input, limits, cancelled)) { Ok(v) => v, Err(e) => { return Err(entropy_error(e)); } };
-  if (inspection.header.components.len() != 1) {
+  let inspection = match entropy.inspect_blocks(input, limits, cancelled) { Ok(v) => v, Err(e) => { return Err(entropy_error(e)); } };
+  if inspection.header.components.len() != 1 {
     return Err(DecodeUnsupported);
   }
   let component = inspection.header.components[0];
@@ -64,31 +64,31 @@ pub function decode(input: [u8], limits: entropy.BlockLimits, cancelled: () => b
     return Err(DecodeEntropy(entropy.EntropyHeader(header.Table)));
   };
   let quantizers = table.values;
-  if (cancelled()) {
+  if cancelled() {
     return Err(DecodeCancelled);
   }
   let layout = inspection.header.output_layout;
-  let image = match (pixels.create(layout.width, layout.height, layout.stride, pixels.RGB8, limits.headers.image)) { Ok(v) => v, Err(e) => { return Err(DecodeStorage(e)); } };
-  if (cancelled()) {
+  let image = match pixels.create(layout.width, layout.height, layout.stride, pixels.RGB8, limits.headers.image) { Ok(v) => v, Err(e) => { return Err(DecodeStorage(e)); } };
+  if cancelled() {
     return Err(DecodeCancelled);
   }
   let slot = cell_new(Some(image));
   let folded = entropy.fold_blocks(input, limits, cancelled, 0, (count: i32, block: entropy.CoefficientBlock): Result[i32, DecodeError] => {
-    if (block.component != component.id) {
+    if block.component != component.id {
       return Err(DecodeStorage(pixels.Storage));
     }
     let Some(frame) = slot.get() else {
       return Err(DecodeStorage(pixels.Storage));
     };
     slot.set(None);
-    let values = match (idct.reconstruct(block.values, quantizers, cancelled)) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
+    let values = match idct.reconstruct(block.values, quantizers, cancelled) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
     let next = write_block(pixels.Image { layout: frame.layout, data: frame.data }, block, values, cancelled)?;
     slot.set(Some(next));
     return Ok(count + 1);
   });
-  match (folded) {
+  match folded {
     Ok(done) => {
-      if (done.value != inspection.plan.output_blocks) {
+      if done.value != inspection.plan.output_blocks {
         return Err(DecodeStorage(pixels.Storage));
       }
     },
@@ -99,8 +99,8 @@ pub function decode(input: [u8], limits: entropy.BlockLimits, cancelled: () => b
       return Err(e);
     }
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(DecodeCancelled);
   }
-  return match (slot.get()) { Some(v) => Ok(v), None => Err(DecodeStorage(pixels.Storage)) };
+  return match slot.get() { Some(v) => Ok(v), None => Err(DecodeStorage(pixels.Storage)) };
 }

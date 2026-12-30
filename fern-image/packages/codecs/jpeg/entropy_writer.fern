@@ -31,7 +31,7 @@ function insert_codes(result: Codes, table: header.HuffmanTable, offset: i32, co
   let output = result;
   for j in 0..count {
     let value = table.symbols[offset + j] as i32;
-    if (!legal_symbol(value, ac) || output.sizes[value] != 0) {
+    if !legal_symbol(value, ac) || output.sizes[value] != 0 {
       return Err(EncodeError.Table);
     }
     output = Codes { bits: output.bits.with(value, code + j), sizes: output.sizes.with(value, size) };
@@ -40,7 +40,7 @@ function insert_codes(result: Codes, table: header.HuffmanTable, offset: i32, co
 }
 
 function legal_symbol(value: i32, ac: bool): bool {
-  if (!ac) {
+  if !ac {
     return value <= 11;
   }
   let size = value & 15;
@@ -52,26 +52,26 @@ function codes(table: header.HuffmanTable, ac: bool, cancelled: () => bool): Res
   let code = 0;
   let result = Codes { bits: __alloc_i32(256), sizes: __alloc_i32(256) };
   for i in 0..16 {
-    if (cancelled()) {
+    if cancelled() {
       return Err(EncodeError.Cancelled);
     }
     let count = table.counts[i] as i32;
     // The last available code is all ones and remains reserved.
-    if (code + count >= 1 << i + 1 || count > table.symbols.len() - offset) {
+    if code + count >= 1 << i + 1 || count > table.symbols.len() - offset {
       return Err(EncodeError.Table);
     }
     result = insert_codes(result, table, offset, code, count, i + 1, ac)?;
     offset += count;
     code = (code + count) * 2;
   }
-  if (offset == 0 || offset != table.symbols.len()) {
+  if offset == 0 || offset != table.symbols.len() {
     return Err(EncodeError.Table);
   }
   return Ok(result);
 }
 
 function raw_byte(writer: BitOutput, value: u8): Result[BitOutput, EncodeError] {
-  if (writer.bytes.len() >= writer.limit) {
+  if writer.bytes.len() >= writer.limit {
     return Err(EncodeError.Limit);
   }
   return Ok(BitOutput { ...writer, bytes: writer.bytes.append(value) });
@@ -82,14 +82,14 @@ function put(writer: BitOutput, value: i32, size: i32, cancelled: () => bool): R
   let bits = writer.pending << size | value;
   let used = writer.used + size;
   let w = writer;
-  while (used >= 8) {
-    if (cancelled()) {
+  while used >= 8 {
+    if cancelled() {
       return Err(EncodeError.Cancelled);
     }
     used -= 8;
     let byte = (bits >> used) as u8;
     w = raw_byte(w, byte)?;
-    if (byte == 255) {
+    if byte == 255 {
       w = raw_byte(w, 0)?;
     }
   }
@@ -98,16 +98,16 @@ function put(writer: BitOutput, value: i32, size: i32, cancelled: () => bool): R
 
 function symbol(writer: BitOutput, table: Codes, value: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let size = table.sizes[value];
-  if (size == 0) {
+  if size == 0 {
     return Err(EncodeError.MissingSymbol);
   }
   return put(writer, table.bits[value], size, cancelled);
 }
 
 function category(value: i32): i32 {
-  let magnitude = if (value < 0) { -value } else { value };
+  let magnitude = if value < 0 { -value } else { value };
   let size = 0;
-  while (magnitude > 0) {
+  while magnitude > 0 {
     size += 1;
     magnitude >>= 1;
   }
@@ -115,20 +115,20 @@ function category(value: i32): i32 {
 }
 
 function amplitude(writer: BitOutput, value: i32, size: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
-  let bits = if (value < 0) { value + (1 << size) - 1 } else { value };
+  let bits = if value < 0 { value + (1 << size) - 1 } else { value };
   return put(writer, bits, size, cancelled);
 }
 
 function check_block(values: [i32], cancelled: () => bool): Result[(), EncodeError] {
-  if (values[0] < -1024 || values[0] > 1023) {
+  if values[0] < -1024 || values[0] > 1023 {
     return Err(EncodeError.Coefficient);
   }
   for k in 1..64 {
-    if (k % 8 == 0 && cancelled()) {
+    if k % 8 == 0 && cancelled() {
       return Err(EncodeError.Cancelled);
     }
     let value = values[coefficient_order.ZIGZAG[k]];
-    if (value < -1023 || value > 1023) {
+    if value < -1023 || value > 1023 {
       return Err(EncodeError.Coefficient);
     }
   }
@@ -138,7 +138,7 @@ function check_block(values: [i32], cancelled: () => bool): Result[(), EncodeErr
 function nonzero_ac(writer: BitOutput, table: Codes, run: i32, value: i32, cancelled: () => bool): Result[BitOutput, EncodeError] {
   let w = writer;
   let remaining = run;
-  while (remaining >= 16) {
+  while remaining >= 16 {
     w = symbol(w, table, 240, cancelled)?;
     remaining -= 16;
   }
@@ -156,14 +156,14 @@ function block(writer: BitOutput, values: [i32], previous: i32, dc: Codes, ac: C
   let run = 0;
   for k in 1..64 {
     let value = values[coefficient_order.ZIGZAG[k]];
-    if (value == 0) {
+    if value == 0 {
       run += 1;
     } else {
       w = nonzero_ac(w, ac, run, value, cancelled)?;
       run = 0;
     }
   }
-  if (run > 0) {
+  if run > 0 {
     w = symbol(w, ac, 0, cancelled)?;
   }
   return Ok(w);
@@ -175,7 +175,7 @@ function align(writer: BitOutput, cancelled: () => bool): Result[BitOutput, Enco
 }
 
 function check_table_shape(table: header.HuffmanTable): Result[(), EncodeError] {
-  if (table.counts.len() != 16 || table.symbols.len() > 256) {
+  if table.counts.len() != 16 || table.symbols.len() > 256 {
     return Err(EncodeError.Shape);
   }
   return Ok(());
@@ -193,13 +193,13 @@ function write_blocks(coefficients: [i32], dc: Codes, ac: Codes, interval: i32, 
   let marker = 0;
   let blocks = coefficients.len() / 64;
   for i in 0..blocks {
-    if (cancelled()) {
+    if cancelled() {
       return Err(EncodeError.Cancelled);
     }
     let start = i * 64;
     writer = block(writer, coefficients[start:start + 64], previous, dc, ac, cancelled)?;
     previous = coefficients[start];
-    if (interval > 0 && (i + 1) % interval == 0 && i + 1 < blocks) {
+    if interval > 0 && (i + 1) % interval == 0 && i + 1 < blocks {
       writer = restart(writer, marker, cancelled)?;
       marker = (marker + 1) % 8;
       previous = 0;
@@ -209,12 +209,12 @@ function write_blocks(coefficients: [i32], dc: Codes, ac: Codes, interval: i32, 
 }
 
 function admit(length: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32): Result[(), EncodeError] {
-  if (length == 0 || length % 64 != 0) {
+  if length == 0 || length % 64 != 0 {
     return Err(EncodeError.Shape);
   }
   check_table_shape(dc)?;
   check_table_shape(ac)?;
-  if (interval < 0 || interval > 65535 || limit < 0) {
+  if interval < 0 || interval > 65535 || limit < 0 {
     return Err(EncodeError.Limit);
   }
   return Ok(());
@@ -223,14 +223,14 @@ function admit(length: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, in
 // Encode one component's complete natural-order blocks, without frame or EOI.
 pub function encode_blocks(coefficients: [i32], dc: header.HuffmanTable, ac: header.HuffmanTable, restart_interval: i32, max_output_bytes: i32, cancelled: () => bool): Result[u8[], EncodeError] {
   admit(coefficients.len(), dc, ac, restart_interval, max_output_bytes)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(EncodeError.Cancelled);
   }
   let dc_codes = codes(dc, false, cancelled)?;
   let ac_codes = codes(ac, true, cancelled)?;
   let initial = BitOutput { bytes: [], pending: 0, used: 0, limit: max_output_bytes };
   let writer = write_blocks(coefficients, dc_codes, ac_codes, restart_interval, initial, cancelled)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(EncodeError.Cancelled);
   }
   return Ok(writer.bytes);
@@ -247,7 +247,7 @@ function poison(slot: Cell[ProducerSlot], error: EncodeError): EncodeError {
 
 function take(slot: Cell[ProducerSlot], length: i32, count: i32): Result[ProducedState, EncodeError] {
   let current = slot.get();
-  if (!current.open) {
+  if !current.open {
     return Err(EncodeError.Shape);
   }
   if let Some(error) = current.failure {
@@ -256,7 +256,7 @@ function take(slot: Cell[ProducerSlot], length: i32, count: i32): Result[Produce
   let Some(state) = current.state else {
     return Err(poison(slot, EncodeError.Shape));
   };
-  if (length != 64 || state.count >= count) {
+  if length != 64 || state.count >= count {
     return Err(poison(slot, EncodeError.Shape));
   }
   // Remove the output from the cell before append operations or callbacks.
@@ -265,13 +265,13 @@ function take(slot: Cell[ProducerSlot], length: i32, count: i32): Result[Produce
 }
 
 function produced_block(state: ProducedState, values: [i32], dc: Codes, ac: Codes, interval: i32, cancelled: () => bool): Result[ProducedState, EncodeError] {
-  if (cancelled()) {
+  if cancelled() {
     return Err(EncodeError.Cancelled);
   }
   let output = state.output;
   let previous = state.previous;
   let marker = state.marker;
-  if (interval > 0 && state.count > 0 && state.count % interval == 0) {
+  if interval > 0 && state.count > 0 && state.count % interval == 0 {
     output = restart(output, marker, cancelled)?;
     previous = 0;
     marker = (marker + 1) % 8;
@@ -284,7 +284,7 @@ function restore(slot: Cell[ProducerSlot], result: Result[ProducedState, EncodeE
   if let Some(error) = slot.get().failure {
     return Err(error);
   }
-  match (result) {
+  match result {
     Ok(state) => {
       slot.set(ProducerSlot { state: Some(state), failure: None, open: true });
     },
@@ -306,16 +306,16 @@ function close(slot: Cell[ProducerSlot]): Result[ProducedState, EncodeError] {
   if let Some(error) = current.failure {
     return Err(error);
   }
-  return match (current.state) { Some(state) => Ok(state), None => Err(EncodeError.Shape) };
+  return match current.state { Some(state) => Ok(state), None => Err(EncodeError.Shape) };
 }
 
 function admit_producer(count: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32): Result[(), EncodeError] {
-  if (count <= 0) {
+  if count <= 0 {
     return Err(EncodeError.Shape);
   }
   check_table_shape(dc)?;
   check_table_shape(ac)?;
-  if (interval < 0 || interval > 65535 || limit < 0) {
+  if interval < 0 || interval > 65535 || limit < 0 {
     return Err(EncodeError.Limit);
   }
   return Ok(());
@@ -323,7 +323,7 @@ function admit_producer(count: i32, dc: header.HuffmanTable, ac: header.HuffmanT
 
 function produced_state(count: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32, cancelled: () => bool): Result[(Codes, Codes, ProducedState), EncodeError] {
   admit_producer(count, dc, ac, interval, limit)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(EncodeError.Cancelled);
   }
   let dc_codes = codes(dc, false, cancelled)?;
@@ -334,35 +334,35 @@ function produced_state(count: i32, dc: header.HuffmanTable, ac: header.HuffmanT
 
 // The producer supplies exactly count complete blocks through a synchronous consumer.
 pub function encode_produced[S, E](source: S, count: i32, dc: header.HuffmanTable, ac: header.HuffmanTable, interval: i32, limit: i32, cancelled: () => bool, produce: (S, ([i32]) => Result[(), EncodeError]) => Result[(), E]): Result[u8[], ProducerError[E]] {
-  let (dc_codes, ac_codes, initial) = match (produced_state(count, dc, ac, interval, limit, cancelled)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
+  let (dc_codes, ac_codes, initial) = match produced_state(count, dc, ac, interval, limit, cancelled) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
   let slot = cell_new(ProducerSlot { state: Some(initial), failure: None, open: true });
   let result = produce(source, (values: [i32]): Result[(), EncodeError] => accept(slot, values, count, dc_codes, ac_codes, interval, cancelled));
-  let state = match (close(slot)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
+  let state = match close(slot) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
   if let Err(error) = result {
     return Err(ProducerSource(error));
   }
-  if (state.count != count) {
+  if state.count != count {
     return Err(ProducerEncode(EncodeError.Shape));
   }
-  let output = match (align(state.output, cancelled)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
-  if (cancelled()) {
+  let output = match align(state.output, cancelled) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
+  if cancelled() {
     return Err(ProducerEncode(EncodeError.Cancelled));
   }
   return Ok(output.bytes);
 }
 
 function scan_component(item: ScanComponent, tables: ScanTables): Result[(), EncodeError] {
-  if (item.horizontal < 1 || item.horizontal > 4 || item.vertical < 1 || item.vertical > 4) {
+  if item.horizontal < 1 || item.horizontal > 4 || item.vertical < 1 || item.vertical > 4 {
     return Err(EncodeError.Shape);
   }
-  if (item.dc < 0 || item.dc >= tables.dc.len() || item.ac < 0 || item.ac >= tables.ac.len()) {
+  if item.dc < 0 || item.dc >= tables.dc.len() || item.ac < 0 || item.ac >= tables.ac.len() {
     return Err(EncodeError.Table);
   }
   return Ok(());
 }
 
 function scan_table_shapes(tables: ScanTables): Result[(), EncodeError] {
-  if (tables.dc.len() < 1 || tables.dc.len() > 2 || tables.ac.len() < 1 || tables.ac.len() > 2) {
+  if tables.dc.len() < 1 || tables.dc.len() > 2 || tables.ac.len() < 1 || tables.ac.len() > 2 {
     return Err(EncodeError.Shape);
   }
   for table in tables.dc {
@@ -375,7 +375,7 @@ function scan_table_shapes(tables: ScanTables): Result[(), EncodeError] {
 }
 
 function scan_shape(components: [ScanComponent], tables: ScanTables): Result[i32, EncodeError] {
-  if (components.len() < 1 || components.len() > 4) {
+  if components.len() < 1 || components.len() > 4 {
     return Err(EncodeError.Shape);
   }
   scan_table_shapes(tables)?;
@@ -384,19 +384,19 @@ function scan_shape(components: [ScanComponent], tables: ScanTables): Result[i32
     scan_component(item, tables)?;
     units += item.horizontal * item.vertical;
   }
-  if (components.len() > 1 && units > 10) {
+  if components.len() > 1 && units > 10 {
     return Err(EncodeError.Shape);
   }
-  return Ok(if (components.len() == 1) { 1 } else { units });
+  return Ok(if components.len() == 1 { 1 } else { units });
 }
 
 function scan_admit(components: [ScanComponent], tables: ScanTables, options: ScanOptions): Result[(i32, i32), EncodeError] {
-  if (options.mcus <= 0) {
+  if options.mcus <= 0 {
     return Err(EncodeError.Shape);
   }
   let units = scan_shape(components, tables)?;
   let count = options.mcus as i64 * (units as i64);
-  if (options.restart_interval < 0 || options.restart_interval > 65535 || options.max_output_bytes < 0 || count > 2147483647i64) {
+  if options.restart_interval < 0 || options.restart_interval > 65535 || options.max_output_bytes < 0 || count > 2147483647i64 {
     return Err(EncodeError.Limit);
   }
   return Ok((units, count as i32));
@@ -412,7 +412,7 @@ function scan_codes(tables: header.HuffmanTable[], ac: bool, cancelled: () => bo
 
 function scan_prepare(components: [ScanComponent], tables: ScanTables, options: ScanOptions, cancelled: () => bool): Result[(ScanPrepared, ScanState), EncodeError] {
   let (units, count) = scan_admit(components, tables, options)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(EncodeError.Cancelled);
   }
   let dc = scan_codes(tables.dc, false, cancelled)?;
@@ -421,13 +421,13 @@ function scan_prepare(components: [ScanComponent], tables: ScanTables, options: 
   let copied: ScanComponent[] = [];
   let previous: i32[] = [];
   for i in 0..components.len() {
-    if (cancelled()) {
+    if cancelled() {
       return Err(EncodeError.Cancelled);
     }
     let item = components[i];
     copied = copied.append(item);
     previous = previous.append(0);
-    let blocks = if (components.len() == 1) { units } else { item.horizontal * item.vertical };
+    let blocks = if components.len() == 1 { units } else { item.horizontal * item.vertical };
     for j in 0..blocks {
       members = members.append(i);
     }
@@ -448,7 +448,7 @@ function scan_poison(slot: Cell[ScanSlot], error: EncodeError): EncodeError {
 
 function scan_take(slot: Cell[ScanSlot], length: i32, count: i32): Result[ScanState, EncodeError] {
   let current = slot.get();
-  if (!current.open) {
+  if !current.open {
     return Err(EncodeError.Shape);
   }
   if let Some(error) = current.failure {
@@ -457,7 +457,7 @@ function scan_take(slot: Cell[ScanSlot], length: i32, count: i32): Result[ScanSt
   let Some(state) = current.state else {
     return Err(scan_poison(slot, EncodeError.Shape));
   };
-  if (length != 64 || state.count >= count) {
+  if length != 64 || state.count >= count {
     return Err(scan_poison(slot, EncodeError.Shape));
   }
   slot.set(ScanSlot { state: None, failure: None, open: true });
@@ -465,7 +465,7 @@ function scan_take(slot: Cell[ScanSlot], length: i32, count: i32): Result[ScanSt
 }
 
 function scan_block(state: ScanState, values: [i32], prepared: ScanPrepared, interval: i32, cancelled: () => bool): Result[ScanState, EncodeError] {
-  if (cancelled()) {
+  if cancelled() {
     return Err(EncodeError.Cancelled);
   }
   let output = state.output;
@@ -473,7 +473,7 @@ function scan_block(state: ScanState, values: [i32], prepared: ScanPrepared, int
   let marker = state.marker;
   let units = prepared.members.len();
   let mcu_start = state.count % units == 0;
-  if (interval > 0 && state.count > 0 && mcu_start && state.count / units % interval == 0) {
+  if interval > 0 && state.count > 0 && mcu_start && state.count / units % interval == 0 {
     output = restart(output, marker, cancelled)?;
     for i in 0..previous.len() {
       previous = previous.with(i, 0);
@@ -493,7 +493,7 @@ function scan_accept(slot: Cell[ScanSlot], values: [i32], prepared: ScanPrepared
   if let Some(first) = slot.get().failure {
     return Err(first);
   }
-  match (result) {
+  match result {
     Ok(next) => {
       slot.set(ScanSlot { state: Some(next), failure: None, open: true });
     },
@@ -510,23 +510,23 @@ function scan_close(slot: Cell[ScanSlot]): Result[ScanState, EncodeError] {
   if let Some(first) = current.failure {
     return Err(first);
   }
-  return match (current.state) { Some(state) => Ok(state), None => Err(EncodeError.Shape) };
+  return match current.state { Some(state) => Ok(state), None => Err(EncodeError.Shape) };
 }
 
 // Produce complete natural-order blocks in component order within each MCU.
 pub function encode_mcus_produced[S, E](source: S, components: [ScanComponent], tables: ScanTables, options: ScanOptions, cancelled: () => bool, produce: (S, ([i32]) => Result[(), EncodeError]) => Result[(), E]): Result[u8[], ProducerError[E]] {
-  let (prepared, initial) = match (scan_prepare(components, tables, options, cancelled)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
+  let (prepared, initial) = match scan_prepare(components, tables, options, cancelled) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
   let slot = cell_new(ScanSlot { state: Some(initial), failure: None, open: true });
   let result = produce(source, (values: [i32]): Result[(), EncodeError] => scan_accept(slot, values, prepared, options.restart_interval, cancelled));
-  let state = match (scan_close(slot)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
+  let state = match scan_close(slot) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
   if let Err(error) = result {
     return Err(ProducerSource(error));
   }
-  if (state.count != prepared.blocks) {
+  if state.count != prepared.blocks {
     return Err(ProducerEncode(EncodeError.Shape));
   }
-  let output = match (align(state.output, cancelled)) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
-  if (cancelled()) {
+  let output = match align(state.output, cancelled) { Ok(v) => v, Err(e) => { return Err(ProducerEncode(e)); } };
+  if cancelled() {
     return Err(ProducerEncode(EncodeError.Cancelled));
   }
   return Ok(output.bytes);

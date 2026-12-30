@@ -8,7 +8,7 @@ function never(): bool {
 }
 
 function name(error: entropy_writer.EncodeError): string {
-  return match (error) {
+  return match error {
     entropy_writer.Shape => "Shape", entropy_writer.Table => "Table",
     entropy_writer.MissingSymbol => "MissingSymbol", entropy_writer.Coefficient => "Coefficient",
     entropy_writer.Limit => "Limit", entropy_writer.Cancelled => "Cancelled",
@@ -16,7 +16,7 @@ function name(error: entropy_writer.EncodeError): string {
 }
 
 function produced(values: [i32], dc: header.HuffmanTable, ac: header.HuffmanTable, restart: i32, limit: i32): Result[u8[], entropy_writer.EncodeError] {
-  let count = if (values.len() % 64 == 0) { values.len() / 64 } else { 0 };
+  let count = if values.len() % 64 == 0 { values.len() / 64 } else { 0 };
   let result = entropy_writer.encode_produced(
     values, count, dc, ac, restart, limit, never,
     (source: [i32], consume: ([i32]) => Result[(), entropy_writer.EncodeError]): Result[(), entropy_writer.EncodeError] => {
@@ -26,23 +26,23 @@ function produced(values: [i32], dc: header.HuffmanTable, ac: header.HuffmanTabl
       return Ok(());
     },
   );
-  return match (result) { Ok(v) => Ok(v), Err(entropy_writer.ProducerEncode(e)) => Err(e), Err(entropy_writer.ProducerSource(e)) => Err(e) };
+  return match result { Ok(v) => Ok(v), Err(entropy_writer.ProducerEncode(e)) => Err(e), Err(entropy_writer.ProducerSource(e)) => Err(e) };
 }
 
 function equal(left: Result[u8[], entropy_writer.EncodeError], right: Result[u8[], entropy_writer.EncodeError]): bool {
-  match (left) {
+  match left {
     Err(a) => {
-      return match (right) { Err(b) => a == b, _ => false };
+      return match right { Err(b) => a == b, _ => false };
     },
     Ok(a) => {
       let Ok(b) = right else {
         return false;
       };
-      if (a.len() != b.len()) {
+      if a.len() != b.len() {
         return false;
       }
       for i in 0..a.len() {
-        if (a[i] != b[i]) {
+        if a[i] != b[i] {
           return false;
         }
       }
@@ -55,7 +55,7 @@ function emit_case(path: string): i32 {
   let Ok(data) = read_file_bytes(path) else {
     return 2;
   };
-  if (data.len() < 44) {
+  if data.len() < 44 {
     return 3;
   }
   let Ok(restart) = binary.read_u32_be(data, 0) else {
@@ -67,7 +67,7 @@ function emit_case(path: string): i32 {
   let tables: header.HuffmanTable[] = [];
   let at = 8;
   for table_index in 0..2 {
-    if (data.len() - at < 18) {
+    if data.len() - at < 18 {
       return 3;
     }
     let counts: u8[] = [];
@@ -76,7 +76,7 @@ function emit_case(path: string): i32 {
     }
     let count = data[at + 16] as i32 * 256 + data[at + 17] as i32;
     at += 18;
-    if (count > data.len() - at) {
+    if count > data.len() - at {
       return 3;
     }
     let symbols: u8[] = [];
@@ -86,11 +86,11 @@ function emit_case(path: string): i32 {
     at += count;
     tables = tables.append(header.HuffmanTable { counts: counts, symbols: symbols });
   }
-  if ((data.len() - at) % 4 != 0) {
+  if (data.len() - at) % 4 != 0 {
     return 3;
   }
   let values: i32[] = [];
-  while (at < data.len()) {
+  while at < data.len() {
     let Ok(value) = binary.read_u32_be(data, at) else {
       return 3;
     };
@@ -99,10 +99,10 @@ function emit_case(path: string): i32 {
   }
   let legacy = entropy_writer.encode_blocks(values, tables[0], tables[1], restart as i32, limit as i32, never);
   let result = produced(values, tables[0], tables[1], restart as i32, limit as i32);
-  if (!equal(legacy, result)) {
+  if !equal(legacy, result) {
     return 6;
   }
-  match (result) {
+  match result {
     Ok(output) => {
       print(path + " ok " + hex.encode(output));
     },
@@ -115,12 +115,12 @@ function emit_case(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit_case(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

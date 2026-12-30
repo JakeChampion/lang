@@ -20,7 +20,7 @@ function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
   let n = 0;
   for y in r.y..r.y + r.h {
     for x in r.x..r.x + r.w {
-      if (f.pixel(x, y) == color) {
+      if f.pixel(x, y) == color {
         n += 1;
       }
     }
@@ -32,7 +32,7 @@ function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
 function score(flags: bool[]): string {
   let n = 0;
   for f in flags {
-    if (f) {
+    if f {
       n += 1;
     }
   }
@@ -51,7 +51,7 @@ function paint(f: draw.Frame, m: board.Model, below: i32): () {
 
 function button(m: board.Model, key_label: string): look.Rect {
   for b in m.buttons(1080, 660) {
-    if (b.label == key_label) {
+    if b.label == key_label {
       return b.rect;
     }
   }
@@ -134,7 +134,7 @@ function test_clip_keys(): test.TestOutcome {
   let (pinned, _) = board.update(m, board.Held(0));
   paint(f, pinned, 0);
   let pin = look.Rect { ...key, x: key.x + key.w - key.h, w: key.h };
-  if (count(f, pin, theme.dark().dim) == 0) {
+  if count(f, pin, theme.dark().dim) == 0 {
     return test.fail("a kept text has no pin");
   }
   let shown = screen.preview("a\nb\tc" + "x".repeat(100));
@@ -200,7 +200,7 @@ function test_hand(): test.TestOutcome {
   let empty = look.Rect { x: 0, y: 0, w: at.x, h: 660 };
   let icons_in = 0;
   for b in m.buttons(1116, 660) {
-    if (b.rect.x < at.x) {
+    if b.rect.x < at.x {
       icons_in += count(f, b.rect, look.ink());
     }
   }
@@ -219,9 +219,9 @@ function test_sizes(): test.TestOutcome {
     let (m, _) = board.update(board.start(), board.Prefs(settings.defaults(), dp));
     paint(f, m, 0);
     for b in m.buttons(w, h) {
-      match (b.key) {
+      match b.key {
         keys.Letter(c) => {
-          if (count(f, b.rect, look.surface()) < b.rect.w * b.rect.h / 2 || count(f, b.rect, look.ink()) == 0) {
+          if count(f, b.rect, look.surface()) < b.rect.w * b.rect.h / 2 || count(f, b.rect, look.ink()) == 0 {
             bad += c + w.to_string() + " ";
           }
         },
@@ -246,7 +246,7 @@ function test_icons(): test.TestOutcome {
       let all = look.Rect { x: 0, y: 0, w: 300, h: 300 };
       let drawn = r.w * r.h - count(f, r, look.bg());
       let outside = 300 * 300 - count(f, all, look.bg()) - drawn;
-      if (drawn < side * side / 100 || outside != 0) {
+      if drawn < side * side / 100 || outside != 0 {
         bad += side.to_string() + ":" + drawn.to_string() + ":" + outside.to_string() + " ";
       }
     }
@@ -350,13 +350,13 @@ function test_words(): test.TestOutcome {
   let fs = test_fonts();
   for layer in [keys.Signs, keys.Others] {
     for b in keys.typing(1080, 660, layer, 0, false, language.of(0), false) {
-      if (b.label.len() > 0 && text.width(fs, 0, 40, b.label) == 0) {
+      if b.label.len() > 0 && text.width(fs, 0, 40, b.label) == 0 {
         return test.fail("the font of the keys does not draw \"" + b.label + "\"");
       }
     }
   }
   for w in words {
-    if (!matrix.covers(w.to_ascii_upper())) {
+    if !matrix.covers(w.to_ascii_upper()) {
       return test.fail("the font does not draw \"" + w + "\"");
     }
   }
@@ -368,10 +368,10 @@ function test_words(): test.TestOutcome {
   let low = screen.forget_rect(1080, 2400);
   let plain = count(f, low, look.bg());
   let page2 = screen.page(text.new_cache(), f, test_fonts(), false, board.NO_MODEL, 12, "EMOJI FONT X.TTF CBDT");
-  if (granted != 0 || count(f, all, look.red()) == 0) {
+  if granted != 0 || count(f, all, look.red()) == 0 {
     return test.fail("the page shows a missing permission in red, and only then");
   }
-  if (plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12).to_ascii_upper()) || !matrix.covers(screen.forget_question(12))) {
+  if plain != low.w * low.h || count(f, low, look.bg()) == plain || !matrix.covers(screen.forget_line(12).to_ascii_upper()) || !matrix.covers(screen.forget_question(12)) {
     return test.fail("the page shows the line that forgets the learned words, and only with learned words");
   }
   return test.assert_true(count(f, all, look.bg()) < 1080 * 2400);
@@ -382,7 +382,7 @@ function test_words(): test.TestOutcome {
 // place close it. With no learned words, the line opens nothing. With no
 // dialog, a tap at the place of the FORGET button forgets nothing.
 function test_forget_dialog(): test.TestOutcome {
-  let name = (t: screen.Tap): string => match (t) {
+  let name = (t: screen.Tap): string => match t {
     screen.Ignore => "ignore",
     screen.Ask => "ask",
     screen.Forget => "forget",
@@ -424,7 +424,7 @@ function test_settings_page(): test.TestOutcome {
     let low = screen.forget_rect(w, h);
     let list = screen.features_rect(w, h);
     let tap = screen.forget_tap(false, true, w, h, (button.x + button.w / 2) as f32, (button.y + button.h / 2) as f32);
-    let opens = match (tap) {
+    let opens = match tap {
       screen.Settings => true,
       _ => false,
     };
@@ -452,7 +452,7 @@ function test_settings_page(): test.TestOutcome {
 // button of each word, the buttons below the list, and the line that adds
 // a word. That line then has the word that the person types.
 function test_words_page(): test.TestOutcome {
-  let name = (t: words.Tap): string => match (t) {
+  let name = (t: words.Tap): string => match t {
     words.Nothing => "none",
     words.Back => "back",
     words.Add => "add",
@@ -469,7 +469,7 @@ function test_words_page(): test.TestOutcome {
     let at = (count: i32, from: i32, r: look.Rect): string => name(words.tap(count, from, w, h, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32));
     let feet = (count: i32, from: i32): string => [at(count, from, words.foot_rect(w, h, 0)), at(count, from, words.foot_rect(w, h, 1)), at(count, from, words.foot_rect(w, h, 2))].join(",");
     let got = [feet(23, 0), feet(23, 10), feet(23, 20), feet(0, 0), at(23, 20, words.remove_rect(w, h, 2)), at(23, 20, words.remove_rect(w, h, 3)), at(23, 0, words.add_rect(w, h))].join(" ");
-    if (out.len() == 0 || out[0] != got) {
+    if out.len() == 0 || out[0] != got {
       out = out.append(got);
     }
     let f = draw.offscreen(w, h);
@@ -565,12 +565,12 @@ function test_themes(): test.TestOutcome {
     for y in 0..660 {
       for x in 0..1080 {
         let (was, now) = (f.pixel(x, y), g.pixel(x, y));
-        if (now == d.back) {
+        if now == d.back {
           black += 1;
         }
-        if (was == d.back || was == d.key) {
+        if was == d.back || was == d.key {
           seen += 1;
-          if (now != (if (was == d.back) { l.back } else { l.key })) {
+          if now != (if was == d.back { l.back } else { l.key }) {
             wrong += 1;
           }
         }
@@ -586,7 +586,7 @@ function test_themes(): test.TestOutcome {
 function luminance(color: i32): f64 {
   let part = (v: i32): f64 => {
     let x = v as f64 / 255.0;
-    return if (x <= 0.04045) { x / 12.92 } else { ((x + 0.055) / 1.055).pow(2.4) };
+    return if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).pow(2.4) };
   };
   return 0.2126 * part(color & 255) + 0.7152 * part(color >> 8 & 255) + 0.0722 * part(color >> 16 & 255);
 }

@@ -3,7 +3,7 @@ import "./typeref";
 import "./util";
 
 pub function desugar_trait_params(mod: ast.Module, traits: string[], spelled: bool): ast.Module {
-  if (traits.len() == 0) {
+  if traits.len() == 0 {
     return mod;
   }
   let funcs: ast.FuncDecl[] = [];
@@ -14,7 +14,7 @@ pub function desugar_trait_params(mod: ast.Module, traits: string[], spelled: bo
 }
 
 function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bool): ast.FuncDecl {
-  if (fd.impl_trait.len() > 0) {
+  if fd.impl_trait.len() > 0 {
     return fd;
   }
   let params: ast.ParamDecl[] = [];
@@ -23,7 +23,7 @@ function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bo
   let all_type_params = fd.all_type_params;
   for p in fd.params {
     let tr = typeref.parse_type_ref(p.type_name);
-    if (tr.array_depth > 0 || tr.is_tuple || tr.is_fn || tr.is_view || !util.has_str(traits, tr.base) || util.has_str(all_type_params, tr.base)) {
+    if tr.array_depth > 0 || tr.is_tuple || tr.is_fn || tr.is_view || !util.has_str(traits, tr.base) || util.has_str(all_type_params, tr.base) {
       params = params.append(p);
       continue;
     }
@@ -39,11 +39,11 @@ function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bo
 function fresh_trait_param(want: string, taken: string[], spelled: bool): string {
   let name = want;
   let n = 1;
-  while (util.has_str(taken, name) || util.has_str(taken, "0_" + name)) {
+  while util.has_str(taken, name) || util.has_str(taken, "0_" + name) {
     name = want + util.i32_to_string(n);
     n += 1;
   }
-  if (spelled) {
+  if spelled {
     return "0_" + name;
   }
   return name;

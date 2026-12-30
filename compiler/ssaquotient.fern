@@ -7,19 +7,19 @@ import "./util";
 
 pub function shared_quotients(f: ssasem.Func): ssasem.Func {
   let divisor = shared_divisors(f);
-  if (!divisor.any) {
+  if !divisor.any {
     return f;
   }
   let gs = grouped(f, divisor);
-  if (!gs.any) {
+  if !gs.any {
     return f;
   }
   let values = f.values;
   let quotient = util.minus_ones(gs.x.len());
   for g in 0..gs.x.len() {
-    if (gs.has_div[g] && gs.has_rem[g]) {
+    if gs.has_div[g] && gs.has_rem[g] {
       let lead = f.graph.blocks[gs.block[g]].insts[gs.index[g]];
-      if (lead.op == ast.DivOp) {
+      if lead.op == ast.DivOp {
         quotient = quotient.with(g, lead.result);
       } else {
         quotient = quotient.with(g, values.len());
@@ -36,16 +36,16 @@ pub function shared_quotients(f: ssasem.Func): ssasem.Func {
     for ins in blk.insts {
       let k = member[ii];
       let q: i32 = -1;
-      if (k >= 0) {
+      if k >= 0 {
         q = quotient[k];
       }
       let leads = k >= 0 && gs.block[k] == bi && gs.index[k] == ii;
-      if (q < 0 || leads && ins.op == ast.DivOp) {
+      if q < 0 || leads && ins.op == ast.DivOp {
         insts = insts.append(ins);
-      } else if (ins.op == ast.DivOp) {
+      } else if ins.op == ast.DivOp {
         insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [q], imm: 0, str: "", counted: false });
       } else {
-        if (leads) {
+        if leads {
           insts = insts.append(ssa.SInst { op: ast.DivOp, ir_kind: 0, kind_tag: ssa.BINARY, result: q, args: ins.args, imm: 0, str: "", counted: false });
         }
         let product = values.len();
@@ -78,7 +78,7 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
   let by_pre = util.minus_ones(2 * n);
   let member: i32[][] = [];
   for bi in 0..n {
-    if (d.pre[bi] >= 0) {
+    if d.pre[bi] >= 0 {
       by_pre = by_pre.with(d.pre[bi], bi);
     }
     member = member.append(util.minus_ones(f.graph.blocks[bi].insts.len()));
@@ -89,22 +89,22 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
   let newest = util.minus_ones(f.values.len());
   let older: i32[] = [];
   for at in by_pre {
-    if (at < 0) {
+    if at < 0 {
       continue;
     }
     let ii = 0;
     let groups = util.minus_ones(f.graph.blocks[at].insts.len());
     for ins in f.graph.blocks[at].insts {
-      if (divides(f, divisor, ins)) {
+      if divides(f, divisor, ins) {
         let g = gs.x.len();
         let c = newest[ins.args[0]];
-        while (c >= 0) {
-          if (c < g && same_divisor(divisor, gs.y[c], ins.args[1]) && ssadeps.dom_holds(d, at, gs.block[c])) {
+        while c >= 0 {
+          if c < g && same_divisor(divisor, gs.y[c], ins.args[1]) && ssadeps.dom_holds(d, at, gs.block[c]) {
             g = c;
           }
           c = older[c];
         }
-        if (g == gs.x.len()) {
+        if g == gs.x.len() {
           older = older.append(newest[ins.args[0]]);
           newest = newest.with(ins.args[0], g);
           gs = Groups {
@@ -112,12 +112,12 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
             index: gs.index.append(ii), has_div: gs.has_div.append(false), has_rem: gs.has_rem.append(false),
           };
         }
-        if (ins.op == ast.DivOp) {
+        if ins.op == ast.DivOp {
           gs = Groups { ...gs, has_div: gs.has_div.with(g, true) };
         } else {
           gs = Groups { ...gs, has_rem: gs.has_rem.with(g, true) };
         }
-        if (gs.has_div[g] && gs.has_rem[g]) {
+        if gs.has_div[g] && gs.has_rem[g] {
           gs = Groups { ...gs, any: true };
         }
         groups = groups.with(ii, g);
@@ -136,9 +136,9 @@ function shared_divisors(f: ssasem.Func): Divisors {
   let value = __alloc_i64(f.values.len());
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < known.len() && ssasem.is_integer(f.values[ins.result])) {
+      if ins.kind_tag == ssa.CONST_INT && ins.result >= 0 && ins.result < known.len() && ssasem.is_integer(f.values[ins.result]) {
         let c = ins.imm as i64;
-        if (ins.str != "") {
+        if ins.str != "" {
           c = util.lit_to_i64(ins.str);
         }
         known = known.with(ins.result, true);
@@ -149,25 +149,25 @@ function shared_divisors(f: ssasem.Func): Divisors {
   let out = Divisors { constant: known, shared: __alloc_bool(f.values.len()), value: value, any: false };
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (ins.result < 0 || ins.result >= known.len() || !ssasem.is_integer(f.values[ins.result])) {
+      if ins.result < 0 || ins.result >= known.len() || !ssasem.is_integer(f.values[ins.result]) {
         continue;
       }
       let c = value[ins.result];
       let ok = known[ins.result];
-      if (ins.kind_tag == ssasem.cast() && ins.args.len() == 1 && known[ins.args[0]]) {
+      if ins.kind_tag == ssasem.cast() && ins.args.len() == 1 && known[ins.args[0]] {
         c = value[ins.args[0]];
         let t = f.values[ins.result];
         ok = c >= 0i64 && c <= 2147483647i64 && (!ssasem.is_u8(t) || c <= 255i64) && (!ssasem.is_u16(t) || c <= 65535i64) && (!ssasem.is_i16(t) || c <= 32767i64);
         out = Divisors { ...out, constant: out.constant.with(ins.result, true) };
       }
-      if (ins.kind_tag == ssa.BINARY && ins.op == ast.RemOp && ins.args.len() == 2 && !out.constant[ins.args[1]]) {
+      if ins.kind_tag == ssa.BINARY && ins.op == ast.RemOp && ins.args.len() == 2 && !out.constant[ins.args[1]] {
         out = Divisors { ...out, any: true };
       }
       let mag = c;
-      if (mag < 0i64) {
+      if mag < 0i64 {
         mag = 0i64 - mag;
       }
-      if (ok && mag > 1i64 && (mag & mag - 1i64) != 0i64) {
+      if ok && mag > 1i64 && (mag & mag - 1i64) != 0i64 {
         out = Divisors { ...out, shared: out.shared.with(ins.result, true), value: out.value.with(ins.result, c), any: true };
       }
     }
@@ -181,7 +181,7 @@ function divides(f: ssasem.Func, divisor: Divisors, ins: ssa.SInst): bool {
 }
 
 function same_divisor(divisor: Divisors, a: i32, b: i32): bool {
-  if (divisor.shared[a] && divisor.shared[b]) {
+  if divisor.shared[a] && divisor.shared[b] {
     return divisor.value[a] == divisor.value[b];
   }
   return a == b;

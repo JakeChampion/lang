@@ -57,10 +57,10 @@ function test_header(): test.TestOutcome {
   let Ok(img) = elf.parse(image()) else {
     return test.fail("parse refused the image");
   };
-  if (img.kind != elf.ET_EXEC || img.machine != elf.EM_AARCH64) {
+  if img.kind != elf.ET_EXEC || img.machine != elf.EM_AARCH64 {
     return test.fail("kind " + img.kind.to_string() + " machine " + img.machine.to_string());
   }
-  if (img.entry != 0x401000 as u64) {
+  if img.entry != 0x401000 as u64 {
     return test.fail("entry " + img.entry.to_string());
   }
   return test.assert_eq(img.segments.len(), 3);
@@ -71,24 +71,24 @@ function test_segments(): test.TestOutcome {
     return test.fail("parse refused the image");
   };
   let loads = img.loads();
-  if (loads.len() != 2) {
+  if loads.len() != 2 {
     return test.fail("loads " + loads.len().to_string() + ", want 2");
   }
   let text = loads[0];
   let data = loads[1];
-  if (!text.executable() || !text.readable() || text.writable()) {
+  if !text.executable() || !text.readable() || text.writable() {
     return test.fail("the text segment has flags " + text.flags.to_string());
   }
-  if (!data.writable() || data.executable()) {
+  if !data.writable() || data.executable() {
     return test.fail("the data segment has flags " + data.flags.to_string());
   }
-  if (text.address != 0x401000 as u64 || text.offset != 232 as u64 || text.file_size != 4 as u64 || text.align != 4096 as u64) {
+  if text.address != 0x401000 as u64 || text.offset != 232 as u64 || text.file_size != 4 as u64 || text.align != 4096 as u64 {
     return test.fail("the text segment is misread");
   }
-  if (data.address != 0x402000 as u64 || data.physical != 0x402000 as u64 || data.file_size != 8 as u64 || data.memory_size != 16 as u64) {
+  if data.address != 0x402000 as u64 || data.physical != 0x402000 as u64 || data.file_size != 8 as u64 || data.memory_size != 16 as u64 {
     return test.fail("the data segment is misread");
   }
-  if (img.segments[1].is_load() || img.segments[1].kind != elf.PT_NOTE) {
+  if img.segments[1].is_load() || img.segments[1].kind != elf.PT_NOTE {
     return test.fail("the note is not a note");
   }
   return test.pass();
@@ -103,17 +103,17 @@ function test_bytes(): test.TestOutcome {
   let Ok(text) = loads[0].bytes(b) else {
     return test.fail("the text bytes are cut");
   };
-  if (text.len() != 4 || text[0] != 0xd5u8 || text[3] != 0x1fu8) {
+  if text.len() != 4 || text[0] != 0xd5u8 || text[3] != 0x1fu8 {
     return test.fail("the text bytes are misread");
   }
   let Ok(data) = loads[1].bytes(b) else {
     return test.fail("the data bytes are cut");
   };
-  if (data.len() != 8 || data[0] != 1u8 || data[7] != 8u8) {
+  if data.len() != 8 || data[0] != 1u8 || data[7] != 8u8 {
     return test.fail("the data bytes are misread");
   }
   let cut = elf.Segment { ...loads[1], file_size: 9 as u64 };
-  match (cut.bytes(b)) {
+  match cut.bytes(b) {
     Ok(got) => {
       return test.fail("a segment beyond the image gave " + got.len().to_string() + " bytes");
     },
@@ -136,12 +136,12 @@ function test_file_bytes_above_memory(): test.TestOutcome {
   let Ok(img) = elf.parse(b) else {
     return test.fail("parse refused the image");
   };
-  match (img.segments[0].bytes(b)) {
+  match img.segments[0].bytes(b) {
     Ok(_) => {
       return test.fail("a load segment with more file bytes than memory was read");
     },
     Err(e) => {
-      if (!e.message().contains("more bytes in the file than in memory")) {
+      if !e.message().contains("more bytes in the file than in memory") {
         return test.fail("the refusal is " + e.message());
       }
     }
@@ -167,7 +167,7 @@ function layout_of(b: u8[]): i32 {
   let Ok(img) = elf.parse(b) else {
     return -2;
   };
-  match (img.layout_fault()) {
+  match img.layout_fault() {
     Some(e) => {
       return e.offset;
     },
@@ -199,7 +199,7 @@ function test_layout(): test.TestOutcome {
   ];
   let n = 0;
   for c in checks {
-    if (c.0 != c.1) {
+    if c.0 != c.1 {
       return test.fail("check " + n.to_string() + " gives " + c.0.to_string() + ", want " + c.1.to_string());
     }
     n += 1;
@@ -209,48 +209,48 @@ function test_layout(): test.TestOutcome {
 
 function test_refusals(): test.TestOutcome {
   let bad_magic = image().with(1, 0x46u8);
-  match (elf.parse(bad_magic)) {
+  match elf.parse(bad_magic) {
     Ok(img) => {
       return test.fail("a bad magic parsed");
     },
     Err(e) => {
-      if (!e.message().contains("magic")) {
+      if !e.message().contains("magic") {
         return test.fail(e.message());
       }
     }
   }
-  match (elf.parse(image().with(4, 1u8))) {
+  match elf.parse(image().with(4, 1u8)) {
     Ok(img) => {
       return test.fail("an ELF32 class parsed");
     },
     Err(e) => {
-      if (!e.message().contains("ELF64")) {
+      if !e.message().contains("ELF64") {
         return test.fail(e.message());
       }
     }
   }
-  match (elf.parse(image().with(5, 2u8))) {
+  match elf.parse(image().with(5, 2u8)) {
     Ok(img) => {
       return test.fail("a big-endian image parsed");
     },
     Err(e) => {
-      if (!e.message().contains("little-endian")) {
+      if !e.message().contains("little-endian") {
         return test.fail(e.message());
       }
     }
   }
-  match (elf.parse(header(62, 1, 2))) {
+  match elf.parse(header(62, 1, 2)) {
     Ok(img) => {
       return test.fail("program headers beyond the image parsed");
     },
     Err(e) => {
-      if (!e.message().contains("beyond the image")) {
+      if !e.message().contains("beyond the image") {
         return test.fail(e.message());
       }
     }
   }
   let short: u8[] = [0x7fu8, 0x45u8, 0x4cu8, 0x46u8];
-  match (elf.parse(short)) {
+  match elf.parse(short) {
     Ok(img) => {
       return test.fail("a short image parsed");
     },

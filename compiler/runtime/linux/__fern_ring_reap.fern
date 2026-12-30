@@ -6,7 +6,7 @@ function __fern_ring_reap(blk: usize, nfds: i32): i32 {
   let cqes = cq + __load_i32(blk + 60) as usize;
   let head = __load_i32(headp) as i64 & 4294967295 as i64;
   let tail = __load_i32(tailp) as i64 & 4294967295 as i64;
-  while (head != tail) {
+  while head != tail {
     let c = cqes + (head & cmask) as usize * 16;
     let ud = __load_i64(c);
     let res = __load_i32(c + 8);
@@ -14,26 +14,26 @@ function __fern_ring_reap(blk: usize, nfds: i32): i32 {
     head = head + 1 & 4294967295 as i64;
     let fd = (ud & 4294967295 as i64) as i32;
     let gen = (ud >> 32 & 255 as i64) as i32;
-    if (ud >= 2305843009213693952 as i64 && ud < 4611686018427387904 as i64) {
+    if ud >= 2305843009213693952 as i64 && ud < 4611686018427387904 as i64 {
       __fern_ring_recv_done(blk, fd, gen, res, flags, nfds);
-    } else if (ud >= 1152921504606846976 as i64 && ud < 2305843009213693952 as i64) {
+    } else if ud >= 1152921504606846976 as i64 && ud < 2305843009213693952 as i64 {
       __fern_ring_zc_done(blk, (ud & 511 as i64) as i32, res, flags, nfds);
-    } else if (ud >= 0 as i64 && ud < 1152921504606846976 as i64 && fd >= 0 && fd < nfds) {
+    } else if ud >= 0 as i64 && ud < 1152921504606846976 as i64 && fd >= 0 && fd < nfds {
       let ent = __fern_ring_entry(blk, fd);
-      if (__raw_load8(ent, 2) == gen && __raw_load8(ent, 1) != 0) {
+      if __raw_load8(ent, 2) == gen && __raw_load8(ent, 1) != 0 {
         __raw_store8(ent, 1, 0);
-        if (__raw_load8(ent, 0) != 0) {
+        if __raw_load8(ent, 0) != 0 {
           __fern_ring_pend(blk, fd);
           let ready = 4;
-          if (res >= 0) {
+          if res >= 0 {
             ready = 0;
-            if ((res & 1) != 0) {
+            if (res & 1) != 0 {
               ready = ready | 1;
             }
-            if ((res & 4) != 0) {
+            if (res & 4) != 0 {
               ready = ready | 2;
             }
-            if ((res & 24) != 0) {
+            if (res & 24) != 0 {
               ready = ready | 4;
             }
           }

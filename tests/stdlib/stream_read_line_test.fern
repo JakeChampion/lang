@@ -10,7 +10,7 @@ function lines(s: ByteStream): string {
   for _ in 0..10 {
     let (line, next) = cur.read_line();
     cur = next;
-    match (line) {
+    match line {
       Ok(Some(l)) => {
         out = out + "[" + l + "]";
       },

@@ -19,7 +19,7 @@ pub struct Report {
 // an empty ring. The function calls `wait` 150 times at most.
 function drained(m: audio.Buffered, idle: i32, wait: () => ()): bool {
   for _ in 0..150 {
-    if (m.queued() <= idle) {
+    if m.queued() <= idle {
       return true;
     }
     wait();
@@ -33,7 +33,7 @@ function drained(m: audio.Buffered, idle: i32, wait: () => ()): bool {
 pub function play(m: audio.Buffered, wait: () => ()): Report {
   let idle = m.queued();
   let none: i32[] = [];
-  if (!m.start()) {
+  if !m.start() {
     return Report { started: false, wrote: 0, played: false, last: none, before_flush: 0, kept: 0, again: 0, played_again: false, last_again: none };
   }
   let send = (samples: [i32], ms: i32): i32 => m.write(samples);

@@ -9,13 +9,13 @@ import "std/string";
 pub function manifest_fields(image: u8[]): string[] {
   let line = image_manifest_line(image);
   let out: string[] = [];
-  if (line.len() == 0) {
+  if line.len() == 0 {
     return out;
   }
   let field = "";
   for i in 0..line.len() {
-    if (line[i] == b' ') {
-      if (field.len() > 0) {
+    if line[i] == b' ' {
+      if field.len() > 0 {
         out = out.append(manifest_field(field));
       }
       field = "";
@@ -25,7 +25,7 @@ pub function manifest_fields(image: u8[]): string[] {
       }
     }
   }
-  if (field.len() > 0) {
+  if field.len() > 0 {
     out = out.append(manifest_field(field));
   }
   return out;
@@ -40,16 +40,16 @@ function image_manifest_line(image: u8[]): string {
     magic = string_from_bytes_unchecked([70, 69, 82, 78, 66, 85, 73, 76, 68, 49, 32, 116, 97, 114, 103, 101, 116, 61]);
   }
   let from = 0;
-  while (true) {
+  while true {
     let Some(at) = find_bytes_from(image, magic, from) else {
       return "";
     };
     let start = at + magic.len() - 7;
     let end = start;
-    while (end < image.len() && end - start < 512 && image[end] != b'\n') {
+    while end < image.len() && end - start < 512 && image[end] != b'\n' {
       end += 1;
     }
-    if (manifest_candidate(image, start, end)) {
+    if manifest_candidate(image, start, end) {
       let bytes: u8[] = [];
       for k in start..end {
         bytes = bytes.append(image[k]);
@@ -58,7 +58,7 @@ function image_manifest_line(image: u8[]): string {
       unsafe {
         line = string_from_bytes_unchecked(bytes);
       }
-      if (line.contains(" profile=") && line.contains(" heap_limit=")) {
+      if line.contains(" profile=") && line.contains(" heap_limit=") {
         return line;
       }
     }
@@ -69,11 +69,11 @@ function image_manifest_line(image: u8[]): string {
 // A candidate ends in a newline, names its target, and holds printable ASCII
 // only, so a hostile file cannot send control bytes to the terminal.
 function manifest_candidate(b: u8[], start: i32, end: i32): bool {
-  if (end >= b.len() || b[end] != b'\n' || b[start + 7] == b' ') {
+  if end >= b.len() || b[end] != b'\n' || b[start + 7] == b' ' {
     return false;
   }
   for k in start..end {
-    if (b[k] < 32 || b[k] > 126) {
+    if b[k] < 32 || b[k] > 126 {
       return false;
     }
   }
@@ -84,17 +84,17 @@ function manifest_candidate(b: u8[], start: i32, end: i32): bool {
 // is, and so does each number: a limit or the quarantine budget.
 function manifest_field(field: string): string {
   let eq = __memchr(field, 61, 0);
-  if (eq < 0) {
+  if eq < 0 {
     return field;
   }
   let key = slice_unchecked(field, 0, eq).to_owned();
   let value = slice_unchecked(field, eq + 1, field.len()).to_owned();
-  if (key.ends_with("_limit") || key == "quarantine") {
+  if key.ends_with("_limit") || key == "quarantine" {
     return key + ": " + value;
   }
-  if (value == "1") {
+  if value == "1" {
     value = "yes";
-  } else if (value == "0") {
+  } else if value == "0" {
     value = "no";
   }
   return key + ": " + value;
@@ -103,12 +103,12 @@ function manifest_field(field: string): string {
 function find_bytes_from(hay: u8[], needle: string, from: i32): Option[i32] {
   let n = needle.len();
   let i = from;
-  while (i + n <= hay.len()) {
+  while i + n <= hay.len() {
     let j = 0;
-    while (j < n && hay[i + j] == needle[j]) {
+    while j < n && hay[i + j] == needle[j] {
       j += 1;
     }
-    if (j == n) {
+    if j == n {
       return Some(i);
     }
     i += 1;

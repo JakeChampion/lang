@@ -19,7 +19,7 @@ function pool_chunk(strings: string[], narrow: bool): u8[] {
   let offsets: u8[] = [];
   for s in strings {
     offsets = ntlm.put32(offsets, data.len() as i64);
-    if (narrow) {
+    if narrow {
       // The strings of the tests are ASCII, so the two lengths are the same.
       let bytes = s.bytes();
       data = data.append(bytes.len() as u8).append(bytes.len() as u8).concat(bytes).append(0u8);
@@ -28,12 +28,12 @@ function pool_chunk(strings: string[], narrow: bool): u8[] {
       data = ntlm.put16(ntlm.put16(data, wide.len() / 2).concat(wide), 0);
     }
   }
-  while (data.len() % 4 != 0) {
+  while data.len() % 4 != 0 {
     data = data.append(0u8);
   }
   let start = 28 + offsets.len();
   let out = ntlm.put32(ntlm.put16(ntlm.put16([], 1), 28), (start + data.len()) as i64);
-  out = ntlm.put32(ntlm.put32(ntlm.put32(out, strings.len() as i64), 0i64), if (narrow) { 256i64 } else { 0i64 });
+  out = ntlm.put32(ntlm.put32(ntlm.put32(out, strings.len() as i64), 0i64), if narrow { 256i64 } else { 0i64 });
   return ntlm.put32(ntlm.put32(out, start as i64), 0i64).concat(offsets).concat(data);
 }
 
@@ -44,7 +44,7 @@ function start_tag(name: i32, attrs: Attr[]): u8[] {
   out = ntlm.put16(ntlm.put16(ntlm.put16(out, 0), 0), 0);
   for a in attrs {
     out = ntlm.put32(ntlm.put32(out, NONE), a.name as i64);
-    out = ntlm.put32(out, if (a.kind == 3) { a.data } else { NONE });
+    out = ntlm.put32(out, if a.kind == 3 { a.data } else { NONE });
     out = ntlm.put32(ntlm.put16(out, 8).append(0u8).append(a.kind as u8), a.data);
   }
   return out;
@@ -55,7 +55,7 @@ function start_tag(name: i32, attrs: Attr[]): u8[] {
 // `narrow`, the strings are UTF-8 and each attribute that has a resource
 // ID has an empty name, as a tool that shrinks an APK makes them.
 pub function manifest(narrow: bool): u8[] {
-  let named = if (narrow) { ["", "", "", ""] } else { ["versionCode", "versionName", "minSdkVersion", "name"] };
+  let named = if narrow { ["", "", "", ""] } else { ["versionCode", "versionName", "minSdkVersion", "name"] };
   let strings = named.concat(["package", "manifest", "uses-sdk", "uses-permission", "dev.fern.sample", "2.5", "android.permission.CAMERA", "android.permission.INTERNET"]);
   let ids = ntlm.put32(ntlm.put16(ntlm.put16([], 0x180), 8), 24i64);
   for id in [0x0101021bi64, 0x0101021ci64, 0x0101020ci64, 0x01010003i64] {

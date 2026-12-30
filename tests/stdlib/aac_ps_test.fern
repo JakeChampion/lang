@@ -19,13 +19,13 @@ const EXPLICIT: string = "eb8a0800";
 const COMPATIBLE: string = "138856e5a54880";
 
 function close(name: string, samples: [f32], expected: [u8], most: f32): Result[(), string] {
-  if (expected.len() != 4 * samples.len()) {
+  if expected.len() != 4 * samples.len() {
     return Err(name + ": " + samples.len().to_string() + " samples, expected " + (expected.len() / 4).to_string());
   }
   for i in 0..samples.len() {
     let want = f32_from_bits(ref.word(expected, 4 * i));
     let error = (samples[i] - want).abs();
-    if (!error.is_finite() || error > most) {
+    if !error.is_finite() || error > most {
       return Err(name + " sample " + i.to_string() + ": actual " + samples[i].to_string() + ", expected " + want.to_string());
     }
   }
@@ -34,15 +34,15 @@ function close(name: string, samples: [f32], expected: [u8], most: f32): Result[
 
 function decoded(name: string, encoded: string): Result[aac.Decoded, string] {
   let input = ref.unpack(encoded)?;
-  return match (aac.decode(input, pcm.default_limits())) { Ok(value) => Ok(value), Err(e) => Err(name + ": " + e.message()) };
+  return match aac.decode(input, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err(name + ": " + e.message()) };
 }
 
 function stream(v: aac_ps_vectors.Vector): Result[(), string] {
   let value = decoded(v.name, v.bytes)?;
-  if (value.sample_rate != v.rate || value.channels != 2 || value.channel_config != 1 || value.samples.len() != v.count) {
+  if value.sample_rate != v.rate || value.channels != 2 || value.channel_config != 1 || value.samples.len() != v.count {
     return Err(v.name + " format: " + value.sample_rate.to_string() + " Hz, " + value.channels.to_string() + " channels, " + value.samples.len().to_string() + " samples");
   }
-  let most = if (v.name.starts_with("phases")) { LARGEST_PHASES } else { LARGEST };
+  let most = if v.name.starts_with("phases") { LARGEST_PHASES } else { LARGEST };
   return close(v.name, value.samples, ref.unpack(v.pcm)?, most);
 }
 
@@ -58,8 +58,8 @@ function adts_streams(): test.TestOutcome {
 // A frame with no parameters, and a frame with parameters but no envelope, both keep the last matrices.
 function absent_parameters(): test.TestOutcome {
   let v = aac_ps_vectors.vectors()[0];
-  return match (decoded("absent", aac_ps_vectors.ABSENT)) {
-    Ok(value) => match (ref.unpack(v.pcm)) {
+  return match decoded("absent", aac_ps_vectors.ABSENT) {
+    Ok(value) => match ref.unpack(v.pcm) {
       Ok(expected) => outcome(close("absent", value.samples, expected, LARGEST)),
       Err(message) => test.fail(message),
     },
@@ -78,27 +78,27 @@ function configured(asc_hex: string): Result[config.Config, string] {
   let Ok(asc) = hex.decode(asc_hex) else {
     return Err("config hex");
   };
-  return match (config.inspect(asc, pcm.default_limits())) { Ok(value) => Ok(value), Err(e) => Err(asc_hex + ": " + e.message()) };
+  return match config.inspect(asc, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err(asc_hex + ": " + e.message()) };
 }
 
 // Decode the raw access unit of each ADTS frame twice with one decoder, with a reset between the two passes.
 function units(asc_hex: string): Result[(), string] {
   let v = aac_ps_vectors.vectors()[0];
   let c = configured(asc_hex)?;
-  if (!c.sbr || !c.stereo || c.channels != 1 || c.output_channels() != 2 || c.output_rate() != v.rate || c.output_frames() != 2048) {
+  if !c.sbr || !c.stereo || c.channels != 1 || c.output_channels() != 2 || c.output_rate() != v.rate || c.output_frames() != 2048 {
     return Err("the configuration does not give parametric stereo over a core of one channel");
   }
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;
-  let decoder = match (aac.create(c, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("create: " + e.message()); } };
+  let decoder = match aac.create(c, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("create: " + e.message()); } };
   for _ in 0..2 {
     let samples: f32[] = [];
     let at = 0;
-    while (at < input.len()) {
-      let header = match (config.adts(input, at, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("ADTS: " + e.message()); } };
-      let (next, frame) = match (decoder.decode_packet(input[at + header.header_bytes:at + header.bytes], pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("packet: " + e.message()); } };
+    while at < input.len() {
+      let header = match config.adts(input, at, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("ADTS: " + e.message()); } };
+      let (next, frame) = match decoder.decode_packet(input[at + header.header_bytes:at + header.bytes], pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("packet: " + e.message()); } };
       decoder = next;
-      if (frame.sample_rate != v.rate || frame.frames != 2048 || frame.channels != 2) {
+      if frame.sample_rate != v.rate || frame.frames != 2048 || frame.channels != 2 {
         return Err("frame format");
       }
       for i in 0..4096 {
@@ -143,7 +143,7 @@ function late_start(): test.TestOutcome {
 function changes(): Result[(), string] {
   let mono = ref.unpack(aac_sbr_vectors.PROTECTED)?;
   let wide = ref.unpack(aac_ps_vectors.vectors()[0].bytes)?;
-  let first = match (config.adts(wide, 0, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let first = match config.adts(wide, 0, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let input: u8[] = [];
   for value in mono {
     input = input.append(value);
@@ -154,10 +154,10 @@ function changes(): Result[(), string] {
   if let Err(pcm.Unsupported) = aac.decode(input, pcm.default_limits()) {} else {
     return Err("a channel change in one stream");
   }
-  let decoder = match (aac.create(first.config, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
-  let (next, one) = match (decoder.decode_adts(input, 0, pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("one channel: " + e.message()); } };
-  let (_, two) = match (next.decode_adts(input, mono.len(), pcm.default_limits())) { Ok(value) => value, Err(e) => { return Err("two channels: " + e.message()); } };
-  if (one.channels != 1 || one.samples.len() != 2048 || two.channels != 2 || two.samples.len() != 4096) {
+  let decoder = match aac.create(first.config, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let (next, one) = match decoder.decode_adts(input, 0, pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("one channel: " + e.message()); } };
+  let (_, two) = match next.decode_adts(input, mono.len(), pcm.default_limits()) { Ok(value) => value, Err(e) => { return Err("two channels: " + e.message()); } };
+  if one.channels != 1 || one.samples.len() != 2048 || two.channels != 2 || two.samples.len() != 4096 {
     return Err("the frame formats at a channel change");
   }
   return Ok(());

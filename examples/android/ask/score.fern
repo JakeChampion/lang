@@ -12,7 +12,7 @@ pub struct Case { question: string, functions: string[], results: string, facts:
 const NONE: string = "-";
 
 function listed(field: string): string[] {
-  if (field.trim() == NONE || field.trim() == "") {
+  if field.trim() == NONE || field.trim() == "" {
     return [];
   }
   let out: string[] = [];
@@ -29,21 +29,21 @@ function listed(field: string): string[] {
 // and `-` is an empty field. An empty line and a line that starts with
 // `#` give None.
 pub function case_of(line: string): Option[Case] {
-  if (line.trim() == "" || line.starts_with("#")) {
+  if line.trim() == "" || line.starts_with("#") {
     return None;
   }
   let fields = line.split("\t");
-  if (fields.len() != 4 && fields.len() != 5) {
+  if fields.len() != 4 && fields.len() != 5 {
     return None;
   }
-  let results = if (fields[2].trim() == NONE) { "" } else { fields[2].trim().to_owned() };
-  return Some(Case { question: fields[0].trim().to_owned(), functions: listed(fields[1]), results: results, facts: listed(fields[3]), known: if (fields.len() == 5) { listed(fields[4]) } else { [] } });
+  let results = if fields[2].trim() == NONE { "" } else { fields[2].trim().to_owned() };
+  return Some(Case { question: fields[0].trim().to_owned(), functions: listed(fields[1]), results: results, facts: listed(fields[3]), known: if fields.len() == 5 { listed(fields[4]) } else { [] } });
 }
 
 // If the first function that the model called is correct for `c`. `used`
 // has the names of the functions in the sequence of the calls.
 pub function chose(c: Case, used: string[]): bool {
-  if (c.functions.len() == 0) {
+  if c.functions.len() == 0 {
     return used.len() == 0;
   }
   return used.len() > 0 && c.functions.contains(used[0]);
@@ -58,12 +58,12 @@ function plain(text: string): string {
 // If the answer `answer` has each fact of `c`. None when the case has no
 // fact.
 pub function agrees(c: Case, answer: string): Option[bool] {
-  if (c.facts.len() == 0) {
+  if c.facts.len() == 0 {
     return None;
   }
   let read = plain(answer);
   for fact in c.facts {
-    if (!read.contains(plain(fact))) {
+    if !read.contains(plain(fact)) {
       return Some(false);
     }
   }

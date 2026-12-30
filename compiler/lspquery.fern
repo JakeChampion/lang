@@ -38,21 +38,21 @@ pub struct Hover { text: string, line: i32, col: i32, len: i32 }
 pub struct SourceSpan { line: i32, col: i32, len: i32 }
 
 pub function hover(p: Program, line: i32, col: i32): Option[Hover] {
-  let q: Query = match (query(p, line, col)) { Some(value) => value, None => { return None; } };
-  let text: string = match (q.f) { Some(f) => { let fd: ast.FuncDecl = q.v.mod.funcs[f.fd]; node_text(scope_at(q.v, fd, q.site), fd, f, q.site) }, None => type_ref_text(checker.module_scope(q.v), type_candidates(q)) };
-  if (text.len() == 0) {
+  let q: Query = match query(p, line, col) { Some(value) => value, None => { return None; } };
+  let text: string = match q.f { Some(f) => { let fd: ast.FuncDecl = q.v.mod.funcs[f.fd]; node_text(scope_at(q.v, fd, q.site), fd, f, q.site) }, None => type_ref_text(checker.module_scope(q.v), type_candidates(q)) };
+  if text.len() == 0 {
     return None;
   }
   return Some(Hover { text: written(q.quals, util.show_type_vars(text)), line: q.site.line, col: q.site.col, len: q.site.len });
 }
 
 pub function hover_doc(p: Program, line: i32, col: i32): string {
-  if (names_a_parameter(p, line, col)) {
+  if names_a_parameter(p, line, col) {
     return "";
   }
-  let d: SourceSpan = match (definition(p, line, col)) { Some(value) => value, None => { return ""; } };
+  let d: SourceSpan = match definition(p, line, col) { Some(value) => value, None => { return ""; } };
   let m = util.pos_file_index(d.line);
-  if (m < 0 || m >= p.srcs.len()) {
+  if m < 0 || m >= p.srcs.len() {
     return "";
   }
   let comments = lexer.tokenize_full(p.srcs[m]).comments;
@@ -60,21 +60,21 @@ pub function hover_doc(p: Program, line: i32, col: i32): string {
 }
 
 function names_a_parameter(p: Program, line: i32, col: i32): bool {
-  let q: Query = match (query(p, line, col)) { Some(value) => value, None => { return false; } };
-  let f: Found = match (q.f) { Some(value) => value, None => { return false; } };
-  if (f.kind == QualifiedSite) {
+  let q: Query = match query(p, line, col) { Some(value) => value, None => { return false; } };
+  let f: Found = match q.f { Some(value) => value, None => { return false; } };
+  if f.kind == QualifiedSite {
     return false;
   }
   if let ast.ExprIdent(_) = f.expr {
     let fd = q.v.mod.funcs[f.fd];
-    return match (binding_of(fd, q.site)) { Some(b) => is_param(b, fd), None => false };
+    return match binding_of(fd, q.site) { Some(b) => is_param(b, fd), None => false };
   }
   return false;
 }
 
 pub function definition(p: Program, line: i32, col: i32): Option[SourceSpan] {
-  let q: Query = match (query(p, line, col)) { Some(value) => value, None => { return None; } };
-  let f: Found = match (q.f) { Some(value) => value, None => { return type_def(p, q.v, checker.module_scope(q.v), type_candidates(q)); } };
+  let q: Query = match query(p, line, col) { Some(value) => value, None => { return None; } };
+  let f: Found = match q.f { Some(value) => value, None => { return type_def(p, q.v, checker.module_scope(q.v), type_candidates(q)); } };
   let fd = q.v.mod.funcs[f.fd];
   return node_def(p, q.v, scope_at(q.v, fd, q.site), fd, f, q.site);
 }
@@ -85,7 +85,7 @@ pub function query(p: Program, line: i32, col: i32): Option[Query] {
   let view = view_of(p);
   let m = util.pos_file_index(line);
   let quals = quals_of(view, m);
-  let site: Site = match (site_at(module_toks(p, m), quals, line, col)) { Some(value) => value, None => { return None; } };
+  let site: Site = match site_at(module_toks(p, m), quals, line, col) { Some(value) => value, None => { return None; } };
   let found = locate(view.types, site);
   if let None = found {
     found = source_constant(p, view.types, quals, site);
@@ -96,7 +96,7 @@ pub function query(p: Program, line: i32, col: i32): Option[Query] {
 function source_function(v: checker.QueryView, original: ast.FuncDecl): Option[i32] {
   for i in 0..v.mod.funcs.len() {
     let fd = v.mod.funcs[i];
-    if (fd.line == original.line && fd.col == original.col && names(fd.name, original.name)) {
+    if fd.line == original.line && fd.col == original.col && names(fd.name, original.name) {
       return Some(i);
     }
   }
@@ -105,7 +105,7 @@ function source_function(v: checker.QueryView, original: ast.FuncDecl): Option[i
 
 function constant_declaration(v: checker.QueryView, target: string): bool {
   for fd in v.mod.funcs {
-    if (fd.is_const && fd.name == target) {
+    if fd.is_const && fd.name == target {
       return true;
     }
   }
@@ -115,11 +115,11 @@ function constant_declaration(v: checker.QueryView, target: string): bool {
 // Constant substitution removes reference nodes from the checked tree.
 // Recover only a real source reference, after ordinary local lookup fails.
 function source_constant(p: Program, v: checker.QueryView, quals: flatten.Qualifiers, site: Site): Option[Found] {
-  let target = if (quals.own.len() > 0) { util.mangled(quals.own, site.name) } else { site.name };
-  if (site.qual.len() > 0) {
+  let target = if quals.own.len() > 0 { util.mangled(quals.own, site.name) } else { site.name };
+  if site.qual.len() > 0 {
     target = site.target;
   }
-  if (!constant_declaration(v, target)) {
+  if !constant_declaration(v, target) {
     return None;
   }
   return constant_source_node(p, v, site, target);
@@ -127,7 +127,7 @@ function source_constant(p: Program, v: checker.QueryView, quals: flatten.Qualif
 
 function constant_source_node(p: Program, v: checker.QueryView, site: Site, target: string): Option[Found] {
   let m = util.pos_file_index(site.line);
-  if (m < 0 || m >= p.srcs.len()) {
+  if m < 0 || m >= p.srcs.len() {
     return None;
   }
   let source = parser.parse_module_verbatim(lexer.tokenize_from(p.srcs[m], util.line_base(m - 1) + 1));
@@ -136,7 +136,7 @@ function constant_source_node(p: Program, v: checker.QueryView, site: Site, targ
     if let Some(_) = probe_all(fd.body, raw_site).node {
       if let Some(index) = source_function(v, fd) {
         let expr: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: target, line: site.line, col: site.col, ty: "", builtin: false, slot: 0 });
-        return Some(Found { kind: if (site.qual.len() > 0) { QualifiedSite } else { IdentSite }, expr: expr, fd: index });
+        return Some(Found { kind: if site.qual.len() > 0 { QualifiedSite } else { IdentSite }, expr: expr, fd: index });
       }
     }
   }
@@ -147,7 +147,7 @@ pub struct Tok { text: string, ident: bool, line: i32, col: i32 }
 
 pub function module_toks(p: Program, m: i32): Tok[] {
   let out: Tok[] = [];
-  if (m < 0 || m >= p.srcs.len()) {
+  if m < 0 || m >= p.srcs.len() {
     return out;
   }
   for t in lexer.tokenize_from(p.srcs[m], util.line_base(m - 1) + 1) {
@@ -157,14 +157,14 @@ pub function module_toks(p: Program, m: i32): Tok[] {
 }
 
 pub function parsed_module(p: Program, m: i32): ast.Module {
-  if (m > 0 && m <= p.loaded.len()) {
+  if m > 0 && m <= p.loaded.len() {
     return p.loaded[m - 1].mod;
   }
   return p.entry;
 }
 
 function append_tok(own out: Tok[], t: lexer.Token): Tok[] {
-  match (t) {
+  match t {
     lexer.TokIdent(i) => {
       return out.append(Tok { text: i.name, ident: true, line: i.line, col: i.col });
     },
@@ -176,7 +176,7 @@ function append_tok(own out: Tok[], t: lexer.Token): Tok[] {
     },
     lexer.TokFString(fs) => {
       for part in fs.parts {
-        if (part.is_expr) {
+        if part.is_expr {
           for it in lexer.rebase_tokens(lexer.tokenize(part.expr), part.line, part.col) {
             out = append_tok(out, it);
           }
@@ -200,7 +200,7 @@ function append_tok(own out: Tok[], t: lexer.Token): Tok[] {
 }
 
 pub function quals_of(v: View, m: i32): flatten.Qualifiers {
-  if (m >= 0 && m < v.quals.len()) {
+  if m >= 0 && m < v.quals.len() {
     return v.quals[m];
   }
   return flatten.Qualifiers { aliases: [], prefixes: [], own: "", reexport_keys: [], reexport_targets: [] };
@@ -209,25 +209,25 @@ pub function quals_of(v: View, m: i32): flatten.Qualifiers {
 pub struct Site { name: string, qual: string, target: string, line: i32, col: i32, len: i32, name_col: i32, dot_col: i32, prev: string }
 
 pub function site_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): Option[Site] {
-  let i: i32 = match (ident_at(toks, q, line, col)) { Some(found) => found, None => { return None; } };
-  if (!punct_before(toks, i, ".") && util.has_str(q.aliases, toks[i].text) && dot_ident_after(toks, i)) {
+  let i: i32 = match ident_at(toks, q, line, col) { Some(found) => found, None => { return None; } };
+  if !punct_before(toks, i, ".") && util.has_str(q.aliases, toks[i].text) && dot_ident_after(toks, i) {
     i += 2;
   }
   let t = toks[i];
   let site = Site { name: t.text, qual: "", target: "", line: t.line, col: t.col, len: t.text.len(), name_col: t.col, dot_col: 0, prev: text_at(toks, i - 1) };
-  if (!punct_before(toks, i, ".")) {
+  if !punct_before(toks, i, ".") {
     return Some(site);
   }
-  if (i < 2) {
+  if i < 2 {
     return None;
   }
   site = Site { ...site, dot_col: toks[i - 1].col };
   let qt = toks[i - 2];
-  if (!names_something(qt, q) || qt.line != t.line || punct_before(toks, i - 2, ".")) {
+  if !names_something(qt, q) || qt.line != t.line || punct_before(toks, i - 2, ".") {
     return Some(site);
   }
   let target = flatten.qualified_name(q, qt.text, t.text);
-  if (target.len() == 0) {
+  if target.len() == 0 {
     return Some(site);
   }
   return Some(Site { ...site, qual: qt.text, target: target, col: qt.col, len: t.col + t.text.len() - qt.col, prev: text_at(toks, i - 3) });
@@ -236,7 +236,7 @@ pub function site_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): O
 function ident_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): Option[i32] {
   for i in 0..toks.len() {
     let t = toks[i];
-    if (names_something(t, q) && t.line == line && col >= t.col && col < t.col + t.text.len()) {
+    if names_something(t, q) && t.line == line && col >= t.col && col < t.col + t.text.len() {
       return Some(i);
     }
   }
@@ -248,7 +248,7 @@ pub function names_something(t: Tok, q: flatten.Qualifiers): bool {
 }
 
 pub function text_at(toks: Tok[], i: i32): string {
-  if (i < 0 || i >= toks.len()) {
+  if i < 0 || i >= toks.len() {
     return "";
   }
   return toks[i].text;
@@ -277,8 +277,8 @@ function probe(site: Site): Probe {
 
 function probe_expr(e: ast.Expr, own p: Probe): Probe {
   if let Some(k) = node_kind(e, p.site) {
-    let first: bool = match (p.node) { Some(node) => k > node.kind, None => true };
-    if (first) {
+    let first: bool = match p.node { Some(node) => k > node.kind, None => true };
+    if first {
       return Probe { ...p, node: Some(Node { kind: k, expr: e }) };
     }
   }
@@ -290,24 +290,24 @@ function probe_stmt(st: ast.Stmt, own p: Probe): Probe {
 }
 
 function node_kind(e: ast.Expr, site: Site): Option[SiteKind] {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
       return ident_kind(id, site);
     },
     ast.ExprFieldAccess(fa) => {
-      if (after_dot(fa, site)) {
+      if after_dot(fa, site) {
         return Some(FieldSite);
       }
     },
     ast.ExprCall(c) => {
       if let ast.ExprFieldAccess(fa) = c.callee {
-        if (after_dot(fa, site)) {
+        if after_dot(fa, site) {
           return Some(MethodSite);
         }
       }
     },
     ast.ExprStructLit(sl) => {
-      if (sl.line == site.line && sl.col == site.col && (sl.type_name == site.target || names(sl.type_name, site.name))) {
+      if sl.line == site.line && sl.col == site.col && (sl.type_name == site.target || names(sl.type_name, site.name)) {
         return Some(LiteralSite);
       }
     },
@@ -317,16 +317,16 @@ function node_kind(e: ast.Expr, site: Site): Option[SiteKind] {
 }
 
 function ident_kind(id: ast.ExprIdent, site: Site): Option[SiteKind] {
-  if (id.line != site.line) {
+  if id.line != site.line {
     return None;
   }
-  if (site.qual.len() > 0) {
-    if (id.col == site.col && id.name == site.target) {
+  if site.qual.len() > 0 {
+    if id.col == site.col && id.name == site.target {
       return Some(QualifiedSite);
     }
     return None;
   }
-  if (id.col == site.name_col && names(id.name, site.name)) {
+  if id.col == site.name_col && names(id.name, site.name) {
     return Some(IdentSite);
   }
   return None;
@@ -347,7 +347,7 @@ function locate(v: checker.QueryView, site: Site): Option[Found] {
   let m = util.pos_file_index(site.line);
   for i in 0..v.mod.funcs.len() {
     let fd = v.mod.funcs[i];
-    if (util.pos_file_index(fd.line) == m) {
+    if util.pos_file_index(fd.line) == m {
       let p = probe_all(fd.body, site);
       if let Some(node) = p.node {
         return Some(Found { kind: node.kind, expr: node.expr, fd: i });
@@ -366,11 +366,11 @@ function probe_all(stmts: ast.Stmt[], site: Site): Probe {
 }
 
 function holds(stmts: ast.Stmt[], site: Site): bool {
-  return match (probe_all(stmts, site).node) { Some(_) => true, None => false };
+  return match probe_all(stmts, site).node { Some(_) => true, None => false };
 }
 
 function holds_expr(e: ast.Expr, site: Site): bool {
-  return match (astwalk.fold_expr_nodes(e, probe(site), probe_stmt, probe_expr, astwalk.descend_all).node) { Some(_) => true, None => false };
+  return match astwalk.fold_expr_nodes(e, probe(site), probe_stmt, probe_expr, astwalk.descend_all).node { Some(_) => true, None => false };
 }
 
 pub function access_site(fa: ast.ExprFieldAccess): Site {
@@ -382,23 +382,23 @@ pub function access_site(fa: ast.ExprFieldAccess): Site {
 // Some(None) identifies a located expression without a signature.
 // Some(Some(parts)) contains a located signature.
 pub function call_parts(v: checker.QueryView, site: Site): Option[Option[Parts]] {
-  let f: Found = match (locate(v, site)) { Some(value) => value, None => { return None; } };
+  let f: Found = match locate(v, site) { Some(value) => value, None => { return None; } };
   let fd = v.mod.funcs[f.fd];
   let s = scope_at(v, fd, site);
-  match (f.expr) {
+  match f.expr {
     ast.ExprIdent(id) => {
-      let local: bool = match (binding_of(fd, site)) { Some(_) => true, None => false };
+      let local: bool = match binding_of(fd, site) { Some(_) => true, None => false };
       let Some(sig) = checker.func_sig(s, id.name) else {
         return Some(None);
       };
-      if (local && f.kind == IdentSite || sig.is_const || sig.name.len() == 0) {
+      if local && f.kind == IdentSite || sig.is_const || sig.name.len() == 0 {
         return Some(None);
       }
       return Some(Some(func_parts(sig)));
     },
     ast.ExprCall(c) => {
       if let ast.ExprFieldAccess(fa) = c.callee {
-        if (enum_qualifier(s, fa).len() == 0) {
+        if enum_qualifier(s, fa).len() == 0 {
           return Some(member_parts(s, checker.expr_type(fa.obj, s), fa.field));
         }
       }
@@ -412,13 +412,13 @@ pub function enclosing(mod: ast.Module, toks: Tok[], m: i32, line: i32, col: i32
   let best: Option[i32] = None;
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
-    if (declared_in(fd.line, m) && before(fd.line, fd.col, line, col) && match (best) { Some(prev) => before(mod.funcs[prev].line, mod.funcs[prev].col, fd.line, fd.col), None => true }) {
+    if declared_in(fd.line, m) && before(fd.line, fd.col, line, col) && match best { Some(prev) => before(mod.funcs[prev].line, mod.funcs[prev].col, fd.line, fd.col), None => true } {
       best = Some(i);
     }
   }
   let i = best?;
   if let Some(close) = body_end(toks, after(toks, mod.funcs[i].line, mod.funcs[i].col)) {
-    if (!before(toks[close].line, toks[close].col, line, col)) {
+    if !before(toks[close].line, toks[close].col, line, col) {
       return best;
     }
   }
@@ -439,7 +439,7 @@ pub function scope_at(v: checker.QueryView, fd: ast.FuncDecl, site: Site): check
 
 function scope_in(stmts: ast.Stmt[], s: checker.Scope, site: Site): checker.Scope {
   for st in stmts {
-    if (holds([st], site)) {
+    if holds([st], site) {
       return scope_in_stmt(st, s, site);
     }
     s = checker.bind_stmt(st, s);
@@ -448,24 +448,24 @@ function scope_in(stmts: ast.Stmt[], s: checker.Scope, site: Site): checker.Scop
 }
 
 function scope_in_stmt(st: ast.Stmt, s: checker.Scope, site: Site): checker.Scope {
-  match (st) {
+  match st {
     ast.StmtIf(f) => {
-      if (holds(f.then_body, site)) {
+      if holds(f.then_body, site) {
         return scope_in(f.then_body, s, site);
       }
-      if (holds(f.else_body, site)) {
+      if holds(f.else_body, site) {
         return scope_in(f.else_body, s, site);
       }
       return scope_in_expr(f.cond, s, site);
     },
     ast.StmtWhile(w) => {
-      if (holds(w.body, site)) {
+      if holds(w.body, site) {
         return scope_in(w.body, s, site);
       }
       return scope_in_expr(w.cond, s, site);
     },
     ast.StmtFor(fo) => {
-      if (holds(fo.body, site)) {
+      if holds(fo.body, site) {
         return scope_in(fo.body, checker.for_body_scope(fo, s), site);
       }
       return scope_in_expr(fo.iter, s, site);
@@ -498,9 +498,9 @@ function scope_in_match(m: ast.StmtMatch, s: checker.Scope, site: Site): checker
   let whole = checker.expr_type(m.scrutinee, s);
   for arm in m.arms {
     let in_guard = arm.has_guard && holds_expr(arm.guard, site);
-    if (in_guard || holds(arm.body, site)) {
+    if in_guard || holds(arm.body, site) {
       let a = checker.arm_scope(arm, s, whole);
-      if (in_guard) {
+      if in_guard {
         return scope_in_expr(arm.guard, a, site);
       }
       return scope_in(arm.body, a, site);
@@ -515,7 +515,7 @@ pub function lambdas(e: ast.Expr): ast.ExprLambda[] {
 
 function scope_in_expr(e: ast.Expr, s: checker.Scope, site: Site): checker.Scope {
   for lm in lambdas(e) {
-    if (holds(lm.body, site)) {
+    if holds(lm.body, site) {
       return scope_in(lm.body, checker.lambda_body_scope(lm, s), site);
     }
   }
@@ -528,7 +528,7 @@ pub function binding_of(fd: ast.FuncDecl, site: Site): Option[lexical.Binding] {
   if let Some(node) = p.node {
     if let ast.ExprIdent(id) = node.expr {
       for b in r.bindings {
-        if (b.symbol == id.name) {
+        if b.symbol == id.name {
           return Some(b);
         }
       }
@@ -538,12 +538,12 @@ pub function binding_of(fd: ast.FuncDecl, site: Site): Option[lexical.Binding] {
 }
 
 pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): bool {
-  if (b.line == fd.line && b.col == fd.col) {
+  if b.line == fd.line && b.col == fd.col {
     return true;
   }
   for st in fd.body {
     for lm in astwalk.fold_stmt_nodes(st, [], astwalk.keep_lambdas, astwalk.collect_lambda, astwalk.descend_all) {
-      if (b.line == lm.line && b.col == lm.col) {
+      if b.line == lm.line && b.col == lm.col {
         return true;
       }
     }
@@ -552,9 +552,9 @@ pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): bool {
 }
 
 function node_text(s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): string {
-  match (f.expr) {
+  match f.expr {
     ast.ExprIdent(id) => {
-      if (f.kind == QualifiedSite) {
+      if f.kind == QualifiedSite {
         return qualified_text(s, id.name, site);
       }
       return ident_text(s, fd, id.name, site);
@@ -576,9 +576,9 @@ function node_text(s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): st
 }
 
 function ident_text(s: checker.Scope, fd: ast.FuncDecl, name: string, site: Site): string {
-  let b: lexical.Binding = match (binding_of(fd, site)) { Some(value) => value, None => { return global_text(s, name, site.name); } };
+  let b: lexical.Binding = match binding_of(fd, site) { Some(value) => value, None => { return global_text(s, name, site.name); } };
   let kind = "(var) ";
-  if (is_param(b, fd)) {
+  if is_param(b, fd) {
     kind = "(parameter) ";
   }
   return kind + site.name + ": " + checker.type_label(checker.scope_type(s, name));
@@ -586,11 +586,11 @@ function ident_text(s: checker.Scope, fd: ast.FuncDecl, name: string, site: Site
 
 function global_text(s: checker.Scope, name: string, shown: string): string {
   let owner = checker.variant_enum(s, name);
-  if (owner.len() > 0) {
+  if owner.len() > 0 {
     return variant_text(s, name, owner);
   }
   if let Some(sig) = checker.func_sig(s, name) {
-    if (sig.is_const) {
+    if sig.is_const {
       return "(const) " + shown + ": " + label(sig.ret_type, sig.ret_type_name);
     }
     return func_text(shown, sig);
@@ -600,7 +600,7 @@ function global_text(s: checker.Scope, name: string, shown: string): string {
 
 function qualified_text(s: checker.Scope, name: string, site: Site): string {
   if let Some(sig) = checker.func_sig(s, name) {
-    if (!sig.is_const) {
+    if !sig.is_const {
       return "(from " + site.qual + ") " + func_text(site.name, sig);
     }
   }
@@ -609,11 +609,11 @@ function qualified_text(s: checker.Scope, name: string, site: Site): string {
 
 function type_text(s: checker.Scope, name: string): string {
   let owner = checker.variant_enum(s, name);
-  if (owner.len() > 0) {
+  if owner.len() > 0 {
     return variant_text(s, name, owner);
   }
   if let Some(st) = checker.struct_sig(s, name) {
-    if (st.enum_owner.len() == 0) {
+    if st.enum_owner.len() == 0 {
       return struct_text(st);
     }
   }
@@ -633,10 +633,10 @@ pub function enum_qualifier(s: checker.Scope, fa: ast.ExprFieldAccess): string {
 }
 
 function member_text(s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): string {
-  if (enum_qualifier(s, fa).len() > 0) {
+  if enum_qualifier(s, fa).len() > 0 {
     return type_text(s, fa.field);
   }
-  if (called) {
+  if called {
     return method_text(s, fa);
   }
   return field_text(s, fa);
@@ -648,7 +648,7 @@ function field_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
       return "";
     };
     let i = util.index_of_str(st.field_names, fa.field);
-    if (i >= 0) {
+    if i >= 0 {
       return "(field) " + fa.field + ": " + label(st.field_types[i], st.field_type_names[i]);
     }
   }
@@ -661,7 +661,7 @@ function method_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
   if let typeinfo.TypeArray(_) = t {
     owner = "Array";
   }
-  let parts: Parts = match (member_parts(s, t, fa.field)) { Some(value) => value, None => { return ""; } };
+  let parts: Parts = match member_parts(s, t, fa.field) { Some(value) => value, None => { return ""; } };
   return "(method on " + owner + ") " + parts_text(fa.field, parts);
 }
 
@@ -684,11 +684,11 @@ function member_parts(s: checker.Scope, t: typeinfo.Type, field: string): Option
     return array_parts(s, a, field);
   }
   let recv = checker.receiver_key(t);
-  if (recv.len() == 0) {
+  if recv.len() == 0 {
     return None;
   }
   if let Some(ms) = checker.method_sig(s, field, recv) {
-    if (ms.name.len() == 0) {
+    if ms.name.len() == 0 {
       return None;
     }
     return Some(method_parts(ms));
@@ -705,12 +705,12 @@ pub function builtin_parts(recv: string, name: string): Option[Parts] {
 
 pub function array_parts(s: checker.Scope, a: typeinfo.TypeArray, field: string): Option[Parts] {
   if let Some(ms) = checker.array_method_sig(s, field, a.view) {
-    if (ms.name.len() == 0) {
+    if ms.name.len() == 0 {
       return None;
     }
     return Some(method_parts(ms));
   }
-  if (field == "len") {
+  if field == "len" {
     return Some(Parts { params: [], ret: "i32" });
   }
   return None;
@@ -721,19 +721,19 @@ pub function func_text(name: string, sig: checker.FuncSig): string {
 }
 
 pub function variant_text(s: checker.Scope, name: string, owner: string): string {
-  let u: checker.UnionSig = match (checker.enum_sig(s, owner)) { Some(sig) => sig, None => { return "(variant of " + owner + ") " + name; } };
+  let u: checker.UnionSig = match checker.enum_sig(s, owner) { Some(sig) => sig, None => { return "(variant of " + owner + ") " + name; } };
   return "(variant of " + owner + ") " + util.unqualified(name, u.module) + payload(s, name, u);
 }
 
 function payload(s: checker.Scope, name: string, u: checker.UnionSig): string {
   if let Some(v) = checker.variant_sig(s, name, u.name) {
-    if (v.field_types.len() > 0) {
+    if v.field_types.len() > 0 {
       return "(" + labels(v.field_types, v.field_type_names) + ")";
     }
     return "";
   }
   let slot = checker.payload_slot(s, u.name, name, 0);
-  if (slot >= 0 && slot < u.type_params.len()) {
+  if slot >= 0 && slot < u.type_params.len() {
     return "(" + u.type_params[slot] + ")";
   }
   return "";
@@ -742,7 +742,7 @@ function payload(s: checker.Scope, name: string, u: checker.UnionSig): string {
 function struct_text(st: checker.StructSig): string {
   let out = "struct " + st.name + ferndoc.join_type_params(st.type_params) + " {";
   for i in 0..st.field_names.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ",";
     }
     out = out + " " + st.field_names[i] + ": " + label(st.field_types[i], st.field_type_names[i]);
@@ -753,7 +753,7 @@ function struct_text(st: checker.StructSig): string {
 function enum_text(s: checker.Scope, u: checker.UnionSig): string {
   let out = "enum " + u.name + ferndoc.join_type_params(u.type_params) + " {";
   for i in 0..u.variants.len() {
-    if (i > 0) {
+    if i > 0 {
       out += ",";
     }
     out = out + " " + util.unqualified(u.variants[i], u.module) + payload(s, u.variants[i], u);
@@ -762,14 +762,14 @@ function enum_text(s: checker.Scope, u: checker.UnionSig): string {
 }
 
 function closed(out: string, members: i32): string {
-  if (members > 0) {
+  if members > 0 {
     return out + " }";
   }
   return out + "}";
 }
 
 pub function label(t: typeinfo.Type, spelling: string): string {
-  if (spelling.len() > 0) {
+  if spelling.len() > 0 {
     return spelling;
   }
   return checker.type_label(t);
@@ -783,7 +783,7 @@ function label_list(ts: typeinfo.Type[], spellings: string[], from: i32): string
   let out: string[] = [];
   for i in from..ts.len() {
     let sp = "";
-    if (i < spellings.len()) {
+    if i < spellings.len() {
       sp = spellings[i];
     }
     out = out.append(label(ts[i], sp));
@@ -796,12 +796,12 @@ function label_list(ts: typeinfo.Type[], spellings: string[], from: i32): string
 pub function written(q: flatten.Qualifiers, label: string): string {
   let out = "";
   let i = 0;
-  while (i < label.len()) {
+  while i < label.len() {
     let j = i;
-    while (j < label.len() && word_byte(label[j])) {
+    while j < label.len() && word_byte(label[j]) {
       j += 1;
     }
-    if (j == i) {
+    if j == i {
       j = i + 1;
     }
     out += written_name(q, slice_unchecked(label, i, j).to_owned());
@@ -812,7 +812,7 @@ pub function written(q: flatten.Qualifiers, label: string): string {
 
 function written_name(q: flatten.Qualifiers, name: string): string {
   for k in 0..q.prefixes.len() {
-    if (util.has_mangled_head(name, q.prefixes[k])) {
+    if util.has_mangled_head(name, q.prefixes[k]) {
       return q.aliases[k] + "." + slice_unchecked(name, q.prefixes[k].len() + util.NAME_SEP.len(), name.len());
     }
   }
@@ -827,16 +827,16 @@ const TYPE_CANDIDATES_SET: string[] = ["struct", "enum", "type", "trait", "funct
 
 pub function type_candidates(q: Query): string[] {
   let p = q.site.prev;
-  if (util.has_str(TYPE_CANDIDATES_SET, p)) {
+  if util.has_str(TYPE_CANDIDATES_SET, p) {
     return [];
   }
-  if (q.site.qual.len() > 0) {
+  if q.site.qual.len() > 0 {
     return [q.site.target];
   }
-  if (q.site.dot_col > 0) {
+  if q.site.dot_col > 0 {
     return [];
   }
-  if (q.quals.own.len() > 0) {
+  if q.quals.own.len() > 0 {
     return [util.mangled(q.quals.own, q.site.name), q.site.name];
   }
   return [q.site.name];
@@ -844,9 +844,9 @@ pub function type_candidates(q: Query): string[] {
 
 function type_ref_text(s: checker.Scope, candidates: string[]): string {
   for c in candidates {
-    if (checker.variant_enum(s, c).len() == 0) {
+    if checker.variant_enum(s, c).len() == 0 {
       let text = type_text(s, c);
-      if (text.len() > 0) {
+      if text.len() > 0 {
         return text;
       }
     }
@@ -855,9 +855,9 @@ function type_ref_text(s: checker.Scope, candidates: string[]): string {
 }
 
 function node_def(p: Program, v: checker.QueryView, s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): Option[SourceSpan] {
-  match (f.expr) {
+  match f.expr {
     ast.ExprIdent(id) => {
-      if (f.kind == IdentSite) {
+      if f.kind == IdentSite {
         if let Some(b) = binding_of(fd, site) {
           return local_def(p, b, is_param(b, fd), site.name);
         }
@@ -886,9 +886,9 @@ pub function local_def(p: Program, b: lexical.Binding, param: bool, name: string
 
 pub function binding_decl(toks: Tok[], b: lexical.Binding, param: bool, name: string): Option[SourceSpan] {
   let at = first_ident(toks, after(toks, b.line, b.col), name);
-  while (param) {
-    let i: i32 = match (at) { Some(found) => found, None => { break; } };
-    if (punct_before(toks, i, "(") || punct_before(toks, i, ",")) {
+  while param {
+    let i: i32 = match at { Some(found) => found, None => { break; } };
+    if punct_before(toks, i, "(") || punct_before(toks, i, ",") {
       break;
     }
     at = first_ident(toks, i + 1, name);
@@ -898,11 +898,11 @@ pub function binding_decl(toks: Tok[], b: lexical.Binding, param: bool, name: st
 
 function global_def(p: Program, v: checker.QueryView, s: checker.Scope, name: string): Option[SourceSpan] {
   let owner = checker.variant_enum(s, name);
-  if (owner.len() > 0) {
+  if owner.len() > 0 {
     return variant_def(p, v, owner, name);
   }
   for fd in v.mod.funcs {
-    if (fd.name == name && fd.receiver_type.len() == 0) {
+    if fd.name == name && fd.receiver_type.len() == 0 {
       return decl_def(p, fd.line, fd.col, name);
     }
   }
@@ -911,12 +911,12 @@ function global_def(p: Program, v: checker.QueryView, s: checker.Scope, name: st
 
 pub function type_decl_def(p: Program, v: checker.QueryView, name: string): Option[SourceSpan] {
   for sd in v.mod.structs {
-    if (sd.name == name && sd.enum_owner.len() == 0) {
+    if sd.name == name && sd.enum_owner.len() == 0 {
       return decl_def(p, sd.line, sd.col, name);
     }
   }
   for ed in v.mod.enums {
-    if (ed.name == name) {
+    if ed.name == name {
       return decl_def(p, ed.line, ed.col, name);
     }
   }
@@ -925,8 +925,8 @@ pub function type_decl_def(p: Program, v: checker.QueryView, name: string): Opti
 
 pub function variant_def(p: Program, v: checker.QueryView, owner: string, name: string): Option[SourceSpan] {
   for ed in v.mod.enums {
-    if (ed.name == owner) {
-      let at: SourceSpan = match (decl_def(p, ed.line, ed.col, owner)) { Some(value) => value, None => { return None; } };
+    if ed.name == owner {
+      let at: SourceSpan = match decl_def(p, ed.line, ed.col, owner) { Some(value) => value, None => { return None; } };
       return decl_def(p, at.line, at.col + at.len, name);
     }
   }
@@ -935,10 +935,10 @@ pub function variant_def(p: Program, v: checker.QueryView, owner: string, name: 
 
 function member_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess, called: bool): Option[SourceSpan] {
   let owner = enum_qualifier(s, fa);
-  if (owner.len() > 0) {
+  if owner.len() > 0 {
     return variant_def(p, v, owner, fa.field);
   }
-  if (called) {
+  if called {
     return method_def(p, v, s, fa);
   }
   return field_def(p, v, s, fa);
@@ -946,8 +946,8 @@ function member_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.
 
 pub function field_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess): Option[SourceSpan] {
   if let typeinfo.TypeStruct(t) = checker.expr_type(fa.obj, s) {
-    let at: SourceSpan = match (type_decl_def(p, v, t.name)) { Some(value) => value, None => { return None; } };
-    if (util.has_str(checker.struct_field_names(s, t.name), fa.field)) {
+    let at: SourceSpan = match type_decl_def(p, v, t.name) { Some(value) => value, None => { return None; } };
+    if util.has_str(checker.struct_field_names(s, t.name), fa.field) {
       let toks = module_toks(p, util.pos_file_index(at.line));
       return tok_answer(toks, field_tok(toks, after(toks, at.line, at.col + at.len), fa.field), at.line, at.col, fa.field);
     }
@@ -965,7 +965,7 @@ function method_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.
 
 function method_decl_def(p: Program, found: Option[checker.MethodSig], name: string): Option[SourceSpan] {
   if let Some(ms) = found {
-    if (ms.line == 0) {
+    if ms.line == 0 {
       return None;
     }
     return decl_def(p, ms.line, ms.col, name);
@@ -975,7 +975,7 @@ function method_decl_def(p: Program, found: Option[checker.MethodSig], name: str
 
 function type_def(p: Program, v: checker.QueryView, s: checker.Scope, candidates: string[]): Option[SourceSpan] {
   for c in candidates {
-    if (checker.variant_enum(s, c).len() == 0) {
+    if checker.variant_enum(s, c).len() == 0 {
       let at = type_decl_def(p, v, c);
       if let Some(_) = at {
         return at;
@@ -986,7 +986,7 @@ function type_def(p: Program, v: checker.QueryView, s: checker.Scope, candidates
 }
 
 pub function decl_def(p: Program, line: i32, col: i32, name: string): Option[SourceSpan] {
-  if (line <= 0) {
+  if line <= 0 {
     return None;
   }
   let m = util.pos_file_index(line);
@@ -999,7 +999,7 @@ function tok_answer(toks: Tok[], at: Option[i32], line: i32, col: i32, name: str
   if let Some(i) = at {
     return Some(SourceSpan { line: toks[i].line, col: toks[i].col, len: name.len() });
   }
-  if (line <= 0) {
+  if line <= 0 {
     return None;
   }
   return Some(SourceSpan { line: line, col: col, len: name.len() });
@@ -1007,7 +1007,7 @@ function tok_answer(toks: Tok[], at: Option[i32], line: i32, col: i32, name: str
 
 pub function tok_at(toks: Tok[], line: i32, col: i32): Option[i32] {
   let i = after(toks, line, col);
-  if (i < toks.len() && toks[i].line == line && toks[i].col == col) {
+  if i < toks.len() && toks[i].line == line && toks[i].col == col {
     return Some(i);
   }
   return None;
@@ -1016,8 +1016,8 @@ pub function tok_at(toks: Tok[], line: i32, col: i32): Option[i32] {
 pub function pattern_end(toks: Tok[], from: i32): i32 {
   let depth = 0;
   let i = from;
-  while (i < toks.len()) {
-    if (depth == 0 && ends_pattern(toks[i])) {
+  while i < toks.len() {
+    if depth == 0 && ends_pattern(toks[i]) {
       return i;
     }
     depth += bracket_step(toks[i]);
@@ -1031,10 +1031,10 @@ function ends_pattern(t: Tok): bool {
 }
 
 function bracket_step(t: Tok): i32 {
-  if (t.ident) {
+  if t.ident {
     return 0;
   }
-  return match (t.text) {
+  return match t.text {
     "(" | "[" | "{" => 1,
     ")" | "]" | "}" => -1,
     _ => 0,
@@ -1044,9 +1044,9 @@ function bracket_step(t: Tok): i32 {
 pub function after(toks: Tok[], line: i32, col: i32): i32 {
   let lo = 0;
   let hi = toks.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid: i32 = (lo + hi) / 2;
-    if (toks[mid].line < line || toks[mid].line == line && toks[mid].col < col) {
+    if toks[mid].line < line || toks[mid].line == line && toks[mid].col < col {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -1059,16 +1059,16 @@ pub function body_end(toks: Tok[], from: i32): Option[i32] {
   let depth = 0;
   for i in from..toks.len() {
     let t = toks[i].text;
-    if (toks[i].ident || t.len() != 1) {
+    if toks[i].ident || t.len() != 1 {
       continue;
     }
-    if (t == "(" || t == "[") {
+    if t == "(" || t == "[" {
       depth += 1;
-    } else if (t == ")" || t == "]") {
+    } else if t == ")" || t == "]" {
       depth -= 1;
-    } else if (t == ";" && depth == 0) {
+    } else if t == ";" && depth == 0 {
       return None;
-    } else if (t == "{" && depth == 0) {
+    } else if t == "{" && depth == 0 {
       return Some(closing_brace(toks, i));
     }
   }
@@ -1078,11 +1078,11 @@ pub function body_end(toks: Tok[], from: i32): Option[i32] {
 function closing_brace(toks: Tok[], open: i32): i32 {
   let depth = 0;
   for i in open..toks.len() {
-    if (!toks[i].ident && toks[i].text == "{") {
+    if !toks[i].ident && toks[i].text == "{" {
       depth += 1;
-    } else if (!toks[i].ident && toks[i].text == "}") {
+    } else if !toks[i].ident && toks[i].text == "}" {
       depth -= 1;
-      if (depth == 0) {
+      if depth == 0 {
         return i;
       }
     }
@@ -1092,10 +1092,10 @@ function closing_brace(toks: Tok[], open: i32): i32 {
 
 pub function field_tok(toks: Tok[], from: i32, name: string): Option[i32] {
   for i in from..toks.len() {
-    if (toks[i].text == "}") {
+    if toks[i].text == "}" {
       break;
     }
-    if (toks[i].ident && toks[i].text == name && text_at(toks, i + 1) == ":") {
+    if toks[i].ident && toks[i].text == name && text_at(toks, i + 1) == ":" {
       return Some(i);
     }
   }
@@ -1104,8 +1104,8 @@ pub function field_tok(toks: Tok[], from: i32, name: string): Option[i32] {
 
 pub function first_ident(toks: Tok[], from: i32, name: string): Option[i32] {
   let i = from;
-  while (i >= 0 && i < toks.len() && i < from + 64) {
-    if (toks[i].ident && toks[i].text == name) {
+  while i >= 0 && i < toks.len() && i < from + 64 {
+    if toks[i].ident && toks[i].text == name {
       return Some(i);
     }
     i += 1;

@@ -53,10 +53,10 @@ pub function joined(parts: [i32[]]): i32[] {
 
 // The value of the hexadecimal digit `c`, or -1.
 function digit(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 48;
   }
-  return if (c >= 65 && c <= 70) { c - 55 } else { -1 };
+  return if c >= 65 && c <= 70 { c - 55 } else { -1 };
 }
 
 // A ROM for the machine of the Game Boy Advance console. Its program is
@@ -71,11 +71,11 @@ pub function advance(code: string): u8[] {
   let word = 0;
   let count = 0;
   for c in code.as_bytes() {
-    if (digit(c as i32) >= 0) {
+    if digit(c as i32) >= 0 {
       word = word << 4 | digit(c as i32);
       count += 1;
     }
-    if (count == 8) {
+    if count == 8 {
       for b in 0..4 {
         out = out.append((word >> b * 8 & 255) as u8);
       }
@@ -91,10 +91,10 @@ function bytes_of(code: string): i32[] {
   let first = -1;
   for c in code.as_bytes() {
     let d = digit(c as i32);
-    if (d >= 0 && first >= 0) {
+    if d >= 0 && first >= 0 {
       out = out.append(first << 4 | d);
       first = -1;
-    } else if (d >= 0) {
+    } else if d >= 0 {
       first = d;
     }
   }
@@ -132,7 +132,7 @@ pub function nes(chip: i32, flags: i32, banks: i32, code: string, handler: strin
 // header for the parts of the cartridge and for the size of its memory. The
 // first byte of each bank is its number.
 pub function snes(high: bool, chip: i32, ram: i32, banks: i32, code: string, handler: string): u8[] {
-  let bank = if (high) { 0x10000 } else { 0x8000 };
+  let bank = if high { 0x10000 } else { 0x8000 };
   let out: u8[] = [];
   for k in 0..banks * bank {
     out = out.append(0u8);
@@ -144,7 +144,7 @@ pub function snes(high: bool, chip: i32, ram: i32, banks: i32, code: string, han
   out = patched(out, base, bytes_of(code));
   out = patched(out, base + 0x100, bytes_of(handler));
   out = patched(out, base + 0x7FC0, [70, 69, 82, 78, 32, 84, 69, 83, 84, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32]);
-  out = patched(out, base + 0x7FD5, [if (high) { 0x21 } else { 0x20 }, chip, 8, ram, 1]);
+  out = patched(out, base + 0x7FD5, [if high { 0x21 } else { 0x20 }, chip, 8, ram, 1]);
   out = patched(out, base + 0x7FEA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81]);
   return patched(out, base + 0x7FFA, [0x00, 0x81, 0x00, 0x80, 0x00, 0x81]);
 }

@@ -152,7 +152,7 @@ function no_stat(e: IoError): StatInfo {
 }
 
 function lstat_info(path: string): StatInfo {
-  match (lstat(path)) {
+  match lstat(path) {
     Ok(st) => {
       return StatInfo { ok: true, is_dir: st.is_dir, dev: st.dev, ino: st.ino, mtime: st.mtime, mtime_nsec: st.mtime_nsec, errnum: 0, err: "" };
     },
@@ -163,7 +163,7 @@ function lstat_info(path: string): StatInfo {
 }
 
 function stat_info(path: string): StatInfo {
-  match (stat(path)) {
+  match stat(path) {
     Ok(st) => {
       return StatInfo { ok: true, is_dir: st.is_dir, dev: st.dev, ino: st.ino, mtime: st.mtime, mtime_nsec: st.mtime_nsec, errnum: 0, err: "" };
     },
@@ -174,7 +174,7 @@ function stat_info(path: string): StatInfo {
 }
 
 function dest_path(dest: string): string {
-  if (dest.len() == 0) {
+  if dest.len() == 0 {
     return ".";
   }
   return dest;
@@ -182,21 +182,21 @@ function dest_path(dest: string): string {
 
 function dest_present(dest: string): bool {
   let st = lstat_info(dest);
-  if (st.ok) {
+  if st.ok {
     return true;
   }
-  if (st.errnum != errno.ENOTDIR || target_os() == "darwin") {
+  if st.errnum != errno.ENOTDIR || target_os() == "darwin" {
     return false;
   }
   let bare = gnu.strip_slashes(dest);
-  if (bare == dest) {
+  if bare == dest {
     return false;
   }
   return lstat_info(bare).ok;
 }
 
 function resolved(p: string): string {
-  match (canon.canonicalize(p, canon.missing(), false)) {
+  match canon.canonicalize(p, canon.missing(), false) {
     Ok(r) => {
       return r;
     },
@@ -207,13 +207,13 @@ function resolved(p: string): string {
 }
 
 function same_file(cfg: Cfg, src: string, dest: string, s: StatInfo, d: StatInfo): bool {
-  if (copy.same_entry(src, dest)) {
+  if copy.same_entry(src, dest) {
     return true;
   }
-  if (cfg.backups) {
+  if cfg.backups {
     return false;
   }
-  if (s.ok && d.ok && s.dev == d.dev && s.ino == d.ino) {
+  if s.ok && d.ok && s.dev == d.dev && s.ino == d.ino {
     return true;
   }
   return copy.same_entry(resolved(src), dest);
@@ -222,10 +222,10 @@ function same_file(cfg: Cfg, src: string, dest: string, s: StatInfo, d: StatInfo
 struct MoveOut { status: i32, out: io_buffered.BufWriter, moved: bool }
 
 function move_failure(src: string, dest: string, n: i32, text: string): string {
-  if (n == errno.EINVAL) {
+  if n == errno.EINVAL {
     return "cannot move " + gnu.quotea(src) + " to a subdirectory of itself, " + gnu.quotea(dest);
   }
-  if (n == errno.ENOTEMPTY || n == errno.EEXIST || n == errno.EISDIR || n == errno.EDQUOT || n == errno.EMLINK || n == errno.ENOSPC || n == errno.ETXTBSY) {
+  if n == errno.ENOTEMPTY || n == errno.EEXIST || n == errno.EISDIR || n == errno.EDQUOT || n == errno.EMLINK || n == errno.ENOSPC || n == errno.ETXTBSY {
     return "cannot overwrite " + gnu.quotea(dest) + ": " + text;
   }
   return "cannot move " + gnu.quotea(src) + " to " + gnu.quotea(dest) + ": " + text;
@@ -237,18 +237,18 @@ function do_move(cfg: Cfg, m0: Move, allow_into: bool, created: copy.Entries, o:
   let w = o;
   let m = m0;
   let present = dest_present(m.raw_dest);
-  if (present && allow_into && stat_info(m.raw_dest).is_dir) {
+  if present && allow_into && stat_info(m.raw_dest).is_dir {
     let into = gnu.join_path(m.dest, gnu.base_name(m.src));
     return do_move(cfg, Move { raw_src: m.src, raw_dest: into, src: m.src, dest: into }, false, created, w);
   }
-  if (cfg.exchange) {
+  if cfg.exchange {
     return exchange_pair(cfg, m, w);
   }
 
   let rename_errnum = errno.EEXIST;
   let rename_err = "File exists";
-  if (!present) {
-    match (filesystem.rename_new(m.raw_src, m.raw_dest)) {
+  if !present {
+    match filesystem.rename_new(m.raw_src, m.raw_dest) {
       Ok(_) => {
         return verbose(cfg, m, "", w);
       },
@@ -257,8 +257,8 @@ function do_move(cfg: Cfg, m0: Move, allow_into: bool, created: copy.Entries, o:
         rename_err = gnu.io_error_text(e);
       }
     }
-    if (lacks_noreplace(rename_errnum)) {
-      match (rename(m.raw_src, m.raw_dest)) {
+    if lacks_noreplace(rename_errnum) {
+      match rename(m.raw_src, m.raw_dest) {
         Ok(_) => {
           return verbose(cfg, m, "", w);
         },
@@ -268,30 +268,30 @@ function do_move(cfg: Cfg, m0: Move, allow_into: bool, created: copy.Entries, o:
         }
       }
     }
-    if (rename_err.len() == 0) {
+    if rename_err.len() == 0 {
       rename_errnum = errno.EEXIST;
       rename_err = "File exists";
     }
   } else {
     let skipped = refuse_existing(cfg, m.dest, w);
-    if (skipped.status >= 0) {
+    if skipped.status >= 0 {
       return skipped;
     }
     w = skipped.out;
   }
 
   let s = lstat_info(m.src);
-  if (!s.ok) {
+  if !s.ok {
     w = gnu.error_out(w, "cannot stat " + gnu.quotea(m.src) + ": " + s.err);
     return MoveOut { status: 1, out: w, moved: false };
   }
   let d = lstat_info(dest_path(m.dest));
-  if (!d.ok) {
-    if (d.errnum != errno.ENOENT) {
+  if !d.ok {
+    if d.errnum != errno.ENOENT {
       w = gnu.error_out(w, "cannot stat " + gnu.quotea(m.dest) + ": " + d.err);
       return MoveOut { status: 1, out: w, moved: false };
     }
-    if (rename_errnum == errno.EXDEV && !cfg.no_copy) {
+    if rename_errnum == errno.EXDEV && !cfg.no_copy {
       return move_across(cfg, m, "", w);
     }
     w = gnu.error_out(w, move_failure(m.src, m.dest, rename_errnum, rename_err));
@@ -299,7 +299,7 @@ function do_move(cfg: Cfg, m0: Move, allow_into: bool, created: copy.Entries, o:
   }
 
   let skipped2 = refuse_existing(cfg, m.dest, w);
-  if (skipped2.status >= 0) {
+  if skipped2.status >= 0 {
     return skipped2;
   }
   return replace_dest(cfg, m, s, d, created, skipped2.out);
@@ -311,38 +311,38 @@ function lacks_noreplace(n: i32): bool {
 
 function replace_dest(cfg: Cfg, m: Move, s: StatInfo, d: StatInfo, created: copy.Entries, o: io_buffered.BufWriter): MoveOut {
   let w = o;
-  if (same_file(cfg, m.src, m.dest, s, d)) {
+  if same_file(cfg, m.src, m.dest, s, d) {
     w = gnu.error_out(w, gnu.quotea(m.src) + " and " + gnu.quotea(m.dest) + " are the same file");
     return MoveOut { status: 1, out: w, moved: false };
   }
-  if (cfg.update == update_older() && !newer(s, d)) {
+  if cfg.update == update_older() && !newer(s, d) {
     return MoveOut { status: 0, out: w, moved: false };
   }
-  if (cfg.ask == ask_prompt()) {
+  if cfg.ask == ask_prompt() {
     w = gnu.flush(w);
-    if (!gnu.prompt("overwrite " + gnu.quotea(m.dest) + "? ")) {
+    if !gnu.prompt("overwrite " + gnu.quotea(m.dest) + "? ") {
       return MoveOut { status: 1, out: w, moved: false };
     }
   }
-  if (s.is_dir && !d.is_dir) {
+  if s.is_dir && !d.is_dir {
     w = gnu.error_out(w, "cannot overwrite non-directory " + gnu.quotea(m.dest) + " with directory " + gnu.quotea(m.src));
     return MoveOut { status: 1, out: w, moved: false };
   }
-  if (!s.is_dir && d.is_dir) {
+  if !s.is_dir && d.is_dir {
     w = gnu.error_out(w, "cannot overwrite directory " + gnu.quotea(m.dest) + " with non-directory " + gnu.quotea(m.src));
     return MoveOut { status: 1, out: w, moved: false };
   }
-  if (!s.is_dir && copy.just_created(created, cfg.backups, cfg.control, d.dev, d.ino, m.dest)) {
+  if !s.is_dir && copy.just_created(created, cfg.backups, cfg.control, d.dev, d.ino, m.dest) {
     return MoveOut { status: 1, out: gnu.error_out(w, copy.just_created_text(m.dest, m.src)), moved: false };
   }
   let backup = "";
-  if (cfg.backups) {
-    match (gnu.move_to_backup(dest_path(m.dest), m.dest, cfg.control, cfg.suffix)) {
+  if cfg.backups {
+    match gnu.move_to_backup(dest_path(m.dest), m.dest, cfg.control, cfg.suffix) {
       Ok(name) => {
         backup = name;
       },
       Err(e) => {
-        if (errno.of(e) != errno.ENOENT) {
+        if errno.of(e) != errno.ENOENT {
           w = gnu.error_out(w, "cannot backup " + gnu.quotea(m.dest) + ": " + gnu.io_error_text(e));
           return MoveOut { status: 1, out: w, moved: false };
         }
@@ -350,10 +350,10 @@ function replace_dest(cfg: Cfg, m: Move, s: StatInfo, d: StatInfo, created: copy
       }
     }
   }
-  match (rename(m.src, dest_path(m.dest))) {
+  match rename(m.src, dest_path(m.dest)) {
     Ok(_) => {},
     Err(e2) => {
-      if (errno.of(e2) == errno.EXDEV && !cfg.no_copy) {
+      if errno.of(e2) == errno.EXDEV && !cfg.no_copy {
         return move_across(cfg, m, backup, w);
       }
       w = gnu.error_out(w, move_failure(m.src, m.dest, errno.of(e2), gnu.io_error_text(e2)));
@@ -369,11 +369,11 @@ function inter_device_failure(src: string, dest: string, text: string): string {
 
 function clear_target(dest: string): Option[string] {
   let info = lstat_info(dest);
-  if (!info.ok) {
+  if !info.ok {
     return None;
   }
-  if (info.is_dir) {
-    match (remove_dir(dest)) {
+  if info.is_dir {
+    match remove_dir(dest) {
       Ok(_) => {
         return None;
       },
@@ -382,7 +382,7 @@ function clear_target(dest: string): Option[string] {
       }
     }
   }
-  match (remove_file(dest)) {
+  match remove_file(dest) {
     Ok(_) => {
       return None;
     },
@@ -395,13 +395,13 @@ function clear_target(dest: string): Option[string] {
 function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut {
   let w = o;
   let info = lstat_info(path);
-  if (!info.ok) {
+  if !info.ok {
     w = gnu.error_out(w, "cannot remove " + gnu.quotea(path) + ": " + info.err);
     return MoveOut { status: 1, out: w, moved: false };
   }
-  if (info.is_dir) {
+  if info.is_dir {
     let names: string[] = [];
-    match (canon.byte_dir_names(read_dir_bytes(path))) {
+    match canon.byte_dir_names(read_dir_bytes(path)) {
       Ok(es) => {
         names = es;
       },
@@ -412,18 +412,18 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
     }
     let i = 0;
     let status = 0;
-    while (i < names.len()) {
+    while i < names.len() {
       let below = drop_source(cfg, gnu.join_path(path, names[i]), w);
       w = below.out;
-      if (below.status != 0) {
+      if below.status != 0 {
         status = 1;
       }
       i += 1;
     }
-    if (status != 0) {
+    if status != 0 {
       return MoveOut { status: status, out: w, moved: false };
     }
-    match (remove_dir(path)) {
+    match remove_dir(path) {
       Ok(_) => {
         return removed_line(cfg, path, true, w);
       },
@@ -433,7 +433,7 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
       }
     }
   }
-  match (remove_file(path)) {
+  match remove_file(path) {
     Ok(_) => {
       return removed_line(cfg, path, false, w);
     },
@@ -446,9 +446,9 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
 
 function removed_line(cfg: Cfg, path: string, is_dir: bool, o: io_buffered.BufWriter): MoveOut {
   let w = o;
-  if (cfg.verbose) {
+  if cfg.verbose {
     let what = "removed ";
-    if (is_dir) {
+    if is_dir {
       what = "removed directory ";
     }
     w = gnu.put(w, what + gnu.quotea(path) + "\n");
@@ -458,7 +458,7 @@ function removed_line(cfg: Cfg, path: string, is_dir: bool, o: io_buffered.BufWr
 
 function move_across(cfg: Cfg, m: Move, backup: string, o: io_buffered.BufWriter): MoveOut {
   let w = o;
-  match (clear_target(dest_path(m.dest))) {
+  match clear_target(dest_path(m.dest)) {
     Some(text) => {
       w = gnu.error_out(w, inter_device_failure(m.src, m.dest, text));
       return MoveOut { status: 1, out: w, moved: false };
@@ -468,7 +468,7 @@ function move_across(cfg: Cfg, m: Move, backup: string, o: io_buffered.BufWriter
   let ccfg = copy.Cfg { ...copy.cfg_new(), attrs: copy.attrs_all(), recursive: true, deref: copy.deref_never(), verbose: cfg.verbose, verbose_style: copy.vstyle_move(), announced_backup: backup };
   let cst = copy.copy_one(ccfg, copy.state_new(w), m.src, dest_path(m.dest), true);
   w = cst.out;
-  if (cst.status != 0) {
+  if cst.status != 0 {
     return MoveOut { status: cst.status, out: w, moved: false };
   }
   return MoveOut { ...drop_source(cfg, m.src, w), moved: true };
@@ -476,9 +476,9 @@ function move_across(cfg: Cfg, m: Move, backup: string, o: io_buffered.BufWriter
 
 function verbose(cfg: Cfg, m: Move, backup: string, o: io_buffered.BufWriter): MoveOut {
   let w = o;
-  if (cfg.verbose) {
+  if cfg.verbose {
     let line = "renamed " + gnu.quotea(m.src) + " -> " + gnu.quotea(m.dest);
-    if (backup.len() > 0) {
+    if backup.len() > 0 {
       line = line + " (backup: " + gnu.quotea(backup) + ")";
     }
     w = gnu.put(w, line + "\n");
@@ -489,21 +489,21 @@ function verbose(cfg: Cfg, m: Move, backup: string, o: io_buffered.BufWriter): M
 function exchange_pair(cfg: Cfg, m: Move, o: io_buffered.BufWriter): MoveOut {
   let w = o;
   let s = lstat_info(m.src);
-  if (!s.ok) {
+  if !s.ok {
     return MoveOut { status: 1, out: gnu.error_out(w, "cannot stat " + gnu.quotea(m.src) + ": " + s.err), moved: false };
   }
   let dest = dest_path(m.dest);
   let d = lstat_info(dest);
-  if (same_file(cfg, m.src, m.dest, s, d)) {
+  if same_file(cfg, m.src, m.dest, s, d) {
     return MoveOut { status: 1, out: gnu.error_out(w, gnu.quotea(m.src) + " and " + gnu.quotea(m.dest) + " are the same file"), moved: false };
   }
-  match (filesystem.exchange(m.src, dest)) {
+  match filesystem.exchange(m.src, dest) {
     Ok(_) => {},
     Err(e) => {
       return MoveOut { status: 1, out: gnu.error_out(w, exchange_failure(m, gnu.io_error_text(e))), moved: false };
     }
   }
-  if (cfg.verbose) {
+  if cfg.verbose {
     w = gnu.put(w, "exchanged " + gnu.quotea(m.src) + " <-> " + gnu.quotea(m.dest) + "\n");
   }
   return MoveOut { status: 0, out: w, moved: false };
@@ -514,12 +514,12 @@ function exchange_failure(m: Move, why: string): string {
 }
 
 function refuse_existing(cfg: Cfg, dest: string, o: io_buffered.BufWriter): MoveOut {
-  if (cfg.update == update_none_fail()) {
+  if cfg.update == update_none_fail() {
     return MoveOut { status: 1, out: gnu.error_out(o, "not replacing " + gnu.quotea(dest)), moved: false };
   }
-  if (cfg.update == update_none()) {
+  if cfg.update == update_none() {
     let w = o;
-    if (cfg.debug) {
+    if cfg.debug {
       w = gnu.put(w, "skipped " + gnu.quotea(dest) + "\n");
     }
     return MoveOut { status: 0, out: w, moved: false };
@@ -528,7 +528,7 @@ function refuse_existing(cfg: Cfg, dest: string, o: io_buffered.BufWriter): Move
 }
 
 function newer(s: StatInfo, d: StatInfo): bool {
-  if (s.mtime != d.mtime) {
+  if s.mtime != d.mtime {
     return s.mtime > d.mtime;
   }
   return s.mtime_nsec > d.mtime_nsec;
@@ -536,11 +536,11 @@ function newer(s: StatInfo, d: StatInfo): bool {
 
 function require_directory(what: string, dir: string): () {
   let st = stat_info(dir);
-  if (!st.ok) {
+  if !st.ok {
     gnu.error(what + " " + gnu.quotea(dir) + ": " + st.err);
     exit(1);
   }
-  if (!st.is_dir) {
+  if !st.is_dir {
     gnu.error(what + " " + gnu.quotea(dir) + ": Not a directory");
     exit(1);
   }
@@ -572,10 +572,10 @@ function scan_options(argv: string[]): (Scan, string[]) {
   let cfg = Cfg { ask: ask_yes(), update: update_all(), strip: false, verbose: false, debug: false, exchange: false, backups: false, control: gnu.backup_existing(), suffix: "~", no_copy: false };
   let s = Scan { cfg: cfg, backup_given: false, control_given: false, control_text: "", suffix_given: false, target_dir: "", have_target_dir: false, no_target_dir: false };
   let g = gnu.getopt_new(argv, option_table(), "mv", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
         s = apply_option(s, m);
       },
@@ -589,60 +589,60 @@ function scan_options(argv: string[]): (Scan, string[]) {
 
 function apply_option(s: Scan, m: gnu.OptMatch): Scan {
   let c = s.cfg;
-  if (m.id == opt_backup()) {
-    if (m.has_value) {
+  if m.id == opt_backup() {
+    if m.has_value {
       return Scan { ...s, cfg: Cfg { ...c, backups: true }, backup_given: true, control_given: true, control_text: m.value };
     }
     return Scan { ...s, cfg: Cfg { ...c, backups: true }, backup_given: true };
   }
-  if (m.id == opt_context()) {
+  if m.id == opt_context() {
     return s;
   }
-  if (m.id == opt_debug()) {
+  if m.id == opt_debug() {
     return Scan { ...s, cfg: Cfg { ...c, verbose: true, debug: true } };
   }
-  if (m.id == opt_exchange()) {
+  if m.id == opt_exchange() {
     return Scan { ...s, cfg: Cfg { ...c, exchange: true } };
   }
-  if (m.id == opt_force()) {
+  if m.id == opt_force() {
     return Scan { ...s, cfg: Cfg { ...c, ask: ask_yes() } };
   }
-  if (m.id == opt_interactive()) {
+  if m.id == opt_interactive() {
     return Scan { ...s, cfg: Cfg { ...c, ask: ask_prompt() } };
   }
-  if (m.id == opt_no_clobber()) {
+  if m.id == opt_no_clobber() {
     return Scan { ...s, cfg: Cfg { ...c, ask: ask_never() } };
   }
-  if (m.id == opt_no_copy()) {
+  if m.id == opt_no_copy() {
     return Scan { ...s, cfg: Cfg { ...c, no_copy: true } };
   }
-  if (m.id == opt_no_target_directory()) {
+  if m.id == opt_no_target_directory() {
     return Scan { ...s, no_target_dir: true };
   }
-  if (m.id == opt_strip_trailing_slashes()) {
+  if m.id == opt_strip_trailing_slashes() {
     return Scan { ...s, cfg: Cfg { ...c, strip: true } };
   }
-  if (m.id == opt_suffix()) {
+  if m.id == opt_suffix() {
     let suf = c.suffix;
-    if (gnu.usable_suffix(m.value)) {
+    if gnu.usable_suffix(m.value) {
       suf = m.value;
     }
     return Scan { ...s, cfg: Cfg { ...c, backups: true, suffix: suf }, backup_given: true, suffix_given: true };
   }
-  if (m.id == opt_target_directory()) {
-    if (s.have_target_dir) {
+  if m.id == opt_target_directory() {
+    if s.have_target_dir {
       gnu.error("multiple target directories specified");
       exit(1);
     }
     return Scan { ...s, target_dir: m.value, have_target_dir: true };
   }
-  if (m.id == opt_update()) {
-    if (m.has_value) {
+  if m.id == opt_update() {
+    if m.has_value {
       return Scan { ...s, cfg: Cfg { ...c, update: gnu.argmatch_valued(m.value, update_names(), update_values(), "--update") } };
     }
     return Scan { ...s, cfg: Cfg { ...c, update: update_older() } };
   }
-  if (m.id == opt_update_short()) {
+  if m.id == opt_update_short() {
     return Scan { ...s, cfg: Cfg { ...c, update: update_older() } };
   }
   return Scan { ...s, cfg: Cfg { ...c, verbose: true } };
@@ -650,13 +650,13 @@ function apply_option(s: Scan, m: gnu.OptMatch): Scan {
 
 function from_environment(s: Scan): Cfg {
   let c = s.cfg;
-  if (!c.backups) {
+  if !c.backups {
     return c;
   }
-  if (!s.suffix_given) {
-    match (env("SIMPLE_BACKUP_SUFFIX")) {
+  if !s.suffix_given {
+    match env("SIMPLE_BACKUP_SUFFIX") {
       Some(v) => {
-        if (gnu.usable_suffix(v)) {
+        if gnu.usable_suffix(v) {
           c = Cfg { ...c, suffix: v };
         }
       },
@@ -664,21 +664,21 @@ function from_environment(s: Scan): Cfg {
     }
   }
   let control = gnu.backup_existing();
-  if (s.control_given) {
-    if (s.control_text.len() > 0) {
+  if s.control_given {
+    if s.control_text.len() > 0 {
       control = gnu.argmatch_valued(s.control_text, gnu.backup_names(), gnu.backup_values(), "backup type");
     }
   } else {
-    match (env("VERSION_CONTROL")) {
+    match env("VERSION_CONTROL") {
       Some(v) => {
-        if (v.len() > 0) {
+        if v.len() > 0 {
           control = gnu.argmatch_valued(v, gnu.backup_names(), gnu.backup_values(), "$VERSION_CONTROL");
         }
       },
       None => {}
     }
   }
-  if (control == gnu.backup_none()) {
+  if control == gnu.backup_none() {
     return Cfg { ...c, backups: false, control: control };
   }
   return Cfg { ...c, control: control };
@@ -690,40 +690,40 @@ pub function main(): i32 {
   let operands = scanned.1;
 
   let least = 2;
-  if (s.have_target_dir) {
+  if s.have_target_dir {
     least = 1;
   }
-  if (operands.len() < least) {
-    if (operands.len() == 0) {
+  if operands.len() < least {
+    if operands.len() == 0 {
       gnu.die_usage("missing file operand", 1);
     }
     gnu.die_usage("missing destination file operand after " + gnu.quotea(operands[0]), 1);
   }
-  if (s.have_target_dir && s.no_target_dir) {
+  if s.have_target_dir && s.no_target_dir {
     gnu.error("cannot combine --target-directory (-t) and --no-target-directory (-T)");
     return 1;
   }
   let settled = s;
-  if (settled.cfg.ask == ask_never()) {
+  if settled.cfg.ask == ask_never() {
     settled = Scan { ...settled, cfg: Cfg { ...settled.cfg, update: update_none() } };
   }
-  if (settled.backup_given && (settled.cfg.exchange || update_skips(settled.cfg.update))) {
+  if settled.backup_given && (settled.cfg.exchange || update_skips(settled.cfg.update)) {
     gnu.die_usage("cannot combine --backup with --exchange, -n, or --update=none-fail", 1);
   }
   let cfg = from_environment(settled);
 
   let o = gnu.out_new();
-  if (s.have_target_dir) {
+  if s.have_target_dir {
     require_directory("target directory", s.target_dir);
     return finish(move_into(cfg, operands, operands.len(), s.target_dir, o));
   }
-  if (s.no_target_dir) {
-    if (operands.len() > 2) {
+  if s.no_target_dir {
+    if operands.len() > 2 {
       gnu.die_usage("extra operand " + gnu.quotea(operands[2]), 1);
     }
     return finish(do_move(cfg, pair(cfg, operands[0], operands[1]), false, copy.entries_new(), o));
   }
-  if (operands.len() == 2) {
+  if operands.len() == 2 {
     return finish(do_move(cfg, pair(cfg, operands[0], operands[1]), true, copy.entries_new(), o));
   }
   let dir = operands[operands.len() - 1];
@@ -732,7 +732,7 @@ pub function main(): i32 {
 }
 
 function stripped(cfg: Cfg, operand: string): string {
-  if (cfg.strip) {
+  if cfg.strip {
     return gnu.strip_slashes(operand);
   }
   return operand;
@@ -747,20 +747,20 @@ function move_into(cfg: Cfg, operands: string[], count: i32, dir: string, o: io_
   let status = 0;
   let created = copy.entries_new();
   let i = 0;
-  while (i < count) {
+  while i < count {
     let src = stripped(cfg, operands[i]);
     let dest = gnu.join_path(dir, gnu.base_name(src));
     let r = do_move(cfg, Move { raw_src: src, raw_dest: dest, src: src, dest: dest }, false, created, w);
     w = r.out;
-    if (r.moved) {
-      match (lstat(dest)) {
+    if r.moved {
+      match lstat(dest) {
         Ok(info) => {
           created = copy.entries_add(created, info.dev, info.ino, dest);
         },
         Err(_) => {}
       }
     }
-    if (r.status != 0) {
+    if r.status != 0 {
       status = 1;
     }
     i += 1;

@@ -11,9 +11,9 @@ function is_space(c: u8): bool {
 // comment. A comment of a PGM header starts with `#`.
 function after_space(b: [u8], at: i32): i32 {
   let i = at;
-  while (i < b.len() && (is_space(b[i]) || b[i] == 35)) {
-    if (b[i] == 35) {
-      while (i < b.len() && b[i] != 10) {
+  while i < b.len() && (is_space(b[i]) || b[i] == 35) {
+    if b[i] == 35 {
+      while i < b.len() && b[i] != 10 {
         i += 1;
       }
     } else {
@@ -28,7 +28,7 @@ function after_space(b: [u8], at: i32): i32 {
 pub function number(b: [u8], at: i32): (i32, i32) {
   let i = after_space(b, at);
   let n = -1;
-  while (i < b.len() && b[i] >= 48 && b[i] <= 57) {
+  while i < b.len() && b[i] >= 48 && b[i] <= 57 {
     n = n.max(0) * 10 + (b[i] as i32 - 48);
     i += 1;
   }
@@ -38,13 +38,13 @@ pub function number(b: [u8], at: i32): (i32, i32) {
 // The picture of the bytes `b` of a PGM file, or None for bytes that are
 // not such a file.
 pub function picture(b: u8[]): Option[vision.Gray] {
-  if (b.len() < 2 || b[0] != 80 || b[1] != 53) {
+  if b.len() < 2 || b[0] != 80 || b[1] != 53 {
     return None;
   }
   let (w, a) = number(b, 2);
   let (h, c) = number(b, a);
   let (top, d) = number(b, c);
-  if (w <= 0 || h <= 0 || top != 255 || d + 1 + w * h > b.len()) {
+  if w <= 0 || h <= 0 || top != 255 || d + 1 + w * h > b.len() {
     return None;
   }
   return vision.gray(w, h, __bytes_range(b, d + 1, d + 1 + w * h));

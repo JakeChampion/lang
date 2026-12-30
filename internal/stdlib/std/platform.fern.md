@@ -129,9 +129,9 @@ pub function (h: Host) with_trace(span: trace.Context): Host {
 }
 
 pub function traced(req: fetch.Request, span: Option[trace.Context], random: () => i32): fetch.Request {
-  match (span) {
+  match span {
     Some(c) => {
-      if (req.headers.has("traceparent")) {
+      if req.headers.has("traceparent") {
         return req;
       }
       return fetch.Request { ...req, headers: c.child(random).inject(req.headers) };
@@ -143,7 +143,7 @@ pub function traced(req: fetch.Request, span: Option[trace.Context], random: () 
 }
 
 pub function passed(deadline: Option[time.Instant], now: time.Instant): bool {
-  match (deadline) {
+  match deadline {
     Some(at) => {
       return now.cmp(at) >= 0;
     },

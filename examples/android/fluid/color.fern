@@ -10,19 +10,19 @@ pub function hsv(h: f64, s: f64, v: f64): config.Rgb {
   let q = v * (1.0 - f * s);
   let t = v * (1.0 - (1.0 - f) * s);
   let k = i as i32 % 6;
-  if (k == 0) {
+  if k == 0 {
     return config.Rgb { r: v, g: t, b: p };
   }
-  if (k == 1) {
+  if k == 1 {
     return config.Rgb { r: q, g: v, b: p };
   }
-  if (k == 2) {
+  if k == 2 {
     return config.Rgb { r: p, g: v, b: t };
   }
-  if (k == 3) {
+  if k == 3 {
     return config.Rgb { r: p, g: q, b: v };
   }
-  if (k == 4) {
+  if k == 4 {
     return config.Rgb { r: t, g: p, b: v };
   }
   return config.Rgb { r: v, g: p, b: q };

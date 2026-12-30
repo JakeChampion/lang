@@ -61,10 +61,10 @@ pub function loading(s: State, card: string, title: string, resume_ms: i64): Sta
 }
 
 function prepare(s: State, at: i32): State {
-  if (at >= s.queue.len()) {
+  if at >= s.queue.len() {
     return stop(s);
   }
-  if (s.queue[at].url.len() == 0) {
+  if s.queue[at].url.len() == 0 {
     return State { ...stop(s), note: "Yoto did not provide playable audio for the next track." };
   }
   return State { ...s, at: at, phase: Preparing, action: Some(Open), elapsed: 0i64, duration: 0i64, sleep_ended: false, wait_paused: false, paused_at: 0i64, starting_seek: false, preload_attempt: -1 };
@@ -81,21 +81,21 @@ function chapter_finished(s: State): bool {
 
 function finished(s: State): State {
   let upcoming = next(s);
-  if (s.stop_at_chapter && chapter_finished(s)) {
+  if s.stop_at_chapter && chapter_finished(s) {
     return State { ...upcoming, stop_at_chapter: false, sleep_ended: true, wait_paused: upcoming.card.len() > 0 };
   }
   return upcoming;
 }
 
 pub function next(s: State): State {
-  if (s.queue.len() > 0) {
+  if s.queue.len() > 0 {
     return prepare(s, s.at + 1);
   }
   return s;
 }
 
 pub function previous(s: State): State {
-  if (s.queue.len() > 0) {
+  if s.queue.len() > 0 {
     return prepare(s, (s.at - 1).max(0));
   }
   return s;
@@ -126,10 +126,10 @@ pub function sample(s: State, output: Output): State {
 }
 
 pub function received(s: State, revision: i64, result: Result[api.Stream[], api.Failure]): State {
-  if (s.revision != revision) {
+  if s.revision != revision {
     return s;
   }
-  match (result) {
+  match result {
     Ok(queue) => {
       return prepare(State { ...s, queue: queue }, 0);
     },
@@ -145,7 +145,7 @@ pub function control(s: State, command: api.Command): State {
 
 // `now` is the monotonic clock in nanoseconds.
 pub function control_at(s: State, command: api.Command, now: i64): State {
-  match (command) {
+  match command {
     api.Pause => {
       if let Playing = s.phase {
         return State { ...s, action: Some(Pause) };
@@ -154,7 +154,7 @@ pub function control_at(s: State, command: api.Command, now: i64): State {
     api.Resume => {
       if let Paused = s.phase {
         let long_pause = s.paused_at > 0i64 && now - s.paused_at >= 120000000000i64;
-        let at = if (long_pause) { (s.elapsed - 10000i64).max(0i64) } else { s.resume_ms };
+        let at = if long_pause { (s.elapsed - 10000i64).max(0i64) } else { s.resume_ms };
         return State { ...s, action: Some(Start), resume_ms: at, paused_at: 0i64 };
       }
     },
@@ -168,8 +168,8 @@ pub function control_at(s: State, command: api.Command, now: i64): State {
 
 pub function event(s: State, event: android.Event): State {
   if let Some(standby) = s.standby {
-    if (standby.sent(event)) {
-      match (player.event(event)) {
+    if standby.sent(event) {
+      match player.event(event) {
         Some(player.Prepared) => {
           return State { ...s, standby_ready: true };
         },
@@ -185,13 +185,13 @@ pub function event(s: State, event: android.Event): State {
   let Some(media) = s.media else {
     return s;
   };
-  if (!media.sent(event)) {
+  if !media.sent(event) {
     return s;
   }
-  match (player.event(event)) {
+  match player.event(event) {
     Some(player.Prepared) => {
       if let Preparing = s.phase {
-        if (s.wait_paused) {
+        if s.wait_paused {
           return State { ...s, phase: Paused, wait_paused: false };
         }
         return State { ...s, action: Some(Start) };
@@ -204,7 +204,7 @@ pub function event(s: State, event: android.Event): State {
       return unavailable(s);
     },
     Some(player.Seeked) => {
-      if (s.starting_seek) {
+      if s.starting_seek {
         return State { ...s, starting_seek: false, action: Some(Start), resume_ms: 0i64 };
       }
       return State { ...s, revision: s.revision + 1i64 };
@@ -226,7 +226,7 @@ pub function close(s: State, output: Output): () {
 function preload(s: State, output: Output): State {
   if let Playing = s.phase {
     let at = s.at + 1;
-    if (at < s.queue.len() && s.standby.is_none() && s.preload_attempt != s.at && s.queue[at].url.len() > 0) {
+    if at < s.queue.len() && s.standby.is_none() && s.preload_attempt != s.at && s.queue[at].url.len() > 0 {
       return State { ...s, standby: output.open(s.queue[at].url), standby_at: at, standby_ready: false, preload_attempt: s.at };
     }
   }
@@ -238,9 +238,9 @@ pub function prime(s: State, output: Output): State {
 }
 
 pub function volume(s: State, gain: f32, output: Output): State {
-  if (gain != s.gain) {
+  if gain != s.gain {
     if let Some(media) = s.media {
-      if (output.volume(media, gain)) {
+      if output.volume(media, gain) {
         return State { ...s, gain: gain };
       }
     }
@@ -255,9 +255,9 @@ pub function link_gapless(s: State, output: Output): State {
   let eligible = if let Playing = s.phase {
     s.standby_ready && s.standby_at == s.at + 1 && s.standby.is_some() && s.gain == 1.0f32 && s.rate == 100 && !(s.stop_at_chapter && chapter_finished(s))
   } else { false };
-  if (eligible != s.linked) {
-    let adjacent = if (eligible) { s.standby } else { None };
-    if (output.link(media, adjacent)) {
+  if eligible != s.linked {
+    let adjacent = if eligible { s.standby } else { None };
+    if output.link(media, adjacent) {
       return State { ...s, linked: eligible };
     }
   }
@@ -266,7 +266,7 @@ pub function link_gapless(s: State, output: Output): State {
 
 function unavailable(s: State): State {
   let note = "Could not play this track on your phone. Check your connection and try again.";
-  if (s.at < s.queue.len() && s.queue[s.at].url.starts_with("file://")) {
+  if s.at < s.queue.len() && s.queue[s.at].url.starts_with("file://") {
     note = "Could not open the saved audio. Remove the download and save it again while online.";
   }
   return State { ...stop(s), note: note };
@@ -277,9 +277,9 @@ pub function apply(s: State, output: Output): State {
     return s;
   };
   let next = State { ...s, action: None };
-  match (action) {
+  match action {
     DiscardStandby => {
-      if (s.linked) {
+      if s.linked {
         if let Some(media) = s.media {
           let cleared = output.link(media, None);
         }
@@ -294,18 +294,18 @@ pub function apply(s: State, output: Output): State {
       return State { ...next, media: None, standby: None };
     },
     Open => {
-      if (s.standby_at == s.at) {
+      if s.standby_at == s.at {
         if let Some(standby) = s.standby {
           if let Some(media) = s.media {
             output.close(media);
           }
           let opened = State { ...next, media: Some(standby), standby: None, standby_ready: false, linked: false, gain: 1.0f32 };
-          if (s.standby_ready) {
-            if (s.wait_paused) {
+          if s.standby_ready {
+            if s.wait_paused {
               return State { ...opened, phase: Paused, wait_paused: false };
             }
-            if (output.start(standby)) {
-              let rate = if (output.speed(standby, s.rate as f32 / 100.0f32)) { s.rate } else { 100 };
+            if output.start(standby) {
+              let rate = if output.speed(standby, s.rate as f32 / 100.0f32) { s.rate } else { 100 };
               return sample(State { ...opened, phase: Playing, rate: rate }, output);
             }
             output.close(standby);
@@ -316,7 +316,7 @@ pub function apply(s: State, output: Output): State {
       }
       let media = output.open(s.queue[s.at].url);
       close(s, output);
-      if (media.is_none()) {
+      if media.is_none() {
         return State { ...unavailable(next), media: None, standby: None, action: None };
       }
       return State { ...next, media: media, standby: None, linked: false, gain: 1.0f32 };
@@ -329,7 +329,7 @@ pub function apply(s: State, output: Output): State {
     },
     Speed => {
       if let Some(media) = s.media {
-        if (!output.speed(media, s.rate as f32 / 100.0f32)) {
+        if !output.speed(media, s.rate as f32 / 100.0f32) {
           return State { ...next, rate: 100 };
         }
       }
@@ -339,18 +339,18 @@ pub function apply(s: State, output: Output): State {
   }
   if let Some(media) = s.media {
     if let Start = action {
-      if (s.resume_ms > 0i64) {
-        if (output.seek(media, s.resume_ms)) {
+      if s.resume_ms > 0i64 {
+        if output.seek(media, s.resume_ms) {
           return State { ...next, phase: Preparing, starting_seek: true };
         }
         close(s, output);
         return State { ...unavailable(next), media: None, standby: None, note: "Could not reach the saved playback position." };
       }
-      if (output.start(media)) {
-        let rate = if (output.speed(media, s.rate as f32 / 100.0f32)) { s.rate } else { 100 };
+      if output.start(media) {
+        let rate = if output.speed(media, s.rate as f32 / 100.0f32) { s.rate } else { 100 };
         return sample(State { ...next, phase: Playing, resume_ms: 0i64, rate: rate }, output);
       }
-    } else if (output.pause(media)) {
+    } else if output.pause(media) {
       return State { ...sample(s, output), action: None, phase: Paused, paused_at: clock.monotonic_nanos() };
     }
   }

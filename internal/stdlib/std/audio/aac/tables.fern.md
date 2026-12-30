@@ -2400,11 +2400,11 @@ pub function valid(grid: Grid): bool {
 
 // The samples of one window: the frame, or one eighth of it for a short window.
 pub function window(grid: Grid, short: bool): i32 {
-  return if (short) { grid.frame / 8 } else { grid.frame };
+  return if short { grid.frame / 8 } else { grid.frame };
 }
 
 pub function bands(grid: Grid, short: bool): Bands {
-  let index = grid.rate + (if (short) { 13 } else { 0 }) + (if (grid.frame == 960) { 26 } else { 0 });
+  let index = grid.rate + (if short { 13 } else { 0 }) + (if grid.frame == 960 { 26 } else { 0 });
   let start = BAND_START[index];
   return Bands { start: start, count: BAND_LENGTH[index] };
 }

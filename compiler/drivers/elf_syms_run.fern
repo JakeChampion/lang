@@ -6,7 +6,7 @@ function x86_exit7(): i32[] {
 }
 
 function hex_nibble(v: i32): string {
-  return match (v) {
+  return match v {
     0 => "0",
     1 => "1",
     2 => "2",
@@ -43,11 +43,11 @@ function le32_at(b: i32[], off: i32): i32 {
 }
 
 function bytes_equal(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -61,14 +61,14 @@ function main(): i32 {
 
   let plain = elf.elf_cat_u8([], elf.elf_static_executable_bss_x86_wx_at(util.to_u8(text), [], 0, 0));
   let plain_syms = elf.elf_append_debug(plain, elf.elf_text_vaddr_wx(false), elf.elf_wx_text_off(false), text.len(), no_names, no_offs, no_offs, "p.fern", "/work", no_names, no_offs, no_offs, no_offs, no_offs, no_offs, elf.InlineRows { calls: [], at: [] }, no_offs, elf.no_var_ranges());
-  if (!bytes_equal(plain, plain_syms)) {
+  if !bytes_equal(plain, plain_syms) {
     return 1;
   }
 
-  if (le16_at(plain, 60) != 0) {
+  if le16_at(plain, 60) != 0 {
     return 2;
   }
-  if (le16_at(plain, 58) != 0) {
+  if le16_at(plain, 58) != 0 {
     return 3;
   }
 
@@ -77,107 +77,107 @@ function main(): i32 {
   let sizes: i32[] = [5, 7];
   let img = elf.elf_append_debug(plain, elf.elf_text_vaddr_wx(false), elf.elf_wx_text_off(false), text.len(), names, offs, sizes, "p.fern", "/work", no_names, no_offs, no_offs, no_offs, no_offs, no_offs, elf.InlineRows { calls: [], at: [] }, no_offs, elf.no_var_ranges());
 
-  if (le32_at(img, 40) == 0) {
+  if le32_at(img, 40) == 0 {
     return 10;
   }
-  if (le16_at(img, 58) != elf.elf_sh_size()) {
+  if le16_at(img, 58) != elf.elf_sh_size() {
     return 11;
   }
-  if (le16_at(img, 60) != 7) {
+  if le16_at(img, 60) != 7 {
     return 12;
   }
-  if (le16_at(img, 62) != 4) {
+  if le16_at(img, 62) != 4 {
     return 13;
   }
 
-  if (le16_at(img, 56) != le16_at(plain, 56)) {
+  if le16_at(img, 56) != le16_at(plain, 56) {
     return 14;
   }
-  if (le32_at(img, 32) != 64) {
+  if le32_at(img, 32) != 64 {
     return 15;
   }
 
-  if (img.len() <= plain.len()) {
+  if img.len() <= plain.len() {
     return 16;
   }
 
   let sh_off = le32_at(img, 40);
   let s1 = sh_off + elf.elf_sh_size();
-  if (le32_at(img, s1 + 4) != 1) {
+  if le32_at(img, s1 + 4) != 1 {
     return 20;
   }
-  if (le32_at(img, s1 + 8) != 6) {
+  if le32_at(img, s1 + 8) != 6 {
     return 21;
   }
-  if (le32_at(img, s1 + 32) != text.len()) {
+  if le32_at(img, s1 + 32) != text.len() {
     return 22;
   }
 
   let s2 = sh_off + 2 * elf.elf_sh_size();
-  if (le32_at(img, s2 + 4) != 2) {
+  if le32_at(img, s2 + 4) != 2 {
     return 23;
   }
-  if (le32_at(img, s2 + 40) != 3) {
+  if le32_at(img, s2 + 40) != 3 {
     return 24;
   }
-  if (le32_at(img, s2 + 44) != 1) {
+  if le32_at(img, s2 + 44) != 1 {
     return 25;
   }
-  if (le32_at(img, s2 + 56) != elf.elf_sym_size()) {
+  if le32_at(img, s2 + 56) != elf.elf_sym_size() {
     return 26;
   }
-  if (le32_at(img, s2 + 32) != 3 * elf.elf_sym_size()) {
+  if le32_at(img, s2 + 32) != 3 * elf.elf_sym_size() {
     return 27;
   }
 
   let s5 = sh_off + 5 * elf.elf_sh_size();
-  if (le32_at(img, s5 + 4) != 1 || le32_at(img, s5 + 8) != 0) {
+  if le32_at(img, s5 + 4) != 1 || le32_at(img, s5 + 8) != 0 {
     return 50;
   }
   let s6 = sh_off + 6 * elf.elf_sh_size();
-  if (le32_at(img, s6 + 4) != 1 || le32_at(img, s6 + 8) != 0) {
+  if le32_at(img, s6 + 4) != 1 || le32_at(img, s6 + 8) != 0 {
     return 51;
   }
   let info_off = le32_at(img, s6 + 24);
   let info_size = le32_at(img, s6 + 32);
-  if (le32_at(img, info_off) != info_size - 4) {
+  if le32_at(img, info_off) != info_size - 4 {
     return 52;
   }
-  if (le16_at(img, info_off + 4) != 4 || img[info_off + 10] != 8) {
+  if le16_at(img, info_off + 4) != 4 || img[info_off + 10] != 8 {
     return 53;
   }
 
   let symtab_off = le32_at(img, s2 + 24);
-  if (le32_at(img, symtab_off) != 0) {
+  if le32_at(img, symtab_off) != 0 {
     return 30;
   }
-  if (le32_at(img, symtab_off + 8) != 0) {
+  if le32_at(img, symtab_off + 8) != 0 {
     return 31;
   }
 
   let e1 = symtab_off + elf.elf_sym_size();
-  if (img[e1 + 4] != 18) {
+  if img[e1 + 4] != 18 {
     return 32;
   }
-  if (le16_at(img, e1 + 6) != 1) {
+  if le16_at(img, e1 + 6) != 1 {
     return 33;
   }
-  if (le32_at(img, e1 + 8) != elf.elf_text_vaddr_wx(false)) {
+  if le32_at(img, e1 + 8) != elf.elf_text_vaddr_wx(false) {
     return 34;
   }
 
   let e2 = symtab_off + 2 * elf.elf_sym_size();
-  if (le32_at(img, e2 + 8) != elf.elf_text_vaddr_wx(false) + 5) {
+  if le32_at(img, e2 + 8) != elf.elf_text_vaddr_wx(false) + 5 {
     return 35;
   }
-  if (le32_at(img, e2) <= le32_at(img, e1)) {
+  if le32_at(img, e2) <= le32_at(img, e1) {
     return 36;
   }
 
-  if (le32_at(img, e1 + 16) != 5) {
+  if le32_at(img, e1 + 16) != 5 {
     return 37;
   }
-  if (le32_at(img, e2 + 16) != 7) {
+  if le32_at(img, e2 + 16) != 7 {
     return 38;
   }
 
@@ -185,34 +185,34 @@ function main(): i32 {
   let lo: i32[] = [16, 20, 24, 4, 0, 8];
   let ls: i32[] = [0, 0, 0, 0, 1, 0];
   let (got, go2, gs) = elf.elf_func_symbols(ln, lo, ls, 0, 32);
-  if (got.len() != 2) {
+  if got.len() != 2 {
     return 40;
   }
-  if (got[0] != "helper") {
+  if got[0] != "helper" {
     return 41;
   }
-  if (got[1] != "main") {
+  if got[1] != "main" {
     return 42;
   }
 
-  if (go2[0] != 4 || go2[1] != 16) {
+  if go2[0] != 4 || go2[1] != 16 {
     return 43;
   }
 
-  if (gs[0] != 12) {
+  if gs[0] != 12 {
     return 44;
   }
-  if (gs[1] != 16) {
+  if gs[1] != 16 {
     return 45;
   }
 
-  if (elf.elf_func_symbols(ln, lo, ls, -1, 32).0.len() != 3) {
+  if elf.elf_func_symbols(ln, lo, ls, -1, 32).0.len() != 3 {
     return 46;
   }
 
   // Equal addresses sort by name. A symbol beyond the end has size zero.
   let (aliases, alias_offs, alias_sizes) = elf.elf_func_symbols(["z", "a", "last"], [8, 8, 24], [], -1, 20);
-  if (aliases[0] != "a" || aliases[1] != "z" || alias_offs[2] != 24 || alias_sizes[0] != 0 || alias_sizes[1] != 16 || alias_sizes[2] != 0) {
+  if aliases[0] != "a" || aliases[1] != "z" || alias_offs[2] != 24 || alias_sizes[0] != 0 || alias_sizes[1] != 16 || alias_sizes[2] != 0 {
     return 47;
   }
 

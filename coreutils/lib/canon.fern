@@ -34,7 +34,7 @@ struct Seen { key: string, dev: i64, ino: i64 }
 pub function current_dir(): Result[string, IoError] {
   let result = workdir.current();
   if let Err(InvalidUtf8(_)) = result {
-    return match (walked_cwd()) {
+    return match walked_cwd() {
       Ok(path) => Ok(path),
       Err(failure) => Err(failure.cause),
     };
@@ -49,34 +49,34 @@ pub function canonicalize(name: string, mode: i32, logical: bool): Result[string
 // A nonnegative limit caps the number of symlink expansions. The default
 // canonicalizer detects cycles and accepts arbitrarily long acyclic chains.
 pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool, limit: i32): Result[string, IoError] {
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return Err(NotFound(""));
   }
   let rname = "/";
-  if (name[0] as i32 != 47) {
+  if name[0] as i32 != 47 {
     rname = current_dir()?;
   }
   let path = name;
   let pos = 0;
   let links = 0;
   let seen: Seen[] = [];
-  while (pos < path.len()) {
-    while (pos < path.len() && path[pos] as i32 == 47) {
+  while pos < path.len() {
+    while pos < path.len() && path[pos] as i32 == 47 {
       pos += 1;
     }
     let start = pos;
-    while (pos < path.len() && path[pos] as i32 != 47) {
+    while pos < path.len() && path[pos] as i32 != 47 {
       pos += 1;
     }
-    if (pos == start) {
+    if pos == start {
       break;
     }
     let end = pos;
     let comp = slice_unchecked(path, start, end) + "";
-    if (comp == ".") {
+    if comp == "." {
       continue;
     }
-    if (comp == "..") {
+    if comp == ".." {
       rname = parent_of(rname);
       continue;
     }
@@ -86,8 +86,8 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
     let target = "";
     let is_link = false;
     let err = Unsupported;
-    if (!logical) {
-      match (byte_link_target(rname)) {
+    if !logical {
+      match byte_link_target(rname) {
         Ok(t) => {
           target = t;
           is_link = true;
@@ -98,15 +98,15 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
       }
     }
 
-    if (is_link) {
-      if (limit >= 0 && links == limit) {
+    if is_link {
+      if limit >= 0 && links == limit {
         return Err(Other(rname, eloop_text(), errno.ELOOP));
       }
-      if (limit >= 0 || links < unchecked_links()) {
+      if limit >= 0 || links < unchecked_links() {
         links += 1;
       } else {
         let here = FileStat { is_file: false, is_dir: false, size: 0, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0, ctime: 0, ctime_nsec: 0, btime: 0, btime_nsec: 0 };
-        match (stat(parent)) {
+        match stat(parent) {
           Ok(st) => {
             here = st;
           },
@@ -115,8 +115,8 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
           }
         }
         let key = slice_unchecked(path, start, path.len()) + "";
-        if (stood_here(seen, key, here.dev, here.ino)) {
-          if (mode == missing()) {
+        if stood_here(seen, key, here.dev, here.ino) {
+          if mode == missing() {
             continue;
           }
           return Err(Other(rname, eloop_text(), errno.ELOOP));
@@ -125,7 +125,7 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
       }
       path = target + (slice_unchecked(path, end, path.len()) + "");
       pos = 0;
-      if (target.len() > 0 && target[0] as i32 == 47) {
+      if target.len() > 0 && target[0] as i32 == 47 {
         rname = "/";
       } else {
         rname = parent;
@@ -133,18 +133,18 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
       continue;
     }
 
-    if (mode == allow_missing_names() && !logical) {
+    if mode == allow_missing_names() && !logical {
       let number = errno.of(err);
-      if (number != errno.EINVAL && number != errno.ENOENT) {
+      if number != errno.EINVAL && number != errno.ENOENT {
         return Err(err);
       }
       continue;
     }
     let rest = slice_unchecked(path, end, path.len()) + "";
     let ok = mode == missing();
-    if (!ok) {
-      if (suffix_needs_dir(rest)) {
-        match (filemode.check_access(rname + dir_suffix(), 0)) {
+    if !ok {
+      if suffix_needs_dir(rest) {
+        match filemode.check_access(rname + dir_suffix(), 0) {
           Ok(_) => {
             ok = true;
           },
@@ -152,12 +152,12 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
             err = e;
           }
         }
-      } else if (!logical) {
+      } else if !logical {
         ok = errno.of(err) == errno.EINVAL;
-      } else if (rest.len() > 0) {
+      } else if rest.len() > 0 {
         ok = true;
       } else {
-        match (filemode.check_access(rname, 0)) {
+        match filemode.check_access(rname, 0) {
           Ok(_) => {
             ok = true;
           },
@@ -166,11 +166,11 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
           }
         }
       }
-      if (!ok && mode == all_but_last() && errno.of(err) == errno.ENOENT && all_slashes(rest)) {
+      if !ok && mode == all_but_last() && errno.of(err) == errno.ENOENT && all_slashes(rest) {
         ok = true;
       }
     }
-    if (!ok) {
+    if !ok {
       return Err(err);
     }
   }
@@ -178,7 +178,7 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
 }
 
 function dir_suffix(): string {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return "/./";
   }
   return "/";
@@ -192,27 +192,27 @@ pub function relative(p: string, from: string): string {
   let a = components(p);
   let b = components(from);
   let same = 0;
-  while (same < a.len() && same < b.len() && a[same] == b[same]) {
+  while same < a.len() && same < b.len() && a[same] == b[same] {
     same += 1;
   }
   let out = "";
   let i = same;
-  while (i < b.len()) {
-    if (out.len() > 0) {
+  while i < b.len() {
+    if out.len() > 0 {
       out += "/";
     }
     out += "..";
     i += 1;
   }
   i = same;
-  while (i < a.len()) {
-    if (out.len() > 0) {
+  while i < a.len() {
+    if out.len() > 0 {
       out += "/";
     }
     out += a[i];
     i += 1;
   }
-  if (out.len() == 0) {
+  if out.len() == 0 {
     return ".";
   }
   return out;
@@ -221,9 +221,9 @@ pub function relative(p: string, from: string): string {
 function components(p: string): string[] {
   let out: string[] = [];
   let i = 1;
-  while (i < p.len()) {
+  while i < p.len() {
     let start = i;
-    while (i < p.len() && p[i] as i32 != 47) {
+    while i < p.len() && p[i] as i32 != 47 {
       i += 1;
     }
     out = out.append(slice_unchecked(p, start, i) + "");
@@ -234,17 +234,17 @@ function components(p: string): string[] {
 
 function parent_of(p: string): string {
   let i = p.len();
-  while (i > 0 && p[i - 1] as i32 != 47) {
+  while i > 0 && p[i - 1] as i32 != 47 {
     i -= 1;
   }
-  if (i <= 1) {
+  if i <= 1 {
     return "/";
   }
   return slice_unchecked(p, 0, i - 1) + "";
 }
 
 function child_of(p: string, comp: string): string {
-  if (p.len() == 1) {
+  if p.len() == 1 {
     return "/" + comp;
   }
   return p + "/" + comp;
@@ -252,22 +252,22 @@ function child_of(p: string, comp: string): string {
 
 function suffix_needs_dir(rest: string): bool {
   let i = 0;
-  while (i < rest.len() && rest[i] as i32 == 47) {
-    while (i < rest.len() && rest[i] as i32 == 47) {
+  while i < rest.len() && rest[i] as i32 == 47 {
+    while i < rest.len() && rest[i] as i32 == 47 {
       i += 1;
     }
-    if (i >= rest.len()) {
+    if i >= rest.len() {
       return true;
     }
     let c = rest[i] as i32;
     i += 1;
-    if (c != 46) {
+    if c != 46 {
       return false;
     }
-    if (i >= rest.len()) {
+    if i >= rest.len() {
       return true;
     }
-    if (rest[i] as i32 == 46 && (i + 1 >= rest.len() || rest[i + 1] as i32 == 47)) {
+    if rest[i] as i32 == 46 && (i + 1 >= rest.len() || rest[i + 1] as i32 == 47) {
       return true;
     }
   }
@@ -276,8 +276,8 @@ function suffix_needs_dir(rest: string): bool {
 
 function all_slashes(s: string): bool {
   let i = 0;
-  while (i < s.len()) {
-    if (s[i] as i32 != 47) {
+  while i < s.len() {
+    if s[i] as i32 != 47 {
       return false;
     }
     i += 1;
@@ -287,8 +287,8 @@ function all_slashes(s: string): bool {
 
 function stood_here(seen: Seen[], key: string, dev: i64, ino: i64): bool {
   let i = 0;
-  while (i < seen.len()) {
-    if (seen[i].dev == dev && seen[i].ino == ino && seen[i].key == key) {
+  while i < seen.len() {
+    if seen[i].dev == dev && seen[i].ino == ino && seen[i].key == key {
       return true;
     }
     i += 1;
@@ -299,7 +299,7 @@ function stood_here(seen: Seen[], key: string, dev: i64, ino: i64): bool {
 // POSIX path bytes can be invalid UTF-8. Keep this unsafe representation local
 // to the byte-oriented coreutils path resolver; public text readers validate.
 pub function byte_link_target(path: string): Result[string, IoError] {
-  match (filesystem.link_target_bytes(path)) {
+  match filesystem.link_target_bytes(path) {
     Ok(bytes) => {
       return Ok(unsafe { string_from_bytes_unchecked(bytes) });
     },
@@ -310,7 +310,7 @@ pub function byte_link_target(path: string): Result[string, IoError] {
 }
 
 pub function byte_dir_names(names: Result[u8[][], IoError]): Result[string[], IoError] {
-  match (names) {
+  match names {
     Ok(entries) => {
       let out: string[] = [];
       for entry in entries {
@@ -331,7 +331,7 @@ pub enum CwdOp { CwdStat, CwdRead, CwdLookup }
 pub struct CwdError { op: CwdOp, path: string, cause: IoError }
 
 function walk_stat(path: string): Result[FileStat, CwdError] {
-  return match (stat(path)) {
+  return match stat(path) {
     Ok(st) => Ok(st),
     Err(e) => Err(CwdError { op: CwdStat, path: path, cause: e }),
   };
@@ -342,9 +342,9 @@ pub function walked_cwd(): Result[string, CwdError] {
   let here = walk_stat(".")?;
   let name = "";
   let prefix = "..";
-  while (!(here.dev == root.dev && here.ino == root.ino)) {
+  while !(here.dev == root.dev && here.ino == root.ino) {
     let entries: string[] = [];
-    match (byte_dir_names(read_dir_bytes(prefix))) {
+    match byte_dir_names(read_dir_bytes(prefix)) {
       Ok(es) => {
         entries = es;
       },
@@ -356,10 +356,10 @@ pub function walked_cwd(): Result[string, CwdError] {
     let found = "";
     let matched = false;
     let i = 0;
-    while (i < entries.len()) {
-      match (lstat(prefix + "/" + entries[i])) {
+    while i < entries.len() {
+      match lstat(prefix + "/" + entries[i]) {
         Ok(st) => {
-          if (st.ino == here.ino && st.dev == here.dev) {
+          if st.ino == here.ino && st.dev == here.dev {
             found = entries[i];
             matched = true;
             break;
@@ -369,14 +369,14 @@ pub function walked_cwd(): Result[string, CwdError] {
       }
       i += 1;
     }
-    if (!matched) {
+    if !matched {
       return Err(CwdError { op: CwdLookup, path: prefix, cause: NotFound(prefix) });
     }
     name = "/" + found + name;
     here = parent;
     prefix += "/..";
   }
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return Ok("/");
   }
   return Ok(name);

@@ -16,7 +16,7 @@ import "./store";
 
 function unpinned(): ssh.Server {
   let parts = env("FILES_SFTP_SERVER").unwrap_or("").split(" ");
-  if (parts.len() != 4) {
+  if parts.len() != 4 {
     return ssh.Server { host: "", port: 0, user: "", password: "", root: "", pin: "", key: "" };
   }
   return ssh.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(22), user: parts[2], password: parts[3], root: "", pin: "", key: "" };
@@ -40,7 +40,7 @@ function test_host_key(): test.TestOutcome {
 
 function test_wrong_password(): test.TestOutcome {
   let s = server();
-  match (sftp.list(ssh.Server { ...s, password: s.password + "x" }, "")) {
+  match sftp.list(ssh.Server { ...s, password: s.password + "x" }, "") {
     Ok(_) => {
       return test.fail("the server took a wrong password");
     },
@@ -54,10 +54,10 @@ function test_wrong_password(): test.TestOutcome {
 function copied(src: store.Place, from: string, dst: store.Place, to: string): Result[i64, string] {
   let step = store.Step { from: from, to: to, size: 0i64, dir: false };
   let offset = 0i64;
-  while (true) {
+  while true {
     let n = store.advance(src, dst, step, offset)?;
     offset += n;
-    if (n < store.STEP as i64) {
+    if n < store.STEP as i64 {
       return Ok(offset);
     }
   }
@@ -75,7 +75,7 @@ function test_round_trip(): test.TestOutcome {
   for i in 0..65536 {
     data = data.append((i * 7 % 251) as u8);
   }
-  while (data.len() < size) {
+  while data.len() < size {
     data = data.concat(data);
   }
   let sent = data.take(size);
@@ -86,7 +86,7 @@ function test_round_trip(): test.TestOutcome {
   let back = read_file_bytes(dir + "/down.bin").unwrap_or([]);
   let part = store.read(remote, "live/Ünï up.bin", 70001i64, 5).map((p: smb.Part): bool => p.data == sent.drop(70001).take(5) && p.size == size as i64).unwrap_or(false);
   let removed = remove_dir_all(dir);
-  if (up.is_err() || down.is_err()) {
+  if up.is_err() || down.is_err() {
     return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
   }
   let sized = listed.len() == 1 && listed[0].name == "Ünï up.bin" && listed[0].size == size as i64 && !listed[0].dir && listed[0].modified > 1700000000i64;
@@ -121,7 +121,7 @@ function main(): i32 {
     print(ssh.public_line(seed));
     return 0;
   }
-  if (unpinned().host.len() == 0) {
+  if unpinned().host.len() == 0 {
     print("set FILES_SFTP_SERVER to: host port user password");
     return 2;
   }

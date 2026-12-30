@@ -12,7 +12,7 @@ import "./store";
 
 function server(): smb.Server {
   let parts = env("FILES_SMB_SERVER").unwrap_or("").split(" ");
-  if (parts.len() != 5) {
+  if parts.len() != 5 {
     return smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" };
   }
   return smb.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(445), share: parts[2], user: parts[3], password: parts[4], domain: "" };
@@ -20,7 +20,7 @@ function server(): smb.Server {
 
 function test_shares(): test.TestOutcome {
   let s = server();
-  match (smb.shares(s)) {
+  match smb.shares(s) {
     Ok(names) => {
       return test.assert_eq(names.contains(s.share), true);
     },
@@ -32,7 +32,7 @@ function test_shares(): test.TestOutcome {
 
 function test_wrong_password(): test.TestOutcome {
   let s = server();
-  match (smb.list(smb.Server { ...s, password: s.password + "x" }, "")) {
+  match smb.list(smb.Server { ...s, password: s.password + "x" }, "") {
     Ok(_) => {
       return test.fail("the server took a wrong password");
     },
@@ -46,10 +46,10 @@ function test_wrong_password(): test.TestOutcome {
 function copied(src: store.Place, from: string, dst: store.Place, to: string): Result[i64, string] {
   let step = store.Step { from: from, to: to, size: 0i64, dir: false };
   let offset = 0i64;
-  while (true) {
+  while true {
     let n = store.advance(src, dst, step, offset)?;
     offset += n;
-    if (n < store.STEP as i64) {
+    if n < store.STEP as i64 {
       return Ok(offset);
     }
   }
@@ -66,7 +66,7 @@ function test_round_trip(): test.TestOutcome {
   for i in 0..65536 {
     data = data.append((i * 7 % 251) as u8);
   }
-  while (data.len() < size) {
+  while data.len() < size {
     data = data.concat(data);
   }
   let sent = data.take(size);
@@ -76,7 +76,7 @@ function test_round_trip(): test.TestOutcome {
   let down = copied(remote, "live/Ünï up.bin", store.Local, dir + "/down.bin");
   let back = read_file_bytes(dir + "/down.bin").unwrap_or([]);
   let removed = remove_dir_all(dir);
-  if (up.is_err() || down.is_err()) {
+  if up.is_err() || down.is_err() {
     return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
   }
   let sized = listed.len() == 1 && listed[0].name == "Ünï up.bin" && listed[0].size == size as i64;
@@ -120,7 +120,7 @@ function test_top_of_server(): test.TestOutcome {
 }
 
 function main(): i32 {
-  if (server().host.len() == 0) {
+  if server().host.len() == 0 {
     print("set FILES_SMB_SERVER to: host port share user password");
     return 2;
   }

@@ -37,10 +37,10 @@ function dim_sub(a: Dim, b: Dim): Dim {
 }
 
 function exp_str(base: string, e: i32): string {
-  if (e == 0) {
+  if e == 0 {
     return "";
   }
-  if (e == 1) {
+  if e == 1 {
     return base;
   }
   return base + "^" + e.to_string();
@@ -48,21 +48,21 @@ function exp_str(base: string, e: i32): string {
 
 function dim_str(d: Dim): string {
   let parts: string[] = [];
-  if (d.l != 0) {
+  if d.l != 0 {
     parts = parts.append(exp_str("m", d.l));
   }
-  if (d.m != 0) {
+  if d.m != 0 {
     parts = parts.append(exp_str("kg", d.m));
   }
-  if (d.t != 0) {
+  if d.t != 0 {
     parts = parts.append(exp_str("s", d.t));
   }
-  if (parts.len() == 0) {
+  if parts.len() == 0 {
     return "dimensionless";
   }
   let out = "";
   for i in 0..parts.len() {
-    if (i > 0) {
+    if i > 0 {
       out += "·";
     }
     out += parts[i];
@@ -96,7 +96,7 @@ function units(): Unit[] {
 function find_unit(name: string): Option[Unit] {
   let us = units();
   for i in 0..us.len() {
-    if (us[i].name == name) {
+    if us[i].name == name {
       return Some(us[i]);
     }
   }
@@ -108,7 +108,7 @@ function quantity(value: f64, u: Unit): Quantity {
 }
 
 function convert(q: Quantity, u: Unit): Result[f64, string] {
-  if (!dim_eq(q.dim, u.dim)) {
+  if !dim_eq(q.dim, u.dim) {
     return Err("cannot convert " + dim_str(q.dim) + " to " + u.name
       + " (" + dim_str(u.dim) + ")");
   }
@@ -116,7 +116,7 @@ function convert(q: Quantity, u: Unit): Result[f64, string] {
 }
 
 function add(a: Quantity, b: Quantity): Result[Quantity, string] {
-  if (!dim_eq(a.dim, b.dim)) {
+  if !dim_eq(a.dim, b.dim) {
     return Err("cannot add " + dim_str(a.dim) + " to " + dim_str(b.dim));
   }
   return Ok(Quantity { si: a.si + b.si, dim: a.dim });
@@ -145,13 +145,13 @@ function test_every_unit_round_trips(): test.TestOutcome {
     for k in 0..samples.len() {
       let v = samples[k];
       let q = quantity(v, us[i]);
-      match (convert(q, us[i])) {
+      match convert(q, us[i]) {
         Err(e) => {
           return test.fail("round trip refused: " + e);
         },
         Ok(back) => {
           let tol = v.abs() * 0.000000001 + 0.000000001;
-          if (!close(back, v, tol)) {
+          if !close(back, v, tol) {
             return test.fail("round trip through " + us[i].name
               + " gave " + back.to_string_prec(9)
               + " for " + v.to_string_prec(9));
@@ -171,17 +171,17 @@ function test_cross_dimension_conversion_is_refused(): test.TestOutcome {
   let pairs_to: Unit[] = [kilo, sec, metre, sec];
   for i in 0..pairs_from.len() {
     let q = quantity(5.0, pairs_from[i]);
-    match (convert(q, pairs_to[i])) {
+    match convert(q, pairs_to[i]) {
       Ok(v) => {
         return test.fail("converted " + pairs_from[i].name + " to "
           + pairs_to[i].name + ", getting " + v.to_string_prec(3));
       },
       Err(msg) => {
-        if (!contains(msg, dim_str(pairs_from[i].dim))) {
+        if !contains(msg, dim_str(pairs_from[i].dim)) {
           return test.fail("error does not name the source dimension: "
             + msg);
         }
-        if (!contains(msg, pairs_to[i].name)) {
+        if !contains(msg, pairs_to[i].name) {
           return test.fail("error does not name the target unit: " + msg);
         }
       }
@@ -191,20 +191,20 @@ function test_cross_dimension_conversion_is_refused(): test.TestOutcome {
 }
 
 function contains(hay: string, needle: string): bool {
-  if (needle.len() == 0) {
+  if needle.len() == 0 {
     return true;
   }
-  if (needle.len() > hay.len()) {
+  if needle.len() > hay.len() {
     return false;
   }
   for i in 0..hay.len() - needle.len() + 1 {
     let ok = true;
     for k in 0..needle.len() {
-      if (hay[i + k] != needle[k]) {
+      if hay[i + k] != needle[k] {
         ok = false;
       }
     }
-    if (ok) {
+    if ok {
       return true;
     }
   }
@@ -212,7 +212,7 @@ function contains(hay: string, needle: string): bool {
 }
 
 function unit_or_die(name: string): Unit {
-  match (find_unit(name)) {
+  match find_unit(name) {
     Some(u) => {
       return u;
     },
@@ -225,22 +225,22 @@ function unit_or_die(name: string): Unit {
 function test_addition_respects_dimensions(): test.TestOutcome {
   let a = quantity(1.0, unit_or_die("km"));
   let b = quantity(500.0, unit_or_die("m"));
-  match (add(a, b)) {
+  match add(a, b) {
     Err(e) => {
       return test.fail("km + m refused: " + e);
     },
     Ok(sum) => {
-      if (!close(sum.si, 1500.0, 0.000001)) {
+      if !close(sum.si, 1500.0, 0.000001) {
         return test.fail("1 km + 500 m should be 1500 m, got "
           + sum.si.to_string_prec(6));
       }
-      if (!dim_eq(sum.dim, dim_len())) {
+      if !dim_eq(sum.dim, dim_len()) {
         return test.fail("the sum lost its dimension");
       }
     }
   }
   let t = quantity(1.0, unit_or_die("h"));
-  match (add(a, t)) {
+  match add(a, t) {
     Ok(bad) => {
       return test.fail("added a length to a time, getting " + render(bad));
     },
@@ -255,30 +255,30 @@ function test_derived_dimensions_fall_out_of_arithmetic(): test.TestOutcome {
   let m = quantity(2.0, unit_or_die("kg"));
 
   let speed = div(d, t);
-  if (!dim_eq(speed.dim, Dim { l: 1, m: 0, t: -1 })) {
+  if !dim_eq(speed.dim, Dim { l: 1, m: 0, t: -1 }) {
     return test.fail("speed is " + dim_str(speed.dim) + ", wanted m·s^-1");
   }
-  if (!close(speed.si, 10.0, 0.000001)) {
+  if !close(speed.si, 10.0, 0.000001) {
     return test.fail("100 m / 10 s should be 10 m/s");
   }
 
   let accel = div(speed, t);
-  if (!dim_eq(accel.dim, Dim { l: 1, m: 0, t: -2 })) {
+  if !dim_eq(accel.dim, Dim { l: 1, m: 0, t: -2 }) {
     return test.fail("acceleration is " + dim_str(accel.dim));
   }
 
   let force = mul(m, accel);
-  if (!dim_eq(force.dim, Dim { l: 1, m: 1, t: -2 })) {
+  if !dim_eq(force.dim, Dim { l: 1, m: 1, t: -2 }) {
     return test.fail("force is " + dim_str(force.dim) + ", wanted m·kg·s^-2");
   }
 
   let energy = mul(force, d);
-  if (!dim_eq(energy.dim, Dim { l: 2, m: 1, t: -2 })) {
+  if !dim_eq(energy.dim, Dim { l: 2, m: 1, t: -2 }) {
     return test.fail("energy is " + dim_str(energy.dim));
   }
 
   let power = div(energy, t);
-  if (!dim_eq(power.dim, Dim { l: 2, m: 1, t: -3 })) {
+  if !dim_eq(power.dim, Dim { l: 2, m: 1, t: -3 }) {
     return test.fail("power is " + dim_str(power.dim));
   }
   return test.pass();
@@ -289,15 +289,15 @@ function test_like_over_like_is_dimensionless(): test.TestOutcome {
   for i in 0..us.len() {
     let q = quantity(7.0, us[i]);
     let r = div(q, q);
-    if (!dim_eq(r.dim, dim_none())) {
+    if !dim_eq(r.dim, dim_none()) {
       return test.fail(us[i].name + " over itself has dimension "
         + dim_str(r.dim));
     }
-    if (!close(r.si, 1.0, 0.000000001)) {
+    if !close(r.si, 1.0, 0.000000001) {
       return test.fail(us[i].name + " over itself is "
         + r.si.to_string_prec(9));
     }
-    if (dim_str(r.dim) != "dimensionless") {
+    if dim_str(r.dim) != "dimensionless" {
       return test.fail("a dimensionless result renders as "
         + dim_str(r.dim));
     }
@@ -306,32 +306,32 @@ function test_like_over_like_is_dimensionless(): test.TestOutcome {
 }
 
 function test_exact_definitions_are_exact(): test.TestOutcome {
-  match (convert(quantity(1.0, unit_or_die("mi")), unit_or_die("m"))) {
+  match convert(quantity(1.0, unit_or_die("mi")), unit_or_die("m")) {
     Err(e) => {
       return test.fail("mi to m refused: " + e);
     },
     Ok(v) => {
-      if (v != 1609.344) {
+      if v != 1609.344 {
         return test.fail("1 mi is " + v.to_string_prec(9) + " m");
       }
     }
   }
-  match (convert(quantity(1.0, unit_or_die("mi")), unit_or_die("ft"))) {
+  match convert(quantity(1.0, unit_or_die("mi")), unit_or_die("ft")) {
     Err(e) => {
       return test.fail("mi to ft refused: " + e);
     },
     Ok(v) => {
-      if (!close(v, 5280.0, 0.000000001)) {
+      if !close(v, 5280.0, 0.000000001) {
         return test.fail("1 mi is " + v.to_string_prec(9) + " ft");
       }
     }
   }
-  match (convert(quantity(1.0, unit_or_die("lb")), unit_or_die("oz"))) {
+  match convert(quantity(1.0, unit_or_die("lb")), unit_or_die("oz")) {
     Err(e) => {
       return test.fail("lb to oz refused: " + e);
     },
     Ok(v) => {
-      if (!close(v, 16.0, 0.000000001)) {
+      if !close(v, 16.0, 0.000000001) {
         return test.fail("1 lb is " + v.to_string_prec(9) + " oz");
       }
     }
@@ -340,7 +340,7 @@ function test_exact_definitions_are_exact(): test.TestOutcome {
     quantity(60.0, unit_or_die("mi")),
     quantity(1.0, unit_or_die("h")),
   );
-  if (!close(mph60.si, 26.8224, 0.000000001)) {
+  if !close(mph60.si, 26.8224, 0.000000001) {
     return test.fail("60 mph is " + mph60.si.to_string_prec(9) + " m/s");
   }
   return test.pass();
@@ -349,7 +349,7 @@ function test_exact_definitions_are_exact(): test.TestOutcome {
 function test_conversion_is_transitive(): test.TestOutcome {
   let q = quantity(1234.5, unit_or_die("m"));
   let direct: f64 = 0.0;
-  match (convert(q, unit_or_die("cm"))) {
+  match convert(q, unit_or_die("cm")) {
     Err(e) => {
       return test.fail(e);
     },
@@ -358,13 +358,13 @@ function test_conversion_is_transitive(): test.TestOutcome {
     }
   }
   let via: f64 = 0.0;
-  match (convert(q, unit_or_die("km"))) {
+  match convert(q, unit_or_die("km")) {
     Err(e) => {
       return test.fail(e);
     },
     Ok(km) => {
       let back = quantity(km, unit_or_die("km"));
-      match (convert(back, unit_or_die("cm"))) {
+      match convert(back, unit_or_die("cm")) {
         Err(e2) => {
           return test.fail(e2);
         },
@@ -374,7 +374,7 @@ function test_conversion_is_transitive(): test.TestOutcome {
       }
     }
   }
-  if (!close(direct, via, 0.000001)) {
+  if !close(direct, via, 0.000001) {
     return test.fail("direct " + direct.to_string_prec(6)
       + " but via km " + via.to_string_prec(6));
   }
@@ -384,7 +384,7 @@ function test_conversion_is_transitive(): test.TestOutcome {
 function test_unknown_units_are_not_invented(): test.TestOutcome {
   let names: string[] = ["furlong", "", "M", "mi ", "kgs"];
   for i in 0..names.len() {
-    match (find_unit(names[i])) {
+    match find_unit(names[i]) {
       Some(u) => {
         return test.fail("invented a unit for \"" + names[i]
           + "\": " + u.name);
@@ -392,7 +392,7 @@ function test_unknown_units_are_not_invented(): test.TestOutcome {
       None => {}
     }
   }
-  match (find_unit("mi")) {
+  match find_unit("mi") {
     None => {
       return test.fail("the real unit went missing");
     },
@@ -403,7 +403,7 @@ function test_unknown_units_are_not_invented(): test.TestOutcome {
 
 function show_convert(v: f64, from: string, to: string): () {
   let q = quantity(v, unit_or_die(from));
-  match (convert(q, unit_or_die(to))) {
+  match convert(q, unit_or_die(to)) {
     Ok(out) => {
       eprint("  " + v.to_string_prec(3) + " " + from + " = "
         + out.to_string_prec(6) + " " + to);

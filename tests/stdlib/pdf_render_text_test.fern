@@ -85,7 +85,7 @@ function reached(resources: string, content: string, extra: string[], large: i32
 // font, its descriptor and its font program.
 function font_of(name: string): string[] {
   for c in pdf_render_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return c.extra;
     }
   }
@@ -168,7 +168,7 @@ function black(content: string, extra: string[], own known: render.Known, points
   };
   let out = "";
   for (x, y) in points {
-    out += if (picture.rgba[4 * (y * 16 + x)] == 0u8) { "1" } else { "0" };
+    out += if picture.rgba[4 * (y * 16 + x)] == 0u8 { "1" } else { "0" };
   }
   return out;
 }
@@ -411,7 +411,7 @@ function test_text_unmade(): test.TestOutcome {
     let Ok((second, _)) = render.page_with(d, p, 1.0, known) else {
       return test.fail("the page has no picture with its fonts");
     };
-    if (second.rgba == whole.rgba) {
+    if second.rgba == whole.rgba {
       same += 1;
     }
   }
@@ -498,7 +498,7 @@ function test_text_steps(): test.TestOutcome {
   };
   let levels = 0;
   for b in fast.rgba {
-    if (b != 255u8) {
+    if b != 255u8 {
       levels += 1;
     }
   }
@@ -566,10 +566,10 @@ function test_text_cut(): test.TestOutcome {
   let to = win[2].index_of(">\nendstream").unwrap_or(0);
   let digits = win[2][from:to].unwrap_or("");
   let length = 0;
-  while (length < digits.len()) {
+  while length < digits.len() {
     let part = digits[0:length].unwrap_or("");
     let cut = [win[0], win[1], "<< /Length " + (part.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + part + ">\nendstream"];
-    if (inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", cut) == "no picture") {
+    if inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", cut) == "no picture" {
       return test.fail("no picture at " + length.to_string());
     }
     length += 186;
@@ -615,10 +615,10 @@ function test_text_cff_cut(): test.TestOutcome {
   let digits = base[2][from:to].unwrap_or("");
   let content = "BT /F1 20 Tf 1 2 Td (B) Tj ET";
   let length = 0;
-  while (length < digits.len()) {
+  while length < digits.len() {
     let part = digits[0:length].unwrap_or("");
     let cut = [base[0], base[1], "<< /Length " + (part.len() + 1).to_string() + " /Subtype /Type1C /Filter /ASCIIHexDecode >>\nstream\n" + part + ">\nendstream"];
-    if (inked(content, cut) == "no picture") {
+    if inked(content, cut) == "no picture" {
       return test.fail("no picture at " + length.to_string());
     }
     length += 2;
@@ -655,10 +655,10 @@ function test_text_type1_cut(): test.TestOutcome {
   let digits = base[2][from:to].unwrap_or("");
   let content = "BT /F1 20 Tf 1 2 Td (B) Tj ET";
   let length = 0;
-  while (length < digits.len()) {
+  while length < digits.len() {
     let part = digits[0:length].unwrap_or("");
     let cut = [base[0], base[1], "<< /Length " + (part.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + part + ">\nendstream"];
-    if (inked(content, cut) == "no picture") {
+    if inked(content, cut) == "no picture" {
       return test.fail("no picture at " + length.to_string());
     }
     length += 38;
@@ -742,7 +742,7 @@ function quarters(content: string, extra: string[]): string {
   };
   let out = "";
   for at in [7 * 16 + 2, 7 * 16 + 7, 12 * 16 + 2, 12 * 16 + 7] {
-    out += (if (out == "") { "" } else { " " }) + (p.rgba[4 * at] == 0u8).to_string();
+    out += (if out == "" { "" } else { " " }) + (p.rgba[4 * at] == 0u8).to_string();
   }
   return out;
 }
@@ -751,7 +751,7 @@ function quarters(content: string, extra: string[]): string {
 // module keeps the glyph as an outline, as `kind_of` tells.
 function shape_of(a: string): string {
   let kind = kind_of(a);
-  return quarters("BT /F1 10 Tf 1 2 Td (A) Tj ET", type3_at(5, PROCS, a, SQUARE)) + (if (kind.ends_with("true")) { " outline" } else { " content" });
+  return quarters("BT /F1 10 Tf 1 2 Td (A) Tj ET", type3_at(5, PROCS, a, SQUARE)) + (if kind.ends_with("true") { " outline" } else { " content" });
 }
 
 // The shape of an outline is the shape that the content of its procedure
@@ -817,7 +817,7 @@ function test_type3_content(): test.TestOutcome {
 function chain(n: i32): string[] {
   let out: string[] = [];
   for k in 0..n {
-    let content = if (k == n - 1) { "BT /F1 10 Tf 1 2 Td (A) Tj ET" } else { "/Fm Do" };
+    let content = if k == n - 1 { "BT /F1 10 Tf 1 2 Td (A) Tj ET" } else { "/Fm Do" };
     let resources = "/Font << /F1 5 0 R >> /XObject << /Fm " + (9 + k).to_string() + " 0 R >>";
     out = out.append("<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << " + resources + " >> /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream");
   }

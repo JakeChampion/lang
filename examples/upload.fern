@@ -10,9 +10,9 @@ function describe(req: HttpRequest): Result[HttpResponse, multipart.MultipartErr
   let out = "";
   let r = multipart.open(req, multipart.limits())?;
   loop {
-    match (r.next()?) {
+    match r.next()? {
       NextPart(part, r1) => {
-        if (part.filename.len() > 0) {
+        if part.filename.len() > 0 {
           let (line, r2) = sized(part, r1)?;
           out += line;
           r = r2;
@@ -39,7 +39,7 @@ function sized(part: multipart.Part, r: multipart.Reader): Result[(string, multi
     bytes += chunk.len();
     pieces += 1;
     cur = next;
-    if (last) {
+    if last {
       break;
     }
   }
@@ -50,7 +50,7 @@ function main(): i32 {
   let body = multipart.builder_with("example").field("title", "holiday").file("photo", "beach.png", "image/png", "PNG image".bytes()).field("tags", "sea, sand");
   let resp = handle(body.request("POST", "/upload"), platform.host());
   print(resp.body_text_lossy());
-  if (resp.status != 200) {
+  if resp.status != 200 {
     return 1;
   }
   return 0;

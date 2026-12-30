@@ -34,7 +34,7 @@ function tls_config(): Result[serve.Config, string] {
 }
 
 function main(): i32 {
-  match (tls_config()) {
+  match tls_config() {
     Ok(opts) => {
       return serve.exit_code(serve.run(8443, opts, handle));
     },

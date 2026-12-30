@@ -87,7 +87,7 @@ function enqueue(s: Session, url: string, headers: (string, string)[], name: str
   let uri = s.c.uri.parse(s.e, url)?;
   let r = s.c.download_manager_request;
   let request = r.new(s.e, uri)?;
-  if (wifi_only) {
+  if wifi_only {
     // DownloadManager.Request.NETWORK_WIFI.
     let allowed = r.set_allowed_network_types(s.e, request, 2)?;
     jni.delete_local_ref(s.e, allowed.local());
@@ -113,11 +113,11 @@ pub function progress(ctx: usize, id: i64): Progress {
   let Ok(cursor) = query(s, id) else {
     return gone;
   };
-  if (cursor.is_null()) {
+  if cursor.is_null() {
     return gone;
   }
   defer close_cursor(s, cursor);
-  if (!s.c.cursor.move_to_first(s.e, cursor).unwrap_or(false)) {
+  if !s.c.cursor.move_to_first(s.e, cursor).unwrap_or(false) {
     return gone;
   }
   return row(s, cursor).unwrap_or(gone);
@@ -133,15 +133,15 @@ function query(s: Session, id: i64): Result[bindings.Cursor, jni.JavaError] {
 function row(s: Session, cursor: bindings.Cursor): Result[Progress, jni.JavaError] {
   let c = s.c.cursor;
   let at = c.get_column_index(s.e, cursor, "status")?;
-  let status = if (at < 0) { 0 } else { c.get_int(s.e, cursor, at)? };
+  let status = if at < 0 { 0 } else { c.get_int(s.e, cursor, at)? };
   let done = long_column(s, cursor, "bytes_so_far")?;
   let total = long_column(s, cursor, "total_size")?;
-  return Ok(Progress { status: status, done: done, total: if (total > 0i64) { total } else { -1i64 } });
+  return Ok(Progress { status: status, done: done, total: if total > 0i64 { total } else { -1i64 } });
 }
 
 function long_column(s: Session, cursor: bindings.Cursor, name: string): Result[i64, jni.JavaError] {
   let at = s.c.cursor.get_column_index(s.e, cursor, name)?;
-  if (at < 0) {
+  if at < 0 {
     return Ok(0i64);
   }
   return s.c.cursor.get_long(s.e, cursor, at);
@@ -153,7 +153,7 @@ pub function remove(ctx: usize, id: i64): () {
 
 // Removes the files for the IDs in one request. A missing ID is already removed.
 pub function remove_many(ctx: usize, ids: i64[]): bool {
-  if (ids.len() == 0) {
+  if ids.len() == 0 {
     return true;
   }
   let Some(s) = session(ctx) else {
@@ -177,7 +177,7 @@ pub function dir(ctx: usize): string {
   let Ok(files) = s.c.context.get_external_files_dir(s.e, s.app, None) else {
     return "";
   };
-  if (files.is_null()) {
+  if files.is_null() {
     return "";
   }
   return s.c.file.get_absolute_path(s.e, files).unwrap_or("");
@@ -194,7 +194,7 @@ struct Session { e: jni.Env, app: bindings.Context, c: bindings.Classes }
 
 function session(ctx: usize): Option[Session] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 64)) {
+  if !jni.push_local_frame(e, 64) {
     return None;
   }
   let Ok(c) = bindings.classes(e) else {
@@ -215,7 +215,7 @@ function close_cursor(s: Session, cursor: bindings.Cursor): () {
 
 function manager_of(s: Session): Result[bindings.DownloadManager, jni.JavaError] {
   let service = s.c.context.get_system_service(s.e, s.app, "download")?;
-  if (service.is_null()) {
+  if service.is_null() {
     return Err(jni.absent("download service"));
   }
   return Ok(bindings.DownloadManager { ref: service.ref });

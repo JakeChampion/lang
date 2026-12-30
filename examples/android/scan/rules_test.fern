@@ -6,7 +6,7 @@ import "./rules";
 function texts(h: rules.History): string {
   let out = "";
   for i in 0..h.entries.len() {
-    out += (if (i > 0) { " " } else { "" }) + h.entries[i].text + (if (h.live(i)) { "*" } else { "" });
+    out += (if i > 0 { " " } else { "" }) + h.entries[i].text + (if h.live(i) { "*" } else { "" });
   }
   return out;
 }
@@ -127,7 +127,7 @@ function point_text(f: rules.Fit, x: f64, y: f64): string {
 function test_fit_corners(): test.TestOutcome {
   let got: string[] = [];
   for degrees in [0, 90, 180, 270] {
-    let f = if (degrees % 180 == 0) { rules.fit(400, 200, degrees, 10, 20, 400, 200) } else { rules.fit(400, 200, degrees, 10, 20, 200, 400) };
+    let f = if degrees % 180 == 0 { rules.fit(400, 200, degrees, 10, 20, 400, 200) } else { rules.fit(400, 200, degrees, 10, 20, 200, 400) };
     got = got.append(point_text(f, 0.0, 0.0) + " " + point_text(f, 400.0, 0.0) + " " + point_text(f, 400.0, 200.0) + " " + point_text(f, 0.0, 200.0));
   }
   return test.assert_eq(got.join(" | "), "10,20 410,20 410,220 10,220 | 210,20 210,420 10,420 10,20 | 410,220 10,220 10,20 410,20 | 10,420 10,20 210,20 210,420");
@@ -138,12 +138,12 @@ function test_fit_corners(): test.TestOutcome {
 function test_fit_source_matches_point(): test.TestOutcome {
   let wrong = 0;
   for degrees in [0, 90, 180, 270] {
-    let f = if (degrees % 180 == 0) { rules.fit(40, 20, degrees, 3, 4, 20, 10) } else { rules.fit(40, 20, degrees, 3, 4, 10, 20) };
+    let f = if degrees % 180 == 0 { rules.fit(40, 20, degrees, 3, 4, 20, 10) } else { rules.fit(40, 20, degrees, 3, 4, 10, 20) };
     for py in 0..20 {
       for px in 0..40 {
         let (wx, wy) = f.point(px as f64 + 0.5, py as f64 + 0.5);
         let (sx, sy) = f.source(wx as i32 - f.x, wy as i32 - f.y, f.w, f.h);
-        if (sx / 2 != px / 2 || sy / 2 != py / 2) {
+        if sx / 2 != px / 2 || sy / 2 != py / 2 {
           wrong += 1;
         }
       }
@@ -160,7 +160,7 @@ function test_fit_source_in_range(): test.TestOutcome {
     for row in 0..f.h {
       for col in 0..f.w {
         let (sx, sy) = f.source(col, row, f.w, f.h);
-        if (sx < 0 || sx >= 37 || sy < 0 || sy >= 23) {
+        if sx < 0 || sx >= 37 || sy < 0 || sy >= 23 {
           wrong += 1;
         }
       }
@@ -177,7 +177,7 @@ function test_aimed(): test.TestOutcome {
     let place = rules.sized(40, 30, turn, 40);
     let (wx, wy) = place.point(10.0, 6.0);
     let (x, y) = rules.aimed(turn, wx / (place.w as f64), wy / (place.h as f64));
-    if ((x - 0.25).abs() > 0.0001 || (y - 0.2).abs() > 0.0001) {
+    if (x - 0.25).abs() > 0.0001 || (y - 0.2).abs() > 0.0001 {
       wrong += 1;
     }
   }
@@ -192,7 +192,7 @@ function test_pixel(): test.TestOutcome {
     let place = rules.fit(40, 30, turn, 7, 11, 200, 300);
     let (wx, wy) = place.point(10.0, 6.0);
     let (x, y) = place.pixel(wx, wy);
-    if ((x - 10.0).abs() > 0.0001 || (y - 6.0).abs() > 0.0001) {
+    if (x - 10.0).abs() > 0.0001 || (y - 6.0).abs() > 0.0001 {
       wrong += 1;
     }
   }
@@ -245,12 +245,12 @@ function test_link(): test.TestOutcome {
   let no = ["", "one", "https://", "http://", "https:/example.com", "ftp://example.com", "intent://x#Intent;end", "javascript:alert(1)", "https://example.com/a b", "https://example.com/\n", " https://example.com", "see https://example.com", "https://example.com/\x7f"];
   let wrong: string[] = [];
   for t in yes {
-    if (!rules.link(t)) {
+    if !rules.link(t) {
       wrong = wrong.append(t);
     }
   }
   for t in no {
-    if (rules.link(t)) {
+    if rules.link(t) {
       wrong = wrong.append(t);
     }
   }

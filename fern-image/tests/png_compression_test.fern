@@ -8,11 +8,11 @@ function frame(): u8[] {
 }
 
 function rejects(input: [u8], limit: i32, expected: compression.CompressionError): bool {
-  return match (compression.decode(input, limit)) { Ok(_) => false, Err(error) => same_error(error, expected) };
+  return match compression.decode(input, limit) { Ok(_) => false, Err(error) => same_error(error, expected) };
 }
 
 function same_error(a: compression.CompressionError, b: compression.CompressionError): bool {
-  return match (a) { compression.CompressionError.Limit => match (b) { compression.CompressionError.Limit => true, _ => false }, compression.CompressionError.Header => match (b) { compression.CompressionError.Header => true, _ => false }, compression.CompressionError.Trailing => match (b) { compression.CompressionError.Trailing => true, _ => false }, compression.CompressionError.Checksum => match (b) { compression.CompressionError.Checksum => true, _ => false }, _ => false };
+  return match a { compression.CompressionError.Limit => match b { compression.CompressionError.Limit => true, _ => false }, compression.CompressionError.Header => match b { compression.CompressionError.Header => true, _ => false }, compression.CompressionError.Trailing => match b { compression.CompressionError.Trailing => true, _ => false }, compression.CompressionError.Checksum => match b { compression.CompressionError.Checksum => true, _ => false }, _ => false };
 }
 
 function exact_limit(): test.TestOutcome {
@@ -34,7 +34,7 @@ function headers(): test.TestOutcome {
     let Ok(data) = compression.decode(input.with(0, cmf as u8).with(1, flg as u8), 1) else {
       return test.fail("valid zlib window");
     };
-    if (data.len() != 1 || data[0] != 65) {
+    if data.len() != 1 || data[0] != 65 {
       return test.fail("window changed output");
     }
   }
@@ -57,7 +57,7 @@ function framing(): test.TestOutcome {
 function truncations(): test.TestOutcome {
   let input = frame();
   for end in 0..input.len() {
-    match (compression.decode(input[:end], 1)) {
+    match compression.decode(input[:end], 1) {
       Ok(_) => {
         return test.fail("accepted truncated frame");
       },

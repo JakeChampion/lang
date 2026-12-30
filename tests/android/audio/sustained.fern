@@ -41,11 +41,11 @@ pub function start(): Option[Player] {
     return None;
   };
   let m = audio.buffered(44100, 2);
-  if (m.ptr == 0 as usize) {
+  if m.ptr == 0 as usize {
     return None;
   }
   let idle = m.queued();
-  if (!m.start()) {
+  if !m.start() {
     m.close();
     return None;
   }
@@ -54,7 +54,7 @@ pub function start(): Option[Player] {
 
 // Gives the ring the samples that it takes now.
 function fed(own p: Player): Player {
-  if (p.put == p.have) {
+  if p.put == p.have {
     return p;
   }
   let n = p.stream.write(p.out[p.put:p.have]);
@@ -75,16 +75,16 @@ function decoded_next(own p: Player): Player {
   };
   let next = at + frame.bytes_read;
   // The first decode sizes the buffer, so the windows count the later ones.
-  let most = if (blocks == 0i64) { window.allocations } else { window.allocations.max(allocations) };
+  let most = if blocks == 0i64 { window.allocations } else { window.allocations.max(allocations) };
   let w = Window { blocks: window.blocks + 1, decode: window.decode.add(elapsed), allocations: most };
   let samples = frame.frames * frame.format.channels;
-  return Player { stream: stream, input: input, at: if (next >= input.len()) { 0 } else { next }, out: frame.samples, have: samples, put: 0, idle: idle, blocks: blocks + 1i64, wrote: wrote, failed: failed, window: w };
+  return Player { stream: stream, input: input, at: if next >= input.len() { 0 } else { next }, out: frame.samples, have: samples, put: 0, idle: idle, blocks: blocks + 1i64, wrote: wrote, failed: failed, window: w };
 }
 
 // One step: decodes and writes until the ring holds AHEAD frames or is full.
 pub function step(own p: Player): Player {
   let q = fed(p);
-  while (!q.failed && q.put == q.have && q.stream.queued() - q.idle < AHEAD) {
+  while !q.failed && q.put == q.have && q.stream.queued() - q.idle < AHEAD {
     q = fed(decoded_next(q));
   }
   return q;

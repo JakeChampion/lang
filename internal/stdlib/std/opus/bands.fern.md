@@ -123,13 +123,13 @@ function plus(r: Ref, n: i32): Ref {
 }
 
 function get(b: Bands, r: Ref, j: i32): f32 {
-  if (r.buf == BUF_X) {
+  if r.buf == BUF_X {
     return b.x[r.at + j];
   }
-  if (r.buf == BUF_Y) {
+  if r.buf == BUF_Y {
     return b.y[r.at + j];
   }
-  if (r.buf == BUF_NORM) {
+  if r.buf == BUF_NORM {
     return b.norm[r.at + j];
   }
   return b.scratch[r.at + j];
@@ -138,13 +138,13 @@ function get(b: Bands, r: Ref, j: i32): f32 {
 function set(own b: Bands, r: Ref, j: i32, v: f32): Bands {
   let Bands { x, y, norm, scratch } = b;
   let at = r.at + j;
-  if (r.buf == BUF_X) {
+  if r.buf == BUF_X {
     return Bands { x: x.with(at, v), y: y, norm: norm, scratch: scratch };
   }
-  if (r.buf == BUF_Y) {
+  if r.buf == BUF_Y {
     return Bands { x: x, y: y.with(at, v), norm: norm, scratch: scratch };
   }
-  if (r.buf == BUF_NORM) {
+  if r.buf == BUF_NORM {
     return Bands { x: x, y: y, norm: norm.with(at, v), scratch: scratch };
   }
   return Bands { x: x, y: y, norm: norm, scratch: scratch.with(at, v) };
@@ -178,13 +178,13 @@ function appended(own out: f32[], x: [f32], at: i32, n: i32): f32[] {
 
 // The `n` values at `r`, as a new array.
 function take(w: Work, r: Ref, n: i32): f32[] {
-  if (r.buf == BUF_X) {
+  if r.buf == BUF_X {
     return appended([], w.b.x, r.at, n);
   }
-  if (r.buf == BUF_Y) {
+  if r.buf == BUF_Y {
     return appended([], w.b.y, r.at, n);
   }
-  if (r.buf == BUF_NORM) {
+  if r.buf == BUF_NORM {
     return appended([], w.b.norm, r.at, n);
   }
   return appended([], w.b.scratch, r.at, n);
@@ -196,13 +196,13 @@ function take(w: Work, r: Ref, n: i32): f32[] {
 function exchange(own w: Work, buf: i32, own v: f32[]): (Work, f32[]) {
   let Work { c, b, ctx, band_e } = w;
   let Bands { x, y, norm, scratch } = b;
-  if (buf == BUF_X) {
+  if buf == BUF_X {
     return (Work { c: c, b: Bands { x: v, y: y, norm: norm, scratch: scratch }, ctx: ctx, band_e: band_e }, x);
   }
-  if (buf == BUF_Y) {
+  if buf == BUF_Y {
     return (Work { c: c, b: Bands { x: x, y: v, norm: norm, scratch: scratch }, ctx: ctx, band_e: band_e }, y);
   }
-  if (buf == BUF_NORM) {
+  if buf == BUF_NORM {
     return (Work { c: c, b: Bands { x: x, y: y, norm: v, scratch: scratch }, ctx: ctx, band_e: band_e }, norm);
   }
   return (Work { c: c, b: Bands { x: x, y: y, norm: norm, scratch: v }, ctx: ctx, band_e: band_e }, scratch);
@@ -249,7 +249,7 @@ function code_uint(own w: Work, v: u32, ft: u32): (Work, u32) {
 // One raw bit: the encoder writes `v`, and the decoder reads a bit.
 function code_raw_bit(own w: Work, v: u32): (Work, u32) {
   let Work { c, b, ctx, band_e } = w;
-  match (c) {
+  match c {
     range.Encoding(e) => {
       return (Work { c: range.Encoding(e.bits(v, 1)), b: b, ctx: ctx, band_e: band_e }, v);
     },
@@ -268,14 +268,14 @@ function code_raw_bit(own w: Work, v: u32): (Work, u32) {
 ```fern
 <<integer helpers>>=
 function min(a: i32, b: i32): i32 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
 }
 
 function max(a: i32, b: i32): i32 {
-  if (a > b) {
+  if a > b {
     return a;
   }
   return b;
@@ -316,9 +316,9 @@ pub function isqrt32(v0: u32): u32 {
   let g: u32 = 0u32;
   let bshift = ilog(v0 as i32) - 1 >> 1;
   let b = 1u32 << bshift as u32;
-  while (bshift >= 0) {
+  while bshift >= 0 {
     let t = (g << 1u32) + b << bshift as u32;
-    if (t <= v) {
+    if t <= v {
       g += b;
       v -= t;
     }
@@ -333,13 +333,13 @@ const EXP2_TABLE8: i32[] = [16384, 17866, 19483, 21247, 23170, 25267, 27554, 300
 // The number of steps of the angle of a split.
 function compute_qn(n: i32, b: i32, offset: i32, pulse_cap: i32, stereo: bool): i32 {
   let n2 = 2 * n - 1;
-  if (stereo && n == 2) {
+  if stereo && n == 2 {
     n2 -= 1;
   }
   let qb = (b + n2 * offset) / n2;
   qb = min(b - pulse_cap - (4 << rate.BITRES), qb);
   qb = min(8 << rate.BITRES, qb);
-  if (qb < 1 << rate.BITRES >> 1) {
+  if qb < 1 << rate.BITRES >> 1 {
     return 1;
   }
   let qn = EXP2_TABLE8[qb & 7] >> 14 - (qb >> rate.BITRES);
@@ -374,7 +374,7 @@ function haar1(own w: Work, r: Ref, n0: i32, stride: i32): Work {
 const ORDERY: i32[] = [1, 0, 3, 0, 2, 1, 7, 0, 4, 3, 6, 1, 5, 2, 15, 0, 8, 7, 12, 3, 11, 4, 14, 1, 9, 6, 13, 2, 10, 5];
 
 function order_of(stride: i32, hadamard: bool, i: i32): i32 {
-  if (hadamard) {
+  if hadamard {
     return ORDERY[stride - 2 + i];
   }
   return i;
@@ -441,7 +441,7 @@ function stereo_merge(own w: Work, x: Ref, y: Ref, mid: f32, n: i32): Work {
   xp = mid * xp;
   let el = mid * mid + side - 2.0f32 * xp;
   let er = mid * mid + side + 2.0f32 * xp;
-  if (er < 6.0e-4f32 || el < 6.0e-4f32) {
+  if er < 6.0e-4f32 || el < 6.0e-4f32 {
     return copy(w, y, x, n);
   }
   let lgain: f32 = 1.0f32 / ((el as f64).sqrt() as f32);
@@ -482,10 +482,10 @@ function avoid_split_noise(itheta: i32, qn: i32, n: i32, b: i32): i32 {
   let imid = bitexact_cos(unquantized);
   let iside = bitexact_cos(16384 - unquantized);
   let delta = frac_mul16(n - 1 << 7, bitexact_log2tan(iside, imid));
-  if (delta > b) {
+  if delta > b {
     return qn;
   }
-  if (delta < -b) {
+  if delta < -b {
     return 0;
   }
   return itheta;
@@ -493,26 +493,26 @@ function avoid_split_noise(itheta: i32, qn: i32, n: i32, b: i32): i32 {
 
 // The angle that the encoder codes, in `qn` steps.
 function quantise_theta(w: Work, itheta0: i32, qn: i32, n: i32, b: i32, stereo: bool): i32 {
-  if (!stereo || w.ctx.theta_round == 0) {
+  if !stereo || w.ctx.theta_round == 0 {
     let itheta = itheta0 * qn + 8192 >> 14;
-    if (!stereo && w.ctx.avoid_split_noise && itheta > 0 && itheta < qn) {
+    if !stereo && w.ctx.avoid_split_noise && itheta > 0 && itheta < qn {
       return avoid_split_noise(itheta, qn, n, b);
     }
     return itheta;
   }
   let bias = -32767 / qn;
-  if (itheta0 > 8192) {
+  if itheta0 > 8192 {
     bias = 32767 / qn;
   }
   let down = min(qn - 1, max(0, itheta0 * qn + bias >> 14));
-  if (w.ctx.theta_round < 0) {
+  if w.ctx.theta_round < 0 {
     return down;
   }
   return down + 1;
 }
 
 function stepped_range(x: i32, x0: i32, p0: i32): (i32, i32) {
-  if (x <= x0) {
+  if x <= x0 {
     return (p0 * x, p0 * (x + 1));
   }
   return (x - 1 - x0 + (x0 + 1) * p0, x - x0 + (x0 + 1) * p0);
@@ -525,7 +525,7 @@ function code_theta_stepped(own w: Work, itheta: i32, qn: i32): (Work, i32) {
   let x0 = qn / 2;
   let ft = p0 * (x0 + 1) + x0;
   let Work { c, b, ctx, band_e } = w;
-  match (c) {
+  match c {
     range.Encoding(e) => {
       let (fl, fh) = stepped_range(itheta, x0, p0);
       return (Work { c: range.Encoding(e.encode(fl, fh, ft)), b: b, ctx: ctx, band_e: band_e }, itheta);
@@ -533,7 +533,7 @@ function code_theta_stepped(own w: Work, itheta: i32, qn: i32): (Work, i32) {
     range.Decoding(d) => {
       let (d1, fs) = d.decode(ft);
       let x = x0 + 1 + (fs - (x0 + 1) * p0);
-      if (fs < (x0 + 1) * p0) {
+      if fs < (x0 + 1) * p0 {
         x = fs / p0;
       }
       let (fl, fh) = stepped_range(x, x0, p0);
@@ -543,7 +543,7 @@ function code_theta_stepped(own w: Work, itheta: i32, qn: i32): (Work, i32) {
 }
 
 function triangular_range(itheta: i32, qn: i32, ft: i32): (i32, i32) {
-  if (itheta <= qn >> 1) {
+  if itheta <= qn >> 1 {
     return (itheta * (itheta + 1) >> 1, itheta + 1);
   }
   return (ft - ((qn + 1 - itheta) * (qn + 2 - itheta) >> 1), qn + 1 - itheta);
@@ -554,7 +554,7 @@ function code_theta_triangular(own w: Work, itheta: i32, qn: i32): (Work, i32) {
   let half = qn >> 1;
   let ft: i32 = (half + 1) * (half + 1);
   let Work { c, b, ctx, band_e } = w;
-  match (c) {
+  match c {
     range.Encoding(e) => {
       let (fl, fs) = triangular_range(itheta, qn, ft);
       return (Work { c: range.Encoding(e.encode(fl, fl + fs, ft)), b: b, ctx: ctx, band_e: band_e }, itheta);
@@ -562,7 +562,7 @@ function code_theta_triangular(own w: Work, itheta: i32, qn: i32): (Work, i32) {
     range.Decoding(d) => {
       let (d1, fm) = d.decode(ft);
       let it = 2 * (qn + 1) - isqrt32((8 * (ft - fm - 1) + 1) as u32) as i32 >> 1;
-      if (fm < half * (half + 1) >> 1) {
+      if fm < half * (half + 1) >> 1 {
         it = isqrt32((8 * fm + 1) as u32) as i32 - 1 >> 1;
       }
       let (fl, fs) = triangular_range(it, qn, ft);
@@ -574,14 +574,14 @@ function code_theta_triangular(own w: Work, itheta: i32, qn: i32): (Work, i32) {
 // Codes the angle in `qn` steps and gives it in steps of 1 / 16384.
 function code_theta(own w: Work, itheta0: i32, qn: i32, n: i32, b0: i32, big_b: i32, stereo: bool): (Work, i32) {
   let itheta = itheta0;
-  if (w.ctx.encode) {
+  if w.ctx.encode {
     itheta = quantise_theta(w, itheta0, qn, n, b0, stereo);
   }
-  if (stereo && n > 2) {
+  if stereo && n > 2 {
     let (w1, v) = code_theta_stepped(w, itheta, qn);
     return (w1, v * 16384 / qn);
   }
-  if (big_b > 1 || stereo) {
+  if big_b > 1 || stereo {
     let (w1, v) = code_uint(w, itheta as u32, (qn + 1) as u32);
     return (w1, v as i32 * 16384 / qn);
   }
@@ -593,14 +593,14 @@ function code_theta(own w: Work, itheta0: i32, qn: i32, n: i32, b0: i32, big_b: 
 // and a bit can code an inversion of the side.
 function code_inversion(own w: Work, x: Ref, y: Ref, n: i32, b: i32, itheta0: i32): (Work, bool) {
   let inv = false;
-  if (w.ctx.encode) {
+  if w.ctx.encode {
     inv = itheta0 > 8192 && !w.ctx.disable_inv;
-    if (inv) {
+    if inv {
       w = negate(w, y, n);
     }
     w = intensity_stereo(w, x, y, n);
   }
-  if (b > 2 << rate.BITRES && w.ctx.remaining_bits > 2 << rate.BITRES) {
+  if b > 2 << rate.BITRES && w.ctx.remaining_bits > 2 << rate.BITRES {
     let (w1, v) = code_bit(w, inv, 2);
     w = w1;
     inv = v;
@@ -613,10 +613,10 @@ function code_inversion(own w: Work, x: Ref, y: Ref, n: i32, b: i32, itheta0: i3
 
 // The bits that the mid and the side of a split get, from the angle.
 function split_of(itheta: i32, n: i32, b: i32, big_b: i32, fill0: i32, inv: bool, qalloc: i32): Split {
-  if (itheta == 0) {
+  if itheta == 0 {
     return Split { inv: inv, imid: 32767, iside: 0, delta: -16384, itheta: itheta, qalloc: qalloc, b: b, fill: fill0 & (1 << big_b) - 1 };
   }
-  if (itheta == 16384) {
+  if itheta == 16384 {
     return Split { inv: inv, imid: 0, iside: 32767, delta: 16384, itheta: itheta, qalloc: qalloc, b: b, fill: fill0 & (1 << big_b) - 1 << big_b };
   }
   let imid = bitexact_cos(itheta);
@@ -629,10 +629,10 @@ function theta_steps(w: Work, n: i32, b0: i32, lm: i32, stereo: bool): i32 {
   let i = w.ctx.i;
   let pulse_cap = modes.LOGN[i] + lm * (1 << rate.BITRES);
   let off = 4;
-  if (stereo && n == 2) {
+  if stereo && n == 2 {
     off = 16;
   }
-  if (stereo && i >= w.ctx.intensity) {
+  if stereo && i >= w.ctx.intensity {
     return 1;
   }
   return compute_qn(n, b0, (pulse_cap >> 1) - off, pulse_cap, stereo);
@@ -643,21 +643,21 @@ function theta_steps(w: Work, n: i32, b0: i32, lm: i32, stereo: bool): i32 {
 function compute_theta(own w: Work, x: Ref, y: Ref, n: i32, b0: i32, big_b: i32, b0_blocks: i32, lm: i32, stereo: bool, fill: i32): (Work, Split) {
   let qn = theta_steps(w, n, b0, lm, stereo);
   let itheta = 0;
-  if (w.ctx.encode) {
-    itheta = if (w.ctx.legacy_encoder) { vq.stereo_itheta_encoder(take(w, x, n), take(w, y, n), stereo, n) } else { vq.stereo_itheta(take(w, x, n), take(w, y, n), stereo, n) };
+  if w.ctx.encode {
+    itheta = if w.ctx.legacy_encoder { vq.stereo_itheta_encoder(take(w, x, n), take(w, y, n), stereo, n) } else { vq.stereo_itheta(take(w, x, n), take(w, y, n), stereo, n) };
   }
   let tell = w.c.tell_frac();
   let inv = false;
-  if (qn != 1) {
+  if qn != 1 {
     let (w1, t) = code_theta(w, itheta, qn, n, b0, b0_blocks, stereo);
     w = w1;
     itheta = t;
-    if (w.ctx.encode && stereo && itheta == 0) {
+    if w.ctx.encode && stereo && itheta == 0 {
       w = intensity_stereo(w, x, y, n);
-    } else if (w.ctx.encode && stereo) {
+    } else if w.ctx.encode && stereo {
       w = stereo_split(w, x, y, n);
     }
-  } else if (stereo) {
+  } else if stereo {
     let (w1, v) = code_inversion(w, x, y, n, b0, itheta);
     w = w1;
     inv = v;
@@ -674,11 +674,11 @@ function compute_theta(own w: Work, x: Ref, y: Ref, n: i32, b0: i32, big_b: i32,
 <<partition>>=
 // The sign of a band of one value.
 function code_sign(own w: Work, r: Ref): (Work, bool) {
-  if (w.ctx.remaining_bits < 1 << rate.BITRES) {
+  if w.ctx.remaining_bits < 1 << rate.BITRES {
     return (w, false);
   }
   let want: u32 = 0u32;
-  if (w.ctx.encode && wget(w, r, 0) < 0.0f32) {
+  if w.ctx.encode && wget(w, r, 0) < 0.0f32 {
     want = 1u32;
   }
   let (w1, v) = code_raw_bit(w, want);
@@ -687,11 +687,11 @@ function code_sign(own w: Work, r: Ref): (Work, bool) {
 
 function code_n1(own w: Work, r: Ref): Work {
   let (w1, negative) = code_sign(w, r);
-  if (!w1.ctx.resynth) {
+  if !w1.ctx.resynth {
     return w1;
   }
   let v = 1.0f32;
-  if (negative) {
+  if negative {
     v = -1.0f32;
   }
   return wset(w1, r, 0, v);
@@ -700,10 +700,10 @@ function code_n1(own w: Work, r: Ref): Work {
 // A band of one value codes only its sign.
 function quant_band_n1(own w: Work, x: Ref, y: Ref, lowband_out: Ref): (Work, i32) {
   w = code_n1(w, x);
-  if (!is_none(y)) {
+  if !is_none(y) {
     w = code_n1(w, y);
   }
-  if (!is_none(lowband_out)) {
+  if !is_none(lowband_out) {
     let v = wget(w, x, 0);
     w = wset(w, lowband_out, 0, v);
   }
@@ -712,23 +712,23 @@ function quant_band_n1(own w: Work, x: Ref, y: Ref, lowband_out: Ref): (Work, i3
 
 // A codeword of no pulses: noise, or the lowband with some noise.
 function fill_band(own w: Work, x: Ref, n: i32, big_b: i32, lowband: Ref, gain: f32, fill0: i32): (Work, i32) {
-  if (!w.ctx.resynth) {
+  if !w.ctx.resynth {
     return (w, 0);
   }
   let cm_mask: i32 = (1 << big_b) - 1;
   let fill = fill0 & cm_mask;
-  if (fill == 0) {
+  if fill == 0 {
     return (put(w, x, zeros(n), n), 0);
   }
   let seed = w.ctx.seed;
-  let folded = if (is_none(lowband)) { [] } else { take(w, lowband, n) };
+  let folded = if is_none(lowband) { [] } else { take(w, lowband, n) };
   let out: f32[] = [];
   for j in 0..n {
     seed = lcg_rand(seed);
     let v = (seed as i32 >> 20) as f32;
-    if (!is_none(lowband)) {
+    if !is_none(lowband) {
       let tmp: f32 = -0.00390625f32;
-      if ((seed & 32768u32) != 0u32) {
+      if (seed & 32768u32) != 0u32 {
         tmp = 0.00390625f32;
       }
       v = folded[j] + tmp;
@@ -737,7 +737,7 @@ function fill_band(own w: Work, x: Ref, n: i32, big_b: i32, lowband: Ref, gain: 
   }
   w = put(w, x, out, n);
   let cm = fill;
-  if (is_none(lowband)) {
+  if is_none(lowband) {
     cm = cm_mask;
   }
   let ctx = Ctx { ...w.ctx, seed: seed };
@@ -750,7 +750,7 @@ function pulses_for(own w: Work, lm: i32, b: i32): (Work, i32) {
   let q = rate.bits2pulses(i, lm, b);
   let curr = rate.pulses2bits(i, lm, q);
   let left = w.ctx.remaining_bits - curr;
-  while (left < 0 && q > 0) {
+  while left < 0 && q > 0 {
     left += curr;
     q -= 1;
     curr = rate.pulses2bits(i, lm, q);
@@ -764,9 +764,9 @@ function pulses_for(own w: Work, lm: i32, b: i32): (Work, i32) {
 function code_shape(own w: Work, x: Ref, n: i32, k: i32, big_b: i32, gain: f32): (Work, i32) {
   let v = take(w, x, n);
   let Work { c, b, ctx, band_e } = w;
-  match (c) {
+  match c {
     range.Encoding(e) => {
-      let q = if (ctx.legacy_encoder) { vq.alg_quant_encoder(e, v, n, k, ctx.spread, big_b, gain, ctx.resynth) } else { vq.alg_quant(e, v, n, k, ctx.spread, big_b, gain, ctx.resynth) };
+      let q = if ctx.legacy_encoder { vq.alg_quant_encoder(e, v, n, k, ctx.spread, big_b, gain, ctx.resynth) } else { vq.alg_quant(e, v, n, k, ctx.spread, big_b, gain, ctx.resynth) };
       let vq.Quant { e: e1, x: xs, mask } = q;
       return (put(Work { c: range.Encoding(e1), b: b, ctx: ctx, band_e: band_e }, x, xs, n), mask);
     },
@@ -781,11 +781,11 @@ function code_shape(own w: Work, x: Ref, n: i32, k: i32, big_b: i32, gain: f32):
 // Codes a band, or a part of a band, either as one codeword or as two halves.
 function quant_partition(own w: Work, x: Ref, n: i32, b: i32, big_b: i32, lowband: Ref, lm: i32, gain: f32, fill: i32): (Work, i32) {
   let at = modes.CACHE_INDEX[(lm + 1) * modes.BANDS + w.ctx.i];
-  if (lm != -1 && b > modes.CACHE_BITS[at + modes.CACHE_BITS[at]] + 12 && n > 2) {
+  if lm != -1 && b > modes.CACHE_BITS[at + modes.CACHE_BITS[at]] + 12 && n > 2 {
     return split_partition(w, x, n, b, big_b, lowband, lm, gain, fill);
   }
   let (w1, q) = pulses_for(w, lm, b);
-  if (q != 0) {
+  if q != 0 {
     return code_shape(w1, x, n, rate.get_pulses(q), big_b, gain);
   }
   return fill_band(w1, x, n, big_b, lowband, gain, fill);
@@ -795,8 +795,8 @@ function quant_partition(own w: Work, x: Ref, n: i32, b: i32, big_b: i32, lowban
 // band gives the half that holds the transient.
 function split_bits(s: Split, n: i32, big_b0: i32, lm: i32): (i32, i32) {
   let delta = s.delta;
-  if (big_b0 > 1 && (s.itheta & 16383) != 0) {
-    if (s.itheta > 8192) {
+  if big_b0 > 1 && (s.itheta & 16383) != 0 {
+    if s.itheta > 8192 {
       delta -= delta >> 4 - lm;
     } else {
       delta = min(0, delta + (n << rate.BITRES >> 5 - lm));
@@ -810,7 +810,7 @@ function split_bits(s: Split, n: i32, big_b0: i32, lm: i32): (i32, i32) {
 // margin of 3 bits.
 function rebalanced(bits: i32, used: i32, given: i32, keep: bool): i32 {
   let rebalance = given - used;
-  if (rebalance > 3 << rate.BITRES && keep) {
+  if rebalance > 3 << rate.BITRES && keep {
     return bits + rebalance - (3 << rate.BITRES);
   }
   return bits;
@@ -821,7 +821,7 @@ function split_partition(own w: Work, x: Ref, n0: i32, b0: i32, big_b0: i32, low
   let y = plus(x, n);
   let lm = lm0 - 1;
   let fill = fill0;
-  if (big_b0 == 1) {
+  if big_b0 == 1 {
     fill = fill & 1 | fill << 1;
   }
   let big_b = big_b0 + 1 >> 1;
@@ -831,12 +831,12 @@ function split_partition(own w: Work, x: Ref, n0: i32, b0: i32, big_b0: i32, low
   let (mbits, sbits) = split_bits(s, n, big_b0, lm);
   let w2 = spend(w1, s.qalloc);
   let next_lowband2 = none();
-  if (!is_none(lowband)) {
+  if !is_none(lowband) {
     next_lowband2 = plus(lowband, n);
   }
   let before = w2.ctx.remaining_bits;
   let shift = big_b0 >> 1;
-  if (mbits >= sbits) {
+  if mbits >= sbits {
     let (w3, cm1) = quant_partition(w2, x, n, mbits, big_b, lowband, lm, gain * mid, s.fill);
     let sb = rebalanced(sbits, before - w3.ctx.remaining_bits, mbits, s.itheta != 0);
     let (w4, cm2) = quant_partition(w3, y, n, sb, big_b, next_lowband2, lm, gain * side, s.fill >> big_b);
@@ -864,10 +864,10 @@ struct Steps { big_b: i32, n_b: i32, recombine: i32, time_divide: i32 }
 struct Shape { w: Work, lowband: Ref, fill: i32, steps: Steps }
 
 function haar_both(own w: Work, x: Ref, lowband: Ref, n0: i32, stride: i32): Work {
-  if (w.ctx.encode) {
+  if w.ctx.encode {
     w = haar1(w, x, n0, stride);
   }
-  if (!is_none(lowband)) {
+  if !is_none(lowband) {
     w = haar1(w, lowband, n0, stride);
   }
   return w;
@@ -876,7 +876,7 @@ function haar_both(own w: Work, x: Ref, lowband: Ref, n0: i32, stride: i32): Wor
 // The lowband in the scratch array when the steps would change it.
 function scratch_lowband(own w: Work, n: i32, n_b: i32, big_b0: i32, lowband: Ref, scratch: Ref): (Work, Ref) {
   let tf = w.ctx.tf_change;
-  if (!is_none(scratch) && !is_none(lowband) && (tf > 0 || (n_b & 1) == 0 && tf < 0 || big_b0 > 1)) {
+  if !is_none(scratch) && !is_none(lowband) && (tf > 0 || (n_b & 1) == 0 && tf < 0 || big_b0 > 1) {
     return (copy(w, scratch, lowband, n), scratch);
   }
   return (w, lowband);
@@ -899,7 +899,7 @@ function to_partition(own w: Work, x: Ref, n: i32, big_b0: i32, lowband0: Ref, s
   n_b = n_b << recombine;
   let time_divide = 0;
   let tf = tf_change;
-  while ((n_b & 1) == 0 && tf < 0) {
+  while (n_b & 1) == 0 && tf < 0 {
     w = haar_both(w, x, lowband, n_b, big_b);
     fill = fill | fill << big_b;
     big_b = big_b << 1;
@@ -907,10 +907,10 @@ function to_partition(own w: Work, x: Ref, n: i32, big_b0: i32, lowband0: Ref, s
     time_divide += 1;
     tf += 1;
   }
-  if (big_b > 1 && w.ctx.encode) {
+  if big_b > 1 && w.ctx.encode {
     w = deinterleave_hadamard(w, x, n_b >> recombine, big_b << recombine, big_b0 == 1);
   }
-  if (big_b > 1 && !is_none(lowband)) {
+  if big_b > 1 && !is_none(lowband) {
     w = deinterleave_hadamard(w, lowband, n_b >> recombine, big_b << recombine, big_b0 == 1);
   }
   return Shape { w: w, lowband: lowband, fill: fill, steps: Steps { big_b: big_b, n_b: n_b, recombine: recombine, time_divide: time_divide } };
@@ -920,7 +920,7 @@ function to_partition(own w: Work, x: Ref, n: i32, big_b0: i32, lowband0: Ref, s
 // to the folding memory.
 function from_partition(own w: Work, x: Ref, n0: i32, s: Steps, big_b0: i32, cm0: i32, lowband_out: Ref): (Work, i32) {
   let cm = cm0;
-  if (s.big_b > 1) {
+  if s.big_b > 1 {
     w = interleave_hadamard(w, x, s.n_b >> s.recombine, s.big_b << s.recombine, big_b0 == 1);
   }
   let n_b = s.n_b;
@@ -936,7 +936,7 @@ function from_partition(own w: Work, x: Ref, n0: i32, s: Steps, big_b0: i32, cm0
     w = haar1(w, x, n0 >> k, 1 << k);
   }
   big_b = big_b << s.recombine;
-  if (!is_none(lowband_out)) {
+  if !is_none(lowband_out) {
     let scale = (n0 as f64).sqrt() as f32;
     let v = take(w, x, n0);
     for j in 0..n0 {
@@ -949,12 +949,12 @@ function from_partition(own w: Work, x: Ref, n0: i32, s: Steps, big_b0: i32, cm0
 
 // Codes one band of one channel.
 function quant_band(own w: Work, x: Ref, n: i32, b: i32, big_b: i32, lowband: Ref, lm: i32, lowband_out: Ref, gain: f32, scratch: Ref, fill: i32): (Work, i32) {
-  if (n == 1) {
+  if n == 1 {
     return quant_band_n1(w, x, none(), lowband_out);
   }
   let Shape { w: w1, lowband: low, fill: f, steps: st } = to_partition(w, x, n, big_b, lowband, scratch, fill);
   let (w2, cm) = quant_partition(w1, x, n, b, st.big_b, low, lm, gain, f);
-  if (!w2.ctx.resynth) {
+  if !w2.ctx.resynth {
     return (w2, cm);
   }
   return from_partition(w2, x, n, st, big_b, cm, lowband_out);
@@ -967,11 +967,11 @@ function quant_band(own w: Work, x: Ref, n: i32, b: i32, big_b: i32, lowband: Re
 <<stereo band>>=
 // The sign of the side of a stereo band of two values.
 function code_side_sign(own w: Work, x2: Ref, y2: Ref, sbits: i32): (Work, i32) {
-  if (sbits == 0) {
+  if sbits == 0 {
     return (w, 1);
   }
   let want: u32 = 0u32;
-  if (w.ctx.encode && wget(w, x2, 0) * wget(w, y2, 1) - wget(w, x2, 1) * wget(w, y2, 0) < 0.0f32) {
+  if w.ctx.encode && wget(w, x2, 0) * wget(w, y2, 1) - wget(w, x2, 1) * wget(w, y2, 0) < 0.0f32 {
     want = 1u32;
   }
   let (w1, v) = code_raw_bit(w, want);
@@ -993,12 +993,12 @@ function merge2(own w: Work, x: Ref, y: Ref, mid: f32, side: f32): Work {
 // is at a right angle to it, with a sign bit.
 function quant_band_stereo2(own w: Work, x: Ref, y: Ref, s: Split, big_b: i32, lowband: Ref, lm: i32, lowband_out: Ref, scratch: Ref, orig_fill: i32, mid: f32, side: f32): (Work, i32) {
   let sbits = 0;
-  if (s.itheta != 0 && s.itheta != 16384) {
+  if s.itheta != 0 && s.itheta != 16384 {
     sbits = 1 << rate.BITRES;
   }
   let x2 = x;
   let y2 = y;
-  if (s.itheta > 8192) {
+  if s.itheta > 8192 {
     x2 = y;
     y2 = x;
   }
@@ -1007,7 +1007,7 @@ function quant_band_stereo2(own w: Work, x: Ref, y: Ref, s: Split, big_b: i32, l
   let a = (-sign) as f32 * wget(w2, x2, 1);
   let c = sign as f32 * wget(w2, x2, 0);
   let w3 = wset(wset(w2, y2, 0, a), y2, 1, c);
-  if (!w3.ctx.resynth) {
+  if !w3.ctx.resynth {
     return (w3, cm);
   }
   return (merge2(w3, x, y, mid, side), cm);
@@ -1019,7 +1019,7 @@ function quant_band_ms(own w: Work, x: Ref, y: Ref, n: i32, s: Split, big_b: i32
   let sbits = s.b - mbits;
   let w1 = spend(w, s.qalloc);
   let before = w1.ctx.remaining_bits;
-  if (mbits >= sbits) {
+  if mbits >= sbits {
     let (w2, cm1) = quant_band(w1, x, n, mbits, big_b, lowband, lm, lowband_out, 1.0f32, scratch, s.fill);
     let sb = rebalanced(sbits, before - w2.ctx.remaining_bits, mbits, s.itheta != 0);
     let (w3, cm2) = quant_band(w2, y, n, sb, big_b, none(), lm, none(), side, none(), s.fill >> big_b);
@@ -1032,13 +1032,13 @@ function quant_band_ms(own w: Work, x: Ref, y: Ref, n: i32, s: Split, big_b: i32
 }
 
 function finish_stereo(own w: Work, x: Ref, y: Ref, n: i32, mid: f32, inv: bool): Work {
-  if (!w.ctx.resynth) {
+  if !w.ctx.resynth {
     return w;
   }
-  if (n != 2) {
+  if n != 2 {
     w = stereo_merge(w, x, y, mid, n);
   }
-  if (inv) {
+  if inv {
     w = negate(w, y, n);
   }
   return w;
@@ -1046,13 +1046,13 @@ function finish_stereo(own w: Work, x: Ref, y: Ref, n: i32, mid: f32, inv: bool)
 
 // Codes one band of a stereo frame as its mid and side.
 function quant_band_stereo(own w: Work, x: Ref, y: Ref, n: i32, b: i32, big_b: i32, lowband: Ref, lm: i32, lowband_out: Ref, scratch: Ref, fill: i32): (Work, i32) {
-  if (n == 1) {
+  if n == 1 {
     return quant_band_n1(w, x, y, lowband_out);
   }
   let (w1, s) = compute_theta(w, x, y, n, b, big_b, big_b, lm, true, fill);
   let mid = 1.0f32 / 32768.0f32 * (s.imid as f32);
   let side = 1.0f32 / 32768.0f32 * (s.iside as f32);
-  if (n == 2) {
+  if n == 2 {
     let (w2, cm) = quant_band_stereo2(w1, x, y, s, big_b, lowband, lm, lowband_out, scratch, fill, mid, side);
     return (finish_stereo(w2, x, y, n, mid, s.inv), cm);
   }
@@ -1076,11 +1076,11 @@ function fold_masks(masks: [i32], fold_start: i32, fold_end: i32, channels: i32,
   let x_cm = 0;
   let y_cm = 0;
   let k = fold_start;
-  while (true) {
+  while true {
     x_cm = x_cm | masks[k * channels];
     y_cm = y_cm | masks[k * channels + channels - 1];
     k += 1;
-    if (k >= fold_end) {
+    if k >= fold_end {
       break;
     }
   }
@@ -1090,16 +1090,16 @@ function fold_masks(masks: [i32], fold_start: i32, fold_end: i32, channels: i32,
 // The lowband of band `i` in the folding memory, and the collapse masks of the
 // bands that it covers.
 function fold_of(masks: [i32], lowband_offset: i32, i: i32, m: i32, n: i32, norm_offset: i32, channels: i32, big_b: i32, use_fold: bool): Fold {
-  if (lowband_offset == 0 || !use_fold) {
+  if lowband_offset == 0 || !use_fold {
     return Fold { lowband: -1, x_cm: (1 << big_b) - 1, y_cm: (1 << big_b) - 1 };
   }
   let effective = max(0, m * modes.EBANDS[lowband_offset] - norm_offset - n);
   let fold_start = lowband_offset - 1;
-  while (m * modes.EBANDS[fold_start] > effective + norm_offset) {
+  while m * modes.EBANDS[fold_start] > effective + norm_offset {
     fold_start -= 1;
   }
   let fold_end = lowband_offset;
-  while (fold_end < i && m * modes.EBANDS[fold_end] < effective + norm_offset + n) {
+  while fold_end < i && m * modes.EBANDS[fold_end] < effective + norm_offset + n {
     fold_end += 1;
   }
   return fold_masks(masks, fold_start, fold_end, channels, effective);
@@ -1111,7 +1111,7 @@ function special_hybrid_folding(own w: Work, start: i32, m: i32, dual_stereo: bo
   let n1 = m * (modes.EBANDS[start + 1] - modes.EBANDS[start]);
   let n2 = m * (modes.EBANDS[start + 2] - modes.EBANDS[start + 1]);
   w = copy(w, Ref { buf: BUF_NORM, at: n1 }, Ref { buf: BUF_NORM, at: 2 * n1 - n2 }, n2 - n1);
-  if (dual_stereo) {
+  if dual_stereo {
     w = copy(w, Ref { buf: BUF_NORM, at: norm2 + n1 }, Ref { buf: BUF_NORM, at: norm2 + 2 * n1 - n2 }, n2 - n1);
   }
   return w;
@@ -1140,7 +1140,7 @@ struct Frame { r: Request, m: i32, big_b: i32, norm_offset: i32, norm_len: i32, 
 function frame_of(c: range.Coder, r: Request): Frame {
   let m = 1 << r.lm;
   let big_b = 1;
-  if (r.short_blocks) {
+  if r.short_blocks {
     big_b = m;
   }
   let norm_offset = m * modes.EBANDS[r.start];
@@ -1151,7 +1151,7 @@ function frame_of(c: range.Coder, r: Request): Frame {
 // The bits of band `i`: its share of the allocation, with a part of the
 // balance that the bands before it left.
 function band_bits(r: Request, i: i32, balance: i32, remaining: i32): i32 {
-  if (i > r.coded_bands - 1) {
+  if i > r.coded_bands - 1 {
     return 0;
   }
   let curr_balance = balance / min(3, r.coded_bands - i);
@@ -1200,14 +1200,14 @@ function moves_lowband(fr: Frame, i: i32, n: i32, update_lowband: bool, lowband_
 
 // The first band keeps the balance of the allocation as it is.
 function tell_unless_first(tell: i32, first: bool): i32 {
-  if (first) {
+  if first {
     return 0;
   }
   return tell;
 }
 
 function scratch_of(skip: bool): Ref {
-  if (skip) {
+  if skip {
     return none();
   }
   return Ref { buf: BUF_SCRATCH, at: 0 };
@@ -1226,16 +1226,16 @@ function band_step(own st: Loop, fr: Frame, i: i32): Loop {
   let b = band_bits(r, i, balance, remaining);
   let band_ctx = Ctx { ...w.ctx, i: i, remaining_bits: remaining, tf_change: r.tf_res[i] };
   w = with_ctx(w, band_ctx);
-  if (moves_lowband(fr, i, n, update_lowband, lowband_offset)) {
+  if moves_lowband(fr, i, n, update_lowband, lowband_offset) {
     lowband_offset = i;
   }
-  if (i == r.start + 1) {
+  if i == r.start + 1 {
     w = special_hybrid_folding(w, r.start, m, dual_stereo, fr.norm_len);
   }
   let scratch = scratch_of(last && !fr.theta_rdo);
   let f = fold_of(masks, lowband_offset, i, m, n, fr.norm_offset, r.channels, fr.big_b, r.spread != vq.SPREAD_AGGRESSIVE || fr.big_b > 1 || r.tf_res[i] < 0);
   let ends_dual = dual_stereo && i == r.intensity;
-  if (ends_dual && fr.resynth) {
+  if ends_dual && fr.resynth {
     w = mix_norms(w, m * modes.EBANDS[i] - fr.norm_offset, fr.norm_len);
   }
   dual_stereo = dual_stereo && !ends_dual;
@@ -1252,14 +1252,14 @@ function band_step(own st: Loop, fr: Frame, i: i32): Loop {
 struct Place { x: Ref, y: Ref, n: i32, b: i32, f: Fold, last: bool, out_at: i32, scratch: Ref }
 
 function low_ref(f: Fold, base: i32): Ref {
-  if (f.lowband < 0) {
+  if f.lowband < 0 {
     return none();
   }
   return Ref { buf: BUF_NORM, at: base + f.lowband };
 }
 
 function out_ref(last: bool, at: i32): Ref {
-  if (last) {
+  if last {
     return none();
   }
   return Ref { buf: BUF_NORM, at: at };
@@ -1269,16 +1269,16 @@ function out_ref(last: bool, at: i32): Ref {
 // stereo band.
 function code_band(own w: Work, fr: Frame, p: Place, dual_stereo: bool): (Work, Fold) {
   let r = fr.r;
-  if (dual_stereo) {
+  if dual_stereo {
     let (w1, x_cm) = quant_band(w, p.x, p.n, p.b / 2, fr.big_b, low_ref(p.f, 0), r.lm, out_ref(p.last, p.out_at), 1.0f32, p.scratch, p.f.x_cm);
     let (w2, y_cm) = quant_band(w1, p.y, p.n, p.b / 2, fr.big_b, low_ref(p.f, fr.norm_len), r.lm, out_ref(p.last, fr.norm_len + p.out_at), 1.0f32, p.scratch, p.f.y_cm);
     return (w2, Fold { lowband: p.f.lowband, x_cm: x_cm, y_cm: y_cm });
   }
-  if (r.channels == 1) {
+  if r.channels == 1 {
     let (w1, cm) = quant_band(w, p.x, p.n, p.b, fr.big_b, low_ref(p.f, 0), r.lm, out_ref(p.last, p.out_at), 1.0f32, p.scratch, p.f.x_cm | p.f.y_cm);
     return (w1, Fold { lowband: p.f.lowband, x_cm: cm, y_cm: cm });
   }
-  if (fr.theta_rdo && w.ctx.i < r.intensity) {
+  if fr.theta_rdo && w.ctx.i < r.intensity {
     return theta_rdo_band(w, fr, p);
   }
   let (w1, cm) = quant_band_stereo(w, p.x, p.y, p.n, p.b, fr.big_b, low_ref(p.f, 0), r.lm, out_ref(p.last, p.out_at), p.scratch, p.f.x_cm | p.f.y_cm);
@@ -1288,7 +1288,7 @@ function code_band(own w: Work, fr: Frame, p: Place, dual_stereo: bool): (Work, 
 function stereo_pass(w: Work, fr: Frame, p: Place, round: i32): (Work, i32) {
   let ctx = Ctx { ...w.ctx, theta_round: round };
   let start = with_ctx(clone(w), ctx);
-  if (round > 0 && w.ctx.i == fr.r.start + 1) {
+  if round > 0 && w.ctx.i == fr.r.start + 1 {
     start = special_hybrid_folding(start, fr.r.start, fr.m, false, 0);
   }
   return quant_band_stereo(start, p.x, p.y, p.n, p.b, fr.big_b, low_ref(p.f, 0), fr.r.lm, out_ref(p.last, p.out_at), p.scratch, p.f.x_cm | p.f.y_cm);
@@ -1301,7 +1301,7 @@ function theta_rdo_band(own w: Work, fr: Frame, p: Place): (Work, Fold) {
   let ex = w.band_e[i];
   let ey = w.band_e[i + modes.BANDS];
   let min_e = ex;
-  if (ey < ex) {
+  if ey < ex {
     min_e = ey;
   }
   let w0 = ex + min_e / 3.0f32;
@@ -1312,7 +1312,7 @@ function theta_rdo_band(own w: Work, fr: Frame, p: Place): (Work, Fold) {
   let dist0 = w0 * dot(x_save, take(wd, p.x, p.n), p.n) + w1 * dot(y_save, take(wd, p.y, p.n), p.n);
   let (wu, cm_up) = stereo_pass(w, fr, p, 1);
   let dist1 = w0 * dot(x_save, take(wu, p.x, p.n), p.n) + w1 * dot(y_save, take(wu, p.y, p.n), p.n);
-  if (dist0 >= dist1) {
+  if dist0 >= dist1 {
     return (wd, Fold { lowband: p.f.lowband, x_cm: cm_down, y_cm: cm_down });
   }
   return (wu, Fold { lowband: p.f.lowband, x_cm: cm_up, y_cm: cm_up });
@@ -1342,7 +1342,7 @@ pub function compute_band_energies(x: [f32], end: i32, channels: i32, lm: i32): 
   let out: f32[] = [];
   for c in 0..channels {
     for i in 0..modes.BANDS {
-      if (i < end) {
+      if i < end {
         let at = c * n + (modes.EBANDS[i] << lm);
         let sum = ENERGY_FLOOR + pitch.inner_prod(x, at, x, at, modes.EBANDS[i + 1] - modes.EBANDS[i] << lm);
         out = out.append((sum as f64).sqrt() as f32);
@@ -1385,13 +1385,13 @@ function small_counts(x: [f32], at: i32, n: i32): Counts {
   let t = Counts { quarter: 0, sixteenth: 0, tiny: 0 };
   for j in 0..n {
     let x2n = x[at + j] * x[at + j] * (n as f32);
-    if (x2n < 0.25f32) {
+    if x2n < 0.25f32 {
       t = Counts { ...t, quarter: t.quarter + 1 };
     }
-    if (x2n < 0.0625f32) {
+    if x2n < 0.0625f32 {
       t = Counts { ...t, sixteenth: t.sixteenth + 1 };
     }
-    if (x2n < 0.015625f32) {
+    if x2n < 0.015625f32 {
       t = Counts { ...t, tiny: t.tiny + 1 };
     }
   }
@@ -1399,7 +1399,7 @@ function small_counts(x: [f32], at: i32, n: i32): Counts {
 }
 
 function half_or_more(count: i32, n: i32): i32 {
-  if (2 * count >= n) {
+  if 2 * count >= n {
     return 1;
   }
   return 0;
@@ -1409,28 +1409,28 @@ function half_or_more(count: i32, n: i32): i32 {
 // highest bands. The tapset of the last frame wins a near value.
 function tapset_of(hf_average: i32, last: i32): i32 {
   let hf = hf_average;
-  if (last == 2) {
+  if last == 2 {
     hf += 4;
-  } else if (last == 0) {
+  } else if last == 0 {
     hf -= 4;
   }
-  if (hf > 22) {
+  if hf > 22 {
     return 2;
   }
-  if (hf > 18) {
+  if hf > 18 {
     return 1;
   }
   return 0;
 }
 
 function spread_of(sum: i32): i32 {
-  if (sum < 80) {
+  if sum < 80 {
     return vq.SPREAD_AGGRESSIVE;
   }
-  if (sum < 256) {
+  if sum < 256 {
     return vq.SPREAD_NORMAL;
   }
-  if (sum < 384) {
+  if sum < 384 {
     return vq.SPREAD_LIGHT;
   }
   return vq.SPREAD_NONE;
@@ -1438,7 +1438,7 @@ function spread_of(sum: i32): i32 {
 
 pub function spreading_decision(x: [f32], s: Spread, update_hf: bool, end: i32, channels: i32, m: i32, weights: [i32]): Spread {
   let n0 = m * modes.SHORT_MDCT_SIZE;
-  if (m * (modes.EBANDS[end] - modes.EBANDS[end - 1]) <= 8) {
+  if m * (modes.EBANDS[end] - modes.EBANDS[end - 1]) <= 8 {
     return Spread { ...s, decision: vq.SPREAD_NONE };
   }
   let sum = 0;
@@ -1447,9 +1447,9 @@ pub function spreading_decision(x: [f32], s: Spread, update_hf: bool, end: i32, 
   for c in 0..channels {
     for i in 0..end {
       let n = m * (modes.EBANDS[i + 1] - modes.EBANDS[i]);
-      if (n > 8) {
+      if n > 8 {
         let t = small_counts(x, m * modes.EBANDS[i] + c * n0, n);
-        if (i > modes.BANDS - 4) {
+        if i > modes.BANDS - 4 {
           hf_sum += 32 * (t.sixteenth + t.quarter) / n;
         }
         let tmp = half_or_more(t.tiny, n) + half_or_more(t.sixteenth, n) + half_or_more(t.quarter, n);
@@ -1459,8 +1459,8 @@ pub function spreading_decision(x: [f32], s: Spread, update_hf: bool, end: i32, 
     }
   }
   let r = s;
-  if (update_hf) {
-    if (hf_sum != 0) {
+  if update_hf {
+    if hf_sum != 0 {
       hf_sum /= channels * (4 - modes.BANDS + end);
     }
     let hf_average = s.hf_average + hf_sum >> 1;
@@ -1473,13 +1473,13 @@ pub function spreading_decision(x: [f32], s: Spread, update_hf: bool, end: i32, 
 
 pub function hysteresis_decision(val: f32, thresholds: [f32], hysteresis: [f32], n: i32, prev: i32): i32 {
   let i = 0;
-  while (i < n && !(val < thresholds[i])) {
+  while i < n && !(val < thresholds[i]) {
     i += 1;
   }
-  if (i > prev && val < thresholds[prev] + hysteresis[prev]) {
+  if i > prev && val < thresholds[prev] + hysteresis[prev] {
     return prev;
   }
-  if (i < prev && val > thresholds[prev - 1] - hysteresis[prev - 1]) {
+  if i < prev && val > thresholds[prev - 1] - hysteresis[prev - 1] {
     return prev;
   }
   return i;

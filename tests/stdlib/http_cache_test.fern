@@ -23,7 +23,7 @@ function current(): cache.Validators {
 function req(method: string, fields: string[]): HttpRequest {
   let r = http.request(method, "/doc");
   let i = 0;
-  while (i + 1 < fields.len()) {
+  while i + 1 < fields.len() {
     r = HttpRequest { ...r, headers: r.headers.append(fields[i], fields[i + 1]) };
     i += 2;
   }
@@ -31,7 +31,7 @@ function req(method: string, fields: string[]): HttpRequest {
 }
 
 function shown(p: cache.Precondition): string {
-  match (p) {
+  match p {
     Proceed => {
       return "Proceed";
     },
@@ -49,7 +49,7 @@ function eval(method: string, fields: string[]): string {
 }
 
 function opt(n: Option[time.Duration]): string {
-  match (n) {
+  match n {
     Some(v) => {
       return v.as_seconds().to_string();
     },
@@ -68,7 +68,7 @@ function joined(xs: string[]): string {
 }
 
 function field(r: HttpResponse, name: string): string {
-  match (r.headers.get(name)) {
+  match r.headers.get(name) {
     Some(v) => {
       return v;
     },
@@ -85,7 +85,7 @@ function test_etag_written(): test.TestOutcome {
 function test_etag_read(): test.TestOutcome {
   let out = "";
   for s in ["\"xyzzy\"", " W/\"xyzzy\" ", "\"\"", "\"a,b\"", "xyzzy", "\"a b\"", "W/xyzzy", "\"a\"b\"", "w/\"x\""] {
-    match (cache.parse_etag(s)) {
+    match cache.parse_etag(s) {
       Ok(e) => {
         out = out + "<" + e.to_string() + ">";
       },

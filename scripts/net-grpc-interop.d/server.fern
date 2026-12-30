@@ -50,8 +50,8 @@ function echo_status(fields: protobuf.Field[]): Option[(i32, string)] {
   let Ok(inner) = protobuf.decode(bs) else {
     return None;
   };
-  let code = match (protobuf.varint(inner, 1)) { Some(c) => c as i32, None => 0 };
-  let message = match (protobuf.bytes(inner, 2)) { Some(m) => utf8.from_bytes_lossy(m), None => "" };
+  let code = match protobuf.varint(inner, 1) { Some(c) => c as i32, None => 0 };
+  let message = match protobuf.bytes(inner, 2) { Some(m) => utf8.from_bytes_lossy(m), None => "" };
   return Some((code, message));
 }
 
@@ -69,19 +69,19 @@ function messages(body: u8[]): u8[][] {
 
 function first_message(body: u8[]): u8[] {
   let all = messages(body);
-  if (all.len() == 0) {
+  if all.len() == 0 {
     return [];
   }
   return all[0];
 }
 
 function unary(body: u8[]): HttpResponse {
-  match (protobuf.decode(first_message(body))) {
+  match protobuf.decode(first_message(body)) {
     Ok(fields) => {
       if let Some(st) = echo_status(fields) {
         return grpc.error(st.0, st.1);
       }
-      let size = match (protobuf.varint(fields, 2)) { Some(n) => n as i32, None => 0 };
+      let size = match protobuf.varint(fields, 2) { Some(n) => n as i32, None => 0 };
       return grpc.response([protobuf.bytes_field(1, payload(size))], grpc.OK, "");
     },
     Err(e) => {
@@ -104,7 +104,7 @@ function output_responses(fields: protobuf.Field[]): u8[][] {
   let out: u8[][] = [];
   for p in protobuf.repeated(fields, 2) {
     if let Ok(param) = protobuf.decode(p) {
-      let size = match (protobuf.varint(param, 1)) { Some(n) => n as i32, None => 0 };
+      let size = match protobuf.varint(param, 1) { Some(n) => n as i32, None => 0 };
       out = out.append(protobuf.bytes_field(1, payload(size)));
     }
   }
@@ -112,7 +112,7 @@ function output_responses(fields: protobuf.Field[]): u8[][] {
 }
 
 function output_stream(body: u8[]): HttpResponse {
-  match (protobuf.decode(first_message(body))) {
+  match protobuf.decode(first_message(body)) {
     Ok(fields) => {
       if let Some(st) = echo_status(fields) {
         return grpc.error(st.0, st.1);
@@ -137,7 +137,7 @@ function duplex(req: HttpRequest): HttpResponse {
 
 function duplex_next(source: Option[BodySource], carry: Cell[u8[]], status: Cell[i32], message: Cell[string]): Option[u8[]] {
   loop {
-    match (grpc.next_message(carry.get())) {
+    match grpc.next_message(carry.get()) {
       Ok(Some(m)) => {
         carry.set(m.1);
         return Some(duplex_reply(m.0, status, message));
@@ -161,7 +161,7 @@ function duplex_next(source: Option[BodySource], carry: Cell[u8[]], status: Cell
 }
 
 function duplex_reply(m: u8[], status: Cell[i32], message: Cell[string]): u8[] {
-  match (protobuf.decode(m)) {
+  match protobuf.decode(m) {
     Ok(fields) => {
       if let Some(st) = echo_status(fields) {
         status.set(st.0);
@@ -193,14 +193,14 @@ function echoed(req: HttpRequest, resp: HttpResponse): HttpResponse {
 }
 
 function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
-  if (!grpc.is_grpc(req)) {
+  if !grpc.is_grpc(req) {
     return http.text(415, "gRPC only");
   }
   return echoed(req, answer(req));
 }
 
 function answer(req: HttpRequest): HttpResponse {
-  match (req.path) {
+  match req.path {
     "/grpc.testing.TestService/EmptyCall" => {
       return grpc.response([[]], grpc.OK, "");
     },
@@ -218,7 +218,7 @@ function answer(req: HttpRequest): HttpResponse {
     },
     _ => {}
   }
-  if (req.path.starts_with("/grpc.testing.TestService/")) {
+  if req.path.starts_with("/grpc.testing.TestService/") {
     return grpc.error(grpc.UNIMPLEMENTED, "method not implemented");
   }
   return grpc.error(grpc.UNIMPLEMENTED, "unknown service");
@@ -250,7 +250,7 @@ function tls_config(cfg: serve.Config): Result[serve.Config, string] {
 }
 
 function main(): i32 {
-  match (tls_config(serve.Config { ...serve.config().with_h2(), stream_bodies: true })) {
+  match tls_config(serve.Config { ...serve.config().with_h2(), stream_bodies: true }) {
     Ok(cfg) => {
       return serve.exit_code(serve.run(port(), cfg, handle));
     },

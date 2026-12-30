@@ -3,7 +3,7 @@ import "std/hex";
 import "std/crypto/scrypt";
 
 function shown(r: Result[u8[], scrypt.ScryptError]): string {
-  match (r) {
+  match r {
     Ok(b) => {
       return hex.encode(b);
     },
@@ -29,10 +29,10 @@ function test_one_block(): test.TestOutcome {
 // Python's hashlib.scrypt gives these keys. Each r above 1 puts the even and
 // odd outputs of BlockMix in two halves.
 function test_block_sizes(): test.TestOutcome {
-  if (shown(scrypt.key("password".as_bytes(), "salt".as_bytes(), 32, 2, 2, 48)) != "56776b64c5d62d83045451106e6ee2563481d13a87151c51e18cfa0e221b5647e0d8074690dc481186d5e6607bd3337d") {
+  if shown(scrypt.key("password".as_bytes(), "salt".as_bytes(), 32, 2, 2, 48)) != "56776b64c5d62d83045451106e6ee2563481d13a87151c51e18cfa0e221b5647e0d8074690dc481186d5e6607bd3337d" {
     return test.fail("N = 32, r = 2, p = 2");
   }
-  if (shown(scrypt.key("password".as_bytes(), "salt".as_bytes(), 64, 3, 1, 32)) != "f36c8e5eeee03b722b32f65629d5564166e5c7acf694d65bcc64e2a43dc6800a") {
+  if shown(scrypt.key("password".as_bytes(), "salt".as_bytes(), 64, 3, 1, 32)) != "f36c8e5eeee03b722b32f65629d5564166e5c7acf694d65bcc64e2a43dc6800a" {
     return test.fail("N = 64, r = 3");
   }
   return test.assert_eq(
@@ -46,13 +46,13 @@ function test_parallel_short_key(): test.TestOutcome {
 }
 
 function test_key_length(): test.TestOutcome {
-  if (shown(scrypt.key([], [], 16, 1, 1, 0)) != "scrypt: the key length is 0, want 1 or more") {
+  if shown(scrypt.key([], [], 16, 1, 1, 0)) != "scrypt: the key length is 0, want 1 or more" {
     return test.fail("zero-length key");
   }
-  if (shown(scrypt.key_with_memory_limit([], [], 16, 1, 1, -1, 0i64)) != "scrypt: the key length is -1, want 1 or more") {
+  if shown(scrypt.key_with_memory_limit([], [], 16, 1, 1, -1, 0i64)) != "scrypt: the key length is -1, want 1 or more" {
     return test.fail("negative key length");
   }
-  if (shown(scrypt.key_with_memory_limit([], [], 2, 1, 1, 2147483647, 9223372036854775807i64)) != "scrypt: the key length 2147483647 exceeds the array limit") {
+  if shown(scrypt.key_with_memory_limit([], [], 2, 1, 1, 2147483647, 9223372036854775807i64)) != "scrypt: the key length 2147483647 exceeds the array limit" {
     return test.fail("oversized key");
   }
   return test.assert_eq(shown(scrypt.key([], [], 16, 1, 1, 1)), "77");
@@ -60,26 +60,26 @@ function test_key_length(): test.TestOutcome {
 
 function test_refusals(): test.TestOutcome {
   let cost = "scrypt: the cost N is 3, want a power of 2 that is more than 1";
-  if (shown(scrypt.key([], [], 3, 1, 1, 32)) != cost) {
+  if shown(scrypt.key([], [], 3, 1, 1, 32)) != cost {
     return test.fail("N = 3");
   }
-  if (shown(scrypt.key([], [], 1, 1, 1, 32)) != "scrypt: the cost N is 1, want a power of 2 that is more than 1") {
+  if shown(scrypt.key([], [], 1, 1, 1, 32)) != "scrypt: the cost N is 1, want a power of 2 that is more than 1" {
     return test.fail("N = 1");
   }
-  if (shown(scrypt.key([], [], 0, 1, 1, 32)) != "scrypt: the cost N is 0, want a power of 2 that is more than 1") {
+  if shown(scrypt.key([], [], 0, 1, 1, 32)) != "scrypt: the cost N is 0, want a power of 2 that is more than 1" {
     return test.fail("N = 0");
   }
-  if (shown(scrypt.key([], [], 16, 0, 1, 32)) != "scrypt: the block size r is 0, want 1 or more") {
+  if shown(scrypt.key([], [], 16, 0, 1, 32)) != "scrypt: the block size r is 0, want 1 or more" {
     return test.fail("r = 0");
   }
-  if (shown(scrypt.key([], [], 16, 1, -1, 32)) != "scrypt: the parallelization p is -1, want 1 or more") {
+  if shown(scrypt.key([], [], 16, 1, -1, 32)) != "scrypt: the parallelization p is -1, want 1 or more" {
     return test.fail("p = -1");
   }
-  if (shown(scrypt.key([], [], 1073741824, 8, 1, 32)) != "scrypt: the parameters need more than 2^31 - 1 slots of memory") {
+  if shown(scrypt.key([], [], 1073741824, 8, 1, 32)) != "scrypt: the parameters need more than 2^31 - 1 slots of memory" {
     return test.fail("N = 2^30, r = 8");
   }
   // 16r(N + 3) slots is just more than 2^31 - 1.
-  if (shown(scrypt.key([], [], 8, 13421772, 1, 32)) != "scrypt: the parameters need more than 2^31 - 1 slots of memory") {
+  if shown(scrypt.key([], [], 8, 13421772, 1, 32)) != "scrypt: the parameters need more than 2^31 - 1 slots of memory" {
     return test.fail("N = 8, r = 13421772");
   }
   return test.assert_eq(shown(scrypt.key([], [], 16, 1073741824, 1, 32)), "scrypt: the parameters need more than 2^31 - 1 slots of memory");
@@ -88,16 +88,16 @@ function test_refusals(): test.TestOutcome {
 function test_memory_limit(): test.TestOutcome {
   // For N=16, r=p=1 the ROMix workspace and parallel block use 2560 bytes.
   let expected = shown(scrypt.key([], [], 16, 1, 1, 32));
-  if (shown(scrypt.key_with_memory_limit([], [], 16, 1, 1, 32, 2560i64)) != expected) {
+  if shown(scrypt.key_with_memory_limit([], [], 16, 1, 1, 32, 2560i64)) != expected {
     return test.fail("exact memory budget");
   }
-  if (shown(scrypt.key_with_memory_limit([], [], 16, 1, 1, 32, 2559i64)) != "scrypt: working memory exceeds the limit of 2559 bytes") {
+  if shown(scrypt.key_with_memory_limit([], [], 16, 1, 1, 32, 2559i64)) != "scrypt: working memory exceeds the limit of 2559 bytes" {
     return test.fail("one byte below the budget");
   }
-  if (shown(scrypt.key_with_memory_limit([], [], 2, 1, 10, 32, 1920i64)) != "scrypt: working memory exceeds the limit of 1920 bytes") {
+  if shown(scrypt.key_with_memory_limit([], [], 2, 1, 10, 32, 1920i64)) != "scrypt: working memory exceeds the limit of 1920 bytes" {
     return test.fail("final PBKDF2 salt copy");
   }
-  if (shown(scrypt.key_with_memory_limit([], __alloc_u8(700), 2, 1, 1, 32, 768i64)) != "scrypt: working memory exceeds the limit of 768 bytes") {
+  if shown(scrypt.key_with_memory_limit([], __alloc_u8(700), 2, 1, 1, 32, 768i64)) != "scrypt: working memory exceeds the limit of 768 bytes" {
     return test.fail("initial PBKDF2 salt copy");
   }
   return test.assert_eq(shown(scrypt.key([], [], 32768, 8, 1, 32)), "scrypt: working memory exceeds the limit of 33554432 bytes");

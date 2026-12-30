@@ -61,7 +61,7 @@ pub function from32(short: u32): Uuid {
 
 // The 32-bit short form, or None for a UUID that is not in the base UUID.
 pub function (u: Uuid) short32(): Option[u32] {
-  if (u.lo != BASE_LO || (u.hi & 0xffffffff) != BASE_HI) {
+  if u.lo != BASE_LO || (u.hi & 0xffffffff) != BASE_HI {
     return None;
   }
   return Some((u.hi >> 32) as u32);
@@ -87,7 +87,7 @@ pub enum ParseError {
 }
 
 pub function (e: ParseError) to_string(): string {
-  return match (e) {
+  return match e {
     Length(n) => f"a UUID has 4, 8 or 36 characters, not {n}",
     Digit(at) => f"character {at} of the UUID is not a hexadecimal digit",
     Hyphen(at) => f"character {at} of the UUID is not a hyphen",
@@ -96,11 +96,11 @@ pub function (e: ParseError) to_string(): string {
 }
 
 function digit(c: u8): Option[u64] {
-  if (c >= b'0' && c <= b'9') {
+  if c >= b'0' && c <= b'9' {
     return Some((c - b'0') as u64);
   }
   let lower = c | 0x20;
-  if (lower >= b'a' && lower <= b'f') {
+  if lower >= b'a' && lower <= b'f' {
     return Some((lower - b'a') as u64 + 10);
   }
   return None;
@@ -123,7 +123,7 @@ const HYPHENS: i32[] = [8, 13, 18, 23];
 
 function long_form(s: string): Result[Uuid, ParseError] {
   for at in HYPHENS {
-    if (s[at] != b'-') {
+    if s[at] != b'-' {
       return Err(Hyphen(at));
     }
   }
@@ -135,7 +135,7 @@ function long_form(s: string): Result[Uuid, ParseError] {
 // The UUID that `s` names: the long form of 36 characters, or a short form
 // of 4 or 8 hexadecimal digits. The digits can be upper case or lower case.
 pub function parse(s: string): Result[Uuid, ParseError] {
-  return match (s.len()) {
+  return match s.len() {
     4 | 8 => Ok(from32(digits(s, 0, s.len())? as u32)),
     36 => long_form(s),
     n => Err(Length(n)),
@@ -162,27 +162,27 @@ pub function (u: Uuid) brief(): string {
     return u.to_string();
   };
   let h = hex.encode(big_endian(short as u64));
-  return slice_unchecked(h, if (short > 0xffff) { 8 } else { 12 }, 16).to_owned();
+  return slice_unchecked(h, if short > 0xffff { 8 } else { 12 }, 16).to_owned();
 }
 
 // The UUID that the bytes of an advertisement or of an attribute give. They
 // have the least significant byte first, and 2, 4 or 16 of them.
 pub function from_bytes(b: [u8]): Result[Uuid, ParseError] {
   let n = b.len();
-  if (n != 2 && n != 4 && n != 16) {
+  if n != 2 && n != 4 && n != 16 {
     return Err(Size(n));
   }
   let lo: u64 = 0;
   let hi: u64 = 0;
   for k in 0..n {
     let at = n - 1 - k;
-    if (at >= 8) {
+    if at >= 8 {
       hi = hi << 8 | b[at] as u64;
     } else {
       lo = lo << 8 | b[at] as u64;
     }
   }
-  if (n == 16) {
+  if n == 16 {
     return Ok(Uuid { hi: hi, lo: lo });
   }
   return Ok(from32(lo as u32));
@@ -251,7 +251,7 @@ pub function (u: Uuid) name(): Option[string] {
     return None;
   };
   for (number, name) in names() {
-    if (number == short as i32) {
+    if number == short as i32 {
       return Some(name);
     }
   }

@@ -12,17 +12,17 @@ function main(): i32 {
   let decide = false;
   let av = args();
   for ai in 1..av.len() {
-    if (av[ai] == "-decide") {
+    if av[ai] == "-decide" {
       decide = true;
     }
   }
   let mod = rundriver.parse_stdin("wasm_run");
-  if (asmcore.refuse_parse_errors([mod])) {
+  if asmcore.refuse_parse_errors([mod]) {
     return 1;
   }
   let arity_errs = asmcore.check_call_arity(defaultargs.fill_module(mod));
   arity_errs = util.append_diags(arity_errs, asmcore.check_undefined_calls(mod));
-  if (arity_errs.len() > 0) {
+  if arity_errs.len() > 0 {
     eprint(util.format_diags(arity_errs));
     return 1;
   }
@@ -30,14 +30,14 @@ function main(): i32 {
   for v in platforms.enforce(mod, "wasm32-wasi") {
     denied = denied.append(platforms.violation_diag(v));
   }
-  if (denied.len() > 0) {
+  if denied.len() > 0 {
     eprint(util.format_diags(denied));
     return 1;
   }
   let d = semlower.driven(mod, "wasm32-wasi");
-  if (decide) {
+  if decide {
     let plm = wasm_ir.route_normalized(d.full);
-    if (wasm_ir.ir_route_ok(plm, false, false, d.sub)) {
+    if wasm_ir.ir_route_ok(plm, false, false, d.sub) {
       print("ir\n");
     } else {
       print("refused\n");

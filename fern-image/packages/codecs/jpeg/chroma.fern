@@ -11,30 +11,30 @@ pub struct FrameGrid { width: i32, height: i32, max_horizontal: i32, max_vertica
 struct Axis { first: i32, second: i32, weight: i64, scale: i64 }
 
 function validate(source: planes.SamplePlane, grid: FrameGrid, row: i32, max_output_bytes: i32): Result[(), ChromaError] {
-  if (grid.width <= 0 || grid.width > 65535 || grid.height <= 0 || grid.height > 65535) {
+  if grid.width <= 0 || grid.width > 65535 || grid.height <= 0 || grid.height > 65535 {
     return Err(ChromaError.Grid);
   }
   let p = source.layout;
-  if (grid.max_horizontal < 1 || grid.max_horizontal > 4 || grid.max_vertical < 1 || grid.max_vertical > 4
-    || p.horizontal < 1 || p.horizontal > grid.max_horizontal || p.vertical < 1 || p.vertical > grid.max_vertical) {
+  if grid.max_horizontal < 1 || grid.max_horizontal > 4 || grid.max_vertical < 1 || grid.max_vertical > 4
+    || p.horizontal < 1 || p.horizontal > grid.max_horizontal || p.vertical < 1 || p.vertical > grid.max_vertical {
     return Err(ChromaError.Sampling);
   }
   let width = (grid.width as i64 * (p.horizontal as i64) + grid.max_horizontal as i64 - 1i64) / (grid.max_horizontal as i64);
   let height = (grid.height as i64 * (p.vertical as i64) + grid.max_vertical as i64 - 1i64) / (grid.max_vertical as i64);
-  if (p.width as i64 != width || p.height as i64 != height || p.stride < p.width) {
+  if p.width as i64 != width || p.height as i64 != height || p.stride < p.width {
     return Err(ChromaError.Storage);
   }
   let bytes = p.stride as i64 * (p.height as i64);
-  if (bytes > 67108864i64) {
+  if bytes > 67108864i64 {
     return Err(ChromaError.Limit);
   }
-  if (bytes <= 0i64 || bytes != p.bytes as i64 || bytes != source.data.len() as i64) {
+  if bytes <= 0i64 || bytes != p.bytes as i64 || bytes != source.data.len() as i64 {
     return Err(ChromaError.Storage);
   }
-  if (row < 0 || row >= grid.height) {
+  if row < 0 || row >= grid.height {
     return Err(ChromaError.Bounds);
   }
-  if (max_output_bytes <= 0 || grid.width > max_output_bytes || grid.width > 67108864) {
+  if max_output_bytes <= 0 || grid.width > max_output_bytes || grid.width > 67108864 {
     return Err(ChromaError.Limit);
   }
   return Ok(());
@@ -44,10 +44,10 @@ function validate(source: planes.SamplePlane, grid: FrameGrid, row: i32, max_out
 function axis(index: i32, factor: i32, maximum: i32, length: i32): Axis {
   let scale = maximum as i64 * 2i64;
   let position = (index as i64 * 2i64 + 1i64) * (factor as i64) - maximum as i64;
-  if (position <= 0i64) {
+  if position <= 0i64 {
     return Axis { first: 0, second: 0, weight: 0i64, scale: scale };
   }
-  if (position >= (length - 1) as i64 * scale) {
+  if position >= (length - 1) as i64 * scale {
     return Axis { first: length - 1, second: length - 1, weight: 0i64, scale: scale };
   }
   let first = (position / scale) as i32;
@@ -56,7 +56,7 @@ function axis(index: i32, factor: i32, maximum: i32, length: i32): Axis {
 
 function nearest(index: i32, factor: i32, maximum: i32, length: i32): i32 {
   let at = ((index as i64 * 2i64 + 1i64) * (factor as i64) / (maximum as i64 * 2i64)) as i32;
-  return if (at >= length) { length - 1 } else { at };
+  return if at >= length { length - 1 } else { at };
 }
 
 function interpolate(data: u8[], top: i32, bottom: i32, x: Axis, y: Axis): u8 {
@@ -72,11 +72,11 @@ function interpolate(data: u8[], top: i32, bottom: i32, x: Axis, y: Axis): u8 {
 
 pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i32, filter: Filter, max_output_bytes: i32, cancelled: () => bool): Result[u8[], ChromaError] {
   validate(source, grid, row, max_output_bytes)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(ChromaError.Cancelled);
   }
   let output = __alloc_u8(grid.width);
-  if (cancelled()) {
+  if cancelled() {
     return Err(ChromaError.Cancelled);
   }
   let p = source.layout;
@@ -84,40 +84,40 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
   let near_y = nearest(row, p.vertical, grid.max_vertical, p.height);
   // Equal sampling factors put each destination center on its source sample.
   let full_width = p.horizontal == grid.max_horizontal;
-  let copy_row = match (filter) {
+  let copy_row = match filter {
     Filter.Nearest => near_y,
-    Filter.Bilinear => if (vertical.weight == 0i64) { vertical.first } else { -1 },
+    Filter.Bilinear => if vertical.weight == 0i64 { vertical.first } else { -1 },
   };
   let x = 0;
-  while (x < grid.width) {
-    if (cancelled()) {
+  while x < grid.width {
+    if cancelled() {
       return Err(ChromaError.Cancelled);
     }
-    let end = if (grid.width - x < 64) { grid.width } else { x + 64 };
-    if (full_width && copy_row >= 0) {
+    let end = if grid.width - x < 64 { grid.width } else { x + 64 };
+    if full_width && copy_row >= 0 {
       output = __bytes_into(output, x, source.data, copy_row * p.stride + x, end - x);
       x = end;
-    } else if (full_width) {
+    } else if full_width {
       let top = vertical.first * p.stride;
       let bottom = vertical.second * p.stride;
-      while (x < end) {
+      while x < end {
         let total = source.data[top + x] as i64 * (vertical.scale - vertical.weight)
           + source.data[bottom + x] as i64 * vertical.weight;
         output = output.with(x, ((total + vertical.scale / 2i64) / vertical.scale) as u8);
         x += 1;
       }
     } else {
-      match (filter) {
+      match filter {
         Filter.Nearest => {
           let start = near_y * p.stride;
           // At 2:1 sampling, the centered nearest index is floor(x / 2).
-          if (grid.max_horizontal == 2 * p.horizontal) {
-            while (x < end) {
+          if grid.max_horizontal == 2 * p.horizontal {
+            while x < end {
               output = output.with(x, source.data[start + (x >> 1)]);
               x += 1;
             }
           } else {
-            while (x < end) {
+            while x < end {
               let at = nearest(x, p.horizontal, grid.max_horizontal, p.width);
               output = output.with(x, source.data[start + at]);
               x += 1;
@@ -125,9 +125,9 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
           }
         },
         Filter.Bilinear => {
-          if (vertical.weight == 0i64) {
+          if vertical.weight == 0i64 {
             let start = vertical.first * p.stride;
-            while (x < end) {
+            while x < end {
               let h = axis(x, p.horizontal, grid.max_horizontal, p.width);
               let a = source.data[start + h.first] as i64;
               let b = source.data[start + h.second] as i64;
@@ -139,7 +139,7 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
           }
           let top = vertical.first * p.stride;
           let bottom = vertical.second * p.stride;
-          while (x < end) {
+          while x < end {
             let horizontal = axis(x, p.horizontal, grid.max_horizontal, p.width);
             output = output.with(x, interpolate(source.data, top, bottom, horizontal, vertical));
             x += 1;
@@ -148,7 +148,7 @@ pub function reconstruct_row(source: planes.SamplePlane, grid: FrameGrid, row: i
       }
     }
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(ChromaError.Cancelled);
   }
   return Ok(output);

@@ -16,7 +16,7 @@ pub function metadata(row: ssaprepare.Emitted): physicalbody.Metadata {
 pub function contracts(row: ssaprepare.Emitted): ssasem.Contract[] {
   let found: ssasem.Contract[] = [];
   for c in metadata(row).contracts {
-    if (c.name == row.body.selected.origin.symbol) {
+    if c.name == row.body.selected.origin.symbol {
       found = found.append(c);
     }
   }
@@ -24,7 +24,7 @@ pub function contracts(row: ssaprepare.Emitted): ssasem.Contract[] {
 }
 
 function ordinary(m: physicalbody.Metadata, t: typeinfo.Type): bool {
-  if (!semtypes.concrete(t, false)) {
+  if !semtypes.concrete(t, false) {
     return false;
   }
   if let typeinfo.TypeStruct(s) = t {
@@ -37,8 +37,8 @@ function index(m: physicalbody.Metadata, t: typeinfo.Type): i32 {
   let found = -1;
   let i = 0;
   for r in m.records.list {
-    if (semtypes.equal(r.ty, t)) {
-      if (found >= 0) {
+    if semtypes.equal(r.ty, t) {
+      if found >= 0 {
         return -1;
       }
       found = i;
@@ -49,17 +49,17 @@ function index(m: physicalbody.Metadata, t: typeinfo.Type): i32 {
 }
 
 pub function compatible(a: physicalbody.Metadata, b: physicalbody.Metadata, t: typeinfo.Type, depth: i32): bool {
-  if (!ordinary(a, t) || !ordinary(b, t) || depth < 0 || depth > 1) {
+  if !ordinary(a, t) || !ordinary(b, t) || depth < 0 || depth > 1 {
     return false;
   }
   let ai = index(a, t);
   let bi = index(b, t);
-  if (ai < 0 || bi < 0) {
+  if ai < 0 || bi < 0 {
     return false;
   }
   let x = a.records.list[ai];
   let y = b.records.list[bi];
-  if (x.views || x.nests_func || y.views || y.nests_func || x.fields.len() != y.fields.len()) {
+  if x.views || x.nests_func || y.views || y.nests_func || x.fields.len() != y.fields.len() {
     return false;
   }
   return compatible_fields(a, b, x.fields, y.fields, depth);
@@ -69,10 +69,10 @@ function compatible_fields(a: physicalbody.Metadata, b: physicalbody.Metadata, f
   let i = 0;
   for field in fields {
     let other = others[i];
-    if (field.name != other.name || !semtypes.equal(field.ty, other.ty)) {
+    if field.name != other.name || !semtypes.equal(field.ty, other.ty) {
       return false;
     }
-    if (!semtypes.concrete_scalar(field.ty) && !compatible(a, b, field.ty, depth - 1)) {
+    if !semtypes.concrete_scalar(field.ty) && !compatible(a, b, field.ty, depth - 1) {
       return false;
     }
     i += 1;
@@ -81,16 +81,16 @@ function compatible_fields(a: physicalbody.Metadata, b: physicalbody.Metadata, f
 }
 
 pub function child_offsets(m: physicalbody.Metadata, t: typeinfo.Type): i32[] {
-  if (!compatible(m, m, t, 1)) {
+  if !compatible(m, m, t, 1) {
     return [];
   }
   let offsets: i32[] = [];
   let i = 0;
   for field in m.records.list[index(m, t)].fields {
-    if (i > 268435454) {
+    if i > 268435454 {
       return [];
     }
-    if (!semtypes.concrete_scalar(field.ty)) {
+    if !semtypes.concrete_scalar(field.ty) {
       offsets = offsets.append(i * 8);
     }
     i += 1;
@@ -103,7 +103,7 @@ function wrapper_modes(c: ssasem.Contract): bool {
 }
 
 pub function wrapper(m: physicalbody.Metadata, c: ssasem.Contract): bool {
-  if (!wrapper_modes(c)) {
+  if !wrapper_modes(c) {
     return false;
   }
   let boolean_param = false;
@@ -114,7 +114,7 @@ pub function wrapper(m: physicalbody.Metadata, c: ssasem.Contract): bool {
 }
 
 function pair(m: physicalbody.Metadata, t: typeinfo.Type, child: typeinfo.Type): bool {
-  if (!compatible(m, m, t, 1)) {
+  if !compatible(m, m, t, 1) {
     return false;
   }
   let r = m.records.list[index(m, t)];
@@ -122,21 +122,21 @@ function pair(m: physicalbody.Metadata, t: typeinfo.Type, child: typeinfo.Type):
 }
 
 pub function consumer(w: physicalbody.Metadata, c: ssasem.Contract, m: physicalbody.Metadata, d: ssasem.Contract): bool {
-  if (d.params.len() != 2 || d.modes.len() != 2 || d.modes[0] != passing.Counted || d.modes[1] != passing.Counted || !semtypes.equal(d.params[1], c.params[3]) || !semtypes.equal(d.result, c.result)) {
+  if d.params.len() != 2 || d.modes.len() != 2 || d.modes[0] != passing.Counted || d.modes[1] != passing.Counted || !semtypes.equal(d.params[1], c.params[3]) || !semtypes.equal(d.result, c.result) {
     return false;
   }
   return compatible(w, m, d.params[1], 0) && compatible(w, m, d.result, 1) && pair(m, d.params[0], d.params[1]) && pair(m, d.result, d.params[1]);
 }
 
 pub function producer(m: physicalbody.Metadata, p: ssasem.Contract, consumer_metadata: physicalbody.Metadata, d: ssasem.Contract): bool {
-  if (p.params.len() != 2 || p.modes.len() != 2 || p.modes[0] != passing.Counted || p.modes[1] != passing.Counted || !semtypes.equal(p.params[0], d.params[1]) || !semtypes.equal(p.params[1], d.params[1]) || !semtypes.equal(p.result, d.params[0])) {
+  if p.params.len() != 2 || p.modes.len() != 2 || p.modes[0] != passing.Counted || p.modes[1] != passing.Counted || !semtypes.equal(p.params[0], d.params[1]) || !semtypes.equal(p.params[1], d.params[1]) || !semtypes.equal(p.result, d.params[0]) {
     return false;
   }
   return compatible(m, consumer_metadata, p.result, 1) && compatible(m, consumer_metadata, p.params[0], 0);
 }
 
 pub function assertion(c: ssasem.Contract): bool {
-  if (c.params.len() != 2 || c.modes.len() != 2 || c.modes[0] != passing.Value || c.modes[1] != passing.Value) {
+  if c.params.len() != 2 || c.modes.len() != 2 || c.modes[0] != passing.Value || c.modes[1] != passing.Value {
     return false;
   }
   let boolean_param = false;
@@ -162,11 +162,11 @@ pub function fields(m: physicalbody.Metadata, d: ssasem.Contract): reuse.ScalarF
   let r = m.records.list[index(m, d.params[1])];
   let i = 0;
   for field in r.fields {
-    if (i > 268435454) {
+    if i > 268435454 {
       return [];
     }
     if let typeinfo.TypeI32(n) = field.ty {
-      if (n.width == 32 && !n.unsigned && !n.is_char && !n.polymorphic) {
+      if n.width == 32 && !n.unsigned && !n.is_char && !n.polymorphic {
         for root in [3, 4, 5] {
           result = result.append(reuse.ScalarField { root: root, offset: i * 8 });
         }

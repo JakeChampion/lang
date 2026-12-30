@@ -45,11 +45,11 @@ function reset(own previous: Channel): Channel {
 
 function decode_channel(own previous: Channel, own range: range.Decoder, rate: i32, duration: i32, active: bool, independent: bool, skip_scale: bool): Result[(Channel, range.Decoder, i32[]), pcm.AudioError] {
   let Channel { history, state, recovery } = previous;
-  if (state.rate != 0 && state.rate != rate) {
+  if state.rate != 0 && state.rate != rate {
     history = entropy.history();
     recovery = loss.reset_prediction(recovery);
   }
-  let recovery_lag = if (recovery.count > 0 && history.voiced) { history.lag } else { 0 };
+  let recovery_lag = if recovery.count > 0 && history.voiced { history.lag } else { 0 };
   let (next, next_history, parameters) = entropy.decode(range, history, rate, duration, active, independent, skip_scale)?;
   let control = loss.recovery(parameters, recovery.count);
   let (next_state, _) = core.decode_with_recovery(state, control, rate, duration, recovery_lag)?;
@@ -64,7 +64,7 @@ function conceal_channel(own previous: Channel, rate: i32, duration: i32): Resul
 }
 
 function fec_channel(own previous: Channel, own range: range.Decoder, rate: i32, duration: i32, coded: bool, independent: bool): Result[(Channel, range.Decoder, i32[]), pcm.AudioError] {
-  if (coded) {
+  if coded {
     return decode_channel(previous, range, rate, duration, true, independent, false);
   }
   let gain = previous.history.gain;
@@ -86,10 +86,10 @@ function header(own range: range.Decoder, count: i32): (range.Decoder, bool[], b
 
 function redundant_flags(own range: range.Decoder, count: i32, present: bool): (range.Decoder, bool[]) {
   let bits = 0;
-  if (present) {
+  if present {
     bits = 1;
-    if (count > 1) {
-      let table = if (count == 2) { tables.ICDF_LOW_BITRATE_REDUNDANCY_FLAGS40_MS } else { tables.ICDF_LOW_BITRATE_REDUNDANCY_FLAGS60_MS };
+    if count > 1 {
+      let table = if count == 2 { tables.ICDF_LOW_BITRATE_REDUNDANCY_FLAGS40_MS } else { tables.ICDF_LOW_BITRATE_REDUNDANCY_FLAGS60_MS };
       let (next, symbol) = range.icdf(table, 8);
       range = next;
       bits = symbol + 1;
@@ -103,11 +103,11 @@ function redundant_flags(own range: range.Decoder, count: i32, present: bool): (
 }
 
 function discard_weights(own range: range.Decoder, mid_coded: bool, side_coded: bool, is_stereo: bool): range.Decoder {
-  if (!mid_coded || !is_stereo) {
+  if !mid_coded || !is_stereo {
     return range;
   }
   let (a, _, _) = stereo.weights(range);
-  if (side_coded) {
+  if side_coded {
     return a;
   }
   let (b, _) = a.icdf(tables.ICDF_STEREO_MID_ONLY, 8);
@@ -122,12 +122,12 @@ function discard_redundancy(own range: range.Decoder, mid: [bool], side: [bool],
   for i in 0..mid.len() {
     let side_coded = is_stereo && side[i];
     range = discard_weights(range, mid[i], side_coded, is_stereo);
-    if (mid[i]) {
+    if mid[i] {
       let (a, history, _) = entropy.decode(range, mid_history, rate, duration, true, i == 0 || !previous_mid, false)?;
       range = a;
       mid_history = history;
     }
-    if (side_coded) {
+    if side_coded {
       let (a, history, _) = entropy.decode(range, side_history, rate, duration, true, i == 0 || !previous_side, false)?;
       range = a;
       side_history = history;
@@ -156,7 +156,7 @@ function mono(own previous: Decoder, own range: range.Decoder, activity: [bool],
 }
 
 function prepare_stereo(own previous: Decoder): Decoder {
-  if (previous.was_stereo) {
+  if previous.was_stereo {
     return previous;
   }
   let mixed = stereo.State { ...stereo.state(), mid0: previous.stereo.mid0, mid1: previous.stereo.mid1 };
@@ -175,26 +175,26 @@ function stereo_frames(own previous: Decoder, own range: range.Decoder, mid_acti
     let (a, prediction0, prediction1) = stereo.weights(range);
     range = a;
     let mid_only = false;
-    if (!side_active[i]) {
+    if !side_active[i] {
       let (b, flag) = range.icdf(tables.ICDF_STEREO_MID_ONLY, 8);
       range = b;
       mid_only = flag == 1;
     }
-    if (!mid_only && only_mid) {
+    if !mid_only && only_mid {
       side = reset(side);
     }
     let (next_mid, b, mid_samples) = decode_channel(mid, range, rate, duration, mid_active[i], i == 0, false)?;
     mid = next_mid;
     range = b;
     let side_samples = pcm.zeros(rate * duration);
-    if (!mid_only) {
+    if !mid_only {
       let (next_side, c, samples) = decode_channel(side, range, rate, duration, side_active[i], first_side, only_mid)?;
       side = next_side;
       range = c;
       side_samples = samples;
       first_side = false;
     }
-    let (next_mixed, samples) = if (channels == 2) { stereo.unmix(mixed, mid_samples, side_samples, rate * duration, rate, prediction0, prediction1) } else { stereo.mono(mixed, mid_samples, rate * duration, 1) };
+    let (next_mixed, samples) = if channels == 2 { stereo.unmix(mixed, mid_samples, side_samples, rate * duration, rate, prediction0, prediction1) } else { stereo.mono(mixed, mid_samples, rate * duration, 1) };
     mixed = next_mixed;
     for sample in samples {
       output = output.append(sample);
@@ -219,7 +219,7 @@ function packet_flags(own range: range.Decoder, count: i32, stream_channels: i32
   range = a;
   let side_activity: bool[] = [];
   let side_redundant = false;
-  if (stream_channels == 2) {
+  if stream_channels == 2 {
     let (b, flags, redundant) = header(range, count);
     range = b;
     side_activity = flags;
@@ -231,13 +231,13 @@ function packet_flags(own range: range.Decoder, count: i32, stream_channels: i32
 }
 
 pub function decode_range(own previous: Decoder, own range: range.Decoder, rate: i32, duration: i32, stream_channels: i32, output_channels: i32): Result[(Decoder, range.Decoder, i32[]), pcm.AudioError] {
-  let internal_duration = if (duration > 20) { 20 } else { duration };
-  if (!valid_packet_parameters(rate, duration, stream_channels, output_channels)) {
+  let internal_duration = if duration > 20 { 20 } else { duration };
+  if !valid_packet_parameters(rate, duration, stream_channels, output_channels) {
     return Err(pcm.Header);
   }
   let (next, flags) = packet_flags(range, duration / internal_duration, stream_channels);
   range = discard_redundancy(next, flags.mid, flags.side, rate, internal_duration, stream_channels == 2)?;
-  if (stream_channels == 1) {
+  if stream_channels == 1 {
     return mono(previous, range, flags.mid_activity, rate, internal_duration, output_channels);
   }
   return stereo_frames(previous, range, flags.mid_activity, flags.side_activity, rate, internal_duration, output_channels);
@@ -265,11 +265,11 @@ function fec_mono(own previous: Decoder, own range: range.Decoder, flags: [bool]
 }
 
 function fec_weights(own range: range.Decoder, mixed: stereo.State, mid: bool, side: bool): (range.Decoder, i32, i32, bool) {
-  if (!mid) {
+  if !mid {
     return (range, mixed.prediction0, mixed.prediction1, false);
   }
   let (next, prediction0, prediction1) = stereo.weights(range);
-  if (side) {
+  if side {
     return (next, prediction0, prediction1, false);
   }
   let (last, flag) = next.icdf(tables.ICDF_STEREO_MID_ONLY, 8);
@@ -285,20 +285,20 @@ function fec_stereo(own previous: Decoder, own range: range.Decoder, mid_flags: 
   let output: i32[] = [];
   for i in 0..mid_flags.len() {
     let (a, prediction0, prediction1, mid_only) = fec_weights(range, mixed, mid_flags[i], side_flags[i]);
-    if (!mid_only && only_mid) {
+    if !mid_only && only_mid {
       side = reset(side);
     }
     let (next_mid, b, mid_samples) = fec_channel(mid, a, rate, duration, mid_flags[i], independent(mid_flags, i))?;
     mid = next_mid;
     range = b;
     let side_samples = pcm.zeros(rate * duration);
-    if (!only_mid || side_flags[i]) {
+    if !only_mid || side_flags[i] {
       let (next_side, c, samples) = fec_channel(side, range, rate, duration, side_flags[i], independent(side_flags, i))?;
       side = next_side;
       range = c;
       side_samples = samples;
     }
-    let (next_mixed, samples) = if (channels == 2) { stereo.unmix(mixed, mid_samples, side_samples, rate * duration, rate, prediction0, prediction1) } else { stereo.mono(mixed, mid_samples, rate * duration, 1) };
+    let (next_mixed, samples) = if channels == 2 { stereo.unmix(mixed, mid_samples, side_samples, rate * duration, rate, prediction0, prediction1) } else { stereo.mono(mixed, mid_samples, rate * duration, 1) };
     mixed = next_mixed;
     for sample in samples {
       output = output.append(sample);
@@ -309,32 +309,32 @@ function fec_stereo(own previous: Decoder, own range: range.Decoder, mid_flags: 
 }
 
 pub function decode_fec(own previous: Decoder, own range: range.Decoder, rate: i32, duration: i32, stream_channels: i32, output_channels: i32): Result[(Decoder, range.Decoder, i32[]), pcm.AudioError] {
-  if (!valid_packet_parameters(rate, duration, stream_channels, output_channels)) {
+  if !valid_packet_parameters(rate, duration, stream_channels, output_channels) {
     return Err(pcm.Header);
   }
-  let internal_duration = if (duration > 20) { 20 } else { duration };
+  let internal_duration = if duration > 20 { 20 } else { duration };
   let (next, flags) = packet_flags(range, duration / internal_duration, stream_channels);
-  if (stream_channels == 1) {
+  if stream_channels == 1 {
     return fec_mono(previous, next, flags.mid, rate, internal_duration, output_channels);
   }
   return fec_stereo(previous, next, flags.mid, flags.side, rate, internal_duration, output_channels);
 }
 
 function valid_packet_parameters(rate: i32, duration: i32, stream_channels: i32, output_channels: i32): bool {
-  let internal_duration = if (duration > 20) { 20 } else { duration };
+  let internal_duration = if duration > 20 { 20 } else { duration };
   return entropy.valid_frame(rate, internal_duration) && valid_duration(duration) && valid_channels(stream_channels, output_channels);
 }
 
 function mix_lost(previous: stereo.State, mid: [i32], side: [i32], rate: i32, duration: i32, stream: i32, channels: i32): (stereo.State, i32[]) {
-  if (stream == 2 && channels == 2) {
+  if stream == 2 && channels == 2 {
     return stereo.unmix(previous, mid, side, rate * duration, rate, previous.prediction0, previous.prediction1);
   }
   return stereo.mono(previous, mid, rate * duration, channels);
 }
 
 pub function decode_lost(own previous: Decoder, rate: i32, duration: i32, stream_channels: i32, output_channels: i32): Result[(Decoder, i32[]), pcm.AudioError] {
-  let internal_duration = if (duration > 20) { 20 } else { duration };
-  if (!valid_packet_parameters(rate, duration, stream_channels, output_channels)) {
+  let internal_duration = if duration > 20 { 20 } else { duration };
+  if !valid_packet_parameters(rate, duration, stream_channels, output_channels) {
     return Err(pcm.Header);
   }
   let mid = previous.mid;
@@ -345,7 +345,7 @@ pub function decode_lost(own previous: Decoder, rate: i32, duration: i32, stream
     let (next_mid, mid_samples) = conceal_channel(mid, rate, internal_duration)?;
     mid = next_mid;
     let side_samples = pcm.zeros(rate * internal_duration);
-    if (stream_channels == 2 && !previous.only_mid) {
+    if stream_channels == 2 && !previous.only_mid {
       let (next_side, samples) = conceal_channel(side, rate, internal_duration)?;
       side = next_side;
       side_samples = samples;

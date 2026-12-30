@@ -140,11 +140,11 @@ function wide(count: i32, module: i32): bool {
 // runs that are not the middle run `r3`.
 function rings(a: i32, b: i32, c: i32, r3: i32, d: i32, e: i32, f: i32): bool {
   let total = a + b + c + r3 + d + e + f;
-  if (total < 10) {
+  if total < 10 {
     return false;
   }
   let module = (total << 8) / 7;
-  if (!wide(a, module) || !wide(b, module) || !wide(c, module)) {
+  if !wide(a, module) || !wide(b, module) || !wide(c, module) {
     return false;
   }
   return wide(r3, module) && wide(d, module) && wide(e, module) && wide(f, module);
@@ -153,24 +153,24 @@ function rings(a: i32, b: i32, c: i32, r3: i32, d: i32, e: i32, f: i32): bool {
 // The number of the steps of `d` from the place `at` to the edge of a
 // picture with `size` pixels in that direction.
 function steps(at: i32, d: i32, size: i32): i32 {
-  if (d == 0) {
+  if d == 0 {
     return i32.MAX;
   }
-  return if (d > 0) { size - at } else { at + 1 };
+  return if d > 0 { size - at } else { at + 1 };
 }
 
 // The number of pixels with the color `dark` from (x, y) along the step
 // (dx, dy). It stops at the edge of the picture, and at `most + 1`.
 function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: bool, most: i32): i32 {
-  if (x < 0 || y < 0 || x >= m.width || y >= m.height) {
+  if x < 0 || y < 0 || x >= m.width || y >= m.height {
     return 0;
   }
   let room = (most + 1).min(steps(x, dx, m.width)).min(steps(y, dy, m.height));
   let at = y * m.width + x;
   let step = dy * m.width + dx;
-  let want = if (dark) { 255u8 } else { 0u8 };
+  let want = if dark { 255u8 } else { 0u8 };
   let n = 0;
-  while (n < room && m.dark[at] == want) {
+  while n < room && m.dark[at] == want {
     n += 1;
     at += step;
   }
@@ -190,15 +190,15 @@ function three(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, skip: i32, midd
   let a = run(m, x + skip * dx, y + skip * dy, dx, dy, false, most);
   // A level that is not in the middle makes the dark runs and the light
   // runs different.
-  if (a == 0 || a > 3 * middle + 2 || middle > 3 * a + 2) {
+  if a == 0 || a > 3 * middle + 2 || middle > 3 * a + 2 {
     return (0, 0, 0);
   }
   let b = run(m, x + (skip + a) * dx, y + (skip + a) * dy, dx, dy, true, most);
-  if (!alike(b, middle)) {
+  if !alike(b, middle) {
     return (0, 0, 0);
   }
   let c = run(m, x + (skip + a + b) * dx, y + (skip + a + b) * dy, dx, dy, false, most);
-  return if (alike(c, a)) { (a, b, c) } else { (0, 0, 0) };
+  return if alike(c, a) { (a, b, c) } else { (0, 0, 0) };
 }
 
 // Examines the finder through the dark pixel (x, y) along the step
@@ -213,19 +213,19 @@ function cross(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, total: i32): Op
   let most = total / 2 + 2;
   let back = run(m, x, y, -dx, -dy, true, most);
   let ahead = run(m, x + dx, y + dy, dx, dy, true, most);
-  if (back == 0 || back + ahead > most) {
+  if back == 0 || back + ahead > most {
     return None;
   }
   let (b1, b2, b3) = three(m, x, y, -dx, -dy, back, back + ahead, most);
-  if (b1 == 0) {
+  if b1 == 0 {
     return None;
   }
   let (f1, f2, f3) = three(m, x, y, dx, dy, 1 + ahead, back + ahead, most);
   let sum = b3 + b2 + b1 + back + ahead + f1 + f2 + f3;
-  if (dx * dy == 0 && (sum > 2 * total || total > 2 * sum)) {
+  if dx * dy == 0 && (sum > 2 * total || total > 2 * sum) {
     return None;
   }
-  if (!rings(b3, b2, b1, back + ahead, f1, f2, f3)) {
+  if !rings(b3, b2, b1, back + ahead, f1, f2, f3) {
     return None;
   }
   return Some((ahead - back + 2) as f64 / 2.0);
@@ -242,12 +242,12 @@ function merged(own found: Finder[], x: f64, y: f64, width: f64): Finder[] {
   let near = (width / 14.0).max(1.0);
   for i in 0..found.len() {
     let f = found[i];
-    if ((f.x - x).abs() <= near && (f.y - y).abs() <= near) {
+    if (f.x - x).abs() <= near && (f.y - y).abs() <= near {
       let k = f.count as f64;
       return found.with(i, Finder { x: (f.x * k + x) / (k + 1.0), y: (f.y * k + y) / (k + 1.0), width: (f.width * k + width) / (k + 1.0), count: f.count + 1 });
     }
   }
-  if (found.len() >= CANDIDATES) {
+  if found.len() >= CANDIDATES {
     return found;
   }
   return found.append(Finder { x: x, y: y, width: width, count: 1 });
@@ -285,10 +285,10 @@ function scan_row(m: vision.Mask, y: i32, own found: Finder[]): Finder[] {
   // The row starts with a light run, which can have no pixels.
   let start = 0;
   let dark = false;
-  while (start < m.width) {
+  while start < m.width {
     let end = m.run_end(start, y, dark);
     let r6 = end - start;
-    if (!dark && rings(r0, r1, r2, r3, r4, r5, r6)) {
+    if !dark && rings(r0, r1, r2, r3, r4, r5, r6) {
       found = confirm(m, end - r6 - r5 - r4 - (r3 + 1) / 2, y, r0 + r1 + r2 + r3 + r4 + r5 + r6, found);
     }
     r0 = r1;
@@ -313,7 +313,7 @@ function finders(m: vision.Mask): Finder[] {
   for f in found {
     let at = out.len();
     out = out.append(f);
-    while (at > 0 && out[at - 1].count < f.count) {
+    while at > 0 && out[at - 1].count < f.count {
       out = out.with(at, out[at - 1]).with(at - 1, f);
       at -= 1;
     }
@@ -348,10 +348,10 @@ const AY: i32[] = [-1, -1, 0, 0];
 // shape: a thin light ring at an angle has such pixels.
 function turn(m: vision.Mask, x: i32, y: i32, d: i32): i32 {
   let right = (d + 1) % 4;
-  if (!m.at(x + AX[right], y + AY[right])) {
+  if !m.at(x + AX[right], y + AY[right]) {
     return right;
   }
-  return if (m.at(x + AX[d], y + AY[d])) { (d + 3) % 4 } else { d };
+  return if m.at(x + AX[d], y + AY[d]) { (d + 3) % 4 } else { d };
 }
 
 // The points of the outline that goes up the left edge of the dark pixel
@@ -365,8 +365,8 @@ function outline(m: vision.Mask, x: i32, y: i32, most: i32): Option[(i32[], i32[
   let py = y + 1;
   let d = 0;
   let going = true;
-  while (going) {
-    if (n == most) {
+  while going {
+    if n == most {
       return None;
     }
     xs = xs.with(n, px);
@@ -386,20 +386,20 @@ function outline(m: vision.Mask, x: i32, y: i32, most: i32): Option[(i32[], i32[
 function ring_start(m: vision.Mask, f: Finder, ring: i32): Option[(i32, i32)] {
   let x = f.x as i32;
   let y = f.y as i32;
-  if (!m.at(x, y)) {
+  if !m.at(x, y) {
     return None;
   }
   let most = (f.width / 3.0) as i32 + 2;
   let dark = true;
   for _ in 0..ring + 1 {
     let n = run(m, x, y, 1, 0, dark, most);
-    if (n > most) {
+    if n > most {
       return None;
     }
     x += n;
     dark = !dark;
   }
-  return if (m.at(x, y)) { Some((x, y)) } else { None };
+  return if m.at(x, y) { Some((x, y)) } else { None };
 }
 ```
 
@@ -418,7 +418,7 @@ function farthest(xs: [i32], ys: [i32], x: f64, y: f64): i32 {
   for i in 0..xs.len() {
     let dx = xs[i] as f64 - x;
     let dy = ys[i] as f64 - y;
-    if (dx * dx + dy * dy > most) {
+    if dx * dx + dy * dy > most {
       most = dx * dx + dy * dy;
       far = i;
     }
@@ -437,10 +437,10 @@ function sides_of(xs: [i32], ys: [i32], a: i32, c: i32): (i32, i32) {
   let most = 0;
   for i in 0..xs.len() {
     let across = (xs[i] - xs[a]) * by - (ys[i] - ys[a]) * bx;
-    if (across > most) {
+    if across > most {
       most = across;
       right = i;
-    } else if (across < least) {
+    } else if across < least {
       least = across;
       left = i;
     }
@@ -458,7 +458,7 @@ function corner_points(xs: [i32], ys: [i32], x: f64, y: f64): i32[] {
   for i in 1..4 {
     let v = out[i];
     let at = i;
-    while (at > 0 && out[at - 1] > v) {
+    while at > 0 && out[at - 1] > v {
       out = out.with(at, out[at - 1]);
       at -= 1;
     }
@@ -491,7 +491,7 @@ function through(xs: [f64], ys: [f64]): Line {
   }
   let half = (sxx - syy) / 2.0;
   let top = (sxx + syy) / 2.0 + (half * half + sxy * sxy).sqrt();
-  if (sxx >= syy) {
+  if sxx >= syy {
     return Line { x: mx, y: my, dx: top - syy, dy: sxy };
   }
   return Line { x: mx, y: my, dx: sxy, dy: top - sxx };
@@ -512,7 +512,7 @@ function fit(xs: [i32], ys: [i32], from: i32, count: i32): Line {
 // The point where two lines cross. None for parallel lines.
 function crossing(p: Line, q: Line): Option[(f64, f64)] {
   let det = p.dx * q.dy - p.dy * q.dx;
-  if (det == 0.0 || det - det != 0.0) {
+  if det == 0.0 || det - det != 0.0 {
     return None;
   }
   let t = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / det;
@@ -528,7 +528,7 @@ function square(xs: [i32], ys: [i32], x: f64, y: f64): Option[(f64, f64)[]] {
   for i in 0..4 {
     let span = (at[(i + 1) % 4] - at[i] + n) % n;
     // A side has the middle three quarters of its points.
-    if (span < 8) {
+    if span < 8 {
       return None;
     }
     lines = lines.append(fit(xs, ys, at[i] + span / 8, span - 2 * (span / 8)));
@@ -601,7 +601,7 @@ function above(p: vision.Picture, t: vision.Transform, u: f64, v: f64): f64 {
 // frame `t`. None when the brightness does not cross the level there.
 function edge_point(p: vision.Picture, t: vision.Transform, k: i32, h: f64, s: f64): Option[(f64, f64)] {
   // The ring on the inner side of the square is dark for an even ring.
-  let sign = if (h as i32 % 2 == 0) { 1.0 } else { -1.0 };
+  let sign = if h as i32 % 2 == 0 { 1.0 } else { -1.0 };
   let (u0, v0) = on_side(k, h - 0.75, s);
   let before = sign * above(p, t, u0, v0);
   let best = f64.INFINITY;
@@ -609,15 +609,15 @@ function edge_point(p: vision.Picture, t: vision.Transform, k: i32, h: f64, s: f
     let o = (j - 3) as f64 * 0.25;
     let (u, v) = on_side(k, h + o, s);
     let here = sign * above(p, t, u, v);
-    if (before < 0.0 && here >= 0.0) {
+    if before < 0.0 && here >= 0.0 {
       let at = o - 0.25 * here / (here - before);
-      if (at.abs() < best.abs()) {
+      if at.abs() < best.abs() {
         best = at;
       }
     }
     before = here;
   }
-  if (best == f64.INFINITY) {
+  if best == f64.INFINITY {
     return None;
   }
   let (u, v) = on_side(k, h + best, s);
@@ -634,14 +634,14 @@ function edge_square(p: vision.Picture, t: vision.Transform, h: f64): Option[(f6
     let ys: f64[] = [];
     // The corners of a ring are round after a blur.
     let s = 1.0 - h;
-    while (s <= h - 1.0) {
+    while s <= h - 1.0 {
       if let Some((x, y)) = edge_point(p, t, k, h, s) {
         xs = xs.append(x);
         ys = ys.append(y);
       }
       s += 0.5;
     }
-    if (xs.len() < 4) {
+    if xs.len() < 4 {
       return None;
     }
     lines = lines.append(through(xs, ys));
@@ -674,7 +674,7 @@ function ring_errors(p: vision.Picture, t: vision.Transform, first: i32, last: i
   for v in -last..last + 1 {
     for u in -last..last + 1 {
       let ring = u.abs().max(v.abs());
-      if (ring >= first && dark_at(p, t, u as f64, v as f64) != (ring % 2 == 0)) {
+      if ring >= first && dark_at(p, t, u as f64, v as f64) != (ring % 2 == 0) {
         errors += 1;
       }
     }
@@ -685,8 +685,8 @@ function ring_errors(p: vision.Picture, t: vision.Transform, first: i32, last: i
 // The module point (u, v) in the position `k` of a frame. The positions 0
 // to 3 are the four rotations, and the positions 4 to 7 are their mirrors.
 function placed(k: i32, u: i32, v: i32): (f64, f64) {
-  let a = if (k >= 4) { v } else { u };
-  let b = if (k >= 4) { u } else { v };
+  let a = if k >= 4 { v } else { u };
+  let b = if k >= 4 { u } else { v };
   for i in 0..k % 4 {
     let next = -b;
     b = a;
@@ -704,12 +704,12 @@ function marks(p: vision.Picture, t: vision.Transform, k: i32, r: i32): i32 {
   for i in 0..6 {
     let (du, dv) = dark[i];
     let (x, y) = placed(k, du, dv);
-    if (dark_at(p, t, x, y)) {
+    if dark_at(p, t, x, y) {
       good += 1;
     }
     let (lu, lv) = light[i];
     let (a, b) = placed(k, lu, lv);
-    if (!dark_at(p, t, a, b)) {
+    if !dark_at(p, t, a, b) {
       good += 1;
     }
   }
@@ -723,12 +723,12 @@ function oriented(p: vision.Picture, t: vision.Transform, r: i32): Option[vision
   let most = 0;
   for k in 0..8 {
     let good = marks(p, t, k, r);
-    if (good > most) {
+    if good > most {
       most = good;
       best = k;
     }
   }
-  if (most < 10) {
+  if most < 10 {
     return None;
   }
   let to: (f64, f64)[] = [];
@@ -765,7 +765,7 @@ const WAVE_SIN: f64[] = [0.0, 0.7071067811865476, 1.0, 0.7071067811865476, 0.0, 
 // middle of the symbol, and 1 module on the other side. None when the
 // samples do not alternate.
 function phase(p: vision.Picture, t: vision.Transform, u: f64, v: f64, du: f64, dv: f64): Option[f64] {
-  let out = if (u * du + v * dv < 0.0) { -1.0 } else { 1.0 };
+  let out = if u * du + v * dv < 0.0 { -1.0 } else { 1.0 };
   let c = 0.0;
   let s = 0.0;
   let least = 255.0;
@@ -780,7 +780,7 @@ function phase(p: vision.Picture, t: vision.Transform, u: f64, v: f64, du: f64, 
     most = most.max(g);
   }
   // The sum of 16 samples of a wave is 8 times the size of the wave.
-  if (c * c + s * s < (most - least) * (most - least) * 4.0 || most - least < 8.0) {
+  if c * c + s * s < (most - least) * (most - least) * 4.0 || most - least < 8.0 {
     return None;
   }
   // The dark modules are the low part of the wave.
@@ -809,7 +809,7 @@ function at_crossings(p: vision.Picture, t: vision.Transform, at: f64): Option[v
 // `reach` modules from its middle.
 function refined(p: vision.Picture, own t: vision.Transform, reach: i32): vision.Transform {
   let at = 16;
-  while (at <= reach) {
+  while at <= reach {
     let Some(next) = at_crossings(p, t, at as f64) else {
       return t;
     };
@@ -838,7 +838,7 @@ function sample(p: vision.Picture, t: vision.Transform, reach: i32): bool[] {
   let out = __alloc_bool(size * size);
   for v in 0..size {
     for u in 0..size {
-      if (dark_at(p, t, (u - reach) as f64, (v - reach) as f64)) {
+      if dark_at(p, t, (u - reach) as f64, (v - reach) as f64) {
         out = out.with(v * size + u, true);
       }
     }
@@ -871,11 +871,11 @@ function moved(p: vision.Picture, own t: vision.Transform, reach: i32, step: f64
       let to: (f64, f64)[] = [];
       for k in 0..4 {
         let (u, v) = from[k];
-        to = to.append(if (k == i) { t.map(u + du, v + dv) } else { t.map(u, v) });
+        to = to.append(if k == i { t.map(u + du, v + dv) } else { t.map(u, v) });
       }
       if let Some(trial) = vision.quad_to_quad(from, to) {
         let sum = clear(p, trial, reach);
-        if (sum > best) {
+        if sum > best {
           best = sum;
           t = trial;
         }
@@ -891,7 +891,7 @@ function tuned(p: vision.Picture, own t: vision.Transform, reach: i32): vision.T
   // The frame of the finder is accurate near the finder. Each larger
   // square starts from a frame that is accurate for the square before.
   let at = reach.min(7) - 2;
-  while (at < reach) {
+  while at < reach {
     at = reach.min(at + 2);
     for step in [0.25, 0.25, 0.125] {
       t = moved(p, t, at, step);
@@ -906,7 +906,7 @@ function first_frame(p: vision.Picture, f: Finder, ring: i32): Option[vision.Tra
   let rough = vision.quad_to_quad(corners_of(ring as f64 + 0.5), ring_corners(p.mask, f, ring)?)?;
   let first = sharper(p, rough, 3).unwrap_or(rough);
   // An eighth of the 81 modules.
-  return if (ring_errors(p, first, 0, 4) > 10) { None } else { Some(first) };
+  return if ring_errors(p, first, 0, 4) > 10 { None } else { Some(first) };
 }
 
 // The frame of the finder `f` in the position of its symbol, and true for
@@ -915,12 +915,12 @@ function frame(p: vision.Picture, f: Finder): Option[(vision.Transform, bool)] {
   // Damage to the second light ring, or to the dark ring around it,
   // changes the outline. The first light ring is smaller, thus its
   // outline gives a frame that is less accurate.
-  let first = match (first_frame(p, f, 3)) {
+  let first = match first_frame(p, f, 3) {
     Some(t) => t,
     None => first_frame(p, f, 1)?,
   };
   // An eighth of the 88 modules of the two rings.
-  if (ring_errors(p, first, 5, 6) > 11) {
+  if ring_errors(p, first, 5, 6) > 11 {
     return Some((oriented(p, first, 5)?, true));
   }
   return Some((oriented(p, sharper(p, first, 5).unwrap_or(first), 7)?, false));
@@ -929,12 +929,12 @@ function frame(p: vision.Picture, f: Finder): Option[(vision.Transform, bool)] {
 // The symbol of the finder `f`.
 function read_one(p: vision.Picture, f: Finder): Option[Symbol] {
   let (first, compact) = frame(p, f)?;
-  let layers = aztec.layers(compact, sample(p, first, if (compact) { 5 } else { 7 }))?;
+  let layers = aztec.layers(compact, sample(p, first, if compact { 5 } else { 7 }))?;
   let size = aztec.size_of(compact, layers);
-  let t = if (compact) { first } else { refined(p, first, size / 2) };
+  let t = if compact { first } else { refined(p, first, size / 2) };
   let got = aztec.decode(size, sample(p, t, size / 2));
   if let Err(_) = got {
-    if (size / 2 < 16) {
+    if size / 2 < 16 {
       t = tuned(p, t, size / 2);
       got = aztec.decode(size, sample(p, t, size / 2));
     }
@@ -963,7 +963,7 @@ pub function symbols_in(picture: vision.Picture): Symbol[] {
     for s in out {
       known = known || holds(s, f.x, f.y);
     }
-    if (!known) {
+    if !known {
       if let Some(s) = read_one(picture, f) {
         out = out.append(s);
       }

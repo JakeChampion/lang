@@ -449,10 +449,10 @@ function q(s: string): string {
 }
 
 function quote_for_locale(s: string, wide: bool): string {
-  if (!wide) {
+  if !wide {
     return gnu.quote(s);
   }
-  if (s.is_ascii_only()) {
+  if s.is_ascii_only() {
     return "‘" + gnu.quote_style(s, 7) + "’";
   }
   return gnu.quote_utf8(s, libc_ctype.class_ranges("print"));
@@ -479,24 +479,24 @@ function digit(c: i32): bool {
 // The value of the decimal digits of `s` from `lo` to `hi`, or -1 when one
 // is not a digit, or -2 when all are digits and the value passes `limit`.
 function decimal(s: string, lo: i32, hi: i32, limit: i64): i64 {
-  if (lo >= hi) {
+  if lo >= hi {
     return -1i64;
   }
   let v = 0i64;
   let i = lo;
-  while (i < hi) {
+  while i < hi {
     let c = s[i] as i32;
-    if (!digit(c)) {
+    if !digit(c) {
       return -1i64;
     }
     v = v * 10i64 + (c - 48) as i64;
-    if (v > limit) {
+    if v > limit {
       // A malformed suffix takes precedence over a range error.
       i += 1;
-      while (i < hi && digit(s[i] as i32)) {
+      while i < hi && digit(s[i] as i32) {
         i += 1;
       }
-      return if (i == hi) { -2i64 } else { -1i64 };
+      return if i == hi { -2i64 } else { -1i64 };
     }
     i += 1;
   }
@@ -505,10 +505,10 @@ function decimal(s: string, lo: i32, hi: i32, limit: i64): i64 {
 
 // A comparison prefix: + is more than, - is less than.
 function cmp_of(s: string): (i32, i32) {
-  if (s.len() > 0 && s[0] == b'+') {
+  if s.len() > 0 && s[0] == b'+' {
     return (CMP_GT, 1);
   }
-  if (s.len() > 0 && s[0] == b'-') {
+  if s.len() > 0 && s[0] == b'-' {
     return (CMP_LT, 1);
   }
   return (CMP_EQ, 0);
@@ -516,10 +516,10 @@ function cmp_of(s: string): (i32, i32) {
 
 // Numeric predicates store uintmax_t bits in the shared signed node field.
 function compare_count(cmp: i32, v: i64, n: i64): bool {
-  if (cmp == CMP_GT) {
+  if cmp == CMP_GT {
     return v as u64 > n as u64;
   }
-  if (cmp == CMP_LT) {
+  if cmp == CMP_LT {
     return v as u64 < n as u64;
   }
   return v == n;
@@ -528,7 +528,7 @@ function compare_count(cmp: i32, v: i64, n: i64): bool {
 // The leading blanks that strtod skips.
 function skip_space(s: string, at: i32): i32 {
   let i = at;
-  while (i < s.len() && gnu.is_blank(s[i] as i32)) {
+  while i < s.len() && gnu.is_blank(s[i] as i32) {
     i += 1;
   }
   return i;
@@ -539,48 +539,48 @@ function skip_space(s: string, at: i32): i32 {
 function parse_real(s: string, at: i32): (bool, f64) {
   let i = skip_space(s, at);
   let neg = false;
-  if (i < s.len() && (s[i] == b'+' || s[i] == b'-')) {
+  if i < s.len() && (s[i] == b'+' || s[i] == b'-') {
     neg = s[i] == b'-';
     i += 1;
   }
   let v = 0.0;
   let seen = false;
-  while (i < s.len() && digit(s[i] as i32)) {
+  while i < s.len() && digit(s[i] as i32) {
     v = v * 10.0 + (s[i] as i32 - 48) as f64;
     seen = true;
     i += 1;
   }
-  if (i < s.len() && s[i] == b'.') {
+  if i < s.len() && s[i] == b'.' {
     i += 1;
     let scale = 0.1;
-    while (i < s.len() && digit(s[i] as i32)) {
+    while i < s.len() && digit(s[i] as i32) {
       v = v + (s[i] as i32 - 48) as f64 * scale;
       scale = scale / 10.0;
       seen = true;
       i += 1;
     }
   }
-  if (!seen) {
+  if !seen {
     return (false, 0.0);
   }
-  if (i < s.len() && (s[i] == b'e' || s[i] == b'E')) {
+  if i < s.len() && (s[i] == b'e' || s[i] == b'E') {
     let j = i + 1;
     let eneg = false;
-    if (j < s.len() && (s[j] == b'+' || s[j] == b'-')) {
+    if j < s.len() && (s[j] == b'+' || s[j] == b'-') {
       eneg = s[j] == b'-';
       j += 1;
     }
-    if (j < s.len() && digit(s[j] as i32)) {
+    if j < s.len() && digit(s[j] as i32) {
       let ex = 0;
-      while (j < s.len() && digit(s[j] as i32)) {
-        if (ex < 10000) {
+      while j < s.len() && digit(s[j] as i32) {
+        if ex < 10000 {
           ex = ex * 10 + (s[j] as i32 - 48);
         }
         j += 1;
       }
       let k = 0;
-      while (k < ex) {
-        if (eneg) {
+      while k < ex {
+        if eneg {
           v = v / 10.0;
         } else {
           v = v * 10.0;
@@ -590,10 +590,10 @@ function parse_real(s: string, at: i32): (bool, f64) {
       i = j;
     }
   }
-  if (i != s.len()) {
+  if i != s.len() {
     return (false, 0.0);
   }
-  if (neg) {
+  if neg {
     v = 0.0 - v;
   }
   return (true, v);
@@ -603,7 +603,7 @@ function parse_real(s: string, at: i32): (bool, f64) {
 // Globs
 
 function lower(c: i32): i32 {
-  if (c >= 65 && c <= 90) {
+  if c >= 65 && c <= 90 {
     return c + 32;
   }
   return c;
@@ -616,8 +616,8 @@ function special(c: i32): bool {
 // Whether `s` from `lo` to `hi` has no glob character.
 function plain(s: string, lo: i32, hi: i32): bool {
   let i = lo;
-  while (i < hi) {
-    if (special(s[i] as i32)) {
+  while i < hi {
+    if special(s[i] as i32) {
       return false;
     }
     i += 1;
@@ -628,7 +628,7 @@ function plain(s: string, lo: i32, hi: i32): bool {
 function bytes_of(s: string, lo: i32, hi: i32): u8[] {
   let out: u8[] = [];
   let i = lo;
-  while (i < hi) {
+  while i < hi {
     out = out.append(s[i]);
     i += 1;
   }
@@ -638,7 +638,7 @@ function bytes_of(s: string, lo: i32, hi: i32): u8[] {
 // GNU fnmatch falls back to bytes when the pattern or name is invalid UTF-8.
 function folded_text(text: string, at: i32, end: i32): Option[string] {
   let chars: char[] = [];
-  while (at < end) {
+  while at < end {
     let Some(cp) = utf8.decode_at(text, at) else {
       return None;
     };
@@ -649,30 +649,30 @@ function folded_text(text: string, at: i32, end: i32): Option[string] {
 }
 
 function literal_glob(kind: i32, pat: string, lo: i32, hi: i32, fold: bool): Glob {
-  let wide = if (fold && locale.utf8()) { folded_text(pat, lo, hi) } else { None };
+  let wide = if fold && locale.utf8() { folded_text(pat, lo, hi) } else { None };
   return Glob { kind: kind, lit: bytes_of(pat, lo, hi), pat: pat, fold: fold, wide: wide, chars: None, c_collation: false };
 }
 
 function glob_new(pat: string, fold: bool): Glob {
   let n = pat.len();
-  if (plain(pat, 0, n)) {
+  if plain(pat, 0, n) {
     return literal_glob(G_LITERAL, pat, 0, n, fold);
   }
-  if (n >= 1 && pat[0] == b'*' && plain(pat, 1, n)) {
+  if n >= 1 && pat[0] == b'*' && plain(pat, 1, n) {
     return literal_glob(G_SUFFIX, pat, 1, n, fold);
   }
-  if (n >= 1 && pat[n - 1] == b'*' && plain(pat, 0, n - 1)) {
+  if n >= 1 && pat[n - 1] == b'*' && plain(pat, 0, n - 1) {
     return literal_glob(G_PREFIX, pat, 0, n - 1, fold);
   }
-  if (n >= 2 && pat[0] == b'*' && pat[n - 1] == b'*' && plain(pat, 1, n - 1)) {
+  if n >= 2 && pat[0] == b'*' && pat[n - 1] == b'*' && plain(pat, 1, n - 1) {
     return literal_glob(G_ANY, pat, 1, n - 1, fold);
   }
-  let chars = if (locale.utf8() && utf8.is_valid(pat)) { Some(pat.chars()) } else { None };
+  let chars = if locale.utf8() && utf8.is_valid(pat) { Some(pat.chars()) } else { None };
   return Glob { kind: G_GENERAL, lit: [], pat: pat, fold: fold, wide: None, chars: chars, c_collation: fnmatch.c_collation() };
 }
 
 function byte_eq(a: i32, b: i32, fold: bool): bool {
-  if (fold) {
+  if fold {
     return lower(a) == lower(b);
   }
   return a == b;
@@ -680,12 +680,12 @@ function byte_eq(a: i32, b: i32, fold: bool): bool {
 
 // Whether `lit` is in `s` at `at`.
 function lit_at(s: string, at: i32, lit: u8[], fold: bool): bool {
-  if (at < 0 || at + lit.len() > s.len()) {
+  if at < 0 || at + lit.len() > s.len() {
     return false;
   }
   let i = 0;
-  while (i < lit.len()) {
-    if (!byte_eq(s[at + i] as i32, lit[i] as i32, fold)) {
+  while i < lit.len() {
+    if !byte_eq(s[at + i] as i32, lit[i] as i32, fold) {
       return false;
     }
     i += 1;
@@ -696,8 +696,8 @@ function lit_at(s: string, at: i32, lit: u8[], fold: bool): bool {
 function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: bool): bool {
   let last = hi - lit.len();
   let i = lo;
-  while (i <= last) {
-    if (lit_at(s, i, lit, fold)) {
+  while i <= last {
+    if lit_at(s, i, lit, fold) {
       return true;
     }
     i += 1;
@@ -708,9 +708,9 @@ function lit_in(s: string, lo: i32, hi: i32, lit: u8[], fold: bool): bool {
 // Whether the glob matches `s` from `lo` to the end.
 function glob_match(g: Glob, s: string, lo: i32): bool {
   if let Some(pattern) = g.wide {
-    if (__ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len()) {
+    if __ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len() {
       if let Some(name) = folded_text(s, lo, s.len()) {
-        return match (g.kind) {
+        return match g.kind {
           G_LITERAL => name == pattern,
           G_PREFIX => name.starts_with(pattern),
           G_SUFFIX => name.ends_with(pattern),
@@ -721,20 +721,20 @@ function glob_match(g: Glob, s: string, lo: i32): bool {
   }
   let n = s.len() - lo;
   let k = g.lit.len();
-  if (g.kind == G_LITERAL) {
+  if g.kind == G_LITERAL {
     return n == k && lit_at(s, lo, g.lit, g.fold);
   }
-  if (g.kind == G_SUFFIX) {
+  if g.kind == G_SUFFIX {
     return n >= k && lit_at(s, s.len() - k, g.lit, g.fold);
   }
-  if (g.kind == G_PREFIX) {
+  if g.kind == G_PREFIX {
     return n >= k && lit_at(s, lo, g.lit, g.fold);
   }
-  if (g.kind == G_ANY) {
+  if g.kind == G_ANY {
     return lit_in(s, lo, s.len(), g.lit, g.fold);
   }
   if let Some(chars) = g.chars {
-    if (__ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len()) {
+    if __ascii_run(s, lo) < s.len() || __ascii_run(g.pat, 0) < g.pat.len() {
       return fnmatch.fnmatch_wide(g.pat, chars, slice_unchecked(s, lo, s.len()).to_owned(), g.fold, g.c_collation);
     }
   }
@@ -748,12 +748,12 @@ function glob_match(g: Glob, s: string, lo: i32): bool {
 // after it. A name of slashes only is "/".
 function name_span(path: string, base: i32): (i32, i32) {
   let end = path.len();
-  while (end > 1 && path[end - 1] == b'/') {
+  while end > 1 && path[end - 1] == b'/' {
     end -= 1;
   }
-  if (end <= base) {
+  if end <= base {
     let start = end;
-    while (start > 0 && path[start - 1] != b'/') {
+    while start > 0 && path[start - 1] != b'/' {
       start -= 1;
     }
     return (start, end);
@@ -765,20 +765,20 @@ function name_span(path: string, base: i32): (i32, i32) {
 function base_name(path: string): string {
   let n = path.len();
   let end = n;
-  while (end > 0 && path[end - 1] == b'/') {
+  while end > 0 && path[end - 1] == b'/' {
     end -= 1;
   }
-  if (end == 0) {
-    if (n == 0) {
+  if end == 0 {
+    if n == 0 {
       return "";
     }
     return "/";
   }
   let start = end;
-  while (start > 0 && path[start - 1] != b'/') {
+  while start > 0 && path[start - 1] != b'/' {
     start -= 1;
   }
-  if (end < n) {
+  if end < n {
     end += 1;
   }
   return slice_unchecked(path, start, end) + "";
@@ -789,14 +789,14 @@ function base_name(path: string): string {
 // start of the path.
 function dir_part(path: string): string {
   let i = path.len() - 1;
-  while (i > 0 && path[i] == b'/') {
+  while i > 0 && path[i] == b'/' {
     i -= 1;
   }
-  if (i <= 0) {
+  if i <= 0 {
     i = path.len() - 1;
   }
-  while (i >= 0) {
-    if (path[i] == b'/') {
+  while i >= 0 {
+    if path[i] == b'/' {
       return slice_unchecked(path, 0, i) + "";
     }
     i -= 1;
@@ -806,18 +806,18 @@ function dir_part(path: string): string {
 
 // The path below the starting point, for %P.
 function below_top(e: Ent): string {
-  if (e.is_top) {
+  if e.is_top {
     return "";
   }
   let t = e.top.len();
-  if (e.path.len() > t && e.path[t] == b'/') {
+  if e.path.len() > t && e.path[t] == b'/' {
     return slice_unchecked(e.path, t + 1, e.path.len()) + "";
   }
   return slice_unchecked(e.path, t, e.path.len()) + "";
 }
 
 function join(dir: string, name: string): string {
-  if (dir.len() > 0 && dir[dir.len() - 1] == b'/') {
+  if dir.len() > 0 && dir[dir.len() - 1] == b'/' {
     return dir + name;
   }
   return dir + "/" + name;
@@ -834,9 +834,9 @@ function kind_of(st: FileStat): u32 {
 // and with -H at the top. A link that does not resolve keeps the stat of
 // the link.
 function stat_entry(follow: bool, path: string): Result[FileStat, IoError] {
-  if (follow) {
+  if follow {
     let got = stat(path);
-    if (!dangling(got)) {
+    if !dangling(got) {
       return with_type(got);
     }
   }
@@ -849,13 +849,13 @@ function with_type(got: Result[FileStat, IoError]): Result[FileStat, IoError] {
   let Ok(st) = got else {
     return got;
   };
-  if ((st.mode & S_IFMT) != 0u32) {
+  if (st.mode & S_IFMT) != 0u32 {
     return got;
   }
-  if (st.is_dir) {
+  if st.is_dir {
     return Ok(FileStat { ...st, mode: st.mode | S_IFDIR });
   }
-  if (st.is_file) {
+  if st.is_file {
     return Ok(FileStat { ...st, mode: st.mode | S_IFREG });
   }
   return got;
@@ -874,15 +874,15 @@ function dangling(got: Result[FileStat, IoError]): bool {
 // stat_entry for an entry of the directory that the run holds open: the
 // stat goes by the name of the entry in it, as fstatat does.
 function stat_in(r: Run, e: Ent, follow: bool): Result[FileStat, IoError] {
-  if (!e.rel) {
+  if !e.rel {
     return stat_entry(follow, e.path);
   }
   let Some(d) = r.pd else {
     return stat_entry(follow, e.path);
   };
-  if (follow) {
+  if follow {
     let got = d.stat(e.name);
-    if (!dangling(got)) {
+    if !dangling(got) {
       return got;
     }
   }
@@ -896,7 +896,7 @@ function follows(p: Prog, e: Ent): bool {
 // The name that GNU find gives the stat calls of an entry: its name in its
 // directory, or its path at the top and under -L.
 function acc_path(p: Prog, e: Ent): string {
-  if (e.is_top || p.o.follow == FOLLOW_ALL) {
+  if e.is_top || p.o.follow == FOLLOW_ALL {
     return e.path;
   }
   return e.name;
@@ -905,10 +905,10 @@ function acc_path(p: Prog, e: Ent): string {
 // The entry with its stat filled in, as GNU's get_statinfo does it. A
 // failure leaves `have` at ST_FAILED and is reported once.
 function with_stat(p: Prog, own r: Run): Run {
-  if (r.e.have != ST_NONE) {
+  if r.e.have != ST_NONE {
     return r;
   }
-  match (stat_in(r, r.e, follows(p, r.e))) {
+  match stat_in(r, r.e, follows(p, r.e)) {
     Ok(st) => {
       return Run { ...r, e: Ent { ...r.e, st: st, have: ST_OK } };
     },
@@ -924,7 +924,7 @@ function with_stat(p: Prog, own r: Run): Run {
 // with_stat under -D stat, which traces each stat. A later need of a stat
 // that failed tries again, as in GNU find.
 function with_stat_traced(p: Prog, own r: Run): Run {
-  if (r.e.have == ST_OK) {
+  if r.e.have == ST_OK {
     return r;
   }
   let follow = follows(p, r.e);
@@ -934,10 +934,10 @@ function with_stat_traced(p: Prog, own r: Run): Run {
     fell = follow && (fs.mode & S_IFMT) == S_IFLNK;
   }
   debug_stat(p.o.dbg, acc_path(p, r.e), fell);
-  if (r.e.have == ST_FAILED) {
+  if r.e.have == ST_FAILED {
     return r;
   }
-  match (got) {
+  match got {
     Ok(st) => {
       return Run { ...r, e: Ent { ...r.e, st: st, have: ST_OK } };
     },
@@ -952,13 +952,13 @@ function with_stat_traced(p: Prog, own r: Run): Run {
 
 // The stat of the entry itself, never through a link.
 function with_lstat(own r: Run): Run {
-  if (r.e.lhave != ST_NONE) {
+  if r.e.lhave != ST_NONE {
     return r;
   }
-  if (r.e.have == ST_OK && (!follows_link(r.e) || (r.e.st.mode & S_IFMT) == S_IFLNK)) {
+  if r.e.have == ST_OK && (!follows_link(r.e) || (r.e.st.mode & S_IFMT) == S_IFLNK) {
     return Run { ...r, e: Ent { ...r.e, lst: r.e.st, lhave: ST_OK } };
   }
-  match (stat_in(r, r.e, false)) {
+  match stat_in(r, r.e, false) {
     Ok(st) => {
       return Run { ...r, e: Ent { ...r.e, lst: st, lhave: ST_OK } };
     },
@@ -978,11 +978,11 @@ function follows_link(e: Ent): bool {
 // The type of the entry, as the walk sees it, without a stat when readdir
 // gave it. A stat that failed leaves the type of readdir in use.
 function type_of(p: Prog, own r: Run): (u32, Run) {
-  if (r.e.have != ST_OK && r.e.dtype != 0u32 && (r.e.dtype != S_IFLNK || !follows(p, r.e))) {
+  if r.e.have != ST_OK && r.e.dtype != 0u32 && (r.e.dtype != S_IFLNK || !follows(p, r.e)) {
     return (r.e.dtype, r);
   }
   r = with_stat(p, r);
-  if (r.e.have != ST_OK) {
+  if r.e.have != ST_OK {
     return (0u32, r);
   }
   return (kind_of(r.e.st), r);
@@ -1018,7 +1018,7 @@ function after_operand(ps: Parser): bool {
 
 // An implicit -a joins two operands that stand next to each other.
 function joined(own ps: Parser): Parser {
-  if (after_operand(ps)) {
+  if after_operand(ps) {
     return Parser { ...ps, toks: ps.toks.append(Tok { kind: T_AND, node: -1, text: "-a", art: false }) };
   }
   return ps;
@@ -1033,7 +1033,7 @@ function add_node(own ps0: Parser, n: Pred, text: string): Parser {
 
 // The argument of the predicate `name`, or the error of a missing one.
 function arg_of(own ps: Parser, name: string): (string, Parser) {
-  if (ps.i >= ps.argv.len()) {
+  if ps.i >= ps.argv.len() {
     fail("missing argument to `" + name + "'");
   }
   let a = ps.argv[ps.i];
@@ -1041,7 +1041,7 @@ function arg_of(own ps: Parser, name: string): (string, Parser) {
 }
 
 function note_test(own ps: Parser, name: string): Parser {
-  if (ps.first_test == "") {
+  if ps.first_test == "" {
     return Parser { ...ps, first_test: name };
   }
   return ps;
@@ -1049,7 +1049,7 @@ function note_test(own ps: Parser, name: string): Parser {
 
 // A global option after a test, as GNU warns of it.
 function global_option(own ps: Parser, name: string): Parser {
-  if (ps.o.warn && ps.first_test != "") {
+  if ps.o.warn && ps.first_test != "" {
     warn("you have specified the global option " + name + " after the argument " + ps.first_test + ", but global options are not positional, i.e., " + name + " affects tests specified before it as well as those specified after it.  Please specify global options before other arguments.");
   }
   return add_node(ps, node(P_TRUE), name);
@@ -1057,14 +1057,14 @@ function global_option(own ps: Parser, name: string): Parser {
 
 function depth_arg(own ps0: Parser, name: string): (i32, Parser) {
   let (a, ps) = arg_of(ps0, name);
-  if (a.len() == 0 || !digit(a[0] as i32)) {
+  if a.len() == 0 || !digit(a[0] as i32) {
     fail("Expected a positive decimal integer argument to " + name + ", but got " + q(a));
   }
   let v = decimal(a, 0, a.len(), 2147483647i64);
-  if (v == -2i64) {
+  if v == -2i64 {
     fail(a + ": " + gnu.erange_text());
   }
-  if (v < 0i64) {
+  if v < 0i64 {
     fail("Expected a positive decimal integer argument to " + name + ", but got " + q(a));
   }
   return (v as i32, ps);
@@ -1072,13 +1072,13 @@ function depth_arg(own ps0: Parser, name: string): (i32, Parser) {
 
 // A number of -links, -inum, -uid or -gid, with its comparison.
 function count_arg(own ps0: Parser, name: string): (i32, u64, Parser) {
-  if (ps0.i >= ps0.argv.len()) {
+  if ps0.i >= ps0.argv.len() {
     fail("invalid argument `" + name + "' to `" + name + "'");
   }
   let (a, ps) = arg_of(ps0, name);
   let (cmp, skip) = cmp_of(a);
   let (v, status) = gnu.parse_number(slice_unchecked(a, skip, a.len()).to_owned());
-  if (status != 0) {
+  if status != 0 {
     fail("invalid argument `" + a + "' to `" + name + "'");
   }
   return (cmp, v, ps);
@@ -1086,8 +1086,8 @@ function count_arg(own ps0: Parser, name: string): (i32, u64, Parser) {
 
 function name_test(own ps0: Parser, name: string, fold: bool): Parser {
   let (pat, ps) = arg_of(ps0, name);
-  if (ps.o.warn && pat.contains("/")) {
-    let other = if (fold) { "-iwholename" } else { "-wholename" };
+  if ps.o.warn && pat.contains("/") {
+    let other = if fold { "-iwholename" } else { "-wholename" };
     warn("'" + name + "' matches against basenames only, but the given pattern contains a directory separator ('/'), thus the expression will evaluate to false all the time.  Did you mean '" + other + "'?");
   }
   let g = ps.globs.len();
@@ -1099,8 +1099,8 @@ function path_test(own ps0: Parser, name: string, fold: bool, kind: i32): Parser
   let (pat, ps) = arg_of(ps0, name);
   let pattern = glob_new(pat, fold);
   let rate = pattern_rate(pat, false);
-  if (kind == P_PATH && pat.ends_with("/") && !ps.o.posixly_correct) {
-    if (!ps.start_paths.any((path: string): bool => glob_match(pattern, path, 0))) {
+  if kind == P_PATH && pat.ends_with("/") && !ps.o.posixly_correct {
+    if !ps.start_paths.any((path: string): bool => glob_match(pattern, path, 0)) {
       warn(name + " " + pat + " will not match anything because it ends with /.");
       rate = 0.00000001;
     }
@@ -1108,7 +1108,7 @@ function path_test(own ps0: Parser, name: string, fold: bool, kind: i32): Parser
   let g = ps.globs.len();
   ps = Parser { ...ps, globs: ps.globs.append(pattern) };
   let n = Pred { ...node(kind), a: g };
-  if (kind == P_LNAME) {
+  if kind == P_LNAME {
     return add_node(ps, traits(n, (0.1 * (rate as f64)) as f32, NEED_STAT | NEED_TYPE, false), name);
   }
   return add_node(ps, traits(n, rate, 0, false), name);
@@ -1116,10 +1116,10 @@ function path_test(own ps0: Parser, name: string, fold: bool, kind: i32): Parser
 
 function rx_syntax(kind: i32, fold: bool): bre.Syntax {
   let s = bre.posix_basic();
-  if (kind == RX_EMACS) {
+  if kind == RX_EMACS {
     s = bre.emacs_syntax();
     s = bre.Syntax { ...s, newline_anchor: false };
-  } else if (kind == RX_EXTENDED) {
+  } else if kind == RX_EXTENDED {
     s = bre.Syntax { ...s, extended: true, no_empty_ranges: true };
   } else {
     s = bre.Syntax { ...s, no_empty_ranges: true };
@@ -1130,7 +1130,7 @@ function rx_syntax(kind: i32, fold: bool): bre.Syntax {
 function regex_test(own ps0: Parser, name: string, fold: bool): Parser {
   let (pat, ps) = arg_of(ps0, name);
   let re = bre.bre_compile_syntax(pat, rx_syntax(ps.o.regextype, fold));
-  if (re.err != "") {
+  if re.err != "" {
     fail("failed to compile regular expression '" + pat + "': " + re.err);
   }
   let x = ps.rxs.len();
@@ -1139,7 +1139,7 @@ function regex_test(own ps0: Parser, name: string, fold: bool): Parser {
 }
 
 function regextype_named(t: string): i32 {
-  return match (t) {
+  return match t {
     "findutils-default" | "emacs" => RX_EMACS,
     "ed" | "grep" | "posix-basic" | "posix-minimal-basic" | "sed" => RX_BASIC,
     "gnu-awk" | "posix-awk" | "awk" | "posix-egrep" | "egrep" | "posix-extended" => RX_EXTENDED,
@@ -1150,7 +1150,7 @@ function regextype_named(t: string): i32 {
 function regextype_option(own ps0: Parser): Parser {
   let (t, ps) = arg_of(ps0, "-regextype");
   let k = regextype_named(t);
-  if (k < 0) {
+  if k < 0 {
     let names: string[] = [];
     let wide = locale.utf8();
     for name in ["findutils-default", "ed", "emacs", "gnu-awk", "grep", "posix-awk", "awk", "posix-basic", "posix-egrep", "egrep", "posix-extended", "posix-minimal-basic", "sed"] {
@@ -1164,7 +1164,7 @@ function regextype_option(own ps0: Parser): Parser {
 
 // The type bit of a letter of -type, or 0.
 function type_bit(c: i32): u32 {
-  return match (c) {
+  return match c {
     98 => S_IFBLK,
     99 => S_IFCHR,
     100 => S_IFDIR,
@@ -1181,45 +1181,45 @@ function type_bit(c: i32): u32 {
 // the type bits shifted down.
 function type_test(own ps0: Parser, name: string, kind: i32): Parser {
   let (a, ps) = arg_of(ps0, name);
-  if (a.len() == 0) {
+  if a.len() == 0 {
     fail("Arguments to " + name + " should contain at least one letter");
   }
   let set = 0i64;
   let rate = 0.0 as f32;
   let i = 0;
-  while (i < a.len()) {
+  while i < a.len() {
     let c = a[i] as i32;
     rate = rate + type_rate(c);
     let bit = type_bit(c);
-    if (bit == 0u32) {
+    if bit == 0u32 {
       fail("Unknown argument to " + name + ": " + slice_unchecked(a, i, i + 1));
     }
-    if (c == 68) {
+    if c == 68 {
       fail(name + " D is not supported because Solaris doors are not supported on the platform find was compiled on.");
     }
     let mask = 1i64 << (bit >> 12u32) as i64;
-    if ((set & mask) != 0i64) {
+    if (set & mask) != 0i64 {
       fail("Duplicate file type '" + slice_unchecked(a, i, i + 1) + "' in the argument list to " + name + ".");
     }
     set = set | mask;
     i += 1;
-    if (i < a.len()) {
-      if (a[i] != b',') {
+    if i < a.len() {
+      if a[i] != b',' {
         fail("Must separate multiple arguments to " + name + " using: ','");
       }
       i += 1;
-      if (i >= a.len()) {
+      if i >= a.len() {
         fail("Last file type in list argument to " + name + " is missing, i.e., list is ending on: ','");
       }
     }
   }
-  let needs = if (kind == P_TYPE) { NEED_TYPE } else { NEED_STAT };
+  let needs = if kind == P_TYPE { NEED_TYPE } else { NEED_STAT };
   return add_node(ps, traits(Pred { ...node(kind), num: set }, rate, needs, false), name);
 }
 
 // GNU find's share of the files of each type, from its parser.
 function type_rate(c: i32): f32 {
-  return match (c) {
+  return match c {
     98 => 0.000888 as f32,
     99 => 0.000443 as f32,
     100 => 0.0922 as f32,
@@ -1234,10 +1234,10 @@ function type_rate(c: i32): f32 {
 // GNU's estimate of how often a pattern matches: a pattern with a wildcard
 // matches most files.
 function pattern_rate(pat: string, regex: bool): f32 {
-  let wild = if (regex) { "*?[." } else { "*?[" };
+  let wild = if regex { "*?[." } else { "*?[" };
   let i = 0;
-  while (i < pat.len()) {
-    if (__memchr(wild, pat[i] as i32, 0) >= 0) {
+  while i < pat.len() {
+    if __memchr(wild, pat[i] as i32, 0) >= 0 {
       return 0.8 as f32;
     }
     i += 1;
@@ -1249,10 +1249,10 @@ function pattern_rate(pat: string, regex: bool): f32 {
 // older than 100 days. The days are whole, from the start of the day.
 function time_rate(o: Opts, at: i64): f32 {
   let days = (day_start(o) - at) / DAY;
-  if (days <= 0i64) {
+  if days <= 0i64 {
     return 0.01 as f32;
   }
-  if (days > 100i64) {
+  if days > 100i64 {
     return 0.3 as f32;
   }
   return 0.39 as f32;
@@ -1260,15 +1260,15 @@ function time_rate(o: Opts, at: i64): f32 {
 
 function size_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-size");
-  if (a.len() == 0) {
+  if a.len() == 0 {
     fail("invalid null argument to -size");
   }
   let (cmp, skip) = cmp_of(a);
   let end = a.len();
   let unit = 512i64;
   let last = a[end - 1] as i32;
-  if (!digit(last)) {
-    unit = match (last) {
+  if !digit(last) {
+    unit = match last {
       98 => 512i64,
       99 => 1i64,
       119 => 2i64,
@@ -1277,17 +1277,17 @@ function size_test(own ps0: Parser): Parser {
       71 => 1073741824i64,
       _ => 0i64,
     };
-    if (unit == 0i64) {
+    if unit == 0i64 {
       fail("invalid -size type `" + slice_unchecked(a, end - 1, end) + "'");
     }
     end -= 1;
   }
   let (v, status) = gnu.parse_number(slice_unchecked(a, skip, end).to_owned());
-  if (status != 0) {
+  if status != 0 {
     fail("Invalid argument `" + a + "' to -size");
   }
   let big = v * (unit as u64) > 20480u64;
-  let rate = if (cmp == CMP_EQ) { 0.01 as f32 } else if (cmp == CMP_GT && big || cmp == CMP_LT && !big) { 0.1 as f32 } else { 0.9 as f32 };
+  let rate = if cmp == CMP_EQ { 0.01 as f32 } else if cmp == CMP_GT && big || cmp == CMP_LT && !big { 0.1 as f32 } else { 0.9 as f32 };
   let n = traits(Pred { ...node(P_SIZE), cmp: cmp, num: v as i64, num2: unit, arg: slice_unchecked(a, 0, end) + "", has_arg: true }, rate, NEED_STAT, false);
   return add_node(ps, n, "-size");
 }
@@ -1296,40 +1296,40 @@ function perm_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-perm");
   let how = 0;
   let spec = a;
-  if (a.len() > 0 && (a[0] == b'-' || a[0] == b'/')) {
-    how = if (a[0] == b'-') { 1 } else { 2 };
+  if a.len() > 0 && (a[0] == b'-' || a[0] == b'/') {
+    how = if a[0] == b'-' { 1 } else { 2 };
     spec = slice_unchecked(a, 1, a.len()) + "";
   }
-  if (how == 0 && spec.len() > 1 && spec[0] == b'+' && digit(spec[1] as i32)) {
+  if how == 0 && spec.len() > 1 && spec[0] == b'+' && digit(spec[1] as i32) {
     fail("invalid mode " + q(a));
   }
   let Some(ch) = mode.compile(spec) else {
     fail("invalid mode " + q(a));
     return ps;
   };
-  if (spec.len() > 0 && digit(spec[0] as i32) && decimal(spec, 0, spec.len(), 99999999i64) >= 0i64 && octal_value(spec) > 4095) {
+  if spec.len() > 0 && digit(spec[0] as i32) && decimal(spec, 0, spec.len(), 99999999i64) >= 0i64 && octal_value(spec) > 4095 {
     fail("invalid mode " + q(a));
   }
   let bits = ch.adjust(0, false, 0).mode;
   let dir_bits = ch.adjust(0, true, 0).mode;
   let zero_mask = bits == 0 && dir_bits == 0;
-  if (how == 2 && zero_mask) {
+  if how == 2 && zero_mask {
     warn("you have specified a mode pattern " + a + " (which is equivalent to /000). The meaning of -perm /000 has now been changed to be consistent with -perm -000; that is, while it used to match no files, it now matches all files.");
   }
-  let rate = if (how == 0) { 0.01 as f32 } else if (how == 1) { 0.2 as f32 } else if (zero_mask) { 0.9986 as f32 } else { 0.3 as f32 };
+  let rate = if how == 0 { 0.01 as f32 } else if how == 1 { 0.2 as f32 } else if zero_mask { 0.9986 as f32 } else { 0.3 as f32 };
   return add_node(ps, traits(Pred { ...node(P_PERM), a: how, num: bits as i64, num2: dir_bits as i64 }, rate, NEED_STAT | NEED_TYPE, false), "-perm");
 }
 
 function octal_value(s: string): i32 {
   let v = 0;
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c < 48 || c > 55) {
+    if c < 48 || c > 55 {
       return 99999;
     }
     v = v * 8 + c - 48;
-    if (v > 99999) {
+    if v > 99999 {
       return v;
     }
     i += 1;
@@ -1339,7 +1339,7 @@ function octal_value(s: string): i32 {
 
 // The four times of a file by the letters of -newerXY.
 function time_letter(c: i32): i32 {
-  return match (c) {
+  return match c {
     97 => TIME_A,
     66 => TIME_B,
     99 => TIME_C,
@@ -1349,13 +1349,13 @@ function time_letter(c: i32): i32 {
 }
 
 function time_of(st: FileStat, which: i32): (i64, i64) {
-  if (which == TIME_A) {
+  if which == TIME_A {
     return (st.atime, st.atime_nsec);
   }
-  if (which == TIME_C) {
+  if which == TIME_C {
     return (st.ctime, st.ctime_nsec);
   }
-  if (which == TIME_B) {
+  if which == TIME_B {
     return (st.btime, st.btime_nsec);
   }
   return (st.mtime, st.mtime_nsec);
@@ -1371,7 +1371,7 @@ function birth_known(st: FileStat): bool {
 function ref_stat(ps: Parser, f: string): FileStat {
   let follow = ps.o.follow != FOLLOW_NEVER;
   ref_debug(ps, f);
-  match (stat_entry(follow, f)) {
+  match stat_entry(follow, f) {
     Ok(st) => {
       return st;
     },
@@ -1384,7 +1384,7 @@ function ref_stat(ps: Parser, f: string): FileStat {
 
 // The trace of -D stat for a reference file.
 function ref_debug(ps: Parser, f: string): () {
-  if ((ps.o.dbg & D_STAT) != 0) {
+  if (ps.o.dbg & D_STAT) != 0 {
     debug_stat(ps.o.dbg, f, ps.o.follow != FOLLOW_NEVER && dangling(stat(f)));
   }
 }
@@ -1401,26 +1401,26 @@ function newer_xy(own ps0: Parser, name: string): Parser {
   let y = time_letter(name[7] as i32);
   let literal = name[7] == b't';
   let no_birth = target_os() != "darwin" && (x == TIME_B || y == TIME_B);
-  if (x < 0 || y < 0 && !literal || no_birth) {
-    if (no_birth) {
+  if x < 0 || y < 0 && !literal || no_birth {
+    if no_birth {
       gnu.error("This system does not provide a way to find the birth time of a file.");
     }
     fail("invalid predicate " + "`" + name + "'");
   }
-  if (ps0.i >= ps0.argv.len()) {
+  if ps0.i >= ps0.argv.len() {
     fail("The '" + name + "' test needs an argument");
   }
   let (f, ps) = arg_of(ps0, name);
-  if (literal) {
+  if literal {
     let r = datetime.parse(f, ps.o.now, ps.o.now_nsec, 0i64);
-    if (!r.ok) {
+    if !r.ok {
       fail("I cannot figure out how to interpret " + q(f) + " as a date or time");
     }
     let lit = traits(Pred { ...node(P_NEWER), a: x, num: r.sec, num2: r.nsec, arg: name, has_arg: true }, time_rate(ps.o, r.sec), NEED_STAT | NEED_TYPE, false);
     return add_node(ps, lit, name);
   }
   let st = ref_stat(ps, f);
-  if (y == TIME_B && !birth_known(st)) {
+  if y == TIME_B && !birth_known(st) {
     fail("Cannot obtain birth time of file " + q(f));
   }
   let (sec, nsec) = time_of(st, y);
@@ -1434,20 +1434,20 @@ function age_test(own ps0: Parser, name: string): Parser {
   let (a, ps) = arg_of(ps0, name);
   let which = time_letter(name[1] as i32);
   let minutes = name.ends_with("min");
-  let unit = if (minutes) { 60i64 } else { DAY };
+  let unit = if minutes { 60i64 } else { DAY };
   let (cmp, skip) = cmp_of(a);
   let (ok, v) = parse_real(a, skip);
-  if (!ok) {
+  if !ok {
     fail("invalid argument `" + a + "' to `" + name + "'");
   }
   let origin = day_start(ps.o);
-  if (minutes) {
+  if minutes {
     origin += DAY;
-  } else if (cmp == CMP_LT) {
+  } else if cmp == CMP_LT {
     origin += DAY - 1i64;
   }
   let (sec, nsec) = shift_back(origin, ps.o.now_nsec, v * (unit as f64));
-  if (!minutes && (ps.o.dbg & (D_TREE | D_OPT)) != 0) {
+  if !minutes && (ps.o.dbg & (D_TREE | D_OPT)) != 0 {
     debug_inserting(slice_unchecked(name, 1, name.len()) + "", cmp, sec);
   }
   let n = traits(Pred { ...node(P_AGE), a: which, cmp: cmp, num: sec, num2: nsec, b: unit as i32 }, time_rate(ps.o, sec), NEED_STAT | NEED_TYPE, false);
@@ -1457,7 +1457,7 @@ function age_test(own ps0: Parser, name: string): Parser {
 // The start of the day of the time tests: 24 hours before now, or the
 // start of today with -daystart.
 function day_start(o: Opts): i64 {
-  if (!o.daystart) {
+  if !o.daystart {
     return o.now - DAY;
   }
   let z = tz.local_zone();
@@ -1472,7 +1472,7 @@ function shift_back(sec: i64, nsec: i64, by: f64): (i64, i64) {
   let frac = ((by - whole as f64) * 1000000000.0) as i64;
   let s = sec - whole;
   let n = nsec - frac;
-  if (n < 0i64) {
+  if n < 0i64 {
     n += 1000000000i64;
     s -= 1i64;
   }
@@ -1485,7 +1485,7 @@ function used_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-used");
   let (cmp, skip) = cmp_of(a);
   let (ok, v) = parse_real(a, skip);
-  if (!ok) {
+  if !ok {
     fail("Invalid argument " + a + " to -used");
   }
   let (sec, nsec) = shift_back(0i64, 0i64, 0.0 - v * (DAY as f64));
@@ -1495,28 +1495,28 @@ function used_test(own ps0: Parser): Parser {
 // An account name that failed lookup can still be a decimal ID. GNU find
 // accepts IDs through INT_MAX and checks the entire spelling before its range.
 function numeric_account_id(a: string, group: bool): i64 {
-  if (a.len() == 0) {
-    if (group) {
+  if a.len() == 0 {
+    if group {
       fail("argument to -group is empty, but should be a group name");
     }
     fail("The argument to -user should not be empty");
   }
   let end = 0;
-  while (end < a.len() && digit(a[end] as i32)) {
+  while end < a.len() && digit(a[end] as i32) {
     end += 1;
   }
-  if (end != a.len()) {
-    if (!group) {
+  if end != a.len() {
+    if !group {
       fail(q(a) + " is not the name of a known user");
     }
     let msg = q(a) + " is not the name of an existing group";
-    if (end > 0) {
+    if end > 0 {
       msg += " and it does not look like a numeric group ID because it has the unexpected suffix " + q(slice_unchecked(a, end, a.len()));
     }
     fail(msg);
   }
   let v = decimal(a, 0, end, 2147483647i64);
-  if (v < 0i64) {
+  if v < 0i64 {
     fail(a + ": " + gnu.erange_text());
   }
   return v;
@@ -1524,7 +1524,7 @@ function numeric_account_id(a: string, group: bool): i64 {
 
 function user_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-user");
-  match (pwdb.user_by_name(a)) {
+  match pwdb.user_by_name(a) {
     Some(u) => {
       return add_node(ps, id_node(P_UID, u.uid), "-user");
     },
@@ -1536,7 +1536,7 @@ function user_test(own ps0: Parser): Parser {
 
 function group_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-group");
-  match (pwdb.group_by_name(a)) {
+  match pwdb.group_by_name(a) {
     Some(g) => {
       return add_node(ps, traits(Pred { ...node(P_GID), num: g.gid }, 0.99 as f32, NEED_STAT | NEED_TYPE, false), "-group");
     },
@@ -1548,7 +1548,7 @@ function group_test(own ps0: Parser): Parser {
 
 // A test of a user or group ID. GNU guesses that most files have a small ID.
 function id_node(kind: i32, v: i64): Pred {
-  let rate = if (v as u64 < 100u64) { 0.99 as f32 } else { 0.2 as f32 };
+  let rate = if v as u64 < 100u64 { 0.99 as f32 } else { 0.2 as f32 };
   return traits(Pred { ...node(kind), num: v }, rate, NEED_STAT | NEED_TYPE, false);
 }
 
@@ -1557,8 +1557,8 @@ function samefile_test(own ps0: Parser): Parser {
   let st = ref_stat(ps, f);
   // GNU traces the second stat only after opening the reference for reading.
   let kind = kind_of(st);
-  if ((ps.o.dbg & D_STAT) != 0 && kind != S_IFLNK && kind != S_IFSOCK) {
-    if (target_os() == "wasi") {
+  if (ps.o.dbg & D_STAT) != 0 && kind != S_IFLNK && kind != S_IFSOCK {
+    if target_os() == "wasi" {
       // WASI has no access probe. Keep the trace for the resolved reference.
       ref_debug(ps, f);
     } else {
@@ -1574,17 +1574,17 @@ function samefile_test(own ps0: Parser): Parser {
 // same file share it.
 function out_file(own ps: Parser, f: string): (i32, Parser) {
   let i = 1;
-  while (i < ps.outs.len()) {
-    if (ps.outs[i].name == f) {
+  while i < ps.outs.len() {
+    if ps.outs[i].name == f {
       return (i, ps);
     }
     i += 1;
   }
   let w = ps.writers[0];
-  if (f == "/dev/stderr") {
+  if f == "/dev/stderr" {
     w = Out { sink: Direct(stderr()), h: buf_new(256), kind: OUT_STDERR, name: f, err: cell_new(None) };
-  } else if (f != "/dev/stdout") {
-    match (open_writer(f)) {
+  } else if f != "/dev/stdout" {
+    match open_writer(f) {
       Ok(fw) => {
         w = Out { sink: Direct(fw), h: buf_new(FILE_BLOCK), kind: OUT_FILE, name: f, err: cell_new(None) };
       },
@@ -1601,13 +1601,13 @@ function out_file(own ps: Parser, f: string): (i32, Parser) {
 function print_action(own ps0: Parser, name: string, kind: i32, to_file: bool): Parser {
   let ps = Parser { ...ps0, has_action: true };
   let f = 0;
-  if (to_file) {
+  if to_file {
     let (a, p2) = arg_of(ps, name);
     let (k, p3) = out_file(p2, a);
     ps = p3;
     f = k;
   }
-  if (kind == A_LS) {
+  if kind == A_LS {
     return add_node(ps, traits(Pred { ...node(kind), b: f }, 1.0 as f32, NEED_STAT | NEED_TYPE, true), name);
   }
   return add_node(ps, traits(Pred { ...node(kind), b: f }, 1.0 as f32, 0, true), name);
@@ -1616,10 +1616,10 @@ function print_action(own ps0: Parser, name: string, kind: i32, to_file: bool): 
 function printf_action(own ps0: Parser, name: string, to_file: bool): Parser {
   let ps = Parser { ...ps0, has_action: true };
   let f = 0;
-  if (to_file && ps.i + 1 == ps.argv.len()) {
+  if to_file && ps.i + 1 == ps.argv.len() {
     fail("invalid argument `" + ps.argv[ps.i] + "' to `" + name + "'");
   }
-  if (to_file) {
+  if to_file {
     let (a, p2) = arg_of(ps, name);
     let (k, p3) = out_file(p2, a);
     ps = p3;
@@ -1631,14 +1631,14 @@ function printf_action(own ps0: Parser, name: string, to_file: bool): Parser {
   ps = Parser { ...ps, fmts: ps.fmts.append(compile_format(fmt)), names: true };
   let (cost, needs) = format_needs(fmt);
   let n = traits(Pred { ...node(A_PRINTF), a: x, b: f, cost: cost }, 1.0 as f32, needs, true);
-  if (!to_file) {
+  if !to_file {
     n = Pred { ...n, arg: edited_format(fmt), has_arg: true };
   }
   return add_node(ps, n, name);
 }
 
 function exec_action(own ps0: Parser, name: string): Parser {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     fail("the action " + name + " cannot run here: this system has no processes");
   }
   let ps = Parser { ...ps0, has_action: true };
@@ -1647,45 +1647,45 @@ function exec_action(own ps0: Parser, name: string): Parser {
   let start = ps.i;
   let j = start;
   let plus = false;
-  while (j < ps.argv.len()) {
+  while j < ps.argv.len() {
     let a = ps.argv[j];
-    if (a == ";") {
+    if a == ";" {
       break;
     }
-    if (a == "+" && j > start && ps.argv[j - 1].contains("{}") && !ask) {
+    if a == "+" && j > start && ps.argv[j - 1].contains("{}") && !ask {
       plus = true;
       break;
     }
     j += 1;
   }
-  if (j >= ps.argv.len()) {
+  if j >= ps.argv.len() {
     fail("missing argument to `" + name + "'");
   }
-  if (j == start) {
+  if j == start {
     fail("invalid argument `" + ps.argv[j] + "' to `" + name + "'");
   }
   let words: string[] = [];
   let k = start;
-  while (k < j) {
+  while k < j {
     words = words.append(ps.argv[k]);
     k += 1;
   }
-  if (plus) {
+  if plus {
     let n = 0;
     for w in words {
-      if (w.contains("{}")) {
+      if w.contains("{}") {
         n += 1;
       }
     }
-    if (n > 1) {
+    if n > 1 {
       fail("Only one instance of {} is supported with " + name + " ... +");
     }
     let last = words[words.len() - 1];
-    if (last != "{}") {
+    if last != "{}" {
       fail("In " + q(name + " ... {} +") + " the " + q("{}") + " must appear by itself, but you specified " + q(last));
     }
   }
-  if (dir) {
+  if dir {
     cmdline.check_path_for_execdir(name);
   }
   let x = ps.execs.len();
@@ -1700,52 +1700,52 @@ function format_needs(f: string): (i32, i32) {
   let cost = C_NOTHING;
   let needs = 0;
   let i = 0;
-  while (i < f.len()) {
+  while i < f.len() {
     let c = f[i] as i32;
-    if (c == 92 && i + 1 < f.len() && f[i + 1] == b'c') {
+    if c == 92 && i + 1 < f.len() && f[i + 1] == b'c' {
       break;
     }
-    if (c == 92) {
+    if c == 92 {
       i += 2;
       continue;
     }
-    if (c != 37 || i + 1 >= f.len()) {
+    if c != 37 || i + 1 >= f.len() {
       i += 1;
       continue;
     }
     let j = i + 1;
-    while (j < f.len() && (is_flag(f[j] as i32) || digit(f[j] as i32) || f[j] == b'.')) {
+    while j < f.len() && (is_flag(f[j] as i32) || digit(f[j] as i32) || f[j] == b'.') {
       j += 1;
     }
-    if (j >= f.len()) {
+    if j >= f.len() {
       break;
     }
     let d = f[j] as i32;
     let mine = C_NOTHING;
-    if (time_dir(d) && j + 1 >= f.len()) {
+    if time_dir(d) && j + 1 >= f.len() {
       break;
     }
-    if (d == 105) {
+    if d == 105 {
       needs = needs | NEED_INUM;
       mine = C_INODE;
-    } else if (d == 108) {
+    } else if d == 108 {
       needs = needs | NEED_STAT;
       mine = C_LINK;
-    } else if (d == 121) {
+    } else if d == 121 {
       needs = needs | NEED_TYPE;
       mine = C_TYPE;
-    } else if (d == 90) {
+    } else if d == 90 {
       mine = C_ACCESS;
-    } else if ("aAbBcCDFgGkmMnsStTuUY".contains(str_of_byte(d))) {
+    } else if "aAbBcCDFgGkmMnsStTuUY".contains(str_of_byte(d)) {
       needs = needs | NEED_STAT;
       mine = C_STAT;
     }
-    if (mine > cost) {
+    if mine > cost {
       cost = mine;
     }
     i = j + 1;
   }
-  if ((needs & NEED_STAT) != 0 && cost < C_STAT) {
+  if (needs & NEED_STAT) != 0 && cost < C_STAT {
     cost = C_STAT;
   }
   return (cost, needs);
@@ -1757,19 +1757,19 @@ function format_needs(f: string): (i32, i32) {
 function edited_format(f: string): string {
   let b = f.bytes();
   let i = 0;
-  while (i + 1 < b.len()) {
-    if (b[i] != 92u8) {
+  while i + 1 < b.len() {
+    if b[i] != 92u8 {
       i += 1;
       continue;
     }
     let d = b[i + 1] as i32;
-    if (d == 99) {
+    if d == 99 {
       break;
     }
-    if (d >= 48 && d <= 55) {
+    if d >= 48 && d <= 55 {
       let v = 0;
       let j = i + 1;
-      while (j < b.len() && j < i + 4 && b[j] as i32 >= 48 && b[j] as i32 <= 55) {
+      while j < b.len() && j < i + 4 && b[j] as i32 >= 48 && b[j] as i32 <= 55 {
         v = v * 8 + (b[j] as i32 - 48);
         j += 1;
       }
@@ -1778,13 +1778,13 @@ function edited_format(f: string): string {
       continue;
     }
     let e = escape_byte(d);
-    if (e >= 0) {
+    if e >= 0 {
       b = b.with(i, e as u8);
     }
     i += 2;
   }
   let end = 0;
-  while (end < b.len() && b[end] != 0u8) {
+  while end < b.len() && b[end] != 0u8 {
     end += 1;
   }
   return unsafe { string_from_bytes_range_unchecked(b, 0, end) };
@@ -1794,18 +1794,18 @@ function edited_format(f: string): string {
 // a test that is false in its place.
 function fstype_test(own ps0: Parser, name: string): Parser {
   let (a, ps) = arg_of(ps0, name);
-  if (ps.o.level >= 2 && !used_fs_type(a)) {
-    if ((ps.o.dbg & D_OPT) != 0) {
+  if ps.o.level >= 2 && !used_fs_type(a) {
+    if (ps.o.dbg & D_OPT) != 0 {
       dbg_out("-fstype " + a + " can never succeed, substituting -false\n");
     }
     return add_node(ps, traits(node(P_FALSE), 0.0 as f32, 0, false), name);
   }
-  let rate = if (root_fs_type() == a) { 0.7 as f32 } else { 0.3 as f32 };
+  let rate = if root_fs_type() == a { 0.7 as f32 } else { 0.3 as f32 };
   return add_node(ps, traits(Pred { ...node(P_FSTYPE), s: a }, rate, NEED_STAT | NEED_TYPE, false), name);
 }
 
 function mount_list(): MountEntry[] {
-  if (target_os() != "wasi") {
+  if target_os() != "wasi" {
     if let Ok(ms) = filesystem.mounted() {
       return ms;
     }
@@ -1816,15 +1816,15 @@ function mount_list(): MountEntry[] {
 // GNU's is_used_fs_type. AFS can be in use with no mount. When GNU cannot
 // read the mounts, or reads none, each type can be in use.
 function used_fs_type(fstype: string): bool {
-  if (fstype == "afs") {
+  if fstype == "afs" {
     return true;
   }
   let ms = mount_list();
-  if (ms.len() == 0) {
+  if ms.len() == 0 {
     return true;
   }
   for m in ms {
-    if (m.fstype == fstype) {
+    if m.fstype == fstype {
       return true;
     }
   }
@@ -1837,7 +1837,7 @@ function root_fs_type(): string {
     return "";
   };
   for m in mount_list() {
-    if (m.dev == st.dev) {
+    if m.dev == st.dev {
       return m.fstype;
     }
   }
@@ -1847,11 +1847,11 @@ function root_fs_type(): string {
 // The trace of a stat of -D stat. A stat that follows a link and finds
 // nothing goes back to the link, and -D stat says so.
 function debug_stat(dbg: i32, path: string, fell_back: bool): () {
-  if ((dbg & D_STAT) == 0) {
+  if (dbg & D_STAT) == 0 {
     return;
   }
   dbg_out("debug_stat (" + path + ")\n");
-  if (fell_back) {
+  if fell_back {
     dbg_out("fallback_stat(): stat(" + path + ") failed; falling back on lstat()\n");
   }
 }
@@ -1861,10 +1861,10 @@ function debug_stat(dbg: i32, path: string, fell_back: bool): () {
 function debug_inserting(name: string, cmp: i32, sec: i64): () {
   let z = tz.local_zone();
   let out = "inserting " + name + "\n";
-  if (cmp == CMP_EQ) {
+  if cmp == CMP_EQ {
     out += "    type: eq    >=  " + sec.to_string() + " " + ctime(z, sec);
     out += "                 <  " + (sec + DAY).to_string() + " " + ctime(z, sec + DAY);
-  } else if (cmp == CMP_LT) {
+  } else if cmp == CMP_LT {
     out += "    type: gt     >  " + sec.to_string() + " " + ctime(z, sec);
   } else {
     out += "    type: lt     <  " + sec.to_string() + " " + ctime(z, sec);
@@ -1879,7 +1879,7 @@ function ctime(z: tz.Zone, sec: i64): string {
 
 function context_test(own ps0: Parser): Parser {
   let (a, ps) = arg_of(ps0, "-context");
-  if (!selinux.enabled()) {
+  if !selinux.enabled() {
     fail("invalid predicate -context: SELinux is not enabled.");
   }
   return add_node(ps, traits(Pred { ...node(P_CONTEXT), s: a }, 0.01 as f32, 0, false), "-context");
@@ -1893,7 +1893,7 @@ function files0_option(own ps0: Parser): Parser {
 
 function depth_option(own ps0: Parser, name: string, max: bool): Parser {
   let (v, ps) = depth_arg(ps0, name);
-  if (max) {
+  if max {
     ps = Parser { ...ps, o: Opts { ...ps.o, maxdepth: v } };
   } else {
     ps = Parser { ...ps, o: Opts { ...ps.o, mindepth: v } };
@@ -1904,17 +1904,17 @@ function depth_option(own ps0: Parser, name: string, max: bool): Parser {
 function simple_option(own ps0: Parser, name: string): Parser {
   let ps = ps0;
   let o = ps.o;
-  if (name == "-depth" || name == "-d") {
+  if name == "-depth" || name == "-d" {
     o = Opts { ...o, depth_first: true, explicit_depth: true };
-  } else if (name == "-xdev" || name == "-mount") {
+  } else if name == "-xdev" || name == "-mount" {
     o = Opts { ...o, xdev: true };
-  } else if (name == "-ignore_readdir_race") {
+  } else if name == "-ignore_readdir_race" {
     o = Opts { ...o, ignore_race: true };
-  } else if (name == "-noignore_readdir_race") {
+  } else if name == "-noignore_readdir_race" {
     o = Opts { ...o, ignore_race: false };
   }
   ps = global_option(Parser { ...ps, o: o }, name);
-  if (name == "-d" && ps.o.warn) {
+  if name == "-d" && ps.o.warn {
     warn("the -d option is deprecated; please use -depth instead, because the latter is a POSIX-compliant feature.");
   }
   return ps;
@@ -1923,14 +1923,14 @@ function simple_option(own ps0: Parser, name: string): Parser {
 // A positional option: it acts on what comes after it and is not warned of.
 function positional_option(own ps: Parser, name: string): Parser {
   let o = ps.o;
-  if (name == "-follow") {
+  if name == "-follow" {
     o = Opts { ...o, follow: FOLLOW_ALL };
-  } else if (name == "-warn") {
+  } else if name == "-warn" {
     o = Opts { ...o, warn: !o.posixly_correct };
-  } else if (name == "-nowarn") {
+  } else if name == "-nowarn" {
     o = Opts { ...o, warn: false };
-  } else if (name == "-daystart") {
-    if (!o.daystart) {
+  } else if name == "-daystart" {
+    if !o.daystart {
       o = Opts { ...o, daystart: true };
     }
     return Parser { ...ps, o: o };
@@ -1940,15 +1940,15 @@ function positional_option(own ps: Parser, name: string): Parser {
 
 function count_test(own ps0: Parser, name: string, kind: i32): Parser {
   let (cmp, v, ps) = count_arg(ps0, name);
-  if ((ps.o.dbg & (D_TREE | D_OPT)) != 0) {
-    let how = if (cmp == CMP_EQ) { "eq     =  " } else if (cmp == CMP_GT) { "gt     >  " } else { "lt     <  " };
+  if (ps.o.dbg & (D_TREE | D_OPT)) != 0 {
+    let how = if cmp == CMP_EQ { "eq     =  " } else if cmp == CMP_GT { "gt     >  " } else { "lt     <  " };
     dbg_out("inserting " + slice_unchecked(name, 1, name.len()) + "\n    type: " + how + v.to_string() + "\n");
   }
-  if (kind == P_INUM) {
+  if kind == P_INUM {
     return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v as i64 }, 0.000001 as f32, NEED_INUM, false), name);
   }
-  if (kind == P_LINKS) {
-    let rate = if (v == 1u64) { 0.99 as f32 } else if (v == 2u64) { 0.01 as f32 } else { 0.001 as f32 };
+  if kind == P_LINKS {
+    let rate = if v == 1u64 { 0.99 as f32 } else if v == 2u64 { 0.01 as f32 } else { 0.001 as f32 };
     return add_node(ps, traits(Pred { ...node(kind), cmp: cmp, num: v as i64 }, rate, NEED_STAT | NEED_TYPE, false), name);
   }
   return add_node(ps, Pred { ...id_node(kind, v as i64), cmp: cmp }, name);
@@ -1966,80 +1966,80 @@ function show_version(): () {
 
 // The predicates that only test the file.
 function parse_test(own ps: Parser, name: string): (bool, Parser) {
-  if (name == "-name" || name == "-iname") {
+  if name == "-name" || name == "-iname" {
     return (true, name_test(ps, name, name == "-iname"));
   }
-  if (name == "-path" || name == "-wholename" || name == "-ipath" || name == "-iwholename") {
+  if name == "-path" || name == "-wholename" || name == "-ipath" || name == "-iwholename" {
     return (true, path_test(ps, name, name[1] == b'i', P_PATH));
   }
-  if (name == "-lname" || name == "-ilname") {
+  if name == "-lname" || name == "-ilname" {
     return (true, path_test(ps, name, name == "-ilname", P_LNAME));
   }
-  if (name == "-regex" || name == "-iregex") {
+  if name == "-regex" || name == "-iregex" {
     return (true, regex_test(ps, name, name == "-iregex"));
   }
-  if (name == "-type") {
+  if name == "-type" {
     return (true, type_test(ps, name, P_TYPE));
   }
-  if (name == "-xtype") {
+  if name == "-xtype" {
     return (true, type_test(ps, name, P_XTYPE));
   }
-  if (name == "-size") {
+  if name == "-size" {
     return (true, size_test(ps));
   }
-  if (name == "-perm") {
+  if name == "-perm" {
     return (true, perm_test(ps));
   }
-  if (name == "-links") {
+  if name == "-links" {
     return (true, count_test(ps, name, P_LINKS));
   }
-  if (name == "-inum") {
+  if name == "-inum" {
     return (true, count_test(ps, name, P_INUM));
   }
-  if (name == "-uid") {
+  if name == "-uid" {
     return (true, count_test(ps, name, P_UID));
   }
-  if (name == "-gid") {
+  if name == "-gid" {
     return (true, count_test(ps, name, P_GID));
   }
-  if (name == "-user") {
+  if name == "-user" {
     return (true, user_test(ps));
   }
-  if (name == "-group") {
+  if name == "-group" {
     return (true, group_test(ps));
   }
   return parse_test2(ps, name);
 }
 
 function parse_test2(own ps: Parser, name: string): (bool, Parser) {
-  if (name == "-amin" || name == "-atime" || name == "-cmin" || name == "-ctime" || name == "-mmin" || name == "-mtime") {
+  if name == "-amin" || name == "-atime" || name == "-cmin" || name == "-ctime" || name == "-mmin" || name == "-mtime" {
     return (true, age_test(ps, name));
   }
-  if (name == "-newer") {
+  if name == "-newer" {
     return (true, newer_test(ps, name, TIME_M));
   }
-  if (name == "-anewer") {
+  if name == "-anewer" {
     return (true, newer_test(ps, name, TIME_A));
   }
-  if (name == "-cnewer") {
+  if name == "-cnewer" {
     return (true, newer_test(ps, name, TIME_C));
   }
-  if (name.len() == 8 && name.starts_with("-newer")) {
+  if name.len() == 8 && name.starts_with("-newer") {
     return (true, newer_xy(ps, name));
   }
-  if (name == "-used") {
+  if name == "-used" {
     return (true, used_test(ps));
   }
-  if (name == "-samefile") {
+  if name == "-samefile" {
     return (true, samefile_test(ps));
   }
-  if (name == "-fstype") {
+  if name == "-fstype" {
     return (true, fstype_test(ps, name));
   }
-  if (name == "-context") {
+  if name == "-context" {
     return (true, context_test(ps));
   }
-  let simple = match (name) {
+  let simple = match name {
     "-true" => P_TRUE,
     "-false" => P_FALSE,
     "-nouser" => P_NOUSER,
@@ -2050,15 +2050,15 @@ function parse_test2(own ps: Parser, name: string): (bool, Parser) {
     "-executable" => P_ACCESS,
     _ => -1,
   };
-  if (simple < 0) {
+  if simple < 0 {
     return (false, ps);
   }
-  let bit = match (name) {
+  let bit = match name {
     "-readable" => 4,
     "-writable" => 2,
     _ => 1,
   };
-  let rate = match (name) {
+  let rate = match name {
     "-true" => 1.0 as f32,
     "-false" => 0.0 as f32,
     "-nouser" => 0.001 as f32,
@@ -2067,48 +2067,48 @@ function parse_test2(own ps: Parser, name: string): (bool, Parser) {
     "-executable" => 0.2 as f32,
     _ => 0.9 as f32,
   };
-  let needs = if (simple == P_NOUSER || simple == P_NOGROUP || simple == P_EMPTY) { NEED_STAT | NEED_TYPE } else { 0 };
+  let needs = if simple == P_NOUSER || simple == P_NOGROUP || simple == P_EMPTY { NEED_STAT | NEED_TYPE } else { 0 };
   return (true, add_node(ps, traits(Pred { ...node(simple), a: bit }, rate, needs, false), name));
 }
 
 function parse_action(own ps: Parser, name: string): (bool, Parser) {
-  if (name == "-print") {
+  if name == "-print" {
     return (true, print_action(ps, name, A_PRINT, false));
   }
-  if (name == "-print0") {
+  if name == "-print0" {
     return (true, print_action(ps, name, A_PRINT0, false));
   }
-  if (name == "-fprint") {
+  if name == "-fprint" {
     return (true, print_action(ps, name, A_PRINT, true));
   }
-  if (name == "-fprint0") {
+  if name == "-fprint0" {
     return (true, print_action(ps, name, A_PRINT0, true));
   }
-  if (name == "-ls") {
+  if name == "-ls" {
     return (true, print_action(Parser { ...ps, names: true }, name, A_LS, false));
   }
-  if (name == "-fls") {
+  if name == "-fls" {
     return (true, print_action(Parser { ...ps, names: true }, name, A_LS, true));
   }
-  if (name == "-printf") {
+  if name == "-printf" {
     return (true, printf_action(ps, name, false));
   }
-  if (name == "-fprintf") {
+  if name == "-fprintf" {
     return (true, printf_action(ps, name, true));
   }
-  if (name == "-exec" || name == "-execdir" || name == "-ok" || name == "-okdir") {
+  if name == "-exec" || name == "-execdir" || name == "-ok" || name == "-okdir" {
     return (true, exec_action(ps, name));
   }
-  if (name == "-prune") {
+  if name == "-prune" {
     let o = Opts { ...ps.o, prune: true };
-    let needs = if (ps.o.depth_first) { 0 } else { NEED_STAT | NEED_TYPE };
+    let needs = if ps.o.depth_first { 0 } else { NEED_STAT | NEED_TYPE };
     let p2 = add_node(Parser { ...ps, o: o }, traits(node(A_PRUNE), 1.0 as f32, needs, true), name);
     return (true, p2);
   }
-  if (name == "-quit") {
+  if name == "-quit" {
     return (true, add_node(ps, traits(node(A_QUIT), 1.0 as f32, 0, true), name));
   }
-  if (name == "-delete") {
+  if name == "-delete" {
     let o2 = Opts { ...ps.o, delete: true, depth_first: true };
     let p3 = add_node(Parser { ...ps, has_action: true, o: o2 }, traits(node(A_DELETE), 1.0 as f32, 0, true), name);
     return (true, p3);
@@ -2117,28 +2117,28 @@ function parse_action(own ps: Parser, name: string): (bool, Parser) {
 }
 
 function parse_option(own ps: Parser, name: string): (bool, Parser) {
-  if (name == "-maxdepth") {
+  if name == "-maxdepth" {
     return (true, depth_option(ps, name, true));
   }
-  if (name == "-mindepth") {
+  if name == "-mindepth" {
     return (true, depth_option(ps, name, false));
   }
-  if (name == "-depth" || name == "-d" || name == "-xdev" || name == "-mount" || name == "-noleaf" || name == "-ignore_readdir_race" || name == "-noignore_readdir_race") {
+  if name == "-depth" || name == "-d" || name == "-xdev" || name == "-mount" || name == "-noleaf" || name == "-ignore_readdir_race" || name == "-noignore_readdir_race" {
     return (true, simple_option(ps, name));
   }
-  if (name == "-files0-from") {
+  if name == "-files0-from" {
     return (true, files0_option(ps));
   }
-  if (name == "-follow" || name == "-warn" || name == "-nowarn" || name == "-daystart") {
+  if name == "-follow" || name == "-warn" || name == "-nowarn" || name == "-daystart" {
     return (true, positional_option(ps, name));
   }
-  if (name == "-regextype") {
+  if name == "-regextype" {
     return (true, regextype_option(ps));
   }
-  if (name == "-help" || name == "--help") {
+  if name == "-help" || name == "--help" {
     show_help();
   }
-  if (name == "-version" || name == "--version") {
+  if name == "-version" || name == "--version" {
     show_version();
   }
   return (false, ps);
@@ -2149,7 +2149,7 @@ function add_tok(own ps: Parser, kind: i32, text: string): Parser {
 }
 
 function operator_kind(a: string): i32 {
-  return match (a) {
+  return match a {
     "!" | "-not" => T_NOT,
     "-a" | "-and" => T_AND,
     "-o" | "-or" => T_OR,
@@ -2170,7 +2170,7 @@ function ends_operand(t: Tok): bool {
 function stray(ps: Parser, a: string): () {
   gnu.error("paths must precede expression: `" + a + "'");
   let exists = false;
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     if let Ok(_) = stat(a) {
       exists = true;
     }
@@ -2179,7 +2179,7 @@ function stray(ps: Parser, a: string): () {
       exists = true;
     }
   }
-  if (exists) {
+  if exists {
     gnu.error("possible unquoted pattern after predicate `" + ps.last_pred + "'?");
   }
   exit(1);
@@ -2189,28 +2189,28 @@ function parse_one(own ps0: Parser): Parser {
   let a = ps0.argv[ps0.i] + "";
   let ps = Parser { ...ps0, i: ps0.i + 1, last_arg: a };
   let op = operator_kind(a);
-  if (op == T_OPEN || op == T_NOT) {
+  if op == T_OPEN || op == T_NOT {
     ps = joined(ps);
   }
-  if (op >= 0) {
+  if op >= 0 {
     ps = note_test(ps, a);
     return add_tok(Parser { ...ps, last_pred: a }, op, a);
   }
-  if (a.len() < 2 || a[0] != b'-') {
+  if a.len() < 2 || a[0] != b'-' {
     stray(ps, a);
   }
   let start = ps.i;
   let before = ps.toks.len();
   let r1: (bool, Parser) = parse_option(ps, a);
-  if (r1.0) {
+  if r1.0 {
     return name_last(r1.1, a, start, before);
   }
   let r2: (bool, Parser) = parse_test(note_test(r1.1, a), a);
-  if (r2.0) {
+  if r2.0 {
     return name_last(r2.1, a, start, before);
   }
   let r3: (bool, Parser) = parse_action(r2.1, a);
-  if (r3.0) {
+  if r3.0 {
     return name_last(r3.1, a, start, before);
   }
   fail("unknown predicate `" + a + "'");
@@ -2223,20 +2223,20 @@ function parse_one(own ps0: Parser): Parser {
 function name_last(own ps0: Parser, name: string, start: i32, before: i32): Parser {
   let ps = Parser { ...ps0, last_pred: name };
   let n = ps.toks.len();
-  if (n == 0) {
+  if n == 0 {
     return ps;
   }
   let tok = ps.toks[n - 1];
-  if (tok.kind != T_PRED) {
+  if tok.kind != T_PRED {
     let (_, kept) = ps.toks.swap_at(n - 1, Tok { ...tok, text: name });
     return Parser { ...ps, toks: kept };
   }
   let nd = ps.nodes[tok.node];
   let fresh = n > before;
   let renamed = Pred { ...nd, name: name };
-  if (!fresh || !nd.has_arg) {
+  if !fresh || !nd.has_arg {
     let took = ps.i > start;
-    renamed = Pred { ...renamed, arg: if (took) { ps.argv[start] } else { "" }, has_arg: took };
+    renamed = Pred { ...renamed, arg: if took { ps.argv[start] } else { "" }, has_arg: took };
   }
   let (_, nodes) = ps.nodes.swap_at(tok.node, renamed);
   return Parser { ...ps, nodes: nodes };
@@ -2249,7 +2249,7 @@ struct Tree { nodes: Pred[], toks: Tok[], i: i32 }
 
 // The precedence of a token, as GNU find gives it to the item.
 function prec_of(kind: i32): i32 {
-  return match (kind) {
+  return match kind {
     T_COMMA => PREC_COMMA,
     T_OR => PREC_OR,
     T_AND => PREC_AND,
@@ -2259,7 +2259,7 @@ function prec_of(kind: i32): i32 {
 }
 
 function op_node(kind: i32): i32 {
-  return match (kind) {
+  return match kind {
     T_COMMA => N_COMMA,
     T_OR => N_OR,
     T_NOT => N_NOT,
@@ -2274,7 +2274,7 @@ function is_operator(t: Tok): bool {
 // The name of a token: its word, or the name of its node.
 function tok_name(t: Tree, k: i32): string {
   let tok = t.toks[k];
-  if (tok.kind == T_PRED) {
+  if tok.kind == T_PRED {
     return t.nodes[tok.node].name;
   }
   return tok.text;
@@ -2294,40 +2294,40 @@ function op_from(t: Tree, k: i32, l: i32, r: i32): Pred {
 // more tightly than `prev_prec`. `prev` is the token before the operand,
 // or -1, for the messages of an empty operand.
 function get_expr(own t: Tree, prev_prec: i32, prev: i32): (i32, Tree) {
-  if (t.i >= t.toks.len()) {
+  if t.i >= t.toks.len() {
     fail("invalid expression");
   }
   let at = t.i;
   let tok = t.toks[at];
   let next = -1;
-  if (tok.kind == T_PRED) {
+  if tok.kind == T_PRED {
     next = tok.node;
     t = Tree { ...t, i: at + 1 };
-  } else if (tok.kind == T_NOT) {
+  } else if tok.kind == T_NOT {
     let (x, t2) = get_expr(Tree { ...t, i: at + 1 }, PREC_NEGATE, at);
     let made_node = op_from(t2, at, -1, x);
     let (made, t3) = new_node(t2, made_node);
     next = made;
     t = t3;
-  } else if (tok.kind == T_OPEN) {
-    if (at + 1 >= t.toks.len() || t.toks[at + 1].art) {
+  } else if tok.kind == T_OPEN {
+    if at + 1 >= t.toks.len() || t.toks[at + 1].art {
       fail("invalid expression; expected to find a ')' but didn't see one. Perhaps you need an extra predicate after '" + tok_name(t, at) + "'");
     }
-    if (t.toks[at + 1].kind == T_CLOSE) {
+    if t.toks[at + 1].kind == T_CLOSE {
       fail("invalid expression; empty parentheses are not allowed.");
     }
     let (y, t4) = get_expr(Tree { ...t, i: at + 1 }, PREC_NO, at);
-    if (t4.i >= t4.toks.len() || t4.toks[t4.i].kind != T_CLOSE) {
+    if t4.i >= t4.toks.len() || t4.toks[t4.i].kind != T_CLOSE {
       fail("invalid expression; I was expecting to find a ')' somewhere but did not see one.");
     }
     next = y;
     t = Tree { ...t4, i: t4.i + 1 };
-  } else if (tok.kind == T_CLOSE) {
-    if (prev < 0) {
+  } else if tok.kind == T_CLOSE {
+    if prev < 0 {
       fail("invalid expression: expected expression before closing parentheses '" + tok_name(t, at) + "'.");
     }
-    if (is_operator(t.toks[prev])) {
-      if (tok.art) {
+    if is_operator(t.toks[prev]) {
+      if tok.art {
         fail("expected an expression after '" + tok_name(t, prev) + "'");
       }
       fail("expected an expression between '" + tok_name(t, prev) + "' and ')'");
@@ -2336,7 +2336,7 @@ function get_expr(own t: Tree, prev_prec: i32, prev: i32): (i32, Tree) {
   } else {
     fail("invalid expression; you have used a binary operator '" + tok_name(t, at) + "' with nothing before it.");
   }
-  if (t.i < t.toks.len() && prec_of(t.toks[t.i].kind) > prev_prec) {
+  if t.i < t.toks.len() && prec_of(t.toks[t.i].kind) > prev_prec {
     return scan_rest(t, next, prev_prec);
   }
   return (next, t);
@@ -2346,10 +2346,10 @@ function get_expr(own t: Tree, prev_prec: i32, prev: i32): (i32, Tree) {
 function scan_rest(own t0: Tree, head: i32, prev_prec: i32): (i32, Tree) {
   let t = t0;
   let tree = head;
-  while (t.i < t.toks.len() && prec_of(t.toks[t.i].kind) > prev_prec) {
+  while t.i < t.toks.len() && prec_of(t.toks[t.i].kind) > prev_prec {
     let at = t.i;
     let kind = t.toks[at].kind;
-    if (kind != T_AND && kind != T_OR && kind != T_COMMA) {
+    if kind != T_AND && kind != T_OR && kind != T_COMMA {
       fail("invalid expression");
     }
     let (rhs, t2) = get_expr(Tree { ...t, i: at + 1 }, prec_of(kind), at);
@@ -2364,13 +2364,13 @@ function scan_rest(own t0: Tree, head: i32, prev_prec: i32): (i32, Tree) {
 // The tokens of the expression. GNU find puts an expression without an
 // action in parentheses, and adds -a -print after it.
 function full_tokens(own ps: Parser): (Tok[], Pred[]) {
-  if (ps.has_action) {
+  if ps.has_action {
     return (ps.toks, ps.nodes);
   }
   let pr = ps.nodes.len();
   let nodes = ps.nodes.append(traits(Pred { ...node(A_PRINT), name: "-print" }, 1.0 as f32, 0, true));
   let print_tok = Tok { kind: T_PRED, node: pr, text: "-print", art: true };
-  if (ps.toks.len() == 0) {
+  if ps.toks.len() == 0 {
     return ([print_tok], nodes);
   }
   let toks = [Tok { kind: T_OPEN, node: -1, text: "(", art: true }].concat(ps.toks);
@@ -2384,7 +2384,7 @@ function build_tree(own ps: Parser): (i32, Pred[]) {
   let clash = ps.o.delete && ps.o.prune && !ps.o.explicit_depth;
   let (toks, nodes) = full_tokens(ps);
   let t = Tree { nodes: nodes, toks: toks, i: 0 };
-  if ((dbg & (D_TREE | D_OPT)) != 0) {
+  if (dbg & (D_TREE | D_OPT)) != 0 {
     let line = "";
     for k in 0..toks.len() {
       line += "[" + tok_name(t, k) + "] ";
@@ -2392,13 +2392,13 @@ function build_tree(own ps: Parser): (i32, Pred[]) {
     dbg_out("Predicate List:\n" + line + "\n");
   }
   let (root, t2) = get_expr(t, PREC_NO, -1);
-  if (t2.i < t2.toks.len()) {
-    if (t2.toks[t2.i].kind == T_CLOSE) {
+  if t2.i < t2.toks.len() {
+    if t2.toks[t2.i].kind == T_CLOSE {
       fail("you have too many ')'");
     }
     fail("unexpected extra predicate '" + tok_name(t2, t2.i) + "'");
   }
-  if (clash) {
+  if clash {
     fail("The -delete action automatically turns on -depth, but -prune does nothing when -depth is in effect.  If you want to carry on anyway, just explicitly use the -depth option.");
   }
   return (root, t2.nodes);
@@ -2427,7 +2427,7 @@ function is_binary(kind: i32): bool {
 }
 
 function node_prec(kind: i32): i32 {
-  return match (kind) {
+  return match kind {
     N_AND => PREC_AND,
     N_OR => PREC_OR,
     N_COMMA => PREC_COMMA,
@@ -2437,20 +2437,20 @@ function node_prec(kind: i32): i32 {
 }
 
 function slot_get(o: Opt, slot: i32): i32 {
-  if (slot < 0) {
+  if slot < 0 {
     return o.root;
   }
   let n = o.nodes[slot / 2];
-  return if (slot % 2 == 0) { n.l } else { n.r };
+  return if slot % 2 == 0 { n.l } else { n.r };
 }
 
 function slot_set(own o: Opt, slot: i32, v: i32): Opt {
-  if (slot < 0) {
+  if slot < 0 {
     return Opt { ...o, root: v };
   }
   let i = slot / 2;
   let n = o.nodes[i];
-  let changed = if (slot % 2 == 0) { Pred { ...n, l: v } } else { Pred { ...n, r: v } };
+  let changed = if slot % 2 == 0 { Pred { ...n, l: v } } else { Pred { ...n, r: v } };
   return Opt { ...o, nodes: o.nodes.with(i, changed) };
 }
 
@@ -2459,17 +2459,17 @@ function set_left(own o: Opt, i: i32, v: i32): Opt {
 }
 
 function constrain(rate: f32): f32 {
-  if (rate > 1.0 as f32) {
+  if rate > 1.0 as f32 {
     return 1.0 as f32;
   }
-  if (rate < 0.0 as f32) {
+  if rate < 0.0 as f32 {
     return 0.0 as f32;
   }
   return rate;
 }
 
 function rate_at(o: Opt, i: i32): f32 {
-  if (i < 0) {
+  if i < 0 {
     return 1.0 as f32;
   }
   return o.nodes[i].rate;
@@ -2478,20 +2478,20 @@ function rate_at(o: Opt, i: i32): f32 {
 // GNU's calculate_derived_rates: the rate of each operator from its operands.
 function derive(own o: Opt, p: i32): Opt {
   let n = o.nodes[p];
-  if (n.r >= 0) {
+  if n.r >= 0 {
     o = derive(o, n.r);
   }
-  if (n.l >= 0) {
+  if n.l >= 0 {
     o = derive(o, n.l);
   }
   let rate = n.rate;
-  if (n.kind == N_NOT) {
+  if n.kind == N_NOT {
     rate = (1.0 - rate_at(o, n.r) as f64) as f32;
-  } else if (n.kind == N_AND) {
+  } else if n.kind == N_AND {
     rate = constrain(rate_at(o, n.r) * rate_at(o, n.l));
-  } else if (n.kind == N_OR) {
+  } else if n.kind == N_OR {
     rate = constrain(rate_at(o, n.r) + rate_at(o, n.l));
-  } else if (n.kind == N_COMMA) {
+  } else if n.kind == N_COMMA {
     rate = 1.0 as f32;
   } else {
     return o;
@@ -2502,32 +2502,32 @@ function derive(own o: Opt, p: i32): Opt {
 // The cost of a node itself, without the data that it needs.
 function own_cost(execs: cmdline.Spec[], n: Pred): i32 {
   let k = n.kind;
-  if (k == P_LNAME) {
+  if k == P_LNAME {
     return C_LINK;
   }
-  if (k == P_TYPE || k == P_XTYPE) {
+  if k == P_TYPE || k == P_XTYPE {
     return C_TYPE;
   }
-  if (k == P_INUM) {
+  if k == P_INUM {
     return C_INODE;
   }
-  if (k == P_ACCESS || k == P_CONTEXT) {
+  if k == P_ACCESS || k == P_CONTEXT {
     return C_ACCESS;
   }
-  if (k == A_PRINTF) {
+  if k == A_PRINTF {
     return n.cost;
   }
-  if (k == A_DELETE) {
+  if k == A_DELETE {
     return C_SYNC;
   }
-  if (k == A_EXEC) {
+  if k == A_EXEC {
     let spec = execs[n.a];
-    if (spec.ask) {
+    if spec.ask {
       return C_USER;
     }
-    return if (spec.plus) { C_EVENTUAL } else { C_IMMEDIATE };
+    return if spec.plus { C_EVENTUAL } else { C_IMMEDIATE };
   }
-  if (k == P_NAME || k == P_PATH || k == P_REGEX || k == P_TRUE || k == P_FALSE || k < P_TRUE || k == A_PRINT || k == A_PRINT0 || k == A_QUIT || k == A_PRUNE) {
+  if k == P_NAME || k == P_PATH || k == P_REGEX || k == P_TRUE || k == P_FALSE || k < P_TRUE || k == A_PRINT || k == A_PRINT0 || k == A_QUIT || k == A_PRUNE {
     return C_NOTHING;
   }
   return C_STAT;
@@ -2537,18 +2537,18 @@ function own_cost(execs: cmdline.Spec[], n: Pred): i32 {
 // cost and the cost of the data that it needs.
 function estimate_costs(execs: cmdline.Spec[], own nodes: Pred[]): Pred[] {
   let i = 0;
-  while (i < nodes.len()) {
+  while i < nodes.len() {
     let n = nodes[i];
-    let data = if ((n.needs & NEED_STAT) != 0) { C_STAT } else if ((n.needs & NEED_INUM) != 0) { C_INODE } else if ((n.needs & NEED_TYPE) != 0) { C_TYPE } else { C_NOTHING };
+    let data = if (n.needs & NEED_STAT) != 0 { C_STAT } else if (n.needs & NEED_INUM) != 0 { C_INODE } else if (n.needs & NEED_TYPE) != 0 { C_TYPE } else { C_NOTHING };
     let inherent = own_cost(execs, n);
-    nodes = nodes.with(i, Pred { ...n, cost: if (inherent > data) { inherent } else { data } });
+    nodes = nodes.with(i, Pred { ...n, cost: if inherent > data { inherent } else { data } });
     i += 1;
   }
   return nodes;
 }
 
 function cost_name(c: i32): string {
-  return match (c) {
+  return match c {
     C_NOTHING => "Nothing",
     C_INODE => "InodeNumber",
     C_TYPE => "Type",
@@ -2564,7 +2564,7 @@ function cost_name(c: i32): string {
 }
 
 function prec_name(p: i32): string {
-  return match (p) {
+  return match p {
     PREC_COMMA => "comma",
     PREC_OR => "or",
     PREC_AND => "and",
@@ -2574,17 +2574,17 @@ function prec_name(p: i32): string {
 }
 
 function type_name(kind: i32): string {
-  if (is_binary(kind)) {
+  if is_binary(kind) {
     return "bi_op";
   }
-  if (kind == N_NOT) {
+  if kind == N_NOT {
     return "uni_op";
   }
   return "primary";
 }
 
 function pred_text(n: Pred): string {
-  if (n.has_arg) {
+  if n.has_arg {
     return n.name + " " + n.arg;
   }
   return n.name;
@@ -2596,22 +2596,22 @@ function indent_of(k: i32): string {
 
 // GNU's print_tree.
 function tree_text(o: Opt, p: i32, indent: i32): string {
-  if (p < 0) {
+  if p < 0 {
     return "";
   }
   let n = o.nodes[p];
   let pad = indent_of(indent);
   let out = pad + "pred=[" + pred_text(n) + "] type=" + type_name(n.kind) + " prec=" + prec_name(node_prec(n.kind));
-  out += " cost=" + cost_name(n.cost) + " est_success_rate=" + fmt_g(n.rate as f64, 4, true) + " " + (if (n.side) { "" } else { "no " }) + "side effects ";
-  if (n.needs != 0) {
+  out += " cost=" + cost_name(n.cost) + " est_success_rate=" + fmt_g(n.rate as f64, 4, true) + " " + (if n.side { "" } else { "no " }) + "side effects ";
+  if n.needs != 0 {
     let parts: string[] = [];
-    if ((n.needs & NEED_STAT) != 0) {
+    if (n.needs & NEED_STAT) != 0 {
       parts = parts.append("stat");
     }
-    if ((n.needs & NEED_INUM) != 0) {
+    if (n.needs & NEED_INUM) != 0 {
       parts = parts.append("inode");
     }
-    if ((n.needs & NEED_TYPE) != 0) {
+    if (n.needs & NEED_TYPE) != 0 {
       parts = parts.append("type");
     }
     out += "Needs " + parts[0];
@@ -2620,16 +2620,16 @@ function tree_text(o: Opt, p: i32, indent: i32): string {
     }
   }
   out += "\n" + pad;
-  if (n.l < 0 && n.r < 0) {
+  if n.l < 0 && n.r < 0 {
     return out + "no children.\n";
   }
-  if (n.l >= 0) {
+  if n.l >= 0 {
     out += "left:\n" + tree_text(o, n.l, indent + 1);
   } else {
     out += "no left.\n";
   }
   out += pad;
-  if (n.r >= 0) {
+  if n.r >= 0 {
     return out + "right:\n" + tree_text(o, n.r, indent + 1);
   }
   return out + "no right.\n";
@@ -2638,25 +2638,25 @@ function tree_text(o: Opt, p: i32, indent: i32): string {
 // GNU's print_optlist: the expression in the order of evaluation, with the
 // counts of each node when `counts` holds them.
 function optlist_text(o: Opt, p: i32, visits: i64[], wins: i64[]): string {
-  if (p < 0) {
+  if p < 0 {
     return "";
   }
   let n = o.nodes[p];
   let out = parenthesised(o, n.l, visits, wins);
-  if ((n.needs & NEED_STAT) != 0) {
+  if (n.needs & NEED_STAT) != 0 {
     out += "[call stat] ";
   }
-  if ((n.needs & NEED_TYPE) != 0) {
+  if (n.needs & NEED_TYPE) != 0 {
     out += "[need type] ";
   }
-  if ((n.needs & NEED_INUM) != 0) {
+  if (n.needs & NEED_INUM) != 0 {
     out += "[need inum] ";
   }
   out += pred_text(n) + " [est success rate " + fmt_g(n.rate as f64, 4, false) + "] ";
-  if (visits.len() > 0) {
+  if visits.len() > 0 {
     let v = visits[p];
     out += "[real success rate " + wins[p].to_string() + "/" + v.to_string();
-    if (v > 0i64) {
+    if v > 0i64 {
       out += "=" + fmt_g(wins[p] as f64 / (v as f64), 4, false) + "] ";
     } else {
       out += "=_] ";
@@ -2666,14 +2666,14 @@ function optlist_text(o: Opt, p: i32, visits: i64[], wins: i64[]): string {
 }
 
 function parenthesised(o: Opt, p: i32, visits: i64[], wins: i64[]): string {
-  if (p < 0) {
+  if p < 0 {
     return "";
   }
   let n = o.nodes[p];
-  if ((n.kind == N_OR || n.kind == N_AND) && n.l < 0) {
+  if (n.kind == N_OR || n.kind == N_AND) && n.l < 0 {
     return parenthesised(o, n.r, visits, wins);
   }
-  if (n.l >= 0 || n.r >= 0) {
+  if n.l >= 0 || n.r >= 0 {
     return " ( " + optlist_text(o, p, visits, wins) + " ) ";
   }
   return optlist_text(o, p, visits, wins);
@@ -2684,9 +2684,9 @@ function parenthesised(o: Opt, p: i32, visits: i64[], wins: i64[]): string {
 function new_parent(own o: Opt, curr: i32, prec: i32, slot: i32): (i32, Opt) {
   let rate = constrain(o.nodes[curr].rate);
   let n = node(N_AND);
-  if (prec == PREC_COMMA) {
+  if prec == PREC_COMMA {
     n = Pred { ...node(N_COMMA), name: ",", rate: 1.0 as f32 };
-  } else if (prec == PREC_OR) {
+  } else if prec == PREC_OR {
     n = Pred { ...node(N_OR), name: "-o", rate: rate };
   } else {
     n = Pred { ...node(N_AND), name: "-a", rate: rate };
@@ -2702,7 +2702,7 @@ function list_insert(own o: Opt, own ls: Lists, k: i32, curr: i32, slot: i32): (
   let below = o.nodes[curr].l;
   let o2 = slot_set(o, slot, below);
   let o3 = set_left(o2, curr, ls.head[k]);
-  let tail = if (ls.tail[k] < 0) { curr } else { ls.tail[k] };
+  let tail = if ls.tail[k] < 0 { curr } else { ls.tail[k] };
   return (o3, Lists { head: ls.head.with(k, curr), tail: ls.tail.with(k, tail) });
 }
 
@@ -2710,45 +2710,45 @@ function list_insert(own o: Opt, own ls: Lists, k: i32, curr: i32, slot: i32): (
 // failures first under -a, and the list back in the tree at `last`.
 function merge_sort(own o: Opt, own ls: Lists, k: i32, last: i32): (Opt, Lists) {
   let head = ls.head[k];
-  if (head < 0) {
+  if head < 0 {
     return (o, ls);
   }
-  if ((o.dbg & D_OPT) != 0) {
+  if (o.dbg & D_OPT) != 0 {
     dbg_out("predlist before merge sort:\n" + tree_text(o, head, 2));
   }
   o = derive(o, head);
   let new_head = -1;
   let new_tail = -1;
-  while (head >= 0) {
+  while head >= 0 {
     let q = head;
     head = o.nodes[head].l;
     o = set_left(o, q, -1);
     let p = new_head;
-    while (p >= 0) {
+    while p >= 0 {
       let want_failure = node_prec(o.nodes[p].kind) != PREC_OR;
       let rp = o.nodes[o.nodes[p].r].rate;
       let rq = o.nodes[o.nodes[q].r].rate;
-      if (want_failure && rp >= rq || !want_failure && rp <= rq) {
+      if want_failure && rp >= rq || !want_failure && rp <= rq {
         break;
       }
       p = o.nodes[p].l;
     }
-    if (p >= 0) {
+    if p >= 0 {
       let after = o.nodes[p].l;
       o = set_left(o, q, after);
-      if (after < 0) {
+      if after < 0 {
         new_tail = q;
       }
       o = set_left(o, p, q);
     } else {
       o = set_left(o, q, new_head);
       new_head = q;
-      if (new_tail < 0) {
+      if new_tail < 0 {
         new_tail = q;
       }
     }
   }
-  if ((o.dbg & D_OPT) != 0) {
+  if (o.dbg & D_OPT) != 0 {
     dbg_out("predlist after merge sort:\n" + tree_text(o, new_head, 2));
   }
   o = derive(o, new_head);
@@ -2760,7 +2760,7 @@ function merge_sort(own o: Opt, own ls: Lists, k: i32, last: i32): (Opt, Lists) 
 
 function merge_lists(own o: Opt, own ls: Lists, last: i32): (Opt, Lists) {
   let k = 0;
-  while (k < ls.head.len()) {
+  while k < ls.head.len() {
     let (o2, ls2) = merge_sort(o, ls, k, last);
     o = o2;
     ls = ls2;
@@ -2783,22 +2783,22 @@ function flag_before_call(): bool {
 // down the left, then the predicates of each run between two side effects
 // in order of cost. The result tells whether the subtree has side effects.
 function opt_expr(own o: Opt, slot: i32): (Opt, bool) {
-  if (slot_get(o, slot) < 0) {
+  if slot_get(o, slot) < 0 {
     return (o, false);
   }
   let prevp = slot;
   let prev_prec = PREC_AND;
   let curr = slot_get(o, prevp);
-  while (o.nodes[curr].l >= 0) {
+  while o.nodes[curr].l >= 0 {
     prevp = 2 * curr;
     prev_prec = node_prec(o.nodes[curr].kind);
     curr = o.nodes[curr].l;
   }
-  if (!is_binary(o.nodes[curr].kind)) {
+  if !is_binary(o.nodes[curr].kind) {
     let (_, o2) = new_parent(o, curr, prev_prec, prevp);
     o = o2;
   }
-  if ((o.dbg & (D_TREE | D_OPT)) != 0) {
+  if (o.dbg & (D_TREE | D_OPT)) != 0 {
     dbg_out("Normalized Eval Tree:\n" + tree_text(o, slot_get(o, slot), 0));
   }
   let empty: i32[] = [];
@@ -2809,50 +2809,50 @@ function opt_expr(own o: Opt, slot: i32): (Opt, bool) {
   let side = false;
   prevp = slot;
   let biop_prec = PREC_NO;
-  if (is_binary(o.nodes[slot_get(o, prevp)].kind)) {
+  if is_binary(o.nodes[slot_get(o, prevp)].kind) {
     biop_prec = node_prec(o.nodes[slot_get(o, prevp)].kind);
   }
-  while (slot_get(o, prevp) >= 0) {
+  while slot_get(o, prevp) >= 0 {
     curr = slot_get(o, prevp);
     let ck = o.nodes[curr].kind;
-    if (is_binary(ck) && node_prec(ck) != biop_prec) {
+    if is_binary(ck) && node_prec(ck) != biop_prec {
       let (made, o3) = new_parent(o, curr, biop_prec, prevp);
       curr = made;
       o = o3;
     }
     let right = o.nodes[curr].r;
     let rn = o.nodes[right];
-    if (rn.kind == N_NOT) {
+    if rn.kind == N_NOT {
       let (o4, s4) = opt_expr(o, 2 * right + 1);
       o = Opt { ...o4, nodes: o4.nodes.with(right, Pred { ...o4.nodes[right], side: s4 }) };
-    } else if (is_binary(rn.kind)) {
+    } else if is_binary(rn.kind) {
       let (o5, s5) = opt_expr(o, 2 * curr + 1);
-      let flagged = if (flag_before_call()) { right } else { o5.nodes[curr].r };
+      let flagged = if flag_before_call() { right } else { o5.nodes[curr].r };
       o = Opt { ...o5, nodes: o5.nodes.with(flagged, Pred { ...o5.nodes[flagged], side: s5 }) };
-    } else if (!rn.side && o.nodes[curr].kind != N_COMMA) {
+    } else if !rn.side && o.nodes[curr].kind != N_COMMA {
       let k = -1;
-      let cheap = if (o.level == 0) { rn.kind == P_NAME || rn.kind == P_PATH } else { rn.cost == C_NOTHING };
-      if (cheap) {
-        if ((o.dbg & D_OPT) != 0) {
+      let cheap = if o.level == 0 { rn.kind == P_NAME || rn.kind == P_PATH } else { rn.cost == C_NOTHING };
+      if cheap {
+        if (o.dbg & D_OPT) != 0 {
           dbg_out("-O" + o.level.to_string() + ": promoting cheap predicate " + pred_text(rn) + " into name_list\n");
         }
         k = 0;
-      } else if (o.level == 0 && rn.kind == P_REGEX) {
+      } else if o.level == 0 && rn.kind == P_REGEX {
         k = 1;
-      } else if (o.level > 2 || o.level > 1 && (rn.cost == C_TYPE || rn.cost == C_INODE) && (rn.needs & NEED_STAT) == 0) {
-        if ((o.dbg & D_OPT) != 0) {
+      } else if o.level > 2 || o.level > 1 && (rn.cost == C_TYPE || rn.cost == C_INODE) && (rn.needs & NEED_STAT) == 0 {
+        if (o.dbg & D_OPT) != 0 {
           dbg_out("-O" + o.level.to_string() + ": categorising predicate " + pred_text(rn) + " by cost (" + cost_name(rn.cost) + ")\n");
         }
         k = rn.cost + 2;
       }
-      if (k >= 0) {
+      if k >= 0 {
         let (o6, ls6) = list_insert(o, ls, k, curr, prevp);
         o = o6;
         ls = ls6;
         continue;
       }
     }
-    if (o.nodes[o.nodes[curr].r].side) {
+    if o.nodes[o.nodes[curr].r].side {
       let (o7, ls7) = merge_lists(o, ls, prevp);
       o = o7;
       ls = ls7;
@@ -2865,7 +2865,7 @@ function opt_expr(own o: Opt, slot: i32): (Opt, bool) {
 }
 
 function subtree_side(o: Opt, p: i32): bool {
-  if (p < 0) {
+  if p < 0 {
     return false;
   }
   let n = o.nodes[p];
@@ -2873,7 +2873,7 @@ function subtree_side(o: Opt, p: i32): bool {
 }
 
 function worst_cost(o: Opt, p: i32): i32 {
-  if (p < 0) {
+  if p < 0 {
     return 0;
   }
   let n = o.nodes[p];
@@ -2886,48 +2886,48 @@ function worst_cost(o: Opt, p: i32): i32 {
 function arm_swap(own o: Opt, p: i32): (Opt, bool) {
   let n = o.nodes[p];
   let reason = "";
-  if (!is_binary(n.kind)) {
+  if !is_binary(n.kind) {
     reason = "Not a binary operation";
-  } else if (n.l < 0 || n.r < 0) {
+  } else if n.l < 0 || n.r < 0 {
     reason = "Doesn't have two arms";
-  } else if (o.nodes[n.l].r < 0) {
+  } else if o.nodes[n.l].r < 0 {
     reason = "Left arm has no child on RHS";
   }
   let pl = -1;
   let pr = -1;
   let lc = 0;
   let rc = 0;
-  if (reason == "") {
+  if reason == "" {
     pl = o.nodes[n.l].r;
     pr = n.r;
-    if (subtree_side(o, pl)) {
+    if subtree_side(o, pl) {
       reason = "Left subtree has side-effects";
-    } else if (subtree_side(o, pr)) {
+    } else if subtree_side(o, pr) {
       reason = "Right subtree has side-effects";
     } else {
       lc = worst_cost(o, pl);
       rc = worst_cost(o, pr);
-      if (lc < rc) {
+      if lc < rc {
         reason = "efficient as-is";
       }
     }
   }
-  if (reason == "") {
+  if reason == "" {
     let want = true;
-    if (lc == rc) {
+    if lc == rc {
       let l = o.nodes[pl].rate;
       let r = o.nodes[pr].rate;
-      if ((o.dbg & D_OPT) != 0) {
+      if (o.dbg & D_OPT) != 0 {
         dbg_out("Success rates: l=" + fmt_f(l as f64) + ", r=" + fmt_f(r as f64) + "\n");
       }
-      if (n.kind == N_OR) {
+      if n.kind == N_OR {
         want = r < l;
-        if (!want) {
+        if !want {
           reason = "Operation is OR; right success rate >= left";
         }
-      } else if (n.kind == N_AND) {
+      } else if n.kind == N_AND {
         want = r > l;
-        if (!want) {
+        if !want {
           reason = "Operation is AND; right success rate <= left";
         }
       } else {
@@ -2935,15 +2935,15 @@ function arm_swap(own o: Opt, p: i32): (Opt, bool) {
         reason = "Not 'AND' or 'OR'";
       }
     }
-    if (want) {
-      if ((o.dbg & D_OPT) != 0) {
+    if want {
+      if (o.dbg & D_OPT) != 0 {
         dbg_out("Performing arm swap on:\n" + tree_text(o, p, 0));
       }
       let o2 = slot_set(o, 2 * n.l + 1, pr);
       return (slot_set(o2, 2 * p + 1, pl), true);
     }
   }
-  if ((o.dbg & D_OPT) != 0) {
+  if (o.dbg & D_OPT) != 0 {
     dbg_out("Not an arm swap candidate (" + reason + "):\n" + tree_text(o, p, 0));
   }
   return (o, false);
@@ -2951,13 +2951,13 @@ function arm_swap(own o: Opt, p: i32): (Opt, bool) {
 
 // GNU's do_arm_swaps: a node until it needs no swap, then its operands.
 function arm_swaps(own o: Opt, p: i32): Opt {
-  if (p < 0) {
+  if p < 0 {
     return o;
   }
   loop {
     let (o2, swapped) = arm_swap(o, p);
     o = o2;
-    if (!swapped) {
+    if !swapped {
       break;
     }
   }
@@ -2971,16 +2971,16 @@ function arm_swaps(own o: Opt, p: i32): Opt {
 function optimise(own nodes0: Pred[], root: i32, o0: Opts, execs: cmdline.Spec[]): (Pred[], i32) {
   let o = derive(Opt { nodes: nodes0, root: root, level: o0.level, dbg: o0.dbg }, root);
   let show = (o.dbg & (D_TREE | D_OPT)) != 0;
-  if (show) {
+  if show {
     dbg_out("Eval Tree:\n" + tree_text(o, o.root, 0));
   }
   o = Opt { ...o, nodes: estimate_costs(execs, o.nodes) };
   let (o2, _) = opt_expr(o, -1);
   let top = o2.root;
   let o3 = arm_swaps(o2, top);
-  if (show) {
+  if show {
     let none: i64[] = [];
-    let counts = if ((o3.dbg & D_RATES) != 0) { zeros(o3.nodes.len()) } else { none };
+    let counts = if (o3.dbg & D_RATES) != 0 { zeros(o3.nodes.len()) } else { none };
     dbg_out("Optimized Eval Tree:\n" + tree_text(o3, o3.root, 0) + "Optimized command line:\n" + optlist_text(o3, o3.root, counts, counts) + "\n");
   }
   return (o3.nodes, o3.root);
@@ -3002,12 +3002,12 @@ function exact_digits(v: f64): (string, i32) {
   let bits = f64_bits(v);
   let e = (bits >> 52i64 & 2047i64) as i32;
   let m = bits & 4503599627370495i64;
-  if (e != 0) {
+  if e != 0 {
     m = m | 4503599627370496i64;
   }
-  let e2 = if (e == 0) { -1074 } else { e - 1075 };
+  let e2 = if e == 0 { -1074 } else { e - 1075 };
   let big = bigint.from_i64(m);
-  if (e2 >= 0) {
+  if e2 >= 0 {
     return (big.shl(e2).to_string(), 0);
   }
   return (big.mul_pow5(0 - e2).to_string(), 0 - e2);
@@ -3016,18 +3016,18 @@ function exact_digits(v: f64): (string, i32) {
 // The first `keep` digits of `ds`, rounded to nearest with ties to even.
 // The flag tells that the result has one more digit than it kept.
 function round_digits(ds: string, keep: i32): (string, bool) {
-  if (keep >= ds.len()) {
+  if keep >= ds.len() {
     return (ds + repeat_byte(48, keep - ds.len()), false);
   }
   let up = false;
-  if (keep >= 0) {
+  if keep >= 0 {
     let c = ds[keep] as i32;
-    if (c > 53) {
+    if c > 53 {
       up = true;
-    } else if (c == 53) {
+    } else if c == 53 {
       let rest = false;
       for j in keep + 1..ds.len() {
-        if (ds[j] != b'0') {
+        if ds[j] != b'0' {
           rest = true;
         }
       }
@@ -3035,25 +3035,25 @@ function round_digits(ds: string, keep: i32): (string, bool) {
       up = rest || odd;
     }
   }
-  let kept = if (keep > 0) { slice_unchecked(ds, 0, keep) + "" } else { "" };
-  if (!up) {
+  let kept = if keep > 0 { slice_unchecked(ds, 0, keep) + "" } else { "" };
+  if !up {
     return (kept, false);
   }
   let h = buf_new(keep + 1);
   let carry = 1;
   let digits: i32[] = [];
   let i = kept.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let d = kept[i] as i32 - 48 + carry;
-    carry = if (d == 10) { 1 } else { 0 };
-    digits = digits.append(if (d == 10) { 0 } else { d });
+    carry = if d == 10 { 1 } else { 0 };
+    digits = digits.append(if d == 10 { 0 } else { d });
     i -= 1;
   }
-  if (carry == 1) {
+  if carry == 1 {
     buf_push_byte(h, 49);
   }
   let k = digits.len() - 1;
-  while (k >= 0) {
+  while k >= 0 {
     buf_push_byte(h, 48 + digits[k]);
     k -= 1;
   }
@@ -3063,14 +3063,14 @@ function round_digits(ds: string, keep: i32): (string, bool) {
 }
 
 function strip_point_zeros(s: string): string {
-  if (__memchr(s, 46, 0) < 0) {
+  if __memchr(s, 46, 0) < 0 {
     return s;
   }
   let n = s.len();
-  while (n > 0 && s[n - 1] == b'0') {
+  while n > 0 && s[n - 1] == b'0' {
     n -= 1;
   }
-  if (n > 0 && s[n - 1] == b'.') {
+  if n > 0 && s[n - 1] == b'.' {
     n -= 1;
   }
   return slice_unchecked(s, 0, n) + "";
@@ -3078,40 +3078,40 @@ function strip_point_zeros(s: string): string {
 
 // %.<prec>g, and %#.<prec>g with `alt`, of v >= 0.
 function fmt_g(v: f64, prec0: i32, alt: bool): string {
-  let prec = if (prec0 == 0) { 1 } else { prec0 };
-  if (v == 0.0) {
-    if (alt) {
+  let prec = if prec0 == 0 { 1 } else { prec0 };
+  if v == 0.0 {
+    if alt {
       return "0." + repeat_byte(48, prec - 1);
     }
     return "0";
   }
   let (ds0, frac) = exact_digits(v);
   let lead = 0;
-  while (lead < ds0.len() - 1 && ds0[lead] == b'0') {
+  while lead < ds0.len() - 1 && ds0[lead] == b'0' {
     lead += 1;
   }
   let ds = slice_unchecked(ds0, lead, ds0.len()) + "";
   let x = ds.len() - 1 - frac;
   let (g, longer) = round_digits(ds, prec);
-  if (longer) {
+  if longer {
     g = slice_unchecked(g, 0, prec) + "";
     x += 1;
   }
   let out = "";
-  if (x < -4 || x >= prec) {
+  if x < -4 || x >= prec {
     out = slice_unchecked(g, 0, 1) + "." + slice_unchecked(g, 1, prec) + "";
-    if (!alt) {
+    if !alt {
       out = strip_point_zeros(out);
     }
-    let ax = if (x < 0) { 0 - x } else { x };
-    return out + (if (x < 0) { "e-" } else { "e+" }) + (if (ax < 10) { "0" } else { "" }) + ax.to_string();
+    let ax = if x < 0 { 0 - x } else { x };
+    return out + (if x < 0 { "e-" } else { "e+" }) + (if ax < 10 { "0" } else { "" }) + ax.to_string();
   }
-  if (x >= 0) {
+  if x >= 0 {
     out = slice_unchecked(g, 0, x + 1) + "." + slice_unchecked(g, x + 1, prec);
   } else {
     out = "0." + repeat_byte(48, -1 - x) + g;
   }
-  if (!alt) {
+  if !alt {
     out = strip_point_zeros(out);
   }
   return out;
@@ -3122,7 +3122,7 @@ function fmt_f(v: f64): string {
   let (ds, frac) = exact_digits(v);
   let keep = ds.len() - frac + 6;
   let (g, _) = round_digits(ds, keep);
-  if (g.len() < 7) {
+  if g.len() < 7 {
     g = repeat_byte(48, 7 - g.len()) + g;
   }
   let cut = g.len() - 6;
@@ -3152,7 +3152,7 @@ function known_dir(c: i32): bool {
 }
 
 function escape_byte(c: i32): i32 {
-  return match (c) {
+  return match c {
     97 => 7,
     98 => 8,
     102 => 12,
@@ -3171,7 +3171,7 @@ function text_piece(t: u8[]): Piece {
 
 function append_range(own lit: u8[], f: string, lo: i32, hi: i32): u8[] {
   let k = lo;
-  while (k < hi) {
+  while k < hi {
     lit = lit.append(f[k]);
     k += 1;
   }
@@ -3182,25 +3182,25 @@ function append_range(own lit: u8[], f: string, lo: i32, hi: i32): u8[] {
 // format goes on. A \c gives the piece that ends the output.
 function format_escape(f: string, i: i32, own lit: u8[]): (u8[], i32, bool) {
   let n = f.len();
-  if (i + 1 >= n) {
+  if i + 1 >= n {
     warn("escape `\\' followed by nothing at all");
     return (lit.append(92 as u8), i + 1, false);
   }
   let d = f[i + 1] as i32;
-  if (d >= 48 && d <= 55) {
+  if d >= 48 && d <= 55 {
     let v = 0;
     let j = i + 1;
-    while (j < n && j < i + 4 && f[j] as i32 >= 48 && f[j] as i32 <= 55) {
+    while j < n && j < i + 4 && f[j] as i32 >= 48 && f[j] as i32 <= 55 {
       v = v * 8 + (f[j] as i32 - 48);
       j += 1;
     }
     return (lit.append((v & 255) as u8), j, false);
   }
-  if (d == 99) {
+  if d == 99 {
     return (lit, i + 2, true);
   }
   let e = escape_byte(d);
-  if (e < 0) {
+  if e < 0 {
     warn("unrecognized escape `\\" + str_of_byte(d) + "'");
     return (lit.append(92 as u8).append(d as u8), i + 2, false);
   }
@@ -3214,62 +3214,62 @@ function compile_format(f: string): Fmt {
   let lit: u8[] = [];
   let i = 0;
   let n = f.len();
-  while (i < n) {
+  while i < n {
     let c = f[i] as i32;
-    if (c == 92) {
+    if c == 92 {
       let (l2, next, stop) = format_escape(f, i, lit);
       lit = l2;
       i = next;
-      if (stop) {
+      if stop {
         pieces = pieces.append(text_piece(lit)).append(Piece { ...text_piece([]), dir: STOP_DIR });
         return Fmt { pieces: pieces };
       }
       continue;
     }
-    if (c != 37) {
+    if c != 37 {
       lit = lit.append(c as u8);
       i += 1;
       continue;
     }
     let j = i + 1;
     let flags = "";
-    while (j < n && is_flag(f[j] as i32)) {
+    while j < n && is_flag(f[j] as i32) {
       flags = flags + str_of_byte(f[j] as i32);
       j += 1;
     }
     let width = -1;
-    while (j < n && digit(f[j] as i32)) {
-      width = (if (width < 0) { 0 } else { width }) * 10 + (f[j] as i32 - 48);
+    while j < n && digit(f[j] as i32) {
+      width = (if width < 0 { 0 } else { width }) * 10 + (f[j] as i32 - 48);
       j += 1;
     }
     let prec = -1;
-    if (j < n && f[j] == b'.') {
+    if j < n && f[j] == b'.' {
       prec = 0;
       j += 1;
-      while (j < n && digit(f[j] as i32)) {
+      while j < n && digit(f[j] as i32) {
         prec = prec * 10 + (f[j] as i32 - 48);
         j += 1;
       }
     }
-    if (j >= n) {
-      if (j == i + 1) {
+    if j >= n {
+      if j == i + 1 {
         fail("error: % at end of format string");
       }
       fail("error: the format directive `%\x00' is reserved for future use");
     }
     let d2 = f[j] as i32;
-    if (d2 == b'(' || d2 == b'[' || d2 == b'{') {
+    if d2 == b'(' || d2 == b'[' || d2 == b'{' {
       fail("error: the format directive `%" + str_of_byte(d2) + "' is reserved for future use");
     }
-    if (d2 == 37) {
+    if d2 == 37 {
       lit = append_range(lit, f, i, j);
       i = j + 1;
       continue;
     }
     let stop = j + 1;
     let ok = known_dir(d2);
-    if (time_dir(d2)) {
-      if (j + 1 >= n) {
+    if time_dir(d2) {
+      if j + 1 >= n {
         warn("format directive `%" + str_of_byte(d2) + "' should be followed by another character");
         lit = append_range(lit, f, i, j + 1);
         i = j + 1;
@@ -3278,13 +3278,13 @@ function compile_format(f: string): Fmt {
       stop = j + 2;
       ok = true;
     }
-    if (!ok) {
+    if !ok {
       warn("unrecognized format directive `%" + str_of_byte(d2) + "'");
       lit = append_range(lit, f, i, stop);
       i = stop;
       continue;
     }
-    let sub = if (time_dir(d2)) { f[j + 1] as i32 } else { 0 };
+    let sub = if time_dir(d2) { f[j + 1] as i32 } else { 0 };
     pieces = pieces.append(text_piece(lit)).append(Piece { text: [], dir: d2, sub: sub, flags: flags, width: width, prec: prec });
     lit = [];
     i = stop;
@@ -3298,9 +3298,9 @@ function has_flag(p: Piece, c: string): bool {
 }
 
 function repeat_byte(c: i32, n: i32): string {
-  let h = buf_new(if (n > 0) { n } else { 1 });
+  let h = buf_new(if n > 0 { n } else { 1 });
   let i = 0;
-  while (i < n) {
+  while i < n {
     buf_push_byte(h, c);
     i += 1;
   }
@@ -3314,15 +3314,15 @@ function spaces(n: i32): string {
 
 // A string under the width and the precision of a directive, as %s pads it.
 function pad_text(p: Piece, s0: string): string {
-  if (p.width < 0 && p.prec < 0) {
+  if p.width < 0 && p.prec < 0 {
     return s0;
   }
   let s = s0;
-  if (p.prec >= 0 && s.len() > p.prec) {
+  if p.prec >= 0 && s.len() > p.prec {
     s = slice_unchecked(s, 0, p.prec) + "";
   }
-  if (p.width > s.len()) {
-    if (has_flag(p, "-")) {
+  if p.width > s.len() {
+    if has_flag(p, "-") {
       return s + spaces(p.width - s.len());
     }
     return spaces(p.width - s.len()) + s;
@@ -3334,29 +3334,29 @@ function pad_text(p: Piece, s0: string): string {
 // precision as a least count of digits, and the padding.
 function pad_number(p: Piece, digits0: string, neg: bool, octal: bool): string {
   let digits = digits0;
-  if (p.prec >= 0 && digits.len() < p.prec) {
+  if p.prec >= 0 && digits.len() < p.prec {
     digits = repeat_byte(48, p.prec - digits.len()) + digits;
   }
-  if (p.prec == 0 && digits == "0") {
+  if p.prec == 0 && digits == "0" {
     digits = "";
   }
-  if (octal && has_flag(p, "#") && (digits.len() == 0 || digits[0] != b'0')) {
+  if octal && has_flag(p, "#") && (digits.len() == 0 || digits[0] != b'0') {
     digits = "0" + digits;
   }
   let sign = "";
-  if (neg) {
+  if neg {
     sign = "-";
-  } else if (!octal && has_flag(p, "+")) {
+  } else if !octal && has_flag(p, "+") {
     sign = "+";
-  } else if (!octal && has_flag(p, " ")) {
+  } else if !octal && has_flag(p, " ") {
     sign = " ";
   }
   let len = sign.len() + digits.len();
-  if (p.width > len) {
-    if (has_flag(p, "-")) {
+  if p.width > len {
+    if has_flag(p, "-") {
       return sign + digits + spaces(p.width - len);
     }
-    if (has_flag(p, "0") && p.prec < 0) {
+    if has_flag(p, "0") && p.prec < 0 {
       return sign + repeat_byte(48, p.width - len) + digits;
     }
     return spaces(p.width - len) + sign + digits;
@@ -3365,12 +3365,12 @@ function pad_number(p: Piece, digits0: string, neg: bool, octal: bool): string {
 }
 
 function octal_text(v: i64): string {
-  if (v == 0i64) {
+  if v == 0i64 {
     return "0";
   }
   let s = "";
   let x = v;
-  while (x > 0i64) {
+  while x > 0i64 {
     s = str_of_byte(48 + (x % 8i64) as i32) + s;
     x = x / 8i64;
   }
@@ -3379,7 +3379,7 @@ function octal_text(v: i64): string {
 
 function strip_zeros(s: string): string {
   let n = s.len();
-  while (n > 0 && s[n - 1] == b'0') {
+  while n > 0 && s[n - 1] == b'0' {
     n -= 1;
   }
   return slice_unchecked(s, 0, n) + "";
@@ -3390,27 +3390,27 @@ function strip_zeros(s: string): string {
 function significant(v: f64, prec: i32): (string, i32) {
   let ex = 0;
   let m = v;
-  while (m >= 10.0) {
+  while m >= 10.0 {
     m = m / 10.0;
     ex += 1;
   }
-  while (m < 1.0) {
+  while m < 1.0 {
     m = m * 10.0;
     ex -= 1;
   }
   let k = 1;
-  while (k < prec) {
+  while k < prec {
     m = m * 10.0;
     k += 1;
   }
   let digits = (m + 0.5) as i64;
   let limit = 1i64;
   k = 0;
-  while (k < prec) {
+  while k < prec {
     limit = limit * 10i64;
     k += 1;
   }
-  if (digits >= limit) {
+  if digits >= limit {
     digits = digits / 10i64;
     ex += 1;
   }
@@ -3419,23 +3419,23 @@ function significant(v: f64, prec: i32): (string, i32) {
 
 // %g of a real that is not negative.
 function g_text(v: f64, prec0: i32, alt: bool): string {
-  let prec = if (prec0 < 0) { 6 } else if (prec0 == 0) { 1 } else { prec0 };
-  if (v == 0.0) {
-    if (alt) {
+  let prec = if prec0 < 0 { 6 } else if prec0 == 0 { 1 } else { prec0 };
+  if v == 0.0 {
+    if alt {
       return "0." + repeat_byte(48, prec - 1);
     }
     return "0";
   }
   let (ds, ex) = significant(v, prec);
-  if (ex < -4 || ex >= prec) {
+  if ex < -4 || ex >= prec {
     let rest = slice_unchecked(ds, 1, ds.len()) + "";
-    if (!alt) {
+    if !alt {
       rest = strip_zeros(rest);
     }
-    let ax = if (ex < 0) { 0 - ex } else { ex };
-    let es = if (ex < 0) { "e-" } else { "e+" };
-    es = es + (if (ax < 10) { "0" } else { "" }) + ax.to_string();
-    if (rest.len() > 0 || alt) {
+    let ax = if ex < 0 { 0 - ex } else { ex };
+    let es = if ex < 0 { "e-" } else { "e+" };
+    es = es + (if ax < 10 { "0" } else { "" }) + ax.to_string();
+    if rest.len() > 0 || alt {
       return slice_unchecked(ds, 0, 1) + "." + rest + es;
     }
     return slice_unchecked(ds, 0, 1) + es;
@@ -3443,16 +3443,16 @@ function g_text(v: f64, prec0: i32, alt: bool): string {
   let point = ex + 1;
   let whole = "0";
   let frac = "";
-  if (point <= 0) {
+  if point <= 0 {
     frac = repeat_byte(48, 0 - point) + ds;
   } else {
     whole = slice_unchecked(ds, 0, point) + "";
     frac = slice_unchecked(ds, point, ds.len()) + "";
   }
-  if (!alt) {
+  if !alt {
     frac = strip_zeros(frac);
   }
-  if (frac.len() > 0 || alt) {
+  if frac.len() > 0 || alt {
     return whole + "." + frac;
   }
   return whole;
@@ -3461,17 +3461,17 @@ function g_text(v: f64, prec0: i32, alt: bool): string {
 function pad_real(p: Piece, v: f64): string {
   let s = g_text(v, p.prec, has_flag(p, "#"));
   let sign = "";
-  if (has_flag(p, "+")) {
+  if has_flag(p, "+") {
     sign = "+";
-  } else if (has_flag(p, " ")) {
+  } else if has_flag(p, " ") {
     sign = " ";
   }
   let len = sign.len() + s.len();
-  if (p.width > len) {
-    if (has_flag(p, "-")) {
+  if p.width > len {
+    if has_flag(p, "-") {
       return sign + s + spaces(p.width - len);
     }
-    if (has_flag(p, "0")) {
+    if has_flag(p, "0") {
       return sign + repeat_byte(48, p.width - len) + s;
     }
     return spaces(p.width - len) + sign + s;
@@ -3494,19 +3494,19 @@ function ctime_text(p: Prog, sec: i64, nsec: i64): string {
 // A time under a letter of %A, %C or %T. The letters are those of the C
 // library's strftime, which does not have the %q and %N of gnulib's.
 function time_text(p: Prog, sec: i64, nsec: i64, k: i32): string {
-  if (k == 64) {
+  if k == 64 {
     return sec.to_string() + "." + frac10(nsec);
   }
-  if (k == 43) {
+  if k == 43 {
     return timefmt.strftime("%Y-%m-%d+%H:%M:%S", p.zone, sec, 0i64) + "." + frac10(nsec);
   }
-  if (k == 83) {
+  if k == 83 {
     return timefmt.strftime("%S", p.zone, sec, 0i64) + "." + frac10(nsec);
   }
-  if (k == 84 || k == 88) {
+  if k == 84 || k == 88 {
     return timefmt.strftime("%H:%M:%S", p.zone, sec, 0i64) + "." + frac10(nsec);
   }
-  if (k == 113 || k == 78) {
+  if k == 113 || k == 78 {
     return "%" + str_of_byte(k);
   }
   return timefmt.strftime("%" + str_of_byte(k), p.zone, sec, 0i64);
@@ -3514,7 +3514,7 @@ function time_text(p: Prog, sec: i64, nsec: i64, k: i32): string {
 
 function type_letter(m: u32): string {
   let k = m & S_IFMT;
-  return match (k) {
+  return match k {
     S_IFREG => "f",
     S_IFDIR => "d",
     S_IFLNK => "l",
@@ -3531,22 +3531,22 @@ function type_letter(m: u32): string {
 // link that leads nowhere.
 function followed_letter(own r0: Run): (string, Run) {
   let r = with_lstat(r0);
-  if (r.e.lhave != ST_OK) {
+  if r.e.lhave != ST_OK {
     return ("?", r);
   }
-  if ((r.e.lst.mode & S_IFMT) != S_IFLNK) {
+  if (r.e.lst.mode & S_IFMT) != S_IFLNK {
     return (type_letter(r.e.lst.mode), r);
   }
-  match (stat(r.e.path)) {
+  match stat(r.e.path) {
     Ok(st) => {
       return (type_letter(st.mode), r);
     },
     Err(e) => {
       let n = errno.of(e);
-      if (n == errno.ELOOP) {
+      if n == errno.ELOOP {
         return ("L", r);
       }
-      if (n == errno.ENOENT) {
+      if n == errno.ENOENT {
         return ("N", r);
       }
     }
@@ -3555,7 +3555,7 @@ function followed_letter(own r0: Run): (string, Run) {
 }
 
 function link_target(path: string): string {
-  match (filesystem.link_target_bytes(path)) {
+  match filesystem.link_target_bytes(path) {
     Ok(b) => {
       return unsafe { string_from_bytes_unchecked(b) };
     },
@@ -3582,10 +3582,10 @@ function group_name(own r: Run, gid: u32): (string, Run) {
 // directory to the directory of the entry. Darwin has no /proc to name the
 // entry through, and the change needs search permission on that directory.
 function file_context(p: Prog, e: Ent): Result[string, IoError] {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     return Err(Unsupported);
   } else {
-    if (target_os() == "darwin" && !e.is_top) {
+    if target_os() == "darwin" && !e.is_top {
       if let Err(err) = filemode.check_access(slice_unchecked(e.path, 0, e.base) + "", 1) {
         return Err(err);
       }
@@ -3594,8 +3594,8 @@ function file_context(p: Prog, e: Ent): Result[string, IoError] {
     let got = selinux.file_context(e.path, follow);
     if let Err(err) = got {
       let n = errno.of(err);
-      if (follow && (n == errno.ENOENT || n == errno.ENOTDIR)) {
-        if ((p.o.dbg & D_STAT) != 0) {
+      if follow && (n == errno.ENOENT || n == errno.ENOTDIR) {
+        if (p.o.dbg & D_STAT) != 0 {
           dbg_out("fallback_getfilecon(): getfilecon(" + acc_path(p, e) + ") failed; falling back on lgetfilecon()\n");
         }
         return selinux.file_context(e.path, false);
@@ -3607,9 +3607,9 @@ function file_context(p: Prog, e: Ent): Result[string, IoError] {
 
 function fs_type(own r0: Run, dev: i64): (string, Run) {
   let r = r0;
-  if (!r.have_mounts) {
+  if !r.have_mounts {
     let list: MountEntry[] = [];
-    if (target_os() != "wasi") {
+    if target_os() != "wasi" {
       if let Ok(ms) = filesystem.mounted() {
         list = ms;
       }
@@ -3617,7 +3617,7 @@ function fs_type(own r0: Run, dev: i64): (string, Run) {
     r = Run { ...r, mounts: list, have_mounts: true };
   }
   for m in r.mounts {
-    if (m.dev == dev) {
+    if m.dev == dev {
       return (m.fstype, r);
     }
   }
@@ -3625,14 +3625,14 @@ function fs_type(own r0: Run, dev: i64): (string, Run) {
 }
 
 function sparseness(st: FileStat): f64 {
-  if (st.size == 0i64) {
+  if st.size == 0i64 {
     return 1.0;
   }
   return (st.blocks * 512i64) as f64 / (st.size as f64);
 }
 
 function number_dir(st: FileStat, c: i32): string {
-  return match (c) {
+  return match c {
     98 => st.blocks.to_string(),
     107 => ((st.blocks + 1i64) / 2i64).to_string(),
     115 => st.size.to_string(),
@@ -3647,47 +3647,47 @@ function number_dir(st: FileStat, c: i32): string {
 
 // The text of one directive that needs the stat of the file.
 function stat_dir(p: Prog, own r0: Run, d: Piece): (string, Run) {
-  if (d.dir == 105 && r0.e.have != ST_OK && r0.e.ino != 0i64) {
+  if d.dir == 105 && r0.e.have != ST_OK && r0.e.ino != 0i64 {
     let ino = r0.e.ino.to_string();
     return (pad_text(d, ino), r0);
   }
   let r = with_stat(p, r0);
   let st = r.e.st;
   let c = d.dir;
-  if (c == 117) {
+  if c == 117 {
     let (u, r2) = user_name(r, st.uid);
     return (pad_text(d, u), r2);
   }
-  if (c == 103) {
+  if c == 103 {
     let (g, r3) = group_name(r, st.gid);
     return (pad_text(d, g), r3);
   }
-  if (c == 109) {
+  if c == 109 {
     return (pad_number(d, octal_text((st.mode & 4095u32) as i64), false, true), r);
   }
-  if (c == 77) {
+  if c == 77 {
     return (pad_text(d, mode_string(st.mode)), r);
   }
-  if (c == 83) {
+  if c == 83 {
     return (pad_real(d, sparseness(st)), r);
   }
-  if (c == 70) {
+  if c == 70 {
     let (t, r4) = fs_type(r, st.dev);
     return (pad_text(d, t), r4);
   }
-  if (c == 97 || c == 99 || c == 116) {
-    let which = if (c == 97) { TIME_A } else if (c == 99) { TIME_C } else { TIME_M };
+  if c == 97 || c == 99 || c == 116 {
+    let which = if c == 97 { TIME_A } else if c == 99 { TIME_C } else { TIME_M };
     let (sec, nsec) = time_of(st, which);
     return (pad_text(d, ctime_text(p, sec, nsec)), r);
   }
-  if (c == 66) {
-    if (!birth_known(st)) {
+  if c == 66 {
+    if !birth_known(st) {
       return (pad_text(d, ""), r);
     }
     return (pad_text(d, time_text(p, st.btime, st.btime_nsec, d.sub)), r);
   }
-  if (c == 65 || c == 67 || c == 84) {
-    let which2 = if (c == 65) { TIME_A } else if (c == 67) { TIME_C } else { TIME_M };
+  if c == 65 || c == 67 || c == 84 {
+    let which2 = if c == 65 { TIME_A } else if c == 67 { TIME_C } else { TIME_M };
     let (sec2, nsec2) = time_of(st, which2);
     return (pad_text(d, time_text(p, sec2, nsec2, d.sub)), r);
   }
@@ -3697,26 +3697,26 @@ function stat_dir(p: Prog, own r0: Run, d: Piece): (string, Run) {
 function name_dir(p: Prog, own r: Run, d: Piece): (string, Run) {
   let c = d.dir;
   let e = r.e;
-  if (c == 121) {
+  if c == 121 {
     let (t, r2) = type_of_entry(p, r);
     return (pad_text(d, t), r2);
   }
-  if (c == 89) {
+  if c == 89 {
     let (t2, r3) = followed_letter(r);
     return (pad_text(d, t2), r3);
   }
-  if (c == 108) {
+  if c == 108 {
     let r4 = with_lstat(r);
-    if (r4.e.lhave != ST_OK || (r4.e.lst.mode & S_IFMT) != S_IFLNK) {
+    if r4.e.lhave != ST_OK || (r4.e.lst.mode & S_IFMT) != S_IFLNK {
       return (pad_text(d, ""), r4);
     }
-    if (r4.e.have == ST_OK && (r4.e.st.mode & S_IFMT) != S_IFLNK && follows(p, r4.e)) {
+    if r4.e.have == ST_OK && (r4.e.st.mode & S_IFMT) != S_IFLNK && follows(p, r4.e) {
       return (pad_text(d, ""), r4);
     }
     return (pad_text(d, link_target(e.path)), r4);
   }
-  if (c == 90) {
-    match (file_context(p, e)) {
+  if c == 90 {
+    match file_context(p, e) {
       Ok(ctx) => {
         return (pad_text(d, ctx), r);
       },
@@ -3732,22 +3732,22 @@ function name_dir(p: Prog, own r: Run, d: Piece): (string, Run) {
 function directive(p: Prog, own r: Run, d: Piece): (string, Run) {
   let c = d.dir;
   let e = r.e;
-  if (c == 112) {
+  if c == 112 {
     return (pad_text(d, e.path), r);
   }
-  if (c == 102) {
+  if c == 102 {
     return (pad_text(d, base_name(e.path)), r);
   }
-  if (c == 104) {
+  if c == 104 {
     return (pad_text(d, dir_part(e.path)), r);
   }
-  if (c == 80) {
+  if c == 80 {
     return (pad_text(d, below_top(e)), r);
   }
-  if (c == 72) {
+  if c == 72 {
     return (pad_text(d, e.top), r);
   }
-  if (c == 100) {
+  if c == 100 {
     return (pad_number(d, e.depth.to_string(), false, false), r);
   }
   return name_dir(p, r, d);
@@ -3756,7 +3756,7 @@ function directive(p: Prog, own r: Run, d: Piece): (string, Run) {
 // %y: the type of the entry as the walk sees it, through a link under -L.
 function type_of_entry(p: Prog, own r0: Run): (string, Run) {
   let (t, r) = type_of(p, r0);
-  if (t == 0u32) {
+  if t == 0u32 {
     return ("U", r);
   }
   return (type_letter(t), r);
@@ -3764,7 +3764,7 @@ function type_of_entry(p: Prog, own r0: Run): (string, Run) {
 
 function mode_string(m: u32): string {
   let text = filetype.mode_string(m);
-  if ((m & S_IFMT) == S_IFDOOR) {
+  if (m & S_IFMT) == S_IFDOOR {
     return "D" + slice_unchecked(text, 1, text.len());
   }
   return text;
@@ -3794,11 +3794,11 @@ const FILE_BLOCK: i32 = 4096;
 
 // Writes the first `n` bytes of the buffer of an output and keeps the rest.
 function write_out(o: Out, n: i32): () {
-  if (n == 0) {
+  if n == 0 {
     return;
   }
   let bytes = buf_take_bytes(o.h);
-  if (n < bytes.len()) {
+  if n < bytes.len() {
     buf_push_bytes_range(o.h, bytes, n, bytes.len());
   }
   if let Some(_) = o.err.get() {
@@ -3807,7 +3807,7 @@ function write_out(o: Out, n: i32): () {
   let Direct(w) = o.sink else {
     return;
   };
-  let res = if (n < bytes.len()) { w.write_bytes(__bytes_range(bytes, 0, n)) } else { w.write_bytes(bytes) };
+  let res = if n < bytes.len() { w.write_bytes(__bytes_range(bytes, 0, n)) } else { w.write_bytes(bytes) };
   if let Err(e) = res {
     o.err.set(Some(e));
   }
@@ -3819,7 +3819,7 @@ function with_streams(own outs: Out[], lists: bool[]): Out[] {
   let made: Out[] = [];
   let k = 0;
   for o in outs {
-    if (lists[k]) {
+    if lists[k] {
       made = made.append(listed(o));
     } else {
       made = made.append(o);
@@ -3830,7 +3830,7 @@ function with_streams(own outs: Out[], lists: bool[]): Out[] {
 }
 
 function listed(own o: Out): Out {
-  match (o.sink) {
+  match o.sink {
     Direct(w) => {
       return Out { sink: Listed(cell_new(gnu.stdio_for(w))), h: o.h, kind: o.kind, name: o.name, err: o.err };
     },
@@ -3858,13 +3858,13 @@ function flush_stream(o: Out): () {
 
 function settle(o: Out): () {
   let n = buf_len(o.h);
-  if (o.kind == OUT_STDERR) {
+  if o.kind == OUT_STDERR {
     write_out(o, n);
-  } else if (o.kind == OUT_STDOUT) {
-    if (n >= STDOUT_CHUNK) {
+  } else if o.kind == OUT_STDOUT {
+    if n >= STDOUT_CHUNK {
       write_out(o, n);
     }
-  } else if (n > FILE_BLOCK) {
+  } else if n > FILE_BLOCK {
     write_out(o, n / FILE_BLOCK * FILE_BLOCK);
   }
 }
@@ -3878,23 +3878,23 @@ function list_field(outs: Out[], o: Out, stream: Cell[gnu.Stdio], text: string, 
 }
 
 function list_result(outs: Out[], o: Out, stream: Cell[gnu.Stdio], s: gnu.Stdio, stage: i32): () {
-  if (o.kind == OUT_STDERR) {
+  if o.kind == OUT_STDERR {
     s = s.fflush();
   }
   if let Some(e) = s.err {
     o.err.set(Some(e));
     stream.set(gnu.Stdio { ...s, err: None });
-    if (stage == FORMAT_STAGE) {
+    if stage == FORMAT_STAGE {
       gnu.error(q(o.name) + ": " + why(e));
-    } else if (stage > 0) {
+    } else if stage > 0 {
       gnu.error("Failed to write output (at stage " + stage.to_string() + "): " + why(e));
       let failed = outs[0].err.get().is_some();
       flush_stdout(outs);
       if let Some(err) = outs[0].err.get() {
-        gnu.error(if (failed) { "write error" } else { "write error: " + why(err) });
+        gnu.error(if failed { "write error" } else { "write error: " + why(err) });
       } else {
         for other in outs {
-          if (other.kind != OUT_STDOUT) {
+          if other.kind != OUT_STDOUT {
             flush_stream(other);
           }
         }
@@ -3910,7 +3910,7 @@ function emit_line(r: Run, dest: i32, s: string, end: i32): () {
   let o = r.outs[dest];
   if let Listed(stream) = o.sink {
     list_field(r.outs, o, stream, s, 0);
-    list_field(r.outs, o, stream, if (end == 0) { "\x00" } else { "\n" }, 0);
+    list_field(r.outs, o, stream, if end == 0 { "\x00" } else { "\n" }, 0);
     return;
   }
   buf_push(o.h, s);
@@ -3923,15 +3923,15 @@ function emit_line(r: Run, dest: i32, s: string, end: i32): () {
 function ls_quote(s: string): string {
   let h = buf_new(s.len() + 8);
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 32 || c == 34 || c == 92) {
+    if c == 32 || c == 34 || c == 92 {
       buf_push_byte(h, 92);
       buf_push_byte(h, c);
-    } else if (c >= 33 && c < 127) {
+    } else if c >= 33 && c < 127 {
       buf_push_byte(h, c);
     } else {
-      let letter = match (c) {
+      let letter = match c {
         8 => 98,
         9 => 116,
         10 => 110,
@@ -3940,7 +3940,7 @@ function ls_quote(s: string): string {
         _ => 0,
       };
       buf_push_byte(h, 92);
-      if (letter > 0) {
+      if letter > 0 {
         buf_push_byte(h, letter);
       } else {
         buf_push_byte(h, 48 + c / 64);
@@ -3955,14 +3955,14 @@ function ls_quote(s: string): string {
 }
 
 function left(s: string, w: i32): string {
-  if (s.len() >= w) {
+  if s.len() >= w {
     return s;
   }
   return s + spaces(w - s.len());
 }
 
 function right(s: string, w: i32): string {
-  if (s.len() >= w) {
+  if s.len() >= w {
     return s;
   }
   return spaces(w - s.len()) + s;
@@ -3985,19 +3985,19 @@ function ls_owner(own r0: Run, st: FileStat): (string, string, Run) {
   let uw = r2.user_width;
   let gw = r2.group_width;
   let us = "";
-  if (u == (st.uid as i64).to_string() && pwdb.user_name(st.uid as i64).is_none()) {
+  if u == (st.uid as i64).to_string() && pwdb.user_name(st.uid as i64).is_none() {
     us = left(u, 8) + " ";
-    let need = if (u.len() > 8) { u.len() + 1 } else { 9 };
-    if (need > uw) {
+    let need = if u.len() > 8 { u.len() + 1 } else { 9 };
+    if need > uw {
       uw = need;
     }
   } else {
     us = left(u, uw) + " ";
   }
   let gs = "";
-  if (g == (st.gid as i64).to_string() && pwdb.group_name(st.gid as i64).is_none()) {
+  if g == (st.gid as i64).to_string() && pwdb.group_name(st.gid as i64).is_none() {
     gs = left(g, 8) + " ";
-    if (g.len() > gw) {
+    if g.len() > gw {
       gw = g.len();
     }
   } else {
@@ -4014,22 +4014,22 @@ function ls_line(p: Prog, own r0: Run, dest: i32, stream: Cell[gnu.Stdio]): Run 
   let kind = st.mode & S_IFMT;
   let k = (st.blocks * 512i64 + 1023i64) / 1024i64;
   let recent = st.mtime >= p.o.now - 15778476i64 && st.mtime <= p.o.now;
-  let datefmt = if (recent) { "%b %e %H:%M" } else { "%b %e  %Y" };
+  let datefmt = if recent { "%b %e %H:%M" } else { "%b %e  %Y" };
   let ino = right(st.ino.to_string(), 9);
   let blocks = right(k.to_string(), 6);
   let mode = mode_string(st.mode) + " ";
   let links = right((st.nlink as i64).to_string(), 3);
   let device = kind == S_IFCHR || kind == S_IFBLK;
-  let size = if (device) { right(dev_major(st.rdev).to_string(), 3) + ", " + right(dev_minor(st.rdev).to_string(), 3) } else { right(st.size.to_string(), 8) };
+  let size = if device { right(dev_major(st.rdev).to_string(), 3) + ", " + right(dev_minor(st.rdev).to_string(), 3) } else { right(st.size.to_string(), 8) };
   let date = timefmt.strftime(datefmt, p.zone, st.mtime, 0i64) + " ";
   let path = ls_quote(r3.e.path);
-  let target = if (kind == S_IFLNK) { ls_quote(link_target(r3.e.path)) } else { "" };
-  let tail = if (kind == S_IFLNK) { " -> " + target + "\n" } else { "\n" };
+  let target = if kind == S_IFLNK { ls_quote(link_target(r3.e.path)) } else { "" };
+  let tail = if kind == S_IFLNK { " -> " + target + "\n" } else { "\n" };
   let line = ino + " " + blocks + " " + mode + links + " " + user + group + size + " " + date + path + tail;
   // A complete line that fits in the stream buffer cannot trigger a write.
   // Only a boundary or an unbuffered stream needs the individual GNU stages.
   let pending = stream.get();
-  if (o.kind != OUT_STDERR && line.len() < pending.cap - pending.buf.len()) {
+  if o.kind != OUT_STDERR && line.len() < pending.cap - pending.buf.len() {
     stream.set(pending.fwrite(line));
     return r3;
   }
@@ -4042,7 +4042,7 @@ function ls_line(p: Prog, own r0: Run, dest: i32, stream: Cell[gnu.Stdio]): Run 
   list_field(r3.outs, o, stream, " ", 0);
   list_field(r3.outs, o, stream, user, 400);
   list_field(r3.outs, o, stream, group, 500);
-  if (device) {
+  if device {
     list_field(r3.outs, o, stream, right(dev_major(st.rdev).to_string(), 3), 600);
     list_field(r3.outs, o, stream, ", ", 625);
     list_field(r3.outs, o, stream, right(dev_minor(st.rdev).to_string(), 3), 650);
@@ -4052,7 +4052,7 @@ function ls_line(p: Prog, own r0: Run, dest: i32, stream: Cell[gnu.Stdio]): Run 
   list_field(r3.outs, o, stream, " ", 850);
   list_field(r3.outs, o, stream, date, 900);
   list_field(r3.outs, o, stream, path, 1200);
-  if (kind == S_IFLNK) {
+  if kind == S_IFLNK {
     list_field(r3.outs, o, stream, " -> ", 1300);
     list_field(r3.outs, o, stream, target, 1350);
   }
@@ -4065,7 +4065,7 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
   let o = r.outs[dest];
   let h = o.h;
   for piece in f.pieces {
-    if (piece.dir == 0) {
+    if piece.dir == 0 {
       if let Listed(stream) = o.sink {
         list_result(r.outs, o, stream, stream.get().fwrite_bytes(piece.text), FORMAT_STAGE);
       } else {
@@ -4073,7 +4073,7 @@ function run_format(p: Prog, own r0: Run, f: Fmt, dest: i32): Run {
       }
       continue;
     }
-    if (piece.dir == STOP_DIR) {
+    if piece.dir == STOP_DIR {
       if let Listed(stream) = o.sink {
         list_result(r.outs, o, stream, stream.get().fflush(), FORMAT_STAGE);
       }
@@ -4103,33 +4103,33 @@ function set_ok(own r: Run, ok: bool): Run {
 function eval(p: Prog, i: i32, own r: Run): Run {
   let n = p.nodes[i];
   let k = n.kind;
-  if (k == N_AND) {
-    if (n.l >= 0) {
+  if k == N_AND {
+    if n.l >= 0 {
       let r1 = eval(p, n.l, r);
-      if (!r1.ok || r1.quit) {
+      if !r1.ok || r1.quit {
         return r1;
       }
       return eval(p, n.r, r1);
     }
     return eval(p, n.r, r);
   }
-  if (k == N_OR) {
-    if (n.l >= 0) {
+  if k == N_OR {
+    if n.l >= 0 {
       let r2 = eval(p, n.l, r);
-      if (r2.ok || r2.quit) {
+      if r2.ok || r2.quit {
         return r2;
       }
       return eval(p, n.r, r2);
     }
     return eval(p, n.r, r);
   }
-  if (k == P_NAME || k == P_PATH || k == P_REGEX) {
+  if k == P_NAME || k == P_PATH || k == P_REGEX {
     return eval_name(p, n, r);
   }
-  if (k == N_NOT || k == N_COMMA || n.needs != 0 && r.e.have != ST_OK) {
+  if k == N_NOT || k == N_COMMA || n.needs != 0 && r.e.have != ST_OK {
     return eval_rest(p, n, r);
   }
-  if (k >= A_PRINT) {
+  if k >= A_PRINT {
     return eval_action(p, n, r);
   }
   return eval_test(p, n, r);
@@ -4144,19 +4144,19 @@ function eval_counted(p: Prog, i: i32, own r: Run): Run {
   let n = p.nodes[i];
   let k = n.kind;
   let done = r;
-  if (k == N_AND) {
-    if (n.l >= 0) {
+  if k == N_AND {
+    if n.l >= 0 {
       done = eval_counted(p, n.l, done);
-      if (done.ok && !done.quit) {
+      if done.ok && !done.quit {
         done = eval_counted(p, n.r, done);
       }
     } else {
       done = eval_counted(p, n.r, done);
     }
-  } else if (k == N_OR) {
-    if (n.l >= 0) {
+  } else if k == N_OR {
+    if n.l >= 0 {
       done = eval_counted(p, n.l, done);
-      if (!done.ok && !done.quit) {
+      if !done.ok && !done.quit {
         done = eval_counted(p, n.r, done);
       }
     } else {
@@ -4165,7 +4165,7 @@ function eval_counted(p: Prog, i: i32, own r: Run): Run {
   } else {
     done = eval_rest(p, n, done);
   }
-  if (done.ok) {
+  if done.ok {
     let t2 = p.trace.get();
     let w = t2.wins[i] + 1i64;
     p.trace.set(Trace { ...t2, wins: t2.wins.with(i, w) });
@@ -4175,7 +4175,7 @@ function eval_counted(p: Prog, i: i32, own r: Run): Run {
 
 // An operand of ! or of a comma, counted under -D rates.
 function eval_sub(p: Prog, i: i32, own r: Run): Run {
-  if ((p.o.dbg & D_RATES) != 0) {
+  if (p.o.dbg & D_RATES) != 0 {
     return eval_counted(p, i, r);
   }
   return eval(p, i, r);
@@ -4184,25 +4184,25 @@ function eval_sub(p: Prog, i: i32, own r: Run): Run {
 // The nodes other than -a and -o, for -D rates and for ! and the comma.
 function eval_rest(p: Prog, n: Node, own r: Run): Run {
   let k = n.kind;
-  if (k == N_NOT) {
+  if k == N_NOT {
     let r3 = eval_sub(p, n.r, r);
     let flipped = !r3.ok;
     return set_ok(r3, flipped);
   }
-  if (k == N_COMMA) {
-    if (n.l >= 0) {
+  if k == N_COMMA {
+    if n.l >= 0 {
       let r4 = eval_sub(p, n.l, r);
-      if (r4.quit) {
+      if r4.quit {
         return r4;
       }
       return eval_sub(p, n.r, r4);
     }
     return eval_sub(p, n.r, r);
   }
-  if (n.needs != 0 && r.e.have != ST_OK && info_needed(n.needs, r.e)) {
+  if n.needs != 0 && r.e.have != ST_OK && info_needed(n.needs, r.e) {
     return eval_with_info(p, n, r);
   }
-  if (k >= A_PRINT) {
+  if k >= A_PRINT {
     return eval_action(p, n, r);
   }
   return eval_test(p, n, r);
@@ -4217,11 +4217,11 @@ function takes_stat(kind: i32): bool {
 
 // A node after the stat that it needs. It is false when the stat fails.
 function eval_with_info(p: Prog, n: Node, own r: Run): Run {
-  let r5 = if ((p.o.dbg & D_STAT) != 0) { with_stat_traced(p, r) } else { with_stat(p, r) };
-  if (r5.e.have != ST_OK) {
+  let r5 = if (p.o.dbg & D_STAT) != 0 { with_stat_traced(p, r) } else { with_stat(p, r) };
+  if r5.e.have != ST_OK {
     return set_ok(r5, false);
   }
-  if (n.kind >= A_PRINT) {
+  if n.kind >= A_PRINT {
     return eval_action(p, n, r5);
   }
   return eval_test(p, n, r5);
@@ -4237,33 +4237,33 @@ function info_needed(needs: i32, e: Ent): bool {
 
 function eval_name(p: Prog, n: Node, own r: Run): Run {
   let e = r.e;
-  if (n.kind == P_NAME) {
+  if n.kind == P_NAME {
     let (lo, hi) = name_span(e.path, e.base);
-    if (hi == e.path.len()) {
+    if hi == e.path.len() {
       return set_ok(r, glob_match(p.globs[n.a], e.path, lo));
     }
     let name = slice_unchecked(e.path, lo, hi) + "";
     return set_ok(r, glob_match(p.globs[n.a], name, 0));
   }
-  if (n.kind == P_PATH) {
+  if n.kind == P_PATH {
     return set_ok(r, glob_match(p.globs[n.a], e.path, 0));
   }
-  if (n.kind == P_REGEX) {
+  if n.kind == P_REGEX {
     let m = p.rxs[n.a].exec(e.path);
     return set_ok(r, m.matched && m.end == e.path.len());
   }
   let r2 = with_lstat(r);
-  if (r2.e.lhave != ST_OK || (r2.e.lst.mode & S_IFMT) != S_IFLNK) {
+  if r2.e.lhave != ST_OK || (r2.e.lst.mode & S_IFMT) != S_IFLNK {
     return set_ok(r2, false);
   }
-  if (r2.e.have == ST_OK && (r2.e.st.mode & S_IFMT) != S_IFLNK && follows(p, r2.e)) {
+  if r2.e.have == ST_OK && (r2.e.st.mode & S_IFMT) != S_IFLNK && follows(p, r2.e) {
     return set_ok(r2, false);
   }
   return set_ok(r2, glob_match(p.globs[n.a], link_target(e.path), 0));
 }
 
 function type_in(set: i64, kind: u32): bool {
-  if (kind == 0u32) {
+  if kind == 0u32 {
     return false;
   }
   return (set & 1i64 << (kind >> 12u32) as i64) != 0i64;
@@ -4272,29 +4272,29 @@ function type_in(set: i64, kind: u32): bool {
 // -xtype: the type through a link when the walk does not follow it, and
 // the type of the link itself when it does.
 function eval_xtype(p: Prog, n: Node, own r: Run): Run {
-  if (follows(p, r.e)) {
+  if follows(p, r.e) {
     let r1 = with_lstat(r);
-    if (r1.e.lhave != ST_OK) {
+    if r1.e.lhave != ST_OK {
       return set_ok(r1, false);
     }
     let hit = type_in(n.num, r1.e.lst.mode & S_IFMT);
     return set_ok(r1, hit);
   }
   let (t, r2) = type_of(p, r);
-  if (t != S_IFLNK) {
+  if t != S_IFLNK {
     return set_ok(r2, type_in(n.num, t));
   }
   let target = stat(r2.e.path);
-  if ((p.o.dbg & D_STAT) != 0 && dangling(target)) {
+  if (p.o.dbg & D_STAT) != 0 && dangling(target) {
     let name = acc_path(p, r2.e);
     dbg_out("fallback_stat(): stat(" + name + ") failed; falling back on lstat()\n");
   }
-  match (target) {
+  match target {
     Ok(st) => {
       return set_ok(r2, type_in(n.num, st.mode & S_IFMT));
     },
     Err(e) => {
-      if (errno.of(e) == errno.ELOOP) {
+      if errno.of(e) == errno.ELOOP {
         let msg = q(r2.e.path) + ": " + why(e);
         let r3 = report(r2, msg);
         return set_ok(r3, false);
@@ -4307,7 +4307,7 @@ function eval_xtype(p: Prog, n: Node, own r: Run): Run {
 // Whether the directory of the entry has no entries. As in GNU find, the
 // test opens the directory, and a failure is an error of the run.
 function empty_dir(own r: Run): (bool, Run) {
-  match (dir_size(r)) {
+  match dir_size(r) {
     Ok(n) => {
       return (n == 0, r);
     },
@@ -4320,7 +4320,7 @@ function empty_dir(own r: Run): (bool, Run) {
 }
 
 function dir_size(r: Run): Result[i32, IoError] {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     let names = read_dir_bytes(r.e.path)?;
     return Ok(names.len());
   } else {
@@ -4338,10 +4338,10 @@ function time_after(sec: i64, nsec: i64, rs: i64, rn: i64): bool {
 
 function eval_age(n: Node, st: FileStat): bool {
   let (sec, nsec) = time_of(st, n.a);
-  if (n.cmp == CMP_LT) {
+  if n.cmp == CMP_LT {
     return time_after(sec, nsec, n.num, n.num2);
   }
-  if (n.cmp == CMP_GT) {
+  if n.cmp == CMP_GT {
     return time_after(n.num, n.num2, sec, nsec);
   }
   return time_after(sec, nsec, n.num, n.num2) && !time_after(sec, nsec, n.num + n.b as i64, n.num2);
@@ -4351,17 +4351,17 @@ function eval_age(n: Node, st: FileStat): bool {
 function eval_used(n: Node, st: FileStat): bool {
   let sec = st.atime - st.ctime;
   let nsec = st.atime_nsec - st.ctime_nsec;
-  if (nsec < 0i64) {
+  if nsec < 0i64 {
     nsec += 1000000000i64;
     sec -= 1i64;
   }
-  if (sec < 0i64) {
+  if sec < 0i64 {
     return false;
   }
-  if (n.cmp == CMP_LT) {
+  if n.cmp == CMP_LT {
     return time_after(n.num, n.num2, sec, nsec);
   }
-  if (n.cmp == CMP_GT) {
+  if n.cmp == CMP_GT {
     return time_after(sec, nsec, n.num, n.num2);
   }
   return time_after(n.num, n.num2, sec, nsec) && !time_after(n.num - DAY, n.num2, sec, nsec);
@@ -4369,18 +4369,18 @@ function eval_used(n: Node, st: FileStat): bool {
 
 function eval_perm(n: Node, m: u32): bool {
   let have = (m & 4095u32) as i64;
-  let bits = if ((m & S_IFMT) == S_IFDIR) { n.num2 } else { n.num };
-  if (n.a == 0) {
+  let bits = if (m & S_IFMT) == S_IFDIR { n.num2 } else { n.num };
+  if n.a == 0 {
     return have == bits;
   }
-  if (n.a == 1) {
+  if n.a == 1 {
     return (have & bits) == bits;
   }
   return bits == 0i64 || (have & bits) != 0i64;
 }
 
 function size_units(size: i64, unit: i64): i64 {
-  if (unit == 1i64) {
+  if unit == 1i64 {
     return size;
   }
   return (size + unit - 1i64) / unit;
@@ -4388,67 +4388,67 @@ function size_units(size: i64, unit: i64): i64 {
 
 function eval_stat_test(p: Prog, n: Node, own r0: Run): Run {
   let r = r0;
-  if (n.kind != P_INUM) {
+  if n.kind != P_INUM {
     r = with_stat(p, r);
   }
-  if (r.e.have != ST_OK && n.kind != P_INUM) {
+  if r.e.have != ST_OK && n.kind != P_INUM {
     return set_ok(r, false);
   }
   let st = r.e.st;
   let k = n.kind;
-  if (k == P_SIZE) {
+  if k == P_SIZE {
     return set_ok(r, compare_count(n.cmp, size_units(st.size, n.num2), n.num));
   }
-  if (k == P_LINKS) {
+  if k == P_LINKS {
     return set_ok(r, compare_count(n.cmp, st.nlink as i64, n.num));
   }
-  if (k == P_INUM) {
-    let ino = if (r.e.have == ST_OK) { st.ino } else { r.e.ino };
+  if k == P_INUM {
+    let ino = if r.e.have == ST_OK { st.ino } else { r.e.ino };
     return set_ok(r, compare_count(n.cmp, ino, n.num));
   }
-  if (k == P_UID) {
+  if k == P_UID {
     return set_ok(r, compare_count(n.cmp, st.uid as i64, n.num));
   }
-  if (k == P_GID) {
+  if k == P_GID {
     return set_ok(r, compare_count(n.cmp, st.gid as i64, n.num));
   }
-  if (k == P_PERM) {
+  if k == P_PERM {
     return set_ok(r, eval_perm(n, st.mode));
   }
-  if (k == P_NEWER) {
-    if (n.a == TIME_B && !birth_known(st)) {
+  if k == P_NEWER {
+    if n.a == TIME_B && !birth_known(st) {
       gnu.error("WARNING: cannot determine birth time of file " + q(r.e.path));
       return set_ok(r, false);
     }
     let (sec, nsec) = time_of(st, n.a);
     return set_ok(r, time_after(sec, nsec, n.num, n.num2));
   }
-  if (k == P_AGE) {
+  if k == P_AGE {
     return set_ok(r, eval_age(n, st));
   }
-  if (k == P_USED) {
+  if k == P_USED {
     return set_ok(r, eval_used(n, st));
   }
-  if (k == P_SAMEFILE) {
+  if k == P_SAMEFILE {
     return set_ok(r, st.dev == n.num && st.ino == n.num2);
   }
-  if (k == P_EMPTY) {
+  if k == P_EMPTY {
     let kind = st.mode & S_IFMT;
-    if (kind == S_IFDIR) {
+    if kind == S_IFDIR {
       let (empty, r2) = empty_dir(r);
       return set_ok(r2, empty);
     }
     return set_ok(r, kind == S_IFREG && st.size == 0i64);
   }
-  if (k == P_NOUSER) {
+  if k == P_NOUSER {
     let (u, r2) = user_name(r, st.uid);
     return set_ok(r2, u == (st.uid as i64).to_string() && pwdb.user_by_uid(st.uid as i64).is_none());
   }
-  if (k == P_NOGROUP) {
+  if k == P_NOGROUP {
     let (g, r3) = group_name(r, st.gid);
     return set_ok(r3, g == (st.gid as i64).to_string() && pwdb.group_name(st.gid as i64).is_none());
   }
-  if (k == P_FSTYPE) {
+  if k == P_FSTYPE {
     let (t, r4) = fs_type(r, st.dev);
     return set_ok(r4, t == n.s);
   }
@@ -4457,24 +4457,24 @@ function eval_stat_test(p: Prog, n: Node, own r0: Run): Run {
 
 function eval_test(p: Prog, n: Node, own r: Run): Run {
   let k = n.kind;
-  if (k == P_NAME || k == P_PATH || k == P_REGEX || k == P_LNAME) {
+  if k == P_NAME || k == P_PATH || k == P_REGEX || k == P_LNAME {
     return eval_name(p, n, r);
   }
-  if (k == P_TYPE) {
+  if k == P_TYPE {
     let (t, r2) = type_of(p, r);
     return set_ok(r2, type_in(n.num, t));
   }
-  if (k == P_TRUE) {
+  if k == P_TRUE {
     return set_ok(r, true);
   }
-  if (k == P_FALSE) {
+  if k == P_FALSE {
     return set_ok(r, false);
   }
-  if (k == P_XTYPE) {
+  if k == P_XTYPE {
     return eval_xtype(p, n, r);
   }
-  if (k == P_ACCESS) {
-    if (target_os() == "wasi") {
+  if k == P_ACCESS {
+    if target_os() == "wasi" {
       return set_ok(r, false);
     } else {
       let ok = false;
@@ -4484,7 +4484,7 @@ function eval_test(p: Prog, n: Node, own r: Run): Run {
       return set_ok(r, ok);
     }
   }
-  if (k == P_CONTEXT) {
+  if k == P_CONTEXT {
     let ok2 = false;
     if let Ok(ctx) = file_context(p, r.e) {
       ok2 = fnmatch.fnmatch(n.s, ctx);
@@ -4496,17 +4496,17 @@ function eval_test(p: Prog, n: Node, own r: Run): Run {
 
 function eval_delete(own r: Run): Run {
   let e = r.e;
-  if (e.path == "." || base_name(e.path) == ".") {
+  if e.path == "." || base_name(e.path) == "." {
     return set_ok(r, true);
   }
   let is_dir = e.dtype == S_IFDIR;
-  if (e.dtype == 0u32) {
+  if e.dtype == 0u32 {
     let r1 = with_lstat(r);
     is_dir = r1.e.lhave == ST_OK && (r1.e.lst.mode & S_IFMT) == S_IFDIR;
     r = r1;
   }
-  let res = if (is_dir) { remove_dir(e.path) } else { remove_file(e.path) };
-  match (res) {
+  let res = if is_dir { remove_dir(e.path) } else { remove_file(e.path) };
+  match res {
     Ok(_) => {
       return set_ok(r, true);
     },
@@ -4520,19 +4520,19 @@ function eval_delete(own r: Run): Run {
 
 function eval_action(p: Prog, n: Node, own r: Run): Run {
   let k = n.kind;
-  if (k == A_PRINT) {
+  if k == A_PRINT {
     emit_line(r, out_dest(p, n.b), r.e.path, 10);
     return set_ok(r, true);
   }
-  if (k == A_PRINT0) {
+  if k == A_PRINT0 {
     emit_line(r, out_dest(p, n.b), r.e.path, 0);
     return set_ok(r, true);
   }
-  if (k == A_PRINTF) {
+  if k == A_PRINTF {
     let r3 = run_format(p, r, p.fmts[n.a], out_dest(p, n.b));
     return set_ok(r3, true);
   }
-  if (k == A_LS) {
+  if k == A_LS {
     let dest = out_dest(p, n.b);
     if let Listed(stream) = r.outs[dest].sink {
       return set_ok(ls_line(p, r, dest, stream), true);
@@ -4540,16 +4540,16 @@ function eval_action(p: Prog, n: Node, own r: Run): Run {
     fail("missing listing stream");
     return r;
   }
-  if (k == A_PRUNE) {
-    if (p.o.depth_first) {
+  if k == A_PRUNE {
+    if p.o.depth_first {
       return set_ok(r, true);
     }
     return Run { ...r, prune: true, ok: true };
   }
-  if (k == A_QUIT) {
+  if k == A_QUIT {
     return Run { ...r, quit: true, ok: true };
   }
-  if (k == A_DELETE) {
+  if k == A_DELETE {
     return eval_delete(r);
   }
   return eval_exec(p, n.a, r);
@@ -4573,9 +4573,9 @@ function flush_out(own r: Run): Run {
 function exec_dir(e: Ent): (string, string) {
   let (lo, hi) = name_span(e.path, e.base);
   let name = slice_unchecked(e.path, lo, hi) + "";
-  if (e.is_top) {
+  if e.is_top {
     let b = base_name(e.path);
-    if (lo == 0) {
+    if lo == 0 {
       return (".", "./" + b);
     }
     let d = slice_unchecked(e.path, 0, lo) + "";
@@ -4588,10 +4588,10 @@ function exec_dir(e: Ent): (string, string) {
 // command, and stops when it cannot. Through the directory that the walk
 // holds open, the open needs search permission on that directory.
 function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[(), IoError] {
-  if (e.rel && p.o.follow != FOLLOW_ALL) {
+  if e.rel && p.o.follow != FOLLOW_ALL {
     if let Some(pd) = r.pd {
       let here = pd.open_dir(".");
-      match (here) {
+      match here {
         Ok(h) => {
           h.close();
           return Ok(());
@@ -4603,7 +4603,7 @@ function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[(), IoError] 
     }
   }
   let got = filesystem.directory(d);
-  match (got) {
+  match got {
     Ok(h2) => {
       h2.close();
       return Ok(());
@@ -4615,24 +4615,24 @@ function open_exec_dir(p: Prog, r: Run, e: Ent, d: string): Result[(), IoError] 
 }
 
 function exec_outcome(own r: Run, spec: cmdline.Spec, cmd: string, res: cmdline.Outcome): Run {
-  if (res.errno != 0) {
+  if res.errno != 0 {
     let keep = r.status;
     let r1 = report(r, q(cmd) + ": " + errno.text(res.errno));
-    return Run { ...r1, status: if (spec.plus) { 1 } else { keep } };
+    return Run { ...r1, status: if spec.plus { 1 } else { keep } };
   }
-  if (res.signal != 0) {
+  if res.signal != 0 {
     let keep2 = r.status;
     let r2 = report(r, q(cmd) + " terminated by signal " + res.signal.to_string());
-    return Run { ...r2, status: if (spec.plus) { 1 } else { keep2 } };
+    return Run { ...r2, status: if spec.plus { 1 } else { keep2 } };
   }
-  if (res.code != 0 && spec.plus) {
+  if res.code != 0 && spec.plus {
     return Run { ...r, status: 1 };
   }
   return r;
 }
 
 function eval_exec(p: Prog, x: i32, own r0: Run): Run {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     return set_ok(r0, false);
   } else {
     return eval_exec_here(p, x, r0);
@@ -4644,25 +4644,25 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
   let e = r0.e;
   let dir = "";
   let arg = e.path;
-  if (spec.dir) {
+  if spec.dir {
     let (d, a) = exec_dir(e);
     dir = d;
     arg = a;
-    if (!spec.plus || r0.batches[x].args.len() == 0) {
+    if !spec.plus || r0.batches[x].args.len() == 0 {
       if let Err(err) = open_exec_dir(p, r0, e, d) {
         let r3 = report(r0, "Failed to save working directory in order to run a command on " + q(acc_path(p, e)) + ": " + why(err));
         exit(finish(r3, false));
       }
     }
   }
-  if (spec.plus) {
+  if spec.plus {
     let r1 = add_to_batch(p, r0, x, dir, arg);
     return set_ok(r1, true);
   }
   let argv = cmdline.substitute(spec, arg);
   let r = flush_out(r0);
-  if (spec.ask) {
-    if (!cmdline.ask(argv, e.path)) {
+  if spec.ask {
+    if !cmdline.ask(argv, e.path) {
       return set_ok(r, false);
     }
   }
@@ -4674,7 +4674,7 @@ function eval_exec_here(p: Prog, x: i32, own r0: Run): Run {
 
 // A command, with the trace of -D exec before it starts.
 function run_traced(p: Prog, argv: string[], dir: string, ask: bool): cmdline.Outcome {
-  if ((p.o.dbg & D_EXEC) != 0) {
+  if (p.o.dbg & D_EXEC) != 0 {
     let line = "DebugExec: launching process (argc=" + argv.len().to_string() + "):";
     for a in argv {
       line += " " + q(a);
@@ -4687,8 +4687,8 @@ function run_traced(p: Prog, argv: string[], dir: string, ask: bool): cmdline.Ou
 // The trace of -D exec after a command ends. A command that could not
 // start ends with status 1, as GNU's child does. A signal has no trace.
 function exit_trace(p: Prog, res: cmdline.Outcome): () {
-  if ((p.o.dbg & D_EXEC) != 0 && res.signal == 0) {
-    let code = if (res.errno != 0) { 1 } else { res.code };
+  if (p.o.dbg & D_EXEC) != 0 && res.signal == 0 {
+    let code = if res.errno != 0 { 1 } else { res.code };
     dbg_out("DebugExec: process (PID=" + res.pid.to_string() + ") terminated with exit status: " + code.to_string() + "\n");
   }
 }
@@ -4696,7 +4696,7 @@ function exit_trace(p: Prog, res: cmdline.Outcome): () {
 function add_to_batch(p: Prog, own r0: Run, x: i32, dir: string, arg: string): Run {
   let r = r0;
   let b = r.batches[x];
-  if (b.args.len() > 0 && !cmdline.fits(b, arg)) {
+  if b.args.len() > 0 && !cmdline.fits(b, arg) {
     r = run_batch(p, r, x);
     b = r.batches[x];
   }
@@ -4707,11 +4707,11 @@ function add_to_batch(p: Prog, own r0: Run, x: i32, dir: string, arg: string): R
 
 function run_batch(p: Prog, own r0: Run, x: i32): Run {
   let b = r0.batches[x];
-  if (b.args.len() == 0) {
+  if b.args.len() == 0 {
     return r0;
   }
   let spec = p.execs[x];
-  if (spec.dir) {
+  if spec.dir {
     // GNU find changes into the directory of the batch before it starts the
     // command, and stops when it cannot.
     if let Err(err) = filemode.check_access(b.dir, 1) {
@@ -4729,7 +4729,7 @@ function run_batch(p: Prog, own r0: Run, x: i32): Run {
 }
 
 function run_batches(p: Prog, own r0: Run): Run {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     return r0;
   } else {
     return run_batches_here(p, r0);
@@ -4738,13 +4738,13 @@ function run_batches(p: Prog, own r0: Run): Run {
 
 // The batches of -execdir ... + and -okdir ... +.
 function run_execdir_batches(p: Prog, own r0: Run): Run {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     return r0;
   } else {
     let r = r0;
     let x = 0;
-    while (x < p.execs.len()) {
-      if (p.execs[x].plus && p.execs[x].dir) {
+    while x < p.execs.len() {
+      if p.execs[x].plus && p.execs[x].dir {
         r = run_batch(p, r, x);
       }
       x += 1;
@@ -4756,8 +4756,8 @@ function run_execdir_batches(p: Prog, own r0: Run): Run {
 function run_batches_here(p: Prog, own r0: Run): Run {
   let r = r0;
   let x = 0;
-  while (x < p.execs.len()) {
-    if (p.execs[x].plus) {
+  while x < p.execs.len() {
+    if p.execs[x].plus {
       r = run_batch(p, r, x);
     }
     x += 1;
@@ -4780,13 +4780,13 @@ function eval_entry(p: Prog, own r: Run, own e: Ent): Run {
 // The entries of a directory in the order of the walk. Names that are not
 // UTF-8 come from the byte listing.
 function list_dir(path: string): Result[DirEntry[], IoError] {
-  match (read_dir_ino(path)) {
+  match read_dir_ino(path) {
     Ok(es) => {
       return Ok(es);
     },
     Err(e) => {
-      if (errno.of(e) != errno.EILSEQ) {
-        match (e) {
+      if errno.of(e) != errno.EILSEQ {
+        match e {
           InvalidUtf8(_) => {},
           _ => {
             return Err(e);
@@ -4810,13 +4810,13 @@ function unchecked_entries(raw: DirEntryBytes[]): DirEntry[] {
 // gnulib's fts sorts each batch of more than SORT_THRESHOLD entries by inode
 // number, except on file systems where the order does not matter.
 function fts_order(path: string, es: DirEntry[]): DirEntry[] {
-  if (es.len() <= SORT_THRESHOLD) {
+  if es.len() <= SORT_THRESHOLD {
     return es;
   }
-  match (filesystem.info(path)) {
+  match filesystem.info(path) {
     Ok(fs) => {
       let t = fs.fs_type;
-      if (t == 16914836i64 || t == 26985i64 || t == 4283649346i64) {
+      if t == 16914836i64 || t == 26985i64 || t == 4283649346i64 {
         return es;
       }
     },
@@ -4824,13 +4824,13 @@ function fts_order(path: string, es: DirEntry[]): DirEntry[] {
   }
   let out: DirEntry[] = [];
   let lo = 0;
-  while (lo < es.len()) {
+  while lo < es.len() {
     let hi = lo + READ_BATCH;
-    if (hi > es.len()) {
+    if hi > es.len() {
       hi = es.len();
     }
     let part = es.drop(lo).take(hi - lo);
-    if (part.len() > SORT_THRESHOLD) {
+    if part.len() > SORT_THRESHOLD {
       part = cmp.sort_by_key(part, (d: DirEntry): i64 => d.ino);
     }
     out = out.concat(part);
@@ -4847,7 +4847,7 @@ function child_ent(parent: Ent, prefix: string, d: DirEntry, rel: bool): Ent {
 }
 
 function dir_prefix(path: string): string {
-  if (path.len() > 0 && path[path.len() - 1] == b'/') {
+  if path.len() > 0 && path[path.len() - 1] == b'/' {
     return path;
   }
   return path + "/";
@@ -4856,7 +4856,7 @@ function dir_prefix(path: string): string {
 // The children of a directory. The flag tells that the directory could not
 // be read.
 function walk_children(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool) {
-  if (target_os() == "wasi") {
+  if target_os() == "wasi" {
     return walk_children_by_path(p, r0, w, dir);
   } else {
     return walk_children_in(p, r0, w, dir);
@@ -4867,7 +4867,7 @@ function walk_children(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool) {
 function walk_children_by_path(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool) {
   let r = r0;
   let es: DirEntry[] = [];
-  match (list_dir(dir.path)) {
+  match list_dir(dir.path) {
     Ok(list) => {
       es = list;
     },
@@ -4877,7 +4877,7 @@ function walk_children_by_path(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run,
   }
   for d in es {
     r = visit(p, r, w, child_ent(dir, dir_prefix(dir.path), d, false));
-    if (r.quit) {
+    if r.quit {
       return (r, false);
     }
   }
@@ -4894,15 +4894,15 @@ function unreadable(p: Prog, own r0: Run, dir: Ent, e: IoError): Run {
 // open, as openat does, or by its path at the top and through a link. A link
 // whose type readdir did not give fails the open by name, and opens by path.
 function open_entry(r: Run, dir: Ent): Result[Dir, IoError] {
-  if (dir.rel && dir.dtype != S_IFLNK) {
+  if dir.rel && dir.dtype != S_IFLNK {
     if let Some(pd) = r.pd {
-      match (pd.open_dir(dir.name)) {
+      match pd.open_dir(dir.name) {
         Ok(d) => {
           return Ok(d);
         },
         Err(e) => {
           let n = errno.of(e);
-          if (n != errno.ELOOP && n != errno.ENOTDIR) {
+          if n != errno.ELOOP && n != errno.ENOTDIR {
             return Err(e);
           }
         }
@@ -4915,13 +4915,13 @@ function open_entry(r: Run, dir: Ent): Result[Dir, IoError] {
 // The entries of an open directory. Names that are not UTF-8 come from the
 // byte listing.
 function entries_of(d: Dir): Result[DirEntry[], IoError] {
-  match (d.entries_ino()) {
+  match d.entries_ino() {
     Ok(es) => {
       return Ok(es);
     },
     Err(e) => {
-      if (errno.of(e) != errno.EILSEQ) {
-        match (e) {
+      if errno.of(e) != errno.EILSEQ {
+        match e {
           InvalidUtf8(_) => {},
           _ => {
             return Err(e);
@@ -4943,7 +4943,7 @@ function walk_children_in(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool
     return (r, true);
   };
   let es: DirEntry[] = [];
-  match (entries_of(d)) {
+  match entries_of(d) {
     Ok(list) => {
       es = fts_order(dir.path, list);
     },
@@ -4957,7 +4957,7 @@ function walk_children_in(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool
   let prefix = dir_prefix(dir.path);
   for de in es {
     r = visit(p, r, w, child_ent(dir, prefix, de, true));
-    if (r.quit) {
+    if r.quit {
       break;
     }
   }
@@ -4967,7 +4967,7 @@ function walk_children_in(p: Prog, own r0: Run, w: Walker, dir: Ent): (Run, bool
 // Closes the directory of a level of the walk, and goes back to the one
 // above it.
 function close_level(own r: Run, outer: Option[Dir]): Run {
-  match (r.pd) {
+  match r.pd {
     Some(d) => {
       d.close();
     },
@@ -4978,8 +4978,8 @@ function close_level(own r: Run, outer: Option[Dir]): Run {
 
 function loop_of(w: Walker, st: FileStat): i32 {
   let i = 0;
-  while (i < w.anc.len()) {
-    if (w.anc[i].dev == st.dev && w.anc[i].ino == st.ino) {
+  while i < w.anc.len() {
+    if w.anc[i].dev == st.dev && w.anc[i].ino == st.ino {
       return i;
     }
     i += 1;
@@ -4991,10 +4991,10 @@ function loop_of(w: Walker, st: FileStat): i32 {
 // directory, and of a link that the walk follows. The result is the error
 // of a stat that failed.
 function fts_stat(p: Prog, own r: Run, own e: Ent): (Run, Option[IoError]) {
-  if (e.have != ST_NONE) {
+  if e.have != ST_NONE {
     return (Run { ...r, e: e }, None);
   }
-  match (stat_in(r, e, follows(p, e))) {
+  match stat_in(r, e, follows(p, e)) {
     Ok(st) => {
       return (Run { ...r, e: Ent { ...e, st: st, have: ST_OK } }, None);
     },
@@ -5007,20 +5007,20 @@ function fts_stat(p: Prog, own r: Run, own e: Ent): (Run, Option[IoError]) {
 
 // The name of fts for an entry with a stat.
 function fts_info(p: Prog, e: Ent, kind: u32): string {
-  if (kind == S_IFDIR) {
+  if kind == S_IFDIR {
     return "FTS_D";
   }
-  if (kind == S_IFLNK) {
-    return if (follows(p, e)) { "FTS_SLNONE" } else { "FTS_SL" };
+  if kind == S_IFLNK {
+    return if follows(p, e) { "FTS_SLNONE" } else { "FTS_SL" };
   }
-  if (kind == S_IFREG) {
+  if kind == S_IFREG {
     return "FTS_F";
   }
   return "FTS_DEFAULT";
 }
 
 function pad_info(info: string): string {
-  if (info.len() < 6) {
+  if info.len() < 6 {
     return info + spaces(6 - info.len());
   }
   return info;
@@ -5031,15 +5031,15 @@ function pad_info(info: string): string {
 // line, where fts_level is the depth.
 function early(p: Prog, own r0: Run, e: Ent, info: string): Run {
   let r = r0;
-  if (e.depth != r.level) {
+  if e.depth != r.level {
     r = run_execdir_batches(p, r);
   }
   r = Run { ...r, level: e.depth };
-  if ((p.o.dbg & D_SEARCH) == 0) {
+  if (p.o.dbg & D_SEARCH) == 0 {
     return r;
   }
   let level = e.depth.to_string();
-  if (level.len() < 2) {
+  if level.len() < 2 {
     level = " " + level;
   }
   let t = p.trace.get();
@@ -5049,12 +5049,12 @@ function early(p: Prog, own r0: Run, e: Ent, info: string): Run {
 }
 
 function bit(b: bool): string {
-  return if (b) { "1" } else { "0" };
+  return if b { "1" } else { "0" };
 }
 
 // The second line of -D search, before find evaluates the entry.
 function late(p: Prog, e: Ent, info: string, isdir: bool, ignore: bool): () {
-  if ((p.o.dbg & D_SEARCH) == 0) {
+  if (p.o.dbg & D_SEARCH) == 0 {
     return;
   }
   let typed = e.have == ST_OK || e.dtype != 0u32;
@@ -5064,7 +5064,7 @@ function late(p: Prog, e: Ent, info: string, isdir: bool, ignore: bool): () {
 // GNU's symlink_loop for an entry that fts could not follow: a stat that
 // -D stat traces.
 function loop_trace(p: Prog, e: Ent): () {
-  if ((p.o.dbg & D_STAT) == 0) {
+  if (p.o.dbg & D_STAT) == 0 {
     return;
   }
   let name = acc_path(p, e);
@@ -5075,7 +5075,7 @@ function loop_trace(p: Prog, e: Ent): () {
 function nsok_entry(p: Prog, own r0: Run, own e: Ent, shallow: bool): Run {
   let r = early(p, r0, e, "FTS_NSOK");
   late(p, e, "FTS_NSOK", false, shallow);
-  if (shallow) {
+  if shallow {
     return r;
   }
   return eval_entry(p, r, e);
@@ -5083,73 +5083,73 @@ function nsok_entry(p: Prog, own r0: Run, own e: Ent, shallow: bool): Run {
 
 // One entry of the walk, as GNU's consider_visiting takes it from fts.
 function visit(p: Prog, own r0: Run, w: Walker, own e0: Ent): Run {
-  if (e0.dtype != 0u32 && e0.dtype != S_IFDIR && (e0.dtype != S_IFLNK || !follows(p, e0))) {
+  if e0.dtype != 0u32 && e0.dtype != S_IFDIR && (e0.dtype != S_IFLNK || !follows(p, e0)) {
     let shallow = e0.depth < p.o.mindepth;
     return nsok_entry(p, r0, e0, shallow);
   }
   let (r1, failed) = fts_stat(p, r0, e0);
   let e = r1.e;
-  let kind = if (e.have == ST_OK) { kind_of(e.st) } else { 0u32 };
+  let kind = if e.have == ST_OK { kind_of(e.st) } else { 0u32 };
   let is_dir = kind == S_IFDIR;
   let at = -1;
-  if (is_dir && e.st.ino != 0i64) {
+  if is_dir && e.st.ino != 0i64 {
     at = loop_of(w, e.st);
   }
-  let info = if (e.have != ST_OK) { "FTS_NS" } else if (at >= 0) { "FTS_DC" } else { fts_info(p, e, kind) };
+  let info = if e.have != ST_OK { "FTS_NS" } else if at >= 0 { "FTS_DC" } else { fts_info(p, e, kind) };
   let r = early(p, r1, e, info);
   if let Some(err) = failed {
-    if (e.depth > 0) {
+    if e.depth > 0 {
       loop_trace(p, e);
     }
     return report(r, q(e.path) + ": " + why(err));
   }
-  if (at >= 0) {
+  if at >= 0 {
     return report(r, "File system loop detected; " + q(e.path) + " is part of the same file system loop as " + q(w.anc[at].path) + ".");
   }
-  if (info == "FTS_SLNONE") {
+  if info == "FTS_SLNONE" {
     loop_trace(p, e);
   }
   let w2 = w;
-  if (is_dir && e.st.ino != 0i64) {
+  if is_dir && e.st.ino != 0i64 {
     w2 = Walker { ...w, anc: w.anc.append(Anc { dev: e.st.dev, ino: e.st.ino, path: e.path }) };
   }
   let evaluated = e.depth >= p.o.mindepth;
   late(p, e, info, is_dir, is_dir && p.o.depth_first || !evaluated);
   let descend = is_dir && e.depth < p.o.maxdepth;
-  if (descend && p.o.xdev && e.st.dev != w.top_dev) {
+  if descend && p.o.xdev && e.st.dev != w.top_dev {
     descend = false;
   }
-  if (!p.o.depth_first && evaluated) {
+  if !p.o.depth_first && evaluated {
     r = eval_entry(p, r, Ent { ...e });
-    if (r.quit) {
+    if r.quit {
       return r;
     }
-    if (r.prune) {
+    if r.prune {
       descend = false;
     }
   }
-  if (descend) {
+  if descend {
     let (r2, unread) = walk_children(p, r, w2, e);
     r = r2;
-    if (r.quit) {
+    if r.quit {
       return r;
     }
-    if (unread) {
-      if (!p.o.depth_first) {
+    if unread {
+      if !p.o.depth_first {
         return r;
       }
       late(p, e, "FTS_DNR", true, !evaluated);
-      if (evaluated) {
+      if evaluated {
         return eval_entry(p, r, e);
       }
       return r;
     }
   }
-  if (is_dir) {
+  if is_dir {
     r = early(p, r, e, "FTS_DP");
     late(p, e, "FTS_DP", true, !p.o.depth_first || !evaluated);
   }
-  if (p.o.depth_first && evaluated) {
+  if p.o.depth_first && evaluated {
     r = eval_entry(p, r, e);
   }
   return r;
@@ -5157,10 +5157,10 @@ function visit(p: Prog, own r0: Run, w: Walker, own e0: Ent): Run {
 
 function top_ent(path: string): Ent {
   let base = path.len();
-  while (base > 0 && path[base - 1] == b'/') {
+  while base > 0 && path[base - 1] == b'/' {
     base -= 1;
   }
-  while (base > 0 && path[base - 1] != b'/') {
+  while base > 0 && path[base - 1] != b'/' {
     base -= 1;
   }
   return Ent { path: path, base: base, depth: 0, dtype: 0u32, st: zero_stat(), have: ST_NONE, lst: zero_stat(), lhave: ST_NONE, top: path, is_top: true, rel: false, name: path, ino: 0i64 };
@@ -5168,7 +5168,7 @@ function top_ent(path: string): Ent {
 
 function walk_top(p: Prog, own r1: Run, path: string): Run {
   let r0 = Run { ...r1, level: NO_LEVEL };
-  if (path.len() == 0) {
+  if path.len() == 0 {
     return Run { ...report(r0, q(path) + ": " + why(NotFound(path))), empty_start: true };
   }
   let e = top_ent(path);
@@ -5180,7 +5180,7 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
     }
     return r;
   };
-  if ((st.mode & S_IFMT) != S_IFDIR && path.len() > 0 && path[path.len() - 1] == b'/') {
+  if (st.mode & S_IFMT) != S_IFDIR && path.len() > 0 && path[path.len() - 1] == b'/' {
     let r2 = early(p, r0, e, "FTS_NS");
     return report(r2, q(path) + ": Not a directory");
   }
@@ -5201,24 +5201,24 @@ function opts_new(): Opts {
 // The options before the paths: -H, -L, -P, -D and -O.
 function leading_options(argv: string[], own o: Opts): (i32, Opts) {
   let i = 1;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let a = argv[i];
-    if (a == "-H") {
+    if a == "-H" {
       o = Opts { ...o, follow: FOLLOW_ARGS };
-    } else if (a == "-L") {
+    } else if a == "-L" {
       o = Opts { ...o, follow: FOLLOW_ALL };
-    } else if (a == "-P") {
+    } else if a == "-P" {
       o = Opts { ...o, follow: FOLLOW_NEVER };
-    } else if (a == "-D") {
-      if (i + 1 >= argv.len()) {
+    } else if a == "-D" {
+      if i + 1 >= argv.len() {
         gnu.error("Missing argument after the -D option.");
         gnu.try_help_in("findutils", 1);
       }
       i += 1;
       o = Opts { ...o, dbg: o.dbg | debug_flags(argv[i]) };
-    } else if (a.len() >= 2 && a[0] == b'-' && a[1] == b'O') {
+    } else if a.len() >= 2 && a[0] == b'-' && a[1] == b'O' {
       o = Opts { ...o, level: optimisation_level(a) };
-    } else if (a == "--") {
+    } else if a == "--" {
       return (i + 1, o);
     } else {
       return (i, o);
@@ -5230,29 +5230,29 @@ function leading_options(argv: string[], own o: Opts): (i32, Opts) {
 
 // The level of -O. GNU's levels go up to 65535.
 function optimisation_level(a: string): i32 {
-  if (a.len() == 2) {
+  if a.len() == 2 {
     fail("The -O option must be immediately followed by a decimal integer");
   }
-  if (!digit(a[2] as i32)) {
+  if !digit(a[2] as i32) {
     fail("Please specify a decimal number immediately after -O");
   }
   let end = 2;
-  while (end < a.len() && digit(a[end] as i32)) {
+  while end < a.len() && digit(a[end] as i32) {
     end += 1;
   }
   let text = slice_unchecked(a, 2, a.len()) + "";
-  if (end < a.len()) {
+  if end < a.len() {
     fail("Invalid optimisation level " + text);
   }
   let v = decimal(a, 2, a.len(), 65535i64);
-  if (v < 0i64) {
+  if v < 0i64 {
     fail("Optimisation level " + text + " is too high.  If you want to find files very quickly, consider using GNU locate.");
   }
   return v as i32;
 }
 
 function debug_flag(name: string): i32 {
-  return match (name) {
+  return match name {
     "exec" => D_EXEC,
     "opt" => D_OPT,
     "rates" => D_RATES,
@@ -5273,30 +5273,30 @@ function debug_flags(arg: string): i32 {
   let flags = 0;
   let first_end = -1;
   let i = 0;
-  while (i < arg.len()) {
-    if (arg[i] == b',') {
+  while i < arg.len() {
+    if arg[i] == b',' {
       i += 1;
       continue;
     }
     let j = i;
-    while (j < arg.len() && arg[j] != b',') {
+    while j < arg.len() && arg[j] != b',' {
       j += 1;
     }
-    if (first_end < 0) {
+    if first_end < 0 {
       first_end = j;
     }
     let f = debug_flag(slice_unchecked(arg, i, j) + "");
-    if (f == 0) {
+    if f == 0 {
       gnu.error("Ignoring unrecognised debug flag " + q(slice_unchecked(arg, 0, first_end) + ""));
     }
     flags = flags | f;
     i = j;
   }
-  if (first_end < 0) {
+  if first_end < 0 {
     gnu.error("Empty argument to the -D option.");
     gnu.try_help_in("findutils", 1);
   }
-  if ((flags & D_HELP) != 0) {
+  if (flags & D_HELP) != 0 {
     let out = "Valid arguments for -D:\n";
     out += "exec       Show diagnostic information relating to -exec, -execdir, -ok and -okdir\n";
     out += "opt        Show diagnostic information relating to optimisation\n";
@@ -5314,7 +5314,7 @@ function debug_flags(arg: string): i32 {
 }
 
 function starts_expression(a: string): bool {
-  if (a.len() >= 2 && a[0] == b'-') {
+  if a.len() >= 2 && a[0] == b'-' {
     return true;
   }
   return a == "(" || a == "!";
@@ -5325,8 +5325,8 @@ function starts_expression(a: string): bool {
 function walk_files0_reader(p: Prog, own r: Run, rd: Reader, origin: string): Run {
   let lines = io_buffered.byte_line_reader_new(rd, 0, 65536);
   let ordinal = 0i64;
-  while (!r.quit) {
-    match (lines.next_line_bytes()) {
+  while !r.quit {
+    match lines.next_line_bytes() {
       Ok((line, next)) => {
         lines = next;
         let Some(bytes) = line else {
@@ -5334,10 +5334,10 @@ function walk_files0_reader(p: Prog, own r: Run, rd: Reader, origin: string): Ru
         };
         ordinal += 1i64;
         let n = bytes.len();
-        if (bytes[n - 1] == 0u8) {
+        if bytes[n - 1] == 0u8 {
           n -= 1;
         }
-        if (n == 0) {
+        if n == 0 {
           r = Run { ...report(r, q(origin) + ":" + ordinal.to_string() + ": invalid zero-length file name"), empty_start: true };
         } else {
           r = walk_top(p, r, unsafe { string_from_bytes_range_unchecked(bytes, 0, n) });
@@ -5352,10 +5352,10 @@ function walk_files0_reader(p: Prog, own r: Run, rd: Reader, origin: string): Ru
 }
 
 function walk_files0(p: Prog, own r: Run, name: string): Run {
-  if (name == "-") {
+  if name == "-" {
     return walk_files0_reader(p, r, stdin(), "(standard input)");
   }
-  match (open_reader(name)) {
+  match open_reader(name) {
     Ok(rd) => {
       r = walk_files0_reader(p, r, rd, name);
       rd.close();
@@ -5378,22 +5378,22 @@ function open_outputs(outs: OutSpec[]): io_buffered.BufWriter[] {
 function main(): i32 {
   let argv = args();
   let o = opts_new();
-  if (stdin().isatty()) {
+  if stdin().isatty() {
     o = Opts { ...o, warn: !o.posixly_correct };
   }
   let (first, o2) = leading_options(argv, o);
-  if ((o2.dbg & D_TIME) != 0) {
+  if (o2.dbg & D_TIME) != 0 {
     dbg_out("cur_day_start = " + ctime(tz.local_zone(), o2.now - DAY));
   }
   let i = first;
   let paths: string[] = [];
-  while (i < argv.len() && !starts_expression(argv[i])) {
+  while i < argv.len() && !starts_expression(argv[i]) {
     paths = paths.append(argv[i]);
     i += 1;
   }
   let stdout_out = Out { sink: Direct(stdout()), h: buf_new(STDOUT_CHUNK), kind: OUT_STDOUT, name: "standard output", err: cell_new(None) };
   let ps = Parser { start_paths: paths, argv: argv, i: i, o: o2, nodes: [], toks: [], globs: [], rxs: [], fmts: [], outs: [OutSpec { name: "" }], execs: [], has_action: false, first_test: "", last_arg: "", last_pred: "", names: false, writers: [stdout_out] };
-  while (ps.i < ps.argv.len()) {
+  while ps.i < ps.argv.len() {
     ps = parse_one(ps);
   }
   let opts = ps.o;
@@ -5407,14 +5407,14 @@ function main(): i32 {
     lists = lists.append(false);
   }
   for node in ps.nodes {
-    if (node.kind == A_LS) {
-      lists = lists.with(if (ps.writers[node.b].kind == OUT_STDOUT) { 0 } else { node.b }, true);
+    if node.kind == A_LS {
+      lists = lists.with(if ps.writers[node.b].kind == OUT_STDOUT { 0 } else { node.b }, true);
     }
   }
   let writers = with_streams(ps.writers, lists);
   if let Listed(stream) = writers[0].sink {
     for j in 1..writers.len() {
-      if (writers[j].kind == OUT_STDOUT) {
+      if writers[j].kind == OUT_STDOUT {
         writers = writers.with(j, Out { ...writers[j], sink: Listed(stream) });
       }
     }
@@ -5424,28 +5424,28 @@ function main(): i32 {
   let (preds, root) = optimise(nodes0, root0, opts, execs);
   let nodes: Node[] = [];
   for pd in preds {
-    let needs = if ((opts.dbg & D_STAT) == 0 && takes_stat(pd.kind)) { 0 } else { pd.needs };
+    let needs = if (opts.dbg & D_STAT) == 0 && takes_stat(pd.kind) { 0 } else { pd.needs };
     nodes = nodes.append(Node { kind: pd.kind, l: pd.l, r: pd.r, cmp: pd.cmp, a: pd.a, b: pd.b, num: pd.num, num2: pd.num2, s: pd.s, needs: needs });
   }
-  if ((opts.dbg & D_RATES) == 0) {
+  if (opts.dbg & D_RATES) == 0 {
     preds = [];
   }
-  if (opts.has_files0) {
-    if (paths.len() > 0) {
+  if opts.has_files0 {
+    if paths.len() > 0 {
       gnu.error("extra operand " + q(paths[0]));
       fail("file operands cannot be combined with -files0-from");
     }
-    if (opts.files0 == "-" && execs.any((spec: cmdline.Spec): bool => spec.ask)) {
+    if opts.files0 == "-" && execs.any((spec: cmdline.Spec): bool => spec.ask) {
       fail("option -files0-from reading from standard input cannot be combined with -ok, -okdir\n");
     }
-  } else if (paths.len() == 0) {
+  } else if paths.len() == 0 {
     paths = ["."];
   }
   let env: string[] = [];
-  if (execs.len() > 0) {
+  if execs.len() > 0 {
     env = process.environment();
   }
-  let nodes_n = if ((opts.dbg & D_RATES) != 0) { nodes.len() } else { 0 };
+  let nodes_n = if (opts.dbg & D_RATES) != 0 { nodes.len() } else { 0 };
   let trace = cell_new(Trace { prev_depth: -2147483648, visits: zeros(nodes_n), wins: zeros(nodes_n) });
   let p = Prog { o: opts, nodes: nodes, root: root, preds: preds, trace: trace, globs: globs, rxs: rxs, fmts: fmts, outs: outs, execs: execs, env: env, zone: tz.local_zone(), needs_names: needs_names };
   let batches: cmdline.Batch[] = [];
@@ -5453,22 +5453,22 @@ function main(): i32 {
     batches = batches.append(cmdline.batch_new(s));
   }
   let r = Run { e: top_ent("."), ok: false, outs: writers, status: 0, prune: false, quit: false, names: pwdb.names_new(needs_names, needs_names), mounts: [], have_mounts: false, batches: batches, stdout_tty: false, user_width: 8, group_width: 8, pd: None, level: NO_LEVEL, empty_start: false };
-  if (opts.has_files0) {
+  if opts.has_files0 {
     r = walk_files0(p, r, opts.files0);
   } else {
     for path in paths {
       r = walk_top(p, r, path);
-      if (r.quit) {
+      if r.quit {
         break;
       }
     }
   }
   let cleanup = !r.empty_start || r.quit;
-  if ((p.o.dbg & D_RATES) != 0 && !r.quit && !r.empty_start) {
+  if (p.o.dbg & D_RATES) != 0 && !r.quit && !r.empty_start {
     let o = Opt { nodes: p.preds, root: p.root, level: p.o.level, dbg: p.o.dbg };
     dbg_out("Predicate success rates after completion:\n" + optlist_text(o, p.root, p.trace.get().visits, p.trace.get().wins) + "\n");
   }
-  if (cleanup) {
+  if cleanup {
     r = run_batches(p, r);
   }
   return finish(r, cleanup);
@@ -5480,16 +5480,16 @@ function main(): i32 {
 function finish(r: Run, cleanup: bool): i32 {
   let status = r.status;
   let k = 1;
-  while (k < r.outs.len()) {
+  while k < r.outs.len() {
     let o = r.outs[k];
     flush_stream(o);
-    if (o.kind == OUT_FILE && cleanup) {
+    if o.kind == OUT_FILE && cleanup {
       if let Some(e) = o.err.get() {
         gnu.error(q(o.name) + ": " + why(e));
         status = 1;
       }
     }
-    if (o.kind != OUT_STDOUT) {
+    if o.kind != OUT_STDOUT {
       buf_free(o.h);
     }
     k += 1;
@@ -5498,12 +5498,12 @@ function finish(r: Run, cleanup: bool): i32 {
   flush_stream(so);
   buf_free(so.h);
   if let Some(e2) = so.err.get() {
-    if (!cleanup) {
+    if !cleanup {
       gnu.error("write error: " + why(e2));
       return 1;
     }
     gnu.error(q("standard output") + ": " + why(e2));
-    if (errno.of(e2) == errno.EBADF) {
+    if errno.of(e2) == errno.EBADF {
       gnu.error("write error: " + why(e2));
     } else {
       gnu.error("write error");

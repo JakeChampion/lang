@@ -37,7 +37,7 @@ function numbers(ids: i32[]): string {
 
 // The first case that is wrong, or the number of cases.
 function compare(text: string, cases: ai_tokenizer_vectors.Case[]): string {
-  let t = match (tokenizer.parse(text)) {
+  let t = match tokenizer.parse(text) {
     Ok(t) => t,
     Err(e) => {
       return e.message();
@@ -48,10 +48,10 @@ function compare(text: string, cases: ai_tokenizer_vectors.Case[]): string {
       return "a case that is not hexadecimal";
     };
     let ids = t.encode(utf8.from_bytes_lossy(raw));
-    if (numbers(ids) != numbers(c.ids)) {
+    if numbers(ids) != numbers(c.ids) {
       return "the text " + c.text + " gives the tokens " + numbers(ids) + ", not " + numbers(c.ids);
     }
-    if (hex.encode(t.decode(ids, false).as_bytes()) != c.whole || hex.encode(t.decode(ids, true).as_bytes()) != c.plain) {
+    if hex.encode(t.decode(ids, false).as_bytes()) != c.whole || hex.encode(t.decode(ids, true).as_bytes()) != c.plain {
       return "the tokens of the text " + c.text + " give a wrong text";
     }
     let s = tokenizer.stream(false);
@@ -61,7 +61,7 @@ function compare(text: string, cases: ai_tokenizer_vectors.Case[]): string {
       s = next;
       parts = parts + part;
     }
-    if (hex.encode((parts + s.rest()).as_bytes()) != c.whole) {
+    if hex.encode((parts + s.rest()).as_bytes()) != c.whole {
       return "the stream of the text " + c.text + " gives a wrong text";
     }
   }
@@ -98,7 +98,7 @@ function test_stream(): test.TestOutcome {
   };
   // U+6587 has three bytes, and the small vocabulary has a token for each.
   let ids = t.encode("a文");
-  if (ids.len() != 4) {
+  if ids.len() != 4 {
     return test.fail("the text does not give 4 tokens: " + numbers(ids));
   }
   let s = tokenizer.stream(true);
@@ -114,7 +114,7 @@ function test_stream(): test.TestOutcome {
 }
 
 function fault(text: string): string {
-  match (tokenizer.parse(text)) {
+  match tokenizer.parse(text) {
     Ok(_) => {
       return "ok";
     },

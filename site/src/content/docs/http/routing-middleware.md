@@ -113,7 +113,7 @@ struct Note { id: i32, text: string }
 
 function create[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
     let n: Note = http.body_json[Note](req)?;        // 415, 400 or 413 when the body is wrong
-    if (n.id < 0) {
+    if n.id < 0 {
         return Err(http.fail(422, "a note's id is not negative"));
     }
     return Ok(http.json_of_status(201, n));           // the struct, serialised
@@ -168,9 +168,9 @@ function stamped(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => R
 
 // A middleware that produces a value hands it to the rest of the handler.
 function authed(req: HttpRequest, plat: platform.Host, next: (string) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-    match (req.headers.get("authorization")) {
+    match req.headers.get("authorization") {
         Some(token) => {
-            if (token == "Bearer s3cret") {
+            if token == "Bearer s3cret" {
                 return next("alice");
             }
         },
@@ -245,7 +245,7 @@ where the two differ.
 
 ```fern
 function by_token(token: string): Option[string] {
-    if (auth.token_eq(token, "s3cret")) {
+    if auth.token_eq(token, "s3cret") {
         return Some("alice");
     }
     return None;

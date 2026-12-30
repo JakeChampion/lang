@@ -8,7 +8,7 @@ pub struct Samples { y: u8, cb: u8, cr: u8 }
 
 // Cb and Cr numerators range from 5,000 through 2,555,000 for byte RGB.
 function chroma_channel(value: i64): u8 {
-  if (value >= 2550000) {
+  if value >= 2550000 {
     return 255;
   }
   return ((value + 5000) / 10000) as u8;
@@ -27,10 +27,10 @@ pub function convert(r: u8, g: u8, b: u8): Samples {
 }
 
 function admit(rgb: [u8], max_output_bytes: i32): Result[(), ConvertError] {
-  if (rgb.len() <= 0 || rgb.len() % 3 != 0) {
+  if rgb.len() <= 0 || rgb.len() % 3 != 0 {
     return Err(ConvertError.Shape);
   }
-  if (max_output_bytes <= 0 || rgb.len() > max_output_bytes || rgb.len() > 67108864) {
+  if max_output_bytes <= 0 || rgb.len() > max_output_bytes || rgb.len() > 67108864 {
     return Err(ConvertError.Limit);
   }
   return Ok(());
@@ -39,21 +39,21 @@ function admit(rgb: [u8], max_output_bytes: i32): Result[(), ConvertError] {
 // Input and output use explicit packed RGB and Y, Cb, Cr order respectively.
 pub function convert_row(rgb: [u8], max_output_bytes: i32, cancelled: () => bool): Result[u8[], ConvertError] {
   admit(rgb, max_output_bytes)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(ConvertError.Cancelled);
   }
   let output = __alloc_u8(rgb.len());
-  if (cancelled()) {
+  if cancelled() {
     return Err(ConvertError.Cancelled);
   }
   for x in 0..rgb.len() / 3 {
-    if (x % 64 == 0 && cancelled()) {
+    if x % 64 == 0 && cancelled() {
       return Err(ConvertError.Cancelled);
     }
     let sample = convert(rgb[x * 3], rgb[x * 3 + 1], rgb[x * 3 + 2]);
     output = output.with(x * 3, sample.y).with(x * 3 + 1, sample.cb).with(x * 3 + 2, sample.cr);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(ConvertError.Cancelled);
   }
   return Ok(output);

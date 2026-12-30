@@ -26,7 +26,7 @@ lookup that misses, a parse that finds no token, the first element of a
 possibly-empty list.
 
 ```fern
-match (m.get("key")) {
+match m.get("key") {
     Some(v) => { print(v); },
     None    => { print("(absent)"); },
 }
@@ -46,7 +46,7 @@ yours to choose: a `string`, or a rich struct.
 struct ParseError { message: string, pos: i32 }
 
 function parse_int(s: string): Result[i32, ParseError] {
-    if (s.len() == 0) {
+    if s.len() == 0 {
         return Err(ParseError { message: "empty input", pos: 0 });
     }
     // ...
@@ -114,7 +114,7 @@ impl convert.From[ParseError] for AppError {
 }
 
 function parse(s: string): Result[i32, ParseError] {
-    if (s == "") { return Err(ParseError { msg: "empty" }); }
+    if s == "" { return Err(ParseError { msg: "empty" }); }
     return Ok(s.len());
 }
 
@@ -124,7 +124,7 @@ function run(s: string): Result[i32, AppError] {
 }
 
 function main(): i32 {
-    match (run("")) {
+    match run("") {
         Ok(n)  => { print(n.to_string()); },
         Err(e) => { print(e.text); },       // parse: empty
     }
@@ -151,7 +151,7 @@ import "std/i32";
 enum Lookup[T] { Found(T), Missing }
 
 function find(id: i32): Lookup[i32] {
-    if (id > 0) { return Found(id * 10); }
+    if id > 0 { return Found(id * 10); }
     return Missing;
 }
 
@@ -161,7 +161,7 @@ function twice(id: i32): Lookup[i32] {
 }
 
 function main(): i32 {
-    match (twice(4)) {
+    match twice(4) {
         Found(v) => { print(v.to_string()); },   // 80
         Missing  => { print("missing"); },
     }
@@ -176,7 +176,7 @@ The checker rejects a `match` that omits a variant — you can't forget the
 genuinely mean "everything else":
 
 ```fern
-match (parse_int(input)) {
+match parse_int(input) {
     Ok(v)  => { print("got " + v.to_string()); },
     Err(e) => { eprint("error at " + e.pos.to_string() + ": " + e.message); },
 }

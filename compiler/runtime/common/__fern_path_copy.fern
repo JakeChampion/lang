@@ -1,10 +1,10 @@
 function __fern_path_copy(z: string, n: i32): string {
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
   let b = __raw_alloc(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     __raw_store8(b, i, z[i] as i32);
     i += 1;
   }

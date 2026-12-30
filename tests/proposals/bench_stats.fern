@@ -20,7 +20,7 @@ function sorted(xs: i64[]): i64[] {
     let v = xs[i];
     let at = out.len();
     for k in 0..out.len() {
-      if (at == out.len() && v < out[k]) {
+      if at == out.len() && v < out[k] {
         at = k;
       }
     }
@@ -39,10 +39,10 @@ function sorted(xs: i64[]): i64[] {
 
 function median_of(s: i64[]): i64 {
   let n = s.len();
-  if (n == 0) {
+  if n == 0 {
     return 0;
   }
-  if (n % 2 == 1) {
+  if n % 2 == 1 {
     return s[n / 2];
   }
   return (s[n / 2 - 1] + s[n / 2]) / (2 as i64);
@@ -58,7 +58,7 @@ function slice_of(s: i64[], from: i32, to: i32): i64[] {
 
 function summarise(xs: i64[]): Summary {
   let n = xs.len();
-  if (n == 0) {
+  if n == 0 {
     return Summary {
       n: 0, min: 0, q1: 0, median: 0, q3: 0, max: 0,
       iqr: 0, mean: 0,
@@ -68,7 +68,7 @@ function summarise(xs: i64[]): Summary {
   let med = median_of(s);
   let lo = med;
   let hi = med;
-  if (n >= 2) {
+  if n >= 2 {
     lo = median_of(slice_of(s, 0, n / 2));
     hi = median_of(slice_of(s, (n + 1) / 2, n));
   }
@@ -104,7 +104,7 @@ function bench(name: string, reps: i32, work: i32): Run {
       sink = sink + i % 7 * (i % 3);
     }
     let t1 = clock.monotonic_nanos();
-    if (sink < 0) {
+    if sink < 0 {
       return Run { name: name, samples: [] };
     }
     samples = samples.append(t1 - t0);
@@ -138,17 +138,17 @@ function test_the_quantiles_match_hand_computed_values(): test.TestOutcome {
   let want_mean = longs([4, 4, 42, 15, 38, 7, 105]);
   for i in 0..data.len() {
     let m = summarise(data[i]);
-    if (m.q1 != want_q1[i] || m.median != want_med[i] || m.q3 != want_q3[i]) {
+    if m.q1 != want_q1[i] || m.median != want_med[i] || m.q3 != want_q3[i] {
       return test.fail(names[i] + ": got q1=" + m.q1.to_string()
         + " median=" + m.median.to_string() + " q3=" + m.q3.to_string()
         + ", wanted " + want_q1[i].to_string() + "/"
         + want_med[i].to_string() + "/" + want_q3[i].to_string());
     }
-    if (m.iqr != want_iqr[i]) {
+    if m.iqr != want_iqr[i] {
       return test.fail(names[i] + ": iqr " + m.iqr.to_string()
         + ", wanted " + want_iqr[i].to_string());
     }
-    if (m.mean != want_mean[i]) {
+    if m.mean != want_mean[i] {
       return test.fail(names[i] + ": mean " + m.mean.to_string()
         + ", wanted " + want_mean[i].to_string());
     }
@@ -161,21 +161,21 @@ function test_the_summary_ignores_an_outlier(): test.TestOutcome {
   let spiked = longs([10, 11, 12, 13, 1000000]);
   let a = summarise(clean);
   let b = summarise(spiked);
-  if (a.median != b.median) {
+  if a.median != b.median {
     return test.fail("the median moved from " + a.median.to_string()
       + " to " + b.median.to_string() + " because of one outlier");
   }
-  if (a.q1 != b.q1) {
+  if a.q1 != b.q1 {
     return test.fail("q1 moved from " + a.q1.to_string() + " to " + b.q1.to_string());
   }
-  if (a.mean == b.mean) {
+  if a.mean == b.mean {
     return test.fail("the mean did NOT move — the outlier is not reaching the sample");
   }
-  if (b.mean - a.mean != 199997 as i64) {
+  if b.mean - a.mean != 199997 as i64 {
     return test.fail("the mean moved by " + (b.mean - a.mean).to_string()
       + ", so the fixture is not the one this test describes");
   }
-  if (b.max != 1000000 as i64) {
+  if b.max != 1000000 as i64 {
     return test.fail("max lost the outlier");
   }
   return test.pass();
@@ -191,8 +191,8 @@ function test_order_does_not_matter(): test.TestOutcome {
       rot = rot.append(base[(k + r) % n]);
     }
     let got = summarise(rot);
-    if (got.q1 != want.q1 || got.median != want.median || got.q3 != want.q3
-      || got.min != want.min || got.max != want.max || got.mean != want.mean) {
+    if got.q1 != want.q1 || got.median != want.median || got.q3 != want.q3
+      || got.min != want.min || got.max != want.max || got.mean != want.mean {
       return test.fail("rotating by " + r.to_string() + " changed the summary");
     }
   }
@@ -201,7 +201,7 @@ function test_order_does_not_matter(): test.TestOutcome {
     rev = rev.append(base[n - 1 - k]);
   }
   let got2 = summarise(rev);
-  if (got2.median != want.median || got2.iqr != want.iqr) {
+  if got2.median != want.median || got2.iqr != want.iqr {
     return test.fail("reversing the sample changed the summary");
   }
   return test.pass();
@@ -218,14 +218,14 @@ function test_shifting_the_sample_shifts_only_the_centre(): test.TestOutcome {
       moved = moved.append(base[i] + c);
     }
     let b = summarise(moved);
-    if (b.median != a.median + c) {
+    if b.median != a.median + c {
       return test.fail("shifting by " + c.to_string() + " moved the median to "
         + b.median.to_string() + ", wanted " + (a.median + c).to_string());
     }
-    if (b.q1 != a.q1 + c || b.q3 != a.q3 + c) {
+    if b.q1 != a.q1 + c || b.q3 != a.q3 + c {
       return test.fail("shifting by " + c.to_string() + " did not shift both quartiles");
     }
-    if (b.iqr != a.iqr) {
+    if b.iqr != a.iqr {
       return test.fail("shifting by " + c.to_string() + " changed the IQR from "
         + a.iqr.to_string() + " to " + b.iqr.to_string());
     }
@@ -245,17 +245,17 @@ function test_the_ordering_invariants_hold(): test.TestOutcome {
   ];
   for i in 0..families.len() {
     let m = summarise(families[i]);
-    if (m.min > m.q1 || m.q1 > m.median || m.median > m.q3 || m.q3 > m.max) {
+    if m.min > m.q1 || m.q1 > m.median || m.median > m.q3 || m.q3 > m.max {
       return test.fail("family " + i.to_string() + " is out of order: "
         + render("", m));
     }
-    if (m.iqr != m.q3 - m.q1) {
+    if m.iqr != m.q3 - m.q1 {
       return test.fail("family " + i.to_string() + ": iqr is not q3 - q1");
     }
-    if (m.mean < m.min || m.mean > m.max) {
+    if m.mean < m.min || m.mean > m.max {
       return test.fail("family " + i.to_string() + ": the mean is outside the range");
     }
-    if (m.n != families[i].len()) {
+    if m.n != families[i].len() {
       return test.fail("family " + i.to_string() + ": n is wrong");
     }
   }
@@ -264,17 +264,17 @@ function test_the_ordering_invariants_hold(): test.TestOutcome {
 
 function test_degenerate_samples(): test.TestOutcome {
   let flat = summarise(longs([7, 7, 7, 7, 7, 7]));
-  if (flat.iqr != 0 as i64) {
+  if flat.iqr != 0 as i64 {
     return test.fail("a constant sample has a non-zero IQR");
   }
-  if (flat.median != 7 as i64 || flat.mean != 7 as i64) {
+  if flat.median != 7 as i64 || flat.mean != 7 as i64 {
     return test.fail("a constant sample does not summarise to its constant");
   }
   let empty = summarise([]);
-  if (empty.n != 0) {
+  if empty.n != 0 {
     return test.fail("an empty sample reports n != 0");
   }
-  if (empty.median != 0 as i64 || empty.iqr != 0 as i64) {
+  if empty.median != 0 as i64 || empty.iqr != 0 as i64 {
     return test.fail("an empty sample invented a summary");
   }
   return test.pass();
@@ -287,24 +287,24 @@ function test_the_stopwatch_is_monotonic(): test.TestOutcome {
     sink = sink + i % 5;
   }
   let t1 = clock.monotonic_nanos();
-  if (sink < 0) {
+  if sink < 0 {
     return test.fail("the work was elided");
   }
-  if (t1 < t0) {
+  if t1 < t0 {
     return test.fail("the monotonic clock went backwards: " + t0.to_string()
       + " then " + t1.to_string());
   }
   let run = bench("probe", 5, 20000);
-  if (run.samples.len() != 5) {
+  if run.samples.len() != 5 {
     return test.fail("5 reps produced " + run.samples.len().to_string() + " samples");
   }
   for i in 0..run.samples.len() {
-    if (run.samples[i] < 0 as i64) {
+    if run.samples[i] < 0 as i64 {
       return test.fail("sample " + i.to_string() + " is a negative duration");
     }
   }
   let m = summarise(run.samples);
-  if (m.min > m.median || m.median > m.max) {
+  if m.min > m.median || m.median > m.max {
     return test.fail("a summary of real timings is out of order");
   }
   return test.pass();

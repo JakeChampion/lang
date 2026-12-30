@@ -57,10 +57,10 @@ pub function form(calls: bool, context: string, seed: i64): Form {
 // tells not to use the best token each time, because the text can then
 // repeat. A model without tools does not change.
 pub function (f: Form) thinking(on: bool): Form {
-  if (!f.tools) {
+  if !f.tools {
     return f;
   }
-  let choice = if (on) { sample.Options { temperature: 0.6f32, top_k: 20, top_p: 0.95f32, repeat: 1.0f32, seed: f.choice.seed } } else { sample.Options { temperature: 0.7f32, top_k: 20, top_p: 0.8f32, repeat: 1.0f32, seed: f.choice.seed } };
+  let choice = if on { sample.Options { temperature: 0.6f32, top_k: 20, top_p: 0.95f32, repeat: 1.0f32, seed: f.choice.seed } } else { sample.Options { temperature: 0.7f32, top_k: 20, top_p: 0.8f32, repeat: 1.0f32, seed: f.choice.seed } };
   return Form { ...f, choice: choice, thinks: on };
 }
 
@@ -68,12 +68,12 @@ pub function (f: Form) thinking(on: bool): Form {
 // model thinks about the text of a search, of a page or of a file. The result of each
 // other function is short and complete, and thoughts only delay the answer.
 pub function (f: Form) after(name: string): Form {
-  return if (name == tools.SEARCH || name == tools.READ || name == archive.SEARCH) { f } else { f.thinking(false) };
+  return if name == tools.SEARCH || name == tools.READ || name == archive.SEARCH { f } else { f.thinking(false) };
 }
 
 // The form `f` for a model with the memory `memory`.
 pub function (f: Form) remembering(memory: tools.Memory): Form {
-  return Form { ...f, memory: if (f.tools) { memory } else { tools.Off } };
+  return Form { ...f, memory: if f.tools { memory } else { tools.Off } };
 }
 
 // The form `f` for a person with files that the model can search.
@@ -98,7 +98,7 @@ pub function (f: Form) with_summary(summary: string): Form {
 // them. It has nothing about the day, the person or a conversation. A
 // model without tools has no such text.
 pub function fixed(f: Form): string {
-  if (!f.tools) {
+  if !f.tools {
     return "";
   }
   return chat.qwen3(f.thinks).prompt_with(tools.list(f.memory, f.files), [chat.system(tools.system())], false);
@@ -139,7 +139,7 @@ pub const SUMMARY_HEAD: string = "A summary of the earlier conversation: ";
 // `summary` is the summary of the turns before them, or "".
 pub function summary_prompt(turns: Turn[], summary: string): string {
   let text = SUMMARY_ASK + "\n";
-  if (summary != "") {
+  if summary != "" {
     text += "\nEarlier: " + summary + "\n";
   }
   for t in turns {
@@ -160,17 +160,17 @@ function bare(line: string): string {
   let text = line.trim();
   let bytes = text.as_bytes();
   let from = 0;
-  while (from < bytes.len() && (bytes[from] == 45 || bytes[from] == 42 || bytes[from] == 35 || bytes[from] == 32)) {
+  while from < bytes.len() && (bytes[from] == 45 || bytes[from] == 42 || bytes[from] == 35 || bytes[from] == 32) {
     from += 1;
   }
-  if (from + 1 < bytes.len() && bytes[from] >= 48 && bytes[from] <= 57 && (bytes[from + 1] == 46 || bytes[from + 1] == 41)) {
+  if from + 1 < bytes.len() && bytes[from] >= 48 && bytes[from] <= 57 && (bytes[from + 1] == 46 || bytes[from + 1] == 41) {
     from += 2;
   }
   let to = bytes.len();
-  while (to > from && (bytes[to - 1] == 34 || bytes[to - 1] == 42 || bytes[to - 1] == 32)) {
+  while to > from && (bytes[to - 1] == 34 || bytes[to - 1] == 42 || bytes[to - 1] == 32) {
     to -= 1;
   }
-  while (from < to && (bytes[from] == 34 || bytes[from] == 42 || bytes[from] == 32)) {
+  while from < to && (bytes[from] == 34 || bytes[from] == 42 || bytes[from] == 32) {
     from += 1;
   }
   return text.slice_snap(from, to).to_owned();
@@ -181,12 +181,12 @@ function bare(line: string): string {
 // function has none.
 pub function nexts(raw: string): string[] {
   let out: string[] = [];
-  if (raw.contains("<tool_call>")) {
+  if raw.contains("<tool_call>") {
     return out;
   }
   for line in chat.spoken(raw).split("\n") {
     let question = bare(line);
-    if (out.len() < 2 && question.len() >= 8 && question.len() <= 100 && question.ends_with("?") && !out.contains(question)) {
+    if out.len() < 2 && question.len() >= 8 && question.len() <= 100 && question.ends_with("?") && !out.contains(question) {
       out = out.append(question);
     }
   }
@@ -199,7 +199,7 @@ function plain_words(text: string): string[] {
   let out: string[] = [];
   for part in low.replace("\n", " ").replace("'", "").split(" ") {
     let kept = part.trim_start_chars(".,!?;:\"()[]*_`-").trim_end_chars(".,!?;:\"()[]*_`-");
-    if (kept != "") {
+    if kept != "" {
       out = out.append(kept.to_owned());
     }
   }
@@ -216,18 +216,18 @@ pub function ends_talk(heard: string): bool {
 pub function echo(heard: string, said: string): bool {
   let h = plain_words(heard);
   let s = plain_words(said);
-  if (h.len() == 0 || h.len() > s.len()) {
+  if h.len() == 0 || h.len() > s.len() {
     return false;
   }
   for at in 0..s.len() - h.len() + 1 {
     let same = true;
     for i in 0..h.len() {
-      if (s[at + i] != h[i]) {
+      if s[at + i] != h[i] {
         same = false;
         break;
       }
     }
-    if (same) {
+    if same {
       return true;
     }
   }
@@ -238,16 +238,16 @@ pub function echo(heard: string, said: string): bool {
 // after `from`. It is `from` when no sentence is complete. All of a text
 // that is `done` is complete.
 pub function said_end(text: string, from: i32, done: bool): i32 {
-  if (done || from >= text.len()) {
+  if done || from >= text.len() {
     return text.len().max(from);
   }
   let bytes = text.as_bytes();
   let end = from;
   for i in from..bytes.len() {
     let b = bytes[i];
-    if (b == 10u8) {
+    if b == 10u8 {
       end = i + 1;
-    } else if ((b == 46u8 || b == 33u8 || b == 63u8) && i + 1 < bytes.len() && bytes[i + 1] == 32u8) {
+    } else if (b == 46u8 || b == 33u8 || b == 63u8) && i + 1 < bytes.len() && bytes[i + 1] == 32u8 {
       end = i + 2;
     }
   }
@@ -272,11 +272,11 @@ pub const NOTES_HEAD: string = "The file is long. These are notes about its sect
 pub function noted(name: string, notes: [string], all: i32): string {
   let lines = [NOTES_HEAD];
   for i in 0..notes.len() {
-    if (notes[i] != "") {
+    if notes[i] != "" {
       lines = lines.append((i + 1).to_string() + ". " + notes[i].replace("\n", " "));
     }
   }
-  let which = if (notes.len() == all) { "all " + all.to_string() } else { notes.len().to_string() + " of " + all.to_string() };
+  let which = if notes.len() == all { "all " + all.to_string() } else { notes.len().to_string() + " of " + all.to_string() };
   return filed(name + ", notes about " + which + " sections", lines.join("\n"));
 }
 
@@ -298,7 +298,7 @@ pub function notes_prompt(text: string): string {
 
 // The name of the file whose text is `attached`, or "".
 pub function file_of(attached: string): string {
-  if (!attached.starts_with(FILE_HEAD)) {
+  if !attached.starts_with(FILE_HEAD) {
     return "";
   }
   let line = attached.drop(FILE_HEAD.len()).split("\n")[0];
@@ -313,14 +313,14 @@ pub function text_of(attached: string): string {
 // The text of a question for the model: the question, and the text
 // `attached` that the app read for it.
 pub function heard(question: string, attached: string): string {
-  return if (attached == "") { question } else { question + "\n\n" + attached };
+  return if attached == "" { question } else { question + "\n\n" + attached };
 }
 
 // The first link of the web in `text`, without the punctuation after it.
 pub function link_in(text: string): Option[string] {
   for word in text.replace("\n", " ").replace("\t", " ").split(" ") {
     let link = word.trim_start_chars("(<\"'").trim_end_chars(".,;:!?)>\"'");
-    if ((link.starts_with("https://") || link.starts_with("http://")) && link.len() > 10) {
+    if (link.starts_with("https://") || link.starts_with("http://")) && link.len() > 10 {
       return Some(link.to_owned());
     }
   }
@@ -338,18 +338,18 @@ pub function fewer(turns: Turn[]): Turn[] {
 // model, and the result of its search.
 pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message[]): string {
   let messages: chat.Message[] = [];
-  if (f.tools) {
+  if f.tools {
     // A second message has the text that changes. The functions go before
     // it, and the model does not read them again after a change.
-    let summary = if (f.summary == "") { "" } else { "\n\n" + SUMMARY_HEAD + f.summary };
-    messages = [chat.system(tools.system()), chat.system((f.context + (if (f.files) { tools.WHEN_TO_SEARCH_FILES } else { "" }) + tools.when_to_remember(f.memory)).trim_end() + summary)];
+    let summary = if f.summary == "" { "" } else { "\n\n" + SUMMARY_HEAD + f.summary };
+    messages = [chat.system(tools.system()), chat.system((f.context + (if f.files { tools.WHEN_TO_SEARCH_FILES } else { "" }) + tools.when_to_remember(f.memory)).trim_end() + summary)];
   }
   for turn in past {
     messages = messages.append(chat.user(heard(turn.question, turn.attached)));
     messages = messages.append(chat.assistant(turn.answer));
   }
   messages = messages.append(chat.user(question)).concat(steps);
-  if (f.tools) {
+  if f.tools {
     return chat.qwen3(f.thinks).prompt_with(tools.list(f.memory, f.files), messages, true);
   }
   return chat.chatml("").prompt(messages, true);
@@ -376,28 +376,28 @@ function in_thoughts(f: Form, raw: string): bool {
 // thoughts gives the thoughts.
 pub function answer_of(raw: string): string {
   let answer = chat.spoken(raw);
-  if (answer != "") {
+  if answer != "" {
     return answer;
   }
   // Thoughts can have a call that the model did not close them before.
   let thought = chat.spoken(chat.thought(raw));
-  return if (thought == "") { NO_ANSWER } else { thought };
+  return if thought == "" { NO_ANSWER } else { thought };
 }
 
 // What follows the text `raw` of the model, after `used` uses of a
 // function for the question. The model gets USES uses at most.
 pub function next(f: Form, raw: string, used: i32): Next {
-  if (!f.tools) {
+  if !f.tools {
     return Answer(raw);
   }
-  if (used < USES) {
+  if used < USES {
     for c in chat.calls(raw) {
       if let Some(u) = tools.use_of(c) {
         return Use(u);
       }
     }
   }
-  if (in_thoughts(f, raw)) {
+  if in_thoughts(f, raw) {
     return Continue(raw.trim_end() + "\n" + THOUGHTS_END + "\n\n");
   }
   return Answer(answer_of(raw));
@@ -408,14 +408,14 @@ pub function next(f: Form, raw: string, used: i32): Next {
 // a function for the question, with this one. After the last use, the
 // model reads that it cannot call a function again.
 pub function used(steps: chat.Message[], raw: string, result: string, count: i32): chat.Message[] {
-  let told = if (count >= USES) { result + "\n\n" + LAST_USE } else { result };
+  let told = if count >= USES { result + "\n\n" + LAST_USE } else { result };
   return steps.concat([chat.assistant(raw), chat.tool(told)]);
 }
 
 // What the page shows of the text `raw` while the model writes it: the
 // thoughts, and the answer.
 pub function shown(f: Form, raw: string): (string, string) {
-  if (!f.tools) {
+  if !f.tools {
     return ("", raw);
   }
   return (chat.thought(raw), chat.spoken(raw));

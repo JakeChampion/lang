@@ -12,7 +12,7 @@ import "std/xml";
 function count_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -34,11 +34,11 @@ function measured(text: string, runs: i32): string {
   let count = 0;
   for run in 0..runs {
     let start = clock.monotonic_nanos();
-    match (xml.parse(text)) {
+    match xml.parse(text) {
       Ok(d) => {
         let took = clock.monotonic_nanos() - start;
-        best = if (run == 0) { took } else { best.min(took) };
-        count = if (run == 0) { elements(d, d.top()) } else { count };
+        best = if run == 0 { took } else { best.min(took) };
+        count = if run == 0 { elements(d, d.top()) } else { count };
       },
       Err(e) => {
         return "bad " + e.message();
@@ -50,12 +50,12 @@ function measured(text: string, runs: i32): string {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 3) {
+  if argv.len() < 3 {
     print("usage: parse RUNS FILE...");
     return 2;
   }
   for k in 2..argv.len() {
-    match (read_file(argv[k])) {
+    match read_file(argv[k]) {
       Ok(text) => {
         print(measured(text, count_of(argv[1])));
       },

@@ -177,11 +177,11 @@ function no_letters(): Alphabet {
 
 // The class of the character `cp` while the alphabet grows, or 0.
 function class_of(a: Alphabet, cp: i32): i32 {
-  if (cp < 128) {
+  if cp < 128 {
     return a.ascii[cp];
   }
   for i in 0..a.letters.len() {
-    if (a.letters[i] == cp) {
+    if a.letters[i] == cp {
       return a.classes[i];
     }
   }
@@ -190,8 +190,8 @@ function class_of(a: Alphabet, cp: i32): i32 {
 
 // `a` with the class `class` for the character `cp`.
 function with_class(own a: Alphabet, cp: i32, class: i32): Alphabet {
-  let count = if (class > a.count) { class } else { a.count };
-  if (cp < 128) {
+  let count = if class > a.count { class } else { a.count };
+  if cp < 128 {
     let ascii = a.ascii;
     a = Alphabet { ...a, ascii: [] };
     return Alphabet { ...a, ascii: ascii.with(cp, class), count: count };
@@ -204,7 +204,7 @@ function with_class(own a: Alphabet, cp: i32, class: i32): Alphabet {
 
 // `a` with a class for the letter `cp`.
 function with_letter(own a: Alphabet, cp: i32): Alphabet {
-  if (class_of(a, cp) != 0) {
+  if class_of(a, cp) != 0 {
     return a;
   }
   let class = a.count + 1;
@@ -213,22 +213,22 @@ function with_letter(own a: Alphabet, cp: i32): Alphabet {
 
 // The upper case form of the letter `cp`.
 function upper_of(cp: i32): i32 {
-  return match (utf8.char_from_i32(cp)) { Some(c) => c.to_upper() as i32, None => cp };
+  return match utf8.char_from_i32(cp) { Some(c) => c.to_upper() as i32, None => cp };
 }
 
 // The lower case form of the letter `cp`.
 function lower_of(cp: i32): i32 {
-  if (cp < 128) {
-    return if (cp >= 65 && cp <= 90) { cp + 32 } else { cp };
+  if cp < 128 {
+    return if cp >= 65 && cp <= 90 { cp + 32 } else { cp };
   }
-  return match (utf8.char_from_i32(cp)) { Some(c) => c.to_lower() as i32, None => cp };
+  return match utf8.char_from_i32(cp) { Some(c) => c.to_lower() as i32, None => cp };
 }
 
 // `a` with the upper case form of each letter in the class of the letter.
 function with_upper_case(own a: Alphabet): Alphabet {
   for cp in 97..123 {
     let class = a.ascii[cp];
-    if (class != 0 && a.ascii[cp - 32] == 0) {
+    if class != 0 && a.ascii[cp - 32] == 0 {
       a = with_class(a, cp - 32, class);
     }
   }
@@ -236,7 +236,7 @@ function with_upper_case(own a: Alphabet): Alphabet {
   for i in 0..count {
     let upper = upper_of(a.letters[i]);
     let class = a.classes[i];
-    if (class_of(a, upper) == 0) {
+    if class_of(a, upper) == 0 {
       a = with_class(a, upper, class);
     }
   }
@@ -252,7 +252,7 @@ function in_order(own a: Alphabet): Alphabet {
     let cp = letters[i];
     let class = classes[i];
     let j = i;
-    while (j > 0 && letters[j - 1] > cp) {
+    while j > 0 && letters[j - 1] > cp {
       letters = letters.with(j, letters[j - 1]);
       classes = classes.with(j, classes[j - 1]);
       j -= 1;
@@ -277,7 +277,7 @@ function is_space(b: u8): bool {
 // The start of the word of `b` at `from` or after it, or the length of `b`.
 function word_start(b: [u8], from: i32): i32 {
   let i = from;
-  while (i < b.len() && is_space(b[i])) {
+  while i < b.len() && is_space(b[i]) {
     i += 1;
   }
   return i;
@@ -286,7 +286,7 @@ function word_start(b: [u8], from: i32): i32 {
 // The end of the word of `b` that starts at `from`.
 function word_end(b: [u8], from: i32): i32 {
   let i = from;
-  while (i < b.len() && !is_space(b[i])) {
+  while i < b.len() && !is_space(b[i]) {
     i += 1;
   }
   return i;
@@ -304,16 +304,16 @@ function is_syntax(c: i32): bool {
 // `compile_tex`.
 function letter_at(b: [u8], i: i32): Result[(i32, i32), HyphenError] {
   let c = b[i] as i32;
-  if (c >= 128) {
+  if c >= 128 {
     let Some((cp, size)) = utf8.decode_bytes_at(b, i) else {
       return Err(bad(i, "the text is not UTF-8"));
     };
     return Ok((lower_of(cp), size));
   }
-  if (is_syntax(c)) {
+  if is_syntax(c) {
     return Err(bad(i, "a character is not a letter"));
   }
-  return Ok((if (c >= 65 && c <= 90) { c + 32 } else { c }, 1));
+  return Ok((if c >= 65 && c <= 90 { c + 32 } else { c }, 1));
 }
 
 // True for a character of a pattern that is not a letter: a digit or a dot.
@@ -325,19 +325,19 @@ function is_mark(cp: i32): bool {
 function with_letters(own a: Alphabet, text: [u8], from: i32, to: i32, exception: bool): Result[Alphabet, HyphenError] {
   let i = from;
   let count = 0;
-  while (i < to) {
+  while i < to {
     let (cp, size) = letter_at(text, i)?;
     i += size;
-    if (if (exception) { cp == 45 } else { is_mark(cp) }) {
+    if if exception { cp == 45 } else { is_mark(cp) } {
       continue;
     }
     count += 1;
     a = with_letter(a, cp);
   }
-  if (count == 0 || count > LETTERS) {
-    return Err(bad(from, if (count == 0) { "a word has no letter" } else { "a word has too many letters" }));
+  if count == 0 || count > LETTERS {
+    return Err(bad(from, if count == 0 { "a word has no letter" } else { "a word has too many letters" }));
   }
-  if (a.count > ALPHABET + 1) {
+  if a.count > ALPHABET + 1 {
     return Err(bad(from, "the patterns have too many different letters"));
   }
   return Ok(a);
@@ -347,7 +347,7 @@ function with_letters(own a: Alphabet, text: [u8], from: i32, to: i32, exception
 function with_alphabet(own a: Alphabet, text: string, exception: bool): Result[Alphabet, HyphenError] {
   let b = text.as_bytes();
   let from = word_start(b, 0);
-  while (from < b.len()) {
+  while from < b.len() {
     let to = word_end(b, from);
     a = with_letters(a, b, from, to, exception)?;
     from = word_start(b, to);
@@ -376,18 +376,18 @@ function pattern_at(a: Alphabet, text: [u8], from: i32, to: i32): Result[Word, H
   let ops: i32[] = [];
   let digit = false;
   let i = from;
-  while (i < to) {
+  while i < to {
     let (cp, size) = letter_at(text, i)?;
     let value = cp - 48;
-    if (value >= 0 && value <= 9) {
-      if (digit) {
+    if value >= 0 && value <= 9 {
+      if digit {
         return Err(bad(i, "a pattern has two digits together"));
       }
-      if (value > 0) {
+      if value > 0 {
         ops = ops.append(syms.len() << 4 | value);
       }
     } else {
-      syms = syms.append(if (cp == 46) { DOT } else { class_of(a, cp) });
+      syms = syms.append(if cp == 46 { DOT } else { class_of(a, cp) });
     }
     digit = value >= 0 && value <= 9;
     i += size;
@@ -408,14 +408,14 @@ function exception_at(a: Alphabet, text: [u8], from: i32, to: i32): Result[Word,
   let ops: i32[] = [];
   let value = 0;
   let i = from;
-  while (i < to) {
+  while i < to {
     let (cp, size) = letter_at(text, i)?;
     i += size;
-    if (cp == 45) {
+    if cp == 45 {
       value = BREAK;
       continue;
     }
-    if (value != 0) {
+    if value != 0 {
       ops = ops.append(syms.len() << 4 | value);
     }
     syms = syms.append(class_of(a, cp));
@@ -446,7 +446,7 @@ function root_only(): Trie {
 // The child of `node` for the class `sym`, or -1.
 function child_of(t: Trie, node: i32, sym: i32): i32 {
   let c = t.child[node];
-  while (c >= 0 && t.sym[c] != sym) {
+  while c >= 0 && t.sym[c] != sym {
     c = t.sibling[c];
   }
   return c;
@@ -472,7 +472,7 @@ function with_word(own t: Trie, w: Word): Trie {
   let node = 0;
   for sym in w.syms {
     let c = child_of(t, node, sym);
-    if (c < 0) {
+    if c < 0 {
       t = with_child(t, node, sym);
       c = t.sym.len() - 1;
     }
@@ -493,9 +493,9 @@ function with_word(own t: Trie, w: Word): Trie {
 function with_words(own t: Trie, a: Alphabet, text: string, exception: bool): Result[Trie, HyphenError] {
   let b = text.as_bytes();
   let from = word_start(b, 0);
-  while (from < b.len()) {
+  while from < b.len() {
     let to = word_end(b, from);
-    let w = if (exception) { exception_at(a, b, from, to)? } else { pattern_at(a, b, from, to)? };
+    let w = if exception { exception_at(a, b, from, to)? } else { pattern_at(a, b, from, to)? };
     t = with_word(t, w);
     from = word_start(b, to);
   }
@@ -535,10 +535,10 @@ pub struct Patterns { ascii: i32[], letters: i32[], classes: i32[], width: i32, 
 function children_of(t: Trie, node: i32): i32[] {
   let kids: i32[] = [];
   let c = t.child[node];
-  while (c >= 0) {
+  while c >= 0 {
     let j = kids.len();
     kids = kids.append(c);
-    while (j > 0 && t.sym[kids[j - 1]] > t.sym[c]) {
+    while j > 0 && t.sym[kids[j - 1]] > t.sym[c] {
       kids = kids.with(j, kids[j - 1]);
       j -= 1;
     }
@@ -553,7 +553,7 @@ function with_masks(own masks: u64[], t: Trie, kids: i32[], width: i32): u64[] {
   for w in 0..width {
     let word = 0u64;
     for c in kids {
-      if (t.sym[c] >> 6 == w) {
+      if t.sym[c] >> 6 == w {
         word |= 1u64 << (t.sym[c] & 63) as u64;
       }
     }
@@ -568,7 +568,7 @@ function next_wide(p: Patterns, s: i32, c: i32): i32 {
   let from = s * p.width;
   let w = c >> 6;
   let bit = 1u64 << (c & 63) as u64;
-  if ((p.masks[from + w] & bit) == 0u64) {
+  if (p.masks[from + w] & bit) == 0u64 {
     return -1;
   }
   let rank = __popcount64(p.masks[from + w] & bit - 1u64);
@@ -582,12 +582,12 @@ function next_wide(p: Patterns, s: i32, c: i32): i32 {
 // bit, so a character that no pattern has gives -1.
 @inline
 function next(p: Patterns, s: i32, c: i32): i32 {
-  if (p.width != 1) {
+  if p.width != 1 {
     return next_wide(p, s, c);
   }
   let mask = p.masks[s];
   let bit = 1u64 << c as u64;
-  if ((mask & bit) == 0u64) {
+  if (mask & bit) == 0u64 {
     return -1;
   }
   return p.first[s] + __popcount64(mask & bit - 1u64);
@@ -599,11 +599,11 @@ function next(p: Patterns, s: i32, c: i32): i32 {
 function step(p: Patterns, s: i32, c: i32): i32 {
   let at = s;
   let t = next(p, at, c);
-  while (t < 0 && at != 0) {
+  while t < 0 && at != 0 {
     at = p.fail[at];
     t = next(p, at, c);
   }
-  return if (t < 0) { 0 } else { t };
+  return if t < 0 { 0 } else { t };
 }
 
 // The trie `t` with its nodes in the order of their depth. `order` has the
@@ -616,7 +616,7 @@ function laid_out(t: Trie, width: i32): Layout {
   let masks: u64[] = [];
   let first: i32[] = [];
   let k = 0;
-  while (k < order.len()) {
+  while k < order.len() {
     let kids = children_of(t, order[k]);
     first = first.append(order.len());
     masks = with_masks(masks, t, kids, width);
@@ -632,8 +632,8 @@ function laid_out(t: Trie, width: i32): Layout {
 // `list` with the operation `e`: a place keeps its larger value.
 function with_op(own list: i32[], e: i32): i32[] {
   for i in 0..list.len() {
-    if (list[i] >> 4 == e >> 4) {
-      return if (list[i] < e) { list.with(i, e) } else { list };
+    if list[i] >> 4 == e >> 4 {
+      return if list[i] < e { list.with(i, e) } else { list };
     }
   }
   return list.append(e);
@@ -644,7 +644,7 @@ function with_op(own list: i32[], e: i32): i32[] {
 // the pattern that ends at the node. `from` can be -1.
 function with_ops(own ops: i32[], t: Trie, own: i32, depth: i32, from: i32): i32[] {
   let list: i32[] = [];
-  if (from >= 0) {
+  if from >= 0 {
     for k in 0..ops[from] {
       list = list.append(ops[from + 1 + k]);
     }
@@ -670,11 +670,11 @@ function linked(own p: Patterns, t: Trie, l: Layout): Patterns {
   let ops: i32[] = [];
   for v in 1..l.order.len() {
     let u = l.parent[v];
-    let f = if (u == 0) { 0 } else { step(Patterns { ...p, fail: fail }, fail[u], t.sym[l.order[v]]) };
+    let f = if u == 0 { 0 } else { step(Patterns { ...p, fail: fail }, fail[u], t.sym[l.order[v]]) };
     let own = t.op[l.order[v]];
     depth = depth.append(depth[u] + 1);
     fail = fail.append(f);
-    if (own < 0) {
+    if own < 0 {
       out = out.append(out[f]);
     } else {
       out = out.append(ops.len());
@@ -724,7 +724,7 @@ pub function none(): Patterns {
 // `p` with `left` as the least count of the characters before a break, and
 // `right` as the least count after it. Each is 1 at the least.
 pub function (p: Patterns) with_min(left: i32, right: i32): Patterns {
-  return Patterns { ...p, left: if (left < 1) { 1 } else { left }, right: if (right < 1) { 1 } else { right } };
+  return Patterns { ...p, left: if left < 1 { 1 } else { left }, right: if right < 1 { 1 } else { right } };
 }
 ```
 
@@ -742,12 +742,12 @@ function no_comments(source: string): u8[] {
   let comment = false;
   for i in 0..b.len() {
     let c = b[i];
-    if (c == 10u8) {
+    if c == 10u8 {
       comment = false;
-    } else if (c == 37u8) {
+    } else if c == 37u8 {
       comment = true;
     }
-    out = out.with(i, if (comment) { 32u8 } else { c });
+    out = out.with(i, if comment { 32u8 } else { c });
   }
   return out;
 }
@@ -755,7 +755,7 @@ function no_comments(source: string): u8[] {
 // True when `b` has the bytes `n` at `i`.
 function has_at(b: [u8], n: [u8], i: i32): bool {
   for k in 0..n.len() {
-    if (b[i + k] != n[k]) {
+    if b[i + k] != n[k] {
       return false;
     }
   }
@@ -766,8 +766,8 @@ function has_at(b: [u8], n: [u8], i: i32): bool {
 function found(b: [u8], name: string, from: i32): i32 {
   let n = name.as_bytes();
   let i = from;
-  while (i + n.len() <= b.len()) {
-    if (b[i] == n[0] && has_at(b, n, i)) {
+  while i + n.len() <= b.len() {
+    if b[i] == n[0] && has_at(b, n, i) {
       return i;
     }
     i += 1;
@@ -784,13 +784,13 @@ function groups_of(b: [u8], name: string): Result[string, HyphenError] {
     out = out.with(i, 32u8);
   }
   let at = found(b, name, 0);
-  while (at >= 0) {
+  while at >= 0 {
     let from = at + name.len();
     let end = from;
-    while (end < b.len() && b[end] != 125u8) {
+    while end < b.len() && b[end] != 125u8 {
       end += 1;
     }
-    if (end == b.len()) {
+    if end == b.len() {
       return Err(bad(at, "a group has no end"));
     }
     for i in from..end {
@@ -798,12 +798,12 @@ function groups_of(b: [u8], name: string): Result[string, HyphenError] {
     }
     at = found(b, name, end);
   }
-  return match (utf8.from_bytes(out)) { Ok(text) => Ok(text), Err(e) => Err(bad(e.offset, "the text is not UTF-8")) };
+  return match utf8.from_bytes(out) { Ok(text) => Ok(text), Err(e) => Err(bad(e.offset, "the text is not UTF-8")) };
 }
 
 function tex(source: string): Result[Patterns, HyphenError] {
   let b = no_comments(source);
-  if (found(b, "\\patterns{", 0) < 0) {
+  if found(b, "\\patterns{", 0) < 0 {
     return Err(bad(0, "the source has no patterns"));
   }
   let patterns = groups_of(b, "\\patterns{")?;
@@ -829,15 +829,15 @@ A word with a character that is not ASCII takes this path. The module finds the 
 function class_at(p: Patterns, cp: i32): i32 {
   let lo = 0;
   let hi = p.letters.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + hi >> 1;
-    if (p.letters[mid] < cp) {
+    if p.letters[mid] < cp {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  return if (lo < p.letters.len() && p.letters[lo] == cp) { p.classes[lo] } else { 0 };
+  return if lo < p.letters.len() && p.letters[lo] == cp { p.classes[lo] } else { 0 };
 }
 
 // A word with a character that is not ASCII. `cls` has the class of a dot,
@@ -850,11 +850,11 @@ function read(p: Patterns, b: [u8]): Read {
   let cls: i32[] = [DOT];
   let at: i32[] = [];
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     let Some((cp, size)) = utf8.decode_bytes_at(b, i) else {
       return Read { cls: [], at: [] };
     };
-    cls = cls.append(if (cp < 128) { p.ascii[cp] } else { class_at(p, cp) });
+    cls = cls.append(if cp < 128 { p.ascii[cp] } else { class_at(p, cp) });
     at = at.append(i);
     i += size;
   }
@@ -875,7 +875,7 @@ function marked(own places: u8[], ops: i32[], o: i32, end: i32): u8[] {
     let e = ops[o + 1 + k];
     let at = end - (e >> 4);
     let value = (e & 15) as u8;
-    if (places[at] < value) {
+    if places[at] < value {
       places = places.with(at, value);
     }
   }
@@ -890,7 +890,7 @@ function places_of(p: Patterns, cls: i32[]): u8[] {
   let s = 0;
   for j in 0..n {
     s = step(p, s, cls[j]);
-    if (p.out[s] >= 0) {
+    if p.out[s] >= 0 {
       places = marked(places, p.ops, p.out[s], j + 1);
     }
   }
@@ -904,20 +904,20 @@ function places_ascii(p: Patterns, b: [u8]): u8[] {
   let n = b.len() + 2;
   let places = __alloc_u8(n + 1);
   let s = step(p, 0, DOT);
-  if (p.out[s] >= 0) {
+  if p.out[s] >= 0 {
     places = marked(places, p.ops, p.out[s], 1);
   }
   for i in 0..b.len() {
-    if (b[i] >= 128u8) {
+    if b[i] >= 128u8 {
       return __alloc_u8(0);
     }
     s = step(p, s, p.ascii[b[i] as i32]);
-    if (p.out[s] >= 0) {
+    if p.out[s] >= 0 {
       places = marked(places, p.ops, p.out[s], i + 2);
     }
   }
   s = step(p, s, DOT);
-  return if (p.out[s] >= 0) { marked(places, p.ops, p.out[s], n) } else { places };
+  return if p.out[s] >= 0 { marked(places, p.ops, p.out[s], n) } else { places };
 }
 ```
 
@@ -930,12 +930,12 @@ function breaks_wide(p: Patterns, b: [u8]): i32[] {
   let out: i32[] = [];
   let r = read(p, b);
   let count = r.cls.len() - 2;
-  if (count < p.left + p.right) {
+  if count < p.left + p.right {
     return out;
   }
   let places = places_of(p, r.cls);
   for k in p.left..count - p.right + 1 {
-    if ((places[k + 1] & 1u8) != 0u8) {
+    if (places[k + 1] & 1u8) != 0u8 {
       out = out.append(r.at[k]);
     }
   }
@@ -945,15 +945,15 @@ function breaks_wide(p: Patterns, b: [u8]): i32[] {
 // The breaks of the word `b`.
 function breaks_of(p: Patterns, b: [u8]): i32[] {
   let out: i32[] = [];
-  if (b.len() < p.left + p.right) {
+  if b.len() < p.left + p.right {
     return out;
   }
   let places = places_ascii(p, b);
-  if (places.len() == 0) {
+  if places.len() == 0 {
     return breaks_wide(p, b);
   }
   for k in p.left..b.len() - p.right + 1 {
-    if ((places[k + 1] & 1u8) != 0u8) {
+    if (places[k + 1] & 1u8) != 0u8 {
       out = out.append(k);
     }
   }
@@ -969,7 +969,7 @@ pub function (p: Patterns) breaks(word: string): i32[] {
 // The breaks of the part of `text` from `from` to `to`, as offsets in
 // `text`. A part that is not in the text has no break.
 pub function (p: Patterns) breaks_in(text: string, from: i32, to: i32): i32[] {
-  if (from < 0 || to > text.len() || from > to) {
+  if from < 0 || to > text.len() || from > to {
     return [];
   }
   let out = breaks_of(p, text.as_bytes()[from:to]);
@@ -983,19 +983,19 @@ pub function (p: Patterns) breaks_in(text: string, from: i32, to: i32): i32[] {
 // program that shows the text can break the word.
 pub function (p: Patterns) hyphenated(word: string, mark: string): string {
   let at = p.breaks(word);
-  if (at.len() == 0) {
+  if at.len() == 0 {
     return word;
   }
   let b = word.as_bytes();
   let out = __alloc_u8(0);
   let next = 0;
   for i in 0..b.len() {
-    if (next < at.len() && at[next] == i) {
+    if next < at.len() && at[next] == i {
       out = out.concat(mark.bytes());
       next += 1;
     }
     out = out.append(b[i]);
   }
-  return match (utf8.from_bytes(out)) { Ok(text) => text, Err(_) => word };
+  return match utf8.from_bytes(out) { Ok(text) => text, Err(_) => word };
 }
 ```

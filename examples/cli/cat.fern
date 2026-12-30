@@ -7,10 +7,10 @@ struct Opts { number: bool, number_nonblank: bool, squeeze: bool, show_ends: boo
 
 function render_line(line: string, o: Opts): string {
   let body = line;
-  if (o.show_tabs) {
+  if o.show_tabs {
     body = body.replace("\t", "^I");
   }
-  if (o.show_ends) {
+  if o.show_ends {
     body += "$";
   }
   return body;
@@ -19,13 +19,13 @@ function render_line(line: string, o: Opts): string {
 function emit(text: string, o: Opts, counter: i32, prev_blank: bool): (i32, bool) {
   for line in text.lines() {
     let is_blank = line.is_empty();
-    if (o.squeeze && is_blank && prev_blank) {
+    if o.squeeze && is_blank && prev_blank {
       continue;
     }
     prev_blank = is_blank;
     let rendered = render_line(line, o);
-    let want_number = if (o.number_nonblank) { !is_blank } else { o.number };
-    if (want_number) {
+    let want_number = if o.number_nonblank { !is_blank } else { o.number };
+    if want_number {
       counter += 1;
       let num = counter.to_string().pad_start(6, ' ');
       print(f"{num}\t{rendered}");
@@ -43,7 +43,7 @@ function main(): i32 {
   let status = 0;
 
   for a in array.drop(argv, 1) {
-    match (a) {
+    match a {
       "-n" | "--number" => {
         o = Opts { ...o, number: true };
       },
@@ -65,14 +65,14 @@ function main(): i32 {
     }
   }
 
-  if (inputs.len() == 0) {
+  if inputs.len() == 0 {
     inputs = inputs.append("-");
   }
 
   let counter = 0;
   let prev_blank = false;
   for input in inputs {
-    match (io.read_input(input)) {
+    match io.read_input(input) {
       Ok(text) => {
         let (n, blank) = emit(text, o, counter, prev_blank);
         counter = n;

@@ -22,18 +22,18 @@ pub function plot(l: session.Log, c: session.Channel, columns: i32): Option[Plot
   let high = 0i64;
   let found = false;
   for col in cols {
-    if (col.count == 0) {
+    if col.count == 0 {
       continue;
     }
-    if (!found || col.min < low) {
+    if !found || col.min < low {
       low = col.min;
     }
-    if (!found || col.max > high) {
+    if !found || col.max > high {
       high = col.max;
     }
     found = true;
   }
-  if (!found) {
+  if !found {
     return None;
   }
   return Some(Plot { columns: cols, low: low, high: high });
@@ -43,14 +43,14 @@ pub function plot(l: session.Log, c: session.Channel, columns: i32): Option[Plot
 // values of the column, and the nearest value of the column before it.
 function reach(p: Plot, k: i32): (i64, i64) {
   let c = p.columns[k];
-  if (k == 0 || p.columns[k - 1].count == 0) {
+  if k == 0 || p.columns[k - 1].count == 0 {
     return (c.min, c.max);
   }
   let before = p.columns[k - 1];
-  if (c.min > before.max) {
+  if c.min > before.max {
     return (before.max, c.max);
   }
-  if (c.max < before.min) {
+  if c.max < before.min {
     return (c.min, before.min);
   }
   return (c.min, c.max);
@@ -61,12 +61,12 @@ function reach(p: Plot, k: i32): (i64, i64) {
 // the top of the box, and `low` is at its bottom. When all the values are
 // the same, the bar is in the middle. A column with no value gives None.
 pub function bar(p: Plot, k: i32, h: i32, thick: i32): Option[(i32, i32)] {
-  if (p.columns[k].count == 0) {
+  if p.columns[k].count == 0 {
     return None;
   }
   let room = (h - thick).max(0) as i64;
   let span = p.high - p.low;
-  if (span == 0) {
+  if span == 0 {
     return Some(((room / 2) as i32, thick));
   }
   let (least, most) = reach(p, k);

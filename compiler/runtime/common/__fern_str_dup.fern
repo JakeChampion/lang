@@ -1,6 +1,6 @@
 function __fern_str_dup(h: string): string {
   let n = h.len();
-  if (n == 0) {
+  if n == 0 {
     return "";
   }
   let p = __raw_alloc(n);

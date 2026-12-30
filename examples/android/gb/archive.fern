@@ -22,7 +22,7 @@ function chosen(a: zip.Archive): Option[zip.Entry] {
     for e in a.entries {
       let name = last_part(e.name).to_ascii_lower();
       // macOS adds a file with "._" before the name of each file.
-      if (name.ends_with(end) && !name.starts_with("._")) {
+      if name.ends_with(end) && !name.starts_with("._") {
         return Some(e);
       }
     }
@@ -39,10 +39,10 @@ pub function taken(bytes: [u8], most: i32): Result[(string, u8[]), string] {
   let Some(e) = chosen(a) else {
     return Err("This zip file has no ROM.");
   };
-  if (e.size > most) {
+  if e.size > most {
     return Err("The ROM in this zip file is too large.");
   }
-  return match (zip.read(bytes, e)) {
+  return match zip.read(bytes, e) {
     Ok(data) => Ok((last_part(e.name), data)),
     Err(_) => Err("This zip file is damaged."),
   };

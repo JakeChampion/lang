@@ -1,11 +1,11 @@
 function __fern_statfs(path: string): Result[FsStat, IoError] {
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let plen = path.len();
   let pathz = __raw_alloc(plen + 1);
   let i = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i += 1;
   }
@@ -14,20 +14,20 @@ function __fern_statfs(path: string): Result[FsStat, IoError] {
   let rc = __syscall3(345, pathz as i64, buf as i64, 0) as i32;
   let nmax = 0;
   let pmax = 0;
-  if (rc >= 0) {
+  if rc >= 0 {
     nmax = __syscall3(191, pathz as i64, 4, 0) as i32;
     rc = nmax;
   }
-  if (rc >= 0) {
+  if rc >= 0 {
     pmax = __syscall3(191, pathz as i64, 5, 0) as i32;
     rc = pmax;
   }
   let pathz_own = __raw_string(pathz, plen + 1);
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
   let n = 0;
-  while (n < 16 && __raw_load8(buf, 72 + n) != 0) {
+  while n < 16 && __raw_load8(buf, 72 + n) != 0 {
     n += 1;
   }
   let p = __raw_alloc(n);

@@ -108,7 +108,7 @@ pub struct Mask { width: i32, height: i32, dark: u8[] }
 // None when a dimension is below 1, or when `pixels` does not have
 // `width * height` items.
 pub function gray(width: i32, height: i32, pixels: u8[]): Option[Gray] {
-  if (width < 1 || height < 1 || pixels.len() / width != height || pixels.len() % width != 0) {
+  if width < 1 || height < 1 || pixels.len() / width != height || pixels.len() % width != 0 {
     return None;
   }
   return Some(Gray { width: width, height: height, pixels: pixels });
@@ -116,7 +116,7 @@ pub function gray(width: i32, height: i32, pixels: u8[]): Option[Gray] {
 
 // The pixel at column `x` and row `y`. A pixel outside the picture is light.
 pub function (m: Mask) at(x: i32, y: i32): bool {
-  if (x < 0 || y < 0 || x >= m.width || y >= m.height) {
+  if x < 0 || y < 0 || x >= m.width || y >= m.height {
     return false;
   }
   return m.dark[y * m.width + x] != 0u8;
@@ -127,16 +127,16 @@ pub function (m: Mask) at(x: i32, y: i32): bool {
 // column `x` of row `y` must be in the picture.
 pub function (m: Mask) run_end(x: i32, y: i32, dark: bool): i32 {
   let row = y * m.width;
-  let same = simd.splat_u8x16(if (dark) { 255u8 } else { 0u8 });
+  let same = simd.splat_u8x16(if dark { 255u8 } else { 0u8 });
   let at = x;
-  while (at + 16 <= m.width) {
+  while at + 16 <= m.width {
     let other = simd.bitmask_u8x16(simd.ne_u8x16(simd.load_u8x16(m.dark, row + at), same));
-    if (other != 0) {
+    if other != 0 {
       return at + other.trailing_zeros();
     }
     at += 16;
   }
-  while (at < m.width && m.dark[row + at] != 0u8 == dark) {
+  while at < m.width && m.dark[row + at] != 0u8 == dark {
     at += 1;
   }
   return at;
@@ -156,7 +156,7 @@ pub struct Levels { width: i32, height: i32, block: i32, across: i32, down: i32,
 // The level for the pixel at column `x` and row `y`.
 @inline
 pub function (l: Levels) at(x: i32, y: i32): i32 {
-  if (l.block == BLOCK) {
+  if l.block == BLOCK {
     // A shift takes less time than a division.
     return l.level[(y.max(0) >> 3).min(l.down - 1) * l.across + (x.max(0) >> 3).min(l.across - 1)] as i32;
   }
@@ -174,7 +174,7 @@ pub function (l: Levels) mask(g: Gray): Mask {
   let current = -1;
   for y in 0..g.height {
     let by = (y / l.block).min(l.down - 1);
-    if (by != current) {
+    if by != current {
       levels = row_levels(l, by, g.width, levels);
       current = by;
     }
@@ -188,10 +188,10 @@ pub function (l: Levels) mask(g: Gray): Mask {
 function row_levels(l: Levels, by: i32, width: i32, own out: u8[]): u8[] {
   for bx in 0..l.across {
     let level = simd.splat_u8x16(l.level[by * l.across + bx]);
-    let end = if (bx == l.across - 1) { width } else { (bx + 1) * l.block };
+    let end = if bx == l.across - 1 { width } else { (bx + 1) * l.block };
     // A write also goes into the next block, and that block replaces it.
     let x = bx * l.block;
-    while (x < end) {
+    while x < end {
       out = simd.with_u8x16(out, x, level);
       x += 16;
     }
@@ -202,16 +202,16 @@ function row_levels(l: Levels, by: i32, width: i32, own out: u8[]): u8[] {
 // The dark pixels of the row of `g` that starts at pixel `row`, for the
 // level of each pixel of the row.
 function dark_row(g: Gray, row: i32, levels: u8[], own dark: u8[]): u8[] {
-  if (g.width < 16) {
+  if g.width < 16 {
     for x in 0..g.width {
-      if (g.pixels[row + x] < levels[x]) {
+      if g.pixels[row + x] < levels[x] {
         dark = dark.with(row + x, 255u8);
       }
     }
     return dark;
   }
   let x = 0;
-  while (x + 16 <= g.width) {
+  while x + 16 <= g.width {
     dark = simd.with_u8x16(dark, row + x, simd.lt_u8x16(simd.load_u8x16(g.pixels, row + x), simd.load_u8x16(levels, x)));
     x += 16;
   }
@@ -245,8 +245,8 @@ pub function (g: Gray) line(x0: f64, y0: f64, x1: f64, y1: f64): u8[] {
   let out = __alloc_u8(n);
   // A position is in parts of 1/65536 of a pixel, from the middle of the
   // first pixel of a row or of a column.
-  let step_x = if (length > 0.0) { ((x1 - x0) / length * 65536.0).round() as i32 } else { 0 };
-  let step_y = if (length > 0.0) { ((y1 - y0) / length * 65536.0).round() as i32 } else { 0 };
+  let step_x = if length > 0.0 { ((x1 - x0) / length * 65536.0).round() as i32 } else { 0 };
+  let step_y = if length > 0.0 { ((y1 - y0) / length * 65536.0).round() as i32 } else { 0 };
   let x = ((x0 - 0.5) * 65536.0).round() as i32;
   let y = ((y0 - 0.5) * 65536.0).round() as i32;
   let far_x = g.width - 1 << 16;
@@ -259,8 +259,8 @@ pub function (g: Gray) line(x0: f64, y0: f64, x1: f64, y1: f64): u8[] {
     let at = (cy >> 16) * g.width + (cx >> 16);
     // The pixel on the right and the pixel below. A point on the last
     // column or on the last row has the fraction 0.
-    let right = if (cx < far_x) { 1 } else { 0 };
-    let down = if (cy < far_y) { g.width } else { 0 };
+    let right = if cx < far_x { 1 } else { 0 };
+    let down = if cy < far_y { g.width } else { 0 };
     let top = g.pixels[at] as i32 * (256 - tx) + g.pixels[at + right] as i32 * tx;
     let bottom = g.pixels[at + down] as i32 * (256 - tx) + g.pixels[at + down + right] as i32 * tx;
     out = out.with(i, (top * (256 - ty) + bottom * ty + 32768 >> 16) as u8);
@@ -292,11 +292,11 @@ function brightness_counts(g: Gray, step: i32): i32[] {
   let h3 = __alloc_i32(256);
   let pixels = g.pixels;
   let y = step / 2;
-  while (y < g.height) {
+  while y < g.height {
     let i = y * g.width;
     let end = i + g.width;
     let groups = i + g.width / 4 * 4;
-    while (i < groups) {
+    while i < groups {
       let a = pixels[i] as i32;
       let b = pixels[i + 1] as i32;
       let c = pixels[i + 2] as i32;
@@ -307,7 +307,7 @@ function brightness_counts(g: Gray, step: i32): i32[] {
       h3 = h3.with(d, h3[d] + 1);
       i += 4;
     }
-    while (i < end) {
+    while i < end {
       let a = pixels[i] as i32;
       h0 = h0.with(a, h0[a] + 1);
       i += 1;
@@ -341,14 +341,14 @@ function otsu_level(g: Gray): u8 {
     below += histogram[v] as f64;
     sum_below += (v * histogram[v]) as f64;
     let above = count - below;
-    if (below > 0.0 && above > 0.0) {
+    if below > 0.0 && above > 0.0 {
       let d = total * below - sum_below * count;
       let score = d * d / (below * above);
-      if (score > best_score) {
+      if score > best_score {
         first = v;
         best_score = score;
       }
-      if (score == best_score) {
+      if score == best_score {
         last = v;
       }
     }
@@ -397,9 +397,9 @@ function flat_range(g: Gray): i32 {
   let across = (g.width + 63) / 64;
   let total = 0;
   let y = down / 2;
-  while (y < g.height) {
+  while y < g.height {
     let x = across / 2;
-    while (x + 1 < g.width) {
+    while x + 1 < g.width {
       let d = (g.pixels[y * g.width + x] as i32 - g.pixels[y * g.width + x + 1] as i32).abs();
       counts = counts.with(d, counts[d] + 1);
       total += 1;
@@ -411,7 +411,7 @@ function flat_range(g: Gray): i32 {
   // More than a quarter of the pairs are in such an area.
   let quartile = 0;
   let below = counts[0];
-  while (below * 4 < total) {
+  while below * 4 < total {
     quartile += 1;
     below += counts[quartile];
   }
@@ -428,9 +428,9 @@ function block_ranges(g: Gray, top: i32, across: i32, own out: u8[]): u8[] {
   let s4 = __u8x16_of(4 as u8, 5 as u8, 6 as u8, 7 as u8, 0 as u8, 1 as u8, 2 as u8, 3 as u8, 12 as u8, 13 as u8, 14 as u8, 15 as u8, 8 as u8, 9 as u8, 10 as u8, 11 as u8);
   let bx = 0;
   let done = false;
-  while (!done) {
+  while !done {
     // The last 2 blocks. One of them can be done.
-    if (bx + 2 >= across) {
+    if bx + 2 >= across {
       bx = across - 2;
       done = true;
     }
@@ -473,13 +473,13 @@ function black_points(g: Gray, across: i32, down: i32): i32[] {
       let most = ranges[across + bx] as i32;
       let point = (least + most) / 2;
       let alone = 255;
-      if (most - least <= flat) {
+      if most - least <= flat {
         point = (least - flat / 2).max(0);
         alone = least;
-        if (bx > 0 && by > 0) {
+        if bx > 0 && by > 0 {
           let at = by * across + bx;
           let before = (out[at - across] + 2 * out[at - 1] + out[at - across - 1]) / 4;
-          if (least < before) {
+          if least < before {
             point = before;
             alone = 255;
           }
@@ -502,7 +502,7 @@ function with_points_after(own points: i32[], open: u8[], across: i32, down: i32
     for _ in 0..across - 1 {
       let after = points[at + across] + 2 * points[at + 1] + points[at + across + 1] >> 2;
       let least = open[at] as i32;
-      if (least < after) {
+      if least < after {
         points = points.with(at, after);
       }
       at -= 1;
@@ -532,7 +532,7 @@ function row_sums(points: i32[], across: i32, down: i32): i32[] {
 
 // The level of each block of `g`, by the brightness of the area around it.
 pub function levels(g: Gray): Levels {
-  if (g.width < BLOCK * 5 || g.height < BLOCK * 5) {
+  if g.width < BLOCK * 5 || g.height < BLOCK * 5 {
     return levels_global(g);
   }
   let across = g.width / BLOCK;
@@ -597,7 +597,7 @@ function from_unit(q: [(f64, f64)]): Transform {
   let sy = y0 - y1 + y2 - y3;
   let g = 0.0;
   let h = 0.0;
-  if (sx != 0.0 || sy != 0.0) {
+  if sx != 0.0 || sy != 0.0 {
     let dx1 = x1 - x2;
     let dx2 = x3 - x2;
     let dy1 = y1 - y2;
@@ -642,14 +642,14 @@ function (t: Transform) after(first: Transform): Transform {
 // The transform that moves the four corners of `from` to the four corners
 // of `to`. None when three corners of `from` are on one line.
 pub function quad_to_quad(from: [(f64, f64)], to: [(f64, f64)]): Option[Transform] {
-  if (from.len() != 4 || to.len() != 4) {
+  if from.len() != 4 || to.len() != 4 {
     return None;
   }
   let t = from_unit(to).after(from_unit(from).adjugate());
   // The determinant is 0, or it is not a number, when three corners of a
   // quadrilateral are on one line.
   let det = t.a * (t.e * t.i - t.f * t.h) - t.b * (t.d * t.i - t.f * t.g) + t.c * (t.d * t.h - t.e * t.g);
-  if (det == 0.0 || det - det != 0.0) {
+  if det == 0.0 || det - det != 0.0 {
     return None;
   }
   return Some(t);
@@ -674,7 +674,7 @@ pub struct Color { red: Gray, green: Gray, blue: Gray }
 
 // None when the three pictures do not have one size.
 pub function color(red: Gray, green: Gray, blue: Gray): Option[Color] {
-  if (green.width != red.width || green.height != red.height || blue.width != red.width || blue.height != red.height) {
+  if green.width != red.width || green.height != red.height || blue.width != red.width || blue.height != red.height {
     return None;
   }
   return Some(Color { red: red, green: green, blue: blue });
@@ -728,7 +728,7 @@ function blue_parts(c: u16x8, cb: u16x8): u16x8 {
 // The color picture of a luma picture and two chroma pictures of BT.601 in
 // the limited range. None when the three pictures do not have one size.
 pub function color_bt601(y: Gray, cb: Gray, cr: Gray): Option[Color] {
-  if (cb.width != y.width || cb.height != y.height || cr.width != y.width || cr.height != y.height) {
+  if cb.width != y.width || cb.height != y.height || cr.width != y.width || cr.height != y.height {
     return None;
   }
   let count = y.width * y.height;
@@ -736,7 +736,7 @@ pub function color_bt601(y: Gray, cb: Gray, cr: Gray): Option[Color] {
   let green = __alloc_u8(count);
   let blue = __alloc_u8(count);
   let n = 0;
-  while (n + 16 <= count) {
+  while n + 16 <= count {
     let ys = simd.load_view_u8x16(y.pixels, n);
     let bs = simd.load_view_u8x16(cb.pixels, n);
     let rs = simd.load_view_u8x16(cr.pixels, n);
@@ -747,7 +747,7 @@ pub function color_bt601(y: Gray, cb: Gray, cr: Gray): Option[Color] {
     blue = simd.with_u8x16(blue, n, simd.narrow_u16x8(blue_parts(c0, simd.widen_lo_u8x16(bs)), blue_parts(c1, simd.widen_hi_u8x16(bs))));
     n += 16;
   }
-  while (n < count) {
+  while n < count {
     let c = (y.pixels[n] as i32 * 149 + 1 >> 1) + 32;
     let b = cb.pixels[n] as i32;
     let r = cr.pixels[n] as i32;

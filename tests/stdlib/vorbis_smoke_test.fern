@@ -28,7 +28,7 @@ function reference(): test.TestOutcome {
   let at = 0;
   let rendered = 0;
   let packet = 0;
-  while (at < packets.len()) {
+  while at < packets.len() {
     let size = ref.word(packets, at);
     at += 4;
     let Ok((next, value)) = decoder.decode_packet(packets[at:at + size], pcm.default_limits()) else {
@@ -36,16 +36,16 @@ function reference(): test.TestOutcome {
     };
     decoder = next;
     at += size;
-    if (value.frames != ref.word(counts, 4 * packet) || value.channels != 1 || value.sample_rate != 44100 || value.samples.len() != value.frames) {
+    if value.frames != ref.word(counts, 4 * packet) || value.channels != 1 || value.sample_rate != 44100 || value.samples.len() != value.frames {
       return test.fail("frame format");
     }
-    if (!ref.compare(value.samples, value.samples.len(), expected, 4 * rendered)) {
+    if !ref.compare(value.samples, value.samples.len(), expected, 4 * rendered) {
       return test.fail("independent nonzero float PCM");
     }
     rendered += value.samples.len();
     packet += 1;
   }
-  return if (rendered == v.frames) { test.pass() } else { test.fail("complete frame count") };
+  return if rendered == v.frames { test.pass() } else { test.fail("complete frame count") };
 }
 
 function main(): i32 {

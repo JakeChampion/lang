@@ -57,7 +57,7 @@ function test_stages_have_a_way(): test.TestOutcome {
     let g = stages.ground(stage);
     for k in 0..(stages.LENGTH + salvo.MAX_W) as i32 / 8 {
       let x = 8.0 * (k as f64) + 1.0;
-      if (stages.floor_y(g, x) - stages.ceil_y(g, x) < 50.0) {
+      if stages.floor_y(g, x) - stages.ceil_y(g, x) < 50.0 {
         bad += " " + stage.to_string() + ":" + k.to_string();
       }
     }
@@ -71,14 +71,14 @@ function test_waves_are_in_the_stage(): test.TestOutcome {
   for stage in 0..stages.COUNT {
     let carriers = 0;
     for v in stages.waves(stage) {
-      if (v.at <= 0.0 || v.at + v.gap * (v.n as f64) >= stages.LENGTH) {
+      if v.at <= 0.0 || v.at + v.gap * (v.n as f64) >= stages.LENGTH {
         bad += " " + stage.to_string() + ":" + v.at.to_string();
       }
-      if (v.kind == stages.CARRIER) {
+      if v.kind == stages.CARRIER {
         carriers += v.n;
       }
     }
-    if (carriers < 4) {
+    if carriers < 4 {
       bad += " carriers " + stage.to_string();
     }
   }
@@ -136,7 +136,7 @@ function test_charge(): test.TestOutcome {
   for n in [6, 60, 100, 170] {
     let t = steps(salvo.charging(empty(), true), n);
     let u = steps(salvo.charging(t, false), 1);
-    got += u.shots.len().to_string() + ":" + (if (u.shots.len() > 0) { u.shots[0].power.to_string() } else { "-" }) + " " + t.shots.len().to_string() + ", ";
+    got += u.shots.len().to_string() + ":" + (if u.shots.len() > 0 { u.shots[0].power.to_string() } else { "-" }) + " " + t.shots.len().to_string() + ", ";
   }
   return test.assert_eq(got, "0:- 0, 1:15 0, 1:20 0, 7:9 0, ");
 }
@@ -225,7 +225,7 @@ function test_missiles_find_a_foe(): test.TestOutcome {
   let end = steps(salvo.Game { ...t, reload: 100.0, rockets: false }, 90);
   let count = 0;
   for s in t.shots {
-    if (s.kind == salvo.MISSILE) {
+    if s.kind == salvo.MISSILE {
       count += 1;
     }
   }
@@ -329,11 +329,11 @@ function test_engine_laser(): test.TestOutcome {
   for k in 0..60 * 7 {
     t = steps(t, 1);
     let mode = salvo.laser(t.foes[0]);
-    if (mode != last) {
+    if mode != last {
       modes += mode.to_string();
       last = mode;
     }
-    if (mode == 2) {
+    if mode == 2 {
       break;
     }
   }
@@ -370,11 +370,11 @@ function test_press_rams(): test.TestOutcome {
   for k in 0..60 * 7 {
     t = steps(t, 1);
     let mode = salvo.ram_mode(t.foes[0]);
-    if (mode != last) {
+    if mode != last {
       modes += mode.to_string();
       last = mode;
     }
-    if (mode == 2) {
+    if mode == 2 {
       break;
     }
   }

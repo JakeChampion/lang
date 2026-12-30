@@ -18,11 +18,11 @@ function back(): ssa.STerm {
 }
 
 function same(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -30,7 +30,7 @@ function same(a: i32[], b: i32[]): bool {
 }
 
 function check(cond: bool, what: string, failures: i32): i32 {
-  if (cond) {
+  if cond {
     return failures;
   }
   eprint("FAIL: " + what);

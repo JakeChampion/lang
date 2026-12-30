@@ -8,7 +8,7 @@ import "std/test";
 import "./uuid";
 
 function text(r: Result[uuid.Uuid, uuid.ParseError]): string {
-  return match (r) {
+  return match r {
     Ok(u) => u.to_string(),
     Err(e) => "error: " + e.to_string(),
   };
@@ -66,7 +66,7 @@ function test_brief(): test.TestOutcome {
 }
 
 function bytes_text(r: Result[uuid.Uuid, uuid.ParseError]): string {
-  return match (r) {
+  return match r {
     Ok(u) => u.brief() + " " + hex.encode(u.to_bytes()),
     Err(e) => "error: " + e.to_string(),
   };

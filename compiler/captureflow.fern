@@ -26,7 +26,7 @@ function deferred(st: ast.Stmt, own scope: Scope): Scope {
     let after = scope.after;
     for name in irtables.capture_assign_targets([d.action]) {
       let at = scope.names.find(name);
-      if (at >= 0) {
+      if at >= 0 {
         after = after.with(at, true);
       }
     }
@@ -41,13 +41,13 @@ pub function block(stmts: ast.Stmt[], scope: Scope): Writes {
   for at in 0..scope.size {
     last = last.append(-1);
   }
-  if (scope.size == 0) {
+  if scope.size == 0 {
     return Writes { scope: scope, last: last };
   }
   for i in 0..stmts.len() {
     for name in irtables.capture_assign_targets([stmts[i]]) {
       let slot = scope.names.find(name);
-      if (slot >= 0) {
+      if slot >= 0 {
         last = last.with(slot, i);
       }
     }
@@ -58,7 +58,7 @@ pub function block(stmts: ast.Stmt[], scope: Scope): Writes {
 pub function following(w: Writes, at: i32): Scope {
   let after = w.scope.after;
   for i in 0..w.last.len() {
-    if (w.last[i] > at) {
+    if w.last[i] > at {
       after = after.with(i, true);
     }
   }
@@ -72,12 +72,12 @@ pub function loop_following(w: Writes, at: i32, locals: string[]): Scope {
   let fresh = __alloc_bool(w.scope.size);
   for name in locals {
     let slot = w.scope.names.find(name);
-    if (slot >= 0) {
+    if slot >= 0 {
       fresh = fresh.with(slot, true);
     }
   }
   for i in 0..w.last.len() {
-    if (w.last[i] == at && !fresh[i]) {
+    if w.last[i] == at && !fresh[i] {
       after = after.with(i, true);
     }
   }

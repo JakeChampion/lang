@@ -9,14 +9,14 @@ import "std/stream";
 function test_framing(): test.TestOutcome {
   let framed = grpc.frame("abc".bytes()).concat(grpc.frame([]));
   let got = hex.encode(framed) + " ";
-  match (grpc.next_message(framed)) {
+  match grpc.next_message(framed) {
     Ok(first) => {
-      match (first) {
+      match first {
         Some(m) => {
           got = got + unsafe { string_from_bytes_unchecked(m.0) } + "/" + m.1.len().to_string();
-          match (grpc.next_message(m.1)) {
+          match grpc.next_message(m.1) {
             Ok(second) => {
-              match (second) {
+              match second {
                 Some(m2) => {
                   got = got + " " + m2.0.len().to_string() + "/" + m2.1.len().to_string();
                 },
@@ -43,9 +43,9 @@ function test_framing(): test.TestOutcome {
 }
 
 function partial(bytes: u8[]): string {
-  match (grpc.next_message(bytes)) {
+  match grpc.next_message(bytes) {
     Ok(m) => {
-      match (m) {
+      match m {
         Some(whole) => {
           return "whole " + whole.0.len().to_string();
         },
@@ -67,7 +67,7 @@ function test_partial_and_refused(): test.TestOutcome {
 }
 
 function timeout_text(v: string): string {
-  match (grpc.timeout(headers.new().append("grpc-timeout", v))) {
+  match grpc.timeout(headers.new().append("grpc-timeout", v)) {
     Some(d) => {
       return d.as_nanos().to_string();
     },
@@ -81,7 +81,7 @@ function timeout_text(v: string): string {
 function test_timeout(): test.TestOutcome {
   let got = timeout_text("1H") + " " + timeout_text("2M") + " " + timeout_text("3S") + " " + timeout_text("150m") + " " + timeout_text("7u") + " " + timeout_text("99999999n") + " " + timeout_text("1") + " " + timeout_text("123456789S") + " " + timeout_text("1x") + " " + timeout_text("a1S");
   let none = "none";
-  match (grpc.timeout(headers.new())) {
+  match grpc.timeout(headers.new()) {
     Some(d) => {
       none = "some";
     },
@@ -119,7 +119,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

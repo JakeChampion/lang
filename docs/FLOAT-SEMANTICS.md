@@ -101,8 +101,8 @@ Safe to write:
 ```
 function safe_div(a: f32, b: f32): f32 { return a / b; }
 function clamp(x: f32, lo: f32, hi: f32): f32 {
-    if (x < lo) { return lo; }
-    if (x > hi) { return hi; }
+    if x < lo { return lo; }
+    if x > hi { return hi; }
     return x;
 }
 ```
@@ -131,8 +131,8 @@ finite-range threshold:
 
 ```
 function safe(x: f32): i32 {
-    if (x != x) { return -1; }             // NaN check
-    if (x > 1.0 * 1.0e38f32) { return -2; }    // Inf check (large finite)
+    if x != x { return -1; }             // NaN check
+    if x > 1.0 * 1.0e38f32 { return -2; }    // Inf check (large finite)
     return x as i32;
 }
 ```

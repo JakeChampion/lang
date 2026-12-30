@@ -76,15 +76,15 @@ pub function event(ctx: usize, e: android.Event): Option[Event] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind == GONE) {
+  if kind == GONE {
     return Some(Gone);
   }
-  if (kind != READY) {
+  if kind != READY {
     return None;
   }
   let env = android.env(ctx);
   let view = jni.Global { ref: arg };
-  match (receiver(ctx, env)) {
+  match receiver(ctx, env) {
     Ok(h) => {
       return Some(Ready(Overlay { view: view, commands: h }));
     },
@@ -112,7 +112,7 @@ function layout(e: jni.Env, c: bindings.Classes): Result[bindings.WindowManager_
   let k = c.window_manager_layout_params;
   let flags = bindings.WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_NOT_FOCUSABLE | bindings.WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_NOT_TOUCHABLE | bindings.WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_LAYOUT_IN_SCREEN | bindings.WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_LAYOUT_NO_LIMITS | bindings.WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_HARDWARE_ACCELERATED;
   let p = k.new(e, bindings.VIEW_GROUP_LAYOUT_PARAMS_MATCH_PARENT, bindings.VIEW_GROUP_LAYOUT_PARAMS_MATCH_PARENT, bindings.WINDOW_MANAGER_LAYOUT_PARAMS_TYPE_ACCESSIBILITY_OVERLAY, flags, TRANSLUCENT)?;
-  if (k.has_set_fit_insets_types()) {
+  if k.has_set_fit_insets_types() {
     k.set_fit_insets_types(e, p, 0)?;
     k.set_layout_in_display_cutout_mode(e, p, bindings.WINDOW_MANAGER_LAYOUT_PARAMS_LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS)?;
   }
@@ -127,7 +127,7 @@ function added(e: jni.Env, c: bindings.Classes, service: bindings.Context): Resu
   let windows = c.context.get_system_service(e, service, WINDOW)?;
   c.view_manager.add_view(e, bindings.ViewManager { ref: windows.ref }, view, bindings.ViewGroup_LayoutParams { ref: layout(e, c)?.ref })?;
   let held = jni.new_global_ref(e, view.ref);
-  if (held.is_null()) {
+  if held.is_null() {
     removed(e, c, view)?;
     return Err(jni.JavaError { text: "view reference is null" });
   }
@@ -142,7 +142,7 @@ function removed(e: jni.Env, c: bindings.Classes, view: bindings.View): Result[(
 // The onServiceConnected of the service. `thread_main` is the entry of the
 // loop of the app, as `launch.start` takes it.
 pub function connected(e: jni.Env, service: usize, thread_main: usize): () {
-  if (android.service_ended(e, service) || !jni.push_local_frame(e, 32)) {
+  if android.service_ended(e, service) || !jni.push_local_frame(e, 32) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -151,10 +151,10 @@ pub function connected(e: jni.Env, service: usize, thread_main: usize): () {
     return;
   };
   defer c.release(e);
-  match (added(e, c, bindings.Context { ref: service })) {
+  match added(e, c, bindings.Context { ref: service }) {
     Ok(view) => {
       android.start_alone(e, service, thread_main, android.HOLDER_OVERLAY);
-      if (!android.tell(e, READY, view.ref)) {
+      if !android.tell(e, READY, view.ref) {
         let _ = removed(e, c, bindings.View { ref: view.ref });
         jni.delete_global_ref(e, view);
       }
@@ -172,7 +172,7 @@ pub function destroyed(e: jni.Env, service: usize): () {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_OVERLAY, false);
   let class = jni.find_class(e, "android/app/Service");
-  if (jni.check(e).is_err()) {
+  if jni.check(e).is_err() {
     return;
   }
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
@@ -191,7 +191,7 @@ const REMOVE: i32 = 2;
 
 // The handler that runs the commands of an overlay on the main thread.
 function receiver(ctx: usize, e: jni.Env): Result[handler.Handler, jni.JavaError] {
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return Err(jni.JavaError { text: "no local frame" });
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -231,10 +231,10 @@ function obeyed(e: jni.Env, msg: usize): Result[(), jni.JavaError] {
   let view = bindings.View { ref: m.obj.ref };
   let c = bindings.classes(e)?;
   defer c.release(e);
-  if (m.what == REMOVE) {
+  if m.what == REMOVE {
     return removed(e, c, view);
   }
-  if ((m.arg >> 24 & 255) == 0) {
+  if (m.arg >> 24 & 255) == 0 {
     return c.view.set_visibility(e, view, bindings.VIEW_GONE);
   }
   c.view.set_background_color(e, view, m.arg)?;
@@ -245,7 +245,7 @@ function obeyed(e: jni.Env, msg: usize): Result[(), jni.JavaError] {
 // message needs no other handler.
 @jni("dev.fern.android.Overlay implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
 pub function handled(e: jni.Env, callback: usize, msg: usize): u8 {
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return 1u8;
   }
   defer jni.pop_local_frame(e, 0 as usize);

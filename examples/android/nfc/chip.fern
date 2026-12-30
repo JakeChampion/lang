@@ -51,18 +51,18 @@ pub function new(keys: bac.Keys, files: (i32, u8[])[]): Chip {
 
 // The answer of the chip to a command with no protection.
 function (c: Chip) plain(command: apdu.Command): (Chip, u8[]) {
-  if (command.ins == apdu.INS_SELECT && command.p1 == 0x04) {
+  if command.ins == apdu.INS_SELECT && command.p1 == 0x04 {
     let found = command.data == passport.APPLET;
-    return (Chip { ...c, selected: found }, apdu.status(if (found) { apdu.OK } else { apdu.NOT_FOUND }));
+    return (Chip { ...c, selected: found }, apdu.status(if found { apdu.OK } else { apdu.NOT_FOUND }));
   }
-  if (!c.selected) {
+  if !c.selected {
     return (c, apdu.status(apdu.INSTRUCTION_NOT_SUPPORTED));
   }
-  if (command.ins == 0x84) {
+  if command.ins == 0x84 {
     return (c, apdu.answer(c.number));
   }
-  if (command.ins == 0x82) {
-    return match (bac.chip_proof(c.keys, command.data, c.number, c.key)) {
+  if command.ins == 0x82 {
+    return match bac.chip_proof(c.keys, command.data, c.number, c.key) {
       Ok(pair) => (Chip { ...c, session: Some(pair.0) }, apdu.answer(pair.1)),
       Err(_) => (c, apdu.status(0x6300)),
     };
@@ -74,7 +74,7 @@ function (c: Chip) plain(command: apdu.Command): (Chip, u8[]) {
 // The chip after the selection of the file with the identifier `id`.
 function (c: Chip) select(id: i32): (Chip, apdu.Response) {
   for k in 0..c.files.len() {
-    if (c.files[k].0 == id) {
+    if c.files[k].0 == id {
       return (Chip { ...c, current: k }, apdu.Response { data: [], status: apdu.OK });
     }
   }
@@ -84,12 +84,12 @@ function (c: Chip) select(id: i32): (Chip, apdu.Response) {
 // The bytes of the selected file from `offset`, `size` at most.
 function (c: Chip) read(offset: i32, size: i32): apdu.Response {
   let file = c.files[c.current].1;
-  if (offset >= file.len()) {
+  if offset >= file.len() {
     return apdu.Response { data: [], status: 0x6b00 };
   }
   let data: u8[] = [];
   for k in offset..offset + size {
-    if (k < file.len()) {
+    if k < file.len() {
       data = data.append(file[k]);
     }
   }
@@ -98,10 +98,10 @@ function (c: Chip) read(offset: i32, size: i32): apdu.Response {
 
 // The answer with no protection to a command of a session.
 function (c: Chip) served(command: apdu.Command): (Chip, apdu.Response) {
-  if (command.ins == apdu.INS_SELECT && command.p1 == 0x02 && command.data.len() == 2) {
+  if command.ins == apdu.INS_SELECT && command.p1 == 0x02 && command.data.len() == 2 {
     return c.select(command.data[0] as i32 << 8 | command.data[1] as i32);
   }
-  if (command.ins == 0xb0 && c.current >= 0) {
+  if command.ins == 0xb0 && c.current >= 0 {
     return (c, c.read(command.p1 as i32 << 8 | command.p2 as i32, command.expects.unwrap_or(0)));
   }
   return (c, apdu.Response { data: [], status: apdu.INSTRUCTION_NOT_SUPPORTED });
@@ -109,7 +109,7 @@ function (c: Chip) served(command: apdu.Command): (Chip, apdu.Response) {
 
 pub function (c: Chip) step(command_bytes: [u8]): (Chip, u8[]) {
   let Some(session) = c.session else {
-    return match (apdu.parse(command_bytes)) {
+    return match apdu.parse(command_bytes) {
       Ok(command) => c.plain(command),
       Err(_) => (c, apdu.status(apdu.WRONG_LENGTH)),
     };
@@ -122,7 +122,7 @@ pub function (c: Chip) step(command_bytes: [u8]): (Chip, u8[]) {
   let Ok((after_answer, answer)) = after_command.answer(response) else {
     return (Chip { ...c, session: None }, apdu.status(0x6988));
   };
-  if (served.answers == served.spoil) {
+  if served.answers == served.spoil {
     let at = served.spoil_bit / 8 % (answer.len() - 2);
     answer = answer.with(at, answer[at] ^ (1 << served.spoil_bit % 8) as u8);
   }

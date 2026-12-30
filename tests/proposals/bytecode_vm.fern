@@ -54,31 +54,31 @@ function op_le(): i32 {
 }
 
 function op_name(op: i32): string {
-  if (op == 0) {
+  if op == 0 {
     return "+";
   }
-  if (op == 1) {
+  if op == 1 {
     return "-";
   }
-  if (op == 2) {
+  if op == 2 {
     return "*";
   }
-  if (op == 3) {
+  if op == 3 {
     return "/";
   }
-  if (op == 4) {
+  if op == 4 {
     return "%";
   }
-  if (op == 5) {
+  if op == 5 {
     return "<";
   }
-  if (op == 6) {
+  if op == 6 {
     return ">";
   }
-  if (op == 7) {
+  if op == 7 {
     return "==";
   }
-  if (op == 8) {
+  if op == 8 {
     return "!=";
   }
   return "<=";
@@ -99,7 +99,7 @@ function unpatched(): i32 {
 }
 
 function instr_str(ins: Instr): string {
-  match (ins) {
+  match ins {
     Push(v) => {
       return "push " + v.to_string();
     },
@@ -125,7 +125,7 @@ function instr_str(ins: Instr): string {
 }
 
 function compile_expr(code: Instr[], e: Expr): Instr[] {
-  match (e) {
+  match e {
     Num(v) => {
       return code.append(Push(v));
     },
@@ -149,7 +149,7 @@ function compile_block(code: Instr[], body: Stmt[]): Instr[] {
 }
 
 function compile_stmt(code: Instr[], s: Stmt): Instr[] {
-  match (s) {
+  match s {
     Assign(slot, e) => {
       let c = compile_expr(code, e);
       return c.append(Store(slot));
@@ -189,52 +189,52 @@ struct Machine {
 }
 
 function apply_op(op: i32, a: i32, b: i32): Result[i32, string] {
-  if (op == 0) {
+  if op == 0 {
     return Ok(a + b);
   }
-  if (op == 1) {
+  if op == 1 {
     return Ok(a - b);
   }
-  if (op == 2) {
+  if op == 2 {
     return Ok(a * b);
   }
-  if (op == 3) {
-    if (b == 0) {
+  if op == 3 {
+    if b == 0 {
       return Err("division by zero");
     }
     return Ok(a / b);
   }
-  if (op == 4) {
-    if (b == 0) {
+  if op == 4 {
+    if b == 0 {
       return Err("modulo by zero");
     }
     return Ok(a % b);
   }
-  if (op == 5) {
-    if (a < b) {
+  if op == 5 {
+    if a < b {
       return Ok(1);
     }
     return Ok(0);
   }
-  if (op == 6) {
-    if (a > b) {
+  if op == 6 {
+    if a > b {
       return Ok(1);
     }
     return Ok(0);
   }
-  if (op == 7) {
-    if (a == b) {
+  if op == 7 {
+    if a == b {
       return Ok(1);
     }
     return Ok(0);
   }
-  if (op == 8) {
-    if (a != b) {
+  if op == 8 {
+    if a != b {
       return Ok(1);
     }
     return Ok(0);
   }
-  if (a <= b) {
+  if a <= b {
     return Ok(1);
   }
   return Ok(0);
@@ -261,48 +261,48 @@ function run(code: Instr[], nvars: i32): Result[Machine, string] {
   let pc = 0;
   let steps = 0;
   let max_depth = 0;
-  while (true) {
-    if (steps > step_budget()) {
+  while true {
+    if steps > step_budget() {
       return Err("step budget exhausted at pc " + pc.to_string());
     }
     steps += 1;
-    if (pc < 0 || pc >= code.len()) {
+    if pc < 0 || pc >= code.len() {
       return Err("pc " + pc.to_string() + " outside a "
         + code.len().to_string() + "-instruction program");
     }
-    if (stack.len() > max_depth) {
+    if stack.len() > max_depth {
       max_depth = stack.len();
     }
     let next = pc + 1;
-    match (code[pc]) {
+    match code[pc] {
       Push(v) => {
         stack = stack.append(v);
       },
       Load(s) => {
-        if (s < 0 || s >= vars.len()) {
+        if s < 0 || s >= vars.len() {
           return Err("load of unknown slot " + s.to_string());
         }
         stack = stack.append(vars[s]);
       },
       Store(s) => {
-        if (stack.len() < 1) {
+        if stack.len() < 1 {
           return Err("store on an empty stack");
         }
-        if (s < 0 || s >= vars.len()) {
+        if s < 0 || s >= vars.len() {
           return Err("store to unknown slot " + s.to_string());
         }
         vars = vars.with(s, stack[stack.len() - 1]);
         stack = popped(stack, 1);
       },
       BinOp(op) => {
-        if (stack.len() < 2) {
+        if stack.len() < 2 {
           return Err("binary " + op_name(op) + " with "
             + stack.len().to_string() + " values on the stack");
         }
         let b = stack[stack.len() - 1];
         let a = stack[stack.len() - 2];
         stack = popped(stack, 2);
-        match (apply_op(op, a, b)) {
+        match apply_op(op, a, b) {
           Err(e) => {
             return Err(e);
           },
@@ -315,17 +315,17 @@ function run(code: Instr[], nvars: i32): Result[Machine, string] {
         next = t;
       },
       JumpIfFalse(t) => {
-        if (stack.len() < 1) {
+        if stack.len() < 1 {
           return Err("branch on an empty stack");
         }
         let c = stack[stack.len() - 1];
         stack = popped(stack, 1);
-        if (c == 0) {
+        if c == 0 {
           next = t;
         }
       },
       Halt => {
-        if (stack.len() != 0) {
+        if stack.len() != 0 {
           return Err("halted with " + stack.len().to_string()
             + " values left on the stack");
         }
@@ -338,23 +338,23 @@ function run(code: Instr[], nvars: i32): Result[Machine, string] {
 }
 
 function eval_expr(vars: i32[], e: Expr): Result[i32, string] {
-  match (e) {
+  match e {
     Num(v) => {
       return Ok(v);
     },
     Var(s) => {
-      if (s < 0 || s >= vars.len()) {
+      if s < 0 || s >= vars.len() {
         return Err("read of unknown slot " + s.to_string());
       }
       return Ok(vars[s]);
     },
     Bin(op, l, r) => {
-      match (eval_expr(vars, l)) {
+      match eval_expr(vars, l) {
         Err(e1) => {
           return Err(e1);
         },
         Ok(a) => {
-          match (eval_expr(vars, r)) {
+          match eval_expr(vars, r) {
             Err(e2) => {
               return Err(e2);
             },
@@ -373,7 +373,7 @@ struct EvalState { vars: i32[], steps: i32 }
 function eval_block(st: EvalState, body: Stmt[]): Result[EvalState, string] {
   let s = st;
   for i in 0..body.len() {
-    match (eval_stmt(s, body[i])) {
+    match eval_stmt(s, body[i]) {
       Err(e) => {
         return Err(e);
       },
@@ -386,18 +386,18 @@ function eval_block(st: EvalState, body: Stmt[]): Result[EvalState, string] {
 }
 
 function eval_stmt(st: EvalState, s: Stmt): Result[EvalState, string] {
-  if (st.steps > step_budget()) {
+  if st.steps > step_budget() {
     return Err("evaluator step budget exhausted");
   }
   let state = EvalState { ...st, steps: st.steps + 1 };
-  match (s) {
+  match s {
     Assign(slot, e) => {
-      match (eval_expr(state.vars, e)) {
+      match eval_expr(state.vars, e) {
         Err(err) => {
           return Err(err);
         },
         Ok(v) => {
-          if (slot < 0 || slot >= state.vars.len()) {
+          if slot < 0 || slot >= state.vars.len() {
             return Err("write to unknown slot " + slot.to_string());
           }
           return Ok(EvalState { ...state, vars: state.vars.with(slot, v) });
@@ -405,12 +405,12 @@ function eval_stmt(st: EvalState, s: Stmt): Result[EvalState, string] {
       }
     },
     If(cond, then_body, else_body) => {
-      match (eval_expr(state.vars, cond)) {
+      match eval_expr(state.vars, cond) {
         Err(err) => {
           return Err(err);
         },
         Ok(c) => {
-          if (c != 0) {
+          if c != 0 {
             return eval_block(state, then_body);
           }
           return eval_block(state, else_body);
@@ -419,22 +419,22 @@ function eval_stmt(st: EvalState, s: Stmt): Result[EvalState, string] {
     },
     While(cond, body) => {
       let s2 = state;
-      while (true) {
-        if (s2.steps > step_budget()) {
+      while true {
+        if s2.steps > step_budget() {
           return Err("evaluator step budget exhausted");
         }
         s2 = EvalState { ...s2, steps: s2.steps + 1 };
-        match (eval_expr(s2.vars, cond)) {
+        match eval_expr(s2.vars, cond) {
           Err(err) => {
             return Err(err);
           },
           Ok(c) => {
-            if (c == 0) {
+            if c == 0 {
               return Ok(s2);
             }
           }
         }
-        match (eval_block(s2, body)) {
+        match eval_block(s2, body) {
           Err(err) => {
             return Err(err);
           },
@@ -453,7 +453,7 @@ function evaluate(body: Stmt[], nvars: i32): Result[i32[], string] {
   for i in 0..nvars {
     vars = vars.append(0);
   }
-  match (eval_block(EvalState { vars: vars, steps: 0 }, body)) {
+  match eval_block(EvalState { vars: vars, steps: 0 }, body) {
     Err(e) => {
       return Err(e);
     },
@@ -540,7 +540,7 @@ function test_the_vm_agrees_with_the_evaluator(): test.TestOutcome {
   let progs = corpus();
   for i in 0..progs.len() {
     let walked: i32[] = [];
-    match (evaluate(progs[i], slots())) {
+    match evaluate(progs[i], slots()) {
       Err(e) => {
         return test.fail("program " + i.to_string()
           + " failed to evaluate: " + e);
@@ -550,7 +550,7 @@ function test_the_vm_agrees_with_the_evaluator(): test.TestOutcome {
       }
     }
     let ran: i32[] = [];
-    match (run(compile(progs[i]), slots())) {
+    match run(compile(progs[i]), slots()) {
       Err(e) => {
         return test.fail("program " + i.to_string()
           + " failed to run: " + e);
@@ -559,11 +559,11 @@ function test_the_vm_agrees_with_the_evaluator(): test.TestOutcome {
         ran = m.vars;
       }
     }
-    if (ran.len() != walked.len()) {
+    if ran.len() != walked.len() {
       return test.fail("program " + i.to_string() + ": slot counts differ");
     }
     for s in 0..ran.len() {
-      if (ran[s] != walked[s]) {
+      if ran[s] != walked[s] {
         return test.fail("program " + i.to_string() + " slot $"
           + s.to_string() + ": VM says " + ran[s].to_string()
           + ", the evaluator says " + walked[s].to_string());
@@ -575,35 +575,35 @@ function test_the_vm_agrees_with_the_evaluator(): test.TestOutcome {
 
 function test_known_answers(): test.TestOutcome {
   let progs = corpus();
-  if (!slot_is(progs[4], 1, 55)) {
+  if !slot_is(progs[4], 1, 55) {
     return test.fail("sum 1..10 should be 55");
   }
-  if (!slot_is(progs[8], 0, 21)) {
+  if !slot_is(progs[8], 0, 21) {
     return test.fail("gcd(1071, 462) should be 21");
   }
-  if (!slot_is(progs[7], 3, 225)) {
+  if !slot_is(progs[7], 3, 225) {
     return test.fail("the 5x5 multiplication table should sum to 225");
   }
-  if (!slot_is(progs[6], 1, 10)) {
+  if !slot_is(progs[6], 1, 10) {
     return test.fail("1..20 has 10 even numbers");
   }
-  if (!slot_is(progs[1], 0, -7)) {
+  if !slot_is(progs[1], 0, -7) {
     return test.fail("3 - 10 should be -7");
   }
-  if (!slot_is(progs[1], 1, 14)) {
+  if !slot_is(progs[1], 1, 14) {
     return test.fail("100 / 7 should be 14");
   }
-  if (!slot_is(progs[1], 2, 2)) {
+  if !slot_is(progs[1], 2, 2) {
     return test.fail("100 % 7 should be 2");
   }
-  if (!slot_is(progs[9], 1, 7)) {
+  if !slot_is(progs[9], 1, 7) {
     return test.fail("the nested else arm should win");
   }
   return test.pass();
 }
 
 function slot_is(prog: Stmt[], slot: i32, want: i32): bool {
-  match (run(compile(prog), slots())) {
+  match run(compile(prog), slots()) {
     Err(_) => {
       return false;
     },
@@ -619,14 +619,14 @@ function test_every_jump_target_is_in_range(): test.TestOutcome {
     let code = compile(progs[i]);
     for k in 0..code.len() {
       let t = jump_target(code[k]);
-      if (t == -2) {
+      if t == -2 {
         continue;
       }
-      if (t < 0) {
+      if t < 0 {
         return test.fail("program " + i.to_string() + ": unpatched jump at "
           + k.to_string());
       }
-      if (t >= code.len()) {
+      if t >= code.len() {
         return test.fail("program " + i.to_string() + ": jump at "
           + k.to_string() + " targets " + t.to_string()
           + " in a " + code.len().to_string() + "-instruction program");
@@ -637,7 +637,7 @@ function test_every_jump_target_is_in_range(): test.TestOutcome {
 }
 
 function jump_target(ins: Instr): i32 {
-  match (ins) {
+  match ins {
     Jump(t) => {
       return t;
     },
@@ -653,12 +653,12 @@ function jump_target(ins: Instr): i32 {
 function test_the_stack_is_disciplined(): test.TestOutcome {
   let progs = corpus();
   for i in 0..progs.len() {
-    match (run(compile(progs[i]), slots())) {
+    match run(compile(progs[i]), slots()) {
       Err(e) => {
         return test.fail("program " + i.to_string() + ": " + e);
       },
       Ok(m) => {
-        if (m.max_depth > 3) {
+        if m.max_depth > 3 {
           return test.fail("program " + i.to_string()
             + " reached stack depth " + m.max_depth.to_string()
             + " — a leak inside a loop looks exactly like this");
@@ -674,11 +674,11 @@ function test_compilation_is_deterministic(): test.TestOutcome {
   for i in 0..progs.len() {
     let a = compile(progs[i]);
     let b = compile(progs[i]);
-    if (a.len() != b.len()) {
+    if a.len() != b.len() {
       return test.fail("program " + i.to_string() + ": lengths differ");
     }
     for k in 0..a.len() {
-      if (instr_str(a[k]) != instr_str(b[k])) {
+      if instr_str(a[k]) != instr_str(b[k]) {
         return test.fail("program " + i.to_string() + " instruction "
           + k.to_string() + ": " + instr_str(a[k]) + " vs "
           + instr_str(b[k]));
@@ -696,33 +696,33 @@ function test_faults_are_errors_on_both_sides(): test.TestOutcome {
   ];
   for i in 0..bad.len() {
     let walked_err = false;
-    match (evaluate(bad[i], slots())) {
+    match evaluate(bad[i], slots()) {
       Err(_) => {
         walked_err = true;
       },
       Ok(_) => {}
     }
     let ran_err = false;
-    match (run(compile(bad[i]), slots())) {
+    match run(compile(bad[i]), slots()) {
       Err(_) => {
         ran_err = true;
       },
       Ok(_) => {}
     }
-    if (!walked_err) {
+    if !walked_err {
       return test.fail("bad program " + i.to_string()
         + " evaluated without error");
     }
-    if (!ran_err) {
+    if !ran_err {
       return test.fail("bad program " + i.to_string() + " ran without error");
     }
   }
-  match (run(compile(bad[0]), slots())) {
+  match run(compile(bad[0]), slots()) {
     Ok(_) => {
       return test.fail("1 / 0 succeeded");
     },
     Err(msg) => {
-      if (msg != "division by zero") {
+      if msg != "division by zero" {
         return test.fail("unhelpful message: " + msg);
       }
     }
@@ -742,7 +742,7 @@ function test_the_vm_refuses_malformed_code(): test.TestOutcome {
     [JumpIfFalse(0)],
   ];
   for i in 0..progs.len() {
-    match (run(progs[i], slots())) {
+    match run(progs[i], slots()) {
       Ok(_) => {
         return test.fail("malformed program " + i.to_string()
           + " ran to completion");
@@ -761,7 +761,7 @@ function main(): i32 {
   for i in 0..gcd.len() {
     eprint("    " + i.to_string() + "  " + instr_str(gcd[i]));
   }
-  match (run(gcd, slots())) {
+  match run(gcd, slots()) {
     Err(e) => {
       eprint("  error: " + e);
     },

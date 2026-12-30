@@ -45,7 +45,7 @@ pub function encoded(text: string, path: bool): string {
   let digits = HEX.bytes();
   for b in text.bytes() {
     let plain = b >= 48u8 && b <= 57u8 || b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8 || b == 45u8 || b == 46u8 || b == 95u8 || b == 126u8 || path && b == 47u8;
-    if (plain) {
+    if plain {
       out = out.append(b);
     } else {
       out = out.append(37u8).append(digits[(b >> 4u8) as i32]).append(digits[(b & 15u8) as i32]);
@@ -55,7 +55,7 @@ pub function encoded(text: string, path: bool): string {
 }
 
 function two(n: i32): string {
-  return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
+  return if n < 10 { "0" + n.to_string() } else { n.to_string() };
 }
 
 // The time `seconds` from 1970 as the signature writes it: 20130524T000000Z.
@@ -89,8 +89,8 @@ function origin(s: Server): (string, string) {
   let secure = !s.url.starts_with("http://");
   let rest = s.url.split_once("://").map((p: (string, string)): string => p.1).unwrap_or(s.url);
   let host = rest.split_once("/").map((p: (string, string)): string => p.0).unwrap_or(rest);
-  let usual = if (secure) { ":443" } else { ":80" };
-  return (if (secure) { "https" } else { "http" }, if (host.ends_with(usual)) { host.take(host.len() - usual.len()) } else { host });
+  let usual = if secure { ":443" } else { ":80" };
+  return (if secure { "https" } else { "http" }, if host.ends_with(usual) { host.take(host.len() - usual.len()) } else { host });
 }
 
 // A signed request to the object `key` of the bucket, or to the bucket
@@ -98,14 +98,14 @@ function origin(s: Server): (string, string) {
 // headers that the signature also covers, with their names in lower case.
 function asked(s: Server, method: string, key: string, query: (string, string)[], more: (string, string)[], payload: string): fetch.Request {
   let (scheme, host) = origin(s);
-  let uri = "/" + encoded(s.bucket, false) + (if (key.len() > 0) { "/" + encoded(key, true) } else { "" });
+  let uri = "/" + encoded(s.bucket, false) + (if key.len() > 0 { "/" + encoded(key, true) } else { "" });
   let asks = query.map((q: (string, string)): string => encoded(q.0, false) + "=" + encoded(q.1, false)).join("&");
   let at = stamp(clock.unix_millis() / 1000i64);
-  let headers = cmp.sort_by([("host", host), ("x-amz-content-sha256", payload), ("x-amz-date", at)].concat(more), (a: (string, string), b: (string, string)): i32 => if (a.0 < b.0) { -1 } else if (a.0 > b.0) { 1 } else { 0 });
+  let headers = cmp.sort_by([("host", host), ("x-amz-content-sha256", payload), ("x-amz-date", at)].concat(more), (a: (string, string), b: (string, string)): i32 => if a.0 < b.0 { -1 } else if a.0 > b.0 { 1 } else { 0 });
   let sign = signature(s.secret, region_of(s), at, method, uri, asks, headers, payload);
   let auth = "AWS4-HMAC-SHA256 Credential=" + s.key + "/" + at.take(8) + "/" + region_of(s) + "/s3/aws4_request, SignedHeaders=" + headers.map((h: (string, string)): string => h.0).join(";") + ", Signature=" + sign;
   let limits = http.HttpLimits { ...http.limits(), body: MOST_BODY };
-  let req = fetch.request(method, scheme + "://" + host + uri + (if (asks.len() > 0) { "?" + asks } else { "" })).with_limits(limits).with_redirects(0);
+  let req = fetch.request(method, scheme + "://" + host + uri + (if asks.len() > 0 { "?" + asks } else { "" })).with_limits(limits).with_redirects(0);
   for h in more {
     req = req.with_header(h.0, h.1);
   }
@@ -113,11 +113,11 @@ function asked(s: Server, method: string, key: string, query: (string, string)[]
 }
 
 function region_of(s: Server): string {
-  return if (s.region.trim().len() > 0) { s.region.trim() } else { "us-east-1" };
+  return if s.region.trim().len() > 0 { s.region.trim() } else { "us-east-1" };
 }
 
 function status_text(code: i32): string {
-  return match (code) {
+  return match code {
     301 | 307 => "The bucket is in a different region. Set the address and the region of the bucket.",
     400 => "The service refused the request. Examine the region.",
     403 => "The service refused the access key, the secret, or the time of this phone.",
@@ -127,7 +127,7 @@ function status_text(code: i32): string {
 }
 
 function sent(req: fetch.Request, wanted: i32[]): Result[HttpResponse, string] {
-  let reply = match (fetch.send(req)) {
+  let reply = match fetch.send(req) {
     Ok(r) => r,
     Err(e) => {
       if let fetch.Tls(tls.Untrusted(_)) = e {
@@ -136,7 +136,7 @@ function sent(req: fetch.Request, wanted: i32[]): Result[HttpResponse, string] {
       return Err("The service did not answer: " + e.message());
     },
   };
-  if (!wanted.contains(reply.status)) {
+  if !wanted.contains(reply.status) {
     return Err(status_text(reply.status));
   }
   return Ok(reply);
@@ -146,7 +146,7 @@ function sent(req: fetch.Request, wanted: i32[]): Result[HttpResponse, string] {
 pub function texts(xml: string, tag: string): string[] {
   let out: string[] = [];
   let rest = xml;
-  while (true) {
+  while true {
     let Some((_, after)) = rest.split_once("<" + tag + ">") else {
       return out;
     };
@@ -160,13 +160,13 @@ pub function texts(xml: string, tag: string): string[] {
 
 function text_of(xml: string, tag: string): string {
   let all = texts(xml, tag);
-  return if (all.len() > 0) { dav.decoded(all[0]) } else { "" };
+  return if all.len() > 0 { dav.decoded(all[0]) } else { "" };
 }
 
 // The seconds from 1970 of a time such as 2013-05-24T00:00:00.000Z.
 function seconds_of(text: string): i64 {
   let part = (from: i32, count: i32): i64 => text.drop(from).take(count).parse[i64]().unwrap_or(0i64);
-  if (text.len() < 19) {
+  if text.len() < 19 {
     return 0i64;
   }
   return time.days_from_civil(part(0, 4), part(5, 2) as i32, part(8, 2) as i32) * 86400i64 + part(11, 2) * 3600i64 + part(14, 2) * 60i64 + part(17, 2);
@@ -176,7 +176,7 @@ function seconds_of(text: string): i64 {
 // and a slash at its end when it is not the top.
 function prefix_of(path: string): string {
   let parts = path.split("/").filter((p: string): bool => p.len() > 0);
-  return if (parts.len() == 0) { "" } else { parts.join("/") + "/" };
+  return if parts.len() == 0 { "" } else { parts.join("/") + "/" };
 }
 
 function key_of(path: string): string {
@@ -188,15 +188,15 @@ pub function entries(xml: string, prefix: string): smb.Entry[] {
   let out: smb.Entry[] = [];
   for group in texts(xml, "CommonPrefixes") {
     let full = text_of(group, "Prefix");
-    if (full.starts_with(prefix) && full.len() > prefix.len()) {
+    if full.starts_with(prefix) && full.len() > prefix.len() {
       let name = full.drop(prefix.len());
-      out = out.append(smb.Entry { name: if (name.ends_with("/")) { name.take(name.len() - 1) } else { name }, dir: true, size: 0i64, modified: 0i64 });
+      out = out.append(smb.Entry { name: if name.ends_with("/") { name.take(name.len() - 1) } else { name }, dir: true, size: 0i64, modified: 0i64 });
     }
   }
   for item in texts(xml, "Contents") {
     let full = text_of(item, "Key");
     // The key of the folder itself is a mark that the folder is there.
-    if (full.starts_with(prefix) && full.len() > prefix.len() && !full.ends_with("/")) {
+    if full.starts_with(prefix) && full.len() > prefix.len() && !full.ends_with("/") {
       out = out.append(smb.Entry { name: full.drop(prefix.len()), dir: false, size: text_of(item, "Size").parse[i64]().unwrap_or(0i64), modified: seconds_of(text_of(item, "LastModified")) });
     }
   }
@@ -209,12 +209,12 @@ function pages(s: Server, prefix: string, folders: bool, most: i32): Result[stri
   let out: string[] = [];
   let token = "";
   let keys = 0;
-  while (true) {
+  while true {
     let query: (string, string)[] = [];
-    if (token.len() > 0) {
+    if token.len() > 0 {
       query = query.append(("continuation-token", token));
     }
-    if (folders) {
+    if folders {
       query = query.append(("delimiter", "/"));
     }
     query = query.append(("list-type", "2")).append(("prefix", prefix));
@@ -223,10 +223,10 @@ function pages(s: Server, prefix: string, folders: bool, most: i32): Result[stri
     out = out.append(xml);
     keys += texts(xml, "Key").len();
     token = text_of(xml, "NextContinuationToken");
-    if (text_of(xml, "IsTruncated") != "true" || token.len() == 0) {
+    if text_of(xml, "IsTruncated") != "true" || token.len() == 0 {
       return Ok(out);
     }
-    if (keys > most) {
+    if keys > most {
       return Err("The folder has too many items for this app.");
     }
   }
@@ -247,11 +247,11 @@ pub function list(s: Server, path: string): Result[smb.Entry[], string] {
 pub function read(s: Server, path: string, offset: i64, n: i32): Result[smb.Part, string] {
   let last = offset + n as i64 - 1i64;
   let reply = sent(asked(s, "GET", key_of(path), [], [("range", "bytes=" + offset.to_string() + "-" + last.to_string())], EMPTY), [200, 206, 416])?;
-  if (reply.status == 416) {
+  if reply.status == 416 {
     return Ok(smb.Part { data: [], size: dav.total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset) });
   }
   let body = reply.body.bytes();
-  if (reply.status == 206) {
+  if reply.status == 206 {
     return Ok(smb.Part { data: body, size: dav.total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset + body.len() as i64) });
   }
   let from = offset.min(body.len() as i64) as i32;
@@ -261,7 +261,7 @@ pub function read(s: Server, path: string, offset: i64, n: i32): Result[smb.Part
 // Writes `data` as the whole file `path`. The service takes a file whole,
 // so a write at an offset other than 0 is an error.
 pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
-  if (offset != 0i64) {
+  if offset != 0i64 {
     return Err("This service takes a file whole.");
   }
   let reply = sent(asked(s, "PUT", key_of(path), [], [], hex.encode(crypto.sha256(data))).with_bytes(data), [200])?;
@@ -303,7 +303,7 @@ function delete(s: Server, key: string): Result[(), string] {
 
 // Deletes the file `path`, or the folder `path` with what it holds.
 pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
-  if (!dir) {
+  if !dir {
     return delete(s, key_of(path));
   }
   for key in keys_below(s, prefix_of(path))? {
@@ -316,7 +316,7 @@ function copy(s: Server, from: string, to: string): Result[(), string] {
   let source = "/" + encoded(s.bucket, false) + "/" + encoded(from, true);
   let reply = sent(asked(s, "PUT", to, [], [("x-amz-copy-source", source)], EMPTY), [200])?;
   // The service can answer 200 and tell an error in the body.
-  if (utf8.from_bytes_lossy(reply.body.bytes()).contains("<Error>")) {
+  if utf8.from_bytes_lossy(reply.body.bytes()).contains("<Error>") {
     return Err("The service did not copy the file.");
   }
   return Ok(());
@@ -335,10 +335,10 @@ function has(s: Server, key: string): Result[bool, string] {
 pub function rename(s: Server, from: string, to: string): Result[(), string] {
   let old = key_of(from);
   let new = key_of(to);
-  if (old.len() == 0 || new.len() == 0) {
+  if old.len() == 0 || new.len() == 0 {
     return Err("The top of the bucket has no name to change.");
   }
-  if (has(s, new)?) {
+  if has(s, new)? {
     return Err("An item with that name is on the server.");
   }
   let below = keys_below(s, old + "/")?;
@@ -346,7 +346,7 @@ pub function rename(s: Server, from: string, to: string): Result[(), string] {
     copy(s, key, new + key.drop(old.len()))?;
     delete(s, key)?;
   }
-  if (below.len() == 0) {
+  if below.len() == 0 {
     copy(s, old, new)?;
     return delete(s, old);
   }

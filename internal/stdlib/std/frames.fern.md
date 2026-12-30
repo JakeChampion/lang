@@ -57,30 +57,30 @@ const ZERO: usize = 0;
 pub function init(base: usize, len: usize): usize {
   unsafe {
     let start = base + (FRAME_BYTES - base % FRAME_BYTES) % FRAME_BYTES;
-    if (start >= base + len) {
+    if start >= base + len {
       return ZERO;
     }
     let total = (base + len - start) / FRAME_BYTES;
     let words = (total + BITS - ONE) / BITS;
     let reserved = (HEADER_BYTES + words * WORD_BYTES + FRAME_BYTES - ONE) / FRAME_BYTES;
-    if (reserved >= total) {
+    if reserved >= total {
       return ZERO;
     }
     __store_i64(start, total as i64);
     __store_i64(start + WORD_BYTES, (total - reserved) as i64);
     __store_i64(start + WORD_BYTES * 2, 0i64);
     let w = ZERO;
-    while (w < words) {
+    while w < words {
       __store_i64(start + HEADER_BYTES + w * WORD_BYTES, 0i64);
       w += ONE;
     }
     let i = ZERO;
-    while (i < reserved) {
+    while i < reserved {
       set_bit(start, i);
       i += ONE;
     }
     i = total;
-    while (i < words * BITS) {
+    while i < words * BITS {
       set_bit(start, i);
       i += ONE;
     }
@@ -158,10 +158,10 @@ pub function alloc(base: usize): usize {
   unsafe {
     let words = (count(base) + BITS - ONE) / BITS;
     let w = __load_i64(base + WORD_BYTES * 2) as usize;
-    while (w < words) {
+    while w < words {
       let at = base + HEADER_BYTES + w * WORD_BYTES;
       let bits = __load_i64(at);
-      if (bits != 0i64 - 1i64) {
+      if bits != 0i64 - 1i64 {
         let bit = __ctz64((0i64 - 1i64 - bits) as u64) as usize;
         __store_i64(at, bits | 1i64 << bit as i64);
         __store_i64(base + WORD_BYTES * 2, w as i64);
@@ -180,18 +180,18 @@ pub function alloc(base: usize): usize {
 pub function reserve(base: usize, start: usize, len: usize): usize {
   let limit = base + count(base) * FRAME_BYTES;
   let end = start + len;
-  if (end > limit) {
+  if end > limit {
     end = limit;
   }
   let at = start;
-  if (at < base) {
+  if at < base {
     at = base;
   }
   at -= (at - base) % FRAME_BYTES;
   let n = ZERO;
-  while (at < end) {
+  while at < end {
     let index = (at - base) / FRAME_BYTES;
-    if (!in_use(base, index)) {
+    if !in_use(base, index) {
       set_bit(base, index);
       n += ONE;
     }
@@ -207,7 +207,7 @@ pub function free(base: usize, frame: usize): () {
     let index = (frame - base) / FRAME_BYTES;
     clear_bit(base, index);
     add_free(base, 1i64);
-    if (index / BITS < __load_i64(base + WORD_BYTES * 2) as usize) {
+    if index / BITS < __load_i64(base + WORD_BYTES * 2) as usize {
       __store_i64(base + WORD_BYTES * 2, (index / BITS) as i64);
     }
   }
@@ -222,18 +222,18 @@ A run is `n` frames at consecutive addresses, for a heap region or a DMA ring. `
 <<runs>>=
 @norc
 pub function alloc_run(base: usize, n: usize): usize {
-  if (n == ZERO) {
+  if n == ZERO {
     return ZERO;
   }
   let total = count(base);
   let start = ZERO;
   let i = ZERO;
-  while (i < total) {
-    if (in_use(base, i)) {
+  while i < total {
+    if in_use(base, i) {
       start = i + ONE;
-    } else if (i + ONE - start == n) {
+    } else if i + ONE - start == n {
       let k = start;
-      while (k <= i) {
+      while k <= i {
         set_bit(base, k);
         k += ONE;
       }
@@ -248,7 +248,7 @@ pub function alloc_run(base: usize, n: usize): usize {
 @norc
 pub function free_run(base: usize, frame: usize, n: usize): () {
   let k = ZERO;
-  while (k < n) {
+  while k < n {
     free(base, frame + k * FRAME_BYTES);
     k += ONE;
   }
@@ -267,7 +267,7 @@ pub struct Frames { base: usize }
 // holds no frame after the header and the bitmap.
 pub function new(base: usize, len: usize): Option[Frames] {
   let start = init(base, len);
-  if (start == ZERO) {
+  if start == ZERO {
     return None;
   }
   return Some(Frames { base: start });
@@ -288,7 +288,7 @@ pub function (f: Frames) end(): usize {
 
 pub function (f: Frames) alloc(): Option[usize] {
   let frame = alloc(f.base);
-  if (frame == ZERO) {
+  if frame == ZERO {
     return None;
   }
   return Some(frame);
@@ -296,7 +296,7 @@ pub function (f: Frames) alloc(): Option[usize] {
 
 pub function (f: Frames) alloc_run(n: usize): Option[usize] {
   let frame = alloc_run(f.base, n);
-  if (frame == ZERO) {
+  if frame == ZERO {
     return None;
   }
   return Some(frame);
@@ -310,7 +310,7 @@ pub function (f: Frames) reserve(start: usize, len: usize): usize {
 
 // Whether `frame` is the address of a frame of the region that is in use.
 pub function (f: Frames) owns(frame: usize): bool {
-  if (frame < f.base || frame >= f.end() || frame % FRAME_BYTES != ZERO) {
+  if frame < f.base || frame >= f.end() || frame % FRAME_BYTES != ZERO {
     return false;
   }
   return in_use(f.base, (frame - f.base) / FRAME_BYTES);
@@ -318,7 +318,7 @@ pub function (f: Frames) owns(frame: usize): bool {
 
 // Returns a frame. False when the region does not own it.
 pub function (f: Frames) free(frame: usize): bool {
-  if (!f.owns(frame)) {
+  if !f.owns(frame) {
     return false;
   }
   free(f.base, frame);
@@ -329,8 +329,8 @@ pub function (f: Frames) free(frame: usize): bool {
 // does not own every one of them.
 pub function (f: Frames) free_run(frame: usize, n: usize): bool {
   let k = ZERO;
-  while (k < n) {
-    if (!f.owns(frame + k * FRAME_BYTES)) {
+  while k < n {
+    if !f.owns(frame + k * FRAME_BYTES) {
       return false;
     }
     k += ONE;

@@ -2,28 +2,28 @@
 pub enum Expr { Val(i64), Var(string), Add(Expr, Expr), Mul(Expr, Expr), Pow(Expr, Expr), Ln(Expr) }
 
 function pown(a: i64, b: i64): i64 {
-  if (b == 0i64) {
+  if b == 0i64 {
     return 1i64;
   }
-  if (a == 0i64 || a == 1i64) {
+  if a == 0i64 || a == 1i64 {
     return a;
   }
-  if (a == -1i64) {
-    if (b % 2i64 == 0i64) {
+  if a == -1i64 {
+    if b % 2i64 == 0i64 {
       return 1i64;
     }
     return -1i64;
   }
-  if (b < 0i64) {
+  if b < 0i64 {
     return 0i64;
   }
   let result = 1i64;
-  while (b > 0i64) {
-    if (b % 2i64 != 0i64) {
+  while b > 0i64 {
+    if b % 2i64 != 0i64 {
       result *= a;
       b -= 1i64;
     }
-    if (b > 0i64) {
+    if b > 0i64 {
       b /= 2i64;
       a *= a;
     }
@@ -36,13 +36,13 @@ pub function add(left: Expr, right: Expr): Expr {
     if let Val(m) = right {
       return Val(n + m);
     }
-    if (n == 0i64) {
+    if n == 0i64 {
       return right;
     }
   }
-  match (right) {
+  match right {
     Val(m) => {
-      if (m == 0i64) {
+      if m == 0i64 {
         return left;
       }
       return add(Val(m), left);
@@ -66,23 +66,23 @@ pub function mul(left: Expr, right: Expr): Expr {
     if let Val(m) = right {
       return Val(n * m);
     }
-    if (n == 0i64) {
+    if n == 0i64 {
       return Val(0i64);
     }
   }
   if let Val(m) = right {
-    if (m == 0i64) {
+    if m == 0i64 {
       return Val(0i64);
     }
   }
   if let Val(n) = left {
-    if (n == 1i64) {
+    if n == 1i64 {
       return right;
     }
   }
-  match (right) {
+  match right {
     Val(m) => {
-      if (m == 1i64) {
+      if m == 1i64 {
         return left;
       }
       return mul(Val(m), left);
@@ -108,15 +108,15 @@ pub function powr(left: Expr, right: Expr): Expr {
     }
   }
   if let Val(n) = right {
-    if (n == 0i64) {
+    if n == 0i64 {
       return Val(1i64);
     }
-    if (n == 1i64) {
+    if n == 1i64 {
       return left;
     }
   }
   if let Val(m) = left {
-    if (m == 0i64) {
+    if m == 0i64 {
       return Val(0i64);
     }
   }
@@ -125,7 +125,7 @@ pub function powr(left: Expr, right: Expr): Expr {
 
 pub function ln(e: Expr): Expr {
   if let Val(n) = e {
-    if (n == 1i64) {
+    if n == 1i64 {
       return Val(0i64);
     }
   }
@@ -133,12 +133,12 @@ pub function ln(e: Expr): Expr {
 }
 
 pub function d(x: string, e: Expr): Expr {
-  match (e) {
+  match e {
     Val(_) => {
       return Val(0i64);
     },
     Var(y) => {
-      if (x == y) {
+      if x == y {
         return Val(1i64);
       }
       return Val(0i64);
@@ -159,11 +159,11 @@ pub function d(x: string, e: Expr): Expr {
 }
 
 pub function count(e: Expr): i64 {
-  return match (e) { Val(_) | Var(_) => 1i64, Add(f, g) | Mul(f, g) | Pow(f, g) => count(f) + count(g), Ln(f) => count(f) };
+  return match e { Val(_) | Var(_) => 1i64, Add(f, g) | Mul(f, g) | Pow(f, g) => count(f) + count(g), Ln(f) => count(f) };
 }
 
 function nest_aux(s: i32, f: (i32, Expr) => Expr, n: i32, e: Expr): Expr {
-  if (n == 0) {
+  if n == 0 {
     return e;
   }
   let next = f(s - n, e);

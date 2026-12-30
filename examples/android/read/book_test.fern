@@ -59,7 +59,7 @@ function turned(r: book.Reading, n: i32): book.Reading {
 }
 
 function centred(a: flow.Align): bool {
-  return match (a) {
+  return match a {
     flow.Center => true,
     _ => false,
   };
@@ -148,7 +148,7 @@ function first_link(r: book.Reading): (f64, f64) {
   for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
     let at = c.pages.row(row);
     for s in c.shaped.spans(c.pages, row) {
-      if (s.run >= 0 && f.runs[s.run].link >= 0) {
+      if s.run >= 0 && f.runs[s.run].link >= 0 {
         return ((s.from + s.to) as f64 / 128.0, (at.y as f64 + at.height as f64 / 2.0) / 64.0);
       }
     }
@@ -157,7 +157,7 @@ function first_link(r: book.Reading): (f64, f64) {
 }
 
 function place_of(r: Option[book.Reading]): string {
-  return match (r) {
+  return match r {
     Some(to) => where(to),
     None => "none",
   };
@@ -217,7 +217,7 @@ function test_pictures(): test.TestOutcome {
 // The width, the height and the first pixel of the picture of `bytes`.
 function shown(bytes: u8[]): string {
   let p = book.decoded(bytes);
-  let first = if (p.pixels.len() >= 4) { f"{p.pixels[0]},{p.pixels[1]},{p.pixels[2]},{p.pixels[3]}" } else { "none" };
+  let first = if p.pixels.len() >= 4 { f"{p.pixels[0]},{p.pixels[1]},{p.pixels[2]},{p.pixels[3]}" } else { "none" };
   return p.width.to_string() + "x" + p.height.to_string() + " " + first;
 }
 
@@ -343,7 +343,7 @@ function document(attributes: string, body: string): string {
 function hyphen_of(name: string): i32 {
   let f = font_of(name);
   let g = f.glyph(0x2010);
-  return if (g == 0) { f.glyph(0x2d) } else { g };
+  return if g == 0 { f.glyph(0x2d) } else { g };
 }
 
 // The count of the hyphens of the first document of the book `bytes`, for
@@ -371,7 +371,7 @@ function block(bytes: u8[]): string {
   };
   let f = r.chapter.shaped.source;
   let b = f.blocks[0];
-  let how = match (b.hyphens) {
+  let how = match b.hyphens {
     flow.Automatic => "auto",
     flow.Never => "none",
     _ => "manual",
@@ -424,7 +424,7 @@ function woff_of(font: u8[]): u8[] {
     for i in 0..length {
       tables = tables.append(font[from + i]);
     }
-    while (tables.len() % 4 != 0) {
+    while tables.len() % 4 != 0 {
       tables = tables.append(0u8);
     }
     size += (length + 3) / 4 * 4;
@@ -452,7 +452,7 @@ const INLINE: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><styl
 function faces_after(r: book.Reading, skip: i32): string {
   let out = "";
   for k in skip..r.fonts.families.len() {
-    out += r.fonts.families[k] + " " + r.fonts.weights[k].to_string() + (if (r.fonts.italics[k]) { "i" } else { "" }) + "|";
+    out += r.fonts.families[k] + " " + r.fonts.weights[k].to_string() + (if r.fonts.italics[k] { "i" } else { "" }) + "|";
   }
   return out;
 }
@@ -515,7 +515,7 @@ function wrong_passages(bytes: u8[], fs: page.Fonts, want: string): i32 {
     let Ok(r) = book.open(bytes, fs, book.View { width: (200 + k * 20) as f64, height: 4000.0 }) else {
       return -1;
     };
-    n += if (texts(r) == want) { 0 } else { 1 };
+    n += if texts(r) == want { 0 } else { 1 };
   }
   return n;
 }
@@ -525,7 +525,7 @@ function wrong_passages(bytes: u8[], fs: page.Fonts, want: string): i32 {
 function in_order(ps: book.Passage[], width: f64): bool {
   let top = 0.0;
   for p in ps {
-    if (p.x < 0.0 || p.x + p.width > width + 0.5 || p.y < top || p.height <= 0.0) {
+    if p.x < 0.0 || p.x + p.width > width + 0.5 || p.y < top || p.height <= 0.0 {
       return false;
     }
     top = p.y + p.height;
@@ -566,10 +566,10 @@ function marks(r: book.Reading): string {
 // The places that a search goes to: the first place, and then each next
 // place until the search finds no more.
 function trail(r: book.Reading, query: string, step: i32): string {
-  let at = sought(r.searched(query, if (step > 0) { 0 } else { step }));
+  let at = sought(r.searched(query, if step > 0 { 0 } else { step }));
   let out = "";
   for _ in 0..40 {
-    if (at.missed) {
+    if at.missed {
       return out + "end";
     }
     out += where(at) + " ";
@@ -581,7 +581,7 @@ function trail(r: book.Reading, query: string, step: i32): string {
 // The reader when its search ended.
 function sought(r: book.Reading): book.Reading {
   let out = r;
-  while (out.seeks()) {
+  while out.seeks() {
     out = out.sought();
   }
   return out;
@@ -645,7 +645,7 @@ function test_search_places(): test.TestOutcome {
 }
 
 function shape(g: Option[book.Range]): string {
-  return match (g) {
+  return match g {
     Some(v) => f"{v.from.block}:{v.from.at}-{v.to.block}:{v.to.at}",
     None => "none",
   };
@@ -721,7 +721,7 @@ function test_sayings(): test.TestOutcome {
   };
   let all = short.sayings();
   let boxes = short.said(all[1]);
-  let lines = if (all.len() > 4) { short.said(all[4]).len() } else { 0 };
+  let lines = if all.len() > 4 { short.said(all[4]).len() } else { 0 };
   return all_of([
     test.assert_eq(spans("One. Two!  Three?"), "[One.][Two!][Three?]"),
     test.assert_eq(spans(" “Go!” he said. (Why?) No\nstop"), "[“Go!”][he said.][(Why?)][No\nstop]"),

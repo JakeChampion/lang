@@ -83,13 +83,13 @@ pub function buttons_bind(env: jni.Env, thiz: usize, intent: usize): usize {
 
 @jni("dev.fern.dim.Buttons", "int onStartCommand(android.content.Intent, int, int)")
 pub function buttons_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
-  let which = match (service.taken(env, thiz, intent)) {
+  let which = match service.taken(env, thiz, intent) {
     "turn" => TURN,
     "darker" => DARKER,
     "lighter" => LIGHTER,
     _ => 0,
   };
-  if (which != 0) {
+  if which != 0 {
     let sent = android.tell(env, BUTTON, which as usize);
   }
   return service.NOT_STICKY;
@@ -123,7 +123,7 @@ function sense(ctx: usize, h: Held, on: bool): bool {
   if let Some(s) = h.light.get() {
     sensors.stop(s);
   }
-  h.light.set(if (on) { sensors.start(ctx, [sensors.LIGHT], 200000) } else { None });
+  h.light.set(if on { sensors.start(ctx, [sensors.LIGHT], 200000) } else { None });
   return h.light.get().is_some();
 }
 
@@ -137,14 +137,14 @@ function show_note(ctx: usize, n: Option[page.Note]): () {
     notify.cancel(ctx, NOTE_ID);
     return;
   };
-  let channel = if (it.quiet) { "quiet" } else { "shown" };
-  if (it.quiet) {
+  let channel = if it.quiet { "quiet" } else { "shown" };
+  if it.quiet {
     notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen, quiet", importance: notify.MIN });
   } else {
     notify.channel(ctx, notify.Channel { id: channel, name: "Darker screen", importance: notify.LOW });
   }
   let buttons: notify.Button[] = [];
-  if (it.buttons) {
+  if it.buttons {
     buttons = [notify.Button { label: "Darker", action: "darker" }, notify.Button { label: "Lighter", action: "lighter" }, notify.Button { label: "Turn off", action: "turn" }];
   }
   let posted = notify.post(ctx, notify.Note { ...notify.note(NOTE_ID, channel, "Fern Dim", it.text), ongoing: true, icon: SUN, buttons: buttons, service: BUTTONS });
@@ -186,7 +186,7 @@ function phone(ctx: usize, h: Held): page.Phone {
     },
     note: (n: Option[page.Note]): () => show_note(ctx, n),
     tile: (ready: bool, on: bool, about: string): () => {
-      let state: tile.State = if (!ready) { tile.Unavailable } else if (on) { tile.Active } else { tile.Inactive };
+      let state: tile.State = if !ready { tile.Unavailable } else if on { tile.Active } else { tile.Inactive };
       h.look.set(tile.Look { state: state, label: "", subtitle: about });
       show_tile(ctx, h);
     },
@@ -201,7 +201,7 @@ function phone(ctx: usize, h: Held): page.Phone {
 
 function overlay_message(ctx: usize, h: Held, e: overlay.Event): page.Msg {
   drop_overlay(ctx, h);
-  return match (e) {
+  return match e {
     overlay.Ready(o) => {
       h.overlay.set(Some(o));
       log.info("dim: the overlay is ready");
@@ -215,7 +215,7 @@ function overlay_message(ctx: usize, h: Held, e: overlay.Event): page.Msg {
 }
 
 function tile_message(ctx: usize, h: Held, e: tile.Event): Option[page.Msg] {
-  return match (e) {
+  return match e {
     tile.Listening(t) => {
       drop_tile(ctx, h);
       h.tile.set(Some(t));
@@ -240,8 +240,8 @@ function heard(ctx: usize, h: Held, e: android.Event): Option[page.Msg] {
     return tile_message(ctx, h, t);
   }
   if let android.Posted(kind, arg) = e {
-    if (kind == BUTTON) {
-      return match (arg as i32) {
+    if kind == BUTTON {
+      return match arg as i32 {
         1 => Some(page.Turn),
         2 => Some(page.Step(10)),
         _ => Some(page.Step(-10)),
@@ -250,11 +250,11 @@ function heard(ctx: usize, h: Held, e: android.Event): Option[page.Msg] {
   }
   if let Some(s) = h.light.get() {
     let readings = sensors.event(s, e);
-    if (readings.len() > 0) {
+    if readings.len() > 0 {
       return Some(page.Lux(readings[readings.len() - 1].values[0] as f64));
     }
   }
-  return match (e) {
+  return match e {
     android.Resume => Some(page.Look),
     _ => None,
   };

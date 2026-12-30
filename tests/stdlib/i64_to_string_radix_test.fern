@@ -26,7 +26,7 @@ function test_wide(): test.TestOutcome {
 }
 
 function test_extremes(): test.TestOutcome {
-  if ((9223372036854775807 as i64).to_string_radix(16) != "7fffffffffffffff") {
+  if (9223372036854775807 as i64).to_string_radix(16) != "7fffffffffffffff" {
     return test.fail("max");
   }
   let mn = 0 as i64 - 9223372036854775807 as i64 - 1 as i64;
@@ -34,7 +34,7 @@ function test_extremes(): test.TestOutcome {
 }
 
 function test_bad_base(): test.TestOutcome {
-  if ((5 as i64).to_string_radix(1) != "") {
+  if (5 as i64).to_string_radix(1) != "" {
     return test.fail("base 1");
   }
   return test.assert_true((5 as i64).to_string_radix(37) == "");

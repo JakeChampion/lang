@@ -87,7 +87,7 @@ pub function (e: DesError) to_string(): string {
 }
 
 pub function (e: DesError) message(): string {
-  return match (e) {
+  return match e {
     KeyLength(n) => "des: the key is " + n.to_string() + " bytes, want 8 or 24",
     IvLength(n) => "des: the initialization vector is " + n.to_string() + " bytes, want 8",
     DataLength(n) => "des: the data is " + n.to_string() + " bytes, not a multiple of 8",
@@ -207,7 +207,7 @@ function __schedule(key: [u8], at: i32): Cipher {
 }
 
 pub function cipher(key: [u8]): Result[Cipher, DesError] {
-  if (key.len() != 8) {
+  if key.len() != 8 {
     return Err(KeyLength(key.len()));
   }
   return Ok(__schedule(key, 0));
@@ -246,7 +246,7 @@ function __crypt(c: Cipher, block: u64, decrypt: bool): u64 {
   let l = x >> 32u64;
   let r = x & 0xffffffffu64;
   for i in 0..16 {
-    let k = if (decrypt) { c.keys[15 - i] } else { c.keys[i] };
+    let k = if decrypt { c.keys[15 - i] } else { c.keys[i] };
     let next = l ^ __f(r, k);
     l = r;
     r = next;
@@ -270,34 +270,34 @@ The ciphers of a key: one for DES, three for Triple DES. Each plaintext block is
 ```fern
 <<7 the CBC mode>>=
 function __ciphers(key: [u8]): Result[Cipher[], DesError] {
-  if (key.len() == 8) {
+  if key.len() == 8 {
     return Ok([__schedule(key, 0)]);
   }
-  if (key.len() == 24) {
+  if key.len() == 24 {
     return Ok([__schedule(key, 0), __schedule(key, 8), __schedule(key, 16)]);
   }
   return Err(KeyLength(key.len()));
 }
 
 function __checked(key: [u8], iv: [u8], data: [u8]): Result[Cipher[], DesError] {
-  if (iv.len() != 8) {
+  if iv.len() != 8 {
     return Err(IvLength(iv.len()));
   }
-  if (data.len() % 8 != 0) {
+  if data.len() % 8 != 0 {
     return Err(DataLength(data.len()));
   }
   return __ciphers(key);
 }
 
 function __encrypt_with(cs: [Cipher], x: u64): u64 {
-  if (cs.len() == 1) {
+  if cs.len() == 1 {
     return __crypt(cs[0], x, false);
   }
   return __crypt(cs[2], __crypt(cs[1], __crypt(cs[0], x, false), true), false);
 }
 
 function __decrypt_with(cs: [Cipher], x: u64): u64 {
-  if (cs.len() == 1) {
+  if cs.len() == 1 {
     return __crypt(cs[0], x, true);
   }
   return __crypt(cs[0], __crypt(cs[1], __crypt(cs[2], x, true), false), true);
@@ -308,7 +308,7 @@ pub function cbc_encrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], DesError
   let out = __alloc_u8(data.len());
   let prev = __load(iv, 0);
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     prev = __encrypt_with(cs, prev ^ __load(data, at));
     out = __store(out, at, prev);
     at += 8;
@@ -321,7 +321,7 @@ pub function cbc_decrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], DesError
   let out = __alloc_u8(data.len());
   let prev = __load(iv, 0);
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let c = __load(data, at);
     out = __store(out, at, __decrypt_with(cs, c) ^ prev);
     prev = c;

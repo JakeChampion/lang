@@ -62,9 +62,9 @@ function to_samples(pcm: [f32]): i32[] {
   let out: i32[] = [];
   for x in pcm {
     let v = x * 32768.0f32;
-    if (v > 32767.0f32) {
+    if v > 32767.0f32 {
       v = 32767.0f32;
-    } else if (v < -32768.0f32) {
+    } else if v < -32768.0f32 {
       v = -32768.0f32;
     }
     out = out.append(v as i32);
@@ -90,7 +90,7 @@ function played(own d: opus.Decoder, r: Result[f32[], pcm.AudioError]): (opus.De
 // The samples of one packet. A packet that is not a frame of this codec
 // gives no samples, and the decoder is not changed.
 pub function decode(own d: opus.Decoder, data: [u8]): (opus.Decoder, i32[]) {
-  if (!is_frame(data)) {
+  if !is_frame(data) {
     return (d, []);
   }
   let (next, r) = d.decode(data);
@@ -129,23 +129,23 @@ pub function receiver(): Receiver {
 pub function receive(own r: Receiver, seq: i64, data: [u8]): (Receiver, i32[][]) {
   let out: i32[][] = [];
   let Receiver { dec, last } = r;
-  if (last >= 0i64 && seq <= last) {
+  if last >= 0i64 && seq <= last {
     return (Receiver { dec: dec, last: last }, out);
   }
   let Some(d) = dec else {
     return (Receiver { dec: None, last: seq }, out);
   };
-  let lost = if (last < 0i64) { 0i64 } else { seq - last - 1i64 };
-  if (lost > MAX_CONCEAL) {
+  let lost = if last < 0i64 { 0i64 } else { seq - last - 1i64 };
+  if lost > MAX_CONCEAL {
     lost = MAX_CONCEAL;
   }
   for k in 0..lost as i32 {
-    let (d1, y) = if (k == lost as i32 - 1 && is_frame(data)) { recover(d, data) } else { conceal(d) };
+    let (d1, y) = if k == lost as i32 - 1 && is_frame(data) { recover(d, data) } else { conceal(d) };
     d = d1;
     out = out.append(y);
   }
   let (d2, y) = decode(d, data);
-  if (y.len() > 0) {
+  if y.len() > 0 {
     out = out.append(y);
   }
   return (Receiver { dec: Some(d2), last: seq }, out);

@@ -15,7 +15,7 @@ function never(): bool {
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
-  let input = match (read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc")) { Ok(value) => value, Err(_) => [] };
+  let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
   return matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never);
 }
 
@@ -45,7 +45,7 @@ function image(width: i32, height: i32, padding: i32, format: pixels.Format): pi
       for c in 0..channels {
         // Start each row with a run crossing the cancellation poll at pixel 64.
         // RGBA alpha still varies while the three color channels repeat.
-        let sample = if (x <= 64 && c < 3) { 0 } else { x };
+        let sample = if x <= 64 && c < 3 { 0 } else { x };
         bytes = bytes.with(y * stride + x * channels + c, ((y * width + sample) * 19 + c * 37 + y) as u8);
       }
     }
@@ -65,7 +65,7 @@ function table_values(): test.TestOutcome {
     let Ok(plan) = tables(data) else {
       return test.fail("tables for an admitted model");
     };
-    if (plan.red.len() != 256 || plan.green.len() != 256 || plan.blue.len() != 256 || plan.matrix != data.matrix) {
+    if plan.red.len() != 256 || plan.green.len() != 256 || plan.blue.len() != 256 || plan.matrix != data.matrix {
       return test.fail("table shape");
     }
     for level in 0..256 {
@@ -73,7 +73,7 @@ function table_values(): test.TestOutcome {
       let Ok(out) = matrix_trc_eval.evaluate(data, device, matrix_trc_eval.default_limits(), never) else {
         return test.fail("scalar composition");
       };
-      if (f64_bits(plan.red[level]) != f64_bits(out.linear.r) || f64_bits(plan.green[255 - level]) != f64_bits(out.linear.g) || f64_bits(plan.blue[level * 7 % 256]) != f64_bits(out.linear.b)) {
+      if f64_bits(plan.red[level]) != f64_bits(out.linear.r) || f64_bits(plan.green[255 - level]) != f64_bits(out.linear.g) || f64_bits(plan.blue[level * 7 % 256]) != f64_bits(out.linear.b) {
         return test.fail(f"table bits at {level}");
       }
     }
@@ -95,7 +95,7 @@ function image_equals_scalar(): test.TestOutcome {
       let Ok(output) = srgb_image.apply(plan, source, srgb_image.default_limits(), never) else {
         return test.fail("image transform");
       };
-      if (output.layout.width != 67 || output.layout.height != 5 || output.layout.stride != 67 * channels || output.layout.bytes != 335 * channels || output.data.len() != 335 * channels) {
+      if output.layout.width != 67 || output.layout.height != 5 || output.layout.stride != 67 * channels || output.layout.bytes != 335 * channels || output.data.len() != 335 * channels {
         return test.fail("packed output layout");
       }
       for y in 0..5 {
@@ -105,10 +105,10 @@ function image_equals_scalar(): test.TestOutcome {
           let Ok(expected) = scalar(data, source.data[from], source.data[from + 1], source.data[from + 2]) else {
             return test.fail("scalar transform");
           };
-          if (output.data[to] != expected.r || output.data[to + 1] != expected.g || output.data[to + 2] != expected.b) {
+          if output.data[to] != expected.r || output.data[to + 1] != expected.g || output.data[to + 2] != expected.b {
             return test.fail(f"pixel {x},{y}");
           }
-          if (channels == 4 && output.data[to + 3] != source.data[from + 3]) {
+          if channels == 4 && output.data[to + 3] != source.data[from + 3] {
             return test.fail(f"alpha {x},{y}");
           }
         }
@@ -130,14 +130,14 @@ function row_equals_scalar(): test.TestOutcome {
   let Ok(output) = srgb_image.transform_row(plan, source.data[:], pixels.RGBA8, 520, never) else {
     return test.fail("row transform");
   };
-  if (output.len() != 520) {
+  if output.len() != 520 {
     return test.fail("row length");
   }
   for x in 0..130 {
     let Ok(expected) = scalar(data, source.data[x * 4], source.data[x * 4 + 1], source.data[x * 4 + 2]) else {
       return test.fail("scalar transform");
     };
-    if (output[x * 4] != expected.r || output[x * 4 + 1] != expected.g || output[x * 4 + 2] != expected.b || output[x * 4 + 3] != source.data[x * 4 + 3]) {
+    if output[x * 4] != expected.r || output[x * 4 + 1] != expected.g || output[x * 4 + 2] != expected.b || output[x * 4 + 3] != source.data[x * 4 + 3] {
       return test.fail(f"row pixel {x}");
     }
   }
@@ -152,7 +152,7 @@ function row_equals_scalar(): test.TestOutcome {
 }
 
 function rejected(result: Result[pixels.Image, srgb_image.ImageError], error: srgb_image.ImageError): bool {
-  return match (result) { Err(actual) => actual == error, _ => false };
+  return match result { Err(actual) => actual == error, _ => false };
 }
 
 function admission(): test.TestOutcome {
@@ -173,33 +173,33 @@ function admission(): test.TestOutcome {
   let Ok(planned) = srgb_image.inspect(source, exact) else {
     return test.fail("exact limits");
   };
-  if (planned.input_bytes != 54 || planned.output_bytes != 48 || planned.planned_bytes != 6282 || planned.layout.stride != 16) {
+  if planned.input_bytes != 54 || planned.output_bytes != 48 || planned.planned_bytes != 6282 || planned.layout.stride != 16 {
     return test.fail("plan byte counts");
   }
-  if (match (srgb_image.plan(source.layout, exact)) { Ok(other) => other.planned_bytes != 6282, _ => true }) {
+  if match srgb_image.plan(source.layout, exact) { Ok(other) => other.planned_bytes != 6282, _ => true } {
     return test.fail("plan from a layout");
   }
   let short = pixels.Image { ...source, data: __alloc_u8(53) };
   let narrow = pixels.Image { ...source, layout: pixels.Layout { ...source.layout, stride: 15 } };
   let empty = pixels.Image { ...source, layout: pixels.Layout { ...source.layout, width: 0 } };
-  if (!rejected(srgb_image.apply(plan, short, limits, count), srgb_image.ImageError.Image(pixels.Storage)) || !rejected(srgb_image.apply(plan, narrow, limits, count), srgb_image.ImageError.Image(pixels.Stride)) || !rejected(srgb_image.apply(plan, empty, limits, count), srgb_image.ImageError.Image(pixels.Dimensions))) {
+  if !rejected(srgb_image.apply(plan, short, limits, count), srgb_image.ImageError.Image(pixels.Storage)) || !rejected(srgb_image.apply(plan, narrow, limits, count), srgb_image.ImageError.Image(pixels.Stride)) || !rejected(srgb_image.apply(plan, empty, limits, count), srgb_image.ImageError.Image(pixels.Dimensions)) {
     return test.fail("source layout errors");
   }
   for bad in [
     srgb_image.ImageLimits { ...exact, max_planned_bytes: 6281 },
     srgb_image.ImageLimits { ...exact, max_planned_bytes: 0 },
   ] {
-    if (!rejected(srgb_image.apply(plan, source, bad, count), srgb_image.ImageError.Limit)) {
+    if !rejected(srgb_image.apply(plan, source, bad, count), srgb_image.ImageError.Limit) {
       return test.fail("planned byte limit");
     }
   }
   for bad in [pixels.Limits { max_pixels: 11, max_bytes: 48 }, pixels.Limits { max_pixels: 12, max_bytes: 47 }] {
-    if (!rejected(srgb_image.apply(plan, source, srgb_image.ImageLimits { ...exact, output: bad }, count), srgb_image.ImageError.Image(pixels.Limit))) {
+    if !rejected(srgb_image.apply(plan, source, srgb_image.ImageLimits { ...exact, output: bad }, count), srgb_image.ImageError.Image(pixels.Limit)) {
       return test.fail("output limits");
     }
   }
   let broken = srgb_image.Tables { ...plan, green: plan.green.append(0.0) };
-  if (!rejected(srgb_image.apply(broken, source, limits, count), srgb_image.ImageError.Tables)) {
+  if !rejected(srgb_image.apply(broken, source, limits, count), srgb_image.ImageError.Tables) {
     return test.fail("table shape");
   }
   for (row, format, maximum, error) in [
@@ -209,14 +209,14 @@ function admission(): test.TestOutcome {
     (source.data[:6], pixels.RGB8, 5, srgb_image.ImageError.Limit),
     (source.data[:6], pixels.RGB8, 0, srgb_image.ImageError.Limit),
   ] {
-    if (match (srgb_image.transform_row(plan, row, format, maximum, count)) { Err(actual) => actual != error, _ => true }) {
+    if match srgb_image.transform_row(plan, row, format, maximum, count) { Err(actual) => actual != error, _ => true } {
       return test.fail("row shape and limit errors");
     }
   }
-  if (match (srgb_image.transform_row(broken, source.data[:6], pixels.RGB8, 6, count)) { Err(srgb_image.ImageError.Tables) => false, _ => true }) {
+  if match srgb_image.transform_row(broken, source.data[:6], pixels.RGB8, 6, count) { Err(srgb_image.ImageError.Tables) => false, _ => true } {
     return test.fail("row table shape");
   }
-  if (match (srgb_image.prepare(original, matrix_trc_eval.default_limits(), 6179, count)) { Err(srgb_image.ImageError.Limit) => false, _ => true }) {
+  if match srgb_image.prepare(original, matrix_trc_eval.default_limits(), 6179, count) { Err(srgb_image.ImageError.Limit) => false, _ => true } {
     return test.fail("table byte limit");
   }
   return test.assert_eq(polls.get(), 0);
@@ -233,7 +233,7 @@ function model_errors(): test.TestOutcome {
     (matrix_model.ForwardData { ...data, matrix: [] }, matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Shape),
     (matrix_model.ForwardData { ...data, green: tag_data.Gamma(0) }, matrix_trc_eval.default_limits(), matrix_trc_eval.EvalError.Curve(curv_eval.EvalError.Value)),
   ] {
-    if (match (srgb_image.prepare(model, limits, srgb_image.table_bytes(), never)) { Err(srgb_image.ImageError.Source(actual)) => actual != error, _ => true }) {
+    if match srgb_image.prepare(model, limits, srgb_image.table_bytes(), never) { Err(srgb_image.ImageError.Source(actual)) => actual != error, _ => true } {
       return test.fail("source errors from the scalar composition");
     }
   }
@@ -242,14 +242,14 @@ function model_errors(): test.TestOutcome {
   };
   let layout = pixels.Layout { width: 2, height: 1, stride: 6, format: pixels.RGB8, bytes: 6 };
   let inside = pixels.Image { layout: layout, data: [254, 0, 0, 0, 255, 255] };
-  if (match (srgb_image.apply(outside, inside, srgb_image.default_limits(), never)) { Ok(out) => out.data.len() != 6, _ => true }) {
+  if match srgb_image.apply(outside, inside, srgb_image.default_limits(), never) { Ok(out) => out.data.len() != 6, _ => true } {
     return test.fail("pixels inside the solve domain");
   }
   let beyond = pixels.Image { layout: layout, data: [254, 0, 0, 255, 0, 0] };
-  if (!rejected(srgb_image.apply(outside, beyond, srgb_image.default_limits(), never), srgb_image.ImageError.Destination(matrix_solve.SolveError.Unsupported))) {
+  if !rejected(srgb_image.apply(outside, beyond, srgb_image.default_limits(), never), srgb_image.ImageError.Destination(matrix_solve.SolveError.Unsupported)) {
     return test.fail("a pixel outside the solve domain");
   }
-  return test.assert_true(match (srgb_image.transform_row(outside, beyond.data[:], pixels.RGB8, 6, never)) { Err(srgb_image.ImageError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false });
+  return test.assert_true(match srgb_image.transform_row(outside, beyond.data[:], pixels.RGB8, 6, never) { Err(srgb_image.ImageError.Destination(matrix_solve.SolveError.Unsupported)) => true, _ => false });
 }
 
 function cancellation(): test.TestOutcome {
@@ -264,11 +264,11 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (stop <= 2560) {
-      if (polls.get() != stop || match (result) { Err(srgb_image.ImageError.Cancelled) => false, _ => true }) {
+    if stop <= 2560 {
+      if polls.get() != stop || match result { Err(srgb_image.ImageError.Cancelled) => false, _ => true } {
         return test.fail(f"table cancellation at poll {stop}");
       }
-    } else if (polls.get() != 2560 || match (result) { Ok(_) => false, _ => true }) {
+    } else if polls.get() != 2560 || match result { Ok(_) => false, _ => true } {
       return test.fail("table polls on success");
     }
   }
@@ -283,11 +283,11 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (stop <= 9) {
-      if (polls.get() != stop || !rejected(result, srgb_image.ImageError.Cancelled)) {
+    if stop <= 9 {
+      if polls.get() != stop || !rejected(result, srgb_image.ImageError.Cancelled) {
         return test.fail(f"image cancellation at poll {stop}");
       }
-    } else if (polls.get() != 9 || match (result) { Ok(_) => false, _ => true }) {
+    } else if polls.get() != 9 || match result { Ok(_) => false, _ => true } {
       return test.fail("image polls on success");
     }
   }
@@ -297,11 +297,11 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     });
-    if (stop <= 6) {
-      if (polls.get() != stop || match (result) { Err(srgb_image.ImageError.Cancelled) => false, _ => true }) {
+    if stop <= 6 {
+      if polls.get() != stop || match result { Err(srgb_image.ImageError.Cancelled) => false, _ => true } {
         return test.fail(f"row cancellation at poll {stop}");
       }
-    } else if (polls.get() != 6 || match (result) { Ok(_) => false, _ => true }) {
+    } else if polls.get() != 6 || match result { Ok(_) => false, _ => true } {
       return test.fail("row polls on success");
     }
   }

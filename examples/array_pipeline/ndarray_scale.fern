@@ -22,9 +22,9 @@ function checksum(a: ndarray.NdArray[f64]): i64 {
 
 function main(): i32 {
   let argv = args();
-  let n = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(1000) } else { 1000 };
-  let rounds = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
-  if (n < 1 || rounds < 1) {
+  let n = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(1000) } else { 1000 };
+  let rounds = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
+  if n < 1 || rounds < 1 {
     return 1;
   }
   let xs: f64[] = [];
@@ -48,14 +48,14 @@ function main(): i32 {
     let out = scale(xs);
     elapsed += clock.monotonic_nanos() - start;
     let got = checksum(out);
-    if (got != expected) {
+    if got != expected {
       return 2;
     }
     sum += got;
   }
   let allocs = __heap_alloc_count() - mark_a;
   let bytes = __heap_bump_bytes() - mark_b;
-  if (checksum(first) != expected || xs[0] != 0.0) {
+  if checksum(first) != expected || xs[0] != 0.0 {
     return 3;
   }
   print("{\"n\":" + n.to_string() + ",\"rounds\":" + rounds.to_string() + ",\"checksum\":" + sum.to_string() + ",\"cold_allocs\":" + cold_allocs.to_string() + ",\"cold_bytes\":" + cold_bytes.to_string() + ",\"steady_allocs\":" + allocs.to_string() + ",\"steady_bytes\":" + bytes.to_string() + ",\"ns_per_round\":" + (elapsed / (rounds as i64)).to_string() + "}");

@@ -35,7 +35,7 @@ pub function planned(p: Plan, t: typeinfo.Type): bool {
 pub function flat_of(p: Plan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeArray(a) = t {
     let at = p.keys.find(ssasem.type_key(a.elem));
-    if (at >= 0) {
+    if at >= 0 {
       return Some(at);
     }
   }
@@ -51,11 +51,11 @@ function wide_field(t: typeinfo.Type): bool {
 }
 
 function candidate(f: ssasem.Func, r: semrecords.Record): bool {
-  if (r.views || r.nests_func || r.secret || r.declared.len() > 0 || r.fields.len() == 0) {
+  if r.views || r.nests_func || r.secret || r.declared.len() > 0 || r.fields.len() == 0 {
     return false;
   }
   for fl in r.fields {
-    if (!narrow_field(fl.ty) && !wide_field(fl.ty) || ssasem.is_char(fl.ty)) {
+    if !narrow_field(fl.ty) && !wide_field(fl.ty) || ssasem.is_char(fl.ty) {
       return false;
     }
   }
@@ -64,7 +64,7 @@ function candidate(f: ssasem.Func, r: semrecords.Record): bool {
 
 function slot_of(r: semrecords.Record): typeinfo.Type {
   for fl in r.fields {
-    if (wide_field(fl.ty)) {
+    if wide_field(fl.ty) {
       return typeinfo.t_i64();
     }
   }
@@ -78,7 +78,7 @@ struct Scan { keys: string[], recs: semrecords.Record[], bad: bool[], why: strin
 function unmarked(s: Scan, t: typeinfo.Type): Option[i32] {
   if let typeinfo.TypeStruct(_) = t {
     let at = s.index.find(ssasem.type_key(t));
-    if (at >= 0 && !s.bad[at]) {
+    if at >= 0 && !s.bad[at] {
       return Some(at);
     }
   }
@@ -93,14 +93,14 @@ function mark(own s: Scan, at: i32, why: string): Scan {
 // as an element of a tuple there.
 function nested(own s: Scan, t: typeinfo.Type, top: bool, why: string): Scan {
   if let typeinfo.TypeArray(a) = t {
-    if (!top) {
+    if !top {
       if let Some(at) = unmarked(s, a.elem) {
         s = mark(s, at, why);
       }
     }
     return nested(s, a.elem, false, why);
   }
-  if (typeinfo.has_fields(t)) {
+  if typeinfo.has_fields(t) {
     for x in typeinfo.children(t) {
       s = nested(s, x, false, why);
     }
@@ -144,13 +144,13 @@ function array_read(ins: ssa.SInst): bool {
 
 function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): bool {
   let k = ins.kind_tag;
-  if (k == ssa.PHI || k == ssa.COPY || k == ssasem.tuple_new() || k == ssasem.arr_concat() && pos < 2) {
+  if k == ssa.PHI || k == ssa.COPY || k == ssasem.tuple_new() || k == ssasem.arr_concat() && pos < 2 {
     return true;
   }
-  if (k == ssasem.call()) {
+  if k == ssasem.call() {
     return calls.has(ins.str) || ssasem.is_unique_check(ins.str);
   }
-  if (pos != 0) {
+  if pos != 0 {
     return false;
   }
   return array_read(ins) || k == ssasem.length() || k == ssasem.with() || k == ssasem.append() || k == ssasem.arr_slice() || k == ssasem.arr_swap();
@@ -158,7 +158,7 @@ function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): bool {
 
 function allowed_result(ins: ssa.SInst, calls: util.NameIndex): bool {
   let k = ins.kind_tag;
-  if (k == ssasem.call()) {
+  if k == ssasem.call() {
     return calls.has(ins.str) || ssasem.is_unique_check(ins.str);
   }
   return k == ssa.PHI || k == ssa.COPY || k == ssa.PARAM || k == ssasem.tuple_get() || k == ssasem.array_new() || k == ssasem.array_reserve()
@@ -168,7 +168,7 @@ function allowed_result(ins: ssa.SInst, calls: util.NameIndex): bool {
 // `read` has the starts of the tables that an earlier function gave to the scan.
 function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan {
   let why = "an array of it in another type in " + f.graph.name;
-  if (open) {
+  if open {
     why = "used by " + f.graph.name + ", which no rewrite reaches";
   }
   for t in f.values {
@@ -186,7 +186,7 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
   }
   for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
     let r = f.records.list[i];
-    if (s.seen.has(r.ty)) {
+    if s.seen.has(r.ty) {
       continue;
     }
     s = Scan { ...s, seen: semtypes.with_type(s.seen, r.ty) };
@@ -196,7 +196,7 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
   }
   for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
     let e = f.enums.list[i];
-    if (s.seen.has(e.ty)) {
+    if s.seen.has(e.ty) {
       continue;
     }
     s = Scan { ...s, seen: semtypes.with_type(s.seen, e.ty) };
@@ -221,21 +221,21 @@ function scan_types(own s: Scan, f: ssasem.Func, read: i32[], open: bool): Scan 
 function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.result >= 0 && ins.result < f.values.len() && !allowed_result(ins, calls)) {
+      if ins.result >= 0 && ins.result < f.values.len() && !allowed_result(ins, calls) {
         if let Some(at) = direct(s, f.values[ins.result]) {
           s = mark(s, at, "made by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
         }
       }
       for pos in 0..ins.args.len() {
         let a = ins.args[pos];
-        if (a >= 0 && a < f.values.len() && !allowed_use(ins, pos, calls)) {
+        if a >= 0 && a < f.values.len() && !allowed_use(ins, pos, calls) {
           if let Some(at) = direct(s, f.values[a]) {
             s = mark(s, at, "read by " + ssa.kind_name(ins.kind_tag) + " " + ins.str + " in " + f.graph.name);
           }
         }
       }
     }
-    if (b.term.kind_tag == ssa.BrIfTerm) {
+    if b.term.kind_tag == ssa.BrIfTerm {
       if let Some(at) = direct(s, f.values[b.term.cond]) {
         s = mark(s, at, "a branch condition");
       }
@@ -259,28 +259,28 @@ pub function plan(funcs: ssasem.Func[], live: bool[], closed: bool[], names: str
     let f = funcs[i];
     for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
       let r = f.records.list[at];
-      if (!candidate(f, r)) {
+      if !candidate(f, r) {
         continue;
       }
       let key = ssasem.type_key(r.ty);
-      if (s.index.find(key) < 0) {
+      if s.index.find(key) < 0 {
         s = Scan { ...s, keys: s.keys.append(key), recs: s.recs.append(r), bad: s.bad.append(false), why: s.why.append(""), index: util.grown(s.index, key) };
       }
     }
     read = semrecords.with_read(read, f.records, f.enums);
-    if (live[i]) {
+    if live[i] {
       rewritten = rewritten.append(names[i]);
     }
   }
-  if (s.keys.len() == 0) {
+  if s.keys.len() == 0 {
     return no_plan();
   }
   let calls = util.name_index(rewritten);
   read = [];
   for i in 0..funcs.len() {
-    if (live[i]) {
+    if live[i] {
       s = scan_body(scan_types(s, funcs[i], read, false), funcs[i], calls);
-    } else if (closed[i]) {
+    } else if closed[i] {
       s = scan_types(s, funcs[i], read, true);
     } else {
       continue;
@@ -291,7 +291,7 @@ pub function plan(funcs: ssasem.Func[], live: bool[], closed: bool[], names: str
   let keys: string[] = [];
   let refused: string[] = [];
   for i in 0..s.keys.len() {
-    if (!s.bad[i]) {
+    if !s.bad[i] {
       flats = flats.append(Flat { ty: s.recs[i].ty, fields: s.recs[i].fields, slot: slot_of(s.recs[i]) });
       keys = keys.append(s.keys[i]);
     } else {
@@ -329,7 +329,7 @@ pub function retype_contract(p: Plan, c: ssasem.Contract): ssasem.Contract {
 
 // The uniqueness check of a flat array is the check of the array of its slots.
 function renamed(p: Plan, name: string, t: typeinfo.Type): string {
-  if (ssasem.is_unique_check(name) && flat_of(p, t).is_some()) {
+  if ssasem.is_unique_check(name) && flat_of(p, t).is_some() {
     return ssasem.unique_check_name(retype(p, t));
   }
   return name;
@@ -374,14 +374,14 @@ function binary(own b: Body, op: ast.Operator, x: i32, n: i32): Body {
 }
 
 function scaled(own b: Body, i: i32, k: i32): Body {
-  if (k == 1) {
+  if k == 1 {
     return given(b, i);
   }
   return binary(b, ast.MulOp, i, k);
 }
 
 function offset(own b: Body, base: i32, j: i32): Body {
-  if (j == 0) {
+  if j == 0 {
     return given(b, base);
   }
   return binary(b, ast.AddOp, base, j);
@@ -401,7 +401,7 @@ function signed(own b: Body, i: i32, k: i32, j: i32): Body {
 
 // The index of slot j of element i for a read or a write with check `imm`.
 function checked_index(own b: Body, i: i32, k: i32, j: i32, imm: i32): Body {
-  if (imm == ssasem.below_proven()) {
+  if imm == ssasem.below_proven() {
     return signed(b, i, k, j);
   }
   return guarded(b, i, k, j, element_limit(k));
@@ -440,7 +440,7 @@ function bound_limit(k: i32): i32 {
 }
 
 function converted(own b: Body, v: i32, from: typeinfo.Type, to: typeinfo.Type): Body {
-  if (semtypes.equal(from, to)) {
+  if semtypes.equal(from, to) {
     return given(b, v);
   }
   return def(b, ssasem.cast(), [v], 0, "", to);
@@ -471,7 +471,7 @@ function slot_read(own b: Body, fl: Flat, a: i32, at: i32, imm: i32, j: i32): Bo
 struct Parts { fields: i32[][] }
 
 function whole_use(own whole: bool[], v: i32): bool[] {
-  if (v >= 0 && v < whole.len()) {
+  if v >= 0 && v < whole.len() {
     whole = whole.with(v, true);
   }
   return whole;
@@ -487,7 +487,7 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
   }
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (array_read(ins)) {
+      if array_read(ins) {
         let Some(at) = flat_of(p, f.values[ins.args[0]]) else {
           continue;
         };
@@ -503,7 +503,7 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
   }
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 && read_at[ins.args[0]] > 0) {
+      if ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 && read_at[ins.args[0]] > 0 {
         let v = ins.args[0];
         used = used.with(v, used[v].with(ins.imm, true));
       } else {
@@ -512,21 +512,21 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
         }
       }
     }
-    if (blk.term.kind_tag == ssa.RetTerm) {
+    if blk.term.kind_tag == ssa.RetTerm {
       whole = whole_use(whole, blk.term.value);
     }
-    if (blk.term.kind_tag == ssa.BrIfTerm) {
+    if blk.term.kind_tag == ssa.BrIfTerm {
       whole = whole_use(whole, blk.term.cond);
     }
   }
   let fields: i32[][] = [];
   for v in 0..n {
     let ids: i32[] = [];
-    if (read_at[v] > 0 && !whole[v]) {
+    if read_at[v] > 0 && !whole[v] {
       let fl = p.flats[read_at[v] - 1];
       for j in 0..fl.fields.len() {
         let id = -1;
-        if (used[v][j]) {
+        if used[v][j] {
           id = b.values.len();
           b = Body { ...b, values: b.values.append(fl.fields[j].ty) };
         }
@@ -542,7 +542,7 @@ struct Split { b: Body, parts: Parts }
 
 // The read of slot j into value `into`.
 function slot_into(own b: Body, fl: Flat, a: i32, at: i32, imm: i32, j: i32, into: i32): Body {
-  if (semtypes.equal(fl.slot, fl.fields[j].ty)) {
+  if semtypes.equal(fl.slot, fl.fields[j].ty) {
     return put(b, ssasem.array_get(), into, [a, at], imm, "");
   }
   b = def(b, ssasem.array_get(), [a, at], imm, "", fl.slot);
@@ -559,15 +559,15 @@ function projected(own b: Body, fl: Flat, ins: ssa.SInst, ids: i32[]): Body {
   let k = fl.fields.len();
   let first = -1;
   for j in 0..k {
-    if (first < 0 && ids[j] >= 0) {
+    if first < 0 && ids[j] >= 0 {
       first = j;
     }
   }
-  if (ins.imm != 1) {
-    let j0 = if (first < 0) { 0 } else { first };
+  if ins.imm != 1 {
+    let j0 = if first < 0 { 0 } else { first };
     b = checked_index(b, i, k, j0, ins.imm);
     let at = b.at;
-    if (first < 0) {
+    if first < 0 {
       b = def(b, ssasem.array_get(), [a, at], ins.imm, "", fl.slot);
     } else {
       b = slot_into(b, fl, a, at, ins.imm, first, ids[first]);
@@ -576,7 +576,7 @@ function projected(own b: Body, fl: Flat, ins: ssa.SInst, ids: i32[]): Body {
   b = scaled(b, i, k);
   let base = b.at;
   for j in 0..k {
-    if (ids[j] >= 0 && (ins.imm == 1 || j != first)) {
+    if ids[j] >= 0 && (ins.imm == 1 || j != first) {
       b = offset(b, base, j);
       let at = b.at;
       b = slot_into(b, fl, a, at, 1, j, ids[j]);
@@ -595,7 +595,7 @@ function read(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   for j in 0..k {
     parts = parts.append(-1);
   }
-  if (ins.imm != 1) {
+  if ins.imm != 1 {
     b = checked_index(b, i, k, k - 1, ins.imm);
     let cur4 = b.at;
     b = slot_read(b, fl, a, cur4, ins.imm, k - 1);
@@ -604,7 +604,7 @@ function read(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   b = scaled(b, i, k);
   let base = b.at;
   for j in 0..k {
-    if (parts[j] < 0) {
+    if parts[j] < 0 {
       b = offset(b, base, j);
       let cur5 = b.at;
       b = slot_read(b, fl, a, cur5, 1, j);
@@ -621,7 +621,7 @@ function swap(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
   let arr = ins.args[0];
   let i = ins.args[1];
   let j = ins.args[2];
-  if (k == 1) {
+  if k == 1 {
     return slot_swap(b, fl, arr, i, j, ins.imm, ins.result, words);
   }
   b = guarded(b, i, k, k - 1, element_limit(k));
@@ -639,7 +639,7 @@ function swap(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
     let at_i = b.at;
     b = offset(b, base_j, w);
     let at_j = b.at;
-    let result = if (w == k - 2) { ins.result } else { -1 };
+    let result = if w == k - 2 { ins.result } else { -1 };
     b = slot_swap(b, fl, arr, at_i, at_j, 1, result, words);
     arr = b.at;
   }
@@ -656,7 +656,7 @@ function slot_swap(own b: Body, fl: Flat, arr: i32, at_i: i32, at_j: i32, imm: i
   let y = b.at;
   b = def(b, ssasem.with(), [arr, at_i, y], 1, "", words);
   let first = b.at;
-  return if (result >= 0) { put(b, ssasem.with(), result, [first, at_j, x], 1, "") } else { def(b, ssasem.with(), [first, at_j, x], 1, "", words) };
+  return if result >= 0 { put(b, ssasem.with(), result, [first, at_j, x], 1, "") } else { def(b, ssasem.with(), [first, at_j, x], 1, "", words) };
 }
 
 // The write of element i writes its slots, the last slot first, so that the
@@ -669,7 +669,7 @@ function write(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Bod
   let i = ins.args[1];
   b = guarded(b, i, k, k - 1, element_limit(k));
   let arr = ins.args[0];
-  if (k == 1) {
+  if k == 1 {
     let only = b.at;
     return put(b, ssasem.with(), ins.result, [arr, only, vs[0]], ins.imm, ins.str);
   }
@@ -681,7 +681,7 @@ function write(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Bod
   for j in 0..k - 1 {
     b = offset(b, base, j);
     let at = b.at;
-    if (j == k - 2) {
+    if j == k - 2 {
       b = put(b, ssasem.with(), ins.result, [arr, at, vs[j]], ins.imm, ins.str);
     } else {
       b = def(b, ssasem.with(), [arr, at, vs[j]], ins.imm, ins.str, words);
@@ -698,7 +698,7 @@ function push(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
   let vs = got.ids;
   let arr = ins.args[0];
   for j in 0..k {
-    if (j == k - 1) {
+    if j == k - 1 {
       b = put(b, ssasem.append(), ins.result, [arr, vs[j]], ins.imm, ins.str);
     } else {
       b = def(b, ssasem.append(), [arr, vs[j]], ins.imm, ins.str, words);
@@ -786,54 +786,54 @@ function reserve(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 
 function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: ssa.SInst): Body {
   let k = ins.kind_tag;
-  if (k == ssasem.array_get() && array_read(ins)) {
+  if k == ssasem.array_get() && array_read(ins) {
     if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
-      if (parts.fields[ins.result].len() > 0) {
+      if parts.fields[ins.result].len() > 0 {
         return projected(b, p.flats[at], ins, parts.fields[ins.result]);
       }
       return read(b, p.flats[at], ins);
     }
   }
-  if (k == ssasem.record_get() && ins.args.len() == 1 && ins.args[0] < parts.fields.len() && parts.fields[ins.args[0]].len() > 0) {
+  if k == ssasem.record_get() && ins.args.len() == 1 && ins.args[0] < parts.fields.len() && parts.fields[ins.args[0]].len() > 0 {
     return put(b, ssa.COPY, ins.result, [parts.fields[ins.args[0]][ins.imm]], 0, "");
   }
-  if (k == ssasem.call() && ins.result >= 0) {
+  if k == ssasem.call() && ins.result >= 0 {
     return keep(b, ssa.SInst { ...ins, str: renamed(p, ins.str, f.values[ins.result]) });
   }
   let base = ssasem.update_base(ins);
-  if (base >= 0 && base < parts.fields.len() && parts.fields[base].len() > 0) {
+  if base >= 0 && base < parts.fields.len() && parts.fields[base].len() > 0 {
     return keep(b, ssa.SInst { ...ins, imm: 0 });
   }
-  if (k == ssasem.length() && ins.args.len() == 1) {
+  if k == ssasem.length() && ins.args.len() == 1 {
     if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
-      if (p.flats[at].fields.len() > 1) {
+      if p.flats[at].fields.len() > 1 {
         return length(b, p.flats[at], ins);
       }
     }
   }
-  if (ins.result >= 0 && ins.result < f.values.len()) {
+  if ins.result >= 0 && ins.result < f.values.len() {
     if let Some(at) = flat_of(p, f.values[ins.result]) {
       let fl = p.flats[at];
       let words = retype(p, f.values[ins.result]);
-      if (k == ssasem.with()) {
+      if k == ssasem.with() {
         return write(b, fl, ins, words);
       }
-      if (k == ssasem.arr_swap()) {
+      if k == ssasem.arr_swap() {
         return swap(b, fl, ins, words);
       }
-      if (k == ssasem.append()) {
+      if k == ssasem.append() {
         return push(b, fl, ins, words);
       }
-      if (k == ssasem.array_new()) {
+      if k == ssasem.array_new() {
         return literal(b, fl, ins);
       }
-      if (k == ssasem.arr_slice() && fl.fields.len() > 1) {
+      if k == ssasem.arr_slice() && fl.fields.len() > 1 {
         return slice(b, fl, ins);
       }
-      if (k == ssasem.array_reserve() && fl.fields.len() > 1) {
+      if k == ssasem.array_reserve() && fl.fields.len() > 1 {
         return reserve(b, fl, ins);
       }
-      if (k == ssasem.arr_concat() && ins.args.len() == 4 && fl.fields.len() > 1) {
+      if k == ssasem.arr_concat() && ins.args.len() == 4 && fl.fields.len() > 1 {
         return range_concat(b, fl, ins);
       }
     }
@@ -848,7 +848,7 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
   for t in f.values {
     touched = touched || flat_of(p, t).is_some();
   }
-  if (!touched) {
+  if !touched {
     return Rewritten { f: f, changed: false };
   }
   let split = parts_of(p, f, Body { values: f.values, insts: [], at: -1 });
@@ -877,7 +877,7 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
   let dbg_vals: i32[] = [];
   let dbg_names: string[] = [];
   for i in 0..f.dbg_vals.len() {
-    if (parts.fields[f.dbg_vals[i]].len() == 0) {
+    if parts.fields[f.dbg_vals[i]].len() == 0 {
       dbg_vals = dbg_vals.append(f.dbg_vals[i]);
       dbg_names = dbg_names.append(f.dbg_names[i]);
     }

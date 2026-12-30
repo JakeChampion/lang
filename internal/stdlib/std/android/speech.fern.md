@@ -104,16 +104,16 @@ pub function event(e: android.Event): Option[Change] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind == READY) {
+  if kind == READY {
     return Some(Ready);
   }
-  if (kind == PARTIAL) {
+  if kind == PARTIAL {
     return Some(Partial(android.taken_text(arg)));
   }
-  if (kind == WORDS) {
+  if kind == WORDS {
     return Some(Words(android.taken_text(arg)));
   }
-  if (kind == FAILED) {
+  if kind == FAILED {
     return Some(Failed(arg as i32));
   }
   return None;
@@ -151,7 +151,7 @@ pub function allowed(ctx: usize): bool {
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
 pub function ask(ctx: usize): () {
-  if (!allowed(ctx)) {
+  if !allowed(ctx) {
     android.request_permissions(ctx, [RECORD]);
   }
 }
@@ -159,7 +159,7 @@ pub function ask(ctx: usize): () {
 // Whether the device has a recognition service that the app sees.
 pub function available(ctx: usize): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -177,7 +177,7 @@ pub function available(ctx: usize): bool {
 // the device. It is false before Android 12.
 pub function available_on_device(ctx: usize): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -185,7 +185,7 @@ pub function available_on_device(ctx: usize): bool {
     return false;
   };
   defer c.release(e);
-  if (!c.has_is_on_device_recognition_available()) {
+  if !c.has_is_on_device_recognition_available() {
     return false;
   }
   let Ok(found) = c.is_on_device_recognition_available(e, bindings.Context { ref: android.activity_object(ctx) }) else {
@@ -202,7 +202,7 @@ function made(e: jni.Env, activity: bindings.Context): Result[Recognizer, jni.Ja
   let listener = c.class.new_instance(e, class)?;
   let commands = handler.new(e, listener.ref)?;
   let kept = jni.new_global_ref(e, listener.ref);
-  if (kept.is_null()) {
+  if kept.is_null() {
     commands.close(e);
     jni.check(e)?;
     return Err(jni.JavaError { text: "speech listener reference is null" });
@@ -219,7 +219,7 @@ function forget(e: jni.Env, r: Recognizer): () {
 // main thread makes its SpeechRecognizer with the activity as its context,
 // or with the Application Context when the loop has no activity.
 pub function new(ctx: usize): Option[Recognizer] {
-  if (!available(ctx)) {
+  if !available(ctx) {
     return None;
   }
   return recognizer(ctx, 0);
@@ -228,7 +228,7 @@ pub function new(ctx: usize): Option[Recognizer] {
 // A recognizer that does all its work on the device, or None when the
 // device has no such recognition service.
 pub function new_on_device(ctx: usize): Option[Recognizer] {
-  if (!available_on_device(ctx)) {
+  if !available_on_device(ctx) {
     return None;
   }
   return recognizer(ctx, ON_DEVICE);
@@ -239,7 +239,7 @@ const ON_DEVICE: i32 = 1;
 
 function recognizer(ctx: usize, where: i32): Option[Recognizer] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -247,7 +247,7 @@ function recognizer(ctx: usize, where: i32): Option[Recognizer] {
   let Ok(r) = made(e, bindings.Context { ref: activity }) else {
     return None;
   };
-  if (!r.handler.send(e, CREATE, where, activity)) {
+  if !r.handler.send(e, CREATE, where, activity) {
     forget(e, r);
     return None;
   }
@@ -256,7 +256,7 @@ function recognizer(ctx: usize, where: i32): Option[Recognizer] {
 
 function send(ctx: usize, r: Recognizer, what: i32): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -267,12 +267,12 @@ function send(ctx: usize, r: Recognizer, what: i32): bool {
 // `language`, or in the language of the device for an empty tag.
 pub function start(ctx: usize, r: Recognizer, language: string): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let tag = jni.new_string(e, language);
-  if (jni.check(e).is_err() || tag.is_null()) {
+  if jni.check(e).is_err() || tag.is_null() {
     return false;
   }
   return r.handler.send(e, START, 0, tag.ref);
@@ -320,11 +320,11 @@ const RESULTS: string = "results_recognition";
 
 // Runs one command. It gives 1, as the message needs no other handler.
 function handle(e: jni.Env, listener: usize, msg: usize): u8 {
-  if (!jni.push_local_frame(e, 32)) {
+  if !jni.push_local_frame(e, 32) {
     return 0u8;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  match (bindings.classes(e)) {
+  match bindings.classes(e) {
     Ok(c) => {
       if let Err(err) = command(e, c, listener, msg) {
         log.warn("speech: a command failed: " + err.message());
@@ -341,24 +341,24 @@ function handle(e: jni.Env, listener: usize, msg: usize): u8 {
 function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[(), jni.JavaError] {
   let m = handler.command(e, msg)?;
   let box = bindings.AtomicReference { ref: listener };
-  if (m.what == CREATE) {
+  if m.what == CREATE {
     return create(e, c, box, bindings.Context { ref: m.obj.ref }, m.arg == ON_DEVICE);
   }
   let held = c.atomic_reference.get(e, box)?;
-  if (held.ref == 0 as usize) {
+  if held.ref == 0 as usize {
     return Ok(());
   }
   let r = bindings.SpeechRecognizer { ref: held.ref };
-  if (m.what == START) {
+  if m.what == START {
     return listen(e, c, r, jni.string_of(e, m.obj.ref));
   }
-  if (m.what == STOP) {
+  if m.what == STOP {
     return c.speech_recognizer.stop_listening(e, r);
   }
-  if (m.what == CANCEL) {
+  if m.what == CANCEL {
     return c.speech_recognizer.cancel(e, r);
   }
-  if (m.what == RELEASE) {
+  if m.what == RELEASE {
     c.atomic_reference.set(e, box, jni.Object { ref: 0 as usize })?;
     return c.speech_recognizer.destroy(e, r);
   }
@@ -367,8 +367,8 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
 
 // Makes the SpeechRecognizer of the listener `box`, which holds it.
 function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, activity: bindings.Context, on_device: bool): Result[(), jni.JavaError] {
-  let r = if (on_device) { c.speech_recognizer.create_on_device_speech_recognizer(e, activity)? } else { c.speech_recognizer.create_speech_recognizer(e, activity)? };
-  if (r.is_null()) {
+  let r = if on_device { c.speech_recognizer.create_on_device_speech_recognizer(e, activity)? } else { c.speech_recognizer.create_speech_recognizer(e, activity)? };
+  if r.is_null() {
     return Err(jni.JavaError { text: "no speech recognizer" });
   }
   if let Err(err) = c.speech_recognizer.set_recognition_listener(e, r, bindings.RecognitionListener { ref: box.ref }) {
@@ -382,7 +382,7 @@ function listen(e: jni.Env, c: bindings.Classes, r: bindings.SpeechRecognizer, l
   let intent = c.intent.new(e, ACTION)?;
   let modelled = c.intent.put_extra_string_string(e, intent, EXTRA_MODEL, FREE_FORM)?;
   let partial = c.intent.put_extra_string_boolean(e, intent, EXTRA_PARTIAL, true)?;
-  if (language.len() > 0) {
+  if language.len() > 0 {
     let spoken = c.intent.put_extra_string_string(e, intent, EXTRA_LANGUAGE, language)?;
   }
   return c.speech_recognizer.start_listening(e, r, intent);
@@ -394,12 +394,12 @@ function first(e: jni.Env, results: usize): Result[string, jni.JavaError] {
   let bundles = bindings.bundle_class(e)?;
   defer bundles.release(e);
   let list = bundles.get_string_array_list(e, bindings.Bundle { ref: results }, RESULTS)?;
-  if (list.is_null()) {
+  if list.is_null() {
     return Ok("");
   }
   let lists = bindings.array_list_class(e)?;
   defer lists.release(e);
-  if (lists.size(e, list)? == 0) {
+  if lists.size(e, list)? == 0 {
     return Ok("");
   }
   let words = lists.get(e, list, 0)?;
@@ -408,7 +408,7 @@ function first(e: jni.Env, results: usize): Result[string, jni.JavaError] {
 
 // The first words of the Bundle `results`, in a local frame.
 function heard(e: jni.Env, results: usize): string {
-  if (results == 0 as usize || !jni.push_local_frame(e, 32)) {
+  if results == 0 as usize || !jni.push_local_frame(e, 32) {
     return "";
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -418,7 +418,7 @@ function heard(e: jni.Env, results: usize): string {
 // Sends `text` to the loop thread as the event `kind`.
 function post(e: jni.Env, kind: i32, text: string): () {
   let buf = android.text_buffer(text);
-  if (!android.tell(e, kind, buf)) {
+  if !android.tell(e, kind, buf) {
     let dropped = android.taken_text(buf);
   }
 }
@@ -460,7 +460,7 @@ pub function on_error(env: jni.Env, thiz: usize, code: i32): () {
 @jni("dev.fern.android.Speech", "void onResults(android.os.Bundle)")
 pub function on_results(env: jni.Env, thiz: usize, results: usize): () {
   let text = heard(env, results);
-  if (text.len() == 0) {
+  if text.len() == 0 {
     let sent = android.tell(env, FAILED, ERROR_NO_MATCH as usize);
     return;
   }
@@ -470,7 +470,7 @@ pub function on_results(env: jni.Env, thiz: usize, results: usize): () {
 @jni("dev.fern.android.Speech", "void onPartialResults(android.os.Bundle)")
 pub function on_partial(env: jni.Env, thiz: usize, results: usize): () {
   let text = heard(env, results);
-  if (text.len() > 0) {
+  if text.len() > 0 {
     post(env, PARTIAL, text);
   }
 }

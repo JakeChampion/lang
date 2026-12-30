@@ -36,7 +36,7 @@ function row_word(rows: Rows, bi: i32, w: i32): i64 {
   let base = bi * rows.span;
   let mark = rows.marks[base + w / 64];
   let bit = 1i64 << (w % 64) as i64;
-  if ((mark & bit) == 0i64) {
+  if (mark & bit) == 0i64 {
     return 0i64;
   }
   let k = rows.at[bi] + __popcount64((mark & bit - 1i64) as u64);
@@ -52,21 +52,21 @@ function with_row(own rows: Rows, bi: i32, row: i64[], marks: i64[]): Rows {
   let base = bi * span;
   let same = true;
   for m in 0..span {
-    if (held[base + m] != marks[m]) {
+    if held[base + m] != marks[m] {
       same = false;
       held = held.with(base + m, marks[m]);
     }
   }
   // The new words fit in the place of the old ones only when the marks agree.
-  if (!same) {
+  if !same {
     at = at.with(bi, words.len());
   }
   let k = at[bi];
   for m in 0..span {
     let left = marks[m];
-    while (left != 0i64) {
+    while left != 0i64 {
       let x = row[m * 64 + __ctz64(left as u64)];
-      words = if (same) { words.with(k, x) } else { words.append(x) };
+      words = if same { words.with(k, x) } else { words.append(x) };
       k += 1;
       left &= left - 1i64;
     }
@@ -78,7 +78,7 @@ function with_row(own rows: Rows, bi: i32, row: i64[], marks: i64[]): Rows {
 function cleared(own row: i64[], marks: i64[]): i64[] {
   for m in 0..marks.len() {
     let left = marks[m];
-    while (left != 0i64) {
+    while left != 0i64 {
       row = row.with(m * 64 + __ctz64(left as u64), 0i64);
       left &= left - 1i64;
     }
@@ -108,7 +108,7 @@ function leaves_from(bi: i32): i32 {
 }
 
 function slot_of(fl: Flow, v: i32): i32 {
-  if (v < 0 || v >= fl.slot.len()) {
+  if v < 0 || v >= fl.slot.len() {
     return -1;
   }
   return fl.slot[v];
@@ -128,17 +128,17 @@ pub function out_not_in(fl: Flow, bi: i32, si: i32): i32[] {
 
 // `ids` with the values that leave block `bi`, in the order of the values.
 function with_leaving(fl: Flow, bi: i32, ids: i32[]): i32[] {
-  if (fl.leaving.len() == 0) {
+  if fl.leaving.len() == 0 {
     return ids;
   }
   let k = fl.leaving_from[bi];
   let end = fl.leaving_from[bi + 1];
-  if (k == end) {
+  if k == end {
     return ids;
   }
   let out: i32[] = [];
   for v in ids {
-    while (k < end && fl.leaving[k] < v) {
+    while k < end && fl.leaving[k] < v {
       out = out.append(fl.leaving[k]);
       k += 1;
     }
@@ -154,7 +154,7 @@ function with_leaving(fl: Flow, bi: i32, ids: i32[]): i32[] {
 pub function row_of(fl: Flow, keep: bool[]): i64[] {
   let row = __alloc_i64((fl.slot_value.len() + 63) / 64);
   for i in 0..fl.slot_value.len() {
-    if (keep[fl.slot_value[i]]) {
+    if keep[fl.slot_value[i]] {
       row = bit_set(row, 0, i);
     }
   }
@@ -170,22 +170,22 @@ pub function live_in_among(fl: Flow, bi: i32, among: i64[]): i32[] {
 // `less` takes none away. An empty `among` keeps all of them.
 function set_ids(fl: Flow, rows: Rows, bi: i32, less: i32, among: i64[]): i32[] {
   let out: i32[] = [];
-  if (rows.span == 0) {
+  if rows.span == 0 {
     return out;
   }
   let k = rows.at[bi];
   for m in 0..rows.span {
     let left = rows.marks[bi * rows.span + m];
-    while (left != 0i64) {
+    while left != 0i64 {
       let w = m * 64 + __ctz64(left as u64);
       let x = rows.words[k];
-      if (less >= 0) {
+      if less >= 0 {
         x &= row_word(fl.live_in, less, w) ^ 0i64 - 1i64;
       }
-      if (among.len() > 0) {
+      if among.len() > 0 {
         x &= among[w];
       }
-      while (x != 0i64) {
+      while x != 0i64 {
         out = out.append(fl.slot_value[w * 64 + __ctz64(x as u64)]);
         x &= x - 1i64;
       }
@@ -217,14 +217,14 @@ pub function live_out_bits(fl: Flow, nblocks: i32, nvals: i32): bool[] {
 }
 
 function row_has(rows: Rows, bi: i32, v: i32): bool {
-  if (v < 0 || rows.span == 0) {
+  if v < 0 || rows.span == 0 {
     return false;
   }
   return (row_word(rows, bi, v / 64) >> (v % 64) as i64 & 1i64) != 0i64;
 }
 
 function bit_set(own rows: i64[], base: i32, v: i32): i64[] {
-  if (v < 0) {
+  if v < 0 {
     return rows;
   }
   let w = base + v / 64;
@@ -233,7 +233,7 @@ function bit_set(own rows: i64[], base: i32, v: i32): i64[] {
 
 function pred_index(b: ssa.SBlock, id: i32): i32 {
   for i in 0..b.preds.len() {
-    if (b.preds[i] == id) {
+    if b.preds[i] == id {
       return i;
     }
   }
@@ -241,12 +241,12 @@ function pred_index(b: ssa.SBlock, id: i32): i32 {
 }
 
 pub function dependency_error(f: ssa.SFunc, dependencies: i32[][]): string {
-  if (f.nvals < 0 || dependencies.len() != f.nvals) {
+  if f.nvals < 0 || dependencies.len() != f.nvals {
     return "dependency dimensions";
   }
   for deps in dependencies {
     for value in deps {
-      if (value < 0 || value >= f.nvals) {
+      if value < 0 || value >= f.nvals {
         return "dependency value out of range";
       }
     }
@@ -255,17 +255,17 @@ pub function dependency_error(f: ssa.SFunc, dependencies: i32[][]): string {
 }
 
 pub function graph_error(f: ssa.SFunc): string {
-  if (f.nvals < 0) {
+  if f.nvals < 0 {
     return "dependency dimensions";
   }
   return graph_error_at(f, ssa.block_positions(f));
 }
 
 pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
-  if (f.nvals < 0) {
+  if f.nvals < 0 {
     return "dependency dimensions";
   }
-  if (ssa.position_of(at, f.entry) < 0) {
+  if ssa.position_of(at, f.entry) < 0 {
     return "missing entry block";
   }
   // The last block that has each block as a predecessor, and the last block
@@ -277,65 +277,65 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
   let tables = ssa.edge_tables(f);
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
-    if (b.id < 0 || ssa.position_of(at, b.id) != bi) {
+    if b.id < 0 || ssa.position_of(at, b.id) != bi {
       return "duplicate or negative block id";
     }
-    if (b.term.kind_tag == ssa.NoTerm) {
+    if b.term.kind_tag == ssa.NoTerm {
       return "invalid terminator";
     }
-    if (b.term.kind_tag == ssa.RetTerm && (b.term.value < -1 || b.term.value >= f.nvals)) {
+    if b.term.kind_tag == ssa.RetTerm && (b.term.value < -1 || b.term.value >= f.nvals) {
       return "return value out of range";
     }
-    if (ssa.tests(b.term) && (b.term.cond < 0 || b.term.cond >= f.nvals)) {
+    if ssa.tests(b.term) && (b.term.cond < 0 || b.term.cond >= f.nvals) {
       return "condition value out of range";
     }
     for pi in 0..b.preds.len() {
       let pb = ssa.position_of(at, b.preds[pi]);
-      if (pb < 0 || listed[pb] == bi) {
+      if pb < 0 || listed[pb] == bi {
         return "invalid predecessor";
       }
       listed = listed.with(pb, bi);
       unlisted -= 1;
       let pt = f.blocks[pb].term;
-      if (ssa.edge_to(pt, ssa.table_of(tables, pb), b.id) < 0) {
+      if ssa.edge_to(pt, ssa.table_of(tables, pb), b.id) < 0 {
         return "predecessor is not an edge";
       }
     }
     for ins in b.insts {
-      if (ins.result < -1 || ins.result >= f.nvals) {
+      if ins.result < -1 || ins.result >= f.nvals {
         return "result value out of range";
       }
-      if (ins.kind_tag == ssa.PHI && ins.args.len() != b.preds.len()) {
+      if ins.kind_tag == ssa.PHI && ins.args.len() != b.preds.len() {
         return "phi predecessor arity";
       }
       for arg in ins.args {
-        if (arg < 0 || arg >= f.nvals) {
+        if arg < 0 || arg >= f.nvals {
           return "operand value out of range";
         }
       }
     }
     for si in 0..ssa.edge_count(b.term) {
       let target = ssa.successor_id(b.term, si);
-      if (target >= 0) {
+      if target >= 0 {
         let sb = ssa.position_of(at, target);
-        if (sb < 0) {
+        if sb < 0 {
           return "missing successor";
         }
-        if (entered[sb] != bi) {
+        if entered[sb] != bi {
           entered = entered.with(sb, bi);
           unlisted += 1;
         }
-      } else if (ssa.tests(b.term) || b.term.kind_tag == ssa.BrTerm && si == 0) {
+      } else if ssa.tests(b.term) || b.term.kind_tag == ssa.BrTerm && si == 0 {
         return "negative successor";
       }
     }
   }
   // Each predecessor is an edge, so none is missing when the count is zero.
-  return if (unlisted == 0) { "" } else { "missing predecessor edge" };
+  return if unlisted == 0 { "" } else { "missing predecessor edge" };
 }
 
 function add_use(own bits: i64[], slot: i32[], value: i32, dependencies: i32[][]): i64[] {
-  if (value < 0) {
+  if value < 0 {
     return bits;
   }
   bits = bit_set(bits, 0, slot[value]);
@@ -347,11 +347,11 @@ function add_use(own bits: i64[], slot: i32[], value: i32, dependencies: i32[][]
 
 // The bit that marks the word of `slot`, or -1 for a value with no slot.
 function mark_of(slot: i32): i32 {
-  return if (slot < 0) { -1 } else { slot / 64 };
+  return if slot < 0 { -1 } else { slot / 64 };
 }
 
 function mark_use(own marks: i64[], slot: i32[], value: i32, dependencies: i32[][]): i64[] {
-  if (value < 0) {
+  if value < 0 {
     return marks;
   }
   marks = bit_set(marks, 0, mark_of(slot[value]));
@@ -367,15 +367,15 @@ function mark_use(own marks: i64[], slot: i32[], value: i32, dependencies: i32[]
 enum Need { Unread, Edge, Row }
 
 function edge_need(own need: Need[], def_b: i32[], from: i32, value: i32): Need[] {
-  if (def_b[value] != from) {
+  if def_b[value] != from {
     return need.with(value, Row);
   }
-  return if (need[value] == Unread) { need.with(value, Edge) } else { need };
+  return if need[value] == Unread { need.with(value, Edge) } else { need };
 }
 
 // A phi reads `value` on the edge from the block at `from`.
 function named_on_edge(own need: Need[], def_b: i32[], from: i32, value: i32, dependencies: i32[][]): Need[] {
-  if (value < 0) {
+  if value < 0 {
     return need;
   }
   need = edge_need(need, def_b, from, value);
@@ -387,14 +387,14 @@ function named_on_edge(own need: Need[], def_b: i32[], from: i32, value: i32, de
 
 @inline
 function exposed(own up: i32[], def_b: i32[], def_k: i32[], bi: i32, k: i32, value: i32, dependencies: i32[][]): i32[] {
-  if (value < 0) {
+  if value < 0 {
     return up;
   }
-  if (def_b[value] != bi || def_k[value] >= k) {
+  if def_b[value] != bi || def_k[value] >= k {
     up = up.append(value);
   }
   for dep in dependencies[value] {
-    if (def_b[dep] != bi || def_k[dep] >= k) {
+    if def_b[dep] != bi || def_k[dep] >= k {
       up = up.append(dep);
     }
   }
@@ -414,7 +414,7 @@ pub function lives(f: ssa.SFunc, hard: bool[], floats: bool[]): Lives {
     none = none.append([]);
   }
   let fl = compute(f, none);
-  if (!fl.ok) {
+  if !fl.ok {
     return Lives { crossing: [], crossing_float: [], lengths: [] };
   }
   let calls = call_crossers(f, fl, hard, floats);
@@ -426,7 +426,7 @@ function call_crossers(f: ssa.SFunc, fl: Flow, hard: bool[], floats: bool[]): Cr
   let start = 0;
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
-    if (any_call(hard, floats, start, b.insts.len())) {
+    if any_call(hard, floats, start, b.insts.len()) {
       w = crossers_in(w, live_out_ids(fl, bi), b, start, hard, floats);
     }
     start = start + b.insts.len() + 1;
@@ -452,29 +452,29 @@ function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, h
   let from_hard = 0;
   let from_float = 0;
   let k = b.insts.len();
-  while (k > 0) {
+  while k > 0 {
     k -= 1;
     let ins = b.insts[k];
     live = mark_dead(live, ins.result);
-    if (call_at(hard, start + k)) {
+    if call_at(hard, start + k) {
       for i in from_hard..seen.len() {
-        if (seen[i] >= 0 && live[seen[i]]) {
+        if seen[i] >= 0 && live[seen[i]] {
           across_hard = across_hard.with(seen[i], true);
         }
       }
       from_hard = seen.len();
     }
-    if (call_at(floats, start + k)) {
+    if call_at(floats, start + k) {
       for i in from_float..seen.len() {
-        if (seen[i] >= 0 && live[seen[i]]) {
+        if seen[i] >= 0 && live[seen[i]] {
           across_float = across_float.with(seen[i], true);
         }
       }
       from_float = seen.len();
     }
-    if (ins.kind_tag != ssa.PHI) {
+    if ins.kind_tag != ssa.PHI {
       for arg in ins.args {
-        if (arg >= 0 && !live[arg]) {
+        if arg >= 0 && !live[arg] {
           live = live.with(arg, true);
           seen = seen.append(arg);
         }
@@ -489,14 +489,14 @@ function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, h
 
 // The value a terminator reads, or -1.
 function mark_live(own live: bool[], v: i32): bool[] {
-  if (v < 0) {
+  if v < 0 {
     return live;
   }
   return live.with(v, true);
 }
 
 function mark_dead(own live: bool[], v: i32): bool[] {
-  if (v < 0) {
+  if v < 0 {
     return live;
   }
   return live.with(v, false);
@@ -508,7 +508,7 @@ function call_at(calls: bool[], k: i32): bool {
 
 function any_call(hard: bool[], floats: bool[], start: i32, n: i32): bool {
   for k in start..start + n {
-    if (call_at(hard, k) || call_at(floats, k)) {
+    if call_at(hard, k) || call_at(floats, k) {
       return true;
     }
   }
@@ -520,7 +520,7 @@ pub function compute(f: ssa.SFunc, dependencies: i32[][]): Flow {
 }
 
 pub function compute_kept(f: ssa.SFunc, dependencies: i32[][], keep: bool[]): Flow {
-  if (f.nvals < 0) {
+  if f.nvals < 0 {
     return failed("dependency dimensions");
   }
   return compute_kept_with_sites(f, dependencies, keep, ssa.block_positions(f), ssa.def_sites_of(f));
@@ -540,10 +540,10 @@ pub function compute_checked_with_sites(f: ssa.SFunc, dependencies: i32[][], kee
 // Dependency and graph checks still apply.
 pub function compute_kept_with_sites(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at: i32[], sites: ssa.DefSites): Flow {
   let why = dependency_error(f, dependencies);
-  if (why == "") {
+  if why == "" {
     why = graph_error_at(f, at);
   }
-  if (why != "") {
+  if why != "" {
     return failed(why);
   }
   return compute_prepared(f, dependencies, keep, at, sites.block, sites.at);
@@ -565,13 +565,13 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   let phi_at: i32[] = [];
   let phi_from: i32[] = [];
   let bi = 0;
-  while (bi < nb) {
+  while bi < nb {
     let b = f.blocks[bi];
     up_from = up_from.append(up.len());
     phi_from = phi_from.append(phi_at.len());
     let k = 0;
     for ins in b.insts {
-      if (ins.kind_tag != ssa.PHI) {
+      if ins.kind_tag != ssa.PHI {
         for arg in ins.args {
           up = exposed(up, def_b, def_k, bi, k, arg, dependencies);
         }
@@ -583,10 +583,10 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
       }
       k += 1;
     }
-    if (b.term.kind_tag == ssa.RetTerm) {
+    if b.term.kind_tag == ssa.RetTerm {
       up = exposed(up, def_b, def_k, bi, b.insts.len(), b.term.value, dependencies);
     }
-    if (ssa.tests(b.term)) {
+    if ssa.tests(b.term) {
       up = exposed(up, def_b, def_k, bi, b.insts.len(), b.term.cond, dependencies);
     }
     bi += 1;
@@ -600,10 +600,10 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   let slot_value: i32[] = [];
   let leaving_from = __alloc_i32(nb + 1);
   for v in 0..f.nvals {
-    if (need[v] == Unread || keep.len() > 0 && !keep[v]) {
+    if need[v] == Unread || keep.len() > 0 && !keep[v] {
       continue;
     }
-    if (need[v] == Row) {
+    if need[v] == Row {
       slot = slot.with(v, slot_value.len());
       slot_value = slot_value.append(v);
     } else {
@@ -617,7 +617,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   let fill = leaving_from;
   let leaving = __alloc_i32(leaving_from[nb]);
   for v in 0..f.nvals {
-    if (slot[v] < -1) {
+    if slot[v] < -1 {
       leaving = leaving.with(fill[def_b[v]], v);
       fill = fill.with(def_b[v], fill[def_b[v]] + 1);
     }
@@ -627,7 +627,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   // The slots that each block defines: def_slots from def_from[b].
   let def_from = __alloc_i32(nb + 1);
   for sv in slot_value {
-    if (def_b[sv] >= 0) {
+    if def_b[sv] >= 0 {
       def_from = def_from.with(def_b[sv] + 1, def_from[def_b[sv] + 1] + 1);
     }
   }
@@ -637,7 +637,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   let def_fill = def_from;
   let def_slots = __alloc_i32(def_from[nb]);
   for sv in slot_value {
-    if (def_b[sv] >= 0) {
+    if def_b[sv] >= 0 {
       def_slots = def_slots.with(def_fill[def_b[sv]], slot[sv]);
       def_fill = def_fill.with(def_b[sv], def_fill[def_b[sv]] + 1);
     }
@@ -648,7 +648,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   // The uses of a block are live into it. The sweeps below only add to them.
   let live_in = no_rows(span, nb);
   for b in 0..nb {
-    if (up_from[b] == up_from[b + 1]) {
+    if up_from[b] == up_from[b + 1] {
       continue;
     }
     for j in up_from[b]..up_from[b + 1] {
@@ -670,12 +670,12 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   // each block.
   let order = ssa.flow_order(f, at);
   let pending = nb;
-  while (pending > 0) {
+  while pending > 0 {
     let from = nb;
-    while (from > 0) {
+    while from > 0 {
       from -= 1;
       bi = order[from];
-      if (!dirty[bi]) {
+      if !dirty[bi] {
         continue;
       }
       dirty = dirty.with(bi, false);
@@ -683,13 +683,13 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
       let b = f.blocks[bi];
       for si in 0..ssa.edge_count(b.term) {
         let target = ssa.successor_id(b.term, si);
-        if (target >= 0) {
+        if target >= 0 {
           let sb = at[target];
           let k = live_in.at[sb];
           for m in 0..span {
             let left = live_in.marks[sb * span + m];
             row_marks = row_marks.with(m, row_marks[m] | left);
-            while (left != 0i64) {
+            while left != 0i64 {
               let w = m * 64 + __ctz64(left as u64);
               row = row.with(w, row[w] | live_in.words[k]);
               k += 1;
@@ -697,9 +697,9 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
             }
           }
           let pj = phi_from[sb];
-          if (pj < phi_from[sb + 1]) {
+          if pj < phi_from[sb + 1] {
             let pi = pred_index(f.blocks[sb], b.id);
-            while (pj < phi_from[sb + 1]) {
+            while pj < phi_from[sb + 1] {
               let used = f.blocks[sb].insts[phi_at[pj]].args[pi];
               row = add_use(row, slot, used, dependencies);
               row_marks = mark_use(row_marks, slot, used, dependencies);
@@ -720,35 +720,35 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
         let held = live_in.marks[bi * span + m];
         let left = row_marks[m] | held;
         let marks = 0i64;
-        while (left != 0i64) {
+        while left != 0i64 {
           let bit = left & 0i64 - left;
           let w = m * 64 + __ctz64(left as u64);
           let was = 0i64;
-          if ((held & bit) != 0i64) {
+          if (held & bit) != 0i64 {
             was = live_in.words[k];
             k += 1;
           }
           let now = was | row[w];
           grew = grew || now != was;
           row = row.with(w, now);
-          if (now != 0i64) {
+          if now != 0i64 {
             marks |= bit;
           }
           left ^= bit;
         }
         row_marks = row_marks.with(m, marks);
       }
-      if (grew) {
+      if grew {
         live_in = with_row(live_in, bi, row, row_marks);
       }
       row = cleared(row, row_marks);
       for m in 0..span {
         row_marks = row_marks.with(m, 0i64);
       }
-      if (grew) {
+      if grew {
         for pid in b.preds {
           let p = at[pid];
-          if (!dirty[p]) {
+          if !dirty[p] {
             dirty = dirty.with(p, true);
             pending += 1;
           }
@@ -779,23 +779,23 @@ function live_lengths(f: ssa.SFunc, fl: Flow): i32[] {
     for k in 0..b.insts.len() {
       let ins = b.insts[k];
       let at = start + k;
-      if (ins.kind_tag != ssa.PHI) {
+      if ins.kind_tag != ssa.PHI {
         for a in ins.args {
-          if (a >= 0 && a < f.nvals) {
-            if (seen[a] != bi) {
+          if a >= 0 && a < f.nvals {
+            if seen[a] != bi {
               seen = seen.with(a, bi);
               first = first.with(a, start);
               last = last.with(a, at);
               touched = touched.append(a);
-            } else if (last[a] < at) {
+            } else if last[a] < at {
               last = last.with(a, at);
             }
           }
         }
       }
       let r = ins.result;
-      if (r >= 0 && r < f.nvals) {
-        if (seen[r] != bi) {
+      if r >= 0 && r < f.nvals {
+        if seen[r] != bi {
           seen = seen.with(r, bi);
           last = last.with(r, at);
           touched = touched.append(r);
@@ -804,8 +804,8 @@ function live_lengths(f: ssa.SFunc, fl: Flow): i32[] {
       }
     }
     let tv = ssa.term_operand(b.term);
-    if (tv >= 0 && tv < f.nvals) {
-      if (seen[tv] != bi) {
+    if tv >= 0 && tv < f.nvals {
+      if seen[tv] != bi {
         seen = seen.with(tv, bi);
         first = first.with(tv, start);
         touched = touched.append(tv);

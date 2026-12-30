@@ -36,7 +36,7 @@ pub function row_cleared(g: block.Block): () {
 
 // Puts the dot `v` in the row, if it is in front of the dot there.
 pub function in_front(g: block.Block, at: i32, v: i32): () {
-  if (v > block.get(g, at)) {
+  if v > block.get(g, at) {
     block.set(g, at, v);
   }
 }
@@ -46,7 +46,7 @@ pub function in_front(g: block.Block, at: i32, v: i32): () {
 pub function nibbles(g: block.Block, at: i32, bits: i32): i32 {
   let low = block.half(g, state.VRAM + (at & 0xFFFF));
   let out = block.get(g, state.SPREAD / 4 + (low & 0xFF)) | block.get(g, state.SPREAD / 4 + (low >> 8)) << 1;
-  if (bits > 2) {
+  if bits > 2 {
     let high = block.half(g, state.VRAM + (at + 16 & 0xFFFF));
     out |= block.get(g, state.SPREAD / 4 + (high & 0xFF)) << 2 | block.get(g, state.SPREAD / 4 + (high >> 8)) << 3;
   }

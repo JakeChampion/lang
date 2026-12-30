@@ -61,7 +61,7 @@ pub struct Image { width: i32, height: i32, channels: i32, pixels: u8[] }
 pub enum EncodeError { InvalidDimensions, InvalidBufferLength }
 
 pub function (e: EncodeError) message(): string {
-  match (e) {
+  match e {
     InvalidDimensions => {
       return "qoi: the width and the height must be 1 or more";
     },
@@ -82,7 +82,7 @@ impl cmp.Display for EncodeError {}
 pub enum DecodeError { NotQoi, BadHeader, TooLarge, Truncated }
 
 pub function (e: DecodeError) message(): string {
-  match (e) {
+  match e {
     NotQoi => {
       return "qoi: not a QOI file";
     },
@@ -117,7 +117,7 @@ function slot(r: i32, g: i32, b: i32, a: i32): i32 {
 // The difference `v` of two bytes as a signed byte: -128 to 127.
 function wrapped(v: i32): i32 {
   let d = v & 255;
-  return if (d > 127) { d - 256 } else { d };
+  return if d > 127 { d - 256 } else { d };
 }
 ```
 
@@ -147,10 +147,10 @@ function put_u32(own out: u8[], v: i32): u8[] {
 }
 
 function checked(width: i32, height: i32, px: [u8], bpp: i32): Option[EncodeError] {
-  if (width <= 0 || height <= 0 || width as i64 * (height as i64) > MAX_PIXELS) {
+  if width <= 0 || height <= 0 || width as i64 * (height as i64) > MAX_PIXELS {
     return Some(InvalidDimensions);
   }
-  if (px.len() as i64 != width as i64 * (height as i64) * (bpp as i64)) {
+  if px.len() as i64 != width as i64 * (height as i64) * (bpp as i64) {
     return Some(InvalidBufferLength);
   }
   return None;
@@ -159,7 +159,7 @@ function checked(width: i32, height: i32, px: [u8], bpp: i32): Option[EncodeErro
 // The word of pixel `i`.
 function pixel_at(px: [u8], i: i32, bpp: i32): i32 {
   let at = i * bpp;
-  let a = if (bpp == 4) { px[at + 3] as i32 } else { 255 };
+  let a = if bpp == 4 { px[at + 3] as i32 } else { 255 };
   return word(px[at] as i32, px[at + 1] as i32, px[at + 2] as i32, a);
 }
 
@@ -174,16 +174,16 @@ function in_range(v: i32, lo: i32, hi: i32): bool {
 // The operation for the pixel `w` after `prev`, when the table does not
 // hold it: a difference, a luma difference, or the full pixel.
 function changed_op(own out: u8[], w: i32, prev: i32): u8[] {
-  if ((w & 255) != (prev & 255)) {
+  if (w & 255) != (prev & 255) {
     return put_u32(out.append(255u8), w);
   }
   let dr = wrapped((w >> 24) - (prev >> 24));
   let dg = wrapped((w >> 16) - (prev >> 16));
   let db = wrapped((w >> 8) - (prev >> 8));
-  if (in_range(dr, -2, 1) && in_range(dg, -2, 1) && in_range(db, -2, 1)) {
+  if in_range(dr, -2, 1) && in_range(dg, -2, 1) && in_range(db, -2, 1) {
     return out.append((64 | dr + 2 << 4 | dg + 2 << 2 | db + 2) as u8);
   }
-  if (in_range(dg, -32, 31) && in_range(dr - dg, -8, 7) && in_range(db - dg, -8, 7)) {
+  if in_range(dg, -32, 31) && in_range(dr - dg, -8, 7) && in_range(db - dg, -8, 7) {
     return out.append((128 | dg + 32) as u8).append((dr - dg + 8 << 4 | db - dg + 8) as u8);
   }
   return out.append(254u8).append((w >> 24 & 255) as u8).append((w >> 16 & 255) as u8).append((w >> 8 & 255) as u8);
@@ -201,20 +201,20 @@ function encode(width: i32, height: i32, px: [u8], bpp: i32): Result[u8[], Encod
   let run = 0;
   for i in 0..n {
     let w = pixel_at(px, i, bpp);
-    if (w == prev) {
+    if w == prev {
       run += 1;
-      if (run == 62 || i == n - 1) {
+      if run == 62 || i == n - 1 {
         out = out.append((192 | run - 1) as u8);
         run = 0;
       }
       continue;
     }
-    if (run > 0) {
+    if run > 0 {
       out = out.append((192 | run - 1) as u8);
       run = 0;
     }
     let k = slot_of(w);
-    if (table[k] == w) {
+    if table[k] == w {
       out = out.append(k as u8);
     } else {
       table = table.with(k, w);
@@ -244,16 +244,16 @@ function is_qoi(data: [u8]): bool {
 
 // The width, the height and the channels of the header of `data`.
 function header(data: [u8]): Result[(i32, i32, i32), DecodeError] {
-  if (!is_qoi(data)) {
+  if !is_qoi(data) {
     return Err(NotQoi);
   }
   let w = get_u32(data, 4);
   let h = get_u32(data, 8);
   let channels = data[12] as i32;
-  if (w == 0i64 || h == 0i64 || channels != 3 && channels != 4 || data[13] > 1u8) {
+  if w == 0i64 || h == 0i64 || channels != 3 && channels != 4 || data[13] > 1u8 {
     return Err(BadHeader);
   }
-  if (w > MAX_PIXELS / h) {
+  if w > MAX_PIXELS / h {
     return Err(TooLarge);
   }
   return Ok((w as i32, h as i32, channels));
@@ -261,35 +261,35 @@ function header(data: [u8]): Result[(i32, i32, i32), DecodeError] {
 
 // The bytes after the operation byte `op`.
 function operands(op: i32): i32 {
-  if (op == 254) {
+  if op == 254 {
     return 3;
   }
-  if (op == 255) {
+  if op == 255 {
     return 4;
   }
-  return if (op >> 6 == 2) { 1 } else { 0 };
+  return if op >> 6 == 2 { 1 } else { 0 };
 }
 
 // The pixel that the operation at `p` gives after the pixel `w`. A run gives
 // the pixel before.
 function next_word(data: [u8], p: i32, op: i32, w: i32, table: [i32]): i32 {
-  if (op == 254) {
+  if op == 254 {
     return word(data[p] as i32, data[p + 1] as i32, data[p + 2] as i32, w & 255);
   }
-  if (op == 255) {
+  if op == 255 {
     return word(data[p] as i32, data[p + 1] as i32, data[p + 2] as i32, data[p + 3] as i32);
   }
   let r = w >> 24 & 255;
   let g = w >> 16 & 255;
   let b = w >> 8 & 255;
   let kind = op >> 6;
-  if (kind == 0) {
+  if kind == 0 {
     return table[op];
   }
-  if (kind == 1) {
+  if kind == 1 {
     return word(r + (op >> 4 & 3) - 2 & 255, g + (op >> 2 & 3) - 2 & 255, b + (op & 3) - 2 & 255, w & 255);
   }
-  if (kind == 2) {
+  if kind == 2 {
     let dg = (op & 63) - 32;
     let next = data[p] as i32;
     return word(r + dg + (next >> 4) - 8 & 255, g + dg & 255, b + dg + (next & 15) - 8 & 255, w & 255);
@@ -299,7 +299,7 @@ function next_word(data: [u8], p: i32, op: i32, w: i32, table: [i32]): i32 {
 
 // The image in the QOI file `data`, or an error.
 pub function decode_image(data: [u8]): Result[Image, DecodeError] {
-  let (width, height, channels) = match (header(data)) {
+  let (width, height, channels) = match header(data) {
     Ok(h) => h,
     Err(e) => {
       return Err(e);
@@ -311,17 +311,17 @@ pub function decode_image(data: [u8]): Result[Image, DecodeError] {
   let w = word(0, 0, 0, 255);
   let p = 14;
   let i = 0;
-  while (i < n) {
-    if (p >= data.len() || p + 1 + operands(data[p] as i32) > data.len()) {
+  while i < n {
+    if p >= data.len() || p + 1 + operands(data[p] as i32) > data.len() {
       return Err(Truncated);
     }
     let op = data[p] as i32;
     w = next_word(data, p + 1, op, w, table);
     p += 1 + operands(op);
     table = table.with(slot_of(w), w);
-    let run = if (op >= 192 && op < 254) { (op & 63) + 1 } else { 1 };
-    let end = if (i + run > n) { n } else { i + run };
-    while (i < end) {
+    let run = if op >= 192 && op < 254 { (op & 63) + 1 } else { 1 };
+    let end = if i + run > n { n } else { i + run };
+    while i < end {
       out = out.with(i * 4, (w >> 24 & 255) as u8).with(i * 4 + 1, (w >> 16 & 255) as u8).with(i * 4 + 2, (w >> 8 & 255) as u8).with(i * 4 + 3, (w & 255) as u8);
       i += 1;
     }

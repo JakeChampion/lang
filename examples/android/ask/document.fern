@@ -34,18 +34,18 @@ pub function bytes_of(fd: i32, most: i32): Option[u8[]] {
   };
   let out: u8[] = [];
   let failed = false;
-  while (out.len() <= most) {
+  while out.len() <= most {
     let Ok(chunk) = r.read_chunk_bytes(65536) else {
       failed = true;
       break;
     };
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     out = out.concat(chunk);
   }
   let closed = r.close();
-  return if (failed) { None } else { Some(out) };
+  return if failed { None } else { Some(out) };
 }
 
 // The text of the file of the descriptor `fd`, as `whole` gives it. The
@@ -59,7 +59,7 @@ pub function whole_of_fd(name: string, mime: string, fd: i32): Result[string, st
 
 // The end of the name `name` after its last point, in small letters.
 function kind(name: string): string {
-  return match (name.last_index_of(".")) {
+  return match name.last_index_of(".") {
     Some(at) => name.drop(at + 1).to_ascii_lower(),
     None => "",
   };
@@ -70,7 +70,7 @@ function kind(name: string): string {
 // is a JSON file.
 pub function wanted(name: string, mime: string): bool {
   let low = mime.to_ascii_lower();
-  if (low.starts_with("text/") || low == "application/pdf") {
+  if low.starts_with("text/") || low == "application/pdf" {
     return true;
   }
   return ["txt", "md", "markdown", "csv", "tsv", "log", "html", "htm", "pdf"].contains(kind(name));
@@ -84,12 +84,12 @@ function start_of(text: string, most: i32): string {
   for line in text.replace("\r", "\n").split("\n") {
     let words: string[] = [];
     for word in line.replace("\t", " ").split(" ") {
-      if (word != "" && count < most) {
+      if word != "" && count < most {
         words = words.append(word);
         count += 1;
       }
     }
-    if (words.len() > 0) {
+    if words.len() > 0 {
       lines = lines.append(words.join(" "));
     }
   }
@@ -104,20 +104,20 @@ function pdf_text(bytes: u8[], most: i32): Result[string, string] {
   let pages: string[] = [];
   let count = 0;
   for i in 0..d.page_count().min(PAGES) {
-    if (count >= most) {
+    if count >= most {
       break;
     }
     if let Some(p) = d.page(i) {
       if let Ok(found) = text.page(d, p) {
         let part = start_of(found, most - count);
-        if (part != "") {
+        if part != "" {
           pages = pages.append(part);
           count += part.replace("\n", " ").split(" ").len();
         }
       }
     }
   }
-  if (pages.len() == 0) {
+  if pages.len() == 0 {
     return Err(NO_PDF_TEXT);
   }
   return Ok(pages.join("\n"));
@@ -126,21 +126,21 @@ function pdf_text(bytes: u8[], most: i32): Result[string, string] {
 // The text of the file `bytes` with the name `name` and the type `mime`,
 // `WORDS` words at most. An error is a message for the person.
 pub function whole(name: string, mime: string, bytes: u8[]): Result[string, string] {
-  if (bytes.len() > BYTES) {
+  if bytes.len() > BYTES {
     return Err(TOO_LARGE);
   }
-  if (bytes.len() >= 5 && bytes[0] == 37u8 && bytes[1] == 80u8 && bytes[2] == 68u8 && bytes[3] == 70u8 && bytes[4] == 45u8) {
+  if bytes.len() >= 5 && bytes[0] == 37u8 && bytes[1] == 80u8 && bytes[2] == 68u8 && bytes[3] == 70u8 && bytes[4] == 45u8 {
     return pdf_text(bytes, WORDS);
   }
-  if (bytes.contains(0u8)) {
+  if bytes.contains(0u8) {
     return Err(NOT_TEXT);
   }
   let Ok(all) = utf8.from_bytes(bytes) else {
     return Err(NOT_TEXT);
   };
   let html = ["html", "htm"].contains(kind(name)) || mime.to_ascii_lower() == "text/html";
-  let found = if (html) { websearch.main_text(all, WORDS) } else { start_of(all, WORDS) };
-  if (found == "") {
+  let found = if html { websearch.main_text(all, WORDS) } else { start_of(all, WORDS) };
+  if found == "" {
     return Err(NO_TEXT);
   }
   return Ok(found);
@@ -155,8 +155,8 @@ pub function copy_of_fd(fd: i32): Result[string, string] {
   let Some(bytes) = bytes_of(fd, COPY_BYTES) else {
     return Err(NOT_READ);
   };
-  return match (utf8.from_bytes(bytes)) {
-    Ok(text) => if (bytes.len() > COPY_BYTES) { Err(NOT_READ) } else { Ok(text) },
+  return match utf8.from_bytes(bytes) {
+    Ok(text) => if bytes.len() > COPY_BYTES { Err(NOT_READ) } else { Ok(text) },
     Err(_) => Err(NOT_READ),
   };
 }

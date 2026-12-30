@@ -27,7 +27,7 @@ function near(got: i32, want: i32): bool {
 function moved(format: frame.Format, x: u16, want: i32): i32 {
   let down = input.give(format, 0, host.Pointer(protocol.PointerInfo { kind: protocol.POINTER_MOVE, button: 0, x: x, y: 32768u16, dx: 0, dy: 0 }));
   let waited = 0i64;
-  while (!near(input.pointer_x() as i32, want) && waited < WAIT_MILLIS) {
+  while !near(input.pointer_x() as i32, want) && waited < WAIT_MILLIS {
     clock.sleep_millis(20i64);
     waited += 20i64;
   }
@@ -35,7 +35,7 @@ function moved(format: frame.Format, x: u16, want: i32): i32 {
 }
 
 function main(): i32 {
-  if (!input.allowed()) {
+  if !input.allowed() {
     print("input: no permission");
     return 1;
   }
@@ -43,5 +43,5 @@ function main(): i32 {
   let first = moved(format, 16384u16, 160);
   let second = moved(format, 49152u16, 479);
   print("pointer at " + first.to_string() + ", then at " + second.to_string());
-  return if (near(first, 160) && near(second, 479)) { 0 } else { 1 };
+  return if near(first, 160) && near(second, 479) { 0 } else { 1 };
 }

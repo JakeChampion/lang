@@ -43,34 +43,34 @@ const HELLO: string = "ce013625030ba8dba906f756967f9e9ca394464a";
 const HELLO_256: string = "2cf8d83d9ee29543b34a87727421fdecb7e3f3a183d337639025de576db9ebb4";
 
 function test_names(): test.TestOutcome {
-  if (objects.hash_of(objects.SHA1, "blob", "".bytes()) != "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391") {
+  if objects.hash_of(objects.SHA1, "blob", "".bytes()) != "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391" {
     return test.fail("the empty blob");
   }
-  if (objects.hash_of(objects.SHA1, "blob", "hello\n".bytes()) != "ce013625030ba8dba906f756967f9e9ca394464a") {
+  if objects.hash_of(objects.SHA1, "blob", "hello\n".bytes()) != "ce013625030ba8dba906f756967f9e9ca394464a" {
     return test.fail("the blob of hello");
   }
-  if (objects.hash_of(objects.SHA1, "tree", "".bytes()) != "4b825dc642cb6eb9a060e54bf8d69288fbee4904") {
+  if objects.hash_of(objects.SHA1, "tree", "".bytes()) != "4b825dc642cb6eb9a060e54bf8d69288fbee4904" {
     return test.fail("the empty tree");
   }
   // The same objects in a repository with SHA-256 names.
   let sha256 = objects.SHA256;
-  if (objects.hash_of(sha256, "blob", "".bytes()) != "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813") {
+  if objects.hash_of(sha256, "blob", "".bytes()) != "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813" {
     return test.fail("the empty blob of SHA-256");
   }
-  if (objects.hash_of(sha256, "tree", "".bytes()) != "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321") {
+  if objects.hash_of(sha256, "tree", "".bytes()) != "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321" {
     return test.fail("the empty tree of SHA-256");
   }
-  if (2 * sha256 != 64 || "0".repeat(2 * objects.SHA1) != "0".repeat(40) || !objects.is_name(sha256, "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813")) {
+  if 2 * sha256 != 64 || "0".repeat(2 * objects.SHA1) != "0".repeat(40) || !objects.is_name(sha256, "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813") {
     return test.fail("the lengths of the names");
   }
   return test.assert_eq(hex.encode(objects.header("blob", 1234)), "626c6f62203132333400");
 }
 
 function test_hex_names(): test.TestOutcome {
-  if (!objects.is_hex("0123abCDef", 4) || objects.is_hex("abc", 4) || objects.is_hex("abcg", 4) || objects.is_hex("", 0) != true) {
+  if !objects.is_hex("0123abCDef", 4) || objects.is_hex("abc", 4) || objects.is_hex("abcg", 4) || objects.is_hex("", 0) != true {
     return test.fail("is_hex");
   }
-  if (!objects.is_kind("blob") || !objects.is_kind("tag") || objects.is_kind("bogus")) {
+  if !objects.is_kind("blob") || !objects.is_kind("tag") || objects.is_kind("bogus") {
     return test.fail("is_kind");
   }
   return test.assert_eq(objects.loose_path("/r/objects", "ce013625030ba8dba906f756967f9e9ca394464a"), "/r/objects/ce/013625030ba8dba906f756967f9e9ca394464a");
@@ -79,19 +79,19 @@ function test_hex_names(): test.TestOutcome {
 // The hash of a repository, from the text of its `config` file.
 function test_object_format(): test.TestOutcome {
   let sha256 = "[core]\n\trepositoryformatversion = 1\n\tbare = false\n[extensions]\n\tobjectformat = sha256\n";
-  if (config.parse(sha256).get("extensions.objectformat").unwrap_or("") != "sha256" || config.parse("[Extensions]\r\n  ObjectFormat=sha1\r\n").get("extensions.objectformat").unwrap_or("") != "sha1") {
+  if config.parse(sha256).get("extensions.objectformat").unwrap_or("") != "sha256" || config.parse("[Extensions]\r\n  ObjectFormat=sha1\r\n").get("extensions.objectformat").unwrap_or("") != "sha1" {
     return test.fail("the value of the key");
   }
-  if (config.parse("[core]\n\tbare = false\n").get("extensions.objectformat").unwrap_or("") != "" || config.parse("[core]\n\tobjectformat = sha256\n").get("extensions.objectformat").unwrap_or("") != "" || config.parse("").get("extensions.objectformat").unwrap_or("") != "") {
+  if config.parse("[core]\n\tbare = false\n").get("extensions.objectformat").unwrap_or("") != "" || config.parse("[core]\n\tobjectformat = sha256\n").get("extensions.objectformat").unwrap_or("") != "" || config.parse("").get("extensions.objectformat").unwrap_or("") != "" {
     return test.fail("a file that does not set the key");
   }
-  if (config.parse("[extensions]\n\tobjectformatx = sha256\n").get("extensions.objectformat").unwrap_or("") != "") {
+  if config.parse("[extensions]\n\tobjectformatx = sha256\n").get("extensions.objectformat").unwrap_or("") != "" {
     return test.fail("a key with a longer name");
   }
-  if (objects.width_of("") != 20 || objects.width_of("sha1") != 20 || objects.width_of("sha256") != 32 || objects.width_of("bogus") != 0) {
+  if objects.width_of("") != 20 || objects.width_of("sha1") != 20 || objects.width_of("sha256") != 32 || objects.width_of("bogus") != 0 {
     return test.fail("the width of a hash");
   }
-  if (hex.encode(objects.digest(20, "abc".bytes())) != "a9993e364706816aba3e25717850c26c9cd0d89d") {
+  if hex.encode(objects.digest(20, "abc".bytes())) != "a9993e364706816aba3e25717850c26c9cd0d89d" {
     return test.fail("the SHA-1 of abc");
   }
   return test.assert_eq(hex.encode(objects.digest(32, "abc".bytes())), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -101,19 +101,19 @@ function test_object_format(): test.TestOutcome {
 // size, a file with no header and a file that is not zlib are refused.
 function test_loose_file(): test.TestOutcome {
   let body = "tree and blob\n".repeat(300).bytes();
-  let o = match (objects.decode(objects.encode("blob", body), "x")) {
+  let o = match objects.decode(objects.encode("blob", body), "x") {
     Ok(found) => found,
     Err(why) => {
       return test.fail("decode: " + why);
     },
   };
-  if (o.kind != "blob" || hex.encode(o.body) != hex.encode(body)) {
+  if o.kind != "blob" || hex.encode(o.body) != hex.encode(body) {
     return test.fail("the object changed");
   }
   // git wrote this file for the blob "hello\n".
   let real = unhex("78014bcac94f523063c848cdc9c9e702001dc50414");
   if let Ok(h) = objects.decode(real, "x") {
-    if (h.kind != "blob" || hex.encode(h.body) != "68656c6c6f0a") {
+    if h.kind != "blob" || hex.encode(h.body) != "68656c6c6f0a" {
       return test.fail("the file of git: " + h.kind + " " + hex.encode(h.body));
     }
   } else {
@@ -138,13 +138,13 @@ function test_tree_lines(): test.TestOutcome {
   let body = entry("100644", "a.txt".bytes(), a).concat(entry("40000", "d".bytes(), d)).concat(entry("160000", "sub".bytes(), a));
   body = body.concat(entry("100755", [116, 9, 98], a)).concat(entry("120000", [195, 169, 34, 92], a));
   let want = "100644 blob " + a + "\ta.txt\n040000 tree " + d + "\td\n160000 commit " + a + "\tsub\n100755 blob " + a + "\t\"t\\tb\"\n120000 blob " + a + "\t\"\\303\\251\\\"\\\\\"\n";
-  let got = match (objects.tree_text(body, 20)) {
+  let got = match objects.tree_text(body, 20) {
     Ok(text) => text,
     Err(why) => {
       return test.fail("tree_text: " + why);
     },
   };
-  if (hex.encode(got) != hex.encode(want.bytes())) {
+  if hex.encode(got) != hex.encode(want.bytes()) {
     return test.fail("the lines differ: " + hex.encode(got));
   }
   if let Ok(_) = objects.tree_text(array.slice(body, 0, body.len() - 1), 20) {
@@ -155,7 +155,7 @@ function test_tree_lines(): test.TestOutcome {
   let Ok(lines) = objects.tree_text(wide, 32) else {
     return test.fail("a tree with SHA-256 names is refused");
   };
-  if (hex.encode(lines) != hex.encode(("100644 blob " + HELLO_256 + "\ta.txt\n040000 tree " + HELLO_256 + "\td\n").bytes())) {
+  if hex.encode(lines) != hex.encode(("100644 blob " + HELLO_256 + "\ta.txt\n040000 tree " + HELLO_256 + "\td\n").bytes()) {
     return test.fail("the lines with SHA-256 names differ: " + hex.encode(lines));
   }
   if let Ok(_) = objects.tree_text(wide, 20) {
@@ -170,18 +170,18 @@ function test_delta(): test.TestOutcome {
   let base = "0123456789abcdef".bytes();
   // Copy 4 bytes from 10, insert "XY", copy 3 bytes from 0.
   let delta: u8[] = [16, 9, 145, 10, 4, 2, 88, 89, 144, 3];
-  let got = match (pack.apply_delta(base, delta)) {
+  let got = match pack.apply_delta(base, delta) {
     Ok(bytes) => hex.encode(bytes),
     Err(why) => "error: " + why,
   };
-  if (got != hex.encode("abcdXY012".bytes())) {
+  if got != hex.encode("abcdXY012".bytes()) {
     return test.fail("the delta gave " + got);
   }
   // A copy with no size byte takes 65536 bytes.
   let big = "ab".repeat(40000).bytes();
   let whole: u8[] = [128, 241, 4, 128, 128, 4, 128];
   if let Ok(out) = pack.apply_delta(big, whole) {
-    if (out.len() != 65536 || out[65535] != b'b') {
+    if out.len() != 65536 || out[65535] != b'b' {
       return test.fail("the copy of 65536 bytes");
     }
   } else {
@@ -203,26 +203,26 @@ function test_entry(): test.TestOutcome {
   // A blob of 5 + 16 * 3 bytes.
   let blob = zero.append(181).append(3);
   let e = pack.entry_in(pack.whole(pack.text_of(blob), 20), 12);
-  if (!e.ok || e.kind != 3 || e.size != 53 || e.data_at != 14) {
+  if !e.ok || e.kind != 3 || e.size != 53 || e.data_at != 14 {
     return test.fail("the header of a blob");
   }
   // An OFS_DELTA of 7 bytes whose base is 300 bytes before: 0x81 0x2c.
   let ofs = __alloc_u8(400).append(103).append(129).append(44);
   let d = pack.entry_in(pack.whole(pack.text_of(ofs), 20), 400);
-  if (!d.ok || d.kind != pack.OFS_DELTA || d.size != 7 || d.base_offset != 100 || d.data_at != 403) {
+  if !d.ok || d.kind != pack.OFS_DELTA || d.size != 7 || d.base_offset != 100 || d.data_at != 403 {
     return test.fail("the header of an OFS_DELTA: base " + d.base_offset.to_string());
   }
   let ref_delta = zero.append(119).concat(unhex("ce013625030ba8dba906f756967f9e9ca394464a"));
   let r = pack.entry_in(pack.whole(pack.text_of(ref_delta), 20), 12);
-  if (!r.ok || r.kind != pack.REF_DELTA || hex.encode(r.base_name) != "ce013625030ba8dba906f756967f9e9ca394464a" || r.data_at != 33) {
+  if !r.ok || r.kind != pack.REF_DELTA || hex.encode(r.base_name) != "ce013625030ba8dba906f756967f9e9ca394464a" || r.data_at != 33 {
     return test.fail("the header of a REF_DELTA");
   }
   // With SHA-256, the name of the base has 32 bytes.
   let wide = pack.entry_in(pack.whole(pack.text_of(zero.append(119).concat(unhex(HELLO_256))), 32), 12);
-  if (!wide.ok || hex.encode(wide.base_name) != HELLO_256 || wide.data_at != 45 || pack.entry_in(pack.whole(pack.text_of(ref_delta), 32), 12).ok) {
+  if !wide.ok || hex.encode(wide.base_name) != HELLO_256 || wide.data_at != 45 || pack.entry_in(pack.whole(pack.text_of(ref_delta), 32), 12).ok {
     return test.fail("the header of a REF_DELTA with a SHA-256 name");
   }
-  if (pack.entry_in(pack.whole(pack.text_of(zero.append(181)), 20), 12).ok || pack.entry_in(pack.whole(pack.text_of(blob), 20), 4).ok || pack.entry_in(pack.whole(pack.text_of(zero.append(103).append(140)), 20), 12).ok) {
+  if pack.entry_in(pack.whole(pack.text_of(zero.append(181)), 20), 12).ok || pack.entry_in(pack.whole(pack.text_of(blob), 20), 4).ok || pack.entry_in(pack.whole(pack.text_of(zero.append(103).append(140)), 20), 12).ok {
     return test.fail("a short header is accepted");
   }
   return test.pass();
@@ -233,23 +233,23 @@ const COMMIT: string = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nparent ce
 // The fields of a commit, and the date on the clock of its zone.
 function test_commit_fields(): test.TestOutcome {
   let c = log.commit_of("abc", COMMIT.bytes());
-  if (c.tree != "4b825dc642cb6eb9a060e54bf8d69288fbee4904" || c.parents.len() != 2 || c.parents[1] != "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391") {
+  if c.tree != "4b825dc642cb6eb9a060e54bf8d69288fbee4904" || c.parents.len() != 2 || c.parents[1] != "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391" {
     return test.fail("the tree and the parents");
   }
-  if (c.author.name != "A B" || c.author.email != "a@example.com" || c.author.time != 1772581567 || c.author.zone != "+0530") {
+  if c.author.name != "A B" || c.author.email != "a@example.com" || c.author.time != 1772581567 || c.author.zone != "+0530" {
     return test.fail("the author: " + c.author.name + "|" + c.author.email + "|" + c.author.zone);
   }
-  if (log.date_text(c.author) != "Wed Mar 4 05:16:07 2026 +0530") {
+  if log.date_text(c.author) != "Wed Mar 4 05:16:07 2026 +0530" {
     return test.fail("a date east of Greenwich: " + log.date_text(c.author));
   }
-  if (log.date_text(c.committer) != "Wed Mar 4 05:06:07 2026 -0800") {
+  if log.date_text(c.committer) != "Wed Mar 4 05:06:07 2026 -0800" {
     return test.fail("a date west of Greenwich: " + log.date_text(c.committer));
   }
-  if (log.date_text(log.Person { name: "", email: "", time: 0, zone: "-0100" }) != "Wed Dec 31 23:00:00 1969 -0100") {
+  if log.date_text(log.Person { name: "", email: "", time: 0, zone: "-0100" }) != "Wed Dec 31 23:00:00 1969 -0100" {
     return test.fail("a date before 1970");
   }
   let odd = log.person("no address");
-  if (odd.name != "no address" || odd.email != "" || odd.time != 0) {
+  if odd.name != "no address" || odd.email != "" || odd.time != 0 {
     return test.fail("a line with no address");
   }
   return test.pass();
@@ -270,30 +270,30 @@ function context_of(c: log.Commit): log.Context {
 function test_commit_text(): test.TestOutcome {
   let c = log.commit_of("abc", COMMIT.bytes());
   let ctx = context_of(c);
-  if (log.subject(c.message) != "first line second line") {
+  if log.subject(c.message) != "first line second line" {
     return test.fail("the subject: " + log.subject(c.message));
   }
-  if (log.body_of(c.message) != "body\twith a tab\n\nlast\n" || log.body_of("one\n") != "" || log.body_of("one\n\ntwo") != "two" || log.subject("\n\n  a  \nb\t\n\nc") != "  a b") {
+  if log.body_of(c.message) != "body\twith a tab\n\nlast\n" || log.body_of("one\n") != "" || log.body_of("one\n\ntwo") != "two" || log.subject("\n\n  a  \nb\t\n\nc") != "  a b" {
     return test.fail("the body");
   }
   let want = "commit abc\nMerge: ce e6\nAuthor: A B <a@example.com>\nDate:   Wed Mar 4 05:16:07 2026 +0530\n\n    first line\n    second line\n    \n    body    with a tab\n    \n    last\n";
   let medium = log.first_line(c, ctx, "medium", false) + "\n" + log.pretty(c, ctx, "medium");
-  if (medium != want) {
+  if medium != want {
     return test.fail("the default text: " + medium);
   }
   let short = log.pretty(c, ctx, "short");
-  if (short != "Merge: ce e6\nAuthor: A B <a@example.com>\n\n    first line\n    second line\n") {
+  if short != "Merge: ce e6\nAuthor: A B <a@example.com>\n\n    first line\n    second line\n" {
     return test.fail("the short form: " + short);
   }
-  if (log.pretty(c, ctx, "oneline") != "first line second line" || log.reference(c, ctx) != "ab (first line second line, 2026-03-04)") {
+  if log.pretty(c, ctx, "oneline") != "first line second line" || log.reference(c, ctx) != "ab (first line second line, 2026-03-04)" {
     return test.fail("the forms of one line");
   }
   let got = log.formatted(c, ctx, "%H %h %T %t|%P|%p|%an %ae %at|%cn %ce %ct|%s%n%%|%x %|%x41%Cred%C(blue)|%al|%f|%m");
   let wanted = "abc ab 4b825dc642cb6eb9a060e54bf8d69288fbee4904 4b|ce013625030ba8dba906f756967f9e9ca394464a e69de29bb2d1d6434b8b29ae775ad8c2e48c5391|ce e6|A B a@example.com 1772581567|C D c@example.com 1772629567|first line second line\n%|%x %|A|a|first-line|>";
-  if (got != wanted) {
+  if got != wanted {
     return test.fail("the placeholders: " + got);
   }
-  if (log.formatted(c, ctx, "%B") != c.message || log.formatted(c, ctx, "") != "" || log.formatted(c, ctx, "a\n%-d") != "a" || log.formatted(c, ctx, "a%+s") != "a\nfirst line second line" || log.formatted(c, ctx, "a% d.") != "a.") {
+  if log.formatted(c, ctx, "%B") != c.message || log.formatted(c, ctx, "") != "" || log.formatted(c, ctx, "a\n%-d") != "a" || log.formatted(c, ctx, "a%+s") != "a\nfirst line second line" || log.formatted(c, ctx, "a% d.") != "a." {
     return test.fail("the raw message and the magic of placeholders");
   }
   return test.pass();
@@ -327,11 +327,11 @@ function test_format_columns(): test.TestOutcome {
   ];
   for k in cases {
     let got = log.formatted(c, ctx, k[0]);
-    if (got != k[1]) {
+    if got != k[1] {
       return test.fail("the format " + k[0] + ": " + got);
     }
   }
-  if (width.text_width("\x1b[31m中x\x1b[m".bytes()) != 3 || width.text_width([255, 65]) != 2) {
+  if width.text_width("\x1b[31m中x\x1b[m".bytes()) != 3 || width.text_width([255, 65]) != 2 {
     return test.fail("the columns of a text");
   }
   return test.pass();
@@ -340,23 +340,23 @@ function test_format_columns(): test.TestOutcome {
 // The rules of `core.whitespace` and the errors that they find.
 function test_whitespace(): test.TestOutcome {
   let (rule, warnings, failure) = ws.parse("-trail,indent-with-non-tab,tabwidth=4");
-  if (rule != (ws.SPACE_BEFORE_TAB | ws.INDENT_WITH_NON_TAB | 4) || warnings.len() != 0 || failure != "") {
+  if rule != (ws.SPACE_BEFORE_TAB | ws.INDENT_WITH_NON_TAB | 4) || warnings.len() != 0 || failure != "" {
     return test.fail("the rule: " + rule.to_string());
   }
   let (_, w2, _) = ws.parse("tabwidth=99");
   let (_, _, f3) = ws.parse("tab-in-indent,indent-with-non-tab");
-  if (w2 != ["warning: tabwidth 99 out of range"] || f3 != "cannot enforce both tab-in-indent and indent-with-non-tab") {
+  if w2 != ["warning: tabwidth 99 out of range"] || f3 != "cannot enforce both tab-in-indent and indent-with-non-tab" {
     return test.fail("the warnings and the errors of a rule");
   }
   let (bad, shown) = ws.check_emit(" \tx  \n", ws.DEFAULT_RULE, "<", ">", "!");
-  if (bad != (ws.SPACE_BEFORE_TAB | ws.BLANK_AT_EOL) || shown != "! >\t<x>!  >\n" || ws.error_string(bad) != "trailing whitespace, space before tab in indent") {
+  if bad != (ws.SPACE_BEFORE_TAB | ws.BLANK_AT_EOL) || shown != "! >\t<x>!  >\n" || ws.error_string(bad) != "trailing whitespace, space before tab in indent" {
     return test.fail("the errors of a line: " + shown);
   }
-  if (!ws.conflict_marker("=======\n", 7) || ws.conflict_marker("======\n", 7) || ws.conflict_marker("=======x", 7) || !ws.conflict_marker("<<<<<<< ours\n", 7) || ws.conflict_marker(">>>>>>>\n", 7) || ws.conflict_marker("<<<<<<<\tx\n", 7)) {
+  if !ws.conflict_marker("=======\n", 7) || ws.conflict_marker("======\n", 7) || ws.conflict_marker("=======x", 7) || !ws.conflict_marker("<<<<<<< ours\n", 7) || ws.conflict_marker(">>>>>>>\n", 7) || ws.conflict_marker("<<<<<<<\tx\n", 7) {
     return test.fail("the conflict markers");
   }
   let (incomplete, _, _) = ws.parse("incomplete");
-  if (incomplete != (ws.DEFAULT_RULE | ws.INCOMPLETE_LINE) || (ws.all_rules(8) & ws.INCOMPLETE_LINE) == 0 || ws.error_string(ws.INCOMPLETE_LINE | ws.TAB_IN_INDENT) != "tab in indent, no newline at the end of file") {
+  if incomplete != (ws.DEFAULT_RULE | ws.INCOMPLETE_LINE) || (ws.all_rules(8) & ws.INCOMPLETE_LINE) == 0 || ws.error_string(ws.INCOMPLETE_LINE | ws.TAB_IN_INDENT) != "tab in indent, no newline at the end of file" {
     return test.fail("the rule incomplete-line");
   }
   return test.pass();
@@ -365,7 +365,7 @@ function test_whitespace(): test.TestOutcome {
 // The moved blocks of `--color-moved`: a block of enough letters that a
 // commit removes and adds again, in the two colors of the zebra.
 function test_moved(): test.TestOutcome {
-  if (moved.parse("dimmed_zebra") != moved.DIMMED_ZEBRA || moved.parse("true") != moved.ZEBRA || moved.parse("off") != moved.NO || moved.parse("x") != -1) {
+  if moved.parse("dimmed_zebra") != moved.DIMMED_ZEBRA || moved.parse("true") != moved.ZEBRA || moved.parse("off") != moved.NO || moved.parse("x") != -1 {
     return test.fail("the forms of --color-moved");
   }
   let a = "a line with enough letters\n";
@@ -373,11 +373,11 @@ function test_moved(): test.TestOutcome {
   let kinds = [moved.MINUS, moved.MINUS, moved.OTHER, moved.PLUS, moved.PLUS, moved.PLUS];
   let texts = [a, b, "", b, a, "x\n"];
   let marks = moved.mark(kinds, texts, [8, 8, 8, 8, 8, 8], moved.ZEBRA, 0);
-  if (marks != [moved.MOVED, moved.MOVED | moved.ALT, 0, moved.MOVED, moved.MOVED | moved.ALT, 0]) {
+  if marks != [moved.MOVED, moved.MOVED | moved.ALT, 0, moved.MOVED, moved.MOVED | moved.ALT, 0] {
     return test.fail("the marks of the zebra");
   }
   let (mode, errors) = moved.parse_ws("allow-indentation-change,ignore-all-space");
-  if (mode != (moved.WS_ALLOW_INDENT | moved.WS_IGNORE_ALL) || errors.len() != 1) {
+  if mode != (moved.WS_ALLOW_INDENT | moved.WS_IGNORE_ALL) || errors.len() != 1 {
     return test.fail("the modes of --color-moved-ws");
   }
   return test.pass();
@@ -388,84 +388,84 @@ function test_moved(): test.TestOutcome {
 function test_signatures(): test.TestOutcome {
   let body = "tree t\ngpgsig -----BEGIN-----\n line\n -----END-----\ngpgsig-sha256 other\n more\nauthor a\n\nmessage\n";
   let (payload, signature, signed) = sig.split(body.bytes(), objects.SHA1);
-  if (!signed || payload != "tree t\nauthor a\n\nmessage\n".bytes() || signature != "-----BEGIN-----\nline\n-----END-----\n".bytes()) {
+  if !signed || payload != "tree t\nauthor a\n\nmessage\n".bytes() || signature != "-----BEGIN-----\nline\n-----END-----\n".bytes() {
     return test.fail("the payload of a signed commit");
   }
   let status = "[GNUPG:] NEWSIG\n[GNUPG:] GOODSIG ABCD Signer <s@example.com>\n[GNUPG:] VALIDSIG F1 2026 1 0 4 0 22 8 00 P1\n[GNUPG:] TRUST_ULTIMATE 0 pgp\n";
   let c = sig.parse(status, "out\n", true);
-  if (c.failed || sig.placeholder(c, b'?').unwrap_or("") != "G" || c.key != "ABCD" || c.signer != "Signer <s@example.com>" || c.fingerprint != "F1" || c.primary != "P1" || sig.placeholder(c, b'T').unwrap_or("") != "ultimate") {
+  if c.failed || sig.placeholder(c, b'?').unwrap_or("") != "G" || c.key != "ABCD" || c.signer != "Signer <s@example.com>" || c.fingerprint != "F1" || c.primary != "P1" || sig.placeholder(c, b'T').unwrap_or("") != "ultimate" {
     return test.fail("the result of a good signature");
   }
   let twice = sig.parse(status + "[GNUPG:] BADSIG X Y\n", "", true);
-  if (twice.result != b'E' || !twice.failed || sig.placeholder(sig.unsigned(), b'?').unwrap_or("") != "N") {
+  if twice.result != b'E' || !twice.failed || sig.placeholder(sig.unsigned(), b'?').unwrap_or("") != "N" {
     return test.fail("two results and no signature");
   }
   return test.pass();
 }
 
 function test_signature_formats(): test.TestOutcome {
-  if (sig.format_of("-----BEGIN PGP MESSAGE-----\n".bytes()) != sig.OPENPGP || sig.format_of("-----BEGIN SIGNED MESSAGE-----".bytes()) != sig.X509 || sig.format_of("-----BEGIN SSH SIGNATURE-----\n".bytes()) != sig.SSH || sig.format_of("-----BEGIN NO SIGNATURE-----".bytes()) != -1) {
+  if sig.format_of("-----BEGIN PGP MESSAGE-----\n".bytes()) != sig.OPENPGP || sig.format_of("-----BEGIN SIGNED MESSAGE-----".bytes()) != sig.X509 || sig.format_of("-----BEGIN SSH SIGNATURE-----\n".bytes()) != sig.SSH || sig.format_of("-----BEGIN NO SIGNATURE-----".bytes()) != -1 {
     return test.fail("the format of a signature");
   }
-  if (sig.trust_of("Fully") != sig.TRUST_FULLY || sig.trust_of("never") != sig.TRUST_NEVER || sig.trust_of("bogus") != -1) {
+  if sig.trust_of("Fully") != sig.TRUST_FULLY || sig.trust_of("never") != sig.TRUST_NEVER || sig.trust_of("bogus") != -1 {
     return test.fail("the names of gpg.minTrustLevel");
   }
   let tag = "object o\ntype commit\ntag t\n\n-----BEGIN PGP SIGNATURE-----\nmessage\n-----BEGIN SSH SIGNATURE-----\nsig\n";
   let (payload, signature, signed) = sig.split_tag(tag.bytes(), objects.SHA1);
-  if (!signed || payload != "object o\ntype commit\ntag t\n\n-----BEGIN PGP SIGNATURE-----\nmessage\n".bytes() || signature != "-----BEGIN SSH SIGNATURE-----\nsig\n".bytes()) {
+  if !signed || payload != "object o\ntype commit\ntag t\n\n-----BEGIN PGP SIGNATURE-----\nmessage\n".bytes() || signature != "-----BEGIN SSH SIGNATURE-----\nsig\n".bytes() {
     return test.fail("the signature of a tag starts at its last line of a signature");
   }
   let (_, _, none) = sig.split_tag("object o\n\nno signature\n".bytes(), objects.SHA1);
-  if (none) {
+  if none {
     return test.fail("a tag with no signature");
   }
   let good = sig.parse_ssh("Good \"git\" signature for a with b with ED25519 key SHA256:K\nmore\n", true);
-  if (good.failed || good.result != b'G' || good.trust != sig.TRUST_FULLY || good.signer != "a with b" || good.key != "SHA256:K" || good.fingerprint != "SHA256:K") {
+  if good.failed || good.result != b'G' || good.trust != sig.TRUST_FULLY || good.signer != "a with b" || good.key != "SHA256:K" || good.fingerprint != "SHA256:K" {
     return test.fail("a good signature of a principal that holds \" with \"");
   }
   let unknown = sig.parse_ssh("Good \"git\" signature with RSA key SHA256:X\n", false);
-  if (!unknown.failed || sig.placeholder(unknown, b'?').unwrap_or("") != "U" || unknown.signer != "" || unknown.key != "SHA256:X") {
+  if !unknown.failed || sig.placeholder(unknown, b'?').unwrap_or("") != "U" || unknown.signer != "" || unknown.key != "SHA256:X" {
     return test.fail("a good signature of a key that no principal has");
   }
-  if (sig.parse_ssh("Good \"git\" signature for nobody\n", true).result != b'B' || sig.parse_ssh("Good \"git\" signature with no key\n", true).result != b'B' || sig.parse_ssh("", true).trust != sig.TRUST_NEVER) {
+  if sig.parse_ssh("Good \"git\" signature for nobody\n", true).result != b'B' || sig.parse_ssh("Good \"git\" signature with no key\n", true).result != b'B' || sig.parse_ssh("", true).trust != sig.TRUST_NEVER {
     return test.fail("a bad signature of ssh-keygen");
   }
-  if (sig.stripspace("\n  \na  \n\n\n\tb\t\n\n") != "a\n\n\tb\n" || sig.stripspace("x") != "x\n" || sig.stripspace(" \n") != "") {
+  if sig.stripspace("\n  \na  \n\n\n\tb\t\n\n") != "a\n\n\tb\n" || sig.stripspace("x") != "x\n" || sig.stripspace(" \n") != "" {
     return test.fail("the space of the output of ssh-keygen");
   }
   let expired = sig.parse("[GNUPG:] NEWSIG\n[GNUPG:] EXPKEYSIG ABCD Old <o@example.com>\n", "", true);
-  if (expired.failed || expired.result != b'Y') {
+  if expired.failed || expired.result != b'Y' {
     return test.fail("an expired key gives a good signature in git 2.56.1");
   }
   let merge = "tree t\nparent p\nmergetag object a\n type commit\n tag one\n \n sig\nmergetag object b\nauthor x\nmergetagx y\n\nmergetag body\n";
   let tags = objects.extra_headers(merge.bytes(), "mergetag");
-  if (tags.len() != 2 || tags[0] != "object a\ntype commit\ntag one\n\nsig\n".bytes() || tags[1] != "object b\n".bytes()) {
+  if tags.len() != 2 || tags[0] != "object a\ntype commit\ntag one\n\nsig\n".bytes() || tags[1] != "object b\n".bytes() {
     return test.fail("the mergetag headers of a merge");
   }
-  if (!log.uses_signature("%h %G?") || !log.uses_signature("%<(5)%-GS") || log.uses_signature("%%G %h") || log.uses_signature("G%") || !log.uses_signature("%Gx")) {
+  if !log.uses_signature("%h %G?") || !log.uses_signature("%<(5)%-GS") || log.uses_signature("%%G %h") || log.uses_signature("G%") || !log.uses_signature("%Gx") {
     return test.fail("the placeholders that check a signature");
   }
   return test.pass();
 }
 
 function test_line_ranges(): test.TestOutcome {
-  if (linelog.union([0, 2, 5, 6], [2, 3, 4, 4, 7, 9]) != [0, 3, 5, 6, 7, 9] || linelog.union([], [1, 1]) != []) {
+  if linelog.union([0, 2, 5, 6], [2, 3, 4, 4, 7, 9]) != [0, 3, 5, 6, 7, 9] || linelog.union([], [1, 1]) != [] {
     return test.fail("the union of sets of ranges");
   }
   // Line 4 changes and line 7 goes: the range of lines 3 to 8 holds
   // the old line 4, and the old line 7 stays out of it.
   let (mapped, touched) = linelog.map_across([2, 8], [3, 4, 6, 7], [3, 4, 6, 6]);
-  if (mapped != [2, 9] || touched != [3, 4, 6, 7]) {
+  if mapped != [2, 9] || touched != [3, 4, 6, 7] {
     return test.fail("the ranges across a diff");
   }
   let (moved, none) = linelog.map_across([5, 6], [0, 0], [0, 2]);
-  if (moved != [3, 4] || none.len() != 0) {
+  if moved != [3, 4] || none.len() != 0 {
     return test.fail("the ranges after added lines");
   }
   let a = linelog.Entry { path: "a", ranges: [0, 2], pair: [] };
   let b = linelog.Entry { path: "b", ranges: [1, 2], pair: [] };
   let merged = linelog.merge([a, b], [linelog.Entry { ...a, ranges: [2, 4] }]);
-  if (merged.len() != 2 || merged[0].ranges != [0, 4] || merged[1].path != "b") {
+  if merged.len() != 2 || merged[0].ranges != [0, 4] || merged[1].path != "b" {
     return test.fail("the merge of the ranges of two commits");
   }
   let data = "#include <x>\n\nint f(void)\n{\n\treturn 1;\n}\n\nint main(void)\n{\n}".bytes();
@@ -473,23 +473,23 @@ function test_line_ranges(): test.TestOutcome {
   let (s2, e2, ok2, _) = linelog.range_in("/return/,+1", data, 1, None);
   let (s3, e3, ok3, _) = linelog.range_in("5,-3", data, 1, None);
   let (s4, _, ok4, _) = linelog.range_in(":.*", data, 1, None);
-  if (!ok1 || s1 != 3 || e1 != 7 || !ok2 || s2 != 5 || e2 != 5 || !ok3 || s3 != 3 || e3 != 5 || !ok4 || s4 != 3) {
+  if !ok1 || s1 != 3 || e1 != 7 || !ok2 || s2 != 5 || e2 != 5 || !ok3 || s3 != 3 || e3 != 5 || !ok4 || s4 != 3 {
     return test.fail("the forms of a range");
   }
   let (_, last, _, _) = linelog.range_in("1,+123456789012345", data, 1, None);
   let (_, _, _, overflow) = linelog.range_in("-9223372036854775809", data, 1, None);
-  if (last != 123456789012345 || overflow != "-L invalid line number: -9223372036854775808") {
+  if last != 123456789012345 || overflow != "-L invalid line number: -9223372036854775808" {
     return test.fail("64-bit line range limits");
   }
   let (_, _, _, died) = linelog.range_in(":zz", data, 1, None);
   let (_, _, sound, _) = linelog.range_in("1,x", data, 1, None);
-  if (died != "-L parameter 'zz' starting at line 1: no match" || sound) {
+  if died != "-L parameter 'zz' starting at line 1: no match" || sound {
     return test.fail("a range that is not sound");
   }
   let o = patch.defaults();
   let old = "a\nb\nc\nd\ne\nf\ng\nh\n".bytes();
   let new = "a\nB\nc\nd\ne\nF\ng\nh\n".bytes();
-  if (patch.in_ranges(o, old, new, [4, 7], None) != "@@ -5,3 +5,3 @@\n e\n-f\n+F\n g\n".bytes() || patch.in_ranges(o, old, new, [2, 4], None).len() != 0) {
+  if patch.in_ranges(o, old, new, [4, 7], None) != "@@ -5,3 +5,3 @@\n e\n-f\n+F\n g\n".bytes() || patch.in_ranges(o, old, new, [2, 4], None).len() != 0 {
     return test.fail("the hunks in the ranges of -L");
   }
   return test.pass();
@@ -500,14 +500,14 @@ function test_line_ranges(): test.TestOutcome {
 function test_bloom_keys(): test.TestOutcome {
   let g = commitgraph.Graph { layers: [], width: 20, v2: false, hashes: 3, bloom: 2 };
   let k = commitgraph.keys(g, "éx");
-  if (k.len() != 1 || k[0] != [1577287697, 1225892902, 874498107]) {
+  if k.len() != 1 || k[0] != [1577287697, 1225892902, 874498107] {
     return test.fail("the keys of version 2");
   }
   let d = commitgraph.keys(g, "café/d");
-  if (d.len() != 2 || d[0] != [409610376, 1024026324, 1638442272]) {
+  if d.len() != 2 || d[0] != [409610376, 1024026324, 1638442272] {
     return test.fail("the keys of a path in a directory");
   }
-  if (commitgraph.keys(commitgraph.Graph { ...g, bloom: 1 }, "éx").len() != 0) {
+  if commitgraph.keys(commitgraph.Graph { ...g, bloom: 1 }, "éx").len() != 0 {
     return test.fail("a high byte with version 1");
   }
   return test.pass();
@@ -525,11 +525,11 @@ function test_tabs(): test.TestOutcome {
   ];
   for c in cases {
     let got = log.tabs_expanded(c[0], 0, c[0].len());
-    if (got != c[1]) {
+    if got != c[1] {
       return test.fail("the tabs of " + c[0] + ": " + got);
     }
   }
-  if (width.wcwidth(0x4e2d) != 2 || width.wcwidth(0x301) != 0 || width.wcwidth(7) != -1 || width.wcwidth(65) != 1) {
+  if width.wcwidth(0x4e2d) != 2 || width.wcwidth(0x301) != 0 || width.wcwidth(7) != -1 || width.wcwidth(65) != 1 {
     return test.fail("the widths of characters");
   }
   return test.pass();
@@ -551,29 +551,29 @@ function test_dates(): test.TestOutcome {
   ];
   for c in cases {
     let got = date.show(t, 530, mode(c[0]));
-    if (got != c[1]) {
+    if got != c[1] {
       return test.fail("--date=" + c[0] + ": " + got);
     }
   }
-  let message = (text: string): string => match (date.parse_mode(text)) {
+  let message = (text: string): string => match date.parse_mode(text) {
     Ok(_) => "",
     Err(why) => why,
   };
-  if (message("bogus") != "unknown date format bogus" || message("format") != "date format missing colon separator: format") {
+  if message("bogus") != "unknown date format bogus" || message("format") != "date format missing colon separator: format" {
     return test.fail("the messages for a form of date");
   }
-  if (date.relative(t - 3 * 86400, t) != "3 days ago" || date.relative(t - 400 * 86400, t) != "1 year, 1 month ago" || date.relative(t + 10, t) != "in the future" || date.relative(t - 89, t) != "89 seconds ago") {
+  if date.relative(t - 3 * 86400, t) != "3 days ago" || date.relative(t - 400 * 86400, t) != "1 year, 1 month ago" || date.relative(t + 10, t) != "in the future" || date.relative(t - 89, t) != "89 seconds ago" {
     return test.fail("the relative dates");
   }
   let reads: string[] = ["2026-03-04 05:16:07 +0530", "Wed, 4 Mar 2026 05:16:07 +0530", "@1772581567 +0530", "1772581567", "2026-03-03T23:46:07Z"];
   for text in reads {
     let (got, bad) = date.approxidate(text);
-    if (bad || got != t) {
+    if bad || got != t {
       return test.fail("approxidate of " + text + ": " + got.to_string());
     }
   }
   let (_, bad) = date.approxidate("no date at all");
-  if (!bad) {
+  if !bad {
     return test.fail("a text with no date is a date");
   }
   return test.pass();
@@ -619,7 +619,7 @@ function test_info(): test.TestOutcome {
   let Ok((kind, size)) = pack.info_in(whole, 12) else {
     return test.fail("no kind and size for a blob");
   };
-  if (kind != "blob" || size != 6) {
+  if kind != "blob" || size != 6 {
     return test.fail("the kind and the size of a blob: " + kind + " " + size.to_string());
   }
   let large = data.take(12).concat(unhex("b181808040"));
@@ -627,7 +627,7 @@ function test_info(): test.TestOutcome {
   let Ok((large_kind, large_size)) = pack.info_in(large_src, 12) else {
     return test.fail("no size for a large packed blob");
   };
-  if (large_kind != "blob" || large_size != 2147483665i64) {
+  if large_kind != "blob" || large_size != 2147483665i64 {
     return test.fail("wrong metadata for a large packed blob");
   }
   let w = pack.whole(pack.text_of(large), 20);
@@ -635,20 +635,20 @@ function test_info(): test.TestOutcome {
     return test.fail("inflated an oversized packed blob");
   }
   let overflow = data.take(12).concat(unhex("b0808080808080808008"));
-  if (pack.entry_in(pack.whole(pack.text_of(overflow), 20), 12).ok) {
+  if pack.entry_in(pack.whole(pack.text_of(overflow), 20), 12).ok {
     return test.fail("accepted a packed size beyond i64");
   }
   let Ok((dkind, dsize)) = pack.info_in(whole, second) else {
     return test.fail("no kind and size for a delta");
   };
-  if (dkind != "blob" || dsize != 9) {
+  if dkind != "blob" || dsize != 9 {
     return test.fail("the kind and the size of a delta: " + dkind + " " + dsize.to_string());
   }
   let (made, _) = pack.object_cached(whole, second, pack.cache_new());
   let Ok(o) = made else {
     return test.fail("the delta is not applied");
   };
-  if (o.body.len() != 9 || o.body[6] != b'a' || o.body[0] != b'h') {
+  if o.body.len() != 9 || o.body[6] != b'a' || o.body[0] != b'h' {
     return test.fail("the object of the delta");
   }
   if let Ok(_) = pack.info_in(whole, 11) {
@@ -677,7 +677,7 @@ function index_case(width: i32, hello: string): test.TestOutcome {
   let Ok(ix) = pack.index_of(built.idx, width, "x.idx") else {
     return test.fail("the index of one blob is refused");
   };
-  if (ix.version != 2 || ix.count != 1 || pack.offset_of(ix, name) != 12 || pack.hex_name_at(ix, 0) != hello) {
+  if ix.version != 2 || ix.count != 1 || pack.offset_of(ix, name) != 12 || pack.hex_name_at(ix, 0) != hello {
     return test.fail("the index of one blob");
   }
   // An index is not sound for the other width, and has no name of a
@@ -685,36 +685,36 @@ function index_case(width: i32, hello: string): test.TestOutcome {
   if let Ok(_) = pack.index_of(built.idx, 52 - width, "x.idx") {
     return test.fail("the index with the other width is accepted");
   }
-  if (pack.find(ix, array.slice(name, 0, 12)) != -1) {
+  if pack.find(ix, array.slice(name, 0, 12)) != -1 {
     return test.fail("a short name is found");
   }
-  if (built.name != hex.encode(array.slice(data, data.len() - width, data.len())) || built.rev.len() != 12 + 4 + 2 * width) {
+  if built.name != hex.encode(array.slice(data, data.len() - width, data.len())) || built.rev.len() != 12 + 4 + 2 * width {
     return test.fail("the checksum and the reverse index");
   }
   // The reverse index names its hash, and each file ends with its checksum.
-  if (built.rev[11] != (if (width == objects.SHA256) { 2 } else { 1 }) as u8) {
+  if built.rev[11] != (if width == objects.SHA256 { 2 } else { 1 }) as u8 {
     return test.fail("the hash of the reverse index");
   }
   let end = built.idx.len() - width;
-  if (hex.encode(objects.digest(width, array.slice(built.idx, 0, end))) != hex.encode(array.slice(built.idx, end, end + width))) {
+  if hex.encode(objects.digest(width, array.slice(built.idx, 0, end))) != hex.encode(array.slice(built.idx, end, end + width)) {
     return test.fail("the checksum of the index");
   }
   let (read, _) = pack.object_cached(pack.memory(pack.text_of(data), (base: u8[]): i64 => pack.offset_of(ix, base), width), 12, pack.cache_new());
   let Ok(o) = read else {
     return test.fail("the object is not read with the index");
   };
-  if (o.kind != "blob" || o.body.len() != 6) {
+  if o.kind != "blob" || o.body.len() != 6 {
     return test.fail("the object of the index");
   }
   // A short name finds the object, and digits that no name has find none.
   let names = pack.with_prefix(ix, objects.part(hello, 0, 4), 2);
-  if (names.len() != 1 || names[0] != hello) {
+  if names.len() != 1 || names[0] != hello {
     return test.fail("the name for the first four digits");
   }
-  if (pack.with_prefix(ix, objects.part(hello, 0, 9).to_ascii_upper(), 2).len() != 1 || pack.with_prefix(ix, hello, 2).len() != 1 || pack.with_prefix(ix, hello + "0", 2).len() != 0) {
+  if pack.with_prefix(ix, objects.part(hello, 0, 9).to_ascii_upper(), 2).len() != 1 || pack.with_prefix(ix, hello, 2).len() != 1 || pack.with_prefix(ix, hello + "0", 2).len() != 0 {
     return test.fail("the names for capital digits, for each digit, and for one digit more");
   }
-  if (pack.with_prefix(ix, objects.part(hello, 0, 3) + "f", 2).len() != 0 || pack.with_prefix(ix, "cd", 2).len() != 0) {
+  if pack.with_prefix(ix, objects.part(hello, 0, 3) + "f", 2).len() != 0 || pack.with_prefix(ix, "cd", 2).len() != 0 {
     return test.fail("the names for other digits");
   }
   // A part of the packfile that starts at the object gives the same object.
@@ -723,10 +723,10 @@ function index_case(width: i32, hello: string): test.TestOutcome {
   let Ok(same) = part else {
     return test.fail("the object is not read from a part of the packfile");
   };
-  if (same.kind != "blob" || hex.encode(same.body) != hex.encode(o.body) || cache.bytes != 0) {
+  if same.kind != "blob" || hex.encode(same.body) != hex.encode(o.body) || cache.bytes != 0 {
     return test.fail("the object of a part of the packfile");
   }
-  if (pack.entry_in(pack.Window { bytes: pack.text_of(tail), shift: 12, width: width }, 11).ok || pack.entry_in(pack.Window { bytes: pack.text_of(tail), shift: 13, width: width }, 12).ok) {
+  if pack.entry_in(pack.Window { bytes: pack.text_of(tail), shift: 12, width: width }, 11).ok || pack.entry_in(pack.Window { bytes: pack.text_of(tail), shift: 13, width: width }, 12).ok {
     return test.fail("an offset out of the part is accepted");
   }
   let bad = data.with(14, data[14] ^ 1);
@@ -756,7 +756,7 @@ function test_index_versions(): test.TestOutcome {
   let Ok(ix1) = pack.index_of(v1.idx, 20, "v1.idx") else {
     return test.fail("the index of version 1 is refused");
   };
-  if (ix1.version != 1 || ix1.count != 1 || v1.idx.len() != 1024 + 24 + 40 || pack.offset_of(ix1, name) != 12 || pack.hex_name_at(ix1, 0) != hex.encode(name)) {
+  if ix1.version != 1 || ix1.count != 1 || v1.idx.len() != 1024 + 24 + 40 || pack.offset_of(ix1, name) != 12 || pack.hex_name_at(ix1, 0) != hex.encode(name) {
     return test.fail("the index of version 1");
   }
   // git refuses an index whose every offset is in the table of 8-byte
@@ -764,12 +764,12 @@ function test_index_versions(): test.TestOutcome {
   let Ok(all) = index.build(pack.text_of(data), index.Options { width: sha1, version: 2, limit: 0, level: 1 }) else {
     return test.fail("no index with large offsets");
   };
-  match (pack.index_of(all.idx, 20, "all.idx")) {
+  match pack.index_of(all.idx, 20, "all.idx") {
     Ok(_) => {
       return test.fail("an index with each offset large is accepted");
     },
     Err(why) => {
-      if (why != "wrong index v2 file size in all.idx") {
+      if why != "wrong index v2 file size in all.idx" {
         return test.fail("the message for an index with each offset large: " + why);
       }
     }
@@ -784,7 +784,7 @@ function test_index_versions(): test.TestOutcome {
   };
   let world = unhex(objects.hash_of(sha1, "blob", "world\n".bytes()));
   let second = pack.offset_of(ix2, world);
-  if (wide.idx.len() != 1032 + 2 * 28 + 8 + 40 || second <= 12 || pack.offset_of(ix2, name) != 12) {
+  if wide.idx.len() != 1032 + 2 * 28 + 8 + 40 || second <= 12 || pack.offset_of(ix2, name) != 12 {
     return test.fail("the index with a large offset: " + hex.encode(wide.idx));
   }
   // The 4-byte offset of the second name is 0x80000000, the first entry of
@@ -792,26 +792,26 @@ function test_index_versions(): test.TestOutcome {
   let place = pack.find(ix2, world);
   let at = 1032 + 2 * 24 + 4 * place;
   let large = 1032 + 2 * 28;
-  if (wide.idx[at] != 128 || wide.idx[at + 3] != 0) {
+  if wide.idx[at] != 128 || wide.idx[at + 3] != 0 {
     return test.fail("the 4-byte offset of a large offset");
   }
   let big = wide.idx.with(large + 3, 1).with(large + 7, 5);
   let Ok(ix3) = pack.index_of(big, 20, "big.idx") else {
     return test.fail("the index with an offset past 4 GiB is refused");
   };
-  if (pack.offset_at(ix3, place) != 4294967301) {
+  if pack.offset_at(ix3, place) != 4294967301 {
     return test.fail("an offset past 4 GiB: " + pack.offset_at(ix3, place).to_string());
   }
   if let Ok(_) = pack.index_of(array.slice(wide.idx, 0, wide.idx.len() - 9), 20, "short.idx") {
     return test.fail("an index with a wrong size is accepted");
   }
   let other = v1.idx.with(4, 9);
-  match (pack.index_of(array.slice(other, 0, 1000), 20, "p.idx")) {
+  match pack.index_of(array.slice(other, 0, 1000), 20, "p.idx") {
     Ok(_) => {
       return test.fail("a short index is accepted");
     },
     Err(why) => {
-      if (why != "index file p.idx is too small") {
+      if why != "index file p.idx is too small" {
         return test.fail("the message for a short index: " + why);
       }
     }
@@ -827,7 +827,7 @@ function test_index_versions(): test.TestOutcome {
     return test.fail("the index for SHA-256 is refused");
   };
   let name256 = objects.hash_of(sha256, "blob", "hello\n".bytes());
-  if (ix4.count != 1 || pack.hex_name_at(ix4, 0) != name256 || b256.idx.len() != 1032 + 40 + 64 || b256.rev[11] != 2) {
+  if ix4.count != 1 || pack.hex_name_at(ix4, 0) != name256 || b256.idx.len() != 1032 + 40 + 64 || b256.rev[11] != 2 {
     return test.fail("the index for SHA-256");
   }
   return test.pass();
@@ -842,7 +842,7 @@ function fsck_text(kind: string, body: string): string {
 function test_fsck(): test.TestOutcome {
   let tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
   let good = "tree " + tree + "\nauthor A <a@b> 1 +0000\ncommitter A <a@b> 1 +0000\n\nm\n";
-  if (fsck_text("commit", good) != "") {
+  if fsck_text("commit", good) != "" {
     return test.fail("a sound commit: " + fsck_text("commit", good));
   }
   let cases: string[][] = [
@@ -858,26 +858,26 @@ function test_fsck(): test.TestOutcome {
   ];
   for c in cases {
     let want = "error: object fails fsck: " + c[2];
-    if (fsck_text(c[0], c[1]) != want) {
+    if fsck_text(c[0], c[1]) != want {
       return test.fail(c[0] + " " + c[1] + ": " + fsck_text(c[0], c[1]));
     }
   }
   let id = unhex(tree);
   let unsorted = entry("100644", "b".bytes(), tree).concat(entry("100644", "a".bytes(), tree));
   let found = fsck.check(objects.SHA1, "tree", unsorted);
-  if (found.len() != 1 || found[0] != "error: object fails fsck: treeNotSorted: not properly sorted") {
+  if found.len() != 1 || found[0] != "error: object fails fsck: treeNotSorted: not properly sorted" {
     return test.fail("an unsorted tree: " + found.join("|"));
   }
   let odd = entry("100664", ".git".bytes(), tree).concat(entry("40000", "x".bytes(), tree)).concat(entry("100644", "x".bytes(), tree));
   let all = fsck.check(objects.SHA1, "tree", odd).join("|");
-  if (all != "error: object fails fsck: hasDotgit: contains '.git'|error: object fails fsck: badFilemode: contains bad file modes|error: object fails fsck: duplicateEntries: contains duplicate file entries") {
+  if all != "error: object fails fsck: hasDotgit: contains '.git'|error: object fails fsck: badFilemode: contains bad file modes|error: object fails fsck: duplicateEntries: contains duplicate file entries" {
     return test.fail("a tree with three faults: " + all);
   }
   let short = fsck.check(objects.SHA1, "tree", array.slice(odd, 0, 10)).join("|");
-  if (short != "error: too-short tree object|error: object fails fsck: badTree: cannot be parsed as a tree" || id.len() != 20) {
+  if short != "error: too-short tree object|error: object fails fsck: badTree: cannot be parsed as a tree" || id.len() != 20 {
     return test.fail("a short tree: " + short);
   }
-  if (!fsck.ref_name_ok("refs/tags/v1.0".bytes()) || fsck.ref_name_ok("refs/tags/x.lock".bytes()) || fsck.ref_name_ok("refs/tags/@{x".bytes()) || fsck.ref_name_ok("refs/tags/.x".bytes())) {
+  if !fsck.ref_name_ok("refs/tags/v1.0".bytes()) || fsck.ref_name_ok("refs/tags/x.lock".bytes()) || fsck.ref_name_ok("refs/tags/@{x".bytes()) || fsck.ref_name_ok("refs/tags/.x".bytes()) {
     return test.fail("the names of refs");
   }
   return test.pass();
@@ -888,30 +888,30 @@ function test_fsck(): test.TestOutcome {
 function test_config(): test.TestOutcome {
   for name in ["preciousobjects", "worktreeconfig", "relativeworktrees", "submodulepathconfig"] {
     let c = config.parse("[extensions]\n" + name + "=invalid\n" + name + "=true\n");
-    if (c.repository_version() != Err("fatal: bad boolean config value 'invalid' for 'extensions." + name + "'")) {
+    if c.repository_version() != Err("fatal: bad boolean config value 'invalid' for 'extensions." + name + "'") {
       return test.fail("invalid repository extension " + name);
     }
   }
   let bare_path = config.parse("[core]\n hooksPath = previous\n hooksPath\n");
-  if (bare_path.path_value("core.hookspath") != Err("error: missing value for 'core.hookspath'\nfatal: bad config variable 'core.hookspath' in file '' at line 3")) {
+  if bare_path.path_value("core.hookspath") != Err("error: missing value for 'core.hookspath'\nfatal: bad config variable 'core.hookspath' in file '' at line 3") {
     return test.fail("bare hooks path reports the last entry and its line");
   }
   let marked = config.parse("\u{FEFF}[core]\r\n hooksPath = local/\u{FEFF}hooks\r\n");
-  if (marked.get("core.hookspath") != Some("local/\u{FEFF}hooks") || marked.entries[0].line != 2) {
+  if marked.get("core.hookspath") != Some("local/\u{FEFF}hooks") || marked.entries[0].line != 2 {
     return test.fail("leading configuration BOM and literal BOM in a value");
   }
   let fragments = config.parse("[core]\n a = \"\"  word\n b = word \\\n#comment\n");
-  if (fragments.get("core.a") != Some("word") || fragments.get("core.b") != Some("word ")) {
+  if fragments.get("core.a") != Some("word") || fragments.get("core.b") != Some("word ") {
     return test.fail("whitespace around empty quotes and a line continuation");
   }
   let c = config.parse("[core]\n\tBare = false ; a comment\n[Extensions]\n\tobjectFormat = sha256\n[branch \"Main\"]\n\tremote = \"or igin\" # x\n\tflag\n[a.b]\nk = one \\\n two\n");
-  if (c.get("core.bare") != Some("false") || c.get("extensions.objectformat") != Some("sha256") || c.get("branch.Main.remote") != Some("or igin")) {
+  if c.get("core.bare") != Some("false") || c.get("extensions.objectformat") != Some("sha256") || c.get("branch.Main.remote") != Some("or igin") {
     return test.fail("the values of a configuration");
   }
-  if (!c.flag("branch.Main.flag", false) || c.flag("core.bare", true) || c.get("a.b.k") != Some("one  two") || c.get("core.none") != None) {
+  if !c.flag("branch.Main.flag", false) || c.flag("core.bare", true) || c.get("a.b.k") != Some("one  two") || c.get("core.none") != None {
     return test.fail("the flags of a configuration: " + c.get("a.b.k").unwrap_or("?"));
   }
-  if (config.integer("+0B101k").unwrap_or(0i64) != 5120i64 || config.integer("-0b11").unwrap_or(0i64) != -3i64 || config.integer("0b102").is_ok()) {
+  if config.integer("+0B101k").unwrap_or(0i64) != 5120i64 || config.integer("-0b11").unwrap_or(0i64) != -3i64 || config.integer("0b102").is_ok() {
     return test.fail("binary configuration integers");
   }
   return test.pass();
@@ -921,60 +921,60 @@ function test_config(): test.TestOutcome {
 // and the messages of git for an entry that it refuses.
 function test_config_lines(): test.TestOutcome {
   for header in ["[]", "[core ]", "[core\"name\"]", "[core \"name\" ]", "[core \"a\\\nb\"]", "[core"] {
-    if (config.parse("# comment\n" + header + "\nkey=yes").bad_line != 2) {
+    if config.parse("# comment\n" + header + "\nkey=yes").bad_line != 2 {
       return test.fail("invalid configuration section " + header);
     }
   }
   for entry in ["9bad=value", "-bad=value", "bare # extra", "bare another", "bad_name=value", "path\r=value", "path\r", "path\r\r\n"] {
-    if (config.parse("[core]\n" + entry).bad_line != 2) {
+    if config.parse("[core]\n" + entry).bad_line != 2 {
       return test.fail("invalid configuration variable " + entry);
     }
   }
-  if (config.parse("[core]\npath=a \x00b\nflag=true").get("core.path") != Some("a ")) {
+  if config.parse("[core]\npath=a \x00b\nflag=true").get("core.path") != Some("a ") {
     return test.fail("configuration C string ends at the first NUL");
   }
-  if (config.parse("[core]\npath=a\x00b\\q").bad_line != 2) {
+  if config.parse("[core]\npath=a\x00b\\q").bad_line != 2 {
     return test.fail("invalid escape after a configuration NUL");
   }
   let escaped = config.parse("[BrAncH\t\"Main\\\"line\"]\nkey=yes");
-  if (escaped.get("branch.Main\"line.key") != Some("yes")) {
+  if escaped.get("branch.Main\"line.key") != Some("yes") {
     return test.fail("quoted subsection with an escaped quote");
   }
   let invalid = config.Config { ...config.parse("[core]\n hooksPath=a\\\r\n b\\q\n"), file: ".git/config" };
-  if (invalid.repository_version() != Err("fatal: bad config line 3 in file .git/config")) {
+  if invalid.repository_version() != Err("fatal: bad config line 3 in file .git/config") {
     return test.fail("invalid escape on a continued configuration line");
   }
-  if (config.parse("[core]\n path=\"a\\").bad_line != 3 || config.parse("[core]\n path=\"a\nb\"").bad_line != 2) {
+  if config.parse("[core]\n path=\"a\\").bad_line != 3 || config.parse("[core]\n path=\"a\nb\"").bad_line != 2 {
     return test.fail("unclosed configuration quotes at a line boundary");
   }
-  if (config.parse("[core]\n path=a \\").get("core.path") != Some("a ")) {
+  if config.parse("[core]\n path=a \\").get("core.path") != Some("a ") {
     return test.fail("configuration continuation at end of file");
   }
   let continued = config.parse("[core]\r\n name = a\\\r\n b\\\n c\r\n flag\r\n");
-  if (continued.get("core.name") != Some("a b c") || continued.entries[0].line != 4 || continued.entries[1].line != 5) {
+  if continued.get("core.name") != Some("a b c") || continued.entries[0].line != 4 || continued.entries[1].line != 5 {
     return test.fail("configuration continuations across CRLF and LF");
   }
   let c = config.Config { ...config.parse("[gpg]\n\t# c\n\tformat = bogus\n\n[diff \"Mine\"]\n\txfuncname\n\tfuncname = a\\\n b\n\tlast = z"), file: ".git/config" };
   let lines = c.entries.map((e: config.Entry): i32 => e.line);
   let bare = c.entries.map((e: config.Entry): bool => e.bare);
-  if (lines != [3, 6, 8, 9] || bare != [false, true, false, false]) {
+  if lines != [3, 6, 8, 9] || bare != [false, true, false, false] {
     return test.fail("the lines of the entries");
   }
-  if (c.bad(c.entries[1]) != "bad config variable 'diff.Mine.xfuncname' in file '.git/config' at line 6" || config.missing_value(c.entries[1]) != "missing value for 'diff.Mine.xfuncname'") {
+  if c.bad(c.entries[1]) != "bad config variable 'diff.Mine.xfuncname' in file '.git/config' at line 6" || config.missing_value(c.entries[1]) != "missing value for 'diff.Mine.xfuncname'" {
     return test.fail("the message of a key with no value: " + c.bad(c.entries[1]));
   }
   let fault = sig.config_fault(c);
-  if (fault.0 != "invalid value for 'gpg.format': 'bogus'" || fault.1 != "bad config variable 'gpg.format' in file '.git/config' at line 3") {
+  if fault.0 != "invalid value for 'gpg.format': 'bogus'" || fault.1 != "bad config variable 'gpg.format' in file '.git/config' at line 3" {
     return test.fail("a format that is not known: " + fault.0 + " / " + fault.1);
   }
   let trust = sig.config_fault(config.parse("[gpg]\n\tformat = ssh\n\tminTrustLevel = Fully\n\tminTrustLevel = wat\n"));
-  if (trust.0 != "invalid value for 'gpg.mintrustlevel': 'wat'" || sig.config_fault(config.parse("[gpg]\n\tprogram = gpg\n")).1 != "") {
+  if trust.0 != "invalid value for 'gpg.mintrustlevel': 'wat'" || sig.config_fault(config.parse("[gpg]\n\tprogram = gpg\n")).1 != "" {
     return test.fail("a trust that is not known: " + trust.0);
   }
   let Some(e) = userdiff.bad_entry(c) else {
     return test.fail("a key of a driver with no value");
   };
-  if (e.name != "diff.Mine.xfuncname" || userdiff.bad_entry(config.parse("[diff \"q\"]\n\tbinary\n[diff]\n\tfuncname\n")).is_some()) {
+  if e.name != "diff.Mine.xfuncname" || userdiff.bad_entry(config.parse("[diff \"q\"]\n\tbinary\n[diff]\n\tfuncname\n")).is_some() {
     return test.fail("the keys of a driver that need a value");
   }
   return test.pass();
@@ -994,20 +994,20 @@ function test_drivers(): test.TestOutcome {
   let Some(empty) = d.by_name("empty") else {
     return test.fail("a driver with no regex");
   };
-  if (mine.pattern != "^(BEGIN|begin) (.*)$" || !mine.extended || !cpp.given || !cpp.extended || empty.given || d.by_name("nosuch").is_some()) {
+  if mine.pattern != "^(BEGIN|begin) (.*)$" || !mine.extended || !cpp.given || !cpp.extended || empty.given || d.by_name("nosuch").is_some() {
     return test.fail("the regex of the drivers");
   }
-  if (d.for_hunks([], "a.txt").map((f: userdiff.Funcname): string => f.pattern) != Some("^KEEP") || d.for_range([], "a.txt").is_some()) {
+  if d.for_hunks([], "a.txt").map((f: userdiff.Funcname): string => f.pattern) != Some("^KEEP") || d.for_range([], "a.txt").is_some() {
     return test.fail("the driver `default`");
   }
   let line = "begin lower   \t \n".bytes();
   let f = userdiff.finder_of(mine);
-  if (f.died != "" || f.find(line, 0, line.len(), 80) != (0, 5) || f.find(line, 0, line.len(), 3) != (0, 3) || f.find("other\n".bytes(), 0, 6, 80) != (-1, -1)) {
+  if f.died != "" || f.find(line, 0, line.len(), 80) != (0, 5) || f.find(line, 0, line.len(), 3) != (0, 3) || f.find("other\n".bytes(), 0, 6, 80) != (-1, -1) {
     return test.fail("the first group of a match");
   }
   let whole = userdiff.finder_of(userdiff.Funcname { given: true, pattern: "!^BEGIN\n^[A-Za-z]+ [a-z]+", extended: true, icase: false });
   let text = "BEGIN block one\r\nKEEP not this\n".bytes();
-  if (whole.find(text, 0, 17, 80) != (-1, -1) || whole.find(text, 17, text.len(), 80) != (17, 25)) {
+  if whole.find(text, 0, 17, 80) != (-1, -1) || whole.find(text, 17, text.len(), 80) != (17, 25) {
     return test.fail("a line that refuses, and a match with no group");
   }
   let Some(ada_regex) = userdiff.none().by_name("ada") else {
@@ -1015,17 +1015,17 @@ function test_drivers(): test.TestOutcome {
   };
   let ada = userdiff.finder_of(ada_regex);
   let unit = "  PROCEDURE Run (X : Integer) is\n".bytes();
-  if (ada.find(unit, 0, unit.len(), 80) != (2, unit.len() - 1) || ada.find("  with Ada.Text_IO;\n".bytes(), 0, 20, 80) != (-1, -1)) {
+  if ada.find(unit, 0, unit.len(), 80) != (2, unit.len() - 1) || ada.find("  with Ada.Text_IO;\n".bytes(), 0, 20, 80) != (-1, -1) {
     return test.fail("a built-in driver that ignores the case of the letters");
   }
-  if (userdiff.finder_of(userdiff.Funcname { ...mine, pattern: "^(BEGIN" }).died != "Invalid regexp to look for hunk header: ^(BEGIN" || userdiff.finder_of(userdiff.Funcname { ...mine, pattern: "^x\n!^BEGIN" }).died != "Last expression must not be negated: !^BEGIN") {
+  if userdiff.finder_of(userdiff.Funcname { ...mine, pattern: "^(BEGIN" }).died != "Invalid regexp to look for hunk header: ^(BEGIN" || userdiff.finder_of(userdiff.Funcname { ...mine, pattern: "^x\n!^BEGIN" }).died != "Last expression must not be negated: !^BEGIN" {
     return test.fail("a regex that is not sound");
   }
   for name in userdiff.builtin_names() {
     let Some(regex) = userdiff.none().by_name(name) else {
       return test.fail("the built-in driver " + name);
     };
-    if (userdiff.finder_of(regex).died != "") {
+    if userdiff.finder_of(regex).died != "" {
       return test.fail("the regex of the built-in driver " + name);
     }
   }
@@ -1033,7 +1033,7 @@ function test_drivers(): test.TestOutcome {
   let (s1, e1, ok1, _) = linelog.range_in(":KEEP", data, 1, None);
   let (s2, e2, ok2, _) = linelog.range_in(":one", data, 1, Some(userdiff.Funcname { ...mine, pattern: "^BEGIN" }));
   let (_, _, _, died) = linelog.range_in(":KEEP", data, 1, Some(userdiff.Funcname { ...mine, pattern: "^(" }));
-  if (!ok1 || s1 != 3 || e1 != 4 || !ok2 || s2 != 1 || e2 != 4 || died != "Invalid regexp to look for hunk header: ^(") {
+  if !ok1 || s1 != 3 || e1 != 4 || !ok2 || s2 != 1 || e2 != 4 || died != "Invalid regexp to look for hunk header: ^(" {
     return test.fail("the range of -L :FUNCNAME with a driver");
   }
   return test.pass();
@@ -1045,7 +1045,7 @@ function test_rename_names(): test.TestOutcome {
   let cases = [["dir/sub/file", "dir/moved", "dir/{sub/file => moved}"], ["a/b/c", "a/x/c", "a/{b => x}/c"], ["x/c", "y/c", "{x => y}/c"], ["long.txt", "long2.txt", "long.txt => long2.txt"], ["t\tb", "c", "\"t\\tb\" => c"]];
   for c in cases {
     let got = patch.pprint_rename(c[0].bytes(), c[1].bytes());
-    if (got != c[2]) {
+    if got != c[2] {
       return test.fail(c[0] + " to " + c[1] + ": " + got);
     }
   }
@@ -1058,12 +1058,12 @@ function test_colors(): test.TestOutcome {
   let cases = [["bold blue", "\x1b[1;34m"], ["reset", "\x1b[m"], ["normal", ""], ["Red ul bold", "\x1b[1;4;31m"], ["#102030 brightblue", "\x1b[38;2;16;32;48;104m"], ["nobold 200 normal", "\x1b[22;38;5;200m"], ["9 default", "\x1b[91;49m"], ["-1 green", "\x1b[42m"], ["no-ul", "\x1b[24m"]];
   for c in cases {
     let got = color.parse(c[0]).unwrap_or("none");
-    if (got != c[1]) {
+    if got != c[1] {
       return test.fail(c[0] + ": " + got.replace("\x1b", "ESC"));
     }
   }
   for bad in ["foo", "red green blue", "256", "#12345", "-2"] {
-    if (color.parse(bad).is_some()) {
+    if color.parse(bad).is_some() {
       return test.fail("not a color: " + bad);
     }
   }
@@ -1074,7 +1074,7 @@ function graph_roots_text(names: string[], parents: string[][]): string {
   let g = graph.graph_new(false);
   let out = "";
   for i in 0..names.len() {
-    let next = if (i + 1 < names.len()) { names[i + 1] } else { "" };
+    let next = if i + 1 < names.len() { names[i + 1] } else { "" };
     let next_root = i + 2 < names.len() && parents[i + 1].len() == 0;
     g = graph.update(g, names[i], parents[i], next, next_root);
     let (g1, prefix) = graph.show_commit(g);
@@ -1086,19 +1086,19 @@ function graph_roots_text(names: string[], parents: string[][]): string {
 }
 
 function test_graph_roots(): test.TestOutcome {
-  if (graph_roots_text(["child", "root", "other"], [["root"], [], []]) != "* child\n \\ \n  * root\n* other\n") {
+  if graph_roots_text(["child", "root", "other"], [["root"], [], []]) != "* child\n \\ \n  * root\n* other\n" {
     return test.fail("chain-root");
   }
-  if (graph_roots_text(["root"], [[]]) != "* root\n") {
+  if graph_roots_text(["root"], [[]]) != "* root\n" {
     return test.fail("single");
   }
-  if (graph_roots_text(["r0", "r1"], [[], []]) != "  * r0\n* r1\n") {
+  if graph_roots_text(["r0", "r1"], [[], []]) != "  * r0\n* r1\n" {
     return test.fail("two-roots");
   }
-  if (graph_roots_text(["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9"], [[], [], [], [], [], [], [], [], [], []]) != "* r0\n  * r1\n    * r2\n      * r3\n* r4\n  * r5\n    * r6\n      * r7\n  * r8\n* r9\n") {
+  if graph_roots_text(["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9"], [[], [], [], [], [], [], [], [], [], []]) != "* r0\n  * r1\n    * r2\n      * r3\n* r4\n  * r5\n    * r6\n      * r7\n  * r8\n* r9\n" {
     return test.fail("ten-roots");
   }
-  if (graph_roots_text(["merge", "side", "child", "root", "other"], [["child", "side"], [], ["root"], [], []]) != "*   merge\n|\\  \n| * side\n* child\n \\ \n  * root\n* other\n") {
+  if graph_roots_text(["merge", "side", "child", "root", "other"], [["child", "side"], [], ["root"], [], []]) != "*   merge\n|\\  \n| * side\n* child\n \\ \n  * root\n* other\n" {
     return test.fail("merge-root");
   }
   return test.pass();
@@ -1109,10 +1109,10 @@ function validation_pack(width: i32, kinds: i32[], bodies: u8[][]): string {
   let data: u8[] = [b'P', b'A', b'C', b'K', 0, 0, 0, 2, 0, 0, 0, bodies.len() as u8];
   for i in 0..bodies.len() {
     let size = bodies[i].len();
-    data = data.append((kinds[i] << 4 | size & 15 | (if (size >= 16) { 128 } else { 0 })) as u8);
+    data = data.append((kinds[i] << 4 | size & 15 | (if size >= 16 { 128 } else { 0 })) as u8);
     size >>= 4;
-    while (size > 0) {
-      data = data.append((size & 127 | (if (size >= 128) { 128 } else { 0 })) as u8);
+    while size > 0 {
+      data = data.append((size & 127 | (if size >= 128 { 128 } else { 0 })) as u8);
       size >>= 7;
     }
     data = data.concat(zlib_of(bodies[i]));
@@ -1122,7 +1122,7 @@ function validation_pack(width: i32, kinds: i32[], bodies: u8[][]): string {
 
 function test_pack_policy(): test.TestOutcome {
   let p = checkpack.policy();
-  if (checkpack.level(p, "missingAuthor") != 2 || checkpack.level(p, "hasDot") != 2 || checkpack.level(p, "badFilemode") != 1 || checkpack.level(p, "extraHeaderEntry") != 0) {
+  if checkpack.level(p, "missingAuthor") != 2 || checkpack.level(p, "hasDot") != 2 || checkpack.level(p, "badFilemode") != 1 || checkpack.level(p, "extraHeaderEntry") != 0 {
     return test.fail("the default severities");
   }
   for text in ["missingAuthor=unknown", "doesNotExist=warn", "missingAuthor", "nulInHeader=warn", "unterminatedHeader=ignore", "missingAuthor=IGNORE"] {
@@ -1133,7 +1133,7 @@ function test_pack_policy(): test.TestOutcome {
   let Ok(changed) = checkpack.configure(p, "MISSINGAUTHOR:ignore | missingCommitter=warn,missingAuthor=error") else {
     return test.fail("the policy separators and message names");
   };
-  if (checkpack.level(changed, "missingAuthor") != 2 || checkpack.level(changed, "missingCommitter") != 1 || checkpack.level(p, "missingCommitter") != 2) {
+  if checkpack.level(changed, "missingAuthor") != 2 || checkpack.level(changed, "missingCommitter") != 1 || checkpack.level(p, "missingCommitter") != 2 {
     return test.fail("the last override or the original policy");
   }
   return test.pass();
@@ -1151,20 +1151,20 @@ function test_pack_validation(): test.TestOutcome {
     let Ok(built) = index.build(validation_pack(width, [1], [body]), index.options(width)) else {
       return test.fail("a structurally sound commit pack");
     };
-    if (!checkpack.validate(built, width, p, no_local).ok) {
+    if !checkpack.validate(built, width, p, no_local).ok {
       return test.fail("fsck requires a child that is outside the pack");
     }
     let absent = checkpack.validate(built, width, strict, no_local);
-    if (absent.ok || absent.lines != ["fatal: did not receive expected object " + unknown]) {
+    if absent.ok || absent.lines != ["fatal: did not receive expected object " + unknown] {
       return test.fail("strict accepts a missing tree");
     }
-    let external = (name: string): Option[objects.Object] => if (name == unknown) { Some(objects.Object { kind: "tree", body: [] }) } else { None };
-    if (!checkpack.validate(built, width, strict, external).ok) {
+    let external = (name: string): Option[objects.Object] => if name == unknown { Some(objects.Object { kind: "tree", body: [] }) } else { None };
+    if !checkpack.validate(built, width, strict, external).ok {
       return test.fail("strict rejects a local tree");
     }
     let wrong = (name: string): Option[objects.Object] => Some(objects.Object { kind: "blob", body: [] });
     let bad = checkpack.validate(built, width, strict, wrong);
-    if (bad.ok || bad.lines != ["fatal: object " + unknown + ": expected type tree, found blob"]) {
+    if bad.ok || bad.lines != ["fatal: object " + unknown + ": expected type tree, found blob"] {
       return test.fail("strict accepts a wrong local type");
     }
     let empty = objects.hash_of(width, "tree", []);
@@ -1177,32 +1177,32 @@ function test_pack_validation(): test.TestOutcome {
     };
     let second = checkpack.validate(people, width, ignore_author, no_local);
     let name = objects.hash_of(width, "commit", missing_people);
-    if (second.ok || second.lines != ["error: object " + name + ": missingCommitter: invalid format - expected 'committer' line", "fatal: fsck error in packed object"]) {
+    if second.ok || second.lines != ["error: object " + name + ": missingCommitter: invalid format - expected 'committer' line", "fatal: fsck error in packed object"] {
       return test.fail("ignoring the author hides the invalid committer");
     }
     let Ok(warn_committer) = checkpack.configure(ignore_author, "missingCommitter=warn") else {
       return test.fail("the committer override");
     };
     let warned = checkpack.validate(people, width, warn_committer, no_local);
-    if (!warned.ok || warned.lines != ["warning: object " + name + ": missingCommitter: invalid format - expected 'committer' line"]) {
+    if !warned.ok || warned.lines != ["warning: object " + name + ": missingCommitter: invalid format - expected 'committer' line"] {
       return test.fail("the committer warning");
     }
     let child = entry("160000", "sub".bytes(), unknown);
     let Ok(gitlink) = index.build(validation_pack(width, [2], [child]), index.options(width)) else {
       return test.fail("the gitlink control pack");
     };
-    if (!checkpack.validate(gitlink, width, strict, no_local).ok) {
+    if !checkpack.validate(gitlink, width, strict, no_local).ok {
       return test.fail("strict requires submodule objects in the parent repository");
     }
-    let thin = unhex(if (width == objects.SHA1) { "5041434b0000000200000001f309fcd4989c0b35a94fc0ab7a3c52a38a4edcf9b41a789ce3ed63ac2f294a4d553049b230324d493633314a4e324b4db24c343033483535494ab34831b334b2b0484b4a4d35b13430e14a2c2dc9c82f527054b0497448ad48cc2dc849d54bcecfb5533034378002056d10c90514cdcd2c294925a0981fa29a2b37b5b838313d950b0062c029b9623034ffdbfaf7351ce9c45beebf91dc2da8b4bb" } else { "5041434b0000000200000001fb0a8852a07594e754ec4da1364f849d77a9937fb23dab9d0782f7a8930251ce282d789c7dca410ac230108561dc06bc43762e04c92493a603227a944c3251c1d0d24670e76d3ca715baf62dfec5e3db7e36ef3689e84e0a102358eb93771d15486030a3cf7deebd94486c7c60ef18909189c951ce01b3a4c55b50f1d96ec3a42ffa18cff28a757cc8210df5a42198757affab5ade7a6f4d56bcfbaf5595798e57515f6f0530407a965ddc4eebc785d72a4ec51ebe2ce30236886d7a9713a1a5e2ea3c168eb2fe" });
+    let thin = unhex(if width == objects.SHA1 { "5041434b0000000200000001f309fcd4989c0b35a94fc0ab7a3c52a38a4edcf9b41a789ce3ed63ac2f294a4d553049b230324d493633314a4e324b4db24c343033483535494ab34831b334b2b0484b4a4d35b13430e14a2c2dc9c82f527054b0497448ad48cc2dc849d54bcecfb5533034378002056d10c90514cdcd2c294925a0981fa29a2b37b5b838313d950b0062c029b9623034ffdbfaf7351ce9c45beebf91dc2da8b4bb" } else { "5041434b0000000200000001fb0a8852a07594e754ec4da1364f849d77a9937fb23dab9d0782f7a8930251ce282d789c7dca410ac230108561dc06bc43762e04c92493a603227a944c3251c1d0d24670e76d3ca715baf62dfec5e3db7e36ef3689e84e0a102358eb93771d15486030a3cf7deebd94486c7c60ef18909189c951ce01b3a4c55b50f1d96ec3a42ffa18cff28a757cc8210df5a42198757affab5ade7a6f4d56bcfbaf5595798e57515f6f0530407a965ddc4eebc785d72a4ec51ebe2ce30236886d7a9713a1a5e2ea3c168eb2fe" });
     let old_body = "not a commit\n".bytes();
     let old_name = objects.hash_of(width, "commit", old_body);
-    let old_object = (name: string): Option[objects.Object] => if (name == old_name) { Some(objects.Object { kind: "commit", body: old_body }) } else { None };
+    let old_object = (name: string): Option[objects.Object] => if name == old_name { Some(objects.Object { kind: "commit", body: old_body }) } else { None };
     let raw = width;
     let Ok(completed) = index.build_with(pack.text_of(thin), index.options(width), (data: string, offsets: i64[]): string[][] => [index.names_part(data, offsets, 0, offsets.len() - 1, raw)], old_object) else {
       return test.fail("the thin control pack");
     };
-    if (completed.input_count != 1 || completed.data.as_bytes()[11] != 2 || !checkpack.validate(completed, width, strict, old_object).ok) {
+    if completed.input_count != 1 || completed.data.as_bytes()[11] != 2 || !checkpack.validate(completed, width, strict, old_object).ok {
       return test.fail("an old delta base receives new-object checks");
     }
     let blob = "hello\n".bytes();
@@ -1213,14 +1213,14 @@ function test_pack_validation(): test.TestOutcome {
       return test.fail("the tag control pack");
     };
     let refused_tag = checkpack.validate(bad_tag, width, p, no_local);
-    if (refused_tag.ok || refused_tag.lines != ["error: object " + target + " is a blob, not a tree", "error: bad tag pointer to " + target + " in " + tag_name, "fatal: invalid tag"]) {
+    if refused_tag.ok || refused_tag.lines != ["error: object " + target + " is a blob, not a tree", "error: bad tag pointer to " + target + " in " + tag_name, "fatal: invalid tag"] {
       return test.fail("a tag with a wrong target type");
     }
     let Ok(forward) = index.build(validation_pack(width, [4, 3], [tag, blob]), index.options(width)) else {
       return test.fail("the forward tag control pack");
     };
     let refused_forward = checkpack.validate(forward, width, p, no_local);
-    if (refused_forward.ok || refused_forward.lines != ["error: object " + target + " is a tree, not a blob", "fatal: invalid blob object " + target]) {
+    if refused_forward.ok || refused_forward.lines != ["error: object " + target + " is a tree, not a blob", "fatal: invalid blob object " + target] {
       return test.fail("a tag before its wrong target");
     }
   }
@@ -1230,27 +1230,27 @@ function test_pack_validation(): test.TestOutcome {
 function test_special_blobs(): test.TestOutcome {
   for url in ["-evil", "../%0aevil", "..//evil", "https://example.com/%0aevil", "http://example.com:0/x", "https://example.com:65536/x", "https://example.com:bad/x", "http:///x", "http://bad host/x", "http://example.com/%zz", "http://example.com/../x", "http://example.com/%2e%2e/x"] {
     let found = checkblob.inspect("gitmodules", ("[submodule \"x\"]\nurl = " + url + "\n").bytes());
-    if (found.len() != 1 || found[0].id != "gitmodulesUrl") {
+    if found.len() != 1 || found[0].id != "gitmodulesUrl" {
       return test.fail("accepted submodule URL: " + url);
     }
   }
   for url in ["https://example.com/x", "../x", "./x", "git://example.com/x", "ssh://host/x", "http://user:pass@host:80/x", "https://[::1]:443/x", "http://host/a/../x", "http://host/a/./x", "https::https://host/x", "http::file:///x", "http://host:00080/x"] {
-    if (checkblob.inspect("gitmodules", ("[submodule \"x\"]\nurl = " + url + "\n").bytes()).len() != 0) {
+    if checkblob.inspect("gitmodules", ("[submodule \"x\"]\nurl = " + url + "\n").bytes()).len() != 0 {
       return test.fail("refused submodule URL: " + url);
     }
   }
   let invalid = checkblob.inspect("gitmodules", "[submodule \"x\"\nurl = -evil\n".bytes());
-  if (invalid.len() != 1 || invalid[0].id != "gitmodulesParse") {
+  if invalid.len() != 1 || invalid[0].id != "gitmodulesParse" {
     return test.fail("values after an invalid config header");
   }
   let later = checkblob.inspect("gitmodules", "[submodule \"x\"]\nurl = -evil\nbad = \"unclosed\n".bytes());
-  if (later.len() != 2 || later[0].id != "gitmodulesUrl" || later[1].id != "gitmodulesParse") {
+  if later.len() != 2 || later[0].id != "gitmodulesUrl" || later[1].id != "gitmodulesParse" {
     return test.fail("a value before a config error");
   }
-  if (checkblob.inspect("gitattributes", "x".repeat(2047).bytes()).len() != 0 || checkblob.inspect("gitattributes", "x".repeat(2048).bytes()).len() != 1) {
+  if checkblob.inspect("gitattributes", "x".repeat(2047).bytes()).len() != 0 || checkblob.inspect("gitattributes", "x".repeat(2048).bytes()).len() != 1 {
     return test.fail("the attribute line boundary");
   }
-  if (checkblob.inspect("gitattributes", ("x\x00" + "y".repeat(2048)).bytes()).len() != 0) {
+  if checkblob.inspect("gitattributes", ("x\x00" + "y".repeat(2048)).bytes()).len() != 0 {
     return test.fail("attributes after NUL");
   }
   return test.pass();
@@ -1268,26 +1268,26 @@ function test_deferred_blobs(): test.TestOutcome {
       return test.fail("the deferred pack");
     };
     let checked = checkpack.validate(first, width, p, no_local);
-    if (!checked.ok || checked.delayed.len() != 1 || checked.lines.len() != 0) {
+    if !checked.ok || checked.delayed.len() != 1 || checked.lines.len() != 0 {
       return test.fail("the blob before its tree");
     }
     let deferred = checkpack.queued(first, width, p, checked.delayed, no_local, true, true);
-    if (deferred.ok || deferred.lines != ["error: object " + name + ": gitmodulesUrl: disallowed submodule url: -evil", "fatal: fsck error in pack objects"]) {
+    if deferred.ok || deferred.lines != ["error: object " + name + ": gitmodulesUrl: disallowed submodule url: -evil", "fatal: fsck error in pack objects"] {
       return test.fail("the deferred URL refusal");
     }
     let absent = checkpack.queued(first, width, p, checked.delayed, no_local, true, false);
-    if (!absent.ok || absent.missing_modules != [name] || absent.lines.len() != 0) {
+    if !absent.ok || absent.missing_modules != [name] || absent.lines.len() != 0 {
       return test.fail("a pack without a matching index name");
     }
     let outside = checkpack.queued(first, width, p, checked.delayed, no_local, false, true);
-    if (outside.ok || outside.lines != ["fatal: cannot perform queued object checks outside of a repository"]) {
+    if outside.ok || outside.lines != ["fatal: cannot perform queued object checks outside of a repository"] {
       return test.fail("deferred checks outside a repository");
     }
     let Ok(last) = index.build(validation_pack(width, [2, 3], [tree, blob]), index.options(width)) else {
       return test.fail("the immediate pack");
     };
     let immediate = checkpack.validate(last, width, p, no_local);
-    if (immediate.ok || immediate.lines != ["error: object " + name + ": gitmodulesUrl: disallowed submodule url: -evil", "fatal: fsck error in packed object"]) {
+    if immediate.ok || immediate.lines != ["error: object " + name + ": gitmodulesUrl: disallowed submodule url: -evil", "fatal: fsck error in packed object"] {
       return test.fail("the blob after its tree");
     }
   }
@@ -1304,41 +1304,41 @@ function merged_text(o: merge.Options, driver: string, marker: i32, inner: bool,
 function test_merge_text(): test.TestOutcome {
   let o = merge.defaults();
   let text = (base: string, ours: string, theirs: string): string => merged_text(o, "text", 7, false, base, ours, theirs);
-  if (text("a\nb\nc\nd\ne\n", "A\nb\nc\nd\ne\n", "a\nb\nc\nd\nE\n") != "0:A\nb\nc\nd\nE\n") {
+  if text("a\nb\nc\nd\ne\n", "A\nb\nc\nd\ne\n", "a\nb\nc\nd\nE\n") != "0:A\nb\nc\nd\nE\n" {
     return test.fail("a clean merge");
   }
-  if (text("a\nb\nc\nd\ne\n", "a\nb\nO\nd\ne\n", "a\nb\nT\nd\ne\n") != "1:a\nb\n<<<<<<< ours\nO\n=======\nT\n>>>>>>> theirs\nd\ne\n") {
+  if text("a\nb\nc\nd\ne\n", "a\nb\nO\nd\ne\n", "a\nb\nT\nd\ne\n") != "1:a\nb\n<<<<<<< ours\nO\n=======\nT\n>>>>>>> theirs\nd\ne\n" {
     return test.fail("a conflict");
   }
   // The line that the two sides add is not in the conflict.
-  if (text("a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\nx\n<<<<<<< ours\ny\n=======\nz\n>>>>>>> theirs\nc\n") {
+  if text("a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\nx\n<<<<<<< ours\ny\n=======\nz\n>>>>>>> theirs\nc\n" {
     return test.fail("the zealous refinement");
   }
   // Two conflicts with three lines between them are one conflict.
-  if (text("1\n2\n3\n4\n5\n6\n7\n8\n", "1\nA\n3\n4\n5\nB\n7\n8\n", "1\nX\n3\n4\n5\nY\n7\n8\n") != "1:1\n<<<<<<< ours\nA\n3\n4\n5\nB\n=======\nX\n3\n4\n5\nY\n>>>>>>> theirs\n7\n8\n") {
+  if text("1\n2\n3\n4\n5\n6\n7\n8\n", "1\nA\n3\n4\n5\nB\n7\n8\n", "1\nX\n3\n4\n5\nY\n7\n8\n") != "1:1\n<<<<<<< ours\nA\n3\n4\n5\nB\n=======\nX\n3\n4\n5\nY\n>>>>>>> theirs\n7\n8\n" {
     return test.fail("two conflicts that are near");
   }
   let diff3 = merge.Options { ...o, style: linediff.STYLE_DIFF3 };
-  if (merged_text(diff3, "text", 7, false, "a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\n<<<<<<< ours\nx\ny\n||||||| base\nb\n=======\nx\nz\n>>>>>>> theirs\nc\n") {
+  if merged_text(diff3, "text", 7, false, "a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\n<<<<<<< ours\nx\ny\n||||||| base\nb\n=======\nx\nz\n>>>>>>> theirs\nc\n" {
     return test.fail("the style diff3");
   }
   let zdiff3 = merge.Options { ...o, style: linediff.STYLE_ZDIFF3 };
-  if (merged_text(zdiff3, "text", 7, false, "a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\nx\n<<<<<<< ours\ny\n||||||| base\nb\n=======\nz\n>>>>>>> theirs\nc\n") {
+  if merged_text(zdiff3, "text", 7, false, "a\nb\nc\n", "a\nx\ny\nc\n", "a\nx\nz\nc\n") != "1:a\nx\n<<<<<<< ours\ny\n||||||| base\nb\n=======\nz\n>>>>>>> theirs\nc\n" {
     return test.fail("the style zdiff3");
   }
-  if (text("a\nb", "a\nO", "a\nT") != "1:a\n<<<<<<< ours\nO\n=======\nT\n>>>>>>> theirs\n") {
+  if text("a\nb", "a\nO", "a\nT") != "1:a\n<<<<<<< ours\nO\n=======\nT\n>>>>>>> theirs\n" {
     return test.fail("no line end at the end of the files");
   }
-  if (merged_text(diff3, "text", 7, false, "a\nb", "a\nO", "a\nT") != "1:a\n<<<<<<< ours\nO\n||||||| base\nb\n=======\nT\n>>>>>>> theirs\n") {
+  if merged_text(diff3, "text", 7, false, "a\nb", "a\nO", "a\nT") != "1:a\n<<<<<<< ours\nO\n||||||| base\nb\n=======\nT\n>>>>>>> theirs\n" {
     return test.fail("no line end at the end of the files, with the base");
   }
-  if (text("a\r\nb\r\nc\r\n", "a\r\nO\r\nc\r\n", "a\r\nT\r\nc\r\n") != "1:a\r\n<<<<<<< ours\r\nO\r\n=======\r\nT\r\n>>>>>>> theirs\r\nc\r\n") {
+  if text("a\r\nb\r\nc\r\n", "a\r\nO\r\nc\r\n", "a\r\nT\r\nc\r\n") != "1:a\r\n<<<<<<< ours\r\nO\r\n=======\r\nT\r\n>>>>>>> theirs\r\nc\r\n" {
     return test.fail("the line ends of the markers");
   }
-  if (merged_text(o, "text", 10, false, "a\nb\nc\n", "a\nO\nc\n", "a\nT\nc\n") != "1:a\n<<<<<<<<<< ours\nO\n==========\nT\n>>>>>>>>>> theirs\nc\n") {
+  if merged_text(o, "text", 10, false, "a\nb\nc\n", "a\nO\nc\n", "a\nT\nc\n") != "1:a\n<<<<<<<<<< ours\nO\n==========\nT\n>>>>>>>>>> theirs\nc\n" {
     return test.fail("the size of a marker");
   }
-  if (merged_text(o, "union", 7, false, "a\nb\nc\n", "a\nO\nc\n", "a\nT\nc\n") != "0:a\nO\nT\nc\n") {
+  if merged_text(o, "union", 7, false, "a\nb\nc\n", "a\nO\nc\n", "a\nT\nc\n") != "0:a\nO\nT\nc\n" {
     return test.fail("the driver union");
   }
   return test.pass();
@@ -1348,17 +1348,17 @@ function test_merge_binary(): test.TestOutcome {
   let o = merge.defaults();
   // A file that the merge cannot change keeps the first side, and the
   // base in the merge of two merge bases.
-  if (merged_text(o, "binary", 7, false, "b\n", "o\n", "t\n") != "2:o\n" || merged_text(o, "binary", 7, true, "b\n", "o\n", "t\n") != "0:b\n") {
+  if merged_text(o, "binary", 7, false, "b\n", "o\n", "t\n") != "2:o\n" || merged_text(o, "binary", 7, true, "b\n", "o\n", "t\n") != "0:b\n" {
     return test.fail("the driver binary");
   }
-  if (merged_text(o, "text", 7, false, "b\n", "o\x00\n", "t\n") != "2:o\x00\n" || merged_text(o, "union", 7, true, "b\n", "o\n", "t\x00\n") != "0:b\n") {
+  if merged_text(o, "text", 7, false, "b\n", "o\x00\n", "t\n") != "2:o\x00\n" || merged_text(o, "union", 7, true, "b\n", "o\n", "t\x00\n") != "0:b\n" {
     return test.fail("a content with a NUL");
   }
   let sizes: (string, i32, bool)[] = [(attr.UNSPECIFIED, 7, true), ("12", 12, true), (" +9", 9, true), ("0", 7, true), ("-3", 7, true), ("12x", 7, false), ("", 7, false), ("x", 7, false), (attr.SET, 7, false), (attr.UNSET, 7, false), ("99999999999", 7, false)];
   for c in sizes {
     let (value, want, sound) = c;
     let (size, ok) = merge.marker_size(value);
-    if (size != want || ok != sound) {
+    if size != want || ok != sound {
       return test.fail("the marker size of the value '" + value + "'");
     }
   }
@@ -1368,36 +1368,36 @@ function test_merge_binary(): test.TestOutcome {
 function test_merge_config(): test.TestOutcome {
   let read = (text: string): merge.Configured => merge.configured(config.Config { ...config.parse(text), file: ".git/config" }, merge.defaults(), "");
   let plain = read("");
-  if (plain.fatal != "" || !plain.o.renames || !plain.o.dir_renames || plain.o.dir_moves || plain.o.rename_limit != 7000 || plain.o.style != linediff.STYLE_MERGE || plain.o.algo.algorithm != linediff.HISTOGRAM) {
+  if plain.fatal != "" || !plain.o.renames || !plain.o.dir_renames || plain.o.dir_moves || plain.o.rename_limit != 7000 || plain.o.style != linediff.STYLE_MERGE || plain.o.algo.algorithm != linediff.HISTOGRAM {
     return test.fail("the settings with no configuration");
   }
   let set = read("[merge]\n\tconflictStyle = zdiff3\n\trenameLimit = 2k\n\trenames = false\n\tdirectoryRenames = true\n\tdefault = union\n[diff]\n\talgorithm = patience\n[merge \"mine\"]\n\tdriver = true\n\trecursive = binary\n");
-  if (set.fatal != "" || set.o.style != linediff.STYLE_ZDIFF3 || set.o.rename_limit != 2048 || set.o.renames || !set.o.dir_moves || set.o.default_driver != "union" || set.o.algo.algorithm != linediff.PATIENCE) {
+  if set.fatal != "" || set.o.style != linediff.STYLE_ZDIFF3 || set.o.rename_limit != 2048 || set.o.renames || !set.o.dir_moves || set.o.default_driver != "union" || set.o.algo.algorithm != linediff.PATIENCE {
     return test.fail("the settings of a configuration");
   }
   let Some(driver) = set.o.drivers.get("mine") else {
     return test.fail("missing configured merge driver");
   };
-  if (driver.command != Some("true") || driver.recursive != "binary") {
+  if driver.command != Some("true") || driver.recursive != "binary" {
     return test.fail("the command and recursive driver of a configuration");
   }
-  if (read("[diff]\n\trenames = copies\n[merge]\n\tdirectoryRenames = false\n\trenameLimit = 0\n").o.renames != true || read("[merge]\n\tdirectoryRenames = false\n").o.dir_renames || read("[merge]\n\trenameLimit = 0\n").o.rename_limit != 7000) {
+  if read("[diff]\n\trenames = copies\n[merge]\n\tdirectoryRenames = false\n\trenameLimit = 0\n").o.renames != true || read("[merge]\n\tdirectoryRenames = false\n").o.dir_renames || read("[merge]\n\trenameLimit = 0\n").o.rename_limit != 7000 {
     return test.fail("the renames of a configuration");
   }
-  if (read("[merge]\nrenameLimit = 010\n").o.rename_limit != 8 || read("[merge]\nrenameLimit = +0XfK\n").o.rename_limit != 15360) {
+  if read("[merge]\nrenameLimit = 010\n").o.rename_limit != 8 || read("[merge]\nrenameLimit = +0XfK\n").o.rename_limit != 15360 {
     return test.fail("octal and hexadecimal rename limits");
   }
   let style = read("[merge]\n\tconflictStyle = bogus\n");
-  if (style.error != "error: unknown style 'bogus' given for 'merge.conflictstyle'" || style.fatal != "bad config variable 'merge.conflictstyle' in file '.git/config' at line 2") {
+  if style.error != "error: unknown style 'bogus' given for 'merge.conflictstyle'" || style.fatal != "bad config variable 'merge.conflictstyle' in file '.git/config' at line 2" {
     return test.fail("a style that git does not know: " + style.error + " / " + style.fatal);
   }
-  if (read("[merge]\n\trenameLimit = abc\n").fatal != "bad numeric config value 'abc' for 'merge.renamelimit' in file .git/config: invalid unit" || read("[merge]\n\trenames = maybe\n").fatal != "bad boolean config value 'maybe' for 'merge.renames'" || read("[diff]\n\talgorithm = bogus\n").fatal != "unknown value for config 'diff.algorithm': bogus") {
+  if read("[merge]\n\trenameLimit = abc\n").fatal != "bad numeric config value 'abc' for 'merge.renamelimit' in file .git/config: invalid unit" || read("[merge]\n\trenames = maybe\n").fatal != "bad boolean config value 'maybe' for 'merge.renames'" || read("[diff]\n\talgorithm = bogus\n").fatal != "unknown value for config 'diff.algorithm': bogus" {
     return test.fail("the values that git refuses");
   }
-  if (plain.o.renormalize || !read("[merge]\n\trenormalize = true\n").o.renormalize || read("[merge]\n\trenormalize = false\n").o.renormalize) {
+  if plain.o.renormalize || !read("[merge]\n\trenormalize = true\n").o.renormalize || read("[merge]\n\trenormalize = false\n").o.renormalize {
     return test.fail("merge.renormalize");
   }
-  if (merge.configured(config.empty(), merge.defaults(), "5").o.verbosity != 5 || read("[merge]\n\tverbosity = 4\n").o.verbosity != 4) {
+  if merge.configured(config.empty(), merge.defaults(), "5").o.verbosity != 5 || read("[merge]\n\tverbosity = 4\n").o.verbosity != 4 {
     return test.fail("the verbosity");
   }
   return test.pass();
@@ -1409,7 +1409,7 @@ function test_strmap_order(): test.TestOutcome {
   let (two, places) = treediff.strmap_order(["aa", "zz"], 64);
   let (same, _) = treediff.strmap_order(["zz", "aa"], 64);
   let (other, _) = treediff.strmap_order(["d1", "d2"], 64);
-  if (two != ["zz", "aa"] || same != ["zz", "aa"] || other != ["d1", "d2"] || places != 64) {
+  if two != ["zz", "aa"] || same != ["zz", "aa"] || other != ["d1", "d2"] || places != 64 {
     return test.fail("the order of two keys");
   }
   let many: string[] = [];
@@ -1417,7 +1417,7 @@ function test_strmap_order(): test.TestOutcome {
     many = many.append("dir" + k.to_string());
   }
   let (grown, wide) = treediff.strmap_order(many, 64);
-  if (wide != 256 || grown.len() != 52 || grown == many) {
+  if wide != 256 || grown.len() != 52 || grown == many {
     return test.fail("a table that grows");
   }
   return test.pass();

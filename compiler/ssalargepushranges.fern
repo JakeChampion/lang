@@ -11,7 +11,7 @@ pub function capacities(): i32[] {
   let quarter = 131072;
   for index in 0..45 {
     result = result.append((4 + index % 4) * quarter);
-    if (index % 4 == 3) {
+    if index % 4 == 3 {
       quarter *= 2;
     }
   }
@@ -20,7 +20,7 @@ pub function capacities(): i32[] {
 
 function class_at(n: i32, bins: i32[]): i32 {
   for at in 0..bins.len() {
-    if (n <= bins[at]) {
+    if n <= bins[at] {
       return at;
     }
   }
@@ -28,12 +28,12 @@ function class_at(n: i32, bins: i32[]): i32 {
 }
 
 pub function expected_class(r: Interval): i32 {
-  if (!valid(r)) {
+  if !valid(r) {
     return -1;
   }
   let bins = capacities();
   let low = class_at(r.low, bins);
-  return if (low == class_at(r.high, bins)) { low } else { -1 };
+  return if low == class_at(r.high, bins) { low } else { -1 };
 }
 
 pub function intervals(): Interval[] {
@@ -41,8 +41,8 @@ pub function intervals(): Interval[] {
   let low = 0;
   for cap in capacities() {
     let cut = 524288 as i64;
-    while (cut <= cap as i64) {
-      if (cut > low as i64) {
+    while cut <= cap as i64 {
+      if cut > low as i64 {
         result = result.append(Interval { low: low, high: cut as i32 - 1 });
         low = cut as i32;
       }
@@ -57,7 +57,7 @@ pub function intervals(): Interval[] {
 function highest(n: i64): i32 {
   let rest = n;
   let bit = -1;
-  while (rest > 0) {
+  while rest > 0 {
     rest /= 2 as i64;
     bit += 1;
   }
@@ -65,13 +65,13 @@ function highest(n: i64): i32 {
 }
 
 pub function rounded(r: Interval): i64 {
-  if (!valid(r)) {
+  if !valid(r) {
     return -(1 as i64);
   }
   let low = cmp.max(r.low, 524288) as i64;
   let high = cmp.max(r.high, 524288) as i64;
   let bit = highest(low);
-  if (bit != highest(high)) {
+  if bit != highest(high) {
     return -(1 as i64);
   }
   let quantum = 131072 as i64;
@@ -80,5 +80,5 @@ pub function rounded(r: Interval): i64 {
   }
   let a = ((low - 1 as i64) / quantum + 1 as i64) * quantum;
   let b = ((high - 1 as i64) / quantum + 1 as i64) * quantum;
-  return if (a == b) { a } else { -(1 as i64) };
+  return if a == b { a } else { -(1 as i64) };
 }

@@ -46,14 +46,14 @@ pub function seeked(env: jni.Env, thiz: usize, mp: usize): () {
 function app_main(ctx: usize): usize {
   let uri = intents.current_extra(ctx, "uri");
   let error_uri = intents.current_extra(ctx, "error_uri");
-  let first = App { ctx: ctx, media: None, window: None, uri: uri, error_uri: if (error_uri.len() == 0) { uri + ".missing" } else { error_uri }, phase: 0, round: 0, paused_ms: 0i64, wait_ns: 0i64, deadline_ns: clock.monotonic_nanos() + 30000000000i64, timestamps: 0, rendered: false, done: false, sped_ns: 0i64 };
+  let first = App { ctx: ctx, media: None, window: None, uri: uri, error_uri: if error_uri.len() == 0 { uri + ".missing" } else { error_uri }, phase: 0, round: 0, paused_ms: 0i64, wait_ns: 0i64, deadline_ns: clock.monotonic_nanos() + 30000000000i64, timestamps: 0, rendered: false, done: false, sped_ns: 0i64 };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => 10);
   let _ = close(last);
   return 0 as usize;
 }
 
 function close(own s: App): App {
-  match (s.media) {
+  match s.media {
     Some(p) => {
       player.close(s.ctx, p);
     },
@@ -68,7 +68,7 @@ function fail(own s: App, message: string): App {
 }
 
 function create(own s: App, window: android.Window): App {
-  match (player.new(s.ctx, "dev.fern.playertest.Missing")) {
+  match player.new(s.ctx, "dev.fern.playertest.Missing") {
     None => {},
     _ => {
       return fail(s, "missing listener accepted");
@@ -78,13 +78,13 @@ function create(own s: App, window: android.Window): App {
     return fail(s, "player construction");
   };
   s = App { ...s, media: Some(p), window: Some(window) };
-  if (player.open(s.ctx, p, "") || player.seek(s.ctx, p, -1i64, player.Exact)) {
+  if player.open(s.ctx, p, "") || player.seek(s.ctx, p, -1i64, player.Exact) {
     return fail(s, "invalid argument accepted");
   }
-  if (!player.show(s.ctx, p, window)) {
+  if !player.show(s.ctx, p, window) {
     return fail(s, "surface");
   }
-  if (!player.open(s.ctx, p, s.uri)) {
+  if !player.open(s.ctx, p, s.uri) {
     return fail(s, "source");
   }
   log.warn("playertest: opened");
@@ -97,70 +97,70 @@ function ready(own s: App): App {
   };
   let (width, height) = player.video_size(s.ctx, p);
   let duration = player.duration_ms(s.ctx, p);
-  if (width != 320 || height != 240 || duration < 3900i64 || duration > 4100i64) {
+  if width != 320 || height != 240 || duration < 3900i64 || duration > 4100i64 {
     return fail(s, "track dimensions or duration");
   }
   for _ in 0..2000 {
     let _ = player.position_ms(s.ctx, p);
   }
-  if (!player.start(s.ctx, p)) {
+  if !player.start(s.ctx, p) {
     return fail(s, "start");
   }
-  if (!player.set_next(s.ctx, p, None)) {
+  if !player.set_next(s.ctx, p, None) {
     return fail(s, "no next player");
   }
   log.warn("playertest: prepared round=" + s.round.to_string() + " duration_ms=" + duration.to_string());
-  if (s.round == 0) {
+  if s.round == 0 {
     return App { ...s, phase: 1 };
   }
   // The second round plays at twice the speed, so it ends in about two
   // seconds of the four of the track.
-  if (player.set_speed(s.ctx, p, 0.0f32) || player.set_speed(s.ctx, p, 8.0f32)) {
+  if player.set_speed(s.ctx, p, 0.0f32) || player.set_speed(s.ctx, p, 8.0f32) {
     return fail(s, "a speed out of range accepted");
   }
-  if (!player.set_speed(s.ctx, p, 2.0f32)) {
+  if !player.set_speed(s.ctx, p, 2.0f32) {
     return fail(s, "speed");
   }
   return App { ...s, phase: 4, sped_ns: clock.monotonic_nanos() };
 }
 
 function tick(own s: App): App {
-  if (s.done) {
+  if s.done {
     return s;
   }
   let Some(p) = s.media else {
     return s;
   };
   let now = clock.monotonic_nanos();
-  if (now > s.deadline_ns) {
+  if now > s.deadline_ns {
     return fail(s, "timeout");
   }
-  if (s.phase == 0 || s.phase == 3 || s.phase == 5) {
+  if s.phase == 0 || s.phase == 3 || s.phase == 5 {
     return s;
   }
   let pos = player.position_ms(s.ctx, p);
-  if (s.phase == 1 && pos >= 400i64) {
-    if (!player.pause(s.ctx, p)) {
+  if s.phase == 1 && pos >= 400i64 {
+    if !player.pause(s.ctx, p) {
       return fail(s, "pause");
     }
     let paused = player.position_ms(s.ctx, p);
     log.warn("playertest: paused position_ms=" + paused.to_string());
     return App { ...s, phase: 2, paused_ms: paused, wait_ns: now + 1000000000i64 };
   }
-  if (s.phase == 2 && now >= s.wait_ns) {
+  if s.phase == 2 && now >= s.wait_ns {
     return pause_done(s, p, pos);
   }
-  if (s.phase == 4) {
+  if s.phase == 4 {
     return sample_timestamp(s, p, pos, now);
   }
   return s;
 }
 
 function pause_done(own s: App, p: player.Player, pos: i64): App {
-  if (pos > s.paused_ms + 40i64 || pos < s.paused_ms || player.playing(s.ctx, p)) {
+  if pos > s.paused_ms + 40i64 || pos < s.paused_ms || player.playing(s.ctx, p) {
     return fail(s, "position advanced during pause");
   }
-  if (!player.seek(s.ctx, p, 1500i64, player.Exact)) {
+  if !player.seek(s.ctx, p, 1500i64, player.Exact) {
     return fail(s, "seek request");
   }
   log.warn("playertest: pause stable");
@@ -168,14 +168,14 @@ function pause_done(own s: App, p: player.Player, pos: i64): App {
 }
 
 function sample_timestamp(own s: App, p: player.Player, pos: i64, now: i64): App {
-  match (player.timestamp(s.ctx, p)) {
+  match player.timestamp(s.ctx, p) {
     Some(anchor) => {
       let delta = anchor.media_us - pos * 1000i64;
       let age = now - anchor.monotonic_ns;
-      if (delta < -500000i64 || delta > 500000i64 || age < -2000000000i64 || age > 2000000000i64) {
+      if delta < -500000i64 || delta > 500000i64 || age < -2000000000i64 || age > 2000000000i64 {
         return fail(s, "platform timeline anchor");
       }
-      if (s.timestamps == 0) {
+      if s.timestamps == 0 {
         log.warn("playertest: timestamp media_us=" + anchor.media_us.to_string() + " monotonic_ns=" + anchor.monotonic_ns.to_string());
       }
       return App { ...s, timestamps: s.timestamps + 1 };
@@ -187,14 +187,14 @@ function sample_timestamp(own s: App, p: player.Player, pos: i64, now: i64): App
 }
 
 function seek_done(own s: App): App {
-  if (s.phase != 3) {
+  if s.phase != 3 {
     return fail(s, "unexpected seek callback");
   }
   let Some(p) = s.media else {
     return fail(s, "seek without player");
   };
   let pos = player.position_ms(s.ctx, p);
-  if (pos < 1420i64 || pos > 1580i64 || !player.start(s.ctx, p)) {
+  if pos < 1420i64 || pos > 1580i64 || !player.start(s.ctx, p) {
     return fail(s, "seek position or resume");
   }
   log.warn("playertest: seeked position_ms=" + pos.to_string());
@@ -205,23 +205,23 @@ function complete(own s: App): App {
   let Some(p) = s.media else {
     return fail(s, "completion without player");
   };
-  if (s.phase != 4 || !s.rendered || s.timestamps == 0 || player.position_ms(s.ctx, p) < 3900i64) {
+  if s.phase != 4 || !s.rendered || s.timestamps == 0 || player.position_ms(s.ctx, p) < 3900i64 {
     return fail(s, "completion state");
   }
   log.warn("playertest: completed round=" + s.round.to_string());
-  if (s.round == 1) {
+  if s.round == 1 {
     let took_ms = (clock.monotonic_nanos() - s.sped_ns) / 1000000i64;
     log.warn("playertest: speed took_ms=" + took_ms.to_string());
-    if (took_ms > 3500i64) {
+    if took_ms > 3500i64 {
       return fail(s, "the track at twice the speed took " + took_ms.to_string() + " ms");
     }
   }
-  if (s.round == 0) {
+  if s.round == 0 {
     player.stop(s.ctx, p);
     let Some(w) = s.window else {
       return fail(s, "missing window");
     };
-    if (!player.show(s.ctx, p, w) || !player.open(s.ctx, p, s.uri)) {
+    if !player.show(s.ctx, p, w) || !player.open(s.ctx, p, s.uri) {
       return fail(s, "player reuse");
     }
     return App { ...s, round: 1, phase: 0, rendered: false, timestamps: 0 };
@@ -231,7 +231,7 @@ function complete(own s: App): App {
   let Some(bad) = player.new(s.ctx, CLASS) else {
     return fail(s, "error player construction");
   };
-  if (bad.slot == p.slot || bad.slot < 0) {
+  if bad.slot == p.slot || bad.slot < 0 {
     player.close(s.ctx, bad);
     return fail(s, "the slot of the second player");
   }
@@ -240,14 +240,14 @@ function complete(own s: App): App {
   // Android retries an HTTP source for about 30 seconds before it reports
   // the error.
   s = App { ...s, media: Some(bad), phase: 5, deadline_ns: clock.monotonic_nanos() + 60000000000i64 };
-  if (!player.open(s.ctx, bad, s.error_uri)) {
+  if !player.open(s.ctx, bad, s.error_uri) {
     return fail(s, "error source preparation");
   }
   return s;
 }
 
 function change(own s: App, event: player.Change): App {
-  match (event) {
+  match event {
     player.Prepared => {
       return ready(s);
     },
@@ -262,7 +262,7 @@ function change(own s: App, event: player.Change): App {
       return App { ...s, rendered: true };
     },
     player.Failed(what, extra) => {
-      if (s.phase != 5) {
+      if s.phase != 5 {
         return fail(s, "platform error " + what.to_string() + "/" + extra.to_string());
       }
       log.warn("playertest: expected error " + what.to_string() + "/" + extra.to_string());
@@ -276,23 +276,23 @@ function change(own s: App, event: player.Change): App {
 }
 
 function step(own s: App, event: android.Event): App {
-  if (s.done) {
+  if s.done {
     return s;
   }
   if let Some(value) = player.event(event) {
     if let Some(p) = s.media {
       // In phase 5 the first player can have sent an event before its
       // close. A wrong slot then leaves the error with no answer.
-      if (!p.sent(event) && s.phase == 5) {
+      if !p.sent(event) && s.phase == 5 {
         return s;
       }
-      if (!p.sent(event)) {
+      if !p.sent(event) {
         return fail(s, "an event of another player");
       }
     }
     return change(s, value);
   }
-  match (event) {
+  match event {
     android.WindowCreated(w) => {
       return create(s, w);
     },

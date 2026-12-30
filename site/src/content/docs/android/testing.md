@@ -30,7 +30,7 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
 }
 
 function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Add => {
       return Model { count: m.count + 1 };
     }

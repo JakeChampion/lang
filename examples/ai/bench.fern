@@ -19,7 +19,7 @@ function count_of(name: string, text: string, least: i32): Result[i32, string] {
   let Ok(n) = text.parse[i32]() else {
     return Err(name + " must be a number");
   };
-  if (n < least) {
+  if n < least {
     return Err(name + " must not be less than " + least.to_string());
   }
   return Ok(n);
@@ -27,13 +27,13 @@ function count_of(name: string, text: string, least: i32): Result[i32, string] {
 
 // The plan `p` with the option `name` set to `value`.
 function with_option(p: Plan, name: string, value: string): Result[Plan, string] {
-  if (name == "--runs") {
+  if name == "--runs" {
     return Ok(Plan { ...p, runs: count_of(name, value, 1)? });
   }
-  if (name == "--warm") {
+  if name == "--warm" {
     return Ok(Plan { ...p, warm: count_of(name, value, 0)? });
   }
-  if (name == "--fact" && value.contains("=")) {
+  if name == "--fact" && value.contains("=") {
     return Ok(Plan { ...p, facts: p.facts.append(value) });
   }
   return Err(USAGE);
@@ -44,11 +44,11 @@ function with_option(p: Plan, name: string, value: string): Result[Plan, string]
 function plan(a: [string]): Result[Plan, string] {
   let p = Plan { runs: 5, warm: 1, facts: [], command: [] };
   let i = 1;
-  while (i + 1 < a.len() && a[i].starts_with("--")) {
+  while i + 1 < a.len() && a[i].starts_with("--") {
     p = with_option(p, a[i], a[i + 1])?;
     i += 2;
   }
-  if (i >= a.len()) {
+  if i >= a.len() {
     return Err(USAGE);
   }
   let command: string[] = [];
@@ -65,11 +65,11 @@ struct Part { key: string, value: f64 }
 function parts(text: string): Result[Part[], string] {
   let found = "";
   for line in text.split("\n") {
-    if (line.starts_with("stats: ")) {
+    if line.starts_with("stats: ") {
       found = line.drop(7);
     }
   }
-  if (found == "") {
+  if found == "" {
     return Err("the command printed no line that starts with \"stats: \"");
   }
   let out: Part[] = [];
@@ -94,7 +94,7 @@ function measured(command: [string]): Result[Part[], string] {
   let Ok(out) = process.run(command[0], rest, "") else {
     return Err("the program cannot run " + command[0]);
   };
-  if (out.status != 0) {
+  if out.status != 0 {
     return Err("the command ended with the status " + out.status.to_string() + ": " + utf8.from_bytes_lossy(out.stderr).trim());
   }
   return parts(utf8.from_bytes_lossy(out.stdout));
@@ -103,7 +103,7 @@ function measured(command: [string]): Result[Part[], string] {
 // A number of the record. A whole number has no decimal point.
 function number(x: f64): string {
   let whole = x as i64;
-  if (whole as f64 == x) {
+  if whole as f64 == x {
     return whole.to_string();
   }
   return x.to_string();
@@ -111,7 +111,7 @@ function number(x: f64): string {
 
 // The median, the least and the most of the values, as a JSON object.
 function spread(values: f64[]): string {
-  let sorted = cmp.sort_by(values, (a: f64, b: f64) => if (a < b) { -1 } else if (a > b) { 1 } else { 0 });
+  let sorted = cmp.sort_by(values, (a: f64, b: f64) => if a < b { -1 } else if a > b { 1 } else { 0 });
   let last = sorted.len() - 1;
   let median = (sorted[last / 2] + sorted[(last + 1) / 2]) / 2.0;
   return "{\"median\":" + number(median) + ",\"least\":" + number(sorted[0]) + ",\"most\":" + number(sorted[last]) + "}";
@@ -125,7 +125,7 @@ function measures(runs: Part[][]): Result[string, string] {
     let key = runs[0][k].key;
     let values: f64[] = [];
     for run in runs {
-      if (run.len() != runs[0].len() || run[k].key != key) {
+      if run.len() != runs[0].len() || run[k].key != key {
         return Err("two runs printed different keys");
       }
       values = values.append(run[k].value);
@@ -147,7 +147,7 @@ function line_of(path: string): string {
 // the colon.
 function field(text: string, key: string): string {
   for line in text.split("\n") {
-    if (line.starts_with(key)) {
+    if line.starts_with(key) {
       let Some((_, value)) = line.split_once(":") else {
         continue;
       };
@@ -165,14 +165,14 @@ function machine(): (string, string)[] {
     return out;
   };
   let name = field(cpu, "model name");
-  if (name == "") {
+  if name == "" {
     // An arm64 kernel gives numbers and no name.
     name = (field(cpu, "CPU implementer") + " " + field(cpu, "CPU part")).trim();
   }
   pairs = pairs.append(("cpu", name));
   let cores = 0;
   for line in cpu.split("\n") {
-    if (line.starts_with("processor")) {
+    if line.starts_with("processor") {
       cores += 1;
     }
   }
@@ -182,7 +182,7 @@ function machine(): (string, string)[] {
   };
   pairs = pairs.append(("ram", field(memory, "MemTotal")));
   for (key, value) in pairs {
-    if (value != "") {
+    if value != "" {
       out = out.append((key, value));
     }
   }
@@ -195,7 +195,7 @@ function fields(facts: [(string, string)]): string {
   let keys: string[] = [];
   let values: string[] = [];
   for (key, value) in facts {
-    match (keys.index_of(key)) {
+    match keys.index_of(key) {
       Some(at) => {
         values = values.with(at, value);
       },
@@ -234,14 +234,14 @@ function record(p: Plan): Result[string, string] {
 
 function main(): i32 {
   let a = args();
-  let p = match (plan(a)) {
+  let p = match plan(a) {
     Ok(p) => p,
     Err(why) => {
       eprint(why);
       return 2;
     },
   };
-  match (record(p)) {
+  match record(p) {
     Ok(line) => {
       print(line);
       return 0;

@@ -34,8 +34,8 @@ function unpacked(data: string): string {
 function found(text: string): string {
   let out = "";
   for f in linebreak.breaks(text) {
-    let one = linebreak.offset(f).to_string() + (if (linebreak.mandatory(f)) { "!" } else { "" });
-    out = if (out == "") { one } else { out + " " + one };
+    let one = linebreak.offset(f).to_string() + (if linebreak.mandatory(f) { "!" } else { "" });
+    out = if out == "" { one } else { out + " " + one };
   }
   return out;
 }
@@ -48,7 +48,7 @@ function case_fault(line: string): string {
   let text = "";
   let want = "";
   let k = 1;
-  while (k + 1 < words.len()) {
+  while k + 1 < words.len() {
     let Ok(cp) = words[k].parse_radix[i32](16) else {
       return line + ": a code point is not a number";
     };
@@ -56,7 +56,7 @@ function case_fault(line: string): string {
       return line + ": a code point is not a character";
     };
     text = text + utf8.encode(c);
-    if (words[k + 1] == "÷") {
+    if words[k + 1] == "÷" {
       want = want + " " + text.len().to_string();
     }
     k += 2;
@@ -65,17 +65,17 @@ function case_fault(line: string): string {
   for f in linebreak.breaks(text) {
     got = got + " " + linebreak.offset(f).to_string();
   }
-  return if (got == want) { "" } else { line + ": the breaks are" + got + ", the standard gives" + want };
+  return if got == want { "" } else { line + ": the breaks are" + got + ", the standard gives" + want };
 }
 
 function test_standard(): test.TestOutcome {
   let cases = 0;
   for line in unpacked(linebreak_vectors.line_break_test()).split("\n") {
-    if (line == "") {
+    if line == "" {
       continue;
     }
     let fault = case_fault(line);
-    if (fault != "") {
+    if fault != "" {
       return test.fail(fault);
     }
     cases += 1;
@@ -180,7 +180,7 @@ function test_cost(): test.TestOutcome {
 function check_any(input: u8[]): test.TestOutcome {
   let text = text_of(input);
   let breaks = linebreak.breaks(text);
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return test.assert_eq(breaks.len(), 0);
   }
   let valid = false;
@@ -190,10 +190,10 @@ function check_any(input: u8[]): test.TestOutcome {
   let last = 0;
   for f in breaks {
     let at = linebreak.offset(f);
-    if (at <= last || at > input.len()) {
+    if at <= last || at > input.len() {
       return test.fail("the break " + at.to_string() + " is not after the break " + last.to_string());
     }
-    if (valid && at < input.len() && (input[at] as i32 & 0xc0) == 0x80) {
+    if valid && at < input.len() && (input[at] as i32 & 0xc0) == 0x80 {
       return test.fail("the break " + at.to_string() + " is in a character");
     }
     last = at;

@@ -23,7 +23,7 @@ function test_the_time_of_each_connection(): test.TestOutcome {
   let got = "";
   let now = 0i64;
   let state = Some(again.lost(now));
-  while (true) {
+  while true {
     let Some(a) = state else {
       break;
     };

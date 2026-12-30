@@ -8,11 +8,11 @@ function never_cancel(): bool {
 }
 
 function same(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -20,7 +20,7 @@ function same(a: [u8], b: [u8]): bool {
 }
 
 function inputs(channels: i32): u8[][] {
-  return if (channels == 1) {
+  return if channels == 1 {
     [fixtures.gray1_0(), fixtures.gray1_1(), fixtures.gray1_2(), fixtures.gray1_3(), fixtures.gray1_4()]
   } else {
     [fixtures.gray2_0(), fixtures.gray2_1(), fixtures.gray2_2(), fixtures.gray2_3(), fixtures.gray2_4()]
@@ -33,7 +33,7 @@ function expected(channels: i32): u8[] {
   let bytes: u8[] = [];
   for i in 0..gray.len() {
     bytes = bytes.append(gray[i]).append(gray[i]).append(gray[i]);
-    if (channels == 2) {
+    if channels == 2 {
       bytes = bytes.append(alpha[i]);
     }
   }
@@ -41,7 +41,7 @@ function expected(channels: i32): u8[] {
 }
 
 function open(data: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
-  return if (incremental) { png.open_incremental_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) } else { png.open_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) };
+  return if incremental { png.open_incremental_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) } else { png.open_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) };
 }
 
 function goldens(): test.TestOutcome {
@@ -51,8 +51,8 @@ function goldens(): test.TestOutcome {
         return test.fail("grayscale decode");
       };
       let output_channels = channels + 2;
-      if (image.layout.width != 3 || image.layout.height != 3 || image.layout.stride != 3 * output_channels
-        || pixels.channels(image.layout.format) != output_channels || !same(image.data, expected(channels))) {
+      if image.layout.width != 3 || image.layout.height != 3 || image.layout.stride != 3 * output_channels
+        || pixels.channels(image.layout.format) != output_channels || !same(image.data, expected(channels)) {
         return test.fail("grayscale golden");
       }
       let Ok(encoded) = png.encode(image, 4096) else {
@@ -61,7 +61,7 @@ function goldens(): test.TestOutcome {
       let Ok(decoded) = png.decode(encoded, pixels.default_limits()) else {
         return test.fail("expanded round trip");
       };
-      if (!same(decoded.data, expected(channels))) {
+      if !same(decoded.data, expected(channels)) {
         return test.fail("round trip pixels");
       }
     }
@@ -82,8 +82,8 @@ function rows(): test.TestOutcome {
           let Ok(row) = decoder.read(y, never_cancel) else {
             return test.fail("row read");
           };
-          if (row.layout.height != 1 || row.layout.stride != stride || row.layout.bytes != stride
-            || !same(row.data, bytes[y * stride:(y + 1) * stride])) {
+          if row.layout.height != 1 || row.layout.stride != stride || row.layout.bytes != stride
+            || !same(row.data, bytes[y * stride:(y + 1) * stride]) {
             return test.fail("row golden");
           }
         }
@@ -109,7 +109,7 @@ function aliases(): test.TestOutcome {
         return test.fail("first row");
       };
       let retained = first.data;
-      let Ok(changed) = pixels.write_pixel(first, 0, 0, pixels.Pixel { r: 99, g: 88, b: 77, a: if (channels == 1) { 255 } else { 66 } }) else {
+      let Ok(changed) = pixels.write_pixel(first, 0, 0, pixels.Pixel { r: 99, g: 88, b: 77, a: if channels == 1 { 255 } else { 66 } }) else {
         return test.fail("row mutation");
       };
       let Ok(last) = decoder.read(2, never_cancel) else {
@@ -120,9 +120,9 @@ function aliases(): test.TestOutcome {
       };
       let bytes = expected(channels);
       let stride = 3 * (channels + 2);
-      let old = match (decoder.read(0, never_cancel)) { Err(png.DecoderAccess) => true, _ => false };
-      if (!old || !same(retained, bytes[:stride]) || changed.data[0] != 99
-        || !same(last.data, bytes[2 * stride:]) || !same(repeated.data, last.data) || !same(wrapped[1:wrapped.len() - 1], data)) {
+      let old = match decoder.read(0, never_cancel) { Err(png.DecoderAccess) => true, _ => false };
+      if !old || !same(retained, bytes[:stride]) || changed.data[0] != 99
+        || !same(last.data, bytes[2 * stride:]) || !same(repeated.data, last.data) || !same(wrapped[1:wrapped.len() - 1], data) {
         return test.fail("row ownership");
       }
     }
@@ -139,28 +139,28 @@ function admission(): test.TestOutcome {
       return test.fail("exact output admission");
     }
     let limited = pixels.Limits { ...image_limits, max_bytes: bytes - 1 };
-    if (!match (png.decode(data, limited)) { Err(png.PngError.Limit) => true, _ => false }) {
+    if !match png.decode(data, limited) { Err(png.PngError.Limit) => true, _ => false } {
       return test.fail("expanded output limit");
     }
     for incremental in [false, true] {
-      let inspected = if (incremental) { png.inspect_incremental_rows(data, image_limits, png.default_row_limits()) } else { png.inspect_rows(data, image_limits, png.default_row_limits()) };
+      let inspected = if incremental { png.inspect_incremental_rows(data, image_limits, png.default_row_limits()) } else { png.inspect_rows(data, image_limits, png.default_row_limits()) };
       let Ok(plan) = inspected else {
         return test.fail("inspect");
       };
       let wire = 3 * channels;
       let filtered = 3 * (wire + 1);
       let row_bytes = 2i64 * ((3 * (channels + 2)) as i64);
-      let scratch = row_bytes + (if (incremental) { filtered as i64 + 1i64 } else { 0i64 });
-      let payload = if (incremental) { 3i64 * (data.len() as i64) + filtered as i64 + 16384i64 + scratch } else { 2i64 * (data.len() as i64) + filtered as i64 + scratch };
-      let work = if (incremental) { data.len() as i64 + filtered as i64 + 3i64 * ((2 * wire + 1) as i64) + bytes as i64 } else { 3i64 + 3i64 * (wire as i64) + bytes as i64 };
-      if (plan.filtered_bytes != filtered || plan.row_scratch_bytes != scratch || plan.payload_bytes != payload || plan.row_work != work) {
+      let scratch = row_bytes + (if incremental { filtered as i64 + 1i64 } else { 0i64 });
+      let payload = if incremental { 3i64 * (data.len() as i64) + filtered as i64 + 16384i64 + scratch } else { 2i64 * (data.len() as i64) + filtered as i64 + scratch };
+      let work = if incremental { data.len() as i64 + filtered as i64 + 3i64 * ((2 * wire + 1) as i64) + bytes as i64 } else { 3i64 + 3i64 * (wire as i64) + bytes as i64 };
+      if plan.filtered_bytes != filtered || plan.row_scratch_bytes != scratch || plan.payload_bytes != payload || plan.row_work != work {
         return test.fail("encoded and expanded charges");
       }
       for delta in [0, 1, 2] {
-        let limits = png.RowLimits { max_payload_bytes: payload - (if (delta == 1) { 1i64 } else { 0i64 }), max_row_work: work - (if (delta == 2) { 1i64 } else { 0i64 }) };
-        let result = if (incremental) { png.open_incremental_rows(data, image_limits, limits, never_cancel) } else { png.open_rows(data, image_limits, limits, never_cancel) };
-        let good = match (result) { Ok(_) => delta == 0, Err(png.DecoderBudget) => delta != 0, _ => false };
-        if (!good) {
+        let limits = png.RowLimits { max_payload_bytes: payload - (if delta == 1 { 1i64 } else { 0i64 }), max_row_work: work - (if delta == 2 { 1i64 } else { 0i64 }) };
+        let result = if incremental { png.open_incremental_rows(data, image_limits, limits, never_cancel) } else { png.open_rows(data, image_limits, limits, never_cancel) };
+        let good = match result { Ok(_) => delta == 0, Err(png.DecoderBudget) => delta != 0, _ => false };
+        if !good {
           return test.fail("exact row budget boundary");
         }
       }
@@ -171,8 +171,8 @@ function admission(): test.TestOutcome {
 
 function malformed(): test.TestOutcome {
   for channels in [1, 2] {
-    let bad = if (channels == 1) { fixtures.bad_final_1() } else { fixtures.bad_final_2() };
-    if (!match (png.decode(bad, pixels.default_limits())) { Err(png.PngError.Scanline) => true, _ => false }) {
+    let bad = if channels == 1 { fixtures.bad_final_1() } else { fixtures.bad_final_2() };
+    if !match png.decode(bad, pixels.default_limits()) { Err(png.PngError.Scanline) => true, _ => false } {
       return test.fail("bad encoded filter");
     }
     let calls = cell_new(0);
@@ -181,12 +181,12 @@ function malformed(): test.TestOutcome {
       return Ok(value + 1);
     };
     for incremental in [false, true] {
-      let result = if (incremental) { png.fold_incremental_rows(bad, 0, 1, pixels.default_limits(), png.default_row_limits(), never_cancel, 0, consume) } else { png.fold_rows(bad, 0, 1, pixels.default_limits(), png.default_row_limits(), never_cancel, 0, consume) };
-      if (!match (result) { Err(png.RowCodec(png.PngError.Scanline)) => true, _ => false }) {
+      let result = if incremental { png.fold_incremental_rows(bad, 0, 1, pixels.default_limits(), png.default_row_limits(), never_cancel, 0, consume) } else { png.fold_rows(bad, 0, 1, pixels.default_limits(), png.default_row_limits(), never_cancel, 0, consume) };
+      if !match result { Err(png.RowCodec(png.PngError.Scanline)) => true, _ => false } {
         return test.fail("final filter before callback");
       }
     }
-    if (calls.get() != 0) {
+    if calls.get() != 0 {
       return test.fail("malformed callback");
     }
     let data = inputs(channels)[4];
@@ -195,34 +195,34 @@ function malformed(): test.TestOutcome {
         return test.fail("truncated grayscale");
       }
     }
-    let unsupported = if (channels == 1) { [fixtures.depth_1()] } else { [fixtures.depth_2(), fixtures.transparency_2()] };
+    let unsupported = if channels == 1 { [fixtures.depth_1()] } else { [fixtures.depth_2(), fixtures.transparency_2()] };
     for input in unsupported {
-      if (!match (png.decode(input, pixels.default_limits())) { Err(png.PngError.Unsupported) => true, _ => false }) {
+      if !match png.decode(input, pixels.default_limits()) { Err(png.PngError.Unsupported) => true, _ => false } {
         return test.fail("unsupported mode");
       }
     }
-    let invalid_interlace = if (channels == 1) { fixtures.interlace_1() } else { fixtures.interlace_2() };
-    if (!match (png.decode(invalid_interlace, pixels.default_limits())) { Err(png.PngError.Scanline) => true, _ => false }) {
+    let invalid_interlace = if channels == 1 { fixtures.interlace_1() } else { fixtures.interlace_2() };
+    if !match png.decode(invalid_interlace, pixels.default_limits()) { Err(png.PngError.Scanline) => true, _ => false } {
       return test.fail("noninterlaced bytes cannot form complete Adam7 passes");
     }
-    if (channels == 1) {
+    if channels == 1 {
       let Ok(image) = png.decode(fixtures.transparency_1(), pixels.default_limits()) else {
         return test.fail("grayscale transparency support");
       };
       let gray: u8[] = [0, 255, 17, 200, 3, 128, 12, 254, 1];
-      if (image.data.len() != 36 || pixels.channels(image.layout.format) != 4) {
+      if image.data.len() != 36 || pixels.channels(image.layout.format) != 4 {
         return test.fail("grayscale transparency shape");
       }
       for i in 0..gray.len() {
-        if (image.data[i * 4] != gray[i] || image.data[i * 4 + 1] != gray[i] || image.data[i * 4 + 2] != gray[i]
-          || image.data[i * 4 + 3] != (if (gray[i] == 0) { 0 } else { 255 })) {
+        if image.data[i * 4] != gray[i] || image.data[i * 4 + 1] != gray[i] || image.data[i * 4 + 2] != gray[i]
+          || image.data[i * 4 + 3] != (if gray[i] == 0 { 0 } else { 255 }) {
           return test.fail("grayscale transparency exact samples");
         }
       }
     }
-    let trailing = if (channels == 1) { fixtures.trailing_1() } else { fixtures.trailing_2() };
+    let trailing = if channels == 1 { fixtures.trailing_1() } else { fixtures.trailing_2() };
     for incremental in [false, true] {
-      if (!match (open(trailing, incremental)) { Err(png.DecoderCodec(png.PngError.Compressed)) => true, _ => false }) {
+      if !match open(trailing, incremental) { Err(png.DecoderCodec(png.PngError.Compressed)) => true, _ => false } {
         return test.fail("exact compressed consumption");
       }
     }
@@ -232,7 +232,7 @@ function malformed(): test.TestOutcome {
 
 function wide_rows(): test.TestOutcome {
   for channels in [1, 2] {
-    let data = if (channels == 1) { fixtures.wide_1() } else { fixtures.wide_2() };
+    let data = if channels == 1 { fixtures.wide_1() } else { fixtures.wide_2() };
     let Ok(image) = png.decode(data, pixels.default_limits()) else {
       return test.fail("wide grayscale");
     };
@@ -245,17 +245,17 @@ function wide_rows(): test.TestOutcome {
         let Ok(row) = decoder.read(y, never_cancel) else {
           return test.fail("wide row");
         };
-        if (!same(row.data, image.data[y * stride:(y + 1) * stride])) {
+        if !same(row.data, image.data[y * stride:(y + 1) * stride]) {
           return test.fail("wide byte agreement");
         }
         for x in 0..17000 {
           let at = x * (channels + 2);
           let wire = x * channels;
           let gray = ((wire * 37 + y * 11 + wire / 251) % 256) as u8;
-          if (row.data[at] != gray || row.data[at + 1] != gray || row.data[at + 2] != gray) {
+          if row.data[at] != gray || row.data[at + 1] != gray || row.data[at + 2] != gray {
             return test.fail("wide gray samples");
           }
-          if (channels == 2 && row.data[at + 3] != (((wire + 1) * 37 + y * 11 + (wire + 1) / 251) % 256) as u8) {
+          if channels == 2 && row.data[at + 3] != (((wire + 1) * 37 + y * 11 + (wire + 1) / 251) % 256) as u8 {
             return test.fail("wide alpha samples");
           }
         }
@@ -289,10 +289,10 @@ function cancellation(): test.TestOutcome {
           current.set(current.get() + 1);
           return current.get() == stop;
         };
-        if (!match (decoder.read(2, cancel)) { Err(png.DecoderCancelled) => true, _ => false }) {
+        if !match decoder.read(2, cancel) { Err(png.DecoderCancelled) => true, _ => false } {
           return test.fail("cancel each poll");
         }
-        if (incremental && !match (decoder.read(2, never_cancel)) { Err(png.DecoderCancelled) => true, _ => false }) {
+        if incremental && !match decoder.read(2, never_cancel) { Err(png.DecoderCancelled) => true, _ => false } {
           return test.fail("terminal cancellation");
         }
       }

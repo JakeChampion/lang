@@ -11,7 +11,7 @@ function references(): test.TestOutcome {
     let Ok(ref) = opus_file_check.reference(opus_file_vectors.CASES[i]) else {
       return test.fail("reference data");
     };
-    match (opus_input_check.run(ref, 16384, true)) {
+    match opus_input_check.run(ref, 16384, true) {
       Ok(_) => {},
       Err(message) => {
         return test.fail("input case " + i.to_string() + ": " + message);
@@ -36,7 +36,7 @@ function oversized(_: i32): Result[u8[], IoError] {
 function errors(): test.TestOutcome {
   let limits = opusfile.default_limits();
   for size in [-1, 0, 1048577] {
-    match (input.create(limits, size)) {
+    match input.create(limits, size) {
       Err(input.ReadSize) => {},
       _ => {
         return test.fail("input chunk size");
@@ -46,7 +46,7 @@ function errors(): test.TestOutcome {
   let Ok(empty) = input.create(limits, 1) else {
     return test.fail("create");
   };
-  match (empty.next_with(no_input)) {
+  match empty.next_with(no_input) {
     Err(input.ReadAudio(pcm.Header)) => {},
     _ => {
       return test.fail("empty input must fail validation");
@@ -55,7 +55,7 @@ function errors(): test.TestOutcome {
   let Ok(failed) = input.create(limits, 1) else {
     return test.fail("create");
   };
-  match (failed.step_with(read_error)) {
+  match failed.step_with(read_error) {
     Err(input.ReadIo(Interrupted())) => {},
     _ => {
       return test.fail("I/O error must remain an error");
@@ -64,7 +64,7 @@ function errors(): test.TestOutcome {
   let Ok(large) = input.create(limits, 1) else {
     return test.fail("create");
   };
-  match (large.step_with(oversized)) {
+  match large.step_with(oversized) {
     Err(input.ReadSize) => {},
     _ => {
       return test.fail("source exceeds its requested size");
@@ -83,11 +83,11 @@ function before_error(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if (calls.get() == 1) { Ok(ref.bytes) } else { Err(IoError.Interrupted) };
+    return if calls.get() == 1 { Ok(ref.bytes) } else { Err(IoError.Interrupted) };
   };
   let events = 0;
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(_))) => {
         state = next;
         events += 1;
@@ -112,7 +112,7 @@ function eof_validation(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    if (calls.get() > 1) {
+    if calls.get() > 1 {
       return Ok([]);
     }
     let bytes: u8[] = [];
@@ -121,8 +121,8 @@ function eof_validation(): test.TestOutcome {
     }
     return Ok(bytes);
   };
-  while (true) {
-    match (state.next_with(read)) {
+  while true {
+    match state.next_with(read) {
       Ok((next, Some(_))) => {
         state = next;
       },

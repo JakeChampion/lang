@@ -56,7 +56,7 @@ pub function elf_cat_u8(buf: i32[], src: u8[]): i32[] {
 
 function elf_u32_to_i64(v: i32): i64 {
   let u = v as i64;
-  if (u < 0) {
+  if u < 0 {
     u += 1 as i64 << 32;
   }
   return u;
@@ -161,7 +161,7 @@ pub function elf_program_x86(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss
   let text_off = elf_text_off_x86();
   let hdr_off = 0;
   let eh_off = 0;
-  if (has_unwind) {
+  if has_unwind {
     hdr_off = elf_align4(text_off + text.len());
     eh_off = elf_align8(hdr_off + hdr.len());
   }
@@ -206,7 +206,7 @@ pub function elf_program_x86(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss
   buf = elf_le64(buf, memsz);
   buf = elf_le64(buf, elf_page_align() as i64);
 
-  if (has_unwind) {
+  if has_unwind {
     buf = util.le32(buf, 1685382480);
     buf = util.le32(buf, 4);
     buf = elf_le64(buf, hdr_off as i64);
@@ -224,7 +224,7 @@ pub function elf_program_x86(text: u8[], hdr: i32[], eh: i32[], data: i32[], bss
   let img = buf_new(data_off + data.len());
   util.push_bytes(img, buf);
   buf_push_bytes_range(img, text, 0, text.len());
-  if (has_unwind) {
+  if has_unwind {
     elf_push_zeros(img, hdr_off - buf_len(img));
     util.push_bytes(img, hdr);
     elf_push_zeros(img, eh_off - buf_len(img));
@@ -277,7 +277,7 @@ function elf_phdr(buf: i32[], p_type: i32, flags: i32, off: i32, vaddr: i64, fil
 }
 
 function elf_pad_to(buf: i32[], off: i32): i32[] {
-  while (buf.len() < off) {
+  while buf.len() < off {
     buf = buf.append(0);
   }
   return buf;
@@ -295,7 +295,7 @@ function elf_so_shname(i: i32): i32 {
   let off = 1;
   let names = elf_so_section_names();
   let k = 0;
-  while (k + 1 < i) {
+  while k + 1 < i {
     off = off + names[k].len() + 1;
     k += 1;
   }
@@ -325,11 +325,11 @@ function so_needed(imp: SoImports): string[] {
   for lib in imp.libs {
     let seen = false;
     for o in out {
-      if (o == lib) {
+      if o == lib {
         seen = true;
       }
     }
-    if (!seen) {
+    if !seen {
       out = out.append(lib);
     }
   }
@@ -341,10 +341,10 @@ function so_needed(imp: SoImports): string[] {
 function so_import_syms(buf: i32[], offs: i32[], data: bool[], weak: bool[]): i32[] {
   for i in 0..offs.len() {
     let kind = 18;
-    if (data[i]) {
+    if data[i] {
       kind = 17;
     }
-    if (weak[i]) {
+    if weak[i] {
       kind += 16;
     }
     buf = util.le32(buf, offs[i]);
@@ -361,7 +361,7 @@ function so_import_syms(buf: i32[], offs: i32[], data: bool[], weak: bool[]): i3
 // `first` exported ones in the dynamic symbol table.
 function so_import_relocs(buf: i32[], imp: SoImports, first: i32, machine: i32): i32[] {
   let glob_dat = 6 as i64;
-  if (machine == elf_em_aarch64()) {
+  if machine == elf_em_aarch64() {
     glob_dat = 1025 as i64;
   }
   for j in 0..imp.slots.len() {
@@ -389,13 +389,13 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
   let code_end = elf_code_end(unwind_end, note);
   let page = elf_page_align();
   let rel_type = 8;
-  if (machine == elf_em_aarch64()) {
+  if machine == elf_em_aarch64() {
     rel_type = 1027;
   }
 
   let dynstr: i32[] = [0];
   let soname_off = 0;
-  if (soname.len() > 0) {
+  if soname.len() > 0 {
     soname_off = dynstr.len();
     dynstr = elf_str_bytes(dynstr, soname);
   }
@@ -418,7 +418,7 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
   let dyn_off = elf_align8(hash_off + (3 + nsym) * 4);
   let tags: i64[] = [4 as i64, 5 as i64, 6 as i64, 10 as i64, 11 as i64];
   let vals_d: i64[] = [(hash_off + slide) as i64, (str_off + slide) as i64, (sym_off + slide) as i64, dynstr.len() as i64, 24 as i64];
-  if (soname.len() > 0) {
+  if soname.len() > 0 {
     tags = tags.append(14 as i64);
     vals_d = vals_d.append(soname_off as i64);
   }
@@ -426,11 +426,11 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
     tags = tags.append(1 as i64);
     vals_d = vals_d.append(off as i64);
   }
-  if (init_at >= 0) {
+  if init_at >= 0 {
     tags = tags.append(25 as i64).append(27 as i64);
     vals_d = vals_d.append(init_at as i64).append(8 as i64);
   }
-  if (nrela > 0) {
+  if nrela > 0 {
     tags = tags.append(7 as i64).append(8 as i64).append(9 as i64).append(1879048185 as i64);
     vals_d = vals_d.append((rela_off + slide) as i64).append(rela_sz as i64).append(24 as i64).append(rel_offs.len() as i64);
   }
@@ -463,11 +463,11 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
   buf = elf_phdr(buf, 1, 6, tab_file, (tab_file + slide) as i64, end - tab_file, tab_mem, page);
   buf = elf_phdr(buf, 2, 6, dyn_off, (dyn_off + slide) as i64, dyn_sz, dyn_sz, 8);
   let tab_in_file = tab_mem;
-  if (tab_in_file > end - tab_file) {
+  if tab_in_file > end - tab_file {
     tab_in_file = end - tab_file;
   }
   buf = elf_phdr(buf, 1685382482, 4, tab_file, (tab_file + slide) as i64, tab_in_file, tab_mem, 1);
-  if (has_unwind) {
+  if has_unwind {
     let ho = elf_eh_hdr_off_so(text.len(), note);
     buf = elf_phdr(buf, 1685382480, 4, ho, ho as i64, hdr.len(), hdr.len(), 4);
   } else {
@@ -480,7 +480,7 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
   buf = elf_note_ph(buf, prop, 0i64, elf_align8(unwind_end));
 
   buf = util.append_all(elf_pad_to(buf, text_off), text);
-  if (has_unwind) {
+  if has_unwind {
     buf = util.append_all(elf_pad_to(buf, elf_eh_hdr_off_so(text.len(), note)), hdr);
     buf = util.append_all(elf_pad_to(buf, elf_eh_frame_off_so(text.len(), hdr.len(), note)), eh);
   }
@@ -507,13 +507,13 @@ pub function elf_shared(machine: i32, text: i32[], hdr: i32[], eh: i32[], data: 
   buf = elf_pad_to(buf, hash_off);
   buf = util.le32(buf, 1);
   buf = util.le32(buf, nsym);
-  if (nsym > 1) {
+  if nsym > 1 {
     buf = util.le32(buf, 1);
   } else {
     buf = util.le32(buf, 0);
   }
   for c in 0..nsym {
-    if (c == 0 || c + 1 >= nsym) {
+    if c == 0 || c + 1 >= nsym {
       buf = util.le32(buf, 0);
     } else {
       buf = util.le32(buf, c + 1);
@@ -555,7 +555,7 @@ function elf_align16(v: i32): i32 {
 
 pub function elf_unwind_end(text_off: i32, text_len: i32, hdr_len: i32, eh_len: i32): i32 {
   let end = text_off + text_len;
-  if (hdr_len > 0 && eh_len > 0) {
+  if hdr_len > 0 && eh_len > 0 {
     end = elf_align8(elf_align4(end) + hdr_len) + eh_len;
   }
   return end;
@@ -572,7 +572,7 @@ pub function elf_eh_frame_vaddr_wx(text_len: i32, hdr_len: i32, note: bool): i32
 function elf_page_up(v: i32): i32 {
   let pa = elf_page_align();
   let rem = v % pa;
-  if (rem == 0) {
+  if rem == 0 {
     return v;
   }
   return v + (pa - rem);
@@ -602,7 +602,7 @@ pub function elf_no_note(): ElfNote {
 
 // The GNU property note that marks an arm64 image as BTI- and PAC-compatible.
 pub function elf_branch_protection(on: bool): ElfNote {
-  if (!on) {
+  if !on {
     return elf_no_note();
   }
   return ElfNote { p_type: 1685382483, align: 8, bytes: elf_branch_protection_note() };
@@ -618,7 +618,7 @@ pub function elf_pvh_note(entry: i32): ElfNote {
 }
 
 function elf_note_end(end: i32, note: ElfNote): i32 {
-  if (note.bytes.len() == 0) {
+  if note.bytes.len() == 0 {
     return end;
   }
   return elf_align8(end) + note.bytes.len();
@@ -649,10 +649,10 @@ pub function elf_shadow_stack_note(): i32[] {
 // The property note of a hardened shared object. The dynamic loader keeps a
 // feature on only when each object in the process carries its bit.
 function elf_so_property(machine: i32, on: bool): ElfNote {
-  if (!on) {
+  if !on {
     return elf_no_note();
   }
-  if (machine == elf_em_x86_64()) {
+  if machine == elf_em_x86_64() {
     return ElfNote { p_type: 1685382483, align: 8, bytes: elf_shadow_stack_note() };
   }
   return elf_branch_protection(true);
@@ -749,7 +749,7 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   let has_unwind = hdr.len() > 0 && eh.len() > 0;
   let hdr_off = 0;
   let eh_off = 0;
-  if (has_unwind) {
+  if has_unwind {
     hdr_off = elf_align4(headers + text.len());
     eh_off = elf_align8(hdr_off + hdr.len());
   }
@@ -761,12 +761,12 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   let hole = 0;
   let readonly = 0;
   let mutable = 0;
-  if (relro > 0) {
+  if relro > 0 {
     hole = page_align;
     readonly = relro - hole;
     mutable = relro;
   }
-  if (relro < hole || relro > data.len()) {
+  if relro < hole || relro > data.len() {
     eprint("fern: invalid constant data layout");
     exit(3);
   }
@@ -813,10 +813,10 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   buf = elf_le64(buf, code_sz);
   buf = elf_le64(buf, page_align as i64);
 
-  if (hole > 0) {
+  if hole > 0 {
     let flags = 4;
     let mapped = readonly;
-    if (e_type == 3) {
+    if e_type == 3 {
       flags = 6;
       mapped = relro - ((data_vaddr + relro as i64) % (elf_relro_page() as i64)) as i32;
     }
@@ -832,18 +832,18 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   buf = elf_le64(buf, data_memsz);
   buf = elf_le64(buf, page_align as i64);
 
-  if (hole == 0) {
+  if hole == 0 {
     buf = elf_phdr(buf, 0, 0, 0, 0i64, 0, 0, 0);
   }
   let protected = relro;
-  if (hole > 0) {
+  if hole > 0 {
     protected = readonly;
-    if (e_type == 3) {
+    if e_type == 3 {
       protected = relro - (data_vaddr as i32 + relro) % elf_relro_page();
     }
   }
   let protected_file = protected;
-  if (protected_file > readonly) {
+  if protected_file > readonly {
     protected_file = readonly;
   }
   buf = util.le32(buf, 1685382482);
@@ -855,8 +855,8 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   buf = elf_le64(buf, protected as i64);
   buf = elf_le64(buf, 1 as i64);
 
-  if (unwind_ph) {
-    if (has_unwind) {
+  if unwind_ph {
+    if has_unwind {
       buf = util.le32(buf, 1685382480);
       buf = util.le32(buf, 4);
       buf = elf_le64(buf, hdr_off as i64);
@@ -879,7 +879,7 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   util.push_bytes(img, buf);
   elf_push_zeros(img, headers - buf_len(img));
   buf_push_bytes_range(img, text, 0, text.len());
-  if (has_unwind) {
+  if has_unwind {
     elf_push_zeros(img, hdr_off - buf_len(img));
     util.push_bytes(img, hdr);
     elf_push_zeros(img, eh_off - buf_len(img));
@@ -887,7 +887,7 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
   }
   elf_push_note(img, note, note_off);
   elf_push_zeros(img, data_off - buf_len(img));
-  if (hole > 0) {
+  if hole > 0 {
     for i in 0..readonly {
       buf_push_byte(img, data[i]);
     }
@@ -913,7 +913,7 @@ function elf_data_vaddr_after(text_end: i32, page_align: i32): i32 {
 // The zero bytes to insert after a read-only region of `relro` bytes at the
 // front of the data segment, so that the region ends on a page boundary.
 pub function elf_relro_gap(data_vaddr: i32, relro: i32, page_align: i32): i32 {
-  if (relro == 0) {
+  if relro == 0 {
     return 0;
   }
   return (page_align - (data_vaddr + relro) % page_align) % page_align;
@@ -923,7 +923,7 @@ pub function elf_relro_gap(data_vaddr: i32, relro: i32, page_align: i32): i32 {
 // PIE maps the gap as zero-fill until startup protects the constant range.
 // The writer omits the gap from the file.
 pub function elf_executable_relro_gap(relro: i32, page_align: i32): i32 {
-  if (relro == 0) {
+  if relro == 0 {
     return 0;
   }
   return page_align;
@@ -940,17 +940,17 @@ pub function elf_relro_page(): i32 {
 // unwind, property and stack headers. PIE leaves the constant load slot null.
 function elf_image_phnum(unwind: bool, note: bool, stack: bool): i32 {
   let n = 4 + elf_note_phs(note);
-  if (unwind) {
+  if unwind {
     n += 1;
   }
-  if (stack) {
+  if stack {
     n += 1;
   }
   return n;
 }
 
 function elf_stack_ph(own buf: i32[], enabled: bool): i32[] {
-  if (!enabled) {
+  if !enabled {
     return buf;
   }
   buf = util.le32(buf, 1685382481);
@@ -962,28 +962,28 @@ function elf_stack_ph(own buf: i32[], enabled: bool): i32[] {
 }
 
 function elf_note_phs(note: bool): i32 {
-  if (note) {
+  if note {
     return 1;
   }
   return 0;
 }
 
 function elf_push_note(img: usize, note: ElfNote, off: i32): () {
-  if (note.bytes.len() > 0) {
+  if note.bytes.len() > 0 {
     elf_push_zeros(img, off - buf_len(img));
     util.push_bytes(img, note.bytes);
   }
 }
 
 function elf_so_note(own buf: i32[], note: ElfNote, off: i32): i32[] {
-  if (note.bytes.len() == 0) {
+  if note.bytes.len() == 0 {
     return buf;
   }
   return util.append_all(elf_pad_to(buf, off), note.bytes);
 }
 
 function elf_note_ph(own buf: i32[], note: ElfNote, base: i64, off: i32): i32[] {
-  if (note.bytes.len() == 0) {
+  if note.bytes.len() == 0 {
     return buf;
   }
   let len = note.bytes.len() as i64;
@@ -1023,7 +1023,7 @@ pub function elf_image_kernel(text: u8[], data: i32[], machine: i32, entry_off: 
 function elf_read_le(b: [u8], at: i32, n: i32): i64 {
   let v = 0i64;
   let i = n - 1;
-  while (i >= 0) {
+  while i >= 0 {
     v = v << 8i64 | b[at + i] as i64;
     i -= 1;
   }
@@ -1043,17 +1043,17 @@ pub function elf_arm64_linux_image(image: [u8], base: i64, size: i64): u8[] {
   let flat: u8[] = [];
   for i in 0..phnum {
     let ph = phoff + i * elf_ph_size();
-    if (elf_read_le(image, ph, 4) == 1i64) {
+    if elf_read_le(image, ph, 4) == 1i64 {
       let off = elf_read_le(image, ph + 8, 8) as i32;
       let at = (elf_read_le(image, ph + 16, 8) - base) as i32;
       let end = off + elf_read_le(image, ph + 32, 8) as i32;
-      if (at < flat.len()) {
+      if at < flat.len() {
         return [];
       }
-      while (flat.len() < at) {
+      while flat.len() < at {
         flat = flat.append(0 as u8);
       }
-      while (off < end) {
+      while off < end {
         flat = flat.append(image[off]);
         off += 1;
       }
@@ -1061,7 +1061,7 @@ pub function elf_arm64_linux_image(image: [u8], base: i64, size: i64): u8[] {
   }
   let headers = elf_eh_size() + phnum * elf_ph_size();
   let entry = (elf_read_le(image, 24, 8) - base) as i32;
-  if (flat.len() < headers || entry < headers) {
+  if flat.len() < headers || entry < headers {
     return [];
   }
   // code0 is a branch to the entry, the flags give little-endian 4 KiB pages,
@@ -1081,7 +1081,7 @@ pub function elf_arm64_linux_image(image: [u8], base: i64, size: i64): u8[] {
   for x in h {
     out = out.append(x as u8);
   }
-  while (out.len() < headers) {
+  while out.len() < headers {
     out = out.append(0 as u8);
   }
   for k in headers..flat.len() {
@@ -1130,7 +1130,7 @@ pub function elf_sh_size(): i32 {
 
 function elf_align8_buf(b: i32[]): i32[] {
   let out = b;
-  while (out.len() % 8 != 0) {
+  while out.len() % 8 != 0 {
     out = out.append(0);
   }
   return out;
@@ -1179,10 +1179,10 @@ function dw_uleb(b: i32[], v: i32): i32[] {
   let out = b;
   let x = v;
   let more = true;
-  while (more) {
+  while more {
     let c = x & 127;
     x >>= 7;
-    if (x == 0) {
+    if x == 0 {
       more = false;
     } else {
       c |= 128;
@@ -1200,10 +1200,10 @@ function dw_sleb(b: i32[], v: i32): i32[] {
   let out = b;
   let x = v;
   let more = true;
-  while (more) {
+  while more {
     let c = x & 127;
     x >>= 7;
-    if (x == 0 && (c & 64) == 0 || x == -1 && (c & 64) != 0) {
+    if x == 0 && (c & 64) == 0 || x == -1 && (c & 64) != 0 {
       more = false;
     } else {
       c |= 128;
@@ -1224,7 +1224,7 @@ function elf_debug_abbrev(lines: bool, vars: bool, inlines: bool): i32[] {
   b = dw_attr(b, 27, 8);
   b = dw_attr(b, 17, 1);
   b = dw_attr(b, 18, 1);
-  if (lines) {
+  if lines {
     b = dw_attr(b, 16, 23);
   }
   b = dw_attr(b, 0, 0);
@@ -1235,12 +1235,12 @@ function elf_debug_abbrev(lines: bool, vars: bool, inlines: bool): i32[] {
   b = dw_attr(b, 17, 1);
   b = dw_attr(b, 18, 1);
   b = dw_attr(b, 0, 0);
-  if (vars || inlines) {
+  if vars || inlines {
     b = dw_uleb(dw_uleb(b, 3), 46).append(1);
     b = dw_attr(dw_attr(dw_attr(b, 3, 8), 17, 1), 18, 1);
     b = dw_attr(b, 0, 0);
   }
-  if (vars) {
+  if vars {
     b = dw_uleb(dw_uleb(b, 4), 36).append(0);
     b = dw_attr(dw_attr(dw_attr(b, 3, 8), 11, 11), 62, 11);
     b = dw_attr(b, 0, 0);
@@ -1252,7 +1252,7 @@ function elf_debug_abbrev(lines: bool, vars: bool, inlines: bool): i32[] {
     b = dw_attr(b, 0, 0);
     b = dw_type_abbrevs(b);
   }
-  if (inlines) {
+  if inlines {
     b = dw_inline_abbrevs(b);
   }
   return dw_uleb(b, 0);
@@ -1268,7 +1268,7 @@ function dw_inline_abbrevs(b: i32[]): i32[] {
   for k in 0..4 {
     b = dw_uleb(dw_uleb(b, 13 + k), 29).append(k / 2);
     b = dw_attr(b, 49, 19);
-    if (k % 2 == 0) {
+    if k % 2 == 0 {
       b = dw_attr(dw_attr(b, 17, 1), 18, 1);
     } else {
       b = dw_attr(b, 85, 23);
@@ -1308,7 +1308,7 @@ function dw_types_new(): DwTypes {
 }
 
 function dw_types_add(t: DwTypes, key: string, kind: i32, size: i32): DwTypes {
-  if (t.keys.has(key)) {
+  if t.keys.has(key) {
     return t;
   }
   return DwTypes { ...t, keys: t.keys.added(key), kinds: t.kinds.append(kind), sizes: t.sizes.append(size), m_head: t.m_head.append(-1), m_tail: t.m_tail.append(-1) };
@@ -1319,7 +1319,7 @@ function dw_member_add(t: DwTypes, k: i32, name: string, ty: string, off: i32): 
   let m = t.m_names.len();
   let head = t.m_head;
   let next = t.m_next.append(-1);
-  if (head[k] < 0) {
+  if head[k] < 0 {
     head = head.with(k, m);
   } else {
     next = next.with(t.m_tail[k], m);
@@ -1329,20 +1329,20 @@ function dw_member_add(t: DwTypes, k: i32, name: string, ty: string, off: i32): 
 
 function dw_token(s: string, i: i32): string {
   let j = i;
-  while (j < s.len() && s[j] != b'@' && s[j] != b'{' && s[j] != b'}' && s[j] != b',' && s[j] != b':' && s[j] != b'=') {
+  while j < s.len() && s[j] != b'@' && s[j] != b'{' && s[j] != b'}' && s[j] != b',' && s[j] != b':' && s[j] != b'=' {
     j += 1;
   }
   return slice_unchecked(s, i, j).to_owned();
 }
 
 function dw_type_parse(t: DwTypes, s: string, i: i32): DwParsed {
-  if (s[i] == b'%') {
+  if s[i] == b'%' {
     return dw_enum_parse(t, s, i);
   }
-  if (s[i] == b'&') {
+  if s[i] == b'&' {
     return dw_in_place_parse(t, s, i);
   }
-  if (s[i] != b'*') {
+  if s[i] != b'*' {
     let name = dw_token(s, i);
     let bt = dw_base_type(name);
     return DwParsed { t: dw_types_add(t, name, 0, bt[0]), key: name, next: i + name.len() };
@@ -1350,7 +1350,7 @@ function dw_type_parse(t: DwTypes, s: string, i: i32): DwParsed {
   let name = dw_token(s, i + 1);
   let at = i + 1 + name.len();
   t = dw_types_add(t, "*" + name, 1, 8);
-  if (at < s.len() && s[at] == b'@') {
+  if at < s.len() && s[at] == b'@' {
     let size = dw_token(s, at + 1);
     let p = dw_members_parse(dw_types_add(t, name, 2, dw_atoi(size)), name, s, at + 2 + size.len());
     return DwParsed { ...p, key: "*" + name };
@@ -1372,14 +1372,14 @@ function dw_enum_parse(t: DwTypes, s: string, i: i32): DwParsed {
   let k = t.keys.find(name);
   let first = t.m_head[k] < 0;
   let at = i + 2 + name.len();
-  while (at < s.len() && s[at] != b'}') {
+  while at < s.len() && s[at] != b'}' {
     let variant = dw_token(s, at);
     let value = dw_token(s, at + variant.len() + 1);
-    if (first) {
+    if first {
       t = dw_member_add(t, k, variant, "", dw_atoi(value));
     }
     at = at + variant.len() + 1 + value.len();
-    if (at < s.len() && s[at] == b',') {
+    if at < s.len() && s[at] == b',' {
       at += 1;
     }
   }
@@ -1389,16 +1389,16 @@ function dw_enum_parse(t: DwTypes, s: string, i: i32): DwParsed {
 function dw_members_parse(t: DwTypes, owner: string, s: string, i: i32): DwParsed {
   let k = t.keys.find(owner);
   let first = t.m_head[k] < 0;
-  while (i < s.len() && s[i] != b'}') {
+  while i < s.len() && s[i] != b'}' {
     let field = dw_token(s, i);
     let p = dw_type_parse(t, s, i + field.len() + 1);
     let off = dw_token(s, p.next + 1);
     t = p.t;
-    if (first) {
+    if first {
       t = dw_member_add(t, k, field, p.key, dw_atoi(off));
     }
     i = p.next + 1 + off.len();
-    if (i < s.len() && s[i] == b',') {
+    if i < s.len() && s[i] == b',' {
       i += 1;
     }
   }
@@ -1413,7 +1413,7 @@ function dw_types_emit(e: DwEmit, t: DwTypes): DwEmit {
     e = dw_type_emit(e, t, k);
   }
   let i = 0;
-  while (i < e.p_at.len()) {
+  while i < e.p_at.len() {
     e = DwEmit { ...e, die: elf_patch_le32(e.die, e.p_at[i], e.offs[t.keys.find(e.p_key[i])]) };
     i += 1;
   }
@@ -1422,23 +1422,23 @@ function dw_types_emit(e: DwEmit, t: DwTypes): DwEmit {
 
 function dw_type_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
   let key = t.keys.names[k];
-  if (t.kinds[k] == 0) {
+  if t.kinds[k] == 0 {
     let bt = dw_base_type(key);
     return DwEmit { ...e, die: elf_str_bytes(dw_uleb(e.die, 4), key).append(bt[0]).append(bt[1]) };
   }
-  if (t.kinds[k] == 1) {
+  if t.kinds[k] == 1 {
     return dw_type_ref(DwEmit { ...e, die: dw_uleb(e.die, 7).append(8) }, slice_unchecked(key, 1, key.len()).to_owned());
   }
-  if (t.kinds[k] == 3) {
+  if t.kinds[k] == 3 {
     return dw_enum_emit(e, t, k);
   }
   let name = key;
-  if (t.kinds[k] == 4) {
+  if t.kinds[k] == 4 {
     name = slice_unchecked(key, 1, key.len()).to_owned();
   }
   e = DwEmit { ...e, die: dw_uleb(elf_str_bytes(dw_uleb(e.die, 8), name), t.sizes[k]) };
   let m = t.m_head[k];
-  while (m >= 0) {
+  while m >= 0 {
     e = dw_type_ref(DwEmit { ...e, die: elf_str_bytes(dw_uleb(e.die, 9), t.m_names[m]) }, t.m_types[m]);
     e = DwEmit { ...e, die: dw_uleb(e.die, t.m_offs[m]) };
     m = t.m_next[m];
@@ -1449,7 +1449,7 @@ function dw_type_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
 function dw_enum_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
   let die = elf_str_bytes(dw_uleb(e.die, 10), t.keys.names[k]).append(t.sizes[k]);
   let m = t.m_head[k];
-  while (m >= 0) {
+  while m >= 0 {
     die = dw_sleb(elf_str_bytes(dw_uleb(die, 11), t.m_names[m]), t.m_offs[m]);
     m = t.m_next[m];
   }
@@ -1482,7 +1482,7 @@ function dw_fn_vars(d: DwVars): DwFnVars {
   let next = dw_filled(d.fns.len());
   for v in 0..d.fns.len() {
     let f = fns.find(d.fns[v]);
-    if (f < 0) {
+    if f < 0 {
       fns = util.grown(fns, d.fns[v]);
       first = first.append(v);
       last = last.append(v);
@@ -1511,10 +1511,10 @@ function dw_vars(r: VarRanges): DwVars {
   for i in 0..r.fns.len() {
     let b = dw_var_bucket(r, i, nb);
     let k = bucket[b];
-    while (k >= 0 && !dw_same_var(d, k, r, i)) {
+    while k >= 0 && !dw_same_var(d, k, r, i) {
       k = chain[k];
     }
-    if (k < 0) {
+    if k < 0 {
       k = d.fns.len();
       d = DwVars { ...d, fns: d.fns.append(r.fns[i]), names: d.names.append(r.names[i]), types: d.types.append(r.types[i]), params: d.params.append(r.params[i]) };
       chain = chain.append(bucket[b]);
@@ -1531,7 +1531,7 @@ function dw_vars(r: VarRanges): DwVars {
   for k in 0..d.fns.len() {
     loc_at = loc_at.append(loc.len());
     let j = head[k];
-    while (j >= 0) {
+    while j >= 0 {
       let expr = dw_unhex(r.locs[j]);
       loc = elf_le64(elf_le64(loc, r.lo[j] as i64), r.hi[j] as i64);
       loc = util.append_all(elf_le16(loc, expr.len()), expr);
@@ -1560,29 +1560,29 @@ function dw_hash(h0: i32, s: string): i32 {
 
 function dw_filled(n: i32): i32[] {
   let out: i32[] = [];
-  while (out.len() < n) {
+  while out.len() < n {
     out = out.append(-1);
   }
   return out;
 }
 
 function dw_base_type(t: string): i32[] {
-  if (t == "i32") {
+  if t == "i32" {
     return [4, 5];
   }
-  if (t == "u32") {
+  if t == "u32" {
     return [4, 7];
   }
-  if (t == "u8") {
+  if t == "u8" {
     return [1, 8];
   }
-  if (t == "bool") {
+  if t == "bool" {
     return [1, 2];
   }
-  if (t == "f64" || t == "f32") {
+  if t == "f64" || t == "f32" {
     return [8, 4];
   }
-  if (t == "u64" || t == "usize") {
+  if t == "u64" || t == "usize" {
     return [8, 7];
   }
   return [8, 5];
@@ -1591,7 +1591,7 @@ function dw_base_type(t: string): i32[] {
 function dw_unhex(s: string): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i + 1 < s.len()) {
+  while i + 1 < s.len() {
     out = out.append(dw_hex_digit(s[i]) * 16 + dw_hex_digit(s[i + 1]));
     i += 2;
   }
@@ -1599,7 +1599,7 @@ function dw_unhex(s: string): i32[] {
 }
 
 function dw_hex_digit(c: u8): i32 {
-  if (c >= b'a') {
+  if c >= b'a' {
     return (c - b'a') as i32 + 10;
   }
   return (c - b'0') as i32;
@@ -1625,24 +1625,24 @@ function dw_inlines(rows: InlineRows, loc_offs: i32[], sym_offs: i32[], sym_size
   for f in 0..sym_offs.len() {
     out = Inlines { ...out, roots: out.roots.append([]) };
   }
-  if (calls.len() == 0) {
+  if calls.len() == 0 {
     return out;
   }
   let f = 0;
   for i in 0..rows.at.len() {
     let lo = loc_offs[i];
     for next in f + 1..sym_offs.len() {
-      if (sym_offs[next] > lo) {
+      if sym_offs[next] > lo {
         break;
       }
       f = next;
     }
-    if (rows.at[i] == 0 || f >= sym_offs.len() || lo < sym_offs[f]) {
+    if rows.at[i] == 0 || f >= sym_offs.len() || lo < sym_offs[f] {
       continue;
     }
     let end = sym_offs[f] + sym_sizes[f];
-    let hi = if (i + 1 < loc_offs.len() && loc_offs[i + 1] < end) { loc_offs[i + 1] } else { end };
-    if (hi > lo) {
+    let hi = if i + 1 < loc_offs.len() && loc_offs[i + 1] < end { loc_offs[i + 1] } else { end };
+    if hi > lo {
       out = out.with_span(f, rows.at[i], lo, hi);
     }
   }
@@ -1651,18 +1651,18 @@ function dw_inlines(rows: InlineRows, loc_offs: i32[], sym_offs: i32[], sym_size
 
 // Adds a range to the call `c` and to each call around it.
 function (own t: Inlines) with_span(f: i32, c: i32, lo: i32, hi: i32): Inlines {
-  while (c > 0) {
+  while c > 0 {
     let spans = t.spans[c - 1];
     let parent = dw_atoi(t.calls[c - 1][0]);
-    if (spans.len() == 0) {
+    if spans.len() == 0 {
       t = Inlines { ...t, count: t.count + 1 };
-      if (parent > 0) {
+      if parent > 0 {
         t = Inlines { ...t, kids: t.kids.with(parent - 1, t.kids[parent - 1].append(c)) };
       } else {
         t = Inlines { ...t, roots: t.roots.with(f, t.roots[f].append(c)) };
       }
     }
-    if (spans.len() > 0 && t.hi[spans[spans.len() - 1]] == lo) {
+    if spans.len() > 0 && t.hi[spans[spans.len() - 1]] == lo {
       t = Inlines { ...t, hi: t.hi.with(spans[spans.len() - 1], hi) };
     } else {
       t = Inlines { ...t, spans: t.spans.with(c - 1, spans.append(t.lo.len())), lo: t.lo.append(lo), hi: t.hi.append(hi) };
@@ -1678,7 +1678,7 @@ struct InlineDies { die: i32[], ranges: i32[], names: util.NameIndex, origins: i
 function dw_origins(own d: InlineDies, t: Inlines): InlineDies {
   for c in 0..t.calls.len() {
     let name = t.calls[c][4];
-    if (t.spans[c].len() > 0 && !d.names.has(name)) {
+    if t.spans[c].len() > 0 && !d.names.has(name) {
       d = InlineDies { ...d, names: util.grown(d.names, name), origins: d.origins.append(11 + d.die.len()) };
       d = InlineDies { ...d, die: dw_source_name(dw_uleb(d.die, 12), name).append(1) };
     }
@@ -1691,10 +1691,10 @@ function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text_vaddr: i64
     let f = t.calls[c - 1];
     let spans = t.spans[c - 1];
     let kids = t.kids[c - 1];
-    let kind = (if (kids.len() > 0) { 15 } else { 13 }) + (if (spans.len() > 1) { 1 } else { 0 });
+    let kind = (if kids.len() > 0 { 15 } else { 13 }) + (if spans.len() > 1 { 1 } else { 0 });
     let die = util.le32(dw_uleb(d.die, kind), d.origins[d.names.find(f[4])]);
     let ranges = d.ranges;
-    if (spans.len() == 1) {
+    if spans.len() == 1 {
       die = elf_le64(elf_le64(die, text_vaddr + t.lo[spans[0]] as i64), text_vaddr + t.hi[spans[0]] as i64);
     } else {
       die = util.le32(die, ranges.len());
@@ -1705,7 +1705,7 @@ function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text_vaddr: i64
     }
     die = dw_uleb(dw_uleb(dw_uleb(die, dw_atoi(f[1])), dw_atoi(f[2])), dw_atoi(f[3]));
     d = InlineDies { ...d, die: die, ranges: ranges };
-    if (kids.len() > 0) {
+    if kids.len() > 0 {
       d = dw_inlined(d, t, kids, text_vaddr);
       d = InlineDies { ...d, die: dw_uleb(d.die, 0) };
     }
@@ -1716,7 +1716,7 @@ function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text_vaddr: i64
 struct DwInfo { info: i32[], ranges: i32[] }
 
 function dw_source_name(b: i32[], sym: string): i32[] {
-  if (sym.len() > 5 && sym[0] == b'_' && sym[1] == b'_' && sym[2] == b'f' && sym[3] == b'n' && sym[4] == b'_') {
+  if sym.len() > 5 && sym[0] == b'_' && sym[1] == b'_' && sym[2] == b'f' && sym[3] == b'n' && sym[4] == b'_' {
     return elf_str_bytes_from(b, sym, 5);
   }
   return elf_str_bytes(b, sym);
@@ -1731,7 +1731,7 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
   die = elf_str_bytes(die, comp_dir);
   die = elf_le64(die, text_vaddr);
   die = elf_le64(die, text_vaddr + text_len as i64);
-  if (lines) {
+  if lines {
     die = util.le32(die, 0);
   }
   let tys = dw_types_new();
@@ -1742,7 +1742,7 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
   let var_types: i32[] = [];
   for t in vars.types {
     let known = spellings.find(t);
-    if (known >= 0) {
+    if known >= 0 {
       var_types = var_types.append(type_ids[known]);
     } else {
       let p = dw_type_parse(tys, t, 0);
@@ -1761,7 +1761,7 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
     let f = by_fn.fns.find(sym_names[i]);
     let has_vars = f >= 0;
     let has_children = has_vars || inlines.roots[i].len() > 0;
-    if (has_children) {
+    if has_children {
       die = dw_uleb(die, 3);
     } else {
       die = dw_uleb(die, 2);
@@ -1769,10 +1769,10 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
     die = dw_source_name(die, sym_names[i]);
     die = elf_le64(die, text_vaddr + sym_offs[i] as i64);
     die = elf_le64(die, text_vaddr + (sym_offs[i] + sym_sizes[i]) as i64);
-    if (has_vars) {
+    if has_vars {
       let v = by_fn.first[f];
-      while (v >= 0) {
-        if (vars.params[v]) {
+      while v >= 0 {
+        if vars.params[v] {
           die = dw_uleb(die, 5);
         } else {
           die = dw_uleb(die, 6);
@@ -1783,11 +1783,11 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
         v = by_fn.next[v];
       }
     }
-    if (inlines.roots[i].len() > 0) {
+    if inlines.roots[i].len() > 0 {
       named = dw_inlined(InlineDies { ...named, die: die }, inlines, inlines.roots[i], text_vaddr);
       die = named.die;
     }
-    if (has_children) {
+    if has_children {
       die = dw_uleb(die, 0);
     }
   }
@@ -1803,7 +1803,7 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
 
 function dw_dir_index(dirs: string[], dir: string): i32 {
   for i in 0..dirs.len() {
-    if (dirs[i] == dir) {
+    if dirs[i] == dir {
       return i + 1;
     }
   }
@@ -1819,11 +1819,11 @@ function elf_debug_line(text_vaddr: i64, text_len: i32, files: string[], loc_off
     let d = 0;
     let name = path;
     if let Some(slash) = path.last_index_of("/") {
-      if (slash > 0) {
+      if slash > 0 {
         let dir = slice_unchecked(path, 0, slash).to_owned();
-        if (dir != ".") {
+        if dir != "." {
           d = dw_dir_index(dirs, dir);
-          if (d > dirs.len()) {
+          if d > dirs.len() {
             dirs = dirs.append(dir);
           }
         }
@@ -1846,7 +1846,7 @@ function elf_debug_line(text_vaddr: i64, text_len: i32, files: string[], loc_off
   hdr = hdr.append(0);
 
   let prog: i32[] = [];
-  if (loc_offs.len() > 0) {
+  if loc_offs.len() > 0 {
     let addr = loc_offs[0];
     let file = 1;
     let line = 1;
@@ -1856,27 +1856,27 @@ function elf_debug_line(text_vaddr: i64, text_len: i32, files: string[], loc_off
     prog = prog.append(2);
     prog = elf_le64(prog, text_vaddr + addr as i64);
     for ri in 0..loc_offs.len() {
-      if (loc_files[ri] != file) {
+      if loc_files[ri] != file {
         prog = dw_uleb(prog.append(4), loc_files[ri]);
         file = loc_files[ri];
       }
-      if (loc_cols[ri] != col) {
+      if loc_cols[ri] != col {
         prog = dw_uleb(prog.append(5), loc_cols[ri]);
         col = loc_cols[ri];
       }
-      if ((loc_flags[ri] & 1) != 0) {
+      if (loc_flags[ri] & 1) != 0 {
         prog = prog.append(10);
       }
       let addr_adv = loc_offs[ri] - addr;
       let line_adv = loc_lines[ri] - line;
       let special = line_adv + 5 + 14 * addr_adv + 13;
-      if (line_adv >= -5 && line_adv < 9 && special <= 255) {
+      if line_adv >= -5 && line_adv < 9 && special <= 255 {
         prog = prog.append(special);
       } else {
-        if (addr_adv > 0) {
+        if addr_adv > 0 {
           prog = dw_uleb(prog.append(2), addr_adv);
         }
-        if (line_adv != 0) {
+        if line_adv != 0 {
           prog = dw_sleb(prog.append(3), line_adv);
         }
         prog = prog.append(1);
@@ -1884,7 +1884,7 @@ function elf_debug_line(text_vaddr: i64, text_len: i32, files: string[], loc_off
       addr = loc_offs[ri];
       line = loc_lines[ri];
     }
-    if (text_len > addr) {
+    if text_len > addr {
       prog = dw_uleb(prog.append(2), text_len - addr);
     }
     prog = prog.append(0);
@@ -1907,7 +1907,7 @@ pub function dw_sections(text_vaddr: i64, text_len: i32, sym_names: string[], sy
   let lines = loc_offs.len() > 0;
   let dv = dw_vars(vars);
   let dline: i32[] = [];
-  if (lines) {
+  if lines {
     dline = elf_debug_line(text_vaddr, text_len, files, loc_offs, loc_files, loc_lines, loc_cols, loc_flags);
   }
   let calls = dw_inlines(inlines, loc_offs, sym_offs, sym_sizes);
@@ -1922,7 +1922,7 @@ pub function dw_sections(text_vaddr: i64, text_len: i32, sym_names: string[], sy
 }
 
 pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, files: string[], loc_offs: i32[], loc_files: i32[], loc_lines: i32[], loc_cols: i32[], loc_flags: i32[], inlines: InlineRows, frame: i32[], vars: VarRanges): i32[] {
-  if (sym_names.len() == 0) {
+  if sym_names.len() == 0 {
     return img;
   }
 
@@ -2030,7 +2030,7 @@ pub function elf_append_text_section(img: u8[], text_vaddr: i64, text_off: i32, 
   names = elf_str_bytes(names, ".shstrtab");
   let names_off = img.len();
   let tail = names;
-  while ((names_off + tail.len()) % 8 != 0) {
+  while (names_off + tail.len()) % 8 != 0 {
     tail = tail.append(0);
   }
   let sh_off = names_off + tail.len();
@@ -2053,14 +2053,14 @@ pub function elf_append_text_section(img: u8[], text_vaddr: i64, text_off: i32, 
 }
 
 function elf_opt_str(tab: i32[], name: string, present: bool): i32[] {
-  if (!present) {
+  if !present {
     return tab;
   }
   return elf_str_bytes(tab, name);
 }
 
 function elf_opt_shdr(out: i32[], present: bool, name: i32, off: i32, size: i32, align: i32): i32[] {
-  if (!present) {
+  if !present {
     return out;
   }
   let zero64: i64 = 0;
@@ -2078,7 +2078,7 @@ pub function elf_func_symbols(lab_names: string[], lab_offs: i32[], lab_secs: i3
   let sizes: i32[] = [];
   for i in 0..idx.len() {
     let here = lab_offs[idx[i]];
-    let end = if (i + 1 < idx.len()) { lab_offs[idx[i + 1]] } else { text_end };
+    let end = if i + 1 < idx.len() { lab_offs[idx[i + 1]] } else { text_end };
     names = names.append(lab_names[idx[i]]);
     offsets = offsets.append(here);
     sizes = sizes.append((end - here).max(0));
@@ -2090,12 +2090,12 @@ function elf_func_sym_order(lab_names: string[], lab_offs: i32[], lab_secs: i32[
   let idx: i32[] = [];
   for i in 0..lab_names.len() {
     let keep = lab_names[i].len() > 0 && !util.is_inner_label(lab_names[i]);
-    if (keep && sec_filter >= 0) {
-      if (i >= lab_secs.len() || lab_secs[i] != sec_filter) {
+    if keep && sec_filter >= 0 {
+      if i >= lab_secs.len() || lab_secs[i] != sec_filter {
         keep = false;
       }
     }
-    if (keep) {
+    if keep {
       idx = idx.append(i);
     }
   }
@@ -2104,10 +2104,10 @@ function elf_func_sym_order(lab_names: string[], lab_offs: i32[], lab_secs: i32[
 
 function elf_str_gt(x: string, y: string): bool {
   let i = 0;
-  while (i < x.len() && i < y.len()) {
+  while i < x.len() && i < y.len() {
     let cx = x[i] as i32;
     let cy = y[i] as i32;
-    if (cx != cy) {
+    if cx != cy {
       return cx > cy;
     }
     i += 1;

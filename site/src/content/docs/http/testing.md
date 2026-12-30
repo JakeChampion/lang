@@ -78,7 +78,7 @@ import "std/platform";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let region: string = plat.config("REGION").unwrap_or("local");
-    match (plat.http(fetch.get("https://status.example.com/health"))) {
+    match plat.http(fetch.get("https://status.example.com/health")) {
         Ok(resp) => {
             plat.log("upstream said " + resp.status.to_string());
             return http.plain(region + " " + resp.body_text_lossy());
@@ -92,7 +92,7 @@ function test_upstream_up(): test.TestOutcome {
         .with_config("REGION", "eu-west")
         .with_http("GET", "https://status.example.com/health", Ok(http.ok("fine")));
     let resp: HttpResponse = handle(http.request("GET", "/"), m);
-    if (!m.has_call("log")) {
+    if !m.has_call("log") {
         return test.fail("expected a log line");
     }
     return testing.assert_body(resp, "eu-west fine");

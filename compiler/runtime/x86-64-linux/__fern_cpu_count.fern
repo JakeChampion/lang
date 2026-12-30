@@ -1,23 +1,23 @@
 function __fern_cpu_count(): i32 {
   let buf = __raw_alloc(128);
   let i = 0;
-  while (i < 128) {
+  while i < 128 {
     __raw_store8(buf, i, 0);
     i += 1;
   }
   let rc = __syscall3(204, 0, 128, buf as i64) as i32;
-  if (rc <= 0) {
+  if rc <= 0 {
     let buf_own0 = __raw_string(buf, 128);
     return 0;
   }
-  if (rc > 128) {
+  if rc > 128 {
     rc = 128;
   }
   let total = 0;
   let k = 0;
-  while (k < rc) {
+  while k < rc {
     let b = __raw_load8(buf, k);
-    while (b != 0) {
+    while b != 0 {
       total += b & 1;
       b = b >> 1;
     }

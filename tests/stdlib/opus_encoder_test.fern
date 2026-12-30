@@ -37,7 +37,7 @@ function noise(state: u32): i32 {
 }
 
 function limited(value: i32): i32 {
-  return if (value > 30000) { 30000 } else if (value < -30000) { -30000 } else { value };
+  return if value > 30000 { 30000 } else if value < -30000 { -30000 } else { value };
 }
 
 // The next `count` samples of each channel.
@@ -48,13 +48,13 @@ function speak(own v: Voice, count: i32, channels: i32): (Voice, f32[]) {
     let state = step(v.noise);
     let x = noise(state) / 256;
     let phase = v.phase + 160 + v.clock / 480 % 100;
-    if (phase >= 48000) {
+    if phase >= 48000 {
       phase -= 48000;
-      if (part < 3) {
+      if part < 3 {
         x += 6000;
       }
     }
-    if (part == 3) {
+    if part == 3 {
       state = step(state);
       x = noise(state) / 2;
     }
@@ -65,7 +65,7 @@ function speak(own v: Voice, count: i32, channels: i32): (Voice, f32[]) {
     let at = v.clock % 16;
     let right = v.past[at] / 2 + noise(state) / 64;
     out = out.append(value as f32 / 32768.0f32);
-    if (channels == 2) {
+    if channels == 2 {
       out = out.append(right as f32 / 32768.0f32);
     }
     v = Voice { noise: state, clock: v.clock + 1, phase: phase, y1: y, y2: v.y1, z1: z, z2: v.z1, past: v.past.with(at, value) };
@@ -74,7 +74,7 @@ function speak(own v: Voice, count: i32, channels: i32): (Voice, f32[]) {
 }
 
 function application(index: u32): opus.Application {
-  return if (index == 0u32) { opus.Voice } else if (index == 1u32) { opus.Audio } else { opus.LowDelay };
+  return if index == 0u32 { opus.Voice } else if index == 1u32 { opus.Audio } else { opus.LowDelay };
 }
 
 // Encodes and decodes one stream. The text is empty when the packets are
@@ -96,7 +96,7 @@ function check_stream(row: [u32]): (string, i32[]) {
   let v = voice();
   let sum = crc32.new();
   for k in 0..PACKETS {
-    if (k % PERIOD == 0) {
+    if k % PERIOD == 0 {
       let c1 = step(choice);
       let c2 = step(c1);
       choice = step(c2);
@@ -117,14 +117,14 @@ function check_stream(row: [u32]): (string, i32[]) {
     enc = out.encoder;
     let range = enc.final_range();
     sum = sum.update(out.packet).update([range as u8, (range >> 8u32) as u8, (range >> 16u32) as u8, (range >> 24u32) as u8]);
-    let kind = match (packet.mode(out.packet[0])) { Silk => 0, Hybrid => 1, Celt => 2 };
+    let kind = match packet.mode(out.packet[0]) { Silk => 0, Hybrid => 1, Celt => 2 };
     seen = seen.with(kind, seen[kind] + 1);
     let (after, decoded) = dec.decode(out.packet);
     dec = after;
     let Ok(samples) = decoded else {
       return ("decode of packet " + k.to_string(), seen);
     };
-    if (samples.len() != pcm.len() || range != 0u32 && dec.final_range() != range) {
+    if samples.len() != pcm.len() || range != 0u32 && dec.final_range() != range {
       return ("decoder state of packet " + k.to_string(), seen);
     }
     if (k % PERIOD == PERIOD - 1 && crc32.Crc32 { ...sum }.finish() != row[5 + k / PERIOD]) {
@@ -138,7 +138,7 @@ function test_streams(): test.TestOutcome {
   let seen = [0, 0, 0];
   for i in 0..opus_encoder_vectors.STREAMS.len() {
     let (problem, kinds) = check_stream(opus_encoder_vectors.STREAMS[i]);
-    if (problem != "") {
+    if problem != "" {
       return test.fail("stream " + i.to_string() + ": " + problem);
     }
     for k in 0..3 {
@@ -178,11 +178,11 @@ function test_recovery(): test.TestOutcome {
     let Ok(samples) = result else {
       return test.fail("decode");
     };
-    if (k == 10) {
+    if k == 10 {
       lost = samples;
       continue;
     }
-    if (k == 11) {
+    if k == 11 {
       let (repaired, copy) = broken.decode_fec(out.packet, 960);
       broken = repaired;
       let Ok(found) = copy else {
@@ -203,10 +203,10 @@ function test_limits(): test.TestOutcome {
   let Ok(enc) = opus.encoder(1, 24000, opus.Audio) else {
     return test.fail("encoder");
   };
-  if (enc.lookahead() != 312) {
+  if enc.lookahead() != 312 {
     return test.fail("lookahead");
   }
-  match (enc.with_bitrate(5000)) {
+  match enc.with_bitrate(5000) {
     Ok(_) => {
       return test.fail("bitrate");
     },
@@ -215,7 +215,7 @@ function test_limits(): test.TestOutcome {
   let Ok(other) = opus.encoder(1, 24000, opus.LowDelay) else {
     return test.fail("encoder");
   };
-  match (other.with_loss(101)) {
+  match other.with_loss(101) {
     Ok(_) => {
       return test.fail("loss");
     },
@@ -226,7 +226,7 @@ function test_limits(): test.TestOutcome {
   };
   let (_, pcm) = speak(voice(), 120, 2);
   // 6 kbit/s has no space for data at 400 packets a second.
-  return match (slow.encode(pcm, 120, 1276)) { Ok(out) => test.assert_eq(out.packet.len(), 1), Err(_) => test.fail("empty packet") };
+  return match slow.encode(pcm, 120, 1276) { Ok(out) => test.assert_eq(out.packet.len(), 1), Err(_) => test.fail("empty packet") };
 }
 
 function main(): i32 {

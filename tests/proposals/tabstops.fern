@@ -11,7 +11,7 @@ function is_space(c: u8): bool {
 }
 
 function next_stop(col: i32, ts: i32): i32 {
-  if (ts < 1) {
+  if ts < 1 {
     return col + 1;
   }
   return col + (ts - col % ts);
@@ -20,7 +20,7 @@ function next_stop(col: i32, ts: i32): i32 {
 function spaces(n: i32): string {
   let out = "";
   let i = 0;
-  while (i < n) {
+  while i < n {
     out += " ";
     i += 1;
   }
@@ -31,9 +31,9 @@ function expand(line: string, ts: i32): string {
   let out = "";
   let col = 0;
   let i = 0;
-  while (i < line.len()) {
+  while i < line.len() {
     let c = line[i];
-    if (is_tab(c)) {
+    if is_tab(c) {
       let target = next_stop(col, ts);
       out += spaces(target - col);
       col = target;
@@ -47,16 +47,16 @@ function expand(line: string, ts: i32): string {
 }
 
 function unexpand(line: string, ts: i32): string {
-  if (ts < 1) {
+  if ts < 1 {
     return line;
   }
   let blank_len = 0;
   let col = 0;
-  while (blank_len < line.len()) {
+  while blank_len < line.len() {
     let c = line[blank_len];
-    if (is_space(c)) {
+    if is_space(c) {
       col += 1;
-    } else if (is_tab(c)) {
+    } else if is_tab(c) {
       col = next_stop(col, ts);
     } else {
       break;
@@ -67,7 +67,7 @@ function unexpand(line: string, ts: i32): string {
 
   let out = "";
   let at = 0;
-  while (next_stop(at, ts) <= target) {
+  while next_stop(at, ts) <= target {
     out += "\t";
     at = next_stop(at, ts);
   }
@@ -79,12 +79,12 @@ function columns_of(line: string, ts: i32): i32[] {
   let out: i32[] = [];
   let col = 0;
   let i = 0;
-  while (i < line.len()) {
+  while i < line.len() {
     let c = line[i];
-    if (is_tab(c)) {
+    if is_tab(c) {
       col = next_stop(col, ts);
     } else {
-      if (!is_space(c)) {
+      if !is_space(c) {
         out = out.append(col);
       }
       col += 1;
@@ -97,8 +97,8 @@ function columns_of(line: string, ts: i32): i32[] {
 function visible_of(line: string): string {
   let out = "";
   let i = 0;
-  while (i < line.len()) {
-    if (!is_tab(line[i]) && !is_space(line[i])) {
+  while i < line.len() {
+    if !is_tab(line[i]) && !is_space(line[i]) {
       out += slice_unchecked(line, i, i + 1).to_owned();
     }
     i += 1;
@@ -107,12 +107,12 @@ function visible_of(line: string): string {
 }
 
 function same_columns(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -122,8 +122,8 @@ function same_columns(a: i32[], b: i32[]): bool {
 
 function has_tab(s: string): bool {
   let i = 0;
-  while (i < s.len()) {
-    if (is_tab(s[i])) {
+  while i < s.len() {
+    if is_tab(s[i]) {
       return true;
     }
     i += 1;
@@ -163,25 +163,25 @@ function stops(): i32[] {
 function test_a_tab_advances_to_the_next_stop(): test.TestOutcome {
   let ss = stops();
   let si = 0;
-  while (si < ss.len()) {
+  while si < ss.len() {
     let ts = ss[si];
     let col = 0;
-    while (col < ts * 3 + 2) {
+    while col < ts * 3 + 2 {
       let got = next_stop(col, ts);
       let want = col + (ts - col % ts);
-      if (got != want) {
+      if got != want {
         return test.fail("ts=" + ts.to_string() + " col=" + col.to_string()
           + ": next stop is " + got.to_string() + ", want " + want.to_string());
       }
-      if (got <= col) {
+      if got <= col {
         return test.fail("a tab must advance at least one column");
       }
-      if (got % ts != 0) {
+      if got % ts != 0 {
         return test.fail("ts=" + ts.to_string() + " col=" + col.to_string()
           + ": landed on " + got.to_string() + ", not a multiple of the stop");
       }
       let width = got - col;
-      if (width < 1 || width > ts) {
+      if width < 1 || width > ts {
         return test.fail("ts=" + ts.to_string() + " col=" + col.to_string()
           + ": expansion is " + width.to_string() + " spaces");
       }
@@ -196,17 +196,17 @@ function test_expand_moves_nothing(): test.TestOutcome {
   let lines = corpus();
   let ss = stops();
   let si = 0;
-  while (si < ss.len()) {
+  while si < ss.len() {
     let ts = ss[si];
     let i = 0;
-    while (i < lines.len()) {
+    while i < lines.len() {
       let src = lines[i];
       let out = expand(src, ts);
-      if (!same_columns(columns_of(src, ts), columns_of(out, ts))) {
+      if !same_columns(columns_of(src, ts), columns_of(out, ts)) {
         return test.fail("ts=" + ts.to_string() + " on `" + src
           + "`: expand moved a character");
       }
-      if (visible_of(out) != visible_of(src)) {
+      if visible_of(out) != visible_of(src) {
         return test.fail("ts=" + ts.to_string() + " on `" + src
           + "`: expand changed the visible characters");
       }
@@ -221,17 +221,17 @@ function test_expand_leaves_no_tabs_and_is_idempotent(): test.TestOutcome {
   let lines = corpus();
   let ss = stops();
   let si = 0;
-  while (si < ss.len()) {
+  while si < ss.len() {
     let ts = ss[si];
     let i = 0;
-    while (i < lines.len()) {
+    while i < lines.len() {
       let once = expand(lines[i], ts);
-      if (has_tab(once)) {
+      if has_tab(once) {
         return test.fail("ts=" + ts.to_string() + " on `" + lines[i]
           + "`: a tab survived expansion");
       }
       let twice = expand(once, ts);
-      if (twice != once) {
+      if twice != once {
         return test.fail("ts=" + ts.to_string() + " on `" + lines[i]
           + "`: expand is not idempotent");
       }
@@ -246,17 +246,17 @@ function test_unexpand_moves_nothing(): test.TestOutcome {
   let lines = corpus();
   let ss = stops();
   let si = 0;
-  while (si < ss.len()) {
+  while si < ss.len() {
     let ts = ss[si];
     let i = 0;
-    while (i < lines.len()) {
+    while i < lines.len() {
       let src = lines[i];
       let out = unexpand(src, ts);
-      if (!same_columns(columns_of(src, ts), columns_of(out, ts))) {
+      if !same_columns(columns_of(src, ts), columns_of(out, ts)) {
         return test.fail("ts=" + ts.to_string() + " on `" + src
           + "`: unexpand moved a character");
       }
-      if (visible_of(out) != visible_of(src)) {
+      if visible_of(out) != visible_of(src) {
         return test.fail("ts=" + ts.to_string() + " on `" + src
           + "`: unexpand changed the visible characters");
       }
@@ -271,13 +271,13 @@ function test_the_rendering_survives_the_round_trip(): test.TestOutcome {
   let lines = corpus();
   let ss = stops();
   let si = 0;
-  while (si < ss.len()) {
+  while si < ss.len() {
     let ts = ss[si];
     let i = 0;
-    while (i < lines.len()) {
+    while i < lines.len() {
       let e = expand(lines[i], ts);
       let back = expand(unexpand(e, ts), ts);
-      if (back != e) {
+      if back != e {
         return test.fail("ts=" + ts.to_string() + " on `" + lines[i]
           + "`\n  expand      `" + e + "`\n  round trip  `" + back + "`");
       }
@@ -292,13 +292,13 @@ function test_unexpand_touches_only_the_leading_run(): test.TestOutcome {
   let cases: string[] = ["a        b", "ab      cd", "x   y", "a\tb"];
   let ss = stops();
   let si = 0;
-  while (si < ss.len()) {
+  while si < ss.len() {
     let ts = ss[si];
     let i = 0;
-    while (i < cases.len()) {
+    while i < cases.len() {
       let src = cases[i];
       let out = unexpand(src, ts);
-      if (out != src) {
+      if out != src {
         return test.fail("ts=" + ts.to_string() + ": unexpand changed `" + src
           + "` to `" + out + "` — it touched something after the leading run");
       }
@@ -313,16 +313,16 @@ function test_the_byte_counts_move_the_right_way(): test.TestOutcome {
   let lines = corpus();
   let ss = stops();
   let si = 0;
-  while (si < ss.len()) {
+  while si < ss.len() {
     let ts = ss[si];
     let i = 0;
-    while (i < lines.len()) {
+    while i < lines.len() {
       let src = lines[i];
-      if (unexpand(src, ts).len() > src.len()) {
+      if unexpand(src, ts).len() > src.len() {
         return test.fail("ts=" + ts.to_string() + " on `" + src
           + "`: unexpand made the line longer");
       }
-      if (expand(src, ts).len() < src.len()) {
+      if expand(src, ts).len() < src.len() {
         return test.fail("ts=" + ts.to_string() + " on `" + src
           + "`: expand made the line shorter");
       }
@@ -334,27 +334,27 @@ function test_the_byte_counts_move_the_right_way(): test.TestOutcome {
 }
 
 function test_degenerate_stops_and_lines(): test.TestOutcome {
-  if (expand("", 4) != "") {
+  if expand("", 4) != "" {
     return test.fail("expanding an empty line produced output");
   }
-  if (unexpand("", 4) != "") {
+  if unexpand("", 4) != "" {
     return test.fail("unexpanding an empty line produced output");
   }
-  if (expand("abc", 4) != "abc") {
+  if expand("abc", 4) != "abc" {
     return test.fail("a line with no whitespace changed");
   }
 
-  if (expand("\t\tx", 1) != "  x") {
+  if expand("\t\tx", 1) != "  x" {
     return test.fail("ts=1 expand gave `" + expand("\t\tx", 1) + "`, want `  x`");
   }
-  if (unexpand("  x", 1) != "\t\tx") {
+  if unexpand("  x", 1) != "\t\tx" {
     return test.fail("ts=1 unexpand gave `" + unexpand("  x", 1) + "`, want two tabs");
   }
 
-  if (expand("abcd\te", 4) != "abcd    e") {
+  if expand("abcd\te", 4) != "abcd    e" {
     return test.fail("a tab landing on a stop gave `" + expand("abcd\te", 4) + "`");
   }
-  if (expand("abc\td", 4) != "abc d") {
+  if expand("abc\td", 4) != "abc d" {
     return test.fail("a tab one short of a stop gave `" + expand("abc\td", 4)
       + "`, want `abc d`");
   }
@@ -366,7 +366,7 @@ function main(): i32 {
 
   let sample: string[] = ["\tif (x) {", "\t\treturn 1;", "\t}", "abc\tdef\tghi"];
   let i = 0;
-  while (i < sample.len()) {
+  while i < sample.len() {
     let e = expand(sample[i], 4);
     eprint("  ts=4 `" + sample[i] + "` -> `" + e + "`");
     i += 1;

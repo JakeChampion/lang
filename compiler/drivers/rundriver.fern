@@ -11,7 +11,7 @@ pub function parse_stdin(driver: string): ast.Module {
 }
 
 pub function read_stdin(driver: string): string {
-  match (io.read_all_stdin()) {
+  match io.read_all_stdin() {
     Ok(src) => {
       return src;
     },

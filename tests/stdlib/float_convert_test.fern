@@ -29,7 +29,7 @@ function test_lerp_quarter(): test.TestOutcome {
 
 function test_lerp_endpoints(): test.TestOutcome {
   let a: f64 = 4.0;
-  if (a.lerp(8.0, 0.0) != 4.0) {
+  if a.lerp(8.0, 0.0) != 4.0 {
     return test.fail("t=0 should give a");
   }
   return test.assert_eq_f64_near(a.lerp(8.0, 1.0), 8.0, 0.0);
@@ -56,10 +56,10 @@ function test_deg_rad_round_trip(): test.TestOutcome {
 }
 
 function test_signum_lerp_f32(): test.TestOutcome {
-  if ((5.0 as f32).signum() != 1.0 as f32) {
+  if (5.0 as f32).signum() != 1.0 as f32 {
     return test.fail("f32 signum");
   }
-  if ((10.0 as f32).lerp(20.0 as f32, 0.5 as f32) != 15.0 as f32) {
+  if (10.0 as f32).lerp(20.0 as f32, 0.5 as f32) != 15.0 as f32 {
     return test.fail("f32 lerp");
   }
   return test.pass();

@@ -15,7 +15,7 @@ pub function matrix(): i32[] {
 
 // Relative D50 XYZ to encoded sRGB bytes, with a clip of each linear channel (decision 0003).
 pub function encode(input: matrix_eval.XYZ, cancelled: () => bool): Result[Srgb8, DestinationError] {
-  let linear = match (matrix_solve.solve(matrix()[:], input, cancelled)) {
+  let linear = match matrix_solve.solve(matrix()[:], input, cancelled) {
     Ok(out) => out,
     Err(matrix_solve.SolveError.Cancelled) => { return Err(DestinationError.Cancelled); },
     Err(error) => { return Err(DestinationError.Solve(error)); },

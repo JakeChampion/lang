@@ -197,13 +197,13 @@ pub function strip(s: string): string {
   let n = s.len();
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
-    if (s[i] == 27 && i + 1 < n && s[i + 1] == 91) {
+  while i < n {
+    if s[i] == 27 && i + 1 < n && s[i + 1] == 91 {
       i += 2;
-      while (i < n && s[i] != 109) {
+      while i < n && s[i] != 109 {
         i += 1;
       }
-      if (i < n) {
+      if i < n {
         i += 1;
       }
     } else {

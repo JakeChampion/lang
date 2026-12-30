@@ -63,7 +63,7 @@ function test_any_origin_is_the_wildcard(): test.TestOutcome {
 
 function preflight(origin: string, method: string, asked: string): HttpRequest {
   let req = http.request("OPTIONS", "/users/1").with_header("Origin", origin).with_header("Access-Control-Request-Method", method);
-  if (asked.len() > 0) {
+  if asked.len() > 0 {
     return req.with_header("Access-Control-Request-Headers", asked);
   }
   return req;

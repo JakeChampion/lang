@@ -34,7 +34,7 @@ pub function height_for(w: i32, h: i32, top: i32): f64 {
 // the whole of space shows below the bar.
 pub function layout(w: i32, h: i32, top: i32, high: f64): Layout {
   let scale = w as f64 / shooter.W;
-  if (high * scale > room(w, h, top)) {
+  if high * scale > room(w, h, top) {
     scale = room(w, h, top) / high;
   }
   return Layout { x0: (w - (shooter.W * scale) as i32) / 2, y0: h - (high * scale) as i32, scale: scale, bar_y: arcade.at_least(top, arcade.dp(w, h, 12)), bar_h: arcade.dp(w, h, 50) };
@@ -62,7 +62,7 @@ function slab(p: Pen, x: f64, y: f64, w: f64, h: f64, color: i32): () {
   let pw = len(p, w);
   let ph = len(p, h);
   let r = pw;
-  if (ph < r) {
+  if ph < r {
     r = ph;
   }
   p.f.round_rect(px(p, x) - pw / 2, py(p, y) - ph / 2, pw, ph, r / 3, color);
@@ -105,12 +105,12 @@ function ship(p: Pen, x: f64, y: f64, color: i32): () {
 }
 
 function player(p: Pen, g: shooter.Game): () {
-  if (g.state != shooter.PLAY) {
+  if g.state != shooter.PLAY {
     return;
   }
   // A ship that is safe after a hit goes on and off.
   let color = look.ink();
-  if (g.safe > 0.0 && (g.time * 12.0) as i32 % 2 == 0) {
+  if g.safe > 0.0 && (g.time * 12.0) as i32 % 2 == 0 {
     color = look.outline();
   }
   ship(p, g.x, g.y, color);
@@ -122,18 +122,18 @@ function player(p: Pen, g: shooter.Game): () {
 function foe(p: Pen, f: shooter.Foe, wave: i32): () {
   let x = px(p, f.x);
   let y = py(p, f.y);
-  if (f.kind == shooter.DRONE) {
+  if f.kind == shooter.DRONE {
     p.f.ring(x, y, len(p, 34.0), len(p, 9.0), foe_color());
     p.f.disc(x, y, len(p, 9.0), foe_color());
     return;
   }
-  if (f.kind == shooter.DIVER) {
+  if f.kind == shooter.DIVER {
     p.f.disc(x, y + len(p, 8.0), len(p, 20.0), look.ink());
     p.f.disc(x - len(p, 24.0), y - len(p, 12.0), len(p, 12.0), foe_color());
     p.f.disc(x + len(p, 24.0), y - len(p, 12.0), len(p, 12.0), foe_color());
     return;
   }
-  if (f.kind == shooter.TANK) {
+  if f.kind == shooter.TANK {
     slab(p, f.x, f.y, 100.0, 76.0, foe_color());
     slab(p, f.x, f.y, 80.0, 56.0, look.bg());
     for k in 0..f.hp {
@@ -171,7 +171,7 @@ function things(p: Pen, g: shooter.Game): () {
   for b in g.bursts {
     let r = 30.0 + 160.0 * b.age;
     let n = 8;
-    if (b.big) {
+    if b.big {
       r *= 2.0;
       n = 14;
     }
@@ -189,11 +189,11 @@ function space(f: draw.Frame, l: Layout, g: shooter.Game): () {
   things(p, g);
   player(p, g);
   let color = look.muted();
-  if (shooter.multiplier(g.chain) > 1) {
+  if shooter.multiplier(g.chain) > 1 {
     color = look.red();
   }
   words(p, 500.0, 40.0, "WAVE " + g.wave.to_string() + "   X" + shooter.multiplier(g.chain).to_string(), 5.0, color);
-  if (g.wave == 0) {
+  if g.wave == 0 {
     words(p, 500.0, g.h / 2.0, "DRAG TO MOVE", 6.0, look.muted());
   }
   // The bar covers what is above space.
@@ -212,7 +212,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   matrix.text(f, m, y, "SCORE", small, look.muted());
   matrix.text(f, m, y2, v.game.score.to_string(), big, look.ink());
   let best = v.game.score;
-  if (v.scores.len() > 0 && v.scores[0] > best) {
+  if v.scores.len() > 0 && v.scores[0] > best {
     best = v.scores[0];
   }
   let text = best.to_string();
@@ -224,7 +224,7 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
   let x = w / 2 - (v.game.lives - 1) * step / 2;
   for k in 0..v.game.lives {
     let color = look.ink();
-    if (v.game.lives == 1) {
+    if v.game.lives == 1 {
       color = look.red();
     }
     f.disc(x + k * step, y2 + matrix.height(big) / 2, r, color);
@@ -254,7 +254,7 @@ function title(f: draw.Frame, v: View): () {
   let h = f.height;
   let y = arcade.heading(f, v.top, NAME);
   let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
-  if (w > h) {
+  if w > h {
     arcade.table(f, y, end, v.scores, v.place);
     arcade.buttons(f);
     return;
@@ -268,22 +268,22 @@ function title(f: draw.Frame, v: View): () {
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
   f.fill(0, 0, f.width, f.height, look.bg());
-  if (v.page == arcade.TITLE) {
+  if v.page == arcade.TITLE {
     title(f, v);
     return;
   }
-  if (v.page == arcade.ENDED) {
+  if v.page == arcade.ENDED {
     arcade.ended(f, v.top, v.game.score, v.scores, v.place, "WAVE " + v.game.wave.to_string() + "   CHAIN " + v.game.best_chain.to_string());
     return;
   }
-  if (v.page == arcade.SETTINGS) {
+  if v.page == arcade.SETTINGS {
     arcade.settings(f, v.top, v.sound);
     return;
   }
   let l = layout(f.width, f.height, v.top, v.game.h);
   space(f, l, v.game);
   bar(f, l, v);
-  if (v.page == arcade.PAUSED) {
+  if v.page == arcade.PAUSED {
     arcade.paused(f);
   }
 }

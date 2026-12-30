@@ -73,8 +73,8 @@ function large_offsets(): test.TestOutcome {
   let Ok(expected) = mp4.inspect(bytes, mp4.default_limits()) else {
     return test.fail("complete index");
   };
-  let value = match (mp4file.inspect_with(end, io.seek, io.read, mp4file.default_limits())) { Ok(value) => value, Err(error) => { return test.fail(error.message()); } };
-  if (value.bytes != end || !check.same(value, expected, shift) || io.counts().bytes > metadata.len() as i64 + 64i64) {
+  let value = match mp4file.inspect_with(end, io.seek, io.read, mp4file.default_limits()) { Ok(value) => value, Err(error) => { return test.fail(error.message()); } };
+  if value.bytes != end || !check.same(value, expected, shift) || io.counts().bytes > metadata.len() as i64 + 64i64 {
     return test.fail("64-bit range, metadata, or skipped payload");
   }
   return test.pass();
@@ -82,7 +82,7 @@ function large_offsets(): test.TestOutcome {
 
 function rejects(bytes: u8[], length: i64, limits: mp4file.Limits): bool {
   let io = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 3);
-  return match (mp4file.inspect_with(length, io.seek, io.read, limits)) { Err(_) => true, _ => false };
+  return match mp4file.inspect_with(length, io.seek, io.read, limits) { Err(_) => true, _ => false };
 }
 
 function truncated(): test.TestOutcome {
@@ -90,17 +90,17 @@ function truncated(): test.TestOutcome {
     return test.fail("fixture");
   };
   for length in 0..bytes.len() {
-    if (!rejects(bytes, length as i64, mp4file.default_limits())) {
+    if !rejects(bytes, length as i64, mp4file.default_limits()) {
       return test.fail("accepted truncated source " + length.to_string());
     }
   }
   for value in [0u64, 1u64, 4u64, 4294967295u64] {
-    if (!rejects(be(memory.copy(bytes), 0, value, 4), bytes.len() as i64, mp4file.default_limits())) {
+    if !rejects(be(memory.copy(bytes), 0, value, 4), bytes.len() as i64, mp4file.default_limits()) {
       return test.fail("invalid root size");
     }
   }
   let extended: u8[] = [0, 0, 0, 1, 102, 114, 101, 101, 255, 255, 255, 255, 255, 255, 255, 255];
-  if (!rejects(extended, 9223372036854775807i64, mp4file.Limits { ...mp4file.default_limits(), max_file_bytes: 9223372036854775807i64 })) {
+  if !rejects(extended, 9223372036854775807i64, mp4file.Limits { ...mp4file.default_limits(), max_file_bytes: 9223372036854775807i64 }) {
     return test.fail("unsigned extended extent overflow");
   }
   return test.pass();
@@ -126,12 +126,12 @@ function limits(): test.TestOutcome {
     let limits = cases[i];
     let io = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 3);
     let result = mp4file.inspect_with(bytes.len() as i64, io.seek, io.read, limits);
-    let refused = if (i == 2 || i == 3) { match (result) { Err(source.ReadSize) => true, _ => false } } else { match (result) { Err(source.ReadAudio(pcm.Limit)) => true, _ => false } };
-    if (!refused) {
+    let refused = if i == 2 || i == 3 { match result { Err(source.ReadSize) => true, _ => false } } else { match result { Err(source.ReadAudio(pcm.Limit)) => true, _ => false } };
+    if !refused {
       return test.fail("configured budget " + i.to_string());
     }
     let calls = io.counts();
-    if (limits.max_operations >= 0 && calls.seeks + calls.reads > limits.max_operations) {
+    if limits.max_operations >= 0 && calls.seeks + calls.reads > limits.max_operations {
       return test.fail("source operations exceeded budget");
     }
   }
@@ -186,7 +186,7 @@ function structures(): test.TestOutcome {
       return test.fail("root box");
     };
     let duplicate = appended(bytes, bytes[box.start:box.end]);
-    if (!rejects(duplicate, duplicate.len() as i64, mp4file.default_limits())) {
+    if !rejects(duplicate, duplicate.len() as i64, mp4file.default_limits()) {
       return test.fail("duplicate " + tag);
     }
   }
@@ -211,7 +211,7 @@ function structures(): test.TestOutcome {
     return test.fail("offsets");
   };
   let invalid = be(memory.copy(bytes), table.data + 8, 4294967295u64, 4);
-  if (!rejects(invalid, invalid.len() as i64, mp4file.default_limits())) {
+  if !rejects(invalid, invalid.len() as i64, mp4file.default_limits()) {
     return test.fail("packet outside source");
   }
   return test.pass();
@@ -232,7 +232,7 @@ function box_headers(): test.TestOutcome {
   let Ok(value) = mp4file.inspect_with(input.len() as i64, io.seek, io.read, mp4file.default_limits()) else {
     return test.fail("optional box headers");
   };
-  if (!check.same(value, expected, 0i64)) {
+  if !check.same(value, expected, 0i64) {
     return test.fail("optional boxes changed packets");
   }
   return test.pass();
@@ -256,7 +256,7 @@ function preflight(): test.TestOutcome {
     if let Err(source.ReadAudio(pcm.Limit)) = mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, limits) {} else {
       return test.fail("early limit");
     }
-    if (reader.counts().reads != 0 || reader.counts().seeks != 0) {
+    if reader.counts().reads != 0 || reader.counts().seeks != 0 {
       return test.fail("I/O before limit admission");
     }
   }
@@ -286,7 +286,7 @@ function packet_budget(): test.TestOutcome {
 
 function classified(bytes: u8[], wanted: pcm.AudioError): bool {
   let reader = memory.memory([memory.Segment { at: 0i64, bytes: bytes }], [], 3);
-  return match (mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits())) { Err(source.ReadAudio(actual)) => actual == wanted, _ => false };
+  return match mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits()) { Err(source.ReadAudio(actual)) => actual == wanted, _ => false };
 }
 
 function restrictions(): test.TestOutcome {
@@ -299,16 +299,16 @@ function restrictions(): test.TestOutcome {
   let Ok(dref) = locate(bytes, ["moov", "trak", "mdia", "minf", "dinf", "dref"]) else {
     return test.fail("reference");
   };
-  if (!classified(be(memory.copy(bytes), stsd.data + 12, boxes.tag("enca") as u64, 4), pcm.Unsupported)) {
+  if !classified(be(memory.copy(bytes), stsd.data + 12, boxes.tag("enca") as u64, 4), pcm.Unsupported) {
     return test.fail("encrypted sample entry");
   }
-  if (!classified(be(memory.copy(bytes), dref.data + 16, 0u64, 4), pcm.Unsupported)) {
+  if !classified(be(memory.copy(bytes), dref.data + 16, 0u64, 4), pcm.Unsupported) {
     return test.fail("external data reference");
   }
   let Ok(ftyp) = locate(bytes, ["ftyp"]) else {
     return test.fail("file type");
   };
-  if (!classified(be(bytes, ftyp.start + 4, boxes.tag("free") as u64, 4), pcm.Header)) {
+  if !classified(be(bytes, ftyp.start + 4, boxes.tag("free") as u64, 4), pcm.Header) {
     return test.fail("missing file type");
   }
   return test.pass();

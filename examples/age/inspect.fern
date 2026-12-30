@@ -33,9 +33,9 @@ function fail(msg: string): i32 {
 function postquantum(types: string[]): string {
   let pq = "yes";
   for t in types {
-    if (t == "X25519" || t == "ssh-rsa" || t == "ssh-ed25519" || t == "p256tag" || t == "piv-p256") {
+    if t == "X25519" || t == "ssh-rsa" || t == "ssh-ed25519" || t == "p256tag" || t == "piv-p256" {
       pq = "no";
-    } else if (t != "mlkem768x25519" && t != "scrypt" && t != "mlkem768p256tag" && pq != "no") {
+    } else if t != "mlkem768x25519" && t != "scrypt" && t != "mlkem768p256tag" && pq != "no" {
       pq = "unknown";
     }
   }
@@ -48,13 +48,13 @@ const SEALED: i64 = 65552;
 
 // age's stream.PlaintextSize.
 function plaintext_size(encrypted: i64): Result[i64, string] {
-  if (encrypted < 0i64 || encrypted > 9223372036854775807i64 - SEALED + 1i64) {
+  if encrypted < 0i64 || encrypted > 9223372036854775807i64 - SEALED + 1i64 {
     return Err(f"invalid encrypted payload size: {encrypted}");
   }
   let chunks = (encrypted + SEALED - 1i64) / SEALED;
   let plain = encrypted - chunks * 16i64;
-  let expected = if (plain == 0i64) { 1i64 } else { (plain + CHUNK - 1i64) / CHUNK };
-  if (expected != chunks) {
+  let expected = if plain == 0i64 { 1i64 } else { (plain + CHUNK - 1i64) / CHUNK };
+  if expected != chunks {
     return Err(f"invalid encrypted payload size: {encrypted}");
   }
   return Ok(plain);
@@ -62,7 +62,7 @@ function plaintext_size(encrypted: i64): Result[i64, string] {
 
 // age's streamOverhead.
 function overhead(payload: i64): Result[i64, string] {
-  if (payload < 16i64) {
+  if payload < 16i64 {
     return Err(f"encrypted size too small: {payload}");
   }
   let plain = plaintext_size(payload - 16i64)?;
@@ -77,7 +77,7 @@ function rest_size(own s: source.Src): (source.Src, Result[i64, string]) {
     s = t;
     n += b.len() as i64;
     if let Some(e) = f {
-      if (e.is_end()) {
+      if e.is_end() {
         return (s, Ok(n));
       }
       return (s, Err("failed to read rest of file: " + e.message()));
@@ -90,7 +90,7 @@ function inspect(own raw: source.Raw, size: i64): Result[Metadata, string] {
   let s = source.start(raw);
   let armor = s.armored;
   let (t, parsed) = format.parse(s);
-  let h = match (parsed) {
+  let h = match parsed {
     Ok(h) => h,
     Err(why) => {
       return Err("failed to read header: " + why);
@@ -103,20 +103,20 @@ function inspect(own raw: source.Raw, size: i64): Result[Metadata, string] {
   }
   let file_size = size;
   let armor_size = 0i64;
-  if (size == -1i64 || armor) {
+  if size == -1i64 || armor {
     let (u, got) = rest_size(t);
-    let n = match (got) {
+    let n = match got {
       Ok(n) => n,
       Err(why) => {
         return Err(why);
       },
     };
     file_size = header + n;
-    if (armor) {
+    if armor {
       armor_size = u.raw.read - file_size;
     }
   }
-  let o = match (overhead(file_size - header)) {
+  let o = match overhead(file_size - header) {
     Ok(o) => o,
     Err(why) => {
       return Err("failed to compute stream overhead: " + why);
@@ -128,7 +128,7 @@ function inspect(own raw: source.Raw, size: i64): Result[Metadata, string] {
 // Go's %12d with the space flag.
 function column(n: i64): string {
   let s = " " + n.to_string();
-  while (s.len() < 12) {
+  while s.len() < 12 {
     s = " " + s;
   }
   return s;
@@ -136,7 +136,7 @@ function column(n: i64): string {
 
 function text_output(name: string, m: Metadata): string {
   let out = f"{name} is an age file, version \"age-encryption.org/v1\".\n\n";
-  if (m.armor) {
+  if m.armor {
     out += "This file is ASCII-armored.\n\n";
   }
   out += "This file is encrypted to the following recipient types:\n";
@@ -144,14 +144,14 @@ function text_output(name: string, m: Metadata): string {
     out += f"  - {q(t)}\n";
   }
   out += "\n";
-  out += match (m.postquantum) {
+  out += match m.postquantum {
     "yes" => "This file uses post-quantum encryption.\n\n",
     "no" => "This file does NOT use post-quantum encryption.\n\n",
     _ => "It is unknown whether this file uses post-quantum encryption.\n\n",
   };
   out += "Size breakdown (assuming it decrypts successfully):\n\n";
   out += f"    Header              {column(m.header)} bytes\n";
-  if (m.armor) {
+  if m.armor {
     out += f"    Armor overhead      {column(m.armor_size)} bytes\n";
   }
   out += f"    Encryption overhead {column(m.overhead)} bytes\n";
@@ -167,9 +167,9 @@ const JSON_HEX: string = "0123456789abcdef";
 function json_string(s: string): string {
   let out = "\"";
   for c in s.bytes() {
-    if (c == b'"' || c == b'\\') {
+    if c == b'"' || c == b'\\' {
       out += "\\" + text.ascii([c]);
-    } else if (c == b'<' || c == b'>' || c == b'&' || c < 32u8) {
+    } else if c == b'<' || c == b'>' || c == b'&' || c < 32u8 {
       out += "\\u00" + JSON_HEX[(c >> 4) as i32:(c >> 4) as i32 + 1].unwrap_or("") + JSON_HEX[(c & 15u8) as i32:(c & 15u8) as i32 + 1].unwrap_or("");
     } else {
       out += text.ascii([c]);
@@ -181,7 +181,7 @@ function json_string(s: string): string {
 // json.Encoder with an indent of four spaces.
 function json_output(m: Metadata): string {
   let types = "null";
-  if (m.stanza_types.len() > 0) {
+  if m.stanza_types.len() > 0 {
     let items: string[] = [];
     for t in m.stanza_types {
       items = items.append("        " + json_string(t));
@@ -192,34 +192,34 @@ function json_output(m: Metadata): string {
 }
 
 function run(json: bool, inputs: string[]): i32 {
-  if (inputs.len() > 1) {
+  if inputs.len() > 1 {
     eprint(USAGE);
     return 1;
   }
-  let name = if (inputs.len() == 1) { inputs[0] } else { "" };
+  let name = if inputs.len() == 1 { inputs[0] } else { "" };
   let raw = source.open_raw(stdin(), "/dev/stdin");
   let size = -1i64;
-  if (name != "" && name != "-") {
-    let r = match (open_reader(name)) {
+  if name != "" && name != "-" {
+    let r = match open_reader(name) {
       Ok(r) => r,
       Err(e) => {
         return fail(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}");
       },
     };
     if let Ok(st) = r.stat() {
-      if (st.is_file) {
+      if st.is_file {
         size = st.size;
       }
     }
     raw = source.open_raw(r, name);
   }
-  let m = match (inspect(raw, size)) {
+  let m = match inspect(raw, size) {
     Ok(m) => m,
     Err(why) => {
       return fail("inspection failed: " + why);
     },
   };
-  print_raw(if (json) { json_output(m) } else { text_output(if (name == "") { "<stdin>" } else { name }, m) });
+  print_raw(if json { json_output(m) } else { text_output(if name == "" { "<stdin>" } else { name }, m) });
   return 0;
 }
 
@@ -229,7 +229,7 @@ function print_raw(s: string): () {
 
 function main(): i32 {
   let argv = args();
-  match (goflag.parse(NAMES, array.slice(argv, 1, argv.len()))) {
+  match goflag.parse(NAMES, array.slice(argv, 1, argv.len())) {
     goflag.Help => {
       eprint(USAGE);
       return 0;
@@ -243,11 +243,11 @@ function main(): i32 {
       let json = false;
       for f in flags {
         if let goflag.BoolFlag(n, v) = f {
-          if (n == "version" && v) {
+          if n == "version" && v {
             print("v1.3.2");
             return 0;
           }
-          if (n == "json") {
+          if n == "json" {
             json = v;
           }
         }

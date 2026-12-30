@@ -30,7 +30,7 @@ pub enum RecordError {
 }
 
 pub function (e: RecordError) message(): string {
-  return match (e) {
+  return match e {
     EmptyRecord => "remote: a record has no bytes",
     Fragment => "remote: a fragment has no valid flag",
     TooLong => "remote: the fragments are longer than the message limit",
@@ -41,7 +41,7 @@ pub function (e: RecordError) message(): string {
 pub function fragments(message: [u8]): u8[][] {
   let out: u8[][] = [];
   let at = 0;
-  while (message.len() - at > MAX_CHUNK) {
+  while message.len() - at > MAX_CHUNK {
     out = out.append(binary.append_bytes([MORE], message[at:at + MAX_CHUNK]));
     at += MAX_CHUNK;
   }
@@ -59,15 +59,15 @@ pub function assembler(limit: i32): Assembler {
 // Adds one fragment. The second result is the message when `fragment` is
 // its last fragment.
 pub function (own a: Assembler) add(fragment: [u8]): Result[(Assembler, Option[u8[]]), RecordError] {
-  if (fragment.len() < 1 || fragment[0] > MORE) {
+  if fragment.len() < 1 || fragment[0] > MORE {
     return Err(Fragment);
   }
-  if (fragment.len() - 1 > a.limit - a.parts.len()) {
+  if fragment.len() - 1 > a.limit - a.parts.len() {
     return Err(TooLong);
   }
   let limit = a.limit;
   let whole = binary.append_bytes(a.parts, fragment[1:fragment.len()]);
-  if (fragment[0] == MORE) {
+  if fragment[0] == MORE {
     return Ok((Assembler { parts: whole, limit: limit }, None));
   }
   return Ok((Assembler { parts: [], limit: limit }, Some(whole)));
@@ -91,12 +91,12 @@ pub function (own d: Deframer) feed(bytes: [u8]): Result[(Deframer, u8[][]), Rec
   let inbox = binary.append_bytes(d.pending, bytes);
   let out: u8[][] = [];
   let at = 0;
-  while (inbox.len() - at >= 2) {
+  while inbox.len() - at >= 2 {
     let n = inbox[at] as i32 << 8 | inbox[at + 1] as i32;
-    if (n == 0) {
+    if n == 0 {
       return Err(EmptyRecord);
     }
-    if (inbox.len() - at - 2 < n) {
+    if inbox.len() - at - 2 < n {
       break;
     }
     out = out.append(binary.append_bytes([], inbox[at + 2:at + 2 + n]));

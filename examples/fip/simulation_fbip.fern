@@ -15,7 +15,7 @@ pub struct World {
 }
 
 pub function new_world(count: i32, clustered: bool): Option[World] {
-  if (count < 0 || count > 4096) {
+  if count < 0 || count > 4096 {
     return None;
   }
   let entities: simulation_entity.Entity[] = [];
@@ -36,12 +36,12 @@ pub fbip function get(w: World, index: i32): simulation_entity.Entity {
 
 pub fbip function input_ai(own w: World): World {
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let row = get(w, i);
     let target = simulation_rules.target(row.target, i, w.tick, w.count);
     let tx = 0;
     let ty = 0;
-    if (target >= 0) {
+    if target >= 0 {
       let dest = get(w, target);
       tx = dest.x;
       ty = dest.y;
@@ -56,7 +56,7 @@ pub fbip function input_ai(own w: World): World {
 
 pub fbip function move(own w: World): World {
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let row = get(w, i);
     w = World { ...w, entities: w.entities.with(i, w.empty) };
     row = simulation_entity.move(row);
@@ -68,12 +68,12 @@ pub fbip function move(own w: World): World {
 
 pub fbip function rebuild(own w: World): World {
   let cell = 0;
-  while (cell < 256) {
+  while cell < 256 {
     w = World { ...w, heads: w.heads.with(cell, -1) };
     cell += 1;
   }
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let row = get(w, i);
     cell = row.y / 256 * 16 + row.x / 256;
     let next = w.heads[cell];
@@ -87,23 +87,23 @@ pub fbip function rebuild(own w: World): World {
 pub fbip function proximity(own w: World): World {
   let candidates = 0i64;
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let row = get(w, i);
     let neighbors = 0;
     let oy = -1;
-    while (oy <= 1) {
+    while oy <= 1 {
       let cy = row.y / 256 + oy & 15;
       let ox = -1;
-      while (ox <= 1) {
+      while ox <= 1 {
         let cx = row.x / 256 + ox & 15;
         let j = w.heads[cy * 16 + cx];
-        while (j >= 0) {
+        while j >= 0 {
           candidates += 1i64;
-          if (i != j) {
+          if i != j {
             let other = get(w, j);
             let dx = simulation_rules.delta(other.x, row.x);
             let dy = simulation_rules.delta(other.y, row.y);
-            if (dx * dx + dy * dy <= 16384) {
+            if dx * dx + dy * dy <= 16384 {
               neighbors += 1;
             }
           }
@@ -121,7 +121,7 @@ pub fbip function proximity(own w: World): World {
 
 pub fbip function update(own w: World): World {
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let row = get(w, i);
     w = World { ...w, entities: w.entities.with(i, w.empty) };
     row = simulation_entity.update(row, w.neighbors[i]);
@@ -134,7 +134,7 @@ pub fbip function update(own w: World): World {
 pub fbip function checksum(w: World): i64 {
   let hash = w.tick as i64;
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     hash = simulation_entity.mix(hash, get(w, i), w.neighbors[i]);
     i += 1;
   }
@@ -142,7 +142,7 @@ pub fbip function checksum(w: World): i64 {
 }
 
 pub fbip function step(own w: World): World {
-  if (w.tick >= 1000000) {
+  if w.tick >= 1000000 {
     return World { ...w, refused: 1 };
   }
   w = input_ai(w);

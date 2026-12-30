@@ -30,7 +30,7 @@ function main(): i32 {
   for _ in 0..3000 {
     a = put(a, src, 16384);
   }
-  if (checksum(a) != 2088960) {
+  if checksum(a) != 2088960 {
     return 1;
   }
   return 0;

@@ -8,7 +8,7 @@ function the_kind(): test.TestOutcome {
 
 function other_events(): test.TestOutcome {
   for e in [android.Posted(59, 1 as usize), android.Posted(61, 1 as usize), android.Posted(100, 60 as usize), android.Resume] {
-    if (intents.event(e)) {
+    if intents.event(e) {
       return test.fail("an event of another kind tells that an intent arrived");
     }
   }

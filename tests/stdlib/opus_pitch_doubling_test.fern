@@ -50,15 +50,15 @@ function start_period(own g: Gen, period: i32): (Gen, i32) {
   let (g1, r) = rnd(g);
   let t0 = 15 + r % 1009;
   let (g2, aim) = rnd(g1);
-  if (aim % 2 == 0) {
+  if aim % 2 == 0 {
     return (g2, t0);
   }
   let (g3, m) = rnd(g2);
   t0 = period * (1 + m % 3);
-  if (t0 > 1023) {
+  if t0 > 1023 {
     t0 = 1023;
   }
-  if (t0 < 15) {
+  if t0 < 15 {
     t0 = 15;
   }
   return (g3, t0);
@@ -69,14 +69,14 @@ function start_period(own g: Gen, period: i32): (Gen, i32) {
 function last_period(own g: Gen, t0: i32): (Gen, i32) {
   let (g1, pv) = rnd(g);
   let (g2, near) = rnd(g1);
-  if (near % 2 == 0) {
+  if near % 2 == 0 {
     return (g2, 15 + pv % 1009);
   }
   let (g3, kr) = rnd(g2);
   let (g4, dr) = rnd(g3);
   let k = 2 + kr % 6;
   let prev = 2 * ((2 * (t0 / 2) + k) / (2 * k)) + dr % 11 - 5;
-  if (prev < 15) {
+  if prev < 15 {
     return (g4, 15);
   }
   return (g4, prev);
@@ -91,7 +91,7 @@ function trace(seed: u32, cases: i32): u32 {
     let (g2, pr) = rnd(g1);
     let period = 8 + pr % 1000;
     let (g2a, short) = rnd(g2);
-    if (short % 2 == 1) {
+    if short % 2 == 1 {
       period = 8 + period % 60;
     }
     let f = frame(g2a, period, 1024 + n >> 1);
@@ -122,7 +122,7 @@ function test_a_doubled_period_is_removed(): test.TestOutcome {
     x = x.append((1000.0f64 * phase.sin()) as f32);
   }
   let d = pitch.remove_doubling(x, 1024, 15, 960, 400, 0, 0.0f32);
-  if (d.period < 199 || d.period > 201 || !d.gain.is_finite() || d.gain < 0.9f32) {
+  if d.period < 199 || d.period > 201 || !d.gain.is_finite() || d.gain < 0.9f32 {
     return test.fail("the period is " + d.period.to_string() + " with the gain " + d.gain.to_string());
   }
   return test.pass();

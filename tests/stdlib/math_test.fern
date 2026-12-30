@@ -21,7 +21,7 @@ function test_pack_rgb_wraps(): test.TestOutcome {
 }
 
 function pr(s: string): i32 {
-  match (math.parse_rgb_hex(s)) {
+  match math.parse_rgb_hex(s) {
     Ok(v) => {
       return v;
     },
@@ -32,29 +32,29 @@ function pr(s: string): i32 {
 }
 
 function test_parse_rgb_hex(): test.TestOutcome {
-  if (pr("#ff8800") != math.pack_rgb(255, 136, 0)) {
+  if pr("#ff8800") != math.pack_rgb(255, 136, 0) {
     return test.fail("#ff8800");
   }
-  if (pr("ff8800") != math.pack_rgb(255, 136, 0)) {
+  if pr("ff8800") != math.pack_rgb(255, 136, 0) {
     return test.fail("no hash");
   }
-  if (pr("#FF8800") != math.pack_rgb(255, 136, 0)) {
+  if pr("#FF8800") != math.pack_rgb(255, 136, 0) {
     return test.fail("uppercase");
   }
   return test.assert_eq(pr("#f80"), math.pack_rgb(255, 136, 0));
 }
 
 function test_parse_rgb_hex_invalid(): test.TestOutcome {
-  if (pr("#12345") != -1) {
+  if pr("#12345") != -1 {
     return test.fail("short");
   }
-  if (pr("#gg0000") != -1) {
+  if pr("#gg0000") != -1 {
     return test.fail("bad digit");
   }
-  if (pr("") != -1) {
+  if pr("") != -1 {
     return test.fail("empty");
   }
-  if (pr("#") != -1) {
+  if pr("#") != -1 {
     return test.fail("hash only");
   }
   let Err(e) = math.parse_rgb_hex("#gg0000") else {
@@ -64,10 +64,10 @@ function test_parse_rgb_hex_invalid(): test.TestOutcome {
 }
 
 function test_rgb_luminance(): test.TestOutcome {
-  if (math.rgb_luminance(math.pack_rgb(255, 255, 255)) != 255) {
+  if math.rgb_luminance(math.pack_rgb(255, 255, 255)) != 255 {
     return test.fail("white");
   }
-  if (math.rgb_luminance(math.pack_rgb(0, 0, 0)) != 0) {
+  if math.rgb_luminance(math.pack_rgb(0, 0, 0)) != 0 {
     return test.fail("black");
   }
   let green = math.rgb_luminance(math.pack_rgb(0, 255, 0));
@@ -77,13 +77,13 @@ function test_rgb_luminance(): test.TestOutcome {
 }
 
 function test_rgb_is_dark(): test.TestOutcome {
-  if (!math.rgb_is_dark(math.pack_rgb(0, 0, 0))) {
+  if !math.rgb_is_dark(math.pack_rgb(0, 0, 0)) {
     return test.fail("black is dark");
   }
-  if (!math.rgb_is_dark(math.pack_rgb(0, 0, 255))) {
+  if !math.rgb_is_dark(math.pack_rgb(0, 0, 255)) {
     return test.fail("blue is dark");
   }
-  if (math.rgb_is_dark(math.pack_rgb(255, 255, 255))) {
+  if math.rgb_is_dark(math.pack_rgb(255, 255, 255)) {
     return test.fail("white is light");
   }
   return test.assert_false(math.rgb_is_dark(math.pack_rgb(255, 136, 0)));

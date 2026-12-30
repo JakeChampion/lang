@@ -17,15 +17,15 @@ function cell(out: usize, d: blocks.Doc, a: i32, e: i32, w: inlines.Work): inlin
   let from = a;
   let buf = 0 as usize;
   for k in a..e {
-    if (d.src[k] == b'|' && k > a && d.src[k - 1] == 92 as u8) {
-      if (buf == 0 as usize) {
+    if d.src[k] == b'|' && k > a && d.src[k - 1] == 92 as u8 {
+      if buf == 0 as usize {
         buf = buf_new(e - a);
       }
       buf_push_bytes_range(buf, d.src, from, k - 1);
       from = k;
     }
   }
-  if (from == a) {
+  if from == a {
     return inlines.inline(out, d.src, a, e, d, w);
   }
   buf_push_bytes_range(buf, d.src, from, e);
@@ -40,13 +40,13 @@ struct Position { line: i32, column: i32, offset: i32, end: i32 }
 // column, even when a body row uses different indentation from the header.
 function position(d: blocks.Doc, r: i32, k: i32, header: bool): Position {
   let p = Position { line: 0, column: 0, offset: 0, end: 0 };
-  if (d.pos.len() == 0) {
+  if d.pos.len() == 0 {
     return p;
   }
   let (sl, sc, el, ec) = d.span_of(r);
   let a = blocks.seg_start(d.segs[k]);
   let e = blocks.seg_end(d.segs[k]);
-  if (header) {
+  if header {
     let prefix = 0;
     for i in d.from(r)..k {
       prefix += blocks.seg_end(d.segs[i]) - blocks.seg_start(d.segs[i]) + 1;
@@ -58,7 +58,7 @@ function position(d: blocks.Doc, r: i32, k: i32, header: bool): Position {
 }
 
 function sourcepos(out: usize, line: i32, start: i32, end: i32): () {
-  if (line > 0) {
+  if line > 0 {
     buf_push(out, " data-sourcepos=\"" + line.to_string() + ":" + start.to_string() + "-" + line.to_string() + ":" + end.to_string() + "\"");
   }
 }
@@ -69,7 +69,7 @@ function row(out: usize, d: blocks.Doc, spans: i32[], cols: i32[], tag: string, 
   buf_push(out, ">\n");
   for i in 0..cols.len() {
     buf_push(out, "<" + tag + ALIGN[cols[i]]);
-    if (2 * i < spans.len()) {
+    if 2 * i < spans.len() {
       let start = spans[2 * i];
       let end = spans[2 * i + 1];
       sourcepos(out, pos.line, pos.offset + start, pos.offset + end - 1);
@@ -100,12 +100,12 @@ pub function html_block(d: blocks.Doc, k: i32): bool {
 pub function limit(d: blocks.Doc, from: i32, to: i32, width: i32): i32 {
   let next = from + 2;
   let padded = 0;
-  while (next < to && padded <= 0x80000 && !html_block(d, next)) {
+  while next < to && padded <= 0x80000 && !html_block(d, next) {
     let count = line(d, next).len() / 2;
-    if (count == 0 || count > 65535) {
+    if count == 0 || count > 65535 {
       break;
     }
-    if (count < width) {
+    if count < width {
       padded += width - count;
     }
     next += 1;
@@ -114,7 +114,7 @@ pub function limit(d: blocks.Doc, from: i32, to: i32, width: i32): i32 {
 }
 
 pub function line_start(src: u8[], a: i32): i32 {
-  while (a > 0 && src[a - 1] != 10 as u8 && src[a - 1] != 13 as u8) {
+  while a > 0 && src[a - 1] != 10 as u8 && src[a - 1] != 13 as u8 {
     a -= 1;
   }
   return a;
@@ -126,21 +126,21 @@ pub function render(out: usize, d: blocks.Doc, r: i32, from: i32, to: i32, cols:
   buf_push(out, "</thead>\n");
   let next = from + 2;
   let padded = 0;
-  while (next < to && padded <= 0x80000 && !html_block(d, next)) {
+  while next < to && padded <= 0x80000 && !html_block(d, next) {
     let spans = line(d, next);
-    if (spans.len() == 0 || spans.len() > 131070) {
+    if spans.len() == 0 || spans.len() > 131070 {
       break;
     }
-    if (next == from + 2) {
+    if next == from + 2 {
       buf_push(out, "<tbody>\n");
     }
-    if (spans.len() / 2 < cols.len()) {
+    if spans.len() / 2 < cols.len() {
       padded += cols.len() - spans.len() / 2;
     }
     w = row(out, d, spans, cols, "td", position(d, r, next, false), w);
     next += 1;
   }
-  if (next > from + 2) {
+  if next > from + 2 {
     buf_push(out, "</tbody>\n");
   }
   buf_push(out, "</table>\n");

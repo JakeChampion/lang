@@ -78,7 +78,7 @@ struct Signal { present: bool, description: bool, format: i32, full: bool, prima
 struct Timing { tick: u32, scale: u32, fixed: bool }
 
 pub(package) function read(input: [u8], at: i64, count: i32): Result[(i64, u32), frame.VideoError] {
-  return match (bit_input.read(input, at, count)) {
+  return match bit_input.read(input, at, count) {
     Ok(value) => Ok(value),
     Err(pcm.Truncated) => Err(frame.Truncated),
     _ => Err(frame.Header),
@@ -90,11 +90,11 @@ pub(package) function ue(input: [u8], at: i64): Result[(i64, u32), frame.VideoEr
   loop {
     let (next, value) = read(input, at, 1)?;
     at = next;
-    if (value != 0u32) {
+    if value != 0u32 {
       break;
     }
     zeros += 1;
-    if (zeros > 31) {
+    if zeros > 31 {
       return Err(frame.Limit);
     }
   }
@@ -104,7 +104,7 @@ pub(package) function ue(input: [u8], at: i64): Result[(i64, u32), frame.VideoEr
 
 pub(package) function bounded_ue(input: [u8], at: i64, maximum: u32): Result[(i64, u32), frame.VideoError] {
   let (next, value) = ue(input, at)?;
-  if (value > maximum) {
+  if value > maximum {
     return Err(frame.Header);
   }
   return Ok((next, value));
@@ -113,59 +113,59 @@ pub(package) function bounded_ue(input: [u8], at: i64, maximum: u32): Result[(i6
 pub(package) function se(input: [u8], at: i64): Result[(i64, i32), frame.VideoError] {
   let (next, value) = ue(input, at)?;
   let magnitude = (value / 2u32 + value % 2u32) as i32;
-  return Ok((next, if ((value & 1u32) == 0u32) { -magnitude } else { magnitude }));
+  return Ok((next, if (value & 1u32) == 0u32 { -magnitude } else { magnitude }));
 }
 
 function parameter_bytes(input: [u8], limits: frame.Limits, kind: u8, maximum: i32): Result[u8[], frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (input.len() > maximum) {
+  if input.len() > maximum {
     return Err(frame.Limit);
   }
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return Err(frame.Truncated);
   }
-  if ((input[0] & 128u8) != 0u8) {
+  if (input[0] & 128u8) != 0u8 {
     return Err(frame.Header);
   }
-  if ((input[0] & 31u8) != kind) {
+  if (input[0] & 31u8) != kind {
     return Err(frame.Unsupported);
   }
-  if ((input[0] & 96u8) == 0u8) {
+  if (input[0] & 96u8) == 0u8 {
     return Err(frame.Header);
   }
   return rbsp_bytes(input[1:]);
 }
 
 function prevention(input: [u8], at: i32): Result[(), frame.VideoError] {
-  if (at + 1 == input.len()) {
+  if at + 1 == input.len() {
     return Err(frame.Truncated);
   }
-  if (input[at + 1] > 3u8) {
+  if input[at + 1] > 3u8 {
     return Err(frame.Header);
   }
   return Ok(());
 }
 
 pub(package) function rbsp_prefix(input: [u8], maximum: i32): Result[u8[], frame.VideoError] {
-  if (maximum < 0) {
+  if maximum < 0 {
     return Err(frame.Limit);
   }
   let output: u8[] = [];
   let zeros = 0;
   for at in 0..input.len() {
-    if (output.len() == maximum) {
+    if output.len() == maximum {
       break;
     }
     let byte = input[at];
-    if (zeros == 2 && byte <= 3u8) {
-      if (byte != 3u8) {
+    if zeros == 2 && byte <= 3u8 {
+      if byte != 3u8 {
         return Err(frame.Header);
       }
       prevention(input, at)?;
       zeros = 0;
     } else {
       output = output.append(byte);
-      zeros = if (byte == 0u8) { zeros + 1 } else { 0 };
+      zeros = if byte == 0u8 { zeros + 1 } else { 0 };
     }
   }
   return Ok(output);
@@ -177,7 +177,7 @@ pub(package) function rbsp_bytes(input: [u8]): Result[u8[], frame.VideoError] {
 
 function extended(profile: i32): bool {
   for value in [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135] {
-    if (profile == value) {
+    if profile == value {
       return true;
     }
   }
@@ -192,10 +192,10 @@ function prefix(input: [u8]): Result[Prefix, frame.VideoError] {
   at = position2;
   let (position3, id) = bounded_ue(input, at, 31u32)?;
   at = position3;
-  if ((constraints & 3u32) != 0u32) {
+  if (constraints & 3u32) != 0u32 {
     return Err(frame.Header);
   }
-  if (profile != 66u32 && profile != 77u32 && profile != 88u32 && !extended(profile as i32)) {
+  if profile != 66u32 && profile != 77u32 && profile != 88u32 && !extended(profile as i32) {
     return Err(frame.Unsupported);
   }
   return Ok(Prefix { at: at, profile: profile as i32, level: level as i32, id: id as i32 });
@@ -205,37 +205,37 @@ function scaling_list(input: [u8], at: i64, count: i32): Result[i64, frame.Video
   let last = 8;
   let next = 8;
   for _ in 0..count {
-    if (next != 0) {
+    if next != 0 {
       let (end, delta) = se(input, at)?;
       at = end;
-      if (delta < -128 || delta > 127) {
+      if delta < -128 || delta > 127 {
         return Err(frame.Header);
       }
       next = (last + delta + 256) % 256;
     }
-    last = if (next == 0) { last } else { next };
+    last = if next == 0 { last } else { next };
   }
   return Ok(at);
 }
 
 function scaling_matrix(input: [u8], at: i64, chroma: i32): Result[i64, frame.VideoError] {
-  for index in 0..if (chroma == 3) { 12 } else { 8 } {
+  for index in 0..if chroma == 3 { 12 } else { 8 } {
     let (end, present) = read(input, at, 1)?;
     at = end;
-    if (present != 0u32) {
-      at = scaling_list(input, at, if (index < 6) { 16 } else { 64 })?;
+    if present != 0u32 {
+      at = scaling_list(input, at, if index < 6 { 16 } else { 64 })?;
     }
   }
   return Ok(at);
 }
 
 function chroma_header(input: [u8], p: Prefix): Result[Chroma, frame.VideoError] {
-  if (!extended(p.profile)) {
+  if !extended(p.profile) {
     return Ok(Chroma { at: p.at, idc: 1, separate: false, luma: 8, chroma: 8 });
   }
   let (at, idc) = bounded_ue(input, p.at, 3u32)?;
   let separate = false;
-  if (idc == 3u32) {
+  if idc == 3u32 {
     let (end, flag) = read(input, at, 1)?;
     at = end;
     separate = flag != 0u32;
@@ -252,7 +252,7 @@ function chroma_depth(input: [u8], at: i64, idc: i32, separate: bool): Result[Ch
   at = position3;
   let (position4, scaling) = read(input, at, 1)?;
   at = position4;
-  if (scaling != 0u32) {
+  if scaling != 0u32 {
     at = scaling_matrix(input, at, idc)?;
   }
   return Ok(Chroma { at: at, idc: idc, separate: separate, luma: luma as i32 + 8, chroma: chroma as i32 + 8 });
@@ -279,11 +279,11 @@ function picture_order(input: [u8], at: i64): Result[i64, frame.VideoError] {
   at = position1;
   let (position2, kind) = bounded_ue(input, at, 2u32)?;
   at = position2;
-  if (kind == 0u32) {
+  if kind == 0u32 {
     let (end, _) = bounded_ue(input, at, 12u32)?;
     return Ok(end);
   }
-  if (kind == 1u32) {
+  if kind == 1u32 {
     return poc_cycle(input, at);
   }
   return Ok(at);
@@ -293,7 +293,7 @@ function frame_mode(input: [u8], at: i64): Result[(i64, bool, bool), frame.Video
   let (position1, only) = read(input, at, 1)?;
   at = position1;
   let adaptive = false;
-  if (only == 0u32) {
+  if only == 0u32 {
     let (end, flag) = read(input, at, 1)?;
     at = end;
     adaptive = flag != 0u32;
@@ -305,8 +305,8 @@ function frame_mode(input: [u8], at: i64): Result[(i64, bool, bool), frame.Video
 
 function extent(width: u32, height: u32, only: bool, limits: frame.Limits): Result[frame.Format, frame.VideoError] {
   let w = (width as i64 + 1i64) * 16i64;
-  let h = (height as i64 + 1i64) * 16i64 * (if (only) { 1i64 } else { 2i64 });
-  if (w > 2147483647i64 || h > 2147483647i64) {
+  let h = (height as i64 + 1i64) * 16i64 * (if only { 1i64 } else { 2i64 });
+  if w > 2147483647i64 || h > 2147483647i64 {
     return Err(frame.Limit);
   }
   let format = frame.Format { width: w as i32, height: h as i32 };
@@ -328,12 +328,12 @@ function crop_codes(input: [u8], at: i64): Result[(i64, u32, u32, u32, u32), fra
 
 function crop_margins(codes: (i64, u32, u32, u32, u32), chroma: Chroma, only: bool, format: frame.Format): Result[Crop, frame.VideoError] {
   let (_, left, right, top, bottom) = codes;
-  let array_type = if (chroma.separate) { 0 } else { chroma.idc };
-  let x = if (array_type == 1 || array_type == 2) { 2i64 } else { 1i64 };
-  let y = (if (array_type == 1) { 2i64 } else { 1i64 }) * (if (only) { 1i64 } else { 2i64 });
+  let array_type = if chroma.separate { 0 } else { chroma.idc };
+  let x = if array_type == 1 || array_type == 2 { 2i64 } else { 1i64 };
+  let y = (if array_type == 1 { 2i64 } else { 1i64 }) * (if only { 1i64 } else { 2i64 });
   let horizontal = (left as i64 + right as i64) * x;
   let vertical = (top as i64 + bottom as i64) * y;
-  if (horizontal >= format.width as i64 || vertical >= format.height as i64) {
+  if horizontal >= format.width as i64 || vertical >= format.height as i64 {
     return Err(frame.Header);
   }
   return Ok(Crop { left: (left as i64 * x) as i32, right: (right as i64 * x) as i32, top: (top as i64 * y) as i32, bottom: (bottom as i64 * y) as i32 });
@@ -342,7 +342,7 @@ function crop_margins(codes: (i64, u32, u32, u32, u32), chroma: Chroma, only: bo
 function crop_header(input: [u8], at: i64, chroma: Chroma, only: bool, format: frame.Format): Result[(i64, Crop), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, Crop { left: 0, right: 0, top: 0, bottom: 0 }));
   }
   let codes = crop_codes(input, at)?;
@@ -381,7 +381,7 @@ function extended_aspect(input: [u8], at: i64): Result[(i64, AspectRatio), frame
   at = position1;
   let (position2, height) = read(input, at, 16)?;
   at = position2;
-  if (width == 0u32 || height == 0u32) {
+  if width == 0u32 || height == 0u32 {
     return Err(frame.Header);
   }
   return Ok((at, AspectRatio { numerator: width, denominator: height }));
@@ -390,19 +390,19 @@ function extended_aspect(input: [u8], at: i64): Result[(i64, AspectRatio), frame
 function aspect(input: [u8], at: i64): Result[(i64, AspectRatio), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, AspectRatio { numerator: 0u32, denominator: 0u32 }));
   }
   let (position2, id) = read(input, at, 8)?;
   at = position2;
-  if (id == 255u32) {
+  if id == 255u32 {
     return extended_aspect(input, at);
   }
   return Ok((at, table_aspect(id)?));
 }
 
 function table_aspect(id: u32): Result[AspectRatio, frame.VideoError] {
-  if (id > 16u32) {
+  if id > 16u32 {
     return Err(frame.Header);
   }
   let widths: u32[] = [0, 1, 12, 10, 16, 40, 24, 20, 32, 80, 18, 15, 64, 160, 4, 3, 2];
@@ -413,7 +413,7 @@ function table_aspect(id: u32): Result[AspectRatio, frame.VideoError] {
 pub(package) function overscan(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present != 0u32) {
+  if present != 0u32 {
     let (end, _) = read(input, at, 1)?;
     return Ok(end);
   }
@@ -424,11 +424,11 @@ function signal_fields(input: [u8], at: i64): Result[(i64, Signal), frame.VideoE
   let (position1, fields) = read(input, at, 5)?;
   at = position1;
   let format = (fields >> 2u32) as i32;
-  if (format > 5) {
+  if format > 5 {
     return Err(frame.Header);
   }
   let signal = Signal { ...unspecified_signal(), present: true, format: format, full: (fields & 2u32) != 0u32 };
-  if ((fields & 1u32) == 0u32) {
+  if (fields & 1u32) == 0u32 {
     return Ok((at, signal));
   }
   let (position2, colour) = read(input, at, 24)?;
@@ -439,7 +439,7 @@ function signal_fields(input: [u8], at: i64): Result[(i64, Signal), frame.VideoE
 function video_signal(input: [u8], at: i64): Result[(i64, Signal), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, unspecified_signal()));
   }
   return signal_fields(input, at);
@@ -448,7 +448,7 @@ function video_signal(input: [u8], at: i64): Result[(i64, Signal), frame.VideoEr
 pub(package) function chroma_location(input: [u8], at: i64): Result[i64, frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present != 0u32) {
+  if present != 0u32 {
     let (end, _) = bounded_ue(input, at, 5u32)?;
     let (last, _) = bounded_ue(input, end, 5u32)?;
     return Ok(last);
@@ -459,7 +459,7 @@ pub(package) function chroma_location(input: [u8], at: i64): Result[i64, frame.V
 function timing(input: [u8], at: i64): Result[(i64, Timing), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, Timing { tick: 0u32, scale: 0u32, fixed: false }));
   }
   let (position2, tick) = read(input, at, 32)?;
@@ -468,7 +468,7 @@ function timing(input: [u8], at: i64): Result[(i64, Timing), frame.VideoError] {
   at = position3;
   let (position4, fixed) = read(input, at, 1)?;
   at = position4;
-  if (tick == 0u32 || scale == 0u32) {
+  if tick == 0u32 || scale == 0u32 {
     return Err(frame.Header);
   }
   return Ok((at, Timing { tick: tick, scale: scale, fixed: fixed != 0u32 }));
@@ -500,7 +500,7 @@ function hrd(input: [u8], at: i64): Result[i64, frame.VideoError] {
 function optional_hrd(input: [u8], at: i64): Result[(i64, bool), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present != 0u32) {
+  if present != 0u32 {
     return Ok((hrd(input, at)?, true));
   }
   return Ok((at, false));
@@ -511,7 +511,7 @@ function hrd_pair(input: [u8], at: i64): Result[i64, frame.VideoError] {
   at = position1;
   let (position2, vcl) = optional_hrd(input, at)?;
   at = position2;
-  if (nal || vcl) {
+  if nal || vcl {
     let (end, _) = read(input, at, 1)?;
     at = end;
   }
@@ -531,7 +531,7 @@ function motion_limits(input: [u8], at: i64): Result[i64, frame.VideoError] {
 function restriction(input: [u8], at: i64, references: i32): Result[i64, frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok(at);
   }
   let (position2, _) = read(input, at, 1)?;
@@ -541,7 +541,7 @@ function restriction(input: [u8], at: i64, references: i32): Result[i64, frame.V
   at = position3;
   let (position4, buffering) = bounded_ue(input, at, 16u32)?;
   at = position4;
-  if (reorder > buffering || buffering < references as u32) {
+  if reorder > buffering || buffering < references as u32 {
     return Err(frame.Header);
   }
   return Ok(at);
@@ -550,7 +550,7 @@ function restriction(input: [u8], at: i64, references: i32): Result[i64, frame.V
 function vui(input: [u8], at: i64, references: i32): Result[(i64, Vui), frame.VideoError] {
   let (position1, present) = read(input, at, 1)?;
   at = position1;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((at, empty_vui()));
   }
   let (position2, ratio) = aspect(input, at)?;
@@ -569,17 +569,17 @@ function vui(input: [u8], at: i64, references: i32): Result[(i64, Vui), frame.Vi
 pub(package) function trailing(input: [u8], at: i64): Result[(), frame.VideoError] {
   let (position1, stop) = read(input, at, 1)?;
   at = position1;
-  if (stop != 1u32) {
+  if stop != 1u32 {
     return Err(frame.Header);
   }
-  while (at % 8i64 != 0i64) {
+  while at % 8i64 != 0i64 {
     let (end, bit) = read(input, at, 1)?;
     at = end;
-    if (bit != 0u32) {
+    if bit != 0u32 {
       return Err(frame.Header);
     }
   }
-  if (at != input.len() as i64 * 8i64) {
+  if at != input.len() as i64 * 8i64 {
     return Err(frame.Header);
   }
   return Ok(());
@@ -604,11 +604,11 @@ pub(package) struct SliceSequence { sequence: Sequence, frame_bits: i32, order_t
 function slice_order(input: [u8], at: i64): Result[(i32, i32, i32, bool), frame.VideoError] {
   let (next, frame_bits) = bounded_ue(input, at, 12u32)?;
   let (at, kind) = bounded_ue(input, next, 2u32)?;
-  if (kind == 0u32) {
+  if kind == 0u32 {
     let (_, bits) = bounded_ue(input, at, 12u32)?;
     return Ok((frame_bits as i32 + 4, kind as i32, bits as i32 + 4, false));
   }
-  if (kind == 1u32) {
+  if kind == 1u32 {
     let (_, zero) = read(input, at, 1)?;
     return Ok((frame_bits as i32 + 4, kind as i32, 0, zero != 0u32));
   }
@@ -643,7 +643,7 @@ function valid_depth(depth: i32): bool {
 }
 
 function sequence_fields(sequence: Sequence): Result[(), frame.VideoError] {
-  if (sequence.sequence_id < 0 || sequence.sequence_id > 31 || sequence.chroma_format_idc < 0 || sequence.chroma_format_idc > 3 || !valid_depth(sequence.bit_depth_luma) || !valid_depth(sequence.bit_depth_chroma)) {
+  if sequence.sequence_id < 0 || sequence.sequence_id > 31 || sequence.chroma_format_idc < 0 || sequence.chroma_format_idc > 3 || !valid_depth(sequence.bit_depth_luma) || !valid_depth(sequence.bit_depth_chroma) {
     return Err(frame.Header);
   }
   return Ok(());
@@ -652,8 +652,8 @@ function sequence_fields(sequence: Sequence): Result[(), frame.VideoError] {
 function sequence_map_units(sequence: Sequence, limits: frame.Limits): Result[i32, frame.VideoError] {
   let pixels = frame.pixel_count(sequence.coded, limits)?;
   sequence_fields(sequence)?;
-  let row_height = if (sequence.frame_mbs_only) { 16 } else { 32 };
-  if (sequence.coded.width % 16 != 0 || sequence.coded.height % row_height != 0 || sequence.separate_colour_plane && sequence.chroma_format_idc != 3) {
+  let row_height = if sequence.frame_mbs_only { 16 } else { 32 };
+  if sequence.coded.width % 16 != 0 || sequence.coded.height % row_height != 0 || sequence.separate_colour_plane && sequence.chroma_format_idc != 3 {
     return Err(frame.Header);
   }
   return Ok(pixels / (16 * row_height));
@@ -673,7 +673,7 @@ function group_rectangles(input: [u8], at: i64, count: i32, units: i32, width: i
     at = position1;
     let (position2, bottom) = bounded_ue(input, at, (units - 1) as u32)?;
     at = position2;
-    if (top > bottom || top % (width as u32) > bottom % (width as u32)) {
+    if top > bottom || top % (width as u32) > bottom % (width as u32) {
       return Err(frame.Header);
     }
   }
@@ -683,17 +683,17 @@ function group_rectangles(input: [u8], at: i64, count: i32, units: i32, width: i
 function explicit_groups(input: [u8], at: i64, count: i32, units: i32): Result[i64, frame.VideoError] {
   let (position1, size) = bounded_ue(input, at, (units - 1) as u32)?;
   at = position1;
-  if (size + 1u32 != units as u32) {
+  if size + 1u32 != units as u32 {
     return Err(frame.Header);
   }
-  let width = if (count <= 2) { 1 } else if (count <= 4) { 2 } else { 3 };
-  if (units as i64 * (width as i64) > input.len() as i64 * 8i64 - at) {
+  let width = if count <= 2 { 1 } else if count <= 4 { 2 } else { 3 };
+  if units as i64 * (width as i64) > input.len() as i64 * 8i64 - at {
     return Err(frame.Truncated);
   }
   for _ in 0..units {
     let (end, group) = read(input, at, width)?;
     at = end;
-    if (group >= count as u32) {
+    if group >= count as u32 {
       return Err(frame.Header);
     }
   }
@@ -701,7 +701,7 @@ function explicit_groups(input: [u8], at: i64, count: i32, units: i32): Result[i
 }
 
 function group_change(input: [u8], at: i64, count: i32, kind: i32, units: i32): Result[SliceGroups, frame.VideoError] {
-  if (count != 2) {
+  if count != 2 {
     return Err(frame.Header);
   }
   let (position1, direction) = read(input, at, 1)?;
@@ -714,20 +714,20 @@ function slice_groups(input: [u8], at: i64, units: i32, width: i32): Result[Slic
   let (position1, count_minus_one) = bounded_ue(input, at, 7u32)?;
   at = position1;
   let count = count_minus_one as i32 + 1;
-  if (count == 1) {
+  if count == 1 {
     return Ok(SliceGroups { at: at, count: 1, kind: -1, direction: false, rate: 0, map_units: 0 });
   }
   let (position2, kind) = bounded_ue(input, at, 6u32)?;
   at = position2;
-  if (kind >= 3u32 && kind <= 5u32) {
+  if kind >= 3u32 && kind <= 5u32 {
     return group_change(input, at, count, kind as i32, units);
   }
   at = group_map(input, at, count, kind, units, width)?;
-  return Ok(SliceGroups { at: at, count: count, kind: kind as i32, direction: false, rate: 0, map_units: if (kind == 6u32) { units } else { 0 } });
+  return Ok(SliceGroups { at: at, count: count, kind: kind as i32, direction: false, rate: 0, map_units: if kind == 6u32 { units } else { 0 } });
 }
 
 function group_map(input: [u8], at: i64, count: i32, kind: u32, units: i32, width: i32): Result[i64, frame.VideoError] {
-  return match (kind) {
+  return match kind {
     0u32 => group_runs(input, at, count, units),
     1u32 => Ok(at),
     2u32 => group_rectangles(input, at, count, units, width),
@@ -744,7 +744,7 @@ function prediction_defaults(input: [u8], at: i64): Result[PredictionDefaults, f
   let (position3, weighted) = read(input, at, 1)?;
   at = position3;
   let (position4, bipred) = read(input, at, 2)?;
-  if (bipred == 3u32) {
+  if bipred == 3u32 {
     return Err(frame.Header);
   }
   return Ok(PredictionDefaults { at: position4, l0: l0 as i32 + 1, l1: l1 as i32 + 1, weighted: weighted != 0u32, bipred: bipred as i32 });
@@ -752,7 +752,7 @@ function prediction_defaults(input: [u8], at: i64): Result[PredictionDefaults, f
 
 function bounded_se(input: [u8], at: i64, minimum: i32, maximum: i32): Result[(i64, i32), frame.VideoError] {
   let (next, value) = se(input, at)?;
-  if (value < minimum || value > maximum) {
+  if value < minimum || value > maximum {
     return Err(frame.Header);
   }
   return Ok((next, value));
@@ -774,12 +774,12 @@ function quantizer_defaults(input: [u8], at: i64, depth: i32): Result[QuantizerD
 }
 
 function picture_scaling(input: [u8], at: i64, chroma: i32, transform: bool): Result[i64, frame.VideoError] {
-  let extra = if (!transform) { 0 } else if (chroma == 3) { 6 } else { 2 };
+  let extra = if !transform { 0 } else if chroma == 3 { 6 } else { 2 };
   for index in 0..6 + extra {
     let (end, present) = read(input, at, 1)?;
     at = end;
-    if (present != 0u32) {
-      at = scaling_list(input, at, if (index < 6) { 16 } else { 64 })?;
+    if present != 0u32 {
+      at = scaling_list(input, at, if index < 6 { 16 } else { 64 })?;
     }
   }
   return Ok(at);
@@ -793,12 +793,12 @@ function picture_extension(input: [u8], at: i64, chroma: i32, offset: i32): Resu
   at = position1;
   let (position2, scaling) = read(input, at, 1)?;
   at = position2;
-  if (scaling != 0u32) {
+  if scaling != 0u32 {
     at = picture_scaling(input, at, chroma, transform != 0u32)?;
   }
   let (position3, second) = se(input, at)?;
   at = position3;
-  if (second < -12 || second > 12) {
+  if second < -12 || second > 12 {
     return Err(frame.Header);
   }
   trailing(input, at)?;
@@ -809,7 +809,7 @@ function picture_prefix(input: [u8], expected: i32): Result[PicturePrefix, frame
   let (at, id) = bounded_ue(input, 0i64, 255u32)?;
   let (position1, sequence_id) = bounded_ue(input, at, 31u32)?;
   at = position1;
-  if (sequence_id != expected as u32) {
+  if sequence_id != expected as u32 {
     return Err(frame.Header);
   }
   let (position2, entropy) = read(input, at, 1)?;
@@ -827,7 +827,7 @@ pub function inspect_pps(input: [u8], sequence: Sequence, limits: frame.Limits):
   let bytes = parameter_bytes(input, limits, 8u8, MAX_PPS_BYTES)?;
   let units = sequence_map_units(sequence, limits)?;
   let p = picture_prefix(bytes, sequence.sequence_id)?;
-  if (!valid_entropy(sequence.profile_idc, p.entropy)) {
+  if !valid_entropy(sequence.profile_idc, p.entropy) {
     return Err(frame.Header);
   }
   let groups = slice_groups(bytes, p.at, units, sequence.coded.width / 16)?;

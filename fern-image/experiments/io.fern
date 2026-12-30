@@ -5,7 +5,7 @@ function main(): i32 {
   let Ok(text) = read_file("build/io-probe.txt") else {
     return 2;
   };
-  if (text != "fern bytes") {
+  if text != "fern bytes" {
     return 3;
   }
   if let Ok(_) = read_file("build/does-not-exist") {

@@ -131,7 +131,7 @@ impl Digest for Sha3 {}
 function __zero_u8(n: i32): u8[] {
   let a = __alloc_u8(n);
   let i = 0;
-  while (i < n) {
+  while i < n {
     a = a.with(i, 0 as u8);
     i += 1;
   }
@@ -141,7 +141,7 @@ function __zero_u8(n: i32): u8[] {
 function __zero_u64(n: i32): u64[] {
   let a: u64[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     a = a.append(0 as u64);
     i += 1;
   }
@@ -170,7 +170,7 @@ function __get_le32(b: [u8], at: i32): u32 {
 
 function __put_be64(own d: u8[], at: i32, v: u64): u8[] {
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     d = d.with(at + i, (v >> ((7 - i) * 8) as u64 & 255 as u64) as u8);
     i += 1;
   }
@@ -179,7 +179,7 @@ function __put_be64(own d: u8[], at: i32, v: u64): u8[] {
 
 function __put_le64(own d: u8[], at: i32, v: u64): u8[] {
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     d = d.with(at + i, (v >> (i * 8) as u64 & 255 as u64) as u8);
     i += 1;
   }
@@ -242,7 +242,7 @@ function __md5_blocks(st: Md5, bs: [u8], from: i32, nblocks: i32): Md5 {
   let x15 = 0;
   let off = from;
   let blk = 0;
-  while (blk < nblocks) {
+  while blk < nblocks {
     x0 = bs[off] as u32 | bs[off + 1] as u32 << 8 | bs[off + 2] as u32 << 16 | bs[off + 3] as u32 << 24;
     x1 = bs[off + 4] as u32 | bs[off + 5] as u32 << 8 | bs[off + 6] as u32 << 16 | bs[off + 7] as u32 << 24;
     x2 = bs[off + 8] as u32 | bs[off + 9] as u32 << 8 | bs[off + 10] as u32 << 16 | bs[off + 11] as u32 << 24;
@@ -341,25 +341,25 @@ function __md5_absorb(own h: Md5, bs: [u8]): Md5 {
   let n = bs.len();
   let pos = 0;
   let bl = h.buf_len;
-  if (bl > 0) {
+  if bl > 0 {
     let take = 64 - bl;
-    if (take > n) {
+    if take > n {
       take = n;
     }
     h = Md5 { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) };
     bl += take;
     pos = take;
-    if (bl == 64) {
+    if bl == 64 {
       h = __md5_blocks(h, h.buf, 0, 1);
       bl = 0;
     }
   }
   let nb = (n - pos) / 64;
-  if (nb > 0) {
+  if nb > 0 {
     h = __md5_blocks(h, bs, pos, nb);
     pos += nb * 64;
   }
-  if (pos < n) {
+  if pos < n {
     h = Md5 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
@@ -380,7 +380,7 @@ pub function (h: Md5) update(chunk: [u8]): Md5 {
 pub function (h: Md5) finish(): u8[] {
   let bl = h.buf_len;
   let plen = 64;
-  if (bl >= 56) {
+  if bl >= 56 {
     plen = 128;
   }
   let pad = __bytes_into(__zero_u8(plen), 0, h.buf, 0, bl);
@@ -438,7 +438,7 @@ pub function sha1_new(): Sha1 {
 
 // __sha1_blocks uses hardware instructions when the target supports them.
 function __sha1_blocks(st: Sha1, bs: [u8], from: i32, nblocks: i32): Sha1 {
-  if (!__sha1_hw()) {
+  if !__sha1_hw() {
     return __sha1_soft_blocks(st, bs, from, nblocks);
   }
   let words = __alloc_u8(20);
@@ -479,7 +479,7 @@ function __sha1_soft_blocks(st: Sha1, bs: [u8], from: i32, nblocks: i32): Sha1 {
   let w15 = 0;
   let off = from;
   let blk = 0;
-  while (blk < nblocks) {
+  while blk < nblocks {
     w0 = bs[off] as u32 << 24 | bs[off + 1] as u32 << 16 | bs[off + 2] as u32 << 8 | bs[off + 3] as u32;
     w1 = bs[off + 4] as u32 << 24 | bs[off + 5] as u32 << 16 | bs[off + 6] as u32 << 8 | bs[off + 7] as u32;
     w2 = bs[off + 8] as u32 << 24 | bs[off + 9] as u32 << 16 | bs[off + 10] as u32 << 8 | bs[off + 11] as u32;
@@ -740,25 +740,25 @@ function __sha1_absorb(own h: Sha1, bs: [u8]): Sha1 {
   let n = bs.len();
   let pos = 0;
   let bl = h.buf_len;
-  if (bl > 0) {
+  if bl > 0 {
     let take = 64 - bl;
-    if (take > n) {
+    if take > n {
       take = n;
     }
     h = Sha1 { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) };
     bl += take;
     pos = take;
-    if (bl == 64) {
+    if bl == 64 {
       h = __sha1_blocks(h, h.buf, 0, 1);
       bl = 0;
     }
   }
   let nb = (n - pos) / 64;
-  if (nb > 0) {
+  if nb > 0 {
     h = __sha1_blocks(h, bs, pos, nb);
     pos += nb * 64;
   }
-  if (pos < n) {
+  if pos < n {
     h = Sha1 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
@@ -779,7 +779,7 @@ pub function (h: Sha1) update(chunk: [u8]): Sha1 {
 pub function (h: Sha1) finish(): u8[] {
   let bl = h.buf_len;
   let plen = 64;
-  if (bl >= 56) {
+  if bl >= 56 {
     plen = 128;
   }
   let pad = __bytes_into(__zero_u8(plen), 0, h.buf, 0, bl);
@@ -851,7 +851,7 @@ pub function sha224_new(): Sha256 {
 
 // __sha256_blocks uses hardware instructions when the target supports them.
 function __sha256_blocks(st: Sha256, bs: [u8], from: i32, nblocks: i32): Sha256 {
-  if (!__sha256_hw()) {
+  if !__sha256_hw() {
     return __sha256_soft_blocks(st, bs, from, nblocks);
   }
   let words = __alloc_u8(32);
@@ -898,7 +898,7 @@ function __sha256_soft_blocks(st: Sha256, bs: [u8], from: i32, nblocks: i32): Sh
   let w15 = 0;
   let off = from;
   let blk = 0;
-  while (blk < nblocks) {
+  while blk < nblocks {
     w0 = bs[off] as u32 << 24 | bs[off + 1] as u32 << 16 | bs[off + 2] as u32 << 8 | bs[off + 3] as u32;
     w1 = bs[off + 4] as u32 << 24 | bs[off + 5] as u32 << 16 | bs[off + 6] as u32 << 8 | bs[off + 7] as u32;
     w2 = bs[off + 8] as u32 << 24 | bs[off + 9] as u32 << 16 | bs[off + 10] as u32 << 8 | bs[off + 11] as u32;
@@ -1181,25 +1181,25 @@ function __sha256_absorb(own h: Sha256, bs: [u8]): Sha256 {
   let n = bs.len();
   let pos = 0;
   let bl = h.buf_len;
-  if (bl > 0) {
+  if bl > 0 {
     let take = 64 - bl;
-    if (take > n) {
+    if take > n {
       take = n;
     }
     h = Sha256 { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) };
     bl += take;
     pos = take;
-    if (bl == 64) {
+    if bl == 64 {
       h = __sha256_blocks(h, h.buf, 0, 1);
       bl = 0;
     }
   }
   let nb = (n - pos) / 64;
-  if (nb > 0) {
+  if nb > 0 {
     h = __sha256_blocks(h, bs, pos, nb);
     pos += nb * 64;
   }
-  if (pos < n) {
+  if pos < n {
     h = Sha256 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
@@ -1218,7 +1218,7 @@ pub function (h: Sha256) update(chunk: [u8]): Sha256 {
 pub function (h: Sha256) finish(): u8[] {
   let bl = h.buf_len;
   let plen = 64;
-  if (bl >= 56) {
+  if bl >= 56 {
     plen = 128;
   }
   let pad = __bytes_into(__zero_u8(plen), 0, h.buf, 0, bl);
@@ -1235,7 +1235,7 @@ pub function (h: Sha256) finish(): u8[] {
   out = __put_be32(out, 16, st.h4);
   out = __put_be32(out, 20, st.h5);
   out = __put_be32(out, 24, st.h6);
-  if (st.out_len >= 32) {
+  if st.out_len >= 32 {
     out = __put_be32(out, 28, st.h7);
   }
   return out;
@@ -1325,7 +1325,7 @@ function __sha512_blocks(st: Sha512, bs: [u8], from: i32, nblocks: i32): Sha512 
   let w15 = 0 as u64;
   let off = from;
   let blk = 0;
-  while (blk < nblocks) {
+  while blk < nblocks {
     w0 = bs[off] as u64 << 56 as u64 | bs[off + 1] as u64 << 48 as u64 | bs[off + 2] as u64 << 40 as u64 | bs[off + 3] as u64 << 32 as u64 | bs[off + 4] as u64 << 24 as u64 | bs[off + 5] as u64 << 16 as u64 | bs[off + 6] as u64 << 8 as u64 | bs[off + 7] as u64;
     w1 = bs[off + 8] as u64 << 56 as u64 | bs[off + 9] as u64 << 48 as u64 | bs[off + 10] as u64 << 40 as u64 | bs[off + 11] as u64 << 32 as u64 | bs[off + 12] as u64 << 24 as u64 | bs[off + 13] as u64 << 16 as u64 | bs[off + 14] as u64 << 8 as u64 | bs[off + 15] as u64;
     w2 = bs[off + 16] as u64 << 56 as u64 | bs[off + 17] as u64 << 48 as u64 | bs[off + 18] as u64 << 40 as u64 | bs[off + 19] as u64 << 32 as u64 | bs[off + 20] as u64 << 24 as u64 | bs[off + 21] as u64 << 16 as u64 | bs[off + 22] as u64 << 8 as u64 | bs[off + 23] as u64;
@@ -1672,25 +1672,25 @@ function __sha512_absorb(own h: Sha512, bs: [u8]): Sha512 {
   let n = bs.len();
   let pos = 0;
   let bl = h.buf_len;
-  if (bl > 0) {
+  if bl > 0 {
     let take = 128 - bl;
-    if (take > n) {
+    if take > n {
       take = n;
     }
     h = Sha512 { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) };
     bl += take;
     pos = take;
-    if (bl == 128) {
+    if bl == 128 {
       h = __sha512_blocks(h, h.buf, 0, 1);
       bl = 0;
     }
   }
   let nb = (n - pos) / 128;
-  if (nb > 0) {
+  if nb > 0 {
     h = __sha512_blocks(h, bs, pos, nb);
     pos += nb * 128;
   }
-  if (pos < n) {
+  if pos < n {
     h = Sha512 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
@@ -1709,7 +1709,7 @@ pub function (h: Sha512) update(chunk: [u8]): Sha512 {
 pub function (h: Sha512) finish(): u8[] {
   let bl = h.buf_len;
   let plen = 128;
-  if (bl >= 112) {
+  if bl >= 112 {
     plen = 256;
   }
   let pad = __bytes_into(__zero_u8(plen), 0, h.buf, 0, bl);
@@ -1725,10 +1725,10 @@ pub function (h: Sha512) finish(): u8[] {
   out = __put_be64(out, 24, st.h3);
   out = __put_be64(out, 32, st.h4);
   out = __put_be64(out, 40, st.h5);
-  if (st.out_len >= 56) {
+  if st.out_len >= 56 {
     out = __put_be64(out, 48, st.h6);
   }
-  if (st.out_len >= 64) {
+  if st.out_len >= 64 {
     out = __put_be64(out, 56, st.h7);
   }
   return out;
@@ -1815,7 +1815,7 @@ function __sm3_blocks(st: Sm3, bs: [u8], from: i32, nblocks: i32): Sm3 {
   let ss1 = 0;
   let off = from;
   let blk = 0;
-  while (blk < nblocks) {
+  while blk < nblocks {
     w0 = bs[off] as u32 << 24 | bs[off + 1] as u32 << 16 | bs[off + 2] as u32 << 8 | bs[off + 3] as u32;
     w1 = bs[off + 4] as u32 << 24 | bs[off + 5] as u32 << 16 | bs[off + 6] as u32 << 8 | bs[off + 7] as u32;
     w2 = bs[off + 8] as u32 << 24 | bs[off + 9] as u32 << 16 | bs[off + 10] as u32 << 8 | bs[off + 11] as u32;
@@ -2410,25 +2410,25 @@ function __sm3_absorb(own h: Sm3, bs: [u8]): Sm3 {
   let n = bs.len();
   let pos = 0;
   let bl = h.buf_len;
-  if (bl > 0) {
+  if bl > 0 {
     let take = 64 - bl;
-    if (take > n) {
+    if take > n {
       take = n;
     }
     h = Sm3 { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) };
     bl += take;
     pos = take;
-    if (bl == 64) {
+    if bl == 64 {
       h = __sm3_blocks(h, h.buf, 0, 1);
       bl = 0;
     }
   }
   let nb = (n - pos) / 64;
-  if (nb > 0) {
+  if nb > 0 {
     h = __sm3_blocks(h, bs, pos, nb);
     pos += nb * 64;
   }
-  if (pos < n) {
+  if pos < n {
     h = Sm3 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
@@ -2447,7 +2447,7 @@ pub function (h: Sm3) update(chunk: [u8]): Sm3 {
 pub function (h: Sm3) finish(): u8[] {
   let bl = h.buf_len;
   let plen = 64;
-  if (bl >= 56) {
+  if bl >= 56 {
     plen = 128;
   }
   let pad = __bytes_into(__zero_u8(plen), 0, h.buf, 0, bl);
@@ -2506,7 +2506,7 @@ pub enum Blake2bError { InvalidDigestLength(i32) }
 // blake2b_new constructs a digest state for `out_len` bytes, from 1 through 64.
 // The default length for `b2sum` is 64 bytes. Its `-l` option accepts bits.
 pub function blake2b_new(out_len: i32): Result[Blake2b, Blake2bError] {
-  if (out_len < 1 || out_len > 64) {
+  if out_len < 1 || out_len > 64 {
     return Err(InvalidDigestLength(out_len));
   }
   let h: Blake2b = Blake2b {
@@ -2547,7 +2547,7 @@ function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64
   let counter = t;
   let off = from;
   let blk = 0;
-  while (blk < nblocks) {
+  while blk < nblocks {
     v0 = h0;
     v1 = h1;
     v2 = h2;
@@ -2565,7 +2565,7 @@ function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64
     v14 = 0x1f83d9abfb41bd6b as u64;
     v15 = 0x5be0cd19137e2179 as u64;
     v12 ^= counter;
-    if (last && blk == nblocks - 1) {
+    if last && blk == nblocks - 1 {
       v14 ^= 0xffffffffffffffff as u64;
     }
     v0 = v0 + v4 + (bs[off] as u64 | bs[off + 1] as u64 << 8 as u64 | bs[off + 2] as u64 << 16 as u64 | bs[off + 3] as u64 << 24 as u64 | bs[off + 4] as u64 << 32 as u64 | bs[off + 5] as u64 << 40 as u64 | bs[off + 6] as u64 << 48 as u64 | bs[off + 7] as u64 << 56 as u64);
@@ -3353,7 +3353,7 @@ function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64
 
 function __blake2b_absorb(own h: Blake2b, bs: [u8]): Blake2b {
   let n = bs.len();
-  if (n == 0) {
+  if n == 0 {
     return h;
   }
   let pos = 0;
@@ -3361,9 +3361,9 @@ function __blake2b_absorb(own h: Blake2b, bs: [u8]): Blake2b {
   let total = h.total;
   // Compress a full block only when more input follows. The final block
   // must have `last` set.
-  if (bl + n > 128) {
+  if bl + n > 128 {
     let take = 128 - bl;
-    if (take > 0) {
+    if take > 0 {
       h = Blake2b { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) };
     }
     total += 128 as u64;
@@ -3371,7 +3371,7 @@ function __blake2b_absorb(own h: Blake2b, bs: [u8]): Blake2b {
     bl = 0;
     pos = take;
     let nb = (n - pos - 1) / 128;
-    if (nb > 0) {
+    if nb > 0 {
       h = __blake2b_blocks(h, bs, pos, nb, total + 128 as u64, false);
       total += (nb * 128) as u64;
       pos += nb * 128;
@@ -3403,7 +3403,7 @@ pub function (h: Blake2b) finish(): u8[] {
   full = __put_le64(full, 40, st.h5);
   full = __put_le64(full, 48, st.h6);
   full = __put_le64(full, 56, st.h7);
-  if (st.out_len == 64) {
+  if st.out_len == 64 {
     return full;
   }
   let out = __bytes_into(__alloc_u8(st.out_len), 0, full, 0, st.out_len);
@@ -3433,7 +3433,7 @@ impl error.Error for Blake2bError {}
 impl cmp.Display for Blake2bError {}
 
 pub function (e: Blake2bError) message(): string {
-  return match (e) {
+  return match e {
     InvalidDigestLength(n) => "BLAKE2b digest length must be 1 to 64 bytes, got " + n.to_string(),
   };
 }
@@ -3473,7 +3473,7 @@ pub function (h: Sha1) x8(): Sha1x8 {
 // lane `k` at byte `64 * k`. The bytes after the last whole group are ignored.
 // SHA-1 has practical collisions. Use SHA-256 when collision resistance is required.
 pub function (h: Sha1x8) blocks(bs: [u8]): Sha1x8 {
-  if (__sha1x8_hw()) {
+  if __sha1x8_hw() {
     return Sha1x8 { state: __sha1x8_hw_blocks(h.state, bs) };
   }
   let st = __bytes_into(__zero_u8(160), 0, h.state, 0, 160);
@@ -3483,7 +3483,7 @@ pub function (h: Sha1x8) blocks(bs: [u8]): Sha1x8 {
       h0: h.word(0, k), h1: h.word(1, k), h2: h.word(2, k), h3: h.word(3, k), h4: h.word(4, k),
     };
     let g = 0;
-    while (g + 512 <= bs.len()) {
+    while g + 512 <= bs.len() {
       lane = __sha1_blocks(lane, bs, g + 64 * k, 1);
       g += 512;
     }
@@ -3533,7 +3533,7 @@ pub function (h: Sha256) x8(): Sha256x8 {
 // Absorbs each whole group of 512 bytes of `bs`. A group holds the block of
 // lane `k` at byte `64 * k`. The bytes after the last whole group are ignored.
 pub function (h: Sha256x8) blocks(bs: [u8]): Sha256x8 {
-  if (__sha256x8_hw()) {
+  if __sha256x8_hw() {
     return Sha256x8 { state: __sha256x8_hw_blocks(h.state, bs) };
   }
   let st = __bytes_into(__zero_u8(256), 0, h.state, 0, 256);
@@ -3544,7 +3544,7 @@ pub function (h: Sha256x8) blocks(bs: [u8]): Sha256x8 {
       h4: h.word(4, k), h5: h.word(5, k), h6: h.word(6, k), h7: h.word(7, k),
     };
     let g = 0;
-    while (g + 512 <= bs.len()) {
+    while g + 512 <= bs.len() {
       lane = __sha256_blocks(lane, bs, g + 64 * k, 1);
       g += 512;
     }
@@ -3567,14 +3567,14 @@ pub function (h: Sha256x8) word(w: i32, lane: i32): u32 {
 ```fern
 <<4 function __mac_digest(hlen: i32, msg: [u8]): u8[]>>=
 function __mac_digest(hlen: i32, msg: [u8]): u8[] {
-  if (hlen == 48) {
+  if hlen == 48 {
     return sha384(msg);
   }
   return sha256(msg);
 }
 
 function __mac_block(hlen: i32): i32 {
-  if (hlen == 48) {
+  if hlen == 48 {
     return 128;
   }
   return 64;
@@ -3583,9 +3583,9 @@ function __mac_block(hlen: i32): i32 {
 function __pad_block(bs: i32, key: [u8], pad: i32): u8[] {
   let out = __alloc_u8(bs);
   let i = 0;
-  while (i < bs) {
+  while i < bs {
     let b = 0;
-    if (i < key.len()) {
+    if i < key.len() {
       b = key[i] as i32;
     }
     out = out.with(i, (b ^ pad) as u8);
@@ -3597,7 +3597,7 @@ function __pad_block(bs: i32, key: [u8], pad: i32): u8[] {
 // Hashes the key pad and then `msg`. The pad becomes the buffer of the
 // state, and the digest erases it.
 function __mac_digest2(hlen: i32, own pad: u8[], msg: [u8]): u8[] {
-  if (hlen == 48) {
+  if hlen == 48 {
     let st = __sha512_blocks(__sha384_iv([]), pad, 0, 1);
     let last = Sha512 { ...st, buf: pad, total: 128 as u64 }.update(msg);
     return __sha512_last(last);
@@ -3609,7 +3609,7 @@ function __mac_digest2(hlen: i32, own pad: u8[], msg: [u8]): u8[] {
 
 function __hmac(hlen: i32, key: [u8], msg: [u8]): u8[] {
   let bs = __mac_block(hlen);
-  if (key.len() > bs) {
+  if key.len() > bs {
     let hashed = __mac_digest(hlen, key);
     let out = __hmac(hlen, hashed, msg);
     erase(hashed);
@@ -3651,7 +3651,7 @@ pub function hmac_sha384_key(key: [u8]): HmacKey {
 
 function __hmac_key(hlen: i32, key: [u8]): HmacKey {
   let bs = __mac_block(hlen);
-  if (key.len() > bs) {
+  if key.len() > bs {
     let hashed = __mac_digest(hlen, key);
     let k = __hmac_key(hlen, hashed);
     erase(hashed);
@@ -3659,7 +3659,7 @@ function __hmac_key(hlen: i32, key: [u8]): HmacKey {
   }
   let ipad = __pad_block(bs, key, 0x36);
   let opad = __pad_block(bs, key, 0x5c);
-  if (hlen == 48) {
+  if hlen == 48 {
     let inner = __sha512_blocks(__sha384_iv([]), ipad, 0, 1);
     let outer = __sha512_blocks(__sha384_iv([]), opad, 0, 1);
     erase(ipad);
@@ -3675,7 +3675,7 @@ function __hmac_key(hlen: i32, key: [u8]): HmacKey {
 
 // The inner and the outer hash share one block buffer.
 pub function (k: HmacKey) mac(msg: [u8]): u8[] {
-  match (k) {
+  match k {
     HmacSha256Key(inner, outer) => {
       let st = Sha256 { ...inner, buf: __alloc_u8(64) }.update(msg);
       let digest = st.finish();
@@ -3696,14 +3696,14 @@ pub function (k: HmacKey) mac(msg: [u8]): u8[] {
 // The key is the pseudorandom key of RFC 5869.
 pub function (k: HmacKey) hkdf_expand(info: [u8], length: i32): Result[u8[], HkdfError] {
   let hlen = __hmac_len(k);
-  if (length < 1 || length > 255 * hlen) {
+  if length < 1 || length > 255 * hlen {
     return Err(InvalidHkdfLength(length));
   }
   return Ok(__hkdf_expand_key(k, hlen, info, length));
 }
 
 function __hmac_len(k: HmacKey): i32 {
-  match (k) {
+  match k {
     HmacSha256Key(_, _) => {
       return 32;
     },
@@ -3718,11 +3718,11 @@ pub function consteq(a: [u8], b: [u8]): bool {
   let lb = b.len();
   let diff = la ^ lb;
   let n = la;
-  if (lb < n) {
+  if lb < n {
     n = lb;
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     diff = diff | a[i] as i32 ^ b[i] as i32;
     i += 1;
   }
@@ -3785,7 +3785,7 @@ function __pbkdf2_hw_block(own block: u8[], words: [u8]): u8[] {
 // After the 64-byte pad, each 32-byte digest needs one more block.
 // Replace its first 32 bytes with the next digest and keep the padding.
 function __pbkdf2_digest_block(words: [u8], own block: u8[]): u8[] {
-  if (__sha256_hw()) {
+  if __sha256_hw() {
     return __pbkdf2_hw_block(block, words);
   }
   let st = __sha256_soft_blocks(__pbkdf2_start(words, []), block, 0, 1);
@@ -3801,7 +3801,7 @@ function __pbkdf2_digest_block(words: [u8], own block: u8[]): u8[] {
 }
 
 function __pbkdf2_core(pw: [u8], salt: [u8], iterations: i32, dk_len: i32): u8[] {
-  if (pw.len() > 64) {
+  if pw.len() > 64 {
     let hashed = sha256(pw);
     let dk = __pbkdf2_core(hashed, salt, iterations, dk_len);
     erase(hashed);
@@ -3815,7 +3815,7 @@ function __pbkdf2_core(pw: [u8], salt: [u8], iterations: i32, dk_len: i32): u8[]
   let dk = __alloc_u8(dk_len);
   let offset = 0;
   let block_index = 1;
-  while (offset < dk_len) {
+  while offset < dk_len {
     let msg = __bytes_into(__alloc_u8(salt.len() + 4), 0, salt, 0, salt.len());
     msg = __put_be32(msg, salt.len(), block_index as u32);
     let digest = __sha256_last(__pbkdf2_start(inner, __zero_u8(64)).update(msg));
@@ -3825,7 +3825,7 @@ function __pbkdf2_core(pw: [u8], salt: [u8], iterations: i32, dk_len: i32): u8[]
     block = __pbkdf2_digest_block(outer, block);
     let t = __bytes_into(__alloc_u8(hLen), 0, block, 0, hLen);
     let c = 1;
-    while (c < iterations) {
+    while c < iterations {
       block = __pbkdf2_digest_block(inner, block);
       block = __pbkdf2_digest_block(outer, block);
       for x in 0..32 {
@@ -3834,7 +3834,7 @@ function __pbkdf2_core(pw: [u8], salt: [u8], iterations: i32, dk_len: i32): u8[]
       c += 1;
     }
     let k = 0;
-    while (k < hLen && k < dk_len - offset) {
+    while k < hLen && k < dk_len - offset {
       dk = dk.with(offset + k, t[k]);
       k += 1;
     }
@@ -3867,10 +3867,10 @@ impl error.Error for Pbkdf2Error {}
 impl cmp.Display for Pbkdf2Error {}
 
 pub function (e: Pbkdf2Error) message(): string {
-  return match (e) {
+  return match e {
     InvalidSaltLength(n) => "PBKDF2 salt is too long to append a block number, got " + n.to_string(),
     InvalidIterations(n) => "PBKDF2 iteration count must be positive, got " + n.to_string(),
-    InvalidKeyLength(n) => if (n > MAX_OUTPUT_BYTES) { "PBKDF2 key length exceeds the array limit, got " + n.to_string() } else { "PBKDF2 key length must be positive, got " + n.to_string() },
+    InvalidKeyLength(n) => if n > MAX_OUTPUT_BYTES { "PBKDF2 key length exceeds the array limit, got " + n.to_string() } else { "PBKDF2 key length must be positive, got " + n.to_string() },
   };
 }
 
@@ -3879,13 +3879,13 @@ pub function (e: Pbkdf2Error) to_string(): string {
 }
 
 pub function pbkdf2_sha256(password: [u8], salt: [u8], iterations: i32, dk_len: i32): Result[u8[], Pbkdf2Error] {
-  if (iterations < 1) {
+  if iterations < 1 {
     return Err(InvalidIterations(iterations));
   }
-  if (dk_len < 1 || dk_len > MAX_OUTPUT_BYTES) {
+  if dk_len < 1 || dk_len > MAX_OUTPUT_BYTES {
     return Err(InvalidKeyLength(dk_len));
   }
-  if (salt.len() > MAX_OUTPUT_BYTES - 4) {
+  if salt.len() > MAX_OUTPUT_BYTES - 4 {
     return Err(InvalidSaltLength(salt.len()));
   }
   return Ok(__pbkdf2_core(password, salt, iterations, dk_len));
@@ -3893,7 +3893,7 @@ pub function pbkdf2_sha256(password: [u8], salt: [u8], iterations: i32, dk_len: 
 
 // Returns false for a stored hash shorter than 16 bytes or an iteration count below one.
 pub function pbkdf2_sha256_verify(password: [u8], salt: [u8], iterations: i32, expected: [u8]): bool {
-  if (expected.len() < 16) {
+  if expected.len() < 16 {
     return false;
   }
   let Ok(key) = pbkdf2_sha256(password, salt, iterations, expected.len()) else {
@@ -3910,7 +3910,7 @@ pub function pbkdf2_sha256_verify(password: [u8], salt: [u8], iterations: i32, e
 ```fern
 <<8 function __hkdf_extract(hlen: i32, salt: [u8], ikm: [u8]): u8[]>>=
 function __hkdf_extract(hlen: i32, salt: [u8], ikm: [u8]): u8[] {
-  if (salt.len() == 0) {
+  if salt.len() == 0 {
     return __hmac(hlen, __zero_u8(hlen), ikm);
   }
   return __hmac(hlen, salt, ikm);
@@ -3925,7 +3925,7 @@ impl error.Error for HkdfError {}
 impl cmp.Display for HkdfError {}
 
 pub function (e: HkdfError) message(): string {
-  return match (e) {
+  return match e {
     InvalidHkdfLength(n) => "HKDF output length in bytes must be positive and at most 255 times the hash length, got " + n.to_string(),
   };
 }
@@ -3936,7 +3936,7 @@ pub function (e: HkdfError) to_string(): string {
 
 // RFC 5869 section 2.3 encodes the block counter in one byte.
 function __hkdf_expand(hlen: i32, prk: [u8], info: [u8], length: i32): Result[u8[], HkdfError] {
-  if (length < 1 || length > 255 * hlen) {
+  if length < 1 || length > 255 * hlen {
     return Err(InvalidHkdfLength(length));
   }
   return Ok(__hkdf_expand_valid(hlen, prk, info, length));
@@ -3945,7 +3945,7 @@ function __hkdf_expand(hlen: i32, prk: [u8], info: [u8], length: i32): Result[u8
 // One block needs no keyed state: the one-shot HMAC uses its pads as its
 // buffers.
 function __hkdf_expand_valid(hlen: i32, prk: [u8], info: [u8], length: i32): u8[] {
-  if (length > hlen) {
+  if length > hlen {
     return __hkdf_expand_key(__hmac_key(hlen, prk), hlen, info, length);
   }
   let msg = __alloc_u8(info.len() + 1);
@@ -3953,7 +3953,7 @@ function __hkdf_expand_valid(hlen: i32, prk: [u8], info: [u8], length: i32): u8[
   msg = msg.with(info.len(), 1 as u8);
   let t = __hmac(hlen, prk, msg);
   erase(msg);
-  if (length == hlen) {
+  if length == hlen {
     return t;
   }
   let okm = __bytes_into(__alloc_u8(length), 0, t, 0, length);
@@ -3966,7 +3966,7 @@ function __hkdf_expand_key(k: HmacKey, hlen: i32, info: [u8], length: i32): u8[]
   let t: u8[] = [];
   let offset = 0;
   let i = 1;
-  while (offset < length) {
+  while offset < length {
     let msg = __alloc_u8(t.len() + info.len() + 1);
     msg = __bytes_into(msg, 0, t, 0, t.len());
     msg = __bytes_into(msg, t.len(), info, 0, info.len());
@@ -3976,7 +3976,7 @@ function __hkdf_expand_key(k: HmacKey, hlen: i32, info: [u8], length: i32): u8[]
     erase(t);
     t = nt;
     let n = hlen;
-    if (length - offset < n) {
+    if length - offset < n {
       n = length - offset;
     }
     okm = __bytes_into(okm, offset, t, 0, n);
@@ -4030,12 +4030,12 @@ pub function hkdf_sha384(salt: [u8], ikm: [u8], info: [u8], length: i32): Result
 // The truncated value is below 2^31, so it has at most 10 digits. A digit
 // count outside 1 through 10 stops the program with status 134.
 pub function hotp_sha256(key: [u8], counter: i64, digits: i32): i32 {
-  if (digits < 1 || digits > 10) {
+  if digits < 1 || digits > 10 {
     exit(134);
   }
   let msg = __alloc_u8(8);
   let i = 0;
-  while (i < 8) {
+  while i < 8 {
     let shift = ((7 - i) * 8) as i64;
     msg = msg.with(i, (counter >> shift & 255 as i64) as u8);
     i += 1;
@@ -4044,7 +4044,7 @@ pub function hotp_sha256(key: [u8], counter: i64, digits: i32): i32 {
   let bin = __hotp_window(hs);
   let m: i64 = 1;
   let d = 0;
-  while (d < digits) {
+  while d < digits {
     m *= 10 as i64;
     d += 1;
   }
@@ -4058,7 +4058,7 @@ function __hotp_window(hs: [u8]): i32 {
   let offset = hs[hs.len() - 1] as i32 & 15;
   let bin = 0;
   let at = 0;
-  while (at < 16) {
+  while at < 16 {
     let window: i32 = (hs[at] as i32 & 127) << 24
       | hs[at + 1] as i32 << 16
       | hs[at + 2] as i32 << 8
@@ -4072,7 +4072,7 @@ function __hotp_window(hs: [u8]): i32 {
 
 // A period below 1 second stops the program with status 134.
 pub function totp_sha256(key: [u8], unix_time: i64, period: i32, digits: i32): i32 {
-  if (period < 1) {
+  if period < 1 {
     exit(134);
   }
   let counter = unix_time / (period as i64);
@@ -4221,7 +4221,7 @@ function __sha3_blocks(st: Sha3, bs: [u8], from: i32, nblocks: i32): Sha3 {
   let lanes = st.rate / 8;
   let at = from;
   let blk = 0;
-  while (blk < nblocks) {
+  while blk < nblocks {
     a00 ^= __lane_in(bs, at, 0, lanes);
     a01 ^= __lane_in(bs, at, 1, lanes);
     a02 ^= __lane_in(bs, at, 2, lanes);
@@ -4244,7 +4244,7 @@ function __sha3_blocks(st: Sha3, bs: [u8], from: i32, nblocks: i32): Sha3 {
     a19 ^= __lane_in(bs, at, 19, lanes);
     a20 ^= __lane_in(bs, at, 20, lanes);
     let r = 0;
-    while (r < 24) {
+    while r < 24 {
       c0 = a00 ^ a05 ^ a10 ^ a15 ^ a20;
       c1 = a01 ^ a06 ^ a11 ^ a16 ^ a21;
       c2 = a02 ^ a07 ^ a12 ^ a17 ^ a22;
@@ -4345,7 +4345,7 @@ function __sha3_blocks(st: Sha3, bs: [u8], from: i32, nblocks: i32): Sha3 {
 ```fern
 <<14 function __lane_in(bs: [u8], at: i32, i: i32, lanes: i32): u64>>=
 function __lane_in(bs: [u8], at: i32, i: i32, lanes: i32): u64 {
-  if (i >= lanes) {
+  if i >= lanes {
     return 0 as u64;
   }
   let o = at + i * 8;
@@ -4356,25 +4356,25 @@ function __sha3_absorb(own h: Sha3, bs: [u8]): Sha3 {
   let n = bs.len();
   let pos = 0;
   let bl = h.buf_len;
-  if (bl > 0) {
+  if bl > 0 {
     let take = h.rate - bl;
-    if (take > n) {
+    if take > n {
       take = n;
     }
     h = Sha3 { ...h, buf: __bytes_into(h.buf, bl, bs, 0, take) };
     bl += take;
     pos = take;
-    if (bl == h.rate) {
+    if bl == h.rate {
       h = __sha3_blocks(h, h.buf, 0, 1);
       bl = 0;
     }
   }
   let nb = (n - pos) / h.rate;
-  if (nb > 0) {
+  if nb > 0 {
     h = __sha3_blocks(h, bs, pos, nb);
     pos += nb * h.rate;
   }
-  if (pos < n) {
+  if pos < n {
     h = Sha3 { ...h, buf: __bytes_into(h.buf, bl, bs, pos, n - pos) };
     bl += n - pos;
   }
@@ -4443,7 +4443,7 @@ function __sha3_out(st: Sha3, own out: u8[], n: i32): u8[] {
 
 function __put_lane(own out: u8[], at: i32, lane: u64, n: i32): u8[] {
   let i = 0;
-  while (i < 8 && at + i < n) {
+  while i < 8 && at + i < n {
     out = out.with(at + i, (lane >> (i * 8) as u64 & 255 as u64) as u8);
     i += 1;
   }
@@ -4507,19 +4507,19 @@ pub function (x: Shake) reader(): ShakeReader {
 }
 
 pub function (r: ShakeReader) squeeze(n: i32): (u8[], ShakeReader) {
-  if (n < 0 || n > MAX_OUTPUT_BYTES) {
+  if n < 0 || n > MAX_OUTPUT_BYTES {
     return ([], r);
   }
   let st = r.sponge;
   let out = __alloc_u8(n);
   let at = 0;
-  while (at < n) {
-    if (st.buf_len == st.rate) {
+  while at < n {
+    if st.buf_len == st.rate {
       st = __sha3_blocks(st, __zero_u8(st.rate), 0, 1);
       st = Sha3 { ...st, buf: __sha3_out(st, __alloc_u8(st.rate), st.rate), buf_len: 0 };
     }
     let take = st.rate - st.buf_len;
-    if (take > n - at) {
+    if take > n - at {
       take = n - at;
     }
     out = __bytes_into(out, at, st.buf, st.buf_len, take);
@@ -4530,7 +4530,7 @@ pub function (r: ShakeReader) squeeze(n: i32): (u8[], ShakeReader) {
 }
 
 pub function (r: ShakeReader) try_squeeze(n: i32): Result[(u8[], ShakeReader), ShakeError] {
-  if (n < 0 || n > MAX_OUTPUT_BYTES) {
+  if n < 0 || n > MAX_OUTPUT_BYTES {
     return Err(InvalidOutputLength(n));
   }
   return Ok(r.squeeze(n));
@@ -4545,8 +4545,8 @@ impl error.Error for ShakeError {}
 impl cmp.Display for ShakeError {}
 
 pub function (e: ShakeError) message(): string {
-  return match (e) {
-    InvalidOutputLength(n) => if (n > MAX_OUTPUT_BYTES) { "SHAKE output length exceeds the array limit, got " + n.to_string() } else { "SHAKE output length must be positive, got " + n.to_string() },
+  return match e {
+    InvalidOutputLength(n) => if n > MAX_OUTPUT_BYTES { "SHAKE output length exceeds the array limit, got " + n.to_string() } else { "SHAKE output length must be positive, got " + n.to_string() },
   };
 }
 
@@ -4555,14 +4555,14 @@ pub function (e: ShakeError) to_string(): string {
 }
 
 pub function shake128(data: [u8], out_len: i32): Result[u8[], ShakeError] {
-  if (out_len < 1 || out_len > MAX_OUTPUT_BYTES) {
+  if out_len < 1 || out_len > MAX_OUTPUT_BYTES {
     return Err(InvalidOutputLength(out_len));
   }
   return Ok(shake128_new().update(data).reader().squeeze(out_len).0);
 }
 
 pub function shake256(data: [u8], out_len: i32): Result[u8[], ShakeError] {
-  if (out_len < 1 || out_len > MAX_OUTPUT_BYTES) {
+  if out_len < 1 || out_len > MAX_OUTPUT_BYTES {
     return Err(InvalidOutputLength(out_len));
   }
   return Ok(shake256_new().update(data).reader().squeeze(out_len).0);
@@ -4578,7 +4578,7 @@ pub function shake256(data: [u8], out_len: i32): Result[u8[], ShakeError] {
 pub function erase[T: ops.Zero](own xs: T[]): () {
   let n = xs.len();
   let i = 0;
-  while (i < n) {
+  while i < n {
     xs = xs.with(i, T.zero());
     i += 1;
   }

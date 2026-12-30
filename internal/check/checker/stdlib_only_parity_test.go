@@ -30,7 +30,7 @@ func TestStdlibOnlyBuiltinsMatchCompiler(t *testing.T) {
 		t.Fatal("stdlib_only_wrapper has no closing brace")
 	}
 	body = body[:end]
-	pair := regexp.MustCompile(`if \(name == ("[a-z0-9_]+")\) \{\n\s*return ("(?:[^"\\]|\\.)*");\n\s*\}`)
+	pair := regexp.MustCompile(`if name == ("[a-z0-9_]+") \{\n\s*return ("(?:[^"\\]|\\.)*");\n\s*\}`)
 	got := map[string]string{}
 	for _, m := range pair.FindAllStringSubmatch(body, -1) {
 		name, err := strconv.Unquote(m[1])
@@ -49,8 +49,8 @@ func TestStdlibOnlyBuiltinsMatchCompiler(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("stdlib_only_wrapper has no `if (name == ...) { return ...; }` pair")
 	}
-	if strings.Count(body, "if (name ==") != len(got) {
-		t.Fatalf("stdlib_only_wrapper has %d tests of the name, but this test reads %d pairs", strings.Count(body, "if (name =="), len(got))
+	if strings.Count(body, "if name ==") != len(got) {
+		t.Fatalf("stdlib_only_wrapper has %d tests of the name, but this test reads %d pairs", strings.Count(body, "if name =="), len(got))
 	}
 	if !maps.Equal(got, StdlibOnlyBuiltins) {
 		for name, want := range StdlibOnlyBuiltins {

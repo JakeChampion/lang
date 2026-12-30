@@ -64,7 +64,7 @@ pub function provider(e: jni.Env, view: usize): usize {
 
 // The onHoverEvent of the view, with its MotionEvent.
 pub function hovered(e: jni.Env, view: usize, motion: usize): u8 {
-  return if (ime.hovered(e, view, motion)) { 1u8 } else { 0u8 };
+  return if ime.hovered(e, view, motion) { 1u8 } else { 0u8 };
 }
 ```
 
@@ -86,6 +86,6 @@ pub function focus(e: jni.Env, thiz: usize, kind: i32): usize {
 
 @jni("dev.fern.android.KeyTree", "boolean performAction(int, int, android.os.Bundle)")
 pub function action(e: jni.Env, thiz: usize, id: i32, action: i32, args: usize): u8 {
-  return if (ime.acted(e, thiz, id, action, args)) { 1u8 } else { 0u8 };
+  return if ime.acted(e, thiz, id, action, args) { 1u8 } else { 0u8 };
 }
 ```

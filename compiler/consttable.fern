@@ -9,7 +9,7 @@ pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: Con
   let found = util.name_index(t.names);
   let values = t.values;
   for fd in funcs {
-    if (fd.is_const && wanted.has(fd.name) && fd.body.len() == 1) {
+    if fd.is_const && wanted.has(fd.name) && fd.body.len() == 1 {
       if let ast.StmtReturn(r) = fd.body[0] {
         values = values.append(astwalk.substitute_consts_expr(const_value(fd, r.value), found, values));
         found = util.grown(found, fd.name);
@@ -20,16 +20,16 @@ pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: Con
 }
 
 pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
-  if (t.names.len() == 0) {
+  if t.names.len() == 0 {
     return mod;
   }
   let named = util.name_index(t.names);
   // The place in `mod.funcs` of the first const with each name of the table.
   let ranks = util.filled(t.names.len(), mod.funcs.len());
   for at in 0..mod.funcs.len() {
-    if (mod.funcs[at].is_const) {
+    if mod.funcs[at].is_const {
       let k = named.find(mod.funcs[at].name);
-      if (k >= 0 && ranks[k] > at) {
+      if k >= 0 && ranks[k] > at {
         ranks = ranks.with(k, at);
       }
     }
@@ -37,8 +37,8 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for at in 0..mod.funcs.len() {
     let fd = mod.funcs[at];
-    if (fd.is_const) {
-      if (astwalk.names_any(fd.body, named)) {
+    if fd.is_const {
+      if astwalk.names_any(fd.body, named) {
         funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts_before(fd.body, named, t.values, ranks, at) });
       } else {
         funcs = funcs.append(fd);
@@ -51,10 +51,10 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
       params = params.append(ast.ParamDecl { ...p, default_value: astwalk.substitute_consts_expr(p.default_value, named, t.values) });
       bound = astwalk.append_bound_name(bound, p.name);
     }
-    if (fd.receiver_name.len() > 0) {
+    if fd.receiver_name.len() > 0 {
       bound = bound.append(fd.receiver_name);
     }
-    if (!astwalk.names_any(fd.body, named)) {
+    if !astwalk.names_any(fd.body, named) {
       funcs = funcs.append(ast.FuncDecl { ...fd, params: params });
       continue;
     }
@@ -70,7 +70,7 @@ pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
   }
   let types: string[] = [];
   for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "bool", "string", "str", "char"] {
-    if (!util.has_str(qualifiers, prim)) {
+    if !util.has_str(qualifiers, prim) {
       types = types.append(prim);
     }
   }
@@ -85,7 +85,7 @@ pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
   let enum_assoc: string[] = [];
   for im in mod.impls {
     let im_base = util.base_type_name(im.impl_type);
-    if (util.has_str(enums, im_base)) {
+    if util.has_str(enums, im_base) {
       for mn in im.method_names {
         enum_assoc = enum_assoc.append(im_base + "." + mn);
       }
@@ -98,7 +98,7 @@ pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
     for p in fd.params {
       bound = astwalk.append_bound_name(bound, p.name);
     }
-    if (fd.receiver_name.len() > 0) {
+    if fd.receiver_name.len() > 0 {
       bound = bound.append(fd.receiver_name);
     }
     let fn_types = astwalk.TypeNames { index: index, params: util.append_all(fd.type_params, fd.all_type_params) };
@@ -112,7 +112,7 @@ pub function rewrite_assoc_const_reads(mod: ast.Module): ast.Module {
 pub function substituted_const_names(funcs: ast.FuncDecl[]): string[] {
   let out: string[] = [];
   for fd in funcs {
-    if (fd.is_const && (fd.ret_type == "" || typed_literal_const(fd))) {
+    if fd.is_const && (fd.ret_type == "" || typed_literal_const(fd)) {
       out = out.append(fd.name);
     }
   }
@@ -120,13 +120,13 @@ pub function substituted_const_names(funcs: ast.FuncDecl[]): string[] {
 }
 
 function typed_literal_const(fd: ast.FuncDecl): bool {
-  if (fd.body.len() != 1) {
+  if fd.body.len() != 1 {
     return false;
   }
   let ast.StmtReturn(r) = fd.body[0] else {
     return false;
   };
-  match (r.value) {
+  match r.value {
     ast.ExprNumber(n) => {
       return fd.ret_type == "i32" && n.suffix == "" && !n.is_float && !ast.is_unit_literal(n) && !ast.is_quoted_literal(n);
     },
@@ -145,7 +145,7 @@ function typed_literal_const(fd: ast.FuncDecl): bool {
 // A typed const's literal keeps its declared type at each use.
 function const_value(fd: ast.FuncDecl, value: ast.Expr): ast.Expr {
   if let ast.ExprNumber(n) = value {
-    if (fd.ret_type == "i32" && n.suffix == "") {
+    if fd.ret_type == "i32" && n.suffix == "" {
       return ast.ExprNumber(ast.ExprNumber { ...n, suffix: "i32" });
     }
   }

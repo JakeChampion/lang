@@ -36,7 +36,7 @@ pub const WINDOW: i32 = 64;
 pub function units(s: string): i32 {
   let n = 0;
   for c in s.as_bytes() {
-    n += if (c >= 240u8) { 2 } else if (c >= 128u8 && c < 192u8) { 0 } else { 1 };
+    n += if c >= 240u8 { 2 } else if c >= 128u8 && c < 192u8 { 0 } else { 1 };
   }
   return n;
 }
@@ -63,7 +63,7 @@ function is_space(b: u8): bool {
 
 // True when words after `tail` need a space before them.
 function needs_space(tail: string): bool {
-  if (tail.len() == 0) {
+  if tail.len() == 0 {
     return false;
   }
   let last = tail[tail.len() - 1];
@@ -73,7 +73,7 @@ function needs_space(tail: string): bool {
 // True when words after `tail` start a sentence.
 function starts_sentence(tail: string): bool {
   let end = tail.trim_end();
-  if (end.len() == 0 || tail.ends_with("\n")) {
+  if end.len() == 0 || tail.ends_with("\n") {
     return true;
   }
   return end.ends_with_any([".", "!", "?"]);
@@ -86,10 +86,10 @@ function is_upper(b: u8): bool {
 // `words` with a small first letter, when they do not start a sentence.
 // The word "I" and a word of capital letters do not change.
 function lowered(words: string): string {
-  if (words.len() < 2 || !is_upper(words[0]) || is_upper(words[1])) {
+  if words.len() < 2 || !is_upper(words[0]) || is_upper(words[1]) {
     return words;
   }
-  if (words[0] == 73u8 && (words[1] == 32u8 || words[1] == 39u8)) {
+  if words[0] == 73u8 && (words[1] == 32u8 || words[1] == 39u8) {
     return words;
   }
   let (head, rest) = words.split_at(1);
@@ -98,16 +98,16 @@ function lowered(words: string): string {
 
 // The words `text` of the recognizer as they go after `tail`.
 function shaped(tail: string, text: string, marks: bool): string {
-  let words = if (marks) { spoken.marks(text) } else { text.trim().to_owned() };
-  if (words.len() == 0) {
+  let words = if marks { spoken.marks(text) } else { text.trim().to_owned() };
+  if words.len() == 0 {
     return "";
   }
-  if (starts_sentence(tail)) {
+  if starts_sentence(tail) {
     words = words.to_ascii_capitalize();
   } else {
     words = lowered(words);
   }
-  if (needs_space(tail) && !spoken.joins(words)) {
+  if needs_space(tail) && !spoken.joins(words) {
     return " " + words;
   }
   return words;
@@ -115,15 +115,15 @@ function shaped(tail: string, text: string, marks: bool): string {
 
 // A partial result: the provisional text becomes `text`.
 pub function (t: Transcript) partial(text: string): (Transcript, Edit[]) {
-  if (!t.listening || t.closing) {
+  if !t.listening || t.closing {
     return (t, []);
   }
   let next = shaped(t.tail, text, t.marks);
-  if (next == t.provisional) {
+  if next == t.provisional {
     return (t, []);
   }
   let after = Transcript { ...t, provisional: next };
-  if (next.len() == 0) {
+  if next.len() == 0 {
     return (after, [Clear]);
   }
   return (after, [Compose(next)]);
@@ -132,40 +132,40 @@ pub function (t: Transcript) partial(text: string): (Transcript, Edit[]) {
 // A final result: `text` stays in the editor. The dictation goes on with
 // the next words, or ends after `stop`.
 pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
-  if (!t.listening) {
+  if !t.listening {
     return (t, []);
   }
-  let order = if (t.marks) { spoken.order(text) } else { spoken.Words };
-  let gone = match (order) {
+  let order = if t.marks { spoken.order(text) } else { spoken.Words };
+  let gone = match order {
     spoken.Words => -1,
     spoken.Undo => t.said,
     spoken.Word => spoken.last_word(t.tail),
     spoken.Sentence => spoken.last_sentence(t.tail),
     spoken.End => 0,
   };
-  if (gone >= 0) {
-    let end = match (order) {
+  if gone >= 0 {
+    let end = match order {
       spoken.End => true,
       _ => false,
     };
     return t.removed(gone, end);
   }
-  let (word, whole) = if (t.marks) { spoken.joined(t.tail, text) } else { (0, text) };
+  let (word, whole) = if t.marks { spoken.joined(t.tail, text) } else { (0, text) };
   let before = t.tail.split_at(t.tail.len() - word).0;
   let words = shaped(before, whole, t.marks);
-  let cut = if (t.marks && spoken.replaces(before, words)) { word + 1 } else { word };
+  let cut = if t.marks && spoken.replaces(before, words) { word + 1 } else { word };
   let tail = t.tail.split_at(t.tail.len() - cut).0.to_owned();
   let edits: Edit[] = [];
-  if (cut > 0) {
+  if cut > 0 {
     edits = [Replace(units(t.tail.split_at(t.tail.len() - cut).1), units(t.provisional), words, "")];
-  } else if (words.len() > 0) {
+  } else if words.len() > 0 {
     edits = [Commit(words)];
-  } else if (t.provisional.len() > 0) {
+  } else if t.provisional.len() > 0 {
     edits = [Clear];
   }
-  let span = Span { at: tail.len(), words: if (cut > 0) { "" } else { words } };
+  let span = Span { at: tail.len(), words: if cut > 0 { "" } else { words } };
   let next = Transcript { ...t, provisional: "", tail: tail + words, said: words.len(), spans: t.spans.append(span) };
-  return (if (t.closing) { ended(next, next.tail) } else { next }, edits);
+  return (if t.closing { ended(next, next.tail) } else { next }, edits);
 }
 
 // A command removes `gone` bytes from the end of the text. The words of
@@ -173,19 +173,19 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
 function (t: Transcript) removed(gone: i32, end: bool): (Transcript, Edit[]) {
   let (tail, cut) = t.tail.split_at(t.tail.len() - gone);
   let edits: Edit[] = [];
-  if (gone > 0) {
+  if gone > 0 {
     edits = [Replace(units(cut), units(t.provisional), "", "")];
-  } else if (t.provisional.len() > 0) {
+  } else if t.provisional.len() > 0 {
     edits = [Clear];
   }
   let next = Transcript { ...t, provisional: "", tail: tail.to_owned(), said: 0, spans: t.spans.append(Span { at: 0, words: "" }) };
-  return (if (end || t.closing) { ended(next, next.tail) } else { next }, edits);
+  return (if end || t.closing { ended(next, next.tail) } else { next }, edits);
 }
 
 // The person stops the dictation. The recognizer gives one more final
 // result, and partial results before it do not change the text.
 pub function (t: Transcript) stop(): Transcript {
-  if (!t.listening) {
+  if !t.listening {
     return t;
   }
   return Transcript { ...t, closing: true };
@@ -193,7 +193,7 @@ pub function (t: Transcript) stop(): Transcript {
 
 // The person cancels the dictation: the provisional text goes.
 pub function (t: Transcript) cancel(): (Transcript, Edit[]) {
-  if (t.provisional.len() > 0) {
+  if t.provisional.len() > 0 {
     return (ended(t, t.tail), [Clear]);
   }
   return (ended(t, t.tail), []);
@@ -202,7 +202,7 @@ pub function (t: Transcript) cancel(): (Transcript, Edit[]) {
 // The recognizer failed: the provisional text stays, because the person
 // saw it.
 pub function (t: Transcript) failed(): (Transcript, Edit[]) {
-  if (t.provisional.len() > 0) {
+  if t.provisional.len() > 0 {
     return (ended(t, t.tail + t.provisional), [Keep]);
   }
   return (ended(t, t.tail), []);
@@ -211,16 +211,16 @@ pub function (t: Transcript) failed(): (Transcript, Edit[]) {
 // The text before the cursor from the start of the first span, or "" when
 // the first span has no words in `tail`.
 pub function (t: Transcript) expected(): string {
-  if (t.spans.len() == 0) {
+  if t.spans.len() == 0 {
     return "";
   }
   let s = t.spans[0];
   let end = s.at + s.words.len();
-  if (s.words == "" || end > t.tail.len()) {
+  if s.words == "" || end > t.tail.len() {
     return "";
   }
   for k in 0..s.words.len() {
-    if (t.tail[s.at + k] != s.words[k]) {
+    if t.tail[s.at + k] != s.words[k] {
       return "";
     }
   }
@@ -232,14 +232,14 @@ pub function (t: Transcript) expected(): string {
 // than `words`. A full `text` can start with half of a character of two
 // code units, so its first character can be different.
 pub function shows(text: string, words: string): bool {
-  if (text.ends_with(words)) {
+  if text.ends_with(words) {
     return true;
   }
-  if (units(text) < WINDOW) {
+  if units(text) < WINDOW {
     return false;
   }
   let first = 1;
-  while (first < text.len() && text[first] >= 128u8 && text[first] < 192u8) {
+  while first < text.len() && text[first] >= 128u8 && text[first] < 192u8 {
     first += 1;
   }
   return words.ends_with(text.split_at(first).1);
@@ -254,11 +254,11 @@ pub function (t: Transcript) skipped(): Transcript {
 // the place of the words of the span when it is near to them.
 pub function (t: Transcript) checked(text: string): (Transcript, Edit[]) {
   let next = t.skipped();
-  if (t.expected() == "") {
+  if t.expected() == "" {
     return (next, []);
   }
-  if (t.marks) {
-    match (spoken.order(text)) {
+  if t.marks {
+    match spoken.order(text) {
       spoken.Words => {},
       _ => {
         return (next, []);
@@ -269,14 +269,14 @@ pub function (t: Transcript) checked(text: string): (Transcript, Edit[]) {
   let (head, rest) = t.tail.split_at(old.at);
   let after = rest.split_at(old.words.len()).1;
   let words = shaped(head, text, t.marks);
-  if (words == old.words || !near(old.words, words) || t.marks && spoken.replaces(head, words)) {
+  if words == old.words || !near(old.words, words) || t.marks && spoken.replaces(head, words) {
     return (next, []);
   }
   let grown = words.len() - old.words.len();
   let put = words + after;
   let same = common(rest, put);
   let edits = [Replace(units(rest.split_at(same).1), units(t.provisional), put.split_at(same).1.to_owned(), t.provisional)];
-  let said = if (after.len() == 0 && t.said == old.words.len()) { words.len() } else { t.said };
+  let said = if after.len() == 0 && t.said == old.words.len() { words.len() } else { t.said };
   let spans = next.spans.map((s: Span): Span => Span { ...s, at: s.at + grown });
   return (Transcript { ...next, tail: head + put, said: said, spans: spans }, edits);
 }
@@ -285,10 +285,10 @@ pub function (t: Transcript) checked(text: string): (Transcript, Edit[]) {
 // the start of a character.
 function common(a: string, b: string): i32 {
   let n = 0;
-  while (n < a.len() && n < b.len() && a[n] == b[n]) {
+  while n < a.len() && n < b.len() && a[n] == b[n] {
     n += 1;
   }
-  while (n > 0 && (n < a.len() && a[n] >= 128u8 && a[n] < 192u8 || n < b.len() && b[n] >= 128u8 && b[n] < 192u8)) {
+  while n > 0 && (n < a.len() && a[n] >= 128u8 && a[n] < 192u8 || n < b.len() && b[n] >= 128u8 && b[n] < 192u8) {
     n -= 1;
   }
   return n;
@@ -298,9 +298,9 @@ function common(a: string, b: string): i32 {
 function plain(text: string): string[] {
   let kept: u8[] = [];
   for b in text.to_ascii_lower().as_bytes() {
-    if (is_space(b)) {
+    if is_space(b) {
       kept = kept.append(32u8);
-    } else if (b >= 128u8 || b >= 97u8 && b <= 122u8 || b >= 48u8 && b <= 57u8) {
+    } else if b >= 128u8 || b >= 97u8 && b <= 122u8 || b >= 48u8 && b <= 57u8 {
       kept = kept.append(b);
     }
   }
@@ -320,7 +320,7 @@ pub function near(a: string, b: string): bool {
     row = row.with(0, i + 1);
     for k in 0..y.len() {
       let up = row[k + 1];
-      let change = corner + (if (x[i] == y[k]) { 0 } else { 1 });
+      let change = corner + (if x[i] == y[k] { 0 } else { 1 });
       row = row.with(k + 1, change.min(up + 1).min(row[k] + 1));
       corner = up;
     }

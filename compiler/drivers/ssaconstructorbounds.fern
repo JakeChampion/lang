@@ -17,7 +17,7 @@ import "../passing";
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("selected constructor boundary controls failed: " + group);
     exit(180);
   }
@@ -26,7 +26,7 @@ function require(ok: bool, group: string): () {
 function check(output: ssaprepare.Output, ok: bool, group: string): boundary.Boundary {
   let b = boundary.resolve(output, "parent");
   require(b.error == "" == ok, group + ": " + b.error);
-  if (!ok) {
+  if !ok {
     require(b.shape == "" && b.tag == 0i64 && b.fields.len() == 0 && b.words == 0, "refused data empty");
   }
   return b;
@@ -105,7 +105,7 @@ function graph(output: ssaprepare.Output, row: ssaprepare.Emitted): () {
   let at = 0;
   let changed_count = 0;
   for op in b.insts {
-    if (op.kind_tag == ssa.ST_AT || op.kind_tag == ssa.SHAPE_ADDR || op.kind_tag == ssa.ARR_BOX) {
+    if op.kind_tag == ssa.ST_AT || op.kind_tag == ssa.SHAPE_ADDR || op.kind_tag == ssa.ARR_BOX {
       let bad = ssa.SInst { ...op, kind_tag: ssa.CONST_INT, args: [], imm: 0, str: "" };
       let formed = ssa.Formed { ...row.body.formed, f: ssa.SFunc { ...f, blocks: [ssa.SBlock { ...b, insts: b.insts.with(at, bad) }] } };
       check(ssaprepare.Output { ...output, bodies: [ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: formed } }] }, false, "same formed origin, old body cannot rescue");

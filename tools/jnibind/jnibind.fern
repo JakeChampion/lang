@@ -35,11 +35,11 @@ function requests(spec: string): bind.Request[] {
   for line in spec.split("\n") {
     let words: string[] = [];
     for w in line.replace("\t", " ").replace("\r", "").split(" ") {
-      if (w.len() > 0) {
+      if w.len() > 0 {
         words = words.append(w);
       }
     }
-    if (words.len() > 0 && !words[0].starts_with("#")) {
+    if words.len() > 0 && !words[0].starts_with("#") {
       let members: string[] = [];
       for i in 1..words.len() {
         members = members.append(words[i]);
@@ -52,7 +52,7 @@ function requests(spec: string): bind.Request[] {
 
 function known(classes: classfile.Class[], name: string): bool {
   for c in classes {
-    if (c.name == name) {
+    if c.name == name {
       return true;
     }
   }
@@ -63,13 +63,13 @@ function known(classes: classfile.Class[], name: string): bool {
 struct Jar { path: string, bytes: u8[], archive: zip.Archive }
 
 function open_jar(path: string): Result[Jar, string] {
-  let bytes = match (read_file_bytes(path)) {
+  let bytes = match read_file_bytes(path) {
     Ok(b) => b,
     Err(e) => {
       return Err("cannot read " + path);
     },
   };
-  return match (zip.parse(bytes)) {
+  return match zip.parse(bytes) {
     Ok(a) => Ok(Jar { path: path, bytes: bytes, archive: a }),
     Err(e) => Err(path + ": " + e.message()),
   };
@@ -79,13 +79,13 @@ function open_jar(path: string): Result[Jar, string] {
 function load(jars: Jar[], name: string): Result[Option[classfile.Class], string] {
   for jar in jars {
     if let Some(entry) = jar.archive.find(name + ".class") {
-      let bytes = match (zip.read(jar.bytes, entry)) {
+      let bytes = match zip.read(jar.bytes, entry) {
         Ok(b) => b,
         Err(e) => {
           return Err(name + ": " + e.message());
         },
       };
-      return match (classfile.parse(bytes)) {
+      return match classfile.parse(bytes) {
         Ok(c) => Ok(Some(c)),
         Err(e) => Err(name + ": " + e.message()),
       };
@@ -103,10 +103,10 @@ function classes_of(jars: Jar[], wanted: bind.Request[]): Result[classfile.Class
     todo = todo.append(r.class);
   }
   let next = 0;
-  while (next < todo.len()) {
+  while next < todo.len() {
     let name = todo[next];
     next += 1;
-    if (name.len() > 0 && !known(out, name)) {
+    if name.len() > 0 && !known(out, name) {
       if let Some(c) = load(jars, name)? {
         todo = todo.concat(c.interfaces).append(c.parent);
         out = out.append(c);
@@ -121,7 +121,7 @@ function run(jar_paths: string[], spec_path: string): Result[string, string] {
   for path in jar_paths {
     jars = jars.append(open_jar(path)?);
   }
-  let spec = match (read_file(spec_path)) {
+  let spec = match read_file(spec_path) {
     Ok(s) => s,
     Err(e) => {
       return Err("cannot read " + spec_path);
@@ -135,7 +135,7 @@ function run(jar_paths: string[], spec_path: string): Result[string, string] {
 function main(): i32 {
   // The name of the program is the first argument.
   let a = args();
-  if (a.len() < 3) {
+  if a.len() < 3 {
     eprint("usage: jnibind JAR... SPEC");
     return 2;
   }
@@ -143,7 +143,7 @@ function main(): i32 {
   for i in 1..a.len() - 1 {
     jars = jars.append(a[i]);
   }
-  match (run(jars, a[a.len() - 1])) {
+  match run(jars, a[a.len() - 1]) {
     Ok(text) => {
       // print adds the newline that ends the module.
       print(slice_unchecked(text, 0, text.len() - 1) + "");

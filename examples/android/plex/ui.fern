@@ -161,15 +161,15 @@ pub struct Metrics { w: i32, h: i32, top: i32, bottom: i32, u: i32, ts: i32, cw:
 
 pub function metrics(w: i32, h: i32, top: i32, bottom: i32): Metrics {
   let short = w;
-  if (h < short) {
+  if h < short {
     short = h;
   }
   let u = short / 360;
-  if (u < 2) {
+  if u < 2 {
     u = 2;
   }
   let ts = (u + 1) / 3;
-  if (ts < 1) {
+  if ts < 1 {
     ts = 1;
   }
   return Metrics { w: w, h: h, top: top, bottom: bottom, u: u, ts: ts, cw: draw.text_width("x", ts), th: draw.text_height(ts), texts: english(), bar: 0 };
@@ -241,11 +241,11 @@ function dots(x: i32, y: i32, s: string, pitch: i32, color: i32): scene.Node {
 
 // `s` cut to `w` pixels of dots at `pitch`, with "..." when it is longer.
 pub function fit_dots(s: string, w: i32, pitch: i32): string {
-  if (matrix.width(s, pitch) <= w) {
+  if matrix.width(s, pitch) <= w {
     return s;
   }
   let cells = (w / pitch + 1) / (matrix.COLS + 1) - 3;
-  if (cells <= 0) {
+  if cells <= 0 {
     return "";
   }
   return s.take(cells).trim() + "...";
@@ -254,7 +254,7 @@ pub function fit_dots(s: string, w: i32, pitch: i32): string {
 // A heading of at most `w` pixels: dot-matrix words when the dot font has
 // each character of `s`, else the text font.
 function heading(m: Metrics, x: i32, y: i32, w: i32, s: string, pitch: i32, color: i32): scene.Node {
-  if (matrix.covers(s)) {
+  if matrix.covers(s) {
     return scene.Node { ...dots(x, y, fit_dots(s, w, pitch), pitch, color), say: s };
   }
   return label(m, x, y + (matrix.height(pitch) - m.th) / 2, fit(s, w / m.cw), m.ts, color);
@@ -292,16 +292,16 @@ function progress_bar(x: i32, y: i32, w: i32, h: i32, permille: i32, fg: i32, ba
 
 // `s` cut to `cells` cells, with an ellipsis when it is longer.
 pub function fit(s: string, cells: i32): string {
-  if (cells <= 0) {
+  if cells <= 0 {
     return "";
   }
-  if (draw.text_cells(s) <= cells) {
+  if draw.text_cells(s) <= cells {
     return s;
   }
   let out = "";
   let n = 0;
   for c in s.chars() {
-    if (n >= cells - 1) {
+    if n >= cells - 1 {
       break;
     }
     out += c.to_string();
@@ -328,7 +328,7 @@ function button(m: Metrics, x: i32, y: i32, text: string, primary: bool, act: st
 // character of them, else the text font.
 function paint_button(f: draw.Frame, r: look.Rect, text: string, pitch: i32, ts: i32, primary: bool): () {
   let color = look.ink();
-  if (primary) {
+  if primary {
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 2, look.ink());
     color = look.bg();
   } else {
@@ -336,7 +336,7 @@ function paint_button(f: draw.Frame, r: look.Rect, text: string, pitch: i32, ts:
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 2, look.ink());
     f.round_rect(r.x + t, r.y + t, r.w - 2 * t, r.h - 2 * t, r.h / 2 - t, look.bg());
   }
-  if (matrix.covers(text)) {
+  if matrix.covers(text) {
     matrix.text(f, look.center_x(r, matrix.width(text, pitch)), r.y + (r.h - matrix.height(pitch)) / 2, text, pitch, color);
     return;
   }
@@ -344,7 +344,7 @@ function paint_button(f: draw.Frame, r: look.Rect, text: string, pitch: i32, ts:
 }
 
 function button_width(m: Metrics, text: string): i32 {
-  if (matrix.covers(text)) {
+  if matrix.covers(text) {
     return matrix.width(text, small_pitch(m)) + 32 * m.u;
   }
   return draw.text_width(text, m.ts) + 32 * m.u;
@@ -352,7 +352,7 @@ function button_width(m: Metrics, text: string): i32 {
 
 // The size in pixels at which a card asks the server for its image.
 pub function image_key(base: plex.Base, path: string, w: i32, h: i32): string {
-  if (path.len() == 0 || base.uri.len() == 0) {
+  if path.len() == 0 || base.uri.len() == 0 {
     return "";
   }
   return plex.image_url(base, path, w, h);
@@ -365,9 +365,9 @@ function card(m: Metrics, v: View, x: i32, y: i32, w: i32, it: plex.Item, act: s
   let r = 10 * m.u;
   let out: scene.Node[] = [img(v, x, y, w, ih, image_key(v.base, plex.poster(it), w, ih), r, act, group)];
   let p = plex.progress(it);
-  if (p > 0) {
+  if p > 0 {
     out = util_append(out, progress_bar(x + 8 * m.u, y + ih - 10 * m.u, w - 16 * m.u, 3 * m.u, p, look.red(), draw.rgba(0, 0, 0, 170)));
-  } else if (plex.watched(it)) {
+  } else if plex.watched(it) {
     out = out.append(fill(x + w - 18 * m.u, y + 8 * m.u, 10 * m.u, 10 * m.u, look.ink(), 5 * m.u));
   }
   let cells = w / m.cw;
@@ -382,13 +382,13 @@ function top_bar(m: Metrics, v: View, back: bool): scene.Node[] {
   let ty = m.top + (h - m.top - matrix.height(p)) / 2;
   let out: scene.Node[] = [fill(0, 0, m.w, h, look.bg(), 0)];
   let x = 16 * m.u;
-  if (back) {
+  if back {
     out = out.append(tap(fill(0, 0, 48 * m.u, h, look.bg(), 0), "back"));
     out = out.append(dots(16 * m.u, ty, "<", p, look.ink()));
     x = 48 * m.u;
   }
   out = out.append(heading(m, x, ty, m.w - x - 40 * m.u, v.title, p, look.ink()));
-  if (v.loading) {
+  if v.loading {
     out = out.append(live_dot(m, m.w - 20 * m.u, (m.top + h) / 2));
   }
   return out;
@@ -398,7 +398,7 @@ function bottom_bar(m: Metrics, v: View): scene.Node[] {
   let h = bottom_height(m);
   let y = m.h - h;
   let line = m.u / 2;
-  if (line < 1) {
+  if line < 1 {
     line = 1;
   }
   let out: scene.Node[] = [fill(0, y, m.w, h, look.bg(), 0), fill(0, y, m.w, line, look.outline(), 0)];
@@ -412,7 +412,7 @@ function bottom_bar(m: Metrics, v: View): scene.Node[] {
   for i in 0..names.len() {
     out = out.append(tap(fill(i * cell, y, cell, h - m.bottom, look.bg(), 0), "tab:" + i.to_string()));
     let color = look.muted();
-    if (i == v.tab) {
+    if i == v.tab {
       color = look.ink();
       out = out.append(live_dot(m, i * cell + cell / 2, ty - 10 * m.u));
     }
@@ -424,12 +424,12 @@ function bottom_bar(m: Metrics, v: View): scene.Node[] {
 // The bar of the music that plays, above the tabs: its title opens the
 // player, and its button pauses or plays.
 function now_bar(m: Metrics, v: View): scene.Node[] {
-  if (m.bar == 0) {
+  if m.bar == 0 {
     return [];
   }
   let y = m.h - bottom_height(m) - m.bar;
   let line = (m.u / 2).max(1);
-  let words = if (v.player.paused) { tr(m, "PLAY") } else { tr(m, "PAUSE") };
+  let words = if v.player.paused { tr(m, "PLAY") } else { tr(m, "PAUSE") };
   let bw = button_width(m, words);
   let bx = m.w - 16 * m.u - bw;
   let out: scene.Node[] = [tap(fill(0, y, m.w, m.bar, look.bg(), 0), "now:open"), fill(0, y, m.w, line, look.outline(), 0)];
@@ -444,7 +444,7 @@ pub function content_top(m: Metrics): i32 {
 }
 
 pub function content_bottom(m: Metrics, screen: i32): i32 {
-  if (has_tabs(screen)) {
+  if has_tabs(screen) {
     return m.h - bottom_height(m) - m.bar;
   }
   return m.h - m.bottom;
@@ -461,7 +461,7 @@ function login(m: Metrics, v: View): scene.Node[] {
   let sub = tr(m, "Your Plex libraries, in Fern");
   out = out.append(label(m, (m.w - draw.text_width(sub, m.ts)) / 2, cy + matrix.height(big) + 12 * m.u, sub, m.ts, look.muted()));
   let y = cy + matrix.height(big) + m.th + 48 * m.u;
-  if (v.pin_code.len() == 0) {
+  if v.pin_code.len() == 0 {
     let text = tr(m, "Sign in with Plex");
     out = util_append(out, button(m, (m.w - button_width(m, text)) / 2, y, text, true, "signin"));
   } else {
@@ -478,7 +478,7 @@ function login(m: Metrics, v: View): scene.Node[] {
     out = out.append(dots((m.w - ww) / 2, wy, wait, sp, look.muted()));
     out = util_append(out, button(m, (m.w - button_width(m, tr(m, "Cancel"))) / 2, wy + matrix.height(sp) + 28 * m.u, tr(m, "Cancel"), false, "cancel"));
   }
-  if (v.error.len() > 0) {
+  if v.error.len() > 0 {
     out = util_append(out, wrapped(m, 24 * m.u, m.h - m.bottom - 120 * m.u, m.w - 48 * m.u, v.error, look.red()));
   }
   return out;
@@ -513,7 +513,7 @@ function wrapped(m: Metrics, x: i32, y: i32, w: i32, text: string, color: i32): 
 }
 
 pub function wrapped_height(m: Metrics, w: i32, text: string): i32 {
-  if (text.len() == 0) {
+  if text.len() == 0 {
     return 0;
   }
   return textwrap.word_wrap(text, w / m.cw).split("\n").len() * (m.th + 2 * m.u);
@@ -529,27 +529,27 @@ function servers(m: Metrics, v: View): scene.Node[] {
   let y = top_height(m) + 8 * m.u - v.scroll;
   let row = 72 * m.u;
   let i = 0;
-  while (i < v.servers.len()) {
+  while i < v.servers.len() {
     let s = v.servers[i];
     out = out.append(tap(panel(m, 16 * m.u, y, m.w - 32 * m.u, row - 8 * m.u), "server:" + i.to_string()));
     out = out.append(label(m, 32 * m.u, y + 12 * m.u, fit(s.name, (m.w - 64 * m.u) / m.cw), m.ts, look.ink()));
     let state = "";
-    if (i < v.server_states.len()) {
+    if i < v.server_states.len() {
       state = v.server_states[i];
     }
-    if (!s.owned) {
+    if !s.owned {
       state = "shared · " + state;
     }
     out = out.append(label(m, 32 * m.u, y + 16 * m.u + m.th, state, m.ts, look.muted()));
     y += row;
     i += 1;
   }
-  if (v.servers.len() == 0 && !v.loading) {
+  if v.servers.len() == 0 && !v.loading {
     out = out.append(note(m, y, tr(m, "No servers on this account")));
     y += m.th + 16 * m.u;
   }
   out = util_append(out, button(m, 16 * m.u, y + 8 * m.u, tr(m, "Refresh"), false, "refresh"));
-  if (v.error.len() > 0) {
+  if v.error.len() > 0 {
     out = util_append(out, wrapped(m, 16 * m.u, y + 64 * m.u, m.w - 32 * m.u, v.error, look.red()));
   }
   return util_append(out, top_bar(m, View { ...v, title: tr(m, "Choose a server") }, false));
@@ -571,22 +571,22 @@ function hubs(m: Metrics, v: View, top: i32): scene.Node[] {
   let cw = card_width(m);
   let bottom = content_bottom(m, v.screen);
   let i = 0;
-  while (i < v.hubs.len()) {
+  while i < v.hubs.len() {
     let y0 = top + i * row_h - v.scroll;
-    if (y0 + row_h >= content_top(m) && y0 < bottom) {
+    if y0 + row_h >= content_top(m) && y0 < bottom {
       let hub = v.hubs[i];
       out = out.append(heading(m, 16 * m.u, y0, m.w - 32 * m.u, hub.title, small_pitch(m), look.muted()));
       let dx = 0;
-      if (i < v.rows.len()) {
+      if i < v.rows.len() {
         dx = v.rows[i];
       }
       let group = "row:" + i.to_string();
       let cy = y0 + matrix.height(small_pitch(m)) + 12 * m.u;
       out = out.append(mk(0, cy, m.w, card_height(m, cw), scene.Blank, "", group));
       let j = 0;
-      while (j < hub.items.len()) {
+      while j < hub.items.len() {
         let x = 16 * m.u + j * (cw + 10 * m.u) - dx;
-        if (x + cw > 0 && x < m.w) {
+        if x + cw > 0 && x < m.w {
           out = util_append(out, card(m, v, x, cy, cw, hub.items[j], "hub:" + i.to_string() + ":" + j.to_string(), group));
         }
         j += 1;
@@ -604,17 +604,17 @@ pub function home_height(m: Metrics, v: View): i32 {
 function home(m: Metrics, v: View): scene.Node[] {
   let out: scene.Node[] = [fill(0, 0, m.w, m.h, look.bg(), 0)];
   out = util_append(out, hubs(m, v, top_height(m) + 12 * m.u));
-  if (v.hubs.len() == 0) {
+  if v.hubs.len() == 0 {
     let msg = tr(m, "Nothing here yet");
-    if (v.loading) {
+    if v.loading {
       msg = tr(m, "Loading");
     }
     out = out.append(note(m, top_height(m) + 24 * m.u, msg));
   }
-  if (v.error.len() > 0) {
+  if v.error.len() > 0 {
     out = util_append(out, wrapped(m, 16 * m.u, content_bottom(m, v.screen) - 80 * m.u, m.w - 32 * m.u, v.error, look.red()));
   }
-  if (v.offline) {
+  if v.offline {
     out = out.append(note(m, content_bottom(m, v.screen) - 48 * m.u, tr(m, "Offline: the downloads play with no server")));
   }
   return out;
@@ -626,7 +626,7 @@ function sections(m: Metrics, v: View): scene.Node[] {
   let row = 64 * m.u;
   let sp = small_pitch(m);
   let i = 0;
-  while (i < v.sections.len()) {
+  while i < v.sections.len() {
     let s = v.sections[i];
     let mid = y + (row - 8 * m.u) / 2;
     out = out.append(tap(panel(m, 16 * m.u, y, m.w - 32 * m.u, row - 8 * m.u), "section:" + i.to_string()));
@@ -637,9 +637,9 @@ function sections(m: Metrics, v: View): scene.Node[] {
     y += row;
     i += 1;
   }
-  if (v.sections.len() == 0) {
+  if v.sections.len() == 0 {
     let msg = tr(m, "No libraries");
-    if (v.loading) {
+    if v.loading {
       msg = tr(m, "Loading");
     }
     out = out.append(note(m, y, msg));
@@ -649,16 +649,16 @@ function sections(m: Metrics, v: View): scene.Node[] {
 
 // The kind of a library, in the words of its card.
 function kind_word(kind: string): string {
-  if (kind == "movie") {
+  if kind == "movie" {
     return "MOVIES";
   }
-  if (kind == "show") {
+  if kind == "show" {
     return "SHOWS";
   }
-  if (kind == "artist") {
+  if kind == "artist" {
     return "MUSIC";
   }
-  if (kind == "photo") {
+  if kind == "photo" {
     return "PHOTOS";
   }
   return "";
@@ -667,7 +667,7 @@ function kind_word(kind: string): string {
 // The columns of a grid of cards, and the width of each card.
 pub function grid(m: Metrics): (i32, i32) {
   let cols = (m.w - 32 * m.u + 10 * m.u) / (card_width(m) + 10 * m.u);
-  if (cols < 3) {
+  if cols < 3 {
     cols = 3;
   }
   let w = (m.w - 32 * m.u - (cols - 1) * 10 * m.u) / cols;
@@ -686,10 +686,10 @@ function grid_nodes(m: Metrics, v: View, items: plex.Item[], top: i32, prefix: s
   let ch = card_height(m, w) + 12 * m.u;
   let bottom = content_bottom(m, v.screen);
   let i = 0;
-  while (i < items.len()) {
+  while i < items.len() {
     let x = 16 * m.u + i % cols * (w + 10 * m.u);
     let y = top + i / cols * ch - v.scroll;
-    if (y + ch >= content_top(m) && y < bottom) {
+    if y + ch >= content_top(m) && y < bottom {
       out = util_append(out, card(m, v, x, y, w, items[i], prefix + i.to_string(), ""));
     }
     i += 1;
@@ -709,9 +709,9 @@ function library(m: Metrics, v: View): scene.Node[] {
   let out: scene.Node[] = [fill(0, 0, m.w, m.h, look.bg(), 0)];
   let top = top_height(m) + chips_height(m);
   out = util_append(out, grid_nodes(m, v, v.items, top, "grid:"));
-  if (v.items.len() == 0) {
+  if v.items.len() == 0 {
     let msg = tr(m, "This library is empty");
-    if (v.loading) {
+    if v.loading {
       msg = tr(m, "Loading");
     }
     out = out.append(note(m, top + 12 * m.u, msg));
@@ -722,8 +722,8 @@ function library(m: Metrics, v: View): scene.Node[] {
   let first = m.texts.format("BY {0}", [tr(m, sorts[k].name)]);
   let y = top_height(m) + 8 * m.u;
   out = util_append(out, button(m, 16 * m.u, y, first, false, "sort:" + ((k + 1) % sorts.len()).to_string()));
-  out = util_append(out, button(m, 16 * m.u + button_width(m, first) + 10 * m.u, y, tr(m, "UNWATCHED"), v.unwatched, "unwatched:" + (if (v.unwatched) { "0" } else { "1" })));
-  if (k == 0 && v.letters.len() > 1) {
+  out = util_append(out, button(m, 16 * m.u + button_width(m, first) + 10 * m.u, y, tr(m, "UNWATCHED"), v.unwatched, "unwatched:" + (if v.unwatched { "0" } else { "1" })));
+  if k == 0 && v.letters.len() > 1 {
     out = util_append(out, letter_strip(m, v.letters, top, content_bottom(m, v.screen)));
   }
   return out;
@@ -741,7 +741,7 @@ function letter_strip(m: Metrics, letters: plex.Letter[], top: i32, bottom: i32)
   for i in 0..letters.len() {
     let key = letters[i].key.take(1).to_ascii_upper();
     out = out.append(mk(x, y0 + i * cell, w, cell, scene.Blank, "letter:" + i.to_string(), "az"));
-    if (cell >= matrix.height(p)) {
+    if cell >= matrix.height(p) {
       out = out.append(dots(x + (w - matrix.width(key, p)) / 2, y0 + i * cell + (cell - matrix.height(p)) / 2, key, p, look.muted()));
     }
   }
@@ -751,7 +751,7 @@ function letter_strip(m: Metrics, letters: plex.Letter[], top: i32, bottom: i32)
 // The height of the backdrop of the detail screen.
 pub function backdrop_height(m: Metrics): i32 {
   let h = m.w * 9 / 16;
-  if (h > m.h * 2 / 5) {
+  if h > m.h * 2 / 5 {
     h = m.h * 2 / 5;
   }
   return h;
@@ -759,7 +759,7 @@ pub function backdrop_height(m: Metrics): i32 {
 
 // The label of the play button of an item.
 pub function play_label(m: Metrics, it: plex.Item): string {
-  if (it.offset_ms > 0i64 && plex.playable_kind(it.kind)) {
+  if it.offset_ms > 0i64 && plex.playable_kind(it.kind) {
     return m.texts.format("Resume {0}", [plex.clock_text(it.offset_ms)]);
   }
   return tr(m, "Play");
@@ -771,7 +771,7 @@ function detail(m: Metrics, v: View): scene.Node[] {
   let s = v.scroll;
   let bh = backdrop_height(m);
   let art = it.art;
-  if (art.len() == 0) {
+  if art.len() == 0 {
     art = plex.poster(it);
   }
   out = out.append(img(v, 0, top_height(m) - s, m.w, bh, image_key(v.base, art, m.w, bh), 0, "", ""));
@@ -784,47 +784,47 @@ function detail(m: Metrics, v: View): scene.Node[] {
   let tcells = (m.w - tx - 16 * m.u) / m.cw;
   let ty = top_height(m) - s + bh + 8 * m.u;
   let title = it.title;
-  if (it.kind == "episode" && it.grandparent.len() > 0) {
+  if it.kind == "episode" && it.grandparent.len() > 0 {
     out = out.append(label(m, tx, ty, fit(it.grandparent, tcells), m.ts, look.muted()));
     ty += m.th + 2 * m.u;
   }
   let big = m.ts * 2;
-  if (draw.text_width(title, big) > m.w - tx - 16 * m.u) {
+  if draw.text_width(title, big) > m.w - tx - 16 * m.u {
     big = m.ts;
   }
   out = out.append(label(m, tx, ty, fit(title, (m.w - tx - 16 * m.u) / draw.text_width("x", big)), big, look.ink()));
   ty += draw.text_height(big) + 4 * m.u;
   out = out.append(label(m, tx, ty, fit(plex.facts(it), tcells), m.ts, look.muted()));
   ty += m.th + 2 * m.u;
-  if (it.genres.len() > 0) {
+  if it.genres.len() > 0 {
     out = out.append(label(m, tx, ty, fit(it.genres.join(", "), tcells), m.ts, look.muted()));
   }
   let y = top_height(m) - s + bh + ph / 2 + 20 * m.u;
   let play = play_label(m, it);
-  if (plex.playable_kind(it.kind) || v.children.len() > 0) {
+  if plex.playable_kind(it.kind) || v.children.len() > 0 {
     out = util_append(out, button(m, 16 * m.u, y, play, true, "play"));
   }
   let mark = second_label(m, v);
   let act = "watched";
-  if (v.local) {
+  if v.local {
     act = "remove";
   }
-  if (buttons_stack(m, v)) {
+  if buttons_stack(m, v) {
     y += button_height(m) + 12 * m.u;
     out = util_append(out, button(m, 16 * m.u, y, mark, false, act));
   } else {
     out = util_append(out, button(m, 16 * m.u + button_width(m, play) + 12 * m.u, y, mark, false, act));
   }
   y += 64 * m.u;
-  if (it.summary.len() > 0) {
+  if it.summary.len() > 0 {
     out = util_append(out, wrapped(m, 16 * m.u, y, m.w - 32 * m.u, it.summary, look.ink()));
     y += wrapped_height(m, m.w - 32 * m.u, it.summary) + 16 * m.u;
   }
-  if (v.children.len() > 0) {
+  if v.children.len() > 0 {
     // The children of a detail of the downloads are episodes or tracks.
-    if ((it.kind == "show" || it.kind == "artist") && !v.local) {
+    if (it.kind == "show" || it.kind == "artist") && !v.local {
       let heading = tr(m, "SEASONS");
-      if (it.kind == "artist") {
+      if it.kind == "artist" {
         heading = tr(m, "ALBUMS");
       }
       out = out.append(dots(16 * m.u, y, heading, small_pitch(m), look.muted()));
@@ -837,7 +837,7 @@ function detail(m: Metrics, v: View): scene.Node[] {
 }
 
 pub function mark_label(m: Metrics, it: plex.Item): string {
-  if (plex.watched(it)) {
+  if plex.watched(it) {
     return tr(m, "Mark unwatched");
   }
   return tr(m, "Mark watched");
@@ -846,7 +846,7 @@ pub function mark_label(m: Metrics, it: plex.Item): string {
 // The second button of the detail screen: it removes downloads on a
 // detail of the downloads, else it marks the item.
 pub function second_label(m: Metrics, v: View): string {
-  if (v.local) {
+  if v.local {
     return tr(m, "Remove download");
   }
   return mark_label(m, v.item);
@@ -864,10 +864,10 @@ pub function detail_height(m: Metrics, v: View): i32 {
   let bh = backdrop_height(m);
   let ph = 150 * m.u;
   let h = bh + ph / 2 + 84 * m.u + wrapped_height(m, m.w - 32 * m.u, v.item.summary) + 16 * m.u;
-  if (buttons_stack(m, v)) {
+  if buttons_stack(m, v) {
     h += button_height(m) + 12 * m.u;
   }
-  if ((v.item.kind == "show" || v.item.kind == "artist") && !v.local) {
+  if (v.item.kind == "show" || v.item.kind == "artist") && !v.local {
     return h + matrix.height(small_pitch(m)) + 12 * m.u + grid_height(m, v.children.len());
   }
   return h + v.children.len() * episode_row_height(m) + 16 * m.u;
@@ -883,40 +883,40 @@ function episode_rows(m: Metrics, v: View, top: i32): scene.Node[] {
   let tw = 128 * m.u;
   let th = tw * 9 / 16;
   let i = 0;
-  while (i < v.children.len()) {
+  while i < v.children.len() {
     let e = v.children[i];
     let y = top + i * rh;
-    if (y + rh >= 0 && y < m.h) {
+    if y + rh >= 0 && y < m.h {
       out = out.append(tap(panel(m, 16 * m.u, y, m.w - 32 * m.u, rh - 8 * m.u), "child:" + i.to_string()));
       let thumb = e.thumb;
-      if (e.kind == "track") {
+      if e.kind == "track" {
         thumb = "";
       }
-      if (thumb.len() > 0) {
+      if thumb.len() > 0 {
         out = out.append(img(v, 16 * m.u, y, tw, th, image_key(v.base, thumb, tw, th), 14 * m.u, "", ""));
       }
       let x = 16 * m.u + 12 * m.u;
-      if (thumb.len() > 0) {
+      if thumb.len() > 0 {
         x = 16 * m.u + tw + 12 * m.u;
       }
       let cells = (m.w - x - 24 * m.u) / m.cw;
       let name = e.title;
-      if (e.kind == "episode") {
+      if e.kind == "episode" {
         name = e.index.to_string() + ". " + e.title;
-      } else if (e.kind == "track" && e.index > 0) {
+      } else if e.kind == "track" && e.index > 0 {
         name = e.index.to_string() + ". " + e.title;
       }
       out = out.append(label(m, x, y + 10 * m.u, fit(name, cells), m.ts, look.ink()));
       let line = plex.duration_text(e.duration_ms);
-      if (plex.watched(e)) {
+      if plex.watched(e) {
         line += " · watched";
       }
       out = out.append(label(m, x, y + 14 * m.u + m.th, fit(line, cells), m.ts, look.muted()));
-      if (e.summary.len() > 0) {
+      if e.summary.len() > 0 {
         out = out.append(label(m, x, y + 18 * m.u + 2 * m.th, fit(e.summary, cells), m.ts, look.muted()));
       }
       let p = plex.progress(e);
-      if (p > 0) {
+      if p > 0 {
         out = util_append(out, progress_bar(x, y + rh - 18 * m.u, m.w - x - 32 * m.u, 3 * m.u, p, look.red(), look.outline()));
       }
     }
@@ -930,37 +930,37 @@ function search(m: Metrics, v: View): scene.Node[] {
   let fy = top_height(m) + 8 * m.u;
   let fh = 48 * m.u;
   let border = look.outline();
-  if (v.typing) {
+  if v.typing {
     border = look.ink();
   }
   let line = m.u / 2;
-  if (line < 1) {
+  if line < 1 {
     line = 1;
   }
   let width = m.w - 32 * m.u;
-  if (v.has_voice) {
-    let mic = tr(m, if (v.listening) { "Cancel" } else { "Speak" });
+  if v.has_voice {
+    let mic = tr(m, if v.listening { "Cancel" } else { "Speak" });
     let bw = button_width(m, mic);
     out = util_append(out, button(m, m.w - 16 * m.u - bw, fy, mic, v.listening, "voice"));
     width -= bw + 8 * m.u;
   }
   out = out.append(tap(scene.node(16 * m.u, fy, width, fh, scene.Outline(border, fh / 2, line)), "type"));
   let cells = (width - 32 * m.u) / m.cw;
-  if (v.query.len() == 0) {
+  if v.query.len() == 0 {
     let sp = small_pitch(m);
     out = out.append(heading(m, 32 * m.u, fy + (fh - matrix.height(sp)) / 2, width - 32 * m.u, tr(m, "Search movies, shows and music"), sp, look.muted()));
   } else {
     let shown = v.query;
-    if (draw.text_cells(shown) > cells - 1) {
+    if draw.text_cells(shown) > cells - 1 {
       shown = "…" + tail(shown, cells - 2);
     }
-    if (v.typing) {
+    if v.typing {
       shown += "|";
     }
     out = out.append(label(m, 32 * m.u, fy + (fh - m.th) / 2, shown, m.ts, look.ink()));
   }
   out = util_append(out, hubs(m, v, fy + fh + 16 * m.u));
-  if (v.hubs.len() == 0 && v.query.len() > 0 && !v.loading && !v.typing) {
+  if v.hubs.len() == 0 && v.query.len() > 0 && !v.loading && !v.typing {
     out = out.append(note(m, fy + fh + 24 * m.u, tr(m, "No results")));
   }
   return out;
@@ -972,7 +972,7 @@ function tail(s: string, cells: i32): string {
     cs = cs.append(c.to_string());
   }
   let from = cs.len() - cells;
-  if (from < 0) {
+  if from < 0 {
     from = 0;
   }
   let out = "";
@@ -1001,20 +1001,20 @@ function settings(m: Metrics, v: View): scene.Node[] {
   let row = 72 * m.u;
   for r in rows {
     let n = panel(m, 16 * m.u, y, m.w - 32 * m.u, row - 8 * m.u);
-    if (r.2.len() > 0) {
+    if r.2.len() > 0 {
       n = tap(n, r.2);
     }
     out = out.append(n);
     let color = look.ink();
-    if (r.2 == "signout") {
+    if r.2 == "signout" {
       color = look.red();
     }
     let ty = y + 12 * m.u;
-    if (r.1.len() == 0) {
+    if r.1.len() == 0 {
       ty = y + (row - 8 * m.u - matrix.height(p)) / 2;
     }
     out = out.append(dots(32 * m.u, ty, r.0, p, color));
-    if (r.1.len() > 0) {
+    if r.1.len() > 0 {
       out = out.append(label(m, 32 * m.u, ty + matrix.height(p) + 8 * m.u, fit(r.1, (m.w - 64 * m.u) / m.cw), m.ts, look.muted()));
     }
     y += row;
@@ -1034,12 +1034,12 @@ pub struct SavedRow { title: string, detail: string, state: string, done: bool, 
 function downloads(m: Metrics, v: View): scene.Node[] {
   let out: scene.Node[] = [fill(0, 0, m.w, m.h, look.bg(), 0)];
   let top = top_height(m) + 12 * m.u;
-  if (v.hubs.len() == 0 && v.saved.len() == 0) {
+  if v.hubs.len() == 0 && v.saved.len() == 0 {
     return out.append(note(m, top + 12 * m.u, tr(m, "No downloads")));
   }
   out = util_append(out, hubs(m, v, top));
   let y = top + v.hubs.len() * hub_row_height(m) - v.scroll;
-  if (v.saved.len() == 0) {
+  if v.saved.len() == 0 {
     return out;
   }
   out = out.append(heading(m, 16 * m.u, y, m.w - 32 * m.u, tr(m, "DOWNLOADING"), small_pitch(m), look.muted()));
@@ -1053,7 +1053,7 @@ function downloads(m: Metrics, v: View): scene.Node[] {
     let cells = (bx - 48 * m.u) / m.cw;
     out = out.append(label(m, 32 * m.u, y + 10 * m.u, fit(r.title, cells), m.ts, look.ink()));
     let below = y + 14 * m.u + m.th;
-    if (r.detail.len() > 0) {
+    if r.detail.len() > 0 {
       out = out.append(label(m, 32 * m.u, below, fit(r.detail, cells), m.ts, look.ink()));
       below += 4 * m.u + m.th;
     }
@@ -1077,7 +1077,7 @@ pub function settings_height(m: Metrics, v: View): i32 {
 
 pub function downloads_height(m: Metrics, v: View): i32 {
   let h = v.hubs.len() * hub_row_height(m) + 16 * m.u;
-  if (v.saved.len() > 0) {
+  if v.saved.len() > 0 {
     h += matrix.height(small_pitch(m)) + 12 * m.u + v.saved.len() * 72 * m.u;
   }
   return h;
@@ -1091,7 +1091,7 @@ function users(m: Metrics, v: View): scene.Node[] {
   let p = title_pitch(m);
   let sp = small_pitch(m);
   let row = 72 * m.u;
-  if (v.users.len() == 0) {
+  if v.users.len() == 0 {
     out = out.append(note(m, y + 16 * m.u, tr(m, "Loading")));
   }
   for i in 0..v.users.len() {
@@ -1100,20 +1100,20 @@ function users(m: Metrics, v: View): scene.Node[] {
     let ty = y + (row - 8 * m.u - matrix.height(p)) / 2;
     out = out.append(heading(m, 32 * m.u, ty, m.w - 160 * m.u, u.title, p, look.ink()));
     let mark = "";
-    if (u.protected) {
+    if u.protected {
       mark = tr(m, "PIN");
-    } else if (u.admin) {
+    } else if u.admin {
       mark = tr(m, "ADMIN");
     }
-    if (mark.len() > 0) {
+    if mark.len() > 0 {
       out = out.append(dots(m.w - 32 * m.u - matrix.width(mark, sp), y + (row - 8 * m.u - matrix.height(sp)) / 2, mark, sp, look.muted()));
     }
     y += row;
   }
-  if (v.error.len() > 0) {
+  if v.error.len() > 0 {
     out = out.append(label(m, 16 * m.u, y + 8 * m.u, fit(v.error, (m.w - 32 * m.u) / m.cw), m.ts, look.red()));
   }
-  if (v.pin_for.len() > 0) {
+  if v.pin_for.len() > 0 {
     out = util_append(out, pin_pad(m, v.pin_digits));
   }
   return out;
@@ -1132,7 +1132,7 @@ function pin_pad(m: Metrics, digits: string): scene.Node[] {
   for k in 0..4 {
     let cx = m.w / 2 + (k * 2 - 3) * 3 * r;
     let color = look.outline();
-    if (k < digits.len()) {
+    if k < digits.len() {
       color = look.ink();
     }
     out = out.append(fill(cx - r, y + 32 * m.u, 2 * r, 2 * r, color, r));
@@ -1145,10 +1145,10 @@ function pin_pad(m: Metrics, digits: string): scene.Node[] {
     let ky = y + 72 * m.u + k / 3 * (key + 12 * m.u);
     let text = keys[k];
     let pitch = p;
-    if (text == "cancel") {
+    if text == "cancel" {
       text = tr(m, "CANCEL");
       pitch = sp;
-    } else if (text == "del") {
+    } else if text == "del" {
       text = "<";
     }
     out = out.append(tap(fill(kx, ky, key, key, look.bg(), key / 2), "pinkey:" + keys[k]));
@@ -1171,7 +1171,7 @@ pub function thumb_size(m: Metrics): (i32, i32) {
 
 function player(m: Metrics, v: View): scene.Node[] {
   let p = v.player;
-  if (!p.overlay) {
+  if !p.overlay {
     let under = util_append([mk(0, 0, m.w, m.h, scene.Blank, "overlay", "")], pictures(m, p));
     return util_append(util_append(util_append(util_append(under, caption(m, p, m.h - m.bottom - 24 * m.u)), skip_button(m, p)), up_next_card(m, p)), badge(m, p));
   }
@@ -1179,12 +1179,12 @@ function player(m: Metrics, v: View): scene.Node[] {
   // outside them hides them. Over the art, such a tap plays.
   let out: scene.Node[] = [];
   let outside = "toggle";
-  if (p.over_video) {
+  if p.over_video {
     out = pictures(m, p).append(fill(0, 0, m.w, m.h, draw.rgba(0, 0, 0, 110), 0));
     outside = "hide";
   } else {
     out = [fill(0, 0, m.w, m.h, look.bg(), 0)];
-    if (p.art.len() > 0) {
+    if p.art.len() > 0 {
       out = out.append(img(v, 0, 0, m.w, m.h, image_key(v.base, p.art, m.w, m.h), 0, "", ""));
       out = out.append(fill(0, 0, m.w, m.h, draw.rgba(0, 0, 0, 170), 0));
     }
@@ -1196,7 +1196,7 @@ function player(m: Metrics, v: View): scene.Node[] {
   out = out.append(dots(16 * m.u, top + (m.th - matrix.height(tp)) / 2, "<", tp, look.ink()));
   let cells = (m.w - 64 * m.u) / m.cw;
   out = out.append(label(m, 48 * m.u, top, fit(p.title, cells), m.ts, look.ink()));
-  if (p.subtitle.len() > 0) {
+  if p.subtitle.len() > 0 {
     out = out.append(label(m, 48 * m.u, top + 4 * m.u + m.th, fit(p.subtitle, cells), m.ts, look.muted()));
   }
   let cy = m.h / 2;
@@ -1205,7 +1205,7 @@ function player(m: Metrics, v: View): scene.Node[] {
   let gap = 96 * m.u;
   let sp = small_pitch(m);
   let line = m.u / 2;
-  if (line < 1) {
+  if line < 1 {
     line = 1;
   }
   out = out.append(tap(scene.node(m.w / 2 - gap - small, cy - small, 2 * small, 2 * small, scene.Outline(look.outline(), small, line)), "rew"));
@@ -1216,19 +1216,19 @@ function player(m: Metrics, v: View): scene.Node[] {
   out = out.append(scene.node(m.w / 2 - 4 * gp, cy - 4 * gp, 8 * gp, 8 * gp, scene.Custom(key, 0, (f: draw.Frame, bx: i32, by: i32, bw: i32, bh: i32): () => play_glyph(f, bx + bw / 2, by + bh / 2, gp, p.paused))));
   out = out.append(tap(scene.node(m.w / 2 + gap - small, cy - small, 2 * small, 2 * small, scene.Outline(look.outline(), small, line)), "ffw"));
   out = out.append(dots(m.w / 2 + gap - matrix.width("+30", sp) / 2, cy - matrix.height(sp) / 2, "+30", sp, look.ink()));
-  if (p.status.len() > 0) {
+  if p.status.len() > 0 {
     out = out.append(label(m, (m.w - draw.text_width(p.status, m.ts)) / 2, cy + r + 16 * m.u, fit(p.status, m.w / m.cw), m.ts, look.muted()));
   }
   let bar = seek_bar(m, p);
   let shown_ms = p.position_ms;
-  if (p.scrub_ms >= 0i64) {
+  if p.scrub_ms >= 0i64 {
     shown_ms = p.scrub_ms;
   }
   let permille = 0;
-  if (p.duration_ms > 0i64) {
+  if p.duration_ms > 0i64 {
     permille = (shown_ms * 1000i64 / p.duration_ms) as i32;
   }
-  if (p.scrub_ms >= 0i64) {
+  if p.scrub_ms >= 0i64 {
     if let Some(image) = p.thumb {
       let (tw, th) = thumb_size(m);
       let cx = bar.x + bar.w * permille / 1000;
@@ -1247,7 +1247,7 @@ function player(m: Metrics, v: View): scene.Node[] {
   let total = plex.clock_text(p.duration_ms);
   out = out.append(dots(bar.x + bar.w - matrix.width(total, sp), bar.y + bar.h + 6 * m.u, total, sp, look.muted()));
   let below = bar.y + bar.h + matrix.height(sp) + 24 * m.u;
-  if (p.audio) {
+  if p.audio {
     out = util_append(out, music_row(m, p, below));
   } else {
     let words = tr(m, "Full screen");
@@ -1255,13 +1255,13 @@ function player(m: Metrics, v: View): scene.Node[] {
   }
   out = util_append(util_append(util_append(util_append(out, caption(m, p, bar.y - 64 * m.u)), skip_button(m, p)), up_next_card(m, p)), badge(m, p));
   let right = m.w - 16 * m.u;
-  if (p.sounds.len() > 1 || p.subtitles.len() > 0) {
+  if p.sounds.len() > 1 || p.subtitles.len() > 0 {
     right -= button_width(m, tr(m, "Tracks"));
     out = util_append(out, button(m, right, m.top + 12 * m.u, tr(m, "Tracks"), false, "tracks"));
     right -= 8 * m.u;
   }
   out = util_append(out, button(m, right - button_width(m, p.speed), m.top + 12 * m.u, p.speed, false, "speed"));
-  if (p.sheet) {
+  if p.sheet {
     out = util_append(out, track_sheet(m, p));
   }
   return out;
@@ -1270,11 +1270,11 @@ function player(m: Metrics, v: View): scene.Node[] {
 // The buttons of music under the seek bar: shuffle, repeat, the sleep
 // timer and the next track. None for a video.
 function music_words(m: Metrics, p: PlayerView): (string, bool, string)[] {
-  if (!p.audio) {
+  if !p.audio {
     return [];
   }
   let words: (string, bool, string)[] = [(tr(m, "SHUFFLE"), p.shuffle, "shuffle"), (p.repeat, false, "repeat"), (p.sleep, false, "sleep")];
-  if (p.has_next) {
+  if p.has_next {
     words = words.append((tr(m, "NEXT"), false, "next_track"));
   }
   return words;
@@ -1288,7 +1288,7 @@ function music_row(m: Metrics, p: PlayerView, y: i32): scene.Node[] {
   for word in music_words(m, p) {
     let (text, on, act) = word;
     let w = button_width(m, text);
-    if (x > 16 * m.u && x + w > m.w - 16 * m.u) {
+    if x > 16 * m.u && x + w > m.w - 16 * m.u {
       x = 16 * m.u;
       y += button_height(m) + gap;
     }
@@ -1301,7 +1301,7 @@ function music_row(m: Metrics, p: PlayerView, y: i32): scene.Node[] {
 // The height of the rows of the buttons of music, with the gap under each.
 function music_height(m: Metrics, p: PlayerView): i32 {
   let words = music_words(m, p);
-  if (words.len() == 0) {
+  if words.len() == 0 {
     return 0;
   }
   let rows = 1;
@@ -1309,7 +1309,7 @@ function music_height(m: Metrics, p: PlayerView): i32 {
   let gap = 10 * m.u;
   for word in words {
     let w = button_width(m, word.0);
-    if (x > 16 * m.u && x + w > m.w - 16 * m.u) {
+    if x > 16 * m.u && x + w > m.w - 16 * m.u {
       x = 16 * m.u;
       rows += 1;
     }
@@ -1321,10 +1321,10 @@ function music_height(m: Metrics, p: PlayerView): i32 {
 // The size of a video of w by h pixels that fills a box of bw by bh with
 // its shape kept, as the GPU draws it.
 pub function fit_size(w: i32, h: i32, bw: i32, bh: i32): (i32, i32) {
-  if (w <= 0 || h <= 0) {
+  if w <= 0 || h <= 0 {
     return (bw, bh);
   }
-  if (w as i64 * (bh as i64) > bw as i64 * (h as i64)) {
+  if w as i64 * (bh as i64) > bw as i64 * (h as i64) {
     return (bw, (bw as i64 * (h as i64) / (w as i64)) as i32);
   }
   return ((bh as i64 * (w as i64) / (h as i64)) as i32, bh);
@@ -1333,7 +1333,7 @@ pub function fit_size(w: i32, h: i32, bw: i32, bh: i32): (i32, i32) {
 // The subtitles of images, each in its box on the video. They take no tap.
 function pictures(m: Metrics, p: PlayerView): scene.Node[] {
   let out: scene.Node[] = [];
-  if (p.video_w <= 0 || p.video_h <= 0) {
+  if p.video_w <= 0 || p.video_h <= 0 {
     return out;
   }
   let (vw, vh) = fit_size(p.video_w, p.video_h, m.w, m.h);
@@ -1350,7 +1350,7 @@ function pictures(m: Metrics, p: PlayerView): scene.Node[] {
 // The lines of the subtitle that shows, in the middle above `bottom`, in a
 // dark panel or with a shadow. It takes no tap.
 function caption(m: Metrics, p: PlayerView, bottom: i32): scene.Node[] {
-  if (p.caption.len() == 0) {
+  if p.caption.len() == 0 {
     return [];
   }
   let scale = [m.ts, m.ts * 3 / 2, m.ts * 2][p.caption_size];
@@ -1364,7 +1364,7 @@ function caption(m: Metrics, p: PlayerView, bottom: i32): scene.Node[] {
     let w = draw.text_width(text, scale);
     let x = (m.w - w) / 2;
     let y = top + 4 * m.u + k * line_h;
-    if (p.caption_box) {
+    if p.caption_box {
       out = out.append(fill(x - 8 * m.u, y - 2 * m.u, w + 16 * m.u, line_h, draw.rgba(0, 0, 0, 170), 6 * m.u));
     } else {
       out = out.append(label(m, x + 2 * m.u, y + 2 * m.u, text, scale, draw.rgb(0, 0, 0)));
@@ -1378,7 +1378,7 @@ function caption(m: Metrics, p: PlayerView, bottom: i32): scene.Node[] {
 // The button that skips an intro or credits, at the right above the seek
 // bar, over the video or over the controls.
 function skip_button(m: Metrics, p: PlayerView): scene.Node[] {
-  if (p.skip.len() == 0) {
+  if p.skip.len() == 0 {
     return [];
   }
   let bar = seek_bar(m, p);
@@ -1388,7 +1388,7 @@ function skip_button(m: Metrics, p: PlayerView): scene.Node[] {
 // The note of a gesture, such as "+10" or "VOLUME 7", in a dark panel at
 // the top third of the video. It takes no tap.
 function badge(m: Metrics, p: PlayerView): scene.Node[] {
-  if (p.badge.len() == 0) {
+  if p.badge.len() == 0 {
     return [];
   }
   let sp = small_pitch(m);
@@ -1403,7 +1403,7 @@ function badge(m: Metrics, p: PlayerView): scene.Node[] {
 // The card of the next item at the bottom right: its title, the seconds
 // before it plays, and Play and Cancel.
 function up_next_card(m: Metrics, p: PlayerView): scene.Node[] {
-  if (p.up_next_secs < 0 || p.up_next.len() == 0) {
+  if p.up_next_secs < 0 || p.up_next.len() == 0 {
     return [];
   }
   let w = (m.w - 32 * m.u).min(320 * m.u);
@@ -1428,7 +1428,7 @@ function track_sheet(m: Metrics, p: PlayerView): scene.Node[] {
   let row = 44 * m.u;
   let head = 32 * m.u;
   let rows = p.sounds.len() + 1 + p.subtitles.len();
-  if (p.delay.len() > 0) {
+  if p.delay.len() > 0 {
     rows += 1;
   }
   let h = 2 * head + rows * row + 16 * m.u;
@@ -1455,7 +1455,7 @@ function track_sheet(m: Metrics, p: PlayerView): scene.Node[] {
     out = util_append(out, track_row(m, x, at, w, row, t.title, t.id == p.choice.subtitle, "sub:" + t.id));
     at += row;
   }
-  if (p.delay.len() > 0) {
+  if p.delay.len() > 0 {
     out = util_append(out, delay_row(m, x, at, w, row, p.delay));
   }
   return out;
@@ -1476,7 +1476,7 @@ function delay_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, delay: string): s
 function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on: bool, act: string): scene.Node[] {
   let color = look.muted();
   let out: scene.Node[] = [tap(fill(x, y, w, h, look.surface(), 0), act)];
-  if (on) {
+  if on {
     color = look.ink();
     out = out.append(live_dot(m, x + 20 * m.u, y + h / 2));
   }
@@ -1490,10 +1490,10 @@ function track_row(m: Metrics, x: i32, y: i32, w: i32, h: i32, title: string, on
 // pause is two columns.
 function play_glyph(f: draw.Frame, cx: i32, cy: i32, pitch: i32, paused: bool): () {
   let d = pitch * 45 / 100;
-  if (d < 1) {
+  if d < 1 {
     d = 1;
   }
-  if (paused) {
+  if paused {
     for c in 0..4 {
       for row in c..7 - c {
         f.disc(cx + (c - 1) * pitch, cy + (row - 3) * pitch, d, look.ink());
@@ -1513,16 +1513,16 @@ function play_glyph(f: draw.Frame, cx: i32, cy: i32, pitch: i32, paused: bool): 
 function seek_dots(f: draw.Frame, r: look.Rect, permille: i32, dot: i32): () {
   let step = 4 * dot;
   let n = r.w / step + 1;
-  if (n < 2) {
+  if n < 2 {
     n = 2;
   }
   let at = permille * (n - 1) / 1000;
   let cy = r.y + r.h / 2;
   for i in 0..n {
     let x = r.x + i * (r.w - 1) / (n - 1);
-    if (i == at) {
+    if i == at {
       f.disc(x, cy, 2 * dot, look.red());
-    } else if (i < at) {
+    } else if i < at {
       f.disc(x, cy, dot, look.ink());
     } else {
       f.disc(x, cy, dot, look.outline());
@@ -1533,38 +1533,38 @@ function seek_dots(f: draw.Frame, r: look.Rect, permille: i32, dot: i32): () {
 // The nodes of the screen of `v`, in the order to draw them.
 pub function nodes(v: View): scene.Node[] {
   let base = metrics(v.w, v.h, v.top, v.bottom);
-  let bar = if (v.now_playing.len() > 0 && has_tabs(v.screen)) { 64 * base.u } else { 0 };
+  let bar = if v.now_playing.len() > 0 && has_tabs(v.screen) { 64 * base.u } else { 0 };
   let m = Metrics { ...base, texts: v.texts, bar: bar };
-  if (v.screen == LOGIN) {
+  if v.screen == LOGIN {
     return login(m, v);
   }
-  if (v.screen == SERVERS) {
+  if v.screen == SERVERS {
     return servers(m, v);
   }
-  if (v.screen == PLAYER) {
+  if v.screen == PLAYER {
     return player(m, v);
   }
   let body: scene.Node[] = [];
-  if (v.screen == HOME) {
+  if v.screen == HOME {
     body = home(m, v);
-  } else if (v.screen == SECTIONS) {
+  } else if v.screen == SECTIONS {
     body = sections(m, v);
-  } else if (v.screen == LIBRARY) {
+  } else if v.screen == LIBRARY {
     body = library(m, v);
-  } else if (v.screen == DETAIL) {
+  } else if v.screen == DETAIL {
     body = detail(m, v);
-  } else if (v.screen == SEARCH) {
+  } else if v.screen == SEARCH {
     body = search(m, v);
-  } else if (v.screen == USERS) {
+  } else if v.screen == USERS {
     body = users(m, v);
-  } else if (v.screen == DOWNLOADS) {
+  } else if v.screen == DOWNLOADS {
     body = downloads(m, v);
   } else {
     body = settings(m, v);
   }
   let back = v.screen == LIBRARY || v.screen == DETAIL || v.screen == USERS || v.screen == DOWNLOADS;
   let out = util_append(util_append(util_append(body, top_bar(m, v, back)), now_bar(m, v)), bottom_bar(m, v));
-  if (v.menu.key.len() > 0) {
+  if v.menu.key.len() > 0 {
     out = util_append(out, poster_menu(m, v.menu, v.menu_download, v.menu_smart));
   }
   return out;
@@ -1578,28 +1578,28 @@ pub function nodes(v: View): scene.Node[] {
 // on the veil closes it.
 function poster_menu(m: Metrics, it: plex.Item, download: i32, smart: bool): scene.Node[] {
   let rows: (string, string)[] = [];
-  if (plex.playable_kind(it.kind)) {
+  if plex.playable_kind(it.kind) {
     rows = rows.append((tr(m, "Play"), "menu:play"));
     let words = tr(m, "Download");
-    if (download >= 100) {
+    if download >= 100 {
       words = tr(m, "Remove download");
-    } else if (download >= 0) {
+    } else if download >= 0 {
       words = m.texts.format("Stop download ({0}%)", [download.to_string()]);
     }
     rows = rows.append((words, "menu:download"));
   }
-  if (["show", "season", "artist", "album"].contains(it.kind)) {
+  if ["show", "season", "artist", "album"].contains(it.kind) {
     rows = rows.append((tr(m, "Download all"), "menu:download_all"));
   }
-  if (it.kind == "show") {
-    rows = rows.append((tr(m, if (smart) { "Stop keeping episodes" } else { "Keep next episodes" }), "menu:smart"));
+  if it.kind == "show" {
+    rows = rows.append((tr(m, if smart { "Stop keeping episodes" } else { "Keep next episodes" }), "menu:smart"));
   }
-  if (plex.watched(it)) {
+  if plex.watched(it) {
     rows = rows.append((tr(m, "Mark unwatched"), "menu:mark"));
   } else {
     rows = rows.append((tr(m, "Mark watched"), "menu:mark"));
   }
-  if (it.kind == "episode" && it.grandparent_key.len() > 0) {
+  if it.kind == "episode" && it.grandparent_key.len() > 0 {
     rows = rows.append((tr(m, "Go to show"), "menu:show"));
   }
   rows = rows.append((tr(m, "Cancel"), "menu:close"));
@@ -1624,12 +1624,12 @@ function poster_menu(m: Metrics, it: plex.Item, download: i32, smart: bool): sce
 
 // The key of the image that the node `n` shows, or "".
 function image_of(n: scene.Node): string {
-  match (n.paint) {
+  match n.paint {
     scene.Picture(key, _, _) => {
       return key;
     },
     scene.Custom(key, _, _) => {
-      if (key.starts_with(WANTED)) {
+      if key.starts_with(WANTED) {
         return key.drop(WANTED.len()).to_owned();
       }
       return "";
@@ -1645,7 +1645,7 @@ pub function images(ns: scene.Node[]): string[] {
   let out: string[] = [];
   for n in ns {
     let key = image_of(n);
-    if (key.len() > 0 && !out.contains(key)) {
+    if key.len() > 0 && !out.contains(key) {
       out = out.append(key);
     }
   }
@@ -1655,7 +1655,7 @@ pub function images(ns: scene.Node[]): string[] {
 // The size of the image that a node with `key` shows.
 pub function image_size(ns: scene.Node[], key: string): (i32, i32) {
   for n in ns {
-    if (image_of(n) == key) {
+    if image_of(n) == key {
       return (n.w, n.h);
     }
   }

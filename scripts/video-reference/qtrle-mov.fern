@@ -17,7 +17,7 @@ function pixels_hex(pixels: [u32]): string {
 
 function emit_track(reader: Reader, track: mp4.Track): Result[(), string] {
   let description = track.descriptions[0];
-  if (description.codec != mp4.QTRLE) {
+  if description.codec != mp4.QTRLE {
     return Err("not QTRLE");
   }
   print("T " + track.clock.scale.to_string() + " " + description.depth.to_string() + " " + description.format.width.to_string() + " " + description.format.height.to_string());
@@ -26,14 +26,14 @@ function emit_track(reader: Reader, track: mp4.Track): Result[(), string] {
   };
   let pixels = initial.pixels;
   for p in track.packets {
-    let window = match (file.create(p.offset, p.bytes, source.Limits { chunk_size: 19, max_buffer_bytes: 1048576 })) {
+    let window = match file.create(p.offset, p.bytes, source.Limits { chunk_size: 19, max_buffer_bytes: 1048576 }) {
       Ok(value) => value,
       Err(error) => { return Err(error.message()); },
     };
-    while (!window.ready) {
-      window = match (window.step(reader)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+    while !window.ready {
+      window = match window.step(reader) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
     }
-    let decoded = match (qtrle.decode_into(window.view(), description.format, description.depth, pixels, frame.default_limits())) {
+    let decoded = match qtrle.decode_into(window.view(), description.format, description.depth, pixels, frame.default_limits()) {
       Ok(value) => value,
       Err(error) => { return Err(error.message()); },
     };
@@ -44,7 +44,7 @@ function emit_track(reader: Reader, track: mp4.Track): Result[(), string] {
 }
 
 function emit(reader: Reader): Result[(), string] {
-  let index = match (mp4file.inspect(reader, mp4file.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+  let index = match mp4file.inspect(reader, mp4file.default_limits()) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   for track in index.tracks {
     emit_track(reader, track)?;
   }
@@ -53,7 +53,7 @@ function emit(reader: Reader): Result[(), string] {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 2) {
+  if argv.len() != 2 {
     return 2;
   }
   let Ok(reader) = open_reader(argv[1]) else {

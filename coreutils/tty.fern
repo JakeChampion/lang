@@ -33,10 +33,10 @@ pub function main(): i32 {
 
   let silent = false;
   let g = gnu.getopt_new(args(), opts, "tty", help_text(), usage_status()).exit_failure(write_status());
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(_) => {
         silent = true;
       },
@@ -47,23 +47,23 @@ pub function main(): i32 {
   }
 
   let operands = g.operands();
-  if (operands.len() > 0) {
+  if operands.len() > 0 {
     gnu.die_usage("extra operand " + gnu.quote(operands[0]), usage_status());
   }
 
-  if (silent) {
-    if (terminal.is_terminal(0)) {
+  if silent {
+    if terminal.is_terminal(0) {
       return 0;
     }
     return 1;
   }
-  match (tty.name_of_stdin()) {
+  match tty.name_of_stdin() {
     Some(name) => {
       gnu.write_out_with(name + "\n", write_status());
       return 0;
     },
     None => {
-      if (terminal.is_terminal(0)) {
+      if terminal.is_terminal(0) {
         gnu.error("ttyname error");
         return 4;
       }

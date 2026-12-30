@@ -3,7 +3,7 @@ import "../typeinfo";
 import "../util";
 
 function callable_shape(t: typeinfo.Type): string {
-  match (t) {
+  match t {
     typeinfo.TypeFunc(f) => {
       return "fn<" + callable_shape(f.ret_type) + ">";
     },

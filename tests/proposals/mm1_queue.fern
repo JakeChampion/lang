@@ -11,14 +11,14 @@ struct Stats {
 }
 
 function mean_wait(s: Stats): i32 {
-  if (s.served == 0) {
+  if s.served == 0 {
     return 0;
   }
   return s.total_wait / s.served;
 }
 
 function utilisation_permille(s: Stats): i32 {
-  if (s.horizon == 0) {
+  if s.horizon == 0 {
     return 0;
   }
   return s.busy_ticks * 1000 / s.horizon;
@@ -34,7 +34,7 @@ function xs_next(s: i64): i64 {
 
 function xs_below(s: i64, m: i32): i32 {
   let v = s;
-  if (v < 0) {
+  if v < 0 {
     v = 0 - v;
   }
   return (v % (m as i64)) as i32;
@@ -43,10 +43,10 @@ function xs_below(s: i64, m: i32): i32 {
 function exp_ticks(s: i64, m: i32): i32 {
   let u = xs_below(s, 1000) + 1;
   let t = m * 1000 / u;
-  if (t < 1) {
+  if t < 1 {
     t = 1;
   }
-  if (t > m * 8) {
+  if t > m * 8 {
     t = m * 8;
   }
   return t;
@@ -60,12 +60,12 @@ function simulate(n: i32, mean_gap: i32, mean_svc: i32, seed: i64): Stats {
   let total_system = 0;
   let busy = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     s = xs_next(s);
     clock += exp_ticks(s, mean_gap);
 
     let start = clock;
-    if (free_at > start) {
+    if free_at > start {
       start = free_at;
     }
     let wait = start - clock;
@@ -80,7 +80,7 @@ function simulate(n: i32, mean_gap: i32, mean_svc: i32, seed: i64): Stats {
     i += 1;
   }
   let horizon = free_at;
-  if (horizon < clock) {
+  if horizon < clock {
     horizon = clock;
   }
   return Stats {
@@ -91,11 +91,11 @@ function simulate(n: i32, mean_gap: i32, mean_svc: i32, seed: i64): Stats {
 
 function test_a_light_load_never_queues(): test.TestOutcome {
   let st = simulate(200, 400, 10, 4242);
-  if (mean_wait(st) != 0) {
+  if mean_wait(st) != 0 {
     return test.fail("light load produced a mean wait of "
       + mean_wait(st).to_string() + " ticks");
   }
-  if (utilisation_permille(st) > 200) {
+  if utilisation_permille(st) > 200 {
     return test.fail("light load reported utilisation "
       + utilisation_permille(st).to_string() + "/1000");
   }
@@ -110,18 +110,18 @@ function test_wait_grows_with_utilisation(): test.TestOutcome {
     let st = simulate(400, gaps[i], 16, 20260807);
     let w = mean_wait(st);
     let u = utilisation_permille(st);
-    if (u < prev_util) {
+    if u < prev_util {
       return test.fail("utilisation fell from " + prev_util.to_string()
         + " to " + u.to_string() + " as arrivals got closer");
     }
-    if (w < prev_wait) {
+    if w < prev_wait {
       return test.fail("mean wait fell from " + prev_wait.to_string()
         + " to " + w.to_string() + " as load rose");
     }
     prev_wait = w;
     prev_util = u;
   }
-  if (prev_wait <= 0) {
+  if prev_wait <= 0 {
     return test.fail("even the heaviest load produced no waiting");
   }
   return test.pass();
@@ -129,14 +129,14 @@ function test_wait_grows_with_utilisation(): test.TestOutcome {
 
 function test_littles_law_holds(): test.TestOutcome {
   let st = simulate(500, 40, 25, 99991);
-  if (st.horizon == 0) {
+  if st.horizon == 0 {
     return test.fail("zero horizon");
   }
   let l_side = st.total_system * 1000 / st.horizon;
   let w_side = st.served * 1000 / st.horizon * (st.total_system / st.served);
   let lo = l_side - l_side / 4 - 50;
   let hi = l_side + l_side / 4 + 50;
-  if (w_side < lo || w_side > hi) {
+  if w_side < lo || w_side > hi {
     return test.fail("Little's law: L=" + l_side.to_string()
       + " but lambda*W=" + w_side.to_string());
   }
@@ -147,14 +147,14 @@ function test_every_customer_is_served_once(): test.TestOutcome {
   let counts: i32[] = [1, 10, 137, 500];
   for i in 0..counts.len() {
     let st = simulate(counts[i], 30, 20, 7);
-    if (st.served != counts[i]) {
+    if st.served != counts[i] {
       return test.fail("served " + st.served.to_string() + " of "
         + counts[i].to_string());
     }
-    if (st.total_wait < 0) {
+    if st.total_wait < 0 {
       return test.fail("negative total wait");
     }
-    if (st.busy_ticks > st.horizon) {
+    if st.busy_ticks > st.horizon {
       return test.fail("server was busy " + st.busy_ticks.to_string()
         + " ticks in a " + st.horizon.to_string() + "-tick horizon");
     }
@@ -164,11 +164,11 @@ function test_every_customer_is_served_once(): test.TestOutcome {
 
 function test_system_time_dominates_wait(): test.TestOutcome {
   let st = simulate(300, 35, 25, 5150);
-  if (st.total_system < st.total_wait) {
+  if st.total_system < st.total_wait {
     return test.fail("time in system " + st.total_system.to_string()
       + " is below waiting time " + st.total_wait.to_string());
   }
-  if (st.total_system - st.total_wait != st.busy_ticks) {
+  if st.total_system - st.total_wait != st.busy_ticks {
     return test.fail("system minus wait should be total service");
   }
   return test.pass();
@@ -177,7 +177,7 @@ function test_system_time_dominates_wait(): test.TestOutcome {
 function test_runs_are_deterministic(): test.TestOutcome {
   let a = simulate(250, 40, 25, 31337);
   let b = simulate(250, 40, 25, 31337);
-  if (a.total_wait != b.total_wait || a.horizon != b.horizon) {
+  if a.total_wait != b.total_wait || a.horizon != b.horizon {
     return test.fail("same seed gave different runs");
   }
   return test.pass();

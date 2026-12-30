@@ -108,7 +108,7 @@ pub function local_key(x: i32, y: i32, z: i32): i32 {
 }
 
 pub function material(blocks: Map[i32, i32], x: i32, y: i32, z: i32): i32 {
-  if (x < 0 || z < 0 || x >= 512 || z >= 512 || y < 0 || y >= 48) {
+  if x < 0 || z < 0 || x >= 512 || z >= 512 || y < 0 || y >= 48 {
     return voxel.terrain(x, y, z);
   }
   if let Some(value) = blocks.get(key(x, y, z)) {
@@ -149,16 +149,16 @@ An inactive connection expires after sixty seconds.
 <<Seats and controls>>=
 pub function reserve(world: World, now: i64): Result[Seat, string] {
   advance(world, now);
-  if (world.fault.get() != "") {
+  if world.fault.get() != "" {
     return Err(world.fault.get());
   }
-  if (world.count.get() >= CAPACITY) {
+  if world.count.get() >= CAPACITY {
     return Err("This world is full.");
   }
   let players = world.players.get();
   world.players.set([] as Player[]);
   let at = 0;
-  while (at < players.len() && players[at].key != "") {
+  while at < players.len() && players[at].key != "" {
     at += 1;
   }
   let lease = common.token();
@@ -167,7 +167,7 @@ pub function reserve(world: World, now: i64): Result[Seat, string] {
   let x = 256.5 + angle.sin() * radius;
   let z = 256.5 + angle.cos() * radius;
   let player = Player { ...empty_player(), key: lease, x: x, z: z, y: 16.0 + (at / 256) as f64 * 2.0, seen: now };
-  if (at == players.len()) {
+  if at == players.len() {
     players = players.append(player);
   } else {
     players = players.with(at, player);
@@ -183,36 +183,36 @@ pub function owns(world: World, seat: Seat): bool {
 }
 
 pub function release(world: World, seat: Seat): () {
-  if (!owns(world, seat)) {
+  if !owns(world, seat) {
     return;
   }
   let players = world.players.get();
   world.players.set([] as Player[]);
   world.players.set(players.with(seat.at, empty_player()));
   world.count.set(world.count.get() - 1);
-  if (world.count.get() == 0) {
+  if world.count.get() == 0 {
     world.pending.set([] as Proposal[]);
   }
 }
 
 function signed(byte: u8): i32 {
-  return if (byte > 127) { byte as i32 - 256 } else { byte as i32 };
+  return if byte > 127 { byte as i32 - 256 } else { byte as i32 };
 }
 
 pub function control(world: World, seat: Seat, bytes: u8[], now: i64): Result[i64, string] {
-  if (bytes.len() != 16 || bytes[0] != 1 || bytes[1] > 3 || bytes[5] != 0 || bytes[14] != 0 || bytes[15] != 0) {
+  if bytes.len() != 16 || bytes[0] != 1 || bytes[1] > 3 || bytes[5] != 0 || bytes[14] != 0 || bytes[15] != 0 {
     return Err("Invalid movement packet.");
   }
-  if (!owns(world, seat)) {
+  if !owns(world, seat) {
     return Err("This seat expired.");
   }
   let seq = read32(bytes, 10);
   let old = world.players.get()[seat.at];
   let pitch = read16(bytes, 8);
-  if (pitch > 32767) {
+  if pitch > 32767 {
     pitch -= 65536;
   }
-  if (seq <= old.seq || pitch < -15500 || pitch > 15500) {
+  if seq <= old.seq || pitch < -15500 || pitch > 15500 {
     return Err("Invalid movement sequence or view angle.");
   }
   let mx = (signed(bytes[2]) as f64 / 127.0).max(-1.0).min(1.0);
@@ -226,28 +226,28 @@ pub function control(world: World, seat: Seat, bytes: u8[], now: i64): Result[i6
 }
 
 pub function travel(world: World, seat: Seat, bytes: u8[], now: i64): Result[Player, string] {
-  if (bytes.len() != 16 || bytes[0] != 3 || bytes[1] > 3) {
+  if bytes.len() != 16 || bytes[0] != 3 || bytes[1] > 3 {
     return Err("Invalid landmark packet.");
   }
   for at in 2..10 {
-    if (bytes[at] != 0) {
+    if bytes[at] != 0 {
       return Err("Invalid landmark packet.");
     }
   }
-  if (bytes[14] != 0 || bytes[15] != 0 || !owns(world, seat)) {
+  if bytes[14] != 0 || bytes[15] != 0 || !owns(world, seat) {
     return Err("Invalid landmark request or expired seat.");
   }
   let old = world.players.get()[seat.at];
   let seq = read32(bytes, 10);
-  if (seq <= old.seq) {
+  if seq <= old.seq {
     return Err("Invalid movement sequence.");
   }
   if let Some(previous) = old.travelled {
-    if (now - previous < 3000000000) {
+    if now - previous < 3000000000 {
       return Err("Wait three seconds between landmark trips.");
     }
   }
-  let (landmark_x, landmark_z) = match (bytes[1]) { 1 => (96.5, 96.5), 2 => (416.5, 96.5), 3 => (96.5, 416.5), _ => (256.5, 256.5) };
+  let (landmark_x, landmark_z) = match bytes[1] { 1 => (96.5, 96.5), 2 => (416.5, 96.5), 3 => (96.5, 416.5), _ => (256.5, 256.5) };
   let x = landmark_x + (seat.at % 16) as f64 * 0.4 - 3.0;
   let z = landmark_z + (seat.at / 16 % 16) as f64 * 0.4 - 3.0;
   let player = Player { ...old, x: x, y: 25, z: z, vy: 0, grounded: false, mx: 0, mz: 0, up: 0, seq: seq, applied: seq, travelled: Some(now), seen: now };
@@ -271,7 +271,7 @@ pub function mask(blocks: Map[i32, i32], x: f64, y: f64, z: f64): (i32, i32) {
     let bx = x.floor() as i32 - 1 + at % 3;
     let by = y.floor() as i32 - 1 + at / 9;
     let bz = z.floor() as i32 - 1 + at / 3 % 3;
-    if (voxel.solid(material(blocks, bx, by, bz)) != 0) {
+    if voxel.solid(material(blocks, bx, by, bz)) != 0 {
       bits |= 1 as u64 << at as u64;
     }
   }
@@ -281,9 +281,9 @@ pub function mask(blocks: Map[i32, i32], x: f64, y: f64, z: f64): (i32, i32) {
 pub function move(blocks: Map[i32, i32], own player: Player, seconds: f64): Player {
   let dt = seconds.max(0.0).min(0.1) / 4.0;
   let fly = player.flags >> 1 & 1;
-  let speed = if (fly != 0) { 7.0 } else { 5.5 };
+  let speed = if fly != 0 { 7.0 } else { 5.5 };
   for substep in 0..4 {
-    let grounded = if (player.grounded) { 1 } else { 0 };
+    let grounded = if player.grounded { 1 } else { 0 };
     let vy = voxel.vertical(player.vy, grounded, player.flags & 1, fly, player.up, dt);
     let (lo, hi) = mask(blocks, player.x, player.y, player.z);
     let x = voxel.clip(player.x, player.y, player.z, player.mx * speed * dt, 0, lo, hi);
@@ -293,7 +293,7 @@ pub function move(blocks: Map[i32, i32], own player: Player, seconds: f64): Play
     let y = voxel.clip(x, player.y, z, vy * dt, 1, loy, hiy);
     let clipped = (y - player.y - vy * dt).abs() > 0.000001;
     player = Player { ...player, x: x, y: y, z: z, vy: vy, grounded: clipped && vy < 0.0 };
-    if (clipped) {
+    if clipped {
       player = Player { ...player, vy: 0 };
     }
   }
@@ -327,40 +327,40 @@ pub function ray(blocks: Map[i32, i32], player: Player): Option[Hit] {
   let ax = x;
   let ay = y;
   let az = z;
-  let sx = if (dx < 0.0) { -1 } else { 1 };
-  let sy = if (dy < 0.0) { -1 } else { 1 };
-  let sz = if (dz < 0.0) { -1 } else { 1 };
+  let sx = if dx < 0.0 { -1 } else { 1 };
+  let sy = if dy < 0.0 { -1 } else { 1 };
+  let sz = if dz < 0.0 { -1 } else { 1 };
   let tx = 1e30;
   let ty = 1e30;
   let tz = 1e30;
   let stepx = 1e30;
   let stepy = 1e30;
   let stepz = 1e30;
-  if (dx.abs() > 0.0000001) {
+  if dx.abs() > 0.0000001 {
     stepx = 1.0 / dx.abs();
     tx = (x as f64 + (sx + 1) as f64 / 2.0 - ex) / dx;
   }
-  if (dy.abs() > 0.0000001) {
+  if dy.abs() > 0.0000001 {
     stepy = 1.0 / dy.abs();
     ty = (y as f64 + (sy + 1) as f64 / 2.0 - ey) / dy;
   }
-  if (dz.abs() > 0.0000001) {
+  if dz.abs() > 0.0000001 {
     stepz = 1.0 / dz.abs();
     tz = (z as f64 + (sz + 1) as f64 / 2.0 - ez) / dz;
   }
   let distance = 0.0;
-  while (distance <= 6.0) {
-    if (voxel.solid(material(blocks, x, y, z)) != 0) {
+  while distance <= 6.0 {
+    if voxel.solid(material(blocks, x, y, z)) != 0 {
       return Some(Hit { x: x, y: y, z: z, ax: ax, ay: ay, az: az });
     }
     ax = x;
     ay = y;
     az = z;
-    if (tx <= ty && tx <= tz) {
+    if tx <= ty && tx <= tz {
       x += sx;
       distance = tx;
       tx += stepx;
-    } else if (ty <= tz) {
+    } else if ty <= tz {
       y += sy;
       distance = ty;
       ty += stepy;
@@ -374,29 +374,29 @@ pub function ray(blocks: Map[i32, i32], player: Player): Option[Hit] {
 }
 
 pub function queue_edit(world: World, seat: Seat, bytes: u8[], now: i64): Result[i64, string] {
-  if (bytes.len() != 16 || bytes[0] != 2 || bytes[1] > 1 || bytes[2] < 1 || bytes[2] > 10 || bytes[3] != 0 || bytes[14] != 0 || bytes[15] != 0) {
+  if bytes.len() != 16 || bytes[0] != 2 || bytes[1] > 1 || bytes[2] < 1 || bytes[2] > 10 || bytes[3] != 0 || bytes[14] != 0 || bytes[15] != 0 {
     return Err("Invalid block packet.");
   }
-  if (!owns(world, seat)) {
+  if !owns(world, seat) {
     return Err("This seat expired.");
   }
   let old = world.players.get()[seat.at];
   let nonce = read32(bytes, 10);
-  if (nonce <= old.edit_seq) {
+  if nonce <= old.edit_seq {
     return Err("Block sequence must increase.");
   }
   if let Some(last) = old.edited {
-    if (now - last < 125000000) {
+    if now - last < 125000000 {
       return Err("Wait a moment before the next block.");
     }
   }
-  if (world.pending.get().len() >= 512) {
+  if world.pending.get().len() >= 512 {
     return Err("The world is busy. Try that block again.");
   }
   let x = read16(bytes, 4);
   let y = read16(bytes, 6);
   let z = read16(bytes, 8);
-  if (x >= 512 || z >= 512 || y < 1 || y >= 47) {
+  if x >= 512 || z >= 512 || y < 1 || y >= 47 {
     return Err("That block is outside the build area.");
   }
   let players = world.players.get();
@@ -407,7 +407,7 @@ pub function queue_edit(world: World, seat: Seat, bytes: u8[], now: i64): Result
 }
 
 pub function validate(world: World, blocks: Map[i32, i32], request: Proposal): Result[Change, string] {
-  if (!owns(world, request.seat)) {
+  if !owns(world, request.seat) {
     return Err("This seat expired.");
   }
   let player = world.players.get()[request.seat.at];
@@ -415,24 +415,24 @@ pub function validate(world: World, blocks: Map[i32, i32], request: Proposal): R
     return Err("No block is within reach.");
   };
   let value = 0;
-  if (request.action == 0) {
-    if (hit.x != request.x || hit.y != request.y || hit.z != request.z) {
+  if request.action == 0 {
+    if hit.x != request.x || hit.y != request.y || hit.z != request.z {
       return Err("That block is behind another block or out of reach.");
     }
   } else {
-    if (hit.ax != request.x || hit.ay != request.y || hit.az != request.z) {
+    if hit.ax != request.x || hit.ay != request.y || hit.az != request.z {
       return Err("Place blocks against a visible face.");
     }
     value = request.material;
     for other in world.players.get() {
-      if (other.key != "" && other.x + 0.3 > request.x as f64 && other.x - 0.3 < (request.x + 1) as f64
+      if other.key != "" && other.x + 0.3 > request.x as f64 && other.x - 0.3 < (request.x + 1) as f64
         && other.y + 1.7 > request.y as f64 && other.y < (request.y + 1) as f64
-        && other.z + 0.3 > request.z as f64 && other.z - 0.3 < (request.z + 1) as f64) {
+        && other.z + 0.3 > request.z as f64 && other.z - 0.3 < (request.z + 1) as f64 {
         return Err("A player is in the way.");
       }
     }
   }
-  if (blocks.len() >= MAX_EDITS && !blocks.contains(key(request.x, request.y, request.z))) {
+  if blocks.len() >= MAX_EDITS && !blocks.contains(key(request.x, request.y, request.z)) {
     return Err("This world has reached its block limit.");
   }
   return Ok(Change { x: request.x, y: request.y, z: request.z, material: value, actor: request.seat.at + 1, nonce: request.nonce });
@@ -445,7 +445,7 @@ function index_change(world: World, change: Change, revision: i64): () {
   world.chunks.set(map_new(32));
   let entries = chunks.get(chunk).unwrap_or([] as (i32, i32)[]);
   let next = entries |> array.filter((entry: (i32, i32)): bool => entry.0 != local);
-  if (change.material != voxel.terrain(change.x, change.y, change.z)) {
+  if change.material != voxel.terrain(change.x, change.y, change.z) {
     next = next.append((local, change.material));
   }
   world.chunks.set(chunks.insert(chunk, next));
@@ -457,7 +457,7 @@ function index_change(world: World, change: Change, revision: i64): () {
 function commit(world: World): () {
   let pending = world.pending.get();
   world.pending.set([] as Proposal[]);
-  if (pending.len() == 0) {
+  if pending.len() == 0 {
     return;
   }
   let blocks = world.blocks.get();
@@ -467,10 +467,10 @@ function commit(world: World): () {
   for request in pending {
     serial += 1;
     let stub = Change { x: request.x, y: request.y, z: request.z, material: 0, actor: request.seat.at + 1, nonce: request.nonce };
-    match (validate(world, blocks, request)) {
+    match validate(world, blocks, request) {
       Ok(change) => {
         let at = key(change.x, change.y, change.z);
-        if (change.material == voxel.terrain(change.x, change.y, change.z)) {
+        if change.material == voxel.terrain(change.x, change.y, change.z) {
           blocks = blocks.remove(at);
         } else {
           blocks = blocks.insert(at, change.material);
@@ -483,7 +483,7 @@ function commit(world: World): () {
       }
     }
   }
-  if (changes.len() > 0) {
+  if changes.len() > 0 {
     let revision = world.revision.get() + changes.len() as i64;
     if let Err(error) = world.persist(blocks, changes, revision) {
       world.fault.set(error);
@@ -498,7 +498,7 @@ function commit(world: World): () {
   let history = world.history.get();
   world.history.set([] as Event[]);
   history = history.concat(events);
-  if (history.len() > 4096) {
+  if history.len() > 4096 {
     history = history.drop(history.len() - 4096);
   }
   world.history.set(history);
@@ -524,7 +524,7 @@ pub function spatial(players: Player[]): Index {
     counts = counts.append(0);
   }
   for player in players {
-    if (player.key != "") {
+    if player.key != "" {
       let cell = sector(player);
       counts = counts.with(cell, counts[cell] + 1);
     }
@@ -540,7 +540,7 @@ pub function spatial(players: Player[]): Index {
   }
   for id in 0..players.len() {
     let player = players[id];
-    if (player.key != "") {
+    if player.key != "" {
       let cell = sector(player);
       ids = ids.with(starts[cell] + counts[cell], id);
       counts = counts.with(cell, counts[cell] + 1);
@@ -550,12 +550,12 @@ pub function spatial(players: Player[]): Index {
 }
 
 pub function advance(world: World, now: i64): () {
-  if (world.count.get() == 0 || world.fault.get() != "") {
+  if world.count.get() == 0 || world.fault.get() != "" {
     return;
   }
   let seconds = 0.0;
   if let Some(last) = world.updated.get() {
-    if (now - last < PERIOD) {
+    if now - last < PERIOD {
       return;
     }
     seconds = ((now - last) as f64 / 1000000000.0).max(0.0).min(0.1);
@@ -566,8 +566,8 @@ pub function advance(world: World, now: i64): () {
   world.players.set([] as Player[]);
   for at in 0..players.len() {
     let player = players[at];
-    if (player.key != "") {
-      if (now - player.seen > 60000000000) {
+    if player.key != "" {
+      if now - player.seen > 60000000000 {
         players = players.with(at, empty_player());
         world.count.set(world.count.get() - 1);
       } else {
@@ -585,9 +585,9 @@ pub function advance(world: World, now: i64): () {
 pub function event_start(history: Event[], cursor: i64): i32 {
   let low = 0;
   let high = history.len();
-  while (low < high) {
+  while low < high {
     let mid = low + (high - low) / 2;
-    if (history[mid].serial <= cursor) {
+    if history[mid].serial <= cursor {
       low = mid + 1;
     } else {
       high = mid;
@@ -611,11 +611,11 @@ pub function delta(world: World, cell: i32, cursor: i64): string {
   let history = world.history.get();
   let reset = history.len() > 0 && cursor < history[0].serial - 1;
   let changes: Change[] = [];
-  if (!reset) {
+  if !reset {
     for at in event_start(history, cursor)..history.len() {
       let event = history[at];
       let change = event.change;
-      if (event.error == "" && visible(change, cell)) {
+      if event.error == "" && visible(change, cell) {
         changes = changes.append(change);
       }
     }
@@ -658,7 +658,7 @@ pub function packet(world: World, cell: i32): u8[] {
     return cached;
   }
   let index = world.index.get();
-  if (index.starts.len() != 257) {
+  if index.starts.len() != 257 {
     return [] as u8[];
   }
   let count = 0;
@@ -686,7 +686,7 @@ pub function packet(world: World, cell: i32): u8[] {
         out = put16(out, at + 6, (player.z * 64.0) as i32);
         out = put16(out, at + 8, player.yaw);
         let state = (player.vy * 256.0) as i32 << 2 | player.flags >> 1 & 1;
-        if (player.grounded) {
+        if player.grounded {
           state |= 2;
         }
         out = put16(out, at + 10, state);

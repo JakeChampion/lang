@@ -10,7 +10,7 @@ struct Reference { low: i64, high: i64, index: i32, rounded: i64 }
 struct WordReference { number: i64, low: i64, high: i64 }
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     eprint("wide large-push arithmetic controls failed: " + group);
     exit(180);
   }
@@ -182,28 +182,28 @@ function arithmetic(): () {
 }
 
 function value_fact(row: reference.Case, r: ranges.Interval, v: value.Value, other: value.Value): value.Value {
-  if (row.op == 3) {
+  if row.op == 3 {
     return value.number(r, row.scalar);
   }
-  if (row.op == 4) {
+  if row.op == 4 {
     return value.original(r);
   }
-  if (row.op == 6) {
+  if row.op == 6 {
     return value.add(r, v, row.scalar);
   }
-  if (row.op == 7) {
+  if row.op == 7 {
     return value.negate(r, v);
   }
-  if (row.op == 8) {
+  if row.op == 8 {
     return value.zero32(r, v);
   }
-  if (row.op == 9) {
+  if row.op == 9 {
     return value.high32(r, v);
   }
-  if (row.op == 10) {
+  if row.op == 10 {
     return value.join32(r, v, other);
   }
-  if (row.op == 13) {
+  if row.op == 13 {
     return value.mask(r, v, other);
   }
   require(false, "unknown value operation");
@@ -211,22 +211,22 @@ function value_fact(row: reference.Case, r: ranges.Interval, v: value.Value, oth
 }
 
 function scalar_fact(row: reference.Case, r: ranges.Interval, v: value.Value): i64 {
-  if (row.op == 0) {
-    return if (ranges.valid(r)) { 1 as i64 } else { 0 as i64 };
+  if row.op == 0 {
+    return if ranges.valid(r) { 1 as i64 } else { 0 as i64 };
   }
-  if (row.op == 1) {
+  if row.op == 1 {
     return ranges.expected_class(r) as i64;
   }
-  if (row.op == 2) {
+  if row.op == 2 {
     return ranges.rounded(r);
   }
-  if (row.op == 5) {
-    return if (value.valid(r, v)) { 1 as i64 } else { 0 as i64 };
+  if row.op == 5 {
+    return if value.valid(r, v) { 1 as i64 } else { 0 as i64 };
   }
-  if (row.op == 11) {
+  if row.op == 11 {
     return value.power(row.scalar as i32);
   }
-  if (row.op == 12) {
+  if row.op == 12 {
     return value.bit_scan(r, v) as i64;
   }
   require(false, "unknown scalar operation");
@@ -242,10 +242,10 @@ function reference_case(row: reference.Case): () {
   let v = value.Value { factor: row.factor, offset: row.offset, residue: 0 };
   let other = value.Value { factor: row.other_factor, offset: row.other_offset, residue: 0 };
   let name = "reference case " + row.id.to_string() + " op " + row.op.to_string();
-  if (row.op == 14) {
+  if row.op == 14 {
     let c = value.compare(r, v, row.scalar);
     require(c.less == row.less && c.equal == row.equal && c.less_equal == row.less_equal, name + " comparison");
-  } else if (value_operation(row.op)) {
+  } else if value_operation(row.op) {
     let actual = value_fact(row, r, v, other);
     require(actual.factor == row.expected_factor && actual.offset == row.expected_offset, name + " expected " + row.expected_factor.to_string() + ":" + row.expected_offset.to_string() + " got " + actual.factor.to_string() + ":" + actual.offset.to_string());
   } else {

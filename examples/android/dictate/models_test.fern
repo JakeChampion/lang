@@ -3,7 +3,7 @@ import "../look";
 import "./models";
 
 function name(t: models.Tap): string {
-  return match (t) {
+  return match t {
     models.Nothing => "nothing",
     models.Back => "back",
     models.Use(k) => "use" + k.to_string(),

@@ -143,7 +143,7 @@ function budgets(): test.TestOutcome {
     return test.fail("exact file budgets");
   }
   for vector in caf_vectors.vectors() {
-    if (vector.name != "direct-encoded-1ch-16bit") {
+    if vector.name != "direct-encoded-1ch-16bit" {
       continue;
     }
     let Ok(encoded) = ref.unpack(vector.encoded) else {
@@ -168,7 +168,7 @@ function budgets(): test.TestOutcome {
     let Some(audio) = event else {
       return test.fail("final partial packet");
     };
-    if (audio.position != 4096i64 || audio.frames != 7) {
+    if audio.position != 4096i64 || audio.frames != 7 {
       return test.fail("partial final packet within per-frame limit");
     }
   }
@@ -199,7 +199,7 @@ function positions(): test.TestOutcome {
   let caf.Samples(audio) = event else {
     return test.fail("one step must produce the selected packet");
   };
-  if (audio.start != 5 || audio.frames != 11 || audio.samples.len() != 19 || audio.position != 0i64) {
+  if audio.start != 5 || audio.frames != 11 || audio.samples.len() != 19 || audio.position != 0i64 {
     return test.fail("trim must retain the original PCM buffer");
   }
   let Ok((finished, done)) = next.step(input) else {
@@ -271,16 +271,16 @@ function mutations(): test.TestOutcome {
 }
 
 function storage_matches(values: [i32], expected: [u8], capacity: i32): bool {
-  if (values.len() != capacity) {
+  if values.len() != capacity {
     return false;
   }
   for i in 0..19 {
-    if (values[i] != ref.word(expected, 4 * i)) {
+    if values[i] != ref.word(expected, 4 * i) {
       return false;
     }
   }
   for i in 19..capacity {
-    if (values[i] != -1234567) {
+    if values[i] != -1234567 {
       return false;
     }
   }
@@ -297,7 +297,7 @@ function buffer_events(): test.TestOutcome {
   let Ok(index) = caf.inspect(input, caf.default_limits()) else {
     return test.fail("index");
   };
-  if (index.max_packet_frames() != 32) {
+  if index.max_packet_frames() != 32 {
     return test.fail("packet frame capacity");
   }
   let storage: i32[] = [];
@@ -313,7 +313,7 @@ function buffer_events(): test.TestOutcome {
   let caf.BufferSamples(audio) = event else {
     return test.fail("buffered sample event");
   };
-  if (audio.start != 5 || audio.frames != 11 || !storage_matches(audio.samples, expected, 40)) {
+  if audio.start != 5 || audio.frames != 11 || !storage_matches(audio.samples, expected, 40) {
     return test.fail("packet prefix, trim, or retained suffix");
   }
   let Ok((finished, done)) = next.step_into(input, audio.samples) else {
@@ -322,7 +322,7 @@ function buffer_events(): test.TestOutcome {
   let caf.BufferFinished(returned) = done else {
     return test.fail("completion must return storage");
   };
-  if (!storage_matches(returned, expected, 40)) {
+  if !storage_matches(returned, expected, 40) {
     return test.fail("completion must preserve all storage");
   }
   let Ok(end) = finished.seek(11i64) else {
@@ -334,11 +334,11 @@ function buffer_events(): test.TestOutcome {
   let caf.BufferFinished(tiny) = final else {
     return test.fail("repeated buffer completion");
   };
-  if (tiny.len() != 3 || tiny[0] != 7 || tiny[1] != 8 || tiny[2] != 9) {
+  if tiny.len() != 3 || tiny[0] != 7 || tiny[1] != 8 || tiny[2] != 9 {
     return test.fail("tiny completion buffer");
   }
   for vector in caf_vectors.vectors() {
-    if (vector.name != "empty-presentation") {
+    if vector.name != "empty-presentation" {
       continue;
     }
     let Ok(encoded) = ref.unpack(vector.encoded) else {
@@ -360,7 +360,7 @@ function buffer_events(): test.TestOutcome {
     let caf.BufferPending(buffer) = pending else {
       return test.fail("pending must return storage");
     };
-    if (!storage_matches(buffer, expected, 40)) {
+    if !storage_matches(buffer, expected, 40) {
       return test.fail("pending prefix or suffix");
     }
   }
@@ -421,11 +421,11 @@ function buffer_aliases(): test.TestOutcome {
     return test.fail("shared-buffer output");
   };
   for value in original {
-    if (value != 7654321) {
+    if value != 7654321 {
       return test.fail("buffer reuse changed a live alias");
     }
   }
-  if (audio.samples.len() != 40 || audio.samples[39] != 7654321) {
+  if audio.samples.len() != 40 || audio.samples[39] != 7654321 {
     return test.fail("shared-buffer suffix");
   }
   return test.pass();

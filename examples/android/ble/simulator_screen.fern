@@ -34,8 +34,8 @@ function fed(own m: Model, now: i64, input: simulator.Input): Model {
 }
 
 pub function update(own m: Model, now: i64, msg: Msg): Model {
-  let input = match (msg) {
-    Switch(on) => if (on) { simulator.Start } else { simulator.Stop },
+  let input = match msg {
+    Switch(on) => if on { simulator.Start } else { simulator.Stop },
     Faster(by) => simulator.Rate(m.sim.bpm + by),
     Charge(by) => simulator.Level(m.sim.percent + by),
     Server(e) => simulator.Radio(e),
@@ -53,13 +53,13 @@ const ROUNDS: i32 = 8;
 // wait for an answer that does not come.
 pub function effects(own m: Model, now: i64, serve: (simulator.Command) => bool): Model {
   for _ in 0..ROUNDS {
-    if (m.todo.len() == 0) {
+    if m.todo.len() == 0 {
       break;
     }
     let todo = m.todo;
     m = Model { ...m, todo: [] };
     for c in todo {
-      if (!serve(c)) {
+      if !serve(c) {
         if let Some(e) = c.refused() {
           m = fed(m, now, simulator.Radio(e));
         }
@@ -79,7 +79,7 @@ pub function wait(m: Model, now: i64): i32 {
 }
 
 pub function stage_text(s: simulator.Stage): string {
-  return match (s) {
+  return match s {
     simulator.Off => "The sensor is off.",
     simulator.On => "The sensor is on. A Bluetooth device near you finds this phone as a heart rate sensor.",
     simulator.Failed(why) => why,
@@ -128,13 +128,13 @@ function level_card[M](m: Model, wrap: (Msg) => M): ui.El[M] {
 // The values that the central asked for.
 pub function wants_text(c: simulator.Central): string {
   let wants: string[] = [];
-  if (c.rate != queue.Off) {
+  if c.rate != queue.Off {
     wants = wants.append("heart rate");
   }
-  if (c.level != queue.Off) {
+  if c.level != queue.Off {
     wants = wants.append("battery level");
   }
-  if (wants.len() == 0) {
+  if wants.len() == 0 {
     return "It asked for no value.";
   }
   return "It asked for: " + wants.join(", ") + ".";
@@ -142,7 +142,7 @@ pub function wants_text(c: simulator.Central): string {
 
 function centrals_card[M](m: Model): ui.El[M] {
   let rows: ui.El[M][] = [ui.text("Connections").weighted(500)];
-  if (m.sim.centrals.len() == 0) {
+  if m.sim.centrals.len() == 0 {
     rows = rows.append(ui.text("No device has a connection to this phone.").colored(ui.MUTED).wrapped());
   }
   for c in m.sim.centrals {

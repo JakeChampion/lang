@@ -16,14 +16,14 @@ pub function boot_time(): i32 {
 }
 
 pub function new_time(): i32 {
-  if (darwin()) {
+  if darwin() {
     return 4;
   }
   return 3;
 }
 
 pub function old_time(): i32 {
-  if (darwin()) {
+  if darwin() {
     return 3;
   }
   return 4;
@@ -58,19 +58,19 @@ function time64_compat32(): bool {
 }
 
 pub function record_bytes(): i32 {
-  if (darwin()) {
+  if darwin() {
     return 628;
   }
-  if (time64_compat32()) {
+  if time64_compat32() {
     return 384;
   }
   return 400;
 }
 
 function sec_at(bs: u8[], off: i32): i64 {
-  if (time64_compat32()) {
+  if time64_compat32() {
     let seconds = i32_at(bs, off + 340);
-    if (utmp_abi.X86_64_UNSIGNED_SECONDS) {
+    if utmp_abi.X86_64_UNSIGNED_SECONDS {
       return (seconds as u32) as i64;
     }
     return seconds as i64;
@@ -81,14 +81,14 @@ function sec_at(bs: u8[], off: i32): i64 {
 pub struct Entry { kind: i32, pid: i32, line: string, id: string, user: string, host: string, sec: i64, term: i32, exit: i32 }
 
 pub function default_path(): string {
-  if (darwin()) {
+  if darwin() {
     return "/var/run/utmpx";
   }
   return "/var/run/utmp";
 }
 
 function opened_path(path: string): string {
-  if (!darwin() || path.len() > 0 && path.len() < 1024 && path[path.len() - 1] as i32 == 120) {
+  if !darwin() || path.len() > 0 && path.len() < 1024 && path[path.len() - 1] as i32 == 120 {
     return path;
   }
   return default_path();
@@ -100,7 +100,7 @@ function u16_at(bs: u8[], off: i32): i32 {
 
 function i16_at(bs: u8[], off: i32): i32 {
   let v = u16_at(bs, off);
-  if (v > 32767) {
+  if v > 32767 {
     return v - 65536;
   }
   return v;
@@ -108,7 +108,7 @@ function i16_at(bs: u8[], off: i32): i32 {
 
 function i32_at(bs: u8[], off: i32): i32 {
   let v = bs[off] as i64 + bs[off + 1] as i64 * (256 as i64) + bs[off + 2] as i64 * (65536 as i64) + bs[off + 3] as i64 * (16777216 as i64);
-  if (v > 2147483647 as i64) {
+  if v > 2147483647 as i64 {
     v = v - 4294967296 as i64;
   }
   return v as i32;
@@ -117,7 +117,7 @@ function i32_at(bs: u8[], off: i32): i32 {
 function i64_at(bs: u8[], off: i32): i64 {
   let v = 0 as i64;
   let i = 7;
-  while (i >= 0) {
+  while i >= 0 {
     v = v * (256 as i64) + bs[off + i] as i64;
     i -= 1;
   }
@@ -126,12 +126,12 @@ function i64_at(bs: u8[], off: i32): i64 {
 
 function field_at(bs: u8[], off: i32, width: i32): string {
   let n = 0;
-  while (n < width && bs[off + n] as i32 != 0) {
+  while n < width && bs[off + n] as i32 != 0 {
     n += 1;
   }
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(bs[off + i]);
     i += 1;
   }
@@ -139,14 +139,14 @@ function field_at(bs: u8[], off: i32, width: i32): string {
 }
 
 function entry_at(bs: u8[], off: i32): Entry {
-  if (darwin()) {
+  if darwin() {
     return Entry { kind: u16_at(bs, off + 296), pid: i32_at(bs, off + 292), line: field_at(bs, off + 260, 32), id: field_at(bs, off + 256, 4), user: field_at(bs, off + 0, 256), host: field_at(bs, off + 308, 256), sec: i32_at(bs, off + 300) as i64, term: 0, exit: 0 };
   }
   return Entry { kind: u16_at(bs, off + 0), pid: i32_at(bs, off + 4), line: field_at(bs, off + 8, 32), id: field_at(bs, off + 40, 4), user: field_at(bs, off + 44, 32), host: field_at(bs, off + 76, 256), sec: sec_at(bs, off), term: i16_at(bs, off + 332), exit: i16_at(bs, off + 334) };
 }
 
 pub function read_all(path: string): Entry[] {
-  match (read_all_result(path)) {
+  match read_all_result(path) {
     Ok(entries) => {
       return entries;
     },
@@ -159,16 +159,16 @@ pub function read_all(path: string): Entry[] {
 
 pub function read_all_result(path: string): Result[Entry[], IoError] {
   let out: Entry[] = [];
-  match (read_file_bytes(opened_path(path))) {
+  match read_file_bytes(opened_path(path)) {
     Ok(bs) => {
       let off = 0;
-      if (darwin()) {
-        if (!signed(bs)) {
+      if darwin() {
+        if !signed(bs) {
           return Ok(out);
         }
         off = record_bytes();
       }
-      while (off + record_bytes() <= bs.len()) {
+      while off + record_bytes() <= bs.len() {
         out = out.append(entry_at(bs, off));
         off += record_bytes();
       }
@@ -181,13 +181,13 @@ pub function read_all_result(path: string): Result[Entry[], IoError] {
 }
 
 function signed(bs: u8[]): bool {
-  if (bs.len() < record_bytes() || u16_at(bs, 296) != signature_type()) {
+  if bs.len() < record_bytes() || u16_at(bs, 296) != signature_type() {
     return false;
   }
   let magic = "utmpx-1.00";
   let i = 0;
-  while (i < magic.len()) {
-    if (bs[i] as i32 != magic[i] as i32) {
+  while i < magic.len() {
+    if bs[i] as i32 != magic[i] as i32 {
       return false;
     }
     i += 1;
@@ -201,10 +201,10 @@ pub function (e: Entry) is_login(): bool {
 
 pub function (e: Entry) name(): string {
   let n = e.user.len();
-  while (n > 0 && e.user[n - 1] as i32 == 32) {
+  while n > 0 && e.user[n - 1] as i32 == 32 {
     n -= 1;
   }
-  if (n == e.user.len()) {
+  if n == e.user.len() {
     return e.user;
   }
   return slice_unchecked(e.user, 0, n) + "";
@@ -214,8 +214,8 @@ pub function read_logins(path: string): Entry[] {
   let all = read_all(path);
   let out: Entry[] = [];
   let i = 0;
-  while (i < all.len()) {
-    if (all[i].is_login()) {
+  while i < all.len() {
+    if all[i].is_login() {
       out = out.append(all[i]);
     }
     i += 1;
@@ -228,7 +228,7 @@ pub function device_path(line: string): string {
   if let Some(space) = line.index_of(" ") {
     device = slice_unchecked(line, space + 1, line.len()) + "";
   }
-  if (device.len() == 0 || device[0] as i32 == 47) {
+  if device.len() == 0 || device[0] as i32 == 47 {
     return device;
   }
   return "/dev/" + device;
@@ -237,7 +237,7 @@ pub function device_path(line: string): string {
 pub struct Line { present: bool, writable: bool, atime: i64 }
 
 pub function line_info(l: string): Line {
-  match (stat(device_path(l))) {
+  match stat(device_path(l)) {
     Ok(st) => {
       return Line { present: true, writable: (st.mode & 16 as u32) != 0 as u32, atime: st.atime };
     },
@@ -248,9 +248,9 @@ pub function line_info(l: string): Line {
 }
 
 pub function terminal_line(): Option[string] {
-  match (tty.name_of_stdin()) {
+  match tty.name_of_stdin() {
     Some(path) => {
-      if (path.starts_with("/dev/")) {
+      if path.starts_with("/dev/") {
         return Some(slice_unchecked(path, 5, path.len()) + "");
       }
       return Some(path);
@@ -264,8 +264,8 @@ pub function terminal_line(): Option[string] {
 pub function user_on_line(path: string, line: string): Option[string] {
   let entries = read_all(path);
   let i = 0;
-  while (i < entries.len()) {
-    if (entries[i].kind == user_process() && entries[i].line == line && entries[i].user.len() > 0) {
+  while i < entries.len() {
+    if entries[i].kind == user_process() && entries[i].line == line && entries[i].user.len() > 0 {
       return Some(entries[i].user);
     }
     i += 1;

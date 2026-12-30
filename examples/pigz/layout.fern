@@ -13,7 +13,7 @@ pub const DICT: i32 = 32768;
 // The input bytes of the first jobs of parallel_compress: whole blocks,
 // about 256 KiB, so that a small input still runs on each process.
 pub function job_size(block: i32): i32 {
-  if (block >= 262144) {
+  if block >= 262144 {
     return block;
   }
   return 262144 / block * block;
@@ -22,11 +22,11 @@ pub function job_size(block: i32): i32 {
 // A known input cannot supply more workers than its number of minimum-size
 // jobs. A size of -1 denotes a stream whose length is unknown.
 pub function file_workers(size: i64, block: i32, requested: i32): i32 {
-  if (size < 0i64) {
+  if size < 0i64 {
     return requested;
   }
-  let jobs = if (size == 0i64) { 1i64 } else { 1i64 + (size - 1i64) / (job_size(block) as i64) };
-  return if (jobs < requested as i64) { jobs as i32 } else { requested };
+  let jobs = if size == 0i64 { 1i64 } else { 1i64 + (size - 1i64) / (job_size(block) as i64) };
+  return if jobs < requested as i64 { jobs as i32 } else { requested };
 }
 
 // The largest job that `grown` makes. The parent and each worker hold a few
@@ -38,7 +38,7 @@ pub const MAX_JOB: i32 = 524288;
 // MAX_JOB. A larger job leaves the other processes idle at the end of the
 // input. The output does not depend on the size.
 pub function grown(size: i32): i32 {
-  if (size > MAX_JOB / 2) {
+  if size > MAX_JOB / 2 {
     return size;
   }
   return size * 2;
@@ -49,15 +49,15 @@ pub function grown(size: i32): i32 {
 // most half of a fair share of the rest, so the last jobs are small and no
 // process waits at the end for one large job. A job stays whole blocks.
 pub function fitted(size: i32, block: i32, procs: i32, left: i64): i32 {
-  if (left <= 0i64) {
+  if left <= 0i64 {
     return size;
   }
   let share = left / ((2 * procs) as i64);
-  if (share >= size as i64) {
+  if share >= size as i64 {
     return size;
   }
   let least = job_size(block);
-  if (share <= least as i64) {
+  if share <= least as i64 {
     return least;
   }
   return share as i32 / block * block;
@@ -86,17 +86,17 @@ function grow(size: i32): i32 {
   let next = size + (size >> 2);
   let top = next;
   let shift = 0;
-  while (top > 7) {
+  while top > 7 {
     top >>= 1;
     shift += 1;
   }
-  if (top == 7) {
+  if top == 7 {
     next = 1 << shift + 3;
   }
-  if (next < 16) {
+  if next < 16 {
     next = 16;
   }
-  if (next <= was) {
+  if next <= was {
     return 2147483647;
   }
   return next;
@@ -108,11 +108,11 @@ function grow(size: i32): i32 {
 function engine(own z: zd.Z, size: i32, flush: i32): (zd.Z, i32) {
   let room = size;
   loop {
-    if (room - z.delivered == 0) {
+    if room - z.delivered == 0 {
       room = grow(room);
     }
     z = zd.deflate(zd.Z { ...z, avail: room - z.delivered }, flush);
-    if (z.avail != 0) {
+    if z.avail != 0 {
       break;
     }
   }
@@ -122,7 +122,7 @@ function engine(own z: zd.Z, size: i32, flush: i32): (zd.Z, i32) {
 // Deflate with the output buffer of a job (`single` false) or of
 // single_compress, which writes `size` bytes at a time.
 function run(own z: zd.Z, size: i32, flush: i32, single: bool): (zd.Z, i32) {
-  if (single) {
+  if single {
     return (written(z, size, flush), size);
   }
   return engine(z, size, flush);
@@ -135,20 +135,20 @@ function boundary(own z: zd.Z, size: i32, setdict: bool, single: bool): (zd.Z, i
   z = a;
   let room = s1;
   let bits = zd.pending_bits(z);
-  if ((bits & 1) != 0 || !setdict) {
+  if (bits & 1) != 0 || !setdict {
     let (b, s2) = run(z, room, zd.SYNC_FLUSH, single);
     z = b;
     room = s2;
-  } else if ((bits & 7) != 0) {
-    while ((bits & 7) != 0) {
+  } else if (bits & 7) != 0 {
+    while (bits & 7) != 0 {
       z = zd.prime(z, 10, 2);
       bits = zd.pending_bits(z);
     }
-    let (b, s2) = run(z, room, if (single) { zd.NO_FLUSH } else { zd.BLOCK }, single);
+    let (b, s2) = run(z, room, if single { zd.NO_FLUSH } else { zd.BLOCK }, single);
     z = b;
     room = s2;
   }
-  if (!setdict) {
+  if !setdict {
     let (c, s3) = run(z, room, zd.FULL_FLUSH, single);
     z = c;
     room = s3;
@@ -161,12 +161,12 @@ function boundary(own z: zd.Z, size: i32, setdict: bool, single: bool): (zd.Z, i
 // lengths of the rsyncable parts of the job, or empty for one part. `more`
 // is true when another job follows.
 pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens: i32[], more: bool): (zd.Z, u8[]) {
-  if (s.level > 9) {
+  if s.level > 9 {
     return (z, zopfli_job(s, data, from, len, lens, more));
   }
   z = zd.start(z, s.level, s.strategy);
-  if (s.setdict && from > 0) {
-    let dict = if (from < DICT) { from } else { DICT };
+  if s.setdict && from > 0 {
+    let dict = if from < DICT { from } else { DICT };
     z = zd.set_dictionary(z, data, from - dict, dict);
   }
   let size = outpool(s.block);
@@ -174,12 +174,12 @@ pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens
   let pos = from;
   let part = 0;
   loop {
-    let n = if (part < lens.len()) { lens[part] } else { left };
+    let n = if part < lens.len() { lens[part] } else { left };
     part += 1;
     left -= n;
     z = zd.input(z, data, pos, n);
     pos += n;
-    if (left > 0 || more) {
+    if left > 0 || more {
       let (b, room) = boundary(z, size, s.setdict, false);
       z = b;
       size = room;
@@ -188,7 +188,7 @@ pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens
       z = b;
       size = room;
     }
-    if (left == 0) {
+    if left == 0 {
       break;
     }
   }
@@ -198,18 +198,18 @@ pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens
 // A job of level 11: each part has the window before it, back to the
 // dictionary of the job.
 function zopfli_job(s: Settings, data: u8[], from: i32, len: i32, lens: i32[], more: bool): u8[] {
-  let start = if (s.setdict && from > DICT) { from - DICT } else if (s.setdict) { 0 } else { from };
+  let start = if s.setdict && from > DICT { from - DICT } else if s.setdict { 0 } else { from };
   let out: u8[] = [];
   let left = len;
   let pos = from;
   let part = 0;
   loop {
-    let n = if (part < lens.len()) { lens[part] } else { left };
+    let n = if part < lens.len() { lens[part] } else { left };
     part += 1;
     left -= n;
     out = out.concat(zopfli.block(s.zopts, data, window(start as i64, pos as i64) as i32, pos, n, left > 0 || more, s.setdict));
     pos += n;
-    if (left == 0) {
+    if left == 0 {
       break;
     }
   }
@@ -219,7 +219,7 @@ function zopfli_job(s: Settings, data: u8[], from: i32, len: i32, lens: i32[], m
 // The start of the 32 KiB window before `pos` that does not go before
 // `start`.
 function window(start: i64, pos: i64): i64 {
-  return if (pos - start > DICT as i64) { pos - DICT as i64 } else { start };
+  return if pos - start > DICT as i64 { pos - DICT as i64 } else { start };
 }
 
 // The rsyncable hash: a hit is where the 12-bit hash of the bytes so far is
@@ -247,24 +247,24 @@ pub function single_block(s: Settings, own st: Single, data: u8[], from: i32, le
   let z = st.z;
   let have = st.have;
   let fresh = false;
-  if (!s.setdict) {
+  if !s.setdict {
     have += len;
-    if (have > s.block) {
+    if have > s.block {
       have = len;
       fresh = true;
     }
   }
-  if (s.level > 9) {
-    let buf = (if (fresh) { [] } else { st.hist }).concat(array.slice(data, from, from + len));
+  if s.level > 9 {
+    let buf = (if fresh { [] } else { st.hist }).concat(array.slice(data, from, from + len));
     let bytes = zopfli.block(s.zopts, buf, 0, buf.len() - len, len, more, s.setdict);
-    let keep = if (buf.len() > DICT) { buf.len() - DICT } else { 0 };
+    let keep = if buf.len() > DICT { buf.len() - DICT } else { 0 };
     return (Single { z: z, have: have, hist: array.slice(buf, keep, buf.len()) }, bytes);
   }
-  if (fresh) {
+  if fresh {
     z = zd.start(z, s.level, s.strategy);
   }
   z = zd.input(z, data, from, len);
-  if (more) {
+  if more {
     let (b, _) = boundary(z, s.block, s.setdict, true);
     z = b;
   } else {
@@ -277,20 +277,20 @@ pub function single_block(s: Settings, own st: Single, data: u8[], from: i32, le
 // single_compress over all of `data`, in the blocks of pigz with one
 // process.
 pub function single(s: Settings, data: u8[]): u8[] {
-  if (s.rsync) {
+  if s.rsync {
     return single_rsync(s, data);
   }
   let st = single_start(s);
   let out: u8[] = [];
   let from = 0;
   loop {
-    let len = if (data.len() - from < s.block) { data.len() - from } else { s.block };
+    let len = if data.len() - from < s.block { data.len() - from } else { s.block };
     let more = from + len < data.len();
     let (next, bytes) = single_block(s, st, data, from, len, more);
     st = next;
     out = out.concat(bytes);
     from += len;
-    if (!more) {
+    if !more {
       break;
     }
   }
@@ -326,13 +326,13 @@ function lazy_end(l: Lazy): i64 {
 // of the input. It gives the count.
 function take(own l: Lazy, at: i64, n: i32): (Lazy, i32) {
   let Lazy { buf, used, base, ended, read } = l;
-  while (!ended && base + used as i64 < at + n as i64) {
+  while !ended && base + used as i64 < at + n as i64 {
     let chunk = read((at + n as i64 - base - used as i64) as i32);
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       ended = true;
     } else {
       let need = used + chunk.len();
-      if (need > buf.len()) {
+      if need > buf.len() {
         buf = __bytes_into(__alloc_u8(room_for(need)), 0, buf, 0, used);
       }
       buf = __bytes_into(buf, used, chunk, 0, chunk.len());
@@ -340,13 +340,13 @@ function take(own l: Lazy, at: i64, n: i32): (Lazy, i32) {
     }
   }
   let have = base + used as i64 - at;
-  return (Lazy { buf: buf, used: used, base: base, ended: ended, read: read }, if (have < n as i64) { have as i32 } else { n });
+  return (Lazy { buf: buf, used: used, base: base, ended: ended, read: read }, if have < n as i64 { have as i32 } else { n });
 }
 
 // The input without the bytes before `at`.
 function forget(own l: Lazy, at: i64): Lazy {
   let drop = (at - l.base) as i32;
-  if (drop <= 0) {
+  if drop <= 0 {
     return l;
   }
   let keep = l.used - drop;
@@ -357,7 +357,7 @@ function forget(own l: Lazy, at: i64): Lazy {
 // The least power of two that holds `n` bytes, and at least 64 KiB.
 function room_for(n: i32): i32 {
   let size = 65536;
-  while (size < n) {
+  while size < n {
     size *= 2;
   }
   return size;
@@ -394,7 +394,7 @@ pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool
   let reset = 0i64;
   let hash = RSYNCHIT;
   loop {
-    if (got == 0) {
+    if got == 0 {
       got = more;
       let (l1, n) = take(l, read, block);
       l = l1;
@@ -402,18 +402,18 @@ pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool
       read += more as i64;
     }
     let left = 0;
-    if (s.rsync && got > 0) {
+    if s.rsync && got > 0 {
       let scan = pos;
       left = got;
       loop {
-        if (left == 0) {
-          if (more == 0 || got == block) {
+        if left == 0 {
+          if more == 0 || got == block {
             break;
           }
-          left = if (more > block - got) { block - got } else { more };
+          left = if more > block - got { block - got } else { more };
           got += left;
           more -= left;
-          if (more == 0) {
+          if more == 0 {
             let (l1, n) = take(l, read, block);
             l = l1;
             more = n;
@@ -423,32 +423,32 @@ pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool
         left -= 1;
         hash = (hash << 1 ^ l.buf[(scan - l.base) as i32] as i32) & RSYNCMASK;
         scan += 1i64;
-        if (hash == RSYNCHIT) {
+        if hash == RSYNCHIT {
           break;
         }
       }
       got -= left;
     }
     let fresh = false;
-    if (!s.setdict) {
+    if !s.setdict {
       have += got;
-      if (have > block) {
+      if have > block {
         fresh = true;
         have = got;
       }
     }
-    if (fresh) {
+    if fresh {
       z = zd.start(z, s.level, s.strategy);
       reset = pos;
     }
     let at = (pos - l.base) as i32;
     let bytes: u8[] = [];
-    if (s.level > 9) {
+    if s.level > 9 {
       let from = window(reset, pos);
       bytes = zopfli.block(s.zopts, l.buf, (from - l.base) as i32, at, got, more > 0 || left > 0, s.setdict);
     } else {
       z = zd.input(z, l.buf, at, got);
-      if (more > 0 || left > 0) {
+      if more > 0 || left > 0 {
         let (b, _) = boundary(z, block, s.setdict, true);
         z = b;
       } else {
@@ -460,11 +460,11 @@ pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool
     }
     pos += got as i64;
     got = left;
-    if (!write(bytes)) {
+    if !write(bytes) {
       return;
     }
-    l = forget(l, if (s.level > 9) { window(reset, pos) } else { pos });
-    if (more == 0 && got == 0) {
+    l = forget(l, if s.level > 9 { window(reset, pos) } else { pos });
+    if more == 0 && got == 0 {
       break;
     }
   }
@@ -475,7 +475,7 @@ pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool
 function written(own z: zd.Z, size: i32, flush: i32): zd.Z {
   loop {
     z = zd.deflate(zd.Z { ...z, avail: size }, flush);
-    if (z.avail != 0) {
+    if z.avail != 0 {
       break;
     }
   }
@@ -497,13 +497,13 @@ pub function jobs(s: Settings, data: u8[]): Job[] {
   let total = data.len();
   let out: Job[] = [];
   let none: i32[] = [];
-  if (!s.rsync) {
+  if !s.rsync {
     let from = 0;
     loop {
-      let len = if (total - from < s.block) { total - from } else { s.block };
+      let len = if total - from < s.block { total - from } else { s.block };
       out = out.append(Job { from: from, len: len, lens: none });
       from += len;
-      if (from >= total) {
+      if from >= total {
         break;
       }
     }
@@ -523,7 +523,7 @@ function rsync_jobs(s: Settings, data: u8[]): Job[] {
     g = g1;
     l = l1;
     out = out.append(Job { from: j.from as i32, len: j.len, lens: j.lens });
-    if (j.last) {
+    if j.last {
       break;
     }
   }
@@ -567,7 +567,7 @@ pub function rsync_next(s: Settings, own g: RsyncJobs, own input: Lazy): (RsyncJ
   let block = s.block as i64;
   let cs = ns;
   let ce = ne;
-  if (hs >= 0i64) {
+  if hs >= 0i64 {
     ns = hs;
     ne = he;
     hs = -1i64;
@@ -579,13 +579,13 @@ pub function rsync_next(s: Settings, own g: RsyncJobs, own input: Lazy): (RsyncJ
     frontier = ne;
   }
   let lens: i32[] = [];
-  if (ce > cs) {
-    if (left == 0i64) {
+  if ce > cs {
+    if left == 0i64 {
       let last = cs;
-      while (scan < ce) {
+      while scan < ce {
         hash = (hash << 1 ^ l.buf[(scan - l.base) as i32] as i32) & RSYNCMASK;
         scan += 1i64;
-        if (hash == RSYNCHIT) {
+        if hash == RSYNCHIT {
           lens = lens.append((scan - last) as i32);
           last = scan;
         }
@@ -595,25 +595,25 @@ pub function rsync_next(s: Settings, own g: RsyncJobs, own input: Lazy): (RsyncJ
     }
     let last = ns;
     let room = block - (ce - cs);
-    if (room > ne - ns) {
+    if room > ne - ns {
       room = ne - ns;
     }
     let end = ns + room;
-    while (scan < end) {
+    while scan < end {
       hash = (hash << 1 ^ l.buf[(scan - l.base) as i32] as i32) & RSYNCMASK;
       scan += 1i64;
-      if (hash == RSYNCHIT) {
+      if hash == RSYNCHIT {
         lens = lens.append((scan - last + left) as i32);
         left = 0i64;
         last = scan;
       }
     }
-    let n = (if (lens.len() == 0) { scan } else { last }) - ns;
-    if (n > 0i64) {
+    let n = (if lens.len() == 0 { scan } else { last }) - ns;
+    if n > 0i64 {
       ce += n;
       ns += n;
       left = 0i64;
-    } else if (lens.len() > 0 && left > 0i64 && ne > ns) {
+    } else if lens.len() > 0 && left > 0i64 && ne > ns {
       hs = ns;
       he = ne;
       ns = ce - left;
@@ -648,16 +648,16 @@ pub function blocks(s: Settings, data: u8[], start: i32, end: i32, more: bool): 
   let out: u8[] = [];
   let from = start;
   loop {
-    let len = if (end - from < s.block) { end - from } else { s.block };
+    let len = if end - from < s.block { end - from } else { s.block };
     let last = from + len >= end;
     let (next, bytes) = job(z, s, data, from, len, none, more || !last);
-    if (last && from == start) {
+    if last && from == start {
       return bytes;
     }
     z = next;
     out = out.concat(bytes);
     from += len;
-    if (last) {
+    if last {
       break;
     }
   }
@@ -670,8 +670,8 @@ pub function blocks(s: Settings, data: u8[], start: i32, end: i32, more: bool): 
 // not depend on the count of workers.
 pub function parallel(s: Settings, data: u8[], all: Job[], procs: i32): u8[] {
   let count = all.len();
-  let workers = if (procs < count) { procs } else { count };
-  if (workers < 1) {
+  let workers = if procs < count { procs } else { count };
+  if workers < 1 {
     workers = 1;
   }
   let per = (count + workers - 1) / workers;
@@ -684,7 +684,7 @@ pub function parallel(s: Settings, data: u8[], all: Job[], procs: i32): u8[] {
 
 function runs(s: Settings, data: u8[], all: Job[], first: i32, per: i32): u8[][] {
   let count = all.len();
-  if (first + per >= count) {
+  if first + per >= count {
     return [run_jobs(s, data, all, first, count)];
   }
   let w = worker.spawn((): u8[] => run_jobs(s, data, all, first, first + per));

@@ -38,7 +38,7 @@ function glyphs_in(f: truetype.Font, platform: i32, encoding: i32, codes: [i32])
 }
 
 function has(f: truetype.Font, platform: i32, encoding: i32): string {
-  return if (f.has_map(platform, encoding)) { "map" } else { "none" };
+  return if f.has_map(platform, encoding) { "map" } else { "none" };
 }
 
 // A symbol font has a map of format 4 for the codes from F000, and a
@@ -95,7 +95,7 @@ function place_of(b: [u8], part: [u8]): i32 {
     for k in 0..part.len() {
       same = same && b[at + k] == part[k];
     }
-    if (same) {
+    if same {
       return at;
     }
   }
@@ -109,7 +109,7 @@ function test_glyph_above_the_count(): test.TestOutcome {
   // The head of the map of format 0: the format, a length of 262, and the
   // language.
   let at = place_of(data, [0u8, 0u8, 1u8, 6u8, 0u8, 0u8]);
-  if (at < 0) {
+  if at < 0 {
     return test.fail("the font has no map of format 0");
   }
   let Some(f) = truetype.parse_program(data.with(at + 6 + 65, 200u8).with(at + 6 + 66, 2u8)) else {
@@ -124,7 +124,7 @@ function names_of(data: u8[]): string {
     return "no font";
   };
   let names = f.glyph_names();
-  return if (names.len() == 0) { "none" } else { names.join(",") };
+  return if names.len() == 0 { "none" } else { names.join(",") };
 }
 
 // A `post` table of version 2 has a number for each glyph. A number below
@@ -136,7 +136,7 @@ function names_of(data: u8[]): string {
 function test_names(): test.TestOutcome {
   let data = bytes(truetype_program_vectors.named());
   let record = place_of(data, "post".bytes());
-  if (record < 0) {
+  if record < 0 {
     return test.fail("the font has no `post` table");
   }
   let at = data[record + 10] as i32 << 8 | data[record + 11] as i32;
@@ -165,7 +165,7 @@ function test_cut(): test.TestOutcome {
       if let Some(f) = truetype.parse_program(part) {
         count += 1;
         let used = f.glyph_in(3, 0, 0xf041) + f.glyph_in(1, 0, 65) + f.glyph(65) + f.path(1).verbs.len() + f.path(2).verbs.len() + f.glyph_names().len();
-        if (used < 0) {
+        if used < 0 {
           return test.fail("a glyph below 0");
         }
       }

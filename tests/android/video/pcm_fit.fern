@@ -9,7 +9,7 @@ pub const NO_MATCH: i32 = 2147483647;
 pub struct Fit { lag: i32, peak: i32, rms_milli: i64 }
 
 function difference(a: i32, b: i32): i32 {
-  return if (a > b) { a - b } else { b - a };
+  return if a > b { a - b } else { b - a };
 }
 
 // The peak difference when decoded frame `span.start + lag` holds the first
@@ -19,14 +19,14 @@ function peak_at(decoded: [i32], reference: [i32], plan: presentation.Plan, chan
   for span in plan.spans {
     let from = (span.start as i32 + lag) * channels;
     let count = (span.end - span.start) as i32 * channels;
-    if (from < 0 || count > decoded.len() - from) {
+    if from < 0 || count > decoded.len() - from {
       return NO_MATCH;
     }
     for i in 0..count {
       let value = difference(decoded[from + i], reference[span.output + i]);
-      if (value > peak) {
+      if value > peak {
         peak = value;
-        if (peak > bound) {
+        if peak > bound {
           return peak;
         }
       }
@@ -46,7 +46,7 @@ function rms_milli(decoded: [i32], reference: [i32], plan: presentation.Plan, ch
       count += 1i64;
     }
   }
-  if (count == 0i64) {
+  if count == 0i64 {
     return 0i64;
   }
   return ((squares as f64 / (count as f64)).sqrt() * 1000.0).round() as i64;
@@ -58,15 +58,15 @@ pub function fit(decoded: [i32], reference: [i32], plan: presentation.Plan, chan
   let best = peak_at(decoded, reference, plan, channels, 0, NO_MATCH - 1);
   let lag = 0;
   for candidate in -MAX_LAG..MAX_LAG + 1 {
-    if (candidate != 0 && best > 0) {
+    if candidate != 0 && best > 0 {
       let peak = peak_at(decoded, reference, plan, channels, candidate, best - 1);
-      if (peak < best) {
+      if peak < best {
         best = peak;
         lag = candidate;
       }
     }
   }
-  if (best == NO_MATCH) {
+  if best == NO_MATCH {
     return Err(frame.Truncated);
   }
   return Ok(Fit { lag: lag, peak: best, rms_milli: rms_milli(decoded, reference, plan, channels, lag) });

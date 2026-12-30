@@ -22,13 +22,13 @@ const CELL: i32 = 2000;
 pub enum Part { Button(i32), Hint(i32), Cell(i32), State }
 
 pub function part_of(id: i32): Part {
-  if (id >= CELL) {
+  if id >= CELL {
     return Cell(id - CELL);
   }
-  if (id >= HINT) {
+  if id >= HINT {
     return Hint(id - HINT);
   }
-  return if (id == STATE) { State } else { Button(id) };
+  return if id == STATE { State } else { Button(id) };
 }
 
 const GROUPS: string[] = ["Recent emoji", "Smileys", "People", "Animals and nature", "Food", "Travel", "Activities", "Symbols", "Flags"];
@@ -36,8 +36,8 @@ const GROUPS: string[] = ["Recent emoji", "Smileys", "People", "Animals and natu
 // The words that the screen reader says for the key `b`. It has its own
 // words for a letter, for a mark and for an emoji.
 pub function name(b: keys.Button, m: board.Model): string {
-  return match (b.key) {
-    keys.Shift => if (m.lock) { "Shift, locked" } else if (m.capital()) { "Shift, on" } else { "Shift" },
+  return match b.key {
+    keys.Shift => if m.lock { "Shift, locked" } else if m.capital() { "Shift, on" } else { "Shift" },
     keys.Delete => "Delete",
     keys.Space => "Space",
     keys.Mic => "Dictate",
@@ -47,11 +47,11 @@ pub function name(b: keys.Button, m: board.Model): string {
     keys.Stop => "Stop and type",
     keys.Cancel => "Cancel the dictation",
     keys.Faces => "Emoji",
-    keys.Tab(k) => GROUPS[k] + (if (m.tab() == k) { ", shown" } else { "" }),
-    keys.Clips => "Clipboard" + (if (m.pasting) { ", shown" } else { "" }),
-    keys.Clip(k) => (if (k < m.kept.len()) { "Kept text, " } else { "" }) + b.label,
+    keys.Tab(k) => GROUPS[k] + (if m.tab() == k { ", shown" } else { "" }),
+    keys.Clips => "Clipboard" + (if m.pasting { ", shown" } else { "" }),
+    keys.Clip(k) => (if k < m.kept.len() { "Kept text, " } else { "" }) + b.label,
     keys.Forget => "Clear the clipboard",
-    keys.Menu => if (m.menu) { "Close the menu" } else { "Menu" },
+    keys.Menu => if m.menu { "Close the menu" } else { "Menu" },
     keys.Setting(k) => settings.name(k) + ", " + m.prefs.value(k),
     keys.Hand(_) => "Keys at the " + b.label,
     _ => b.label,
@@ -62,7 +62,7 @@ pub function name(b: keys.Button, m: board.Model): string {
 // than a tap.
 function actions(l: language.Language, b: keys.Button): i32 {
   let typed = android.ACCESS_CLICK + android.ACCESS_KEY;
-  return match (b.key) {
+  return match b.key {
     keys.Letter(_) => with_long(l, b, typed),
     keys.Mark(_) => with_long(l, b, typed),
     keys.Emoji(_) => with_long(l, b, typed),
@@ -79,7 +79,7 @@ function actions(l: language.Language, b: keys.Button): i32 {
 }
 
 function with_long(l: language.Language, b: keys.Button, typed: i32): i32 {
-  return if (keys.alternates(l, b.key).len() > 0) { typed + android.ACCESS_LONG_CLICK } else { typed };
+  return if keys.alternates(l, b.key).len() > 0 { typed + android.ACCESS_LONG_CLICK } else { typed };
 }
 
 function item(id: i32, r: look.Rect, text: string, actions: i32): android.AccessItem {
@@ -97,7 +97,7 @@ pub function items(m: board.Model, hints: string[], popup: keys.Popup, w: i32, h
     out = out.append(item(k, shown[k].rect, name(shown[k], m), actions(m.language(), shown[k])));
   }
   let status = m.status();
-  if (status.len() > 0) {
+  if status.len() > 0 {
     out = out.append(item(STATE, shape.moved(keys.middle(shape.w, h)), status.to_ascii_lower(), 0));
   } else {
     for k in 0..hints.len() {
@@ -114,5 +114,5 @@ pub function items(m: board.Model, hints: string[], popup: keys.Popup, w: i32, h
 
 // The button that the item `k` shows, or None.
 pub function button(shown: keys.Button[], k: i32): Option[keys.Button] {
-  return if (k >= 0 && k < shown.len()) { Some(shown[k]) } else { None };
+  return if k >= 0 && k < shown.len() { Some(shown[k]) } else { None };
 }

@@ -9,7 +9,7 @@ import "aac_kernel_check" as ref;
 
 function fixture(): Result[u8[], string] {
   for vector in wavpack_smoke_vectors.all() {
-    if (vector.name == "seek-24-2-35") {
+    if vector.name == "seek-24-2-35" {
       return ref.unpack(vector.encoded);
     }
   }
@@ -18,12 +18,12 @@ function fixture(): Result[u8[], string] {
 
 function every_seek(): test.TestOutcome {
   for vector in wavpack_smoke_vectors.all() {
-    if (vector.name == "seek-24-2-35") {
+    if vector.name == "seek-24-2-35" {
       let positions: i64[] = [];
       for position in 0..36 {
         positions = positions.append(position as i64);
       }
-      return match (wavpack_file_check.run(vector, positions)) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+      return match wavpack_file_check.run(vector, positions) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
     }
   }
   return test.fail("missing fixture");
@@ -51,14 +51,14 @@ function index_ranges(): test.TestOutcome {
     return test.fail("inspect");
   };
   let entries = index.entries();
-  if (entries.len() != 3) {
+  if entries.len() != 3 {
     return test.fail("entry count");
   }
   let offset = 0i64;
   let position = 0i64;
   let frames = [16, 9, 10];
   for i in 0..3 {
-    if (entries[i].offset != offset || entries[i].position != position || entries[i].frames != frames[i]) {
+    if entries[i].offset != offset || entries[i].position != position || entries[i].frames != frames[i] {
       return test.fail("recorded range");
     }
     offset += entries[i].bytes as i64;
@@ -74,7 +74,7 @@ function read_error(index: file.Index, bytes: u8[]): Result[(), source.ReadError
   let seek = wavpack_file_check.seeker(position, calls, bytes.len());
   let cursor = file.reader(index);
   let output: i32[] = [];
-  while (true) {
+  while true {
     let file.Progress { state, event, samples } = cursor.step_into_with(seek, read, output)?;
     if let file.Output(_) = event {
       return Ok(());
@@ -95,7 +95,7 @@ function corrupt_group(): test.TestOutcome {
     return test.fail("inspect");
   };
   let at = index.entries()[0].bytes - 1;
-  return match (read_error(index, bytes.with(at, bytes[at] ^ 1u8))) { Err(source.ReadAudio(pcm.Checksum)) => test.pass(), _ => test.fail("corrupt group produced PCM") };
+  return match read_error(index, bytes.with(at, bytes[at] ^ 1u8)) { Err(source.ReadAudio(pcm.Checksum)) => test.pass(), _ => test.fail("corrupt group produced PCM") };
 }
 
 function truncated_group(): test.TestOutcome {
@@ -109,7 +109,7 @@ function truncated_group(): test.TestOutcome {
   for byte in bytes[:index.entries()[0].bytes - 1] {
     short = short.append(byte);
   }
-  return match (read_error(index, short)) { Err(source.ReadAudio(pcm.Truncated)) => test.pass(), _ => test.fail("short group produced PCM") };
+  return match read_error(index, short) { Err(source.ReadAudio(pcm.Truncated)) => test.pass(), _ => test.fail("short group produced PCM") };
 }
 
 function bad_seek(): test.TestOutcome {
@@ -125,7 +125,7 @@ function bad_seek(): test.TestOutcome {
     return test.fail("wrong seek position");
   }
   let failed = (_: i64): Result[i64, IoError] => Err(IoError.Interrupted);
-  return match (file.reader(index).step_into_with(failed, never_read, [])) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("seek I/O error category") };
+  return match file.reader(index).step_into_with(failed, never_read, []) { Err(source.ReadIo(IoError.Interrupted)) => test.pass(), _ => test.fail("seek I/O error category") };
 }
 
 function main(): i32 {

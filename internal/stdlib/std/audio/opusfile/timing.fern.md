@@ -29,35 +29,35 @@ pub struct Timing {
 pub struct Range { start: i32, end: i32, position: i64, granule: i64 }
 
 pub function create(pre_skip: i32): Result[Timing, pcm.AudioError] {
-  if (pre_skip < 0 || pre_skip > 65535) {
+  if pre_skip < 0 || pre_skip > 65535 {
     return Err(pcm.Header);
   }
   return Ok(Timing { pre_skip: pre_skip as i64, decoded: 0i64, initial: None, last_granule: -1i64, trim_at: None, page_end: 0i64 });
 }
 
 function first(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm.AudioError] {
-  if (eos) {
-    if (granule < t.pre_skip) {
+  if eos {
+    if granule < t.pre_skip {
       return Err(pcm.Header);
     }
-  } else if (granule < frames) {
+  } else if granule < frames {
     return Err(pcm.Header);
   }
-  return Ok(if (granule > frames) { granule - frames } else { 0i64 });
+  return Ok(if granule > frames { granule - frames } else { 0i64 });
 }
 
 function subsequent(t: Timing, granule: i64, frames: i64, eos: bool): Result[(), pcm.AudioError] {
   let Some(expected) = t.last_granule +? frames else {
     return Err(pcm.Limit);
   };
-  if (granule < t.last_granule || granule > expected || !eos && granule != expected) {
+  if granule < t.last_granule || granule > expected || !eos && granule != expected {
     return Err(pcm.Header);
   }
   return Ok(());
 }
 
 function page_initial(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm.AudioError] {
-  return match (t.initial) {
+  return match t.initial {
     None => first(t, granule, frames, eos),
     Some(value) => {
       subsequent(t, granule, frames, eos)?;
@@ -67,7 +67,7 @@ function page_initial(t: Timing, granule: i64, frames: i64, eos: bool): Result[i
 }
 
 pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timing, pcm.AudioError] {
-  if (granule < 0i64 || frames <= 0i64 || t.decoded != t.page_end) {
+  if granule < 0i64 || frames <= 0i64 || t.decoded != t.page_end {
     return Err(pcm.Header);
   }
   if let Some(_) = t.trim_at {
@@ -82,9 +82,9 @@ pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timin
 }
 
 function ending(t: Timing, granule: i64, initial: i64, eos: bool): Result[Option[i64], pcm.AudioError] {
-  if (eos) {
+  if eos {
     let kept = granule - initial;
-    if (kept < t.pre_skip) {
+    if kept < t.pre_skip {
       return Err(pcm.Header);
     }
     return Ok(Some(kept));
@@ -96,23 +96,23 @@ pub function advance(t: Timing, frames: i32): Result[(Timing, Range), pcm.AudioE
   let Some(initial) = t.initial else {
     return Err(pcm.Header);
   };
-  if (frames <= 0 || frames > 5760) {
+  if frames <= 0 || frames > 5760 {
     return Err(pcm.Header);
   }
   let Some(end) = t.decoded +? frames as i64 else {
     return Err(pcm.Limit);
   };
-  if (end > t.page_end) {
+  if end > t.page_end {
     return Err(pcm.Header);
   }
   return Ok((Timing { ...t, decoded: end }, samples(t, initial, end)?));
 }
 
 function samples(t: Timing, initial: i64, end: i64): Result[Range, pcm.AudioError] {
-  let start = if (t.decoded < t.pre_skip) { t.pre_skip } else { t.decoded };
-  let limit = match (t.trim_at) { Some(value) => if (value < end) { value } else { end }, None => end };
+  let start = if t.decoded < t.pre_skip { t.pre_skip } else { t.decoded };
+  let limit = match t.trim_at { Some(value) => if value < end { value } else { end }, None => end };
   let range = Range { start: 0, end: 0, position: 0i64, granule: 0i64 };
-  if (start < limit) {
+  if start < limit {
     let Some(granule) = initial +? start else {
       return Err(pcm.Limit);
     };
@@ -122,11 +122,11 @@ function samples(t: Timing, initial: i64, end: i64): Result[Range, pcm.AudioErro
 }
 
 pub function finish(t: Timing): Result[i64, pcm.AudioError] {
-  if (t.decoded != t.page_end) {
+  if t.decoded != t.page_end {
     return Err(pcm.Truncated);
   }
-  let end = match (t.trim_at) { Some(value) => value, None => t.decoded };
-  if (end < t.pre_skip) {
+  let end = match t.trim_at { Some(value) => value, None => t.decoded };
+  if end < t.pre_skip {
     return Err(pcm.Header);
   }
   return Ok(end - t.pre_skip);

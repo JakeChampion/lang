@@ -4,13 +4,13 @@ function __fern_profile_sort(base: usize): () {
   let n = __load_i64(tab) as usize;
   let rows: usize = tab + 16;
   let gap: usize = n / 2;
-  while (gap > 0) {
+  while gap > 0 {
     let i: usize = gap;
-    while (i < n) {
+    while i < n {
       let addr = __load_i64(rows + i * 16) as usize;
       let call = __load_i64(rows + i * 16 + 8) as usize;
       let j: usize = i;
-      while (j >= gap && __load_i64(rows + (j - gap) * 16) as usize > addr) {
+      while j >= gap && __load_i64(rows + (j - gap) * 16) as usize > addr {
         __raw_store_ptr(rows + j * 16, 0, __load_i64(rows + (j - gap) * 16) as usize);
         __raw_store_ptr(rows + j * 16, 1, __load_i64(rows + (j - gap) * 16 + 8) as usize);
         j -= gap;

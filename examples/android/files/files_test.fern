@@ -36,7 +36,7 @@ import "std/clock";
 
 function test_fonts(): text.Fonts {
   let dir = "examples/android/paper/testfonts";
-  if (read_file_bytes(dir + "/Roboto-Regular.ttf").is_err()) {
+  if read_file_bytes(dir + "/Roboto-Regular.ttf").is_err() {
     dir = "../paper/testfonts";
   }
   let weights = [400, 500, 700];
@@ -63,7 +63,7 @@ function fixture(): string {
 
 // The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
-  return match (s.link) {
+  return match s.link {
     store.Smb(x) => x,
     _ => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
   };
@@ -75,10 +75,10 @@ function nas(): files.Saved {
 
 // The decoder of the tests: bytes that start with 1 are a red tile.
 function tile(bytes: u8[]): Option[draw.Image] {
-  if (bytes.len() > 8 && bytes[0] == 137u8) {
+  if bytes.len() > 8 && bytes[0] == 137u8 {
     return png.decode_rgba8(bytes, 1000000).ok().map((img: png.Image): draw.Image => draw.Image { width: img.width, height: img.height, pixels: img.rgba });
   }
-  if (bytes.len() == 0 || bytes[0] != 1u8) {
+  if bytes.len() == 0 || bytes[0] != 1u8 {
     return None;
   }
   let pixels: u8[] = [];
@@ -94,14 +94,14 @@ function tile(bytes: u8[]): Option[draw.Image] {
 // the password "sesame".
 function leaf_of(path: string, at: i32, wide: i32, password: string): files.Paper {
   let bytes = read_file_bytes(path).unwrap_or([]);
-  if (bytes.len() < 4 || bytes[0] != 37u8 || at < 0 || at > 2) {
+  if bytes.len() < 4 || bytes[0] != 37u8 || at < 0 || at > 2 {
     return files.Unread;
   }
-  if (utf8.from_bytes_lossy(bytes).contains("/Encrypt") && password != "sesame") {
+  if utf8.from_bytes_lossy(bytes).contains("/Encrypt") && password != "sesame" {
     return files.Locked;
   }
   let pixels = [at as u8];
-  while (pixels.len() < 24) {
+  while pixels.len() < 24 {
     pixels = pixels.append(255u8);
   }
   return files.Sheet(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 });
@@ -124,18 +124,18 @@ function apps_of(dir: string): apps.App[] {
 function film_of(dir: string, playing: Cell[bool], at: Cell[i64], command: i32, uri: string, ms: i64): files.Film {
   let log = read_file(dir + "/.film").unwrap_or("") + command.to_string() + " ";
   let wrote = write_file(dir + "/.film", log);
-  if (command == files.FILM_OPEN) {
+  if command == files.FILM_OPEN {
     playing.set(false);
     at.set(0i64);
     return files.Film { ok: !uri.contains("broken"), at: 0i64, long: 0i64, playing: false };
   }
-  if (command == files.FILM_START) {
+  if command == files.FILM_START {
     playing.set(true);
   }
-  if (command == files.FILM_PAUSE || command == files.FILM_CLOSE) {
+  if command == files.FILM_PAUSE || command == files.FILM_CLOSE {
     playing.set(false);
   }
-  if (command == files.FILM_SEEK) {
+  if command == files.FILM_SEEK {
     at.set(ms);
   }
   return files.Film { ok: true, at: at.get(), long: 60000i64, playing: playing.get() };
@@ -154,7 +154,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     play: (address: string, name: string): bool => write_file(dir + "/.played", address + " " + name).is_ok(),
     busy: (text: string): bool => write_file(dir + "/.busy", read_file(dir + "/.busy").unwrap_or("") + "[" + text + "]").is_ok(),
     share: (path: string): bool => write_file(dir + "/.shared", path).is_ok(),
-    open: (path: string, choose: bool): bool => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
+    open: (path: string, choose: bool): bool => !path.ends_with(".jpg") && write_file(dir + (if choose { "/.chosen" } else { "/.opened" }), path).is_ok(),
     install: (path: string): bool => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
     installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64, signer: read_file(dir + "/.signer-" + package).unwrap_or("") }),
@@ -187,29 +187,29 @@ function test_browse(): test.TestOutcome {
   let dir = fixture();
   let s = simulator(dir, [nas()]);
   preview(s, "01-home");
-  if (!sim.shows(s, "Phone storage") || !sim.shows(s, "Films") || !sim.shows(s, "smb://192.168.1.20/media")) {
+  if !sim.shows(s, "Phone storage") || !sim.shows(s, "Films") || !sim.shows(s, "smb://192.168.1.20/media") {
     return test.fail("the home screen must show the storage and the saved server");
   }
   s = done(sim.tap(s, "Phone storage"));
   preview(s, "02-folder");
-  if (names(s) != "Download,Music,notes.txt,photo.jpg") {
+  if names(s) != "Download,Music,notes.txt,photo.jpg" {
     return test.fail("the folder shows " + names(s));
   }
   s = sim.tap(s, "Hidden: off");
-  if (names(s) != "Download,Music,.secret,notes.txt,photo.jpg") {
+  if names(s) != "Download,Music,.secret,notes.txt,photo.jpg" {
     return test.fail("with hidden files the folder shows " + names(s));
   }
   s = sim.tap(s, "Sort order · Name");
-  if (names(s) != "Download,Music,notes.txt,photo.jpg,.secret") {
+  if names(s) != "Download,Music,notes.txt,photo.jpg,.secret" {
     return test.fail("by size the folder shows " + names(s));
   }
   s = sim.type_in(s, "filter", "NOTE");
-  if (names(s) != "notes.txt") {
+  if names(s) != "notes.txt" {
     return test.fail("the filter shows " + names(s));
   }
   s = sim.type_in(s, "filter", "");
   s = done(sim.tap(s, "Download"));
-  if (names(s) != "old" || !sim.shows(s, "Phone storage / Download")) {
+  if names(s) != "old" || !sim.shows(s, "Phone storage / Download") {
     return test.fail("the Download folder shows " + names(s));
   }
   s = done(sim.back(s));
@@ -225,7 +225,7 @@ function test_copy_and_move(): test.TestOutcome {
   s = sim.hold(s, "notes.txt");
   s = sim.tap(s, "photo.jpg");
   preview(s, "03-selection");
-  if (!sim.shows(s, "2 selected")) {
+  if !sim.shows(s, "2 selected") {
     return test.fail("a long press must start a selection");
   }
   s = sim.tap(s, "Copy");
@@ -235,10 +235,10 @@ function test_copy_and_move(): test.TestOutcome {
   for i in 0..6 {
     s = done(s);
   }
-  if (names(s) != "notes.txt,photo.jpg" || read_file(dir + "/Music/notes.txt").unwrap_or("") != "Buy milk.\nCall the plumber.\n") {
+  if names(s) != "notes.txt,photo.jpg" || read_file(dir + "/Music/notes.txt").unwrap_or("") != "Buy milk.\nCall the plumber.\n" {
     return test.fail("the copy gave " + names(s));
   }
-  if (stat(dir + "/notes.txt").is_err()) {
+  if stat(dir + "/notes.txt").is_err() {
     return test.fail("a copy must keep the source");
   }
   // The same items again get new names.
@@ -258,13 +258,13 @@ function test_folder_rename_delete(): test.TestOutcome {
   s = sim.tap(s, "New folder");
   s = sim.type_in(s, "name", "Music");
   s = sim.tap(s, "Save");
-  if (!sim.shows(s, "That name is in use already.")) {
+  if !sim.shows(s, "That name is in use already.") {
     return test.fail("a name in use must give a note");
   }
   s = sim.type_in(s, "name", "Trips");
   preview(s, "05-new-folder");
   s = done(sim.tap(s, "Save"));
-  if (stat(dir + "/Trips").is_err() || names(s) != "Download,Music,Trips,notes.txt,photo.jpg") {
+  if stat(dir + "/Trips").is_err() || names(s) != "Download,Music,Trips,notes.txt,photo.jpg" {
     return test.fail("the new folder is not there: " + names(s));
   }
   s = sim.tap(s, "notes.txt");
@@ -272,18 +272,18 @@ function test_folder_rename_delete(): test.TestOutcome {
   s = sim.tap(s, "Rename");
   s = sim.type_in(s, "name", "todo.txt");
   s = done(sim.tap(s, "Save"));
-  if (stat(dir + "/todo.txt").is_err() || stat(dir + "/notes.txt").is_ok()) {
+  if stat(dir + "/todo.txt").is_err() || stat(dir + "/notes.txt").is_ok() {
     return test.fail("the rename did not move the file");
   }
   s = sim.tap(s, "todo.txt");
   s = done(sim.tap(s, "Preview as text"));
   preview(s, "07-text");
-  if (!sim.shows(s, "Buy milk.")) {
+  if !sim.shows(s, "Buy milk.") {
     return test.fail("the preview must show the text of the file");
   }
   s = sim.back(s);
   s = sim.tap(s, "Delete");
-  if (stat(dir + "/todo.txt").is_err() || !sim.says(s, "Confirm delete")) {
+  if stat(dir + "/todo.txt").is_err() || !sim.says(s, "Confirm delete") {
     return test.fail("the first tap of Delete must only ask");
   }
   s = done(sim.tap(s, "Confirm delete"));
@@ -302,7 +302,7 @@ function test_folder_rename_delete(): test.TestOutcome {
 function far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[files.Model, files.Msg] {
   let next = s;
   for i in 0..6 {
-    if (sim.place_of(next, label, 0).is_some()) {
+    if sim.place_of(next, label, 0).is_some() {
       break;
     }
     next = sim.settle(sim.drag(next, 360, 1200, 360, 400, 800i64));
@@ -319,7 +319,7 @@ function test_proof_of_a_copy(): test.TestOutcome {
   let s = simulator(dir, []);
   s = sim.tap(far(s, "Off"), "Off");
   s = far(s, "On");
-  if (!sim.shows(s, "On")) {
+  if !sim.shows(s, "On") {
     return test.fail("the setting must show On");
   }
   for i in 0..6 {
@@ -333,7 +333,7 @@ function test_proof_of_a_copy(): test.TestOutcome {
   for i in 0..6 {
     s = done(s);
   }
-  if (!sim.shows(s, "Copied.") || read_file(dir + "/Music/notes.txt").unwrap_or("") != "Buy milk.\nCall the plumber.\n") {
+  if !sim.shows(s, "Copied.") || read_file(dir + "/Music/notes.txt").unwrap_or("") != "Buy milk.\nCall the plumber.\n" {
     return test.fail("a copy with the check must end: " + names(s));
   }
   let step = store.Step { from: dir + "/notes.txt", to: dir + "/Music/notes.txt", size: 0i64, dir: false };
@@ -349,7 +349,7 @@ function test_servers(): test.TestOutcome {
   s = sim.tap(s, "Add a server");
   preview(s, "08-server");
   s = tap_far(s, "Save");
-  if (s.shell.app.fault != "Give the address.") {
+  if s.shell.app.fault != "Give the address." {
     return test.fail("a server with no address must give a note");
   }
   s = sim.type_in(s, "host", "nas.local");
@@ -358,14 +358,14 @@ function test_servers(): test.TestOutcome {
   s = sim.type_in(s, "password", "secret");
   s = tap_far(s, "Save");
   let saved = s.shell.app.servers;
-  if (saved.len() != 1 || saved[0].name != "media on nas.local" || smb_of(saved[0]).password != "secret" || read_file(dir + "/.saved").unwrap_or("") != "1") {
+  if saved.len() != 1 || saved[0].name != "media on nas.local" || smb_of(saved[0]).password != "secret" || read_file(dir + "/.saved").unwrap_or("") != "1" {
     return test.fail("the app did not save the server");
   }
   // An empty share is the top of the server, and so is a "/".
   let bare = smb.Server { host: "nas.local", port: 445, share: "", user: "", password: "", domain: "" };
   for (share, want) in [("", "nas.local|"), ("/", "nas.local|"), ("/media/", "media on nas.local|media"), ("media/Films", "Films on nas.local|media/Films")] {
     let got = files.checked(files.Saved { name: "", link: store.Smb(smb.Server { ...bare, share: share }) }).map((x: files.Saved): string => x.name + "|" + smb_of(x).share).unwrap_or("");
-    if (got != want) {
+    if got != want {
       return test.fail("the share \"" + share + "\" gave " + got);
     }
   }
@@ -374,22 +374,22 @@ function test_servers(): test.TestOutcome {
   s = sim.type_in(s, "host", "nas.local:4450");
   s = tap_far(s, "Save");
   let moved = s.shell.app.servers;
-  if (moved.len() != 1 || smb_of(moved[0]).host != "nas.local" || smb_of(moved[0]).port != 4450) {
+  if moved.len() != 1 || smb_of(moved[0]).host != "nas.local" || smb_of(moved[0]).port != 4450 {
     return test.fail("an address with a port did not give the port");
   }
   s = sim.tap(s, "Edit media on nas.local");
-  if (smb_of(s.shell.app.draft).host != "nas.local:4450") {
+  if smb_of(s.shell.app.draft).host != "nas.local:4450" {
     return test.fail("the form did not show the port of the server");
   }
   s = sim.type_in(s, "host", "nas.local");
   s = tap_far(s, "Save");
-  if (smb_of(s.shell.app.servers[0]).port != 445) {
+  if smb_of(s.shell.app.servers[0]).port != 445 {
     return test.fail("an address with no port did not give the port of SMB");
   }
   let plain = smb.Server { host: "", port: 445, share: "x", user: "", password: "", domain: "" };
   for text in ["nas.local:", ":445", "nas.local:0", "nas.local:70000", "fe80::1", "nas.local:smb"] {
     let kept = files.addressed(smb.Server { ...plain, host: text });
-    if (kept.host != text || kept.port != 445) {
+    if kept.host != text || kept.port != 445 {
       return test.fail("the address " + text + " must stay as it is");
     }
   }
@@ -418,7 +418,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // The name, the address, the user and the password of a saved WebDAV
 // server, or "smb".
 function dav_text(saved: files.Saved): string {
-  return match (saved.link) {
+  return match saved.link {
     store.Dav(x) => saved.name + "|" + x.url + "|" + x.user + "|" + x.password,
     _ => "other",
   };
@@ -437,13 +437,13 @@ function test_dav_server(): test.TestOutcome {
   s = sim.type_in(s, "url", "nas.local/home");
   s = sim.type_in(s, "password", "secret");
   s = tap_far(s, "Save");
-  if (s.shell.app.fault != "Give the address of the WebDAV folder, with https://.") {
+  if s.shell.app.fault != "Give the address of the WebDAV folder, with https://." {
     return test.fail("an address with no scheme must give a note, not " + s.shell.app.fault);
   }
   s = sim.type_in(s, "url", "https://nas.local:5006/home/");
   s = tap_far(s, "Save");
   let saved = s.shell.app.servers;
-  let shown = if (saved.len() == 1) { dav_text(saved[0]) } else { "none" };
+  let shown = if saved.len() == 1 { dav_text(saved[0]) } else { "none" };
   let listed = sim.shows(s, "https://nas.local:5006/home/");
   let removed = remove_dir_all(dir);
   return all_of([
@@ -467,11 +467,11 @@ function test_trust_certificate(): test.TestOutcome {
   preview(s, "20-untrusted");
   let shown = sim.shows(s, "0A:FF:10") && s.shell.app.fault == dav.UNTRUSTED;
   s = sim.tap(s, "Trust this certificate");
-  let pin = match (s.shell.app.servers[0].link) {
+  let pin = match s.shell.app.servers[0].link {
     store.Dav(x) => x.pin,
     _ => "other",
   };
-  let place_pin = match (s.shell.app.place) {
+  let place_pin = match s.shell.app.place {
     store.Remote(store.Dav(x)) => x.pin,
     _ => "none",
   };
@@ -487,7 +487,7 @@ function test_trust_certificate(): test.TestOutcome {
 // The address, the folder, the user and the pin of a saved SSH or FTP
 // server.
 function host_text(saved: files.Saved): string {
-  return match (saved.link) {
+  return match saved.link {
     store.Sftp(x) => saved.name + "|sftp|" + x.host + "|" + x.port.to_string() + "|" + x.root + "|" + x.user + "|" + x.password + "|" + x.pin,
     store.Ftp(x) => saved.name + "|ftp|" + x.host + "|" + x.port.to_string() + "|" + x.root + "|" + x.user + "|" + x.password,
     _ => "other",
@@ -515,8 +515,8 @@ function test_s3_server(): test.TestOutcome {
   s = sim.type_in(far(s, "Access key"), "user", "AKIAEXAMPLE");
   s = sim.type_in(s, "password", "sec/ret+1");
   s = tap_far(s, "Save");
-  let saved = if (s.shell.app.servers.len() == 1) {
-    match (s.shell.app.servers[0].link) {
+  let saved = if s.shell.app.servers.len() == 1 {
+    match s.shell.app.servers[0].link {
       store.S3(x) => s.shell.app.servers[0].name + "|" + x.url + "|" + x.region + "|" + x.bucket + "|" + x.key + "|" + x.secret,
       _ => "other",
     }
@@ -541,7 +541,7 @@ function test_nfs_server(): test.TestOutcome {
   preview(s, "52-nfs-server");
   // The search for servers asks the port of the kind of the server.
   let ports = [files.scan_port(s.shell.app.draft), files.scan_port(nas()), files.scan_port(files.kind_of(nas(), files.KIND_SFTP)), files.scan_port(files.kind_of(nas(), files.KIND_FTP))].map((x: i32): string => x.to_string()).join(" ");
-  if (ports != "111 445 22 21" || !sim.shows(s, "Find servers")) {
+  if ports != "111 445 22 21" || !sim.shows(s, "Find servers") {
     return test.fail("the ports of the search were " + ports);
   }
   s = sim.type_in(s, "host", "nas.local");
@@ -549,8 +549,8 @@ function test_nfs_server(): test.TestOutcome {
   let no_export = s.shell.app.fault;
   s = sim.type_in(sim.type_in(s, "root", "/volume1/files"), "user", "1026");
   s = tap_far(s, "Save");
-  let kept = if (s.shell.app.servers.len() == 1) {
-    match (s.shell.app.servers[0].link) {
+  let kept = if s.shell.app.servers.len() == 1 {
+    match s.shell.app.servers[0].link {
       store.Nfs(x) => x.host + " " + x.port.to_string() + " " + x.export + " " + x.uid.to_string() + " " + x.gid.to_string() + " " + s.shell.app.servers[0].name,
       _ => "other",
     }
@@ -579,10 +579,10 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
   s = sim.type_in(s, "user", "jo");
   s = sim.type_in(s, "root", "/srv/films/");
   s = tap_far(s, "Save");
-  let secure = if (s.shell.app.servers.len() == 1) { host_text(s.shell.app.servers[0]) } else { "none" };
+  let secure = if s.shell.app.servers.len() == 1 { host_text(s.shell.app.servers[0]) } else { "none" };
   let listed = sim.shows(s, "sftp://nas.local:2222/srv/films");
   s = sim.send(s, files.EditServer(0));
-  let again = match (s.shell.app.draft.link) {
+  let again = match s.shell.app.draft.link {
     store.Sftp(x) => x.host,
     _ => "other",
   };
@@ -597,15 +597,15 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
   let no_address = s.shell.app.fault;
   s = sim.type_in(s, "host", "ftp.example");
   s = tap_far(s, "Save");
-  let plain = if (s.shell.app.servers.len() == 2) { host_text(s.shell.app.servers[1]) } else { "none" };
-  let encrypted = sim.shows(s, "ftps://ftp.example/~") && match (s.shell.app.servers[1].link) {
+  let plain = if s.shell.app.servers.len() == 2 { host_text(s.shell.app.servers[1]) } else { "none" };
+  let encrypted = sim.shows(s, "ftps://ftp.example/~") && match s.shell.app.servers[1].link {
     store.Ftp(x) => x.secure,
     _ => false,
   };
   // A server with no TLS: the form warns. The note is below the screen,
   // and it has more than one line.
   let form = tap_far(sim.send(s, files.EditServer(1)), "Encrypt with TLS, on");
-  let off = match (form.shell.app.draft.link) {
+  let off = match form.shell.app.draft.link {
     store.Ftp(x) => !x.secure,
     _ => false,
   };
@@ -639,12 +639,12 @@ function test_trust_key(): test.TestOutcome {
   let shown = sim.shows(s, "SHA256:Cv8Q") && s.shell.app.fault == ssh.UNTRUSTED;
   s = sim.tap(s, "Trust this key");
   let pin = host_text(s.shell.app.servers[0]);
-  let place_pin = match (s.shell.app.place) {
+  let place_pin = match s.shell.app.place {
     store.Remote(store.Sftp(x)) => x.pin,
     _ => "none",
   };
   s = sim.send(sim.send(s, files.EditServer(0)), files.Draft(1, "127.0.0.2"));
-  let moved = match (s.shell.app.draft.link) {
+  let moved = match s.shell.app.draft.link {
     store.Sftp(x) => x.host + "|" + x.pin,
     _ => "other",
   };
@@ -751,8 +751,8 @@ function test_usage(): test.TestOutcome {
   let twins = u.twins.map((t: usage.Twins): string => t.paths.join(" = ")).join("; ");
   let shown = sim.shows(s, "8.7 KB in 5 files") && sim.shows(s, "Largest files") && sim.shows(s, "Copies");
   // The person keeps the second file of the group, not the first one.
-  let second = if (u.twins.len() == 1 && u.twins[0].paths.len() == 2) { u.twins[0].paths[1] } else { "" };
-  let first = if (second.len() > 0) { u.twins[0].paths[0] } else { "" };
+  let second = if u.twins.len() == 1 && u.twins[0].paths.len() == 2 { u.twins[0].paths[1] } else { "" };
+  let first = if second.len() > 0 { u.twins[0].paths[0] } else { "" };
   s = sim.tap(s, "Keep " + second);
   s = sim.tap(s, "Delete the copy · 2.9 KB");
   let confirm = "Confirm: keep " + store.base(second);
@@ -1075,7 +1075,7 @@ function test_sync(): test.TestOutcome {
 // The status of a PUT request that sends `text` as the bytes of a file
 // from the byte `at`.
 function sent(url: string, at: i64, text: string): string {
-  return match (fetch.send(fetch.request("PUT", url).with_header("X-At", at.to_string()).with_text(text))) {
+  return match fetch.send(fetch.request("PUT", url).with_header("X-At", at.to_string()).with_text(text)) {
     Ok(reply) => reply.status.to_string(),
     Err(e) => e.message(),
   };
@@ -1084,7 +1084,7 @@ function sent(url: string, at: i64, text: string): string {
 function fetched(url: string): string {
   let last = "";
   for i in 0..30 {
-    match (fetch.send(fetch.get(url))) {
+    match fetch.send(fetch.get(url)) {
       Ok(reply) => {
         return reply.status.to_string() + " " + utf8.from_bytes_lossy(reply.body.bytes());
       },
@@ -1106,7 +1106,7 @@ function test_link(): test.TestOutcome {
   // The server runs until Stop, so the test does not wait for the job.
   s = sim.tap(s, "Share as a link on this network");
   let link = s.shell.app.link;
-  if (link.len() == 0) {
+  if link.len() == 0 {
     let removed = remove_dir_all(dir);
     return test.assert_eq(s.shell.app.fault, "The phone is not on a network.");
   }
@@ -1169,7 +1169,7 @@ function test_serve_folder(): test.TestOutcome {
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
   s = sim.tap(s, "Serve this folder to the network");
   let link = s.shell.app.link;
-  if (link.len() == 0) {
+  if link.len() == 0 {
     let removed = remove_dir_all(dir);
     return test.assert_eq(s.shell.app.fault, "The phone is not on a network.");
   }
@@ -1190,7 +1190,7 @@ function test_serve_folder(): test.TestOutcome {
   let kept = sent(takes + "notes.txt", 0i64, "gone") + " " + sent(takes + ".hidden", 0i64, "x") + " " + sent(takes + "no-such-folder/up.txt", 0i64, "x");
   // The old server ends when its open connections are idle.
   let waits = 0;
-  while (waits < 100 && fetch.send(fetch.get(link)).is_ok()) {
+  while waits < 100 && fetch.send(fetch.get(link)).is_ok() {
     clock.sleep_millis(100i64);
     waits += 1;
   }
@@ -1220,7 +1220,7 @@ function packed_as(dir: string, to: string, parts: (string, u8[])[]): bool {
   for part in parts {
     let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file_bytes(top + "/" + part.0, part.1).is_ok();
     let first = part.0.split("/")[0];
-    if (!tops.contains(first)) {
+    if !tops.contains(first) {
       tops = tops.append(first);
     }
   }
@@ -1346,7 +1346,7 @@ function test_change_picture(): test.TestOutcome {
   let note = s.shell.app.note;
   let saved = png.decode_rgba8(read_file_bytes(dir + "/pic edited (2).png").unwrap_or([]), 1000).ok();
   let want = retouch.apply_all(retouch.Pixels { width: 3, height: 2, rgba: pixels }, [retouch.Right, retouch.Mirror]);
-  let same = match (saved) {
+  let same = match saved {
     Some(img) => img.width == 2 && img.height == 3 && img.rgba == want.rgba,
     None => false,
   };
@@ -1452,7 +1452,7 @@ function test_apk_signer_note(): test.TestOutcome {
     let text = files.signer_text(s.shell.app.apk.unwrap_or(apkinfo.Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [], signer: "" }), s.shell.app.have);
     // The simulator tells the first line of a text that takes two lines.
     let shown = sim.spoken(s).any((line: string): bool => line.len() > 20 && text.starts_with(line));
-    return text + (if (shown) { " (shown)" } else { "" });
+    return text + (if shown { " (shown)" } else { "" });
   };
   let plain = look("plain.apk");
   let new_app = look("signed.apk");
@@ -1588,7 +1588,7 @@ function test_search_the_phone(): test.TestOutcome {
   let open = sim.shows(s, "Close the search");
   s = done(sim.tap(s, "Close the search"));
   let closed = sim.shows(s, "Phone storage") && s.shell.app.everywhere.len() == 0;
-  let fresh = s.shell.app.hits.map((e: smb.Entry): string => e.name.drop(dir.len()) + (if (e.dir) { "/" } else { "" })).join(",");
+  let fresh = s.shell.app.hits.map((e: smb.Entry): string => e.name.drop(dir.len()) + (if e.dir { "/" } else { "" })).join(",");
   let removed = remove_dir_all(dir);
   return all_of([
     test.assert_eq(built, true),
@@ -1680,7 +1680,7 @@ function test_ssh_key(): test.TestOutcome {
   s = done(sim.tap(s, "SFTP server"));
   let none = sim.shows(s, "Make a key") && !sim.says(s, "Public key");
   s = done(sim.tap(s, "Make a key"));
-  let key = match (s.shell.app.draft.link) {
+  let key = match s.shell.app.draft.link {
     store.Sftp(x) => x.key,
     _ => "",
   };
@@ -1691,7 +1691,7 @@ function test_ssh_key(): test.TestOutcome {
   s = sim.type_in(s, "host", "nas.local");
   s = sim.type_in(s, "user", "jo");
   s = done(tap_far(s, "Save"));
-  let kept = s.shell.app.servers.len() == 1 && match (s.shell.app.servers[0].link) {
+  let kept = s.shell.app.servers.len() == 1 && match s.shell.app.servers[0].link {
     store.Sftp(x) => x.key == key && x.password.len() == 0,
     _ => false,
   };
@@ -1709,13 +1709,13 @@ function test_picture_and_select_all(): test.TestOutcome {
   s = sim.tap(s, "photo.jpg");
   s = done(sim.tap(s, "View picture"));
   preview(s, "11-picture");
-  if (!sim.says(s, "Picture photo.jpg") || !sim.shows(s, "4 × 2 shown")) {
+  if !sim.says(s, "Picture photo.jpg") || !sim.shows(s, "4 × 2 shown") {
     return test.fail("the picture of the file must show");
   }
   s = sim.back(sim.back(s));
   s = sim.tap(s, "broken.png");
   s = done(sim.tap(s, "View picture"));
-  if (!sim.shows(s, "The app cannot read this image.")) {
+  if !sim.shows(s, "The app cannot read this image.") {
     return test.fail("a file that is not an image must give a note");
   }
   s = sim.back(sim.back(s));
@@ -1748,11 +1748,11 @@ function test_install(): test.TestOutcome {
   s = done(sim.tap(s, "app.apk"));
   preview(s, "12-apk");
   for want in ["Package dev.fern.sample", "Version 2.5 · code 7", "Needs Android 11 or later", "Asks for 2 permissions: CAMERA, INTERNET"] {
-    if (!sim.says(s, want)) {
+    if !sim.says(s, want) {
       return test.fail("the screen of an APK does not show: " + want);
     }
   }
-  if (sim.says(s, "Open") || sim.says(s, "Preview as text") || !sim.says(s, "Install")) {
+  if sim.says(s, "Open") || sim.says(s, "Preview as text") || !sim.says(s, "Install") {
     return test.fail("the screen of an APK must offer Install in the place of Open");
   }
   s = sim.tap(s, "Install");
@@ -1795,7 +1795,7 @@ function test_bundle(): test.TestOutcome {
   s = done(sim.tap(s, "game.xapk"));
   preview(s, "14-bundle");
   for want in ["Package dev.fern.sample", "Version 2.5 · code 7", "Bundle of 2", "Does not install 2 for other phones", "Copies 1 data files to the storage", "Install"] {
-    if (!sim.says(s, want)) {
+    if !sim.says(s, want) {
       return test.fail("the screen of a bundle does not show: " + want);
     }
   }
@@ -1858,7 +1858,7 @@ function test_sum(): test.TestOutcome {
   s = done(sim.tap(s, "SHA-256 sum"));
   let sum = store.sha256(store.Local, dir + "/notes.txt").unwrap_or("");
   preview(s, "13-sum");
-  if (sum.len() != 64 || !sim.says(s, "Sum " + sum)) {
+  if sum.len() != 64 || !sim.says(s, "Sum " + sum) {
     return test.fail("the screen of a file does not show its sum " + sum);
   }
   s = sim.type_in(s, "expect", "0123");
@@ -1880,7 +1880,7 @@ function test_pins_recent_and_prefs(): test.TestOutcome {
   s = sim.tap(s, "Sort order · Name");
   s = done(sim.tap(s, "Download"));
   s = sim.tap(s, "Pin");
-  if (!sim.says(s, "Unpin")) {
+  if !sim.says(s, "Unpin") {
     return test.fail("a pinned folder must offer Unpin");
   }
   s = done(sim.back(s));
@@ -1891,7 +1891,7 @@ function test_pins_recent_and_prefs(): test.TestOutcome {
   // A new start of the app has the same preferences.
   let t = simulator(dir, []);
   preview(t, "13-pins");
-  if (t.shell.app.sort != 1 || !sim.says(t, "Pinned Download") || !sim.says(t, "Recent notes.txt")) {
+  if t.shell.app.sort != 1 || !sim.says(t, "Pinned Download") || !sim.says(t, "Recent notes.txt") {
     return test.fail("the next start must have the sort order, the pin and the recent file");
   }
   t = done(sim.tap(t, "Pinned Download"));
@@ -1909,7 +1909,7 @@ function test_search_below(): test.TestOutcome {
   s = sim.type_in(s, "filter", "NOTES");
   s = done(sim.tap(s, "Search the folders below"));
   preview(s, "14-search");
-  if (names(s) != "Download/old/Notes of May.txt,notes.txt") {
+  if names(s) != "Download/old/Notes of May.txt,notes.txt" {
     return test.fail("the search found " + names(s));
   }
   s = sim.tap(s, "Download/old/Notes of May.txt");
@@ -1941,11 +1941,11 @@ function test_zip_and_extract(): test.TestOutcome {
   s = sim.hold(s, "Download");
   s = sim.tap(s, "notes.txt");
   s = done(sim.tap(s, "Zip"));
-  if (names(s) != "Download,Music,Phone storage.zip,notes.txt,photo.jpg" && !names(s).contains(".zip")) {
+  if names(s) != "Download,Music,Phone storage.zip,notes.txt,photo.jpg" && !names(s).contains(".zip") {
     return test.fail("the archive is not in the folder: " + names(s));
   }
   let archive = files.shown(s.shell.app).filter((e: smb.Entry): bool => e.name.ends_with(".zip"));
-  if (archive.len() != 1 || archive[0].size >= big.len() as i64) {
+  if archive.len() != 1 || archive[0].size >= big.len() as i64 {
     return test.fail("the archive must be smaller than its text");
   }
   s = sim.tap(s, archive[0].name);
@@ -2141,13 +2141,13 @@ function test_server_thumbs(): test.TestOutcome {
   let on_phone = files.thumb_names(local);
   let in_list = files.thumb_names(remote);
   let in_grid = files.thumb_names(gridded);
-  if (on_phone.len() != 31 || !on_phone.contains("big.jpg")) {
+  if on_phone.len() != 31 || !on_phone.contains("big.jpg") {
     return test.fail("a folder of the phone must wait for 31 pictures, not " + on_phone.len().to_string());
   }
-  if (in_list.len() != 0) {
+  if in_list.len() != 0 {
     return test.fail("a server folder in the list must wait for no picture");
   }
-  if (in_grid.len() != 24 || in_grid.contains("big.jpg") || in_grid.contains("notes.txt")) {
+  if in_grid.len() != 24 || in_grid.contains("big.jpg") || in_grid.contains("notes.txt") {
     return test.fail("a server folder in the grid must wait for 24 small pictures: " + in_grid.join(","));
   }
   let toggled = files.update(remote, files.ToggleGrid);
@@ -2167,7 +2167,7 @@ function test_background_and_retry(): test.TestOutcome {
     s = done(s);
   }
   let said = read_file(dir + "/.busy").unwrap_or("");
-  if (!said.contains("[Copying 1 of 1]") || !said.ends_with("[]")) {
+  if !said.contains("[Copying 1 of 1]") || !said.ends_with("[]") {
     return test.fail("the copy told Android: " + said);
   }
   s = sim.hold(s, "notes.txt");
@@ -2221,17 +2221,17 @@ function test_trash(): test.TestOutcome {
   s = sim.tap(s, "photo.jpg");
   s = sim.tap(s, "Delete");
   s = done(sim.tap(s, "Confirm delete"));
-  if (names(s) != "Download,Music" || !sim.shows(s, "Moved to the trash.") || stat(dir + "/notes.txt").is_ok()) {
+  if names(s) != "Download,Music" || !sim.shows(s, "Moved to the trash.") || stat(dir + "/notes.txt").is_ok() {
     return test.fail("the delete left " + names(s));
   }
   s = sim.back(s);
   s = done(sim.tap(s, "Trash"));
   preview(s, "17-trash");
-  if (!sim.shows(s, "notes.txt") || !sim.shows(s, "photo.jpg") || files.shown(s.shell.app).len() != 2) {
+  if !sim.shows(s, "notes.txt") || !sim.shows(s, "photo.jpg") || files.shown(s.shell.app).len() != 2 {
     return test.fail("the trash does not show the two files by their names");
   }
   // A screen reader says the name that the file had, not the name in the trash.
-  if (!sim.spoken(s).contains("notes.txt")) {
+  if !sim.spoken(s).contains("notes.txt") {
     return test.fail("the trash row does not say the name that the file had");
   }
   s = sim.hold(s, "notes.txt");

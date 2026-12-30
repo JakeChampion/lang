@@ -39,7 +39,7 @@ function in_text(u: f64, v: f64): bool {
 
 // The brightness of a pixel of a page with `paper`, or of the table.
 function shade(inside: bool, mark: bool, paper: i32, table: i32): i32 {
-  return if (!inside) { table } else if (mark) { 40 } else { paper };
+  return if !inside { table } else if mark { 40 } else { paper };
 }
 
 // A page with the corners `q` on a table. The table has a texture. With
@@ -69,7 +69,7 @@ function corners_near(found: Option[page.Quad], want: [(f64, f64)], limit: f64):
   for n in 0..4 {
     let (x, y) = q.corners[n];
     let (wx, wy) = want[n];
-    if ((x - wx).abs() > limit || (y - wy).abs() > limit) {
+    if (x - wx).abs() > limit || (y - wy).abs() > limit {
       return test.fail("corner " + n.to_string() + " is (" + x.to_string_prec(1) + ", " + y.to_string_prec(1) + "), expected (" + wx.to_string_prec(1) + ", " + wy.to_string_prec(1) + ")");
     }
   }
@@ -115,7 +115,7 @@ function test_first_corner(): test.TestOutcome {
 function test_large_picture(): test.TestOutcome {
   // The reduced picture is 1/4 of the size, so a corner is correct to 6
   // pixels.
-  let large = picture(1024, 256, (x: i32, y: i32) => if (box(x, y, 100, 40, 900, 220)) { 230 } else { 60 });
+  let large = picture(1024, 256, (x: i32, y: i32) => if box(x, y, 100, 40, 900, 220) { 230 } else { 60 });
   return corners_near(page.find(large), [(100.0, 40.0), (900.0, 40.0), (900.0, 220.0), (100.0, 220.0)], 6.0);
 }
 
@@ -145,7 +145,7 @@ function test_hidden_side(): test.TestOutcome {
   let pixels = base.pixels;
   for y in 0..180 {
     for x in 0..240 {
-      if ((x - 185) * (x - 185) + (y - 85) * (y - 85) < 1600) {
+      if (x - 185) * (x - 185) + (y - 85) * (y - 85) < 1600 {
         pixels = pixels.with(y * 240 + x, 30u8);
       }
     }
@@ -162,8 +162,8 @@ function test_page_on_sheet(): test.TestOutcome {
   for y in 0..180 {
     for x in 0..240 {
       // The sheet is turned from the page by about 15 degrees.
-      if (box(x + y / 4, y - x / 4 + 50, 150, 10, 250, 100) && !box(x, y, 60, 40, 170, 160)) {
-        pixels = pixels.with(y * 240 + x, if (box(x, y, 60, 38, 172, 160)) { 150u8 } else { 225u8 });
+      if box(x + y / 4, y - x / 4 + 50, 150, 10, 250, 100) && !box(x, y, 60, 40, 170, 160) {
+        pixels = pixels.with(y * 240 + x, if box(x, y, 60, 38, 172, 160) { 150u8 } else { 225u8 });
       }
     }
   }
@@ -172,21 +172,21 @@ function test_page_on_sheet(): test.TestOutcome {
 
 // Paper fills the picture. A block of text on it is not a page.
 function test_text_block(): test.TestOutcome {
-  let block = picture(240, 180, (x: i32, y: i32) => if (box(x, y, 50, 30, 190, 150) && y % 6 < 3 && (x + y / 6 * 5) % 11 < 8) { 60 } else { 225 });
+  let block = picture(240, 180, (x: i32, y: i32) => if box(x, y, 50, 30, 190, 150) && y % 6 < 3 && (x + y / 6 * 5) % 11 < 8 { 60 } else { 225 });
   return test.assert_eq(page.find(block).is_none(), true);
 }
 
 function test_no_page(): test.TestOutcome {
   let flat = picture(160, 120, (x: i32, y: i32) => 128);
   let gradient = picture(160, 120, (x: i32, y: i32) => 40 + x);
-  let rows = picture(160, 120, (x: i32, y: i32) => if (y % 24 < 12) { 60 } else { 200 });
+  let rows = picture(160, 120, (x: i32, y: i32) => if y % 24 < 12 { 60 } else { 200 });
   // Only three sides of this page are in the picture.
-  let cut = picture(160, 120, (x: i32, y: i32) => if (box(x, y, 60, 20, 160, 100)) { 230 } else { 60 });
+  let cut = picture(160, 120, (x: i32, y: i32) => if box(x, y, 60, 20, 160, 100) { 230 } else { 60 });
   // One of the four sides has no contrast.
-  let open = picture(160, 120, (x: i32, y: i32) => if (box(x, y, 30, 0, 130, 20)) { 228 } else { shade(box(x, y, 30, 20, 130, 100), false, 230, 60) });
-  let small = picture(20, 20, (x: i32, y: i32) => if (box(x, y, 4, 4, 16, 16)) { 230 } else { 60 });
+  let open = picture(160, 120, (x: i32, y: i32) => if box(x, y, 30, 0, 130, 20) { 228 } else { shade(box(x, y, 30, 20, 130, 100), false, 230, 60) });
+  let small = picture(20, 20, (x: i32, y: i32) => if box(x, y, 4, 4, 16, 16) { 230 } else { 60 });
   // The reduced picture of a long narrow picture has few rows.
-  let narrow = picture(2000, 100, (x: i32, y: i32) => if (box(x, y, 200, 20, 1800, 80)) { 230 } else { 60 });
+  let narrow = picture(2000, 100, (x: i32, y: i32) => if box(x, y, 200, 20, 1800, 80) { 230 } else { 60 });
   return all_of([
     test.assert_eq(page.find(flat).is_none(), true),
     test.assert_eq(page.find(gradient).is_none(), true),
@@ -207,7 +207,7 @@ function test_low_contrast(): test.TestOutcome {
 function test_mixed_sides(): test.TestOutcome {
   // The left half of the table is darker than the page, and the right
   // half is lighter. A figure of the page is dark along one side.
-  let mixed = picture(240, 180, (x: i32, y: i32) => if (box(x, y, 60, 40, 84, 140)) { 30 } else if (box(x, y, 60, 30, 180, 150)) { 150 } else if (x < 120) { 60 } else { 235 });
+  let mixed = picture(240, 180, (x: i32, y: i32) => if box(x, y, 60, 40, 84, 140) { 30 } else if box(x, y, 60, 30, 180, 150) { 150 } else if x < 120 { 60 } else { 235 });
   return corners_near(page.find(mixed), [(60.0, 30.0), (180.0, 30.0), (180.0, 150.0), (60.0, 150.0)], 1.5);
 }
 
@@ -219,7 +219,7 @@ function chroma_scene(width: i32, height: i32, q: [(f64, f64)], paper: i32, tabl
   };
   return picture(width / 2, height / 2, (x: i32, y: i32): i32 => {
     let (u, v) = t.map(2.0 * (x as f64) + 1.0, 2.0 * (y as f64) + 1.0);
-    return if (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0) { paper } else { table };
+    return if u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0 { paper } else { table };
   });
 }
 
@@ -244,8 +244,8 @@ function test_color_page(): test.TestOutcome {
 function test_color_and_luma(): test.TestOutcome {
   // Two sides of the page show only in the luma, and the other two only
   // in a chroma plane.
-  let luma = picture(320, 240, (x: i32, y: i32) => if (box(x, y, 0, 60, 320, 180)) { 190 } else { 150 });
-  let cb = picture(160, 120, (x: i32, y: i32) => if (box(x, y, 40, 0, 120, 120)) { 150 } else { 120 });
+  let luma = picture(320, 240, (x: i32, y: i32) => if box(x, y, 0, 60, 320, 180) { 190 } else { 150 });
+  let cb = picture(160, 120, (x: i32, y: i32) => if box(x, y, 40, 0, 120, 120) { 150 } else { 120 });
   let flat = picture(160, 120, (x: i32, y: i32) => 128);
   return corners_near(page.find_color(luma, cb, flat), [(80.0, 60.0), (240.0, 60.0), (240.0, 180.0), (80.0, 180.0)], 3.0);
 }
@@ -317,7 +317,7 @@ function test_flatten_same(): test.TestOutcome {
   let wrong = 0;
   for y in 0..30 {
     for x in 0..40 {
-      if (same.pixels[y * 40 + x] != g.pixels[y * 40 + x] || turned.pixels[(39 - x) * 30 + y] != g.pixels[y * 40 + x]) {
+      if same.pixels[y * 40 + x] != g.pixels[y * 40 + x] || turned.pixels[(39 - x) * 30 + y] != g.pixels[y * 40 + x] {
         wrong += 1;
       }
     }
@@ -335,10 +335,10 @@ function in_mark(u: f64, v: f64): bool {
 // mark is between two pixels of the picture, and each brightness is right
 // there.
 function wrong_at(x: i32, y: i32, value: i32): bool {
-  if (box(x, y, 37, 177, 63, 213) && !box(x, y, 43, 183, 57, 207)) {
+  if box(x, y, 37, 177, 63, 213) && !box(x, y, 43, 183, 57, 207) {
     return false;
   }
-  return if (box(x, y, 40, 180, 60, 210)) { value > 60 } else { value < 200 };
+  return if box(x, y, 40, 180, 60, 210) { value > 60 } else { value < 200 };
 }
 
 function test_flatten_page(): test.TestOutcome {
@@ -353,7 +353,7 @@ function test_flatten_page(): test.TestOutcome {
   for y in 0..240 {
     for x in 0..320 {
       let (u, v) = t.map(x as f64 + 0.5, y as f64 + 0.5);
-      if (in_mark(u, v)) {
+      if in_mark(u, v) {
         pixels = pixels.with(y * 320 + x, 30u8);
       }
     }
@@ -364,7 +364,7 @@ function test_flatten_page(): test.TestOutcome {
   let wrong = 0;
   for y in 4..296 {
     for x in 4..196 {
-      if (wrong_at(x, y, flat.pixels[y * 200 + x] as i32)) {
+      if wrong_at(x, y, flat.pixels[y * 200 + x] as i32) {
         wrong += 1;
       }
     }
@@ -465,18 +465,18 @@ function test_flatten_refuses(): test.TestOutcome {
 function test_clean_gradient(): test.TestOutcome {
   // The light falls from 220 to 120 across the page. A mark has one fifth
   // of the brightness of the paper at its place.
-  let g = picture(200, 200, (x: i32, y: i32) => if (x % 10 < 3 && y % 10 < 3) { (220 - x / 2) / 5 } else { 220 - x / 2 });
+  let g = picture(200, 200, (x: i32, y: i32) => if x % 10 < 3 && y % 10 < 3 { (220 - x / 2) / 5 } else { 220 - x / 2 });
   let c = page.clean(g);
   let grey_paper = 0;
   let light_marks = 0;
   for y in 0..200 {
     for x in 0..200 {
       let value = c.pixels[y * 200 + x] as i32;
-      if (x % 10 < 3 && y % 10 < 3) {
-        if (value > 70) {
+      if x % 10 < 3 && y % 10 < 3 {
+        if value > 70 {
           light_marks += 1;
         }
-      } else if (value < 240) {
+      } else if value < 240 {
         grey_paper += 1;
       }
     }
@@ -486,7 +486,7 @@ function test_clean_gradient(): test.TestOutcome {
 
 function test_clean_figure(): test.TestOutcome {
   // A dark figure of 60 by 60 pixels stays dark near its border.
-  let g = picture(200, 200, (x: i32, y: i32) => if (box(x, y, 70, 70, 130, 130)) { 60 } else { 220 });
+  let g = picture(200, 200, (x: i32, y: i32) => if box(x, y, 70, 70, 130, 130) { 60 } else { 220 });
   let c = page.clean(g);
   return all_of([
     test.assert_lt(c.pixels[100 * 200 + 71] as i32, 110),
@@ -504,8 +504,8 @@ function test_clean_flat(): test.TestOutcome {
   let light = 0;
   let dark = 0;
   for k in 0..50 * 30 {
-    light += if (grey.pixels[k] == 255u8) { 1 } else { 0 };
-    dark += if (black.pixels[k] == 0u8) { 1 } else { 0 };
+    light += if grey.pixels[k] == 255u8 { 1 } else { 0 };
+    dark += if black.pixels[k] == 0u8 { 1 } else { 0 };
   }
   return all_of([test.assert_eq(light, 1500), test.assert_eq(dark, 1500), test.assert_eq(one.pixels[0] as i32, 255)]);
 }
@@ -516,7 +516,7 @@ function not_level(c: vision.Gray): i32 {
   let n = 0;
   for y in 0..c.height {
     for x in 0..c.width {
-      n += if (c.pixels[y * c.width + x] != c.pixels[y * c.width]) { 1 } else { 0 };
+      n += if c.pixels[y * c.width + x] != c.pixels[y * c.width] { 1 } else { 0 };
     }
   }
   return n;
@@ -526,12 +526,12 @@ function not_level(c: vision.Gray): i32 {
 // has one brightness. Each ninth row is a dark line, 7 lines in all. A row of 45 pixels has 32 pixels that go 16 in one
 // step, and 13 that go one by one.
 function test_clean_rows(): test.TestOutcome {
-  let rows = (x: i32, y: i32) => if (y % 9 == 4) { (230 - y * 2) / 4 } else { 230 - y * 2 };
+  let rows = (x: i32, y: i32) => if y % 9 == 4 { (230 - y * 2) / 4 } else { 230 - y * 2 };
   let wide = page.clean(picture(45, 64, rows));
   let narrow = page.clean(picture(13, 64, rows));
   let dark_rows = 0;
   for y in 0..64 {
-    dark_rows += if (wide.pixels[y * 45 + 40] < 160u8) { 1 } else { 0 };
+    dark_rows += if wide.pixels[y * 45 + 40] < 160u8 { 1 } else { 0 };
   }
   return all_of([test.assert_eq(not_level(wide), 0), test.assert_eq(not_level(narrow), 0), test.assert_eq(dark_rows, 7)]);
 }
@@ -544,9 +544,9 @@ function test_clean_sizes(): test.TestOutcome {
     let c = page.clean(picture(w, h, (x: i32, y: i32) => 180));
     let n = 0;
     for k in 0..w * h {
-      n += if (c.pixels[k] != 255u8) { 1 } else { 0 };
+      n += if c.pixels[k] != 255u8 { 1 } else { 0 };
     }
-    grey = grey.append(n + (if (c.width == w && c.height == h) { 0 } else { 1 }));
+    grey = grey.append(n + (if c.width == w && c.height == h { 0 } else { 1 }));
   }
   return test.assert_eq_array(grey, [0, 0, 0, 0, 0, 0, 0]);
 }
@@ -578,7 +578,7 @@ function test_clean_color_cast(): test.TestOutcome {
   // the brightness of the paper at its place.
   let light = (x: i32) => 220 - x / 2;
   let c = page.clean_color(colors(200, 200, (x: i32, y: i32) => {
-    let part = if (x % 10 < 3 && y % 10 < 3) { 5 } else { 1 };
+    let part = if x % 10 < 3 && y % 10 < 3 { 5 } else { 1 };
     return rgb(light(x) / part, light(x) * 9 / 10 / part, light(x) * 7 / 10 / part);
   }));
   let grey_paper = 0;
@@ -588,10 +588,10 @@ function test_clean_color_cast(): test.TestOutcome {
       let got = color_at(c, x, y);
       let least = got[0].min(got[1]).min(got[2]);
       let most = got[0].max(got[1]).max(got[2]);
-      if (x % 10 < 3 && y % 10 < 3) {
-        light_marks += if (most > 70) { 1 } else { 0 };
+      if x % 10 < 3 && y % 10 < 3 {
+        light_marks += if most > 70 { 1 } else { 0 };
       } else {
-        grey_paper += if (least < 240) { 1 } else { 0 };
+        grey_paper += if least < 240 { 1 } else { 0 };
       }
     }
   }
@@ -601,9 +601,9 @@ function test_clean_color_cast(): test.TestOutcome {
 function test_clean_color_hue(): test.TestOutcome {
   // A figure of 120 by 120 pixels has cells of 4 by 4 pixels, red and
   // green in turn. No block in its middle has paper or blue.
-  let c = page.clean_color(colors(240, 240, (x: i32, y: i32) => if (!box(x, y, 60, 60, 180, 180)) {
+  let c = page.clean_color(colors(240, 240, (x: i32, y: i32) => if !box(x, y, 60, 60, 180, 180) {
     rgb(220, 220, 220)
-  } else if ((x / 4 + y / 4) % 2 == 0) {
+  } else if (x / 4 + y / 4) % 2 == 0 {
     rgb(200, 40, 40)
   } else {
     rgb(40, 200, 40)
@@ -625,7 +625,7 @@ function test_clean_color_hue(): test.TestOutcome {
 function test_clean_color_figure(): test.TestOutcome {
   // A blue figure fills 3/10 of a page with warm light. The cast is that
   // of the paper, so the paper is white and the figure stays blue.
-  let c = page.clean_color(colors(200, 200, (x: i32, y: i32) => if (y >= 140) { rgb(30, 40, 150) } else { rgb(210, 190, 150) }));
+  let c = page.clean_color(colors(200, 200, (x: i32, y: i32) => if y >= 140 { rgb(30, 40, 150) } else { rgb(210, 190, 150) }));
   // Near the border of the figure, and far from the paper.
   let figure = color_at(c, 100, 146);
   let middle = color_at(c, 100, 190);
@@ -650,10 +650,10 @@ function test_clean_color_sizes(): test.TestOutcome {
     for y in 0..h {
       for x in 0..w {
         let got = color_at(c, x, y);
-        white += if (got[0] == 255 && got[1] == 255 && got[2] == 255) { 1 } else { 0 };
+        white += if got[0] == 255 && got[1] == 255 && got[2] == 255 { 1 } else { 0 };
       }
     }
-    all_white += if (white == w * h) { 1 } else { 0 };
+    all_white += if white == w * h { 1 } else { 0 };
   }
   let black = page.clean_color(colors(20, 20, (x: i32, y: i32) => 0));
   return all_of([test.assert_eq(all_white, 4), test.assert_eq_array(color_at(black, 10, 10), [0, 0, 0])]);

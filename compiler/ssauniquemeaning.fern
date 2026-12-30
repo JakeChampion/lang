@@ -12,7 +12,7 @@ function merge_order(ids: i32[], order: i32[], left: i32, mid: i32, end: i32, ou
   let a = left;
   let b = mid;
   for at in left..end {
-    if (b >= end || a < mid && ids[order[a]] <= ids[order[b]]) {
+    if b >= end || a < mid && ids[order[a]] <= ids[order[b]] {
       out = out.with(at, order[a]);
       a += 1;
     } else {
@@ -26,7 +26,7 @@ function merge_order(ids: i32[], order: i32[], left: i32, mid: i32, end: i32, ou
 function distinct_ids(ids: i32[], order: i32[]): bool {
   let i = 0;
   for at in order {
-    if (ids[at] < 0 || i > 0 && ids[order[i - 1]] == ids[at]) {
+    if ids[at] < 0 || i > 0 && ids[order[i - 1]] == ids[at] {
       return false;
     }
     i += 1;
@@ -37,9 +37,9 @@ function distinct_ids(ids: i32[], order: i32[]): bool {
 function merge_pass(ids: i32[], order: i32[], width: i32): i32[] {
   let out = order;
   let left = 0;
-  while (left < ids.len()) {
-    let mid = left + (if (width < ids.len() - left) { width } else { ids.len() - left });
-    let end = mid + (if (width < ids.len() - mid) { width } else { ids.len() - mid });
+  while left < ids.len() {
+    let mid = left + (if width < ids.len() - left { width } else { ids.len() - left });
+    let end = mid + (if width < ids.len() - mid { width } else { ids.len() - mid });
     out = merge_order(ids, order, left, mid, end, out);
     left = end;
   }
@@ -54,9 +54,9 @@ function id_index(ids: i32[]): IdIndex {
     i += 1;
   }
   let width = 1;
-  while (width < ids.len()) {
+  while width < ids.len() {
     order = merge_pass(ids, order, width);
-    width = if (width > ids.len() / 2) { ids.len() } else { width * 2 };
+    width = if width > ids.len() / 2 { ids.len() } else { width * 2 };
   }
   return IdIndex { ids: ids, order: order, ok: distinct_ids(ids, order) };
 }
@@ -64,13 +64,13 @@ function id_index(ids: i32[]): IdIndex {
 function position(ix: IdIndex, id: i32): i32 {
   let lo = 0;
   let hi = ix.order.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
     let at = ix.order[mid];
-    if (ix.ids[at] == id) {
+    if ix.ids[at] == id {
       return at;
     }
-    if (ix.ids[at] < id) {
+    if ix.ids[at] < id {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -102,40 +102,40 @@ function unary(op: ssa.SInst): bool {
 }
 
 function operation(op: ssa.SInst, b: ssa.SBlock, entry: i32): bool {
-  if (op.kind_tag == ssa.PARAM) {
+  if op.kind_tag == ssa.PARAM {
     return b.id == entry && op.imm == 0 && op.str == "" && op.args.len() == 0;
   }
-  if (op.kind_tag == ssa.CONST_INT || op.kind_tag == ssa.CONST_BOOL) {
+  if op.kind_tag == ssa.CONST_INT || op.kind_tag == ssa.CONST_BOOL {
     return constant(op);
   }
-  if (ssa.plain_imm(op) != 0 && !(ssa.aligned_count(op) && op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique")) {
+  if ssa.plain_imm(op) != 0 && !(ssa.aligned_count(op) && op.kind_tag == ssa.CALL && op.str == "__fern_rc_is_unique") {
     return false;
   }
-  if (op.kind_tag == ssa.PHI) {
+  if op.kind_tag == ssa.PHI {
     return b.preds.len() > 0 && op.args.len() == b.preds.len() && op.str == "";
   }
   return unary(op);
 }
 
 function edges(f: ssa.SFunc, b: ssa.SBlock, g: Graph): bool {
-  if (!ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f) {
+  if !ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f {
     return false;
   }
   for pred in b.preds {
     let at = position(g.blocks, pred);
-    if (at < 0) {
+    if at < 0 {
       return false;
     }
-    if (util.index_of_i32(ssa.term_targets(f.blocks[at].term), b.id) < 0) {
+    if util.index_of_i32(ssa.term_targets(f.blocks[at].term), b.id) < 0 {
       return false;
     }
   }
   for dest in ssa.term_targets(b.term) {
     let at = position(g.blocks, dest);
-    if (at < 0) {
+    if at < 0 {
       return false;
     }
-    if (position(g.preds[at], b.id) < 0) {
+    if position(g.preds[at], b.id) < 0 {
       return false;
     }
   }
@@ -147,13 +147,13 @@ function definitions(f: ssa.SFunc, b: ssa.SBlock, prior: Graph): Graph {
   let values = prior.values;
   let body = false;
   for op in b.insts {
-    if (op.result < 0 || op.result >= f.nvals || !operation(op, b, f.entry)) {
+    if op.result < 0 || op.result >= f.nvals || !operation(op, b, f.entry) {
       return bad;
     }
-    if (op.kind_tag == ssa.PHI && body) {
+    if op.kind_tag == ssa.PHI && body {
       return bad;
     }
-    if (op.kind_tag != ssa.PHI) {
+    if op.kind_tag != ssa.PHI {
       body = true;
     }
     values = values.append(op.result);
@@ -172,23 +172,23 @@ function entry_declared(f: ssa.SFunc, g: Graph): bool {
 function declarations(f: ssa.SFunc): Graph {
   let g = block_positions(f);
   let bad = Graph { ...g, ok: false };
-  if (!entry_declared(f, g)) {
+  if !entry_declared(f, g) {
     return bad;
   }
   let params = 0;
   for b in f.blocks {
-    if (!block_declared(b, f.entry)) {
+    if !block_declared(b, f.entry) {
       return bad;
     }
-    if (!edges(f, b, g)) {
+    if !edges(f, b, g) {
       return bad;
     }
     g = definitions(f, b, g);
-    if (!g.ok) {
+    if !g.ok {
       return bad;
     }
     for op in b.insts {
-      if (op.kind_tag == ssa.PARAM) {
+      if op.kind_tag == ssa.PARAM {
         params += 1;
       }
     }
@@ -208,21 +208,21 @@ function block_order(f: ssa.SFunc, blocks: IdIndex): i32[] {
   let i = 0;
   for b in f.blocks {
     remaining = remaining.append(b.preds.len());
-    if (b.preds.len() == 0) {
+    if b.preds.len() == 0 {
       order = order.append(i);
     }
     i += 1;
   }
   i = 0;
-  while (i < order.len()) {
+  while i < order.len() {
     for dest in ssa.term_targets(f.blocks[order[i]].term) {
       let at = position(blocks, dest);
-      if (at < 0 || remaining[at] <= 0) {
+      if at < 0 || remaining[at] <= 0 {
         return [];
       }
       let count = remaining[at] - 1;
       remaining = remaining.with(at, count);
-      if (count == 0) {
+      if count == 0 {
         order = order.append(at);
       }
     }
@@ -233,12 +233,12 @@ function block_order(f: ssa.SFunc, blocks: IdIndex): i32[] {
 
 function incoming_row(blocks: IdIndex, b: ssa.SBlock, rows: bool[][], empty: bool[]): bool[] {
   let row = empty;
-  if (b.preds.len() > 0) {
+  if b.preds.len() > 0 {
     row = rows[position(blocks, b.preds[0])];
     for p in b.preds {
       let incoming = rows[position(blocks, p)];
       let i = 0;
-      while (i < row.len()) {
+      while i < row.len() {
         row = row.with(i, row[i] && incoming[i]);
         i += 1;
       }
@@ -253,7 +253,7 @@ function term_readable(t: ssa.STerm, row: bool[], ids: IdIndex): bool {
 
 function available(f: ssa.SFunc, g: Graph): Graph {
   let order = block_order(f, g.blocks);
-  if (order.len() != f.blocks.len()) {
+  if order.len() != f.blocks.len() {
     return Graph { ...g, ok: false };
   }
   let empty: bool[] = [];
@@ -270,15 +270,15 @@ function available(f: ssa.SFunc, g: Graph): Graph {
     for op in b.insts {
       let i = 0;
       for arg in op.args {
-        let source = if (op.kind_tag == ssa.PHI) { rows[position(g.blocks, b.preds[i])] } else { row };
-        if (!readable(source, g.slots, arg)) {
+        let source = if op.kind_tag == ssa.PHI { rows[position(g.blocks, b.preds[i])] } else { row };
+        if !readable(source, g.slots, arg) {
           return Graph { ...g, ok: false };
         }
         i += 1;
       }
       row = row.with(position(g.slots, op.result), true);
     }
-    if (!term_readable(b.term, row, g.slots)) {
+    if !term_readable(b.term, row, g.slots) {
       return Graph { ...g, ok: false };
     }
     rows = rows.with(chosen, row);
@@ -287,31 +287,31 @@ function available(f: ssa.SFunc, g: Graph): Graph {
 }
 
 function constant_value(n: i32): i32 {
-  return if (n == 0) { 3 } else { if (n == 1) { 4 } else { if (n == 7) { 6 } else { 7 } } };
+  return if n == 0 { 3 } else { if n == 1 { 4 } else { if n == 7 { 6 } else { 7 } } };
 }
 
 function unary_value(kind: i32, v: i32, unique: bool): i32 {
-  if (kind == ssa.COPY || kind == ssa.PHI) {
+  if kind == ssa.COPY || kind == ssa.PHI {
     return v;
   }
-  if (kind == ssa.UNARY && (v == 3 || v == 4)) {
-    return if (v == 3) { 4 } else { 3 };
+  if kind == ssa.UNARY && (v == 3 || v == 4) {
+    return if v == 3 { 4 } else { 3 };
   }
-  if (kind == ssa.CALL && v == 1) {
-    return if (unique) { 4 } else { 3 };
+  if kind == ssa.CALL && v == 1 {
+    return if unique { 4 } else { 3 };
   }
   return 0;
 }
 
 function value(op: ssa.SInst, source: i32[], ids: IdIndex, phi_position: i32, unique: bool): i32 {
-  if (op.kind_tag == ssa.PARAM) {
+  if op.kind_tag == ssa.PARAM {
     return 1;
   }
-  if (op.kind_tag == ssa.CONST_INT || op.kind_tag == ssa.CONST_BOOL) {
+  if op.kind_tag == ssa.CONST_INT || op.kind_tag == ssa.CONST_BOOL {
     return constant_value(op.imm);
   }
-  let pos = if (op.kind_tag == ssa.PHI) { phi_position } else { 0 };
-  if (pos < 0) {
+  let pos = if op.kind_tag == ssa.PHI { phi_position } else { 0 };
+  if pos < 0 {
     return 0;
   }
   let v = source[position(ids, op.args[pos])];
@@ -327,14 +327,14 @@ function path_marks(f: ssa.SFunc): bool[] {
 }
 
 function successor(t: ssa.STerm, values: i32[], ids: IdIndex): i32 {
-  if (t.kind_tag == ssa.BrTerm) {
+  if t.kind_tag == ssa.BrTerm {
     return t.target;
   }
   let v = values[position(ids, t.cond)];
-  if (v != 3 && v != 4) {
+  if v != 3 && v != 4 {
     return -1;
   }
-  return if (v == 4) { t.t } else { t.f };
+  return if v == 4 { t.t } else { t.f };
 }
 
 function run(f: ssa.SFunc, g: Graph, unique: bool): i32 {
@@ -345,9 +345,9 @@ function run(f: ssa.SFunc, g: Graph, unique: bool): i32 {
   let current = f.entry;
   let pred = -1;
   let seen = path_marks(f);
-  while (true) {
+  while true {
     let at = position(g.blocks, current);
-    if (at < 0 || seen[at]) {
+    if at < 0 || seen[at] {
       return 0;
     }
     seen = seen.with(at, true);
@@ -355,13 +355,13 @@ function run(f: ssa.SFunc, g: Graph, unique: bool): i32 {
     let incoming = values;
     let phi_position = position(g.preds[at], pred);
     for op in b.insts {
-      let v = value(op, if (op.kind_tag == ssa.PHI) { incoming } else { values }, g.slots, phi_position, unique);
-      if (v == 0) {
+      let v = value(op, if op.kind_tag == ssa.PHI { incoming } else { values }, g.slots, phi_position, unique);
+      if v == 0 {
         return 0;
       }
       values = values.with(position(g.slots, op.result), v);
     }
-    if (b.term.kind_tag == ssa.RetTerm) {
+    if b.term.kind_tag == ssa.RetTerm {
       return values[position(g.slots, b.term.value)];
     }
     pred = current;
@@ -371,10 +371,10 @@ function run(f: ssa.SFunc, g: Graph, unique: bool): i32 {
 
 pub function check(f: ssa.SFunc): Meaning {
   let g = declarations(f);
-  if (g.ok) {
+  if g.ok {
     g = available(f, g);
   }
-  if (!g.ok) {
+  if !g.ok {
     return Meaning { ok: false, yes: 0, no: 0 };
   }
   let yes = run(f, g, true);

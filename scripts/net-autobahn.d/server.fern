@@ -11,7 +11,7 @@ import "std/http/websocket";
 import "core/int";
 
 function echo(c: websocket.Conn, m: websocket.Message): () {
-  match (m) {
+  match m {
     Text(s) => {
       let _ = c.send_text(s);
     },
@@ -22,7 +22,7 @@ function echo(c: websocket.Conn, m: websocket.Message): () {
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-  if (req.path == "/ws") {
+  if req.path == "/ws" {
     let opts = websocket.Options { ...websocket.options(), max_message: 16777216, max_backpressure: 33554432, compression: true };
     return http.respond(websocket.accept(req, opts, websocket.handlers(echo)));
   }

@@ -196,7 +196,7 @@ import "std/async";
 import "std/fetch";
 
 function status_of(url: string): i32 {
-    match (fetch.send(fetch.get(url))) {
+    match fetch.send(fetch.get(url)) {
         Ok(resp) => { return resp.status; },
         Err(e) => { return 0 - 1; }
     }
@@ -207,7 +207,7 @@ function main(): i32 {
         async.spawn(() => status_of("http://cache.internal/key")),
         async.spawn(() => status_of("http://primary.internal/key")),
     ];
-    match (async.block_on(async.gather(both))) {
+    match async.block_on(async.gather(both)) {
         Some(statuses) => { return statuses.len(); },   // both fetches overlapped on one thread
         None => { return 0 - 2; }
     }
@@ -240,8 +240,8 @@ pub enum TaskStatus[T] { Done(T), Suspended(Wait) }
 
 let t: async.Task[i32] = async.task_new(() => handler());
 let st: async.TaskStatus[i32] = async.task_start(t);
-while (true) {
-    match (st) {
+while true {
+    match st {
         Done(v) => { break; },
         Suspended(w) => {
             // This scheduler waits on w itself; serve watches w.set on its
@@ -334,11 +334,11 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         async.spawn(() => plat.http(fetch.get("https://example.org/"))),
     ];
     let until: Instant = plat.instant().add(time.duration_millis(200));
-    match (async.wait(async.with_deadline(until, calls))) {
+    match async.wait(async.with_deadline(until, calls)) {
         Some(answers) => {
             let n: i32 = 0;
             for a in answers {
-                if (a.is_some()) {
+                if a.is_some() {
                     n = n + 1;
                 }
             }

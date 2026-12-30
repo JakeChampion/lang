@@ -18,7 +18,7 @@ function report_of(name: string, samples: i64[], allocs: i64): bench.Report {
 function ten_samples(): i64[] {
   let out: i64[] = [];
   let i = 1;
-  while (i <= 10) {
+  while i <= 10 {
     out = out.append((i * 10) as i64);
     i += 1;
   }
@@ -27,16 +27,16 @@ function ten_samples(): i64[] {
 
 function test_percentiles_are_nearest_rank(): test.TestOutcome {
   let r = report_of("p", ten_samples(), 0 as i64);
-  if (r.min_ns() != 10i64) {
+  if r.min_ns() != 10i64 {
     return test.fail("min " + r.min_ns().to_string());
   }
-  if (r.p50_ns() != 50i64) {
+  if r.p50_ns() != 50i64 {
     return test.fail("p50 " + r.p50_ns().to_string());
   }
-  if (r.p95_ns() != 100i64) {
+  if r.p95_ns() != 100i64 {
     return test.fail("p95 " + r.p95_ns().to_string());
   }
-  if (r.max_ns() != 100i64) {
+  if r.max_ns() != 100i64 {
     return test.fail("max " + r.max_ns().to_string());
   }
   return test.pass();
@@ -45,9 +45,9 @@ function test_percentiles_are_nearest_rank(): test.TestOutcome {
 function test_percentile_names_a_real_sample(): test.TestOutcome {
   let r = report_of("p", [5i64, 7i64, 11i64], 0 as i64);
   let per = 0;
-  while (per <= 1000) {
+  while per <= 1000 {
     let v = r.percentile_ns(per);
-    if (v != 5i64 && v != 7i64 && v != 11i64) {
+    if v != 5i64 && v != 7i64 && v != 11i64 {
       return test.fail("percentile " + per.to_string() + " invented " + v.to_string());
     }
     per += 50;
@@ -61,19 +61,19 @@ function test_empty_report_is_answerable(): test.TestOutcome {
     name: "empty", iterations: 0, wall_ns: 0 as i64,
     samples_ns: empty, allocs: 0 as i64, fresh_bytes: 0 as i64,
   };
-  if (r.p99_ns() != 0 as i64) {
+  if r.p99_ns() != 0 as i64 {
     return test.fail("p99 of nothing");
   }
-  if (r.mean_ns() != 0 as i64) {
+  if r.mean_ns() != 0 as i64 {
     return test.fail("mean of nothing");
   }
-  if (r.ops_per_sec() != 0 as i64) {
+  if r.ops_per_sec() != 0 as i64 {
     return test.fail("throughput of nothing");
   }
-  if (r.ns_per_op() != 0 as i64) {
+  if r.ns_per_op() != 0 as i64 {
     return test.fail("cost of nothing");
   }
-  if (r.allocs_per_op_milli() != 0 as i64) {
+  if r.allocs_per_op_milli() != 0 as i64 {
     return test.fail("allocs/op of nothing");
   }
   return test.pass();
@@ -81,13 +81,13 @@ function test_empty_report_is_answerable(): test.TestOutcome {
 
 function test_mean_and_throughput(): test.TestOutcome {
   let r = report_of("m", ten_samples(), 0 as i64);
-  if (r.mean_ns() != 55i64) {
+  if r.mean_ns() != 55i64 {
     return test.fail("mean " + r.mean_ns().to_string());
   }
-  if (r.ops_per_sec() != 10000i64) {
+  if r.ops_per_sec() != 10000i64 {
     return test.fail("ops/s " + r.ops_per_sec().to_string());
   }
-  if (r.ns_per_op() != 100000i64) {
+  if r.ns_per_op() != 100000i64 {
     return test.fail("ns/op " + r.ns_per_op().to_string());
   }
   return test.pass();
@@ -95,11 +95,11 @@ function test_mean_and_throughput(): test.TestOutcome {
 
 function test_allocs_per_op_does_not_round_to_zero(): test.TestOutcome {
   let r = report_of("a", ten_samples(), 1i64);
-  if (r.allocs_per_op_milli() != 100i64) {
+  if r.allocs_per_op_milli() != 100i64 {
     return test.fail("one alloc over ten iterations read " + r.allocs_per_op_milli().to_string());
   }
   let none = report_of("a", ten_samples(), 0 as i64);
-  if (none.allocs_per_op_milli() != 0 as i64) {
+  if none.allocs_per_op_milli() != 0 as i64 {
     return test.fail("zero must read zero");
   }
   return test.pass();
@@ -117,11 +117,11 @@ function test_json_carries_every_figure(): test.TestOutcome {
 
 function test_output_escapes_the_name(): test.TestOutcome {
   let r = report_of("odd\"name", ten_samples(), 0 as i64);
-  if (!r.to_json().contains("odd\\\"name")) {
+  if !r.to_json().contains("odd\\\"name") {
     return test.fail("json: " + r.to_json());
   }
   let c = report_of("a,b", ten_samples(), 0 as i64);
-  if (!c.to_csv_row().starts_with("\"a,b\",10,")) {
+  if !c.to_csv_row().starts_with("\"a,b\",10,") {
     return test.fail("csv: " + c.to_csv_row());
   }
   return test.pass();
@@ -131,7 +131,7 @@ function test_csv_row_matches_its_header(): test.TestOutcome {
   let r = report_of("csv", ten_samples(), 0 as i64);
   let cols = bench.CSV_HEADER.split(",").len();
   let cells = r.to_csv_row().split(",").len();
-  if (cols != cells) {
+  if cols != cells {
     return test.fail("header has " + cols.to_string() + " columns, row has " + cells.to_string());
   }
   return test.pass();
@@ -148,22 +148,22 @@ function test_summary_spreads_repeated_runs(): test.TestOutcome {
     samples_ns: [20i64], allocs: 4i64, fresh_bytes: 0 as i64,
   };
   let s = bench.summarize("s", [slow, fast, mid]);
-  if (s.runs != 3) {
+  if s.runs != 3 {
     return test.fail("runs " + s.runs.to_string());
   }
-  if (s.best_ops_per_sec != 1000i64) {
+  if s.best_ops_per_sec != 1000i64 {
     return test.fail("best " + s.best_ops_per_sec.to_string());
   }
-  if (s.median_ops_per_sec != 500i64) {
+  if s.median_ops_per_sec != 500i64 {
     return test.fail("median " + s.median_ops_per_sec.to_string());
   }
-  if (s.worst_ops_per_sec != 250i64) {
+  if s.worst_ops_per_sec != 250i64 {
     return test.fail("worst " + s.worst_ops_per_sec.to_string());
   }
-  if (s.best_p50_ns != 10i64) {
+  if s.best_p50_ns != 10i64 {
     return test.fail("best p50 " + s.best_p50_ns.to_string());
   }
-  if (!s.allocation_is_stable()) {
+  if !s.allocation_is_stable() {
     return test.fail("every run allocated 4");
   }
   return test.pass();
@@ -173,10 +173,10 @@ function test_summary_reports_unstable_allocation(): test.TestOutcome {
   let a = report_of("u", [10i64], 4i64);
   let b = report_of("u", [10i64], 9i64);
   let s = bench.summarize("u", [a, b]);
-  if (s.allocation_is_stable()) {
+  if s.allocation_is_stable() {
     return test.fail("4 and 9 are not stable");
   }
-  if (s.min_allocs != 4i64 || s.max_allocs != 9i64) {
+  if s.min_allocs != 4i64 || s.max_allocs != 9i64 {
     return test.fail("range " + s.min_allocs.to_string() + ".." + s.max_allocs.to_string());
   }
   return test.assert_contains(s.to_json(), "\"max_allocs\":9");
@@ -185,16 +185,16 @@ function test_summary_reports_unstable_allocation(): test.TestOutcome {
 function test_run_measures_every_iteration(): test.TestOutcome {
   let calls = 0;
   let r: bench.Report = bench.run("counted", 2, 5, () => { calls = calls + 1; });
-  if (calls != 7) {
+  if calls != 7 {
     return test.fail("body ran " + calls.to_string() + " times, want 7");
   }
-  if (r.iterations != 5) {
+  if r.iterations != 5 {
     return test.fail("iterations " + r.iterations.to_string());
   }
-  if (r.samples_ns.len() != 5) {
+  if r.samples_ns.len() != 5 {
     return test.fail("samples " + r.samples_ns.len().to_string());
   }
-  if (r.name != "counted") {
+  if r.name != "counted" {
     return test.fail("name " + r.name);
   }
   return test.pass();
@@ -204,8 +204,8 @@ function test_run_returns_sorted_samples(): test.TestOutcome {
   let sink = 0;
   let r: bench.Report = bench.run("sorted", 1, 8, () => { sink = sink + 1; });
   let i = 1;
-  while (i < r.samples_ns.len()) {
-    if (r.samples_ns[i] < r.samples_ns[i - 1]) {
+  while i < r.samples_ns.len() {
+    if r.samples_ns[i] < r.samples_ns[i - 1] {
       return test.fail("samples are not sorted");
     }
     i += 1;
@@ -218,20 +218,20 @@ function test_mark_reads_clean_over_a_quiet_region(): test.TestOutcome {
   let b = bench.bump_bytes();
   let i = 0;
   let sum = 0;
-  while (i < 1000) {
+  while i < 1000 {
     sum += i;
     i += 1;
   }
-  if (sum < 0) {
+  if sum < 0 {
     return test.fail("unreachable");
   }
-  if (!bench.no_allocs_after(a)) {
+  if !bench.no_allocs_after(a) {
     return test.fail("arithmetic allocated: " + bench.since(a, b).describe());
   }
-  if (bench.allocs_after(a) != 0 as i64) {
+  if bench.allocs_after(a) != 0 as i64 {
     return test.fail("scalar disagrees with the predicate");
   }
-  if (bench.fresh_bytes_after(b) != 0 as i64) {
+  if bench.fresh_bytes_after(b) != 0 as i64 {
     return test.fail("arithmetic bought fresh bytes");
   }
   return test.pass();

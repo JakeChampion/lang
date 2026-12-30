@@ -115,7 +115,7 @@ impl cmp.Display for EcdsaError {}
 ```fern
 <<5 pub function (e: EcdsaError) message(): string>>=
 pub function (e: EcdsaError) message(): string {
-  match (e) {
+  match e {
     Encoding => {
       return "ecdsa: the key is not an uncompressed SEC 1 point on its curve";
     },
@@ -153,10 +153,10 @@ struct Point { x: bigint.BigInt, y: bigint.BigInt, z: bigint.BigInt }
 function __hex_int(s: string): bigint.BigInt {
   let v = bigint.zero();
   let i = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
     let d = c - 48;
-    if (c >= 97) {
+    if c >= 97 {
       d = c - 87;
     }
     v = v.shl(4).add(bigint.from_u64(d as u64));
@@ -186,7 +186,7 @@ struct CurveData { p: string, n: string, b: u8[], gx: u8[], gy: u8[], bytes: i32
 ```fern
 <<9 function __curve_data(c: Curve): CurveData>>=
 function __curve_data(c: Curve): CurveData {
-  match (c) {
+  match c {
     P256 => {
       return CurveData { p: "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff", n: "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551", b: [90 as u8, 198 as u8, 53 as u8, 216 as u8, 170 as u8, 58 as u8, 147 as u8, 231 as u8, 179 as u8, 235 as u8, 189 as u8, 85 as u8, 118 as u8, 152 as u8, 134 as u8, 188 as u8, 101 as u8, 29 as u8, 6 as u8, 176 as u8, 204 as u8, 83 as u8, 176 as u8, 246 as u8, 59 as u8, 206 as u8, 60 as u8, 62 as u8, 39 as u8, 210 as u8, 96 as u8, 75 as u8], gx: [107 as u8, 23 as u8, 209 as u8, 242 as u8, 225 as u8, 44 as u8, 66 as u8, 71 as u8, 248 as u8, 188 as u8, 230 as u8, 229 as u8, 99 as u8, 164 as u8, 64 as u8, 242 as u8, 119 as u8, 3 as u8, 125 as u8, 129 as u8, 45 as u8, 235 as u8, 51 as u8, 160 as u8, 244 as u8, 161 as u8, 57 as u8, 69 as u8, 216 as u8, 152 as u8, 194 as u8, 150 as u8], gy: [79 as u8, 227 as u8, 66 as u8, 226 as u8, 254 as u8, 26 as u8, 127 as u8, 155 as u8, 142 as u8, 231 as u8, 235 as u8, 74 as u8, 124 as u8, 15 as u8, 158 as u8, 22 as u8, 43 as u8, 206 as u8, 51 as u8, 87 as u8, 107 as u8, 49 as u8, 94 as u8, 206 as u8, 203 as u8, 182 as u8, 64 as u8, 104 as u8, 55 as u8, 191 as u8, 81 as u8, 245 as u8], bytes: 32 };
     },
@@ -215,7 +215,7 @@ function __int(v: i32): bigint.BigInt {
 
 function __mod(a: bigint.BigInt, m: bigint.BigInt): bigint.BigInt {
   let r = a.divmod(m).1;
-  if (r.is_negative()) {
+  if r.is_negative() {
     return r.add(m);
   }
   return r;
@@ -229,9 +229,9 @@ function __inv(a: bigint.BigInt, m: bigint.BigInt): bigint.BigInt {
   let e = m.sub(__int(2));
   let r = __int(1);
   let i = e.bit_length() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     r = __mul(r, r, m);
-    if (e.bit(i)) {
+    if e.bit(i) {
       r = __mul(r, a, m);
     }
     i -= 1;
@@ -243,7 +243,7 @@ function __inv(a: bigint.BigInt, m: bigint.BigInt): bigint.BigInt {
 function __be(x: bigint.BigInt, len: i32): u8[] {
   let out: u8[] = [];
   let i = len - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append((x.word64(i / 8) >> (8 * (i % 8)) as u64 & 255u64) as u8);
     i -= 1;
   }
@@ -259,7 +259,7 @@ function __point_of(key: PublicKey): u8[] {
 function __from_be(b: [u8], from: i32, len: i32): bigint.BigInt {
   let v = bigint.zero();
   let i = 0;
-  while (i < len) {
+  while i < len {
     v = v.shl(8).add(bigint.from_u64(b[from + i] as u64));
     i += 1;
   }
@@ -268,7 +268,7 @@ function __from_be(b: [u8], from: i32, len: i32): bigint.BigInt {
 
 function __on_curve(c: Params, x: bigint.BigInt, y: bigint.BigInt): bool {
   let p = c.p;
-  if (x.cmp(p) >= 0 || y.cmp(p) >= 0) {
+  if x.cmp(p) >= 0 || y.cmp(p) >= 0 {
     return false;
   }
   let rhs = __mod(__mul(__mul(x, x, p), x, p).sub(x.mul(__int(3))).add(c.b), p);
@@ -282,12 +282,12 @@ function __on_curve(c: Params, x: bigint.BigInt, y: bigint.BigInt): bool {
 <<10 pub function public_key(curve: Curve, point: [u8]): Result[PublicKey, EcdsaError]>>=
 pub function public_key(curve: Curve, point: [u8]): Result[PublicKey, EcdsaError] {
   let c = __params(curve);
-  if (point.len() != 1 + 2 * c.bytes || point[0] != 4 as u8) {
+  if point.len() != 1 + 2 * c.bytes || point[0] != 4 as u8 {
     return Err(Encoding);
   }
   let x = __from_be(point, 1, c.bytes);
   let y = __from_be(point, 1 + c.bytes, c.bytes);
-  if (!__on_curve(c, x, y)) {
+  if !__on_curve(c, x, y) {
     return Err(NotOnCurve);
   }
   return Ok(PublicKey { curve: curve, x: x, y: y });
@@ -299,7 +299,7 @@ pub function public_key(curve: Curve, point: [u8]): Result[PublicKey, EcdsaError
 ```fern
 <<11 function __double(p: bigint.BigInt, q: Point): Point>>=
 function __double(p: bigint.BigInt, q: Point): Point {
-  if (q.z.is_zero() || q.y.is_zero()) {
+  if q.z.is_zero() || q.y.is_zero() {
     return __infinity();
   }
   let delta = __mul(q.z, q.z, p);
@@ -313,10 +313,10 @@ function __double(p: bigint.BigInt, q: Point): Point {
 }
 
 function __add(p: bigint.BigInt, a: Point, b: Point): Point {
-  if (a.z.is_zero()) {
+  if a.z.is_zero() {
     return b;
   }
-  if (b.z.is_zero()) {
+  if b.z.is_zero() {
     return a;
   }
   let z1z1 = __mul(a.z, a.z, p);
@@ -327,8 +327,8 @@ function __add(p: bigint.BigInt, a: Point, b: Point): Point {
   let s2 = __mul(__mul(b.y, a.z, p), z1z1, p);
   let h = __mod(u2.sub(u1), p);
   let r = __mod(s2.sub(s1).mul(__int(2)), p);
-  if (h.is_zero()) {
-    if (r.is_zero()) {
+  if h.is_zero() {
+    if r.is_zero() {
       return __double(p, a);
     }
     return __infinity();
@@ -347,15 +347,15 @@ function __combine(c: Params, u1: bigint.BigInt, u2: bigint.BigInt, q: Point): P
   let gq = __add(p, c.g, q);
   let r = __infinity();
   let i = 8 * c.bytes - 1;
-  while (i >= 0) {
+  while i >= 0 {
     r = __double(p, r);
     let b1 = u1.bit(i);
     let b2 = u2.bit(i);
-    if (b1 && b2) {
+    if b1 && b2 {
       r = __add(p, r, gq);
-    } else if (b1) {
+    } else if b1 {
       r = __add(p, r, c.g);
-    } else if (b2) {
+    } else if b2 {
       r = __add(p, r, q);
     }
     i -= 1;
@@ -364,17 +364,17 @@ function __combine(c: Params, u1: bigint.BigInt, u2: bigint.BigInt, q: Point): P
 }
 
 function __der_int(sig: [u8], at: i32, max: i32): Option[(bigint.BigInt, i32)] {
-  if (at + 2 > sig.len() || sig[at] != 2 as u8) {
+  if at + 2 > sig.len() || sig[at] != 2 as u8 {
     return None;
   }
   let len = sig[at + 1] as i32;
-  if (len == 0 || len > max || at + 2 + len > sig.len()) {
+  if len == 0 || len > max || at + 2 + len > sig.len() {
     return None;
   }
-  if (sig[at + 2] as i32 >= 128) {
+  if sig[at + 2] as i32 >= 128 {
     return None;
   }
-  if (len > 1 && sig[at + 2] == 0 as u8 && sig[at + 3] as i32 < 128) {
+  if len > 1 && sig[at + 2] == 0 as u8 && sig[at + 3] as i32 < 128 {
     return None;
   }
   return Some((__from_be(sig, at + 2, len), at + 2 + len));
@@ -383,22 +383,22 @@ function __der_int(sig: [u8], at: i32, max: i32): Option[(bigint.BigInt, i32)] {
 // The integer that `__der_int` reads, as `width` big-endian bytes, or None
 // when it does not fit in them. A value that does not fit is above n.
 function __der_bytes(sig: [u8], at: i32, width: i32): Option[(u8[], i32)] {
-  if (at + 2 > sig.len() || sig[at] != 2 as u8) {
+  if at + 2 > sig.len() || sig[at] != 2 as u8 {
     return None;
   }
   let len = sig[at + 1] as i32;
-  if (len == 0 || len > width + 1 || at + 2 + len > sig.len()) {
+  if len == 0 || len > width + 1 || at + 2 + len > sig.len() {
     return None;
   }
-  if (sig[at + 2] as i32 >= 128) {
+  if sig[at + 2] as i32 >= 128 {
     return None;
   }
-  if (len > 1 && sig[at + 2] == 0 as u8 && sig[at + 3] as i32 < 128) {
+  if len > 1 && sig[at + 2] == 0 as u8 && sig[at + 3] as i32 < 128 {
     return None;
   }
   let skip = 0;
-  if (len == width + 1) {
-    if (sig[at + 2] != 0 as u8) {
+  if len == width + 1 {
+    if sig[at + 2] != 0 as u8 {
       return None;
     }
     skip = 1;
@@ -412,12 +412,12 @@ function __der_bytes(sig: [u8], at: i32, width: i32): Option[(u8[], i32)] {
 
 function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: bigint.BigInt, s: bigint.BigInt): bool {
   let n = c.n;
-  if (r.is_zero() || s.is_zero() || r.cmp(n) >= 0 || s.cmp(n) >= 0) {
+  if r.is_zero() || s.is_zero() || r.cmp(n) >= 0 || s.cmp(n) >= 0 {
     return false;
   }
   let d = hash.digest(msg);
   let take = d.len();
-  if (take > c.bytes) {
+  if take > c.bytes {
     take = c.bytes;
   }
   let e = __from_be(d, 0, take);
@@ -425,14 +425,14 @@ function __verify_rs(c: Params, key: PublicKey, hash: sha2.Hash, msg: [u8], r: b
   let u1 = __mul(e, w, n);
   let u2 = __mul(r, w, n);
   let x = __combine(c, u1, u2, Point { x: key.x, y: key.y, z: __int(1) });
-  if (x.z.is_zero()) {
+  if x.z.is_zero() {
     return false;
   }
   let p = c.p;
   // In Jacobian coordinates the affine x is X/Z². Since p < 2n,
   // its only representatives congruent to r are r and possibly r + n.
   let z2 = __mul(x.z, x.z, p);
-  if (x.x.eq(__mul(r, z2, p))) {
+  if x.x.eq(__mul(r, z2, p)) {
     return true;
   }
   let other = r.add(n);
@@ -455,7 +455,7 @@ pub function (key: PublicKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): boo
 pub struct VerifyingKey { public: PublicKey, table: u64[] }
 
 pub function (key: PublicKey) verifying_key(): VerifyingKey {
-  match (key.curve) {
+  match key.curve {
     P256 => {
       return VerifyingKey { public: key, table: p256.public_table(__point_of(key)) };
     },
@@ -469,19 +469,19 @@ pub function (key: VerifyingKey) verify(hash: sha2.Hash, msg: [u8], sig: [u8]): 
 }
 
 function __verify(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], sig: [u8]): bool {
-  if (sig.len() < 8 || sig.len() > 129 || sig[0] != 48 as u8 || sig[1] as i32 != sig.len() - 2) {
+  if sig.len() < 8 || sig.len() > 129 || sig[0] != 48 as u8 || sig[1] as i32 != sig.len() - 2 {
     return false;
   }
-  match (key.curve) {
+  match key.curve {
     P256 => {
       return __verify_p256(key, table, hash, msg, sig);
     },
     _ => {}
   }
   let c = __params(key.curve);
-  match (__der_int(sig, 2, c.bytes + 1)) {
+  match __der_int(sig, 2, c.bytes + 1) {
     Some(r) => {
-      match (__der_int(sig, r.1, c.bytes + 1)) {
+      match __der_int(sig, r.1, c.bytes + 1) {
         Some(s) => {
           return s.1 == sig.len() && __verify_rs(c, key, hash, msg, r.0, s.0);
         },
@@ -505,12 +505,12 @@ function __verify_p256(key: PublicKey, table: Option[u64[]], hash: sha2.Hash, ms
   let Some(s) = __der_bytes(sig, r.1, 32) else {
     return false;
   };
-  if (s.1 != sig.len() || p256.in_scalar_range(r.0) == 0 || p256.in_scalar_range(s.0) == 0) {
+  if s.1 != sig.len() || p256.in_scalar_range(r.0) == 0 || p256.in_scalar_range(s.0) == 0 {
     return false;
   }
   let d = hash.digest(msg);
-  let take = if (d.len() > 32) { 32 } else { d.len() };
-  match (table) {
+  let take = if d.len() > 32 { 32 } else { d.len() };
+  match table {
     Some(t) => {
       return p256.verify_rs_table(t, d[0:take], r.0, s.0);
     },
@@ -557,7 +557,7 @@ The caller must also erase separate input arrays and secret copies.
 ```fern
 <<15 pub function private_key(curve: Curve, d: [u8]): Result[PrivateKey, EcdsaError]>>=
 pub function private_key(curve: Curve, d: [u8]): Result[PrivateKey, EcdsaError] {
-  if (!__scalar_ok(curve, d)) {
+  if !__scalar_ok(curve, d) {
     return Err(ScalarRange);
   }
   let point = __public_point(curve, d);
@@ -578,7 +578,7 @@ pub function (own key: PrivateKey) erase(): () {
 ```fern
 <<16 function __scalar_ok(curve: Curve, d: [u8]): bool>>=
 function __scalar_ok(curve: Curve, d: [u8]): bool {
-  match (curve) {
+  match curve {
     P256 => {
       return d.len() == 32 && __revealed(p256.in_scalar_range(d));
     },
@@ -598,7 +598,7 @@ pub function (k: PrivateKey) public_point(): u8[] {
 }
 
 function __public_point(curve: Curve, d: [u8]): u8[] {
-  match (curve) {
+  match curve {
     P256 => {
       return p256.base_point(d);
     },
@@ -617,13 +617,13 @@ function __public_point(curve: Curve, d: [u8]): u8[] {
 }
 
 pub function (key: PrivateKey) ecdh(peer: [u8]): Result[u8[], EcdsaError] {
-  match (public_key(key.curve, peer)) {
+  match public_key(key.curve, peer) {
     Ok(_) => {},
     Err(e) => {
       return Err(e);
     }
   }
-  match (key.curve) {
+  match key.curve {
     P256 => {
       let Some(x) = p256.scalar_mul_x(key.d, peer) else {
         return Err(NotOnCurve);
@@ -667,7 +667,7 @@ pub function (k: SigningKey) sign(hash: sha2.Hash, msg: [u8]): Result[u8[], Ecds
 }
 
 function __unchecked_signature(key: PrivateKey, hash: sha2.Hash, msg: [u8]): Result[u8[], EcdsaError] {
-  match (hash) {
+  match hash {
     sha2.Sha512 => {
       return Err(SigningHash);
     },
@@ -676,7 +676,7 @@ function __unchecked_signature(key: PrivateKey, hash: sha2.Hash, msg: [u8]): Res
   let digest = hash.digest(msg);
   let n = __hex_bytes(__curve_data(key.curve).n);
   let sig: u8[] = [];
-  match (key.curve) {
+  match key.curve {
     P256 => {
       let e = p256.scalar_reduce(digest[0:32]);
       sig = __sign_loop(hash, key.d, e, (k: u8[]): i64 => p256.in_scalar_range(k), (k: u8[]): (u8[], u8[]) => p256.sign_rs(key.d, e, k), n);
@@ -684,7 +684,7 @@ function __unchecked_signature(key: PrivateKey, hash: sha2.Hash, msg: [u8]): Res
     _ => {
       let s = __signer(key.curve);
       let take = digest.len();
-      if (take > s.bytes) {
+      if take > s.bytes {
         take = s.bytes;
       }
       let e = mont.from_bytes(s.fn, digest[0:take]);
@@ -695,7 +695,7 @@ function __unchecked_signature(key: PrivateKey, hash: sha2.Hash, msg: [u8]): Res
 }
 
 function __checked_signature(public: PublicKey, table: Option[u64[]], hash: sha2.Hash, msg: [u8], own sig: u8[]): Result[u8[], EcdsaError] {
-  if (!__verify(public, table, hash, msg, sig)) {
+  if !__verify(public, table, hash, msg, sig) {
     crypto.erase(sig);
     return Err(SignatureCheck);
   }
@@ -735,15 +735,15 @@ function main(): i32 {
 <<18 function __sign_loop(hash: sha2.Hash, d: [u8], e: [u8], in_range: (u8[])>>=
 function __sign_loop(hash: sha2.Hash, d: [u8], e: [u8], in_range: (u8[]) => i64, rs_of: (u8[]) => (u8[], u8[]), n: [u8]): u8[] {
   let drbg = __drbg_new(hash, d, e);
-  while (true) {
+  while true {
     let next = __drbg_next(drbg, d.len());
     drbg = next.0;
     let k = next.1;
-    if (__revealed(in_range(k))) {
+    if __revealed(in_range(k)) {
       let rs = rs_of(k);
       __ct_public(rs.0);
       __ct_public(rs.1);
-      if (!__all_zero(rs.0) && !__all_zero(rs.1)) {
+      if !__all_zero(rs.0) && !__all_zero(rs.1) {
         crypto.erase(k);
         __drbg_erase(drbg);
         return __der(rs.0, __low_s(rs.1, n));
@@ -766,20 +766,20 @@ function __low_s(s: [u8], n: [u8]): u8[] {
   let above = false;
   let decided = false;
   for i in 0..n.len() {
-    if (!decided && s[i] != half[i]) {
+    if !decided && s[i] != half[i] {
       above = s[i] > half[i];
       decided = true;
     }
   }
-  if (!above) {
+  if !above {
     return __bytes_owned(s);
   }
   let out = __alloc_u8(n.len());
   let borrow = 0;
   let i = n.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let d = n[i] as i32 - s[i] as i32 - borrow;
-    borrow = if (d < 0) { 1 } else { 0 };
+    borrow = if d < 0 { 1 } else { 0 };
     out = out.with(i, (d + 256 * borrow) as u8);
     i -= 1;
   }
@@ -795,7 +795,7 @@ function __hex_bytes(h: string): u8[] {
 }
 
 function __hex_digit(c: u8): i32 {
-  if (c >= b'a') {
+  if c >= b'a' {
     return c as i32 - b'a' as i32 + 10;
   }
   return c as i32 - b'0' as i32;
@@ -817,7 +817,7 @@ function __revealed(flag: i64): bool {
 
 function __all_zero(b: [u8]): bool {
   for x in b {
-    if (x != 0 as u8) {
+    if x != 0 as u8 {
       return false;
     }
   }
@@ -860,7 +860,7 @@ function __base_mul(s: Signer, k: [u8]): Proj {
 function __scalar_mul(s: Signer, point: Proj, k: [u8]): Proj {
   let table = [__identity(s), point];
   let i = 2;
-  while (i < 16) {
+  while i < 16 {
     table = table.append(__padd(s, table[i - 1], point));
     i += 1;
   }
@@ -882,7 +882,7 @@ function __times16(s: Signer, p: Proj): Proj {
 function __add_digit(s: Signer, r: Proj, table: Proj[], digit: i64): Proj {
   let pick = table[0];
   let j = 1;
-  while (j < 16) {
+  while j < 16 {
     let hit = mont.is_zero([digit ^ j as i64]);
     pick = Proj { x: mont.select(pick.x, table[j].x, hit), y: mont.select(pick.y, table[j].y, hit), z: mont.select(pick.z, table[j].z, hit) };
     j += 1;
@@ -919,14 +919,14 @@ function __der(r: [u8], s: [u8]): u8[] {
 <<19 function __der_integer(v: [u8]): u8[]>>=
 function __der_integer(v: [u8]): u8[] {
   let at = 0;
-  while (at < v.len() - 1 && v[at] == 0 as u8) {
+  while at < v.len() - 1 && v[at] == 0 as u8 {
     at += 1;
   }
   let body: u8[] = [];
-  if (v[at] as i32 >= 128) {
+  if v[at] as i32 >= 128 {
     body = body.append(0 as u8);
   }
-  while (at < v.len()) {
+  while at < v.len() {
     body = body.append(v[at]);
     at += 1;
   }
@@ -950,7 +950,7 @@ struct Drbg { hash: sha2.Hash, k: u8[], v: u8[] }
 ```fern
 <<21 function __mac(h: sha2.Hash, key: [u8], msg: [u8]): u8[]>>=
 function __mac(h: sha2.Hash, key: [u8], msg: [u8]): u8[] {
-  match (h) {
+  match h {
     sha2.Sha384 => {
       return crypto.hmac_sha384(key, msg);
     },
@@ -962,7 +962,7 @@ function __mac(h: sha2.Hash, key: [u8], msg: [u8]): u8[] {
 
 function __cat3(a: [u8], tag: i32, b: [u8], c: [u8]): u8[] {
   let out = __bytes_owned(a);
-  if (tag >= 0) {
+  if tag >= 0 {
     out = out.append(tag as u8);
   }
   return out.concat(b).concat(c);
@@ -975,7 +975,7 @@ function __drbg_new(h: sha2.Hash, x: [u8], h1: [u8]): Drbg {
   let v0: u8[] = [];
   let k0: u8[] = [];
   let i = 0;
-  while (i < size) {
+  while i < size {
     v0 = v0.append(1 as u8);
     k0 = k0.append(0 as u8);
     i += 1;
@@ -996,12 +996,12 @@ function __drbg_new(h: sha2.Hash, x: [u8], h1: [u8]): Drbg {
 function __drbg_next(own g: Drbg, bytes: i32): (Drbg, u8[]) {
   let Drbg { hash, k, v } = g;
   let t: u8[] = [];
-  while (t.len() < bytes) {
+  while t.len() < bytes {
     let nv = __mac(hash, k, v);
     crypto.erase(v);
     v = nv;
     for x in v {
-      if (t.len() < bytes) {
+      if t.len() < bytes {
         t = t.append(x);
       }
     }

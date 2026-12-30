@@ -35,7 +35,7 @@ pub function increment(current: string, delta: string): string {
 
 pub function emit(own output: u8[], status: i32, value: string): u8[] {
   output = output.append(status as u8);
-  if (status == 4) {
+  if status == 4 {
     for b in value {
       output = output.append(b);
     }

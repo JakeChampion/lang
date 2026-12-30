@@ -17,7 +17,7 @@ import "../util";
 
 function width_of(b: i32): i32 {
   let r = b % 5;
-  return match (r) {
+  return match r {
     0 => 0,
     1 => 1,
     2 => 2,
@@ -28,7 +28,7 @@ function width_of(b: i32): i32 {
 
 function name_of(b: i32): string {
   let r = b % 4;
-  return match (r) {
+  return match r {
     0 => "",
     1 => "f",
     2 => "g",
@@ -39,7 +39,7 @@ function name_of(b: i32): string {
 function decode(bytes: u8[]): ir.Op[] {
   let ops: ir.Op[] = [];
   let i = 2;
-  while (i + 4 <= bytes.len()) {
+  while i + 4 <= bytes.len() {
     let b0 = bytes[i] as i32;
     let b1 = bytes[i + 1] as i32;
     let b2 = bytes[i + 2] as i32;
@@ -63,12 +63,12 @@ function decode(bytes: u8[]): ir.Op[] {
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 3 || av[1] != "verify") {
+  if av.len() < 3 || av[1] != "verify" {
     eprint("usage: irverify_fuzz_run verify FILE");
     return 2;
   }
   let bytes: u8[] = [];
-  match (read_file_bytes(av[2])) {
+  match read_file_bytes(av[2]) {
     Ok(b) => {
       bytes = b;
     },
@@ -79,7 +79,7 @@ function main(): i32 {
   }
   let n_params = 0;
   let n_locals = 0;
-  if (bytes.len() >= 2) {
+  if bytes.len() >= 2 {
     n_params = bytes[0] as i32 % 8;
     n_locals = n_params + bytes[1] as i32 % 16;
   }

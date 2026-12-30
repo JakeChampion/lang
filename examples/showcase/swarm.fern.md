@@ -80,7 +80,7 @@ Audio starts only after the visitor selects Enable audio. No microphone or netwo
 <<Audio samples>>=
 @export("fern:showcase/swarm", "sample")
 pub function sample(frame: i32, rate: i32, tone: f64): f64 {
-  if (rate < 8000 || rate > 192000 || frame < 0) {
+  if rate < 8000 || rate > 192000 || frame < 0 {
     return 0.0;
   }
   let seconds = (frame % (rate * 8)) as f64 / (rate as f64);
@@ -89,13 +89,13 @@ pub function sample(frame: i32, rate: i32, tone: f64): f64 {
   let ratio = ((): f64 => {
     let __lm9_15 = beat % 4;
     return ((): f64 => {
-      if (__lm9_15 == 1) {
+      if __lm9_15 == 1 {
         return 1.5;
       } else {
-        if (__lm9_15 == 2) {
+        if __lm9_15 == 2 {
           return 1.25;
         } else {
-          if (__lm9_15 == 3) {
+          if __lm9_15 == 3 {
             return 2.0;
           } else {
             return 1.0;

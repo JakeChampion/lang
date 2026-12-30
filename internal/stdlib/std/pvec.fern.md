@@ -92,7 +92,7 @@ pub function new[T](): PVec[T] {
 pub function from_array[T](xs: T[]): PVec[T] {
   let v = new();
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     v = v.append(xs[i]);
     i += 1;
   }
@@ -105,14 +105,14 @@ pub function from_array[T](xs: T[]): PVec[T] {
 ```fern
 <<5 function __pv_tail_off(len: i32): i32>>=
 function __pv_tail_off(len: i32): i32 {
-  if (len < 32) {
+  if len < 32 {
     return 0;
   }
   return len - 1 >> 5 << 5;
 }
 
 function __pv_path[T](shift: i32, leaf: VNode[T]): VNode[T] {
-  if (shift == 0) {
+  if shift == 0 {
     return leaf;
   }
   let inner = __pv_path(shift - 5, leaf);
@@ -121,12 +121,12 @@ function __pv_path[T](shift: i32, leaf: VNode[T]): VNode[T] {
 
 function __pv_push_tail[T](node: VNode[T], shift: i32, len: i32, leaf: VNode[T]): VNode[T] {
   let sub = len - 1 >> shift & 31;
-  match (node) {
+  match node {
     Branch(kids) => {
-      if (shift == 5) {
+      if shift == 5 {
         return Branch(kids.append(leaf));
       }
-      if (sub < kids.len()) {
+      if sub < kids.len() {
         let e = Empty;
         let child = kids[sub];
         let rest = kids.with(sub, e);
@@ -150,8 +150,8 @@ function __pv_leaf_for[T](root: VNode[T], shift: i32, i: i32): T[] {
   let cur = root;
   let level = shift;
   let descending = true;
-  while (descending) {
-    match (cur) {
+  while descending {
+    match cur {
       Branch(kids) => {
         cur = kids[i >> level & 31];
         level -= 5;
@@ -169,7 +169,7 @@ function __pv_leaf_for[T](root: VNode[T], shift: i32, i: i32): T[] {
 }
 
 function __pv_with_in[T](node: VNode[T], shift: i32, i: i32, x: T): VNode[T] {
-  match (node) {
+  match node {
     Branch(kids) => {
       let sub = i >> shift & 31;
       let e = Empty;
@@ -191,13 +191,13 @@ function __pv_with_in[T](node: VNode[T], shift: i32, i: i32, x: T): VNode[T] {
 
 function __pv_pop_tail[T](node: VNode[T], shift: i32, len: i32): VNode[T] {
   let sub = len - 2 >> shift & 31;
-  match (node) {
+  match node {
     Branch(kids) => {
-      if (shift > 5) {
+      if shift > 5 {
         let child = __pv_pop_tail(kids[sub], shift - 5, len);
-        match (child) {
+        match child {
           Empty => {
-            if (sub == 0) {
+            if sub == 0 {
               return child;
             }
             return Branch(__pv_drop_last(kids));
@@ -210,7 +210,7 @@ function __pv_pop_tail[T](node: VNode[T], shift: i32, len: i32): VNode[T] {
           }
         }
       }
-      if (sub == 0) {
+      if sub == 0 {
         let e = Empty;
         return e;
       }
@@ -228,7 +228,7 @@ function __pv_pop_tail[T](node: VNode[T], shift: i32, len: i32): VNode[T] {
 function __pv_drop_last[T](xs: VNode[T][]): VNode[T][] {
   let out: VNode[T][] = [];
   let i = 0;
-  while (i + 1 < xs.len()) {
+  while i + 1 < xs.len() {
     out = out.append(xs[i]);
     i += 1;
   }
@@ -241,14 +241,14 @@ function __pv_drop_last[T](xs: VNode[T][]): VNode[T][] {
 ```fern
 <<6 function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A>>=
 function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A {
-  match (node) {
+  match node {
     Empty => {
       return init;
     },
     Leaf(xs) => {
       let a = init;
       let i = 0;
-      while (i < xs.len()) {
+      while i < xs.len() {
         a = f(a, xs[i]);
         i += 1;
       }
@@ -257,7 +257,7 @@ function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A {
     Branch(kids) => {
       let a = init;
       let i = 0;
-      while (i < kids.len()) {
+      while i < kids.len() {
         a = __pv_fold(kids[i], a, f);
         i += 1;
       }
@@ -267,20 +267,20 @@ function __pv_fold[T, A](node: VNode[T], init: A, f: (A, T) => A): A {
 }
 
 function __pv_for_each[T](node: VNode[T], f: (T) => ()): () {
-  match (node) {
+  match node {
     Empty => {
       return;
     },
     Leaf(xs) => {
       let i = 0;
-      while (i < xs.len()) {
+      while i < xs.len() {
         f(xs[i]);
         i += 1;
       }
     },
     Branch(kids) => {
       let i = 0;
-      while (i < kids.len()) {
+      while i < kids.len() {
         __pv_for_each(kids[i], f);
         i += 1;
       }
@@ -289,18 +289,18 @@ function __pv_for_each[T](node: VNode[T], f: (T) => ()): () {
 }
 
 function __pv_valid_branch[T](kids: VNode[T][], shift: i32, count: i32): bool {
-  if (shift == 0 || kids.len() == 0 || kids.len() > 32) {
+  if shift == 0 || kids.len() == 0 || kids.len() > 32 {
     return false;
   }
   let per = 1 << shift;
   let left = count;
   let i = 0;
-  while (i < kids.len()) {
+  while i < kids.len() {
     let take = per;
-    if (left < per) {
+    if left < per {
       take = left;
     }
-    if (take <= 0 || !__pv_valid(kids[i], shift - 5, take)) {
+    if take <= 0 || !__pv_valid(kids[i], shift - 5, take) {
       return false;
     }
     left -= take;
@@ -310,7 +310,7 @@ function __pv_valid_branch[T](kids: VNode[T][], shift: i32, count: i32): bool {
 }
 
 function __pv_valid[T](node: VNode[T], shift: i32, count: i32): bool {
-  match (node) {
+  match node {
     Empty => {
       return count == 0;
     },
@@ -337,10 +337,10 @@ pub function (v: PVec[T]) is_empty(): bool {
 }
 
 pub function (v: PVec[T]) get(i: i32): Option[T] {
-  if (i < 0 || i >= v.len) {
+  if i < 0 || i >= v.len {
     return None;
   }
-  if (i >= __pv_tail_off(v.len)) {
+  if i >= __pv_tail_off(v.len) {
     return Some(v.tail[i - __pv_tail_off(v.len)]);
   }
   let leaf = __pv_leaf_for(v.root, v.shift, i);
@@ -348,10 +348,10 @@ pub function (v: PVec[T]) get(i: i32): Option[T] {
 }
 
 pub function (v: PVec[T]) get_or(i: i32, fallback: T): T {
-  if (i < 0 || i >= v.len) {
+  if i < 0 || i >= v.len {
     return fallback;
   }
-  if (i >= __pv_tail_off(v.len)) {
+  if i >= __pv_tail_off(v.len) {
     return v.tail[i - __pv_tail_off(v.len)];
   }
   let leaf = __pv_leaf_for(v.root, v.shift, i);
@@ -363,14 +363,14 @@ pub function (v: PVec[T]) first(): Option[T] {
 }
 
 pub function (v: PVec[T]) last(): Option[T] {
-  if (v.len == 0) {
+  if v.len == 0 {
     return None;
   }
   return Some(v.tail[v.tail.len() - 1]);
 }
 
 pub function (v: PVec[T]) append(x: T): PVec[T] {
-  if (v.len - __pv_tail_off(v.len) < 32) {
+  if v.len - __pv_tail_off(v.len) < 32 {
     return PVec { len: v.len + 1, shift: v.shift, root: v.root, tail: v.tail.append(x) };
   }
   let leaf = Leaf(v.tail);
@@ -378,7 +378,7 @@ pub function (v: PVec[T]) append(x: T): PVec[T] {
   let e = Empty;
   let root = v.root;
   v = PVec { ...v, root: e };
-  match (root) {
+  match root {
     Empty => {
       return PVec { len: v.len + 1, shift: 0, root: leaf, tail: fresh };
     },
@@ -386,7 +386,7 @@ pub function (v: PVec[T]) append(x: T): PVec[T] {
       return PVec { len: v.len + 1, shift: 5, root: Branch([root, leaf]), tail: fresh };
     },
     Branch(kids) => {
-      if (v.len >> 5 > 1 << v.shift) {
+      if v.len >> 5 > 1 << v.shift {
         let path = __pv_path(v.shift, leaf);
         return PVec { len: v.len + 1, shift: v.shift + 5, root: Branch([root, path]), tail: fresh };
       }
@@ -397,11 +397,11 @@ pub function (v: PVec[T]) append(x: T): PVec[T] {
 }
 
 pub function (v: PVec[T]) with(i: i32, x: T): PVec[T] {
-  if (i < 0 || i >= v.len) {
+  if i < 0 || i >= v.len {
     return v;
   }
   let off = __pv_tail_off(v.len);
-  if (i >= off) {
+  if i >= off {
     let tail = v.tail;
     v = PVec { ...v, tail: [] };
     return PVec { ...v, tail: tail.with(i - off, x) };
@@ -419,9 +419,9 @@ pub function (v: PVec[T]) with(i: i32, x: T): PVec[T] {
 ```fern
 <<8 function __pv_shrink_root[T](len: i32, root: VNode[T], shift: i32, tail: T[]): PVec[T]>>=
 function __pv_shrink_root[T](len: i32, root: VNode[T], shift: i32, tail: T[]): PVec[T] {
-  match (root) {
+  match root {
     Branch(rk) => {
-      if (rk.len() == 1 && shift > 0) {
+      if rk.len() == 1 && shift > 0 {
         return __pv_shrink_root(len, rk[0], shift - 5, tail);
       }
       return PVec { len: len, shift: shift, root: root, tail: tail };
@@ -441,7 +441,7 @@ function __pv_shrink_root[T](len: i32, root: VNode[T], shift: i32, tail: T[]): P
 ```fern
 <<9 pub function (v: PVec[T]) pop(): Option[(PVec[T], T)]>>=
 pub function (v: PVec[T]) pop(): Option[(PVec[T], T)] {
-  match (v.last()) {
+  match v.last() {
     Some(x) => {
       return Some((__pv_without_last(v), x));
     },
@@ -457,20 +457,20 @@ pub function (v: PVec[T]) pop(): Option[(PVec[T], T)] {
 ```fern
 <<10 function __pv_without_last[T](v: PVec[T]): PVec[T]>>=
 function __pv_without_last[T](v: PVec[T]): PVec[T] {
-  if (v.len == 1) {
+  if v.len == 1 {
     return new();
   }
-  if (v.len - __pv_tail_off(v.len) > 1) {
+  if v.len - __pv_tail_off(v.len) > 1 {
     let t: T[] = [];
     let i = 0;
-    while (i + 1 < v.tail.len()) {
+    while i + 1 < v.tail.len() {
       t = t.append(v.tail[i]);
       i += 1;
     }
     return PVec { len: v.len - 1, shift: v.shift, root: v.root, tail: t };
   }
   let newTail = __pv_leaf_for(v.root, v.shift, v.len - 2);
-  match (v.root) {
+  match v.root {
     Leaf(xs) => {
       let e: VNode[T] = Empty;
       return PVec { len: v.len - 1, shift: 0, root: e, tail: newTail };
@@ -497,21 +497,21 @@ pub function (v: PVec[T]) iter(): iter.ArrayIter[T] {
 pub function (v: PVec[T]) to_array(): T[] {
   let acc: T[] = [];
   let stack: VNode[T][] = [v.root];
-  while (stack.len() > 0) {
+  while stack.len() > 0 {
     let node = stack[stack.len() - 1];
     stack = stack.truncate(stack.len() - 1);
-    match (node) {
+    match node {
       Empty => {},
       Leaf(xs) => {
         let i = 0;
-        while (i < xs.len()) {
+        while i < xs.len() {
           acc = acc.append(xs[i]);
           i += 1;
         }
       },
       Branch(kids) => {
         let k = kids.len() - 1;
-        while (k >= 0) {
+        while k >= 0 {
           stack = stack.append(kids[k]);
           k -= 1;
         }
@@ -519,7 +519,7 @@ pub function (v: PVec[T]) to_array(): T[] {
     }
   }
   let i = 0;
-  while (i < v.tail.len()) {
+  while i < v.tail.len() {
     acc = acc.append(v.tail[i]);
     i += 1;
   }
@@ -529,7 +529,7 @@ pub function (v: PVec[T]) to_array(): T[] {
 pub function (v: PVec[T]) fold[A](init: A, f: (A, T) => A): A {
   let a = __pv_fold(v.root, init, f);
   let i = 0;
-  while (i < v.tail.len()) {
+  while i < v.tail.len() {
     a = f(a, v.tail[i]);
     i += 1;
   }
@@ -539,7 +539,7 @@ pub function (v: PVec[T]) fold[A](init: A, f: (A, T) => A): A {
 pub function (v: PVec[T]) for_each(f: (T) => ()): () {
   __pv_for_each(v.root, f);
   let i = 0;
-  while (i < v.tail.len()) {
+  while i < v.tail.len() {
     f(v.tail[i]);
     i += 1;
   }
@@ -549,7 +549,7 @@ pub function (v: PVec[T]) map[U](f: (T) => U): PVec[U] {
   let out: PVec[U] = new();
   let xs = v.to_array();
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(f(xs[i]));
     i += 1;
   }
@@ -560,8 +560,8 @@ pub function (v: PVec[T]) filter(pred: (T) => bool): PVec[T] {
   let out = new();
   let xs = v.to_array();
   let i = 0;
-  while (i < xs.len()) {
-    if (pred(xs[i])) {
+  while i < xs.len() {
+    if pred(xs[i]) {
       out = out.append(xs[i]);
     }
     i += 1;
@@ -573,7 +573,7 @@ pub function (v: PVec[T]) concat(other: PVec[T]): PVec[T] {
   let out = v;
   let xs = other.to_array();
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.append(xs[i]);
     i += 1;
   }
@@ -583,14 +583,14 @@ pub function (v: PVec[T]) concat(other: PVec[T]): PVec[T] {
 pub function (v: PVec[T]) slice(lo: i32, hi: i32): PVec[T] {
   let out = new();
   let i = lo;
-  if (i < 0) {
+  if i < 0 {
     i = 0;
   }
   let end = hi;
-  if (end > v.len) {
+  if end > v.len {
     end = v.len;
   }
-  while (i < end) {
+  while i < end {
     out = out.append(v.get_or(i, v.tail[0]));
     i += 1;
   }
@@ -603,7 +603,7 @@ pub function (v: PVec[T]) slice(lo: i32, hi: i32): PVec[T] {
 ```fern
 <<12 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): bool>>=
 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): bool {
-  match (root) {
+  match root {
     Empty => {
       return off == 0 && shift == 0;
     },
@@ -623,10 +623,10 @@ function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): bool {
 <<13 pub function (v: PVec[T]) is_valid(): bool>>=
 pub function (v: PVec[T]) is_valid(): bool {
   let off = __pv_tail_off(v.len);
-  if (v.tail.len() != v.len - off) {
+  if v.tail.len() != v.len - off {
     return false;
   }
-  if (v.len > 0 && v.tail.len() == 0) {
+  if v.len > 0 && v.tail.len() == 0 {
     return false;
   }
   return __pv_valid_root(v.root, v.shift, off);
@@ -644,9 +644,9 @@ impl[T: cmp.Ord] cmp.Ord for PVec[T] {
     let xs = self.to_array();
     let ys = other.to_array();
     let i = 0;
-    while (i < xs.len() && i < ys.len()) {
+    while i < xs.len() && i < ys.len() {
       let c = xs[i].cmp(ys[i]);
-      if (c != 0) {
+      if c != 0 {
         return c;
       }
       i += 1;
@@ -666,8 +666,8 @@ impl[T: cmp.Display] cmp.Display for PVec[T] {
     let out = "[";
     let xs = self.to_array();
     let i = 0;
-    while (i < xs.len()) {
-      if (i > 0) {
+    while i < xs.len() {
+      if i > 0 {
         out += ", ";
       }
       out += xs[i].to_string();

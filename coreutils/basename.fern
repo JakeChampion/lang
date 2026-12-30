@@ -20,7 +20,7 @@ function help_text(): string {
 
 function name_range(s: string, suffix: string): (i32, i32) {
   let (start, end) = gnu.base_range(s);
-  if (suffix.len() > 0 && suffix.len() < end - start && slice_unchecked(s, end - suffix.len(), end) == suffix) {
+  if suffix.len() > 0 && suffix.len() < end - start && slice_unchecked(s, end - suffix.len(), end) == suffix {
     end -= suffix.len();
   }
   return (start, end);
@@ -33,14 +33,14 @@ pub function main(): i32 {
   let multiple = false;
   let suffix = "";
   let zero = false;
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == 1) {
+        if m.id == 1 {
           multiple = true;
-        } else if (m.id == 2) {
+        } else if m.id == 2 {
           multiple = true;
           suffix = m.value;
         } else {
@@ -53,20 +53,20 @@ pub function main(): i32 {
     }
   }
   let operands = g.operands();
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
   let names = operands;
-  if (!multiple) {
-    if (operands.len() > 2) {
+  if !multiple {
+    if operands.len() > 2 {
       gnu.die_usage("extra operand " + diagnostic.quote(operands[2]), 1);
     }
     names = [operands[0]];
-    if (operands.len() == 2) {
+    if operands.len() == 2 {
       suffix = operands[1];
     }
   }
-  let term = if (zero) { "\x00" } else { "\n" };
+  let term = if zero { "\x00" } else { "\n" };
   let o = gnu.stdio_new();
   let h = buf_new(o.cap);
   for name in names {

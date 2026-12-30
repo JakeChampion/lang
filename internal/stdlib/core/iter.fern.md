@@ -106,8 +106,8 @@ pub trait Iterator[T] {
     let acc = init;
     let cur = self;
     let go = true;
-    while (go) {
-      match (cur.next()) {
+    while go {
+      match cur.next() {
         Some(t) => {
           acc = f(acc, t.0);
           cur = t.1;
@@ -126,8 +126,8 @@ pub trait Iterator[T] {
     let out: T[] = [];
     let cur = self;
     let go = true;
-    while (go) {
-      match (cur.next()) {
+    while go {
+      match cur.next() {
         Some(t) => {
           out = out.append(t.0);
           cur = t.1;
@@ -142,10 +142,10 @@ pub trait Iterator[T] {
   function (self: Self) find(pred: (T) => bool): Option[T] {
     let cur = self;
     let go = true;
-    while (go) {
-      match (cur.next()) {
+    while go {
+      match cur.next() {
         Some(t) => {
-          if (pred(t.0)) {
+          if pred(t.0) {
             return Some(t.0);
           }
           cur = t.1;
@@ -158,7 +158,7 @@ pub trait Iterator[T] {
     return None;
   }
   function (self: Self) any(pred: (T) => bool): bool {
-    match (self.find(pred)) {
+    match self.find(pred) {
       Some(_) => {
         return true;
       },
@@ -168,7 +168,7 @@ pub trait Iterator[T] {
     }
   }
   function (self: Self) all(pred: (T) => bool): bool {
-    match (self.find((v: T): bool => !pred(v))) {
+    match self.find((v: T): bool => !pred(v)) {
       Some(_) => {
         return false;
       },
@@ -183,7 +183,7 @@ pub struct Mapped[I, T, U] { it: I, f: (T) => U }
 
 impl[I: Iterator[T], T, U] Iterator[U] for Mapped[I, T, U] {
   function (self: Mapped[I, T, U]) next(): Option[(U, Mapped[I, T, U])] {
-    match (self.it.next()) {
+    match self.it.next() {
       Some(t) => {
         return Some((self.f(t.0), Mapped { it: t.1, f: self.f }));
       },
@@ -204,10 +204,10 @@ pub struct Filtered[I, T] { it: I, keep: (T) => bool }
 impl[I: Iterator[T], T] Iterator[T] for Filtered[I, T] {
   function (self: Filtered[I, T]) next(): Option[(T, Filtered[I, T])] {
     let cur = self.it;
-    while (true) {
-      match (cur.next()) {
+    while true {
+      match cur.next() {
         Some(t) => {
-          if (self.keep(t.0)) {
+          if self.keep(t.0) {
             return Some((t.0, Filtered { it: t.1, keep: self.keep }));
           }
           cur = t.1;
@@ -224,10 +224,10 @@ pub struct Taken[I, T] { it: I, left: i32 }
 
 impl[I: Iterator[T], T] Iterator[T] for Taken[I, T] {
   function (self: Taken[I, T]) next(): Option[(T, Taken[I, T])] {
-    if (self.left <= 0) {
+    if self.left <= 0 {
       return None;
     }
-    match (self.it.next()) {
+    match self.it.next() {
       Some(t) => {
         return Some((t.0, Taken[I, T] { it: t.1, left: self.left - 1 }));
       },
@@ -244,10 +244,10 @@ impl[I: Iterator[T], T] Iterator[T] for Skipped[I, T] {
   function (self: Skipped[I, T]) next(): Option[(T, Skipped[I, T])] {
     let cur = self.it;
     let left = self.left;
-    while (true) {
-      match (cur.next()) {
+    while true {
+      match cur.next() {
         Some(t) => {
-          if (left <= 0) {
+          if left <= 0 {
             return Some((t.0, Skipped[I, T] { it: t.1, left: 0 }));
           }
           left -= 1;
@@ -266,13 +266,13 @@ pub struct Stepped[I, T] { it: I, step: i32, first: bool }
 
 impl[I: Iterator[T], T] Iterator[T] for Stepped[I, T] {
   function (self: Stepped[I, T]) next(): Option[(T, Stepped[I, T])] {
-    if (self.step <= 0) {
+    if self.step <= 0 {
       return None;
     }
     let cur = self.it;
-    let left: i32 = if (self.first) { 0 } else { self.step - 1 };
-    while (left > 0) {
-      match (cur.next()) {
+    let left: i32 = if self.first { 0 } else { self.step - 1 };
+    while left > 0 {
+      match cur.next() {
         Some(t) => {
           cur = t.1;
           left -= 1;
@@ -282,7 +282,7 @@ impl[I: Iterator[T], T] Iterator[T] for Stepped[I, T] {
         }
       }
     }
-    match (cur.next()) {
+    match cur.next() {
       Some(t) => {
         return Some((t.0, Stepped[I, T] { it: t.1, step: self.step, first: false }));
       },
@@ -300,8 +300,8 @@ impl[I: Iterator[T], T, U] Iterator[U] for FlatMapped[I, T, U] {
     let cur = self.it;
     let ys = self.ys;
     let at = self.at;
-    while (at >= ys.len()) {
-      match (cur.next()) {
+    while at >= ys.len() {
+      match cur.next() {
         Some(t) => {
           ys = self.f(t.0);
           at = 0;
@@ -320,7 +320,7 @@ pub struct Enumerated[I, T] { it: I, at: i32 }
 
 impl[I: Iterator[T], T] Iterator[(i32, T)] for Enumerated[I, T] {
   function (self: Enumerated[I, T]) next(): Option[((i32, T), Enumerated[I, T])] {
-    match (self.it.next()) {
+    match self.it.next() {
       Some(t) => {
         return Some(((self.at, t.0), Enumerated[I, T] { it: t.1, at: self.at + 1 }));
       },
@@ -335,9 +335,9 @@ pub struct Zipped[I, T, J, U] { a: I, b: J }
 
 impl[I: Iterator[T], T, J: Iterator[U], U] Iterator[(T, U)] for Zipped[I, T, J, U] {
   function (self: Zipped[I, T, J, U]) next(): Option[((T, U), Zipped[I, T, J, U])] {
-    match (self.a.next()) {
+    match self.a.next() {
       Some(x) => {
-        match (self.b.next()) {
+        match self.b.next() {
           Some(y) => {
             return Some(((x.0, y.0), Zipped[I, T, J, U] { a: x.1, b: y.1 }));
           },
@@ -375,7 +375,7 @@ pub function range_incl(lo: i32, hi: i32): Range {
 <<6 impl Iterator[i32] for Range>>=
 impl Iterator[i32] for Range {
   function (self: Range) next(): Option[(i32, Range)] {
-    if (self.lo >= self.hi) {
+    if self.lo >= self.hi {
       return None;
     }
     return Some((self.lo as i32, Range { lo: self.lo + 1i64, hi: self.hi }));
@@ -400,7 +400,7 @@ pub function of[T](xs: T[]): ArrayIter[T] {
 <<8 impl[T] Iterator[T] for ArrayIter[T]>>=
 impl[T] Iterator[T] for ArrayIter[T] {
   function (self: ArrayIter[T]) next(): Option[(T, ArrayIter[T])] {
-    if (self.idx >= self.xs.len()) {
+    if self.idx >= self.xs.len() {
       return None;
     }
     return Some((self.xs[self.idx], ArrayIter { xs: self.xs, idx: self.idx + 1 }));
@@ -416,8 +416,8 @@ pub function sum[T: ops.Add + ops.Zero, I: Iterator[T]](it: I): T {
   let total = T.zero();
   let cur = it;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
         total = total.add(t.0);
         cur = t.1;
@@ -434,10 +434,10 @@ pub function position[T, I: Iterator[T]](it: I, pred: (T) => bool): Option[i32] 
   let cur = it;
   let i = 0;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
-        if (pred(t.0)) {
+        if pred(t.0) {
           return Some(i);
         }
         i += 1;
@@ -455,10 +455,10 @@ pub function count_where[T, I: Iterator[T]](it: I, pred: (T) => bool): i32 {
   let cur = it;
   let n = 0;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
-        if (pred(t.0)) {
+        if pred(t.0) {
           n += 1;
         }
         cur = t.1;
@@ -475,10 +475,10 @@ pub function nth[T, I: Iterator[T]](it: I, n: i32): Option[T] {
   let cur = it;
   let k = n;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
-        if (k == 0) {
+        if k == 0 {
           return Some(t.0);
         }
         k -= 1;
@@ -493,15 +493,15 @@ pub function nth[T, I: Iterator[T]](it: I, n: i32): Option[T] {
 }
 
 pub function min[T: cmp.Ord, I: Iterator[T]](it: I): Option[T] {
-  match (it.next()) {
+  match it.next() {
     Some(first) => {
       let best = first.0;
       let cur = first.1;
       let go = true;
-      while (go) {
-        match (cur.next()) {
+      while go {
+        match cur.next() {
           Some(t) => {
-            if (t.0.cmp(best) < 0) {
+            if t.0.cmp(best) < 0 {
               best = t.0;
             }
             cur = t.1;
@@ -520,15 +520,15 @@ pub function min[T: cmp.Ord, I: Iterator[T]](it: I): Option[T] {
 }
 
 pub function max[T: cmp.Ord, I: Iterator[T]](it: I): Option[T] {
-  match (it.next()) {
+  match it.next() {
     Some(first) => {
       let best = first.0;
       let cur = first.1;
       let go = true;
-      while (go) {
-        match (cur.next()) {
+      while go {
+        match cur.next() {
           Some(t) => {
-            if (t.0.cmp(best) > 0) {
+            if t.0.cmp(best) > 0 {
               best = t.0;
             }
             cur = t.1;
@@ -555,8 +555,8 @@ pub function last[T, I: Iterator[T]](it: I): Option[T] {
   let cur = it;
   let acc: Option[T] = None;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
         acc = Some(t.0);
         cur = t.1;
@@ -573,8 +573,8 @@ pub function product[T: ops.Mul + ops.One, I: Iterator[T]](it: I): T {
   let p = T.one();
   let cur = it;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
         p = p.mul(t.0);
         cur = t.1;
@@ -591,10 +591,10 @@ pub function index_of[T: cmp.Eq, I: Iterator[T]](it: I, target: T): Option[i32] 
   let cur = it;
   let i = 0;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
-        if (t.0.eq(target)) {
+        if t.0.eq(target) {
           return Some(i);
         }
         i += 1;
@@ -611,10 +611,10 @@ pub function index_of[T: cmp.Eq, I: Iterator[T]](it: I, target: T): Option[i32] 
 pub function contains[T: cmp.Eq, I: Iterator[T]](it: I, target: T): bool {
   let cur = it;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
-        if (t.0.eq(target)) {
+        if t.0.eq(target) {
           return true;
         }
         cur = t.1;
@@ -631,10 +631,10 @@ pub function count[T: cmp.Eq, I: Iterator[T]](it: I, target: T): i32 {
   let n = 0;
   let cur = it;
   let go = true;
-  while (go) {
-    match (cur.next()) {
+  while go {
+    match cur.next() {
       Some(t) => {
-        if (t.0.eq(target)) {
+        if t.0.eq(target) {
           n += 1;
         }
         cur = t.1;

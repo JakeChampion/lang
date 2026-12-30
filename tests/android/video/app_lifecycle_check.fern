@@ -56,7 +56,7 @@ function position(s: app.App, now: i64): i64 {
   let Some(clock) = p.clock else {
     return -1i64;
   };
-  return match (clock.position(now)) { Ok(value) => value, Err(_) => -1i64 };
+  return match clock.position(now) { Ok(value) => value, Err(_) => -1i64 };
 }
 
 function internal_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
@@ -65,12 +65,12 @@ function internal_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] 
   let before = reads.get();
   let writes = count(2);
   s = app.step_at(s, android.Tick, 1600000000i64);
-  if (s.stage != 1 || !stopped(s) || !no_io(reads, before, writes)) {
+  if s.stage != 1 || !stopped(s) || !no_io(reads, before, writes) {
     return Err(close(s, 80));
   }
   s = app.step_at(s, android.Pause, 1700000000i64);
   s = app.step_at(s, android.Tick, 31400000000i64);
-  if (!stopped(s) || !no_io(reads, before, writes)) {
+  if !stopped(s) || !no_io(reads, before, writes) {
     return Err(close(s, 81));
   }
   return internal_resume(s, reads, before, writes);
@@ -78,16 +78,16 @@ function internal_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] 
 
 function internal_resume(own s: app.App, reads: Cell[i32], before: i32, writes: i32): Result[app.App, i32] {
   s = app.step_at(s, android.Resume, 31400000000i64);
-  if (s.started_ns != 31000000000i64 || s.resume_ns != 31500000000i64 || !stopped(s)) {
+  if s.started_ns != 31000000000i64 || s.resume_ns != 31500000000i64 || !stopped(s) {
     return Err(close(s, 82));
   }
   s = app.step_at(s, android.Resume, 31450000000i64);
   s = app.step_at(s, android.Tick, 31450000000i64);
-  if (!stopped(s) || !no_io(reads, before, writes)) {
+  if !stopped(s) || !no_io(reads, before, writes) {
     return Err(close(s, 83));
   }
   s = app.step_at(s, android.Tick, 31500000000i64);
-  if (s.stage != 2 || !running(s) || position(s, 31500000000i64) != 300000i64) {
+  if s.stage != 2 || !running(s) || position(s, 31500000000i64) != 300000i64 {
     return Err(close(s, 86));
   }
   return Ok(s);
@@ -100,7 +100,7 @@ function running_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
   s = app.step_at(s, android.Pause, 31700000000i64);
   s = app.step_at(s, android.Tick, 62600000000i64);
   s = app.pump_sound(s);
-  if (!stopped(s) || !no_io(reads, before, writes)) {
+  if !stopped(s) || !no_io(reads, before, writes) {
     return Err(close(s, 87));
   }
   s = app.step_at(s, android.Resume, 62600000000i64);
@@ -110,7 +110,7 @@ function running_pause(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
   let Some(sound) = s.sound else {
     return Err(89);
   };
-  if (s.started_ns != 62000000000i64 || p.paused || sound.paused_ns.is_some() || position(s, 62600000000i64) != 400000i64) {
+  if s.started_ns != 62000000000i64 || p.paused || sound.paused_ns.is_some() || position(s, 62600000000i64) != 400000i64 {
     return Err(close(s, 90));
   }
   return Ok(app.App { ...s, playback: None, stage: 0, resume_ns: 0i64 });

@@ -36,7 +36,7 @@ function main(): i32 {
         eprint("no key.pem");
         return 2;
     };
-    match (identity.from_pem(cert, key)) {
+    match identity.from_pem(cert, key) {
         Ok(id) => {
             let Ok(tickets) = server.config(id, rand.bytes(32)) else { return 2; };
             let Ok(cfg) = serve.config().with_tls(tickets) else { return 2; };
@@ -177,10 +177,10 @@ function init(): serve.Config {
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    if (!grpc.is_grpc(req)) {
+    if !grpc.is_grpc(req) {
         return http.text(415, "gRPC only\n");
     }
-    if (req.path == "/helloworld.Greeter/SayHello") {
+    if req.path == "/helloworld.Greeter/SayHello" {
         return say_hello(req.body_bytes());
     }
     return grpc.error(grpc.UNIMPLEMENTED, "no such method " + req.path);

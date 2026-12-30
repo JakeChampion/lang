@@ -7,10 +7,10 @@ import "std/option";
 import "std/string";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-  if (req.method == "POST" && req.path == "/items") {
-    match (req.headers.get("content-type")) {
+  if req.method == "POST" && req.path == "/items" {
+    match req.headers.get("content-type") {
       Some(ct) => {
-        if (ct != "application/json") {
+        if ct != "application/json" {
           return http.text(415, "");
         }
       },
@@ -18,7 +18,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         return http.text(415, "");
       }
     }
-    match (req.body_text()) {
+    match req.body_text() {
       Ok(text) => {
         plat.log("created " + text);
         return http.json(text).with_header("Location", "/items/1").with_header("X-Status", "created");
@@ -28,8 +28,8 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
       }
     }
   }
-  if (req.method == "GET" && req.path == "/whoami") {
-    match (req.headers.get("x-caller")) {
+  if req.method == "GET" && req.path == "/whoami" {
+    match req.headers.get("x-caller") {
       Some(who) => {
         return http.ok("you are " + who);
       },
@@ -44,35 +44,35 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 function test_json_body_is_created(): test.TestOutcome {
   let m = mock_platform.new();
   let req = http.request("POST", "/items").with_json("{\"n\": 1}");
-  if (req.body_len() != 8) {
+  if req.body_len() != 8 {
     return test.fail("body length: " + req.body_len().to_string());
   }
   let resp = handle(req, m);
-  match (testing.assert_status(resp, 200)) {
+  match testing.assert_status(resp, 200) {
     Fail(msg) => {
       return test.fail(msg);
     },
     Pass => {}
   }
-  match (testing.assert_header(resp, "location", "/items/1")) {
+  match testing.assert_header(resp, "location", "/items/1") {
     Fail(msg) => {
       return test.fail(msg);
     },
     Pass => {}
   }
-  match (testing.assert_header(resp, "Content-Type", "application/json")) {
+  match testing.assert_header(resp, "Content-Type", "application/json") {
     Fail(msg) => {
       return test.fail(msg);
     },
     Pass => {}
   }
-  match (testing.assert_body(resp, "{\"n\": 1}")) {
+  match testing.assert_body(resp, "{\"n\": 1}") {
     Fail(msg) => {
       return test.fail(msg);
     },
     Pass => {}
   }
-  if (!m.has_call("log")) {
+  if !m.has_call("log") {
     return test.fail("the handler's log did not reach the mock");
   }
   return test.pass();
@@ -81,7 +81,7 @@ function test_json_body_is_created(): test.TestOutcome {
 function test_body_without_its_type_is_refused(): test.TestOutcome {
   let m = mock_platform.new();
   let resp = handle(http.request("POST", "/items").with_text("{}"), m);
-  match (testing.assert_status(resp, 415)) {
+  match testing.assert_status(resp, 415) {
     Fail(msg) => {
       return test.fail(msg);
     },
@@ -93,13 +93,13 @@ function test_body_without_its_type_is_refused(): test.TestOutcome {
 function test_header_names_the_caller(): test.TestOutcome {
   let m = mock_platform.new();
   let resp = handle(http.request("GET", "/whoami").with_header("X-Caller", "ada"), m);
-  match (testing.assert_status(resp, 200)) {
+  match testing.assert_status(resp, 200) {
     Fail(msg) => {
       return test.fail(msg);
     },
     Pass => {}
   }
-  if (m.call_count() != 0) {
+  if m.call_count() != 0 {
     return test.fail("a lookup reached the platform");
   }
   return testing.assert_body(resp, "you are ada");
@@ -107,7 +107,7 @@ function test_header_names_the_caller(): test.TestOutcome {
 
 function test_bare_request_has_nothing(): test.TestOutcome {
   let req = http.request("GET", "/whoami");
-  if (req.headers.len() != 0 || req.body_len() != 0 || req.trailers.len() != 0) {
+  if req.headers.len() != 0 || req.body_len() != 0 || req.trailers.len() != 0 {
     return test.fail("a bare request carries something");
   }
   let m = mock_platform.new();
@@ -117,7 +117,7 @@ function test_bare_request_has_nothing(): test.TestOutcome {
 function test_query_reads_by_name(): test.TestOutcome {
   let req = http.request("GET", "/search?q=a%26b%3Dc&tag=x&page=2&tag=y+z&flag");
   let got = req.query("q").unwrap_or("-") + "|" + req.query("page").unwrap_or("-") + "|" + req.query("flag").unwrap_or("-") + "|" + req.query("missing").unwrap_or("-") + "|" + req.query_all("tag").join(",") + "|" + req.query_all("missing").len().to_string();
-  match (test.assert_eq(got, "a&b=c|2||-|x,y z|0")) {
+  match test.assert_eq(got, "a&b=c|2||-|x,y z|0") {
     Fail(msg) => {
       return test.fail(msg);
     },

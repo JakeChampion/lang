@@ -6,7 +6,7 @@ import "../look";
 // or `now` if there is none. A part that is off to the side is three times
 // as far.
 pub function next(parts: look.Rect[], now: i32, dx: i32, dy: i32): i32 {
-  if (now < 0 || now >= parts.len()) {
+  if now < 0 || now >= parts.len() {
     return 0;
   }
   let best = now;
@@ -16,7 +16,7 @@ pub function next(parts: look.Rect[], now: i32, dx: i32, dy: i32): i32 {
     let y = middle_y(parts[k]) - middle_y(parts[now]);
     let ahead = x * dx + y * dy;
     let far = ahead + 3 * (x * dy + y * dx).abs();
-    if (ahead > 0 && (best == now || far < least)) {
+    if ahead > 0 && (best == now || far < least) {
       best = k;
       least = far;
     }

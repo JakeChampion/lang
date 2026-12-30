@@ -6,18 +6,18 @@ import "std/test";
 import "mp3_vectors";
 
 function samples_match(audio: seek.Audio, expected: mp3.Decoded, position: i64): bool {
-  if (audio.sample_rate != expected.sample_rate || audio.channels != expected.channels) {
+  if audio.sample_rate != expected.sample_rate || audio.channels != expected.channels {
     return false;
   }
-  if (audio.position != position || audio.frames <= 0 || audio.samples.len() != audio.frames * audio.channels) {
+  if audio.position != position || audio.frames <= 0 || audio.samples.len() != audio.frames * audio.channels {
     return false;
   }
   let start = position as i32 * audio.channels;
-  if (audio.samples.len() > expected.samples.len() - start) {
+  if audio.samples.len() > expected.samples.len() - start {
     return false;
   }
   for i in 0..audio.samples.len() {
-    if (f32_bits(audio.samples[i]) != f32_bits(expected.samples[start + i])) {
+    if f32_bits(audio.samples[i]) != f32_bits(expected.samples[start + i]) {
       return false;
     }
   }
@@ -26,18 +26,18 @@ function samples_match(audio: seek.Audio, expected: mp3.Decoded, position: i64):
 
 function read_tail(own cursor: seek.Cursor, bytes: [u8], expected: mp3.Decoded, start: i64): Result[seek.Cursor, pcm.AudioError] {
   let position = start;
-  while (true) {
+  while true {
     let (next, value) = cursor.next(bytes)?;
     cursor = next;
-    match (value) {
+    match value {
       None => {
-        if (position != cursor.index.frames) {
+        if position != cursor.index.frames {
           return Err(pcm.Header);
         }
         return Ok(cursor);
       },
       Some(audio) => {
-        if (!samples_match(audio, expected, position)) {
+        if !samples_match(audio, expected, position) {
           return Err(pcm.Sample);
         }
         position += audio.frames as i64;
@@ -47,13 +47,13 @@ function read_tail(own cursor: seek.Cursor, bytes: [u8], expected: mp3.Decoded, 
 }
 
 function case_matches(v: mp3_vectors.Vector): Result[(), pcm.AudioError] {
-  let bytes = match (hex.decode(v.bytes)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+  let bytes = match hex.decode(v.bytes) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let full = mp3.decode(bytes, pcm.default_limits())?;
   let index = seek.inspect(bytes, seek.default_limits())?;
-  if (full.sample_rate != v.rate || full.channels != v.channels || full.samples.len() != v.samples) {
+  if full.sample_rate != v.rate || full.channels != v.channels || full.samples.len() != v.samples {
     return Err(pcm.Header);
   }
-  if (index.track.sample_rate != v.rate || index.track.channels != v.channels || index.frames * (v.channels as i64) != v.samples as i64) {
+  if index.track.sample_rate != v.rate || index.track.channels != v.channels || index.frames * (v.channels as i64) != v.samples as i64 {
     return Err(pcm.Header);
   }
   let frames = index.frames;
@@ -62,7 +62,7 @@ function case_matches(v: mp3_vectors.Vector): Result[(), pcm.AudioError] {
   // Deliberately alternate directions and include frame-interior positions.
   let positions: i64[] = [0i64, frames, 1i64, frames - 1i64, frames / 2i64, 0i64, frames * 3i64 / 4i64, size + 7i64, size * 5i64 + 13i64];
   for position in positions {
-    if (position <= frames) {
+    if position <= frames {
       cursor = cursor.seek(bytes, position)?;
       cursor = read_tail(cursor, bytes, full, position)?;
     }
@@ -72,7 +72,7 @@ function case_matches(v: mp3_vectors.Vector): Result[(), pcm.AudioError] {
 
 function reference_seeks(): test.TestOutcome {
   for v in mp3_vectors.cases() {
-    match (case_matches(v)) {
+    match case_matches(v) {
       Ok(_) => {},
       Err(e) => {
         return test.fail(v.name + ": " + e.message());
@@ -88,7 +88,7 @@ function limits(): test.TestOutcome {
   };
   let defaults = seek.default_limits();
   for count in [0, 1] {
-    match (seek.inspect(bytes, seek.Limits { ...defaults, max_entries: count })) {
+    match seek.inspect(bytes, seek.Limits { ...defaults, max_entries: count }) {
       Err(pcm.Limit) => {},
       _ => {
         return test.fail("index entry budget");
@@ -99,7 +99,7 @@ function limits(): test.TestOutcome {
   let Ok(index) = seek.inspect(bytes, seek.Limits { ...defaults, audio: bounded }) else {
     return test.fail("index does not allocate whole-track PCM");
   };
-  if (index.frames <= 1152i64) {
+  if index.frames <= 1152i64 {
     return test.fail("longer than PCM budget");
   }
   let total = index.frames;
@@ -107,7 +107,7 @@ function limits(): test.TestOutcome {
     let Ok(copy) = seek.inspect(bytes, defaults) else {
       return test.fail("fresh index");
     };
-    match (seek.reader(copy).seek(bytes, position)) {
+    match seek.reader(copy).seek(bytes, position) {
       Err(pcm.Header) => {},
       _ => {
         return test.fail("invalid playable position");
@@ -123,14 +123,14 @@ function bad_input(): test.TestOutcome {
   };
   let defaults = seek.default_limits();
   for size in [3, bytes.len() - 1] {
-    match (seek.inspect(bytes[:size], defaults)) {
+    match seek.inspect(bytes[:size], defaults) {
       Err(_) => {},
       _ => {
         return test.fail("invalid frame chain");
       }
     }
   }
-  match (seek.inspect(bytes.with(0, 0u8), defaults)) {
+  match seek.inspect(bytes.with(0, 0u8), defaults) {
     Err(_) => {},
     _ => {
       return test.fail("invalid capture");
@@ -139,7 +139,7 @@ function bad_input(): test.TestOutcome {
   let Ok(index) = seek.inspect(bytes, defaults) else {
     return test.fail("index");
   };
-  match (seek.reader(index).next(bytes[:bytes.len() - 1])) {
+  match seek.reader(index).next(bytes[:bytes.len() - 1]) {
     Err(pcm.Header) => {},
     _ => {
       return test.fail("input view changed");

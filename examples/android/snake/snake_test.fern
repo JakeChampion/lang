@@ -176,19 +176,19 @@ function test_long_step_is_cut(): test.TestOutcome {
 function route(g: snake.Game): i32 {
   let x = g.body[0] % snake.COLS;
   let y = g.body[0] / snake.COLS;
-  if (x == 0) {
-    if (y == 0) {
+  if x == 0 {
+    if y == 0 {
       return snake.RIGHT;
     }
     return snake.UP;
   }
-  if (y % 2 == 0) {
-    if (x == snake.COLS - 1) {
+  if y % 2 == 0 {
+    if x == snake.COLS - 1 {
       return snake.DOWN;
     }
     return snake.RIGHT;
   }
-  if (x == 1 && y != snake.ROWS - 1) {
+  if x == 1 && y != snake.ROWS - 1 {
     return snake.DOWN;
   }
   return snake.LEFT;
@@ -200,13 +200,13 @@ function test_a_long_game(): test.TestOutcome {
   let g = going(11);
   let clean = true;
   let n = 0;
-  while (g.state == snake.PLAY && g.eaten < snake.ROCK_EACH - 1 && n < 40000) {
+  while g.state == snake.PLAY && g.eaten < snake.ROCK_EACH - 1 && n < 40000 {
     g = moves(snake.turned(g, route(g)), 1);
-    if (g.food >= 0 && (g.food == g.bonus || g.food == g.body[0])) {
+    if g.food >= 0 && (g.food == g.bonus || g.food == g.body[0]) {
       clean = false;
     }
     for r in g.rocks {
-      if (r == g.food || r == g.bonus) {
+      if r == g.food || r == g.bonus {
         clean = false;
       }
     }

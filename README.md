@@ -28,7 +28,7 @@ import "std/number_parse";
 enum Shape { Circle(i32), Rect(i32, i32) }
 
 function (s: Shape) area(): i32 {
-  match (s) {
+  match s {
     Circle(r) => { return 3 * r * r; },
     Rect(w, h) => { return w * h; },
   }
@@ -48,7 +48,7 @@ function main(): i32 {
     total = total + s.area();
   }
   print(total.to_string());               // 24
-  match (parse_pair("6", "7")) {
+  match parse_pair("6", "7") {
     Ok(n) => { print(n.to_string()); }, // 42
     Err(_) => { print("bad input"); },
   }

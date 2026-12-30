@@ -73,7 +73,7 @@ function test_service_responses(): test.TestOutcome {
   let Ok(cards) = api.parse_cards(c, true) else {
     return test.fail("the card response must parse");
   };
-  if (players.len() != 1 || cards.len() != 1) {
+  if players.len() != 1 || cards.len() != 1 {
     return test.fail("the lists must omit incomplete and deleted entries");
   }
   return test.assert_eq(players[0].name + "|" + players[0].online.to_string() + "|" + cards[0].title, "Bedroom|true|Woodland Walk");
@@ -101,7 +101,7 @@ function fixture_cards(): api.Card[] {
 
 function test_family_library(): test.TestOutcome {
   let cards = fixture_cards();
-  if (cards.len() != 4 || cards[0].tracks.len() != 1) {
+  if cards.len() != 4 || cards[0].tracks.len() != 1 {
     return test.fail("family and Make Your Own cards must merge by ID");
   }
   return test.assert_eq_array(
@@ -116,7 +116,7 @@ function test_search(): test.TestOutcome {
   let podcast = search.find(cards, "ice", 3);
   let station = search.find(cards, "night", 4);
   let narrator = search.find(cards, "M. Reader", 0);
-  if (track.len() != 1 || podcast.len() != 1 || station.len() != 1 || narrator.len() != 1) {
+  if track.len() != 1 || podcast.len() != 1 || station.len() != 1 || narrator.len() != 1 {
     return test.fail("track, episode, station and narrator queries must each return one match");
   }
   return test.assert_eq_array(
@@ -136,7 +136,7 @@ function test_exact_track(): test.TestOutcome {
 
 function test_fonts(): text.Fonts {
   let dir = "examples/android/paper/testfonts";
-  if (read_file_bytes(dir + "/Roboto-Regular.ttf").is_err()) {
+  if read_file_bytes(dir + "/Roboto-Regular.ttf").is_err() {
     dir = "../paper/testfonts";
   }
   let weights = [400, 500, 700];
@@ -194,7 +194,7 @@ function test_player_selection(): test.TestOutcome {
   let s = sim.themed(simulator(deck.update(model, deck.LibraryLoaded(Ok(library)))), true);
   s = sim.tap(s, "Bedroom, Offline");
   s = sim.tap(s, "Library");
-  if (sim.says(s, "Play Woodland Walk") || !sim.shows(s, "Bedroom is offline.")) {
+  if sim.says(s, "Play Woodland Walk") || !sim.shows(s, "Bedroom is offline.") {
     return test.fail("an offline player must not offer playback");
   }
   s = sim.tap(s, "Players");
@@ -202,7 +202,7 @@ function test_player_selection(): test.TestOutcome {
   preview(s, "players");
   s = sim.tap(s, "Library");
   preview(s, "cards");
-  if (!sim.says(s, "Play Woodland Walk")) {
+  if !sim.says(s, "Play Woodland Walk") {
     return test.fail("the card must offer playback for the selected online player");
   }
   s = sim.tap(s, "Play Woodland Walk");
@@ -215,7 +215,7 @@ function test_search_in_ui(): test.TestOutcome {
   let s = simulator(deck.update(m, deck.LibraryLoaded(Ok(library))));
   s = sim.tap(s, "Library");
   s = sim.type_in(s, "library-search", "woodland dusk");
-  if (!sim.shows(s, "Fox at dusk") || !sim.shows(s, "Woodland Walk") || !sim.shows(s, "Forest")) {
+  if !sim.shows(s, "Fox at dusk") || !sim.shows(s, "Woodland Walk") || !sim.shows(s, "Forest") {
     return test.fail("the search result must show the matching track and its card");
   }
   s = sim.tap(s, "Tracks for Fox at dusk");
@@ -237,7 +237,7 @@ function test_saved_session(): test.TestOutcome {
     (state: listening.Saved): bool => true,
   );
   let m = deck.restored(Ok(Some(original)));
-  if (p.wait(m) != 0 || m.client != "client") {
+  if p.wait(m) != 0 || m.client != "client" {
     return test.fail("the saved account must reconnect on launch");
   }
   let rotated = api.token_reply(200, json.parse("{\"access_token\":\"access\",\"refresh_token\":\"second\"}").unwrap_or(json.JNull));
@@ -285,7 +285,7 @@ function test_successful_search_hides_sync_error(): test.TestOutcome {
   let generation = s.shell.app.generation;
   s = sim.send(s, deck.TracksLoaded(generation, 0, Err(problem)));
   s = sim.type_in(s, "library-search", "woodland");
-  if (!sim.shows(s, "Woodland Walk") || sim.shows(s, "Track search is incomplete. Network unavailable.")) {
+  if !sim.shows(s, "Woodland Walk") || sim.shows(s, "Track search is incomplete. Network unavailable.") {
     return test.fail("a search with matches must show the results without the sync error");
   }
   s = sim.type_in(s, "library-search", "no result");
@@ -300,7 +300,7 @@ function test_player_playback(): test.TestOutcome {
   let before = s.shell.app;
   s = sim.tap(s, "Living room, Online");
   s = sim.send(s, deck.PlaybackLoaded(before.generation, before.now_playing.revision, Ok(playing)));
-  if (sim.shows(s, "Playing")) {
+  if sim.shows(s, "Playing") {
     return test.fail("a late status from the previous player must be ignored");
   }
   let state = s.shell.app;
@@ -335,7 +335,7 @@ function test_hidden_app_does_not_read_playback(): test.TestOutcome {
 
 function search_position(s: sim.Sim[deck.Model, deck.Msg]): i32 {
   for node in s.shell.host.lay.nodes {
-    if (node.tap.name == ui.FIELD_ACTION + "library-search") {
+    if node.tap.name == ui.FIELD_ACTION + "library-search" {
       return node.y;
     }
   }
@@ -358,40 +358,40 @@ function test_continuous_posters(): test.TestOutcome {
   let library = api.Library { players: [], cards: cards, groups: Ok([]), note: "" };
   let s = simulator(deck.update(model, deck.LibraryLoaded(Ok(library))));
   let grid = s.shell.host.lay.scrollers[0];
-  if (grid.count != 11 || grid.row < 400 || !sim.says(s, "Tracks for Cover 0") || s.shell.app.shelf.first_art != 0) {
+  if grid.count != 11 || grid.row < 400 || !sim.says(s, "Tracks for Cover 0") || s.shell.app.shelf.first_art != 0 {
     return test.fail("the library must show large cover tiles in a single list");
   }
   let search_at_top = search_position(s);
   s = sim.settle(sim.drag(s, 160, 1250, 160, 770, 450i64));
   let pinned_at = search_position(s);
-  if (pinned_at < 0 || pinned_at >= search_at_top || sim.says(s, "Playlists") || !s.shell.app.shelf.pinned) {
+  if pinned_at < 0 || pinned_at >= search_at_top || sim.says(s, "Playlists") || !s.shell.app.shelf.pinned {
     return test.fail("the library header must scroll away and leave the search field at the top");
   }
   preview(s, "search-pinned");
   for i in 0..16 {
-    if (sim.says(s, "Tracks for Cover 21") && s.shell.app.shelf.first_art >= 16) {
+    if sim.says(s, "Tracks for Cover 21") && s.shell.app.shelf.first_art >= 16 {
       break;
     }
     s = sim.settle(sim.drag(s, 160, 1450, 160, 580, 450i64));
   }
-  if (!sim.says(s, "Tracks for Cover 21") || sim.shows(s, "Next") || s.shell.app.shelf.first_art < 16) {
+  if !sim.says(s, "Tracks for Cover 21") || sim.shows(s, "Next") || s.shell.app.shelf.first_art < 16 {
     return test.fail("a swipe must reach titles and request their covers past the old page limits");
   }
   let name = s.shell.host.lay.scrollers[0].name;
   let offset = s.shell.host.input.offsets.get(name).unwrap_or(0);
   s = sim.tap(s, "Tracks for Cover 21");
-  if (s.shell.host.lay.scrollers[0].count != 22) {
+  if s.shell.host.lay.scrollers[0].count != 22 {
     return test.fail("card details must put every track in the same list");
   }
   s = sim.tap(s, "Back");
-  if (!sim.says(s, "Tracks for Cover 21") || s.shell.host.input.offsets.get(name).unwrap_or(0) != offset) {
+  if !sim.says(s, "Tracks for Cover 21") || s.shell.host.input.offsets.get(name).unwrap_or(0) != offset {
     return test.fail("opening a card must restore the exact library scroll position");
   }
-  if (search_position(s) != pinned_at) {
+  if search_position(s) != pinned_at {
     return test.fail("the search field must stay at the top throughout the scroll");
   }
   s = sim.type_in(s, "library-search", "woodland");
-  if (s.shell.host.lay.scrollers[0].count != 11 || !sim.says(s, "Tracks for Cover 0") || search_position(s) != pinned_at) {
+  if s.shell.host.lay.scrollers[0].count != 11 || !sim.says(s, "Tracks for Cover 0") || search_position(s) != pinned_at {
     return test.fail("search from the pinned field and return to the first result");
   }
   s = sim.settle(sim.drag(s, 160, 200, 160, 800, 450i64));
@@ -403,7 +403,7 @@ function test_signed_streams(): test.TestOutcome {
   let Ok(queue) = api.parse_streams(value, "01", "02") else {
     return test.fail("Yoto's signed URLs must form a playlist");
   };
-  if (api.parse_streams(value, "", "").is_ok() || api.parse_streams(value, "01", "99").is_ok() || queue.len() != 2) {
+  if api.parse_streams(value, "", "").is_ok() || api.parse_streams(value, "01", "99").is_ok() || queue.len() != 2 {
     return test.fail("missing links or keys must not start a different track");
   }
   return test.assert_eq_array(
@@ -416,7 +416,7 @@ function test_phone_playback(): test.TestOutcome {
   let s = sim.tap(sim.tap(library_sim(), "This phone"), "Library");
   s = sim.tap(s, "Play Woodland Walk");
   let m = s.shell.app;
-  if (!m.on_phone || m.job.is_none() || !sim.shows(s, "On this phone")) {
+  if !m.on_phone || m.job.is_none() || !sim.shows(s, "On this phone") {
     return test.fail("the phone must be a selectable playback target");
   }
   let opened = cell_new([] as string[]);
@@ -445,12 +445,12 @@ function test_phone_playback(): test.TestOutcome {
   let (ended, value) = player.posted(player.Completed, 0);
   state = phone.apply(phone.event(state, android.Posted(ended, value)), output);
   state = phone.apply(phone.event(state, android.Posted(ended, value)), output);
-  if (state.at != 1 || closes.get() != 1) {
+  if state.at != 1 || closes.get() != 1 {
     return test.fail("completion advances once and releases the old audio");
   }
   state = phone.apply(phone.stop(state), output);
   state = phone.apply(phone.received(state, m.phone.revision, Ok(queue)), output);
-  if (state.media.is_some() || closes.get() != 2) {
+  if state.media.is_some() || closes.get() != 2 {
     return test.fail("stop releases the player and ignores a late stream response");
   }
   return test.assert_eq_array(opened.get(), ["https://example.com/intro", "https://example.com/fox"]);
@@ -460,7 +460,7 @@ function test_player_settings(): test.TestOutcome {
   let s = sim.tap(library_sim(), "Settings for Bedroom");
   let panel = s.shell.app.config_panel;
   let device = panel.device.unwrap_or(api.Player { id: "", name: "", online: false });
-  if (device.id != "one" || !sim.shows(s, "Loading settings…")) {
+  if device.id != "one" || !sim.shows(s, "Loading settings…") {
     return test.fail("open settings for the player whose button was pressed");
   }
   let reply = json.parse("{\"device\":{\"deviceId\":\"one\",\"config\":{\"dayDisplayBrightness\":\"auto\",\"nightAmbientColour\":\"#112233\",\"alarms\":[\"keep\"],\"headphonesVolumeLimited\":true,\"unknown\":\"keep\"}}}").unwrap_or(json.JNull);
@@ -468,11 +468,11 @@ function test_player_settings(): test.TestOutcome {
     return test.fail("parse the device config and retain its other fields");
   };
   s = sim.send(s, deck.ConfigLoaded(panel.revision - 1i64, false, Ok(config)));
-  if (s.shell.app.config_panel.config.is_some()) {
+  if s.shell.app.config_panel.config.is_some() {
     return test.fail("ignore a stale settings response");
   }
   s = sim.send(s, deck.ConfigLoaded(panel.revision, false, Ok(config)));
-  if (!sim.shows(s, "Day display brightness")) {
+  if !sim.shows(s, "Day display brightness") {
     return test.fail("show the brightness setting from the API");
   }
   s = sim.slide(s, "Day display brightness", 0.35);
@@ -481,13 +481,13 @@ function test_player_settings(): test.TestOutcome {
     return test.fail("brightness and headphone limit changes must validate");
   };
   let updated = api.merge_config(config, changes).values;
-  if (json.get[string](updated, "dayDisplayBrightness").unwrap_or("") != "35"
+  if json.get[string](updated, "dayDisplayBrightness").unwrap_or("") != "35"
     || json.get[string](updated, "unknown").unwrap_or("") != "keep"
     || json.get_array(updated, "alarms").unwrap_or([]).len() != 1
-    || json.get[bool](updated, "headphonesVolumeLimited").unwrap_or(true)) {
+    || json.get[bool](updated, "headphonesVolumeLimited").unwrap_or(true) {
     return test.fail("saving changes must retain unrelated settings and the stored JSON types");
   }
-  if (settings.changes(config, edited.insert("nightAmbientColour", "blue")).is_ok()) {
+  if settings.changes(config, edited.insert("nightAmbientColour", "blue")).is_ok() {
     return test.fail("reject a light color that is not six hex digits");
   }
   let alarm = edited.insert("alarm-card", "book").insert("alarm-time", "06:30").insert("alarm-days", "1111100");
@@ -498,7 +498,7 @@ function test_player_settings(): test.TestOutcome {
     return test.fail("disable the new alarm without removing it");
   };
   let wire = json.encode(json.JArray(settings.alarms(config, disabled).unwrap_or([])));
-  if (wire != "[\"keep\",\"1111100,06:30,book,,,5,0\"]") {
+  if wire != "[\"keep\",\"1111100,06:30,book,,,5,0\"]" {
     return test.fail("add and disable an alarm while preserving the old alarm");
   }
   s = sim.tap(s, "Save");
@@ -517,8 +517,8 @@ function test_offline_download(): test.TestOutcome {
   let preview = json.parse(payload.replace("\"canAccess\":true", "\"canAccess\":true,\"previewAccessOnly\":true")).unwrap_or(json.JNull);
   let subscription = json.parse(payload.replace("\"canAccess\":true", "\"canAccess\":true,\"isAccessibleUsingSubscription\":true")).unwrap_or(json.JNull);
   let myo = json.parse(payload.replace("\"ownership\":{\"canAccess\":true,\"cardIsInFamilyLibrary\":true},", "")).unwrap_or(json.JNull);
-  if (!api.parse_download(myo, api.Card { ...card, myo: true }).is_ok() || api.parse_download(stream, card).is_ok() || api.parse_download(online, card).is_ok()
-    || api.parse_download(preview, card).is_ok() || api.parse_download(subscription, card).is_ok()) {
+  if !api.parse_download(myo, api.Card { ...card, myo: true }).is_ok() || api.parse_download(stream, card).is_ok() || api.parse_download(online, card).is_ok()
+    || api.parse_download(preview, card).is_ok() || api.parse_download(subscription, card).is_ok() {
     return test.fail("save full audio for purchased and Make Your Own cards, and reject streams, previews, and online-only cards");
   }
   let Ok(dir) = temp_dir("story-deck-downloads") else {
@@ -538,7 +538,7 @@ function test_offline_download(): test.TestOutcome {
   let state = offline.empty(offline.load(dir, dir));
   let busy = offline.fetching(offline.enqueue(state, [card]), card);
   let started = offline.apply(offline.received(busy, busy.revision, Ok(plan)), disk);
-  if (started.catalog.entries.len() != 1 || offline.saved(started, card.id).is_some()) {
+  if started.catalog.entries.len() != 1 || offline.saved(started, card.id).is_some() {
     return test.fail("do not offer playback before Android completes the download");
   }
   status.set(download.DONE);
@@ -546,14 +546,14 @@ function test_offline_download(): test.TestOutcome {
   let ready = offline.apply(offline.check(recovered), disk);
   let restored = deck.with_downloads(deck.start(), offline.load(dir, dir));
   let s = sim.tap(simulator(restored), "Play Woodland Walk");
-  if (s.shell.app.token.len() != 0 || !s.shell.app.on_phone || s.shell.app.job.is_some() || s.shell.app.phone.queue.len() != 1) {
+  if s.shell.app.token.len() != 0 || !s.shell.app.on_phone || s.shell.app.job.is_some() || s.shell.app.phone.queue.len() != 1 {
     return test.fail("play the downloaded card after restart without a Yoto session or request");
   }
   let file = s.shell.app.phone.queue[0].url;
-  if (!file.starts_with("file://" + dir + "/yoto-offline-") || !file.ends_with(".audio")) {
+  if !file.starts_with("file://" + dir + "/yoto-offline-") || !file.ends_with(".audio") {
     return test.fail("open a local audio file in airplane mode");
   }
-  if (s.shell.app.phone.queue[0].art != "https://example.com/fox.png") {
+  if s.shell.app.phone.queue[0].art != "https://example.com/fox.png" {
     return test.fail("preserve the track artwork address with the download");
   }
   let cleared = offline.apply(offline.remove(ready, card.id), disk);
@@ -592,25 +592,25 @@ function test_download_work_batches(): test.TestOutcome {
   let plan = api.DownloadPlan { id: card.id, title: card.title, creator: card.creator, tracks: tracks, card: None };
   let state = offline.fetching(offline.empty(offline.load(dir, dir)), card);
   state = offline.apply(offline.received(state, state.revision, Ok(plan)), disk);
-  if (enqueued.get() > 4 || state.catalog.entries.len() != 0 || offline.load(dir, dir).cleanup.len() != enqueued.get()) {
+  if enqueued.get() > 4 || state.catalog.entries.len() != 0 || offline.load(dir, dir).cleanup.len() != enqueued.get() {
     return test.fail("enqueue only a few tracks per turn and record unfinished setup for cleanup");
   }
   for i in 0..53 {
-    if (offline.saved(state, card.id).is_some()) {
+    if offline.saved(state, card.id).is_some() {
       break;
     }
     let starts = enqueued.get();
     let checks = queried.get();
     state = offline.apply(offline.check(state), disk);
-    if (enqueued.get() - starts > 4 || queried.get() - checks > 4) {
+    if enqueued.get() - starts > 4 || queried.get() - checks > 4 {
       return test.fail("keep every download turn bounded");
     }
   }
-  if (offline.saved(state, card.id).is_none() || removed.get() != 0) {
+  if offline.saved(state, card.id).is_none() || removed.get() != 0 {
     return test.fail("commit all 52 tracks before marking the card ready");
   }
   state = offline.apply(offline.remove(state, card.id), disk);
-  if (removed.get() != 0 || offline.saved(state, card.id).is_some()) {
+  if removed.get() != 0 || offline.saved(state, card.id).is_some() {
     return test.fail("remove the card from the UI before calling Android to delete tracks");
   }
   state = offline.empty(offline.load(dir, dir));
@@ -631,11 +631,11 @@ function test_library_download_filter(): test.TestOutcome {
   let s = sim.tap(simulator(m), "Library");
   s = sim.tap(s, "Download Sky Journal");
   let queued = s.shell.app.downloads.queue;
-  if (queued.len() != 1 || queued[0].title != "Sky Journal" || s.shell.app.tab != 1) {
+  if queued.len() != 1 || queued[0].title != "Sky Journal" || s.shell.app.tab != 1 {
     return test.fail("queue just the chosen card and stay in the library");
   }
   s = sim.tap(sim.tap(sim.tap(s, "Filters"), "Downloaded only, not checked"), "Hide filters");
-  if (!sim.says(s, "Play Woodland Walk") || sim.says(s, "Tracks for Sky Journal")) {
+  if !sim.says(s, "Play Woodland Walk") || sim.says(s, "Tracks for Sky Journal") {
     return test.fail("show only cards with a complete download in the filtered grid");
   }
   s = sim.tap(s, "Play Woodland Walk");
@@ -652,7 +652,7 @@ function test_settings_choices(): test.TestOutcome {
     return test.fail("parse the player settings fixture");
   };
   s = sim.send(s, deck.ConfigLoaded(panel.revision, false, Ok(config)));
-  if (!sim.shows(s, "15 minutes") || !sim.shows(s, "English") || sim.shows(s, "digital-sun")) {
+  if !sim.shows(s, "15 minutes") || !sim.shows(s, "English") || sim.shows(s, "digital-sun") {
     return test.fail("show readable player setting values");
   }
   s = sim.tap(s, "Choose power off after");
@@ -677,7 +677,7 @@ function test_light_picker(): test.TestOutcome {
     let Some(colour) = light_colour.parse(value) else {
       return test.fail("read the player backlight colour");
     };
-    if (light_colour.hex(colour) != value) {
+    if light_colour.hex(colour) != value {
       return test.fail("keep the exact colour when opening the picker");
     }
   }
@@ -692,7 +692,7 @@ function test_light_picker(): test.TestOutcome {
   s = sim.tap(s, "Choose Morning light color");
   s = sim.slide(s, "Hue", 0.5);
   s = sim.tap(s, "Back");
-  if (s.shell.app.config_panel.draft.len() != 0) {
+  if s.shell.app.config_panel.draft.len() != 0 {
     return test.fail("cancel the preview without editing settings");
   }
   s = sim.tap(s, "Choose Nightlight color");
@@ -717,26 +717,26 @@ function test_playback_tools(): test.TestOutcome {
   let item = listening.Item { id: ready.id, title: ready.title };
   let queued = listening.Item { id: incomplete.id, title: incomplete.title };
   let report = listening.check_trip(catalog, [item, queued]);
-  if (written.is_err() || report.len() != 2 || report[0].present != 1 || report[0].bytes <= 0i64 || report[1].present != 0) {
+  if written.is_err() || report.len() != 2 || report[0].present != 1 || report[0].bytes <= 0i64 || report[1].present != 0 {
     return test.fail("mark only readable saved audio as ready for the trip");
   }
   let pin = listening.Bookmark { item: item, chapter: "01", key: "03", position: 38257i64, name: "Bookmark" };
   let marked = listening.pin(listening.Saved { ...listening.empty(), queue: [queued] }, listening.Bookmark { ...pin, position: 1234i64 });
   let store = listening.remember(marked, pin);
-  if (!listening.save(dir, store)) {
+  if !listening.save(dir, store) {
     return test.fail("save the bookmark and queue");
   }
   let first = deck.with_downloads(deck.start(), catalog);
   let restored = listening.load(dir);
   let m = deck.update(deck.with_listening(first, restored), deck.ResumeCard(item.id));
-  if (m.phone.resume_ms != 38257i64 || m.phone.card != "book" || m.job.is_some() || restored.pins[0].position != 1234i64) {
+  if m.phone.resume_ms != 38257i64 || m.phone.card != "book" || m.job.is_some() || restored.pins[0].position != 1234i64 {
     return test.fail("restore exact local track and position after restart");
   }
   let media = player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: 0 };
   let playing = deck.Model { ...m, phone: phone.State { ...m.phone, media: Some(media), phase: phone.Playing } };
   let timed = deck.update(playing, deck.SetSleep(1));
   let left = deck.playback_tick(timed, timed.playback_tools.sleep_at);
-  if (left.playback_tools.sleep_at != 0i64 || left.playback_tools.note != "Sleep timer ended." || left.phone.action.is_none()) {
+  if left.playback_tools.sleep_at != 0i64 || left.playback_tools.note != "Sleep timer ended." || left.phone.action.is_none() {
     return test.fail("schedule a pause when the sleep timer ends");
   }
   let (ended, value) = player.posted(player.Completed, 0);
@@ -757,7 +757,7 @@ function test_search_scope(): test.TestOutcome {
 }
 
 function shows_art(s: sim.Sim[deck.Model, deck.Msg], address: string): bool {
-  return s.shell.host.lay.nodes.any((node: scene.Node): bool => match (node.paint) {
+  return s.shell.host.lay.nodes.any((node: scene.Node): bool => match node.paint {
     scene.Picture(key, _, _) => key == address,
     _ => false,
   });
@@ -777,7 +777,7 @@ function test_track_artwork(): test.TestOutcome {
   let art = "https://example.com/fox.png";
   let chapter = "https://card-content.yotoplay.com/yoto/_WWpLHoOj6iqeREcGkJnGlsis2QSF6znM0UPFdXTjf8";
   let first = fixture_cards()[0].tracks[0];
-  if (first.art != art || first.chapter_art != chapter) {
+  if first.art != art || first.chapter_art != chapter {
     return test.fail("read a track icon URL and a chapter icon reference");
   }
   let ready = deck.Model { ...deck.start(), token: "test session", tab: 1 };
@@ -788,16 +788,16 @@ function test_track_artwork(): test.TestOutcome {
   s = sim.send(s, deck.CoverLoaded(generation, chapter, [59u8, 206u8, 148u8, 255u8]));
   s = sim.type_in(s, "library-search", "Forest");
   s = sim.tap(s, "Chapters");
-  if (!shows_art(s, chapter) || shows_art(s, art)) {
+  if !shows_art(s, chapter) || shows_art(s, art) {
     return test.fail("chapter results use the chapter icon");
   }
   s = sim.type_in(s, "library-search", "Fox at dusk");
   s = sim.tap(s, "Tracks");
-  if (!shows_art(s, art)) {
+  if !shows_art(s, art) {
     return test.fail("track results use the track icon");
   }
   s = sim.tap(s, "Tracks for Fox at dusk");
-  if (!shows_art(s, art) || s.shell.app.shelf.last_art == 0) {
+  if !shows_art(s, art) || s.shell.app.shelf.last_art == 0 {
     return test.fail("visible track rows use track icons");
   }
   let track = api.Stream { title: first.title, chapter: first.chapter_key, key: first.track_key, url: "https://example.com/fox.mp3", art: art };
@@ -811,7 +811,7 @@ function test_track_artwork(): test.TestOutcome {
 function artwork_width(s: sim.Sim[deck.Model, deck.Msg], address: string): i32 {
   for node in s.shell.host.lay.nodes {
     if let scene.Picture(key, _, _) = node.paint {
-      if (key == address) {
+      if key == address {
         return node.w;
       }
     }
@@ -820,13 +820,13 @@ function artwork_width(s: sim.Sim[deck.Model, deck.Msg], address: string): i32 {
 }
 
 function resolution_fixture(data: u8[], limit: i32): Option[draw.Image] {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return None;
   }
   let side = data[0] as i32;
   let pixels: u8[] = [];
   for i in 0..side * side {
-    let red = if (i % side < side / 2) { 255u8 } else { 0u8 };
+    let red = if i % side < side / 2 { 255u8 } else { 0u8 };
     pixels = pixels.append(red).append(0u8).append(255u8 - red).append(255u8);
   }
   return Some(draw.Image { width: side, height: side, pixels: pixels });
@@ -841,28 +841,28 @@ function test_playback_artwork_resolution(): test.TestOutcome {
   let phone = phone.State { ...phone.empty(), card: card.id, title: card.title, phase: phone.Paused, queue: [track] };
   let m = deck.with_index(deck.Model { ...deck.start(), tab: 3, on_phone: true, now_open: true, phone: phone }, "", [card]);
   let requested = deck.update(m, deck.Tick);
-  if (requested.cover_active != cover) {
+  if requested.cover_active != cover {
     return test.fail("request the large card cover from the full player");
   }
   let s = artwork_sim_with(requested, resolution_fixture);
   let generation = s.shell.app.generation;
   s = sim.send(s, deck.CoverLoaded(generation, cover, [224u8]));
   s = sim.send(s, deck.CoverLoaded(generation, icon, [16u8]));
-  if (artwork_width(s, cover) <= 300 || artwork_width(s, icon) != 88) {
+  if artwork_width(s, cover) <= 300 || artwork_width(s, icon) != 88 {
     return test.fail("show the card cover at full size and keep the player icon small");
   }
   let crisp = false;
   for node in s.shell.host.lay.nodes {
     if let scene.Picture(key, img, _) = node.paint {
-      if (key == icon && img.width == 128) {
+      if key == icon && img.width == 128 {
         crisp = img.pixel(63, 0) == draw.rgba(255, 0, 0, 255) && img.pixel(64, 0) == draw.rgba(0, 0, 255, 255);
       }
     }
   }
-  if (!crisp) {
+  if !crisp {
     return test.fail("preserve pixel edges in small player icons");
   }
-  let Some(tile) = s.shell.host.lay.nodes.find((node: scene.Node): bool => match (node.paint) {
+  let Some(tile) = s.shell.host.lay.nodes.find((node: scene.Node): bool => match node.paint {
     scene.Picture(key, _, _) => key == icon,
     _ => false,
   }) else {
@@ -874,20 +874,20 @@ function test_playback_artwork_resolution(): test.TestOutcome {
   };
   let width = artwork_width(s, icon);
   let mid = expanded.image.width / 2;
-  if (width <= 300 || expanded.image.width != width || artwork_width(s, cover) > 0
-    || expanded.image.pixel(mid - 1, 0) != draw.rgba(255, 0, 0, 255) || expanded.image.pixel(mid, 0) != draw.rgba(0, 0, 255, 255)) {
+  if width <= 300 || expanded.image.width != width || artwork_width(s, cover) > 0
+    || expanded.image.pixel(mid - 1, 0) != draw.rgba(255, 0, 0, 255) || expanded.image.pixel(mid, 0) != draw.rgba(0, 0, 255, 255) {
     return test.fail("fill the artwork area with sharp track pixels");
   }
   s = sim.tap(s, "Show card cover");
-  if (s.shell.app.expanded_art.is_some() || artwork_width(s, icon) != 88 || artwork_width(s, cover) <= 300) {
+  if s.shell.app.expanded_art.is_some() || artwork_width(s, icon) != 88 || artwork_width(s, cover) <= 300 {
     return test.fail("restore the cover with one tap");
   }
   s = sim.back(sim.tap(s, "Enlarge track artwork"));
-  if (!s.shell.app.now_open || s.shell.app.expanded_art.is_some()) {
+  if !s.shell.app.now_open || s.shell.app.expanded_art.is_some() {
     return test.fail("use Android Back to close artwork before leaving Now Playing");
   }
   s = sim.send(s, deck.CoverLoaded(generation, cover, []));
-  if (artwork_width(s, cover) != 0 || artwork_width(s, icon) != 88) {
+  if artwork_width(s, cover) != 0 || artwork_width(s, icon) != 88 {
     return test.fail("keep a lone player icon small if the card has no available cover");
   }
   s = sim.send(s, deck.CoverLoaded(generation, icon, [224u8]));
@@ -899,7 +899,7 @@ function test_launcher_icon(): test.TestOutcome {
   defer draw.release(frame);
   launcher_icon.render(frame);
   if let Some(path) = env("STORY_DECK_ICON") {
-    if (!testkit.save_png(frame, path)) {
+    if !testkit.save_png(frame, path) {
       return test.fail("write the Story Deck launcher icon");
     }
   }
@@ -909,13 +909,13 @@ function test_launcher_icon(): test.TestOutcome {
 function test_look(): test.TestOutcome {
   let s = library_sim();
   let dark = sim.themed(library_sim(), true).shell.host.screen.theme;
-  if (dark.background != look.bg() || dark.primary != look.red()) {
+  if dark.background != look.bg() || dark.primary != look.red() {
     return test.fail("use the black and red theme of the other apps");
   }
-  if (dark.action != dark.ink || look_ui.theme(false).action != look_ui.theme(false).ink) {
+  if dark.action != dark.ink || look_ui.theme(false).action != look_ui.theme(false).ink {
     return test.fail("keep red for the selected items and the filled buttons");
   }
-  if (!sim.says(s, "Players") || sim.shows(s, "PLAYERS")) {
+  if !sim.says(s, "Players") || sim.shows(s, "PLAYERS") {
     return test.fail("draw the title of a tab in dots that an accessibility service can read");
   }
   let title = (words: string): ui.El[deck.Msg] => look_ui.title[deck.Msg](words, 21.0, 270.0);
@@ -942,16 +942,16 @@ function test_library_collections(): test.TestOutcome {
   let ready = deck.Model { ...deck.start(), token: "test session", tab: 1 };
   let s = simulator(deck.update(ready, deck.LibraryLoaded(Ok(library))));
   preview(s, "library-collections");
-  if (s.shell.app.shelf.hits[0].card != 0 || search.find(cards, "", search.SLEEP)[0].card != 2
-    || search.find(cards, "", search.CLUB)[0].card != 1 || search.find(cards, "", 2)[0].card != 3) {
+  if s.shell.app.shelf.hits[0].card != 0 || search.find(cards, "", search.SLEEP)[0].card != 2
+    || search.find(cards, "", search.CLUB)[0].card != 1 || search.find(cards, "", 2)[0].card != 3 {
     return test.fail("use the service metadata for collections and last-played order");
   }
   s = sim.tap(sim.tap(s, "Filters"), "Sort order · Last played");
-  if (s.shell.app.shelf.hits[0].card != 1) {
+  if s.shell.app.shelf.hits[0].card != 1 {
     return test.fail("sort the library by title");
   }
   s = sim.tap(s, "Favourites");
-  if (s.shell.app.shelf.hits.len() != 1 || s.shell.app.shelf.hits[0].card != 1) {
+  if s.shell.app.shelf.hits.len() != 1 || s.shell.app.shelf.hits[0].card != 1 {
     return test.fail("filter the library to the selected group and skip unavailable cards");
   }
   s = sim.tap(s, "All groups");
@@ -962,7 +962,7 @@ function test_library_collections(): test.TestOutcome {
   let y = strip.y + strip.h / 2;
   s = sim.settle(sim.drag(s, 610, y, 190, y, 450i64));
   s = sim.tap(s, "Club Collection");
-  if (s.shell.app.shelf.filter != search.CLUB || s.shell.app.shelf.hits.len() != 1) {
+  if s.shell.app.shelf.filter != search.CLUB || s.shell.app.shelf.hits.len() != 1 {
     return test.fail("swipe the collection filters and choose the Club Collection");
   }
   s = sim.type_in(s, "library-search", "zebra");
@@ -974,19 +974,19 @@ function account_rows(): sim.Sim[deck.Model, deck.Msg] {
 }
 
 function test_account_actions(): test.TestOutcome {
-  if (sim.says(library_sim(), "Refresh") || sim.says(library_sim(), "Sign out")) {
+  if sim.says(library_sim(), "Refresh") || sim.says(library_sim(), "Sign out") {
     return test.fail("show no account actions on the Players tab");
   }
   let s = account_rows();
-  if (!sim.says(s, "Refresh") || !sim.says(s, "Sign out")) {
+  if !sim.says(s, "Refresh") || !sim.says(s, "Sign out") {
     return test.fail("show refresh and sign-out actions on the More tab");
   }
   s = sim.tap(s, "Sign out");
-  if (s.shell.app.token.len() == 0 || !sim.says(s, "Confirm sign out")) {
+  if s.shell.app.token.len() == 0 || !sim.says(s, "Confirm sign out") {
     return test.fail("ask again before the account goes");
   }
   s = sim.tap(s, "Confirm sign out");
-  if (s.shell.app.token.len() > 0) {
+  if s.shell.app.token.len() > 0 {
     return test.fail("sign out on the second tap");
   }
   return test.assert_eq(sim.tap(account_rows(), "Refresh").shell.app.busy, true);
@@ -998,11 +998,11 @@ function test_now_playing_controls(): test.TestOutcome {
   let playback = phone.State { ...phone.empty(), title: "Woodland Walk", media: Some(audio), queue: [track], phase: phone.Playing, elapsed: 2000i64, duration: 65000i64 };
   let m = deck.Model { ...deck.start(), tab: 3, on_phone: true, phone: playback };
   let s = sim.tap(simulator(m), "Open now playing");
-  if (!s.shell.app.now_open || !sim.says(s, "Track position") || !sim.shows(s, "0:02 / 1:05")) {
+  if !s.shell.app.now_open || !sim.says(s, "Track position") || !sim.shows(s, "0:02 / 1:05") {
     return test.fail("open the phone controls with the current position and duration");
   }
   s = sim.send(s, deck.PhoneRate(150));
-  if (s.shell.app.phone.rate != 150) {
+  if s.shell.app.phone.rate != 150 {
     return test.fail("change phone playback speed from the player");
   }
   return test.assert_eq_array(
@@ -1028,7 +1028,7 @@ function test_downloaded_search_and_retry(): test.TestOutcome {
       count.set(count.get() + 1i64);
       return count.get();
     },
-    status: (id: i64): i32 => if (id == 2i64) { download.FAILED } else { download.DONE },
+    status: (id: i64): i32 => if id == 2i64 { download.FAILED } else { download.DONE },
     remove: (ids: i64[]): bool => {
       removed.set(removed.get().concat(ids));
       return true;
@@ -1039,7 +1039,7 @@ function test_downloaded_search_and_retry(): test.TestOutcome {
   let pending = offline.fetching(offline.enqueue(state, [original]), original);
   let started = offline.apply(offline.received(pending, pending.revision, Ok(plan)), out);
   let failed = offline.apply(offline.check(started), out);
-  if (failed.catalog.entries[0].failed_at != 1 || removed.get().len() != 0) {
+  if failed.catalog.entries[0].failed_at != 1 || removed.get().len() != 0 {
     return test.fail("retain all tracks after one file fails");
   }
   let rebuilt = offline.empty(offline.load(dir, dir));
@@ -1051,7 +1051,7 @@ function test_downloaded_search_and_retry(): test.TestOutcome {
   let Some(entry) = offline.saved(ready, original.id) else {
     return test.fail("make the card ready after the failed file is replaced");
   };
-  if (removed.get() != [2i64] || entry.tracks[0].id != 1i64 || entry.tracks[1].id != 3i64 || count.get() != 3i64) {
+  if removed.get() != [2i64] || entry.tracks[0].id != 1i64 || entry.tracks[1].id != 3i64 || count.get() != 3i64 {
     return test.fail("retry just the failed track");
   }
   let m = deck.with_downloads(deck.start(), offline.load(dir, dir));
@@ -1063,7 +1063,7 @@ function test_downloaded_search_and_retry(): test.TestOutcome {
 function test_scan_and_shop(): test.TestOutcome {
   let value = json.parse("{\"products\":[{\"product_type\":\"single-card\",\"handle\":\"a-book\",\"title\":\"A book\"},{\"product_type\":\"single-card\",\"handle\":\"../../other\",\"title\":\"Bad handle\"}]}").unwrap_or(json.JNull);
   let shop = api.parse_shop_titles(value);
-  if (shop.len() != 1 || shop[0].address != "https://uk.yotoplay.com/products/a-book") {
+  if shop.len() != 1 || shop[0].address != "https://uk.yotoplay.com/products/a-book" {
     return test.fail("open only valid Yoto shop product links");
   }
   return test.assert_eq_array(
@@ -1076,32 +1076,32 @@ function test_android_back_returns_through_tabs(): test.TestOutcome {
   let s = sim.tap(library_sim(), "Library");
   s = sim.type_in(s, "library-search", "woodland");
   s = sim.back(s);
-  if (s.shell.app.tab != 1 || sim.keyboard(s).is_some()) {
+  if s.shell.app.tab != 1 || sim.keyboard(s).is_some() {
     return test.fail("Back clears the search field focus before it leaves Library");
   }
   s = sim.tap(s, "Tracks for Woodland Walk");
-  if (s.shell.app.shelf.opened.len() == 0) {
+  if s.shell.app.shelf.opened.len() == 0 {
     return test.fail("open a card to test Back");
   }
   s = sim.back(s);
-  if (s.shell.app.shelf.opened.len() > 0 || !sim.says(s, "Tracks for Woodland Walk")) {
+  if s.shell.app.shelf.opened.len() > 0 || !sim.says(s, "Tracks for Woodland Walk") {
     return test.fail("Back returns from the card to the same search");
   }
   s = sim.tap(s, "Downloads");
   s = sim.tap(s, "Choose cards to download");
-  if (!s.shell.app.trip_select) {
+  if !s.shell.app.trip_select {
     return test.fail("open the batch download picker");
   }
   s = sim.back(s);
-  if (s.shell.app.tab != 2 || s.shell.app.trip_select || sim.finished(s)) {
+  if s.shell.app.tab != 2 || s.shell.app.trip_select || sim.finished(s) {
     return test.fail("Back returns from the batch picker to Downloads");
   }
   s = sim.back(s);
-  if (s.shell.app.tab != 1 || s.shell.app.shelf.query != "woodland") {
+  if s.shell.app.tab != 1 || s.shell.app.shelf.query != "woodland" {
     return test.fail("Back returns to Library with the search intact");
   }
   s = sim.back(s);
-  if (s.shell.app.tab != 0 || sim.finished(s)) {
+  if s.shell.app.tab != 0 || sim.finished(s) {
     return test.fail("Back returns to Players before it leaves the app");
   }
   return test.assert_eq(sim.finished(sim.back(s)), true);
@@ -1111,31 +1111,31 @@ function test_android_back_returns_through_tools(): test.TestOutcome {
   let s = sim.tap(sim.tap(library_sim(), "Library"), "More");
   s = sim.tap(s, "Create a playlist");
   s = sim.tap(s, "Choose a library cover");
-  if (!s.shell.app.tools_page.choosing_cover) {
+  if !s.shell.app.tools_page.choosing_cover {
     return test.fail("open the cover picker");
   }
   s = sim.back(s);
-  if (!sim.says(s, "Choose a library cover") || s.shell.app.tools_page.choosing_cover) {
+  if !sim.says(s, "Choose a library cover") || s.shell.app.tools_page.choosing_cover {
     return test.fail("Back returns from the cover picker to the playlist");
   }
   s = sim.back(s);
-  if (!sim.says(s, "Discover") || !sim.says(s, "Scan a card")) {
+  if !sim.says(s, "Discover") || !sim.says(s, "Scan a card") {
     return test.fail("Back returns from the playlist to the More tab");
   }
   s = sim.tap(s, "Discover");
   s = sim.tap(s, "Browse new cards in the Yoto shop");
   let generation = s.shell.app.generation;
   s = sim.back(s);
-  if (s.shell.app.tools_page.show_shop || !sim.says(s, "Browse new cards in the Yoto shop")) {
+  if s.shell.app.tools_page.show_shop || !sim.says(s, "Browse new cards in the Yoto shop") {
     return test.fail("Back leaves the shop view while the request runs");
   }
   s = sim.send(s, deck.ShopLoaded(generation, Ok([api.ShopTitle { title: "A book", address: "https://uk.yotoplay.com/products/a-book" }])));
   s = sim.tap(s, "Browse new cards in the Yoto shop");
-  if (!sim.says(s, "A book")) {
+  if !sim.says(s, "A book") {
     return test.fail("open the shop results");
   }
   s = sim.back(s);
-  if (!sim.says(s, "Browse new cards in the Yoto shop") || s.shell.app.tools_page.show_shop) {
+  if !sim.says(s, "Browse new cards in the Yoto shop") || s.shell.app.tools_page.show_shop {
     return test.fail("Back returns from the shop results to Discover");
   }
   s = sim.back(sim.back(s));
@@ -1154,7 +1154,7 @@ function test_reopen_trip_and_downloads(): test.TestOutcome {
   draft = deck.update(draft, deck.MoveLineupCard(1, 0));
   let ready = deck.update(draft, deck.SaveLineup);
   let plans = ready.playback_tools.saved;
-  if (plans.lineups.len() != 1 || plans.lineups[0].cards.len() != 2) {
+  if plans.lineups.len() != 1 || plans.lineups[0].cards.len() != 2 {
     return test.fail("save two selected cards in the trip");
   }
   let renamed = listening.keep_lineup(plans, "Bedtime", "Holiday", plans.lineups[0].cards);
@@ -1163,16 +1163,16 @@ function test_reopen_trip_and_downloads(): test.TestOutcome {
   let saved = listening.pin(listening.pin(renamed, first), listening.Bookmark { ...first, name: "After dinner", position: 2000i64 });
   let history = listening.heard(listening.heard(saved, item, false, 10i64), item, true, 20i64);
   let pending = offline.fetching(offline.enqueue(offline.empty(catalog), cards.take(2)), cards[0]);
-  if (!listening.save(dir, listening.Saved { ...history, downloads: offline.pending(pending) })) {
+  if !listening.save(dir, listening.Saved { ...history, downloads: offline.pending(pending) }) {
     return test.fail("save the trip, history, bookmarks and pending downloads");
   }
   let restored = listening.load(dir);
   let restarted = deck.with_listening(deck.with_downloads(deck.start(), catalog), restored);
-  if (restored.lineups.len() != 1 || restored.history.len() != 1) {
+  if restored.lineups.len() != 1 || restored.history.len() != 1 {
     return test.fail("restore the trip and listening history");
   }
   let line = restored.lineups[0];
-  if (line.id != plans.lineups[0].id || line.name != "Holiday" || line.cards[0].id != "pod" || restored.pins.len() != 2 || !restored.history[0].done) {
+  if line.id != plans.lineups[0].id || line.name != "Holiday" || line.cards[0].id != "pod" || restored.pins.len() != 2 || !restored.history[0].done {
     return test.fail("restore the renamed trip, drag order, named bookmarks and finished history");
   }
   return test.assert_eq_array(offline.pending(restarted.downloads).map((c: api.Card): string => c.id), [cards[0].id, cards[1].id]);
@@ -1183,26 +1183,26 @@ function test_cache_and_kids_reopen(): test.TestOutcome {
     return test.fail("create the storage fixture");
   };
   let key = listening.make_key("0574");
-  if (!listening.check_pin("0574", key) || listening.check_pin("0547", key)) {
+  if !listening.check_pin("0574", key) || listening.check_pin("0547", key) {
     return test.fail("accept only the correct PIN");
   }
   let cards = fixture_cards();
   let saved = listening.toggle_favourite(listening.Saved { ...listening.empty(), kids: true, parent_key: key }, listening.Item { id: "book", title: "Woodland Walk" });
-  if (!listening.save(dir, saved) || !library_cache.save(dir, library_cache.encode(cards))) {
+  if !listening.save(dir, saved) || !library_cache.save(dir, library_cache.encode(cards)) {
     return test.fail("save kids mode and the search index");
   }
   let cached = library_cache.load(dir);
   let matches = search.find(cached, "ice", 0);
-  if (matches.len() != 1 || cached[matches[0].card].id != "pod" || search.excerpt("ice", "Sky Journal", cached[matches[0].card].tracks[matches[0].track].search) != "ice") {
+  if matches.len() != 1 || cached[matches[0].card].id != "pod" || search.excerpt("ice", "Sky Journal", cached[matches[0].card].tracks[matches[0].track].search) != "ice" {
     return test.fail("search cached episode metadata and show the matched word");
   }
   let m = deck.with_index(deck.with_listening(deck.start(), listening.load(dir)), dir, cached);
   let s = artwork_simulator(m);
-  if (!sim.says(s, "Favourites") || sim.says(s, "Library") || !sim.says(s, "Woodland Walk") || sim.says(s, "Sky Journal")) {
+  if !sim.says(s, "Favourites") || sim.says(s, "Library") || !sim.says(s, "Woodland Walk") || sim.says(s, "Sky Journal") {
     return test.fail("restart with only the favourite covers and adult gate");
   }
   s = sim.tap(s, "Grown-ups");
-  if (!sim.says(s, "Enter parent PIN") || !s.shell.app.playback_tools.saved.kids) {
+  if !sim.says(s, "Enter parent PIN") || !s.shell.app.playback_tools.saved.kids {
     return test.fail("opening the PIN pad keeps kids mode locked");
   }
   let removed = sim.send(s, deck.ResumeCard("pod")).shell.app;
@@ -1221,7 +1221,7 @@ function keypad_is_aligned(s: sim.Sim[deck.Model, deck.Msg]): bool {
     let Some((right, right_y)) = sim.place_of(s, (row * 3 + 3).to_string(), 0) else {
       return false;
     };
-    if (left >= middle || middle >= right || y != middle_y || y != right_y || y - previous_y < 96) {
+    if left >= middle || middle >= right || y != middle_y || y != right_y || y - previous_y < 96 {
       return false;
     }
     previous_y = y;
@@ -1240,12 +1240,12 @@ function keypad_is_aligned(s: sim.Sim[deck.Model, deck.Msg]): bool {
 
 function test_parent_pin_keypad(): test.TestOutcome {
   let s = sim.themed(simulator(deck.update(deck.start(), deck.EnterKids)), true);
-  if (!keypad_is_aligned(s)) {
+  if !keypad_is_aligned(s) {
     return test.fail("show every PIN key in four separate rows with Continue below them");
   }
   preview(s, "parent-pin");
   s = sim.scaled(s, 1.8);
-  if (!keypad_is_aligned(s)) {
+  if !keypad_is_aligned(s) {
     return test.fail("keep all ten keys and Continue separate at large text size");
   }
   preview(s, "parent-pin-large-text");
@@ -1254,11 +1254,11 @@ function test_parent_pin_keypad(): test.TestOutcome {
   }
   s = sim.tap(s, "Delete last digit");
   s = sim.tap(s, "Continue");
-  if (s.shell.app.parent.code != "057" || s.shell.app.parent.first.len() > 0) {
+  if s.shell.app.parent.code != "057" || s.shell.app.parent.first.len() > 0 {
     return test.fail("delete one digit and require at least four to continue");
   }
   s = sim.tap(sim.tap(s, "4"), "Continue");
-  if (s.shell.app.parent.first != "0574" || s.shell.app.parent.code.len() > 0 || !keypad_is_aligned(s)) {
+  if s.shell.app.parent.first != "0574" || s.shell.app.parent.code.len() > 0 || !keypad_is_aligned(s) {
     return test.fail("clear the entry before asking for confirmation");
   }
   for label in ["0", "5", "7", "4", "Continue"] {
@@ -1293,7 +1293,7 @@ function test_chapter_timer_and_prefetch(): test.TestOutcome {
   let state = phone.apply(phone.received(loading, loading.revision, Ok([first, second])), output);
   let (prepared, first_arg) = player.posted(player.Prepared, 0);
   state = phone.apply(phone.event(state, android.Posted(prepared, first_arg)), output);
-  if (sought.get() != 30000i64 || played.get() != 0) {
+  if sought.get() != 30000i64 || played.get() != 0 {
     return test.fail("seek to the resume position before playing");
   }
   let (seeked, seek_arg) = player.posted(player.Seeked, 0);
@@ -1303,7 +1303,7 @@ function test_chapter_timer_and_prefetch(): test.TestOutcome {
   state = phone.event(state, android.Posted(prepared_next, next_arg));
   let (ended, ended_arg) = player.posted(player.Completed, 0);
   state = phone.apply(phone.event(state, android.Posted(ended, ended_arg)), output);
-  if (opened.get() != 2 || played.get() != 1 || !state.sleep_ended || state.at != 1) {
+  if opened.get() != 2 || played.get() != 1 || !state.sleep_ended || state.at != 1 {
     return test.fail("prepare the next track early and hold it at the chapter boundary");
   }
   // The clock is given, because a machine can be up for less than the pause.
@@ -1320,7 +1320,7 @@ function test_phone_player_handoff(): test.TestOutcome {
   let initial = s.shell.app;
   s = sim.send(s, deck.PlaybackLoaded(initial.generation, initial.now_playing.revision, Ok(playback)));
   let transferring = sim.send(s, deck.MoveToPhone).shell.app;
-  if (!transferring.on_phone || transferring.phone.resume_ms != 43000i64 || transferring.transfer_from != "one") {
+  if !transferring.on_phone || transferring.phone.resume_ms != 43000i64 || transferring.transfer_from != "one" {
     return test.fail("open the phone at the Yoto player position");
   }
   let track = api.Stream { title: "Fox at dusk", url: "file:///fox", chapter: "01", key: "03", art: "" };
@@ -1335,9 +1335,9 @@ function test_phone_player_handoff(): test.TestOutcome {
 
 function label_height(s: sim.Sim[deck.Model, deck.Msg], label: string): i32 {
   for n in s.shell.host.lay.nodes {
-    match (n.paint) {
+    match n.paint {
       scene.Label(t, _, _, _, _) => {
-        if (t == label) {
+        if t == label {
           return n.h;
         }
       },
@@ -1363,7 +1363,7 @@ function test_player_transport_fits(): test.TestOutcome {
   s = sim.send(s, deck.OpenNowPlaying);
   let line = label_height(s, "Stop");
   for label in ["Previous", "Pause", "Next", "Back 15 s", "Forward 30 s"] {
-    if (line <= 0 || label_height(s, label) != line) {
+    if line <= 0 || label_height(s, label) != line {
       return test.fail("show " + label + " on one line");
     }
   }
@@ -1378,9 +1378,9 @@ function test_player_transport_fits(): test.TestOutcome {
 
 function label_color(s: sim.Sim[deck.Model, deck.Msg], label: string): i32 {
   for n in s.shell.host.lay.nodes {
-    match (n.paint) {
+    match n.paint {
       scene.Label(t, _, _, _, color) => {
-        if (t == label) {
+        if t == label {
           return color;
         }
       },
@@ -1407,17 +1407,17 @@ function test_each_option_shows_its_label(): test.TestOutcome {
   let listed = deck.with_listening(made.shell.app, plans);
   let s = sim.send(simulator(listed), deck.SelectTab(3));
   let line = label_height(s, "Play");
-  if (line <= 0 || label_height(s, "Download missing") != line || label_height(s, "Trip dashboard") != line) {
+  if line <= 0 || label_height(s, "Download missing") != line || label_height(s, "Trip dashboard") != line {
     return test.fail("show each action of a trip on one line");
   }
   s = sim.settle(sim.drag(s, 360, 1300, 360, 300, 300i64));
-  if (!sim.shows(s, "Fade out at the end")) {
+  if !sim.shows(s, "Fade out at the end") {
     return test.fail("label the fade option of the phone sleep timer");
   }
   let bedtime = sim.send(library_sim(), deck.OpenTravel(deck.Bedtime));
   let tags = sim.send(library_sim(), deck.OpenTravel(deck.NfcTags));
   let chapters = sim.send(library_sim(), deck.OpenTravel(deck.ChapterDownloads));
-  if (!sim.shows(bedtime, "Fade out at the end") || !sim.shows(tags, "Tap to play saved cards")) {
+  if !sim.shows(bedtime, "Fade out at the end") || !sim.shows(tags, "Tap to play saved cards") {
     return test.fail("label the options of the bedtime routine and of the NFC stickers");
   }
   return test.assert_eq(sim.shows(chapters, "Open this page from a card in Library."), true);
@@ -1427,7 +1427,7 @@ function test_large_text_keeps_the_tabs(): test.TestOutcome {
   let s = sim.scaled(library_sim(), 1.5);
   let line = label_height(s, "More");
   for label in ["Library", "Downloads", "Queue"] {
-    if (line <= 0 || label_height(s, label) > line) {
+    if line <= 0 || label_height(s, label) > line {
       return test.fail("show the tab " + label + " on one line at a large text size");
     }
   }
@@ -1437,16 +1437,16 @@ function test_large_text_keeps_the_tabs(): test.TestOutcome {
 function test_player_state_sets_the_controls(): test.TestOutcome {
   let playing = playing_on_bedroom("playing");
   let paused = playing_on_bedroom("paused");
-  if (!sim.shows(playing, "Pause") || sim.shows(playing, "Resume") || !sim.shows(paused, "Resume") || sim.shows(paused, "Pause")) {
+  if !sim.shows(playing, "Pause") || sim.shows(playing, "Resume") || !sim.shows(paused, "Resume") || sim.shows(paused, "Pause") {
     return test.fail("offer Pause for a player that plays and Resume for a player that waits");
   }
   let waiting = sim.send(playing_on_bedroom("playing"), deck.DeviceVolume(30)).shell.app;
-  if (waiting.volume != 30 || waiting.volume_due <= 0i64 || waiting.busy) {
+  if waiting.volume != 30 || waiting.volume_due <= 0i64 || waiting.busy {
     return test.fail("wait for the volume slider to rest");
   }
   let rested = deck.Model { ...deck.start(), token: "test session", players: [api.Player { id: "one", name: "Bedroom", online: true }], selected: "one", volume: 30, volume_due: 1i64 };
   let sent = deck.update(rested, deck.Tick);
-  if (!sent.busy || sent.volume_due != 0i64 || sent.job.is_none()) {
+  if !sent.busy || sent.volume_due != 0i64 || sent.job.is_none() {
     return test.fail("send the volume after the slider rests");
   }
   let s = sim.send(playing, deck.OpenNowPlaying);
@@ -1458,7 +1458,7 @@ function test_player_state_sets_the_controls(): test.TestOutcome {
 }
 
 function test_time_steps(): test.TestOutcome {
-  if (settings.shifted_time("07:00", 15) != "07:15" || settings.shifted_time("00:10", -15) != "23:55" || settings.shifted_time("", 60) != "08:00") {
+  if settings.shifted_time("07:00", 15) != "07:15" || settings.shifted_time("00:10", -15) != "23:55" || settings.shifted_time("", 60) != "08:00" {
     return test.fail("move a clock time in one day");
   }
   let s = sim.tap(library_sim(), "Settings for Bedroom");
@@ -1484,7 +1484,7 @@ function writes_night_only(m: deck.Model, night: string): bool {
   let Some(deck.WriteDim(_, _, _, _, edits)) = m.job else {
     return false;
   };
-  if (edits.len() != 1) {
+  if edits.len() != 1 {
     return false;
   }
   let (key, value) = edits[0];
@@ -1492,10 +1492,10 @@ function writes_night_only(m: deck.Model, night: string): bool {
 }
 
 function test_display_dims(): test.TestOutcome {
-  if (settings.dimmed("80", 1, 5) != "79" || settings.dimmed("auto", 6, 5) != "94" || settings.dimmed("20", 40, 5) != "5" || settings.dimmed("3", 6, 5) != "3") {
+  if settings.dimmed("80", 1, 5) != "79" || settings.dimmed("auto", 6, 5) != "94" || settings.dimmed("20", 40, 5) != "5" || settings.dimmed("3", 6, 5) != "3" {
     return test.fail("lower the brightness by 1 for each step and leave a dim display as it is");
   }
-  if (settings.dim_steps("80", 5) != 75 || settings.dim_steps("auto", 5) != 95 || settings.dim_steps("3", 5) != 0) {
+  if settings.dim_steps("80", 5) != 75 || settings.dim_steps("auto", 5) != 95 || settings.dim_steps("3", 5) != 0 {
     return test.fail("count one step for each percent down to the target");
   }
   let player = api.Player { id: "one", name: "Bedroom", online: true };
@@ -1505,27 +1505,27 @@ function test_display_dims(): test.TestOutcome {
   let s = sim.tap(library_sim(), "Bedroom, Online");
   s = sim.tap(s, "Dim night display to 5% over 2 minutes");
   let asked = s.shell.app;
-  if (asked.dimming.is_none() || asked.job.is_none() || !sim.says(s, "Dim night display to 5% over 2 minutes, checked")) {
+  if asked.dimming.is_none() || asked.job.is_none() || !sim.says(s, "Dim night display to 5% over 2 minutes, checked") {
     return test.fail("read the brightness of the selected player when the box is checked");
   }
   s = sim.send(s, deck.DimLoaded(asked.dim_revision, Ok(first)));
-  if (!sim.shows(s, "Night display at 100%, going to 5%")) {
+  if !sim.shows(s, "Night display at 100%, going to 5%") {
     return test.fail("show the brightness that the display starts from");
   }
   // The night display starts from 100, so the 95 steps of 2 minutes are 1263 ms apart.
   let running = deck.Dimming { player: player, config: Some(first), night: "auto", started: 0i64, steps: 95, sent: 0, working: false };
   let model = deck.Model { ...deck.start(), token: "test session", players: [player], selected: "one", dimming: Some(running) };
   let early = deck.dim_step(model, 1200000000i64);
-  if (early.job.is_some()) {
+  if early.job.is_some() {
     return test.fail("wait for the time of the first step");
   }
   let stepped = deck.dim_step(early, 1300000000i64);
-  if (!writes_night_only(stepped, "99")) {
+  if !writes_night_only(stepped, "99") {
     return test.fail("send only the night brightness when the time of the first step comes");
   }
   let saved = deck.update(stepped, deck.DimSaved(0i64, Ok(second)));
   let sent = saved.dimming.map((d: deck.Dimming): i32 => d.sent).unwrap_or(-1);
-  if (sent != 1) {
+  if sent != 1 {
     return test.fail("count the step that the player took");
   }
   let stopped = deck.update(saved, deck.ToggleDim);
@@ -1552,7 +1552,7 @@ function test_library_search_jobs(): test.TestOutcome {
   clock.sleep_millis(80i64);
   m = deck.update(m, deck.Tick);
   let obsolete = real.start(m, deck.Tick);
-  if (obsolete.len() != 1) {
+  if obsolete.len() != 1 {
     return test.fail("start one search batch after the delay");
   }
   let begin = clock.monotonic_nanos();
@@ -1560,12 +1560,12 @@ function test_library_search_jobs(): test.TestOutcome {
   for job in obsolete {
     m = deck.update(m, job.join());
   }
-  if (m.shelf.hits.len() != 0 || m.shelf.search_due == 0i64) {
+  if m.shelf.hits.len() != 0 || m.shelf.search_due == 0i64 {
     return test.fail("discard results from the superseded query");
   }
   clock.sleep_millis(80i64);
   for i in 0..24 {
-    if (m.shelf.search_due == 0i64) {
+    if m.shelf.search_due == 0i64 {
       break;
     }
     m = deck.update(m, deck.Tick);
@@ -1573,7 +1573,7 @@ function test_library_search_jobs(): test.TestOutcome {
       m = deck.update(m, job.join());
     }
   }
-  if (m.shelf.hits.len() != 1 || m.shelf.sections != [0, 0, 1]) {
+  if m.shelf.hits.len() != 1 || m.shelf.sections != [0, 0, 1] {
     return test.fail("find and group the radio result");
   }
   let query_ms = (clock.monotonic_nanos() - begin) / 1000000i64;
@@ -1584,7 +1584,7 @@ function test_library_search_jobs(): test.TestOutcome {
     scrolled = sim.settle(sim.drag(scrolled, 175, 1260, 175, 550, 460i64));
   }
   let scroll_ms = (clock.monotonic_nanos() - scroll_started) / 1000000i64;
-  if (scrolled.shell.app.shelf.first_art <= 0) {
+  if scrolled.shell.app.shelf.first_art <= 0 {
     return test.fail("scroll the virtualized large library");
   }
   print("# 1501-card host simulation · edit " + edit_ms.to_string() + " ms · replacement query " + query_ms.to_string() + " ms · grid mount and scroll " + scroll_ms.to_string() + " ms\n");
@@ -1599,16 +1599,16 @@ function test_profiles_and_collections(): test.TestOutcome {
   let pin = listening.Bookmark { item: book, chapter: "01", key: "03", position: 14000i64, name: "Chapter one" };
   let first = listening.toggle_favourite(listening.remember(listening.empty(), pin), book);
   let second = listening.switch_profile(first, "Robin");
-  if (second.marks.len() > 0 || second.favourites.len() > 0) {
+  if second.marks.len() > 0 || second.favourites.len() > 0 {
     return test.fail("start a profile with separate progress and favourites");
   }
   let collection = listening.Collection { name: "Car favourites", cards: ["pod"], available: false, category: 0, scope: search.TRACKS };
-  if (!listening.save(dir, listening.Saved { ...second, collections: [collection], wifi_only: true, compact: true })) {
+  if !listening.save(dir, listening.Saved { ...second, collections: [collection], wifi_only: true, compact: true }) {
     return test.fail("save profiles and collection filters");
   }
   let saved = listening.load(dir);
   let with_family = listening.switch_profile(saved, "Family");
-  if (!listening.favourite(with_family, book.id) || listening.mark(with_family, book.id).is_none() || !saved.wifi_only || !saved.compact) {
+  if !listening.favourite(with_family, book.id) || listening.mark(with_family, book.id).is_none() || !saved.wifi_only || !saved.compact {
     return test.fail("restore the family profile settings");
   }
   let cards = fixture_cards();
@@ -1632,9 +1632,9 @@ function test_concurrent_download_removal(): test.TestOutcome {
   let removed = cell_new(0);
   let disk = offline.Output {
     ...no_downloads(),
-    status: (id: i64): i32 => if (id == 100i64) { download.RUNNING } else { download.DONE },
+    status: (id: i64): i32 => if id == 100i64 { download.RUNNING } else { download.DONE },
     remove: (ids: i64[]): bool => {
-      if (ids.len() > 8 || ids.contains(100i64)) {
+      if ids.len() > 8 || ids.contains(100i64) {
         return false;
       }
       removed.set(removed.get() + ids.len());
@@ -1649,18 +1649,18 @@ function test_concurrent_download_removal(): test.TestOutcome {
   let dry = ui.program(deck.view, deck.update).with_effects(real.effects).with_back(real.back);
   let s = sim.start(opened, dry, test_fonts(), 720, 1600, 2.0);
   s = sim.tap(s, "Remove download");
-  if (s.shell.app.offline_open.len() == 0 || !sim.shows(s, "Confirm removal")) {
+  if s.shell.app.offline_open.len() == 0 || !sim.shows(s, "Confirm removal") {
     return test.fail("ask again before a download goes");
   }
   let start = clock.monotonic_nanos();
   s = sim.tap(s, "Confirm removal");
   let touch_ms = (clock.monotonic_nanos() - start) / 1000000i64;
-  if (s.shell.app.offline_open.len() > 0 || removed.get() != 0 || !sim.shows(s, "Downloading " + active.title + " · 0/1 tracks")) {
+  if s.shell.app.offline_open.len() > 0 || removed.get() != 0 || !sim.shows(s, "Downloading " + active.title + " · 0/1 tracks") {
     return test.fail("leave the track list immediately while the second title downloads");
   }
   s = sim.tap(s, "Library");
   s = sim.tap(s, "Downloads");
-  if (s.shell.app.tab != 2) {
+  if s.shell.app.tab != 2 {
     return test.fail("keep navigation responsive during cleanup");
   }
   let persisted = listening.load(dir);
@@ -1683,7 +1683,7 @@ function test_pause_and_repair_download(): test.TestOutcome {
   let disk = offline.Output {
     ...no_downloads(),
     start: (url: string, name: string, title: string): i64 => 3i64,
-    status: (id: i64): i32 => if (id == 1i64 || done.get()) { download.DONE } else { download.RUNNING },
+    status: (id: i64): i32 => if id == 1i64 || done.get() { download.DONE } else { download.RUNNING },
     remove: (ids: i64[]): bool => {
       deleted.set(deleted.get().concat(ids));
       return true;
@@ -1693,7 +1693,7 @@ function test_pause_and_repair_download(): test.TestOutcome {
   let state = offline.empty(offline.Catalog { dir: "/media", entries: [entry], cleanup: [], note: "" });
   state = offline.apply(offline.check(state), disk);
   state = offline.apply(offline.hold(state, card.id), disk);
-  if (offline.label(state, card.id) != "Paused" || state.catalog.cleanup != [2i64]) {
+  if offline.label(state, card.id) != "Paused" || state.catalog.cleanup != [2i64] {
     return test.fail("preserve the first complete track when pausing");
   }
   state = offline.apply(offline.check(state), disk);
@@ -1712,7 +1712,7 @@ function test_pause_and_repair_download(): test.TestOutcome {
   let Some(saved) = offline.saved(state, card.id) else {
     return test.fail("verify the resumed title");
   };
-  if (saved.tracks[0].id != first.id || saved.tracks[1].id != 3i64 || deleted.get() != [2i64]) {
+  if saved.tracks[0].id != first.id || saved.tracks[1].id != 3i64 || deleted.get() != [2i64] {
     return test.fail("replace only the unfinished file");
   }
   state = offline.apply(offline.repair(state, [(card.id, 1)]), disk);
@@ -1730,7 +1730,7 @@ function test_trip_sample_and_target(): test.TestOutcome {
   let plans = listening.keep_lineup(listening.empty(), "", "Car ride", [item]);
   let catalog = offline.Catalog { dir: dir, entries: [entry], cleanup: [], note: "" };
   let made = write_file_bytes(dir + "/" + track.name, "RIFF    WAVEfmt                     data    ".bytes());
-  if (made.is_err()) {
+  if made.is_err() {
     return test.fail("write a local audio fixture");
   }
   let m = deck.with_downloads(deck.start(), catalog);
@@ -1739,15 +1739,15 @@ function test_trip_sample_and_target(): test.TestOutcome {
   s = sim.tap(s, "Trip dashboard");
   s = sim.send(s, deck.TripChecked(listening.check_trip(catalog, [item])));
   preview(s, "trip-dashboard");
-  if (!sim.shows(s, "1 of 1 ready offline") || !sim.shows(s, "Test offline playback")) {
+  if !sim.shows(s, "1 of 1 ready offline") || !sim.shows(s, "Test offline playback") {
     return test.fail("show the trip checklist result");
   }
   s = sim.tap(s, "Test offline playback");
-  if (s.shell.app.phone.queue.len() == 0 || !s.shell.app.phone.queue[0].url.starts_with("file://") || s.shell.app.playback_tools.trip_test_until <= 0i64) {
+  if s.shell.app.phone.queue.len() == 0 || !s.shell.app.phone.queue[0].url.starts_with("file://") || s.shell.app.playback_tools.trip_test_until <= 0i64 {
     return test.fail("test the local track and set a time limit");
   }
   s = sim.send(s, deck.PlaybackTarget);
-  if (!sim.says(s, "Playback device") || !sim.shows(s, "This phone")) {
+  if !sim.says(s, "Playback device") || !sim.shows(s, "This phone") {
     return test.fail("show the playback destination picker");
   }
   s = sim.back(s);
@@ -1782,7 +1782,7 @@ function test_choose_saved_chapters(): test.TestOutcome {
     return test.fail("use the card's authorized audio for the selected chapter");
   };
   let (origin, chapter) = api.download_selection(plan.id);
-  if (origin != book.id || chapter != "02" || plan.tracks.len() != 1 || api.parse_download(reply, book).is_ok()) {
+  if origin != book.id || chapter != "02" || plan.tracks.len() != 1 || api.parse_download(reply, book).is_ok() {
     return test.fail("keep a partial download separate from the complete card");
   }
   let track = offline.Track { id: 1i64, name: "yoto-offline-second.audio", title: "Second track", chapter: "02", key: "01", art: "" };
@@ -1804,7 +1804,7 @@ function test_travel_fits_and_protection(): test.TestOutcome {
   let bookmark = listening.Bookmark { item: item, chapter: "01", key: "03", name: "", position: 360000i64 };
   let saved = listening.remember(listening.empty(), bookmark);
   let shorter = travel.fit([card], catalog, saved, 10);
-  if (shorter.len() != 1 || shorter[0].seconds != 540i64 || travel.fit([card], catalog, listening.empty(), 10).len() != 0) {
+  if shorter.len() != 1 || shorter[0].seconds != 540i64 || travel.fit([card], catalog, listening.empty(), 10).len() != 0 {
     return test.fail("use the remaining time on an in-progress saved card");
   }
   let liked = listening.toggle_favourite(saved, item);
@@ -1830,16 +1830,16 @@ function test_bedtime_and_stickers(): test.TestOutcome {
   m = deck.update(deck.update(m, deck.OpenTravel(deck.NfcTags)), deck.LinkRoutineTag);
   m = deck.tools_update(m, panel_tools.State { ...m.tools_page, scanning: true });
   m = deck.update(m, deck.ReadPhysicalTag("NfcFixture|"));
-  if (m.playback_tools.saved.tags.len() != 1 || !listening.save(dir, m.playback_tools.saved)) {
+  if m.playback_tools.saved.tags.len() != 1 || !listening.save(dir, m.playback_tools.saved) {
     return test.fail("save the sticker binding for the current profile");
   }
   let restored = listening.load(dir);
-  if (restored.routines.len() != 1 || restored.budget_mb != 2048 || !restored.fade || restored.tags[0].uid != "NfcFixture") {
+  if restored.routines.len() != 1 || restored.budget_mb != 2048 || !restored.fade || restored.tags[0].uid != "NfcFixture" {
     return test.fail("restore travel preferences across restarts");
   }
   m = deck.tools_update(m, panel_tools.State { ...m.tools_page, scanning: true });
   m = deck.update(m, deck.ReadPhysicalTag("NfcFixture|"));
-  if (m.phone.card != story.id || m.playback_tools.sleep_at != 0i64) {
+  if m.phone.card != story.id || m.playback_tools.sleep_at != 0i64 {
     return test.fail("play the bedtime story first");
   }
   let media = player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: 0 };
@@ -1857,7 +1857,7 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
   let original = dir + "/original.mp3";
   let copy = dir + "/copied.mp3";
   let late = dir + "/late.mp3";
-  if (write_file_bytes(original, [1u8]).is_err() || write_file_bytes(copy, [2u8]).is_err() || write_file_bytes(late, [3u8]).is_err()) {
+  if write_file_bytes(original, [1u8]).is_err() || write_file_bytes(copy, [2u8]).is_err() || write_file_bytes(late, [3u8]).is_err() {
     return test.fail("create audio fixtures");
   }
   defer remove_file(original);
@@ -1868,7 +1868,7 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
   model = deck.update(model, deck.ImportAudio);
   let canceled = model.tools_page.import_id;
   model = deck.update(model, deck.AudioImported(canceled, [], ""));
-  if (model.tools_page.importing || model.tools_page.draft.title != "My trip playlist" || model.tools_page.draft.chapters.len() != 0) {
+  if model.tools_page.importing || model.tools_page.draft.title != "My trip playlist" || model.tools_page.draft.chapters.len() != 0 {
     return test.fail("cancel the picker and keep the playlist draft");
   }
   model = deck.update(model, deck.ImportAudio);
@@ -1878,12 +1878,12 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
   let duplicate = api.LocalAudio { ...source, path: copy, title: "Second", temporary: true };
   let stale = api.LocalAudio { ...duplicate, path: late };
   model = deck.update(model, deck.AudioImported(canceled, [stale], ""));
-  if (stat(late).is_ok() || !model.tools_page.importing) {
+  if stat(late).is_ok() || !model.tools_page.importing {
     return test.fail("discard stale imports and keep the current request active");
   }
   model = deck.update(model, deck.AudioImported(active, [source, duplicate], ""));
   let names = model.tools_page.draft.chapters.map((chapter: api.Chapter): string => chapter.title);
-  if (names != ["First", "Second"] || model.tools_page.importing || model.tools_page.draft.title != "My trip playlist") {
+  if names != ["First", "Second"] || model.tools_page.importing || model.tools_page.draft.title != "My trip playlist" {
     return test.fail("add two chapters in order to the current playlist");
   }
   model = deck.update(deck.update(model, deck.DropChapter(1)), deck.DropChapter(0));
@@ -1897,18 +1897,18 @@ function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {
   let format = pcm.Format { sample_rate: 8000, channels: 1, bits_per_sample: 16 };
   let points: i32[] = [];
   for i in 0..16000 {
-    points = points.append(if (i < 8000) { 1000 } else { 2000 });
+    points = points.append(if i < 8000 { 1000 } else { 2000 });
   }
   let Ok(original) = wav.encode(points, format, pcm.default_limits()) else {
     return test.fail("encode a small WAV fixture");
   };
   let input = dir + "/fixture.wav";
-  if (write_file_bytes(input, original).is_err()) {
+  if write_file_bytes(input, original).is_err() {
     return test.fail("write the WAV fixture");
   }
   let audio = api.LocalAudio { path: input, title: "Family recording", mime: "audio/wav", temporary: false };
   let wave = myo_audio.analyze(audio).unwrap_or(myo_audio.Wave { duration: 0, peaks: [] });
-  if (wave.duration != 2000 || wave.peaks.len() != 48) {
+  if wave.duration != 2000 || wave.peaks.len() != 48 {
     return test.fail("read the recording and build a waveform");
   }
   let edit = myo_audio.Edit { first: 250, last: 1750, markers: [1000], match_volume: true };
@@ -1916,7 +1916,7 @@ function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {
     return test.fail("render the trim and chapter split");
   };
   defer myo_audio.discard(parts);
-  if (parts.len() != 2 || parts[0].path == input) {
+  if parts.len() != 2 || parts[0].path == input {
     return test.fail("save edits as separate files");
   }
   let Ok(first) = wav.decode(read_file_bytes(parts[0].path).unwrap_or([]), pcm.default_limits()) else {
@@ -1952,11 +1952,11 @@ function test_gapless_and_rewind(): test.TestOutcome {
   };
   let playing = phone.State { ...phone.empty(), queue: [first, second], media: Some(media), standby: Some(next), standby_at: 1, standby_ready: true, phase: phone.Playing, elapsed: 43000i64 };
   let linked = phone.link_gapless(playing, output);
-  if (!linked.linked || !connected.get()) {
+  if !linked.linked || !connected.get() {
     return test.fail("link the prepared next track");
   }
   let limited = phone.link_gapless(phone.chapter_timer(linked, true), output);
-  if (limited.linked || connected.get()) {
+  if limited.linked || connected.get() {
     return test.fail("disable gapless playback at a sleep boundary");
   }
   let faded = phone.volume(limited, 0.25f32, output);

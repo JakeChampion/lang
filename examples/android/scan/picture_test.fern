@@ -38,7 +38,7 @@ function test_turned_images(): test.TestOutcome {
 function test_smaller_image(): test.TestOutcome {
   let y: u8[] = [];
   for i in 0..8 * 4 {
-    y = y.append(if (i % 8 < 4) { 16u8 } else { 235u8 });
+    y = y.append(if i % 8 < 4 { 16u8 } else { 235u8 });
   }
   let none: u8[] = [];
   for i in 0..8 {
@@ -83,7 +83,7 @@ function rows(img: draw.Image): string {
   let out = "";
   for y in 0..img.height {
     for x in 0..img.width {
-      out += if (img.pixel(x, y) == draw.rgb(255, 0, 0)) { "#" } else { "." };
+      out += if img.pixel(x, y) == draw.rgb(255, 0, 0) { "#" } else { "." };
     }
     out += "/";
   }
@@ -126,7 +126,7 @@ function marks(img: draw.Image): string {
   for y in 0..img.height {
     for x in 0..img.width {
       let c = img.pixel(x, y);
-      out += if (c == draw.rgb(255, 0, 0)) { "#" } else if (c == draw.rgb(255, 255, 255)) { "o" } else { "." };
+      out += if c == draw.rgb(255, 0, 0) { "#" } else if c == draw.rgb(255, 255, 255) { "o" } else { "." };
     }
     out += "/";
   }

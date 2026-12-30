@@ -43,7 +43,7 @@ function matrix(x: [f32], at: i32, length: i32): f32[] {
   for lag in 0..TAPS {
     let sum = analysis.inner_product(x, at, x, at - lag, length);
     for j in 0..TAPS - lag {
-      if (j > 0) {
+      if j > 0 {
         let enters = x[at - j] * x[at - lag - j];
         let leaves = x[at + length - j] * x[at + length - lag - j];
         sum += (enters - leaves) as f64;
@@ -64,7 +64,7 @@ pub function correlate(residual: [f32], at: i32, lags: [i32], length: i32): Corr
     let m = matrix(residual, lagged, length);
     let energy = analysis.energy(residual, target, length + TAPS) as f32;
     let floor = 0.03f32 * 0.5f32 * (m[0] + m[24]) + 1.0f32;
-    let scale = 1.0f32 / (if (energy > floor) { energy } else { floor });
+    let scale = 1.0f32 / (if energy > floor { energy } else { floor });
     for value in m {
       all = all.append(q17(value * scale));
     }
@@ -98,7 +98,7 @@ const GAINS_Q7: i32[] = [
 const FIRST_ROW: i32[] = [0, 8, 24, 56];
 
 function taps_q7(codebook: i32): i32[] {
-  return if (codebook == 0) { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX0 } else if (codebook == 1) { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX1 } else { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX2 };
+  return if codebook == 0 { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX0 } else if codebook == 1 { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX1 } else { tables.CODEBOOK_LTP_FILTER_PERIODICITY_INDEX2 };
 }
 ```
 
@@ -132,14 +132,14 @@ function best_row(c: Correlation, k: i32, codebook: i32, taps: [i32], length: i3
   let first = FIRST_ROW[codebook];
   for row in 0..FIRST_ROW[codebook + 1] - first {
     let energy = row_energy(c, k, taps, row * TAPS);
-    if (energy < 0) {
+    if energy < 0 {
       continue;
     }
     let gain = GAINS_Q7[first + row];
     let excess = gain - max_gain_q7;
-    energy += (if (excess > 0) { excess } else { 0 }) << 11;
+    energy += (if excess > 0 { excess } else { 0 }) << 11;
     let cost = math.smulbb(length, math.lin2log(energy) - 1920) + (BITS_Q5[first + row] << 2);
-    if (cost <= best.cost_q8) {
+    if cost <= best.cost_q8 {
       best = Row { index: row, energy_q15: energy, cost_q8: cost, gain_q7: gain };
     }
   }
@@ -165,11 +165,11 @@ pub function quantize(c: Correlation, log_gain_q7: i32, length: i32, subframes: 
       energy = math.add_pos_sat32(energy, row.energy_q15);
       cost = math.add_pos_sat32(cost, row.cost_q8);
       sum += math.lin2log(51 + row.gain_q7) - 896;
-      if (sum < 0) {
+      if sum < 0 {
         sum = 0;
       }
     }
-    if (cost <= best_cost) {
+    if cost <= best_cost {
       best_cost = cost;
       best = Taps { ...best, periodicity: codebook, rows: rows, log_gain_q7: sum };
     }
@@ -182,7 +182,7 @@ pub function quantize(c: Correlation, log_gain_q7: i32, length: i32, subframes: 
     }
   }
   // libopus uses the energy of the last codebook, not of the best one.
-  energy >>= if (subframes == 2) { 1 } else { 2 };
+  energy >>= if subframes == 2 { 1 } else { 2 };
   let gain_db = math.smulbb(-3, math.lin2log(energy) - 1920) as f32 * (1.0f32 / 128.0f32);
   return Taps { ...best, taps_q14: taps_q14, gain_db: gain_db };
 }

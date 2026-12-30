@@ -17,7 +17,7 @@ import "./ai_picture_vectors";
 // The largest difference between `got` and `want`, or -1 when their
 // lengths are different.
 function apart(got: f32[], want: f32[]): f32 {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return -1.0f32;
   }
   let most = 0.0f32;
@@ -31,7 +31,7 @@ function tensors(): Result[safetensors.Tensors, string] {
   let Ok(bytes) = hex.decode(ai_picture_vectors.weights()) else {
     return Err("the weights are not hexadecimal");
   };
-  match (safetensors.tensors(bytes)) {
+  match safetensors.tensors(bytes) {
     Ok(all) => {
       return Ok(all);
     },
@@ -42,13 +42,13 @@ function tensors(): Result[safetensors.Tensors, string] {
 }
 
 function eyes(): Result[picture.Model, string] {
-  let c = match (picture.config(ai_picture_vectors.config())) {
+  let c = match picture.config(ai_picture_vectors.config()) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
     },
   };
-  match (picture.model(c, tensors()?)) {
+  match picture.model(c, tensors()?) {
     Ok(m) => {
       return Ok(m);
     },
@@ -59,13 +59,13 @@ function eyes(): Result[picture.Model, string] {
 }
 
 function words(): Result[decoder.Model, string] {
-  let c = match (picture.words_config(ai_picture_vectors.config())) {
+  let c = match picture.words_config(ai_picture_vectors.config()) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
     },
   };
-  match (decoder.model_at(c, tensors()?, "model.text_model.", "lm_head.weight")) {
+  match decoder.model_at(c, tensors()?, "model.text_model.", "lm_head.weight") {
     Ok(m) => {
       return Ok(m);
     },
@@ -91,7 +91,7 @@ function test_config(): test.TestOutcome {
 }
 
 function fault(text: string): string {
-  return match (picture.config(text)) {
+  return match picture.config(text) {
     Ok(_) => "a configuration",
     Err(e) => e.message(),
   };
@@ -99,7 +99,7 @@ function fault(text: string): string {
 
 function changed(from: string, to: string): string {
   let text = ai_picture_vectors.config();
-  if (!text.contains(from)) {
+  if !text.contains(from) {
     return "the fixture does not have " + from;
   }
   return fault(text.replace(from, to));
@@ -134,7 +134,7 @@ function test_bad_configs(): test.TestOutcome {
     "picture: the configuration has no correct image_token_id",
     "picture: the configuration has no correct text_config",
   ];
-  let words = match (picture.words_config(ai_picture_vectors.config().replace("\"hidden_act\":\"silu\"", "\"hidden_act\":\"relu\""))) {
+  let words = match picture.words_config(ai_picture_vectors.config().replace("\"hidden_act\":\"silu\"", "\"hidden_act\":\"relu\"")) {
     Ok(_) => "a configuration",
     Err(e) => e.message(),
   };
@@ -148,10 +148,10 @@ function without(name: string, shape: i32[]): Result[safetensors.Tensors, string
   let places: Map[string, i32] = Map { };
   let kept: tensor.Tensor[] = [];
   for (key, at) in all.places.entries() {
-    if (key != name) {
+    if key != name {
       places = places.insert(key, kept.len());
       kept = kept.append(all.tensors[at]);
-    } else if (shape.len() > 0) {
+    } else if shape.len() > 0 {
       places = places.insert(key, kept.len());
       kept = kept.append(tensor.of(shape, all.tensors[at].data));
     }
@@ -163,13 +163,13 @@ function model_fault(name: string, shape: i32[]): string {
   let Ok(c) = picture.config(ai_picture_vectors.config()) else {
     return "the configuration does not parse";
   };
-  let all = match (without(name, shape)) {
+  let all = match without(name, shape) {
     Ok(all) => all,
     Err(why) => {
       return why;
     },
   };
-  return match (picture.model(c, all)) {
+  return match picture.model(c, all) {
     Ok(_) => "a model",
     Err(e) => e.message(),
   };
@@ -199,7 +199,7 @@ function test_bad_weights(): test.TestOutcome {
 }
 
 function test_rows(): test.TestOutcome {
-  let m = match (eyes()) {
+  let m = match eyes() {
     Ok(m) => m,
     Err(why) => {
       return test.fail(why);
@@ -218,7 +218,7 @@ function test_rows(): test.TestOutcome {
   let none: f32[] = [];
   let faults: string[] = [];
   for f in [m.rows(rgb[0:767]), m.rows(rgb.concat([0u8])), m.joined(none), m.joined(seen[0:255])] {
-    faults = faults.append(match (f) {
+    faults = faults.append(match f {
       Ok(_) => "rows",
       Err(e) => e.message(),
     });
@@ -230,13 +230,13 @@ function test_rows(): test.TestOutcome {
 // The scores and the tokens of the reference for a question with the
 // rows of the picture in the place of its marks.
 function test_answer(): test.TestOutcome {
-  let m = match (eyes()) {
+  let m = match eyes() {
     Ok(m) => m,
     Err(why) => {
       return test.fail(why);
     },
   };
-  let w = match (words()) {
+  let w = match words() {
     Ok(w) => w,
     Err(why) => {
       return test.fail(why);
@@ -263,13 +263,13 @@ function test_answer(): test.TestOutcome {
     return test.fail("there are no scores");
   };
   let off = apart(scores, ai_picture_vectors.scores());
-  if (off < 0.0f32 || off > 0.0001f32) {
+  if off < 0.0f32 || off > 0.0001f32 {
     return test.fail("the scores are " + off.to_string() + " from the reference");
   }
   let none: i32[] = [];
   let run = generate.after(next, scores, none, want.len());
   let made: string[] = [];
-  while (true) {
+  while true {
     let Ok((after, token)) = generate.next(w, run) else {
       return test.fail("a step does not run");
     };
@@ -287,7 +287,7 @@ function test_answer(): test.TestOutcome {
 }
 
 function test_marks(): test.TestOutcome {
-  let w = match (words()) {
+  let w = match words() {
     Ok(w) => w,
     Err(why) => {
       return test.fail(why);
@@ -306,7 +306,7 @@ function test_marks(): test.TestOutcome {
   let placed = x[0] == plain[0] && x[24] == 0.0f32 && x[47] == 23.0f32 && x[48] == plain[48] && x[72] == 24.0f32 && x[95] == 47.0f32;
   let faults: string[] = [];
   for f in [picture.mixed(w, [3, 60, 4], 60, rows), picture.mixed(w, [60, 60, 60], 60, rows), picture.mixed(w, [3, 64], 60, rows[0:0])] {
-    faults = faults.append(match (f) {
+    faults = faults.append(match f {
       Ok(_) => "rows",
       Err(e) => e.message(),
     });
@@ -318,7 +318,7 @@ function test_marks(): test.TestOutcome {
 // The largest difference between a byte of `got` and of `want`, or -1
 // when their lengths are different.
 function bytes_apart(got: [u8], want: [u8]): i32 {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return -1;
   }
   let most = 0;
@@ -348,7 +348,7 @@ function test_sized(): test.TestOutcome {
   };
   lines = lines.append(bytes_apart(same, square).to_string());
   for f in [picture.sized(2, 2, square[0:11], 2), picture.sized(0, 2, square, 2), picture.sized(2, 2, square, 0), picture.sized(4, 1, square, 2)] {
-    lines = lines.append(match (f) {
+    lines = lines.append(match f {
       Ok(b) => "a picture of " + b.len().to_string() + " bytes",
       Err(e) => e.message(),
     });
@@ -424,17 +424,17 @@ function is_red(rgb: [u8], at: i32): bool {
 function test_square(): test.TestOutcome {
   let rgba: u8[] = [];
   for i in 0..256 {
-    rgba = rgba.concat(if (i < 128) { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
+    rgba = rgba.concat(if i < 128 { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
   }
   let jpg = jpeg.encode_rgba8(16, 16, rgba, jpeg.options()).unwrap_or([]);
   let got: string[] = [];
   for file in [png.encode_rgba8(16, 16, rgba).unwrap_or([]), jpg, with_exif(jpg, 6u8)] {
-    got = got.append(match (picture.square(file, 8)) {
-      Ok(rgb) => [0, 7, 56, 63].map((at: i32): string => if (is_red(rgb, at)) { "r" } else { "b" }).join(""),
+    got = got.append(match picture.square(file, 8) {
+      Ok(rgb) => [0, 7, 56, 63].map((at: i32): string => if is_red(rgb, at) { "r" } else { "b" }).join(""),
       Err(e) => e.message(),
     });
   }
-  let bad = match (picture.square([1u8, 2u8], 8)) {
+  let bad = match picture.square([1u8, 2u8], 8) {
     Ok(_) => "a square",
     Err(e) => e.message(),
   };
@@ -446,12 +446,12 @@ function test_square(): test.TestOutcome {
 function test_preview(): test.TestOutcome {
   let rgba: u8[] = [];
   for i in 0..512 {
-    rgba = rgba.concat(if (i % 32 < 16) { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
+    rgba = rgba.concat(if i % 32 < 16 { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
   }
   let got: string[] = [];
   for file in [png.encode_rgba8(32, 16, rgba).unwrap_or([]), with_exif(jpeg.encode_rgba8(32, 16, rgba, jpeg.options()).unwrap_or([]), 6u8)] {
-    got = got.append(match (picture.preview(file, 8)) {
-      Ok(p) => p.width.to_string() + "x" + p.height.to_string() + " " + [0, p.width - 1, p.width * (p.height - 1)].map((at: i32): string => if (p.rgba[at * 4] > 150u8 && p.rgba[at * 4 + 2] < 100u8 && p.rgba[at * 4 + 3] == 255u8) { "r" } else { "b" }).join(""),
+    got = got.append(match picture.preview(file, 8) {
+      Ok(p) => p.width.to_string() + "x" + p.height.to_string() + " " + [0, p.width - 1, p.width * (p.height - 1)].map((at: i32): string => if p.rgba[at * 4] > 150u8 && p.rgba[at * 4 + 2] < 100u8 && p.rgba[at * 4 + 3] == 255u8 { "r" } else { "b" }).join(""),
       Err(e) => e.message(),
     });
   }

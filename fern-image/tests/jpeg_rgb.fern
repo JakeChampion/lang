@@ -13,11 +13,11 @@ function emit(path: string): i32 {
   };
   let accepted = false;
   for index in 0..2 {
-    let filter = if (index == 0) { chroma.Filter.Nearest } else { chroma.Filter.Bilinear };
-    match (rgb.decode(input, filter, rgb.default_limits(), never)) {
+    let filter = if index == 0 { chroma.Filter.Nearest } else { chroma.Filter.Bilinear };
+    match rgb.decode(input, filter, rgb.default_limits(), never) {
       Err(error) => {
-        let kind = match (error) { rgb.RgbError.Unsupported => "unsupported", rgb.RgbError.Profile(_) => "profile", _ => "unexpected" };
-        if (kind == "unexpected") {
+        let kind = match error { rgb.RgbError.Unsupported => "unsupported", rgb.RgbError.Profile(_) => "profile", _ => "unexpected" };
+        if kind == "unexpected" {
           return 3;
         }
         print(f"reject {path} {index} {kind}");
@@ -27,9 +27,9 @@ function emit(path: string): i32 {
           return 4;
         };
         let layout = image.layout;
-        if (layout.width <= 0 || layout.height <= 0 || layout.stride != layout.width * 3 || image.data.len() != layout.bytes
+        if layout.width <= 0 || layout.height <= 0 || layout.stride != layout.width * 3 || image.data.len() != layout.bytes
           || layout.bytes != layout.stride * layout.height || plan.layout.bytes != layout.bytes || plan.input_bytes != input.len()
-          || plan.row_bytes != layout.width * 6 || plan.planned_bytes != input.len() + plan.planes.bytes + layout.bytes + plan.row_bytes) {
+          || plan.row_bytes != layout.width * 6 || plan.planned_bytes != input.len() + plan.planes.bytes + layout.bytes + plan.row_bytes {
           return 5;
         }
         if let Err(_) = write_file_bytes(f"{path}.rgb-{index}.raw", image.data) {
@@ -40,7 +40,7 @@ function emit(path: string): i32 {
       }
     }
   }
-  if (accepted) {
+  if accepted {
     let Ok(raw) = planes.decode(input, planes.default_limits(), never) else {
       return 7;
     };
@@ -60,12 +60,12 @@ function emit(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for index in 1..paths.len() {
     let result = emit(paths[index]);
-    if (result != 0) {
+    if result != 0 {
       return result;
     }
   }

@@ -33,9 +33,9 @@ pub function empty(): State {
 
 pub function close_tool(s: State): State {
   let action: Option[Native] = None;
-  if (s.scanning) {
+  if s.scanning {
     action = Some(ScanStop);
-  } else if (s.recording) {
+  } else if s.recording {
     action = Some(RecordDiscard);
   }
   return State { ...s, page: None, action: action, scanning: false, recording: false, choosing_cover: false, importing: false, note: "" };
@@ -46,14 +46,14 @@ pub function open_page(s: State, page: Page): State {
 }
 
 pub function back(s: State): State {
-  match (s.page) {
+  match s.page {
     Some(Create()) => {
-      if (s.choosing_cover) {
+      if s.choosing_cover {
         return State { ...s, choosing_cover: false };
       }
     },
     Some(Discover()) => {
-      if (s.show_shop) {
+      if s.show_shop {
         return State { ...s, show_shop: false, note: "" };
       }
     },
@@ -75,7 +75,7 @@ pub function add_audio(s: State, audio: api.LocalAudio[], note: string): State {
 pub function clear_audio(draft: api.Playlist): () {
   for chapter in draft.chapters {
     if let Some(audio) = chapter.audio {
-      if (audio.temporary) {
+      if audio.temporary {
         let removed = remove_file(audio.path);
       }
     }

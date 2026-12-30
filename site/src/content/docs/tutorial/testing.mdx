@@ -165,7 +165,7 @@ Tests needing a scratch directory call `temp_dir(prefix)` and
 register cleanup at the runner level:
 
 ```fern
-match (temp_dir("my-fixture")) {
+match temp_dir("my-fixture") {
     Ok(dir) => {
         r = r.defer_cleanup(dir);
         // ... write fixtures into `dir`, spawn subprocesses ...
@@ -205,7 +205,7 @@ import "std/utf8";
 
 function check_to_upper_idempotent(input: u8[]): test.TestOutcome {
     let Ok(s) = utf8.from_bytes(input) else { return test.pass(); };
-    if (s.to_upper().to_upper() == s.to_upper()) { return test.pass(); }
+    if s.to_upper().to_upper() == s.to_upper() { return test.pass(); }
     return test.fail("to_upper is not idempotent");
 }
 
@@ -303,8 +303,8 @@ function test_modulo_table(): test.TestOutcome {
     let inputs: i32[] = [0, 1, 5, 10, 11];
     let expected: i32[] = [0, 1, 5, 0, 1];
     let i: i32 = 0;
-    while (i < inputs.len()) {
-        if (inputs[i] % 10 != expected[i]) {
+    while i < inputs.len() {
+        if inputs[i] % 10 != expected[i] {
             return test.fail("table mismatch at " + i.to_string());
         }
         i = i + 1;

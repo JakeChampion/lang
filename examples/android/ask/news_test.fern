@@ -29,7 +29,7 @@ function shown(found: websearch.Found[]): string {
 function test_asks(): test.TestOutcome {
   let got = "";
   for q in ["today's news", "What is in the news today?", "latest news headlines", "world news 28 December 2026", "Breaking news, December 28th", "news about Lisbon", "UK news", "today", "news 27 December 2026", ""] {
-    got += if (news.asks(q, day_of())) { "y" } else { "n" };
+    got += if news.asks(q, day_of()) { "y" } else { "n" };
   }
   return test.assert_eq(got, "yyyyynnnnn");
 }
@@ -47,7 +47,7 @@ function test_events(): test.TestOutcome {
 function test_of_day(): test.TestOutcome {
   let few = page("<p><b>One</b></p>" + row("Today.", "https://a.example/", "A"));
   let old = page("<p><b>One</b></p>" + row("Before.", "https://b.example/", "B"));
-  let first = news.of_day(time.Date { year: 2027, month: 1, day: 1 }, (link: string): Option[string] => if (link.ends_with("/2027_January_1")) { Some(few) } else if (link.ends_with("/2026_December_31")) { Some(old) } else { None });
+  let first = news.of_day(time.Date { year: 2027, month: 1, day: 1 }, (link: string): Option[string] => if link.ends_with("/2027_January_1") { Some(few) } else if link.ends_with("/2026_December_31") { Some(old) } else { None });
   let none = news.of_day(day_of(), (link: string): Option[string] => None);
   return test.assert_eq(shown(first) + "\n" + none.len().to_string(), "Today. | A | https://a.example/\nBefore. | B | https://b.example/\n0");
 }

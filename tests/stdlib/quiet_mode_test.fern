@@ -9,7 +9,7 @@ function test_quiet_preserves_counters(): test.TestOutcome {
   sub = sub.it("p1", trivial_pass);
   sub = sub.it("p2", trivial_pass);
   sub = sub.it("p3", trivial_pass);
-  if (sub.passed != 3 || sub.failed != 0 || sub.skipped != 0) {
+  if sub.passed != 3 || sub.failed != 0 || sub.skipped != 0 {
     return test.fail("quiet counters off: p=" + sub.passed.to_string()
       + " f=" + sub.failed.to_string()
       + " s=" + sub.skipped.to_string());
@@ -20,7 +20,7 @@ function test_quiet_preserves_counters(): test.TestOutcome {
 function test_quiet_skip_still_counted(): test.TestOutcome {
   let sub = test.new_quiet("quiet-skip");
   sub = sub.skip("p1", "manual skip");
-  if (sub.skipped == 1 && sub.passed == 0) {
+  if sub.skipped == 1 && sub.passed == 0 {
     return test.pass();
   }
   return test.fail("skip counter off in quiet mode");
@@ -28,7 +28,7 @@ function test_quiet_skip_still_counted(): test.TestOutcome {
 
 function test_parse_quiet_present(): test.TestOutcome {
   let argv: string[] = ["lang", "-interp", "test.fern", "--", "--quiet"];
-  if (test.parse_quiet_from_args(argv)) {
+  if test.parse_quiet_from_args(argv) {
     return test.pass();
   }
   return test.fail("--quiet not detected in argv");
@@ -36,7 +36,7 @@ function test_parse_quiet_present(): test.TestOutcome {
 
 function test_parse_quiet_absent(): test.TestOutcome {
   let argv: string[] = ["lang", "-interp", "test.fern"];
-  if (!test.parse_quiet_from_args(argv)) {
+  if !test.parse_quiet_from_args(argv) {
     return test.pass();
   }
   return test.fail("false-positive: detected --quiet in clean argv");
@@ -45,7 +45,7 @@ function test_parse_quiet_absent(): test.TestOutcome {
 function test_with_quiet_preserves_filter(): test.TestOutcome {
   let r0 = test.new_filtered("with-q", "x");
   let r1 = r0.with_quiet();
-  if (r1.filter == "x" && r1.quiet) {
+  if r1.filter == "x" && r1.quiet {
     return test.pass();
   }
   return test.fail("with_quiet clobbered an unrelated field");
@@ -54,7 +54,7 @@ function test_with_quiet_preserves_filter(): test.TestOutcome {
 function test_with_quiet_preserves_fail_fast(): test.TestOutcome {
   let r0 = test.new_fail_fast("with-q-ff");
   let r1 = r0.with_quiet();
-  if (r1.fail_fast && r1.quiet) {
+  if r1.fail_fast && r1.quiet {
     return test.pass();
   }
   return test.fail("with_quiet did not preserve fail_fast=true");
@@ -62,7 +62,7 @@ function test_with_quiet_preserves_fail_fast(): test.TestOutcome {
 
 function test_test_new_quiet_constructor(): test.TestOutcome {
   let r = test.new_quiet("ctor-quiet");
-  if (r.quiet) {
+  if r.quiet {
     return test.pass();
   }
   return test.fail("test.new_quiet did not enable quiet field");

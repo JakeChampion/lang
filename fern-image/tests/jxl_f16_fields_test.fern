@@ -10,8 +10,8 @@ function all_words(): test.TestOutcome {
   for word in 0..65536 {
     let raw = word as u32;
     let result = f16_fields.read([raw as u8, (raw >> 8) as u8], 0i64, 16i64);
-    if ((raw >> 10 & 31u32) == 31u32) {
-      if (!match (result) { Err(f16_fields.Value) => true, _ => false }) {
+    if (raw >> 10 & 31u32) == 31u32 {
+      if !match result { Err(f16_fields.Value) => true, _ => false } {
         return test.fail("all infinity and NaN declarations fail");
       }
       continue;
@@ -22,8 +22,8 @@ function all_words(): test.TestOutcome {
     let Ok(encoded) = f16_fields.field(decoded.value) else {
       return test.fail("every finite half value can encode");
     };
-    let expected = if (word == 32768) { 0u64 } else { raw as u64 };
-    if (encoded.value != expected || encoded.width != 16 || decoded.next != 16i64) {
+    let expected = if word == 32768 { 0u64 } else { raw as u64 };
+    if encoded.value != expected || encoded.width != 16 || decoded.next != 16i64 {
       return test.fail("exact finite round trip and negative-zero normalization");
     }
   }
@@ -35,7 +35,7 @@ function goldens(): test.TestOutcome {
     let Ok(decoded) = f16_fields.read([word as u8, (word >> 8) as u8], 0i64, 16i64) else {
       return test.fail("independent half-to-single golden");
     };
-    if (f32_bits(decoded.value) as u32 != expected) {
+    if f32_bits(decoded.value) as u32 != expected {
       return test.fail("exact single-precision result and signed zero");
     }
   }
@@ -47,7 +47,7 @@ function truncation(): test.TestOutcome {
     let Ok(field) = f16_fields.field(f32_from_bits(word as i32)) else {
       return test.fail("finite truncation golden");
     };
-    if (field.value != expected || field.width != 16) {
+    if field.value != expected || field.width != 16 {
       return test.fail("metadata truncation differs from nearest-even sample conversion");
     }
   }
@@ -56,7 +56,7 @@ function truncation(): test.TestOutcome {
 
 function invalid(): test.TestOutcome {
   for word in [0x477fe001u32, 0xc77fe001u32, 0x477ff000u32, 0x7f800000u32, 0xff800000u32, 0x7fc00000u32, 0xffc00000u32, 0x7f800001u32, 0xffffffffu32] {
-    if (!match (f16_fields.field(f32_from_bits(word as i32))) { Err(f16_fields.Value) => true, _ => false }) {
+    if !match f16_fields.field(f32_from_bits(word as i32)) { Err(f16_fields.Value) => true, _ => false } {
       return test.fail("invalid samples fail before output preparation");
     }
   }
@@ -75,17 +75,17 @@ function extents(): test.TestOutcome {
     let Ok(decoded) = f16_fields.read(packed.bytes, offset as i64, packed.bits) else {
       return test.fail("unaligned field");
     };
-    if (decoded.value != 1.5f32 || decoded.next != packed.bits || alias != packed.bytes) {
+    if decoded.value != 1.5f32 || decoded.next != packed.bits || alias != packed.bytes {
       return test.fail("borrowed field and exact next position");
     }
     for extent in offset..offset + 16 {
-      if (!match (f16_fields.read(alias, offset as i64, extent as i64)) { Err(f16_fields.Input(bits.Truncated)) => true, _ => false }) {
+      if !match f16_fields.read(alias, offset as i64, extent as i64) { Err(f16_fields.Input(bits.Truncated)) => true, _ => false } {
         return test.fail("each truncated logical bit extent");
       }
     }
   }
   for (position, extent) in [(-1i64, 16i64), (0i64, -1i64), (17i64, 16i64), (0i64, 17i64), (9223372036854775807i64, 9223372036854775807i64)] {
-    if (!match (f16_fields.read([0u8, 0u8], position, extent)) { Err(f16_fields.Input(bits.Bounds)) => true, _ => false }) {
+    if !match f16_fields.read([0u8, 0u8], position, extent) { Err(f16_fields.Input(bits.Bounds)) => true, _ => false } {
       return test.fail("closed bounds before input access");
     }
   }

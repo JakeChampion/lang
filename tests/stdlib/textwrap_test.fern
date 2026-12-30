@@ -10,7 +10,7 @@ function test_fits_on_one_line(): test.TestOutcome {
 }
 
 function test_boundary(): test.TestOutcome {
-  if (textwrap.word_wrap("aa bb", 5) != "aa bb") {
+  if textwrap.word_wrap("aa bb", 5) != "aa bb" {
     return test.fail("width 5 should fit");
   }
   return test.assert_eq(textwrap.word_wrap("aa bb", 4), "aa\nbb");
@@ -25,17 +25,17 @@ function test_preserves_hard_newlines(): test.TestOutcome {
 }
 
 function test_collapses_spaces_and_edges(): test.TestOutcome {
-  if (textwrap.word_wrap("a   b", 10) != "a b") {
+  if textwrap.word_wrap("a   b", 10) != "a b" {
     return test.fail("collapse runs of spaces");
   }
-  if (textwrap.word_wrap("", 10) != "") {
+  if textwrap.word_wrap("", 10) != "" {
     return test.fail("empty");
   }
   return test.assert_eq(textwrap.word_wrap("a b c", 0), "a b c");
 }
 
 function test_tabs_and_carriage_returns(): test.TestOutcome {
-  if (textwrap.word_wrap("a\tb  c\r\nd e\r\n", 3) != "a b\nc\nd e\n") {
+  if textwrap.word_wrap("a\tb  c\r\nd e\r\n", 3) != "a b\nc\nd e\n" {
     return test.fail("a tab and a carriage return separate words");
   }
   return test.assert_eq(textwrap.word_wrap("\t one\t\ttwo \t", 20), "one two");

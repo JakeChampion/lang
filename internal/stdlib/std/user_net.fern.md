@@ -69,7 +69,7 @@ pub function new(iface: ip.Interface, iss: u32): Net {
 
 // Listens on port, or None when the process already listens.
 pub function (n: Net) listen(port: i32): Option[Net] {
-  if (n.listener.is_some()) {
+  if n.listener.is_some() {
     return None;
   }
   return Some(Net { ...n, listener: Some(tcp.listen(n.iface, port, n.iss)) });
@@ -107,7 +107,7 @@ pub function (n: Net) pump(now: i64): Net {
 }
 
 function (n: Net) record(e: tcp.Event): Net {
-  match (e) {
+  match e {
     Accepted(id) => {
       return Net { ...n, queue: n.queue.append(id), rx: n.rx.with(id.slot, []), ended: n.ended.with(id.slot, false), gone: n.gone.with(id.slot, false), gen: n.gen.with(id.slot, n.gen[id.slot] + 1) };
     },
@@ -126,7 +126,7 @@ function (n: Net) record(e: tcp.Event): Net {
 function without(ids: tcp.ConnectionId[], id: tcp.ConnectionId): tcp.ConnectionId[] {
   let out: tcp.ConnectionId[] = [];
   for i in ids {
-    if (i.slot != id.slot) {
+    if i.slot != id.slot {
       out = out.append(i);
     }
   }
@@ -145,7 +145,7 @@ pub function (n: Net) pending(): bool {
 
 // The oldest connection that waits.
 pub function (n: Net) accept(): (Net, Option[Socket]) {
-  if (n.queue.len() == 0) {
+  if n.queue.len() == 0 {
     return (n, None);
   }
   let id = n.queue[0];
@@ -167,18 +167,18 @@ pub function (n: Net) readable(s: Socket): bool {
 
 // At most max of the bytes that the connection received.
 pub function (n: Net) read(s: Socket, max: i32): (Net, Option[u8[]]) {
-  if (!n.live(s)) {
+  if !n.live(s) {
     return (n, Some([]));
   }
   let slot = s.id.slot;
   let have = n.rx[slot];
-  if (have.len() == 0) {
-    if (n.ended[slot]) {
+  if have.len() == 0 {
+    if n.ended[slot] {
       return (n, Some([]));
     }
     return (n, None);
   }
-  if (have.len() <= max) {
+  if have.len() <= max {
     return (Net { ...n, rx: n.rx.with(slot, []) }, Some(have));
   }
   return (Net { ...n, rx: n.rx.with(slot, have.slice(max, have.len())) }, Some(have.slice(0, max)));
@@ -188,7 +188,7 @@ pub function (n: Net) write(s: Socket, data: u8[]): (Net, bool) {
   let Some(l) = n.listener else {
     return (n, false);
   };
-  if (!n.live(s)) {
+  if !n.live(s) {
     return (n, false);
   }
   return (Net { ...n, listener: Some(l.write(s.id, data)) }, true);
@@ -199,7 +199,7 @@ pub function (n: Net) close(s: Socket): Net {
   let Some(l) = n.listener else {
     return n;
   };
-  if (!n.live(s)) {
+  if !n.live(s) {
     return n;
   }
   return Net { ...n, listener: Some(l.close(s.id)) };

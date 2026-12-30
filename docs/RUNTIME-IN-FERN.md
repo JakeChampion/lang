@@ -506,7 +506,7 @@ dependency and no circularity**. `__fern_i32_pow` is the canonical example
 fn __fern_i32_pow(base: i32, exp: i32): i32 {
     let r: i32 = 1;
     let e: i32 = exp;
-    while (e > 0) { r = r * base; e = e - 1; }
+    while e > 0 { r = r * base; e = e - 1; }
     return r;
 }
 ```

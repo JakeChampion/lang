@@ -13,7 +13,7 @@ function source(format: pixels.Format): Result[pixels.Image, pixels.ImageError] 
   let image = pixels.create(4, 4, 4 * pixels.channels(format) + 3, format, pixels.default_limits())?;
   for y in 0..4 {
     for x in 0..4 {
-      let alpha = if (pixels.channels(format) == 4) { ((x + y) * 30) as u8 } else { 255 };
+      let alpha = if pixels.channels(format) == 4 { ((x + y) * 30) as u8 } else { 255 };
       image = pixels.write_pixel(image, x, y, color.rgba((10 + x * 30 + y * 4) as u8, (40 + x * 4 + y * 30) as u8, (100 + x + y) as u8, alpha))?;
     }
   }
@@ -46,8 +46,8 @@ function golden(format: pixels.Format, cache: i32): bool {
     let Ok(p) = pixels.read_pixel(result.image, 0, y) else {
       return false;
     };
-    let alpha = if (pixels.channels(format) == 4) { alphas[y] } else { 255 };
-    if (p.r != reds[y] || p.g != greens[y] || p.b != blues[y] || p.a != alpha) {
+    let alpha = if pixels.channels(format) == 4 { alphas[y] } else { 255 };
+    if p.r != reds[y] || p.g != greens[y] || p.b != blues[y] || p.a != alpha {
       return false;
     }
   }
@@ -104,13 +104,13 @@ function agrees(format: pixels.Format, cache: i32): bool {
   let heights = [7, 5, 3, 4, 5, 3];
   for i in 0..widths.len() {
     let filter = resize.Nearest;
-    if (i == 0 || i == 3) {
+    if i == 0 || i == 3 {
       filter = resize.Bilinear;
-      graph = match (pipeline.bilinear(graph, widths[i], heights[i], limits)) { Ok(v) => v, Err(_) => { return false; } };
+      graph = match pipeline.bilinear(graph, widths[i], heights[i], limits) { Ok(v) => v, Err(_) => { return false; } };
     } else {
-      graph = match (pipeline.nearest(graph, widths[i], heights[i], limits)) { Ok(v) => v, Err(_) => { return false; } };
+      graph = match pipeline.nearest(graph, widths[i], heights[i], limits) { Ok(v) => v, Err(_) => { return false; } };
     }
-    eager = match (resize.resize(eager, widths[i], heights[i], filter, pixels.default_limits())) { Ok(v) => v, Err(_) => { return false; } };
+    eager = match resize.resize(eager, widths[i], heights[i], filter, pixels.default_limits()) { Ok(v) => v, Err(_) => { return false; } };
   }
   let Ok(tile) = regions.render_cached_tile_fused(graph, regions.Region { x: 1, y: 1, width: 1, height: 2 }, limits, cache, never_cancel) else {
     return false;
@@ -122,7 +122,7 @@ function agrees(format: pixels.Format, cache: i32): bool {
     let Ok(b) = pixels.read_pixel(eager, 1, y + 1) else {
       return false;
     };
-    if (a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a) {
+    if a.r != b.r || a.g != b.g || a.b != b.b || a.a != b.a {
       return false;
     }
   }
@@ -143,7 +143,7 @@ function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipelin
     polls.set(polls.get() + 1);
     return false;
   };
-  let result = match (regions.render_cached_tile_fused(graph, region, limits, cache, cancel)) { Err(e) => e == expected, _ => false };
+  let result = match regions.render_cached_tile_fused(graph, region, limits, cache, cancel) { Err(e) => e == expected, _ => false };
   return result && polls.get() == 1;
 }
 
@@ -173,15 +173,15 @@ function cancellation(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(384, 2, pixels.RGBA8, color.rgb(17, 23, 99), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.nearest(graph, 256, 4, limits)) { Ok(v) => v, Err(_) => { return test.fail("middle"); } };
-  graph = match (pipeline.nearest(graph, 128, 8, limits)) { Ok(v) => v, Err(_) => { return test.fail("output"); } };
+  graph = match pipeline.nearest(graph, 256, 4, limits) { Ok(v) => v, Err(_) => { return test.fail("middle"); } };
+  graph = match pipeline.nearest(graph, 128, 8, limits) { Ok(v) => v, Err(_) => { return test.fail("output"); } };
   let region = regions.Region { x: 0, y: 1, width: 128, height: 4 };
   let polls = cell_new(0);
   let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
-  let control = match (regions.render_cached_tile_fused(graph, region, limits, 4096, control_cancel)) { Ok(v) => v.stats.rows == 4, _ => false };
+  let control = match regions.render_cached_tile_fused(graph, region, limits, 4096, control_cancel) { Ok(v) => v.stats.rows == 4, _ => false };
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
@@ -189,12 +189,12 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
-    let result = match (regions.render_cached_tile_fused(graph, region, limits, 4096, cancel)) { Err(pipeline.Cancelled) => true, _ => false };
-    if (!result || polls.get() != stop) {
+    let result = match regions.render_cached_tile_fused(graph, region, limits, 4096, cancel) { Err(pipeline.Cancelled) => true, _ => false };
+    if !result || polls.get() != stop {
       return test.fail("cancellation phase");
     }
   }
-  let after = match (regions.render_cached_tile_fused(graph, region, limits, 4096, never_cancel)) { Ok(v) => v.stats.rows == 4, _ => false };
+  let after = match regions.render_cached_tile_fused(graph, region, limits, 4096, never_cancel) { Ok(v) => v.stats.rows == 4, _ => false };
   return test.assert_true(control && total > 20 && after);
 }
 
@@ -226,8 +226,8 @@ function fallback(): test.TestOutcome {
   let Ok(graph) = pipeline.solid(4, 1, pixels.RGBA8, color.rgb(17, 23, 99), limits) else {
     return test.fail("source");
   };
-  graph = match (pipeline.nearest(graph, 1, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("small"); } };
-  graph = match (pipeline.nearest(graph, 128, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("large"); } };
+  graph = match pipeline.nearest(graph, 1, 1, limits) { Ok(v) => v, Err(_) => { return test.fail("small"); } };
+  graph = match pipeline.nearest(graph, 128, 1, limits) { Ok(v) => v, Err(_) => { return test.fail("large"); } };
   let region = regions.Region { x: 64, y: 0, width: 64, height: 1 };
   let Ok(tile) = regions.render_cached_tile_fused(graph, region, limits, 0, never_cancel) else {
     return test.fail("tile");
@@ -248,7 +248,7 @@ function depth(): test.TestOutcome {
     return test.fail("graph");
   };
   for _ in 1..64 {
-    graph = match (pipeline.nearest(graph, 4, 4, limits)) { Ok(v) => v, Err(_) => { return test.fail("depth"); } };
+    graph = match pipeline.nearest(graph, 4, 4, limits) { Ok(v) => v, Err(_) => { return test.fail("depth"); } };
   }
   let region = regions.Region { x: 1, y: 1, width: 2, height: 2 };
   let Ok(tile) = regions.render_cached_tile_fused(graph, region, limits, 256, never_cancel) else {

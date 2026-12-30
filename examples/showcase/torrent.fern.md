@@ -48,20 +48,20 @@ function bint(n: i64): u8[] {
 function digits(b: u8[], at: i32, stop: u8): (i64, i32) {
   let i = at;
   let negative = false;
-  if (i < b.len() && b[i] == b'-') {
+  if i < b.len() && b[i] == b'-' {
     negative = true;
     i += 1;
   }
   let n: i64 = 0;
   let start = i;
-  while (i < b.len() && b[i] >= b'0' && b[i] <= b'9' && i - start < 18) {
+  while i < b.len() && b[i] >= b'0' && b[i] <= b'9' && i - start < 18 {
     n = n * 10 + (b[i] - b'0') as i64;
     i += 1;
   }
-  if (i == start || i >= b.len() || b[i] != stop) {
+  if i == start || i >= b.len() || b[i] != stop {
     return (0, -1);
   }
-  if (negative) {
+  if negative {
     n = -n;
   }
   return (n, i + 1);
@@ -69,20 +69,20 @@ function digits(b: u8[], at: i32, stop: u8): (i64, i32) {
 
 // The end of the bencoded value at `at`, or -1.
 function skip(b: u8[], at: i32, depth: i32): i32 {
-  if (at >= b.len() || depth > 32) {
+  if at >= b.len() || depth > 32 {
     return -1;
   }
-  match (b[at]) {
+  match b[at] {
     b'i' => {
       let (n, end) = digits(b, at + 1, b'e');
       return end;
     },
     b'l' | b'd' => {
       let i = at + 1;
-      while (i >= 0 && i < b.len() && b[i] != b'e') {
+      while i >= 0 && i < b.len() && b[i] != b'e' {
         i = skip(b, i, depth + 1);
       }
-      if (i < 0 || i >= b.len()) {
+      if i < 0 || i >= b.len() {
         return -1;
       }
       return i + 1;
@@ -90,7 +90,7 @@ function skip(b: u8[], at: i32, depth: i32): i32 {
     _ => {}
   }
   let (len, start) = digits(b, at, b':');
-  if (start < 0 || len < 0 || len > (b.len() - start) as i64) {
+  if start < 0 || len < 0 || len > (b.len() - start) as i64 {
     return -1;
   }
   return start + len as i32;
@@ -98,18 +98,18 @@ function skip(b: u8[], at: i32, depth: i32): i32 {
 
 // The start of the value under `key` in the dictionary at `at`, or -1.
 function lookup(b: u8[], at: i32, key: string): i32 {
-  if (at >= b.len() || b[at] != b'd') {
+  if at >= b.len() || b[at] != b'd' {
     return -1;
   }
   let want = key.bytes();
   let i = at + 1;
-  while (i >= 0 && i < b.len() && b[i] != b'e') {
+  while i >= 0 && i < b.len() && b[i] != b'e' {
     let (len, start) = digits(b, i, b':');
-    if (start < 0 || len < 0 || len > (b.len() - start) as i64) {
+    if start < 0 || len < 0 || len > (b.len() - start) as i64 {
       return -1;
     }
     let value = start + len as i32;
-    if (crypto.consteq(b[start:value], want[:])) {
+    if crypto.consteq(b[start:value], want[:]) {
       return value;
     }
     i = skip(b, value, 1);
@@ -118,22 +118,22 @@ function lookup(b: u8[], at: i32, key: string): i32 {
 }
 
 function int_at(b: u8[], at: i32): i64 {
-  if (at < 0 || at >= b.len() || b[at] != b'i') {
+  if at < 0 || at >= b.len() || b[at] != b'i' {
     return -1;
   }
   let (n, end) = digits(b, at + 1, b'e');
-  if (end < 0) {
+  if end < 0 {
     return -1;
   }
   return n;
 }
 
 function bytes_at(b: u8[], at: i32): u8[] {
-  if (at < 0) {
+  if at < 0 {
     return [];
   }
   let (len, start) = digits(b, at, b':');
-  if (start < 0 || len < 0 || len > (b.len() - start) as i64) {
+  if start < 0 || len < 0 || len > (b.len() - start) as i64 {
     return [];
   }
   return array.slice(b, start, start + len as i32);
@@ -154,7 +154,7 @@ The info hash is the SHA-1 hash of the bencoded dictionary. It names the swarm o
 pub function info(name: string, data: u8[], piece_length: i32): u8[] {
   let pieces: u8[] = [];
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let end = (at + piece_length).min(data.len());
     pieces = pieces.concat(crypto.sha1(data[at:end]));
     at = end;
@@ -176,9 +176,9 @@ pub function torrent_file(info: u8[], announce: string): u8[] {
 function json_text(b: u8[]): string {
   let out: u8[] = [b'"'];
   for c in b {
-    if (c == b'"' || c == b'\\') {
+    if c == b'"' || c == b'\\' {
       out = out.append(b'\\').append(c);
-    } else if (c < b' ' || c > b'~') {
+    } else if c < b' ' || c > b'~' {
       out = out.append(b'?');
     } else {
       out = out.append(c);
@@ -189,18 +189,18 @@ function json_text(b: u8[]): string {
 
 @export("fern:showcase/torrent", "describe")
 pub function describe(info: u8[]): string {
-  if (skip(info, 0, 0) != info.len() || lookup(info, 0, "files") >= 0) {
+  if skip(info, 0, 0) != info.len() || lookup(info, 0, "files") >= 0 {
     return "";
   }
   let length = int_at(info, lookup(info, 0, "length"));
   let piece_length = int_at(info, lookup(info, 0, "piece length"));
   let name = bytes_at(info, lookup(info, 0, "name"));
   let pieces = bytes_at(info, lookup(info, 0, "pieces"));
-  if (length < 0 || piece_length <= 0 || pieces.len() % 20 != 0) {
+  if length < 0 || piece_length <= 0 || pieces.len() % 20 != 0 {
     return "";
   }
   let count = (length + piece_length - 1) / piece_length;
-  if (count != (pieces.len() / 20) as i64) {
+  if count != (pieces.len() / 20) as i64 {
     return "";
   }
   return f"{{\"name\":{json_text(name)},\"length\":{length},\"piece_length\":{piece_length},\"pieces\":{count}}}";
@@ -209,10 +209,10 @@ pub function describe(info: u8[]): string {
 @export("fern:showcase/torrent", "piece-ok")
 pub function piece_ok(info: u8[], index: i32, data: u8[]): i32 {
   let pieces = bytes_at(info, lookup(info, 0, "pieces"));
-  if (index < 0 || (index + 1) * 20 > pieces.len()) {
+  if index < 0 || (index + 1) * 20 > pieces.len() {
     return 0;
   }
-  if (crypto.consteq(crypto.sha1(data)[:], pieces[index * 20:index * 20 + 20])) {
+  if crypto.consteq(crypto.sha1(data)[:], pieces[index * 20:index * 20 + 20]) {
     return 1;
   }
   return 0;
@@ -252,7 +252,7 @@ function extended(ext_id: i32, body: u8[]): u8[] {
 
 @export("fern:showcase/torrent", "ext-handshake")
 pub function ext_handshake(metadata_size: i32): u8[] {
-  let body = if (metadata_size > 0) { text("d1:md11:ut_metadatai1ee13:metadata_size").concat(bint(metadata_size as i64)).concat(text("e")) } else { text("d1:md11:ut_metadatai1eee") };
+  let body = if metadata_size > 0 { text("d1:md11:ut_metadatai1ee13:metadata_size").concat(bint(metadata_size as i64)).concat(text("e")) } else { text("d1:md11:ut_metadatai1eee") };
   return extended(0, body);
 }
 
@@ -264,7 +264,7 @@ pub function metadata_request(ext_id: i32, piece: i32): u8[] {
 @export("fern:showcase/torrent", "metadata-piece")
 pub function metadata_piece(ext_id: i32, info: u8[], piece: i32): u8[] {
   let at = piece * 16384;
-  if (piece < 0 || at >= info.len()) {
+  if piece < 0 || at >= info.len() {
     return extended(ext_id, text("d8:msg_typei2e5:piece").concat(bint(piece as i64)).concat(text("e")));
   }
   let end = (at + 16384).min(info.len());
@@ -279,20 +279,20 @@ function field(name: string, value: i64): string {
 @export("fern:showcase/torrent", "ext-fields")
 pub function ext_fields(payload: u8[]): string {
   let end = skip(payload, 0, 0);
-  if (end < 0) {
+  if end < 0 {
     return "";
   }
   let parts = [field("data", end as i64)];
   for key in ["msg_type", "piece", "total_size", "metadata_size"] {
     let n = int_at(payload, lookup(payload, 0, key));
-    if (n >= 0) {
+    if n >= 0 {
       parts = parts.append(field(key, n));
     }
   }
   let m = lookup(payload, 0, "m");
-  if (m >= 0) {
+  if m >= 0 {
     let id = int_at(payload, lookup(payload, m, "ut_metadata"));
-    if (id >= 0) {
+    if id >= 0 {
       parts = parts.append(field("ut_metadata", id));
     }
   }
@@ -313,7 +313,7 @@ pub function sample(seed: i32, size: i32): u8[] {
   let s = seed as u32 * 2654435761 | 1;
   let out: u8[] = [];
   let line = 0;
-  while (out.len() < size) {
+  while out.len() < size {
     let words: string[] = [];
     for i in 0..10 {
       s ^= s << 13;

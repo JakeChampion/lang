@@ -10,12 +10,12 @@ pub function reachable_blocks(f: ssa.SFunc): bool[] {
   reachable = reachable.with(entry, true);
   let work: i32[] = [entry];
   let depth = 1;
-  while (depth > 0) {
+  while depth > 0 {
     depth -= 1;
     let bi = work[depth];
     for which in 0..ssa.edge_count(f.blocks[bi].term) {
       let id = ssa.successor_id(f.blocks[bi].term, which);
-      if (id >= 0 && !reachable[at[id]]) {
+      if id >= 0 && !reachable[at[id]] {
         reachable = reachable.with(at[id], true);
         work = push_at(work, depth, at[id]);
         depth += 1;
@@ -27,7 +27,7 @@ pub function reachable_blocks(f: ssa.SFunc): bool[] {
 
 // The blocks that the entry reaches. Checked facts already hold them.
 pub function reachable_in(f: ssa.SFunc, g: Facts): bool[] {
-  if (g.checked) {
+  if g.checked {
     return g.reachable;
   }
   return reachable_blocks(f);
@@ -43,7 +43,7 @@ pub function no_dom(): Dom {
 }
 
 pub function dom_holds(d: Dom, bi: i32, di: i32): bool {
-  if (d.pre[bi] < 0 || d.pre[di] < 0) {
+  if d.pre[bi] < 0 || d.pre[di] < 0 {
     return false;
   }
   return d.pre[di] <= d.pre[bi] && d.post[bi] <= d.post[di];
@@ -62,8 +62,8 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
   let first_child = util.minus_ones(n);
   let next_sibling = util.minus_ones(n);
   let bi = 0;
-  while (bi < n) {
-    if (bi != entry && idom[bi] >= 0) {
+  while bi < n {
+    if bi != entry && idom[bi] >= 0 {
       next_sibling = next_sibling.with(bi, first_child[idom[bi]]);
       first_child = first_child.with(idom[bi], bi);
     }
@@ -76,9 +76,9 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
   pre = pre.with(entry, clock);
   clock += 1;
   // Consume the child list on descent and follow the parent on ascent.
-  while (true) {
+  while true {
     let c = first_child[block];
-    if (c >= 0) {
+    if c >= 0 {
       first_child = first_child.with(block, next_sibling[c]);
       pre = pre.with(c, clock);
       clock += 1;
@@ -86,7 +86,7 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
     } else {
       post = post.with(block, clock);
       clock += 1;
-      if (block == entry) {
+      if block == entry {
         break;
       }
       block = idom[block];
@@ -94,7 +94,7 @@ pub function dominates_at(f: ssa.SFunc, at: i32[]): Dom {
   }
   let by_clock = util.minus_ones(clock);
   for bi in 0..n {
-    if (pre[bi] >= 0) {
+    if pre[bi] >= 0 {
       by_clock = by_clock.with(pre[bi], bi);
     }
   }
@@ -120,7 +120,7 @@ pub function reachable_from_dom(d: Dom): bool[] {
 }
 
 pub function push_at(own stack: i32[], d: i32, v: i32): i32[] {
-  if (d < stack.len()) {
+  if d < stack.len() {
     return stack.with(d, v);
   }
   return stack.append(v);
@@ -128,27 +128,27 @@ pub function push_at(own stack: i32[], d: i32, v: i32): i32[] {
 
 function available(value: i32, block: i32, pos: i32, defs: i32[], positions: i32[], dom: Dom): bool {
   let definition = defs[value];
-  if (definition < 0) {
+  if definition < 0 {
     return false;
   }
-  if (definition == block) {
+  if definition == block {
     return positions[value] < pos;
   }
   return dom_holds(dom, block, definition);
 }
 
 function use_error(value: i32, block: i32, pos: i32, dependencies: i32[][], g: Facts): string {
-  if (value < 0) {
+  if value < 0 {
     return "";
   }
-  if (dependencies.len() == 0) {
-    if (!available(value, block, pos, g.defs, g.positions, g.dom)) {
+  if dependencies.len() == 0 {
+    if !available(value, block, pos, g.defs, g.positions, g.dom) {
       return "value unavailable at use";
     }
     return "";
   }
   for dep in dependencies[value] {
-    if (!available(dep, block, pos, g.defs, g.positions, g.dom)) {
+    if !available(dep, block, pos, g.defs, g.positions, g.dom) {
       return "dependency unavailable at use";
     }
   }
@@ -162,17 +162,17 @@ pub function analyze(f: ssa.SFunc, dependencies: i32[][]): ssalive.Flow {
 pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssalive.Flow {
   let why = "";
   let verify_enabled = verifying(g);
-  if (verify_enabled) {
-    if (g.checked) {
+  if verify_enabled {
+    if g.checked {
       why = dependencies_error(f, dependencies, g);
     } else {
       why = verify(f, dependencies);
     }
   }
-  if (why != "") {
+  if why != "" {
     return ssalive.failed(why);
   }
-  if (verify_enabled && g.checked) {
+  if verify_enabled && g.checked {
     return ssalive.compute_checked_with_sites(f, dependencies, [], g.at, g.defs, g.positions);
   }
   return ssalive.compute_checked(f, dependencies);
@@ -195,29 +195,29 @@ function refused(why: string): Facts {
 
 pub function verify(f: ssa.SFunc, dependencies: i32[][]): string {
   let err = ssalive.dependency_error(f, dependencies);
-  if (err != "") {
+  if err != "" {
     return err;
   }
   let g = check_graph(f);
-  if (g.why != "") {
+  if g.why != "" {
     return g.why;
   }
   return dependencies_error(f, dependencies, g);
 }
 
 pub function check_graph(f: ssa.SFunc): Facts {
-  if (f.nvals < 0) {
+  if f.nvals < 0 {
     return refused("dependency dimensions");
   }
   let at = ssa.block_positions(f);
   let err = ssalive.graph_error_at(f, at);
-  if (err != "") {
+  if err != "" {
     return refused(err);
   }
-  if (f.nparams < 0 || f.nparams > f.nvals) {
+  if f.nparams < 0 || f.nparams > f.nvals {
     return refused("parameter dimensions");
   }
-  if (f.blocks[at[f.entry]].preds.len() > 0) {
+  if f.blocks[at[f.entry]].preds.len() > 0 {
     return refused("entry has predecessors");
   }
   let defs = util.minus_ones(f.nvals);
@@ -226,18 +226,18 @@ pub function check_graph(f: ssa.SFunc): Facts {
     let pos = 0;
     let seen_regular = false;
     for ins in f.blocks[bi].insts {
-      if (ins.kind_tag == ssa.PARAM && (f.blocks[bi].id != f.entry || ins.imm < 0 || ins.imm >= f.nparams)) {
+      if ins.kind_tag == ssa.PARAM && (f.blocks[bi].id != f.entry || ins.imm < 0 || ins.imm >= f.nparams) {
         return refused("invalid parameter definition");
       }
-      if (ins.kind_tag == ssa.PHI) {
-        if (seen_regular || ins.result < 0) {
+      if ins.kind_tag == ssa.PHI {
+        if seen_regular || ins.result < 0 {
           return refused("invalid phi definition");
         }
       } else {
         seen_regular = true;
       }
-      if (ins.result >= 0) {
-        if (defs[ins.result] >= 0) {
+      if ins.result >= 0 {
+        if defs[ins.result] >= 0 {
           return refused("duplicate value definition");
         }
         defs = defs.with(ins.result, bi);
@@ -249,20 +249,20 @@ pub function check_graph(f: ssa.SFunc): Facts {
   for b in f.blocks {
     for ins in b.insts {
       for arg in ins.args {
-        if (defs[arg] < 0) {
+        if defs[arg] < 0 {
           return refused("undefined value");
         }
       }
     }
     let used = ssa.term_operand(b.term);
-    if (used >= 0 && defs[used] < 0) {
+    if used >= 0 && defs[used] < 0 {
       return refused("undefined value");
     }
   }
   let dom = dominates_at(f, at);
   let g = Facts { checked: true, why: "", at: at, defs: defs, positions: positions, reachable: reachable_from_dom(dom), dom: dom };
   err = uses_error(f, [], g);
-  if (err != "") {
+  if err != "" {
     return refused(err);
   }
   return g;
@@ -270,19 +270,19 @@ pub function check_graph(f: ssa.SFunc): Facts {
 
 pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
   let err = ssalive.dependency_error(f, dependencies);
-  if (err != "") {
+  if err != "" {
     return err;
   }
   let any = false;
   // `mark[v]` is `value + 1` while `v` is a dependency of `value`.
   let mark: i32[] = [];
   for value in 0..f.nvals {
-    if (dependencies[value].len() > 0) {
-      if (!any) {
+    if dependencies[value].len() > 0 {
+      if !any {
         mark = __alloc_i32(f.nvals);
       }
       any = true;
-      if (g.defs[value] < 0) {
+      if g.defs[value] < 0 {
         return "undefined dependency source";
       }
       for dep in dependencies[value] {
@@ -290,23 +290,23 @@ pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): 
       }
     }
     for dep in dependencies[value] {
-      if (g.defs[dep] < 0) {
+      if g.defs[dep] < 0 {
         return "undefined dependency";
       }
-      if (dep == value) {
+      if dep == value {
         return "cyclic dependency";
       }
       for transitive in dependencies[dep] {
-        if (transitive == value) {
+        if transitive == value {
           return "cyclic dependency";
         }
-        if (mark[transitive] != value + 1) {
+        if mark[transitive] != value + 1 {
           return "incomplete dependency closure";
         }
       }
     }
   }
-  if (!any) {
+  if !any {
     return "";
   }
   return uses_error(f, dependencies, g);
@@ -317,15 +317,15 @@ function uses_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
   let err = "";
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
-    if (g.reachable[bi]) {
+    if g.reachable[bi] {
       let pos = 0;
       for ins in b.insts {
-        if (ins.kind_tag == ssa.PHI) {
+        if ins.kind_tag == ssa.PHI {
           for pi in 0..b.preds.len() {
             let pb = g.at[b.preds[pi]];
-            if (g.reachable[pb]) {
+            if g.reachable[pb] {
               err = use_error(ins.args[pi], pb, f.blocks[pb].insts.len(), dependencies, g);
-              if (err != "") {
+              if err != "" {
                 return err;
               }
             }
@@ -333,7 +333,7 @@ function uses_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
         } else {
           for arg in ins.args {
             err = use_error(arg, bi, pos, dependencies, g);
-            if (err != "") {
+            if err != "" {
               return err;
             }
           }
@@ -341,7 +341,7 @@ function uses_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
         pos += 1;
       }
       err = use_error(ssa.term_operand(b.term), bi, b.insts.len(), dependencies, g);
-      if (err != "") {
+      if err != "" {
         return err;
       }
     }
@@ -357,7 +357,7 @@ function uses_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): string {
 // value of an enum of boxes, which is a box or a static box.
 pub function boxed_values(f: ssa.SFunc): bool[] {
   let counted = counted_values(f);
-  if (counted.len() == 0) {
+  if counted.len() == 0 {
     return counted;
   }
   let dom = no_dom();
@@ -370,20 +370,20 @@ pub function boxed_values(f: ssa.SFunc): bool[] {
     let insts = f.blocks[bi].insts;
     let marked: i32[] = [];
     for ins in insts {
-      if (ins.args.len() > 0 && ins.args[0] >= 0 && counted[ins.args[0]] && !here[ins.args[0]] && loads_from(ins, ins.args[0], lits)) {
+      if ins.args.len() > 0 && ins.args[0] >= 0 && counted[ins.args[0]] && !here[ins.args[0]] && loads_from(ins, ins.args[0], lits) {
         here = here.with(ins.args[0], true);
         marked = marked.append(ins.args[0]);
         continue;
       }
-      if (!counts_box(ins)) {
+      if !counts_box(ins) {
         continue;
       }
       let v = ins.args[0];
-      if (out[v] && !here[v]) {
-        if (dom.pre.len() == 0 && loaded_elsewhere(loads, v, bi)) {
+      if out[v] && !here[v] {
+        if dom.pre.len() == 0 && loaded_elsewhere(loads, v, bi) {
           dom = dominates_at(f, ssa.block_positions(f));
         }
-        if (!loaded_above(dom, loads, v, bi)) {
+        if !loaded_above(dom, loads, v, bi) {
           out = out.with(v, false);
         }
       }
@@ -401,8 +401,8 @@ pub function even_values(f: ssa.SFunc): bool[] {
   let out: bool[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
-      if (counts_box(ins) && ssa.even_count(ins)) {
-        if (out.len() == 0) {
+      if counts_box(ins) && ssa.even_count(ins) {
+        if out.len() == 0 {
           out = __alloc_bool(f.nvals);
         }
         out = out.with(ins.args[0], true);
@@ -418,13 +418,13 @@ function counted_values(f: ssa.SFunc): bool[] {
   let any = false;
   for blk in f.blocks {
     for ins in blk.insts {
-      if (counts_box(ins)) {
+      if counts_box(ins) {
         counted = counted.with(ins.args[0], true);
         any = true;
       }
     }
   }
-  if (!any) {
+  if !any {
     return [];
   }
   return counted;
@@ -450,7 +450,7 @@ function static_boxes(f: ssa.SFunc): bool[] {
   let out = __alloc_bool(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag == ssa.AGG_LIT && ins.result >= 0) {
+      if ins.kind_tag == ssa.AGG_LIT && ins.result >= 0 {
         out = out.with(ins.result, true);
       }
     }
@@ -469,7 +469,7 @@ function load_blocks(f: ssa.SFunc, counted: bool[], lits: bool[]): LoadSites {
   let prior: i32[] = [];
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
-      if (ins.args.len() > 0 && ins.args[0] >= 0 && counted[ins.args[0]] && loads_from(ins, ins.args[0], lits)) {
+      if ins.args.len() > 0 && ins.args[0] >= 0 && counted[ins.args[0]] && loads_from(ins, ins.args[0], lits) {
         let v = ins.args[0];
         prior = prior.append(last[v]);
         last = last.with(v, blocks.len());
@@ -482,8 +482,8 @@ function load_blocks(f: ssa.SFunc, counted: bool[], lits: bool[]): LoadSites {
 
 function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): bool {
   let k = loads.last[v];
-  while (k >= 0) {
-    if (loads.blocks[k] != bi) {
+  while k >= 0 {
+    if loads.blocks[k] != bi {
       return true;
     }
     k = loads.prior[k];
@@ -494,8 +494,8 @@ function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): bool {
 // `dom` must be the tree of the graph when loaded_elsewhere holds.
 function loaded_above(dom: Dom, loads: LoadSites, v: i32, bi: i32): bool {
   let k = loads.last[v];
-  while (k >= 0) {
-    if (loads.blocks[k] != bi && dom_holds(dom, bi, loads.blocks[k])) {
+  while k >= 0 {
+    if loads.blocks[k] != bi && dom_holds(dom, bi, loads.blocks[k]) {
       return true;
     }
     k = loads.prior[k];

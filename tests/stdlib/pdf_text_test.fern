@@ -47,7 +47,7 @@ const HELVETICA: string = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >
 // The text of the first page of `m`, or the error. `limit` is the limit
 // of the document.
 function text_with(m: Made, limit: i32): string {
-  match (read.open_with((m.text + "trailer\n<< /Root 1 0 R >>\n").bytes(), read.Options { ...read.options(), limit: limit })) {
+  match read.open_with((m.text + "trailer\n<< /Root 1 0 R >>\n").bytes(), read.Options { ...read.options(), limit: limit }) {
     Err(e) => {
       return "open: " + e.message();
     },
@@ -55,11 +55,11 @@ function text_with(m: Made, limit: i32): string {
       let Some(p) = d.page(0) else {
         return "no page";
       };
-      match (text.page(d, p)) {
+      match text.page(d, p) {
         Ok(found) => {
           // The text with the places of the glyphs is the same text.
           let same = text.placed(d, p).map((t: text.Placed): bool => t.text == found).unwrap_or(false);
-          return if (same) { found } else { "the text with places is different from: " + found };
+          return if same { found } else { "the text with places is different from: " + found };
         },
         Err(e) => {
           return "page: " + e.message();
@@ -231,7 +231,7 @@ function placed_of(m: Made): Option[text.Placed] {
 // The number `x` with two decimal places at most.
 function num(x: f64): string {
   let r = (x * 100.0).round() / 100.0;
-  return if (r == 0.0) { "0" } else { r.to_string() };
+  return if r == 0.0 { "0" } else { r.to_string() };
 }
 
 function cell_text(c: text.Cell): string {
@@ -355,7 +355,7 @@ function test_inline_image(): test.TestOutcome {
 function wide_forms(): Made {
   let m = one_page("/Font << /F1 5 0 R >> /XObject << /X 10 0 R >>", "/X Do BT /F1 10 Tf (end) Tj ET").object(5, HELVETICA);
   for n in 10..26 {
-    let next = if (n == 25) { "BT /F1 10 Tf (x) Tj ET" } else { "/X Do /X Do /X Do /X Do" };
+    let next = if n == 25 { "BT /F1 10 Tf (x) Tj ET" } else { "/X Do /X Do /X Do /X Do" };
     m = m.stream(n, "/Subtype /Form /Resources << /Font << /F1 5 0 R >> /XObject << /X " + (n + 1).to_string() + " 0 R >> >>", next);
   }
   return m;
@@ -457,17 +457,17 @@ function test_many_references(): test.TestOutcome {
 // What is wrong with the places of `t`, or "". Each glyph has six
 // numbers. The starts of the glyphs are in the text and in sequence.
 function wrong_places(t: text.Placed): string {
-  if (t.cells.len() != 6 * t.count()) {
+  if t.cells.len() != 6 * t.count() {
     return "the count of the numbers of the cells is wrong";
   }
   let last = 0;
   for start in t.starts {
-    if (start < last || start >= t.text.len()) {
+    if start < last || start >= t.text.len() {
       return "the start of a glyph is not in sequence in the text";
     }
     last = start;
   }
-  return if (t.cells_of(0, t.text.len()).len() > t.count()) { "more cells than glyphs" } else { "" };
+  return if t.cells_of(0, t.text.len()).len() > t.count() { "more cells than glyphs" } else { "" };
 }
 
 function check_text(bytes: u8[]): test.TestOutcome {
@@ -478,7 +478,7 @@ function check_text(bytes: u8[]): test.TestOutcome {
         if let Ok((found, fonts)) = text.placed_with(d, p, known) {
           known = fonts;
           let wrong = wrong_places(found);
-          if (wrong != "") {
+          if wrong != "" {
             return test.fail(wrong);
           }
         } else {

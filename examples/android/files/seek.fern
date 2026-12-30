@@ -21,7 +21,7 @@ const MOST_PARTS: i32 = 40;
 // True when the bytes are text: they have no byte 0.
 pub function is_text(data: u8[]): bool {
   for b in data {
-    if (b == 0u8) {
+    if b == 0u8 {
       return false;
     }
   }
@@ -31,11 +31,11 @@ pub function is_text(data: u8[]): bool {
 function document_holds(place: store.Place, path: string, want: string): bool {
   let part = 0;
   let parts = 1;
-  while (part < parts && part < MOST_PARTS) {
+  while part < parts && part < MOST_PARTS {
     let Ok(read) = doc.read(place, path, part) else {
       return false;
     };
-    if (read.text.to_lower().contains(want)) {
+    if read.text.to_lower().contains(want) {
       return true;
     }
     parts = read.parts;
@@ -46,7 +46,7 @@ function document_holds(place: store.Place, path: string, want: string): bool {
 
 // True when the file at `path` holds `want`, a text in small letters.
 pub function holds(place: store.Place, path: string, want: string): bool {
-  if (doc.reads(path)) {
+  if doc.reads(path) {
     return document_holds(place, path, want);
   }
   let Ok(part) = store.read(place, path, 0i64, MOST_BYTES) else {
@@ -64,11 +64,11 @@ pub function inside(place: store.Place, path: string, needle: string): Result[(s
   let out: smb.Entry[] = [];
   let read = 0;
   for f in files {
-    if (read >= MOST_FILES || out.len() >= store.MOST_FOUND) {
+    if read >= MOST_FILES || out.len() >= store.MOST_FOUND {
       return Ok((out, false));
     }
     read += 1;
-    if (holds(place, store.join(path, f.name), want)) {
+    if holds(place, store.join(path, f.name), want) {
       out = out.append(f);
     }
   }

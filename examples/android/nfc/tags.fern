@@ -9,7 +9,7 @@ import "./reader";
 import "./tag";
 
 function stored_text(stored: nfc.Stored): string {
-  let state = if (stored.writable) { "writable" } else { "read-only" };
+  let state = if stored.writable { "writable" } else { "read-only" };
   return "NDEF: " + reader.size_text(stored.message.len()) + " of " + stored.capacity.to_string() + ", " + state;
 }
 
@@ -38,10 +38,10 @@ function radio_lines(seen: nfc.Seen): string[] {
 // the data of each technology.
 pub function tag_lines(seen: nfc.Seen): string[] {
   let lines = ["Identifier " + reader.bytes_text(seen.id), seen.techs.join(", ")].concat(radio_lines(seen));
-  if (seen.ultralight == 1) {
+  if seen.ultralight == 1 {
     lines = lines.append("MIFARE Ultralight");
   }
-  if (seen.ultralight == 2) {
+  if seen.ultralight == 2 {
     lines = lines.append("MIFARE Ultralight C");
   }
   if let Some(stored) = seen.stored {
@@ -55,7 +55,7 @@ function store_of(seen: nfc.Seen): tag.Store {
   if let Some(stored) = seen.stored {
     return tag.Formatted { capacity: stored.capacity, writable: stored.writable, lockable: stored.lockable, message: stored.message };
   }
-  if (seen.has(nfc.Formatable)) {
+  if seen.has(nfc.Formatable) {
     return tag.Unformatted;
   }
   return tag.NoStore;
@@ -66,7 +66,7 @@ pub function tag_of(seen: nfc.Seen): tag.Tag {
 }
 
 function tech_of(t: nfc.Tech): tag.Tech {
-  return match (t) {
+  return match t {
     Ndef => tag.Ndef,
     Formatable => tag.Blank,
     _ => tag.Dep,
@@ -79,7 +79,7 @@ function link_of(l: nfc.Link): tag.Link {
 
 // The signal of the app for an event.
 pub function input(ev: nfc.Event): tag.Signal {
-  return match (ev) {
+  return match ev {
     Found(seen) => tag.Found(tag_of(seen)),
     Answer(l, bytes) => tag.Answer(link_of(l), bytes),
     Failed(l, Lost()) => tag.Lost(link_of(l)),
@@ -90,7 +90,7 @@ pub function input(ev: nfc.Event): tag.Signal {
 }
 
 function tech(t: tag.Tech): nfc.Tech {
-  return match (t) {
+  return match t {
     Dep => nfc.IsoDep,
     Ndef => nfc.Ndef,
     Blank => nfc.Formatable,
@@ -121,7 +121,7 @@ pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
   return tag.Device {
     listen: (): bool => nfc.enabled(ctx, a) && nfc.listen(ctx, a, nfc.READ_ALL),
     stop: (): () => nfc.stop(ctx, a),
-    link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => match (nfc.link(ctx, nfc.Tag { held: held }, tech(t))) {
+    link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => match nfc.link(ctx, nfc.Tag { held: held }, tech(t)) {
       Some(l) => Some(link_of(l)),
       None => None,
     },

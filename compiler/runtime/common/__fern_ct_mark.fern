@@ -1,7 +1,7 @@
 function __fern_ct_mark(bytes: usize, req: i64): i32 {
   let n = 0;
   let p: usize = 0;
-  if ((bytes as i32 & 2) != 0) {
+  if (bytes as i32 & 2) != 0 {
     let base = bytes - 2;
     n = __load_i32(base + 8);
     p = __raw_load_ptr(base, 0);

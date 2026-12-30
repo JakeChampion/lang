@@ -108,14 +108,14 @@ function gap(f: Fingers): f32 {
 }
 
 function scale(at: f32, start: i32, size: i32): u16 {
-  if (size <= 1) {
+  if size <= 1 {
     return 0u16;
   }
   let part = ((at - start as f32) * 65535.0f32 / ((size - 1) as f32)) as i32;
-  if (part < 0) {
+  if part < 0 {
     return 0u16;
   }
-  if (part > 65535) {
+  if part > 65535 {
     return 65535u16;
   }
   return part as u16;
@@ -131,10 +131,10 @@ function pointer(kind: u8, button: i32, place: screen.Place, x: f32, y: f32): u8
 
 function distance(change: f32): i32 {
   let d = change as i32;
-  if (d < -32768) {
+  if d < -32768 {
     return -32768;
   }
-  if (d > 32767) {
+  if d > 32767 {
     return 32767;
   }
   return d;
@@ -146,10 +146,10 @@ function distance(change: f32): i32 {
 function scroll(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
   let dx = distance(x - p.x);
   let dy = distance(y - p.y);
-  if (dx == 0 && dy == 0) {
+  if dx == 0 && dy == 0 {
     return (p, []);
   }
-  let at = if (p.trackpad) { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
+  let at = if p.trackpad { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
   let info = protocol.PointerInfo { kind: protocol.POINTER_SCROLL, button: 0, x: at.px, y: at.py, dx: dx, dy: dy };
   return (Pad { ...at, x: p.x + dx as f32, y: p.y + dy as f32, scrolled: true }, [protocol.encode(protocol.Pointer(info))]);
 }
@@ -162,7 +162,7 @@ function here(p: Pad, kind: u8, button: i32): u8[] {
 // A tap of two fingers clicks the secondary button. In the trackpad mode
 // the click is at the pointer.
 function click(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
-  let at = if (p.trackpad) { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
+  let at = if p.trackpad { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
   return (at, [here(at, protocol.POINTER_MOVE, 0), here(at, protocol.POINTER_DOWN, 1), here(at, protocol.POINTER_UP, 1)]);
 }
 
@@ -172,16 +172,16 @@ function click(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
 function pending(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   let dx = x - p.x;
   let dy = y - p.y;
-  if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+  if action == MOVE && dx * dx + dy * dy > SLOP * SLOP {
     return (Pad { ...p, hold: PRESS, x: x, y: y }, [pointer(protocol.POINTER_DOWN, 0, place, p.x, p.y), pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
-  if (action == UP) {
+  if action == UP {
     return (Pad { ...p, hold: FREE }, [pointer(protocol.POINTER_DOWN, 0, place, p.x, p.y), pointer(protocol.POINTER_UP, 0, place, p.x, p.y)]);
   }
-  if (action == CANCEL) {
+  if action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
-  if (action == POINTER_DOWN) {
+  if action == POINTER_DOWN {
     return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, []);
   }
   return (p, []);
@@ -190,13 +190,13 @@ function pending(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad
 // A finger that holds the primary button down. A second finger releases
 // the button and starts a two-finger touch.
 function press(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
-  if (action == MOVE) {
+  if action == MOVE {
     return (Pad { ...p, x: x, y: y }, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
-  if (action == POINTER_DOWN) {
+  if action == POINTER_DOWN {
     return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_UP, 0, place, x, y)]);
   }
-  if (action == UP || action == CANCEL) {
+  if action == UP || action == CANCEL {
     return (Pad { ...p, hold: FREE }, [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_UP, 0, place, x, y)]);
   }
   return (p, []);
@@ -209,31 +209,31 @@ function press(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, 
 function two(p: Pad, place: screen.Place, action: i32, f: Fingers): (Pad, u8[][]) {
   let x = f.x;
   let y = f.y;
-  if (action == MOVE && !p.scrolled) {
+  if action == MOVE && !p.scrolled {
     let change = gap(f) - p.spread;
-    if (change > SLOP || change < 0.0f32 - SLOP) {
+    if change > SLOP || change < 0.0f32 - SLOP {
       return pinch(Pad { ...p, hold: PINCH }, f);
     }
     let dx = x - p.x;
     let dy = y - p.y;
-    if (dx * dx + dy * dy <= SLOP * SLOP) {
+    if dx * dx + dy * dy <= SLOP * SLOP {
       return (p, []);
     }
   }
-  if (action == MOVE) {
+  if action == MOVE {
     return scroll(p, place, x, y);
   }
-  if (action == POINTER_UP || action == UP) {
-    let next = Pad { ...p, hold: if (action == UP) { FREE } else { REST } };
-    if (p.scrolled) {
+  if action == POINTER_UP || action == UP {
+    let next = Pad { ...p, hold: if action == UP { FREE } else { REST } };
+    if p.scrolled {
       return (next, []);
     }
     return click(next, place, p.x, p.y);
   }
-  if (action == CANCEL) {
+  if action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
-  if (action == POINTER_DOWN) {
+  if action == POINTER_DOWN {
     return (Pad { ...p, hold: THREE }, []);
   }
   return (p, []);
@@ -246,20 +246,20 @@ function pinch(p: Pad, f: Fingers): (Pad, u8[][]) {
   let spread = gap(f);
   let mx = (f.x + f.x2) / 2.0f32;
   let my = (f.y + f.y2) / 2.0f32;
-  if (spread < 1.0f32 || p.spread < 1.0f32) {
+  if spread < 1.0f32 || p.spread < 1.0f32 {
     return (Pad { ...p, spread: spread, mx: mx, my: my }, []);
   }
   return (Pad { ...p, spread: spread, mx: mx, my: my, change: Pinch { ratio: spread / p.spread, x: p.mx, y: p.my, dx: mx - p.mx, dy: my - p.my } }, []);
 }
 
 function pinching(p: Pad, action: i32, f: Fingers): (Pad, u8[][]) {
-  if (action == MOVE) {
+  if action == MOVE {
     return pinch(p, f);
   }
-  if (action == POINTER_UP) {
+  if action == POINTER_UP {
     return (Pad { ...p, hold: REST }, []);
   }
-  if (action == UP || action == CANCEL) {
+  if action == UP || action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
   return (p, []);
@@ -270,20 +270,20 @@ function pinching(p: Pad, action: i32, f: Fingers): (Pad, u8[][]) {
 function three(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   let dx = x - p.x;
   let dy = y - p.y;
-  if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+  if action == MOVE && dx * dx + dy * dy > SLOP * SLOP {
     return (Pad { ...p, scrolled: true }, []);
   }
-  if (action == POINTER_UP || action == UP) {
-    let hold = if (action == UP) { FREE } else { REST };
-    if (p.scrolled) {
+  if action == POINTER_UP || action == UP {
+    let hold = if action == UP { FREE } else { REST };
+    if p.scrolled {
       return (Pad { ...p, hold: hold }, []);
     }
     return (Pad { ...p, hold: hold, field: "", asks: true }, []);
   }
-  if (action == CANCEL) {
+  if action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
-  if (action == POINTER_DOWN) {
+  if action == POINTER_DOWN {
     return (Pad { ...p, hold: FOUR }, []);
   }
   return (p, []);
@@ -294,14 +294,14 @@ function three(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
 function four(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   let dx = x - p.x;
   let dy = y - p.y;
-  if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+  if action == MOVE && dx * dx + dy * dy > SLOP * SLOP {
     return (Pad { ...p, scrolled: true }, []);
   }
-  if (action == POINTER_UP || action == UP) {
-    let hold = if (action == UP) { FREE } else { REST };
-    return (Pad { ...p, hold: hold, trackpad: if (p.scrolled) { p.trackpad } else { !p.trackpad } }, []);
+  if action == POINTER_UP || action == UP {
+    let hold = if action == UP { FREE } else { REST };
+    return (Pad { ...p, hold: hold, trackpad: if p.scrolled { p.trackpad } else { !p.trackpad } }, []);
   }
-  if (action == CANCEL) {
+  if action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
   return (p, []);
@@ -315,14 +315,14 @@ function glided(p: Pad, place: screen.Place, dx: f32, dy: f32): Pad {
 }
 
 function slid(at: u16, change: f32, size: i32): u16 {
-  if (size <= 1) {
+  if size <= 1 {
     return at;
   }
   let next = at as i32 + (change * 65535.0f32 / ((size - 1) as f32)) as i32;
-  if (next < 0) {
+  if next < 0 {
     return 0u16;
   }
-  if (next > 65535) {
+  if next > 65535 {
     return 65535u16;
   }
   return next as u16;
@@ -333,42 +333,42 @@ function slid(at: u16, change: f32, size: i32): u16 {
 // that goes down a short time after a tap holds the primary button down
 // until it lifts.
 function track(p: Pad, place: screen.Place, action: i32, ms: i64, x: f32, y: f32): (Pad, u8[][]) {
-  if (p.hold == FREE) {
-    if (action != DOWN) {
+  if p.hold == FREE {
+    if action != DOWN {
       return (p, []);
     }
-    if (p.tapped >= 0i64 && ms - p.tapped <= DRAG_MS) {
+    if p.tapped >= 0i64 && ms - p.tapped <= DRAG_MS {
       return (Pad { ...p, hold: DRAG, x: x, y: y, tapped: -1i64 }, [here(p, protocol.POINTER_DOWN, 0)]);
     }
     return (Pad { ...p, hold: PENDING, x: x, y: y, tapped: -1i64 }, []);
   }
   let dx = x - p.x;
   let dy = y - p.y;
-  if (p.hold == PENDING) {
-    if (action == MOVE && dx * dx + dy * dy > SLOP * SLOP) {
+  if p.hold == PENDING {
+    if action == MOVE && dx * dx + dy * dy > SLOP * SLOP {
       return (Pad { ...p, hold: GLIDE, x: x, y: y }, []);
     }
-    if (action == UP) {
+    if action == UP {
       return (Pad { ...p, hold: FREE, tapped: ms }, [here(p, protocol.POINTER_DOWN, 0), here(p, protocol.POINTER_UP, 0)]);
     }
-    if (action == CANCEL) {
+    if action == CANCEL {
       return (Pad { ...p, hold: FREE }, []);
     }
-    if (action == POINTER_DOWN) {
+    if action == POINTER_DOWN {
       return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, []);
     }
     return (p, []);
   }
   let next = Pad { ...glided(p, place, dx, dy), x: x, y: y };
-  let moved = if (next.px == p.px && next.py == p.py) { [] } else { [here(next, protocol.POINTER_MOVE, 0)] };
-  let lift = if (p.hold == DRAG) { [here(next, protocol.POINTER_UP, 0)] } else { [] };
-  if (action == MOVE) {
+  let moved = if next.px == p.px && next.py == p.py { [] } else { [here(next, protocol.POINTER_MOVE, 0)] };
+  let lift = if p.hold == DRAG { [here(next, protocol.POINTER_UP, 0)] } else { [] };
+  if action == MOVE {
     return (next, moved);
   }
-  if (action == POINTER_DOWN) {
+  if action == POINTER_DOWN {
     return (Pad { ...next, hold: TWO, scrolled: false }, moved.concat(lift));
   }
-  if (action == UP || action == CANCEL) {
+  if action == UP || action == CANCEL {
     return (Pad { ...next, hold: FREE }, moved.concat(lift));
   }
   return (p, []);
@@ -397,10 +397,10 @@ pub function (p: Pad) touch(place: screen.Place, action: i32, x: f32, y: f32): (
 // at the pointer.
 pub function (p: Pad) touches(place: screen.Place, action: i32, ms: i64, f: Fingers): (Pad, u8[][]) {
   let (next, out) = touched(Pad { ...p, asks: false, change: still() }, place, action, ms, f);
-  if (next.hold == TWO && p.hold != TWO) {
+  if next.hold == TWO && p.hold != TWO {
     return (Pad { ...next, spread: gap(f), mx: (f.x + f.x2) / 2.0f32, my: (f.y + f.y2) / 2.0f32 }, out);
   }
-  if (!next.trackpad && (next.hold == PENDING || next.hold == PRESS)) {
+  if !next.trackpad && (next.hold == PENDING || next.hold == PRESS) {
     return (Pad { ...next, px: scale(f.x, place.x, place.width), py: scale(f.y, place.y, place.height) }, out);
   }
   return (next, out);
@@ -409,7 +409,7 @@ pub function (p: Pad) touches(place: screen.Place, action: i32, ms: i64, f: Fing
 // The position of the finger that drags with the primary button in the
 // touch mode.
 pub function (p: Pad) drag(): Option[(f32, f32)] {
-  if (p.trackpad || p.hold != PRESS) {
+  if p.trackpad || p.hold != PRESS {
     return None;
   }
   return Some((p.x, p.y));
@@ -418,7 +418,7 @@ pub function (p: Pad) drag(): Option[(f32, f32)] {
 // The message that moves the pointer of the host to the finger that drags,
 // after the box of the picture changed to `place`.
 pub function (p: Pad) held(place: screen.Place): (Pad, u8[][]) {
-  match (p.drag()) {
+  match p.drag() {
     Some((x, y)) => {
       return p.touches(place, MOVE, 0i64, Fingers { x: x, y: y, x2: x, y2: y });
     },
@@ -458,19 +458,19 @@ pub function (p: Pad) asks_keyboard(): bool {
 function touched(p: Pad, place: screen.Place, action: i32, ms: i64, f: Fingers): (Pad, u8[][]) {
   let x = f.x;
   let y = f.y;
-  if (p.hold >= TWO && p.hold != GLIDE && p.hold != DRAG) {
+  if p.hold >= TWO && p.hold != GLIDE && p.hold != DRAG {
     return fingers(p, place, action, f);
   }
-  if (p.trackpad) {
+  if p.trackpad {
     return track(p, place, action, ms, x, y);
   }
-  if (action == DOWN && p.hold == FREE && inside(place, x, y)) {
+  if action == DOWN && p.hold == FREE && inside(place, x, y) {
     return (Pad { ...p, hold: PENDING, x: x, y: y }, [pointer(protocol.POINTER_MOVE, 0, place, x, y)]);
   }
-  if (p.hold == PENDING) {
+  if p.hold == PENDING {
     return pending(p, place, action, x, y);
   }
-  if (p.hold == PRESS) {
+  if p.hold == PRESS {
     return press(p, place, action, x, y);
   }
   return (p, []);
@@ -478,19 +478,19 @@ function touched(p: Pad, place: screen.Place, action: i32, ms: i64, f: Fingers):
 
 // A touch of more than one finger: TWO, PINCH, THREE, FOUR or REST.
 function fingers(p: Pad, place: screen.Place, action: i32, f: Fingers): (Pad, u8[][]) {
-  if (p.hold == TWO) {
+  if p.hold == TWO {
     return two(p, place, action, f);
   }
-  if (p.hold == PINCH) {
+  if p.hold == PINCH {
     return pinching(p, action, f);
   }
-  if (p.hold == THREE) {
+  if p.hold == THREE {
     return three(p, action, f.x, f.y);
   }
-  if (p.hold == FOUR) {
+  if p.hold == FOUR {
     return four(p, action, f.x, f.y);
   }
-  if (action == UP || action == CANCEL) {
+  if action == UP || action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
   return (p, []);
@@ -542,7 +542,7 @@ function rows(): Row[] {
 // a key that has none.
 pub function usage(code: i32): i32 {
   for row in rows() {
-    if (code >= row.first && code <= row.last) {
+    if code >= row.first && code <= row.last {
       return row.usage + code - row.first;
     }
   }
@@ -554,13 +554,13 @@ pub function usage(code: i32): i32 {
 // goes to the host as text.
 pub function (p: Pad) key(code: i32, action: i32): (Pad, u8[][]) {
   let id = usage(code);
-  if (id == 0 || action != DOWN && action != UP) {
+  if id == 0 || action != DOWN && action != UP {
     return (Pad { ...p, typed: false }, []);
   }
   let modifiers = p.modifiers;
-  if (id >= 0xE0) {
+  if id >= 0xE0 {
     let bit = (1 << id - 0xE0) as u8;
-    modifiers = if (action == DOWN) { modifiers | bit } else { modifiers & ~bit };
+    modifiers = if action == DOWN { modifiers | bit } else { modifiers & ~bit };
   }
   let message = protocol.encode(protocol.Key(protocol.KeyInfo { down: action == DOWN, usage: (KEYBOARD | id) as u32, modifiers: modifiers }));
   return (Pad { ...p, modifiers: modifiers, typed: action == DOWN }, [message]);
@@ -570,7 +570,7 @@ pub function (p: Pad) key(code: i32, action: i32): (Pad, u8[][]) {
 // the character of a key that went to the host as a key, for a control
 // character, or for a value that is not a Unicode scalar value.
 pub function (p: Pad) char(c: i32): (Pad, u8[][]) {
-  if (p.typed || c < 32 || c == 127 || c > 0x10FFFF || c >= 0xD800 && c <= 0xDFFF) {
+  if p.typed || c < 32 || c == 127 || c > 0x10FFFF || c >= 0xD800 && c <= 0xDFFF {
     return (Pad { ...p, typed: false }, []);
   }
   return (p, [protocol.encode(protocol.Text([c as u32]))]);
@@ -591,7 +591,7 @@ function sent(c: i32): bool {
 
 // `out` with a text message for `run`, if `run` is not empty.
 function with_text(out: u8[][], run: u32[]): u8[][] {
-  if (run.len() == 0) {
+  if run.len() == 0 {
     return out;
   }
   return out.append(protocol.encode(protocol.Text(run)));
@@ -605,15 +605,15 @@ function typing(p: Pad, text: i32[], from: i32): u8[][] {
   let run: u32[] = [];
   for k in from..text.len() {
     let c = text[k];
-    if (c == 10 || c == 9 || run.len() == protocol.MAX_TEXT) {
+    if c == 10 || c == 9 || run.len() == protocol.MAX_TEXT {
       out = with_text(out, run);
       run = [];
     }
-    if (c == 10) {
+    if c == 10 {
       out = out.concat(stroke(p, ENTER));
-    } else if (c == 9) {
+    } else if c == 9 {
       out = out.concat(stroke(p, TAB));
-    } else if (sent(c)) {
+    } else if sent(c) {
       run = run.append(c as u32);
     }
   }
@@ -638,12 +638,12 @@ pub function (p: Pad) edit(text: string): (Pad, u8[][]) {
   let before = scalars(p.field);
   let after = scalars(text);
   let same = 0;
-  while (same < before.len() && same < after.len() && before[same] == after[same]) {
+  while same < before.len() && same < after.len() && before[same] == after[same] {
     same += 1;
   }
   let out: u8[][] = [];
   for k in same..before.len() {
-    if (sent(before[k])) {
+    if sent(before[k]) {
       out = out.concat(stroke(p, BACKSPACE));
     }
   }

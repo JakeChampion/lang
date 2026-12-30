@@ -44,15 +44,15 @@ function plain(word: string): string {
   let out = "";
   for c in unicode.nfd(word).chars() {
     let n = c as i32;
-    if (n >= 0x300 && n < 0x370) {
+    if n >= 0x300 && n < 0x370 {
       continue;
     }
-    if (n >= 128) {
+    if n >= 128 {
       return "";
     }
     out += c.to_string();
   }
-  return if (is_word(out)) { out.to_ascii_lower() } else { "" };
+  return if is_word(out) { out.to_ascii_lower() } else { "" };
 }
 
 // `l` with the names of the contacts that `other` has.
@@ -69,10 +69,10 @@ pub function (l: Learned) with_names(full: string[]): Learned {
   for name in full {
     for part in name.split(" ") {
       let form = part.to_owned();
-      let exact = if (is_word(form)) { form.to_lower() } else { "" };
+      let exact = if is_word(form) { form.to_lower() } else { "" };
       for key in [plain(form), exact] {
         let at = lower(names, key);
-        if (key.len() >= 2 && (at == names.len() || names[at] != key)) {
+        if key.len() >= 2 && (at == names.len() || names[at] != key) {
           names = with_string(names, at, key);
           forms = with_string(forms, at, form);
         }
@@ -92,9 +92,9 @@ function (l: Learned) named(key: string): bool {
 function lower(sorted: string[], key: string): i32 {
   let low = 0;
   let high = sorted.len();
-  while (low < high) {
+  while low < high {
     let mid = (low + high) / 2;
-    if (sorted[mid].cmp(key) < 0) {
+    if sorted[mid].cmp(key) < 0 {
       low = mid + 1;
     } else {
       high = mid;
@@ -105,7 +105,7 @@ function lower(sorted: string[], key: string): i32 {
 
 // True for a word of letters and apostrophes that starts with a letter.
 pub function is_word(word: string): bool {
-  if (word.len() == 0 || word.len() > LONGEST || word[0] == 39u8) {
+  if word.len() == 0 || word.len() > LONGEST || word[0] == 39u8 {
     return false;
   }
   return language.word_start(word.as_bytes(), word.len()) == 0;
@@ -121,7 +121,7 @@ function with_count(items: i32[], at: i32, item: i32): i32[] {
 
 // The least count of `counts` when it has more than `most` items, or 0.
 function floor_of(counts: i32[], most: i32): i32 {
-  if (counts.len() <= most) {
+  if counts.len() <= most {
     return 0;
   }
   let least = counts[0];
@@ -136,17 +136,17 @@ function floor_of(counts: i32[], most: i32): i32 {
 function trimmed(l: Learned): Learned {
   let word_floor = floor_of(l.counts, WORDS_MOST);
   let pair_floor = floor_of(l.pair_counts, PAIRS_MOST);
-  if (word_floor == 0 && pair_floor == 0) {
+  if word_floor == 0 && pair_floor == 0 {
     return l;
   }
   let out = l.cleared();
   for k in 0..l.keys.len() {
-    if (l.counts[k] > word_floor) {
+    if l.counts[k] > word_floor {
       out = Learned { ...out, keys: out.keys.append(l.keys[k]), forms: out.forms.append(l.forms[k]), counts: out.counts.append(l.counts[k]) };
     }
   }
   for k in 0..l.pairs.len() {
-    if (l.pair_counts[k] > pair_floor) {
+    if l.pair_counts[k] > pair_floor {
       out = Learned { ...out, pairs: out.pairs.append(l.pairs[k]), pair_counts: out.pair_counts.append(l.pair_counts[k]) };
     }
   }
@@ -158,24 +158,24 @@ function trimmed(l: Learned): Learned {
 // A text that is not a word changes nothing. The first word of a sentence
 // does not tell its own case, so it does not change the case of a word.
 pub function (l: Learned) add(before: string, word: string): Learned {
-  if (!is_word(word)) {
+  if !is_word(word) {
     return l;
   }
   let key = word.to_lower();
   let at = lower(l.keys, key);
   let out = l;
-  if (at < out.keys.len() && out.keys[at] == key) {
-    let forms = if (before == lexicon.START) { out.forms } else { out.forms.with(at, word) };
+  if at < out.keys.len() && out.keys[at] == key {
+    let forms = if before == lexicon.START { out.forms } else { out.forms.with(at, word) };
     out = Learned { ...out, forms: forms, counts: out.counts.with(at, out.counts[at] + 1) };
   } else {
-    let form = if (before == lexicon.START) { key } else { word };
+    let form = if before == lexicon.START { key } else { word };
     out = Learned { ...out, keys: with_string(out.keys, at, key), forms: with_string(out.forms, at, form), counts: with_count(out.counts, at, 1) };
   }
   let last = lexicon.last_of(before);
-  if (last.len() > 0) {
+  if last.len() > 0 {
     let pair = last + " " + key;
     let p = lower(out.pairs, pair);
-    if (p < out.pairs.len() && out.pairs[p] == pair) {
+    if p < out.pairs.len() && out.pairs[p] == pair {
       out = Learned { ...out, pair_counts: out.pair_counts.with(p, out.pair_counts[p] + 1) };
     } else {
       out = Learned { ...out, pairs: with_string(out.pairs, p, pair), pair_counts: with_count(out.pair_counts, p, 1) };
@@ -189,15 +189,15 @@ pub function (l: Learned) take(before: string, word: string): Learned {
   let key = word.to_lower();
   let at = lower(l.keys, key);
   let out = l;
-  if (at < l.keys.len() && l.keys[at] == key) {
-    if (l.counts[at] <= 1) {
+  if at < l.keys.len() && l.keys[at] == key {
+    if l.counts[at] <= 1 {
       return l.remove(word);
     }
     out = Learned { ...out, counts: out.counts.with(at, out.counts[at] - 1) };
   }
   let pair = lexicon.last_of(before) + " " + key;
   let p = lower(out.pairs, pair);
-  if (p < out.pairs.len() && out.pairs[p] == pair) {
+  if p < out.pairs.len() && out.pairs[p] == pair {
     out = Learned { ...out, pair_counts: out.pair_counts.with(p, (out.pair_counts[p] - 1).max(0)) };
   }
   return out;
@@ -215,12 +215,12 @@ pub function (l: Learned) remove(word: string): Learned {
   let key = word.to_lower();
   let out = l.cleared();
   for k in 0..l.keys.len() {
-    if (l.keys[k] != key) {
+    if l.keys[k] != key {
       out = Learned { ...out, keys: out.keys.append(l.keys[k]), forms: out.forms.append(l.forms[k]), counts: out.counts.append(l.counts[k]) };
     }
   }
   for k in 0..l.pairs.len() {
-    if (!l.pairs[k].starts_with(key + " ") && !l.pairs[k].ends_with(" " + key)) {
+    if !l.pairs[k].starts_with(key + " ") && !l.pairs[k].ends_with(" " + key) {
       out = Learned { ...out, pairs: out.pairs.append(l.pairs[k]), pair_counts: out.pair_counts.append(l.pair_counts[k]) };
     }
   }
@@ -232,7 +232,7 @@ pub function (l: Learned) remove(word: string): Learned {
 pub function (l: Learned) listed(): string[] {
   let out: string[] = [];
   for k in 0..l.keys.len() {
-    if (l.counts[k] >= LEAST) {
+    if l.counts[k] >= LEAST {
       out = out.append(l.forms[k]);
     }
   }
@@ -267,21 +267,21 @@ pub function parse(text: string): Learned {
   let out = empty();
   for line in text.split("\n") {
     let parts = line.split("\t");
-    if (parts.len() != 3) {
+    if parts.len() != 3 {
       continue;
     }
     let count = parts[2].parse[i32]().unwrap_or(0);
-    if (count <= 0) {
+    if count <= 0 {
       continue;
     }
-    if (parts[0] == "w" && is_word(parts[1].to_owned())) {
+    if parts[0] == "w" && is_word(parts[1].to_owned()) {
       let key = parts[1].to_lower();
-      if (out.keys.len() == 0 || out.keys[out.keys.len() - 1].cmp(key) < 0) {
+      if out.keys.len() == 0 || out.keys[out.keys.len() - 1].cmp(key) < 0 {
         out = Learned { ...out, keys: out.keys.append(key), forms: out.forms.append(parts[1].to_owned()), counts: out.counts.append(count) };
       }
-    } else if (parts[0] == "p") {
+    } else if parts[0] == "p" {
       let pair = parts[1].to_owned();
-      if (out.pairs.len() == 0 || out.pairs[out.pairs.len() - 1].cmp(pair) < 0) {
+      if out.pairs.len() == 0 || out.pairs[out.pairs.len() - 1].cmp(pair) < 0 {
         out = Learned { ...out, pairs: out.pairs.append(pair), pair_counts: out.pair_counts.append(count) };
       }
     }
@@ -293,7 +293,7 @@ pub function parse(text: string): Learned {
 pub function (l: Learned) known(): i32 {
   let n = 0;
   for c in l.counts {
-    if (c >= LEAST) {
+    if c >= LEAST {
       n += 1;
     }
   }
@@ -322,9 +322,9 @@ pub function model(words: lexicon.Lexicon, mine: Learned, before: string): Model
   }
   let last = lexicon.last_of(before);
   let after = 0;
-  if (last.len() > 0) {
+  if last.len() > 0 {
     let k = lower(mine.pairs, last + " ");
-    while (k < mine.pairs.len() && mine.pairs[k].starts_with(last + " ")) {
+    while k < mine.pairs.len() && mine.pairs[k].starts_with(last + " ") {
       after += mine.pair_counts[k];
       k += 1;
     }
@@ -335,27 +335,27 @@ pub function model(words: lexicon.Lexicon, mine: Learned, before: string): Model
 // The count of `key` in `counts`, whose keys are `sorted`, or 0.
 function count_of(sorted: string[], counts: i32[], key: string): f32 {
   let at = lower(sorted, key);
-  return if (at < sorted.len() && sorted[at] == key) { counts[at] as f32 } else { 0.0f32 };
+  return if at < sorted.len() && sorted[at] == key { counts[at] as f32 } else { 0.0f32 };
 }
 
 // How improbable the word `key` is, in bits. `index` is its index in the
 // lexicon, or -1.
 pub function (m: Model) bits(key: string, index: i32): f32 {
   let p = 0.0f32;
-  if (index >= 0) {
+  if index >= 0 {
     p = (0.0f32 - m.words.steps(m.at, index) as f32 / (lexicon.STEP as f32)).exp2();
   }
-  if (m.total > 0.0f32) {
+  if m.total > 0.0f32 {
     let share = SHARE * m.total / (m.total + HALF);
     p = (1.0f32 - share) * p + share * count_of(m.mine.keys, m.mine.counts, key) / m.total;
   }
-  if (m.after > 0.0f32) {
+  if m.after > 0.0f32 {
     p = (count_of(m.mine.pairs, m.mine.pair_counts, m.last + " " + key) + TRUST * p) / (m.after + TRUST);
   }
-  if (m.mine.named(key)) {
+  if m.mine.named(key) {
     p += NAMED;
   }
-  return if (p <= 0.0f32) { NEVER } else { 0.0f32 - p.log2() };
+  return if p <= 0.0f32 { NEVER } else { 0.0f32 - p.log2() };
 }
 
 // The probability that the name of a contact adds to a word.
@@ -374,15 +374,15 @@ function placed(own r: Ranked, key: string, form: string, bits: f32, most: i32):
   let costs: f32[] = [];
   let done = false;
   for k in 0..r.keys.len() {
-    if (!done && bits < r.bits[k]) {
+    if !done && bits < r.bits[k] {
       keys = keys.append(key);
       forms = forms.append(form);
       costs = costs.append(bits);
       done = true;
     }
     // A name with an accent has two keys and one form.
-    if (r.keys[k] == key || r.forms[k] == form) {
-      if (!done) {
+    if r.keys[k] == key || r.forms[k] == form {
+      if !done {
         return r;
       }
       continue;
@@ -391,12 +391,12 @@ function placed(own r: Ranked, key: string, form: string, bits: f32, most: i32):
     forms = forms.append(r.forms[k]);
     costs = costs.append(r.bits[k]);
   }
-  if (!done) {
+  if !done {
     keys = keys.append(key);
     forms = forms.append(form);
     costs = costs.append(bits);
   }
-  if (keys.len() > most) {
+  if keys.len() > most {
     return Ranked { keys: keys.slice(0, most), forms: forms.slice(0, most), bits: costs.slice(0, most) };
   }
   return Ranked { keys: keys, forms: forms, bits: costs };
@@ -407,27 +407,27 @@ function placed(own r: Ranked, key: string, form: string, bits: f32, most: i32):
 // them LEAST times. The names of the contacts count after the first letter.
 function started(m: Model, own r: Ranked, prefix: string, more: f32, most: i32): Ranked {
   let out = r;
-  let (from, to) = if (prefix.len() == 0) { (0, m.words.keys.len()) } else { m.words.starting(prefix) };
-  if (from < to) {
+  let (from, to) = if prefix.len() == 0 { (0, m.words.keys.len()) } else { m.words.starting(prefix) };
+  if from < to {
     for word in m.words.likely(m.at, from, to, most).words {
       let key = m.words.keys[word];
       out = placed(out, key, m.words.forms[word], m.bits(key, word) + more, most);
     }
   }
   let k = lower(m.mine.keys, prefix);
-  while (k < m.mine.keys.len() && m.mine.keys[k].starts_with(prefix)) {
-    if (m.mine.counts[k] >= LEAST) {
+  while k < m.mine.keys.len() && m.mine.keys[k].starts_with(prefix) {
+    if m.mine.counts[k] >= LEAST {
       let key = m.mine.keys[k];
       out = placed(out, key, m.mine.forms[k], m.bits(key, m.words.find(key)) + more, most);
     }
     k += 1;
   }
-  let n = if (prefix.len() == 0) { m.mine.names.len() } else { lower(m.mine.names, prefix) };
-  while (n < m.mine.names.len() && m.mine.names[n].starts_with(prefix)) {
+  let n = if prefix.len() == 0 { m.mine.names.len() } else { lower(m.mine.names, prefix) };
+  while n < m.mine.names.len() && m.mine.names[n].starts_with(prefix) {
     let key = m.mine.names[n];
     let index = m.words.find(key);
     // A word that is also in the lexicon keeps its form of the lexicon.
-    if (index < 0) {
+    if index < 0 {
       out = placed(out, key, m.mine.name_forms[n], m.bits(key, index) + more, most);
     }
     n += 1;
@@ -443,7 +443,7 @@ function strange(l: language.Language, key: string): bool {
     letters = letters.append(accent);
   }
   for c in key.chars() {
-    if (c as i32 >= 128 && !letters.contains(utf8.encode(c))) {
+    if c as i32 >= 128 && !letters.contains(utf8.encode(c)) {
       return true;
     }
   }
@@ -464,29 +464,29 @@ const SURE: f32 = 22.0f32;
 // it.
 pub function fix(l: language.Language, words: lexicon.Lexicon, mine: Learned, word: string, before: string): string {
   let key = word.to_lower();
-  if (key.len() == 0 || key != word && key.capitalize() != word || mine.knows(key) || mine.named(key)) {
+  if key.len() == 0 || key != word && key.capitalize() != word || mine.knows(key) || mine.named(key) {
     return "";
   }
-  if (key == l.always) {
+  if key == l.always {
     return key.to_upper();
   }
   let have = words.find(key);
-  if (have >= 0) {
+  if have >= 0 {
     let form = words.forms[have];
-    return if (word == key && form != key && l.nouns) { form.to_owned() } else { "" };
+    return if word == key && form != key && l.nouns { form.to_owned() } else { "" };
   }
-  if (strange(l, key)) {
+  if strange(l, key) {
     return "";
   }
   let m = model(words, mine, before);
   let r = Ranked { keys: [], forms: [], bits: [] };
   for slip in lexicon.slips(l, key, true) {
     let at = words.find(slip.text);
-    if (at >= 0) {
+    if at >= 0 {
       r = placed(r, slip.text, words.forms[at], m.bits(slip.text, at) + slip.steps as f32 / (lexicon.STEP as f32), 2);
     }
   }
-  if (r.keys.len() == 0 || r.bits[0] > SURE || r.keys.len() > 1 && r.bits[1] < r.bits[0] + CLEAR) {
+  if r.keys.len() == 0 || r.bits[0] > SURE || r.keys.len() > 1 && r.bits[1] < r.bits[0] + CLEAR {
     return "";
   }
   return language.cased(r.forms[0], word);
@@ -497,7 +497,7 @@ pub function fix(l: language.Language, words: lexicon.Lexicon, mine: Learned, wo
 pub function leading(first: string, hints: string[], most: i32): string[] {
   let out: string[] = [first];
   for h in hints {
-    if (h.to_lower() != first.to_lower() && out.len() < most) {
+    if h.to_lower() != first.to_lower() && out.len() < most {
       out = out.append(h);
     }
   }
@@ -510,7 +510,7 @@ pub function leading(first: string, hints: string[], most: i32): string[] {
 // them. With no letters, they are the words that often follow `before`. A
 // word that starts a sentence gets a capital.
 pub function suggest(l: language.Language, words: lexicon.Lexicon, mine: Learned, word: string, before: string, most: i32): string[] {
-  if (word.len() == 0 && before.len() == 0) {
+  if word.len() == 0 && before.len() == 0 {
     return [];
   }
   let m = model(words, mine, before);
@@ -518,18 +518,18 @@ pub function suggest(l: language.Language, words: lexicon.Lexicon, mine: Learned
   // The word that is there can be one of the first words.
   let room = most + 1;
   let r = started(m, Ranked { keys: [], forms: [], bits: [] }, key, 0.0f32, room);
-  if (word.len() > 1) {
+  if word.len() > 1 {
     for slip in lexicon.slips(l, key, false) {
       let more = slip.steps as f32 / (lexicon.STEP as f32);
-      if (r.keys.len() < room || more < r.bits[room - 1]) {
+      if r.keys.len() < room || more < r.bits[room - 1] {
         r = started(m, r, slip.text, more, room);
       }
     }
   }
   let out: string[] = [];
   for form in r.forms {
-    let shown = if (before == lexicon.START && word.len() == 0) { form.capitalize() } else { language.cased(form, word) };
-    if (shown != word && out.len() < most) {
+    let shown = if before == lexicon.START && word.len() == 0 { form.capitalize() } else { language.cased(form, word) };
+    if shown != word && out.len() < most {
       out = out.append(shown);
     }
   }

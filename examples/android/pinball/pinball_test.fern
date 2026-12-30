@@ -35,7 +35,7 @@ function run_to(g: pinball.Game, seconds: f64, sounds: i32): pinball.Game {
   let n = (seconds / DT).round() as i32;
   for k in 0..n {
     t = pinball.step(t, DT);
-    if ((t.sounds & sounds) != 0) {
+    if (t.sounds & sounds) != 0 {
       return t;
     }
   }
@@ -45,7 +45,7 @@ function run_to(g: pinball.Game, seconds: f64, sounds: i32): pinball.Game {
 function count(a: [bool]): i32 {
   let n = 0;
   for v in a {
-    if (v) {
+    if v {
       n += 1;
     }
   }
@@ -89,7 +89,7 @@ function test_launch_reaches_the_table(): test.TestOutcome {
   let left_lane = false;
   for k in 0..180 {
     t = pinball.step(t, DT);
-    if (t.balls.len() > 0 && t.balls[0].x < pinball.LANE_X - pinball.BALL_R) {
+    if t.balls.len() > 0 && t.balls[0].x < pinball.LANE_X - pinball.BALL_R {
       left_lane = true;
     }
   }
@@ -268,16 +268,16 @@ function test_a_whole_game(): test.TestOutcome {
   let inside = true;
   let most = 0;
   let frames = 0;
-  while (g.state == pinball.PLAY && frames < 60 * 60 * 20) {
+  while g.state == pinball.PLAY && frames < 60 * 60 * 20 {
     let left = frames % 37 < 9;
     let right = frames % 41 < 9;
     g = pinball.step(pinball.with_input(g, left, right), DT);
     for b in g.balls {
-      if (b.x < 0.0 || b.x > pinball.W || b.y < 0.0) {
+      if b.x < 0.0 || b.x > pinball.W || b.y < 0.0 {
         inside = false;
       }
     }
-    if (g.balls.len() > most) {
+    if g.balls.len() > most {
       most = g.balls.len();
     }
     frames += 1;
@@ -309,9 +309,9 @@ function test_table_has_no_gap(): test.TestOutcome {
     let g = playing([ball(x, y, ((seed >> 4) % 1600) as f64 - 800.0, 0.0)]);
     let frames = 0;
     let last = y;
-    while (g.balls.len() > 0 && g.lives == 3 && frames < 1200) {
+    while g.balls.len() > 0 && g.lives == 3 && frames < 1200 {
       let b = g.balls[0];
-      if (outside(b) || last <= below && b.y > below && beside_flippers(b)) {
+      if outside(b) || last <= below && b.y > below && beside_flippers(b) {
         escaped += 1;
       }
       last = b.y;

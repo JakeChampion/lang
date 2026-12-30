@@ -1,25 +1,25 @@
 import "../ssacreditguard" as guard;
 
 function must(r: Result[guard.Built, guard.BuildError]): guard.Built {
-  return match (r) { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
+  return match r { Ok(value) => value, Err(error) => { print(error.message); exit(1); } };
 }
 
 function is_failed(r: Result[guard.Built, guard.BuildError]): bool {
-  return match (r) { Ok(_) => false, Err(_) => true };
+  return match r { Ok(_) => false, Err(_) => true };
 }
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function is_value(r: Option[i32], expected: i32): bool {
-  return match (r) { Some(value) => value == expected, None => false };
+  return match r { Some(value) => value == expected, None => false };
 }
 
 function is_absent(r: Option[i32]): bool {
-  return match (r) { Some(_) => false, None => true };
+  return match r { Some(_) => false, None => true };
 }
 
 function main(): i32 {
@@ -37,7 +37,7 @@ function main(): i32 {
   let eq = must(guard.combine(diff.arena, 2, p.id, q.id));
   let less = must(guard.combine(eq.arena, 3, p.id, q.id));
   let mask = 0;
-  while (mask < 8) {
+  while mask < 8 {
     let pv = mask & 1;
     let qv = mask >> 1 & 1;
     let rv = mask >> 2 & 1;
@@ -48,8 +48,8 @@ function main(): i32 {
     let lt = guard.evaluate(less.arena, less.id, [17, 3, 2147483647], values);
     require(is_value(total, pv + qv + rv), 3);
     require(is_value(delta, pv - qv), 4);
-    require(match (equal) { Some(value) => value == 1 == (pv == qv), None => false }, 5);
-    require(match (lt) { Some(value) => value == 1 == pv < qv, None => false }, 6);
+    require(match equal { Some(value) => value == 1 == (pv == qv), None => false }, 5);
+    require(match lt { Some(value) => value == 1 == pv < qv, None => false }, 6);
     mask += 1;
   }
   let shared = must(guard.combine(less.arena, 1, one.id, p.id));
@@ -108,12 +108,12 @@ function main(): i32 {
     let rv = mask >> 2 & 1;
     let values: bool[] = [pv != 0, qv != 0, rv != 0];
     let expected = -2147483648;
-    if (pv != 0) {
+    if pv != 0 {
       expected = 2147483647;
     }
     let extreme_value = guard.evaluate(negative_mask.arena, extremes.id, [17, 3, 2147483647], values);
     require(is_value(extreme_value, expected), 34);
-    if (qv == 0) {
+    if qv == 0 {
       expected = pv - qv;
     }
     let nested_value = guard.evaluate(negative_mask.arena, nested.id, [17, 3, 2147483647], values);
@@ -136,7 +136,7 @@ function main(): i32 {
   let partial_decision = must(guard.select(partial_pred.arena, partial_pred.id, partial_max.id, partial_three.id));
   let before_nodes = guard.node_count(partial_decision.arena);
   let before_memo = partial_decision.arena.memo.len();
-  let error: guard.BuildError = match (guard.combine(partial_decision.arena, 0, partial_decision.id, partial_one.id)) { Ok(_) => { exit(45); }, Err(value) => value };
+  let error: guard.BuildError = match guard.combine(partial_decision.arena, 0, partial_decision.id, partial_one.id) { Ok(_) => { exit(45); }, Err(value) => value };
   require(error.message == "guarded credit overflow" && guard.node_count(error.arena) == before_nodes + 1 && error.arena.memo.len() == before_memo + 1, 46);
   require(guard.node_count(partial_decision.arena) == before_nodes && partial_decision.arena.memo.len() == before_memo, 47);
   let recovered = must(guard.combine(error.arena, 0, partial_three.id, partial_one.id));

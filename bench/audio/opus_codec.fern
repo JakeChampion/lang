@@ -18,7 +18,7 @@ const MAX_BYTES: i32 = 1276;
 function frames_of(input: [u8]): f32[][] {
   let out: f32[][] = [];
   let i = 0;
-  while (i < input.len()) {
+  while i < input.len() {
     let frame: f32[] = [];
     for _ in 0..FRAME {
       frame = frame.append(f32_from_bits(wire.le(input, i, 4) as i32));
@@ -32,13 +32,13 @@ function frames_of(input: [u8]): f32[][] {
 function packets_of(input: [u8]): Option[u8[][]] {
   let out: u8[][] = [];
   let i = 0;
-  while (i < input.len()) {
-    if (input.len() - i < 2) {
+  while i < input.len() {
+    if input.len() - i < 2 {
       return None;
     }
     let n = wire.le(input, i, 2) as i32;
     i += 2;
-    if (n == 0 || n > input.len() - i) {
+    if n == 0 || n > input.len() - i {
       return None;
     }
     let packet: u8[] = [];
@@ -52,7 +52,7 @@ function packets_of(input: [u8]): Option[u8[][]] {
 }
 
 function encode_all(frames: [f32[]], bitrate: i32, voice: bool, dump: bool): i64 {
-  let Ok(enc) = opus.encoder(1, bitrate, if (voice) { opus.Voice } else { opus.LowDelay }) else {
+  let Ok(enc) = opus.encoder(1, bitrate, if voice { opus.Voice } else { opus.LowDelay }) else {
     return -1;
   };
   let checksum = 0i64;
@@ -62,7 +62,7 @@ function encode_all(frames: [f32[]], bitrate: i32, voice: bool, dump: bool): i64
     };
     enc = out.encoder;
     checksum += out.packet.len() as i64;
-    if (dump) {
+    if dump {
       print(hex.encode(out.packet));
     }
   }
@@ -82,13 +82,13 @@ function decode_all(packets: [u8[]], dump: bool, ranges: bool): i64 {
     };
     let final_range = dec.final_range();
     checksum += final_range as i64;
-    if (dump) {
+    if dump {
       let bytes: u8[] = [];
       for sample in pcm {
         bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
       }
       let samples = hex.encode(bytes);
-      print(if (ranges) { f"{final_range} {samples}" } else { samples });
+      print(if ranges { f"{final_range} {samples}" } else { samples });
     }
   }
   return checksum;
@@ -96,7 +96,7 @@ function decode_all(packets: [u8[]], dump: bool, ranges: bool): i64 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 6) {
+  if argv.len() != 6 {
     return 2;
   }
   let Ok(input) = io.read_input_bytes(argv[2]) else {
@@ -108,24 +108,24 @@ function main(): i32 {
   let encoding = voice || argv[1] == "encode";
   let ranges = !encoding && argv[5] == "verify";
   let dump = ranges || argv[5] == "dump";
-  if (encoding && input.len() % (FRAME * 4) != 0) {
+  if encoding && input.len() % (FRAME * 4) != 0 {
     return 4;
   }
-  let pcm = if (encoding) { frames_of(input) } else { [] };
-  let Some(packets) = if (encoding) { Some([]) } else { packets_of(input) } else {
+  let pcm = if encoding { frames_of(input) } else { [] };
+  let Some(packets) = if encoding { Some([]) } else { packets_of(input) } else {
     return 4;
   };
   let checksum = 0i64;
   let started = clock.monotonic_nanos();
   for _ in 0..iterations {
-    let sum = if (encoding) { encode_all(pcm, bitrate, voice, dump) } else { decode_all(packets, dump, ranges) };
-    if (sum < 0) {
+    let sum = if encoding { encode_all(pcm, bitrate, voice, dump) } else { decode_all(packets, dump, ranges) };
+    if sum < 0 {
       return 4;
     }
     checksum += sum;
   }
   let elapsed = clock.monotonic_nanos() - started;
-  if (!dump) {
+  if !dump {
     print(elapsed.to_string() + " " + checksum.to_string());
   }
   return 0;

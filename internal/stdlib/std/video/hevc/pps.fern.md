@@ -33,16 +33,16 @@ function empty(): PictureParameters {
 
 function parameter_bytes(input: [u8], limits: frame.Limits): Result[u8[], frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (input.len() > MAX_PPS_BYTES) {
+  if input.len() > MAX_PPS_BYTES {
     return Err(frame.Limit);
   }
-  if (input.len() < 2) {
+  if input.len() < 2 {
     return Err(frame.Truncated);
   }
-  if ((input[0] & 128u8) != 0u8 || (input[1] & 7u8) == 0u8) {
+  if (input[0] & 128u8) != 0u8 || (input[1] & 7u8) == 0u8 {
     return Err(frame.Header);
   }
-  if ((input[0] >> 1u8 & 63u8) != 34u8 || (input[0] & 1u8) != 0u8 || input[1] >> 3u8 != 0u8) {
+  if (input[0] >> 1u8 & 63u8) != 34u8 || (input[0] & 1u8) != 0u8 || input[1] >> 3u8 != 0u8 {
     return Err(frame.Unsupported);
   }
   return bits.rbsp_bytes(input[2:]);
@@ -50,7 +50,7 @@ function parameter_bytes(input: [u8], limits: frame.Limits): Result[u8[], frame.
 
 function signed(input: [u8], at: i64, minimum: i32, maximum: i32): Result[(i64, i32), frame.VideoError] {
   let (next, value) = bits.se(input, at)?;
-  if (value < minimum || value > maximum) {
+  if value < minimum || value > maximum {
     return Err(frame.Header);
   }
   return Ok((next, value));
@@ -59,7 +59,7 @@ function signed(input: [u8], at: i64, minimum: i32, maximum: i32): Result[(i64, 
 function prefix(input: [u8], context: hevc.SequenceContext): Result[(i64, PictureParameters), frame.VideoError] {
   let (a, id) = bits.bounded_ue(input, 0i64, 63u32)?;
   let (b, sequence) = bits.bounded_ue(input, a, 15u32)?;
-  if (sequence as i32 != context.sequence.sequence_id) {
+  if sequence as i32 != context.sequence.sequence_id {
     return Err(frame.Header);
   }
   let (c, flags) = bits.read(input, b, 7)?;
@@ -73,7 +73,7 @@ function prediction(input: [u8], at: i64, context: hevc.SequenceContext, p: Pict
   let (a, flags) = bits.read(input, at, 3)?;
   let depth = 0u32;
   at = a;
-  if ((flags & 1u32) != 0u32) {
+  if (flags & 1u32) != 0u32 {
     let (next, value) = bits.bounded_ue(input, at, (context.ctb - context.minimum) as u32)?;
     at = next;
     depth = value;
@@ -102,7 +102,7 @@ function extents(input: [u8], at: i64, count: i32, available: u32): Result[i64, 
 function tile_grid(input: [u8], at: i64, width: u32, height: u32): Result[(i64, i32, i32, bool), frame.VideoError] {
   let (a, columns) = bits.bounded_ue(input, at, width - 1u32)?;
   let (b, rows) = bits.bounded_ue(input, a, height - 1u32)?;
-  if (columns == 0u32 && rows == 0u32) {
+  if columns == 0u32 && rows == 0u32 {
     return Err(frame.Header);
   }
   let (c, uniform) = bits.read(input, b, 1)?;
@@ -110,14 +110,14 @@ function tile_grid(input: [u8], at: i64, width: u32, height: u32): Result[(i64, 
 }
 
 function tiles(input: [u8], at: i64, context: hevc.SequenceContext, p: PictureParameters): Result[(i64, PictureParameters), frame.VideoError] {
-  if (!p.tiles) {
+  if !p.tiles {
     return Ok((at, p));
   }
   let width = units(context.sequence.coded.width, context.ctb);
   let height = units(context.sequence.coded.height, context.ctb);
   let (c, columns, rows, uniform) = tile_grid(input, at, width, height)?;
   at = c;
-  if (!uniform) {
+  if !uniform {
     at = extents(input, at, columns as i32, width)?;
     at = extents(input, at, rows as i32, height)?;
   }
@@ -128,12 +128,12 @@ function tiles(input: [u8], at: i64, context: hevc.SequenceContext, p: PicturePa
 function deblocking(input: [u8], at: i64, p: PictureParameters): Result[(i64, PictureParameters), frame.VideoError] {
   let (a, flags) = bits.read(input, at, 2)?;
   p = PictureParameters { ...p, loop_filter_across_slices: (flags & 2u32) != 0u32, deblock_control: (flags & 1u32) != 0u32 };
-  if (!p.deblock_control) {
+  if !p.deblock_control {
     return Ok((a, p));
   }
   let (b, control) = bits.read(input, a, 2)?;
   p = PictureParameters { ...p, deblock_override: (control & 2u32) != 0u32, deblock_disabled: (control & 1u32) != 0u32 };
-  if (p.deblock_disabled) {
+  if p.deblock_disabled {
     return Ok((b, p));
   }
   let (c, beta) = signed(input, b, -6, 6)?;
@@ -144,7 +144,7 @@ function deblocking(input: [u8], at: i64, p: PictureParameters): Result[(i64, Pi
 function suffix(input: [u8], at: i64, context: hevc.SequenceContext, p: PictureParameters): Result[(i64, PictureParameters), frame.VideoError] {
   let (a, scaling) = bits.read(input, at, 1)?;
   at = a;
-  if (scaling != 0u32) {
+  if scaling != 0u32 {
     at = hevc.scaling_lists(input, at)?;
   }
   let (b, lists) = bits.read(input, at, 1)?;
@@ -154,14 +154,14 @@ function suffix(input: [u8], at: i64, context: hevc.SequenceContext, p: PictureP
 }
 
 function chroma_array_type(sequence: hevc.Sequence): i32 {
-  return if (sequence.separate_colour_plane) { 0 } else { sequence.chroma_format_idc };
+  return if sequence.separate_colour_plane { 0 } else { sequence.chroma_format_idc };
 }
 
 function chroma_list(input: [u8], at: i64, context: hevc.SequenceContext, p: PictureParameters): Result[(i64, PictureParameters), frame.VideoError] {
-  if (!p.chroma_qp_offset_list) {
+  if !p.chroma_qp_offset_list {
     return Ok((at, p));
   }
-  if (chroma_array_type(context.sequence) == 0) {
+  if chroma_array_type(context.sequence) == 0 {
     return Err(frame.Header);
   }
   let (a, depth) = bits.bounded_ue(input, at, (context.ctb - context.minimum) as u32)?;
@@ -176,18 +176,18 @@ function chroma_list(input: [u8], at: i64, context: hevc.SequenceContext, p: Pic
 }
 
 function sao_limit(depth: i32): u32 {
-  return if (depth > 10) { (depth - 10) as u32 } else { 0u32 };
+  return if depth > 10 { (depth - 10) as u32 } else { 0u32 };
 }
 
 function range_extension(input: [u8], at: i64, context: hevc.SequenceContext, p: PictureParameters): Result[(i64, PictureParameters), frame.VideoError] {
   let transform = 0u32;
-  if (p.transform_skip) {
+  if p.transform_skip {
     let (next, value) = bits.bounded_ue(input, at, (context.transform - 2) as u32)?;
     at = next;
     transform = value;
   }
   let (a, flags) = bits.read(input, at, 2)?;
-  if ((flags & 2u32) != 0u32 && chroma_array_type(context.sequence) != 3) {
+  if (flags & 2u32) != 0u32 && chroma_array_type(context.sequence) != 3 {
     return Err(frame.Header);
   }
   let (b, value) = chroma_list(input, a, context, PictureParameters { ...p, range_extension: true, transform_skip_log2: transform as i32 + 2, cross_component_prediction: (flags & 2u32) != 0u32, chroma_qp_offset_list: (flags & 1u32) != 0u32 })?;
@@ -198,14 +198,14 @@ function range_extension(input: [u8], at: i64, context: hevc.SequenceContext, p:
 
 function extensions(input: [u8], at: i64, context: hevc.SequenceContext, p: PictureParameters): Result[(i64, PictureParameters), frame.VideoError] {
   let (a, present) = bits.read(input, at, 1)?;
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((a, p));
   }
   let (b, flags) = bits.read(input, a, 8)?;
-  if ((flags & 127u32) != 0u32) {
+  if (flags & 127u32) != 0u32 {
     return Err(frame.Unsupported);
   }
-  return if ((flags & 128u32) != 0u32) { range_extension(input, b, context, p) } else { Ok((b, p)) };
+  return if (flags & 128u32) != 0u32 { range_extension(input, b, context, p) } else { Ok((b, p)) };
 }
 
 pub function inspect(input: [u8], sps: [u8], limits: frame.Limits): Result[PictureParameters, frame.VideoError] {

@@ -14,9 +14,9 @@ function drawn(paint: (draw.Frame, i32, i32, i32, i32) => ()): (i32, i32) {
   let edge = 0;
   for y in 0..48 {
     for x in 0..48 {
-      if (f.pixel(x, y) != white) {
+      if f.pixel(x, y) != white {
         ink += 1;
-        if (x < 4 || y < 4 || x >= 44 || y >= 44) {
+        if x < 4 || y < 4 || x >= 44 || y >= 44 {
           edge += 1;
         }
       }
@@ -40,7 +40,7 @@ function test_each_icon_draws_in_its_box(): test.TestOutcome {
   let all = [icons.play(c), icons.pause(c), icons.skip(c, true), icons.skip(c, false), icons.shuffle(c), icons.repeat(c, false), icons.repeat(c, true), icons.heart(c, true, white()), icons.heart(c, false, white()), icons.dots(c, true), icons.dots(c, false), icons.timer(c), icons.lyrics(c), icons.queue(c, white()), icons.gear(c, white()), icons.search(c), icons.chevron(c, true), icons.chevron(c, false)];
   for i in 0..all.len() {
     let (ink, edge) = drawn(all[i]);
-    if (ink < 20 || edge > 0) {
+    if ink < 20 || edge > 0 {
       return test.fail("icon " + i.to_string() + " has " + ink.to_string() + " pixels, " + edge.to_string() + " of them in its border");
     }
   }
@@ -71,7 +71,7 @@ function middle_column(paint: (draw.Frame, i32, i32, i32, i32) => ()): i32 {
   let n = 0;
   for y in 0..48 {
     for x in 0..48 {
-      if (f.pixel(x, y) != white) {
+      if f.pixel(x, y) != white {
         sum += x * 10;
         n += 1;
       }

@@ -6,7 +6,7 @@ import "std/test";
 function names(cs: player.Change[]): string {
   let out: string[] = [];
   for c in cs {
-    let name = match (c) {
+    let name = match c {
       player.Prepared => "prepared",
       player.Completed => "completed",
       player.Failed(what, extra) => "failed " + what.to_string() + " " + extra.to_string(),

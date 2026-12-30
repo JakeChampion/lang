@@ -24,7 +24,7 @@ function client_finished(): u8[] {
 function part(b: [u8], from: i32, to: i32): u8[] {
   let out: u8[] = [];
   let i = from;
-  while (i < to) {
+  while i < to {
     out = out.append(b[i]);
     i += 1;
   }
@@ -34,7 +34,7 @@ function part(b: [u8], from: i32, to: i32): u8[] {
 function cat(a: u8[], b: u8[]): u8[] {
   let out = a;
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     out = out.append(b[i]);
     i += 1;
   }
@@ -75,17 +75,17 @@ function shown(b: u8[]): string {
 }
 
 function test_transcript_hashes(): test.TestOutcome {
-  if (shown(th_hello(keyschedule.Sha256)) != "860c06edc07858ee8e78f0e7428c58edd6b43f2ca3e6e95f02ed063cf0e1cad8") {
+  if shown(th_hello(keyschedule.Sha256)) != "860c06edc07858ee8e78f0e7428c58edd6b43f2ca3e6e95f02ed063cf0e1cad8" {
     return test.fail("through ServerHello");
   }
-  if (shown(th_server_finished(keyschedule.Sha256)) != "9608102a0f1ccc6db6250b7b7e417b1a000eaada3daae4777a7686c9ff83df13") {
+  if shown(th_server_finished(keyschedule.Sha256)) != "9608102a0f1ccc6db6250b7b7e417b1a000eaada3daae4777a7686c9ff83df13" {
     return test.fail("through the server's Finished");
   }
   return test.assert_eq(shown(th_client_finished(keyschedule.Sha256)), "209145a96ee8e2a122ff810047cc952684658d6049e86429426db87c54ad143d");
 }
 
 function test_shared_secret(): test.TestOutcome {
-  match (x25519.x25519(__codec_bytes(hex.decode("49af42ba7f7994852d713ef2784bcbcaa7911de26adc5642cb634540e7ea5005")), __codec_bytes(hex.decode("c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f")))) {
+  match x25519.x25519(__codec_bytes(hex.decode("49af42ba7f7994852d713ef2784bcbcaa7911de26adc5642cb634540e7ea5005")), __codec_bytes(hex.decode("c9828876112095fe66762bdbf7c672e156d6cc253b833df1dd69b1b04e751f0f"))) {
     Ok(s) => {
       return test.assert_eq(shown(s), shown(shared_secret()));
     },
@@ -115,7 +115,7 @@ function test_handshake_secret(): test.TestOutcome {
 
 function test_handshake_traffic(): test.TestOutcome {
   let hs = handshake(keyschedule.Sha256);
-  if (shown(hs.client_traffic(th_hello(keyschedule.Sha256))) != "b3eddb126e067f35a780b3abf45e2d8f3b1a950738f52e9600746a0e27a55a21") {
+  if shown(hs.client_traffic(th_hello(keyschedule.Sha256))) != "b3eddb126e067f35a780b3abf45e2d8f3b1a950738f52e9600746a0e27a55a21" {
     return test.fail("client");
   }
   return test.assert_eq(shown(hs.server_traffic(th_hello(keyschedule.Sha256))), "b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38");
@@ -128,13 +128,13 @@ function test_master_secret(): test.TestOutcome {
 function test_application_secrets(): test.TestOutcome {
   let m = master(keyschedule.Sha256);
   let th = th_server_finished(keyschedule.Sha256);
-  if (shown(m.client_traffic(th)) != "9e40646ce79a7f9dc05af8889bce6552875afa0b06df0087f792ebb7c17504a5") {
+  if shown(m.client_traffic(th)) != "9e40646ce79a7f9dc05af8889bce6552875afa0b06df0087f792ebb7c17504a5" {
     return test.fail("client traffic");
   }
-  if (shown(m.server_traffic(th)) != "a11af9f05531f856ad47116b45a950328204b4f44bfb6b3a4b4f1f3fcb631643") {
+  if shown(m.server_traffic(th)) != "a11af9f05531f856ad47116b45a950328204b4f44bfb6b3a4b4f1f3fcb631643" {
     return test.fail("server traffic");
   }
-  if (shown(m.exporter(th)) != "fe22f881176eda18eb8f44529e6792c50c9a3f89452f68d8ae311b4309d3cf50") {
+  if shown(m.exporter(th)) != "fe22f881176eda18eb8f44529e6792c50c9a3f89452f68d8ae311b4309d3cf50" {
     return test.fail("exporter");
   }
   return test.assert_eq(shown(m.resumption(th_client_finished(keyschedule.Sha256))), "7df235f2031d2a051287d02b0241b0bfdaf86cc856231f2d5aba46c434ec196c");
@@ -143,14 +143,14 @@ function test_application_secrets(): test.TestOutcome {
 function test_resumption(): test.TestOutcome {
   let res = __codec_bytes(hex.decode("7df235f2031d2a051287d02b0241b0bfdaf86cc856231f2d5aba46c434ec196c"));
   let psk = keyschedule.resumption_psk(keyschedule.Sha256, res, [0 as u8, 0 as u8]);
-  if (shown(psk) != "4ecd0eb6ec3b4d87f5d6028f922ca4c5851a277fd41311c9e62d2c9492e1c4f3") {
+  if shown(psk) != "4ecd0eb6ec3b4d87f5d6028f922ca4c5851a277fd41311c9e62d2c9492e1c4f3" {
     return test.fail("psk " + shown(psk));
   }
   let early = keyschedule.early_secret(keyschedule.Sha256, psk);
-  if (shown(early.secret) != "9b2188e9b2fc6d64d71dc329900e20bb41915000f678aa839cbb797cb7d8332c") {
+  if shown(early.secret) != "9b2188e9b2fc6d64d71dc329900e20bb41915000f678aa839cbb797cb7d8332c" {
     return test.fail("early secret " + shown(early.secret));
   }
-  if (shown(early.binder_key()) != "69fe131a3bbad5d63c64eebcc30e395b9d8107726a13d074e389dbc8a4e47256") {
+  if shown(early.binder_key()) != "69fe131a3bbad5d63c64eebcc30e395b9d8107726a13d074e389dbc8a4e47256" {
     return test.fail("binder key " + shown(early.binder_key()));
   }
   // Derive-Secret(early, "c e traffic", SHA-256("fern")), computed with an
@@ -166,13 +166,13 @@ function aes_keys(secret: u8[]): string {
 function test_aes_128_traffic_keys(): test.TestOutcome {
   let hs = handshake(keyschedule.Sha256);
   let m = master(keyschedule.Sha256);
-  if (aes_keys(hs.server_traffic(th_hello(keyschedule.Sha256))) != "3fce516009c21727d0f2e4e86ee403bc 5d313eb2671276ee13000b30") {
+  if aes_keys(hs.server_traffic(th_hello(keyschedule.Sha256))) != "3fce516009c21727d0f2e4e86ee403bc 5d313eb2671276ee13000b30" {
     return test.fail("server handshake");
   }
-  if (aes_keys(hs.client_traffic(th_hello(keyschedule.Sha256))) != "dbfaa693d1762c5b666af5d950258d01 5bd3c71b836e0b76bb73265f") {
+  if aes_keys(hs.client_traffic(th_hello(keyschedule.Sha256))) != "dbfaa693d1762c5b666af5d950258d01 5bd3c71b836e0b76bb73265f" {
     return test.fail("client handshake");
   }
-  if (aes_keys(m.server_traffic(th_server_finished(keyschedule.Sha256))) != "9f02283b6c9c07efc26bb9f2ac92e356 cf782b88dd83549aadf1e984") {
+  if aes_keys(m.server_traffic(th_server_finished(keyschedule.Sha256))) != "9f02283b6c9c07efc26bb9f2ac92e356 cf782b88dd83549aadf1e984" {
     return test.fail("server application");
   }
   return test.assert_eq(aes_keys(m.client_traffic(th_server_finished(keyschedule.Sha256))), "17422dda596ed5d9acd890e3c63f5051 5b78923dee08579033e523d9");
@@ -181,7 +181,7 @@ function test_aes_128_traffic_keys(): test.TestOutcome {
 function test_chacha20_poly1305_traffic_keys(): test.TestOutcome {
   let suite = keyschedule.ChaCha20Poly1305Sha256;
   let s = keyschedule.traffic_keys(suite, handshake(keyschedule.Sha256).server_traffic(th_hello(keyschedule.Sha256)));
-  if (shown(s.key) + " " + shown(s.iv) != "ac70443f7fe3bdaf568b1dcdb0a7f3fea098bca189c3455ba41fcd9d488348a4 5d313eb2671276ee13000b30") {
+  if shown(s.key) + " " + shown(s.iv) != "ac70443f7fe3bdaf568b1dcdb0a7f3fea098bca189c3455ba41fcd9d488348a4 5d313eb2671276ee13000b30" {
     return test.fail("server handshake");
   }
   let c = keyschedule.traffic_keys(suite, master(keyschedule.Sha256).client_traffic(th_server_finished(keyschedule.Sha256)));
@@ -193,7 +193,7 @@ function suite_shape(s: keyschedule.CipherSuite): string {
 }
 
 function round_trip(code: i32): i32 {
-  match (keyschedule.cipher_suite(code)) {
+  match keyschedule.cipher_suite(code) {
     Some(s) => {
       return s.code();
     },
@@ -205,7 +205,7 @@ function round_trip(code: i32): i32 {
 }
 
 function test_cipher_suite(): test.TestOutcome {
-  if (round_trip(0x1301) != 0x1301 || round_trip(0x1302) != 0x1302 || round_trip(0x1303) != 0x1303 || round_trip(0x1304) != -1) {
+  if round_trip(0x1301) != 0x1301 || round_trip(0x1302) != 0x1302 || round_trip(0x1303) != 0x1303 || round_trip(0x1304) != -1 {
     return test.fail("codes");
   }
   return test.assert_eq(suite_shape(keyschedule.Aes128GcmSha256) + " " + suite_shape(keyschedule.Aes256GcmSha384) + " " + suite_shape(keyschedule.ChaCha20Poly1305Sha256), "32/16 48/32 32/32");
@@ -214,7 +214,7 @@ function test_cipher_suite(): test.TestOutcome {
 function test_finished(): test.TestOutcome {
   let hs = handshake(keyschedule.Sha256);
   let th = th_hello(keyschedule.Sha256);
-  if (shown(keyschedule.finished_verify_data(keyschedule.Sha256, hs.server_traffic(th), th_certificate_verify())) != "9b9b141d906337fbd2cbdce71df4deda4ab42c309572cb7fffee5454b78f0718") {
+  if shown(keyschedule.finished_verify_data(keyschedule.Sha256, hs.server_traffic(th), th_certificate_verify())) != "9b9b141d906337fbd2cbdce71df4deda4ab42c309572cb7fffee5454b78f0718" {
     return test.fail("server");
   }
   let cf = client_finished();
@@ -229,10 +229,10 @@ function test_verify_finished(): test.TestOutcome {
   let base = hs.client_traffic(th_hello(keyschedule.Sha256));
   let th = th_server_finished(keyschedule.Sha256);
   let good = part(client_finished(), 4, 36);
-  if (!keyschedule.verify_finished(keyschedule.Sha256, base, th, good)) {
+  if !keyschedule.verify_finished(keyschedule.Sha256, base, th, good) {
     return test.fail("the trace's verify_data is refused");
   }
-  if (keyschedule.verify_finished(keyschedule.Sha256, base, th, good.with(31, good[31] ^ 1 as u8))) {
+  if keyschedule.verify_finished(keyschedule.Sha256, base, th, good.with(31, good[31] ^ 1 as u8)) {
     return test.fail("a flipped bit is accepted");
   }
   return test.assert_false(keyschedule.verify_finished(keyschedule.Sha256, base, th, part(good, 0, 31)));
@@ -241,7 +241,7 @@ function test_verify_finished(): test.TestOutcome {
 function test_key_update(): test.TestOutcome {
   let c_ap = master(keyschedule.Sha256).client_traffic(th_server_finished(keyschedule.Sha256));
   let next = keyschedule.next_traffic_secret(keyschedule.Sha256, c_ap);
-  if (shown(next) != "fcdfcc72725aaee48bf64e4fd8b749cdbdbab39d90da0b26e2245ca6ea167207") {
+  if shown(next) != "fcdfcc72725aaee48bf64e4fd8b749cdbdbab39d90da0b26e2245ca6ea167207" {
     return test.fail("the next secret");
   }
   let k = keyschedule.traffic_keys(keyschedule.ChaCha20Poly1305Sha256, next);
@@ -250,14 +250,14 @@ function test_key_update(): test.TestOutcome {
 
 function test_sha384_handshake(): test.TestOutcome {
   let h = keyschedule.Sha384;
-  if (shown(th_hello(h)) + shown(th_server_finished(h)) + shown(th_client_finished(h)) != "53585189fd526863cc1afbe3eecb2ba95ac94ba13e94d41603ce79f074ee1c0ae3879807076c5273a1a880d310208c54" + "314d0b33fd340a44bc9dedb17165e28106d58a8d5a3c3a940d1328f3ca7089ecbbcbf06f718f6a41c9b5d8b7fca3b7a4" + "cf3c5d2aed47704e3eec0776636f226c2270448027d0ea08b779434cbf74a66d4fec05ee7c61a376252e6a00cebe3baf") {
+  if shown(th_hello(h)) + shown(th_server_finished(h)) + shown(th_client_finished(h)) != "53585189fd526863cc1afbe3eecb2ba95ac94ba13e94d41603ce79f074ee1c0ae3879807076c5273a1a880d310208c54" + "314d0b33fd340a44bc9dedb17165e28106d58a8d5a3c3a940d1328f3ca7089ecbbcbf06f718f6a41c9b5d8b7fca3b7a4" + "cf3c5d2aed47704e3eec0776636f226c2270448027d0ea08b779434cbf74a66d4fec05ee7c61a376252e6a00cebe3baf" {
     return test.fail("transcript hashes");
   }
-  if (shown(keyschedule.early_secret(h, []).secret) != "7ee8206f5570023e6dc7519eb1073bc4e791ad37b5c382aa10ba18e2357e716971f9362f2c2fe2a76bfd78dfec4ea9b5") {
+  if shown(keyschedule.early_secret(h, []).secret) != "7ee8206f5570023e6dc7519eb1073bc4e791ad37b5c382aa10ba18e2357e716971f9362f2c2fe2a76bfd78dfec4ea9b5" {
     return test.fail("early secret");
   }
   let hs = handshake(h);
-  if (shown(hs.secret) != "984e65f4ea6ac0dece14762ac3752b71867a045c60d3fe7808b31949d2ce27d3142e6da6d92a68437f77c26509ce0b2b") {
+  if shown(hs.secret) != "984e65f4ea6ac0dece14762ac3752b71867a045c60d3fe7808b31949d2ce27d3142e6da6d92a68437f77c26509ce0b2b" {
     return test.fail("handshake secret");
   }
   return test.assert_eq(shown(hs.client_traffic(th_hello(h))) + shown(hs.server_traffic(th_hello(h))), "29577dc122959b0e087c1eedb7a81bf2bf2cafb97c8bccc06536230567a8d85e734a0fb1da5926e4d83a58989fdab7c6" + "25351eb01a5c05cb096c6810d72fedf4735d48c878ee62ed44187b3fb6b57feba5c7f3b2fb622c28acb964ac70dba494");
@@ -266,11 +266,11 @@ function test_sha384_handshake(): test.TestOutcome {
 function test_sha384_master(): test.TestOutcome {
   let h = keyschedule.Sha384;
   let m = master(h);
-  if (shown(m.secret) != "2915f95014de3957dad1c2764430fa490ffbe027a09be69e4da30a27969b40081308dbd17cb65a35332215cfc8cf4a2f") {
+  if shown(m.secret) != "2915f95014de3957dad1c2764430fa490ffbe027a09be69e4da30a27969b40081308dbd17cb65a35332215cfc8cf4a2f" {
     return test.fail("master secret");
   }
   let th = th_server_finished(h);
-  if (shown(m.client_traffic(th)) + shown(m.server_traffic(th)) != "bbafec3b0ca7533f456f73d389ef910ec44f2c6fa5dc2e112a4414b6752a1d00ddf6d0ce9b6dd4b111e191562ed967be" + "9aabfb28a3106d6af28555d12ee08fb6b233680580a2a2b7df5cce8742aeba5f8cc14daf944fa21ab06a713deaf829a7") {
+  if shown(m.client_traffic(th)) + shown(m.server_traffic(th)) != "bbafec3b0ca7533f456f73d389ef910ec44f2c6fa5dc2e112a4414b6752a1d00ddf6d0ce9b6dd4b111e191562ed967be" + "9aabfb28a3106d6af28555d12ee08fb6b233680580a2a2b7df5cce8742aeba5f8cc14daf944fa21ab06a713deaf829a7" {
     return test.fail("application traffic secrets");
   }
   return test.assert_eq(shown(m.exporter(th)) + shown(m.resumption(th_client_finished(h))), "b496a8cef4fbd4a75ad8209682639a7278810704c35f3457c6775104d3ca14eb74045acf4d9a30446e4f164a7cf3d42c" + "39419dc4397778d9772a6a75429fdc3fc3f12b28ddda960fd2e717d0c1a710e97dd9ccc5437cd864ff8b4f9e3d66ae6d");
@@ -280,10 +280,10 @@ function test_sha384_traffic(): test.TestOutcome {
   let h = keyschedule.Sha384;
   let th = th_server_finished(h);
   let k = keyschedule.traffic_keys(keyschedule.Aes256GcmSha384, master(h).server_traffic(th));
-  if (shown(k.key) + " " + shown(k.iv) != "c662148873b603bd489063ed551439ecdc8723af4addab36f6bd119a221e5a35 290f1d18cef19ec9685d2da8") {
+  if shown(k.key) + " " + shown(k.iv) != "c662148873b603bd489063ed551439ecdc8723af4addab36f6bd119a221e5a35 290f1d18cef19ec9685d2da8" {
     return test.fail("traffic key and iv");
   }
-  if (shown(keyschedule.next_traffic_secret(h, master(h).client_traffic(th))) != "b0b16e4f620fefa7edc022e6ea7481ef1aa3bf78fa9427124d72b7a23b67b587c41c7351cfdc0e329f36c4906189c219") {
+  if shown(keyschedule.next_traffic_secret(h, master(h).client_traffic(th))) != "b0b16e4f620fefa7edc022e6ea7481ef1aa3bf78fa9427124d72b7a23b67b587c41c7351cfdc0e329f36c4906189c219" {
     return test.fail("key update");
   }
   return test.assert_eq(shown(keyschedule.finished_verify_data(h, handshake(h).client_traffic(th_hello(h)), th)), "8bfd3c26a00c3b1e4eb27138c929fc45783dc2c1a182bfe5d9d83fc296894e2c1d51bdb3fc39733d7deff854587f3c4e");
@@ -313,7 +313,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

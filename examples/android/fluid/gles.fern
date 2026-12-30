@@ -190,7 +190,7 @@ function read_pixels(x: i32, y: i32, width: i32, height: i32, format: i32, kind:
 // log of the compiler goes to the log of the app.
 pub function shader(kind: i32, source: string): i32 {
   let id = create_shader(kind);
-  if (id == 0) {
+  if id == 0 {
     return 0;
   }
   unsafe {
@@ -204,7 +204,7 @@ pub function shader(kind: i32, source: string): i32 {
     let ok = __load_i32(list + 8 as usize) != 0;
     __free(list, 16);
     jni.free_buffer(text);
-    if (!ok) {
+    if !ok {
       log.warn("fluid: shader: " + info_log(id));
       delete_shader(id);
       return 0;
@@ -221,7 +221,7 @@ function info_log(id: i32): string {
     __store_u8(buf, 0);
     shader_info_log(id, 512, 0 as usize, buf);
     let i = 0;
-    while (i < 511 && __load_u8(buf + i as usize) != 0) {
+    while i < 511 && __load_u8(buf + i as usize) != 0 {
       bytes = bytes.append(__load_u8(buf + i as usize) as u8);
       i += 1;
     }
@@ -233,7 +233,7 @@ function info_log(id: i32): string {
 // The program of the two shaders, with the attribute `attribute` at index
 // 0, or 0 when it does not link.
 pub function program(vertex: i32, fragment: i32, attribute: string): i32 {
-  if (vertex == 0 || fragment == 0) {
+  if vertex == 0 || fragment == 0 {
     return 0;
   }
   let id = create_program();
@@ -249,7 +249,7 @@ pub function program(vertex: i32, fragment: i32, attribute: string): i32 {
     program_iv(id, LINK_STATUS, out);
     let ok = __load_i32(out) != 0;
     __free(out, 8);
-    if (!ok) {
+    if !ok {
       delete_program(id);
       return 0;
     }
@@ -289,7 +289,7 @@ pub function texture(width: i32, height: i32, inner: i32, format: i32, kind: i32
 }
 
 pub function delete_texture(id: i32): () {
-  if (id == 0) {
+  if id == 0 {
     return;
   }
   unsafe {
@@ -323,7 +323,7 @@ pub function discard(id: i32): () {
   unsafe {
     let list: usize = __alloc(8);
     // GL_COLOR for the framebuffer of the window, else GL_COLOR_ATTACHMENT0.
-    if (id == 0) {
+    if id == 0 {
       __store_i32(list, 6144);
     } else {
       __store_i32(list, COLOR_ATTACHMENT0);
@@ -334,7 +334,7 @@ pub function discard(id: i32): () {
 }
 
 pub function delete_framebuffer(id: i32): () {
-  if (id == 0) {
+  if id == 0 {
     return;
   }
   unsafe {

@@ -52,11 +52,11 @@ pub function nearest(x: f32): i32 {
 pub function inner_product(x: [f32], xa: i32, y: [f32], ya: i32, count: i32): f64 {
   let sum = 0.0;
   let i = 0;
-  while (i < count - 3) {
+  while i < count - 3 {
     sum += x[xa + i] as f64 * (y[ya + i] as f64) + x[xa + i + 1] as f64 * (y[ya + i + 1] as f64) + x[xa + i + 2] as f64 * (y[ya + i + 2] as f64) + x[xa + i + 3] as f64 * (y[ya + i + 3] as f64);
     i += 4;
   }
-  while (i < count) {
+  while i < count {
     sum += x[xa + i] as f64 * (y[ya + i] as f64);
     i += 1;
   }
@@ -118,8 +118,8 @@ pub function warped_autocorrelation(x: [f32], warping: f32, order: i32): f32[] {
 pub function sine_window(own out: f32[], x: [f32], at: i32, count: i32, falling: bool): f32[] {
   let step = 3.1415926536f32 / ((count + 1) as f32);
   let c = 2.0f32 - step * step;
-  let s0 = if (falling) { 1.0f32 } else { 0.0f32 };
-  let s1 = if (falling) { 0.5f32 * c } else { step };
+  let s0 = if falling { 1.0f32 } else { 0.0f32 };
+  let s1 = if falling { 0.5f32 * c } else { step };
   for k in 0..count / 4 {
     let i = at + 4 * k;
     out = out.append(x[i] * 0.5f32 * (s0 + s1)).append(x[i + 1] * s1);
@@ -138,7 +138,7 @@ pub function residual(x: [f32], at: i32, coefficients: [f32], count: i32): f32[]
   let i = at + order;
   // Four values at one time, each with its products in the order of the loop
   // below, so the results are the same.
-  while (i + 4 <= at + count) {
+  while i + 4 <= at + count {
     let prediction = __f32x4_load_view(x, i - 1) * __f32x4_splat(coefficients[0]);
     for j in 1..order {
       prediction += __f32x4_load_view(x, i - 1 - j) * __f32x4_splat(coefficients[j]);
@@ -147,7 +147,7 @@ pub function residual(x: [f32], at: i32, coefficients: [f32], count: i32): f32[]
     out = out.append(__f32x4_lane(v, 0)).append(__f32x4_lane(v, 1)).append(__f32x4_lane(v, 2)).append(__f32x4_lane(v, 3));
     i += 4;
   }
-  while (i < at + count) {
+  while i < at + count {
     let prediction = x[i - 1] * coefficients[0];
     for j in 1..order {
       prediction += x[i - 1 - j] * coefficients[j];
@@ -184,7 +184,7 @@ pub function schur(correlation: [f32], order: i32): (f32[], f32) {
   let out: f32[] = [];
   for k in 0..order {
     let floor = 1.0e-9f32 as f64;
-    let reflection = -a[k + 1] / (if (b[0] > floor) { b[0] } else { floor });
+    let reflection = -a[k + 1] / (if b[0] > floor { b[0] } else { floor });
     out = out.append(reflection as f32);
     for n in 0..order - k {
       let x = a[n + k + 1];
@@ -282,7 +282,7 @@ function raise_order(own filter: f64[], n: i32, reflection: f64): f64[] {
 function negated(filter: [f64], order: i32): f32[] {
   let out: f32[] = [];
   for k in 0..order {
-    out = out.append(if (k < filter.len()) { (-filter[k]) as f32 } else { -0.0f32 });
+    out = out.append(if k < filter.len() { (-filter[k]) as f32 } else { -0.0f32 });
   }
   return out;
 }
@@ -308,9 +308,9 @@ pub function burg(x: [f32], at: i32, min_inverse_gain: f32, length: i32, blocks:
     rows = next_rows(rows, x, at, length, blocks, n, filter);
     let (reflection, cross) = reflection_of(rows, n, filter);
     let next = inverse_gain * (1.0 - reflection * reflection);
-    if (next <= floor) {
+    if next <= floor {
       let limit = (1.0 - floor / inverse_gain).sqrt();
-      filter = raise_order(filter, n, if (cross > 0.0) { -limit } else { limit });
+      filter = raise_order(filter, n, if cross > 0.0 { -limit } else { limit });
       for s in 0..blocks {
         total -= energy(x, at + s * length, order);
       }

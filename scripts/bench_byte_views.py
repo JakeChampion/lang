@@ -25,7 +25,7 @@ function main(): i32 {
   let s: string = "abcdefghijklmnop".repeat(256);
   let total: i64 = 0;
   let i: i32 = 0;
-  while (i < n) { total = total + (read(s, i & 1) as i64); i = i + 1; }
+  while i < n { total = total + (read(s, i & 1) as i64); i = i + 1; }
   print(total);
   return 0;
 }

@@ -24,7 +24,7 @@ function app_main(ctx: usize): usize {
 
 function step(own s: App, e: android.Event): App {
   if let android.Posted(kind, _) = e {
-    if (kind == android.FRONT) {
+    if kind == android.FRONT {
       log.warn("activities: front " + android.activity_name(s.ctx));
     }
   }
@@ -32,7 +32,7 @@ function step(own s: App, e: android.Event): App {
     log.warn("activities: window " + android.activity_name(s.ctx));
   }
   if let android.Key(code, action) = e {
-    if (code == 4 && action == 1) {
+    if code == 4 && action == 1 {
       android.finish(s.ctx);
     }
   }
