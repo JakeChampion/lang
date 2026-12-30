@@ -2466,6 +2466,7 @@ struct Queries {
   keyed: Cell[KeyedScope],
   // None until the first step.
   steps: Cell[Option[ScopeSteps]],
+  firsts: Cell[FirstEntries],
 }
 
 // The scope `made` is the scope `from` with the binding sites `keys`, each by
@@ -2473,7 +2474,7 @@ struct Queries {
 struct KeyedScope { from: i32, keys: i32, made: i32 }
 
 function new_queries(): Queries {
-  return Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), keyed: cell_new(KeyedScope { from: 0, keys: 0, made: 0 }), steps: cell_new(None) };
+  return Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), keyed: cell_new(KeyedScope { from: 0, keys: 0, made: 0 }), steps: cell_new(None), firsts: cell_new(no_first_entries()) };
 }
 
 function next_scope_id(q: Queries): i32 {
@@ -4155,62 +4156,125 @@ function structural_key_element(t: typeinfo.Type): bool {
 // A map literal takes the type of a Map place that its first entry fits. A
 // later entry that does not fit is an E045 of that entry.
 function mlit_first_entry_fits(e: ast.Expr, want: typeinfo.TypeMap, s: Scope): bool {
-  let keys = mlit_column(e, 0);
-  let values = mlit_column(e, 1);
-  return keys.len() > 0 && settles_or_assignable(keys[0], want.key, s) && settles_or_assignable(values[0], want.value, s);
+  let ast.ExprCall(c) = first_entry_of(e, s).unwrap_or(e) else {
+    return false;
+  };
+  return c.args.len() == 2 && settles_or_assignable(c.args[0], want.key, s) && settles_or_assignable(c.args[1], want.value, s);
 }
 
 function mlit_is_desugared(e: ast.Expr): bool {
-  match e {
-    ast.ExprCall(c) => {
-      if c.line != 0 || c.col != 0 {
-        return false;
+  if let ast.ExprCall(c) = e {
+    return literal_insert(c);
+  }
+  return false;
+}
+
+// literal_insert is true when c is an entry of a map literal. The parser gives
+// no position to that call, and each other call of `insert` has one.
+function literal_insert(c: ast.ExprCall): bool {
+  if c.line != 0 || c.col != 0 {
+    return false;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return fa.field == "insert";
+  }
+  return false;
+}
+
+// FirstEntries holds the call of the first entry for each entry of the long map
+// literals. The key is the address of the call of an entry. The table keeps
+// that call, so no other call gets its address.
+struct FirstEntries {
+  // As in QueryMemo.
+  head: i32[],
+  next: i32[],
+  hashes: i32[],
+  entries: ast.ExprCall[],
+  firsts: ast.Expr[],
+  // The number of a scope where no entry from the first to this one has a
+  // generic call for its value, or -1.
+  plain: i32[],
+}
+
+const FIRST_ENTRIES_LIMIT: i32 = 65536;
+
+// A walk of this number of entries costs less than the table.
+const SHORT_LITERAL: i32 = 16;
+
+function no_first_entries(): FirstEntries {
+  return FirstEntries { head: [], next: [], hashes: [], entries: [], firsts: [], plain: [] };
+}
+
+function call_address(c: ast.ExprCall): usize {
+  unsafe {
+    return c as usize;
+  }
+}
+
+function first_entry_hash(at: usize): i32 {
+  return (at >> 4 & 1073741823) as i32;
+}
+
+// index_of is the index of the entry c in the table, or -1.
+function (m: FirstEntries) index_of(c: ast.ExprCall): i32 {
+  if m.head.len() == 0 {
+    return -1;
+  }
+  let at = call_address(c);
+  let i = m.head[first_entry_hash(at) & m.head.len() - 1] - 1;
+  while i >= 0 && call_address(m.entries[i]) != at {
+    i = m.next[i];
+  }
+  return i;
+}
+
+function (m: FirstEntries) find(c: ast.ExprCall): Option[ast.Expr] {
+  let i = m.index_of(c);
+  if i < 0 {
+    return None;
+  }
+  return Some(m.firsts[i]);
+}
+
+function first_entries_with(own m: FirstEntries, c: ast.ExprCall, first: ast.Expr): FirstEntries {
+  let h = first_entry_hash(call_address(c));
+  let (head, next) = with_bucket_entry(m.head, m.next, m.hashes, h);
+  return FirstEntries { head: head, next: next, hashes: m.hashes.append(h), entries: m.entries.append(c), firsts: m.firsts.append(first), plain: m.plain.append(-1) };
+}
+
+// first_entry_of is the call of the first entry of the map literal whose last
+// entry is e. It is None when e is that call, or when e is not a map literal.
+function first_entry_of(e: ast.Expr, s: Scope): Option[ast.Expr] {
+  let table = s.unions.queries.firsts;
+  let walked: ast.ExprCall[] = [];
+  let found: Option[ast.Expr] = None;
+  let at = e;
+  while found.is_none() {
+    let ast.ExprCall(c) = at else {
+      return None;
+    };
+    if !literal_insert(c) {
+      return None;
+    }
+    let ast.ExprFieldAccess(fa) = c.callee else {
+      return None;
+    };
+    found = if first_entry(fa.obj) { Some(fa.obj) } else { table.get().find(c) };
+    walked = walked.append(c);
+    at = fa.obj;
+  }
+  if walked.len() > SHORT_LITERAL {
+    if let Some(first) = found {
+      let m = if table.get().entries.len() < FIRST_ENTRIES_LIMIT { table.get() } else { no_first_entries() };
+      // The cell gives up the table, so the arrays of the table grow in place.
+      table.set(no_first_entries());
+      for c in walked {
+        m = first_entries_with(m, c, first);
       }
-      match c.callee {
-        ast.ExprFieldAccess(fa) => {
-          if fa.field != "insert" {
-            return false;
-          }
-          if mlit_is_base(fa.obj) {
-            return true;
-          }
-          return mlit_is_desugared(fa.obj);
-        },
-        _ => {
-          return false;
-        }
-      }
-    },
-    _ => {
-      return false;
+      table.set(m);
     }
   }
-}
-
-function literal_insert(c: ast.ExprCall): bool {
-  return c.line == 0 && c.col == 0 && mlit_is_desugared(ast.ExprCall(c));
-}
-
-// at_first_entry is what read gives for the call of the first entry of the map
-// literal whose last entry is e. It is None when e is that call, or when e is
-// not a map literal.
-function at_first_entry[T](e: ast.Expr, read: (ast.Expr) => T): Option[T] {
-  let ast.ExprCall(c) = e else {
-    return None;
-  };
-  if c.line != 0 || c.col != 0 {
-    return None;
-  }
-  let ast.ExprFieldAccess(fa) = c.callee else {
-    return None;
-  };
-  if fa.field != "insert" {
-    return None;
-  }
-  if first_entry(fa.obj) {
-    return Some(read(fa.obj));
-  }
-  return at_first_entry(fa.obj, read);
+  return found;
 }
 
 // first_entry is true when e is the call of the first entry of a map literal.
@@ -4229,7 +4293,7 @@ function literal_type(c: ast.ExprCall, s: Scope): Option[typeinfo.Type] {
   if c.line != 0 {
     return None;
   }
-  let t = at_first_entry(ast.ExprCall(c), (first: ast.Expr): typeinfo.Type => check_expr(first, s))?;
+  let t = check_expr(first_entry_of(ast.ExprCall(c), s)?, s);
   if let typeinfo.TypeMap(_) = t {
     if !type_contains_unknown(t) && !open_call(t) && !open_value(t) && !mentions_foreign_type_variable(t, s) {
       return Some(t);
@@ -51385,17 +51449,59 @@ function variant_ctor_call(c: ast.ExprCall, s: Scope): bool {
 // mlit_generic_entry is true when e is a map literal with an entry that is a
 // call of a generic function with no type arguments.
 function mlit_generic_entry(e: ast.Expr, s: Scope): bool {
-  if !mlit_is_desugared(e) {
-    return false;
-  }
-  for k in 0..2 {
-    for entry in mlit_column(e, k) {
-      if generic_call_value(entry, s) {
-        return true;
-      }
+  let table = s.unions.queries.firsts;
+  let at = e;
+  while true {
+    let ast.ExprCall(c) = at else {
+      break;
+    };
+    let ast.ExprFieldAccess(fa) = c.callee else {
+      break;
+    };
+    if !literal_insert(c) || known_plain(table.get(), c, s) {
+      break;
     }
+    if any_generic_call_value(c.args, s) {
+      return true;
+    }
+    at = fa.obj;
   }
+  mark_plain(e, s);
   return false;
+}
+
+// Whether scope s knows that no entry from c down to the first is a generic
+// call.
+function known_plain(m: FirstEntries, c: ast.ExprCall, s: Scope): bool {
+  let i = m.index_of(c);
+  return i >= 0 && m.plain[i] == s.id;
+}
+
+// Records in the table that no entry of the map literal e is a generic call.
+function mark_plain(e: ast.Expr, s: Scope): () {
+  let table = s.unions.queries.firsts;
+  let m = table.get();
+  // The cell gives up the table, so the array of the table changes in place.
+  table.set(no_first_entries());
+  let plain = m.plain;
+  let at = e;
+  while true {
+    let ast.ExprCall(c) = at else {
+      break;
+    };
+    let ast.ExprFieldAccess(fa) = c.callee else {
+      break;
+    };
+    let i = m.index_of(c);
+    if !literal_insert(c) || i >= 0 && plain[i] == s.id {
+      break;
+    }
+    if i >= 0 {
+      plain = plain.with(i, s.id);
+    }
+    at = fa.obj;
+  }
+  table.set(FirstEntries { ...m, plain: plain });
 }
 
 // stamped_map_literal is the map literal e with each entry stamped at the
@@ -54499,8 +54605,10 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: bool): (type
     return (none, false);
   };
   // An entry on a receiver that is not open is not open.
-  if !at_first_entry(e, (first: ast.Expr): bool => open_call_type_with(first, s, open_args_bind).1).unwrap_or(true) {
-    return (none, false);
+  if let Some(first) = first_entry_of(e, s) {
+    if !open_call_type_with(first, s, open_args_bind).1 {
+      return (none, false);
+    }
   }
   let q = if open_args_bind { AskOpenCall } else { AskHeldOpenCall };
   let (known, kept, kept_found, _) = memo_read(s, q, c, none);
