@@ -20935,7 +20935,6 @@ function call_subject(c: ast.ExprCall): string {
   }
 }
 
-// A Map or a Cell has methods but no fields.
 // A Map or a Cell has methods and no fields.
 function (s: Scope) handle_member_diag(handle: string, member: string, recv: typeinfo.Type, line: i32, col: i32): util.Diag {
   return dg_at("E043", s.unknown_method_message(handle, member, type_label(recv), recv), line, col);
@@ -21737,6 +21736,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       if (ar.view) {
         arr_label = "slice";
       }
+      let abw = array_builtin_arity(mfa.field, ar.view);
       let avk = 0;
       if (ar.view) {
         avk = 1;
@@ -21749,11 +21749,12 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         if (c.args.len() == asig.param_types.len()) {
           out = util.append_diags(out, method_arg_diags(c, mfa.field, asig, recv, s));
           out = util.append_diags(out, method_type_arg_diags(c, mfa.field, asig, recv, s));
+        } else if (abw < 0) {
+          out = util.append_diags(out, method_arity_diags(c, mfa.field, asig.param_types.len()));
         }
       }
-      let abw = array_builtin_arity(mfa.field, ar.view);
-      if (abw >= 0 && c.args.len() != abw) {
-        out = out.append(dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", abw, c.args.len(), "argument"), c.line, c.col));
+      if (abw >= 0) {
+        out = util.append_diags(out, method_arity_diags(c, mfa.field, abw));
       }
     },
     typeinfo.TypeMap(mt) => {
