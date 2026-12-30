@@ -1,0 +1,14 @@
+import "core/cmp";
+
+@derive(cmp.Display)
+struct Row { ids: i32[] }
+
+@derive(cmp.Display)
+struct Maybe { name: Option[string] }
+
+@derive(cmp.Display)
+enum Shape { Pair((i32, i32)), None }
+
+function main(): i32 {
+  return 0;
+}

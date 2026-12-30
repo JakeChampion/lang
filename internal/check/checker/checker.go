@@ -4127,7 +4127,7 @@ func sigMatches(sig *ast.FuncType, want []ast.Type, wantRet ast.Type) bool {
 const cmpImport = "`import \"core/cmp\";`"
 
 // cmpHint says where a cmp trait for t can come from. core/cmp implements Eq,
-// Ord and Hash for Option, Result, owned arrays and tuples when their parts
+// Ord, Hash and Debug for Option, Result, owned arrays and tuples when their parts
 // do, so the hint moves to the first part that is not a scalar, or else asks
 // for the import. A type that no module can implement the trait for gets
 // advice on its parts, not an impl that the orphan rule refuses.
@@ -4373,22 +4373,62 @@ func (dc *deriveConf) conforms(td *ast.TraitDecl, dn, tn string) bool {
 	return required
 }
 
-// deriveFieldGap finds the first field whose type does not implement dn. The
-// last result says that no module can implement dn for that type.
-func (dc *deriveConf) deriveFieldGap(td *ast.TraitDecl, dn string, labels []string, types []ast.Type, typeParams []string) (string, string, bool, bool) {
-	for i, t := range types {
-		if _, fn := t.(*ast.FuncType); fn {
-			return labels[i], t.String(), true, true
-		}
-		tn, ok := methodTypeName(t)
-		if !ok || slices.Contains(typeParams, tn) {
-			continue
-		}
-		if !dc.conforms(td, dn, tn) {
-			return labels[i], tn, true, tn == "Map" || tn == "Cell"
+// A deriveGap says why a field of a @derive does not implement the trait. part
+// is the type that has no impl: the type of the field, or a type in it.
+type deriveGap struct {
+	label  string
+	field  ast.Type
+	part   ast.Type
+	sealed bool
+}
+
+// typeGap finds the type in t that does not implement dn. The last result
+// says that no module can implement dn for that type. An array, an Option, a
+// Result and a tuple implement Eq, Ord, Hash and Debug when their parts do,
+// and no module can implement Display for them.
+func (dc *deriveConf) typeGap(td *ast.TraitDecl, dn, kind string, t ast.Type, typeParams []string) (ast.Type, bool) {
+	if _, fn := t.(*ast.FuncType); fn {
+		return t, true
+	}
+	if parts, ok := cmpParts(t); ok {
+		switch kind {
+		case "Display":
+			return t, true
+		case "Eq", "Ord", "Hash", "Debug":
+			for _, part := range parts {
+				if bad, sealed := dc.typeGap(td, dn, kind, part, typeParams); bad != nil {
+					return bad, sealed
+				}
+			}
+			return nil, false
 		}
 	}
-	return "", "", false, false
+	tn, ok := methodTypeName(t)
+	if !ok || slices.Contains(typeParams, tn) || dc.conforms(td, dn, tn) {
+		return nil, false
+	}
+	return t, tn == "Map" || tn == "Cell"
+}
+
+// deriveFieldGap finds the first field whose type does not implement dn.
+func (dc *deriveConf) deriveFieldGap(td *ast.TraitDecl, dn, kind string, labels []string, types []ast.Type, typeParams []string) (deriveGap, bool) {
+	for i, t := range types {
+		if part, sealed := dc.typeGap(td, dn, kind, t, typeParams); part != nil {
+			return deriveGap{label: labels[i], field: t, part: part, sealed: sealed}, true
+		}
+	}
+	return deriveGap{}, false
+}
+
+// deriveTypeLabel names t in an E021 of a @derive: the name of a struct or an
+// enum without its type arguments, and each other type as written.
+func deriveTypeLabel(t ast.Type) string {
+	if _, structural := cmpParts(t); !structural {
+		if tn, ok := methodTypeName(t); ok {
+			return demangle(tn)
+		}
+	}
+	return t.String()
 }
 
 func (c *checker) preCheckDeriveFields(dc *deriveConf, td *ast.TraitDecl, dn, kind, what string, p ast.Position, labels []string, types []ast.Type, typeParams []string) bool {
@@ -4398,17 +4438,23 @@ func (c *checker) preCheckDeriveFields(dc *deriveConf, td *ast.TraitDecl, dn, ki
 	if kind == "Default" {
 		labels, types = nominalFields(labels, types)
 	}
-	label, tn, bad, sealed := dc.deriveFieldGap(td, dn, labels, types, typeParams)
+	gap, bad := dc.deriveFieldGap(td, dn, kind, labels, types, typeParams)
 	if !bad {
 		return false
 	}
-	if sealed {
+	field := deriveTypeLabel(gap.field)
+	switch {
+	case gap.sealed:
 		c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s, and no module can implement it for that type — remove the derive",
-			demangle(dn), demangle(what), label, demangle(tn), demangle(dn))
-		return true
+			demangle(dn), demangle(what), gap.label, field, demangle(dn))
+	case !ast.Equal(gap.part, gap.field):
+		part := deriveTypeLabel(gap.part)
+		c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s, because its part %s does not — add `impl %s for %s` (or remove the derive)",
+			demangle(dn), demangle(what), gap.label, field, demangle(dn), part, demangle(dn), part)
+	default:
+		c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s — add `impl %s for %s` (or remove the derive)",
+			demangle(dn), demangle(what), gap.label, field, demangle(dn), demangle(dn), field)
 	}
-	c.errfCode(p, "E021", "cannot @derive(%s) for %s: %s of type %s does not implement %s — add `impl %s for %s` (or remove the derive)",
-		demangle(dn), demangle(what), label, demangle(tn), demangle(dn), demangle(dn), demangle(tn))
 	return true
 }
 
@@ -4416,6 +4462,9 @@ func nominalFields(labels []string, types []ast.Type) ([]string, []ast.Type) {
 	var ls []string
 	var ts []ast.Type
 	for i, t := range types {
+		if _, structural := cmpParts(t); structural {
+			continue
+		}
 		switch t.(type) {
 		case ast.StructType, ast.EnumType:
 			ls = append(ls, labels[i])
@@ -5347,6 +5396,9 @@ func synthEnumHash(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 }
 
 func defaultDeriveExpr(t ast.Type) (ast.Expr, bool) {
+	if _, structural := cmpParts(t); structural {
+		return nil, false
+	}
 	switch ft := t.(type) {
 	case ast.NumberType:
 		return &ast.NumberLit{}, true

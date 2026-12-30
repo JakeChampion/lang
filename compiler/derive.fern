@@ -1,6 +1,7 @@
 import "std/string";
 import "./ast";
 import "./astbuild";
+import "./typeref";
 import "./util";
 
 function dv_self_field(f: string): ast.Expr {
@@ -580,20 +581,21 @@ function synth_enum_json_derive(kind: string, ename: string, type_params: string
   return funcs;
 }
 
-function dv_default_derivable(t: string): bool {
-  if dv_is_scalar(t) {
+// A number, a bool, a string, a struct, an enum and a type parameter have a
+// default. An array, a view, a tuple, a function, a char, an Option, a Result,
+// a Map and a Cell have none.
+pub function dv_default_derivable(t: string): bool {
+  if dv_is_scalar(t) || t == "usize" {
     return true;
   }
-  if t.len() == 0 || t == "str" {
+  if t.len() == 0 || t == "str" || t == "char" || t == "fn" || t == "()" {
     return false;
   }
-  for i in 0..t.len() {
-    let c = t[i] as i32;
-    if c == 91 || c == 93 || c == 40 || c == 41 || c == 44 || c == 32 {
-      return false;
-    }
+  let r = typeref.parse_type_ref(t);
+  if r.array_depth > 0 || r.is_view || r.is_tuple || r.is_fn {
+    return false;
   }
-  return true;
+  return r.base != "Option" && r.base != "Result" && r.base != "Map" && r.base != "Cell";
 }
 
 function dv_eq_expr(ty: string, lhs: ast.Expr, rhs: ast.Expr): ast.Expr {
@@ -868,7 +870,7 @@ pub function dv_default_expr(t: string): ast.Expr {
   if t == "f32" || t == "f64" {
     return astbuild.e_number("0.0", t, true);
   }
-  if dv_is_scalar(t) {
+  if dv_is_scalar(t) || t == "usize" {
     return astbuild.e_number("0", t, false);
   }
   let noargs: ast.Expr[] = [];

@@ -47973,6 +47973,49 @@ function derive_field_sealed(raw: string): bool {
   return r.array_depth == 0 && (r.is_fn || r.base == "Map" || r.base == "Cell");
 }
 
+// An array, an Option, a Result and a tuple implement Eq, Ord, Hash and Debug
+// when their parts do. No module can implement Display for them.
+function derive_structural(r: typeref.TypeRef): bool {
+  if r.is_view {
+    return false;
+  }
+  if r.array_depth > 0 {
+    return true;
+  }
+  return !r.is_fn && (r.is_tuple || (r.base == "Option" || r.base == "Result") && r.args.len() > 0);
+}
+
+function derive_by_parts(kind: string): bool {
+  return kind == "Eq" || kind == "Ord" || kind == "Hash" || kind == "Debug" || kind == "Display";
+}
+
+// The type in `r` that does not implement the trait, and whether no module
+// can implement the trait for it. The name is empty when `r` has no gap.
+function derive_type_gap(mod: ast.Module, recv: util.NameIndex, tr: string, tidx: i32, kind: string, r: typeref.TypeRef, tps: string[]): (string, bool) {
+  let spelling = typeref.render_type_ref(r);
+  if derive_structural(r) {
+    if kind == "Display" {
+      return (spelling, true);
+    }
+    let parts = if r.array_depth > 0 { [typeref.elem_type_ref(r)] } else { r.args };
+    for part in parts {
+      let (bad, sealed) = derive_type_gap(mod, recv, tr, tidx, kind, part, tps);
+      if bad.len() > 0 {
+        return (bad, sealed);
+      }
+    }
+    return ("", false);
+  }
+  if r.is_fn || derive_field_sealed(spelling) {
+    return (spelling, true);
+  }
+  let fty = receiver_namespace(spelling);
+  if !name_in(fty, tps) && e021_derive_field_known(mod, fty) && !e021_derive_conforms(mod, recv, tr, tidx, fty) {
+    return (fty, false);
+  }
+  return ("", false);
+}
+
 function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
   let kind = typeref.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
@@ -48005,6 +48048,19 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
     }
   }
   for fi in 0..ctys.len() {
+    let fref = typeref.parse_type_ref(ctys[fi]);
+    if derive_by_parts(kind) && derive_structural(fref) {
+      let (bad, sealed) = derive_type_gap(mod, recv, tr, tidx, kind, fref, tps);
+      let head = "cannot @derive(" + tr + ") for " + tname + ": " + labels[fi] + " of type " + util.show_type_vars(ctys[fi]) + " does not implement " + tr;
+      if sealed {
+        return [dg_at("E021", head + ", and no module can implement it for that type — remove the derive", ln, cl)];
+      }
+      if bad.len() > 0 {
+        let part = util.demangle(bad);
+        return [dg_at("E021", head + ", because its part " + part + " does not — add `impl " + tr + " for " + part + "` (or remove the derive)", ln, cl)];
+      }
+      continue;
+    }
     let fty = receiver_namespace(ctys[fi]);
     if kind != "Default" && derive_field_sealed(ctys[fi]) {
       let shown = ctys[fi];
@@ -48061,10 +48117,28 @@ function derive_body_suppressed(fn: ast.FuncDecl, keys: string[]): bool {
   return name_in(fn.receiver_type + "." + fn.name, keys);
 }
 
+// The name and the type of the first of `fields` that has no default. The
+// type is empty when each field has one.
+function default_gap(fields: ast.StructFieldDecl[]): (string, string) {
+  for field in fields {
+    if !derive.dv_default_derivable(field.type_name) {
+      return (field.name, util.show_type_vars(derive_field_text(field)));
+    }
+  }
+  return ("", "");
+}
+
+// The type of a field as the source has it. A function type has the name
+// `fn` in the declaration, and an array of functions the name `fn[]`.
 function derive_field_text(field: ast.StructFieldDecl): string {
-  if field.type_name != "fn" {
+  let name = field.type_name;
+  while typeref.type_ends_arr(name) {
+    name = slice_unchecked(name, 0, name.len() - 2).to_owned();
+  }
+  if name != "fn" {
     return field.type_name;
   }
+  let depth = (field.type_name.len() - name.len()) / 2;
   let params = "";
   for p in field.fn_param_types {
     if params != "" {
@@ -48072,7 +48146,11 @@ function derive_field_text(field: ast.StructFieldDecl): string {
     }
     params += p;
   }
-  return "(" + params + ") => " + field.fn_ret;
+  let text = "(" + params + ") => " + field.fn_ret;
+  if depth == 0 {
+    return text;
+  }
+  return "(" + text + ")" + "[]".repeat(depth);
 }
 
 function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
@@ -48089,6 +48167,12 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
       }
       for derive in sd.derives {
         let sdd = e021_derive_one_diag(mod, recv, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
+        if sdd.len() == 0 && typeref.derive_simple_name(derive) == "Default" {
+          let (gap_name, gap_type) = default_gap(sd.fields);
+          if gap_type.len() > 0 {
+            sdd = [dg_at("E021", "cannot @derive(" + derive + ") for " + sd.name + ": field \"" + gap_name + "\" has type " + gap_type + ", which has no default; implement " + derive + " by hand", sd.line, sd.col)];
+          }
+        }
         if sdd.len() > 0 {
           let smn = dyntraits.derive_method_name(typeref.derive_simple_name(derive));
           if smn.len() > 0 {
@@ -48116,6 +48200,15 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
     }
     for ederive in ederives {
       let edd = e021_derive_one_diag(mod, recv, ederive, ed.name, elabels, eftys, ed.type_params, ed.line, ed.col);
+      if edd.len() == 0 && typeref.derive_simple_name(ederive) == "Default" {
+        let owned = variants.entries(ed.name);
+        if owned.len() > 0 {
+          let (gap_name, gap_type) = default_gap(mod.structs[owned[0]].fields);
+          if gap_type.len() > 0 {
+            edd = [dg_at("E021", "cannot @derive(" + ederive + ") for enum " + ed.name + ": first variant has a payload of type " + gap_type + ", which has no default; implement " + ederive + " by hand", ed.line, ed.col)];
+          }
+        }
+      }
       if edd.len() == 0 && typeref.derive_simple_name(ederive) == "CLayout" {
         edd = [dg_at("E021", "cannot @derive(" + ederive + ") for " + ed.name + ": only a struct has a C layout", ed.line, ed.col)];
       }
