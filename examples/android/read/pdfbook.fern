@@ -34,8 +34,9 @@ function fresh(spares: [Spare]): render.Known {
   return out;
 }
 
-// What the worker of a reader keeps: the file, and the fonts that the
-// pages before used for their pictures and for their text.
+// What the worker of a reader keeps: the file, and what the pages before
+// used for their pictures and for their text. That is their fonts, and
+// the samples of their images.
 struct Held { file: read.Document, fonts: render.Known, words: text.Fonts, spares: Spare[] }
 
 // A PDF file that a person reads: the open page, and the pixel of its
