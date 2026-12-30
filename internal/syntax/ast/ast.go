@@ -1042,6 +1042,8 @@ func ReceiverTypeName(t Type) (string, bool) {
 		return rt.String(), true
 	case BoolType:
 		return "bool", true
+	case VoidType:
+		return TupleNamespace(0), true
 	default:
 		return "", false
 	}

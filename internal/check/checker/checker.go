@@ -4423,7 +4423,8 @@ func (dc *deriveConf) deriveFieldGap(td *ast.TraitDecl, dn, kind string, labels 
 // deriveTypeLabel names t in an E021 of a @derive: the name of a struct or an
 // enum without its type arguments, and each other type as written.
 func deriveTypeLabel(t ast.Type) string {
-	if _, structural := cmpParts(t); !structural {
+	_, unit := t.(ast.VoidType)
+	if _, structural := cmpParts(t); !structural && !unit {
 		if tn, ok := methodTypeName(t); ok {
 			return demangle(tn)
 		}
@@ -5408,6 +5409,8 @@ func defaultDeriveExpr(t ast.Type) (ast.Expr, bool) {
 		return &ast.BoolLit{Value: false}, true
 	case ast.StringType:
 		return &ast.StringLit{Value: ""}, true
+	case ast.VoidType:
+		return &ast.UnitLit{}, true
 	case ast.StructType:
 		return defaultAssocCall(ft.Name), true
 	case ast.EnumType:
@@ -15512,6 +15515,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						owner := tid.Name
 						if owner == "str" {
 							owner = "string"
+						}
+						if owner == "()" {
+							owner = ast.TupleNamespace(0)
 						}
 						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), owner, fa.Field, prefer); ok {
 							if len(tied) > 0 {

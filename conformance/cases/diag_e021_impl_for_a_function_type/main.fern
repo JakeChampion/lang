@@ -2,9 +2,9 @@ trait Named {
   function label(): string;
 }
 
-impl Named for () {
+impl Named for (i32) => i32 {
   function label(): string {
-    return "void";
+    return "function";
   }
 }
 

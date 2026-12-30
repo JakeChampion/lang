@@ -380,6 +380,7 @@ an_earlier_nested_argument_settles_a_returned_type_parameter 0
 an_element_of_a_whole_bound_call_follows_its_use     0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
+an_enum_instance_takes_a_type_argument_of_each_shape 0
 an_enum_local_of_literals_calls_a_method_with_its_own_type_parameter 0
 an_enum_local_reads_as_a_float_in_a_float_branch     0
 an_enum_of_structs_holds_each_struct_in_its_own_box  0
@@ -390,6 +391,7 @@ an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
 an_iife_returns_a_lambda_that_reads_its_wide_local   0
 an_impl_for_one_instance_of_a_generic_struct         0
+an_impl_gives_a_trait_to_the_unit_type               0
 an_impl_of_a_generic_type_calls_its_type_parameter   0
 an_impl_pattern_covers_the_instances_it_binds        0
 an_import_named_like_a_scalar_type                   0

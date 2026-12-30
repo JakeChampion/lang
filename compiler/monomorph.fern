@@ -1674,7 +1674,7 @@ function is_plain_method_tps(fd: ast.FuncDecl, structs: ast.StructDecl[], enums:
 }
 
 function is_plain_receiver(name: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): bool {
-  if typeinfo.is_primitive_type_name(name) && name != "()" {
+  if typeinfo.is_primitive_type_name(name) {
     return true;
   }
   for sd in structs {
@@ -3912,22 +3912,14 @@ function genum_key_from_anno(ty: string, base: string, enums: ast.EnumDecl[]): s
   if gei >= 0 && names_const_param(parts, enums[gei]) {
     return "";
   }
-  if parts.len() == 1 {
-    return ge_targ_mangle(parts[0], enums);
-  }
   return ge_parts_key(parts, enums);
 }
 
-// The key of an instance with several type arguments, or "" when one part has no key form.
+// The key of an instance with the type arguments `parts`, or "" when one part has no key form.
 function ge_parts_key(parts: string[], enums: ast.EnumDecl[]): string {
   let key = "";
   for p in parts {
-    let piece = p;
-    if typeref.first_bracket(p) >= 0 {
-      piece = ge_nested_key_part(p, enums);
-    } else if util.contains(p, " ") || util.contains(p, "(") {
-      piece = "";
-    }
+    let piece = ge_targ_key(p, enums);
     if piece.len() == 0 {
       return "";
     }
@@ -3940,18 +3932,6 @@ function ge_parts_key(parts: string[], enums: ast.EnumDecl[]): string {
 }
 
 struct GEInst { ok: bool, base: string, key: string, mang: string }
-
-// The key part of a generic instance among several type arguments: the name its clone gets.
-function ge_nested_key_part(p: string, enums: ast.EnumDecl[]): string {
-  let gi = ge_inst_of(p, enums);
-  if gi.ok {
-    return gi.mang;
-  }
-  if util.contains(p, "[]") || util.contains(p, "(") || util.contains(p, "=>") {
-    return "";
-  }
-  return instkey.sanitize_plain_key(p);
-}
 
 function ge_inst_of(ty: string, enums: ast.EnumDecl[]): GEInst {
   let lb = typeref.first_bracket(ty);
@@ -3972,114 +3952,10 @@ function ge_inst_of(ty: string, enums: ast.EnumDecl[]): GEInst {
   return GEInst { ok: true, base: base + "", key: key, mang: util.mangled(base, key) };
 }
 
-function fn_key_sanitize(s: string): string {
-  let out = "";
-  for i in 0..s.len() {
-    let c = s[i] as i32;
-    let alnum = c >= 65 && c <= 90 || c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 95;
-    if alnum {
-      out += slice_unchecked(s, i, i + 1);
-    } else {
-      out += "_";
-    }
-  }
-  return out;
-}
-
-function ge_targ_mangle(arg: string, enums: ast.EnumDecl[]): string {
-  if arg.len() == 0 {
-    return "";
-  }
-  if parser.pk_is_fn_spelling(arg) {
-    return fn_key_sanitize(arg);
-  }
-  if typeref.type_ends_arr(arg) {
-    let elem = ge_targ_mangle(slice_unchecked(arg, 0, arg.len() - 2).to_owned(), enums);
-    if elem.len() == 0 {
-      return "";
-    }
-    return elem + "_arr";
-  }
-  if arg[0] == b'(' {
-    return ge_tuple_mangle(arg, enums);
-  }
-  let lb = typeref.first_bracket(arg);
-  if lb < 0 {
-    if util.contains(arg, " ") {
-      return "";
-    }
-    if util.contains(arg, "(") {
-      return "";
-    }
-    return arg;
-  }
-  let gi = ge_inst_of(arg, enums);
-  if gi.ok {
-    return gi.mang;
-  }
-  return ge_applied_key(arg, lb, enums);
-}
-
-// The key of `arg`, an applied type that is not an instance of a generic
-// enum, such as Option[i32]: its base, then the key of each argument.
-function ge_applied_key(arg: string, lb: i32, enums: ast.EnumDecl[]): string {
-  if arg[arg.len() - 1] != b']' || util.contains(slice_unchecked(arg, 0, lb).to_owned(), " ") {
-    return "";
-  }
-  let key = slice_unchecked(arg, 0, lb).to_owned();
-  for p in typeref.split_top_commas(slice_unchecked(arg, lb + 1, arg.len() - 1)) {
-    let piece = ge_targ_mangle(p, enums);
-    if piece.len() == 0 {
-      return "";
-    }
-    key += "__" + piece;
-  }
-  return key;
-}
-
 // keyed_by_mangle is true for a type argument whose key is a mangle of its
 // spelling: a tuple, an array, or an applied type such as Opt[u8].
 function keyed_by_mangle(t: string): bool {
   return t.len() > 0 && (t[0] == b'(' || typeref.type_ends_arr(t) || typeref.first_bracket(t) > 0);
-}
-
-function ge_tuple_mangle(arg: string, enums: ast.EnumDecl[]): string {
-  if arg.len() < 2 || arg[0] != b'(' || arg[arg.len() - 1] != b')' {
-    return "";
-  }
-  let parts = typeref.split_top_commas(slice_unchecked(arg, 1, arg.len() - 1));
-  if parts.len() < 2 {
-    return "";
-  }
-  let out = "tup";
-  for p in parts {
-    let m = ge_tuple_elem_mangle(p, enums);
-    if m.len() == 0 {
-      return "";
-    }
-    out = out + "_" + m;
-  }
-  return out;
-}
-
-function ge_tuple_elem_mangle(e: string, enums: ast.EnumDecl[]): string {
-  if typeref.type_ends_arr(e) {
-    let m = ge_tuple_elem_mangle(slice_unchecked(e, 0, e.len() - 2).to_owned(), enums);
-    if m.len() == 0 {
-      return "";
-    }
-    return m + "_arr";
-  }
-  if e.len() > 0 && e[0] == b'(' {
-    return ge_tuple_mangle(e, enums);
-  }
-  if typeref.first_bracket(e) > 0 {
-    return ge_targ_mangle(e, enums);
-  }
-  if e.len() == 0 || typeref.first_bracket(e) >= 0 || util.contains(e, " ") {
-    return "";
-  }
-  return e;
 }
 
 function me_rewrite_ty(ty: string, enums: ast.EnumDecl[]): string {
@@ -4116,6 +3992,14 @@ function me_rewrite_list(list: string[], enums: ast.EnumDecl[]): string[] {
     out = out.append(me_rewrite_ty(seg, enums));
   }
   return out;
+}
+
+// The key of one type argument, with each enum instance in it by its name.
+function ge_targ_key(arg: string, enums: ast.EnumDecl[]): string {
+  if util.contains(arg, "dyn ") {
+    return "";
+  }
+  return instkey.sanitize_key(me_rewrite_ty(arg, enums));
 }
 
 struct MeSlot { ty: string, fn_ret: string, fn_params: string[] }
@@ -4169,10 +4053,7 @@ function me_infer_variant_key(ed: ast.EnumDecl, vname: string, args: ast.Expr[],
     }
     parts = parts.append(b);
   }
-  if parts.len() > 1 {
-    return ge_parts_key(parts, enums);
-  }
-  return ge_targ_mangle(parts[0], enums);
+  return ge_parts_key(parts, enums);
 }
 
 // The type argument of an instance of a generic enum with one parameter, as
