@@ -21,6 +21,7 @@ import "std/hyphen";
 import "std/hyphen/en_us";
 import "std/linebreak";
 import "std/paragraph";
+import "std/jbig2";
 import "std/jpeg";
 import "std/png";
 import "std/http/h2";
@@ -1098,6 +1099,23 @@ function jpeg_summary(raw: u8[]): string {
     },
     Err(e) => {
       return "jpeg refused " + e.message();
+    }
+  }
+}
+
+const JBIG2_LIMIT: i64 = 1048576i64;
+
+// The size and the rows of the first page. The first byte of the input
+// is the count of the bytes of the shared segments, which come first.
+function jbig2_summary(raw: u8[]): string {
+  let shared = if (raw.len() > 0) { (raw[0] as i32).min(raw.len() - 1) } else { 0 };
+  let first = 1.min(raw.len());
+  match (jbig2.decode(raw[first + shared:raw.len()], raw[first:first + shared], JBIG2_LIMIT)) {
+    Ok(page) => {
+      return "jbig2 ok " + page.width.to_string() + " " + page.height.to_string() + " " + digest(page.bits);
+    },
+    Err(e) => {
+      return "jbig2 refused " + e.message();
     }
   }
 }
@@ -2307,7 +2325,7 @@ function page_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2430,6 +2448,10 @@ function main(): i32 {
   }
   if (av[1] == "jpeg") {
     print(jpeg_summary(raw));
+    return 0;
+  }
+  if (av[1] == "jbig2") {
+    print(jbig2_summary(raw));
     return 0;
   }
   if (av[1] == "png") {

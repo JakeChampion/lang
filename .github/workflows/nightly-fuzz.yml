@@ -498,6 +498,7 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  slug: zip, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdZip, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: pdf, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdPDF, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: pdf-render, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdPDFRender, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: jbig2, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdJBIG2, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: xml, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdXML, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: epub, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdEPUB, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: woff, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdWOFF, wasmtime: "false" }

@@ -1,0 +1,165 @@
+// Tests of std/jbig2: the pages of the data of the vectors, the errors,
+// the limits, and each cut of the data.
+import "std/base64";
+import "std/hash/crc32";
+import "std/jbig2";
+import "std/test";
+import "./jbig2_vectors";
+
+// The limit of the pixels for the decoder in these tests.
+const LIMIT: i64 = 1000000i64;
+
+function vector(name: string): u8[] {
+  for c in jbig2_vectors.cases() {
+    if (c.name == name) {
+      return base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  return [];
+}
+
+// The size of the page of `data` and the CRC-32 of its rows, or the
+// error.
+function page(data: [u8], globals: [u8], most: i64): string {
+  return match (jbig2.decode(data, globals, most)) {
+    Ok(b) => b.width.to_string() + "x" + b.height.to_string() + " " + crc32.of(b.bits).to_string(),
+    Err(e) => e.message(),
+  };
+}
+
+// Each case gives the page that the encoder of
+// scripts/gen-jbig2-vectors.py started from.
+function test_vectors(): test.TestOutcome {
+  for c in jbig2_vectors.cases() {
+    let got = page(base64.decode(c.data).unwrap_or([]), [], LIMIT);
+    if (got != c.want) {
+      return test.fail(c.name + ": " + got + ", and not " + c.want);
+    }
+  }
+  return test.assert_eq(jbig2_vectors.cases().len() > 30, true);
+}
+
+// The page information segment can be in the shared segments.
+function test_globals(): test.TestOutcome {
+  let data = vector("the template 0");
+  let head: u8[] = [];
+  let rest: u8[] = [];
+  head = head.concat(data[0:30]);
+  rest = rest.concat(data[30:data.len()]);
+  return test.assert_eq(page(rest, head, LIMIT), page(data, [], LIMIT));
+}
+
+// A segment of the type `kind` with no data, for the page 1.
+function empty(kind: u8): u8[] {
+  return [0u8, 0u8, 0u8, 9u8, kind, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8];
+}
+
+// The bytes `part`, `count` times.
+function repeated(part: [u8], count: i32): u8[] {
+  let out: u8[] = [];
+  for _ in 0..count {
+    out = out.concat(part);
+  }
+  return out;
+}
+
+// The first `n` bytes of `data`, and then the bytes `more`.
+function patched(data: [u8], n: i32, more: [u8]): u8[] {
+  let out: u8[] = [];
+  return out.concat(data[0:n]).concat(more);
+}
+
+// The data of the case "the template 0" has a page information segment
+// of 30 bytes, and then a generic region. The header of the region is
+// 11 bytes. Its data starts at the byte 41: the size of the region, its
+// place, its operator at the byte 57, its flags at the byte 58, and the
+// places of the four adaptive pixels from the byte 59.
+function test_errors(): test.TestOutcome {
+  let data = vector("the template 0");
+  let got = [
+    page([], [], LIMIT),
+    page(patched(data, 30, []), [], LIMIT),
+    page(patched(data, 30, []), [], 850i64),
+    page(data, [], 850i64),
+    page(patched(data, 0, data[30:data.len()]), [], LIMIT),
+    page(patched(data, 30, empty(0u8)), [], LIMIT),
+    page(patched(data, 30, empty(6u8)), [], LIMIT),
+    page(patched(data, 30, empty(16u8)), [], LIMIT),
+    page(patched(data, 30, empty(22u8)), [], LIMIT),
+    page(patched(data, 30, empty(42u8)), [], LIMIT),
+    page(patched(data, 30, empty(53u8)), [], LIMIT),
+    page(patched(data, 30, empty(1u8)), [], LIMIT),
+    page(patched(data, 30, empty(38u8)), [], LIMIT),
+    page(data.with(58, 16u8), [], LIMIT),
+    // An adaptive pixel in the row below the pixel, and one at the pixel.
+    page(data.with(60, 1u8), [], LIMIT),
+    page(data.with(59, 0u8).with(60, 0u8), [], LIMIT),
+    page(data.with(41, 255u8), [], LIMIT),
+    page(data.with(37, 255u8), [], LIMIT),
+    // A region of 0 by 2147472407 pixels, and one of 37 by 0 pixels.
+    page(data.with(41, 0u8).with(42, 0u8).with(43, 0u8).with(44, 0u8).with(45, 127u8).with(46, 255u8).with(47, 212u8), [], LIMIT),
+    page(data.with(48, 0u8), [], LIMIT),
+    // The region four times and five times, with a limit of the pixels
+    // of the page.
+    page(patched(data, 30, repeated(data[30:data.len() - 11], 4)), [], 851i64),
+    page(patched(data, 30, repeated(data[30:data.len() - 11], 5)), [], 851i64),
+    // MMR data that starts with the code of the uncompressed mode, and
+    // MMR data of 0 bits, which has no rows.
+    page(vector("MMR data").with(59, 3u8).with(60, 255u8), [], LIMIT),
+    page(vector("MMR data").with(59, 0u8).with(60, 0u8).with(61, 0u8).with(62, 0u8).with(63, 0u8).with(64, 0u8), [], LIMIT),
+  ];
+  let want = [
+    "jbig2: the data has no page",
+    "37x23 95938661",
+    "jbig2: the image has more pixels than the limit",
+    "jbig2: the image has more pixels than the limit",
+    "jbig2: a segment is not valid",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: the module does not read a segment of this type",
+    "jbig2: a segment is not valid",
+    "jbig2: a segment is not valid",
+    "jbig2: the image has more pixels than the limit",
+    "jbig2: the data ends early",
+    "37x23 95938661",
+    "37x23 95938661",
+    "37x23 726030034",
+    "jbig2: the image has more pixels than the limit",
+    "jbig2: the data of a region is not valid",
+    "37x23 95938661",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+// Each cut of the data gives an error or a page. The data of the first
+// case has no page before the whole page information segment, and it
+// gives a page after it.
+function test_cut(): test.TestOutcome {
+  let counts: string[] = [];
+  for name in ["the template 0", "stripes of a page with an unknown height", "a file in the random-access organization", "an MMR region with an unknown length"] {
+    let data = vector(name);
+    let pages = 0;
+    for n in 0..data.len() {
+      if let Ok(_) = jbig2.decode(patched(data, n, []), [], LIMIT) {
+        pages += 1;
+      }
+    }
+    counts = counts.append(pages.to_string());
+  }
+  return test.assert_eq(counts.join(" "), "2 5 0 2");
+}
+
+function main(): i32 {
+  let r = test.new("std/jbig2");
+  r = r.it("the pages of the vectors", test_vectors);
+  r = r.it("shared segments", test_globals);
+  r = r.it("errors", test_errors);
+  r = r.it("each cut of the data", test_cut);
+  return r.finish();
+}
