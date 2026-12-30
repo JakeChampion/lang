@@ -251,7 +251,7 @@ pack outside its repository.
 
 A packfile can be larger than 4 GiB. The port finds an object through the
 multi-pack index first, as git does. The port maps a packfile of 1 GiB
-or less into memory with `map_file_unchecked`, and `index-pack` and
+or less into memory with `filesystem.map_unchecked`, and `index-pack` and
 `verify-pack` map the packfile that they read. The port reads a larger
 packfile in parts and never as a whole.
 

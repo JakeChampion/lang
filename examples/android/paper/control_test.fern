@@ -137,6 +137,22 @@ function fake(dir: string, now: i64): control.Device {
     },
     translucent: (on: bool): void => log_line(dir, "translucent " + on.to_string()),
     rotate: (on: bool): void => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
+    stop_ready: (): bool => testkit.read_text(dir + "/service").len() > 0,
+    // The file "stopped" holds the packages that are stopped now.
+    stoppable: (pkgs: string[]): string[] => pkgs.filter((p: string): bool => !paper.has(testkit.read_text(dir + "/stopped").split("\n"), p)),
+    // The "Force stop" button of a package in the file "off" is disabled,
+    // and a package in the file "absent" shows no button.
+    stop_press: (pkg: string, what: string): i32 => {
+      if (paper.has(testkit.read_text(dir + "/absent").split("\n"), pkg)) {
+        return control.PRESS_NONE;
+      }
+      if (paper.has(testkit.read_text(dir + "/off").split("\n"), pkg)) {
+        return control.PRESS_OFF;
+      }
+      log_line(dir, what + " " + pkg);
+      return control.PRESS_DONE;
+    },
+    stop_home: (): void => log_line(dir, "home"),
     notifications: (): void => log_line(dir, "notifications"),
     show_field: (text: string, action: i32): void => field_line(dir, "show " + action.to_string() + " " + text),
     set_field: (text: string): void => field_line(dir, "set " + text),
@@ -716,16 +732,22 @@ function test_rotate_setting(): test.TestOutcome {
   return test.assert_eq([before, on, restart].join(" | "), "Rotate with the phone: off | true false true | true, Rotate with the phone: on");
 }
 
+// The app after the worker of the wallpaper ends.
+function walled(own r: Run): Run {
+  let t = r;
+  let steps = 0;
+  while (t.s.wall_job.is_some() && steps < 3000) {
+    clock.sleep_millis(10i64);
+    t = at(t, 10, android.Tick);
+    steps += 1;
+  }
+  return t;
+}
+
 // While another app shows, Paper has no window: it asks for no vsync and
 // waits an hour for its next Tick. It draws again when it comes back.
 function test_hidden_app_sleeps(): test.TestOutcome {
-  let r = shown("hidden");
-  let steps = 0;
-  while (r.s.wall_job.is_some() && steps < 3000) {
-    clock.sleep_millis(10i64);
-    r = at(r, 10, android.Tick);
-    steps += 1;
-  }
+  let r = walled(shown("hidden"));
   let awake = (control.timeout(r.s, r.now) <= 60050).to_string();
   r = at(r, 16, android.Stop);
   r = at(r, 16, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
@@ -739,6 +761,64 @@ function test_hidden_app_sleeps(): test.TestOutcome {
   let back = (testkit.read_text(r.dir + "/frames").len() > frames).to_string() + " " + (control.timeout(r.s, r.now) <= 60050).to_string();
   control.close(r.s);
   return test.assert_eq([awake, asleep, back].join(" | "), "true | 0 3600000 | true true");
+}
+
+// Ticks at the rate of a run for `ms` milliseconds.
+function ticks(own r: Run, ms: i64): Run {
+  let t = r;
+  let left = ms;
+  while (left > 0i64) {
+    t = at(t, 120, android.Tick);
+    left -= 120i64;
+  }
+  return t;
+}
+
+// With the accessibility service off, "Force stop other apps" opens the
+// accessibility settings. With it on, the run opens the App info page of
+// each app but Paper, the apps to keep and the stopped apps, presses
+// "Force stop" and "OK", leaves an app whose button is disabled or absent,
+// and ends on the home screen. The app looks at the settings app each
+// 120 ms while a run is in work, also while it is hidden.
+function test_force_stop(): test.TestOutcome {
+  let dir = made_dir("stop", "", "");
+  let r = tap(long_at(walled(opened(dir)), W / 2, 1300), "stop-all");
+  let off = logged(r) + ", " + r.s.note;
+  let service = write_file(dir + "/service", "1");
+  let stopped = write_file(dir + "/stopped", "com.whatsapp");
+  let disabled = write_file(dir + "/off", "com.google.android.gm");
+  let absent = write_file(dir + "/absent", "com.instagram.android");
+  let cleared = write_file(dir + "/log", "");
+  r = tap(long_at(r, W / 2, 1300), "pick-keep");
+  r = tap(tap(r, "check:0"), "done");
+  let keep = saved(r).keep.join(",");
+  r = tap(long_at(r, W / 2, 1300), "stop-all");
+  r = at(r, 16, android.Stop);
+  r = at(r, 16, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  let poll = control.timeout(r.s, r.now).to_string();
+  r = ticks(r, 7200);
+  let run = logged(r).replace("\n", "; ") + ", " + r.s.note + ", " + control.timeout(r.s, r.now).to_string();
+  control.close(r.s);
+  return test.assert_eq(
+    [off, keep, poll, run].join(" | "),
+    "open access-settings, Turn on Paper in the accessibility settings | com.android.chrome | 120 | open stop-info com.google.android.gm; open stop-info com.spotify.music; force com.spotify.music; ok com.spotify.music; open stop-info com.google.android.apps.maps; force com.google.android.apps.maps; ok com.google.android.apps.maps; open stop-info com.instagram.android; home, Stopped 2 apps, 3600000",
+  );
+}
+
+// A touch on Paper ends a run.
+function test_force_stop_cancel(): test.TestOutcome {
+  let dir = made_dir("stop-cancel", "", "");
+  let service = write_file(dir + "/service", "1");
+  let absent = write_file(dir + "/absent", "com.android.chrome");
+  let r = tap(long_at(walled(opened(dir)), W / 2, 1300), "stop-all");
+  let started = logged(r) + " " + control.timeout(r.s, r.now).to_string();
+  let cleared = write_file(dir + "/log", "");
+  r = tap_at(r, W / 2, 1300);
+  let note = r.s.note;
+  r = ticks(r, 6000);
+  let got = started + ", " + note + ", " + logged(r) + ", " + (control.timeout(r.s, r.now) > 120).to_string();
+  control.close(r.s);
+  return test.assert_eq(got, "open stop-info com.android.chrome 120, Stopped the run, , true");
 }
 
 function main(): i32 {
@@ -770,5 +850,7 @@ function main(): i32 {
   r = r.it("the weather and the music button can be turned off", test_feature_settings);
   r = r.it("the rotate setting lets the screen turn", test_rotate_setting);
   r = r.it("a hidden app asks for no frame and sleeps", test_hidden_app_sleeps);
+  r = r.it("force stop other apps presses the buttons of the settings app", test_force_stop);
+  r = r.it("a touch on Paper ends a force stop run", test_force_stop_cancel);
   return r.finish();
 }

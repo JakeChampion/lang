@@ -6,6 +6,7 @@ import "std/option";
 import "std/pdf/font";
 import "std/result";
 import "std/string";
+import "std/utf8";
 import "./book";
 import "./paint";
 import "./pdfbook";
@@ -68,15 +69,27 @@ function spares_of(fonts: page.Fonts): pdfbook.Spare[] {
   return out;
 }
 
+// Why the app does not open a file. `Locked` tells that the file is an
+// encrypted PDF file, and that the password does not open it.
+pub enum Refused {
+  Locked,
+  Broken(string),
+}
+
 // The document of the bytes of a file, at its first page. `fonts` has
 // the fonts for the text of a book. A PDF file uses them for the text of
 // a font with no font program. A worker makes the picture of a page of
 // a PDF file, and the document waits `wait` milliseconds for it.
-pub function open(bytes: u8[], fonts: page.Fonts, m: Room, wait: i32): Result[Reading, string] {
+// `password` is the password of an encrypted PDF file.
+pub function open(bytes: u8[], fonts: page.Fonts, m: Room, wait: i32, password: string): Result[Reading, Refused] {
   if (is_pdf(bytes)) {
-    return Ok(Pdf(pdfbook.open(bytes, spares_of(fonts), m.pixels(), wait)?));
+    return match (pdfbook.open_with(bytes, spares_of(fonts), m.pixels(), wait, password)) {
+      Ok(r) => Ok(Pdf(r)),
+      Err(pdfbook.Locked) => Err(Locked),
+      Err(pdfbook.Broken(why)) => Err(Broken(why)),
+    };
   }
-  return Ok(Epub(book.open(bytes, fonts, m.view())?));
+  return Ok(Epub(book.open(bytes, fonts, m.view()).map_err((why: string): Refused => Broken(why))?));
 }
 
 pub function (d: Reading) title(): string {
@@ -200,19 +213,23 @@ pub function (own d: Reading) spoken_next(): (Reading, bool) {
   }
 }
 
-// True while a worker makes the picture of the open page.
+// True while the document has work that is not complete: a worker makes
+// the picture of the open page of a PDF file, or a search looks in the
+// other documents of a book.
 pub function (d: Reading) busy(): bool {
   return match (d) {
-    Epub(_) => false,
+    Epub(r) => r.seeks(),
     Pdf(r) => r.busy(),
   };
 }
 
-// The document with the picture of its page when the worker gave it. The
-// call waits `ms` milliseconds for the worker at most.
+// The document after one more part of its work. A PDF file has the
+// picture of its page when the worker gave it, and the call waits `ms`
+// milliseconds for the worker at most. The search of a book reads one
+// more document.
 pub function (own d: Reading) settled(ms: i32): Reading {
   return match (d) {
-    Epub(r) => Epub(r),
+    Epub(r) => Epub(r.sought()),
     Pdf(r) => Pdf(r.settled(ms)),
   };
 }
@@ -250,6 +267,44 @@ pub function (own d: Reading) at_mark(m: book.Mark): Reading {
   return match (d) {
     Epub(r) => Epub(r.at_mark(m)),
     Pdf(r) => Pdf(r.at(m.spine)),
+  };
+}
+
+// True when the place `m` is on the open page.
+pub function (d: Reading) holds(m: book.Mark): bool {
+  return match (d) {
+    Epub(r) => m.spine == r.chapter.spine && r.chapter.shaped.page_at(r.chapter.pages, m.place) == r.page,
+    Pdf(r) => m.spine == r.page,
+  };
+}
+
+// The most characters of the words of a label.
+const LABEL: i32 = 60;
+
+// `words` on one line, with `LABEL` characters at most.
+pub function brief(words: string): string {
+  let line = words.replace("\n", " ").trim().to_owned();
+  let cs = line.chars();
+  return if (cs.len() > LABEL) { utf8.encode_all(cs.take(LABEL)).trim_end() + "..." } else { line };
+}
+
+// A name for the open page, for a bookmark: the first words of the page.
+// A page of a PDF file has its number before the words. A page with no
+// text has only its number.
+pub function (d: Reading) label(m: Room): string {
+  let cut = "";
+  for p in d.passages(m) {
+    if (cut == "") {
+      cut = brief(p.text);
+    }
+  }
+  let number = "Page " + (d.page() + 1).to_string();
+  if (cut == "") {
+    return number;
+  }
+  return match (d) {
+    Epub(_) => cut,
+    Pdf(_) => number + ": " + cut,
   };
 }
 
@@ -300,6 +355,34 @@ pub function (own d: Reading) moved(left: i32, top: i32): Reading {
   };
 }
 
+// The document with the query `query`, at the first page whose text
+// has it. A `step` of 0 starts at the open page, and 1 starts at the
+// next page. A `step` of -1 starts at the page before and goes to the
+// start. Each page then shows the places of the query. A query of
+// spaces is no query. `seeks` is true while the search is not complete.
+pub function (own d: Reading) searched(query: string, step: i32): Reading {
+  return match (d) {
+    Epub(r) => Epub(r.searched(query, step)),
+    Pdf(r) => Pdf(r.searched(query, step)),
+  };
+}
+
+// True when the last search found no page.
+pub function (d: Reading) missed(): bool {
+  return match (d) {
+    Epub(r) => r.missed,
+    Pdf(r) => r.missed,
+  };
+}
+
+// True while a search looks for a page.
+pub function (d: Reading) seeks(): bool {
+  return match (d) {
+    Epub(r) => r.seeks(),
+    Pdf(r) => r.seek != 0,
+  };
+}
+
 // True for a page that is wider than the column.
 pub function (d: Reading) wide(): bool {
   return match (d) {
@@ -329,37 +412,162 @@ pub function (d: Reading) passages(m: Room): Passage[] {
   return out;
 }
 
-// The mark of the passage `passage` that a voice reads. A book has the
-// colour `color` behind the passage, and `pad` pixels more at each side.
-// No passage has the number -1.
-pub struct Mark { passage: i32, pad: i32, color: i32 }
+// True for a document whose text a person can select: a book, and a
+// page of a PDF file that has the places of its words.
+pub function (d: Reading) selects(): bool {
+  return match (d) {
+    Epub(_) => true,
+    Pdf(r) => r.words.len() > 0,
+  };
+}
+
+// The range of the bytes `at` of the text of a page of a PDF file. Such
+// a range is in the block 0.
+function page_range(at: (i32, i32)): book.Range {
+  return book.Range { from: page.Place { block: 0, at: at.0 }, to: page.Place { block: 0, at: at.1 } };
+}
+
+// The word at the pixel (x, y) of the column, or `None` for a pixel in
+// no row of text. A range of a PDF file is a range of the text of the
+// open page.
+pub function (d: Reading) word_at(m: Room, x: i32, y: i32): Option[book.Range] {
+  return match (d) {
+    Epub(r) => r.word_at(x as f64 / m.scale(), y as f64 / m.scale()),
+    Pdf(r) => r.word_at(x, y).map((at: (i32, i32)): book.Range => page_range(at)),
+  };
+}
+
+// The text of the range `g` of the open document.
+pub function (d: Reading) text_of(g: book.Range): string {
+  return match (d) {
+    Epub(r) => r.text_of(g),
+    Pdf(r) => r.text_of(g.from.at, g.to.at),
+  };
+}
+
+// A rectangle of the column in pixels.
+pub struct Rect { x: i32, y: i32, width: i32, height: i32 }
+
+function rects_of(boxes: book.Box[], s: f64): Rect[] {
+  let out: Rect[] = [];
+  for b in boxes {
+    out = out.append(Rect { x: (b.x * s) as i32, y: (b.y * s) as i32, width: (b.width * s).ceil() as i32, height: (b.height * s).ceil() as i32 });
+  }
+  return out;
+}
+
+// The rectangles of the range `g` on the open page.
+pub function (d: Reading) rects(m: Room, g: book.Range): Rect[] {
+  return match (d) {
+    Epub(r) => rects_of(r.boxes_of(g), m.scale()),
+    Pdf(r) => r.rects_of(g.from.at, g.to.at).map((l: pdfbook.Line): Rect => Rect { x: l.x, y: l.y, width: l.width, height: l.height }),
+  };
+}
+
+// A part of the text of the open page that a voice reads at one time: a
+// sentence. `rects` has the rectangles of the column that have it.
+// `language` is the BCP 47 tag of its language, or "".
+pub struct Saying { text: string, rects: Rect[], language: string }
+
+// The text of the open page in the parts that a voice reads.
+pub function (d: Reading) sayings(m: Room): Saying[] {
+  let out: Saying[] = [];
+  match (d) {
+    Epub(r) => {
+      for s in r.sayings() {
+        out = out.append(Saying { text: s.text, rects: rects_of(r.said(s), m.scale()), language: s.language });
+      }
+    },
+    Pdf(r) => {
+      for s in r.sayings() {
+        out = out.append(Saying { text: s.text, rects: d.rects(m, page_range((s.from, s.to))), language: r.language });
+      }
+    }
+  }
+  return out;
+}
+
+// The rectangles of the part `k` of the open page for a voice. No part
+// has the number -1.
+function (d: Reading) said(m: Room, k: i32): Rect[] {
+  let all = if (k >= 0) { d.sayings(m) } else { [] };
+  return if (k >= 0 && k < all.len()) { all[k].rects } else { [] };
+}
+
+// The parts of the text of the open document that have a colour behind
+// them: the highlights with the colour `light`, and the selection with
+// the colour `pick`. The highlights of `noted` have a line of the
+// colour `ink` below them.
+pub struct Tints { lights: book.Range[], light: i32, noted: book.Range[], ink: i32, picked: Option[book.Range], pick: i32 }
+
+function filled(f: draw.Frame, rects: Rect[], x: i32, y: i32, color: i32): void {
+  for q in rects {
+    f.fill(x + q.x, y + q.y, q.width, q.height, color);
+  }
+}
+
+// Draws the colour of the highlights of `tints` on the open page, and
+// the lines of the highlights with a note. (x, y) is the top left
+// corner of the column.
+function (d: Reading) lit(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): void {
+  for g in tints.lights {
+    filled(f, d.rects(m, g), x, y, tints.light);
+  }
+  let line = (m.density as i32).max(1);
+  for g in tints.noted {
+    for q in d.rects(m, g) {
+      f.fill(x + q.x, y + q.y + q.height - line, q.width, line, tints.ink);
+    }
+  }
+}
+
+// Draws the colour of the selection of `tints` on the open page.
+function (d: Reading) picked(f: draw.Frame, x: i32, y: i32, m: Room, tints: Tints): void {
+  if let Some(g) = tints.picked {
+    filled(f, d.rects(m, g), x, y, tints.pick);
+  }
+}
+
+// The mark of the sentence `said` that a voice reads. A book has the
+// colour `color` behind the sentence, and `pad` pixels more at each
+// side. No sentence has the number -1.
+pub struct Mark { said: i32, pad: i32, color: i32 }
 
 // The weight from 0 to 255 of the colour of the mark over a line of a
 // page of a PDF file.
 const OVER: i32 = 112;
 
 // Draws the open page with the top left corner of the column at (x, y).
-// `painter` draws the page of a book, and `m` is the column. The passage
+// `painter` draws the page of a book, and `m` is the column. The sentence
 // of `mark` has the colour of the mark. The colour is behind the text of
 // a book, and over the lines of a page of a PDF file. The paper of a PDF
 // file is not the paper of the theme, so its mark has the colour of the
-// day.
-pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark): paint.Painter {
+// day. The places of the query of a search have the colour of the mark
+// in the same way. The text of a book has the colours of `tints` behind
+// it. A page of a PDF file has the colours of the day of `tints` over
+// it.
+pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark, tints: Tints): paint.Painter {
   match (d) {
     Epub(r) => {
-      let ps = if (mark.passage >= 0) { d.passages(m) } else { [] };
-      if (mark.passage >= 0 && mark.passage < ps.len()) {
-        let p = ps[mark.passage];
-        f.fill(x + p.x - mark.pad, y + p.y, p.width + mark.pad * 2, p.height, mark.color);
+      d.lit(f, x, y, m, tints);
+      for q in d.said(m, mark.said) {
+        f.fill(x + q.x - mark.pad, y + q.y, q.width + mark.pad * 2, q.height, mark.color);
       }
+      filled(f, rects_of(r.found(), m.scale()), x, y, mark.color);
+      d.picked(f, x, y, m, tints);
       return painter.page(f, r.chapter, r.page, x, y);
     },
     Pdf(r) => {
       r.draw(f, x, y);
       let over = draw.with_alpha(paint.day().mark, OVER);
-      for l in r.lines_of(mark.passage) {
+      filled(f, d.said(m, mark.said), x, y, over);
+      for l in r.found() {
         f.fill(x + l.x, y + l.y, l.width, l.height, over);
       }
+      let day = paint.day();
+      let pale = Tints { ...tints, light: draw.with_alpha(day.light, OVER), ink: day.ink, pick: draw.with_alpha(day.pick, OVER) };
+      d.lit(f, x, y, m, pale);
+      d.picked(f, x, y, m, pale);
       return painter;
     }
   }

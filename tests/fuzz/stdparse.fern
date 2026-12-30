@@ -14,6 +14,7 @@ import "std/dns";
 import "std/elf";
 import "std/epub";
 import "std/fdt";
+import "std/gif";
 import "std/hash/crc32";
 import "std/hex";
 import "std/http";
@@ -1129,6 +1130,27 @@ function png_summary(raw: u8[]): string {
     },
     Err(e) => {
       return "png refused " + e.message();
+    }
+  }
+}
+
+const GIF_LIMIT: i64 = 1048576i64;
+
+// The size of the canvas, the count of the frames, the time of the
+// frames together, the canvases of the frames, and the loop count.
+function gif_summary(raw: u8[]): string {
+  match (gif.decode_animation(raw, GIF_LIMIT)) {
+    Ok(a) => {
+      let sum = crc32.new();
+      let time = 0i64;
+      for f in a.frames {
+        sum = sum.update(f.image.pixels);
+        time += f.duration_ms as i64;
+      }
+      return "gif ok " + a.width.to_string() + " " + a.height.to_string() + " " + a.frames.len().to_string() + " " + time.to_string() + " crc " + sum.finish().to_string() + " loops " + a.loop_count.to_string();
+    },
+    Err(e) => {
+      return "gif refused " + e.message();
     }
   }
 }
@@ -2325,7 +2347,7 @@ function page_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2456,6 +2478,10 @@ function main(): i32 {
   }
   if (av[1] == "png") {
     print(png_summary(raw));
+    return 0;
+  }
+  if (av[1] == "gif") {
+    print(gif_summary(raw));
     return 0;
   }
   if (av[1] == "elf") {

@@ -16,7 +16,7 @@ The pages of a document are the leaves of a tree, and a node of the tree gives s
 
 The *content* of a page is a list of operations. An operation is its operands and then its operator. `Document.contents(page)` gives the bytes of the content, and `operation_at(content, at)` reads one operation. `std/pdf/text` reads the text of a page from its operations.
 
-`text(bytes)` gives the text of a text string, for example a title. `Document.info()` gives the title, the author and the creator.
+`text(bytes)` gives the text of a text string, for example a title. `Document.info()` gives the title, the author and the creator. `Document.language()` gives the language of the text of the document, which is the `Lang` of the catalog.
 
 The *outline* of a document is the list of its parts, which a reader shows as bookmarks. `Document.outline()` gives its items as a list of `Heading`: the title of each, its depth, and the index of its page.
 
@@ -3447,6 +3447,16 @@ pub function text(bytes: [u8]): string {
 // The text of the key `key` of the information dictionary.
 function (d: Document) info_text(key: string): string {
   if let pdf.Text(bytes) = d.get(value(d.trailer, "Info"), key) {
+    return text(bytes);
+  }
+  return "";
+}
+
+// The language of the text of the document: the `Lang` of the catalog,
+// which is a BCP 47 tag such as "en-GB". A catalog with no `Lang` gives
+// the empty text.
+pub function (d: Document) language(): string {
+  if let pdf.Text(bytes) = d.get(d.catalog(), "Lang") {
     return text(bytes);
   }
   return "";

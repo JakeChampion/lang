@@ -8,6 +8,8 @@ import "std/utf8";
 
 // --- apps
 
+pub const OWN_PACKAGE: string = "dev.fern.paper";
+
 // A launchable activity. `key` is "package/class". `label` is the name that
 // Paper shows: the name the user gave the app, or else `original`.
 pub struct Entry { key: string, pkg: string, original: string, label: string, folded: string, folded_original: string }
@@ -159,6 +161,18 @@ pub function find_package(apps: Entry[], pkg: string): Option[Entry] {
   return None;
 }
 
+// The packages that "Force stop other apps" stops: each package of `apps`
+// one time, without Paper and the packages that the user keeps.
+pub function stop_targets(apps: Entry[], s: Settings): string[] {
+  let out: string[] = [];
+  for a in apps {
+    if (a.pkg != OWN_PACKAGE && !has(s.keep, a.pkg) && !has(out, a.pkg)) {
+      out = out.append(a.pkg);
+    }
+  }
+  return out;
+}
+
 // --- lists of keys
 
 pub function has(xs: string[], v: string): bool {
@@ -224,7 +238,8 @@ pub struct Block { key: string, until: i64 }
 // until the user or Paper first sets them. `system_wallpaper` shows the
 // wallpaper of the system behind the home screen, not the picture of Paper.
 // `weather` and `music_button` show those parts of the home screen. `rotate`
-// lets the screen turn with the phone.
+// lets the screen turn with the phone. `keep` are the packages that "Force
+// stop other apps" leaves.
 pub struct Settings {
   favourites: string[],
   hidden: string[],
@@ -243,10 +258,11 @@ pub struct Settings {
   weather: bool,
   music_button: bool,
   rotate: bool,
+  keep: string[],
 }
 
 pub function defaults(): Settings {
-  return Settings { favourites: [], hidden: [], mindful: [], names: [], blocks: [], music: "com.spotify.music", units: "", auto_open: true, search_hidden: true, filter_on: false, allowed: [], allowed_set: false, asked_location: false, system_wallpaper: false, weather: true, music_button: true, rotate: false };
+  return Settings { favourites: [], hidden: [], mindful: [], names: [], blocks: [], music: "com.spotify.music", units: "", auto_open: true, search_hidden: true, filter_on: false, allowed: [], allowed_set: false, asked_location: false, system_wallpaper: false, weather: true, music_button: true, rotate: false, keep: [] };
 }
 
 pub function name_of(s: Settings, key: string): string {
@@ -345,6 +361,9 @@ pub function format_settings(s: Settings): string {
   for p in s.allowed {
     out += "allow\t" + p + "\n";
   }
+  for p in s.keep {
+    out += "keep\t" + p + "\n";
+  }
   out += "music\t" + s.music + "\n";
   out += "units\t" + s.units + "\n";
   out += "auto\t" + bit(s.auto_open) + "\n";
@@ -380,6 +399,8 @@ pub function parse_settings(text: string): Settings {
       s = Settings { ...s, blocks: s.blocks.append(Block { key: v, until: digits(f[2]) }) };
     } else if (k == "allow") {
       s = Settings { ...s, allowed: s.allowed.append(v) };
+    } else if (k == "keep") {
+      s = Settings { ...s, keep: s.keep.append(v) };
     } else if (k == "music") {
       s = Settings { ...s, music: v };
     } else if (k == "units") {

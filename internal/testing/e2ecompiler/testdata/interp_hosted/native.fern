@@ -79,7 +79,7 @@ function main(): i32 {
   done("mkdir", create_dir(d + "/dd", 493));
   done("touch", write_file(d + "/dd/f", "x"));
   done("mkdir2", create_dir(d + "/dd/sub", 493));
-  match (open_dir(d + "/dd")) {
+  match (filesystem.directory(d + "/dd")) {
     Ok(dir) => {
       match (dir.entries()) {
         Ok(es) => { print(f"entries: {es.len()}"); },
@@ -138,7 +138,7 @@ function main(): i32 {
     },
     Err(e) => { print("open_dir: " + kind(e)); }
   }
-  match (open_dir(d + "/missing")) {
+  match (filesystem.directory(d + "/missing")) {
     Ok(_) => { print("open_dir missing: ok"); },
     Err(e) => { print("open_dir missing: " + kind(e)); }
   }

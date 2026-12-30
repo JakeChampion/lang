@@ -284,7 +284,7 @@ func TestAIAsk(t *testing.T) {
 			}
 		}
 		out, err := exec.Command(bin, "--checkpoint", "qwen3-4b", tiny, "What is a fern?").CombinedOutput()
-		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--checkpoint must be smollm2, smolvlm, qwen3, qwen3-q8, qwen3-1.7b-q8, qwen3-1.7b-q4 or qwen3-4b-q4")) {
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--checkpoint must be smollm2, smolvlm, qwen3-vl-2b-q8, qwen3, qwen3-q8, qwen3-1.7b-q8, qwen3-1.7b-q4 or qwen3-4b-q4")) {
 			t.Errorf("ask with a name that is not a checkpoint: %v\n%s", err, out)
 		}
 	})
@@ -392,8 +392,8 @@ func TestAIBench(t *testing.T) {
 // worker for two prompts, a stop in one step, a cancel, a failure, a
 // check of the load, the cache that stays between two prompts, the
 // memory of the worker, and the tokens of the context. With the small
-// checkpoint that reads pictures, it checks the tokens of answers about
-// two pictures, and the cache of a picture.
+// checkpoints that read pictures, it checks the tokens of answers about
+// pictures, and the cache of a picture.
 func TestAISession(t *testing.T) {
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
@@ -405,8 +405,8 @@ func TestAISession(t *testing.T) {
 	if o, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("fern: %v\n%s", err, o)
 	}
-	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny"), e2eharness.RepoPath(aiExamples, "testdata", "tiny-viewer"), e2eharness.RepoPath(aiExamples, "checkpoints", "house.png")).CombinedOutput()
-	if err != nil || !bytes.Contains(out, []byte("# pass 15\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny"), e2eharness.RepoPath(aiExamples, "testdata", "tiny-viewer"), e2eharness.RepoPath(aiExamples, "checkpoints", "house.png"), e2eharness.RepoPath(aiExamples, "testdata", "tiny-scene")).CombinedOutput()
+	if err != nil || !bytes.Contains(out, []byte("# pass 16\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("session_test: %v\n%s", err, out)
 	}
 }

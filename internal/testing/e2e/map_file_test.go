@@ -18,9 +18,10 @@ import (
 // map is made three times, so that a map that is not released shows in the
 // leak census or in the count of maps.
 const mapFileSource = `import "core/error";
+import "std/filesystem";
 
 function same(path: string): i32 {
-  let text = match (unsafe { map_file_unchecked(path) }) {
+  let text = match (unsafe { filesystem.map_unchecked(path) }) {
     Ok(t) => t,
     Err(_) => {
       return 10;
@@ -58,20 +59,20 @@ function main(): i32 {
   if (empty != 0) {
     return 40 + empty;
   }
-  match (unsafe { map_file_unchecked("missing.txt") }) {
+  match (unsafe { filesystem.map_unchecked("missing.txt") }) {
     Ok(_) => {
       return 60;
     },
     Err(e) => print(e.to_string()),
   }
-  match (unsafe { map_file_unchecked("dir") }) {
+  match (unsafe { filesystem.map_unchecked("dir") }) {
     Ok(_) => {
       return 61;
     },
     Err(e) => print(e.to_string()),
   }
   if (target_os() == "linux") {
-    match (unsafe { map_file_unchecked("/proc/self/stat") }) {
+    match (unsafe { filesystem.map_unchecked("/proc/self/stat") }) {
       Ok(t) => {
         if (t.len() == 0) {
           return 62;

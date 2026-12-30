@@ -1,5 +1,6 @@
 // close_unchecked closes a handle through a borrow. The caller takes the
 // obligation in an unsafe block: no copy of the handle is used after it.
+import "std/filesystem";
 
 function close_shared(w: Writer): Result[void, IoError] {
   unsafe {
@@ -33,7 +34,7 @@ function main(): i32 {
           print("failed");
         }
       }
-      match (open_dir(dir)) {
+      match (filesystem.directory(dir)) {
         Ok(d) => {
           unsafe {
             match (d.close_unchecked()) {

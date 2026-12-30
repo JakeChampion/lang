@@ -10,9 +10,11 @@ Each block has an RMS norm and attention to the positions at and before its own.
 
 A Qwen3 model also has an RMS norm for each head of the queries and of the keys, before the rotary positions. The size of its heads comes from the `head_dim` field, and it is not always the hidden size divided by the heads.
 
+A `qwen3_vl_text` model is a Qwen3 model that reads pictures. A place of a picture has a position for its token, for its row and for its column. A part of the pairs of a head turns by each of the three. For a token of text, the three positions are equal. The model also adds rows of the picture to its own rows after its first blocks. `showing` gives such a `Picture` to a cache.
+
 ## Contracts
 
-`config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama` or `qwen3`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale.
+`config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama`, `qwen3` or `qwen3_vl_text`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale. A `qwen3_vl_text` model must have the `rope_scaling` field with the number of pairs for each of its three positions.
 
 `model` returns an error for a missing tensor and for a wrong shape, before any step runs. `model_at` is `model` for a checkpoint that has the tensors of its language model under a different prefix, as a model that reads pictures has. `config_of` reads the object of such a checkpoint that has the configuration of the language model. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
 
@@ -185,8 +187,10 @@ function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
 // the width of the MLP. `eps` is the value that each RMS norm adds, and
 // `rope_base` is the base of the rotary positions. `context` is the
 // largest number of tokens. With `qk_norm`, each head of the queries and
-// of the keys has an RMS norm, as Qwen3 has.
-pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32, qk_norm: bool, tied: bool }
+// of the keys has an RMS norm, as Qwen3 has. `turns` is the number of
+// pairs of a head that turn by the row of a place of a picture, and the
+// number that turn by its column. It is 0 for a model with no such pairs.
+pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32, qk_norm: bool, tied: bool, turns: i32 }
 
 function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Some(json.JNumber(text)) = o.get(name) else {
@@ -260,12 +264,12 @@ function not_set(o: json.JsonObject, name: string): Result[void, Error] {
 }
 
 // Whether the model has the norms of Qwen3. The `model_type` field must be
-// `llama` or `qwen3`.
+// `llama`, `qwen3` or `qwen3_vl_text`.
 function has_qk_norm(o: json.JsonObject): Result[bool, Error] {
   match (o.get("model_type")) {
     Some(json.JString(got)) => {
-      if (got == "llama" || got == "qwen3") {
-        return Ok(got == "qwen3");
+      if (got == "llama" || got == "qwen3" || got == "qwen3_vl_text") {
+        return Ok(got != "llama");
       }
       return Err(Unsupported("model_type", got));
     },
@@ -278,8 +282,40 @@ function has_qk_norm(o: json.JsonObject): Result[bool, Error] {
 function supported(o: json.JsonObject): Result[void, Error] {
   text_is(o, "hidden_act", "silu")?;
   flag_is(o, "attention_bias", false, false)?;
-  flag_is(o, "mlp_bias", false, false)?;
-  return not_set(o, "rope_scaling");
+  return flag_is(o, "mlp_bias", false, false);
+}
+
+// The number of pairs of a head that turn by the row of a place of a
+// picture. The `rope_scaling` field of a language model that reads
+// pictures gives it. The pairs for the row, for the column and for the
+// token must alternate. A different model must not have the field.
+function turns_of(o: json.JsonObject, head_dim: i32): Result[i32, Error] {
+  if (o.get("model_type") != Some(json.JString("qwen3_vl_text"))) {
+    not_set(o, "rope_scaling")?;
+    return Ok(0);
+  }
+  let Some(json.JObject(scaling)) = o.get("rope_scaling") else {
+    return Err(BadField("rope_scaling"));
+  };
+  text_is(scaling, "rope_type", "default")?;
+  flag_is(scaling, "mrope_interleaved", true, false)?;
+  return section_of(scaling, head_dim / 2);
+}
+
+// The middle one of the three sizes of `mrope_section`, for a head of
+// `pairs` pairs.
+function section_of(scaling: json.JsonObject, pairs: i32): Result[i32, Error] {
+  let Some(json.JArray(parts)) = scaling.get("mrope_section") else {
+    return Err(BadField("mrope_section"));
+  };
+  let sizes = parts.map((part: json.JsonValue): i32 => match (part) {
+    json.JNumber(text) => text.parse[i32]().unwrap_or(0),
+    _ => 0,
+  });
+  if (sizes.len() != 3 || sizes[1] < 1 || sizes[1] != sizes[2] || sizes[0] < sizes[1] || sizes[0] + 2 * sizes[1] != pairs) {
+    return Err(BadField("mrope_section"));
+  }
+  return Ok(sizes[1]);
 }
 
 // The sizes must agree: the heads of the keys divide the heads of the
@@ -358,7 +394,7 @@ pub function config_of(o: json.JsonObject): Result[Config, Error] {
   supported(o)?;
   let n = wholes(o, ["vocab_size", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads", "intermediate_size", "max_position_embeddings", "bos_token_id", "eos_token_id"])?;
   let head_dim = head_dim_of(o, n[1], n[3])?;
-  return sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8], qk_norm: qk_norm, tied: is_tied(o) });
+  return sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8], qk_norm: qk_norm, tied: is_tied(o), turns: turns_of(o, head_dim)? });
 }
 ```
 
@@ -441,40 +477,52 @@ pub function model_at(c: Config, all: safetensors.Tensors, from: string, out: st
 
 ```fern
 <<rotary positions>>=
-// The cosine and then the sine of the angle of each pair of values of a
-// head, at the position `place`. A head of `head_dim` values has
-// `head_dim / 2` pairs.
-function angles(c: Config, place: i32): f32[] {
-  let half = c.head_dim / 2;
-  let cos: f32[] = [];
-  let sin: f32[] = [];
-  for j in 0..half {
-    let rate = (-((2 * j) as f64) / (c.head_dim as f64) * c.rope_base.log()).exp();
-    let angle = place as f64 * rate;
-    cos = cos.append(angle.cos() as f32);
-    sin = sin.append(angle.sin() as f32);
-  }
-  return cos.concat(sin);
+// The place of a picture between the tokens of a prompt, for a model with
+// `Config.turns`. The picture has `high` rows of `wide` places from the
+// token `first`. The model adds the rows of `more[n]` to the rows of these
+// places after the block `n`. With 0 for `high`, there is no picture.
+pub struct Picture { first: i32, high: i32, wide: i32, more: f32[][] }
+
+pub function no_picture(): Picture {
+  return Picture { first: 0, high: 0, wide: 0, more: [] };
 }
 
-// Turns each pair of each head of the rows of `x` by the angle of the
-// position of its row. The row `i` has the position `first + i`. The pair
-// `j` of a head is the value `j` and the value `j + head_dim / 2`.
-function (c: Config) turned(own x: f32[], rows: i32, heads: i32, first: i32): f32[] {
+// The positions of the token `n`: for the pairs of the token, of the row
+// and of the column. A picture uses as many positions as its longer side
+// has places.
+function (p: Picture) positions(n: i32): (i32, i32, i32) {
+  let count = p.high * p.wide;
+  if (count == 0 || n < p.first) {
+    return (n, n, n);
+  }
+  if (n < p.first + count) {
+    let at = n - p.first;
+    return (p.first, p.first + at / p.wide, p.first + at % p.wide);
+  }
+  let after = n - count + p.high.max(p.wide);
+  return (after, after, after);
+}
+
+// The angles of the tokens from `first` to before `first + rows`, as
+// `tensor.turned` reads them: for each token, the cosine of the angle of
+// each pair of a head, and then the sine of each angle. A head of
+// `head_dim` values has `head_dim / 2` pairs.
+function angles(c: Config, p: Picture, first: i32, rows: i32): f32[] {
   let half = c.head_dim / 2;
-  for row in 0..rows {
-    let turn = angles(c, first + row);
-    for head in 0..heads {
-      let at = (row * heads + head) * c.head_dim;
-      for j in 0..half {
-        let a = x[at + j];
-        let b = x[at + half + j];
-        x = x.with(at + j, a * turn[j] - b * turn[half + j]);
-        x = x.with(at + half + j, b * turn[j] + a * turn[half + j]);
-      }
+  let rates = __alloc_f64(half);
+  for j in 0..half {
+    rates = rates.with(j, (-((2 * j) as f64) / (c.head_dim as f64) * c.rope_base.log()).exp());
+  }
+  let out = __alloc_f32(rows * c.head_dim);
+  for i in 0..rows {
+    let (token, row, col) = p.positions(first + i);
+    for j in 0..half {
+      let place = if (j >= 3 * c.turns || j % 3 == 0) { token } else if (j % 3 == 1) { row } else { col };
+      let angle = place as f64 * rates[j];
+      out = out.with(i * c.head_dim + j, angle.cos() as f32).with(i * c.head_dim + half + j, angle.sin() as f32);
     }
   }
-  return x;
+  return out;
 }
 ```
 
@@ -491,22 +539,22 @@ function (c: Config) head_norm(own x: f32[], gain: [f32]): Result[f32[], Error] 
   return checked(tensor.rms_norm(x, c.head_dim, gain, c.eps));
 }
 
-// The queries and the keys of the rows `a` for the block `l`, at the
-// positions from `first`.
-function (m: Model) asks(l: Layer, a: [f32], rows: i32, first: i32): Result[(f32[], f32[]), Error] {
+// The queries and the keys of the rows `a` for the block `l`, with the
+// angles `turns` of the rows.
+function (m: Model) asks(l: Layer, a: [f32], rows: i32, turns: [f32]): Result[(f32[], f32[]), Error] {
   let c = m.config;
   let none: f32[] = [];
   let q = c.head_norm(checked(tensor.linear(a, rows, l.q, none))?, l.q_norm)?;
   let k = c.head_norm(checked(tensor.linear(a, rows, l.k, none))?, l.k_norm)?;
-  return Ok((c.turned(q, rows, c.heads, first), c.turned(k, rows, c.kv_heads, first)));
+  return Ok((tensor.turned(q, rows, c.heads, c.head_dim, turns), tensor.turned(k, rows, c.kv_heads, c.head_dim, turns)));
 }
 
 // What the attention of the block `l` adds to the rows `x`.
-function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Error] {
+function (m: Model) attention(l: Layer, x: [f32], rows: i32, turns: [f32]): Result[f32[], Error] {
   let c = m.config;
   let none: f32[] = [];
   let a = checked(tensor.rms_norm(x, c.hidden, l.norm_in, c.eps))?;
-  let (q, k) = m.asks(l, a, rows, 0)?;
+  let (q, k) = m.asks(l, a, rows, turns)?;
   let v = checked(tensor.linear(a, rows, l.v, none))?;
   let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.kv_heads, c.head_dim);
   let values = tensor.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows, c.kv_heads, c.head_dim);
@@ -530,8 +578,8 @@ function (m: Model) mlp(l: Layer, x: [f32], rows: i32): Result[f32[], Error] {
 
 // One block: `rows` rows of `hidden` values in `x`, and the same rows
 // after the attention and the MLP.
-function (m: Model) block(l: Layer, own x: f32[], rows: i32): Result[f32[], Error] {
-  let mixed = m.attention(l, x, rows)?;
+function (m: Model) block(l: Layer, own x: f32[], rows: i32, turns: [f32]): Result[f32[], Error] {
+  let mixed = m.attention(l, x, rows, turns)?;
   x = checked(tensor.add(x, mixed))?;
   let more = m.mlp(l, x, rows)?;
   return checked(tensor.add(x, more));
@@ -582,8 +630,9 @@ pub function (m: Model) forward(tokens: [i32]): Result[Trace, Error] {
   let rows = tokens.len();
   let x = m.embedded(tokens)?;
   let hidden: f32[][] = [x];
+  let turns = angles(c, no_picture(), 0, rows);
   for l in m.layers {
-    x = m.block(l, x, rows)?;
+    x = m.block(l, x, rows, turns)?;
     hidden = hidden.append(x);
   }
   return Ok(Trace { rows: rows, hidden: hidden, logits: m.scores(x, rows)? });
@@ -599,8 +648,8 @@ pub function (m: Model) forward(tokens: [i32]): Result[Trace, Error] {
 // of tokens that the cache has. The key of the token `n` for the head `h`
 // of the block `b` starts at `((b * kv_heads + h) * limit + n) * head_dim`.
 // The keys of one head are together, so the attention of a head reads
-// memory in sequence.
-pub struct Cache { limit: i32, used: i32, keys: f32[], values: f32[] }
+// memory in sequence. `shows` is the picture that the tokens have.
+pub struct Cache { limit: i32, used: i32, keys: f32[], values: f32[], shows: Picture }
 
 // A cache with no tokens, for `limit` tokens at most. It allocates all its
 // memory here: `bytes()` bytes.
@@ -610,7 +659,7 @@ pub function (m: Model) cache(limit: i32): Result[Cache, Error] {
   if (limit < 1 || limit > c.context || count > 2147483647i64) {
     return Err(BadLimit(limit));
   }
-  return Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32) });
+  return Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32), shows: no_picture() });
 }
 
 // The number of tokens that the cache has.
@@ -631,7 +680,13 @@ pub function (c: Cache) bytes(): i64 {
 
 // The cache with no tokens and with the same memory.
 pub function (c: Cache) reset(): Cache {
-  return Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values };
+  return Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values, shows: no_picture() };
+}
+
+// The cache `c` for a prompt with the picture `p`. Give the picture to the
+// cache before the model reads the first row of it.
+pub function showing(own c: Cache, p: Picture): Cache {
+  return Cache { limit: c.limit, used: c.used, keys: c.keys, values: c.values, shows: p };
 }
 
 // A cache for `limit` tokens at most that has the first `keep` tokens of
@@ -641,7 +696,7 @@ pub function (c: Cache) reset(): Cache {
 pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache, Error] {
   let had = keep.min(c.used).max(0);
   if (limit == c.limit) {
-    return Ok(Cache { limit: c.limit, used: had, keys: c.keys, values: c.values });
+    return Ok(Cache { limit: c.limit, used: had, keys: c.keys, values: c.values, shows: c.shows });
   }
   if (had > limit) {
     return Err(BadLimit(limit));
@@ -658,17 +713,17 @@ pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache,
       values = values.with(at + i, c.values[from + i]);
     }
   }
-  return Ok(Cache { limit: limit, used: had, keys: keys, values: values });
+  return Ok(Cache { limit: limit, used: had, keys: keys, values: values, shows: c.shows });
 }
 
 // One block for the `rows` rows `x` of the next tokens: the rows after the
 // block, and the cache with the key and the value of each token for the
-// block `n`.
-function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c: Cache): Result[(f32[], Cache), Error] {
+// block `n`. `turns` has the angles of the rows.
+function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, turns: [f32], own c: Cache): Result[(f32[], Cache), Error] {
   let cfg = m.config;
   let none: f32[] = [];
   let a = checked(tensor.rms_norm(x, cfg.hidden, l.norm_in, cfg.eps))?;
-  let (q, k) = m.asks(l, a, rows, c.used)?;
+  let (q, k) = m.asks(l, a, rows, turns)?;
   let v = checked(tensor.linear(a, rows, l.v, none))?;
   let width = cfg.kv_heads * cfg.head_dim;
   let base = n * c.limit * width;
@@ -676,12 +731,28 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c:
   let used = c.used;
   let keys = c.keys;
   let values = c.values;
+  let shows = c.shows;
   keys = tensor.by_head(keys, base, limit, used, k, rows, cfg.kv_heads, cfg.head_dim);
   values = tensor.by_head(values, base, limit, used, v, rows, cfg.kv_heads, cfg.head_dim);
   let mixed = checked(tensor.attend(q, cfg.heads, cfg.head_dim, keys[base:base + limit * width], values[base:base + limit * width], limit, used + 1, 1))?;
   x = checked(tensor.add(x, checked(tensor.linear(mixed, rows, l.o, none))?))?;
   let more = m.mlp(l, x, rows)?;
-  return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values }));
+  return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, shows: shows }));
+}
+
+// The rows `x` of the tokens from `first` after the block `n`, with the
+// rows that the picture adds there.
+function (p: Picture) added(n: i32, own x: f32[], first: i32, hidden: i32): f32[] {
+  if (n >= p.more.len()) {
+    return x;
+  }
+  let low = (p.first - first).max(0);
+  let high = (p.first + p.high * p.wide - first).min(x.len() / hidden);
+  let from = (first - p.first) * hidden;
+  for i in low * hidden..high * hidden {
+    x = x.with(i, x[i] + p.more[n][from + i]);
+  }
+  return x;
 }
 
 // Gives the tokens `tokens` to the model together, and computes no scores.
@@ -711,17 +782,25 @@ pub function (m: Model) advance_rows(own c: Cache, own x: f32[]): Result[(Cache,
   if (rows > c.room()) {
     return Err(ContextFull);
   }
+  let hidden = m.config.hidden;
+  let used = c.used;
+  let shows = c.shows;
+  for p in shows.more {
+    if (p.len() != shows.high * shows.wide * hidden) {
+      return Err(Kernel(tensor.BadShape("advance_rows: the added values are not the rows of the picture")));
+    }
+  }
+  let turns = angles(m.config, shows, used, rows);
   for n in 0..m.layers.len() {
-    let (after, next) = m.block_step(m.layers[n], n, x, rows, c)?;
-    x = after;
+    let (after, next) = m.block_step(m.layers[n], n, x, rows, turns, c)?;
+    x = shows.added(n, after, used, hidden);
     c = next;
   }
-  let hidden = m.config.hidden;
   let last = __alloc_f32(hidden);
   for i in 0..hidden {
     last = last.with(i, x[(rows - 1) * hidden + i]);
   }
-  return Ok((Cache { limit: c.limit, used: c.used + rows, keys: c.keys, values: c.values }, last));
+  return Ok((Cache { limit: c.limit, used: used + rows, keys: c.keys, values: c.values, shows: shows }, last));
 }
 
 // Gives the token `token` to the model. The result has the cache with the

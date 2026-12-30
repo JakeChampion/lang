@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./variantfields";
 import "./typeref";
 import "./localfuncs";
 import "./rangeloops";
@@ -1826,7 +1827,7 @@ function closed_bound_spelling(spelling: string, funcs: Funcs): string {
 
 function find_ret_instance(list: RetInstance[], targs: string[]): i32 {
   for i in 0..list.len() {
-    if (parser.same_names(list[i].type_args, targs)) {
+    if (variantfields.same_names(list[i].type_args, targs)) {
       return i;
     }
   }
@@ -4391,7 +4392,7 @@ function call_host_process(heap: interpheap.Heap, name: string, vals: Value[]): 
     return string_array_value(heap, args());
   }
   if (name == "set_args") {
-    set_args(arg_strs(vals, 0));
+    process.set_arguments(arg_strs(vals, 0));
     return v_void();
   }
   if (name == "env" || name == "config_get") {
@@ -5060,7 +5061,7 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return mounts_result_value(heap, filesystem.mounted());
   }
   if (name == "open_dir") {
-    return dir_result_value(open_dir(path));
+    return dir_result_value(filesystem.directory(path));
   }
   return v_err("undefined function: " + name);
 }
@@ -13249,7 +13250,7 @@ pub function eval_module(raw_mod: parser.Module): Value {
 
 pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let heap = interpheap.create();
-  set_args(argv);
+  process.set_arguments(argv);
   let (mod, uses) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
   let all_owners = variant_owners(all_variants.decls, mod.enums);
@@ -13265,7 +13266,7 @@ pub struct Session { decls: parser.Module, env: Env }
 
 pub function new_session(): Session {
   let heap = interpheap.create();
-  set_args(["-"]);
+  process.set_arguments(["-"]);
   return Session { decls: parser.parse_module(lexer.tokenize("")), env: new_module_env(heap, funcs_of([], None, [], []), [], module_type_decls([])) };
 }
 

@@ -20,7 +20,7 @@ var setArgsCases = []setArgsCase{
     if (argv.len() != 3) { return 1; }
     let rest: string[] = [];
     for a in argv[1:] { rest = rest.append(a); }
-    set_args(rest);
+    process.set_arguments(rest);
     let now: string[] = args();
     if (now.len() != 2) { return 2; }
     if (now[0] != "uname") { return 3; }
@@ -33,9 +33,9 @@ var setArgsCases = []setArgsCase{
     return rest;
 }
 function main(): i32 {
-    set_args(shifted());
+    process.set_arguments(shifted());
     if (args().len() != 2 || args()[1] != "y!") { return 2; }
-    set_args(shifted());
+    process.set_arguments(shifted());
     let total: i32 = 0;
     let i: i32 = 0;
     while (i < 1000) {
@@ -50,7 +50,7 @@ function main(): i32 {
 	{"lent-array", `function twice(s: string): string { return s + "-" + s; }
 function main(): i32 {
     let mine: string[] = [twice("a"), twice("b")];
-    set_args(mine);
+    process.set_arguments(mine);
     mine = mine.with(0, twice("z"));
     mine = mine.append(twice("c"));
     let got: string[] = args();
@@ -58,7 +58,7 @@ function main(): i32 {
     if (got[0] != "a-a") { return 2; }
     if (mine[0] != "z-z" || mine.len() != 3) { return 3; }
     let kept: string = args()[1];
-    set_args([twice("q")]);
+    process.set_arguments([twice("q")]);
     if (kept != "b-b") { return 4; }
     if (args().len() != 1 || args()[0] != "q-q") { return 5; }
     return 42;
@@ -66,16 +66,16 @@ function main(): i32 {
 	{"set-to-itself", `@noinline function rt(s: string): string { return s; }
 function twice(s: string): string { return rt(s) + "-" + s; }
 function main(): i32 {
-    set_args([twice("a"), twice("b")]);
+    process.set_arguments([twice("a"), twice("b")]);
     let i: i32 = 0;
     while (i < 10) {
-        set_args(args());
+        process.set_arguments(args());
         i = i + 1;
     }
     if (args().len() != 2 || args()[1] != "b-b") { return 1; }
     return 42;
 }`, nil, 42},
-	{"lent-through-two-calls-in-loop", `@noinline function keep(a: string[]): void { set_args(a); }
+	{"lent-through-two-calls-in-loop", `@noinline function keep(a: string[]): void { process.set_arguments(a); }
 @noinline function save(a: string[]): void { keep(a); }
 function twice(s: string): string { return s + "-" + s; }
 @noinline function mark(own xs: string[], n: i32): string[] {
@@ -101,10 +101,10 @@ func TestSelfHostSetArgs(t *testing.T) {
 	native := buildFernCLIBin(t)
 	cases := append([]setArgsCase(nil), setArgsCases...)
 	for _, helper := range []struct{ name, prefix string }{
-		{"lent-through-call", "@noinline function save(a: string[]): void { set_args(a); }\n"},
-		{"lent-through-two-calls", "@noinline function keep(a: string[]): void { set_args(a); }\n@noinline function save(a: string[]): void { keep(a); }\n"},
+		{"lent-through-call", "@noinline function save(a: string[]): void { process.set_arguments(a); }\n"},
+		{"lent-through-two-calls", "@noinline function keep(a: string[]): void { process.set_arguments(a); }\n@noinline function save(a: string[]): void { keep(a); }\n"},
 	} {
-		source := helper.prefix + strings.Replace(setArgsCases[2].src, "set_args(mine);", "save(mine);", 1)
+		source := helper.prefix + strings.Replace(setArgsCases[2].src, "process.set_arguments(mine);", "save(mine);", 1)
 		cases = append(cases, setArgsCase{name: helper.name, src: source, want: 42})
 	}
 	cases = append(cases, setArgsCase{name: "nonretaining-call", src: `
@@ -120,7 +120,7 @@ function main(): i32 {
 }`, want: 42})
 	for _, tc := range cases {
 		src := filepath.Join(t.TempDir(), tc.name+".fern")
-		if err := os.WriteFile(src, []byte(tc.src), 0o644); err != nil {
+		if err := os.WriteFile(src, []byte("import \"std/process\";\n"+tc.src), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		t.Run(tc.name+"/interp", func(t *testing.T) {

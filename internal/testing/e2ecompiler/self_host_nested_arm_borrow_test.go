@@ -52,26 +52,7 @@ function main(): i32 {
   return s.n;
 }
 `
-			check := func(label string, ds []driverDiag) {
-				t.Helper()
-				refused := false
-				for _, d := range ds {
-					if d.code == "E051" {
-						refused = true
-					} else {
-						t.Fatalf("%s: a diagnostic that is not E051: %v", label, ds)
-					}
-				}
-				if refused != tc.reject {
-					t.Fatalf("%s: E051 reported is %v, want %v: %v", label, refused, tc.reject, ds)
-				}
-			}
-			command := exec.Command(bin)
-			if len(runner) > 0 {
-				command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)
-			}
-			command.Stdin = strings.NewReader(source)
-			check("self-host", driverDiags(runCheckerDriver(t, command, tc.name)))
+			checkNestedArmE051(t, bin, runner, tc.name, source, tc.reject)
 		})
 	}
 }
@@ -111,27 +92,84 @@ func nestedArmLocalCases(t *testing.T, bin string, runner []string, dir string) 
 }
 function main(): i32 { return work(make()); }
 `
-			check := func(label string, ds []driverDiag) {
-				t.Helper()
-				refused := false
-				for _, d := range ds {
-					if d.code == "E051" {
-						refused = true
-					} else {
-						t.Fatalf("%s: a diagnostic that is not E051: %v", label, ds)
-					}
-				}
-				if refused != tc.reject {
-					t.Fatalf("%s: E051 reported is %v, want %v: %v", label, refused, tc.reject, ds)
-				}
-			}
-			command := exec.Command(bin)
-			if len(runner) > 0 {
-				command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)
-			}
-			command.Stdin = strings.NewReader(source)
-			check("self-host", driverDiags(runCheckerDriver(t, command, tc.name)))
+			checkNestedArmE051(t, bin, runner, tc.name, source, tc.reject)
 		})
+	}
+}
+
+const nestedArmVariantDecls = `struct Names { names: string[] }
+struct Tool { n: i32, tick: () => i32, from: Names[] }
+enum Why { Locked, Broken(string) }
+@noinline
+function (own s: Names) add(name: string): Names { return Names { names: s.names.append(name) }; }
+@noinline
+function made(k: i32): Result[Tool, Why] { return if (k > 2) { Ok(Tool { n: k, tick: (): i32 => 7, from: [] }) } else if (k > 1) { Err(Locked) } else { Err(Broken("no")) }; }
+@noinline
+function (own t: Tool) used(): i32 { return t.n + t.tick() + t.from.len(); }
+`
+
+// A function whose result is a value match with a variant in the payload
+// pattern of an arm. The caller owns the result when no arm gives a part of
+// a parameter to it: the receiver of an own method can take it.
+func nestedArmVariantCases(t *testing.T, bin string, runner []string, dir string) {
+	t.Helper()
+	const nested = `Err(Locked()) => Err("locked"), Err(Broken(why)) => Err(why)`
+	const plain = `Err(e) => Err("no")`
+	const fresh = `Ok(t) => Ok(t)`
+	const held = `Ok(t) => Ok(Tool { n: t.n, tick: t.tick, from: [names] })`
+	cases := []struct {
+		name, ok, err string
+		reject        bool
+	}{
+		{"fresh-result/nested", fresh, nested, false},
+		{"fresh-result/plain", fresh, plain, false},
+		{"result-with-the-parameter/nested", held, nested, true},
+		{"result-with-the-parameter/plain", held, plain, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := nestedArmVariantDecls + `@noinline
+function open(k: i32, names: Names): Result[Tool, string] { return match (made(k)) { ` + tc.ok + `, ` + tc.err + ` }; }
+function work(names: Names): i32 {
+  let n = 0;
+  for i in 0..5 {
+    match (open(i, names)) {
+      Ok(t) => {
+        n = n + t.used();
+      },
+      Err(why) => {
+        n = n + why.len();
+      }
+    }
+  }
+  return n;
+}
+function main(): i32 { return work(Names { names: [] }.add("a")); }
+`
+			checkNestedArmE051(t, bin, runner, tc.name, source, tc.reject)
+		})
+	}
+}
+
+// The checker reports E051, and no other diagnostic, only when reject is set.
+func checkNestedArmE051(t *testing.T, bin string, runner []string, name, source string, reject bool) {
+	t.Helper()
+	command := exec.Command(bin)
+	if len(runner) > 0 {
+		command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)
+	}
+	command.Stdin = strings.NewReader(source)
+	ds := driverDiags(runCheckerDriver(t, command, name))
+	refused := false
+	for _, d := range ds {
+		if d.code == "E051" {
+			refused = true
+		} else {
+			t.Fatalf("self-host: a diagnostic that is not E051: %v", ds)
+		}
+	}
+	if refused != reject {
+		t.Fatalf("self-host: E051 reported is %v, want %v: %v", refused, reject, ds)
 	}
 }
 
@@ -142,6 +180,7 @@ func TestSelfHostNestedArmBorrowX86_64(t *testing.T) {
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/checker_codes_run.fern", "nested_arm_borrow_checker")
 	nestedArmBorrowCases(t, bin, runner, dir)
 	nestedArmLocalCases(t, bin, runner, dir)
+	nestedArmVariantCases(t, bin, runner, dir)
 }
 
 func TestSelfHostNestedArmBorrowWasm(t *testing.T) {
@@ -150,4 +189,5 @@ func TestSelfHostNestedArmBorrowWasm(t *testing.T) {
 	bin := buildSelfHostBinFor(t, dir, "drivers/checker_codes_run.fern", "nested_arm_borrow_checker.wasm", e2eharness.TargetWasm32Wasi)
 	nestedArmBorrowCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
 	nestedArmLocalCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
+	nestedArmVariantCases(t, bin, []string{e2eharness.Wasmtime(t), "run"}, dir)
 }

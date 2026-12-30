@@ -106,6 +106,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdProtobuf", stdparse, "protobuf", protobufSeeds, nil, false},
 	{"FuzzSelfHostStdJPEG", stdparse, "jpeg", jpegSeeds, jpegAgreesWithGo, false},
 	{"FuzzSelfHostStdPNG", stdparse, "png", pngSeeds, pngAgreesWithGo, false},
+	{"FuzzSelfHostStdGIF", stdparse, "gif", gifSeeds, gifAgreesWithGo, false},
 	{"FuzzSelfHostStdELF", stdparse, "elf", elfSeeds, elfAgreesWithGo, false},
 	{"FuzzSelfHostStdCpio", stdparse, "cpio", cpioSeeds, nil, false},
 	{"FuzzSelfHostStdClassFile", stdparse, "classfile", classSeeds, nil, false},

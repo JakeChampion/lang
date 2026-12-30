@@ -22,8 +22,9 @@ func TestSelfHostX86RipImmediateStoreLinks(t *testing.T) {
 	copySelfHostDriver(t, dir, "fern.fern")
 	fernBin := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
 
-	const src = `function main(): i32 {
-    set_args(["ripimm", "x"]);
+	const src = `import "std/process";
+function main(): i32 {
+    process.set_arguments(["ripimm", "x"]);
     if (args().len() != 2) { return 1; }
     return 0;
 }`
@@ -33,7 +34,7 @@ func TestSelfHostX86RipImmediateStoreLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	progBin := filepath.Join(dir, "ripimm")
-	build := exec.Command(fernBin, "-g", "-target", "x86-64-linux", "-o", progBin, srcPath)
+	build := exec.Command(fernBin, "-g", "-target", "x86-64-linux", "-o", progBin, srcPath, langSrcAbs(t, filepath.Join("internal", "stdlib")))
 	build.Env = append(os.Environ(), "FERN_LEAKCHECK=1")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("self-host in-process link failed: %v\n%s", err, out)

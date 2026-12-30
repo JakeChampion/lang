@@ -38,6 +38,29 @@ const CLOSE_MS: i64 = 150;
 
 const WEATHER_MAX_AGE_MS: i64 = 1800000;
 
+// The results of `stop_press` of a Device: no button, a button pressed, and
+// a button that is disabled.
+pub const PRESS_NONE: i32 = 0;
+
+pub const PRESS_DONE: i32 = 1;
+
+pub const PRESS_OFF: i32 = 2;
+
+// The longest wait for the "Force stop" button of an app, for the dialog
+// that asks, and for the settings app after the "OK".
+const STOP_PAGE_MS: i64 = 4000;
+
+const STOP_ASK_MS: i64 = 3000;
+
+const STOP_SETTLE_MS: i64 = 400;
+
+// The settings app enables the "Force stop" button some time after the
+// page shows. A button that stays disabled this long cannot stop its app.
+const STOP_OFF_MS: i64 = 1000;
+
+// The time between two looks at the settings app.
+const STOP_POLL_MS: i32 = 120;
+
 // The input and output of the app. `property` gives the value of a system
 // property, or "". `attach_gpu` puts the painter on a
 // window, `present` draws a frame of passes with it over a background colour, `detach_gpu` takes it
@@ -50,6 +73,12 @@ const WEATHER_MAX_AGE_MS: i64 = 1800000;
 // picker. `translucent` lets the wallpaper of the system show through the
 // window, or makes the window opaque again. `rotate` lets the screen turn
 // with the phone, or keeps it upright.
+// `stop_ready` is true while the accessibility service of Paper is on.
+// `stoppable` gives the packages of a list that a force stop changes and
+// does not break. `stop_press` presses a button of the settings app for a
+// package: "force" for "Force stop" on its App info page, which
+// `open("stop-info", package)` shows, and "ok" for the dialog that asks.
+// `stop_home` goes to the home screen.
 pub struct Device {
   mono_ms: () => i64,
   wall_ms: () => i64,
@@ -66,6 +95,10 @@ pub struct Device {
   open: (string, string) => bool,
   translucent: (bool) => void,
   rotate: (bool) => void,
+  stop_ready: () => bool,
+  stoppable: (string[]) => string[],
+  stop_press: (string, string) => i32,
+  stop_home: () => void,
   notifications: () => void,
   show_field: (string, i32) => void,
   set_field: (string) => void,
@@ -98,6 +131,18 @@ struct Fling { group: string, f: motion.Fling }
 // asked for, when `t0` is 0.
 struct Slide { active: bool, opening: bool, t0: i64 }
 
+// A run of "Force stop other apps": the packages still to stop, with the
+// one in work first, the step of that one, the time at which the step
+// gives up, the time since which its "Force stop" button is disabled, or 0,
+// and the number of apps stopped.
+struct Stopping { queue: string[], step: i32, until: i64, off_since: i64, done: i32 }
+
+const STEP_FORCE: i32 = 0;
+
+const STEP_OK: i32 = 1;
+
+const STEP_SETTLE: i32 = 2;
+
 pub struct App {
   dev: Device,
   dir: string,
@@ -112,6 +157,7 @@ pub struct App {
   // The layer of the wallpaper at the width of the window.
   wall: draw.Frame,
   slide: Slide,
+  stopping: Stopping,
   frame_ns: i64,
   // The gaps between the frames that drew, the time of the last one, and
   // whether the overlay shows them: the property debug.fern.frames is 1.
@@ -157,6 +203,10 @@ function no_fling(): Fling {
   return Fling { group: "", f: motion.no_fling() };
 }
 
+function no_stopping(): Stopping {
+  return Stopping { queue: [], step: STEP_FORCE, until: 0i64, off_since: 0i64, done: 0 };
+}
+
 function no_slide(): Slide {
   return Slide { active: false, opening: false, t0: 0i64 };
 }
@@ -169,7 +219,7 @@ function path(s: App, name: string): string {
 pub function new(dev: Device, dir: string, fonts: face.Fonts): App {
   let settings = paper.parse_settings(dev.read(dir + "/" + SETTINGS_FILE));
   let held = paper.parse_held(dev.read(dir + "/" + HELD_FILE));
-  return load_weather(App { dev: dev, dir: dir, fonts: fonts, window: 0 as usize, w: 0, h: 0, d: 2.0, top: 0, bottom: 0, painter: painter.new(fonts), wall: draw.offscreen(0, 0), slide: no_slide(), frame_ns: 0i64, frames: trace.frames(), drawn_ns: 0i64, overlay: false, settings: settings, installed: [], apps: [], held: held, layer: ui.HOME, query: "", typing: false, list_scroll: 0, fav_scroll: 0, sheet: None, sheet_kind: "", sheet_key: "", pick_keys: [], pause_key: "", pause_at: 0i64, press: no_press(), fling: no_fling(), weather: None, weather_at: 0i64, job: None, wall_job: None, wall_for: 0, note: "", note_until: 0i64, shown: false, minute: -1i64, nodes: [], dirty: true, bars_set: false });
+  return load_weather(App { dev: dev, dir: dir, fonts: fonts, window: 0 as usize, w: 0, h: 0, d: 2.0, top: 0, bottom: 0, painter: painter.new(fonts), wall: draw.offscreen(0, 0), slide: no_slide(), stopping: no_stopping(), frame_ns: 0i64, frames: trace.frames(), drawn_ns: 0i64, overlay: false, settings: settings, installed: [], apps: [], held: held, layer: ui.HOME, query: "", typing: false, list_scroll: 0, fav_scroll: 0, sheet: None, sheet_kind: "", sheet_key: "", pick_keys: [], pause_key: "", pause_at: 0i64, press: no_press(), fling: no_fling(), weather: None, weather_at: 0i64, job: None, wall_job: None, wall_for: 0, note: "", note_until: 0i64, shown: false, minute: -1i64, nodes: [], dirty: true, bars_set: false });
 }
 
 pub function with_density(own s: App, dpi: i32): App {
@@ -421,10 +471,11 @@ function settings_menu(own s: App): App {
   if (st.music_button) {
     rows = rows.append(row("Music app: " + music, "pick-music"));
   }
-  rows = rows.append(row("Notification filter: " + on_off(st.filter_on && s.dev.listener_on()), "filter")).append(row("Apps that can notify (" + st.allowed.len().to_string() + ")", "pick-allow")).append(row("Open a single search match: " + on_off(st.auto_open), "auto")).append(row("Search hidden apps: " + on_off(st.search_hidden), "search-hidden")).append(row("Hidden apps (" + st.hidden.len().to_string() + ")", "hidden")).append(row("Rotate with the phone: " + on_off(st.rotate), "rotate")).append(row("Background: " + background, "background"));
+  rows = rows.append(row("Notification filter: " + on_off(st.filter_on && s.dev.listener_on()), "filter")).append(row("Apps that can notify (" + st.allowed.len().to_string() + ")", "pick-allow")).append(row("Open a single search match: " + on_off(st.auto_open), "auto")).append(row("Search hidden apps: " + on_off(st.search_hidden), "search-hidden")).append(row("Hidden apps (" + st.hidden.len().to_string() + ")", "hidden")).append(row("Background: " + background, "background"));
   if (st.system_wallpaper) {
     rows = rows.append(row("Choose a wallpaper", "wallpaper"));
   }
+  rows = rows.append(row("Rotate with the phone: " + on_off(st.rotate), "rotate")).append(row("Force stop other apps", "stop-all")).append(row("Apps to keep running (" + st.keep.len().to_string() + ")", "pick-keep"));
   rows = rows.append(row("Make Paper the home app", "home-settings"));
   return show_sheet(s, "settings", "", sheet_of("Paper", rows, []));
 }
@@ -612,7 +663,7 @@ function sheet_act(own s: App, a: string): App {
     }
     return s;
   }
-  if (kind == "pick-home" || kind == "pick-allow") {
+  if (kind == "pick-home" || kind == "pick-allow" || kind == "pick-keep") {
     return pick_act(s, a);
   }
   return s;
@@ -662,6 +713,12 @@ function settings_act(own s: App, a: string): App {
   }
   if (a == "music-on") {
     return set(s, paper.Settings { ...st, music_button: !st.music_button });
+  }
+  if (a == "pick-keep") {
+    return pick_sheet(s, "pick-keep", "Apps to keep running", st.keep, true);
+  }
+  if (a == "stop-all") {
+    return stop_all(s);
   }
   if (a == "rotate") {
     s.dev.rotate(!st.rotate);
@@ -720,6 +777,9 @@ function pick_act(own s: App, a: string): App {
   if (s.sheet_kind == "pick-allow") {
     return set(close_sheet(s), paper.Settings { ...st, allowed: chosen, allowed_set: true });
   }
+  if (s.sheet_kind == "pick-keep") {
+    return set(close_sheet(s), paper.Settings { ...st, keep: chosen });
+  }
   // The home apps keep their order, and new ones go at the end.
   let favs: string[] = [];
   for k in st.favourites {
@@ -733,6 +793,89 @@ function pick_act(own s: App, a: string): App {
     }
   }
   return set(close_sheet(s), paper.Settings { ...st, favourites: favs });
+}
+
+// --- force stop
+
+// Starts a run of "Force stop other apps", or opens the accessibility
+// settings when the service of Paper is off.
+function stop_all(own s: App): App {
+  if (!s.dev.stop_ready()) {
+    let opened = s.dev.open("access-settings", "");
+    return show_note(s, "Turn on Paper in the accessibility settings");
+  }
+  let queue = s.dev.stoppable(paper.stop_targets(s.installed, s.settings));
+  if (queue.len() == 0) {
+    return show_note(s, "No apps to stop");
+  }
+  return stop_page(App { ...s, stopping: Stopping { ...no_stopping(), queue: queue } });
+}
+
+// Opens the App info page of the first package of the run. With no package
+// left, the run ends on the home screen.
+function stop_page(own s: App): App {
+  let st = s.stopping;
+  if (st.queue.len() == 0) {
+    s.dev.stop_home();
+    let text = "Stopped " + st.done.to_string() + " apps";
+    if (st.done == 1) {
+      text = "Stopped 1 app";
+    }
+    return show_note(App { ...s, stopping: no_stopping() }, text);
+  }
+  if (!s.dev.open("stop-info", st.queue[0])) {
+    return stop_next(s);
+  }
+  return App { ...s, stopping: Stopping { ...st, step: STEP_FORCE, until: now_ms(s) + STOP_PAGE_MS, off_since: 0i64 } };
+}
+
+function stop_next(own s: App): App {
+  let st = s.stopping;
+  return stop_page(App { ...s, stopping: Stopping { ...st, queue: st.queue.drop(1) } });
+}
+
+// Ends the run where it is, with the settings app left as it shows.
+function stop_cancel(own s: App): App {
+  if (s.stopping.queue.len() == 0) {
+    return s;
+  }
+  return show_note(App { ...s, stopping: no_stopping() }, "Stopped the run");
+}
+
+// One look at the settings app for the package in work. A step that gets no
+// button before its time ends leaves that package.
+function stop_tick(own s: App, now: i64): App {
+  let st = s.stopping;
+  if (st.queue.len() == 0) {
+    return s;
+  }
+  let late = now >= st.until;
+  if (st.step == STEP_SETTLE) {
+    if (late) {
+      return stop_next(s);
+    }
+    return s;
+  }
+  if (st.step == STEP_FORCE) {
+    let r = s.dev.stop_press(st.queue[0], "force");
+    if (r == PRESS_DONE) {
+      return App { ...s, stopping: Stopping { ...st, step: STEP_OK, until: now + STOP_ASK_MS } };
+    }
+    if (late || r == PRESS_OFF && st.off_since > 0i64 && now - st.off_since >= STOP_OFF_MS) {
+      return stop_next(s);
+    }
+    if (r == PRESS_OFF && st.off_since == 0i64) {
+      return App { ...s, stopping: Stopping { ...st, off_since: now } };
+    }
+    return s;
+  }
+  if (s.dev.stop_press(st.queue[0], "ok") == PRESS_DONE) {
+    return App { ...s, stopping: Stopping { ...st, step: STEP_SETTLE, until: now + STOP_SETTLE_MS, done: st.done + 1 } };
+  }
+  if (late) {
+    return stop_next(s);
+  }
+  return s;
 }
 
 // --- held notifications
@@ -889,6 +1032,10 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
     return s;
   }
   let sample = motion.Sample { t: now * 1000000i64, y: y as f64 };
+  if (action == 0 && s.stopping.queue.len() > 0) {
+    // A touch on Paper during a run means that the user came back.
+    return stop_cancel(s);
+  }
   if (action == 0) {
     let group = scene.group_at(s.nodes, x as i32, y as i32);
     return App { ...s, fling: no_fling(), press: Press { active: true, x0: x, y0: y, x: x, y: y, at: now, moved: false, fired: false, group: group, scroll0: scroll_of(s, group), samples: [sample] } };
@@ -1382,7 +1529,7 @@ function event(own s: App, e: android.Event): App {
 }
 
 function timers(own s: App, now: i64): App {
-  let t = long_press(s, now);
+  let t = stop_tick(long_press(s, now), now);
   if (t.note_until > 0i64 && now >= t.note_until) {
     t = App { ...t, note: "", note_until: 0i64, dirty: true };
   }
@@ -1554,6 +1701,9 @@ pub function timeout(s: App, now: i64): i32 {
   }
   if (job_running(s)) {
     return 200;
+  }
+  if (s.stopping.queue.len() > 0) {
+    return STOP_POLL_MS;
   }
   if (!s.shown) {
     return HIDDEN_WAIT_MS;

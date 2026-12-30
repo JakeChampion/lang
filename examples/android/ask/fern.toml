@@ -3,6 +3,10 @@
 name = "ask"
 lib = "app.fern"
 
+# The speech model of the keyboard writes what a person says.
+[dependencies]
+dictate = { path = "../dictate", capabilities = ["env", "fs", "net", "subprocess", "time"] }
+
 [android]
 package = "dev.fern.ask"
 label = "Fern Ask"

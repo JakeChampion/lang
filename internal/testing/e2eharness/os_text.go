@@ -66,7 +66,7 @@ function main(): i32 {
 			check(fmt.Sprintf(`if (!invalid(%s(%q), %q)) { return FAIL; }`, op, rel, rel))
 		}
 		if dirMethods {
-			check(fmt.Sprintf(`match (open_dir(%q)) { Err(_) => { return FAIL; }, Ok(d) => { let ok: bool = invalid(d.entries(), ""); let again: bool = invalid(d.entries(), ""); d.close(); if (!ok || !again) { return FAIL; } } }`, rel))
+			check(fmt.Sprintf(`match (filesystem.directory(%q)) { Err(_) => { return FAIL; }, Ok(d) => { let ok: bool = invalid(d.entries(), ""); let again: bool = invalid(d.entries(), ""); d.close(); if (!ok || !again) { return FAIL; } } }`, rel))
 		}
 		link := fmt.Sprintf("link%d", i)
 		if err := os.Symlink(name, filepath.Join(dir, link)); err != nil {
@@ -127,7 +127,7 @@ match (read_dir_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 206; } 
 match (read_dir_bytes("bad%d")) { Ok(names) => { let found: bool = false; for n in names { if (same_bytes(n, %s)) { found = true; } } if (names.len() != 2 || !found) { return 212; } }, Err(_) => { return 213; } }
 `, i, bytesLiteral(name), i, bytesLiteral("bad_"+name))
 			if handles {
-				fmt.Fprintf(&extra, `match (open_dir("bad%d")) { Ok(d) => {
+				fmt.Fprintf(&extra, `match (filesystem.directory("bad%d")) { Ok(d) => {
 match (d.entries()) { Err(InvalidUtf8(_)) => {}, _ => { return 214; } }
 let i: i32 = 0; while (i < 2) {
 match (d.entries_bytes()) { Ok(names) => { let found: bool = false; for n in names { if (same_bytes(n, %s)) { found = true; } } if (names.len() != 2 || !found) { return 215; } }, Err(_) => { return 216; } }

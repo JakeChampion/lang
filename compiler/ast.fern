@@ -1131,3 +1131,28 @@ pub struct FuncMark { attr: string, arg: string, func_name: string, line: i32, c
 pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: bool, try_marker: bool, is_pub: bool, is_package: bool, module: string, instance: string, visible_from: string[] }
 
 pub struct ImplInfo { trait_name: string, impl_type: string, type_params: string[], all_type_params: string[], bounds: string[], method_names: string[], trait_spelling: string, trait_ref: string, assoc_names: string[], assoc_values: string[], trait_module: string, module: string, line: i32, col: i32, trait_line: i32, trait_col: i32 }
+
+pub function split_payload_slots(slots: string[]): (string, string[]) {
+  let extra: string[] = [];
+  if (slots.len() == 0) {
+    return ("", extra);
+  }
+  for k in 1..slots.len() {
+    extra = extra.append(slots[k]);
+  }
+  return (slots[0], extra);
+}
+
+pub function payload_binder(pv: PatVariant, i: i32): string {
+  if (i == 0) {
+    return pv.binding;
+  }
+  if (i - 1 < pv.extra_bindings.len()) {
+    return pv.extra_bindings[i - 1];
+  }
+  return "";
+}
+
+pub function is_record_pattern(pv: PatVariant): bool {
+  return pv.record_syntax;
+}

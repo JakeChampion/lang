@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-const uniqueLoopProgram = `@noinline function grow(own out: u8[], n: i32): u8[] {
+const uniqueLoopProgram = `import "std/process";
+@noinline function grow(own out: u8[], n: i32): u8[] {
   let i: i32 = 0;
   while (i < n) {
     out = out.append((i * 3) as u8);
@@ -86,7 +87,7 @@ struct Tally { xs: i64[], n: i32 }
   }
   return xs;
 }
-@noinline function stash(a: string[]): void { set_args(a); }
+@noinline function stash(a: string[]): void { process.set_arguments(a); }
 @noinline function pass(a: string[]): void { stash(a); }
 @noinline function stash_loop(own names: string[], n: i32): string[] {
   let i: i32 = 0;

@@ -100,10 +100,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "core/error";
 import "core/map";
-import "std/array";
 import "std/ai/safetensors";
 import "std/ai/tensor";
+import "std/array";
 import "std/i32";
+import "std/option";
 import "std/utf8";
 ```
 
@@ -802,6 +803,15 @@ const WHOLE: string[] = ["token_embd.weight", "model.embed_tokens.weight", "outp
 
 const IN_BLOCK: string[] = ["attn_q.weight", "self_attn.q_proj.weight", "attn_k.weight", "self_attn.k_proj.weight", "attn_v.weight", "self_attn.v_proj.weight", "attn_output.weight", "self_attn.o_proj.weight", "attn_q_norm.weight", "self_attn.q_norm.weight", "attn_k_norm.weight", "self_attn.k_norm.weight", "attn_norm.weight", "input_layernorm.weight", "ffn_norm.weight", "post_attention_layernorm.weight", "ffn_gate.weight", "mlp.gate_proj.weight", "ffn_up.weight", "mlp.up_proj.weight", "ffn_down.weight", "mlp.down_proj.weight"];
 
+// The same for the encoder of the pictures of a Qwen3-VL checkpoint. The
+// file has the matrix of the squares in two parts, one for each of the two
+// times of a square. A `deepstack` tensor has the number of its block.
+const EYES: string[] = ["v.patch_embd.weight", "model.visual.patch_embed.proj.weight", "v.patch_embd.weight.1", "model.visual.patch_embed.proj.weight.1", "v.patch_embd.bias", "model.visual.patch_embed.proj.bias", "v.position_embd.weight", "model.visual.pos_embed.weight", "v.post_ln.weight", "model.visual.merger.norm.weight", "v.post_ln.bias", "model.visual.merger.norm.bias", "mm.0.weight", "model.visual.merger.linear_fc1.weight", "mm.0.bias", "model.visual.merger.linear_fc1.bias", "mm.2.weight", "model.visual.merger.linear_fc2.weight", "mm.2.bias", "model.visual.merger.linear_fc2.bias"];
+
+const IN_EYES_BLOCK: string[] = ["ln1", "norm1", "ln2", "norm2", "attn_qkv", "attn.qkv", "attn_out", "attn.proj", "ffn_up", "mlp.linear_fc1", "ffn_down", "mlp.linear_fc2"];
+
+const IN_DEEPSTACK: string[] = ["norm", "norm", "fc1", "linear_fc1", "fc2", "linear_fc2"];
+
 // The second text of the pair of `pairs` that has `name` first.
 function paired(pairs: string[], name: string): Option[string] {
   let i = 0;
@@ -814,9 +824,35 @@ function paired(pairs: string[], name: string): Option[string] {
   return None;
 }
 
-// The name in a checkpoint of a decoder for the name `name` of a file.
-// A name that the function does not know stays as it is.
+// The name for the tensor `rest` of a block, which has the number of the
+// block, a part of `parts`, and `weight` or `bias`. The name starts with
+// `to`.
+function block_name(rest: string, parts: string[], to: string): Option[string] {
+  let Some((block, part)) = rest.split_once(".") else {
+    return None;
+  };
+  let Some((of, kind)) = part.split_once(".") else {
+    return None;
+  };
+  return paired(parts, of).map((known: string): string => to + block + "." + known + "." + kind);
+}
+
+function eyes_name(name: string): Option[string] {
+  if let Some(rest) = name.strip_prefix("v.blk.") {
+    return block_name(rest, IN_EYES_BLOCK, "model.visual.blocks.");
+  }
+  if let Some(rest) = name.strip_prefix("v.deepstack.") {
+    return block_name(rest, IN_DEEPSTACK, "model.visual.deepstack.");
+  }
+  return paired(EYES, name);
+}
+
+// The name in a checkpoint for the name `name` of a file. A name that the
+// function does not know stays as it is.
 pub function model_name(name: string): string {
+  if let Some(known) = eyes_name(name) {
+    return known;
+  }
   let Some(whole) = paired(WHOLE, name) else {
     let Some(rest) = name.strip_prefix("blk.") else {
       return name;

@@ -45,7 +45,7 @@ func TestX86_64KtlsRecords(t *testing.T) {
 	}
 	want := ""
 	for _, s := range []string{"aes128", "aes256", "chacha"} {
-		want += s + ": sealed by the kernel / sealed by the record layer / alert 21 2 1\n"
+		want += s + ": sealed by the kernel / 23 sealed by the record layer / alert 21 2 1\n"
 	}
 	if string(got) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
@@ -54,7 +54,9 @@ func TestX86_64KtlsRecords(t *testing.T) {
 
 const ktlsRecordsSource = `import "std/i32";
 import "std/string";
+import "std/tls/handshake";
 import "std/tls/keyschedule";
+import "std/tls/ktls";
 import "std/tls/record";
 
 // The one record raw holds; deframe is checked by the caller first.
@@ -80,11 +82,6 @@ function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
   if (c.fd < 0 || a.fd < 0) {
     return name + " connect";
   }
-  let none: u8[] = [];
-  let u: i32 = tcp_ktls(a, 1, 0, none);
-  if (u < 0) {
-    return name + " ulp " + u.to_string();
-  }
   let secret: u8[] = [];
   let i: i32 = 0;
   while (i < s.hash().size()) {
@@ -92,9 +89,11 @@ function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
     i = i + 1;
   }
   let out: record.Protection = record.Protection { ...record.protection(s, secret), seq: 5 as u64 };
-  let tx: i32 = tcp_ktls(a, 2, 0, out.kernel_info());
-  if (tx != 0) {
-    return name + " tx " + tx.to_string();
+  let back: record.Protection = record.Protection { ...record.protection(s, secret.with(0, 200 as u8)), seq: 5 as u64 };
+  match (ktls.attach(a, handshake.KernelKeys { transmit: out.kernel_info(), receive: back.kernel_info() })) {
+    Kernel => {},
+    Unchanged => { return name + " unchanged"; },
+    Broken(e) => { return name + " broken " + e.to_string(); }
   }
   if (tcp_send_bytes(a, [115u8, 101u8, 97u8, 108u8, 101u8, 100u8, 32u8, 98u8, 121u8, 32u8, 116u8, 104u8, 101u8, 32u8, 107u8, 101u8, 114u8, 110u8, 101u8, 108u8]) != 20) {
     return name + " send";
@@ -124,12 +123,6 @@ function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
       return name + " open " + e.message();
     }
   }
-  secret = secret.with(0, 200 as u8);
-  let back: record.Protection = record.Protection { ...record.protection(s, secret), seq: 5 as u64 };
-  let rx: i32 = tcp_ktls(a, 3, 0, back.kernel_info());
-  if (rx != 0) {
-    return name + " rx " + rx.to_string();
-  }
   match (back.seal(record.ApplicationData, "sealed by the record layer".bytes(), 0)) {
     Ok(sealed) => {
       if (tcp_send_bytes(c, sealed.record) != sealed.record.len()) {
@@ -148,20 +141,15 @@ function suite(name: string, s: keyschedule.CipherSuite, ln: Socket): string {
       return name + " seal " + e.message();
     }
   }
-  let buf: u8[] = __alloc_u8(64);
-  let n: i32 = tcp_ktls(a, 5, 0, buf);
-  if (n >> 24 != 23) {
-    return name + " recv " + n.to_string();
-  }
-  let kept: u8[] = [];
-  for b in buf[0:n & 16777215] {
-    kept = kept.append(b);
-  }
-  let got: string = unsafe { string_from_bytes_unchecked(kept) };
-  let m: i32 = tcp_ktls(a, 5, 0, buf);
+  let ktls.Opened(kind, data) = ktls.read_now(a) else {
+    return name + " recv";
+  };
+  let ktls.Opened(second, alert) = ktls.read_now(a) else {
+    return name + " recv alert";
+  };
   tcp_close(c);
   tcp_close(a);
-  return name + ": " + opened + " / " + got + " / alert " + (m >> 24).to_string() + " " + (m & 16777215).to_string() + " " + (buf[0] as i32).to_string();
+  return name + ": " + opened + " / " + kind.to_string() + " " + unsafe { string_from_bytes_unchecked(data) } + " / alert " + second.to_string() + " " + alert.len().to_string() + " " + (alert[0] as i32).to_string();
 }
 
 function main(): i32 {

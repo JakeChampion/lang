@@ -71,8 +71,9 @@ func TestAndroidPaperControl(t *testing.T) {
 
 // fern -apk builds Paper as a home screen from the [android] table of its
 // fern.toml, with no -apk- flag: the home categories, the wallpaper theme,
-// the notification listener service, the wallpaper under assets/ with no
-// font file, and the native methods of its three classes.
+// the notification listener service, the accessibility service with its
+// XML file, the wallpaper under assets/ with no font file, and the native
+// methods of its four classes.
 func TestAndroidPaperApk(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "paper.apk")
@@ -94,7 +95,7 @@ func TestAndroidPaperApk(t *testing.T) {
 	for _, f := range zr.File {
 		names = append(names, f.Name)
 	}
-	want := "AndroidManifest.xml classes.dex resources.arsc res/drawable/icon.png res/xml/data_extraction_rules.xml res/xml/full_backup_content.xml"
+	want := "AndroidManifest.xml classes.dex resources.arsc res/drawable/icon.png res/xml/data_extraction_rules.xml res/xml/full_backup_content.xml res/xml/accessibility.xml"
 	for _, a := range paperAssets {
 		want += " assets/" + a
 	}
@@ -118,9 +119,20 @@ func TestAndroidPaperApk(t *testing.T) {
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
 	for _, s := range []string{"dev.fern.paper.Home", "android.intent.category.HOME", "android.intent.category.DEFAULT",
-		"dev.fern.paper.Filter", "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", "android.service.notification.NotificationListenerService"} {
+		"dev.fern.paper.Filter", "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", "android.service.notification.NotificationListenerService",
+		"dev.fern.paper.Stopper", "android.permission.BIND_ACCESSIBILITY_SERVICE", "android.accessibilityservice.AccessibilityService", "android.accessibilityservice"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
+		}
+	}
+	// The file of the accessibility service lets it read the windows.
+	access := readZipEntry(t, zr, "res/xml/accessibility.xml")
+	if n := xmlElements(t, "res/xml/accessibility.xml", access); n != 1 {
+		t.Errorf("the file of the accessibility service has %d elements, want 1", n)
+	}
+	for _, s := range []string{"accessibility-service", "canRetrieveWindowContent", "accessibilityFeedbackType"} {
+		if !bytes.Contains(access, utf16le(s)) {
+			t.Errorf("the file of the accessibility service has no string %q", s)
 		}
 	}
 	if v, ok := applicationAttr(t, man, themeID); !ok || v != homeThemeID {
@@ -129,7 +141,8 @@ func TestAndroidPaperApk(t *testing.T) {
 	classes := readZipEntry(t, zr, "classes.dex")
 	checkDex(t, classes)
 	exports := []string{"ANativeActivity_onCreate", "Java_dev_fern_paper_Home_onNewIntent", "Java_dev_fern_paper_Bars_run",
-		"Java_dev_fern_paper_Filter_onNotificationPosted", "Java_dev_fern_paper_Filter_onListenerConnected"}
+		"Java_dev_fern_paper_Filter_onNotificationPosted", "Java_dev_fern_paper_Filter_onListenerConnected",
+		"Java_dev_fern_paper_Stopper_onAccessibilityEvent", "Java_dev_fern_paper_Stopper_onInterrupt", "Java_dev_fern_paper_Stopper_onServiceConnected", "Java_dev_fern_paper_Stopper_onUnbind"}
 	for _, name := range []string{"lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
 		f, err := elf.NewFile(bytes.NewReader(readZipEntry(t, zr, name)))
 		if err != nil {

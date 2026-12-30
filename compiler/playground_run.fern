@@ -12,6 +12,7 @@ import "./ircore";
 import "./lexer";
 import "./modloader";
 import "./parser";
+import "./variantfields";
 import "./defaultargs";
 import "./astpasses";
 import "./platforms";
@@ -299,7 +300,7 @@ function run(): i32 {
 
   let merged = modloader.bundle(ov, "stdin", entry, loaded, target, "");
   merged = defaultargs.fill_module(merged);
-  merged = parser.resolve_variant_fields_module(merged);
+  merged = variantfields.resolve_variant_fields_module(merged);
 
   if (o.check) {
     return check(merged, files, target, o.target_given);

@@ -17,8 +17,9 @@ notification filter that takes a new notification out of the shade and
 shows it as held, a tap that sends an app-provided PendingIntent and brings
 the posting activity to the front, the background setting that gives the
 window a pixel format with an alpha and takes the picture of Paper off the
-home screen, and back again, and no crash in
-logcat. OUT_DIR gets the frames, logcat and the trace.
+home screen, and back again, the accessibility service that presses
+"Force stop" and "OK" in the settings app for the notification test app,
+and no crash in logcat. OUT_DIR gets the frames, logcat and the trace.
 """
 
 from pathlib import Path
@@ -34,6 +35,7 @@ PACKAGE = "dev.fern.paper"
 ACTIVITY = PACKAGE + "/.Home"
 PAPER = (8, 9, 12)
 LISTENER = PACKAGE + "/" + PACKAGE + ".Filter"
+STOPPER = PACKAGE + "/" + PACKAGE + ".Stopper"
 
 
 def paper_part(out, name, top_half=False):
@@ -179,6 +181,20 @@ def wait_for_node(out, name, label, timeout=30.0):
             return found
         last = found
         time.sleep(1.0)
+
+
+def settings_row(out, name, label, width, height):
+    """wait_for_node for a row of the settings of Paper. The rows scroll on
+    a small screen, and a row below the last line that shows has no node,
+    so this drags the rows up until the row shows."""
+    row = wait_for_node(out, name, label, 10.0)
+    drags = 0
+    while not row and drags < 4:
+        x = str(width // 2)
+        adb("shell", "input", "swipe", x, str(height // 2), x, str(height // 4), "400")
+        drags += 1
+        row = wait_for_node(out, name, label, 5.0)
+    return row
 
 
 def free_point(dump, width, height):
@@ -401,7 +417,7 @@ def set_background(out, width, height, system):
         return False
     x, y = str(place[0]), str(place[1])
     adb("shell", "input", "swipe", x, y, x, y, "900")
-    row = wait_for_node(out, "ui-background", "Background: (?:Paper|system wallpaper)", 10.0)
+    row = settings_row(out, "ui-background", "Background: (?:Paper|system wallpaper)", width, height)
     if not row:
         fail("the settings have no background row")
         return False
@@ -517,6 +533,40 @@ def check_held_intent(out):
     fail("the held PendingIntent did not bring the notification test app to the front")
 
 
+def check_force_stop(out, width, height):
+    """With the accessibility service of Paper on, "Force stop other apps"
+    opens the App info page of each app, presses "Force stop" and "OK", and
+    ends on the home screen. Android then has the notification test app as
+    stopped."""
+    target = "dev.fern.notifytest"
+    adb("shell", "am", "start", "-W", "-n", target + "/android.app.NativeActivity")
+    adb("shell", "settings", "put", "secure", "enabled_accessibility_services", STOPPER)
+    adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+    if not wait_for("paper: stopper connected"):
+        fail("Android did not connect the accessibility service of Paper")
+        return
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(1.5)
+    place = free_point(ui_dump(out, "ui-home-stop"), width, height)
+    if not place:
+        fail("the home screen has no place for a long press")
+        return
+    x, y = str(place[0]), str(place[1])
+    adb("shell", "input", "swipe", x, y, x, y, "900")
+    row = settings_row(out, "ui-stop", "Force stop other apps", width, height)
+    if not row:
+        fail("the settings have no row that stops the other apps")
+        return
+    tap(row)
+    if not wait_for("paper: stop ok " + re.escape(target) + " 1", 300):
+        fail("Paper did not press Force stop and OK for the notification test app")
+    elif not wait_for("paper: stop home", 300):
+        fail("the run of force stops did not end on the home screen")
+    elif "stopped=true" not in adb("shell", "dumpsys", "package", target, check=False):
+        fail("Android does not have the notification test app as stopped")
+    adb("shell", "settings", "delete", "secure", "enabled_accessibility_services", check=False)
+
+
 def main(apk, notify_apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", "-g", notify_apk)
@@ -580,6 +630,7 @@ def main(apk, notify_apk, out):
     check_wallpaper(out, width, height)
     check_filter(out, width, height)
     check_held_intent(out)
+    check_force_stop(out, width, height)
     adb("shell", "am", "force-stop", "dev.fern.notifytest")
     clear_shade()
 

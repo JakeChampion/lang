@@ -1,0 +1,450 @@
+// Tests of std/ai/scene against the values of the transformers library
+// and of Pillow in ai_scene_vectors.fern, and of the error of each
+// configuration and each picture that the module does not run.
+import "core/map";
+import "std/ai/decoder";
+import "std/ai/generate";
+import "std/ai/gguf";
+import "std/ai/picture";
+import "std/ai/safetensors";
+import "std/ai/scene";
+import "std/ai/tensor";
+import "std/f32";
+import "std/hex";
+import "std/i32";
+import "std/png";
+import "std/string";
+import "std/test";
+import "./ai_scene_vectors";
+
+// The largest difference between `got` and `want`, or -1 when their
+// lengths are different.
+function apart(got: [f32], want: [f32]): f32 {
+  if (got.len() != want.len()) {
+    return -1.0f32;
+  }
+  let most = 0.0f32;
+  for i in 0..got.len() {
+    most = most.max((got[i] - want[i]).abs());
+  }
+  return most;
+}
+
+function near(got: [f32], want: [f32]): bool {
+  let off = apart(got, want);
+  return off >= 0.0f32 && off < 0.00005f32;
+}
+
+function said[T](r: Result[T, picture.Error]): Result[T, string] {
+  match (r) {
+    Ok(v) => {
+      return Ok(v);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function tensors(): Result[safetensors.Tensors, string] {
+  let Ok(bytes) = hex.decode(ai_scene_vectors.weights()) else {
+    return Err("the weights are not hexadecimal");
+  };
+  let Ok(all) = safetensors.tensors(bytes) else {
+    return Err("the weights do not parse");
+  };
+  return Ok(all);
+}
+
+function eyes(): Result[scene.Model, string] {
+  return said(scene.model(said(scene.config(ai_scene_vectors.config()))?, tensors()?));
+}
+
+function words(): Result[decoder.Model, string] {
+  let c = said(picture.words_config(ai_scene_vectors.config()))?;
+  match (decoder.model_at(c, tensors()?, "model.language_model.", "lm_head.weight")) {
+    Ok(m) => {
+      return Ok(m);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function shot(): picture.Shaped {
+  return picture.Shaped { width: 24, height: 16, rgb: hex.decode(ai_scene_vectors.picture()).unwrap_or([]) };
+}
+
+function joined(numbers: [i32]): string {
+  let parts: string[] = [];
+  for n in numbers {
+    parts = parts.append(n.to_string());
+  }
+  return parts.join(" ");
+}
+
+function test_config(): test.TestOutcome {
+  let Ok(c) = scene.config(ai_scene_vectors.config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  let Ok(w) = picture.words_config(ai_scene_vectors.config()) else {
+    return test.fail("the configuration of the language model does not parse");
+  };
+  return test.assert_eq(joined([c.hidden, c.layers, c.heads, c.mlp, c.patch, c.side, c.group, c.out, c.mark, w.hidden, w.head_dim, w.turns]) + "|" + joined(c.taps), "16 3 2 24 4 3 2 24 60 24 12 2|0 2");
+}
+
+function changed(from: string, to: string): string {
+  let text = ai_scene_vectors.config();
+  if (!text.contains(from)) {
+    return "the fixture does not have " + from;
+  }
+  match (scene.config(text.replace(from, to))) {
+    Ok(_) => {},
+    Err(e) => {
+      return e.message();
+    }
+  }
+  return match (picture.words_config(text.replace(from, to))) {
+    Ok(_) => "a configuration",
+    Err(e) => e.message(),
+  };
+}
+
+function test_bad_configs(): test.TestOutcome {
+  let got = [
+    changed("{\"model_type\":\"qwen3_vl\"", "{\"model_type\":\"clip\""),
+    changed("\"hidden_act\":\"gelu_pytorch_tanh\"", "\"hidden_act\":\"gelu\""),
+    changed("\"in_channels\":3", "\"in_channels\":1"),
+    changed("\"temporal_patch_size\":2", "\"temporal_patch_size\":1"),
+    changed("\"num_heads\":2", "\"num_heads\":8"),
+    changed("\"num_position_embeddings\":9", "\"num_position_embeddings\":8"),
+    changed("\"out_hidden_size\":24", "\"out_hidden_size\":16"),
+    changed("[0,2]", "[0,3]"),
+    changed("[0,2]", "[2,0]"),
+    changed("\"mrope_interleaved\":true", "\"mrope_interleaved\":false"),
+    changed("[2,2,2]", "[4,1,1]"),
+    changed("[2,2,2]", "[2,3,1]"),
+    changed("[2,2,2]", "[2,2]"),
+  ];
+  let want = [
+    "picture: the configuration has the model_type clip, which is not supported",
+    "picture: the configuration has the hidden_act gelu, which is not supported",
+    "picture: the configuration has the in_channels that is not 3, which is not supported",
+    "picture: the configuration has the temporal_patch_size that is not 2, which is not supported",
+    "picture: the configuration has no correct num_heads",
+    "picture: the configuration has no correct num_position_embeddings",
+    "picture: the configuration has no correct out_hidden_size",
+    "picture: the configuration has no correct deepstack_visual_indexes",
+    "picture: the configuration has no correct deepstack_visual_indexes",
+    "picture: decoder: the configuration has the mrope_interleaved false, which is not supported",
+    "a configuration",
+    "picture: decoder: the configuration has no correct mrope_section",
+    "picture: decoder: the configuration has no correct mrope_section",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_view(): test.TestOutcome {
+  let m = match (eyes()) {
+    Ok(m) => m,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let Ok(v) = m.view(shot()) else {
+    return test.fail("the encoder does not run");
+  };
+  let want = ai_scene_vectors.more();
+  let got = [near(v.rows, ai_scene_vectors.rows()), v.more.len() == 2 && near(v.more[0], want[0]), v.more.len() == 2 && near(v.more[1], want[1])];
+  let faults: string[] = [];
+  for p in [picture.Shaped { ...shot(), width: 16 }, picture.Shaped { ...shot(), width: 12, height: 32 }, picture.Shaped { width: 0, height: 0, rgb: [] }] {
+    faults = faults.append(match (m.view(p)) {
+      Ok(_) => "a view",
+      Err(e) => e.message(),
+    });
+  }
+  let bad = "picture: the picture does not have the size of the configuration";
+  return test.assert_eq(joined([v.high, v.wide]) + " " + got.map((b: bool): string => b.to_string()).join(" ") + "\n" + faults.join("\n"), "2 3 true true true\n" + bad + "\n" + bad + "\n" + bad);
+}
+
+// The scores after `tokens`, when the model reads them in parts of `part`
+// tokens, and then the tokens with the largest score.
+function answer(part: i32): Result[(f32[], i32[]), string] {
+  let m = eyes()?;
+  let w = words()?;
+  let tokens = ai_scene_vectors.tokens();
+  let v = said(m.view(shot()))?;
+  let x = said(picture.mixed(w, tokens, m.config.mark, v.rows))?;
+  let want = ai_scene_vectors.greedy().len();
+  let Ok(empty) = w.cache(tokens.len() + want) else {
+    return Err("there is no cache");
+  };
+  let cache = decoder.showing(empty, v.placed(tokens, m.config.mark));
+  let row: f32[] = [];
+  let at = 0;
+  while (at < tokens.len()) {
+    let end = (at + part).min(tokens.len());
+    let Ok((next, last)) = w.advance_rows(cache, x.slice(at * w.config.hidden, end * w.config.hidden)) else {
+      return Err("the rows do not run");
+    };
+    cache = next;
+    row = last;
+    at = end;
+  }
+  let Ok(scores) = w.scores(row, 1) else {
+    return Err("there are no scores");
+  };
+  let none: i32[] = [];
+  let run = generate.after(cache, scores, none, want);
+  let made: i32[] = [];
+  while (true) {
+    let Ok((after, token)) = generate.next(w, run) else {
+      return Err("a step does not run");
+    };
+    run = after;
+    let Some(id) = token else {
+      break;
+    };
+    made = made.append(id);
+  }
+  return Ok((scores, made));
+}
+
+// A part can start or end in the picture.
+function test_answer(): test.TestOutcome {
+  let got: string[] = [];
+  for part in [64, 1, 4] {
+    got = got.append(match (answer(part)) {
+      Ok((scores, made)) => near(scores, ai_scene_vectors.scores()).to_string() + " " + joined(made),
+      Err(why) => why,
+    });
+  }
+  let want = "true " + joined(ai_scene_vectors.greedy());
+  return test.assert_eq(got.join("\n"), want + "\n" + want + "\n" + want);
+}
+
+// The cache keeps the picture when it keeps a part of the tokens.
+function test_kept(): test.TestOutcome {
+  let Ok(m) = eyes() else {
+    return test.fail("there is no encoder");
+  };
+  let Ok(w) = words() else {
+    return test.fail("there is no language model");
+  };
+  let tokens = ai_scene_vectors.tokens();
+  let Ok(v) = m.view(shot()) else {
+    return test.fail("the encoder does not run");
+  };
+  let Ok(x) = picture.mixed(w, tokens, m.config.mark, v.rows) else {
+    return test.fail("the rows do not go in the place of the marks");
+  };
+  let got: string[] = [];
+  for (limit, keep) in [(16, 9), (24, 9), (24, 5)] {
+    let Ok(empty) = w.cache(16) else {
+      return test.fail("there is no cache");
+    };
+    let Ok((full, _)) = w.advance_rows(decoder.showing(empty, v.placed(tokens, m.config.mark)), x.slice(0, x.len())) else {
+      return test.fail("the rows do not run");
+    };
+    let Ok(part) = w.kept(full, limit, keep) else {
+      return test.fail("the cache keeps no tokens");
+    };
+    let Ok((_, last)) = w.advance_rows(part, x.slice(keep * w.config.hidden, x.len())) else {
+      return test.fail("the last rows do not run");
+    };
+    let Ok(scores) = w.scores(last, 1) else {
+      return test.fail("there are no scores");
+    };
+    got = got.append(near(scores, ai_scene_vectors.scores()).to_string());
+  }
+  return test.assert_eq(got.join(" "), "true true true");
+}
+
+// A picture whose added rows do not fill its places is an error.
+function test_bad_rows(): test.TestOutcome {
+  let Ok(w) = words() else {
+    return test.fail("there is no language model");
+  };
+  let Ok(cache) = w.cache(8) else {
+    return test.fail("there is no cache");
+  };
+  let Ok(x) = w.embedded([3, 4]) else {
+    return test.fail("there are no embeddings");
+  };
+  return test.assert_eq(match (w.advance_rows(decoder.showing(cache, decoder.Picture { first: 0, high: 1, wide: 2, more: [[1.0f32]] }), x)) {
+    Ok(_) => "a row",
+    Err(e) => e.message(),
+  }, "decoder: tensor: advance_rows: the added values are not the rows of the picture");
+}
+
+// The tensors of the fixture with the names and the shapes of a GGUF file
+// give the same encoder.
+function test_names(): test.TestOutcome {
+  let Ok(c) = scene.config(ai_scene_vectors.config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  let Ok(all) = tensors() else {
+    return test.fail("the weights do not parse");
+  };
+  let files = [
+    ("v.patch_embd.bias", "patch_embed.proj.bias"), ("v.position_embd.weight", "pos_embed.weight"), ("v.post_ln.weight", "merger.norm.weight"), ("v.post_ln.bias", "merger.norm.bias"),
+    ("mm.0.weight", "merger.linear_fc1.weight"), ("mm.0.bias", "merger.linear_fc1.bias"), ("mm.2.weight", "merger.linear_fc2.weight"), ("mm.2.bias", "merger.linear_fc2.bias"),
+    ("v.deepstack.0.norm.weight", "deepstack_merger_list.0.norm.weight"), ("v.deepstack.0.norm.bias", "deepstack_merger_list.0.norm.bias"), ("v.deepstack.0.fc1.weight", "deepstack_merger_list.0.linear_fc1.weight"), ("v.deepstack.0.fc1.bias", "deepstack_merger_list.0.linear_fc1.bias"), ("v.deepstack.0.fc2.weight", "deepstack_merger_list.0.linear_fc2.weight"), ("v.deepstack.0.fc2.bias", "deepstack_merger_list.0.linear_fc2.bias"),
+    ("v.deepstack.2.norm.weight", "deepstack_merger_list.1.norm.weight"), ("v.deepstack.2.norm.bias", "deepstack_merger_list.1.norm.bias"), ("v.deepstack.2.fc1.weight", "deepstack_merger_list.1.linear_fc1.weight"), ("v.deepstack.2.fc1.bias", "deepstack_merger_list.1.linear_fc1.bias"), ("v.deepstack.2.fc2.weight", "deepstack_merger_list.1.linear_fc2.weight"), ("v.deepstack.2.fc2.bias", "deepstack_merger_list.1.linear_fc2.bias"),
+  ];
+  for n in 0..3 {
+    for (from, to) in [("ln1", "norm1"), ("ln2", "norm2"), ("attn_qkv", "attn.qkv"), ("attn_out", "attn.proj"), ("ffn_up", "mlp.linear_fc1"), ("ffn_down", "mlp.linear_fc2")] {
+      for kind in [".weight", ".bias"] {
+        files = files.append(("v.blk." + n.to_string() + "." + from + kind, "blocks." + n.to_string() + "." + to + kind));
+      }
+    }
+  }
+  let places: Map[string, i32] = Map { };
+  let kept: tensor.Tensor[] = [];
+  for (from, to) in files {
+    let Some(t) = all.find("model.visual." + to) else {
+      return test.fail("the fixture has no " + to);
+    };
+    places = places.insert(gguf.model_name(from), kept.len());
+    kept = kept.append(t);
+  }
+  let Some(both) = all.find("model.visual.patch_embed.proj.weight") else {
+    return test.fail("the fixture has no matrix of the squares");
+  };
+  let half = "";
+  for time in 0..2 {
+    let part: f32[] = [];
+    for i in 0..48 {
+      part = part.concat(both.data.slice((2 * i + time) * 16, (2 * i + time + 1) * 16));
+    }
+    places = places.insert(gguf.model_name("v.patch_embd.weight" + (if (time == 0) { "" } else { ".1" })), kept.len());
+    kept = kept.append(tensor.of([16, 3, 4, 4], part));
+    if (time == 0) {
+      half = match (scene.model(c, safetensors.Tensors { places: places, tensors: kept })) {
+        Ok(_) => "a model",
+        Err(e) => e.message(),
+      };
+    }
+  }
+  let m = match (scene.model(c, safetensors.Tensors { places: places, tensors: kept })) {
+    Ok(m) => m,
+    Err(e) => {
+      return test.fail(e.message());
+    },
+  };
+  let Ok(v) = m.view(shot()) else {
+    return test.fail("the encoder does not run");
+  };
+  return test.assert_eq(near(v.rows, ai_scene_vectors.rows()).to_string() + " " + half, "true picture: the tensor model.visual.patch_embed.proj.weight does not have the shape of the configuration");
+}
+
+function model_fault(name: string, shape: i32[]): string {
+  let Ok(c) = scene.config(ai_scene_vectors.config()) else {
+    return "the configuration does not parse";
+  };
+  let Ok(all) = tensors() else {
+    return "the weights do not parse";
+  };
+  let places: Map[string, i32] = Map { };
+  let kept: tensor.Tensor[] = [];
+  for (key, at) in all.places.entries() {
+    if (key != name || shape.len() > 0) {
+      places = places.insert(key, kept.len());
+      kept = kept.append(if (key == name) { tensor.of(shape, all.tensors[at].data) } else { all.tensors[at] });
+    }
+  }
+  return match (scene.model(c, safetensors.Tensors { places: places, tensors: kept })) {
+    Ok(_) => "a model",
+    Err(e) => e.message(),
+  };
+}
+
+function test_bad_weights(): test.TestOutcome {
+  let none: i32[] = [];
+  let got = [
+    model_fault("model.visual.patch_embed.proj.weight", none),
+    model_fault("model.visual.patch_embed.proj.weight", [16, 96]),
+    model_fault("model.visual.pos_embed.weight", none),
+    model_fault("model.visual.blocks.1.attn.qkv.weight", [16, 48]),
+    model_fault("model.visual.deepstack_merger_list.1.linear_fc2.bias", none),
+    model_fault("model.visual.merger.norm.weight", none),
+  ];
+  let want = [
+    "picture: the weights have no tensor model.visual.patch_embed.proj.weight",
+    "picture: the tensor model.visual.patch_embed.proj.weight does not have the shape of the configuration",
+    "picture: the weights have no tensor model.visual.pos_embed.weight",
+    "picture: the tensor model.visual.blocks.1.attn.qkv.weight does not have the shape of the configuration",
+    "picture: the weights have no tensor model.visual.deepstack_merger_list.1.linear_fc2.bias",
+    "picture: the weights have no tensor model.visual.merger.norm.weight",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_resized(): test.TestOutcome {
+  let got: string[] = [];
+  for s in ai_scene_vectors.resized() {
+    let to = hex.decode(s.to).unwrap_or([]);
+    got = got.append(match (picture.resized(s.width, s.height, hex.decode(s.from).unwrap_or([]), s.wide, s.high, picture.Cubic)) {
+      Ok(rgb) => (rgb == to).to_string(),
+      Err(e) => e.message(),
+    });
+  }
+  return test.assert_eq(got.join(" "), "true true true");
+}
+
+// The sizes that the image processor of the transformers library gives.
+function test_size(): test.TestOutcome {
+  let got: string[] = [];
+  for (w, h) in [(640, 480), (630, 835), (456, 231), (100, 100), (4000, 3000), (30, 3000), (48, 80), (400, 304)] {
+    let (wide, high) = scene.size(w, h, 32, 65536, 262144);
+    got = got.append(wide.to_string() + "x" + high.to_string());
+  }
+  return test.assert_eq(got.join(" "), "576x416 416x576 448x224 256x256 576x416 32x3008 224x352 384x320");
+}
+
+// A file of 64 by 32 pixels with a red left half.
+function test_fitted(): test.TestOutcome {
+  let rgba: u8[] = [];
+  for i in 0..2048 {
+    rgba = rgba.concat(if (i % 64 < 32) { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
+  }
+  let Ok(c) = scene.config(ai_scene_vectors.config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  let Ok(p) = c.fitted(png.encode_rgba8(64, 32, rgba).unwrap_or([]), 600) else {
+    return test.fail("the file is not read");
+  };
+  let bad = match (c.fitted([1u8, 2u8], 600)) {
+    Ok(_) => "a picture",
+    Err(e) => e.message(),
+  };
+  let last = p.width - 1;
+  return test.assert_eq(joined([p.width, p.height, p.rgb[0] as i32, p.rgb[last * 3] as i32]) + "|" + bad, "32 16 220 20|picture: the file is not a picture that the module reads: jpeg: not a JPEG file");
+}
+
+// The picture is in the first question only, and a mark in the words of
+// the person or of the model is not a picture.
+function test_asked(): test.TestOutcome {
+  let turns = [picture.Turn { question: "What <image> is it?", answer: "A fern." }];
+  let text = scene.asked(turns, "Why <image>?");
+  let want = "<|im_start|>user\n<image>What image is it?<|im_end|>\n<|im_start|>assistant\nA fern.<|im_end|>\n<|im_start|>user\nWhy image?<|im_end|>\n<|im_start|>assistant\n";
+  return test.assert_eq(text + scene.shown("<image>", 2), want + "<|vision_start|><|image_pad|><|image_pad|><|vision_end|>");
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/scene");
+  r = r.it("the sizes of a configuration", test_config);
+  r = r.it("a configuration that the module does not run is an error", test_bad_configs);
+  r = r.it("weights that do not agree with the configuration are an error", test_bad_weights);
+  r = r.it("the rows of the reference for a picture that is not a square", test_view);
+  r = r.it("the scores and the tokens of the reference for a question about a picture", test_answer);
+  r = r.it("a cache keeps its picture", test_kept);
+  r = r.it("added rows that do not fill the picture are an error", test_bad_rows);
+  r = r.it("the names of a GGUF file", test_names);
+  r = r.it("a picture through the cubic filter, as Pillow makes it", test_resized);
+  r = r.it("the size of a picture for the encoder", test_size);
+  r = r.it("the picture of a file with its shape", test_fitted);
+  r = r.it("the text of a conversation", test_asked);
+  return r.finish();
+}

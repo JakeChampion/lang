@@ -23,16 +23,16 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 53\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 57\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
 
-// pictures_test.fern runs the screen for pictures with the small checkpoint
-// of a model that reads a picture.
+// pictures_test.fern runs the screen for pictures with the small checkpoints
+// of two models that read a picture.
 func TestAndroidAskPictures(t *testing.T) {
-	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"))
-	if !bytes.Contains(out, []byte("# pass 8\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"), e2eharness.RepoPath("examples/ai", "testdata", "tiny-scene"))
+	if !bytes.Contains(out, []byte("# pass 10\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("pictures_test:\n%s", out)
 	}
 }
@@ -47,8 +47,10 @@ func TestAndroidAskModules(t *testing.T) {
 		{"actions_test.fern", "# pass 6\n"},
 		{"agenda_test.fern", "# pass 5\n"},
 		{"daily_test.fern", "# pass 3\n"},
+		{"archive_test.fern", "# pass 5\n"},
 		{"calc_test.fern", "# pass 3\n"},
 		{"document_test.fern", "# pass 3\n"},
+		{"ears_test.fern", "# pass 4\n"},
 		{"markdown_test.fern", "# pass 6\n"},
 		{"news_test.fern", "# pass 3\n"},
 		{"passages_test.fern", "# pass 5\n"},

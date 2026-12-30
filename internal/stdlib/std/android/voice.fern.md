@@ -19,15 +19,17 @@ The listeners send each change to the live loop of the app with `android.tell`. 
 - `Done` comes when the engine spoke all the text of a `say`. It does not come after a `stop`, or after a newer `say`.
 - `Failed` has an `ERROR_` code of `TextToSpeech`. After `new`, it tells that the device has no engine that the app can use. After `say`, it tells that the engine did not speak the text.
 
-`say` speaks in the language of the device. It stops the text of an earlier `say`. The engine takes 4000 characters at most in one call, so `say` sends a long text in pieces. `pieces` cuts the text at the end of a sentence where it can.
+`say` speaks in the language of the device, or in the language of the last `set_language`. It stops the text of an earlier `say`. The engine takes 4000 characters at most in one call, so `say` sends a long text in pieces. `pieces` cuts the text at the end of a sentence where it can.
+
+`set_language(ctx, voice, tag)` gives the voice the language of a BCP 47 tag, such as `fr` or `pt-BR`. The tag `""` is the language of the device. An engine that does not have the language speaks in the language of the device. A `set_language` before `Ready` does nothing.
 
 From Android 11 an app sees the speech engine only when its manifest has a query for it. `fern -apk` writes that query for an app that has a class that implements `android.speech.tts.TextToSpeech$OnInitListener`.
 
 ## Contracts
 
-Call `new`, `say`, `stop`, `close` and `event` on the loop thread. Call `close` one time for each voice before Destroy.
+Call `new`, `say`, `set_language`, `stop`, `close` and `event` on the loop thread. Call `close` one time for each voice before Destroy.
 
-`say` and `stop` do not wait for the main thread. They are true when each command went to the main thread.
+`say`, `set_language` and `stop` do not wait for the main thread. They are true when each command went to the main thread.
 
 Give each `Posted` event to `event` one time.
 
@@ -197,6 +199,8 @@ const STOP: i32 = 3;
 
 const RELEASE: i32 = 4;
 
+const LANGUAGE: i32 = 5;
+
 // The bits of the number of a SAY command.
 const FIRST: i32 = 1;
 
@@ -253,32 +257,41 @@ function send(ctx: usize, v: Voice, what: i32): bool {
   return v.handler.send(e, what, 0, 0 as usize);
 }
 
-// Sends one piece of a text to the main thread.
-function say_piece(ctx: usize, v: Voice, piece: string, bits: i32): bool {
+// Sends the command `what` with the number `bits` and the text `words`
+// to the main thread.
+function send_text(ctx: usize, v: Voice, what: i32, bits: i32, words: string): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  let text = jni.new_string(e, piece);
+  let text = jni.new_string(e, words);
   if (jni.check(e).is_err() || text.is_null()) {
     return false;
   }
-  return v.handler.send(e, SAY, bits, text.ref);
+  return v.handler.send(e, what, bits, text.ref);
 }
 
-// Speaks `text` in the language of the device, in the place of the text
+// Speaks `text` in the language of the voice, in the place of the text
 // of an earlier `say`. Done comes after the last word. A text with no
 // words speaks nothing, and gives false.
 pub function say(ctx: usize, v: Voice, text: string): bool {
   let parts = pieces(text, PIECE);
   for i in 0..parts.len() {
     let bits = (if (i == 0) { FIRST } else { 0 }) | (if (i == parts.len() - 1) { LAST } else { 0 });
-    if (!say_piece(ctx, v, parts[i], bits)) {
+    if (!send_text(ctx, v, SAY, bits, parts[i])) {
       return false;
     }
   }
   return parts.len() > 0;
+}
+
+// Gives the voice the language of the BCP 47 tag `tag`, such as "fr" or
+// "pt-BR". The tag "" is the language of the device. An engine that
+// does not have the language speaks in the language of the device. No
+// event comes.
+pub function set_language(ctx: usize, v: Voice, tag: string): bool {
+  return if (tag == "") { send(ctx, v, LANGUAGE) } else { send_text(ctx, v, LANGUAGE, 0, tag) };
 }
 
 // Tells the engine to speak no more. No event comes.
@@ -349,6 +362,9 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
     let stopped = c.text_to_speech.stop(e, t)?;
     return Ok(());
   }
+  if (m.what == LANGUAGE) {
+    return language(e, c, t, m.obj.ref);
+  }
   if (m.what == RELEASE) {
     c.atomic_reference.set(e, box, jni.Object { ref: 0 as usize })?;
     return c.text_to_speech.shutdown(e, t);
@@ -378,6 +394,23 @@ function speak(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, text: 
   let took = c.text_to_speech.speak(e, t, jni.Object { ref: text }, mode, bindings.Bundle { ref: 0 as usize }, id)?;
   if (took != 0) {
     let sent = android.tell(e, ENDED, took as usize);
+  }
+  return Ok(());
+}
+
+// Gives the engine the language of `tag`, a Java string of a BCP 47
+// tag. No string is the language of the device. A result of
+// `setLanguage` below 0 tells that the engine does not have the
+// language. The engine then gets the language of the device.
+function language(e: jni.Env, c: bindings.Classes, t: bindings.TextToSpeech, tag: usize): Result[void, jni.JavaError] {
+  let own = c.locale.get_default(e)?;
+  if (tag == 0 as usize) {
+    let set = c.text_to_speech.set_language(e, t, own)?;
+    return Ok(());
+  }
+  let asked = c.locale.for_language_tag(e, jni.string_of(e, tag))?;
+  if (c.text_to_speech.set_language(e, t, asked)? < 0) {
+    let set = c.text_to_speech.set_language(e, t, own)?;
   }
   return Ok(());
 }

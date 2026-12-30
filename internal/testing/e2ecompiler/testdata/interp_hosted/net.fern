@@ -1,6 +1,8 @@
 import "std/i32";
 import "std/net";
 import "std/errno";
+import "std/tls/handshake";
+import "std/tls/ktls";
 
 function udp_address(ip: u8[], port: i32): net.SocketAddr {
   if (ip.len() == 4) { return net.socket_addr(net.V4(ip), port); }
@@ -86,7 +88,7 @@ function main(): i32 {
   print(f"udp_connect: {udp_done(net.set_peer(u2, udp_address(lo, up)))}");
   print(f"udp close: {tcp_close(u)} {tcp_close(u2)}");
   unsafe {
-    print(f"tcp_ktls: {tcp_ktls(__socket_from_fd(0), 0, 0, []) < 0}");
+    print(f"ktls: {ktls.install(__socket_from_fd(0), handshake.KernelKeys { transmit: [0u8], receive: [] }) < 0}");
   }
   let r: i32 = reactor_new();
   print(f"reactor ok: {r >= 0}");

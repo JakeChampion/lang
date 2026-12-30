@@ -1,6 +1,6 @@
 // Checks the reader of a PDF file on the host: the picture of each page
-// for the size of the column, the turns, the outline, and the fonts of
-// the reader.
+// for the size of the column, the turns, the outline, the search, and
+// the fonts of the reader.
 import "std/android/draw";
 import "std/option";
 import "std/pdf/font";
@@ -84,9 +84,9 @@ function lines_text(lines: pdfbook.Line[]): string {
   return lines.map((l: pdfbook.Line): string => line_text(l)).join(" | ");
 }
 
-// The text of the first page is one passage of two lines in Helvetica of
-// 12 units, from 20 units. The first line is 76.704 units long, and its
-// baseline is at 100 units. The second line is 82.704 units long, and
+// The text of the first page is one passage of two lines, which are its
+// bytes 0 to 33. The lines are in Helvetica of 12 units, from 20 units.
+// The first line is 76.704 units long, and its baseline is at 100 units. The second line is 82.704 units long, and
 // its baseline is at 86 units. A line is from 0.2 of its size below the
 // baseline to 0.8 above it. The picture has 2 pixels for each unit, and
 // it is from the row 50 of the column.
@@ -95,22 +95,57 @@ function test_lines(): Result[test.TestOutcome, string] {
   // At 200 percent the lines are from the row 761 of the picture, below
   // the column of 700 rows.
   let big = opened(200)?;
-  let top = lines_text(big.lines_of(0)) + "|" + lines_text(big.frames());
+  let top = lines_text(big.rects_of(0, 33)) + "|" + lines_text(big.frames());
   // The column has the pixels from (150, 500) of the picture, so the
   // lines start left of the column.
   let part = zoomed()?;
   let third = opened(100)?.at(2);
   return Ok(all_of([
-    test.assert_eq(lines_text(r.lines_of(0)), "0:40,430 154x25 | 0:40,458 166x25"),
+    test.assert_eq(lines_text(r.rects_of(0, 33)), "0:40,430 154x25 | 0:40,458 166x25"),
     test.assert_eq(lines_text(r.frames()), "0:40,430 166x53"),
-    test.assert_eq(lines_text(r.lines_of(1)) + "|" + lines_text(r.lines_of(-1)), "|"),
+    test.assert_eq(lines_text(r.rects_of(33, 33)) + "|" + lines_text(r.rects_of(16, 40)), "|0:40,458 166x25"),
     test.assert_eq(top, "|0:0,0 400x700"),
-    test.assert_eq(lines_text(part.lines_of(0)), "0:0,261 237x49 | 0:0,317 261x49"),
+    test.assert_eq(lines_text(part.rects_of(0, 33)), "0:0,261 237x49 | 0:0,317 261x49"),
     test.assert_eq(lines_text(part.frames()), "0:0,261 261x105"),
     // A page with no text has no passage.
     test.assert_eq(third.passages.len().to_string() + lines_text(third.frames()), "0"),
     // The lines of a new room come with the new picture.
     test.assert_eq(lines_text(opened(100)?.resized(pdfbook.Room { width: W / 2, height: H, zoom: 100 }).frames()), "0:20,390 83x27"),
+  ]));
+}
+
+function at(r: pdfbook.Reading, x: i32, y: i32): string {
+  return match (r.word_at(x, y)) {
+    Some((from, to)) => r.text_of(from, to),
+    None => "-",
+  };
+}
+
+// The worker gives the text of a page and the rectangle of each word.
+// The word `first` is from the column 88 of the picture, and the
+// picture is from the row 50 of the column. A pixel between two words
+// gives the nearer word, and a pixel far from each word gives none. The
+// words of a range have one rectangle for each line. At 200 percent
+// the column has the pixels from (150, 500) of the picture, so only
+// the end of the first word shows. The sentences of the text are the
+// parts that a voice reads.
+function test_words(): Result[test.TestOutcome, string] {
+  let r = opened(100)?;
+  let big = zoomed()?;
+  let third = opened(100)?.at(2);
+  return Ok(all_of([
+    test.assert_eq(r.text, "The first page.\nIt has two lines."),
+    test.assert_eq(r.words.len(), 9),
+    test.assert_eq(at(r, 100, 440) + at(r, 129, 440) + at(r, 131, 440) + at(r, 190, 440) + at(r, 50, 470), "firstfirstpage.It"),
+    test.assert_eq(at(r, 230, 440) + at(r, 100, 300) + at(r, 100, 500), "---"),
+    test.assert_eq(lines_text(r.rects_of(4, 22)), "0:88,430 106x25 | 0:40,458 59x25"),
+    test.assert_eq(r.text_of(4, 22) + "|" + r.text_of(-5, 3) + "|" + r.text_of(30, 99) + "|" + r.text_of(9, 4), "first page. It has|The|es.|"),
+    test.assert_eq(lines_text(big.rects_of(0, 3)) + " " + at(big, 30, 280), "0:0,261 13x49 first"),
+    test.assert_eq(third.words.len().to_string() + third.text + lines_text(third.rects_of(0, 9)), "0"),
+    test.assert_eq(opened(100)?.next().text, "The second page."),
+    test.assert_eq(r.sayings().map((s: pdfbook.Saying): string => f"{s.from}-{s.to} {s.text}").join("|"), "0-15 The first page.|16-33 It has two lines."),
+    test.assert_eq(third.sayings().len(), 0),
+    test.assert_eq(r.language, "en-GB"),
   ]));
 }
 
@@ -352,6 +387,98 @@ function test_gone(): Result[test.TestOutcome, string] {
   ]));
 }
 
+// The place of a reader, whether its last search found no page, and the
+// places of its query that show.
+function hits(r: pdfbook.Reading): string {
+  return f"{place(r)} {r.missed} {lines_text(r.found())}";
+}
+
+// A search goes to the first page whose text has the query, and that
+// page shows the places of the query. The word `page` of the first line
+// is from 66.68 units, and it is 26.688 units long. A letter is equal to
+// its other case. The third page has no text, so the search goes over
+// it. A search that finds no page keeps the page and its picture.
+function test_search(): Result[test.TestOutcome, string] {
+  let first = opened(100)?.searched("page", 0);
+  let here = hits(first);
+  let second = first.searched("PAGE", 1);
+  let next = hits(second);
+  let last = second.searched("page", 1);
+  let then = hits(last);
+  let end = last.searched("page", 1);
+  let stays = f"{hits(end)} {end.busy()} {middle(end)}";
+  let back = end.searched("the s", -1);
+  let before = hits(back);
+  let start = back.searched("the", -1);
+  let top = hits(start);
+  let none = start.searched("the", -1);
+  return Ok(all_of([
+    test.assert_eq(here, "0 400x600 0,0 false 0:133,430 54x25"),
+    test.assert_eq(next, "1 400x600 0,0 false 0:172,130 54x25"),
+    test.assert_eq(then, "3 400x300 0,0 false 0:66,240 27x13"),
+    test.assert_eq(stays, "3 400x300 0,0 true 0:66,240 27x13 false 128,128,128"),
+    test.assert_eq(before, "1 400x600 0,0 false 0:40,130 61x25"),
+    test.assert_eq(top, "0 400x600 0,0 false 0:40,430 42x25"),
+    test.assert_eq(hits(none), "0 400x600 0,0 true 0:40,430 42x25"),
+  ]));
+}
+
+// The query of a search stays for the pages that the person turns to. A
+// place of the query can be on two lines, and the end of a line is
+// equal to a space. A query of spaces is no query. After a search, the
+// reader moves a large page so that the first place shows.
+function test_search_places(): Result[test.TestOutcome, string] {
+  let first = opened(100)?.searched("page", 0);
+  let turned = hits(first.next());
+  let lines = opened(100)?.searched("page. it", 0);
+  let two = hits(lines);
+  let clear = lines.searched("  ", 0);
+  let no_page = opened(100)?.searched("zebra", 0);
+  let far = opened(200)?.searched("lines.", 0);
+  return Ok(all_of([
+    test.assert_eq(turned, "1 400x600 0,0 false 0:172,130 54x25"),
+    test.assert_eq(two, "0 400x600 0,0 false 0:133,430 61x25 | 0:40,458 14x25"),
+    test.assert_eq(hits(clear) + "|" + clear.query, "0 400x600 0,0 false |"),
+    test.assert_eq(hits(no_page) + " " + middle(no_page), "0 400x600 0,0 true  255,0,0"),
+    test.assert_eq(place(far) + " " + far.found().len().to_string(), "0 800x1200 165,500 1"),
+  ]));
+}
+
+// A search goes on after its worker ended: that search found no page,
+// and a new worker does the next search.
+function test_search_gone(): Result[test.TestOutcome, string] {
+  let r = pdfbook.open(fixture.slow(SLOW), [], pdfbook.Room { width: W, height: H, zoom: 100 }, 0)?;
+  let (left, more) = pdfbook.Reading { ...r, seek: 1 }.heard(worker.Gone(9));
+  let after = f"{left.page} {left.seek} {left.missed} {more}";
+  let second = left.searched("quick", 0).settled(-1);
+  let found = f"{hits(second)} {second.busy()} {middle(second)}";
+  second.closed();
+  return Ok(all_of([
+    test.assert_eq(after, "0 0 true false"),
+    test.assert_eq(found, "1 400x600 0,0 false 0:88,130 57x25 false 0,255,0"),
+  ]));
+}
+
+// What `open_with` gives for the encrypted file and a password: the
+// text of the page, or why the file does not open.
+function unlocked(password: string): string {
+  return match (pdfbook.open_with(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1, password)) {
+    Ok(r) => "text " + r.text,
+    Err(pdfbook.Locked) => "locked",
+    Err(pdfbook.Broken(why)) => why,
+  };
+}
+
+// An encrypted file opens with its user password and with its owner
+// password. With no password and with a wrong password it is locked.
+function test_password(): test.TestOutcome {
+  let plain = pdfbook.open(fixture.locked(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why);
+  return all_of([
+    test.assert_eq([unlocked(""), unlocked("User"), unlocked("user"), unlocked("owner")].join("|"), "locked|locked|text The page text|text The page text"),
+    test.assert_eq(plain, "the file needs a password"),
+  ]);
+}
+
 function test_refusals(): test.TestOutcome {
   let room = pdfbook.Room { width: W, height: H, zoom: 100 };
   let none = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n";
@@ -370,11 +497,16 @@ function main(): i32 {
   r = r.it("a page with a unit of two points", () => settled(test_unit()));
   r = r.it("the links of a page", () => settled(test_links()));
   r = r.it("the lines of the passages of a page", () => settled(test_lines()));
+  r = r.it("the words of a page", () => settled(test_words()));
   r = r.it("the outline", () => settled(test_outline()));
   r = r.it("the next page for a voice", () => settled(test_voice()));
   r = r.it("a page with much work", () => settled(test_slow()));
   r = r.it("a worker that ended", () => settled(test_gone()));
+  r = r.it("a search for a text", () => settled(test_search()));
+  r = r.it("the places of a query", () => settled(test_search_places()));
+  r = r.it("a search whose worker ended", () => settled(test_search_gone()));
   r = r.it("files that the reader refuses", test_refusals);
+  r = r.it("a file with a password", test_password);
   r = r.it("the fonts of the reader for a file with no font program", () => settled(test_spares()));
   return r.finish();
 }

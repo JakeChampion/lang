@@ -22,6 +22,8 @@ call:
 - The events of the calendar, and a new event in the calendar app. The
   person saves the event there.
 
+The model can also search the files of one folder that the person chose.
+
 The model runs on the phone, so the conversation stays there. The app
 reaches the network for five things only, and no other text goes to a
 service:
@@ -34,8 +36,8 @@ service:
 - The summary of the day, when a person starts it: the app gets the
   weather and a page of Wikipedia with the news of the day.
 
-The microphone button uses a recognition service that does all its work
-on the phone. The audio does not go to a server.
+The microphone button uses a recognition service or a speech model that
+does all its work on the phone. The audio does not go to a server.
 
 A new conversation starts from three places outside the app:
 
@@ -78,6 +80,9 @@ The conversation uses these modules:
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
 - `store.fern` keeps the conversations as files.
+
+`archive.fern` has the files of a folder: the index, the texts, and the
+search for the model.
 
 Two files run the program without a phone:
 
@@ -312,6 +317,29 @@ version 12, and not each phone has one.
 
 The app does not ask for the permission before the first tap on "Speak".
 
+### The speech model of the app
+
+The settings offer Parakeet of NVIDIA, a speech model for 25 languages.
+With this model, "Speak" also works on a phone with no recognition service.
+The model then does the work of the service on each phone. The download
+has 0.7 GB, and it comes from Hugging Face at a pinned revision. The
+licence is CC BY 4.0.
+
+`ears.fern` has the microphone and the parts of the speech. The engine is
+that of Fern Dictate, which is a dependency of this app in `fern.toml`. A
+part ends at a pause, and its words go into the field. The model loads
+while the person speaks. After the last words, the app stops the worker of
+the model, and its memory goes back to the system. In a conversation by
+voice, the worker stays until the conversation ends.
+
+On the x86-64 machine of the tests, a sentence of 10.4 s from LibriSpeech
+came back with the correct words. The text was complete 3.9 s after the
+microphone closed. The worker of the model used 0.9 GB while it worked, and
+the app had less than 8 MB after the worker stopped. No phone has a figure
+for this model.
+
+`parcel.fern` has the download of this model and of the models for photos.
+
 ## An answer read aloud
 
 On a phone with a speech engine, each answer has a "Read aloud" button
@@ -344,6 +372,10 @@ stop the voice, and the app asks them as the next question. If the
 model still writes, the app stops that answer first. The microphone
 also hears the voice of the phone, so the app ignores words that are in
 sequence in the text that the voice says.
+
+With the speech model of the app, the microphone listens only after the
+answer. That microphone does not remove the voice of the phone from the
+sound. A tap on "Stop" stops an answer.
 
 A tap on "End" ends the conversation. The word "stop" or "goodbye" also
 ends it. It also ends when the app waits for a question and hears no
@@ -384,6 +416,22 @@ Four buttons are below the last answer:
 - "Ask again" asks the last question again, and the model can then write
   a different answer.
 - "Edit" puts the last question back in the field.
+- "Ask again with" and the name of a model loads the strongest model on the
+  phone, and asks it the last question. The button is there when a weaker
+  model gave the answer. The stronger model then stays in use.
+
+## The automatic choice of the model
+
+A phone with two models or more can select one automatically. A person
+starts this in the settings, and it is off at the start. The smallest model
+answers a short question. The strongest model answers a question of two
+sentences or more, or of 15 words or more. `docs/AI-RUNTIME.md` has the
+measurement that gives this rule.
+
+Only the first question of a conversation selects the model, because a new
+model must read the full conversation again. The button "Ask again with"
+gives the question to the strongest model, and the conversation then keeps
+that model. A tap on "Use" for one model stops the automatic choice.
 
 ## Thoughts
 
@@ -510,13 +558,23 @@ pictures. The person selects a photo with the picker of Android, or
 shares one from a different app. The app needs no permission for it. The
 app reads JPEG and PNG files.
 
-A second model answers the questions: SmolVLM-256M-Instruct, a download
-of 513 MB. The app tells the size and downloads it only after a tap. The
-settings show this model below the language models, with a button that
-deletes it. The
-pin of its files is the pin of `examples/ai/checkpoints/manifest.tsv`, and
-the copy into the private directory examines each file. The picture and
-the questions stay on the phone.
+A second model answers the questions. The app tells the size of its files
+and downloads them only after a tap:
+
+| Model | Download | Phone | What it does |
+| --- | --- | --- | --- |
+| Qwen3-VL-2B | 2.3 GB | 12 GB of memory or more | It knows many persons and places, and it reads text in a photo. |
+| SmolVLM-256M | 0.5 GB | Each phone | It answers simple questions, and it is faster. |
+
+The screen offers the strongest model that the phone can run. The settings
+show each model below the language models. The phone can keep the two
+models, and "Use" selects the one that reads the photos. A model that
+arrives becomes the selected one. The download of one model does not stop
+the work of the other one.
+
+The pins of the files are the pins of `examples/ai/checkpoints/manifest.tsv`,
+and the copy into the private directory examines each file. The picture
+and the questions stay on the phone.
 
 The model reads the picture one time. The next questions about it have
 the earlier turns before them, and the app drops the oldest turns when the
@@ -530,11 +588,13 @@ A new photo starts a new conversation. "Back" ends the
 worker of the model, which gives its memory back, and forgets the
 picture. The list of the conversations does not have this conversation.
 
-The model is small. It sees the full picture as a square of 512 pixels, so
-it does not read small text. It has no functions and no search.
+SmolVLM-256M sees the full picture as a square of 512 pixels, so it does
+not read small text. Qwen3-VL-2B keeps the shape of the picture. The two
+models have no functions and no search.
 
-`pictures.fern` has the screen, `photo.fern` has the picker, and
-`fetch.fern` has the downloads of the two models.
+`pictures.fern` has the screen, `viewers.fern` has the models,
+`photo.fern` has the picker, and
+`fetch.fern` has the downloads of the models.
 
 ## The settings
 
@@ -686,6 +746,45 @@ model tells the person to ask again after that. The events stay on the
 phone. But the model can put a word of an event into a search of the web,
 when a question asks for the two things.
 
+## The files of a folder
+
+A person can choose one folder in the settings, and ask questions about its
+files. `std/android/folder` shows the picker of the system and keeps the
+right to read the folder after a restart of the phone.
+
+The app searches the files itself for each question. When a part of a file
+fits, the app gives it to the model with the question. The page then shows
+the name of the file below the question. A part fits when it has two or
+more words of the question, and at least half of them. These words must also
+have half of the weight of the words that the files have. A rare word has
+more weight.
+
+The model can also call `search_files` to search for other words.
+
+The first design gave the model only `search_files`. Qwen3-0.6B did not call
+it for a question such as "What is the code of my boiler?", and told the
+person that it had no access.
+
+The app reads the text files and the PDF files of the folder and of the
+folders in it: 300 files and 500,000 words at most. It keeps their texts
+in its private directory, and a worker process reads one file at a time
+while the model does nothing. The app looks at the folder after the
+choice, at a start, and when the person comes back after more than
+10 minutes. It reads a file again only when the name, the size or the time
+of the last change is different.
+
+A part has 120 words at most, and `search_files` gives the best parts of
+600 words at most. The name of a file counts as words of each of its parts.
+The search needs one of the words, with or without an `s` at the end. Thus
+`heating` does not find `boiler`. A search of 490,000 words takes 0.1 s on a
+computer.
+
+No file goes to a service. But the model can put a word of a file into a
+search of the web, when a question asks for the two things. The button
+"Stop using the folder" deletes the texts and gives the right to read the
+folder back. A saved copy of the conversations has no text of a file, but
+an answer in it can have words of one.
+
 ## The summary of the day
 
 A person can start a summary of the day in the settings, with a time and a
@@ -820,6 +919,10 @@ fern -o measure examples/android/ask/measure.fern
 cd examples/android/ask && ../../../measure --seed 1 DIR/qwen3 measure/cases.tsv
 ```
 
+`measure/files.tsv` has questions about the files of the person. The
+option `--files measure/files` gives the model those files, and the search
+reads them as the app does.
+
 A question can have a fifth field with facts that the model knows about
 the person. The model then has the functions that change and delete a
 fact.
@@ -837,8 +940,8 @@ Run it after a change of the prompt, of a function, or of the model.
 
 ## Limits
 
-- The screen for pictures ran on one phone, a OnePlus Open. The model
-  described a comic of eight panels as a comic of three panels.
+- The screen for pictures ran on one phone, a OnePlus Open. SmolVLM-256M
+  described a comic of eight panels as a comic of three panels, and Qwen3-VL-2B did not run on a phone yet.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - The model is small. It can give a wrong answer from correct results, and
@@ -921,6 +1024,9 @@ Two cases are for the conversations that the app keeps. One keeps two
 conversations, opens one from the list and deletes them. The other starts
 the app again after the system stopped the process.
 
+One case is for the speech model: the download, the words of a recording,
+and "Delete".
+
 The other three checks are these:
 
 - `TestAndroidAskModules` runs the tests of the modules, with no model and
@@ -942,7 +1048,7 @@ The other three checks are these:
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call, a message and a new event, the intent of each one, and the text that the model reads. |
 | `agenda_test.fern` | The days that a word names, the range of a day, the text of the events, and an answer with no events. |
 | `daily_test.fern` | The time of the summary of the day, the wait for the next one, and the text that the model reads. |
-| `pictures_test.fern` | Two questions about a photo, a new photo, a file that is not a picture, "Back", the picker, the download of the model, and a download that fails. |
+| `pictures_test.fern` | Two questions about a photo, a new photo, a file that is not a picture, "Back", the picker, the download of the model, a download that fails, two models on the phone, and the model that a phone gets first. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |

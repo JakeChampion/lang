@@ -2,6 +2,7 @@
 // model to read with a question.
 import "std/pdf/read";
 import "std/pdf/text";
+import "std/process";
 import "std/string";
 import "std/utf8";
 import "./websearch";
@@ -28,7 +29,7 @@ pub const NOT_READ: string = "The app could not read the file.";
 // The bytes of the file of the descriptor `fd`. The read stops after more
 // than `most` bytes. The function closes the descriptor.
 pub function bytes_of(fd: i32, most: i32): Option[u8[]] {
-  let Ok(r) = reader_from_fd(fd) else {
+  let Ok(r) = process.reader_on(fd) else {
     return None;
   };
   let out: u8[] = [];

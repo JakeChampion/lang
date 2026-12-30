@@ -5,6 +5,7 @@
 //   $ AGE_PASSPHRASE=password age -d -j batchpass file.txt.age > file.txt
 import "std/array";
 import "std/hex";
+import "std/process";
 import "std/rand";
 import "./format";
 import "./goflag";
@@ -51,7 +52,7 @@ function passphrase_from_fd(fd: i32): Result[u8[], string] {
   if (fd < 0) {
     return Err(f"failed to open file descriptor {fd}");
   }
-  let r = match (reader_from_fd(fd)) {
+  let r = match (process.reader_on(fd)) {
     Ok(r) => r,
     Err(e) => {
       return Err(f"failed to read passphrase from fd {fd}: read AGE_PASSPHRASE_FD: {text.errno_text(e)}");

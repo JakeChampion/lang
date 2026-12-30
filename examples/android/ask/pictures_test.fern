@@ -1,10 +1,10 @@
 // Runs the screen for pictures on the simulator of std/android/ui/sim, on
-// the host, with the checkpoint of examples/ai/testdata/tiny-viewer as the
-// model.
+// the host. Two checkpoints of examples/ai/testdata are the models.
 //
-//   pictures_test DIR PICTURE
+//   pictures_test SMALL PICTURE LARGE
 //
-// DIR is the directory of that checkpoint, and PICTURE is a PNG file.
+// SMALL is the directory tiny-viewer, LARGE is the directory tiny-scene,
+// and PICTURE is a PNG file.
 import "std/ai/picture";
 import "std/android/fonts";
 import "std/android/text";
@@ -15,6 +15,7 @@ import "std/test";
 import "./fetch";
 import "./page";
 import "./pictures";
+import "./viewers";
 
 function test_fonts(): text.Fonts {
   let dir = if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") { "examples/android/paper/testfonts" } else { "../paper/testfonts" };
@@ -32,28 +33,38 @@ function photo(): u8[] {
   return read_file_bytes(args()[2]).unwrap_or([]);
 }
 
-// The page on a phone with no other model, where the model for pictures is
-// the small checkpoint.
+// The memory of a phone that runs the small model, and of one that runs
+// each model, in kilobytes.
+const LITTLE: i64 = 8000000i64;
+
+const MUCH: i64 = 16000000i64;
+
+// The page on a phone with no other model, where the models for pictures
+// are the checkpoints.
 function started(private: string, shared: string, f: fetch.Fetch, picks: Cell[i32]): sim.Sim[page.Page, page.Msg] {
+  return started_with(private, shared, f, picks, LITTLE);
+}
+
+function started_with(private: string, shared: string, f: fetch.Fetch, picks: Cell[i32], memory: i64): sim.Sim[page.Page, page.Msg] {
   let base = page.system(f);
   let sys = page.System {
     ...base,
     pictures: pictures.System {
       ...base.pictures,
-      files: pictures.fixture(),
+      files: viewers.fixture,
       pick: (): bool => {
         picks.set(picks.get() + 1);
         return true;
       },
     },
   };
-  return sim.start(page.start_with(page.Dirs { model: private, shared: shared, talks: "" }, 8000000i64), page.program(sys), test_fonts(), 1080, 2400, 2.75);
+  return sim.start(page.start_with(page.Dirs { model: private, shared: shared, talks: "" }, memory), page.program(sys), test_fonts(), 1080, 2400, 2.75);
 }
 
 // The page with the files of the model in its private directory.
 function installed(): sim.Sim[page.Page, page.Msg] {
   let private = new_dir("model");
-  let copied = pictures.fixture().copy(args()[1], private + "-pictures");
+  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
   return started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0));
 }
 
@@ -118,7 +129,7 @@ function test_other(): test.TestOutcome {
 // Photo opens the screen again with no picture, and the picker starts.
 function test_back(): test.TestOutcome {
   let private = new_dir("model");
-  let copied = pictures.fixture().copy(args()[1], private + "-pictures");
+  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
   let picks = cell_new(0);
   let s = until(show(started(private, new_dir("shared"), fetch.no_fetch(), picks), photo()), ready);
   let gone = sim.back(s);
@@ -138,7 +149,8 @@ function downloads(shared: string, asked: Cell[string], gone: Cell[i32]): fetch.
     start: (address: string, name: string, wifi: bool): i64 => {
       asked.set(asked.get() + name + (if (wifi) { " " } else { "* " }));
       let file = name.drop(8);
-      let put = write_file_bytes(shared + "/" + name, read_file_bytes(args()[1] + "/" + file).unwrap_or([]));
+      let from = if (address.contains("/Qwen")) { args()[3] } else { args()[1] };
+      let put = write_file_bytes(shared + "/" + name, read_file_bytes(from + "/" + file).unwrap_or([]));
       return asked.get().len() as i64;
     },
     state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 1000i64),
@@ -154,7 +166,7 @@ function test_download(): test.TestOutcome {
   let asked = cell_new("");
   let gone = cell_new(0);
   let s = show(started(new_dir("model"), shared, downloads(shared, asked, gone), cell_new(0)), photo());
-  let needs = s.shell.app.look.note == pictures.NOTE_NEEDS;
+  let needs = s.shell.app.look.note == pictures.needs_note(viewers.small());
   let loaded = until(sim.tap(s, "Any network"), ready);
   let answered = ask(loaded, "What color?");
   let got = [needs.to_string(), asked.get().trim(), gone.get().to_string(), answered.shell.app.look.turns.len().to_string()];
@@ -187,7 +199,7 @@ function test_stop_the_download(): test.TestOutcome {
   let system = endless(gone);
   let first = sim.tap(show(started(private, new_dir("shared"), system, cell_new(0)), photo()), "Any network");
   let s = sim.after(show(started(private, new_dir("shared"), system, cell_new(0)), photo()), 600i64);
-  let found = s.shell.app.look.phase == pictures.DOWNLOADING && !s.shell.app.look.wifi;
+  let found = s.shell.app.look.phase == pictures.DOWNLOADING && !s.shell.app.look.parcel.wifi;
   s = sim.after(sim.tap(s, fetch.STOP_LABEL), 30i64);
   let stopped = [s.shell.app.look.note, gone.get().to_string(), sim.shows(s, "Download on Wi-Fi").to_string()];
   s = sim.after(sim.tap(s, "Download on Wi-Fi"), 30i64);
@@ -202,18 +214,68 @@ function test_stop_the_download(): test.TestOutcome {
 // The settings delete the model for pictures after a second tap. The
 // screen for pictures then shows its download button.
 function test_delete(): test.TestOutcome {
-  let label = page.DROP_LABEL + pictures.MODEL;
+  let label = page.DROP_LABEL + viewers.small().name;
   let private = new_dir("deleted");
-  let copied = pictures.fixture().copy(args()[1], private + "-pictures");
+  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
   let s = sim.after(sim.send(started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0)), page.Settings), 30i64);
   let there = sim.shows(s, label);
   s = sim.tap(s, label);
   let once = stat(private + "-pictures").is_ok();
   s = sim.after(sim.tap(s, page.DROP_SURE), 30i64);
-  let after = [stat(private + "-pictures").is_ok(), sim.shows(s, label), sim.shows(s, page.GET_LABEL + pictures.MODEL)];
+  let after = [stat(private + "-pictures").is_ok(), sim.shows(s, label), sim.shows(s, page.GET_LABEL + viewers.small().name)];
   s = sim.after(show(sim.back(s), photo()), 30i64);
   let got = [there, once].concat(after).append(sim.shows(s, "Download on Wi-Fi"));
   return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true false false true true");
+}
+
+// The screen tells that the phone can run a stronger model.
+function hinted(s: sim.Sim[page.Page, page.Msg]): bool {
+  return sim.texts(s).join(" ").replace("  ", " ").contains(pictures.STRONGER.trim());
+}
+
+// A phone with much memory and the small model shows that a stronger model
+// is there. The settings get the large one, and it then answers. "Use"
+// selects the small one again, also after a new start. The settings delete
+// one model, and the other one stays.
+function test_two_models(): test.TestOutcome {
+  let small = viewers.small().name;
+  let large = viewers.large().name;
+  let private = new_dir("two");
+  let shared = new_dir("shared");
+  let copied = viewers.fixture(viewers.small()).copy(args()[1], private + "-pictures");
+  let asked = cell_new("");
+  let gone = cell_new(0);
+  let system = downloads(shared, asked, gone);
+  let s = until(show(started_with(private, shared, system, cell_new(0), MUCH), photo()), ready);
+  let hint = hinted(s);
+  s = sim.after(sim.send(sim.back(s), page.Settings), 30i64);
+  s = sim.send(s, page.Picture(pictures.Download(large, true)));
+  s = until(s, (at: pictures.State): bool => at.counted && at.have.len() == 2);
+  let came = s.shell.app.look.mine;
+  let offers = sim.shows(s, page.USE_LABEL + small) && !sim.shows(s, page.USE_LABEL + large);
+  s = ask(until(show(sim.back(s), photo()), ready), "What color?");
+  let answered = s.shell.app.look.turns.len() == 1 && !hinted(s);
+  s = sim.after(sim.send(sim.back(s), page.Settings), 30i64);
+  s = sim.after(sim.tap(s, page.USE_LABEL + small), 30i64);
+  let again = sim.after(show(started_with(private, shared, system, cell_new(0), MUCH), photo()), 30i64).shell.app.look.mine;
+  s = sim.after(sim.send(sim.send(s, page.Drop(small)), page.Drop(small)), 30i64);
+  let got = [hint, came == large, offers, answered, s.shell.app.look.mine == large, again == small, stat(private + "-pictures-large").is_ok(), stat(private + "-pictures").is_ok()];
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true true false");
+}
+
+// The model that a phone gets first, and the addresses of its files.
+function test_offers(): test.TestOutcome {
+  let v = viewers.large();
+  let got = [
+    viewers.advised(-1i64).name,
+    viewers.advised(LITTLE).name,
+    viewers.advised(MUCH).name,
+    viewers.offered(LITTLE).len().to_string(),
+    viewers.offered(-1i64).len().to_string(),
+    v.address("eyes.gguf").ends_with("/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf").to_string(),
+    v.address("config.json"),
+  ];
+  return test.assert_eq(got.join(" "), "SmolVLM-256M SmolVLM-256M Qwen3-VL-2B 1 2 true https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct/resolve/" + v.files.revision + "/config.json");
 }
 
 function test_wanted(): test.TestOutcome {
@@ -230,6 +292,8 @@ function main(): i32 {
   r = r.it("a download that fails", test_no_download);
   r = r.it("a button stops the download", test_stop_the_download);
   r = r.it("the settings delete the model", test_delete);
+  r = r.it("two models for pictures", test_two_models);
+  r = r.it("the model that a phone gets first", test_offers);
   r = r.it("the files that the screen reads", test_wanted);
   return r.finish();
 }

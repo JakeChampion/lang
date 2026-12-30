@@ -162,7 +162,13 @@ function test_syntax(): Result[test.TestOutcome, test.TestOutcome] {
 function test_objects(): Result[test.TestOutcome, test.TestOutcome] {
   let m = one_page().object(5, "6 0 R").object(6, "7 0 R").object(7, "(end)").object(8, "8 0 R");
   let d = opened(m.table("/Root 1 0 R"))?;
+  // The language of the document is a string of the catalog, or a
+  // reference to one. A name is not a language.
+  let direct = opened(one_page().object(1, "<< /Type /Catalog /Pages 2 0 R /Lang (pt-BR) >>").table("/Root 1 0 R"))?;
+  let named = opened(one_page().object(1, "<< /Type /Catalog /Pages 2 0 R /Lang 5 0 R >>").object(5, "(en-GB)").table("/Root 1 0 R"))?;
+  let wrong = opened(one_page().object(1, "<< /Type /Catalog /Pages 2 0 R /Lang /en >>").table("/Root 1 0 R"))?;
   return Ok(all_of([
+    test.assert_eq([direct.language(), named.language(), wrong.language(), d.language()].join("|"), "pt-BR|en-GB||"),
     test.assert_eq(shown(d.object(5)) + " " + shown(d.resolved(d.object(5))), "6 0 R (end)"),
     // A reference to itself, a number with no object, and a number that is
     // not in the file.
