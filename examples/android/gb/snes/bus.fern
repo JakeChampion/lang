@@ -360,7 +360,7 @@ function port(a: i32): bool {
 
 // The offset in the block of the byte `a` of the memory of the cartridge,
 // or -1. A small memory shows more than once.
-function save_at(g: block.Block, a: i32): i32 {
+pub function save_at(g: block.Block, a: i32): i32 {
   let bytes = get(g, state.RAM_BYTES);
   if (bytes == 0) {
     return -1;
@@ -429,6 +429,12 @@ function odd_store(g: block.Block, a: i32, v: i32): () {
     block.set_byte(g, at, v);
     set(g, state.RAM_DIRTY, 1);
   }
+}
+
+// The offset in the block of the byte at `a` of a memory or of the ROM, or -1.
+pub function place(g: block.Block, a: i32): i32 {
+  let at = get(g, state.READS / 4 + (a >> 13));
+  return if (at != 0) { at + (a & 0x1FFF) } else { save_at(g, a) };
 }
 
 // The byte at `a`, with no time on the clock.

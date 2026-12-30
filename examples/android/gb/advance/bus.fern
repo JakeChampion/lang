@@ -22,7 +22,7 @@ pub function region(a: i32): i32 {
 // The offset in the block of the byte at the address `a`, or -1 when the
 // address is not in a plain memory. The memory of the display from 18000
 // shows the memory from 10000 again.
-function plain(g: state.Gba, a: i32): i32 {
+pub function plain(g: state.Gba, a: i32): i32 {
   let r = region(a);
   if (r > 13 || BASES[r] < 0) {
     return -1;

@@ -1,0 +1,701 @@
+// The cheats of a game: the codes of Game Genie, GameShark, CodeBreaker and
+// Action Replay. A code becomes a few steps, which change the memory of the
+// machine for each picture, or its ROM one time.
+import "core/cmp";
+import "std/array";
+import "std/i32";
+import "std/option";
+import "std/result";
+import "std/string";
+import "./console";
+
+// A step. Write puts the `size` bytes of `v` at `a`, and then `count` - 1
+// more times. `a` goes up by `far` and `v` by `more` after each of them.
+// `was` is 0, or the bank of the memory plus 1. Rom changes the bytes at `a`
+// of the program, if the byte was `was` or if `was` is -1. If compares the
+// `size` bytes at `a` with `v` in the way `was`. When that is not so, the
+// next `count` steps rest, or all steps to Else or End when `count` is -1.
+// Pointer writes at the address at `a` plus `was`.
+@derive(cmp.Eq)
+pub enum What { Write, Add, Or, And, Rom, If, Keys, Pointer, Else, End }
+
+pub struct Step { what: What, a: i32, v: i32, size: i32, was: i32, count: i32, far: i32, more: i32 }
+
+// A cheat of the person: its name, its codes, and whether it is on.
+pub struct Cheat { name: string, codes: string[], on: bool }
+
+const NOT_CODE: string = "This is not a code for this game.";
+
+const NOT_KNOWN: string = "Fern GB does not have this kind of code.";
+
+// The ways to compare. LOW and HIGH compare with a sign.
+const SAME: i32 = 0;
+
+const OTHER: i32 = 1;
+
+const LOW: i32 = 2;
+
+const HIGH: i32 = 3;
+
+const BELOW: i32 = 4;
+
+const ABOVE: i32 = 5;
+
+const BITS: i32 = 6;
+
+function step(what: What, a: i32, v: i32, size: i32): Step {
+  return Step { what: what, a: a, v: v, size: size, was: 0, count: 1, far: 0, more: 0 };
+}
+
+function condition(way: i32, a: i32, v: i32, size: i32, count: i32): Step {
+  return Step { ...step(What.If, a, v, size), was: way, count: count };
+}
+
+function rom(a: i32, v: i32, was: i32): Step {
+  return Step { ...step(What.Rom, a, v, 1), was: was };
+}
+
+// The digits of `text` with the alphabet `digits`, or no digit when a
+// character is not in it.
+function digits_of(text: string, digits: string): i32[] {
+  let out: i32[] = [];
+  let all: [u8] = digits.as_bytes();
+  for c in text.as_bytes() {
+    let k = 0;
+    while (k < all.len() && all[k] != c) {
+      k += 1;
+    }
+    if (k == all.len()) {
+      return [];
+    }
+    out = out.append(k);
+  }
+  return out;
+}
+
+const HEX: string = "0123456789ABCDEF";
+
+// The digits from `from`, `n` of them, as one number.
+function number(digits: [i32], from: i32, n: i32): i32 {
+  let out = 0;
+  for k in from..from + n {
+    out = out << 4 | digits[k];
+  }
+  return out;
+}
+
+// A code in capital letters with no space, or "" for a text with a character
+// that no code has.
+pub function plain(text: string): string {
+  let out = text.trim().to_ascii_upper().replace(" ", "").replace("\t", "").replace("\r", "");
+  for c in out.as_bytes() {
+    let letter = c >= 65u8 && c <= 90u8;
+    let digit = c >= 48u8 && c <= 58u8;
+    if (!letter && !digit && c != 45u8) {
+      return "";
+    }
+  }
+  return out;
+}
+
+// The first console: a code of 8 digits for its memory, or one of 6 or 9
+// digits with hyphens for the ROM.
+function classic(code: string): Result[Step[], string] {
+  let d = digits_of(code.replace("-", ""), HEX);
+  if (code.len() == 8 && d.len() == 8) {
+    return classic_memory(d);
+  }
+  if (code.len() == 7 && d.len() == 6) {
+    return classic_rom(d, -1);
+  }
+  if (code.len() == 11 && d.len() == 9) {
+    let c = d[6] << 4 | d[8];
+    return classic_rom(d, (c >> 2 | c << 6 & 0xC0) ^ 0xBA);
+  }
+  return Err(NOT_CODE);
+}
+
+// The low digit of the types from 80 is the bank.
+function classic_memory(d: [i32]): Result[Step[], string] {
+  let a = number(d, 6, 2) << 8 | number(d, 4, 2);
+  if (a < 0xA000) {
+    return Err(NOT_CODE);
+  }
+  return Ok([Step { ...step(What.Write, a, number(d, 2, 2), 1), was: if (d[0] >= 8) { d[1] + 1 } else { 0 } }]);
+}
+
+function classic_rom(d: [i32], was: i32): Result[Step[], string] {
+  let a = (d[5] ^ 15) << 12 | number(d, 2, 3);
+  return if (a < 0x8000) { Ok([rom(a, number(d, 0, 2), was)]) } else { Err(NOT_CODE) };
+}
+
+// The NES console: 6 or 8 letters, or an address, a value and the value
+// before with `:` between them.
+function letters(code: string): Result[Step[], string] {
+  if (code.contains(":")) {
+    return pair(code, 4);
+  }
+  let n = digits_of(code, "APZLGITYEOXUKSVN");
+  if (n.len() != 6 && n.len() != 8) {
+    return Err(NOT_CODE);
+  }
+  let a = 0x8000 | (n[3] & 7) << 12 | (n[5] & 7) << 8 | (n[4] & 8) << 8 | (n[2] & 7) << 4 | (n[1] & 8) << 4 | n[4] & 7 | n[3] & 8;
+  let v = (n[1] & 7) << 4 | (n[0] & 8) << 4 | n[0] & 7;
+  if (n.len() == 6) {
+    return Ok([rom(a, v | n[5] & 8, -1)]);
+  }
+  let was = (n[7] & 7) << 4 | (n[6] & 8) << 4 | n[6] & 7 | n[5] & 8;
+  return Ok([rom(a, v | n[7] & 8, was)]);
+}
+
+// An address of `most` digits at most, `:`, and a value. A third part is the
+// value before.
+function pair(code: string, most: i32): Result[Step[], string] {
+  let parts = code.split(":");
+  let a = digits_of(parts[0], HEX);
+  let v = digits_of(parts[1], HEX);
+  let c = if (parts.len() > 2) { digits_of(parts[2], HEX) } else { [0, 0] };
+  if (a.len() < 4 || a.len() > most || v.len() != 2 || c.len() != 2 || parts.len() > 3) {
+    return Err(NOT_CODE);
+  }
+  let at = number(a, 0, a.len());
+  let value = number(v, 0, 2);
+  if (most == 4 && at >= 0x8000) {
+    return Ok([rom(at, value, if (parts.len() > 2) { number(c, 0, 2) } else { -1 })]);
+  }
+  return Ok([step(What.Write, at, value, 1)]);
+}
+
+// The SNES console: 8 digits, or two groups of 4 letters of Game Genie. The
+// letters are other digits, and the bits of the address are mixed.
+function super_code(code: string): Result[Step[], string] {
+  if (code.contains(":")) {
+    return pair(code, 6);
+  }
+  if (code.len() == 9 && code.as_bytes()[4] == 45u8) {
+    let d = digits_of(code.replace("-", ""), "DF4709156BC8A23E");
+    if (d.len() != 8) {
+      return Err(NOT_CODE);
+    }
+    let x = number(d, 2, 6);
+    let a = (x & 0x3C00) << 10 | (x & 0x3C) << 14 | (x & 0xF00000) >> 8 | (x & 3) << 10 | (x & 0xC000) >> 6 | (x & 0xF0000) >> 12 | (x & 0x3C0) >> 6;
+    return Ok([step(What.Write, a, number(d, 0, 2), 1)]);
+  }
+  let d = digits_of(code, HEX);
+  if (d.len() != 8) {
+    return Err(NOT_CODE);
+  }
+  return Ok([step(What.Write, number(d, 0, 6), number(d, 6, 2), 1)]);
+}
+
+// The two numbers of a line of a code of the Game Boy Advance console.
+struct Line { a: i32, v: i32, short: bool }
+
+function line(code: string): Option[Line] {
+  let text = code.replace(":", "").replace("-", "");
+  let d = digits_of(text, HEX);
+  if (d.len() == 12) {
+    return Some(Line { a: number(d, 0, 8), v: number(d, 8, 4), short: true });
+  }
+  if (d.len() == 16) {
+    return Some(Line { a: number(d, 0, 8), v: number(d, 8, 8), short: false });
+  }
+  return None;
+}
+
+// The program can use memory at `a`: that of the console, or its registers.
+function memory(a: i32): bool {
+  let part = a >> 24 & 15;
+  return part >= 2 && part <= 7;
+}
+
+// The lines of 12 digits, CodeBreaker.
+function breaker(lines: [Line]): Result[Step[], string] {
+  let out: Step[] = [];
+  let k = 0;
+  while (k < lines.len()) {
+    let l = lines[k];
+    let kind = l.a >> 28 & 15;
+    let a = l.a & 0x0FFFFFFF;
+    k += 1;
+    if (kind == 4 && k < lines.len()) {
+      out = out.append(slide(a, l.v, 2, lines[k].a & 0xFFFF, lines[k].v, lines[k].a >> 16 & 0xFFFF));
+      k += 1;
+      continue;
+    }
+    if (kind > 1 && kind != 13 && !memory(a)) {
+      return Err(NOT_CODE);
+    }
+    match (breaker_step(kind, a, l.v)) {
+      Some(s) => {
+        out = out.append(s);
+      },
+      None => {
+        // The first two kinds only tell the device about the game.
+        if (kind > 1) {
+          return Err(NOT_KNOWN);
+        }
+      }
+    }
+  }
+  return Ok(out);
+}
+
+// fern-lint: allow cyclomatic-complexity
+function breaker_step(kind: i32, a: i32, v: i32): Option[Step] {
+  return match (kind) {
+    2 => Some(step(What.Or, a, v, 2)),
+    3 => Some(step(What.Write, a, v & 0xFF, 1)),
+    6 => Some(step(What.And, a, v, 2)),
+    7 => Some(condition(SAME, a, v, 2, 1)),
+    8 => Some(step(What.Write, a, v, 2)),
+    10 => Some(condition(OTHER, a, v, 2, 1)),
+    11 => Some(condition(HIGH, a, v, 2, 1)),
+    12 => Some(condition(LOW, a, v, 2, 1)),
+    13 => Some(step(What.Keys, 0, v, 2)),
+    14 => Some(step(What.Add, a, v, 2)),
+    15 => Some(condition(BITS, a, v, 2, 1)),
+    _ => None,
+  };
+}
+
+// `count` writes of `size` bytes from `a`. The address goes up by `far` and
+// the value by `more` after each of them.
+function slide(a: i32, v: i32, size: i32, count: i32, far: i32, more: i32): Step {
+  return Step { ...step(What.Write, a, v, size), count: count, far: far, more: more };
+}
+
+// The keys of the first GameShark devices and of the later ones, which have
+// the codes of Action Replay also.
+const FIRST_KEYS: u32[] = [0x09F4FBBD, 0x9681884A, 0x352027E9, 0xF3DEE5A7];
+
+const LATER_KEYS: u32[] = [0x7AA9648F, 0x7FAE6994, 0xC0EFAAD5, 0x42712C57];
+
+// `v` moved `n` bits to the right, with zeros from the left.
+function down(v: i32, n: i32): i32 {
+  return (v as u32 >> n as u32) as i32;
+}
+
+// The line `l` without its cipher, TEA, with the keys `keys`.
+function opened(l: Line, keys: [u32]): Line {
+  let a = l.a as u32;
+  let v = l.v as u32;
+  let sum = 0xC6EF3720u32;
+  for _ in 0..32 {
+    v -= (a << 4) + keys[2] ^ a + sum ^ (a >> 5) + keys[3];
+    a -= (v << 4) + keys[0] ^ v + sum ^ (v >> 5) + keys[1];
+    sum -= 0x9E3779B9;
+  }
+  return Line { ...l, a: a as i32, v: v as i32 };
+}
+
+function all_opened(lines: [Line], keys: [u32]): Line[] {
+  let out: Line[] = [];
+  for l in lines {
+    out = out.append(opened(l, keys));
+  }
+  return out;
+}
+
+// The bytes of each part of the memory of the console, from 02000000.
+const SIZES: i32[] = [0x40000, 0x8000, 0x400, 0x400, 0x18000, 0x400];
+
+// The console has memory at `a`, and not a copy of it that no code uses.
+function own_memory(a: i32): bool {
+  return memory(a) && (a & 0xF0000000u32 as i32) == 0 && (a & 0xFFFFFF) < SIZES[(a >> 24 & 15) - 2];
+}
+
+// The line is one of a first device: its kind, its address and the digits
+// that must be 0 agree.
+// fern-lint: allow cyclomatic-complexity
+function first_line(l: Line): bool {
+  let kind = l.a >> 28 & 15;
+  let a = l.a & 0x0FFFFFFF;
+  let fits = own_memory(a);
+  return match (kind) {
+    0 => fits && down(l.v, 8) == 0,
+    1 | 13 => fits && down(l.v, 16) == 0,
+    2 => fits,
+    6 => down(l.v, 16) == 0,
+    14 => own_memory(l.v),
+    15 => a >> 24 == 8 && down(l.v, 16) == 0,
+    _ => false,
+  };
+}
+
+// The kinds of a line of a later device with the address 0.
+const LATER_KINDS: i32[] = [0x00, 0x08, 0x10, 0x12, 0x14, 0x18, 0x1A, 0x1C, 0x1E, 0x40, 0x60, 0x80, 0x82, 0x84];
+
+function later_line(l: Line): bool {
+  if (l.a == 0) {
+    return LATER_KINDS.contains(l.v >> 24 & 0xFF);
+  }
+  return (l.a >> 25 & 0x7F) == 0x62 || (l.a & 0x01000000) == 0 && own_memory(far(l.a));
+}
+
+// The good lines when a later device made them. A line with the value of the
+// line before it is good.
+function later_lines(lines: [Line]): i32 {
+  let n = 0;
+  let value = false;
+  for l in lines {
+    let good = value || later_line(l);
+    value = !value && l.a == 0 && good && pairs(l.v >> 24 & 0xFF);
+    n += if (good) { 1 } else { 0 };
+  }
+  return n;
+}
+
+function first_lines(lines: [Line]): i32 {
+  let n = 0;
+  for l in lines {
+    n += if (first_line(l)) { 1 } else { 0 };
+  }
+  return n;
+}
+
+// The lines of 16 digits. The two families of devices have different keys,
+// and the family that gives more good lines is the one of the code.
+function shark(lines: [Line]): Result[Step[], string] {
+  let one = all_opened(lines, FIRST_KEYS);
+  let two = all_opened(lines, LATER_KEYS);
+  let n = first_lines(one);
+  let m = later_lines(two);
+  if (n == 0 && m == 0) {
+    return Err(NOT_CODE);
+  }
+  return if (n >= m) { first(one) } else { later(two) };
+}
+
+// The lines of a first device.
+function first(lines: [Line]): Result[Step[], string] {
+  let out: Step[] = [];
+  for l in lines {
+    let a = l.a & 0x0FFFFFFF;
+    match (l.a >> 28 & 15) {
+      0 => {
+        out = out.append(step(What.Write, a, l.v & 0xFF, 1));
+      },
+      1 => {
+        out = out.append(step(What.Write, a, l.v & 0xFFFF, 2));
+      },
+      2 => {
+        out = out.append(step(What.Write, a, l.v, 4));
+      },
+      6 => {
+        out = out.append(half_rom((l.a & 0xFFFFFF) << 1, l.v));
+      },
+      13 => {
+        out = out.append(condition(SAME, a, l.v & 0xFFFF, 2, 1));
+      },
+      14 => {
+        out = out.append(condition(SAME, l.v & 0x0FFFFFFF, l.a & 0xFFFF, 2, l.a >> 16 & 0xFF));
+      },
+      15 => {},
+      _ => {
+        return Err(NOT_KNOWN);
+      }
+    }
+  }
+  return Ok(out);
+}
+
+// The 16 bits `v` at the offset `at` of the ROM.
+function half_rom(at: i32, v: i32): Step {
+  return Step { ...rom(0x08000000 + at, v & 0xFFFF, -1), size: 2 };
+}
+
+// The address in a number of a later device.
+function far(x: i32): i32 {
+  return x & 0xFFFFF | x << 4 & 0x0F000000;
+}
+
+// The lines of a later device. The kind of a line with the address 0 is in
+// its second number, and some of them use the next line also.
+function later(lines: [Line]): Result[Step[], string] {
+  let out: Step[] = [];
+  let k = 0;
+  while (k < lines.len()) {
+    let l = lines[k];
+    k += 1;
+    if (l.a != 0) {
+      let Some(s) = later_step(l) else {
+        return Err(NOT_KNOWN);
+      };
+      out = out.concat(s);
+      continue;
+    }
+    let kind = l.v >> 24 & 0xFF;
+    if (pairs(kind) && k < lines.len()) {
+      out = out.concat(later_pair(kind, l.v, lines[k]));
+      k += 1;
+      continue;
+    }
+    match (kind) {
+      // The end of the codes, and a wait of the device.
+      0 | 8 => {},
+      0x40 => {
+        out = out.append(step(What.End, 0, 0, 1));
+      },
+      0x60 => {
+        out = out.append(step(What.Else, 0, 0, 1));
+      },
+      _ => {
+        return Err(NOT_KNOWN);
+      }
+    }
+  }
+  return Ok(out);
+}
+
+// A line of the kind `kind` uses the next line.
+function pairs(kind: i32): bool {
+  return kind >= 0x10 && kind != 0x40 && kind != 0x60;
+}
+
+// The line `next` has the value of the kind `kind`: a write while a button
+// of the device is down, which this app does not have, a change of the ROM,
+// or many writes.
+function later_pair(kind: i32, x: i32, next: Line): Step[] {
+  if (kind < 0x18) {
+    return [];
+  }
+  if (kind < 0x20) {
+    return [half_rom((x & 0xFFFFFF) << 1, next.a)];
+  }
+  let size = 1 << (kind >> 1 & 3);
+  return [slide(far(x), next.a, size, next.v >> 16 & 0xFF, (next.v & 0xFFFF) * size, next.v >> 24 & 0xFF)];
+}
+
+function later_step(l: Line): Option[Step[]] {
+  let size = 1 << (l.a >> 25 & 3);
+  let kind = l.a >> 30 & 3;
+  let way = l.a >> 27 & 7;
+  let a = far(l.a);
+  let v = if (size == 4) { l.v } else { l.v & (1 << size * 8) - 1 };
+  if (size == 8) {
+    return None;
+  }
+  if (way != 0) {
+    return if (kind == 3) { None } else { Some([condition(way - 1, a, v, size, [1, 2, -1][kind])]) };
+  }
+  let more = if (size == 4) { 0 } else { down(l.v, size * 8) };
+  return match (kind) {
+    0 => Some([slide(a, v, size, more + 1, size, 0)]),
+    1 => Some([Step { ...step(What.Pointer, a, v, size), was: more * size }]),
+    2 => Some([step(What.Add, a, v, size)]),
+    _ => if ((l.a >> 25 & 0x7F) == 0x62) { Some([]) } else { None },
+  };
+}
+
+function advance(codes: [string]): Result[Step[], string] {
+  let lines: Line[] = [];
+  for code in codes {
+    let Some(l) = line(code) else {
+      return Err(NOT_CODE);
+    };
+    if (lines.len() > 0 && lines[0].short != l.short) {
+      return Err(NOT_CODE);
+    }
+    lines = lines.append(l);
+  }
+  if (lines.len() == 0) {
+    return Err(NOT_CODE);
+  }
+  return if (lines[0].short) { breaker(lines) } else { shark(lines) };
+}
+
+// The steps of the codes `codes` of one cheat for a machine of the kind
+// `kind`, or why there are none.
+pub function steps(kind: i32, codes: [string]): Result[Step[], string] {
+  if (kind == console.ADVANCE) {
+    return advance(codes);
+  }
+  let out: Step[] = [];
+  for code in codes {
+    out = out.concat((if (kind == console.CLASSIC) { classic(code) } else if (kind == console.NES) { letters(code) } else { super_code(code) })?);
+  }
+  return if (out.len() == 0) { Err(NOT_CODE) } else { Ok(out) };
+}
+
+// The text `text` has the form of one line of a code.
+function is_code(kind: i32, text: string): bool {
+  let code = plain(text);
+  if (kind == console.ADVANCE) {
+    return line(code).is_some();
+  }
+  return steps(kind, [code]).is_ok();
+}
+
+// The most characters of the name of a cheat.
+const MOST_NAME: i32 = 40;
+
+const ON: string = "+ ";
+
+const OFF: string = "- ";
+
+// The cheats in `text`: a line that is not a code is the name of the codes
+// after it, and an empty line ends a cheat. It leaves out the cheats with
+// no code for a machine of the kind `kind`.
+pub function parsed(kind: i32, text: string): Cheat[] {
+  let out: Cheat[] = [];
+  let now = Cheat { name: "", codes: [], on: true };
+  for part in (text.replace("\r", "") + "\n").split("\n") {
+    let codes = part.split("+");
+    if (part.trim().len() > 0 && is_code(kind, codes[0])) {
+      for code in codes {
+        now = Cheat { ...now, codes: now.codes.append(plain(code)) };
+      }
+      continue;
+    }
+    if (now.codes.len() > 0) {
+      out = with_cheat(kind, out, now);
+    }
+    now = Cheat { name: named(part), codes: [], on: !part.starts_with(OFF) };
+  }
+  return if (now.codes.len() > 0) { with_cheat(kind, out, now) } else { out };
+}
+
+function with_cheat(kind: i32, own all: Cheat[], c: Cheat): Cheat[] {
+  if (steps(kind, c.codes).is_err()) {
+    return all;
+  }
+  return all.append(Cheat { ...c, name: if (c.name.len() == 0) { c.codes[0] } else { c.name } });
+}
+
+function named(line: string): string {
+  let name = if (line.starts_with(ON) || line.starts_with(OFF)) { line.drop(2) } else { line };
+  return name.trim().to_ascii_upper().take(MOST_NAME);
+}
+
+// The text of the file with the cheats `all`. `parsed` reads it.
+pub function text(all: [Cheat]): string {
+  let out = "";
+  for c in all {
+    out += (if (c.on) { ON } else { OFF }) + c.name + "\n" + c.codes.join("\n") + "\n\n";
+  }
+  return out;
+}
+
+// The `size` bytes at `a`, with their sign when `sign` is true.
+function read(m: console.Console, a: i32, size: i32, sign: bool): i32 {
+  let out = 0;
+  for k in 0..size {
+    out |= console.peek(m, a + k) << k * 8;
+  }
+  let up = 32 - size * 8;
+  return if (sign) { out << up >> up } else { out };
+}
+
+function write(m: console.Console, a: i32, v: i32, size: i32, bank: i32): () {
+  for k in 0..size {
+    console.poke(m, a + k, v >> k * 8 & 0xFF, bank);
+  }
+}
+
+function holds(m: console.Console, s: Step): bool {
+  let sign = s.was == LOW || s.was == HIGH;
+  let x = read(m, s.a, s.size, sign);
+  let up = 32 - s.size * 8;
+  let v = if (sign) { s.v << up >> up } else { s.v };
+  return match (s.was) {
+    SAME => x == v,
+    OTHER => x != v,
+    LOW => x < v,
+    HIGH => x > v,
+    BELOW => x as u32 < v as u32,
+    ABOVE => x as u32 > v as u32,
+    BITS => (x & v) != 0,
+    _ => false,
+  };
+}
+
+// The memory of the machine gets the steps `all`, in their order. `keys` has
+// the buttons that are down, as the console of the codes has them.
+pub function apply(m: console.Console, all: [Step], keys: i32): () {
+  let rests = 0;
+  for s in all {
+    if (rests != 0) {
+      rests = rested(s, rests);
+      continue;
+    }
+    match (s.what) {
+      If => {
+        rests = if (holds(m, s)) { 0 } else { s.count };
+      },
+      Keys => {
+        rests = if ((~keys & s.v) == 0) { 0 } else { s.count };
+      },
+      Else => {
+        rests = -1;
+      },
+      End | Rom => {},
+      _ => {
+        changed(m, s);
+      }
+    }
+  }
+}
+
+// The steps that still rest after the step `s`.
+function rested(s: Step, rests: i32): i32 {
+  if (rests > 0) {
+    return rests - 1;
+  }
+  return match (s.what) {
+    Else | End => 0,
+    _ => rests,
+  };
+}
+
+function changed(m: console.Console, s: Step): () {
+  if (s.what == What.Write) {
+    for k in 0..s.count {
+      write(m, s.a + k * s.far, s.v + k * s.more, s.size, s.was);
+    }
+    return;
+  }
+  let x = read(m, s.a, if (s.what == What.Pointer) { 4 } else { s.size }, false);
+  match (s.what) {
+    Pointer => {
+      write(m, x + s.was, s.v, s.size, 0);
+    },
+    Add => {
+      write(m, s.a, x + s.v, s.size, 0);
+    },
+    Or => {
+      write(m, s.a, x | s.v, s.size, 0);
+    },
+    _ => {
+      write(m, s.a, x & s.v, s.size, 0);
+    }
+  }
+}
+
+// The steps `all` change the program of the machine. The result has the
+// places and the bytes from before, for `undone`.
+pub function patched(m: console.Console, all: [Step]): i32[] {
+  let out: i32[] = [];
+  for s in all {
+    let (changes, was) = match (s.what) {
+      Rom => (true, s.was),
+      Write => (console.in_rom(m, s.a), -1),
+      _ => (false, -1),
+    };
+    if (changes) {
+      for k in 0..s.size {
+        out = out.concat(console.patched(m, s.a + k, s.v >> k * 8 & 0xFF, was));
+      }
+    }
+  }
+  return out;
+}
+
+// The program of the machine has its own bytes again.
+pub function undone(m: console.Console, changes: [i32]): () {
+  let k = changes.len() - 2;
+  while (k >= 0) {
+    console.unpatched(m, changes[k], changes[k + 1]);
+    k -= 2;
+  }
+}

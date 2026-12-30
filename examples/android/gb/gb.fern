@@ -33,6 +33,40 @@ pub const FRAME_CYCLES: i32 = 70224;
 // power is off, so the app keeps it in a file.
 pub struct Machine { g: mem.Gb, title: string, battery: bool }
 
+// The byte at `a` of the memory of the machine, or 0. `place` in bus.fern
+// tells what `bank` is.
+pub function peek(m: Machine, a: i32): i32 {
+  let at = bus.place(m.g, a, 0);
+  return if (at < 0) { 0 } else { mem.peek(m.g, at) };
+}
+
+pub function poke(m: Machine, a: i32, v: i32, bank: i32): () {
+  let at = bus.place(m.g, a, bank);
+  if (at >= 0) {
+    mem.poke(m.g, at, v);
+  }
+}
+
+// The byte at `a` of the program becomes `v` in each bank where it is `was`,
+// or in each bank for -1. The result has each place and its old byte.
+pub function patched(m: Machine, a: i32, v: i32, was: i32): i32[] {
+  let out: i32[] = [];
+  let banks = mem.get(m.g, mem.ROM_BANKS);
+  for bank in if (a < 0x4000) { 0 } else { 1 }..if (a < 0x4000) { 1 } else { banks } {
+    let at = mem.ROM + bank * 0x4000 + (a & 0x3FFF);
+    let old = mem.peek(m.g, at);
+    if (was < 0 || old == was) {
+      mem.poke(m.g, at, v);
+      out = out.append(at).append(old);
+    }
+  }
+  return out;
+}
+
+pub function unpatched(m: Machine, at: i32, old: i32): () {
+  mem.poke(m.g, at, old);
+}
+
 // The registers after the program of the console that starts a cartridge.
 function started(g: mem.Gb): () {
   let regs = [0x00, 0x13, 0x00, 0xD8, 0x01, 0x4D, 0xB0, 0x01];

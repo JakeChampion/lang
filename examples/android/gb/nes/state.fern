@@ -182,6 +182,12 @@ pub const BACK_ROW: i32 = 0x0B00;
 // The words of the sound of a chip of the cartridge. extra.fern names them.
 pub const EXTRA: i32 = 0x0D00;
 
+// The bytes of the program that a code changes: their count, and then the
+// address, the value and the value before of each one.
+pub const CODES: i32 = 0x0E80;
+
+pub const MOST_CODES: i32 = 24;
+
 pub const RAM: i32 = 0x1000;
 
 pub const NAME_RAM: i32 = 0x1800;
