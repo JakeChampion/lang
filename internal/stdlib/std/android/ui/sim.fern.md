@@ -98,7 +98,7 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl
     dark: (): bool => dark,
     font_scale: (): f64 => font,
     now: (): i64 => now * 1000000i64,
-    request_frame: (): void => {},
+    request_frame: (): void => notes.put("frames", notes.get("frames") + "f"),
     finish: (): void => notes.add("calls", "finish"),
     attach: (p: painter.Painter, window: usize): painter.Painter => p,
     detach: (p: painter.Painter): painter.Painter => p,
@@ -547,6 +547,11 @@ pub function shows[S, M](s: Sim[S, M], t: string): bool {
 // of icons does for an accessibility service.
 pub function says[S, M](s: Sim[S, M], label: string): bool {
   return place_of(s, label, 0).is_some();
+}
+
+// The number of frames that the program asked the device for.
+pub function frames_asked[S, M](s: Sim[S, M]): i32 {
+  return s.notes.get("frames").len();
 }
 
 // The program closed the app.

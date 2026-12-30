@@ -262,8 +262,13 @@ function kept(a: App): void {
   a.dev.save(shelf.Shelf { ...a.shelf, zoom: a.zoom }.with(open).text());
 }
 
-// Asks the loop for a frame, one time for each `Vsync`.
+// Asks the loop for a frame, one time for each `Vsync`. An app with no
+// window draws nothing, so it asks for none: the window that comes next
+// draws.
 function ask(own a: App): App {
+  if (a.window == 0 as usize) {
+    return a;
+  }
   if (!a.asked) {
     a.dev.request_frame();
   }
