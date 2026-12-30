@@ -985,10 +985,10 @@ function test_a_hidden_app_gives_memory_back(): test.TestOutcome {
   let s = sim.frame(sim.start(Feed { picked: -1, frames: 0 }, feed(), fonts(), 200, 400, 1.0));
   let before = sim.frames_asked(s);
   s = sim.event(s, android.Posted(android.MEMORY, android.TRIM_RUNNING_LOW as usize));
-  let shows = sim.frames_asked(s) - before;
+  let shows = sim.trimmed(s);
   s = sim.event(s, android.Posted(android.MEMORY, android.TRIM_UI_HIDDEN as usize));
-  let hidden = sim.frames_asked(s) - before;
-  return test.assert_eq(shows.to_string() + " " + (hidden > 0).to_string(), "0 true");
+  let hidden = sim.trimmed(s).to_string() + " " + (sim.frames_asked(s) > before).to_string();
+  return test.assert_eq(shows.to_string() + ", " + hidden, "0, 1 true");
 }
 
 function test_animating_gives_frames(): test.TestOutcome {
