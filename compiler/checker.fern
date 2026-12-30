@@ -2460,6 +2460,8 @@ struct Queries {
   size: Cell[i32],
   // The last number that keyed_id gave.
   keyed: Cell[KeyedScope],
+  // None until the first step.
+  steps: Cell[Option[ScopeSteps]],
 }
 
 // The scope `made` is the scope `from` with the binding sites `keys`, each by
@@ -2467,7 +2469,7 @@ struct Queries {
 struct KeyedScope { from: i32, keys: i32, made: i32 }
 
 function new_queries(): Queries {
-  return Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), keyed: cell_new(KeyedScope { from: 0, keys: 0, made: 0 }) };
+  return Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), keyed: cell_new(KeyedScope { from: 0, keys: 0, made: 0 }), steps: cell_new(None) };
 }
 
 function next_scope_id(q: Queries): i32 {
@@ -2478,6 +2480,68 @@ function next_scope_id(q: Queries): i32 {
 
 function (s: Scope) next_id(): i32 {
   return next_scope_id(s.unions.queries);
+}
+
+// A change that makes a scope from another one.
+@derive(cmp.Eq)
+enum ScopeStep { StepBind, StepUntypedInt, StepInner, StepLoop, StepReturn, StepBlockReturn }
+
+// The part of the step in the hash of an entry.
+function scope_step_hash(step: ScopeStep): i32 {
+  return match (step) {
+    StepBind => 1,
+    StepUntypedInt => 2,
+    StepInner => 3,
+    StepLoop => 4,
+    StepReturn => 5,
+    StepBlockReturn => 6,
+  };
+}
+
+// ScopeSteps holds the number `made` of each scope that a step made from the
+// scope `from`. The same step then gives the same number, and the memo has
+// the answers of a value block when the checker reads that block again.
+struct ScopeSteps {
+  // As in QueryMemo.
+  head: i32[],
+  next: i32[],
+  hashes: i32[],
+  from: i32[],
+  steps: ScopeStep[],
+  names: string[],
+  types: typeinfo.Type[],
+  made: i32[],
+}
+
+// step_id is the number of the scope that `step`, with the name `name` and
+// the type t, makes from s.
+function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i32 {
+  let q = s.unions.queries;
+  let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + name.len();
+  let m = q.steps.get().unwrap_or(no_scope_steps());
+  if (m.head.len() > 0) {
+    let i = m.head[h & m.head.len() - 1] - 1;
+    while (i >= 0) {
+      if (m.hashes[i] == h && m.from[i] == s.id && m.steps[i] == step && m.names[i] == name && asteq.same_type(m.types[i], t)) {
+        return m.made[i];
+      }
+      i = m.next[i];
+    }
+  }
+  let id = next_scope_id(q);
+  // The cell gives up the table, so the arrays of the table grow in place.
+  q.steps.set(None);
+  q.steps.set(Some(steps_with(if (m.made.len() < MEMO_LIMIT) { m } else { no_scope_steps() }, h, s.id, step, name, t, id)));
+  return id;
+}
+
+function no_scope_steps(): ScopeSteps {
+  return ScopeSteps { head: [], next: [], hashes: [], from: [], steps: [], names: [], types: [], made: [] };
+}
+
+function steps_with(own m: ScopeSteps, h: i32, from: i32, step: ScopeStep, name: string, t: typeinfo.Type, id: i32): ScopeSteps {
+  let (head, next) = with_bucket_entry(m.head, m.next, m.hashes, h);
+  return ScopeSteps { head: head, next: next, hashes: m.hashes.append(h), from: m.from.append(from), steps: m.steps.append(step), names: m.names.append(name), types: m.types.append(t), made: m.made.append(id) };
 }
 
 // QueryMemo holds the answers of the queries on the calls of one module.
@@ -2624,22 +2688,27 @@ function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type,
 }
 
 function memo_with(own m: QueryMemo, h: i32, q: MemoQuery, scope: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: bool, held: bool): QueryMemo {
-  let at = m.queries.len();
-  let head = m.head;
-  let next = m.next;
+  let (head, next) = with_bucket_entry(m.head, m.next, m.hashes, h);
+  return QueryMemo { head: head, next: next, hashes: m.hashes.append(h), queries: m.queries.append(q), scopes: m.scopes.append(scope), calls: m.calls.append(c), dests: m.dests.append(dest), types: m.types.append(t), found: m.found.append(found), held: m.held.append(held) };
+}
+
+// with_bucket_entry adds an entry with the hash h to the buckets `head` and
+// the chains `next` of the entries with the hashes `hashes`.
+function with_bucket_entry(own head: i32[], own next: i32[], hashes: i32[], h: i32): (i32[], i32[]) {
+  let at = hashes.len();
   if (at >= head.len()) {
     // Four times the buckets, with each entry in its new bucket.
     head = __alloc_i32((head.len() * 4).max(64));
     let wide = head.len() - 1;
     for i in 0..at {
-      let b = m.hashes[i] & wide;
+      let b = hashes[i] & wide;
       next = next.with(i, head[b] - 1);
       head = head.with(b, i + 1);
     }
   }
-  let mask = head.len() - 1;
-  let b = h & mask;
-  return QueryMemo { head: head.with(b, at + 1), next: next.append(head[b] - 1), hashes: m.hashes.append(h), queries: m.queries.append(q), scopes: m.scopes.append(scope), calls: m.calls.append(c), dests: m.dests.append(dest), types: m.types.append(t), found: m.found.append(found), held: m.held.append(held) };
+  let b = h & head.len() - 1;
+  let first = head[b] - 1;
+  return (head.with(b, at + 1), next.append(first));
 }
 
 // A local of lit_values and the literal that it holds. A read before the
@@ -3080,7 +3149,7 @@ function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, 
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
-  let id = s.next_id();
+  let id = s.step_id(StepBind, name, t);
   let ns = s.names.append(name);
   let marked = s.marked;
   if (lit_struct_of(t).0.len() > 0 || !lit_free(t)) {
@@ -3111,11 +3180,12 @@ function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let held = s.held_lit_value(v.init);
   let until = s.lit_value_until(v.init);
   let b = s.bind(v.name, t);
-  let id = b.next_id();
   if (unsettled) {
+    let id = b.step_id(StepUntypedInt, v.name, t);
     return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name), id: id };
   }
   if let Some(init) = held {
+    let id = b.next_id();
     return Scope { ...b, lit_values: b.lit_values.added(v.name, Some(LitValue { name: v.name, init: init, untils: until, ty: t })), id: id };
   }
   return b;
@@ -3667,11 +3737,11 @@ function for_iter_is_range(iter: ast.Expr): bool {
 }
 
 function (s: Scope) enter_loop(): Scope {
-  return Scope { ...s, loop_depth: s.loop_depth + 1, id: s.next_id() };
+  return Scope { ...s, loop_depth: s.loop_depth + 1, id: s.step_id(StepLoop, "", t_unknown("")) };
 }
 
 function (s: Scope) with_ret_type(rt: typeinfo.Type): Scope {
-  return Scope { ...s, ret_type: rt, try_ret: rt, id: s.next_id() };
+  return Scope { ...s, ret_type: rt, try_ret: rt, id: s.step_id(StepReturn, "", rt) };
 }
 
 function (s: Scope) for_diagnostics(): Scope {
@@ -3679,7 +3749,7 @@ function (s: Scope) for_diagnostics(): Scope {
 }
 
 function (s: Scope) with_block_ret(rt: typeinfo.Type): Scope {
-  return Scope { ...s, ret_type: rt, id: s.next_id() };
+  return Scope { ...s, ret_type: rt, id: s.step_id(StepBlockReturn, "", rt) };
 }
 
 // The local an identifier names: none for one that names a builtin.
@@ -3753,7 +3823,7 @@ pub function (s: Scope) inner(): Scope {
   if (s.names.len() == 0) {
     return s;
   }
-  let id = s.next_id();
+  let id = s.step_id(StepInner, "", t_unknown(""));
   let frame = ScopeFrame { start: s.start, names: s.names, types: s.types, marked: s.marked, by_name: s.by_name };
   return Scope { ...s, names: [], types: [], marked: [], by_name: util.no_last_index(), start: s.bound_count(), outer: s.outer.append(frame), id: id };
 }
@@ -23133,9 +23203,9 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   if (float_value_side(e, s)) {
     return is_float(to);
   }
-  let (leaves, block) = literals.branch_leaves(e, []);
+  let (leaves, block) = scoped_leaves(e, s);
   if (block) {
-    return leaves.len() > 0 && leaves.all((v: ast.Expr) => literal_parts_take(v, from, to, s));
+    return leaves.len() > 0 && leaves.all((v: ScopedLeaf) => literal_parts_take(v.value, from, to, v.scope));
   }
   // Arithmetic takes the type that each of its operands takes.
   if let ast.ExprUnary(u) = e {
@@ -24782,14 +24852,60 @@ function float_literal_side(e: ast.Expr, s: Scope): bool {
   return false;
 }
 
+// A value that a value block yields, and the scope of that value.
+struct ScopedLeaf { value: ast.Expr, scope: Scope }
+
+// scoped_leaves gives the values of literals.branch_leaves, each with the
+// scope of its branch. The scopes are those of with_branch_types, so the memo
+// has the answers for these values.
+function scoped_leaves(e: ast.Expr, s: Scope): (ScopedLeaf[], bool) {
+  if (!literals.branch_leaves(e, []).1) {
+    return ([], false);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(lm) = c.callee {
+      return (with_scoped_leaves([], lm.body, s), true);
+    }
+  }
+  return ([], false);
+}
+
+function with_scoped_leaves(own out: ScopedLeaf[], body: ast.Stmt[], s: Scope): ScopedLeaf[] {
+  let cur = s;
+  for i in 0..body.len() - 1 {
+    cur = bind_stmt(body[i], cur);
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    if let ast.ExprCall(c) = r.value {
+      if let ast.ExprLambda(lm) = c.callee {
+        if (literals.branch_leaves(r.value, []).1) {
+          return with_scoped_leaves(out, lm.body, lambda_body_scope(lm, cur));
+        }
+      }
+    }
+    return out.append(ScopedLeaf { value: r.value, scope: cur });
+  }
+  if let ast.StmtIf(f) = last {
+    return with_scoped_leaves(with_scoped_leaves(out, f.then_body, cur), f.else_body, cur);
+  }
+  if let ast.StmtMatch(m) = last {
+    let whole = check_expr(m.scrutinee, cur);
+    for arm in m.arms {
+      out = with_scoped_leaves(out, arm.body, annotate_arm_scope(arm, cur, whole));
+    }
+  }
+  return out;
+}
+
 // float_value_side is float_literal_side that also takes a value block whose
 // values are all float literal sides, such as `if (c) { 1.5 } else { 2.5 }`.
 function float_value_side(e: ast.Expr, s: Scope): bool {
   if (float_literal_side(e, s)) {
     return true;
   }
-  let (leaves, ok) = literals.branch_leaves(e, []);
-  return ok && leaves.len() > 0 && leaves.all((v: ast.Expr) => float_literal_side(v, s));
+  let (leaves, ok) = scoped_leaves(e, s);
+  return ok && leaves.len() > 0 && leaves.all((v: ScopedLeaf) => float_literal_side(v.value, v.scope));
 }
 
 // settle_float_side gives each leaf of the number literal side e the float type t.
@@ -50987,7 +51103,7 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
     return any_generic_call_value(c.args, s);
   }
   if let ast.ExprLambda(lm) = c.callee {
-    return ast.is_value_block(c) && any_generic_call_value(mx_body_result_exprs(lm.body), s);
+    return ast.is_value_block(c) && scoped_leaves(e, s).0.any((v: ScopedLeaf) => any_generic_call_value([v.value], v.scope));
   }
   if (open_call_receiver(c, s)) {
     return true;
@@ -53932,7 +54048,11 @@ struct LitDemanded { arg: ast.Expr, want: typeinfo.Type }
 
 // keys_id is the number of the list keys. A list with one more site has a new
 // number.
-struct LitInfer { queries: Queries, parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wide_seen: bool, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
+//
+// unjoined has the position of each value block whose branches do not join as
+// literals. It is a cell because a walk that fails gives back the state from
+// before the walk.
+struct LitInfer { queries: Queries, unjoined: Cell[i64[]], parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wide_seen: bool, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
 
 struct LitRewrite { has_exprs: bool, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
@@ -55107,13 +55227,13 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
 // lit_branch_tree is lit_tree for a value block: each value it yields is a
 // literal tree.
 function lit_branch_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
-  let (leaves, ok) = literals.branch_leaves(e, []);
+  let (leaves, ok) = scoped_leaves(e, s);
   if (!ok) {
     return (false, ids);
   }
   let out = ids;
   for v in leaves {
-    let (seed, vids) = lit_tree(v, s, out);
+    let (seed, vids) = lit_tree(v.value, v.scope, out);
     if (!seed) {
       return (false, ids);
     }
@@ -55656,9 +55776,9 @@ function lit_float_leaf(e: ast.Expr, s: Scope): bool {
   if let ast.ExprUnary(_) = e {
     return false;
   }
-  let (leaves, ok) = literals.branch_leaves(e, []);
+  let (leaves, ok) = scoped_leaves(e, s);
   if (ok) {
-    return leaves.any((v: ast.Expr) => lit_float_tree(v, s));
+    return leaves.any((v: ScopedLeaf) => lit_float_tree(v.value, v.scope));
   }
   return float_literal_side(e, s) || lit_call_float(e, s) || open_float_place(e, s);
 }
@@ -57093,10 +57213,14 @@ function lit_joined_block(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, 
             return (st.ptypes[i], st, true);
           }
         }
+        if (st.unjoined.get().contains(site.position)) {
+          return (none, st, false);
+        }
         let (vt, vst, found) = lit_value_composite(e, s, lit_walk_value(e, s, st));
         if (found && lit_args_bound(vt)) {
           return (vt, LitInfer { ...vst, pargs: vst.pargs.append(site), ptypes: vst.ptypes.append(vt) }, true);
         }
+        st.unjoined.set(st.unjoined.get().append(site.position));
       }
     }
   }
@@ -59606,8 +59730,8 @@ function lit_open_arg(e: ast.Expr, s: Scope): bool {
   if let ast.ExprBinary(b) = e {
     return int_operand_op(b.op) && lit_open_arg(b.left, s) && lit_open_arg(b.right, s);
   }
-  let (leaves, ok) = literals.branch_leaves(e, []);
-  return ok && leaves.len() > 0 && leaves.all((v: ast.Expr) => lit_open_arg(v, s));
+  let (leaves, ok) = scoped_leaves(e, s);
+  return ok && leaves.len() > 0 && leaves.all((v: ScopedLeaf) => lit_open_arg(v.value, v.scope));
 }
 
 // lit_part_typevar is true when tp is a type parameter of sig that a
@@ -66498,7 +66622,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { queries: s.unions.queries, parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { queries: s.unions.queries, unjoined: cell_new([]), parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
