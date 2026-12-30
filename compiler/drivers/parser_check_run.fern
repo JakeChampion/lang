@@ -947,7 +947,7 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprLambda(vl) = value.callee else {
     return test.fail("the value if-let has no body");
   };
-  if (vl.origin != parser.ORIGIN_IF_EXPR || vl.body.len() != 3) {
+  if (vl.origin != ast.ORIGIN_IF_EXPR || vl.body.len() != 3) {
     return test.fail("the tail is not a value if-let with a value local");
   }
   let ast.StmtMatch(m) = vl.body[1] else {

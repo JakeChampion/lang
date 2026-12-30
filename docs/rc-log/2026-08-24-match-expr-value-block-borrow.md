@@ -38,7 +38,7 @@ with neither slot credited, neither box was released.
 
 ## The fix
 
-The arm now tests `parser.is_value_block_origin(lm.origin)` and walks a value
+The arm now tests `ast.is_value_block_origin(lm.origin)` and walks a value
 block's body with the ordinary strict walker instead of the blanket capture
 test. Inside an inlined block the same borrow rules apply as outside it. The
 walker's own `StmtReturn` arm still flags the block's VALUE, which is the one
