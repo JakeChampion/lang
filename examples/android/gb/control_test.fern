@@ -291,6 +291,23 @@ function test_fast_display(): test.TestOutcome {
   return test.assert_eq(f"{shown == pictures(s) - made} {shown >= 29 && shown <= 31}", "true true");
 }
 
+// The machine and its sound stop while Android pauses the app, and go on
+// when the person comes back.
+function test_pause(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 10);
+  defer free_machine(s);
+  let asked = l.asked.get();
+  let made = pictures(s);
+  s = frames(at(s, android.Pause), 10, 10);
+  let got = f"{pictures(s) - made} {l.asked.get() - asked} ";
+  s = frames(at(s, android.Resume), 20, 10);
+  let more = pictures(s) - made;
+  return test.assert_eq(got + (more >= 9 && more <= 11).to_string(), "0 0 true");
+}
+
 // A machine that got no frame for a long time runs for a short time only.
 // The machine runs for a longer time when the stream holds less sound
 // than its cushion, and for half of the time when the stream holds much
@@ -1277,6 +1294,7 @@ function main(): i32 {
   r = r.it("the list shows", test_list_shows);
   r = r.it("the ROM of the app runs", test_demo_runs);
   r = r.it("a display of 120 Hz shows each picture one time", test_fast_display);
+  r = r.it("a pause stops the machine", test_pause);
   r = r.it("a long frame", test_long_frame);
   r = r.it("the sound that waits sets the speed", test_sound_paces);
   r = r.it("the pad moves the ball", test_pad_moves_the_ball);

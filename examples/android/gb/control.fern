@@ -126,7 +126,7 @@ pub struct Device {
 // they wait for the other phone, both in seconds.
 // `shown` tells that the window shows. `awake` tells that the app keeps
 // the screen on. `dirty` tells that the screen is not the picture of the
-// app.
+// app. `away` tells that Android paused the app.
 pub struct App {
   dev: Device,
   window: usize,
@@ -199,11 +199,12 @@ pub struct App {
   shown: bool,
   awake: bool,
   dirty: bool,
+  away: bool,
 }
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, away: false };
 }
 
 // The most ROMs that the list keeps.
@@ -1019,7 +1020,13 @@ function event(own s: App, e: android.Event): App {
       return App { ...unlinked(held(s)), shown: false };
     },
     android.Pause => {
-      return held(s);
+      if (!s.joined) {
+        s.dev.quiet();
+      }
+      return App { ...held(s), away: true };
+    },
+    android.Resume => {
+      return App { ...s, away: false, last_ns: 0 };
     },
     android.Touch(action, x, y) => {
       return touch(s, action, x, y);
@@ -1999,6 +2006,9 @@ function frame(own s: App, ns: i64): App {
   if (s.joined) {
     return together(s, m, ns);
   }
+  if (s.away) {
+    return s;
+  }
   if (s.rewound) {
     return App { ...wound(s, m), last_ns: ns };
   }
@@ -2389,9 +2399,10 @@ function drawn(own s: App): App {
 }
 
 // A machine that runs on a window that shows gets each frame of the
-// display. A download gets them also, so the app can look at it.
+// display. A download gets them also, so the app can look at it. The
+// machine of one person stops while the app does not have the person.
 function framed(own s: App): App {
-  let busy = s.page == ui.PLAY || s.job >= 0i64 || s.party.phase != party.OFF;
+  let busy = s.page == ui.PLAY && !s.away || s.job >= 0i64 || s.party.phase != party.OFF;
   if (s.asked || !busy || !s.shown || s.window == 0 as usize) {
     return s;
   }
