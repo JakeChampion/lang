@@ -27,7 +27,7 @@ The content puts each string at a place on the page. It does not say where a wor
 - `page` gives an error when a content stream of the page does not decode.
 - The text of a `Placed` is the text that `page` gives. Each glyph that has text has one cell, in the order of the text. `starts[k]` is the byte of the text where the text of the glyph `k` starts, and the numbers do not decrease. A space or a line feed that the module writes between two strings is no glyph, and it has no cell.
 - The numbers of a cell are in the units of the page, before its `UserUnit` and its `Rotate`. `std/pdf/render.page_matrix` gives the matrix from those units to a picture of the page.
-- The cell of a glyph of a horizontal font starts at the origin of the glyph, below the baseline by the descent of the font. The cell of a glyph of a vertical font is one font size long down the page. The origin of that glyph is at the middle of the top of its cell.
+- The cell of a glyph of a horizontal font starts at the origin of the glyph, below the baseline by the descent of the font. The cell of a glyph of a vertical font is as long down the page as the move of the text after the glyph. The origin of that glyph is at the middle of the top of its cell.
 - `cells_of` puts a glyph into the cell before it when the two have the same side across the text. The glyph must also start near the end of that cell. It starts half of the height of the cell before that end at most, and one height after it at most.
 
 ## Executable example
@@ -258,9 +258,9 @@ function shown_simple(own o: Out, f: font.Font, t: Style, p: Place, start: f64, 
 
 // The length along the text of the glyph of the code `code` in the
 // composite font `f`, for the cell of the glyph. A glyph of a vertical
-// font is one font size long.
+// font is as long as the move of the text after it.
 function extent(f: font.Font, t: Style, code: i64): f64 {
-  return if (f.vertical) { -t.size } else { f.wide(code) * t.size * t.scale };
+  return if (f.vertical) { f.tall(code).fall * t.size } else { f.wide(code) * t.size * t.scale };
 }
 
 // The advance of the glyph of the code `code` of `n` bytes in the
@@ -268,7 +268,7 @@ function extent(f: font.Font, t: Style, code: i64): f64 {
 function advance(f: font.Font, t: Style, n: i32, code: i64): f64 {
   let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
   if (f.vertical) {
-    return t.spacing + word - t.size;
+    return f.tall(code).fall * t.size + t.spacing + word;
   }
   return (f.wide(code) * t.size + t.spacing + word) * t.scale;
 }

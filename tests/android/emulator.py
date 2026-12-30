@@ -149,6 +149,18 @@ def wait_more(pattern, before, timeout=30):
     return False
 
 
+def read_until(read, shown, timeout=20):
+    """What `read` gives when `shown` is true for it, or its last result
+    when the time ends. An app can write its first log line before the
+    screen has its first frame."""
+    deadline = time.monotonic() + timeout
+    while True:
+        got = read()
+        if shown(got) or time.monotonic() >= deadline:
+            return got
+        time.sleep(0.5)
+
+
 def ended_after(log, first, second):
     """True when `log` has a match of `second` after its last match of
     `first`."""

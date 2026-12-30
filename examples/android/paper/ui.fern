@@ -148,6 +148,8 @@ pub struct View {
   wall: draw.Frame,
   // The home screen shows the wallpaper of the system, not `wall`.
   system_wall: bool,
+  show_weather: bool,
+  show_music: bool,
 }
 
 // The colour under the nodes of the screen. The window is translucent while
@@ -452,13 +454,18 @@ function widgets(m: Metrics, f: face.Fonts, v: View, y: i32): scene.Node[] {
   let line = face.line(f, face.SEMIBOLD, px) + dp(m, 3.0);
   let ix = dp(m, 24.0);
   let iy = dp(m, 18.0);
+  let block_h = widget_h(m, f);
+  if (v.show_music) {
+    ns = ns.append(scene.Node { ...held(music_node(m, mx, y + (block_h - music) / 2, music, music), "music", "pick-music"), say: "Music" });
+  }
+  if (!v.show_weather) {
+    return ns;
+  }
   ns = ns.append(weather_node(m, x, y + (top_line - iy) / 2, ix, iy, sky));
   ns = ns.append(label(f, x + ix + dp(m, 4.0), y, first, px, face.BOLD, m.pal.ink));
   ns = ns.append(label(f, x, y + top_line + dp(m, 3.0), face.fit(f, face.SEMIBOLD, px, second, room), px, face.SEMIBOLD, m.pal.ink));
   ns = ns.append(label(f, x, y + top_line + dp(m, 3.0) + line, face.fit(f, face.SEMIBOLD, px, third, room), px, face.SEMIBOLD, m.pal.ink));
-  let block_h = widget_h(m, f);
   ns = ns.append(tap(node(x, y, room, block_h, scene.Blank), "weather"));
-  ns = ns.append(scene.Node { ...held(music_node(m, mx, y + (block_h - music) / 2, music, music), "music", "pick-music"), say: "Music" });
   let now = "--";
   let range = "";
   let frac = -1.0;

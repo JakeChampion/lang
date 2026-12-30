@@ -757,8 +757,7 @@ function ts_named_of(own m: TsNamed, mod: parser.Module, fi: i32): TsNamed {
 struct TsReach { reaches: bool, named: TsNamed }
 
 function ts_reaches_map(mod: parser.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsReach {
-  if (rs.has("map_new") || rs.has(ts_free_root("map_new"))
-    || rs.has("__map_new_i32") || rs.has(ts_free_root("__map_new_i32"))) {
+  if (rs.has("map_new") || rs.has(ts_free_root("map_new"))) {
     return TsReach { reaches: true, named: named };
   }
   for fi in 0..mod.funcs.len() {

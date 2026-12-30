@@ -136,20 +136,24 @@ function fake(dir: string, now: i64): control.Device {
       return true;
     },
     translucent: (on: bool): void => log_line(dir, "translucent " + on.to_string()),
+    rotate: (on: bool): void => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
     notifications: (): void => log_line(dir, "notifications"),
     show_field: (text: string, action: i32): void => field_line(dir, "show " + action.to_string() + " " + text),
     set_field: (text: string): void => field_line(dir, "set " + text),
     hide_field: (): void => field_line(dir, "hide"),
     access: (items: android.AccessItem[]): void => access_line(dir, items),
     bars: (): void => {},
-    has_location: (): bool => false,
+    has_location: (): bool => testkit.read_text(dir + "/located").len() > 0,
     ask_location: (): void => {},
-    location: (): Option[(f64, f64)] => None,
-    fetch: (url: string): worker.Worker[string] => worker.spawn((): string => ""),
+    location: (): Option[(f64, f64)] => Some((51.5, -0.1)),
+    fetch: (url: string): worker.Worker[string] => {
+      log_line(dir, "fetch");
+      return worker.spawn((): string => "");
+    },
     listener_on: (): bool => false,
     default_allowed: (): string[] => ["com.android.dialer"],
     open_held: (pkg: string, key: string): void => log_line(dir, "held " + key),
-    request_frame: (): void => {},
+    request_frame: (): void => { let ok = write_file(dir + "/asked", testkit.read_text(dir + "/asked") + "f"); },
     property: (name: string): string => prop(dir, name),
     attach_gpu: (p: painter.Painter, window: usize): painter.Painter => {
       gpu_line(dir, "attach");
@@ -659,6 +663,84 @@ function test_system_wallpaper_setting(): test.TestOutcome {
   );
 }
 
+function saved(r: Run): paper.Settings {
+  return paper.parse_settings(testkit.read_text(r.dir + "/" + control.SETTINGS_FILE));
+}
+
+// Whether the screen has a node with the action `act`.
+function has(r: Run, act: string): bool {
+  return find(r, act).y != -100;
+}
+
+// The weather setting takes the weather off the home screen, with its
+// temperature row in the settings, and the app sends no weather request.
+// The music setting takes the music button off, with its app row.
+function test_feature_settings(): test.TestOutcome {
+  let dir = made_dir("features", "", "");
+  let located = write_file(dir + "/located", "1");
+  let r = opened(dir);
+  let home = has(r, "weather").to_string() + " " + has(r, "music").to_string() + " " + logged(r);
+  r = long_at(r, W / 2, 1300);
+  let rows = find(r, "weather-on").say + ", " + has(r, "units").to_string() + ", " + find(r, "music-on").say + ", " + has(r, "pick-music").to_string();
+  r = tap(r, "weather-on");
+  r = tap(long_at(r, W / 2, 1300), "music-on");
+  let off = has(r, "weather").to_string() + " " + has(r, "music").to_string() + " " + saved(r).weather.to_string() + " " + saved(r).music_button.to_string();
+  r = long_at(r, W / 2, 1300);
+  let rows_off = find(r, "weather-on").say + ", " + has(r, "units").to_string() + ", " + find(r, "music-on").say + ", " + has(r, "pick-music").to_string();
+  r = at(r, 20, android.Key(4, 1));
+  let cleared = write_file(dir + "/log", "");
+  r = at(r, 4000000, android.Resume);
+  let quiet = logged(r);
+  r = tap(long_at(r, W / 2, 1300), "weather-on");
+  let on = has(r, "weather").to_string() + " " + logged(r);
+  control.close(r.s);
+  return test.assert_eq(
+    [home, rows, off, rows_off, quiet, on].join(" | "),
+    "true true fetch | Weather: on, true, Music button: on, true | false false false false | Weather: off, false, Music button: off, false |  | true fetch",
+  );
+}
+
+// The app keeps the screen upright when it starts. The rotate setting lets
+// the screen turn, and the app keeps the setting.
+function test_rotate_setting(): test.TestOutcome {
+  let r = long_at(shown("rotate"), W / 2, 1300);
+  let before = find(r, "rotate").say;
+  r = tap(r, "rotate");
+  let on = saved(r).rotate.to_string() + " " + testkit.read_text(r.dir + "/rotate").trim();
+  let dir = r.dir;
+  control.close(r.s);
+  let fresh = write_file(dir + "/rotate", "");
+  let again = long_at(opened(dir), W / 2, 1300);
+  let restart = testkit.read_text(dir + "/rotate").trim() + ", " + find(again, "rotate").say;
+  control.close(again.s);
+  return test.assert_eq([before, on, restart].join(" | "), "Rotate with the phone: off | true false true | true, Rotate with the phone: on");
+}
+
+// While another app shows, Paper has no window: it asks for no vsync and
+// waits an hour for its next Tick. It draws again when it comes back.
+function test_hidden_app_sleeps(): test.TestOutcome {
+  let r = shown("hidden");
+  let steps = 0;
+  while (r.s.wall_job.is_some() && steps < 3000) {
+    clock.sleep_millis(10i64);
+    r = at(r, 10, android.Tick);
+    steps += 1;
+  }
+  let awake = (control.timeout(r.s, r.now) <= 60050).to_string();
+  r = at(r, 16, android.Stop);
+  r = at(r, 16, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  let cleared = write_file(r.dir + "/asked", "");
+  r = at(r, 60000, android.Tick);
+  r = at(r, 60000, android.Tick);
+  let asleep = testkit.read_text(r.dir + "/asked").len().to_string() + " " + control.timeout(r.s, r.now).to_string();
+  let frames = testkit.read_text(r.dir + "/frames").len();
+  r = at(r, 16, android.Start);
+  r = at(r, 16, android.WindowCreated(android.Window { ptr: 2 as usize }));
+  let back = (testkit.read_text(r.dir + "/frames").len() > frames).to_string() + " " + (control.timeout(r.s, r.now) <= 60050).to_string();
+  control.close(r.s);
+  return test.assert_eq([awake, asleep, back].join(" | "), "true | 0 3600000 | true true");
+}
+
 function main(): i32 {
   let r = test.new("android paper control");
   r = r.it("the wallpaper comes from a worker after the first frame", test_wallpaper_from_worker);
@@ -685,5 +767,8 @@ function main(): i32 {
   r = r.it("the frame overlay shows the gaps between frames", test_frame_overlay);
   r = r.it("open a held notification", test_held_notifications);
   r = r.it("the background setting shows the wallpaper of the system", test_system_wallpaper_setting);
+  r = r.it("the weather and the music button can be turned off", test_feature_settings);
+  r = r.it("the rotate setting lets the screen turn", test_rotate_setting);
+  r = r.it("a hidden app asks for no frame and sleeps", test_hidden_app_sleeps);
   return r.finish();
 }

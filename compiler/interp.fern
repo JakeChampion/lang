@@ -11946,7 +11946,7 @@ function builtin_group_print(heap: interpheap.Heap, name: string, args: Value[],
   if (name == "target_arch") {
     return builtin_target_arch(args);
   }
-  if (name == "map_new" || name == "__map_new_i32") {
+  if (name == "map_new") {
     return v_map_new();
   }
   if (name == "__alloc_len") {
@@ -13683,7 +13683,7 @@ function interp_mulhi(a: u64, b: u64): u64 {
   return ah * bh + (mid >> sh) + ((mid & m) + al * bh >> sh);
 }
 
-const BUILTIN_GROUP_PRINT_NAMES: string[] = ["print", "write", "eprint", "putchar", "target_os", "target_arch", "map_new", "__map_new_i32", "__alloc_len"];
+const BUILTIN_GROUP_PRINT_NAMES: string[] = ["print", "write", "eprint", "putchar", "target_os", "target_arch", "map_new", "__alloc_len"];
 
 const BUILTIN_GROUP_STRING_FROM_BYTES_UNCHECKED_NAMES: string[] = ["string_from_bytes_unchecked", "share_unchecked", "string_from_bytes_range_unchecked", "slice_unchecked"];
 

@@ -1320,7 +1320,7 @@ enum TailKind { NoTail, ValueTail, LambdaTail, VoidLambdaTail }
 // stream share it, so a state that goes back to an earlier token keeps it.
 struct ParseTables { constnames: util.NameIndex, closers: i32[], faulted: Cell[bool] }
 
-struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: bool, map_kind: i32, tables: ParseTables, verbatim: bool, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: bool[], strict_semi: bool, tail_close: i32, tail_kind: TailKind }
+struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: bool, tables: ParseTables, verbatim: bool, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: bool[], strict_semi: bool, tail_close: i32, tail_kind: TailKind }
 
 function (p: Par) at_end(): bool {
   if (p.pos >= p.toks.len()) {
@@ -1405,7 +1405,7 @@ function (p: Par) peek_col(): i32 {
 }
 
 function (p: Par) advance(): Par {
-  return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos + 1, no_struct: p.no_struct, map_kind: p.map_kind, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
+  return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos + 1, no_struct: p.no_struct, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
 }
 
 function (p: Par) expected_type(): Par {
@@ -1585,11 +1585,7 @@ function (p: Par) end_of(e: ast.Expr): Par {
 }
 
 function (p: Par) with_no_struct(v: bool): Par {
-  return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos, no_struct: v, map_kind: p.map_kind, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
-}
-
-function (p: Par) with_map_kind(v: i32): Par {
-  return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos, no_struct: p.no_struct, map_kind: v, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
+  return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos, no_struct: v, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
 }
 
 pub const MAX_NEST_DEPTH: i32 = 5000;
@@ -1611,7 +1607,7 @@ pub function is_missing_tail(st: ast.Stmt): bool {
 const BLOCK_NEST_UNITS: i32 = 8;
 
 function (p: Par) with_depth(v: i32): Par {
-  return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos, no_struct: p.no_struct, map_kind: p.map_kind, tables: p.tables, verbatim: p.verbatim, depth: v, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
+  return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos, no_struct: p.no_struct, tables: p.tables, verbatim: p.verbatim, depth: v, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
 }
 
 function (p: Par) too_deep(): bool {
@@ -1627,7 +1623,7 @@ function (p: Par) bail(): Par {
   if (last < p.pos) {
     last = p.pos;
   }
-  return Par { decl_count: p.decl_count, toks: p.toks, pos: last, no_struct: p.no_struct, map_kind: p.map_kind, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
+  return Par { decl_count: p.decl_count, toks: p.toks, pos: last, no_struct: p.no_struct, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
 }
 
 function (p: Par) peek_punct(): string {
@@ -2152,38 +2148,8 @@ function parse_arrow_lambda(p: Par, once: bool): (ast.Expr, Par) {
   return parse_postfix(p, lam);
 }
 
-function map_key_kind_of_expr(e: ast.Expr): i32 {
-  match (e) {
-    ast.ExprNumber(_) => {
-      return 1;
-    },
-    ast.ExprString(_) => {
-      return 0;
-    },
-    ast.ExprBool(_) => {
-      return 1;
-    },
-    ast.ExprBinary(b) => {
-      return map_key_kind_of_expr(b.left);
-    },
-    ast.ExprUnary(u) => {
-      if (is_cast_op(u.op)) {
-        if (util.str_range_eq(u.op, 3, u.op.len(), "string")) {
-          return 0;
-        }
-        return 1;
-      }
-      return map_key_kind_of_expr(u.operand);
-    },
-    _ => {
-      return -1;
-    }
-  }
-}
-
 function parse_map_lit(p: Par, mline: i32, mcol: i32): (ast.Expr, Par) {
-  let want_kk = p.map_kind;
-  p = p.with_map_kind(-1).advance();
+  p = p.advance();
   let mlk: ast.Expr[] = [];
   let mlv: ast.Expr[] = [];
   if (p.peek_punct() != "}") {
@@ -2217,16 +2183,9 @@ function parse_map_lit(p: Par, mline: i32, mcol: i32): (ast.Expr, Par) {
   if (p.verbatim) {
     return parse_postfix(p, ast.ExprMapLit(ast.ExprMapLit { keys: mlk, vals: mlv, line: mline, col: mcol }));
   }
-  let kk = want_kk;
-  for kki in 0..mlk.len() {
-    if (kk < 0) {
-      kk = map_key_kind_of_expr(mlk[kki]);
-    }
-  }
-  let ctor: string = if (kk == 1) { "__map_new_i32" } else { "map_new" };
   let cargs: ast.Expr[] = [];
   cargs = cargs.append(astbuild.e_number("8", "", false));
-  let mbase = astbuild.e_call_at(astbuild.e_ident(ctor), cargs, mline, mcol);
+  let mbase = astbuild.e_call_at(astbuild.e_ident("map_new"), cargs, mline, mcol);
   for mpi in 0..mlk.len() {
     let sargs: ast.Expr[] = [];
     sargs = sargs.append(mlk[mpi]);
@@ -2234,20 +2193,6 @@ function parse_map_lit(p: Par, mline: i32, mcol: i32): (ast.Expr, Par) {
     mbase = astbuild.e_call(astbuild.e_field_access(mbase, "insert"), sargs);
   }
   return parse_postfix(p, mbase);
-}
-
-function map_ann_key_kind(t: string): i32 {
-  if (t.len() < 5 || !t.starts_with("Map[")) {
-    return -1;
-  }
-  let inner = slice_unchecked(t, 4, t.len());
-  if (inner.len() >= 4 && inner.starts_with("i32,")) {
-    return 1;
-  }
-  if (inner.len() >= 7 && inner.starts_with("string,")) {
-    return 0;
-  }
-  return -1;
 }
 
 function parse_struct_lit_body(p: Par, type_name: string, sline: i32, scol: i32): (ast.Expr, Par) {
@@ -2756,7 +2701,7 @@ function parse_expr_from_text(p: Par, text: string, base_line: i32, base_col: i3
   if let Some(le) = stream_lex_error(toks) {
     return (fault_expr(p.tables, lex_fault(le), le.line, le.col), p, true);
   }
-  let sub = Par { decl_count: p.decl_count, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { ...scan_tables(toks), constnames: p.tables.constnames, faulted: p.tables.faulted }, verbatim: p.verbatim, depth: 0, type_errs: p.type_errs, todos: p.todos, tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
+  let sub = Par { decl_count: p.decl_count, toks: toks, pos: 0, no_struct: false, tables: ParseTables { ...scan_tables(toks), constnames: p.tables.constnames, faulted: p.tables.faulted }, verbatim: p.verbatim, depth: 0, type_errs: p.type_errs, todos: p.todos, tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let (r_expr, r_p) = parse_expr(sub);
   let outer = Par { ...p, decl_count: r_p.decl_count, type_errs: r_p.type_errs, todos: r_p.todos };
   let faulted = r_p.type_errs.len() > p.type_errs.len() || holds_sentinel(r_expr);
@@ -6807,8 +6752,8 @@ function parse_let_value(p: Par, name: string, vline: i32, vcol: i32): (ast.Stmt
     return (unreported(p, missing_fault("= in let")), p);
   }
   p = p.advance();
-  let (init_expr, init_p) = parse_expr(p.with_map_kind(map_ann_key_kind(type_name)));
-  p = init_p.with_map_kind(-1);
+  let (init_expr, init_p) = parse_expr(p);
+  p = init_p;
   if (p.peek_keyword() == "else" && !p.stopped_in(init_expr) && !p.reported_at(p.peek_line(), p.peek_col())) {
     return (decl_sentinel(p, "`let " + name + "` always binds, so it takes no `else`; a pattern that can miss goes after `let`, e.g. `let Some(" + name + ") = …`"), p);
   }
@@ -7543,7 +7488,7 @@ pub function parse_program(toks: lexer.Token[]): ast.Stmt[] {
   if let Some(le) = stream_lex_error(toks) {
     return [s_unknown_at(lex_fault(le), le.line, le.col)];
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, tables: scan_tables(toks), verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let out: ast.Stmt[] = [];
   while (!p.at_end()) {
     let (r_stmt, r_p) = parse_stmt(p);
@@ -9711,7 +9656,7 @@ pub function builtin_function_names(): string[] {
     "random_i32", "poll", "timer_fd", "wasm_timer_pollable",
     "clock_resolution", "clock_set",
     "wasm_pollable_drop", "wasm_block", "wasm_poll",
-    "map_new", "__map_new_i32", "string_from_bytes_unchecked", "string_from_bytes_range_unchecked", "slice_unchecked", "share_unchecked",
+    "map_new", "string_from_bytes_unchecked", "string_from_bytes_range_unchecked", "slice_unchecked", "share_unchecked",
     "buf_new", "buf_push", "buf_push_range", "buf_push_mapped", "buf_push_filtered", "buf_push_expanded", "buf_push_bytes_mapped", "buf_push_bytes_filtered", "buf_push_bytes_expanded", "buf_push_byte", "buf_push_u64", "buf_push_decimal", "buf_push_base64", "buf_push_base32", "buf_decode_base32", "buf_len",
     "buf_take", "buf_take_bytes", "buf_push_bytes_range", "buf_clear", "buf_free",
     "cell_new", "__send_copy", "__send_adopt", "__send_root", "__send_release", "__worker_region", "__worker_exit", "__worker_reap", "__worker_unmap",
@@ -11979,7 +11924,7 @@ function inserted_map(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, fun
 function map_literal_chain(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      return id.name == "map_new" || id.name == "__map_new_i32";
+      return id.name == "map_new";
     }
     if let ast.ExprFieldAccess(fa) = c.callee {
       return fa.field == "insert" && map_literal_chain(fa.obj);
@@ -17648,7 +17593,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, Tra
   if let Some(le) = stream_lex_error(toks) {
     return lex_error_module(le);
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, tables: scan_tables(toks), verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let funcs: ast.FuncDecl[] = [];
   let trait_defaults: TraitDefault[] = [];
   let trait_reqs: TraitReq[] = [];

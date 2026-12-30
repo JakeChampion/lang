@@ -266,6 +266,7 @@ function test_places(): test.TestOutcome {
   let widths = one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf 20 250 Td <0102> Tj ET").object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Garamond /FirstChar 1 /Widths [300 700] /ToUnicode 6 0 R >>").stream(6, "", map("<00> <FF>", "2 beginbfchar <01> <0041> <02> <00660066> endbfchar"));
   let letters = map("<0000> <FFFF>", "1 beginbfrange <0001> <0005> <0048> endbfrange");
   let down = composite("BT /F1 10 Tf 100 700 Td <00010002> Tj ET", "/Encoding /Identity-V", "", letters);
+  let falls = composite("BT /F1 10 Tf 100 700 Td <000100020001> Tj ET", "/Encoding /Identity-V", "/DW2 [880 -1500] /W2 [2 [-700 500 880]]", letters);
   let form = one_page("/Font << /F1 5 0 R >> /XObject << /X1 6 0 R >>", "/X1 Do").object(5, HELVETICA).stream(6, "/Subtype /Form /Matrix [2 0 0 2 0 -50]", "BT /F1 10 Tf 10 100 Td (a) Tj ET");
   return all_of([
     // Helvetica has no font descriptor here: 0.2 of the size is below
@@ -289,6 +290,8 @@ function test_places(): test.TestOutcome {
     // A glyph of a vertical font has its origin at the middle of its
     // top, and the next glyph is below it.
     test.assert_eq(places(down, [0, 1]), "HI | 0 1 | 95 700 0 -10 10 0 | 95 690 0 -10 10 0"),
+    // The `DW2` array and the `W2` array give the move after a glyph.
+    test.assert_eq(places(falls, [0, 1, 2]), "HIH | 0 1 2 | 95 700 0 -15 10 0 | 95 685 0 -7 10 0 | 95 678 0 -15 10 0"),
     // The matrix of a form.
     test.assert_eq(places(form, [0]), "a | 0 | 20 146 11.12 0 0 20"),
     test.assert_eq(plain_places("", []), " | "),

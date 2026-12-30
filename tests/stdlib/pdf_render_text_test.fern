@@ -215,6 +215,51 @@ function test_substitute(): test.TestOutcome {
   ]);
 }
 
+// A composite font with no font program, as the object 8: the font `F2`
+// of a page. `keys` has the keys of the font, and `below` has those of
+// the font below it, which is the object 9. `more` has the objects from
+// 10.
+function bare_composite(keys: string, below: string, more: string[]): string[] {
+  let out = font_of("text of a font with a Unicode map");
+  out = out.append("<< /Type /Font /Subtype /Type0 /BaseFont /Gothic /DescendantFonts [9 0 R] " + keys + " >>");
+  out = out.append("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Gothic " + below + " >>");
+  for o in more {
+    out = out.append(o);
+  }
+  return out;
+}
+
+// A composite font with no font program has the glyphs of a substitute
+// font. The glyph of a code is the glyph of its text.
+function test_substitute_composite(): test.TestOutcome {
+  let Some(program) = program_of("text of a font with a Unicode map") else {
+    return test.fail("the vectors have no font program");
+  };
+  let map = "1 begincodespacerange <0000> <FFFF> endcodespacerange\n2 beginbfchar <0005> <0043> <0007> <00430043> endbfchar";
+  let mapped = ["<< /Length " + map.len().to_string() + " >>\nstream\n" + map + "\nendstream"];
+  let identity = "/Encoding /Identity-H /ToUnicode 10 0 R";
+  let show = "BT /F2 20 Tf 1 2 Td <0005> Tj ET";
+  let across = [(3, 8), (8, 8)];
+  return all_of([
+    test.assert_eq(black(show, bare_composite(identity, "/DW 500", mapped), render.fonts(), TWO), "00"),
+    test.assert_eq(black(show, bare_composite(identity, "/DW 500", mapped), sans(program), TWO), "10"),
+    // The code 6 has no text, and the text of the code 7 is two
+    // characters. The width of each still moves the text by 10 units.
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <00060005> Tj ET", bare_composite(identity, "/DW 500", mapped), sans(program), TWO), "01"),
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <00070005> Tj ET", bare_composite(identity, "/DW 500", mapped), sans(program), TWO), "01"),
+    // The codes of a `UCS2` character map are characters.
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <0043> Tj ET", bare_composite("/Encoding /UniJIS-UCS2-H", "", []), sans(program), TWO), "10"),
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <0043> Tj ET", bare_composite("/Encoding /90ms-RKSJ-H", "", []), sans(program), TWO), "00"),
+    // The glyph "C" is 500 units wide in the substitute font. With the
+    // width 250, it is from 1.5 to 5.5 units across the page.
+    test.assert_eq(black(show, bare_composite(identity, "/W [5 [250]]", mapped), sans(program), across), "10"),
+    test.assert_eq(black(show, bare_composite(identity, "/W [5 [900]]", mapped), sans(program), across), "11"),
+    // A vertical font: the origin of the glyph is at the middle of its
+    // width, and 0.88 of the font size above its baseline.
+    test.assert_eq(black("BT /F2 20 Tf 8 15 Td <0005> Tj ET", bare_composite("/Encoding /Identity-V /ToUnicode 10 0 R", "/DW 500", mapped), sans(program), [(8, 14), (8, 4), (14, 14)]), "100"),
+  ]);
+}
+
 // A glyph of a substitute font is not wider than the width of the font,
 // and it slants for an italic font.
 function test_substitute_shape(): test.TestOutcome {
@@ -950,6 +995,7 @@ function main(): i32 {
   let r = test.new("std/pdf/render text");
   r = r.it("text of fonts with no program", test_text_fonts);
   r = r.it("a substitute font", test_substitute);
+  r = r.it("a substitute font for a composite font", test_substitute_composite);
   r = r.it("the shape of a glyph of a substitute font", test_substitute_shape);
   r = r.it("the choice of a substitute font", test_substitute_choice);
   r = r.it("the substitute fonts stay for the next page", test_substitute_known);

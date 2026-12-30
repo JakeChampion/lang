@@ -74,7 +74,7 @@ pub function home_view(): ui.View {
       favs = favs.append(a);
     }
   }
-  return ui.View { m: metrics(), layer: ui.HOME, date: "Thursday, August 21", time: "9:06", weather: Some(paper.Weather { temp: 77.0, high: 82.0, low: 74.0, code: 3 }), weather_note: "", favourites: favs, fav_scroll: 0, held: 3, hint: true, query: "", typing: false, results: apps, dim: [], list_scroll: 0, sheet: None, pause: ui.no_pause(), note: "", wall: ui.wallpaper_layer(wallpaper(W)), system_wall: false };
+  return ui.View { m: metrics(), layer: ui.HOME, date: "Thursday, August 21", time: "9:06", weather: Some(paper.Weather { temp: 77.0, high: 82.0, low: 74.0, code: 3 }), weather_note: "", favourites: favs, fav_scroll: 0, held: 3, hint: true, query: "", typing: false, results: apps, dim: [], list_scroll: 0, sheet: None, pause: ui.no_pause(), note: "", wall: ui.wallpaper_layer(wallpaper(W)), system_wall: false, show_weather: true, show_music: true };
 }
 
 function draw_view(v: ui.View, name: string): draw.Frame {

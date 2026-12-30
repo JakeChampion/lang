@@ -7423,7 +7423,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
       return call_through_fn_value(c, s);
     }
   }
-  if (!is_method && is_map_new_name(name)) {
+  if (!is_method && name == "map_new") {
     return t_map(t_unknown(MAP_NEW_KEY), t_unknown(MAP_NEW_VALUE));
   }
   if (!is_method && name == "cell_new") {
@@ -18856,7 +18856,7 @@ function mlit_is_base(e: ast.Expr): bool {
     ast.ExprCall(bc) => {
       match (bc.callee) {
         ast.ExprIdent(bid) => {
-          return is_map_new_name(bid.name);
+          return bid.name == "map_new";
         },
         _ => {
           return false;
@@ -18867,10 +18867,6 @@ function mlit_is_base(e: ast.Expr): bool {
       return false;
     }
   }
-}
-
-function is_map_new_name(name: string): bool {
-  return name == "map_new" || name == "__map_new_i32";
 }
 
 function unsettled_int_literal(e: ast.Expr): bool {
@@ -21341,7 +21337,7 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
       if (!resolved) {
         out = out.append(undefined_name(cid.name, s, cid.line, cid.col));
       }
-      if (is_map_new_name(cid.name) && !s.module_imported("core/map")) {
+      if (cid.name == "map_new" && !s.module_imported("core/map")) {
         out = out.append(dg_at("E001", map_import_msg(), c.line, c.col));
       }
       if let Some(sig) = s.ident_sig(cid) {
