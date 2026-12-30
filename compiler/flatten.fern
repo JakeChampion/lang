@@ -365,19 +365,6 @@ pub function mod_names(mod: parser.Module): string[] {
   return out;
 }
 
-// The first import of `mod` whose name an earlier import gives to a
-// different module, and that earlier import. The imports are resolved.
-pub function import_clash(mod: parser.Module): Option[(parser.Import, parser.Import)] {
-  let names = mod_names(mod);
-  for i in 0..names.len() {
-    let first = util.index_of_str(names, names[i]);
-    if (first < i && !mod.imports[i].is_reexport && !mod.imports[first].is_reexport && mod.imports[first].resolved != mod.imports[i].resolved) {
-      return Some((mod.imports[i], mod.imports[first]));
-    }
-  }
-  return None;
-}
-
 pub function module_ident(mpath: string): string {
   if (mpath.len() > 5) {
     if (mpath.ends_with(".fern")) {
@@ -385,30 +372,6 @@ pub function module_ident(mpath: string): string {
     }
   }
   return mpath;
-}
-
-pub function resolve_imports(mod: parser.Module, dir: string, root: string): parser.Module {
-  let d = dir;
-  if (d.len() > 1 && d[d.len() - 1] == b'/') {
-    d = slice_unchecked(d, 0, d.len() - 1).to_owned();
-  }
-  let out: parser.Import[] = [];
-  for i in 0..mod.imports.len() {
-    let r = module_ident(util.resolve_path(mod.imports[i].path, d, root));
-    out = out.append(parser.Import { ...mod.imports[i], resolved: r });
-  }
-  return parser.Module { ...mod, imports: out };
-}
-
-// Gives each import of `mod` that `resolve_imports` resolved to `aliases[i]`
-// the ident `idents[i]` of its file.
-pub function with_idents(mod: parser.Module, aliases: string[], idents: string[]): parser.Module {
-  let out: parser.Import[] = [];
-  for imp in mod.imports {
-    let k = util.index_of_str(aliases, imp.resolved);
-    out = out.append(if (k >= 0) { parser.Import { ...imp, resolved: idents[k] } } else { imp });
-  }
-  return parser.Module { ...mod, imports: out };
 }
 
 pub function handler_serve_diags(entry: parser.Module, target: string): util.Diag[] {

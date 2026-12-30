@@ -48,7 +48,8 @@ const WEATHER_MAX_AGE_MS: i64 = 1800000;
 // the text), "info" and "uninstall" (with a package), "music",
 // "home-settings", "listener-settings" and "wallpaper", the wallpaper
 // picker. `translucent` lets the wallpaper of the system show through the
-// window, or makes the window opaque again.
+// window, or makes the window opaque again. `rotate` lets the screen turn
+// with the phone, or keeps it upright.
 pub struct Device {
   mono_ms: () => i64,
   wall_ms: () => i64,
@@ -64,6 +65,7 @@ pub struct Device {
   launch: (string, i32, i32, i32, i32) => boolean,
   open: (string, string) => boolean,
   translucent: (boolean) => void,
+  rotate: (boolean) => void,
   notifications: () => void,
   show_field: (string, i32) => void,
   set_field: (string) => void,
@@ -390,43 +392,36 @@ function app_menu(own s: App, key: string, on_home: boolean): App {
   return show_sheet(s, "app", key, sheet_of(a.label, rows, []));
 }
 
+function on_off(on: boolean): string {
+  if (on) {
+    return "on";
+  }
+  return "off";
+}
+
 function settings_menu(own s: App): App {
   let st = s.settings;
   let music = "not set";
   if let Some(a) = paper.find_package(s.apps, st.music) {
     music = a.label;
   }
-  let filter = "off";
-  if (st.filter_on && s.dev.listener_on()) {
-    filter = "on";
-  }
   let units = "°C";
   if (paper.fahrenheit(st, s.dev.country())) {
     units = "°F";
-  }
-  let auto = "off";
-  if (st.auto_open) {
-    auto = "on";
-  }
-  let search_hidden = "off";
-  if (st.search_hidden) {
-    search_hidden = "on";
   }
   let background = "Paper";
   if (st.system_wallpaper) {
     background = "system wallpaper";
   }
-  let rows = [
-    row("Choose home apps", "pick-home"),
-    row("Music button: " + music, "pick-music"),
-    row("Notification filter: " + filter, "filter"),
-    row("Apps that can notify (" + st.allowed.len().to_string() + ")", "pick-allow"),
-    row("Temperature: " + units, "units"),
-    row("Open a single search match: " + auto, "auto"),
-    row("Search hidden apps: " + search_hidden, "search-hidden"),
-    row("Hidden apps (" + st.hidden.len().to_string() + ")", "hidden"),
-    row("Background: " + background, "background"),
-  ];
+  let rows = [row("Choose home apps", "pick-home"), row("Weather: " + on_off(st.weather), "weather-on")];
+  if (st.weather) {
+    rows = rows.append(row("Temperature: " + units, "units"));
+  }
+  rows = rows.append(row("Music button: " + on_off(st.music_button), "music-on"));
+  if (st.music_button) {
+    rows = rows.append(row("Music app: " + music, "pick-music"));
+  }
+  rows = rows.append(row("Notification filter: " + on_off(st.filter_on && s.dev.listener_on()), "filter")).append(row("Apps that can notify (" + st.allowed.len().to_string() + ")", "pick-allow")).append(row("Open a single search match: " + on_off(st.auto_open), "auto")).append(row("Search hidden apps: " + on_off(st.search_hidden), "search-hidden")).append(row("Hidden apps (" + st.hidden.len().to_string() + ")", "hidden")).append(row("Rotate with the phone: " + on_off(st.rotate), "rotate")).append(row("Background: " + background, "background"));
   if (st.system_wallpaper) {
     rows = rows.append(row("Choose a wallpaper", "wallpaper"));
   }
@@ -661,6 +656,16 @@ function settings_act(own s: App, a: string): App {
   }
   if (a == "auto") {
     return set(s, paper.Settings { ...st, auto_open: !st.auto_open });
+  }
+  if (a == "weather-on") {
+    return weather_tap(set(s, paper.Settings { ...st, weather: !st.weather }));
+  }
+  if (a == "music-on") {
+    return set(s, paper.Settings { ...st, music_button: !st.music_button });
+  }
+  if (a == "rotate") {
+    s.dev.rotate(!st.rotate);
+    return set(s, paper.Settings { ...st, rotate: !st.rotate });
   }
   if (a == "search-hidden") {
     return set(s, paper.Settings { ...st, search_hidden: !st.search_hidden });
@@ -1180,6 +1185,9 @@ function local_offset(s: App, unix_ms: i64): i32 {
 }
 
 function weather_tap(own s: App): App {
+  if (!s.settings.weather) {
+    return s;
+  }
   if (!s.dev.has_location()) {
     s.dev.ask_location();
     return s;
@@ -1199,7 +1207,7 @@ function job_running(s: App): boolean {
 }
 
 function refresh_weather(own s: App, force: boolean): App {
-  if (job_running(s) || !s.dev.has_location()) {
+  if (!s.settings.weather || job_running(s) || !s.dev.has_location()) {
     return s;
   }
   let fresh = s.dev.wall_ms() - s.weather_at < WEATHER_MAX_AGE_MS;
@@ -1254,7 +1262,8 @@ function started(own s: App): App {
   if (t.settings.system_wallpaper) {
     t.dev.translucent(true);
   }
-  if (!t.settings.asked_location && !t.dev.has_location()) {
+  t.dev.rotate(t.settings.rotate);
+  if (t.settings.weather && !t.settings.asked_location && !t.dev.has_location()) {
     t.dev.ask_location();
     let next = paper.Settings { ...t.settings, asked_location: true };
     t = set(t, next);
@@ -1378,7 +1387,7 @@ function timers(own s: App, now: i64): App {
     t = App { ...t, note: "", note_until: 0i64, dirty: true };
   }
   let minute = t.dev.wall_ms() / 60000i64;
-  if (minute != t.minute) {
+  if (t.shown && minute != t.minute) {
     t = App { ...t, minute: minute, dirty: true };
   }
   if (t.layer == ui.BLOCKED && t.dev.wall_ms() >= t.pause_at) {
@@ -1426,7 +1435,7 @@ pub function view(s: App, ns: i64): ui.View {
   if (s.weather.is_none() && s.dev.has_location()) {
     weather_note = "Loading…";
   }
-  return ui.View { m: metrics(s), layer: s.layer, date: paper.date_text(local), time: paper.time_text(local, s.dev.is_24h()), weather: s.weather, weather_note: weather_note, favourites: favourites(s), fav_scroll: s.fav_scroll, held: s.held.len(), hint: s.installed.len() > 0, query: s.query, typing: s.typing, results: results(s), dim: dimmed(s), list_scroll: s.list_scroll, sheet: s.sheet, pause: pause_view(s, ns), note: s.note, wall: s.wall, system_wall: s.settings.system_wallpaper };
+  return ui.View { m: metrics(s), layer: s.layer, date: paper.date_text(local), time: paper.time_text(local, s.dev.is_24h()), weather: s.weather, weather_note: weather_note, favourites: favourites(s), fav_scroll: s.fav_scroll, held: s.held.len(), hint: s.installed.len() > 0, query: s.query, typing: s.typing, results: results(s), dim: dimmed(s), list_scroll: s.list_scroll, sheet: s.sheet, pause: pause_view(s, ns), note: s.note, wall: s.wall, system_wall: s.settings.system_wallpaper, show_weather: s.settings.weather, show_music: s.settings.music_button };
 }
 
 // Set light icons on the system bars when the app starts.
@@ -1523,11 +1532,12 @@ function frame(own s: App, ns: i64): App {
 
 // The state after event `e`: the app handles it, runs its timers and polls
 // the weather. It draws only at a vsync, so it asks for the next one when
-// the screen changed or moves.
+// the screen changed or moves. With no window, it draws nothing and asks
+// for no vsync.
 pub function step(own s: App, e: android.Event): App {
   let now = now_ms(s);
   let t = sync_bars(poll_wall(poll_weather(timers(event(s, e), now))));
-  if (t.dirty || animating(t)) {
+  if (t.window != 0 as usize && (t.dirty || animating(t))) {
     t.dev.request_frame();
   }
   return t;
@@ -1545,6 +1555,9 @@ pub function timeout(s: App, now: i64): i32 {
   if (job_running(s)) {
     return 200;
   }
+  if (!s.shown) {
+    return HIDDEN_WAIT_MS;
+  }
   let wait = paper.to_next_minute(s.dev.wall_ms()) as i32 + 50;
   if (s.note_until > 0i64) {
     let n = (s.note_until - now) as i32;
@@ -1560,6 +1573,10 @@ pub function timeout(s: App, now: i64): i32 {
   }
   return clamp(wait, 1, 60050);
 }
+
+// The time between two Ticks while another app shows: the clock does not
+// draw, so the app sleeps.
+const HIDDEN_WAIT_MS: i32 = 3600000;
 
 // The time between two looks at the worker of the wallpaper.
 const WALL_POLL_MS: i32 = 20;

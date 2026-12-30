@@ -67,6 +67,11 @@ class EmulatorTest(unittest.TestCase):
         os.environ.update(self.env)
         self.dir.cleanup()
 
+    def test_read_until(self):
+        frames = iter([0, 0, 7, 9])
+        self.assertEqual(emulator.read_until(lambda: next(frames), lambda n: n > 0), 7)
+        self.assertEqual(emulator.read_until(lambda: 0, lambda n: n > 0, timeout=0), 0)
+
     def test_wait_for(self):
         self.logcat.write_text("I/fern ( 12): paper: drawn 1080x2400\n")
         m = emulator.wait_for(r"paper: drawn (\d+)x(\d+)", timeout=1)

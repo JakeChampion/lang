@@ -4465,11 +4465,10 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
   let q = queue_imports(ImportQueue { paths: [], dirs: [], lines: [], cols: [], stdlibs: [], unrooted: "", display_queued: false }, entry_mod, dir_slash, root, deps, false);
   let loaded: flatten.LoadedModule[] = [];
   let files: string[] = [];
-  let done_paths: string[] = [];
-  // A dependency gives a file a path that is not the path of its import.
-  let done_idents: string[] = [];
-  let aliases: string[] = [];
-  let alias_idents: string[] = [];
+  let mod_dirs: string[] = [];
+  let loaded_ids: string[] = [];
+  let keys = util.name_index([]);
+  let idents: string[] = [];
   let j = 0;
   while (j < q.paths.len()) {
     let ipath = q.paths[j];
@@ -4483,22 +4482,21 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
       from_dir = slice_unchecked(from_dir, 0, from_dir.len() - 1).to_owned();
     }
     let mpath = util.resolve_path(ipath, from_dir, root);
-    if (!util.has_str(done_paths, mpath)) {
-      done_paths = done_paths.append(mpath);
+    let key = modloader.import_key(modloader.no_overlay(), ipath, from, root + "/");
+    if (!keys.has(key)) {
       let rm = read_bundle_module(s, mpath, from, ipath);
       if (!rm.ok) {
         return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", unloaded_error(rm, ipath), at_line, at_col)] };
       }
-      let ident = flatten.module_ident(util.clean_path(rm.shown));
-      if (ident != flatten.module_ident(mpath)) {
-        aliases = aliases.append(flatten.module_ident(mpath));
-        alias_idents = alias_idents.append(ident);
-      }
-      if (util.has_str(done_idents, ident)) {
+      let ident = modloader.resolved_ident(rm);
+      keys = keys.added(key);
+      idents = idents.append(ident);
+      if (util.has_str(loaded_ids, ident)) {
         continue;
       }
-      done_idents = done_idents.append(ident);
+      loaded_ids = loaded_ids.append(ident);
       let mdir = modloader.dirname(util.clean_path(rm.shown));
+      mod_dirs = mod_dirs.append(mdir);
       let origin = "";
       if (root.len() > 0 && rm.shown == mpath) {
         origin = ipath;
@@ -4511,7 +4509,6 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
       files = files.append(shown);
       maps = maps.append(rm.map);
       srcs = srcs.append(rm.src);
-      m = flatten.resolve_imports(m, mdir, root);
       loaded = loaded.append(flatten.LoadedModule { name: util.module_name(ipath), ident: ident, mod: m });
       // Most modules share a few directories, so each one is searched once.
       let gi = util.index_of_str(gov_dirs, mdir);
@@ -4538,18 +4535,18 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
   if (q.unrooted.len() > 0) {
     return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("", "fern: import \"" + q.unrooted + "\" needs the stdlib root: pass its directory after the entry file", 0, 0)] };
   }
-  let entry_r = flatten.resolve_imports(entry_mod, dir_slash, root);
-  if (aliases.len() > 0) {
-    entry_r = flatten.with_idents(entry_r, aliases, alias_idents);
-    loaded = loaded.map((lm: flatten.LoadedModule): flatten.LoadedModule => flatten.LoadedModule { ...lm, mod: flatten.with_idents(lm.mod, aliases, alias_idents) });
+  let entry_r = modloader.stamp_imports(modloader.no_overlay(), entry_mod, dir_slash, root + "/", keys, idents);
+  for i in 0..loaded.len() {
+    loaded = loaded.with(i, flatten.LoadedModule { ...loaded[i], mod: modloader.stamp_imports(modloader.no_overlay(), loaded[i].mod, mod_dirs[i], root + "/", keys, idents) });
   }
-  for lm in loaded {
-    if let Some((second, first)) = flatten.import_clash(lm.mod) {
-      return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", modloader.import_clash_message(second, first), second.line, second.col)] };
+  let clashes: util.Diag[] = [];
+  for m in [entry_r].concat(flatten.modules(loaded)) {
+    if let Some((imp, msg)) = modloader.import_name_clash(m) {
+      clashes = clashes.append(load_diag("E086", msg, imp.line, imp.col));
     }
   }
-  if let Some((second, first)) = flatten.import_clash(entry_r) {
-    return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", modloader.import_clash_message(second, first), second.line, second.col)] };
+  if (clashes.len() > 0) {
+    return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: clashes };
   }
   if let Some(imp) = flatten.import_cycle(entry_r, entry_ident, loaded, root) {
     return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", modloader.import_cycle_message(imp.path), imp.line, imp.col)] };
