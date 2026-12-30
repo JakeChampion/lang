@@ -115,8 +115,8 @@ pub struct Device {
 // a new state goes in it, or -1. `lit` is the button
 // of the bar that the person used, for `lit_frames` more frames.
 // `job` is the ID of the download that runs, or -1, and `game` the free
-// game that it gets. `line` tells how far it is, and `polls` counts the
-// frames to the next look at it.
+// game that it gets. `line` tells how far it is, and `poll_at` is the time
+// of the next look at it.
 // `party` is the game of two persons, and `mail` what the network gave for it.
 // `joined` tells that the consoles of the two phones run together. `other` is
 // the console of the other person, with a cable. When the two play on the
@@ -126,7 +126,7 @@ pub struct Device {
 // they wait for the other phone, both in seconds.
 // `shown` tells that the window shows. `awake` tells that the app keeps
 // the screen on. `dirty` tells that the screen is not the picture of the
-// app.
+// app. `away` tells that Android paused the app.
 pub struct App {
   dev: Device,
   window: usize,
@@ -185,7 +185,7 @@ pub struct App {
   job: i64,
   game: i32,
   line: string,
-  polls: i32,
+  poll_at: i64,
   asked: bool,
   party: party.Party,
   mail: party.Mail,
@@ -199,11 +199,12 @@ pub struct App {
   shown: bool,
   awake: bool,
   dirty: bool,
+  away: bool,
 }
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], covers: [], query: "", cheats: [], steps: [], changes: [], draft: [], cursor: -1, marked: 0, doomed: "", scroll: 0, note: "", patch: [], patched: "", sure: 0u32, top: 0, last_ns: 0, touched: 0, typed: 0, tilted: 0, codes: keys.plain(), waits: -1, felt: true, turns: 0, high: panel.plain(), broad: panel.plain(), group: -1, pressed: false, from_x: 0.0f32, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, look: 0, soft: false, ahead: 0, times: false, meter: meter.new(), fast: false, speed: 3, tape: tape.new(), beats: 0, rewound: false, slots: [], asking: -1, lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", poll_at: 0i64, asked: false, party: party.off(), mail: party.no_mail(), joined: false, other: None, aside: None, tries: 0, friend: "", owed: 0.0, still: 0.0, shown: false, awake: false, dirty: true, away: false };
 }
 
 // The most ROMs that the list keeps.
@@ -805,7 +806,7 @@ function added(own s: App, document: string, bytes: u8[]): (App, string) {
 const FETCHED: string = "fern-gb-free.rom";
 
 // The frames of the display between two looks at a download.
-const POLL_FRAMES: i32 = 20;
+const POLL_NS: i64 = 333000000i64;
 
 // The name of the files of the free game `k`.
 function free_name(k: i32): string {
@@ -876,7 +877,7 @@ function tracked(own s: App, job: i64, game: i32): App {
   if (s.dir.len() > 0) {
     s.dev.write(s.dir + "/download", if (job < 0i64) { "" } else { job.to_string() + "\n" + game.to_string() + "\n" });
   }
-  return App { ...s, job: job, game: game, line: "STARTING", polls: POLL_FRAMES, dirty: true };
+  return App { ...s, job: job, game: game, line: "STARTING", poll_at: s.dev.now() + POLL_NS, dirty: true };
 }
 
 // The app looks again at the download that its file names.
@@ -890,7 +891,7 @@ function found(own s: App): App {
   if (job < 0i64 || game < 0 || game >= free.GAMES.len()) {
     return s;
   }
-  return App { ...s, job: job, game: game, line: "STARTING", polls: 0, dirty: true };
+  return App { ...s, job: job, game: game, line: "STARTING", poll_at: 0i64, dirty: true };
 }
 
 // The download ends, with the note `note`.
@@ -927,13 +928,14 @@ function progress_line(p: download.Progress): string {
   return (p.done * 100i64 / p.total).to_string() + "% - TAP TO STOP";
 }
 
-// The app looks at its download, one time in POLL_FRAMES frames.
+// The app looks at its download when the time of the look came.
 function polled(own s: App): App {
   if (s.job < 0i64) {
     return s;
   }
-  if (s.polls > 0) {
-    return App { ...s, polls: s.polls - 1 };
+  let now = s.dev.now();
+  if (now < s.poll_at) {
+    return s;
   }
   let p = s.dev.progress(s.job);
   if (p.status == download.DONE) {
@@ -945,7 +947,7 @@ function polled(own s: App): App {
   }
   let line = progress_line(p);
   let changed = line != s.line && s.page == ui.FREE;
-  return App { ...s, line: line, polls: POLL_FRAMES, dirty: s.dirty || changed };
+  return App { ...s, line: line, poll_at: now + POLL_NS, dirty: s.dirty || changed };
 }
 
 // A tap on the free game `k`: a game of the list starts, a game that comes
@@ -977,6 +979,16 @@ pub function refused(own s: App, why: string): App {
   log.info("gb: refused " + why);
   let t = if (s.page == ui.PLAY) { listed(s) } else { s };
   return App { ...t, note: why, dirty: true };
+}
+
+// The milliseconds to the next Tick event, or -1 for none. A download
+// gets a Tick event for each look at it, while the app shows.
+pub function timeout(s: App): i32 {
+  if (s.job < 0i64 || !s.shown) {
+    return -1;
+  }
+  let left = (s.poll_at - s.dev.now()) / 1000000i64;
+  return if (left > 0i64) { left as i32 } else { 0 };
 }
 
 // The state after event `e`: the app handles it, keeps the screen on while
@@ -1019,7 +1031,16 @@ function event(own s: App, e: android.Event): App {
       return App { ...unlinked(held(s)), shown: false };
     },
     android.Pause => {
-      return held(s);
+      if (!s.joined) {
+        s.dev.quiet();
+      }
+      return App { ...held(s), away: true };
+    },
+    android.Resume => {
+      return App { ...s, away: false, last_ns: 0 };
+    },
+    android.Tick => {
+      return polled(s);
     },
     android.Touch(action, x, y) => {
       return touch(s, action, x, y);
@@ -1031,7 +1052,7 @@ function event(own s: App, e: android.Event): App {
       return sticks(s);
     },
     android.Vsync(ns) => {
-      return frame(linked(polled(App { ...s, asked: false })), ns);
+      return frame(linked(App { ...s, asked: false }), ns);
     },
     _ => {
       return window_event(s, e);
@@ -1999,6 +2020,9 @@ function frame(own s: App, ns: i64): App {
   if (s.joined) {
     return together(s, m, ns);
   }
+  if (s.away) {
+    return s;
+  }
   if (s.rewound) {
     return App { ...wound(s, m), last_ns: ns };
   }
@@ -2011,7 +2035,10 @@ function frame(own s: App, ns: i64): App {
   }
   let lit_frames = if (s.lit_frames > 0) { s.lit_frames - 1 } else { 0 };
   let lit = if (lit_frames > 0) { s.lit } else { 0 };
-  return App { ...wound(s, m), last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: true };
+  // A display faster than the machine gets frames with no new picture.
+  let changed = console.frames(m) != before || lit != s.lit;
+  let t = wound(s, m);
+  return App { ...t, last_ns: ns, lit: lit, lit_frames: lit_frames, dirty: t.dirty || changed };
 }
 
 // The page of the game of two persons shows, and the search for a phone
@@ -2386,9 +2413,10 @@ function drawn(own s: App): App {
 }
 
 // A machine that runs on a window that shows gets each frame of the
-// display. A download gets them also, so the app can look at it.
+// display. The machine of one person stops while the app does not have
+// the person.
 function framed(own s: App): App {
-  let busy = s.page == ui.PLAY || s.job >= 0i64 || s.party.phase != party.OFF;
+  let busy = s.page == ui.PLAY && !s.away || s.party.phase != party.OFF;
   if (s.asked || !busy || !s.shown || s.window == 0 as usize) {
     return s;
   }
