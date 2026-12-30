@@ -2279,7 +2279,7 @@ function typeset_places(g: typeset.Glyphs, width: i32): string {
 // out of its line or out of order.
 function typeset_directions(t: typeset.Text, faces: typeset.Face[], o: typeset.Options, width: i32): string {
   let a = typeset_lines(typeset.prepare(t, faces, o), width, true);
-  let b = typeset_lines(typeset.prepare(t, faces, typeset.Options { ...o, direction: bidi.RTL }), width, true);
+  let b = typeset_lines(typeset.prepare(t, faces, typeset.Options { ...o, direction: bidi.Rtl }), width, true);
   if (a + b).contains(" out of ") {
     return "misplaced";
   }

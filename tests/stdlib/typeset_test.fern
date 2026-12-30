@@ -427,10 +427,10 @@ function test_rtl_paragraph(fx: Fixture): test.TestOutcome {
   let p = typeset.prepare(t, fx.faces, typeset.options());
   // With the direction from left to right, the three words keep their
   // order, and each Hebrew word goes from right to left.
-  let ltr = typeset.prepare(t, fx.faces, typeset.Options { ...typeset.options(), direction: bidi.LTR });
+  let ltr = typeset.prepare(t, fx.faces, typeset.Options { ...typeset.options(), direction: bidi.Ltr });
   // A Latin text in a paragraph from right to left keeps its order: the
   // space between two Latin words goes from left to right also.
-  let latin = one_face(fx, "ab cd", 0, typeset.Options { ...typeset.options(), direction: bidi.RTL });
+  let latin = one_face(fx, "ab cd", 0, typeset.Options { ...typeset.options(), direction: bidi.Rtl });
   return all_of([
     test.assert_eq(line_report(p, 9000, 0), "96,97,98,66,67,98,97,96 0,600,1200,2050,2550,3300,3900,4500 14,12,10,7,8,4,2,0 3,3,3,0,0,3,3,3 5100 true"),
     test.assert_eq(line_report(ltr, 9000, 0), "98,97,96,66,67,96,97,98 0,600,1200,2050,2550,3300,3900,4500 4,2,0,7,8,14,12,10 3,3,3,0,0,3,3,3 5100 false"),
