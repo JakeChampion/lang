@@ -275,13 +275,14 @@ function shown(g: mem.Gb): () {
 
 // The next line starts.
 function next_line(g: mem.Gb): () {
-  let ly = mem.io(g, LY) + 1;
+  let ly = if mem.get(g, mem.LAST_LINE) == 1 { 154 } else { mem.io(g, LY) + 1 };
   if ly == mem.LCD_H {
     mem.set(g, mem.MODE, VBLANK);
     mem.interrupt(g, 1);
     shown(g);
   } else if ly > 153 {
     ly = 0;
+    mem.set(g, mem.LAST_LINE, 0);
     mem.set(g, mem.MODE, SEARCH);
     mem.set(g, mem.WINDOW_LINE, 0);
     mem.set(g, mem.WINDOW_HIT, 0);
@@ -314,6 +315,11 @@ pub function tick(g: mem.Gb, cycles: i32): () {
     dot -= 456;
     next_line(g);
     stat_checked(g);
+  } else if mode == VBLANK && mem.io(g, LY) == 153 {
+    // The line 153 has the number 153 for its first 4 cycles only.
+    mem.set_io(g, LY, 0);
+    mem.set(g, mem.LAST_LINE, 1);
+    stat_checked(g);
   }
   mem.set(g, mem.DOT, dot);
 }
@@ -325,6 +331,7 @@ pub function control(g: mem.Gb, v: i32): () {
   if (was & 0x80) != 0 && (v & 0x80) == 0 {
     mem.set_io(g, LY, 0);
     mem.set(g, mem.DOT, 0);
+    mem.set(g, mem.LAST_LINE, 0);
     mem.set(g, mem.MODE, HBLANK);
     mem.set(g, mem.DRAWN, 0);
     mem.set(g, mem.WINDOW_SHOWN, 0);

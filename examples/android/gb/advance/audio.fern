@@ -56,6 +56,7 @@ function channels(g: state.Gba): mem.Gb {
 pub function start(g: state.Gba, rate: i32): () {
   let block = mem.block(0);
   apu.start(block, rate);
+  apu.two_tables(block);
   unsafe {
     __store_i64(g.p + (CHANNELS * 4) as usize, block.p as i64);
   }
@@ -155,14 +156,15 @@ pub function tick(g: state.Gba, cycles: i32): () {
 }
 
 // The frames of sound that wait, left then right, and no frame waits
-// after.
+// after. They have two times the level of the console, so this machine is as
+// loud as the other ones.
 pub function drain(g: state.Gba): i32[] {
   let frames = apu.drain(channels(g));
   let parts = [1, 2, 4, 4];
   let part = parts[state.io(g, QUEUES) & 3];
   let out: i32[] = [];
   for k in 0..frames.len() {
-    let v = frames[k] * part / 8 + state.word(g, state.SOUND + k * 4);
+    let v = frames[k] * part / 4 + state.word(g, state.SOUND + k * 4) * 2;
     out = out.append(if v > 32767 { 32767 } else if v < -32768 { -32768 } else { v });
   }
   return out;
@@ -205,6 +207,7 @@ pub function resume(g: state.Gba, block: mem.Gb, bytes: [u8]): () {
   let rate = mem.get(block, apu.RATE);
   mem.put(block, 0, bytes);
   mem.set(block, apu.RATE, rate);
+  apu.two_tables(block);
   unsafe {
     __store_i64(g.p + (CHANNELS * 4) as usize, block.p as i64);
   }

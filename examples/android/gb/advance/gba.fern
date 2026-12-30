@@ -58,9 +58,10 @@ pub function unpatched(m: Machine, at: i32, old: i32): () {
 // cartridge put at 03007FFC.
 const INTERRUPT: i32[] = [-382906353, -476052735, -493887488, -451874812, -390246385, -497094652];
 
-// The ROM `rom` has the header of a cartridge of this console.
+// The ROM `rom` has the header of a cartridge of this console, or it starts
+// with the jump over an empty header.
 pub function fits(rom: [u8]): bool {
-  return rom.len() >= 0xC0 && rom[0xB2] as i32 == 0x96;
+  return rom.len() >= 0xC0 && (rom[0xB2] == 0x96 || rom[0x01] == 0 && rom[0x02] == 0 && rom[0x03] == 0xEA);
 }
 
 // The title in the header of the ROM `rom`.

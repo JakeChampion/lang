@@ -319,14 +319,6 @@ function enum_variant_names(variants: ast.StructDecl[]): string[] {
   return out;
 }
 
-function concat_enums(a: ast.EnumDecl[], b: ast.EnumDecl[]): ast.EnumDecl[] {
-  let out = a;
-  for i in 0..b.len() {
-    out = out.append(b[i]);
-  }
-  return out;
-}
-
 // The name as the source writes it: a discard is `_`.
 pub function written_name(name: string): string {
   if name.starts_with("__discard_") {
@@ -344,10 +336,6 @@ pub function discard_name(name: string, line: i32, col: i32, nth: i32): string {
 
 pub function is_quoted_literal(n: ast.ExprNumber): bool {
   return n.raw.len() > 0 && (n.raw[0] == b'\'' || n.raw.len() > 1 && n.raw[0] == b'b' && n.raw[1] == b'\'');
-}
-
-pub function is_cast_op(op: string): bool {
-  return op == ast.CAST;
 }
 
 function cast_result_name(u: ast.ExprUnary): string {
@@ -13151,82 +13139,6 @@ pub function named_marker_value(e: ast.Expr): ast.Expr {
   }
 }
 
-pub function default_nonconst_reason(e: ast.Expr): (string, bool) {
-  match e {
-    ast.ExprBytes(_) => {
-      return ("is an array literal", true);
-    },
-    ast.ExprNumber(n) => {
-      return ("", false);
-    },
-    ast.ExprString(st) => {
-      return ("", false);
-    },
-    ast.ExprBool(b) => {
-      return ("", false);
-    },
-    ast.ExprIdent(id) => {
-      return ("reads \"" + id.name + "\"", true);
-    },
-    ast.ExprUnary(u) => {
-      if is_cast_op(u.op) {
-        return ("is a cast", true);
-      }
-      return default_nonconst_reason(u.operand);
-    },
-    ast.ExprBinary(b) => {
-      let (lwhy, lbad) = default_nonconst_reason(b.left);
-      if lbad {
-        return (lwhy, true);
-      }
-      return default_nonconst_reason(b.right);
-    },
-    ast.ExprCall(c) => {
-      match c.callee {
-        ast.ExprIdent(id) => {
-          return ("calls \"" + id.name + "\"", true);
-        },
-        _ => {
-          return ("is a call", true);
-        }
-      }
-    },
-    ast.ExprFieldAccess(fa) => {
-      return ("is a field access", true);
-    },
-    ast.ExprIndex(ix) => {
-      return ("is an index", true);
-    },
-    ast.ExprLambda(lm) => {
-      return ("is a lambda", true);
-    },
-    ast.ExprStructLit(sl) => {
-      return ("is a struct literal", true);
-    },
-    ast.ExprArray(al) => {
-      return ("is an array literal", true);
-    },
-    ast.ExprTuple(tl) => {
-      return ("is a tuple literal", true);
-    },
-    ast.ExprSlice(sl) => {
-      return ("is not a constant expression", true);
-    },
-    ast.ExprMapLit(ml) => {
-      return ("is not a constant expression", true);
-    },
-    ast.ExprFString(fs) => {
-      return ("is not a constant expression", true);
-    },
-    ast.ExprUnknown(uk) => {
-      return ("", false);
-    },
-    ast.ExprZero(_) => {
-      return ("", false);
-    }
-  }
-}
-
 pub function const_arg_fits(spelling: string): bool {
   return spelling.len() <= 10 && util.lit_to_i64(spelling) <= 2147483647;
 }
@@ -15899,80 +15811,4 @@ function mute_funcs_at(funcs: ast.FuncDecl[], at: FaultAt): ast.FuncDecl[] {
     out = out.append(ast.FuncDecl { ...fd, body: body, params: params });
   }
   return out;
-}
-
-pub function merge_module(into: ast.Module, from: ast.Module): ast.Module {
-  let nfuncs = into.funcs;
-  for fi in 0..from.funcs.len() {
-    nfuncs = nfuncs.append(from.funcs[fi]);
-  }
-  let nstructs = into.structs;
-  for si in 0..from.structs.len() {
-    nstructs = nstructs.append(from.structs[si]);
-  }
-  let nresources = into.resources;
-  for ri in 0..from.resources.len() {
-    nresources = nresources.append(from.resources[ri]);
-  }
-  let nmarks = into.marks;
-  for pv in from.marks {
-    nmarks = nmarks.append(pv);
-  }
-  let nexports = into.exports;
-  for xi in 0..from.exports.len() {
-    nexports = nexports.append(from.exports[xi]);
-  }
-  let nimpls = into.impls;
-  for nii in 0..from.impls.len() {
-    nimpls = nimpls.append(from.impls[nii]);
-  }
-  let ntdecls = into.trait_decls;
-  for tdi2 in 0..from.trait_decls.len() {
-    ntdecls = ntdecls.append(from.trait_decls[tdi2]);
-  }
-  let ntreqs = into.trait_reqs;
-  for nti in 0..from.trait_reqs.len() {
-    ntreqs = ntreqs.append(from.trait_reqs[nti]);
-  }
-  return assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
-}
-
-pub function merge_module_prefixed(into: ast.Module, from: ast.Module, prefix: string): ast.Module {
-  let nfuncs = into.funcs;
-  for fi in 0..from.funcs.len() {
-    let fd = from.funcs[fi];
-    nfuncs = nfuncs.append(ast.FuncDecl { ...fd, name: prefix + "." + fd.name, is_pub: true });
-  }
-  let nstructs = into.structs;
-  for si in 0..from.structs.len() {
-    let sd = from.structs[si];
-    nstructs = nstructs.append(ast.StructDecl { name: prefix + "." + sd.name, fields: sd.fields, type_params: sd.type_params, const_params: sd.const_params, derives: sd.derives, line: sd.line, col: sd.col, enum_owner: sd.enum_owner, must_consume: sd.must_consume, secret: sd.secret, value_type: sd.value_type, variant_field_names: sd.variant_field_names, is_pub: true, is_package: false, opaque: sd.opaque, module: sd.module });
-  }
-  let nresources = into.resources;
-  for ri in 0..from.resources.len() {
-    let rd = from.resources[ri];
-    nresources = nresources.append(ast.ResourceDecl { ...rd, name: prefix + "." + rd.name });
-  }
-  let nmarks = into.marks;
-  for pv in from.marks {
-    nmarks = nmarks.append(ast.FuncMark { ...pv, func_name: prefix + "." + pv.func_name });
-  }
-  let nexports = into.exports;
-  for xi in 0..from.exports.len() {
-    let xb = from.exports[xi];
-    nexports = nexports.append(ast.ExportBinding { func_name: prefix + "." + xb.func_name, iface: xb.iface, wit: xb.wit, c_abi: xb.c_abi, method: xb.method, jni: xb.jni });
-  }
-  let nimpls = into.impls;
-  for nii in 0..from.impls.len() {
-    nimpls = nimpls.append(from.impls[nii]);
-  }
-  let ntdecls = into.trait_decls;
-  for tdi2 in 0..from.trait_decls.len() {
-    ntdecls = ntdecls.append(from.trait_decls[tdi2]);
-  }
-  let ntreqs = into.trait_reqs;
-  for nti in 0..from.trait_reqs.len() {
-    ntreqs = ntreqs.append(from.trait_reqs[nti]);
-  }
-  return assocproj.resolve_assoc_projections(ast.Module { ...into, funcs: nfuncs, structs: nstructs, enums: concat_enums(into.enums, from.enums), resources: nresources, exports: nexports, marks: nmarks, impls: nimpls, trait_reqs: ntreqs, trait_decls: ntdecls });
 }

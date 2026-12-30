@@ -183,6 +183,10 @@ pub const FINE: i32 = 103;
 // 1 when the window showed on a part of the line.
 pub const WINDOW_SHOWN: i32 = 102;
 
+// 1 in the last line of a picture after its first cycles, when LY is 0
+// already.
+pub const LAST_LINE: i32 = 120;
+
 // The clock of a cartridge. cart.fern names the words from 104 to 119.
 pub const CLOCK_WORDS: i32 = 104;
 

@@ -33,7 +33,7 @@ function test_fonts(): text.Fonts {
 struct Fake { now: Cell[i64], boots: Cell[i32], file: Cell[kv.Store], calls: Cell[string] }
 
 function fake(): Fake {
-  return Fake { now: cell_new(12960i64 + 720i64), boots: cell_new(1), file: cell_new(kv.empty("")), calls: cell_new("") };
+  return Fake { now: cell_new(12960i64 + 720i64), boots: cell_new(1), file: cell_new(kv.empty("").set_flag("stopped", false)), calls: cell_new("") };
 }
 
 function call(f: Fake, s: string): () {
@@ -95,13 +95,13 @@ function saved(s: sim.Sim[page.Model, page.Msg], name: string): () {
 }
 
 function test_setup(): test.TestOutcome {
-  let f = fake();
+  let f = Fake { ...fake(), file: cell_new(kv.empty("")) };
   let s = opened(f);
   saved(s, "setup");
   s = sim.tap(sim.tap(s, "Open accessibility settings"), "Open App info");
   let asked = taken(f);
   s = sim.send(s, page.Overlay(true));
-  return test.assert_eq(asked + " " + sim.shows(s, "Open App info").to_string() + " " + taken(f), "settings;tile Open the app first;info; false tile Off;");
+  return test.assert_eq(asked + " " + sim.shows(s, "Open App info").to_string() + " " + taken(f), "settings;tile Open the app first;info; false paint 102;note Screen darker by 40%;tile 40%;");
 }
 
 function test_turn(): test.TestOutcome {
@@ -204,6 +204,20 @@ function test_a_new_start_of_the_phone(): test.TestOutcome {
   return test.assert_eq([again.on, off.on, kept.on].map((b: bool): string => b.to_string()).join(" ") + " " + off.set.dark.to_string(), "true false true 60");
 }
 
+// The shortcut button of Android turns the service off and on. The darker
+// screen comes on with it, also after the app closed.
+function test_shortcut(): test.TestOutcome {
+  let f = fake();
+  let s = sim.send(ready(f), page.Overlay(false));
+  let gone = taken(f);
+  s = sim.send(opened(f), page.Overlay(true));
+  let back = taken(f);
+  s = sim.send(sim.send(s, page.Turn), page.Look);
+  let off = sim.shows(s, "On");
+  s = sim.send(opened(f), page.Overlay(true));
+  return test.assert_eq(back + " " + off.to_string() + " " + sim.shows(s, "On").to_string(), "paint 102;note Screen darker by 40%;tile 40%; false false");
+}
+
 // The service of the app stops: the next overlay gets its colour again.
 function test_overlay_again(): test.TestOutcome {
   let f = fake();
@@ -262,6 +276,7 @@ function main(): i32 {
   r = r.it("a bright room pauses the overlay", test_light);
   r = r.it("a new start of the phone", test_a_new_start_of_the_phone);
   r = r.it("a new overlay gets the colour", test_overlay_again);
+  r = r.it("the shortcut button turns the darker screen on", test_shortcut);
   r = r.it("the notification goes again at a Resume", test_permission);
   r = r.it("each colour is in its card on a narrow phone", test_narrow);
   r = r.it("no notification and a quiet one", test_notice);

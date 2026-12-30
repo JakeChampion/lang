@@ -325,7 +325,7 @@ function fda_decl_diags(mod: ast.Module): util.Diag[] {
   for fd in mod.funcs {
     for param in fd.params {
       if param.has_default {
-        let (why, bad) = parser.default_nonconst_reason(param.default_value);
+        let (why, bad) = default_nonconst_reason(param.default_value);
         if bad {
           out = out.append(util.Diag { related: [], length: 0, code: "E076", message: "default value for parameter \"" + param.name + "\" " + why + ": a default must be a constant expression, because it is evaluated at each call site rather than inside " + fd.name, line: ast.expr_line(param.default_value), col: ast.expr_col(param.default_value), fix: None });
         }
@@ -426,4 +426,80 @@ function fda_fill(mod: ast.Module): (ast.Module, util.Diag[]) {
 pub function fill_module(mod: ast.Module): ast.Module {
   let (filled, diags) = fill_with_diags(mod);
   return filled;
+}
+
+function default_nonconst_reason(e: ast.Expr): (string, bool) {
+  match e {
+    ast.ExprBytes(_) => {
+      return ("is an array literal", true);
+    },
+    ast.ExprNumber(n) => {
+      return ("", false);
+    },
+    ast.ExprString(st) => {
+      return ("", false);
+    },
+    ast.ExprBool(b) => {
+      return ("", false);
+    },
+    ast.ExprIdent(id) => {
+      return ("reads \"" + id.name + "\"", true);
+    },
+    ast.ExprUnary(u) => {
+      if ast.is_cast_op(u.op) {
+        return ("is a cast", true);
+      }
+      return default_nonconst_reason(u.operand);
+    },
+    ast.ExprBinary(b) => {
+      let (lwhy, lbad) = default_nonconst_reason(b.left);
+      if lbad {
+        return (lwhy, true);
+      }
+      return default_nonconst_reason(b.right);
+    },
+    ast.ExprCall(c) => {
+      match c.callee {
+        ast.ExprIdent(id) => {
+          return ("calls \"" + id.name + "\"", true);
+        },
+        _ => {
+          return ("is a call", true);
+        }
+      }
+    },
+    ast.ExprFieldAccess(fa) => {
+      return ("is a field access", true);
+    },
+    ast.ExprIndex(ix) => {
+      return ("is an index", true);
+    },
+    ast.ExprLambda(lm) => {
+      return ("is a lambda", true);
+    },
+    ast.ExprStructLit(sl) => {
+      return ("is a struct literal", true);
+    },
+    ast.ExprArray(al) => {
+      return ("is an array literal", true);
+    },
+    ast.ExprTuple(tl) => {
+      return ("is a tuple literal", true);
+    },
+    ast.ExprSlice(sl) => {
+      return ("is not a constant expression", true);
+    },
+    ast.ExprMapLit(ml) => {
+      return ("is not a constant expression", true);
+    },
+    ast.ExprFString(fs) => {
+      return ("is not a constant expression", true);
+    },
+    ast.ExprUnknown(uk) => {
+      return ("", false);
+    },
+    ast.ExprZero(_) => {
+      return ("", false);
+    }
+  }
 }

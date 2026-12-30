@@ -43,22 +43,22 @@ function sending(r: recovery.Recovery, from: i64, to: i64, at: i64): recovery.Re
   let cur = r;
   let pn = from;
   while pn <= to {
-    cur = cur.on_sent(recovery.APPLICATION, sent(pn, at));
+    cur = cur.on_sent(recovery.ApplicationSpace, sent(pn, at));
     pn += 1;
   }
   return cur;
 }
 
 function acked(r: recovery.Recovery, a: frames.Ack, now: i64, largest: i64): recovery.Recovery {
-  return r.on_ack(recovery.APPLICATION, a, time.DURATION_ZERO, at_ns(now), largest);
+  return r.on_ack(recovery.ApplicationSpace, a, time.DURATION_ZERO, at_ns(now), largest);
 }
 
 function test_rtt(): test.TestOutcome {
   let r = recovery.new(1200, true).confirmed();
-  let before = r.pto(recovery.INITIAL).as_millis().to_string();
+  let before = r.pto(recovery.InitialSpace).as_millis().to_string();
   r = sending(r, 0 as i64, 0 as i64, 0 as i64);
   r = acked(r, ack(0 as i64, 0 as i64), 100 * MS, 0 as i64);
-  let first = r.smoothed().as_millis().to_string() + "/" + r.pto(recovery.INITIAL).as_millis().to_string();
+  let first = r.smoothed().as_millis().to_string() + "/" + r.pto(recovery.InitialSpace).as_millis().to_string();
   r = sending(r, 1 as i64, 1 as i64, 100 * MS);
   r = acked(r, ack(0 as i64, 1 as i64), 300 * MS, 1 as i64);
   return test.assert_eq(before + " | " + first + " | " + r.smoothed().as_millis().to_string(), "999 | 100/300 | 112");
@@ -73,13 +73,29 @@ function test_thresholds(): test.TestOutcome {
   return test.assert_eq("acked " + pns(o.acked) + " lost " + pns(o.lost) + " timer " + (timer / 1000).to_string() + "us then acked " + pns(later.acked) + " lost " + pns(later.lost) + "; taken " + pns(taken.acked) + pns(taken.lost), "acked 4, lost 0,1, timer 11250us then acked  lost 2,3,; taken ");
 }
 
+function space_name(s: Option[recovery.PacketSpace]): string {
+  return match s { Some(space) => space.name(), None => "none" };
+}
+
+// The probe is for the space whose timer fires first, and the timer of the
+// application data waits for the end of the handshake.
+function test_probe_space(): test.TestOutcome {
+  let r = recovery.new(1200, true).on_sent(recovery.ApplicationSpace, sent(0 as i64, 0 as i64));
+  let waiting = r.timer().is_some().to_string();
+  r = r.on_sent(recovery.HandshakeSpace, sent(0 as i64, 5 * MS)).on_sent(recovery.InitialSpace, sent(0 as i64, 9 * MS));
+  let first = r.on_timeout(at_ns(due_ns(r)));
+  let rest = r.discard(recovery.InitialSpace).discard(recovery.HandshakeSpace).confirmed();
+  let last = rest.on_timeout(at_ns(due_ns(rest)));
+  return test.assert_eq(waiting + " " + space_name(first.probe) + " " + space_name(last.probe), "false handshake application");
+}
+
 function test_probe_timeout(): test.TestOutcome {
-  let r = recovery.new(1200, true).on_sent(recovery.INITIAL, sent(0 as i64, 0 as i64));
+  let r = recovery.new(1200, true).on_sent(recovery.InitialSpace, sent(0 as i64, 0 as i64));
   let t1 = due_ns(r);
   let o = r.on_timeout(at_ns(t1));
   let t2 = due_ns(o);
   let early = r.on_timeout(at_ns(t1 - 1));
-  return test.assert_eq((t1 / MS).to_string() + "ms probe " + o.probe.to_string() + ", then " + (t2 / MS).to_string() + "ms; early " + early.probe.to_string(), "999ms probe 0, then 1998ms; early -1");
+  return test.assert_eq((t1 / MS).to_string() + "ms probe " + space_name(o.probe) + ", then " + (t2 / MS).to_string() + "ms; early " + space_name(early.probe), "999ms probe initial, then 1998ms; early none");
 }
 
 function test_window(): test.TestOutcome {
@@ -93,7 +109,7 @@ function test_window(): test.TestOutcome {
   let halved = r.window().to_string();
   let p = sending(recovery.new(1200, true).confirmed(), 0 as i64, 0 as i64, 0 as i64);
   p = acked(p, ack(0 as i64, 0 as i64), 10 * MS, 0 as i64);
-  p = p.on_sent(recovery.APPLICATION, sent(1 as i64, 10 * MS)).on_sent(recovery.APPLICATION, sent(2 as i64, 900 * MS));
+  p = p.on_sent(recovery.ApplicationSpace, sent(1 as i64, 10 * MS)).on_sent(recovery.ApplicationSpace, sent(2 as i64, 900 * MS));
   p = sending(p, 3 as i64, 5 as i64, 900 * MS);
   p = acked(p, ack(5 as i64, 5 as i64), 910 * MS, 5 as i64);
   return test.assert_eq(start + " " + grown + " " + halved + " " + p.window().to_string(), "12000 13200 4800 0");
@@ -125,10 +141,10 @@ function test_ecn_ce(): test.TestOutcome {
 
 function test_refusal_and_discard(): test.TestOutcome {
   let r = sending(recovery.new(1200, false), 0 as i64, 1 as i64, 0 as i64);
-  let refused = r.on_ack(recovery.APPLICATION, ack(0 as i64, 5 as i64), time.DURATION_ZERO, at_ns(MS), 1 as i64);
+  let refused = r.on_ack(recovery.ApplicationSpace, ack(0 as i64, 5 as i64), time.DURATION_ZERO, at_ns(MS), 1 as i64);
   let bad = refused.refused.to_string() + " " + pns(refused.acked) + "/" + refused.outcome_taken().refused.to_string();
   let in_flight = r.in_flight().to_string() + " " + r.window().to_string();
-  let d = r.discard(recovery.APPLICATION);
+  let d = r.discard(recovery.ApplicationSpace);
   return test.assert_eq(bad + " | " + in_flight + " | " + d.in_flight().to_string() + " " + d.window().to_string(), "10 /0 | true 9600 | false 12000");
 }
 
@@ -137,6 +153,7 @@ function main(): i32 {
   r = r.it("the RTT estimate", test_rtt);
   r = r.it("packet and time thresholds", test_thresholds);
   r = r.it("the probe timeout", test_probe_timeout);
+  r = r.it("the space of the probe", test_probe_space);
   r = r.it("the congestion window", test_window);
   r = r.it("a bad ACK, and discarding a space", test_refusal_and_discard);
   r = r.it("an ECN-CE count that rises", test_ecn_ce);
