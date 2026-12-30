@@ -3,6 +3,7 @@ import "./literals";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./variantfields";
 import "./typeref";
 import "./settle";
 import "./astbuild";
@@ -5129,7 +5130,7 @@ function bind_struct_fields(arm: Scope, look: Scope, pv: ast.PatVariant, st: typ
     arm = arm.bind(pv.at_binding, typeinfo.TypeStruct(st));
   }
   for i in 0..pv.field_names.len() {
-    let name = parser.payload_binder(pv, i);
+    let name = ast.payload_binder(pv, i);
     if (name.len() > 0 && name != "_") {
       arm = arm.bind(name, struct_field_type(st, pv.field_names[i], look));
     }
@@ -5155,7 +5156,7 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
     if (pvin0.type_name != st.name) {
       return bind_names_as(arm, pvin0, t_unknown("refused pattern"));
     }
-    if (parser.is_record_pattern(pvin0)) {
+    if (ast.is_record_pattern(pvin0)) {
       return bind_struct_fields(arm, look, pvin0, st);
     }
   } else if (!is_unknown(whole) && !union_type(whole)) {
@@ -5170,10 +5171,10 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
     pvin = ast.PatVariant { ...pvin0, type_name: scrut_enum + "." + pvin0.type_name };
   }
   let pv = pvin;
-  if (parser.is_record_pattern(pv)) {
+  if (ast.is_record_pattern(pv)) {
     if let Some(rss) = variant_payload_struct(look, pv.type_name) {
       if (rss.variant_field_names.len() > 0) {
-        pv = parser.rebind_record_positional(pv, rss.variant_field_names);
+        pv = variantfields.rebind_record_positional(pv, rss.variant_field_names);
       }
     }
   }
@@ -18149,7 +18150,7 @@ function record_binder_diags(pv: ast.PatVariant, st: typeinfo.TypeStruct, s: Sco
     if (i < pv.nested.len() && nested_tests(pv.nested[i])) {
       out = util.append_diags(out, nested_binder_diags(pv.nested[i], ft, s, line, col));
     } else if let typeinfo.TypeUnion(u) = ft {
-      let nm = parser.payload_binder(pv, i);
+      let nm = ast.payload_binder(pv, i);
       if (binder_names_variant(nm, u.name, s)) {
         out = out.append(payloadless_binder_diag(nm, u.name, "a struct field", line, col));
       }
@@ -18171,7 +18172,7 @@ function nested_binder_diags(p: ast.Pattern, t: typeinfo.Type, s: Scope, line: i
     return tuple_binder_diags(pv.tup_kinds, pv.tup_binds, pv.tup_pats, s, variant_pattern_payload_type(s, pv.type_name, t, 0), line, col);
   }
   if let typeinfo.TypeStruct(st) = t {
-    if (parser.is_record_pattern(pv) && pv.type_name == st.name) {
+    if (ast.is_record_pattern(pv) && pv.type_name == st.name) {
       return record_binder_diags(pv, st, s, line, col);
     }
   }
@@ -18343,7 +18344,7 @@ function sub_pattern_binds_only(pat: ast.Pattern, s: Scope): bool {
   if (p.type_name.len() == 0) {
     return p.tup_kinds.len() > 0 && tuple_binders_only(p.tup_kinds, p.tup_pats);
   }
-  if (!parser.is_record_pattern(p) || p.has_lit_cond) {
+  if (!ast.is_record_pattern(p) || p.has_lit_cond) {
     return false;
   }
   let Some(sig) = s.lookup_struct(p.type_name) else {
@@ -18498,7 +18499,7 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
                 } else if (variant_name && !m.arms[a].has_guard) {
                   seen = util.grown(seen, pv.type_name);
                 }
-                if (parser.is_record_pattern(pv)) {
+                if (ast.is_record_pattern(pv)) {
                   out = util.append_diags(out, record_pattern_diags(pv, structs, m.arms[a].line, m.arms[a].col));
                 } else if (util.index_of_byte(pv.type_name, b'.', 0) >= 0 || variant_owner_count(pv.type_name, structs) < 2) {
                   out = util.append_diags(out, payload_arity_diags(pv, pv.type_name, structs, unions, m.arms[a].line, m.arms[a].col));
@@ -25637,7 +25638,7 @@ function pattern_cover(p: ast.Pattern): CoverPat {
 function typed_pattern_cover(p: ast.Pattern, t: typeinfo.Type, s: Scope): CoverPat {
   if let ast.PatVariant(pv) = p {
     if let typeinfo.TypeStruct(st) = member_type(t) {
-      if (parser.is_record_pattern(pv) && pv.type_name == st.name) {
+      if (ast.is_record_pattern(pv) && pv.type_name == st.name) {
         return record_pattern_cover(pv, st, s);
       }
     }
@@ -25674,7 +25675,7 @@ function record_pattern_cover(pv: ast.PatVariant, st: typeinfo.TypeStruct, s: Sc
     let p = cover_any();
     let i = util.index_of_str(pv.field_names, field);
     if (i >= 0) {
-      p = slot_literal_cover(pv.lit_cond, parser.payload_binder(pv, i));
+      p = slot_literal_cover(pv.lit_cond, ast.payload_binder(pv, i));
       if (i < pv.nested.len() && nested_tests(pv.nested[i])) {
         p = typed_pattern_cover(pv.nested[i], struct_field_type(st, field, s), s);
       }
@@ -26286,7 +26287,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                 match (sarm.pattern) {
                   ast.PatVariant(spv) => {
                     let nested = m.origin == parser.ORIGIN_PATTERN_PROBE;
-                    if (parser.is_record_pattern(spv) && spv.type_name != msts.name) {
+                    if (ast.is_record_pattern(spv) && spv.type_name != msts.name) {
                       let subject: string = if (nested) { "the part it matches has type " } else { "the scrutinee is " };
                       out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but " + subject + util.demangle(msts.name), sarm.line, sarm.col));
                     } else if (nested && spv.type_name.len() > 0) {
@@ -26345,7 +26346,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                         }
                         if (!sig_has_variant(usig, cpv.type_name, cur.unions)) {
                           out = out.append(unknown_variant_diag(cur, cpv.type_name, usig, elem.line, elem.col));
-                        } else if (!parser.is_record_pattern(cpv) && variant_owner_count(cpv.type_name, cur.structs) >= 2) {
+                        } else if (!ast.is_record_pattern(cpv) && variant_owner_count(cpv.type_name, cur.structs) >= 2) {
                           out = util.append_diags(out, payload_arity_diags(cpv, mun.name + "." + cpv.type_name, cur.structs, cur.unions, elem.line, elem.col));
                         }
                       }
@@ -52502,7 +52503,7 @@ function rescope_pattern(p: ast.Pattern, whole: typeinfo.Type, s: Scope): ast.Pa
       return p;
     };
     let named = rescoped_variant(pv, u.name, s);
-    if (!parser.is_record_pattern(named)) {
+    if (!ast.is_record_pattern(named)) {
       return ast.PatVariant(named);
     }
     let owner = u.name;
@@ -52510,7 +52511,7 @@ function rescope_pattern(p: ast.Pattern, whole: typeinfo.Type, s: Scope): ast.Pa
       owner = variant_pattern_owner(named.type_name);
     }
     if let Some(sig) = s.lookup_owned_struct(variant_pattern_name(named.type_name), owner) {
-      return ast.PatVariant(parser.resolve_record_pattern(named, sig.variant_field_names));
+      return ast.PatVariant(variantfields.resolve_record_pattern(named, sig.variant_field_names));
     }
     return ast.PatVariant(named);
   }
@@ -52562,7 +52563,7 @@ function rescope_at_stmt(st: ast.Stmt, own a: RescopeScan): RescopeScan {
   if let ast.StmtMatch(m) = st {
     for arm in m.arms {
       if let ast.PatVariant(pv) = arm.pattern {
-        if (parser.is_record_pattern(pv) || util.has_str(a.coll, variant_bare_name(pv.type_name))) {
+        if (ast.is_record_pattern(pv) || util.has_str(a.coll, variant_bare_name(pv.type_name))) {
           return RescopeScan { ...a, found: true };
         }
       }

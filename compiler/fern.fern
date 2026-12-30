@@ -3,6 +3,7 @@ import "./viewerase";
 import "./util";
 import "./lexer";
 import "./parser";
+import "./variantfields";
 import "./ast";
 import "./defaultargs";
 import "./astpasses";
@@ -4568,7 +4569,7 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
   merged = visibility.scope_enums(merged, prefixes, package_roots);
 
   merged = defaultargs.fill_module(merged);
-  merged = parser.resolve_variant_fields_module(merged);
+  merged = variantfields.resolve_variant_fields_module(merged);
   return Bundle { entry: entry_r, entry_ident: entry_ident, root: root, loaded: loaded, merged: merged, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [] };
 }
 

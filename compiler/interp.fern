@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./variantfields";
 import "./typeref";
 import "./localfuncs";
 import "./rangeloops";
@@ -1826,7 +1827,7 @@ function closed_bound_spelling(spelling: string, funcs: Funcs): string {
 
 function find_ret_instance(list: RetInstance[], targs: string[]): i32 {
   for i in 0..list.len() {
-    if (parser.same_names(list[i].type_args, targs)) {
+    if (variantfields.same_names(list[i].type_args, targs)) {
       return i;
     }
   }

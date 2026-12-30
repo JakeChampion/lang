@@ -10,6 +10,7 @@ import "./builtinsigs";
 import "./typeinfo";
 import "./typeref";
 import "./settle";
+import "./variantfields";
 import "std/option";
 
 struct ParamDestr { pattern: ast.Destr, synth: string, line: i32, col: i32 }
@@ -5561,7 +5562,7 @@ function parse_record_variant_pattern(p: Par, name: string, at_binding: string):
   if (!any_nested) {
     nested = [];
   }
-  let (binding, extra) = split_payload_slots(slots);
+  let (binding, extra) = ast.split_payload_slots(slots);
   let no_tup_kinds: i32[] = [];
   let no_tup_binds: string[] = [];
   let no_tup_lits: ast.Expr[] = [];
@@ -5574,17 +5575,6 @@ function and_cond(acc: ast.Expr, has_acc: bool, one: ast.Expr): ast.Expr {
     return astbuild.e_binary("&&", acc, one);
   }
   return one;
-}
-
-function split_payload_slots(slots: string[]): (string, string[]) {
-  let extra: string[] = [];
-  if (slots.len() == 0) {
-    return ("", extra);
-  }
-  for k in 1..slots.len() {
-    extra = extra.append(slots[k]);
-  }
-  return (slots[0], extra);
 }
 
 function prepend_stmt(s: ast.Stmt, body: ast.Stmt[]): ast.Stmt[] {
@@ -5734,16 +5724,6 @@ function clear_nested_pat(pv: ast.PatVariant): ast.Pattern {
   return ast.PatVariant(ast.PatVariant { ...pv, nested: none });
 }
 
-pub function payload_binder(pv: ast.PatVariant, i: i32): string {
-  if (i == 0) {
-    return pv.binding;
-  }
-  if (i - 1 < pv.extra_bindings.len()) {
-    return pv.extra_bindings[i - 1];
-  }
-  return "";
-}
-
 // The names that a struct pattern binds. A nested pattern has the position of
 // its arm, so the name of a discard comes from holder, the local that has the
 // value of this pattern.
@@ -5784,7 +5764,7 @@ pub function lower_struct_record_match(m: ast.StmtMatch, value: string): ast.Stm
       at = pv.at_binding;
       rest = pv.rest_written;
       for i in 0..fields.len() {
-        let bind = payload_binder(pv, i);
+        let bind = ast.payload_binder(pv, i);
         binds = binds.append(bind);
         let kind = 0;
         let lit = astbuild.e_bool(true);
@@ -5863,7 +5843,7 @@ pub function struct_record_head(m: ast.StmtMatch): string {
   let name = "";
   for arm in m.arms {
     if let ast.PatVariant(pv) = arm.pattern {
-      if (!is_record_pattern(pv) || name.len() > 0 && name != pv.type_name) {
+      if (!ast.is_record_pattern(pv) || name.len() > 0 && name != pv.type_name) {
         return "";
       }
       name = pv.type_name;
@@ -5922,7 +5902,7 @@ function wrap_payload_pats(path: ast.Stmt[], pv: ast.PatVariant, line: i32, col:
   let wi = pv.nested.len() - 1;
   while (wi >= 0) {
     if (pattern_needs_probe(pv.nested[wi])) {
-      cur = match_sub_pattern(cur, payload_binder(pv, wi), pv.nested[wi], line, col);
+      cur = match_sub_pattern(cur, ast.payload_binder(pv, wi), pv.nested[wi], line, col);
     }
     wi -= 1;
   }
@@ -8383,10 +8363,10 @@ function parse_record_pattern_head(p: Par): (string, Par) {
 
 function qualified_struct_binding(pat: ast.Pattern, init: ast.Expr, line: i32, col: i32): ast.Stmt {
   if let ast.PatVariant(pv) = pat {
-    if (is_record_pattern(pv) && !pv.has_lit_cond && pv.nested.len() == 0 && pv.field_names.len() > 0) {
+    if (ast.is_record_pattern(pv) && !pv.has_lit_cond && pv.nested.len() == 0 && pv.field_names.len() > 0) {
       let names: string[] = [];
       for i in 0..pv.field_names.len() {
-        names = names.append(discard_name(payload_binder(pv, i), line, col, i));
+        names = names.append(discard_name(ast.payload_binder(pv, i), line, col, i));
       }
       return astbuild.s_destr_at(record_pattern(pv.type_name, names, pv.field_names, pv.at_binding, pv.rest_written), init, line, col);
     }
@@ -13844,403 +13824,9 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
   return astbuild.s_block([astbuild.s_var(it, "", subject), walk]);
 }
 
-// The declared field names of the variant a record pattern names. Where two
-// variants of the name declare different fields, or a struct has the name, the
-// checker resolves the pattern from the type of its scrutinee.
-function variant_field_names_of(structs: ast.StructDecl[], name: string): string[] {
-  let bare = name;
-  for c in 0..name.len() {
-    if (name[c] == b'.') {
-      bare = slice_unchecked(name, c + 1, name.len()).to_owned();
-    }
-  }
-  let found: string[] = [];
-  for i in 0..structs.len() {
-    if (structs[i].name == name || structs[i].name == bare) {
-      if (structs[i].name == name && structs[i].enum_owner.len() == 0) {
-        let empty: string[] = [];
-        return empty;
-      }
-      if (structs[i].variant_field_names.len() > 0) {
-        if (found.len() > 0 && !same_names(found, structs[i].variant_field_names)) {
-          let empty: string[] = [];
-          return empty;
-        }
-        found = structs[i].variant_field_names;
-      }
-    }
-  }
-  return found;
-}
-
-// The variant a literal builds: `E.V { … }` names its enum, and a bare `V { … }`
-// is the one variant of that name. A struct wins only the name as written, so
-// `E.V { … }` is the variant when a struct V is declared. The checker settles
-// a bare name that two enums declare, because it knows which enums the
-// function can see.
-function literal_variant_index(decls: VariantDecls, sl: ast.ExprStructLit): Option[i32] {
-  let structs = decls.structs;
-  for sd in structs {
-    if (sd.name == sl.type_name && sd.enum_owner.len() == 0) {
-      return None;
-    }
-  }
-  let bare = variants_named(structs, sl.type_name, "");
-  if (bare.len() > 0) {
-    if (bare.len() > 1 || decls.imports_unknown || other_module_declares(structs, structs[bare[0]])) {
-      return None;
-    }
-    return Some(bare[0]);
-  }
-  let dot = -1;
-  for c in 0..sl.type_name.len() {
-    if (sl.type_name[c] == b'.') {
-      dot = c;
-    }
-  }
-  if (dot < 0) {
-    return None;
-  }
-  let owner = slice_unchecked(sl.type_name, 0, dot).to_owned();
-  let qualified = variants_named(structs, slice_unchecked(sl.type_name, dot + 1, sl.type_name.len()).to_owned(), owner);
-  if (qualified.len() != 1) {
-    return None;
-  }
-  return Some(qualified[0]);
-}
-
-// The variants named name, of the enum owner or of any enum.
-// The variant declarations that a literal or a pattern can name.
-// `imports_unknown` is true for a module that is parsed alone and has imports:
-// their enums can declare the variant of a literal that names no enum.
-struct VariantDecls { structs: ast.StructDecl[], imports_unknown: bool }
-
-// True when an enum of a different module declares a variant with the name
-// that `v` has in its module.
-function other_module_declares(structs: ast.StructDecl[], v: ast.StructDecl): bool {
-  let bare = util.unqualified(v.name, v.module);
-  for sd in structs {
-    if (sd.enum_owner.len() > 0 && sd.module != v.module && util.unqualified(sd.name, sd.module) == bare) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function variants_named(structs: ast.StructDecl[], name: string, owner: string): i32[] {
-  let out: i32[] = [];
-  for i in 0..structs.len() {
-    if (structs[i].name == name && structs[i].enum_owner.len() > 0 && (owner == "" || structs[i].enum_owner == owner)) {
-      out = out.append(i);
-    }
-  }
-  return out;
-}
-
-// A literal of a named-field variant writes the declared names of its
-// payloads. It takes the payload names, and the variant names its enum.
-function variant_literal(decls: VariantDecls, sl: ast.ExprStructLit): ast.ExprStructLit {
-  if (sl.enum_owner.len() > 0) {
-    return sl;
-  }
-  let Some(vi) = literal_variant_index(decls, sl) else {
-    return sl;
-  };
-  let v = decls.structs[vi];
-  return ast.ExprStructLit { ...sl, type_name: v.name, enum_owner: v.enum_owner, field_names: payload_field_names(v, sl.field_names) };
-}
-
-pub function payload_field_names(v: ast.StructDecl, names: string[]): string[] {
-  let out: string[] = [];
-  for name in names {
-    let at = util.index_of_str(v.variant_field_names, name);
-    if (at >= 0 && at < v.fields.len()) {
-      out = out.append(v.fields[at].name);
-    } else {
-      out = out.append(name);
-    }
-  }
-  return out;
-}
-
-pub function same_names(a: string[], b: string[]): bool {
-  if (a.len() != b.len()) {
-    return false;
-  }
-  for i in 0..a.len() {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-pub function is_record_pattern(pv: ast.PatVariant): bool {
-  return pv.record_syntax;
-}
-
 // A pattern that is a name and no more: it has no payload and no fields.
 pub function is_name_pattern(pv: ast.PatVariant): bool {
   return pv.binding.len() == 0 && !pv.record_syntax && !pv.has_lit_cond && pv.tup_kinds.len() == 0;
-}
-
-pub function record_pattern_settles(decl_names: string[], pv: ast.PatVariant): bool {
-  if (decl_names.len() == 0) {
-    return false;
-  }
-  let named = 0;
-  for decl in decl_names {
-    let hits = 0;
-    for f in pv.field_names {
-      if (f == decl) {
-        hits += 1;
-      }
-    }
-    if (hits > 1) {
-      return false;
-    }
-    named += hits;
-  }
-  return named == pv.field_names.len() && (pv.rest_written || named == decl_names.len());
-}
-
-pub function rebind_record_positional(pv: ast.PatVariant, decl_names: string[]): ast.PatVariant {
-  let slots: string[] = [];
-  let nested: ast.Pattern[] = [];
-  for decl in decl_names {
-    let q = util.index_of_str(pv.field_names, decl);
-    let slot = "_";
-    let sub = astbuild.p_wildcard();
-    if (q >= 0) {
-      slot = payload_binder(pv, q);
-      if (q < pv.nested.len()) {
-        sub = pv.nested[q];
-      }
-    }
-    slots = slots.append(slot);
-    nested = nested.append(sub);
-  }
-  if (pv.nested.len() == 0) {
-    nested = [];
-  }
-  let (binding, extra) = split_payload_slots(slots);
-  let no_names: string[] = [];
-  return ast.PatVariant { ...pv, binding: binding, extra_bindings: extra, nested: nested, field_names: no_names, record_syntax: false, rest_written: false };
-}
-
-pub function resolve_record_pattern(pv: ast.PatVariant, decl_names: string[]): ast.PatVariant {
-  if (!is_record_pattern(pv) || !record_pattern_settles(decl_names, pv)) {
-    return pv;
-  }
-  return rebind_record_positional(pv, decl_names);
-}
-
-function rvf_pattern(pat: ast.Pattern, decls: VariantDecls): ast.Pattern {
-  match (pat) {
-    ast.PatVariant(pv) => {
-      let np = resolve_record_pattern(pv, variant_field_names_of(decls.structs, pv.type_name));
-      return ast.PatVariant(ast.PatVariant { ...np, nested: rvf_patterns(np.nested, decls), tup_pats: rvf_patterns(np.tup_pats, decls) });
-    },
-    _ => {
-      return pat;
-    }
-  }
-}
-
-function rvf_patterns(pats: ast.Pattern[], decls: VariantDecls): ast.Pattern[] {
-  let out: ast.Pattern[] = [];
-  for pat in pats {
-    out = out.append(rvf_pattern(pat, decls));
-  }
-  return out;
-}
-
-// A chain that a match lowers to keeps the arms as written. The checker reads
-// those arms too, so their literals take the names of their variants.
-function rvf_sugar(sg: ast.MatchSugar, decls: VariantDecls): ast.MatchSugar {
-  let tup: ast.TupArm[] = [];
-  for t in sg.tup {
-    tup = tup.append(ast.TupArm { ...t, elem_pats: rvf_patterns(t.elem_pats, decls), guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
-  }
-  let strct: ast.StructArm[] = [];
-  for t in sg.strct {
-    strct = strct.append(ast.StructArm { ...t, field_pats: rvf_patterns(t.field_pats, decls), guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
-  }
-  let lits: ast.LitArm[] = [];
-  for t in sg.lits {
-    lits = lits.append(ast.LitArm { ...t, guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
-  }
-  return ast.MatchSugar { ...sg, scrut: rvf_expr(sg.scrut, decls), arms: rvf_arms(sg.arms, decls), tup: tup, strct: strct, lits: lits };
-}
-
-function rvf_arms(arms: ast.MatchArm[], decls: VariantDecls): ast.MatchArm[] {
-  let out: ast.MatchArm[] = [];
-  for a in arms {
-    out = out.append(ast.MatchArm { ...a, pattern: rvf_pattern(a.pattern, decls), body: rvf_block(a.body, decls), guard: rvf_expr(a.guard, decls) });
-  }
-  return out;
-}
-
-function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
-  match (e) {
-    ast.ExprBinary(b) => {
-      return ast.binary(b.op, rvf_expr(b.left, decls), rvf_expr(b.right, decls), b.line, b.col, b.ty);
-    },
-    ast.ExprUnary(u) => {
-      return ast.ExprUnary(ast.rebuild_unary(u, rvf_expr(u.operand, decls), u.line, u.col, u.ty));
-    },
-    ast.ExprCall(c) => {
-      let args: ast.Expr[] = [];
-      for i in 0..c.args.len() {
-        args = args.append(rvf_expr(c.args[i], decls));
-      }
-      return ast.ExprCall(ast.ExprCall { callee: rvf_expr(c.callee, decls), args: args, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty });
-    },
-    ast.ExprArray(a) => {
-      let els: ast.Expr[] = [];
-      for j in 0..a.elements.len() {
-        els = els.append(rvf_expr(a.elements[j], decls));
-      }
-      return ast.ExprArray(ast.ExprArray { ...a, elements: els });
-    },
-    ast.ExprTuple(t) => {
-      let tels: ast.Expr[] = [];
-      for k in 0..t.elements.len() {
-        tels = tels.append(rvf_expr(t.elements[k], decls));
-      }
-      return ast.ExprTuple(ast.ExprTuple { elements: tels, line: t.line, col: t.col });
-    },
-    ast.ExprIndex(x) => {
-      return ast.ExprIndex(ast.ExprIndex { array: rvf_expr(x.array, decls), index: rvf_expr(x.index, decls), unchecked: x.unchecked, ty: x.ty, line: x.line, col: x.col });
-    },
-    ast.ExprSlice(sl) => {
-      return ast.ExprSlice(ast.ExprSlice { ...sl, array: rvf_expr(sl.array, decls), start: rvf_expr(sl.start, decls), end: rvf_expr(sl.end, decls) });
-    },
-    ast.ExprStructLit(st) => {
-      let vals: ast.Expr[] = [];
-      for v in 0..st.field_values.len() {
-        vals = vals.append(rvf_expr(st.field_values[v], decls));
-      }
-      let nbase = st.base;
-      if (st.has_base) {
-        nbase = rvf_expr(st.base, decls);
-      }
-      return ast.ExprStructLit(variant_literal(decls, ast.ExprStructLit { ...st, field_values: vals, base: nbase }));
-    },
-    ast.ExprFieldAccess(fa) => {
-      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: rvf_expr(fa.obj, decls) });
-    },
-    ast.ExprLambda(lm) => {
-      return ast.ExprLambda(ast.ExprLambda { ...lm, body: rvf_block(lm.body, decls) });
-    },
-    _ => {
-      return e;
-    }
-  }
-}
-
-function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
-  match (st) {
-    ast.StmtVar(v) => {
-      return ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: rvf_expr(v.init, decls), line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until });
-    },
-    ast.StmtReturn(r) => {
-      return ast.StmtReturn(ast.StmtReturn { value: rvf_expr(r.value, decls), line: r.line, col: r.col });
-    },
-    ast.StmtExpr(x) => {
-      return ast.StmtExpr(ast.StmtExpr { ...x, value: rvf_expr(x.value, decls) });
-    },
-    ast.StmtIf(f) => {
-      return ast.StmtIf(ast.StmtIf { ...f, cond: rvf_expr(f.cond, decls), then_body: rvf_block(f.then_body, decls), else_body: rvf_block(f.else_body, decls), sugar: rvf_sugar(f.sugar, decls) });
-    },
-    ast.StmtWhile(w) => {
-      return ast.StmtWhile(ast.StmtWhile { cond: rvf_expr(w.cond, decls), body: rvf_block(w.body, decls), label: w.label, line: w.line, is_loop: w.is_loop });
-    },
-    ast.StmtAssign(a) => {
-      return ast.StmtAssign(ast.StmtAssign { ...a, value: rvf_expr(a.value, decls) });
-    },
-    ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: rvf_expr(fr.iter, decls), body: rvf_block(fr.body, decls), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
-    },
-    ast.StmtDefer(d) => {
-      return ast.StmtDefer(ast.StmtDefer { action: rvf_stmt(d.action, decls), on_error: d.on_error, line: d.line });
-    },
-    ast.StmtMatch(m) => {
-      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: rvf_arms(m.arms, decls), sugar: rvf_arms(m.sugar, decls) });
-    },
-    _ => {
-      return st;
-    }
-  }
-}
-
-function rvf_block(stmts: ast.Stmt[], decls: VariantDecls): ast.Stmt[] {
-  let out: ast.Stmt[] = [];
-  for i in 0..stmts.len() {
-    out = out.append(rvf_stmt(stmts[i], decls));
-  }
-  return out;
-}
-
-pub function resolve_variant_fields_module(mod: ast.Module): ast.Module {
-  let any = false;
-  for s in 0..mod.structs.len() {
-    if (mod.structs[s].variant_field_names.len() > 0) {
-      any = true;
-    }
-  }
-  if (!any) {
-    return mod;
-  }
-  let shared = shared_variant_names(mod);
-  let foreign = structs_without(mod.structs, shared, "");
-  let imports_unknown = mod.sights.len() == 0 && mod.imports.len() > 0;
-  let funcs: ast.FuncDecl[] = [];
-  for i in 0..mod.funcs.len() {
-    let fd = mod.funcs[i];
-    let structs = if (shared.len() == 0) { mod.structs } else if (owns_one_of(fd.module, shared)) { structs_without(mod.structs, shared, fd.module) } else { foreign };
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: rvf_block(fd.body, VariantDecls { structs: structs, imports_unknown: imports_unknown }) });
-  }
-  return ast.Module { ...mod, funcs: funcs };
-}
-
-// The variants that a module declares under a name that it re-exports also.
-// A different module names the two with one name, and the checker selects.
-function shared_variant_names(mod: ast.Module): string[] {
-  let out: string[] = [];
-  if (mod.sights.len() == 0 || mod.sights[0].reexport_keys.len() == 0) {
-    return out;
-  }
-  let keys = util.name_index(mod.sights[0].reexport_keys);
-  for sd in mod.structs {
-    if (sd.enum_owner.len() > 0 && keys.has(sd.name)) {
-      out = out.append(sd.name);
-    }
-  }
-  return out;
-}
-
-function owns_one_of(module: string, names: string[]): bool {
-  for name in names {
-    if (util.unqualified(name, module) != name) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// The declarations without the named variants that `module` does not own.
-function structs_without(structs: ast.StructDecl[], names: string[], module: string): ast.StructDecl[] {
-  if (names.len() == 0) {
-    return structs;
-  }
-  let out: ast.StructDecl[] = [];
-  for sd in structs {
-    if (sd.enum_owner.len() == 0 || !util.has_str(names, sd.name) || util.unqualified(sd.name, module) != sd.name) {
-      out = out.append(sd);
-    }
-  }
-  return out;
 }
 
 pub function is_named_marker(e: ast.Expr): bool {
@@ -17920,7 +17506,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
   }
   let labelled = resolve_labels_module(resolve_assoc_projections(parsed));
   if (!verbatim) {
-    labelled = resolve_variant_fields_module(labelled);
+    labelled = variantfields.resolve_variant_fields_module(labelled);
   }
   let settled = ast.Module { ...labelled, funcs: settle.settle_funcs(labelled.funcs, labelled.structs) };
   if (!verbatim) {
