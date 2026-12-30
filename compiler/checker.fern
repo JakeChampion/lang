@@ -55813,7 +55813,7 @@ function lit_part_whole_arg(c: ast.ExprCall, sig: FuncSig, p: i32, tp: string, s
     return (bound[0], st, true);
   }
   // A literal part never settles an open call beside it (#20655).
-  if !lit_composite(c.args[p]) && !lit_ctor_literal(c.args[p], s) || holds_open_value(c.args[p], s) {
+  if !lit_composite(c.args[p]) && !lit_ctor_composite(c.args[p], s) || holds_open_value(c.args[p], s) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(c.args[p], s, st);
@@ -56222,6 +56222,18 @@ function any_ctor_literal(es: ast.Expr[], s: Scope): bool {
     }
   }
   return false;
+}
+
+// lit_ctor_composite is true for lit_ctor_literal and for a constructor call
+// of a composite that can hold a literal local, such as `Some((k, 1))`.
+function lit_ctor_composite(e: ast.Expr, s: Scope): bool {
+  if lit_ctor_literal(e, s) {
+    return true;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  return c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => literal_only(arg) || lit_composite(arg) || lit_ctor_composite(arg, s));
 }
 
 // lit_ctor_literal is true for a variant constructor call of literals or of
@@ -58129,6 +58141,27 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       }
     }
   }
+  if is_integer(want) && settled_number(want) && value_leaf_any(e, lit_call_part_read) {
+    if let ast.ExprUnary(u) = e {
+      if u.op == "-" || u.op == "+" {
+        return lit_demand(u.operand, want, s, st);
+      }
+    }
+    if let ast.ExprBinary(b) = e {
+      if int_operand_op(b.op) {
+        return lit_demand(b.right, want, s, lit_demand(b.left, want, s, st));
+      }
+    }
+  }
+  if settled_number(want) && lit_call_part_read(e) {
+    // The demand settles only the part that e reads, so the literals of the
+    // other parts still join.
+    let (pt, next, found) = lit_call_or_field_local(e, s, st);
+    let k = lit_id(pt);
+    if found && k >= 0 && !lit_width_given(pt, next) {
+      return lit_fix(if is_float(want) { lit_open_as_float(next, [k]) } else { next }, [k], want);
+    }
+  }
   if lit_open_element(e, s) {
     let ast.ExprIndex(ix) = e else {
       return st;
@@ -59540,10 +59573,15 @@ function lit_open_read_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprBinary(b) = e {
     return if int_operand_op(b.op) { lit_open_read_parts(b.right, s, lit_open_read_parts(b.left, s, st)) } else { st };
   }
-  if lit_field_or_index(e) && lit_reads_call(e) {
+  if lit_call_part_read(e) {
     return lit_open_call_results(e, s, st);
   }
   return st;
+}
+
+// lit_call_part_read is true for a field or an element of a call.
+function lit_call_part_read(e: ast.Expr): bool {
+  return lit_field_or_index(e) && lit_reads_call(e);
 }
 
 // lit_reads_call is true for a call that is not a value block, and for a field
@@ -63152,7 +63190,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
   if let ast.ExprCall(cc) = e {
-    if !ast.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && (literal_only(e) || lit_ctor_of_reads(e, s)) {
+    if !ast.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && (literal_only(e) || lit_ctor_of_reads(e, s) || lit_ctor_composite(e, s)) {
       let (et, est) = lit_enum_local(cc, s, st);
       if let typeinfo.TypeUnion(_) = et {
         if !lit_free(et) {

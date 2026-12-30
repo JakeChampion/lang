@@ -1,0 +1,29 @@
+// A declared type goes through a read of the result of a generic call to the
+// literals of that part only, so the other parts keep their own join.
+import "std/option";
+
+function two[T](x: T, y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  let a: i64 = Some((3, 1)).unwrap_or((2, 1)).0;
+  let b: i64 = two((3, 1), (4, 5000000000)).0;
+  let c: u8 = Some((5, 1)).unwrap_or((2, 5000000000)).0;
+  let d: u8 = 1 + two((3, 1), (5, 1)).0 * 1;
+  let e: f64 = two((3, 1), (7, 1)).0;
+  let k = 8;
+  let f: i64 = Some((k, 1)).unwrap_or((2, 1)).0;
+  print(a + 5000000000);
+  print(b + 5000000000);
+  print(c + 250);
+  print(d + 249);
+  print(e + 0.5);
+  print(f + 5000000000);
+  let n = 9;
+  print(Some((n, 1)).unwrap_or((2, 1)).0 + 5000000000);
+  let m = 10;
+  let t = Some([m, 1]).unwrap_or([2, 1]);
+  print(t[0] + 5000000000);
+  return 0;
+}
