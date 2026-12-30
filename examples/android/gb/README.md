@@ -233,7 +233,7 @@ times that of the console. A slow phone does not reach the highest speeds.
 |---|---|
 | Processor | Each instruction, with its flags and its time: each read and each write takes 4 cycles of the clock. The interrupts, HALT with its fault, and the delay of EI. |
 | Display | The background, the window and the objects of 8 or 16 rows, one line at a time. The interrupts of the end of a picture and of STAT. |
-| Sound | The two square waves with their envelope and the sweep, the wave from a table, and the noise. A frame of sound is the mean of the level over its time. |
+| Sound | The two square waves with their envelope and the sweep, the wave from a table, and the noise. A program can also make a sound with only the volume. A frame of sound is the mean of the level over its time. |
 | Timer | DIV and TIMA from one counter of 16 bits. |
 | Colour model | The palettes of 15 bits, the attributes of the tiles, the two banks of the memory of the display, the 8 banks of the memory of the console, the processor at two times its speed, and the copy to the memory of the display. |
 | Cartridge | A ROM with no chip, and the chips MBC1, MBC2, MBC3 and MBC5 with their memory. An MBC3 can have 8 banks of memory. |
@@ -244,7 +244,7 @@ The machine does not have these parts:
 
 - The infrared port and the motor of a cartridge that shakes.
 - The program that the console runs before a cartridge. The machine
-  starts with the registers that this program leaves.
+  starts with the registers and the tiles that this program leaves.
 
 The display draws a line in parts. A program that changes a register in
 the middle of a line shows the change from the pixel of that moment. The
@@ -451,8 +451,24 @@ the ZIP files, and `tape_test.fern` the tape and the slots.
 runs two apps side by side with a cable and with two pads.
 
 The cable ran the battle of two persons of the free game Apotris. Each of 17
-games and programs also ran for 400 steps on two phones of a test, with random buttons.
-The memory of the consoles was the same after each step.
+games and programs also ran for 400 steps on two phones of a test, with random
+buttons. The memory of the consoles was the same after each step.
+
+The first three machines ran 1327 free programs from the Homebrew Hub of
+gbdev.io for 1495 frames, with the same buttons. A script compared six
+pictures of each program with those of mGBA, Gambatte or Nestopia, and it
+permitted four frames before or after. For 887 programs, 99% or more of
+the dots were the same in all six pictures. For 1242 programs, this is so
+for the first two pictures. A look at the largest differences found games
+that take numbers at random, and demos that are some frames apart. Those
+ROM files are not in the repository.
+
+These differences stay:
+
+- The program Superconnard reads the memory during a copy to the objects,
+  and finds that this machine is not a console.
+- The console loses a write to the memory of the display while it draws a
+  line, and this machine does not.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg

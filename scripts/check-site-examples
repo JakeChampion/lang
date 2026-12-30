@@ -86,7 +86,7 @@ def compile_one(fern, tmp, i, prog):
     with open(src, "w", encoding="utf-8") as f:
         f.write(body)
     stdlib = os.path.join(ROOT, "internal/stdlib")
-    r = subprocess.run([fern, "-target", target, "-o", os.path.join(d, "out"), src, stdlib],
+    r = subprocess.run([fern, "-stdlib", stdlib, "-target", target, "-o", os.path.join(d, "out"), src],
                        capture_output=True, text=True)
     return where, r.returncode, (r.stdout + r.stderr).replace(src, where)
 

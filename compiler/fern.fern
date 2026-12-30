@@ -9016,10 +9016,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   if (mode_fmt) {
     return run_format_files(st, pos, fmt_write, fmt_diff, out_path);
   }
-  // A compiler that carries its library takes the directory of the library
-  // in the place where a compiler with no library needs it.
-  let library_only = embedded && prog_args.len() == 1 && util.is_dir(prog_args[0]);
-  if (prog_args.len() > 0 && !library_only && !mode_interp && !tf.run_it) {
+  if (prog_args.len() > 0 && !mode_interp && !tf.run_it) {
     eprint("fern: one program expected, got \"" + entry_path + "\" and \"" + prog_args[0] + "\": only -run and -interp pass arguments to the program");
     return 2;
   }
