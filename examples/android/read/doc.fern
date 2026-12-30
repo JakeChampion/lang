@@ -200,19 +200,23 @@ pub function (own d: Reading) spoken_next(): (Reading, boolean) {
   }
 }
 
-// True while a worker makes the picture of the open page.
+// True while the document has work that is not complete: a worker makes
+// the picture of the open page of a PDF file, or a search looks in the
+// other documents of a book.
 pub function (d: Reading) busy(): boolean {
   return match (d) {
-    Epub(_) => false,
+    Epub(r) => r.seeks(),
     Pdf(r) => r.busy(),
   };
 }
 
-// The document with the picture of its page when the worker gave it. The
-// call waits `ms` milliseconds for the worker at most.
+// The document after one more part of its work. A PDF file has the
+// picture of its page when the worker gave it, and the call waits `ms`
+// milliseconds for the worker at most. The search of a book reads one
+// more document.
 pub function (own d: Reading) settled(ms: i32): Reading {
   return match (d) {
-    Epub(r) => Epub(r),
+    Epub(r) => Epub(r.sought()),
     Pdf(r) => Pdf(r.settled(ms)),
   };
 }
@@ -300,22 +304,14 @@ pub function (own d: Reading) moved(left: i32, top: i32): Reading {
   };
 }
 
-// True for a document that the app can search: a PDF file.
-pub function (d: Reading) searches(): boolean {
-  return match (d) {
-    Epub(_) => false,
-    Pdf(_) => true,
-  };
-}
-
 // The document with the query `query`, at the first page whose text
 // has it. A `step` of 0 starts at the open page, and 1 starts at the
 // next page. A `step` of -1 starts at the page before and goes to the
 // start. Each page then shows the places of the query. A query of
-// spaces is no query. A book stays as it is.
+// spaces is no query. `seeks` is true while the search is not complete.
 pub function (own d: Reading) searched(query: string, step: i32): Reading {
   return match (d) {
-    Epub(r) => Epub(r),
+    Epub(r) => Epub(r.searched(query, step)),
     Pdf(r) => Pdf(r.searched(query, step)),
   };
 }
@@ -323,7 +319,7 @@ pub function (own d: Reading) searched(query: string, step: i32): Reading {
 // True when the last search found no page.
 pub function (d: Reading) missed(): boolean {
   return match (d) {
-    Epub(_) => false,
+    Epub(r) => r.missed,
     Pdf(r) => r.missed,
   };
 }
@@ -331,7 +327,7 @@ pub function (d: Reading) missed(): boolean {
 // True while a search looks for a page.
 pub function (d: Reading) seeks(): boolean {
   return match (d) {
-    Epub(_) => false,
+    Epub(r) => r.seeks(),
     Pdf(r) => r.seek != 0,
   };
 }
@@ -379,7 +375,8 @@ const OVER: i32 = 112;
 // of `mark` has the colour of the mark. The colour is behind the text of
 // a book, and over the lines of a page of a PDF file. The paper of a PDF
 // file is not the paper of the theme, so its mark has the colour of the
-// day. The places of the query of a PDF file have the same colour.
+// day. The places of the query of a search have the colour of the mark
+// in the same way.
 pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark): paint.Painter {
   match (d) {
     Epub(r) => {
@@ -387,6 +384,10 @@ pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32
       if (mark.passage >= 0 && mark.passage < ps.len()) {
         let p = ps[mark.passage];
         f.fill(x + p.x - mark.pad, y + p.y, p.width + mark.pad * 2, p.height, mark.color);
+      }
+      let s = m.scale();
+      for b in r.found() {
+        f.fill(x + (b.x * s) as i32, y + (b.y * s) as i32, (b.width * s).ceil() as i32, (b.height * s).ceil() as i32, mark.color);
       }
       return painter.page(f, r.chapter, r.page, x, y);
     },

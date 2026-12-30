@@ -11,6 +11,7 @@ import "std/jpeg";
 import "std/option";
 import "std/png";
 import "std/result";
+import "std/string";
 import "std/truetype";
 import "std/utf8";
 import "std/woff";
@@ -49,7 +50,24 @@ pub struct Chapter {
 // that the person went to. A new size of the page does not change it.
 // Thus the reader comes back to the same page after a change and the
 // change back.
-pub struct Reading { book: epub.Book, fonts: page.Fonts, view: View, chapter: Chapter, page: i32, anchor: page.Place }
+//
+// `query` is the text that the person looks for, or "". `missed` tells
+// that the last search found no page. `seek` is 1 or -1 while a search
+// looks in the other documents of the spine, and 0 at other times. It
+// is the direction of the search. `from` is the document that the
+// search reads next.
+pub struct Reading {
+  book: epub.Book,
+  fonts: page.Fonts,
+  view: View,
+  chapter: Chapter,
+  page: i32,
+  anchor: page.Place,
+  query: string,
+  missed: boolean,
+  seek: i32,
+  from: i32,
+}
 
 function head_of(d: xml.Document): Option[i32] {
   for n in d.elements(d.root()) {
@@ -193,8 +211,12 @@ function natural(ps: Picture[]): page.Size[] {
   return ps.map((p: Picture): page.Size => page.Size { width: p.width as f64, height: p.height as f64 });
 }
 
-// The document `k` of the spine of `b` on pages of the size `v`.
-pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
+// A document of the spine before it is on pages: the name of its file,
+// its style sheets with the names of their files, and its flow.
+struct Source { path: string, document: xml.Document, sheets: css.Stylesheet[], files: string[], flow: flow.Flow }
+
+// The document `k` of the spine of `b` for pages of the size `v`.
+function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
   if (k < 0 || k >= b.spine.len()) {
     return Err("the book has no document " + k.to_string());
   }
@@ -205,12 +227,17 @@ pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[C
   let d = b.document(item).map_err((e: epub.EpubError): string => e.message())?;
   let path = b.items[item].path;
   let (sheets, files) = sheets_of(b, path, d);
+  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).in_language(b.metadata.language));
+  return Ok(Source { path: path, document: d, sheets: sheets, files: files, flow: f });
+}
+
+// The document `k` of the spine of `b` on pages of the size `v`.
+pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
+  let Source { path, document, sheets, files, flow } = source_of(b, k, v)?;
   let all = with_faces(b, page.Fonts { ...fonts }, sheets, files, v);
-  let language = b.metadata.language;
-  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).in_language(language));
-  let pictures = pictures_of(b, path, f);
-  let shaped = page.shape(f, all, natural(pictures), page.layout(v.width, v.height));
-  return Ok(Chapter { spine: k, path: path, language: language, document: d, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
+  let pictures = pictures_of(b, path, flow);
+  let shaped = page.shape(flow, all, natural(pictures), page.layout(v.width, v.height));
+  return Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
 }
 
 // `c` on pages of the size `v`. Only the blocks that the new size changes
@@ -237,10 +264,11 @@ function loaded(b: epub.Book, fonts: page.Fonts, v: View, k: i32, step: i32): Op
 }
 
 // `r` at the page `k` of the chapter `c`. The reader keeps the fonts of
-// the book that `c` found, for the next chapter.
+// the book that `c` found, for the next chapter. A search that was in
+// progress stops.
 function (r: Reading) shown(c: Chapter, k: i32): Reading {
   let at = c.shaped.place(c.pages, k);
-  return Reading { ...r, fonts: c.fonts, chapter: c, page: k, anchor: at };
+  return Reading { ...r, fonts: c.fonts, chapter: c, page: k, anchor: at, missed: false, seek: 0 };
 }
 
 // The book of the bytes of an EPUB file, at its first page.
@@ -250,7 +278,7 @@ pub function open(bytes: u8[], fonts: page.Fonts, v: View): Result[Reading, stri
     return Err("the book has no document that the app can read");
   };
   let first = c.shaped.place(c.pages, 0);
-  return Ok(Reading { book: b, fonts: c.fonts, view: v, chapter: c, page: 0, anchor: first });
+  return Ok(Reading { book: b, fonts: c.fonts, view: v, chapter: c, page: 0, anchor: first, query: "", missed: false, seek: 0, from: 0 });
 }
 
 // The count of the pages of the open chapter.
@@ -416,6 +444,151 @@ pub function (r: Reading) followed(href: string): Option[Reading] {
   let (path, id) = epub.resolve(r.chapter.path, href);
   let spine = spine_of(r.book, r.book.find(path)?);
   return if (spine < 0) { None } else { Some(r.at_id(spine, id)) };
+}
+
+// A place of a query in a flow: its block, and its first byte and the
+// byte after its last byte in the text of the flow.
+struct Hit { block: i32, from: i32, to: i32 }
+
+// The bytes of the text of `f` that the block `k` has: the first byte,
+// and the byte after the last byte. A block with no text has no byte.
+function reach_of(f: flow.Flow, k: i32): (i32, i32) {
+  let b = f.blocks[k];
+  let (from, to) = (b.from.max(0), b.to.min(f.runs.len()));
+  return if (from < to) { (f.runs[from].from, f.runs[to - 1].to) } else { (0, 0) };
+}
+
+const SOFT_HYPHEN: string = "\u{00AD}";
+
+// The byte of a text for the byte `k` of that text with no soft hyphen.
+// `gaps` has the places of the soft hyphens of the text. `start` tells
+// that `k` is the first byte of a part, which a soft hyphen does not
+// start.
+function with_gaps(gaps: i32[], k: i32, start: boolean): i32 {
+  let n = 0;
+  while (n < gaps.len() && (gaps[n] - 2 * n < k || start && gaps[n] - 2 * n == k)) {
+    n += 1;
+  }
+  return k + 2 * n;
+}
+
+// The places of `query` in the blocks `first` to `last` of `f`. A place
+// is in one block. A letter of ASCII is equal to its other case, and
+// the end of a line is equal to a space. A soft hyphen in the text of
+// the book does not divide a word.
+function hits_in(f: flow.Flow, query: string, first: i32, last: i32): Hit[] {
+  let out: Hit[] = [];
+  let wanted = query.to_ascii_lower();
+  if (wanted.trim() == "") {
+    return out;
+  }
+  for k in first.max(0)..(last + 1).min(f.blocks.len()) {
+    let (from, to) = reach_of(f, k);
+    let words = f.text[from:to].unwrap_or("");
+    let gaps = words.find_all(SOFT_HYPHEN);
+    for at in words.replace(SOFT_HYPHEN, "").replace("\n", " ").to_ascii_lower().find_all(wanted) {
+      out = out.append(Hit { block: k, from: from + with_gaps(gaps, at, true), to: from + with_gaps(gaps, at + wanted.len(), false) });
+    }
+  }
+  return out;
+}
+
+// A rectangle of the page that shows. The lengths are in CSS pixels
+// from the top left corner of the column of the page.
+pub struct Box { x: f64, y: f64, width: f64, height: f64 }
+
+// The places of the query on the page that shows.
+pub function (r: Reading) found(): Box[] {
+  let c = r.chapter;
+  let out: Box[] = [];
+  if (r.query == "" || r.page < 0 || r.page >= c.pages.count() || c.pages.starts[r.page] >= c.pages.starts[r.page + 1]) {
+    return out;
+  }
+  let first = c.pages.block[c.pages.starts[r.page]];
+  let last = c.pages.block[c.pages.starts[r.page + 1] - 1];
+  for h in hits_in(c.shaped.source, r.query, first, last) {
+    for b in c.shaped.boxes(c.pages, r.page, h.block, h.from, h.to) {
+      out = out.append(Box { x: b.x as f64 / 64.0, y: b.y as f64 / 64.0, width: b.width as f64 / 64.0, height: b.height as f64 / 64.0 });
+    }
+  }
+  return out;
+}
+
+// The page of the chapter `c` that a search goes to, or -1. The search
+// looks at the pages after the page `after` for `forward`, and at the
+// pages before the page `after` if not. It takes the nearest page.
+function page_with(c: Chapter, query: string, after: i32, forward: boolean): i32 {
+  let found = -1;
+  for h in hits_in(c.shaped.source, query, 0, c.shaped.source.blocks.len() - 1) {
+    let k = c.shaped.page_at(c.pages, page.Place { block: h.block, at: h.from });
+    if (forward && k > after && found < 0 || !forward && k < after) {
+      found = k;
+    }
+  }
+  return found;
+}
+
+// The reader with the query `query`, at the first page of the open
+// document whose text has it. A `step` of 0 starts at the open page and
+// goes to the end. A `step` of 1 starts at the next page. A `step` of -1
+// starts at the page before and goes to the start.
+//
+// When the open document has no such page, the search goes on in the
+// other documents of the book. `seeks` is then true, and each call of
+// `sought` reads one document. A query of spaces is no query.
+pub function (r: Reading) searched(query: string, step: i32): Reading {
+  if (query.trim() == "") {
+    return Reading { ...r, query: "", missed: false, seek: 0 };
+  }
+  let forward = step >= 0;
+  let here = page_with(r.chapter, query, if (step == 0) { r.page - 1 } else { r.page }, forward);
+  let asked = Reading { ...r, query: query };
+  if (here >= 0) {
+    return asked.shown(r.chapter, here);
+  }
+  let way = if (forward) { 1 } else { -1 };
+  return Reading { ...asked, missed: false, seek: way, from: r.chapter.spine + way };
+}
+
+// True while a search looks in the other documents of the book.
+pub function (r: Reading) seeks(): boolean {
+  return r.seek != 0;
+}
+
+// The page of the document `k` of the spine that the search of `r` goes
+// to, with the document on pages, or `None`. The search reads the text
+// of a document, and it puts only a document with the query on pages.
+function (r: Reading) page_in(k: i32): Option[(Chapter, i32)] {
+  if (!r.book.spine[k].linear) {
+    return None;
+  }
+  let Ok(s) = source_of(r.book, k, r.view) else {
+    return None;
+  };
+  if (hits_in(s.flow, r.query, 0, s.flow.blocks.len() - 1).len() == 0) {
+    return None;
+  }
+  let Ok(c) = chapter(r.book, k, r.fonts, r.view) else {
+    return None;
+  };
+  let at = page_with(c, r.query, if (r.seek > 0) { -1 } else { c.pages.count() }, r.seek > 0);
+  return if (at < 0) { None } else { Some((c, at)) };
+}
+
+// The reader after its search read one more document of the book. The
+// reader goes to the first page that has the query. A search that finds
+// no page keeps the open page, and `missed` tells it.
+pub function (r: Reading) sought(): Reading {
+  if (r.seek == 0) {
+    return r;
+  }
+  if (r.from < 0 || r.from >= r.book.spine.len()) {
+    return Reading { ...r, missed: true, seek: 0 };
+  }
+  if let Some((c, at)) = r.page_in(r.from) {
+    return r.shown(c, at);
+  }
+  return Reading { ...r, from: r.from + r.seek };
 }
 
 // The place of the reader in the book: the document of the spine, and the

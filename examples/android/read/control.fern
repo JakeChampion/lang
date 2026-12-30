@@ -462,18 +462,10 @@ function with_button(own bs: Button[], right: i32, id: i32, label: string, width
   return bs.append(Button { id: id, label: label, x: x, width: width });
 }
 
-// True for a document that the app can search.
-function (a: App) searches(): boolean {
-  if let Some(r) = a.reader {
-    return r.searches();
-  }
-  return false;
-}
-
 // The buttons of the bar from the right edge of the window. A button is
 // `BAR` wide, and `Contents` is two times as wide. The button of the
 // voice starts and stops the voice. It shows only when the device has a
-// voice. `Find` shows only for a document that the app can search.
+// voice.
 function (a: App) buttons(w: i32): Button[] {
   let size = a.dp(BAR);
   let right = w - a.right;
@@ -481,7 +473,7 @@ function (a: App) buttons(w: i32): Button[] {
   if (a.speaks) {
     out = with_button(out, right, ITEM_VOICE, if (a.aloud >= 0) { "Stop" } else { "Read" }, size);
   }
-  return if (a.searches()) { with_button(out, right, ITEM_FIND, "Find", size) } else { out };
+  return with_button(out, right, ITEM_FIND, "Find", size);
 }
 
 // The buttons of the bar of a search from the right edge of the window:
@@ -500,7 +492,7 @@ function (a: App) bar(w: i32): Button[] {
 
 // The text of the field of the search, or what the field is for.
 function (a: App) field(): string {
-  return if (a.query == "") { "Find in the file" } else { a.query };
+  return if (a.query == "") { "Find in the text" } else { a.query };
 }
 
 // What the search does, for the line below the page, or "".
@@ -933,7 +925,7 @@ function unsought(own a: App): App {
 // A press of the item `id` of the bar of a search.
 function find_pressed(own a: App, id: i32): App {
   if (id == ITEM_FIND || id == ITEM_FIND_TEXT) {
-    if (!a.searches()) {
+    if (a.reader.is_none()) {
       return a;
     }
     a.dev.show_keyboard(a.query);
@@ -1142,7 +1134,8 @@ function received(own a: App): App {
 // milliseconds.
 const LOOK: i32 = 30;
 
-// True while a worker makes the picture and the text of the page.
+// True while the document has work that is not complete: the picture
+// and the text of a page, or a search.
 function (a: App) busy(): boolean {
   if let Some(r) = a.reader {
     return r.busy();

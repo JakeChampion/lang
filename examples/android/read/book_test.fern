@@ -496,6 +496,97 @@ function test_passages(): test.TestOutcome {
   ]);
 }
 
+// The places of the query on the page of `r`: the left end, the top,
+// the width and the height of each, in whole pixels.
+function marks(r: book.Reading): string {
+  let out = "";
+  for b in r.found() {
+    out += f"{b.x.round() as i32},{b.y.round() as i32} {b.width.round() as i32}x{b.height.round() as i32} ";
+  }
+  return out;
+}
+
+// The places that a search goes to: the first place, and then each next
+// place until the search finds no more.
+function trail(r: book.Reading, query: string, step: i32): string {
+  let at = sought(r.searched(query, if (step > 0) { 0 } else { step }));
+  let out = "";
+  for _ in 0..40 {
+    if (at.missed) {
+      return out + "end";
+    }
+    out += where(at) + " ";
+    at = sought(at.searched(query, step));
+  }
+  return out;
+}
+
+// The reader when its search ended.
+function sought(r: book.Reading): book.Reading {
+  let out = r;
+  while (out.seeks()) {
+    out = out.sought();
+  }
+  return out;
+}
+
+// A search goes through the documents of the book in the two
+// directions, and the end of the book stops it. A letter of ASCII is
+// equal to its other case. A search to the start does not look at the
+// open page.
+function test_search(): test.TestOutcome {
+  let end = turned(opened(), 1000);
+  return all_of([
+    test.assert_eq(trail(opened(), "watch", 1), "0:0 0:1 1:1 2:0 end"),
+    test.assert_eq(trail(end, "watch", -1), "2:0 1:1 0:1 0:0 end"),
+    test.assert_eq(trail(opened(), "REEF", 1), "1:0 1:1 2:0 end"),
+    test.assert_eq(trail(opened(), "the keeper", 1), "0:0 2:1 end"),
+    test.assert_eq(where(end) + " " + trail(end, "the keeper", -1), "2:1 0:0 end"),
+    test.assert_eq(trail(opened(), "zebra", 1), "end"),
+    test.assert_eq(where(sought(opened().next().searched("zebra", 0))), "0:1"),
+    test.assert_eq(marks(opened().searched("watch", 0)), "93,570 43x22 "),
+    test.assert_eq(marks(opened().searched("watch", 0).next()), "81,45 43x22 "),
+    test.assert_eq(marks(opened().searched("watch", 0).searched(" ", 0)) + marks(opened()), ""),
+  ]);
+}
+
+// A search reads one document of the book for each call of `sought`. A
+// turn of the page stops a search, and a document that is not in the
+// reading order is not read.
+function test_search_steps(): test.TestOutcome {
+  let far = opened().searched("capital", 0);
+  let one = far.sought();
+  let Ok(short) = book.open(packed(ENGLISH, document("", "<p>one</p>"), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  return all_of([
+    test.assert_eq(f"{far.seeks()} {where(far)} {far.missed}", "true 0:0 false"),
+    test.assert_eq(f"{one.seeks()} {where(one)}", "true 0:0"),
+    test.assert_eq(f"{one.sought().seeks()} {where(one.sought())}", "false 2:0"),
+    test.assert_eq(f"{far.next().seeks()} {where(far.next())} {where(far.next().sought())}", "false 0:1 0:1"),
+    test.assert_eq(trail(short, "e", 1), "0:0 2:0 end"),
+    test.assert_eq(f"{sought(short.searched("xhtml", 0)).missed} {short.searched("one", 0).seeks()}", "true false"),
+  ]);
+}
+
+// The places of a query on a page. A query can be in two runs and in
+// two rows. A soft hyphen in the text of the book does not divide a
+// word, and the end of a line is equal to a space.
+function test_search_places(): test.TestOutcome {
+  let body = "<h2>Head</h2><p>one <b>two</b> three</p><p>Two more<br/>li\u{00AD}nes of ex\u{00AD}tra text</p>";
+  let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  return all_of([
+    test.assert_eq(marks(short.searched("two", 0)), "30,68 26x19 0,103 30x19 "),
+    test.assert_eq(marks(short.searched("e t", 0)), "18,68 18x19 "),
+    test.assert_eq(marks(short.searched("more lines", 0)), "34,103 37x19 0,121 33x19 "),
+    test.assert_eq(marks(short.searched("extra", 0)), "56,121 35x19 "),
+    test.assert_eq(marks(short.searched("nes", 0)), "8,121 26x19 "),
+    test.assert_eq(marks(sought(short.searched("head two", 0))), ""),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read book");
   r = r.it("the first page of a book", test_open);
@@ -509,5 +600,8 @@ function main(): i32 {
   r = r.it("the pictures of a chapter", test_pictures);
   r = r.it("documents that the app cannot read", test_faults);
   r = r.it("hyphens in the language of the book", test_hyphens);
+  r = r.it("a search of the text of a book", test_search);
+  r = r.it("a search in the other documents of a book", test_search_steps);
+  r = r.it("the places of a query on a page", test_search_places);
   return r.finish();
 }

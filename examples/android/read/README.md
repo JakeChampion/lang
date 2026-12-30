@@ -12,7 +12,7 @@ uses no WebView.
 | The package, the spine and the table of contents | `std/epub` |
 | The style of each element | `std/css` |
 | The blocks and the text of a document | `std/epub/flow` |
-| The lines and the pages | `std/epub/page`, with `std/typeset` and `std/paragraph` |
+| The lines and the pages, and the places of a text on a page | `std/epub/page`, with `std/typeset` and `std/paragraph` |
 | The hyphens | `std/hyphen` |
 | The glyphs | `std/truetype` |
 | The pictures | `std/png` and `std/jpeg` |
@@ -69,6 +69,23 @@ voice turns the pages, and it stops at the end of the book. `Stop` in
 the bar stops it. The button shows only when the device has a speech
 engine. The voice reads in the language of the device.
 
+`Find` in the bar shows the bar of a search and the keyboard of the
+system. Type a text, and touch the search key of the keyboard. The app
+goes to the first page with that text, from the open page. Each place of
+the text on the page has a colour.
+
+`>` goes to the next page with the text, and `<` goes to the page before
+with it. The line below the page tells when no more pages have the text.
+The pages that you turn to show the places of the text also. `Done` and
+the back key close the search. The keys of a hardware keyboard type in
+the field also, and the Enter key starts the search.
+
+- A letter of ASCII is equal to its other case. Each other character
+  must be the same.
+- The end of a line is equal to a space.
+- A text that starts in one paragraph of a book and ends in the next
+  paragraph is not found.
+
 The app has dark paper when the system uses the dark theme. Text with a
 dark colour then shows in the light ink of the app.
 
@@ -99,22 +116,8 @@ the page in the file.
 - A touch of a link goes to its page, and the back key comes back. A
   browser shows a link to a web page.
 
-`Find` in the bar shows the bar of a search and the keyboard of the
-system. Type a text, and touch the search key of the keyboard. The app
-goes to the first page with that text, from the open page. Each place of
-the text on the page has a colour over it.
-
-`>` goes to the next page
-with the text, and `<` goes to the page before with it. The line below
-the page tells when no more pages have the text. The pages that you turn
-to show the places of the text also. `Done` and the back key close the
-search. The keys of a hardware keyboard type in the field also, and the
-Enter key starts the search.
-
-- A letter of ASCII is equal to its other case. Each other character
-  must be the same.
-- The end of a line is equal to a space. A word that a line breaks with
-  a hyphen is two words.
+A search finds the text of the pages of the file. A word that a line
+breaks with a hyphen is two words for the search.
 
 The voice reads the text of each page, and it goes over a page with no
 text. The lines of the passage that the voice reads have a colour over
@@ -139,7 +142,7 @@ the widths of the 14 standard fonts of PDF.
 
 | File | Contents |
 |---|---|
-| `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. |
+| `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. It looks for the text of a search in the documents of the book. |
 | `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
@@ -156,6 +159,17 @@ has the place of the reader.
 
 `mark` and `at_mark` save and restore a place, and `at_entry` goes to an
 entry of the table of contents.
+
+`searched` gives the reader a query and a direction. The reader goes to
+the nearest page of the open document that has the query. When the open
+document has no such page, `seeks` is true. Each call of `sought` then
+reads the text of one more document. The reader makes the pages only of
+a document that has the query, so the app does not stop for a long
+book.
+
+`found` gives the rectangles of the places on the open page, from
+`boxes` of `std/epub/page`. `missed` tells that the search found no
+page.
 
 The text shows in the fonts of the book. An `@font-face` rule of a
 style sheet names a font file of the book: an OpenType font, or a WOFF
@@ -232,7 +246,7 @@ documentation of `std/epub/page` has the time of each step.
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
-- A search of the text of a book. Bookmarks, and a selection of text.
+- Bookmarks, and a selection of text.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.

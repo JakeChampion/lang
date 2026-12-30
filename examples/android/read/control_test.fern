@@ -566,7 +566,7 @@ function test_access(): test.TestOutcome {
     test.assert_contains(second, "page 2 of 3*|"),
     test.assert_neq(second, first),
     test.assert_eq(again, first),
-    test.assert_starts_with(bar, "Smaller text*|Larger text*|Contents*|The keeper|"),
+    test.assert_starts_with(bar, "Find*|Smaller text*|Larger text*|Contents*|The keeper|"),
     test.assert_eq(larger, 115),
     test.assert_eq(contents, "Contents|The keeper*|The storm*|The morning*|The rules of the keeper*|"),
     test.assert_true(listed),
@@ -620,7 +620,7 @@ function test_aloud(): test.TestOutcome {
   let mark = paint.day().mark;
   let r = touched(shown(sample.book(), ""), 360, 600);
   let mute = read(r);
-  r = voice(touched(touched(r, 216, 50), 360, 600), control.CanSpeak);
+  r = voice(touched(r, 360, 600), control.CanSpeak);
   let none = says(r);
   r = touched(touched(r, 360, 600), 216, 50);
   let first = said(r);
@@ -658,7 +658,7 @@ function test_aloud(): test.TestOutcome {
     test.assert_eq(control.aloud(r.app), -1),
     test.assert_starts_with(third, "0:2/"),
     test.assert_eq(restarted, texts + 1),
-    test.assert_starts_with(bar, "Stop the voice*|Smaller text*|"),
+    test.assert_starts_with(bar, "Find*|Stop the voice*|Smaller text*|"),
     test.assert_eq(hushed, 1),
     test.assert_eq(quiet, restarted),
     test.assert_eq(colored(r, mark, 0, H), 0),
@@ -1073,9 +1073,9 @@ function test_find_keys(): test.TestOutcome {
 }
 
 // The back key closes the search, and it does not close the app. An
-// accessibility service does a search with its clicks. A book has no
-// `Find`, and the keyboard changes nothing while no search shows. With a
-// voice, `Find` is left of the button of the voice.
+// accessibility service does a search with its clicks. The keyboard
+// changes nothing while no search shows. With a voice, `Find` is left
+// of the button of the voice.
 function test_find_controls(): test.TestOutcome {
   let r = touched(touched(shown(fixture.file(), ""), 360, 600), 216, 50);
   r = on(r, android.Text("last"));
@@ -1087,9 +1087,6 @@ function test_find_controls(): test.TestOutcome {
   let left = f"{where(r.app)} {read(r).starts_with("Find")} {count(r.log, "finish")}";
   r = on(on(r, android.Text("page")), android.TextAction(android.ACTION_SEARCH));
   let idle = where(r.app);
-  let book = touched(touched(shown(sample.book(), ""), 360, 600), 216, 50);
-  let plain = f"{read(book).starts_with("Smaller text*|")} {count(book.log, "keyboard ")}";
-  draw.release(book.frame);
   let loud = touched(voice(shown(fixture.file(), ""), control.CanSpeak), 360, 600);
   let both = read(loud);
   draw.release(loud.frame);
@@ -1098,8 +1095,42 @@ function test_find_controls(): test.TestOutcome {
     test.assert_eq(none, "0:3/4 true"),
     test.assert_eq(left, "0:3/4 false 0"),
     test.assert_eq(idle, "0:3/4"),
-    test.assert_eq(plain, "true 0"),
     test.assert_starts_with(both, "Find*|Read aloud*|Smaller text*|Larger text*|Contents*|"),
+  ]);
+}
+
+// A search in a book. The search reads one document of the book for
+// each event, and the app shows the open page while it reads. The app
+// saves the place that the search found, and the places of the text
+// have the colour of the mark. A document that is open has its places
+// at once.
+function test_book_find(): test.TestOutcome {
+  let mark = paint.day().mark;
+  let r = touched(touched(shown(sample.book(), ""), 360, 600), 216, 50);
+  let bar = read(r);
+  r = on(on(on(r, android.Text("Capital")), android.TextAction(android.ACTION_SEARCH)), android.Vsync(0i64));
+  let far = f"{where(r.app)} {control.wait(r.app) >= 0} {colored(r, mark, 0, H)} {read(r).contains("The search is in progress")}";
+  r = ticked(r);
+  let found = f"{where(r.app)} {control.wait(r.app)} {colored(r, mark, 0, H) > 500}";
+  let saved = r.saved.get();
+  r = on(on(on(r, android.Text("watch")), android.TextAction(android.ACTION_SEARCH)), android.Vsync(0i64));
+  let here = f"{where(r.app)} {control.wait(r.app)}";
+  r = ticked(touched(r, 440, 50));
+  let before = where(r.app);
+  for _ in 0..3 {
+    r = ticked(touched(r, 440, 50));
+  }
+  let end = f"{where(r.app)} {read(r).contains("No more pages have this text")}";
+  r = on(touched(r, 664, 50), android.Vsync(0i64));
+  return done(r, [
+    test.assert_starts_with(bar, "Find: *|Page before with the text*|Next page with the text*|Close the search*|"),
+    test.assert_eq(far, "0:0/3 true 0 true"),
+    test.assert_eq(found, "2:1/2 -1 true"),
+    test.assert_starts_with(saved, "100 2 "),
+    test.assert_eq(here, "2:1/2 -1"),
+    test.assert_eq(before, "2:0/2"),
+    test.assert_eq(end, "0:1/3 true"),
+    test.assert_eq(f"{colored(r, mark, 0, H)} {read(r).starts_with("Find")}", "0 false"),
   ]);
 }
 
@@ -1146,6 +1177,7 @@ function main(): i32 {
   r = r.it("the saved page of a PDF file", test_pdf_saved);
   r = r.it("a voice reads a PDF file", test_pdf_aloud);
   r = r.it("a search in a PDF file", test_pdf_find);
+  r = r.it("a search in a book", test_book_find);
   r = r.it("the controls of a search", test_find_controls);
   r = r.it("a search with the keys of a hardware keyboard", test_find_keys);
   r = r.it("a search that takes time", test_find_waits);

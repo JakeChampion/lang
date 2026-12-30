@@ -242,6 +242,35 @@ function spans_of(body: string, row: i32): string {
   return out;
 }
 
+// The rectangles of the first page for the bytes `from` to `to` of the
+// text of the block `block`: the left end, the top, the width and the
+// height of each.
+function boxes_of(css: string, body: string, block: i32, from: i32, to: i32): string {
+  let Some(s) = shaped_of(css, body, 400.0, 400.0) else {
+    return "no document";
+  };
+  let out = "";
+  for b in s.boxes(s.pages(), 0, block, from, to) {
+    out += page_checks.px(b.x) + "," + page_checks.px(b.y) + " " + page_checks.px(b.width) + "x" + page_checks.px(b.height) + " ";
+  }
+  return out;
+}
+
+// A glyph of the test font is 10 pixels wide, and a space is 5 pixels
+// wide. A range in two runs is one rectangle. A range in two rows has a
+// rectangle for each row. A block with no text has no rectangle.
+function test_boxes(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab <a href='x'>cd</a> ef</p>", 0, 3, 5), "25,0 20x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab <a href='x'>cd</a> ef</p>", 0, 1, 7), "10,0 50x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab <a href='x'>cd</a> ef</p>", 0, 0, 8), "0,0 70x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab cd</p><p>ef</p>", 1, 5, 7), "0,20 20x20 "),
+    test.assert_eq(boxes_of("p{margin:0;width:20px}", "<p>ab cd</p>", 0, 1, 4), "10,0 10x20 0,20 10x20 "),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab</p><hr/>", 1, 0, 2), ""),
+    test.assert_eq(boxes_of("p{margin:0}", "<p>ab</p>", 0, 2, 2) + boxes_of("p{margin:0}", "<p>ab</p>", 4, 0, 2) + boxes_of("p{margin:0}", "<p>ab</p>", -1, 0, 2), ""),
+  ]);
+}
+
 function test_spans(): test.TestOutcome {
   return all_of([
     test.assert_eq(spans_of("<p>ab <a href='x'>cd</a> ef</p>", 0), "0:0-20 1(x):25-45 2:50-70 "),
@@ -528,6 +557,7 @@ function main(): i32 {
   r = r.it("the weight and the slope of a font", test_weights);
   r = r.it("the glyphs of a row", test_ink);
   r = r.it("the parts of a row", test_spans);
+  r = r.it("the rectangles of a range of text", test_boxes);
   r = r.it("text that does not wrap, and hyphens", test_text);
   r = r.it("the size of a picture", test_pictures);
   r = r.it("the text of a row", test_words);

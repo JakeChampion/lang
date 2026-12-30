@@ -42,6 +42,8 @@ A picture in a line is a glyph also. Its glyph number is negative: -1 is the pic
 
 `spans(pages, row)` gives the parts of a row that have one run each, with the left end and the right end of each part. A program uses them for an underline and to find the link at a place.
 
+`boxes(pages, k, block, from, to)` gives the rectangles of the page `k` that have a range of the bytes of `Flow.text` in one block. A program uses them to mark a text that a person looks for.
+
 `words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
 
 ### Places in the book
@@ -81,7 +83,8 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 - A marker of a list item ends a quarter of its font size before the edge of the text of its block. It is in the font of the block.
 - A part of `spans` starts at its first glyph and ends at the end of its last glyph. A space at the start or at the end of a run is not in the part of the run.
 - `shape_again` gives the result of `shape`. It uses the text of the old result for a block only when the block, its runs and its styles did not change.
-- `place` and `page_at` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
+- A rectangle of `boxes` starts at its first glyph and ends at the end of its last glyph. It has the height of its row. A range in two rows has one rectangle for each row. Text from right to left in a row from left to right can give more than one rectangle for a row.
+- `place`, `page_at` and `boxes` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
 - A document always has one page or more. A flow with no block has one page with no row.
 
 ## Speed
@@ -1711,6 +1714,66 @@ pub function (s: Shaped) spans(p: Pages, row: i32): Span[] {
 }
 ```
 
+## The places of a range of text
+
+A reader marks the text that a person looks for. `boxes` gives the rectangles of a range of the bytes of a block on one page. Each glyph of a row has the byte of the text that it is from. A rectangle has the glyphs of the range that follow one another in the row.
+
+```fern
+<<marks>>=
+// A rectangle of a page. The lengths are in units.
+pub struct Box { x: i32, y: i32, width: i32, height: i32 }
+
+// The parts of the row `row` whose glyphs are from the bytes `from` to
+// `to` of the text of the block of the row. A part is its left end and
+// its right end. Glyphs that follow one another are one part.
+function (s: Shaped) reaches(p: Pages, row: i32, from: i32, to: i32): (i32, i32)[] {
+  let block = p.block[row];
+  let out: (i32, i32)[] = [];
+  if (p.line[row] < 0 || s.text_of[block] < 0) {
+    return out;
+  }
+  let line = p.lines[p.first[block] + p.line[row]];
+  if (line.to <= from || line.from >= to) {
+    return out;
+  }
+  let g = s.texts[s.text_of[block]].glyphs(line);
+  let i = s.ink(p, row);
+  let skip = i.glyphs.len() - g.glyphs.len();
+  let open = false;
+  for k in 0..g.glyphs.len() {
+    let inside = g.offsets[k] >= from && g.offsets[k] < to;
+    let (left, right) = (i.xs[skip + k], s.right_of(i, skip + k));
+    if (inside && open) {
+      let last = out[out.len() - 1];
+      out = out.with(out.len() - 1, (last.0.min(left), last.1.max(right)));
+    } else if (inside) {
+      out = out.append((left, right.max(left)));
+    }
+    open = inside;
+  }
+  return out;
+}
+
+// The rectangles of the page `k` of `p` that have the bytes `from` to
+// `to` of `Flow.text`. The bytes are in the block `block`. A page that
+// is not there has no rectangle, and a block with no text has none.
+pub function (s: Shaped) boxes(p: Pages, k: i32, block: i32, from: i32, to: i32): Box[] {
+  let out: Box[] = [];
+  if (k < 0 || k >= p.count() || block < 0 || block >= s.text_of.len() || s.text_of[block] < 0) {
+    return out;
+  }
+  let (lo, hi) = (s.byte_in(block, from), s.byte_in(block, to));
+  for row in p.starts[k]..p.starts[k + 1] {
+    if (p.block[row] == block) {
+      for part in s.reaches(p, row, lo, hi) {
+        out = out.append(Box { x: part.0, y: p.y[row], width: part.1 - part.0, height: p.height[row] });
+      }
+    }
+  }
+  return out;
+}
+```
+
 ## The module
 
 ```fern
@@ -1744,4 +1807,5 @@ import "std/utf8";
 <<fill>>
 <<readers>>
 <<ink>>
+<<marks>>
 ```
