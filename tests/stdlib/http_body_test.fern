@@ -6,10 +6,10 @@ import "std/string";
 
 function test_text_body(): test.TestOutcome {
   let resp = http.ok("hello");
-  if (resp.body_len() != 5) {
+  if resp.body_len() != 5 {
     return test.fail("len: " + resp.body_len().to_string());
   }
-  if (!http.serialize_response(resp).ends_with("\r\n\r\nhello")) {
+  if !http.serialize_response(resp).ends_with("\r\n\r\nhello") {
     return test.fail("wire: " + http.serialize_response(resp));
   }
   return testing.assert_body(resp, "hello");
@@ -18,10 +18,10 @@ function test_text_body(): test.TestOutcome {
 function test_bytes_body(): test.TestOutcome {
   let bs: u8[] = [104u8, 105u8];
   let resp = http.bytes(201, bs);
-  if (resp.body_len() != 2) {
+  if resp.body_len() != 2 {
     return test.fail("len: " + resp.body_len().to_string());
   }
-  if (resp.body_bytes().len() != 2) {
+  if resp.body_bytes().len() != 2 {
     return test.fail("bytes: " + resp.body_bytes().len().to_string());
   }
   return testing.assert_body(resp, "hi");
@@ -31,14 +31,14 @@ function test_stream_body_from_its_cursor(): test.TestOutcome {
   let s = stream.from_bytes("skip me".bytes());
   let taken: (u8[], ByteStream) = s.read_n(5);
   let resp = http.stream(200, taken.1);
-  if (resp.body_len() != 2) {
+  if resp.body_len() != 2 {
     return test.fail("len: " + resp.body_len().to_string());
   }
   return testing.assert_body(resp, "me");
 }
 
 function scratch(name: string): string {
-  match (temp_dir("fern_http_body")) {
+  match temp_dir("fern_http_body") {
     Ok(dir) => {
       return dir + "/" + name;
     },
@@ -51,24 +51,24 @@ function scratch(name: string): string {
 
 function test_file_body_is_read_by_the_loop(): test.TestOutcome {
   let path = scratch("present.txt");
-  match (write_file(path, "from a file")) {
+  match write_file(path, "from a file") {
     Ok(v) => {},
     Err(e) => {
       return test.fail("write_file failed");
     }
   }
   let resp = http.file(path);
-  if (resp.body_len() != 0) {
+  if resp.body_len() != 0 {
     return test.fail("a file body has no length before the loop reads it");
   }
-  if (resp.body_text_lossy() != "") {
+  if resp.body_text_lossy() != "" {
     return test.fail("a file body is not read by the handler");
   }
   let whole = http.materialize(resp);
-  if (whole.status != 200) {
+  if whole.status != 200 {
     return test.fail("status: " + whole.status.to_string());
   }
-  if (whole.body_len() != 11) {
+  if whole.body_len() != 11 {
     return test.fail("len: " + whole.body_len().to_string());
   }
   return testing.assert_body(whole, "from a file");
@@ -76,14 +76,14 @@ function test_file_body_is_read_by_the_loop(): test.TestOutcome {
 
 function test_a_missing_file_is_a_404(): test.TestOutcome {
   let resp = http.materialize(http.file(scratch("missing.txt")));
-  if (resp.status != 404) {
+  if resp.status != 404 {
     return test.fail("status: " + resp.status.to_string());
   }
   return testing.assert_body(resp, "Not Found");
 }
 
 function three_chunks(i: i32): Option[u8[]] {
-  if (i >= 3) {
+  if i >= 3 {
     return None;
   }
   return Some(("c" + i.to_string()).bytes());
@@ -91,10 +91,10 @@ function three_chunks(i: i32): Option[u8[]] {
 
 function test_a_chunks_body_reads_as_its_chunks_joined(): test.TestOutcome {
   let resp = http.chunks(200, three_chunks);
-  if (resp.body_len() != 6) {
+  if resp.body_len() != 6 {
     return test.fail("len: " + resp.body_len().to_string());
   }
-  if (!http.serialize_response(resp).ends_with("\r\n\r\nc0c1c2")) {
+  if !http.serialize_response(resp).ends_with("\r\n\r\nc0c1c2") {
     return test.fail("wire: " + http.serialize_response(resp));
   }
   return testing.assert_body(resp, "c0c1c2");

@@ -115,7 +115,7 @@ pub function with_codec(s: Session, codec: i32): Session {
 }
 
 pub function connected(s: Session): bool {
-  match (s.state) {
+  match s.state {
     Listening => {
       return true;
     },
@@ -132,7 +132,7 @@ pub function connected(s: Session): bool {
 }
 
 pub function transmitting(s: Session): bool {
-  match (s.state) {
+  match s.state {
     Transmitting => {
       return true;
     },
@@ -143,7 +143,7 @@ pub function transmitting(s: Session): bool {
 }
 
 pub function state_name(s: State): string {
-  match (s) {
+  match s {
     Idle => {
       return "IDLE";
     },
@@ -179,7 +179,7 @@ pub function state_name(s: State): string {
 
 // The next session and its actions after event `e` at time `now`.
 pub function step(s: Session, e: Event, now: i64): (Session, Action[]) {
-  match (e) {
+  match e {
     Start(mode) => {
       return start(s, mode);
     },
@@ -221,7 +221,7 @@ pub function step(s: Session, e: Event, now: i64): (Session, Action[]) {
 }
 
 function start(s: Session, mode: Mode): (Session, Action[]) {
-  match (s.state) {
+  match s.state {
     Idle => {},
     Failed => {},
     _ => {
@@ -229,7 +229,7 @@ function start(s: Session, mode: Mode): (Session, Action[]) {
     }
   }
   let next = Discovering;
-  match (mode) {
+  match mode {
     Internet => {
       next = Joining;
     },
@@ -239,7 +239,7 @@ function start(s: Session, mode: Mode): (Session, Action[]) {
 }
 
 function found(s: Session): (Session, Action[]) {
-  match (s.state) {
+  match s.state {
     Discovering => {
       return (Session { ...s, state: Connecting }, []);
     },
@@ -253,7 +253,7 @@ function found(s: Session): (Session, Action[]) {
 }
 
 function up(s: Session, controller: bool, me: i32, peer: i32, id: i64, now: i64): (Session, Action[]) {
-  match (s.state) {
+  match s.state {
     Connecting => {},
     Discovering => {},
     Joining => {},
@@ -266,7 +266,7 @@ function up(s: Session, controller: bool, me: i32, peer: i32, id: i64, now: i64)
 }
 
 function authenticated(s: Session, now: i64): (Session, Action[]) {
-  match (s.state) {
+  match s.state {
     Authenticating => {},
     _ => {
       return (s, []);
@@ -278,21 +278,21 @@ function authenticated(s: Session, now: i64): (Session, Action[]) {
 
 function ptt_down(s: Session, now: i64): (Session, Action[]) {
   let t = Session { ...s, held: true };
-  match (s.state) {
+  match s.state {
     Listening => {},
     _ => {
       return (t, []);
     }
   }
-  if (!s.peer_ready) {
+  if !s.peer_ready {
     return (s, [Notice("wait for the other phone to confirm the code")]);
   }
-  if (s.receiving) {
+  if s.receiving {
     return (t, [Notice("the peer is talking")]);
   }
   let request = s.next_request;
   t = Session { ...t, state: Requesting, request: request, request_at: now, next_request: request + 1 };
-  if (s.controller) {
+  if s.controller {
     return grant_self(t, now);
   }
   return (t, [Send(protocol.PttRequest(s.id, s.me, request, now))]);
@@ -300,7 +300,7 @@ function ptt_down(s: Session, now: i64): (Session, Action[]) {
 
 // The controller takes the floor for its own request.
 function grant_self(s: Session, now: i64): (Session, Action[]) {
-  if (s.owner != 0 && s.owner != s.me && now < s.owner_until) {
+  if s.owner != 0 && s.owner != s.me && now < s.owner_until {
     return (Session { ...s, state: Listening, request: 0 }, [Notice("the peer is talking")]);
   }
   let until = now + LEASE_MS as i64;
@@ -311,7 +311,7 @@ function grant_self(s: Session, now: i64): (Session, Action[]) {
 // Stops this side's request or transmission, and gives the floor back.
 function stop_talking(s: Session, acts: Action[]): (Session, Action[]) {
   let request = s.request;
-  match (s.state) {
+  match s.state {
     Transmitting => {
       acts = acts.append(Capture(false));
     },
@@ -321,7 +321,7 @@ function stop_talking(s: Session, acts: Action[]): (Session, Action[]) {
     }
   }
   let t = Session { ...s, state: Listening, request: 0, request_at: 0 as i64, lease_until: 0 as i64 };
-  if (s.controller && s.owner == s.me) {
+  if s.controller && s.owner == s.me {
     t = Session { ...t, owner: 0, owner_request: 0 };
   }
   return (t, acts.append(Send(protocol.PttRelease(request))));
@@ -339,12 +339,12 @@ function refuse(s: Session, reason: i32, why: string): (Session, Action[]) {
 }
 
 function received(s: Session, m: protocol.Message, now: i64): (Session, Action[]) {
-  match (m) {
+  match m {
     protocol.Hello(version, _, codec, _) => {
-      if (version != protocol.VERSION) {
+      if version != protocol.VERSION {
         return refuse(s, protocol.REASON_VERSION, "the peer runs another protocol version");
       }
-      if (codec != s.codec) {
+      if codec != s.codec {
         return refuse(s, protocol.REASON_CODEC, "the peer uses another audio codec");
       }
       return (s, []);
@@ -356,10 +356,10 @@ function received(s: Session, m: protocol.Message, now: i64): (Session, Action[]
       return granted(s, request, owner, lease, now);
     },
     protocol.PttDeny(request, _) => {
-      if (request != s.request) {
+      if request != s.request {
         return (s, []);
       }
-      match (s.state) {
+      match s.state {
         Requesting => {
           return (Session { ...s, state: Listening, request: 0, receiving: true, receiving_until: now + LEASE_MS as i64 }, [Notice("the peer is talking")]);
         },
@@ -395,11 +395,11 @@ function received(s: Session, m: protocol.Message, now: i64): (Session, Action[]
 
 // The controller decides a request from the peer.
 function request_from_peer(s: Session, id: i64, participant: i32, request: i32, now: i64): (Session, Action[]) {
-  if (!s.controller || participant != s.peer || id != s.id || !connected(s)) {
+  if !s.controller || participant != s.peer || id != s.id || !connected(s) {
     return (s, []);
   }
   let free = s.owner == 0 || now >= s.owner_until || s.owner == participant;
-  if (!free) {
+  if !free {
     return (s, [Send(protocol.PttDeny(request, s.owner))]);
   }
   let t = Session { ...s, owner: participant, owner_request: request, owner_until: now + LEASE_MS as i64, receiving: true };
@@ -409,12 +409,12 @@ function request_from_peer(s: Session, id: i64, participant: i32, request: i32, 
 // A grant from the controller: for this side's request, or a notice that the
 // peer took the floor.
 function granted(s: Session, request: i32, owner: i32, lease: i32, now: i64): (Session, Action[]) {
-  if (s.controller) {
+  if s.controller {
     return (s, []);
   }
-  if (owner != s.me) {
+  if owner != s.me {
     let until = now + clamp_lease(lease) as i64;
-    match (s.state) {
+    match s.state {
       Transmitting => {
         let (t, acts) = stop_talking(s, []);
         return (Session { ...t, receiving: true, receiving_until: until }, acts.append(Notice("the floor went to the peer")));
@@ -427,20 +427,20 @@ function granted(s: Session, request: i32, owner: i32, lease: i32, now: i64): (S
       }
     }
   }
-  if (request != s.request) {
+  if request != s.request {
     // An old reply can refer to the still-active grant during a renewal.
     // Releasing it here could let the controller start a second speaker.
-    if (transmitting(s)) {
+    if transmitting(s) {
       return (s, []);
     }
     return (s, [Send(protocol.PttRelease(request))]);
   }
   let until = s.request_at + lease as i64;
-  if (lease <= 0 || lease > LEASE_MS || now >= until) {
+  if lease <= 0 || lease > LEASE_MS || now >= until {
     let (t, acts) = stop_talking(s, []);
     return (t, acts.append(Notice("the floor grant expired")));
   }
-  match (s.state) {
+  match s.state {
     Requesting => {
       return (Session { ...s, state: Transmitting, lease_until: until, next_renew: now + RENEW_MS as i64, receiving: false }, [Capture(true)]);
     },
@@ -454,18 +454,18 @@ function granted(s: Session, request: i32, owner: i32, lease: i32, now: i64): (S
 }
 
 function clamp_lease(lease: i32): i32 {
-  if (lease < 0) {
+  if lease < 0 {
     return 0;
   }
-  if (lease > LEASE_MS) {
+  if lease > LEASE_MS {
     return LEASE_MS;
   }
   return lease;
 }
 
 function released(s: Session, request: i32): (Session, Action[]) {
-  if (s.controller) {
-    if (s.owner == s.peer && s.owner_request == request) {
+  if s.controller {
+    if s.owner == s.peer && s.owner_request == request {
       return (Session { ...s, owner: 0, owner_request: 0, receiving: false }, []);
     }
     return (s, []);
@@ -474,26 +474,26 @@ function released(s: Session, request: i32): (Session, Action[]) {
 }
 
 function tick(s: Session, now: i64): (Session, Action[]) {
-  if (!connected(s)) {
+  if !connected(s) {
     return (s, []);
   }
-  if (!s.peer_ready) {
+  if !s.peer_ready {
     return wait_for_peer(s, now);
   }
-  if (now - s.last_heard >= PEER_TIMEOUT_MS as i64) {
+  if now - s.last_heard >= PEER_TIMEOUT_MS as i64 {
     return lost(s, "the peer stopped answering");
   }
   let t = s;
   let acts: Action[] = [];
-  if (now >= t.next_heartbeat) {
+  if now >= t.next_heartbeat {
     acts = acts.append(Send(protocol.Heartbeat(t.id, t.heartbeat_seq)));
     t = Session { ...t, heartbeat_seq: t.heartbeat_seq + 1, next_heartbeat: now + HEARTBEAT_MS as i64 };
   }
-  if (t.controller && t.owner == t.peer && now >= t.owner_until) {
+  if t.controller && t.owner == t.peer && now >= t.owner_until {
     t = Session { ...t, owner: 0, owner_request: 0, receiving: false };
     acts = acts.append(Send(protocol.PttRelease(s.owner_request)));
   }
-  if (!t.controller && t.receiving && now >= t.receiving_until) {
+  if !t.controller && t.receiving && now >= t.receiving_until {
     t = Session { ...t, receiving: false };
   }
   let (r, ask) = ask_again(t, acts, now);
@@ -503,10 +503,10 @@ function tick(s: Session, now: i64): (Session, Action[]) {
 // The peer has not confirmed the string, or its messages were lost: the
 // Hello goes again in place of each heartbeat.
 function wait_for_peer(s: Session, now: i64): (Session, Action[]) {
-  if (now - s.last_heard >= CONFIRM_TIMEOUT_MS as i64) {
+  if now - s.last_heard >= CONFIRM_TIMEOUT_MS as i64 {
     return end(s, Failed, "the other phone did not confirm the code");
   }
-  if (now < s.next_heartbeat) {
+  if now < s.next_heartbeat {
     return (s, []);
   }
   let hello = protocol.Hello(protocol.VERSION, s.id, s.codec, 0);
@@ -515,13 +515,13 @@ function wait_for_peer(s: Session, now: i64): (Session, Action[]) {
 
 // A floor request with no reply goes again as a new request.
 function ask_again(s: Session, acts: Action[], now: i64): (Session, Action[]) {
-  match (s.state) {
+  match s.state {
     Requesting => {},
     _ => {
       return (s, acts);
     }
   }
-  if (s.controller || now < s.request_at + RENEW_MS as i64) {
+  if s.controller || now < s.request_at + RENEW_MS as i64 {
     return (s, acts);
   }
   let request = s.next_request;
@@ -532,21 +532,21 @@ function ask_again(s: Session, acts: Action[], now: i64): (Session, Action[]) {
 // A speaker renews its lease while it transmits, and stops when the lease
 // ends with no renewal.
 function renew(s: Session, acts: Action[], now: i64): (Session, Action[]) {
-  match (s.state) {
+  match s.state {
     Transmitting => {},
     _ => {
       return (s, acts);
     }
   }
-  if (now >= s.lease_until) {
+  if now >= s.lease_until {
     let (t, stopped) = stop_talking(s, acts);
     return (t, stopped.append(Notice("the floor lease ended")));
   }
-  if (now < s.next_renew) {
+  if now < s.next_renew {
     return (s, acts);
   }
   let t = Session { ...s, next_renew: now + RENEW_MS as i64 };
-  if (s.controller) {
+  if s.controller {
     // The grant tells the peer that the lease goes on.
     let until = now + LEASE_MS as i64;
     return (Session { ...t, owner_until: until, lease_until: until }, acts.append(Send(protocol.PttGrant(s.owner_request, s.me, LEASE_MS))));
@@ -567,15 +567,15 @@ function started(s: Session): bool {
 
 // The transport went down, also during the key exchange.
 function lost(s: Session, why: string): (Session, Action[]) {
-  let pairing = match (s.state) {
+  let pairing = match s.state {
     Connecting => true,
     _ => false,
   };
-  if (!pairing && !started(s)) {
+  if !pairing && !started(s) {
     return (s, []);
   }
   let acts: Action[] = [];
-  if (transmitting(s)) {
+  if transmitting(s) {
     acts = acts.append(Capture(false));
   }
   let t = Session { ...s, state: Reconnecting, request: 0, owner: 0, owner_request: 0, receiving: false, lease_until: 0 as i64 };
@@ -584,7 +584,7 @@ function lost(s: Session, why: string): (Session, Action[]) {
 
 // The peer said bye: the session ends, and it does not reconnect.
 function left(s: Session): (Session, Action[]) {
-  if (!started(s)) {
+  if !started(s) {
     return (s, []);
   }
   return end(s, Idle, "the peer left");
@@ -592,7 +592,7 @@ function left(s: Session): (Session, Action[]) {
 
 function end(s: Session, state: State, why: string): (Session, Action[]) {
   let acts: Action[] = [];
-  if (transmitting(s)) {
+  if transmitting(s) {
     acts = acts.append(Capture(false));
   }
   return (Session { ...new(), state: state, next_request: s.next_request }, acts.append(Notice(why)));
@@ -600,10 +600,10 @@ function end(s: Session, state: State, why: string): (Session, Action[]) {
 
 function leave(s: Session): (Session, Action[]) {
   let acts: Action[] = [];
-  if (transmitting(s)) {
+  if transmitting(s) {
     acts = acts.append(Capture(false));
   }
-  if (connected(s)) {
+  if connected(s) {
     acts = acts.append(Send(protocol.Bye(protocol.REASON_LEAVE)));
   }
   return (Session { ...new(), next_request: s.next_request }, acts);

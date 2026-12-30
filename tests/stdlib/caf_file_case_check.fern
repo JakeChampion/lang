@@ -10,7 +10,7 @@ pub function run(shard: i32): test.TestOutcome {
   let vectors = caf_vectors.vectors();
   let visited = 0;
   for i in 0..vectors.len() {
-    if (i % 4 != shard) {
+    if i % 4 != shard {
       continue;
     }
     let vector = vectors[i];
@@ -27,7 +27,7 @@ pub function run(shard: i32): test.TestOutcome {
     }
     visited += 1;
   }
-  if (visited == 0) {
+  if visited == 0 {
     return test.fail("empty conformance shard");
   }
   return test.pass();

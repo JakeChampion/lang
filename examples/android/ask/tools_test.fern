@@ -13,10 +13,10 @@ import "./websearch";
 
 function used(text: string): string {
   let calls = chat.calls(text);
-  if (calls.len() == 0) {
+  if calls.len() == 0 {
     return "no call";
   }
-  return match (tools.use_of(calls[0])) {
+  return match tools.use_of(calls[0]) {
     Some(u) => u.name + ":" + u.text + ":" + tools.label(u),
     None => "no use",
   };
@@ -50,7 +50,7 @@ function test_uses(): test.TestOutcome {
 function test_sources(): test.TestOutcome {
   let found: websearch.Found[] = [];
   for i in 0..7 {
-    found = found.append(websearch.Found { title: "T" + i.to_string(), site: "s.example", text: "Text.", link: if (i == 1) { "" } else { "https://s.example/" + i.to_string() } });
+    found = found.append(websearch.Found { title: "T" + i.to_string(), site: "s.example", text: "Text.", link: if i == 1 { "" } else { "https://s.example/" + i.to_string() } });
   }
   let o = tools.searched(Some(found));
   let links: string[] = [];
@@ -150,7 +150,7 @@ function noted_as(who: tools.Person, u: tools.Use): string {
   let Some(n) = tools.noted(who, u) else {
     return "none";
   };
-  let back = match (n.change) {
+  let back = match n.change {
     Some(c) => tools.undone(n.who, c).facts.join(";"),
     None => "no change",
   };
@@ -168,8 +168,8 @@ function test_corrections(): test.TestOutcome {
     full = tools.learned(full, "Fact " + i.to_string());
   }
   let last = tools.noted(full, tools.Use { name: tools.REMEMBER, text: "New", about: "" });
-  let kept = match (last) {
-    Some(n) => match (n.change) {
+  let kept = match last {
+    Some(n) => match n.change {
       Some(c) => n.who.facts[0] + "," + tools.undone(n.who, c).facts[0] + "," + tools.undone(n.who, c).facts.len().to_string(),
       None => "",
     },
@@ -206,7 +206,7 @@ function test_corrections(): test.TestOutcome {
 }
 
 function step(n: talk.Next): string {
-  return match (n) {
+  return match n {
     talk.Answer(text) => text,
     talk.Use(u) => "use " + u.name + " " + u.text,
     talk.Continue(text) => "continue " + text,

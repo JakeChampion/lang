@@ -182,15 +182,15 @@ import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     // req.path is path+query; anchor it against a host so url.parse
     // has something to chew on.
-    match (url.parse("http://x.local" + req.path)) {
+    match url.parse("http://x.local" + req.path) {
         Err(_) => { return http.bad_request("bad URL\n"); },
         Ok(u) => {
             let q: Map[string, string[]] = url.query_parse(u.query);
             let out: json.JsonObject = json.object();
             out = out.insert("path", JString(u.path));
-            match (q.get("q")) {
+            match q.get("q") {
                 Some(vs) => {
-                    if (vs.len() > 0) { out = out.insert("q", JString(vs[0])); }
+                    if vs.len() > 0 { out = out.insert("q", JString(vs[0])); }
                 },
                 None => {}
             }
@@ -226,7 +226,7 @@ function init(plat: platform.Platform): (serve.Config, Map[string, i32]) {
 function handle(hits: Map[string, i32], req: HttpRequest,
                 plat: platform.Platform): (Map[string, i32], HttpResponse) {
     let n: i32 = 1;
-    match (hits.get(req.path)) {
+    match hits.get(req.path) {
         Some(prev) => { n = prev + 1; },
         None => {}
     }
@@ -355,7 +355,7 @@ function main(): i32 {
   let plat: sim_platform.SimPlatform = sim_platform.new(d, n);
   if let Ok(r) = api.routes[sim_platform.SimPlatform]() {
     let first: i32 = r.handle(http.request("GET", "/users/7"), plat).status;
-    if (first == 502 && r.handle(http.request("GET", "/users/7"), plat).status == 200) {
+    if first == 502 && r.handle(http.request("GET", "/users/7"), plat).status == 200 {
       return 0;
     }
   }

@@ -21,7 +21,7 @@ function test_initial_keys(): test.TestOutcome {
 function zeros(n: i32): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(0 as u8);
     i += 1;
   }
@@ -37,9 +37,9 @@ function client_packet(): string {
 }
 
 function opened(wire: u8[], k: packet.Keys, largest: i64): string {
-  match (packet.parse(wire, 0, 8)) {
+  match packet.parse(wire, 0, 8) {
     Ok(h) => {
-      match (packet.open(wire, h, k, largest)) {
+      match packet.open(wire, h, k, largest) {
         Ok(o) => {
           return "dcid " + hex.encode(h.dcid) + " scid " + hex.encode(h.scid) + " end " + h.end.to_string() + " pn " + o.pn.to_string() + " payload " + o.payload.len().to_string() + " reserved " + o.reserved_ok.to_string();
         },
@@ -75,9 +75,9 @@ function test_chacha20_short(): test.TestOutcome {
   let k = packet.keys(keyschedule.ChaCha20Poly1305Sha256, __codec_bytes(hex.decode("9ac312a7f877468ebe69422748ad00a15443f18203a07d6060f688f30f21632b")));
   let sealed = packet.seal_short([], 654360564 as i64, 3, false, false, [1 as u8], k);
   let back = "";
-  match (packet.parse(sealed, 0, 0)) {
+  match packet.parse(sealed, 0, 0) {
     Ok(h) => {
-      match (packet.open(sealed, h, k, 654360563 as i64)) {
+      match packet.open(sealed, h, k, 654360563 as i64) {
         Ok(o) => {
           back = o.pn.to_string() + " " + hex.encode(o.payload);
         },
@@ -96,7 +96,7 @@ function test_chacha20_short(): test.TestOutcome {
 function test_retry(): test.TestOutcome {
   let r = packet.retry([], __codec_bytes(hex.decode("f067a5502a4262b5")), dcid(), "token".bytes());
   let got = hex.encode(r) + " " + packet.retry_valid(r, dcid()).to_string() + " " + packet.retry_valid(r, __codec_bytes(hex.decode("8394c8f03e515709"))).to_string();
-  match (packet.parse(r, 0, 8)) {
+  match packet.parse(r, 0, 8) {
     Ok(h) => {
       got = got + " | " + unsafe { string_from_bytes_unchecked(h.token) } + " " + hex.encode(h.tag) + " " + hex.encode(h.scid);
     },
@@ -115,13 +115,13 @@ function test_packet_numbers(): test.TestOutcome {
 function test_version_negotiation(): test.TestOutcome {
   let probe = __codec_bytes(hex.decode("c0" + "1a2a3a4a" + "04" + "01020304" + "02" + "0506" + "0000000000000000000000000000000000000000"));
   let got = "";
-  match (packet.parse(probe, 0, 8)) {
+  match packet.parse(probe, 0, 8) {
     Ok(h) => {
       let vn = packet.version_negotiation(h);
       got = hex.encode(vn);
-      match (packet.parse(vn, 0, 8)) {
+      match packet.parse(vn, 0, 8) {
         Ok(back) => {
-          match (back.kind) {
+          match back.kind {
             packet.VersionNegotiation => {
               got = got + " offers " + back.versions[0].to_string() + " to " + hex.encode(back.dcid);
             },
@@ -149,12 +149,12 @@ function test_coalesced(): test.TestOutcome {
   let b = packet.seal_long(packet.Long { kind: packet.Handshake, dcid: dcid(), scid: __codec_bytes(hex.decode("0102")), token: [], pn: 7 as i64, pn_len: 1 }, [1 as u8, 1 as u8], kh);
   let datagram = a.concat(b);
   let got = "";
-  match (packet.parse(datagram, 0, 8)) {
+  match packet.parse(datagram, 0, 8) {
     Ok(h1) => {
       got = h1.end.to_string();
-      match (packet.parse(datagram, h1.end, 8)) {
+      match packet.parse(datagram, h1.end, 8) {
         Ok(h2) => {
-          match (packet.open(datagram, h2, kh, 6 as i64)) {
+          match packet.open(datagram, h2, kh, 6 as i64) {
             Ok(o) => {
               got = got + " handshake pn " + o.pn.to_string() + " " + hex.encode(o.payload) + " end " + h2.end.to_string();
             },
@@ -181,9 +181,9 @@ function test_key_update(): test.TestOutcome {
   let sealed = packet.seal_short(__codec_bytes(hex.decode("aabb")), 9 as i64, 1, true, false, [1 as u8, 1 as u8, 1 as u8], k1);
   let with_new = "";
   let with_old = "";
-  match (packet.parse(sealed, 0, 2)) {
+  match packet.parse(sealed, 0, 2) {
     Ok(h) => {
-      match (packet.open(sealed, h, k1, 8 as i64)) {
+      match packet.open(sealed, h, k1, 8 as i64) {
         Ok(o) => {
           with_new = o.pn.to_string() + " phase " + o.key_phase.to_string();
         },
@@ -191,7 +191,7 @@ function test_key_update(): test.TestOutcome {
           with_new = e.message();
         }
       }
-      match (packet.open(sealed, h, k0, 8 as i64)) {
+      match packet.open(sealed, h, k0, 8 as i64) {
         Ok(_) => {
           with_old = "opened";
         },
@@ -213,7 +213,7 @@ function test_malformed(): test.TestOutcome {
   let got = "";
   let cases: string[] = ["", "00", "80", "c000000001", "c0000000011500", "c000000001080102030405060708", "c0000000010000004005", "c0000000010000000100", "f00000000100000102"];
   for c in cases {
-    match (packet.parse(__codec_bytes(hex.decode(c)), 0, 8)) {
+    match packet.parse(__codec_bytes(hex.decode(c)), 0, 8) {
       Ok(h) => {
         got = got + "ok end " + h.end.to_string() + ";";
       },
@@ -227,13 +227,13 @@ function test_malformed(): test.TestOutcome {
 
 function test_error_kinds(): test.TestOutcome {
   let got = "";
-  match (packet.parse([], 0, 8)) {
+  match packet.parse([], 0, 8) {
     Ok(h) => {
       got = "parsed";
     },
     Err(e) => {
       let message = e.message();
-      match (e) {
+      match e {
         packet.PacketCutShort(what) => {
           got = what;
         },
@@ -247,14 +247,14 @@ function test_error_kinds(): test.TestOutcome {
   let sealed = packet.seal_short([], 654360564 as i64, 3, false, false, [1 as u8], k);
   let last = sealed.len() - 1;
   let bad = sealed.with(last, (sealed[last] as i32 ^ 1) as u8);
-  match (packet.parse(bad, 0, 0)) {
+  match packet.parse(bad, 0, 0) {
     Ok(h) => {
-      match (packet.open(bad, h, k, 654360563 as i64)) {
+      match packet.open(bad, h, k, 654360563 as i64) {
         Ok(o) => {
           got += " opened";
         },
         Err(e) => {
-          match (e) {
+          match e {
             packet.PacketUndecryptable => {
               got += " undecryptable";
             },
@@ -289,7 +289,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

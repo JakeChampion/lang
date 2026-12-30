@@ -10,7 +10,7 @@ function module_has_default_params(mod: ast.Module): bool {
   for fi in 0..mod.funcs.len() {
     let ps = mod.funcs[fi].params;
     for pi in 0..ps.len() {
-      if (ps[pi].has_default) {
+      if ps[pi].has_default {
         return true;
       }
     }
@@ -26,7 +26,7 @@ pub function free_funcs(funcs: ast.FuncDecl[]): FreeFuncs {
   let names: string[] = [];
   let at: i32[] = [];
   for i in 0..funcs.len() {
-    if (funcs[i].receiver_type.len() == 0) {
+    if funcs[i].receiver_type.len() == 0 {
       names = names.append(funcs[i].name);
       at = at.append(i);
     }
@@ -36,7 +36,7 @@ pub function free_funcs(funcs: ast.FuncDecl[]): FreeFuncs {
 
 function (ff: FreeFuncs) params_of(name: string): ast.ParamDecl[] {
   let k = ff.names.find(name);
-  if (k < 0) {
+  if k < 0 {
     let none: ast.ParamDecl[] = [];
     return none;
   }
@@ -45,7 +45,7 @@ function (ff: FreeFuncs) params_of(name: string): ast.ParamDecl[] {
 
 function fda_args_have_named(args: ast.Expr[]): bool {
   for i in 0..args.len() {
-    if (parser.is_named_marker(args[i])) {
+    if parser.is_named_marker(args[i]) {
       return true;
     }
   }
@@ -57,7 +57,7 @@ function fda_resolve_named(params: ast.ParamDecl[], args: ast.Expr[]): ast.Expr[
   let nnames: string[] = [];
   let nvals: ast.Expr[] = [];
   for i in 0..args.len() {
-    if (parser.is_named_marker(args[i])) {
+    if parser.is_named_marker(args[i]) {
       nnames = nnames.append(parser.named_marker_name(args[i]));
       nvals = nvals.append(parser.named_marker_value(args[i]));
     } else {
@@ -66,7 +66,7 @@ function fda_resolve_named(params: ast.ParamDecl[], args: ast.Expr[]): ast.Expr[
   }
   let out: ast.Expr[] = [];
   for pi in 0..params.len() {
-    if (pi < posvals.len()) {
+    if pi < posvals.len() {
       out = out.append(posvals[pi]);
     } else {
       if let Some(ni) = nnames.index_of(params[pi].name) {
@@ -83,7 +83,7 @@ function fda_resolve_named(params: ast.ParamDecl[], args: ast.Expr[]): ast.Expr[
 }
 
 function fda_named_count_of(e: ast.Expr, own acc: i32): i32 {
-  if (parser.is_named_marker(e)) {
+  if parser.is_named_marker(e) {
     return acc + 1;
   }
   return acc;
@@ -99,7 +99,7 @@ function stmts_have_named(stmts: ast.Stmt[]): bool {
 
 function module_has_named_args(mod: ast.Module): bool {
   for fi in 0..mod.funcs.len() {
-    if (stmts_have_named(mod.funcs[fi].body)) {
+    if stmts_have_named(mod.funcs[fi].body) {
       return true;
     }
   }
@@ -112,19 +112,19 @@ pub function needed(mod: ast.Module): bool {
 
 function fda_call_of(c: ast.ExprCall, funcs: FreeFuncs): ast.Expr {
   let new_args = c.args;
-  match (c.callee) {
+  match c.callee {
     ast.ExprIdent(id) => {
       let params = funcs.params_of(id.name);
-      if (fda_args_have_named(new_args)) {
+      if fda_args_have_named(new_args) {
         new_args = fda_resolve_named(params, new_args);
-      } else if (params.len() > new_args.len()) {
+      } else if params.len() > new_args.len() {
         let ok = true;
         for k in new_args.len()..params.len() {
-          if (!params[k].has_default) {
+          if !params[k].has_default {
             ok = false;
           }
         }
-        if (ok) {
+        if ok {
           for j in new_args.len()..params.len() {
             new_args = new_args.append(params[j].default_value);
           }
@@ -163,14 +163,14 @@ function fda_body(stmts: ast.Stmt[], w: FdaWalk): (ast.Stmt[], FdaWalk) {
 }
 
 function fda_call(c: ast.ExprCall, w: FdaWalk): (ast.Expr, FdaWalk) {
-  if (fda_args_have_named(c.args)) {
+  if fda_args_have_named(c.args) {
     let (code, msg) = fda_call_error(c, w.funcs, w.local);
-    if (code.len() > 0) {
+    if code.len() > 0 {
       return (ast.ExprCall(c), FdaWalk { ...w, diags: w.diags.append(util.Diag { related: [], length: 0, code: code, message: msg, line: c.line, col: c.col, fix: None }) });
     }
   }
   if let ast.ExprIdent(id) = c.callee {
-    if (util.has_str(w.local, id.name)) {
+    if util.has_str(w.local, id.name) {
       return (ast.ExprCall(c), w);
     }
   }
@@ -178,7 +178,7 @@ function fda_call(c: ast.ExprCall, w: FdaWalk): (ast.Expr, FdaWalk) {
 }
 
 function fda_expr_at(e: ast.Expr, w: FdaWalk): (ast.Expr, FdaWalk, bool) {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
       let args: ast.Expr[] = [];
       for arg in c.args {
@@ -201,15 +201,15 @@ function fda_expr_at(e: ast.Expr, w: FdaWalk): (ast.Expr, FdaWalk, bool) {
 }
 
 function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, bool) {
-  match (st) {
+  match st {
     ast.StmtVar(v) => {
       let recursive = ast.var_binds_itself(v);
       let before = w;
-      if (recursive) {
+      if recursive {
         before = fda_bind(w, ast.append_var_names([], v));
       }
       let (init, tail) = fda_expr(v.init, before);
-      if (!recursive) {
+      if !recursive {
         tail = fda_bind(tail, ast.append_var_names([], v));
       }
       return (ast.StmtVar(ast.StmtVar { ...v, init: init }), tail, true);
@@ -237,7 +237,7 @@ function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, bool) {
         let inner = cur;
         inner = fda_bind(inner, astwalk.pattern_binders(arm.pattern, []));
         let guard = arm.guard;
-        if (arm.has_guard) {
+        if arm.has_guard {
           let (g, gw) = fda_expr(guard, inner);
           guard = g;
           inner = gw;
@@ -268,8 +268,8 @@ pub function fill_stmts(stmts: ast.Stmt[], params: ast.ParamDecl[], funcs: FreeF
 
 function fda_const_value(name: string, funcs: ast.FuncDecl[]): (ast.Expr, bool) {
   for fd in funcs {
-    if (fd.is_const && fd.receiver_type.len() == 0 && fd.name == name && fd.body.len() == 1) {
-      match (fd.body[0]) {
+    if fd.is_const && fd.receiver_type.len() == 0 && fd.name == name && fd.body.len() == 1 {
+      match fd.body[0] {
         ast.StmtReturn(r) => {
           return (r.value, true);
         },
@@ -281,13 +281,13 @@ function fda_const_value(name: string, funcs: ast.FuncDecl[]): (ast.Expr, bool) 
 }
 
 function fda_fold_consts(e: ast.Expr, funcs: ast.FuncDecl[], depth: i32): ast.Expr {
-  if (depth > 16) {
+  if depth > 16 {
     return e;
   }
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
       let (v, ok) = fda_const_value(id.name, funcs);
-      if (ok) {
+      if ok {
         return fda_fold_consts(v, funcs, depth + 1);
       }
       return e;
@@ -309,7 +309,7 @@ function fda_fold_default_consts(mod: ast.Module): ast.Module {
   for fd in mod.funcs {
     let params: ast.ParamDecl[] = [];
     for param in fd.params {
-      if (param.has_default) {
+      if param.has_default {
         params = params.append(ast.ParamDecl { ...param, default_value: fda_fold_consts(param.default_value, mod.funcs, 0) });
       } else {
         params = params.append(param);
@@ -324,9 +324,9 @@ function fda_decl_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   for fd in mod.funcs {
     for param in fd.params {
-      if (param.has_default) {
+      if param.has_default {
         let (why, bad) = default_nonconst_reason(param.default_value);
-        if (bad) {
+        if bad {
           out = out.append(util.Diag { related: [], length: 0, code: "E076", message: "default value for parameter \"" + param.name + "\" " + why + ": a default must be a constant expression, because it is evaluated at each call site rather than inside " + fd.name, line: ast.expr_line(param.default_value), col: ast.expr_col(param.default_value), fix: None });
         }
       }
@@ -337,7 +337,7 @@ function fda_decl_diags(mod: ast.Module): util.Diag[] {
 
 function fda_param_index(params: ast.ParamDecl[], name: string): Option[i32] {
   for i in 0..params.len() {
-    if (params[i].name == name) {
+    if params[i].name == name {
       return Some(i);
     }
   }
@@ -346,7 +346,7 @@ function fda_param_index(params: ast.ParamDecl[], name: string): Option[i32] {
 
 function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (string, string) {
   let callee = "";
-  match (c.callee) {
+  match c.callee {
     ast.ExprIdent(id) => {
       callee = id.name;
     },
@@ -354,7 +354,7 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
       return ("E077", "named arguments are only supported on direct calls to named functions");
     }
   }
-  if (util.has_str(local, callee) || !funcs.names.has(callee)) {
+  if util.has_str(local, callee) || !funcs.names.has(callee) {
     return ("E077", "named arguments are not supported for call to \"" + callee + "\"");
   }
   let params = funcs.params_of(callee);
@@ -365,21 +365,21 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
   let pos = 0;
   let seen_named = false;
   for i in 0..c.args.len() {
-    if (parser.is_named_marker(c.args[i])) {
+    if parser.is_named_marker(c.args[i]) {
       seen_named = true;
       let name = parser.named_marker_name(c.args[i]);
       let Some(idx) = fda_param_index(params, name) else {
         return ("E077", "\"" + callee + "\" has no parameter named \"" + name + "\"");
       };
-      if (filled[idx]) {
+      if filled[idx] {
         return ("E077", "duplicate argument for parameter \"" + name + "\"");
       }
       filled = filled.with(idx, true);
     } else {
-      if (seen_named) {
+      if seen_named {
         return ("E077", "positional argument after named argument");
       }
-      if (pos >= params.len()) {
+      if pos >= params.len() {
         return ("E004", "function \"" + callee + "\" takes at most " + util.i32_to_string(params.len()) + " arguments but was given more");
       }
       filled = filled.with(pos, true);
@@ -387,7 +387,7 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
     }
   }
   for pi in 0..params.len() {
-    if (!filled[pi] && !params[pi].has_default) {
+    if !filled[pi] && !params[pi].has_default {
       return ("E004", "missing argument for parameter \"" + params[pi].name + "\" of \"" + callee + "\"");
     }
   }
@@ -397,15 +397,15 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
 pub function fill_with_diags(raw: ast.Module): (ast.Module, util.Diag[]) {
   let none: util.Diag[] = [];
   raw = typeargs.retag_type_arg_indexes(raw);
-  if (!module_has_default_params(raw)) {
-    if (!module_has_named_args(raw)) {
+  if !module_has_default_params(raw) {
+    if !module_has_named_args(raw) {
       return (raw, none);
     }
     return fda_fill(raw);
   }
   let mod = fda_fold_default_consts(raw);
   let decl_diags = fda_decl_diags(mod);
-  if (decl_diags.len() > 0) {
+  if decl_diags.len() > 0 {
     return (raw, decl_diags);
   }
   return fda_fill(mod);
@@ -429,7 +429,7 @@ pub function fill_module(mod: ast.Module): ast.Module {
 }
 
 function default_nonconst_reason(e: ast.Expr): (string, bool) {
-  match (e) {
+  match e {
     ast.ExprBytes(_) => {
       return ("is an array literal", true);
     },
@@ -446,20 +446,20 @@ function default_nonconst_reason(e: ast.Expr): (string, bool) {
       return ("reads \"" + id.name + "\"", true);
     },
     ast.ExprUnary(u) => {
-      if (ast.is_cast_op(u.op)) {
+      if ast.is_cast_op(u.op) {
         return ("is a cast", true);
       }
       return default_nonconst_reason(u.operand);
     },
     ast.ExprBinary(b) => {
       let (lwhy, lbad) = default_nonconst_reason(b.left);
-      if (lbad) {
+      if lbad {
         return (lwhy, true);
       }
       return default_nonconst_reason(b.right);
     },
     ast.ExprCall(c) => {
-      match (c.callee) {
+      match c.callee {
         ast.ExprIdent(id) => {
           return ("calls \"" + id.name + "\"", true);
         },

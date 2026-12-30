@@ -198,7 +198,7 @@ const CI_SHA256: string[] = [
 ];
 
 function level(e: i32): qr.Ecc {
-  return match (e) { 0 => qr.Ecc.Low, 1 => qr.Ecc.Medium, 2 => qr.Ecc.Quartile, _ => qr.Ecc.High };
+  return match e { 0 => qr.Ecc.Low, 1 => qr.Ecc.Medium, 2 => qr.Ecc.Quartile, _ => qr.Ecc.High };
 }
 
 function sample(v: i32, e: i32, n: i32): u8[] {
@@ -212,7 +212,7 @@ function sample(v: i32, e: i32, n: i32): u8[] {
 function digest(c: qr.Code): string {
   let b: u8[] = [];
   for i in 0..c.size * c.size {
-    b = b.append(if (c.modules[i]) { 49 as u8 } else { 48 as u8 });
+    b = b.append(if c.modules[i] { 49 as u8 } else { 48 as u8 });
   }
   return hex.encode(crypto.sha256(b));
 }
@@ -228,10 +228,10 @@ function test_core_image_symbols(): test.TestOutcome {
       let Ok(c) = qr.encode_with(sample(v, e, qr.capacity(v, level(e))), level(e), 1, 40, CI_MASK[k]) else {
         return test.fail("no symbol for " + name(e, v));
       };
-      if (c.version != v || c.size != v * 4 + 17 || c.mask != CI_MASK[k]) {
+      if c.version != v || c.size != v * 4 + 17 || c.mask != CI_MASK[k] {
         return test.fail("version, size or mask of " + name(e, v));
       }
-      if (digest(c) != CI_SHA256[k]) {
+      if digest(c) != CI_SHA256[k] {
         return test.fail("modules of " + name(e, v));
       }
     }
@@ -246,10 +246,10 @@ function test_mask_selection(): test.TestOutcome {
       let Ok(c) = qr.encode(sample(v, e, qr.capacity(v, level(e))), level(e)) else {
         return test.fail("no symbol for " + name(e, v));
       };
-      if (c.version != v || c.mask != ISO_MASK[k]) {
+      if c.version != v || c.mask != ISO_MASK[k] {
         return test.fail("mask " + c.mask.to_string() + " for " + name(e, v));
       }
-      if (c.mask == CI_MASK[k] && digest(c) != CI_SHA256[k]) {
+      if c.mask == CI_MASK[k] && digest(c) != CI_SHA256[k] {
         return test.fail("modules of " + name(e, v));
       }
     }
@@ -260,8 +260,8 @@ function test_mask_selection(): test.TestOutcome {
 function test_capacity(): test.TestOutcome {
   let want = [17, 14, 11, 7, 2953, 2331, 1663, 1273];
   for i in 0..8 {
-    let v = if (i < 4) { 1 } else { 40 };
-    if (qr.capacity(v, level(i % 4)) != want[i]) {
+    let v = if i < 4 { 1 } else { 40 };
+    if qr.capacity(v, level(i % 4)) != want[i] {
       return test.fail("capacity of " + name(i % 4, v));
     }
   }
@@ -272,14 +272,14 @@ function test_smallest_version(): test.TestOutcome {
   let Ok(empty) = qr.encode([], qr.Ecc.High) else {
     return test.fail("empty data");
   };
-  if (empty.version != 1) {
+  if empty.version != 1 {
     return test.fail("empty data needs version 1");
   }
   // 15 bytes do not fit in version 1 at level M, which holds 14.
   let Ok(c) = qr.encode(sample(2, 1, 15), qr.Ecc.Medium) else {
     return test.fail("15 bytes");
   };
-  if (c.version != 2) {
+  if c.version != 2 {
     return test.fail("15 bytes at level M need version 2");
   }
   let Ok(d) = qr.encode_with(sample(2, 1, 3), qr.Ecc.Medium, 5, 40, -1) else {
@@ -310,32 +310,32 @@ function bad_mask(r: Result[qr.Code, qr.QrError]): i32 {
 }
 
 function test_errors(): test.TestOutcome {
-  if (too_long(qr.encode(sample(40, 0, 2954), qr.Ecc.Low)) != 2954) {
+  if too_long(qr.encode(sample(40, 0, 2954), qr.Ecc.Low)) != 2954 {
     return test.fail("2954 bytes at level L");
   }
-  if (too_long(qr.encode_with(sample(1, 0, 18), qr.Ecc.Low, 1, 1, -1)) != 18) {
+  if too_long(qr.encode_with(sample(1, 0, 18), qr.Ecc.Low, 1, 1, -1)) != 18 {
     return test.fail("18 bytes in version 1 at level L");
   }
-  if (bad_version(qr.encode_with([], qr.Ecc.Low, 0, 40, -1)) != 0) {
+  if bad_version(qr.encode_with([], qr.Ecc.Low, 0, 40, -1)) != 0 {
     return test.fail("minimum version 0");
   }
-  if (bad_version(qr.encode_with([], qr.Ecc.Low, 1, 41, -1)) != 41) {
+  if bad_version(qr.encode_with([], qr.Ecc.Low, 1, 41, -1)) != 41 {
     return test.fail("maximum version 41");
   }
-  if (bad_version(qr.encode_with([], qr.Ecc.Low, 3, 2, -1)) != 2) {
+  if bad_version(qr.encode_with([], qr.Ecc.Low, 3, 2, -1)) != 2 {
     return test.fail("maximum version less than the minimum");
   }
-  if (bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, 8)) != 8) {
+  if bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, 8)) != 8 {
     return test.fail("mask 8");
   }
   return test.assert_true(bad_mask(qr.encode_with([], qr.Ecc.Low, 1, 40, -2)) == -2);
 }
 
 function test_error_text(): test.TestOutcome {
-  if (qr.QrError.TooLong(2954).to_string() != "qr: no permitted version holds 2954 bytes") {
+  if qr.QrError.TooLong(2954).to_string() != "qr: no permitted version holds 2954 bytes" {
     return test.fail("TooLong");
   }
-  if (qr.QrError.BadVersion(41).to_string() != "qr: version 41 is not permitted") {
+  if qr.QrError.BadVersion(41).to_string() != "qr: version 41 is not permitted" {
     return test.fail("BadVersion");
   }
   return test.assert_eq(qr.QrError.BadMask(-2).to_string(), "qr: mask -2 is not in -1 to 7");
@@ -347,17 +347,17 @@ function test_text(): test.TestOutcome {
   };
   let lines = c.text(0, false).split("\n");
   // 21 rows take 11 lines, and the text ends with a line break.
-  if (lines.len() != 12 || !lines[0].starts_with("█▀▀▀▀▀█ ")) {
+  if lines.len() != 12 || !lines[0].starts_with("█▀▀▀▀▀█ ") {
     return test.fail("rows 0 and 1 of the finder pattern");
   }
-  if (!lines[10].starts_with("▀▀▀▀▀▀▀ ")) {
+  if !lines[10].starts_with("▀▀▀▀▀▀▀ ") {
     return test.fail("row 20, with no row below it");
   }
   let framed = c.text(4, false).split("\n");
-  if (framed.len() != 16 || framed[0].trim().len() != 0) {
+  if framed.len() != 16 || framed[0].trim().len() != 0 {
     return test.fail("quiet zone of four modules");
   }
-  if (c.dark(-1, 0) || c.dark(0, 21) || !c.dark(0, 0)) {
+  if c.dark(-1, 0) || c.dark(0, 21) || !c.dark(0, 0) {
     return test.fail("modules outside the symbol are light");
   }
   let inverted = c.text(0, true).split("\n");

@@ -6,7 +6,7 @@ import "./blocks";
 // most, or 0 for none.
 pub function pick(sounds: i32): i32 {
   for s in [blocks.S_OVER, blocks.S_LEVEL, blocks.S_BIG, blocks.S_CLEAR, blocks.S_LOCK, blocks.S_ROTATE, blocks.S_MOVE] {
-    if ((sounds & s) != 0) {
+    if (sounds & s) != 0 {
       return s;
     }
   }
@@ -30,7 +30,7 @@ function tones(): (i32, tone.Tone)[] {
 // sound that does not exist.
 pub function samples(s: i32, rate: i32): i32[] {
   for t in tones() {
-    if (t.0 == s) {
+    if t.0 == s {
       return tone.samples(t.1, rate);
     }
   }

@@ -144,7 +144,7 @@ pub function (e: KeychainError) to_string(): string {
 }
 
 pub function (e: KeychainError) message(): string {
-  match (e) {
+  match e {
     NotFound => {
       return "keychain: no such item";
     },
@@ -169,7 +169,7 @@ const ITEM_NOT_FOUND: i32 = -25300;
 const DUPLICATE_ITEM: i32 = -25299;
 
 function failure(status: i32): KeychainError {
-  if (status == ITEM_NOT_FOUND) {
+  if status == ITEM_NOT_FOUND {
     return NotFound;
   }
   return Status(status);
@@ -210,7 +210,7 @@ function query(service: string, account: string, protected: bool): usize {
   cf_set(dict, constant(sec_class()), constant(sec_generic_password()));
   set_text(dict, sec_service(), service);
   set_text(dict, sec_account(), account);
-  if (protected) {
+  if protected {
     cf_set(dict, constant(sec_protected()), constant(cf_true()));
   }
   return dict;
@@ -234,7 +234,7 @@ function store_in(service: string, account: string, value: secret.Pages, protect
   set_value(item, value);
   let status = sec_add(item, 0 as usize);
   cf_release(item);
-  if (status != DUPLICATE_ITEM) {
+  if status != DUPLICATE_ITEM {
     return status;
   }
   let found = query(service, account, protected);
@@ -250,10 +250,10 @@ function store_in(service: string, account: string, value: secret.Pages, protect
 // new value.
 pub function store(service: string, account: string, value: secret.Pages): Result[(), KeychainError] {
   let status = store_in(service, account, value, true);
-  if (status != 0) {
+  if status != 0 {
     status = store_in(service, account, value, false);
   }
-  if (status != 0) {
+  if status != 0 {
     return Err(failure(status));
   }
   return Ok(());
@@ -278,10 +278,10 @@ function load_from(service: string, account: string, protected: bool): Found {
 
 function pages_of(data: usize): Result[secret.Pages, KeychainError] {
   let len = cf_data_len(data);
-  if (len < 1i64 || len > secret.MAX_BYTES as i64) {
+  if len < 1i64 || len > secret.MAX_BYTES as i64 {
     return Err(Size);
   }
-  match (secret.new(len as i32)) {
+  match secret.new(len as i32) {
     Ok(pages) => {
       unsafe {
         __memcpy(pages.address(), cf_data_bytes(data), len as i32);
@@ -297,10 +297,10 @@ function pages_of(data: usize): Result[secret.Pages, KeychainError] {
 // The secret of the item, in new secret pages.
 pub function load(service: string, account: string): Result[secret.Pages, KeychainError] {
   let found = load_from(service, account, true);
-  if (found.status != 0) {
+  if found.status != 0 {
     found = load_from(service, account, false);
   }
-  if (found.status != 0) {
+  if found.status != 0 {
     return Err(failure(found.status));
   }
   let out = pages_of(found.data);
@@ -318,10 +318,10 @@ function remove_from(service: string, account: string, protected: bool): i32 {
 // Deletes the item.
 pub function remove(service: string, account: string): Result[(), KeychainError] {
   let status = remove_from(service, account, true);
-  if (status != 0) {
+  if status != 0 {
     status = remove_from(service, account, false);
   }
-  if (status != 0) {
+  if status != 0 {
     return Err(failure(status));
   }
   return Ok(());

@@ -20,7 +20,7 @@ struct Files { paths: Cell[string[]], bytes: Cell[u8[][]] }
 function file(f: Files, path: string): u8[] {
   let paths = f.paths.get();
   for i in 0..paths.len() {
-    if (paths[i] == path) {
+    if paths[i] == path {
       return f.bytes.get()[i];
     }
   }
@@ -48,7 +48,7 @@ const HELD_PARTS: i32 = 4;
 
 // The frames that the page played at this time.
 function played(st: Stream): i64 {
-  if (!st.playing.get()) {
+  if !st.playing.get() {
     return st.played.get();
   }
   let more = (clock.monotonic_nanos() - st.since.get()) * (st.rate.get() as i64) / 1000000000i64;
@@ -68,7 +68,7 @@ function turned(st: Stream, on: bool): () {
 function wrote(st: Stream, s: tune.Sound, samples: [i32]): i32 {
   let room = (s.rate / HELD_PARTS) as i64 - (st.written.get() - played(st));
   let n = samples.len().min(room.max(0i64) as i32 * s.channels);
-  if (n == 0) {
+  if n == 0 {
     return 0;
   }
   let out = __alloc_u8(n * 2);
@@ -77,7 +77,7 @@ function wrote(st: Stream, s: tune.Sound, samples: [i32]): i32 {
     out = out.with(i * 2, (v & 255) as u8).with(i * 2 + 1, (v >> 8 & 255) as u8);
   }
   eprint("sound write " + base64.encode(out));
-  if (st.written.get() == played(st)) {
+  if st.written.get() == played(st) {
     turned(st, st.playing.get());
   }
   st.written.set(st.written.get() + (n / s.channels) as i64);

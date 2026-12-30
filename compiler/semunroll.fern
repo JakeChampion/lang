@@ -21,12 +21,12 @@ function max_unrolled_insts(): i32 {
 }
 
 pub function unroll(f: ssasem.Func): Unrolled {
-  if (!has_loop_head(f.graph)) {
+  if !has_loop_head(f.graph) {
     return Unrolled { f: f, loops: 0 };
   }
   let cur = f;
   let loops = 0;
-  while (loops < 8) {
+  while loops < 8 {
     let d = ssa.def_sites_of(cur.graph);
     let Some(c) = first_counted(cur, d) else {
       break;
@@ -45,7 +45,7 @@ pub function unroll(f: ssasem.Func): Unrolled {
 pub struct Counted { head: i32, heads: i32[], bodies: i32[], exit: i32, iv: i32, entry: i32, latch: i32, start: i32, step: i32, test: i32, offset: i32, trips: i32 }
 
 function def_inst(g: ssa.SFunc, d: ssa.DefSites, v: i32): Option[ssa.SInst] {
-  if (v < 0 || v >= g.nvals || d.block[v] < 0) {
+  if v < 0 || v >= g.nvals || d.block[v] < 0 {
     return None;
   }
   return Some(g.blocks[d.block[v]].insts[d.at[v]]);
@@ -59,11 +59,11 @@ function small_constant(f: ssasem.Func, ins: ssa.SInst): bool {
 // An i32 constant, through copies, or a sum, difference or product of two.
 function constant_of(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[i32] {
   if let Some(ins) = def_inst(f.graph, d, v) {
-    if (ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && ssasem.is_i32(f.values[v])) {
+    if ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && ssasem.is_i32(f.values[v]) {
       if let Some(a) = literal_of(f, d, ins.args[0]) {
         if let Some(b) = literal_of(f, d, ins.args[1]) {
           if let Some(x) = arithmetic(ins.op, a as i64, b as i64) {
-            if (fits_i32(x)) {
+            if fits_i32(x) {
               return Some(x as i32);
             }
           }
@@ -76,10 +76,10 @@ function constant_of(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[i32] {
 
 function literal_of(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[i32] {
   if let Some(ins) = def_inst(f.graph, d, v) {
-    if (small_constant(f, ins)) {
+    if small_constant(f, ins) {
       return Some(ins.imm);
     }
-    if (ins.kind_tag == ssa.COPY && ins.args.len() == 1) {
+    if ins.kind_tag == ssa.COPY && ins.args.len() == 1 {
       return literal_of(f, d, ins.args[0]);
     }
   }
@@ -89,7 +89,7 @@ function literal_of(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[i32] {
 // A block that a loop could branch back to: two predecessors and a phi first.
 function has_loop_head(g: ssa.SFunc): bool {
   for b in g.blocks {
-    if (b.preds.len() == 2 && b.insts.len() > 0 && b.insts[0].kind_tag == ssa.PHI) {
+    if b.preds.len() == 2 && b.insts.len() > 0 && b.insts[0].kind_tag == ssa.PHI {
       return true;
     }
   }
@@ -99,7 +99,7 @@ function has_loop_head(g: ssa.SFunc): bool {
 function first_counted(f: ssasem.Func, d: ssa.DefSites): Option[Counted] {
   for bi in 0..f.graph.blocks.len() {
     let c = counted_at(f, d, bi);
-    if (c.trips >= 0) {
+    if c.trips >= 0 {
       return Some(c);
     }
   }
@@ -112,7 +112,7 @@ function no_loop(): Counted {
 
 pub function counted_shape(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
   let shape = loop_shape(f, d, hi);
-  if (shape.bodies.len() == 0) {
+  if shape.bodies.len() == 0 {
     return no_loop();
   }
   return induction(f, d, shape);
@@ -121,15 +121,15 @@ pub function counted_shape(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
 function counted_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
   let g = f.graph;
   let c = counted_shape(f, d, hi);
-  if (c.iv < 0) {
+  if c.iv < 0 {
     return no_loop();
   }
   let t = test_block(g, c);
   let trips = trip_count(f, d, t, c, t.term.t == g.blocks[c.bodies[0]].id);
-  if (trips < 0 || (trips + 1) * kept_insts(f, d, c, c.heads) + trips * kept_insts(f, d, c, c.bodies) > max_unrolled_insts() || escapes(f, c)) {
+  if trips < 0 || (trips + 1) * kept_insts(f, d, c, c.heads) + trips * kept_insts(f, d, c, c.bodies) > max_unrolled_insts() || escapes(f, c) {
     return no_loop();
   }
-  if (!reads_counter(g, d, c)) {
+  if !reads_counter(g, d, c) {
     return no_loop();
   }
   return Counted { ...c, trips: trips };
@@ -141,14 +141,14 @@ function reads_counter(g: ssa.SFunc, d: ssa.DefSites, c: Counted): bool {
   let cond = test_block(g, c).term.cond;
   let step: i32 = -1;
   for ins in g.blocks[c.head].insts {
-    if (ins.result == c.iv) {
+    if ins.result == c.iv {
       step = ins.args[c.latch];
     }
   }
   for bi in util.append_all(c.heads, c.bodies) {
     for ins in g.blocks[bi].insts {
       let reads = util.index_of_i32(ins.args, c.iv) >= 0 || util.index_of_i32(ins.args, step) >= 0;
-      if (reads && ins.result != cond && ins.result != step && ins.result != c.iv) {
+      if reads && ins.result != cond && ins.result != step && ins.result != c.iv {
         return true;
       }
     }
@@ -168,10 +168,10 @@ function kept_insts(f: ssasem.Func, d: ssa.DefSites, c: Counted, bis: i32[]): i3
   let n = 0;
   for bi in bis {
     for ins in f.graph.blocks[bi].insts {
-      if (ins.kind_tag == ssa.PHI) {
+      if ins.kind_tag == ssa.PHI {
         continue;
       }
-      if (folds_away(f, d, fixed, ins)) {
+      if folds_away(f, d, fixed, ins) {
         fixed = marked(fixed, ins.result);
       } else {
         n += 1;
@@ -183,14 +183,14 @@ function kept_insts(f: ssasem.Func, d: ssa.DefSites, c: Counted, bis: i32[]): i3
 
 function folds_away(f: ssasem.Func, d: ssa.DefSites, fixed: bool[], ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  if (k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64) {
+  if k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64 {
     return true;
   }
-  if (k != ssa.BINARY && k != ssa.UNARY && k != ssa.COPY && k != ssasem.cast() || ins.result < 0) {
+  if k != ssa.BINARY && k != ssa.UNARY && k != ssa.COPY && k != ssasem.cast() || ins.result < 0 {
     return false;
   }
   for a in ins.args {
-    if (!is_marked(fixed, a) && constant_of(f, d, a).is_none()) {
+    if !is_marked(fixed, a) && constant_of(f, d, a).is_none() {
       return false;
     }
   }
@@ -203,21 +203,21 @@ function folds_away(f: ssasem.Func, d: ssa.DefSites, fixed: bool[], ins: ssa.SIn
 function loop_shape(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
   let g = f.graph;
   let h = g.blocks[hi];
-  if (h.preds.len() != 2 || h.id == g.entry) {
+  if h.preds.len() != 2 || h.id == g.entry {
     return no_loop();
   }
   let heads = straight_run(f, d, hi, h.id);
   let t = g.blocks[heads[heads.len() - 1]];
-  if (t.term.kind_tag != ssa.BrIfTerm || t.term.t == t.term.f) {
+  if t.term.kind_tag != ssa.BrIfTerm || t.term.t == t.term.f {
     return no_loop();
   }
   let exit_id = t.term.f;
   let bodies = body_run(f, d, t.id, h.id, t.term.t);
-  if (bodies.len() == 0) {
+  if bodies.len() == 0 {
     exit_id = t.term.t;
     bodies = body_run(f, d, t.id, h.id, t.term.f);
   }
-  if (bodies.len() == 0) {
+  if bodies.len() == 0 {
     return no_loop();
   }
   let latch = util.index_of_i32(h.preds, g.blocks[bodies[bodies.len() - 1]].id);
@@ -231,9 +231,9 @@ function straight_run(f: ssasem.Func, d: ssa.DefSites, bi: i32, head_id: i32): i
   let run: i32[] = [bi];
   let cur = g.blocks[bi];
   let to = jump_target(f, d, cur.term);
-  while (to >= 0 && run.len() < g.blocks.len()) {
+  while to >= 0 && run.len() < g.blocks.len() {
     let next = ssa.position_of(d.pos, to);
-    if (next < 0 || !straight_after(g.blocks[next], cur.id, head_id)) {
+    if next < 0 || !straight_after(g.blocks[next], cur.id, head_id) {
       break;
     }
     run = run.append(next);
@@ -245,12 +245,12 @@ function straight_run(f: ssasem.Func, d: ssa.DefSites, bi: i32, head_id: i32): i
 
 // The one block a branch can go to, or -1. A branch on a constant goes to one.
 function jump_target(f: ssasem.Func, d: ssa.DefSites, t: ssa.STerm): i32 {
-  if (t.kind_tag == ssa.BrTerm) {
+  if t.kind_tag == ssa.BrTerm {
     return t.target;
   }
   if let Some(c) = def_inst(f.graph, d, t.cond) {
-    if (t.kind_tag == ssa.BrIfTerm && c.kind_tag == ssa.CONST_BOOL) {
-      if (c.imm != 0) {
+    if t.kind_tag == ssa.BrIfTerm && c.kind_tag == ssa.CONST_BOOL {
+      if c.imm != 0 {
         return t.t;
       }
       return t.f;
@@ -268,11 +268,11 @@ function straight_after(b: ssa.SBlock, pred_id: i32, head_id: i32): bool {
 function body_run(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32, id: i32): i32[] {
   let g = f.graph;
   let bi = ssa.position_of(d.pos, id);
-  if (bi < 0 || !straight_after(g.blocks[bi], test_id, head_id)) {
+  if bi < 0 || !straight_after(g.blocks[bi], test_id, head_id) {
     return [];
   }
   let run = straight_run(f, d, bi, head_id);
-  if (jump_target(f, d, g.blocks[run[run.len() - 1]].term) != head_id) {
+  if jump_target(f, d, g.blocks[run[run.len() - 1]].term) != head_id {
     return [];
   }
   return run;
@@ -283,9 +283,9 @@ function body_run(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32, i
 function induction(f: ssasem.Func, d: ssa.DefSites, shape: Counted): Counted {
   let g = f.graph;
   if let Some(c) = def_inst(g, d, test_block(g, shape).term.cond) {
-    if (c.kind_tag == ssa.BINARY && c.args.len() == 2 && util.index_of_i32(shape.heads, d.block[c.result]) >= 0 && ssasem.comparison(c.op)) {
+    if c.kind_tag == ssa.BINARY && c.args.len() == 2 && util.index_of_i32(shape.heads, d.block[c.result]) >= 0 && ssasem.comparison(c.op) {
       let first = phi_induction(f, d, shape, c.args[0]);
-      if (first.iv >= 0) {
+      if first.iv >= 0 {
         return first;
       }
       return phi_induction(f, d, shape, c.args[1]);
@@ -302,12 +302,12 @@ function phi_induction(f: ssasem.Func, d: ssa.DefSites, shape: Counted, test: i3
     offset = st.by;
   }
   if let Some(p) = def_inst(f.graph, d, iv) {
-    if (p.kind_tag != ssa.PHI || d.block[iv] != shape.head || p.args.len() != 2 || !ssasem.is_i32(f.values[iv])) {
+    if p.kind_tag != ssa.PHI || d.block[iv] != shape.head || p.args.len() != 2 || !ssasem.is_i32(f.values[iv]) {
       return no_loop();
     }
     if let Some(s) = constant_of(f, d, p.args[shape.entry]) {
       if let Some(st) = stepped(f, d, shape, p.args[shape.latch]) {
-        if (st.from == iv) {
+        if st.from == iv {
           return Counted { ...shape, iv: iv, start: s, step: st.by, test: test, offset: offset };
         }
       }
@@ -321,25 +321,25 @@ function phi_induction(f: ssasem.Func, d: ssa.DefSites, shape: Counted, test: i3
 pub function counted_region(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
   let g = f.graph;
   let h = g.blocks[hi];
-  if (h.preds.len() != 2 || h.id == g.entry) {
+  if h.preds.len() != 2 || h.id == g.entry {
     return no_loop();
   }
   let heads = straight_run(f, d, hi, h.id);
   let t = g.blocks[heads[heads.len() - 1]];
-  if (t.term.kind_tag != ssa.BrIfTerm || t.term.t == t.term.f) {
+  if t.term.kind_tag != ssa.BrIfTerm || t.term.t == t.term.f {
     return no_loop();
   }
   let exit_id = t.term.f;
   let bodies = body_region(f, d, t.id, h.id, t.term.t);
-  if (bodies.len() == 0) {
+  if bodies.len() == 0 {
     exit_id = t.term.t;
     bodies = body_region(f, d, t.id, h.id, t.term.f);
   }
-  if (bodies.len() == 0) {
+  if bodies.len() == 0 {
     return no_loop();
   }
   let latch = util.index_of_i32(h.preds, g.blocks[bodies[bodies.len() - 1]].id);
-  if (latch < 0) {
+  if latch < 0 {
     return no_loop();
   }
   return induction(f, d, Counted { ...no_loop(), head: hi, heads: heads, bodies: bodies, exit: exit_id, entry: 1 - latch, latch: latch });
@@ -352,30 +352,30 @@ pub function counted_region(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
 function body_region(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32, id: i32): i32[] {
   let g = f.graph;
   let bi = ssa.position_of(d.pos, id);
-  if (bi < 0 || !straight_after(g.blocks[bi], test_id, head_id)) {
+  if bi < 0 || !straight_after(g.blocks[bi], test_id, head_id) {
     return [];
   }
   let region: i32[] = [bi];
   let ids: i32[] = [id];
   let latch = -1;
   let wave: i32[] = [bi];
-  while (wave.len() > 0) {
+  while wave.len() > 0 {
     let joined: i32[] = [];
     for r in wave {
       let b = g.blocks[r];
       let next = taken(f, d, b.term);
-      if (next.len() == 0 && b.term.kind_tag != ssa.UnreachableTerm) {
+      if next.len() == 0 && b.term.kind_tag != ssa.UnreachableTerm {
         return [];
       }
       for s in next {
-        if (s == head_id) {
-          if (latch >= 0 || next.len() != 1) {
+        if s == head_id {
+          if latch >= 0 || next.len() != 1 {
             return [];
           }
           latch = r;
-        } else if (util.index_of_i32(ids, s) < 0) {
+        } else if util.index_of_i32(ids, s) < 0 {
           let si = ssa.position_of(d.pos, s);
-          if (si >= 0 && all_in(g.blocks[si].preds, ids)) {
+          if si >= 0 && all_in(g.blocks[si].preds, ids) {
             region = region.append(si);
             ids = ids.append(s);
             joined = joined.append(si);
@@ -385,17 +385,17 @@ function body_region(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32
     }
     wave = joined;
   }
-  if (latch < 0) {
+  if latch < 0 {
     return [];
   }
   let ordered: i32[] = [];
   for r in region {
     for s in taken(f, d, g.blocks[r].term) {
-      if (s != head_id && util.index_of_i32(ids, s) < 0) {
+      if s != head_id && util.index_of_i32(ids, s) < 0 {
         return [];
       }
     }
-    if (r != latch) {
+    if r != latch {
       ordered = ordered.append(r);
     }
   }
@@ -405,7 +405,7 @@ function body_region(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32
 // The blocks that `t` can go to.
 function taken(f: ssasem.Func, d: ssa.DefSites, t: ssa.STerm): i32[] {
   let to = jump_target(f, d, t);
-  if (to >= 0) {
+  if to >= 0 {
     return [to];
   }
   return ssa.successors(t);
@@ -413,7 +413,7 @@ function taken(f: ssasem.Func, d: ssa.DefSites, t: ssa.STerm): i32[] {
 
 function all_in(xs: i32[], set: i32[]): bool {
   for x in xs {
-    if (util.index_of_i32(set, x) < 0) {
+    if util.index_of_i32(set, x) < 0 {
       return false;
     }
   }
@@ -426,7 +426,7 @@ struct Step { from: i32, by: i32 }
 function stepped(f: ssasem.Func, d: ssa.DefSites, shape: Counted, v: i32): Option[Step] {
   if let Some(ins) = def_inst(f.graph, d, v) {
     let inside = util.index_of_i32(shape.heads, d.block[v]) >= 0 || util.index_of_i32(shape.bodies, d.block[v]) >= 0;
-    if (ins.kind_tag == ssa.BINARY && inside && ins.args.len() == 2 && header_phi(f, d, shape, ins.args[0])) {
+    if ins.kind_tag == ssa.BINARY && inside && ins.args.len() == 2 && header_phi(f, d, shape, ins.args[0]) {
       if let Some(k) = constant_of(f, d, ins.args[1]) {
         if let Some(by) = signed_step(ins.op, k) {
           return Some(Step { from: ins.args[0], by: by });
@@ -445,29 +445,29 @@ function header_phi(f: ssasem.Func, d: ssa.DefSites, shape: Counted, v: i32): bo
 }
 
 function signed_step(op: ast.Operator, k: i32): Option[i32] {
-  if (op == ast.AddOp) {
+  if op == ast.AddOp {
     return Some(k);
   }
-  if (op == ast.SubOp) {
+  if op == ast.SubOp {
     return Some(-k);
   }
   return None;
 }
 
 function compared(op: ast.Operator, a: i64, b: i64): bool {
-  if (op == ast.LtOp) {
+  if op == ast.LtOp {
     return a < b;
   }
-  if (op == ast.LeOp) {
+  if op == ast.LeOp {
     return a <= b;
   }
-  if (op == ast.GtOp) {
+  if op == ast.GtOp {
     return a > b;
   }
-  if (op == ast.GeOp) {
+  if op == ast.GeOp {
     return a >= b;
   }
-  return if (op == ast.EqOp) { a == b } else { a != b };
+  return if op == ast.EqOp { a == b } else { a != b };
 }
 
 function fits_i32(v: i64): bool {
@@ -478,7 +478,7 @@ function fits_i32(v: i64): bool {
 function trip_count(f: ssasem.Func, d: ssa.DefSites, t: ssa.SBlock, c: Counted, on_true: bool): i32 {
   if let Some(ins) = def_inst(f.graph, d, t.term.cond) {
     let side = 0;
-    if (ins.args[1] == c.test) {
+    if ins.args[1] == c.test {
       side = 1;
     }
     if let Some(bound) = constant_of(f, d, ins.args[1 - side]) {
@@ -491,13 +491,13 @@ function trip_count(f: ssasem.Func, d: ssa.DefSites, t: ssa.SBlock, c: Counted, 
 function trips_while(op: ast.Operator, side: i32, bound: i64, c: Counted, on_true: bool): i32 {
   let v = c.start as i64;
   let trips = 0;
-  while (trips <= max_trips() && fits_i32(v) && fits_i32(v + c.offset as i64)) {
+  while trips <= max_trips() && fits_i32(v) && fits_i32(v + c.offset as i64) {
     let x = v + c.offset as i64;
     let holds = compared(op, x, bound);
-    if (side == 1) {
+    if side == 1 {
       holds = compared(op, bound, x);
     }
-    if (holds != on_true) {
+    if holds != on_true {
       return trips;
     }
     trips += 1;
@@ -511,7 +511,7 @@ function escapes(f: ssasem.Func, c: Counted): bool {
   let g = f.graph;
   let inner = body_values(g, c);
   for k in 0..g.blocks.len() {
-    if (util.index_of_i32(c.heads, k) < 0 && util.index_of_i32(c.bodies, k) < 0 && reads_any(g.blocks[k], inner)) {
+    if util.index_of_i32(c.heads, k) < 0 && util.index_of_i32(c.bodies, k) < 0 && reads_any(g.blocks[k], inner) {
       return true;
     }
   }
@@ -529,7 +529,7 @@ function body_values(g: ssa.SFunc, c: Counted): bool[] {
 }
 
 function marked(own inner: bool[], v: i32): bool[] {
-  if (v >= 0 && v < inner.len()) {
+  if v >= 0 && v < inner.len() {
     return inner.with(v, true);
   }
   return inner;
@@ -541,7 +541,7 @@ function is_marked(inner: bool[], v: i32): bool {
 
 function any_marked(inner: bool[], vs: i32[]): bool {
   for v in vs {
-    if (is_marked(inner, v)) {
+    if is_marked(inner, v) {
       return true;
     }
   }
@@ -550,7 +550,7 @@ function any_marked(inner: bool[], vs: i32[]): bool {
 
 function reads_any(b: ssa.SBlock, inner: bool[]): bool {
   for ins in b.insts {
-    if (any_marked(inner, ins.args)) {
+    if any_marked(inner, ins.args) {
       return true;
     }
   }
@@ -585,9 +585,9 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
   let test_id = test_block(g, c).id;
   let blocks: ssa.SBlock[] = [];
   for bi in 0..g.blocks.len() {
-    if (bi == hi) {
+    if bi == hi {
       blocks = blocks.append(head);
-    } else if (util.index_of_i32(c.heads, bi) < 0 && util.index_of_i32(c.bodies, bi) < 0) {
+    } else if util.index_of_i32(c.heads, bi) < 0 && util.index_of_i32(c.bodies, bi) < 0 {
       blocks = blocks.append(renamed_block(g.blocks[bi], finals, test_id, h.id));
     }
   }
@@ -597,7 +597,7 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
   let dbg_names: string[] = [];
   for di in 0..cp.values.dbg_vals.len() {
     let v = cp.values.dbg_vals[di];
-    if (!is_marked(inner, v)) {
+    if !is_marked(inner, v) {
       dbg = dbg.append(renamed(finals, v));
       dbg_names = dbg_names.append(cp.values.dbg_names[di]);
     }
@@ -615,7 +615,7 @@ function unrolled_loop(f: ssasem.Func, d: ssa.DefSites, c: Counted): ssasem.Func
 function final_values(cp: Copy, h: ssa.SBlock, iv: i32): i32[] {
   let finals = util.minus_ones(cp.nvals);
   for ins in h.insts {
-    if (ins.kind_tag == ssa.PHI && ins.result != iv) {
+    if ins.kind_tag == ssa.PHI && ins.result != iv {
       finals = finals.with(ins.result, mapped(cp, ins.result));
     }
   }
@@ -623,7 +623,7 @@ function final_values(cp: Copy, h: ssa.SBlock, iv: i32): i32[] {
 }
 
 function renamed(finals: i32[], v: i32): i32 {
-  if (v >= 0 && v < finals.len() && finals[v] >= 0) {
+  if v >= 0 && v < finals.len() && finals[v] >= 0 {
     return finals[v];
   }
   return v;
@@ -643,7 +643,7 @@ function renamed_block(b: ssa.SBlock, finals: i32[], test_id: i32, head_id: i32)
   }
   let preds = b.preds;
   let at = util.index_of_i32(preds, test_id);
-  if (at >= 0) {
+  if at >= 0 {
     preds = preds.with(at, head_id);
   }
   return ssa.SBlock { ...b, insts: insts, preds: preds, term: ssa.STerm { ...b.term, cond: renamed(finals, b.term.cond), value: renamed(finals, b.term.value) } };
@@ -665,7 +665,7 @@ function known_constants(f: ssasem.Func, d: ssa.DefSites): Copy {
 function phi_operands(h: ssa.SBlock, which: i32): i32[] {
   let out: i32[] = [];
   for ins in h.insts {
-    if (ins.kind_tag == ssa.PHI) {
+    if ins.kind_tag == ssa.PHI {
       out = out.append(ins.args[which]);
     }
   }
@@ -677,14 +677,14 @@ function phi_operands(h: ssa.SBlock, which: i32): i32[] {
 function header_pass(cp: Copy, g: ssa.SFunc, c: Counted, incoming: i32[], k: i32, last: bool): Copy {
   let pi = 0;
   for ins in g.blocks[c.head].insts {
-    if (ins.kind_tag == ssa.PHI) {
+    if ins.kind_tag == ssa.PHI {
       cp = bound_phi(cp, ins, incoming[pi], ins.result == c.iv, c.start + k * c.step, last);
       pi += 1;
     }
   }
   for bi in c.heads {
     for ins in g.blocks[bi].insts {
-      if (ins.kind_tag != ssa.PHI) {
+      if ins.kind_tag != ssa.PHI {
         cp = copied(cp, ins, last);
       }
     }
@@ -693,7 +693,7 @@ function header_pass(cp: Copy, g: ssa.SFunc, c: Counted, incoming: i32[], k: i32
 }
 
 function mapped(cp: Copy, v: i32): i32 {
-  if (v >= 0 && v < cp.map.len() && cp.map[v] >= 0) {
+  if v >= 0 && v < cp.map.len() && cp.map[v] >= 0 {
     return cp.map[v];
   }
   return v;
@@ -711,10 +711,10 @@ function fresh(cp: Copy, like: i32): Copy {
 // a constant, and keeps its own id on the last pass for the reads after the
 // loop.
 function bound_phi(cp: Copy, phi: ssa.SInst, value: i32, iv: bool, at: i32, last: bool): Copy {
-  if (iv) {
+  if iv {
     let next = Copy { ...cp, map: cp.map.with(phi.result, -1) };
     let r = phi.result;
-    if (!last) {
+    if !last {
       next = fresh(cp, phi.result);
       r = next.nvals - 1;
     }
@@ -735,12 +735,12 @@ function copied(cp: Copy, ins: ssa.SInst, keep: bool): Copy {
   for a in ins.args {
     args = args.append(mapped(cp, a));
   }
-  if (ins.result < 0) {
+  if ins.result < 0 {
     return Copy { ...cp, insts: cp.insts.append(ssa.SInst { ...ins, args: args }) };
   }
   let next = Copy { ...cp, map: cp.map.with(ins.result, -1) };
   let r = ins.result;
-  if (!keep) {
+  if !keep {
     next = fresh(cp, ins.result);
     r = next.nvals - 1;
   }
@@ -763,16 +763,16 @@ function may_fold(kind: i32): bool {
 // does not overflow, when its operands are constants. A copy or a phi of
 // constants is known, and the instructions that read it can fold.
 pub function fold(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]): Folded {
-  if (small_constant(f, ins)) {
+  if small_constant(f, ins) {
     return Folded { ins: ins, known: true, value: ins.imm };
   }
-  if (ins.kind_tag == ssa.COPY && ins.args.len() == 1 && is_marked(known, ins.args[0])) {
+  if ins.kind_tag == ssa.COPY && ins.args.len() == 1 && is_marked(known, ins.args[0]) {
     return Folded { ins: ins, known: true, value: konst[ins.args[0]] };
   }
-  if (ins.kind_tag == ssa.PHI) {
+  if ins.kind_tag == ssa.PHI {
     return folded_phi(ins, known, konst);
   }
-  if (ins.kind_tag == ssa.UNARY) {
+  if ins.kind_tag == ssa.UNARY {
     return folded_negation(f, ins, known, konst);
   }
   return folded_pair(f, ins, known, konst);
@@ -780,11 +780,11 @@ pub function fold(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]): 
 
 // A phi is known when each operand is the same known constant.
 function folded_phi(ins: ssa.SInst, known: bool[], konst: i32[]): Folded {
-  if (ins.args.len() == 0) {
+  if ins.args.len() == 0 {
     return unfolded(ins);
   }
   for a in ins.args {
-    if (!is_marked(known, a) || konst[a] != konst[ins.args[0]]) {
+    if !is_marked(known, a) || konst[a] != konst[ins.args[0]] {
       return unfolded(ins);
     }
   }
@@ -792,8 +792,8 @@ function folded_phi(ins: ssa.SInst, known: bool[], konst: i32[]): Folded {
 }
 
 function folded_negation(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]): Folded {
-  if (ins.args.len() == 1 && is_marked(known, ins.args[0]) && ssasem.is_i32(f.values[ins.result])) {
-    if let Some(v) = folded_i32(if (ins.str == "-") { ast.SubOp } else { ast.NoOp }, 0, konst[ins.args[0]]) {
+  if ins.args.len() == 1 && is_marked(known, ins.args[0]) && ssasem.is_i32(f.values[ins.result]) {
+    if let Some(v) = folded_i32(if ins.str == "-" { ast.SubOp } else { ast.NoOp }, 0, konst[ins.args[0]]) {
       return Folded { ins: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: v, str: "", counted: false }, known: true, value: v };
     }
   }
@@ -801,7 +801,7 @@ function folded_negation(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i
 }
 
 function folded_pair(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]): Folded {
-  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !is_marked(known, ins.args[0]) || !is_marked(known, ins.args[1]) || !ssasem.is_i32(f.values[ins.args[0]])) {
+  if ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !is_marked(known, ins.args[0]) || !is_marked(known, ins.args[1]) || !ssasem.is_i32(f.values[ins.args[0]]) {
     return unfolded(ins);
   }
   return folded_binary(f, ins, konst);
@@ -810,14 +810,14 @@ function folded_pair(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]
 function folded_binary(f: ssasem.Func, ins: ssa.SInst, konst: i32[]): Folded {
   let a = konst[ins.args[0]] as i64;
   let b = konst[ins.args[1]] as i64;
-  if (ssasem.comparison(ins.op) && ssasem.is_bool(f.values[ins.result])) {
+  if ssasem.comparison(ins.op) && ssasem.is_bool(f.values[ins.result]) {
     let yes = 0;
-    if (compared(ins.op, a, b)) {
+    if compared(ins.op, a, b) {
       yes = 1;
     }
     return Folded { ins: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: ins.result, args: [], imm: yes, str: "", counted: false }, known: false, value: 0 };
   }
-  if (ssasem.is_i32(f.values[ins.result])) {
+  if ssasem.is_i32(f.values[ins.result]) {
     if let Some(v) = folded_i32(ins.op, konst[ins.args[0]], konst[ins.args[1]]) {
       return Folded { ins: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: ins.result, args: [], imm: v, str: "", counted: false }, known: true, value: v };
     }
@@ -828,17 +828,17 @@ function folded_binary(f: ssasem.Func, ins: ssa.SInst, konst: i32[]): Folded {
 // Constant i32 arithmetic that does not overflow, and bitwise operations.
 // A negation is the difference from 0.
 pub function folded_i32(op: ast.Operator, a: i32, b: i32): Option[i32] {
-  if (op == ast.BitAndOp) {
+  if op == ast.BitAndOp {
     return Some(a & b);
   }
-  if (op == ast.BitOrOp) {
+  if op == ast.BitOrOp {
     return Some(a | b);
   }
-  if (op == ast.BitXorOp) {
+  if op == ast.BitXorOp {
     return Some(a ^ b);
   }
   if let Some(v) = arithmetic(op, a as i64, b as i64) {
-    if (fits_i32(v)) {
+    if fits_i32(v) {
       return Some(v as i32);
     }
   }
@@ -846,13 +846,13 @@ pub function folded_i32(op: ast.Operator, a: i32, b: i32): Option[i32] {
 }
 
 function arithmetic(op: ast.Operator, a: i64, b: i64): Option[i64] {
-  if (op == ast.AddOp) {
+  if op == ast.AddOp {
     return Some(a + b);
   }
-  if (op == ast.SubOp) {
+  if op == ast.SubOp {
     return Some(a - b);
   }
-  return if (op == ast.MulOp) { Some(a * b) } else { None };
+  return if op == ast.MulOp { Some(a * b) } else { None };
 }
 
 pub struct Constants { f: ssasem.Func, folded: i32 }
@@ -868,17 +868,17 @@ pub function fold_constants(f: ssasem.Func): Constants {
   let st = Fold { blocks: g.blocks, known: __alloc_bool(g.nvals), konst: util.minus_ones(g.nvals), folded: 0, changed: true };
   let rounds = 0;
   let d = ssa.def_sites_of(g);
-  while (st.changed && rounds < 8) {
+  while st.changed && rounds < 8 {
     st = Fold { ...st, changed: false };
     for bi in 0..st.blocks.len() {
       st = fold_block(f, d, st, bi);
     }
     rounds += 1;
   }
-  if (st.changed) {
+  if st.changed {
     util.report_unsettled("semunroll.fold_constants", rounds, f.graph.name);
   }
-  if (st.folded == 0) {
+  if st.folded == 0 {
     return Constants { f: f, folded: 0 };
   }
   return Constants { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: st.blocks } }, folded: st.folded };
@@ -889,11 +889,11 @@ function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
   let touched = false;
   for ii in 0..insts.len() {
     let ins = insts[ii];
-    if (ins.result < 0 || ins.result >= f.graph.nvals) {
+    if ins.result < 0 || ins.result >= f.graph.nvals {
       continue;
     }
     let lane = lane_operand(f, d, ins);
-    if (lane >= 0) {
+    if lane >= 0 {
       insts = insts.with(ii, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [lane], imm: 0, str: "", counted: false });
       touched = true;
       st = Fold { ...st, folded: st.folded + 1, changed: true };
@@ -905,20 +905,20 @@ function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
       st = Fold { ...st, folded: st.folded + 1, changed: true };
       continue;
     }
-    if (!may_fold(ins.kind_tag)) {
+    if !may_fold(ins.kind_tag) {
       continue;
     }
     let fo = fold(f, ins, st.known, st.konst);
-    if (fo.known && !st.known[ins.result]) {
+    if fo.known && !st.known[ins.result] {
       st = Fold { ...st, known: st.known.with(ins.result, true), konst: st.konst.with(ins.result, fo.value), changed: true };
     }
-    if (fo.ins.kind_tag != ins.kind_tag) {
+    if fo.ins.kind_tag != ins.kind_tag {
       insts = insts.with(ii, fo.ins);
       touched = true;
       st = Fold { ...st, folded: st.folded + 1, changed: true };
     }
   }
-  if (!touched) {
+  if !touched {
     return st;
   }
   return Fold { ...st, blocks: st.blocks.with(bi, ssa.SBlock { ...st.blocks[bi], insts: insts }) };
@@ -939,13 +939,13 @@ function replaced(f: ssasem.Func, d: ssa.DefSites, st: Fold, ins: ssa.SInst): Op
 // type is f32, so the text gives the value of the cast. An f32 literal cast
 // to f64 has no such text.
 function float_cast(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): Option[ssa.SInst] {
-  if (ins.kind_tag != ssasem.cast() || ins.args.len() != 1 || !ssasem.is_float(f.values[ins.result])) {
+  if ins.kind_tag != ssasem.cast() || ins.args.len() != 1 || !ssasem.is_float(f.values[ins.result]) {
     return None;
   }
   let Some(src) = def_inst(f.graph, d, ins.args[0]) else {
     return None;
   };
-  if (!float_text(f, src) || ssasem.is_f32(f.values[src.result]) && !ssasem.is_f32(f.values[ins.result])) {
+  if !float_text(f, src) || ssasem.is_f32(f.values[src.result]) && !ssasem.is_f32(f.values[ins.result]) {
     return None;
   }
   return Some(ssa.SInst { ...src, result: ins.result });
@@ -961,16 +961,16 @@ function float_literal(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[f64] {
   let Some(ins) = def_inst(f.graph, d, v) else {
     return None;
   };
-  if (!ssasem.is_float(f.values[v])) {
+  if !ssasem.is_float(f.values[v]) {
     return None;
   }
-  if (passes_float(ins)) {
+  if passes_float(ins) {
     let Some(x) = float_literal(f, d, ins.args[0]) else {
       return None;
     };
-    return Some(as_typed(f, v, if (ins.kind_tag == ssa.UNARY) { -x } else { x }));
+    return Some(as_typed(f, v, if ins.kind_tag == ssa.UNARY { -x } else { x }));
   }
-  if (!float_text(f, ins)) {
+  if !float_text(f, ins) {
     return None;
   }
   return Some(as_typed(f, v, f64_from_bits(util.parse_f64_bits(ins.str))));
@@ -984,28 +984,28 @@ function passes_float(ins: ssa.SInst): bool {
 
 // The f64 `x` as the float value `v` holds it: rounded when `v` is an f32.
 function as_typed(f: ssasem.Func, v: i32, x: f64): f64 {
-  return if (ssasem.is_f32(f.values[v])) { (x as f32) as f64 } else { x };
+  return if ssasem.is_f32(f.values[v]) { (x as f32) as f64 } else { x };
 }
 
 function compared_floats(op: ast.Operator, a: f64, b: f64): bool {
-  if (op == ast.LtOp) {
+  if op == ast.LtOp {
     return a < b;
   }
-  if (op == ast.LeOp) {
+  if op == ast.LeOp {
     return a <= b;
   }
-  if (op == ast.GtOp) {
+  if op == ast.GtOp {
     return a > b;
   }
-  if (op == ast.GeOp) {
+  if op == ast.GeOp {
     return a >= b;
   }
-  return if (op == ast.EqOp) { a == b } else { a != b };
+  return if op == ast.EqOp { a == b } else { a != b };
 }
 
 // A comparison of two float constants is its result.
 function float_comparison(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): Option[ssa.SInst] {
-  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ssasem.comparison(ins.op) || !ssasem.is_bool(f.values[ins.result])) {
+  if ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ssasem.comparison(ins.op) || !ssasem.is_bool(f.values[ins.result]) {
     return None;
   }
   let Some(a) = float_literal(f, d, ins.args[0]) else {
@@ -1014,7 +1014,7 @@ function float_comparison(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): Opti
   let Some(b) = float_literal(f, d, ins.args[1]) else {
     return None;
   };
-  let yes = if (compared_floats(ins.op, a, b)) { 1 } else { 0 };
+  let yes = if compared_floats(ins.op, a, b) { 1 } else { 0 };
   return Some(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: ins.result, args: [], imm: yes, str: "", counted: false });
 }
 
@@ -1022,28 +1022,28 @@ function float_comparison(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): Opti
 // the constants cancel. It is x + c or x - c when the sum is one of the two
 // constants c. i32 arithmetic wraps, so the result does not change.
 function reassociated(f: ssasem.Func, d: ssa.DefSites, st: Fold, ins: ssa.SInst): Option[ssa.SInst] {
-  if (!offset_op(f, ins) || !is_marked(st.known, ins.args[1])) {
+  if !offset_op(f, ins) || !is_marked(st.known, ins.args[1]) {
     return None;
   }
   let Some(inner) = def_inst(f.graph, d, ins.args[0]) else {
     return None;
   };
-  if (!offset_op(f, inner) || !is_marked(st.known, inner.args[1])) {
+  if !offset_op(f, inner) || !is_marked(st.known, inner.args[1]) {
     return None;
   }
   let c1 = st.konst[inner.args[1]] as i64;
   let c2 = st.konst[ins.args[1]] as i64;
   let total = sign_of(inner.op) * c1 + sign_of(ins.op) * c2;
   let x = inner.args[0];
-  if (total == 0i64) {
+  if total == 0i64 {
     return Some(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [x], imm: 0, str: "", counted: false });
   }
   for c in [ins.args[1], inner.args[1]] {
     let v = st.konst[c] as i64;
-    if (total == v) {
+    if total == v {
       return Some(ssa.SInst { ...ins, args: [x, c], op: ast.AddOp });
     }
-    if (total == 0i64 - v) {
+    if total == 0i64 - v {
       return Some(ssa.SInst { ...ins, args: [x, c], op: ast.SubOp });
     }
   }
@@ -1055,7 +1055,7 @@ function offset_op(f: ssasem.Func, ins: ssa.SInst): bool {
 }
 
 function sign_of(op: ast.Operator): i64 {
-  if (op == ast.SubOp) {
+  if op == ast.SubOp {
     return -1i64;
   }
   return 1i64;
@@ -1063,20 +1063,20 @@ function sign_of(op: ast.Operator): i64 {
 
 // The operand `b` that `__f64x2_lane(__f64x2_of(a, b), 1)` reads, or -1.
 function lane_operand(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): i32 {
-  if (ins.kind_tag != ssasem.call() || ins.args.len() != 2) {
+  if ins.kind_tag != ssasem.call() || ins.args.len() != 2 {
     return -1;
   }
   let built = "";
-  if (ins.str == "__f64x2_lane") {
+  if ins.str == "__f64x2_lane" {
     built = "__f64x2_of";
-  } else if (ins.str == "__f32x4_lane") {
+  } else if ins.str == "__f32x4_lane" {
     built = "__f32x4_of";
   } else {
     return -1;
   }
   if let Some(v) = def_inst(f.graph, d, forwarded(f, d, ins.args[0])) {
     if let Some(k) = literal_of(f, d, ins.args[1]) {
-      if (v.kind_tag == ssasem.call() && v.str == built && k >= 0 && k < v.args.len()) {
+      if v.kind_tag == ssasem.call() && v.str == built && k >= 0 && k < v.args.len() {
         return v.args[k];
       }
     }
@@ -1088,9 +1088,9 @@ function lane_operand(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): i32 {
 function forwarded(f: ssasem.Func, d: ssa.DefSites, v: i32): i32 {
   let at = v;
   let steps = 0;
-  while (steps < f.graph.nvals) {
+  while steps < f.graph.nvals {
     if let Some(ins) = def_inst(f.graph, d, at) {
-      if ((ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI) && ins.args.len() == 1) {
+      if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI) && ins.args.len() == 1 {
         at = ins.args[0];
         steps += 1;
         continue;
@@ -1107,7 +1107,7 @@ function forwarded(f: ssasem.Func, d: ssa.DefSites, v: i32): i32 {
 // unrolls. The loop stays for the other case. This runs after inlining, so
 // that the copy does not keep a small function from its callers.
 pub function unroll_bounded(f: ssasem.Func): Unrolled {
-  if (!has_loop_head(f.graph)) {
+  if !has_loop_head(f.graph) {
     return Unrolled { f: f, loops: 0 };
   }
   let cur = f;
@@ -1132,46 +1132,46 @@ struct Bounded { span: i32[], pre: i32, exit: i32, iv: i32, x: i32, n: i32, incl
 function bounded_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[Bounded] {
   let g = f.graph;
   let h = g.blocks[hi];
-  if (h.preds.len() != 2 || h.id == g.entry || h.term.kind_tag != ssa.BrIfTerm || h.insts.len() == 0 || h.insts[0].kind_tag != ssa.PHI) {
+  if h.preds.len() != 2 || h.id == g.entry || h.term.kind_tag != ssa.BrIfTerm || h.insts.len() == 0 || h.insts[0].kind_tag != ssa.PHI {
     return None;
   }
   let ti = ssa.position_of(d.pos, h.term.t);
-  if (ti < 0 || !straight_after(g.blocks[ti], h.id, h.id)) {
+  if ti < 0 || !straight_after(g.blocks[ti], h.id, h.id) {
     return None;
   }
   let t = g.blocks[ti];
   let xi = ssa.position_of(d.pos, h.term.f);
-  if (t.term.kind_tag != ssa.BrIfTerm || t.term.f != h.term.f || xi < 0 || !exit_of(g.blocks[xi], h.id, t.id)) {
+  if t.term.kind_tag != ssa.BrIfTerm || t.term.f != h.term.f || xi < 0 || !exit_of(g.blocks[xi], h.id, t.id) {
     return None;
   }
   let bodies = body_run(f, d, t.id, h.id, t.term.t);
-  if (bodies.len() == 0) {
+  if bodies.len() == 0 {
     return None;
   }
   let latch = util.index_of_i32(h.preds, g.blocks[bodies[bodies.len() - 1]].id);
-  if (latch < 0) {
+  if latch < 0 {
     return None;
   }
   let pi = ssa.position_of(d.pos, h.preds[1 - latch]);
-  if (pi < 0 || g.blocks[pi].term.kind_tag != ssa.BrTerm) {
+  if pi < 0 || g.blocks[pi].term.kind_tag != ssa.BrTerm {
     return None;
   }
   let span = util.append_all([hi, ti], bodies);
   let Some(cmp) = def_inst(g, d, t.term.cond) else {
     return None;
   };
-  if (cmp.kind_tag != ssa.BINARY || cmp.args.len() != 2 || cmp.op != ast.LtOp && cmp.op != ast.LeOp || !before_loop(f, d, span, cmp.args[1])) {
+  if cmp.kind_tag != ssa.BINARY || cmp.args.len() != 2 || cmp.op != ast.LtOp && cmp.op != ast.LeOp || !before_loop(f, d, span, cmp.args[1]) {
     return None;
   }
   let Some(sum) = def_inst(g, d, cmp.args[0]) else {
     return None;
   };
-  if (sum.kind_tag != ssa.BINARY || sum.op != ast.AddOp || sum.args.len() != 2 || d.block[sum.result] != ti || !ssasem.is_i32(f.values[sum.result])) {
+  if sum.kind_tag != ssa.BINARY || sum.op != ast.AddOp || sum.args.len() != 2 || d.block[sum.result] != ti || !ssasem.is_i32(f.values[sum.result]) {
     return None;
   }
   for k in 0..2 {
     let iv = sum.args[k];
-    if (d.block[iv] == hi && header_phi(f, d, Counted { ...no_loop(), head: hi }, iv) && before_loop(f, d, span, sum.args[1 - k])) {
+    if d.block[iv] == hi && header_phi(f, d, Counted { ...no_loop(), head: hi }, iv) && before_loop(f, d, span, sum.args[1 - k]) {
       return Some(Bounded { span: span, pre: pi, exit: xi, iv: iv, x: sum.args[1 - k], n: cmp.args[1], inclusive: cmp.op == ast.LeOp });
     }
   }
@@ -1205,7 +1205,7 @@ function unrolled_version_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[s
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.cast(), result: next + 1, args: [b.n], imm: 0, str: "", counted: false },
     ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: next + 2, args: [], imm: 0, str: "0", counted: false },
     ssa.SInst { op: ast.AddOp, ir_kind: 0, kind_tag: ssa.BINARY, result: next + 3, args: [next, next + 2], imm: 0, str: "", counted: false },
-    ssa.semantic_binary(next + 4, [next + 3, next + 1], 0, if (b.inclusive) { ast.LeOp } else { ast.LtOp }),
+    ssa.semantic_binary(next + 4, [next + 3, next + 1], 0, if b.inclusive { ast.LeOp } else { ast.LtOp }),
   ];
   let types = cl.values.values.append(wide).append(wide).append(wide).append(wide).append(typeinfo.t_bool());
   let h = g.blocks[hi];
@@ -1219,7 +1219,7 @@ function unrolled_version_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[s
     let r = escaping[k];
     let args: i32[] = [];
     for p in x_preds {
-      args = args.append(if (p == head_copy) { cl.map[r] } else { r });
+      args = args.append(if p == head_copy { cl.map[r] } else { r });
     }
     phis = phis.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: first_phi + k, args: args, imm: 0, str: "", counted: false });
     joins = joins.with(r, first_phi + k);
@@ -1228,28 +1228,28 @@ function unrolled_version_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[s
   let blocks: ssa.SBlock[] = [];
   for bi in 0..g.blocks.len() {
     let blk = g.blocks[bi];
-    if (util.has_i32(b.span, bi)) {
+    if util.has_i32(b.span, bi) {
       blocks = blocks.append(blk);
       continue;
     }
     blk = renamed_uses(blk, joins);
-    if (bi == b.pre) {
+    if bi == b.pre {
       blk = ssa.SBlock { ...blk, insts: util.append_all(blk.insts, guard), term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: guard[4].result, target: 0, t: head_copy, f: h.id, value: 0, targets: [] } };
-    } else if (bi == b.exit) {
+    } else if bi == b.exit {
       blk = ssa.SBlock { ...blk, preds: x_preds, insts: util.append_all(phis, blk.insts) };
     }
     blocks = blocks.append(blk);
   }
   blocks = util.append_all(blocks, cl.blocks);
   let source = cl.values.source_positions;
-  if (escaping.len() > 0) {
+  if escaping.len() > 0 {
     source = sourcepos.merge(source, source, joins);
   }
   let graph = ssa.SFunc { ...g, nvals: first_phi + escaping.len(), blocks: blocks };
   let out = ssasem.Func { ...cl.values, values: types, source_positions: source, graph: ssa.SFunc { ...graph, blocks: ssa.refreshed_preds(graph) } };
   let defs = ssa.def_sites_of(out.graph);
   let c = counted_at(out, defs, g.blocks.len());
-  if (c.trips < 1 || c.iv != cl.map[b.iv] || c.start < 0 || c.step < 1) {
+  if c.trips < 1 || c.iv != cl.map[b.iv] || c.start < 0 || c.step < 1 {
     return None;
   }
   let last = c.start as i64 + (c.trips - 1) as i64 * (c.step as i64);
@@ -1268,7 +1268,7 @@ function escaping_values(g: ssa.SFunc, h: ssa.SBlock, span: i32[]): i32[] {
   }
   let out: i32[] = [];
   for bi in 0..g.blocks.len() {
-    if (util.has_i32(span, bi)) {
+    if util.has_i32(span, bi) {
       continue;
     }
     let blk = g.blocks[bi];
@@ -1276,13 +1276,13 @@ function escaping_values(g: ssa.SFunc, h: ssa.SBlock, span: i32[]): i32[] {
     for ins in blk.insts {
       reads = util.append_all(reads, ins.args);
     }
-    if (blk.term.kind_tag == ssa.BrIfTerm) {
+    if blk.term.kind_tag == ssa.BrIfTerm {
       reads = reads.append(blk.term.cond);
-    } else if (blk.term.kind_tag == ssa.RetTerm) {
+    } else if blk.term.kind_tag == ssa.RetTerm {
       reads = reads.append(blk.term.value);
     }
     for v in reads {
-      if (is_marked(inner, v) && !util.has_i32(out, v)) {
+      if is_marked(inner, v) && !util.has_i32(out, v) {
         out = out.append(v);
       }
     }
@@ -1310,7 +1310,7 @@ function cloned_loop(f: ssasem.Func, span: i32[]): Cloned {
   let results: i32[] = [];
   for bi in span {
     for ins in g.blocks[bi].insts {
-      if (ins.result >= 0) {
+      if ins.result >= 0 {
         results = results.append(ins.result);
       }
     }
@@ -1324,7 +1324,7 @@ function cloned_loop(f: ssasem.Func, span: i32[]): Cloned {
   let next = g.nvals + results.len();
   let top = 0;
   for blk in g.blocks {
-    if (blk.id > top) {
+    if blk.id > top {
       top = blk.id;
     }
   }
@@ -1346,7 +1346,7 @@ function cloned_loop(f: ssasem.Func, span: i32[]): Cloned {
       preds = preds.append(moved_id(olds, ids, p));
     }
     let term = ssa.STerm { ...src.term, target: moved_id(olds, ids, src.term.target), t: moved_id(olds, ids, src.term.t), f: moved_id(olds, ids, src.term.f) };
-    if (k == 1) {
+    if k == 1 {
       term = ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: term.t, t: 0, f: 0, value: 0, targets: [] };
     }
     blocks = blocks.append(ssa.SBlock { id: ids[k], insts: insts, term: term, preds: preds });
@@ -1358,7 +1358,7 @@ function cloned_loop(f: ssasem.Func, span: i32[]): Cloned {
 
 function moved_id(olds: i32[], ids: i32[], id: i32): i32 {
   let at = util.index_of_i32(olds, id);
-  if (at < 0) {
+  if at < 0 {
     return id;
   }
   return ids[at];
@@ -1368,11 +1368,11 @@ function moved_id(olds: i32[], ids: i32[], id: i32): i32 {
 function without_unread(blocks: ssa.SBlock[], k: i32): ssa.SBlock {
   let b = blocks[k];
   let changed = true;
-  while (changed) {
+  while changed {
     changed = false;
     let kept: ssa.SInst[] = [];
     for ins in b.insts {
-      if (ins.result >= 0 && ins.kind_tag != ssa.PHI && !read_in(blocks.with(k, b), ins.result)) {
+      if ins.result >= 0 && ins.kind_tag != ssa.PHI && !read_in(blocks.with(k, b), ins.result) {
         changed = true;
       } else {
         kept = kept.append(ins);
@@ -1386,11 +1386,11 @@ function without_unread(blocks: ssa.SBlock[], k: i32): ssa.SBlock {
 function read_in(blocks: ssa.SBlock[], v: i32): bool {
   for b in blocks {
     for ins in b.insts {
-      if (util.has_i32(ins.args, v)) {
+      if util.has_i32(ins.args, v) {
         return true;
       }
     }
-    if (b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v || b.term.kind_tag == ssa.RetTerm && b.term.value == v) {
+    if b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v || b.term.kind_tag == ssa.RetTerm && b.term.value == v {
       return true;
     }
   }
@@ -1401,7 +1401,7 @@ function with_constant(f: ssasem.Func, bi: i32, v: i32, text: string): ssasem.Fu
   let blk = f.graph.blocks[bi];
   let insts: ssa.SInst[] = [];
   for ins in blk.insts {
-    insts = insts.append(if (ins.result == v) { ssa.SInst { ...ins, str: text } } else { ins });
+    insts = insts.append(if ins.result == v { ssa.SInst { ...ins, str: text } } else { ins });
   }
   return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: f.graph.blocks.with(bi, ssa.SBlock { ...blk, insts: insts }) } };
 }

@@ -19,8 +19,8 @@ function small_primes(): Primes {
   let text: string[] = [" 2"];
   let textnl: string[] = [" 2\n"];
   let n = 3;
-  while (n <= limit) {
-    if (composite[n] as i32 == 0) {
+  while n <= limit {
+    if composite[n] as i32 == 0 {
       let v = n as u64;
       p = p.append(v);
       inv = inv.append(inverse_mod_2_64(v));
@@ -29,7 +29,7 @@ function small_primes(): Primes {
       text = text.append(spelled);
       textnl = textnl.append(spelled + "\n");
       let m = n * n;
-      while (m <= limit) {
+      while m <= limit {
         composite = composite.with(m, 1 as u8);
         m += n;
       }
@@ -39,17 +39,17 @@ function small_primes(): Primes {
   let lead = buf_new(5000);
   let grp = buf_new(4000);
   let k = 0;
-  while (k < 1000) {
+  while k < 1000 {
     let s = (k as i64).to_string();
     buf_push_byte(lead, 32);
     buf_push(lead, s);
     let pad = s.len();
-    while (pad < 4) {
+    while pad < 4 {
       buf_push_byte(lead, 10);
       pad += 1;
     }
     pad = s.len();
-    while (pad < 3) {
+    while pad < 3 {
       buf_push_byte(grp, 48);
       pad += 1;
     }
@@ -77,16 +77,16 @@ function factor_table(pr: Primes): u8[] {
   let bound = table_bound() as i32;
   let t = __alloc_u8(bound >> 1);
   let k = 1;
-  while (k < pr.p.len()) {
+  while k < pr.p.len() {
     let p = pr.p[k] as i32;
     let m = p * p;
-    if (m >= bound) {
+    if m >= bound {
       break;
     }
     let step = p + p;
     let mark = k as u8;
-    while (m < bound) {
-      if (t[m >> 1] as i32 == 0) {
+    while m < bound {
+      if t[m >> 1] as i32 == 0 {
         t = t.with(m >> 1, mark);
       }
       m += step;
@@ -103,7 +103,7 @@ function with_table(pr: Primes): Primes {
 function inverse_mod_2_64(p: u64): u64 {
   let inv = p;
   let i = 0;
-  while (i < 5) {
+  while i < 5 {
     inv *= 2 as u64 - p * inv;
     i += 1;
   }
@@ -124,7 +124,7 @@ function help_text(): string {
 
 function redc(hi: u64, lo: u64, n: u64, ninv: u64): u64 {
   let t = __mulhi_u64(lo * ninv, n);
-  if (hi >= t) {
+  if hi >= t {
     return hi - t;
   }
   return hi - t + n;
@@ -140,14 +140,14 @@ function mont_sq(a: u64, n: u64, ninv: u64): u64 {
 
 function addmod(a: u64, b: u64, n: u64): u64 {
   let s = a + b;
-  if (s < a || s >= n) {
+  if s < a || s >= n {
     s -= n;
   }
   return s;
 }
 
 function submod(a: u64, b: u64, n: u64): u64 {
-  if (a >= b) {
+  if a >= b {
     return a - b;
   }
   return a - b + n;
@@ -160,7 +160,7 @@ function mont_one(n: u64): u64 {
 function mont_r2(n: u64): u64 {
   let r = mont_one(n);
   let k = 0;
-  while (k < 64) {
+  while k < 64 {
     r = addmod(r, r, n);
     k += 1;
   }
@@ -171,8 +171,8 @@ function mont_pow(base: u64, e: u64, n: u64, ninv: u64, one: u64): u64 {
   let result = one;
   let b = base;
   let k = e;
-  while (k > 0 as u64) {
-    if ((k & 1 as u64) == 1 as u64) {
+  while k > 0 as u64 {
+    if (k & 1 as u64) == 1 as u64 {
       result = mont_mul(result, b, n, ninv);
     }
     b = mont_sq(b, n, ninv);
@@ -186,23 +186,23 @@ function mr_base(i: i32): u64 {
 }
 
 function is_prime_u64(n: u64): bool {
-  if (n < 2 as u64) {
+  if n < 2 as u64 {
     return false;
   }
   let i = 0;
-  while (i < 12) {
+  while i < 12 {
     let b = mr_base(i);
-    if (n == b) {
+    if n == b {
       return true;
     }
-    if (n % b == 0 as u64) {
+    if n % b == 0 as u64 {
       return false;
     }
     i += 1;
   }
   let d = n - 1 as u64;
   let s = 0;
-  while ((d & 1 as u64) == 0 as u64) {
+  while (d & 1 as u64) == 0 as u64 {
     d = d >> 1 as u64;
     s += 1;
   }
@@ -211,9 +211,9 @@ function is_prime_u64(n: u64): bool {
   let r2 = mont_r2(n);
   let n_minus_1 = n - one;
   i = 0;
-  while (i < 12) {
+  while i < 12 {
     let base = mont_mul(mr_base(i), r2, n, ninv);
-    if (!mr_witness(base, d, s, n, ninv, one, n_minus_1)) {
+    if !mr_witness(base, d, s, n, ninv, one, n_minus_1) {
       return false;
     }
     i += 1;
@@ -223,13 +223,13 @@ function is_prime_u64(n: u64): bool {
 
 function mr_witness(base: u64, d: u64, s: i32, n: u64, ninv: u64, one: u64, n_minus_1: u64): bool {
   let x = mont_pow(base, d, n, ninv, one);
-  if (x == one || x == n_minus_1) {
+  if x == one || x == n_minus_1 {
     return true;
   }
   let r = 1;
-  while (r < s) {
+  while r < s {
     x = mont_sq(x, n, ninv);
-    if (x == n_minus_1) {
+    if x == n_minus_1 {
       return true;
     }
     r += 1;
@@ -240,7 +240,7 @@ function mr_witness(base: u64, d: u64, s: i32, n: u64, ninv: u64, one: u64, n_mi
 function gcd_u64(a: u64, b: u64): u64 {
   let x = a;
   let y = b;
-  while (y != 0 as u64) {
+  while y != 0 as u64 {
     let t = x % y;
     x = y;
     y = t;
@@ -256,9 +256,9 @@ function rho_u64(n: u64): u64 {
   let ninv = inverse_mod_2_64(n);
   let one = mont_one(n);
   let a = 1 as u64;
-  while (true) {
+  while true {
     let g = rho_try(n, ninv, one, a);
-    if (g != n) {
+    if g != n {
       return g;
     }
     a = a + 1 as u64;
@@ -274,37 +274,37 @@ function rho_try(n: u64, ninv: u64, one: u64, a: u64): u64 {
   let k = 1;
   let l = 1;
   let g = 1 as u64;
-  while (g == 1 as u64) {
-    while (true) {
+  while g == 1 as u64 {
+    while true {
       x = addmod(mont_sq(x, n, ninv), a, n);
       p = mont_mul(p, submod(z, x, n), n, ninv);
-      if ((k & mask) == 1) {
+      if (k & mask) == 1 {
         g = gcd_u64(p, n);
-        if (g != 1 as u64) {
+        if g != 1 as u64 {
           break;
         }
         y = x;
       }
       k -= 1;
-      if (k == 0) {
+      if k == 0 {
         break;
       }
     }
-    if (g != 1 as u64) {
+    if g != 1 as u64 {
       break;
     }
     z = x;
     k = l;
     l += l;
     let i = 0;
-    while (i < k) {
+    while i < k {
       x = addmod(mont_sq(x, n, ninv), a, n);
       i += 1;
     }
     y = x;
   }
   g = 1 as u64;
-  while (g == 1 as u64) {
+  while g == 1 as u64 {
     y = addmod(mont_sq(y, n, ninv), a, n);
     g = gcd_u64(submod(z, y, n), n);
   }
@@ -312,27 +312,27 @@ function rho_try(n: u64, ninv: u64, one: u64, a: u64): u64 {
 }
 
 function push_line_u64(h: usize, n0: u64, pr: Primes, exponents: bool): () {
-  if (n0 <= 1 as u64) {
+  if n0 <= 1 as u64 {
     buf_push_byte(h, 10);
     return;
   }
   let n = n0;
-  if ((n & 1 as u64) == 0 as u64) {
+  if (n & 1 as u64) == 0 as u64 {
     let twos = 0;
-    while ((n & 1 as u64) == 0 as u64) {
+    while (n & 1 as u64) == 0 as u64 {
       n = n >> 1 as u64;
       twos += 1;
     }
     push_run(h, pr, 0, twos, exponents, n == 1 as u64);
-    if (n == 1 as u64) {
+    if n == 1 as u64 {
       return;
     }
   }
   n = push_small(h, n, pr, exponents);
-  if (n == 1 as u64) {
+  if n == 1 as u64 {
     return;
   }
-  if (n < trial_limit() * trial_limit() || is_prime_u64(n)) {
+  if n < trial_limit() * trial_limit() || is_prime_u64(n) {
     push_num(h, n, pr, true, true);
     return;
   }
@@ -342,35 +342,35 @@ function push_line_u64(h: usize, n0: u64, pr: Primes, exponents: bool): () {
 function push_small(h: usize, n0: u64, pr: Primes, exponents: bool): u64 {
   let n = n0;
   let bound = 0 as u64;
-  if (pr.spf.len() > 0) {
+  if pr.spf.len() > 0 {
     bound = table_bound();
   }
-  if (n < bound) {
+  if n < bound {
     push_table(h, n, pr, exponents);
     return 1 as u64;
   }
   let i = 1;
   let np = pr.p.len();
-  while (i < np) {
+  while i < np {
     let d = pr.p[i];
-    if (d * d > n) {
+    if d * d > n {
       break;
     }
     let iv = pr.inv[i];
     let q = n * iv;
     let lm = pr.lim[i];
-    if (q <= lm) {
+    if q <= lm {
       let count = 0;
-      while (q <= lm) {
+      while q <= lm {
         n = q;
         q = n * iv;
         count += 1;
       }
       push_run(h, pr, i, count, exponents, n == 1 as u64);
-      if (n == 1 as u64) {
+      if n == 1 as u64 {
         return n;
       }
-      if (n < bound) {
+      if n < bound {
         push_table(h, n, pr, exponents);
         return 1 as u64;
       }
@@ -382,9 +382,9 @@ function push_small(h: usize, n0: u64, pr: Primes, exponents: bool): u64 {
 
 function push_table(h: usize, n0: u64, pr: Primes, exponents: bool): () {
   let n = n0;
-  while (true) {
+  while true {
     let k = pr.spf[(n >> 1 as u64) as i32] as i32;
-    if (k == 0) {
+    if k == 0 {
       push_num(h, n, pr, true, true);
       return;
     }
@@ -392,13 +392,13 @@ function push_table(h: usize, n0: u64, pr: Primes, exponents: bool): () {
     let lm = pr.lim[k];
     let q = n * iv;
     let count = 0;
-    while (q <= lm) {
+    while q <= lm {
       n = q;
       q = n * iv;
       count += 1;
     }
     push_run(h, pr, k, count, exponents, n == 1 as u64);
-    if (n == 1 as u64) {
+    if n == 1 as u64 {
       return;
     }
   }
@@ -406,10 +406,10 @@ function push_table(h: usize, n0: u64, pr: Primes, exponents: bool): () {
 
 function split_u64(own f: u64[], n: u64): u64[] {
   let out = f;
-  if (n == 1 as u64) {
+  if n == 1 as u64 {
     return out;
   }
-  if (is_prime_u64(n)) {
+  if is_prime_u64(n) {
     out = out.append(n);
     return out;
   }
@@ -432,8 +432,8 @@ function bi_powmod(base: bigint.BigInt, e: bigint.BigInt, n: bigint.BigInt): big
   let b = bi_mod(base, n);
   let bits = e.bit_length();
   let i = 0;
-  while (i < bits) {
-    if (e.bit(i)) {
+  while i < bits {
+    if e.bit(i) {
       result = bi_mulmod(result, b, n);
     }
     b = bi_mulmod(b, b, n);
@@ -445,7 +445,7 @@ function bi_powmod(base: bigint.BigInt, e: bigint.BigInt, n: bigint.BigInt): big
 function bi_gcd(a: bigint.BigInt, b: bigint.BigInt): bigint.BigInt {
   let x = a;
   let y = b;
-  while (!y.is_zero()) {
+  while !y.is_zero() {
     let t = bi_mod(x, y);
     x = y;
     y = t;
@@ -455,16 +455,16 @@ function bi_gcd(a: bigint.BigInt, b: bigint.BigInt): bigint.BigInt {
 
 function is_prime_big(n: bigint.BigInt): bool {
   let one = bigint.from_i64(1 as i64);
-  if (n.cmp(one) <= 0) {
+  if n.cmp(one) <= 0 {
     return false;
   }
   let i = 0;
-  while (i < 12) {
+  while i < 12 {
     let b = bigint.from_u64(mr_base(i));
-    if (n.cmp(b) == 0) {
+    if n.cmp(b) == 0 {
       return true;
     }
-    if (bi_mod(n, b).is_zero()) {
+    if bi_mod(n, b).is_zero() {
       return false;
     }
     i += 1;
@@ -472,13 +472,13 @@ function is_prime_big(n: bigint.BigInt): bool {
   let n1 = n.sub(one);
   let d = n1;
   let s = 0;
-  while (!d.bit(0)) {
+  while !d.bit(0) {
     d = d.shr(1);
     s += 1;
   }
   i = 0;
-  while (i < 12) {
-    if (!mr_witness_big(n, n1, d, s, bigint.from_u64(mr_base(i)))) {
+  while i < 12 {
+    if !mr_witness_big(n, n1, d, s, bigint.from_u64(mr_base(i))) {
       return false;
     }
     i += 1;
@@ -489,13 +489,13 @@ function is_prime_big(n: bigint.BigInt): bool {
 function mr_witness_big(n: bigint.BigInt, n1: bigint.BigInt, d: bigint.BigInt, s: i32, base: bigint.BigInt): bool {
   let one = bigint.from_i64(1 as i64);
   let x = bi_powmod(base, d, n);
-  if (x.cmp(one) == 0 || x.cmp(n1) == 0) {
+  if x.cmp(one) == 0 || x.cmp(n1) == 0 {
     return true;
   }
   let r = 1;
-  while (r < s) {
+  while r < s {
     x = bi_mulmod(x, x, n);
-    if (x.cmp(n1) == 0) {
+    if x.cmp(n1) == 0 {
       return true;
     }
     r += 1;
@@ -506,9 +506,9 @@ function mr_witness_big(n: bigint.BigInt, n1: bigint.BigInt, d: bigint.BigInt, s
 function rho_big(n: bigint.BigInt): bigint.BigInt {
   let one = bigint.from_i64(1 as i64);
   let c = one;
-  while (true) {
+  while true {
     let g = rho_try_big(n, c);
-    if (g.cmp(one) != 0 && g.cmp(n) != 0) {
+    if g.cmp(one) != 0 && g.cmp(n) != 0 {
       return g;
     }
     c = c.add(one);
@@ -523,28 +523,28 @@ function rho_try_big(n: bigint.BigInt, c: bigint.BigInt): bigint.BigInt {
   let saved_y = y;
   let g = one;
   let batch = 1;
-  while (g.cmp(one) == 0) {
+  while g.cmp(one) == 0 {
     saved_x = x;
     saved_y = y;
     let product = one;
     let i = 0;
-    while (i < batch) {
+    while i < batch {
       x = bi_mod(bi_mulmod(x, x, n).add(c), n);
       y = bi_mod(bi_mulmod(y, y, n).add(c), n);
       y = bi_mod(bi_mulmod(y, y, n).add(c), n);
       let diff = x.sub(y);
-      if (diff.is_negative()) {
+      if diff.is_negative() {
         diff = diff.negate();
       }
       product = bi_mulmod(product, diff, n);
       i += 1;
     }
     g = bi_gcd(product, n);
-    if (batch < rho_batch()) {
+    if batch < rho_batch() {
       batch += batch;
     }
   }
-  if (g.cmp(n) == 0) {
+  if g.cmp(n) == 0 {
     return rho_recover_big(n, c, saved_x, saved_y);
   }
   return g;
@@ -555,15 +555,15 @@ function rho_recover_big(n: bigint.BigInt, c: bigint.BigInt, start_x: bigint.Big
   let x = start_x;
   let y = start_y;
   let g = one;
-  while (g.cmp(one) == 0) {
+  while g.cmp(one) == 0 {
     x = bi_mod(bi_mulmod(x, x, n).add(c), n);
     y = bi_mod(bi_mulmod(y, y, n).add(c), n);
     y = bi_mod(bi_mulmod(y, y, n).add(c), n);
     let diff = x.sub(y);
-    if (diff.is_negative()) {
+    if diff.is_negative() {
       diff = diff.negate();
     }
-    if (diff.is_zero()) {
+    if diff.is_zero() {
       return n;
     }
     g = bi_gcd(diff, n);
@@ -576,22 +576,22 @@ struct Wide { small: u64[], big: bigint.BigInt[] }
 function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool): () {
   let n = n0;
   let twos = 0;
-  while (!n.bit(0)) {
+  while !n.bit(0) {
     n = n.shr(1);
     twos += 1;
   }
-  if (twos > 0) {
+  if twos > 0 {
     push_run(h, pr, 0, twos, exponents, false);
   }
   let i = 1;
-  while (i < pr.p.len()) {
+  while i < pr.p.len() {
     let bd = bigint.from_u64(pr.p[i]);
     let count = 0;
-    while (bi_mod(n, bd).is_zero()) {
+    while bi_mod(n, bd).is_zero() {
       n = n.divmod(bd).0;
       count += 1;
     }
-    if (count > 0) {
+    if count > 0 {
       push_run(h, pr, i, count, exponents, false);
     }
     i += 1;
@@ -600,8 +600,8 @@ function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool)
   let empty_big: bigint.BigInt[] = [];
   let w = split_big(Wide { small: empty_small, big: empty_big }, n);
   let big = sort_big(w.big);
-  if (big.len() == 0) {
-    if (w.small.len() == 0) {
+  if big.len() == 0 {
+    if w.small.len() == 0 {
       buf_push_byte(h, 10);
     } else {
       push_sorted_u64(h, w.small, pr, exponents, true);
@@ -610,21 +610,21 @@ function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool)
   }
   push_sorted_u64(h, w.small, pr, exponents, false);
   let j = 0;
-  while (j < big.len()) {
+  while j < big.len() {
     let count = 1;
-    while (j + count < big.len() && big[j + count].cmp(big[j]) == 0) {
+    while j + count < big.len() && big[j + count].cmp(big[j]) == 0 {
       count += 1;
     }
     let spelled = " " + big[j].to_string();
-    if (exponents) {
+    if exponents {
       buf_push(h, spelled);
-      if (count > 1) {
+      if count > 1 {
         buf_push_byte(h, 94);
         push_num(h, count as u64, pr, false, false);
       }
     } else {
       let k = 0;
-      while (k < count) {
+      while k < count {
         buf_push(h, spelled);
         k += 1;
       }
@@ -636,15 +636,15 @@ function push_line_big(h: usize, n0: bigint.BigInt, pr: Primes, exponents: bool)
 
 function split_big(f: Wide, n: bigint.BigInt): Wide {
   let one = bigint.from_i64(1 as i64);
-  if (n.cmp(one) <= 0) {
+  if n.cmp(one) <= 0 {
     return f;
   }
-  if (n.bit_length() <= 64) {
+  if n.bit_length() <= 64 {
     let small = f.small;
     small = split_u64(small, n.low_u64());
     return Wide { ...f, small: small };
   }
-  if (is_prime_big(n)) {
+  if is_prime_big(n) {
     return Wide { ...f, big: f.big.append(n) };
   }
   let d = rho_big(n);
@@ -653,8 +653,8 @@ function split_big(f: Wide, n: bigint.BigInt): Wide {
 }
 
 function push_run(h: usize, pr: Primes, k: i32, count: i32, exponents: bool, nl: bool): () {
-  if (exponents) {
-    if (count == 1) {
+  if exponents {
+    if count == 1 {
       push_text(h, pr, k, nl);
       return;
     }
@@ -664,7 +664,7 @@ function push_run(h: usize, pr: Primes, k: i32, count: i32, exponents: bool, nl:
     return;
   }
   let j = 1;
-  while (j < count) {
+  while j < count {
     buf_push(h, pr.text[k]);
     j += 1;
   }
@@ -672,7 +672,7 @@ function push_run(h: usize, pr: Primes, k: i32, count: i32, exponents: bool, nl:
 }
 
 function push_text(h: usize, pr: Primes, k: i32, nl: bool): () {
-  if (nl) {
+  if nl {
     buf_push(h, pr.textnl[k]);
   } else {
     buf_push(h, pr.text[k]);
@@ -681,20 +681,20 @@ function push_text(h: usize, pr: Primes, k: i32, nl: bool): () {
 
 function push_num(h: usize, n: u64, pr: Primes, space: bool, nl: bool): () {
   let tail = 0;
-  if (nl) {
+  if nl {
     tail = 1;
   }
-  if (n < 1000 as u64) {
+  if n < 1000 as u64 {
     let v = n as i32;
     let digits = 1;
-    if (v >= 10) {
+    if v >= 10 {
       digits = 2;
     }
-    if (v >= 100) {
+    if v >= 100 {
       digits = 3;
     }
     let at = v * 5;
-    if (!space) {
+    if !space {
       at += 1;
     }
     buf_push_range(h, pr.lead, at, v * 5 + 1 + digits + tail);
@@ -707,8 +707,8 @@ function push_num(h: usize, n: u64, pr: Primes, space: bool, nl: bool): () {
 }
 
 function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: bool, nl: bool): () {
-  if (exponents) {
-    if (count == 1) {
+  if exponents {
+    if count == 1 {
       push_num(h, p, pr, true, nl);
       return;
     }
@@ -718,7 +718,7 @@ function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: boo
     return;
   }
   let j = 1;
-  while (j < count) {
+  while j < count {
     push_num(h, p, pr, true, false);
     j += 1;
   }
@@ -728,10 +728,10 @@ function push_prime_run(h: usize, p: u64, count: i32, pr: Primes, exponents: boo
 function push_sorted_u64(h: usize, xs: u64[], pr: Primes, exponents: bool, nl: bool): () {
   let fs = xs;
   let i = 1;
-  while (i < fs.len()) {
+  while i < fs.len() {
     let v = fs[i];
     let j = i - 1;
-    while (j >= 0 && fs[j] > v) {
+    while j >= 0 && fs[j] > v {
       fs = fs.with(j + 1, fs[j]);
       j -= 1;
     }
@@ -739,10 +739,10 @@ function push_sorted_u64(h: usize, xs: u64[], pr: Primes, exponents: bool, nl: b
     i += 1;
   }
   let k = 0;
-  while (k < fs.len()) {
+  while k < fs.len() {
     let p = fs[k];
     let count = 1;
-    while (k + count < fs.len() && fs[k + count] == p) {
+    while k + count < fs.len() && fs[k + count] == p {
       count += 1;
     }
     k += count;
@@ -753,10 +753,10 @@ function push_sorted_u64(h: usize, xs: u64[], pr: Primes, exponents: bool, nl: b
 function sort_big(xs: bigint.BigInt[]): bigint.BigInt[] {
   let out = xs;
   let i = 1;
-  while (i < out.len()) {
+  while i < out.len() {
     let v = out[i];
     let j = i - 1;
-    while (j >= 0 && out[j].cmp(v) > 0) {
+    while j >= 0 && out[j].cmp(v) > 0 {
       out = out.with(j + 1, out[j]);
       j -= 1;
     }
@@ -769,65 +769,65 @@ function sort_big(xs: bigint.BigInt[]): bigint.BigInt[] {
 function handle(h: usize, text: u8[], lo: i32, hi: i32, split: bool, exponents: bool, pr: Primes): i64 {
   let i = lo;
   let c = -1;
-  if (i < hi) {
+  if i < hi {
     c = text[i] as i32;
   }
-  while (c == 32) {
+  while c == 32 {
     i += 1;
     c = -1;
-    if (i < hi) {
+    if i < hi {
       c = text[i] as i32;
     }
   }
-  if (c == 43) {
+  if c == 43 {
     i += 1;
     c = -1;
-    if (i < hi) {
+    if i < hi {
       c = text[i] as i32;
     }
   }
   let ds = i;
-  while (c == 48) {
+  while c == 48 {
     i += 1;
     c = -1;
-    if (i < hi) {
+    if i < hi {
       c = text[i] as i32;
     }
   }
   let sig = i;
   let v = 0 as u64;
   let d = (c - 48) as u32;
-  while (d <= 9 as u32) {
+  while d <= 9 as u32 {
     v = v * (10 as u64) + d as u64;
     i += 1;
     c = -1;
-    if (i < hi) {
+    if i < hi {
       c = text[i] as i32;
     }
     d = (c - 48) as u32;
   }
   let end = i;
   let valid = i > ds;
-  if (i < hi) {
-    if (c == 0) {
+  if i < hi {
+    if c == 0 {
       end = token_end(text, i, hi, split);
-    } else if (split && is_blank(c)) {
+    } else if split && is_blank(c) {
       end = i;
     } else {
       valid = false;
       end = token_end(text, i, hi, split);
     }
   }
-  if (!valid) {
+  if !valid {
     gnu.error(diagnostic.quote_bytes(text[lo:nul_end(text, lo, end)]) + " is not a valid positive integer");
     return end as i64 << 3 as i64 | 1 as i64;
   }
-  if (sig == i) {
+  if sig == i {
     sig = i - 1;
   }
   let code = 0 as i64;
-  if (i - sig <= 19) {
-    if (v < table_bound()) {
+  if i - sig <= 19 {
+    if v < table_bound() {
       code = 4 as i64;
     }
     buf_push_bytes_range(h, text, sig, i);
@@ -838,7 +838,7 @@ function handle(h: usize, text: u8[], lo: i32, hi: i32, split: bool, exponents: 
     buf_push_bytes_range(digits, text, sig, i);
     let number = buf_take(digits);
     buf_free(digits);
-    match (bigint.parse(number)) {
+    match bigint.parse(number) {
       Ok(b) => {
         code = handle_wide(h, text, sig, i, b, exponents, pr);
       },
@@ -851,7 +851,7 @@ function handle(h: usize, text: u8[], lo: i32, hi: i32, split: bool, exponents: 
 function handle_wide(out: usize, text: u8[], sig: i32, end: i32, b: bigint.BigInt, exponents: bool, pr: Primes): i64 {
   buf_push_bytes_range(out, text, sig, end);
   buf_push_byte(out, 58);
-  if (b.bit_length() <= 64) {
+  if b.bit_length() <= 64 {
     push_line_u64(out, b.low_u64(), pr, exponents);
   } else {
     push_line_big(out, b, pr, exponents);
@@ -860,11 +860,11 @@ function handle_wide(out: usize, text: u8[], sig: i32, end: i32, b: bigint.BigIn
 }
 
 function token_end(text: u8[], i: i32, hi: i32, split: bool): i32 {
-  if (!split) {
+  if !split {
     return hi;
   }
   let k = i;
-  while (k < hi && !is_blank(text[k] as i32)) {
+  while k < hi && !is_blank(text[k] as i32) {
     k += 1;
   }
   return k;
@@ -872,7 +872,7 @@ function token_end(text: u8[], i: i32, hi: i32, split: bool): i32 {
 
 function nul_end(text: u8[], lo: i32, hi: i32): i32 {
   let i = lo;
-  while (i < hi && text[i] as i32 != 0) {
+  while i < hi && text[i] as i32 != 0 {
     i += 1;
   }
   return i;
@@ -894,16 +894,16 @@ function out_new(): Out {
 
 function line_done(o: Out, start: i32): () {
   let len = buf_len(o.h);
-  if (o.tty) {
+  if o.tty {
     let line = buf_take(o.h);
     out_write(o, line);
     return;
   }
-  if (len < pipe_buf()) {
+  if len < pipe_buf() {
     return;
   }
   let s = buf_take(o.h);
-  if (len == pipe_buf() || start == 0) {
+  if len == pipe_buf() || start == 0 {
     out_write(o, s);
     return;
   }
@@ -922,11 +922,11 @@ function out_write(o: Out, piece: string): () {
 function out_finish(own o: Out, status: i32): i32 {
   let s = buf_take(o.h);
   buf_free(o.h);
-  if (s.len() > 0) {
+  if s.len() > 0 {
     out_write(o, s);
   }
   if let Err(e) = o.w.close() {
-    if (errno.of(e) != errno.EBADF) {
+    if errno.of(e) != errno.EBADF {
       gnu.error("write error: " + gnu.io_error_text(e));
       return 1;
     }
@@ -940,9 +940,9 @@ function after(st: State, code: i64, start: i32): State {
   let what = (code & 7 as i64) as i32;
   let seen = st.seen;
   let pr = st.pr;
-  if ((what & 4) != 0) {
+  if (what & 4) != 0 {
     seen += 1;
-    if (seen == table_after()) {
+    if seen == table_after() {
       pr = with_table(pr);
     }
   }
@@ -963,9 +963,9 @@ function handle_stdin(st: State, exponents: bool): State {
   let h = o.h;
   let carry = 0 as usize;
   let read_error = "";
-  while (true) {
+  while true {
     let chunk: u8[] = [];
-    match (r.read_chunk_bytes(chunk_bytes())) {
+    match r.read_chunk_bytes(chunk_bytes()) {
       Ok(c) => {
         chunk = c;
       },
@@ -975,21 +975,21 @@ function handle_stdin(st: State, exponents: bool): State {
       }
     }
     let n = chunk.len();
-    if (n == 0) {
+    if n == 0 {
       break;
     }
     let lim = n;
-    while (lim > 0 && !is_blank(chunk[lim - 1] as i32)) {
+    while lim > 0 && !is_blank(chunk[lim - 1] as i32) {
       lim -= 1;
     }
     let i = 0;
-    if (carry != 0 as usize && buf_len(carry) > 0) {
+    if carry != 0 as usize && buf_len(carry) > 0 {
       let f = 0;
-      while (f < n && !is_blank(chunk[f] as i32)) {
+      while f < n && !is_blank(chunk[f] as i32) {
         f += 1;
       }
       buf_push_bytes_range(carry, chunk, 0, f);
-      if (lim == 0) {
+      if lim == 0 {
         continue;
       }
       let start = buf_len(h);
@@ -997,17 +997,17 @@ function handle_stdin(st: State, exponents: bool): State {
       let rc = handle(h, token, 0, token.len(), true, exponents, pr);
       let what = (rc & 7 as i64) as i32;
       status = status | what & 1;
-      if ((what & 4) != 0) {
+      if (what & 4) != 0 {
         seen += 1;
-        if (seen == table_after()) {
+        if seen == table_after() {
           pr = with_table(pr);
         }
       }
       line_done(o, start);
       i = f;
     }
-    while (i < lim) {
-      if (is_blank(chunk[i] as i32)) {
+    while i < lim {
+      if is_blank(chunk[i] as i32) {
         i += 1;
         continue;
       }
@@ -1015,26 +1015,26 @@ function handle_stdin(st: State, exponents: bool): State {
       let rt = handle(h, chunk, i, lim, true, exponents, pr);
       i = (rt >> 3 as i64) as i32;
       let what = (rt & 7 as i64) as i32;
-      if (what != 0) {
+      if what != 0 {
         status = status | what & 1;
-        if ((what & 4) != 0) {
+        if (what & 4) != 0 {
           seen += 1;
-          if (seen == table_after()) {
+          if seen == table_after() {
             pr = with_table(pr);
           }
         }
       }
       line_done(o, at);
     }
-    if (lim < n) {
-      if (carry == 0 as usize) {
+    if lim < n {
+      if carry == 0 as usize {
         carry = buf_new(n - lim);
       }
       buf_push_bytes_range(carry, chunk, lim, n);
     }
   }
   r.close();
-  if (carry != 0 as usize && buf_len(carry) > 0) {
+  if carry != 0 as usize && buf_len(carry) > 0 {
     let start = buf_len(h);
     let token = buf_take_bytes(carry);
     let rc = handle(h, token, 0, token.len(), true, exponents, pr);
@@ -1042,12 +1042,12 @@ function handle_stdin(st: State, exponents: bool): State {
     status = status | what & 1;
     line_done(o, start);
   }
-  if (carry != 0 as usize) {
+  if carry != 0 as usize {
     buf_free(carry);
   }
-  if (read_error.len() > 0) {
+  if read_error.len() > 0 {
     let pending = buf_take(h);
-    if (pending.len() > 0) {
+    if pending.len() > 0 {
       out_write(o, pending);
     }
     gnu.error("error reading input: " + read_error);
@@ -1061,12 +1061,12 @@ pub function main(): i32 {
   let opts: gnu.Opt[] = [gnu.flag("h", "exponents", 1), gnu.flag("", "-debug", 2)];
   let g = gnu.getopt_new(argv, opts, "factor", help_text(), 1);
   let exponents = false;
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == 1) {
+        if m.id == 1 {
           exponents = true;
         }
       },
@@ -1077,11 +1077,11 @@ pub function main(): i32 {
   }
   let operands = g.operands();
   let st = State { o: out_new(), status: 0, pr: small_primes(), seen: 0 };
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     st = handle_stdin(st, exponents);
   } else {
     let i = 0;
-    while (i < operands.len()) {
+    while i < operands.len() {
       let s = operands[i].bytes();
       let start = buf_len(st.o.h);
       st = after(st, handle(st.o.h, s, 0, s.len(), false, exponents, st.pr), start);

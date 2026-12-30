@@ -21,7 +21,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // The patterns of the two lists, with 1 character at the least at each end
 // of a word. A list that is not correct ends the test.
 function of(patterns: string, exceptions: string): hyphen.Patterns {
-  match (hyphen.compile(patterns, exceptions)) {
+  match hyphen.compile(patterns, exceptions) {
     Ok(p) => {
       return p.with_min(1, 1);
     },
@@ -41,19 +41,19 @@ function shown(p: hyphen.Patterns, word: string): string {
 function offsets(found: i32[]): string {
   let out = "";
   for at in found {
-    out = if (out == "") { at.to_string() } else { out + " " + at.to_string() };
+    out = if out == "" { at.to_string() } else { out + " " + at.to_string() };
   }
   return out;
 }
 
 // The message of the error of the two lists, or "ok".
 function refusal(patterns: string, exceptions: string): string {
-  return match (hyphen.compile(patterns, exceptions)) { Ok(_) => "ok", Err(e) => e.message() };
+  return match hyphen.compile(patterns, exceptions) { Ok(_) => "ok", Err(e) => e.message() };
 }
 
 // The message of the error of a pattern file of TeX, or "ok".
 function tex_refusal(source: string): string {
-  return match (hyphen.compile_tex(source)) { Ok(_) => "ok", Err(e) => e.message() };
+  return match hyphen.compile_tex(source) { Ok(_) => "ok", Err(e) => e.message() };
 }
 
 // The places of a pattern. A digit is the value of the place before the
@@ -197,7 +197,7 @@ function test_many_letters(): test.TestOutcome {
 // exceptions.
 function test_tex(): test.TestOutcome {
   let source = "% A comment with \\patterns{ in it.\n\\message{x}\n\\patterns{ % the patterns\n1ba\n1na % 1xx\n}\n\\hyphenation{\nba-na-nas\n}\n\\patterns{s1}";
-  let shown_of = match (hyphen.compile_tex(source)) { Ok(p) => shown(p.with_min(1, 1), "banana") + " " + shown(p.with_min(1, 1), "bananas") + " " + shown(p.with_min(1, 1), "xxsx"), Err(e) => e.message() };
+  let shown_of = match hyphen.compile_tex(source) { Ok(p) => shown(p.with_min(1, 1), "banana") + " " + shown(p.with_min(1, 1), "bananas") + " " + shown(p.with_min(1, 1), "xxsx"), Err(e) => e.message() };
   return all_of([
     test.assert_eq(shown_of, "ba-na-na ba-na-nas xxs-x"),
     test.assert_eq(tex_refusal("\\hyphenation{ta-ble}"), "hyphen: the source has no patterns at byte 0 of the source"),
@@ -250,7 +250,7 @@ function test_english(): test.TestOutcome {
   for want in words {
     outcomes = outcomes.append(test.assert_eq(shown(p, want.replace("-", "")), want));
   }
-  let bare = match (hyphen.compile(en_us.PATTERNS, "")) { Ok(q) => q, Err(_) => hyphen.none() };
+  let bare = match hyphen.compile(en_us.PATTERNS, "") { Ok(q) => q, Err(_) => hyphen.none() };
   outcomes = outcomes.append(test.assert_eq(shown(bare, "present") + " " + shown(bare, "project") + " " + shown(bare, "table") + " " + shown(bare, "associate"), "pre-sent pro-ject table as-so-ci-ate"));
   return all_of(outcomes);
 }
@@ -261,7 +261,7 @@ function model_of(patterns: string): Map[string, string] {
   for pattern in patterns.split(" ") {
     let letters = "";
     for c in pattern.bytes() {
-      if (c < 48u8 || c > 57u8) {
+      if c < 48u8 || c > 57u8 {
         letters = letters + utf8.encode(c as char);
       }
     }
@@ -274,9 +274,9 @@ function model_of(patterns: string): Map[string, string] {
 function with_values(own values: i32[], pattern: string, from: i32): i32[] {
   let place = from;
   for c in pattern.bytes() {
-    if (c < 48u8 || c > 57u8) {
+    if c < 48u8 || c > 57u8 {
       place += 1;
-    } else if (values[place] < (c - 48u8) as i32) {
+    } else if values[place] < (c - 48u8) as i32 {
       values = values.with(place, (c - 48u8) as i32);
     }
   }
@@ -297,7 +297,7 @@ function model_shown(m: Map[string, string], word: string): string {
   }
   let out = "";
   for k in 0..word.len() {
-    if (k >= 2 && k <= word.len() - 3 && (values[k + 1] & 1) != 0) {
+    if k >= 2 && k <= word.len() - 3 && (values[k + 1] & 1) != 0 {
       out = out + "-";
     }
     out = out + utf8.substring(word, k, k + 1);
@@ -310,7 +310,7 @@ function model_shown(m: Map[string, string], word: string): string {
 function test_model(): test.TestOutcome {
   let text = "the hyphenation algorithm of liang finds nearly all of the permissible places where a word can break and it makes almost no error because each pattern was generated from a dictionary by a program the patterns compete with each other and the larger number wins which is why an inhibiting pattern can stop a break that a shorter pattern allows reference counted memory uncharacteristically straightforward internationalization responsibilities zzyzx strengths rhythm queueing";
   let m = model_of(en_us.PATTERNS);
-  let p = match (hyphen.compile(en_us.PATTERNS, "")) { Ok(q) => q, Err(_) => hyphen.none() };
+  let p = match hyphen.compile(en_us.PATTERNS, "") { Ok(q) => q, Err(_) => hyphen.none() };
   let outcomes: test.TestOutcome[] = [];
   for word in text.split(" ") {
     outcomes = outcomes.append(test.assert_eq(shown(p, word), model_shown(m, word)));
@@ -344,14 +344,14 @@ function test_cost(): test.TestOutcome {
 // the word, after the break before it.
 function check_any(input: u8[]): test.TestOutcome {
   let text = utf8.from_bytes_lossy(input);
-  match (hyphen.compile(text, text)) {
+  match hyphen.compile(text, text) {
     Err(e) => {
-      return if (e.reason == "" || e.offset < 0 || e.offset > text.len()) { test.fail("an error has no reason") } else { test.pass() };
+      return if e.reason == "" || e.offset < 0 || e.offset > text.len() { test.fail("an error has no reason") } else { test.pass() };
     },
     Ok(p) => {
       let last = 0;
       for at in p.with_min(1, 1).breaks(text) {
-        if (at <= last || at >= text.len() || !utf8.is_char_boundary(text, at)) {
+        if at <= last || at >= text.len() || !utf8.is_char_boundary(text, at) {
           return test.fail("the break " + at.to_string() + " is not in the word");
         }
         last = at;

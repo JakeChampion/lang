@@ -13,12 +13,12 @@ import "core/map";
 function nested(depth: i32): string {
   let s = "";
   let i = 0;
-  while (i < depth) {
+  while i < depth {
     s += "[";
     i += 1;
   }
   i = 0;
-  while (i < depth) {
+  while i < depth {
     s += "]";
     i += 1;
   }
@@ -53,7 +53,7 @@ function parens_grammar(start: string, rules: Map[string, peg.Pattern]): peg.Gra
 }
 
 function too_deep(r: Result[peg.PegMatch, peg.PegError]): bool {
-  match (r) {
+  match r {
     Ok(_) => {
       return false;
     },
@@ -68,14 +68,14 @@ function too_deep(r: Result[peg.PegMatch, peg.PegError]): bool {
 function test_peg_depth_limit(): test.TestOutcome {
   let none: Map[string, peg.Pattern] = map_new(2);
   let g = parens_grammar("e", none);
-  if (!peg.parse(g, parens(400)).is_ok()) {
+  if !peg.parse(g, parens(400)).is_ok() {
     return test.fail("400 levels refused");
   }
-  if (hosted() && !peg.parse(g, parens(2000)).is_ok()) {
+  if hosted() && !peg.parse(g, parens(2000)).is_ok() {
     return test.fail("2000 levels refused");
   }
   let deep = peg.parse(g, parens(2100));
-  if (!too_deep(deep)) {
+  if !too_deep(deep) {
     return test.fail("2100 levels did not stop as too deep");
   }
   let Err(e) = deep else {
@@ -97,7 +97,7 @@ function test_peg_depth_limit_stops_the_parse(): test.TestOutcome {
   for i in 0..rows.len() {
     let rules: Map[string, peg.Pattern] = map_new(2);
     let g = parens_grammar("s", rules.insert("s", rows[i]));
-    if (!too_deep(peg.parse(g, parens(2100)))) {
+    if !too_deep(peg.parse(g, parens(2100))) {
       return test.fail("row " + i.to_string() + " did not stop as too deep");
     }
   }
@@ -111,7 +111,7 @@ function test_peg_frame_limit(): test.TestOutcome {
   for i in 0..2000 {
     p = PSeq([p]);
   }
-  if (!hosted() && !too_deep(peg.parse_pattern(p, "x"))) {
+  if !hosted() && !too_deep(peg.parse_pattern(p, "x")) {
     return test.fail("2000 nested patterns did not stop as too deep");
   }
   let q = PLit("x");
@@ -122,19 +122,19 @@ function test_peg_frame_limit(): test.TestOutcome {
 }
 
 function test_json_depth_limit(): test.TestOutcome {
-  match (json.parse(nested(128))) {
+  match json.parse(nested(128)) {
     Ok(_) => {},
     Err(e) => {
       return test.fail("128 levels refused: " + e.message());
     }
   }
-  match (json.parse(nested(129))) {
+  match json.parse(nested(129)) {
     Ok(_) => {
       return test.fail("129 levels accepted");
     },
     Err(_) => {}
   }
-  match (json.parse(nested(100000))) {
+  match json.parse(nested(100000)) {
     Ok(_) => {
       return test.fail("100000 levels accepted");
     },
@@ -167,10 +167,10 @@ function depth_rows(): Depth[] {
 function test_json_lower_depth_limit(): test.TestOutcome {
   for row in depth_rows() {
     let label = row.text.len().to_string() + " bytes at limit " + row.limit.to_string();
-    if (json.parse_with_depth(row.text, row.limit).is_ok() != row.parses) {
+    if json.parse_with_depth(row.text, row.limit).is_ok() != row.parses {
       return test.fail("parse_with_depth: " + label);
     }
-    if (json.parse_document_with_depth(row.text, row.limit).is_ok() != row.parses) {
+    if json.parse_document_with_depth(row.text, row.limit).is_ok() != row.parses {
       return test.fail("parse_document_with_depth: " + label);
     }
   }
@@ -186,9 +186,9 @@ struct Batch { rows: Row[] }
 // The typed readers take the same lower limit as the parsers.
 function test_json_typed_readers_take_a_depth_limit(): test.TestOutcome {
   let text = "{\"rows\": [{\"xs\": [1, 2]}, {\"xs\": [3]}]}";
-  match (json.decode_with_depth[Batch](text, 4)) {
+  match json.decode_with_depth[Batch](text, 4) {
     Ok(b) => {
-      if (b.rows.len() != 2 || b.rows[0].xs.len() != 2) {
+      if b.rows.len() != 2 || b.rows[0].xs.len() != 2 {
         return test.fail("the record at limit 4 has the wrong rows");
       }
     },
@@ -196,16 +196,16 @@ function test_json_typed_readers_take_a_depth_limit(): test.TestOutcome {
       return test.fail("the record refused at limit 4: " + e.message());
     }
   }
-  if (json.decode_with_depth[Batch](text, 3).is_ok()) {
+  if json.decode_with_depth[Batch](text, 3).is_ok() {
     return test.fail("the record accepted at limit 3");
   }
-  if (!json.decode[Batch](text).is_ok()) {
+  if !json.decode[Batch](text).is_ok() {
     return test.fail("decode refused the record");
   }
-  if (!json.decode_array_with_depth[i32]("[1, 2, 3]", 1).is_ok()) {
+  if !json.decode_array_with_depth[i32]("[1, 2, 3]", 1).is_ok() {
     return test.fail("an array refused at limit 1");
   }
-  if (json.decode_array_with_depth[i32]("[1, 2, 3]", 0).is_ok()) {
+  if json.decode_array_with_depth[i32]("[1, 2, 3]", 0).is_ok() {
     return test.fail("an array accepted at limit 0");
   }
   return test.pass();
@@ -218,19 +218,19 @@ function test_peg_lower_depth_limit(): test.TestOutcome {
   let Ok(g) = peg.grammar(rules, "e") else {
     return test.fail("grammar should build");
   };
-  if (!peg.parse_with_depth(g, parens(4), 5).is_ok()) {
+  if !peg.parse_with_depth(g, parens(4), 5).is_ok() {
     return test.fail("4 levels refused at limit 5");
   }
-  if (peg.parse_with_depth(g, parens(4), 4).is_ok()) {
+  if peg.parse_with_depth(g, parens(4), 4).is_ok() {
     return test.fail("4 levels accepted at limit 4");
   }
-  if (peg.parse_with_depth(g, "x", 0).is_ok()) {
+  if peg.parse_with_depth(g, "x", 0).is_ok() {
     return test.fail("a rule matched at limit 0");
   }
-  if (hosted() && !peg.parse_with_depth(g, parens(2000), 100000).is_ok()) {
+  if hosted() && !peg.parse_with_depth(g, parens(2000), 100000).is_ok() {
     return test.fail("2000 levels refused at limit 100000");
   }
-  if (peg.parse_with_depth(g, parens(2100), 100000).is_ok()) {
+  if peg.parse_with_depth(g, parens(2100), 100000).is_ok() {
     return test.fail("2100 levels accepted at limit 100000");
   }
   return test.pass();
@@ -238,19 +238,19 @@ function test_peg_lower_depth_limit(): test.TestOutcome {
 
 function test_invalid_utf8_is_refused(): test.TestOutcome {
   let bad: u8[] = [0xc3 as u8, 0x28 as u8];
-  if (utf8.from_bytes(bad).is_ok()) {
+  if utf8.from_bytes(bad).is_ok() {
     return test.fail("a truncated sequence was accepted");
   }
   let overlong: u8[] = [0xc0 as u8, 0xaf as u8];
-  if (utf8.from_bytes(overlong).is_ok()) {
+  if utf8.from_bytes(overlong).is_ok() {
     return test.fail("an overlong encoding was accepted");
   }
   let surrogate: u8[] = [0xed as u8, 0xa0 as u8, 0x80 as u8];
-  if (utf8.from_bytes(surrogate).is_ok()) {
+  if utf8.from_bytes(surrogate).is_ok() {
     return test.fail("a surrogate was accepted");
   }
   let good: u8[] = [0xe2 as u8, 0x82 as u8, 0xac as u8];
-  match (utf8.from_bytes(good)) {
+  match utf8.from_bytes(good) {
     Ok(s) => {
       return test.assert_eq(s.len(), 3);
     },
@@ -262,15 +262,15 @@ function test_invalid_utf8_is_refused(): test.TestOutcome {
 }
 
 function test_number_parse_is_bounded(): test.TestOutcome {
-  match ("99999999999".parse[i32]()) {
+  match "99999999999".parse[i32]() {
     Ok(v) => {
       return test.fail("an out-of-range number parsed as " + v.to_string());
     },
     Err(_) => {}
   }
-  match ("2147483647".parse[i32]()) {
+  match "2147483647".parse[i32]() {
     Ok(v) => {
-      if (v != 2147483647) {
+      if v != 2147483647 {
         return test.fail("the maximum parsed as " + v.to_string());
       }
     },
@@ -278,7 +278,7 @@ function test_number_parse_is_bounded(): test.TestOutcome {
       return test.fail("the maximum was refused");
     }
   }
-  match ("-2147483649".parse[i32]()) {
+  match "-2147483649".parse[i32]() {
     Ok(v) => {
       return test.fail("below the minimum parsed as " + v.to_string());
     },
@@ -291,18 +291,18 @@ function test_number_parse_is_bounded(): test.TestOutcome {
 
 function test_format_width_is_bounded(): test.TestOutcome {
   let wide = format.format("{:2000000000}", ["x"]);
-  if (wide.len() != 1000000) {
+  if wide.len() != 1000000 {
     return test.fail("a two-billion width padded to " + wide.len().to_string());
   }
   let wrapped = format.format("{:99999999999999}", ["x"]);
-  if (wrapped.len() != 1000000) {
+  if wrapped.len() != 1000000 {
     return test.fail("a fourteen-digit width padded to " + wrapped.len().to_string());
   }
   let precise = format.format("{:.99999999999}", ["1.5"]);
-  if (precise.len() > 1000010) {
+  if precise.len() > 1000010 {
     return test.fail("an eleven-digit precision produced " + precise.len().to_string() + " bytes");
   }
-  if (format.format("{:5}", ["x"]).len() != 5) {
+  if format.format("{:5}", ["x"]).len() != 5 {
     return test.fail("a small width changed");
   }
   return test.pass();
@@ -312,7 +312,7 @@ function json_never_crashes(input: u8[]): test.TestOutcome {
   let Ok(text) = utf8.from_bytes(input) else {
     return test.pass();
   };
-  match (json.parse(text)) {
+  match json.parse(text) {
     Ok(_) => {
       return test.pass();
     },
@@ -324,7 +324,7 @@ function json_never_crashes(input: u8[]): test.TestOutcome {
 }
 
 function utf8_never_crashes(input: u8[]): test.TestOutcome {
-  match (utf8.from_bytes(input)) {
+  match utf8.from_bytes(input) {
     Ok(s) => {
       return test.assert_eq(s.len(), input.len());
     },

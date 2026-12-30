@@ -63,7 +63,7 @@ The kernel itself needs no random source. Each export returns an empty list for 
 <<Client>>=
 @export("fern:showcase/handshake", "client-keys")
 pub function client_keys(seed: u8[]): u8[] {
-  if (seed.len() != 96) {
+  if seed.len() != 96 {
     return [];
   }
   let Ok(pair) = mlkem768.keygen_derand(seed.take(32), seed.drop(32).take(32)) else {

@@ -8,7 +8,7 @@ function indent(n: i32): string {
 }
 
 function quote(s: ast.StrLit): string {
-  return match (s.form) { "brace" => f"{{\"{s.value}\"}}", "triple" => f"\"\"\"{s.value}\"\"\"", _ => f"\"{s.value}\"" };
+  return match s.form { "brace" => f"{{\"{s.value}\"}}", "triple" => f"\"\"\"{s.value}\"\"\"", _ => f"\"{s.value}\"" };
 }
 
 function join_args(args: ast.Expr[]): string {
@@ -17,7 +17,7 @@ function join_args(args: ast.Expr[]): string {
 
 // fern-lint: allow cyclomatic-complexity
 pub function print_expr(e: ast.Expr): string {
-  match (e) {
+  match e {
     EString(s) => {
       return quote(s);
     },
@@ -31,7 +31,7 @@ pub function print_expr(e: ast.Expr): string {
       return q.text + q.unit;
     },
     EBool(b) => {
-      return if (b.value) { "true" } else { "false" };
+      return if b.value { "true" } else { "false" };
     },
     EVar(v) => {
       return v.name;
@@ -52,10 +52,10 @@ pub function print_expr(e: ast.Expr): string {
 }
 
 function print_return(r: ast.ReturnStmt): string {
-  if (r.action == "") {
+  if r.action == "" {
     return "return;";
   }
-  if (r.has_args) {
+  if r.has_args {
     return f"return ({r.action}({join_args(r.args)}));";
   }
   return f"return ({r.action});";
@@ -65,21 +65,21 @@ function print_if(s: ast.IfStmt, depth: i32): string {
   let out = "";
   for i in 0..s.arms.len() {
     let arm = s.arms[i];
-    if (i == 0) {
+    if i == 0 {
       out += f"{indent(depth)}if ({print_expr(arm.cond)}) ";
     } else {
       out += f" {arm.kw} ({print_expr(arm.cond)}) ";
     }
     out += print_block(arm.body, depth);
   }
-  if (s.has_else) {
+  if s.has_else {
     out += " else " + print_block(s.else_blk, depth);
   }
   return out;
 }
 
 pub function print_block(b: ast.Block, depth: i32): string {
-  if (b.stmts.len() == 0) {
+  if b.stmts.len() == 0 {
     return "{ }";
   }
   let out = "{\n";
@@ -91,7 +91,7 @@ pub function print_block(b: ast.Block, depth: i32): string {
 
 // fern-lint: allow cyclomatic-complexity
 pub function print_stmt(s: ast.Stmt, depth: i32): string {
-  match (s) {
+  match s {
     SSet(x) => {
       return f"{indent(depth)}set {x.target} {x.op} {print_expr(x.value)};";
     },
@@ -129,7 +129,7 @@ function print_props(p: ast.PropBlock, depth: i32): string {
   let out = "{\n";
   for prop in p.props {
     out += f"{indent(depth + 1)}{prop.name} = ";
-    match (prop.value) {
+    match prop.value {
       PVExpr(e) => {
         out += print_expr(e) + ";\n";
       },
@@ -142,12 +142,12 @@ function print_props(p: ast.PropBlock, depth: i32): string {
 }
 
 function print_acl_entry(e: ast.AclEntry): string {
-  let bang = if (e.negated) { "! " } else { "" };
+  let bang = if e.negated { "! " } else { "" };
   let body = f"\"{e.host}\"";
-  if (e.mask != "") {
+  if e.mask != "" {
     body += "/" + e.mask;
   }
-  if (e.parens) {
+  if e.parens {
     body = f"( {body} )";
   }
   return f"{bang}{body};";
@@ -162,19 +162,19 @@ function print_acl(a: ast.AclDecl): string {
 }
 
 function print_backend(b: ast.BackendDecl): string {
-  if (b.none) {
+  if b.none {
     return f"backend {b.name} none;";
   }
   return f"backend {b.name} {print_props(b.props, 0)}";
 }
 
 pub function print_decl(d: ast.Decl): string {
-  match (d) {
+  match d {
     DVcl(v) => {
       return f"vcl {v.version};";
     },
     DImport(im) => {
-      if (im.has_from) {
+      if im.has_from {
         return f"import {im.module} from \"{im.from}\";";
       }
       return f"import {im.module};";
@@ -201,15 +201,15 @@ pub function print_decl(d: ast.Decl): string {
 }
 
 function decl_kind(d: ast.Decl): string {
-  return match (d) { DVcl(_) => "vcl", DImport(_) => "import", DInclude(_) => "include", _ => "block" };
+  return match d { DVcl(_) => "vcl", DImport(_) => "import", DInclude(_) => "include", _ => "block" };
 }
 
 pub function print_program(decls: ast.Decl[]): string {
   let out = "";
   for i in 0..decls.len() {
-    if (i > 0) {
+    if i > 0 {
       let same = decl_kind(decls[i]) == decl_kind(decls[i - 1]);
-      if (!same || decl_kind(decls[i]) == "block") {
+      if !same || decl_kind(decls[i]) == "block" {
         out += "\n";
       }
     }

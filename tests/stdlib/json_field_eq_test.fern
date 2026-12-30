@@ -8,16 +8,16 @@ function test_field_string_pass(): test.TestOutcome {
 }
 
 function test_field_string_wrong_value(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"name\":\"alice\"}", "name", "bob",
-  )) {
+  ) {
     Pass => {
       return test.fail("wrong value should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("at \"name\"")
+      if !msg.contains("at \"name\"")
         || !msg.contains("\"alice\"")
-        || !msg.contains("\"bob\"")) {
+        || !msg.contains("\"bob\"") {
         return test.fail("expected key + both values: " + msg);
       }
       return test.pass();
@@ -26,14 +26,14 @@ function test_field_string_wrong_value(): test.TestOutcome {
 }
 
 function test_field_string_wrong_type(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"count\":42}", "count", "42",
-  )) {
+  ) {
     Pass => {
       return test.fail("wrong type should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected a string, got a number")) {
+      if !msg.contains("expected a string, got a number") {
         return test.fail("expected 'expected a string, got a number': " + msg);
       }
       return test.pass();
@@ -42,14 +42,14 @@ function test_field_string_wrong_type(): test.TestOutcome {
 }
 
 function test_field_string_missing_key(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"a\":\"x\"}", "missing", "y",
-  )) {
+  ) {
     Pass => {
       return test.fail("missing key should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("\"missing\" not present")) {
+      if !msg.contains("\"missing\" not present") {
         return test.fail("expected 'not present': " + msg);
       }
       return test.pass();
@@ -58,12 +58,12 @@ function test_field_string_missing_key(): test.TestOutcome {
 }
 
 function test_field_string_invalid_json(): test.TestOutcome {
-  match (test.assert_json_eq_field("not-json", "k", "v")) {
+  match test.assert_json_eq_field("not-json", "k", "v") {
     Pass => {
       return test.fail("invalid JSON should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("not valid JSON")) {
+      if !msg.contains("not valid JSON") {
         return test.fail("expected 'not valid JSON': " + msg);
       }
       return test.pass();
@@ -79,14 +79,14 @@ function test_field_i32_pass(): test.TestOutcome {
 }
 
 function test_field_i32_wrong_value(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"count\":42}", "count", 99,
-  )) {
+  ) {
     Pass => {
       return test.fail("wrong value should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected \"99\"") || !msg.contains("got \"42\"")) {
+      if !msg.contains("expected \"99\"") || !msg.contains("got \"42\"") {
         return test.fail("expected both values: " + msg);
       }
       return test.pass();
@@ -95,14 +95,14 @@ function test_field_i32_wrong_value(): test.TestOutcome {
 }
 
 function test_field_i32_wrong_type(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"count\":\"42\"}", "count", 42,
-  )) {
+  ) {
     Pass => {
       return test.fail("string-value should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected an integer, got a string")) {
+      if !msg.contains("expected an integer, got a string") {
         return test.fail("expected 'expected an integer, got a string': " + msg);
       }
       return test.pass();
@@ -111,14 +111,14 @@ function test_field_i32_wrong_type(): test.TestOutcome {
 }
 
 function test_field_i32_non_integer_number(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"count\":3.14}", "count", 3,
-  )) {
+  ) {
     Pass => {
       return test.fail("decimal should not parse as i32");
     },
     Fail(msg) => {
-      if (!msg.contains("expected an integer in the i32 range, got 3.14")) {
+      if !msg.contains("expected an integer in the i32 range, got 3.14") {
         return test.fail("expected parse-failure diag: " + msg);
       }
       return test.pass();
@@ -145,14 +145,14 @@ function test_field_bool_false_pass(): test.TestOutcome {
 }
 
 function test_field_bool_wrong_value(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"ok\":true}", "ok", false,
-  )) {
+  ) {
     Pass => {
       return test.fail("wrong bool should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected \"false\"") || !msg.contains("got \"true\"")) {
+      if !msg.contains("expected \"false\"") || !msg.contains("got \"true\"") {
         return test.fail("expected both true/false: " + msg);
       }
       return test.pass();
@@ -161,14 +161,14 @@ function test_field_bool_wrong_value(): test.TestOutcome {
 }
 
 function test_field_bool_wrong_type(): test.TestOutcome {
-  match (test.assert_json_eq_field(
+  match test.assert_json_eq_field(
     "{\"ok\":\"true\"}", "ok", true,
-  )) {
+  ) {
     Pass => {
       return test.fail("string-true should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("expected a boolean, got a string")) {
+      if !msg.contains("expected a boolean, got a string") {
         return test.fail("expected 'expected a boolean, got a string': " + msg);
       }
       return test.pass();

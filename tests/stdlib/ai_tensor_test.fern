@@ -18,21 +18,21 @@ function values(n: i32, seed: i32): f32[] {
 // "near" when each value of `got` is within `bound` of its value of
 // `want`. If not, the largest difference.
 function gap(got: f32[], want: f32[], bound: f32): string {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return got.len().to_string() + " values, not " + want.len().to_string();
   }
   let worst = 0.0f32;
   for i in 0..got.len() {
     worst = worst.max((got[i] - want[i]).abs());
   }
-  if (worst <= bound) {
+  if worst <= bound {
     return "near";
   }
   return "a difference of " + worst.to_string();
 }
 
 function why[T](r: Result[T, tensor.Error]): string {
-  match (r) {
+  match r {
     Ok(_) => {
       return "ok";
     },
@@ -53,7 +53,7 @@ function test_dot(): test.TestOutcome {
   let bad: string[] = [];
   for k in 0..counts.len() {
     let got = tensor.dot(a, at_a[k], b, at_b[k], counts[k]);
-    if ((got - want[k]).abs() > 0.000002f32 * sizes[k]) {
+    if (got - want[k]).abs() > 0.000002f32 * sizes[k] {
       bad = bad.append(counts[k].to_string() + ": " + got.to_string() + ", not " + want[k].to_string());
     }
   }
@@ -86,7 +86,7 @@ function heads_difference(): string {
           for i in full..dim {
             want += q[h * dim + i] * cache[from + n * dim + i];
           }
-          if (dots[h * count + n] != want) {
+          if dots[h * count + n] != want {
             return "dots: dim " + dim.to_string() + " count " + count.to_string() + " head " + h.to_string() + " key " + n.to_string();
           }
         }
@@ -95,7 +95,7 @@ function heads_difference(): string {
           for n in 0..count {
             want += weights[h * count + n] * cache[from + n * dim + i];
           }
-          if (sums[h * dim + i] != want) {
+          if sums[h * dim + i] != want {
             return "sums: dim " + dim.to_string() + " count " + count.to_string() + " head " + h.to_string() + " number " + i.to_string();
           }
         }
@@ -144,7 +144,7 @@ function test_linear_groups(): test.TestOutcome {
           return test.fail("linear of one row gives an error");
         };
         for o in 0..outs {
-          if (outs >= 4 && all[row * outs + o] != one[o]) {
+          if outs >= 4 && all[row * outs + o] != one[o] {
             bad = bad.append(outs.to_string() + "/" + rows.to_string() + "/" + row.to_string());
           }
         }
@@ -267,10 +267,10 @@ function test_silus(): test.TestOutcome {
   for i in 0..xs.len() {
     let x = xs[i] as f64;
     let want = x / (1.0 + (-x).exp());
-    if (want != 0.0) {
+    if want != 0.0 {
       worst = worst.max(((got[i] as f64 - want) / want).abs());
     }
-    if (f32_bits(tensor.silus([xs[i]])[0]) != f32_bits(got[i])) {
+    if f32_bits(tensor.silus([xs[i]])[0]) != f32_bits(got[i]) {
       moved += 1;
     }
   }
@@ -307,7 +307,7 @@ function test_half_widths(): test.TestOutcome {
       return test.fail("linear refuses the BF16 matrix");
     };
     let how = gap(got, want, 0.000002f32 * ((1 + width) as f32));
-    if (how != "near") {
+    if how != "near" {
       bad = bad.append(width.to_string() + ": " + how);
     }
   }
@@ -370,7 +370,7 @@ function test_narrow_widths(): test.TestOutcome {
       return test.fail("linear refuses one row");
     };
     let how = gap(kept, weights, 0.0002f32) + " " + gap(got, want, 0.0002f32 * ((16 + width) as f32)) + " " + gap(alone, got.slice(36, 45), 0.0f32);
-    if (how != "near near near") {
+    if how != "near near near" {
       bad = bad.append(width.to_string() + ": " + how);
     }
   }
@@ -381,7 +381,7 @@ function test_narrow_shape(): test.TestOutcome {
   let file = in_file(values(6, 1));
   let w = tensor.of_half_file([2, 3], file, 3);
   let none: f32[] = [];
-  let rows = match (tensor.linear(none, 0, w, none)) {
+  let rows = match tensor.linear(none, 0, w, none) {
     Ok(out) => out.len(),
     Err(_) => -1,
   };
@@ -400,7 +400,7 @@ function test_half_value(): test.TestOutcome {
   let bad: string[] = [];
   for i in 0..bits.len() {
     let got = f32_bits(tensor.half_value(bits[i]));
-    if (got != want[i]) {
+    if got != want[i] {
       bad = bad.append(bits[i].to_string() + " gives " + got.to_string());
     }
   }
@@ -445,18 +445,18 @@ function test_gelus(): test.TestOutcome {
 function plain_block(v: [f32]): u8[] {
   let most = 0.0f32;
   for x in v {
-    if (x.abs() > most) {
+    if x.abs() > most {
       most = x.abs();
     }
   }
   let d = most / 127.0f32;
-  let inv = if (d > 0.0f32) { 1.0f32 / d } else { 0.0f32 };
+  let inv = if d > 0.0f32 { 1.0f32 / d } else { 0.0f32 };
   let out = __half_of([d]);
   for x in v {
     let r = x * inv;
     let size = r.abs();
-    let n = if (size >= 127.0f32) { 127 } else if (size >= 0.0f32) { (size + 0.5f32) as i32 } else { 0 };
-    out = out.append(((if (r < 0.0f32) { -n } else { n }) & 255) as u8);
+    let n = if size >= 127.0f32 { 127 } else if size >= 0.0f32 { (size + 0.5f32) as i32 } else { 0 };
+    out = out.append(((if r < 0.0f32 { -n } else { n }) & 255) as u8);
   }
   return out;
 }
@@ -470,14 +470,14 @@ function test_blocks_plain(): test.TestOutcome {
   let all: f32[] = [];
   for k in 0..sizes.len() {
     for i in 0..32 {
-      let whole = if (i == 7) { 127.0f32 } else { ((i * 29 + k * 13) % 251 - 125) as f32 * 0.5f32 };
+      let whole = if i == 7 { 127.0f32 } else { ((i * 29 + k * 13) % 251 - 125) as f32 * 0.5f32 };
       all = all.append(whole / 127.0f32 * sizes[k]);
     }
   }
   let odd = [nan, huge, -huge, -nan];
   for k in 0..4 {
     for i in 0..32 {
-      all = all.append(if (i == 3 * k) { odd[k] } else { (i * 7 % 32 - 16) as f32 });
+      all = all.append(if i == 3 * k { odd[k] } else { (i * 7 % 32 - 16) as f32 });
     }
   }
   let want: u8[] = [];
@@ -488,7 +488,7 @@ function test_blocks_plain(): test.TestOutcome {
     return test.fail("blocks_of refuses the values");
   };
   for i in 0..want.len() {
-    if (got.len() != want.len() || got[i] != want[i]) {
+    if got.len() != want.len() || got[i] != want[i] {
       return test.fail("the byte " + i.to_string() + " is not " + want[i].to_string());
     }
   }
@@ -603,7 +603,7 @@ function small_blocks(count: i32): u8[] {
   let out: u8[] = [];
   let x = 11u32;
   for b in 0..count {
-    let sign = if (b % 3 == 1) { -1.0f32 } else { 1.0f32 };
+    let sign = if b % 3 == 1 { -1.0f32 } else { 1.0f32 };
     out = out.concat(__half_of([sign * 0.25f32 / ((1 + b % 7) as f32)]));
     for i in 0..16 {
       x = x * 1664525u32 + 1013904223u32;
@@ -622,7 +622,7 @@ function widened(small: u8[]): u8[] {
     for half in 0..2 {
       for i in 0..16 {
         let both = small[18 * b + 2 + i] as i32;
-        let four = if (half == 0) { both & 15 } else { both >> 4 };
+        let four = if half == 0 { both & 15 } else { both >> 4 };
         out = out.append((four - 8 & 255) as u8);
       }
     }
@@ -718,7 +718,7 @@ function test_gelu_tanhs(): test.TestOutcome {
   let worst = 0.0;
   for count in [0, 1, 2, 3, 4, 5, 203] {
     let got = tensor.gelu_tanhs(x[0:count]);
-    if (got.len() != count) {
+    if got.len() != count {
       return test.fail("the result does not have " + count.to_string() + " values");
     }
     for i in 0..count {

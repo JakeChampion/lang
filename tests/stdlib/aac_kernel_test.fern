@@ -21,7 +21,7 @@ function codeword(bytes: [u8], at: i32): bool {
   let Ok((end, actual)) = bits.huffman(input, reader, book) else {
     return false;
   };
-  if (actual != symbol || end.at != count || end.bit != 0) {
+  if actual != symbol || end.at != count || end.bit != 0 {
     return false;
   }
   for cut in 1..count {
@@ -38,7 +38,7 @@ function codewords(): test.TestOutcome {
   };
   let count = ref.word(bytes, 0);
   for i in 0..count {
-    if (!codeword(bytes, 4 + 16 * i)) {
+    if !codeword(bytes, 4 + 16 * i) {
       return test.fail("Huffman reference " + i.to_string());
     }
   }
@@ -62,7 +62,7 @@ function transforms(): test.TestOutcome {
       return test.fail("inverse transform");
     };
     scratch = next;
-    if (!ref.compare(scratch.time, 2 * n, bytes, at)) {
+    if !ref.compare(scratch.time, 2 * n, bytes, at) {
       return test.fail("independent inverse-transform equation, N=" + n.to_string());
     }
     at += 2 * n * 4;
@@ -95,7 +95,7 @@ function windows(): test.TestOutcome {
       return test.fail("window synthesis");
     };
     work = next;
-    if (!ref.compare(work.pcm, 1024, bytes, at)) {
+    if !ref.compare(work.pcm, 1024, bytes, at) {
       return test.fail("independent window/overlap equation, sequence=" + sequence.to_string());
     }
     at += 4096;
@@ -115,7 +115,7 @@ function bit_ranges(): test.TestOutcome {
   let Ok((b3, c)) = bits.read(input, b2, 17) else {
     return test.fail("wide word");
   };
-  if (a != 10u32 || b != 1370u32 || c != 122911u32 || bits.left(input, b3) != 7i64) {
+  if a != 10u32 || b != 1370u32 || c != 122911u32 || bits.left(input, b3) != 7i64 {
     return test.fail("MSB order or cursor");
   }
   if let Err(pcm.Truncated) = bits.read(input, b3, 8) {} else {
@@ -138,7 +138,7 @@ function configs(): test.TestOutcome {
     let Ok(info) = config.inspect(bytes, pcm.default_limits()) else {
       return test.fail("common LC ASC");
     };
-    if (info.sample_rate != 44100 || info.channels != 2 || info.frame_size != 1024) {
+    if info.sample_rate != 44100 || info.channels != 2 || info.frame_size != 1024 {
       return test.fail("ASC fields");
     }
   }
@@ -148,7 +148,7 @@ function configs(): test.TestOutcome {
   let Ok(sbr) = config.inspect(he, pcm.default_limits()) else {
     return test.fail("HE-AAC ASC");
   };
-  if (!sbr.sbr || sbr.object_type != 2 || sbr.sample_rate != 22050 || sbr.channels != 2) {
+  if !sbr.sbr || sbr.object_type != 2 || sbr.sample_rate != 22050 || sbr.channels != 2 {
     return test.fail("HE-AAC must be reported as SBR over an AAC-LC core");
   }
   let Ok(v2) = hex.decode("eb920800") else {

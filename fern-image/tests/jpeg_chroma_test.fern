@@ -11,11 +11,11 @@ function plane(width: i32, height: i32, stride: i32, horizontal: i32, vertical: 
 }
 
 function equals(actual: [u8], expected: [u8]): bool {
-  if (actual.len() != expected.len()) {
+  if actual.len() != expected.len() {
     return false;
   }
   for i in 0..actual.len() {
-    if (actual[i] != expected[i]) {
+    if actual[i] != expected[i] {
       return false;
     }
   }
@@ -23,7 +23,7 @@ function equals(actual: [u8], expected: [u8]): bool {
 }
 
 function row_equals(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32, filter: chroma.Filter, expected: [u8]): bool {
-  return match (chroma.reconstruct_row(source, grid, y, filter, grid.width, never)) { Ok(v) => equals(v, expected), Err(_) => false };
+  return match chroma.reconstruct_row(source, grid, y, filter, grid.width, never) { Ok(v) => equals(v, expected), Err(_) => false };
 }
 
 function centered(): test.TestOutcome {
@@ -31,11 +31,11 @@ function centered(): test.TestOutcome {
   let grid = chroma.FrameGrid { width: 4, height: 4, max_horizontal: 2, max_vertical: 2 };
   let expected: u8[][] = [[0, 25, 75, 100], [50, 72, 117, 139], [150, 167, 200, 216], [200, 214, 241, 255]];
   for y in 0..4 {
-    if (!row_equals(source, grid, y, chroma.Filter.Bilinear, expected[y])) {
+    if !row_equals(source, grid, y, chroma.Filter.Bilinear, expected[y]) {
       return test.fail("independent centered two-dimensional weights");
     }
-    let near: u8[] = if (y < 2) { [0, 0, 100, 100] } else { [200, 200, 255, 255] };
-    if (!row_equals(source, grid, y, chroma.Filter.Nearest, near)) {
+    let near: u8[] = if y < 2 { [0, 0, 100, 100] } else { [200, 200, 255, 255] };
+    if !row_equals(source, grid, y, chroma.Filter.Nearest, near) {
       return test.fail("nearest centered component replication");
     }
   }
@@ -47,8 +47,8 @@ function padded_identity(): test.TestOutcome {
   let source = plane(3, 2, 5, 2, 3, [10 as u8, 20 as u8, 30 as u8, 250 as u8, 251 as u8, 40 as u8, 50 as u8, 60 as u8, 252 as u8, 253 as u8]);
   let grid = chroma.FrameGrid { width: 3, height: 2, max_horizontal: 2, max_vertical: 3 };
   for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
-    if (!row_equals(source, grid, 0, filter, [10 as u8, 20 as u8, 30 as u8])
-      || !row_equals(source, grid, 1, filter, [40 as u8, 50 as u8, 60 as u8])) {
+    if !row_equals(source, grid, 0, filter, [10 as u8, 20 as u8, 30 as u8])
+      || !row_equals(source, grid, 1, filter, [40 as u8, 50 as u8, 60 as u8]) {
       return test.fail("identity ignores source row padding");
     }
   }
@@ -58,8 +58,8 @@ function padded_identity(): test.TestOutcome {
 function fractional_and_crop(): test.TestOutcome {
   let source = plane(2, 1, 2, 2, 1, [10 as u8, 50 as u8]);
   let grid = chroma.FrameGrid { width: 3, height: 1, max_horizontal: 3, max_vertical: 1 };
-  if (!row_equals(source, grid, 0, chroma.Filter.Nearest, [10 as u8, 50 as u8, 50 as u8])
-    || !row_equals(source, grid, 0, chroma.Filter.Bilinear, [10 as u8, 30 as u8, 50 as u8])) {
+  if !row_equals(source, grid, 0, chroma.Filter.Nearest, [10 as u8, 50 as u8, 50 as u8])
+    || !row_equals(source, grid, 0, chroma.Filter.Bilinear, [10 as u8, 30 as u8, 50 as u8]) {
     return test.fail("fractional ratio and nearest half tie");
   }
   let cropped = plane(3, 1, 3, 1, 1, [0 as u8, 100 as u8, 200 as u8]);
@@ -73,27 +73,27 @@ function rejects(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32, lim
     polls.set(polls.get() + 1);
     return true;
   });
-  return polls.get() == 0 && match (result) { Err(e) => e == error, Ok(_) => false };
+  return polls.get() == 0 && match result { Err(e) => e == error, Ok(_) => false };
 }
 
 function admission(): test.TestOutcome {
   let source = plane(2, 1, 2, 1, 1, [0 as u8, 255 as u8]);
   let grid = chroma.FrameGrid { width: 4, height: 1, max_horizontal: 2, max_vertical: 1 };
-  if (!rejects(source, chroma.FrameGrid { ...grid, width: 0 }, 0, 4, chroma.ChromaError.Grid)
+  if !rejects(source, chroma.FrameGrid { ...grid, width: 0 }, 0, 4, chroma.ChromaError.Grid)
     || !rejects(source, chroma.FrameGrid { ...grid, height: 65536 }, 0, 4, chroma.ChromaError.Grid)
     || !rejects(source, chroma.FrameGrid { ...grid, max_horizontal: 5 }, 0, 4, chroma.ChromaError.Sampling)
-    || !rejects(planes.SamplePlane { layout: planes.PlaneLayout { ...source.layout, horizontal: 0 }, data: source.data }, grid, 0, 4, chroma.ChromaError.Sampling)) {
+    || !rejects(planes.SamplePlane { layout: planes.PlaneLayout { ...source.layout, horizontal: 0 }, data: source.data }, grid, 0, 4, chroma.ChromaError.Sampling) {
     return test.fail("grid and factor validation");
   }
-  if (!rejects(plane(1, 1, 1, 1, 1, [0 as u8]), grid, 0, 4, chroma.ChromaError.Storage)
+  if !rejects(plane(1, 1, 1, 1, 1, [0 as u8]), grid, 0, 4, chroma.ChromaError.Storage)
     || !rejects(plane(2, 1, 1, 1, 1, [0 as u8]), grid, 0, 4, chroma.ChromaError.Storage)
     || !rejects(planes.SamplePlane { layout: source.layout, data: [0 as u8] }, grid, 0, 4, chroma.ChromaError.Storage)
     || !rejects(planes.SamplePlane { layout: planes.PlaneLayout { ...source.layout, bytes: 3 }, data: source.data }, grid, 0, 4, chroma.ChromaError.Storage)
-    || !rejects(plane(2, 1, 2147483647, 1, 1, [0 as u8]), grid, 0, 4, chroma.ChromaError.Limit)) {
+    || !rejects(plane(2, 1, 2147483647, 1, 1, [0 as u8]), grid, 0, 4, chroma.ChromaError.Limit) {
     return test.fail("caller-constructed storage validation");
   }
-  if (!rejects(source, grid, -1, 4, chroma.ChromaError.Bounds) || !rejects(source, grid, 1, 4, chroma.ChromaError.Bounds)
-    || !rejects(source, grid, 0, 0, chroma.ChromaError.Limit) || !rejects(source, grid, 0, 3, chroma.ChromaError.Limit)) {
+  if !rejects(source, grid, -1, 4, chroma.ChromaError.Bounds) || !rejects(source, grid, 1, 4, chroma.ChromaError.Bounds)
+    || !rejects(source, grid, 0, 0, chroma.ChromaError.Limit) || !rejects(source, grid, 0, 3, chroma.ChromaError.Limit) {
     return test.fail("row and exact output-byte admission");
   }
   return test.assert_true(row_equals(source, grid, 0, chroma.Filter.Nearest, [0 as u8, 0 as u8, 255 as u8, 255 as u8]));
@@ -103,11 +103,11 @@ function ownership(): test.TestOutcome {
   let source = plane(2, 1, 2, 1, 1, [0 as u8, 200 as u8]);
   let grid = chroma.FrameGrid { width: 4, height: 1, max_horizontal: 2, max_vertical: 1 };
   let shared = cell_new(source);
-  let first = match (chroma.reconstruct_row(source, grid, 0, chroma.Filter.Bilinear, 4, (): bool => {
+  let first = match chroma.reconstruct_row(source, grid, 0, chroma.Filter.Bilinear, 4, (): bool => {
     let old = shared.get();
     shared.set(planes.SamplePlane { layout: old.layout, data: old.data.with(0, 255) });
     return false;
-  })) { Ok(v) => v, Err(_) => { return test.fail("callback input update"); } };
+  }) { Ok(v) => v, Err(_) => { return test.fail("callback input update"); } };
   let retained = first;
   first = first.with(0, 99);
   let Ok(again) = chroma.reconstruct_row(source, grid, 0, chroma.Filter.Bilinear, 4, never) else {
@@ -135,30 +135,30 @@ function cancellation(): test.TestOutcome {
 function cancellation_at(source: planes.SamplePlane, grid: chroma.FrameGrid, y: i32): test.TestOutcome {
   for filter in [chroma.Filter.Nearest, chroma.Filter.Bilinear] {
     let count = cell_new(0);
-    match (chroma.reconstruct_row(source, grid, y, filter, 257, (): bool => {
+    match chroma.reconstruct_row(source, grid, y, filter, 257, (): bool => {
       count.set(count.get() + 1);
       return false;
-    })) {
+    }) {
       Ok(_) => {},
       Err(_) => {
         return test.fail("cancel census");
       }
     }
-    if (count.get() != 8) {
+    if count.get() != 8 {
       return test.fail("group and final cancellation polls");
     }
     for stop in 1..=count.get() {
       let seen = cell_new(0);
-      match (chroma.reconstruct_row(source, grid, y, filter, 257, (): bool => {
+      match chroma.reconstruct_row(source, grid, y, filter, 257, (): bool => {
         seen.set(seen.get() + 1);
         return seen.get() == stop;
-      })) {
+      }) {
         Err(chroma.ChromaError.Cancelled) => {},
         _ => {
           return test.fail("every cancellation offset");
         }
       }
-      if (seen.get() != stop) {
+      if seen.get() != stop {
         return test.fail("work after cancellation");
       }
     }

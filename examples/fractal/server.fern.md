@@ -150,8 +150,8 @@ pub function routes[P: platform.Platform](state: Stats, web: string, sources: so
     let id = params.param("id")?;
     let key = request_key(session_id, id).map_err((error: TokenError): http.HttpError => http.fail(400, "invalid cancellation token"))?;
     let cancelled = state.cancelled.get();
-    if (!cancelled.contains(key)) {
-      if (cancelled.len() >= 256) {
+    if !cancelled.contains(key) {
+      if cancelled.len() >= 256 {
         cancelled = cancelled.drop(1);
       }
       state.cancelled.set(cancelled.append(key));
@@ -161,7 +161,7 @@ pub function routes[P: platform.Platform](state: Stats, web: string, sources: so
   app = app.get("/ws/{version}/{session}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let version = params.param("version")?;
     let session_id = params.param("session")?;
-    if (version != state.render_version || request_key(session_id, "1").is_err()) {
+    if version != state.render_version || request_key(session_id, "1").is_err() {
       return Ok(http.not_found());
     }
     return Ok(http.respond(websocket.accept(req, websocket.options(), session(state, session_id))));
@@ -178,24 +178,24 @@ pub function routes[P: platform.Platform](state: Stats, web: string, sources: so
 }
 
 function tile(state: Stats, req: HttpRequest, params: router.Params): Result[HttpResponse, dyn http.ToResponse] {
-  if (params.param("version")? != state.render_version) {
+  if params.param("version")? != state.render_version {
     return Ok(http.not_found().with_header("Cache-Control", "no-store"));
   }
   let z = params.int("z")?;
   let x = coordinate(params, "x")?;
   let y = coordinate(params, "y")?;
-  if (!fractal.valid(z, x, y)) {
+  if !fractal.valid(z, x, y) {
     return Ok(http.bad_request("no such tile"));
   }
   let session_id = req.headers.get("X-Fern-Session").unwrap_or("");
   let request_id = req.headers.get("X-Fern-Request").unwrap_or("");
   let key: Option[string] = None;
-  if (session_id.len() > 0 || request_id.len() > 0) {
+  if session_id.len() > 0 || request_id.len() > 0 {
     key = Some(request_key(session_id, request_id).map_err((error: TokenError): http.HttpError => http.fail(400, "invalid cancellation token"))?);
   }
   let rendered = state.render(z, x, y, key).map_err((error: fractal.RenderError): http.HttpError => render_http_error(error))?;
   let response = http.bytes(200, rendered.tile.png).with_content_type("image/png");
-  if (state.binary_bytes > 0) {
+  if state.binary_bytes > 0 {
     response = response.with_header("Cache-Control", "public, max-age=31536000, immutable");
     response = response.with_header("Netlify-CDN-Cache-Control", "public, durable, max-age=31536000, immutable");
   } else {
@@ -228,9 +228,9 @@ function session(state: Stats, session_id: string): websocket.Handlers {
 }
 
 function on_message(state: Stats, session_id: string, connection: websocket.Conn, message: websocket.Message): () {
-  match (message) {
+  match message {
     Text(request) => {
-      match (answer(state, session_id, request)) {
+      match answer(state, session_id, request) {
         Ok(response) => {
           let sent = connection.send_binary(response);
         },
@@ -273,14 +273,14 @@ pub enum RequestError {
 
 pub function parse_request(request: string): Result[TileRequest, RequestError] {
   let fields = request.split(" ");
-  if (fields.len() != 4) {
+  if fields.len() != 4 {
     return Err(InvalidFields);
   }
   let id = request_integer(fields[0], "id")?;
   let z = request_integer(fields[1], "zoom")?;
   let x = request_integer(fields[2], "x")?;
   let y = request_integer(fields[3], "y")?;
-  if (!request_range(id, z) || !fractal.valid(z as i32, x, y)) {
+  if !request_range(id, z) || !fractal.valid(z as i32, x, y) {
     return Err(RequestError.OutOfRange);
   }
   return Ok(TileRequest { id: id as u32, z: z as i32, x: x, y: y });
@@ -325,16 +325,16 @@ A stopped render returns a typed error and does not increase the completed tile 
 ```fern
 <<Cancel obsolete work>>=
 pub function request_key(session_id: string, id: string): Result[string, TokenError] {
-  if (session_id.len() < 16 || session_id.len() > 64) {
+  if session_id.len() < 16 || session_id.len() > 64 {
     return Err(InvalidSession);
   }
   for c in session_id.as_bytes() {
-    if (!(c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'-' || c == b'_')) {
+    if !(c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'-' || c == b'_') {
       return Err(InvalidSession);
     }
   }
   let value = id.parse[i64]().map_err((error: number_parse.ParseNumberError): TokenError => InvalidID(error))?;
-  if (value < 1 || value > 4294967295) {
+  if value < 1 || value > 4294967295 {
     return Err(InvalidIDRange);
   }
   return Ok(f"{session_id}:{value}");
@@ -347,11 +347,11 @@ function forget_cancel(state: Stats, key: Option[string]): () {
 }
 
 function request_stopped(state: Stats, key: Option[string], next_yield: Cell[i64]): bool {
-  if (async.in_task() && clock.unix_nanos() >= next_yield.get()) {
+  if async.in_task() && clock.unix_nanos() >= next_yield.get() {
     next_yield.set(clock.unix_nanos() + 4000000);
     let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(1))));
   }
-  if (async.task_cancelled()) {
+  if async.task_cancelled() {
     return true;
   }
   if let Some(token) = key {
@@ -369,7 +369,7 @@ The executable hash gives tile URLs a stable build identity.
 ```fern
 <<Report work and identify the binary>>=
 function render_http_error(error: fractal.RenderError): http.HttpError {
-  return match (error) { fractal.RenderError.Cancelled => http.fail(499, "tile request cancelled"), _ => http.fail(500, "tile renderer failed") };
+  return match error { fractal.RenderError.Cancelled => http.fail(499, "tile request cancelled"), _ => http.fail(500, "tile renderer failed") };
 }
 
 function timing(rendered: Rendered): string {
@@ -394,7 +394,7 @@ function hex6(value: i32): string {
 
 function own_binary(): (i64, string) {
   let paths = ["/proc/self/exe"];
-  if (args().len() > 0) {
+  if args().len() > 0 {
     paths = paths.append(args()[0]);
   }
   for path in paths {
@@ -430,7 +430,7 @@ pub function mounted_routes[P: platform.Platform](state: Stats, web: string, sou
   app = app.route("/fractal/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let response = inner.handle(HttpRequest { ...req, path: req.path.drop(8) }, plat);
     if let Some(location) = response.headers.get("Location") {
-      if (location.starts_with("/tile/")) {
+      if location.starts_with("/tile/") {
         response = response.with_header("Location", "/fractal" + location);
       }
     }
@@ -442,7 +442,7 @@ pub function mounted_routes[P: platform.Platform](state: Stats, web: string, sou
 function main(): i32 {
   let (binary_bytes, version) = own_binary();
   let state = stats(hex6(rand.next_i32()), clock.unix_millis(), binary_bytes, version);
-  match (source.load(".")) {
+  match source.load(".") {
     Ok(sources) => {
       let handler = mounted_routes[platform.Host](state, "web", sources).handler();
       return serve.exit_code(serve.run_shutdown(PORT, serve.config(), handler, (reason: string): () => eprint("server: stopped, " + reason)));

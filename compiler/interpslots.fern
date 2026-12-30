@@ -23,7 +23,7 @@ const HOP_LIMIT: i32 = 16384;
 
 // The bits of the place `index` of the scope `hop` out from the read.
 pub function place_bits(hop: i32, index: i32): i32 {
-  if (index < 0 || index >= INDEX_LIMIT || hop < 0 || hop >= HOP_LIMIT) {
+  if index < 0 || index >= INDEX_LIMIT || hop < 0 || hop >= HOP_LIMIT {
     return 0;
   }
   return (hop << INDEX_BITS | index) + 1 << PLACE_SHIFT;
@@ -58,7 +58,7 @@ function push(s: Sim): Sim {
 }
 
 function push_if(s: Sim, scoped: bool): Sim {
-  if (!scoped) {
+  if !scoped {
     return s;
   }
   return push(s);
@@ -73,7 +73,7 @@ function leave(outer: Sim): Sim {
 function bind(s: Sim, name: string): Sim {
   let top = s.frames.len() - 1;
   let f = s.frames[top];
-  let at = if (f.exact) { f.count } else { -1 };
+  let at = if f.exact { f.count } else { -1 };
   let next = Frame { names: f.names.append(name), at: f.at.append(at), count: f.count + 1, exact: f.exact };
   return Sim { ...s, frames: s.frames.with(top, next) };
 }
@@ -92,11 +92,11 @@ function bind_unknown(s: Sim, name: string): Sim {
 function place(s: Sim, name: string): i32 {
   let top = s.frames.len() - 1;
   let d = top;
-  while (d >= 0) {
+  while d >= 0 {
     let f = s.frames[d];
     let i = f.names.len() - 1;
-    while (i >= 0) {
-      if (f.names[i] == name) {
+    while i >= 0 {
+      if f.names[i] == name {
         return place_bits(top - d, f.at[i]);
       }
       i -= 1;
@@ -109,7 +109,7 @@ function place(s: Sim, name: string): i32 {
 // The block opens a scope when one of its statements binds a name.
 pub function body_binds(body: ast.Stmt[]): bool {
   for st in body {
-    if (stmt_binds(st)) {
+    if stmt_binds(st) {
       return true;
     }
   }
@@ -117,7 +117,7 @@ pub function body_binds(body: ast.Stmt[]): bool {
 }
 
 function stmt_binds(st: ast.Stmt): bool {
-  return match (st) { ast.StmtVar(_) => true, ast.StmtDefer(d) => stmt_binds(d.action), _ => false };
+  return match st { ast.StmtVar(_) => true, ast.StmtDefer(d) => stmt_binds(d.action), _ => false };
 }
 
 pub function is_value_block_lambda(lm: ast.ExprLambda): bool {
@@ -128,21 +128,21 @@ pub function is_value_block_lambda(lm: ast.ExprLambda): bool {
 // binds them.
 function bind_destr(s: Sim, d: ast.Destr): Sim {
   let out = s;
-  if (d.at.len() > 0) {
+  if d.at.len() > 0 {
     out = bind(out, d.at);
   }
   let binds = d.binds;
-  if (ast.record_destr(d)) {
+  if ast.record_destr(d) {
     for i in 0..binds.len().min(d.fields.len()) {
       out = bind(out, binds[i].name);
     }
     return out;
   }
-  if (binds.len() == 1 && binds[0].nested.len() == 0) {
+  if binds.len() == 1 && binds[0].nested.len() == 0 {
     return bind(out, binds[0].name);
   }
   for b in binds {
-    out = if (b.nested.len() > 0) { bind_destr(out, b.nested[0]) } else { bind(out, b.name) };
+    out = if b.nested.len() > 0 { bind_destr(out, b.nested[0]) } else { bind(out, b.name) };
   }
   return out;
 }
@@ -159,7 +159,7 @@ function block(stmts: ast.Stmt[], s: Sim): (ast.Stmt[], Sim) {
 // A value block gives the value of its last statement. An `if` there runs
 // its branch in the scope of the block.
 function value_block(stmts: ast.Stmt[], s: Sim): ast.Stmt[] {
-  if (stmts.len() == 0) {
+  if stmts.len() == 0 {
     return stmts;
   }
   let end = stmts.len() - 1;
@@ -188,7 +188,7 @@ function value_terminal(st: ast.Stmt, s: Sim): ast.Stmt {
 // The names that an arm binds when its pattern matches a variant, in the
 // order in which the interpreter binds them.
 function arm_binders(p: ast.Pattern): string[] {
-  match (p) {
+  match p {
     ast.PatLiteral(literal) => {
       return append_named([], literal.at_binding);
     },
@@ -203,11 +203,11 @@ function arm_binders(p: ast.Pattern): string[] {
 
 function variant_binders(pv: ast.PatVariant): string[] {
   let out: string[] = [];
-  if (pv.scalar_binding) {
+  if pv.scalar_binding {
     out = out.append(pv.type_name);
   }
   out = append_named(out, pv.at_binding);
-  if (!pv.scalar_binding) {
+  if !pv.scalar_binding {
     out = append_named(out, pv.binding);
   }
   for extra in pv.extra_bindings {
@@ -218,7 +218,7 @@ function variant_binders(pv: ast.PatVariant): string[] {
 
 // A payload that the pattern names `_` gets no slot.
 function append_named(own names: string[], name: string): string[] {
-  if (name.len() == 0 || name == "_") {
+  if name.len() == 0 || name == "_" {
     return names;
   }
   return names.append(name);
@@ -234,18 +234,18 @@ function match_at(m: ast.StmtMatch, s: Sim, value_form: bool): ast.Stmt {
       inner = bind(inner, n);
     }
     for n in astwalk.pattern_binders(arm.pattern, []) {
-      if (!util.has_str(binders, n)) {
+      if !util.has_str(binders, n) {
         inner = bind_unknown(inner, n);
       }
     }
     let guard = arm.guard;
-    if (arm.has_guard) {
+    if arm.has_guard {
       let (g, gs) = expr(guard, inner);
       guard = g;
       inner = gs;
     }
     let body = arm.body;
-    if (value_form) {
+    if value_form {
       body = value_block(body, inner);
     } else {
       let (bs, tail) = block(body, inner);
@@ -259,10 +259,10 @@ function match_at(m: ast.StmtMatch, s: Sim, value_form: bool): ast.Stmt {
 function var_at(v: ast.StmtVar, s: Sim): (ast.Stmt, Sim) {
   let (init, tail) = expr(v.init, s);
   let out = tail;
-  if (ast.var_binds_itself(v)) {
+  if ast.var_binds_itself(v) {
     // A nested function can bind the other functions of its group with it.
     out = bind_unknown(out, v.name);
-  } else if (ast.destructures(v)) {
+  } else if ast.destructures(v) {
     out = bind_destr(out, v.destr);
   } else {
     out = bind(out, v.name);
@@ -278,7 +278,7 @@ function scoped_block(stmts: ast.Stmt[], s: Sim): ast.Stmt[] {
 function for_at(f: ast.StmtFor, s: Sim): (ast.Stmt, Sim) {
   let (iter, cs) = expr(f.iter, s);
   let inner = push(cs);
-  inner = if (f.destr.binds.len() > 0) { bind_destr(inner, f.destr) } else { bind(inner, f.var_name) };
+  inner = if f.destr.binds.len() > 0 { bind_destr(inner, f.destr) } else { bind(inner, f.var_name) };
   let (body, tail) = block(f.body, inner);
   return (ast.StmtFor(ast.StmtFor { ...f, iter: iter, body: body }), leave(cs));
 }
@@ -314,7 +314,7 @@ function closure_at(lm: ast.ExprLambda, s: Sim): ast.ExprLambda {
   for p in lm.params {
     inner = bind(inner, p.name);
   }
-  if (lm.origin == ast.ORIGIN_NESTED_FN) {
+  if lm.origin == ast.ORIGIN_NESTED_FN {
     inner = inexact(inner);
   }
   let (body, tail) = block(lm.body, inner);
@@ -323,7 +323,7 @@ function closure_at(lm: ast.ExprLambda, s: Sim): ast.ExprLambda {
 
 function ident_at(i: ast.ExprIdent, s: Sim): ast.ExprIdent {
   let slot = SEEN | s.flags | place(s, i.name);
-  if (s.moves.at.len() > 0 && s.moves.has(i.line, i.col)) {
+  if s.moves.at.len() > 0 && s.moves.has(i.line, i.col) {
     slot |= LAST;
   }
   return ast.ExprIdent { ...i, slot: slot };
@@ -331,7 +331,7 @@ function ident_at(i: ast.ExprIdent, s: Sim): ast.ExprIdent {
 
 function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, bool) {
   if let ast.ExprIdent(i) = e {
-    if (i.builtin) {
+    if i.builtin {
       return (e, s, false);
     }
     return (ast.ExprIdent(ident_at(i, s)), s, true);
@@ -341,7 +341,7 @@ function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, bool) {
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if (c.args.len() == 0 && is_value_block_lambda(lm)) {
+      if c.args.len() == 0 && is_value_block_lambda(lm) {
         let callee: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, body: value_block(lm.body, s) });
         return (ast.ExprCall(ast.ExprCall { ...c, callee: callee }), s, true);
       }
@@ -354,7 +354,7 @@ function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, bool) {
 // names that a call binds, in the order of the call. With `check`, the
 // interpreter compares each place with its scan.
 pub function resolve(params: string[], body: ast.Stmt[], moves: interpheap.MoveKeys, check: bool): ast.Stmt[] {
-  let s = Sim { frames: [open_frame()], moves: moves, flags: if (check) { CHECK } else { 0 } };
+  let s = Sim { frames: [open_frame()], moves: moves, flags: if check { CHECK } else { 0 } };
   for name in params {
     s = bind(s, name);
   }

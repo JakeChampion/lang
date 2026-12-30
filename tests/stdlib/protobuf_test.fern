@@ -9,10 +9,10 @@ function test_varints(): test.TestOutcome {
 }
 
 function test_guide_message(): test.TestOutcome {
-  match (protobuf.decode(__codec_bytes(hex.decode("089601")))) {
+  match protobuf.decode(__codec_bytes(hex.decode("089601"))) {
     Ok(fields) => {
       let v = "none";
-      match (protobuf.varint(fields, 1)) {
+      match protobuf.varint(fields, 1) {
         Some(n) => {
           v = n.to_string();
         },
@@ -30,21 +30,21 @@ function test_guide_message(): test.TestOutcome {
 function test_fields(): test.TestOutcome {
   let inner = protobuf.varint_field(1, 27182 as i64);
   let msg = protobuf.string_field(2, "testing").concat(protobuf.bytes_field(3, inner)).concat(protobuf.bytes_field(4, "a".bytes())).concat(protobuf.bytes_field(4, "bc".bytes())).concat(__codec_bytes(hex.decode("2d04000000")));
-  match (protobuf.decode(msg)) {
+  match protobuf.decode(msg) {
     Ok(fields) => {
       let text = "";
-      match (protobuf.bytes(fields, 2)) {
+      match protobuf.bytes(fields, 2) {
         Some(bs) => {
           text = unsafe { string_from_bytes_unchecked(bs) };
         },
         None => {}
       }
       let size = "none";
-      match (protobuf.bytes(fields, 3)) {
+      match protobuf.bytes(fields, 3) {
         Some(bs) => {
-          match (protobuf.decode(bs)) {
+          match protobuf.decode(bs) {
             Ok(inner_fields) => {
-              match (protobuf.varint(inner_fields, 1)) {
+              match protobuf.varint(inner_fields, 1) {
                 Some(n) => {
                   size = n.to_string();
                 },
@@ -61,7 +61,7 @@ function test_fields(): test.TestOutcome {
       let reps = protobuf.repeated(fields, 4);
       let fixed = "";
       for f in fields {
-        if (f.number == 5) {
+        if f.number == 5 {
           fixed = f.wire.to_string() + ":" + f.word.to_string();
         }
       }
@@ -80,7 +80,7 @@ function test_zigzag(): test.TestOutcome {
 }
 
 function fault(bytes_hex: string): string {
-  match (protobuf.decode(__codec_bytes(hex.decode(bytes_hex)))) {
+  match protobuf.decode(__codec_bytes(hex.decode(bytes_hex))) {
     Ok(fields) => {
       return "ok " + fields.len().to_string();
     },
@@ -107,7 +107,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

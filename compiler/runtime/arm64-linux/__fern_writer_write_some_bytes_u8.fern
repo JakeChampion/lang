@@ -1,7 +1,7 @@
 function __fern_writer_write_some_bytes_u8(fd: i32, bytes: usize): Result[i64, IoError] {
   let n = 0;
   let p: usize = 0;
-  if ((bytes as i32 & 2) != 0) {
+  if (bytes as i32 & 2) != 0 {
     let base = bytes - 2;
     n = __load_i32(base + 8);
     p = __raw_load_ptr(base, 0);
@@ -10,9 +10,9 @@ function __fern_writer_write_some_bytes_u8(fd: i32, bytes: usize): Result[i64, I
     p = bytes + 8;
   }
   let at = 0;
-  while (true) {
+  while true {
     let w = __syscall3(64, fd as i64, (p + at) as i64, (n as usize - at) as i64) as i32;
-    if (w < 0) {
+    if w < 0 {
       return Err(__fern_io_error(-w, ""));
     }
     return Ok(w as i64);

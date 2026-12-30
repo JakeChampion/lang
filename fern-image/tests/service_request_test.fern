@@ -25,7 +25,7 @@ function parse(target: string): Result[request.Request, request.RequestError] {
 }
 
 function refused(target: string, expected: request.RequestError): bool {
-  return match (parse(target)) { Ok(_) => false, Err(e) => e == expected };
+  return match parse(target) { Ok(_) => false, Err(e) => e == expected };
 }
 
 function round_trip(): test.TestOutcome {
@@ -61,13 +61,13 @@ function wrong_secret(): test.TestOutcome {
   let other = secret().with(0, 4 as u8);
   let short = secret().slice(0, 31);
   let target = signed();
-  let refused_other = match (request.parse(target, other, request.default_limits())) {
+  let refused_other = match request.parse(target, other, request.default_limits()) {
     Ok(_) => false, Err(e) => e == request.RequestError.Signature,
   };
-  let refused_short = match (request.parse(target, short, request.default_limits())) {
+  let refused_short = match request.parse(target, short, request.default_limits()) {
     Ok(_) => false, Err(e) => e == request.RequestError.SecretKey,
   };
-  let unsigned = match (request.sign("a.png", base(), short, request.default_limits())) {
+  let unsigned = match request.sign("a.png", base(), short, request.default_limits()) {
     Ok(_) => false, Err(e) => e == request.RequestError.SecretKey,
   };
   return test.assert_true(refused_other && refused_short && unsigned);
@@ -90,7 +90,7 @@ function one_spelling(): test.TestOutcome {
     Case { query: "w300&h=200&fit=cover&fmt=auto&q=80" + tail, error: request.RequestError.Syntax },
   ];
   for c in cases {
-    if (!refused("photos/cat.png?" + c.query, c.error)) {
+    if !refused("photos/cat.png?" + c.query, c.error) {
       return test.fail("query accepted or refused for another reason: " + c.query);
     }
   }
@@ -101,13 +101,13 @@ function sources(): test.TestOutcome {
   let tail = "?w=300&h=200&fit=cover&fmt=auto&q=80&sig=00";
   let bad = ["", "/a.png", "a//b.png", "a/../b.png", "./a.png", "a/", "a%2e.png", "a b.png", "a\\b.png", "é.png"];
   for s in bad {
-    if (!refused(s + tail, request.RequestError.Source)) {
+    if !refused(s + tail, request.RequestError.Source) {
       return test.fail("source accepted: " + s);
     }
-    let made = match (request.sign(s, base(), secret(), request.default_limits())) {
+    let made = match request.sign(s, base(), secret(), request.default_limits()) {
       Ok(_) => false, Err(e) => e == request.RequestError.Source,
     };
-    if (!made) {
+    if !made {
       return test.fail("source signed: " + s);
     }
   }
@@ -117,7 +117,7 @@ function sources(): test.TestOutcome {
 }
 
 function code(l: request.Limits, t: request.Transform): Option[request.RequestError] {
-  return match (request.sign("a.png", t, secret(), l)) { Ok(_) => None, Err(e) => Some(e) };
+  return match request.sign("a.png", t, secret(), l) { Ok(_) => None, Err(e) => Some(e) };
 }
 
 function small(): request.Limits {
@@ -144,7 +144,7 @@ function parse_limits(): test.TestOutcome {
   let Ok(wide) = request.sign("a.png", size(81, 50, 1), secret(), request.default_limits()) else {
     return test.fail("default limits refused");
   };
-  let narrow = match (request.parse(wide, secret(), small())) { Ok(_) => false, Err(e) => e == request.RequestError.Limit };
+  let narrow = match request.parse(wide, secret(), small()) { Ok(_) => false, Err(e) => e == request.RequestError.Limit };
   return test.assert_true(narrow
     && refused("a.png?w=999999999&h=999999999&fit=cover&fmt=auto&q=80&sig=00", request.RequestError.Limit)
     && refused("a.png?w=1000000000&h=1&fit=cover&fmt=auto&q=80&sig=00", request.RequestError.Value));

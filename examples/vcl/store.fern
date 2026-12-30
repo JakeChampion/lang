@@ -29,7 +29,7 @@ struct IntRead { value: i32, cur: Cur }
 
 function newline_from(s: string, at: i32): Option[i32] {
   for i in at..s.len() {
-    if (s[i] == b'\n') {
+    if s[i] == b'\n' {
       return Some(i);
     }
   }
@@ -37,7 +37,7 @@ function newline_from(s: string, at: i32): Option[i32] {
 }
 
 function read_int(s: string, cur: Cur): IntRead {
-  if (!cur.ok) {
+  if !cur.ok {
     return IntRead { value: 0, cur: cur };
   }
   let failed = IntRead { value: 0, cur: Cur { at: cur.at, ok: false } };
@@ -45,29 +45,29 @@ function read_int(s: string, cur: Cur): IntRead {
     return failed;
   };
   let digits = slice_unchecked(s, cur.at, nl).to_owned();
-  return match (digits.parse[i32]()) { Ok(n) => IntRead { value: n, cur: Cur { at: nl + 1, ok: true } }, Err(_) => failed };
+  return match digits.parse[i32]() { Ok(n) => IntRead { value: n, cur: Cur { at: nl + 1, ok: true } }, Err(_) => failed };
 }
 
 struct StrRead { value: string, cur: Cur }
 
 function read_field(s: string, cur: Cur): StrRead {
   let n = read_int(s, cur);
-  if (!n.cur.ok) {
+  if !n.cur.ok {
     return StrRead { value: "", cur: n.cur };
   }
   let end = n.cur.at + n.value;
-  if (n.value < 0 || end > s.len()) {
+  if n.value < 0 || end > s.len() {
     return StrRead { value: "", cur: Cur { at: n.cur.at, ok: false } };
   }
   return StrRead { value: slice_unchecked(s, n.cur.at, end).to_owned(), cur: Cur { at: end, ok: true } };
 }
 
 function to_i64(s: string): i64 {
-  return match (s.parse[i32]()) { Ok(n) => n as i64, Err(_) => 0 };
+  return match s.parse[i32]() { Ok(n) => n as i64, Err(_) => 0 };
 }
 
 function to_f64(s: string): f64 {
-  return match (s.parse[f64]()) { Ok(f) => f, Err(_) => 0.0 };
+  return match s.parse[f64]() { Ok(f) => f, Err(_) => 0.0 };
 }
 
 struct EntryRead { entry: runtime.CacheEntry, cur: Cur }
@@ -78,7 +78,7 @@ function read_entry(s: string, cur: Cur): EntryRead {
   let status = read_field(s, key.cur);
   let reason = read_field(s, status.cur);
   let nh = read_int(s, reason.cur);
-  if (!nh.cur.ok) {
+  if !nh.cur.ok {
     return EntryRead { entry: blank, cur: nh.cur };
   }
   let h = runtime.headers_new();
@@ -86,7 +86,7 @@ function read_entry(s: string, cur: Cur): EntryRead {
   for _ in 0..nh.value {
     let name = read_field(s, c);
     let value = read_field(s, name.cur);
-    if (!value.cur.ok) {
+    if !value.cur.ok {
       return EntryRead { entry: blank, cur: value.cur };
     }
     h = h.set(name.value, value.value);
@@ -95,7 +95,7 @@ function read_entry(s: string, cur: Cur): EntryRead {
   let body = read_field(s, c);
   let ttl = read_field(s, body.cur);
   let hits = read_field(s, ttl.cur);
-  if (!hits.cur.ok) {
+  if !hits.cur.ok {
     return EntryRead { entry: blank, cur: hits.cur };
   }
   let e = runtime.CacheEntry { key: key.value, status: to_i64(status.value), reason: reason.value, headers: h, body: body.value, ttl: to_f64(ttl.value), hits: to_i64(hits.value) };
@@ -103,18 +103,18 @@ function read_entry(s: string, cur: Cur): EntryRead {
 }
 
 pub function decode(s: string): runtime.Cache {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return runtime.cache_new();
   }
   let n = read_int(s, Cur { at: 0, ok: true });
-  if (!n.cur.ok) {
+  if !n.cur.ok {
     return runtime.cache_new();
   }
   let out: runtime.CacheEntry[] = [];
   let c = n.cur;
   for _ in 0..n.value {
     let e = read_entry(s, c);
-    if (!e.cur.ok) {
+    if !e.cur.ok {
       return runtime.cache_new();
     }
     out = out.append(e.entry);

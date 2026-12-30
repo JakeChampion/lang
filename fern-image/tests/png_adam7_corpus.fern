@@ -8,7 +8,7 @@ function inspect(path: string, index: i32): i32 {
   let Ok(input) = read_file_bytes(path) else {
     return 1;
   };
-  let image = match (png.decode(input, pixels.default_limits())) {
+  let image = match png.decode(input, pixels.default_limits()) {
     Ok(v) => v,
     Err(e) => { print(f"{index} error {e.to_debug()}"); return 0; },
   };
@@ -22,12 +22,12 @@ function inspect(path: string, index: i32): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 2;
   }
   for i in 1..paths.len() {
     let status = inspect(paths[i], i - 1);
-    if (status != 0) {
+    if status != 0 {
       return status;
     }
   }

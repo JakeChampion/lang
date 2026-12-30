@@ -111,12 +111,12 @@ function half(v: i32): i32 {
 }
 
 function limited(v: i32): i32 {
-  return if (v > 32767) { 32767 } else if (v < -32768) { -32768 } else { v };
+  return if v > 32767 { 32767 } else if v < -32768 { -32768 } else { v };
 }
 
 // It is the time of a step at the rate `rate`.
 function due(g: block.Block, rate: i32): bool {
-  if (rate == 0) {
+  if rate == 0 {
     return false;
   }
   return (get(g, CLOCK) + PHASES[(rate - 1) % 3]) % RATES[rate] == 0;
@@ -127,11 +127,11 @@ pub function read(g: block.Block, r: i32): i32 {
 }
 
 pub function write(g: block.Block, r: i32, v: i32): () {
-  if (r > 0x7F) {
+  if r > 0x7F {
     return;
   }
-  block.set_byte(g, state.SOUND_REGS + r, if (r == 0x7C) { 0 } else { v });
-  if (r == 0x4C) {
+  block.set_byte(g, state.SOUND_REGS + r, if r == 0x7C { 0 } else { v });
+  if r == 0x4C {
     set(g, KEYS_ON, v);
   }
 }
@@ -139,8 +139,8 @@ pub function write(g: block.Block, r: i32, v: i32): () {
 // The sample that a group of 4 bits stands for, before its filter.
 function unpacked(bits: i32, shift: i32): i32 {
   let v = bits << 28 >> 28;
-  if (shift > 12) {
-    return if (v < 0) { -2048 } else { 0 };
+  if shift > 12 {
+    return if v < 0 { -2048 } else { 0 };
   }
   return v << shift >> 1;
 }
@@ -148,7 +148,7 @@ function unpacked(bits: i32, shift: i32): i32 {
 // Adds a part of the two samples before to `v`, in one of 4 ways.
 function filtered(v: i32, one: i32, two: i32, way: i32): i32 {
   let half_two = two >> 1;
-  return match (way) {
+  return match way {
     0 => v,
     1 => v + (one >> 1) + (-one >> 5),
     2 => v + one - half_two + (half_two >> 4) + (one * -3 >> 6),
@@ -172,13 +172,13 @@ function decoded(g: block.Block, w: i32, n: i32): () {
     place = (place + 1) % 12;
   }
   set(g, w + PLACE, place);
-  if (at < 7) {
+  if at < 7 {
     set(g, w + BYTE, at + 2);
     return;
   }
   set(g, w + BYTE, 1);
   set(g, w + ADDRESS, a + 9 & 0xFFFF);
-  if ((head & 1) != 0) {
+  if (head & 1) != 0 {
     set(g, w + ADDRESS, ram16(g, sample_entry(g, n) + 2));
     block.set_byte(g, state.SOUND_REGS + 0x7C, reg(g, 0x7C) | 1 << n);
   }
@@ -209,25 +209,25 @@ function between(g: block.Block, w: i32): i32 {
 // of the step, from the bit 16.
 function by_phases(g: block.Block, w: i32, r: i32, level: i32): i32 {
   let first = reg(g, r + 5);
-  if (get(g, w + PHASE) >= DECAY) {
+  if get(g, w + PHASE) >= DECAY {
     let to = level - 1;
     to -= to >> 8;
-    let rate = if (get(g, w + PHASE) == DECAY) { (first >> 3 & 14) + 16 } else { reg(g, r + 6) & 31 };
+    let rate = if get(g, w + PHASE) == DECAY { (first >> 3 & 14) + 16 } else { reg(g, r + 6) & 31 };
     return rate << 16 | to & 0xFFFF;
   }
   let rate = (first & 15) * 2 + 1;
-  return rate << 16 | level + (if (rate < 31) { 0x20 } else { 0x400 });
+  return rate << 16 | level + (if rate < 31 { 0x20 } else { 0x400 });
 }
 
 // The same for the register of the gain.
 function by_gain(g: block.Block, w: i32, gain: i32, level: i32): i32 {
   let rate = (gain & 31) << 16;
   let less = level - 1;
-  return match (gain >> 5) {
+  return match gain >> 5 {
     4 => rate | level - 0x20 & 0xFFFF,
     5 => rate | less - (less >> 8) & 0xFFFF,
     6 => rate | level + 0x20,
-    7 => rate | level + (if (get(g, w + HIDDEN) >= 0x600) { 8 } else { 0x20 }),
+    7 => rate | level + (if get(g, w + HIDDEN) >= 0x600 { 8 } else { 0x20 }),
     _ => 31 << 16 | gain * 16,
   };
 }
@@ -235,32 +235,32 @@ function by_gain(g: block.Block, w: i32, gain: i32, level: i32): i32 {
 // The level `to` of the voice at `w` in its limits. The attack ends at a
 // limit.
 function phase_limited(g: block.Block, w: i32, to: i32): i32 {
-  if (to >= 0 && to <= 0x7FF) {
+  if to >= 0 && to <= 0x7FF {
     return to;
   }
-  if (get(g, w + PHASE) == ATTACK) {
+  if get(g, w + PHASE) == ATTACK {
     set(g, w + PHASE, DECAY);
   }
-  return if (to < 0) { 0 } else { 0x7FF };
+  return if to < 0 { 0 } else { 0x7FF };
 }
 
 // The level of the voice at `w`, with its registers from `r`, goes on.
 function enveloped(g: block.Block, w: i32, r: i32): () {
   let level = get(g, w + LEVEL);
-  if (get(g, w + PHASE) == RELEASE) {
-    set(g, w + LEVEL, if (level < 8) { 0 } else { level - 8 });
+  if get(g, w + PHASE) == RELEASE {
+    set(g, w + LEVEL, if level < 8 { 0 } else { level - 8 });
     return;
   }
   let phased = (reg(g, r + 5) & 0x80) != 0;
-  let step = if (phased) { by_phases(g, w, r, level) } else { by_gain(g, w, reg(g, r + 7), level) };
+  let step = if phased { by_phases(g, w, r, level) } else { by_gain(g, w, reg(g, r + 7), level) };
   let to = half(step);
-  let limit = reg(g, if (phased) { r + 6 } else { r + 7 }) >> 5;
-  if (to >> 8 == limit && get(g, w + PHASE) == DECAY) {
+  let limit = reg(g, if phased { r + 6 } else { r + 7 }) >> 5;
+  if to >> 8 == limit && get(g, w + PHASE) == DECAY {
     set(g, w + PHASE, SUSTAIN);
   }
   set(g, w + HIDDEN, to);
   to = phase_limited(g, w, to);
-  if (due(g, step >> 16)) {
+  if due(g, step >> 16) {
     set(g, w + LEVEL, to);
   }
 }
@@ -268,7 +268,7 @@ function enveloped(g: block.Block, w: i32, r: i32): () {
 // The first frames of a voice: it reads its address and fills its buffer.
 function voice_starts(g: block.Block, w: i32, n: i32): () {
   let delay = get(g, w + DELAY);
-  if (delay == 5) {
+  if delay == 5 {
     set(g, w + ADDRESS, ram16(g, sample_entry(g, n)));
     set(g, w + BYTE, 1);
     set(g, w + PLACE, 0);
@@ -277,18 +277,18 @@ function voice_starts(g: block.Block, w: i32, n: i32): () {
   set(g, w + DELAY, delay);
   set(g, w + LEVEL, 0);
   set(g, w + HIDDEN, 0);
-  set(g, w + PART, if ((delay & 3) != 0) { 0x4000 } else { 0 });
+  set(g, w + PART, if (delay & 3) != 0 { 0x4000 } else { 0 });
 }
 
 // The keys of the voice `n` change at each second frame.
 function keyed(g: block.Block, w: i32, n: i32): () {
-  if (get(g, EVEN) == 0) {
+  if get(g, EVEN) == 0 {
     return;
   }
-  if ((reg(g, 0x5C) >> n & 1) != 0) {
+  if (reg(g, 0x5C) >> n & 1) != 0 {
     set(g, w + PHASE, RELEASE);
   }
-  if ((get(g, STARTS) >> n & 1) != 0) {
+  if (get(g, STARTS) >> n & 1) != 0 {
     set(g, w + DELAY, 5);
     set(g, w + PHASE, ATTACK);
   }
@@ -298,7 +298,7 @@ function keyed(g: block.Block, w: i32, n: i32): () {
 function pitch(g: block.Block, n: i32): i32 {
   let r = n * 16;
   let step = (reg(g, r + 2) | reg(g, r + 3) << 8) & 0x3FFF;
-  if (n > 0 && (reg(g, 0x2D) >> n & 1) != 0) {
+  if n > 0 && (reg(g, 0x2D) >> n & 1) != 0 {
     let before = get(g, state.VOICES + (n - 1) * VOICE_WORDS + OUTPUT);
     step += (before >> 5) * step >> 10;
   }
@@ -312,7 +312,7 @@ function voice_heard(g: block.Block, n: i32, out: i32): () {
   let right = out * signed_reg(g, n * 16 + 1) >> 7;
   set(g, LEFT, limited(get(g, LEFT) + left));
   set(g, RIGHT, limited(get(g, RIGHT) + right));
-  if ((reg(g, 0x4D) >> n & 1) != 0) {
+  if (reg(g, 0x4D) >> n & 1) != 0 {
     set(g, ECHO_LEFT, limited(get(g, ECHO_LEFT) + left));
     set(g, ECHO_RIGHT, limited(get(g, ECHO_RIGHT) + right));
   }
@@ -321,10 +321,10 @@ function voice_heard(g: block.Block, n: i32, out: i32): () {
 // The output of the voice `n`: the noise or its sample, at its level.
 function voice_level(g: block.Block, w: i32, n: i32): i32 {
   let level = get(g, w + LEVEL);
-  if (level == 0) {
+  if level == 0 {
     return 0;
   }
-  let raw = if ((reg(g, 0x3D) >> n & 1) != 0) { half(get(g, NOISE) * 2) } else { between(g, w) };
+  let raw = if (reg(g, 0x3D) >> n & 1) != 0 { half(get(g, NOISE) * 2) } else { between(g, w) };
   return raw * level >> 11 & ~1;
 }
 
@@ -332,7 +332,7 @@ function voice_level(g: block.Block, w: i32, n: i32): i32 {
 function voice(g: block.Block, n: i32): () {
   let w = state.VOICES + n * VOICE_WORDS;
   let step = pitch(g, n);
-  if (get(g, w + DELAY) > 0) {
+  if get(g, w + DELAY) > 0 {
     voice_starts(g, w, n);
     step = 0;
   }
@@ -340,20 +340,20 @@ function voice(g: block.Block, n: i32): () {
   set(g, w + OUTPUT, out);
   block.set_byte(g, state.SOUND_REGS + n * 16 + 8, get(g, w + LEVEL) >> 4);
   block.set_byte(g, state.SOUND_REGS + n * 16 + 9, out >> 8);
-  if ((reg(g, 0x6C) & 0x80) != 0 || get(g, w + DELAY) != 4 && (ram(g, get(g, w + ADDRESS)) & 3) == 1) {
+  if (reg(g, 0x6C) & 0x80) != 0 || get(g, w + DELAY) != 4 && (ram(g, get(g, w + ADDRESS)) & 3) == 1 {
     set(g, w + PHASE, RELEASE);
     set(g, w + LEVEL, 0);
   }
   keyed(g, w, n);
-  if (get(g, w + DELAY) == 0) {
+  if get(g, w + DELAY) == 0 {
     enveloped(g, w, n * 16);
   }
   let part = get(g, w + PART);
-  if (part >= 0x4000) {
+  if part >= 0x4000 {
     decoded(g, w, n);
   }
   part = (part & 0x3FFF) + step;
-  set(g, w + PART, if (part > 0x7FFF) { 0x7FFF } else { part });
+  set(g, w + PART, if part > 0x7FFF { 0x7FFF } else { part });
   voice_heard(g, n, out);
 }
 
@@ -386,29 +386,29 @@ function echo(g: block.Block): () {
   let right = echo_side(g, 1);
   set(g, LEFT, limited((get(g, LEFT) * signed_reg(g, 0x0C) >> 7) + (left * signed_reg(g, 0x2C) >> 7)));
   set(g, RIGHT, limited((get(g, RIGHT) * signed_reg(g, 0x1C) >> 7) + (right * signed_reg(g, 0x3C) >> 7)));
-  if ((reg(g, 0x6C) & 0x20) == 0) {
+  if (reg(g, 0x6C) & 0x20) == 0 {
     echo_written(g, a, 0, get(g, ECHO_LEFT), left);
     echo_written(g, a, 1, get(g, ECHO_RIGHT), right);
   }
-  if (get(g, ECHO_AT) == 0) {
+  if get(g, ECHO_AT) == 0 {
     set(g, ECHO_LENGTH, (reg(g, 0x7D) & 15) << 11);
   }
   let next = get(g, ECHO_AT) + 4;
-  set(g, ECHO_AT, if (next >= get(g, ECHO_LENGTH)) { 0 } else { next });
+  set(g, ECHO_AT, if next >= get(g, ECHO_LENGTH) { 0 } else { next });
 }
 
 // The work of each frame that the voices share.
 function shared(g: block.Block): () {
   let clock = get(g, CLOCK);
-  set(g, CLOCK, if (clock == 0) { 0x77FF } else { clock - 1 });
+  set(g, CLOCK, if clock == 0 { 0x77FF } else { clock - 1 });
   let even = get(g, EVEN) ^ 1;
   set(g, EVEN, even);
-  if (even != 0) {
+  if even != 0 {
     let keys = get(g, KEYS_ON) & ~get(g, STARTS);
     set(g, KEYS_ON, keys);
     set(g, STARTS, keys);
   }
-  if (due(g, reg(g, 0x6C) & 31)) {
+  if due(g, reg(g, 0x6C) & 31) {
     let n = get(g, NOISE);
     set(g, NOISE, n >> 1 & 0x3FFF | ((n ^ n >> 1) & 1) << 14);
   }
@@ -433,11 +433,11 @@ function heard(g: block.Block): () {
     set(g, LAST + k, get(g, LAST + k + 2));
   }
   let quiet = (reg(g, 0x6C) & 0x40) != 0;
-  set(g, LAST + 6, if (quiet) { 0 } else { get(g, LEFT) });
-  set(g, LAST + 7, if (quiet) { 0 } else { get(g, RIGHT) });
+  set(g, LAST + 6, if quiet { 0 } else { get(g, LEFT) });
+  set(g, LAST + 7, if quiet { 0 } else { get(g, RIGHT) });
   let time = get(g, TIME);
   let rate = get(g, RATE);
-  while (time < rate) {
+  while time < rate {
     let t = time as f64 / (rate as f64);
     block.hear(g, state.SOUND, WAITING, smooth(g, 0, t), smooth(g, 1, t));
     time += FRAMES;

@@ -17,7 +17,7 @@ function field(at: i32[][]): i32[] {
   for i in 0..breaker.COLS * breaker.ROWS {
     let kind = breaker.EMPTY;
     for p in at {
-      if (p[0] == i) {
+      if p[0] == i {
         kind = p[1];
       }
     }
@@ -53,7 +53,7 @@ function bot(g: breaker.Game, seconds: f64): breaker.Game {
     let low = -1.0;
     let x = t.paddle_x;
     for b in t.balls {
-      if (b.y > low) {
+      if b.y > low {
         low = b.y;
         x = b.x;
       }
@@ -67,15 +67,15 @@ function test_levels_shape(): test.TestOutcome {
   let bad = "";
   let all = breaker.levels();
   for k in 0..all.len() {
-    if (all[k].len() > breaker.ROWS) {
+    if all[k].len() > breaker.ROWS {
       bad += " rows" + k.to_string();
     }
     for row in all[k] {
-      if (row.len() != breaker.COLS) {
+      if row.len() != breaker.COLS {
         bad += " width" + k.to_string();
       }
     }
-    if (breaker.remaining(breaker.level_bricks(k)) == 0) {
+    if breaker.remaining(breaker.level_bricks(k)) == 0 {
       bad += " empty" + k.to_string();
     }
   }
@@ -96,7 +96,7 @@ function test_items_table(): test.TestOutcome {
   let table = breaker.items();
   let bad = "";
   for k in 0..table.len() {
-    if (table[k].label.len() == 0 || table[k].label.len() > 2 || table[k].weight <= 0) {
+    if table[k].label.len() == 0 || table[k].label.len() > 2 || table[k].weight <= 0 {
       bad += " " + k.to_string();
     }
   }
@@ -347,7 +347,7 @@ function test_mystery(): test.TestOutcome {
   let bad = 0;
   for seed in 0..40 {
     let t = breaker.caught(breaker.Game { ...g, seed: seed as i64 * 7919 }, breaker.MYSTERY, 500.0);
-    if (t.notes.len() == 0 || t.notes[t.notes.len() - 1].text == "MYSTERY") {
+    if t.notes.len() == 0 || t.notes[t.notes.len() - 1].text == "MYSTERY" {
       bad += 1;
     }
   }

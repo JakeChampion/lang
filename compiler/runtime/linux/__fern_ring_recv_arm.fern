@@ -1,6 +1,6 @@
 function __fern_ring_recv_arm(blk: usize, ent: usize, fd: i32): i32 {
   let r = __fern_ring_push(blk, 27, fd, 0, __fern_ring_rud(fd, __raw_load8(ent, 5)), 0);
-  if (r < 0) {
+  if r < 0 {
     return r;
   }
   let e = __load_i64(blk + 192) as usize;

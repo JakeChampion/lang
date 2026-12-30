@@ -101,23 +101,23 @@ function random_pass(): i32 {
 }
 
 function hex_digit(v: i32): u8 {
-  if (v < 10) {
+  if v < 10 {
     return (48 + v) as u8;
   }
   return (87 + v) as u8;
 }
 
 function pattern_name(p: i32): string {
-  if (p == random_pass()) {
+  if p == random_pass() {
     return "random";
   }
   let bits = pattern_bytes(p);
-  if ((p & 0x1000) != 0) {
+  if (p & 0x1000) != 0 {
     bits ^= 0x800000;
   }
   let bs: u8[] = [];
   let shift = 20;
-  while (shift >= 0) {
+  while shift >= 0 {
     bs = bs.append(hex_digit(bits / pow16(shift) % 16));
     shift -= 4;
   }
@@ -127,7 +127,7 @@ function pattern_name(p: i32): string {
 function pow16(shift: i32): i32 {
   let v = 1;
   let i = 0;
-  while (i < shift) {
+  while i < shift {
     v *= 2;
     i += 1;
   }
@@ -135,32 +135,32 @@ function pow16(shift: i32): i32 {
 }
 
 function schedule(passes: i32, zero: bool, rnd: Rand): i32[] {
-  if (passes <= 3) {
+  if passes <= 3 {
     return all_random(passes, zero);
   }
   let groups = pattern_groups();
   let out: i32[] = [];
   let left = passes;
   let group_index = 0;
-  while (left > 0) {
+  while left > 0 {
     let group = groups[group_index];
     group_index = (group_index + 1) % groups.len();
-    if (group[0] == random_pass()) {
-      left -= if (left < group.len()) { left } else { group.len() };
-    } else if (left >= group.len()) {
+    if group[0] == random_pass() {
+      left -= if left < group.len() { left } else { group.len() };
+    } else if left >= group.len() {
       for code in group {
         out = out.append(code);
       }
       left -= group.len();
-    } else if (left < 2 || left * 3 < group.len()) {
+    } else if left < 2 || left * 3 < group.len() {
       break;
     } else {
       for i in 0..group.len() {
         let remaining = group.len() - i;
-        if (left == remaining || choose(rnd, remaining) < left) {
+        if left == remaining || choose(rnd, remaining) < left {
           out = out.append(group[i]);
           left -= 1;
-          if (left == 0) {
+          if left == 0 {
             break;
           }
         }
@@ -171,8 +171,8 @@ function schedule(passes: i32, zero: bool, rnd: Rand): i32[] {
   let intervals = (passes - top - 1) as i64;
   let accumulator = intervals;
   for i in 0..passes {
-    if (accumulator <= intervals) {
-      out = out.append(if (i < top) { out[i] } else { 0 });
+    if accumulator <= intervals {
+      out = out.append(if i < top { out[i] } else { 0 });
       out = out.with(i, random_pass());
       top += 1;
       accumulator += (passes - 1) as i64;
@@ -184,7 +184,7 @@ function schedule(passes: i32, zero: bool, rnd: Rand): i32[] {
     }
     accumulator -= intervals;
   }
-  if (zero) {
+  if zero {
     out = out.append(0);
   }
   return out;
@@ -193,11 +193,11 @@ function schedule(passes: i32, zero: bool, rnd: Rand): i32[] {
 function all_random(passes: i32, zero: bool): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < passes) {
+  while i < passes {
     out = out.append(random_pass());
     i += 1;
   }
-  if (zero) {
+  if zero {
     out = out.append(0);
   }
   return out;
@@ -218,10 +218,10 @@ function choose(rnd: Rand, count: i32): i32 {
   let value = state.value;
   let high = state.high;
   let n = count as u64;
-  while (true) {
-    while (high < n - 1 as u64) {
+  while true {
+    while high < n - 1 as u64 {
       let (bytes, full) = rand_block(rnd, 1);
-      if (!full) {
+      if !full {
         gnu.error(gnu.quote(rnd.name) + ": end of file");
         exit(1);
       }
@@ -231,7 +231,7 @@ function choose(rnd: Rand, count: i32): i32 {
     let excess = high - (n - 1 as u64);
     let remainder = excess % n;
     let pick = value % n;
-    if (value <= high - remainder) {
+    if value <= high - remainder {
       rnd.choice.set(Choice { value: value / n, high: excess / n });
       return pick as i32;
     }
@@ -245,10 +245,10 @@ function rand_none(): Rand {
 }
 
 function rand_open(s: Settings): Option[Rand] {
-  if (!s.source_given) {
+  if !s.source_given {
     return Some(rand_none());
   }
-  match (open_reader(s.source)) {
+  match open_reader(s.source) {
     Ok(r) => {
       return Some(Rand { choice: empty_choice(), from_file: true, r: r, name: s.source, st: cell_new(0 as i64), block: 0 as usize });
     },
@@ -260,24 +260,24 @@ function rand_open(s: Settings): Option[Rand] {
 }
 
 function rand_block(rnd: Rand, n: i32): (u8[], bool) {
-  if (!rnd.from_file) {
+  if !rnd.from_file {
     rnd.st.set(rand.rng_fill(rnd.st.get(), rnd.block, n));
     return (buf_take_bytes(rnd.block), true);
   }
   let h = 0 as usize;
   let got = 0;
   let full = true;
-  while (got < n) {
-    match (rnd.r.read_chunk_bytes(n - got)) {
+  while got < n {
+    match rnd.r.read_chunk_bytes(n - got) {
       Ok(bytes) => {
-        if (bytes.len() == 0) {
+        if bytes.len() == 0 {
           full = false;
           break;
         }
-        if (got == 0 && bytes.len() == n) {
+        if got == 0 && bytes.len() == n {
           return (bytes, true);
         }
-        if (h == 0 as usize) {
+        if h == 0 as usize {
           h = buf_new(n);
         }
         buf_push_bytes_range(h, bytes, 0, bytes.len());
@@ -290,7 +290,7 @@ function rand_block(rnd: Rand, n: i32): (u8[], bool) {
     }
   }
   let out: u8[] = [];
-  if (h != 0 as usize) {
+  if h != 0 as usize {
     out = buf_take_bytes(h);
     buf_free(h);
   }
@@ -309,13 +309,13 @@ function pattern_block(code: i32, n: i32): u8[] {
   let p = pattern_bytes(code);
   let out: u8[] = [(p / 65536 % 256) as u8, (p / 256 % 256) as u8, (p % 256) as u8];
 
-  if (n < 3) {
+  if n < 3 {
     out = copy_bytes(out, 0, n);
   }
   let h = buf_new(6);
-  while (out.len() < n) {
+  while out.len() < n {
     let take = out.len();
-    if (take > n - out.len()) {
+    if take > n - out.len() {
       take = n - out.len();
     }
     buf_push_bytes_range(h, out, 0, out.len());
@@ -323,9 +323,9 @@ function pattern_block(code: i32, n: i32): u8[] {
     out = buf_take_bytes(h);
   }
   buf_free(h);
-  if ((code & 0x1000) != 0) {
+  if (code & 0x1000) != 0 {
     let offset = 0;
-    while (offset < n) {
+    while offset < n {
       out = out.with(offset, out[offset] ^ 128 as u8);
       offset += 512;
     }
@@ -334,12 +334,12 @@ function pattern_block(code: i32, n: i32): u8[] {
 }
 
 function block_bytes(code: i32): i32 {
-  if (code == random_pass()) {
+  if code == random_pass() {
     return 65536;
   }
   let bits = pattern_bytes(code);
   let first = bits / 65536 % 256;
-  if (first == bits / 256 % 256 && first == bits % 256) {
+  if first == bits / 256 % 256 && first == bits % 256 {
     return 65536;
   }
   return 61440;
@@ -348,23 +348,23 @@ function block_bytes(code: i32): i32 {
 struct PassFail { msg: string, fatal: bool }
 
 function pass_chunk(code: i32, n: i32, full: u8[], rnd: Rand): (u8[], bool) {
-  if (code == random_pass()) {
+  if code == random_pass() {
     return rand_block(rnd, n);
   }
-  if (n == full.len()) {
+  if n == full.len() {
     return (full, true);
   }
   return (copy_bytes(full, 0, n), true);
 }
 
 function write_pass(w: Writer, path: string, len: i64, code: i32, rnd: Rand): Option[PassFail] {
-  match (w.seek(0 as i64, 0)) {
+  match w.seek(0 as i64, 0) {
     Err(e) => {
       return Some(PassFail { msg: path + ": " + gnu.io_error_text(e), fatal: false });
     },
     Ok(_) => {}
   }
-  match (write_blocks(w, path, len, code, rnd)) {
+  match write_blocks(w, path, len, code, rnd) {
     Some(f) => {
       return Some(f);
     },
@@ -374,14 +374,14 @@ function write_pass(w: Writer, path: string, len: i64, code: i32, rnd: Rand): Op
 }
 
 function sync_pass(w: Writer, path: string): Option[PassFail] {
-  match (w.fdatasync()) {
+  match w.fdatasync() {
     Ok(_) => {
       return None;
     },
     Err(_) => {}
   }
   if let Err(e) = w.fsync() {
-    if (errno.of(e) == errno.EINVAL) {
+    if errno.of(e) == errno.EINVAL {
       return None;
     }
     return Some(PassFail { msg: path + ": " + gnu.io_error_text(e), fatal: false });
@@ -392,18 +392,18 @@ function sync_pass(w: Writer, path: string): Option[PassFail] {
 function write_block(w: Writer, path: string, block: u8[], at: i64): (i64, Option[PassFail]) {
   let n = block.len();
   let off = 0;
-  while (off < n) {
+  while off < n {
     let piece = block;
-    if (off > 0) {
+    if off > 0 {
       piece = copy_bytes(block, off, n);
     }
-    match (w.write_some_bytes(piece)) {
+    match w.write_some_bytes(piece) {
       Err(e) => {
         let at_byte = ": error writing at offset " + (at + off as i64).to_string() + ": ";
         return (at + off as i64, Some(PassFail { msg: path + at_byte + gnu.io_error_text(e), fatal: false }));
       },
       Ok(k) => {
-        if (k == 0 as i64) {
+        if k == 0 as i64 {
           return (at + off as i64, None);
         }
         off = off + k as i32;
@@ -416,27 +416,27 @@ function write_block(w: Writer, path: string, block: u8[], at: i64): (i64, Optio
 function write_blocks(w: Writer, path: string, len: i64, code: i32, rnd: Rand): Option[PassFail] {
   let full: u8[] = [];
   let block_size = block_bytes(code);
-  if (code != random_pass()) {
+  if code != random_pass() {
     full = pattern_block(code, block_size);
   }
   let at = 0 as i64;
-  while (at < len) {
+  while at < len {
     let n = block_size;
-    if (len - at < block_size as i64) {
+    if len - at < block_size as i64 {
       n = (len - at) as i32;
     }
     let got: (u8[], bool) = pass_chunk(code, n, full, rnd);
-    if (!got.1) {
+    if !got.1 {
       return Some(PassFail { msg: gnu.quote(rnd.name) + ": end of file", fatal: true });
     }
     let moved: (i64, Option[PassFail]) = write_block(w, path, got.0, at);
-    match (moved.1) {
+    match moved.1 {
       Some(f) => {
         return Some(f);
       },
       None => {}
     }
-    if (moved.0 == at) {
+    if moved.0 == at {
       return None;
     }
     at = moved.0;
@@ -459,14 +459,14 @@ function next_free(prefix: string, len: i32): string {
   let chars = name_chars();
   let idx: i32[] = [];
   let i = 0;
-  while (i < len) {
+  while i < len {
     idx = idx.append(0);
     i += 1;
   }
   let tries = 0;
-  while (tries < 4096) {
+  while tries < 4096 {
     let name = index_name(idx, chars);
-    match (lstat(prefix + name)) {
+    match lstat(prefix + name) {
       Err(_) => {
         return name;
       },
@@ -481,7 +481,7 @@ function next_free(prefix: string, len: i32): string {
 function index_name(idx: i32[], chars: string): string {
   let cand: u8[] = [];
   let k = 0;
-  while (k < idx.len()) {
+  while k < idx.len() {
     cand = cand.append(chars[idx[k]]);
     k += 1;
   }
@@ -491,8 +491,8 @@ function index_name(idx: i32[], chars: string): string {
 function step_index(idx: i32[], base: i32): i32[] {
   let out = idx;
   let k = out.len() - 1;
-  while (k >= 0) {
-    if (out[k] + 1 < base) {
+  while k >= 0 {
+    if out[k] + 1 < base {
       return out.with(k, out[k] + 1);
     }
     out = out.with(k, 0);
@@ -505,18 +505,18 @@ function wipe_names(path: string, s: Settings): string {
   let prefix = dir_prefix(path);
   let current = path;
   let len = gnu.base_name(path).len();
-  while (len >= 1) {
+  while len >= 1 {
     let cand = next_free(prefix, len);
-    if (cand.len() == 0) {
+    if cand.len() == 0 {
       return current;
     }
-    match (rename(current, prefix + cand)) {
+    match rename(current, prefix + cand) {
       Err(_) => {
         return current;
       },
       Ok(_) => {}
     }
-    if (s.verbose) {
+    if s.verbose {
       gnu.error(current + ": renamed to " + prefix + cand);
     }
     current = prefix + cand;
@@ -526,36 +526,36 @@ function wipe_names(path: string, s: Settings): string {
 }
 
 function remove_entry(path: string, s: Settings): bool {
-  if (s.verbose) {
+  if s.verbose {
     gnu.error(path + ": removing");
   }
   let target = path;
-  if (s.how != how_unlink()) {
+  if s.how != how_unlink() {
     target = wipe_names(path, s);
   }
-  match (remove_file(target)) {
+  match remove_file(target) {
     Err(e) => {
       gnu.error(path + ": " + gnu.io_error_text(e));
       return false;
     },
     Ok(_) => {}
   }
-  if (s.verbose) {
+  if s.verbose {
     gnu.error(path + ": removed");
   }
   return true;
 }
 
 function shred_one(path: string, s: Settings, rnd: Rand): (bool, bool) {
-  if (path == "-") {
+  if path == "-" {
     let d: (Writer, bool) = dash_handle();
-    if (!d.1) {
+    if !d.1 {
       return (false, false);
     }
     return shred_handle(d.0, "-", s, rnd, true);
   }
   let opened = open_for_shred(path, s);
-  match (opened) {
+  match opened {
     Err(e) => {
       gnu.error(path + ": failed to open for writing: " + gnu.io_error_text(e));
       return (false, false);
@@ -568,13 +568,13 @@ function shred_one(path: string, s: Settings, rnd: Rand): (bool, bool) {
 
 function dash_handle(): (Writer, bool) {
   let w = stdout();
-  match (w.flags()) {
+  match w.flags() {
     Err(e) => {
       gnu.error("-: fcntl failed: " + gnu.io_error_text(e));
       return (w, false);
     },
     Ok(f) => {
-      if ((f & 4 as i64) != 0 as i64) {
+      if (f & 4 as i64) != 0 as i64 {
         gnu.error("-: cannot shred append-only file descriptor");
         return (w, false);
       }
@@ -584,7 +584,7 @@ function dash_handle(): (Writer, bool) {
 }
 
 function unshreddable(mode: u32, tty: bool): bool {
-  if (tty) {
+  if tty {
     return true;
   }
   let kind = mode & 61440 as u32;
@@ -592,12 +592,12 @@ function unshreddable(mode: u32, tty: bool): bool {
 }
 
 function shred_type_ok(w: Writer, path: string): bool {
-  match (w.stat()) {
+  match w.stat() {
     Err(_) => {
       return true;
     },
     Ok(st) => {
-      if (unshreddable(st.mode, w.isatty())) {
+      if unshreddable(st.mode, w.isatty()) {
         gnu.error(path + ": invalid file type");
         return false;
       }
@@ -607,39 +607,39 @@ function shred_type_ok(w: Writer, path: string): bool {
 }
 
 function shred_handle(own w: Writer, path: string, s: Settings, rnd: Rand, is_dash: bool): (bool, bool) {
-  if (!shred_type_ok(w, path)) {
-    if (!is_dash) {
+  if !shred_type_ok(w, path) {
+    if !is_dash {
       w.close();
     }
     return (false, false);
   }
   let sized: (Lengths, bool) = shred_length(w, s);
-  if (!sized.1) {
+  if !sized.1 {
     gnu.error(path + ": failed to stat");
-    if (!is_dash) {
+    if !is_dash {
       w.close();
     }
     return (false, false);
   }
   let wrote: (bool, bool) = write_passes(w, path, sized.0, s, rnd);
-  if (!wrote.0) {
-    if (!is_dash) {
+  if !wrote.0 {
+    if !is_dash {
       w.close();
     }
     return (false, wrote.1);
   }
-  if (is_dash) {
+  if is_dash {
     return (dash_remove(w, s), false);
   }
   w.close();
-  if (s.remove) {
+  if s.remove {
     return (remove_entry(path, s), false);
   }
   return (true, false);
 }
 
 function dash_remove(w: Writer, s: Settings): bool {
-  if (!s.remove) {
+  if !s.remove {
     return true;
   }
   if let Err(e) = w.truncate(0 as i64) {
@@ -651,21 +651,21 @@ function dash_remove(w: Writer, s: Settings): bool {
 
 function open_for_shred(path: string, s: Settings): Result[Writer, IoError] {
   let first = open_writer_with(path, 0);
-  match (first) {
+  match first {
     Ok(_) => {
       return first;
     },
     Err(e) => {
-      if (!s.force) {
+      if !s.force {
         return first;
       }
-      match (e) {
+      match e {
         PermissionDenied(_) => {},
         _ => {
           return first;
         }
       }
-      match (filemode.set(path, 128)) {
+      match filemode.set(path, 128) {
         Err(ce) => {
           return Err(ce);
         },
@@ -679,24 +679,24 @@ function open_for_shred(path: string, s: Settings): Result[Writer, IoError] {
 struct Lengths { first: i64, total: i64 }
 
 function shred_length(w: Writer, s: Settings): (Lengths, bool) {
-  match (w.stat()) {
+  match w.stat() {
     Err(_) => {
-      if (s.size_given) {
+      if s.size_given {
         return (Lengths { first: 0 as i64, total: s.size }, true);
       }
       return (Lengths { first: 0 as i64, total: 0 as i64 }, false);
     },
     Ok(st) => {
       let total = st.size;
-      if (s.size_given) {
+      if s.size_given {
         total = s.size;
-      } else if (!st.is_file) {
+      } else if !st.is_file {
         total = device_length(w);
-      } else if (!s.exact) {
+      } else if !s.exact {
         total = round_up(st.size, st.blksize);
       }
       let first = 0 as i64;
-      if (st.is_file && total > st.size && st.size < st.blksize) {
+      if st.is_file && total > st.size && st.size < st.blksize {
         first = st.size;
       }
       return (Lengths { first: first, total: total }, true);
@@ -705,9 +705,9 @@ function shred_length(w: Writer, s: Settings): (Lengths, bool) {
 }
 
 function device_length(w: Writer): i64 {
-  match (w.seek(0 as i64, 2)) {
+  match w.seek(0 as i64, 2) {
     Ok(end) => {
-      if (end > 0 as i64) {
+      if end > 0 as i64 {
         return end;
       }
     },
@@ -717,11 +717,11 @@ function device_length(w: Writer): i64 {
 }
 
 function round_up(size: i64, block: i64): i64 {
-  if (block <= 0 as i64) {
+  if block <= 0 as i64 {
     return size;
   }
   let rem = size % block;
-  if (rem == 0 as i64) {
+  if rem == 0 as i64 {
     return size;
   }
   return size + block - rem;
@@ -729,11 +729,11 @@ function round_up(size: i64, block: i64): i64 {
 
 function write_sweep(w: Writer, path: string, len: i64, codes: i32[], announce: bool, rnd: Rand): Option[PassFail] {
   let i = 0;
-  while (i < codes.len()) {
-    if (announce) {
+  while i < codes.len() {
+    if announce {
       gnu.error(path + ": pass " + (i + 1).to_string() + "/" + codes.len().to_string() + " (" + pattern_name(codes[i]) + ")...");
     }
-    match (write_pass(w, path, len, codes[i], rnd)) {
+    match write_pass(w, path, len, codes[i], rnd) {
       Some(f) => {
         return Some(f);
       },
@@ -746,11 +746,11 @@ function write_sweep(w: Writer, path: string, len: i64, codes: i32[], announce: 
 
 function write_passes(w: Writer, path: string, span: Lengths, s: Settings, rnd: Rand): (bool, bool) {
   let codes = schedule(s.passes, s.zero, rnd);
-  if (span.total <= 0 as i64) {
+  if span.total <= 0 as i64 {
     return (true, false);
   }
-  if (span.first > 0 as i64) {
-    match (write_sweep(w, path, span.first, codes, false, rnd)) {
+  if span.first > 0 as i64 {
+    match write_sweep(w, path, span.first, codes, false, rnd) {
       Some(f) => {
         gnu.error(f.msg);
         return (false, f.fatal);
@@ -758,7 +758,7 @@ function write_passes(w: Writer, path: string, span: Lengths, s: Settings, rnd: 
       None => {}
     }
   }
-  match (write_sweep(w, path, span.total, codes, s.verbose, rnd)) {
+  match write_sweep(w, path, span.total, codes, s.verbose, rnd) {
     Some(f) => {
       gnu.error(f.msg);
       return (false, f.fatal);
@@ -786,10 +786,10 @@ function scan_options(): (Settings, string[]) {
 
   let s = settings_new();
   let g = gnu.getopt_new(args(), opts, "shred", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
         s = apply_option(s, m);
       },
@@ -802,28 +802,28 @@ function scan_options(): (Settings, string[]) {
 }
 
 function apply_option(s: Settings, m: gnu.OptMatch): Settings {
-  if (m.id == opt_force()) {
+  if m.id == opt_force() {
     return Settings { ...s, force: true };
   }
-  if (m.id == opt_iterations()) {
+  if m.id == opt_iterations() {
     return Settings { ...s, passes: passes_of(m.value) };
   }
-  if (m.id == opt_random_source()) {
+  if m.id == opt_random_source() {
     return Settings { ...s, source: m.value, source_given: true };
   }
-  if (m.id == opt_size()) {
+  if m.id == opt_size() {
     return Settings { ...s, size: size_of(m.value), size_given: true };
   }
-  if (m.id == opt_u()) {
+  if m.id == opt_u() {
     return Settings { ...s, remove: true, how: how_wipesync() };
   }
-  if (m.id == opt_remove()) {
+  if m.id == opt_remove() {
     return Settings { ...s, remove: true, how: how_of(m.value) };
   }
-  if (m.id == opt_verbose()) {
+  if m.id == opt_verbose() {
     return Settings { ...s, verbose: true };
   }
-  if (m.id == opt_exact()) {
+  if m.id == opt_exact() {
     return Settings { ...s, exact: true };
   }
   return Settings { ...s, zero: true };
@@ -832,15 +832,15 @@ function apply_option(s: Settings, m: gnu.OptMatch): Settings {
 function passes_of(v: string): i32 {
   let r: (u64, i32) = gnu.parse_number(v);
   // GNU keeps one int for each pass, so the limit is SIZE_MAX / 4.
-  if (gnu.count_overflow(r.1) || r.1 == 0 && r.0 > 4611686018427387903 as u64) {
+  if gnu.count_overflow(r.1) || r.1 == 0 && r.0 > 4611686018427387903 as u64 {
     gnu.error("invalid number of passes: " + gnu.quote(v) + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  if (r.1 != 0) {
+  if r.1 != 0 {
     gnu.error("invalid number of passes: " + gnu.quote(v));
     exit(1);
   }
-  if (r.0 > 2147483647 as u64) {
+  if r.0 > 2147483647 as u64 {
     gnu.error("memory exhausted");
     exit(1);
   }
@@ -850,20 +850,20 @@ function passes_of(v: string): i32 {
 // The factor of a unit of -s. The status is 0, 1 for a unit that GNU
 // refuses, or 2 for a factor too large for the type.
 function unit_factor(unit: string): (u64, i32) {
-  if (unit.len() == 0 || unit == "c") {
+  if unit.len() == 0 || unit == "c" {
     return (1 as u64, 0);
   }
-  if (unit == "B") {
+  if unit == "B" {
     return (1024 as u64, 0);
   }
-  if (gnu.is_digit(unit[0] as i32)) {
+  if gnu.is_digit(unit[0] as i32) {
     return (0 as u64, 1);
   }
   let r: (u64, i32) = gnu.parse_units("1" + unit);
-  if (r.1 == 0) {
+  if r.1 == 0 {
     return (r.0, 0);
   }
-  if (gnu.count_overflow(r.1)) {
+  if gnu.count_overflow(r.1) {
     return (0 as u64, 2);
   }
   return (0 as u64, 1);
@@ -874,11 +874,11 @@ function unit_factor(unit: string): (u64, i32) {
 function size_value(v: string): (u64, i32) {
   let n = v.len();
   let i = 0;
-  while (i < n && gnu.is_blank(v[i] as i32)) {
+  while i < n && gnu.is_blank(v[i] as i32) {
     i += 1;
   }
   let plus = i < n && v[i] as i32 == 43;
-  if (plus) {
+  if plus {
     i += 1;
   }
   let nb = gnu.number_base(v, i, true);
@@ -887,15 +887,15 @@ function size_value(v: string): (u64, i32) {
   let start = i;
   let value = 0 as u64;
   let over = false;
-  while (i < n) {
+  while i < n {
     let digit = gnu.hex_value(v[i] as i32);
-    if (digit < 0 || digit >= base) {
+    if digit < 0 || digit >= base {
       break;
     }
     let d = digit as u64;
-    match (value.checked_mul(base as u64)) {
+    match value.checked_mul(base as u64) {
       Some(m) => {
-        match (m.checked_add(d)) {
+        match m.checked_add(d) {
           Some(a) => {
             value = a;
           },
@@ -910,28 +910,28 @@ function size_value(v: string): (u64, i32) {
     }
     i += 1;
   }
-  if (i == start) {
-    if (i != 0 || i == n) {
+  if i == start {
+    if i != 0 || i == n {
       return (0 as u64, 1);
     }
     value = 1 as u64;
   }
   let f: (u64, i32) = unit_factor(slice_unchecked(v, i, n) + "");
-  if (f.1 == 1) {
+  if f.1 == 1 {
     return (0 as u64, 1);
   }
-  if (over) {
+  if over {
     return (0 as u64, 2);
   }
-  if (value == 0 as u64) {
+  if value == 0 as u64 {
     return (value, 0);
   }
-  if (f.1 == 2) {
+  if f.1 == 2 {
     return (0 as u64, 2);
   }
-  match (value.checked_mul(f.0)) {
+  match value.checked_mul(f.0) {
     Some(m) => {
-      if (m <= 9223372036854775807 as u64) {
+      if m <= 9223372036854775807 as u64 {
         return (m, 0);
       }
     },
@@ -942,11 +942,11 @@ function size_value(v: string): (u64, i32) {
 
 function size_of(v: string): i64 {
   let r: (u64, i32) = size_value(v);
-  if (r.1 == 2) {
+  if r.1 == 2 {
     gnu.error("invalid file size: " + gnu.quote(v) + ": " + gnu.eoverflow_text());
     exit(1);
   }
-  if (r.1 != 0) {
+  if r.1 != 0 {
     gnu.error("invalid file size: " + gnu.quote(v));
     exit(1);
   }
@@ -954,7 +954,7 @@ function size_of(v: string): i64 {
 }
 
 function how_of(v: string): i32 {
-  if (v.len() == 0) {
+  if v.len() == 0 {
     return how_wipesync();
   }
   let names: string[] = ["unlink", "wipe", "wipesync"];
@@ -965,10 +965,10 @@ pub function main(): i32 {
   let scanned: (Settings, string[]) = scan_options();
   let s = scanned.0;
   let operands = scanned.1;
-  if (operands.len() == 0) {
+  if operands.len() == 0 {
     gnu.die_usage("missing file operand", 1);
   }
-  match (rand_open(s)) {
+  match rand_open(s) {
     Some(rnd) => {
       return shred_all(operands, s, rnd);
     },
@@ -981,26 +981,26 @@ pub function main(): i32 {
 function shred_all(operands: string[], s: Settings, rnd: Rand): i32 {
   let ok = true;
   let i = 0;
-  while (i < operands.len()) {
+  while i < operands.len() {
     let done: (bool, bool) = shred_one(operands[i], s, rnd);
-    if (!done.0) {
+    if !done.0 {
       ok = false;
     }
-    if (done.1) {
+    if done.1 {
       rand_close(rnd);
       return 1;
     }
     i += 1;
   }
   rand_close(rnd);
-  if (ok) {
+  if ok {
     return 0;
   }
   return 1;
 }
 
 function rand_close(rnd: Rand): () {
-  if (!rnd.from_file) {
+  if !rnd.from_file {
     buf_free(rnd.block);
   }
 }

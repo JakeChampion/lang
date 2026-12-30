@@ -92,11 +92,11 @@ function limits(): pcm.Limits {
 }
 
 function starts_with(bytes: [u8], tag: string): bool {
-  if (bytes.len() < tag.len()) {
+  if bytes.len() < tag.len() {
     return false;
   }
   for i in 0..tag.len() {
-    if (bytes[i] != tag[i]) {
+    if bytes[i] != tag[i] {
       return false;
     }
   }
@@ -133,7 +133,7 @@ function open_wav(head: u8[], size: i32): Option[Deck] {
     return None;
   };
   let stride = l.format.channels * (l.format.storage_bits / 8);
-  if (stride <= 0 || l.format.kind == linear.Float) {
+  if stride <= 0 || l.format.kind == linear.Float {
     return None;
   }
   return Some(Deck { ...blank(WAV, head), size: size, rate: l.format.sample_rate, channels: l.format.channels, bits: l.format.bits, total: (l.data_bytes / stride) as i64, data: l.data_offset, pcm: l.format });
@@ -156,7 +156,7 @@ function open_mp3(head: u8[], size: i32, end: i32): Option[Deck] {
     return None;
   };
   let last = t.data_end;
-  if (end >= 0) {
+  if end >= 0 {
     last = end;
   }
   return Some(Deck { ...blank(MP3, head), size: size, rate: t.sample_rate, channels: t.channels, total: t.declared_frames as i64 * (h.frames as i64), offset: t.data_offset, first: t.data_offset, last: last });
@@ -174,7 +174,7 @@ function open_m4a(bytes: u8[]): Option[Deck] {
 // `size` bytes whose start is `bytes`.
 function aac_deck(index: mp4.Index, bytes: u8[], size: i32): Option[Deck] {
   for track in index.tracks {
-    if (track.enabled && track.configurations.len() > 0 && track.packets.len() > 0) {
+    if track.enabled && track.configurations.len() > 0 && track.packets.len() > 0 {
       let config = track.configurations[0];
       let Ok(decoder) = aac.create(config, limits()) else {
         return None;
@@ -229,7 +229,7 @@ function alac_deck(index: mp4_alac.Index, bytes: u8[], size: i32): Option[Deck] 
     let Ok(info) = index.information(i) else {
       return None;
     };
-    if (info.enabled && info.packets > 0) {
+    if info.enabled && info.packets > 0 {
       let Ok(stream) = index.stream(i, limits()) else {
         return None;
       };
@@ -257,7 +257,7 @@ function open_vorbis(bytes: u8[]): Option[Deck] {
 // The deck of the first link of `index`, for a file of `size` bytes whose
 // start is `bytes`.
 function vorbis_deck(own index: vorbis_seek.Index, bytes: u8[], size: i32): Option[Deck] {
-  if (index.links().len() == 0) {
+  if index.links().len() == 0 {
     return None;
   }
   let link = index.links()[0];
@@ -278,13 +278,13 @@ function open_opus(bytes: u8[]): Option[Deck] {
 
 // Opus always uses 48 kHz. Keep a single output format across all links.
 function opus_deck(own index: opusfile.SeekIndex, bytes: u8[], size: i32): Option[Deck] {
-  if (index.tracks.len() == 0) {
+  if index.tracks.len() == 0 {
     return None;
   }
   let channels = 1;
   let total = 0i64;
   for track in index.tracks {
-    if (track.info.header.channels > 2) {
+    if track.info.header.channels > 2 {
       return None;
     }
     channels = channels.max(track.info.header.channels);
@@ -297,7 +297,7 @@ function opus_deck(own index: opusfile.SeekIndex, bytes: u8[], size: i32): Optio
 // file, and the packets come from the window as they play.
 function open_ogg_source(head: u8[], size: i32, source: (i64, i32) => u8[]): Option[Deck] {
   let read = (at: i64, n: i32): Result[u8[], IoError] => Ok(source(at, n));
-  if (is_opus(head)) {
+  if is_opus(head) {
     let Ok(index) = opusfile.inspect_seek_with(size as i64, read, opus_limits()) else {
       return None;
     };
@@ -316,7 +316,7 @@ function is_opus(head: [u8]): bool {
 }
 
 function open_ogg(bytes: u8[]): Option[Deck] {
-  if (is_opus(bytes)) {
+  if is_opus(bytes) {
     return open_opus(bytes);
   }
   return open_vorbis(bytes);
@@ -326,16 +326,16 @@ function open_ogg(bytes: u8[]): Option[Deck] {
 // that starts as no other format is an MP3 file.
 function opened(bytes: u8[]): Option[Deck] {
   let n = bytes.len();
-  if (starts_with(bytes, "RIFF")) {
+  if starts_with(bytes, "RIFF") {
     return open_wav(bytes, n);
   }
-  if (starts_with(bytes, "fLaC")) {
+  if starts_with(bytes, "fLaC") {
     return open_flac(bytes, n);
   }
-  if (starts_with(bytes, "OggS")) {
+  if starts_with(bytes, "OggS") {
     return open_ogg(bytes);
   }
-  if (is_m4a(bytes)) {
+  if is_m4a(bytes) {
     return open_m4a(bytes);
   }
   return open_mp3(bytes, n, -1);
@@ -348,7 +348,7 @@ function is_m4a(head: [u8]): bool {
 // The deck, when it has a rate and one or two channels.
 function checked(deck: Option[Deck]): Option[Deck] {
   if let Some(d) = deck {
-    if (d.rate > 0 && d.channels >= 1 && d.channels <= 2) {
+    if d.rate > 0 && d.channels >= 1 && d.channels <= 2 {
       return Some(d);
     }
   }
@@ -365,9 +365,9 @@ pub function open(bytes: u8[]): Option[Deck] {
 // time until `parses` takes it or it is the whole file.
 function grown(head: u8[], size: i32, source: (i64, i32) => u8[], parses: (u8[]) => bool): u8[] {
   let h = head;
-  while (!parses(h) && h.len() < size) {
+  while !parses(h) && h.len() < size {
     let more = source(0i64, (h.len() * 4).max(HEAD).min(size));
-    if (more.len() <= h.len()) {
+    if more.len() <= h.len() {
       break;
     }
     h = more;
@@ -377,7 +377,7 @@ function grown(head: u8[], size: i32, source: (i64, i32) => u8[], parses: (u8[])
 
 // The sound ends before an ID3v1 tag: the last 128 bytes, from `TAG`.
 function mp3_end(size: i32, source: (i64, i32) => u8[]): i32 {
-  if (size >= 128 && starts_with(source((size - 128) as i64, 3), "TAG")) {
+  if size >= 128 && starts_with(source((size - 128) as i64, 3), "TAG") {
     return size - 128;
   }
   return size;
@@ -385,10 +385,10 @@ function mp3_end(size: i32, source: (i64, i32) => u8[]): i32 {
 
 // The deck of a WAV, a FLAC or an MP3 file whose start is `head`.
 function streamed(head: u8[], n: i32, source: (i64, i32) => u8[]): Option[Deck] {
-  if (starts_with(head, "RIFF")) {
+  if starts_with(head, "RIFF") {
     return open_wav(grown(head, n, source, (h: u8[]): bool => wav.inspect_start(h, n as i64, limits()).is_ok()), n);
   }
-  if (starts_with(head, "fLaC")) {
+  if starts_with(head, "fLaC") {
     return open_flac(grown(head, n, source, (h: u8[]): bool => flac.inspect(h, limits()).is_ok()), n);
   }
   return open_mp3(grown(head, n, source, (h: u8[]): bool => mp3.inspect_track(h, limits()).is_ok()), n, mp3_end(n, source));
@@ -399,11 +399,11 @@ pub const GROWING: i64 = 2147483647i64;
 
 // The deck of a file that grew, at its end of `size` bytes.
 pub function (own d: Deck) ended_at(size: i32): Deck {
-  if (d.kind == MP3) {
+  if d.kind == MP3 {
     let last = mp3_end(size, d.source);
     return Deck { ...d, size: size, last: last };
   }
-  if (d.kind == FLAC) {
+  if d.kind == FLAC {
     return Deck { ...d, size: size, last: size };
   }
   return Deck { ...d, size: size };
@@ -411,11 +411,11 @@ pub function (own d: Deck) ended_at(size: i32): Deck {
 
 // The byte of the file that the deck reads first after a seek to `part`.
 pub function (d: Deck) byte_of(part: f64): i64 {
-  if (d.kind == WAV) {
+  if d.kind == WAV {
     let stride = d.pcm.channels * (d.pcm.storage_bits / 8);
     return d.data as i64 + (part * (d.total as f64)) as i64 * (stride as i64);
   }
-  if (d.kind == FLAC || d.kind == MP3) {
+  if d.kind == FLAC || d.kind == MP3 {
     return d.first as i64 + (part * ((d.last - d.first) as f64)) as i64;
   }
   return (part * (d.size as f64)) as i64;
@@ -425,12 +425,12 @@ pub function (d: Deck) byte_of(part: f64): i64 {
 // at most `window` bytes at a time. Each file plays from a window of the
 // file. The bytes of the deck are the start of the file when it opens.
 pub function open_file(size: i64, source: (i64, i32) => u8[], window: i32): Option[Deck] {
-  if (size <= 0i64 || size > 2147483647i64 || window < 4096) {
+  if size <= 0i64 || size > 2147483647i64 || window < 4096 {
     return None;
   }
   let n = size as i32;
   let head = source(0i64, HEAD.min(n));
-  let deck = if (is_m4a(head)) { open_m4a_source(head, n, source) } else if (starts_with(head, "OggS")) { open_ogg_source(head, n, source) } else { streamed(head, n, source) };
+  let deck = if is_m4a(head) { open_m4a_source(head, n, source) } else if starts_with(head, "OggS") { open_ogg_source(head, n, source) } else { streamed(head, n, source) };
   let Some(d) = checked(deck) else {
     return None;
   };
@@ -443,7 +443,7 @@ pub function open_file(size: i64, source: (i64, i32) => u8[], window: i32): Opti
 // first read.
 function windowed(own d: Deck, at: i32, need: i32): Deck {
   let end = d.base + d.bytes.len();
-  if (at >= d.base && d.bytes.len() <= d.window && (at + need <= end || end >= d.size)) {
+  if at >= d.base && d.bytes.len() <= d.window && (at + need <= end || end >= d.size) {
     return d;
   }
   let read = d.source;
@@ -453,12 +453,12 @@ function windowed(own d: Deck, at: i32, need: i32): Deck {
 
 // The samples at 16 bits, from samples of `bits` bits.
 function to_16(samples: i32[], bits: i32): i32[] {
-  if (bits == 16) {
+  if bits == 16 {
     return samples;
   }
   let out: i32[] = [];
   for v in samples {
-    if (bits > 16) {
+    if bits > 16 {
       out = out.append(v >> bits - 16);
     } else {
       out = out.append(v << 16 - bits);
@@ -481,7 +481,7 @@ function ended(own d: Deck): (Deck, i32[]) {
 
 function pull_wav(own d: Deck): (Deck, i32[]) {
   let left = d.total - d.at;
-  if (left <= 0i64) {
+  if left <= 0i64 {
     return ended(d);
   }
   let stride = d.pcm.channels * (d.pcm.storage_bits / 8);
@@ -490,7 +490,7 @@ function pull_wav(own d: Deck): (Deck, i32[]) {
   let w = windowed(d, from, frames * stride);
   let rel = from - w.base;
   let have = ((w.bytes.len() - rel) / stride).min(frames);
-  if (have <= 0) {
+  if have <= 0 {
     return ended(w);
   }
   let part = w.bytes[rel:rel + have * stride];
@@ -509,7 +509,7 @@ function pull_flac(own d: Deck): (Deck, i32[]) {
   let Some(h) = d.stream else {
     return ended(d);
   };
-  if (d.offset >= d.last) {
+  if d.offset >= d.last {
     return ended(d);
   }
   let (offset0, need) = (d.offset, d.window / 2);
@@ -527,10 +527,10 @@ function pull_flac(own d: Deck): (Deck, i32[]) {
 // after it too, or -1.
 function next_mp3(bytes: [u8], from: i32, last: i32): i32 {
   let i = from;
-  while (i + 4 <= last && i < from + 65536) {
-    if (bytes[i] == 255u8) {
+  while i + 4 <= last && i < from + 65536 {
+    if bytes[i] == 255u8 {
       if let Ok(h) = mp3.inspect(bytes, i, limits()) {
-        if (i + h.bytes + 4 > last || mp3.inspect(bytes, i + h.bytes, limits()).is_ok()) {
+        if i + h.bytes + 4 > last || mp3.inspect(bytes, i + h.bytes, limits()).is_ok() {
           return i;
         }
       }
@@ -548,10 +548,10 @@ function pull_mp3(own d: Deck): (Deck, i32[]) {
   let w = windowed(d, offset0, need);
   let end = w.last.min(w.base + w.bytes.len());
   let rel = next_mp3(w.bytes, w.offset - w.base, end - w.base);
-  if (rel < 0) {
+  if rel < 0 {
     // The window ends before the search does: the search goes on in the
     // next window.
-    if (end < w.last && end - w.offset < MP3_SEARCH) {
+    if end < w.last && end - w.offset < MP3_SEARCH {
       let o = (end - 4).max(w.offset + 1);
       return (Deck { ...w, offset: o }, []);
     }
@@ -580,13 +580,13 @@ function pull_m4a(own d: Deck): (Deck, i32[]) {
   };
   let Aac { decoder, config, packets } = a;
   let n = (rest.at / AAC_FRAMES) as i32;
-  if (n >= packets.len()) {
+  if n >= packets.len() {
     return ended(rest);
   }
   let row = packets[n];
   let w = windowed(rest, row.offset as i32, row.bytes);
   let from = row.offset as i32 - w.base;
-  if (from + row.bytes > w.bytes.len()) {
+  if from + row.bytes > w.bytes.len() {
     return ended(w);
   }
   let Ok((next, frame)) = decoder.decode_packet(w.bytes[from:from + row.bytes], limits()) else {
@@ -598,12 +598,12 @@ function pull_m4a(own d: Deck): (Deck, i32[]) {
 
 // The samples `samples` of `bits` bits as 16-bit samples.
 function sixteen(own samples: i32[], bits: i32): i32[] {
-  if (bits == 16) {
+  if bits == 16 {
     return samples;
   }
   let out = samples;
   for k in 0..out.len() {
-    out = out.with(k, if (bits > 16) { out[k] >> bits - 16 } else { out[k] << 16 - bits });
+    out = out.with(k, if bits > 16 { out[k] >> bits - 16 } else { out[k] << 16 - bits });
   }
   return out;
 }
@@ -616,7 +616,7 @@ function pull_alac(own d: Deck): (Deck, i32[]) {
   };
   let Alac { stream, frames, bits } = a;
   let n = (rest.at / (frames.max(1) as i64)) as i32;
-  if (n >= stream.information().packets) {
+  if n >= stream.information().packets {
     return ended(rest);
   }
   let Ok(row) = stream.packet(n) else {
@@ -624,7 +624,7 @@ function pull_alac(own d: Deck): (Deck, i32[]) {
   };
   let w = windowed(rest, row.offset as i32, row.bytes);
   let from = row.offset as i32 - w.base;
-  if (from + row.bytes > w.bytes.len()) {
+  if from + row.bytes > w.bytes.len() {
     return ended(w);
   }
   let Ok((next, samples)) = stream.decode_bytes(w.bytes[from:from + row.bytes], limits()) else {
@@ -664,7 +664,7 @@ function seek_m4a(own d: Deck, part: f64): Deck {
 // The next packet of an Ogg file with Vorbis or Opus sound.
 function pull_ogg(own d: Deck): (Deck, i32[]) {
   let (rest, codec) = parted(d);
-  match (codec) {
+  match codec {
     Vorbis(cursor) => {
       return pull_vorbis(rest, cursor);
     },
@@ -684,14 +684,14 @@ function pull_vorbis(own rest: Deck, own cursor: vorbis_seek.Cursor): (Deck, i32
   let c = cursor;
   for steps in 0..64 {
     let (from, count) = c.want();
-    if (count > 0) {
+    if count > 0 {
       d = windowed(d, from as i32, count);
     }
     let Ok((next, event)) = c.step_view(d.bytes, d.base as i64) else {
       return ended(d);
     };
     c = next;
-    match (event) {
+    match event {
       vorbis_seek.Samples(audio) => {
         return (Deck { ...d, at: audio.position + audio.frames as i64, codec: Vorbis(c) }, from_floats(audio.samples));
       },
@@ -706,7 +706,7 @@ function pull_vorbis(own rest: Deck, own cursor: vorbis_seek.Cursor): (Deck, i32
 
 function opus_samples(audio: opusfile.Audio, channels: i32): i32[] {
   let samples = from_floats(audio.samples);
-  if (channels == audio.info.header.channels) {
+  if channels == audio.info.header.channels {
     return samples;
   }
   let stereo: i32[] = [];
@@ -723,14 +723,14 @@ function pull_opus(own rest: Deck, own cursor: opusfile.SeekCursor): (Deck, i32[
   let c = cursor;
   for steps in 0..64 {
     let (from, count) = c.want();
-    if (count > 0) {
+    if count > 0 {
       d = windowed(d, from as i32, count);
     }
     let Ok((next, event)) = c.step_view(d.bytes, d.base as i64) else {
       return ended(d);
     };
     c = next;
-    match (event) {
+    match event {
       opusfile.SeekSamples(audio) => {
         let samples = opus_samples(audio, d.channels);
         return (Deck { ...d, at: d.at + audio.frames as i64, codec: Opus(c) }, samples);
@@ -748,7 +748,7 @@ function pull_opus(own rest: Deck, own cursor: opusfile.SeekCursor): (Deck, i32[
 function seek_ogg(own d: Deck, part: f64): Deck {
   let (rest, codec) = parted(d);
   let to = (part * (rest.total as f64)) as i64;
-  match (codec) {
+  match codec {
     Vorbis(cursor) => {
       let Ok(next) = cursor.seek(0, to) else {
         return Deck { ...rest, done: true };
@@ -758,7 +758,7 @@ function seek_ogg(own d: Deck, part: f64): Deck {
     Opus(cursor) => {
       let link = 0;
       let frame = to;
-      while (link + 1 < cursor.index.tracks.len() && frame >= cursor.index.tracks[link].frames) {
+      while link + 1 < cursor.index.tracks.len() && frame >= cursor.index.tracks[link].frames {
         frame -= cursor.index.tracks[link].frames;
         link += 1;
       }
@@ -778,22 +778,22 @@ function seek_ogg(own d: Deck, part: f64): Deck {
 // done and the part is empty. An MP3 frame or an Ogg preroll step can produce
 // an empty part before the end.
 pub function (own d: Deck) pull(): (Deck, i32[]) {
-  if (d.done) {
+  if d.done {
     return (d, []);
   }
-  if (d.kind == WAV) {
+  if d.kind == WAV {
     return pull_wav(d);
   }
-  if (d.kind == FLAC) {
+  if d.kind == FLAC {
     return pull_flac(d);
   }
-  if (d.kind == M4A) {
+  if d.kind == M4A {
     return pull_m4a(d);
   }
-  if (d.kind == ALAC) {
+  if d.kind == ALAC {
     return pull_alac(d);
   }
-  if (d.kind == VORBIS || d.kind == OPUS) {
+  if d.kind == VORBIS || d.kind == OPUS {
     return pull_ogg(d);
   }
   return pull_mp3(d);
@@ -803,13 +803,13 @@ pub function (own d: Deck) pull(): (Deck, i32[]) {
 // starts there.
 function flac_frame_at(d: Deck, h: flac.Header, i: i32): i64 {
   let rel = i - d.base;
-  if (rel < 0 || rel + 1 >= d.bytes.len() || d.bytes[rel] != 255u8 || (d.bytes[rel + 1] & 254u8) != 248u8) {
+  if rel < 0 || rel + 1 >= d.bytes.len() || d.bytes[rel] != 255u8 || (d.bytes[rel + 1] & 254u8) != 248u8 {
     return -1i64;
   }
   let Ok(frame) = flac.decode_frame(d.bytes, rel, h, limits()) else {
     return -1i64;
   };
-  if (frame.variable) {
+  if frame.variable {
     return frame.number as i64;
   }
   return frame.number as i64 * (d.block as i64);
@@ -821,18 +821,18 @@ function flac_found(own d: Deck, h: flac.Header, i: i32): Deck {
   let need = d.window / 2;
   let w = windowed(d, i, need);
   let limit = w.last;
-  if (w.base + w.bytes.len() < w.size) {
+  if w.base + w.bytes.len() < w.size {
     limit = w.base + w.bytes.len() - need;
   }
   let j = i;
-  while (j + 2 <= w.last && j < limit) {
+  while j + 2 <= w.last && j < limit {
     let at = flac_frame_at(w, h, j);
-    if (at >= 0i64) {
+    if at >= 0i64 {
       return Deck { ...w, at: at, offset: j, done: false };
     }
     j += 1;
   }
-  if (j + 2 > w.last) {
+  if j + 2 > w.last {
     return Deck { ...w, done: true };
   }
   return flac_found(w, h, j);
@@ -856,20 +856,20 @@ function seek_mp3(own d: Deck, part: f64): Deck {
 // starts at the frame that is nearest after that part.
 pub function (own d: Deck) seek(part: f64): Deck {
   let to = part.max(0.0).min(1.0);
-  if (d.kind == WAV) {
+  if d.kind == WAV {
     let at = (to * (d.total as f64)) as i64;
     return Deck { ...d, at: at, done: false };
   }
-  if (d.kind == FLAC) {
+  if d.kind == FLAC {
     return seek_flac(d, to);
   }
-  if (d.kind == M4A) {
+  if d.kind == M4A {
     return seek_m4a(d, to);
   }
-  if (d.kind == ALAC) {
+  if d.kind == ALAC {
     return seek_alac(d, to);
   }
-  if (d.kind == VORBIS || d.kind == OPUS) {
+  if d.kind == VORBIS || d.kind == OPUS {
     return seek_ogg(d, to);
   }
   return seek_mp3(d, to);
@@ -884,10 +884,10 @@ pub function (d: Deck) position_ms(): i64 {
 // gives the length that its bytes so far imply, or 0 at its start and
 // while the file grows.
 pub function (d: Deck) duration_ms(): i64 {
-  if (d.total > 0i64) {
+  if d.total > 0i64 {
     return d.total * 1000i64 / (d.rate as i64);
   }
-  if (d.offset <= d.first || d.size as i64 == GROWING) {
+  if d.offset <= d.first || d.size as i64 == GROWING {
     return 0i64;
   }
   return d.position_ms() * ((d.last - d.first) as i64) / ((d.offset - d.first) as i64);
@@ -910,14 +910,14 @@ pub function (own v: Voice) pull(speed: f64, pitch: i32): (Voice, i32[]) {
   let (s, part) = stretch.at(speed / step).push(raw);
   let out = part;
   let after = s;
-  if (d.done) {
+  if d.done {
     let (flushed, tail) = after.flush();
     after = flushed;
     for x in tail {
       out = out.append(x);
     }
   }
-  if (pitch == 0) {
+  if pitch == 0 {
     return (Voice { deck: d, tempo: after, reader: reader }, out);
   }
   let (r, read) = reader.push(out, step);

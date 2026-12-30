@@ -8,7 +8,7 @@ import "../ssaprepare";
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("allocation chain controls failed: " + group);
     exit(180);
   }
@@ -44,7 +44,7 @@ function allocator_paths(output: ssaprepare.Output): () {
 function box_call(output: ssaprepare.Output): string {
   for raw in output.text.split("\n") {
     let line = raw.trim();
-    if (line.starts_with("call __fern_rec_box")) {
+    if line.starts_with("call __fern_rec_box") {
       return line;
     }
   }
@@ -76,7 +76,7 @@ function frames(output: ssaprepare.Output): () {
 function tag_store(text: string): string {
   for raw in text.split("\n") {
     let line = raw.trim();
-    if (line.starts_with("movl $") && line.ends_with(", -4(%rax)")) {
+    if line.starts_with("movl $") && line.ends_with(", -4(%rax)") {
       return line;
     }
   }
@@ -87,7 +87,7 @@ function tag_store(text: string): string {
 function field_store(text: string, at: string): string {
   for raw in text.split("\n") {
     let line = raw.trim();
-    if (line.starts_with("movq %") && line.ends_with(", " + at + "(%rax)")) {
+    if line.starts_with("movq %") && line.ends_with(", " + at + "(%rax)") {
       return line;
     }
   }

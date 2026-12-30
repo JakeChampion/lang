@@ -71,11 +71,11 @@ pub function var_table(): VarSpec[] {
 
 pub function find_spec(name: string): Option[VarSpec] {
   for s in var_table() {
-    if (s.is_prefix) {
-      if (name.starts_with(s.name) && name.len() > s.name.len()) {
+    if s.is_prefix {
+      if name.starts_with(s.name) && name.len() > s.name.len() {
         return Some(s);
       }
-    } else if (name == s.name) {
+    } else if name == s.name {
       return Some(s);
     }
   }
@@ -91,7 +91,7 @@ pub function is_var(name: string): bool {
 }
 
 function read_req(t: runtime.Txn, name: string): value.Value {
-  match (name) {
+  match name {
     "req.method" => {
       return VString(t.req.method);
     },
@@ -111,7 +111,7 @@ function read_req(t: runtime.Txn, name: string): value.Value {
 }
 
 function read_bereq(t: runtime.Txn, name: string): value.Value {
-  match (name) {
+  match name {
     "bereq.method" => {
       return VString(t.bereq.method);
     },
@@ -128,7 +128,7 @@ function read_bereq(t: runtime.Txn, name: string): value.Value {
 }
 
 function read_beresp(t: runtime.Txn, name: string): value.Value {
-  match (name) {
+  match name {
     "beresp.status" => {
       return VInt(t.beresp.status);
     },
@@ -157,11 +157,11 @@ function read_beresp(t: runtime.Txn, name: string): value.Value {
 }
 
 function read_resp(t: runtime.Txn, name: string): value.Value {
-  return match (name) { "resp.status" => VInt(t.resp.status), "resp.reason" => VString(t.resp.reason), "resp.proto" => VString(t.resp.proto), _ => t.resp.headers.get(suffix_of(name, "resp.http.")) };
+  return match name { "resp.status" => VInt(t.resp.status), "resp.reason" => VString(t.resp.reason), "resp.proto" => VString(t.resp.proto), _ => t.resp.headers.get(suffix_of(name, "resp.http.")) };
 }
 
 function read_obj(t: runtime.Txn, name: string): value.Value {
-  match (name) {
+  match name {
     "obj.status" => {
       return VInt(t.obj.status);
     },
@@ -184,36 +184,36 @@ pub function read(t: runtime.Txn, sub: string, name: string): Result[value.Value
   let Some(s) = find_spec(name) else {
     return Err(f"unknown variable '{name}'");
   };
-  if (!cmp.contains(s.read_in, sub)) {
+  if !cmp.contains(s.read_in, sub) {
     return Err(f"'{name}' is not readable in {sub}");
   }
   return Ok(read_dispatch(t, name));
 }
 
 function read_dispatch(t: runtime.Txn, name: string): value.Value {
-  if (name.starts_with("req.")) {
+  if name.starts_with("req.") {
     return read_req(t, name);
   }
-  if (name.starts_with("bereq.")) {
+  if name.starts_with("bereq.") {
     return read_bereq(t, name);
   }
-  if (name.starts_with("beresp.")) {
+  if name.starts_with("beresp.") {
     return read_beresp(t, name);
   }
-  if (name.starts_with("resp.")) {
+  if name.starts_with("resp.") {
     return read_resp(t, name);
   }
-  if (name.starts_with("obj.")) {
+  if name.starts_with("obj.") {
     return read_obj(t, name);
   }
-  if (name == "client.ip") {
+  if name == "client.ip" {
     return VString(t.client_ip);
   }
   return VString(t.server_ip);
 }
 
 function write_req(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
-  match (name) {
+  match name {
     "req.method" => {
       return runtime.Txn { ...t, req: runtime.Msg { ...t.req, method: value.to_str(v) } };
     },
@@ -230,7 +230,7 @@ function write_req(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
 }
 
 function write_bereq(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
-  match (name) {
+  match name {
     "bereq.method" => {
       return runtime.Txn { ...t, bereq: runtime.Msg { ...t.bereq, method: value.to_str(v) } };
     },
@@ -247,15 +247,15 @@ function write_bereq(t: runtime.Txn, name: string, v: value.Value): runtime.Txn 
 }
 
 pub function as_int(v: value.Value): i64 {
-  return match (v) { VInt(n) => n, VBytes(b) => b, VReal(r) => r as i64, VDuration(d) => d as i64, _ => match (value.to_str(v).parse[i32]()) { Ok(n) => n as i64, Err(_) => 0 } };
+  return match v { VInt(n) => n, VBytes(b) => b, VReal(r) => r as i64, VDuration(d) => d as i64, _ => match value.to_str(v).parse[i32]() { Ok(n) => n as i64, Err(_) => 0 } };
 }
 
 pub function as_secs(v: value.Value): f64 {
-  return match (v) { VDuration(d) => d, VReal(r) => r, VInt(n) => n as f64, _ => 0.0 };
+  return match v { VDuration(d) => d, VReal(r) => r, VInt(n) => n as f64, _ => 0.0 };
 }
 
 function write_beresp(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
-  match (name) {
+  match name {
     "beresp.status" => {
       return runtime.Txn { ...t, beresp: runtime.Msg { ...t.beresp, status: as_int(v) } };
     },
@@ -284,7 +284,7 @@ function write_beresp(t: runtime.Txn, name: string, v: value.Value): runtime.Txn
 }
 
 function write_resp(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
-  match (name) {
+  match name {
     "resp.status" => {
       return runtime.Txn { ...t, resp: runtime.Msg { ...t.resp, status: as_int(v) } };
     },
@@ -304,23 +304,23 @@ pub function assign(t: runtime.Txn, sub: string, name: string, v: value.Value): 
   let Some(s) = find_spec(name) else {
     return Err(f"unknown variable '{name}'");
   };
-  if (s.write_in.len() == 0) {
+  if s.write_in.len() == 0 {
     return Err(f"'{name}' is read-only");
   }
-  if (!cmp.contains(s.write_in, sub)) {
+  if !cmp.contains(s.write_in, sub) {
     return Err(f"'{name}' is not writable in {sub}");
   }
   return Ok(write_dispatch(t, name, v));
 }
 
 function write_dispatch(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
-  if (name.starts_with("req.")) {
+  if name.starts_with("req.") {
     return write_req(t, name, v);
   }
-  if (name.starts_with("bereq.")) {
+  if name.starts_with("bereq.") {
     return write_bereq(t, name, v);
   }
-  if (name.starts_with("beresp.")) {
+  if name.starts_with("beresp.") {
     return write_beresp(t, name, v);
   }
   return write_resp(t, name, v);
@@ -330,10 +330,10 @@ pub function unset(t: runtime.Txn, sub: string, name: string): Result[runtime.Tx
   let Some(s) = find_spec(name) else {
     return Err(f"unknown variable '{name}'");
   };
-  if (!s.is_prefix) {
+  if !s.is_prefix {
     return Err(f"'{name}' is not a header and cannot be unset");
   }
-  if (!cmp.contains(s.write_in, sub)) {
+  if !cmp.contains(s.write_in, sub) {
     return Err(f"'{name}' is not writable in {sub}");
   }
   return Ok(unset_dispatch(t, name, s.name));
@@ -341,7 +341,7 @@ pub function unset(t: runtime.Txn, sub: string, name: string): Result[runtime.Tx
 
 function unset_dispatch(t: runtime.Txn, name: string, prefix: string): runtime.Txn {
   let key = suffix_of(name, prefix);
-  match (prefix) {
+  match prefix {
     "req.http." => {
       return runtime.Txn { ...t, req: runtime.Msg { ...t.req, headers: t.req.headers.unset(key) } };
     },

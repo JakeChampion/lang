@@ -8,7 +8,7 @@ import "./util";
 pub struct Reach { values: i32[], returns: string[], indirect: string[], cells: string[] }
 
 function storage_kind(t: typeinfo.Type): i32 {
-  if (!ssasem.reference(t)) {
+  if !ssasem.reference(t) {
     return -1;
   }
   if let typeinfo.TypeString(_) = t {
@@ -27,10 +27,10 @@ function storage_kind(t: typeinfo.Type): i32 {
 }
 
 function combined_kind(a: i32, b: i32): i32 {
-  if (a > 0 || b > 0) {
+  if a > 0 || b > 0 {
     return 1;
   }
-  if (a == 0 || b == 0) {
+  if a == 0 || b == 0 {
     return 0;
   }
   return -1;
@@ -40,7 +40,7 @@ function types_kind(types: typeinfo.Type[]): i32 {
   let kind: i32 = -1;
   for t in types {
     kind = combined_kind(kind, storage_kind(t));
-    if (kind > 0) {
+    if kind > 0 {
       return kind;
     }
   }
@@ -51,7 +51,7 @@ function fields_kind(fields: semrecords.Field[]): i32 {
   let kind: i32 = -1;
   for field in fields {
     kind = combined_kind(kind, storage_kind(field.ty));
-    if (kind > 0) {
+    if kind > 0 {
       return kind;
     }
   }
@@ -60,22 +60,22 @@ function fields_kind(fields: semrecords.Field[]): i32 {
 
 // Flat schemas need no worklist. A direct mutable child settles the query.
 function shallow_kind(f: ssasem.Func, t: typeinfo.Type): i32 {
-  if (typeinfo.has_fields(t)) {
+  if typeinfo.has_fields(t) {
     let row = semrecords.find(f.records, t);
-    if (row < 0) {
+    if row < 0 {
       return 1;
     }
     return combined_kind(types_kind(typeinfo.children(t)), fields_kind(f.records.list[row].fields));
   }
   if let typeinfo.TypeUnion(union) = t {
     let row = semrecords.find_enum(f.enums, t);
-    if (row < 0) {
+    if row < 0 {
       return 1;
     }
     let kind = types_kind(union.args);
     for variant in f.enums.list[row].variants {
       kind = combined_kind(kind, fields_kind(variant.fields));
-      if (kind > 0) {
+      if kind > 0 {
         return kind;
       }
     }
@@ -94,10 +94,10 @@ struct Children { types: typeinfo.Type[], opaque: bool }
 
 function record_children(f: ssasem.Func, t: typeinfo.Type): Children {
   let types: typeinfo.Type[] = [];
-  if (typeinfo.has_fields(t)) {
+  if typeinfo.has_fields(t) {
     types = typeinfo.children(t);
     let row = semrecords.find(f.records, t);
-    if (row < 0) {
+    if row < 0 {
       return Children { types: types, opaque: true };
     }
     for field in f.records.list[row].fields {
@@ -112,7 +112,7 @@ function union_children(f: ssasem.Func, t: typeinfo.Type): Children {
   if let typeinfo.TypeUnion(union) = t {
     types = union.args;
     let row = semrecords.find_enum(f.enums, t);
-    if (row < 0) {
+    if row < 0 {
       return Children { types: types, opaque: true };
     }
     for variant in f.enums.list[row].variants {
@@ -125,7 +125,7 @@ function union_children(f: ssasem.Func, t: typeinfo.Type): Children {
 }
 
 function children(f: ssasem.Func, t: typeinfo.Type): Children {
-  if (typeinfo.has_fields(t)) {
+  if typeinfo.has_fields(t) {
     return record_children(f, t);
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -142,48 +142,48 @@ function children(f: ssasem.Func, t: typeinfo.Type): Children {
 
 pub function storage(f: ssasem.Func, t: typeinfo.Type): bool {
   let kind = storage_kind(t);
-  if (kind != 0) {
+  if kind != 0 {
     return kind > 0;
   }
   let shallow = shallow_kind(f, t);
-  if (shallow != 0) {
+  if shallow != 0 {
     return shallow > 0;
   }
   let work: typeinfo.Type[] = [t];
   let seen: string[] = [];
   let at = 0;
-  while (at < work.len()) {
+  while at < work.len() {
     let value = work[at];
     at += 1;
     let kind = storage_kind(value);
-    if (kind < 0) {
+    if kind < 0 {
       continue;
     }
-    if (kind > 0) {
+    if kind > 0 {
       return true;
     }
     let shallow = shallow_kind(f, value);
-    if (shallow < 0) {
+    if shallow < 0 {
       continue;
     }
-    if (shallow > 0) {
+    if shallow > 0 {
       return true;
     }
     let spelling = typeinfo.spelling(value);
-    if (util.index_of_str(seen, spelling) >= 0) {
+    if util.index_of_str(seen, spelling) >= 0 {
       continue;
     }
     seen = seen.append(spelling);
     let step = children(f, value);
-    if (step.opaque) {
+    if step.opaque {
       return true;
     }
     for child in step.types {
       let child_kind = storage_kind(child);
-      if (child_kind > 0) {
+      if child_kind > 0 {
         return true;
       }
-      if (child_kind == 0) {
+      if child_kind == 0 {
         work = work.append(child);
       }
     }
@@ -192,11 +192,11 @@ pub function storage(f: ssasem.Func, t: typeinfo.Type): bool {
 }
 
 function return_seeds(f: ssasem.Func, seeds: i32[], result: bool): i32[] {
-  if (!result) {
+  if !result {
     return seeds;
   }
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && storage(f, f.values[b.term.value])) {
+    if b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && storage(f, f.values[b.term.value]) {
       seeds = seeds.append(b.term.value);
     }
   }
@@ -206,7 +206,7 @@ function return_seeds(f: ssasem.Func, seeds: i32[], result: bool): i32[] {
 // Trace storage back through reference operands. A call result demands the
 // callee's return storage rather than a copy at the raw access.
 pub function reached(f: ssasem.Func, defs: ssa.SInst[], seeds: i32[], result: bool): Reach {
-  if (seeds.len() == 0 && !result) {
+  if seeds.len() == 0 && !result {
     return Reach { values: [], returns: [], indirect: [], cells: [] };
   }
   let work = return_seeds(f, seeds, result);
@@ -216,34 +216,34 @@ pub function reached(f: ssasem.Func, defs: ssa.SInst[], seeds: i32[], result: bo
   let indirect: string[] = [];
   let cells: string[] = [];
   let at = 0;
-  while (at < work.len()) {
+  while at < work.len() {
     let v = work[at];
     at += 1;
-    if (v < 0 || v >= seen.len() || seen[v]) {
+    if v < 0 || v >= seen.len() || seen[v] {
       continue;
     }
     seen = seen.with(v, true);
     values = values.append(v);
-    if (typeinfo.is_cell(f.values[v])) {
+    if typeinfo.is_cell(f.values[v]) {
       let cell = typeinfo.spelling(f.values[v]);
-      if (util.index_of_str(cells, cell) < 0) {
+      if util.index_of_str(cells, cell) < 0 {
         cells = cells.append(cell);
       }
     }
     let d = defs[v];
-    if (d.kind_tag == ssasem.call()) {
-      if (util.index_of_str(returns, d.str) < 0) {
+    if d.kind_tag == ssasem.call() {
+      if util.index_of_str(returns, d.str) < 0 {
         returns = returns.append(d.str);
       }
-    } else if (d.kind_tag == ssasem.call_value()) {
+    } else if d.kind_tag == ssasem.call_value() {
       let spelling = typeinfo.spelling(f.values[v]);
-      if (util.index_of_str(indirect, spelling) < 0) {
+      if util.index_of_str(indirect, spelling) < 0 {
         indirect = indirect.append(spelling);
       }
     } else {
       for arg in d.args {
-        if (arg >= 0 && arg < f.values.len()) {
-          if (storage(f, f.values[arg])) {
+        if arg >= 0 && arg < f.values.len() {
+          if storage(f, f.values[arg]) {
             work = work.append(arg);
           }
         }

@@ -16,10 +16,10 @@ import "std/audio/pcm";
 pub opaque struct BitWriter { data: u8[], at: i32, bit: i32, bad: bool }
 
 pub function create(bytes: i32, header: [u8]): Result[BitWriter, pcm.AudioError] {
-  if (bytes > 4194304) {
+  if bytes > 4194304 {
     return Err(pcm.Limit);
   }
-  if (bytes < 2 || header.len() > bytes - 2) {
+  if bytes < 2 || header.len() > bytes - 2 {
     return Err(pcm.Header);
   }
   let data = __alloc_u8(bytes);
@@ -31,12 +31,12 @@ pub function create(bytes: i32, header: [u8]): Result[BitWriter, pcm.AudioError]
 
 pub function (own writer: BitWriter) put(value: u64, count: i32): BitWriter {
   let BitWriter { data, at, bit, bad } = writer;
-  if (bad || count < 0 || count > 33 || count as i64 > (data.len() - 2 - at) as i64 * 8i64 - bit as i64) {
+  if bad || count < 0 || count > 33 || count as i64 > (data.len() - 2 - at) as i64 * 8i64 - bit as i64 {
     return BitWriter { data: data, at: at, bit: bit, bad: true };
   }
   let left = count;
-  while (left > 0) {
-    let take = if (left < 8 - bit) { left } else { 8 - bit };
+  while left > 0 {
+    let take = if left < 8 - bit { left } else { 8 - bit };
     let part = (value >> (left - take) as u64 & (1u64 << take as u64) - 1u64) as u8;
     data = data.with(at, data[at] | part << (8 - bit - take) as u8);
     left -= take;
@@ -49,7 +49,7 @@ pub function (own writer: BitWriter) put(value: u64, count: i32): BitWriter {
 
 pub function (own writer: BitWriter) zeros(count: u64): BitWriter {
   let available = (writer.data.len() - 2 - writer.at) as i64 * 8i64 - writer.bit as i64;
-  if (writer.bad || available < 0i64 || count > available as u64) {
+  if writer.bad || available < 0i64 || count > available as u64 {
     return BitWriter { ...writer, bad: true };
   }
   let position = writer.at as i64 * 8i64 + writer.bit as i64 + count as i64;
@@ -58,8 +58,8 @@ pub function (own writer: BitWriter) zeros(count: u64): BitWriter {
 
 pub function (own writer: BitWriter) finish(): Result[u8[], pcm.AudioError] {
   let BitWriter { data, at, bit, bad } = writer;
-  at += if (bit == 0) { 0 } else { 1 };
-  if (bad || at != data.len() - 2) {
+  at += if bit == 0 { 0 } else { 1 };
+  if bad || at != data.len() - 2 {
     return Err(pcm.Header);
   }
   let crc = checksum.crc(data[:at], true);

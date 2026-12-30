@@ -18,7 +18,7 @@ function failed_tail(bytes: [u8], start: i32): u8[] {
   let b = buf_new(bytes.len() - start + 48);
   buf_push(b, "date: error: parsing failed, stopped at '");
   let i = start;
-  while (i < bytes.len()) {
+  while i < bytes.len() {
     buf_push_byte(b, bytes[i] as i32);
     i += 1;
   }
@@ -157,104 +157,104 @@ function is_alpha(c: i32): bool {
 struct LocalTable { names: string[], isdst: i32[] }
 
 function meridian_value(w: string): i32 {
-  if (w == "AM" || w == "A.M.") {
+  if w == "AM" || w == "A.M." {
     return 1;
   }
-  if (w == "PM" || w == "P.M.") {
+  if w == "PM" || w == "P.M." {
     return 2;
   }
   return 0;
 }
 
 function month_or_day(w: string, abbrev: bool): Option[Tok] {
-  if (abbrev) {
+  if abbrev {
     return month_or_day_abbrev(w[0] as i32 * 65536 + w[1] as i32 * 256 + w[2] as i32);
   }
   let k = w;
   let c = k[0] as i32;
-  if (c == 74) {
-    if (k == "JAN" || k == "JANUARY") {
+  if c == 74 {
+    if k == "JAN" || k == "JANUARY" {
       return Some(tok(t_month(), 1));
     }
-    if (k == "JUN" || k == "JUNE") {
+    if k == "JUN" || k == "JUNE" {
       return Some(tok(t_month(), 6));
     }
-    if (k == "JUL" || k == "JULY") {
+    if k == "JUL" || k == "JULY" {
       return Some(tok(t_month(), 7));
     }
     return None;
   }
-  if (c == 70) {
-    if (k == "FEB" || k == "FEBRUARY") {
+  if c == 70 {
+    if k == "FEB" || k == "FEBRUARY" {
       return Some(tok(t_month(), 2));
     }
-    if (k == "FRI" || k == "FRIDAY") {
+    if k == "FRI" || k == "FRIDAY" {
       return Some(tok(t_day(), 5));
     }
     return None;
   }
-  if (c == 77) {
-    if (k == "MAR" || k == "MARCH") {
+  if c == 77 {
+    if k == "MAR" || k == "MARCH" {
       return Some(tok(t_month(), 3));
     }
-    if (k == "MAY") {
+    if k == "MAY" {
       return Some(tok(t_month(), 5));
     }
-    if (k == "MON" || k == "MONDAY") {
+    if k == "MON" || k == "MONDAY" {
       return Some(tok(t_day(), 1));
     }
     return None;
   }
-  if (c == 65) {
-    if (k == "APR" || k == "APRIL") {
+  if c == 65 {
+    if k == "APR" || k == "APRIL" {
       return Some(tok(t_month(), 4));
     }
-    if (k == "AUG" || k == "AUGUST") {
+    if k == "AUG" || k == "AUGUST" {
       return Some(tok(t_month(), 8));
     }
     return None;
   }
-  if (c == 83) {
-    if (k == "SEP" || k == "SEPTEMBER" || k == "SEPT") {
+  if c == 83 {
+    if k == "SEP" || k == "SEPTEMBER" || k == "SEPT" {
       return Some(tok(t_month(), 9));
     }
-    if (k == "SUN" || k == "SUNDAY") {
+    if k == "SUN" || k == "SUNDAY" {
       return Some(tok(t_day(), 0));
     }
-    if (k == "SAT" || k == "SATURDAY") {
+    if k == "SAT" || k == "SATURDAY" {
       return Some(tok(t_day(), 6));
     }
     return None;
   }
-  if (c == 79) {
-    if (k == "OCT" || k == "OCTOBER") {
+  if c == 79 {
+    if k == "OCT" || k == "OCTOBER" {
       return Some(tok(t_month(), 10));
     }
     return None;
   }
-  if (c == 78) {
-    if (k == "NOV" || k == "NOVEMBER") {
+  if c == 78 {
+    if k == "NOV" || k == "NOVEMBER" {
       return Some(tok(t_month(), 11));
     }
     return None;
   }
-  if (c == 68) {
-    if (k == "DEC" || k == "DECEMBER") {
+  if c == 68 {
+    if k == "DEC" || k == "DECEMBER" {
       return Some(tok(t_month(), 12));
     }
     return None;
   }
-  if (c == 84) {
-    if (k == "TUE" || k == "TUESDAY" || k == "TUES") {
+  if c == 84 {
+    if k == "TUE" || k == "TUESDAY" || k == "TUES" {
       return Some(tok(t_day(), 2));
     }
-    if (k == "THU" || k == "THURSDAY" || k == "THUR" || k == "THURS") {
+    if k == "THU" || k == "THURSDAY" || k == "THUR" || k == "THURS" {
       return Some(tok(t_day(), 4));
     }
     return None;
   }
-  if (c == 87) {
-    if (k == "WED" || k == "WEDNESDAY" || k == "WEDNES") {
+  if c == 87 {
+    if k == "WED" || k == "WEDNESDAY" || k == "WEDNES" {
       return Some(tok(t_day(), 3));
     }
     return None;
@@ -265,16 +265,16 @@ function month_or_day(w: string, abbrev: bool): Option[Tok] {
 function month_or_day_abbrev(key: i32): Option[Tok] {
   let months: i32[] = [4866382, 4605250, 5062994, 4280402, 5063001, 4871502, 4871500, 4281671, 5457232, 5194580, 5132118, 4474179];
   let i = 0;
-  while (i < 12) {
-    if (key == months[i]) {
+  while i < 12 {
+    if key == months[i] {
       return Some(tok(t_month(), (i + 1) as i64));
     }
     i += 1;
   }
   let days: i32[] = [5461326, 5066574, 5526853, 5719364, 5523541, 4608585, 5456212];
   i = 0;
-  while (i < 7) {
-    if (key == days[i]) {
+  while i < 7 {
+    if key == days[i] {
       return Some(tok(t_day(), i as i64));
     }
     i += 1;
@@ -292,176 +292,176 @@ function dayzone(off: i32): Option[Tok] {
 
 function fixed_zone(w: string): Option[Tok] {
   let c = w[0] as i32;
-  if (c == 87) {
-    if (w == "WET") {
+  if c == 87 {
+    if w == "WET" {
       return zone(0);
     }
-    if (w == "WEST") {
+    if w == "WEST" {
       return dayzone(0);
     }
-    if (w == "WAT") {
+    if w == "WAT" {
       return zone(3600);
     }
     return None;
   }
-  if (c == 66) {
-    if (w == "BST") {
+  if c == 66 {
+    if w == "BST" {
       return dayzone(0);
     }
-    if (w == "BRT") {
+    if w == "BRT" {
       return zone(-10800);
     }
-    if (w == "BRST") {
+    if w == "BRST" {
       return dayzone(-10800);
     }
     return None;
   }
-  if (c == 65) {
-    if (w == "ART") {
+  if c == 65 {
+    if w == "ART" {
       return zone(-10800);
     }
-    if (w == "AST") {
+    if w == "AST" {
       return zone(-14400);
     }
-    if (w == "ADT") {
+    if w == "ADT" {
       return dayzone(-14400);
     }
-    if (w == "AKST") {
+    if w == "AKST" {
       return zone(-32400);
     }
-    if (w == "AKDT") {
+    if w == "AKDT" {
       return dayzone(-32400);
     }
     return None;
   }
-  if (c == 78) {
-    if (w == "NST") {
+  if c == 78 {
+    if w == "NST" {
       return zone(-12600);
     }
-    if (w == "NDT") {
+    if w == "NDT" {
       return dayzone(-12600);
     }
-    if (w == "NZST") {
+    if w == "NZST" {
       return zone(43200);
     }
-    if (w == "NZDT") {
+    if w == "NZDT" {
       return dayzone(43200);
     }
     return None;
   }
-  if (c == 67) {
-    if (w == "CLT") {
+  if c == 67 {
+    if w == "CLT" {
       return zone(-14400);
     }
-    if (w == "CLST") {
+    if w == "CLST" {
       return dayzone(-14400);
     }
-    if (w == "CST") {
+    if w == "CST" {
       return zone(-21600);
     }
-    if (w == "CDT") {
+    if w == "CDT" {
       return dayzone(-21600);
     }
-    if (w == "CET") {
+    if w == "CET" {
       return zone(3600);
     }
-    if (w == "CEST") {
+    if w == "CEST" {
       return dayzone(3600);
     }
-    if (w == "CAT") {
+    if w == "CAT" {
       return zone(7200);
     }
     return None;
   }
-  if (c == 69) {
-    if (w == "EST") {
+  if c == 69 {
+    if w == "EST" {
       return zone(-18000);
     }
-    if (w == "EDT") {
+    if w == "EDT" {
       return dayzone(-18000);
     }
-    if (w == "EET") {
+    if w == "EET" {
       return zone(7200);
     }
-    if (w == "EEST") {
+    if w == "EEST" {
       return dayzone(7200);
     }
-    if (w == "EAT") {
+    if w == "EAT" {
       return zone(10800);
     }
     return None;
   }
-  if (c == 77) {
-    if (w == "MST") {
+  if c == 77 {
+    if w == "MST" {
       return zone(-25200);
     }
-    if (w == "MDT") {
+    if w == "MDT" {
       return dayzone(-25200);
     }
-    if (w == "MET" || w == "MEZ") {
+    if w == "MET" || w == "MEZ" {
       return zone(3600);
     }
-    if (w == "MEST" || w == "MESZ") {
+    if w == "MEST" || w == "MESZ" {
       return dayzone(3600);
     }
-    if (w == "MSK") {
+    if w == "MSK" {
       return zone(10800);
     }
-    if (w == "MSD") {
+    if w == "MSD" {
       return dayzone(10800);
     }
     return None;
   }
-  if (c == 80) {
-    if (w == "PST") {
+  if c == 80 {
+    if w == "PST" {
       return zone(-28800);
     }
-    if (w == "PDT") {
+    if w == "PDT" {
       return dayzone(-28800);
     }
     return None;
   }
-  if (c == 72) {
-    if (w == "HST" || w == "HAST") {
+  if c == 72 {
+    if w == "HST" || w == "HAST" {
       return zone(-36000);
     }
-    if (w == "HADT") {
+    if w == "HADT" {
       return dayzone(-36000);
     }
     return None;
   }
-  if (c == 83) {
-    if (w == "SST") {
+  if c == 83 {
+    if w == "SST" {
       return zone(-43200);
     }
-    if (w == "SAST") {
+    if w == "SAST" {
       return zone(7200);
     }
-    if (w == "SGT") {
+    if w == "SGT" {
       return zone(28800);
     }
     return None;
   }
-  if (c == 73) {
-    if (w == "IST") {
+  if c == 73 {
+    if w == "IST" {
       return zone(19800);
     }
     return None;
   }
-  if (c == 75) {
-    if (w == "KST") {
+  if c == 75 {
+    if w == "KST" {
       return zone(32400);
     }
     return None;
   }
-  if (c == 74) {
-    if (w == "JST") {
+  if c == 74 {
+    if w == "JST" {
       return zone(32400);
     }
     return None;
   }
-  if (c == 71) {
-    if (w == "GST") {
+  if c == 71 {
+    if w == "GST" {
       return zone(36000);
     }
     return None;
@@ -471,31 +471,31 @@ function fixed_zone(w: string): Option[Tok] {
 
 function unit(w: string): Option[Tok] {
   let c = w[0] as i32;
-  if (c == 89 && w == "YEAR") {
+  if c == 89 && w == "YEAR" {
     return Some(tok(t_year_unit(), 1));
   }
-  if (c == 77) {
-    if (w == "MONTH") {
+  if c == 77 {
+    if w == "MONTH" {
       return Some(tok(t_month_unit(), 1));
     }
-    if (w == "MINUTE" || w == "MIN") {
+    if w == "MINUTE" || w == "MIN" {
       return Some(tok(t_minute_unit(), 1));
     }
     return None;
   }
-  if (c == 70 && w == "FORTNIGHT") {
+  if c == 70 && w == "FORTNIGHT" {
     return Some(tok(t_day_unit(), 14));
   }
-  if (c == 87 && w == "WEEK") {
+  if c == 87 && w == "WEEK" {
     return Some(tok(t_day_unit(), 7));
   }
-  if (c == 68 && w == "DAY") {
+  if c == 68 && w == "DAY" {
     return Some(tok(t_day_unit(), 1));
   }
-  if (c == 72 && w == "HOUR") {
+  if c == 72 && w == "HOUR" {
     return Some(tok(t_hour_unit(), 1));
   }
-  if (c == 83 && (w == "SECOND" || w == "SEC")) {
+  if c == 83 && (w == "SECOND" || w == "SEC") {
     return Some(tok(t_sec_unit(), 1));
   }
   return None;
@@ -503,98 +503,98 @@ function unit(w: string): Option[Tok] {
 
 function relative(w: string): Option[Tok] {
   let c = w[0] as i32;
-  if (c == 84) {
-    if (w == "TOMORROW") {
+  if c == 84 {
+    if w == "TOMORROW" {
       return Some(tok(t_day_shift(), 1));
     }
-    if (w == "TODAY") {
+    if w == "TODAY" {
       return Some(tok(t_day_shift(), 0));
     }
-    if (w == "THIS") {
+    if w == "THIS" {
       return Some(tok(t_ordinal(), 0));
     }
-    if (w == "THIRD") {
+    if w == "THIRD" {
       return Some(tok(t_ordinal(), 3));
     }
-    if (w == "TENTH") {
+    if w == "TENTH" {
       return Some(tok(t_ordinal(), 10));
     }
-    if (w == "TWELFTH") {
+    if w == "TWELFTH" {
       return Some(tok(t_ordinal(), 12));
     }
     return None;
   }
-  if (c == 89 && w == "YESTERDAY") {
+  if c == 89 && w == "YESTERDAY" {
     return Some(tok(t_day_shift(), -1));
   }
-  if (c == 78) {
-    if (w == "NOW") {
+  if c == 78 {
+    if w == "NOW" {
       return Some(tok(t_day_shift(), 0));
     }
-    if (w == "NEXT") {
+    if w == "NEXT" {
       return Some(tok(t_ordinal(), 1));
     }
-    if (w == "NINTH") {
+    if w == "NINTH" {
       return Some(tok(t_ordinal(), 9));
     }
     return None;
   }
-  if (c == 76 && w == "LAST") {
+  if c == 76 && w == "LAST" {
     return Some(tok(t_ordinal(), -1));
   }
-  if (c == 70) {
-    if (w == "FIRST") {
+  if c == 70 {
+    if w == "FIRST" {
       return Some(tok(t_ordinal(), 1));
     }
-    if (w == "FOURTH") {
+    if w == "FOURTH" {
       return Some(tok(t_ordinal(), 4));
     }
-    if (w == "FIFTH") {
+    if w == "FIFTH" {
       return Some(tok(t_ordinal(), 5));
     }
     return None;
   }
-  if (c == 83) {
-    if (w == "SIXTH") {
+  if c == 83 {
+    if w == "SIXTH" {
       return Some(tok(t_ordinal(), 6));
     }
-    if (w == "SEVENTH") {
+    if w == "SEVENTH" {
       return Some(tok(t_ordinal(), 7));
     }
     return None;
   }
-  if (c == 69) {
-    if (w == "EIGHTH") {
+  if c == 69 {
+    if w == "EIGHTH" {
       return Some(tok(t_ordinal(), 8));
     }
-    if (w == "ELEVENTH") {
+    if w == "ELEVENTH" {
       return Some(tok(t_ordinal(), 11));
     }
     return None;
   }
-  if (c == 65 && w == "AGO") {
+  if c == 65 && w == "AGO" {
     return Some(tok(t_ago(), -1));
   }
-  if (c == 72 && w == "HENCE") {
+  if c == 72 && w == "HENCE" {
     return Some(tok(t_ago(), 1));
   }
   return None;
 }
 
 function military(c: i32): Tok {
-  if (c == 84) {
+  if c == 84 {
     return tok(t_tsep(), 0);
   }
-  if (c == 74) {
+  if c == 74 {
     return tok(t_j(), 0);
   }
-  if (c == 90) {
+  if c == 90 {
     return tok(t_zone(), 0);
   }
-  if (c >= 65 && c <= 73) {
+  if c >= 65 && c <= 73 {
     return tok(t_zone(), ((c - 64) * 3600) as i64);
   }
-  if (c >= 75 && c <= 77) {
+  if c >= 75 && c <= 77 {
     return tok(t_zone(), ((c - 65) * 3600) as i64);
   }
   return tok(t_zone(), (0 - (c - 77) * 3600) as i64);
@@ -602,12 +602,12 @@ function military(c: i32): Tok {
 
 function lookup_zone(w: string, lt: LocalTable): Option[Tok] {
   let c = w[0] as i32;
-  if (c == 71 && w == "GMT" || c == 85 && (w == "UT" || w == "UTC")) {
+  if c == 71 && w == "GMT" || c == 85 && (w == "UT" || w == "UTC") {
     return Some(tok(t_zone(), 0));
   }
   let i = 0;
-  while (i < lt.names.len()) {
-    if (w == lt.names[i]) {
+  while i < lt.names.len() {
+    if w == lt.names[i] {
       return Some(tok(t_local_zone(), lt.isdst[i] as i64));
     }
     i += 1;
@@ -619,8 +619,8 @@ function strip_periods(w: string): (string, bool) {
   let out: u8[] = [];
   let found = false;
   let i = 0;
-  while (i < w.len()) {
-    if (w[i] as i32 == 46) {
+  while i < w.len() {
+    if w[i] as i32 == 46 {
       found = true;
     } else {
       out = out.append(w[i]);
@@ -632,51 +632,51 @@ function strip_periods(w: string): (string, bool) {
 
 function lookup_word(w: string, lt: LocalTable): (Tok, string) {
   let m = meridian_value(w);
-  if (m != 0) {
+  if m != 0 {
     return (tok(t_meridian(), m as i64), "");
   }
   let abbrev = w.len() == 3 || w.len() == 4 && w[3] as i32 == 46;
-  match (month_or_day(w, abbrev)) {
+  match month_or_day(w, abbrev) {
     Some(t) => {
       return (t, "");
     },
     None => {}
   }
-  match (lookup_zone(w, lt)) {
+  match lookup_zone(w, lt) {
     Some(t) => {
       return (t, "");
     },
     None => {}
   }
-  if (w == "DST") {
+  if w == "DST" {
     return (tok(t_dst(), 0), "");
   }
-  match (unit(w)) {
+  match unit(w) {
     Some(t) => {
       return (t, "");
     },
     None => {}
   }
-  if (w[w.len() - 1] as i32 == 83 && w.len() > 1) {
-    match (unit(slice_unchecked(w, 0, w.len() - 1) + "")) {
+  if w[w.len() - 1] as i32 == 83 && w.len() > 1 {
+    match unit(slice_unchecked(w, 0, w.len() - 1) + "") {
       Some(t) => {
         return (t, "");
       },
       None => {}
     }
   }
-  match (relative(w)) {
+  match relative(w) {
     Some(t) => {
       return (t, "");
     },
     None => {}
   }
-  if (w.len() == 1 && is_alpha(w[0] as i32)) {
+  if w.len() == 1 && is_alpha(w[0] as i32) {
     return (military(w[0] as i32), "");
   }
   let stripped: (string, bool) = strip_periods(w);
-  if (stripped.1 && stripped.0.len() > 0) {
-    match (lookup_zone(stripped.0, lt)) {
+  if stripped.1 && stripped.0.len() > 0 {
+    match lookup_zone(stripped.0, lt) {
       Some(t) => {
         return (t, "");
       },
@@ -689,9 +689,9 @@ function lookup_word(w: string, lt: LocalTable): (Tok, string) {
 function upper(s: [u8], start: i32, end: i32): string {
   let h = buf_new(end - start);
   let i = start;
-  while (i < end) {
+  while i < end {
     let c = s[i] as i32;
-    if (c >= 97 && c <= 122) {
+    if c >= 97 && c <= 122 {
       c -= 32;
     }
     buf_push_byte(h, c);
@@ -711,32 +711,32 @@ function lex(s: [u8], lt: LocalTable): (Tok[], string) {
   let i = 0;
   let n = s.len();
   let not_decimal = false;
-  while (true) {
+  while true {
     let c = 0;
-    while (i < n) {
+    while i < n {
       c = s[i] as i32;
-      if (c == 32 || c >= 9 && c <= 13) {
+      if c == 32 || c >= 9 && c <= 13 {
         i += 1;
       } else {
         break;
       }
     }
-    if (i >= n) {
+    if i >= n {
       return (out.append(with_end(tok(t_eof(), 0), n)), "");
     }
-    if (c >= 48 && c <= 57 || c == 45 || c == 43) {
+    if c >= 48 && c <= 57 || c == 45 || c == 43 {
       let p = i;
       let sign = 0;
-      if (c == 45 || c == 43) {
+      if c == 45 || c == 43 {
         sign = 1;
-        if (c == 45) {
+        if c == 45 {
           sign = -1;
         }
         p += 1;
-        while (p < n && is_space(s[p] as i32)) {
+        while p < n && is_space(s[p] as i32) {
           p += 1;
         }
-        if (p >= n || !is_digit(s[p] as i32)) {
+        if p >= n || !is_digit(s[p] as i32) {
           i = p;
           continue;
         }
@@ -745,75 +745,75 @@ function lex(s: [u8], lt: LocalTable): (Tok[], string) {
       let value: i64 = 0;
       let overflow = false;
       let digit = 0;
-      while (p < n) {
+      while p < n {
         digit = s[p] as i32 - 48;
-        if (digit < 0 || digit > 9) {
+        if digit < 0 || digit > 9 {
           break;
         }
         let d = digit as i64;
-        if (sign < 0) {
+        if sign < 0 {
           d = 0 as i64 - d;
-          if (value < 0 as i64 - 922337203685477580 as i64 || value == 0 as i64 - 922337203685477580 as i64 && d < 0 as i64 - 8 as i64) {
+          if value < 0 as i64 - 922337203685477580 as i64 || value == 0 as i64 - 922337203685477580 as i64 && d < 0 as i64 - 8 as i64 {
             overflow = true;
           }
-        } else if (value > 922337203685477580 as i64 || value == 922337203685477580 as i64 && d > 7 as i64) {
+        } else if value > 922337203685477580 as i64 || value == 922337203685477580 as i64 && d > 7 as i64 {
           overflow = true;
         }
-        if (!overflow) {
+        if !overflow {
           value = value * (10 as i64) + d;
         }
         p += 1;
       }
-      if (overflow) {
+      if overflow {
         return (out.append(with_end(tok(t_bad(), 0), start)), "");
       }
       let fraction = p + 1 < n && (s[p] as i32 == 46 || s[p] as i32 == 44) && is_digit(s[p + 1] as i32);
-      if (fraction && not_decimal) {
+      if fraction && not_decimal {
         not_decimal = false;
         out = out.append(Tok { kind: t_unumber_dotted(), value: value, digits: p - start, negative: sign < 0, nsec: 0, end: p });
         i = p;
         continue;
       }
       let decimal = fraction;
-      if (fraction) {
+      if fraction {
         let dot = p;
         p += 1;
         let ns = (s[p] as i32 - 48) as i64;
         p += 1;
         let digits = 2;
-        while (digits <= 9) {
+        while digits <= 9 {
           ns *= 10 as i64;
-          if (p < n && s[p] as i32 == 46) {
+          if p < n && s[p] as i32 == 46 {
             p = dot;
             not_decimal = true;
             decimal = false;
             digits = 9;
-          } else if (p < n && is_digit(s[p] as i32)) {
+          } else if p < n && is_digit(s[p] as i32) {
             ns = ns + (s[p] as i32 - 48) as i64;
             p += 1;
           }
           digits += 1;
         }
-        if (decimal) {
-          if (sign < 0) {
-            while (p < n && is_digit(s[p] as i32)) {
-              if (s[p] as i32 != 48) {
+        if decimal {
+          if sign < 0 {
+            while p < n && is_digit(s[p] as i32) {
+              if s[p] as i32 != 48 {
                 ns = ns + 1 as i64;
                 break;
               }
               p += 1;
             }
           }
-          while (p < n && is_digit(s[p] as i32)) {
+          while p < n && is_digit(s[p] as i32) {
             p += 1;
           }
           let whole = value;
-          if (sign < 0 && ns != 0 as i64) {
+          if sign < 0 && ns != 0 as i64 {
             whole = whole - 1 as i64;
             ns = 1000000000 as i64 - ns;
           }
           let kind = t_udecimal();
-          if (sign != 0) {
+          if sign != 0 {
             kind = t_sdecimal();
           }
           out = out.append(Tok { kind: kind, value: whole, digits: 0, negative: sign < 0, nsec: ns, end: p });
@@ -824,19 +824,19 @@ function lex(s: [u8], lt: LocalTable): (Tok[], string) {
         not_decimal = false;
       }
       let kind = t_unumber();
-      if (sign != 0) {
+      if sign != 0 {
         kind = t_snumber();
       }
       out = out.append(Tok { kind: kind, value: value, digits: p - start, negative: sign < 0, nsec: 0, end: p });
       i = p;
       continue;
     }
-    if (c >= 65 && c <= 90 || c >= 97 && c <= 122) {
+    if c >= 65 && c <= 90 || c >= 97 && c <= 122 {
       let start = i;
       let more = true;
-      while (i < n && more) {
+      while i < n && more {
         let b = s[i] as i32;
-        if (b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 46) {
+        if b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 46 {
           i += 1;
         } else {
           more = false;
@@ -844,25 +844,25 @@ function lex(s: [u8], lt: LocalTable): (Tok[], string) {
       }
       let found: (Tok, string) = lookup_word(upper(s, start, i), lt);
       out = out.append(with_end(found.0, i));
-      if (found.0.kind == t_bad()) {
+      if found.0.kind == t_bad() {
         return (out, found.1);
       }
       continue;
     }
-    if (c == 40) {
+    if c == 40 {
       let depth = 0;
-      while (true) {
-        if (i >= n) {
+      while true {
+        if i >= n {
           return (out.append(with_end(tok(t_eof(), 0), n)), "");
         }
         let b = s[i] as i32;
         i += 1;
-        if (b == 40) {
+        if b == 40 {
           depth += 1;
-        } else if (b == 41) {
+        } else if b == 41 {
           depth -= 1;
         }
-        if (depth == 0) {
+        if depth == 0 {
           break;
         }
       }
@@ -883,19 +883,19 @@ function rel_zero(): Rel {
 
 function rel_unit(kind: i32, n: i64, unit_value: i64): Rel {
   let r = rel_zero();
-  if (kind == t_year_unit()) {
+  if kind == t_year_unit() {
     return Rel { ...r, year: n };
   }
-  if (kind == t_month_unit()) {
+  if kind == t_month_unit() {
     return Rel { ...r, month: n };
   }
-  if (kind == t_day_unit()) {
+  if kind == t_day_unit() {
     return Rel { ...r, day: n * unit_value };
   }
-  if (kind == t_hour_unit()) {
+  if kind == t_hour_unit() {
     return Rel { ...r, hour: n };
   }
-  if (kind == t_minute_unit()) {
+  if kind == t_minute_unit() {
     return Rel { ...r, minutes: n };
   }
   return Rel { ...r, seconds: n };
@@ -914,24 +914,24 @@ function set_hhmmss(pc: Pc, hour: i64, minutes: i64, sec: i64, nsec: i64): Pc {
 function pad(v: i64, width: i32): string {
   let neg = v < 0 as i64;
   let mag = v.to_string();
-  if (neg) {
+  if neg {
     mag = slice_unchecked(mag, 1, mag.len()) + "";
   }
   let want = width;
-  if (neg) {
+  if neg {
     want -= 1;
   }
-  while (mag.len() < want) {
+  while mag.len() < want {
     mag = "0" + mag;
   }
-  if (neg) {
+  if neg {
     return "-" + mag;
   }
   return mag;
 }
 
 function signed(v: i64): string {
-  if (v < 0 as i64) {
+  if v < 0 as i64 {
     return v.to_string();
   }
   return "+" + v.to_string();
@@ -939,21 +939,21 @@ function signed(v: i64): string {
 
 pub function time_zone_str(t: i64): string {
   let sign = "+";
-  if (t < 0 as i64) {
+  if t < 0 as i64 {
     sign = "-";
   }
   let hour = t / (3600 as i64);
-  if (hour < 0 as i64) {
+  if hour < 0 as i64 {
     hour = 0 as i64 - hour;
   }
   let rest = t % (3600 as i64);
-  if (rest < 0 as i64) {
+  if rest < 0 as i64 {
     rest = 0 as i64 - rest;
   }
   let out = sign + pad(hour, 2);
-  if (rest != 0 as i64) {
+  if rest != 0 as i64 {
     out = out + ":" + pad(rest / (60 as i64), 2);
-    if (rest % (60 as i64) != 0 as i64) {
+    if rest % (60 as i64) != 0 as i64 {
       out = out + ":" + pad(rest % (60 as i64), 2);
     }
   }
@@ -961,7 +961,7 @@ pub function time_zone_str(t: i64): string {
 }
 
 function dline(pc: Pc, s: string): Pc {
-  if (!pc.debug) {
+  if !pc.debug {
     return pc;
   }
   return Pc { ...pc, dbg: pc.dbg + "date: " + s + "\n" };
@@ -971,15 +971,15 @@ function str_days(pc: Pc): string {
   let ordinals: string[] = ["last", "this", "next/first", "(SECOND)", "third", "fourth", "fifth", "sixth", "seventh", "eight", "ninth", "tenth", "eleventh", "twelfth"];
   let days: string[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   let out = "";
-  if (pc.d_ordinal) {
-    if (pc.day_ordinal >= -(1 as i64) && pc.day_ordinal <= 12 as i64) {
+  if pc.d_ordinal {
+    if pc.day_ordinal >= -(1 as i64) && pc.day_ordinal <= 12 as i64 {
       out = ordinals[(pc.day_ordinal + 1 as i64) as i32];
     } else {
       out = pc.day_ordinal.to_string();
     }
   }
-  if (pc.day_number >= 0 && pc.day_number <= 6) {
-    if (out.len() > 0) {
+  if pc.day_number >= 0 && pc.day_number <= 6 {
+    if out.len() > 0 {
       out += " ";
     }
     out += days[pc.day_number];
@@ -988,68 +988,68 @@ function str_days(pc: Pc): string {
 }
 
 function trace_current(pc: Pc, item: string): Pc {
-  if (!pc.debug) {
+  if !pc.debug {
     return pc;
   }
   let p = pc;
   let out = "parsed " + item + " part: ";
   let space = false;
-  if (p.dates_seen != 0 && !p.d_dates) {
+  if p.dates_seen != 0 && !p.d_dates {
     out = out + "(Y-M-D) " + pad(p.year, 4) + "-" + pad(p.month, 2) + "-" + pad(p.day, 2);
     p = Pc { ...p, d_dates: true };
     space = true;
   }
-  if (p.year_seen != p.d_year) {
-    if (space) {
+  if p.year_seen != p.d_year {
+    if space {
       out += " ";
     }
     out = out + "year: " + pad(p.year, 4);
     p = Pc { ...p, d_year: p.year_seen };
     space = true;
   }
-  if (p.times_seen != 0 && !p.d_times) {
-    if (space) {
+  if p.times_seen != 0 && !p.d_times {
+    if space {
       out += " ";
     }
     out = out + pad(p.hour, 2) + ":" + pad(p.minutes, 2) + ":" + pad(p.sec, 2);
-    if (p.nsec != 0 as i64) {
+    if p.nsec != 0 as i64 {
       out = out + "." + pad(p.nsec, 9);
     }
-    if (p.meridian == 2) {
+    if p.meridian == 2 {
       out += "pm";
     }
     p = Pc { ...p, d_times: true };
     space = true;
   }
-  if (p.days_seen != 0 && !p.d_days) {
-    if (space) {
+  if p.days_seen != 0 && !p.d_days {
+    if space {
       out += " ";
     }
     out = out + str_days(p) + " (day ordinal=" + p.day_ordinal.to_string() + " number=" + p.day_number.to_string() + ")";
     p = Pc { ...p, d_days: true };
     space = true;
   }
-  if (p.local_zones_seen != 0 && !p.d_local) {
-    if (space) {
+  if p.local_zones_seen != 0 && !p.d_local {
+    if space {
       out += " ";
     }
     out = out + "isdst=" + p.local_isdst.to_string();
-    if (p.dsts_seen != 0) {
+    if p.dsts_seen != 0 {
       out += " DST";
     }
     p = Pc { ...p, d_local: true };
     space = true;
   }
-  if (p.zones_seen != 0 && !p.d_zones) {
-    if (space) {
+  if p.zones_seen != 0 && !p.d_zones {
+    if space {
       out += " ";
     }
     out = out + "UTC" + time_zone_str(p.time_zone);
     p = Pc { ...p, d_zones: true };
     space = true;
   }
-  if (p.timespec_seen) {
-    if (space) {
+  if p.timespec_seen {
+    if space {
       out += " ";
     }
     out = out + "number of seconds: " + p.ts_sec.to_string();
@@ -1058,21 +1058,21 @@ function trace_current(pc: Pc, item: string): Pc {
 }
 
 function rel_part(out: string, v: i64, name: string): string {
-  if (v == 0 as i64) {
+  if v == 0 as i64 {
     return out;
   }
-  if (out.len() > 0) {
+  if out.len() > 0 {
     return out + " " + signed(v) + " " + name;
   }
   return signed(v) + " " + name;
 }
 
 function trace_relative(pc: Pc, item: string): Pc {
-  if (!pc.debug) {
+  if !pc.debug {
     return pc;
   }
   let r = pc.rel;
-  if (r.year == 0 as i64 && r.month == 0 as i64 && r.day == 0 as i64 && r.hour == 0 as i64 && r.minutes == 0 as i64 && r.seconds == 0 as i64 && r.ns == 0 as i64) {
+  if r.year == 0 as i64 && r.month == 0 as i64 && r.day == 0 as i64 && r.hour == 0 as i64 && r.minutes == 0 as i64 && r.seconds == 0 as i64 && r.ns == 0 as i64 {
     return dline(pc, "parsed " + item + " part: today/this/now");
   }
   let out = "";
@@ -1088,39 +1088,39 @@ function trace_relative(pc: Pc, item: string): Pc {
 
 function time_zone_hhmm(pc: Pc, s: Tok, mm: i64): Pc {
   let v = s.value;
-  if (s.digits <= 2 && mm < 0 as i64) {
+  if s.digits <= 2 && mm < 0 as i64 {
     v *= 100 as i64;
   }
   let n: i64 = 0;
-  if (mm < 0 as i64) {
+  if mm < 0 as i64 {
     n = v / (100 as i64) * (60 as i64) + v % (100 as i64);
   } else {
-    if (v > 153722867280912930 as i64 || v < 0 as i64 - 153722867280912930 as i64) {
+    if v > 153722867280912930 as i64 || v < 0 as i64 - 153722867280912930 as i64 {
       return Pc { ...pc, ok: false };
     }
     n = v * (60 as i64);
-    if (s.negative) {
+    if s.negative {
       n -= mm;
     } else {
       n += mm;
     }
   }
-  if (!(n >= 0 as i64 - 1440 as i64 && n <= 1440 as i64)) {
+  if !(n >= 0 as i64 - 1440 as i64 && n <= 1440 as i64) {
     return Pc { ...pc, ok: false };
   }
   return Pc { ...pc, ok: true, time_zone: n * (60 as i64) };
 }
 
 function digits_to_date_time(pc: Pc, n: Tok): Pc {
-  if (pc.dates_seen != 0 && pc.year_digits == 0 && !pc.rels_seen && (pc.times_seen != 0 || 2 < n.digits)) {
+  if pc.dates_seen != 0 && pc.year_digits == 0 && !pc.rels_seen && (pc.times_seen != 0 || 2 < n.digits) {
     return Pc { ...pc, year: n.value, year_digits: n.digits, year_seen: true };
   }
-  if (4 < n.digits) {
+  if 4 < n.digits {
     return Pc { ...pc, dates_seen: pc.dates_seen + 1, day: n.value % (100 as i64), month: n.value / (100 as i64) % (100 as i64), year: n.value / (10000 as i64), year_digits: n.digits - 4 };
   }
   let hour = n.value;
   let minutes: i64 = 0;
-  if (n.digits > 2) {
+  if n.digits > 2 {
     hour = n.value / (100 as i64);
     minutes = n.value % (100 as i64);
   }
@@ -1128,7 +1128,7 @@ function digits_to_date_time(pc: Pc, n: Tok): Pc {
 }
 
 function at(toks: Tok[], i: i32): Tok {
-  if (i < toks.len()) {
+  if i < toks.len() {
     return toks[i];
   }
   return tok(t_eof(), 0);
@@ -1147,9 +1147,9 @@ function fail_at(pc: Pc, i: i32): Pc {
 }
 
 function colon_minutes(toks: Tok[], i: i32): (bool, i64, i32) {
-  if (is_char(at(toks, i), 58)) {
+  if is_char(at(toks, i), 58) {
     let m = at(toks, i + 1);
-    if (m.kind != t_unumber()) {
+    if m.kind != t_unumber() {
       return (false, 0, i + 1);
     }
     return (true, m.value, i + 2);
@@ -1160,21 +1160,21 @@ function colon_minutes(toks: Tok[], i: i32): (bool, i64, i32) {
 function zone_offset(pc: Pc, toks: Tok[], i: i32): Pc {
   let s = at(toks, i);
   let cm: (bool, i64, i32) = colon_minutes(toks, i + 1);
-  if (!cm.0) {
+  if !cm.0 {
     return fail_at(pc, cm.2);
   }
   let r = time_zone_hhmm(pc, s, cm.1);
-  if (!r.ok) {
+  if !r.ok {
     return fail_at(pc, cm.2);
   }
   return done(Pc { ...r, zones_seen: r.zones_seen + 1 }, cm.2, cm.1 < 0 as i64);
 }
 
 function unsigned_seconds(t: Tok): (bool, i64, i64) {
-  if (t.kind == t_unumber()) {
+  if t.kind == t_unumber() {
     return (true, t.value, 0);
   }
-  if (t.kind == t_udecimal()) {
+  if t.kind == t_udecimal() {
     return (true, t.value, t.nsec);
   }
   return (false, 0, 0);
@@ -1185,13 +1185,13 @@ struct RelUnit { ok: bool, r: Rel, next: i32 }
 function relunit(toks: Tok[], i: i32): RelUnit {
   let a = at(toks, i);
   let b = at(toks, i + 1);
-  if (is_unit(a.kind)) {
+  if is_unit(a.kind) {
     return RelUnit { ok: true, r: rel_unit(a.kind, 1, a.value), next: i + 1 };
   }
-  if ((a.kind == t_unumber() || a.kind == t_snumber() || a.kind == t_ordinal()) && is_unit(b.kind)) {
+  if (a.kind == t_unumber() || a.kind == t_snumber() || a.kind == t_ordinal()) && is_unit(b.kind) {
     return RelUnit { ok: true, r: rel_unit(b.kind, a.value, b.value), next: i + 2 };
   }
-  if ((a.kind == t_udecimal() || a.kind == t_sdecimal()) && b.kind == t_sec_unit()) {
+  if (a.kind == t_udecimal() || a.kind == t_sdecimal()) && b.kind == t_sec_unit() {
     let r = rel_zero();
     return RelUnit { ok: true, r: Rel { ...r, seconds: a.value, ns: a.nsec }, next: i + 2 };
   }
@@ -1200,13 +1200,13 @@ function relunit(toks: Tok[], i: i32): RelUnit {
 
 function rel_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let r = relunit(toks, i);
-  if (!r.ok) {
+  if !r.ok {
     return fail_at(pc, r.next);
   }
   let j = r.next;
   let factor: i64 = 1;
   let la = true;
-  if (at(toks, j).kind == t_ago()) {
+  if at(toks, j).kind == t_ago() {
     factor = at(toks, j).value;
     j += 1;
     la = false;
@@ -1215,7 +1215,7 @@ function rel_item(pc: Pc, toks: Tok[], i: i32): Pc {
 }
 
 function snumber_unit(toks: Tok[], i: i32): RelUnit {
-  if (at(toks, i).kind == t_snumber() && is_unit(at(toks, i + 1).kind)) {
+  if at(toks, i).kind == t_snumber() && is_unit(at(toks, i + 1).kind) {
     return relunit(toks, i);
   }
   return RelUnit { ok: false, r: rel_zero(), next: i };
@@ -1223,26 +1223,26 @@ function snumber_unit(toks: Tok[], i: i32): RelUnit {
 
 function iso_time(pc: Pc, toks: Tok[], i: i32): Pc {
   let h = at(toks, i);
-  if (h.kind != t_unumber()) {
+  if h.kind != t_unumber() {
     return fail_at(pc, i);
   }
   let a = at(toks, i + 1);
-  if (a.kind == t_snumber()) {
+  if a.kind == t_snumber() {
     return zone_offset(Pc { ...set_hhmmss(pc, h.value, 0, 0, 0), meridian: 0 }, toks, i + 1);
   }
-  if (!is_char(a, 58)) {
+  if !is_char(a, 58) {
     return fail_at(pc, i + 1);
   }
   let m = at(toks, i + 2);
-  if (m.kind != t_unumber()) {
+  if m.kind != t_unumber() {
     return fail_at(pc, i + 2);
   }
   let j = i + 3;
   let sec: i64 = 0;
   let ns: i64 = 0;
-  if (is_char(at(toks, j), 58)) {
+  if is_char(at(toks, j), 58) {
     let s: (bool, i64, i64) = unsigned_seconds(at(toks, j + 1));
-    if (!s.0) {
+    if !s.0 {
       return fail_at(pc, j + 1);
     }
     sec = s.1;
@@ -1250,7 +1250,7 @@ function iso_time(pc: Pc, toks: Tok[], i: i32): Pc {
     j += 2;
   }
   let p = Pc { ...set_hhmmss(pc, h.value, m.value, sec, ns), meridian: 0 };
-  if (at(toks, j).kind == t_snumber()) {
+  if at(toks, j).kind == t_snumber() {
     return zone_offset(p, toks, j);
   }
   return done(p, j, true);
@@ -1259,19 +1259,19 @@ function iso_time(pc: Pc, toks: Tok[], i: i32): Pc {
 function time_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let h = at(toks, i);
   let a = at(toks, i + 1);
-  if (a.kind == t_meridian()) {
+  if a.kind == t_meridian() {
     return done(trace_current(Pc { ...set_hhmmss(pc, h.value, 0, 0, 0), meridian: a.value as i32, times_seen: pc.times_seen + 1 }, "time"), i + 2, false);
   }
   let m = at(toks, i + 2);
-  if (m.kind != t_unumber()) {
+  if m.kind != t_unumber() {
     return fail_at(pc, i + 2);
   }
   let j = i + 3;
   let sec: i64 = 0;
   let ns: i64 = 0;
-  if (is_char(at(toks, j), 58)) {
+  if is_char(at(toks, j), 58) {
     let s: (bool, i64, i64) = unsigned_seconds(at(toks, j + 1));
-    if (!s.0) {
+    if !s.0 {
       return fail_at(pc, j + 1);
     }
     sec = s.1;
@@ -1280,12 +1280,12 @@ function time_item(pc: Pc, toks: Tok[], i: i32): Pc {
   }
   let p = Pc { ...set_hhmmss(pc, h.value, m.value, sec, ns), meridian: 0, times_seen: pc.times_seen + 1 };
   let e = at(toks, j);
-  if (e.kind == t_meridian()) {
+  if e.kind == t_meridian() {
     return done(trace_current(Pc { ...p, meridian: e.value as i32 }, "time"), j + 1, false);
   }
-  if (e.kind == t_snumber()) {
+  if e.kind == t_snumber() {
     let z = zone_offset(p, toks, j);
-    if (!z.ok) {
+    if !z.ok {
       return z;
     }
     return trace_current(z, "time");
@@ -1296,18 +1296,18 @@ function time_item(pc: Pc, toks: Tok[], i: i32): Pc {
 function slash_date(pc: Pc, toks: Tok[], i: i32): Pc {
   let n = at(toks, i);
   let b = at(toks, i + 2);
-  if (b.kind != t_unumber()) {
+  if b.kind != t_unumber() {
     return fail_at(pc, i + 2);
   }
-  if (!is_char(at(toks, i + 3), 47)) {
+  if !is_char(at(toks, i + 3), 47) {
     return done(trace_current(Pc { ...pc, month: n.value, day: b.value, dates_seen: pc.dates_seen + 1 }, "date"), i + 3, true);
   }
   let c = at(toks, i + 4);
-  if (c.kind != t_unumber()) {
+  if c.kind != t_unumber() {
     return fail_at(pc, i + 4);
   }
   let p = pc;
-  if (4 <= n.digits) {
+  if 4 <= n.digits {
     p = dline(p, "warning: value " + n.value.to_string() + " has " + n.digits.to_string() + " digits. Assuming YYYY/MM/DD");
     p = Pc { ...p, year: n.value, year_digits: n.digits, month: b.value, day: c.value };
   } else {
@@ -1319,19 +1319,19 @@ function slash_date(pc: Pc, toks: Tok[], i: i32): Pc {
 
 function dot_date(pc: Pc, toks: Tok[], i: i32): Pc {
   let b = at(toks, i + 2);
-  if (b.kind != t_unumber() && b.kind != t_unumber_dotted()) {
+  if b.kind != t_unumber() && b.kind != t_unumber_dotted() {
     return fail_at(pc, i + 2);
   }
-  if (!is_char(at(toks, i + 3), 46)) {
+  if !is_char(at(toks, i + 3), 46) {
     return fail_at(pc, i + 3);
   }
   let n = at(toks, i);
   let p = Pc { ...pc, day: n.value, month: b.value, dates_seen: pc.dates_seen + 1 };
-  if (b.kind != t_unumber_dotted()) {
+  if b.kind != t_unumber_dotted() {
     return done(trace_current(p, "date"), i + 4, false);
   }
   let y = at(toks, i + 4);
-  if (y.kind != t_unumber()) {
+  if y.kind != t_unumber() {
     return fail_at(pc, i + 4);
   }
   return done(trace_current(Pc { ...p, year: y.value, year_digits: y.digits }, "date"), i + 5, false);
@@ -1340,53 +1340,53 @@ function dot_date(pc: Pc, toks: Tok[], i: i32): Pc {
 function number_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let n = at(toks, i);
   let a = at(toks, i + 1);
-  if (is_char(a, 58) || a.kind == t_meridian()) {
+  if is_char(a, 58) || a.kind == t_meridian() {
     return time_item(pc, toks, i);
   }
-  if (a.kind == t_snumber()) {
+  if a.kind == t_snumber() {
     let b = at(toks, i + 2);
-    if (b.kind == t_snumber()) {
+    if b.kind == t_snumber() {
       let p = Pc { ...pc, year: n.value, year_digits: n.digits, month: 0 as i64 - a.value, day: 0 as i64 - b.value, dates_seen: pc.dates_seen + 1 };
-      if (at(toks, i + 3).kind == t_tsep()) {
+      if at(toks, i + 3).kind == t_tsep() {
         let t = iso_time(p, toks, i + 4);
-        if (!t.ok) {
+        if !t.ok {
           return t;
         }
         return trace_current(Pc { ...t, times_seen: t.times_seen + 1 }, "datetime");
       }
       return done(trace_current(p, "date"), i + 3, true);
     }
-    if (is_unit(b.kind)) {
+    if is_unit(b.kind) {
       let r = relunit(toks, i + 1);
       return done(trace_relative(apply_relative(digits_to_date_time(pc, n), r.r, 1), "hybrid"), r.next, false);
     }
     let z = zone_offset(Pc { ...set_hhmmss(pc, n.value, 0, 0, 0), meridian: 0, times_seen: pc.times_seen + 1 }, toks, i + 1);
-    if (!z.ok) {
+    if !z.ok {
       return z;
     }
     return trace_current(z, "time");
   }
-  if (is_char(a, 47)) {
+  if is_char(a, 47) {
     return slash_date(pc, toks, i);
   }
-  if (is_char(a, 46)) {
+  if is_char(a, 46) {
     return dot_date(pc, toks, i);
   }
-  if (a.kind == t_month()) {
+  if a.kind == t_month() {
     let b = at(toks, i + 2);
     let p = Pc { ...pc, day: n.value, month: a.value, dates_seen: pc.dates_seen + 1 };
-    if (b.kind == t_unumber()) {
+    if b.kind == t_unumber() {
       return done(trace_current(Pc { ...p, year: b.value, year_digits: b.digits }, "date"), i + 3, false);
     }
-    if (b.kind == t_snumber()) {
+    if b.kind == t_snumber() {
       return done(trace_current(Pc { ...p, year: 0 as i64 - b.value, year_digits: b.digits }, "date"), i + 3, false);
     }
     return done(trace_current(p, "date"), i + 2, true);
   }
-  if (a.kind == t_day()) {
+  if a.kind == t_day() {
     return done(trace_current(Pc { ...pc, day_ordinal: n.value, day_number: a.value as i32, days_seen: pc.days_seen + 1, d_ordinal: true }, "day"), i + 2, false);
   }
-  if (is_unit(a.kind)) {
+  if is_unit(a.kind) {
     return rel_item(pc, toks, i);
   }
   return done(trace_current(digits_to_date_time(pc, n), "number"), i + 1, true);
@@ -1395,20 +1395,20 @@ function number_item(pc: Pc, toks: Tok[], i: i32): Pc {
 function month_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let m = at(toks, i);
   let a = at(toks, i + 1);
-  if (a.kind == t_unumber()) {
+  if a.kind == t_unumber() {
     let p = Pc { ...pc, month: m.value, day: a.value, dates_seen: pc.dates_seen + 1 };
-    if (is_char(at(toks, i + 2), 44)) {
+    if is_char(at(toks, i + 2), 44) {
       let y = at(toks, i + 3);
-      if (y.kind != t_unumber()) {
+      if y.kind != t_unumber() {
         return fail_at(pc, i + 3);
       }
       return done(trace_current(Pc { ...p, year: y.value, year_digits: y.digits }, "date"), i + 4, false);
     }
     return done(trace_current(p, "date"), i + 2, true);
   }
-  if (a.kind == t_snumber()) {
+  if a.kind == t_snumber() {
     let b = at(toks, i + 2);
-    if (b.kind != t_snumber()) {
+    if b.kind != t_snumber() {
       return fail_at(pc, i + 2);
     }
     return done(trace_current(Pc { ...pc, month: m.value, day: 0 as i64 - a.value, year: 0 as i64 - b.value, year_digits: b.digits, dates_seen: pc.dates_seen + 1 }, "date"), i + 3, false);
@@ -1420,20 +1420,20 @@ function zone_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let z = at(toks, i);
   let a = at(toks, i + 1);
   let p = Pc { ...pc, time_zone: z.value, zones_seen: pc.zones_seen + 1 };
-  if (a.kind == t_dst()) {
+  if a.kind == t_dst() {
     return done(trace_current(Pc { ...p, time_zone: z.value + 3600 as i64 }, "zone"), i + 2, false);
   }
-  if (a.kind == t_snumber()) {
+  if a.kind == t_snumber() {
     let r = snumber_unit(toks, i + 1);
-    if (r.ok) {
+    if r.ok {
       return done(trace_current(trace_relative(apply_relative(p, r.r, 1), "relative"), "zone"), r.next, false);
     }
     let cm: (bool, i64, i32) = colon_minutes(toks, i + 2);
-    if (!cm.0) {
+    if !cm.0 {
       return fail_at(pc, cm.2);
     }
     let h = time_zone_hhmm(p, a, cm.1);
-    if (!h.ok) {
+    if !h.ok {
       return fail_at(pc, cm.2);
     }
     return done(trace_current(Pc { ...h, time_zone: h.time_zone + z.value }, "zone"), cm.2, cm.1 < 0 as i64);
@@ -1444,7 +1444,7 @@ function zone_item(pc: Pc, toks: Tok[], i: i32): Pc {
 function tsep_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let q = Pc { ...pc, time_zone: -25200, zones_seen: pc.zones_seen + 1 };
   let u = snumber_unit(toks, i + 1);
-  if (u.ok) {
+  if u.ok {
     return done(trace_current(trace_relative(apply_relative(q, u.r, 1), "relative"), "zone"), u.next, false);
   }
   return done(trace_current(q, "zone"), i + 1, true);
@@ -1452,7 +1452,7 @@ function tsep_item(pc: Pc, toks: Tok[], i: i32): Pc {
 
 function ordinal_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let t = at(toks, i);
-  if (at(toks, i + 1).kind == t_day()) {
+  if at(toks, i + 1).kind == t_day() {
     return done(trace_current(Pc { ...pc, day_ordinal: t.value, day_number: at(toks, i + 1).value as i32, days_seen: pc.days_seen + 1, d_ordinal: true }, "day"), i + 2, false);
   }
   return rel_item(pc, toks, i);
@@ -1462,7 +1462,7 @@ function day_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let t = at(toks, i);
   let j = i + 1;
   let la = true;
-  if (is_char(at(toks, j), 44)) {
+  if is_char(at(toks, j), 44) {
     j += 1;
     la = false;
   }
@@ -1472,7 +1472,7 @@ function day_item(pc: Pc, toks: Tok[], i: i32): Pc {
 function local_zone_item(pc: Pc, toks: Tok[], i: i32): Pc {
   let t = at(toks, i);
   let q = Pc { ...pc, local_isdst: t.value as i32, local_zones_seen: pc.local_zones_seen + 1 };
-  if (at(toks, i + 1).kind == t_dst()) {
+  if at(toks, i + 1).kind == t_dst() {
     return done(trace_current(Pc { ...q, local_isdst: 1, dsts_seen: q.dsts_seen + 1 }, "local_zone"), i + 2, false);
   }
   return done(trace_current(q, "local_zone"), i + 1, true);
@@ -1481,73 +1481,73 @@ function local_zone_item(pc: Pc, toks: Tok[], i: i32): Pc {
 function item(pc: Pc, toks: Tok[], i: i32): Pc {
   let t = at(toks, i);
   let k = t.kind;
-  if (k == t_unumber()) {
+  if k == t_unumber() {
     return number_item(pc, toks, i);
   }
-  if (k == t_snumber() || k == t_udecimal() || k == t_sdecimal() || is_unit(k)) {
+  if k == t_snumber() || k == t_udecimal() || k == t_sdecimal() || is_unit(k) {
     return rel_item(pc, toks, i);
   }
-  if (k == t_ordinal()) {
+  if k == t_ordinal() {
     return ordinal_item(pc, toks, i);
   }
-  if (k == t_month()) {
+  if k == t_month() {
     return month_item(pc, toks, i);
   }
-  if (k == t_day()) {
+  if k == t_day() {
     return day_item(pc, toks, i);
   }
-  if (k == t_day_shift()) {
+  if k == t_day_shift() {
     let d = rel_zero();
     return done(trace_relative(apply_relative(pc, Rel { ...d, day: t.value }, 1), "relative"), i + 1, false);
   }
-  if (k == t_local_zone()) {
+  if k == t_local_zone() {
     return local_zone_item(pc, toks, i);
   }
-  if (k == t_j()) {
+  if k == t_j() {
     return done(trace_current(Pc { ...pc, j_zones_seen: pc.j_zones_seen + 1 }, "J"), i + 1, false);
   }
-  if (k == t_zone()) {
+  if k == t_zone() {
     return zone_item(pc, toks, i);
   }
-  if (k == t_dayzone()) {
+  if k == t_dayzone() {
     return done(trace_current(Pc { ...pc, time_zone: t.value + 3600 as i64, zones_seen: pc.zones_seen + 1 }, "zone"), i + 1, false);
   }
-  if (k == t_tsep()) {
+  if k == t_tsep() {
     return tsep_item(pc, toks, i);
   }
   return fail_at(pc, i);
 }
 
 function unknown_word(pc: Pc, t: Tok, word: string): Pc {
-  if (t.kind == t_bad() && word.len() > 0) {
+  if t.kind == t_bad() && word.len() > 0 {
     return dline(pc, "error: unknown word '" + word + "'");
   }
   return pc;
 }
 
 function parse_items(pc: Pc, toks: Tok[], bad_word: string): Pc {
-  if (is_char(at(toks, 0), 64)) {
+  if is_char(at(toks, 0), 64) {
     let s = at(toks, 1);
     let p = pc;
-    if (s.kind == t_unumber() || s.kind == t_snumber()) {
+    if s.kind == t_unumber() || s.kind == t_snumber() {
       p = Pc { ...pc, timespec_seen: true, ts_sec: s.value, ts_nsec: 0 };
-    } else if (s.kind == t_udecimal() || s.kind == t_sdecimal()) {
+    } else if s.kind == t_udecimal() || s.kind == t_sdecimal() {
       p = Pc { ...pc, timespec_seen: true, ts_sec: s.value, ts_nsec: s.nsec };
     } else {
       return fail_at(pc, 1);
     }
     p = trace_current(p, "number of seconds");
-    if (at(toks, 2).kind != t_eof()) {
+    if at(toks, 2).kind != t_eof() {
       return fail_at(unknown_word(p, at(toks, 2), bad_word), 2);
     }
     return done(p, 2, false);
   }
   let i = 0;
   let p = pc;
-  while (at(toks, i).kind != t_eof()) {
-    if (!pc.debug) {
+  while at(toks, i).kind != t_eof() {
+    if !pc.debug {
       p = item(p, toks, i);
-      if (!p.ok) {
+      if !p.ok {
         return p;
       }
       i = p.next;
@@ -1557,11 +1557,11 @@ function parse_items(pc: Pc, toks: Tok[], bad_word: string): Pc {
     let r = item(Pc { ...p, dbg: "" }, toks, i);
     let lines = r.dbg;
     p = Pc { ...r, dbg: before };
-    if (!r.ok) {
+    if !r.ok {
       p = Pc { ...p, dbg: p.dbg + lines };
       return fail_at(unknown_word(p, at(toks, r.next), bad_word), r.next);
     }
-    if (p.la && at(toks, r.next).kind == t_bad()) {
+    if p.la && at(toks, r.next).kind == t_bad() {
       p = unknown_word(p, at(toks, r.next), bad_word);
       p = Pc { ...p, dbg: p.dbg + lines };
       return fail_at(p, r.next);
@@ -1590,14 +1590,14 @@ function mktime(z: tz.Zone, year: i64, mon: i64, mday: i64, hour: i64, min: i64,
   let q = mon.div_euclid(12);
   let m = (mon - q * (12 as i64)) as i32 + 1;
   let y = year + q;
-  if (!year_ok(y) || big(mday) || big(hour) || big(min) || big(sec)) {
+  if !year_ok(y) || big(mday) || big(hour) || big(min) || big(sec) {
     return mk_fail();
   }
   let sec_clamped = sec;
-  if (sec_clamped < 0 as i64) {
+  if sec_clamped < 0 as i64 {
     sec_clamped = 0;
   }
-  if (sec_clamped > 59 as i64) {
+  if sec_clamped > 59 as i64 {
     sec_clamped = 59;
   }
   let days = time.days_from_civil(y, m, 1) + mday - 1 as i64;
@@ -1607,14 +1607,14 @@ function mktime(z: tz.Zone, year: i64, mon: i64, mday: i64, hour: i64, min: i64,
   let prev_off: i64 = 0;
   let found = false;
   let n = 0;
-  while (n < 64 && !found) {
+  while n < 64 && !found {
     let off = z.offset_at(time.timestamp_from_unix(t)) as i64;
     let t1 = local - off;
-    if (t1 == t) {
+    if t1 == t {
       found = true;
-    } else if (n > 0 && t1 == prev) {
+    } else if n > 0 && t1 == prev {
       let lo = off;
-      if (prev_off < lo) {
+      if prev_off < lo {
         lo = prev_off;
       }
       t = local - lo;
@@ -1626,22 +1626,22 @@ function mktime(z: tz.Zone, year: i64, mon: i64, mday: i64, hour: i64, min: i64,
     }
     n += 1;
   }
-  if (isdst >= 0 && isdst != 0 != z.is_dst_at(time.timestamp_from_unix(t))) {
+  if isdst >= 0 && isdst != 0 != z.is_dst_at(time.timestamp_from_unix(t)) {
     let want = isdst != 0;
     let delta: i64 = 601200;
     let bound: i64 = 268828200;
-    if (target_os() == "darwin") {
+    if target_os() == "darwin" {
       bound = 32223601;
     }
     let settled = false;
-    while (delta < bound && !settled) {
+    while delta < bound && !settled {
       let dir = 0;
-      while (dir < 2 && !settled) {
+      while dir < 2 && !settled {
         let ot = t - delta;
-        if (dir == 1) {
+        if dir == 1 {
           ot = t + delta;
         }
-        if (z.is_dst_at(time.timestamp_from_unix(ot)) == want) {
+        if z.is_dst_at(time.timestamp_from_unix(ot)) == want {
           t = local - z.offset_at(time.timestamp_from_unix(ot)) as i64;
           settled = true;
         }
@@ -1649,15 +1649,15 @@ function mktime(z: tz.Zone, year: i64, mon: i64, mday: i64, hour: i64, min: i64,
       }
       delta = delta + 601200 as i64;
     }
-    if (!settled && target_os() != "darwin") {
-      if (want) {
+    if !settled && target_os() != "darwin" {
+      if want {
         t = t - 3600 as i64;
       } else {
         t = t + 3600 as i64;
       }
     }
   }
-  if (sec_clamped != sec) {
+  if sec_clamped != sec {
     t = t + sec - sec_clamped;
   }
   let e = z.entry_at(time.timestamp_from_unix(t));
@@ -1670,20 +1670,20 @@ function mktime_ok(year: i64, mon: i64, mday: i64, hour: i64, min: i64, sec: i64
 }
 
 function to_hour(h: i64, meridian: i32): i64 {
-  if (meridian == 0) {
-    if (h >= 0 as i64 && h < 24 as i64) {
+  if meridian == 0 {
+    if h >= 0 as i64 && h < 24 as i64 {
       return h;
     }
     return -1;
   }
-  if (h == 12 as i64) {
-    if (meridian == 1) {
+  if h == 12 as i64 {
+    if meridian == 1 {
       return 0;
     }
     return 12;
   }
-  if (h > 0 as i64 && h < 12 as i64) {
-    if (meridian == 1) {
+  if h > 0 as i64 && h < 12 as i64 {
+    if meridian == 1 {
       return h;
     }
     return h + 12 as i64;
@@ -1692,7 +1692,7 @@ function to_hour(h: i64, meridian: i32): i64 {
 }
 
 function add_ok(a: i64, b: i64): bool {
-  if (b > 0 as i64) {
+  if b > 0 as i64 {
     return a <= 9223372036854775807 as i64 - b;
   }
   return a >= 0 as i64 - 9223372036854775807 as i64 - b;
@@ -1711,7 +1711,7 @@ function civil_text(f: timefmt.Tm): string {
 }
 
 function fields_tz(pc: Pc, s: string): string {
-  if (pc.zones_seen != 0) {
+  if pc.zones_seen != 0 {
     return s + " TZ=" + time_zone_str(pc.time_zone);
   }
   return s;
@@ -1719,31 +1719,31 @@ function fields_tz(pc: Pc, s: string): string {
 
 function right(s: string, width: i32): string {
   let out = s;
-  while (out.len() < width) {
+  while out.len() < width {
     out = " " + out;
   }
   return out;
 }
 
 function mark(same: bool, dashes: string): string {
-  if (same) {
+  if same {
     return "";
   }
   return dashes;
 }
 
 function trace_not_ok(pc: Pc, year: i64, mon: i64, mday: i64, hour: i64, min: i64, sec: i64, r: Mk, zone_seen: bool): Pc {
-  if (!pc.debug) {
+  if !pc.debug {
     return pc;
   }
   let p = dline(pc, "error: invalid date/time value:");
   p = dline(p, "    user provided time: '" + fields_tz(pc, fields_text(year, mon, mday, hour, min, sec)) + "'");
-  if (r.ok) {
+  if r.ok {
     p = dline(p, "       normalized time: '" + fields_tz(pc, civil_text(r.f)) + "'");
     let f = r.f;
     let line = right(mark(f.year == year, "----"), 37) + " " + right(mark((f.month - 1) as i64 == mon, "--"), 2) + " " + right(mark(f.day as i64 == mday, "--"), 2) + " " + right(mark(f.hour as i64 == hour, "--"), 2) + " " + right(mark(f.min as i64 == min, "--"), 2) + " " + right(mark(f.sec as i64 == sec, "--"), 2);
     let end = line.len();
-    while (end > 0 && line[end - 1] as i32 == 32) {
+    while end > 0 && line[end - 1] as i32 == 32 {
       end -= 1;
     }
     p = dline(p, slice_unchecked(line, 0, end) + "");
@@ -1751,10 +1751,10 @@ function trace_not_ok(pc: Pc, year: i64, mon: i64, mday: i64, hour: i64, min: i6
   p = dline(p, "     possible reasons:");
   p = dline(p, "       nonexistent due to daylight-saving time;");
   p = dline(p, "       invalid day/month combination;");
-  if (!r.ok) {
+  if !r.ok {
     p = dline(p, "       numeric values overflow;");
   }
-  if (zone_seen) {
+  if zone_seen {
     return dline(p, "       incorrect timezone");
   }
   return dline(p, "       missing timezone");
@@ -1762,43 +1762,43 @@ function trace_not_ok(pc: Pc, year: i64, mon: i64, mday: i64, hour: i64, min: i6
 
 function resolve(pc_in: Pc, z: tz.Zone, now_isdst: bool, hint: i64): Result {
   let pc = pc_in;
-  if (pc.timespec_seen) {
+  if pc.timespec_seen {
     return Result { ok: true, sec: pc.ts_sec, nsec: pc.ts_nsec, hint: hint, dbg: pc.dbg };
   }
-  if (pc.times_seen > 1 || pc.dates_seen > 1 || pc.days_seen > 1 || pc.dsts_seen > 1 || pc.j_zones_seen + pc.local_zones_seen + pc.zones_seen > 1) {
-    if (pc.times_seen > 1) {
+  if pc.times_seen > 1 || pc.dates_seen > 1 || pc.days_seen > 1 || pc.dsts_seen > 1 || pc.j_zones_seen + pc.local_zones_seen + pc.zones_seen > 1 {
+    if pc.times_seen > 1 {
       pc = dline(pc, "error: seen multiple time parts");
     }
-    if (pc.dates_seen > 1) {
+    if pc.dates_seen > 1 {
       pc = dline(pc, "error: seen multiple date parts");
     }
-    if (pc.days_seen > 1) {
+    if pc.days_seen > 1 {
       pc = dline(pc, "error: seen multiple days parts");
     }
-    if (pc.dsts_seen > 1) {
+    if pc.dsts_seen > 1 {
       pc = dline(pc, "error: seen multiple daylight-saving parts");
     }
-    if (pc.j_zones_seen + pc.local_zones_seen + pc.zones_seen > 1) {
+    if pc.j_zones_seen + pc.local_zones_seen + pc.zones_seen > 1 {
       pc = dline(pc, "error: seen multiple time-zone parts");
     }
     return fail(pc, hint);
   }
   let year = pc.year;
-  if (year < 0 as i64) {
+  if year < 0 as i64 {
     year = 0 as i64 - year;
   }
-  if (year >= 0 as i64 && pc.year_digits == 2) {
-    if (year < 69 as i64) {
+  if year >= 0 as i64 && pc.year_digits == 2 {
+    if year < 69 as i64 {
       year = year + 2000 as i64;
     } else {
       year = year + 1900 as i64;
     }
-    if (pc.debug) {
+    if pc.debug {
       pc = dline(pc, "warning: adjusting year value " + pc.year.to_string() + " to " + year.to_string());
     }
   }
-  if (!year_ok(year)) {
-    if (pc.debug) {
+  if !year_ok(year) {
+    if pc.debug {
       pc = dline(pc, "error: out-of-range year " + year.to_string());
     }
     pc = dline(pc, "error: year, month, or day overflow");
@@ -1810,16 +1810,16 @@ function resolve(pc_in: Pc, z: tz.Zone, now_isdst: bool, hint: i64): Result {
   let min: i64 = 0;
   let sec: i64 = 0;
   let nsec: i64 = 0;
-  if (pc.times_seen != 0 || pc.rels_seen && pc.dates_seen == 0 && pc.days_seen == 0) {
+  if pc.times_seen != 0 || pc.rels_seen && pc.dates_seen == 0 && pc.days_seen == 0 {
     hour = to_hour(pc.hour, pc.meridian);
-    if (hour < 0 as i64) {
+    if hour < 0 as i64 {
       let mrd = "";
-      if (pc.meridian == 1) {
+      if pc.meridian == 1 {
         mrd = "am";
-      } else if (pc.meridian == 2) {
+      } else if pc.meridian == 2 {
         mrd = "pm";
       }
-      if (pc.debug) {
+      if pc.debug {
         pc = dline(pc, "error: invalid hour " + pc.hour.to_string() + mrd);
       }
       return fail(pc, hint);
@@ -1828,162 +1828,162 @@ function resolve(pc_in: Pc, z: tz.Zone, now_isdst: bool, hint: i64): Result {
     sec = pc.sec;
     nsec = pc.nsec;
     let how = "using current time as starting value: '";
-    if (pc.times_seen != 0) {
+    if pc.times_seen != 0 {
       how = "using specified time as starting value: '";
     }
-    if (pc.debug) {
+    if pc.debug {
       pc = dline(pc, how + pad(hour, 2) + ":" + pad(min, 2) + ":" + pad(sec, 2) + "'");
     }
   } else {
     pc = dline(pc, "warning: using midnight as starting time: 00:00:00");
   }
   let isdst = 0;
-  if (now_isdst) {
+  if now_isdst {
     isdst = 1;
   }
-  if (pc.dates_seen != 0 || pc.days_seen != 0 || pc.times_seen != 0) {
+  if pc.dates_seen != 0 || pc.days_seen != 0 || pc.times_seen != 0 {
     isdst = -1;
   }
-  if (pc.local_zones_seen != 0) {
+  if pc.local_zones_seen != 0 {
     isdst = pc.local_isdst;
   }
   let h = hint;
   let r = mktime(z, year, mon, mday, hour, min, sec, isdst, h);
-  if (r.ok) {
+  if r.ok {
     h = local_of(r) - r.t;
   }
-  if (!r.ok || !mktime_ok(year, mon, mday, hour, min, sec, r.f)) {
-    if (pc.zones_seen == 0) {
+  if !r.ok || !mktime_ok(year, mon, mday, hour, min, sec, r.f) {
+    if pc.zones_seen == 0 {
       return fail(trace_not_ok(pc, year, mon, mday, hour, min, sec, r, false), h);
     }
     r = mktime(tz.fixed_zone(pc.time_zone as i32, "XXX"), year, mon, mday, hour, min, sec, isdst, h);
-    if (r.ok) {
+    if r.ok {
       h = local_of(r) - r.t;
     }
-    if (!r.ok || !mktime_ok(year, mon, mday, hour, min, sec, r.f)) {
+    if !r.ok || !mktime_ok(year, mon, mday, hour, min, sec, r.f) {
       return fail(trace_not_ok(pc, year, mon, mday, hour, min, sec, r, true), h);
     }
   }
   let start = r.t;
-  if (pc.days_seen != 0 && pc.dates_seen == 0) {
+  if pc.days_seen != 0 && pc.dates_seen == 0 {
     let wday = r.f.wday as i64;
     let dn = pc.day_number as i64;
     let skip: i64 = 0;
-    if (0 as i64 < pc.day_ordinal && wday != dn) {
+    if 0 as i64 < pc.day_ordinal && wday != dn {
       skip = 1;
     }
     let ok = !big(pc.day_ordinal);
-    if (ok) {
+    if ok {
       let dayincr = (dn - wday + 7 as i64) % (7 as i64) + 7 as i64 * (pc.day_ordinal - skip);
       r = mktime(z, r.f.year, (r.f.month - 1) as i64, r.f.day as i64 + dayincr, r.f.hour as i64, r.f.min as i64, r.f.sec as i64, -1, h);
       ok = r.ok;
     }
-    if (!ok) {
-      if (pc.debug) {
+    if !ok {
+      if pc.debug {
         pc = dline(pc, "error: day '" + str_days(pc) + "' (day ordinal=" + pc.day_ordinal.to_string() + " number=" + pc.day_number.to_string() + ") resulted in an invalid date: '" + fields_tz(pc, civil_text(r.f)) + "'");
       }
       return fail(pc, h);
     }
     h = local_of(r) - r.t;
     start = r.t;
-    if (pc.debug) {
+    if pc.debug {
       pc = dline(pc, "new start date: '" + str_days(pc) + "' is '" + fields_tz(pc, civil_text(r.f)) + "'");
     }
   }
-  if (pc.dates_seen == 0 && pc.days_seen == 0) {
-    if (pc.debug) {
+  if pc.dates_seen == 0 && pc.days_seen == 0 {
+    if pc.debug {
       pc = dline(pc, "using current date as starting value: '(Y-M-D) " + r.f.year.to_string() + "-" + pad(r.f.month as i64, 2) + "-" + pad(r.f.day as i64, 2) + "'");
     }
   }
-  if (pc.days_seen != 0 && pc.dates_seen != 0) {
-    if (pc.debug) {
+  if pc.days_seen != 0 && pc.dates_seen != 0 {
+    if pc.debug {
       pc = dline(pc, "warning: day (" + str_days(pc) + ") ignored when explicit dates are given");
     }
   }
-  if (pc.debug) {
+  if pc.debug {
     pc = dline(pc, "starting date/time: '" + fields_tz(pc, civil_text(r.f)) + "'");
   }
   let tm0_isdst = isdst;
-  if (pc.rel.year != 0 as i64 || pc.rel.month != 0 as i64 || pc.rel.day != 0 as i64) {
-    if ((pc.rel.year != 0 as i64 || pc.rel.month != 0 as i64) && r.f.day != 15) {
+  if pc.rel.year != 0 as i64 || pc.rel.month != 0 as i64 || pc.rel.day != 0 as i64 {
+    if (pc.rel.year != 0 as i64 || pc.rel.month != 0 as i64) && r.f.day != 15 {
       pc = dline(pc, "warning: when adding relative months/years, it is recommended to specify the 15th of the months");
     }
-    if (pc.rel.day != 0 as i64 && r.f.hour != 12) {
+    if pc.rel.day != 0 as i64 && r.f.hour != 12 {
       pc = dline(pc, "warning: when adding relative days, it is recommended to specify noon");
     }
     let ry = r.f.year + pc.rel.year;
     let rm = (r.f.month - 1) as i64 + pc.rel.month;
     let rd = r.f.day as i64 + pc.rel.day;
-    if (!year_ok(ry) || rm > 2147483647 as i64 || rm < 0 as i64 - 2147483648 as i64 || rd > 2147483647 as i64 || rd < 0 as i64 - 2147483648 as i64) {
+    if !year_ok(ry) || rm > 2147483647 as i64 || rm < 0 as i64 - 2147483648 as i64 || rd > 2147483647 as i64 || rd < 0 as i64 - 2147483648 as i64 {
       pc = dline(pc, "error: parse-datetime.y:2179");
       return fail(pc, h);
     }
     r = mktime(z, ry, rm, rd, hour, min, sec, tm0_isdst, h);
-    if (!r.ok) {
-      if (pc.debug) {
+    if !r.ok {
+      if pc.debug {
         pc = dline(pc, "error: adding relative date resulted in an invalid date: '" + fields_tz(pc, fields_text(ry, rm, rd, hour, min, sec)) + "'");
       }
       return fail(pc, h);
     }
     h = local_of(r) - r.t;
     start = r.t;
-    if (pc.debug) {
+    if pc.debug {
       pc = dline(pc, "after date adjustment (" + signed(pc.rel.year) + " years, " + signed(pc.rel.month) + " months, " + signed(pc.rel.day) + " days),");
     }
-    if (pc.debug) {
+    if pc.debug {
       pc = dline(pc, "    new date/time = '" + fields_tz(pc, civil_text(r.f)) + "'");
     }
-    if (tm0_isdst != -1 && r.isdst != (tm0_isdst != 0)) {
+    if tm0_isdst != -1 && r.isdst != (tm0_isdst != 0) {
       pc = dline(pc, "warning: daylight saving time changed after date adjustment");
     }
-    if (pc.rel.day == 0 as i64 && (r.f.day as i64 != rd || pc.rel.month == 0 as i64 && (r.f.month - 1) as i64 != rm)) {
+    if pc.rel.day == 0 as i64 && (r.f.day as i64 != rd || pc.rel.month == 0 as i64 && (r.f.month - 1) as i64 != rm) {
       pc = dline(pc, "warning: month/year adjustment resulted in shifted dates:");
-      if (pc.debug) {
+      if pc.debug {
         pc = dline(pc, "     adjusted Y M D: " + ry.to_string() + " " + pad(rm + 1 as i64, 2) + " " + pad(rd, 2));
       }
-      if (pc.debug) {
+      if pc.debug {
         pc = dline(pc, "   normalized Y M D: " + r.f.year.to_string() + " " + pad(r.f.month as i64, 2) + " " + pad(r.f.day as i64, 2));
       }
     }
   }
-  if (pc.zones_seen != 0) {
+  if pc.zones_seen != 0 {
     let delta = pc.time_zone - r.gmtoff;
-    if (!add_ok(start, 0 as i64 - delta)) {
-      if (pc.debug) {
+    if !add_ok(start, 0 as i64 - delta) {
+      if pc.debug {
         pc = dline(pc, "error: timezone " + pc.time_zone.to_string() + " caused time_t overflow");
       }
       return fail(pc, h);
     }
     start -= delta;
   }
-  if (pc.debug) {
+  if pc.debug {
     pc = dline(pc, "'" + fields_tz(pc, civil_text(r.f)) + "' = " + start.to_string() + " epoch-seconds");
   }
   let sum_ns = nsec + pc.rel.ns;
   let norm_ns = sum_ns.rem_euclid(1000000000);
   let norm_sec: i64 = (sum_ns - norm_ns) / (1000000000 as i64);
-  if (pc.rel.minutes > 153722867280912930 as i64 || pc.rel.minutes < 0 as i64 - 153722867280912930 as i64 || pc.rel.hour > 2562047788015215 as i64 || pc.rel.hour < 0 as i64 - 2562047788015215 as i64) {
+  if pc.rel.minutes > 153722867280912930 as i64 || pc.rel.minutes < 0 as i64 - 153722867280912930 as i64 || pc.rel.hour > 2562047788015215 as i64 || pc.rel.hour < 0 as i64 - 2562047788015215 as i64 {
     pc = dline(pc, "error: adding relative time caused an overflow");
     return fail(pc, h);
   }
   let parts: i64[] = [pc.rel.hour * (3600 as i64), pc.rel.minutes * (60 as i64), pc.rel.seconds, norm_sec];
   let i = 0;
-  while (i < parts.len()) {
-    if (!add_ok(start, parts[i])) {
+  while i < parts.len() {
+    if !add_ok(start, parts[i]) {
       pc = dline(pc, "error: adding relative time caused an overflow");
       return fail(pc, h);
     }
     start += parts[i];
     i += 1;
   }
-  if (pc.rel.hour != 0 as i64 || pc.rel.minutes != 0 as i64 || pc.rel.seconds != 0 as i64 || pc.rel.ns != 0 as i64) {
-    if (pc.debug) {
+  if pc.rel.hour != 0 as i64 || pc.rel.minutes != 0 as i64 || pc.rel.seconds != 0 as i64 || pc.rel.ns != 0 as i64 {
+    if pc.debug {
       pc = dline(pc, "after time adjustment (" + signed(pc.rel.hour) + " hours, " + signed(pc.rel.minutes) + " minutes, " + signed(pc.rel.seconds) + " seconds, " + signed(pc.rel.ns) + " ns),");
     }
-    if (pc.debug) {
+    if pc.debug {
       pc = dline(pc, "    new time = " + start.to_string() + " epoch-seconds");
     }
-    if (z.is_dst_at(time.timestamp_from_unix(start)) != r.isdst) {
+    if z.is_dst_at(time.timestamp_from_unix(start)) != r.isdst {
       pc = dline(pc, "warning: daylight saving time changed after time adjustment");
     }
   }
@@ -1998,22 +1998,22 @@ function local_table(z: tz.Zone, now: i64): LocalTable {
   let names: string[] = [];
   let flags: i32[] = [];
   let e0 = z.entry_at(time.timestamp_from_unix(now));
-  if (e0.abbrev.len() > 0) {
+  if e0.abbrev.len() > 0 {
     names = [e0.abbrev];
     flags = [dst_flag(e0.dst)];
   }
   let q = 1;
-  while (q <= 3) {
+  while q <= 3 {
     let probe = now + (q * 90 * 24 * 60 * 60) as i64;
     let pe = z.entry_at(time.timestamp_from_unix(probe));
     let pdst = dst_flag(pe.dst);
-    if (names.len() == 0 || pdst != flags[0]) {
-      if (pe.abbrev.len() > 0) {
+    if names.len() == 0 || pdst != flags[0] {
+      if pe.abbrev.len() > 0 {
         names = names.append(pe.abbrev);
         flags = flags.append(pdst);
       }
-      if (names.len() == 2) {
-        if (names[0] == names[1]) {
+      if names.len() == 2 {
+        if names[0] == names[1] {
           return LocalTable { names: [names[0]], isdst: [-1] };
         }
         return LocalTable { names: names, isdst: flags };
@@ -2025,28 +2025,28 @@ function local_table(z: tz.Zone, now: i64): LocalTable {
 }
 
 function dst_flag(b: bool): i32 {
-  if (b) {
+  if b {
     return 1;
   }
   return 0;
 }
 
 function tz_prefix(s: [u8]): (bool, string, i32, bool) {
-  if (!(s.len() >= 4 && s[0] as i32 == 84 && s[1] as i32 == 90 && s[2] as i32 == 61 && s[3] as i32 == 34)) {
+  if !(s.len() >= 4 && s[0] as i32 == 84 && s[1] as i32 == 90 && s[2] as i32 == 61 && s[3] as i32 == 34) {
     return (false, "", 0, true);
   }
   let name: u8[] = [];
   let i = 4;
-  while (i < s.len()) {
+  while i < s.len() {
     let c = s[i] as i32;
-    if (c == 92) {
+    if c == 92 {
       i += 1;
-      if (i >= s.len() || !(s[i] as i32 == 92 || s[i] as i32 == 34)) {
+      if i >= s.len() || !(s[i] as i32 == 92 || s[i] as i32 == 34) {
         return (false, "", 0, true);
       }
       name = name.append(s[i]);
-    } else if (c == 34) {
-      match (utf8.from_bytes(name)) {
+    } else if c == 34 {
+      match utf8.from_bytes(name) {
         Ok(text) => {
           return (true, text, i + 1, true);
         },
@@ -2064,7 +2064,7 @@ function tz_prefix(s: [u8]): (bool, string, i32, bool) {
 
 function trim_left(s: [u8]): i32 {
   let i = 0;
-  while (i < s.len() && is_space(s[i] as i32)) {
+  while i < s.len() && is_space(s[i] as i32) {
     i += 1;
   }
   return i;
@@ -2076,7 +2076,7 @@ pub function parse(text: string, now_sec: i64, now_nsec: i64, hint: i64): Result
 
 pub function parse_full(text: string, z: tz.Zone, tzstring: string, has_tz: bool, now_sec: i64, now_nsec: i64, hint: i64, debug: bool): Result {
   let raw = parse_full_bytes(text.as_bytes(), z, tzstring, has_tz, now_sec, now_nsec, hint, debug);
-  if (raw.tail.len() == 0) {
+  if raw.tail.len() == 0 {
     return raw.result;
   }
   return Result { ...raw.result, dbg: raw.result.dbg + utf8.from_bytes_lossy(raw.tail) };
@@ -2090,14 +2090,14 @@ pub function parse_full_bytes(text: [u8], z: tz.Zone, tzstring: string, has_tz: 
   let has = has_tz;
   let prefixed = false;
   let pre: (bool, string, i32, bool) = tz_prefix(s);
-  if (!pre.3) {
+  if !pre.3 {
     let dbg = "";
-    if (debug) {
+    if debug {
       dbg = "date: error: invalid UTF-8 timezone\n";
     }
     return byte_result(Result { ok: false, sec: 0, nsec: 0, hint: hint, dbg: dbg });
   }
-  if (pre.0) {
+  if pre.0 {
     zone = tz.zone_from_tz(pre.1);
     s = s[pre.2:];
     let begin = trim_left(s);
@@ -2107,7 +2107,7 @@ pub function parse_full_bytes(text: [u8], z: tz.Zone, tzstring: string, has_tz: 
     prefixed = true;
   }
   let midnight = "0";
-  if (s.len() == 0) {
+  if s.len() == 0 {
     s = midnight.as_bytes();
   }
   let now_entry = zone.entry_at(time.timestamp_from_unix(now_sec));
@@ -2116,27 +2116,27 @@ pub function parse_full_bytes(text: [u8], z: tz.Zone, tzstring: string, has_tz: 
   let lexed: (Tok[], string) = lex(s, local_table(zone, now_sec));
   let toks = lexed.0;
   pc = parse_items(pc, toks, lexed.1);
-  if (!pc.ok) {
+  if !pc.ok {
     let stop = at(toks, pc.next).end;
-    if (stop >= s.len()) {
+    if stop >= s.len() {
       pc = dline(pc, "error: parsing failed");
     } else {
-      if (pc.debug) {
+      if pc.debug {
         return ByteResult { result: fail(pc, hint), tail: failed_tail(s, stop) };
       }
     }
     return byte_result(fail(pc, hint));
   }
-  if (debug) {
+  if debug {
     let line = "input timezone: ";
-    if (pc.timespec_seen) {
+    if pc.timespec_seen {
       line += "'@timespec' - always UTC";
-    } else if (pc.zones_seen != 0) {
+    } else if pc.zones_seen != 0 {
       line += "parsed date/time string";
-    } else if (has) {
-      if (prefixed) {
+    } else if has {
+      if prefixed {
         line = line + "TZ=\"" + tzs + "\" in date string";
-      } else if (tzs == "UTC0") {
+      } else if tzs == "UTC0" {
         line += "TZ=\"UTC0\" environment value or -u";
       } else {
         line = line + "TZ=\"" + tzs + "\" environment value";
@@ -2144,22 +2144,22 @@ pub function parse_full_bytes(text: [u8], z: tz.Zone, tzstring: string, has_tz: 
     } else {
       line += "system default";
     }
-    if (pc.local_zones_seen != 0 && pc.zones_seen == 0 && pc.local_isdst > 0) {
+    if pc.local_zones_seen != 0 && pc.zones_seen == 0 && pc.local_isdst > 0 {
       line += ", dst";
     }
-    if (pc.zones_seen != 0) {
+    if pc.zones_seen != 0 {
       line = line + " (" + time_zone_str(pc.time_zone) + ")";
     }
     pc = dline(pc, line);
   }
   let r = resolve(pc, zone, now_entry.dst, hint);
-  if (!r.ok || !debug) {
+  if !r.ok || !debug {
     return byte_result(r);
   }
   let out = r.dbg;
-  if (!has) {
+  if !has {
     out += "date: timezone: system default\n";
-  } else if (tzs == "UTC0") {
+  } else if tzs == "UTC0" {
     out += "date: timezone: Universal Time\n";
   } else {
     out = out + "date: timezone: TZ=\"" + tzs + "\" environment value\n";
@@ -2174,34 +2174,34 @@ pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (
   let n = s.len();
   let len = n;
   let dot = -1;
-  if ((bits & 8) != 0) {
+  if (bits & 8) != 0 {
     let i = 0;
-    while (i < n && dot < 0) {
-      if (s[i] as i32 == 46) {
+    while i < n && dot < 0 {
+      if s[i] as i32 == 46 {
         dot = i;
       }
       i += 1;
     }
-    if (dot >= 0) {
+    if dot >= 0 {
       len = dot;
-      if (n - len != 3) {
+      if n - len != 3 {
         return (false, 0, hint);
       }
     }
   }
-  if (!(8 <= len && len <= 12 && len % 2 == 0)) {
+  if !(8 <= len && len <= 12 && len % 2 == 0) {
     return (false, 0, hint);
   }
   let i = 0;
-  while (i < len) {
-    if (!is_digit(s[i] as i32)) {
+  while i < len {
+    if !is_digit(s[i] as i32) {
       return (false, 0, hint);
     }
     i += 1;
   }
   let pairs: i32[] = [];
   i = 0;
-  while (i < len) {
+  while i < len {
     pairs = pairs.append((s[i] as i32 - 48) * 10 + (s[i + 1] as i32 - 48));
     i += 2;
   }
@@ -2210,9 +2210,9 @@ pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (
   let have_year = false;
   let ycount = pairs.len() - 4;
   let y: (bool, i64) = (false, 0);
-  if ((bits & 2) == 0) {
+  if (bits & 2) == 0 {
     y = posix_year(pairs, 0, ycount, bits, z, now);
-    if (!y.0) {
+    if !y.0 {
       return (false, 0, hint);
     }
     p = ycount;
@@ -2221,32 +2221,32 @@ pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (
   let mday = pairs[p + 1] as i64;
   let hour = pairs[p + 2] as i64;
   let min = pairs[p + 3] as i64;
-  if ((bits & 2) != 0) {
+  if (bits & 2) != 0 {
     y = posix_year(pairs, 4, ycount, bits, z, now);
-    if (!y.0) {
+    if !y.0 {
       return (false, 0, hint);
     }
   }
   year = y.1;
   let sec: i64 = 0;
-  if (dot >= 0) {
-    if (!(is_digit(s[dot + 1] as i32) && is_digit(s[dot + 2] as i32))) {
+  if dot >= 0 {
+    if !(is_digit(s[dot + 1] as i32) && is_digit(s[dot + 2] as i32)) {
       return (false, 0, hint);
     }
     sec = ((s[dot + 1] as i32 - 48) * 10 + (s[dot + 2] as i32 - 48)) as i64;
   }
   let leap: i64 = 0;
   let h = hint;
-  while (true) {
+  while true {
     let r = mktime(z, year, mon, mday, hour, min, sec, -1, h);
-    if (!r.ok) {
+    if !r.ok {
       return (false, 0, h);
     }
     h = local_of(r) - r.t;
-    if (mktime_ok(year, mon, mday, hour, min, sec, r.f)) {
+    if mktime_ok(year, mon, mday, hour, min, sec, r.f) {
       return (true, r.t + leap, h);
     }
-    if (sec != 60 as i64) {
+    if sec != 60 as i64 {
       return (false, 0, h);
     }
     sec = 59;
@@ -2255,20 +2255,20 @@ pub function posixtime(s: string, bits: i32, z: tz.Zone, now: i64, hint: i64): (
 }
 
 function posix_year(pairs: i32[], at: i32, count: i32, bits: i32, z: tz.Zone, now: i64): (bool, i64) {
-  if (count == 0) {
+  if count == 0 {
     return (true, timefmt.break_time(z, now).year);
   }
-  if (count == 1) {
+  if count == 1 {
     let y = pairs[at] as i64;
-    if (pairs[at] <= 68) {
-      if ((bits & 16) != 0) {
+    if pairs[at] <= 68 {
+      if (bits & 16) != 0 {
         return (false, 0);
       }
       return (true, y + 2000 as i64);
     }
     return (true, y + 1900 as i64);
   }
-  if ((bits & 4) == 0) {
+  if (bits & 4) == 0 {
     return (false, 0);
   }
   return (true, (pairs[at] * 100 + pairs[at + 1]) as i64);

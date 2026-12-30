@@ -44,16 +44,16 @@ import "std/headers";
 ```fern
 <<3 pub function assert_status(resp: HttpResponse, expected: i32): test.TestOutcome>>=
 pub function assert_status(resp: HttpResponse, expected: i32): test.TestOutcome {
-  if (resp.status == expected) {
+  if resp.status == expected {
     return Pass;
   }
   return Fail("assert_status: got " + resp.status.to_string() + ", expected " + expected.to_string());
 }
 
 pub function assert_header(resp: HttpResponse, name: string, expected: string): test.TestOutcome {
-  match (resp.headers.get(name)) {
+  match resp.headers.get(name) {
     Some(v) => {
-      if (v == expected) {
+      if v == expected {
         return Pass;
       }
       return Fail("assert_header: " + name + " is \"" + v + "\", expected \"" + expected + "\"");
@@ -65,7 +65,7 @@ pub function assert_header(resp: HttpResponse, name: string, expected: string): 
 }
 
 pub function assert_no_header(resp: HttpResponse, name: string): test.TestOutcome {
-  match (resp.headers.get(name)) {
+  match resp.headers.get(name) {
     Some(v) => {
       return Fail("assert_no_header: " + name + " is \"" + v + "\", expected no " + name + " header");
     },
@@ -77,7 +77,7 @@ pub function assert_no_header(resp: HttpResponse, name: string): test.TestOutcom
 
 pub function assert_body(resp: HttpResponse, expected: string): test.TestOutcome {
   let got = resp.body_text_lossy();
-  if (got == expected) {
+  if got == expected {
     return Pass;
   }
   return Fail("assert_body: got \"" + got + "\", expected \"" + expected + "\"");

@@ -1,12 +1,12 @@
 function __fern_setgid(id: i64): Result[(), IoError] {
-  if (id < 0) {
+  if id < 0 {
     return Err(__fern_io_error(22, ""));
   }
-  if (id > 4294967295) {
+  if id > 4294967295 {
     return Err(__fern_io_error(22, ""));
   }
   let rc = __syscall3(106, (id as i32) as i64, 0, 0) as i32;
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
   return Ok(());

@@ -218,23 +218,23 @@ pub function levels(): string[][] {
 // The kind of brick of the character `c` on lap `lap` of the levels. Each
 // lap adds a hit to the bricks that break after hits, to 3 at most.
 function brick_of(c: u8, lap: i32): i32 {
-  if (c >= 49u8 && c <= 51u8) {
+  if c >= 49u8 && c <= 51u8 {
     let hits = (c - 48u8) as i32 + lap;
-    if (hits > 3) {
+    if hits > 3 {
       return 3;
     }
     return hits;
   }
-  if (c == 35u8) {
+  if c == 35u8 {
     return STEEL;
   }
-  if (c == 42u8) {
+  if c == 42u8 {
     return BOMB;
   }
-  if (c == 63u8) {
+  if c == 63u8 {
     return PRIZE;
   }
-  if (c == 126u8) {
+  if c == 126u8 {
     return BLINK;
   }
   return EMPTY;
@@ -249,7 +249,7 @@ pub function level_bricks(level: i32): i32[] {
   let out: i32[] = [];
   for r in 0..ROWS {
     for c in 0..COLS {
-      if (r < rows.len() && c < rows[r].len()) {
+      if r < rows.len() && c < rows[r].len() {
         out = out.append(brick_of(rows[r].as_bytes()[c], lap));
       } else {
         out = out.append(EMPTY);
@@ -263,7 +263,7 @@ pub function level_bricks(level: i32): i32[] {
 pub function remaining(bricks: [i32]): i32 {
   let n = 0;
   for b in bricks {
-    if (b != EMPTY && b != STEEL) {
+    if b != EMPTY && b != STEEL {
       n += 1;
     }
   }
@@ -283,7 +283,7 @@ pub function blink_solid(time: f64): bool {
 
 // A ball hits a brick of `kind` at `time`.
 function solid(kind: i32, time: f64): bool {
-  if (kind == EMPTY) {
+  if kind == EMPTY {
     return false;
   }
   return kind != BLINK || blink_solid(time);
@@ -298,10 +298,10 @@ function no_fx(): f64[] {
 }
 
 function clamp(x: f64, lo: f64, hi: f64): f64 {
-  if (x < lo) {
+  if x < lo {
     return lo;
   }
-  if (x > hi) {
+  if x > hi {
     return hi;
   }
   return x;
@@ -314,7 +314,7 @@ pub function fx_on(g: Game, kind: i32): bool {
 function with_fx(fx: [f64], kind: i32, seconds: f64): f64[] {
   let out: f64[] = [];
   for k in 0..fx.len() {
-    if (k == kind) {
+    if k == kind {
       out = out.append(seconds);
     } else {
       out = out.append(fx[k]);
@@ -326,7 +326,7 @@ function with_fx(fx: [f64], kind: i32, seconds: f64): f64[] {
 function with_brick(bricks: [i32], i: i32, kind: i32): i32[] {
   let out: i32[] = [];
   for k in 0..bricks.len() {
-    if (k == i) {
+    if k == i {
       out = out.append(kind);
     } else {
       out = out.append(bricks[k]);
@@ -336,20 +336,20 @@ function with_brick(bricks: [i32], i: i32, kind: i32): i32[] {
 }
 
 pub function ball_r(g: Game): f64 {
-  if (fx_on(g, BIG)) {
+  if fx_on(g, BIG) {
     return 26.0;
   }
-  if (fx_on(g, SMALL)) {
+  if fx_on(g, SMALL) {
     return 8.0;
   }
   return 14.0;
 }
 
 pub function paddle_w(g: Game): f64 {
-  if (fx_on(g, WIDE)) {
+  if fx_on(g, WIDE) {
     return 290.0;
   }
-  if (fx_on(g, NARROW)) {
+  if fx_on(g, NARROW) {
     return 110.0;
   }
   return 190.0;
@@ -368,7 +368,7 @@ pub function shield_y(g: Game): f64 {
 // The centre of each paddle. The wing paddles are at each side of the
 // paddle that the finger moves.
 pub function paddle_xs(g: Game): f64[] {
-  if (!fx_on(g, WINGS)) {
+  if !fx_on(g, WINGS) {
     return [g.paddle_x];
   }
   let gap = paddle_w(g) + 60.0;
@@ -378,16 +378,16 @@ pub function paddle_xs(g: Game): f64[] {
 // The units that a ball moves in a second.
 pub function speed(g: Game): f64 {
   let v = 1100.0 + 40.0 * (g.level as f64);
-  if (v > 1650.0) {
+  if v > 1650.0 {
     v = 1650.0;
   }
-  if (fx_on(g, SLOW)) {
+  if fx_on(g, SLOW) {
     v *= 0.62;
   }
-  if (fx_on(g, FAST)) {
+  if fx_on(g, FAST) {
     v *= 1.3;
   }
-  if (fx_on(g, SMALL)) {
+  if fx_on(g, SMALL) {
     v *= 1.1;
   }
   return v;
@@ -397,7 +397,7 @@ pub function speed(g: Game): f64 {
 // the chain add 1 to it, to 10 at most.
 pub function multiplier(combo: i32): i32 {
   let m = 1 + combo / 4;
-  if (m > 10) {
+  if m > 10 {
     return 10;
   }
   return m;
@@ -439,7 +439,7 @@ function sound(g: Game, s: i32): Game {
 function noted(g: Game, x: f64, y: f64, text: string, red: bool): Game {
   let half = (text.len() * 18) as f64;
   let nx = x;
-  if (half < FIELD_W / 2.0) {
+  if half < FIELD_W / 2.0 {
     nx = clamp(x, half, FIELD_W - half);
   } else {
     nx = FIELD_W / 2.0;
@@ -447,7 +447,7 @@ function noted(g: Game, x: f64, y: f64, text: string, red: bool): Game {
   // A new note goes above a note that is still at its place.
   let ny = y;
   for n in g.notes {
-    if ((n.y - ny).abs() < 50.0) {
+    if (n.y - ny).abs() < 50.0 {
       ny = n.y - 54.0;
     }
   }
@@ -461,7 +461,7 @@ const MAX_SPARKS: i32 = 90;
 function burst(g: Game, x: f64, y: f64, n: i32, red: bool): Game {
   let sparks = g.sparks;
   for k in 0..n {
-    if (sparks.len() >= MAX_SPARKS) {
+    if sparks.len() >= MAX_SPARKS {
       break;
     }
     let a = 6.283185307179586 * (k as f64) / (n as f64) + g.time * 7.0;
@@ -478,10 +478,10 @@ pub function brick_centre(i: i32): (f64, f64) {
 
 // The points of a broken brick of `kind`.
 function points(kind: i32): i32 {
-  if (kind == BOMB) {
+  if kind == BOMB {
     return 30;
   }
-  if (kind == PRIZE || kind == BLINK) {
+  if kind == PRIZE || kind == BLINK {
     return 20;
   }
   return 10;
@@ -492,17 +492,17 @@ function points(kind: i32): i32 {
 function scored(g: Game, i: i32, kind: i32): Game {
   let m = multiplier(g.combo);
   let gain = points(kind) * m;
-  if (fx_on(g, SMALL)) {
+  if fx_on(g, SMALL) {
     gain *= 2;
   }
   let combo = g.combo + 1;
   let best = g.best_combo;
-  if (combo > best) {
+  if combo > best {
     best = combo;
   }
   let (x, y) = brick_centre(i);
   let t = burst(Game { ...g, score: g.score + gain, combo: combo, combo_left: COMBO_SECONDS, best_combo: best, idle: 0.0 }, x, y, 5, kind == BOMB);
-  if (multiplier(combo) > m) {
+  if multiplier(combo) > m {
     return noted(t, x, y, "X" + multiplier(combo).to_string(), true);
   }
   return t;
@@ -513,16 +513,16 @@ function chosen(g: Game, all: bool): (Game, i32) {
   let table = items();
   let total = 0;
   for k in 0..ITEMS {
-    if (all || k != MYSTERY) {
+    if all || k != MYSTERY {
       total += table[k].weight;
     }
   }
   let (seed, at) = rand.rng_below(g.seed, total);
   let t = Game { ...g, seed: seed };
   for k in 0..ITEMS {
-    if (all || k != MYSTERY) {
+    if all || k != MYSTERY {
       at -= table[k].weight;
-      if (at < 0) {
+      if at < 0 {
         return (t, k);
       }
     }
@@ -537,10 +537,10 @@ const DROP_ONE_IN: i32 = 6;
 // some of the other bricks.
 function dropped(g: Game, i: i32, kind: i32): Game {
   let t = g;
-  if (kind != PRIZE) {
+  if kind != PRIZE {
     let (seed, roll) = rand.rng_below(g.seed, DROP_ONE_IN);
     t = Game { ...g, seed: seed };
-    if (roll != 0) {
+    if roll != 0 {
       return t;
     }
   }
@@ -555,7 +555,7 @@ function exploded(g: Game, i: i32): Game {
   let t = sound(Game { ...g, shake: 1.0 }, S_BOOM);
   for dr in [-1, 0, 1] {
     for dc in [-1, 0, 1] {
-      if (in_wall(i / COLS + dr, i % COLS + dc)) {
+      if in_wall(i / COLS + dr, i % COLS + dc) {
         t = struck(t, (i / COLS + dr) * COLS + i % COLS + dc, 3, false);
       }
     }
@@ -569,23 +569,23 @@ function exploded(g: Game, i: i32): Game {
 // the ECHO item has its effect.
 function struck(g: Game, i: i32, power: i32, echo: bool): Game {
   let kind = g.bricks[i];
-  if (kind == EMPTY) {
+  if kind == EMPTY {
     return g;
   }
-  if (kind == STEEL) {
+  if kind == STEEL {
     return sound(g, S_STEEL);
   }
-  if (kind <= 3 && kind > power) {
+  if kind <= 3 && kind > power {
     return sound(Game { ...g, bricks: with_brick(g.bricks, i, kind - power), idle: 0.0 }, S_BRICK);
   }
   let t = scored(Game { ...g, bricks: with_brick(g.bricks, i, EMPTY) }, i, kind);
   t = sound(dropped(t, i, kind), S_BRICK);
-  if (kind == BOMB) {
+  if kind == BOMB {
     t = exploded(t, i);
   }
-  if (echo && fx_on(t, ECHO)) {
+  if echo && fx_on(t, ECHO) {
     let mirror = i / COLS * COLS + (COLS - 1 - i % COLS);
-    if (mirror != i) {
+    if mirror != i {
       t = struck(t, mirror, 1, false);
     }
   }
@@ -604,8 +604,8 @@ const MIN_DY: f64 = 0.24;
 // The direction dx and dy with length 1, and steep enough.
 function steep(dx: f64, dy: f64): (f64, f64) {
   let y = dy;
-  if (y.abs() < MIN_DY) {
-    if (y > 0.0) {
+  if y.abs() < MIN_DY {
+    if y > 0.0 {
       y = MIN_DY;
     } else {
       y = -MIN_DY;
@@ -613,14 +613,14 @@ function steep(dx: f64, dy: f64): (f64, f64) {
   }
   let x = dx;
   let rest = (1.0 - y * y).sqrt();
-  if (x < 0.0) {
+  if x < 0.0 {
     x = -rest;
   } else {
     x = rest;
   }
-  if (dy.abs() >= MIN_DY) {
+  if dy.abs() >= MIN_DY {
     let len = (dx * dx + dy * dy).sqrt();
-    if (len > 0.0) {
+    if len > 0.0 {
       return (dx / len, dy / len);
     }
   }
@@ -634,11 +634,11 @@ pub const MAX_BALLS: i32 = 30;
 function multiplied(g: Game): Game {
   let balls = g.balls;
   for b in g.balls {
-    if (b.stuck) {
+    if b.stuck {
       continue;
     }
     for a in [-0.45, 0.45] {
-      if (balls.len() < MAX_BALLS) {
+      if balls.len() < MAX_BALLS {
         let (dx, dy) = turned(b.dx, b.dy, a);
         let (sx, sy) = steep(dx, dy);
         balls = balls.append(Ball { ...b, dx: sx, dy: sy });
@@ -656,14 +656,14 @@ function storm(g: Game): Game {
   let t = Game { ...g, shake: 0.6 };
   for n in 0..STORM_BRICKS {
     let left = remaining(t.bricks);
-    if (left == 0) {
+    if left == 0 {
       break;
     }
     let (seed, at) = rand.rng_below(t.seed, left);
     t = Game { ...t, seed: seed };
     for i in 0..t.bricks.len() {
-      if (t.bricks[i] != EMPTY && t.bricks[i] != STEEL) {
-        if (at == 0) {
+      if t.bricks[i] != EMPTY && t.bricks[i] != STEEL {
+        if at == 0 {
           let (x, y) = brick_centre(i);
           t = struck(burst(t, x, y, 6, true), i, 3, false);
           break;
@@ -677,22 +677,22 @@ function storm(g: Game): Game {
 
 // The kind whose effect ends when the effect of `kind` starts, or -1.
 function opposite(kind: i32): i32 {
-  if (kind == BIG) {
+  if kind == BIG {
     return SMALL;
   }
-  if (kind == SMALL) {
+  if kind == SMALL {
     return BIG;
   }
-  if (kind == WIDE) {
+  if kind == WIDE {
     return NARROW;
   }
-  if (kind == NARROW) {
+  if kind == NARROW {
     return WIDE;
   }
-  if (kind == SLOW) {
+  if kind == SLOW {
     return FAST;
   }
-  if (kind == FAST) {
+  if kind == FAST {
     return SLOW;
   }
   return -1;
@@ -704,27 +704,27 @@ const ITEM_POINTS: i32 = 50;
 // The game with the effect of an item of `kind`.
 function applied(g: Game, kind: i32): Game {
   let item = items()[kind];
-  if (item.seconds > 0.0) {
+  if item.seconds > 0.0 {
     let fx = with_fx(g.fx, kind, item.seconds);
     let other = opposite(kind);
-    if (other >= 0) {
+    if other >= 0 {
       fx = with_fx(fx, other, 0.0);
     }
     return with_paddle(Game { ...g, fx: fx }, g.paddle_x);
   }
-  if (kind == MULTI) {
+  if kind == MULTI {
     return multiplied(g);
   }
-  if (kind == LIFE) {
-    if (g.lives >= 9) {
+  if kind == LIFE {
+    if g.lives >= 9 {
       return g;
     }
     return Game { ...g, lives: g.lives + 1 };
   }
-  if (kind == STORM) {
+  if kind == STORM {
     return storm(g);
   }
-  if (kind == SHIELD) {
+  if kind == SHIELD {
     return Game { ...g, shield: true };
   }
   return g;
@@ -735,18 +735,18 @@ function applied(g: Game, kind: i32): Game {
 pub function caught(g: Game, kind: i32, x: f64): Game {
   let t = g;
   let got = kind;
-  if (kind == MYSTERY) {
+  if kind == MYSTERY {
     let (u, k) = chosen(g, false);
     t = u;
     got = k;
   }
   let item = items()[got];
   t = applied(Game { ...t, score: t.score + ITEM_POINTS * multiplier(t.combo) }, got);
-  if (t.combo > 0) {
+  if t.combo > 0 {
     t = Game { ...t, combo_left: COMBO_SECONDS };
   }
   t = noted(t, x, paddle_y(t) - 60.0, item.name, item.bad);
-  if (item.bad) {
+  if item.bad {
     return sound(t, S_BAD);
   }
   return sound(t, S_ITEM);
@@ -754,14 +754,14 @@ pub function caught(g: Game, kind: i32, x: f64): Game {
 
 // The balls leave the paddle. Each ball goes up, a little to one side.
 pub function launched(g: Game): Game {
-  if (g.state != SERVE) {
+  if g.state != SERVE {
     return g;
   }
   let (seed, roll) = rand.rng_below(g.seed, 41);
   let a = (roll - 20) as f64 * 0.02;
   let balls: Ball[] = [];
   for b in g.balls {
-    if (b.stuck) {
+    if b.stuck {
       balls = balls.append(Ball { x: g.paddle_x, y: paddle_y(g) - ball_r(g), dx: a.sin(), dy: -a.cos(), stuck: false });
     } else {
       balls = balls.append(b);
@@ -783,12 +783,12 @@ function in_wall(row: i32, col: i32): bool {
 function bounced(b: Ball, nx: f64, ny: f64): Ball {
   let dx = b.dx;
   let dy = b.dy;
-  if (nx == 0.0 && ny == 0.0) {
+  if nx == 0.0 && ny == 0.0 {
     dy = -dy;
-  } else if (nx.abs() > ny.abs()) {
-    dx = if (nx < 0.0) { -dx.abs() } else { dx.abs() };
+  } else if nx.abs() > ny.abs() {
+    dx = if nx < 0.0 { -dx.abs() } else { dx.abs() };
   } else {
-    dy = if (ny < 0.0) { -dy.abs() } else { dy.abs() };
+    dy = if ny < 0.0 { -dy.abs() } else { dy.abs() };
   }
   let (sx, sy) = steep(dx, dy);
   return Ball { ...b, dx: sx, dy: sy };
@@ -796,10 +796,10 @@ function bounced(b: Ball, nx: f64, ny: f64): Ball {
 
 // The hits that a ball gives a brick at one time.
 function ball_power(g: Game): i32 {
-  if (fx_on(g, FIRE)) {
+  if fx_on(g, FIRE) {
     return 3;
   }
-  if (fx_on(g, BIG)) {
+  if fx_on(g, BIG) {
     return 2;
   }
   return 1;
@@ -810,7 +810,7 @@ function ball_power(g: Game): i32 {
 function blasted(g: Game, row: i32, col: i32, x: f64, y: f64): Game {
   let t = burst(Game { ...g, shake: 0.4 }, x, y, 6, true);
   for d in [[-1, 0], [1, 0], [0, -1], [0, 1]] {
-    if (in_wall(row + d[0], col + d[1])) {
+    if in_wall(row + d[0], col + d[1]) {
       t = struck(t, (row + d[0]) * COLS + col + d[1], 1, false);
     }
   }
@@ -820,23 +820,23 @@ function blasted(g: Game, row: i32, col: i32, x: f64, y: f64): Game {
 // The ball `b` of radius `r` and the game after the ball hit the brick at
 // `row` and `col`, or None when it does not touch a brick there.
 function hit_at(g: Game, b: Ball, r: f64, row: i32, col: i32): Option[(Game, Ball)] {
-  if (!in_wall(row, col) || !solid(g.bricks[row * COLS + col], g.time)) {
+  if !in_wall(row, col) || !solid(g.bricks[row * COLS + col], g.time) {
     return None;
   }
   let left = col as f64 * BRICK_W;
   let top = BRICKS_TOP + row as f64 * BRICK_H;
   let nx = b.x - clamp(b.x, left, left + BRICK_W);
   let ny = b.y - clamp(b.y, top, top + BRICK_H);
-  if (nx * nx + ny * ny > r * r) {
+  if nx * nx + ny * ny > r * r {
     return None;
   }
   let out = b;
   // A fire ball goes through each brick that is not steel.
-  if (g.bricks[row * COLS + col] == STEEL || !fx_on(g, FIRE)) {
+  if g.bricks[row * COLS + col] == STEEL || !fx_on(g, FIRE) {
     out = bounced(b, nx, ny);
   }
   let t = struck(g, row * COLS + col, ball_power(g), true);
-  if (fx_on(g, BLAST)) {
+  if fx_on(g, BLAST) {
     t = blasted(t, row, col, b.x, b.y);
   }
   return Some((t, out));
@@ -862,19 +862,19 @@ function brick_hit(g: Game, b: Ball, r: f64): (Game, Ball) {
 // The x and the dx of a ball of radius `r` at the side walls. With open
 // walls, the ball comes back in at the other side.
 function at_walls(g: Game, x: f64, dx: f64, r: f64): (f64, f64) {
-  if (fx_on(g, WRAP)) {
-    if (x < 0.0) {
+  if fx_on(g, WRAP) {
+    if x < 0.0 {
       return (x + FIELD_W, dx);
     }
-    if (x >= FIELD_W) {
+    if x >= FIELD_W {
       return (x - FIELD_W, dx);
     }
     return (x, dx);
   }
-  if (x < r) {
+  if x < r {
     return (r, dx.abs());
   }
-  if (x > FIELD_W - r) {
+  if x > FIELD_W - r {
     return (FIELD_W - r, -dx.abs());
   }
   return (x, dx);
@@ -885,12 +885,12 @@ function at_walls(g: Game, x: f64, dx: f64, r: f64): (f64, f64) {
 // touches no paddle.
 function paddle_hit(g: Game, b: Ball, r: f64): Option[Ball] {
   let py = paddle_y(g);
-  if (b.dy <= 0.0 || b.y + r < py || b.y - r > py + PADDLE_H) {
+  if b.dy <= 0.0 || b.y + r < py || b.y - r > py + PADDLE_H {
     return None;
   }
   let half = paddle_w(g) / 2.0;
   for cx in paddle_xs(g) {
-    if (b.x >= cx - half - r && b.x <= cx + half + r) {
+    if b.x >= cx - half - r && b.x <= cx + half + r {
       let a = clamp((b.x - cx) / half, -1.0, 1.0) * PADDLE_ANGLE;
       return Some(Ball { ...b, y: py - r, dx: a.sin(), dy: -a.cos() });
     }
@@ -906,14 +906,14 @@ function ball_step(g: Game, b: Ball, d: f64, r: f64): (Game, Ball, bool) {
   let y = b.y + b.dy * d;
   let dy = b.dy;
   let t = g;
-  if (y < r) {
+  if y < r {
     y = r;
     dy = dy.abs();
   }
-  if (y - r > g.field_h) {
+  if y - r > g.field_h {
     return (t, b, false);
   }
-  if (t.shield && dy > 0.0 && y + r >= shield_y(t)) {
+  if t.shield && dy > 0.0 && y + r >= shield_y(t) {
     y = shield_y(t) - r;
     dy = -dy.abs();
     t = sound(burst(Game { ...t, shield: false }, x, y, 8, false), S_SHIELD);
@@ -934,13 +934,13 @@ function moved_balls(g: Game, dt: f64): Game {
   let r = ball_r(g);
   let dist = speed(g) * dt;
   let n = (dist / BALL_STEP).ceil() as i32;
-  if (n < 1) {
+  if n < 1 {
     n = 1;
   }
   let d = dist / (n as f64);
   let t = Game { ...g, balls: [] };
   for b in g.balls {
-    if (b.stuck) {
+    if b.stuck {
       t = Game { ...t, balls: t.balls.append(Ball { ...b, x: t.paddle_x, y: paddle_y(t) - r }) };
       continue;
     }
@@ -950,12 +950,12 @@ function moved_balls(g: Game, dt: f64): Game {
       let (u, next, in_field) = ball_step(t, cur, d, r);
       t = u;
       cur = next;
-      if (!in_field) {
+      if !in_field {
         alive = false;
         break;
       }
     }
-    if (alive) {
+    if alive {
       t = Game { ...t, balls: t.balls.append(cur) };
     }
   }
@@ -979,21 +979,21 @@ function moved_drops(g: Game, dt: f64): Game {
   let half = paddle_w(g) / 2.0 + DROP_W / 2.0;
   for d in g.drops {
     let x = d.x;
-    if (fx_on(g, MAGNET)) {
+    if fx_on(g, MAGNET) {
       x += clamp(g.paddle_x - x, -MAGNET_SPEED * dt, MAGNET_SPEED * dt);
     }
     let y = d.y + DROP_SPEED * dt;
     let got = false;
-    if (y + DROP_H / 2.0 >= py && y - DROP_H / 2.0 <= py + PADDLE_H) {
+    if y + DROP_H / 2.0 >= py && y - DROP_H / 2.0 <= py + PADDLE_H {
       for cx in paddle_xs(g) {
-        if ((x - cx).abs() <= half) {
+        if (x - cx).abs() <= half {
           got = true;
         }
       }
     }
-    if (got) {
+    if got {
       t = caught(t, d.kind, x);
-    } else if (y - DROP_H < g.field_h) {
+    } else if y - DROP_H < g.field_h {
       t = Game { ...t, drops: t.drops.append(Drop { x: x, y: y, kind: d.kind }) };
     }
   }
@@ -1009,22 +1009,22 @@ function moved_shots(g: Game, dt: f64): Game {
   let t = Game { ...g, shots: [] };
   for s in g.shots {
     let y = s.y - SHOT_SPEED * dt;
-    if (y < 0.0) {
+    if y < 0.0 {
       continue;
     }
     let row = ((y - BRICKS_TOP) / BRICK_H).floor() as i32;
     let col = (s.x / BRICK_W).floor() as i32;
-    if (in_wall(row, col) && solid(t.bricks[row * COLS + col], t.time)) {
+    if in_wall(row, col) && solid(t.bricks[row * COLS + col], t.time) {
       t = struck(t, row * COLS + col, 1, false);
       continue;
     }
     t = Game { ...t, shots: t.shots.append(Shot { x: s.x, y: y }) };
   }
-  if (!fx_on(t, LASER) || t.state != PLAY) {
+  if !fx_on(t, LASER) || t.state != PLAY {
     return t;
   }
   let wait = t.laser_in - dt;
-  if (wait > 0.0) {
+  if wait > 0.0 {
     return Game { ...t, laser_in: wait };
   }
   let half = paddle_w(t) / 2.0 - 12.0;
@@ -1040,19 +1040,19 @@ function aged(g: Game, dt: f64): Game {
   let sparks: Spark[] = [];
   for s in g.sparks {
     let life = s.life - dt * 2.2;
-    if (life > 0.0) {
+    if life > 0.0 {
       sparks = sparks.append(Spark { ...s, x: s.x + s.vx * dt, y: s.y + s.vy * dt, vy: s.vy + 900.0 * dt, life: life });
     }
   }
   let notes: Note[] = [];
   for n in g.notes {
     let life = n.life - dt * 0.8;
-    if (life > 0.0) {
+    if life > 0.0 {
       notes = notes.append(Note { ...n, y: n.y - 70.0 * dt, life: life });
     }
   }
   let shake = g.shake - dt * 3.0;
-  if (shake < 0.0) {
+  if shake < 0.0 {
     shake = 0.0;
   }
   return Game { ...g, sparks: sparks, notes: notes, shake: shake };
@@ -1062,18 +1062,18 @@ function aged(g: Game, dt: f64): Game {
 function timed(g: Game, dt: f64): Game {
   let fx: f64[] = [];
   for v in g.fx {
-    if (v > dt) {
+    if v > dt {
       fx = fx.append(v - dt);
     } else {
       fx = fx.append(0.0);
     }
   }
   let t = with_paddle(Game { ...g, fx: fx, idle: g.idle + dt }, g.paddle_x);
-  if (t.combo == 0) {
+  if t.combo == 0 {
     return t;
   }
   let left = t.combo_left - dt;
-  if (left <= 0.0) {
+  if left <= 0.0 {
     return Game { ...t, combo: 0, combo_left: 0.0 };
   }
   return Game { ...t, combo_left: left };
@@ -1084,7 +1084,7 @@ function timed(g: Game, dt: f64): Game {
 const IDLE_SECONDS: f64 = 9.0;
 
 function nudged(g: Game): Game {
-  if (g.idle < IDLE_SECONDS) {
+  if g.idle < IDLE_SECONDS {
     return g;
   }
   let balls: Ball[] = [];
@@ -1104,15 +1104,15 @@ const CLEAR_SECONDS: f64 = 2.2;
 
 // The game after the balls moved: a clear level, a lost life or the end.
 function settled(g: Game): Game {
-  if (remaining(g.bricks) == 0) {
+  if remaining(g.bricks) == 0 {
     let bonus = CLEAR_POINTS * (g.level + 1);
     let t = Game { ...g, score: g.score + bonus, balls: [], drops: [], shots: [], fx: no_fx(), state: CLEARED, state_left: CLEAR_SECONDS };
     return sound(noted(t, FIELD_W / 2.0, g.field_h / 2.0, "+" + bonus.to_string(), false), S_CLEAR);
   }
-  if (g.state != PLAY || g.balls.len() > 0) {
+  if g.state != PLAY || g.balls.len() > 0 {
     return g;
   }
-  if (g.lives <= 1) {
+  if g.lives <= 1 {
     return sound(Game { ...g, lives: 0, drops: [], shots: [], fx: no_fx(), combo: 0, state: OVER }, S_OVER);
   }
   let t = Game { ...g, lives: g.lives - 1, balls: [stuck_ball()], drops: [], shots: [], fx: no_fx(), shield: false, combo: 0, combo_left: 0.0, state: SERVE, shake: 0.8 };
@@ -1127,16 +1127,16 @@ pub const MAX_STEP: f64 = 0.05;
 pub function step(g: Game, dt0: f64): Game {
   let dt = clamp(dt0, 0.0, MAX_STEP);
   let t = aged(Game { ...g, sounds: 0, time: g.time + dt }, dt);
-  if (t.state == OVER) {
+  if t.state == OVER {
     return t;
   }
-  if (t.state == CLEARED) {
-    if (t.state_left <= dt) {
+  if t.state == CLEARED {
+    if t.state_left <= dt {
       return loaded(t, t.level + 1);
     }
     return Game { ...t, state_left: t.state_left - dt };
   }
-  if (t.state == PLAY) {
+  if t.state == PLAY {
     t = nudged(timed(t, dt));
   }
   t = moved_balls(t, dt);

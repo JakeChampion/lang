@@ -11,20 +11,20 @@ function invalid(why: string): Layout {
 }
 
 function ordered(a: TokenSpan, b: TokenSpan): i32 {
-  if (a.start != b.start) {
-    return if (a.start < b.start) { -1 } else { 1 };
+  if a.start != b.start {
+    return if a.start < b.start { -1 } else { 1 };
   }
-  return if (a.row < b.row) { -1 } else if (a.row == b.row) { 0 } else { 1 };
+  return if a.row < b.row { -1 } else if a.row == b.row { 0 } else { 1 };
 }
 
 // Intervals include both endpoints. Each result index identifies its input row.
 pub function assign(starts: i32[], ends: i32[]): Layout {
-  if (starts.len() != ends.len()) {
+  if starts.len() != ends.len() {
     return invalid("token interval lengths differ");
   }
   let spans: TokenSpan[] = [];
   for row in 0..starts.len() {
-    if (starts[row] < 0 || ends[row] < starts[row]) {
+    if starts[row] < 0 || ends[row] < starts[row] {
       return invalid("invalid token interval");
     }
     spans = spans.append(TokenSpan { row: row, start: starts[row], end: ends[row] });
@@ -35,12 +35,12 @@ pub function assign(starts: i32[], ends: i32[]): Layout {
   for span in spans {
     let slot = occupied_until.len();
     for candidate in 0..occupied_until.len() {
-      if (occupied_until[candidate] < span.start) {
+      if occupied_until[candidate] < span.start {
         slot = candidate;
         break;
       }
     }
-    if (slot == occupied_until.len()) {
+    if slot == occupied_until.len() {
       occupied_until = occupied_until.append(span.end);
     } else {
       occupied_until = occupied_until.with(slot, span.end);
@@ -60,15 +60,15 @@ function spans_overlap(starts: i32[], ends: i32[], row: i32, other: i32): bool {
 
 // Check the assigned rows independently of the allocation order.
 pub function verify(starts: i32[], ends: i32[], slots: i32[], count: i32): string {
-  if (starts.len() != ends.len() || slots.len() != starts.len() || count < 0 || count > starts.len()) {
+  if starts.len() != ends.len() || slots.len() != starts.len() || count < 0 || count > starts.len() {
     return "invalid token layout dimensions";
   }
   for row in 0..starts.len() {
-    if (invalid_layout_row(starts, ends, slots, count, row)) {
+    if invalid_layout_row(starts, ends, slots, count, row) {
       return "invalid token layout row";
     }
     for other in 0..row {
-      if (slots[row] == slots[other] && spans_overlap(starts, ends, row, other)) {
+      if slots[row] == slots[other] && spans_overlap(starts, ends, row, other) {
         return "live token intervals share a slot";
       }
     }
@@ -82,7 +82,7 @@ function invalid_region(why: string): Region {
 
 // These intervals stay inside their block. Separate blocks share physical slots.
 pub function region(starts: i32[][], ends: i32[][], first: i32): Region {
-  if (starts.len() != ends.len() || first < 0 || first == 2147483647) {
+  if starts.len() != ends.len() || first < 0 || first == 2147483647 {
     return invalid_region("invalid token region dimensions");
   }
   let blocks: Layout[] = [];
@@ -90,16 +90,16 @@ pub function region(starts: i32[][], ends: i32[][], first: i32): Region {
   let vacant = Layout { ok: true, why: "", slots: [], count: 0 };
   for block in 0..starts.len() {
     let layout = vacant;
-    if (starts[block].len() != 0 || ends[block].len() != 0) {
+    if starts[block].len() != 0 || ends[block].len() != 0 {
       layout = assign(starts[block], ends[block]);
     }
-    if (!layout.ok) {
+    if !layout.ok {
       return invalid_region(layout.why);
     }
-    if (layout.count > 2147483647 - first - 1) {
+    if layout.count > 2147483647 - first - 1 {
       return invalid_region("token region exceeds the local index range");
     }
-    if (layout.count > keep_count) {
+    if layout.count > keep_count {
       keep_count = layout.count;
     }
     blocks = blocks.append(layout);
@@ -115,7 +115,7 @@ function invalid_region_dimensions(starts: i32[][], ends: i32[][], first: i32, r
 function used_slots(layout: Layout): i32 {
   let used = 0;
   for slot in layout.slots {
-    if (slot + 1 > used) {
+    if slot + 1 > used {
       used = slot + 1;
     }
   }
@@ -123,31 +123,31 @@ function used_slots(layout: Layout): i32 {
 }
 
 pub function verify_region(starts: i32[][], ends: i32[][], first: i32, r: Region): string {
-  if (invalid_region_dimensions(starts, ends, first, r)) {
+  if invalid_region_dimensions(starts, ends, first, r) {
     return "invalid token region dimensions";
   }
-  if (r.keep_count > 2147483647 - first - 1 || r.scratch_start != first + 1 + r.keep_count) {
+  if r.keep_count > 2147483647 - first - 1 || r.scratch_start != first + 1 + r.keep_count {
     return "invalid token scratch boundary";
   }
   let most = 0;
   for block in 0..starts.len() {
     let layout = r.blocks[block];
-    if (!layout.ok) {
+    if !layout.ok {
       return "invalid token block layout";
     }
     let why = verify(starts[block], ends[block], layout.slots, layout.count);
-    if (why != "") {
+    if why != "" {
       return why;
     }
     let used = used_slots(layout);
-    if (used != layout.count) {
+    if used != layout.count {
       return "token block reserves an unused trailing slot";
     }
-    if (used > most) {
+    if used > most {
       most = used;
     }
   }
-  if (r.keep_count != most) {
+  if r.keep_count != most {
     return "token region does not match the maximum block demand";
   }
   return "";

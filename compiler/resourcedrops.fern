@@ -12,11 +12,11 @@ function resource_drop_fn_name(res: string): string {
 }
 
 function handle_resource_of(type_name: string, resources: ast.ResourceDecl[]): string {
-  if (type_name.len() >= 4 && type_name.starts_with("own ")) {
+  if type_name.len() >= 4 && type_name.starts_with("own ") {
     return slice_unchecked(type_name, 4, type_name.len()).to_owned();
   }
   for rd in resources {
-    if (rd.name == type_name) {
+    if rd.name == type_name {
       return type_name;
     }
   }
@@ -25,7 +25,7 @@ function handle_resource_of(type_name: string, resources: ast.ResourceDecl[]): s
 
 function resource_binding_iface(resources: ast.ResourceDecl[], name: string): string {
   for i in 0..resources.len() {
-    if (resources[i].name == name) {
+    if resources[i].name == name {
       return resources[i].iface;
     }
   }
@@ -34,7 +34,7 @@ function resource_binding_iface(resources: ast.ResourceDecl[], name: string): st
 
 function resource_binding_wit(resources: ast.ResourceDecl[], name: string): string {
   for i in 0..resources.len() {
-    if (resources[i].name == name) {
+    if resources[i].name == name {
       return resources[i].wit;
     }
   }
@@ -43,8 +43,8 @@ function resource_binding_wit(resources: ast.ResourceDecl[], name: string): stri
 
 function callee_param_is_borrow(funcs: ast.FuncDecl[], fname: string, pos: i32): bool {
   for i in 0..funcs.len() {
-    if (funcs[i].name == fname) {
-      if (pos < funcs[i].params.len()) {
+    if funcs[i].name == fname {
+      if pos < funcs[i].params.len() {
         let tn = funcs[i].params[pos].type_name;
         return tn.len() >= 7 && tn.starts_with("borrow ");
       }
@@ -55,28 +55,28 @@ function callee_param_is_borrow(funcs: ast.FuncDecl[], fname: string, pos: i32):
 }
 
 function moves_net_of(e: ast.Expr, funcs: ast.FuncDecl[], name: string, acc: i32): i32 {
-  match (e) {
+  match e {
     ast.ExprIdent(id) => {
-      if (id.name == name) {
+      if id.name == name {
         return acc + 1;
       }
       return acc;
     },
     ast.ExprCall(c) => {
       let cname = "";
-      match (c.callee) {
+      match c.callee {
         ast.ExprIdent(cid) => {
           cname = cid.name;
         },
         _ => {}
       }
-      if (cname.len() == 0) {
+      if cname.len() == 0 {
         return acc;
       }
       for i in 0..c.args.len() {
-        match (c.args[i]) {
+        match c.args[i] {
           ast.ExprIdent(aid) => {
-            if (aid.name == name && callee_param_is_borrow(funcs, cname, i)) {
+            if aid.name == name && callee_param_is_borrow(funcs, cname, i) {
               acc -= 1;
             }
           },
@@ -92,9 +92,9 @@ function moves_net_of(e: ast.Expr, funcs: ast.FuncDecl[], name: string, acc: i32
 }
 
 function moves_target_of(st: ast.Stmt, name: string, acc: i32): i32 {
-  match (st) {
+  match st {
     ast.StmtAssign(a) => {
-      if (a.target == name) {
+      if a.target == name {
         return acc + 1;
       }
       return acc;
@@ -121,13 +121,13 @@ function stmts_move_handle(stmts: ast.Stmt[], funcs: ast.FuncDecl[], name: strin
 
 function kept_handle_res(v: ast.StmtVar, body: ast.Stmt[], resources: ast.ResourceDecl[], funcs: ast.FuncDecl[]): string {
   let res = handle_resource_of(v.type_name, resources);
-  if (res.len() == 0) {
+  if res.len() == 0 {
     return "";
   }
-  if (resource_binding_iface(resources, res).len() == 0) {
+  if resource_binding_iface(resources, res).len() == 0 {
     return "";
   }
-  if (stmts_move_handle(body, funcs, v.name)) {
+  if stmts_move_handle(body, funcs, v.name) {
     return "";
   }
   return res;
@@ -138,7 +138,7 @@ function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: ast.
   for i in 0..stmts.len() {
     let s = stmts[i];
     let ns = s;
-    match (s) {
+    match s {
       ast.StmtIf(f) => {
         ns = ast.StmtIf(ast.StmtIf { ...f, then_body: insert_drop_defers(f.then_body, body, resources, funcs), else_body: insert_drop_defers(f.else_body, body, resources, funcs) });
       },
@@ -158,10 +158,10 @@ function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: ast.
       _ => {}
     }
     out = out.append(ns);
-    match (s) {
+    match s {
       ast.StmtVar(v) => {
         let res = kept_handle_res(v, body, resources, funcs);
-        if (res.len() > 0) {
+        if res.len() > 0 {
           out = out.append(parser.s_defer(astbuild.s_expr(astbuild.e_call(astbuild.e_ident(resource_drop_fn_name(res)), [astbuild.e_ident(v.name)]))));
         }
       },
@@ -174,10 +174,10 @@ function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: ast.
 function collect_dropped_resources(stmts: ast.Stmt[], body: ast.Stmt[], resources: ast.ResourceDecl[], funcs: ast.FuncDecl[], res_acc: string[]): string[] {
   let res_out = res_acc;
   for i in 0..stmts.len() {
-    match (stmts[i]) {
+    match stmts[i] {
       ast.StmtVar(v) => {
         let res = kept_handle_res(v, body, resources, funcs);
-        if (res.len() > 0 && !util.has_str(res_out, res)) {
+        if res.len() > 0 && !util.has_str(res_out, res) {
           res_out = res_out.append(res);
         }
       },
@@ -208,9 +208,9 @@ pub function lower_defers_prepass_module(mod: ast.Module, funcs: ast.FuncDecl[])
   let out_funcs: ast.FuncDecl[] = [];
   let needed: string[] = [];
   let i = 0;
-  while (i < funcs.len()) {
+  while i < funcs.len() {
     let f = funcs[i];
-    if (!has_res || f.import_iface.len() > 0) {
+    if !has_res || f.import_iface.len() > 0 {
       out_funcs = out_funcs.append(f);
       i += 1;
       continue;

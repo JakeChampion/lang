@@ -922,7 +922,7 @@ to smallest. Status pending unless marked.
 - **`match` as an expression — shipped.** Concrete shape:
 
   ```
-  let m = match (o) {
+  let m = match o {
       Some(x) => x + 1,
       None    => 0
   };
@@ -1552,7 +1552,7 @@ function port(): i32 <io, suspend> {
 
 // Handler — may throw BadRequest, may IO.
 function handle(req: HttpRequest): HttpResponse <io, throws[BadRequest]> {
-    if (req.method != "POST") {
+    if req.method != "POST" {
         throw BadRequest("method not allowed");
     }
     let body = read_body(req);  // <io, suspend> bubbles up

@@ -94,7 +94,7 @@ function __dec_times(own limbs: u64[], f: u64): u64[] {
     limbs = limbs.with(i, v % 1000000000u64);
     carry = v / 1000000000u64;
   }
-  while (carry > 0u64) {
+  while carry > 0u64 {
     limbs = limbs.append(carry % 1000000000u64);
     carry /= 1000000000u64;
   }
@@ -116,12 +116,12 @@ function __dec_scale(own limbs: u64[], base: u64, step: u64, per: i32, n: i32): 
 // The digits of `limbs`, the first digit first, with no zero before them.
 function __dec_digits(limbs: u64[]): u8[] {
   let top = limbs.len() - 1;
-  while (top > 0 && limbs[top] == 0u64) {
+  while top > 0 && limbs[top] == 0u64 {
     top -= 1;
   }
   let lead = 1;
   let t = limbs[top];
-  while (t >= 10u64) {
+  while t >= 10u64 {
     t /= 10u64;
     lead += 1;
   }
@@ -129,7 +129,7 @@ function __dec_digits(limbs: u64[]): u8[] {
   let pos = buf.len() - 1;
   for i in 0..top + 1 {
     let v = limbs[i];
-    let width = if (i == top) { lead } else { 9 };
+    let width = if i == top { lead } else { 9 };
     for d in 0..width {
       buf = buf.with(pos, 48u8 + (v % 10u64) as u8);
       v /= 10u64;
@@ -896,7 +896,7 @@ function _db_mul192_lo(x: u64, chi: u64, clo: u64): u64 {
 <<8 function _db_mul192_hi(x: u64, chi: u64, clo: u64): u64>>=
 function _db_mul192_hi(x: u64, chi: u64, clo: u64): u64 {
   let hi = _db_mul_hi(x, chi);
-  if (_db_mul192_lo(x, chi, clo) < x * chi) {  // carry out of the low half
+  if _db_mul192_lo(x, chi, clo) < x * chi {  // carry out of the low half
     hi += 1 as u64;
   }
   return hi;
@@ -917,7 +917,7 @@ function _db_parity64(two_f: u64, chi: u64, clo: u64, beta: i32): i32 {
   let lo = two_f * clo;
   let back = (64 - beta) as u64;
   let flags = (hi >> back & 1 as u64) as i32;
-  if ((hi << beta as u64 | lo >> back) == 0 as u64) {
+  if (hi << beta as u64 | lo >> back) == 0 as u64 {
     flags += 2;
   }
   return flags;
@@ -933,7 +933,7 @@ function _db_parity64(two_f: u64, chi: u64, clo: u64, beta: i32): i32 {
 ```fern
 <<10 function _db_rtz(sig: u64, exp: i32): (i64, i32)>>=
 function _db_rtz(sig: u64, exp: i32): (i64, i32) {
-  while (sig != 0 as u64 && sig % (10 as u64) == 0 as u64) {
+  while sig != 0 as u64 && sig % (10 as u64) == 0 as u64 {
     sig /= 10 as u64;
     exp += 1;
   }
@@ -958,10 +958,10 @@ function __db_shortest64(n: f64): (i64, i32) {
   // case exactly when the significand is even (round-half-to-even).
   let closed = (bits & 1 as u64) == 0 as u64;
   let be = -1074;
-  if (ebits != 0) {
+  if ebits != 0 {
     be = ebits - 1075;
     // A power of two has a shorter interval on its left side.
-    if (two_fc == 0 as u64) {
+    if two_fc == 0 as u64 {
       return __db_shorter64(be);
     }
     two_fc |= 9007199254740992 as u64;  // implicit bit, << 1
@@ -985,21 +985,21 @@ function __db_shortest64(n: f64): (i64, i32) {
   // Step 2: try the larger divisor. Falling through to the return means the
   // shorter significand is in the interval; every other path drops to step 3.
   let smaller = false;
-  if (r < deltai) {
-    if (r == 0 as u64 && z_int && !closed) {
+  if r < deltai {
+    if r == 0 as u64 && z_int && !closed {
       sig -= 1 as u64;
       r = 1000 as u64;
       smaller = true;
     }
-  } else if (r > deltai) {
+  } else if r > deltai {
     smaller = true;
   } else {
     let xp = _db_parity64(two_fc - 1 as u64, chi, clo, beta);
-    if (!((xp & 1) != 0 || (xp & 2) != 0 && closed)) {
+    if !((xp & 1) != 0 || (xp & 2) != 0 && closed) {
       smaller = true;
     }
   }
-  if (!smaller) {
+  if !smaller {
     return _db_rtz(sig, mk + 3);
   }
 
@@ -1012,11 +1012,11 @@ function __db_shortest64(n: f64): (i64, i32) {
   let approx = (dist & 1 as u64) != 0 as u64;
   let divisible = dist % (100 as u64) == 0 as u64;
   sig += dist / (100 as u64);
-  if (divisible) {
+  if divisible {
     let yp = _db_parity64(two_fc, chi, clo, beta);
-    if ((yp & 1) != 0 != approx) {
+    if (yp & 1) != 0 != approx {
       sig -= 1 as u64;
-    } else if (sig % (2 as u64) != 0 as u64 && (yp & 2) != 0) {
+    } else if sig % (2 as u64) != 0 as u64 && (yp & 2) != 0 {
       sig -= 1 as u64;
     }
   }
@@ -1042,20 +1042,20 @@ function __db_shorter64(be: i32): (i64, i32) {
   let sh = (11 - beta) as u64;
   let xi = chi - (chi >> 54 as u64) >> sh;
   let zi = chi + (chi >> 53 as u64) >> sh;
-  if (!(be >= 2 && be <= 3)) {
+  if !(be >= 2 && be <= 3) {
     xi = xi + 1 as u64;
   }
 
   let sig = zi / (10 as u64);
-  if (sig * (10 as u64) >= xi) {
+  if sig * (10 as u64) >= xi {
     return _db_rtz(sig, mk + 1);
   }
 
   sig = ((chi >> (10 - beta) as u64) + 1 as u64) / (2 as u64);
   // be == -77 is the only binary exponent where the rounded-up y can tie.
-  if (sig % (2 as u64) != 0 as u64 && be == -77) {
+  if sig % (2 as u64) != 0 as u64 && be == -77 {
     sig = sig - 1 as u64;
-  } else if (sig < xi) {
+  } else if sig < xi {
     sig = sig + 1 as u64;
   }
   return (sig as i64, mk);
@@ -1075,9 +1075,9 @@ function __db_shortest32(n: f32): (i64, i32) {
   let two_fc = (bits & 8388607 as u64) << 1 as u64;
   let closed = (bits & 1 as u64) == 0 as u64;
   let be = -149;
-  if (ebits != 0) {
+  if ebits != 0 {
     be = ebits - 150;
-    if (two_fc == 0 as u64) {
+    if two_fc == 0 as u64 {
       return __db_shorter32(be);
     }
     two_fc = two_fc | 16777216 as u64;  // implicit bit, << 1
@@ -1099,21 +1099,21 @@ function __db_shortest32(n: f32): (i64, i32) {
   let r = zi - 100 as u64 * sig;
 
   let smaller = false;
-  if (r < deltai) {
-    if (r == 0 as u64 && z_int && !closed) {
+  if r < deltai {
+    if r == 0 as u64 && z_int && !closed {
       sig = sig - 1 as u64;
       r = 100 as u64;
       smaller = true;
     }
-  } else if (r > deltai) {
+  } else if r > deltai {
     smaller = true;
   } else {
     let xp = _db_parity32(two_fc - 1 as u64, c, beta);
-    if (!((xp & 1) != 0 || (xp & 2) != 0 && closed)) {
+    if !((xp & 1) != 0 || (xp & 2) != 0 && closed) {
       smaller = true;
     }
   }
-  if (!smaller) {
+  if !smaller {
     return _db_rtz(sig, mk + 2);
   }
 
@@ -1124,11 +1124,11 @@ function __db_shortest32(n: f32): (i64, i32) {
   let approx = (dist & 1 as u64) == 0 as u64;
   let divisible = dist % (10 as u64) == 0 as u64;
   sig = sig + dist / (10 as u64);
-  if (divisible) {
+  if divisible {
     let yp = _db_parity32(two_fc, c, beta);
-    if ((yp & 1) != 0 != approx) {
+    if (yp & 1) != 0 != approx {
       sig = sig - 1 as u64;
-    } else if (sig % (2 as u64) != 0 as u64 && (yp & 2) != 0) {
+    } else if sig % (2 as u64) != 0 as u64 && (yp & 2) != 0 {
       sig = sig - 1 as u64;
     }
   }
@@ -1146,7 +1146,7 @@ function __db_shortest32(n: f32): (i64, i32) {
 function _db_parity32(two_f: u64, c: u64, beta: i32): i32 {
   let r = two_f * c;
   let flags = (r >> (64 - beta) as u64 & 1 as u64) as i32;
-  if ((r >> (32 - beta) as u64 & 4294967295 as u64) == 0 as u64) {
+  if (r >> (32 - beta) as u64 & 4294967295 as u64) == 0 as u64 {
     flags += 2;
   }
   return flags;
@@ -1166,19 +1166,19 @@ function __db_shorter32(be: i32): (i64, i32) {
   let sh = (40 - beta) as u64;
   let xi = c - (c >> 25 as u64) >> sh;
   let zi = c + (c >> 24 as u64) >> sh;
-  if (!(be >= 2 && be <= 3)) {
+  if !(be >= 2 && be <= 3) {
     xi = xi + 1 as u64;
   }
 
   let sig = zi / (10 as u64);
-  if (sig * (10 as u64) >= xi) {
+  if sig * (10 as u64) >= xi {
     return _db_rtz(sig, mk + 1);
   }
 
   sig = ((c >> (39 - beta) as u64) + 1 as u64) / (2 as u64);
-  if (sig % (2 as u64) != 0 as u64 && be == -35) {
+  if sig % (2 as u64) != 0 as u64 && be == -35 {
     sig = sig - 1 as u64;
-  } else if (sig < xi) {
+  } else if sig < xi {
     sig = sig + 1 as u64;
   }
   return (sig as i64, mk);
@@ -1196,32 +1196,32 @@ function __db_shorter32(be: i32): (i64, i32) {
 <<16 function __float_fmt_sci(sig: string, msd: i32): string>>=
 function __float_fmt_sci(sig: string, msd: i32): string {
   let nd = sig.len();
-  if (msd < 0 - 4 || msd >= 21) {
+  if msd < 0 - 4 || msd >= 21 {
     // scientific: d[.ddd]e±XX
     let out = "" + slice_unchecked(sig, 0, 1);
-    if (nd > 1) {
+    if nd > 1 {
       out = out + "." + slice_unchecked(sig, 1, nd);
     }
-    if (msd < 0) {
+    if msd < 0 {
       return out + "e-" + int.int_to_string(0 - msd);
     }
     return out + "e+" + int.int_to_string(msd);
   }
-  if (msd < 0) {
+  if msd < 0 {
     // 0.000sig
     let z = "";
     let i = 0;
-    while (i < 0 - msd - 1) {
+    while i < 0 - msd - 1 {
       z += "0";
       i += 1;
     }
     return "0." + z + sig;
   }
-  if (msd + 1 >= nd) {
+  if msd + 1 >= nd {
     // integer, pad trailing zeros
     let z2 = "";
     let i2 = 0;
-    while (i2 < msd + 1 - nd) {
+    while i2 < msd + 1 - nd {
       z2 += "0";
       i2 += 1;
     }
@@ -1251,18 +1251,18 @@ function __float_render(out: string, sig: i64, exp: i32): string {
 ```fern
 <<18 pub(package) function __primitive_f64_to_string(n: f64): string>>=
 pub(package) function __primitive_f64_to_string(n: f64): string {
-  if (n != n) {
+  if n != n {
     return "NaN";
   }
   let out = "";
-  if (n < 0.0) {
+  if n < 0.0 {
     out = "-";
     n = 0.0 - n;
   }
-  if (n != 0.0 && n * 2.0 == n) {
+  if n != 0.0 && n * 2.0 == n {
     return out + "Inf";
   }
-  if (n == 0.0) {
+  if n == 0.0 {
     return out + "0";
   }
   let d: (i64, i32) = __db_shortest64(n);
@@ -1280,18 +1280,18 @@ pub(package) function __primitive_f64_to_string(n: f64): string {
 ```fern
 <<19 pub(package) function __primitive_f32_to_string(n: f32): string>>=
 pub(package) function __primitive_f32_to_string(n: f32): string {
-  if (n != n) {
+  if n != n {
     return "NaN";
   }
   let out = "";
-  if (n < 0.0) {
+  if n < 0.0 {
     out = "-";
     n = 0.0 - n;
   }
-  if (n != 0.0 && n * 2.0 == n) {
+  if n != 0.0 && n * 2.0 == n {
     return out + "Inf";
   }
-  if (n == 0.0) {
+  if n == 0.0 {
     return out + "0";
   }
   let d: (i64, i32) = __db_shortest32(n);
@@ -1310,10 +1310,10 @@ pub(package) function __primitive_f32_to_string(n: f32): string {
 ```fern
 <<20 pub(package) function shortest_digits64(n: f64): (i64, i32)>>=
 pub(package) function shortest_digits64(n: f64): (i64, i32) {
-  if (n != n || n == 0.0 || n * 2.0 == n) {
+  if n != n || n == 0.0 || n * 2.0 == n {
     return (0 as i64, 0);
   }
-  if (n < 0.0) {
+  if n < 0.0 {
     n = 0.0 - n;
   }
   return __db_trim(__db_shortest64(n));
@@ -1325,10 +1325,10 @@ pub(package) function shortest_digits64(n: f64): (i64, i32) {
 ```fern
 <<21 pub(package) function shortest_digits32(n: f32): (i64, i32)>>=
 pub(package) function shortest_digits32(n: f32): (i64, i32) {
-  if (n != n || n == 0.0 || n * 2.0 == n) {
+  if n != n || n == 0.0 || n * 2.0 == n {
     return (0 as i64, 0);
   }
-  if (n < 0.0) {
+  if n < 0.0 {
     n = 0.0 - n;
   }
   return __db_trim(__db_shortest32(n));
@@ -1375,11 +1375,11 @@ pub(package) function pow10_log2(k: i32): i32 {
 <<25 function __db_trim(d: (i64, i32)): (i64, i32)>>=
 function __db_trim(d: (i64, i32)): (i64, i32) {
   let sig = d.0;
-  if (sig % (10 as i64) != 0 as i64) {
+  if sig % (10 as i64) != 0 as i64 {
     return d;
   }
   let exp = d.1;
-  while (sig % (10 as i64) == 0 as i64) {
+  while sig % (10 as i64) == 0 as i64 {
     sig /= 10 as i64;
     exp += 1;
   }
@@ -1401,18 +1401,18 @@ function __db_trim(d: (i64, i32)): (i64, i32) {
 ```fern
 <<26 pub(package) function fixed(n: f64, prec: i32): string>>=
 pub(package) function fixed(n: f64, prec: i32): string {
-  if (n != n) {
+  if n != n {
     return "NaN";
   }
   let sign = "";
-  if (n < 0.0) {
+  if n < 0.0 {
     sign = "-";
     n = 0.0 - n;
   }
-  if (n != 0.0 && n * 2.0 == n) {
+  if n != 0.0 && n * 2.0 == n {
     return sign + "Inf";
   }
-  if (prec < 0) {
+  if prec < 0 {
     prec = 0;
   }
   // n is m * 2^e.
@@ -1420,11 +1420,11 @@ pub(package) function fixed(n: f64, prec: i32): string {
   let be = (bits >> 52u64 & 2047u64) as i32;
   let m = bits & 4503599627370495u64;
   let e = -1074;
-  if (be > 0) {
+  if be > 0 {
     m |= 4503599627370496u64;
     e = be - 1075;
   }
-  while (e < 0 && m % 2u64 == 0u64) {
+  while e < 0 && m % 2u64 == 0u64 {
     m /= 2u64;
     e += 1;
   }
@@ -1432,7 +1432,7 @@ pub(package) function fixed(n: f64, prec: i32): string {
   // m * 2^e for an integer, and m * 5^k for m / 2^k.
   let limbs: u64[] = [m % 1000000000u64, m / 1000000000u64];
   let k = 0;
-  if (e >= 0) {
+  if e >= 0 {
     limbs = __dec_scale(limbs, 2u64, 536870912u64, 29, e);
   } else {
     k = -e;
@@ -1440,18 +1440,18 @@ pub(package) function fixed(n: f64, prec: i32): string {
   }
   let digits = __dec_digits(limbs);
   // `kept` holds the integer digits and the first `shown` fraction digits.
-  let zeros = if (digits.len() <= k) { k + 1 - digits.len() } else { 0 };
-  let shown = if (prec < k) { prec } else { k };
+  let zeros = if digits.len() <= k { k + 1 - digits.len() } else { 0 };
+  let shown = if prec < k { prec } else { k };
   let keep = zeros + digits.len() - k + shown;
   let cut = keep - zeros;
   let up = shown < k && cut >= 0 && digits[cut] >= 53u8;
   let kept = __alloc_u8(keep);
   for i in 0..keep {
-    kept = kept.with(i, if (i < zeros) { 48u8 } else { digits[i - zeros] });
+    kept = kept.with(i, if i < zeros { 48u8 } else { digits[i - zeros] });
   }
   let at = keep - 1;
-  while (up && at >= 0) {
-    if (kept[at] == 57u8) {
+  while up && at >= 0 {
+    if kept[at] == 57u8 {
       kept = kept.with(at, 48u8);
       at -= 1;
     } else {
@@ -1460,26 +1460,26 @@ pub(package) function fixed(n: f64, prec: i32): string {
     }
   }
   let whole = keep - shown;
-  let size = keep + (if (up) { 1 } else { 0 }) + (if (prec > 0) { 1 + prec - shown } else { 0 });
+  let size = keep + (if up { 1 } else { 0 }) + (if prec > 0 { 1 + prec - shown } else { 0 });
   let out = __alloc_u8(size);
   let pos = 0;
-  if (up) {
+  if up {
     out = out.with(0, 49u8);
     pos = 1;
   }
   for i in 0..keep {
-    if (i == whole) {
+    if i == whole {
       out = out.with(pos, 46u8);
       pos += 1;
     }
     out = out.with(pos, kept[i]);
     pos += 1;
   }
-  if (prec > 0 && shown == 0) {
+  if prec > 0 && shown == 0 {
     out = out.with(pos, 46u8);
     pos += 1;
   }
-  while (pos < size) {
+  while pos < size {
     out = out.with(pos, 48u8);
     pos += 1;
   }

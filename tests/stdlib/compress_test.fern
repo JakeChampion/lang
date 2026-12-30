@@ -71,7 +71,7 @@ function lzma2_of_xz(): u8[] {
 
 function test_lzma2_with_no_container(): test.TestOutcome {
   let raw = lzma2_of_xz();
-  let error = (r: Result[u8[], xz.XzError]): string => match (r) { Ok(_) => "ok", Err(e) => e.message() };
+  let error = (r: Result[u8[], xz.XzError]): string => match r { Ok(_) => "ok", Err(e) => e.message() };
   let got = [
     text(xz.decompress_lzma2(raw).unwrap_or([])), error(xz.decompress_lzma2(cut(raw, 19))), error(xz.decompress_lzma2(cut(raw, 10))),
     error(xz.decompress_lzma2_with_limit(raw, 23)), error(xz.decompress_lzma2_with_limit(raw, 24)),
@@ -81,11 +81,11 @@ function test_lzma2_with_no_container(): test.TestOutcome {
 
 function bz_error(input: u8[]): string {
   let d = bzip2.decode(input);
-  return text(d.out) + "|" + match (d.error) { Some(e) => e.message(), None => "ok" };
+  return text(d.out) + "|" + match d.error { Some(e) => e.message(), None => "ok" };
 }
 
 function xz_error(d: xz.Decoded): string {
-  return text(d.out) + "|" + match (d.error) { Some(e) => e.message(), None => "ok" };
+  return text(d.out) + "|" + match d.error { Some(e) => e.message(), None => "ok" };
 }
 
 function test_errors(): test.TestOutcome {
@@ -94,9 +94,9 @@ function test_errors(): test.TestOutcome {
     bz_error([]), bz_error([66u8, 90u8, 104u8]), bz_error(BZ2.concat([66u8])), bz_error(BZ2.concat([66u8, 90u8, 104u8])), bz_error(BZ2.concat([66u8, 90u8, 105u8])),
     bz_error(BZ2.concat([66u8, 90u8, 104u8, 57u8])), bz_error(BZ2.concat([66u8, 90u8, 104u8, 48u8])),
     xz_error(xz.decode_xz([1u8, 2u8, 3u8, 4u8, 5u8, 6u8])), xz_error(xz.decode_xz(cut(XZ, 40))), xz_error(xz.decode_xz(flipped(XZ, 56))),
-    xz_error(xz.decode_lzma(cut(LZMA, 20))), match (lzw.decompress([31u8, 157u8, 144u8, 200u8, 3u8])) { Ok(_) => "ok", Err(e) => e.message() },
-    match (lzw.decompress([31u8, 139u8, 8u8])) { Ok(_) => "ok", Err(e) => e.message() },
-    match (lz4.decompress(cut(LZ4, 30))) { Ok(_) => "ok", Err(e) => e.message() },
+    xz_error(xz.decode_lzma(cut(LZMA, 20))), match lzw.decompress([31u8, 157u8, 144u8, 200u8, 3u8]) { Ok(_) => "ok", Err(e) => e.message() },
+    match lzw.decompress([31u8, 139u8, 8u8]) { Ok(_) => "ok", Err(e) => e.message() },
+    match lz4.decompress(cut(LZ4, 30)) { Ok(_) => "ok", Err(e) => e.message() },
   ];
   let cut_short = "compressed file ends unexpectedly";
   return test.assert_eq_array(got, [
@@ -121,11 +121,11 @@ function test_limits(): test.TestOutcome {
     let a = xz.decode_lzma_with_limit(LZMA, limit);
     let z = lzw.decode_with_limit(Z, limit);
     let f = lz4.decode_with_limit(LZ4, limit);
-    got = got.append(report(b.out, match (b.error) { Some(e) => e.message(), None => "ok" }));
+    got = got.append(report(b.out, match b.error { Some(e) => e.message(), None => "ok" }));
     got = got.append(xz_error(x));
     got = got.append(xz_error(a));
-    got = got.append(report(z.out, match (z.error) { Some(e) => e.message(), None => "ok" }));
-    got = got.append(report(f.out, match (f.error) { Some(e) => e.message(), None => "ok" }));
+    got = got.append(report(z.out, match z.error { Some(e) => e.message(), None => "ok" }));
+    got = got.append(report(f.out, match f.error { Some(e) => e.message(), None => "ok" }));
   }
   let most = "hello hello hello hello";
   let memory = "Memory usage limit reached";
@@ -134,10 +134,10 @@ function test_limits(): test.TestOutcome {
     most + "|" + over, most + "|" + memory, most + "|" + memory, most + "|" + over, most + "|" + over,
     HELLO + "|ok", HELLO + "|ok", HELLO + "|ok", HELLO + "|ok", HELLO + "|ok",
   ];
-  if (bzip2.decompress_with_limit(BZ2, 23).is_ok() || lz4.decompress_with_limit(LZ4, 23).is_ok() || lzw.decompress_with_limit(Z, 23).is_ok()) {
+  if bzip2.decompress_with_limit(BZ2, 23).is_ok() || lz4.decompress_with_limit(LZ4, 23).is_ok() || lzw.decompress_with_limit(Z, 23).is_ok() {
     return test.fail("decompress_with_limit gives bytes above the limit");
   }
-  if (xz.decompress_xz_with_limit(XZ, 23).is_ok() || xz.decompress_lzma_with_limit(LZMA, 23).is_ok()) {
+  if xz.decompress_xz_with_limit(XZ, 23).is_ok() || xz.decompress_lzma_with_limit(LZMA, 23).is_ok() {
     return test.fail("the xz decompress_with_limit gives bytes above the limit");
   }
   return test.assert_eq_array(got, want);
@@ -155,8 +155,8 @@ function test_hostile_counts(): test.TestOutcome {
   let wide = LZMA.with(5, 3u8).with(6, 0u8).with(7, 0u8).with(8, 0u8).with(9, 1u8).with(10, 0u8).with(11, 0u8).with(12, 0u8);
   let got = [
     bz_error(selector),
-    match (lz4.decompress(sized)) { Ok(_) => "ok", Err(e) => e.message() },
-    match (lz4.decompress(stored)) { Ok(_) => "ok", Err(e) => e.message() },
+    match lz4.decompress(sized) { Ok(_) => "ok", Err(e) => e.message() },
+    match lz4.decompress(stored) { Ok(_) => "ok", Err(e) => e.message() },
     xz_error(xz.decode_lzma(wide)),
   ];
   return test.assert_eq_array(got, ["|data integrity error when decompressing", "unexpected end of input", "unexpected end of input", HELLO + "|ok"]);

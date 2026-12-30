@@ -149,11 +149,11 @@ function no_funcname(): Funcname {
 
 function builtin_of(name: string): Option[Funcname] {
   for b in builtins() {
-    if (b.name == name) {
+    if b.name == name {
       return Some(Funcname { given: true, pattern: b.pattern, extended: true, icase: b.icase });
     }
   }
-  if (name == "default") {
+  if name == "default" {
     return Some(no_funcname());
   }
   return None;
@@ -163,7 +163,7 @@ function builtin_of(name: string): Option[Funcname] {
 // git stops at it when it reads the configuration (`userdiff_config`).
 pub function bad_entry(c: config.Config): Option[config.Entry] {
   for e in c.entries {
-    if (bad_setting(e)) {
+    if bad_setting(e) {
       return Some(e);
     }
   }
@@ -171,15 +171,15 @@ pub function bad_entry(c: config.Config): Option[config.Entry] {
 }
 
 pub function bad_setting(e: config.Entry): bool {
-  if (!e.name.starts_with("diff.")) {
+  if !e.name.starts_with("diff.") {
     return false;
   }
   let dot = e.name.last_index_of(".").unwrap_or(0);
-  if (dot <= 5) {
+  if dot <= 5 {
     return false;
   }
   let key = slice_unchecked(e.name, dot + 1, e.name.len());
-  if (key == "binary" && e.maybe_bool() < 0 && e.value.to_ascii_lower() != "auto") {
+  if key == "binary" && e.maybe_bool() < 0 && e.value.to_ascii_lower() != "auto" {
     return true;
   }
   return e.bare && (key == "funcname" || key == "xfuncname" || key == "textconv" || key == "wordregex" || key == "command" || key == "algorithm");
@@ -197,30 +197,30 @@ pub function from_config(c: config.Config): Drivers {
   let words: Map[string, string] = Map { };
   let binary: Map[string, i32] = Map { };
   for e in c.entries {
-    if (!e.name.starts_with("diff.")) {
+    if !e.name.starts_with("diff.") {
       continue;
     }
     let Some(dot) = e.name.last_index_of(".") else {
       continue;
     };
-    if (dot <= 5) {
+    if dot <= 5 {
       continue;
     }
     let name = slice_unchecked(e.name, 5, dot).to_owned();
     let key = slice_unchecked(e.name, dot + 1, e.name.len());
-    let known = match (user.get(name)) {
+    let known = match user.get(name) {
       Some(f) => f,
       None => builtin_of(name).unwrap_or(no_funcname()),
     };
-    if (key == "funcname") {
+    if key == "funcname" {
       known = Funcname { given: true, pattern: e.value, extended: false, icase: false };
-    } else if (key == "xfuncname") {
+    } else if key == "xfuncname" {
       known = Funcname { given: true, pattern: e.value, extended: true, icase: false };
     }
-    if (key == "binary") {
+    if key == "binary" {
       binary = binary.insert(name, e.maybe_bool());
     }
-    if (key == "wordregex") {
+    if key == "wordregex" {
       words = words.insert(name, e.value);
     }
     user = user.insert(name, known);
@@ -233,20 +233,20 @@ pub function from_config(c: config.Config): Drivers {
 // on its first lookup, after the configuration has been read.
 pub function (d: Drivers) word_pattern(attrs: attr.Attrs[], path: string, regular: bool, utf8: bool): Option[u8[]] {
   let name = "default";
-  if (regular && attrs.len() > 0) {
+  if regular && attrs.len() > 0 {
     name = attr.value_of(attrs[0], path, "diff");
-    if (name == attr.SET || name == attr.UNSET) {
+    if name == attr.SET || name == attr.UNSET {
       return None;
     }
     for b in builtins() {
-      if (b.name == name) {
-        if (!utf8) {
+      if b.name == name {
+        if !utf8 {
           if let Some(word) = d.words.get(name) {
             return Some(word.bytes());
           }
         }
         let pattern = (b.words + "|[^[:space:]]").bytes();
-        if (!utf8) {
+        if !utf8 {
           // A leading UTF-8 byte and its continuations form one word
           // even when the regex engine matches individual bytes.
           pattern = pattern.concat([b'|', b'[', 0xc0u8, b'-', 0xffu8, b']', b'[', 0x80u8, b'-', 0xbfu8, b']', b'+']);
@@ -254,7 +254,7 @@ pub function (d: Drivers) word_pattern(attrs: attr.Attrs[], path: string, regula
         return Some(pattern);
       }
     }
-    if (!d.user.contains(name)) {
+    if !d.user.contains(name) {
       name = "default";
     }
   }
@@ -263,7 +263,7 @@ pub function (d: Drivers) word_pattern(attrs: attr.Attrs[], path: string, regula
 
 // The driver with the name `name`, or None: `userdiff_find_by_name`.
 pub function (d: Drivers) by_name(name: string): Option[Funcname] {
-  return match (d.user.get(name)) {
+  return match d.user.get(name) {
     Some(f) => Some(f),
     None => builtin_of(name),
   };
@@ -273,22 +273,22 @@ pub function (d: Drivers) by_name(name: string): Option[Funcname] {
 // `diff` or names a driver that does not exist: `userdiff_find_by_path`.
 // The attribute with no value, and `-diff`, give a driver with no regex.
 function (d: Drivers) by_path(attrs: attr.Attrs[], path: string): Option[Funcname] {
-  if (attrs.len() == 0) {
+  if attrs.len() == 0 {
     return None;
   }
   let v = attr.value_of(attrs[0], path, "diff");
-  if (v == attr.UNSPECIFIED) {
+  if v == attr.UNSPECIFIED {
     return None;
   }
-  if (v == attr.SET || v == attr.UNSET) {
+  if v == attr.SET || v == attr.UNSET {
     return Some(no_funcname());
   }
   return d.by_name(v);
 }
 
 function with_pattern(f: Option[Funcname]): Option[Funcname] {
-  return match (f) {
-    Some(found) => if (found.given) { Some(found) } else { None },
+  return match f {
+    Some(found) => if found.given { Some(found) } else { None },
     None => None,
   };
 }
@@ -297,23 +297,23 @@ function with_pattern(f: Option[Funcname]): Option[Funcname] {
 // files and paths without a known driver use the default driver's setting.
 pub function (d: Drivers) binary_mode(attrs: attr.Attrs[], path: string, regular: bool): i32 {
   let fallback = d.binary.get_or("default", -1);
-  if (!regular || attrs.len() == 0) {
+  if !regular || attrs.len() == 0 {
     return fallback;
   }
   let name = attr.value_of(attrs[0], path, "diff");
-  if (name == attr.SET) {
+  if name == attr.SET {
     return 0;
   }
-  if (name == attr.UNSET) {
+  if name == attr.UNSET {
     return 1;
   }
-  if (name == attr.UNSPECIFIED) {
+  if name == attr.UNSPECIFIED {
     return fallback;
   }
   if let Some(setting) = d.binary.get(name) {
     return setting;
   }
-  if (fallback >= 0 && d.by_name(name).is_some()) {
+  if fallback >= 0 && d.by_name(name).is_some() {
     return -1;
   }
   return fallback;
@@ -323,7 +323,7 @@ pub function (d: Drivers) binary_mode(attrs: attr.Attrs[], path: string, regular
 // default rule of git: `diff_funcname_pattern`. A path with no driver has
 // the driver `default`, which the configuration can give a regex.
 pub function (d: Drivers) for_hunks(attrs: attr.Attrs[], path: string): Option[Funcname] {
-  return with_pattern(match (d.by_path(attrs, path)) {
+  return with_pattern(match d.by_path(attrs, path) {
     Some(f) => Some(f),
     None => d.by_name("default"),
   });
@@ -350,12 +350,12 @@ pub function finder_of(f: Funcname): Finder {
   for i in 0..lines.len() {
     let line = lines[i];
     let negate = line.starts_with("!");
-    if (negate && i == lines.len() - 1) {
+    if negate && i == lines.len() - 1 {
       return Finder { regs: [], died: "Last expression must not be negated: " + line };
     }
-    let expression = if (negate) { slice_unchecked(line, 1, line.len()).to_owned() } else { line };
+    let expression = if negate { slice_unchecked(line, 1, line.len()).to_owned() } else { line };
     let re = bre.bre_compile_syntax(expression, syntax);
-    if (re.err.len() > 0) {
+    if re.err.len() > 0 {
       return Finder { regs: [], died: "Invalid regexp to look for hunk header: " + expression };
     }
     regs = regs.append(Reg { re: re, negate: negate });
@@ -374,22 +374,22 @@ function is_space(b: u8): bool {
 // the first regex that matches refuses the line.
 pub function (f: Finder) find(data: u8[], s: i32, e_in: i32, cap: i32): (i32, i32) {
   let e = e_in;
-  if (e > s && data[e - 1] == b'\n') {
-    e -= if (e - 1 > s && data[e - 2] == b'\r') { 2 } else { 1 };
+  if e > s && data[e - 1] == b'\n' {
+    e -= if e - 1 > s && data[e - 2] == b'\r' { 2 } else { 1 };
   }
   let line = array.slice(data, s, e);
   for r in f.regs {
     let m = r.re.search_groups_bytes(line, 0, line.len());
-    if (!m.matched) {
+    if !m.matched {
       continue;
     }
-    if (r.negate) {
+    if r.negate {
       return (-1, -1);
     }
-    let g = if (m.starts.len() > 1 && m.starts[1] >= 0) { 1 } else { 0 };
+    let g = if m.starts.len() > 1 && m.starts[1] >= 0 { 1 } else { 0 };
     let from = s + m.starts[g];
     let n = (m.ends[g] - m.starts[g]).min(cap);
-    while (n > 0 && is_space(data[from + n - 1])) {
+    while n > 0 && is_space(data[from + n - 1]) {
       n -= 1;
     }
     return (from, from + n);

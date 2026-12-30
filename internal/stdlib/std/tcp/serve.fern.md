@@ -82,7 +82,7 @@ pub function (s: Server) step(now: i64): Server {
   let (polled, events) = s.listener.poll(now);
   s = Server { ...s, listener: polled };
   for e in events {
-    match (e) {
+    match e {
       Accepted(id) => {
         s = Server { ...s, conns: s.conns.with(id.slot, idle()) };
       },
@@ -122,8 +122,8 @@ function (s: Server) take(id: tcp.ConnectionId, bytes: u8[]): Server {
   let continued = c.continued;
   let requests = c.requests;
   let open = true;
-  while (open) {
-    match (http.parse_request_framed_from(buf, from, s.limits, http.framed_none())) {
+  while open {
+    match http.parse_request_framed_from(buf, from, s.limits, http.framed_none()) {
       Complete(f) => {
         s = s.answer(id, f);
         from += f.len;
@@ -135,7 +135,7 @@ function (s: Server) take(id: tcp.ConnectionId, bytes: u8[]): Server {
         open = false;
       },
       Continue => {
-        if (!continued) {
+        if !continued {
           s = s.send(id, "HTTP/1.1 100 Continue\r\n\r\n".bytes());
           continued = true;
         }
@@ -157,7 +157,7 @@ function (s: Server) answer(id: tcp.ConnectionId, f: http.HttpFramed): Server {
   let response = s.handler(f.request);
   s = s.send(id, http.serialize_response_to_bytes(f.request.method, f.version, response, f.keep_alive));
   s = Server { ...s, answered: s.answered + 1 };
-  if (f.keep_alive) {
+  if f.keep_alive {
     return s;
   }
   return s.close(id);

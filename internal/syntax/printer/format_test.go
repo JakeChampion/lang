@@ -84,10 +84,10 @@ func TestFormatUnsignedLargeLiteral(t *testing.T) {
 // A cast is a postfix, so the parentheses around a prefix operand or a
 // negative literal stay: `-x as T` reads as `-(x as T)` (#14102).
 func TestFormatIfElseIndents(t *testing.T) {
-	got := formatSrc(t, `function f(n: i32): i32 { if (n == 0) { return 1; } else { return n; } }`)
+	got := formatSrc(t, `function f(n: i32): i32 { if n == 0 { return 1; } else { return n; } }`)
 	want := strings.Join([]string{
 		"function f(n: i32): i32 {",
-		"  if (n == 0) {",
+		"  if n == 0 {",
 		"    return 1;",
 		"  } else {",
 		"    return n;",
@@ -108,7 +108,7 @@ function chain(flag: bool, box: Box): i32 {
     return v;
   } else if let Half(h) = box {
     return h;
-  } else if (flag) {
+  } else if flag {
     return 1;
   } else if let Empty = box {
     return 2;
@@ -141,14 +141,14 @@ func TestFormatKeepsValueElseIfChain(t *testing.T) {
 	const src = `enum Box { Full(i32), Half(i32), Empty }
 
 function chain(box: Box, n: i32): i32 {
-  let r: i32 = if let Full(v) = box { v } else if let Half(h) = box { h } else if (n > 1) { n } else { 0 };
-  let s: i32 = if (n > 1) { 1 } else if (n > 0) { 2 } else { 3 };
-  let w: i32 = if (n > 1) { 1 } else if let Half(h) = box { h } else { 3 };
+  let r: i32 = if let Full(v) = box { v } else if let Half(h) = box { h } else if n > 1 { n } else { 0 };
+  let s: i32 = if n > 1 { 1 } else if n > 0 { 2 } else { 3 };
+  let w: i32 = if n > 1 { 1 } else if let Half(h) = box { h } else { 3 };
   return r + s + w;
 }
 
 function nested(box: Box, n: i32): i32 {
-  let t: i32 = if (n > 1) { 1 } else { if (n > 0) { 2 } else { 3 } };
+  let t: i32 = if n > 1 { 1 } else { if n > 0 { 2 } else { 3 } };
   let u: i32 = if let Full(v) = box { v } else { if let Half(h) = box { h } else { 0 } };
   return t + u;
 }
@@ -306,7 +306,7 @@ func TestFormatKeepsOrPatterns(t *testing.T) {
 		{"three-way", "Col.R | Col.G | Col.B => {\n      return 1;\n    }"},
 		{"guarded", "Col.R | Col.G when n > 0 => {\n      return 1;\n    },\n    _ => {\n      return 2;\n    }"},
 	} {
-		src := "enum Col { R, G, B }\n\nfunction f(c: Col, n: i32): i32 {\n  match (c) {\n    " +
+		src := "enum Col { R, G, B }\n\nfunction f(c: Col, n: i32): i32 {\n  match c {\n    " +
 			tc.arms + "\n  }\n}\n"
 		if got := formatSrc(t, src); got != src {
 			t.Errorf("%s: formatted output differs from source\n--- got ---\n%s\n--- want ---\n%s", tc.name, got, src)
@@ -318,7 +318,7 @@ func TestFormatKeepsOrPatternsInExpressionForm(t *testing.T) {
 	src := `enum Col { R, G, B }
 
 function f(c: Col): i32 {
-  let v: i32 = match (c) { Col.R | Col.G => 1, Col.B => 2 };
+  let v: i32 = match c { Col.R | Col.G => 1, Col.B => 2 };
   return v;
 }
 `
@@ -330,9 +330,9 @@ function f(c: Col): i32 {
 func TestFormatKeepsLoopLabels(t *testing.T) {
 	src := `function f(a: i32[]): i32 {
   let t: i32 = 0;
-  outer: while (t < 10) {
+  outer: while t < 10 {
     inner: for i in 0..3 {
-      if (i == 2) {
+      if i == 2 {
         continue outer;
       }
       break inner;
@@ -354,7 +354,7 @@ func TestFormatIsIdempotent(t *testing.T) {
 	src := `struct Point { x: i32, y: i32 }
 function (p: Point) magnitude(): i32 { return p.x * p.x + p.y * p.y; }
 function factorial(n: i32, acc: i32): i32 {
-	if (n == 0) { return acc; }
+	if n == 0 { return acc; }
 	return factorial(n - 1, acc * n);
 }
 function main(): i32 {
@@ -369,33 +369,33 @@ function main(): i32 {
 }
 
 func TestFormatBlockExprBranches(t *testing.T) {
-	if got := formatSrc(t, `function f(a: i32, b: i32): i32 { return if (a < b) { a } else { b }; }`); !strings.Contains(got, "if (a < b) { a } else { b }") {
+	if got := formatSrc(t, `function f(a: i32, b: i32): i32 { return if a < b { a } else { b }; }`); !strings.Contains(got, "if a < b { a } else { b }") {
 		t.Errorf("single-expr if-branch changed:\n%s", got)
 	}
-	if got := formatSrc(t, `function f(e: i32): i32 { return if (e > 0) { let k = e + 1; k } else { 0 }; }`); !strings.Contains(got, "if (e > 0) { let k = e + 1; k } else { 0 }") {
+	if got := formatSrc(t, `function f(e: i32): i32 { return if e > 0 { let k = e + 1; k } else { 0 }; }`); !strings.Contains(got, "if e > 0 { let k = e + 1; k } else { 0 }") {
 		t.Errorf("block-expr if-branch mis-rendered:\n%s", got)
 	}
-	if got := formatSrc(t, `function f(tag: i32): i32 { return match (tag) { 0 => { let s = tag + 5; s }, _ => 99 }; }`); !strings.Contains(got, "0 => { let s = tag + 5; s }, _ => 99") {
+	if got := formatSrc(t, `function f(tag: i32): i32 { return match tag { 0 => { let s = tag + 5; s }, _ => 99 }; }`); !strings.Contains(got, "0 => { let s = tag + 5; s }, _ => 99") {
 		t.Errorf("block-expr match-arm mis-rendered:\n%s", got)
 	}
 }
 
 func TestFormatBlockExprBranchSpansLines(t *testing.T) {
 	src := `function f(c: bool): i32 {
-  let x: i32 = if (c) { let s = 0; while (s < 3) { s = s + 1; } s } else { 0 };
-  let y: i32 = match (c) { true => { { let q = 4; } 5 }, false => 0 };
+  let x: i32 = if c { let s = 0; while s < 3 { s = s + 1; } s } else { 0 };
+  let y: i32 = match c { true => { { let q = 4; } 5 }, false => 0 };
   return x + y;
 }
 `
 	want := `function f(c: bool): i32 {
-  let x: i32 = if (c) {
+  let x: i32 = if c {
     let s = 0;
-    while (s < 3) {
+    while s < 3 {
       s = s + 1;
     }
     s
   } else { 0 };
-  let y: i32 = match (c) {
+  let y: i32 = match c {
     true => {
       {
         let q = 4;
@@ -417,7 +417,7 @@ func TestFormatBlockExprBranchSpansLines(t *testing.T) {
 }
 
 func TestFormatMatchExprLiteralArm(t *testing.T) {
-	got := formatSrc(t, `function f(n: i32): i32 { return match (n) { 0 => 10, 1 => 20, _ => 30 }; }`)
+	got := formatSrc(t, `function f(n: i32): i32 { return match n { 0 => 10, 1 => 20, _ => 30 }; }`)
 	if !strings.Contains(got, "0 => 10, 1 => 20, _ => 30") {
 		t.Errorf("literal-pattern match-expr arm mis-rendered:\n%s", got)
 	}
@@ -429,17 +429,17 @@ func TestFormatMatchExprLiteralArm(t *testing.T) {
 func TestFormatRoundTripsThroughParser(t *testing.T) {
 	srcs := []string{
 		`function f(): i32 { return 1 + 2 * 3; }`,
-		`function f(a: i32, b: i32): i32 { return if (a < b) { a } else { b }; }`,
-		`function f(e: i32): i32 { return if (e > 0) { let k = e + 1; k } else { 0 }; }`,
-		`function f(tag: i32): i32 { return match (tag) { 0 => { let s = tag + 5; s }, _ => 99 }; }`,
+		`function f(a: i32, b: i32): i32 { return if a < b { a } else { b }; }`,
+		`function f(e: i32): i32 { return if e > 0 { let k = e + 1; k } else { 0 }; }`,
+		`function f(tag: i32): i32 { return match tag { 0 => { let s = tag + 5; s }, _ => 99 }; }`,
 		`function f(): i64 { return 42i64; }`,
 		`function f(): u8 { return 7u8; }`,
 		`function f(): f64 { return 1.5f64; }`,
 		`function f(s: string): bool { return s == "x"; }`,
 		`function f(): i32 { let a: i32[] = [1, 2, 3]; return a[1]; }`,
 		`function f(n: i32): i32 {
-			if (n == 0) { return 1; }
-			while (n > 0) { n = n - 1; }
+			if n == 0 { return 1; }
+			while n > 0 { n = n - 1; }
 			return n;
 		}`,
 		`struct P { x: i32, y: i32 }
@@ -885,12 +885,12 @@ func TestFormatLambdaArgumentRoundTrip(t *testing.T) {
 func TestFormatEnumAndMatchRoundTrip(t *testing.T) {
 	got := formatSrc(t, `pub enum Status { Ok, Err(string) }
 function f(s: Status): i32 {
-match (s) { Ok => { return 0; }, Err(msg) => { return msg.len(); } }
+match s { Ok => { return 0; }, Err(msg) => { return msg.len(); } }
 return 0;
 }`)
 	for _, want := range []string{
 		"pub enum Status { Ok, Err(string) }",
-		"match (s) {",
+		"match s {",
 		"Ok => {",
 		"Err(msg) => {",
 	} {
@@ -927,7 +927,7 @@ func TestFormatQualifiedVariantsRoundTrip(t *testing.T) {
 enum B { Foo(i32), Baz }
 function main(): i32 {
 	let a: A = A.Foo(11);
-	match (a) {
+	match a {
 		A.Foo(x) => { return x; },
 		A.Bar => { return 0; }
 	}
@@ -954,9 +954,9 @@ function main(): i32 {
 func TestFormatNestedQualifiedUnitVariants(t *testing.T) {
 	got := formatSrc(t, `enum A { Foo(i32), Bar }
 function f(r: Result[i32, A], k: i32): i32 {
-	match (r) { Err(A.Bar()) => { return 1; }, _ => {} }
-	match ((r, k)) { (Err(A.Bar), 1) => { return 2; }, _ => {} }
-	match ((A.Bar, k)) { (A.Bar(), 1) => { return 3; }, (Bar(), 2) => { return 4; }, _ => {} }
+	match r { Err(A.Bar()) => { return 1; }, _ => {} }
+	match (r, k) { (Err(A.Bar), 1) => { return 2; }, _ => {} }
+	match (A.Bar, k) { (A.Bar(), 1) => { return 3; }, (Bar(), 2) => { return 4; }, _ => {} }
 	return 0;
 }
 function main(): i32 { return f(Err(A.Bar), 1); }`)
@@ -1334,11 +1334,11 @@ func TestFormatKeepsArrowLambda(t *testing.T) {
 
 func TestFormatNegativeLiteralPattern(t *testing.T) {
 	for _, tc := range []struct{ name, src, want string }{
-		{"plain", `function f(n: i32): i32 { match (n) { -1 => { return 7; }, _ => { return 0; } } }`, "-1 =>"},
-		{"range", `function f(n: i32): i32 { match (n) { -3..0 => { return 7; }, _ => { return 0; } } }`, "-3..0 =>"},
-		{"or_alt", `function f(n: i32): i32 { match (n) { 1 | -3 => { return 7; }, _ => { return 0; } } }`, "-3 =>"},
-		{"float", `function f(n: f64): i32 { match (n) { -1.5 => { return 7; }, _ => { return 0; } } }`, "-1.5 =>"},
-		{"tuple_elem", `function f(t: (i32, i32)): i32 { match (t) { (-1, y) => { return 7; }, _ => { return 0; } } }`, "(-1, y) =>"},
+		{"plain", `function f(n: i32): i32 { match n { -1 => { return 7; }, _ => { return 0; } } }`, "-1 =>"},
+		{"range", `function f(n: i32): i32 { match n { -3..0 => { return 7; }, _ => { return 0; } } }`, "-3..0 =>"},
+		{"or_alt", `function f(n: i32): i32 { match n { 1 | -3 => { return 7; }, _ => { return 0; } } }`, "-3 =>"},
+		{"float", `function f(n: f64): i32 { match n { -1.5 => { return 7; }, _ => { return 0; } } }`, "-1.5 =>"},
+		{"tuple_elem", `function f(t: (i32, i32)): i32 { match t { (-1, y) => { return 7; }, _ => { return 0; } } }`, "(-1, y) =>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := formatSrc(t, tc.src)
@@ -1360,22 +1360,22 @@ func TestFormatKeepsNestedArmPatterns(t *testing.T) {
 	for _, tc := range []struct{ name, src, want string }{
 		{
 			name: "nested_payload",
-			src:  decls + "function f(o: Outer): i32 {\n match (o) { A(Ok2(n)) => { return n; }, A(Err2(n)) => { return 0 - n; }, _ => { return 0; } }\n}",
+			src:  decls + "function f(o: Outer): i32 {\n match o { A(Ok2(n)) => { return n; }, A(Err2(n)) => { return 0 - n; }, _ => { return 0; } }\n}",
 			want: "A(Ok2(n)) => {",
 		},
 		{
 			name: "literal_payload",
-			src:  decls + "function f(s: Sm): i32 {\n match (s) { V(0) => { return 100; }, V(x) => { return x; }, W() => { return 1; } }\n}",
+			src:  decls + "function f(s: Sm): i32 {\n match s { V(0) => { return 100; }, V(x) => { return x; }, W() => { return 1; } }\n}",
 			want: "V(0) => {",
 		},
 		{
 			name: "depth_three",
-			src:  "enum L1 { P(L2) }\nenum L2 { Q(L3) }\nenum L3 { R(i32) }\nfunction f(v: L1): i32 {\n match (v) { P(Q(R(n))) => { return n; } }\n}",
+			src:  "enum L1 { P(L2) }\nenum L2 { Q(L3) }\nenum L3 { R(i32) }\nfunction f(v: L1): i32 {\n match v { P(Q(R(n))) => { return n; } }\n}",
 			want: "P(Q(R(n))) => {",
 		},
 		{
 			name: "expression_form",
-			src:  decls + "function f(o: Outer): i32 { return match (o) { A(Ok2(n)) => n, A(Err2(n)) => 0 - n, _ => 0 }; }",
+			src:  decls + "function f(o: Outer): i32 { return match o { A(Ok2(n)) => n, A(Err2(n)) => 0 - n, _ => 0 }; }",
 			want: "A(Ok2(n)) => n",
 		},
 		{
@@ -1385,7 +1385,7 @@ func TestFormatKeepsNestedArmPatterns(t *testing.T) {
 		},
 		{
 			name: "struct_field_subpattern",
-			src:  decls + "function f(w: W2): i32 {\n match (w) { W2 { e: A(Ok2(n)), n: m } => { return n + m; }, _ => { return 0; } }\n}",
+			src:  decls + "function f(w: W2): i32 {\n match w { W2 { e: A(Ok2(n)), n: m } => { return n + m; }, _ => { return 0; } }\n}",
 			want: "W2 { e: A(Ok2(n)), n: m } => {",
 		},
 	} {
@@ -1406,25 +1406,25 @@ func TestFormatKeepsNestedArmPatterns(t *testing.T) {
 
 func TestFormatMatchExprArmPatterns(t *testing.T) {
 	for _, tc := range []struct{ name, src, want string }{
-		{"range", `function f(n: i32): i32 { return match (n) { 3..=4 => 10, _ => 0 }; }`, "3..=4 =>"},
-		{"range_exclusive", `function f(n: i32): i32 { return match (n) { 3..5 => 10, _ => 0 }; }`, "3..5 =>"},
-		{"at_binding", `function f(n: i32): i32 { return match (n) { k @ 3..=4 => k, _ => 0 }; }`, "k @ 3..=4 =>"},
-		{"tuple", `function f(t: (i32, i32)): i32 { return match (t) { (a, b) => a + b }; }`, "(a, b) =>"},
+		{"range", `function f(n: i32): i32 { return match n { 3..=4 => 10, _ => 0 }; }`, "3..=4 =>"},
+		{"range_exclusive", `function f(n: i32): i32 { return match n { 3..5 => 10, _ => 0 }; }`, "3..5 =>"},
+		{"at_binding", `function f(n: i32): i32 { return match n { k @ 3..=4 => k, _ => 0 }; }`, "k @ 3..=4 =>"},
+		{"tuple", `function f(t: (i32, i32)): i32 { return match t { (a, b) => a + b }; }`, "(a, b) =>"},
 		{"tuple_variant_elem", `enum E { A(i32), B }
-function f(t: (E, i32)): i32 { return match (t) { (A(x), y) => x + y, (B(), _) => 1, _ => 0 }; }`, "(A(x), y) =>"},
+function f(t: (E, i32)): i32 { return match t { (A(x), y) => x + y, (B(), _) => 1, _ => 0 }; }`, "(A(x), y) =>"},
 		{"tuple_variant_elem_payloadless", `enum E { A(i32), B }
-function f(t: (E, i32)): i32 { return match (t) { (B(), y) => y, _ => 0 }; }`, "(B(), y) =>"},
-		{"tuple_nested_elem", `function f(t: (i32, (i32, i32))): i32 { return match (t) { (a, (b, c)) => a + b + c }; }`, "(a, (b, c)) =>"},
-		{"tuple_nested_elem_depth3", `function f(t: ((i32, string), (i32, (i32, i32)))): i32 { return match (t) { ((1, "a"), (b, (c, _))) => b + c, _ => 0 }; }`, `((1, "a"), (b, (c, _))) =>`},
+function f(t: (E, i32)): i32 { return match t { (B(), y) => y, _ => 0 }; }`, "(B(), y) =>"},
+		{"tuple_nested_elem", `function f(t: (i32, (i32, i32))): i32 { return match t { (a, (b, c)) => a + b + c }; }`, "(a, (b, c)) =>"},
+		{"tuple_nested_elem_depth3", `function f(t: ((i32, string), (i32, (i32, i32)))): i32 { return match t { ((1, "a"), (b, (c, _))) => b + c, _ => 0 }; }`, `((1, "a"), (b, (c, _))) =>`},
 		{"tuple_payload_subpattern", `enum Inner { Ok2(i32), Err2(i32) }
 enum Outer { A(Inner), B }
-function f(t: (Outer, i32)): i32 { return match (t) { (A(Ok2(n)), y) => n + y, _ => 0 }; }`, "(A(Ok2(n)), y) =>"},
+function f(t: (Outer, i32)): i32 { return match t { (A(Ok2(n)), y) => n + y, _ => 0 }; }`, "(A(Ok2(n)), y) =>"},
 		{"tuple_payload_literal", `enum Outer { A(i32), B }
-function f(t: (Outer, i32)): i32 { return match (t) { (A(0), y) => y, _ => 0 }; }`, "(A(0), y) =>"},
+function f(t: (Outer, i32)): i32 { return match t { (A(0), y) => y, _ => 0 }; }`, "(A(0), y) =>"},
 		{"tuple_payload_tuple", `enum Wrap { W((i32, i32)), Z(i32) }
-function f(t: (Wrap, i32)): i32 { return match (t) { (W((0, b)), y) => b + y, _ => 0 }; }`, "(W((0, b)), y) =>"},
+function f(t: (Wrap, i32)): i32 { return match t { (W((0, b)), y) => b + y, _ => 0 }; }`, "(W((0, b)), y) =>"},
 		{"struct_rename", `struct P { x: i32, y: i32 }
-function f(p: P): i32 { return match (p) { P { x: a, y: b } => a + b }; }`, "P { x: a, y: b } =>"},
+function f(p: P): i32 { return match p { P { x: a, y: b } => a + b }; }`, "P { x: a, y: b } =>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := formatSrc(t, tc.src)
@@ -1553,8 +1553,8 @@ func TestFormatKeepsBinaryLineBreaks(t *testing.T) {
   let t: i32 = a +
       b;
   let u: i32 = a + b;
-  if (a > 0 &&
-      b > 0) { return s.len() > t + u; }
+  if a > 0 &&
+      b > 0 { return s.len() > t + u; }
   return g(a,
     a == 1
       || b == 2);
@@ -1566,8 +1566,8 @@ func TestFormatKeepsBinaryLineBreaks(t *testing.T) {
   let t: i32 = a
     + b;
   let u: i32 = a + b;
-  if (a > 0
-    && b > 0) {
+  if a > 0
+    && b > 0 {
     return s.len() > t + u;
   }
   return g(
@@ -1587,14 +1587,14 @@ func TestFormatKeepsBinaryLineBreaks(t *testing.T) {
 
 func TestFormatKeepsBlockEndComments(t *testing.T) {
 	src := `function f(x: i32): i32 {
-  if (x > 0) {
+  if x > 0 {
     x = x + 1;
     // end of then
   } else {
     x = x - 1;
     // end of else
   }
-  while (x > 10) { x = x - 1; }  // shrink
+  while x > 10 { x = x - 1; }  // shrink
   for i in 0..3 {
     x = x + i;
     // end of for
@@ -1605,14 +1605,14 @@ func TestFormatKeepsBlockEndComments(t *testing.T) {
 function g(): i32 { return 1; }  // one
 `
 	want := `function f(x: i32): i32 {
-  if (x > 0) {
+  if x > 0 {
     x = x + 1;
     // end of then
   } else {
     x = x - 1;
     // end of else
   }
-  while (x > 10) {  // shrink
+  while x > 10 {  // shrink
     x = x - 1;
   }
   for i in 0..3 {
@@ -1797,7 +1797,7 @@ func TestFormatBlankLineAboveALineOfStatements(t *testing.T) {
     let f = (x: i32) => { let y: i32 = x + 1; let z: i32 = y + 1; return z * 2; };
     let g = (x: i32) => { let y: i32 = x + 1; y * 2 };
 
-    if (a > 0) { let b = 2; let c = 3; return b + c; }
+    if a > 0 { let b = 2; let c = 3; return b + c; }
     return f(a) + g(a);
 }
 
@@ -1842,7 +1842,7 @@ function u2(): i32 {
     return y * 2;
   };
 
-  if (a > 0) {
+  if a > 0 {
     let b = 2;
     let c = 3;
     return b + c;

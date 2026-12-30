@@ -260,11 +260,11 @@ pub const USAGE_NOTIFICATION: i32 = 5;
 
 function open(input: bool, rate: i32, usage: i32): Stream {
   let content = 4;
-  if (usage == USAGE_MEDIA) {
+  if usage == USAGE_MEDIA {
     content = 1;
   }
   let ptr = filled(open_stream(plain(input, rate, usage, 1, content, 0)));
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return Stream { ptr: ptr, rate: 0 };
   }
   return Stream { ptr: ptr, rate: c_sample_rate(ptr) };
@@ -296,24 +296,24 @@ function open_stream(p: Plan): usize {
   unsafe {
     let slot: usize = __alloc(8);
     __store_ptr(slot, 0 as usize);
-    if (c_create_builder(slot) != 0) {
+    if c_create_builder(slot) != 0 {
       __free(slot, 8);
       return 0 as usize;
     }
     let builder: usize = __load_ptr(slot);
-    c_set_direction(builder, if (p.input) { 1 } else { 0 });
+    c_set_direction(builder, if p.input { 1 } else { 0 });
     c_set_sample_rate(builder, p.rate);
     c_set_channel_count(builder, p.channels);
     c_set_format(builder, p.format);
     c_set_performance_mode(builder, p.mode);
-    if (p.capacity > 0) {
+    if p.capacity > 0 {
       c_set_buffer_capacity(builder, p.capacity);
     }
     c_set_content_type(builder, p.content);
-    if (p.callback != 0 as usize) {
+    if p.callback != 0 as usize {
       c_set_data_callback(builder, p.callback, p.user);
     }
-    if (p.input) {
+    if p.input {
       c_set_input_preset(builder, 7);
     } else {
       c_set_usage(builder, p.usage);
@@ -323,14 +323,14 @@ function open_stream(p: Plan): usize {
     let stream: usize = __load_ptr(slot);
     let deleted: i32 = c_delete_builder(builder);
     __free(slot, 8);
-    return if (opened == 0) { stream } else { 0 as usize };
+    return if opened == 0 { stream } else { 0 as usize };
   }
 }
 
 // The stream with a buffer of `frames` frames, or of the frames nearest to
 // that number that the device permits.
 function sized(stream: usize, frames: i32): usize {
-  if (stream != 0 as usize) {
+  if stream != 0 as usize {
     let size: i32 = c_set_buffer_size(stream, frames);
   }
   return stream;
@@ -338,7 +338,7 @@ function sized(stream: usize, frames: i32): usize {
 
 // The stream with the full capacity of its buffer in use.
 function filled(stream: usize): usize {
-  if (stream == 0 as usize) {
+  if stream == 0 as usize {
     return stream;
   }
   return sized(stream, c_buffer_capacity(stream));
@@ -347,7 +347,7 @@ function filled(stream: usize): usize {
 // The stream of a ring. It keeps a short buffer: the ring holds the sound.
 function ring_stream(rate: i32, channels: i32, ring: usize): usize {
   let stream = open_stream(Plan { ...plain(false, rate, USAGE_MEDIA, channels, 2, 0), callback: music_data_entry(), user: ring });
-  if (stream == 0 as usize) {
+  if stream == 0 as usize {
     return stream;
   }
   return sized(stream, c_sample_rate(stream) / RING_LATENCY);
@@ -375,13 +375,13 @@ pub function (s: Stream) start(): bool {
 }
 
 pub function (s: Stream) stop(): () {
-  if (s.ptr != 0 as usize) {
+  if s.ptr != 0 as usize {
     let stopped: i32 = c_request_stop(s.ptr);
   }
 }
 
 pub function (s: Stream) close(): () {
-  if (s.ptr != 0 as usize) {
+  if s.ptr != 0 as usize {
     let closed: i32 = c_close(s.ptr);
   }
 }
@@ -401,15 +401,15 @@ pub function (s: Stream) disconnected(): bool {
 // Sample AAudio's cumulative frame counters. A reader can advance between
 // the two calls. Once it has caught up, the pending count is zero.
 function read_pending_frames(ptr: usize): Option[i64] {
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return None;
   }
   let written = c_frames_written(ptr);
   let read = c_frames_read(ptr);
-  if (written < 0i64 || read < 0i64) {
+  if written < 0i64 || read < 0i64 {
     return None;
   }
-  return Some(if (written > read) { written - read } else { 0i64 });
+  return Some(if written > read { written - read } else { 0i64 });
 }
 
 // The application-facing channel count and AAudio sample format of an open
@@ -417,20 +417,20 @@ function read_pending_frames(ptr: usize): Option[i64] {
 pub struct StreamFormat { channels: i32, sample_format: i32 }
 
 function read_device_id(ptr: usize): Option[i32] {
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return None;
   }
   let id = c_device_id(ptr);
-  return if (id > 0) { Some(id) } else { None };
+  return if id > 0 { Some(id) } else { None };
 }
 
 function read_format(ptr: usize): Option[StreamFormat] {
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return None;
   }
   let channels = c_channel_count(ptr);
   let format = c_format(ptr);
-  if (channels <= 0 || format <= 0) {
+  if channels <= 0 || format <= 0 {
     return None;
   }
   return Some(StreamFormat { channels: channels, sample_format: format });
@@ -454,11 +454,11 @@ pub function (s: Stream) xrun_count(): Option[i32] {
 }
 
 function read_xrun_count(ptr: usize): Option[i32] {
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return None;
   }
   let n = c_xrun_count(ptr);
-  return if (n >= 0) { Some(n) } else { None };
+  return if n >= 0 { Some(n) } else { None };
 }
 
 // Query the platform audio anchor in CLOCK_MONOTONIC units.
@@ -467,7 +467,7 @@ pub function (s: Stream) timestamp(): Option[Timestamp] {
 }
 
 function read_timestamp(ptr: usize): Option[Timestamp] {
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return None;
   }
   unsafe {
@@ -481,14 +481,14 @@ function read_timestamp(ptr: usize): Option[Timestamp] {
 
 // The caller supplies aligned, writable Timestamp storage through the call.
 pub(package) function read_timestamp_into(ptr: usize, slot: usize): Option[Timestamp] {
-  if (ptr == 0 as usize || slot == 0 as usize) {
+  if ptr == 0 as usize || slot == 0 as usize {
     return None;
   }
   unsafe {
     Timestamp { frame_position: -1i64, monotonic_ns: -1i64 }.c_store(slot);
     let status = c_timestamp(ptr, 1, slot + Timestamp.c_offset_frame_position(), slot + Timestamp.c_offset_monotonic_ns());
     let value = Timestamp.c_load(slot);
-    if (status != 0 || value.frame_position < 0i64 || value.monotonic_ns < 0i64) {
+    if status != 0 || value.frame_position < 0i64 || value.monotonic_ns < 0i64 {
       return None;
     }
     return Some(value);
@@ -498,7 +498,7 @@ pub(package) function read_timestamp_into(ptr: usize, slot: usize): Option[Times
 // Up to `n` samples from a capture stream, waiting at most `timeout_ms`.
 pub function (s: Stream) read(n: i32, timeout_ms: i32): i32[] {
   let out: i32[] = [];
-  if (s.ptr == 0 as usize || n <= 0) {
+  if s.ptr == 0 as usize || n <= 0 {
     return out;
   }
   unsafe {
@@ -508,7 +508,7 @@ pub function (s: Stream) read(n: i32, timeout_ms: i32): i32[] {
       let lo = __load_u8(buf + (2 * k) as usize) as i32;
       let hi = __load_u8(buf + (2 * k + 1) as usize) as i32;
       let v: i32 = hi << 8 | lo;
-      if (v >= 32768) {
+      if v >= 32768 {
         v -= 65536;
       }
       out = out.append(v);
@@ -528,16 +528,16 @@ pub function (s: Stream) write(samples: [i32], timeout_ms: i32): i32 {
 // gives the number of frames written.
 function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32): i32 {
   let n: i32 = samples.len();
-  if (ptr == 0 as usize || n == 0 || frames <= 0) {
+  if ptr == 0 as usize || n == 0 || frames <= 0 {
     return 0;
   }
   unsafe {
     let buf: usize = __alloc(2 * n);
     for k in 0..n {
       let v: i32 = samples[k];
-      if (v > 32767) {
+      if v > 32767 {
         v = 32767;
-      } else if (v < -32768) {
+      } else if v < -32768 {
         v = -32768;
       }
       __store_u8(buf + (2 * k) as usize, v & 255);
@@ -585,7 +585,7 @@ pub function (m: Music) timestamp(): Option[Timestamp] {
 pub function music(rate: i32, channels: i32): Music {
   let count = channels.max(1).min(2);
   let ptr = filled(open_stream(plain(false, rate, USAGE_MEDIA, count, 2, rate / 4)));
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return Music { ptr: ptr, rate: 0, channels: count };
   }
   return Music { ptr: ptr, rate: c_sample_rate(ptr), channels: count };
@@ -598,7 +598,7 @@ pub function (m: Music) start(): bool {
 // Stops the sound. The stream keeps the samples that it holds, and `start`
 // plays them.
 pub function (m: Music) pause(): () {
-  if (m.ptr != 0 as usize) {
+  if m.ptr != 0 as usize {
     let paused: i32 = c_request_pause(m.ptr);
   }
 }
@@ -621,7 +621,7 @@ function settled(ptr: usize, state: i32): () {
 // drops its samples only after it stopped, so `flush` waits for that, and
 // then for the samples to go.
 pub function (m: Music) flush(): () {
-  if (m.ptr != 0 as usize) {
+  if m.ptr != 0 as usize {
     settled(m.ptr, PAUSING);
     let flushed: i32 = c_request_flush(m.ptr);
     settled(m.ptr, FLUSHING);
@@ -629,7 +629,7 @@ pub function (m: Music) flush(): () {
 }
 
 pub function (m: Music) close(): () {
-  if (m.ptr != 0 as usize) {
+  if m.ptr != 0 as usize {
     let closed: i32 = c_close(m.ptr);
   }
 }
@@ -730,40 +730,40 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
     let capacity: i64 = __load_i64(ring + CAPACITY_AT as usize);
     let read: i64 = __load_i64(ring + READ_AT as usize);
     let mark: i64 = __atomic_load_acquire(ring + FLUSH_AT as usize);
-    if (mark > read) {
+    if mark > read {
       read = mark;
       __atomic_store_release(ring + HEARD_FROM_AT as usize, mark);
     }
     let want: i64 = frames as i64 * channels;
     let n: i64 = __atomic_load_acquire(ring + WRITE_AT as usize) - read;
-    if (n > want) {
+    if n > want {
       n = want;
     }
-    if (n < 0i64) {
+    if n < 0i64 {
       n = 0i64;
     }
     let k: i64 = 0i64;
-    while (k < n) {
+    while k < n {
       let from: usize = ring + DATA_AT as usize + ((read + k) % capacity * 2i64) as usize;
       let to: usize = data + (k * 2i64) as usize;
       __store_u8(to, __load_u8(from));
       __store_u8(to + 1 as usize, __load_u8(from + 1 as usize));
       k += 1i64;
     }
-    while (k < want) {
+    while k < want {
       __store_u8(data + (k * 2i64) as usize, 0);
       __store_u8(data + (k * 2i64 + 1i64) as usize, 0);
       k += 1i64;
     }
     __atomic_store_release(ring + READ_AT as usize, read + n);
-    if (frames as i64 > __load_i64(ring + LARGEST_AT as usize)) {
+    if frames as i64 > __load_i64(ring + LARGEST_AT as usize) {
       __atomic_store_release(ring + LARGEST_AT as usize, frames as i64);
     }
     let time: usize = ring + TIMESPEC_AT as usize;
-    if (c_clock_gettime(1, time) == 0) {
+    if c_clock_gettime(1, time) == 0 {
       let now: i64 = __load_i64(time) * 1000000000i64 + __load_i64(time + 8 as usize);
       let last: i64 = __load_i64(ring + LAST_NS_AT as usize);
-      if (__load_i64(ring + CALLS_AT as usize) > 0i64 && now - last > __load_i64(ring + GAP_NS_AT as usize)) {
+      if __load_i64(ring + CALLS_AT as usize) > 0i64 && now - last > __load_i64(ring + GAP_NS_AT as usize) {
         __atomic_store_release(ring + GAP_NS_AT as usize, now - last);
       }
       __store_i64(ring + LAST_NS_AT as usize, now);
@@ -809,7 +809,7 @@ pub function buffered(rate: i32, channels: i32): Buffered {
   let count = channels.max(1).min(2);
   let ring = new_ring((rate.max(8000) + HISTORY) * count, count);
   let ptr = ring_stream(rate, count, ring);
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     free_ring(ring);
     return Buffered { ptr: ptr, rate: 0, channels: count, ring: 0 as usize };
   }
@@ -821,14 +821,14 @@ pub function buffered(rate: i32, channels: i32): Buffered {
 // the samples that the old one did not. The new stream is not started. When
 // the device opens none, `ptr` is 0 and a later `reopen` can open one.
 pub function (m: Buffered) reopen(): Buffered {
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return m;
   }
-  if (m.ptr != 0 as usize) {
+  if m.ptr != 0 as usize {
     let closed: i32 = c_close(m.ptr);
   }
   let ptr = ring_stream(m.rate, m.channels, m.ring);
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return Buffered { ...m, ptr: ptr };
   }
   return Buffered { ...m, ptr: ptr, rate: c_sample_rate(ptr) };
@@ -841,7 +841,7 @@ pub function (m: Buffered) start(): bool {
 // Stops the sound. The stream keeps the samples that it holds, and `start`
 // plays them.
 pub function (m: Buffered) pause(): () {
-  if (m.ptr != 0 as usize) {
+  if m.ptr != 0 as usize {
     let paused: i32 = c_request_pause(m.ptr);
   }
 }
@@ -850,10 +850,10 @@ pub function (m: Buffered) pause(): () {
 // drops its samples only after it stopped, so `flush` waits for that, and
 // then for the samples to go.
 pub function (m: Buffered) flush(): () {
-  if (m.ptr == 0 as usize) {
+  if m.ptr == 0 as usize {
     return;
   }
-  if (m.ring != 0 as usize) {
+  if m.ring != 0 as usize {
     unsafe {
       __atomic_store_release(m.ring + FLUSH_AT as usize, __load_i64(m.ring + WRITE_AT as usize));
     }
@@ -866,10 +866,10 @@ pub function (m: Buffered) flush(): () {
 // Closes the stream. The device calls the callback no more after that, so
 // the ring goes too.
 pub function (m: Buffered) close(): () {
-  if (m.ptr != 0 as usize) {
+  if m.ptr != 0 as usize {
     let closed: i32 = c_close(m.ptr);
   }
-  if (m.ring != 0 as usize) {
+  if m.ring != 0 as usize {
     free_ring(m.ring);
   }
 }
@@ -878,7 +878,7 @@ pub function (m: Buffered) close(): () {
 // and gives that number: a whole number of frames. It does not wait. A
 // sample out of range is clipped.
 pub function (m: Buffered) write(samples: [i32]): i32 {
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return 0;
   }
   unsafe {
@@ -901,20 +901,20 @@ pub function (m: Buffered) write(samples: [i32]): i32 {
 function pcm16(sample: f32): i32 {
   let word = f32_bits(sample);
   let magnitude = word & 2147483647;
-  if (magnitude >= 1065353216) {
-    return if (word < 0) { -32768 } else { 32767 };
+  if magnitude >= 1065353216 {
+    return if word < 0 { -32768 } else { 32767 };
   }
-  if (magnitude < 931135488) {
+  if magnitude < 931135488 {
     return 0;
   }
   let shift = 135 - (magnitude >> 23);
   let rounded = (magnitude & 8388607 | 8388608) + (1 << shift - 1) >> shift;
-  return if (word < 0) { -rounded } else { rounded.min(32767) };
+  return if word < 0 { -rounded } else { rounded.min(32767) };
 }
 
 // Convert and publish one prefix. Unpublished bytes remain in the free part of the ring.
 pub function (m: Buffered) write_f32(samples: [f32]): Result[i32, pcm.AudioError] {
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return Ok(0);
   }
   unsafe {
@@ -925,7 +925,7 @@ pub function (m: Buffered) write_f32(samples: [f32]): Result[i32, pcm.AudioError
     let position = at % capacity;
     for k in 0..n {
       let sample = samples[k];
-      if (!sample.is_finite()) {
+      if !sample.is_finite() {
         return Err(pcm.Sample);
       }
       let v = pcm16(sample);
@@ -933,7 +933,7 @@ pub function (m: Buffered) write_f32(samples: [f32]): Result[i32, pcm.AudioError
       __store_u8(to, v & 255);
       __store_u8(to + 1 as usize, v >> 8 & 255);
       position += 1i64;
-      if (position == capacity) {
+      if position == capacity {
         position = 0i64;
       }
     }
@@ -945,7 +945,7 @@ pub function (m: Buffered) write_f32(samples: [f32]): Result[i32, pcm.AudioError
 // The frames that the stream holds and the device did not play yet: those
 // of the ring and those of the buffer of the device.
 pub function (m: Buffered) queued(): i32 {
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return 0;
   }
   unsafe {
@@ -958,7 +958,7 @@ pub function (m: Buffered) queued(): i32 {
 // number of frames that one call asked for, and the largest time between two
 // calls.
 pub function (m: Buffered) callbacks(): Callbacks {
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return Callbacks { calls: 0i64, largest_frames: 0, largest_gap_ns: -1i64 };
   }
   unsafe {
@@ -971,7 +971,7 @@ pub function (m: Buffered) callbacks(): Callbacks {
 // flush. The samples that a flush dropped are not in them.
 pub function (m: Buffered) recent(n: i32): i32[] {
   let out: i32[] = [];
-  if (m.ring == 0 as usize) {
+  if m.ring == 0 as usize {
     return out;
   }
   unsafe {
@@ -980,10 +980,10 @@ pub function (m: Buffered) recent(n: i32): i32[] {
     let heard = read - __atomic_load_acquire(m.ring + HEARD_FROM_AT as usize);
     let count = (n as i64).min((HISTORY * m.channels) as i64).min(heard).max(0i64);
     let k = read - count;
-    while (k < read) {
+    while k < read {
       let from = m.ring + DATA_AT as usize + (k % capacity * 2i64) as usize;
       let v = __load_u8(from) as i32 | __load_u8(from + 1 as usize) as i32 << 8;
-      out = out.append(if (v >= 32768) { v - 65536 } else { v });
+      out = out.append(if v >= 32768 { v - 65536 } else { v });
       k += 1i64;
     }
   }
@@ -1022,11 +1022,11 @@ const DRIVEN_BURSTS: i32 = 2;
 pub function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven {
   let count = channels.max(1).min(2);
   let none = Driven { ptr: 0 as usize, rate: 0, channels: count, burst: 0 };
-  if (entry == 0 as usize) {
+  if entry == 0 as usize {
     return none;
   }
   let ptr = open_stream(Plan { ...plain(false, rate, USAGE_MEDIA, count, 2, 0), format: FORMAT_FLOAT, mode: MODE_LOW_LATENCY, callback: entry, user: user });
-  if (ptr == 0 as usize) {
+  if ptr == 0 as usize {
     return none;
   }
   let burst = c_frames_per_burst(ptr).max(1);
@@ -1038,14 +1038,14 @@ pub function (d: Driven) start(): bool {
 }
 
 pub function (d: Driven) stop(): () {
-  if (d.ptr != 0 as usize) {
+  if d.ptr != 0 as usize {
     let stopped: i32 = c_request_stop(d.ptr);
   }
 }
 
 // Closes the stream. The device calls the function no more after that.
 pub function (d: Driven) close(): () {
-  if (d.ptr != 0 as usize) {
+  if d.ptr != 0 as usize {
     let closed: i32 = c_close(d.ptr);
   }
 }
@@ -1069,7 +1069,7 @@ pub function (d: Driven) xrun_count(): Option[i32] {
 
 // The frames that the buffer of the stream holds now.
 pub function (d: Driven) buffer_frames(): i32 {
-  if (d.ptr == 0 as usize) {
+  if d.ptr == 0 as usize {
     return 0;
   }
   return c_buffer_size(d.ptr).max(0);
@@ -1078,7 +1078,7 @@ pub function (d: Driven) buffer_frames(): i32 {
 // Makes the buffer one burst longer, and gives its frames. Call it after
 // `xrun_count` grows: a longer buffer has fewer gaps and more delay.
 pub function (d: Driven) grow(): i32 {
-  if (d.ptr == 0 as usize) {
+  if d.ptr == 0 as usize {
     return 0;
   }
   return c_set_buffer_size(d.ptr, c_buffer_size(d.ptr).max(0) + d.burst).max(0);

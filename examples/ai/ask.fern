@@ -97,10 +97,10 @@ function digest(path: string): Result[string, string] {
     return Err("cannot open " + path);
   };
   let h = crypto.sha256_new();
-  while (true) {
-    match (io.read_up_to(r, 1048576)) {
+  while true {
+    match io.read_up_to(r, 1048576) {
       Ok(part) => {
-        if (part.len() == 0) {
+        if part.len() == 0 {
           break;
         }
         h = h.update(part);
@@ -118,14 +118,14 @@ function digest(path: string): Result[string, string] {
 // Each file that `sums` names must be in `dir` with its sum.
 function verified(dir: string, sums: string): Result[(), string] {
   for line in sums.split("\n") {
-    if (line == "") {
+    if line == "" {
       continue;
     }
     let Some((want, name)) = line.split_once("  ") else {
       return Err("the line \"" + line + "\" of the sums is not a sum, two spaces and a name");
     };
     let got = digest(dir + "/" + name)?;
-    if (got != want) {
+    if got != want {
       return Err(dir + "/" + name + " is not the file of the checkpoint: its SHA-256 is " + got + ", not " + want);
     }
   }
@@ -133,7 +133,7 @@ function verified(dir: string, sums: string): Result[(), string] {
 }
 
 function text_of(path: string): Result[string, string] {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(text) => {
       return Ok(text);
     },
@@ -151,7 +151,7 @@ function peak_memory(): string {
     return "";
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
+    if line.starts_with("VmHWM:") && line.ends_with(" kB") {
       return " peak_kb=" + line.drop(6).remove_suffix(" kB").trim();
     }
   }
@@ -160,7 +160,7 @@ function peak_memory(): string {
 
 // `count` for each second of `ms` milliseconds, with one decimal place.
 function rate(count: i32, ms: i64): string {
-  if (ms == 0i64) {
+  if ms == 0i64 {
     return "0.0";
   }
   let tenths = count as i64 * 10000i64 / ms;
@@ -172,7 +172,7 @@ function show(text: string): () {
 }
 
 function told[T, E: error.Error](r: Result[T, E]): Result[T, string] {
-  match (r) {
+  match r {
     Ok(value) => {
       return Ok(value);
     },
@@ -183,17 +183,17 @@ function told[T, E: error.Error](r: Result[T, E]): Result[T, string] {
 }
 
 function prompt_of(a: cli.CliArgs, question: string): string {
-  if (a.is_set("raw")) {
+  if a.is_set("raw") {
     return question;
   }
   let said = [chat.user(question)];
-  if (a.value_or("checkpoint", "smollm2").starts_with("qwen3")) {
+  if a.value_or("checkpoint", "smollm2").starts_with("qwen3") {
     if let Some(text) = a.value("system") {
       said = [chat.system(text), chat.user(question)];
     }
     return chat.qwen3(a.is_set("think")).prompt(said, true);
   }
-  let template = match (a.value("system")) {
+  let template = match a.value("system") {
     Some(text) => chat.chatml(text),
     None => chat.smollm2(),
   };
@@ -208,13 +208,13 @@ function written(l: files.Checkpoint, own r: generate.Run): Result[Answer, strin
   let first = clock.monotonic_nanos();
   let s = tokenizer.stream(true);
   let numbers: string[] = [];
-  while (true) {
+  while true {
     let (after, token) = told(generate.next(l.model, r))?;
     r = after;
     let Some(id) = token else {
       break;
     };
-    if (numbers.len() == 0) {
+    if numbers.len() == 0 {
       first = clock.monotonic_nanos();
     }
     numbers = numbers.append(id.to_string());
@@ -223,7 +223,7 @@ function written(l: files.Checkpoint, own r: generate.Run): Result[Answer, strin
     show(part);
   }
   show(s.rest() + "\n");
-  let stop = match (r.stop()) {
+  let stop = match r.stop() {
     Some(why) => why.name(),
     None => "no stop",
   };
@@ -236,29 +236,29 @@ function sums_of(a: cli.CliArgs): Result[string, string] {
   if let Some(path) = a.value("sums") {
     return text_of(path);
   }
-  let name = a.value_or("checkpoint", if (a.is_set("picture")) { "smolvlm" } else { "smollm2" });
-  if (name == "smollm2") {
+  let name = a.value_or("checkpoint", if a.is_set("picture") { "smolvlm" } else { "smollm2" });
+  if name == "smollm2" {
     return Ok(SMOLLM2);
   }
-  if (name == "smolvlm") {
+  if name == "smolvlm" {
     return Ok(SMOLVLM);
   }
-  if (name == "qwen3") {
+  if name == "qwen3" {
     return Ok(QWEN3);
   }
-  if (name == "qwen3-q8") {
+  if name == "qwen3-q8" {
     return Ok(QWEN3_BLOCKS);
   }
-  if (name == "qwen3-1.7b-q8") {
+  if name == "qwen3-1.7b-q8" {
     return Ok(QWEN3_17_BLOCKS);
   }
-  if (name == "qwen3-1.7b-q4") {
+  if name == "qwen3-1.7b-q4" {
     return Ok(QWEN3_17_SMALL);
   }
-  if (name == "qwen3-4b-q4") {
+  if name == "qwen3-4b-q4" {
     return Ok(QWEN3_4_SMALL);
   }
-  if (name == "qwen3-vl-2b-q8") {
+  if name == "qwen3-vl-2b-q8" {
     return Ok(QWEN3_VL);
   }
   return Err("--checkpoint must be smollm2, smolvlm, qwen3-vl-2b-q8, qwen3, qwen3-q8, qwen3-1.7b-q8, qwen3-1.7b-q4 or qwen3-4b-q4");
@@ -272,7 +272,7 @@ function room_of(a: cli.CliArgs, least: i32): Result[i32, string] {
   let Ok(n) = text.parse[i32]() else {
     return Err("--room must be a number");
   };
-  if (n >= least) {
+  if n >= least {
     return Ok(n);
   }
   return Err("--room must not be less than " + least.to_string() + ", the tokens of the prompt and the limit");
@@ -327,10 +327,10 @@ function run_picture(a: cli.CliArgs, dir: string, path: string, question: string
   let t3 = clock.monotonic_nanos();
   let answer = written(l, r)?;
   let t4 = clock.monotonic_nanos();
-  if (a.is_set("tokens")) {
+  if a.is_set("tokens") {
     print("tokens: " + answer.numbers.join(" "));
   }
-  if (a.is_set("stats")) {
+  if a.is_set("stats") {
     print("stop: " + answer.stop);
     print(stats(millis(t0, t1), ids.len(), millis(t2, t3), millis(t1, answer.first), answer.numbers.len(), millis(t3, t4), cache_kb) + " picture_ms=" + millis(t1, t2).to_string());
   }
@@ -354,10 +354,10 @@ function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[
   let t2 = clock.monotonic_nanos();
   let answer = written(l, r)?;
   let t3 = clock.monotonic_nanos();
-  if (a.is_set("tokens")) {
+  if a.is_set("tokens") {
     print("tokens: " + answer.numbers.join(" "));
   }
-  if (a.is_set("stats")) {
+  if a.is_set("stats") {
     print("stop: " + answer.stop);
     print(stats(millis(t0, t1), ids.len(), millis(t1, t2), millis(t1, answer.first), answer.numbers.len(), millis(t2, t3), cache_kb));
   }
@@ -368,7 +368,7 @@ const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--t
 
 function main(): i32 {
   let s = spec();
-  let a = match (s.parse(args())) {
+  let a = match s.parse(args()) {
     Ok(a) => a,
     Err(e) => {
       eprint(e.message());
@@ -381,11 +381,11 @@ function main(): i32 {
     eprint("ask: --limit is not a number");
     return 2;
   };
-  if (operands.len() != 2 || limit < 0) {
+  if operands.len() != 2 || limit < 0 {
     eprint(USAGE);
     return 2;
   }
-  match (run(a, operands[0], operands[1], limit)) {
+  match run(a, operands[0], operands[1], limit) {
     Ok(_) => {
       return 0;
     },

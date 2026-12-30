@@ -9,22 +9,22 @@ struct Outcome {
 
 function resolve_with(roots: mvs.Req[], bans: mvs.Ban[], ix: mvs.Index, dpkg: string[], dver: string[], ddep: string[], dmin: string[]): Outcome {
   let st = mvs.begin(roots, bans, ix);
-  while (st.err.len() == 0 && !mvs.done(st)) {
+  while st.err.len() == 0 && !mvs.done(st) {
     let deps: mvs.Req[] = [];
     for i in 0..dpkg.len() {
-      if (dpkg[i] == st.need_pkg && dver[i] == st.need_ver) {
+      if dpkg[i] == st.need_pkg && dver[i] == st.need_ver {
         deps = deps.append(mvs.Req { pkg: ddep[i], min: dmin[i] });
       }
     }
     st = mvs.supply(st, deps);
   }
-  if (st.err.len() > 0) {
+  if st.err.len() > 0 {
     return Outcome { text: "", err: st.err };
   }
   let out = "";
-  let sel: mvs.Sel[] = match (mvs.selected(st)) { Ok(value) => value, Err(message) => { return Outcome { text: "", err: message }; } };
+  let sel: mvs.Sel[] = match mvs.selected(st) { Ok(value) => value, Err(message) => { return Outcome { text: "", err: message }; } };
   for k in 0..sel.len() {
-    if (k > 0) {
+    if k > 0 {
       out += "; ";
     }
     out = out + sel[k].name + " " + sel[k].ver;
@@ -51,15 +51,15 @@ function hex64(): string {
 }
 
 function source(ix: mvs.Index, pkg: string, version: string): mvs.Source {
-  return match (mvs.index_source(ix, pkg, version)) { Some(value) => value, None => { print("missing registry source"); exit(98); } };
+  return match mvs.index_source(ix, pkg, version) { Some(value) => value, None => { print("missing registry source"); exit(98); } };
 }
 
 function index(text: string): mvs.Index {
-  return match (mvs.parse_index(text)) { Ok(value) => value, Err(message) => { print(message); exit(99); } };
+  return match mvs.parse_index(text) { Ok(value) => value, Err(message) => { print(message); exit(99); } };
 }
 
 function index_error(text: string): string {
-  return match (mvs.parse_index(text)) { Ok(_) => "", Err(message) => message };
+  return match mvs.parse_index(text) { Ok(_) => "", Err(message) => message };
 }
 
 function index_hash_err(hash: string): string {
@@ -68,8 +68,8 @@ function index_hash_err(hash: string): string {
 }
 
 function lock_hash_err(hash: string): string {
-  match (fern_toml.parse_lock("[[package]]\nname = \"evil\"\nversion = \"1.0.0\"\n"
-    + "url = \"https://example.invalid/x.tar.gz\"\nhash = \"" + hash + "\"\n")) {
+  match fern_toml.parse_lock("[[package]]\nname = \"evil\"\nversion = \"1.0.0\"\n"
+    + "url = \"https://example.invalid/x.tar.gz\"\nhash = \"" + hash + "\"\n") {
     Ok(_) => {
       return "";
     },
@@ -84,7 +84,7 @@ function bad_hash(hash: string): string {
 }
 
 function check(code: i32, what: string, got: string, want: string): i32 {
-  if (got == want) {
+  if got == want {
     return 0;
   }
   write("mvs_run: " + what + "\n  got:  " + got + "\n  want: " + want + "\n");
@@ -92,13 +92,13 @@ function check(code: i32, what: string, got: string, want: string): i32 {
 }
 
 function compare_versions(a: string, b: string): string {
-  let av = match (mvs.parse_version(a)) { Ok(value) => value, Err(message) => { return message; } };
-  let bv = match (mvs.parse_version(b)) { Ok(value) => value, Err(message) => { return message; } };
+  let av = match mvs.parse_version(a) { Ok(value) => value, Err(message) => { return message; } };
+  let bv = match mvs.parse_version(b) { Ok(value) => value, Err(message) => { return message; } };
   return util.i32_to_string(mvs.version_cmp(av, bv));
 }
 
 function version_error(text: string): string {
-  return match (mvs.parse_version(text)) { Ok(_) => "", Err(message) => message };
+  return match mvs.parse_version(text) { Ok(_) => "", Err(message) => message };
 }
 
 function main(): i32 {
@@ -106,73 +106,73 @@ function main(): i32 {
     1, "1.2.0 vs 1.10.0",
     compare_versions("1.2.0", "1.10.0"), "-1",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(
     2, "2.0.0 vs 1.9.9",
     compare_versions("2.0.0", "1.9.9"), "1",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(
     3, "1.0.0 vs 1.0.0",
     compare_versions("1.0.0", "1.0.0"), "0",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
-  if (version_error("1.2").len() == 0) {
+  if version_error("1.2").len() == 0 {
     return 4;
   }
   rc = check(
     5, "two-part version error", version_error("1.2"),
     "invalid version \"1.2\" (want MAJOR.MINOR.PATCH)",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(6, "non-numeric version error", version_error("1.x.0"), "invalid version \"1.x.0\"");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
   let ix1 = index("# registry\n[foo]\n\"1.0.0\" = { path = \"../foo-1.0.0\" }\n\"1.2.0\" = { url = \"https://x/foo.tar.gz\", hash = \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" }  # newest\n[bar]  # a second package\n\"2.1.0\" = { path = \"bar\" }\n");
-  if (ix1.entries.len() != 3) {
+  if ix1.entries.len() != 3 {
     return 7;
   }
   let foovers = mvs.index_versions(ix1, "foo");
   rc = check(8, "foo versions", util.i32_to_string(foovers.len()) + " " + foovers[0] + " " + foovers[1], "2 1.0.0 1.2.0");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   ix1 = mvs.with_dir(ix1, "/pkgs/reg");
   let s120 = source(ix1, "foo", "1.2.0");
   rc = check(9, "foo 1.2.0 source", s120.url + " " + s120.hash, "https://x/foo.tar.gz sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(10, "foo 1.0.0 path", source(ix1, "foo", "1.0.0").path, "/pkgs/foo-1.0.0");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(11, "bar 2.1.0 path", source(ix1, "bar", "2.1.0").path, "/pkgs/reg/bar");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(
     12, "malformed source", index_error("[foo]\n\"1.0.0\" = { }\n"),
     "line 2: 1.0.0: a version needs `path` or `url`+`hash`",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(
     13, "entry outside a section", index_error("\"1.0.0\" = { path = \"x\" }\n"),
     "line 1: version entry outside a [package] section",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
@@ -180,7 +180,7 @@ function main(): i32 {
   let roots2: mvs.Req[] = [req("foo", "1.1.0"), req("bar", "1.0.0")];
   let o2 = resolve_with(roots2, no_bans(), ix2, ["foo"], ["1.1.0"], ["bar"], ["2.0.0"]);
   rc = check(14, "max of mins", o2.err + o2.text, "bar 2.0.0; foo 1.1.0");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
@@ -188,7 +188,7 @@ function main(): i32 {
   let roots3: mvs.Req[] = [req("a", "1.0.0"), req("b", "1.0.0")];
   let o3 = resolve_with(roots3, no_bans(), ix3, ["a", "b"], ["1.0.0", "1.0.0"], ["c", "c"], ["1.5.0", "2.0.0"]);
   rc = check(15, "diamond", o3.err + o3.text, "a 1.0.0; b 1.0.0; c 2.0.0");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
@@ -199,7 +199,7 @@ function main(): i32 {
     16, "absent version", o4.err,
     "dependency \"foo\" has no version 1.2.0 in the index (available: 1.0.0)",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   let ix5 = index("[foo]\n\"1.0.0\" = { path = \"foo\" }\n");
@@ -209,7 +209,7 @@ function main(): i32 {
     17, "unknown transitive dep", o5.err,
     "via foo@1.0.0: dependency \"ghost\" has no version 1.0.0 in the index (available: none)",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
@@ -218,7 +218,7 @@ function main(): i32 {
   let roots6: mvs.Req[] = [req("foo", "1.0.0")];
   let o6 = resolve_with(roots6, bans6, ix6, ["foo"], ["1.0.0"], ["bar"], ["1.9.0"]);
   rc = check(18, "exclude rounds up", o6.err + o6.text, "bar 2.0.0; foo 1.0.0");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   let bans7: mvs.Ban[] = [mvs.Ban { pkg: "foo", ver: "1.0.0" }];
@@ -227,7 +227,7 @@ function main(): i32 {
     19, "exclude with no higher version", o7.err,
     "dependency \"foo\": version 1.0.0 is excluded by the top-level manifest and the index has no higher non-excluded version (available: 1.0.0)",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   let ix8 = index("[foo]\n\"1.0.0\" = { path = \"foo1\" }\n\"1.1.0\" = { path = \"foo11\" }\n");
@@ -235,7 +235,7 @@ function main(): i32 {
   let roots8: mvs.Req[] = [req("foo", "1.1.0")];
   let o8 = resolve_with(roots8, bans8, ix8, no_edges(), no_edges(), no_edges(), no_edges());
   rc = check(20, "unrelated exclude", o8.err + o8.text, "foo 1.1.0");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
@@ -249,24 +249,24 @@ function main(): i32 {
       + "\n[[package]]\nname = \"bar\"\nversion = \"2.0.0\"\npath = \"/pkgs/bar\"\n"
       + "\n[[package]]\nname = \"foo\"\nversion = \"1.2.0\"\nurl = \"https://x/foo.tar.gz\"\nhash = \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
   rc = check(22, "join ..", mvs.join_path("/a/b/c", "../d"), "/a/b/d");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(23, "join .", mvs.join_path("/a/b", "./d/./e"), "/a/b/d/e");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(24, "join above root", mvs.join_path("/", "../x"), "/x");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   rc = check(25, "join relative", mvs.join_path("a/b", "../../c"), "c");
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
@@ -285,14 +285,14 @@ function main(): i32 {
       26, "index rejects " + bad[bi], index_hash_err(bad[bi]),
       "line 2: 1.0.0: hash " + bad_hash(bad[bi]),
     );
-    if (rc != 0) {
+    if rc != 0 {
       return rc;
     }
     rc = check(
       27, "lock rejects " + bad[bi], lock_hash_err(bad[bi]),
       "fern.lock line 5: hash " + bad_hash(bad[bi]),
     );
-    if (rc != 0) {
+    if rc != 0 {
       return rc;
     }
   }
@@ -300,12 +300,12 @@ function main(): i32 {
     28, "traversal message", lock_hash_err("sha256:../../outside/evil"),
     "fern.lock line 5: hash must be `sha256:` + 64 lowercase hex digits of the archive bytes, got \"sha256:../../outside/evil\"",
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
   let okix: mvs.Index = index("[evil]\n\"1.0.0\" = { url = \"https://example.invalid/x.tar.gz\", hash = \"sha256:"
     + hex64() + "\" }\n");
-  if (!mvs.index_has(okix, "evil", "1.0.0")) {
+  if !mvs.index_has(okix, "evil", "1.0.0") {
     return 29;
   }
   let oksrc = source(okix, "evil", "1.0.0");
@@ -313,12 +313,12 @@ function main(): i32 {
     30, "valid index hash reaches the source", oksrc.url + " " + oksrc.hash,
     "https://example.invalid/x.tar.gz sha256:" + hex64(),
   );
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
-  let oklock: fern_toml.LockEntry[] = match (fern_toml.parse_lock("[[package]]\nname = \"local\"\nversion = \"1.0.0\"\npath = \"../local\"\n"
+  let oklock: fern_toml.LockEntry[] = match fern_toml.parse_lock("[[package]]\nname = \"local\"\nversion = \"1.0.0\"\npath = \"../local\"\n"
     + "[[package]]\nname = \"evil\"\nversion = \"1.0.0\"\n"
-    + "url = \"https://example.invalid/x.tar.gz\"\nhash = \"sha256:" + hex64() + "\"\n")) { Ok(lock) => lock.entries, Err(_) => { return 31; } };
+    + "url = \"https://example.invalid/x.tar.gz\"\nhash = \"sha256:" + hex64() + "\"\n") { Ok(lock) => lock.entries, Err(_) => { return 31; } };
   for name in ["local", "absent"] {
     if let Some(_) = fern_toml.lock_hash_of(oklock, name) {
       print("unexpected lock hash for " + name);
@@ -326,14 +326,14 @@ function main(): i32 {
     }
   }
   let lockhash = "none";
-  match (fern_toml.lock_hash_of(oklock, "evil")) {
+  match fern_toml.lock_hash_of(oklock, "evil") {
     Some(h) => {
       lockhash = h;
     },
     None => {}
   }
   rc = check(32, "valid lock hash reaches the entry", lockhash, "sha256:" + hex64());
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
@@ -342,13 +342,13 @@ function main(): i32 {
     hex = value;
   }
   rc = check(33, "validated hash payload", hex, hex64());
-  if (rc != 0) {
+  if rc != 0 {
     return rc;
   }
 
-  match (fern_toml.parse_lock("")) {
+  match fern_toml.parse_lock("") {
     Ok(lock) => {
-      if (lock.entries.len() != 0) {
+      if lock.entries.len() != 0 {
         return 34;
       }
     },
@@ -356,14 +356,14 @@ function main(): i32 {
       return 34;
     }
   }
-  match (fern_toml.parse_lock("[[package]]\nname = \"good\"\nversion = \"1.0.0\"\n\n"
-    + "[[package]]\nname = \"bad\"\nversion = \"1.0.0\"\nhash = \"sha256:bad\"\n")) {
+  match fern_toml.parse_lock("[[package]]\nname = \"good\"\nversion = \"1.0.0\"\n\n"
+    + "[[package]]\nname = \"bad\"\nversion = \"1.0.0\"\nhash = \"sha256:bad\"\n") {
     Ok(_) => {
       return 35;
     },
     Err(message) => {
       rc = check(35, "invalid hash after a valid entry", message, "fern.lock line 8: hash " + bad_hash("sha256:bad"));
-      if (rc != 0) {
+      if rc != 0 {
         return rc;
       }
     }

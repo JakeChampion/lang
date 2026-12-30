@@ -102,7 +102,7 @@ impl cmp.Display for MdnsError {}
 impl error.Error for MdnsError {}
 
 pub function (e: MdnsError) message(): string {
-  match (e) {
+  match e {
     NetFailed(ne) => {
       return ne.message();
     },
@@ -172,7 +172,7 @@ pub function (s: Service) name(): string {
 // ASCII case (RFC 6763, section 6.4). A string with no `=` has an empty value.
 pub function txt_value(txt: u8[][], key: string): Option[u8[]] {
   for entry in txt {
-    if (has_key(entry, key)) {
+    if has_key(entry, key) {
       return Some(entry.drop(min_len(entry.len(), key.len() + 1)));
     }
   }
@@ -180,22 +180,22 @@ pub function txt_value(txt: u8[][], key: string): Option[u8[]] {
 }
 
 function min_len(a: i32, b: i32): i32 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
 }
 
 function has_key(entry: u8[], key: string): bool {
-  if (key.len() == 0 || entry.len() < key.len()) {
+  if key.len() == 0 || entry.len() < key.len() {
     return false;
   }
-  if (entry.len() > key.len() && entry[key.len()] != 61u8) {
+  if entry.len() > key.len() && entry[key.len()] != 61u8 {
     return false;
   }
   let i = 0;
-  while (i < key.len()) {
-    if (lower(entry[i]) != lower(key[i])) {
+  while i < key.len() {
+    if lower(entry[i]) != lower(key[i]) {
       return false;
     }
     i += 1;
@@ -204,7 +204,7 @@ function has_key(entry: u8[], key: string): bool {
 }
 
 function lower(b: u8): u8 {
-  if (b >= 65u8 && b <= 90u8) {
+  if b >= 65u8 && b <= 90u8 {
     return b + 32u8;
   }
   return b;
@@ -237,7 +237,7 @@ function srv_record(s: Service, ttl: i32): dns.Record {
 // A service with no TXT string has one empty string (RFC 6763, section 6.1).
 function txt_record(s: Service, ttl: i32): dns.Record {
   let strings = s.txt;
-  if (strings.len() == 0) {
+  if strings.len() == 0 {
     let empty: u8[] = [];
     strings = [empty];
   }
@@ -248,9 +248,9 @@ function txt_record(s: Service, ttl: i32): dns.Record {
 function address_records(out: dns.Record[], s: Service, rtype: i32, ttl: i32): dns.Record[] {
   let rs = out;
   for ip in s.addrs {
-    if (rtype == dns.TYPE_A && ip.is_v4()) {
+    if rtype == dns.TYPE_A && ip.is_v4() {
       rs = rs.append(dns.Record { name: s.host, rtype: rtype, rclass: unique_class(), ttl: ttl, data: A(ip) });
-    } else if (rtype == dns.TYPE_AAAA && ip.is_v6()) {
+    } else if rtype == dns.TYPE_AAAA && ip.is_v6() {
       rs = rs.append(dns.Record { name: s.host, rtype: rtype, rclass: unique_class(), ttl: ttl, data: AAAA(ip) });
     }
   }
@@ -315,7 +315,7 @@ struct Wanted { ptr: bool, types: bool, srv: bool, txt: bool, a: bool, aaaa: boo
 
 function asks(q: dns.Question, name: string, rtype: i32): bool {
   let class = dns.mdns_class(q.qclass);
-  if (class != dns.CLASS_IN && class != CLASS_ANY) {
+  if class != dns.CLASS_IN && class != CLASS_ANY {
     return false;
   }
   return (q.qtype == rtype || q.qtype == dns.TYPE_ANY) && dns.names_equal(q.name, name);
@@ -342,12 +342,12 @@ function wanted_by(s: Service, q: dns.Message): Wanted {
 function knows_ptr(s: Service, q: dns.Message): bool {
   let instance = s.name();
   for r in q.answers {
-    if (r.rtype != dns.TYPE_PTR || !is_in(r.rclass) || r.ttl < TTL_OTHER / 2 || !dns.names_equal(r.name, type_name(s.kind))) {
+    if r.rtype != dns.TYPE_PTR || !is_in(r.rclass) || r.ttl < TTL_OTHER / 2 || !dns.names_equal(r.name, type_name(s.kind)) {
       continue;
     }
-    match (r.data) {
+    match r.data {
       PTR(target) => {
-        if (dns.names_equal(target, instance)) {
+        if dns.names_equal(target, instance) {
           return true;
         }
       },
@@ -360,40 +360,40 @@ function knows_ptr(s: Service, q: dns.Message): bool {
 // The response of the service to the query `q`, for the group. None when the
 // message is not a query or the service has no record for its questions.
 pub function response_to(s: Service, q: dns.Message): Option[dns.Message] {
-  if (q.response || q.opcode != 0) {
+  if q.response || q.opcode != 0 {
     return None;
   }
   let w = wanted_by(s, q);
   let ptr = w.ptr && !knows_ptr(s, q);
   let answers: dns.Record[] = [];
   let additional: dns.Record[] = [];
-  if (ptr) {
+  if ptr {
     answers = answers.append(ptr_record(s, TTL_OTHER));
   }
-  if (w.types) {
+  if w.types {
     answers = answers.append(type_record(s, TTL_OTHER));
   }
-  if (w.srv) {
+  if w.srv {
     answers = answers.append(srv_record(s, TTL_HOST));
-  } else if (ptr) {
+  } else if ptr {
     additional = additional.append(srv_record(s, TTL_HOST));
   }
-  if (w.txt) {
+  if w.txt {
     answers = answers.append(txt_record(s, TTL_OTHER));
-  } else if (ptr) {
+  } else if ptr {
     additional = additional.append(txt_record(s, TTL_OTHER));
   }
-  if (w.a) {
+  if w.a {
     answers = address_records(answers, s, dns.TYPE_A, TTL_HOST);
-  } else if (ptr || w.srv) {
+  } else if ptr || w.srv {
     additional = address_records(additional, s, dns.TYPE_A, TTL_HOST);
   }
-  if (w.aaaa) {
+  if w.aaaa {
     answers = address_records(answers, s, dns.TYPE_AAAA, TTL_HOST);
-  } else if (ptr || w.srv) {
+  } else if ptr || w.srv {
     additional = address_records(additional, s, dns.TYPE_AAAA, TTL_HOST);
   }
-  if (answers.len() == 0) {
+  if answers.len() == 0 {
     return None;
   }
   return Some(response(answers, additional));
@@ -403,7 +403,7 @@ function legacy_records(rs: dns.Record[]): dns.Record[] {
   let out: dns.Record[] = [];
   for r in rs {
     let ttl = r.ttl;
-    if (ttl > LEGACY_TTL) {
+    if ttl > LEGACY_TTL {
       ttl = LEGACY_TTL;
     }
     out = out.append(dns.Record { ...r, rclass: dns.mdns_class(r.rclass), ttl: ttl });
@@ -438,15 +438,15 @@ pub struct Sighting { service: Service, ttl: i32 }
 // Each instance of the service type `kind` that the response `m` names.
 pub function sightings(m: dns.Message, kind: string): Sighting[] {
   let out: Sighting[] = [];
-  if (!m.response) {
+  if !m.response {
     return out;
   }
   let records = m.answers.concat(m.additional);
   for r in records {
-    if (r.rtype != dns.TYPE_PTR || !is_in(r.rclass) || !dns.names_equal(r.name, type_name(kind))) {
+    if r.rtype != dns.TYPE_PTR || !is_in(r.rclass) || !dns.names_equal(r.name, type_name(kind)) {
       continue;
     }
-    match (r.data) {
+    match r.data {
       PTR(target) => {
         out = out.append(Sighting { service: described(records, kind, target), ttl: r.ttl });
       },
@@ -457,9 +457,9 @@ pub function sightings(m: dns.Message, kind: string): Sighting[] {
 }
 
 function instance_of(target: string): string {
-  match (dns.name_labels(target)) {
+  match dns.name_labels(target) {
     Ok(labels) => {
-      if (labels.len() > 0) {
+      if labels.len() > 0 {
         return utf8.from_bytes_lossy(labels[0]);
       }
     },
@@ -473,10 +473,10 @@ function described(records: dns.Record[], kind: string, target: string): Service
   let port = 0;
   let txt: u8[][] = [];
   for r in records {
-    if (!is_in(r.rclass) || !dns.names_equal(r.name, target)) {
+    if !is_in(r.rclass) || !dns.names_equal(r.name, target) {
       continue;
     }
-    match (r.data) {
+    match r.data {
       SRV(srv) => {
         host = srv.target;
         port = srv.port;
@@ -489,10 +489,10 @@ function described(records: dns.Record[], kind: string, target: string): Service
   }
   let addrs: net.IpAddr[] = [];
   for r in records {
-    if (host.len() == 0 || !is_in(r.rclass) || !dns.names_equal(r.name, host)) {
+    if host.len() == 0 || !is_in(r.rclass) || !dns.names_equal(r.name, host) {
       continue;
     }
-    match (r.data) {
+    match r.data {
       A(ip) => {
         addrs = addrs.append(ip);
       },
@@ -522,11 +522,11 @@ const MAX_MESSAGE: i32 = 9000;
 // computer (`net.udp_socket_shared`).
 pub function open(group: net.SocketAddr, iface: i32): Result[Socket, net.NetError] {
   let any = net.ipv4_unspecified();
-  if (group.ip.is_v6()) {
+  if group.ip.is_v6() {
     any = net.ipv6_unspecified();
   }
   let sock = net.udp_socket_shared(net.socket_addr(any, group.port))?;
-  match (configure(sock, group.ip, iface)) {
+  match configure(sock, group.ip, iface) {
     Ok(_) => {
       return Ok(sock);
     },
@@ -542,16 +542,16 @@ function configure(sock: Socket, group: net.IpAddr, iface: i32): Result[(), net.
   net.join_group(sock, group, iface)?;
   net.set_multicast_ttl(sock, 255)?;
   net.set_multicast_loop(sock, true)?;
-  if (iface != 0) {
+  if iface != 0 {
     net.set_multicast_interface(sock, iface)?;
   }
   return Ok(());
 }
 
 pub function send(sock: Socket, m: dns.Message, to: net.SocketAddr): Result[(), MdnsError] {
-  match (dns.encode(m)) {
+  match dns.encode(m) {
     Ok(wire) => {
-      match (net.send_to(sock, wire, to)) {
+      match net.send_to(sock, wire, to) {
         Ok(_) => {
           return Ok(());
         },
@@ -584,10 +584,10 @@ function readable_before(sock: Socket, deadline_ms: i64): bool {
 // datagram that is not a DNS message is ignored.
 function receive_before(sock: Socket, deadline_ms: i64): Result[Option[Received], MdnsError] {
   let buf: u8[] = __alloc_u8(MAX_MESSAGE);
-  while (true) {
-    match (net.recv_from(sock, buf)) {
+  while true {
+    match net.recv_from(sock, buf) {
       Ok(got) => {
-        match (dns.decode_mdns(buf.take(got.0))) {
+        match dns.decode_mdns(buf.take(got.0)) {
           Ok(m) => {
             return Ok(Some(Received { message: m, from: got.1 }));
           },
@@ -595,10 +595,10 @@ function receive_before(sock: Socket, deadline_ms: i64): Result[Option[Received]
         }
       },
       Err(e) => {
-        if (!e.eq(net.WouldBlock)) {
+        if !e.eq(net.WouldBlock) {
           return Err(NetFailed(e));
         }
-        if (now_ms() >= deadline_ms || !readable_before(sock, deadline_ms)) {
+        if now_ms() >= deadline_ms || !readable_before(sock, deadline_ms) {
           return Ok(None);
         }
       }
@@ -629,13 +629,13 @@ pub function withdraw(sock: Socket, s: Service, group: net.SocketAddr): Result[(
 }
 
 function answer_before(sock: Socket, s: Service, group: net.SocketAddr, deadline_ms: i64): Result[bool, MdnsError] {
-  while (true) {
+  while true {
     let Some(got) = receive_before(sock, deadline_ms)? else {
       return Ok(false);
     };
-    match (response_to(s, got.message)) {
+    match response_to(s, got.message) {
       Some(r) => {
-        if (got.from.port != group.port) {
+        if got.from.port != group.port {
           send(sock, legacy_response(got.message, r), got.from)?;
         } else {
           send(sock, r, group)?;
@@ -658,7 +658,7 @@ pub function answer_next(sock: Socket, s: Service, group: net.SocketAddr, timeou
 pub function serve(sock: Socket, s: Service, group: net.SocketAddr, timeout: time.Duration): Result[i32, MdnsError] {
   let deadline = now_ms() + timeout.as_millis();
   let sent = 0;
-  while (answer_before(sock, s, group, deadline)?) {
+  while answer_before(sock, s, group, deadline)? {
     sent += 1;
   }
   return Ok(sent);
@@ -673,8 +673,8 @@ pub function serve(sock: Socket, s: Service, group: net.SocketAddr, timeout: tim
 <<browser>>=
 function noted(seen: Sighting[], next: Sighting): Sighting[] {
   let i = 0;
-  while (i < seen.len()) {
-    if (seen[i].service.instance == next.service.instance) {
+  while i < seen.len() {
+    if seen[i].service.instance == next.service.instance {
       return seen.with(i, next);
     }
     i += 1;
@@ -687,7 +687,7 @@ function noted(seen: Sighting[], next: Sighting): Sighting[] {
 pub function collect(sock: Socket, kind: string, timeout: time.Duration): Result[Sighting[], MdnsError] {
   let deadline = now_ms() + timeout.as_millis();
   let seen: Sighting[] = [];
-  while (true) {
+  while true {
     let Some(got) = receive_before(sock, deadline)? else {
       return Ok(seen);
     };
@@ -701,7 +701,7 @@ pub function collect(sock: Socket, kind: string, timeout: time.Duration): Result
 // and gives the instances that answer before `timeout` ends. The query leaves
 // from a port of its own, so each responder answers this socket only.
 pub function browse(kind: string, timeout: time.Duration): Result[Sighting[], MdnsError] {
-  match (net.udp_socket(net.socket_addr(net.ipv4_unspecified(), 0))) {
+  match net.udp_socket(net.socket_addr(net.ipv4_unspecified(), 0)) {
     Ok(sock) => {
       let found = asked(sock, kind, timeout);
       let closed = net.close(sock);

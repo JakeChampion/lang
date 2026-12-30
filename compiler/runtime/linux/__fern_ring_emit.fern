@@ -4,11 +4,11 @@ function __fern_ring_emit(blk: usize, b: usize, cap: i32): i32 {
   let n = 0;
   let kept = 0;
   let j = 0;
-  while (j < rc) {
+  while j < rc {
     let fd = __load_i32(rl + j as usize * 4);
     let ent = __fern_ring_entry(blk, fd);
     j += 1;
-    if (n >= cap) {
+    if n >= cap {
       __store_i32(rl + kept as usize * 4, fd);
       kept += 1;
     } else {

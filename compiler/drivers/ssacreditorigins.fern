@@ -10,7 +10,7 @@ import "./ssacredithelperorigins" as helper_origins;
 import "std/string";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -49,11 +49,11 @@ function keys(target: string): () {
   let key_count = 0;
   let app_count = 0;
   for origin in origins.extra {
-    if (origin.producer == 1) {
+    if origin.producer == 1 {
       key_count += 1;
       let matches = 0;
       for c in origins.producers[1].contracts {
-        if (c.name == origin.symbol) {
+        if c.name == origin.symbol {
           matches += 1;
         }
       }
@@ -70,7 +70,7 @@ function instances(target: string): () {
   require(sub.physical_origins.producers.len() == 1, 160);
   let found = 0;
   for origin in sub.physical_origins.extra {
-    if (origin.symbol.starts_with("identity")) {
+    if origin.symbol.starts_with("identity") {
       require(origin.producer == 0, 161);
       found += 1;
     }
@@ -84,7 +84,7 @@ function methods(target: string): () {
   require(sub.physical_origins.producers[0].finalizers.len() == 2, 163);
   let count = 0;
   for origin in sub.physical_origins.declarations {
-    if (origin.symbol == "Token.drop" || origin.symbol == "Other.drop") {
+    if origin.symbol == "Token.drop" || origin.symbol == "Other.drop" {
       count += 1;
     }
   }

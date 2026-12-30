@@ -158,7 +158,7 @@ int main(void) {
   printf("// range.\n");
   printf("// fern-lint: allow cyclomatic-complexity\n");
   printf("pub function class_ranges(name: string): i32[] {\n");
-  printf("  return match (name) {\n");
+  printf("  return match name {\n");
   for (size_t c = 0; c < sizeof classes / sizeof classes[0]; c++) {
     wctype_t t = wctype(classes[c]);
     if (t == 0) {
@@ -237,17 +237,17 @@ int main(void) {
          "function mapped(runs: i32[], cp: i32): i32 {\n"
          "  let lo = 0;\n"
          "  let hi = runs.len() / 4;\n"
-         "  while (lo < hi) {\n"
+         "  while lo < hi {\n"
          "    let mid = (lo + hi) / 2;\n"
-         "    if (runs[4 * mid + 1] < cp) {\n"
+         "    if runs[4 * mid + 1] < cp {\n"
          "      lo = mid + 1;\n"
          "    } else {\n"
          "      hi = mid;\n"
          "    }\n"
          "  }\n"
-         "  if (lo < runs.len() / 4) {\n"
+         "  if lo < runs.len() / 4 {\n"
          "    let k = 4 * lo;\n"
-         "    if (runs[k] <= cp && (cp - runs[k]) %% runs[k + 2] == 0) {\n"
+         "    if runs[k] <= cp && (cp - runs[k]) %% runs[k + 2] == 0 {\n"
          "      return cp + runs[k + 3];\n"
          "    }\n"
          "  }\n"
@@ -256,16 +256,16 @@ int main(void) {
          "\n");
   printf("// %s's towupper in %s.\n", owner, locale);
   printf("pub function upper(cp: i32): i32 {\n"
-         "  if (cp < 128) {\n"
-         "    return if (cp >= 97 && cp <= 122) { cp - 32 } else { cp };\n"
+         "  if cp < 128 {\n"
+         "    return if cp >= 97 && cp <= 122 { cp - 32 } else { cp };\n"
          "  }\n"
          "  return mapped(upper_runs(), cp);\n"
          "}\n"
          "\n");
   printf("// %s's towlower in %s.\n", owner, locale);
   printf("pub function lower(cp: i32): i32 {\n"
-         "  if (cp < 128) {\n"
-         "    return if (cp >= 65 && cp <= 90) { cp + 32 } else { cp };\n"
+         "  if cp < 128 {\n"
+         "    return if cp >= 65 && cp <= 90 { cp + 32 } else { cp };\n"
          "  }\n"
          "  return mapped(lower_runs(), cp);\n"
          "}\n");

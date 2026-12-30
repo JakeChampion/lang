@@ -68,17 +68,17 @@ function replay(log: u8[]): Replay {
   let recs: u8[][] = [];
   let pos = 0;
   let n = log.len();
-  while (pos + HEADER() <= n) {
+  while pos + HEADER() <= n {
     let len = get_u16(log, pos);
     let want = get_u32(log, pos + 2);
-    if (pos + HEADER() + len > n) {
+    if pos + HEADER() + len > n {
       return Replay { records: recs, torn: true, consumed: pos };
     }
     let payload: u8[] = [];
     for i in 0..len {
       payload = payload.append(log[pos + HEADER() + i]);
     }
-    if (crc_of(payload) != want) {
+    if crc_of(payload) != want {
       return Replay { records: recs, torn: true, consumed: pos };
     }
     recs = recs.append(payload);
@@ -96,11 +96,11 @@ function bytes_of(s: string): u8[] {
 }
 
 function bytes_eq(a: u8[], b: u8[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -141,7 +141,7 @@ function whole_records_within(recs: u8[][], k: i32): i32 {
   let n = 0;
   for i in 0..recs.len() {
     let end = pos + HEADER() + recs[i].len();
-    if (end > k) {
+    if end > k {
       return n;
     }
     pos = end;
@@ -156,20 +156,20 @@ function test_every_truncation_yields_a_valid_prefix(): test.TestOutcome {
   for k in 0..log.len() + 1 {
     let r = replay(take_bytes(log, k));
     let want = whole_records_within(recs, k);
-    if (r.records.len() != want) {
+    if r.records.len() != want {
       return test.fail("cut at " + k.to_string() + " of "
         + log.len().to_string() + ": replayed "
         + r.records.len().to_string() + " records, "
         + want.to_string() + " fit whole");
     }
     for i in 0..want {
-      if (!bytes_eq(r.records[i], recs[i])) {
+      if !bytes_eq(r.records[i], recs[i]) {
         return test.fail("cut at " + k.to_string() + ": record "
           + i.to_string() + " came back with different bytes");
       }
     }
     let boundary = r.consumed == k;
-    if (r.torn == boundary) {
+    if r.torn == boundary {
       return test.fail("cut at " + k.to_string() + ": torn="
         + r.torn.to_string() + " but consumed=" + r.consumed.to_string()
         + " of " + k.to_string());
@@ -181,16 +181,16 @@ function test_every_truncation_yields_a_valid_prefix(): test.TestOutcome {
 function test_a_whole_log_replays_exactly(): test.TestOutcome {
   let recs = corpus();
   let r = replay(build_log(recs));
-  if (r.torn) {
+  if r.torn {
     return test.fail("an intact log replayed as torn after "
       + r.records.len().to_string() + " records");
   }
-  if (r.records.len() != recs.len()) {
+  if r.records.len() != recs.len() {
     return test.fail("replayed " + r.records.len().to_string()
       + " records, appended " + recs.len().to_string());
   }
   for i in 0..recs.len() {
-    if (!bytes_eq(r.records[i], recs[i])) {
+    if !bytes_eq(r.records[i], recs[i]) {
       return test.fail("record " + i.to_string()
         + " came back with different bytes (len "
         + r.records[i].len().to_string() + " vs "
@@ -207,7 +207,7 @@ function test_corruption_never_invents_a_record(): test.TestOutcome {
     let bad = log.with(pos, (log[pos] as i32 ^ 0x5A) as u8);
     let r = replay(bad);
     for i in 0..r.records.len() {
-      if (i >= recs.len() || !bytes_eq(r.records[i], recs[i])) {
+      if i >= recs.len() || !bytes_eq(r.records[i], recs[i]) {
         return test.fail("corrupting byte " + pos.to_string()
           + " made replay return a record at index " + i.to_string()
           + " that was never appended there");
@@ -223,14 +223,14 @@ function test_a_corrupt_payload_stops_the_replay(): test.TestOutcome {
   let at = HEADER();
   let bad = log.with(at, (log[at] as i32 ^ 0xFF) as u8);
   let r = replay(bad);
-  if (!r.torn) {
+  if !r.torn {
     return test.fail("a corrupted payload replayed as intact");
   }
-  if (r.records.len() != 0) {
+  if r.records.len() != 0 {
     return test.fail("corrupting the FIRST record's payload still"
       + " replayed " + r.records.len().to_string() + " records");
   }
-  if (bad.len() != log.len()) {
+  if bad.len() != log.len() {
     return test.fail("the corruption changed the log's length, so this"
       + " test is not about the checksum");
   }
@@ -239,12 +239,12 @@ function test_a_corrupt_payload_stops_the_replay(): test.TestOutcome {
 
 function test_an_empty_log_is_not_torn(): test.TestOutcome {
   let r = replay([]);
-  if (r.torn || r.records.len() != 0) {
+  if r.torn || r.records.len() != 0 {
     return test.fail("an empty log replayed as torn=" + r.torn.to_string()
       + " with " + r.records.len().to_string() + " records");
   }
   let one = replay(append_record([], []));
-  if (one.torn || one.records.len() != 1 || one.records[0].len() != 0) {
+  if one.torn || one.records.len() != 1 || one.records[0].len() != 0 {
     return test.fail("a zero-length record did not replay as one empty"
       + " record");
   }
@@ -257,16 +257,16 @@ function test_replay_after_k_appends_gives_the_first_k(): test.TestOutcome {
   for k in 0..recs.len() {
     log = append_record(log, recs[k]);
     let r = replay(log);
-    if (r.torn) {
+    if r.torn {
       return test.fail("after " + (k + 1).to_string()
         + " appends the log replayed as torn");
     }
-    if (r.records.len() != k + 1) {
+    if r.records.len() != k + 1 {
       return test.fail("after " + (k + 1).to_string() + " appends,"
         + " replay returned " + r.records.len().to_string());
     }
     for i in 0..k + 1 {
-      if (!bytes_eq(r.records[i], recs[i])) {
+      if !bytes_eq(r.records[i], recs[i]) {
         return test.fail("after " + (k + 1).to_string()
           + " appends, record " + i.to_string() + " differs");
       }
@@ -282,13 +282,13 @@ function test_the_framing_is_binary_safe(): test.TestOutcome {
   }
   let log = append_record(append_record([], awkward), awkward);
   let r = replay(log);
-  if (r.torn || r.records.len() != 2) {
+  if r.torn || r.records.len() != 2 {
     return test.fail("two all-byte-values records replayed as torn="
       + r.torn.to_string() + " with " + r.records.len().to_string()
       + " records");
   }
   for k in 0..2 {
-    if (!bytes_eq(r.records[k], awkward)) {
+    if !bytes_eq(r.records[k], awkward) {
       return test.fail("record " + k.to_string() + " of every byte value"
         + " did not survive the round trip");
     }
@@ -299,13 +299,13 @@ function test_the_framing_is_binary_safe(): test.TestOutcome {
 function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
   let recs = corpus();
   let log = build_log(recs);
-  match (temp_dir("wal")) {
+  match temp_dir("wal") {
     Err(e) => {
       return test.fail("could not create a temp directory");
     },
     Ok(d) => {
       let path = d + "/log.bin";
-      match (write_file(path, unsafe { string_from_bytes_unchecked(log) })) {
+      match write_file(path, unsafe { string_from_bytes_unchecked(log) }) {
         Err(e) => {
           let _x = remove_dir_all(d);
           return test.fail("could not write the log");
@@ -313,7 +313,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
         Ok(_) => {}
       }
       let whole = replay([]);
-      match (read_file_bytes(path)) {
+      match read_file_bytes(path) {
         Err(e) => {
           let _x = remove_dir_all(d);
           return test.fail("could not read the log back");
@@ -322,7 +322,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
           whole = replay(body);
         }
       }
-      if (whole.torn || whole.records.len() != recs.len()) {
+      if whole.torn || whole.records.len() != recs.len() {
         let _x = remove_dir_all(d);
         return test.fail("the log read from disk replayed as torn="
           + whole.torn.to_string() + " with "
@@ -334,7 +334,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
         unsafe { string_from_bytes_unchecked(take_bytes(log, cut)) },
       );
       let torn = replay([]);
-      match (read_file_bytes(path)) {
+      match read_file_bytes(path) {
         Err(e) => {
           let _x = remove_dir_all(d);
           return test.fail("could not read the truncated log");
@@ -344,17 +344,17 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
         }
       }
       let _x2 = remove_dir_all(d);
-      if (!torn.torn) {
+      if !torn.torn {
         return test.fail("a log cut mid-record replayed as intact");
       }
       let want = whole_records_within(recs, cut);
-      if (torn.records.len() != want) {
+      if torn.records.len() != want {
         return test.fail("the truncated log replayed "
           + torn.records.len().to_string() + " records, "
           + want.to_string() + " fit whole");
       }
       for i in 0..want {
-        if (!bytes_eq(torn.records[i], recs[i])) {
+        if !bytes_eq(torn.records[i], recs[i]) {
           return test.fail("truncated replay: record "
             + i.to_string() + " differs");
         }
@@ -389,7 +389,7 @@ function main(): i32 {
 
   let torncuts = 0;
   for k in 0..log.len() + 1 {
-    if (replay(take_bytes(log, k)).torn) {
+    if replay(take_bytes(log, k)).torn {
       torncuts += 1;
     }
   }

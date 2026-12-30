@@ -25,36 +25,36 @@ pub function (t: Tabs) parse(stops: string): Tabs {
   let want_extend = false;
   let want_increment = false;
   let ok = true;
-  while (i < stops.len()) {
+  while i < stops.len() {
     let c = stops[i] as i32;
-    if (c == 44 || is_blank(c)) {
-      if (have) {
+    if c == 44 || is_blank(c) {
+      if have {
         out = commit(out, value, want_extend, want_increment);
         have = false;
       }
-    } else if (c == 47) {
-      if (have) {
+    } else if c == 47 {
+      if have {
         gnu.error("'/' specifier not at start of number: " + gnu.quote(slice_unchecked(stops, i, stops.len()) + ""));
         ok = false;
       }
       want_extend = true;
       want_increment = false;
-    } else if (c == 43) {
-      if (have) {
+    } else if c == 43 {
+      if have {
         gnu.error("'+' specifier not at start of number: " + gnu.quote(slice_unchecked(stops, i, stops.len()) + ""));
         ok = false;
       }
       want_increment = true;
       want_extend = false;
-    } else if (is_digit(c)) {
-      if (!have) {
+    } else if is_digit(c) {
+      if !have {
         value = 0 as u64;
         have = true;
       }
       let over = false;
-      match (value.checked_mul(10 as u64)) {
+      match value.checked_mul(10 as u64) {
         Some(m) => {
-          match (m.checked_add((c - 48) as u64)) {
+          match m.checked_add((c - 48) as u64) {
             Some(a) => {
               value = a;
             },
@@ -67,10 +67,10 @@ pub function (t: Tabs) parse(stops: string): Tabs {
           over = true;
         }
       }
-      if (over) {
+      if over {
         let from = digits_start(stops, i);
         let end = i;
-        while (end < stops.len() && is_digit(stops[end] as i32)) {
+        while end < stops.len() && is_digit(stops[end] as i32) {
           end += 1;
         }
         gnu.error("tab stop is too large " + gnu.quote(slice_unchecked(stops, from, end) + ""));
@@ -84,10 +84,10 @@ pub function (t: Tabs) parse(stops: string): Tabs {
     }
     i += 1;
   }
-  if (have && ok) {
+  if have && ok {
     out = commit(out, value, want_extend, want_increment);
   }
-  if (!ok) {
+  if !ok {
     exit(1);
   }
   return out;
@@ -95,22 +95,22 @@ pub function (t: Tabs) parse(stops: string): Tabs {
 
 function digits_start(stops: string, i: i32): i32 {
   let from = i;
-  while (from > 0 && is_digit(stops[from - 1] as i32)) {
+  while from > 0 && is_digit(stops[from - 1] as i32) {
     from -= 1;
   }
   return from;
 }
 
 function commit(t: Tabs, value: u64, want_extend: bool, want_increment: bool): Tabs {
-  if (want_extend) {
-    if (t.extend != 0 as u64) {
+  if want_extend {
+    if t.extend != 0 as u64 {
       gnu.error("'/' specifier only allowed with the last value");
       exit(1);
     }
     return Tabs { ...t, extend: value };
   }
-  if (want_increment) {
-    if (t.increment != 0 as u64) {
+  if want_increment {
+    if t.increment != 0 as u64 {
       gnu.error("'+' specifier only allowed with the last value");
       exit(1);
     }
@@ -122,54 +122,54 @@ function commit(t: Tabs, value: u64, want_extend: bool, want_increment: bool): T
 pub function (t: Tabs) finish(): Tabs {
   let prev = 0 as u64;
   let i = 0;
-  while (i < t.list.len()) {
-    if (t.list[i] == 0 as u64) {
+  while i < t.list.len() {
+    if t.list[i] == 0 as u64 {
       gnu.error("tab size cannot be 0");
       exit(1);
     }
-    if (t.list[i] <= prev) {
+    if t.list[i] <= prev {
       gnu.error("tab sizes must be ascending");
       exit(1);
     }
     prev = t.list[i];
     i += 1;
   }
-  if (t.extend != 0 as u64 && t.increment != 0 as u64) {
+  if t.extend != 0 as u64 && t.increment != 0 as u64 {
     gnu.error("'/' specifier is mutually exclusive with '+'");
     exit(1);
   }
-  if (t.list.len() == 0) {
+  if t.list.len() == 0 {
     let uniform = 8 as u64;
-    if (t.extend != 0 as u64) {
+    if t.extend != 0 as u64 {
       uniform = t.extend;
-    } else if (t.increment != 0 as u64) {
+    } else if t.increment != 0 as u64 {
       uniform = t.increment;
     }
     return Tabs { ...t, size: uniform };
   }
-  if (t.list.len() == 1 && t.extend == 0 as u64 && t.increment == 0 as u64) {
+  if t.list.len() == 1 && t.extend == 0 as u64 && t.increment == 0 as u64 {
     return Tabs { ...t, size: t.list[0] };
   }
   return Tabs { ...t, size: 0 as u64 };
 }
 
 pub function (t: Tabs) next_column(column: u64, idx: i32): (u64, i32) {
-  if (t.size != 0 as u64) {
+  if t.size != 0 as u64 {
     return (column + (t.size - column % t.size), idx);
   }
   let i = idx;
-  while (i < t.list.len()) {
-    if (column < t.list[i]) {
+  while i < t.list.len() {
+    if column < t.list[i] {
       return (t.list[i], i);
     }
     i += 1;
   }
-  if (t.extend != 0 as u64) {
+  if t.extend != 0 as u64 {
     return (column + (t.extend - column % t.extend), i);
   }
-  if (t.increment != 0 as u64) {
+  if t.increment != 0 as u64 {
     let last = 0 as u64;
-    if (t.list.len() > 0) {
+    if t.list.len() > 0 {
       last = t.list[t.list.len() - 1];
     }
     return (column + (t.increment - (column - last) % t.increment), i);
@@ -180,14 +180,14 @@ pub function (t: Tabs) next_column(column: u64, idx: i32): (u64, i32) {
 // Index of a trailing UTF-8 sequence that might continue in the next read.
 pub function complete_bytes(buf: u8[]): i32 {
   let end = buf.len();
-  if (end == 0 || buf[end - 1] < 128u8) {
+  if end == 0 || buf[end - 1] < 128u8 {
     return end;
   }
   let at = end - 1;
-  while (at > 0 && end - at < 4 && (buf[at] & 192u8) == 128u8) {
+  while at > 0 && end - at < 4 && (buf[at] & 192u8) == 128u8 {
     at -= 1;
   }
   let lead = buf[at];
-  let width = if (lead >= 194u8 && lead <= 223u8) { 2 } else if (lead >= 224u8 && lead <= 239u8) { 3 } else if (lead >= 240u8 && lead <= 244u8) { 4 } else { 1 };
-  return if (end - at < width) { at } else { end };
+  let width = if lead >= 194u8 && lead <= 223u8 { 2 } else if lead >= 224u8 && lead <= 239u8 { 3 } else if lead >= 240u8 && lead <= 244u8 { 4 } else { 1 };
+  return if end - at < width { at } else { end };
 }

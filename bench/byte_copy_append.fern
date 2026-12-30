@@ -31,7 +31,7 @@ function main(): i32 {
     let empty: u8[] = [];
     a = cat(empty, src);
   }
-  if (checksum(a) != 2088960) {
+  if checksum(a) != 2088960 {
     return 1;
   }
   return 0;

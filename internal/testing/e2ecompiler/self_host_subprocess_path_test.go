@@ -14,13 +14,14 @@ import (
 
 // The program runs args()[1] with the rest of its arguments, and prints the
 // result of subprocess.
-const subprocessPathProg = `function main(): i32 {
+const subprocessPathProg = `import "std/process";
+function main(): i32 {
   let argv = args();
   let rest: string[] = [];
   for i in 2..argv.len() {
     rest = rest.append(argv[i]);
   }
-  let r = subprocess(argv[1], rest, "");
+  let r = process.run_text(argv[1], rest, "");
   print(f"exit={r.exit_code}");
   print("out=" + r.stdout);
   print("err=" + r.stderr);

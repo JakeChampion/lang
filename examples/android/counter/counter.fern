@@ -19,14 +19,14 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
 }
 
 function times(n: i32): string {
-  if (n == 1) {
+  if n == 1 {
     return "time";
   }
   return "times";
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  match (msg) {
+  match msg {
     Add => {
       return Model { count: m.count + 1 };
     },

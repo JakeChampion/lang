@@ -13,35 +13,35 @@ function one_banks(g: block.Block): () {
   let mode = banks.chip(g, 0);
   let ways = [banks.LOW, banks.HIGH, banks.COLUMNS, banks.ROWS];
   banks.names(g, ways[mode & 3]);
-  if ((mode & 0x10) != 0) {
+  if (mode & 0x10) != 0 {
     banks.chr(g, 0, banks.chip(g, 1) * 4, 4);
     banks.chr(g, 4, banks.chip(g, 2) * 4, 4);
   } else {
     banks.chr(g, 0, (banks.chip(g, 1) >> 1) * 8, 8);
   }
-  let high = if (block.get(g, state.PRG_BYTES) > 0x40000) { banks.chip(g, 1) & 0x10 } else { 0 };
+  let high = if block.get(g, state.PRG_BYTES) > 0x40000 { banks.chip(g, 1) & 0x10 } else { 0 };
   let bank = banks.chip(g, 3) & 15 | high;
-  if ((mode & 8) == 0) {
+  if (mode & 8) == 0 {
     banks.prg32(g, bank >> 1);
-  } else if ((mode & 4) == 0) {
+  } else if (mode & 4) == 0 {
     banks.prg16(g, 0, high);
     banks.prg16(g, 1, bank);
   } else {
     banks.prg16(g, 0, bank);
     banks.prg16(g, 1, high | 15);
   }
-  let saves = if (block.get(g, state.CHR_WRITES) != 0) { banks.chip(g, 1) >> 2 & 3 } else { 0 };
-  banks.ram(g, saves, if ((banks.chip(g, 3) & 0x10) != 0) { 0 } else { 3 });
+  let saves = if block.get(g, state.CHR_WRITES) != 0 { banks.chip(g, 1) >> 2 & 3 } else { 0 };
+  banks.ram(g, saves, if (banks.chip(g, 3) & 0x10) != 0 { 0 } else { 3 });
 }
 
 function one(g: block.Block, a: i32, v: i32): () {
   let now = block.get(g, state.CYCLES);
   let near = now - banks.chip(g, banks.LAST_WRITE) < 2;
   banks.set_chip(g, banks.LAST_WRITE, now);
-  if (near) {
+  if near {
     return;
   }
-  if ((v & 0x80) != 0) {
+  if (v & 0x80) != 0 {
     banks.set_chip(g, banks.SHIFT, 0x10);
     banks.set_chip(g, 0, banks.chip(g, 0) | 0x0C);
     one_banks(g);
@@ -49,7 +49,7 @@ function one(g: block.Block, a: i32, v: i32): () {
   }
   let bits = banks.chip(g, banks.SHIFT);
   let whole = bits >> 1 | (v & 1) << 4;
-  if ((bits & 1) == 0) {
+  if (bits & 1) == 0 {
     banks.set_chip(g, banks.SHIFT, whole);
     return;
   }
@@ -62,12 +62,12 @@ function one(g: block.Block, a: i32, v: i32): () {
 // its ROM. The chip 118 puts the names where the bit 7 of the bank tells.
 function three_chr(g: block.Block, slot: i32, bank: i32): () {
   let kind = block.get(g, state.MAPPER);
-  if (kind == 119 && (bank & 0x40) != 0) {
+  if kind == 119 && (bank & 0x40) != 0 {
     block.set(g, state.CHR + slot, state.CHR_RAM + (bank & 7) * 0x400);
     return;
   }
-  banks.chr(g, slot, if (kind == 118) { bank & 0x7F } else { bank }, 1);
-  if (kind == 118 && slot < 4) {
+  banks.chr(g, slot, if kind == 118 { bank & 0x7F } else { bank }, 1);
+  if kind == 118 && slot < 4 {
     block.set(g, state.NAMES + slot, state.NAME_RAM + (bank >> 7) * 0x400);
   }
 }
@@ -75,7 +75,7 @@ function three_chr(g: block.Block, slot: i32, bank: i32): () {
 // The chip 4, MMC3, and the chips 118, 119 and 206 that are like it.
 function three_banks(g: block.Block): () {
   let select = banks.chip(g, banks.SELECT);
-  let turn = if ((select & 0x80) != 0) { 4 } else { 0 };
+  let turn = if (select & 0x80) != 0 { 4 } else { 0 };
   for k in 0..2 {
     three_chr(g, k * 2 ^ turn, banks.chip(g, k) & ~1);
     three_chr(g, k * 2 + 1 ^ turn, banks.chip(g, k) | 1);
@@ -83,7 +83,7 @@ function three_banks(g: block.Block): () {
   for k in 0..4 {
     three_chr(g, k + 4 ^ turn, banks.chip(g, k + 2));
   }
-  let swap = if ((select & 0x40) != 0) { 2 } else { 0 };
+  let swap = if (select & 0x40) != 0 { 2 } else { 0 };
   banks.prg8(g, swap, banks.chip(g, 6));
   banks.prg8(g, 1, banks.chip(g, 7));
   banks.prg8(g, 2 - swap, -2);
@@ -92,7 +92,7 @@ function three_banks(g: block.Block): () {
 
 // The registers of the counter of lines at C000 and E000.
 function three_counter(g: block.Block, a: i32, v: i32): () {
-  match (a & 0x6001) {
+  match a & 0x6001 {
     0x4000 => {
       banks.set_chip(g, banks.LATCH, v);
     },
@@ -111,22 +111,22 @@ function three_counter(g: block.Block, a: i32, v: i32): () {
 }
 
 function three_more(g: block.Block, a: i32, v: i32): () {
-  if (a >= 0xC000) {
+  if a >= 0xC000 {
     three_counter(g, a, v);
-  } else if ((a & 1) != 0) {
-    banks.ram(g, 0, if ((v & 0x80) == 0) { 0 } else if ((v & 0x40) != 0) { 1 } else { 3 });
-  } else if (block.get(g, state.MAPPER) != 118) {
+  } else if (a & 1) != 0 {
+    banks.ram(g, 0, if (v & 0x80) == 0 { 0 } else if (v & 0x40) != 0 { 1 } else { 3 });
+  } else if block.get(g, state.MAPPER) != 118 {
     banks.names(g, banks.names_of(v & 1));
   }
 }
 
 function three(g: block.Block, a: i32, v: i32): () {
   let plain = block.get(g, state.MAPPER) == 206;
-  if (a < 0xA000) {
-    let word = if ((a & 1) == 0) { banks.SELECT } else { banks.chip(g, banks.SELECT) & 7 };
-    banks.set_chip(g, word, if (plain && (a & 1) == 0) { v & 7 } else { v });
+  if a < 0xA000 {
+    let word = if (a & 1) == 0 { banks.SELECT } else { banks.chip(g, banks.SELECT) & 7 };
+    banks.set_chip(g, word, if plain && (a & 1) == 0 { v & 7 } else { v });
     three_banks(g);
-  } else if (!plain) {
+  } else if !plain {
     three_more(g, a, v);
   }
 }
@@ -135,18 +135,18 @@ function three(g: block.Block, a: i32, v: i32): () {
 // line.
 pub function rise(g: block.Block): () {
   let kind = block.get(g, state.MAPPER);
-  if (kind != 4 && kind != 118 && kind != 119) {
+  if kind != 4 && kind != 118 && kind != 119 {
     return;
   }
   let count = banks.chip(g, banks.COUNT);
-  if (count == 0 || banks.chip(g, banks.AGAIN) != 0) {
+  if count == 0 || banks.chip(g, banks.AGAIN) != 0 {
     count = banks.chip(g, banks.LATCH);
     banks.set_chip(g, banks.AGAIN, 0);
   } else {
     count -= 1;
   }
   banks.set_chip(g, banks.COUNT, count);
-  if (count == 0 && banks.chip(g, banks.ALLOWED) != 0) {
+  if count == 0 && banks.chip(g, banks.ALLOWED) != 0 {
     banks.ask(g);
   }
 }
@@ -161,11 +161,11 @@ function latched_banks(g: block.Block): () {
 // The display read the line of a tile at `a`.
 pub function passed(g: block.Block, a: i32): () {
   let kind = block.get(g, state.MAPPER);
-  if (kind != 9 && kind != 10) {
+  if kind != 9 && kind != 10 {
     return;
   }
   let name = a >> 4 & 0xFF;
-  if (name == 0xFD || name == 0xFE) {
+  if name == 0xFD || name == 0xFE {
     banks.set_chip(g, 6 + (a >> 12 & 1), name - 0xFD);
     latched_banks(g);
   }
@@ -173,23 +173,23 @@ pub function passed(g: block.Block, a: i32): () {
 
 function latched(g: block.Block, a: i32, v: i32): () {
   let r = (a >> 12) - 10;
-  if (r == 0) {
-    if (block.get(g, state.MAPPER) == 9) {
+  if r == 0 {
+    if block.get(g, state.MAPPER) == 9 {
       banks.prg8(g, 0, v & 15);
     } else {
       banks.prg16(g, 0, v & 15);
     }
-  } else if (r > 0 && r < 5) {
+  } else if r > 0 && r < 5 {
     banks.set_chip(g, r, v & 31);
     latched_banks(g);
-  } else if (r == 5) {
+  } else if r == 5 {
     banks.names(g, banks.names_of(v & 1));
   }
 }
 
 // The banks of the chips at the start.
 pub function start(g: block.Block): () {
-  match (block.get(g, state.MAPPER)) {
+  match block.get(g, state.MAPPER) {
     1 => {
       banks.set_chip(g, banks.SHIFT, 0x10);
       banks.set_chip(g, 0, 0x0C);
@@ -211,7 +211,7 @@ pub function start(g: block.Block): () {
 
 // A write of `v` to the address `a` from 8000.
 pub function write(g: block.Block, a: i32, v: i32): () {
-  match (block.get(g, state.MAPPER)) {
+  match block.get(g, state.MAPPER) {
     1 => {
       one(g, a, v);
     },

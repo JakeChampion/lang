@@ -1,7 +1,7 @@
 import "../ssacapacityvalue" as value;
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("capacity arithmetic controls failed: " + group);
     exit(179);
   }
@@ -101,15 +101,15 @@ function evaluate(v: value.Value, n: i32): i64 {
 }
 
 function scalar_expected(n: i32): i64 {
-  if (n <= 256) {
+  if n <= 256 {
     return n as i64;
   }
   let step = 64;
-  while (step * 8 <= n) {
+  while step * 8 <= n {
     step *= 2;
   }
   let rounded = ((n - 1) / step + 1) * step;
-  return if (rounded > 65535) { 65535 as i64 } else { rounded as i64 };
+  return if rounded > 65535 { 65535 as i64 } else { rounded as i64 };
 }
 
 pub function audit(limit: i32): () {
@@ -123,7 +123,7 @@ pub function audit(limit: i32): () {
     require(value.valid(r, expected), "expected interval");
     rounding(r, expected);
     let n = r.low as i32;
-    while (n <= r.high && n <= limit) {
+    while n <= r.high && n <= limit {
       require(evaluate(expected, n) == scalar_expected(n), "exhaustive rounding");
       n += 1;
     }
@@ -133,7 +133,7 @@ pub function audit(limit: i32): () {
 }
 
 function rounding(r: value.Interval, expected: value.Value): () {
-  if (r.high <= 256) {
+  if r.high <= 256 {
     require(expected.factor == 1 && expected.offset == 0 as i64, "identity result");
     return;
   }
@@ -145,7 +145,7 @@ function rounding(r: value.Interval, expected: value.Value): () {
   require(value.valid(r, rounded) && rounded.factor == 0, "constant rounding");
   let c = value.compare(r, rounded, 65536 as i64);
   require(c.less == 0 || c.less == 1, "cap predicate");
-  let actual = if (c.less == 1) { rounded } else { value.number(r, 65535 as i64) };
+  let actual = if c.less == 1 { rounded } else { value.number(r, 65535 as i64) };
   require(actual.factor == expected.factor && actual.offset == expected.offset, "independent specification");
 }
 

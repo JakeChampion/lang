@@ -4,10 +4,10 @@ import "std/test";
 function test_reverse(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5];
   let r = array.reverse(xs);
-  if (r.len() != 5) {
+  if r.len() != 5 {
     return test.fail("reverse changed length");
   }
-  if (r[0] != 5) {
+  if r[0] != 5 {
     return test.fail("reverse[0] should be the last element");
   }
   return test.assert_eq(r[4], 1);
@@ -26,7 +26,7 @@ function test_reverse_single(): test.TestOutcome {
 function test_take(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5];
   let t = array.take(xs, 2);
-  if (t.len() != 2) {
+  if t.len() != 2 {
     return test.fail("take(2) should yield 2 elements");
   }
   return test.assert_eq(t[1], 2);
@@ -45,7 +45,7 @@ function test_take_over_len(): test.TestOutcome {
 function test_drop(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5];
   let d = array.drop(xs, 3);
-  if (d.len() != 2) {
+  if d.len() != 2 {
     return test.fail("drop(3) should leave 2 elements");
   }
   return test.assert_eq(d[0], 4);
@@ -59,10 +59,10 @@ function test_drop_over_len(): test.TestOutcome {
 function test_swap_at(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
   let (old, rest) = array.swap_at(xs, 1, 9);
-  if (old != 2) {
+  if old != 2 {
     return test.fail("swap_at should return the element it replaced");
   }
-  if (rest.len() != 3 || rest[0] != 1 || rest[2] != 3) {
+  if rest.len() != 3 || rest[0] != 1 || rest[2] != 3 {
     return test.fail("swap_at should keep the other elements in place");
   }
   return test.assert_eq(rest[1], 9);
@@ -71,7 +71,7 @@ function test_swap_at(): test.TestOutcome {
 function test_swap_at_method(): test.TestOutcome {
   let xs: string[] = ["a", "b"];
   let (old, rest) = xs.swap_at(0, "z");
-  if (old != "a") {
+  if old != "a" {
     return test.fail("swap_at method should return the element it replaced");
   }
   return test.assert_eq(rest[0] + rest[1], "zb");
@@ -85,10 +85,10 @@ function test_drop_zero(): test.TestOutcome {
 function test_take_drop_complement(): test.TestOutcome {
   let xs: i32[] = [10, 20, 30, 40];
   let joined = array.concat(array.take(xs, 1), array.drop(xs, 1));
-  if (joined.len() != 4) {
+  if joined.len() != 4 {
     return test.fail("take ++ drop changed length");
   }
-  if (joined[0] != 10) {
+  if joined[0] != 10 {
     return test.fail("take ++ drop reordered head");
   }
   return test.assert_eq(joined[3], 40);
@@ -127,10 +127,10 @@ function test_concat(): test.TestOutcome {
   let a: i32[] = [1, 2];
   let b: i32[] = [3, 4, 5];
   let c = array.concat(a, b);
-  if (c.len() != 5) {
+  if c.len() != 5 {
     return test.fail("concat length wrong");
   }
-  if (c[1] != 2) {
+  if c[1] != 2 {
     return test.fail("concat head wrong");
   }
   return test.assert_eq(c[2], 3);
@@ -139,7 +139,7 @@ function test_concat(): test.TestOutcome {
 function test_concat_empty(): test.TestOutcome {
   let e: i32[] = [];
   let a: i32[] = [7, 8];
-  if (array.concat(e, a).len() != 2) {
+  if array.concat(e, a).len() != 2 {
     return test.fail("concat([], a) wrong");
   }
   return test.assert_eq(array.concat(a, e).len(), 2);

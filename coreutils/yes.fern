@@ -3,7 +3,7 @@ import "std/array";
 import "./lib/gnu";
 
 function block_bytes(): i32 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return 1024;
   }
   return 4096;
@@ -24,19 +24,19 @@ pub function main(): i32 {
   let argv = args();
   let operands = gnu.parse_standard_options_only(argv, "yes", help_text(), 1);
   let line = "y";
-  if (operands.len() > 0) {
+  if operands.len() > 0 {
     line = operands.join(" ");
   }
   line += "\n";
 
   let copies = block_bytes() / line.len();
-  if (copies < 1) {
+  if copies < 1 {
     copies = 1;
   }
   let block = line.repeat(copies);
 
   let w = stdout();
-  match (w.splice_forever(block)) {
+  match w.splice_forever(block) {
     Err(Unsupported()) => {},
     Err(e) => {
       gnu.error("standard output: " + gnu.io_error_text(e));
@@ -44,7 +44,7 @@ pub function main(): i32 {
     },
     Ok(_) => {}
   }
-  while (true) {
+  while true {
     if let Err(e) = w.write(block) {
       gnu.error("standard output: " + gnu.io_error_text(e));
       exit(1);

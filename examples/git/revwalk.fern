@@ -142,27 +142,27 @@ function relevant(w: Walk, h: string): bool {
 function by_date(list: Item[], head: i32, c: Item): Item[] {
   let lo = head;
   let hi = list.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (list[mid].time >= c.time) {
+    if list[mid].time >= c.time {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  if (lo == list.len()) {
+  if lo == list.len() {
     return array.slice(list, head, lo).append(c);
   }
   return array.slice(list, head, lo).append(c).concat(array.slice(list, lo, list.len()));
 }
 
 function insert(w: Walk, h: string): Walk {
-  if (w.topo.len() > 0) {
+  if w.topo.len() > 0 {
     return w;
   }
   let (now, n) = node(w, h);
   let c = Item { hash: h, time: n.time };
-  if (now.head < now.list.len() / 2 && (now.list.len() == now.head || now.list[now.list.len() - 1].time >= c.time)) {
+  if now.head < now.list.len() / 2 && (now.list.len() == now.head || now.list[now.list.len() - 1].time >= c.time) {
     return Walk { ...now, list: now.list.append(c) };
   }
   return Walk { ...now, list: by_date(now.list, now.head, c), head: 0 };
@@ -190,12 +190,12 @@ function mark_parents_uninteresting(w_in: Walk, h: string): Walk {
   let (w1, first) = parents(w_in, h);
   let w = w1;
   let stack: string[] = first;
-  while (stack.len() > 0) {
+  while stack.len() > 0 {
     let p = stack[stack.len() - 1];
     stack = array.slice(stack, 0, stack.len() - 1);
-    if ((flag(w, p) & UNINTERESTING) == 0) {
+    if (flag(w, p) & UNINTERESTING) == 0 {
       w = set(w, p, UNINTERESTING);
-      if (w.g.nodes.contains(p)) {
+      if w.g.nodes.contains(p) {
         let (w2, ps) = parents(w, p);
         w = w2;
         stack = stack.concat(ps);
@@ -211,23 +211,23 @@ function mark_parents_uninteresting(w_in: Walk, h: string): Walk {
 // the other parents.
 function process_parents(w_in: Walk, c: string): Walk {
   let w = w_in;
-  if ((flag(w, c) & ADDED) != 0) {
+  if (flag(w, c) & ADDED) != 0 {
     return w;
   }
   w = set(w, c, ADDED);
-  if (!w.g.nodes.contains(c)) {
+  if !w.g.nodes.contains(c) {
     return w;
   }
-  if ((flag(w, c) & UNINTERESTING) != 0) {
+  if (flag(w, c) & UNINTERESTING) != 0 {
     let (w1, ps) = parents(w, c);
     w = w1;
     for p in ps {
       w = set(w, p, UNINTERESTING);
       let (w2, pn) = node(w, p);
       w = w2;
-      if (pn.ok) {
+      if pn.ok {
         w = mark_parents_uninteresting(w, p);
-        if ((flag(w, p) & SEEN) == 0) {
+        if (flag(w, p) & SEEN) == 0 {
           w = insert(set(w, p, SEEN), p);
         }
       }
@@ -241,14 +241,14 @@ function process_parents(w_in: Walk, c: string): Walk {
   for p in ps {
     let (w4, pn) = node(w, p);
     w = w4;
-    if (!pn.ok) {
+    if !pn.ok {
       return Walk { ...w, failed: c };
     }
     w = set(w, p, pass);
-    if ((flag(w, p) & SEEN) == 0) {
+    if (flag(w, p) & SEEN) == 0 {
       w = insert(set(w, p, SEEN), p);
     }
-    if (w.opts.first_parent) {
+    if w.opts.first_parent {
       break;
     }
   }
@@ -266,15 +266,15 @@ function differ(w: Walk, a: string, b: string): (Walk, bool) {
 // commit differs, and with no pathspec another commit does not. The Bloom
 // filter of the commit graph tells a first parent with no change.
 function compare(w: Walk, c: string, n: walk.Node, pn: walk.Node, nth: i32): (Walk, bool) {
-  if (w.opts.by_decoration) {
-    if (w.opts.decorated.contains(c)) {
+  if w.opts.by_decoration {
+    if w.opts.decorated.contains(c) {
       return (w, true);
     }
-    if (w.opts.items.len() == 0) {
+    if w.opts.items.len() == 0 {
       return (w, false);
     }
   }
-  if (nth == 0 && w.opts.bloom.len() > 0 && n.pos >= 0 && pn.ok && commitgraph.maybe_changed(w.g.cg, n.pos, w.opts.bloom) == 0) {
+  if nth == 0 && w.opts.bloom.len() > 0 && n.pos >= 0 && pn.ok && commitgraph.maybe_changed(w.g.cg, n.pos, w.opts.bloom) == 0 {
     return (w, false);
   }
   return differ(w, pn.tree, n.tree);
@@ -283,16 +283,16 @@ function compare(w: Walk, c: string, n: walk.Node, pn: walk.Node, nth: i32): (Wa
 // Marks `c` TREESAME when its tree is the tree of a parent in the
 // pathspec, and keeps only that parent: `try_to_simplify_commit` of git.
 function simplify(w_in: Walk, c: string): Walk {
-  if (!prunes(w_in.opts)) {
+  if !prunes(w_in.opts) {
     return w_in;
   }
   let (w1, n) = node(w_in, c);
   let w = w1;
   let (w2, ps) = parents(w, c);
   w = w2;
-  if (ps.len() == 0) {
+  if ps.len() == 0 {
     let (w3, d) = differ(w, "", n.tree);
-    return if (d) { w3 } else { set(w3, c, TREESAME) };
+    return if d { w3 } else { set(w3, c, TREESAME) };
   }
   let relevant_parents = 0;
   let relevant_change = false;
@@ -300,21 +300,21 @@ function simplify(w_in: Walk, c: string): Walk {
   let ts: bool[] = [];
   for nth in 0..ps.len() {
     let p = ps[nth];
-    if (relevant(w, p)) {
+    if relevant(w, p) {
       relevant_parents += 1;
     }
-    if (nth == 1 && w.opts.first_parent) {
+    if nth == 1 && w.opts.first_parent {
       break;
     }
-    if (nth == 1 && w.opts.full_history && (flag(w, c) & UNINTERESTING) == 0) {
+    if nth == 1 && w.opts.full_history && (flag(w, c) & UNINTERESTING) == 0 {
       ts = __alloc_i32(ps.len()).map((v: i32): bool => false).with(0, !(irrelevant_change || relevant_change));
     }
     let (w4, pn) = node(w, p);
     let (w5, d) = compare(w4, c, n, pn, nth);
     w = w5;
-    if (!d) {
-      if (w.opts.full_history || !relevant(w, p)) {
-        if (ts.len() > 0) {
+    if !d {
+      if w.opts.full_history || !relevant(w, p) {
+        if ts.len() > 0 {
           ts = ts.with(nth, true);
           w = Walk { ...w, treesame: w.treesame.insert(c, ts) };
         }
@@ -323,19 +323,19 @@ function simplify(w_in: Walk, c: string): Walk {
       w = Walk { ...w, parents: w.parents.insert(c, [p]) };
       return set(w, c, TREESAME);
     }
-    if (relevant(w, p)) {
+    if relevant(w, p) {
       relevant_change = true;
     } else {
       irrelevant_change = true;
     }
-    if (nth == 0) {
+    if nth == 0 {
       w = set(w, c, PULL_MERGE);
     }
   }
-  if (ts.len() > 0) {
+  if ts.len() > 0 {
     w = Walk { ...w, treesame: w.treesame.insert(c, ts) };
   }
-  if (if (relevant_parents > 0) { !relevant_change } else { !irrelevant_change }) {
+  if if relevant_parents > 0 { !relevant_change } else { !irrelevant_change } {
     w = set(w, c, TREESAME);
   }
   return w;
@@ -344,22 +344,22 @@ function simplify(w_in: Walk, c: string): Walk {
 // ---- grep ----
 
 function pattern_matches(p: Pattern, line: u8[], from: i32, to: i32): bool {
-  if (p.is_fixed) {
+  if p.is_fixed {
     let n = p.fixed.len();
-    if (n == 0) {
+    if n == 0 {
       return true;
     }
     let i = from;
-    while (i + n <= to) {
+    while i + n <= to {
       let same = true;
       let k = 0;
-      while (same && k < n) {
+      while same && k < n {
         let a = line[i + k];
         let b = p.fixed[k];
         same = a == b || p.icase && lower(a) == lower(b);
         k += 1;
       }
-      if (same) {
+      if same {
         return true;
       }
       i += 1;
@@ -370,18 +370,18 @@ function pattern_matches(p: Pattern, line: u8[], from: i32, to: i32): bool {
 }
 
 function lower(b: u8): u8 {
-  return if (b >= b'A' && b <= b'Z') { b + 32 } else { b };
+  return if b >= b'A' && b <= b'Z' { b + 32 } else { b };
 }
 
 // The text `NAME <EMAIL>` of a header line from `from` to `stop`, with the
 // mailmap, and its bounds.
 function person_text(g: Grep, body: u8[], from: i32, stop: i32): (u8[], i32, i32) {
-  if (g.mailmap.is_empty() || g.authors.len() + g.committers.len() == 0) {
+  if g.mailmap.is_empty() || g.authors.len() + g.committers.len() == 0 {
     return (body, from, stop);
   }
   let text = objects.part_bytes(body, from, stop);
   let p = log.person(text);
-  if (p.email.len() == 0 && !text.contains("<")) {
+  if p.email.len() == 0 && !text.contains("<") {
     return (body, from, stop);
   }
   let (name, email) = mailmap.map_user(g.mailmap, p.name, p.email);
@@ -397,32 +397,32 @@ function commit_match(g: Grep, body: u8[]): bool {
   let hits = __alloc_i32(g.body.len());
   let in_body = false;
   let at = 0;
-  while (at < body.len()) {
+  while at < body.len() {
     let end = at;
-    while (end < body.len() && body[end] != b'\n') {
+    while end < body.len() && body[end] != b'\n' {
       end += 1;
     }
-    if (!in_body && end == at) {
+    if !in_body && end == at {
       in_body = true;
-    } else if (!in_body) {
+    } else if !in_body {
       let is_author = objects.starts_at(body, at, "author ") && end - at >= 7;
       let is_committer = objects.starts_at(body, at, "committer ") && end - at >= 10;
-      if (is_author || is_committer) {
-        let from = at + (if (is_author) { 7 } else { 10 });
+      if is_author || is_committer {
+        let from = at + (if is_author { 7 } else { 10 });
         let stop = end;
         let k = end - 1;
-        while (k > from) {
-          if (body[k] == b'>') {
+        while k > from {
+          if body[k] == b'>' {
             stop = k + 1;
             break;
           }
           k -= 1;
         }
-        let list = if (is_author) { g.authors } else { g.committers };
+        let list = if is_author { g.authors } else { g.committers };
         let (line, lf, lt) = person_text(g, body, from, stop);
         for p in list {
-          if (pattern_matches(p, line, lf, lt)) {
-            if (is_author) {
+          if pattern_matches(p, line, lf, lt) {
+            if is_author {
               author_hit = true;
             } else {
               committer_hit = true;
@@ -432,17 +432,17 @@ function commit_match(g: Grep, body: u8[]): bool {
       }
     } else {
       for i in 0..g.body.len() {
-        if (hits[i] == 0 && pattern_matches(g.body[i], body, at, end)) {
+        if hits[i] == 0 && pattern_matches(g.body[i], body, at, end) {
           hits = hits.with(i, 1);
         }
       }
     }
     at = end + 1;
   }
-  if (g.authors.len() > 0 && !author_hit || g.committers.len() > 0 && !committer_hit) {
+  if g.authors.len() > 0 && !author_hit || g.committers.len() > 0 && !committer_hit {
     return false;
   }
-  if (g.body.len() == 0) {
+  if g.body.len() == 0 {
     return true;
   }
   let any = false;
@@ -451,17 +451,17 @@ function commit_match(g: Grep, body: u8[]): bool {
     any = any || h == 1;
     all = all && h == 1;
   }
-  if (g.invert) {
+  if g.invert {
     return !any;
   }
-  return if (g.all_match) { all } else { any };
+  return if g.all_match { all } else { any };
 }
 
 // ---- The choice of each commit ----
 
 // True if the walk shows `c` now: `get_commit_action` of git.
 pub function interesting(w: Walk, c: string): (Walk, bool) {
-  if (w.opts.boundary && (flag(w, c) & CHILD_SHOWN) != 0) {
+  if w.opts.boundary && (flag(w, c) & CHILD_SHOWN) != 0 {
     return (w, true);
   }
   return wanted(w, c);
@@ -472,7 +472,7 @@ pub function interesting(w: Walk, c: string): (Walk, bool) {
 // apply to it.
 pub function reflog_wanted(w_in: Walk, c: string): (Walk, bool) {
   let (w1, n) = node(unset(w_in, c, SHOWN | ADDED | SEEN), c);
-  if (!n.ok) {
+  if !n.ok {
     return (w1, false);
   }
   let w = simplify(w1, c);
@@ -488,34 +488,34 @@ pub function with_flag(w: Walk, h: string, f: i32): Walk {
 function wanted(w_in: Walk, c: string): (Walk, bool) {
   let w = w_in;
   let f = flag(w, c);
-  if ((f & (SHOWN | UNINTERESTING)) != 0) {
+  if (f & (SHOWN | UNINTERESTING)) != 0 {
     return (w, false);
   }
   let (w1, n) = node(w, c);
   w = w1;
-  if (w.opts.min_age != -1 && n.time > w.opts.min_age) {
+  if w.opts.min_age != -1 && n.time > w.opts.min_age {
     return (w, false);
   }
   let (w2, ps) = parents(w, c);
   w = w2;
-  if (ps.len() < w.opts.min_parents || w.opts.max_parents >= 0 && ps.len() > w.opts.max_parents) {
+  if ps.len() < w.opts.min_parents || w.opts.max_parents >= 0 && ps.len() > w.opts.max_parents {
     return (w, false);
   }
   let g = w.opts.grep;
-  if (g.authors.len() + g.committers.len() + g.body.len() > 0) {
+  if g.authors.len() + g.committers.len() + g.body.len() > 0 {
     let (g2, kept) = walk.commit(w.g, c);
     w = Walk { ...w, g: g2 };
-    if (!commit_match(g, kept.body)) {
+    if !commit_match(g, kept.body) {
       return (w, false);
     }
   }
-  if (prunes(w.opts) && (f & TREESAME) != 0) {
-    if (!w.opts.rewrite) {
+  if prunes(w.opts) && (f & TREESAME) != 0 {
+    if !w.opts.rewrite {
       return (w, false);
     }
     let count = 0;
     for p in ps {
-      if (relevant(w, p)) {
+      if relevant(w, p) {
         count += 1;
       }
     }
@@ -526,16 +526,16 @@ function wanted(w_in: Walk, c: string): (Walk, bool) {
 
 // The parent of the list `ps` to follow through a TREESAME commit, or "".
 function one_relevant_parent(w: Walk, ps: string[]): string {
-  if (ps.len() == 0) {
+  if ps.len() == 0 {
     return "";
   }
-  if (w.opts.first_parent || ps.len() == 1) {
+  if w.opts.first_parent || ps.len() == 1 {
     return ps[0];
   }
   let found = "";
   for p in ps {
-    if (relevant(w, p)) {
-      if (found.len() > 0) {
+    if relevant(w, p) {
+      if found.len() > 0 {
         return "";
       }
       found = p;
@@ -554,22 +554,22 @@ function rewrite(w_in: Walk, c: string): Walk {
     let p = first;
     let keep = true;
     let done = false;
-    while (!done) {
-      if (!w.limited) {
+    while !done {
+      if !w.limited {
         w = process_parents(w, p);
       }
       let f = flag(w, p);
-      if ((f & UNINTERESTING) != 0 || (f & TREESAME) == 0) {
+      if (f & UNINTERESTING) != 0 || (f & TREESAME) == 0 {
         done = true;
       } else {
         let (w2, pps) = parents(w, p);
         w = w2;
-        if (pps.len() == 0) {
+        if pps.len() == 0 {
           keep = false;
           done = true;
         } else {
           let q = one_relevant_parent(w, pps);
-          if (q.len() == 0) {
+          if q.len() == 0 {
             done = true;
           } else {
             p = q;
@@ -577,7 +577,7 @@ function rewrite(w_in: Walk, c: string): Walk {
         }
       }
     }
-    if (keep && !kept.contains(p)) {
+    if keep && !kept.contains(p) {
       kept = kept.append(p);
     }
   }
@@ -587,14 +587,14 @@ function rewrite(w_in: Walk, c: string): Walk {
 // ---- The walk ----
 
 function still_interesting(w: Walk, date: i64, slop: i32): i32 {
-  if (w.head >= w.list.len()) {
+  if w.head >= w.list.len() {
     return 0;
   }
-  if (date <= w.list[w.head].time) {
+  if date <= w.list[w.head].time {
     return SLOP;
   }
   for i in w.head..w.list.len() {
-    if ((flag(w, w.list[i].hash) & UNINTERESTING) == 0) {
+    if (flag(w, w.list[i].hash) & UNINTERESTING) == 0 {
       return SLOP;
     }
   }
@@ -607,50 +607,50 @@ function limit_list(w_in: Walk): Walk {
   let date: i64 = 9223372036854775807;
   let slop = SLOP;
   let out: Item[] = [];
-  while (w.head < w.list.len()) {
+  while w.head < w.list.len() {
     let (w0, c) = popped(w);
     w = w0;
-    if (w.opts.max_age != -1 && c.time < w.opts.max_age) {
+    if w.opts.max_age != -1 && c.time < w.opts.max_age {
       w = set(w, c.hash, UNINTERESTING);
     }
     w = process_parents(w, c.hash);
-    if (w.failed.len() > 0) {
+    if w.failed.len() > 0 {
       return w;
     }
-    if ((flag(w, c.hash) & UNINTERESTING) != 0) {
+    if (flag(w, c.hash) & UNINTERESTING) != 0 {
       w = mark_parents_uninteresting(w, c.hash);
       slop = still_interesting(w, date, slop);
-      if (slop > 0) {
+      if slop > 0 {
         continue;
       }
       break;
     }
-    if (w.opts.min_age != -1 && c.time > w.opts.min_age && !w.opts.line) {
+    if w.opts.min_age != -1 && c.time > w.opts.min_age && !w.opts.line {
       continue;
     }
     date = c.time;
     out = out.append(c);
   }
   w = Walk { ...w, list: out, head: 0 };
-  if (w.opts.cherry_pick || w.opts.cherry_mark) {
+  if w.opts.cherry_pick || w.opts.cherry_mark {
     w = cherry_pick_list(w);
   }
-  if (w.opts.left_only || w.opts.right_only) {
+  if w.opts.left_only || w.opts.right_only {
     for c in w.list {
       let left = (flag(w, c.hash) & LEFT) != 0;
-      if (w.opts.right_only && left || w.opts.left_only && !left) {
+      if w.opts.right_only && left || w.opts.left_only && !left {
         w = set(w, c.hash, SHOWN);
       }
     }
   }
-  if (w.opts.ancestry) {
+  if w.opts.ancestry {
     w = limit_to_ancestry(w);
   }
   // A parent that the range or the ancestry path makes UNINTERESTING can
   // make a merge TREESAME (`limiting_can_increase_treesame` of git).
-  if (prunes(w.opts) && w.opts.full_history && !w.opts.first_parent) {
+  if prunes(w.opts) && w.opts.full_history && !w.opts.first_parent {
     for c in w.list {
-      if ((flag(w, c.hash) & (UNINTERESTING | TREESAME)) == 0) {
+      if (flag(w, c.hash) & (UNINTERESTING | TREESAME)) == 0 {
         w = update_treesame(w, c.hash);
       }
     }
@@ -663,11 +663,11 @@ function limit_list(w_in: Walk): Walk {
 function patch_id(w_in: Walk, c: string): (Walk, string) {
   let (w1, n) = node(w_in, c);
   let w = w1;
-  if (n.parents.len() > 1) {
+  if n.parents.len() > 1 {
     return (w, "");
   }
   let base = "";
-  if (n.parents.len() == 1) {
+  if n.parents.len() == 1 {
     let (w2, pn) = node(w, n.parents[0]);
     w = w2;
     base = pn.tree;
@@ -686,36 +686,36 @@ function cherry_pick_list(w_in: Walk): Walk {
   let right_count = 0;
   for c in w.list {
     let f = flag(w, c.hash);
-    if ((f & BOUNDARY) == 0) {
-      if ((f & LEFT) != 0) {
+    if (f & BOUNDARY) == 0 {
+      if (f & LEFT) != 0 {
         left_count += 1;
       } else {
         right_count += 1;
       }
     }
   }
-  if (left_count == 0 || right_count == 0) {
+  if left_count == 0 || right_count == 0 {
     return w;
   }
   let left_first = left_count < right_count;
   let ids: Map[string, string[]] = Map { };
   for c in w.list {
     let f = flag(w, c.hash);
-    if ((f & BOUNDARY) == 0 && left_first == ((f & LEFT) != 0)) {
+    if (f & BOUNDARY) == 0 && left_first == ((f & LEFT) != 0) {
       let (w1, id) = patch_id(w, c.hash);
       w = w1;
-      if (id.len() > 0) {
+      if id.len() > 0 {
         ids = ids.insert(id, ids.get_or(id, []).append(c.hash));
       }
     }
   }
-  let mark = if (w.opts.cherry_mark) { PATCHSAME } else { SHOWN };
+  let mark = if w.opts.cherry_mark { PATCHSAME } else { SHOWN };
   for c in w.list {
     let f = flag(w, c.hash);
-    if ((f & BOUNDARY) == 0 && left_first != ((f & LEFT) != 0)) {
+    if (f & BOUNDARY) == 0 && left_first != ((f & LEFT) != 0) {
       let (w2, id) = patch_id(w, c.hash);
       w = w2;
-      if (id.len() > 0 && ids.contains(id)) {
+      if id.len() > 0 && ids.contains(id) {
         w = set(w, c.hash, mark);
         for other in ids.get_or(id, []) {
           w = set(w, other, mark);
@@ -733,9 +733,9 @@ function limit_to_ancestry(w_in: Walk): Walk {
   let w = w_in;
   let marks: Map[string, bool] = Map { };
   let bottoms = w.opts.ancestry_of;
-  if (bottoms.len() == 0) {
+  if bottoms.len() == 0 {
     for h in w.pending {
-      if ((flag(w, h) & BOTTOM) != 0) {
+      if (flag(w, h) & BOTTOM) != 0 {
         bottoms = bottoms.append(h);
       }
     }
@@ -744,16 +744,16 @@ function limit_to_ancestry(w_in: Walk): Walk {
     marks = marks.insert(b, true);
   }
   let progress = true;
-  while (progress) {
+  while progress {
     progress = false;
     let k = w.list.len() - 1;
-    while (k >= 0) {
+    while k >= 0 {
       let h = w.list[k].hash;
-      if (!marks.contains(h) && (flag(w, h) & UNINTERESTING) == 0) {
+      if !marks.contains(h) && (flag(w, h) & UNINTERESTING) == 0 {
         let (w1, ps) = parents(w, h);
         w = w1;
         for p in ps {
-          if (!marks.contains(h) && marks.contains(p)) {
+          if !marks.contains(h) && marks.contains(p) {
             marks = marks.insert(h, true);
             progress = true;
           }
@@ -764,20 +764,20 @@ function limit_to_ancestry(w_in: Walk): Walk {
   }
   // The ancestors of the commits that the option names.
   let todo = w.opts.ancestry_of;
-  while (todo.len() > 0) {
+  while todo.len() > 0 {
     let h = todo[todo.len() - 1];
     todo = array.slice(todo, 0, todo.len() - 1);
     let (w2, ps) = parents(w, h);
     w = w2;
     for p in ps {
-      if (!marks.contains(p)) {
+      if !marks.contains(p) {
         marks = marks.insert(p, true);
         todo = todo.append(p);
       }
     }
   }
   for c in w.list {
-    if (!marks.contains(c.hash)) {
+    if !marks.contains(c.hash) {
       w = set(w, c.hash, UNINTERESTING);
     }
   }
@@ -789,14 +789,14 @@ function limit_to_ancestry(w_in: Walk): Walk {
 struct Queued { hash: string, time: i64, order: i32 }
 
 function queue_put(q: Queued[], c: Queued, by_time: bool): Queued[] {
-  if (!by_time) {
+  if !by_time {
     return q.append(c);
   }
   let lo = 0;
   let hi = q.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid = lo + (hi - lo) / 2;
-    if (q[mid].time > c.time || q[mid].time == c.time && q[mid].order < c.order) {
+    if q[mid].time > c.time || q[mid].time == c.time && q[mid].order < c.order {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -808,13 +808,13 @@ function queue_put(q: Queued[], c: Queued, by_time: bool): Queued[] {
 // The time that the topological sort compares: the committer date, or the
 // author date for `--author-date-order`.
 function sort_time(w: Walk, h: string): (Walk, i64) {
-  if (w.opts.order != BY_AUTHOR) {
+  if w.opts.order != BY_AUTHOR {
     let (now, n) = node(w, h);
     return (now, n.time);
   }
   let got = store.read(w.g.store, h);
   let now = Walk { ...w, g: walk.Graph { ...w.g, store: got.store } };
-  return match (got.object) {
+  return match got.object {
     Ok(o) => (now, log.commit_of(h, o.body).author.time),
     Err(_) => (now, 0),
   };
@@ -847,7 +847,7 @@ function topo_sort(w_in: Walk): Walk {
     w = w1;
     for p in ps {
       let d = degree.get_or(p, 0);
-      if (d > 0) {
+      if d > 0 {
         degree = degree.insert(p, d + 1);
       }
     }
@@ -856,27 +856,27 @@ function topo_sort(w_in: Walk): Walk {
   let q: Queued[] = [];
   let counter = 0;
   for c in w.list {
-    if (degree.get_or(c.hash, 0) == 1) {
+    if degree.get_or(c.hash, 0) == 1 {
       let (w2, t) = sort_time(w, c.hash);
       w = w2;
       q = queue_put(q, Queued { hash: c.hash, time: t, order: counter }, by_time);
       counter += 1;
     }
   }
-  if (!by_time) {
+  if !by_time {
     q = q.reverse();
   }
   let out: Item[] = [];
-  while (q.len() > 0) {
-    let c = if (by_time) { q[0] } else { q[q.len() - 1] };
-    q = if (by_time) { array.slice(q, 1, q.len()) } else { array.slice(q, 0, q.len() - 1) };
+  while q.len() > 0 {
+    let c = if by_time { q[0] } else { q[q.len() - 1] };
+    q = if by_time { array.slice(q, 1, q.len()) } else { array.slice(q, 0, q.len() - 1) };
     let (w3, ps) = parents(w, c.hash);
     w = w3;
     for p in ps {
       let d = degree.get_or(p, 0);
-      if (d > 0) {
+      if d > 0 {
         degree = degree.insert(p, d - 1);
-        if (d - 1 == 1) {
+        if d - 1 == 1 {
           let (w4, t) = sort_time(w, p);
           w = w4;
           q = queue_put(q, Queued { hash: p, time: t, order: counter }, by_time);
@@ -900,10 +900,10 @@ pub function prepare(w_in: Walk): Walk {
   // and has generation numbers (`handle_commit` of git).
   let incremental = w.opts.topo && commitgraph.generation_numbers(w.g.cg);
   for h in w.pending {
-    if ((flag(w, h) & UNINTERESTING) != 0) {
+    if (flag(w, h) & UNINTERESTING) != 0 {
       w = Walk { ...mark_parents_uninteresting(w, h), limited: w.limited || !incremental };
     }
-    if ((flag(w, h) & SEEN) == 0) {
+    if (flag(w, h) & SEEN) == 0 {
       let (w1, n) = node(set(w, h, SEEN), h);
       w = Walk { ...w1, list: w1.list.append(Item { hash: h, time: n.time }) };
     }
@@ -913,27 +913,27 @@ pub function prepare(w_in: Walk): Walk {
   for i in 0..list.len() {
     places = places.append(i);
   }
-  let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if (list[a].time > list[b].time) { -1 } else if (list[a].time < list[b].time) { 1 } else { a - b });
+  let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if list[a].time > list[b].time { -1 } else if list[a].time < list[b].time { 1 } else { a - b });
   let sorted: Item[] = [];
   for i in order {
     sorted = sorted.append(list[i]);
   }
   w = Walk { ...w, list: sorted, head: 0 };
-  if (incremental && !w.limited && !must_limit(w.opts)) {
+  if incremental && !w.limited && !must_limit(w.opts) {
     return init_topo(w);
   }
-  if (w.opts.topo || must_limit(w.opts)) {
+  if w.opts.topo || must_limit(w.opts) {
     w = Walk { ...w, limited: true };
   }
-  if (w.limited) {
+  if w.limited {
     w = limit_list(w);
-    if (w.opts.topo && w.failed.len() == 0) {
+    if w.opts.topo && w.failed.len() == 0 {
       w = topo_sort(w);
     }
-    if (w.opts.line && w.opts.rewrite && w.failed.len() == 0) {
+    if w.opts.line && w.opts.rewrite && w.failed.len() == 0 {
       w = line_filter(w);
     }
-    if (w.opts.simplify_merges && prunes(w.opts) && w.failed.len() == 0) {
+    if w.opts.simplify_merges && prunes(w.opts) && w.failed.len() == 0 {
       w = simplify_merges(w);
     }
   }
@@ -943,12 +943,12 @@ pub function prepare(w_in: Walk): Walk {
 // The next commit that the walk shows, or "": `get_revision_1` of git.
 pub function next(w_in: Walk): (Walk, string) {
   let w = w_in;
-  while (w.head < w.list.len() || w.topo.len() > 0) {
+  while w.head < w.list.len() || w.topo.len() > 0 {
     let c = Item { hash: "", time: 0 };
-    if (w.topo.len() > 0) {
+    if w.topo.len() > 0 {
       let (w1, h) = next_topo(w);
       w = w1;
-      if (h.len() == 0) {
+      if h.len() == 0 {
         return (w, "");
       }
       let (w2, n) = node(w, h);
@@ -959,28 +959,28 @@ pub function next(w_in: Walk): (Walk, string) {
       w = w0;
       c = item;
     }
-    if (!w.limited) {
-      if (w.opts.max_age != -1 && c.time < w.opts.max_age) {
+    if !w.limited {
+      if w.opts.max_age != -1 && c.time < w.opts.max_age {
         continue;
       }
-      w = if (w.topo.len() > 0) { expand_topo(w, c.hash) } else { process_parents(w, c.hash) };
-      if (w.failed.len() > 0) {
+      w = if w.topo.len() > 0 { expand_topo(w, c.hash) } else { process_parents(w, c.hash) };
+      if w.failed.len() > 0 {
         return (w, "");
       }
     }
     // Without a rewrite of the parents, the ranges of `-L` cross each
     // commit when the walk comes to it (`simplify_commit` of git).
-    if (w.opts.line && !w.opts.rewrite && (flag(w, c.hash) & (SHOWN | UNINTERESTING)) == 0) {
+    if w.opts.line && !w.opts.rewrite && (flag(w, c.hash) & (SHOWN | UNINTERESTING)) == 0 {
       let (w2, changed) = line_step(w, c.hash);
       w = w2;
-      if (!changed) {
+      if !changed {
         continue;
       }
     }
     let (w1, show) = wanted(w, c.hash);
     w = w1;
-    if (show) {
-      if (prunes(w.opts) && w.opts.rewrite) {
+    if show {
+      if prunes(w.opts) && w.opts.rewrite {
         w = rewrite(w, c.hash);
       }
       return (set(w, c.hash, SHOWN), c.hash);
@@ -1011,7 +1011,7 @@ function add_lines(w: Walk, c: string, range: linelog.Entry[]): Walk {
 
 // The tree of the commit `c`, or "" for none.
 function tree_of(w: Walk, c: string): (Walk, string) {
-  if (c.len() == 0) {
+  if c.len() == 0 {
     return (w, "");
   }
   let (w1, n) = node(w, c);
@@ -1031,26 +1031,26 @@ function line_step(w_in: Walk, c: string): (Walk, bool) {
   let (w1, tree) = tree_of(w, c);
   let (w2, ps) = parents(w1, c);
   w = w2;
-  if (ps.len() <= 1) {
-    let parent = if (ps.len() == 1) { ps[0] } else { "" };
+  if ps.len() <= 1 {
+    let parent = if ps.len() == 1 { ps[0] } else { "" };
     let (w3, base) = tree_of(w, parent);
     let st = linelog.step(w3.g.store, range, base, tree, w.opts.line_renames);
     w = Walk { ...w3, g: walk.Graph { ...w3.g, store: st.store }, lines: w3.lines.insert(c, st.range) };
-    if (parent.len() > 0) {
+    if parent.len() > 0 {
       w = add_lines(w, parent, st.parent);
     }
-    if (st.changed == 0) {
+    if st.changed == 0 {
       return (set(w, c, TREESAME), false);
     }
     return (w, true);
   }
-  let count = if (w.opts.first_parent) { 1 } else { ps.len() };
+  let count = if w.opts.first_parent { 1 } else { ps.len() };
   let found: linelog.Entry[][] = [];
   for i in 0..count {
     let (w4, base) = tree_of(w, ps[i]);
     let st = linelog.step(w4.g.store, range, base, tree, w.opts.line_renames);
     w = Walk { ...w4, g: walk.Graph { ...w4.g, store: st.store } };
-    if (st.changed == 0) {
+    if st.changed == 0 {
       // This parent takes each range, and the walk follows it only.
       w = add_lines(w, ps[i], st.parent);
       w = Walk { ...w, parents: w.parents.insert(c, [ps[i]]), lines: w.lines.remove(c) };
@@ -1071,14 +1071,14 @@ function line_step(w_in: Walk, c: string): (Walk, bool) {
 function line_rewrite_one(w_in: Walk, p_in: string): (Walk, string) {
   let w = w_in;
   let p = p_in;
-  while (true) {
+  while true {
     let (w1, ps) = parents(w, p);
     w = w1;
     let f = flag(w, p);
-    if (ps.len() > 1 || (f & UNINTERESTING) != 0 || (f & TREESAME) == 0) {
+    if ps.len() > 1 || (f & UNINTERESTING) != 0 || (f & TREESAME) == 0 {
       return (w, p);
     }
-    if (ps.len() == 0) {
+    if ps.len() == 0 {
       return (w, "");
     }
     p = ps[0];
@@ -1093,7 +1093,7 @@ function line_filter(w_in: Walk): Walk {
   for c in w.list {
     let (w1, changed) = line_step(w, c.hash);
     w = w1;
-    if (changed) {
+    if changed {
       kept = kept.append(c);
     }
   }
@@ -1104,7 +1104,7 @@ function line_filter(w_in: Walk): Walk {
     for p in ps {
       let (w3, q) = line_rewrite_one(w, p);
       w = w3;
-      if (q.len() > 0 && !out.contains(q)) {
+      if q.len() > 0 && !out.contains(q) {
         out = out.append(q);
       }
     }
@@ -1132,10 +1132,10 @@ function heap_new(kind: i32): Heap {
 
 // True when the entry `i` comes out before the entry `j`.
 function before(q: Heap, i: i32, j: i32): bool {
-  if (q.kind == GEN_DATE && q.gens[i] != q.gens[j]) {
+  if q.kind == GEN_DATE && q.gens[i] != q.gens[j] {
     return q.gens[i] > q.gens[j];
   }
-  if (q.dates[i] != q.dates[j]) {
+  if q.dates[i] != q.dates[j] {
     return q.dates[i] > q.dates[j];
   }
   return q.ctrs[i] < q.ctrs[j];
@@ -1152,13 +1152,13 @@ function swap(own q: Heap, i: i32, j: i32): Heap {
 
 function heap_put(own q: Heap, h: string, generation: i64, date: i64): Heap {
   q = Heap { ...q, hashes: q.hashes.append(h), gens: q.gens.append(generation), dates: q.dates.append(date), ctrs: q.ctrs.append(q.ctr), ctr: q.ctr + 1 };
-  if (q.kind == STACK) {
+  if q.kind == STACK {
     return q;
   }
   let i = q.hashes.len() - 1;
-  while (i > 0) {
+  while i > 0 {
     let parent = (i - 1) / 2;
-    if (!before(q, i, parent)) {
+    if !before(q, i, parent) {
       break;
     }
     q = swap(q, i, parent);
@@ -1169,10 +1169,10 @@ function heap_put(own q: Heap, h: string, generation: i64, date: i64): Heap {
 
 // The first commit of the queue, or "".
 function heap_peek(q: Heap): string {
-  if (q.hashes.len() == 0) {
+  if q.hashes.len() == 0 {
     return "";
   }
-  return if (q.kind == STACK) { q.hashes[q.hashes.len() - 1] } else { q.hashes[0] };
+  return if q.kind == STACK { q.hashes[q.hashes.len() - 1] } else { q.hashes[0] };
 }
 
 function heap_drop_last(own q: Heap): Heap {
@@ -1182,10 +1182,10 @@ function heap_drop_last(own q: Heap): Heap {
 
 function heap_get(own q: Heap): (Heap, string) {
   let n = q.hashes.len();
-  if (n == 0) {
+  if n == 0 {
     return (q, "");
   }
-  if (q.kind == STACK) {
+  if q.kind == STACK {
     let h = q.hashes[n - 1];
     return (heap_drop_last(q), h);
   }
@@ -1193,16 +1193,16 @@ function heap_get(own q: Heap): (Heap, string) {
   q = heap_drop_last(swap(q, 0, n - 1));
   let i = 0;
   let m = n - 1;
-  while (true) {
+  while true {
     let l = 2 * i + 1;
-    if (l >= m) {
+    if l >= m {
       break;
     }
     let best = l;
-    if (l + 1 < m && before(q, l + 1, l)) {
+    if l + 1 < m && before(q, l + 1, l) {
       best = l + 1;
     }
-    if (!before(q, best, i)) {
+    if !before(q, best, i) {
       break;
     }
     q = swap(q, i, best);
@@ -1257,7 +1257,7 @@ function set_degree(t: Topo, h: string, d: i32): () {
 // the set.
 function mark_new(c: Cell[Map[string, bool]], h: string): bool {
   let m = c.get();
-  if (m.contains(h)) {
+  if m.contains(h) {
     return false;
   }
   c.set(Map { });
@@ -1268,13 +1268,13 @@ function mark_new(c: Cell[Map[string, bool]], h: string): bool {
 function put_queue(w_in: Walk, which: i32, h: string): Walk {
   let (w, n) = node(w_in, h);
   let t = topo_of(w);
-  if (which == TOPO_EXPLORED) {
-    if (mark_new(t.explored, h)) {
+  if which == TOPO_EXPLORED {
+    if mark_new(t.explored, h) {
       put_heap(t.explore, h, n.generation, n.time);
     }
     return w;
   }
-  if (mark_new(t.counted, h)) {
+  if mark_new(t.counted, h) {
     put_heap(t.indegree, h, n.generation, n.time);
   }
   return w;
@@ -1284,19 +1284,19 @@ function put_queue(w_in: Walk, which: i32, h: string): Walk {
 function explore_step(w_in: Walk): Walk {
   let c = get_heap(topo_of(w_in).explore);
   let w = w_in;
-  if (c.len() == 0) {
+  if c.len() == 0 {
     return w;
   }
   let (w1, n) = node(w, c);
   w = w1;
-  if (!n.ok) {
+  if !n.ok {
     return w;
   }
-  if (w.opts.max_age != -1 && n.time < w.opts.max_age) {
+  if w.opts.max_age != -1 && n.time < w.opts.max_age {
     w = set(w, c, UNINTERESTING);
   }
   w = process_parents(w, c);
-  if ((flag(w, c) & UNINTERESTING) != 0) {
+  if (flag(w, c) & UNINTERESTING) != 0 {
     w = mark_parents_uninteresting(w, c);
   }
   let (w2, ps) = parents(w, c);
@@ -1309,14 +1309,14 @@ function explore_step(w_in: Walk): Walk {
 
 function explore_to_depth(w_in: Walk, cutoff: i64): Walk {
   let w = w_in;
-  while (true) {
+  while true {
     let h = heap_peek(topo_of(w).explore.get());
-    if (h.len() == 0) {
+    if h.len() == 0 {
       return w;
     }
     let (w1, n) = node(w, h);
     w = w1;
-    if (n.generation < cutoff) {
+    if n.generation < cutoff {
       return w;
     }
     w = explore_step(w);
@@ -1327,12 +1327,12 @@ function explore_to_depth(w_in: Walk, cutoff: i64): Walk {
 function indegree_step(w_in: Walk): Walk {
   let c = get_heap(topo_of(w_in).indegree);
   let w = w_in;
-  if (c.len() == 0) {
+  if c.len() == 0 {
     return w;
   }
   let (w1, n) = node(w, c);
   w = w1;
-  if (!n.ok) {
+  if !n.ok {
     return w;
   }
   w = explore_to_depth(w, n.generation);
@@ -1341,14 +1341,14 @@ function indegree_step(w_in: Walk): Walk {
   for p in ps {
     let (w3, pn) = node(w, p);
     w = w3;
-    if (!pn.ok) {
+    if !pn.ok {
       return w;
     }
     let t1 = topo_of(w);
     let d = t1.degree.get().get_or(p, 0);
-    set_degree(t1, p, if (d != 0) { d + 1 } else { 2 });
+    set_degree(t1, p, if d != 0 { d + 1 } else { 2 });
     w = put_queue(w, TOPO_INDEGREE, p);
-    if (w.opts.first_parent) {
+    if w.opts.first_parent {
       return w;
     }
   }
@@ -1357,14 +1357,14 @@ function indegree_step(w_in: Walk): Walk {
 
 function indegrees_to_depth(w_in: Walk, cutoff: i64): Walk {
   let w = w_in;
-  while (true) {
+  while true {
     let h = heap_peek(topo_of(w).indegree.get());
-    if (h.len() == 0) {
+    if h.len() == 0 {
       return w;
     }
     let (w1, n) = node(w, h);
     w = w1;
-    if (n.generation < cutoff) {
+    if n.generation < cutoff {
       return w;
     }
     w = indegree_step(w);
@@ -1381,7 +1381,7 @@ function put_out(w_in: Walk, h: string): Walk {
 // The walk ready for its first commit, with the commits of the command
 // line in `list`: `init_topo_walk`.
 function init_topo(w_in: Walk): Walk {
-  let kind = if (w_in.opts.order == BY_GRAPH) { STACK } else { DATE };
+  let kind = if w_in.opts.order == BY_GRAPH { STACK } else { DATE };
   let t = Topo { explore: cell_new(heap_new(GEN_DATE)), indegree: cell_new(heap_new(GEN_DATE)), out: cell_new(heap_new(kind)), degree: cell_new(Map { }), explored: cell_new(Map { }), counted: cell_new(Map { }), min_generation: commitgraph.INFINITY };
   let w = Walk { ...w_in, topo: [t] };
   let starts = w.list;
@@ -1390,9 +1390,9 @@ function init_topo(w_in: Walk): Walk {
   for c in starts {
     let (w1, n) = node(w, c.hash);
     w = w1;
-    if (n.ok) {
+    if n.ok {
       w = put_queue(put_queue(w, TOPO_EXPLORED, c.hash), TOPO_INDEGREE, c.hash);
-      if (n.generation < min_gen) {
+      if n.generation < min_gen {
         min_gen = n.generation;
       }
       set_degree(topo_of(w), c.hash, 1);
@@ -1401,11 +1401,11 @@ function init_topo(w_in: Walk): Walk {
   w = with_topo(w, Topo { ...topo_of(w), min_generation: min_gen });
   w = indegrees_to_depth(w, min_gen);
   for c in starts {
-    if (topo_of(w).degree.get().get_or(c.hash, 0) == 1) {
+    if topo_of(w).degree.get().get_or(c.hash, 0) == 1 {
       w = put_out(w, c.hash);
     }
   }
-  if (kind == STACK) {
+  if kind == STACK {
     let cell = topo_of(w).out;
     let out = take_heap(cell);
     cell.set(Heap { ...out, hashes: out.hashes.reverse(), gens: out.gens.reverse(), dates: out.dates.reverse(), ctrs: out.ctrs.reverse() });
@@ -1417,7 +1417,7 @@ function init_topo(w_in: Walk): Walk {
 function next_topo(w: Walk): (Walk, string) {
   let t = topo_of(w);
   let h = get_heap(t.out);
-  if (h.len() == 0) {
+  if h.len() == 0 {
     return (Walk { ...w, topo: [] }, "");
   }
   set_degree(t, h, 0);
@@ -1428,29 +1428,29 @@ function next_topo(w: Walk): (Walk, string) {
 // last child to show: `expand_topo_walk`.
 function expand_topo(w_in: Walk, c: string): Walk {
   let w = process_parents(w_in, c);
-  if (w.failed.len() > 0) {
+  if w.failed.len() > 0 {
     return w;
   }
   let (w1, ps) = parents(w, c);
   w = w1;
   for p in ps {
-    if ((flag(w, p) & UNINTERESTING) == 0) {
+    if (flag(w, p) & UNINTERESTING) == 0 {
       let (w2, pn) = node(w, p);
       w = w2;
-      if (pn.ok) {
-        if (pn.generation < topo_of(w).min_generation) {
+      if pn.ok {
+        if pn.generation < topo_of(w).min_generation {
           w = with_topo(w, Topo { ...topo_of(w), min_generation: pn.generation });
           w = indegrees_to_depth(w, pn.generation);
         }
         let t = topo_of(w);
         let d = t.degree.get().get_or(p, 0) - 1;
         set_degree(t, p, d);
-        if (d == 1) {
+        if d == 1 {
           w = put_out(w, p);
         }
       }
     }
-    if (w.opts.first_parent) {
+    if w.opts.first_parent {
       return w;
     }
   }
@@ -1467,7 +1467,7 @@ function unset(w: Walk, h: string, f: i32): Walk {
 // TREESAME parents: `update_treesame` of git.
 function update_treesame(w_in: Walk, c: string): Walk {
   let (w, ps) = parents(w_in, c);
-  if (ps.len() < 2) {
+  if ps.len() < 2 {
     return w;
   }
   let Some(ts) = w.treesame.get(c) else {
@@ -1478,14 +1478,14 @@ function update_treesame(w_in: Walk, c: string): Walk {
   let irrelevant_change = false;
   for n in 0..ps.len() {
     let same = n < ts.len() && ts[n];
-    if (relevant(w, ps[n])) {
+    if relevant(w, ps[n]) {
       relevant_change = relevant_change || !same;
       relevant_parents += 1;
     } else {
       irrelevant_change = irrelevant_change || !same;
     }
   }
-  if (if (relevant_parents > 0) { relevant_change } else { irrelevant_change }) {
+  if if relevant_parents > 0 { relevant_change } else { irrelevant_change } {
     return unset(w, c, TREESAME);
   }
   return set(w, c, TREESAME);
@@ -1497,28 +1497,28 @@ function drop_parent(w_in: Walk, c: string, nth: i32): Walk {
   let (w1, ps) = parents(w_in, c);
   let kept: string[] = [];
   for i in 0..ps.len() {
-    if (i != nth) {
+    if i != nth {
       kept = kept.append(ps[i]);
     }
   }
   let w = Walk { ...w1, parents: w1.parents.insert(c, kept) };
   let Some(ts) = w.treesame.get(c) else {
-    if (kept.len() == 0) {
+    if kept.len() == 0 {
       let (w2, n) = node(w, c);
       let (w3, d) = differ(w2, "", n.tree);
-      return if (d) { unset(w3, c, TREESAME) } else { set(w3, c, TREESAME) };
+      return if d { unset(w3, c, TREESAME) } else { set(w3, c, TREESAME) };
     }
     return w;
   };
   let left: bool[] = [];
   for i in 0..ts.len() {
-    if (i != nth) {
+    if i != nth {
       left = left.append(ts[i]);
     }
   }
-  if (left.len() == 1) {
+  if left.len() == 1 {
     w = Walk { ...w, treesame: w.treesame.remove(c) };
-    return if (left[0]) { set(w, c, TREESAME) } else { unset(w, c, TREESAME) };
+    return if left[0] { set(w, c, TREESAME) } else { unset(w, c, TREESAME) };
   }
   return Walk { ...w, treesame: w.treesame.insert(c, left) };
 }
@@ -1530,32 +1530,32 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
   let w = w_in;
   let st = st_in;
   let todo = todo_in;
-  if (st.to.contains(c)) {
+  if st.to.contains(c) {
     return (w, st, todo);
   }
   let (w0, ps0) = parents(w, c);
   w = w0;
-  if ((flag(w, c) & UNINTERESTING) != 0 || ps0.len() == 0) {
+  if (flag(w, c) & UNINTERESTING) != 0 || ps0.len() == 0 {
     return (w, Simplified { to: st.to.insert(c, c) }, todo);
   }
   let waiting = 0;
   for p in ps0 {
-    if (!st.to.contains(p)) {
+    if !st.to.contains(p) {
       todo = todo.append(p);
       waiting += 1;
     }
-    if (w.opts.first_parent) {
+    if w.opts.first_parent {
       break;
     }
   }
-  if (waiting > 0) {
+  if waiting > 0 {
     return (w, st, todo.append(c));
   }
   // Each parent becomes what it simplifies to, and a parent that comes
   // twice goes.
   let ps: string[] = [];
   for i in 0..ps0.len() {
-    if (w.opts.first_parent && i > 0) {
+    if w.opts.first_parent && i > 0 {
       ps = ps.append(ps0[i]);
     } else {
       ps = ps.append(st.to.get_or(ps0[i], ps0[i]));
@@ -1563,14 +1563,14 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
   }
   w = Walk { ...w, parents: w.parents.insert(c, ps) };
   let cnt = ps.len();
-  if (w.opts.first_parent) {
+  if w.opts.first_parent {
     cnt = 1;
   } else {
     let seen: Map[string, bool] = Map { };
     let i = 0;
     let k = 0;
-    while (i < ps.len()) {
-      if (seen.contains(ps[i])) {
+    while i < ps.len() {
+      if seen.contains(ps[i]) {
         w = drop_parent(w, c, k);
       } else {
         seen = seen.insert(ps[i], true);
@@ -1582,7 +1582,7 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
     w = w1;
     cnt = kept.len();
   }
-  if (cnt > 1) {
+  if cnt > 1 {
     let (w2, kept) = parents(w, c);
     w = w2;
     // A parent that another parent reaches, and a TREESAME root parent,
@@ -1592,7 +1592,7 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
     for i in 0..kept.len() {
       let redundant = false;
       for j in 0..kept.len() {
-        if (i != j && !redundant) {
+        if i != j && !redundant {
           let (g, r) = walk.reaches(w.g, kept[j], kept[i]);
           w = Walk { ...w, g: g };
           redundant = r;
@@ -1600,24 +1600,24 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
       }
       let (w3, pps) = parents(w, kept[i]);
       w = w3;
-      if (!redundant && pps.len() == 0 && (flag(w, kept[i]) & TREESAME) != 0) {
+      if !redundant && pps.len() == 0 && (flag(w, kept[i]) & TREESAME) != 0 {
         redundant = true;
       }
       marked = marked.append(redundant);
-      if (redundant) {
+      if redundant {
         count += 1;
       }
     }
-    if (count > 0) {
+    if count > 0 {
       // `leave_one_treesame_to_parent`: keep the first TREESAME parent
       // when no kept parent is TREESAME.
       let ts = w.treesame.get_or(c, []);
       let first_marked = -1;
       let unmarked = false;
       for i in 0..kept.len() {
-        if (i < ts.len() && ts[i] && !unmarked) {
-          if (marked[i]) {
-            if (first_marked < 0) {
+        if i < ts.len() && ts[i] && !unmarked {
+          if marked[i] {
+            if first_marked < 0 {
               first_marked = i;
             }
           } else {
@@ -1625,22 +1625,22 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
           }
         }
       }
-      if (!unmarked && first_marked >= 0) {
+      if !unmarked && first_marked >= 0 {
         marked = marked.with(first_marked, false);
         count -= 1;
       }
     }
-    if (count > 0) {
+    if count > 0 {
       let removed = false;
       let k = kept.len() - 1;
-      while (k >= 0) {
-        if (marked[k]) {
+      while k >= 0 {
+        if marked[k] {
           w = drop_parent(w, c, k);
           removed = true;
         }
         k -= 1;
       }
-      if (removed && (flag(w, c) & TREESAME) == 0) {
+      if removed && (flag(w, c) & TREESAME) == 0 {
         w = update_treesame(w, c);
       }
       let (w4, left) = parents(w, c);
@@ -1651,7 +1651,7 @@ function simplify_one(w_in: Walk, st_in: Simplified, c: string, todo_in: string[
   let (w5, now) = parents(w, c);
   w = w5;
   let one = one_relevant_parent(w, now);
-  if (cnt == 0 || (flag(w, c) & (UNINTERESTING | TREESAME)) != TREESAME || one.len() == 0) {
+  if cnt == 0 || (flag(w, c) & (UNINTERESTING | TREESAME)) != TREESAME || one.len() == 0 {
     return (w, Simplified { to: st.to.insert(c, c) }, todo);
   }
   return (w, Simplified { to: st.to.insert(c, st.to.get_or(one, one)) }, todo);
@@ -1663,7 +1663,7 @@ function simplify_merges(w_in: Walk): Walk {
   let w = w_in;
   let st = Simplified { to: Map { } };
   let todo: string[] = w.list.map((c: Item): string => c.hash).reverse();
-  while (todo.len() > 0) {
+  while todo.len() > 0 {
     let list = todo;
     todo = [];
     for c in list {
@@ -1675,7 +1675,7 @@ function simplify_merges(w_in: Walk): Walk {
   }
   let out: Item[] = [];
   for c in w.list {
-    if (st.to.get_or(c.hash, "") == c.hash) {
+    if st.to.get_or(c.hash, "") == c.hash {
       out = out.append(c);
     }
   }

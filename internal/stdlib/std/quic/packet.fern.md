@@ -126,7 +126,7 @@ pub function keys(suite: keyschedule.CipherSuite, secret: [u8]): Keys {
   let n = suite.aead().key_len();
   let hp = __protocol_label(h, secret, "quic hp", [], n);
   let rk: u8[] = [];
-  match (suite.aead()) {
+  match suite.aead() {
     keyschedule.ChaCha20Poly1305 => {},
     _ => {
       rk = __aes_expand_key(hp);
@@ -142,13 +142,13 @@ pub function keys(suite: keyschedule.CipherSuite, secret: [u8]): Keys {
 ```fern
 <<6 function __gcm(suite: keyschedule.CipherSuite, key: [u8]): Option[aes_gcm.Key]>>=
 function __gcm(suite: keyschedule.CipherSuite, key: [u8]): Option[aes_gcm.Key] {
-  match (suite.aead()) {
+  match suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
       return None;
     },
     _ => {}
   }
-  match (aes_gcm.key(key)) {
+  match aes_gcm.key(key) {
     Ok(k) => {
       return Some(k);
     },
@@ -159,13 +159,13 @@ function __gcm(suite: keyschedule.CipherSuite, key: [u8]): Option[aes_gcm.Key] {
 }
 
 function __chacha(suite: keyschedule.CipherSuite, key: [u8]): Option[chacha20poly1305.Key] {
-  match (suite.aead()) {
+  match suite.aead() {
     keyschedule.ChaCha20Poly1305 => {},
     _ => {
       return None;
     }
   }
-  match (chacha20poly1305.key(key)) {
+  match chacha20poly1305.key(key) {
     Ok(k) => {
       return Some(k);
     },
@@ -183,7 +183,7 @@ function __chacha(suite: keyschedule.CipherSuite, key: [u8]): Option[chacha20pol
 pub function initial_secret(dcid: [u8], client: bool): u8[] {
   let h = keyschedule.Sha256;
   let base = keyschedule.hkdf_extract(h, __initial_salt(), dcid);
-  if (client) {
+  if client {
     return __protocol_label(h, base, "client in", [], 32);
   }
   return __protocol_label(h, base, "server in", [], 32);
@@ -203,16 +203,16 @@ pub function (k: Keys) updated(): Keys {
 
 pub function pn_len(pn: i64, largest_acked: i64): i32 {
   let unacked = pn - largest_acked;
-  if (largest_acked < 0) {
+  if largest_acked < 0 {
     unacked = pn + 1;
   }
-  if (unacked < 128) {
+  if unacked < 128 {
     return 1;
   }
-  if (unacked < 32768) {
+  if unacked < 32768 {
     return 2;
   }
-  if (unacked < 8388608) {
+  if unacked < 8388608 {
     return 3;
   }
   return 4;
@@ -223,10 +223,10 @@ pub function decode_pn(largest: i64, truncated: i64, bits: i32): i64 {
   let win = 1 as i64 << bits as i64;
   let hwin = win / 2;
   let candidate = expected - (expected & win - 1) | truncated;
-  if (candidate <= expected - hwin && candidate < (1 as i64 << 62) - win) {
+  if candidate <= expected - hwin && candidate < (1 as i64 << 62) - win {
     return candidate + win;
   }
-  if (candidate > expected + hwin && candidate >= win) {
+  if candidate > expected + hwin && candidate >= win {
     return candidate - win;
   }
   return candidate;
@@ -240,7 +240,7 @@ impl error.Error for PacketError {}
 impl cmp.Display for PacketError {}
 
 pub function (e: PacketError) message(): string {
-  match (e) {
+  match e {
     PacketCutShort(what) => {
       return what + " cut short";
     },
@@ -273,19 +273,19 @@ pub function (e: PacketError) to_string(): string {
 }
 
 pub function parse(datagram: [u8], at: i32, short_dcid_len: i32): Result[Header, PacketError] {
-  if (at >= datagram.len()) {
+  if at >= datagram.len() {
     return Err(PacketCutShort("first byte"));
   }
   let b0 = datagram[at] as i32;
-  if ((b0 & 128) == 0) {
+  if (b0 & 128) == 0 {
     return __short(datagram, b0, at, short_dcid_len);
   }
-  if (at + 5 > datagram.len()) {
+  if at + 5 > datagram.len() {
     return Err(PacketCutShort("version"));
   }
   let version = __be32(datagram, at + 1);
   let max = MAX_CID_LEN;
-  if (version != VERSION_1) {
+  if version != VERSION_1 {
     max = 255;
   }
   let dl = __cid_len(datagram, at + 5, max, "destination connection id")?;
@@ -294,10 +294,10 @@ pub function parse(datagram: [u8], at: i32, short_dcid_len: i32): Result[Header,
   let scid_at = dcid_at + dl + 1;
   let rest = scid_at + sl;
   let h = Header { kind: UnknownVersion, version: version, dcid: __slice(datagram, dcid_at, dcid_at + dl), scid: __slice(datagram, scid_at, scid_at + sl), token: [], tag: [], versions: [], at: at, pn_at: rest, end: datagram.len() };
-  if (version == 0) {
+  if version == 0 {
     return __version_negotiation(h, datagram, rest);
   }
-  if (version != VERSION_1) {
+  if version != VERSION_1 {
     return Ok(h);
   }
   return __long(h, datagram, b0, rest);
@@ -309,24 +309,24 @@ pub function parse(datagram: [u8], at: i32, short_dcid_len: i32): Result[Header,
 ```fern
 <<8 function __cid_len(datagram: [u8], p: i32, max: i32, what: string): Result[i32, PacketError]>>=
 function __cid_len(datagram: [u8], p: i32, max: i32, what: string): Result[i32, PacketError] {
-  if (p >= datagram.len()) {
+  if p >= datagram.len() {
     return Err(PacketCutShort(what + " length"));
   }
   let n = datagram[p] as i32;
-  if (n > max) {
+  if n > max {
     return Err(PacketConnectionIdTooLong(what, n));
   }
-  if (p + 1 + n > datagram.len()) {
+  if p + 1 + n > datagram.len() {
     return Err(PacketCutShort(what));
   }
   return Ok(n);
 }
 
 function __short(datagram: [u8], b0: i32, at: i32, dcid_len: i32): Result[Header, PacketError] {
-  if ((b0 & 64) == 0) {
+  if (b0 & 64) == 0 {
     return Err(PacketFixedBitClear);
   }
-  if (dcid_len < 0 || at + 1 + dcid_len > datagram.len()) {
+  if dcid_len < 0 || at + 1 + dcid_len > datagram.len() {
     return Err(PacketCutShort("destination connection id"));
   }
   return Ok(Header { kind: OneRtt, version: VERSION_1, dcid: __slice(datagram, at + 1, at + 1 + dcid_len), scid: [], token: [], tag: [], versions: [], at: at, pn_at: at + 1 + dcid_len, end: datagram.len() });
@@ -334,12 +334,12 @@ function __short(datagram: [u8], b0: i32, at: i32, dcid_len: i32): Result[Header
 
 function __version_negotiation(h: Header, datagram: [u8], at: i32): Result[Header, PacketError] {
   let left = datagram.len() - at;
-  if (left == 0 || left % 4 != 0) {
+  if left == 0 || left % 4 != 0 {
     return Err(PacketVersionListLength(left));
   }
   let versions: i64[] = [];
   let p = at;
-  while (p < datagram.len()) {
+  while p < datagram.len() {
     versions = versions.append(__be32(datagram, p));
     p += 4;
   }
@@ -347,37 +347,37 @@ function __version_negotiation(h: Header, datagram: [u8], at: i32): Result[Heade
 }
 
 function __long(h: Header, datagram: [u8], b0: i32, at: i32): Result[Header, PacketError] {
-  if ((b0 & 64) == 0) {
+  if (b0 & 64) == 0 {
     return Err(PacketFixedBitClear);
   }
   let kind = b0 >> 4 & 3;
-  if (kind == 3) {
+  if kind == 3 {
     return __retry_header(h, datagram, at);
   }
   let k = Initial;
   let p = at;
-  if (kind == 0) {
+  if kind == 0 {
     let n = frames.varint_at(datagram, p);
-    if (n < 0) {
+    if n < 0 {
       return Err(PacketCutShort("token length"));
     }
     let token_at = frames.varint_end(datagram, p);
-    if (n > (datagram.len() - token_at) as i64) {
+    if n > (datagram.len() - token_at) as i64 {
       return Err(PacketCutShort("token"));
     }
     p = token_at + n as i32;
     h = Header { ...h, token: __slice(datagram, token_at, p) };
-  } else if (kind == 1) {
+  } else if kind == 1 {
     k = ZeroRtt;
   } else {
     k = Handshake;
   }
   let len = frames.varint_at(datagram, p);
-  if (len < 0) {
+  if len < 0 {
     return Err(PacketCutShort("length"));
   }
   let body = frames.varint_end(datagram, p);
-  if (len > (datagram.len() - body) as i64) {
+  if len > (datagram.len() - body) as i64 {
     return Err(PacketPastDatagram(len));
   }
   return Ok(Header { ...h, kind: k, pn_at: body, end: body + len as i32 });
@@ -385,7 +385,7 @@ function __long(h: Header, datagram: [u8], b0: i32, at: i32): Result[Header, Pac
 
 function __retry_header(h: Header, datagram: [u8], at: i32): Result[Header, PacketError] {
   let rest = datagram.len() - at - TAG_LEN;
-  if (rest < 1) {
+  if rest < 1 {
     return Err(PacketRetryWithoutToken);
   }
   return Ok(Header { ...h, kind: Retry, token: __slice(datagram, at, at + rest), tag: __slice(datagram, at + rest, datagram.len()), pn_at: datagram.len() });
@@ -397,13 +397,13 @@ function __retry_header(h: Header, datagram: [u8], at: i32): Result[Header, Pack
 ```fern
 <<9 pub function mask(k: Keys, sample: [u8]): u8[]>>=
 pub function mask(k: Keys, sample: [u8]): u8[] {
-  match (k.suite.aead()) {
+  match k.suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
       let counter = sample[0] as u32 | sample[1] as u32 << 8 | sample[2] as u32 << 16 | sample[3] as u32 << 24;
       let Some(hp) = k.hp_chacha else {
         return __copy(ZERO_MASK);
       };
-      match (hp.chacha20_xor(sample[4:16], counter, ZERO_MASK)) {
+      match hp.chacha20_xor(sample[4:16], counter, ZERO_MASK) {
         Ok(m) => {
           return m;
         },
@@ -433,12 +433,12 @@ const ZERO_MASK: u8[] = [0, 0, 0, 0, 0];
 // Seals packet[at:at + n] in place under the nonce iv ^ pn, the header packet[0:at] its additional data and the tag
 // behind it; an empty packet when the keys do not fit the suite.
 function __seal(k: Keys, pn: i64, own packet: u8[], at: i32, n: i32): u8[] {
-  match (k.suite.aead()) {
+  match k.suite.aead() {
     keyschedule.ChaCha20Poly1305 => {
       let Some(c) = k.chacha else {
         return [];
       };
-      match (c.seal_in_place(k.iv, pn as u64, packet, 0, at, at, n)) {
+      match c.seal_in_place(k.iv, pn as u64, packet, 0, at, at, n) {
         Ok(sealed) => {
           return sealed;
         },
@@ -451,7 +451,7 @@ function __seal(k: Keys, pn: i64, own packet: u8[], at: i32, n: i32): u8[] {
       let Some(g) = k.gcm else {
         return [];
       };
-      match (g.seal_in_place(k.iv, pn as u64, packet, 0, at, at, n)) {
+      match g.seal_in_place(k.iv, pn as u64, packet, 0, at, at, n) {
         Ok(sealed) => {
           return sealed;
         },
@@ -467,12 +467,12 @@ function __seal(k: Keys, pn: i64, own packet: u8[], at: i32, n: i32): u8[] {
 function __open(k: Keys, pn: i64, own buf: u8[], n: i32): Option[u8[]] {
   unsafe {
     let aad_n = buf.len() - n - 16;
-    match (k.suite.aead()) {
+    match k.suite.aead() {
       keyschedule.ChaCha20Poly1305 => {
         let Some(c) = k.chacha else {
           return None;
         };
-        match (c.open_in_place(k.iv, pn as u64, buf, n + 16, aad_n, 0, n)) {
+        match c.open_in_place(k.iv, pn as u64, buf, n + 16, aad_n, 0, n) {
           Ok(pt) => {
             __arr_set_len(pt, n);
             return Some(pt);
@@ -486,7 +486,7 @@ function __open(k: Keys, pn: i64, own buf: u8[], n: i32): Option[u8[]] {
         let Some(g) = k.gcm else {
           return None;
         };
-        match (g.open_in_place(k.iv, pn as u64, buf, n + 16, aad_n, 0, n)) {
+        match g.open_in_place(k.iv, pn as u64, buf, n + 16, aad_n, 0, n) {
           Ok(pt) => {
             __arr_set_len(pt, n);
             return Some(pt);
@@ -513,13 +513,13 @@ pub struct Unprotected { header: u8[], body_at: i32, pn: i64, key_phase: bool, s
 ```fern
 <<13 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Unprotected, PacketError]>>=
 pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result[Unprotected, PacketError] {
-  if (h.pn_at + 4 + 16 > h.end) {
+  if h.pn_at + 4 + 16 > h.end {
     return Err(PacketTooShortToSample);
   }
   let m = mask(k, datagram[h.pn_at + 4:h.pn_at + 20]);
   let long = (datagram[h.at] as i32 & 128) != 0;
   let low = 31;
-  if (long) {
+  if long {
     low = 15;
   }
   let b0 = datagram[h.at] as i32 ^ m[0] as i32 & low;
@@ -528,7 +528,7 @@ pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result
   header = header.with(0, b0 as u8);
   let truncated = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let at = h.pn_at - h.at + i;
     let b = (header[at] as i32 ^ m[1 + i] as i32) as u8;
     header = header.with(at, b);
@@ -537,7 +537,7 @@ pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result
   }
   let pn = decode_pn(largest, truncated, n * 8);
   let reserved = 24;
-  if (long) {
+  if long {
     reserved = 12;
   }
   return Ok(Unprotected { header: header, body_at: h.pn_at + n, pn: pn, key_phase: (b0 & 4) != 0, spin: (b0 & 32) != 0, reserved_ok: (b0 & reserved) == 0 });
@@ -545,11 +545,11 @@ pub function unprotect(datagram: [u8], h: Header, k: Keys, largest: i64): Result
 
 pub function open_unprotected(datagram: [u8], h: Header, u: Unprotected, k: Keys): Result[Opened, PacketError] {
   let sealed = h.end - u.body_at;
-  if (sealed < 16) {
+  if sealed < 16 {
     return Err(PacketUndecryptable);
   }
   let buf = __bytes_into(__bytes_into(__alloc_u8(sealed + u.header.len()), 0, datagram, u.body_at, sealed), sealed, u.header, 0, u.header.len());
-  match (__open(k, u.pn, buf, sealed - 16)) {
+  match __open(k, u.pn, buf, sealed - 16) {
     Some(payload) => {
       return Ok(Opened { pn: u.pn, payload: payload, key_phase: u.key_phase, spin: u.spin, reserved_ok: u.reserved_ok });
     },
@@ -579,7 +579,7 @@ pub struct Long { kind: Kind, dcid: u8[], scid: u8[], token: u8[], pn: i64, pn_l
 pub function seal_long(l: Long, payload: [u8], k: Keys): u8[] {
   let blen = __padded_len(payload.len(), l.pn_len);
   let kind = 0;
-  match (l.kind) {
+  match l.kind {
     ZeroRtt => {
       kind = 1;
     },
@@ -592,7 +592,7 @@ pub function seal_long(l: Long, payload: [u8], k: Keys): u8[] {
   head = head.append((192 | kind << 4 | l.pn_len - 1) as u8);
   head = __put_be32(head, VERSION_1);
   head = head.append(l.dcid.len() as u8).concat(l.dcid).append(l.scid.len() as u8).concat(l.scid);
-  if (kind == 0) {
+  if kind == 0 {
     head = frames.put_varint(head, l.token.len() as i64).concat(l.token);
   }
   head = frames.put_varint(head, (l.pn_len + blen + 16) as i64);
@@ -604,10 +604,10 @@ pub function seal_short(dcid: [u8], pn: i64, n: i32, key_phase: bool, spin: bool
   unsafe {
     let blen = __padded_len(payload.len(), n);
     let b0 = 64 | n - 1;
-    if (key_phase) {
+    if key_phase {
       b0 |= 4;
     }
-    if (spin) {
+    if spin {
       b0 |= 32;
     }
     let pn_at = 1 + dcid.len();
@@ -625,7 +625,7 @@ pub function seal_short(dcid: [u8], pn: i64, n: i32, key_phase: bool, spin: bool
 <<16 function __padded_len(len: i32, n: i32): i32>>=
 // A payload is padded so the packet number and the payload give the header protection's sample four bytes.
 function __padded_len(len: i32, n: i32): i32 {
-  if (len + n < 4) {
+  if len + n < 4 {
     return 4 - n;
   }
   return len;
@@ -645,7 +645,7 @@ function __protect(own packet: u8[], pn_at: i32, pn: i64, n: i32, payload: [u8],
     let m = mask(k, packet[pn_at + 4:pn_at + 20]);
     packet = packet.with(0, (packet[0] as i32 ^ m[0] as i32 & low) as u8);
     let i = 0;
-    while (i < n) {
+    while i < n {
       packet = packet.with(pn_at + i, (packet[pn_at + i] as i32 ^ m[1 + i] as i32) as u8);
       i += 1;
     }
@@ -683,7 +683,7 @@ function __retry_tag(unprotected: [u8], odcid: [u8]): u8[] {
   let Ok(k) = aes_gcm.key(__retry_key()) else {
     return [];
   };
-  match (k.seal(__retry_nonce(), [], pseudo)) {
+  match k.seal(__retry_nonce(), [], pseudo) {
     Ok(tag) => {
       return tag;
     },
@@ -706,14 +706,14 @@ pub function retry(dcid: [u8], scid: [u8], odcid: [u8], token: [u8]): u8[] {
 }
 
 pub function retry_valid(packet: [u8], odcid: [u8]): bool {
-  if (packet.len() < TAG_LEN + 7) {
+  if packet.len() < TAG_LEN + 7 {
     return false;
   }
   let at = packet.len() - TAG_LEN;
   let want = __retry_tag(packet[0:at], odcid);
   let diff = 0;
   let i = 0;
-  while (i < TAG_LEN) {
+  while i < TAG_LEN {
     diff |= want[i] as i32 ^ packet[at + i] as i32;
     i += 1;
   }
@@ -735,7 +735,7 @@ function __put_be32(own out: u8[], v: i64): u8[] {
 
 function __put_pn(own out: u8[], pn: i64, n: i32): u8[] {
   let i = n;
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     out = out.append((pn >> (i * 8) as i64 & 255) as u8);
   }

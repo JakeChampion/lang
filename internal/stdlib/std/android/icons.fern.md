@@ -47,7 +47,7 @@ function triangle(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, left: bool, col
   let half = (h / 2).max(1);
   for row in 0..h {
     let len = w * (half - (row - half).abs()) / half;
-    f.fill(if (left) { x + w - len } else { x }, y + row, len, 1, color);
+    f.fill(if left { x + w - len } else { x }, y + row, len, 1, color);
   }
 }
 
@@ -84,7 +84,7 @@ pub function skip(color: i32, back: bool): (draw.Frame, i32, i32, i32, i32) => (
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 40);
     let bar = (s / 6).max(2);
-    if (back) {
+    if back {
       f.fill(l, t, bar, s, color);
       triangle(f, l + bar, t, s - bar, s, true, color);
     } else {
@@ -130,7 +130,7 @@ pub function repeat(color: i32, one: bool): (draw.Frame, i32, i32, i32, i32) => 
     stroke(f, r, b, l, b, lw, color);
     stroke(f, l, b, l + a, b - a, lw, color);
     stroke(f, l, b, l + a, b + a, lw, color);
-    if (one) {
+    if one {
       let h = s / 4;
       stroke(f, l + s / 2, mid - h / 2, l + s / 2, mid + h / 2, lw, color);
       stroke(f, l + s / 2, mid - h / 2, l + s / 2 - h / 3, mid - h / 4, lw, color);
@@ -156,7 +156,7 @@ pub function heart(color: i32, filled: bool, bg: i32): (draw.Frame, i32, i32, i3
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 50);
     heart_shape(f, l, t, s, color);
-    if (!filled) {
+    if !filled {
       let edge = line_width(s) * 3 / 2;
       heart_shape(f, l + edge, t + edge, s - 2 * edge, bg);
     }
@@ -170,7 +170,7 @@ pub function dots(color: i32, down: bool): (draw.Frame, i32, i32, i32, i32) => (
     let r = (s / 10).max(2);
     for k in 0..3 {
       let along = s / 6 + k * s / 3;
-      if (down) {
+      if down {
         f.disc(l + s / 2, t + along, r, color);
       } else {
         f.disc(l + along, t + s / 2, r, color);
@@ -253,7 +253,7 @@ pub function chevron(color: i32, left: bool): (draw.Frame, i32, i32, i32, i32) =
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let (s, l, t) = square(x, y, w, h, 36);
     let lw = line_width(s) * 3 / 2;
-    if (left) {
+    if left {
       stroke(f, l + s * 3 / 4, t, l + s / 4, t + s / 2, lw, color);
       stroke(f, l + s / 4, t + s / 2, l + s * 3 / 4, t + s, lw, color);
     } else {

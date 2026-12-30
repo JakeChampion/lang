@@ -44,11 +44,11 @@ pub function (s: Source) with_secret(secret: string): Source {
 
 // At most `count` bytes at `at`, and the size of the archive.
 function fetch(src: Source, at: i64, count: i32): Result[smb.Part, string] {
-  if (src.path.len() == 0) {
+  if src.path.len() == 0 {
     let from = at.min(src.size) as i32;
     return Ok(smb.Part { data: ntlm.part(src.held, from, (from + count).min(src.held.len())), size: src.size });
   }
-  if (src.size < 0i64) {
+  if src.size < 0i64 {
     return store.read(src.place, src.path, at, count);
   }
   let most = (src.size - at).max(0i64).min(count as i64) as i32;
@@ -78,8 +78,8 @@ const IN_ZIP64: i64 = 0xffffffffi64;
 // The offset of the end record in `tail`, the last bytes of an archive.
 function end_record(tail: u8[]): Option[i32] {
   let at = tail.len() - 22;
-  while (at >= 0) {
-    if (tail[at] == 80u8 && tail[at + 1] == 75u8 && tail[at + 2] == 5u8 && tail[at + 3] == 6u8 && at + 22 + ntlm.get16(tail, at + 20) <= tail.len()) {
+  while at >= 0 {
+    if tail[at] == 80u8 && tail[at + 1] == 75u8 && tail[at + 2] == 5u8 && tail[at + 3] == 6u8 && at + 22 + ntlm.get16(tail, at + 20) <= tail.len() {
       return Some(at);
     }
     at -= 1;
@@ -94,14 +94,14 @@ function end_record(tail: u8[]): Option[i32] {
 function directory(src: Source, tail: u8[], end: i32): Result[(i64, i64), string] {
   let size = ntlm.get32(tail, end + 12);
   let at = ntlm.get32(tail, end + 16);
-  if (size != IN_ZIP64 && at != IN_ZIP64 && ntlm.get16(tail, end + 10) != 0xffff) {
+  if size != IN_ZIP64 && at != IN_ZIP64 && ntlm.get16(tail, end + 10) != 0xffff {
     return Ok((at, size));
   }
-  if (end < 20 || ntlm.get32(tail, end - 20) != 0x07064b50i64) {
+  if end < 20 || ntlm.get32(tail, end - 20) != 0x07064b50i64 {
     return Err(NOT_ARCHIVE);
   }
   let record = fetch(src, ntlm.get64(tail, end - 12), 56)?.data;
-  if (record.len() < 56 || ntlm.get32(record, 0) != 0x06064b50i64) {
+  if record.len() < 56 || ntlm.get32(record, 0) != 0x06064b50i64 {
     return Err(NOT_ARCHIVE);
   }
   return Ok((ntlm.get64(record, 48), ntlm.get64(record, 40)));
@@ -119,33 +119,33 @@ function member_at(dir: u8[], at: i32): Member {
   let sum = ntlm.get32(dir, at + 16);
   // The check of the old encryption is the top byte of the sum, or of
   // the time when the sum comes after the data.
-  let check = if ((flags & 8) != 0) { ntlm.get16(dir, at + 12) >> 8 } else { (sum >> 24i64) as i32 };
+  let check = if (flags & 8) != 0 { ntlm.get16(dir, at + 12) >> 8 } else { (sum >> 24i64) as i32 };
   let m = Member {
     name: utf8.from_bytes_lossy(ntlm.part(dir, at + 46, at + 46 + name_len)), method: ntlm.get16(dir, at + 10),
     packed: ntlm.get32(dir, at + 20), size: ntlm.get32(dir, at + 24), at: ntlm.get32(dir, at + 42), sum: sum,
-    lock: if ((flags & 1) != 0) { lock.OLD } else { lock.NONE }, strength: 0, check: check & 255,
+    lock: if (flags & 1) != 0 { lock.OLD } else { lock.NONE }, strength: 0, check: check & 255,
   };
   let field = at + 46 + name_len;
-  while (field + 4 <= extra_end.min(dir.len())) {
+  while field + 4 <= extra_end.min(dir.len()) {
     let length = ntlm.get16(dir, field + 2);
-    if (ntlm.get16(dir, field) == 1) {
+    if ntlm.get16(dir, field) == 1 {
       // The field has only the values that do not fit, in this order.
       let value = field + 4;
-      if (m.size == IN_ZIP64 && value + 8 <= dir.len()) {
+      if m.size == IN_ZIP64 && value + 8 <= dir.len() {
         m = Member { ...m, size: ntlm.get64(dir, value) };
         value += 8;
       }
-      if (m.packed == IN_ZIP64 && value + 8 <= dir.len()) {
+      if m.packed == IN_ZIP64 && value + 8 <= dir.len() {
         m = Member { ...m, packed: ntlm.get64(dir, value) };
         value += 8;
       }
-      if (m.at == IN_ZIP64 && value + 8 <= dir.len()) {
+      if m.at == IN_ZIP64 && value + 8 <= dir.len() {
         m = Member { ...m, at: ntlm.get64(dir, value) };
       }
     }
     // The AES field has the strength of the key, and how the data is
     // packed. The method of the member is then 99.
-    if (ntlm.get16(dir, field) == 0x9901 && m.method == AES_METHOD && length >= 7 && field + 11 <= dir.len()) {
+    if ntlm.get16(dir, field) == 0x9901 && m.method == AES_METHOD && length >= 7 && field + 11 <= dir.len() {
       m = Member { ...m, lock: lock.AES, strength: dir[field + 8] as i32, method: ntlm.get16(dir, field + 9) };
     }
     field += 4 + length;
@@ -162,7 +162,7 @@ pub function directory_of(src: Source): Result[(i64, i64), string] {
     return Err(NOT_ARCHIVE);
   };
   let (dir_at, dir_size) = directory(src, tail, end)?;
-  if (dir_size > MOST_DIRECTORY || dir_at < 0i64 || dir_at + dir_size > size) {
+  if dir_size > MOST_DIRECTORY || dir_at < 0i64 || dir_at + dir_size > size {
     return Err(NOT_ARCHIVE);
   }
   return Ok((dir_at, dir_size));
@@ -171,9 +171,9 @@ pub function directory_of(src: Source): Result[(i64, i64), string] {
 // The `count` bytes of the file of the archive `src` from the byte `at`.
 pub function span(src: Source, at: i64, count: i32): Result[u8[], string] {
   let out: u8[] = [];
-  while (out.len() < count) {
+  while out.len() < count {
     let part = fetch(src, at + out.len() as i64, (count - out.len()).min(CHUNK))?.data;
-    if (part.len() == 0) {
+    if part.len() == 0 {
       return Err(NOT_ARCHIVE);
     }
     out = out.concat(part);
@@ -186,16 +186,16 @@ pub function span(src: Source, at: i64, count: i32): Result[u8[], string] {
 pub function members(src: Source): Result[Member[], string] {
   let (dir_at, dir_size) = directory_of(src)?;
   let dir: u8[] = [];
-  while (dir.len() as i64 < dir_size) {
+  while dir.len() as i64 < dir_size {
     let part = fetch(src, dir_at + dir.len() as i64, (dir_size - dir.len() as i64).min(CHUNK as i64) as i32)?.data;
-    if (part.len() == 0) {
+    if part.len() == 0 {
       return Err(NOT_ARCHIVE);
     }
     dir = dir.concat(part);
   }
   let out: Member[] = [];
   let at = 0;
-  while (at + 46 <= dir.len() && ntlm.get32(dir, at) == 0x02014b50i64) {
+  while at + 46 <= dir.len() && ntlm.get32(dir, at) == 0x02014b50i64 {
     out = out.append(member_at(dir, at));
     at += 46 + ntlm.get16(dir, at + 28) + ntlm.get16(dir, at + 30) + ntlm.get16(dir, at + 32);
   }
@@ -204,11 +204,11 @@ pub function members(src: Source): Result[Member[], string] {
 
 // The offset of the packed bytes of `m` in the archive `src`.
 function body_at(src: Source, m: Member): Result[i64, string] {
-  if (m.method < 0) {
+  if m.method < 0 {
     return Ok(m.at);
   }
   let head = fetch(src, m.at, 30)?.data;
-  if (head.len() < 30 || ntlm.get32(head, 0) != 0x04034b50i64 || m.method != 0 && m.method != 8) {
+  if head.len() < 30 || ntlm.get32(head, 0) != 0x04034b50i64 || m.method != 0 && m.method != 8 {
     return Err(NOT_ARCHIVE);
   }
   return Ok(m.at + 30i64 + (ntlm.get16(head, 26) + ntlm.get16(head, 28)) as i64);
@@ -216,16 +216,16 @@ function body_at(src: Source, m: Member): Result[i64, string] {
 
 // The bytes of the member `m`, which has at most `most` bytes.
 pub function bytes(src: Source, m: Member, most: i32): Result[u8[], string] {
-  if (m.packed > most as i64 || m.size > most as i64) {
+  if m.packed > most as i64 || m.size > most as i64 {
     return Err(NOT_ARCHIVE);
   }
-  if (m.lock != lock.NONE) {
+  if m.lock != lock.NONE {
     let flow = member_flow(src, m)?;
     let out: u8[] = [];
-    while (out.len() <= most) {
+    while out.len() <= most {
       let (after, part) = next(flow)?;
       flow = after;
-      if (part.len() == 0) {
+      if part.len() == 0 {
         proven(flow, m)?;
         return Ok(out);
       }
@@ -234,7 +234,7 @@ pub function bytes(src: Source, m: Member, most: i32): Result[u8[], string] {
     return Err(NOT_ARCHIVE);
   }
   let body = fetch(src, body_at(src, m)?, m.packed as i32)?.data;
-  if (m.method <= 0) {
+  if m.method <= 0 {
     return Ok(body);
   }
   let Ok(plain) = deflate.inflate(body, most) else {
@@ -257,7 +257,7 @@ pub function flow(src: Source, from: i64, count: i64, packed: bool): Flow {
 
 // The next bytes of a part with no encryption, and the state after them.
 function unlocked(own state: lock.State, own part: u8[]): (lock.State, u8[]) {
-  if (state.kind == lock.NONE) {
+  if state.kind == lock.NONE {
     return (state, part);
   }
   return lock.plain(state, part);
@@ -266,26 +266,26 @@ function unlocked(own state: lock.State, own part: u8[]): (lock.State, u8[]) {
 // The flow after its next bytes, and those bytes. The bytes are empty
 // only at the end of the flow.
 pub function next(own f: Flow): Result[(Flow, u8[]), string] {
-  if (f.done) {
+  if f.done {
     return Ok((f, []));
   }
   let Flow { src, at, end, packed, stream, input, used, done, state } = f;
-  if (!packed) {
-    if (at >= end) {
+  if !packed {
+    if at >= end {
       return Ok((Flow { src: src, at: at, end: end, packed: packed, stream: stream, input: input, used: used, done: true, state: state }, []));
     }
     let read = fetch(src, at, (end - at).min(CHUNK as i64) as i32)?.data;
-    if (read.len() == 0) {
+    if read.len() == 0 {
       return Err(NOT_ARCHIVE);
     }
     let count = read.len() as i64;
     let (after, part) = unlocked(state, read);
     return Ok((Flow { src: src, at: at + count, end: end, packed: packed, stream: stream, input: input, used: used, done: done, state: after }, part));
   }
-  while (true) {
-    if (input.len() - used < 65536 && at < end) {
+  while true {
+    if input.len() - used < 65536 && at < end {
       let read = fetch(src, at, (end - at).min(CHUNK as i64) as i32)?.data;
-      if (read.len() == 0) {
+      if read.len() == 0 {
         return Err(NOT_ARCHIVE);
       }
       at += read.len() as i64;
@@ -295,12 +295,12 @@ pub function next(own f: Flow): Result[(Flow, u8[]), string] {
       used = 0;
     }
     let step = deflate.inflate_part(stream, input, used, at >= end);
-    if (step.error.is_some() || step.used == 0 && step.out.len() == 0 && !step.done) {
+    if step.error.is_some() || step.used == 0 && step.out.len() == 0 && !step.done {
       return Err(NOT_ARCHIVE);
     }
     stream = step.stream;
     used += step.used;
-    if (step.out.len() > 0 || step.done) {
+    if step.out.len() > 0 || step.done {
       return Ok((Flow { src: src, at: at, end: end, packed: packed, stream: stream, input: input, used: used, done: step.done, state: state }, step.out));
     }
   }
@@ -309,13 +309,13 @@ pub function next(own f: Flow): Result[(Flow, u8[]), string] {
 // A flow of the bytes of the member `m` of `src`.
 pub function member_flow(src: Source, m: Member): Result[Flow, string] {
   let from = body_at(src, m)?;
-  if (m.lock == lock.NONE) {
+  if m.lock == lock.NONE {
     return Ok(flow(src, from, m.packed, m.method == 8));
   }
   // The member has bytes before its data, and AES has a sum after it.
   let head_len = lock.head_len(m.lock, m.strength);
   let count = m.packed - (head_len + lock.tail_len(m.lock)) as i64;
-  if (count < 0i64) {
+  if count < 0i64 {
     return Err(NOT_ARCHIVE);
   }
   let state = lock.opened(m.lock, m.strength, m.check, src.secret, fetch(src, from, head_len)?.data)?;
@@ -325,12 +325,12 @@ pub function member_flow(src: Source, m: Member): Result[Flow, string] {
 // An error when the bytes of the AES member `m` that the flow `f` read
 // do not have the sum of the archive.
 function proven(f: Flow, m: Member): Result[(), string] {
-  if (m.lock != lock.AES) {
+  if m.lock != lock.AES {
     return Ok(());
   }
   let sum = fetch(f.src, f.end, 10)?.data;
   let own_sum = lock.sum(f.state);
-  if (f.at != f.end || sum.len() != 10 || !same(sum, own_sum)) {
+  if f.at != f.end || sum.len() != 10 || !same(sum, own_sum) {
     return Err(DAMAGED + m.name);
   }
   return Ok(());
@@ -355,16 +355,16 @@ pub function drain(own f: Flow, count: i64, place: store.Place, to: string): Res
   let written = 0i64;
   let sum = crc32.new();
   let held: u8[] = [];
-  while (count < 0i64 || written < count) {
+  while count < 0i64 || written < count {
     let (after, part) = next(flow)?;
     flow = after;
-    if (part.len() == 0) {
-      if (count >= 0i64) {
+    if part.len() == 0 {
+      if count >= 0i64 {
         return Err(NOT_ARCHIVE);
       }
       break;
     }
-    if (count >= 0i64 && written + part.len() as i64 > count) {
+    if count >= 0i64 && written + part.len() as i64 > count {
       // A flow of a member gives no byte after the member.
       return Err(NOT_ARCHIVE);
     }
@@ -380,12 +380,12 @@ pub function drain(own f: Flow, count: i64, place: store.Place, to: string): Res
 // the archive gives.
 pub function extract(src: Source, m: Member, place: store.Place, to: string): Result[(), string] {
   let start = member_flow(src, m)?;
-  let count = if (m.method == 8) { -1i64 } else { start.end - start.at };
+  let count = if m.method == 8 { -1i64 } else { start.end - start.at };
   let (flow, sum) = drain(start, count, place, to)?;
   proven(flow, m)?;
   // The AE-2 format has the sum of AES and no CRC-32.
   let no_sum = m.lock == lock.AES && m.sum == 0i64;
-  if (m.method >= 0 && sum != m.sum && !no_sum) {
+  if m.method >= 0 && sum != m.sum && !no_sum {
     return Err(DAMAGED + m.name);
   }
   return Ok(());
@@ -395,7 +395,7 @@ pub function extract(src: Source, m: Member, place: store.Place, to: string): Re
 // bytes when the member is packed. A member that is not packed stays in
 // its file.
 pub function within(src: Source, m: Member, most: i32): Result[Source, string] {
-  if (m.method == 0 && m.lock == lock.NONE && src.path.len() > 0) {
+  if m.method == 0 && m.lock == lock.NONE && src.path.len() > 0 {
     return Ok(Source { place: src.place, path: src.path, from: src.from + body_at(src, m)?, size: m.size, held: [], secret: "" });
   }
   return Ok(memory(bytes(src, m, most)?));

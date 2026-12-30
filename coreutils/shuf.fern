@@ -76,7 +76,7 @@ function rand_closed(): Rand {
 }
 
 function rand_open(name: string): Rand {
-  match (open_reader(name)) {
+  match open_reader(name) {
     Ok(r) => {
       return Rand { ...rand_closed(), r: r, name: name, open: true };
     },
@@ -94,9 +94,9 @@ function rand_die(s: Rand): () {
 }
 
 function rand_fill(s0: Rand): Rand {
-  match (s0.r.read_chunk_bytes(rand_block())) {
+  match s0.r.read_chunk_bytes(rand_block()) {
     Ok(chunk) => {
-      if (chunk.len() == 0) {
+      if chunk.len() == 0 {
         return Rand { ...s0, buf: [], pos: 0, dead: true, why: "end of file" };
       }
       return Rand { ...s0, buf: chunk, pos: 0 };
@@ -113,11 +113,11 @@ function rand_choose(s0: Rand, n: u64): (u64, Rand) {
   let top = s.max;
   let pos = s.pos;
   let genmax = n - 1 as u64;
-  while (true) {
-    while (top < genmax) {
-      if (pos >= s.buf.len()) {
+  while true {
+    while top < genmax {
+      if pos >= s.buf.len() {
         s = rand_fill(s);
-        if (s.dead) {
+        if s.dead {
           return (0 as u64, Rand { ...s, num: num, max: top });
         }
         pos = 0;
@@ -129,7 +129,7 @@ function rand_choose(s0: Rand, n: u64): (u64, Rand) {
     let excess = top - genmax;
     let unusable = excess % n;
     let reduced = num % n;
-    if (num <= top - unusable) {
+    if num <= top - unusable {
       return (reduced, Rand { ...s, num: num / n, max: excess / n, pos: pos });
     }
     num = reduced;
@@ -142,7 +142,7 @@ function dense_limit(): u64 {
 }
 
 function use_dense(n: u64, h: u64): bool {
-  if (n > dense_limit()) {
+  if n > dense_limit() {
     return false;
   }
   return n < 131072 as u64 || n / (32 as u64) < h;
@@ -158,23 +158,23 @@ function mix64(k: u64): u64 {
 function permutation(rs0: Rand, n: u64, h: u64, items: u64[]): (u64[], Rand) {
   let rs = rs0;
   let out: u64[] = [];
-  if (h == 0 as u64) {
+  if h == 0 as u64 {
     return (out, rs);
   }
-  if (use_dense(n, h)) {
+  if use_dense(n, h) {
     let v = items;
-    if (v.len() == 0) {
+    if v.len() == 0 {
       let k = 0 as u64;
-      while (k < n) {
+      while k < n {
         v = v.append(k);
         k = k + 1 as u64;
       }
     }
     let i = 0 as u64;
-    while (i < h) {
+    while i < h {
       let got: (u64, Rand) = rand_choose(rs, n - i);
       rs = got.1;
-      if (rs.dead) {
+      if rs.dead {
         return (out, rs);
       }
       let a = i as i32;
@@ -188,10 +188,10 @@ function permutation(rs0: Rand, n: u64, h: u64, items: u64[]): (u64[], Rand) {
   }
 
   let cap = 16;
-  while (cap as u64 < h && cap < 1073741824) {
+  while cap as u64 < h && cap < 1073741824 {
     cap *= 2;
   }
-  if (cap < 1073741824) {
+  if cap < 1073741824 {
     cap *= 2;
   }
   let mask = (cap - 1) as u64;
@@ -199,40 +199,40 @@ function permutation(rs0: Rand, n: u64, h: u64, items: u64[]): (u64[], Rand) {
   let vals: u64[] = [];
   let live: i32[] = [];
   let c = 0;
-  while (c < cap) {
+  while c < cap {
     keys = keys.append(0 as u64);
     vals = vals.append(0 as u64);
     live = live.append(0);
     c += 1;
   }
   let i2 = 0 as u64;
-  while (i2 < h) {
+  while i2 < h {
     let got2: (u64, Rand) = rand_choose(rs, n - i2);
     rs = got2.1;
-    if (rs.dead) {
+    if rs.dead {
       return (out, rs);
     }
     let j = i2 + got2.0;
     let si = (mix64(i2) & mask) as i32;
-    while (live[si] != 0 && keys[si] != i2) {
+    while live[si] != 0 && keys[si] != i2 {
       si = ((si + 1) as u64 & mask) as i32;
     }
     let sj = (mix64(j) & mask) as i32;
-    while (live[sj] != 0 && keys[sj] != j) {
+    while live[sj] != 0 && keys[sj] != j {
       sj = ((sj + 1) as u64 & mask) as i32;
     }
     let vi = i2;
-    if (live[si] != 0) {
+    if live[si] != 0 {
       vi = vals[si];
     }
     let vj = j;
-    if (live[sj] != 0) {
+    if live[sj] != 0 {
       vj = vals[sj];
     }
     keys = keys.with(sj, j);
     vals = vals.with(sj, vi);
     live = live.with(sj, 1);
-    if (items.len() > 0) {
+    if items.len() > 0 {
       vj = items[vj as i32];
     }
     out = out.append(vj);
@@ -253,19 +253,19 @@ struct Scan { value: u64, at: i32, digits: bool, over: bool }
 
 function scan_u64(text: string, from: i32): Scan {
   let i = from;
-  while (i < text.len() && is_space(text[i] as i32)) {
+  while i < text.len() && is_space(text[i] as i32) {
     i += 1;
   }
-  if (i < text.len() && text[i] as i32 == 43) {
+  if i < text.len() && text[i] as i32 == 43 {
     i += 1;
   }
   let first = i;
   let value = 0 as u64;
   let over = false;
-  while (i < text.len() && is_digit(text[i] as i32)) {
-    match (value.checked_mul(10 as u64)) {
+  while i < text.len() && is_digit(text[i] as i32) {
+    match value.checked_mul(10 as u64) {
       Some(m) => {
-        match (m.checked_add((text[i] as i32 - 48) as u64)) {
+        match m.checked_add((text[i] as i32 - 48) as u64) {
           Some(a) => {
             value = a;
           },
@@ -280,7 +280,7 @@ function scan_u64(text: string, from: i32): Scan {
     }
     i += 1;
   }
-  if (i == first) {
+  if i == first {
     return Scan { value: 0 as u64, at: from, digits: false, over: false };
   }
   return Scan { value: value, at: i, digits: true, over: over };
@@ -288,7 +288,7 @@ function scan_u64(text: string, from: i32): Scan {
 
 function range_fatal(text: string, over: bool): () {
   let msg = "invalid input range: " + diagnostic.quote(text);
-  if (over) {
+  if over {
     msg = msg + ": " + gnu.eoverflow_text();
   }
   gnu.error(msg);
@@ -297,21 +297,21 @@ function range_fatal(text: string, over: bool): () {
 
 function parse_range(text: string): (u64, u64) {
   let lo = scan_u64(text, 0);
-  if (lo.over) {
+  if lo.over {
     range_fatal(text, true);
   }
-  if (!lo.digits || lo.at >= text.len() || text[lo.at] as i32 != 45) {
+  if !lo.digits || lo.at >= text.len() || text[lo.at] as i32 != 45 {
     range_fatal(text, false);
   }
   let hi = scan_u64(text, lo.at + 1);
-  if (!hi.digits || hi.at != text.len()) {
+  if !hi.digits || hi.at != text.len() {
     range_fatal(text, false);
   }
-  if (hi.over) {
+  if hi.over {
     range_fatal(text, true);
   }
   let count = hi.value - lo.value + 1 as u64;
-  if (lo.value <= hi.value == (count == 0 as u64)) {
+  if lo.value <= hi.value == (count == 0 as u64) {
     range_fatal(text, false);
   }
   return (lo.value, hi.value);
@@ -319,25 +319,25 @@ function parse_range(text: string): (u64, u64) {
 
 function parse_count(text: string, held: u64): u64 {
   let s = scan_u64(text, 0);
-  if (!s.digits || s.at != text.len()) {
+  if !s.digits || s.at != text.len() {
     gnu.error("invalid line count: " + diagnostic.quote(text));
     exit(1);
   }
-  if (s.over) {
+  if s.over {
     return held;
   }
   return s.value.min(held);
 }
 
 function input_size(r: Reader): i64 {
-  match (r.stat()) {
+  match r.stat() {
     Ok(st) => {
-      if (!st.is_file) {
+      if !st.is_file {
         return 9223372036854775807 as i64;
       }
-      match (r.seek(0 as i64, 1)) {
+      match r.seek(0 as i64, 1) {
         Ok(at) => {
-          if (at >= st.size) {
+          if at >= st.size {
             return 0 as i64;
           }
           return st.size - at;
@@ -354,10 +354,10 @@ function input_size(r: Reader): i64 {
 }
 
 function open_input(path: string): Reader {
-  if (path == "-") {
+  if path == "-" {
     return stdin();
   }
-  match (open_reader(path)) {
+  match open_reader(path) {
     Ok(r) => {
       return r;
     },
@@ -380,14 +380,14 @@ function push_bytes(h: usize, bytes: u8[], lo: i32, hi: i32): () {
 
 function slurp(r: Reader, size: i64): u8[] {
   let capacity = read_size();
-  if (size >= 0i64 && size <= 2147483647 as i64) {
+  if size >= 0i64 && size <= 2147483647 as i64 {
     capacity = size as i32;
   }
   let b = buf_new(capacity);
-  while (true) {
-    match (r.read_chunk_bytes(read_size())) {
+  while true {
+    match r.read_chunk_bytes(read_size()) {
       Ok(chunk) => {
-        if (chunk.len() == 0) {
+        if chunk.len() == 0 {
           break;
         }
         buf_push_bytes_range(b, chunk, 0, chunk.len());
@@ -419,9 +419,9 @@ function line_len(v: u64): i32 {
 function split_lines(bytes: u8[], term: i32): u64[] {
   let lines: u64[] = [];
   let start = 0;
-  while (start < bytes.len()) {
+  while start < bytes.len() {
     let end = __memchr_bytes(bytes, term, start);
-    if (end < 0) {
+    if end < 0 {
       lines = lines.append(pack_line(start, bytes.len() - start));
       break;
     }
@@ -433,7 +433,7 @@ function split_lines(bytes: u8[], term: i32): u64[] {
 
 function push_line(h: usize, bytes: u8[], v: u64, term: string): () {
   let end = line_start(v) + line_len(v);
-  if (end < bytes.len()) {
+  if end < bytes.len() {
     push_bytes(h, bytes, line_start(v), end + 1);
     return;
   }
@@ -443,17 +443,17 @@ function push_line(h: usize, bytes: u8[], v: u64, term: string): () {
 
 function push_record(h: usize, line: u8[], term: i32): () {
   let end = line.len();
-  if (end > 0 && line[end - 1] as i32 == term) {
+  if end > 0 && line[end - 1] as i32 == term {
     end -= 1;
   }
   push_bytes(h, line, 0, end);
 }
 
 function open_output(file: string, have: bool): io_buffered.BufWriter {
-  if (!have) {
+  if !have {
     return gnu.out_new();
   }
-  match (open_writer(file)) {
+  match open_writer(file) {
     Ok(w) => {
       return io_buffered.buf_writer_new(w, gnu.block_bytes());
     },
@@ -479,35 +479,35 @@ function parse_args(argv: string[]): (Args, string[]) {
 
   let a = Args { echo: false, range: false, lo: 0 as u64, hi: 0 as u64, count: count_cap(), outfile: "", have_out: false, source: "", have_source: false, repeat: false, term: 10 };
   let g = gnu.getopt_new(argv, opts, "shuf", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_echo()) {
+        if m.id == opt_echo() {
           a = Args { ...a, echo: true };
-        } else if (m.id == opt_range()) {
-          if (a.range) {
+        } else if m.id == opt_range() {
+          if a.range {
             gnu.error("multiple -i options specified");
             exit(1);
           }
           let bounds: (u64, u64) = parse_range(m.value);
           a = Args { ...a, range: true, lo: bounds.0, hi: bounds.1 };
-        } else if (m.id == opt_count()) {
+        } else if m.id == opt_count() {
           a = Args { ...a, count: parse_count(m.value, a.count) };
-        } else if (m.id == opt_output()) {
-          if (a.have_out && a.outfile != m.value) {
+        } else if m.id == opt_output() {
+          if a.have_out && a.outfile != m.value {
             gnu.error("multiple output files specified");
             exit(1);
           }
           a = Args { ...a, outfile: m.value, have_out: true };
-        } else if (m.id == opt_source()) {
-          if (a.have_source && a.source != m.value) {
+        } else if m.id == opt_source() {
+          if a.have_source && a.source != m.value {
             gnu.error("multiple random sources specified");
             exit(1);
           }
           a = Args { ...a, source: m.value, have_source: true };
-        } else if (m.id == opt_repeat()) {
+        } else if m.id == opt_repeat() {
           a = Args { ...a, repeat: true };
         } else {
           a = Args { ...a, term: 0 };
@@ -526,7 +526,7 @@ function default_source(): string {
 }
 
 function source_for(a: Args): Rand {
-  if (a.have_source) {
+  if a.have_source {
     return rand_open(a.source);
   }
   return rand_open(default_source());
@@ -545,10 +545,10 @@ function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][],
   let held: u8[][] = [];
   let lr = io_buffered.byte_line_reader_new(r, term, read_size());
   let filled = true;
-  while (held.len() < k) {
+  while held.len() < k {
     let nx: (Option[u8[]], io_buffered.ByteLineReader) = next_record(lr);
     lr = nx.1;
-    match (nx.0) {
+    match nx.0 {
       Some(line) => {
         held = held.append(line);
       },
@@ -559,16 +559,16 @@ function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][],
     }
   }
   let seen = k as u64;
-  while (filled) {
+  while filled {
     let got: (u64, Rand) = rand_choose(rs, seen + 1 as u64);
     rs = got.1;
-    if (rs.dead) {
+    if rs.dead {
       break;
     }
-    if (got.0 < k as u64) {
+    if got.0 < k as u64 {
       let nx2: (Option[u8[]], io_buffered.ByteLineReader) = next_record(lr);
       lr = nx2.1;
-      match (nx2.0) {
+      match nx2.0 {
         Some(line) => {
           held = held.with(got.0 as i32, line);
           seen = seen + 1 as u64;
@@ -579,7 +579,7 @@ function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][],
       }
     } else {
       let sk: (bool, io_buffered.ByteLineReader) = (false, lr);
-      match (lr.skip_line()) {
+      match lr.skip_line() {
         Ok(skipped) => {
           sk = skipped;
         },
@@ -589,7 +589,7 @@ function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][],
       }
       lr = sk.1;
       filled = sk.0;
-      if (filled) {
+      if filled {
         seen = seen + 1 as u64;
       }
     }
@@ -598,7 +598,7 @@ function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][],
 }
 
 function next_record(lr: io_buffered.ByteLineReader): (Option[u8[]], io_buffered.ByteLineReader) {
-  match (lr.next_line_bytes()) {
+  match lr.next_line_bytes() {
     Ok(nx) => {
       return nx;
     },
@@ -614,16 +614,16 @@ function read_input(a: Args, path: string, rs0: Rand): (Lines, Rand) {
   let out = lines_empty();
   let r = open_input(path);
   let size = input_size(r);
-  if (!a.repeat && a.count != count_cap() && size > reservoir_min_input()) {
+  if !a.repeat && a.count != count_cap() && size > reservoir_min_input() {
     rs = source_for(a);
     let k = 1073741823;
-    if (a.count < k as u64) {
+    if a.count < k as u64 {
       k = a.count as i32;
     }
     let got: (u8[][], Rand, Reader) = reservoir_sample(rs, r, a.term, k);
     rs = got.1;
     r = got.2;
-    if (rs.dead) {
+    if rs.dead {
       rand_die(rs);
     }
     out = Lines { ...out, held: got.0, n: got.0.len() as u64, boxed: true };
@@ -632,14 +632,14 @@ function read_input(a: Args, path: string, rs0: Rand): (Lines, Rand) {
     let spans = split_lines(bytes, a.term);
     out = Lines { ...out, bytes: bytes, spans: spans, n: spans.len() as u64 };
   }
-  if (path != "-") {
+  if path != "-" {
     r.close();
   }
   return (out, rs);
 }
 
 function terminator(a: Args): string {
-  if (a.term == 0) {
+  if a.term == 0 {
     return "\x00";
   }
   return "\n";
@@ -650,29 +650,29 @@ function emit(own o0: io_buffered.BufWriter, a: Args, src: Lines, perm: u64[], h
   let h = o.handle();
   let term = terminator(a);
   let i = 0;
-  if (a.range) {
-    while (i as u64 < head) {
+  if a.range {
+    while i as u64 < head {
       buf_push_decimal(h, a.lo + perm[i]);
       buf_push(h, term);
       o = gnu.settle(o);
       i += 1;
     }
-  } else if (a.echo) {
-    while (i as u64 < head) {
+  } else if a.echo {
+    while i as u64 < head {
       buf_push(h, src.echo[perm[i] as i32]);
       buf_push(h, term);
       o = gnu.settle(o);
       i += 1;
     }
-  } else if (src.boxed) {
-    while (i as u64 < head) {
+  } else if src.boxed {
+    while i as u64 < head {
       push_record(h, src.held[perm[i] as i32], a.term);
       buf_push(h, term);
       o = gnu.settle(o);
       i += 1;
     }
   } else {
-    while (i as u64 < head) {
+    while i as u64 < head {
       push_line(h, src.bytes, perm[i], term);
       o = gnu.settle(o);
       i += 1;
@@ -687,21 +687,21 @@ function run_repeat(own o0: io_buffered.BufWriter, rs0: Rand, a: Args, src: Line
   let h = o.handle();
   let written = 0 as u64;
   let term = terminator(a);
-  while (a.count == count_cap() || written < a.count) {
+  while a.count == count_cap() || written < a.count {
     let got: (u64, Rand) = rand_choose(rs, src.n);
     rs = got.1;
-    if (rs.dead) {
+    if rs.dead {
       o = gnu.flush(o);
       rand_die(rs);
     }
     let j = got.0;
-    if (a.range) {
+    if a.range {
       buf_push_decimal(h, a.lo + j);
       buf_push(h, term);
-    } else if (a.echo) {
+    } else if a.echo {
       buf_push(h, src.echo[j as i32]);
       buf_push(h, term);
-    } else if (src.boxed) {
+    } else if src.boxed {
       push_record(h, src.held[j as i32], a.term);
       buf_push(h, term);
     } else {
@@ -714,14 +714,14 @@ function run_repeat(own o0: io_buffered.BufWriter, rs0: Rand, a: Args, src: Line
 }
 
 function check_operands(a: Args, operands: string[]): () {
-  if (a.echo && a.range) {
+  if a.echo && a.range {
     gnu.die_usage("cannot combine -e and -i options", 1);
   }
-  if (a.range) {
-    if (operands.len() > 0) {
+  if a.range {
+    if operands.len() > 0 {
       gnu.die_usage("extra operand " + diagnostic.quote(operands[0]), 1);
     }
-  } else if (!a.echo && operands.len() > 1) {
+  } else if !a.echo && operands.len() > 1 {
     gnu.die_usage("extra operand " + diagnostic.quote(operands[1]), 1);
   }
 }
@@ -733,20 +733,20 @@ pub function main(): i32 {
   let operands = parsed.1;
   check_operands(a, operands);
 
-  if (a.count == 0 as u64) {
+  if a.count == 0 as u64 {
     gnu.finish(open_output(a.outfile, a.have_out));
     return 0;
   }
 
   let rs = rand_closed();
   let src = lines_empty();
-  if (a.range) {
+  if a.range {
     src = Lines { ...src, n: a.hi - a.lo + 1 as u64 };
-  } else if (a.echo) {
+  } else if a.echo {
     src = Lines { ...src, echo: operands, n: operands.len() as u64 };
   } else {
     let path = "-";
-    if (operands.len() == 1) {
+    if operands.len() == 1 {
       path = operands[0];
     }
     let got: (Lines, Rand) = read_input(a, path, rs);
@@ -755,16 +755,16 @@ pub function main(): i32 {
   }
 
   let head = a.count.min(src.n);
-  if (a.repeat) {
+  if a.repeat {
     head = a.count;
   }
-  if (!rs.open && (a.repeat || head > 0 as u64)) {
+  if !rs.open && (a.repeat || head > 0 as u64) {
     rs = source_for(a);
   }
 
-  if (a.repeat) {
+  if a.repeat {
     let w = open_output(a.outfile, a.have_out);
-    if (src.n == 0 as u64) {
+    if src.n == 0 as u64 {
       gnu.error("no lines to repeat");
       exit(1);
     }
@@ -776,7 +776,7 @@ pub function main(): i32 {
   src = Lines { ...src, spans: [] };
   let pr: (u64[], Rand) = permutation(rs, src.n, head, spans);
   rs = pr.1;
-  if (rs.dead) {
+  if rs.dead {
     rand_die(rs);
   }
   emit(open_output(a.outfile, a.have_out), a, src, pr.0, head);

@@ -175,7 +175,7 @@ impl cmp.Display for MsgError {}
 ```fern
 <<5 pub function (e: MsgError) message(): string>>=
 pub function (e: MsgError) message(): string {
-  match (e) {
+  match e {
     DecodeError(what) => {
       return "tls message: malformed " + what;
     },
@@ -235,7 +235,7 @@ pub enum Message {
 <<7 pub function (m: Message) kind(): i32>>=
 // fern-lint: allow cyclomatic-complexity
 pub function (m: Message) kind(): i32 {
-  match (m) {
+  match m {
     ClientHelloMsg(h) => {
       return CLIENT_HELLO;
     },
@@ -286,11 +286,11 @@ pub function retry_random(): u8[] {
 }
 
 pub function (s: ServerHello) is_retry(): bool {
-  if (s.random.len() != RETRY_RANDOM.len()) {
+  if s.random.len() != RETRY_RANDOM.len() {
     return false;
   }
   for i in 0..RETRY_RANDOM.len() {
-    if (s.random[i] != RETRY_RANDOM[i]) {
+    if s.random[i] != RETRY_RANDOM[i] {
       return false;
     }
   }
@@ -320,7 +320,7 @@ function __u32(own out: u8[], v: u32): u8[] {
 
 function __bytes(own out: u8[], b: [u8]): u8[] {
   let i = 0;
-  while (i < b.len()) {
+  while i < b.len() {
     out = out.append(b[i]);
     i += 1;
   }
@@ -342,7 +342,7 @@ function __vec24(own out: u8[], b: [u8]): u8[] {
 function __u16s(v: i32[]): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < v.len()) {
+  while i < v.len() {
     out = __u16(out, v[i]);
     i += 1;
   }
@@ -352,7 +352,7 @@ function __u16s(v: i32[]): u8[] {
 function __ext_list(exts: Extension[]): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < exts.len()) {
+  while i < exts.len() {
     out = __vec16(__u16(out, exts[i].kind), exts[i].data);
     i += 1;
   }
@@ -373,7 +373,7 @@ function __server_hello_body(h: ServerHello): u8[] {
 function __certificate_body(c: Certificate): u8[] {
   let list: u8[] = [];
   let i = 0;
-  while (i < c.entries.len()) {
+  while i < c.entries.len() {
     list = __vec16(__vec24(list, c.entries[i].data), __ext_list(c.entries[i].extensions));
     i += 1;
   }
@@ -382,7 +382,7 @@ function __certificate_body(c: Certificate): u8[] {
 
 // fern-lint: allow cyclomatic-complexity
 function __body(m: Message): u8[] {
-  match (m) {
+  match m {
     ClientHelloMsg(h) => {
       return __client_hello_body(h);
     },
@@ -411,7 +411,7 @@ function __body(m: Message): u8[] {
       return __bytes([], v);
     },
     KeyUpdate(r) => {
-      if (r) {
+      if r {
         return [1 as u8];
       }
       return [0 as u8];
@@ -446,7 +446,7 @@ function __decode_error(what: string): MsgError {
 }
 
 function __need(b: [u8], at: i32, n: i32, what: string): Result[i32, MsgError] {
-  if (at + n > b.len()) {
+  if at + n > b.len() {
     return Err(__decode_error(what));
   }
   return Ok(at + n);
@@ -467,13 +467,13 @@ function __get32(b: [u8], at: i32): u32 {
 function __vec(b: [u8], at: i32, n: i32, min: i32, max: i32, what: string): Result[VectorSpan, MsgError] {
   let from = __need(b, at, n, what)?;
   let len = b[at] as i32;
-  if (n == 2) {
+  if n == 2 {
     len = __get16(b, at);
   }
-  if (n == 3) {
+  if n == 3 {
     len = __get24(b, at);
   }
-  if (len < min || len > max) {
+  if len < min || len > max {
     return Err(__decode_error(what));
   }
   let to = __need(b, from, len, what)?;
@@ -482,7 +482,7 @@ function __vec(b: [u8], at: i32, n: i32, min: i32, max: i32, what: string): Resu
 
 function __whole(b: [u8], n: i32, min: i32, max: i32, what: string): Result[VectorSpan, MsgError] {
   let s = __vec(b, 0, n, min, max, what)?;
-  if (s.to != b.len()) {
+  if s.to != b.len() {
     return Err(__decode_error(what));
   }
   return Ok(s);
@@ -491,7 +491,7 @@ function __whole(b: [u8], n: i32, min: i32, max: i32, what: string): Result[Vect
 function __copy(b: [u8], from: i32, to: i32): u8[] {
   let out = __alloc_u8(to - from);
   let i = from;
-  while (i < to) {
+  while i < to {
     out = out.with(i - from, b[i]);
     i += 1;
   }
@@ -499,12 +499,12 @@ function __copy(b: [u8], from: i32, to: i32): u8[] {
 }
 
 function __read_u16s(b: [u8], what: string): Result[i32[], MsgError] {
-  if (b.len() % 2 != 0) {
+  if b.len() % 2 != 0 {
     return Err(__decode_error(what));
   }
   let out: i32[] = [];
   let at = 0;
-  while (at < b.len()) {
+  while at < b.len() {
     out = out.append(__get16(b, at));
     at += 2;
   }
@@ -514,13 +514,13 @@ function __read_u16s(b: [u8], what: string): Result[i32[], MsgError] {
 function __read_exts(b: [u8]): Result[Extension[], MsgError] {
   let out: Extension[] = [];
   let at = 0;
-  while (at < b.len()) {
+  while at < b.len() {
     __need(b, at, 2, "extension")?;
     let kind = __get16(b, at);
     let s = __vec(b, at + 2, 2, 0, 65535, "extension")?;
     let i = 0;
-    while (i < out.len()) {
-      if (out[i].kind == kind) {
+    while i < out.len() {
+      if out[i].kind == kind {
         return Err(IllegalParameter("repeated extension " + kind.to_string()));
       }
       i += 1;
@@ -534,7 +534,7 @@ function __read_exts(b: [u8]): Result[Extension[], MsgError] {
 function __hello_head(b: [u8], what: string): Result[VectorSpan, MsgError] {
   __need(b, 0, 34, what)?;
   let v = __get16(b, 0);
-  if (v != LEGACY_VERSION) {
+  if v != LEGACY_VERSION {
     return Err(ProtocolVersion(v));
   }
   return __vec(b, 34, 1, 0, 32, "legacy_session_id");
@@ -544,11 +544,11 @@ function __client_hello(b: [u8]): Result[Message, MsgError] {
   let sid = __hello_head(b, "ClientHello")?;
   let suites = __vec(b, sid.to, 2, 2, 65534, "cipher_suites")?;
   let comp = __vec(b, suites.to, 1, 1, 255, "legacy_compression_methods")?;
-  if (comp.to - comp.from != 1 || b[comp.from] != 0) {
+  if comp.to - comp.from != 1 || b[comp.from] != 0 {
     return Err(IllegalParameter("legacy_compression_methods"));
   }
   let ext = __vec(b, comp.to, 2, 8, 65535, "ClientHello extensions")?;
-  if (ext.to != b.len()) {
+  if ext.to != b.len() {
     return Err(__decode_error("ClientHello"));
   }
   return Ok(ClientHelloMsg(ClientHello { random: __copy(b, 2, 34), session_id: __copy(b, sid.from, sid.to), cipher_suites: __read_u16s(b[suites.from:suites.to], "cipher_suites")?, extensions: __read_exts(b[ext.from:ext.to])? }));
@@ -557,16 +557,16 @@ function __client_hello(b: [u8]): Result[Message, MsgError] {
 function __server_hello(b: [u8]): Result[Message, MsgError] {
   let sid = __hello_head(b, "ServerHello")?;
   __need(b, sid.to, 3, "ServerHello")?;
-  if (b[sid.to + 2] != 0) {
+  if b[sid.to + 2] != 0 {
     return Err(IllegalParameter("legacy_compression_method"));
   }
   let suite = __get16(b, sid.to);
   // A TLS 1.2 ServerHello may leave out its extensions (RFC 5246 §7.4.1.3).
-  if (sid.to + 3 == b.len()) {
+  if sid.to + 3 == b.len() {
     return Ok(ServerHelloMsg(ServerHello { random: __copy(b, 2, 34), session_id: __copy(b, sid.from, sid.to), cipher_suite: suite, extensions: [] }));
   }
   let ext = __vec(b, sid.to + 3, 2, 0, 65535, "ServerHello extensions")?;
-  if (ext.to != b.len()) {
+  if ext.to != b.len() {
     return Err(__decode_error("ServerHello"));
   }
   return Ok(ServerHelloMsg(ServerHello { random: __copy(b, 2, 34), session_id: __copy(b, sid.from, sid.to), cipher_suite: suite, extensions: __read_exts(b[ext.from:ext.to])? }));
@@ -582,7 +582,7 @@ function __new_session_ticket(b: [u8]): Result[Message, MsgError] {
   let nonce = __vec(b, 8, 1, 0, 255, "ticket_nonce")?;
   let ticket = __vec(b, nonce.to, 2, 1, 65535, "ticket")?;
   let ext = __vec(b, ticket.to, 2, 0, 65534, "NewSessionTicket extensions")?;
-  if (ext.to != b.len()) {
+  if ext.to != b.len() {
     return Err(__decode_error("NewSessionTicket"));
   }
   return Ok(NewSessionTicketMsg(NewSessionTicket { lifetime: __get32(b, 0), age_add: __get32(b, 4), nonce: __copy(b, nonce.from, nonce.to), ticket: __copy(b, ticket.from, ticket.to), extensions: __read_exts(b[ext.from:ext.to])? }));
@@ -591,7 +591,7 @@ function __new_session_ticket(b: [u8]): Result[Message, MsgError] {
 function __certificate_request(b: [u8]): Result[Message, MsgError] {
   let ctx = __vec(b, 0, 1, 0, 255, "certificate_request_context")?;
   let ext = __vec(b, ctx.to, 2, 2, 65535, "CertificateRequest extensions")?;
-  if (ext.to != b.len()) {
+  if ext.to != b.len() {
     return Err(__decode_error("CertificateRequest"));
   }
   return Ok(CertificateRequestMsg(CertificateRequest { context: __copy(b, ctx.from, ctx.to), extensions: __read_exts(b[ext.from:ext.to])? }));
@@ -600,12 +600,12 @@ function __certificate_request(b: [u8]): Result[Message, MsgError] {
 function __certificate(b: [u8]): Result[Message, MsgError] {
   let ctx = __vec(b, 0, 1, 0, 255, "certificate_request_context")?;
   let list = __vec(b, ctx.to, 3, 0, 16777215, "certificate_list")?;
-  if (list.to != b.len()) {
+  if list.to != b.len() {
     return Err(__decode_error("Certificate"));
   }
   let entries: CertificateEntry[] = [];
   let at = list.from;
-  while (at < list.to) {
+  while at < list.to {
     let l = b[0:list.to];
     let data = __vec(l, at, 3, 1, 16777215, "cert_data")?;
     let ext = __vec(l, data.to, 2, 0, 65535, "CertificateEntry extensions")?;
@@ -618,17 +618,17 @@ function __certificate(b: [u8]): Result[Message, MsgError] {
 function __certificate_verify(b: [u8]): Result[Message, MsgError] {
   __need(b, 0, 2, "CertificateVerify")?;
   let sig = __vec(b, 2, 2, 0, 65535, "signature")?;
-  if (sig.to != b.len()) {
+  if sig.to != b.len() {
     return Err(__decode_error("CertificateVerify"));
   }
   return Ok(CertificateVerifyMsg(CertificateVerify { scheme: __get16(b, 0), signature: __copy(b, sig.from, sig.to) }));
 }
 
 function __key_update(b: [u8]): Result[Message, MsgError] {
-  if (b.len() != 1) {
+  if b.len() != 1 {
     return Err(__decode_error("KeyUpdate"));
   }
-  if (b[0] > 1) {
+  if b[0] > 1 {
     return Err(IllegalParameter("request_update"));
   }
   return Ok(KeyUpdate(b[0] == 1));
@@ -649,38 +649,38 @@ pub struct Raw { kind: i32, bytes: u8[] }
 // fern-lint: allow cyclomatic-complexity
 pub function decode(r: Raw): Result[Message, MsgError] {
   let b = r.bytes[4:r.bytes.len()];
-  if (r.kind == CLIENT_HELLO) {
+  if r.kind == CLIENT_HELLO {
     return __client_hello(b);
   }
-  if (r.kind == SERVER_HELLO) {
+  if r.kind == SERVER_HELLO {
     return __server_hello(b);
   }
-  if (r.kind == NEW_SESSION_TICKET) {
+  if r.kind == NEW_SESSION_TICKET {
     return __new_session_ticket(b);
   }
-  if (r.kind == END_OF_EARLY_DATA) {
-    if (b.len() != 0) {
+  if r.kind == END_OF_EARLY_DATA {
+    if b.len() != 0 {
       return Err(__decode_error("EndOfEarlyData"));
     }
     return Ok(EndOfEarlyData);
   }
-  if (r.kind == ENCRYPTED_EXTENSIONS) {
+  if r.kind == ENCRYPTED_EXTENSIONS {
     let ext = __whole(b, 2, 0, 65535, "EncryptedExtensions")?;
     return Ok(EncryptedExtensions(__read_exts(b[ext.from:ext.to])?));
   }
-  if (r.kind == CERTIFICATE_REQUEST) {
+  if r.kind == CERTIFICATE_REQUEST {
     return __certificate_request(b);
   }
-  if (r.kind == CERTIFICATE) {
+  if r.kind == CERTIFICATE {
     return __certificate(b);
   }
-  if (r.kind == CERTIFICATE_VERIFY) {
+  if r.kind == CERTIFICATE_VERIFY {
     return __certificate_verify(b);
   }
-  if (r.kind == FINISHED) {
+  if r.kind == FINISHED {
     return Ok(Finished(__copy(b, 0, b.len())));
   }
-  if (r.kind == KEY_UPDATE) {
+  if r.kind == KEY_UPDATE {
     return __key_update(b);
   }
   return Err(UnexpectedMessage(r.kind));
@@ -702,8 +702,8 @@ const KINDS: i32[] = [HELLO_REQUEST, CLIENT_HELLO, SERVER_HELLO, NEW_SESSION_TIC
 <<18 function __known(kind: i32): bool>>=
 function __known(kind: i32): bool {
   let i = 0;
-  while (i < KINDS.len()) {
-    if (KINDS[i] == kind) {
+  while i < KINDS.len() {
+    if KINDS[i] == kind {
       return true;
     }
     i += 1;
@@ -712,7 +712,7 @@ function __known(kind: i32): bool {
 }
 
 function __limit(kind: i32): i32 {
-  if (kind == CERTIFICATE) {
+  if kind == CERTIFICATE {
     return 262144;
   }
   return 65536;
@@ -726,9 +726,9 @@ function __limit(kind: i32): i32 {
 pub function split(buf: [u8]): Result[Split, MsgError] {
   let out: Raw[] = [];
   let at = 0;
-  while (at + 4 <= buf.len()) {
+  while at + 4 <= buf.len() {
     let n = __framed(buf, at)?;
-    if (n < 0) {
+    if n < 0 {
       break;
     }
     out = out.append(Raw { kind: buf[at] as i32, bytes: __copy(buf, at, at + n) });
@@ -741,12 +741,12 @@ pub function split(buf: [u8]): Result[Split, MsgError] {
 pub function head(buf: [u8]): Result[i32, MsgError] {
   let first = 0;
   let at = 0;
-  while (at + 4 <= buf.len()) {
+  while at + 4 <= buf.len() {
     let n = __framed(buf, at)?;
-    if (n < 0) {
+    if n < 0 {
       break;
     }
-    if (first == 0) {
+    if first == 0 {
       first = n;
     }
     at += n;
@@ -756,14 +756,14 @@ pub function head(buf: [u8]): Result[i32, MsgError] {
 
 function __framed(buf: [u8], at: i32): Result[i32, MsgError] {
   let kind = buf[at] as i32;
-  if (!__known(kind)) {
+  if !__known(kind) {
     return Err(UnexpectedMessage(kind));
   }
   let len = __get24(buf, at + 1);
-  if (len > __limit(kind)) {
+  if len > __limit(kind) {
     return Err(TooLarge(kind, len));
   }
-  if (at + 4 + len > buf.len()) {
+  if at + 4 + len > buf.len() {
     return Ok(-1);
   }
   return Ok(4 + len);
@@ -771,8 +771,8 @@ function __framed(buf: [u8], at: i32): Result[i32, MsgError] {
 
 pub function find(exts: Extension[], kind: i32): Option[u8[]] {
   let i = 0;
-  while (i < exts.len()) {
-    if (exts[i].kind == kind) {
+  while i < exts.len() {
+    if exts[i].kind == kind {
       return Some(exts[i].data);
     }
     i += 1;
@@ -788,11 +788,11 @@ pub function ext_server_name(host: string): Extension {
 pub function server_name(d: [u8]): Result[string, MsgError] {
   let list = __whole(d, 2, 1, 65535, "server_name")?;
   let at = list.from;
-  while (at < list.to) {
+  while at < list.to {
     __need(d, at, 1, "server_name")?;
     let name = __vec(d, at + 1, 2, 1, 65535, "server_name")?;
-    if (d[at] == 0) {
-      match (utf8.from_bytes(__copy(d, name.from, name.to))) {
+    if d[at] == 0 {
+      match utf8.from_bytes(__copy(d, name.from, name.to)) {
         Ok(s) => {
           return Ok(s);
         },
@@ -820,7 +820,7 @@ pub function ext_selected_version(v: i32): Extension {
 }
 
 pub function selected_version(d: [u8]): Result[i32, MsgError] {
-  if (d.len() != 2) {
+  if d.len() != 2 {
     return Err(__decode_error("supported_versions"));
   }
   return Ok(__get16(d, 0));
@@ -868,7 +868,7 @@ function __entry(own out: u8[], e: KeyShareEntry): u8[] {
 pub function ext_key_shares(entries: KeyShareEntry[]): Extension {
   let list: u8[] = [];
   let i = 0;
-  while (i < entries.len()) {
+  while i < entries.len() {
     list = __entry(list, entries[i]);
     i += 1;
   }
@@ -879,13 +879,13 @@ pub function key_shares(d: [u8]): Result[KeyShareEntry[], MsgError] {
   let list = __whole(d, 2, 0, 65535, "key_share")?;
   let out: KeyShareEntry[] = [];
   let at = list.from;
-  while (at < list.to) {
+  while at < list.to {
     __need(d, at, 2, "key_share")?;
     let group = __get16(d, at);
     let key = __vec(d, at + 2, 2, 1, 65535, "key_share")?;
     let i = 0;
-    while (i < out.len()) {
-      if (out[i].group == group) {
+    while i < out.len() {
+      if out[i].group == group {
         return Err(IllegalParameter("repeated key share " + group.to_string()));
       }
       i += 1;
@@ -903,7 +903,7 @@ pub function ext_key_share(e: KeyShareEntry): Extension {
 pub function key_share(d: [u8]): Result[KeyShareEntry, MsgError] {
   __need(d, 0, 2, "key_share")?;
   let key = __vec(d, 2, 2, 1, 65535, "key_share")?;
-  if (key.to != d.len()) {
+  if key.to != d.len() {
     return Err(__decode_error("key_share"));
   }
   return Ok(KeyShareEntry { group: __get16(d, 0), key: __copy(d, key.from, key.to) });
@@ -914,7 +914,7 @@ pub function ext_retry_group(group: i32): Extension {
 }
 
 pub function retry_group(d: [u8]): Result[i32, MsgError] {
-  if (d.len() != 2) {
+  if d.len() != 2 {
     return Err(__decode_error("key_share"));
   }
   return Ok(__get16(d, 0));
@@ -923,7 +923,7 @@ pub function retry_group(d: [u8]): Result[i32, MsgError] {
 pub function ext_alpn(protocols: string[]): Extension {
   let list: u8[] = [];
   let i = 0;
-  while (i < protocols.len()) {
+  while i < protocols.len() {
     list = __vec8(list, protocols[i].bytes());
     i += 1;
   }
@@ -934,9 +934,9 @@ pub function alpn(d: [u8]): Result[string[], MsgError] {
   let list = __whole(d, 2, 2, 65535, "application_layer_protocol_negotiation")?;
   let out: string[] = [];
   let at = list.from;
-  while (at < list.to) {
+  while at < list.to {
     let name = __vec(d, at, 1, 1, 255, "application_layer_protocol_negotiation")?;
-    match (utf8.from_bytes(__copy(d, name.from, name.to))) {
+    match utf8.from_bytes(__copy(d, name.from, name.to)) {
       Ok(s) => {
         out = out.append(s);
       },
@@ -966,7 +966,7 @@ pub struct OfferedPsks { identities: PskIdentity[], binders: u8[][] }
 pub function ext_pre_shared_key(offer: OfferedPsks): Extension {
   let ids: u8[] = [];
   let i = 0;
-  while (i < offer.identities.len()) {
+  while i < offer.identities.len() {
     ids = __u32(__vec16(ids, offer.identities[i].identity), offer.identities[i].obfuscated_age);
     i += 1;
   }
@@ -981,7 +981,7 @@ pub function ext_pre_shared_key(offer: OfferedPsks): Extension {
 function __binders(binders: u8[][]): u8[] {
   let out: u8[] = [];
   let i = 0;
-  while (i < binders.len()) {
+  while i < binders.len() {
     out = __vec8(out, binders[i]);
     i += 1;
   }
@@ -1001,7 +1001,7 @@ pub function binders_length(binders: u8[][]): i32 {
 function __psk_identities(data: [u8]): Result[PskIdentity[], MsgError] {
   let identities: PskIdentity[] = [];
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let id = __vec(data, at, 2, 1, 65535, "psk_identity")?;
     at = __need(data, id.to, 4, "obfuscated_ticket_age")?;
     identities = identities.append(PskIdentity { identity: __copy(data, id.from, id.to), obfuscated_age: __get32(data, id.to) });
@@ -1012,18 +1012,18 @@ function __psk_identities(data: [u8]): Result[PskIdentity[], MsgError] {
 pub function pre_shared_key(d: [u8]): Result[OfferedPsks, MsgError] {
   let ids = __vec(d, 0, 2, 7, 65535, "pre_shared_key identities")?;
   let binders = __vec(d, ids.to, 2, 33, 65535, "pre_shared_key binders")?;
-  if (binders.to != d.len()) {
+  if binders.to != d.len() {
     return Err(__decode_error("pre_shared_key"));
   }
   let identities = __psk_identities(d[ids.from:ids.to])?;
   let out = OfferedPsks { identities: identities, binders: [] };
   let at = binders.from;
-  while (at < binders.to) {
+  while at < binders.to {
     let b = __vec(d, at, 1, 32, 255, "psk_binder")?;
     out = OfferedPsks { ...out, binders: out.binders.append(__copy(d, b.from, b.to)) };
     at = b.to;
   }
-  if (out.identities.len() != out.binders.len()) {
+  if out.identities.len() != out.binders.len() {
     return Err(IllegalParameter("pre_shared_key binders"));
   }
   return Ok(out);
@@ -1034,7 +1034,7 @@ pub function ext_selected_psk(index: i32): Extension {
 }
 
 pub function selected_psk(d: [u8]): Result[i32, MsgError] {
-  if (d.len() != 2) {
+  if d.len() != 2 {
     return Err(__decode_error("pre_shared_key"));
   }
   return Ok(__get16(d, 0));
@@ -1054,7 +1054,7 @@ pub function ext_early_data_max(max: u32): Extension {
 }
 
 pub function early_data_max(d: [u8]): Result[u32, MsgError] {
-  if (d.len() != 4) {
+  if d.len() != 4 {
     return Err(__decode_error("early_data"));
   }
   return Ok(__get32(d, 0));
@@ -1084,11 +1084,11 @@ pub function certificate_status(response: [u8]): u8[] {
 
 // ocsp_response reads the DER OCSP response of the body of a CertificateStatus.
 pub function ocsp_response(d: [u8]): Result[u8[], MsgError] {
-  if (d.len() < 1 || d[0] != 1u8) {
+  if d.len() < 1 || d[0] != 1u8 {
     return Err(__decode_error("CertificateStatus"));
   }
   let r = __vec(d, 1, 3, 1, 16777215, "CertificateStatus")?;
-  if (r.to != d.len()) {
+  if r.to != d.len() {
     return Err(__decode_error("CertificateStatus"));
   }
   return Ok(__copy(d, r.from, r.to));
@@ -1097,7 +1097,7 @@ pub function ocsp_response(d: [u8]): Result[u8[], MsgError] {
 pub function ext_psk_modes(modes: i32[]): Extension {
   let list: u8[] = [];
   let i = 0;
-  while (i < modes.len()) {
+  while i < modes.len() {
     list = __u8(list, modes[i]);
     i += 1;
   }
@@ -1108,7 +1108,7 @@ pub function psk_modes(d: [u8]): Result[i32[], MsgError] {
   let s = __whole(d, 1, 1, 255, "psk_key_exchange_modes")?;
   let out: i32[] = [];
   let i = s.from;
-  while (i < s.to) {
+  while i < s.to {
     out = out.append(d[i] as i32);
     i += 1;
   }

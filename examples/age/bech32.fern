@@ -36,14 +36,14 @@ function hrp_state(hrp: [u8]): i32 {
 }
 
 function lower_ascii(c: u8): u8 {
-  if (c >= b'A' && c <= b'Z') {
+  if c >= b'A' && c <= b'Z' {
     return c + 32;
   }
   return c;
 }
 
 function upper_ascii(c: u8): u8 {
-  if (c >= b'a' && c <= b'z') {
+  if c >= b'a' && c <= b'z' {
     return c - 32;
   }
   return c;
@@ -65,12 +65,12 @@ function to_five(data: [u8]): u8[] {
   for v in data {
     acc = (acc << 8 | v as i32) & 0xfff;
     bits += 8;
-    while (bits >= 5) {
+    while bits >= 5 {
       bits -= 5;
       out = out.append((acc >> bits & 31) as u8);
     }
   }
-  if (bits > 0) {
+  if bits > 0 {
     out = out.append((acc << 5 - bits & 31) as u8);
   }
   return out;
@@ -96,7 +96,7 @@ pub function encode(hrp: string, data: [u8]): string {
   for i in 0..6 {
     out = out.append(CHARSET[chk >> 5 * (5 - i) & 31]);
   }
-  if (hrp.to_ascii_lower() != hrp) {
+  if hrp.to_ascii_lower() != hrp {
     for i in 0..out.len() {
       out = out.with(i, upper_ascii(out[i]));
     }
@@ -108,7 +108,7 @@ pub struct Decoded { hrp: string, data: u8[] }
 
 function charset_index(c: u8): Option[i32] {
   for i in 0..32 {
-    if (CHARSET[i] == c) {
+    if CHARSET[i] == c {
       return Some(i);
     }
   }
@@ -117,7 +117,7 @@ function charset_index(c: u8): Option[i32] {
 
 function has_case(s: [u8], lo: u8, hi: u8): bool {
   for c in s {
-    if (c >= lo && c <= hi) {
+    if c >= lo && c <= hi {
       return true;
     }
   }
@@ -132,15 +132,15 @@ function from_five(values: [u8]): Result[u8[], string] {
   for v in values {
     acc = (acc << 5 | v as i32) & 0xfff;
     bits += 5;
-    if (bits >= 8) {
+    if bits >= 8 {
       bits -= 8;
       out = out.append((acc >> bits & 255) as u8);
     }
   }
-  if (bits >= 5) {
+  if bits >= 5 {
     return Err("illegal zero padding");
   }
-  if ((acc << 8 - bits & 255) != 0) {
+  if (acc << 8 - bits & 255) != 0 {
     return Err("non-zero padding");
   }
   return Ok(out);
@@ -150,7 +150,7 @@ function from_five(values: [u8]): Result[u8[], string] {
 function separator(s: [u8]): i32 {
   let pos = -1;
   for i in 0..s.len() {
-    if (s[i] == b'1') {
+    if s[i] == b'1' {
       pos = i;
     }
   }
@@ -159,9 +159,9 @@ function separator(s: [u8]): i32 {
 
 function check_hrp(hrp: [u8]): Result[i32, string] {
   let at = 0;
-  while (at < hrp.len()) {
+  while at < hrp.len() {
     let (r, n) = text.rune_at(hrp, at);
-    if (r < 33 || r > 126) {
+    if r < 33 || r > 126 {
       return Err(f"invalid character human-readable part: s[{at}]={r}");
     }
     at += n;
@@ -176,9 +176,9 @@ function data_values(part: [u8]): Result[u8[], string] {
   for at in 0..part.len() {
     let (rune, n) = text.rune_at(part, at);
     let low = lower_ascii(part[at]);
-    let found = if (n == 1) { charset_index(low) } else { None };
+    let found = if n == 1 { charset_index(low) } else { None };
     let Some(v) = found else {
-      let r = if (n == 1) { low as i32 } else { rune };
+      let r = if n == 1 { low as i32 } else { rune };
       return Err(f"invalid character data part: s[{at}]={r}");
     };
     values = values.append(v as u8);
@@ -189,11 +189,11 @@ function data_values(part: [u8]): Result[u8[], string] {
 // Decodes s, a string that is not secret. The error is the message of the age
 // bech32 package.
 pub function decode(s: [u8]): Result[Decoded, string] {
-  if (has_case(s, b'a', b'z') && has_case(s, b'A', b'Z')) {
+  if has_case(s, b'a', b'z') && has_case(s, b'A', b'Z') {
     return Err("mixed case");
   }
   let pos = separator(s);
-  if (pos < 1 || pos + 7 > s.len()) {
+  if pos < 1 || pos + 7 > s.len() {
     return Err(f"separator '1' at invalid position: pos={pos}, len={s.len()}");
   }
   check_hrp(s[0:pos])?;
@@ -202,7 +202,7 @@ pub function decode(s: [u8]): Result[Decoded, string] {
   for v in values {
     chk = polymod_step(chk, v as i32);
   }
-  if (chk != 1) {
+  if chk != 1 {
     return Err("invalid checksum");
   }
   let data = from_five(values[0:values.len() - 6])?;
@@ -220,7 +220,7 @@ function within(c: i32, lo: i32, hi: i32): i32 {
 // or None when the line is not a valid key: then the caller gets the message
 // from decode.
 pub function decode_secret(line: [u8], prefix: string): Option[u8[]] {
-  if (line.len() != prefix.len() + 58) {
+  if line.len() != prefix.len() + 58 {
     return None;
   }
   let data = line[prefix.len():line.len()];
@@ -243,10 +243,10 @@ pub function decode_secret(line: [u8], prefix: string): Option[u8[]] {
     }
     bad |= found ^ 1;
     chk = polymod_step(chk, v);
-    if (i < 52) {
+    if i < 52 {
       acc = (acc << 5 | v) & 0xfff;
       bits += 5;
-      if (bits >= 8) {
+      if bits >= 8 {
         bits -= 8;
         out = out.with(at, (acc >> bits & 255) as u8);
         at += 1;
@@ -258,7 +258,7 @@ pub function decode_secret(line: [u8], prefix: string): Option[u8[]] {
   let verdict = __alloc_u8(1);
   verdict = verdict.with(0, ((bad | -bad) >> 31 & 1) as u8);
   __ct_public(verdict);
-  if (verdict[0] != 0) {
+  if verdict[0] != 0 {
     return None;
   }
   return Some(out);

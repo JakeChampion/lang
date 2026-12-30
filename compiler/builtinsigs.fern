@@ -315,15 +315,15 @@ pub const BUILTIN_SIGS: BuiltinSig[] = [
 pub function builtin_index(name: string): Option[i32] {
   let lo = 0;
   let hi = BUILTIN_SIGS.len();
-  while (lo < hi) {
+  while lo < hi {
     let mid: i32 = (lo + hi) / 2;
-    if (util.str_less(BUILTIN_SIGS[mid].name, name)) {
+    if util.str_less(BUILTIN_SIGS[mid].name, name) {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  if (lo < BUILTIN_SIGS.len() && BUILTIN_SIGS[lo].name == name) {
+  if lo < BUILTIN_SIGS.len() && BUILTIN_SIGS[lo].name == name {
     return Some(lo);
   }
   return None;
@@ -350,7 +350,7 @@ function builtin_method_owners(): string[] {
 // Whether a builtin receiver type has a method `field`.
 pub function is_builtin_method(field: string): bool {
   for owner in builtin_method_owners() {
-    if (is_builtin("__method_" + owner + "_" + field)) {
+    if is_builtin("__method_" + owner + "_" + field) {
       return true;
     }
   }
@@ -359,7 +359,7 @@ pub function is_builtin_method(field: string): bool {
 
 // The result type of method `field` of builtin receiver `recv`, or "".
 pub function builtin_method_result(recv: string, field: string): string {
-  if (recv.len() == 0) {
+  if recv.len() == 0 {
     return "";
   }
   return builtin_result("__method_" + recv + "_" + field);
@@ -398,19 +398,19 @@ pub function privileged_intrinsic(name: string): bool {
 // The bit width of an MMIO intrinsic, such as 32 for __mmio_load32, or 0 for any
 // other name.
 pub function mmio_width(name: string): i32 {
-  if (!name.starts_with("__mmio_")) {
+  if !name.starts_with("__mmio_") {
     return 0;
   }
-  if (name == "__mmio_load8" || name == "__mmio_store8") {
+  if name == "__mmio_load8" || name == "__mmio_store8" {
     return 8;
   }
-  if (name == "__mmio_load16" || name == "__mmio_store16") {
+  if name == "__mmio_load16" || name == "__mmio_store16" {
     return 16;
   }
-  if (name == "__mmio_load32" || name == "__mmio_store32") {
+  if name == "__mmio_load32" || name == "__mmio_store32" {
     return 32;
   }
-  if (name == "__mmio_load64" || name == "__mmio_store64") {
+  if name == "__mmio_load64" || name == "__mmio_store64" {
     return 64;
   }
   return 0;
@@ -421,19 +421,19 @@ pub function mmio_width(name: string): i32 {
 // which only a kernel or a driver owns, so the `privileged` capability gates
 // it (E066).
 pub function mem_width(name: string): i32 {
-  if (!name.starts_with("__mem_")) {
+  if !name.starts_with("__mem_") {
     return 0;
   }
-  if (name == "__mem_load8" || name == "__mem_store8") {
+  if name == "__mem_load8" || name == "__mem_store8" {
     return 8;
   }
-  if (name == "__mem_load16" || name == "__mem_store16") {
+  if name == "__mem_load16" || name == "__mem_store16" {
     return 16;
   }
-  if (name == "__mem_load32" || name == "__mem_store32") {
+  if name == "__mem_load32" || name == "__mem_store32" {
     return 32;
   }
-  if (name == "__mem_load64" || name == "__mem_store64") {
+  if name == "__mem_load64" || name == "__mem_store64" {
     return 64;
   }
   return 0;
@@ -442,7 +442,7 @@ pub function mem_width(name: string): i32 {
 // The bit width of an MMIO or raw memory access, or 0 for any other name.
 pub function access_width(name: string): i32 {
   let w = mmio_width(name);
-  if (w > 0) {
+  if w > 0 {
     return w;
   }
   return mem_width(name);

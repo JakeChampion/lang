@@ -27,7 +27,7 @@ function app_main(ctx: usize): usize {
 
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
   let kids: ui.El[Msg][] = [ui.text("Fern Keystore check").sized(22.0).weighted(700)];
-  if (m.runs == 0) {
+  if m.runs == 0 {
     kids = kids.append(ui.text("Tap the button.").colored(ui.MUTED));
   } else {
     kids = kids.append(ui.text("Run " + m.runs.to_string() + " since the app opened").colored(ui.MUTED));
@@ -35,10 +35,10 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
   for line in m.lines {
     kids = kids.append(ui.text(line).sized(14.0));
   }
-  if (m.runs > 0) {
+  if m.runs > 0 {
     kids = kids.append(ui.text("Take a screenshot of this screen.").colored(ui.MUTED));
   }
-  kids = kids.append(ui.button(if (m.runs > 0) { "Run again" } else { "Run the check" }, Run));
+  kids = kids.append(ui.button(if m.runs > 0 { "Run again" } else { "Run the check" }, Run));
   return ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered();
 }
 

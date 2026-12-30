@@ -226,25 +226,25 @@ pub function parse(args: string[]): Parsed {
   let operands: string[] = [];
   let i = 0;
   let options_end = false;
-  while (i < args.len()) {
+  while i < args.len() {
     let arg = args[i];
-    if (options_end || !arg.starts_with("-") || arg == "-") {
+    if options_end || !arg.starts_with("-") || arg == "-" {
       operands = operands.append(arg);
       i += 1;
       continue;
     }
-    if (arg == "--") {
+    if arg == "--" {
       options_end = true;
       i += 1;
       continue;
     }
-    if (["-h", "--help"].contains(arg)) {
+    if ["-h", "--help"].contains(arg) {
       return Help;
     }
-    if (["-V", "--version"].contains(arg)) {
+    if ["-V", "--version"].contains(arg) {
       return Version;
     }
-    match (option(o, args, i)) {
+    match option(o, args, i) {
       Ok(next) => {
         o = next.0;
         i = next.1;
@@ -254,13 +254,13 @@ pub function parse(args: string[]): Parsed {
       }
     }
   }
-  if (operands.len() != 1) {
+  if operands.len() != 1 {
     return Refused("give one URL");
   }
   if let Some(why) = conflict(o) {
     return Refused(why);
   }
-  match (checked(Options { ...o, url: operands[0] })) {
+  match checked(Options { ...o, url: operands[0] }) {
     Ok(ready) => {
       return Run(ready);
     },
@@ -279,13 +279,13 @@ function given(o: Options, name: string): bool {
 function conflict(o: Options): Option[string] {
   let pairs: (string, string)[] = [("-n", "-z"), ("-q", "--burst-delay"), ("-q", "--burst-rate"), ("-d", "-D"), ("-d", "-Z"), ("-d", "-F"), ("-D", "-Z"), ("-D", "-F"), ("-Z", "-F"), ("--unix-socket", "--vsock-addr")];
   for p in pairs {
-    if (given(o, p.0) && given(o, p.1)) {
+    if given(o, p.0) && given(o, p.1) {
       return Some(f"give {p.0} or {p.1}, not both");
     }
   }
   let needs: (string, string)[] = [("-w", "-z"), ("--burst-delay", "--burst-rate"), ("--burst-rate", "--burst-delay"), ("--max-repeat", "--rand-regex-url"), ("--cert", "--key"), ("--key", "--cert")];
   for p in needs {
-    if (given(o, p.0) && !given(o, p.1)) {
+    if given(o, p.0) && !given(o, p.1) {
       return Some(f"{p.0} needs {p.1}");
     }
   }
@@ -314,15 +314,15 @@ function option(o: Options, args: string[], i: i32): Result[(Options, i32), stri
   let arg = args[i];
   let (name, value) = split_option(arg);
   let flag = FLAGS.contains(name);
-  if (!flag && !SHORT.contains(name) && !LONG.contains(name)) {
+  if !flag && !SHORT.contains(name) && !LONG.contains(name) {
     return Err(f"unknown option {arg}");
   }
-  if (given(o, name) && !MANY.contains(name)) {
+  if given(o, name) && !MANY.contains(name) {
     return Err(f"give {name} once");
   }
   let seen = Options { ...o, given: o.given.append(name) };
-  if (flag) {
-    if (value.is_some() && name != "--no-color") {
+  if flag {
+    if value.is_some() && name != "--no-color" {
       return Err(f"{name} takes no value");
     }
     return Ok((with_flag(seen, name), i + 1));
@@ -330,7 +330,7 @@ function option(o: Options, args: string[], i: i32): Result[(Options, i32), stri
   if let Some(v) = value {
     return Ok((with_value(seen, name, v)?, i + 1));
   }
-  if (i + 1 >= args.len() || args[i + 1].starts_with("-") && args[i + 1] != "-") {
+  if i + 1 >= args.len() || args[i + 1].starts_with("-") && args[i + 1] != "-" {
     return Err(f"{name} needs a value");
   }
   return Ok((with_value(seen, name, args[i + 1])?, i + 2));
@@ -340,12 +340,12 @@ function option(o: Options, args: string[], i: i32): Result[(Options, i32), stri
 // short option as in `-n200` or `-n=200`, and a long option as in
 // `--redirect=2`.
 function split_option(arg: string): (string, Option[string]) {
-  if (!arg.starts_with("--")) {
-    if (FLAGS.contains(arg) || arg.len() <= 2) {
+  if !arg.starts_with("--") {
+    if FLAGS.contains(arg) || arg.len() <= 2 {
       return (arg, None);
     }
     let rest = arg.drop(2);
-    return (arg.take(2), Some(if (rest.starts_with("=")) { rest.drop(1) } else { rest }));
+    return (arg.take(2), Some(if rest.starts_with("=") { rest.drop(1) } else { rest }));
   }
   let Some(eq) = arg.index_of("=") else {
     return (alias(arg), None);
@@ -355,7 +355,7 @@ function split_option(arg: string): (string, Option[string]) {
 
 function alias(name: string): string {
   for k in 0..ALIASES.len() / 2 {
-    if (ALIASES[2 * k] == name) {
+    if ALIASES[2 * k] == name {
       return ALIASES[2 * k + 1];
     }
   }
@@ -363,17 +363,17 @@ function alias(name: string): string {
 }
 
 function with_flag(o: Options, name: string): Options {
-  return match (name) {
+  return match name {
     "-w" => Options { ...o, wait: true },
     "--latency-correction" => Options { ...o, correct: true },
     "--disable-keepalive" => Options { ...o, keep_alive: false },
     "--no-pre-lookup" => Options { ...o, pre_lookup: false },
     "--disable-compression" => Options { ...o, compression: false },
     "--insecure" => Options { ...o, insecure: true },
-    "--ipv4" => Options { ...o, family: if (o.family == 6) { 0 } else { 4 } },
-    "--ipv6" => Options { ...o, family: if (o.family == 4) { 0 } else { 6 } },
+    "--ipv4" => Options { ...o, family: if o.family == 6 { 0 } else { 4 } },
+    "--ipv6" => Options { ...o, family: if o.family == 4 { 0 } else { 6 } },
     "--rand-regex-url" => Options { ...o, urls: URL_REGEX },
-    "--urls-from-file" => Options { ...o, urls: if (o.urls == URL_REGEX) { URL_REGEX } else { URL_FILE } },
+    "--urls-from-file" => Options { ...o, urls: if o.urls == URL_REGEX { URL_REGEX } else { URL_FILE } },
     "--stats-success-breakdown" => Options { ...o, breakdown: true },
     "--debug" => Options { ...o, debug: true },
     "--no-tui" => Options { ...o, tui: false },
@@ -385,16 +385,16 @@ function with_flag(o: Options, name: string): Options {
 }
 
 function with_value(o: Options, name: string, value: string): Result[Options, string] {
-  if (["-n", "-c", "-p", "--worker-threads", "--burst-rate", "--fps", "--max-repeat", "--dump-urls", "-r"].contains(name)) {
+  if ["-n", "-c", "-p", "--worker-threads", "--burst-rate", "--fps", "--max-repeat", "--dump-urls", "-r"].contains(name) {
     return with_count(o, name, value);
   }
-  if (["-z", "-q", "-t", "--connect-timeout", "--burst-delay"].contains(name)) {
+  if ["-z", "-q", "-t", "--connect-timeout", "--burst-delay"].contains(name) {
     return with_time(o, name, value);
   }
-  if (["--output-format", "-o", "-u", "--db-url"].contains(name)) {
+  if ["--output-format", "-o", "-u", "--db-url"].contains(name) {
     return with_output(o, name, value);
   }
-  if (["-m", "-H", "-d", "-D", "-Z", "-F", "-A", "-T", "-a", "--host"].contains(name)) {
+  if ["-m", "-H", "-d", "-D", "-Z", "-F", "-A", "-T", "-a", "--host"].contains(name) {
     return with_request(o, name, value);
   }
   return with_connection(o, name, value);
@@ -402,7 +402,7 @@ function with_value(o: Options, name: string, value: string): Result[Options, st
 
 // The options of TLS, proxies, the versions of HTTP, sockets and AWS.
 function with_connection(o: Options, name: string, value: string): Result[Options, string] {
-  return match (name) {
+  return match name {
     "--cacert" => Ok(Options { ...o, cacert: value }),
     "--cert" => Ok(Options { ...o, cert: value }),
     "--key" => Ok(Options { ...o, key: value }),
@@ -425,7 +425,7 @@ function vsock(o: Options, value: string): Result[Options, string] {
   };
   let cid = unsigned(value.take(colon), 4294967295);
   let port = unsigned(value.drop(colon + 1), 4294967295);
-  if (cid < 0 || port < 0) {
+  if cid < 0 || port < 0 {
     return Err(f"--vsock-addr {value} is not CID:PORT");
   }
   return Ok(Options { ...o, vsock_cid: cid, vsock_port: port });
@@ -437,7 +437,7 @@ function proxy(value: string): Result[Origin, string] {
   let Ok(at) = origin(value, none) else {
     return Err(f"-x {value} is not a URL");
   };
-  if (at.host.len() == 0) {
+  if at.host.len() == 0 {
     return Err(f"-x {value} is not a URL");
   }
   return Ok(at);
@@ -445,8 +445,8 @@ function proxy(value: string): Result[Origin, string] {
 
 // The options that change the request.
 function with_request(o: Options, name: string, value: string): Result[Options, string] {
-  return match (name) {
-    "-m" => if (token(value)) { Ok(Options { ...o, method: value }) } else { Err(f"-m {value} is not a method") },
+  return match name {
+    "-m" => if token(value) { Ok(Options { ...o, method: value }) } else { Err(f"-m {value} is not a method") },
     "-H" => Ok(Options { ...o, headers: o.headers.append(field("-H", value)?) }),
     "-d" => Ok(Options { ...o, body: value.bytes() }),
     "-D" => Ok(Options { ...o, body_file: value }),
@@ -461,17 +461,17 @@ function with_request(o: Options, name: string, value: string): Result[Options, 
 
 // The counts. oha reads -n with the suffixes `k` and `m`.
 function with_count(o: Options, name: string, value: string): Result[Options, string] {
-  if (name == "-n") {
+  if name == "-n" {
     return Ok(Options { ...o, requests: requests(value)? });
   }
   let n = unsigned(value, 2147483647);
-  if (n < 0) {
+  if n < 0 {
     return Err(f"{name} {value} is not a count");
   }
-  if (n == 0 && ["-p", "--worker-threads", "--burst-rate"].contains(name)) {
+  if n == 0 && ["-p", "--worker-threads", "--burst-rate"].contains(name) {
     return Err(f"{name} {value} must be more than 0");
   }
-  return match (name) {
+  return match name {
     "-c" => Ok(Options { ...o, connections: n as i32 }),
     "-p" => Ok(Options { ...o, parallel: n as i32 }),
     "--worker-threads" => Ok(Options { ...o, threads: n as i32 }),
@@ -485,11 +485,11 @@ function with_count(o: Options, name: string, value: string): Result[Options, st
 
 // The options of -z, -q, -t, --connect-timeout and --burst-delay.
 function with_time(o: Options, name: string, value: string): Result[Options, string] {
-  if (name == "-q") {
+  if name == "-q" {
     return Ok(Options { ...o, rate: rate(value)? });
   }
   let d = humantime(name, value)?;
-  return match (name) {
+  return match name {
     "-z" => Ok(Options { ...o, duration: Some(d) }),
     "-t" => Ok(Options { ...o, timeout: Some(d) }),
     "--burst-delay" => Ok(Options { ...o, burst_delay: Some(d) }),
@@ -499,19 +499,19 @@ function with_time(o: Options, name: string, value: string): Result[Options, str
 
 // The options of --output-format, -o, -u and --db-url.
 function with_output(o: Options, name: string, value: string): Result[Options, string] {
-  if (name == "-o") {
+  if name == "-o" {
     return Ok(Options { ...o, output: value });
   }
-  if (name == "--db-url") {
+  if name == "--db-url" {
     return Ok(Options { ...o, db_url: value });
   }
-  if (name == "-u") {
-    if (!["ns", "us", "ms", "s", "m", "h"].contains(value)) {
+  if name == "-u" {
+    if !["ns", "us", "ms", "s", "m", "h"].contains(value) {
       return Err(f"-u {value} is not a unit: use ns, us, ms, s, m or h");
     }
     return Ok(Options { ...o, unit: value });
   }
-  if (!["text", "json", "csv", "quiet"].contains(value)) {
+  if !["text", "json", "csv", "quiet"].contains(value) {
     return Err(f"--output-format {value} is not a format: use text, json, csv or quiet");
   }
   return Ok(Options { ...o, format: value });
@@ -524,22 +524,22 @@ function checked(o: Options): Result[Options, string] {
   let aws = aws_of(o)?;
   let http = version_of(given(o, "--http2"), o.http_version)?;
   let proxy_http = version_of(given(o, "--proxy-http2"), o.proxy_version)?;
-  if (proxy_http == HTTP_3) {
+  if proxy_http == HTTP_3 {
     return Err("a proxy speaks HTTP/1.0, HTTP/1.1 or HTTP/2");
   }
-  if (http == HTTP_3 && o.proxy.is_some()) {
+  if http == HTTP_3 && o.proxy.is_some() {
     return Err("HTTP/3 does not go through a proxy");
   }
-  if (o.auth.len() > 0 && o.auth.index_of(":").is_none()) {
+  if o.auth.len() > 0 && o.auth.index_of(":").is_none() {
     return Err(f"-a {o.auth} is not USER:PASSWORD");
   }
   for v in [("-A", o.accept), ("-T", o.content_type), ("--host", o.host_field)] {
-    if (!value_ok(v.1)) {
+    if !value_ok(v.1) {
       return Err(f"{v.0} has a control character in its value");
     }
   }
   let ready = Options { ...o, aws: aws, http: http, proxy_http: proxy_http };
-  if (o.urls != URL_ONE) {
+  if o.urls != URL_ONE {
     return Ok(ready);
   }
   let Ok(at) = first_url(o.url) else {
@@ -557,7 +557,7 @@ pub function with_origin(o: Options, at: Origin): Options {
 pub function first_url(raw: string): Result[Origin, string] {
   let none = Origin { scheme: "", tls: false, host: "", port: 0, target: "/" };
   let at = origin(raw, none)?;
-  if (at.host.len() == 0) {
+  if at.host.len() == 0 {
     return Err(f"{raw} is not a URL");
   }
   return Ok(at);
@@ -565,13 +565,13 @@ pub function first_url(raw: string): Result[Origin, string] {
 
 // --http2 and --http-version, or their proxy peers.
 function version_of(http2: bool, version: string): Result[i32, string] {
-  if (http2 && version.len() > 0) {
+  if http2 && version.len() > 0 {
     return Err("give --http2 or --http-version, not both");
   }
-  if (http2) {
+  if http2 {
     return Ok(HTTP_2);
   }
-  return match (version.trim()) {
+  return match version.trim() {
     "" => Ok(HTTP_11),
     "1.1" => Ok(HTTP_11),
     "1.0" => Ok(HTTP_10),
@@ -586,18 +586,18 @@ function version_of(http2: bool, version: string): Result[i32, string] {
 
 // --aws-sigv4 aws:amz:REGION:SERVICE, with the keys ACCESS:SECRET of -a.
 function aws_of(o: Options): Result[Option[Aws], string] {
-  if (o.aws_sigv4.len() == 0) {
+  if o.aws_sigv4.len() == 0 {
     return Ok(None);
   }
-  if (o.auth.len() == 0) {
+  if o.auth.len() == 0 {
     return Err("--aws-sigv4 needs the AWS keys in -a ACCESS_KEY:SECRET_KEY");
   }
   let keys = o.auth.split(":");
-  if (keys.len() != 2) {
+  if keys.len() != 2 {
     return Err("-a must be ACCESS_KEY:SECRET_KEY for --aws-sigv4");
   }
-  let params = if (o.aws_sigv4.starts_with("aws:amz:")) { o.aws_sigv4.drop(8).split(":") } else { [""] };
-  if (params.len() != 2) {
+  let params = if o.aws_sigv4.starts_with("aws:amz:") { o.aws_sigv4.drop(8).split(":") } else { [""] };
+  if params.len() != 2 {
     return Err(f"--aws-sigv4 {o.aws_sigv4} is not aws:amz:REGION:SERVICE");
   }
   return Ok(Some(Aws { access: keys[0], secret: keys[1], session: o.aws_session, region: params[0], service: params[1] }));
@@ -607,7 +607,7 @@ function aws_of(o: Options): Result[Option[Aws], string] {
 // except the tab.
 function value_ok(v: string): bool {
   for c in v.bytes() {
-    if (c < 32 as u8 && c != 9 as u8 || c == 127 as u8) {
+    if c < 32 as u8 && c != 9 as u8 || c == 127 as u8 {
       return false;
     }
   }
@@ -622,8 +622,8 @@ function connect_to(value: string): Result[ConnectTo, string] {
     return Err(bad);
   };
   let rest = value.take(c3);
-  let c2 = if (rest.ends_with("]")) { rest.last_index_of(":[").unwrap_or(-1) } else { rest.last_index_of(":").unwrap_or(-1) };
-  if (c2 < 0) {
+  let c2 = if rest.ends_with("]") { rest.last_index_of(":[").unwrap_or(-1) } else { rest.last_index_of(":").unwrap_or(-1) };
+  if c2 < 0 {
     return Err(bad);
   }
   let first = rest.take(c2);
@@ -632,14 +632,14 @@ function connect_to(value: string): Result[ConnectTo, string] {
   };
   let from_port = unsigned(first.drop(c1 + 1), 65535);
   let to_port = unsigned(value.drop(c3 + 1), 65535);
-  if (from_port < 0 || to_port < 0) {
+  if from_port < 0 || to_port < 0 {
     return Err(bad);
   }
   return Ok(ConnectTo { from_host: unbracket(first.take(c1)), from_port: from_port as i32, to_host: unbracket(rest.drop(c2 + 1)), to_port: to_port as i32 });
 }
 
 function unbracket(s: string): string {
-  if (s.starts_with("[") && s.ends_with("]")) {
+  if s.starts_with("[") && s.ends_with("]") {
     return s.drop(1).take(s.len() - 2);
   }
   return s;
@@ -647,18 +647,18 @@ function unbracket(s: string): string {
 
 // A number of digits with an optional `+`, up to `most`, or -1.
 function unsigned(value: string, most: i64): i64 {
-  let digits = if (value.starts_with("+")) { value.drop(1) } else { value };
-  if (digits.len() == 0 || digits.len() > 18) {
+  let digits = if value.starts_with("+") { value.drop(1) } else { value };
+  if digits.len() == 0 || digits.len() > 18 {
     return -1;
   }
   let n: i64 = 0;
   for c in digits.bytes() {
-    if (c < 48 as u8 || c > 57 as u8) {
+    if c < 48 as u8 || c > 57 as u8 {
       return -1;
     }
     n = n * 10 + (c - 48 as u8) as i64;
   }
-  if (n > most) {
+  if n > most {
     return -1;
   }
   return n;
@@ -668,22 +668,22 @@ function unsigned(value: string, most: i64): i64 {
 // `k` (1,000) or `m` (1,000,000), as in `10k` or `1.5m`.
 pub function requests(value: string): Result[i64, string] {
   let s = value.trim().to_ascii_lower();
-  if (s.ends_with("k") || s.ends_with("m")) {
-    let scale = if (s.ends_with("k")) { 1000.0 } else { 1000000.0 };
+  if s.ends_with("k") || s.ends_with("m") {
+    let scale = if s.ends_with("k") { 1000.0 } else { 1000000.0 };
     let Ok(x) = s.take(s.len() - 1).parse[f64]() else {
       return Err(f"-n {value} is not a count");
     };
     let n = x * scale;
-    if (!(n > 0.0)) {
+    if !(n > 0.0) {
       return Ok(0);
     }
-    if (n >= 9.0e18) {
+    if n >= 9.0e18 {
       return Ok(9000000000000000000);
     }
     return Ok(n as i64);
   }
   let n = unsigned(s, 9000000000000000000);
-  if (n < 0) {
+  if n < 0 {
     return Err(f"-n {value} is not a count");
   }
   return Ok(n);
@@ -706,28 +706,28 @@ function humantime(name: string, value: string): Result[time.Duration, string] {
   let i = 0;
   let total: i64 = 0;
   let parts = 0;
-  while (i < n) {
-    if (value[i] == 32) {
+  while i < n {
+    if value[i] == 32 {
       i += 1;
       continue;
     }
     let start = i;
-    while (i < n && value[i] >= 48 && value[i] <= 57) {
+    while i < n && value[i] >= 48 && value[i] <= 57 {
       i += 1;
     }
     let count = unsigned(value.drop(start).take(i - start), 9000000000000000000);
     let mark = i;
-    while (i < n && value[i] != 32 && (value[i] < 48 || value[i] > 57)) {
+    while i < n && value[i] != 32 && (value[i] < 48 || value[i] > 57) {
       i += 1;
     }
     let unit = UNITS.index_of(value.drop(mark).take(i - mark)).unwrap_or(-1);
-    if (count < 0 || unit < 0 || count > 9000000000000000000 / UNIT_NS[unit] - total / UNIT_NS[unit]) {
+    if count < 0 || unit < 0 || count > 9000000000000000000 / UNIT_NS[unit] - total / UNIT_NS[unit] {
       return Err(bad);
     }
     total += count * UNIT_NS[unit];
     parts += 1;
   }
-  if (parts == 0) {
+  if parts == 0 {
     return Err(bad);
   }
   return Ok(time.duration_nanos(total));
@@ -738,10 +738,10 @@ pub function rate(value: string): Result[Option[f64], string] {
   let Ok(q) = value.parse[f64]() else {
     return Err(f"-q {value} is not a rate such as 100 or 0.5");
   };
-  if (q == 0.0 || q > 0.0 && !q.is_finite()) {
+  if q == 0.0 || q > 0.0 && !q.is_finite() {
     return Ok(None);
   }
-  if (!(q > 0.0)) {
+  if !(q > 0.0) {
     return Err(f"-q {value} must be 0 or more");
   }
   return Ok(Some(q));
@@ -756,10 +756,10 @@ pub function field(option: string, raw: string): Result[fields.Field, string] {
   };
   let name = raw.take(colon);
   let value = raw.drop(colon + 1).trim_start_chars(" ");
-  if (!token(name)) {
+  if !token(name) {
     return Err(f"{option} {raw} has no valid field name");
   }
-  if (!value_ok(value)) {
+  if !value_ok(value) {
     return Err(f"{option} {name} has a control character in its value");
   }
   return Ok(fields.Field { name: name.to_ascii_lower(), value: value });
@@ -767,12 +767,12 @@ pub function field(option: string, raw: string): Result[fields.Field, string] {
 
 // Whether `s` is an HTTP token (RFC 9110 section 5.6.2).
 pub function token(s: string): bool {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return false;
   }
   for c in s.bytes() {
     let alnum = c >= 48 as u8 && c <= 57 as u8 || c >= 65 as u8 && c <= 90 as u8 || c >= 97 as u8 && c <= 122 as u8;
-    if (!alnum && !symbol(c)) {
+    if !alnum && !symbol(c) {
       return false;
     }
   }
@@ -781,7 +781,7 @@ pub function token(s: string): bool {
 
 function symbol(c: u8): bool {
   for s in "!#$%&'*+-.^_`|~".bytes() {
-    if (s == c) {
+    if s == c {
       return true;
     }
   }
@@ -790,7 +790,7 @@ function symbol(c: u8): bool {
 
 // The default port of a scheme, as the URL standard gives it, or 0.
 function default_port(scheme: string): i32 {
-  return match (scheme) {
+  return match scheme {
     "http" => 80,
     "ws" => 80,
     "https" => 443,
@@ -803,13 +803,13 @@ function default_port(scheme: string): i32 {
 // Reads an absolute URL, or a reference such as `/next` or `next` that
 // `base` resolves.
 pub function origin(raw: string, base: Origin): Result[Origin, string] {
-  if (raw.starts_with("//")) {
+  if raw.starts_with("//") {
     return origin(base.scheme + ":" + raw, base);
   }
-  if (raw.starts_with("/")) {
+  if raw.starts_with("/") {
     return Ok(Origin { ...base, target: target_of(raw) });
   }
-  if (raw.index_of("://").is_none()) {
+  if raw.index_of("://").is_none() {
     let dir = base.target.take(base.target.last_index_of("/").unwrap_or(0) + 1);
     return Ok(Origin { ...base, target: target_of(dir + raw) });
   }
@@ -822,16 +822,16 @@ function absolute(raw: string): Result[Origin, string] {
   let Ok(u) = url.parse(raw) else {
     return Err(f"{raw} is not a URL");
   };
-  if (u.host.len() == 0) {
+  if u.host.len() == 0 {
     return Err(f"{raw} has no host");
   }
   let scheme = u.scheme.to_ascii_lower();
-  let port = if (u.port != 0) { u.port } else { default_port(scheme) };
-  if (port == 0) {
+  let port = if u.port != 0 { u.port } else { default_port(scheme) };
+  if port == 0 {
     return Err(f"{raw} has no port");
   }
-  let path = if (u.path.len() == 0) { "/" } else { u.path };
-  let query = if (u.query.len() > 0) { "?" + u.query } else { "" };
+  let path = if u.path.len() == 0 { "/" } else { u.path };
+  let query = if u.query.len() > 0 { "?" + u.query } else { "" };
   return Ok(Origin { scheme: scheme, tls: scheme == "https", host: u.host.to_ascii_lower(), port: port, target: target_of(path + query) });
 }
 
@@ -851,7 +851,7 @@ function escaped(s: string, marks: string): string {
   let out: u8[] = [];
   let hex = "0123456789ABCDEF".bytes();
   for c in s.bytes() {
-    if (c <= 32 as u8 || c >= 127 as u8 || marked.contains(c)) {
+    if c <= 32 as u8 || c >= 127 as u8 || marked.contains(c) {
       out = out.append(37 as u8).append(hex[(c >> 4) as i32]).append(hex[(c & 15 as u8) as i32]);
     } else {
       out = out.append(c);
@@ -866,11 +866,11 @@ function escaped(s: string, marks: string): string {
 pub function (o: Options) address(at: Origin, pick: i32): (string, i32) {
   let matching: ConnectTo[] = [];
   for c in o.connect_to {
-    if (c.from_host == at.host && c.from_port == at.port) {
+    if c.from_host == at.host && c.from_port == at.port {
       matching = matching.append(c);
     }
   }
-  if (matching.len() == 0) {
+  if matching.len() == 0 {
     return (at.host, at.port);
   }
   let c = matching[pick % matching.len()];
@@ -881,7 +881,7 @@ pub function (o: Options) address(at: Origin, pick: i32): (string, i32) {
 pub function (o: Options) choices(at: Origin): i32 {
   let n = 0;
   for c in o.connect_to {
-    if (c.from_host == at.host && c.from_port == at.port) {
+    if c.from_host == at.host && c.from_port == at.port {
       n += 1;
     }
   }
@@ -901,8 +901,8 @@ pub function (o: Options) absolute_form(at: Origin): bool {
 // The host and port of `at` as the URL standard writes them: a default port
 // is not there, and an IPv6 address is in brackets.
 pub function authority(at: Origin): string {
-  let host = if (at.host.index_of(":").is_some()) { f"[{at.host}]" } else { at.host };
-  if (at.port == default_port(at.scheme)) {
+  let host = if at.host.index_of(":").is_some() { f"[{at.host}]" } else { at.host };
+  if at.port == default_port(at.scheme) {
     return host;
   }
   return f"{host}:{at.port}";
@@ -920,21 +920,21 @@ pub function text_of(at: Origin): string {
 pub function base_fields(o: Options): fields.Field[] {
   let f: fields.Field[] = [];
   f = fields.insert(f, "accept", "*/*");
-  if (o.compression) {
+  if o.compression {
     f = fields.insert(f, "accept-encoding", "gzip, compress, deflate, br");
   }
   f = fields.insert(f, "user-agent", USER_AGENT);
-  let content_type = if (o.content_type.len() > 0) { o.content_type } else { o.form_type };
+  let content_type = if o.content_type.len() > 0 { o.content_type } else { o.form_type };
   let named = [("accept", o.accept), ("content-type", content_type), ("host", o.host_field)];
   for n in named {
-    if (n.1.len() > 0) {
+    if n.1.len() > 0 {
       f = fields.insert(f, n.0, n.1);
     }
   }
-  if (o.auth.len() > 0) {
+  if o.auth.len() > 0 {
     f = fields.insert(f, "authorization", "Basic " + base64.encode(o.auth.bytes()));
   }
-  if (!o.keep_alive && o.http == HTTP_11) {
+  if !o.keep_alive && o.http == HTTP_11 {
     f = fields.insert(f, "connection", "close");
   }
   for h in o.headers {
@@ -948,12 +948,12 @@ pub function base_fields(o: Options): fields.Field[] {
 // of `first`, the URL of the request, sends the Host field of `at`.
 pub function head_fields(o: Options, base: fields.Field[], first: Origin, at: Origin): fields.Field[] {
   let f = base;
-  if (o.absolute_form(at)) {
+  if o.absolute_form(at) {
     for p in o.proxy_headers {
       f = fields.insert(f, p.name, p.value);
     }
   }
-  if (authority(at) != authority(first)) {
+  if authority(at) != authority(first) {
     f = fields.insert(f, "host", authority(at));
   }
   return fields.or_insert(f, "host", authority(at));
@@ -963,7 +963,7 @@ pub function head_fields(o: Options, base: fields.Field[], first: Origin, at: Or
 // or for a proxy its absolute URL, with the host and port of --connect-to
 // entry `pick`.
 pub function target_text(o: Options, at: Origin, pick: i32): string {
-  if (!o.absolute_form(at)) {
+  if !o.absolute_form(at) {
     return at.target;
   }
   let place = o.address(at, pick);
@@ -978,24 +978,24 @@ pub function head(o: Options, f: fields.Field[], target: string, body: u8[]): u8
   let out = f;
   let sent = body;
   if let Some(te) = fields.get(f, "transfer-encoding") {
-    if (te.to_ascii_lower().trim().ends_with("chunked")) {
+    if te.to_ascii_lower().trim().ends_with("chunked") {
       sent = chunked(body);
     }
   } else if let Some(cl) = fields.get(f, "content-length") {
     let n = unsigned(cl.trim(), 9000000000000000000);
-    if (n >= 0 && n < body.len() as i64) {
+    if n >= 0 && n < body.len() as i64 {
       sent = body.take(n as i32);
     }
-  } else if (body.len() > 0) {
+  } else if body.len() > 0 {
     out = out.append(fields.Field { name: "content-length", value: body.len().to_string() });
   }
-  let version = if (o.http == HTTP_10) { "HTTP/1.0" } else { "HTTP/1.1" };
+  let version = if o.http == HTTP_10 { "HTTP/1.0" } else { "HTTP/1.1" };
   let line = f"{o.method} {target} {version}\r\n" + fields.lines(out) + "\r\n";
   return line.bytes().concat(sent);
 }
 
 function chunked(body: u8[]): u8[] {
-  if (body.len() == 0) {
+  if body.len() == 0 {
     return "0\r\n\r\n".bytes();
   }
   return (body.len().to_hex().to_ascii_upper() + "\r\n").bytes().concat(body).concat("\r\n0\r\n\r\n".bytes());

@@ -57,7 +57,7 @@ func multicallImports(t *testing.T) []string {
 
 var fernImportReTest = regexp.MustCompile(`(?m)^\s*import\s+"([^"]+)"`)
 
-var dispatchRe = regexp.MustCompile(`if \(n == "([^"]+)"\) \{\s*return (\w+)\.main\(\);\s*\}`)
+var dispatchRe = regexp.MustCompile(`if n == "([^"]+)" \{\s*return (\w+)\.main\(\);\s*\}`)
 
 func multicallDispatch(t *testing.T) []string {
 	t.Helper()

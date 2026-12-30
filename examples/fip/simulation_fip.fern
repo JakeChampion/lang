@@ -20,7 +20,7 @@ pub struct World {
 }
 
 pub function new_world(count: i32, clustered: bool): Option[World] {
-  if (count < 0 || count > 4096) {
+  if count < 0 || count > 4096 {
     return None;
   }
   let w = World {
@@ -31,9 +31,9 @@ pub function new_world(count: i32, clustered: bool): Option[World] {
     candidates: 0i64, checksum: 0i64, refused: 0,
   };
   for i in 0..count {
-    let x = if (clustered) { i % 8 } else { i * 73 % 4096 };
-    let y = if (clustered) { i / 8 % 8 } else { i * 151 % 4096 };
-    let target = if (i % 3 != 0) { (i + 1) % count } else { -1 };
+    let x = if clustered { i % 8 } else { i * 73 % 4096 };
+    let y = if clustered { i / 8 % 8 } else { i * 151 % 4096 };
+    let target = if i % 3 != 0 { (i + 1) % count } else { -1 };
     w = World { ...w, x: w.x.with(i, x) };
     w = World { ...w, y: w.y.with(i, y) };
     w = World { ...w, vx: w.vx.with(i, i * 7 % 9 - 4) };
@@ -48,12 +48,12 @@ pub function new_world(count: i32, clustered: bool): Option[World] {
 
 pub fip function input_ai(own w: World): World {
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let target = simulation_rules.target(w.target[i], i, w.tick, w.count);
     let vx = 0;
     let vy = 0;
-    if (w.mode[i] != 2) {
-      if (target >= 0) {
+    if w.mode[i] != 2 {
+      if target >= 0 {
         vx = simulation_rules.steer(simulation_rules.delta(w.x[target], w.x[i]), w.kind[i]);
         vy = simulation_rules.steer(simulation_rules.delta(w.y[target], w.y[i]), w.kind[i]);
       } else {
@@ -71,7 +71,7 @@ pub fip function input_ai(own w: World): World {
 
 pub fip function move(own w: World): World {
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let x = simulation_rules.wrap(w.x[i] + w.vx[i]);
     let y = simulation_rules.wrap(w.y[i] + w.vy[i]);
     w = World { ...w, x: w.x.with(i, x) };
@@ -83,12 +83,12 @@ pub fip function move(own w: World): World {
 
 pub fip function rebuild(own w: World): World {
   let cell = 0;
-  while (cell < 256) {
+  while cell < 256 {
     w = World { ...w, heads: w.heads.with(cell, -1) };
     cell += 1;
   }
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     cell = w.y[i] / 256 * 16 + w.x[i] / 256;
     let next = w.heads[cell];
     w = World { ...w, next: w.next.with(i, next) };
@@ -101,21 +101,21 @@ pub fip function rebuild(own w: World): World {
 pub fip function proximity(own w: World): World {
   let candidates = 0i64;
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let neighbors = 0;
     let oy = -1;
-    while (oy <= 1) {
+    while oy <= 1 {
       let cy = w.y[i] / 256 + oy & 15;
       let ox = -1;
-      while (ox <= 1) {
+      while ox <= 1 {
         let cx = w.x[i] / 256 + ox & 15;
         let j = w.heads[cy * 16 + cx];
-        while (j >= 0) {
+        while j >= 0 {
           candidates += 1i64;
-          if (i != j) {
+          if i != j {
             let dx = simulation_rules.delta(w.x[j], w.x[i]);
             let dy = simulation_rules.delta(w.y[j], w.y[i]);
-            if (dx * dx + dy * dy <= 16384) {
+            if dx * dx + dy * dy <= 16384 {
               neighbors += 1;
             }
           }
@@ -133,7 +133,7 @@ pub fip function proximity(own w: World): World {
 
 pub fip function update(own w: World): World {
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     let health = simulation_rules.health(w.health[i], w.mode[i], w.neighbors[i], w.kind[i]);
     let mode = simulation_rules.mode(w.mode[i], health, w.target[i]);
     w = World { ...w, health: w.health.with(i, health) };
@@ -146,7 +146,7 @@ pub fip function update(own w: World): World {
 pub fip function checksum(w: World): i64 {
   let hash = w.tick as i64;
   let i = 0;
-  while (i < w.count) {
+  while i < w.count {
     hash = simulation_rules.mix(hash, w.x[i]);
     hash = simulation_rules.mix(hash, w.y[i]);
     hash = simulation_rules.mix(hash, w.vx[i] + 4);
@@ -162,7 +162,7 @@ pub fip function checksum(w: World): i64 {
 }
 
 pub fip function step(own w: World): World {
-  if (w.tick >= 1000000) {
+  if w.tick >= 1000000 {
     return World { ...w, refused: 1 };
   }
   w = input_ai(w);

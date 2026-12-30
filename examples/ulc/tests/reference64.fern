@@ -9,7 +9,7 @@ function decode(path: string): Result[audio.Audio, string] {
   let data = read_file_bytes(path).map_err((e: IoError): string => e.message())?;
   let h = audio.header(data)?;
   let count = h.blocks as u64 * (h.block_size as u64) * (h.channels as u64);
-  if (count > 134217728u64) {
+  if count > 134217728u64 {
     return Err("reference output exceeds the sample limit");
   }
   let output = __alloc_f64(count as i32);
@@ -18,7 +18,7 @@ function decode(path: string): Result[audio.Audio, string] {
   let at = 0;
   for block in 0..h.blocks {
     let decoded = codec.decode_block_precise(state, data, offset)?;
-    if (h.max_block_bytes != 0 && decoded.next_byte - offset > h.max_block_bytes) {
+    if h.max_block_bytes != 0 && decoded.next_byte - offset > h.max_block_bytes {
       return Err("block exceeds ULC2 maximum block size");
     }
     offset = decoded.next_byte;
@@ -33,7 +33,7 @@ function decode(path: string): Result[audio.Audio, string] {
 
 function run(): Result[(), string] {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return Err("usage: reference64 INPUT.ulc OUTPUT.wav");
   }
   let bytes = audio.write_wav(decode(argv[1])?, 32)?;
@@ -41,7 +41,7 @@ function run(): Result[(), string] {
 }
 
 function main(): i32 {
-  match (run()) {
+  match run() {
     Ok(_) => {
       return 0;
     },

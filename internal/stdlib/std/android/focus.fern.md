@@ -56,13 +56,13 @@ pub function event(e: android.Event): Option[Change] {
   let android.Posted(kind, arg) = e else {
     return None;
   };
-  if (kind != CHANGED) {
+  if kind != CHANGED {
     return None;
   }
-  if (arg == 1 as usize) {
+  if arg == 1 as usize {
     return Some(Gain);
   }
-  if (arg == 2 as usize) {
+  if arg == 2 as usize {
     return Some(Loss);
   }
   return Some(Duck);
@@ -71,10 +71,10 @@ pub function event(e: android.Event): Option[Change] {
 // The argument of the event for an AUDIOFOCUS change: 1 is a gain, -1 and -2
 // are losses, and -3 lets the app play on at a lower volume.
 function code_of(change: i32): usize {
-  if (change > 0) {
+  if change > 0 {
     return 1 as usize;
   }
-  if (change == -3) {
+  if change == -3 {
     return 3 as usize;
   }
   return 2 as usize;
@@ -105,7 +105,7 @@ const CONTENT_SPEECH: i32 = 1;
 // Promote only the references that survive the local frame.
 function keep(e: jni.Env, obj: usize): Result[jni.Global, jni.JavaError] {
   let ref = jni.new_global_ref(e, obj);
-  if (ref.is_null()) {
+  if ref.is_null() {
     jni.check(e)?;
     return Err(jni.JavaError { text: "audio focus reference is null" });
   }
@@ -116,7 +116,7 @@ function make_focus(e: jni.Env, activity: bindings.Context, name: string, gain: 
   let c = bindings.classes(e)?;
   defer c.release(e);
   let manager = c.context.get_system_service(e, activity, "audio")?;
-  if (manager.ref == 0 as usize) {
+  if manager.ref == 0 as usize {
     return Err(jni.JavaError { text: "audio service unavailable" });
   }
   let loader = c.context.get_class_loader(e, activity)?;
@@ -154,7 +154,7 @@ pub function music(ctx: usize, class: string): Option[Focus] {
 
 function made(ctx: usize, class: string, gain: i32, purpose: i32, kind: i32): Option[Focus] {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 64)) {
+  if !jni.push_local_frame(e, 64) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -167,7 +167,7 @@ function made(ctx: usize, class: string, gain: i32, purpose: i32, kind: i32): Op
 // Asks for the focus. It is false when Android refuses, as during a call.
 pub function request(ctx: usize, f: Focus): bool {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 64)) {
+  if !jni.push_local_frame(e, 64) {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
@@ -184,7 +184,7 @@ pub function request(ctx: usize, f: Focus): bool {
 // Gives the focus back.
 pub function release(ctx: usize, f: Focus): () {
   let e = android.env(ctx);
-  if (!jni.push_local_frame(e, 64)) {
+  if !jni.push_local_frame(e, 64) {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);

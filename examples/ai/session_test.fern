@@ -33,7 +33,7 @@ function dir(): string {
 }
 
 function shown(event: session.Event): string {
-  match (event) {
+  match event {
     session.Token(id, _) => {
       return id.to_string();
     },
@@ -62,11 +62,11 @@ function shown(event: session.Event): string {
 function answer_of(own s: session.Session, prompt: string, limit: i32): (session.Session, string) {
   s = s.ask(prompt, limit, sample.greedy());
   let seen: string[] = [];
-  while (true) {
+  while true {
     let (after, event) = s.wait();
     s = after;
     seen = seen.append(shown(event));
-    match (event) {
+    match event {
       session.Token(_, _) | session.Read(_, _) => {},
       _ => {
         return (s, seen.join(" "));
@@ -119,11 +119,11 @@ function test_the_worker_stops_in_one_step(): test.TestOutcome {
 function test_a_session_takes_a_cancel(): test.TestOutcome {
   let s = session.start(dir()).ask(QUESTION, 200, sample.greedy()).cancel();
   let last = "";
-  while (true) {
+  while true {
     let (after, event) = s.wait();
     s = after;
     last = shown(event);
-    match (event) {
+    match event {
       session.Token(_, _) | session.Read(_, _) => {},
       _ => {
         break;
@@ -132,7 +132,7 @@ function test_a_session_takes_a_cancel(): test.TestOutcome {
   }
   let (s1, next) = answer_of(s, QUESTION, 4);
   let _ = s1.close();
-  if (last != "ended at a cancel" && last != "ended at a full cache") {
+  if last != "ended at a cancel" && last != "ended at a full cache" {
     return test.fail("the answer ended with: " + last);
   }
   return test.assert_eq(next, "344 403 403 130 ended at the token limit");
@@ -169,7 +169,7 @@ function turn_of(own h: session.Held, prompt: string, limit: i32): (session.Held
   let seen: string[] = [];
   let got = cell_new(seen);
   let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): bool => {
-    match (part[0]) {
+    match part[0] {
       1u8 => {
         got.set(got.get().append((part[1] as i32 | part[2] as i32 << 8 | part[3] as i32 << 16 | part[4] as i32 << 24).to_string()));
       },
@@ -252,7 +252,7 @@ function fresh(at: string, prompt: string, want: string): string {
 
 // Whether the directory `at` has a file that agrees with its weights.
 function has_start(at: string): bool {
-  return match (session.load(dir())) {
+  return match session.load(dir()) {
     session.Ready(c) => files.saved_start(at, c.model).is_some(),
     session.NotReady(_) => false,
   };
@@ -290,7 +290,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   let asked_at = copy_of_dir("asked");
   let s = session.start(asked_at).ask_and_keep(more, 6, sample.greedy(), fixed.len());
   let last = "";
-  while (!last.starts_with("ended")) {
+  while !last.starts_with("ended") {
     let (after, event) = s.wait();
     s = after;
     last = shown(event);
@@ -311,7 +311,7 @@ function test_a_session_tells_its_memory(): test.TestOutcome {
   let (s2, _) = answer_of(s1, QUESTION, 4);
   let after = s2.peak_kb();
   let _ = s2.close();
-  if (target_os() != "linux" || !read_file("/proc/self/status").is_ok()) {
+  if target_os() != "linux" || !read_file("/proc/self/status").is_ok() {
     return test.assert_eq(before, 0);
   }
   return test.assert_eq([before.to_string(), (loaded > 0).to_string(), (after >= loaded).to_string()].join(" "), "0 true true");
@@ -340,10 +340,10 @@ function test_a_session_tells_its_tokens(): test.TestOutcome {
 // and the end.
 function text_to_end(own s: session.Session): (session.Session, string) {
   let text = "";
-  while (true) {
+  while true {
     let (after, event) = s.wait();
     s = after;
-    match (event) {
+    match event {
       session.Token(_, part) => {
         text += part;
       },
@@ -373,7 +373,7 @@ function test_a_scripted_session(): test.TestOutcome {
   let (s4, rest) = text_to_end(s3.cancel());
   let (s5, last) = text_to_end(s4.ask("", 4, sample.greedy()));
   let _ = s5.close();
-  let got = [match (loaded) { session.Loaded => "loaded", _ => "not loaded" }, first, match (token) { session.Token(_, text) => text, _ => "no token" }, rest.ends_with("(a cancel)").to_string(), last];
+  let got = [match loaded { session.Loaded => "loaded", _ => "not loaded" }, first, match token { session.Token(_, text) => text, _ => "no token" }, rest.ends_with("(a cancel)").to_string(), last];
   return test.assert_eq(got.join("|"), "loaded|The other answer. (the stop token 0)|word|true|The other answer. (the stop token 0)");
 }
 
@@ -384,7 +384,7 @@ function parts_with(o: sample.Options): string {
   let left = session.answer(session.held(dir()), session.request_of(QUESTION, 12, o), (part: u8[]): bool => {
     // A part of the kind 1 is a token. The end has the memory of the
     // worker, which changes.
-    if (part[0] == 1u8) {
+    if part[0] == 1u8 {
       let line = "";
       for b in part {
         line += b.to_string() + ".";
@@ -443,7 +443,7 @@ function seen_of(own h: session.Held, request: u8[]): (session.Held, string) {
   let seen: string[] = [];
   let got = cell_new(seen);
   let after = session.answer_seen(h, request, (part: u8[]): bool => {
-    match (part[0]) {
+    match part[0] {
       1u8 => {
         got.set(got.get().append((part[1] as i32 | part[2] as i32 << 8 | part[3] as i32 << 16 | part[4] as i32 << 24).to_string()));
       },
@@ -523,11 +523,11 @@ function test_a_worker_refuses_a_picture(): test.TestOutcome {
 function look_of(own s: session.Session, file: u8[], prompt: string): (session.Session, string) {
   s = s.look(file, prompt, 12, sample.greedy());
   let seen: string[] = [];
-  while (true) {
+  while true {
     let (after, event) = s.wait();
     s = after;
     seen = seen.append(shown(event));
-    match (event) {
+    match event {
       session.Token(_, _) | session.Read(_, _) => {},
       _ => {
         return (s, seen.join(" "));
@@ -548,7 +548,7 @@ function test_a_session_looks_at_a_picture(): test.TestOutcome {
 }
 
 function main(): i32 {
-  if (args().len() != 5) {
+  if args().len() != 5 {
     eprint("usage: session_test DIR VIEWER PICTURE SCENE");
     return 2;
   }

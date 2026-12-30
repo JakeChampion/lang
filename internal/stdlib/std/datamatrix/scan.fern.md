@@ -137,11 +137,11 @@ const AY: i32[] = [-1, -1, 0, 0];
 // The direction of the outline after the point (x, y), which it reached in
 // the direction `d`.
 function turn(m: vision.Mask, x: i32, y: i32, d: i32): i32 {
-  if (m.at(x + AX[d], y + AY[d])) {
+  if m.at(x + AX[d], y + AY[d]) {
     return (d + 3) % 4;
   }
   let right = (d + 1) % 4;
-  return if (m.at(x + AX[right], y + AY[right])) { d } else { right };
+  return if m.at(x + AX[right], y + AY[right]) { d } else { right };
 }
 
 // The dimensions of an outline. `area` is more than 0 for the outline of a
@@ -165,13 +165,13 @@ function measure(m: vision.Mask, own seen: u8[], x: i32, y: i32): (u8[], Outline
   let bottom = y + 1;
   let area = 0;
   let going = true;
-  while (going) {
-    if (d == 0) {
+  while going {
+    if d == 0 {
       area -= px;
-      if ((py - 1) % STEP == 0) {
+      if (py - 1) % STEP == 0 {
         seen = seen.with((py - 1) / STEP * m.width + px, 1u8);
       }
-    } else if (d == 2) {
+    } else if d == 2 {
       area += px;
     }
     px += DX[d];
@@ -194,11 +194,11 @@ function vertices(m: vision.Mask, x: i32, y: i32): (i32[], i32[]) {
   let py = y + 1;
   let d = 0;
   let going = true;
-  while (going) {
+  while going {
     px += DX[d];
     py += DY[d];
     let next = turn(m, px, py, d);
-    if (next != d) {
+    if next != d {
       xs = xs.append(px);
       ys = ys.append(py);
     }
@@ -235,7 +235,7 @@ function off(xs: [i32], ys: [i32], i: i32, a: i32, b: i32): f64 {
   let bx = xs[b % n] as f64 - ax;
   let by = ys[b % n] as f64 - ay;
   let length = bx * bx + by * by;
-  let t = if (length == 0.0) { 0.0 } else { ((px * bx + py * by) / length).clamp(0.0, 1.0) };
+  let t = if length == 0.0 { 0.0 } else { ((px * bx + py * by) / length).clamp(0.0, 1.0) };
   let ex = px - t * bx;
   let ey = py - t * by;
   return ex * ex + ey * ey;
@@ -259,15 +259,15 @@ function bend(xs: [i32], ys: [i32], a: i32, b: i32): i32 {
     let py = ys[i] - ay;
     let along = px * bx + py * by;
     let d = 0.0;
-    if (along <= 0) {
+    if along <= 0 {
       d = (px * px + py * py) as f64 * scale;
-    } else if (along >= length) {
+    } else if along >= length {
       d = ((px - bx) * (px - bx) + (py - by) * (py - by)) as f64 * scale;
     } else {
       let across = (px * by - py * bx) as f64;
       d = across * across;
     }
-    if (d > most) {
+    if d > most {
       most = d;
       worst = i;
     }
@@ -282,7 +282,7 @@ function farthest(xs: [i32], ys: [i32]): i32 {
   for i in 1..xs.len() {
     let dx = xs[i] - xs[0];
     let dy = ys[i] - ys[0];
-    if (dx * dx + dy * dy > most) {
+    if dx * dx + dy * dy > most {
       most = dx * dx + dy * dy;
       far = i;
     }
@@ -300,12 +300,12 @@ function corners_of(xs: [i32], ys: [i32]): i32[] {
   // point 0.
   let parts = __alloc_i32(2 * n + 4).with(1, far).with(2, far).with(3, n);
   let top = 4;
-  while (top > 0) {
+  while top > 0 {
     top -= 2;
     let a = parts[top];
     let b = parts[top + 1];
     let k = bend(xs, ys, a, b);
-    if (k >= 0) {
+    if k >= 0 {
       keep = keep.with(k, true);
       parts = parts.with(top + 1, k).with(top + 2, k).with(top + 3, b);
       top += 4;
@@ -313,7 +313,7 @@ function corners_of(xs: [i32], ys: [i32]): i32[] {
   }
   let out: i32[] = [];
   for i in 0..n {
-    if (keep[i]) {
+    if keep[i] {
       out = out.append(i);
     }
   }
@@ -328,7 +328,7 @@ function straightened(xs: [i32], ys: [i32], corners: [i32]): i32[] {
   let out: i32[] = [];
   let before = corners[k - 1];
   for i in 0..k {
-    if (off(xs, ys, corners[i], before, corners[(i + 1) % k]) > FLAT * FLAT) {
+    if off(xs, ys, corners[i], before, corners[(i + 1) % k]) > FLAT * FLAT {
       out = out.append(corners[i]);
       before = corners[i];
     }
@@ -355,8 +355,8 @@ const GROW: f64 = 4.0;
 function straight(xs: [i32], ys: [i32], corners: [i32], from: i32, to: i32, step: i32): bool {
   let k = corners.len();
   let j = (from + step + k) % k;
-  while (j != to) {
-    if (off(xs, ys, corners[j], corners[from], corners[to]) > GROW * GROW) {
+  while j != to {
+    if off(xs, ys, corners[j], corners[from], corners[to]) > GROW * GROW {
       return false;
     }
     j = (j + step + k) % k;
@@ -376,14 +376,14 @@ function grown(xs: [i32], ys: [i32], corners: [i32], from: i32, end: i32, step: 
   let at = end;
   let misses = 0;
   let j = (end + step + k) % k;
-  while (misses < 4 && j != from) {
+  while misses < 4 && j != from {
     let dx = (xs[corners[at]] - bx) as f64;
     let dy = (ys[corners[at]] - by) as f64;
     let length = (dx * dx + dy * dy).sqrt();
     let qx = (xs[corners[j]] - bx) as f64;
     let qy = (ys[corners[j]] - by) as f64;
     let farther = (qx * dx + qy * dy) / length > length + 1.0;
-    if (farther && straight(xs, ys, corners, from, j, step)) {
+    if farther && straight(xs, ys, corners, from, j, step) {
       at = j;
       misses = 0;
     } else {
@@ -407,7 +407,7 @@ function corner(xs: [i32], ys: [i32], a: i32, b: i32, c: i32, d: i32): Option[Co
   // The outline turns right, and the angle is from 45 to 135 degrees.
   let right = ix * oy - iy * ox > 0.0;
   let square = (ix * ox + iy * oy).abs() <= 0.71 * into * out;
-  if (into < SIDE || out < SIDE || !right || !square || into.max(out) > 24.0 * into.min(out)) {
+  if into < SIDE || out < SIDE || !right || !square || into.max(out) > 24.0 * into.min(out) {
     return None;
   }
   return Some(Corner { before: a, at: b, from: c, after: d, length: into.min(out) });
@@ -427,7 +427,7 @@ function candidate(xs: [i32], ys: [i32], corners: [i32], i: i32, j: i32): Option
 function with_candidate(own out: Corner[], c: Corner): Corner[] {
   let at = out.len();
   out = out.append(c);
-  while (at > 0 && out[at - 1].length < c.length) {
+  while at > 0 && out[at - 1].length < c.length {
     out = out.with(at, out[at - 1]).with(at - 1, c);
     at -= 1;
   }
@@ -444,7 +444,7 @@ function candidates(xs: [i32], ys: [i32], corners: [i32]): Corner[] {
     let dy = (ys[corners[next]] - ys[corners[i]]) as f64;
     if let Some(c) = candidate(xs, ys, corners, i, i) {
       out = with_candidate(out, c);
-    } else if (k > 4 && dx * dx + dy * dy <= ROUND * ROUND) {
+    } else if k > 4 && dx * dx + dy * dy <= ROUND * ROUND {
       if let Some(c) = candidate(xs, ys, corners, i, next) {
         out = with_candidate(out, c);
       }
@@ -484,7 +484,7 @@ function (s: Sums) piece(x0: f64, y0: f64, x1: f64, y1: f64): Sums {
 
 // The line of the sums `s`, with its step in the direction (tx, ty).
 function (s: Sums) line(tx: f64, ty: f64): Option[Line] {
-  if (s.w == 0.0) {
+  if s.w == 0.0 {
     return None;
   }
   let cx = s.x / s.w;
@@ -495,13 +495,13 @@ function (s: Sums) line(tx: f64, ty: f64): Option[Line] {
   let root = ((xx - yy) * (xx - yy) + 4.0 * xy * xy).sqrt();
   // The two forms are the same direction. Each is the accurate one for its
   // sign of `xx - yy`.
-  let vx = if (xx >= yy) { xx - yy + root } else { 2.0 * xy };
-  let vy = if (xx >= yy) { 2.0 * xy } else { yy - xx + root };
+  let vx = if xx >= yy { xx - yy + root } else { 2.0 * xy };
+  let vy = if xx >= yy { 2.0 * xy } else { yy - xx + root };
   let length = (vx * vx + vy * vy).sqrt();
-  if (length == 0.0) {
+  if length == 0.0 {
     return None;
   }
-  let sign = if (vx * tx + vy * ty < 0.0) { -1.0 } else { 1.0 };
+  let sign = if vx * tx + vy * ty < 0.0 { -1.0 } else { 1.0 };
   return Some(Line { x: cx, y: cy, dx: sign * vx / length, dy: sign * vy / length });
 }
 
@@ -524,7 +524,7 @@ function side(xs: [i32], ys: [i32], from: i32, to: i32): Option[Line] {
   let tx = (xs[to] - xs[from]) as f64;
   let ty = (ys[to] - ys[from]) as f64;
   let all = side_sums(xs, ys, from, to);
-  if (all.w < SIDE / 2.0) {
+  if all.w < SIDE / 2.0 {
     // The side has too few pieces, so the line is through its ends.
     let length = (tx * tx + ty * ty).sqrt();
     return Some(Line { x: xs[from] as f64, y: ys[from] as f64, dx: tx / length, dy: ty / length });
@@ -535,7 +535,7 @@ function side(xs: [i32], ys: [i32], from: i32, to: i32): Option[Line] {
 // The point where two lines cross.
 function crossing(a: Line, b: Line): Option[(f64, f64)] {
   let below = a.dx * b.dy - a.dy * b.dx;
-  if (below.abs() < 0.000001) {
+  if below.abs() < 0.000001 {
     return None;
   }
   let t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / below;
@@ -551,10 +551,10 @@ function dark_at(m: vision.Mask, x: f64, y: f64): bool {
 // from the number of runs of each length. The lengths are in half pixels.
 function smallest_pair(counts: [i32]): Option[f64] {
   for k in 0..counts.len() - 1 {
-    if (counts[k] > 1) {
+    if counts[k] > 1 {
       return Some(k as f64 / 2.0);
     }
-    if (counts[k] == 1 && counts[k + 1] > 0) {
+    if counts[k] == 1 && counts[k + 1] > 0 {
       return Some(k as f64 / 2.0 + 0.25);
     }
   }
@@ -566,15 +566,15 @@ function smallest_pair(counts: [i32]): Option[f64] {
 // pixels of the point, or the run is `limit` pixels or more.
 function run_from(m: vision.Mask, x: f64, y: f64, ux: f64, uy: f64, limit: f64): Option[f64] {
   let start = -2.0;
-  while (start <= 2.0 && !dark_at(m, x + start * ux, y + start * uy)) {
+  while start <= 2.0 && !dark_at(m, x + start * ux, y + start * uy) {
     start += 0.5;
   }
   let end = start + 0.5;
-  while (end - start < limit && dark_at(m, x + end * ux, y + end * uy)) {
+  while end - start < limit && dark_at(m, x + end * ux, y + end * uy) {
     end += 0.5;
   }
   // A module is 2 pixels or more, and a shorter run is noise.
-  return if (start > 2.0 || end - start >= limit || end - start < 1.5) { None } else { Some(end - start) };
+  return if start > 2.0 || end - start >= limit || end - start < 1.5 { None } else { Some(end - start) };
 }
 
 // The thickness of the solid side from (ax, ay) to (bx, by). (ux, uy) is
@@ -636,7 +636,7 @@ const SOLID: f64 = 3.5;
 function between(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, light: f64, dark: f64, probes: i32): f64 {
   for _ in 0..probes {
     let middle = (light + dark) / 2.0;
-    if (dark_at(m, x + middle * nx, y + middle * ny)) {
+    if dark_at(m, x + middle * nx, y + middle * ny) {
       dark = middle;
     } else {
       light = middle;
@@ -652,11 +652,11 @@ function between(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, light: f64, d
 // pixel is dark, or the dark part has no outer edge that near. `probes` is
 // the number of probes for the edge between two pixels.
 function edge(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, from: f64, to: f64, probes: i32): Option[f64] {
-  if (dark_at(m, x + from * nx, y + from * ny)) {
+  if dark_at(m, x + from * nx, y + from * ny) {
     let dark = from;
-    while (dark > 2.0 * from - to) {
+    while dark > 2.0 * from - to {
       let light = dark - 1.0;
-      if (!dark_at(m, x + light * nx, y + light * ny)) {
+      if !dark_at(m, x + light * nx, y + light * ny) {
         return Some(between(m, x, y, nx, ny, light, dark, probes));
       }
       dark = light;
@@ -664,9 +664,9 @@ function edge(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, from: f64, to: f
     return None;
   }
   let light = from;
-  while (light < to) {
+  while light < to {
     let dark = (light + 1.0).min(to);
-    if (dark_at(m, x + dark * nx, y + dark * ny)) {
+    if dark_at(m, x + dark * nx, y + dark * ny) {
       return Some(between(m, x, y, nx, ny, light, dark, probes));
     }
     light = dark;
@@ -685,7 +685,7 @@ function fit(along: [f64], out: [f64], at: f64, slope: f64, limit: f64): (f64, f
   let saa = 0.0;
   let sao = 0.0;
   for i in 0..along.len() {
-    if ((out[i] - at - slope * along[i]).abs() <= limit) {
+    if (out[i] - at - slope * along[i]).abs() <= limit {
       n += 1.0;
       sa += along[i];
       so += out[i];
@@ -694,10 +694,10 @@ function fit(along: [f64], out: [f64], at: f64, slope: f64, limit: f64): (f64, f
     }
   }
   let below = n * saa - sa * sa;
-  if (n == 0.0) {
+  if n == 0.0 {
     return (at, slope);
   }
-  if (below == 0.0) {
+  if below == 0.0 {
     return (so / n, 0.0);
   }
   let b = (n * sao - sa * so) / below;
@@ -731,7 +731,7 @@ function edge_at(m: vision.Mask, p: Path, s: f64, at: f64, slope: f64, before: f
 function dark_part(run: f64, e: f64, last: f64): f64 {
   // The edge of a solid line at an angle to the path goes out of the symbol
   // in steps of 1 pixel. Such a step does not end the part.
-  return if (e - last < 1.0) { run + 0.5 } else { 0.5 };
+  return if e - last < 1.0 { run + 0.5 } else { 0.5 };
 }
 
 // The walk along the path `p`. It looks for an edge from `before` outside
@@ -750,16 +750,16 @@ function walk(m: vision.Mask, p: Path, at: f64, slope: f64, before: f64, after: 
   let saa = 0.0;
   let sao = 0.0;
   let s = 0.0;
-  while (s <= p.most && gap <= 1.9 * p.module + 1.0) {
+  while s <= p.most && gap <= 1.9 * p.module + 1.0 {
     // The first walk only finds the side. The second walk gives its line.
-    if let Some(e) = edge_at(m, p, s, at, slope, before, after, if (adapt) { 1 } else { 4 }) {
+    if let Some(e) = edge_at(m, p, s, at, slope, before, after, if adapt { 1 } else { 4 }) {
       gap = 0.0;
       // A blur can join a light module with a dark module of the next row.
       // The edge is then farther in, and the dark part ends.
       run = dark_part(run, e, last);
       last = e;
       // A dark module of an alternate side has a light module after it.
-      if (run > SOLID * p.module + 1.0) {
+      if run > SOLID * p.module + 1.0 {
         return Walk { along: [], out: [] };
       }
       along = along.append(s);
@@ -770,7 +770,7 @@ function walk(m: vision.Mask, p: Path, at: f64, slope: f64, before: f64, after: 
       saa += s * s;
       sao += s * e;
       // A shorter part of the side gives no accurate direction.
-      if (adapt && s >= 2.0 * p.module && n * saa != sa * sa) {
+      if adapt && s >= 2.0 * p.module && n * saa != sa * sa {
         slope = (n * sao - sa * so) / (n * saa - sa * sa);
         at = (so - slope * sa) / n;
       }
@@ -806,7 +806,7 @@ function (p: Path) outer_slope(xs: [i32], ys: [i32]): f64 {
     let dx = xs[i] as f64 - p.x;
     let dy = ys[i] as f64 - p.y;
     let along = dx * p.ux + dy * p.uy;
-    if (along >= p.most / 6.0) {
+    if along >= p.most / 6.0 {
       least = least.min((dx * p.nx + dy * p.ny) / along);
     }
   }
@@ -823,13 +823,13 @@ function starts(guess: f64): f64[] {
   let put = false;
   for s in [-0.3, 0.0, 0.3] {
     // The guess is more accurate than a slope that is near it.
-    if (!put && guess < s + NEAR) {
+    if !put && guess < s + NEAR {
       out = out.append(guess);
       put = true;
     }
     out = out.append(s);
   }
-  return if (put) { out } else { out.append(guess) };
+  return if put { out } else { out.append(guess) };
 }
 
 // The line of the outer edge of the alternate side along the path `p`.
@@ -844,7 +844,7 @@ function dashes(m: vision.Mask, p: Path, deep: f64, guess: f64): Option[Line] {
   for start in starts(guess) {
     let q = p.turned(start);
     let first = walk(m, q, 0.0, 0.0, before, after, true);
-    if (first.long(q)) {
+    if first.long(q) {
       return Some(outer_line(m, q, deep, first));
     }
   }
@@ -900,7 +900,7 @@ function changes(values: [f64], window: i32, least: f64): i32 {
     let from = (i - window).max(0).min((n - 2 * window - 1).max(0));
     let to = (from + 2 * window + 1).min(n);
     let d = values[i] - (sums[to] - sums[from]) / ((to - from) as f64);
-    if (below && d >= least || !below && d <= -least) {
+    if below && d >= least || !below && d <= -least {
       below = !below;
       count += 1;
     }
@@ -974,7 +974,7 @@ function convex(c: [(f64, f64)]): bool {
     let (bx, by) = c[(i + 1) % 4];
     let (cx, cy) = c[(i + 2) % 4];
     let cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
-    if (cross == 0.0 || cross * way < 0.0) {
+    if cross == 0.0 || cross * way < 0.0 {
       return false;
     }
     way = cross;
@@ -1005,7 +1005,7 @@ function frame(p: vision.Picture, xs: [i32], ys: [i32], c: Corner): Option[Frame
   let bl = crossing(s.bottom, s.left)?;
   let corners = [tl, tr, br, bl];
   // Two lines that are not the sides of one symbol can cross at any point.
-  if (!convex(corners) || !similar(tl, tr, bl, br) || !similar(bl, tl, br, tr)) {
+  if !convex(corners) || !similar(tl, tr, bl, br) || !similar(bl, tl, br, tr) {
     return None;
   }
   let t = vision.quad_to_quad([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], corners)?;
@@ -1041,10 +1041,10 @@ const TRIES: i32 = 64;
 function side_module(s: datamatrix.Size, u: i32, v: i32): bool {
   let x = u % (s.region_cols + 2);
   let y = v % (s.region_rows + 2);
-  if (x == 0 || y == s.region_rows + 1) {
+  if x == 0 || y == s.region_rows + 1 {
     return true;
   }
-  return if (y == 0) { u % 2 == 0 } else { v % 2 == 1 };
+  return if y == 0 { u % 2 == 0 } else { v % 2 == 1 };
 }
 
 // Whether the pixel at the middle of the module in column `u` and row `v`
@@ -1059,7 +1059,7 @@ function sample(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): boo
   let out = __alloc_bool(s.rows * s.cols);
   for v in 0..s.rows {
     for u in 0..s.cols {
-      if (dark_pixel(p, t, u, v)) {
+      if dark_pixel(p, t, u, v) {
         out = out.with(v * s.cols + u, true);
       }
     }
@@ -1070,7 +1070,7 @@ function sample(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): boo
 // 1 when the module in column `u` and row `v`, which is on a side of a
 // region, is not as a symbol of the size `s` has it.
 function side_error(p: vision.Picture, t: vision.Transform, s: datamatrix.Size, u: i32, v: i32): i32 {
-  return if (dark_pixel(p, t, u, v) == side_module(s, u, v)) { 0 } else { 1 };
+  return if dark_pixel(p, t, u, v) == side_module(s, u, v) { 0 } else { 1 };
 }
 
 // True when the sides of the regions are those of a symbol of the size `s`.
@@ -1085,18 +1085,18 @@ function shows_sides(p: vision.Picture, t: vision.Transform, s: datamatrix.Size)
   let errors = 0;
   for v in 0..s.rows {
     let y = v % high;
-    if (y == 0 || y == high - 1) {
+    if y == 0 || y == high - 1 {
       for u in 0..s.cols {
         errors += side_error(p, t, s, u, v);
       }
     } else {
       let u = 0;
-      while (u < s.cols) {
+      while u < s.cols {
         errors += side_error(p, t, s, u, v) + side_error(p, t, s, u + wide - 1, v);
         u += wide;
       }
     }
-    if (errors > most) {
+    if errors > most {
       return false;
     }
   }
@@ -1112,7 +1112,7 @@ function near_sizes(rows: i32, cols: i32): datamatrix.Size[] {
     for s in all {
       let dr = (s.rows - rows).abs();
       let dc = (s.cols - cols).abs();
-      if (dr + dc == far && dr <= (rows / 8).max(2) && dc <= (cols / 8).max(2)) {
+      if dr + dc == far && dr <= (rows / 8).max(2) && dc <= (cols / 8).max(2) {
         out = out.append(s);
       }
     }
@@ -1127,7 +1127,7 @@ function read_sizes(p: vision.Picture, corners: [(f64, f64)], rows: i32, cols: i
     let w = s.cols as f64;
     let h = s.rows as f64;
     if let Some(t) = vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], corners) {
-      if (shows_sides(p, t, s)) {
+      if shows_sides(p, t, s) {
         if let Ok(reading) = datamatrix.decode(s.rows, s.cols, sample(p, t, s)) {
           return Some(Symbol { reading: reading, corners: [corners[0], corners[1], corners[2], corners[3]] });
         }
@@ -1140,7 +1140,7 @@ function read_sizes(p: vision.Picture, corners: [(f64, f64)], rows: i32, cols: i
 // The symbol of the frame `f`.
 function read_frame(p: vision.Picture, f: Frame): Option[Symbol] {
   let found = read_sizes(p, f.corners, f.rows, f.cols);
-  if (found.is_some()) {
+  if found.is_some() {
     return found;
   }
   // In a mirror, the frame has the rows of the symbol as its columns.
@@ -1159,13 +1159,13 @@ function read_shape(p: vision.Picture, x: i32, y: i32): Shape {
   let tries = 0;
   let frames = 0;
   for c in candidates(xs, ys, straightened(xs, ys, corners_of(xs, ys))) {
-    if (tries == 4) {
+    if tries == 4 {
       break;
     }
     tries += 1;
     if let Some(f) = frame(p, xs, ys, c) {
       let found = read_frame(p, f);
-      if (found.is_some()) {
+      if found.is_some() {
         return Shape { found: found, tries: tries, frames: frames };
       }
       frames += 1;
@@ -1184,14 +1184,14 @@ function in_symbol(found: [Symbol], x: i32, y: i32): bool {
       let (ax, ay) = s.corners[i];
       let (bx, by) = s.corners[(i + 1) % 4];
       let cross = (bx - ax) * (y as f64 + 0.5 - ay) - (by - ay) * (x as f64 + 0.5 - ax);
-      if (cross * side < 0.0) {
+      if cross * side < 0.0 {
         out = true;
       }
-      if (cross != 0.0) {
+      if cross != 0.0 {
         side = cross;
       }
     }
-    if (!out) {
+    if !out {
       return true;
     }
   }
@@ -1207,13 +1207,13 @@ function symbols_with(p: vision.Picture): (Symbol[], i32) {
   let tries = 0;
   let frames = 0;
   let y = 0;
-  while (y < g.height) {
+  while y < g.height {
     let x = p.mask.run_end(0, y, false);
-    while (x < g.width) {
-      if (seen[y / STEP * g.width + x] == 0u8 && !in_symbol(out, x, y)) {
+    while x < g.width {
+      if seen[y / STEP * g.width + x] == 0u8 && !in_symbol(out, x, y) {
         let (marked, o) = measure(p.mask, seen, x, y);
         seen = marked;
-        if (o.large() && tries < TRIES) {
+        if o.large() && tries < TRIES {
           let shape = read_shape(p, x, y);
           tries += shape.tries;
           frames += shape.frames;
@@ -1223,7 +1223,7 @@ function symbols_with(p: vision.Picture): (Symbol[], i32) {
         }
       }
       x = p.mask.run_end(x, y, true);
-      if (x < g.width) {
+      if x < g.width {
         x = p.mask.run_end(x, y, false);
       }
     }
@@ -1236,7 +1236,7 @@ function symbols_with(p: vision.Picture): (Symbol[], i32) {
 pub function symbols_in(p: vision.Picture): Symbol[] {
   let (out, frames) = symbols_with(p);
   // A small picture has one level, and that level is the global one.
-  if (out.len() > 0 || frames == 0 || p.levels.across * p.levels.down == 1) {
+  if out.len() > 0 || frames == 0 || p.levels.across * p.levels.down == 1 {
     return out;
   }
   let (again, _) = symbols_with(vision.levels_global(p.gray).picture(p.gray));

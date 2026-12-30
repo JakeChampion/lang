@@ -16,12 +16,12 @@ import "../util";
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 3) {
+  if av.len() < 3 {
     eprint("usage: asm_fuzz_run x86|arm64|x86-image|arm64-image FILE");
     return 2;
   }
   let src = "";
-  match (read_file_bytes(av[2])) {
+  match read_file_bytes(av[2]) {
     Ok(b) => {
       unsafe {
         src = string_from_bytes_unchecked(b);
@@ -32,29 +32,29 @@ function main(): i32 {
       return 2;
     }
   }
-  if (av[1] == "x86") {
+  if av[1] == "x86" {
     let a = x86_native.x86_gas_assemble(src);
     print("x86 text " + util.i32_to_string(a.text.len()) + " unknown " + util.i32_to_string(a.unknown.len()));
     return 0;
   }
-  if (av[1] == "arm64") {
+  if av[1] == "arm64" {
     let p = arm64_native.arm64_gas_program(src);
     print("arm64 code_end " + util.i32_to_string(p.code_end) + " data " + util.i32_to_string(p.data.len()));
     return 0;
   }
-  if (av[1] == "x86-image" || av[1] == "arm64-image") {
+  if av[1] == "x86-image" || av[1] == "arm64-image" {
     let x86 = av[1] == "x86-image";
     let words: u8[] = [];
     let line = av[1];
     for kind in ["static", "pie", "g"] {
       let image: u8[] = [];
-      if (x86) {
+      if x86 {
         image = elfimage.x86_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", kind == "pie", elf.elf_x86_page_align());
       } else {
         image = elfimage.arm64_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", false, kind == "pie");
       }
-      if (image.len() > 0) {
-        match (write_file_bytes(av[2] + "." + kind, image)) {
+      if image.len() > 0 {
+        match write_file_bytes(av[2] + "." + kind, image) {
           Err(_) => {
             eprint("asm_fuzz_run: cannot write " + av[2] + "." + kind);
             return 2;

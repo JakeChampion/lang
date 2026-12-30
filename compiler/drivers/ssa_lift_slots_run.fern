@@ -8,16 +8,16 @@ function slot_read(kind: string, slot: i32): string {
   let read = ir.Op { ...ir.op_struct_get(slot, 0), kind_tag: ir.kind_id(kind) };
   let ops = [ir.op_load_local(0), read, ir.op_return()];
   let name = kind + " " + util.i32_to_string(slot);
-  let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), "read", 1, 1, ops, false)) { Ok(l) => l, Err(_) => { return name + " refused\n"; } };
+  let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), "read", 1, 1, ops, false) { Ok(l) => l, Err(_) => { return name + " refused\n"; } };
   let out = "";
   for b in lifted.func.blocks {
     for i in b.insts {
-      if (i.kind_tag == ssa.LD_AT) {
+      if i.kind_tag == ssa.LD_AT {
         out = out + name + " load at " + util.i32_to_string(i.imm) + "\n";
       }
     }
   }
-  return if (out == "") { name + " lifted with no load\n" } else { out };
+  return if out == "" { name + " lifted with no load\n" } else { out };
 }
 
 function main(): i32 {

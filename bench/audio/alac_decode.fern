@@ -14,7 +14,7 @@ function le32(data: [u8], at: i32): i32 {
 
 // The packet file of scripts/audio-reference/alac_bench.cpp: a configuration, a frame count and length-prefixed packets.
 function load(data: u8[]): Option[Packets] {
-  if (data.len() < 8 || data[0] != 70u8 || data[1] != 65u8 || data[2] != 76u8 || data[3] != 66u8) {
+  if data.len() < 8 || data[0] != 70u8 || data[1] != 65u8 || data[2] != 76u8 || data[3] != 66u8 {
     return None;
   }
   let size = le32(data, 4);
@@ -29,7 +29,7 @@ function load(data: u8[]): Option[Packets] {
     packets = packets.append(array.slice(data, at + 4, at + 4 + bytes));
     at += 4 + bytes;
   }
-  if (at != data.len()) {
+  if at != data.len() {
     return None;
   }
   return Some(Packets { cookie: cookie, frames: frames, packets: packets });
@@ -53,7 +53,7 @@ function pass(own state: Pass, input: Packets, hashed: bool): Result[Pass, pcm.A
     output = frame.samples;
     frames += frame.frames as i64;
     observed += output[0] as u32 & 255u32;
-    if (hashed) {
+    if hashed {
       checksum = hash(output, frame.frames * frame.format.channels, checksum);
     }
   }
@@ -65,10 +65,10 @@ function peak_rss(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       for part in line.split(" ") {
         let value = part.parse_radix[i32](10).unwrap_or(0);
-        if (value > 0) {
+        if value > 0 {
           return value;
         }
       }
@@ -79,11 +79,11 @@ function peak_rss(): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return 1;
   }
   let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
-  if (rounds < 1 || rounds > 100000) {
+  if rounds < 1 || rounds > 100000 {
     return 1;
   }
   let Ok(data) = io.read_input_bytes(argv[1]) else {
@@ -117,7 +117,7 @@ function main(): i32 {
   let elapsed = clock.monotonic_nanos() - started;
   let allocated = bench.allocs_after(allocs);
   let bytes = bench.fresh_bytes_after(fresh);
-  if (state.frames != input.frames * (rounds as i64)) {
+  if state.frames != input.frames * (rounds as i64) {
     return 5;
   }
   let samples = state.frames * (channels as i64);

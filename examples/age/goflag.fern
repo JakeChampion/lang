@@ -27,7 +27,7 @@ const FALSE_WORDS: string[] = ["0", "f", "F", "FALSE", "false", "False"];
 
 function has(names: string[], name: string): bool {
   for n in names {
-    if (n == name) {
+    if n == name {
       return true;
     }
   }
@@ -36,10 +36,10 @@ function has(names: string[], name: string): bool {
 
 // Go's strconv.ParseBool.
 function bool_value(v: string): Option[bool] {
-  if (has(TRUE_WORDS, v)) {
+  if has(TRUE_WORDS, v) {
     return Some(true);
   }
-  if (has(FALSE_WORDS, v)) {
+  if has(FALSE_WORDS, v) {
     return Some(false);
   }
   return None;
@@ -59,20 +59,20 @@ function value_flag(flags: Flag[], args: string[], at: i32, name: string, given:
   if let Some(v) = given {
     return Went(Step { flags: flags.append(ValueFlag(name, v)), next: at, ended: false });
   }
-  if (at >= args.len()) {
+  if at >= args.len() {
     return Stopped(Bad("flag needs an argument: -" + name));
   }
   return Went(Step { flags: flags.append(ValueFlag(name, args[at])), next: at + 1, ended: false });
 }
 
 function bool_flag(names: Names, flags: Flag[], at: i32, name: string, given: Option[string]): Stepped {
-  if (!has(names.bools, name)) {
-    if (name == "h" || name == "help") {
+  if !has(names.bools, name) {
+    if name == "h" || name == "help" {
       return Stopped(Help);
     }
     return Stopped(Bad("flag provided but not defined: -" + name));
   }
-  let v = match (given) {
+  let v = match given {
     Some(word) => bool_value(word),
     None => Some(true),
   };
@@ -84,7 +84,7 @@ function bool_flag(names: Names, flags: Flag[], at: i32, name: string, given: Op
 
 // The name of a flag and the value after its "=".
 function split_flag(flag: string): (string, Option[string]) {
-  return match (flag.index_of("=")) {
+  return match flag.index_of("=") {
     Some(e) => (flag[0:e].unwrap_or("").to_owned(), Some(flag[e + 1:flag.len()].unwrap_or("").to_owned())),
     None => (flag, None),
   };
@@ -93,19 +93,19 @@ function split_flag(flag: string): (string, Option[string]) {
 // Go's flag.FlagSet.parseOne for args[at].
 function parse_one(names: Names, flags: Flag[], args: string[], at: i32): Stepped {
   let s = args[at];
-  if (s.len() < 2 || s[0] != b'-') {
+  if s.len() < 2 || s[0] != b'-' {
     return Went(Step { flags: flags, next: at, ended: true });
   }
-  if (s == "--") {
+  if s == "--" {
     return Went(Step { flags: flags, next: at + 1, ended: true });
   }
-  let dashes = if (s[1] == b'-') { 2 } else { 1 };
+  let dashes = if s[1] == b'-' { 2 } else { 1 };
   let flag = s[dashes:s.len()].unwrap_or("").to_owned();
-  if (flag.len() == 0 || flag[0] == b'-' || flag[0] == b'=') {
+  if flag.len() == 0 || flag[0] == b'-' || flag[0] == b'=' {
     return Stopped(Bad("bad flag syntax: " + s));
   }
   let (name, given) = split_flag(flag);
-  if (has(names.values, name)) {
+  if has(names.values, name) {
     return value_flag(flags, args, at + 1, name, given);
   }
   return bool_flag(names, flags, at + 1, name, given);
@@ -116,15 +116,15 @@ function parse_one(names: Names, flags: Flag[], args: string[], at: i32): Steppe
 pub function parse(names: Names, args: string[]): Parsed {
   let flags: Flag[] = [];
   let i = 0;
-  while (i < args.len()) {
-    match (parse_one(names, flags, args, i)) {
+  while i < args.len() {
+    match parse_one(names, flags, args, i) {
       Stopped(p) => {
         return p;
       },
       Went(step) => {
         flags = step.flags;
         i = step.next;
-        if (step.ended) {
+        if step.ended {
           break;
         }
       }

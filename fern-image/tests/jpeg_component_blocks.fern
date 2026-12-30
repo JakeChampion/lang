@@ -7,14 +7,14 @@ function never(): bool {
 }
 
 function name(error: blocks.BlockError): string {
-  return match (error) { blocks.Layout => "Layout", blocks.Storage => "Storage", blocks.Bounds => "Bounds", blocks.Cancelled => "Cancelled" };
+  return match error { blocks.Layout => "Layout", blocks.Storage => "Storage", blocks.Bounds => "Bounds", blocks.Cancelled => "Cancelled" };
 }
 
 function emit(path: string): i32 {
   let Ok(data) = read_file_bytes(path) else {
     return 2;
   };
-  if (data.len() < 22 || data[20] > 1) {
+  if data.len() < 22 || data[20] > 1 {
     return 3;
   }
   let fields: i32[] = [];
@@ -25,8 +25,8 @@ function emit(path: string): i32 {
     fields = fields.append(value as i32);
   }
   let layout = blocks.PlaneLayout { width: fields[0], height: fields[1], stride: fields[2] };
-  let edge = if (data[20] == 0) { blocks.Replicate } else { blocks.Constant(data[21]) };
-  match (blocks.block(data[22:], layout, fields[3], fields[4], edge, never)) {
+  let edge = if data[20] == 0 { blocks.Replicate } else { blocks.Constant(data[21]) };
+  match blocks.block(data[22:], layout, fields[3], fields[4], edge, never) {
     Ok(output) => {
       print(path + " ok " + hex.encode(output));
     },
@@ -39,12 +39,12 @@ function emit(path: string): i32 {
 
 function main(): i32 {
   let paths = args();
-  if (paths.len() < 2) {
+  if paths.len() < 2 {
     return 1;
   }
   for i in 1..paths.len() {
     let code = emit(paths[i]);
-    if (code != 0) {
+    if code != 0 {
       return code;
     }
   }

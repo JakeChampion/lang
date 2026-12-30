@@ -4,14 +4,14 @@ import "std/test";
 import "std/u16";
 
 function opt(v: Option[u16]): string {
-  return match (v) {
+  return match v {
     Some(n) => n.to_string(),
     None => "none",
   };
 }
 
 function parsed(s: string, radix: i32): string {
-  return match (s.parse_radix[u16](radix)) {
+  return match s.parse_radix[u16](radix) {
     Ok(n) => n.to_string(),
     Err(_) => "error",
   };
@@ -76,7 +76,7 @@ function test_parse(): test.TestOutcome {
 }
 
 function test_parse_error(): test.TestOutcome {
-  return match ("65536".parse[u16]()) {
+  return match "65536".parse[u16]() {
     Ok(n) => test.fail(f"65536 gave {n}"),
     Err(e) => test.assert_true(e.message().len() > 0),
   };
@@ -90,13 +90,13 @@ function test_text(): test.TestOutcome {
 
 function test_round_trip(): test.TestOutcome {
   let n = 0;
-  while (n <= 65535) {
+  while n <= 65535 {
     let v = n as u16;
     for radix in [2, 10, 16, 36] {
       let Ok(back) = v.to_string_radix(radix).parse_radix[u16](radix) else {
         return test.fail(f"{n} in radix {radix} did not parse");
       };
-      if (back != v) {
+      if back != v {
         return test.fail(f"{n} in radix {radix} gave {back}");
       }
     }

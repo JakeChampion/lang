@@ -7,7 +7,7 @@ import "core/cmp";
 pub enum DecodeError { Header, Truncated, Unsupported, InvalidCode, Trailing, Limit, Cancelled }
 
 function field(input: [u8], at: i64, width: i32): Result[bits.Read, DecodeError] {
-  return match (bits.read(input, at, width, input.len() as i64 * 8i64)) {
+  return match bits.read(input, at, width, input.len() as i64 * 8i64) {
     Ok(r) => Ok(r), Err(_) => Err(Truncated),
   };
 }
@@ -18,7 +18,7 @@ function field(input: [u8], at: i64, width: i32): Result[bits.Read, DecodeError]
 struct Code { counts: i32[], symbols: i32[] }
 
 function bit(input: [u8], at: i64): Result[i32, DecodeError] {
-  if (at >= input.len() as i64 * 8i64) {
+  if at >= input.len() as i64 * 8i64 {
     return Err(Truncated);
   }
   return Ok(input[(at / 8i64) as i32] as i32 >> (at % 8i64) as i32 & 1);
@@ -31,24 +31,24 @@ function build(lengths: i32[], end: i32): Result[Code, DecodeError] {
   let last = 0;
   for s in 0..end {
     let n = lengths[s];
-    if (n > 0) {
+    if n > 0 {
       counts = counts.with(n, counts[n] + 1);
       used += 1;
       last = s;
     }
   }
-  if (used == 0) {
+  if used == 0 {
     return Err(InvalidCode);
   }
-  if (used == 1) {
+  if used == 1 {
     return Ok(Code { counts: counts, symbols: [last] });
   }
   let symbols = __alloc_i32(used);
   let k = 0;
   for n in 1..16 {
-    if (counts[n] > 0) {
+    if counts[n] > 0 {
       for s in 0..last + 1 {
-        if (lengths[s] == n) {
+        if lengths[s] == n {
           symbols = symbols.with(k, s);
           k += 1;
         }
@@ -58,21 +58,21 @@ function build(lengths: i32[], end: i32): Result[Code, DecodeError] {
   let open = 1;
   for n in 1..16 {
     open = open * 2 - counts[n];
-    if (open < 0) {
+    if open < 0 {
       return Err(InvalidCode);
     }
   }
-  if (open != 0) {
+  if open != 0 {
     return Err(InvalidCode);
   }
   return Ok(Code { counts: counts, symbols: symbols });
 }
 
 function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
-  if (c.symbols.len() == 1) {
+  if c.symbols.len() == 1 {
     return Ok((c.symbols[0], at));
   }
-  if (c.symbols.len() == 2) {
+  if c.symbols.len() == 2 {
     let choice = bit(input, at)?;
     return Ok((c.symbols[choice], at + 1i64));
   }
@@ -82,13 +82,13 @@ function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
   // A 15-bit code can span at most three bytes at an arbitrary bit offset.
   let pos = (at / 8i64) as i32;
   let remaining = input.len() - pos;
-  if (remaining <= 0) {
+  if remaining <= 0 {
     return Err(Truncated);
   }
   let window = input[pos] as i32;
-  if (remaining >= 3) {
+  if remaining >= 3 {
     window |= input[pos + 1] as i32 << 8 | input[pos + 2] as i32 << 16;
-  } else if (remaining == 2) {
+  } else if remaining == 2 {
     window |= input[pos + 1] as i32 << 8;
   }
   window >>= (at % 8i64) as i32;
@@ -96,9 +96,9 @@ function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
     code = code | window & 1;
     window >>= 1;
     let count = c.counts[n];
-    if (code - first < count) {
+    if code - first < count {
       let next = at + n as i64;
-      if (next > input.len() as i64 * 8i64) {
+      if next > input.len() as i64 * 8i64 {
         return Err(Truncated);
       }
       return Ok((c.symbols[index + code - first], next));
@@ -113,25 +113,25 @@ function read(input: [u8], c: Code, at: i64): Result[(i32, i64), DecodeError] {
 function simple_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeError] {
   let pair = field(input, at, 1)?;
   let wide = field(input, pair.next, 1)?;
-  let a = field(input, wide.next, if (wide.value == 0u64) { 1 } else { 8 })?;
+  let a = field(input, wide.next, if wide.value == 0u64 { 1 } else { 8 })?;
   let next = a.next;
   let first = a.value as i32;
   let second = alphabet;
-  if (pair.value == 1u64) {
+  if pair.value == 1u64 {
     let b = field(input, next, 8)?;
     second = b.value as i32;
     next = b.next;
   }
   // Simple codes ignore out-of-alphabet values and merge duplicates.
   // Two distinct symbols each take one bit, in ascending symbol order.
-  if (first >= alphabet) {
+  if first >= alphabet {
     first = second;
     second = alphabet;
   }
-  if (first >= alphabet) {
+  if first >= alphabet {
     return Err(InvalidCode);
   }
-  let symbols = if (second >= alphabet || second == first) { [first] } else if (first < second) { [first, second] } else { [second, first] };
+  let symbols = if second >= alphabet || second == first { [first] } else if first < second { [first, second] } else { [second, first] };
   return Ok((Code { counts: [], symbols: symbols }, next));
 }
 
@@ -150,10 +150,10 @@ function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
   let tokens = alphabet;
   let bounded = field(input, next, 1)?;
   next = bounded.next;
-  if (bounded.value == 1u64) {
+  if bounded.value == 1u64 {
     let w = field(input, next, 3)?;
     let m = field(input, w.next, 2 + 2 * (w.value as i32))?;
-    if (m.value + 2u64 > alphabet as u64) {
+    if m.value + 2u64 > alphabet as u64 {
       return Err(InvalidCode);
     }
     tokens = m.value as i32 + 2;
@@ -163,26 +163,26 @@ function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
   let symbol = 0;
   let previous = 8;
   let end = 0;
-  while (symbol < alphabet && tokens > 0) {
+  while symbol < alphabet && tokens > 0 {
     tokens -= 1;
     let (token, after) = read(input, lengths_code, next)?;
     next = after;
-    if (token < 16) {
-      if (token != 0) {
+    if token < 16 {
+      if token != 0 {
         lengths = lengths.with(symbol, token);
         previous = token;
         end = symbol + 1;
       }
       symbol += 1;
     } else {
-      let width = if (token == 16) { 2 } else if (token == 17) { 3 } else { 7 };
+      let width = if token == 16 { 2 } else if token == 17 { 3 } else { 7 };
       let r = field(input, next, width)?;
       next = r.next;
-      let repeat = r.value as i32 + (if (token == 18) { 11 } else { 3 });
-      if (symbol + repeat > alphabet) {
+      let repeat = r.value as i32 + (if token == 18 { 11 } else { 3 });
+      if symbol + repeat > alphabet {
         return Err(InvalidCode);
       }
-      if (token == 16) {
+      if token == 16 {
         end = symbol + repeat;
         for i in symbol..end {
           lengths = lengths.with(i, previous);
@@ -196,7 +196,7 @@ function normal_code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), D
 
 function code(input: [u8], at: i64, alphabet: i32): Result[(Code, i64), DecodeError] {
   let simple = field(input, at, 1)?;
-  if (simple.value == 1u64) {
+  if simple.value == 1u64 {
     return simple_code(input, simple.next, alphabet);
   }
   return normal_code(input, simple.next, alphabet);
@@ -206,7 +206,7 @@ struct Group { green: Code, red: Code, blue: Code, alpha: Code }
 
 function group(input: [u8], next: i64, flags_width: i32): Result[(Group, i64), DecodeError] {
   let flags = field(input, next, flags_width)?;
-  if (flags.value != 0u64) {
+  if flags.value != 0u64 {
     return Err(Unsupported);
   }
   let (green, g) = code(input, flags.next, 280)?;
@@ -220,7 +220,7 @@ function group(input: [u8], next: i64, flags_width: i32): Result[(Group, i64), D
 // A green symbol of 256 or more starts an LZ77 copy, which is not supported.
 function literal(input: [u8], codes: Group, at: i64): Result[(pixels.Pixel, i64), DecodeError] {
   let (g, after_g) = read(input, codes.green, at)?;
-  if (g >= 256) {
+  if g >= 256 {
     return Err(Unsupported);
   }
   let (r, after_r) = read(input, codes.red, after_g)?;
@@ -247,7 +247,7 @@ function read_palette(input: [u8], next: i64, restore_green: bool): Result[(pixe
     color = pixels.Pixel { r: add_channel(color.r, d.r), g: add_channel(color.g, d.g), b: add_channel(color.b, d.b), a: add_channel(color.a, d.a) };
     // Apply an earlier subtract-green transform after palette lookup by
     // restoring each entry once. The next delta still uses the coded color.
-    let entry = if (restore_green) { pixels.Pixel { ...color, r: add_channel(color.r, color.g), b: add_channel(color.b, color.g) } } else { color };
+    let entry = if restore_green { pixels.Pixel { ...color, r: add_channel(color.r, color.g), b: add_channel(color.b, color.g) } } else { color };
     entries = entries.append(entry);
   }
   return Ok((entries, at));
@@ -261,18 +261,18 @@ function copy_first_row(own data: u8[], row: i32, stride: i32): u8[] {
 }
 
 pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => bool): Result[pixels.Image, DecodeError] {
-  if (cancelled()) {
+  if cancelled() {
     return Err(Cancelled);
   }
   let signature = field(input, 0i64, 8)?;
-  if (signature.value != 47u64) {
+  if signature.value != 47u64 {
     return Err(Header);
   }
   let w = field(input, 8i64, 14)?;
   let h = field(input, w.next, 14)?;
   // The alpha hint is informational. The alpha tree supplies each value.
   let version = field(input, h.next + 1i64, 3)?;
-  if (version.value != 0u64) {
+  if version.value != 0u64 {
     return Err(Header);
   }
   let width = w.value as i32 + 1;
@@ -283,21 +283,21 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
   let next = version.next;
   let subtract_green = false;
   let palette: pixels.Pixel[] = [];
-  while (true) {
+  while true {
     let transform = field(input, next, 1)?;
     next = transform.next;
-    if (transform.value == 0u64) {
+    if transform.value == 0u64 {
       break;
     }
     let kind = field(input, next, 2)?;
     next = kind.next;
-    if (kind.value == 2u64) {
-      if (subtract_green) {
+    if kind.value == 2u64 {
+      if subtract_green {
         return Err(InvalidCode);
       }
       subtract_green = true;
-    } else if (kind.value == 3u64) {
-      if (palette.len() != 0) {
+    } else if kind.value == 3u64 {
+      if palette.len() != 0 {
         return Err(InvalidCode);
       }
       let (entries, after) = read_palette(input, next, subtract_green)?;
@@ -308,27 +308,27 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
     }
   }
   let (codes, start) = group(input, next, 2)?;
-  let packed = if (palette.len() == 0 || palette.len() > 16) { 1 } else if (palette.len() <= 2) { 8 } else if (palette.len() <= 4) { 4 } else { 2 };
+  let packed = if palette.len() == 0 || palette.len() > 16 { 1 } else if palette.len() <= 2 { 8 } else if palette.len() <= 4 { 4 } else { 2 };
   let index_bits = 8 / packed;
   let columns = (width + packed - 1) / packed;
   let data = __alloc_u8(layout.bytes);
   let constant_literal = codes.green.symbols.len() == 1 && codes.red.symbols.len() == 1 && codes.blue.symbols.len() == 1 && codes.alpha.symbols.len() == 1;
-  if (palette.len() == 0 && constant_literal) {
+  if palette.len() == 0 && constant_literal {
     // Each pixel reads zero bits, so fill the image with one color.
     let (p, _) = literal(input, codes, start)?;
-    if ((start + 7i64) / 8i64 < input.len() as i64) {
+    if (start + 7i64) / 8i64 < input.len() as i64 {
       return Err(Trailing);
     }
-    let delta: u8 = if (subtract_green) { p.g } else { 0 };
+    let delta: u8 = if subtract_green { p.g } else { 0 };
     let red = add_channel(p.r, delta);
     let blue = add_channel(p.b, delta);
     for y in 0..height {
-      if (cancelled()) {
+      if cancelled() {
         return Err(Cancelled);
       }
       let row = y * layout.stride;
       // A row of at least 32 bytes can use the bulk array copy.
-      if (y > 0 && layout.stride >= 32) {
+      if y > 0 && layout.stride >= 32 {
         data = copy_first_row(data, row, layout.stride);
         continue;
       }
@@ -341,33 +341,33 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
   }
   let at = start;
   for y in 0..height {
-    if (cancelled()) {
+    if cancelled() {
       return Err(Cancelled);
     }
     let row = y * layout.stride;
     // A singleton packed index consumes no bits. Each row expands identically,
     // including the transparent entries and any partial group at the end.
-    if (constant_literal && y > 0 && layout.stride >= 32) {
+    if constant_literal && y > 0 && layout.stride >= 32 {
       data = copy_first_row(data, row, layout.stride);
       continue;
     }
     for col in 0..columns {
       let (p, next) = literal(input, codes, at)?;
       at = next;
-      if (palette.len() == 0) {
-        let delta: u8 = if (subtract_green) { p.g } else { 0 };
+      if palette.len() == 0 {
+        let delta: u8 = if subtract_green { p.g } else { 0 };
         let i = row + col * 4;
         data = data.with(i, add_channel(p.r, delta)).with(i + 1, p.g);
         data = data.with(i + 2, add_channel(p.b, delta)).with(i + 3, p.a);
       } else {
         for sub in 0..packed {
           let x = col * packed + sub;
-          if (x >= width) {
+          if x >= width {
             break;
           }
           let idx = p.g as i32 >> sub * index_bits & (1 << index_bits) - 1;
           // Out-of-range indices retain the zero-initialized transparent black.
-          if (idx < palette.len()) {
+          if idx < palette.len() {
             let color = palette[idx];
             let i = row + x * 4;
             data = data.with(i, color.r).with(i + 1, color.g).with(i + 2, color.b).with(i + 3, color.a);
@@ -376,7 +376,7 @@ pub function decode_simple(input: [u8], limits: pixels.Limits, cancelled: () => 
       }
     }
   }
-  if ((at + 7i64) / 8i64 < input.len() as i64) {
+  if (at + 7i64) / 8i64 < input.len() as i64 {
     return Err(Trailing);
   }
   return Ok(pixels.Image { layout: layout, data: data });

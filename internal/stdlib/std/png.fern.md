@@ -81,7 +81,7 @@ pub enum EncodeError { InvalidDimensions, InvalidBufferLength, NoFrames }
 ```fern
 <<4 pub function (e: EncodeError) message(): string>>=
 pub function (e: EncodeError) message(): string {
-  match (e) {
+  match e {
     InvalidDimensions => {
       return "PNG dimensions are invalid or exceed the buffer limit";
     },
@@ -141,7 +141,7 @@ pub function encode_rgba8_with_options(width: i32, height: i32, pixels: [u8], op
 // The PNG of `pixels` with `bpp` bytes for each pixel: 3 for RGB and 4 for
 // RGBA.
 function encode(width: i32, height: i32, pixels: [u8], opts: Options, bpp: i32): Result[u8[], EncodeError] {
-  let data = match (image_data(width, height, pixels, opts, bpp)) {
+  let data = match image_data(width, height, pixels, opts, bpp) {
     Ok(d) => d,
     Err(e) => {
       return Err(e);
@@ -157,7 +157,7 @@ function signature_and_header(width: i32, height: i32, bpp: i32): u8[] {
   let header: u8[] = binary.append_u32_be([], width as u32);
   header = binary.append_u32_be(header, height as u32);
   let color_type: u8 = 2 as u8;
-  if (bpp == 4) {
+  if bpp == 4 {
     color_type = 6 as u8;
   }
   header = header.append(8 as u8).append(color_type).append(0 as u8).append(0 as u8).append(0 as u8);
@@ -166,22 +166,22 @@ function signature_and_header(width: i32, height: i32, bpp: i32): u8[] {
 
 // The zlib stream of the filtered rows of `pixels`.
 function image_data(width: i32, height: i32, pixels: [u8], opts: Options, bpp: i32): Result[u8[], EncodeError] {
-  if (width <= 0 || height <= 0 || width as i64 * (bpp as i64) + 1 > 2147483647) {
+  if width <= 0 || height <= 0 || width as i64 * (bpp as i64) + 1 > 2147483647 {
     return Err(InvalidDimensions);
   }
   let stride: i64 = width as i64 * (bpp as i64);
   let bytes: i64 = (stride + 1) * (height as i64);
-  if (bytes > 2147483647) {
+  if bytes > 2147483647 {
     return Err(InvalidDimensions);
   }
-  if (pixels.len() as i64 != stride * (height as i64)) {
+  if pixels.len() as i64 != stride * (height as i64) {
     return Err(InvalidBufferLength);
   }
   let rows: u8[] = __alloc_u8(bytes as i32);
   let row = 0;
-  while (row < height) {
+  while row < height {
     let filter: i32 = filter_id(opts.filter);
-    if (filter == 5) {
+    if filter == 5 {
       filter = best_filter(pixels, row * (stride as i32), stride as i32, bpp);
     }
     rows = rows.with(row * (stride as i32 + 1), filter as u8);
@@ -189,7 +189,7 @@ function image_data(width: i32, height: i32, pixels: [u8], opts: Options, bpp: i
     row += 1;
   }
   let payload: u8[] = [];
-  match (opts.compression) {
+  match opts.compression {
     Compression.Balanced => {
       payload = deflate.deflate(rows);
     },
@@ -205,14 +205,14 @@ function image_data(width: i32, height: i32, pixels: [u8], opts: Options, bpp: i
 // The animated PNG of the frames, RGBA pixels each, which loops for ever.
 // Each frame shows for its delay in milliseconds, from 0 to 65535.
 pub function encode_animation_rgba8(width: i32, height: i32, frames: [u8[]], delays_ms: [i32], opts: Options): Result[u8[], EncodeError] {
-  if (frames.len() == 0 || delays_ms.len() != frames.len()) {
+  if frames.len() == 0 || delays_ms.len() != frames.len() {
     return Err(NoFrames);
   }
   let output = signature_and_header(width, height, 4);
   output = chunk(output, "acTL", binary.append_u32_be(binary.append_u32_be([], frames.len() as u32), 0 as u32));
   let sequence = 0;
   for i in 0..frames.len() {
-    let data = match (image_data(width, height, frames[i], opts, 4)) {
+    let data = match image_data(width, height, frames[i], opts, 4) {
       Ok(d) => d,
       Err(e) => {
         return Err(e);
@@ -220,7 +220,7 @@ pub function encode_animation_rgba8(width: i32, height: i32, frames: [u8[]], del
     };
     output = chunk(output, "fcTL", frame_control(sequence, width, height, delays_ms[i]));
     sequence += 1;
-    if (i == 0) {
+    if i == 0 {
       output = chunk(output, "IDAT", data);
     } else {
       output = chunk(output, "fdAT", binary.append_bytes(binary.append_u32_be([], sequence as u32), data));
@@ -233,7 +233,7 @@ pub function encode_animation_rgba8(width: i32, height: i32, frames: [u8[]], del
 // The fcTL of a frame that covers the image, with no disposal and no
 // blending.
 function frame_control(sequence: i32, width: i32, height: i32, delay_ms: i32): u8[] {
-  let delay = if (delay_ms < 0) { 0 } else if (delay_ms > 65535) { 65535 } else { delay_ms };
+  let delay = if delay_ms < 0 { 0 } else if delay_ms > 65535 { 65535 } else { delay_ms };
   let out: u8[] = binary.append_u32_be([], sequence as u32);
   out = binary.append_u32_be(binary.append_u32_be(out, width as u32), height as u32);
   out = binary.append_u32_be(binary.append_u32_be(out, 0 as u32), 0 as u32);
@@ -247,7 +247,7 @@ function frame_control(sequence: i32, width: i32, height: i32, delay_ms: i32): u
 ```fern
 <<7 function filter_id(filter: Filter): i32>>=
 function filter_id(filter: Filter): i32 {
-  match (filter) {
+  match filter {
     Filter.Unfiltered => {
       return 0;
     },
@@ -270,7 +270,7 @@ function filter_id(filter: Filter): i32 {
 }
 
 function absolute(value: i32): i32 {
-  if (value < 0) {
+  if value < 0 {
     return -value;
   }
   return value;
@@ -280,62 +280,62 @@ function predictor(pixels: [u8], start: i32, at: i32, stride: i32, filter: i32, 
   let left = 0;
   let up = 0;
   let corner = 0;
-  if (at >= bpp) {
+  if at >= bpp {
     left = pixels[start + at - bpp] as i32;
   }
-  if (start >= stride) {
+  if start >= stride {
     up = pixels[start + at - stride] as i32;
-    if (at >= bpp) {
+    if at >= bpp {
       corner = pixels[start + at - stride - bpp] as i32;
     }
   }
-  if (filter == 0) {
+  if filter == 0 {
     return 0;
   }
-  if (filter == 1) {
+  if filter == 1 {
     return left;
   }
-  if (filter == 2) {
+  if filter == 2 {
     return up;
   }
-  if (filter == 3) {
+  if filter == 3 {
     return (left + up) / 2;
   }
   let estimate: i32 = left + up - corner;
   let a: i32 = absolute(estimate - left);
   let b: i32 = absolute(estimate - up);
   let c: i32 = absolute(estimate - corner);
-  if (a <= b && a <= c) {
+  if a <= b && a <= c {
     return left;
   }
-  if (b <= c) {
+  if b <= c {
     return up;
   }
   return corner;
 }
 
 function write_row(own output: u8[], dest: i32, pixels: [u8], start: i32, stride: i32, filter: i32, bpp: i32): u8[] {
-  if (filter == 0 || filter == 2 && start == 0) {
+  if filter == 0 || filter == 2 && start == 0 {
     return __bytes_into(output, dest, pixels, start, stride);
   }
   let at = 0;
-  if (filter == 1) {
+  if filter == 1 {
     output = __bytes_into(output, dest, pixels, start, bpp);
     at = bpp;
-    while (at < stride) {
+    while at < stride {
       output = output.with(dest + at, (pixels[start + at] as i32 - pixels[start + at - bpp] as i32) as u8);
       at += 1;
     }
     return output;
   }
-  if (filter == 2) {
-    while (at < stride) {
+  if filter == 2 {
+    while at < stride {
       output = output.with(dest + at, (pixels[start + at] as i32 - pixels[start + at - stride] as i32) as u8);
       at += 1;
     }
     return output;
   }
-  while (at < stride) {
+  while at < stride {
     output = output.with(dest + at, (pixels[start + at] as i32 - predictor(pixels, start, at, stride, filter, bpp)) as u8);
     at += 1;
   }
@@ -346,18 +346,18 @@ function best_filter(pixels: [u8], start: i32, stride: i32, bpp: i32): i32 {
   let best = 0;
   let score: i64 = 9223372036854775807;
   let filter = 0;
-  while (filter <= 4 && score > 0) {
+  while filter <= 4 && score > 0 {
     let sum: i64 = 0;
     let at = 0;
-    while (at < stride && sum < score) {
+    while at < stride && sum < score {
       let difference: i32 = pixels[start + at] as i32 - predictor(pixels, start, at, stride, filter, bpp) & 255;
-      if (difference >= 128) {
+      if difference >= 128 {
         difference -= 256;
       }
       sum = sum + absolute(difference) as i64;
       at += 1;
     }
-    if (sum < score) {
+    if sum < score {
       score = sum;
       best = filter;
     }
@@ -384,7 +384,7 @@ A PNG file is a signature and a sequence of chunks. Each chunk has a length, a t
 pub enum DecodeError { NotPng, Truncated, BadChecksum, BadHeader, Interlaced, TooLarge, BadData }
 
 pub function (e: DecodeError) message(): string {
-  return match (e) {
+  return match e {
     NotPng => "the data does not start with the signature of a PNG file",
     Truncated => "the PNG data stops in a chunk, or has no image data",
     BadChecksum => "a chunk of the PNG has a checksum that fails",
@@ -426,20 +426,20 @@ const SAMPLES: i32[] = [1, 0, 3, 1, 2, 0, 4];
 // The number of samples of a pixel of the color type `color`, or 0 for a
 // color type with a bit depth `depth` that PNG does not have.
 function samples(color: i32, depth: i32): i32 {
-  if (color < 0 || color > 6) {
+  if color < 0 || color > 6 {
     return 0;
   }
   let low = depth == 1 || depth == 2 || depth == 4;
-  let known = if (color == 0) { low || depth == 8 || depth == 16 } else if (color == 3) { low || depth == 8 } else { depth == 8 || depth == 16 };
-  return if (known) { SAMPLES[color] } else { 0 };
+  let known = if color == 0 { low || depth == 8 || depth == 16 } else if color == 3 { low || depth == 8 } else { depth == 8 || depth == 16 };
+  return if known { SAMPLES[color] } else { 0 };
 }
 
 function has_signature(b: [u8]): bool {
-  if (b.len() < 8) {
+  if b.len() < 8 {
     return false;
   }
   for i in 0..8 {
-    if (b[i] != SIGNATURE[i]) {
+    if b[i] != SIGNATURE[i] {
       return false;
     }
   }
@@ -450,15 +450,15 @@ function has_signature(b: [u8]): bool {
 // and its checksum is correct.
 function chunk_len(b: [u8], at: i32): Result[i32, DecodeError] {
   let n = b.len();
-  if (at + 12 > n) {
+  if at + 12 > n {
     return Err(Truncated);
   }
   let size = be32(b, at);
-  if (size > (n - at - 12) as i64) {
+  if size > (n - at - 12) as i64 {
     return Err(Truncated);
   }
   let end = at + 8 + size as i32;
-  if (crc32.new().update(b[at + 4:end]).finish() as i64 != be32(b, end)) {
+  if crc32.new().update(b[at + 4:end]).finish() as i64 != be32(b, end) {
     return Err(BadChecksum);
   }
   return Ok(size as i32);
@@ -466,19 +466,19 @@ function chunk_len(b: [u8], at: i32): Result[i32, DecodeError] {
 
 // `parts` with the fields of the IHDR chunk, whose data is at `data`.
 function with_header(parts: Parts, b: [u8], data: i32, len: i32, max_pixels: i32): Result[Parts, DecodeError] {
-  if (len != 13) {
+  if len != 13 {
     return Err(BadHeader);
   }
   let (w, h) = (be32(b, data), be32(b, data + 4));
   let (depth, color) = (b[data + 8] as i32, b[data + 9] as i32);
   let sized = w > 0i64 && h > 0i64 && w <= 2147483647i64 && h <= 2147483647i64;
-  if (!sized || samples(color, depth) == 0 || b[data + 10] != 0u8 || b[data + 11] != 0u8 || b[data + 12] > 1u8) {
+  if !sized || samples(color, depth) == 0 || b[data + 10] != 0u8 || b[data + 11] != 0u8 || b[data + 12] > 1u8 {
     return Err(BadHeader);
   }
-  if (b[data + 12] == 1u8) {
+  if b[data + 12] == 1u8 {
     return Err(Interlaced);
   }
-  if (w * h > max_pixels as i64) {
+  if w * h > max_pixels as i64 {
     return Err(TooLarge);
   }
   return Ok(Parts { ...parts, width: w as i32, height: h as i32, depth: depth, color: color });
@@ -487,16 +487,16 @@ function with_header(parts: Parts, b: [u8], data: i32, len: i32, max_pixels: i32
 // `parts` with the data of the chunk at `at`, for a chunk after IHDR.
 function with_chunk(parts: Parts, b: [u8], at: i32, len: i32): Result[Parts, DecodeError] {
   let data = at + 8;
-  if (is_chunk(b, at + 4, "PLTE")) {
-    if (len % 3 != 0 || len > 768) {
+  if is_chunk(b, at + 4, "PLTE") {
+    if len % 3 != 0 || len > 768 {
       return Err(BadHeader);
     }
     return Ok(Parts { ...parts, palette: taken(b, data, len) });
   }
-  if (is_chunk(b, at + 4, "tRNS")) {
+  if is_chunk(b, at + 4, "tRNS") {
     return Ok(Parts { ...parts, alpha: taken(b, data, len.min(256)) });
   }
-  if (is_chunk(b, at + 4, "IDAT")) {
+  if is_chunk(b, at + 4, "IDAT") {
     let rows = parts.rows;
     for i in 0..len {
       rows = rows.append(b[data + i]);
@@ -507,20 +507,20 @@ function with_chunk(parts: Parts, b: [u8], at: i32, len: i32): Result[Parts, Dec
 }
 
 function chunks(b: [u8], max_pixels: i32): Result[Parts, DecodeError] {
-  if (!has_signature(b)) {
+  if !has_signature(b) {
     return Err(NotPng);
   }
   let parts = Parts { width: 0, height: 0, depth: 0, color: 0, palette: [], alpha: [], rows: [] };
   let at = 8;
-  while (true) {
+  while true {
     let len = chunk_len(b, at)?;
     let first = at == 8;
-    if (first != is_chunk(b, at + 4, "IHDR")) {
+    if first != is_chunk(b, at + 4, "IHDR") {
       return Err(BadHeader);
     }
-    if (first) {
+    if first {
       parts = with_header(parts, b, at + 8, len, max_pixels)?;
-    } else if (is_chunk(b, at + 4, "IEND")) {
+    } else if is_chunk(b, at + 4, "IEND") {
       return Ok(parts);
     } else {
       parts = with_chunk(parts, b, at, len)?;
@@ -544,10 +544,10 @@ function unfiltered(own raw: u8[], height: i32, row: i32, step: i32): Result[u8[
   for y in 0..height {
     let at = y * (row + 1) + 1;
     let filter = out[at - 1] as i32;
-    if (filter > 4) {
+    if filter > 4 {
       return Err(BadData);
     }
-    if (filter == 0) {
+    if filter == 0 {
       continue;
     }
     for i in 0..row {
@@ -560,10 +560,10 @@ function unfiltered(own raw: u8[], height: i32, row: i32, step: i32): Result[u8[
 
 // The sample `k` of a row at `at`, with `depth` bits for each sample.
 function sample(raw: [u8], at: i32, k: i32, depth: i32): i32 {
-  if (depth == 8) {
+  if depth == 8 {
     return raw[at + k] as i32;
   }
-  if (depth == 16) {
+  if depth == 16 {
     return raw[at + 2 * k] as i32 << 8 | raw[at + 2 * k + 1] as i32;
   }
   let bit = k * depth;
@@ -572,10 +572,10 @@ function sample(raw: [u8], at: i32, k: i32, depth: i32): i32 {
 
 // The sample `v` of `depth` bits as a byte.
 function byte_of(v: i32, depth: i32): u8 {
-  if (depth == 16) {
+  if depth == 16 {
     return (v >> 8) as u8;
   }
-  if (depth == 8) {
+  if depth == 8 {
     return v as u8;
   }
   return (v * 255 / ((1 << depth) - 1)) as u8;
@@ -583,7 +583,7 @@ function byte_of(v: i32, depth: i32): u8 {
 
 // The value of 16 bits at `at` of the `tRNS` chunk `t`, or -1.
 function clear_at(t: [u8], at: i32): i32 {
-  if (at + 2 > t.len()) {
+  if at + 2 > t.len() {
     return -1;
   }
   return t[at] as i32 << 8 | t[at + 1] as i32;
@@ -594,7 +594,7 @@ function clear_at(t: [u8], at: i32): i32 {
 function with_gray(own out: u8[], p: Parts, raw: [u8], at: i32, k: i32): u8[] {
   let v = sample(raw, at, k, p.depth);
   let g = byte_of(v, p.depth);
-  let a = if (p.color == 4) { byte_of(sample(raw, at, k + 1, p.depth), p.depth) } else if (v == clear_at(p.alpha[:], 0)) { 0u8 } else { 255u8 };
+  let a = if p.color == 4 { byte_of(sample(raw, at, k + 1, p.depth), p.depth) } else if v == clear_at(p.alpha[:], 0) { 0u8 } else { 255u8 };
   return out.append(g).append(g).append(g).append(a);
 }
 
@@ -604,7 +604,7 @@ function with_rgb(own out: u8[], p: Parts, raw: [u8], at: i32, k: i32): u8[] {
   let (r, g, b) = (sample(raw, at, k, p.depth), sample(raw, at, k + 1, p.depth), sample(raw, at, k + 2, p.depth));
   let t = p.alpha[:];
   let clear = r == clear_at(t, 0) && g == clear_at(t, 2) && b == clear_at(t, 4);
-  let a = if (p.color == 6) { byte_of(sample(raw, at, k + 3, p.depth), p.depth) } else if (clear) { 0u8 } else { 255u8 };
+  let a = if p.color == 6 { byte_of(sample(raw, at, k + 3, p.depth), p.depth) } else if clear { 0u8 } else { 255u8 };
   return out.append(byte_of(r, p.depth)).append(byte_of(g, p.depth)).append(byte_of(b, p.depth)).append(a);
 }
 
@@ -615,16 +615,16 @@ function pixels_of(p: Parts, raw: [u8], row: i32, per: i32): Result[u8[], Decode
   for y in 0..p.height {
     let at = y * (row + 1) + 1;
     for x in 0..p.width {
-      if (p.color == 0 || p.color == 4) {
+      if p.color == 0 || p.color == 4 {
         out = with_gray(out, p, raw, at, x * per);
-      } else if (p.color != 3) {
+      } else if p.color != 3 {
         out = with_rgb(out, p, raw, at, x * per);
       } else {
         let v = sample(raw, at, x, p.depth);
-        if (3 * v + 2 >= p.palette.len()) {
+        if 3 * v + 2 >= p.palette.len() {
           return Err(BadData);
         }
-        let a = if (v < p.alpha.len()) { p.alpha[v] } else { 255u8 };
+        let a = if v < p.alpha.len() { p.alpha[v] } else { 255u8 };
         out = out.append(p.palette[3 * v]).append(p.palette[3 * v + 1]).append(p.palette[3 * v + 2]).append(a);
       }
     }
@@ -640,16 +640,16 @@ pub function decode_rgba8(bytes: [u8], max_pixels: i32): Result[Image, DecodeErr
   let per = samples(p.color, p.depth);
   let row = ((p.width as i64 * ((per * p.depth) as i64) + 7i64) / 8i64) as i32;
   let size = (row as i64 + 1i64) * (p.height as i64);
-  if (p.rows.len() == 0) {
+  if p.rows.len() == 0 {
     return Err(Truncated);
   }
-  if (size > 2147483647i64) {
+  if size > 2147483647i64 {
     return Err(TooLarge);
   }
   let Ok(packed) = deflate.zlib_decode(p.rows[:], size as i32) else {
     return Err(BadData);
   };
-  if (packed.len() as i64 != size) {
+  if packed.len() as i64 != size {
     return Err(BadData);
   }
   let raw = unfiltered(packed, p.height, row, (per * p.depth + 7) / 8)?;

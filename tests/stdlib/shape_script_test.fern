@@ -29,7 +29,7 @@ function fonts_of(data: string, tag: string): Option[(truetype.Font, truetype.Fo
   };
   let old = b;
   for i in 0..b.len() - 3 {
-    if (b[i] == tag[0] && b[i + 1] == tag[1] && b[i + 2] == tag[2] && b[i + 3] == tag[3]) {
+    if b[i] == tag[0] && b[i + 1] == tag[1] && b[i + 2] == tag[2] && b[i + 3] == tag[3] {
       old = old.with(i + 3, 48 as u8);
     }
   }
@@ -50,24 +50,24 @@ function differences(data: string, tag: string, cases: string, script: string): 
   let (shaper, old_shaper) = (shape.shaper(f, script), shape.shaper(g, script));
   for line in cases.split("\n") {
     let parts = line.split("\t");
-    if (parts.len() != 5) {
+    if parts.len() != 5 {
       continue;
     }
     count += 1;
-    let font = if (parts[0] == "old") { g } else { f };
+    let font = if parts[0] == "old" { g } else { f };
     let r = shape.shape(font, parts[1], script);
     let got = joined(r.glyphs) + " " + joined(r.clusters) + " " + places(r);
     let want = parts[2] + " " + parts[3] + " " + parts[4];
-    if (got != want) {
+    if got != want {
       out = out + parts[0] + " " + parts[1] + ": " + got + ", want " + want + "\n";
     }
-    let s = (if (parts[0] == "old") { old_shaper } else { shaper }).shape(parts[1]);
+    let s = (if parts[0] == "old" { old_shaper } else { shaper }).shape(parts[1]);
     let again = joined(s.glyphs) + " " + joined(s.clusters) + " " + places(s);
-    if (again != got) {
+    if again != got {
       out = out + parts[0] + " " + parts[1] + ": the shaper gives " + again + "\n";
     }
   }
-  return if (count == 0) { "no cases" } else { out };
+  return if count == 0 { "no cases" } else { out };
 }
 
 // Hebrew: right to left, with the mirrors of the brackets, the swap of a
@@ -181,7 +181,7 @@ function test_kern_table_flags(): test.TestOutcome {
   let cut = b;
   for i in 0..b[4] as i32 << 8 | b[5] as i32 {
     let r = 12 + 16 * i;
-    if (b[r] == 107u8 && b[r + 1] == 101u8 && b[r + 2] == 114u8 && b[r + 3] == 110u8) {
+    if b[r] == 107u8 && b[r + 1] == 101u8 && b[r + 2] == 114u8 && b[r + 3] == 110u8 {
       cut = cut.with(r + 12, 0u8).with(r + 13, 0u8).with(r + 14, 0u8).with(r + 15, 12u8);
     }
   }

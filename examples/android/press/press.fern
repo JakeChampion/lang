@@ -46,7 +46,7 @@ pub function animates(f: i32): bool {
 
 // The frames that an encoding of `format` takes, and their delays.
 function frames_for(p: Picked, format: i32): (draw.Image[], i32[]) {
-  if (animated(p) && animates(format)) {
+  if animated(p) && animates(format) {
     return (p.frames, p.delays);
   }
   return ([p.image], [0]);
@@ -137,7 +137,7 @@ const QUIET_TICKS: i32 = 2;
 const TICK_MS: i32 = 120;
 
 pub function wait(m: Model): i32 {
-  if (m.source.is_some() && m.done != m.generation && !m.busy) {
+  if m.source.is_some() && m.done != m.generation && !m.busy {
     return TICK_MS;
   }
   return -1;
@@ -151,7 +151,7 @@ function changed(own m: Model, s: Settings): Model {
 pub function update(own m0: Model, msg: Msg): own Model {
   let m = Model { ...m0, job: None, want: Nothing };
   let s = m.settings;
-  match (msg) {
+  match msg {
     Open => {
       return Model { ...m, want: Pick, note: "" };
     },
@@ -165,21 +165,21 @@ pub function update(own m0: Model, msg: Msg): own Model {
       return Model { ...m, source: None, output: None, shown: no_image(), generation: m.generation + 1, done: m.generation + 1, note: "" };
     },
     Format(f) => {
-      if (f == s.format) {
+      if f == s.format {
         return m;
       }
       return changed(m, Settings { ...s, format: f });
     },
     Quality(part) => {
       let q = 1 + (part * 99.0).round() as i32;
-      if (q == s.quality) {
+      if q == s.quality {
         return m;
       }
       return changed(m, Settings { ...s, quality: q });
     },
     Scale(part) => {
       let pct = 5 + (part * 19.0).round() as i32 * 5;
-      if (pct == s.scale) {
+      if pct == s.scale {
         return m;
       }
       return changed(m, Settings { ...s, scale: pct });
@@ -192,7 +192,7 @@ pub function update(own m0: Model, msg: Msg): own Model {
     },
     Colors(part) => {
       let n = 2 + (part * 254.0).round() as i32;
-      if (n == s.colors) {
+      if n == s.colors {
         return m;
       }
       return changed(m, Settings { ...s, colors: n });
@@ -207,16 +207,16 @@ pub function update(own m0: Model, msg: Msg): own Model {
       return ticked(m);
     },
     Encoded(generation, bytes, w, h, frames) => {
-      if (generation != m.generation) {
+      if generation != m.generation {
         return Model { ...m, busy: false };
       }
-      if (bytes.len() == 0) {
+      if bytes.len() == 0 {
         return Model { ...m, busy: false, done: generation, note: "Press could not encode the image." };
       }
       return Model { ...m, want: Preview(Output { format: s.format, bytes: bytes, width: w, height: h, frames: frames, preview: no_image() }) };
     },
     Resized(generation, frames, delays) => {
-      if (generation != m.generation) {
+      if generation != m.generation {
         return Model { ...m, busy: false };
       }
       return Model { ...m, want: Webp(generation, frames, delays) };
@@ -236,10 +236,10 @@ pub function update(own m0: Model, msg: Msg): own Model {
 // The state that asks for `want` when the output is for the settings, or
 // with a note while Press still makes it.
 function ready(own m: Model, want: Want): Model {
-  if (m.output.is_none()) {
+  if m.output.is_none() {
     return m;
   }
-  if (m.busy || m.done != m.generation) {
+  if m.busy || m.done != m.generation {
     return Model { ...m, note: "Press is still making the image. Try again when it is ready." };
   }
   return Model { ...m, want: want };
@@ -252,15 +252,15 @@ function ticked(own m: Model): Model {
   let Some(p) = m.source else {
     return m;
   };
-  if (m.busy || m.done == m.generation) {
+  if m.busy || m.done == m.generation {
     return m;
   }
-  if (m.quiet + 1 < QUIET_TICKS) {
+  if m.quiet + 1 < QUIET_TICKS {
     return Model { ...m, quiet: m.quiet + 1 };
   }
   let s = m.settings;
   let (frames, delays) = frames_for(p, s.format);
-  if (s.format == WEBP && s.scale == 100) {
+  if s.format == WEBP && s.scale == 100 {
     return Model { ...m, quiet: 0, busy: true, want: Webp(m.generation, frames, delays) };
   }
   return Model { ...m, quiet: 0, busy: true, job: Some(Job { generation: m.generation, frames: frames, delays: delays, settings: s, opaque: m.opaque }) };
@@ -283,10 +283,10 @@ pub function run_job(job: Job): Msg {
   for f in job.frames {
     frames = frames.append(pixels.resized(f, w, h));
   }
-  if (s.format == WEBP) {
+  if s.format == WEBP {
     return Resized(job.generation, frames, job.delays);
   }
-  if (frames.len() > 1) {
+  if frames.len() > 1 {
     return Encoded(job.generation, animation(frames, job.delays, s), w, h, frames.len());
   }
   return Encoded(job.generation, encoded(frames[0], s, job.opaque), w, h, 1);
@@ -300,7 +300,7 @@ pub function animation(frames: [draw.Image], delays: [i32], s: Settings): u8[] {
   }
   let w = frames[0].width;
   let h = frames[0].height;
-  let made = if (s.format == GIF) { gif.encode_frames(w, h, straight, delays, gif.Options { colors: s.colors, dither: s.dither }).ok() } else { png.encode_animation_rgba8(w, h, straight, delays, png_options()).ok() };
+  let made = if s.format == GIF { gif.encode_frames(w, h, straight, delays, gif.Options { colors: s.colors, dither: s.dither }).ok() } else { png.encode_animation_rgba8(w, h, straight, delays, png_options()).ok() };
   return made.unwrap_or([]);
 }
 
@@ -312,33 +312,33 @@ function png_options(): png.Options {
 // The file of `img` in a format that Fern encodes, or no bytes when the
 // encoder refuses it.
 pub function encoded(img: draw.Image, s: Settings, opaque: bool): u8[] {
-  if (s.format == QOI) {
-    let made = if (opaque) { qoi.encode_rgb8(img.width, img.height, pixels.rgb(img)) } else { qoi.encode_rgba8(img.width, img.height, pixels.unpremultiplied(img)) };
-    return match (made) {
+  if s.format == QOI {
+    let made = if opaque { qoi.encode_rgb8(img.width, img.height, pixels.rgb(img)) } else { qoi.encode_rgba8(img.width, img.height, pixels.unpremultiplied(img)) };
+    return match made {
       Ok(bytes) => bytes,
       Err(_) => [],
     };
   }
-  if (s.format == JXL) {
-    let made = if (opaque) { jxl.encode_rgb8(img.width, img.height, pixels.rgb(img)) } else { jxl.encode_rgba8(img.width, img.height, pixels.unpremultiplied(img)) };
+  if s.format == JXL {
+    let made = if opaque { jxl.encode_rgb8(img.width, img.height, pixels.rgb(img)) } else { jxl.encode_rgba8(img.width, img.height, pixels.unpremultiplied(img)) };
     return made.ok().unwrap_or([]);
   }
-  if (s.format == GIF) {
-    return match (gif.encode_rgba8(img.width, img.height, pixels.unpremultiplied(img), gif.Options { colors: s.colors, dither: s.dither })) {
+  if s.format == GIF {
+    return match gif.encode_rgba8(img.width, img.height, pixels.unpremultiplied(img), gif.Options { colors: s.colors, dither: s.dither }) {
       Ok(bytes) => bytes,
       Err(_) => [],
     };
   }
-  if (s.format == JPEG) {
-    let sub = if (s.full_chroma) { jpeg.S444 } else { jpeg.S420 };
+  if s.format == JPEG {
+    let sub = if s.full_chroma { jpeg.S444 } else { jpeg.S420 };
     let opts = jpeg.Options { quality: s.quality, subsampling: sub };
-    return match (jpeg.encode_rgba8(img.width, img.height, pixels.on_white(img), opts)) {
+    return match jpeg.encode_rgba8(img.width, img.height, pixels.on_white(img), opts) {
       Ok(bytes) => bytes,
       Err(_) => [],
     };
   }
-  let made = if (opaque) { png.encode_rgb8_with_options(img.width, img.height, pixels.rgb(img), png_options()) } else { png.encode_rgba8_with_options(img.width, img.height, pixels.unpremultiplied(img), png_options()) };
-  return match (made) {
+  let made = if opaque { png.encode_rgb8_with_options(img.width, img.height, pixels.rgb(img), png_options()) } else { png.encode_rgba8_with_options(img.width, img.height, pixels.unpremultiplied(img), png_options()) };
+  return match made {
     Ok(bytes) => bytes,
     Err(_) => [],
   };
@@ -350,7 +350,7 @@ function show(own m: Model): Model {
   let Some(p) = m.source else {
     return m;
   };
-  let shown = match (m.output) {
+  let shown = match m.output {
     Some(out) => pixels.compared(p.preview, out.preview, m.split),
     None => p.preview,
   };
@@ -359,12 +359,12 @@ function show(own m: Model): Model {
 
 // Does what the state asks of the phone, and gives the state after it.
 pub function effects(m: Model, d: Device): Model {
-  match (m.want) {
+  match m.want {
     Nothing => {
       return m;
     },
     Pick => {
-      if (!d.pick()) {
+      if !d.pick() {
         return Model { ...m, want: Nothing, note: "Android has no app to choose an image." };
       }
       return Model { ...m, want: Nothing };
@@ -388,7 +388,7 @@ pub function effects(m: Model, d: Device): Model {
       };
       let name = file_name(m, out.format);
       let saved = d.save(name, mime(out.format), folder(out.format), out.bytes);
-      let note = if (saved) { "Saved " + name + " to " + folder(out.format) + "." } else { "Press could not save the image." };
+      let note = if saved { "Saved " + name + " to " + folder(out.format) + "." } else { "Press could not save the image." };
       return Model { ...m, want: Nothing, note: note };
     },
     Send => {
@@ -396,7 +396,7 @@ pub function effects(m: Model, d: Device): Model {
         return Model { ...m, want: Nothing };
       };
       let shared = d.share(file_name(m, out.format), mime(out.format), folder(out.format), out.bytes);
-      return Model { ...m, want: Nothing, note: if (shared) { "" } else { "Press could not share the image." } };
+      return Model { ...m, want: Nothing, note: if shared { "" } else { "Press could not share the image." } };
     }
   }
 }
@@ -411,7 +411,7 @@ function webp_file(frames: [draw.Image], delays: [i32], s: Settings, d: Device):
     };
     stills = stills.append(bytes);
   }
-  if (stills.len() == 1) {
+  if stills.len() == 1 {
     return Some(stills[0]);
   }
   return webp.animate(frames[0].width, frames[0].height, stills, delays).ok();
@@ -428,21 +428,21 @@ pub function mime(f: i32): string {
 // The folder of a saved file: the gallery for a format that Android shows,
 // and the downloads for one that it does not.
 pub function folder(f: i32): string {
-  return if (f == QOI || f == JXL) { "Download/Press" } else { "Pictures/Press" };
+  return if f == QOI || f == JXL { "Download/Press" } else { "Pictures/Press" };
 }
 
 // The name of a file of `format`: the name of the image that the person
 // opened, with the extension of the format.
 pub function file_name(m: Model, format: i32): string {
-  let name = match (m.source) {
+  let name = match m.source {
     Some(p) => p.name,
     None => "",
   };
-  let stem = match (name.rsplit_once(".")) {
+  let stem = match name.rsplit_once(".") {
     Some((before, _)) => before,
     None => name,
   };
-  if (stem.len() == 0) {
+  if stem.len() == 0 {
     stem = "image";
   }
   return stem + "." + ["jpg", "webp", "png", "qoi", "gif", "jxl"][format];
@@ -450,32 +450,32 @@ pub function file_name(m: Model, format: i32): string {
 
 // A size of a file, in bytes, KB or MB of 1000.
 pub function size_text(n: i32): string {
-  if (n < 1000) {
+  if n < 1000 {
     return n.to_string() + " B";
   }
-  if (n < 100000) {
+  if n < 100000 {
     let tenths = (n + 50) / 100;
     return (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " KB";
   }
-  if (n < 1000000) {
+  if n < 1000000 {
     return ((n + 500) / 1000).to_string() + " KB";
   }
   let hundredths = (n + 5000) / 10000;
   let rest = hundredths % 100;
-  let pad = if (rest < 10) { "0" } else { "" };
+  let pad = if rest < 10 { "0" } else { "" };
   return (hundredths / 100).to_string() + "." + pad + rest.to_string() + " MB";
 }
 
 // How the size of the output compares with the size of the original.
 pub function change_text(before: i32, after: i32): string {
-  if (before <= 0) {
+  if before <= 0 {
     return "";
   }
   let pct = ((after as i64 - before as i64) * 100i64 / (before as i64)) as i32;
-  if (pct < 0) {
+  if pct < 0 {
     return (-pct).to_string() + "% smaller";
   }
-  if (pct > 0) {
+  if pct > 0 {
     return pct.to_string() + "% bigger";
   }
   return "the same size";
@@ -496,7 +496,7 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   }
   let actions = ui.row([ui.outlined_button("Share", Msg.Share), ui.button("Save", Msg.Save)]).spaced(12.0).justified(ui.END).padding_xy(16.0, 8.0).wide();
   let page: ui.El[Msg][] = [ui.app_bar(p.name, Some(Close), []), ui.column(body).spaced(12.0).padding_xy(16.0, 8.0).wide().scroll("settings").grow(1.0), actions];
-  if (m.note.len() > 0) {
+  if m.note.len() > 0 {
     page = page.append(ui.snackbar(m.note, "OK", Dismiss));
   }
   return ui.column(page).wide().tall();
@@ -508,7 +508,7 @@ function welcome(m: Model): ui.El[Msg] {
     ui.text("Open a photo, choose a format and a quality, and compare the result with the original before you save it. Nothing leaves the phone.").colored(ui.MUTED).wrapped(),
     ui.button("Open an image", Open),
   ];
-  if (m.note.len() > 0) {
+  if m.note.len() > 0 {
     kids = kids.append(ui.text(m.note).colored(ui.ERROR).wrapped());
   }
   return ui.column([ui.app_bar("Press", None, []), ui.column(kids).spaced(20.0).padding(24.0).wide()]).wide().tall();
@@ -521,7 +521,7 @@ function comparison(m: Model, p: Picked, s: ui.Screen): ui.El[Msg] {
   let aspect = p.preview.width as f64 / (p.preview.height.max(1) as f64);
   let h = (room / aspect).min(s.height() * 0.45);
   let w = h * aspect;
-  let after = match (m.output) {
+  let after = match m.output {
     Some(out) => format_name(out.format),
     None => "…",
   };
@@ -536,14 +536,14 @@ function label(t: string): ui.El[Msg] {
 
 function facts(m: Model, p: Picked): ui.El[Msg] {
   let original: ui.El[Msg] = ui.text("Original: " + size_text(p.bytes) + " · " + dims(p.image.width, p.image.height) + frames_text(p.frames.len())).colored(ui.MUTED);
-  let busy = if (m.busy || m.done != m.generation) { " · updating" } else { "" };
-  let result: ui.El[Msg] = match (m.output) {
+  let busy = if m.busy || m.done != m.generation { " · updating" } else { "" };
+  let result: ui.El[Msg] = match m.output {
     Some(out) => ui.text(output_name(out) + ": " + size_text(out.bytes.len()) + " · " + dims(out.width, out.height) + frames_text(out.frames) + " · " + change_text(p.bytes, out.bytes.len()) + busy).weighted(500),
     None => ui.text("Compressing…").weighted(500),
   };
   let lines = [result.wrapped(), original.wrapped()];
   if let Some(out) = m.output {
-    if (out.bytes.len() > p.bytes && m.done == m.generation) {
+    if out.bytes.len() > p.bytes && m.done == m.generation {
       lines = lines.append(ui.text("The result is bigger than the original. " + smaller_hint(m.settings)).colored(ui.ERROR).wrapped());
     }
   }
@@ -552,10 +552,10 @@ function facts(m: Model, p: Picked): ui.El[Msg] {
 
 // What makes the output of the settings `s` smaller.
 function smaller_hint(s: Settings): string {
-  if (s.format == JPEG || s.format == WEBP && !s.lossless) {
+  if s.format == JPEG || s.format == WEBP && !s.lossless {
     return "A lower quality or a smaller size makes it smaller.";
   }
-  if (s.format == GIF) {
+  if s.format == GIF {
     return "Fewer colours or a smaller size make it smaller.";
   }
   return "A smaller size, or JPEG or WebP, makes it smaller.";
@@ -563,41 +563,41 @@ function smaller_hint(s: Settings): string {
 
 // The count of the frames of an animation, or nothing for a still image.
 pub function frames_text(n: i32): string {
-  return if (n > 1) { " · " + n.to_string() + " frames" } else { "" };
+  return if n > 1 { " · " + n.to_string() + " frames" } else { "" };
 }
 
 // The name of the format of an output: an animated PNG is an APNG.
 pub function output_name(out: Output): string {
-  return if (out.format == PNG && out.frames > 1) { "APNG" } else { format_name(out.format) };
+  return if out.format == PNG && out.frames > 1 { "APNG" } else { format_name(out.format) };
 }
 
 // The sliders and the boxes of the format.
 function controls(m: Model, p: Picked): ui.El[Msg][] {
   let s = m.settings;
   let out: ui.El[Msg][] = [];
-  if (animated(p)) {
-    let note = if (animates(s.format)) { "Press keeps the " + p.frames.len().to_string() + " frames of the animation." } else { format_name(s.format) + " has no animation, so Press keeps the first frame." };
+  if animated(p) {
+    let note = if animates(s.format) { "Press keeps the " + p.frames.len().to_string() + " frames of the animation." } else { format_name(s.format) + " has no animation, so Press keeps the first frame." };
     out = out.append(ui.text(note).colored(ui.MUTED).wrapped());
   }
-  if (s.format == JPEG || s.format == WEBP && !s.lossless) {
+  if s.format == JPEG || s.format == WEBP && !s.lossless {
     out = out.append(named_slider("Quality", s.quality.to_string(), (s.quality - 1) as f64 / 99.0, (part: f64): Msg => Quality(part)));
   }
-  if (s.format == JPEG) {
+  if s.format == JPEG {
     out = out.append(ui.labelled_checkbox(s.full_chroma, "Keep all the colour detail (4:4:4)", FullChroma));
   }
-  if (s.format == WEBP) {
+  if s.format == WEBP {
     out = out.append(ui.labelled_checkbox(s.lossless, "Lossless", Lossless));
   }
-  if (s.format == PNG) {
+  if s.format == PNG {
     out = out.append(ui.text("PNG keeps each pixel. A smaller size makes the file smaller.").colored(ui.MUTED).wrapped());
   }
-  if (s.format == QOI) {
+  if s.format == QOI {
     out = out.append(ui.text("QOI keeps each pixel, and encodes and decodes fast. The gallery cannot show QOI, so Press saves it to Download/Press.").colored(ui.MUTED).wrapped());
   }
-  if (s.format == JXL) {
+  if s.format == JXL {
     out = out.append(ui.text("JPEG XL here keeps each pixel. The gallery cannot show JPEG XL, so Press saves it to Download/Press.").colored(ui.MUTED).wrapped());
   }
-  if (s.format == GIF) {
+  if s.format == GIF {
     out = out.append(named_slider("Colours", s.colors.to_string(), (s.colors - 2) as f64 / 254.0, (part: f64): Msg => Colors(part)));
     out = out.append(ui.labelled_checkbox(s.dither, "Dither", Dither));
   }
@@ -612,10 +612,10 @@ function named_slider(name: string, value: string, part: f64, slide: (f64) => Ms
 }
 
 pub function back(m: Model): Option[Msg] {
-  if (m.note.len() > 0 && m.source.is_some()) {
+  if m.note.len() > 0 && m.source.is_some() {
     return Some(Dismiss);
   }
-  if (m.source.is_some()) {
+  if m.source.is_some() {
     return Some(Close);
   }
   return None;

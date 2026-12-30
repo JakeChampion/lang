@@ -49,7 +49,7 @@ pub function state(instance: string): State {
   let hosts = [WorldHost { name: "commons", server: server, origin: "" }, WorldHost { name: "meadow", server: server, origin: "" }, WorldHost { name: "harbor", server: server, origin: "" }];
   let error = "";
   if let Some(config) = env("FERN_BLOCKYARD_WORLDS") {
-    match (json.decode_array[WorldHost](config)) {
+    match json.decode_array[WorldHost](config) {
       Ok(values) => {
         hosts = values;
       },
@@ -58,30 +58,30 @@ pub function state(instance: string): State {
       }
     }
   }
-  if (hosts.len() == 0 || hosts.len() > 8) {
+  if hosts.len() == 0 || hosts.len() > 8 {
     error = "The world directory needs one to eight worlds.";
   }
   let names: Map[string, bool] = map_new(8);
   for host in hosts {
-    if (!common.room_name(host.name) || names.contains(host.name) || host.server == "") {
+    if !common.room_name(host.name) || names.contains(host.name) || host.server == "" {
       error = "The world directory has an invalid or duplicate world.";
     }
-    if (host.server != server && !(host.origin.starts_with("https://") || host.origin.starts_with("http://"))) {
+    if host.server != server && !(host.origin.starts_with("https://") || host.origin.starts_with("http://")) {
       error = "A remote world needs an HTTP or HTTPS origin.";
     }
-    if (host.origin.contains("\n") || host.origin.contains("\r") || host.origin.contains("?") || host.origin.contains("#") || host.origin.ends_with("/")) {
+    if host.origin.contains("\n") || host.origin.contains("\r") || host.origin.contains("?") || host.origin.contains("#") || host.origin.ends_with("/") {
       error = "World origins must omit paths, queries, and trailing slashes.";
     }
     names = names.insert(host.name, true);
   }
-  if (error != "") {
+  if error != "" {
     eprint(error);
   }
   let folder = env("FERN_BLOCKYARD_DATA").unwrap_or("");
   let worlds: model.World[] = [];
-  if (error == "") {
+  if error == "" {
     for entry in hosts {
-      if (entry.server == server) {
+      if entry.server == server {
         worlds = worlds.append(load_world(folder, entry.name));
       }
     }
@@ -90,14 +90,14 @@ pub function state(instance: string): State {
 }
 
 function host(state: State, name: string): Result[WorldHost, http.HttpError] {
-  if (state.error != "") {
+  if state.error != "" {
     return Err(http.fail(503, "The world directory is unavailable."));
   }
-  if (!common.room_name(name)) {
+  if !common.room_name(name) {
     return Err(http.fail(400, "Invalid world name."));
   }
   for entry in state.hosts {
-    if (entry.name == name) {
+    if entry.name == name {
       return Ok(entry);
     }
   }
@@ -106,7 +106,7 @@ function host(state: State, name: string): Result[WorldHost, http.HttpError] {
 
 pub function destination(state: State, request: HttpRequest): Result[Option[string], http.HttpError] {
   let entry = host(state, common.query(request, "world", "commons"))?;
-  if (entry.server != state.server) {
+  if entry.server != state.server {
     return Ok(Some(f"{entry.origin}/blockyard/?world={entry.name}"));
   }
   return Ok(None);
@@ -114,12 +114,12 @@ pub function destination(state: State, request: HttpRequest): Result[Option[stri
 
 pub function world(state: State, name: string): Result[model.World, http.HttpError] {
   let entry = host(state, name)?;
-  if (entry.server != state.server) {
+  if entry.server != state.server {
     return Err(http.fail(421, "Open this world on its owning server."));
   }
   for value in state.worlds {
-    if (value.name == name) {
-      if (value.fault.get() != "") {
+    if value.name == name {
+      if value.fault.get() != "" {
         return Err(http.fail(503, "World storage is unavailable. The server must recover it before play resumes."));
       }
       return Ok(value);
@@ -129,7 +129,7 @@ pub function world(state: State, name: string): Result[model.World, http.HttpErr
 }
 
 function load_world(folder: string, name: string): model.World {
-  match (store.recover(folder, name)) {
+  match store.recover(folder, name) {
     Ok(recovered) => {
       let disk = store.store(folder, name, recovered.journal_bytes);
       return model.world(name, recovered.blocks, recovered.revision, (blocks: Map[i32, i32], changes: model.Change[], revision: i64): Result[(), string] => store.commit(disk, blocks, changes, revision));
@@ -205,7 +205,7 @@ pub function chunk(state: State, request: HttpRequest): Result[HttpResponse, htt
   let at = z * 32 + x;
   let revision = value.versions.get().get(at).unwrap_or(0 as i64);
   let etag = f"\"blockyard-1-{value.name}-{at}-{revision}\"";
-  if (request.headers.get("If-None-Match").unwrap_or("") == etag) {
+  if request.headers.get("If-None-Match").unwrap_or("") == etag {
     return Ok(http.text(304, "").with_header("ETag", etag));
   }
   let blocks = value.chunks.get().get(at).unwrap_or([] as (i32, i32)[]) |> array.map((entry: (i32, i32)): Block => Block { at: entry.0, material: entry.1 });
@@ -259,15 +259,15 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
     },
     message: (connection: websocket.Conn, message: websocket.Message): () => {
       let started = clock.monotonic_nanos();
-      match (message) {
+      match message {
         Binary(bytes) => {
-          if (bytes.len() != 16) {
+          if bytes.len() != 16 {
             connection.close(1008, "Send a sixteen-byte control or block packet.");
             return;
           }
-          match (bytes[0]) {
+          match bytes[0] {
             1 => {
-              match (model.control(value, seat, bytes, started)) {
+              match model.control(value, seat, bytes, started) {
                 Ok(seq) => {
                   if let websocket.Dropped = connection.send_binary(model.acknowledgement(seq, started)) {
                     connection.close(1013, "Cannot receive input acknowledgements.");
@@ -284,7 +284,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
               }
             },
             3 => {
-              match (model.travel(value, seat, bytes, started)) {
+              match model.travel(value, seat, bytes, started) {
                 Ok(player) => {
                   let result = connection.send_text(Travel { kind: "travel", seq: player.seq, x: player.x, y: player.y, z: player.z }.to_json());
                 },
@@ -310,41 +310,41 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
     },
   };
   let options = websocket.Options { ...websocket.options(), compression: false, max_message: 16, backpressure: 131072, max_backpressure: 262144 };
-  match (websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): () => {
-    while (alive.get() && !async.task_cancelled()) {
-      if (!opened.get()) {
+  match websocket.accept_with_push(request, options, handlers, (connection: websocket.Conn): () => {
+    while alive.get() && !async.task_cancelled() {
+      if !opened.get() {
         let waited = async.wait_any([] as i32[], Some(clock.instant().add(time.duration_millis(1))));
         continue;
       }
       let now = clock.monotonic_nanos();
-      if (!model.owns(value, seat) || now - value.players.get()[seat.at].seen > 60000000000) {
+      if !model.owns(value, seat) || now - value.players.get()[seat.at].seen > 60000000000 {
         connection.close(1001, "Participant inactive.");
         let result = connection.flush();
         break;
       }
       model.advance(value, now);
-      if (value.fault.get() != "") {
+      if value.fault.get() != "" {
         connection.close(1011, "World storage is unavailable.");
         let result = connection.flush();
         break;
       }
       let player = value.players.get()[seat.at];
-      if (sent.get() != value.tick.get()) {
+      if sent.get() != value.tick.get() {
         if let websocket.Dropped = connection.send_binary(model.packet(value, model.sector(player))) {
           connection.close(1013, "Cannot receive world snapshots.");
           break;
         }
         sent.set(value.tick.get());
       }
-      if (cursor.get() != value.serial.get()) {
+      if cursor.get() != value.serial.get() {
         let history = value.history.get();
         let at = model.event_start(history, cursor.get());
-        while (at < history.len()) {
+        while at < history.len() {
           let event = history[at];
-          if (event.lease == seat.key && event.error != "") {
+          if event.lease == seat.key && event.error != "" {
             rejected(connection, event.change.nonce, event.error);
           }
-          if (event.lease == seat.key && event.error == "" && !model.visible(event.change, model.sector(player))) {
+          if event.lease == seat.key && event.error == "" && !model.visible(event.change, model.sector(player)) {
             let receipt = Receipt { kind: "receipt", nonce: event.change.nonce }.to_json();
             if let websocket.Dropped = connection.send_text(receipt) {
               connection.close(1013, "Cannot receive block results.");
@@ -366,7 +366,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
     }
     alive.set(false);
     model.release(value, seat);
-  })) {
+  }) {
     Ok(response) => {
       return Ok(response);
     },

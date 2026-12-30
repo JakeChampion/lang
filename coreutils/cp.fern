@@ -237,10 +237,10 @@ function scan_new(): Scan {
 function scan_options(argv: string[]): (Scan, string[]) {
   let s = scan_new();
   let g = gnu.getopt_new(argv, option_table(), "cp", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
         s = apply_option(s, m);
       },
@@ -254,120 +254,120 @@ function scan_options(argv: string[]): (Scan, string[]) {
 
 function apply_option(s: Scan, m: gnu.OptMatch): Scan {
   let c = s.cfg;
-  if (m.id == opt_archive()) {
+  if m.id == opt_archive() {
     return Scan { ...s, cfg: copy.Cfg { ...c, recursive: true, deref: copy.deref_never(), attrs: copy.attrs_all() }, deref_given: true };
   }
-  if (m.id == opt_attributes_only()) {
+  if m.id == opt_attributes_only() {
     return Scan { ...s, cfg: copy.Cfg { ...c, attributes_only: true } };
   }
-  if (m.id == opt_backup()) {
-    if (m.has_value) {
+  if m.id == opt_backup() {
+    if m.has_value {
       return Scan { ...s, cfg: copy.Cfg { ...c, backups: true }, backup_given: true, control_given: true, control_text: m.value };
     }
     return Scan { ...s, cfg: copy.Cfg { ...c, backups: true }, backup_given: true };
   }
-  if (m.id == opt_backup_short()) {
+  if m.id == opt_backup_short() {
     return Scan { ...s, cfg: copy.Cfg { ...c, backups: true }, backup_given: true };
   }
-  if (m.id == opt_copy_contents()) {
+  if m.id == opt_copy_contents() {
     return Scan { ...s, cfg: copy.Cfg { ...c, copy_contents: true } };
   }
-  if (m.id == opt_context()) {
-    if (m.has_value) {
+  if m.id == opt_context() {
+    if m.has_value {
       return Scan { ...s, warn_context: true };
     }
     return s;
   }
-  if (m.id == opt_debug()) {
+  if m.id == opt_debug() {
     return Scan { ...s, cfg: copy.Cfg { ...c, debug: true, verbose: true } };
   }
-  if (m.id == opt_dereference()) {
+  if m.id == opt_dereference() {
     return Scan { ...s, cfg: copy.Cfg { ...c, deref: copy.deref_always() }, deref_given: true };
   }
-  if (m.id == opt_force()) {
+  if m.id == opt_force() {
     return Scan { ...s, cfg: copy.Cfg { ...c, force: true } };
   }
-  if (m.id == opt_interactive()) {
+  if m.id == opt_interactive() {
     return Scan { ...s, cfg: copy.Cfg { ...c, ask: copy.ask_prompt(), update: copy.update_all() } };
   }
-  if (m.id == opt_link()) {
+  if m.id == opt_link() {
     return Scan { ...s, cfg: copy.Cfg { ...c, hard_link: true } };
   }
-  if (m.id == opt_no_clobber()) {
+  if m.id == opt_no_clobber() {
     return Scan { ...s, cfg: copy.Cfg { ...c, ask: copy.ask_never() } };
   }
-  if (m.id == opt_no_dereference()) {
+  if m.id == opt_no_dereference() {
     return Scan { ...s, cfg: copy.Cfg { ...c, deref: copy.deref_never() }, deref_given: true };
   }
-  if (m.id == opt_no_deref_links()) {
+  if m.id == opt_no_deref_links() {
     return Scan { ...s, cfg: copy.Cfg { ...c, deref: copy.deref_never(), attrs: copy.attrs_set(c.attrs, 3, true) }, deref_given: true };
   }
-  if (m.id == opt_deref_cmdline()) {
+  if m.id == opt_deref_cmdline() {
     return Scan { ...s, cfg: copy.Cfg { ...c, deref: copy.deref_cmdline() }, deref_given: true };
   }
-  if (m.id == opt_no_preserve()) {
+  if m.id == opt_no_preserve() {
     return Scan { ...s, cfg: copy.Cfg { ...c, attrs: apply_attr_list(c.attrs, m.value, false, "--no-preserve") } };
   }
-  if (m.id == opt_no_target_directory()) {
+  if m.id == opt_no_target_directory() {
     return Scan { ...s, no_target_dir: true };
   }
-  if (m.id == opt_one_file_system()) {
+  if m.id == opt_one_file_system() {
     return Scan { ...s, cfg: copy.Cfg { ...c, one_fs: true } };
   }
-  if (m.id == opt_parents()) {
+  if m.id == opt_parents() {
     return Scan { ...s, parents: true };
   }
-  if (m.id == opt_preserve()) {
-    if (m.has_value) {
+  if m.id == opt_preserve() {
+    if m.has_value {
       return Scan { ...s, cfg: copy.Cfg { ...c, attrs: apply_attr_list(c.attrs, m.value, true, "--preserve") } };
     }
     return Scan { ...s, cfg: copy.Cfg { ...c, attrs: copy.attrs_p() } };
   }
-  if (m.id == opt_preserve_short()) {
+  if m.id == opt_preserve_short() {
     return Scan { ...s, cfg: copy.Cfg { ...c, attrs: copy.attrs_p() } };
   }
-  if (m.id == opt_recursive() || m.id == opt_recursive_upper()) {
+  if m.id == opt_recursive() || m.id == opt_recursive_upper() {
     return Scan { ...s, cfg: copy.Cfg { ...c, recursive: true } };
   }
-  if (m.id == opt_remove_destination()) {
+  if m.id == opt_remove_destination() {
     return Scan { ...s, cfg: copy.Cfg { ...c, remove_destination: true } };
   }
-  if (m.id == opt_reflink()) {
-    if (m.has_value) {
+  if m.id == opt_reflink() {
+    if m.has_value {
       return Scan { ...s, cfg: copy.Cfg { ...c, reflink: gnu.argmatch_valued(m.value, copy.reflink_names(), copy.reflink_values(), "--reflink") } };
     }
     return Scan { ...s, cfg: copy.Cfg { ...c, reflink: copy.reflink_always() } };
   }
-  if (m.id == opt_sparse()) {
+  if m.id == opt_sparse() {
     return Scan { ...s, cfg: copy.Cfg { ...c, sparse: gnu.argmatch_valued(m.value, copy.sparse_names(), copy.sparse_values(), "--sparse") } };
   }
-  if (m.id == opt_strip_trailing_slashes()) {
+  if m.id == opt_strip_trailing_slashes() {
     return Scan { ...s, strip: true };
   }
-  if (m.id == opt_suffix()) {
+  if m.id == opt_suffix() {
     let suf = c.suffix;
-    if (gnu.usable_suffix(m.value)) {
+    if gnu.usable_suffix(m.value) {
       suf = m.value;
     }
     return Scan { ...s, cfg: copy.Cfg { ...c, backups: true, suffix: suf }, backup_given: true, suffix_given: true };
   }
-  if (m.id == opt_symbolic_link()) {
+  if m.id == opt_symbolic_link() {
     return Scan { ...s, cfg: copy.Cfg { ...c, sym_link: true } };
   }
-  if (m.id == opt_target_directory()) {
-    if (s.have_target_dir) {
+  if m.id == opt_target_directory() {
+    if s.have_target_dir {
       gnu.error("multiple target directories specified");
       exit(1);
     }
     return Scan { ...s, target_dir: m.value, have_target_dir: true };
   }
-  if (m.id == opt_update()) {
-    if (m.has_value) {
+  if m.id == opt_update() {
+    if m.has_value {
       return Scan { ...s, cfg: copy.Cfg { ...c, update: gnu.argmatch_valued(m.value, copy.update_names(), copy.update_values(), "--update") } };
     }
     return Scan { ...s, cfg: copy.Cfg { ...c, update: copy.update_older() } };
   }
-  if (m.id == opt_update_short()) {
+  if m.id == opt_update_short() {
     return Scan { ...s, cfg: copy.Cfg { ...c, update: copy.update_older() } };
   }
   return Scan { ...s, cfg: copy.Cfg { ...c, verbose: true } };
@@ -377,8 +377,8 @@ function apply_attr_list(a: copy.Attrs, list: string, on: bool, option: string):
   let out = a;
   let start = 0;
   let i = 0;
-  while (i <= list.len()) {
-    if (i == list.len() || list[i] as i32 == 44) {
+  while i <= list.len() {
+    if i == list.len() || list[i] as i32 == 44 {
       let word = slice_unchecked(list, start, i) + "";
       out = copy.attrs_set(out, gnu.argmatch(word, copy.attr_names(), option), on);
       start = i + 1;
@@ -390,13 +390,13 @@ function apply_attr_list(a: copy.Attrs, list: string, on: bool, option: string):
 
 function from_environment(s: Scan): copy.Cfg {
   let c = s.cfg;
-  if (!c.backups) {
+  if !c.backups {
     return c;
   }
-  if (!s.suffix_given) {
-    match (env("SIMPLE_BACKUP_SUFFIX")) {
+  if !s.suffix_given {
+    match env("SIMPLE_BACKUP_SUFFIX") {
       Some(v) => {
-        if (gnu.usable_suffix(v)) {
+        if gnu.usable_suffix(v) {
           c = copy.Cfg { ...c, suffix: v };
         }
       },
@@ -404,34 +404,34 @@ function from_environment(s: Scan): copy.Cfg {
     }
   }
   let control = gnu.backup_existing();
-  if (s.control_given) {
-    if (s.control_text.len() > 0) {
+  if s.control_given {
+    if s.control_text.len() > 0 {
       control = gnu.argmatch_valued(s.control_text, gnu.backup_names(), gnu.backup_values(), "backup type");
     }
   } else {
-    match (env("VERSION_CONTROL")) {
+    match env("VERSION_CONTROL") {
       Some(v) => {
-        if (v.len() > 0) {
+        if v.len() > 0 {
           control = gnu.argmatch_valued(v, gnu.backup_names(), gnu.backup_values(), "$VERSION_CONTROL");
         }
       },
       None => {}
     }
   }
-  if (control == gnu.backup_none()) {
+  if control == gnu.backup_none() {
     return copy.Cfg { ...c, backups: false, control: control };
   }
   return copy.Cfg { ...c, control: control };
 }
 
 function require_directory(what: string, dir: string): () {
-  match (stat(dir)) {
+  match stat(dir) {
     Err(e) => {
       gnu.error(what + " " + gnu.quotea(dir) + ": " + gnu.io_error_text(e));
       exit(1);
     },
     Ok(st) => {
-      if (!st.is_dir) {
+      if !st.is_dir {
         gnu.error(what + " " + gnu.quotea(dir) + ": Not a directory");
         exit(1);
       }
@@ -440,7 +440,7 @@ function require_directory(what: string, dir: string): () {
 }
 
 function stripped(s: Scan, operand: string): string {
-  if (s.strip) {
+  if s.strip {
     return gnu.strip_slashes(operand);
   }
   return operand;
@@ -452,34 +452,34 @@ pub function main(): i32 {
   let operands = scanned.1;
 
   let least = 2;
-  if (s.have_target_dir) {
+  if s.have_target_dir {
     least = 1;
   }
-  if (operands.len() < least) {
-    if (operands.len() == 0) {
+  if operands.len() < least {
+    if operands.len() == 0 {
       gnu.die_usage("missing file operand", 1);
     }
     gnu.die_usage("missing destination file operand after " + gnu.quotea(operands[0]), 1);
   }
-  if (s.have_target_dir && s.no_target_dir) {
+  if s.have_target_dir && s.no_target_dir {
     gnu.error("cannot combine --target-directory (-t) and --no-target-directory (-T)");
     return 1;
   }
-  if (s.warn_context) {
+  if s.warn_context {
     gnu.error("warning: ignoring --context; it requires an SELinux-enabled kernel");
   }
   let cfg = from_environment(s);
-  if (cfg.reflink == copy.reflink_auto() && cfg.sparse == copy.sparse_never()) {
+  if cfg.reflink == copy.reflink_auto() && cfg.sparse == copy.sparse_never() {
     cfg = copy.Cfg { ...cfg, reflink: copy.reflink_never() };
   }
-  if (cfg.ask == copy.ask_never()) {
+  if cfg.ask == copy.ask_never() {
     cfg = copy.Cfg { ...cfg, update: copy.update_none() };
   }
-  if (s.backup_given && copy.update_skips(cfg.update)) {
+  if s.backup_given && copy.update_skips(cfg.update) {
     gnu.die_usage("--backup is mutually exclusive with -n or --update=none-fail", 1);
   }
-  if (!s.deref_given) {
-    if (cfg.recursive) {
+  if !s.deref_given {
+    if cfg.recursive {
       cfg = copy.Cfg { ...cfg, deref: copy.deref_never() };
     } else {
       cfg = copy.Cfg { ...cfg, deref: copy.deref_always() };
@@ -487,24 +487,24 @@ pub function main(): i32 {
   }
 
   let st = copy.state_new(gnu.out_new());
-  if (s.have_target_dir) {
+  if s.have_target_dir {
     require_directory("target directory", s.target_dir);
     st = copy_into(cfg, s, st, operands, operands.len(), s.target_dir);
     return finish(st);
   }
-  if (s.no_target_dir) {
-    if (operands.len() > 2) {
+  if s.no_target_dir {
+    if operands.len() > 2 {
       gnu.die_usage("extra operand " + gnu.quotea(operands[2]), 1);
     }
-    if (s.parents && !is_directory(operands[1])) {
+    if s.parents && !is_directory(operands[1]) {
       gnu.die_usage("with --parents, the destination must be a directory", 1);
     }
     st = copy.copy_one(cfg, st, operands[0], operands[1], true);
     return finish(st);
   }
-  if (operands.len() == 2) {
+  if operands.len() == 2 {
     let dest = operands[1];
-    if (s.parents || is_directory(dest)) {
+    if s.parents || is_directory(dest) {
       st = copy_into(cfg, s, st, operands, 1, dest);
       return finish(st);
     }
@@ -518,7 +518,7 @@ pub function main(): i32 {
 }
 
 function is_directory(path: string): bool {
-  match (stat(path)) {
+  match stat(path) {
     Ok(st) => {
       return st.is_dir;
     },
@@ -530,13 +530,13 @@ function is_directory(path: string): bool {
 
 function copy_into(cfg: copy.Cfg, s: Scan, st0: copy.State, operands: string[], count: i32, dir: string): copy.State {
   let st = st0;
-  if (s.parents && !is_directory(dir)) {
+  if s.parents && !is_directory(dir) {
     gnu.die_usage("with --parents, the destination must be a directory", 1);
   }
   let i = 0;
-  while (i < count) {
+  while i < count {
     let src = stripped(s, operands[i]);
-    if (s.parents) {
+    if s.parents {
       st = copy_with_parents(cfg, st, src, dir);
     } else {
       st = copy.copy_one(cfg, st, src, gnu.join_path(dir, gnu.base_name(src)), true);
@@ -549,10 +549,10 @@ function copy_into(cfg: copy.Cfg, s: Scan, st0: copy.State, operands: string[], 
 function copy_with_parents(cfg: copy.Cfg, st0: copy.State, src: string, dir: string): copy.State {
   let st = st0;
   let i = 0;
-  while (i < src.len()) {
-    if (src[i] as i32 == 47) {
+  while i < src.len() {
+    if src[i] as i32 == 47 {
       let prefix = slice_unchecked(src, 0, i) + "";
-      if (prefix.len() > 0) {
+      if prefix.len() > 0 {
         st = make_parent(cfg, st, prefix, gnu.join_path(dir, prefix));
       }
     }
@@ -563,19 +563,19 @@ function copy_with_parents(cfg: copy.Cfg, st0: copy.State, src: string, dir: str
 
 function make_parent(cfg: copy.Cfg, st0: copy.State, src: string, dest: string): copy.State {
   let st = st0;
-  if (is_directory(dest)) {
+  if is_directory(dest) {
     return st;
   }
   let perm = 493;
-  match (stat(src)) {
+  match stat(src) {
     Ok(info) => {
       perm = (info.mode % 4096) as i32;
     },
     Err(_) => {}
   }
-  match (create_dir(dest, perm)) {
+  match create_dir(dest, perm) {
     Ok(_) => {
-      if (cfg.verbose) {
+      if cfg.verbose {
         return copy.State { ...st, out: gnu.put(st.out, src + " -> " + dest + "\n") };
       }
       return st;

@@ -40,7 +40,7 @@ function test_split_yields_four_parts(): test.TestOutcome {
 }
 
 function test_index_of_hit(): test.TestOutcome {
-  match ("hello world".index_of("world")) {
+  match "hello world".index_of("world") {
     Some(i) => {
       return test.assert_eq(i, 6);
     },
@@ -51,7 +51,7 @@ function test_index_of_hit(): test.TestOutcome {
 }
 
 function test_index_of_miss(): test.TestOutcome {
-  match ("hello".index_of("xyz")) {
+  match "hello".index_of("xyz") {
     Some(_) => {
       return test.fail("index_of: expected None, got Some");
     },
@@ -62,7 +62,7 @@ function test_index_of_miss(): test.TestOutcome {
 }
 
 function test_last_index_of_hit(): test.TestOutcome {
-  match ("a/b/c".last_index_of("/")) {
+  match "a/b/c".last_index_of("/") {
     Some(i) => {
       return test.assert_eq(i, 3);
     },
@@ -73,7 +73,7 @@ function test_last_index_of_hit(): test.TestOutcome {
 }
 
 function test_index_of_ci_hit(): test.TestOutcome {
-  match ("Hello World".index_of_ci("WORLD")) {
+  match "Hello World".index_of_ci("WORLD") {
     Some(i) => {
       return test.assert_eq(i, 6);
     },

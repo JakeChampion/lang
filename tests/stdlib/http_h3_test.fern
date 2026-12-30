@@ -17,7 +17,7 @@ function linked(): Link {
 function flow(p: Link): Link {
   let cur = p;
   let rounds = 0;
-  while (rounds < 20) {
+  while rounds < 20 {
     let step1 = cur.c.step();
     let cacts = step1.output;
     let cevs = step1.events;
@@ -27,7 +27,7 @@ function flow(p: Link): Link {
     let sevs = step2.events;
     let s = step2.conn;
     cur = Link { ...cur, c: c, s: s, log: cur.log + noted("client", cevs) + noted("server", sevs) };
-    if (cacts.len() == 0 && sacts.len() == 0) {
+    if cacts.len() == 0 && sacts.len() == 0 {
       return cur;
     }
     for a in cacts {
@@ -42,14 +42,14 @@ function flow(p: Link): Link {
 }
 
 function deliver(to: h3.Session, a: h3.Action, trickle: bool): h3.Session {
-  match (a) {
+  match a {
     h3.Write(id, bytes, fin) => {
-      if (!trickle || bytes.len() <= 1) {
+      if !trickle || bytes.len() <= 1 {
         return to.on_stream(id, bytes, fin);
       }
       let cur = to;
       let i = 0;
-      while (i < bytes.len()) {
+      while i < bytes.len() {
         cur = cur.on_stream(id, bytes[i:i + 1], fin && i == bytes.len() - 1);
         i += 1;
       }
@@ -65,7 +65,7 @@ function deliver(to: h3.Session, a: h3.Action, trickle: bool): h3.Session {
 }
 
 function acted(who: string, a: h3.Action): string {
-  match (a) {
+  match a {
     h3.Abort(id, code) => {
       return who + " aborts " + id.to_string() + " " + code.to_string() + "; ";
     },
@@ -90,7 +90,7 @@ function noted(who: string, evs: h3.Event[]): string {
 }
 
 function event_text(e: h3.Event): string {
-  match (e) {
+  match e {
     h3.HeadersReceived(id, fs) => {
       return "headers " + id.to_string() + " " + fields_text(fs);
     },
@@ -131,14 +131,14 @@ function post(length: string): qpack.Field[] {
 function test_reordered_low_stream(): test.TestOutcome {
   let p = linked();
   let k = 1;
-  while (k <= 32) {
+  while k <= 32 {
     let id = k as i64 * 4;
     p = flow(Link { ...p, log: "", c: p.c.send_headers(id, get("/h"), true) });
     p = flow(Link { ...p, log: "", s: p.s.send_headers(id, [qpack.field(":status", "200")], true) });
     k += 1;
   }
   p = flow(Link { ...p, log: "", c: p.c.send_headers(0 as i64, get("/late"), true) });
-  if (count(p.log, "server headers 0 ") != "1") {
+  if count(p.log, "server headers 0 ") != "1" {
     return test.fail("the late low request stream was dropped: " + p.log);
   }
   p = flow(Link { ...p, log: "", s: p.s.send_headers(0 as i64, [qpack.field(":status", "200")], true) });
@@ -159,9 +159,9 @@ function test_request_response(): test.TestOutcome {
 function writes_on(s: h3.Session, id: i64): i32 {
   let n = 0;
   for a in s.actions {
-    match (a) {
+    match a {
       h3.Write(on, _, _) => {
-        if (on == id) {
+        if on == id {
           n += 1;
         }
       },
@@ -198,7 +198,7 @@ function test_body_trailers_interim(): test.TestOutcome {
 function count(s: string, needle: string): string {
   let n = 0;
   let rest = s;
-  while (true) {
+  while true {
     let Some(at) = rest.index_of(needle) else {
       break;
     };
@@ -246,7 +246,7 @@ function test_malformed(): test.TestOutcome {
   out += "\n" + hosted.log;
   let want = "";
   let i = 0;
-  while (i < 12) {
+  while i < 12 {
     want += "server aborted 0 270; server aborts 0 270; server stops 0 270; client aborted 0 270; \n";
     i += 1;
   }
@@ -281,7 +281,7 @@ function test_field_and_target_values(): test.TestOutcome {
   for fs in cases {
     let p = linked();
     p = flow(Link { ...p, log: "", c: p.c.send_headers(id, fs, true) });
-    if (p.log != "server aborted 0 270; server aborts 0 270; server stops 0 270; client aborted 0 270; ") {
+    if p.log != "server aborted 0 270; server aborts 0 270; server stops 0 270; client aborted 0 270; " {
       return test.fail("case " + i.to_string() + ": " + p.log);
     }
     i += 1;
@@ -311,13 +311,13 @@ function test_connection_errors(): test.TestOutcome {
   let request: u8[] = [];
   for a in cacts {
     if let h3.Write(id, bytes, _) = a {
-      if (id == 4) {
+      if id == 4 {
         request = bytes;
       }
     }
   }
   let step4 = p.s.read(4 as i64, __codec_bytes(hex.decode("2103abcdef")).concat(request), true);
-  if (step4.conn.events.len() != 0 || step4.conn.actions.len() != 0) {
+  if step4.conn.events.len() != 0 || step4.conn.actions.len() != 0 {
     return test.fail("read left pending events or actions on its continuation");
   }
   let evs = step4.events;
@@ -328,7 +328,7 @@ function closes(s: h3.Session): string {
   let step5 = s;
   let acts = step5.actions;
   for a in acts {
-    match (a) {
+    match a {
       h3.CloseConnection(code, why) => {
         return code.to_string() + " " + why + "; ";
       },
@@ -378,7 +378,7 @@ function settings_stream(count: i32): u8[] {
   let n = count * 3;
   let out: u8[] = [0u8, 4u8, (64 + (n >> 8)) as u8, (n & 255) as u8];
   let i = 0;
-  while (i < count) {
+  while i < count {
     out = out.append(64u8).append((100 + i) as u8).append(0u8);
     i += 1;
   }
@@ -400,10 +400,10 @@ function test_finished_uni_streams_are_forgotten(): test.TestOutcome {
   let cur = server;
   let stops = 0;
   let k = 0;
-  while (k < 50) {
+  while k < 50 {
     cur = cur.on_stream(k as i64 * 4 + 2, [33u8, 1u8, 2u8], true);
     for a in cur.actions {
-      match (a) {
+      match a {
         h3.Stop(id, code) => {
           stops += 1;
         },
@@ -425,9 +425,9 @@ function test_finished_uni_streams_are_forgotten(): test.TestOutcome {
 function request_bytes(id: i64): u8[] {
   let out: u8[] = [];
   for a in h3.client(h3.config()).start(2 as i64, 6 as i64, 10 as i64).send_headers(id, get("/again"), true).actions {
-    match (a) {
+    match a {
       h3.Write(at, bytes, fin) => {
-        if (at == id) {
+        if at == id {
           out = out.concat(bytes);
         }
       },
@@ -446,7 +446,7 @@ function test_finished_stream_stays_finished(): test.TestOutcome {
   // After the sweep of the request table, the streams that it removed are
   // finished also, and a stream that has not started is not.
   let k = 1;
-  while (k <= 40) {
+  while k <= 40 {
     p = flow(Link { ...p, log: "", c: p.c.send_headers(k as i64 * 4, bad, true) });
     k += 1;
   }
@@ -497,7 +497,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

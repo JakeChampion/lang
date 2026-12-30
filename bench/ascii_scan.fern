@@ -16,7 +16,7 @@ function main(): i32 {
   let text = body();
   let acc = 0;
   for _ in 0..1500 {
-    if (utf8.is_valid(text)) {
+    if utf8.is_valid(text) {
       acc += 1;
     }
   }

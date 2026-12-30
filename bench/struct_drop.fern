@@ -12,19 +12,19 @@ function mk(k: i32): Frame {
 
 function pick(k: i32): i32 {
   let a = mk(k);
-  if (k == 1) {
+  if k == 1 {
     return a.depth;
   }
   let b = mk(k + 1);
-  if (k == 2) {
+  if k == 2 {
     return a.depth + b.depth;
   }
   let c = mk(k + 2);
-  if (k == 3) {
+  if k == 3 {
     return b.depth + c.depth;
   }
   let d = mk(k + 3);
-  if (k == 4) {
+  if k == 4 {
     return c.depth + d.depth;
   }
   return a.depth + b.depth + c.depth + d.depth;

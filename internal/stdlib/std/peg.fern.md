@@ -137,7 +137,7 @@ impl cmp.Display for GrammarError {}
 ```fern
 <<6 pub function (e: PegError) message(): string>>=
 pub function (e: PegError) message(): string {
-  if (e.too_deep) {
+  if e.too_deep {
     return "peg: nesting too deep (reached byte " + e.furthest.to_string() + ")";
   }
   return "peg: no match (reached byte " + e.furthest.to_string() + ")";
@@ -164,7 +164,7 @@ struct PegState { tn: string[], ts: i32[], te: i32[], furthest: i32 }
 ```fern
 <<8 function __peg_fail(st: PegState, pos: i32): (i32, PegState)>>=
 function __peg_fail(st: PegState, pos: i32): (i32, PegState) {
-  if (pos > st.furthest) {
+  if pos > st.furthest {
     return (-1, PegState { ...st, furthest: pos });
   }
   return (-1, st);
@@ -178,7 +178,7 @@ function __peg_too_deep(st: PegState, pos: i32): (i32, PegState) {
 }
 
 function __peg_merge_furthest(keep: PegState, from: PegState): PegState {
-  if (from.furthest > keep.furthest) {
+  if from.furthest > keep.furthest {
     return PegState { ...keep, furthest: from.furthest };
   }
   return keep;
@@ -190,18 +190,18 @@ function __peg_merge_furthest(keep: PegState, from: PegState): PegState {
 ```fern
 <<9 function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState, depth: i32, seen_n: strin...>>=
 function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState, depth: i32, seen_n: string[], seen_p: i32[], room: i32): (i32, PegState) {
-  if (room <= 0) {
+  if room <= 0 {
     return __peg_too_deep(st, pos);
   }
-  match (p) {
+  match p {
     PLit(s) => {
       let n = s.len();
-      if (pos + n > input.len()) {
+      if pos + n > input.len() {
         return __peg_fail(st, pos);
       }
       let i = 0;
-      while (i < n) {
-        if (input[pos + i] != s[i]) {
+      while i < n {
+        if input[pos + i] != s[i] {
           return __peg_fail(st, pos);
         }
         i += 1;
@@ -209,29 +209,29 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
       return (pos + n, st);
     },
     PAny => {
-      if (pos >= input.len()) {
+      if pos >= input.len() {
         return __peg_fail(st, pos);
       }
       return (pos + 1, st);
     },
     PRange(lo, hi) => {
-      if (pos >= input.len()) {
+      if pos >= input.len() {
         return __peg_fail(st, pos);
       }
       let c = input[pos] as i32;
-      if (c < lo || c > hi) {
+      if c < lo || c > hi {
         return __peg_fail(st, pos);
       }
       return (pos + 1, st);
     },
     PSet(cs) => {
-      if (pos >= input.len()) {
+      if pos >= input.len() {
         return __peg_fail(st, pos);
       }
       let c = input[pos] as i32;
       let i = 0;
-      while (i < cs.len()) {
-        if (cs[i] as i32 == c) {
+      while i < cs.len() {
+        if cs[i] as i32 == c {
           return (pos + 1, st);
         }
         i += 1;
@@ -239,13 +239,13 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
       return __peg_fail(st, pos);
     },
     PNotSet(cs) => {
-      if (pos >= input.len()) {
+      if pos >= input.len() {
         return __peg_fail(st, pos);
       }
       let c = input[pos] as i32;
       let i = 0;
-      while (i < cs.len()) {
-        if (cs[i] as i32 == c) {
+      while i < cs.len() {
+        if cs[i] as i32 == c {
           return __peg_fail(st, pos);
         }
         i += 1;
@@ -256,9 +256,9 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
       let cur = pos;
       let s2 = st;
       let i = 0;
-      while (i < ps.len()) {
+      while i < ps.len() {
         let (r, s3) = __peg_run(g, ps[i], input, cur, s2, depth, seen_n, seen_p, room - 1);
-        if (r < 0) {
+        if r < 0 {
           return (r, s3);
         }
         cur = r;
@@ -270,9 +270,9 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
     PChoice(ps) => {
       let s2 = st;
       let i = 0;
-      while (i < ps.len()) {
+      while i < ps.len() {
         let (r, s3) = __peg_run(g, ps[i], input, pos, s2, depth, seen_n, seen_p, room - 1);
-        if (r != -1) {
+        if r != -1 {
           return (r, s3);
         }
         s2 = __peg_merge_furthest(s2, s3);
@@ -283,15 +283,15 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
     PStar(sub) => {
       let cur = pos;
       let s2 = st;
-      while (true) {
+      while true {
         let (r, s3) = __peg_run(g, sub, input, cur, s2, depth, seen_n, seen_p, room - 1);
-        if (r == -2) {
+        if r == -2 {
           return (r, s3);
         }
-        if (r < 0) {
+        if r < 0 {
           return (cur, __peg_merge_furthest(s2, s3));
         }
-        if (r == cur) {
+        if r == cur {
           return (cur, s3);
         }
         cur = r;
@@ -300,47 +300,47 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
     },
     PPlus(sub) => {
       let (first, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
-      if (first < 0) {
+      if first < 0 {
         return (first, s2);
       }
       return __peg_run(g, PStar(sub), input, first, s2, depth, seen_n, seen_p, room - 1);
     },
     POpt(sub) => {
       let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
-      if (r != -1) {
+      if r != -1 {
         return (r, s2);
       }
       return (pos, __peg_merge_furthest(st, s2));
     },
     PNot(sub) => {
       let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
-      if (r >= 0) {
+      if r >= 0 {
         return __peg_fail(st, pos);
       }
-      if (r == -2) {
+      if r == -2 {
         return (r, s2);
       }
       return (pos, st);
     },
     PAnd(sub) => {
       let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
-      if (r < 0) {
+      if r < 0 {
         return (r, s2);
       }
       return (pos, st);
     },
     PRef(name) => {
-      if (depth >= 2048) {
+      if depth >= 2048 {
         return __peg_too_deep(st, pos);
       }
       let si = 0;
-      while (si < seen_n.len()) {
-        if (seen_p[si] == pos && seen_n[si] == name) {
+      while si < seen_n.len() {
+        if seen_p[si] == pos && seen_n[si] == name {
           return __peg_fail(st, pos);
         }
         si += 1;
       }
-      match (g.rules.get(name)) {
+      match g.rules.get(name) {
         Some(rp) => {
           return __peg_run(g, rp, input, pos, st, depth + 1, seen_n.append(name), seen_p.append(pos), room - 1);
         },
@@ -351,7 +351,7 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
     },
     PCap(name, sub) => {
       let (r, s2) = __peg_run(g, sub, input, pos, st, depth, seen_n, seen_p, room - 1);
-      if (r < 0) {
+      if r < 0 {
         return (r, s2);
       }
       return (r, PegState {
@@ -362,7 +362,7 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
       });
     },
     PEof => {
-      if (pos == input.len()) {
+      if pos == input.len() {
         return (pos, st);
       }
       return __peg_fail(st, pos);
@@ -376,7 +376,7 @@ function __peg_run(g: Grammar, p: Pattern, input: string, pos: i32, st: PegState
 ```fern
 <<10 function __peg_check_refs(p: Pattern, rules: Map[string, Pattern]): Option[string]>>=
 function __peg_check_refs(p: Pattern, rules: Map[string, Pattern]): Option[string] {
-  match (p) {
+  match p {
     PSeq(ps) => {
       return __peg_check_all(ps, rules);
     },
@@ -402,7 +402,7 @@ function __peg_check_refs(p: Pattern, rules: Map[string, Pattern]): Option[strin
       return __peg_check_refs(sub, rules);
     },
     PRef(name) => {
-      if (rules.contains(name)) {
+      if rules.contains(name) {
         return None;
       }
       return Some(name);
@@ -429,7 +429,7 @@ function __peg_check_all(ps: Pattern[], rules: Map[string, Pattern]): Option[str
 ```fern
 <<11 pub function grammar(rules: Map[string, Pattern], start: string): Result[Grammar, GrammarError]>>=
 pub function grammar(rules: Map[string, Pattern], start: string): Result[Grammar, GrammarError] {
-  if (!rules.contains(start)) {
+  if !rules.contains(start) {
     return Err(GrammarError { rule: start });
   }
   for name in rules.keys() {
@@ -451,14 +451,14 @@ pub function grammar(rules: Map[string, Pattern], start: string): Result[Grammar
 <<12 function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, PegError]>>=
 function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, PegError] {
   let caps: Map[string, string] = map_new(8);
-  if (r < 0) {
+  if r < 0 {
     return Err(PegError { furthest: st.furthest, too_deep: r == -2 });
   }
   let i = 0;
-  while (i < st.tn.len()) {
-    if (st.ts[i] != st.te[i] && (!utf8.is_char_boundary(input, st.ts[i]) || !utf8.is_char_boundary(input, st.te[i]))) {
+  while i < st.tn.len() {
+    if st.ts[i] != st.te[i] && (!utf8.is_char_boundary(input, st.ts[i]) || !utf8.is_char_boundary(input, st.te[i])) {
       let furthest = st.furthest;
-      if (r > furthest) {
+      if r > furthest {
         furthest = r;
       }
       return Err(PegError { furthest: furthest, too_deep: false });
@@ -466,7 +466,7 @@ function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, Peg
     i += 1;
   }
   i = 0;
-  while (i < st.tn.len()) {
+  while i < st.tn.len() {
     caps = caps.insert(st.tn[i], slice_unchecked(input, st.ts[i], st.te[i]) + "");
     i += 1;
   }
@@ -483,7 +483,7 @@ function __peg_result(r: i32, st: PegState, input: string): Result[PegMatch, Peg
 // wasmtime it is 512 KiB, and a frame takes about 180 bytes.
 function __peg_frames(): i32 {
   let os = target_os();
-  if (os == "linux" || os == "android" || os == "darwin") {
+  if os == "linux" || os == "android" || os == "darwin" {
     return 1048576;
   }
   return 1536;
@@ -506,9 +506,9 @@ pub function parse_with_depth(g: Grammar, input: string, depth: i32): Result[Peg
   let te: i32[] = [];
   let st = PegState { tn: tn, ts: ts, te: te, furthest: 0 };
   let start = 0;
-  if (depth < 0) {
+  if depth < 0 {
     start = 2048;
-  } else if (depth < 2048) {
+  } else if depth < 2048 {
     start = 2048 - depth;
   }
   let (r, s2) = __peg_run(g, PRef(g.start), input, 0, st, start, [], [], __peg_frames());

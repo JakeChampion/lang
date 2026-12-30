@@ -13,7 +13,7 @@ import "std/utf8";
 import "std/i64";
 
 function serialized(c: cookie.SetCookie): string {
-  match (c.serialize()) {
+  match c.serialize() {
     Ok(s) => {
       return s;
     },
@@ -25,12 +25,12 @@ function serialized(c: cookie.SetCookie): string {
 }
 
 function refused(c: cookie.SetCookie): string {
-  match (c.serialize()) {
+  match c.serialize() {
     Ok(s) => {
       return "ok";
     },
     Err(e) => {
-      match (e) {
+      match e {
         BadName(_) => {
           return "name";
         },
@@ -78,7 +78,7 @@ function request(cookies: string[]): HttpRequest {
 }
 
 function read(req: HttpRequest, name: string): string {
-  match (req.cookie(name)) {
+  match req.cookie(name) {
     Some(v) => {
       return v;
     },
@@ -95,13 +95,13 @@ function test_request_cookie(): test.TestOutcome {
 }
 
 function set(j: cookie.Jar, u: string, v: string, now: i64): string {
-  match (j.set(u, v, time.timestamp_from_unix_millis(now))) {
+  match j.set(u, v, time.timestamp_from_unix_millis(now)) {
     Ok(c) => {
       let flags = "";
-      if (c.host_only) {
+      if c.host_only {
         flags += "h";
       }
-      if (c.secure) {
+      if c.secure {
         flags += "s";
       }
       return c.name + "@" + c.domain + c.path + " " + flags;
@@ -114,7 +114,7 @@ function set(j: cookie.Jar, u: string, v: string, now: i64): string {
 }
 
 function header(j: cookie.Jar, u: string, now: i64): string {
-  match (j.header(u, time.timestamp_from_unix_millis(now))) {
+  match j.header(u, time.timestamp_from_unix_millis(now)) {
     Some(v) => {
       return v;
     },
@@ -179,7 +179,7 @@ function test_jar_lifetime(): test.TestOutcome {
 }
 
 function date(s: string): string {
-  match (cookie.parse_date(s)) {
+  match cookie.parse_date(s) {
     Ok(t) => {
       return t.sec.to_string();
     },
@@ -225,7 +225,7 @@ function test_jar_eviction(): test.TestOutcome {
 const ORIGIN: string = "93.184.216.34";
 
 function sent_text(n: sim_fetch.Net, i: i32): string {
-  match (utf8.from_bytes(n.sent(i))) {
+  match utf8.from_bytes(n.sent(i)) {
     Ok(text) => {
       return text;
     },
@@ -237,7 +237,7 @@ function sent_text(n: sim_fetch.Net, i: i32): string {
 
 function header_line(request: string, name: string): string {
   for line in request.split("\r\n") {
-    if (line.to_lower().starts_with(name.to_lower() + ":")) {
+    if line.to_lower().starts_with(name.to_lower() + ":") {
       return line;
     }
   }

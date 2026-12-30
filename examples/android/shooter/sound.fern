@@ -6,7 +6,7 @@ import "./shooter";
 // most, or 0 for none.
 pub function pick(sounds: i32): i32 {
   for s in [shooter.S_OVER, shooter.S_HURT, shooter.S_BOSS, shooter.S_BOMB, shooter.S_PICK, shooter.S_WAVE, shooter.S_KILL, shooter.S_HIT] {
-    if ((sounds & s) != 0) {
+    if (sounds & s) != 0 {
       return s;
     }
   }
@@ -31,7 +31,7 @@ function tones(): (i32, tone.Tone)[] {
 // sound that does not exist.
 pub function samples(s: i32, rate: i32): i32[] {
   for t in tones() {
-    if (t.0 == s) {
+    if t.0 == s {
       return tone.samples(t.1, rate);
     }
   }

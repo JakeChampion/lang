@@ -201,9 +201,9 @@ A value is coded as a difference from the band below it, or from the same band o
 function read_header(input: [u8], at: bits.Reader, own h: Header): Result[(bits.Reader, Header), audio.AudioError] {
   let (reader, intensity) = codes.read(input, at, 1)?;
   h = Header { ...h, intensity: intensity == 1 };
-  if (intensity == 1) {
+  if intensity == 1 {
     let (next, mode) = codes.read(input, reader, 3)?;
-    if (mode > 5) {
+    if mode > 5 {
       return Err(audio.Header);
     }
     reader = next;
@@ -212,9 +212,9 @@ function read_header(input: [u8], at: bits.Reader, own h: Header): Result[(bits.
   let (b1, coherence) = codes.read(input, reader, 1)?;
   reader = b1;
   h = Header { ...h, coherence: coherence == 1 };
-  if (coherence == 1) {
+  if coherence == 1 {
     let (next, mode) = codes.read(input, reader, 3)?;
-    if (mode > 5) {
+    if mode > 5 {
       return Err(audio.Header);
     }
     reader = next;
@@ -230,12 +230,12 @@ function read_borders(input: [u8], at: bits.Reader): Result[(bits.Reader, i32[])
   let count = ENVELOPES[4 * coded + index];
   let borders: i32[] = [0];
   for e in 1..count + 1 {
-    if (coded == 0) {
+    if coded == 0 {
       borders = borders.append(e * SLOTS / count);
     } else {
       let (next, border) = codes.read(input, reader, 5)?;
       reader = next;
-      if (border + 1 < borders[e - 1]) {
+      if border + 1 < borders[e - 1] {
         return Err(audio.Header);
       }
       borders = borders.append(border + 1);
@@ -265,12 +265,12 @@ function read_row(input: [u8], at: bits.Reader, own rows: i32[], row: i32, bands
   let below = 0;
   for b in 0..ROW {
     let value = 0;
-    if (b < bands) {
+    if b < bands {
       let (next, delta) = codes.huffman(input, reader, book + time)?;
       reader = next;
-      let base = if (time == 1) { rows[(row - 1) * ROW + b] } else { below };
+      let base = if time == 1 { rows[(row - 1) * ROW + b] } else { below };
       value = base + delta & mask;
-      if (value < low || value > high) {
+      if value < low || value > high {
         return Err(audio.Header);
       }
       below = value;
@@ -282,7 +282,7 @@ function read_row(input: [u8], at: bits.Reader, own rows: i32[], row: i32, bands
 
 // Read the rows of each envelope. Values that the header does not enable are zero.
 function read_rows(input: [u8], at: bits.Reader, own rows: i32[], envelopes: i32, enabled: bool, bands: i32, book: i32, low: i32, high: i32): Result[(bits.Reader, i32[]), audio.AudioError] {
-  if (!enabled) {
+  if !enabled {
     return Ok((at, ints(ROWS * ROW)));
   }
   let reader = at;
@@ -296,7 +296,7 @@ function read_rows(input: [u8], at: bits.Reader, own rows: i32[], envelopes: i32
 
 function read_phases(input: [u8], at: bits.Reader, own p: Params, bands: i32): Result[(bits.Reader, Params), audio.AudioError] {
   let (reader, enabled) = codes.read(input, at, 1)?;
-  if (enabled == 1) {
+  if enabled == 1 {
     let Params { envelopes, borders, iid, icc, ipd, opd, phases: _ } = p;
     for e in 1..envelopes + 1 {
       let (b1, next_ipd) = read_row(input, reader, ipd, e, bands, IPD, 7, 0, 7)?;
@@ -315,11 +315,11 @@ function read_phases(input: [u8], at: bits.Reader, own p: Params, bands: i32): R
 function read_extension(input: [u8], at: bits.Reader, own p: Params, bands: i32): Result[(bits.Reader, Params), audio.AudioError] {
   let (reader, size) = codes.size(input, at)?;
   let end = bits.skip(input, reader, 8 * size)?;
-  if (size > 0) {
+  if size > 0 {
     let (next, id) = codes.read(input, reader, 2)?;
-    if (id == 0) {
+    if id == 0 {
       let (after, phased) = read_phases(input, next, p, bands)?;
-      if (bits.left(input, after) < bits.left(input, end)) {
+      if bits.left(input, after) < bits.left(input, end) {
         return Err(audio.Header);
       }
       p = phased;
@@ -330,7 +330,7 @@ function read_extension(input: [u8], at: bits.Reader, own p: Params, bands: i32)
 
 // One parameter with 34 bands selects 34 bands for the frame. A header that enables no parameter keeps the last value.
 function (h: Header) is_wide(before: bool): bool {
-  if (!h.intensity && !h.coherence) {
+  if !h.intensity && !h.coherence {
     return before;
   }
   return h.intensity && h.intensity_bands == 34 || h.coherence && h.coherence_bands == 34;
@@ -346,7 +346,7 @@ function next_params(own p: Params, own borders: i32[]): Params {
 // Repeat the last envelope up to slot 32 when the coded envelopes end before it.
 function completed(own p: Params): Params {
   let Params { envelopes, borders, iid, icc, ipd, opd, phases } = p;
-  if (borders[envelopes] < SLOTS) {
+  if borders[envelopes] < SLOTS {
     envelopes += 1;
     borders = borders.append(SLOTS);
     iid = repeated(iid, envelopes);
@@ -354,7 +354,7 @@ function completed(own p: Params): Params {
     ipd = repeated(ipd, envelopes);
     opd = repeated(opd, envelopes);
   }
-  if (!phases) {
+  if !phases {
     ipd = ints(ROWS * ROW);
     opd = ints(ROWS * ROW);
   }
@@ -365,7 +365,7 @@ function completed(own p: Params): Params {
 pub function read(input: [u8], at: bits.Reader, own s: Stereo): Result[(bits.Reader, Stereo), audio.AudioError] {
   let Stereo { started, fresh: _, wide, wide_before: _, header, params, memory } = s;
   let (reader, present) = codes.read(input, at, 1)?;
-  if (present == 1) {
+  if present == 1 {
     let (next, h) = read_header(input, reader, header)?;
     reader = next;
     header = h;
@@ -375,12 +375,12 @@ pub function read(input: [u8], at: bits.Reader, own s: Stereo): Result[(bits.Rea
   reader = b1;
   let p = next_params(params, borders);
   let Params { envelopes, borders: b, iid, icc, ipd, opd, phases } = p;
-  let most = if (header.fine) { 15 } else { 7 };
-  let (b2, levels) = read_rows(input, reader, iid, envelopes, header.intensity, header.intensity_bands, if (header.fine) { INTENSITY_FINE } else { INTENSITY }, -most, most)?;
+  let most = if header.fine { 15 } else { 7 };
+  let (b2, levels) = read_rows(input, reader, iid, envelopes, header.intensity, header.intensity_bands, if header.fine { INTENSITY_FINE } else { INTENSITY }, -most, most)?;
   let (b3, coherences) = read_rows(input, b2, icc, envelopes, header.coherence, header.coherence_bands, COHERENCE, 0, 7)?;
   reader = b3;
   p = Params { envelopes: envelopes, borders: b, iid: levels, icc: coherences, ipd: ipd, opd: opd, phases: phases };
-  if (header.extension) {
+  if header.extension {
     let (next, extended) = read_extension(input, reader, p, header.phase_bands)?;
     reader = next;
     p = extended;
@@ -417,18 +417,18 @@ function modulated(prototype: [f64], bands: i32, own re: f32[], own im: f32[]): 
 }
 
 function centre(wide: bool, k: i32): f64 {
-  if (wide) {
-    return if (k < 32) { CENTRES_34[k] as f64 / 24.0 } else { k as f64 - 26.5 };
+  if wide {
+    return if k < 32 { CENTRES_34[k] as f64 / 24.0 } else { k as f64 - 26.5 };
   }
-  return if (k < 10) { CENTRES_20[k] as f64 / 8.0 } else { k as f64 - 6.5 };
+  return if k < 10 { CENTRES_20[k] as f64 / 8.0 } else { k as f64 - 6.5 };
 }
 
 // The linear intensity difference of entry 0 to 45.
 function intensity(entry: i32): f64 {
-  let step = if (entry < 15) { entry - 7 } else { entry - 30 };
-  let size = if (step < 0) { -step } else { step };
-  let level = if (entry < 15) { STEPS[size] } else { FINE_STEPS[size] };
-  return 10.0.pow((if (step < 0) { -level } else { level }) / 20.0);
+  let step = if entry < 15 { entry - 7 } else { entry - 30 };
+  let size = if step < 0 { -step } else { step };
+  let level = if entry < 15 { STEPS[size] } else { FINE_STEPS[size] };
+  return 10.0.pow((if step < 0 { -level } else { level }) / 20.0);
 }
 
 function rotation_a(c: f64, rho: f64): f64[] {
@@ -440,9 +440,9 @@ function rotation_a(c: f64, rho: f64): f64[] {
 }
 
 function rotation_b(c: f64, coherence: f64): f64[] {
-  let rho = if (coherence < 0.05) { 0.05 } else { coherence };
+  let rho = if coherence < 0.05 { 0.05 } else { coherence };
   let alpha = 0.5 * (2.0 * c * rho).atan2(c * c - 1.0);
-  if (alpha < 0.0) {
+  if alpha < 0.0 {
     alpha += PI / 2.0;
   }
   let sum = c + 1.0 / c;
@@ -456,7 +456,7 @@ function matrices(own mix: f32[], procedure_b: bool): f32[] {
   for entry in 0..46 {
     let c = intensity(entry);
     for i in 0..8 {
-      for value in if (procedure_b) { rotation_b(c, COHERENCES[i]) } else { rotation_a(c, COHERENCES[i]) } {
+      for value in if procedure_b { rotation_b(c, COHERENCES[i]) } else { rotation_a(c, COHERENCES[i]) } {
         mix = mix.append(value as f32);
       }
     }
@@ -545,7 +545,7 @@ function bank(m: Memory, k: Kernel, band: i32, first: i32, map: [i32], count: i3
 
 function analysis(x: Signal, m: Memory, k: Kernel, wide: bool): Signal {
   let out = Signal { re: floats(SUBBANDS * SLOTS), im: floats(SUBBANDS * SLOTS) };
-  if (wide) {
+  if wide {
     out = bank(m, k, 0, BANK_12_WIDE, IDENTITY, 12, 0, out);
     out = bank(m, k, 1, BANK_8_WIDE, IDENTITY, 8, 12, out);
     for band in 2..5 {
@@ -559,8 +559,8 @@ function analysis(x: Signal, m: Memory, k: Kernel, wide: bool): Signal {
     im = halved(m.split_im, 2 * SPLIT, im, 8, 9);
     out = Signal { re: re, im: im };
   }
-  let first = if (wide) { 5 } else { 3 };
-  let shift = if (wide) { 27 } else { 7 };
+  let first = if wide { 5 } else { 3 };
+  let shift = if wide { 27 } else { 7 };
   let Signal { re, im } = out;
   for band in first..64 {
     for n in 0..SLOTS {
@@ -572,11 +572,11 @@ function analysis(x: Signal, m: Memory, k: Kernel, wide: bool): Signal {
 }
 
 function joined(x: [f32], wide: bool, own out: f32[]): f32[] {
-  let first = if (wide) { 5 } else { 3 };
-  let shift = if (wide) { 27 } else { 7 };
+  let first = if wide { 5 } else { 3 };
+  let shift = if wide { 27 } else { 7 };
   for band in 0..first {
-    let from = if (wide) { STARTS_34[band] } else { STARTS_20[band] };
-    let to = if (wide) { STARTS_34[band + 1] } else { STARTS_20[band + 1] };
+    let from = if wide { STARTS_34[band] } else { STARTS_20[band] };
+    let to = if wide { STARTS_34[band + 1] } else { STARTS_20[band + 1] };
     for n in 0..SLOTS {
       let sum = 0.0f32;
       for i in from..to {
@@ -616,11 +616,11 @@ The gain decreases when the smoothed distance from the peak is large in relation
 ```fern
 <<*>>=
 function band_map(wide: bool): i32[] {
-  return if (wide) { tab.PS_BANDS_34 } else { tab.PS_BANDS_20 };
+  return if wide { tab.PS_BANDS_34 } else { tab.PS_BANDS_20 };
 }
 
 function count_of(wide: bool, narrow_count: i32, wide_count: i32): i32 {
-  return if (wide) { wide_count } else { narrow_count };
+  return if wide { wide_count } else { narrow_count };
 }
 
 // Give the gain of each parameter band and slot.
@@ -643,13 +643,13 @@ function transients(s: Signal, own m: Memory, wide: bool): (Memory, f32[]) {
     for n in 0..SLOTS {
       let now = gain[b * SLOTS + n];
       top *= 0.76592833836465f32;
-      if (now > top) {
+      if now > top {
         top = now;
       }
       smooth += 0.25f32 * (now - smooth);
       distance += 0.25f32 * (top - now - distance);
       let scaled = 1.5f32 * distance;
-      gain = gain.with(b * SLOTS + n, if (scaled > smooth) { smooth / scaled } else { 1.0f32 });
+      gain = gain.with(b * SLOTS + n, if scaled > smooth { smooth / scaled } else { 1.0f32 });
     }
     peak = peak.with(b, top);
     power = power.with(b, smooth);
@@ -740,13 +740,13 @@ function decorrelated(s: Signal, own m: Memory, k: Kernel, wide: bool, top: i32)
   let c = Chain { out: Signal { re: floats(SUBBANDS * SLOTS), im: floats(SUBBANDS * SLOTS) }, links_re: links_re, links_im: links_im };
   for band in 0..filtered_count {
     let slope = 1.0f32 - 0.05f32 * ((band - cutoff) as f32);
-    slope = if (slope > 1.0f32) { 1.0f32 } else if (slope < 0.0f32) { 0.0f32 } else { slope };
+    slope = if slope > 1.0f32 { 1.0f32 } else if slope < 0.0f32 { 0.0f32 } else { slope };
     c = chained(c, delay_re, delay_im, band, count_of(wide, 0, 50) + band, k, slope, gain, map[band]);
   }
   let Chain { out, links_re: next_re, links_im: next_im } = c;
   let Signal { re, im } = out;
   for band in filtered_count..map.len() {
-    let slots = if (band < count_of(wide, 42, 62)) { 14 } else { 1 };
+    let slots = if band < count_of(wide, 42, 62) { 14 } else { 1 };
     re = delayed(re, delay_re, band, slots, gain, map[band]);
     im = delayed(im, delay_im, band, slots, gain, map[band]);
   }
@@ -767,13 +767,13 @@ A change of that resolution also maps the matrices of the last envelope, and it 
 function remapped(rows: [i32], row: i32, bands: i32, wide: bool, b: i32): i32 {
   let at = row * ROW;
   let coded_wide = bands == 34 || bands == 17;
-  if (bands == 10 || bands == 5) {
-    return rows[at + (if (wide) { TO_34_FROM_10[b] } else { b / 2 })];
+  if bands == 10 || bands == 5 {
+    return rows[at + (if wide { TO_34_FROM_10[b] } else { b / 2 })];
   }
-  if (coded_wide == wide) {
+  if coded_wide == wide {
     return rows[at + b];
   }
-  if (wide) {
+  if wide {
     return (rows[at + TO_34_FROM_20[2 * b]] + rows[at + TO_34_FROM_20[2 * b + 1]]) / 2;
   }
   let sum = 0;
@@ -788,7 +788,7 @@ function converted(mix: [f32], wide: bool): f32[] {
   for element in 0..8 {
     let at = element * ROW;
     for b in 0..count_of(wide, 20, 34) {
-      if (wide) {
+      if wide {
         out = out.with(at + b, 0.5f32 * (mix[at + TO_34_FROM_20[2 * b]] + mix[at + TO_34_FROM_20[2 * b + 1]]));
       } else {
         let sum = 0.0f32;
@@ -814,8 +814,8 @@ function smoothed(older: i32, old: i32, now: i32): (f32, f32) {
 // The matrix of one envelope for each parameter band.
 function target(header: Header, p: Params, e: i32, k: Kernel, wide: bool, own phase: i32[]): (i32[], f32[]) {
   let mix = floats(8 * ROW);
-  let first = if (header.coherence_mode < 3) { 0 } else { 46 };
-  let quantizer = if (header.fine) { 30 } else { 7 };
+  let first = if header.coherence_mode < 3 { 0 } else { 46 };
+  let quantizer = if header.fine { 30 } else { 7 };
   for b in 0..count_of(wide, 20, 34) {
     let iid = remapped(p.iid, e, header.intensity_bands, wide, b);
     let icc = remapped(p.icc, e, header.coherence_bands, wide, b);
@@ -823,7 +823,7 @@ function target(header: Header, p: Params, e: i32, k: Kernel, wide: bool, own ph
     for element in 0..4 {
       mix = mix.with(element * ROW + b, k.mix[at + element]);
     }
-    if (p.phases && b < count_of(wide, 11, 17)) {
+    if p.phases && b < count_of(wide, 11, 17) {
       let ipd = remapped(p.ipd, e, header.phase_bands, wide, b);
       let opd = remapped(p.opd, e, header.phase_bands, wide, b);
       let (ire, iim) = smoothed(phase[b], phase[PHASE_ROW + b], ipd);
@@ -835,8 +835,8 @@ function target(header: Header, p: Params, e: i32, k: Kernel, wide: bool, own ph
       for element in 0..4 {
         let value = mix[element * ROW + b];
         let right = (element & 1) == 1;
-        mix = mix.with(element * ROW + b, value * (if (right) { dre } else { ore }));
-        mix = mix.with((element + 4) * ROW + b, value * (if (right) { dim } else { oim }));
+        mix = mix.with(element * ROW + b, value * (if right { dre } else { ore }));
+        mix = mix.with((element + 4) * ROW + b, value * (if right { dim } else { oim }));
       }
     }
   }
@@ -845,7 +845,7 @@ function target(header: Header, p: Params, e: i32, k: Kernel, wide: bool, own ph
 
 // True for a subband with a negative centre frequency.
 function mirrored(wide: bool, k: i32): bool {
-  return if (wide) { k >= 9 && k <= 11 } else { k <= 1 };
+  return if wide { k >= 9 && k <= 11 } else { k <= 1 };
 }
 
 struct Pair { left: Signal, right: Signal }
@@ -877,7 +877,7 @@ function mixed(own pair: Pair, k: i32, b: i32, old: [f32], new: [f32], from: i32
     lim = lim.with(n, h0 * sim + h2 * dim);
     rre = rre.with(n, h1 * sre + h3 * dre);
     rim = rim.with(n, h1 * sim + h3 * dim);
-    if (phases) {
+    if phases {
       let part = sign * ((n - k * SLOTS - from + 1) as f32) * step;
       let g0 = sign * old[4 * ROW + b] + (new[4 * ROW + b] - old[4 * ROW + b]) * part;
       let g1 = sign * old[5 * ROW + b] + (new[5 * ROW + b] - old[5 * ROW + b]) * part;
@@ -904,14 +904,14 @@ function with_input(own m: Memory, x: Signal): Memory {
 
 // Make the two channels of a frame. `x` holds 64 QMF subbands for each of 38 slots, and `top` is the first empty subband.
 pub function apply(own s: Stereo, k: Kernel, x: Signal, top: i32): (Stereo, Signal, Signal) {
-  if (!s.started) {
+  if !s.started {
     return (Stereo { ...s, fresh: false }, x, x);
   }
-  if (!s.fresh) {
+  if !s.fresh {
     s = held(s);
   }
   let Stereo { started, fresh: _, wide, wide_before, header, params: p, memory } = s;
-  if (wide != wide_before) {
+  if wide != wide_before {
     memory = changed(memory, wide);
   }
   let m = with_input(memory, x);
@@ -925,9 +925,9 @@ pub function apply(own s: Stereo, k: Kernel, x: Signal, top: i32): (Stereo, Sign
     phase = history;
     let from = p.borders[e];
     let to = p.borders[e + 1];
-    if (to > from) {
+    if to > from {
       for band in 0..map.len() {
-        pair = mixed(pair, band, map[band], mix, goal, from, to, p.phases, if (mirrored(wide, band)) { -1.0f32 } else { 1.0f32 });
+        pair = mixed(pair, band, map[band], mix, goal, from, to, p.phases, if mirrored(wide, band) { -1.0f32 } else { 1.0f32 });
       }
     }
     mix = goal;

@@ -28,7 +28,7 @@ pub function empty(): Config {
 // The configuration in the file `path`, which a message of git names
 // `shown`. A file that does not open gives no entries.
 pub function read(path: string, shown: string): Config {
-  return match (read_file_bytes(path)) {
+  return match read_file_bytes(path) {
     Ok(bytes) => Config { ...parse(unsafe { string_from_bytes_unchecked(bytes) }), file: shown },
     Err(_) => empty(),
   };
@@ -49,20 +49,20 @@ pub function missing_value(e: Entry): string {
 // or the reason why git refuses it.
 pub function integer(value: string): Result[i64, string] {
   let i = 0;
-  while (i < value.len() && (objects.is_space(value[i]) || value[i] == 11 || value[i] == 12)) {
+  while i < value.len() && (objects.is_space(value[i]) || value[i] == 11 || value[i] == 12) {
     i += 1;
   }
   let negative = i < value.len() && value[i] == b'-';
-  if (negative || i < value.len() && value[i] == b'+') {
+  if negative || i < value.len() && value[i] == b'+' {
     i += 1;
   }
   let base = 10;
-  if (i < value.len() && value[i] == b'0') {
+  if i < value.len() && value[i] == b'0' {
     base = 8;
-    if (i + 1 < value.len() && (value[i + 1] == b'x' || value[i + 1] == b'X')) {
+    if i + 1 < value.len() && (value[i + 1] == b'x' || value[i + 1] == b'X') {
       base = 16;
       i += 2;
-    } else if (i + 1 < value.len() && (value[i + 1] == b'b' || value[i + 1] == b'B')) {
+    } else if i + 1 < value.len() && (value[i + 1] == b'b' || value[i + 1] == b'B') {
       base = 2;
       i += 2;
     }
@@ -70,34 +70,34 @@ pub function integer(value: string): Result[i64, string] {
   let digits = i;
   let n: u64 = 0;
   let limit: u64 = 9223372036854775807;
-  if (negative) {
+  if negative {
     limit += 1;
   }
-  while (i < value.len()) {
+  while i < value.len() {
     let digit = objects.hex_digit(value[i]);
-    if (digit < 0 || digit >= base) {
+    if digit < 0 || digit >= base {
       break;
     }
-    if (n > (limit - digit as u64) / (base as u64)) {
+    if n > (limit - digit as u64) / (base as u64) {
       return Err("out of range");
     }
     n = n * (base as u64) + digit as u64;
     i += 1;
   }
-  if (i == digits) {
+  if i == digits {
     return Err("invalid unit");
   }
   let unit = objects.part(value, i, value.len()).to_ascii_lower();
-  let factor: u64 = if (unit == "") { 1 } else if (unit == "k") { 1024 } else if (unit == "m") { 1048576 } else if (unit == "g") { 1073741824 } else { 0 };
-  if (factor == 0) {
+  let factor: u64 = if unit == "" { 1 } else if unit == "k" { 1024 } else if unit == "m" { 1048576 } else if unit == "g" { 1073741824 } else { 0 };
+  if factor == 0 {
     return Err("invalid unit");
   }
-  let max_int: u64 = if (negative) { 2147483648 } else { 2147483647 };
-  if (n > max_int / factor) {
+  let max_int: u64 = if negative { 2147483648 } else { 2147483647 };
+  if n > max_int / factor {
     return Err("out of range");
   }
   let v = (n * factor) as i64;
-  return Ok(if (negative) { -v } else { v });
+  return Ok(if negative { -v } else { v });
 }
 
 // Parse each occurrence. Git reports a malformed earlier value even if a
@@ -105,25 +105,25 @@ pub function integer(value: string): Result[i64, string] {
 pub function (c: Config) repository_version(): Result[i64, string] {
   let version = -1i64;
   for e in c.entries {
-    let boolean_setting = match (e.name) {
+    let boolean_setting = match e.name {
       "core.bare" | "extensions.preciousobjects" | "extensions.worktreeconfig" | "extensions.relativeworktrees" | "extensions.submodulepathconfig" => true,
       _ => false,
     };
-    if (boolean_setting && e.maybe_bool() < 0) {
+    if boolean_setting && e.maybe_bool() < 0 {
       return Err("fatal: bad boolean config value '" + e.value + "' for '" + e.name + "'");
     }
-    if ((e.name == "extensions.partialclone" || e.name == "core.worktree") && e.bare) {
+    if (e.name == "extensions.partialclone" || e.name == "core.worktree") && e.bare {
       return Err("error: " + missing_value(e) + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
     }
-    if (e.name == "extensions.objectformat" || e.name == "extensions.compatobjectformat" || e.name == "extensions.refstorage") {
-      let valid = if (e.name == "extensions.refstorage") { e.value == "files" || e.value == "reftable" } else { e.value == "sha1" || e.value == "sha256" };
-      if (e.bare || !valid) {
-        let why = if (e.bare) { missing_value(e) } else { "invalid value for '" + e.name + "': '" + e.value + "'" };
+    if e.name == "extensions.objectformat" || e.name == "extensions.compatobjectformat" || e.name == "extensions.refstorage" {
+      let valid = if e.name == "extensions.refstorage" { e.value == "files" || e.value == "reftable" } else { e.value == "sha1" || e.value == "sha256" };
+      if e.bare || !valid {
+        let why = if e.bare { missing_value(e) } else { "invalid value for '" + e.name + "': '" + e.value + "'" };
         return Err("error: " + why + "\nfatal: bad config line " + e.line.to_string() + " in file " + c.file);
       }
-    } else if (e.name == "core.repositoryformatversion") {
-      let value = if (e.bare) { "" } else { e.value };
-      match (integer(value)) {
+    } else if e.name == "core.repositoryformatversion" {
+      let value = if e.bare { "" } else { e.value };
+      match integer(value) {
         Ok(n) => {
           version = n;
         },
@@ -133,7 +133,7 @@ pub function (c: Config) repository_version(): Result[i64, string] {
       }
     }
   }
-  if (c.bad_line > 0) {
+  if c.bad_line > 0 {
     return Err("fatal: bad config line " + c.bad_line.to_string() + " in file " + c.file);
   }
   return Ok(version);
@@ -142,35 +142,35 @@ pub function (c: Config) repository_version(): Result[i64, string] {
 // Git validates the format extensions while parsing. With no declared
 // format version (or its sentinel -1), discovery uses the defaults.
 pub function (c: Config) format_extension(version: i64, name: string): Option[string] {
-  return if (version == -1i64) { None } else { c.get("extensions." + name) };
+  return if version == -1i64 { None } else { c.get("extensions." + name) };
 }
 
 // The compatibility diagnostic for repository discovery. Git preserves the
 // declaration order, including repeated names, when it lists extensions.
 pub function (c: Config) format_warning(version: i64): string {
-  if (version > 1) {
+  if version > 1 {
     return "Expected git repo version <= 1, found " + version.to_string();
   }
   let names: string[] = [];
   for e in c.entries {
-    if (!e.name.starts_with("extensions.")) {
+    if !e.name.starts_with("extensions.") {
       continue;
     }
     let name = objects.part(e.name, 11, e.name.len());
-    let level = match (name) {
+    let level = match name {
       "noop" | "preciousobjects" | "partialclone" | "worktreeconfig" => 0,
       "noop-v1" | "objectformat" | "compatobjectformat" | "refstorage" | "relativeworktrees" | "submodulepathconfig" => 1,
       _ => 2,
     };
-    if (version == 0 && level == 1 || version == 1 && level == 2) {
+    if version == 0 && level == 1 || version == 1 && level == 2 {
       names = names.append(name);
     }
   }
-  if (names.len() == 0) {
+  if names.len() == 0 {
     return "";
   }
-  let prefix = if (version == 0) { "repo version is 0, but v1-only " } else { "unknown repository " };
-  let noun = if (names.len() == 1) { "extension" } else { "extensions" };
+  let prefix = if version == 0 { "repo version is 0, but v1-only " } else { "unknown repository " };
+  let noun = if names.len() == 1 { "extension" } else { "extensions" };
   return prefix + noun + " found:\n\t" + names.join("\n\t");
 }
 
@@ -178,21 +178,21 @@ pub function (c: Config) format_warning(version: i64): string {
 pub function (c: Config) abbrev(width: i32): Result[i32, string] {
   let length = 0;
   for e in c.entries {
-    if (e.name != "core.abbrev") {
+    if e.name != "core.abbrev" {
       continue;
     }
-    if (e.bare) {
+    if e.bare {
       return Err("error: " + missing_value(e) + "\nfatal: " + c.bad(e));
     }
     let low = e.value.to_ascii_lower();
-    if (low == "auto") {
+    if low == "auto" {
       length = 0;
-    } else if (low == "" || low == "false" || low == "no" || low == "off") {
+    } else if low == "" || low == "false" || low == "no" || low == "off" {
       length = width * 2;
     } else {
-      match (integer(e.value)) {
+      match integer(e.value) {
         Ok(n) => {
-          if (n < 4) {
+          if n < 4 {
             return Err("error: abbrev length out of range: " + n.to_string() + "\nfatal: " + c.bad(e));
           }
           length = (n as i32).min(width * 2);
@@ -208,9 +208,9 @@ pub function (c: Config) abbrev(width: i32): Result[i32, string] {
 
 function (c: Config) last_index(name: string): i32 {
   let i = c.entries.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
-    if (c.entries[i].name == name) {
+    if c.entries[i].name == name {
       return i;
     }
   }
@@ -220,17 +220,17 @@ function (c: Config) last_index(name: string): i32 {
 // The last value of the name `name`, or None.
 pub function (c: Config) get(name: string): Option[string] {
   let i = c.last_index(name);
-  return if (i < 0) { None } else { Some(c.entries[i].value) };
+  return if i < 0 { None } else { Some(c.entries[i].value) };
 }
 
 // A path needs an explicit value, including when the value is empty.
 pub function (c: Config) path_value(name: string): Result[Option[string], string] {
   let i = c.last_index(name);
-  if (i < 0) {
+  if i < 0 {
     return Ok(None);
   }
   let e = c.entries[i];
-  if (e.bare) {
+  if e.bare {
     return Err("error: " + missing_value(e) + "\nfatal: " + c.bad(e));
   }
   return Ok(Some(e.value));
@@ -240,7 +240,7 @@ pub function (c: Config) path_value(name: string): Result[Option[string], string
 pub function (c: Config) all(name: string): string[] {
   let out: string[] = [];
   for e in c.entries {
-    if (e.name == name) {
+    if e.name == name {
       out = out.append(e.value);
     }
   }
@@ -250,18 +250,18 @@ pub function (c: Config) all(name: string): string[] {
 // 1 or 0 for a boolean of the configuration, and -1 for a value that is
 // no boolean (`git_parse_maybe_bool` of git).
 pub function (e: Entry) maybe_bool(): i32 {
-  if (e.bare) {
+  if e.bare {
     return 1;
   }
   let low = e.value.to_ascii_lower();
-  if (low == "true" || low == "yes" || low == "on") {
+  if low == "true" || low == "yes" || low == "on" {
     return 1;
   }
-  if (low == "" || low == "false" || low == "no" || low == "off") {
+  if low == "" || low == "false" || low == "no" || low == "off" {
     return 0;
   }
-  return match (integer(e.value)) {
-    Ok(n) => if (n != 0) { 1 } else { 0 },
+  return match integer(e.value) {
+    Ok(n) => if n != 0 { 1 } else { 0 },
     Err(_) => -1,
   };
 }
@@ -270,9 +270,9 @@ pub function (e: Entry) maybe_bool(): i32 {
 pub function (c: Config) ignore_case(): Result[bool, string] {
   let ignore = false;
   for e in c.entries {
-    if (e.name == "core.ignorecase") {
+    if e.name == "core.ignorecase" {
       let value = e.maybe_bool();
-      if (value < 0) {
+      if value < 0 {
         return Err("fatal: bad boolean config value '" + e.value + "' for 'core.ignorecase'");
       }
       ignore = value != 0;
@@ -284,12 +284,12 @@ pub function (c: Config) ignore_case(): Result[bool, string] {
 // Read the final value of a boolean setting and diagnose an invalid value.
 pub function (c: Config) checked_flag(name: string, fallback: bool): Result[bool, string] {
   let i = c.entries.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     let e = c.entries[i];
-    if (e.name == name) {
+    if e.name == name {
       let flag = e.maybe_bool();
-      if (flag < 0) {
+      if flag < 0 {
         return Err("bad boolean config value '" + e.value + "' for '" + e.name + "'");
       }
       return Ok(flag != 0);
@@ -322,44 +322,44 @@ function value_at(text: string, at: i32): Result[(string, i32), i32] {
   let i = at;
   let quoted = false;
   let kept = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let b = text[i];
-    if (!quoted && out.len() == 0 && is_space(b)) {
+    if !quoted && out.len() == 0 && is_space(b) {
       i += 1;
       continue;
     }
-    if (b == b'\n') {
+    if b == b'\n' {
       break;
     }
-    if (!quoted && (b == b'#' || b == b';')) {
-      while (i < text.len() && text[i] != b'\n') {
+    if !quoted && (b == b'#' || b == b';') {
+      while i < text.len() && text[i] != b'\n' {
         i += 1;
       }
       break;
     }
-    if (b == b'"') {
+    if b == b'"' {
       quoted = !quoted;
       kept = out.len();
       i += 1;
       continue;
     }
-    if (b == b'\\') {
+    if b == b'\\' {
       kept = out.len();
-      if (i + 1 == text.len()) {
+      if i + 1 == text.len() {
         // Git supplies a final newline. A backslash continues through it.
         i += 2;
         break;
       }
       let next = text[i + 1];
-      if (next == b'\n') {
+      if next == b'\n' {
         i += 2;
         continue;
       }
-      if (next == b'\r' && i + 2 < text.len() && text[i + 2] == b'\n') {
+      if next == b'\r' && i + 2 < text.len() && text[i + 2] == b'\n' {
         i += 3;
         continue;
       }
-      let escaped: u8 = match (next) {
+      let escaped: u8 = match next {
         b'n' => b'\n',
         b't' => b'\t',
         b'b' => 8,
@@ -372,12 +372,12 @@ function value_at(text: string, at: i32): Result[(string, i32), i32] {
       continue;
     }
     out = out.append(b);
-    if (quoted || !is_space(b)) {
+    if quoted || !is_space(b) {
       kept = out.len();
     }
     i += 1;
   }
-  if (quoted) {
+  if quoted {
     return Err(i);
   }
   // Git validates the whole value before handing its C string to consumers.
@@ -388,35 +388,35 @@ function value_at(text: string, at: i32): Result[(string, i32), i32] {
 // The section of the header `[...]` at `at`, and the place after the `]`.
 function section_at(text: string, at: i32): Option[(string, i32)] {
   let i = at + 1;
-  while (i < text.len() && (is_key_byte(text[i]) || text[i] == b'.')) {
+  while i < text.len() && (is_key_byte(text[i]) || text[i] == b'.') {
     i += 1;
   }
   let name = slice_unchecked(text, at + 1, i).to_owned().to_ascii_lower();
-  if (i < text.len() && text[i] == b']' && i > at + 1) {
+  if i < text.len() && text[i] == b']' && i > at + 1 {
     return Some((name, i + 1));
   }
-  if (i == text.len() || !is_space(text[i])) {
+  if i == text.len() || !is_space(text[i]) {
     return None;
   }
-  while (i < text.len() && is_space(text[i])) {
+  while i < text.len() && is_space(text[i]) {
     i += 1;
   }
-  if (i == text.len() || text[i] != b'"') {
+  if i == text.len() || text[i] != b'"' {
     return None;
   }
   let sub: u8[] = [];
   i += 1;
-  while (i < text.len() && text[i] != b'"') {
-    if (text[i] == b'\\') {
+  while i < text.len() && text[i] != b'"' {
+    if text[i] == b'\\' {
       i += 1;
     }
-    if (i == text.len() || text[i] == b'\n') {
+    if i == text.len() || text[i] == b'\n' {
       return None;
     }
     sub = sub.append(text[i]);
     i += 1;
   }
-  if (i + 1 >= text.len() || text[i + 1] != b']') {
+  if i + 1 >= text.len() || text[i + 1] != b']' {
     return None;
   }
   return Some((name + "." + unsafe { string_from_bytes_unchecked(sub) }, i + 2));
@@ -426,41 +426,41 @@ function section_at(text: string, at: i32): Option[(string, i32)] {
 pub function parse(text: string): Config {
   let entries: Entry[] = [];
   let section = "";
-  let i = if (text.starts_with("\u{FEFF}")) { 3 } else { 0 };
+  let i = if text.starts_with("\u{FEFF}") { 3 } else { 0 };
   // `line` is the line of the byte at `counted`.
   let line = 1;
   let counted = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let b = text[i];
-    if (is_space(b) || b == b'\n') {
+    if is_space(b) || b == b'\n' {
       i += 1;
-    } else if (b == b'#' || b == b';') {
-      while (i < text.len() && text[i] != b'\n') {
+    } else if b == b'#' || b == b';' {
+      while i < text.len() && text[i] != b'\n' {
         i += 1;
       }
-    } else if (b == b'[') {
+    } else if b == b'[' {
       let Some((name, next)) = section_at(text, i) else {
         break;
       };
       section = name;
       i = next;
-    } else if (is_letter(b)) {
+    } else if is_letter(b) {
       let start = i;
-      while (i < text.len() && is_key_byte(text[i])) {
+      while i < text.len() && is_key_byte(text[i]) {
         i += 1;
       }
       let key = slice_unchecked(text, start, i).to_owned().to_ascii_lower();
-      while (i < text.len() && (text[i] == b' ' || text[i] == b'\t')) {
+      while i < text.len() && (text[i] == b' ' || text[i] == b'\t') {
         i += 1;
       }
-      if (i + 1 < text.len() && text[i] == b'\r' && text[i + 1] == b'\n') {
+      if i + 1 < text.len() && text[i] == b'\r' && text[i + 1] == b'\n' {
         i += 1;
       }
-      if (i < text.len() && text[i] == b'=') {
-        let (value, next) = match (value_at(text, i + 1)) {
+      if i < text.len() && text[i] == b'=' {
+        let (value, next) = match value_at(text, i + 1) {
           Ok(value) => value,
           Err(at) => {
-            let bad_line = line + newlines(text, counted, at) + (if (at > text.len()) { 1 } else { 0 });
+            let bad_line = line + newlines(text, counted, at) + (if at > text.len() { 1 } else { 0 });
             return Config { entries: entries, file: "", bad_line: bad_line };
           },
         };
@@ -469,7 +469,7 @@ pub function parse(text: string): Config {
         entries = entries.append(Entry { name: section + "." + key, value: value, line: line, bare: false });
         i = next;
       } else {
-        if (i < text.len() && text[i] != b'\n') {
+        if i < text.len() && text[i] != b'\n' {
           break;
         }
         line += newlines(text, counted, i);
@@ -480,14 +480,14 @@ pub function parse(text: string): Config {
       break;
     }
   }
-  let bad_line = if (i < text.len()) { line + newlines(text, counted, i) } else { 0 };
+  let bad_line = if i < text.len() { line + newlines(text, counted, i) } else { 0 };
   return Config { entries: entries, file: "", bad_line: bad_line };
 }
 
 function newlines(text: string, from: i32, to: i32): i32 {
   let n = 0;
   for k in from..to.min(text.len()) {
-    if (text[k] == b'\n') {
+    if text[k] == b'\n' {
       n += 1;
     }
   }

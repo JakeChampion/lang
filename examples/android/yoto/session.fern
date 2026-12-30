@@ -11,7 +11,7 @@ const KEY: string = "story-deck.yoto-session.v1";
 const FILE: string = "/yoto-session";
 
 pub function load(dir: string, env: jni.Env): Result[Option[api.Session], string] {
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     return Err("Saved sign-in storage is unavailable.");
   }
   let Ok(store) = kv.open(dir + FILE) else {
@@ -31,20 +31,20 @@ pub function load(dir: string, env: jni.Env): Result[Option[api.Session], string
   };
   let client = values.get("client").unwrap_or("");
   let refresh = values.get("refresh").unwrap_or("");
-  if (client.len() == 0 || refresh.len() == 0) {
+  if client.len() == 0 || refresh.len() == 0 {
     return Err("The saved Yoto sign-in is incomplete.");
   }
   return Ok(Some(api.Session { client: client, refresh: refresh }));
 }
 
 pub function save(dir: string, env: jni.Env, remembered: Option[api.Session]): bool {
-  if (dir.len() == 0) {
+  if dir.len() == 0 {
     return false;
   }
   let store = kv.empty(dir + FILE);
   if let Some(value) = remembered {
     let clear = kv.empty("").set("client", value.client).set("refresh", value.refresh).encode().bytes();
-    if (keystore.ensure_key(env, KEY).is_err()) {
+    if keystore.ensure_key(env, KEY).is_err() {
       return false;
     }
     let Ok(sealed) = keystore.seal(env, KEY, clear) else {

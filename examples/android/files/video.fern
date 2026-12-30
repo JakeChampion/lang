@@ -26,7 +26,7 @@ pub function new(): Video {
 // comes when the player can start.
 pub function open(ctx: usize, v: Video, uri: string): bool {
   let s = v.show.get();
-  let media = match (s.media) {
+  let media = match s.media {
     Some(old) => old,
     None => {
       let Some(made) = player.new(ctx, LISTENER) else {
@@ -36,7 +36,7 @@ pub function open(ctx: usize, v: Video, uri: string): bool {
     },
   };
   v.show.set(Show { ...s, media: Some(media), held: false, matrix: [], ready: false });
-  if (!player.open(ctx, media, uri)) {
+  if !player.open(ctx, media, uri) {
     close(ctx, v);
     return false;
   }
@@ -88,7 +88,7 @@ pub function fill(v: Video, on: bool): () {
 // The position and the length of the video in ms, and true while it plays.
 pub function status(ctx: usize, v: Video): (i64, i64, bool) {
   let s = v.show.get();
-  if (!s.ready) {
+  if !s.ready {
     return (0i64, 0i64, false);
   }
   if let Some(media) = s.media {
@@ -115,18 +115,18 @@ pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, botto
     return (p, None);
   };
   let q = p;
-  if (s.texture.id == 0) {
+  if s.texture.id == 0 {
     let (with_texture, texture) = painter.external(q);
     q = with_texture;
     s = Show { ...s, texture: texture };
     v.show.set(s);
   }
-  if (s.texture.id == 0) {
+  if s.texture.id == 0 {
     return (q, None);
   }
-  if (s.target.is_none()) {
+  if s.target.is_none() {
     if let Some(made) = player.target(ctx, s.texture.id) {
-      if (player.show_target(ctx, media, made)) {
+      if player.show_target(ctx, media, made) {
         s = Show { ...s, target: Some(made) };
       } else {
         player.close_target(ctx, made);
@@ -141,14 +141,14 @@ pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, botto
     s = Show { ...s, matrix: frame.matrix, held: frame.held() };
     v.show.set(s);
   }
-  if (!s.held) {
+  if !s.held {
     return (q, None);
   }
   let (vw, vh) = player.video_size(ctx, media);
   let texture = s.texture;
   let matrix = s.matrix;
-  let off_top = if (s.full) { 0 } else { top };
-  let off_bottom = if (s.full) { 0 } else { bottom };
+  let off_top = if s.full { 0 } else { top };
+  let off_bottom = if s.full { 0 } else { bottom };
   let draw = (c: gl.Canvas): () => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, off_top, off_bottom))); };
   return (q, Some(draw));
 }

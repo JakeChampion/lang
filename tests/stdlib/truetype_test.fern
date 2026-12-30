@@ -108,7 +108,7 @@ function shape_of(p: vector.Path): string {
 // its path, at `px` pixels to the em. -1 is a bitmap with no pixels.
 function path_difference(f: truetype.Font, g: i32, px: f64): i32 {
   let b = f.render(g, px, 0.0);
-  if (b.width == 0) {
+  if b.width == 0 {
     return -1;
   }
   let scale = px / (f.units_per_em as f64);
@@ -119,7 +119,7 @@ function path_difference(f: truetype.Font, g: i32, px: f64): i32 {
     for x in 0..b.width {
       let (mx, my) = (x - mask.left, y - mask.top);
       let inside = mx >= 0 && my >= 0 && mx < mask.width && my < mask.height;
-      let filled = if (inside) { mask.coverage[my * mask.width + mx] as i32 } else { 0 };
+      let filled = if inside { mask.coverage[my * mask.width + mx] as i32 } else { 0 };
       most = most.max((filled - b.coverage[y * b.width + x] as i32).abs());
     }
   }
@@ -161,7 +161,7 @@ function table_at(b: u8[], tag: string): i32 {
   let count = b[4] as i32 << 8 | b[5] as i32;
   for i in 0..count {
     let r = 12 + 16 * i;
-    if (b[r] == tag[0] && b[r + 1] == tag[1] && b[r + 2] == tag[2] && b[r + 3] == tag[3]) {
+    if b[r] == tag[0] && b[r + 1] == tag[1] && b[r + 2] == tag[2] && b[r + 3] == tag[3] {
       return b[r + 10] as i32 << 8 | b[r + 11] as i32;
     }
   }
@@ -173,7 +173,7 @@ function table_at(b: u8[], tag: string): i32 {
 function test_feature_list_beyond_the_font(): test.TestOutcome {
   let data = image_vectors.font();
   let gpos = table_at(data, "GPOS");
-  if (gpos < 0) {
+  if gpos < 0 {
     return test.fail("the test font has no GPOS table");
   }
   let features = gpos + (data[gpos + 6] as i32 << 8 | data[gpos + 7] as i32);
@@ -211,7 +211,7 @@ function test_simple_outline_stays_inside_glyph(): test.TestOutcome {
     let shortened = truetype.Font { ...f, data: data };
     let bitmap = shortened.render(1, 20.0, 0.0);
     for pixel in bitmap.coverage {
-      if (pixel != 0 as u8) {
+      if pixel != 0 as u8 {
         return test.fail("a truncated square drew pixels");
       }
     }
@@ -249,7 +249,7 @@ function be32(own b: u8[], v: i32): u8[] {
 // GPOS table when `gpos` holds bytes.
 function hostile_font(upem: i32, glyphs: i32, loca: u8[], glyf: u8[], gpos: u8[]): u8[] {
   let cmap: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 0u8, 4u8, 0u8, 0u8];
-  if (gpos.len() == 0) {
+  if gpos.len() == 0 {
     return font_of_tables(upem, glyphs, loca, glyf, [], [], cmap);
   }
   return font_of_tables(upem, glyphs, loca, glyf, ["GPOS"], [gpos], cmap);
@@ -351,7 +351,7 @@ function test_composite_fan_out(): test.TestOutcome {
     loca = be16(loca, glyf.len() / 2);
     glyf = zeros(be16(glyf, 65535), 8);
     for p in 0..9 {
-      let flags = if (p + 1 < 9) { 34 } else { 2 };
+      let flags = if p + 1 < 9 { 34 } else { 2 };
       glyf = be16(be16(be16(glyf, flags), g + 1), 0);
     }
   }
@@ -366,7 +366,7 @@ function test_composite_fan_out(): test.TestOutcome {
 function test_contour_ends_fall(): test.TestOutcome {
   let g = zeros(be16([], 2001), 8);
   for i in 0..2001 {
-    g = be16(g, if (i % 2 == 0) { 65535 } else { 0 });
+    g = be16(g, if i % 2 == 0 { 65535 } else { 0 });
   }
   g = be16(g, 0);
   for i in 0..256 {
@@ -397,7 +397,7 @@ function test_group_count_past_the_font(): test.TestOutcome {
 function font_of_cmap(wide: bool, sub: u8[]): Option[truetype.Font] {
   let glyf = triangle(100);
   let loca = be16(be16([], 0), glyf.len() / 2);
-  let cmap = cat(be32(be16(be16(be16(be16([], 0), 1), 3), if (wide) { 10 } else { 1 }), 12), sub);
+  let cmap = cat(be32(be16(be16(be16(be16([], 0), 1), 3), if wide { 10 } else { 1 }), 12), sub);
   return truetype.parse(font_of_tables(1000, 1, loca, glyf, [], [], cmap));
 }
 
@@ -412,7 +412,7 @@ function segments(segs: i32[], ids: i32[]): u8[] {
     for k in 0..n {
       out = be16(out, segs[4 * k + field]);
     }
-    out = if (field == 1) { be16(out, 0) } else { out };
+    out = if field == 1 { be16(out, 0) } else { out };
   }
   for id in ids {
     out = be16(out, id);
@@ -440,7 +440,7 @@ function table_report(font: Option[truetype.Font], from: i32, to: i32): string {
   let t = f.with_character_table();
   let differ = 0;
   for cp in from..to {
-    differ += if (t.glyph(cp) == f.glyph(cp)) { 0 } else { 1 };
+    differ += if t.glyph(cp) == f.glyph(cp) { 0 } else { 1 };
   }
   return differ.to_string() + " " + t.mapped.len().to_string();
 }
@@ -510,14 +510,14 @@ function test_shaper_of_a_glyph_above_16_bits(): test.TestOutcome {
 function zigzag(points: i32): u8[] {
   let g = be16(be16(zeros(be16([], 1), 8), points - 1), 0);
   for i in 0..points {
-    g = g.append(if (i % 2 == 1) { 0x37u8 } else { 0x07u8 });
+    g = g.append(if i % 2 == 1 { 0x37u8 } else { 0x07u8 });
   }
   for axis in 0..2 {
     for i in 0..points {
-      g = g.append(if (i == 0) { 0u8 } else { 255u8 });
+      g = g.append(if i == 0 { 0u8 } else { 255u8 });
     }
   }
-  return if (g.len() % 2 == 1) { g.append(0u8) } else { g };
+  return if g.len() % 2 == 1 { g.append(0u8) } else { g };
 }
 
 // Each of the 10300 lines of the glyph crosses the bitmap. At 20 units to
@@ -535,14 +535,14 @@ function heavy_triangle(side: i32, points: i32): u8[] {
   let g = be16(be16(zeros(be16([], 1), 8), points - 1), 0);
   g = cat(g, [1u8, 1u8, 1u8]);
   let left = points - 3;
-  while (left > 0) {
+  while left > 0 {
     let repeats = (left - 1).min(255);
     g = g.append(0x39u8).append(repeats as u8);
     left -= repeats + 1;
   }
   g = be16(be16(be16(g, 0), side), 65536 - side);
   g = be16(be16(be16(g, 0), 0), side);
-  return if (g.len() % 2 == 1) { g.append(0u8) } else { g };
+  return if g.len() % 2 == 1 { g.append(0u8) } else { g };
 }
 
 // Glyph 0 has two parts: glyph 1, and glyph 1 moved 1000 units to the
@@ -563,12 +563,12 @@ function test_composite_point_limit(): test.TestOutcome {
 function no_coordinates(points: i32): u8[] {
   let g = be16(be16(zeros(be16([], 1), 8), points - 1), 0);
   let left = points;
-  while (left > 0) {
+  while left > 0 {
     let repeats = (left - 1).min(255);
     g = g.append(0x09u8).append(repeats as u8);
     left -= repeats + 1;
   }
-  return if (g.len() % 2 == 1) { g.append(0u8) } else { g };
+  return if g.len() % 2 == 1 { g.append(0u8) } else { g };
 }
 
 // Glyph 0 has three parts: glyph 1 two times, then glyph 2. Glyph 1 says
@@ -598,7 +598,7 @@ function kern_gpos(first: i32, second: i32, subtables: i32): u8[] {
   gpos = be16(be16(be16(be16(gpos, 2), 0), 1), 0);
   gpos = be16(be16(be16(cat(be16(gpos, 1), "kern".as_bytes()), 8), 0), first + second);
   for i in 0..first + second {
-    gpos = be16(gpos, if (i < first) { 0 } else { 1 });
+    gpos = be16(gpos, if i < first { 0 } else { 1 });
   }
   return gpos;
 }
@@ -623,7 +623,7 @@ function test_kern_lookup_limits(): test.TestOutcome {
 // `n` deltas of zero in the packed form of gvar.
 function zero_deltas(own b: u8[], n: i32): u8[] {
   let left = n;
-  while (left > 0) {
+  while left > 0 {
     let run = left.min(64);
     b = b.append((127 + run) as u8);
     left -= run;
@@ -694,7 +694,7 @@ function top_color(depth: i32, side: i32): string {
     return "not a font";
   };
   let bm = f.render_color(0, 1000.0, 0.0, 0);
-  if (bm.rgba.len() == 0) {
+  if bm.rgba.len() == 0 {
     return "none";
   }
   return (bm.rgba[0] as i32).to_string() + "," + (bm.rgba[1] as i32).to_string() + "," + (bm.rgba[2] as i32).to_string() + "," + (bm.rgba[3] as i32).to_string();

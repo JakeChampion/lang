@@ -22,11 +22,11 @@ pub function split(text: string): string[] {
   for line in text.split("\n") {
     let words: string[] = [];
     for word in line.split(" ") {
-      if (word == "") {
+      if word == "" {
         continue;
       }
       words = words.append(word);
-      if (count + words.len() >= SIZE) {
+      if count + words.len() >= SIZE {
         lines = lines.append(words.join(" "));
         out = out.append(lines.join("\n"));
         lines = [];
@@ -34,17 +34,17 @@ pub function split(text: string): string[] {
         count = 0;
       }
     }
-    if (words.len() > 0) {
+    if words.len() > 0 {
       lines = lines.append(words.join(" "));
       count += words.len();
     }
-    if (count >= FULL) {
+    if count >= FULL {
       out = out.append(lines.join("\n"));
       lines = [];
       count = 0;
     }
   }
-  if (lines.len() > 0) {
+  if lines.len() > 0 {
     out = out.append(lines.join("\n"));
   }
   return out;
@@ -54,7 +54,7 @@ pub function split(text: string): string[] {
 pub function count(text: string): i32 {
   let n = 0;
   for word in text.replace("\n", " ").split(" ") {
-    if (word != "") {
+    if word != "" {
       n += 1;
     }
   }
@@ -70,15 +70,15 @@ function terms(text: string): string[] {
   let from = 0;
   for i in 0..bytes.len() {
     let b = bytes[i];
-    if (b >= 97u8 && b <= 122u8 || b >= 48u8 && b <= 57u8 || b >= 128u8) {
+    if b >= 97u8 && b <= 122u8 || b >= 48u8 && b <= 57u8 || b >= 128u8 {
       continue;
     }
     let word = low.drop(from).take(i - from).to_owned();
     from = i + 1;
-    if (word.len() > 3 && word.ends_with("s") && !word.ends_with("ss")) {
+    if word.len() > 3 && word.ends_with("s") && !word.ends_with("ss") {
       word = word.take(word.len() - 1).to_owned();
     }
-    if (word.len() > 2 && !COMMON.contains(word)) {
+    if word.len() > 2 && !COMMON.contains(word) {
       out = out.append(word);
     }
   }
@@ -89,7 +89,7 @@ function terms(text: string): string[] {
 function ln(x: f64): f64 {
   let twos = 0.0;
   let m = x;
-  while (m >= 2.0) {
+  while m >= 2.0 {
     m /= 2.0;
     twos += 1.0;
   }
@@ -129,7 +129,7 @@ pub function fits(parts: [string], question: string): Fits {
   let all = 0.0;
   let mean = (total as f64 / (parts.len().max(1) as f64)).max(1.0);
   for term in terms(question) {
-    if (seen.contains(term)) {
+    if seen.contains(term) {
       continue;
     }
     seen = seen.append(term);
@@ -138,22 +138,22 @@ pub function fits(parts: [string], question: string): Fits {
     for bag in bags {
       let n = 0;
       for word in bag {
-        if (word == term) {
+        if word == term {
           n += 1;
         }
       }
       hits = hits.append(n);
-      if (n > 0) {
+      if n > 0 {
         with += 1;
       }
     }
-    if (with == 0) {
+    if with == 0 {
       continue;
     }
     let rare = ln(1.0 + ((parts.len() - with) as f64 + 0.5) / (with as f64 + 0.5));
     all += rare;
     for i in 0..parts.len() {
-      if (hits[i] > 0) {
+      if hits[i] > 0 {
         let n = hits[i] as f64;
         let long = bags[i].len() as f64 / mean;
         let had = out[i];
@@ -168,12 +168,12 @@ pub function fits(parts: [string], question: string): Fits {
 // and the last.
 function spread(all: i32, some: i32): i32[] {
   let out: i32[] = [];
-  if (some < 2 || all < 2) {
+  if some < 2 || all < 2 {
     return [0];
   }
   for j in 0..some {
     let at = (2 * j * (all - 1) + some - 1) / (2 * (some - 1));
-    if (!out.contains(at)) {
+    if !out.contains(at) {
       out = out.append(at);
     }
   }
@@ -194,29 +194,29 @@ pub function pick(parts: [string], question: string, had: [bool], most: i32): i3
   let any = false;
   for i in 0..parts.len() {
     any = any || had[i];
-    if (fit[i] > 0.0 && !had[i]) {
+    if fit[i] > 0.0 && !had[i] {
       order = order.append(i);
     }
   }
-  order = cmp.sort_by(order, (a: i32, b: i32): i32 => if (fit[a] > fit[b]) { -1 } else if (fit[a] < fit[b]) { 1 } else { a - b });
+  order = cmp.sort_by(order, (a: i32, b: i32): i32 => if fit[a] > fit[b] { -1 } else if fit[a] < fit[b] { 1 } else { a - b });
   let rest: i32[] = [];
   let size = 0;
   for i in 0..parts.len() {
-    if (!had[i]) {
+    if !had[i] {
       rest = rest.append(i);
       size += count(parts[i]);
     }
   }
-  if (size <= most) {
+  if size <= most {
     order = rest;
-  } else if (order.len() == 0 && !any) {
+  } else if order.len() == 0 && !any {
     order = spread(parts.len(), most / SIZE);
   }
   let out: i32[] = [];
   let words = 0;
   for i in order {
     let size = count(parts[i]);
-    if (out.len() > 0 && words + size > most) {
+    if out.len() > 0 && words + size > most {
       break;
     }
     out = out.append(i);
@@ -243,7 +243,7 @@ pub function sections(parts: [string], most: i32): string[] {
   let words = 0;
   for part in parts {
     let size = count(part);
-    if (lines.len() > 0 && words + size > most) {
+    if lines.len() > 0 && words + size > most {
       out = out.append(lines.join("\n"));
       lines = [];
       words = 0;
@@ -251,7 +251,7 @@ pub function sections(parts: [string], most: i32): string[] {
     lines = lines.append(part);
     words += size;
   }
-  if (lines.len() > 0) {
+  if lines.len() > 0 {
     out = out.append(lines.join("\n"));
   }
   return out;
@@ -273,13 +273,13 @@ pub function joined(parts: [string], picked: [i32]): string {
   let out: string[] = [];
   let last = -1;
   for i in picked {
-    if (i != last + 1) {
+    if i != last + 1 {
       out = out.append("[...]");
     }
     out = out.append(parts[i]);
     last = i;
   }
-  if (picked.len() > 0 && last != parts.len() - 1) {
+  if picked.len() > 0 && last != parts.len() - 1 {
     out = out.append("[...]");
   }
   return out.join("\n");
@@ -288,12 +288,12 @@ pub function joined(parts: [string], picked: [i32]): string {
 // The parts `picked` for the person, such as "parts 2, 5 of 40". The
 // result is "" when the model reads all the parts.
 pub function told(picked: [i32], all: i32): string {
-  if (picked.len() == all) {
+  if picked.len() == all {
     return "";
   }
   let names: string[] = [];
   for i in picked {
     names = names.append((i + 1).to_string());
   }
-  return (if (names.len() == 1) { "part " } else { "parts " }) + names.join(", ") + " of " + all.to_string();
+  return (if names.len() == 1 { "part " } else { "parts " }) + names.join(", ") + " of " + all.to_string();
 }

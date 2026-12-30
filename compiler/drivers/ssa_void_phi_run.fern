@@ -20,7 +20,7 @@ function graph(value: i32, trivial: bool): ssa.SFunc {
   };
   let left = ssa.SBlock { id: 1, preds: [0], insts: [], term: jump(3) };
   let right = ssa.SBlock { id: 2, preds: [0], insts: [], term: jump(3) };
-  let other: i32 = if (trivial) { 0 } else { 3 };
+  let other: i32 = if trivial { 0 } else { 3 };
   let join = ssa.SBlock {
     id: 3, preds: [1, 2], insts: [
       ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: 2, args: [0, other], imm: 0, str: "", counted: false },
@@ -34,18 +34,18 @@ function graph(value: i32, trivial: bool): ssa.SFunc {
 function main(): i32 {
   let folded = ssa.prune_trivial_phis(graph(-1, true));
   let join = folded.f.blocks[3];
-  if (folded.repl.len() != 4 || folded.repl[2] != 0 || join.insts.len() != 1 || join.insts[0].args[0] != 0) {
+  if folded.repl.len() != 4 || folded.repl[2] != 0 || join.insts.len() != 1 || join.insts[0].args[0] != 0 {
     return 1;
   }
-  if (join.term.kind_tag != ssa.RetTerm || join.term.value != -1) {
+  if join.term.kind_tag != ssa.RetTerm || join.term.value != -1 {
     return 2;
   }
   let returning = ssa.prune_trivial_phis(graph(2, true));
-  if (returning.f.blocks[3].term.value != 0) {
+  if returning.f.blocks[3].term.value != 0 {
     return 3;
   }
   let unchanged = ssa.prune_trivial_phis(graph(-1, false));
-  if (unchanged.repl.len() != 0 || unchanged.f.blocks[3].insts.len() != 2 || unchanged.f.blocks[3].term.value != -1) {
+  if unchanged.repl.len() != 0 || unchanged.f.blocks[3].insts.len() != 2 || unchanged.f.blocks[3].term.value != -1 {
     return 4;
   }
   return 0;

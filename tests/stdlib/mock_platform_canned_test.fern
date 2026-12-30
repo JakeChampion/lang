@@ -14,7 +14,7 @@ import "std/utf8";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
   let region = "nowhere";
-  match (plat.env("REGION")) {
+  match plat.env("REGION") {
     Some(r) => {
       region = r;
     },
@@ -25,7 +25,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 }
 
 function __fetched(plat: platform.Platform, url: string): string {
-  match (plat.http(fetch.get(url))) {
+  match plat.http(fetch.get(url)) {
     Ok(resp) => {
       return resp.status.to_string() + " " + resp.body_text_lossy();
     },
@@ -39,12 +39,12 @@ function __fetched(plat: platform.Platform, url: string): string {
 // Reads the body of an opened response through the platform: the status,
 // the text, the count of pieces, and the message of an error.
 function __pieces(plat: platform.Platform, url: string): string {
-  match (plat.http_open(fetch.get(url))) {
+  match plat.http_open(fetch.get(url)) {
     Ok(reply) => {
       let all: u8[] = [];
       let count = 0;
-      while (true) {
-        match (reply.next()) {
+      while true {
+        match reply.next() {
           Ok(Some(piece)) => {
             all = all.concat(piece);
             count += 1;
@@ -92,7 +92,7 @@ function test_a_request_of_another_url_still_fails(): test.TestOutcome {
 function test_a_full_response_arrives_whole(): test.TestOutcome {
   let canned = http.text(201, "{\"id\":7}").with_header("Content-Type", "application/json").with_header("X-Id", "7");
   let m = mock_platform.new().with_http("POST", "http://api.test/users", Ok(canned));
-  match (m.http(fetch.request("POST", "http://api.test/users").with_text("{}"))) {
+  match m.http(fetch.request("POST", "http://api.test/users").with_text("{}")) {
     Ok(resp) => {
       let ct = resp.headers.get("content-type").unwrap_or("-");
       let id = resp.headers.get("x-id").unwrap_or("-");
@@ -107,7 +107,7 @@ function test_a_full_response_arrives_whole(): test.TestOutcome {
 
 function __failure(e: fetch.FetchError): string {
   let m = mock_platform.new().with_http("GET", "https://up.test/", Err(e));
-  match (m.http(fetch.get("https://up.test/"))) {
+  match m.http(fetch.get("https://up.test/")) {
     Ok(resp) => {
       return "status " + resp.status.to_string();
     },
@@ -122,7 +122,7 @@ function test_every_fetch_error_can_be_canned(): test.TestOutcome {
   let errors: fetch.FetchError[] = [fetch.InvalidUrl("x"), fetch.InvalidRequest("y"), fetch.Dns(dns.NoSuchName), fetch.Connect(net.TimedOut), fetch.Blocked("10.0.0.1"), fetch.Tls(tls.CertificateMissing), fetch.Timeout(fetch.Connecting), fetch.Timeout(fetch.Inactivity), fetch.Timeout(fetch.Total), fetch.Protocol("bad status line"), fetch.Io(net.ConnectionReset), fetch.Redirect("too many"), fetch.BodyLimit, fetch.Decode("gzip"), fetch.Cancelled];
   for e in errors {
     let got = __failure(e);
-    if (got != e.message()) {
+    if got != e.message() {
       return test.fail("canned " + e.message() + ", got " + got);
     }
   }
@@ -132,7 +132,7 @@ function test_every_fetch_error_can_be_canned(): test.TestOutcome {
 function test_a_timeout_and_a_tls_failure_are_told_apart(): test.TestOutcome {
   let timeout = __failure(fetch.Timeout(fetch.Total));
   let tls_failure = __failure(fetch.Tls(tls.CertificateMissing));
-  if (timeout == tls_failure) {
+  if timeout == tls_failure {
     return test.fail("both read " + timeout);
   }
   return test.pass();
@@ -155,7 +155,7 @@ function test_derived_mocks_share_one_call_log(): test.TestOutcome {
   let derived = base.with_env("REGION", "eu-west");
   derived.env("REGION");
   base.log("from the base");
-  if (base.call_count() != 2 || derived.call_count() != 2) {
+  if base.call_count() != 2 || derived.call_count() != 2 {
     return test.fail("calls: " + base.call_count().to_string() + " and " + derived.call_count().to_string());
   }
   return test.pass();
@@ -164,17 +164,17 @@ function test_derived_mocks_share_one_call_log(): test.TestOutcome {
 function test_configuration_is_not_a_call_and_survives_reset(): test.TestOutcome {
   let m = mock_platform.new().with_env("REGION", "eu-west").with_instant(time.Instant { sec: 0, nsec: 5 });
   m.env("REGION");
-  if (m.call_count() != 1) {
+  if m.call_count() != 1 {
     return test.fail("calls: " + m.call_count().to_string());
   }
-  if (!m.has_call("env")) {
+  if !m.has_call("env") {
     return test.fail("the env call was not recorded");
   }
   m.reset();
-  if (m.call_count() != 0) {
+  if m.call_count() != 0 {
     return test.fail("calls after reset: " + m.call_count().to_string());
   }
-  if (!m.instant().eq(time.Instant { sec: 0, nsec: 5 })) {
+  if !m.instant().eq(time.Instant { sec: 0, nsec: 5 }) {
     return test.fail("the canned clock did not survive reset");
   }
   return test.pass();
@@ -182,7 +182,7 @@ function test_configuration_is_not_a_call_and_survives_reset(): test.TestOutcome
 
 function test_a_value_with_tabs_and_newlines_round_trips(): test.TestOutcome {
   let m = mock_platform.new().with_env("MOTD", "a\tb\nc\\d");
-  if (m.env("MOTD").unwrap_or("None") != "a\tb\nc\\d") {
+  if m.env("MOTD").unwrap_or("None") != "a\tb\nc\\d" {
     return test.fail("env: " + m.env("MOTD").unwrap_or("None"));
   }
   return test.assert_eq(m.call_count(), 1);
@@ -190,7 +190,7 @@ function test_a_value_with_tabs_and_newlines_round_trips(): test.TestOutcome {
 
 function test_an_empty_value_round_trips(): test.TestOutcome {
   let m = mock_platform.new().with_env("EMPTY", "");
-  match (m.env("EMPTY")) {
+  match m.env("EMPTY") {
     Some(v) => {
       return test.assert_eq(v, "");
     },
@@ -210,10 +210,10 @@ function test_a_log_message_is_recorded_verbatim(): test.TestOutcome {
   let m = mock_platform.new();
   __log_two(m);
   let calls = m.calls();
-  if (calls.len() != 2) {
+  if calls.len() != 2 {
     return test.fail("calls: " + calls.len().to_string());
   }
-  if (calls[0].name != "log" || calls[0].args != "first line\nsecond line\twith a tab\n") {
+  if calls[0].name != "log" || calls[0].args != "first line\nsecond line\twith a tab\n" {
     return test.fail("call: " + calls[0].name + " " + calls[0].args);
   }
   return test.assert_eq(calls[1].name + "=" + calls[1].args, "log=");
@@ -223,7 +223,7 @@ function test_a_recorded_argument_with_a_tab_is_not_split(): test.TestOutcome {
   let m = mock_platform.new();
   m.record("kv\tset", "k\tv");
   let calls = m.calls();
-  if (calls.len() != 1) {
+  if calls.len() != 1 {
     return test.fail("calls: " + calls.len().to_string());
   }
   return test.assert_eq(calls[0].name + "|" + calls[0].args, "kv\tset|k\tv");
@@ -231,7 +231,7 @@ function test_a_recorded_argument_with_a_tab_is_not_split(): test.TestOutcome {
 
 function test_config_and_secret_answer_what_was_canned(): test.TestOutcome {
   let bare = mock_platform.new();
-  if (bare.config("REGION").unwrap_or("None") != "None" || bare.secret("TOKEN").unwrap_or("None") != "None") {
+  if bare.config("REGION").unwrap_or("None") != "None" || bare.secret("TOKEN").unwrap_or("None") != "None" {
     return test.fail("an answer before canning");
   }
   let m = bare.with_config("REGION", "eu-west").with_secret("TOKEN", "s3cr3t");
@@ -242,10 +242,10 @@ function test_a_secret_is_logged_by_name_only(): test.TestOutcome {
   let m = mock_platform.new().with_secret("TOKEN", "s3cr3t");
   m.secret("TOKEN");
   let calls = m.calls();
-  if (calls.len() != 1) {
+  if calls.len() != 1 {
     return test.fail("calls: " + calls.len().to_string());
   }
-  if (calls[0].name != "secret" || calls[0].args != "TOKEN") {
+  if calls[0].name != "secret" || calls[0].args != "TOKEN" {
     return test.fail("call: " + calls[0].name + " " + calls[0].args);
   }
   return test.pass();
@@ -253,14 +253,14 @@ function test_a_secret_is_logged_by_name_only(): test.TestOutcome {
 
 function test_the_peer_answers_what_was_canned(): test.TestOutcome {
   let none = "none";
-  match (mock_platform.new().peer()) {
+  match mock_platform.new().peer() {
     Some(a) => {
       none = a.to_string();
     },
     None => {}
   }
   let m = mock_platform.new().with_peer(net.socket_addr_parse("192.0.2.7:5000").ok());
-  match (m.peer()) {
+  match m.peer() {
     Some(a) => {
       return test.assert_eq(none + " " + a.to_string(), "none 192.0.2.7:5000");
     },
@@ -274,7 +274,7 @@ function test_the_peer_answers_what_was_canned(): test.TestOutcome {
 function test_files_and_directories_answer_stat(): test.TestOutcome {
   let m = mock_platform.new().with_file("www/a.txt", "hello", time.timestamp_from_unix(7)).with_dir("www");
   let got = "";
-  match (m.stat("www/a.txt")) {
+  match m.stat("www/a.txt") {
     Ok(st) => {
       got = st.is_file.to_string() + " " + st.size.to_string() + " " + st.mtime.to_string();
     },
@@ -282,7 +282,7 @@ function test_files_and_directories_answer_stat(): test.TestOutcome {
       return test.fail("file: " + e.message());
     }
   }
-  match (m.stat("www")) {
+  match m.stat("www") {
     Ok(st) => {
       got = got + " | " + st.is_dir.to_string();
     },
@@ -290,7 +290,7 @@ function test_files_and_directories_answer_stat(): test.TestOutcome {
       return test.fail("dir: " + e.message());
     }
   }
-  match (m.stat("www/b.txt")) {
+  match m.stat("www/b.txt") {
     Ok(st) => {
       return test.fail("an uncanned path has a stat");
     },
@@ -303,10 +303,10 @@ function test_files_and_directories_answer_stat(): test.TestOutcome {
 
 function __bound(plat: platform.Platform): string {
   let cancelled = "live";
-  if (plat.cancelled()) {
+  if plat.cancelled() {
     cancelled = "cancelled";
   }
-  match (plat.deadline()) {
+  match plat.deadline() {
     Some(at) => {
       return cancelled + " due " + at.sec.to_string() + "s";
     },
@@ -318,7 +318,7 @@ function __bound(plat: platform.Platform): string {
 }
 
 function __traced(plat: platform.Platform): bool {
-  match (plat.trace()) {
+  match plat.trace() {
     Some(c) => {
       return c.span_id == "00f067aa0ba902b7";
     },
@@ -332,7 +332,7 @@ function __traced(plat: platform.Platform): bool {
 function test_the_trace_answers_what_was_canned(): test.TestOutcome {
   let bare = mock_platform.new();
   let span = trace.Context { trace_id: "4bf92f3577b34da6a3ce929d0e0e4736", span_id: "00f067aa0ba902b7", flags: 1, state: "" };
-  if (__traced(bare) || !__traced(bare.with_trace(span))) {
+  if __traced(bare) || !__traced(bare.with_trace(span)) {
     return test.fail("trace before and after with_trace");
   }
   return test.pass();
@@ -343,7 +343,7 @@ function test_the_deadline_and_cancellation_answer_what_was_canned(): test.TestO
   let before = __bound(bare);
   let bounded = bare.with_deadline(time.Instant { sec: 5, nsec: 0 }).with_cancelled(true);
   let after = __bound(bounded);
-  if (bare.call_count() != 4) {
+  if bare.call_count() != 4 {
     return test.fail("calls: " + bare.call_count().to_string());
   }
   return test.assert_eq(before + "|" + after, "live unbounded|cancelled due 5s");

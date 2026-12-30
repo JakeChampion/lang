@@ -25,7 +25,7 @@ struct RunReport {
 }
 
 function report(c: kv_workload.Config, r: RunReport): i32 {
-  if (c.samples) {
+  if c.samples {
     for i in 0..c.turns {
       print(f"sample,{i},{r.samples[i]}");
     }
@@ -44,7 +44,7 @@ function report(c: kv_workload.Config, r: RunReport): i32 {
     + f",\"batch_p50_ns\":{stats.p50_ns()},\"batch_p95_ns\":{stats.p95_ns()}"
     + f",\"batch_p99_ns\":{stats.p99_ns()},\"batch_p999_ns\":{stats.p999_ns()}"
     + f",\"batch_max_ns\":{stats.max_ns()}}}");
-  if (c.representation == "fip" && c.sharing == "unique" && r.allocations != 0i64) {
+  if c.representation == "fip" && c.sharing == "unique" && r.allocations != 0i64 {
     return 7;
   }
   return 0;
@@ -57,7 +57,7 @@ function saved_core(db: kv_config_core.Db): kv_config_core.Db {
 function probe_core(db: kv_config_core.Db, tape: kv_workload.Tape, c: kv_workload.Config, index: i32): i64 {
   let digest = db.live as i64;
   let slot = kv_config_core.find(db, tape.input, index * c.batch * kv_workload.stride(c) + 1);
-  if (slot >= 0) {
+  if slot >= 0 {
     for j in 0..c.value_bytes {
       digest = kv_workload.fold(digest, db.values[slot * c.value_bytes + j] as i64);
     }
@@ -67,7 +67,7 @@ function probe_core(db: kv_config_core.Db, tape: kv_workload.Tape, c: kv_workloa
 
 function export_core(db: kv_config_core.Db): () {
   for i in 0..db.slots {
-    if (db.used[i] != 0) {
+    if db.used[i] != 0 {
       print(f"entry,{kv_workload.hex(db.keys, i * db.key_bytes, db.key_bytes)},{kv_workload.hex(db.values, i * db.value_bytes, db.value_bytes)}");
     }
   }
@@ -84,13 +84,13 @@ function run_core(c: kv_workload.Config): i32 {
   };
   let seed_mark = bench.alloc_count();
   let i = 0;
-  while (i < tape.seed_count) {
+  while i < tape.seed_count {
     let count = tape.seed_count - i;
-    if (count > c.batch) {
+    if count > c.batch {
       count = c.batch;
     }
     db = kv_config_core.process(db, tape.seed, i * kv_workload.stride(c), count);
-    if (db.refused) {
+    if db.refused {
       return 3;
     }
     i += count;
@@ -109,7 +109,7 @@ function run_core(c: kv_workload.Config): i32 {
     let index = turn % 100;
     let observed = 0i64;
     let duration = 0i64;
-    if (c.sharing == "shared") {
+    if c.sharing == "shared" {
       let old = saved_core(db);
       let t0 = clock.monotonic_nanos();
       db = kv_config_core.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
@@ -121,13 +121,13 @@ function run_core(c: kv_workload.Config): i32 {
       db = kv_config_core.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
       duration = clock.monotonic_nanos() - t0;
     }
-    if (db.refused) {
+    if db.refused {
       return 4;
     }
     checks = (checks + observed) % 2147483647i64;
     responses = kv_workload.bytes_digest(responses, db.output, db.out_count);
     samples = samples.with(turn, duration);
-    if (turn == 0) {
+    if turn == 0 {
       first = bench.allocs_after(mark);
     }
   }
@@ -166,13 +166,13 @@ function run_map(c: kv_workload.Config): i32 {
   };
   let seed_mark = bench.alloc_count();
   let i = 0;
-  while (i < tape.seed_count) {
+  while i < tape.seed_count {
     let count = tape.seed_count - i;
-    if (count > c.batch) {
+    if count > c.batch {
       count = c.batch;
     }
     db = kv_config_map.process(db, tape.seed, i * kv_workload.stride(c), count);
-    if (db.refused) {
+    if db.refused {
       return 3;
     }
     i += count;
@@ -191,7 +191,7 @@ function run_map(c: kv_workload.Config): i32 {
     let index = turn % 100;
     let observed = 0i64;
     let duration = 0i64;
-    if (c.sharing == "shared") {
+    if c.sharing == "shared" {
       let old = saved_map(db);
       let t0 = clock.monotonic_nanos();
       db = kv_config_map.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
@@ -203,13 +203,13 @@ function run_map(c: kv_workload.Config): i32 {
       db = kv_config_map.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
       duration = clock.monotonic_nanos() - t0;
     }
-    if (db.refused) {
+    if db.refused {
       return 4;
     }
     checks = (checks + observed) % 2147483647i64;
     responses = kv_workload.bytes_digest(responses, db.output, db.output.len());
     samples = samples.with(turn, duration);
-    if (turn == 0) {
+    if turn == 0 {
       first = bench.allocs_after(mark);
     }
   }
@@ -248,13 +248,13 @@ function run_pmap(c: kv_workload.Config): i32 {
   };
   let seed_mark = bench.alloc_count();
   let i = 0;
-  while (i < tape.seed_count) {
+  while i < tape.seed_count {
     let count = tape.seed_count - i;
-    if (count > c.batch) {
+    if count > c.batch {
       count = c.batch;
     }
     db = kv_config_pmap.process(db, tape.seed, i * kv_workload.stride(c), count);
-    if (db.refused) {
+    if db.refused {
       return 3;
     }
     i += count;
@@ -273,7 +273,7 @@ function run_pmap(c: kv_workload.Config): i32 {
     let index = turn % 100;
     let observed = 0i64;
     let duration = 0i64;
-    if (c.sharing == "shared") {
+    if c.sharing == "shared" {
       let old = saved_pmap(db);
       let t0 = clock.monotonic_nanos();
       db = kv_config_pmap.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
@@ -285,13 +285,13 @@ function run_pmap(c: kv_workload.Config): i32 {
       db = kv_config_pmap.process(db, tape.input, index * c.batch * kv_workload.stride(c), c.batch);
       duration = clock.monotonic_nanos() - t0;
     }
-    if (db.refused) {
+    if db.refused {
       return 4;
     }
     checks = (checks + observed) % 2147483647i64;
     responses = kv_workload.bytes_digest(responses, db.output, db.output.len());
     samples = samples.with(turn, duration);
-    if (turn == 0) {
+    if turn == 0 {
       first = bench.allocs_after(mark);
     }
   }
@@ -306,5 +306,5 @@ function main(): i32 {
   let Some(c) = kv_workload.parse(args()) else {
     return 2;
   };
-  return match (c.representation) { "fip" => run_core(c), "map" => run_map(c), _ => run_pmap(c) };
+  return match c.representation { "fip" => run_core(c), "map" => run_map(c), _ => run_pmap(c) };
 }

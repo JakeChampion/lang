@@ -55,7 +55,7 @@ function part(g: block.Block): () {
   block.set_byte(g, state.SOUND_RAM, a);
   block.set_byte(g, state.SOUND_RAM + 1, a >> 8);
   set(g, state.S_OUT, port(g, 0));
-  if (port(g, 1) != 0) {
+  if port(g, 1) != 0 {
     set(g, state.S_BOOT, COUNTED);
     return;
   }
@@ -72,14 +72,14 @@ function part(g: block.Block): () {
 function byte_taken(g: block.Block): i32 {
   let count = get(g, state.SY);
   let ahead = port(g, 0) - (count & 0xFF) & 0xFF;
-  if (ahead == 0) {
+  if ahead == 0 {
     let a = block.half(g, state.SOUND_RAM) + count & 0xFFFF;
     block.set_byte(g, state.SOUND_RAM + a, port(g, 1));
     set(g, state.S_OUT, count & 0xFF);
     set(g, state.SY, count + 1);
     return BYTE_CYCLES;
   }
-  if (ahead < 0x80) {
+  if ahead < 0x80 {
     part(g);
     return PART_CYCLES;
   }
@@ -88,19 +88,19 @@ function byte_taken(g: block.Block): i32 {
 
 // One step of the start. The result is the cycles that it takes.
 pub function step(g: block.Block): i32 {
-  match (get(g, state.S_BOOT)) {
+  match get(g, state.S_BOOT) {
     0 => {
       ready(g);
       return READY_CYCLES;
     },
     1 => {
-      if (port(g, 0) == 0xCC) {
+      if port(g, 0) == 0xCC {
         part(g);
         return PART_CYCLES;
       }
     },
     2 => {
-      if (port(g, 0) == 0) {
+      if port(g, 0) == 0 {
         set(g, state.SY, 0);
         set(g, state.S_BOOT, BYTES);
       }

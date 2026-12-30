@@ -42,7 +42,7 @@ function yn(pattern: string, text: string): string {
   let Ok(re) = regex.compile(pattern) else {
     return "error";
   };
-  return if (re.is_match(text)) { "y" } else { "n" };
+  return if re.is_match(text) { "y" } else { "n" };
 }
 
 function test_dot_is_a_character(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_spaces_and_repetitions(): test.TestOutcome {
 
 // The error of a pattern, as regex-syntax writes it, or "ok".
 function reported(pattern: string): string {
-  match (regex.check(pattern, true)) {
+  match regex.check(pattern, true) {
     Some(e) => {
       return e.report();
     },
@@ -203,8 +203,8 @@ function test_syntax_errors(): test.TestOutcome {
   let got = [
     reported("*"), reported("a{2,1}"), reported("(?P<n>a)(?P<n>b)"), reported("(?iii)"), reported("\\p{Foo=bar}"),
     reported("\\p{sc=Foo}"), reported("(a\nb"), reported("[a-\\w]"), reported("\\x{110000}"), reported("(?<=a)"),
-    reported("é{2,1}"), reported("\\p{Grek}"), match (regex.check("(?-u)\\pL", true)) { Some(e) => e.message, None => "ok" },
-    match (regex.check("\\pL", false)) { Some(e) => e.message, None => "ok" },
+    reported("é{2,1}"), reported("\\p{Grek}"), match regex.check("(?-u)\\pL", true) { Some(e) => e.message, None => "ok" },
+    match regex.check("\\pL", false) { Some(e) => e.message, None => "ok" },
   ];
   return test.assert_eq_array(got, [
     "regex parse error:\n    *\n    ^\nerror: repetition operator missing expression",
@@ -319,11 +319,11 @@ function test_dfa_table_limit(): test.TestOutcome {
   let x = 12345;
   for i in 0..bytes.len() {
     x = x * 1103515245 + 12345 & 2147483647;
-    bytes = bytes.with(i, if ((x >> 16 & 1) == 1) { 97u8 } else { 98u8 });
+    bytes = bytes.with(i, if (x >> 16 & 1) == 1 { 97u8 } else { 98u8 });
   }
   let text = unsafe { string_from_bytes_unchecked(bytes) };
   let last = text.len() - 18;
-  while (text[last] != 97u8) {
+  while text[last] != 97u8 {
     last -= 1;
   }
   let Ok(re) = regex.compile("[ab]*a[ab]{17}") else {
@@ -333,7 +333,7 @@ function test_dfa_table_limit(): test.TestOutcome {
     return test.fail("no match");
   };
   let again = re.find(text);
-  let same = match (again) {
+  let same = match again {
     Some(n) => n.start == m.start && n.end == m.end,
     None => false,
   };
@@ -366,7 +366,7 @@ function test_captures_at(): test.TestOutcome {
   };
   let parts: string[] = [];
   let at = 0;
-  while (true) {
+  while true {
     let Some(c) = re.captures_at("one two", at) else {
       break;
     };
@@ -374,12 +374,12 @@ function test_captures_at(): test.TestOutcome {
       return test.fail("no group");
     };
     parts = parts.append(first);
-    at = match (c.group_end(0)) {
+    at = match c.group_end(0) {
       Some(e) => e,
       None => 7,
     };
   }
-  let none = match (re.captures_at("one", 9)) {
+  let none = match re.captures_at("one", 9) {
     Some(_) => "some",
     None => "none",
   };
@@ -395,8 +395,8 @@ function test_can_match_byte(): test.TestOutcome {
     let Ok(re) = regex.compile(pat) else {
       return test.fail("compile " + pat);
     };
-    let lf = if (re.can_match_byte(10u8)) { "1" } else { "0" };
-    let cr = if (re.can_match_byte(13u8)) { "1" } else { "0" };
+    let lf = if re.can_match_byte(10u8) { "1" } else { "0" };
+    let cr = if re.can_match_byte(13u8) { "1" } else { "0" };
     out = out.append(lf + cr);
   }
   return test.assert_eq(out.join(" "), "00 10 00 10 10 11 01 11 11 11 11 00 11");
@@ -424,11 +424,11 @@ function test_full_and_lazy_tables(): test.TestOutcome {
     let Ok(lazy) = regex.compile("(?:#[ab]*a[ab]{17})?(?:" + pat + ")") else {
       return test.fail("compile lazy " + pat);
     };
-    if (full.full.len() == 0 || full.rfull.len() == 0 || lazy.full.len() != 0) {
+    if full.full.len() == 0 || full.rfull.len() == 0 || lazy.full.len() != 0 {
       return test.fail("tables of " + pat);
     }
     let a = spans_of(full, text);
-    if (a != spans_of(lazy, text) || full.is_match(text) != lazy.is_match(text)) {
+    if a != spans_of(lazy, text) || full.is_match(text) != lazy.is_match(text) {
       return test.fail(pat + ": " + a + " against " + spans_of(lazy, text));
     }
     out = out.append(a);
@@ -442,7 +442,7 @@ function test_many_columns_stay_lazy(): test.TestOutcome {
   let Ok(re) = regex.compile("x(\\d{2,3})y") else {
     return test.fail("compile");
   };
-  if (re.full.len() != 0 || re.rfull.len() != 0) {
+  if re.full.len() != 0 || re.rfull.len() != 0 {
     return test.fail("a full table for many columns");
   }
   return test.assert_eq(spans_of(re, "x123y x45y x6y x١٢y"), "0-5,6-10,15-21 n=3");

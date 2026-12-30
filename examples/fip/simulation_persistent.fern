@@ -16,7 +16,7 @@ pub struct World {
 }
 
 pub function new_world(count: i32, clustered: bool): Option[World] {
-  if (count < 0 || count > 4096) {
+  if count < 0 || count > 4096 {
     return None;
   }
   let entities = pvec.new[simulation_entity.Entity]();
@@ -41,7 +41,7 @@ pub function input_ai(own w: World): World {
     let target = simulation_rules.target(row.target, i, w.tick, w.count);
     let tx = 0;
     let ty = 0;
-    if (target >= 0) {
+    if target >= 0 {
       let dest = get(w, target);
       tx = dest.x;
       ty = dest.y;
@@ -85,13 +85,13 @@ pub function proximity(own w: World): World {
       for ox in -1..=1 {
         let cx = row.x / 256 + ox & 15;
         let j = w.heads[cy * 16 + cx];
-        while (j >= 0) {
+        while j >= 0 {
           candidates += 1i64;
-          if (i != j) {
+          if i != j {
             let other = get(w, j);
             let dx = simulation_rules.delta(other.x, row.x);
             let dy = simulation_rules.delta(other.y, row.y);
-            if (dx * dx + dy * dy <= 16384) {
+            if dx * dx + dy * dy <= 16384 {
               neighbors += 1;
             }
           }
@@ -122,7 +122,7 @@ pub function checksum(w: World): i64 {
 }
 
 pub function step(own w: World): World {
-  if (w.tick >= 1000000) {
+  if w.tick >= 1000000 {
     return World { ...w, refused: 1 };
   }
   w = input_ai(w);

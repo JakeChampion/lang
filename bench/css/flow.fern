@@ -12,7 +12,7 @@ import "std/xml";
 function count_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -22,12 +22,12 @@ function count_of(digits: string): i32 {
 
 // The least of `old` and `new`, or `new` for the first run.
 function least(run: i32, old: i64, new: i64): i64 {
-  return if (run == 0) { new } else { old.min(new) };
+  return if run == 0 { new } else { old.min(new) };
 }
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 4) {
+  if argv.len() < 4 {
     print("usage: flow RUNS SHEET DOCUMENT");
     return 2;
   }

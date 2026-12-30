@@ -12,7 +12,7 @@ import "std/string";
 function count_of(digits: string): i32 {
   let n = 0;
   for b in digits.as_bytes() {
-    if (b < 48u8 || b > 57u8) {
+    if b < 48u8 || b > 57u8 {
       return 1;
     }
     n = n * 10 + (b - 48u8) as i32;
@@ -37,7 +37,7 @@ function pass(lines: string[]): Tally {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 3) {
+  if argv.len() < 3 {
     print("usage: values RUNS FILE...");
     return 2;
   }
@@ -52,7 +52,7 @@ function main(): i32 {
       let start = clock.monotonic_nanos();
       t = pass(lines);
       let took = clock.monotonic_nanos() - start;
-      best = if (run == 0) { took } else { best.min(took) };
+      best = if run == 0 { took } else { best.min(took) };
     }
     print("ok " + t.colors.to_string() + " " + t.sum.to_string() + " " + best.to_string());
   }

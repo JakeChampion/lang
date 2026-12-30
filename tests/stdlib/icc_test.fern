@@ -25,7 +25,7 @@ function bytes_of(text: string): u8[] {
 // The profile `name` of the vectors.
 function vector(name: string): u8[] {
   for c in icc_vectors.cases() {
-    if (c.name == name) {
+    if c.name == name {
       return bytes_of(c.profile);
     }
   }
@@ -34,20 +34,20 @@ function vector(name: string): u8[] {
 
 // The colours of a profile with `channels` channels.
 function given(channels: i32): u8[] {
-  return bytes_of(if (channels == 1) { icc_vectors.grays() } else { icc_vectors.colours() });
+  return bytes_of(if channels == 1 { icc_vectors.grays() } else { icc_vectors.colours() });
 }
 
 // The largest difference of a level of `got` from `want`, and the count
 // of the levels that are different. A different length gives -1.
 function apart(got: [u8], want: [u8]): (i32, i32) {
-  if (got.len() != want.len()) {
+  if got.len() != want.len() {
     return (-1, -1);
   }
   let (most, count) = (0, 0);
   for i in 0..got.len() {
     let d = (got[i] as i32 - want[i] as i32).abs();
     most = most.max(d);
-    count += if (d > 0) { 1 } else { 0 };
+    count += if d > 0 { 1 } else { 0 };
   }
   return (most, count);
 }
@@ -82,7 +82,7 @@ function test_vectors(): test.TestOutcome {
     let want = bytes_of(c.want);
     let (most, different) = apart(exact(p, src), want);
     let (far, _) = apart(p.table().rgb(src, src.len() / c.channels), want);
-    if (p.channels != c.channels || most < 0 || most > 1 || different > 2 || far < 0 || far > 1) {
+    if p.channels != c.channels || most < 0 || most > 1 || different > 2 || far < 0 || far > 1 {
       bad = bad.append(f"{c.name}: {p.channels} {most} {different} {far}");
     }
   }
@@ -95,7 +95,7 @@ function test_srgb(): test.TestOutcome {
   let same: string[] = [];
   for c in icc_vectors.cases() {
     if let Ok(p) = icc.parse(bytes_of(c.profile)) {
-      if (p.is_srgb()) {
+      if p.is_srgb() {
         same = same.append(c.name);
       }
     }
@@ -117,7 +117,7 @@ function test_levels(): test.TestOutcome {
   let levels = p.table().levels;
   let wrong = 0;
   for s in 0..levels.len() {
-    wrong += if (levels[s] as i32 == icc.encoded(s as f64 / 16384.0)) { 0 } else { 1 };
+    wrong += if levels[s] as i32 == icc.encoded(s as f64 / 16384.0) { 0 } else { 1 };
   }
   return test.assert_eq(f"{levels.len()} {wrong}", "16385 0");
 }
@@ -196,7 +196,7 @@ function test_white(): test.TestOutcome {
 }
 
 function fault(data: [u8]): string {
-  return match (icc.parse(data)) {
+  return match icc.parse(data) {
     Ok(p) => f"a profile with {p.channels} channels",
     Err(e) => e.message(),
   };
@@ -213,8 +213,8 @@ function with_u32(data: [u8], at: i32, v: i64): u8[] {
 function row_of(data: [u8], sig: string): i32 {
   let s = sig.bytes();
   let k = 132;
-  while (k + 12 <= data.len()) {
-    if (data[k] == s[0] && data[k + 1] == s[1] && data[k + 2] == s[2] && data[k + 3] == s[3]) {
+  while k + 12 <= data.len() {
+    if data[k] == s[0] && data[k + 1] == s[1] && data[k + 2] == s[2] && data[k + 3] == s[3] {
       return k;
     }
     k += 12;
@@ -299,7 +299,7 @@ function test_cuts(): test.TestOutcome {
     let data = vector(name);
     total += 2 * data.len();
     for cut in 0..data.len() {
-      if (icc.parse(data[0:cut]).is_err()) {
+      if icc.parse(data[0:cut]).is_err() {
         errors += 1;
       } else {
         kept += 1;
@@ -308,11 +308,11 @@ function test_cuts(): test.TestOutcome {
     for at in 0..data.len() {
       let changed: u8[] = [];
       changed = changed.concat(data);
-      match (icc.parse(changed.with(at, (data[at] as i32 ^ 0xff) as u8))) {
+      match icc.parse(changed.with(at, (data[at] as i32 ^ 0xff) as u8)) {
         Ok(p) => {
           let (r, _, _) = p.srgb([0.5, 0.5, 0.5]);
           let tabled = at % 16 != 0 || p.table().rgb([1u8, 2u8, 3u8], 1).len() == 3;
-          read += if (r >= 0 && r <= 255 && tabled) { 1 } else { 0 };
+          read += if r >= 0 && r <= 255 && tabled { 1 } else { 0 };
         },
         Err(_) => {
           errors += 1;

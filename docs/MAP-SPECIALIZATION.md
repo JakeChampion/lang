@@ -108,7 +108,7 @@ Concrete shape:
 ```
 // Before — single body, runtime-tag dispatch:
 function __map_hash(k: i32, keyKind: i32): i32 {
-    if (keyKind == 0) { /* Wang's mix on k */ }
+    if keyKind == 0 { /* Wang's mix on k */ }
     else { /* FNV-1a over (k as string) */ }
 }
 

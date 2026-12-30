@@ -35,18 +35,18 @@ pub function default_limits(): Limits {
 }
 
 function descriptions(input: [u8], box: boxes.Box, budget: boxes.Budget, maximum: i32, kind: u32): Result[(boxes.Budget, boxes.Box[]), pcm.AudioError] {
-  if (boxes.full(input, box, 8)? != 0) {
+  if boxes.full(input, box, 8)? != 0 {
     return Err(pcm.Unsupported);
   }
   let count = wire.be(input, box.data + 4, 4);
-  if (count == 0u64) {
+  if count == 0u64 {
     return Err(pcm.Header);
   }
-  if (maximum < 0 || count > maximum as u64) {
+  if maximum < 0 || count > maximum as u64 {
     return Err(pcm.Limit);
   }
   let (next, values) = boxes.children(input, box.data + 8, box.end, budget)?;
-  if (values.len() as u64 != count) {
+  if values.len() as u64 != count {
     return Err(pcm.Header);
   }
   for value in values {
@@ -58,7 +58,7 @@ function descriptions(input: [u8], box: boxes.Box, budget: boxes.Budget, maximum
 function exclusive(values: [boxes.Box], first: string, second: string): Result[boxes.Box, pcm.AudioError] {
   let a = boxes.one(values, first)?;
   let b = boxes.one(values, second)?;
-  match ((a, b)) {
+  match (a, b) {
     (Some(value), None()) => {
       return Ok(value);
     },
@@ -78,31 +78,31 @@ function composition(input: [u8], values: [boxes.Box], maximum: i32): Result[(),
     return Ok(());
   };
   let version = boxes.full(input, box, 8)?;
-  if (version != 0 && version != 1) {
+  if version != 0 && version != 1 {
     return Err(pcm.Unsupported);
   }
   let count = wire.be(input, box.data + 4, 4);
-  if (count > maximum as u64) {
+  if count > maximum as u64 {
     return Err(pcm.Limit);
   }
-  if ((box.end - box.data) as i64 != 8i64 + 8i64 * (count as i64)) {
+  if (box.end - box.data) as i64 != 8i64 + 8i64 * (count as i64) {
     return Err(pcm.Header);
   }
   let total = 0u64;
   for i in 0..count as i32 {
     let entries = wire.be(input, box.data + 8 + 8 * i, 4);
-    if (entries == 0u64) {
+    if entries == 0u64 {
       return Err(pcm.Header);
     }
     total += entries;
-    if (total > maximum as u64) {
+    if total > maximum as u64 {
       return Err(pcm.Header);
     }
-    if (wire.be(input, box.data + 12 + 8 * i, 4) != 0u64) {
+    if wire.be(input, box.data + 12 + 8 * i, 4) != 0u64 {
       return Err(pcm.Unsupported);
     }
   }
-  if (total != maximum as u64) {
+  if total != maximum as u64 {
     return Err(pcm.Header);
   }
   return Ok(());
@@ -120,8 +120,8 @@ function sample_table(input: [u8], stbl: boxes.Box, own scan: Scan, kind: u32): 
   let offsets = tables.offsets(input, exclusive(children, "stco", "co64")?, scan.limits.max_packets, scan.file_bytes)?;
   let chunks = tables.chunks(input, boxes.required(children, "stsc")?, scan.limits.max_packets)?;
   let times = tables.times(input, boxes.required(children, "stts")?, scan.limits.max_packets)?;
-  if (scan.fragmented && sizes.len() == 0) {
-    if (offsets.len() != 0 || chunks.len() != 0 || times.len() != 0) {
+  if scan.fragmented && sizes.len() == 0 {
+    if offsets.len() != 0 || chunks.len() != 0 || times.len() != 0 {
       return Err(pcm.Header);
     }
     return Ok((Scan { ...scan, budget: b2 }, descriptions, []));
@@ -137,10 +137,10 @@ function track(input: [u8], box: boxes.Box, own scan: Scan, kind: u32): Result[(
   let mdia = boxes.required(children, "mdia")?;
   let (b2, media) = boxes.children(input, mdia.data, mdia.end, b1)?;
   let hdlr = boxes.required(media, "hdlr")?;
-  if (boxes.full(input, hdlr, 24)? != 0) {
+  if boxes.full(input, hdlr, 24)? != 0 {
     return Err(pcm.Unsupported);
   }
-  if (wire.be(input, hdlr.data + 8, 4) as u32 != boxes.tag("soun")) {
+  if wire.be(input, hdlr.data + 8, 4) as u32 != boxes.tag("soun") {
     return Ok((Scan { ...scan, budget: b2 }, None));
   }
   let id = time.track_id(input, boxes.required(children, "tkhd")?)?;
@@ -156,7 +156,7 @@ function track(input: [u8], box: boxes.Box, own scan: Scan, kind: u32): Result[(
 
 function packet_limits(sizes: [i32], maximum: i32): Result[(), pcm.AudioError] {
   for size in sizes {
-    if (size > maximum) {
+    if size > maximum {
       return Err(pcm.Limit);
     }
   }
@@ -165,7 +165,7 @@ function packet_limits(sizes: [i32], maximum: i32): Result[(), pcm.AudioError] {
 
 function file_type(input: [u8], top: [boxes.Box]): Result[(), pcm.AudioError] {
   let box = boxes.required(top, "ftyp")?;
-  if (box.end - box.data < 8 || (box.end - box.data) % 4 != 0) {
+  if box.end - box.data < 8 || (box.end - box.data) % 4 != 0 {
     return Err(pcm.Header);
   }
   return Ok(());
@@ -173,7 +173,7 @@ function file_type(input: [u8], top: [boxes.Box]): Result[(), pcm.AudioError] {
 
 pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
-  if (limits.max_boxes < 1 || limits.max_tracks < 1 || limits.max_packets < 1 || limits.max_descriptions < 1 || limits.max_edits < 0) {
+  if limits.max_boxes < 1 || limits.max_tracks < 1 || limits.max_packets < 1 || limits.max_descriptions < 1 || limits.max_edits < 0 {
     return Err(pcm.Limit);
   }
   return Ok(());
@@ -182,7 +182,7 @@ pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), p
 function media_ranges(top: [boxes.Box]): tables.Media[] {
   let media: tables.Media[] = [];
   for box in top {
-    if (box.kind == boxes.tag("mdat")) {
+    if box.kind == boxes.tag("mdat") {
       media = media.append(tables.Media { start: box.data as i64, end: box.end as i64 });
     }
   }
@@ -192,7 +192,7 @@ function media_ranges(top: [boxes.Box]): tables.Media[] {
 function movie_fragments(top: [boxes.Box]): fragments.Fragment[] {
   let moofs: fragments.Fragment[] = [];
   for box in top {
-    if (box.kind == boxes.tag("moof")) {
+    if box.kind == boxes.tag("moof") {
       moofs = moofs.append(fragments.Fragment { box: box, at: box.start as i64 });
     }
   }
@@ -205,20 +205,20 @@ function retained_fragments(input: [u8], starts: [i64]): Result[fragments.Fragme
   let at = 0;
   for start in starts {
     let box = boxes.read(input, at, input.len())?;
-    if (box.kind != boxes.tag("moof")) {
+    if box.kind != boxes.tag("moof") {
       return Err(pcm.Header);
     }
     moofs = moofs.append(fragments.Fragment { box: box, at: start });
     at = box.end;
   }
-  if (at != input.len()) {
+  if at != input.len() {
     return Err(pcm.Header);
   }
   return Ok(moofs);
 }
 
 function packets_end(packets: [tables.Packet]): i64 {
-  if (packets.len() == 0) {
+  if packets.len() == 0 {
     return 0i64;
   }
   let last = packets[packets.len() - 1];
@@ -227,11 +227,11 @@ function packets_end(packets: [tables.Packet]): i64 {
 
 // The media duration of a fragmented track can cover only its `moov` packets.
 function check_duration(track: Track, initial: i64, fragmented: bool): Result[(), pcm.AudioError] {
-  if (track.packets.len() == 0) {
+  if track.packets.len() == 0 {
     return Err(pcm.Header);
   }
   let total = packets_end(track.packets);
-  if (track.clock.duration != 0i64 && track.clock.duration != total && !(fragmented && track.clock.duration == initial)) {
+  if track.clock.duration != 0i64 && track.clock.duration != total && !(fragmented && track.clock.duration == initial) {
     return Err(pcm.Header);
   }
   return Ok(());
@@ -255,7 +255,7 @@ function add_track(input: [u8], box: boxes.Box, own scan: Scan, own tracks: Trac
   let (next, value) = track(input, box, scan, kind)?;
   if let Some(value) = value {
     for previous in tracks {
-      if (previous.id == value.id) {
+      if previous.id == value.id {
         return Err(pcm.Header);
       }
     }
@@ -268,9 +268,9 @@ function read_tracks(input: [u8], children: [boxes.Box], own scan: Scan, kind: u
   let tracks: Track[] = [];
   let count = 0;
   for box in children {
-    if (box.kind == boxes.tag("trak")) {
+    if box.kind == boxes.tag("trak") {
       count += 1;
-      if (count > scan.limits.max_tracks) {
+      if count > scan.limits.max_tracks {
         return Err(pcm.Limit);
       }
       let (next, values) = add_track(input, box, scan, tracks, kind)?;
@@ -278,7 +278,7 @@ function read_tracks(input: [u8], children: [boxes.Box], own scan: Scan, kind: u
       tracks = values;
     }
   }
-  if (tracks.len() == 0) {
+  if tracks.len() == 0 {
     return Err(pcm.Unsupported);
   }
   return Ok((scan, tracks));
@@ -304,8 +304,8 @@ function complete_tracks(input: [u8], mvex: Option[boxes.Box], moof_bytes: [u8],
 function movie_tracks(input: [u8], children: [boxes.Box], moof_bytes: [u8], moofs: [fragments.Fragment], own scan: Scan, kind: u32): Result[Index, pcm.AudioError] {
   let movie = time.clock(input, boxes.required(children, "mvhd")?)?;
   let mvex = boxes.one(children, "mvex")?;
-  let fragmented = match (mvex) { Some(_) => true, None => false };
-  if (!fragmented && moofs.len() != 0) {
+  let fragmented = match mvex { Some(_) => true, None => false };
+  if !fragmented && moofs.len() != 0 {
     return Err(pcm.Header);
   }
   let (read, tracks) = read_tracks(input, children, Scan { ...scan, fragmented: fragmented }, kind)?;
@@ -320,19 +320,19 @@ pub function inspect(input: [u8], limits: Limits, kind: u32): Result[Index, pcm.
   let moov = boxes.required(top, "moov")?;
   let (next, children) = boxes.children(input, moov.data, moov.end, budget)?;
   let media = media_ranges(top);
-  if (media.len() == 0) {
+  if media.len() == 0 {
     return Err(pcm.Header);
   }
   return movie_tracks(input, children, input, movie_fragments(top), Scan { budget: next, media: media, limits: limits, packets: 0, file_bytes: input.len() as i64, fragmented: false }, kind);
 }
 
 function source_ranges(media: [tables.Media], file_bytes: i64, top_boxes: i32, maximum: i32): Result[(), pcm.AudioError] {
-  if (media.len() == 0 || media.len() > top_boxes || top_boxes < 1 || top_boxes > maximum) {
+  if media.len() == 0 || media.len() > top_boxes || top_boxes < 1 || top_boxes > maximum {
     return Err(pcm.Header);
   }
   let end = 0i64;
   for range in media {
-    if (range.start < end || range.end < range.start || range.end > file_bytes) {
+    if range.start < end || range.end < range.start || range.end > file_bytes {
       return Err(pcm.Header);
     }
     end = range.end;
@@ -344,12 +344,12 @@ function source_ranges(media: [tables.Media], file_bytes: i64, top_boxes: i32, m
 // file offsets, and absolute media ranges.
 pub(package) function inspect_movie(input: [u8], moof_bytes: [u8], moof_starts: [i64], media: tables.Media[], file_bytes: i64, top_boxes: i32, limits: Limits, kind: u32): Result[Index, pcm.AudioError] {
   validate_limits(input, limits)?;
-  if (file_bytes < input.len() as i64 + moof_bytes.len() as i64) {
+  if file_bytes < input.len() as i64 + moof_bytes.len() as i64 {
     return Err(pcm.Header);
   }
   source_ranges(media, file_bytes, top_boxes, limits.max_boxes)?;
   let moov = boxes.read(input, 0, input.len())?;
-  if (moov.kind != boxes.tag("moov") || moov.end != input.len()) {
+  if moov.kind != boxes.tag("moov") || moov.end != input.len() {
     return Err(pcm.Header);
   }
   let (next, children) = boxes.children(input, moov.data, moov.end, boxes.Budget { boxes: top_boxes, maximum: limits.max_boxes })?;

@@ -8,7 +8,7 @@ import "std/utf8";
 
 function hex8(v: i64): string {
   let s = (v & 0xffffffff).to_string_radix(16);
-  while (s.len() < 8) {
+  while s.len() < 8 {
     s = "0" + s;
   }
   return s;
@@ -23,7 +23,7 @@ function bytes_of(s: string): u8[] {
 }
 
 function pad4(own b: u8[]): u8[] {
-  while (b.len() % 4 != 0) {
+  while b.len() % 4 != 0 {
     b = b.append(0 as u8);
   }
   return b;
@@ -77,7 +77,7 @@ function test_fields(): test.TestOutcome {
   let Ok(a) = cpio.parse(sample()) else {
     return test.fail("parse refused the sample archive");
   };
-  if (a.entries.len() != 4) {
+  if a.entries.len() != 4 {
     return test.fail("want 4 entries, got " + a.entries.len().to_string());
   }
   let e = a.entries[1];
@@ -135,7 +135,7 @@ function test_write_header(): test.TestOutcome {
 }
 
 function found(a: cpio.Archive, path: string): string {
-  match (a.file(path)) {
+  match a.file(path) {
     Some(b) => {
       return text(b);
     },
@@ -211,7 +211,7 @@ function test_newc_ignores_the_check_field(): test.TestOutcome {
 }
 
 function refusal(b: u8[]): string {
-  match (cpio.parse(b)) {
+  match cpio.parse(b) {
     Ok(_) => {
       return "accepted";
     },

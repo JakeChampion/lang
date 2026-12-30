@@ -73,10 +73,10 @@ function mixed_alpha_grid(): test.TestOutcome {
   let Ok(source) = pixels.create(2, 2, 8, pixels.RGBA8, pixels.default_limits()) else {
     return test.fail("source");
   };
-  source = match (pixels.write_pixel(source, 0, 0, color.rgba(255, 0, 0, 255))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
-  source = match (pixels.write_pixel(source, 1, 0, color.rgba(0, 255, 0, 0))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
-  source = match (pixels.write_pixel(source, 0, 1, color.rgba(0, 0, 255, 255))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
-  source = match (pixels.write_pixel(source, 1, 1, color.rgba(255, 255, 255, 128))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+  source = match pixels.write_pixel(source, 0, 0, color.rgba(255, 0, 0, 255)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+  source = match pixels.write_pixel(source, 1, 0, color.rgba(0, 255, 0, 0)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+  source = match pixels.write_pixel(source, 0, 1, color.rgba(0, 0, 255, 255)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+  source = match pixels.write_pixel(source, 1, 1, color.rgba(255, 255, 255, 128)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
   let Ok(output) = resize.resize(source, 1, 1, resize.Bilinear, pixels.default_limits()) else {
     return test.fail("resize");
   };
@@ -112,7 +112,7 @@ function nearest_widths(): test.TestOutcome {
         return test.fail("resize");
       };
       for x in 0..output {
-        if (row.data[3 * x] != ((2 * x + 1) * width / (2 * output)) as u8) {
+        if row.data[3 * x] != ((2 * x + 1) * width / (2 * output)) as u8 {
           return test.fail("nearest center");
         }
       }
@@ -132,9 +132,9 @@ function nearest_padded(): test.TestOutcome {
     };
     for y in 0..3 {
       for x in 0..width {
-        let from = (if (y == 0) { 0 } else { 10 }) + (if (x == 0) { 0 } else { 4 });
+        let from = (if y == 0 { 0 } else { 10 }) + (if x == 0 { 0 } else { 4 });
         for channel in 0..4 {
-          if (out.data[(y * width + x) * 4 + channel] != source.data[from + channel]) {
+          if out.data[(y * width + x) * 4 + channel] != source.data[from + channel] {
             return test.fail("sample");
           }
         }
@@ -150,7 +150,7 @@ function bilinear_identity(): test.TestOutcome {
       return test.fail("source");
     };
     let bytes: u8[] = [9, 8, 7, 0, 6, 5, 4, 3];
-    if (stride == 10) {
+    if stride == 10 {
       bytes = bytes.append(99).append(99);
     }
     let source = pixels.Image { ...image, data: bytes };
@@ -158,11 +158,11 @@ function bilinear_identity(): test.TestOutcome {
       return test.fail("identity");
     };
     let expected: u8[] = [0, 0, 0, 0, 6, 5, 4, 3];
-    if (out.data.len() != expected.len() || out.layout.stride != 8 || source.data[0] != 9u8) {
+    if out.data.len() != expected.len() || out.layout.stride != 8 || source.data[0] != 9u8 {
       return test.fail("packed output and live source alias");
     }
     for i in 0..expected.len() {
-      if (out.data[i] != expected[i]) {
+      if out.data[i] != expected[i] {
         return test.fail("premultiplied identity sample");
       }
     }
@@ -188,7 +188,7 @@ function aspect(): test.TestOutcome {
   let Ok(c) = resize.fit_dimensions(2147483647, 1, 1, 1) else {
     return test.fail("fit");
   };
-  let bad = match (resize.fit_dimensions(0, 3, 5, 5)) { Ok(_) => false, Err(e) => e == pixels.Dimensions };
+  let bad = match resize.fit_dimensions(0, 3, 5, 5) { Ok(_) => false, Err(e) => e == pixels.Dimensions };
   return test.assert_true(a.width == 5 && a.height == 2 && b.width == 1 && b.height == 1 && c.width == 1 && c.height == 1 && bad);
 }
 
@@ -196,11 +196,11 @@ function rejection(): test.TestOutcome {
   let Ok(source) = solid(1, 1) else {
     return test.fail("source");
   };
-  let zero = match (resize.resize(source, 0, 1, resize.Nearest, pixels.default_limits())) { Ok(_) => false, Err(e) => e == pixels.Dimensions };
-  let overflow = match (resize.resize(source, 2147483647, 1, resize.Bilinear, pixels.default_limits())) { Ok(_) => false, Err(e) => e == pixels.Overflow };
-  let limited = match (resize.resize(source, 2, 2, resize.Bilinear, pixels.Limits { max_pixels: 3, max_bytes: 16 })) { Ok(_) => false, Err(e) => e == pixels.Limit };
+  let zero = match resize.resize(source, 0, 1, resize.Nearest, pixels.default_limits()) { Ok(_) => false, Err(e) => e == pixels.Dimensions };
+  let overflow = match resize.resize(source, 2147483647, 1, resize.Bilinear, pixels.default_limits()) { Ok(_) => false, Err(e) => e == pixels.Overflow };
+  let limited = match resize.resize(source, 2, 2, resize.Bilinear, pixels.Limits { max_pixels: 3, max_bytes: 16 }) { Ok(_) => false, Err(e) => e == pixels.Limit };
   let forged = pixels.Image { layout: source.layout, data: [] };
-  let storage = match (resize.resize(forged, 1, 1, resize.Nearest, pixels.default_limits())) { Ok(_) => false, Err(e) => e == pixels.Storage };
+  let storage = match resize.resize(forged, 1, 1, resize.Nearest, pixels.default_limits()) { Ok(_) => false, Err(e) => e == pixels.Storage };
   return test.assert_true(zero && overflow && limited && storage);
 }
 
@@ -208,9 +208,9 @@ function rgb_grid(): test.TestOutcome {
   let Ok(source) = pixels.create(2, 2, 6, pixels.RGB8, pixels.default_limits()) else {
     return test.fail("source");
   };
-  source = match (pixels.write_pixel(source, 1, 0, color.rgb(255, 255, 255))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
-  source = match (pixels.write_pixel(source, 0, 1, color.rgb(255, 0, 0))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
-  source = match (pixels.write_pixel(source, 1, 1, color.rgb(0, 255, 0))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+  source = match pixels.write_pixel(source, 1, 0, color.rgb(255, 255, 255)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+  source = match pixels.write_pixel(source, 0, 1, color.rgb(255, 0, 0)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+  source = match pixels.write_pixel(source, 1, 1, color.rgb(0, 255, 0)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
   let Ok(output) = resize.resize(source, 3, 3, resize.Bilinear, pixels.default_limits()) else {
     return test.fail("resize");
   };
@@ -226,7 +226,7 @@ function gradient(): test.TestOutcome {
   };
   for x in 0..4 {
     let value = (x * 85) as u8;
-    source = match (pixels.write_pixel(source, x, 0, color.rgb(value, value, value))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+    source = match pixels.write_pixel(source, x, 0, color.rgb(value, value, value)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
   }
   let Ok(output) = resize.resize(source, 1, 1, resize.Bilinear, pixels.default_limits()) else {
     return test.fail("resize");
@@ -244,7 +244,7 @@ function checkerboard(): test.TestOutcome {
   for y in 0..16 {
     for x in 0..16 {
       let value = ((x + y) % 2 * 255) as u8;
-      source = match (pixels.write_pixel(source, x, y, color.rgb(value, value, value))) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
+      source = match pixels.write_pixel(source, x, y, color.rgb(value, value, value)) { Ok(v) => v, Err(_) => { return test.fail("write"); } };
     }
   }
   let Ok(output) = resize.resize(source, 1, 1, resize.Bilinear, pixels.default_limits()) else {
@@ -270,7 +270,7 @@ function varied(width: i32, height: i32, format: pixels.Format): Result[pixels.I
   for i in 0..data.len() {
     data = data.with(i, ((i * 73 + i / 7 * 31) % 256) as u8);
   }
-  if (n == 4) {
+  if n == 4 {
     for y in 0..height {
       data = data.with(y * image.layout.stride + 3, 0u8);
     }
@@ -295,7 +295,7 @@ function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_wi
     return false;
   };
   let n = pixels.channels(format);
-  if (output.layout.stride != out_width * n || output.data.len() != out_width * out_height * n) {
+  if output.layout.stride != out_width * n || output.data.len() != out_width * out_height * n {
     return false;
   }
   for y in 0..out_height {
@@ -306,7 +306,7 @@ function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_wi
       let Ok(got) = pixels.read_pixel(output, x, y) else {
         return false;
       };
-      if (got.r != want.r || got.g != want.g || got.b != want.b || got.a != want.a) {
+      if got.r != want.r || got.g != want.g || got.b != want.b || got.a != want.a {
         return false;
       }
     }
@@ -316,8 +316,8 @@ function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_wi
 
 function bilinear_reference(): test.TestOutcome {
   for format in [pixels.RGB8, pixels.RGBA8] {
-    if (!bilinear_matches(format, 7, 5, 13, 9) || !bilinear_matches(format, 13, 9, 4, 3)
-      || !bilinear_matches(format, 6, 6, 6, 6) || !bilinear_matches(format, 1, 7, 5, 2)) {
+    if !bilinear_matches(format, 7, 5, 13, 9) || !bilinear_matches(format, 13, 9, 4, 3)
+      || !bilinear_matches(format, 6, 6, 6, 6) || !bilinear_matches(format, 1, 7, 5, 2) {
       return test.fail("bilinear output differs from the per-pixel reference");
     }
   }

@@ -2,7 +2,7 @@ import "../wasm_ir";
 import "../util";
 
 function show(s: string): string {
-  if (s.len() == 0) {
+  if s.len() == 0 {
     return "<empty>";
   }
 
@@ -19,7 +19,7 @@ function main(): i32 {
   for i in 0..corpus.len() {
     let t = corpus[i];
     let label = t;
-    if (label.len() == 0) {
+    if label.len() == 0 {
       label = "<empty>";
     }
     for n in 0..=3 {

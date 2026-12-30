@@ -31,11 +31,11 @@ function default_adjustment(): i64 {
 }
 
 function is_dash_number(a: string): bool {
-  if (a.len() < 2 || a[0] as i32 != 45) {
+  if a.len() < 2 || a[0] as i32 != 45 {
     return false;
   }
   let i = 1;
-  if (a[1] as i32 == 43 || a[1] as i32 == 45) {
+  if a[1] as i32 == 43 || a[1] as i32 == 45 {
     i = 2;
   }
   return i < a.len() && gnu.is_digit(a[i] as i32);
@@ -46,10 +46,10 @@ function is_option(a: string): bool {
 }
 
 function takes_next_value(a: string): bool {
-  if (a == "-n") {
+  if a == "-n" {
     return true;
   }
-  if (!a.starts_with("--") || a.contains("=")) {
+  if !a.starts_with("--") || a.contains("=") {
     return false;
   }
   let name = slice_unchecked(a, 2, a.len()) + "";
@@ -58,32 +58,32 @@ function takes_next_value(a: string): bool {
 
 function rewrite_obsolete(argv: string[]): string[] {
   let out: string[] = [];
-  if (argv.len() > 0) {
+  if argv.len() > 0 {
     out = out.append(argv[0]);
   }
   let i = 1;
-  while (i < argv.len()) {
+  while i < argv.len() {
     let a = argv[i];
-    if (a == "--") {
+    if a == "--" {
       break;
     }
-    if (is_dash_number(a)) {
+    if is_dash_number(a) {
       out = out.append("-n");
       out = out.append(slice_unchecked(a, 1, a.len()) + "");
       i += 1;
       continue;
     }
-    if (!is_option(a)) {
+    if !is_option(a) {
       break;
     }
     out = out.append(a);
     i += 1;
-    if (takes_next_value(a) && i < argv.len()) {
+    if takes_next_value(a) && i < argv.len() {
       out = out.append(argv[i]);
       i += 1;
     }
   }
-  while (i < argv.len()) {
+  while i < argv.len() {
     out = out.append(argv[i]);
     i += 1;
   }
@@ -98,31 +98,31 @@ function saturation(): i64 {
 
 function parse_adjustment(v: string): Adj {
   let i = 0;
-  while (i < v.len() && is_blank(v[i] as i32)) {
+  while i < v.len() && is_blank(v[i] as i32) {
     i += 1;
   }
   let neg = false;
-  if (i < v.len() && (v[i] as i32 == 43 || v[i] as i32 == 45)) {
+  if i < v.len() && (v[i] as i32 == 43 || v[i] as i32 == 45) {
     neg = v[i] as i32 == 45;
     i += 1;
   }
-  if (i >= v.len() || !gnu.is_digit(v[i] as i32)) {
+  if i >= v.len() || !gnu.is_digit(v[i] as i32) {
     return Adj { value: 0 as i64, ok: false };
   }
   let n = 0 as i64;
-  while (i < v.len() && gnu.is_digit(v[i] as i32)) {
-    if (n < saturation()) {
+  while i < v.len() && gnu.is_digit(v[i] as i32) {
+    if n < saturation() {
       n = n * (10 as i64) + (v[i] as i32 - 48) as i64;
-      if (n > saturation()) {
+      if n > saturation() {
         n = saturation();
       }
     }
     i += 1;
   }
-  if (i != v.len()) {
+  if i != v.len() {
     return Adj { value: 0 as i64, ok: false };
   }
-  if (neg) {
+  if neg {
     n = 0 as i64 - n;
   }
   return Adj { value: n, ok: true };
@@ -133,17 +133,17 @@ function is_blank(c: i32): bool {
 }
 
 function clamp_nice(n: i64): i32 {
-  if (n < 0 as i64 - 20 as i64) {
+  if n < 0 as i64 - 20 as i64 {
     return -20;
   }
-  if (n > prio_max()) {
+  if n > prio_max() {
     return prio_max() as i32;
   }
   return n as i32;
 }
 
 function prio_max(): i64 {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return 20 as i64;
   }
   return 19 as i64;
@@ -155,12 +155,12 @@ pub function main(): i32 {
 
   let adjustment: Option[string] = None;
   let g = gnu.getopt_new(rewrite_obsolete(args()), opts, "nice", help_text(), 125).in_order();
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_adjust()) {
+        if m.id == opt_adjust() {
           adjustment = Some(m.value);
         }
       },
@@ -174,22 +174,22 @@ pub function main(): i32 {
   let adj = default_adjustment();
   if let Some(value) = adjustment {
     let p = parse_adjustment(value);
-    if (!p.ok) {
+    if !p.ok {
       gnu.error("invalid adjustment " + diagnostic.quote(value));
       exit(125);
     }
     adj = p.value;
-    if (rest.len() == 0) {
+    if rest.len() == 0 {
       gnu.die_usage("a command must be given with an adjustment", 125);
     }
   }
-  if (rest.len() == 0) {
+  if rest.len() == 0 {
     gnu.write_out_with(process.niceness().to_string() + "\n", 125);
     return 0;
   }
 
   let target = clamp_nice(process.niceness() as i64 + adj);
-  match (process.set_niceness(target)) {
+  match process.set_niceness(target) {
     Ok(_) => {},
     Err(e) => {
       let message = gnu.prog() + ": cannot set niceness: " + gnu.io_error_text(e) + "\n";
@@ -197,7 +197,7 @@ pub function main(): i32 {
         return 125;
       }
       let en = errno.of(e);
-      if (en != errno.EACCES && en != errno.EPERM) {
+      if en != errno.EACCES && en != errno.EPERM {
         return 125;
       }
     }
@@ -209,7 +209,7 @@ pub function main(): i32 {
 
 function fail_exec(cmd: string, en: i32): () {
   gnu.error(diagnostic.quote(cmd) + ": " + errno.text(en));
-  if (en == 2) {
+  if en == 2 {
     exit(127);
   }
   exit(126);

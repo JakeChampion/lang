@@ -458,7 +458,7 @@ All decoders accept empty input and reject malformed input without a partial res
 import "std/hex";
 
 function main(): i32 {
-  match (hex.decode("4869")) {
+  match hex.decode("4869") {
     Ok(bytes) => { print(hex.encode(bytes)); },
     Err(problem) => { eprint(problem.message()); return 1; }
   }

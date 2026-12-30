@@ -18,13 +18,13 @@ pub const MOST: i64 = 268435456i64;
 // The whole file `path`, when it has at most MOST bytes.
 function whole(place: store.Place, path: string): Result[u8[], string] {
   let out: u8[] = [];
-  while (true) {
+  while true {
     let part = store.read(place, path, out.len() as i64, store.STEP)?;
-    if (part.size > MOST) {
+    if part.size > MOST {
       return Err("The file is too large for this app to pack.");
     }
     out = out.concat(part.data);
-    if (part.data.len() < store.STEP) {
+    if part.data.len() < store.STEP {
       return Ok(out);
     }
   }
@@ -35,7 +35,7 @@ pub function put(place: store.Place, path: string, data: u8[]): Result[(), strin
   let at = 0;
   store.write(place, path, 0i64, ntlm.part(data, 0, store.STEP))?;
   at = store.STEP.min(data.len());
-  while (at < data.len()) {
+  while at < data.len() {
     store.write(place, path, at as i64, ntlm.part(data, at, at + store.STEP))?;
     at += store.STEP;
   }
@@ -55,8 +55,8 @@ struct Member { name: string, data: u8[] }
 function members(place: store.Place, dir: string, item: smb.Entry, prefix: string, own acc: Member[], room: i64): Result[Member[], string] {
   let name = store.join(prefix, item.name);
   let path = store.join(dir, item.name);
-  if (!item.dir) {
-    if (item.size > room) {
+  if !item.dir {
+    if item.size > room {
       return Err("The items are too large for one archive of this app.");
     }
     return Ok(acc.append(Member { name: name, data: whole(place, path)? }));
@@ -80,25 +80,25 @@ function archive_of(files: Member[], secret: string): u8[] {
   let central: u8[] = [];
   for f in files {
     let name = f.name.bytes();
-    let packed = if (f.data.len() > 0) { deflate.deflate_fast(f.data) } else { f.data };
-    let method = if (packed.len() < f.data.len()) { 8 } else { 0 };
+    let packed = if f.data.len() > 0 { deflate.deflate_fast(f.data) } else { f.data };
+    let method = if packed.len() < f.data.len() { 8 } else { 0 };
     let locked = secret.len() > 0 && !f.name.ends_with("/");
-    let plain = if (method == 8) { packed } else { f.data };
-    let body = if (locked) { lock.sealed(secret, plain) } else { plain };
+    let plain = if method == 8 { packed } else { f.data };
+    let body = if locked { lock.sealed(secret, plain) } else { plain };
     // A member with AES has the method 99, no CRC-32, and a field that
     // tells how its data is packed.
-    let extra = if (locked) { lock.extra(method) } else { [] };
-    let sum = if (locked) { 0i64 } else { crc32.of(f.data) as i64 };
+    let extra = if locked { lock.extra(method) } else { [] };
+    let sum = if locked { 0i64 } else { crc32.of(f.data) as i64 };
     // The flag 0x800 says that the name is UTF-8, and the flag 1 says
     // that the member has encryption.
-    let about = ntlm.put16(ntlm.put16(ntlm.put16(ntlm.put16([], if (locked) { 51 } else { 20 }), if (locked) { 0x801 } else { 0x800 }), if (locked) { 99 } else { method }), 0);
+    let about = ntlm.put16(ntlm.put16(ntlm.put16(ntlm.put16([], if locked { 51 } else { 20 }), if locked { 0x801 } else { 0x800 }), if locked { 99 } else { method }), 0);
     about = ntlm.put32(ntlm.put32(ntlm.put32(ntlm.put16(about, 33), sum), body.len() as i64), f.data.len() as i64);
     about = ntlm.put16(ntlm.put16(about, name.len()), extra.len());
     let at = out.len() as i64;
     out = out.concat([80u8, 75u8, 3u8, 4u8]).concat(about).concat(name).concat(extra).concat(body);
     let entry: u8[] = [80u8, 75u8, 1u8, 2u8];
     entry = ntlm.put16(entry, 20).concat(about);
-    entry = ntlm.put32(ntlm.put16(ntlm.put16(ntlm.put16(entry, 0), 0), 0), if (f.name.ends_with("/")) { 16i64 } else { 0i64 });
+    entry = ntlm.put32(ntlm.put16(ntlm.put16(ntlm.put16(entry, 0), 0), 0), if f.name.ends_with("/") { 16i64 } else { 0i64 });
     central = central.concat(ntlm.put32(entry, at)).concat(name).concat(extra);
   }
   let end: u8[] = [80u8, 75u8, 5u8, 6u8];

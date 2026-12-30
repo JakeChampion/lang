@@ -46,44 +46,44 @@ pub function parse(text: string): (i32, string[], string) {
   let rule = DEFAULT_RULE;
   let warnings: string[] = [];
   let at = 0;
-  while (true) {
-    while (at < text.len() && (text[at] == b',' || text[at] == b' ' || text[at] == b'\t' || text[at] == b'\n' || text[at] == b'\r')) {
+  while true {
+    while at < text.len() && (text[at] == b',' || text[at] == b' ' || text[at] == b'\t' || text[at] == b'\n' || text[at] == b'\r') {
       at += 1;
     }
     let ep = at;
-    while (ep < text.len() && text[ep] != b',') {
+    while ep < text.len() && text[ep] != b',' {
       ep += 1;
     }
     let start = at;
     let negated = start < text.len() && text[start] == b'-';
-    if (negated) {
+    if negated {
       start += 1;
     }
-    if (ep - start <= 0) {
+    if ep - start <= 0 {
       break;
     }
     let word = objects.part(text, start, ep);
     for i in 0..NAMES.len() {
-      if (NAMES[i].starts_with(word)) {
-        rule = if (negated) { rule & ~BITS[i] } else { rule | BITS[i] };
+      if NAMES[i].starts_with(word) {
+        rule = if negated { rule & ~BITS[i] } else { rule | BITS[i] };
         break;
       }
     }
-    if (word.starts_with("tabwidth=")) {
+    if word.starts_with("tabwidth=") {
       let v = objects.part(word, 9, word.len());
       let n = atoi(v);
-      if (0 < n && n < 64) {
+      if 0 < n && n < 64 {
         rule = rule & ~TAB_WIDTH_MASK | n;
       } else {
         warnings = warnings.append("warning: tabwidth " + v + " out of range");
       }
     }
-    if (ep >= text.len()) {
+    if ep >= text.len() {
       break;
     }
     at = ep;
   }
-  if ((rule & TAB_IN_INDENT) != 0 && (rule & INDENT_WITH_NON_TAB) != 0) {
+  if (rule & TAB_IN_INDENT) != 0 && (rule & INDENT_WITH_NON_TAB) != 0 {
     return (rule, warnings, "cannot enforce both tab-in-indent and indent-with-non-tab");
   }
   return (rule, warnings, "");
@@ -92,19 +92,19 @@ pub function parse(text: string): (i32, string[], string) {
 // The number at the start of `text` as `atoi` of C reads it.
 function atoi(text: string): i32 {
   let i = 0;
-  while (i < text.len() && (text[i] == b' ' || text[i] >= 9 && text[i] <= 13)) {
+  while i < text.len() && (text[i] == b' ' || text[i] >= 9 && text[i] <= 13) {
     i += 1;
   }
   let negative = i < text.len() && text[i] == b'-';
-  if (i < text.len() && (text[i] == b'-' || text[i] == b'+')) {
+  if i < text.len() && (text[i] == b'-' || text[i] == b'+') {
     i += 1;
   }
   let n = 0;
-  while (i < text.len() && text[i] >= b'0' && text[i] <= b'9' && n < 100000000) {
+  while i < text.len() && text[i] >= b'0' && text[i] <= b'9' && n < 100000000 {
     n = n * 10 + (text[i] - b'0') as i32;
     i += 1;
   }
-  return if (negative) { -n } else { n };
+  return if negative { -n } else { n };
 }
 
 // The rule of the attribute `whitespace` set to true: each rule but those
@@ -112,7 +112,7 @@ function atoi(text: string): i32 {
 pub function all_rules(base: i32): i32 {
   let rule = tab_width(base);
   for i in 0..NAMES.len() {
-    if (!NOT_IN_ALL[i]) {
+    if !NOT_IN_ALL[i] {
       rule |= BITS[i];
     }
   }
@@ -122,26 +122,26 @@ pub function all_rules(base: i32): i32 {
 // The text of the errors `bits`: `whitespace_error_string` of git.
 pub function error_string(bits: i32): string {
   let parts: string[] = [];
-  if ((bits & TRAILING_SPACE) == TRAILING_SPACE) {
+  if (bits & TRAILING_SPACE) == TRAILING_SPACE {
     parts = parts.append("trailing whitespace");
   } else {
-    if ((bits & BLANK_AT_EOL) != 0) {
+    if (bits & BLANK_AT_EOL) != 0 {
       parts = parts.append("trailing whitespace");
     }
-    if ((bits & BLANK_AT_EOF) != 0) {
+    if (bits & BLANK_AT_EOF) != 0 {
       parts = parts.append("new blank line at EOF");
     }
   }
-  if ((bits & SPACE_BEFORE_TAB) != 0) {
+  if (bits & SPACE_BEFORE_TAB) != 0 {
     parts = parts.append("space before tab in indent");
   }
-  if ((bits & INDENT_WITH_NON_TAB) != 0) {
+  if (bits & INDENT_WITH_NON_TAB) != 0 {
     parts = parts.append("indent with spaces");
   }
-  if ((bits & TAB_IN_INDENT) != 0) {
+  if (bits & TAB_IN_INDENT) != 0 {
     parts = parts.append("tab in indent");
   }
-  if ((bits & INCOMPLETE_LINE) != 0) {
+  if (bits & INCOMPLETE_LINE) != 0 {
     parts = parts.append("no newline at the end of file");
   }
   return parts.join(", ");
@@ -154,41 +154,41 @@ pub function error_string(bits: i32): string {
 pub function check_emit(line: string, rule: i32, set: string, reset: string, ws: string): (i32, string) {
   let len = line.len();
   let newline = len > 0 && line[len - 1] == b'\n';
-  if (newline) {
+  if newline {
     len -= 1;
   }
   let cr = (rule & CR_AT_EOL) != 0 && len > 0 && line[len - 1] == b'\r';
-  if (cr) {
+  if cr {
     len -= 1;
   }
   let result = 0;
   let trailing = -1;
-  if ((rule & BLANK_AT_EOL) != 0) {
+  if (rule & BLANK_AT_EOL) != 0 {
     let i = len - 1;
-    while (i >= 0 && objects.is_space(line[i])) {
+    while i >= 0 && objects.is_space(line[i]) {
       trailing = i;
       result |= BLANK_AT_EOL;
       i -= 1;
     }
   }
-  if (trailing == -1) {
+  if trailing == -1 {
     trailing = len;
   }
   let out = "";
   let written = 0;
   let i = 0;
-  while (i < trailing) {
-    if (line[i] == b' ') {
+  while i < trailing {
+    if line[i] == b' ' {
       i += 1;
       continue;
     }
-    if (line[i] != b'\t') {
+    if line[i] != b'\t' {
       break;
     }
-    if ((rule & SPACE_BEFORE_TAB) != 0 && written < i) {
+    if (rule & SPACE_BEFORE_TAB) != 0 && written < i {
       result |= SPACE_BEFORE_TAB;
       out += ws + objects.part(line, written, i) + reset + "\t";
-    } else if ((rule & TAB_IN_INDENT) != 0) {
+    } else if (rule & TAB_IN_INDENT) != 0 {
       result |= TAB_IN_INDENT;
       out += objects.part(line, written, i) + ws + "\t" + reset;
     } else {
@@ -197,21 +197,21 @@ pub function check_emit(line: string, rule: i32, set: string, reset: string, ws:
     written = i + 1;
     i += 1;
   }
-  if ((rule & INDENT_WITH_NON_TAB) != 0 && i - written >= tab_width(rule)) {
+  if (rule & INDENT_WITH_NON_TAB) != 0 && i - written >= tab_width(rule) {
     result |= INDENT_WITH_NON_TAB;
     out += ws + objects.part(line, written, i) + reset;
     written = i;
   }
-  if (trailing - written > 0) {
+  if trailing - written > 0 {
     out += set + objects.part(line, written, trailing) + reset;
   }
-  if (trailing != len) {
+  if trailing != len {
     out += ws + objects.part(line, trailing, len) + reset;
   }
-  if (cr) {
+  if cr {
     out += "\r";
   }
-  if (newline) {
+  if newline {
     out += "\n";
   }
   return (result, out);
@@ -220,7 +220,7 @@ pub function check_emit(line: string, rule: i32, set: string, reset: string, ws:
 // True when the line is all white space: `ws_blank_line` of git.
 pub function blank(data: u8[], from: i32, to: i32): bool {
   for i in from..to {
-    if (!objects.is_space(data[i])) {
+    if !objects.is_space(data[i]) {
       return false;
     }
   }
@@ -231,19 +231,19 @@ pub function blank(data: u8[], from: i32, to: i32): bool {
 // `size` bytes: `is_conflict_marker_line` of git. A marker of `<` or `>`
 // has a space after it.
 pub function conflict_marker(line: string, size: i32): bool {
-  if (line.len() < size + 1) {
+  if line.len() < size + 1 {
     return false;
   }
   let first = line[0];
-  if (first != b'=' && first != b'>' && first != b'<' && first != b'|') {
+  if first != b'=' && first != b'>' && first != b'<' && first != b'|' {
     return false;
   }
   for k in 1..size {
-    if (line[k] != first) {
+    if line[k] != first {
       return false;
     }
   }
-  if ((first == b'<' || first == b'>') && line[size] != b' ') {
+  if (first == b'<' || first == b'>') && line[size] != b' ' {
     return false;
   }
   return objects.is_space(line[size]);

@@ -97,15 +97,15 @@ function test_no_content_has_no_length_or_body(): test.TestOutcome {
 
 function test_connection_field_where_it_carries_meaning(): test.TestOutcome {
   let kept_11 = http.serialize_response_to("GET", "HTTP/1.1", http.ok("hello"), true);
-  if (kept_11.contains("Connection:")) {
+  if kept_11.contains("Connection:") {
     return test.fail("a persisting HTTP/1.1 response named Connection: " + kept_11);
   }
   let kept_10 = http.serialize_response_to("GET", "HTTP/1.0", http.ok("hello"), true);
-  if (!kept_10.contains("\r\nConnection: keep-alive\r\n")) {
+  if !kept_10.contains("\r\nConnection: keep-alive\r\n") {
     return test.fail("a kept HTTP/1.0 connection was not told so: " + kept_10);
   }
   let closed_10 = http.serialize_response_to("GET", "HTTP/1.0", http.ok("hello"), false);
-  if (!closed_10.contains("\r\nConnection: close\r\n")) {
+  if !closed_10.contains("\r\nConnection: close\r\n") {
     return test.fail("a closing HTTP/1.0 response did not say close: " + closed_10);
   }
   return test.assert_eq(http.serialize_response_to("GET", "HTTP/1.1", http.ok("hello"), false), "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
@@ -113,7 +113,7 @@ function test_connection_field_where_it_carries_meaning(): test.TestOutcome {
 
 function test_not_modified_and_informational_have_no_body(): test.TestOutcome {
   let wire = http.serialize_response(http.text(304, "ignored"));
-  if (wire != "HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n") {
+  if wire != "HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n" {
     return test.fail("304: " + wire);
   }
   wire = http.serialize_response(http.text(100, ""));

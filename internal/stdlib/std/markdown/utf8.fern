@@ -11,21 +11,21 @@
 pub function length(b: [u8], i: i32, n: i32): i32 {
   let c = b[i] as i32;
   let len = 0;
-  if (c >= 0xC0 && c < 0xF8) {
+  if c >= 0xC0 && c < 0xF8 {
     len = LENGTHS[c >> 3 & 7];
   }
-  if (len == 0) {
+  if len == 0 {
     return -1;
   }
-  if (len > n - i) {
+  if len > n - i {
     return i - n;
   }
   for k in 1..len {
-    if ((b[i + k] as i32 & 0xC0) != 0x80) {
+    if (b[i + k] as i32 & 0xC0) != 0x80 {
       return -k;
     }
   }
-  if (out_of_range(c, b[i + 1] as i32)) {
+  if out_of_range(c, b[i + 1] as i32) {
     return -len;
   }
   return len;
@@ -38,10 +38,10 @@ const LENGTHS: i32[] = [2, 2, 2, 2, 3, 3, 4, 0];
 // True for the lead byte `c` and the byte `c1` after it of an overlong
 // form, a surrogate, or a code point above U+10FFFF.
 function out_of_range(c: i32, c1: i32): bool {
-  if (c < 0xE0) {
+  if c < 0xE0 {
     return c < 0xC2;
   }
-  if (c < 0xF0) {
+  if c < 0xF0 {
     return c == 0xE0 && c1 < 0xA0 || c == 0xED && c1 >= 0xA0;
   }
   return c == 0xF0 && c1 < 0x90 || c > 0xF4 || c == 0xF4 && c1 >= 0x90;
@@ -51,11 +51,11 @@ function out_of_range(c: i32, c1: i32): bool {
 // `i` are not valid UTF-8.
 pub function code_point(b: [u8], i: i32, n: i32): i32 {
   let c = b[i] as i32;
-  if (c < 0x80) {
+  if c < 0x80 {
     return c;
   }
   let len = length(b, i, n);
-  if (len < 0) {
+  if len < 0 {
     return -1;
   }
   let cp = c & 0x7F >> len;

@@ -12,7 +12,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
   let Ok(text) = req.body_text() else {
     return http.text(400, "body is not text");
   };
-  return match (json.parse(text)) { Ok(v) => http.json(json.encode(v)), Err(e) => http.text(400, e.to_string()) };
+  return match json.parse(text) { Ok(v) => http.json(json.encode(v)), Err(e) => http.text(400, e.to_string()) };
 }
 
 function port(): i32 {

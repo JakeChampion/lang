@@ -13,7 +13,7 @@ function big(s: string): bigint.BigInt {
   let v = bigint.zero();
   for c in s.bytes() {
     let d = c as i32 - 48;
-    if (c as i32 >= 97) {
+    if c as i32 >= 97 {
       d = c as i32 - 87;
     }
     v = v.shl(4).add(bigint.from_u64(d as u64));
@@ -25,7 +25,7 @@ function hex_of(v: bigint.BigInt, bytes: i32): string {
   let out = "";
   let digits = "0123456789abcdef";
   let i = 2 * bytes - 1;
-  while (i >= 0) {
+  while i >= 0 {
     let d = (v.shr(4 * i).low_u64() & 15 as u64) as i32;
     out += slice_unchecked(digits, d, d + 1);
     i -= 1;
@@ -35,7 +35,7 @@ function hex_of(v: bigint.BigInt, bytes: i32): string {
 
 function reduced(v: bigint.BigInt, p: bigint.BigInt): bigint.BigInt {
   let r = v.divmod(p).1;
-  if (r.is_negative()) {
+  if r.is_negative() {
     return r.add(p);
   }
   return r;
@@ -53,24 +53,24 @@ function mismatch(modulus: string, bytes: i32): string {
   let vs = values(p, bytes);
   for a in vs {
     let am = mont.from_bytes(m, __codec_bytes(hex.decode(a)));
-    if (hex.encode(mont.to_bytes(m, am)) != a) {
+    if hex.encode(mont.to_bytes(m, am)) != a {
       return "round trip " + a;
     }
     for b in vs {
       let bm = mont.from_bytes(m, __codec_bytes(hex.decode(b)));
-      if (hex.encode(mont.to_bytes(m, mont.mul(m, am, bm))) != hex_of(reduced(big(a).mul(big(b)), p), bytes)) {
+      if hex.encode(mont.to_bytes(m, mont.mul(m, am, bm))) != hex_of(reduced(big(a).mul(big(b)), p), bytes) {
         return "mul " + a + " " + b;
       }
-      if (hex.encode(mont.to_bytes(m, mont.add(m, am, bm))) != hex_of(reduced(big(a).add(big(b)), p), bytes)) {
+      if hex.encode(mont.to_bytes(m, mont.add(m, am, bm))) != hex_of(reduced(big(a).add(big(b)), p), bytes) {
         return "add " + a + " " + b;
       }
-      if (hex.encode(mont.to_bytes(m, mont.sub(m, am, bm))) != hex_of(reduced(big(a).sub(big(b)), p), bytes)) {
+      if hex.encode(mont.to_bytes(m, mont.sub(m, am, bm))) != hex_of(reduced(big(a).sub(big(b)), p), bytes) {
         return "sub " + a + " " + b;
       }
     }
-    if (mont.is_zero(am) == 0 as i64) {
+    if mont.is_zero(am) == 0 as i64 {
       let inv = mont.inv(m, am);
-      if (hex.encode(mont.to_bytes(m, mont.mul(m, inv, am))) != hex_of(bigint.from_u64(1 as u64), bytes)) {
+      if hex.encode(mont.to_bytes(m, mont.mul(m, inv, am))) != hex_of(bigint.from_u64(1 as u64), bytes) {
         return "inv " + a;
       }
     }
@@ -118,7 +118,7 @@ function test_modulus_of(): test.TestOutcome {
     for i in 0..a.limbs {
       same = same && a.p[i] == b.p[i] && a.r2[i] == b.r2[i] && a.one[i] == b.one[i];
     }
-    if (!same) {
+    if !same {
       return test.fail("modulus_of of " + hex_p);
     }
   }
@@ -146,7 +146,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

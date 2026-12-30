@@ -40,14 +40,14 @@ pub function lists(): Lists {
 }
 
 function put(own values: i32[], at: i32, value: i32): i32[] {
-  return if (at < values.len()) { values.with(at, value) } else { values.append(value) };
+  return if at < values.len() { values.with(at, value) } else { values.append(value) };
 }
 
 // Handle both floor types and legal early endings before returning one curve.
 // fern-lint: allow cyclomatic-complexity
 function floor(input: [u8], reader: bits.Reader, value: setup.Floor, books: [codebook.Book], exponent: i32, own curve: f32[], own points: floor1.Data, own coefficients: f32[]): Result[Curve, pcm.AudioError] {
-  return match (value) {
-    setup.Zero(config) => match (floor0.read(input, reader, config, books, coefficients)) {
+  return match value {
+    setup.Zero(config) => match floor0.read(input, reader, config, books, coefficients) {
       Ok((next, data)) => {
         let values = floor0.synth(data, config, exponent, curve)?;
         Ok(Curve { reader: next, used: data.amplitude != 0u64, values: values, points: points, coefficients: data.coefficients })
@@ -55,7 +55,7 @@ function floor(input: [u8], reader: bits.Reader, value: setup.Floor, books: [cod
       Err(pcm.Truncated) => Ok(Curve { reader: bits.Reader { at: input.len(), bit: 0 }, used: false, values: curve, points: points, coefficients: [] }),
       Err(error) => Err(error),
     },
-    setup.One(config) => match (floor1.read(input, reader, config, books, points)) {
+    setup.One(config) => match floor1.read(input, reader, config, books, points) {
       Ok((next, data)) => {
         let used = data.used;
         let (values, kept) = floor1.synth(data, config, 1 << exponent - 1, curve)?;
@@ -76,9 +76,9 @@ function floors(input: [u8], reader: bits.Reader, config: setup.Setup, mapping: 
     curve = values;
     points = kept;
     coefficients = stored;
-    active = put(active, channel, if (used) { 1 } else { 0 });
+    active = put(active, channel, if used { 1 } else { 0 });
     for i in 0..n {
-      output = output.with(channel * stride + i, if (used) { curve[i] } else { 0.0f32 });
+      output = output.with(channel * stride + i, if used { curve[i] } else { 0.0f32 });
     }
   }
   return Ok(Floors { reader: reader, active: active, output: output, curve: curve, points: points, coefficients: coefficients });
@@ -87,14 +87,14 @@ function floors(input: [u8], reader: bits.Reader, config: setup.Setup, mapping: 
 // Keep all four sign quadrants beside channel and finite-output checks.
 // fern-lint: allow cyclomatic-complexity
 pub function uncouple(own values: f32[], couplings: [setup.Couple], channels: i32, n: i32, stride: i32): Result[f32[], pcm.AudioError] {
-  if (channels < 1 || channels > 8 || n < 1 || n > 4096 || stride < n || stride > 4096 || values.len() < channels * stride) {
+  if channels < 1 || channels > 8 || n < 1 || n > 4096 || stride < n || stride > 4096 || values.len() < channels * stride {
     return Err(pcm.Buffer);
   }
   let step = couplings.len();
-  while (step > 0) {
+  while step > 0 {
     step -= 1;
     let pair = couplings[step];
-    if (pair.magnitude < 0 || pair.magnitude >= channels || pair.angle < 0 || pair.angle >= channels || pair.magnitude == pair.angle) {
+    if pair.magnitude < 0 || pair.magnitude >= channels || pair.angle < 0 || pair.angle >= channels || pair.magnitude == pair.angle {
       return Err(pcm.Header);
     }
     let m_at = pair.magnitude * stride;
@@ -102,9 +102,9 @@ pub function uncouple(own values: f32[], couplings: [setup.Couple], channels: i3
     for i in 0..n {
       let m = values[m_at + i];
       let a = values[a_at + i];
-      let magnitude = if (a > 0.0f32) { m } else if (m > 0.0f32) { m + a } else { m - a };
-      let angle = if (a <= 0.0f32) { m } else if (m > 0.0f32) { m - a } else { m + a };
-      if (!magnitude.is_finite() || !angle.is_finite()) {
+      let magnitude = if a > 0.0f32 { m } else if m > 0.0f32 { m + a } else { m - a };
+      let angle = if a <= 0.0f32 { m } else if m > 0.0f32 { m - a } else { m + a };
+      if !magnitude.is_finite() || !angle.is_finite() {
         return Err(pcm.Sample);
       }
       values = values.with(m_at + i, magnitude).with(a_at + i, angle);
@@ -114,7 +114,7 @@ pub function uncouple(own values: f32[], couplings: [setup.Couple], channels: i3
 }
 
 pub function output_channel(channels: i32, channel: i32): i32 {
-  return match (channels) {
+  return match channels {
     3 => [0, 2, 1][channel],
     5 => [0, 2, 1, 3, 4][channel],
     6 => [0, 2, 1, 4, 5, 3][channel],
@@ -126,11 +126,11 @@ pub function output_channel(channels: i32, channel: i32): i32 {
 
 function mode(input: [u8], modes: [setup.Mode]): Result[(bits.Reader, setup.Mode), pcm.AudioError] {
   let (b1, kind) = bits.read(input, bits.create(), 1)?;
-  if (kind != 0u32) {
+  if kind != 0u32 {
     return Err(pcm.Header);
   }
   let (b2, index) = bits.read(input, b1, types.ilog(modes.len() - 1))?;
-  if (index >= modes.len() as u32) {
+  if index >= modes.len() as u32 {
     return Err(pcm.Header);
   }
   return Ok((b2, modes[index as i32]));
@@ -142,25 +142,25 @@ pub function exponent(input: [u8], info: types.Info, config: setup.Setup): Resul
 
 pub function layout_exponent(input: [u8], info: types.Info, modes: [setup.Mode]): Result[i32, pcm.AudioError] {
   let (reader, current) = mode(input, modes)?;
-  if (current.long) {
+  if current.long {
     let _ = bits.skip(input, reader, 2)?;
   }
-  return Ok(if (current.long) { info.large_exponent } else { info.small_exponent });
+  return Ok(if current.long { info.large_exponent } else { info.small_exponent });
 }
 
 // Keep packet stage order explicit through nonzero propagation and submap decoding.
 // fern-lint: allow cyclomatic-complexity
 pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: i32, own work: dsp.Work, own spectra: f32[], own floor_values: f32[], own curve: f32[], own lists: Lists): Result[Run, pcm.AudioError] {
   let (b2, mode) = mode(input, config.modes)?;
-  let exponent = if (mode.long) { info.large_exponent } else { info.small_exponent };
+  let exponent = if mode.long { info.large_exponent } else { info.small_exponent };
   let reader = b2;
-  if (mode.long) {
+  if mode.long {
     reader = bits.skip(input, reader, 2)?;
   }
   let channels = info.channels;
   let stride = 1 << info.large_exponent - 1;
   let n = 1 << exponent - 1;
-  if (spectra.len() < channels * stride || floor_values.len() < channels * stride || curve.len() < n) {
+  if spectra.len() < channels * stride || floor_values.len() < channels * stride || curve.len() < n {
     return Err(pcm.Buffer);
   }
   let mapping = config.mappings[mode.mapping];
@@ -168,7 +168,7 @@ pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: 
   let Floors { reader: next, active, output, curve: curve_output, points, coefficients } = floors(input, reader, config, mapping, channels, exponent, stride, floor_values, curve, flags, storage, stored)?;
   reader = next;
   for pair in mapping.couplings {
-    if (active[pair.magnitude] != 0 || active[pair.angle] != 0) {
+    if active[pair.magnitude] != 0 || active[pair.angle] != 0 {
       active = active.with(pair.magnitude, 1).with(pair.angle, 1);
     }
   }
@@ -181,12 +181,12 @@ pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: 
   for submap in 0..mapping.submaps.len() {
     let count = 0;
     for channel in 0..channels {
-      if (mapping.multiplex[channel] == submap) {
+      if mapping.multiplex[channel] == submap {
         selected = put(selected, count, channel);
         count += 1;
       }
     }
-    if (count == 0 || eof) {
+    if count == 0 || eof {
       continue;
     }
     let residue.Work { reader: end, output: values, lists: kept, eof: ended } = residue.read(input, reader, config.residues[mapping.submaps[submap].residue], config.books, selected[0:count], active[0:channels], n, stride, spectra, indices)?;
@@ -200,7 +200,7 @@ pub function read(input: [u8], info: types.Info, config: setup.Setup, previous: 
     let base = channel * stride;
     for i in 0..n {
       let value = spectra[base + i] * output[base + i];
-      if (!value.is_finite()) {
+      if !value.is_finite() {
         return Err(pcm.Sample);
       }
       spectra = spectra.with(base + i, value);

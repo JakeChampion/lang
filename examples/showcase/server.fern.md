@@ -124,7 +124,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   app = app.route("/fractal/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let response = fractals.handle(HttpRequest { ...req, path: req.path.drop(8) }, plat);
     if let Some(location) = response.headers.get("Location") {
-      if (location.starts_with("/tile/")) {
+      if location.starts_with("/tile/") {
         response = response.with_header("Location", "/fractal" + location);
       }
     }
@@ -137,7 +137,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   app = app.get("/healthz", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("ok")));
   app = app.get("/blockyard", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let name = common.query(req, "world", "commons");
-    if (!common.room_name(name)) {
+    if !common.room_name(name) {
       return Err(http.fail(400, "Invalid world name."));
     }
     return Ok(http.redirect("/blockyard/?world=" + name));
@@ -154,7 +154,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   app = app.get("/blockyard/ws", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => blockyard.socket(state.voxels, req));
   app = app.get("/prism/preview.png", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let prepared = static.serve(req, static.dir(root + "/showcase/web"), plat);
-    if (prepared.status != 404) {
+    if prepared.status != 404 {
       return Ok(prepared);
     }
     return Ok(labs.preview(state.labs)?);
@@ -205,7 +205,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   app = app.get("/mosaic/export.png", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(mosaic.export_png(mosaic.room(state.canvases, common.query(req, "room", "commons"))?)?));
   app = app.get("/wave/render.wav", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(wave.audio(req)?));
   app = app.get("/notes/{$}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
-    let notice = if (common.query(req, "posted", "") == "1") { "Your note is on the wall. Thanks for stopping by." } else { "" };
+    let notice = if common.query(req, "posted", "") == "1" { "Your note is on the wall. Thanks for stopping by." } else { "" };
     return Ok(notes.document(state.guestbook, req, notice, 200));
   });
   app = app.post("/notes/{$}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(notes.post(state.guestbook, req)));
@@ -217,9 +217,9 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   app = app.get("/_src/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let name = params.param("path")?;
     for page in pages {
-      if (page.name == name || page.name == name + ".md") {
+      if page.name == name || page.name == name + ".md" {
         let prepared = static.serve(HttpRequest { ...req, path: f"/{page.name}.html" }, static.dir(root + "/showcase/web/.source"), plat);
-        if (prepared.status != 404) {
+        if prepared.status != 404 {
           return Ok(prepared);
         }
         return Ok(http.html(page.html).with_header("Cache-Control", "no-cache"));
@@ -234,7 +234,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   app = app.get("/assets/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let asset = HttpRequest { ...req, path: req.path.drop(7) };
     let response = static.serve(asset, static.dir(root + "/showcase/web/shared"), plat);
-    if (response.status == 404 && asset.path.starts_with("/fonts/")) {
+    if response.status == 404 && asset.path.starts_with("/fonts/") {
       return Ok(static.serve(HttpRequest { ...asset, path: asset.path.drop(6) }, static.dir(root + "/../site/src/assets/fonts"), plat));
     }
     return Ok(response);
@@ -244,7 +244,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
     let started = clock.unix_nanos();
     let normalized = encoding.request(req, original_encoding);
     let response = compress.response(normalized, http.respond(next(normalized)), compress.options());
-    if (original_encoding != "") {
+    if original_encoding != "" {
       response = response.with_vary(original_encoding);
     }
     metrics.record(state.metrics, req, response, started);
@@ -261,7 +261,7 @@ If the executable is unavailable, use a process token so cache keys do not incor
 ```fern
 <<Binary identity>>=
 function identity(): (i64, string) {
-  match (read_file_bytes("/proc/self/exe").or_else((e: IoError): Result[u8[], IoError] => read_file_bytes(args()[0]))) {
+  match read_file_bytes("/proc/self/exe").or_else((e: IoError): Result[u8[], IoError] => read_file_bytes(args()[0])) {
     Ok(bytes) => {
       return (bytes.len() as i64, hex.encode(crypto.sha256_new().update(bytes).finish()).take(24));
     },
@@ -281,19 +281,19 @@ Check route conflicts before the server starts. Limit request bodies to 16 KiB a
 ```fern
 <<Start the server>>=
 function main(): i32 {
-  if (args().len() == 4 && args()[1] == "--prepare") {
+  if args().len() == 4 && args()[1] == "--prepare" {
     if let Err(message) = prepare(args()[2], args()[3]) {
       eprint(message);
       return 1;
     }
     return 0;
   }
-  let root = if (args().len() > 1) { args()[1] } else { "examples" };
+  let root = if args().len() > 1 { args()[1] } else { "examples" };
   let identity = identity();
-  match (source.load_files(root, files())) {
+  match source.load_files(root, files()) {
     Ok(pages) => {
       let app = routes[platform.Host](state(identity.0, identity.1), root, pages);
-      match (app.check()) {
+      match app.check() {
         Ok(_) => {
           let defaults = serve.config();
           let config = serve.Config { ...defaults, limits: http.HttpLimits { ...defaults.limits, body: 16384 }, max_connections: 8192, max_connections_per_ip: 8192, max_in_flight: 16384, background_deadline: time.duration_seconds(0) };

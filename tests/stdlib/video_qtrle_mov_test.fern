@@ -13,11 +13,11 @@ function pixels_equal(actual: [u32], text: string): bool {
   let Ok(expected) = hex.decode(text) else {
     return false;
   };
-  if (expected.len() != actual.len() * 4) {
+  if expected.len() != actual.len() * 4 {
     return false;
   }
   for i in 0..actual.len() {
-    if (actual[i] != wire.be(expected, i * 4, 4) as u32) {
+    if actual[i] != wire.be(expected, i * 4, 4) as u32 {
       return false;
     }
   }
@@ -36,14 +36,14 @@ function decode_track(input: [u8], track: mp4.Track, expected: vectors.Track, st
   let pixels = initial.pixels;
   for i in start..track.packets.len() {
     let p = track.packets[i];
-    if (!packet_equal(p, expected.packets[i])) {
+    if !packet_equal(p, expected.packets[i]) {
       return Err("packet metadata");
     }
-    let decoded = match (qtrle.decode_into(input[p.offset as i32:p.offset as i32 + p.bytes], description.format, description.depth, pixels, frame.default_limits())) {
+    let decoded = match qtrle.decode_into(input[p.offset as i32:p.offset as i32 + p.bytes], description.format, description.depth, pixels, frame.default_limits()) {
       Ok(value) => value,
       Err(error) => { return Err(error.message()); },
     };
-    if (!pixels_equal(decoded.pixels, expected.frames[i])) {
+    if !pixels_equal(decoded.pixels, expected.frames[i]) {
       return Err("decoded ARGB pixels");
     }
     pixels = decoded.pixels;
@@ -52,25 +52,25 @@ function decode_track(input: [u8], track: mp4.Track, expected: vectors.Track, st
 }
 
 function track_reference(input: [u8], track: mp4.Track, expected: vectors.Track): Result[(), string] {
-  if (track.descriptions.len() != 1 || track.packets.len() != expected.packets.len()) {
+  if track.descriptions.len() != 1 || track.packets.len() != expected.packets.len() {
     return Err("entry counts");
   }
   let description = track.descriptions[0];
-  if (description.codec != mp4.QTRLE || description.depth != expected.depth || track.clock.scale != expected.scale) {
+  if description.codec != mp4.QTRLE || description.depth != expected.depth || track.clock.scale != expected.scale {
     return Err("codec metadata");
   }
   if (description.format != frame.Format { width: 17, height: 5 }) {
     return Err("dimensions");
   }
-  if (description.config.length_size != 0 || description.config.csd0.len() != 0 || description.config.csd1.len() != 0) {
+  if description.config.length_size != 0 || description.config.csd0.len() != 0 || description.config.csd1.len() != 0 {
     return Err("unexpected NAL configuration");
   }
-  if (!track.packets[0].sync) {
+  if !track.packets[0].sync {
     return Err("missing initial sync packet");
   }
   decode_track(input, track, expected, 0)?;
   for i in 1..track.packets.len() {
-    if (track.packets[i].sync) {
+    if track.packets[i].sync {
       decode_track(input, track, expected, i)?;
     }
   }
@@ -81,8 +81,8 @@ function reference(v: vectors.Vector): Result[(), string] {
   let Ok(input) = hex.decode(v.bytes) else {
     return Err("fixture hex");
   };
-  let index = match (mp4.inspect(input, mp4.default_limits())) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
-  if (index.tracks.len() != v.tracks.len()) {
+  let index = match mp4.inspect(input, mp4.default_limits()) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+  if index.tracks.len() != v.tracks.len() {
     return Err("track count");
   }
   for i in 0..index.tracks.len() {
@@ -93,11 +93,11 @@ function reference(v: vectors.Vector): Result[(), string] {
   };
   for short in [1, 7, 0] {
     let source = filecheck.memory([filecheck.Segment { at: 0i64, bytes: input }], media, short);
-    let read = match (mp4file.inspect_with(input.len() as i64, source.seek, source.read, mp4file.default_limits())) {
+    let read = match mp4file.inspect_with(input.len() as i64, source.seek, source.read, mp4file.default_limits()) {
       Ok(value) => value,
       Err(error) => { return Err(error.message()); },
     };
-    if (!filecheck.same(read, index, 0i64)) {
+    if !filecheck.same(read, index, 0i64) {
       return Err("file metadata or media payload read");
     }
   }

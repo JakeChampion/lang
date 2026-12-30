@@ -85,10 +85,10 @@ const SPARSE: i32 = 3;
 
 // A value from 0.25 to 4.
 function ratio(x: f64): f64 {
-  if (x < 0.25) {
+  if x < 0.25 {
     return 0.25;
   }
-  if (x > 4.0) {
+  if x > 4.0 {
     return 4.0;
   }
   return x;
@@ -110,13 +110,13 @@ pub function (own t: Tempo) at(speed: f64): Tempo {
 function apart(mono: [i32], at: i32, want: i32, n: i32, limit: i64): i64 {
   let sum = 0i64;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let d = mono[at + i] - mono[want + i];
-    if (d < 0) {
+    if d < 0 {
       d = -d;
     }
     sum += d as i64;
-    if (sum >= limit) {
+    if sum >= limit {
       return sum;
     }
     i += SPARSE;
@@ -130,9 +130,9 @@ function best_place(mono: [i32], want: i32, n: i32, lo: i32, hi: i32, ideal: i32
   let best = ideal.max(lo).min(hi);
   let least = apart(mono, best, want, n, 9223372036854775807i64);
   let at = lo;
-  while (at <= hi && least > 0i64) {
+  while at <= hi && least > 0i64 {
     let d = apart(mono, at, want, n, least);
-    if (d < least) {
+    if d < least {
       least = d;
       best = at;
     }
@@ -141,9 +141,9 @@ function best_place(mono: [i32], want: i32, n: i32, lo: i32, hi: i32, ideal: i32
   let from = (best - COARSE + 1).max(lo);
   let to = (best + COARSE - 1).min(hi);
   at = from;
-  while (at <= to && least > 0i64) {
+  while at <= to && least > 0i64 {
     let d = apart(mono, at, want, n, least);
-    if (d < least) {
+    if d < least {
       least = d;
       best = at;
     }
@@ -154,7 +154,7 @@ function best_place(mono: [i32], want: i32, n: i32, lo: i32, hi: i32, ideal: i32
 
 // The `Tempo` with no frame before the frame `drop` of its input.
 function without(own t: Tempo, drop: i32): Tempo {
-  if (drop <= 0) {
+  if drop <= 0 {
     return t;
   }
   let Tempo { channels, half, reach, speed, input, mono, next, ideal } = t;
@@ -197,7 +197,7 @@ pub function (own t: Tempo) push(samples: [i32]): (Tempo, i32[]) {
   let all = input;
   let sums = mono;
   let at = 0;
-  while (at + channels <= samples.len()) {
+  while at + channels <= samples.len() {
     let sum = 0;
     for ch in 0..channels {
       all = all.append(samples[at + ch]);
@@ -208,7 +208,7 @@ pub function (own t: Tempo) push(samples: [i32]): (Tempo, i32[]) {
   }
   let state = Tempo { channels: channels, half: half, reach: reach, speed: speed, input: all, mono: sums, next: next, ideal: ideal };
   let out: i32[] = [];
-  while (state.mono.len() >= state.next.max(state.ideal as i32 + state.reach) + state.half) {
+  while state.mono.len() >= state.next.max(state.ideal as i32 + state.reach) + state.half {
     let (after, part) = stepped(state);
     state = after;
     for v in part {
@@ -259,7 +259,7 @@ pub function (own r: Resampler) push(samples: [i32], step: f64): (Resampler, i32
   let Resampler { channels, held, at, part } = r;
   let c = channels;
   let all = held;
-  if (all.len() == 0) {
+  if all.len() == 0 {
     for ch in 0..c.min(samples.len()) {
       all = all.append(samples[ch]);
     }
@@ -272,7 +272,7 @@ pub function (own r: Resampler) push(samples: [i32], step: f64): (Resampler, i32
   let i = at;
   let t = part;
   let out: i32[] = [];
-  while (i + 2 < frames) {
+  while i + 2 < frames {
     for ch in 0..c {
       out = out.append(between(all[(i - 1) * c + ch], all[i * c + ch], all[(i + 1) * c + ch], all[(i + 2) * c + ch], t));
     }

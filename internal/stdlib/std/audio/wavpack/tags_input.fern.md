@@ -22,7 +22,7 @@ function error(value: pcm.AudioError): source.ReadError {
 }
 
 pub function create(max_bytes: i64, max_items: i32): Result[TagInput, source.ReadError] {
-  if (max_bytes < 0i64 || max_items < 0) {
+  if max_bytes < 0i64 || max_items < 0 {
     return Err(error(pcm.Limit));
   }
   return Ok(TagInput { stage: Start, bytes: 0i64, items: 0, key_bytes: 0, remaining: 0i64, header: [], max_bytes: max_bytes, max_items: max_items });
@@ -33,7 +33,7 @@ function pending(own state: TagInput, own buffer: source.Buffer): Result[Progres
 }
 
 function consume(own state: TagInput, own buffer: source.Buffer, count: i32): Result[Progress, source.ReadError] {
-  if (count as i64 > state.max_bytes - state.bytes) {
+  if count as i64 > state.max_bytes - state.bytes {
     return Err(error(pcm.Limit));
   }
   return pending(TagInput { ...state, bytes: state.bytes + count as i64 }, buffer.advance(count)?);
@@ -41,25 +41,25 @@ function consume(own state: TagInput, own buffer: source.Buffer, count: i32): Re
 
 function required(own buffer: source.Buffer, count: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, bool), source.ReadError] {
   let (next, ready) = buffer.ensure(count, read)?;
-  if (!ready && next.eof) {
+  if !ready && next.eof {
     return Err(error(pcm.Truncated));
   }
   return Ok((next, ready));
 }
 
 function item(own state: TagInput, own buffer: source.Buffer): Result[Progress, source.ReadError] {
-  if (state.items >= state.max_items) {
+  if state.items >= state.max_items {
     return Err(error(pcm.Limit));
   }
-  if (state.header.len() != 0 && state.items >= wire.le(state.header, 16, 4) as i32) {
+  if state.header.len() != 0 && state.items >= wire.le(state.header, 16, 4) as i32 {
     return Err(error(pcm.Header));
   }
   let view = buffer.view();
   let size = wire.le(view, 0, 4) as i64;
-  if (wire.le(view, 4, 4) > 7u64) {
+  if wire.le(view, 4, 4) > 7u64 {
     return Err(error(pcm.Header));
   }
-  if (size > state.max_bytes - state.bytes - 9i64) {
+  if size > state.max_bytes - state.bytes - 9i64 {
     return Err(error(pcm.Limit));
   }
   return consume(TagInput { ...state, stage: Key, items: state.items + 1, key_bytes: 0, remaining: size }, buffer, 8);
@@ -67,14 +67,14 @@ function item(own state: TagInput, own buffer: source.Buffer): Result[Progress, 
 
 function start(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
   let (next, ready) = required(buffer, 8, read)?;
-  if (!ready) {
+  if !ready {
     return pending(state, next);
   }
   let view = next.view();
-  if (wire.tag(view, 0, "APETAGEX")) {
+  if wire.tag(view, 0, "APETAGEX") {
     return pending(TagInput { ...state, stage: Marker }, next);
   }
-  if (state.bytes == 0i64 && wire.tag(view, 0, "TAG")) {
+  if state.bytes == 0i64 && wire.tag(view, 0, "TAG") {
     return pending(TagInput { ...state, stage: ProbeId3 }, next);
   }
   return item(state, next);
@@ -82,13 +82,13 @@ function start(own state: TagInput, own buffer: source.Buffer, read: (i32) => Re
 
 function marker_fields(view: [u8], state: TagInput): Result[(), source.ReadError] {
   let version = wire.le(view, 8, 4);
-  if (version != 1000u64 && version != 2000u64) {
+  if version != 1000u64 && version != 2000u64 {
     return Err(error(pcm.Unsupported));
   }
-  if (wire.le(view, 24, 8) != 0u64 || wire.le(view, 12, 4) < 32u64) {
+  if wire.le(view, 24, 8) != 0u64 || wire.le(view, 12, 4) < 32u64 {
     return Err(error(pcm.Header));
   }
-  if (wire.le(view, 16, 4) > state.max_items as u64) {
+  if wire.le(view, 16, 4) > state.max_items as u64 {
     return Err(error(pcm.Limit));
   }
   return Ok(());
@@ -96,10 +96,10 @@ function marker_fields(view: [u8], state: TagInput): Result[(), source.ReadError
 
 function header(own state: TagInput, own buffer: source.Buffer): Result[Progress, source.ReadError] {
   let view = buffer.view();
-  if (state.bytes != 0i64 || state.header.len() != 0 || wire.le(view, 20, 4) != 2684354560u64) {
+  if state.bytes != 0i64 || state.header.len() != 0 || wire.le(view, 20, 4) != 2684354560u64 {
     return Err(error(pcm.Header));
   }
-  if (wire.le(view, 12, 4) as i64 + 32i64 > state.max_bytes) {
+  if wire.le(view, 12, 4) as i64 + 32i64 > state.max_bytes {
     return Err(error(pcm.Limit));
   }
   let bytes: u8[] = [];
@@ -111,8 +111,8 @@ function header(own state: TagInput, own buffer: source.Buffer): Result[Progress
 
 function footer_header(view: [u8], header: [u8]): Result[(), source.ReadError] {
   for i in 0..32 {
-    let expected = view[i] | (if (i == 23) { 32u8 } else { 0u8 });
-    if (header[i] != expected) {
+    let expected = view[i] | (if i == 23 { 32u8 } else { 0u8 });
+    if header[i] != expected {
       return Err(error(pcm.Header));
     }
   }
@@ -122,15 +122,15 @@ function footer_header(view: [u8], header: [u8]): Result[(), source.ReadError] {
 function footer(own state: TagInput, own buffer: source.Buffer): Result[Progress, source.ReadError] {
   let view = buffer.view();
   let has_header = state.header.len() != 0;
-  let flags = if (has_header) { 2147483648u64 } else { 0u64 };
-  if (wire.le(view, 20, 4) != flags || wire.le(view, 16, 4) != state.items as u64) {
+  let flags = if has_header { 2147483648u64 } else { 0u64 };
+  if wire.le(view, 20, 4) != flags || wire.le(view, 16, 4) != state.items as u64 {
     return Err(error(pcm.Header));
   }
-  let size = state.bytes + 32i64 - (if (has_header) { 32i64 } else { 0i64 });
-  if (wire.le(view, 12, 4) as i64 != size) {
+  let size = state.bytes + 32i64 - (if has_header { 32i64 } else { 0i64 });
+  if wire.le(view, 12, 4) as i64 != size {
     return Err(error(pcm.Header));
   }
-  if (has_header) {
+  if has_header {
     footer_header(view, state.header)?;
   }
   return consume(TagInput { ...state, stage: AfterApe }, buffer, 32);
@@ -138,11 +138,11 @@ function footer(own state: TagInput, own buffer: source.Buffer): Result[Progress
 
 function marker(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
   let (next, ready) = required(buffer, 32, read)?;
-  if (!ready) {
+  if !ready {
     return pending(state, next);
   }
   marker_fields(next.view(), state)?;
-  if ((wire.le(next.view(), 20, 4) & 536870912u64) != 0u64) {
+  if (wire.le(next.view(), 20, 4) & 536870912u64) != 0u64 {
     return header(state, next);
   }
   return footer(state, next);
@@ -150,19 +150,19 @@ function marker(own state: TagInput, own buffer: source.Buffer, read: (i32) => R
 
 function key(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
   let (next, ready) = required(buffer, 1, read)?;
-  if (!ready) {
+  if !ready {
     return pending(state, next);
   }
   let view = next.view();
   let count = 0;
   for byte in view {
-    if (byte == 0u8) {
-      if (state.key_bytes + count == 0) {
+    if byte == 0u8 {
+      if state.key_bytes + count == 0 {
         return Err(error(pcm.Header));
       }
       return consume(TagInput { ...state, stage: Value }, next, count + 1);
     }
-    if (byte < 32u8 || byte > 126u8 || state.key_bytes + count >= 255) {
+    if byte < 32u8 || byte > 126u8 || state.key_bytes + count >= 255 {
       return Err(error(pcm.Header));
     }
     count += 1;
@@ -171,29 +171,29 @@ function key(own state: TagInput, own buffer: source.Buffer, read: (i32) => Resu
 }
 
 function value(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
-  if (state.remaining == 0i64) {
+  if state.remaining == 0i64 {
     return pending(TagInput { ...state, stage: Start }, buffer);
   }
   let (next, ready) = required(buffer, 1, read)?;
-  if (!ready) {
+  if !ready {
     return pending(state, next);
   }
-  let count = if (state.remaining < next.available() as i64) { state.remaining as i32 } else { next.available() };
+  let count = if state.remaining < next.available() as i64 { state.remaining as i32 } else { next.available() };
   return consume(TagInput { ...state, remaining: state.remaining - count as i64 }, next, count);
 }
 
 function probe_id3(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
   let (next, ready) = buffer.ensure(129, read)?;
-  if (ready) {
-    if (state.bytes != 0i64) {
+  if ready {
+    if state.bytes != 0i64 {
       return Err(error(pcm.Header));
     }
     return item(state, next);
   }
-  if (!next.eof) {
+  if !next.eof {
     return pending(state, next);
   }
-  if (next.available() != 128) {
+  if next.available() != 128 {
     return Err(error(pcm.Truncated));
   }
   return consume(TagInput { ...state, stage: CheckEof }, next, 128);
@@ -201,13 +201,13 @@ function probe_id3(own state: TagInput, own buffer: source.Buffer, read: (i32) =
 
 function after_ape(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
   let (next, ready) = buffer.ensure(3, read)?;
-  if (!ready && !next.eof) {
+  if !ready && !next.eof {
     return pending(state, next);
   }
-  if (next.available() == 0 && next.eof) {
+  if next.available() == 0 && next.eof {
     return pending(TagInput { ...state, stage: Complete }, next);
   }
-  if (!ready || !wire.tag(next.view(), 0, "TAG")) {
+  if !ready || !wire.tag(next.view(), 0, "TAG") {
     return Err(error(pcm.Header));
   }
   return pending(TagInput { ...state, stage: ProbeId3 }, next);
@@ -215,17 +215,17 @@ function after_ape(own state: TagInput, own buffer: source.Buffer, read: (i32) =
 
 function check_eof(own state: TagInput, own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
   let (next, ready) = buffer.ensure(1, read)?;
-  if (ready) {
+  if ready {
     return Err(error(pcm.Header));
   }
-  if (!next.eof) {
+  if !next.eof {
     return pending(state, next);
   }
   return pending(TagInput { ...state, stage: Complete }, next);
 }
 
 pub function (own state: TagInput) step(own buffer: source.Buffer, read: (i32) => Result[u8[], IoError]): Result[Progress, source.ReadError] {
-  return match (state.stage) {
+  return match state.stage {
     Start => start(state, buffer, read),
     Marker => marker(state, buffer, read),
     Key => key(state, buffer, read),

@@ -91,7 +91,7 @@ pub function (e: AesError) to_string(): string {
 }
 
 pub function (e: AesError) message(): string {
-  return match (e) {
+  return match e {
     KeyLength(n) => "aes: the key is " + n.to_string() + " bytes, want 16, 24 or 32",
     IvLength(n) => "aes: the initialization vector is " + n.to_string() + " bytes, want 16",
     DataLength(n) => "aes: the data is " + n.to_string() + " bytes, not a multiple of 16",
@@ -114,7 +114,7 @@ pub function (own c: Cipher) erase(): () {
 }
 
 pub function cipher(key: [u8]): Result[Cipher, AesError] {
-  if (key.len() != 16 && key.len() != 24 && key.len() != 32) {
+  if key.len() != 16 && key.len() != 24 && key.len() != 32 {
     return Err(KeyLength(key.len()));
   }
   return Ok(Cipher { keys: __aes_expand_key(key) });
@@ -147,10 +147,10 @@ Each plaintext block is the XOR of the decrypted block and the ciphertext block 
 ```fern
 <<6 the CBC mode>>=
 function __checked(key: [u8], iv: [u8], data: [u8]): Result[Cipher, AesError] {
-  if (iv.len() != 16) {
+  if iv.len() != 16 {
     return Err(IvLength(iv.len()));
   }
-  if (data.len() % 16 != 0) {
+  if data.len() % 16 != 0 {
     return Err(DataLength(data.len()));
   }
   return cipher(key);
@@ -162,7 +162,7 @@ pub function cbc_encrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], AesError
   let out = __alloc_u8(data.len());
   let prev = __bytes_into(__alloc_u8(16), 0, iv, 0, 16);
   let at = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     for i in 0..16 {
       prev = prev.with(i, prev[i] ^ data[at + i]);
     }
@@ -178,7 +178,7 @@ pub function cbc_decrypt(key: [u8], iv: [u8], data: [u8]): Result[u8[], AesError
   let c = __checked(key, iv, data)?;
   let out = __aes_dec_blocks(c.keys, data);
   for i in 0..out.len() {
-    let before = if (i < 16) { iv[i] } else { data[i - 16] };
+    let before = if i < 16 { iv[i] } else { data[i - 16] };
     out = out.with(i, out[i] ^ before);
   }
   return Ok(out);

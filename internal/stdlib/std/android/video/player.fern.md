@@ -68,13 +68,13 @@ pub enum Event { Idle, FrameScheduled(i64), FrameDropped(i64), FormatChanged(vid
 pub struct Tick { player: Player, event: Event }
 
 pub function (own player: Player) replace_surface(window: usize): Tick {
-  if (!player.decoder_live || player.failed) {
+  if !player.decoder_live || player.failed {
     return Tick { player: player, event: Failure(frame.State) };
   }
-  if (window == 0 as usize) {
+  if window == 0 as usize {
     return Tick { player: player, event: Failure(frame.Header) };
   }
-  return match (player.decoder.set_output_surface(window)) {
+  return match player.decoder.set_output_surface(window) {
     Ok(_) => Tick { player: Player { ...player, window: window }, event: Idle },
     Err(error) => failure(player, error),
   };
@@ -84,17 +84,17 @@ function synchronize_timestamp(own player: Player, rate: i32, origin: playback_c
   let Some(stamp) = timestamp else {
     return Tick { player: player, event: Idle };
   };
-  return match (playback_clock.from_audio(origin, stamp.frame_position, rate, stamp.monotonic_ns)) {
+  return match playback_clock.from_audio(origin, stamp.frame_position, rate, stamp.monotonic_ns) {
     Ok(clock) => Tick { player: Player { ...player, clock: Some(clock) }, event: Idle },
     Err(error) => Tick { player: player, event: Failure(error) },
   };
 }
 
 pub function (own player: Player) synchronize_audio(stream: audio.Stream, origin: playback_clock.AudioOrigin): Tick {
-  if (!player.decoder_live || player.failed || player.paused || player.output_eos) {
+  if !player.decoder_live || player.failed || player.paused || player.output_eos {
     return Tick { player: player, event: Failure(frame.State) };
   }
-  if (origin.frame_position < 0i64 || origin.media_us < 0i64 || stream.rate <= 0) {
+  if origin.frame_position < 0i64 || origin.media_us < 0i64 || stream.rate <= 0 {
     return Tick { player: player, event: Failure(frame.Header) };
   }
   let timestamp = audio.read_timestamp_into(stream.ptr, player.decoder.scratch);
@@ -102,10 +102,10 @@ pub function (own player: Player) synchronize_audio(stream: audio.Stream, origin
 }
 
 pub function (own player: Player) synchronize_music(music: audio.Music, origin: playback_clock.AudioOrigin): Tick {
-  if (!player.decoder_live || player.failed || player.paused || player.output_eos) {
+  if !player.decoder_live || player.failed || player.paused || player.output_eos {
     return Tick { player: player, event: Failure(frame.State) };
   }
-  if (origin.frame_position < 0i64 || origin.media_us < 0i64 || music.rate <= 0) {
+  if origin.frame_position < 0i64 || origin.media_us < 0i64 || music.rate <= 0 {
     return Tick { player: player, event: Failure(frame.Header) };
   }
   let timestamp = audio.read_timestamp_into(music.ptr, player.decoder.scratch);
@@ -120,17 +120,17 @@ function request_for(format: video.CodecFormat): Result[capabilities.Request, fr
 
 function open_track_decoder(env: jni.Env, api_level: i32, format: video.CodecFormat, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[video.SelectedDecoder, frame.VideoError] {
   let request = request_for(format)?;
-  if (!capabilities.valid(request)) {
+  if !capabilities.valid(request) {
     return Err(frame.Unsupported);
   }
   let infos = capabilities.discover(env, api_level, request, capabilities.default_limits())?;
-  return match (video.select_format(format, window, request, infos, policy, limits)) { Ok(value) => Ok(value), Err(e) => Err(e.error) };
+  return match video.select_format(format, window, request, infos, policy, limits) { Ok(value) => Ok(value), Err(e) => Err(e.error) };
 }
 
 function open_track(env: jni.Env, api_level: i32, reader: extractor.Extractor, track: i32, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
   let format = reader.track_format(track)?;
-  let selected = match (open_track_decoder(env, api_level, format, window, policy, limits)) { Ok(value) => value, Err(e) => { let _ = format.close(); return Err(e); } };
-  match (reader.select_track(track)) {
+  let selected = match open_track_decoder(env, api_level, format, window, policy, limits) { Ok(value) => value, Err(e) => { let _ = format.close(); return Err(e); } };
+  match reader.select_track(track) {
     Err(e) => {
       let _ = selected.decoder.close();
       let _ = format.close();
@@ -143,13 +143,13 @@ function open_track(env: jni.Env, api_level: i32, reader: extractor.Extractor, t
 }
 
 pub function open(env: jni.Env, api_level: i32, fd: i32, offset: i64, length: i64, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
-  if (window == 0 as usize) {
+  if window == 0 as usize {
     return Err(frame.Header);
   }
   let reader = extractor.open(fd, offset, length, limits.max_packet_bytes)?;
   let last_error = frame.Unsupported;
   for track in 0..reader.tracks {
-    match (open_track(env, api_level, reader, track, window, policy, limits)) {
+    match open_track(env, api_level, reader, track, window, policy, limits) {
       Ok(value) => {
         return Ok(value);
       },
@@ -163,13 +163,13 @@ pub function open(env: jni.Env, api_level: i32, fd: i32, offset: i64, length: i6
 }
 
 pub function (own player: Player) pause(now_ns: i64): Tick {
-  if (now_ns < 0i64) {
+  if now_ns < 0i64 {
     return failure(player, frame.Header);
   }
   let clock = player.clock;
-  match (clock) {
+  match clock {
     Some(value) => {
-      match (value.pause(now_ns)) {
+      match value.pause(now_ns) {
         Ok(paused) => {
           clock = Some(paused);
         },
@@ -184,13 +184,13 @@ pub function (own player: Player) pause(now_ns: i64): Tick {
 }
 
 pub function (own player: Player) resume(now_ns: i64): Tick {
-  if (now_ns < 0i64) {
+  if now_ns < 0i64 {
     return failure(player, frame.Header);
   }
   let clock = player.clock;
-  match (clock) {
+  match clock {
     Some(value) => {
-      match (value.resume(now_ns)) {
+      match value.resume(now_ns) {
         Ok(resumed) => {
           clock = Some(resumed);
         },
@@ -205,20 +205,20 @@ pub function (own player: Player) resume(now_ns: i64): Tick {
 }
 
 pub function (own player: Player) seek(target_us: i64): Tick {
-  if (!player.decoder_live) {
+  if !player.decoder_live {
     return failure(player, frame.State);
   }
-  if (target_us < 0i64) {
+  if target_us < 0i64 {
     return Tick { player: player, event: Failure(frame.Header) };
   }
-  match (player.decoder.flush()) {
+  match player.decoder.flush() {
     Err(e) => {
       return failure(player, e);
     },
     Ok(_) => {}
   }
   player = Player { ...player, pending: None, clock: None, input_eos: false, output_eos: false, failed: false, target_us: target_us, last_input_us: target_us, recovery_us: target_us, config_next: 0 };
-  match (player.reader.seek(target_us, extractor.PreviousSync)) {
+  match player.reader.seek(target_us, extractor.PreviousSync) {
     Err(e) => {
       return failure(player, e);
     },
@@ -228,9 +228,9 @@ pub function (own player: Player) seek(target_us: i64): Tick {
 }
 
 function feed_config(player: Player): Result[Feed, frame.VideoError] {
-  let key = if (player.config_next == 0) { "csd-0" } else { "csd-1" };
+  let key = if player.config_next == 0 { "csd-0" } else { "csd-1" };
   let bytes = player.format.buffer(key, player.limits.max_packet_bytes)?;
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return Ok(Configuration);
   }
   let Some(slot) = player.decoder.input(0i64)? else {
@@ -241,14 +241,14 @@ function feed_config(player: Player): Result[Feed, frame.VideoError] {
 }
 
 function feed(player: Player): Result[Feed, frame.VideoError] {
-  if (player.config_next < 2) {
+  if player.config_next < 2 {
     return feed_config(player);
   }
   let Some(slot) = player.decoder.input(0i64)? else {
     return Ok(Waiting);
   };
   let sample = player.reader.read_into(slot)?;
-  match (sample) {
+  match sample {
     Some(value) => {
       player.decoder.submit_input(slot, value.size, value.presentation_time_us, value.flags)?;
       let _ = player.reader.advance();
@@ -266,59 +266,59 @@ function failure(own player: Player, error: frame.VideoError): Tick {
 }
 
 function release(own player: Player, buffer: video.OutputBuffer, render: bool, deadline: i64): Tick {
-  let result = if (render) { player.decoder.release_at(buffer, deadline) } else { player.decoder.release(buffer, false) };
-  match (result) {
+  let result = if render { player.decoder.release_at(buffer, deadline) } else { player.decoder.release(buffer, false) };
+  match result {
     Err(e) => {
       return failure(player, e);
     },
     Ok(_) => {}
   }
   let ended = (buffer.flags & video.FLAG_END_OF_STREAM) != 0u32;
-  let event = if (ended) { End } else if (render) { FrameScheduled(buffer.presentation_time_us) } else { FrameDropped(buffer.presentation_time_us) };
-  if (render) {
+  let event = if ended { End } else if render { FrameScheduled(buffer.presentation_time_us) } else { FrameDropped(buffer.presentation_time_us) };
+  if render {
     player = Player { ...player, last_frame_us: buffer.presentation_time_us, recovery_us: buffer.presentation_time_us };
   }
-  return Tick { player: Player { ...player, pending: None, output_eos: ended, scheduled_frames: player.scheduled_frames + (if (render) { 1i64 } else { 0i64 }), dropped_frames: player.dropped_frames + (if (!render && buffer.size > 0) { 1i64 } else { 0i64 }) }, event: event };
+  return Tick { player: Player { ...player, pending: None, output_eos: ended, scheduled_frames: player.scheduled_frames + (if render { 1i64 } else { 0i64 }), dropped_frames: player.dropped_frames + (if !render && buffer.size > 0 { 1i64 } else { 0i64 }) }, event: event };
 }
 
 function present(own player: Player, buffer: video.OutputBuffer, now_ns: i64): Tick {
-  if (buffer.size == 0 || buffer.presentation_time_us < player.target_us) {
+  if buffer.size == 0 || buffer.presentation_time_us < player.target_us {
     return release(player, buffer, false, 0i64);
   }
-  let clock = match (player.clock) {
+  let clock = match player.clock {
     Some(value) => value,
-    None => match (playback_clock.start(buffer.presentation_time_us, now_ns)) { Ok(value) => value, Err(e) => { return failure(player, e); } },
+    None => match playback_clock.start(buffer.presentation_time_us, now_ns) { Ok(value) => value, Err(e) => { return failure(player, e); } },
   };
   player = Player { ...player, clock: Some(clock), pending: Some(buffer) };
-  let deadline = match (clock.deadline(buffer.presentation_time_us)) { Ok(value) => value, Err(e) => { return failure(player, e); } };
+  let deadline = match clock.deadline(buffer.presentation_time_us) { Ok(value) => value, Err(e) => { return failure(player, e); } };
   return schedule(player, buffer, deadline, now_ns);
 }
 
 function schedule(own player: Player, buffer: video.OutputBuffer, deadline: i64, now_ns: i64): Tick {
-  if (deadline > now_ns && deadline - now_ns > 5000000i64) {
+  if deadline > now_ns && deadline - now_ns > 5000000i64 {
     return Tick { player: player, event: Idle };
   }
-  if (now_ns > deadline && now_ns - deadline > 100000000i64) {
+  if now_ns > deadline && now_ns - deadline > 100000000i64 {
     return release(player, buffer, false, 0i64);
   }
-  return release(player, buffer, true, if (deadline < now_ns) { now_ns } else { deadline });
+  return release(player, buffer, true, if deadline < now_ns { now_ns } else { deadline });
 }
 
 pub function (own player: Player) tick(now_ns: i64): Tick {
-  if (now_ns < 0i64) {
+  if now_ns < 0i64 {
     return failure(player, frame.Header);
   }
-  if (player.failed) {
+  if player.failed {
     return Tick { player: player, event: Failure(frame.State) };
   }
-  if (player.output_eos) {
+  if player.output_eos {
     return Tick { player: player, event: End };
   }
-  if (player.paused) {
+  if player.paused {
     return Tick { player: player, event: Idle };
   }
   let input = feed_tick(player);
-  match (input.event) {
+  match input.event {
     Failure(_) => {
       return input;
     },
@@ -328,8 +328,8 @@ pub function (own player: Player) tick(now_ns: i64): Tick {
 }
 
 function feed_tick(own player: Player): Tick {
-  if (!player.input_eos) {
-    match (feed(player)) {
+  if !player.input_eos {
+    match feed(player) {
       Err(e) => {
         return failure(player, e);
       },
@@ -349,13 +349,13 @@ function feed_tick(own player: Player): Tick {
 }
 
 function output_tick(own player: Player, now_ns: i64): Tick {
-  match (player.pending) {
+  match player.pending {
     Some(buffer) => {
       return present(player, buffer, now_ns);
     },
     None => {}
   }
-  match (player.decoder.output(0i64)) {
+  match player.decoder.output(0i64) {
     Err(e) => {
       return failure(player, e);
     },
@@ -373,29 +373,29 @@ function output_tick(own player: Player, now_ns: i64): Tick {
 
 // Recovery invalidates pending buffers and restarts from a sync sample.
 pub function (own player: Player) recover_software(env: jni.Env, api_level: i32): Tick {
-  if (player.policy == capabilities.HardwareOnly || player.fallback_used) {
+  if player.policy == capabilities.HardwareOnly || player.fallback_used {
     return failure(player, frame.Unsupported);
   }
-  let infos = match (capabilities.discover(env, api_level, player.request, capabilities.default_limits())) { Ok(value) => value, Err(e) => { return failure(player, e); } };
+  let infos = match capabilities.discover(env, api_level, player.request, capabilities.default_limits()) { Ok(value) => value, Err(e) => { return failure(player, e); } };
   let candidates: capabilities.CodecInfo[] = [];
   for info in infos {
-    if (info.name != player.info.name) {
+    if info.name != player.info.name {
       candidates = candidates.append(info);
     }
   }
-  if (player.decoder_live) {
+  if player.decoder_live {
     let _ = player.decoder.close();
   }
   player = Player { ...player, decoder_live: false, pending: None, clock: None, fallback_used: true };
-  let selected = match (video.select_format(player.format, player.window, player.request, candidates, capabilities.SoftwareOnly, player.limits)) { Ok(value) => value, Err(e) => { return failure(player, e.error); } };
+  let selected = match video.select_format(player.format, player.window, player.request, candidates, capabilities.SoftwareOnly, player.limits) { Ok(value) => value, Err(e) => { return failure(player, e.error); } };
   player = Player { ...player, decoder: selected.decoder, decoder_live: true, info: selected.info, failed: false };
   let target = player.recovery_us;
   let result = player.seek(target);
-  return match (result.event) { Failure(_) => result, _ => Tick { player: result.player, event: Recovered(selected.info) } };
+  return match result.event { Failure(_) => result, _ => Tick { player: result.player, event: Recovered(selected.info) } };
 }
 
 pub function (own player: Player) close(): Result[(), frame.VideoError] {
-  let decoder: Result[(), frame.VideoError] = if (player.decoder_live) { player.decoder.close() } else { Ok(()) };
+  let decoder: Result[(), frame.VideoError] = if player.decoder_live { player.decoder.close() } else { Ok(()) };
   let reader = player.reader.close();
   let format = player.format.close();
   decoder?;

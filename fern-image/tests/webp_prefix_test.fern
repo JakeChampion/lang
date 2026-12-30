@@ -13,35 +13,35 @@ function stop(): bool {
 }
 
 function error_name(error: vp8l.DecodeError): string {
-  return match (error) { vp8l.Header => "Header", vp8l.Truncated => "Truncated", vp8l.Unsupported => "Unsupported", vp8l.InvalidCode => "InvalidCode", vp8l.Trailing => "Trailing", vp8l.Limit => "Limit", vp8l.Cancelled => "Cancelled" };
+  return match error { vp8l.Header => "Header", vp8l.Truncated => "Truncated", vp8l.Unsupported => "Unsupported", vp8l.InvalidCode => "InvalidCode", vp8l.Trailing => "Trailing", vp8l.Limit => "Limit", vp8l.Cancelled => "Cancelled" };
 }
 
 function references(): test.TestOutcome {
   let limits = pixels.default_limits();
   for index in 0..fixtures.count() {
     let c = fixtures.get(index);
-    if (c.encoded.len() == 0) {
+    if c.encoded.len() == 0 {
       return test.fail("fixture " + c.name);
     }
-    match (vp8l.decode_simple(c.encoded, limits, active)) {
+    match vp8l.decode_simple(c.encoded, limits, active) {
       Ok(image) => {
-        if (c.error != "") {
+        if c.error != "" {
           return test.fail("accepted " + c.name);
         }
-        if (image.layout.width != c.width || image.layout.height != c.height) {
+        if image.layout.width != c.width || image.layout.height != c.height {
           return test.fail("layout " + c.name);
         }
-        if (image.data.len() != c.expected.len()) {
+        if image.data.len() != c.expected.len() {
           return test.fail("size " + c.name);
         }
         for i in 0..c.expected.len() {
-          if (image.data[i] != c.expected[i]) {
+          if image.data[i] != c.expected[i] {
             return test.fail("samples " + c.name);
           }
         }
       },
       Err(e) => {
-        if (error_name(e) != c.error) {
+        if error_name(e) != c.error {
           return test.fail(c.name + ": " + error_name(e) + ", want " + c.error);
         }
       }
@@ -54,7 +54,7 @@ function bounds(): test.TestOutcome {
   let limits = pixels.default_limits();
   for index in 0..fixtures.count() {
     let c = fixtures.get(index);
-    if (c.error != "") {
+    if c.error != "" {
       continue;
     }
     for n in 0..c.encoded.len() {

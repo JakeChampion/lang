@@ -39,12 +39,12 @@ struct Walk { state: i32[], why: string }
 // register constraint removes the values that the instruction changes. Each
 // read must find its value in its home on each path.
 pub function check(f: ssa.SFunc, reg_of: i32[], m: Rules): string {
-  if (reg_of.len() != f.nvals) {
+  if reg_of.len() != f.nvals {
     return "the allocation has " + util.i32_to_string(reg_of.len()) + " homes for " + util.i32_to_string(f.nvals) + " values";
   }
   let regs = m.nregs + m.nsaved + m.nf + m.nfs;
   let placed = homes(f, reg_of, m, regs);
-  if (placed != "") {
+  if placed != "" {
     return placed;
   }
   let nlocs = regs;
@@ -53,9 +53,9 @@ pub function check(f: ssa.SFunc, reg_of: i32[], m: Rules): string {
   for v in 0..f.nvals {
     let h = reg_of[v];
     let l = h;
-    if (h < -1) {
+    if h < -1 {
       l = regs + ssa.spill_slot(h);
-      if (l >= nlocs) {
+      if l >= nlocs {
         nlocs = l + 1;
       }
     }
@@ -68,7 +68,7 @@ pub function check(f: ssa.SFunc, reg_of: i32[], m: Rules): string {
     start = start.append(pos);
     pos = pos + b.insts.len() + 1;
   }
-  let lanes: bool[] = if (saved_float) { ssa.lane_values(f) } else { [] };
+  let lanes: bool[] = if saved_float { ssa.lane_values(f) } else { [] };
   return flow(Ctx { f: f, m: m, at: ssa.block_positions(f), start: start, loc: loc, regs: regs, nlocs: nlocs, lanes: lanes });
 }
 
@@ -77,17 +77,17 @@ function homes(f: ssa.SFunc, reg_of: i32[], m: Rules, regs: i32): string {
   let fbase = m.nregs + m.nsaved;
   for v in 0..f.nvals {
     let h = reg_of[v];
-    if (h < 0) {
+    if h < 0 {
       continue;
     }
-    if (h >= regs) {
+    if h >= regs {
       return value(v) + " is in register " + util.i32_to_string(h) + ", and the machine has " + util.i32_to_string(regs);
     }
-    if (m.deny != 0i64 && h < 63 && (m.deny >> h as i64 & 1i64) != 0i64) {
+    if m.deny != 0i64 && h < 63 && (m.deny >> h as i64 & 1i64) != 0i64 {
       return value(v) + " is in the denied register " + util.i32_to_string(h);
     }
     let float_home = h >= fbase;
-    if (v < m.floats.len() && m.floats[v] != float_home) {
+    if v < m.floats.len() && m.floats[v] != float_home {
       return value(v) + " is in register " + util.i32_to_string(h) + " of the other class";
     }
   }
@@ -102,24 +102,24 @@ function flow(c: Ctx): string {
     outs = outs.append([]);
     dirty = dirty.append(true);
   }
-  let entry = if (c.f.entry >= 0 && c.f.entry < c.at.len()) { c.at[c.f.entry] } else { -1 };
+  let entry = if c.f.entry >= 0 && c.f.entry < c.at.len() { c.at[c.f.entry] } else { -1 };
   let more = true;
-  while (more) {
+  while more {
     more = false;
     for bi in 0..n {
-      if (!dirty[bi]) {
+      if !dirty[bi] {
         continue;
       }
       dirty = dirty.with(bi, false);
       let reached = state_in(c, outs, bi, bi == entry);
-      if (reached.len() == 0) {
+      if reached.len() == 0 {
         continue;
       }
       let w = walk_block(c, bi, reached);
-      if (w.why != "") {
+      if w.why != "" {
         return w.why;
       }
-      if (same(outs[bi], w.state)) {
+      if same(outs[bi], w.state) {
         continue;
       }
       outs = outs.with(bi, w.state);
@@ -135,7 +135,7 @@ function with_successors(c: Ctx, own marks: bool[], bi: i32): bool[] {
   let table = ssa.edge_table(t);
   for e in 0..ssa.edge_count(t) {
     let to = block_at(c, ssa.distinct_successor(t, table, e));
-    if (to >= 0) {
+    if to >= 0 {
       marks = marks.with(to, true);
     }
   }
@@ -143,15 +143,15 @@ function with_successors(c: Ctx, own marks: bool[], bi: i32): bool[] {
 }
 
 function block_at(c: Ctx, id: i32): i32 {
-  return if (id >= 0 && id < c.at.len()) { c.at[id] } else { -1 };
+  return if id >= 0 && id < c.at.len() { c.at[id] } else { -1 };
 }
 
 function same(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -164,23 +164,23 @@ function same(a: i32[], b: i32[]): bool {
 // no predecessor.
 function state_in(c: Ctx, outs: i32[][], bi: i32, entry: bool): i32[] {
   let blk = c.f.blocks[bi];
-  let acc: i32[] = if (entry) { entry_state(c) } else { [] };
+  let acc: i32[] = if entry { entry_state(c) } else { [] };
   for id in blk.preds {
     let pi = block_at(c, id);
-    if (pi < 0 || outs[pi].len() == 0) {
+    if pi < 0 || outs[pi].len() == 0 {
       continue;
     }
-    if (acc.len() == 0) {
+    if acc.len() == 0 {
       acc = outs[pi];
     } else {
       acc = meet(acc, outs[pi]);
     }
   }
-  if (acc.len() == 0) {
+  if acc.len() == 0 {
     return acc;
   }
   for ins in blk.insts {
-    if (ins.kind_tag == ssa.PHI) {
+    if ins.kind_tag == ssa.PHI {
       acc = define(c, acc, ins);
     }
   }
@@ -191,7 +191,7 @@ function state_in(c: Ctx, outs: i32[][], bi: i32, entry: bool): i32[] {
 function entry_state(c: Ctx): i32[] {
   let st = util.minus_ones(c.nlocs);
   for p in 0..c.f.nparams {
-    if (p < c.f.nvals && c.loc[p] >= 0) {
+    if p < c.f.nvals && c.loc[p] >= 0 {
       st = st.with(c.loc[p], p);
     }
   }
@@ -200,7 +200,7 @@ function entry_state(c: Ctx): i32[] {
 
 function meet(own a: i32[], b: i32[]): i32[] {
   for i in 0..a.len() {
-    if (a[i] != b[i] && a[i] >= 0) {
+    if a[i] != b[i] && a[i] >= 0 {
       a = a.with(i, -1);
     }
   }
@@ -214,48 +214,48 @@ function walk_block(c: Ctx, bi: i32, own st: i32[]): Walk {
     let pos = c.start[bi] + k;
     let before = mask_at(c.m.before, pos);
     st = without(st, c.m.before_first, before);
-    if (ins.kind_tag != ssa.PHI) {
+    if ins.kind_tag != ssa.PHI {
       let bad = unread(c, st, operands(c, blk, k), bi, k);
-      if (bad >= 0) {
+      if bad >= 0 {
         return Walk { state: [], why: read_reason(c, st, bad, pos) };
       }
     }
     st = changed(c, st, blk, k, pos);
     // One instruction writes the two halves of a wide product.
-    if (ssa.wide_product_at(blk, k)) {
+    if ssa.wide_product_at(blk, k) {
       continue;
     }
-    if (ssa.wide_product_at(blk, k - 1)) {
+    if ssa.wide_product_at(blk, k - 1) {
       st = define(c, st, blk.insts[k - 1]);
-      if (fixed_result(c, blk.insts[k - 1], before)) {
+      if fixed_result(c, blk.insts[k - 1], before) {
         return Walk { state: [], why: fixed_reason(c, blk.insts[k - 1].result, pos) };
       }
     }
-    if (fixed_result(c, ins, before)) {
+    if fixed_result(c, ins, before) {
       return Walk { state: [], why: fixed_reason(c, ins.result, pos) };
     }
-    if (ins.kind_tag != ssa.PHI) {
+    if ins.kind_tag != ssa.PHI {
       st = define(c, st, ins);
     }
   }
   let pos = c.start[bi] + blk.insts.len();
   st = without(st, c.m.before_first, mask_at(c.m.before, pos));
   let bad = unread_at_end(c, st, bi);
-  if (bad >= 0) {
+  if bad >= 0 {
     return Walk { state: [], why: read_reason(c, st, bad, pos) };
   }
   return Walk { state: without(st, c.m.clobber_first, mask_at(c.m.clobbers, pos)), why: "" };
 }
 
 function mask_at(masks: i32[], pos: i32): i32 {
-  return if (pos < masks.len()) { masks[pos] } else { 0 };
+  return if pos < masks.len() { masks[pos] } else { 0 };
 }
 
 // `st` with no value in each register of `mask`, whose bit 0 is `first`.
 function without(own st: i32[], first: i32, mask: i32): i32[] {
-  while (mask != 0) {
+  while mask != 0 {
     let r = first + __ctz32(mask as u32) as i32;
-    if (r < st.len()) {
+    if r < st.len() {
       st = st.with(r, -1);
     }
     mask &= mask - 1;
@@ -275,14 +275,14 @@ function without_range(own st: i32[], from: i32, to: i32): i32[] {
 // and y.
 function operands(c: Ctx, blk: ssa.SBlock, k: i32): i32[] {
   let ins = blk.insts[k];
-  if (c.m.carry.len() == 0) {
+  if c.m.carry.len() == 0 {
     return ins.args;
   }
   let role = ssa.carry_role(c.m.carry, ins);
-  if (role == ssa.CARRY_FLAG || role == ssa.CARRY_KEEP) {
+  if role == ssa.CARRY_FLAG || role == ssa.CARRY_KEEP {
     return [];
   }
-  if (role == ssa.CARRY_LINK && k > 0) {
+  if role == ssa.CARRY_LINK && k > 0 {
     return blk.insts[k - 1].args;
   }
   return ins.args;
@@ -292,7 +292,7 @@ function operands(c: Ctx, blk: ssa.SBlock, k: i32): i32[] {
 // index of the reader in block `bi`.
 function unread(c: Ctx, st: i32[], vals: i32[], bi: i32, k: i32): i32 {
   for v in vals {
-    if (v >= 0 && !held(c, st, v) && defined_before(c, v, bi, k)) {
+    if v >= 0 && !held(c, st, v) && defined_before(c, v, bi, k) {
       return v;
     }
   }
@@ -301,10 +301,10 @@ function unread(c: Ctx, st: i32[], vals: i32[], bi: i32, k: i32): i32 {
 
 function held(c: Ctx, st: i32[], v: i32): bool {
   let l = c.loc[v];
-  if (l >= 0) {
+  if l >= 0 {
     return st[l] == v;
   }
-  if (v < c.m.no_home.len() && c.m.no_home[v]) {
+  if v < c.m.no_home.len() && c.m.no_home[v] {
     return true;
   }
   // A carry that stays in the flags, and the first add of `x + y + carry`.
@@ -317,16 +317,16 @@ function unread_at_end(c: Ctx, st: i32[], bi: i32): i32 {
   let blk = c.f.blocks[bi];
   let end = blk.insts.len();
   let bad = unread(c, st, [ssa.term_operand(blk.term)], bi, end);
-  if (bad >= 0) {
+  if bad >= 0 {
     return bad;
   }
   let table = ssa.edge_table(blk.term);
   for e in 0..ssa.edge_count(blk.term) {
     let to = block_at(c, ssa.distinct_successor(blk.term, table, e));
-    if (to >= 0) {
+    if to >= 0 {
       bad = unread_on_edge(c, st, bi, c.f.blocks[to]);
     }
-    if (bad >= 0) {
+    if bad >= 0 {
       return bad;
     }
   }
@@ -337,17 +337,17 @@ function unread_at_end(c: Ctx, st: i32[], bi: i32): i32 {
 // and that its home does not hold, or -1.
 function unread_on_edge(c: Ctx, st: i32[], bi: i32, next: ssa.SBlock): i32 {
   let from = c.f.blocks[bi];
-  if (!ssa.has_phi(next)) {
+  if !ssa.has_phi(next) {
     return -1;
   }
   let slot = util.index_of_i32(next.preds, from.id);
-  if (slot < 0) {
+  if slot < 0 {
     return -1;
   }
   for ins in next.insts {
-    if (ins.kind_tag == ssa.PHI && slot < ins.args.len()) {
+    if ins.kind_tag == ssa.PHI && slot < ins.args.len() {
       let bad = unread(c, st, [ins.args[slot]], bi, from.insts.len());
-      if (bad >= 0) {
+      if bad >= 0 {
         return bad;
       }
     }
@@ -360,12 +360,12 @@ function unread_on_edge(c: Ctx, st: i32[], bi: i32, next: ssa.SBlock): i32 {
 // that path cannot run. No home holds the value there, and no allocation
 // can change that.
 function defined_before(c: Ctx, v: i32, bi: i32, k: i32): bool {
-  if (v < c.f.nparams) {
+  if v < c.f.nparams {
     return true;
   }
   let at = definition(c, v, bi, k);
   let entry = block_at(c, c.f.entry);
-  if (at < 0 || entry < 0 || at == entry) {
+  if at < 0 || entry < 0 || at == entry {
     return at != -1;
   }
   return !reaches(c, entry, bi, at);
@@ -378,10 +378,10 @@ function definition(c: Ctx, v: i32, bi: i32, k: i32): i32 {
   for di in 0..c.f.blocks.len() {
     let insts = c.f.blocks[di].insts;
     for dk in 0..insts.len() {
-      if (insts[dk].result != v) {
+      if insts[dk].result != v {
         continue;
       }
-      if (di == bi && (dk < k || insts[dk].kind_tag == ssa.PHI)) {
+      if di == bi && (dk < k || insts[dk].kind_tag == ssa.PHI) {
         return -2;
       }
       at = di;
@@ -395,13 +395,13 @@ function definition(c: Ctx, v: i32, bi: i32, k: i32): i32 {
 function reaches(c: Ctx, from: i32, to: i32, avoid: i32): bool {
   let seen = __alloc_bool(c.f.blocks.len()).with(avoid, true);
   let work: i32[] = [from];
-  while (work.len() > 0) {
+  while work.len() > 0 {
     let b = work[work.len() - 1];
     work = work.slice(0, work.len() - 1);
-    if (b == to) {
+    if b == to {
       return true;
     }
-    if (!seen[b]) {
+    if !seen[b] {
       seen = seen.with(b, true);
       work = with_targets(c, work, b);
     }
@@ -414,7 +414,7 @@ function with_targets(c: Ctx, own work: i32[], b: i32): i32[] {
   let table = ssa.edge_table(t);
   for e in 0..ssa.edge_count(t) {
     let to = block_at(c, ssa.distinct_successor(t, table, e));
-    if (to >= 0) {
+    if to >= 0 {
       work = work.append(to);
     }
   }
@@ -428,11 +428,11 @@ function with_targets(c: Ctx, own work: i32[], b: i32): i32[] {
 function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[] {
   let ins = blk.insts[k];
   let m = c.m;
-  if (ssa.counted_call(blk, k)) {
-    st = after_call(c, st, if (m.cold.len() == 0) { ssa.COLD_NONE } else { m.cold[pos] });
+  if ssa.counted_call(blk, k) {
+    st = after_call(c, st, if m.cold.len() == 0 { ssa.COLD_NONE } else { m.cold[pos] });
   }
   st = without(st, m.clobber_first, mask_at(m.clobbers, pos));
-  if (m.abi_reg >= 0 && ins.kind_tag == ssa.BINARY && ssa.binary_fixes_abi(ins.ir_kind) && !ssa.wide_product_at(blk, k - 1)) {
+  if m.abi_reg >= 0 && ins.kind_tag == ssa.BINARY && ssa.binary_fixes_abi(ins.ir_kind) && !ssa.wide_product_at(blk, k - 1) {
     st = st.with(m.abi_reg, -1);
   }
   return st;
@@ -440,17 +440,17 @@ function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[
 
 function after_call(c: Ctx, own st: i32[], kind: i32): i32[] {
   let m = c.m;
-  if (kind == ssa.COLD_NONE) {
+  if kind == ssa.COLD_NONE {
     st = without_range(st, 0, m.nregs);
   }
-  if (!ssa.clobbers_floats(kind)) {
+  if !ssa.clobbers_floats(kind) {
     return st;
   }
   let fbase = m.nregs + m.nsaved;
   st = without_range(st, fbase, fbase + m.nf);
-  if (c.lanes.len() > 0) {
+  if c.lanes.len() > 0 {
     for r in fbase + m.nf..c.regs {
-      if (st[r] >= 0 && c.lanes[st[r]]) {
+      if st[r] >= 0 && c.lanes[st[r]] {
         st = st.with(r, -1);
       }
     }
@@ -459,7 +459,7 @@ function after_call(c: Ctx, own st: i32[], kind: i32): i32[] {
 }
 
 function define(c: Ctx, own st: i32[], ins: ssa.SInst): i32[] {
-  if (ins.result >= 0 && c.loc[ins.result] >= 0) {
+  if ins.result >= 0 && c.loc[ins.result] >= 0 {
     st = st.with(c.loc[ins.result], ins.result);
   }
   return st;
@@ -467,7 +467,7 @@ function define(c: Ctx, own st: i32[], ins: ssa.SInst): i32[] {
 
 // The result of `ins` is in a register that the instruction changes.
 function fixed_result(c: Ctx, ins: ssa.SInst, before: i32): bool {
-  if (before == 0 || ins.result < 0) {
+  if before == 0 || ins.result < 0 {
     return false;
   }
   let r = c.loc[ins.result] - c.m.before_first;
@@ -479,7 +479,7 @@ function value(v: i32): string {
 }
 
 function place(c: Ctx, l: i32): string {
-  if (l >= c.regs) {
+  if l >= c.regs {
     return "slot " + util.i32_to_string(l - c.regs);
   }
   return "register " + util.i32_to_string(l);
@@ -488,10 +488,10 @@ function place(c: Ctx, l: i32): string {
 function read_reason(c: Ctx, st: i32[], v: i32, pos: i32): string {
   let l = c.loc[v];
   let head = "position " + util.i32_to_string(pos) + " reads " + value(v);
-  if (l < 0) {
+  if l < 0 {
     return head + ", which has no home";
   }
-  if (st[l] < 0) {
+  if st[l] < 0 {
     return head + " from " + place(c, l) + ", which holds no value on some path";
   }
   return head + " from " + place(c, l) + ", which holds " + value(st[l]);

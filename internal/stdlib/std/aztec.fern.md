@@ -149,7 +149,7 @@ impl error.Error for AztecError {}
 impl cmp.Display for AztecError {}
 
 pub function (e: AztecError) message(): string {
-  return match (e) {
+  return match e {
     TooLong(n) => "no symbol holds " + n.to_string() + " bytes",
     BadSize => "not the size of an Aztec Code symbol",
     Damaged => "too many errors",
@@ -179,7 +179,7 @@ pub function (r: Reading) bytes(): u8[] {
 }
 
 pub function (c: Code) dark(x: i32, y: i32): bool {
-  if (x < 0 || y < 0 || x >= c.size || y >= c.size) {
+  if x < 0 || y < 0 || x >= c.size || y >= c.size {
     return false;
   }
   return c.modules[y * c.size + x];
@@ -198,7 +198,7 @@ In a full symbol, the lines of the reference grid are not part of the layers. `c
 <<layout>>=
 // The side of a symbol, in modules.
 pub function size_of(compact: bool, layers: i32): i32 {
-  if (compact) {
+  if compact {
     return 11 + 4 * layers;
   }
   let base = 14 + 4 * layers;
@@ -207,9 +207,9 @@ pub function size_of(compact: bool, layers: i32): i32 {
 
 // The number of the layers of the symbol of `size` modules, or 0.
 function layers_of(compact: bool, size: i32): i32 {
-  let most = if (compact) { 4 } else { 32 };
+  let most = if compact { 4 } else { 32 };
   for layers in 1..most + 1 {
-    if (size_of(compact, layers) == size) {
+    if size_of(compact, layers) == size {
       return layers;
     }
   }
@@ -218,19 +218,19 @@ function layers_of(compact: bool, size: i32): i32 {
 
 // The number of the modules of the layers.
 function capacity(compact: bool, layers: i32): i32 {
-  return ((if (compact) { 88 } else { 112 }) + 16 * layers) * layers;
+  return ((if compact { 88 } else { 112 }) + 16 * layers) * layers;
 }
 
 // The number of the bits of a codeword.
 function word_bits(layers: i32): i32 {
-  return if (layers <= 2) { 6 } else if (layers <= 8) { 8 } else if (layers <= 22) { 10 } else { 12 };
+  return if layers <= 2 { 6 } else if layers <= 8 { 8 } else if layers <= 22 { 10 } else { 12 };
 }
 
 // The row or the column of the symbol for each row or column of the layers.
 function coordinates(compact: bool, layers: i32): i32[] {
-  let base = (if (compact) { 11 } else { 14 }) + 4 * layers;
+  let base = (if compact { 11 } else { 14 }) + 4 * layers;
   let out = __alloc_i32(base);
-  if (compact) {
+  if compact {
     for i in 0..base {
       out = out.with(i, i);
     }
@@ -253,7 +253,7 @@ function places(compact: bool, layers: i32): i32[] {
   let out = __alloc_i32(capacity(compact, layers));
   let at = 0;
   for i in 0..layers {
-    let row = (layers - i) * 4 + (if (compact) { 9 } else { 12 });
+    let row = (layers - i) * 4 + (if compact { 9 } else { 12 });
     let low = i * 2;
     let high = map.len() - 1 - low;
     for j in 0..row {
@@ -274,12 +274,12 @@ function places(compact: bool, layers: i32): i32[] {
 // finder from the top left corner, in the direction of a clock.
 function mode_places(compact: bool, size: i32): i32[] {
   let c = size / 2;
-  let side = if (compact) { 7 } else { 10 };
-  let r = if (compact) { 5 } else { 7 };
+  let side = if compact { 7 } else { 10 };
+  let r = if compact { 5 } else { 7 };
   let out = __alloc_i32(side * 4);
   for i in 0..side {
     // A full symbol has a line of the reference grid through its middle.
-    let offset = if (compact) { c - 3 + i } else { c - 5 + i + i / 5 };
+    let offset = if compact { c - 3 + i } else { c - 5 + i + i / 5 };
     out = out.with(i, (c - r) * size + offset);
     out = out.with(side + i, offset * size + c + r);
     out = out.with(3 * side - 1 - i, (c + r) * size + offset);
@@ -293,11 +293,11 @@ function mode_places(compact: bool, size: i32): i32[] {
 function pattern(compact: bool, layers: i32): bool[] {
   let size = size_of(compact, layers);
   let c = size / 2;
-  let r = if (compact) { 5 } else { 7 };
+  let r = if compact { 5 } else { 7 };
   let out = __alloc_bool(size * size);
   for y in 1 - r..r {
     for x in 1 - r..r {
-      if (x.abs().max(y.abs()) % 2 == 0) {
+      if x.abs().max(y.abs()) % 2 == 0 {
         out = out.with((c + y) * size + c + x, true);
       }
     }
@@ -305,13 +305,13 @@ function pattern(compact: bool, layers: i32): bool[] {
   for (x, y) in [(-r, -r), (1 - r, -r), (-r, 1 - r), (r, -r), (r, 1 - r), (r, r - 1)] {
     out = out.with((c + y) * size + c + x, true);
   }
-  if (compact) {
+  if compact {
     return out;
   }
   let j = 0;
-  while (j <= c) {
+  while j <= c {
     let k = c % 2;
-    while (k < size) {
+    while k < size {
       out = out.with((c - j) * size + k, true).with((c + j) * size + k, true);
       out = out.with(k * size + c - j, true).with(k * size + c + j, true);
       k += 2;
@@ -338,7 +338,7 @@ function put(own bits: bool[], value: i32, n: i32): bool[] {
 function take(bits: [bool], at: i32, n: i32): i32 {
   let v = 0;
   for i in 0..n {
-    v = v << 1 | (if (bits[at + i]) { 1 } else { 0 });
+    v = v << 1 | (if bits[at + i] { 1 } else { 0 });
   }
   return v;
 }
@@ -355,7 +355,7 @@ Each field has the polynomial that the standard gives for it.
 // The polynomial of the field of the codewords of `w` bits. The field of
 // 4 bits is that of the mode message.
 function polynomial(w: i32): i32 {
-  return if (w == 4) { 19 } else if (w == 6) { 67 } else if (w == 8) { 301 } else if (w == 10) { 1033 } else { 4201 };
+  return if w == 4 { 19 } else if w == 6 { 67 } else if w == 8 { 301 } else if w == 10 { 1033 } else { 4201 };
 }
 
 // The data codewords of `w` bits for the bits `bits`.
@@ -363,17 +363,17 @@ function words_of(bits: [bool], w: i32): i32[] {
   let out: i32[] = [];
   let mask = (1 << w) - 2;
   let at = 0;
-  while (at < bits.len() || out.len() == 0) {
+  while at < bits.len() || out.len() == 0 {
     let word = 0;
     for j in 0..w {
-      if (at + j >= bits.len() || bits[at + j]) {
+      if at + j >= bits.len() || bits[at + j] {
         word |= 1 << w - 1 - j;
       }
     }
-    if ((word & mask) == mask) {
+    if (word & mask) == mask {
       out = out.append(mask);
       at += w - 1;
-    } else if ((word & mask) == 0) {
+    } else if (word & mask) == 0 {
       out = out.append(1);
       at += w - 1;
     } else {
@@ -391,10 +391,10 @@ function bits_of(words: [i32], count: i32, w: i32): Option[bool[]] {
   let out: bool[] = [];
   for i in 0..count {
     let word = words[i];
-    if (word == 0 || word == ones) {
+    if word == 0 || word == ones {
       return None;
     }
-    if (word == 1 || word == ones - 1) {
+    if word == 1 || word == ones - 1 {
       for j in 0..w - 1 {
         out = out.append(word > 1);
       }
@@ -416,7 +416,7 @@ A compact symbol of 1 layer has 17 codewords at most, and a full symbol of 22 la
 <<mode message>>=
 // The number of the check symbols of a mode message.
 function mode_checks(compact: bool): i32 {
-  return if (compact) { 5 } else { 6 };
+  return if compact { 5 } else { 6 };
 }
 
 function mode_code(compact: bool): reedsolomon.Code {
@@ -425,21 +425,21 @@ function mode_code(compact: bool): reedsolomon.Code {
 
 // The most layers of a reader initialization symbol.
 function init_layers(compact: bool): i32 {
-  return if (compact) { 1 } else { 22 };
+  return if compact { 1 } else { 22 };
 }
 
 // The bit of the number of data codewords that is 1 in the mode message of
 // a reader initialization symbol.
 function init_bit(compact: bool): i32 {
-  return if (compact) { 32 } else { 1024 };
+  return if compact { 32 } else { 1024 };
 }
 
 // The bits of the mode message for a symbol with `data` data codewords.
 // `init` makes the message of a reader initialization symbol.
 function mode_bits(compact: bool, layers: i32, data: i32, init: bool): bool[] {
   let bits: bool[] = [];
-  let count = data - 1 | (if (init) { init_bit(compact) } else { 0 });
-  bits = if (compact) { put(put(bits, layers - 1, 2), count, 6) } else { put(put(bits, layers - 1, 5), count, 11) };
+  let count = data - 1 | (if init { init_bit(compact) } else { 0 });
+  bits = if compact { put(put(bits, layers - 1, 2), count, 6) } else { put(put(bits, layers - 1, 5), count, 11) };
   let symbols: i32[] = [];
   for i in 0..bits.len() / 4 {
     symbols = symbols.append(take(bits, i * 4, 4));
@@ -458,23 +458,23 @@ function mode_of(compact: bool, size: i32, modules: [bool]): Option[(i32, i32, b
   for i in 0..at.len() / 4 {
     let s = 0;
     for b in 0..4 {
-      s = s << 1 | (if (modules[at[i * 4 + b]]) { 1 } else { 0 });
+      s = s << 1 | (if modules[at[i * 4 + b]] { 1 } else { 0 });
     }
     symbols = symbols.append(s);
   }
   let good = mode_code(compact).repair(symbols)?;
   let b = good.block;
-  let (layers, count) = if (compact) { ((b[0] >> 2) + 1, (b[0] & 3) << 4 | b[1]) } else { ((b[0] << 1 | b[1] >> 3) + 1, (b[1] & 7) << 8 | b[2] << 4 | b[3]) };
+  let (layers, count) = if compact { ((b[0] >> 2) + 1, (b[0] & 3) << 4 | b[1]) } else { ((b[0] << 1 | b[1] >> 3) + 1, (b[1] & 7) << 8 | b[2] << 4 | b[3]) };
   let init = layers <= init_layers(compact) && (count & init_bit(compact)) != 0;
-  return Some((layers, (if (init) { count - init_bit(compact) } else { count }) + 1, init));
+  return Some((layers, (if init { count - init_bit(compact) } else { count }) + 1, init));
 }
 
 // The number of the layers that the mode message of a symbol gives. `core`
 // holds the middle modules of the symbol row by row: 11 by 11 modules of a
 // compact symbol, or 15 by 15 modules of a full symbol.
 pub function layers(compact: bool, core: [bool]): Option[i32] {
-  let side = if (compact) { 11 } else { 15 };
-  if (core.len() != side * side) {
+  let side = if compact { 11 } else { 15 };
+  if core.len() != side * side {
     return None;
   }
   let (count, _, _) = mode_of(compact, side, core)?;
@@ -515,21 +515,21 @@ const BINARY: i32 = 5;
 
 // The number of the bits of a code of the set `m`.
 function width(m: i32): i32 {
-  return if (m == DIGIT) { 4 } else { 5 };
+  return if m == DIGIT { 4 } else { 5 };
 }
 
 // The characters of the codes 20 to 27 of the mixed set.
 const MIXED_LAST: u8[] = [64u8, 92u8, 94u8, 95u8, 96u8, 124u8, 126u8, 127u8];
 
 function mixed_code(c: i32): i32 {
-  if (c >= 1 && c <= 13) {
+  if c >= 1 && c <= 13 {
     return c + 1;
   }
-  if (c >= 27 && c <= 31) {
+  if c >= 27 && c <= 31 {
     return c - 12;
   }
   for i in 0..MIXED_LAST.len() {
-    if (MIXED_LAST[i] as i32 == c) {
+    if MIXED_LAST[i] as i32 == c {
       return 20 + i;
     }
   }
@@ -538,24 +538,24 @@ function mixed_code(c: i32): i32 {
 
 // The character of the code `code` of the mixed set, from 2 to 27.
 function mixed_char(code: i32): i32 {
-  return if (code <= 14) { code - 1 } else if (code <= 19) { code + 12 } else { MIXED_LAST[code - 20] as i32 };
+  return if code <= 14 { code - 1 } else if code <= 19 { code + 12 } else { MIXED_LAST[code - 20] as i32 };
 }
 
 // The characters of the codes 27 to 30 of the punctuation set.
 const PUNCT_LAST: u8[] = [91u8, 93u8, 123u8, 125u8];
 
 function punct_code(c: i32): i32 {
-  if (c == 13) {
+  if c == 13 {
     return 1;
   }
-  if (c >= 33 && c <= 47) {
+  if c >= 33 && c <= 47 {
     return c - 27;
   }
-  if (c >= 58 && c <= 63) {
+  if c >= 58 && c <= 63 {
     return c - 37;
   }
   for i in 0..PUNCT_LAST.len() {
-    if (PUNCT_LAST[i] as i32 == c) {
+    if PUNCT_LAST[i] as i32 == c {
       return 27 + i;
     }
   }
@@ -563,46 +563,46 @@ function punct_code(c: i32): i32 {
 }
 
 function digit_code(c: i32): i32 {
-  if (c >= 48 && c <= 57) {
+  if c >= 48 && c <= 57 {
     return c - 46;
   }
-  return if (c == 44) { 12 } else if (c == 46) { 13 } else { -1 };
+  return if c == 44 { 12 } else if c == 46 { 13 } else { -1 };
 }
 
 // The character of the code `code` of the digit set, from 2 to 13.
 function digit_char(code: i32): i32 {
-  return if (code <= 11) { code + 46 } else if (code == 12) { 44 } else { 46 };
+  return if code <= 11 { code + 46 } else if code == 12 { 44 } else { 46 };
 }
 
 // The code of the character `c` in the set `m`, or -1.
 function code_of(m: i32, c: i32): i32 {
-  if (m == PUNCT) {
+  if m == PUNCT {
     return punct_code(c);
   }
-  if (c == 32) {
+  if c == 32 {
     return 1;
   }
-  if (m == UPPER || m == LOWER) {
-    let first = if (m == UPPER) { 65 } else { 97 };
-    return if (c >= first && c < first + 26) { c - first + 2 } else { -1 };
+  if m == UPPER || m == LOWER {
+    let first = if m == UPPER { 65 } else { 97 };
+    return if c >= first && c < first + 26 { c - first + 2 } else { -1 };
   }
-  return if (m == MIXED) { mixed_code(c) } else { digit_code(c) };
+  return if m == MIXED { mixed_code(c) } else { digit_code(c) };
 }
 
 // The code of the two characters at `i` in the punctuation set, or -1.
 function pair_code(data: [u8], i: i32): i32 {
-  if (i + 1 >= data.len()) {
+  if i + 1 >= data.len() {
     return -1;
   }
   let a = data[i] as i32;
   let b = data[i + 1] as i32;
-  if (a == 13 && b == 10) {
+  if a == 13 && b == 10 {
     return 2;
   }
-  if (b != 32) {
+  if b != 32 {
     return -1;
   }
-  return if (a == 46) { 3 } else if (a == 44) { 4 } else if (a == 58) { 5 } else { -1 };
+  return if a == 46 { 3 } else if a == 44 { 4 } else if a == 58 { 5 } else { -1 };
 }
 
 // The sets that have a code for each byte: the bit `m` is for the set `m`.
@@ -659,13 +659,13 @@ const LONG: i32 = 2047;
 // `after` is the number of the bits after it.
 function one(sets: i32, m: i32, after: i32): (i32, i32) {
   let w = width(m);
-  if ((sets >> m & 1) == 1) {
+  if (sets >> m & 1) == 1 {
     return (w + after, CHAR);
   }
-  if (m != PUNCT && (sets >> PUNCT & 1) == 1) {
+  if m != PUNCT && (sets >> PUNCT & 1) == 1 {
     return (w + 5 + after, PUNCT_SHIFT);
   }
-  if ((m == LOWER || m == DIGIT) && (sets >> UPPER & 1) == 1) {
+  if (m == LOWER || m == DIGIT) && (sets >> UPPER & 1) == 1 {
     return (w + 5 + after, UPPER_SHIFT);
   }
   return (NEVER, 0);
@@ -679,11 +679,11 @@ function one(sets: i32, m: i32, after: i32): (i32, i32) {
 function characters(own t: i32[], i: i32, sets: i32, pair: bool): i32[] {
   for m in 0..5 {
     let (cost, pick) = one(sets, m, t[i * 10 + 10 + m]);
-    if (pair) {
-      let two = (if (m == PUNCT) { 5 } else { width(m) + 5 }) + t[i * 10 + 20 + m];
-      if (two < cost) {
+    if pair {
+      let two = (if m == PUNCT { 5 } else { width(m) + 5 }) + t[i * 10 + 20 + m];
+      if two < cost {
         cost = two;
-        pick = if (m == PUNCT) { PAIR } else { PUNCT_SHIFT_PAIR };
+        pick = if m == PUNCT { PAIR } else { PUNCT_SHIFT_PAIR };
       }
     }
     t = t.with(i * 10 + m, cost).with(i * 10 + 5 + m, pick);
@@ -706,21 +706,21 @@ function reach(t: [i32], k: i32, m: i32): i32 {
 function slide(own w: i32[], t: [i32], suffix: i32, room: i32, k: i32, phase: i32, span: i32): i32[] {
   for m in 0..3 {
     let at = suffix + k * 3 + m;
-    if (phase > 0) {
+    if phase > 0 {
       let other = w[at + 3];
-      w = w.with(at, if (reach(t, k, m) <= reach(t, other, m)) { k } else { other });
+      w = w.with(at, if reach(t, k, m) <= reach(t, other, m) { k } else { other });
     } else {
       w = w.with(at, k);
     }
   }
-  if (phase > 0 || k + span > room - 2) {
+  if phase > 0 || k + span > room - 2 {
     return w;
   }
   // The part after `k` is complete.
   for m in 0..3 {
     let at = k + 1;
     for j in k + 1..k + span + 1 {
-      if (reach(t, j, m) < reach(t, at, m)) {
+      if reach(t, j, m) < reach(t, at, m) {
         at = j;
       }
       w = w.with(suffix + (room + j) * 3 + m, at);
@@ -733,11 +733,11 @@ function slide(own w: i32[], t: [i32], suffix: i32, room: i32, k: i32, phase: i3
 function end_of(w: [i32], t: [i32], suffix: i32, room: i32, lo: i32, m: i32, phase: i32, span: i32): i32 {
   let a = w[suffix + lo * 3 + m];
   // The window ends at the end of the data, or it is one part.
-  if (lo + span > room - 2 || phase == span - 1) {
+  if lo + span > room - 2 || phase == span - 1 {
     return a;
   }
   let b = w[suffix + (room + lo + span - 1) * 3 + m];
-  return if (reach(t, a, m) <= reach(t, b, m)) { a } else { b };
+  return if reach(t, a, m) <= reach(t, b, m) { a } else { b };
 }
 
 // The plan `t` with the binary shifts at the position `i`, where they have
@@ -745,18 +745,18 @@ function end_of(w: [i32], t: [i32], suffix: i32, room: i32, lo: i32, m: i32, pha
 function shifts(own t: i32[], w: [i32], i: i32, sets: i32, near: i32, far: i32): i32[] {
   let room = t.len() / 10 + 1;
   for m in 0..3 {
-    if ((sets >> m & 1) == 0) {
+    if (sets >> m & 1) == 0 {
       let k = end_of(w, t, 0, room, i + 1, m, near, SHORT);
       let cost = 10 + reach(t, k, m) - 8 * i;
-      if (i + SHORT < room - 2) {
+      if i + SHORT < room - 2 {
         let long = end_of(w, t, 6 * room, room, i + SHORT + 1, m, far, LONG);
         let more = 21 + reach(t, long, m) - 8 * i;
-        if (more < cost) {
+        if more < cost {
           k = long;
           cost = more;
         }
       }
-      if (cost < t[i * 10 + m]) {
+      if cost < t[i * 10 + m] {
         t = t.with(i * 10 + m, cost).with(i * 10 + 5 + m, BYTES + k - i);
       }
     }
@@ -773,34 +773,34 @@ function latches_from_upper(own t: i32[], i: i32): i32[] {
   let mixed = t[r + 2];
   let to_upper = -1;
   let to_mixed = -1;
-  if (t[r + LOWER] + 5 < mixed) {
+  if t[r + LOWER] + 5 < mixed {
     mixed = t[r + LOWER] + 5;
     to_mixed = LOWER;
   }
-  if (t[r + PUNCT] + 5 < mixed) {
+  if t[r + PUNCT] + 5 < mixed {
     mixed = t[r + PUNCT] + 5;
     to_mixed = PUNCT;
   }
-  if (t[r + LOWER] + 5 < upper) {
+  if t[r + LOWER] + 5 < upper {
     upper = t[r + LOWER] + 5;
     to_upper = LOWER;
   }
-  if (mixed + 5 < upper) {
+  if mixed + 5 < upper {
     upper = mixed + 5;
     to_upper = MIXED;
   }
-  if (t[r + DIGIT] + 5 < upper) {
+  if t[r + DIGIT] + 5 < upper {
     upper = t[r + DIGIT] + 5;
     to_upper = DIGIT;
   }
-  if (upper + 5 < mixed) {
+  if upper + 5 < mixed {
     mixed = upper + 5;
     to_mixed = UPPER;
   }
-  if (to_upper >= 0) {
+  if to_upper >= 0 {
     t = t.with(r, upper).with(r + 5, LATCH + to_upper);
   }
-  if (to_mixed >= 0) {
+  if to_mixed >= 0 {
     t = t.with(r + MIXED, mixed).with(r + 5 + MIXED, LATCH + to_mixed);
   }
   return t;
@@ -811,16 +811,16 @@ function latches_from_upper(own t: i32[], i: i32): i32[] {
 function latches_to_upper(own t: i32[], i: i32): i32[] {
   let r = i * 10;
   let upper = t[r];
-  if (upper + 5 < t[r + PUNCT]) {
+  if upper + 5 < t[r + PUNCT] {
     t = t.with(r + PUNCT, upper + 5).with(r + 5 + PUNCT, LATCH + UPPER);
   }
-  if (upper + 4 < t[r + DIGIT]) {
+  if upper + 4 < t[r + DIGIT] {
     t = t.with(r + DIGIT, upper + 4).with(r + 5 + DIGIT, LATCH + UPPER);
   }
-  if (t[r + MIXED] + 5 < t[r + LOWER]) {
+  if t[r + MIXED] + 5 < t[r + LOWER] {
     t = t.with(r + LOWER, t[r + MIXED] + 5).with(r + 5 + LOWER, LATCH + MIXED);
   }
-  if (t[r + DIGIT] + 5 < t[r + LOWER]) {
+  if t[r + DIGIT] + 5 < t[r + LOWER] {
     t = t.with(r + LOWER, t[r + DIGIT] + 5).with(r + 5 + LOWER, LATCH + DIGIT);
   }
   return t;
@@ -836,17 +836,17 @@ function plan(data: [u8]): i32[] {
   let near = 0;
   let far = 0;
   let i = n - 1;
-  while (i >= 0) {
+  while i >= 0 {
     w = slide(w, t, 0, room, i + 1, near, SHORT);
-    if (i + SHORT < n) {
+    if i + SHORT < n {
       w = slide(w, t, 6 * room, room, i + SHORT + 1, far, LONG);
     }
     let sets = SETS[data[i] as i32];
     t = shifts(characters(t, i, sets, pair_code(data, i) >= 0), w, i, sets, near, far);
     t = latches_to_upper(latches_from_upper(t, i), i);
-    near = if (near + 1 == SHORT) { 0 } else { near + 1 };
-    if (i + SHORT < n) {
-      far = if (far + 1 == LONG) { 0 } else { far + 1 };
+    near = if near + 1 == SHORT { 0 } else { near + 1 };
+    if i + SHORT < n {
+      far = if far + 1 == LONG { 0 } else { far + 1 };
     }
     i -= 1;
   }
@@ -856,7 +856,7 @@ function plan(data: [u8]): i32[] {
 // `bits` with a binary shift for the `len` bytes of `data` from `i`.
 function put_bytes(own bits: bool[], data: [u8], i: i32, len: i32): bool[] {
   bits = put(bits, 31, 5);
-  bits = if (len <= 31) { put(bits, len, 5) } else { put(put(bits, 0, 5), len - 31, 11) };
+  bits = if len <= 31 { put(bits, len, 5) } else { put(put(bits, 0, 5), len - 31, 11) };
   for k in 0..len {
     bits = put(bits, data[i + k] as i32, 8);
   }
@@ -868,16 +868,16 @@ function put_bytes(own bits: bool[], data: [u8], i: i32, len: i32): bool[] {
 function put_codes(own bits: bool[], data: [u8], i: i32, m: i32, p: i32): bool[] {
   let w = width(m);
   let c = data[i] as i32;
-  if (p == CHAR) {
+  if p == CHAR {
     return put(bits, code_of(m, c), w);
   }
-  if (p == PAIR) {
+  if p == PAIR {
     return put(bits, pair_code(data, i), 5);
   }
-  if (p == UPPER_SHIFT) {
-    return put(put(bits, if (m == LOWER) { 28 } else { 15 }, w), code_of(UPPER, c), 5);
+  if p == UPPER_SHIFT {
+    return put(put(bits, if m == LOWER { 28 } else { 15 }, w), code_of(UPPER, c), 5);
   }
-  return put(put(bits, 0, w), if (p == PUNCT_SHIFT) { punct_code(c) } else { pair_code(data, i) }, 5);
+  return put(put(bits, 0, w), if p == PUNCT_SHIFT { punct_code(c) } else { pair_code(data, i) }, 5);
 }
 
 // The data bits of `data`: the codes with the fewest bits, from the upper
@@ -887,17 +887,17 @@ pub function data_bits(data: [u8]): bool[] {
   let bits: bool[] = [];
   let m = UPPER;
   let i = 0;
-  while (i < data.len()) {
+  while i < data.len() {
     let p = t[i * 10 + 5 + m];
-    if (p >= BYTES) {
+    if p >= BYTES {
       bits = put_bytes(bits, data, i, p - BYTES);
       i += p - BYTES;
-    } else if (p >= LATCH) {
+    } else if p >= LATCH {
       bits = put(bits, LATCH_CODE[m * 5 + p - LATCH], width(m));
       m = p - LATCH;
     } else {
       bits = put_codes(bits, data, i, m, p);
-      i += if (p == PAIR || p == PUNCT_SHIFT_PAIR) { 2 } else { 1 };
+      i += if p == PAIR || p == PUNCT_SHIFT_PAIR { 2 } else { 1 };
     }
   }
   return bits;
@@ -917,7 +917,7 @@ A compact symbol is smaller than the full symbol with the same number of layers.
 function lay(own modules: bool[], at: [i32], from: i32, words: [i32], w: i32): bool[] {
   for i in 0..words.len() {
     for b in 0..w {
-      if ((words[i] >> w - 1 - b & 1) == 1) {
+      if (words[i] >> w - 1 - b & 1) == 1 {
         modules = modules.with(at[from + i * w + b], true);
       }
     }
@@ -936,7 +936,7 @@ function symbol(compact: bool, layers: i32, words: i32[], w: i32, init: bool): C
   let mode = mode_bits(compact, layers, words.len(), init);
   let mode_at = mode_places(compact, size);
   for i in 0..mode.len() {
-    if (mode[i]) {
+    if mode[i] {
       modules = modules.with(mode_at[i], true);
     }
   }
@@ -946,7 +946,7 @@ function symbol(compact: bool, layers: i32, words: i32[], w: i32, init: bool): C
 // True when the symbol holds `data` data codewords of `w` bits with the
 // check symbols of the options.
 function holds(compact: bool, layers: i32, data: i32, w: i32, o: Options): bool {
-  if (o.reader_init && layers > init_layers(compact)) {
+  if o.reader_init && layers > init_layers(compact) {
     return false;
   }
   let total = capacity(compact, layers) / w;
@@ -963,14 +963,14 @@ pub function encode(data: [u8]): Result[Code, AztecError] {
 // The smallest symbol of the options `o` with the data `data`.
 pub function encode_with(data: [u8], o: Options): Result[Code, AztecError] {
   let made = encode_bits(data_bits(data), o);
-  return if (made.is_err()) { Err(TooLong(data.len())) } else { made };
+  return if made.is_err() { Err(TooLong(data.len())) } else { made };
 }
 
 // The smallest symbol of the options `o` with the data bits `bits`, for a
 // caller that makes the codes of the character sets. The length in
 // `TooLong` is the number of bits.
 pub function encode_bits(bits: [bool], o: Options): Result[Code, AztecError] {
-  let (compact_to, full_from) = match (o.shape) {
+  let (compact_to, full_from) = match o.shape {
     Any => (4, 4),
     Compact => (4, 33),
     Full => (0, 1),
@@ -979,16 +979,16 @@ pub function encode_bits(bits: [bool], o: Options): Result[Code, AztecError] {
   let words: i32[] = [];
   for k in 1..compact_to + 33 - full_from + 1 {
     let compact = k <= compact_to;
-    let layers = if (compact) { k } else { k - compact_to - 1 + full_from };
+    let layers = if compact { k } else { k - compact_to - 1 + full_from };
     let size = word_bits(layers);
     // Bit stuffing does not make the codewords fewer. Thus a symbol that
     // does not hold the bits does not hold the codewords.
-    if (holds(compact, layers, (bits.len() + size - 1) / size, size, o)) {
-      if (size != w) {
+    if holds(compact, layers, (bits.len() + size - 1) / size, size, o) {
+      if size != w {
         w = size;
         words = words_of(bits, w);
       }
-      if (holds(compact, layers, words.len(), w, o)) {
+      if holds(compact, layers, words.len(), w, o) {
         return Ok(symbol(compact, layers, words, w, o.reader_init));
       }
     }
@@ -1034,7 +1034,7 @@ function (own s: Stream) put(c: i32): Stream {
 
 // The parts with the bytes that the stream has now.
 function (s: Stream) flushed(): Part[] {
-  return if (s.bytes.len() > 0) { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts };
+  return if s.bytes.len() > 0 { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts };
 }
 
 // The stream at its end.
@@ -1049,20 +1049,20 @@ function (s: Stream) peek(n: i32): i32 {
 
 // The stream after the bytes of a binary shift.
 function binary(own s: Stream): Stream {
-  if (s.left() < 5) {
+  if s.left() < 5 {
     return s.ended();
   }
   let len = s.peek(5);
   s = Stream { ...s, at: s.at + 5 };
-  if (len == 0) {
-    if (s.left() < 11) {
+  if len == 0 {
+    if s.left() < 11 {
       return s.ended();
     }
     len = s.peek(11) + 31;
     s = Stream { ...s, at: s.at + 11 };
   }
   for i in 0..len {
-    if (s.left() < 8) {
+    if s.left() < 8 {
       return s.ended();
     }
     let b = s.peek(8);
@@ -1074,7 +1074,7 @@ function binary(own s: Stream): Stream {
 // True when the bytes are an application indicator: one letter or two
 // digits.
 function indicator(b: [u8]): bool {
-  if (b.len() == 1) {
+  if b.len() == 1 {
     let c = b[0] as i32 | 32;
     return c >= 97 && c <= 122;
   }
@@ -1084,10 +1084,10 @@ function indicator(b: [u8]): bool {
 // The stream after an FNC1 character.
 function fnc1(own s: Stream): Stream {
   let first = s.parts.len() == 0 && s.fnc1 == Off;
-  if (first && s.bytes.len() == 0) {
+  if first && s.bytes.len() == 0 {
     return Stream { ...s, fnc1: Gs1 };
   }
-  if (first && indicator(s.bytes)) {
+  if first && indicator(s.bytes) {
     return Stream { ...s, fnc1: Application };
   }
   return s.put(29);
@@ -1095,14 +1095,14 @@ function fnc1(own s: Stream): Stream {
 
 // The stream after the `n` digits of an ECI assignment.
 function eci(own s: Stream, n: i32): Stream {
-  if (s.left() < 4 * n) {
+  if s.left() < 4 * n {
     return s.ended();
   }
   let value = 0;
   for i in 0..n {
     let d = s.peek(4);
     s = Stream { ...s, at: s.at + 4 };
-    if (d < 2 || d > 11) {
+    if d < 2 || d > 11 {
       return Stream { ...s, bad: true };
     }
     value = value * 10 + d - 2;
@@ -1112,15 +1112,15 @@ function eci(own s: Stream, n: i32): Stream {
 
 // The stream after the 3 bits of a flag and what follows them.
 function flag(own s: Stream): Stream {
-  if (s.left() < 3) {
+  if s.left() < 3 {
     return s.ended();
   }
   let n = s.peek(3);
   s = Stream { ...s, at: s.at + 3, set: s.latch };
-  if (n == 7) {
+  if n == 7 {
     return Stream { ...s, bad: true };
   }
-  return if (n == 0) { fnc1(s) } else { eci(s, n) };
+  return if n == 0 { fnc1(s) } else { eci(s, n) };
 }
 
 // The sets that the codes 28 to 31 of the upper, the lower and the mixed
@@ -1134,88 +1134,88 @@ const MIXED_CONTROL: i32[] = [8 + LOWER, 8 + UPPER, 8 + PUNCT, BINARY];
 // The set that the control code `code` of the set `m` starts, or -1 when
 // the code is a character. A latch has 8 added.
 function control(m: i32, code: i32): i32 {
-  if (m == PUNCT) {
-    return if (code == 31) { 8 + UPPER } else { -1 };
+  if m == PUNCT {
+    return if code == 31 { 8 + UPPER } else { -1 };
   }
-  if (code == 0) {
+  if code == 0 {
     return PUNCT;
   }
-  if (m == DIGIT) {
-    return if (code == 14) { 8 + UPPER } else if (code == 15) { UPPER } else { -1 };
+  if m == DIGIT {
+    return if code == 14 { 8 + UPPER } else if code == 15 { UPPER } else { -1 };
   }
-  if (code < 28) {
+  if code < 28 {
     return -1;
   }
-  return (if (m == UPPER) { UPPER_CONTROL } else if (m == LOWER) { LOWER_CONTROL } else { MIXED_CONTROL })[code - 28];
+  return (if m == UPPER { UPPER_CONTROL } else if m == LOWER { LOWER_CONTROL } else { MIXED_CONTROL })[code - 28];
 }
 
 // The stream with the characters of the code `code` of the punctuation
 // set.
 function punct(own s: Stream, code: i32): Stream {
-  if (code == 1) {
+  if code == 1 {
     return s.put(13);
   }
-  if (code <= 5) {
-    return s.put([13, 46, 44, 58][code - 2]).put(if (code == 2) { 10 } else { 32 });
+  if code <= 5 {
+    return s.put([13, 46, 44, 58][code - 2]).put(if code == 2 { 10 } else { 32 });
   }
-  if (code <= 20) {
+  if code <= 20 {
     return s.put(code + 27);
   }
-  return s.put(if (code <= 26) { code + 37 } else { PUNCT_LAST[code - 27] as i32 });
+  return s.put(if code <= 26 { code + 37 } else { PUNCT_LAST[code - 27] as i32 });
 }
 
 // The stream with the character of the code `code` of the set `m`. The
 // code is not a control code.
 function character(own s: Stream, m: i32, code: i32): Stream {
-  if (m == PUNCT) {
+  if m == PUNCT {
     return punct(s, code);
   }
-  if (code == 1) {
+  if code == 1 {
     return s.put(32);
   }
-  if (m == UPPER || m == LOWER) {
-    return s.put(code + (if (m == UPPER) { 63 } else { 95 }));
+  if m == UPPER || m == LOWER {
+    return s.put(code + (if m == UPPER { 63 } else { 95 }));
   }
-  return s.put(if (m == DIGIT) { digit_char(code) } else { mixed_char(code) });
+  return s.put(if m == DIGIT { digit_char(code) } else { mixed_char(code) });
 }
 
 // The stream after one code of a character set.
 function code(own s: Stream): Stream {
   let m = s.set;
   let w = width(m);
-  if (s.left() < w) {
+  if s.left() < w {
     return s.ended();
   }
   let value = s.peek(w);
   s = Stream { ...s, at: s.at + w };
-  if (m == PUNCT && value == 0) {
+  if m == PUNCT && value == 0 {
     return flag(s);
   }
   let to = control(m, value);
-  if (to < 0) {
+  if to < 0 {
     let latch = s.latch;
     return Stream { ...character(s, m, value), set: latch };
   }
-  return Stream { ...s, latch: if (to >= 8) { to - 8 } else { m }, set: to & 7 };
+  return Stream { ...s, latch: if to >= 8 { to - 8 } else { m }, set: to & 7 };
 }
 
 // What the data bits `bits` hold.
 function parse(bits: bool[]): Result[Stream, AztecError] {
   let s = Stream { bits: bits, at: 0, latch: UPPER, set: UPPER, parts: [], eci: -1, bytes: [], fnc1: Off, bad: false };
-  while (s.left() > 0 && !s.bad) {
-    s = if (s.set == BINARY) { binary(s) } else { code(s) };
+  while s.left() > 0 && !s.bad {
+    s = if s.set == BINARY { binary(s) } else { code(s) };
   }
-  return if (s.bad) { Err(BadData) } else { Ok(s) };
+  return if s.bad { Err(BadData) } else { Ok(s) };
 }
 
 // The number of the bytes of the identification at the start of `b`, with
 // its two spaces. It is 0 when `b` does not start with a space.
 function id_len(b: [u8]): i32 {
-  if (b.len() == 0 || b[0] != 32u8) {
+  if b.len() == 0 || b[0] != 32u8 {
     return 0;
   }
   let at = 1;
-  while (at < b.len() && b[at] != 32u8) {
+  while at < b.len() && b[at] != 32u8 {
     at += 1;
   }
   return at + 1;
@@ -1223,7 +1223,7 @@ function id_len(b: [u8]): i32 {
 
 // The position in the alphabet of the upper letter at `at`, from 0, or -1.
 function letter(b: [u8], at: i32): i32 {
-  return if (at < b.len() && b[at] >= 65u8 && b[at] <= 90u8) { b[at] as i32 - 65 } else { -1 };
+  return if at < b.len() && b[at] >= 65u8 && b[at] <= 90u8 { b[at] as i32 - 65 } else { -1 };
 }
 
 // The header of a structured append sequence at the start of `b`, and the
@@ -1232,7 +1232,7 @@ function header(b: [u8]): Option[(Append, i32)] {
   let at = id_len(b);
   let index = letter(b, at);
   let total = letter(b, at + 1) + 1;
-  if (index < 0 || total < 2 || index >= total) {
+  if index < 0 || total < 2 || index >= total {
     return None;
   }
   let id: u8[] = [];
@@ -1244,7 +1244,7 @@ function header(b: [u8]): Option[(Append, i32)] {
 
 // The parts `parts` with no structured append header, and the header.
 function split(parts: Part[]): (Part[], Option[Append]) {
-  if (parts.len() == 0) {
+  if parts.len() == 0 {
     return (parts, None);
   }
   let Some((a, n)) = header(parts[0].bytes) else {
@@ -1255,7 +1255,7 @@ function split(parts: Part[]): (Part[], Option[Append]) {
     rest = rest.append(parts[0].bytes[i]);
   }
   let out: Part[] = [];
-  if (rest.len() > 0) {
+  if rest.len() > 0 {
     out = out.append(Part { eci: parts[0].eci, bytes: rest });
   }
   for i in 1..parts.len() {
@@ -1279,7 +1279,7 @@ function codewords(compact: bool, layers: i32, w: i32, modules: [bool]): i32[] {
   for i in 0..space / w {
     let word = 0;
     for b in 0..w {
-      word = word << 1 | (if (modules[at[space % w + i * w + b]]) { 1 } else { 0 });
+      word = word << 1 | (if modules[at[space % w + i * w + b]] { 1 } else { 0 });
     }
     words = words.with(i, word);
   }
@@ -1291,7 +1291,7 @@ function codewords(compact: bool, layers: i32, w: i32, modules: [bool]): i32[] {
 function read(compact: bool, layers: i32, data: i32, init: bool, modules: [bool]): Result[Reading, AztecError] {
   let w = word_bits(layers);
   let words = codewords(compact, layers, w, modules);
-  if (data >= words.len()) {
+  if data >= words.len() {
     return Err(Damaged);
   }
   let code = reedsolomon.code(reedsolomon.field(w, polynomial(w)), words.len() - data, 1);
@@ -1303,29 +1303,29 @@ function read(compact: bool, layers: i32, data: i32, init: bool, modules: [bool]
   };
   let s = parse(bits)?;
   let marked = bits.len() >= 10 && take(bits, 0, 5) == 29 && take(bits, 5, 5) == 29;
-  let (parts, append) = if (marked) { split(s.flushed()) } else { (s.flushed(), None) };
+  let (parts, append) = if marked { split(s.flushed()) } else { (s.flushed(), None) };
   return Ok(Reading { compact: compact, layers: layers, parts: parts, fnc1: s.fnc1, append: append, corrected: good.errors, reader_init: init });
 }
 
 // The data of the symbol of `size` by `size` modules. `modules` holds the
 // modules row by row, and true is a dark module.
 pub function decode(size: i32, modules: [bool]): Result[Reading, AztecError] {
-  if (modules.len() != size * size) {
+  if modules.len() != size * size {
     return Err(BadSize);
   }
   let known = false;
   for compact in [true, false] {
     let layers = layers_of(compact, size);
-    if (layers > 0) {
+    if layers > 0 {
       known = true;
       if let Some((l, data, init)) = mode_of(compact, size, modules) {
-        if (l == layers) {
+        if l == layers {
           return read(compact, layers, data, init, modules);
         }
       }
     }
   }
-  return Err(if (known) { Damaged } else { BadSize });
+  return Err(if known { Damaged } else { BadSize });
 }
 
 // The data of the symbol.

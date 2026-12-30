@@ -1,19 +1,19 @@
 function __fern_reactor_ctl(r_fd: i32, op: i32, fd: i32, arg: i32): i32 {
-  if (op == 3) {
+  if op == 3 {
     return __syscall3(6, r_fd as i64, 0, 0) as i32;
   }
-  if (op == 4) {
+  if op == 4 {
     let act = __raw_scratch(32);
     let z = 0;
-    while (z < 32) {
+    while z < 32 {
       __raw_store8(act, z, 0);
       z += 1;
     }
     // An ignored SIGCHLD (20) makes the kernel reap each child.
-    if (fd != 20) {
+    if fd != 20 {
       __raw_store8(act, 0, 1);
       let ignored = __syscall4(46, fd as i64, act as i64, 0, 8) as i32;
-      if (ignored < 0) {
+      if ignored < 0 {
         return ignored;
       }
     }
@@ -34,7 +34,7 @@ function __fern_reactor_ctl(r_fd: i32, op: i32, fd: i32, arg: i32): i32 {
     __raw_store8(ch, 15, 0);
     return __syscall6(363, r_fd as i64, ch as i64, 1, 0, 0, 0) as i32;
   }
-  if (op == 5) {
+  if op == 5 {
     let ch2 = __raw_scratch(32);
     let del_fd = fd;
     let del_filter: i32 = -6;
@@ -53,36 +53,36 @@ function __fern_reactor_ctl(r_fd: i32, op: i32, fd: i32, arg: i32): i32 {
     __syscall6(363, r_fd as i64, ch2 as i64, 1, 0, 0, 0);
     let act2 = __raw_scratch(32);
     let z2 = 0;
-    while (z2 < 32) {
+    while z2 < 32 {
       __raw_store8(act2, z2, 0);
       z2 += 1;
     }
     return __syscall4(46, fd as i64, act2 as i64, 0, 8) as i32;
   }
   // Darwin has no parent-death signal, so a watchdog process sends one.
-  if (op == 6) {
+  if op == 6 {
     return __fern_watch_parent_start();
   }
-  if (op != 1 && op != 2) {
+  if op != 1 && op != 2 {
     return -22;
   }
   let interest = arg & 23;
-  if (op == 2) {
+  if op == 2 {
     interest = 0;
   }
   let ch = __raw_scratch(32);
   let r = 0;
   let filter: i32 = -1;
   let bit = 1;
-  while (bit <= 2 && r >= 0) {
+  while bit <= 2 && r >= 0 {
     let flags = 2;
-    if ((interest & bit) != 0) {
+    if (interest & bit) != 0 {
       flags = 5;
-      if ((interest & 16) != 0) {
+      if (interest & 16) != 0 {
         flags = 21;
       }
     }
-    if ((interest & bit) != 0 || (interest & 16) == 0) {
+    if (interest & bit) != 0 || (interest & 16) == 0 {
       __raw_store_ptr(ch, 0, fd as usize);
       __raw_store8(ch, 8, filter & 255);
       __raw_store8(ch, 9, filter >> 8 & 255);
@@ -95,7 +95,7 @@ function __fern_reactor_ctl(r_fd: i32, op: i32, fd: i32, arg: i32): i32 {
       __raw_store8(ch, 14, 0);
       __raw_store8(ch, 15, 0);
       let e = __syscall6(363, r_fd as i64, ch as i64, 1, 0, 0, 0) as i32;
-      if (e < 0 && !(flags == 2 && e == -2)) {
+      if e < 0 && !(flags == 2 && e == -2) {
         r = e;
       }
     }

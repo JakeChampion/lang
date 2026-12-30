@@ -99,7 +99,7 @@ function byte_of(v: i64, k: i32): u8 {
 function read_i64(s: string, at: i32): i64 {
   let v = 0i64;
   let k = 7;
-  while (k >= 0) {
+  while k >= 0 {
     v = v * 256i64 + s[at + k] as i64;
     k -= 1;
   }
@@ -108,16 +108,16 @@ function read_i64(s: string, at: i32): i64 {
 
 function classify(entries: Map[string, string], req: Request): i32 {
   let present = entries.contains(req.key);
-  if (req.op == op_put()) {
-    if (!present && entries.len() >= max_entries()) {
+  if req.op == op_put() {
+    if !present && entries.len() >= max_entries() {
       return st_full();
     }
     return st_ok();
   }
-  if (!present) {
+  if !present {
     return st_missing();
   }
-  if (req.op == op_delete()) {
+  if req.op == op_delete() {
     return st_ok();
   }
   return st_value();
@@ -146,26 +146,26 @@ function incr(own entries: Map[string, string], req: Request): Map[string, strin
 }
 
 function update(own entries: Map[string, string], req: Request): Map[string, string] {
-  if (req.op == op_put()) {
+  if req.op == op_put() {
     return put(entries, req);
   }
-  if (req.op == op_delete()) {
+  if req.op == op_delete() {
     return delete(entries, req);
   }
-  if (req.op == op_incr()) {
+  if req.op == op_incr() {
     return incr(entries, req);
   }
   return entries;
 }
 
 function counted(own c: Counters, status: i32): Counters {
-  if (status == st_ok()) {
+  if status == st_ok() {
     return Counters { ...c, m_ok: c.m_ok + 1i64 };
   }
-  if (status == st_full()) {
+  if status == st_full() {
     return Counters { ...c, m_full: c.m_full + 1i64 };
   }
-  if (status == st_value()) {
+  if status == st_value() {
     return Counters { ...c, m_val: c.m_val + 1i64 };
   }
   return Counters { ...c, m_miss: c.m_miss + 1i64 };
@@ -179,7 +179,7 @@ function digest_responses(own c: Counters, rsps: Response[]): Counters {
   let d = c.digest;
   for rsp in rsps {
     d = fold_byte(d, rsp.status as i64);
-    if (rsp.status == st_value()) {
+    if rsp.status == st_value() {
       for j in 0..value_size() {
         d = fold_byte(d, rsp.value[j] as i64);
       }
@@ -192,11 +192,11 @@ function process_batch(own entries: Map[string, string], own c: Counters, reqs: 
   let out: Response[] = [];
   for req in reqs {
     let status = classify(entries, req);
-    if (status == st_ok() || status == st_value()) {
+    if status == st_ok() || status == st_value() {
       entries = update(entries, req);
     }
     let value = "";
-    if (status == st_value()) {
+    if status == st_value() {
       value = entries.get_or(req.key, "");
     }
     out = out.append(Response { status: status, value: value });
@@ -214,7 +214,7 @@ function mix64(n: i64): i64 {
   x ^= x >> 15i64;
   x *= 2246822519i64;
   x ^= x >> 13i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x;
@@ -225,37 +225,37 @@ function op_for(n: i64, mix: i32): i32 {
   let gets = 50;
   let puts = 25;
   let incrs = 15;
-  if (mix == mix_read()) {
+  if mix == mix_read() {
     gets = 80;
     puts = 10;
     incrs = 5;
   }
-  if (mix == mix_write()) {
+  if mix == mix_write() {
     gets = 20;
     puts = 45;
     incrs = 20;
   }
-  if (bucket < gets) {
+  if bucket < gets {
     return op_get();
   }
-  if (bucket < gets + puts) {
+  if bucket < gets + puts {
     return op_put();
   }
-  if (bucket < gets + puts + incrs) {
+  if bucket < gets + puts + incrs {
     return op_incr();
   }
   return op_delete();
 }
 
 function key_byte(idx: i64, j: i32): u8 {
-  if (j < 8) {
+  if j < 8 {
     return byte_of(idx, j);
   }
   return ((idx * 2654435761i64 + j as i64 * 40503i64) / 256i64 % 256i64) as u8;
 }
 
 function value_byte(v: i64, j: i32): u8 {
-  if (j < 8) {
+  if j < 8 {
     return byte_of(v, j);
   }
   return ((v + j as i64 * 13i64) % 256i64) as u8;
@@ -301,19 +301,19 @@ function gen_prefill(first_key: i64): Request[] {
 }
 
 function mix_of(name: string): i32 {
-  return match (name) { "read" => mix_read(), "write" => mix_write(), _ => mix_mixed() };
+  return match name { "read" => mix_read(), "write" => mix_write(), _ => mix_mixed() };
 }
 
 function options(argv: string[]): (string, i32, i32) {
-  let mix_name = if (argv.len() > 1) { argv[1] } else { "mixed" };
+  let mix_name = if argv.len() > 1 { argv[1] } else { "mixed" };
   let load_pct = 50;
   let rounds = 10000;
-  if (argv.len() > 2) {
+  if argv.len() > 2 {
     if let Ok(n) = argv[2].parse[i32]() {
       load_pct = n;
     }
   }
-  if (argv.len() > 3) {
+  if argv.len() > 3 {
     if let Ok(n) = argv[3].parse[i32]() {
       rounds = n;
     }
@@ -330,7 +330,7 @@ function main(): i32 {
   let entries: Map[string, string] = Map { };
   let c = fresh_counters();
   let prefilled = 0i64;
-  while (prefilled + batch_size() as i64 <= universe / 2i64) {
+  while prefilled + batch_size() as i64 <= universe / 2i64 {
     let (e2, c2) = process_batch(entries, c, gen_prefill(prefilled));
     entries = e2;
     c = c2;

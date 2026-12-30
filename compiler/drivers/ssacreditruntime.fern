@@ -16,7 +16,7 @@ import "../parser";
 import "./ssacreditboxed" as boxed;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -25,7 +25,7 @@ function declaration(selected: physicalbody.Lowered, i: i32, arity: i32): () {
   require(selected.declarations[i].len() > 0, 115);
   let matches = 0;
   for c in selected.contracts {
-    if (c.name == selected.declarations[i]) {
+    if c.name == selected.declarations[i] {
       matches += 1;
       require(c.params.len() == arity && c.modes.len() == arity, 116);
     }
@@ -34,7 +34,7 @@ function declaration(selected: physicalbody.Lowered, i: i32, arity: i32): () {
 }
 
 function symbol(selected: physicalbody.Lowered, i: i32): string {
-  return if (i < selected.declarations.len()) { selected.declarations[i] } else { selected.bodies[i].name };
+  return if i < selected.declarations.len() { selected.declarations[i] } else { selected.bodies[i].name };
 }
 
 function parity(src: string, selected: physicalbody.Lowered): () {
@@ -48,7 +48,7 @@ function parity_bodies(direct: irtables.Lowered[], selected: physicalbody.Lowere
   for b in selected.bodies {
     require(b.dbg_slots.len() == 0 && b.dbg_names.len() == 0 && b.dbg_types.len() == 0, 113);
     require(b.name == direct[i].name, 114);
-    if (i < selected.declarations.len()) {
+    if i < selected.declarations.len() {
       declaration(selected, i, b.n_params);
     }
     for j in 0..i {
@@ -62,7 +62,7 @@ function graphs(selected: physicalbody.Lowered): ssa.SFunc[] {
   let out: ssa.SFunc[] = [];
   let kt = ssa_lift.kind_table();
   for b in selected.bodies {
-    let lifted = match (ssa_lift.lift_from_ir_prod(kt, b.name, b.n_params, b.n_locals, b.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(119); } };
+    let lifted = match ssa_lift.lift_from_ir_prod(kt, b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(119); } };
     out = out.append(lifted.func);
   }
   return out;
@@ -77,7 +77,7 @@ function wrapper(src: string, exiting: bool, state: asmcore.EmitState): () {
   let sub = ircore.Sub { ...ircore.no_sub(), physical_contracts: selected.contracts, physical_records: selected.records, physical_enums: selected.enums, physical_finalizers: selected.finalizers };
   let fs = graphs(selected);
   let p = abi.check_wrapper_final(sub, fs, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"]);
-  if (p.ok == exiting) {
+  if p.ok == exiting {
     print(p.function_name + ": " + p.message);
     exit(121);
   }

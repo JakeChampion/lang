@@ -10,7 +10,7 @@ function same(m: protocol.Message): test.TestOutcome {
 }
 
 function refusal(b: [u8]): string {
-  return match (protocol.decode(b)) {
+  return match protocol.decode(b) {
     Ok(_) => "accepted",
     Err(e) => e.message(),
   };
@@ -44,7 +44,7 @@ function test_each_message_round_trips(): test.TestOutcome {
     let Ok(back) = protocol.decode(bytes) else {
       return test.fail("decode refused type " + bytes[0].to_string());
     };
-    if (protocol.encode(back) != bytes) {
+    if protocol.encode(back) != bytes {
       return test.fail("type " + bytes[0].to_string() + " changed");
     }
   }
@@ -107,7 +107,7 @@ function test_bad_values_are_refused(): test.TestOutcome {
   ];
   let want: string[] = ["role", "codec", "size", "size", "depth", "frame flags", "pointer kind", "pointer kind", "button", "key state", "text", "text"];
   for k in 0..want.len() {
-    if (got[k] != "remote: the value of " + want[k] + " is not permitted") {
+    if got[k] != "remote: the value of " + want[k] + " is not permitted" {
       return test.fail("case " + k.to_string() + ": " + got[k]);
     }
   }

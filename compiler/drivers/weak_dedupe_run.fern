@@ -7,7 +7,7 @@ function main(): i32 {
   let seen: string[] = [];
   let argv = args();
   for ai in 1..argv.len() {
-    match (read_file(argv[ai])) {
+    match read_file(argv[ai]) {
       Ok(text) => {
         seen = asmcore.dedupe_weak_into(text, seen, h);
       },

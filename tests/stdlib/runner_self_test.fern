@@ -5,7 +5,7 @@ import "std/time";
 import "std/clock";
 
 function expect_pass(o: test.TestOutcome): test.TestOutcome {
-  match (o) {
+  match o {
     Pass => {
       return test.pass();
     },
@@ -16,9 +16,9 @@ function expect_pass(o: test.TestOutcome): test.TestOutcome {
 }
 
 function expect_fail_containing(o: test.TestOutcome, needle: string): test.TestOutcome {
-  match (o) {
+  match o {
     Fail(msg) => {
-      if (msg.contains(needle)) {
+      if msg.contains(needle) {
         return test.pass();
       }
       return test.fail("Fail(\"" + msg + "\") does not contain \"" + needle + "\"");
@@ -51,12 +51,12 @@ function test_eq_i32_pass(): test.TestOutcome {
 
 function test_eq_i32_fail_message(): test.TestOutcome {
   let o = test.assert_eq(4, 5);
-  match (o) {
+  match o {
     Fail(msg) => {
-      if (!msg.contains("expected \"5\"")) {
+      if !msg.contains("expected \"5\"") {
         return test.fail("missing 'expected \"5\"' in \"" + msg + "\"");
       }
-      if (!msg.contains("got \"4\"")) {
+      if !msg.contains("got \"4\"") {
         return test.fail("missing 'got \"4\"' in \"" + msg + "\"");
       }
       return test.pass();
@@ -69,12 +69,12 @@ function test_eq_i32_fail_message(): test.TestOutcome {
 
 function test_eq_fail_quotes_empty_actual(): test.TestOutcome {
   let o = test.assert_eq("", "x");
-  match (o) {
+  match o {
     Fail(msg) => {
-      if (!msg.contains("expected \"x\"")) {
+      if !msg.contains("expected \"x\"") {
         return test.fail("missing 'expected \"x\"' in \"" + msg + "\"");
       }
-      if (!msg.contains("got \"\"")) {
+      if !msg.contains("got \"\"") {
         return test.fail("missing 'got \"\"' in \"" + msg + "\"");
       }
       return test.pass();
@@ -292,7 +292,7 @@ function test_in_range_f64_nan_orders_last(): test.TestOutcome {
   let o: test.TestOutcome = expect_fail_containing(
     test.assert_in_range(nan, 0.0, 1.0), "\"NaN\" > upper bound",
   );
-  match (o) {
+  match o {
     Fail(m) => {
       return test.fail(m);
     },
@@ -302,7 +302,7 @@ function test_in_range_f64_nan_orders_last(): test.TestOutcome {
     test.assert_in_range(0.5, nan, 1.0),
     "inverted range",
   );
-  match (o) {
+  match o {
     Fail(m) => {
       return test.fail(m);
     },
@@ -331,7 +331,7 @@ function test_in_range_f32_nan_orders_last(): test.TestOutcome {
   let o: test.TestOutcome = expect_fail_containing(
     test.assert_in_range(nan, z, one), "\"NaN\" > upper bound",
   );
-  match (o) {
+  match o {
     Fail(m) => {
       return test.fail(m);
     },
@@ -341,7 +341,7 @@ function test_in_range_f32_nan_orders_last(): test.TestOutcome {
     test.assert_in_range(half, nan, one),
     "inverted range",
   );
-  match (o) {
+  match o {
     Fail(m) => {
       return test.fail(m);
     },
@@ -354,7 +354,7 @@ function test_in_range_inverted_fails(): test.TestOutcome {
   let o: test.TestOutcome = expect_fail_containing(
     test.assert_in_range(5, 10, 0), "assert_in_range: inverted range",
   );
-  match (o) {
+  match o {
     Fail(m) => {
       return test.fail(m);
     },
@@ -364,7 +364,7 @@ function test_in_range_inverted_fails(): test.TestOutcome {
     test.assert_in_range(5 as i64, 10 as i64, 0 as i64),
     "assert_in_range: inverted range",
   );
-  match (o) {
+  match o {
     Fail(m) => {
       return test.fail(m);
     },
@@ -374,7 +374,7 @@ function test_in_range_inverted_fails(): test.TestOutcome {
     test.assert_in_range(0.5, 1.0, 0.0),
     "assert_in_range: inverted range",
   );
-  match (o) {
+  match o {
     Fail(m) => {
       return test.fail(m);
     },
@@ -402,10 +402,10 @@ function test_dropped_it_result_still_counts(): test.TestOutcome {
   let sub = test.new_quiet("dropped-it");
   sub.it("dropped pass", test_pass_returns_pass);
   sub.it("dropped fail", test_fail_returns_fail_case);
-  if (sub.emitted.get() != 2) {
+  if sub.emitted.get() != 2 {
     return test.fail("dropped cases lost: emitted=" + sub.emitted.get().to_string());
   }
-  if (sub.emitted_failed.get() != 1) {
+  if sub.emitted_failed.get() != 1 {
     return test.fail("dropped fail lost: emitted_failed=" + sub.emitted_failed.get().to_string());
   }
   return test.pass();
@@ -417,10 +417,10 @@ function test_unused_subsuite_handle_still_counts(): test.TestOutcome {
   let child = sub.subsuite("child");
   child = child.it("child pass", test_pass_returns_pass);
   child = child.it("child fail", test_fail_returns_fail_case);
-  if (sub.emitted.get() != 3) {
+  if sub.emitted.get() != 3 {
     return test.fail("subsuite cases lost: emitted=" + sub.emitted.get().to_string());
   }
-  if (sub.emitted_failed.get() != 1) {
+  if sub.emitted_failed.get() != 1 {
     return test.fail("subsuite fail lost: emitted_failed=" + sub.emitted_failed.get().to_string());
   }
   return test.pass();
@@ -429,12 +429,12 @@ function test_unused_subsuite_handle_still_counts(): test.TestOutcome {
 function test_finish_exits_nonzero_for_dropped_result(): test.TestOutcome {
   let kept = test.new_quiet("kept");
   kept = kept.it("kept pass", test_pass_returns_pass);
-  if (kept.finish() != 0) {
+  if kept.finish() != 0 {
     return test.fail("assigned all-passing child exited non-zero");
   }
   let dropped = test.new_quiet("dropped-exit");
   dropped.it("dropped pass", test_pass_returns_pass);
-  if (dropped.finish() != 1) {
+  if dropped.finish() != 1 {
     return test.fail("a dropped passing result exited 0");
   }
   let bad = test.new_quiet("dropped-exit-fail");
@@ -507,7 +507,7 @@ function test_assert_header_pass(): test.TestOutcome {
 
 function test_assert_header_fail(): test.TestOutcome {
   let wrong = expect_fail_containing(testing.assert_header(http_resp(), "X-Kind", "farewell"), "assert_header: X-Kind is \"greeting\", expected \"farewell\"");
-  match (wrong) {
+  match wrong {
     Fail(m) => {
       return test.fail(m);
     },

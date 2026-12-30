@@ -32,8 +32,8 @@ pub function specialize(funcs: ssasem.Func[], names: string[], modes: passing.Mo
   }
   let r = Round { st: Specialized { funcs: funcs, names: names, modes: modes, from: from, changed: changed, contracts: [] }, ix: util.name_index(names), ok: usable, base: funcs.len(), kept: kept };
   let i = 0;
-  while (i < r.st.funcs.len()) {
-    if (r.ok[i]) {
+  while i < r.st.funcs.len() {
+    if r.ok[i] {
       r = calls_bound(r, i);
     }
     i += 1;
@@ -50,7 +50,7 @@ function calls_bound(r0: Round, at: i32): Round {
   let calls = f.calls;
   let moved = false;
   let known = static_closures(f);
-  if (known.len() == 0) {
+  if known.len() == 0 {
     return r;
   }
   for bi in 0..blocks.len() {
@@ -58,14 +58,14 @@ function calls_bound(r0: Round, at: i32): Round {
     for k in 0..insts.len() {
       let ins = insts[k];
       let js = bound_args(known, r, ins);
-      if (js.len() > 0) {
+      if js.len() > 0 {
         let targets: string[] = [];
         for j in js {
           targets = targets.append(known[ins.args[j]]);
         }
         let c = clone_for(r, ins.str, js, targets, calls);
         r = c.r;
-        if (c.at >= 0) {
+        if c.at >= 0 {
           calls = calls.with_contract(c.contract);
           insts = insts.with(k, ssa.SInst { ...ins, str: c.contract.name, args: without(ins.args, js) });
           moved = true;
@@ -74,7 +74,7 @@ function calls_bound(r0: Round, at: i32): Round {
     }
     blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
   }
-  if (moved) {
+  if moved {
     let g = ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: unread_closures_dropped(f.graph, blocks) }, calls: calls };
     r = Round { ...r, st: Specialized { ...r.st, funcs: r.st.funcs.with(at, g), changed: r.st.changed.with(at, true) } };
   }
@@ -85,22 +85,22 @@ function calls_bound(r0: Round, at: i32): Round {
 // callee reads.
 function bound_args(known: string[], r: Round, ins: ssa.SInst): i32[] {
   let none: i32[] = [];
-  if (ins.kind_tag != ssasem.call()) {
+  if ins.kind_tag != ssasem.call() {
     return none;
   }
   let gi = r.ix.find(ins.str);
-  if (gi < 0 || !r.ok[gi] || r.kept.has(ins.str)) {
+  if gi < 0 || !r.ok[gi] || r.kept.has(ins.str) {
     return none;
   }
   let g = r.st.funcs[gi];
-  if (g.graph.takes_env || ins.args.len() != g.params.len() || ssasem.holds_view(g, g.result)) {
+  if g.graph.takes_env || ins.args.len() != g.params.len() || ssasem.holds_view(g, g.result) {
     return none;
   }
   let out: i32[] = [];
   for j in 0..ins.args.len() {
-    if (ins.args[j] >= 0 && ins.args[j] < known.len() && known[ins.args[j]] != "") {
+    if ins.args[j] >= 0 && ins.args[j] < known.len() && known[ins.args[j]] != "" {
       let pv = ssasem.param_value(g, j);
-      if (pv >= 0 && read(g.graph, pv)) {
+      if pv >= 0 && read(g.graph, pv) {
         out = out.append(j);
       }
     }
@@ -116,7 +116,7 @@ function unread_closures_dropped(g: ssa.SFunc, blocks: ssa.SBlock[]): ssa.SBlock
   for b in blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if (ins.kind_tag != ssasem.closure_new() || ins.args.len() != 0 || read(rewritten, ins.result)) {
+      if ins.kind_tag != ssasem.closure_new() || ins.args.len() != 0 || read(rewritten, ins.result) {
         insts = insts.append(ins);
       }
     }
@@ -135,12 +135,12 @@ function refused(r: Round): Cloned {
 // once and shared by every call that binds the same closures.
 function clone_for(r: Round, callee: string, js: i32[], targets: string[], known: ssasem.Calls): Cloned {
   let sig = known.find(callee);
-  if (sig < 0) {
+  if sig < 0 {
     return refused(r);
   }
   let name = callee;
   for i in 0..js.len() {
-    if (!known.has(targets[i])) {
+    if !known.has(targets[i]) {
       return refused(r);
     }
     name = name + "$" + targets[i] + "$" + util.i32_to_string(js[i]);
@@ -148,17 +148,17 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
   let c = known.list[sig];
   let contract = ssasem.Contract { ...c, name: name, params: without(c.params, js), modes: without(c.modes, js) };
   let have = r.ix.find(name);
-  if (have >= 0) {
+  if have >= 0 {
     return Cloned { r: r, at: have, contract: contract };
   }
   let gi = r.ix.find(callee);
   let g = r.st.funcs[gi];
-  if (r.st.funcs.len() - r.base >= max_clones() || size(g.graph) > max_clone_insts()) {
+  if r.st.funcs.len() - r.base >= max_clones() || size(g.graph) > max_clone_insts() {
     return refused(r);
   }
   let made = ssasem.Func { ...g, graph: ssa.SFunc { ...g.graph, name: name } };
   let i = js.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     made = bound(ssasem.Func { ...made, calls: made.calls.with_contract(known.list[known.find(targets[i])]) }, js[i], targets[i]);
     i -= 1;
   }
@@ -182,9 +182,9 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
   let last = g.graph.nparams - 1;
   let map: i32[] = [];
   for v in 0..g.graph.nvals {
-    if (v == j) {
+    if v == j {
       map = map.append(last);
-    } else if (v > j && v <= last) {
+    } else if v > j && v <= last {
       map = map.append(v - 1);
     } else {
       map = map.append(v);
@@ -196,9 +196,9 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     let rest: ssa.SInst[] = [];
     for ins in b.insts {
       let moved = ssasem.mapped_inst(map, ssa.SInst { ...ins, result: ssasem.mapped(map, ins.result) });
-      if (ins.kind_tag == ssasem.param() && ins.imm == j) {
+      if ins.kind_tag == ssasem.param() && ins.imm == j {
         rest = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.closure_new(), result: last, args: [], imm: 0, str: target, counted: false }].concat(rest);
-      } else if (ins.kind_tag == ssasem.param()) {
+      } else if ins.kind_tag == ssasem.param() {
         params = params.append(ssa.SInst { ...moved, imm: moved.result });
       } else {
         rest = rest.append(moved);
@@ -209,14 +209,14 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
   }
   let values = g.values;
   for v in 0..map.len() {
-    if (v < g.values.len() && map[v] < values.len()) {
+    if v < g.values.len() && map[v] < values.len() {
       values = values.with(map[v], g.values[v]);
     }
   }
   let dbg_vals = ssasem.mapped_list(map, g.dbg_vals);
   let pieces = ssasem.mapped_list(map, ssasem.piece_values(g.dbg_pieces));
   let pruned = ssasem.pruned_phis(ssa.SFunc { ...g.graph, blocks: blocks, nparams: last });
-  if (pruned.repl.len() > 0) {
+  if pruned.repl.len() > 0 {
     dbg_vals = ssasem.mapped_list(pruned.repl, dbg_vals);
     pieces = ssasem.mapped_list(pruned.repl, pieces);
   }
@@ -234,7 +234,7 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
 function without[T](xs: T[], js: i32[]): T[] {
   let out: T[] = [];
   for i in 0..xs.len() {
-    if (util.index_of_i32(js, i) < 0) {
+    if util.index_of_i32(js, i) < 0 {
       out = out.append(xs[i]);
     }
   }
@@ -247,8 +247,8 @@ function static_closures(f: ssasem.Func): string[] {
   let out: string[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0 && ins.result >= 0 && ins.result < f.graph.nvals) {
-        if (out.len() == 0) {
+      if ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0 && ins.result >= 0 && ins.result < f.graph.nvals {
+        if out.len() == 0 {
           for v in 0..f.graph.nvals {
             out = out.append("");
           }
@@ -264,12 +264,12 @@ function read(g: ssa.SFunc, v: i32): bool {
   for b in g.blocks {
     for ins in b.insts {
       for a in ins.args {
-        if (a == v) {
+        if a == v {
           return true;
         }
       }
     }
-    if (b.term.kind_tag == ssa.RetTerm && b.term.value == v || b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v) {
+    if b.term.kind_tag == ssa.RetTerm && b.term.value == v || b.term.kind_tag == ssa.BrIfTerm && b.term.cond == v {
       return true;
     }
   }

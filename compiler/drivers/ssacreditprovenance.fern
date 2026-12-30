@@ -11,7 +11,7 @@ import "../ast";
 import "../valueclass";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }

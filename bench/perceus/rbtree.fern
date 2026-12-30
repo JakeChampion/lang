@@ -7,7 +7,7 @@ pub enum Tree {
 }
 
 function is_red(t: Tree): bool {
-  match (t) {
+  match t {
     Node(Red(), _, _, _, _) => {
       return true;
     },
@@ -18,7 +18,7 @@ function is_red(t: Tree): bool {
 }
 
 function balance_left(l: Tree, k: i32, v: bool, r: Tree): Tree {
-  match (l) {
+  match l {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, lx, kx, vx, rx), ky, vy, Node(Black, ry, k, v, r));
     },
@@ -35,7 +35,7 @@ function balance_left(l: Tree, k: i32, v: bool, r: Tree): Tree {
 }
 
 function balance_right(l: Tree, k: i32, v: bool, r: Tree): Tree {
-  match (r) {
+  match r {
     Node(_, Node(Red(), lx, kx, vx, rx), ky, vy, ry) => {
       return Node(Red, Node(Black, l, k, v, lx), kx, vx, Node(Black, rx, ky, vy, ry));
     },
@@ -52,25 +52,25 @@ function balance_right(l: Tree, k: i32, v: bool, r: Tree): Tree {
 }
 
 function ins(t: Tree, k: i32, v: bool): Tree {
-  match (t) {
+  match t {
     Node(Red(), l, kx, vx, r) => {
-      if (k < kx) {
+      if k < kx {
         return Node(Red, ins(l, k, v), kx, vx, r);
       }
-      if (k > kx) {
+      if k > kx {
         return Node(Red, l, kx, vx, ins(r, k, v));
       }
       return Node(Red, l, k, v, r);
     },
     Node(Black(), l, kx, vx, r) => {
-      if (k < kx) {
-        if (is_red(l)) {
+      if k < kx {
+        if is_red(l) {
           return balance_left(ins(l, k, v), kx, vx, r);
         }
         return Node(Black, ins(l, k, v), kx, vx, r);
       }
-      if (k > kx) {
-        if (is_red(r)) {
+      if k > kx {
+        if is_red(r) {
           return balance_right(l, kx, vx, ins(r, k, v));
         }
         return Node(Black, l, kx, vx, ins(r, k, v));
@@ -84,7 +84,7 @@ function ins(t: Tree, k: i32, v: bool): Tree {
 }
 
 function set_black(t: Tree): Tree {
-  return match (t) { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
+  return match t { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
 }
 
 pub function insert(t: Tree, k: i32, v: bool): Tree {
@@ -92,11 +92,11 @@ pub function insert(t: Tree, k: i32, v: bool): Tree {
 }
 
 pub function fold(t: Tree, b: i32, f: (i32, bool, i32) => i32): i32 {
-  return match (t) { Node(_, l, k, v, r) => fold(r, f(k, v, fold(l, b, f)), f), Leaf => b };
+  return match t { Node(_, l, k, v, r) => fold(r, f(k, v, fold(l, b, f)), f), Leaf => b };
 }
 
 function make_tree_aux(n: i32, t: Tree): Tree {
-  if (n <= 0) {
+  if n <= 0 {
     return t;
   }
   let n1 = n - 1;
@@ -109,7 +109,7 @@ pub function make_tree(n: i32): Tree {
 
 pub function count_true(t: Tree): i32 {
   return fold(t, 0, (k: i32, v: bool, r: i32): i32 => {
-    if (v) {
+    if v {
       return r + 1;
     }
     return r;

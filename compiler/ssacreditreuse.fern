@@ -19,17 +19,17 @@ struct CheckedCall { name: string, returns: bool[], exits: bool[] }
 struct Context { arena: guard.Arena, ids: i32[], values: phi.Value[], state: State, unique: i32, temp: i32, error: string }
 
 function failed(c: Context, why: string): Context {
-  if (c.error != "") {
+  if c.error != "" {
     return c;
   }
   return Context { ...c, error: why };
 }
 
 function calc(c: Context, op: i32, a: i32, b: i32): Context {
-  if (c.error != "") {
+  if c.error != "" {
     return c;
   }
-  return match (guard.combine(c.arena, op, a, b)) { Ok(r) => Context { ...c, arena: r.arena, temp: r.id, error: "" }, Err(error) => Context { ...c, arena: error.arena, temp: -1, error: error.message } };
+  return match guard.combine(c.arena, op, a, b) { Ok(r) => Context { ...c, arena: r.arena, temp: r.id, error: "" }, Err(error) => Context { ...c, arena: error.arena, temp: -1, error: error.message } };
 }
 
 function literal(c: Context, value: i32): Context {
@@ -41,7 +41,7 @@ function equal(c: Context, path: i32, a: i32, b: i32, why: string): Context {
   let out = calc(c, 2, a, b);
   out = calc(out, 1, 1, out.temp);
   out = calc(out, 4, path, out.temp);
-  if (out.error == "" && !guard.is_constant(out.arena, out.temp, 0)) {
+  if out.error == "" && !guard.is_constant(out.arena, out.temp, 0) {
     return failed(out, why);
   }
   return out;
@@ -54,7 +54,7 @@ function positive(c: Context, path: i32, number: i32, why: string): Context {
 
 function available(c: Context, id: i32): Context {
   let slot = util.index_of_i32(c.ids, id);
-  if (slot < 0 || c.values[slot].kind < 0) {
+  if slot < 0 || c.values[slot].kind < 0 {
     return failed(c, "undefined reuse operand");
   }
   return equal(c, c.state.path, c.values[slot].available, 1, "unavailable reuse operand");
@@ -67,7 +67,7 @@ function mask(c: Context, identity: i32, root: i32): Context {
 }
 
 function parent(c: Context, v: phi.Value): Context {
-  if (v.kind != 1) {
+  if v.kind != 1 {
     return failed(c, "parent reference required");
   }
   let out = mask(c, v.identity, 1);
@@ -81,13 +81,13 @@ function parent(c: Context, v: phi.Value): Context {
 }
 
 function child(c: Context, v: phi.Value): Context {
-  if (v.kind != 1) {
+  if v.kind != 1 {
     return failed(c, "flat child reference required");
   }
   let out = c;
   let total = 0;
   let root = 3;
-  while (root <= 5 && out.error == "") {
+  while root <= 5 && out.error == "" {
     out = mask(out, v.identity, root);
     let path = out.temp;
     out = calc(out, 0, total, path);
@@ -110,16 +110,16 @@ function reference_copy(c: Context, v: phi.Value): Context {
   let out = c;
   let root = 0;
   let total = 0;
-  while (root <= 5 && out.error == "") {
+  while root <= 5 && out.error == "" {
     out = mask(out, v.identity, root);
     let path = out.temp;
     out = calc(out, 0, total, path);
     total = out.temp;
     let saved = out.state.path;
     out = Context { ...out, state: State { ...out.state, path: path } };
-    if (root == 1 || root == 2) {
+    if root == 1 || root == 2 {
       out = parent(out, v);
-    } else if (root >= 3) {
+    } else if root >= 3 {
       out = child(out, v);
     }
     out = Context { ...out, state: State { ...out.state, path: saved } };
@@ -133,12 +133,12 @@ function drop_children(c: Context, v: phi.Value): Context {
   out = equal(out, out.state.path, v.identity, 1, "only old-parent child drop admitted");
   out = equal(out, out.state.path, out.unique, 1, "children-only drop requires unique parent");
   let slot = 0;
-  while (slot < 2 && out.error == "") {
+  while slot < 2 && out.error == "" {
     out = mask(out, out.state.contents[slot], 0);
     let covered = out.temp;
     out = equal(out, covered, out.state.credits[slot], 0, "null slot carries child credit");
     let root = 3;
-    while (root <= 5 && out.error == "") {
+    while root <= 5 && out.error == "" {
       out = mask(out, out.state.contents[slot], root);
       let path = out.temp;
       out = calc(out, 0, covered, path);
@@ -155,7 +155,7 @@ function drop_children(c: Context, v: phi.Value): Context {
 }
 
 function old_parent_on_path(c: Context, v: phi.Value): bool {
-  if (v.kind != 1) {
+  if v.kind != 1 {
     return false;
   }
   let out = mask(c, v.identity, 1);
@@ -168,11 +168,11 @@ function narrow_number(v: phi.Value): bool {
 }
 
 function scalar_callee(calls: CheckedCall[], op: ssa.SInst): Option[CheckedCall] {
-  if (op.kind_tag != ssa.CALL) {
+  if op.kind_tag != ssa.CALL {
     return None;
   }
   for call in calls {
-    if (call.name == op.str) {
+    if call.name == op.str {
       return Some(call);
     }
   }
@@ -180,12 +180,12 @@ function scalar_callee(calls: CheckedCall[], op: ssa.SInst): Option[CheckedCall]
 }
 
 function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
-  if (op.args.len() != 2 || op.imm != 0) {
+  if op.args.len() != 2 || op.imm != 0 {
     return failed(c, "invalid scalar call arguments or flags");
   }
   let condition = c.values[op.args[0]];
   let code = c.values[op.args[1]];
-  if (condition.kind != 0 || !narrow_number(code)) {
+  if condition.kind != 0 || !narrow_number(code) {
     return failed(c, "scalar call requires Boolean and narrowed i32 operands");
   }
   let out = c;
@@ -195,10 +195,10 @@ function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
     let path = out.temp;
     out = calc(out, 0, covered, path);
     covered = out.temp;
-    if (call.exits[input]) {
+    if call.exits[input] {
       out = equal(out, path, 0, 1, "scalar call may exit with unproved caller obligations");
     }
-    if (!call.returns[input]) {
+    if !call.returns[input] {
       out = equal(out, path, 0, 1, "scalar call has no proved normal return");
     }
   }
@@ -206,18 +206,18 @@ function scalar_call(c: Context, op: ssa.SInst, call: CheckedCall): Context {
 }
 
 function arena_result(c: Context, r: Result[guard.Built, guard.BuildError]): Context {
-  return match (r) { Ok(value) => Context { ...c, arena: value.arena, error: "" }, Err(error) => Context { ...c, arena: error.arena, error: error.message } };
+  return match r { Ok(value) => Context { ...c, arena: value.arena, error: "" }, Err(error) => Context { ...c, arena: error.arena, error: error.message } };
 }
 
 function with_contents(c: Context, slot: i32, r: Result[guard.Built, guard.BuildError]): Context {
-  return match (r) { Ok(value) => Context { ...c, arena: value.arena, error: "", state: State { ...c.state, contents: c.state.contents.with(slot, value.id) } }, Err(error) => Context { ...c, arena: error.arena, error: error.message, state: State { ...c.state, contents: c.state.contents.with(slot, -1) } } };
+  return match r { Ok(value) => Context { ...c, arena: value.arena, error: "", state: State { ...c.state, contents: c.state.contents.with(slot, value.id) } }, Err(error) => Context { ...c, arena: error.arena, error: error.message, state: State { ...c.state, contents: c.state.contents.with(slot, -1) } } };
 }
 
 function reuse_donor(c: Context, donor: phi.Value, composed: bool): Context {
   let n = phi.is_null(c.arena, donor, c.state.path);
-  let id: i32 = match (n) { Ok(value) => value.id, Err(_) => -1 };
+  let id: i32 = match n { Ok(value) => value.id, Err(_) => -1 };
   let out = arena_result(c, n);
-  if (!composed) {
+  if !composed {
     return equal(out, out.state.path, id, 1, "nonnull reuse donor unsupported");
   }
   out = mask(out, donor.identity, 1);
@@ -230,15 +230,15 @@ function reuse_donor(c: Context, donor: phi.Value, composed: bool): Context {
   for slot in [0, 1] {
     out = equal(out, old, out.state.credits[slot], 0, "storage transfer requires discharged children");
     let cleared = guard.select(out.arena, old, 0, out.state.contents[slot]);
-    if (out.error == "") {
+    if out.error == "" {
       out = with_contents(out, slot, cleared);
     }
   }
   out = calc(out, 1, out.state.parents[0], old);
   out = Context { ...out, state: State { ...out.state, parents: out.state.parents.with(0, out.temp) } };
   let shape = guard.select(out.arena, old, 0, out.state.shapes[0]);
-  if (out.error == "") {
-    out = match (shape) { Ok(value) => Context { ...out, arena: value.arena, error: "", state: State { ...out.state, shapes: out.state.shapes.with(0, value.id) } }, Err(error) => Context { ...out, arena: error.arena, error: error.message, state: State { ...out.state, shapes: out.state.shapes.with(0, -1) } } };
+  if out.error == "" {
+    out = match shape { Ok(value) => Context { ...out, arena: value.arena, error: "", state: State { ...out.state, shapes: out.state.shapes.with(0, value.id) } }, Err(error) => Context { ...out, arena: error.arena, error: error.message, state: State { ...out.state, shapes: out.state.shapes.with(0, -1) } } };
   }
   return out;
 }
@@ -250,85 +250,85 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     out = available(out, arg);
     args = args.append(util.index_of_i32(c.ids, arg));
   }
-  if (out.error != "") {
+  if out.error != "" {
     return out;
   }
   let op = ssa.SInst { ...physical, result: util.index_of_i32(c.ids, physical.result), args: args };
   let kind = -1;
   let identity = 0;
-  if (op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.imm >= 0 && op.imm < 2 && op.str == "") {
+  if op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.imm >= 0 && op.imm < 2 && op.str == "" {
     kind = 1;
     let root = 1;
-    if (op.imm == 1) {
+    if op.imm == 1 {
       root = 3;
     }
     out = literal(out, root);
     identity = out.temp;
-  } else if (op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "") {
+  } else if op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "" {
     kind = 0;
     out = literal(out, op.imm);
     identity = out.temp;
-  } else if (op.kind_tag == ssa.SHAPE_ADDR && op.args.len() == 0 && op.imm == 0 && op.str == shape) {
+  } else if op.kind_tag == ssa.SHAPE_ADDR && op.args.len() == 0 && op.imm == 0 && op.str == shape {
     kind = 2;
-  } else if (op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "") {
+  } else if op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "" {
     let v = out.values[op.args[0]];
     kind = v.kind;
     identity = v.identity;
-    if (kind == 1) {
+    if kind == 1 {
       out = reference_copy(out, v);
     }
-  } else if (op.kind_tag == ssa.BINARY && op.args.len() == 2 && op.ir_kind == ir.K_ADD && op.imm == 0) {
-    if (!narrow_number(out.values[op.args[0]]) || !narrow_number(out.values[op.args[1]])) {
+  } else if op.kind_tag == ssa.BINARY && op.args.len() == 2 && op.ir_kind == ir.K_ADD && op.imm == 0 {
+    if !narrow_number(out.values[op.args[0]]) || !narrow_number(out.values[op.args[1]]) {
       return failed(out, "integer add requires numeric operands");
     }
     kind = 4;
-  } else if (op.kind_tag == ssa.UNARY && op.args.len() == 1 && ssa.cast_target(op) == "i32" && op.imm == 0) {
+  } else if op.kind_tag == ssa.UNARY && op.args.len() == 1 && ssa.cast_target(op) == "i32" && op.imm == 0 {
     let v = out.values[op.args[0]];
-    if (!narrow_number(v) && v.kind != 4) {
+    if !narrow_number(v) && v.kind != 4 {
       return failed(out, "integer cast requires numeric operand");
     }
     kind = 3;
-  } else if (op.kind_tag == ssa.BINARY && op.args.len() == 2 && op.ir_kind == ir.K_GT_S && op.imm == 0) {
-    if (!narrow_number(out.values[op.args[0]]) || !narrow_number(out.values[op.args[1]])) {
+  } else if op.kind_tag == ssa.BINARY && op.args.len() == 2 && op.ir_kind == ir.K_GT_S && op.imm == 0 {
+    if !narrow_number(out.values[op.args[0]]) || !narrow_number(out.values[op.args[1]]) {
       return failed(out, "signed comparison requires narrowed numeric operands");
     }
     let p = guard.predicate(out.arena, op.result + 1);
     out = arena_result(out, p);
     kind = 0;
-    identity = match (p) { Ok(value) => value.id, Err(_) => -1 };
-  } else if (op.kind_tag == ssa.BINARY && op.args.len() == 2 && (op.ir_kind == ir.K_EQ || op.ir_kind == ir.K_NE)) {
+    identity = match p { Ok(value) => value.id, Err(_) => -1 };
+  } else if op.kind_tag == ssa.BINARY && op.args.len() == 2 && (op.ir_kind == ir.K_EQ || op.ir_kind == ir.K_NE) {
     let a = out.values[op.args[0]];
     let b = out.values[op.args[1]];
     kind = 0;
-    if (a.kind == 0 && b.kind == 0) {
+    if a.kind == 0 && b.kind == 0 {
       out = calc(out, 2, a.identity, b.identity);
       identity = out.temp;
-    } else if (a.kind == 1 && b.kind == 0 || a.kind == 0 && b.kind == 1) {
+    } else if a.kind == 1 && b.kind == 0 || a.kind == 0 && b.kind == 1 {
       let ref = a;
       let scalar = b;
-      if (a.kind == 0) {
+      if a.kind == 0 {
         ref = b;
         scalar = a;
       }
       out = equal(out, out.state.path, scalar.identity, 0, "only reference null comparisons admitted");
-      if (out.error == "") {
+      if out.error == "" {
         let n = phi.is_null(out.arena, ref, out.state.path);
         out = arena_result(out, n);
-        identity = match (n) { Ok(value) => value.id, Err(_) => -1 };
+        identity = match n { Ok(value) => value.id, Err(_) => -1 };
       }
     } else {
       return failed(out, "unsupported pointer comparison");
     }
-    if (op.ir_kind == ir.K_NE) {
+    if op.ir_kind == ir.K_NE {
       out = calc(out, 1, 1, identity);
       identity = out.temp;
     }
-  } else if (op.kind_tag == ssa.LD_AT && op.args.len() == 1 && !old_parent_on_path(out, out.values[op.args[0]]) && fields.len() > 0 && op.str == "") {
+  } else if op.kind_tag == ssa.LD_AT && op.args.len() == 1 && !old_parent_on_path(out, out.values[op.args[0]]) && fields.len() > 0 && op.str == "" {
     let base = out.values[op.args[0]];
     out = child(out, base);
     let covered = 0;
     for field in fields {
-      if (field.offset == op.imm) {
+      if field.offset == op.imm {
         out = mask(out, base.identity, field.root);
         out = calc(out, 0, covered, out.temp);
         covered = out.temp;
@@ -336,12 +336,12 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     }
     out = equal(out, out.state.path, covered, 1, "missing scalar child field layout");
     kind = 3;
-  } else if (op.kind_tag == ssa.LD_AT && op.args.len() == 1 && (op.imm == 0 || op.imm == 8) && op.str == "") {
+  } else if op.kind_tag == ssa.LD_AT && op.args.len() == 1 && (op.imm == 0 || op.imm == 8) && op.str == "" {
     let base = out.values[op.args[0]];
     out = parent(out, base);
     kind = 1;
     let p = 0;
-    while (p < 2 && out.error == "") {
+    while p < 2 && out.error == "" {
       out = mask(out, base.identity, p + 1);
       let path = out.temp;
       let slot = p * 2 + op.imm / 8;
@@ -351,17 +351,17 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       identity = out.temp;
       p += 1;
     }
-  } else if (op.kind_tag == ssa.ST_AT && op.args.len() == 2 && (op.str == "" && op.imm >= 0 || op.str == "u32" && op.imm == ssa.tag_offset())) {
+  } else if op.kind_tag == ssa.ST_AT && op.args.len() == 2 && (op.str == "" && op.imm >= 0 || op.str == "u32" && op.imm == ssa.tag_offset()) {
     let base = out.values[op.args[0]];
     let source = out.values[op.args[1]];
     out = parent(out, base);
-    if (op.imm == ssa.tag_offset() && source.kind == 2) {
+    if op.imm == ssa.tag_offset() && source.kind == 2 {
       out = literal(out, 2);
       out = equal(out, out.state.path, base.identity, out.temp, "only fresh shape initialization admitted");
       out = equal(out, out.state.path, out.state.shapes[1], 0, "duplicate shape initialization");
       out = calc(out, 0, out.state.shapes[1], out.state.path);
       out = Context { ...out, state: State { ...out.state, shapes: out.state.shapes.with(1, out.temp) } };
-    } else if ((op.imm == 0 || op.imm == 8) && source.kind == 0) {
+    } else if (op.imm == 0 || op.imm == 8) && source.kind == 0 {
       out = equal(out, out.state.path, source.identity, 0, "only null slot clearing admitted");
       out = equal(out, out.state.path, base.identity, 1, "only old-parent clearing admitted");
       out = equal(out, out.state.path, out.unique, 1, "clearing shared parent slot");
@@ -369,7 +369,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       out = equal(out, out.state.path, out.state.credits[slot], 1, "clearing slot without contained credit");
       let transferred = 0;
       let root = 3;
-      while (root <= 5 && out.error == "") {
+      while root <= 5 && out.error == "" {
         out = mask(out, out.state.contents[slot], root);
         let path = out.temp;
         out = calc(out, 0, transferred, path);
@@ -380,24 +380,24 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       }
       out = equal(out, out.state.path, transferred, 1, "clearing slot without child identity");
       let contents = guard.select(out.arena, out.state.path, 0, out.state.contents[slot]);
-      if (out.error == "") {
+      if out.error == "" {
         out = with_contents(out, slot, contents);
       }
       out = calc(out, 1, out.state.credits[slot], out.state.path);
       out = Context { ...out, state: State { ...out.state, credits: out.state.credits.with(slot, out.temp) } };
-    } else if ((op.imm == 0 || op.imm == 8) && source.kind == 1) {
+    } else if (op.imm == 0 || op.imm == 8) && source.kind == 1 {
       out = child(out, source);
       let p = 0;
-      while (p < 2 && out.error == "") {
+      while p < 2 && out.error == "" {
         out = mask(out, base.identity, p + 1);
         let path = out.temp;
         let slot = p * 2 + op.imm / 8;
-        if (p == 0) {
+        if p == 0 {
           out = equal(out, path, out.unique, 1, "overwriting shared parent");
         }
         out = equal(out, path, out.state.credits[slot], 0, "overwriting live slot credit");
         let root = 3;
-        while (root <= 5 && out.error == "") {
+        while root <= 5 && out.error == "" {
           out = mask(out, source.identity, root);
           out = calc(out, 4, path, out.temp);
           let consume = out.temp;
@@ -407,7 +407,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
           root += 1;
         }
         let contents = guard.select(out.arena, path, source.identity, out.state.contents[slot]);
-        if (out.error == "") {
+        if out.error == "" {
           out = with_contents(out, slot, contents);
         }
         out = calc(out, 0, out.state.credits[slot], path);
@@ -420,10 +420,10 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
   } else if let Some(call) = scalar_callee(calls, op) {
     out = scalar_call(out, op, call);
     kind = 0;
-  } else if (op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" && op.args.len() == 2 && ssa.plain_imm(op) == 0) {
+  } else if op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" && op.args.len() == 2 && ssa.plain_imm(op) == 0 {
     let donor = out.values[op.args[0]];
     let words = out.values[op.args[1]];
-    if (donor.kind != 1 || words.kind != 0) {
+    if donor.kind != 1 || words.kind != 0 {
       return failed(out, "invalid reuse allocation operands");
     }
     out = reuse_donor(out, donor, composed);
@@ -437,21 +437,21 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
     kind = 1;
     out = literal(out, 2);
     identity = out.temp;
-  } else if (op.kind_tag == ssa.CALL && op.args.len() == 1) {
+  } else if op.kind_tag == ssa.CALL && op.args.len() == 1 {
     let v = out.values[op.args[0]];
-    if (op.str == "__fern_rc_is_unique" && (op.imm == 0 || ssa.aligned_count(op))) {
+    if op.str == "__fern_rc_is_unique" && (op.imm == 0 || ssa.aligned_count(op)) {
       out = parent(out, v);
       out = equal(out, out.state.path, v.identity, 1, "only old-parent uniqueness admitted");
       kind = 0;
       identity = out.unique;
-    } else if (op.str == drop && op.imm == 0) {
+    } else if op.str == drop && op.imm == 0 {
       out = drop_children(out, v);
       kind = 0;
-    } else if (op.str == release && ssa.plain_imm(op) == 0) {
+    } else if op.str == release && ssa.plain_imm(op) == 0 {
       out = parent(out, v);
       out = equal(out, out.state.path, v.identity, 1, "only old-parent release admitted");
       let slot = 0;
-      while (slot < 2) {
+      while slot < 2 {
         out = equal(out, out.state.path, out.state.credits[slot], 1, "parent release with stale slot");
         out = calc(out, 4, out.state.path, out.unique);
         out = calc(out, 1, out.state.credits[slot], out.temp);
@@ -461,23 +461,23 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
       out = calc(out, 1, out.state.parents[0], out.state.path);
       out = Context { ...out, state: State { ...out.state, parents: out.state.parents.with(0, out.temp) } };
       kind = 0;
-    } else if (op.str == "__fern_rc_dec" && op.imm == 0 && old_parent_on_path(out, v)) {
+    } else if op.str == "__fern_rc_dec" && op.imm == 0 && old_parent_on_path(out, v) {
       out = parent(out, v);
       out = equal(out, out.state.path, out.unique, 0, "shallow parent release requires shared parent");
       out = calc(out, 1, out.state.parents[0], out.state.path);
       out = Context { ...out, state: State { ...out.state, parents: out.state.parents.with(0, out.temp) } };
       kind = 1;
       identity = v.identity;
-    } else if (op.str == "__fern_rc_inc" && (op.imm == 0 || ssa.aligned_count(op)) || op.str == "__fern_rc_dec" && op.imm == 0) {
+    } else if op.str == "__fern_rc_inc" && (op.imm == 0 || ssa.aligned_count(op)) || op.str == "__fern_rc_dec" && op.imm == 0 {
       out = child(out, v);
       kind = 1;
       identity = v.identity;
       let root = 3;
-      while (root <= 5 && out.error == "") {
+      while root <= 5 && out.error == "" {
         out = mask(out, v.identity, root);
         let path = out.temp;
         let local = out.state.children[root - 3];
-        if (op.str == "__fern_rc_inc") {
+        if op.str == "__fern_rc_inc" {
           out = calc(out, 0, local, path);
           out = Context { ...out, state: State { ...out.state, children: out.state.children.with(root - 3, out.temp) } };
         } else {
@@ -488,7 +488,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
           out = Context { ...out, state: State { ...out.state, children: out.state.children.with(root - 3, out.temp) } };
           out = calc(out, 1, path, consume);
           let from_slot = out.temp;
-          if (root == 3) {
+          if root == 3 {
             out = equal(out, from_slot, 0, 1, "incoming child release without local credit");
           } else {
             let slot = root - 4;
@@ -509,7 +509,7 @@ function transfer(c: Context, physical: ssa.SInst, shape: string, drop: string, 
   } else {
     return failed(out, "unsupported reuse operation");
   }
-  if (out.error != "") {
+  if out.error != "" {
     return out;
   }
   return Context { ...out, values: out.values.with(op.result, phi.Value { kind: kind, identity: identity, available: out.state.path }) };
@@ -520,13 +520,13 @@ struct Outgoing { context: Context, targets: i32[], paths: i32[] }
 function outgoing(c: Context, term: ssa.STerm): Outgoing {
   let targets: i32[] = [term.target];
   let paths: i32[] = [c.state.path];
-  if (term.kind_tag == ssa.BrIfTerm) {
+  if term.kind_tag == ssa.BrIfTerm {
     c = available(c, term.cond);
     let condition_slot = util.index_of_i32(c.ids, term.cond);
-    if (c.error == "" && c.values[condition_slot].kind != 0) {
+    if c.error == "" && c.values[condition_slot].kind != 0 {
       c = failed(c, "scalar reuse condition required");
     }
-    if (c.error == "") {
+    if c.error == "" {
       let condition = c.values[condition_slot].identity;
       c = calc(c, 4, condition, c.state.path);
       let yes = c.temp;
@@ -543,7 +543,7 @@ function last_value(f: ssa.SFunc): i32 {
   let last = -1;
   for b in f.blocks {
     for op in b.insts {
-      if (op.result > last) {
+      if op.result > last {
         last = op.result;
       }
     }
@@ -552,31 +552,31 @@ function last_value(f: ssa.SFunc): i32 {
 }
 
 function input_error(f: ssa.SFunc): string {
-  if (f.nparams != 2 || f.takes_env || f.nvals < 2 || last_value(f) < f.nvals - 1 || ssa.block_with_id(f, f.entry) < 0) {
+  if f.nparams != 2 || f.takes_env || f.nvals < 2 || last_value(f) < f.nvals - 1 || ssa.block_with_id(f, f.entry) < 0 {
     return "invalid reuse boundary";
   }
   let blocks: i32[] = [];
   let definitions: i32[] = [];
   let params: i32[] = [];
   for b in f.blocks {
-    if (b.id < 0 || util.index_of_i32(blocks, b.id) >= 0 || b.id == f.entry && b.preds.len() != 0) {
+    if b.id < 0 || util.index_of_i32(blocks, b.id) >= 0 || b.id == f.entry && b.preds.len() != 0 {
       return "invalid reuse block identity";
     }
     blocks = blocks.append(b.id);
     let body = false;
     for op in b.insts {
-      if (op.result < 0 || op.result >= f.nvals || util.index_of_i32(definitions, op.result) >= 0) {
+      if op.result < 0 || op.result >= f.nvals || util.index_of_i32(definitions, op.result) >= 0 {
         return "invalid reuse value identity";
       }
       definitions = definitions.append(op.result);
-      if (op.kind_tag == ssa.PARAM) {
-        if (b.id != f.entry || op.imm < 0 || op.imm > 1 || util.index_of_i32(params, op.imm) >= 0) {
+      if op.kind_tag == ssa.PARAM {
+        if b.id != f.entry || op.imm < 0 || op.imm > 1 || util.index_of_i32(params, op.imm) >= 0 {
           return "invalid reuse parameter";
         }
         params = params.append(op.imm);
       }
-      if (op.kind_tag == ssa.PHI) {
-        if (body || b.preds.len() == 0 || op.args.len() != b.preds.len()) {
+      if op.kind_tag == ssa.PHI {
+        if body || b.preds.len() == 0 || op.args.len() != b.preds.len() {
           return "invalid reuse phi position or arity";
         }
       } else {
@@ -586,28 +586,28 @@ function input_error(f: ssa.SFunc): string {
     let seen: i32[] = [];
     for p in b.preds {
       let pi = ssa.block_with_id(f, p);
-      if (pi < 0 || util.index_of_i32(seen, p) >= 0 || !ssa.branches_to(f.blocks[pi].term, b.id)) {
+      if pi < 0 || util.index_of_i32(seen, p) >= 0 || !ssa.branches_to(f.blocks[pi].term, b.id) {
         return "invalid reuse predecessor";
       }
       seen = seen.append(p);
     }
-    if (!ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f) {
+    if !ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f {
       return "invalid reuse terminator";
     }
     let targets: i32[] = [];
-    if (b.term.kind_tag == ssa.BrTerm) {
+    if b.term.kind_tag == ssa.BrTerm {
       targets = [b.term.target];
-    } else if (b.term.kind_tag == ssa.BrIfTerm) {
+    } else if b.term.kind_tag == ssa.BrIfTerm {
       targets = [b.term.t, b.term.f];
     }
     for t in targets {
       let ti = ssa.block_with_id(f, t);
-      if (ti < 0 || util.index_of_i32(f.blocks[ti].preds, b.id) < 0) {
+      if ti < 0 || util.index_of_i32(f.blocks[ti].preds, b.id) < 0 {
         return "invalid reuse successor";
       }
     }
   }
-  if (params.len() != 2) {
+  if params.len() != 2 {
     return "reuse parameter count";
   }
   return "";
@@ -619,8 +619,8 @@ function joined(a: guard.Arena, old: i32[], current: i32[], path: i32): Numbers 
   let arena = a;
   let values = old;
   for i in 0..old.len() {
-    let masked: guard.Built = match (guard.combine(arena, 4, path, current[i])) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
-    let sum: guard.Built = match (guard.combine(masked.arena, 0, old[i], masked.id)) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
+    let masked: guard.Built = match guard.combine(arena, 4, path, current[i]) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
+    let sum: guard.Built = match guard.combine(masked.arena, 0, old[i], masked.id) { Ok(value) => value, Err(error) => { return Numbers { arena: error.arena, values: values, error: error.message }; } };
     arena = sum.arena;
     values = values.with(i, sum.id);
   }
@@ -636,7 +636,7 @@ function merged(c: Context, old: State, path: i32): Context {
   let credits = joined(contents.arena, old.credits, c.state.credits, path);
   let shapes = joined(credits.arena, old.shapes, c.state.shapes, path);
   for why in [parents.error, children.error, contents.error, credits.error, shapes.error] {
-    if (why != "") {
+    if why != "" {
       return failed(out, why);
     }
   }
@@ -662,7 +662,7 @@ pub function check_calls(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shap
 
 pub function check_invocations(wrapper: ssa.SFunc, producers: ssa.SFunc[], f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, old_shape: string, new_shape: string, fields: ScalarField[], assertions: ssa.SFunc[]): helper.Proof {
   let boundary = incoming_capacity.before_calls(wrapper, producers, [f], old_shape);
-  if (!boundary.proof.ok) {
+  if !boundary.proof.ok {
     return boundary.proof;
   }
   return check_body(f, drop, release, new_shape, fields, assertions, true);
@@ -671,12 +671,12 @@ pub function check_invocations(wrapper: ssa.SFunc, producers: ssa.SFunc[], f: ss
 function returned(c: Context, value: i32, composed: bool): Context {
   let result = c.values[util.index_of_i32(c.ids, value)];
   c = parent(c, result);
-  if (composed) {
+  if composed {
     c = literal(c, 2);
     c = equal(c, c.state.path, result.identity, c.temp, "storage result requires new generation");
   }
   let p = 0;
-  while (p < 2 && c.error == "") {
+  while p < 2 && c.error == "" {
     c = mask(c, result.identity, p + 1);
     let path = c.temp;
     c = equal(c, path, c.state.parents[p], 1, "result parent credit mismatch");
@@ -700,43 +700,43 @@ function returned(c: Context, value: i32, composed: bool): Context {
 function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: string, fields: ScalarField[], assertions: ssa.SFunc[], composed: bool): helper.Proof {
   let calls: CheckedCall[] = [];
   for assertion in assertions {
-    if (assertion.name == f.name || assertion.name == drop.name || assertion.name == release.name || calls.any((call: CheckedCall): bool => call.name == assertion.name)) {
+    if assertion.name == f.name || assertion.name == drop.name || assertion.name == release.name || calls.any((call: CheckedCall): bool => call.name == assertion.name) {
       return helper.Proof { ok: false, function_name: f.name, message: "ambiguous scalar call binding" };
     }
     let checked = scalar_effect.outcomes(assertion);
-    if (!checked.proof.ok) {
+    if !checked.proof.ok {
       return checked.proof;
     }
     calls = calls.append(CheckedCall { name: assertion.name, returns: checked.returns, exits: checked.exits });
   }
   let seen: ScalarField[] = [];
   for field in fields {
-    if (field.root < 3 || field.root > 5 || field.offset < 0 || field.offset % 8 != 0) {
+    if field.root < 3 || field.root > 5 || field.offset < 0 || field.offset % 8 != 0 {
       return helper.Proof { ok: false, function_name: f.name, message: "invalid scalar child field layout" };
     }
     for old in seen {
-      if (old.root == field.root && old.offset == field.offset) {
+      if old.root == field.root && old.offset == field.offset {
         return helper.Proof { ok: false, function_name: f.name, message: "duplicate scalar child field layout" };
       }
     }
     seen = seen.append(field);
   }
-  if (shape == "" || f.name == "" || f.name.starts_with("__fern_") || f.name == drop.name || f.name == release.name) {
+  if shape == "" || f.name == "" || f.name.starts_with("__fern_") || f.name == drop.name || f.name == release.name {
     return helper.Proof { ok: false, function_name: f.name, message: "invalid reuse identity" };
   }
   let summary = helper.release_body_many(release, drop, helper.FlatChildren { offsets: [0, 8] });
-  if (!summary.ok) {
+  if !summary.ok {
     return summary;
   }
   let error = input_error(f);
-  if (error != "") {
+  if error != "" {
     return helper.Proof { ok: false, function_name: f.name, message: error };
   }
   let zero = guard.constant(guard.empty(), 0);
   let one = guard.constant(zero.arena, 1);
   let left = guard.constant(one.arena, 4);
   let right = guard.constant(left.arena, 5);
-  let u: guard.Built = match (guard.predicate(right.arena, 0)) { Ok(value) => value, Err(error) => { return helper.Proof { ok: false, function_name: f.name, message: error.message }; } };
+  let u: guard.Built = match guard.predicate(right.arena, 0) { Ok(value) => value, Err(error) => { return helper.Proof { ok: false, function_name: f.name, message: error.message }; } };
   let empty = State { path: 0, parents: [0, 0], children: [0, 0, 0], contents: [0, 0, 0, 0], credits: [0, 0, 0, 0], shapes: [0, 0], allocated: 0 };
   let values: phi.Value[] = [];
   let ids: i32[] = [];
@@ -751,7 +751,7 @@ function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: st
   let done: bool[] = [];
   for b in f.blocks {
     let state = empty;
-    if (b.id == f.entry) {
+    if b.id == f.entry {
       state = State { ...empty, path: 1, parents: [1, 0], children: [1, 0, 0], contents: [left.id, right.id, 0, 0], credits: [1, 1, 0, 0], shapes: [1, 0] };
     }
     incoming = incoming.append(Incoming { state: state, edges: [] });
@@ -759,28 +759,28 @@ function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: st
   }
   let c = Context { arena: u.arena, ids: ids, values: values, state: empty, unique: u.id, temp: 0, error: "" };
   let remaining = f.blocks.len();
-  while (remaining > 0 && c.error == "") {
+  while remaining > 0 && c.error == "" {
     let chosen = -1;
     i = 0;
     for b in f.blocks {
       let ready = !done[i] && (b.id == f.entry || b.preds.len() > 0);
       for p in b.preds {
-        if (!done[ssa.block_with_id(f, p)]) {
+        if !done[ssa.block_with_id(f, p)] {
           ready = false;
         }
       }
-      if (ready && chosen < 0) {
+      if ready && chosen < 0 {
         chosen = i;
       }
       i += 1;
     }
-    if (chosen < 0) {
+    if chosen < 0 {
       c = failed(c, "unsupported reuse cycle or unreachable block");
     } else {
       let b = f.blocks[chosen];
       c = Context { ...c, state: incoming[chosen].state };
-      if (b.id != f.entry) {
-        match (phi.merge_mapped(c.arena, b, incoming[chosen].edges, f.nvals, c.ids)) {
+      if b.id != f.entry {
+        match phi.merge_mapped(c.arena, b, incoming[chosen].edges, f.nvals, c.ids) {
           Ok(phis) => {
             c = Context { ...c, arena: phis.arena, error: "" };
             c = equal(c, 1, phis.path, c.state.path, "phi edge coverage mismatch");
@@ -794,22 +794,22 @@ function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: st
         }
       }
       for op in b.insts {
-        if (c.error == "" && op.kind_tag != ssa.PHI) {
+        if c.error == "" && op.kind_tag != ssa.PHI {
           c = transfer(c, op, shape, drop.name, release.name, fields, calls, composed);
         }
       }
-      if (c.error == "" && b.term.kind_tag == ssa.RetTerm) {
+      if c.error == "" && b.term.kind_tag == ssa.RetTerm {
         c = available(c, b.term.value);
-        if (c.error == "") {
+        if c.error == "" {
           c = returned(c, b.term.value, composed);
         }
-      } else if (c.error == "") {
+      } else if c.error == "" {
         let next = outgoing(c, b.term);
         c = next.context;
         let state = c.state;
         i = 0;
         for t in next.targets {
-          if (c.error == "") {
+          if c.error == "" {
             let ti = ssa.block_with_id(f, t);
             c = merged(c, incoming[ti].state, next.paths[i]);
             let edges = incoming[ti].edges.append(phi.Edge { predecessor: b.id, path: next.paths[i], values: c.values });
@@ -824,9 +824,9 @@ function check_body(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, shape: st
     }
   }
   let message = c.error;
-  if (message == "") {
+  if message == "" {
     message = "proved guarded two-child partial replacement";
-    if (composed) {
+    if composed {
       message = "proved checked-capacity consumer invocation";
     }
   }

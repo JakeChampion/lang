@@ -17,12 +17,12 @@ function test_one_of_i32_last_element(): test.TestOutcome {
 }
 
 function test_one_of_i32_missing_reports_set(): test.TestOutcome {
-  match (test.assert_one_of(99, [0, 1, 2])) {
+  match test.assert_one_of(99, [0, 1, 2]) {
     Pass => {
       return test.fail("expected fail for value not in set");
     },
     Fail(msg) => {
-      if (!msg.contains("\"99\"") || !msg.contains("[\"0\", \"1\", \"2\"]")) {
+      if !msg.contains("\"99\"") || !msg.contains("[\"0\", \"1\", \"2\"]") {
         return test.fail("expected '99' + '[0, 1, 2]' in failure: " + msg);
       }
       return test.pass();
@@ -32,7 +32,7 @@ function test_one_of_i32_missing_reports_set(): test.TestOutcome {
 
 function test_one_of_i32_empty_set_always_fails(): test.TestOutcome {
   let empty: i32[] = [];
-  match (test.assert_one_of(0, empty)) {
+  match test.assert_one_of(0, empty) {
     Pass => {
       return test.fail("empty allowed set should always fail");
     },
@@ -50,15 +50,15 @@ function test_one_of_string_pass(): test.TestOutcome {
 }
 
 function test_one_of_string_missing_reports(): test.TestOutcome {
-  match (test.assert_one_of(
+  match test.assert_one_of(
     "POST",
     ["GET", "HEAD", "OPTIONS"],
-  )) {
+  ) {
     Pass => {
       return test.fail("expected POST to fail");
     },
     Fail(msg) => {
-      if (!msg.contains("\"POST\"") || !msg.contains("\"GET\"")) {
+      if !msg.contains("\"POST\"") || !msg.contains("\"GET\"") {
         return test.fail("expected quoted POST + GET in failure: " + msg);
       }
       return test.pass();
@@ -71,12 +71,12 @@ function test_none_of_i32_pass(): test.TestOutcome {
 }
 
 function test_none_of_i32_match_reports(): test.TestOutcome {
-  match (test.assert_none_of(127, [127, 128, 130])) {
+  match test.assert_none_of(127, [127, 128, 130]) {
     Pass => {
       return test.fail("expected forbidden-match to fail");
     },
     Fail(msg) => {
-      if (!msg.contains("127")) {
+      if !msg.contains("127") {
         return test.fail("expected '127' in failure: " + msg);
       }
       return test.pass();
@@ -97,15 +97,15 @@ function test_none_of_string_pass(): test.TestOutcome {
 }
 
 function test_none_of_string_match_reports(): test.TestOutcome {
-  match (test.assert_none_of(
+  match test.assert_none_of(
     "fatal",
     ["error", "fatal", "panic"],
-  )) {
+  ) {
     Pass => {
       return test.fail("expected forbidden-match to fail");
     },
     Fail(msg) => {
-      if (!msg.contains("\"fatal\"")) {
+      if !msg.contains("\"fatal\"") {
         return test.fail("expected '\"fatal\"' in failure: " + msg);
       }
       return test.pass();

@@ -4,8 +4,8 @@ import "std/i32";
 function dedup_adjacent(xs: i32[]): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < xs.len()) {
-    if (i == 0 || xs[i] != xs[i - 1]) {
+  while i < xs.len() {
+    if i == 0 || xs[i] != xs[i - 1] {
       out = out.append(xs[i]);
     }
     i += 1;
@@ -16,16 +16,16 @@ function dedup_adjacent(xs: i32[]): i32[] {
 function dedup_all(xs: i32[]): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     let seen = false;
     let j = 0;
-    while (j < out.len()) {
-      if (out[j] == xs[i]) {
+    while j < out.len() {
+      if out[j] == xs[i] {
         seen = true;
       }
       j += 1;
     }
-    if (!seen) {
+    if !seen {
       out = out.append(xs[i]);
     }
     i += 1;
@@ -35,8 +35,8 @@ function dedup_all(xs: i32[]): i32[] {
 
 function is_sorted(xs: i32[]): bool {
   let i = 1;
-  while (i < xs.len()) {
-    if (xs[i] < xs[i - 1]) {
+  while i < xs.len() {
+    if xs[i] < xs[i - 1] {
       return false;
     }
     i += 1;
@@ -45,12 +45,12 @@ function is_sorted(xs: i32[]): bool {
 }
 
 function eq(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -60,10 +60,10 @@ function eq(a: i32[], b: i32[]): bool {
 
 function has_repeat(xs: i32[]): bool {
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     let j = i + 1;
-    while (j < xs.len()) {
-      if (xs[i] == xs[j]) {
+    while j < xs.len() {
+      if xs[i] == xs[j] {
         return true;
       }
       j += 1;
@@ -75,7 +75,7 @@ function has_repeat(xs: i32[]): bool {
 
 function test_adjacent_collapses_runs_only(): test.TestOutcome {
   let got = dedup_adjacent([1, 1, 2, 2, 2, 3, 1, 1]);
-  if (!eq(got, [1, 2, 3, 1])) {
+  if !eq(got, [1, 2, 3, 1]) {
     return test.fail("wanted [1,2,3,1], got len " + got.len().to_string());
   }
   return test.pass();
@@ -83,10 +83,10 @@ function test_adjacent_collapses_runs_only(): test.TestOutcome {
 
 function test_all_removes_every_repeat(): test.TestOutcome {
   let got = dedup_all([1, 1, 2, 2, 2, 3, 1, 1]);
-  if (!eq(got, [1, 2, 3])) {
+  if !eq(got, [1, 2, 3]) {
     return test.fail("wanted [1,2,3], got len " + got.len().to_string());
   }
-  if (has_repeat(got)) {
+  if has_repeat(got) {
     return test.fail("output still contains a repeat");
   }
   return test.pass();
@@ -101,11 +101,11 @@ function test_the_two_agree_on_sorted_input(): test.TestOutcome {
     [1, 1, 2, 3, 3, 3, 9],
   ];
   let i = 0;
-  while (i < inputs.len()) {
-    if (!is_sorted(inputs[i])) {
+  while i < inputs.len() {
+    if !is_sorted(inputs[i]) {
       return test.fail("fixture " + i.to_string() + " is not sorted");
     }
-    if (!eq(dedup_adjacent(inputs[i]), dedup_all(inputs[i]))) {
+    if !eq(dedup_adjacent(inputs[i]), dedup_all(inputs[i])) {
       return test.fail("strategies disagree on sorted fixture "
         + i.to_string());
     }
@@ -116,14 +116,14 @@ function test_the_two_agree_on_sorted_input(): test.TestOutcome {
 
 function test_the_two_differ_on_unsorted_input(): test.TestOutcome {
   let xs: i32[] = [1, 2, 1, 2];
-  if (eq(dedup_adjacent(xs), dedup_all(xs))) {
+  if eq(dedup_adjacent(xs), dedup_all(xs)) {
     return test.fail("strategies agreed on unsorted input, so the "
       + "seen-set would be unnecessary");
   }
-  if (dedup_adjacent(xs).len() != 4) {
+  if dedup_adjacent(xs).len() != 4 {
     return test.fail("adjacent dedup should not have collapsed anything");
   }
-  if (dedup_all(xs).len() != 2) {
+  if dedup_all(xs).len() != 2 {
     return test.fail("full dedup should have collapsed to 2");
   }
   return test.pass();
@@ -132,14 +132,14 @@ function test_the_two_differ_on_unsorted_input(): test.TestOutcome {
 function test_idempotent_and_order_preserving(): test.TestOutcome {
   let xs: i32[] = [3, 3, 1, 2, 1, 3];
   let once = dedup_all(xs);
-  if (!eq(dedup_all(once), once)) {
+  if !eq(dedup_all(once), once) {
     return test.fail("dedup_all is not idempotent");
   }
-  if (!eq(once, [3, 1, 2])) {
+  if !eq(once, [3, 1, 2]) {
     return test.fail("dedup_all did not preserve first-seen order");
   }
   let a1 = dedup_adjacent(xs);
-  if (!eq(dedup_adjacent(a1), a1)) {
+  if !eq(dedup_adjacent(a1), a1) {
     return test.fail("dedup_adjacent is not idempotent");
   }
   return test.pass();
@@ -149,31 +149,31 @@ function test_neither_invents_nor_loses_values(): test.TestOutcome {
   let xs: i32[] = [5, 9, 5, 2, 9, 9, 7];
   let all = dedup_all(xs);
   let i = 0;
-  while (i < all.len()) {
+  while i < all.len() {
     let found = false;
     let j = 0;
-    while (j < xs.len()) {
-      if (xs[j] == all[i]) {
+    while j < xs.len() {
+      if xs[j] == all[i] {
         found = true;
       }
       j += 1;
     }
-    if (!found) {
+    if !found {
       return test.fail("dedup_all invented " + all[i].to_string());
     }
     i += 1;
   }
   let k = 0;
-  while (k < xs.len()) {
+  while k < xs.len() {
     let kept = false;
     let m = 0;
-    while (m < all.len()) {
-      if (all[m] == xs[k]) {
+    while m < all.len() {
+      if all[m] == xs[k] {
         kept = true;
       }
       m += 1;
     }
-    if (!kept) {
+    if !kept {
       return test.fail("dedup_all lost " + xs[k].to_string());
     }
     k += 1;

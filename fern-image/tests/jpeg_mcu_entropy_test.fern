@@ -9,13 +9,13 @@ function never(): bool {
 function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
-    if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
+    if !ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240) {
       symbols = symbols.append(value as u8);
     }
   }
   let counts: u8[] = [];
   for i in 0..16 {
-    counts = counts.append(if (i == 7) { symbols.len() as u8 } else { 0 });
+    counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
   return header.HuffmanTable { counts: counts, symbols: symbols };
 }
@@ -35,7 +35,7 @@ function options(mcus: i32, interval: i32, limit: i32): writer.ScanOptions {
 function values(count: i32): i32[] {
   let result: i32[] = [];
   for i in 0..count * 64 {
-    result = result.append(if (i % 64 == 0) { i / 64 % 3 + 1 } else { 0 });
+    result = result.append(if i % 64 == 0 { i / 64 % 3 + 1 } else { 0 });
   }
   return result;
 }
@@ -53,11 +53,11 @@ function produced(input: [i32], components: [writer.ScanComponent], config: writ
 }
 
 function equal(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -74,7 +74,7 @@ function single(): test.TestOutcome {
       let Ok(result) = produced(input, [component(4, 4)], options(count, interval, 8192), never) else {
         return test.fail("single component MCU producer");
       };
-      if (!equal(old, result)) {
+      if !equal(old, result) {
         return test.fail("single component byte parity");
       }
     }
@@ -88,7 +88,7 @@ function predictors_and_restarts(): test.TestOutcome {
   let Ok(one) = produced(values(3), components, options(1, 0, 8192), never) else {
     return test.fail("independent component predictors");
   };
-  if (!equal(one, golden)) {
+  if !equal(one, golden) {
     return test.fail("literal component DC categories");
   }
   let Ok(result) = produced(values(57), components, options(19, 1, 8192), never) else {
@@ -96,18 +96,18 @@ function predictors_and_restarts(): test.TestOutcome {
   };
   let wanted: u8[] = [];
   for i in 0..19 {
-    if (i > 0) {
+    if i > 0 {
       wanted = wanted.append(255).append((208 + (i - 1) % 8) as u8);
     }
     for byte in golden {
       wanted = wanted.append(byte);
     }
   }
-  if (!equal(result, wanted)) {
+  if !equal(result, wanted) {
     return test.fail("all predictors reset at complete MCU boundaries");
   }
-  if (!match (produced(values(57), components, options(19, 1, result.len()), never)) { Ok(v) => equal(v, wanted), _ => false }
-    || !match (produced(values(57), components, options(19, 1, result.len() - 1), never)) { Err(writer.ProducerEncode(writer.Limit)) => true, _ => false }) {
+  if !match produced(values(57), components, options(19, 1, result.len()), never) { Ok(v) => equal(v, wanted), _ => false }
+    || !match produced(values(57), components, options(19, 1, result.len() - 1), never) { Err(writer.ProducerEncode(writer.Limit)) => true, _ => false } {
     return test.fail("exact MCU byte limit");
   }
   return test.pass();
@@ -123,17 +123,17 @@ function admission(): test.TestOutcome {
     [], [component(0, 1)], [component(1, 5)], [component(4, 2), component(3, 1)],
     [component(1, 1), component(1, 1), component(1, 1), component(1, 1), component(1, 1)],
   ] {
-    if (!match (produced([], components, options(1, 0, 1), cancel)) { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false }) {
+    if !match produced([], components, options(1, 0, 1), cancel) { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false } {
       return test.fail("MCU shape before callbacks");
     }
   }
   for config in [options(1, -1, 1), options(1, 65536, 1), options(1, 0, -1), options(2147483647, 0, 1)] {
-    if (!match (produced([], [component(1, 1), component(1, 1)], config, cancel)) { Err(writer.ProducerEncode(writer.Limit)) => true, _ => false }) {
+    if !match produced([], [component(1, 1), component(1, 1)], config, cancel) { Err(writer.ProducerEncode(writer.Limit)) => true, _ => false } {
       return test.fail("MCU limits before callbacks");
     }
   }
   let bad = writer.ScanComponent { horizontal: 1, vertical: 1, dc: 1, ac: 0 };
-  if (!match (produced([], [bad], options(1, 0, 1), cancel)) { Err(writer.ProducerEncode(writer.Table)) => true, _ => false }) {
+  if !match produced([], [bad], options(1, 0, 1), cancel) { Err(writer.ProducerEncode(writer.Table)) => true, _ => false } {
     return test.fail("explicit table selector admission");
   }
   return test.assert_true(calls.get() == 0);
@@ -151,7 +151,7 @@ function counts_and_failures(): test.TestOutcome {
         return Ok(());
       },
     );
-    if (!match (result) { Ok(_) => supplied == 3, Err(writer.ProducerEncode(writer.Shape)) => supplied != 3, _ => false }) {
+    if !match result { Ok(_) => supplied == 3, Err(writer.ProducerEncode(writer.Shape)) => supplied != 3, _ => false } {
       return test.fail("exact complete MCU block count");
     }
   }
@@ -165,7 +165,7 @@ function counts_and_failures(): test.TestOutcome {
         return Err("source");
       },
     );
-    if (!match (result) { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false }) {
+    if !match result { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false } {
       return test.fail("first shape failure poisons the MCU producer");
     }
   }
@@ -177,7 +177,7 @@ function counts_and_failures(): test.TestOutcome {
         return Err("source");
       },
     );
-    if (!match (result) { Err(writer.ProducerEncode(writer.Limit)) => limit == 0, Err(writer.ProducerSource(e)) => limit > 0 && e == "source", _ => false }) {
+    if !match result { Err(writer.ProducerEncode(writer.Limit)) => limit == 0, Err(writer.ProducerSource(e)) => limit > 0 && e == "source", _ => false } {
       return test.fail("codec errors precede source errors");
     }
   }
@@ -202,7 +202,7 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     };
-    if (!match (produced(input, components, config, cancel)) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false }) {
+    if !match produced(input, components, config, cancel) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false } {
       return test.fail("every MCU cancellation checkpoint");
     }
   }
@@ -221,10 +221,10 @@ function lifetime(): test.TestOutcome {
   let Err(writer.ProducerSource(late)) = result else {
     return test.fail("MCU consumer retained as a source error");
   };
-  if (!match (late(input)) { Err(writer.Shape) => true, _ => false }) {
+  if !match late(input) { Err(writer.Shape) => true, _ => false } {
     return test.fail("MCU consumer closes before escape");
   }
-  return test.assert_true(match (produced(input, [component(1, 1)], options(1, 0, 8192), never)) { Ok(_) => true, _ => false });
+  return test.assert_true(match produced(input, [component(1, 1)], options(1, 0, 8192), never) { Ok(_) => true, _ => false });
 }
 
 function aliases(): test.TestOutcome {
@@ -235,12 +235,12 @@ function aliases(): test.TestOutcome {
     return test.fail("MCU alias baseline");
   };
   let changed = output.with(0, 99);
-  if (changed[0] != 99 || output[0] != 1) {
+  if changed[0] != 99 || output[0] != 1 {
     return test.fail("MCU output alias independence");
   }
   for i in 0..input.len() {
-    let wanted = if (i % 64 == 0) { i / 64 % 3 + 1 } else { 0 };
-    if (input[i] != wanted || shared.get()[i] != wanted) {
+    let wanted = if i % 64 == 0 { i / 64 % 3 + 1 } else { 0 };
+    if input[i] != wanted || shared.get()[i] != wanted {
       return test.fail("MCU coefficient aliases remain unchanged");
     }
   }
@@ -261,7 +261,7 @@ function ignored_cancel(): test.TestOutcome {
       return Ok(());
     },
   );
-  return test.assert_true(match (result) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false });
+  return test.assert_true(match result { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false });
 }
 
 function main(): i32 {

@@ -18,12 +18,12 @@ function text_of(b: u8[]): string {
 
 function main(): i32 {
   let av = args();
-  if (av.len() < 3) {
+  if av.len() < 3 {
     eprint("usage: pkg_fuzz_run toml|lock|index|archive FILE");
     return 2;
   }
   let raw: u8[] = [];
-  match (read_file_bytes(av[2])) {
+  match read_file_bytes(av[2]) {
     Ok(b) => {
       raw = b;
     },
@@ -32,14 +32,14 @@ function main(): i32 {
       return 2;
     }
   }
-  if (av[1] == "toml") {
+  if av[1] == "toml" {
     let m = fern_toml.parse(text_of(raw));
     let d = fern_toml.diagnostic(av[2], m);
     print("toml deps " + util.i32_to_string(m.deps.len()) + " members " + util.i32_to_string(m.members.len()) + " diagnostic " + util.i32_to_string(d.len()));
     return 0;
   }
-  if (av[1] == "lock") {
-    match (fern_toml.parse_lock(text_of(raw))) {
+  if av[1] == "lock" {
+    match fern_toml.parse_lock(text_of(raw)) {
       Ok(l) => {
         print("lock entries " + util.i32_to_string(l.entries.len()));
       },
@@ -49,8 +49,8 @@ function main(): i32 {
     }
     return 0;
   }
-  if (av[1] == "index") {
-    match (mvs.parse_index(text_of(raw))) {
+  if av[1] == "index" {
+    match mvs.parse_index(text_of(raw)) {
       Ok(_) => {
         print("index ok");
       },
@@ -60,9 +60,9 @@ function main(): i32 {
     }
     return 0;
   }
-  if (av[1] == "archive") {
+  if av[1] == "archive" {
     let err = pkgarchive.unpack_into(util.dir_of(av[2]) + "/unpacked", raw);
-    if (err.len() == 0) {
+    if err.len() == 0 {
       print("archive ok");
     } else {
       print("archive refused " + util.i32_to_string(err.len()));

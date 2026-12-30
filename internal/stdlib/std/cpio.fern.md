@@ -202,16 +202,16 @@ pub function clean(path: string): string {
   let b = path.as_bytes();
   let i = 0;
   let more = true;
-  while (more) {
-    if (i + 1 < b.len() && b[i] == 46 as u8 && b[i + 1] == 47 as u8) {
+  while more {
+    if i + 1 < b.len() && b[i] == 46 as u8 && b[i + 1] == 47 as u8 {
       i += 2;
-    } else if (i < b.len() && b[i] == 47 as u8) {
+    } else if i < b.len() && b[i] == 47 as u8 {
       i += 1;
     } else {
       more = false;
     }
   }
-  if (i == 0) {
+  if i == 0 {
     return path;
   }
   // The prefixes are ASCII, so the rest is UTF-8 too.
@@ -225,7 +225,7 @@ pub function clean(path: string): string {
 pub function (a: Archive) find(path: string): Option[Entry] {
   let want = clean(path);
   for e in a.entries {
-    if (clean(e.name) == want) {
+    if clean(e.name) == want {
       return Some(e);
     }
   }
@@ -235,12 +235,12 @@ pub function (a: Archive) find(path: string): Option[Entry] {
 // The entries directly in the directory `dir`.
 pub function (a: Archive) children(dir: string): Entry[] {
   let want = clean(dir);
-  while (want.ends_with("/")) {
+  while want.ends_with("/") {
     want = slice_unchecked(want, 0, want.len() - 1) + "";
   }
   let out: Entry[] = [];
   for e in a.entries {
-    if (parent(clean(e.name)) == want && clean(e.name) != want) {
+    if parent(clean(e.name)) == want && clean(e.name) != want {
       out = out.append(e);
     }
   }
@@ -251,8 +251,8 @@ pub function (a: Archive) children(dir: string): Entry[] {
 function parent(path: string): string {
   let b = path.as_bytes();
   let i = b.len() - 1;
-  while (i >= 0) {
-    if (b[i] == 47 as u8) {
+  while i >= 0 {
+    if b[i] == 47 as u8 {
       return slice_unchecked(path, 0, i) + "";
     }
     i -= 1;
@@ -271,7 +271,7 @@ pub function (a: Archive) file(path: string): Option[u8[]] {
   let Some(e) = a.find(path) else {
     return None;
   };
-  if (!e.is_file()) {
+  if !e.is_file() {
     return None;
   }
   return Some(a.read(e));
@@ -306,9 +306,9 @@ function put_item(own out: u8[], inode: u32, item: Item): u8[] {
 // The 8 lowercase hexadecimal digits of v.
 function put_hex8(own out: u8[], v: u32): u8[] {
   let shift = 28;
-  while (shift >= 0) {
+  while shift >= 0 {
     let d = (v >> shift as u32 & 15 as u32) as u8;
-    if (d < 10 as u8) {
+    if d < 10 as u8 {
       out = out.append(48 as u8 + d);
     } else {
       out = out.append(87 as u8 + d);
@@ -319,7 +319,7 @@ function put_hex8(own out: u8[], v: u32): u8[] {
 }
 
 function pad4(own out: u8[]): u8[] {
-  while (out.len() % 4 != 0) {
+  while out.len() % 4 != 0 {
     out = out.append(0 as u8);
   }
   return out;
@@ -333,9 +333,9 @@ function pad4(own out: u8[]): u8[] {
 pub function parse(bytes: u8[]): Result[Archive, CpioError] {
   let entries: Entry[] = [];
   let at = 0;
-  while (true) {
+  while true {
     let (e, next) = entry(bytes, at)?;
-    if (e.name == TRAILER) {
+    if e.name == TRAILER {
       return Ok(Archive { bytes: bytes, entries: entries });
     }
     entries = entries.append(e);
@@ -349,11 +349,11 @@ function entry(b: u8[], at: i32): Result[(Entry, i32), CpioError] {
   let size = field(b, at, 6)?;
   let name = entry_name(b, at)?;
   let start = align4(at + HEADER_BYTES + name.len() + 1);
-  if (start > b.len() || size > (b.len() - start) as u32) {
+  if start > b.len() || size > (b.len() - start) as u32 {
     return Err(CpioError { offset: at + 6 + 6 * 8, reason: "the file ends past the bytes" });
   }
   let e = fields(b, at, name, start, size as i32)?;
-  if (crc) {
+  if crc {
     let checked = check_sum(b, at, e)?;
   }
   return Ok((e, align4(start + e.size)));
@@ -361,7 +361,7 @@ function entry(b: u8[], at: i32): Result[(Entry, i32), CpioError] {
 
 // Checks the checksum of a regular file of the 070702 format.
 function check_sum(b: u8[], at: i32, e: Entry): Result[Entry, CpioError] {
-  if (e.is_file() && sum(b, e.start, e.start + e.size) != field(b, at, 12)?) {
+  if e.is_file() && sum(b, e.start, e.start + e.size) != field(b, at, 12)? {
     return Err(CpioError { offset: at + 6 + 12 * 8, reason: "the checksum does not match the file" });
   }
   return Ok(e);
@@ -369,16 +369,16 @@ function check_sum(b: u8[], at: i32, e: Entry): Result[Entry, CpioError] {
 
 // Checks that a whole header starts at `at`. True for the 070702 format.
 function header(b: u8[], at: i32): Result[bool, CpioError] {
-  if (at >= b.len()) {
+  if at >= b.len() {
     return Err(CpioError { offset: at, reason: "the archive has no trailer" });
   }
-  if (at > b.len() - HEADER_BYTES) {
+  if at > b.len() - HEADER_BYTES {
     return Err(CpioError { offset: at, reason: "the bytes end inside a header" });
   }
-  if (magic(b, at, "070701")) {
+  if magic(b, at, "070701") {
     return Ok(false);
   }
-  if (magic(b, at, "070702")) {
+  if magic(b, at, "070702") {
     return Ok(true);
   }
   return Err(CpioError { offset: at, reason: "the magic is not 070701 or 070702" });
@@ -388,17 +388,17 @@ function header(b: u8[], at: i32): Result[bool, CpioError] {
 function entry_name(b: u8[], at: i32): Result[string, CpioError] {
   let size = field(b, at, 11)?;
   let name_at = at + HEADER_BYTES;
-  if (size == 0 as u32 || size > (b.len() - name_at) as u32) {
+  if size == 0 as u32 || size > (b.len() - name_at) as u32 {
     return Err(CpioError { offset: at + 6 + 11 * 8, reason: "the name ends past the bytes" });
   }
   let end = name_at + size as i32 - 1;
-  if (b[end] != 0 as u8) {
+  if b[end] != 0 as u8 {
     return Err(CpioError { offset: end, reason: "the name does not end with a NUL" });
   }
   let Ok(name) = utf8.from_bytes(b[name_at:end]) else {
     return Err(CpioError { offset: name_at, reason: "the name is not UTF-8" });
   };
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return Err(CpioError { offset: name_at, reason: "the name is empty" });
   }
   return Ok(name);
@@ -421,7 +421,7 @@ function fields(b: u8[], at: i32, name: string, start: i32, size: i32): Result[E
 function magic(b: u8[], at: i32, want: string): bool {
   let w = want.as_bytes();
   for i in 0..w.len() {
-    if (b[at + i] != w[i]) {
+    if b[at + i] != w[i] {
       return false;
     }
   }
@@ -443,13 +443,13 @@ function field(b: u8[], at: i32, index: i32): Result[u32, CpioError] {
 
 function hex_digit(c: u8): Option[u32] {
   let x = c as u32;
-  if (x >= 48 as u32 && x <= 57 as u32) {
+  if x >= 48 as u32 && x <= 57 as u32 {
     return Some(x - 48 as u32);
   }
-  if (x >= 97 as u32 && x <= 102 as u32) {
+  if x >= 97 as u32 && x <= 102 as u32 {
     return Some(x - 87 as u32);
   }
-  if (x >= 65 as u32 && x <= 70 as u32) {
+  if x >= 65 as u32 && x <= 70 as u32 {
     return Some(x - 55 as u32);
   }
   return None;

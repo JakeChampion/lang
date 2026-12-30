@@ -6,40 +6,40 @@ function apple(year: i64): string {
 }
 
 function test_apple_pads_the_year(): test.TestOutcome {
-  if (apple(1i64) != "0001") {
+  if apple(1i64) != "0001" {
     return test.fail("1: " + apple(1i64));
   }
-  if (apple(0i64) != "0000") {
+  if apple(0i64) != "0000" {
     return test.fail("0: " + apple(0i64));
   }
-  if (apple(2024i64) != "2024") {
+  if apple(2024i64) != "2024" {
     return test.fail("2024: " + apple(2024i64));
   }
-  if (apple(12345i64) != "12345") {
+  if apple(12345i64) != "12345" {
     return test.fail("12345: " + apple(12345i64));
   }
   return test.assert_eq(apple(2147485547i64), "2147485547");
 }
 
 function test_apple_negative_years(): test.TestOutcome {
-  if (apple(0i64 - 5i64) != "-005") {
+  if apple(0i64 - 5i64) != "-005" {
     return test.fail("-5: " + apple(0i64 - 5i64));
   }
   return test.assert_eq(apple(0i64 - 150i64), "-150");
 }
 
 function test_apple_century(): test.TestOutcome {
-  if (timefmt.apple_yconv(124i64, false) != "20") {
+  if timefmt.apple_yconv(124i64, false) != "20" {
     return test.fail("2024");
   }
   return test.assert_eq(timefmt.apple_yconv(5i64 - 1900i64, false), "00");
 }
 
 function test_glibc_year(): test.TestOutcome {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return test.assert_eq(timefmt.c_year(1i64), "0001");
   }
-  if (timefmt.c_year(1i64) != "1") {
+  if timefmt.c_year(1i64) != "1" {
     return test.fail("1");
   }
   return test.assert_eq(timefmt.c_year(2147485547i64), "-2147481749");

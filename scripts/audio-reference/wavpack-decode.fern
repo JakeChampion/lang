@@ -6,7 +6,7 @@ import "std/i64";
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     eprint("usage: wavpack-decode INPUT.wv OUTPUT.s32le");
     return 1;
   }
@@ -14,22 +14,22 @@ function main(): i32 {
     return 2;
   };
   let limits = wavpack.default_limits();
-  let index = match (wavpack.inspect(input, limits)) { Ok(value) => value, Err(e) => { eprint(e.message()); return 3; } };
+  let index = match wavpack.inspect(input, limits) { Ok(value) => value, Err(e) => { eprint(e.message()); return 3; } };
   let info = index.information();
-  if (info.total_frames > limits.audio.max_samples as i64 / (info.format.channels as i64)) {
+  if info.total_frames > limits.audio.max_samples as i64 / (info.format.channels as i64) {
     return 4;
   }
   let reader = wavpack.reader(index);
   let buffer: i32[] = [];
   let raw: u8[] = [];
-  while (true) {
-    let (next, frame) = match (reader.read(input, buffer)) { Ok(value) => value, Err(e) => { eprint(e.message()); return 5; } };
+  while true {
+    let (next, frame) = match reader.read(input, buffer) { Ok(value) => value, Err(e) => { eprint(e.message()); return 5; } };
     reader = next;
     for i in 0..frame.frames * frame.info.format.channels {
       raw = wire.put_le(raw, frame.samples[i] as u64, 4);
     }
     buffer = frame.samples;
-    if (frame.frames == 0) {
+    if frame.frames == 0 {
       break;
     }
   }

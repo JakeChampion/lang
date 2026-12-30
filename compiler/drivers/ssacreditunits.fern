@@ -7,7 +7,7 @@ import "../physicalbody";
 import "./ssacredithelperorigins" as helpers;
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
@@ -20,9 +20,9 @@ function parts(g: ircore.Gated): ast.Module[] {
   let empty = ast.Module { ...g.im, funcs: [], structs: [] };
   let out = [ast.Module { ...empty, structs: g.im.structs }, empty, empty, empty];
   for fd in g.im.funcs {
-    if (fd.name == "first") {
+    if fd.name == "first" {
       out = out.with(2, ast.Module { ...out[2], funcs: [fd] });
-    } else if (fd.name == "main" || fd.name == "keyed") {
+    } else if fd.name == "main" || fd.name == "keyed" {
       out = out.with(1, ast.Module { ...out[1], funcs: out[1].funcs.append(fd) });
     }
   }
@@ -33,9 +33,9 @@ function declarations(u: ircore.Units, k: i32): i32 {
   let rows = u.physical[k].rows;
   let i = 0;
   for fd in u.mods[k].funcs {
-    let expected = if (fd.name == "first" || fd.name == "loose") { 2 } else { if (fd.name == "drop") { 0 } else { 1 } };
+    let expected = if fd.name == "first" || fd.name == "loose" { 2 } else { if fd.name == "drop" { 0 } else { 1 } };
     require(k == expected, 177);
-    let symbol = if (fd.name == "drop") { "Token.drop" } else { fd.name };
+    let symbol = if fd.name == "drop" { "Token.drop" } else { fd.name };
     require(rows[i].symbol == symbol && rows[i].producer == 0, 178);
     require(u.caches[k][i].name == fd.name, 179);
     i += 1;
@@ -45,9 +45,9 @@ function declarations(u: ircore.Units, k: i32): i32 {
 
 function tail(g: ircore.Gated, u: ircore.Units, k: i32, start: i32): i32 {
   let i = start;
-  if (k == 1) {
+  if k == 1 {
     let at = g.im.funcs.len();
-    while (at < g.cache.len()) {
+    while at < g.cache.len() {
       require(same(u.physical[k].rows[i], g.physical.rows[at]) && u.caches[k][i].name == g.cache[at].name, 180);
       at += 1;
       i += 1;
@@ -92,7 +92,7 @@ function run_target(target: string): () {
   let tiny = ircore.Gated { ...g, cache: ircore.inline_tiny_leaves(g.im, g.cache, d.sub.physical_lent) };
   require(tiny.cache.len() == g.physical.rows.len(), 183);
   selected(tiny, ircore.split_units(tiny, parts(g), 1));
-  let bare = match (ircore.gate(g.im, ircore.Sub { ...d.sub, physical_origins: physicalbody.no_origins() })) { Some(g) => g, None => { exit(184); } };
+  let bare = match ircore.gate(g.im, ircore.Sub { ...d.sub, physical_origins: physicalbody.no_origins() }) { Some(g) => g, None => { exit(184); } };
   require(bare.cache.len() == g.cache.len() && bare.physical.producers.len() == 0, 184);
   for row in bare.physical.rows {
     require(row.producer == -1 && row.symbol == "", 185);

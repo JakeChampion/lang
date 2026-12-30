@@ -7,7 +7,7 @@ import "std/result";
 import "std/option";
 
 pub function read_optional(path: string): Result[Option[u8[]], string] {
-  return match (read_file_bytes(path)) {
+  return match read_file_bytes(path) {
     Ok(bytes) => Ok(Some(bytes)),
     Err(NotFound(_)) => Ok(None),
     Err(e) => Err(e.message()),
@@ -23,17 +23,17 @@ function has_peers(dir: string): Result[bool, string] {
 
 function legacy(keys: string, old: string): Result[u8[], string] {
   if let Some(seed) = read_optional(keys + "/identity")? {
-    if (seed.len() == 32) {
+    if seed.len() == 32 {
       return Ok(seed);
     }
   }
-  if (old != "" && old != keys) {
+  if old != "" && old != keys {
     if let Some(seed) = read_optional(old + "/identity")? {
-      if (seed.len() == 32) {
+      if seed.len() == 32 {
         return Ok(seed);
       }
     }
-    if (has_peers(old)?) {
+    if has_peers(old)? {
       return Err("identity missing for the known phones");
     }
   }
@@ -63,7 +63,7 @@ pub function commit(path: string, bytes: [u8]): Result[(), string] {
 }
 
 pub function remove_plain(dir: string, name: string): Result[(), string] {
-  return match (remove_file(dir + "/" + name)) {
+  return match remove_file(dir + "/" + name) {
     Ok(_) => sync_dir(dir),
     Err(NotFound(_)) => Ok(()),
     Err(e) => Err(e.message()),
@@ -75,13 +75,13 @@ function load_seed(keys: string, old: string, has_key: () => Result[bool, string
   if let Some(envelope) = read_optional(path)? {
     return open(envelope);
   }
-  if (has_key()? || has_peers(keys)? || read_optional(keys + "/peers.sealed")?.is_some()) {
+  if has_key()? || has_peers(keys)? || read_optional(keys + "/peers.sealed")?.is_some() {
     return Err("sealed identity is missing");
   }
   let seed = legacy(keys, old)?;
   let sealed = seal(seed)?;
   let verified = open(sealed)?;
-  if (!crypto.consteq(verified, seed)) {
+  if !crypto.consteq(verified, seed) {
     return Err("sealed identity does not match the original");
   }
   commit(path, sealed)?;
@@ -89,18 +89,18 @@ function load_seed(keys: string, old: string, has_key: () => Result[bool, string
 }
 
 pub function load(keys: string, old: string, has_key: () => Result[bool, string], seal: (u8[]) => Result[u8[], string], open: (u8[]) => Result[u8[], string]): Result[u8[], string] {
-  if (keys == "") {
+  if keys == "" {
     return Err("no identity storage directory");
   }
   let seed = load_seed(keys, old, has_key, seal, open)?;
-  if (seed.len() != 32) {
+  if seed.len() != 32 {
     return Err("invalid sealed identity");
   }
   // Repeat cleanup after an interrupted upgrade. Sync before unlinking in
   // case the previous run stopped between the rename and directory fsync.
   sync_dir(keys)?;
   remove_plain(keys, "identity")?;
-  if (old != "" && old != keys) {
+  if old != "" && old != keys {
     remove_plain(old, "identity")?;
   }
   return Ok(seed);

@@ -116,7 +116,7 @@ function valid_limits(limits: Limits): bool {
 }
 
 pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
-  if (!valid_limits(limits)) {
+  if !valid_limits(limits) {
     return Err(pcm.Limit);
   }
   return Ok(Decoder { control: Control { limits: limits, links: 0 }, container: ogg.decoder(limits.ogg)?, link: None, queue: None, index: 0 });
@@ -124,7 +124,7 @@ pub function decoder(limits: Limits): Result[Decoder, pcm.AudioError] {
 
 function incomplete(container: ogg.Decoder, serial: u32): bool {
   for stream in container.streams {
-    if (stream.serial == serial) {
+    if stream.serial == serial {
       return stream.incomplete;
     }
   }
@@ -142,13 +142,13 @@ function gain(value: i32): f32 {
 }
 
 function begin(control: Control, own container: ogg.Decoder, page: ogg.Page): Result[(Decoder, Option[Event]), pcm.AudioError] {
-  if (page.packets.len() == 0 || !wire.tag(page.packets[0].bytes, 0, "OpusHead")) {
+  if page.packets.len() == 0 || !wire.tag(page.packets[0].bytes, 0, "OpusHead") {
     return Ok((Decoder { control: control, container: container, link: None, queue: None, index: 0 }, None));
   }
-  if (!head_page(page, container)) {
+  if !head_page(page, container) {
     return Err(pcm.Header);
   }
-  if (control.links >= control.limits.max_links) {
+  if control.links >= control.limits.max_links {
     return Err(pcm.Limit);
   }
   let header = headers.inspect(page.packets[0].bytes)?;
@@ -165,19 +165,19 @@ function tag_page(page: ogg.Page, link: Link, container: ogg.Decoder): bool {
 }
 
 function metadata(control: Control, own container: ogg.Decoder, own link: Link, page: ogg.Page): Result[(Decoder, Option[Event]), pcm.AudioError] {
-  if (link.tag_page < 0i64) {
-    if (page.sequence != 1u32) {
+  if link.tag_page < 0i64 {
+    if page.sequence != 1u32 {
       return Err(pcm.Header);
     }
     link = Link { ...link, tag_page: page.offset };
   }
-  if (page.packets.len() == 0) {
-    if (page.granule != -1i64 || !incomplete(container, page.serial)) {
+  if page.packets.len() == 0 {
+    if page.granule != -1i64 || !incomplete(container, page.serial) {
       return Err(pcm.Header);
     }
     return Ok((Decoder { control: control, container: container, link: Some(link), queue: None, index: 0 }, None));
   }
-  if (!tag_page(page, link, container)) {
+  if !tag_page(page, link, container) {
     return Err(pcm.Header);
   }
   let tags = headers.tags(page.packets[0].bytes, control.limits.tags)?;
@@ -188,8 +188,8 @@ function metadata(control: Control, own container: ogg.Decoder, own link: Link, 
 function duration(packets: [ogg.Packet]): Result[i64, pcm.AudioError] {
   let frames = 0i64;
   for encoded in packets {
-    let count = match (packet.sample_count(encoded.bytes, 48000)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
-    if (count <= 0) {
+    let count = match packet.sample_count(encoded.bytes, 48000) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+    if count <= 0 {
       return Err(pcm.Header);
     }
     frames += count as i64;
@@ -198,11 +198,11 @@ function duration(packets: [ogg.Packet]): Result[i64, pcm.AudioError] {
 }
 
 function audio_page(control: Control, own container: ogg.Decoder, own link: Link, own page: ogg.Page): Result[(Decoder, Option[Event]), pcm.AudioError] {
-  if (page.packets.len() == 0) {
-    if (page.granule != -1i64) {
+  if page.packets.len() == 0 {
+    if page.granule != -1i64 {
       return Err(pcm.Header);
     }
-    if (!page.eos) {
+    if !page.eos {
       return Ok((Decoder { control: control, container: container, link: Some(link), queue: None, index: 0 }, None));
     }
   } else {
@@ -213,15 +213,15 @@ function audio_page(control: Control, own container: ogg.Decoder, own link: Link
 
 function accept(own d: Decoder, own page: ogg.Page): Result[(Decoder, Option[Event]), pcm.AudioError] {
   let Decoder { control, container, link, queue, index } = d;
-  match (link) {
+  match link {
     None => {
       return begin(control, container, page);
     },
     Some(selected) => {
-      if (selected.info.serial != page.serial) {
+      if selected.info.serial != page.serial {
         return Ok((Decoder { control: control, container: container, link: Some(selected), queue: None, index: 0 }, None));
       }
-      if (selected.stage == 0) {
+      if selected.stage == 0 {
         return metadata(control, container, selected, page);
       }
       return audio_page(control, container, selected, page);
@@ -231,7 +231,7 @@ function accept(own d: Decoder, own page: ogg.Page): Result[(Decoder, Option[Eve
 
 function amplified(value: f32, scale: f32): Result[f32, pcm.AudioError] {
   let output = value * scale;
-  if (!output.is_finite()) {
+  if !output.is_finite() {
     return Err(pcm.Sample);
   }
   return Ok(output);
@@ -240,8 +240,8 @@ function amplified(value: f32, scale: f32): Result[f32, pcm.AudioError] {
 function clipped(own input: f32[], range: timing.Range, channels: i32, scale: f32): Result[f32[], pcm.AudioError] {
   let start = range.start * channels;
   let end = range.end * channels;
-  if (start == 0 && end == input.len()) {
-    if (scale != 1.0f32) {
+  if start == 0 && end == input.len() {
+    if scale != 1.0f32 {
       for i in 0..input.len() {
         input = input.with(i, amplified(input[i], scale)?);
       }
@@ -274,14 +274,14 @@ function drain(own d: Decoder): Result[(Decoder, Option[Event]), pcm.AudioError]
   let Some(selected) = link else {
     return Err(pcm.Header);
   };
-  if (index < page.packets.len()) {
+  if index < page.packets.len() {
     return decoded(control, container, selected, page, index);
   }
-  if (!page.eos) {
+  if !page.eos {
     return Ok((Decoder { control: control, container: container, link: Some(selected), queue: None, index: 0 }, None));
   }
   let frames = timing.finish(selected.time)?;
-  let initial = match (selected.time.initial) { Some(value) => value, None => 0i64 };
+  let initial = match selected.time.initial { Some(value) => value, None => 0i64 };
   let summary = Summary { info: selected.info, frames: frames, initial_granule: initial };
   return Ok((Decoder { control: control, container: container, link: None, queue: None, index: 0 }, Some(End(summary))));
 }
@@ -301,7 +301,7 @@ function read_page(own d: Decoder, input: [u8]): Result[(Decoder, i32, Option[Ev
   let Decoder { control, container, link, queue, index } = d;
   let (next_container, used, page) = container.feed(input)?;
   let next = Decoder { control: control, container: next_container, link: link, queue: None, index: 0 };
-  match (page) {
+  match page {
     None => {
       return Ok((next, used, None));
     },
@@ -320,7 +320,7 @@ pub function (d: Decoder) finish(): Result[(), pcm.AudioError] {
   if let Some(_) = d.link {
     return Err(pcm.Truncated);
   }
-  if (d.control.links == 0) {
+  if d.control.links == 0 {
     return Err(pcm.Header);
   }
   return Ok(());
@@ -345,7 +345,7 @@ pub function default_seek_limits(): SeekLimits {
 }
 
 function index_event(own event: Option[Event]): Result[IndexEvent, pcm.AudioError] {
-  match (event) {
+  match event {
     None => {
       return Ok(IndexWait);
     },
@@ -365,11 +365,11 @@ function index_event(own event: Option[Event]): Result[IndexEvent, pcm.AudioErro
 }
 
 function indexed_packet(encoded: ogg.Packet, link: Link, limits: Limits): Result[IndexedPacket, pcm.AudioError] {
-  if (encoded.bytes.len() > limits.audio.max_input_bytes) {
+  if encoded.bytes.len() > limits.audio.max_input_bytes {
     return Err(pcm.Limit);
   }
-  let count = match (packet.sample_count(encoded.bytes, 48000)) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
-  if (count * link.info.header.channels > limits.audio.max_samples) {
+  let count = match packet.sample_count(encoded.bytes, 48000) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
+  if count * link.info.header.channels > limits.audio.max_samples {
     return Err(pcm.Limit);
   }
   let location = packets.Location { offset: encoded.offset as i32, page_offset: encoded.page_offset as i32, bytes: encoded.bytes.len() };
@@ -384,7 +384,7 @@ function index_drain(own d: Decoder): Result[(Decoder, i32, IndexEvent), pcm.Aud
   let Some(selected) = link else {
     return Err(pcm.Header);
   };
-  if (index >= page.packets.len()) {
+  if index >= page.packets.len() {
     let (next, event) = drain(Decoder { control: control, container: container, link: Some(selected), queue: Some(page), index: index })?;
     return Ok((next, 0, index_event(event)?));
   }
@@ -405,17 +405,17 @@ function index_step(own d: Decoder, input: [u8]): Result[(Decoder, i32, IndexEve
 // The index after one event. `end` is the end of the scanned bytes, which
 // is the end of the page that completes the packet of the event.
 function append_index(own index: SeekIndex, own event: IndexEvent, end: i32): Result[SeekIndex, pcm.AudioError] {
-  match (event) {
+  match event {
     IndexBegin(info) => {
       let track = SeekTrack { info: info, first: index.positions.len(), packets: 0, frames: -1i64, initial_granule: 0i64 };
       return Ok(SeekIndex { ...index, tracks: index.tracks.append(track) });
     },
     IndexPacket(value) => {
-      if (index.positions.len() >= index.limits.max_packets) {
+      if index.positions.len() >= index.limits.max_packets {
         return Err(pcm.Limit);
       }
       let at = value.location;
-      if (end < at.offset + at.bytes) {
+      if end < at.offset + at.bytes {
         return Err(pcm.Header);
       }
       return Ok(SeekIndex { ...index, locations: index.locations.append(at.offset).append(at.page_offset).append(at.bytes), positions: index.positions.append(value.position), durations: index.durations.append(value.frames), ends: index.ends.append(end) });
@@ -439,7 +439,7 @@ function valid_seek_limits(size: i32, limits: SeekLimits): bool {
 }
 
 function index_finished(event: IndexEvent, used: i32, at: i32, total: i32): bool {
-  return used == 0 && at == total && match (event) { IndexWait => true, _ => false };
+  return used == 0 && at == total && match event { IndexWait => true, _ => false };
 }
 
 function seek_index(size: i32, limits: SeekLimits): SeekIndex {
@@ -447,19 +447,19 @@ function seek_index(size: i32, limits: SeekLimits): SeekIndex {
 }
 
 pub function inspect_seek(input: [u8], limits: SeekLimits): Result[SeekIndex, pcm.AudioError] {
-  if (!valid_seek_limits(input.len(), limits)) {
+  if !valid_seek_limits(input.len(), limits) {
     return Err(pcm.Limit);
   }
   let state = decoder(limits.file)?;
   let index = seek_index(input.len(), limits);
   let at = 0;
-  while (true) {
+  while true {
     let (next, used, event) = index_step(state, input[at:])?;
     state = next;
     at += used;
     let finished = index_finished(event, used, at, input.len());
     index = append_index(index, event, at)?;
-    if (finished) {
+    if finished {
       break;
     }
   }
@@ -472,12 +472,12 @@ pub function inspect_seek(input: [u8], limits: SeekLimits): Result[SeekIndex, pc
 // least one before the end of the file. The read goes once through the
 // file.
 pub function inspect_seek_with(size: i64, read: (i64, i32) => Result[u8[], IoError], limits: SeekLimits): Result[SeekIndex, source.ReadError] {
-  if (size < 0i64 || size > limits.max_input_bytes as i64 || !valid_seek_limits(size as i32, limits)) {
+  if size < 0i64 || size > limits.max_input_bytes as i64 || !valid_seek_limits(size as i32, limits) {
     return Err(source.ReadAudio(pcm.Limit));
   }
   let n = size as i32;
   let scan = Scan { state: audio_result(decoder(limits.file))?, index: seek_index(n, limits), chunk: Chunk { bytes: [], base: 0, at: 0 }, done: false };
-  while (!scan.done) {
+  while !scan.done {
     scan = scan_step(scan, read, n)?;
   }
   let Scan { state, index, chunk, done } = scan;
@@ -493,14 +493,14 @@ struct Scan { state: Decoder, index: SeekIndex, chunk: Chunk, done: bool }
 function scan_step(own s: Scan, read: (i64, i32) => Result[u8[], IoError], n: i32): Result[Scan, source.ReadError] {
   let Scan { state, index, chunk, done } = s;
   let c = refilled(chunk, read, n)?;
-  let reads = match (state.queue) { None => true, _ => false };
+  let reads = match state.queue { None => true, _ => false };
   let (next, used, event) = audio_result(index_step(state, c.bytes[c.at:]))?;
   let at = c.base + c.at + used;
   let finished = index_finished(event, used, at, n);
   let waiting = wants_bytes(reads, used, event);
   let grown = audio_result(append_index(index, event, at))?;
   let moved = Chunk { ...c, at: c.at + used };
-  if (waiting && !finished) {
+  if waiting && !finished {
     moved = extended(moved, read, n)?;
   }
   return Ok(Scan { state: next, index: grown, chunk: moved, done: finished });
@@ -509,7 +509,7 @@ function scan_step(own s: Scan, read: (i64, i32) => Result[u8[], IoError], n: i3
 // Whether a step that read a page took no bytes and gave no event: the
 // page goes on past the bytes that the step had.
 function wants_bytes(reads: bool, used: i32, event: IndexEvent): bool {
-  return reads && used == 0 && match (event) { IndexWait => true, _ => false };
+  return reads && used == 0 && match event { IndexWait => true, _ => false };
 }
 
 // The bytes of a file from the byte `base`, with the first `at` of them
@@ -519,7 +519,7 @@ struct Chunk { bytes: u8[], base: i32, at: i32 }
 // The next bytes of the file when `c` has no more, and `c` itself when it
 // has some or the file ends.
 function refilled(own c: Chunk, read: (i64, i32) => Result[u8[], IoError], n: i32): Result[Chunk, source.ReadError] {
-  if (c.at < c.bytes.len() || c.base + c.at >= n) {
+  if c.at < c.bytes.len() || c.base + c.at >= n {
     return Ok(c);
   }
   let base = c.base + c.at;
@@ -538,14 +538,14 @@ function extended(own c: Chunk, read: (i64, i32) => Result[u8[], IoError], n: i3
 // At most SEEK_CHUNK bytes of the file from `at`, and at least one.
 function read_more(read: (i64, i32) => Result[u8[], IoError], at: i32, n: i32): Result[u8[], source.ReadError] {
   let count = SEEK_CHUNK.min(n - at);
-  if (count <= 0) {
+  if count <= 0 {
     return Err(source.ReadAudio(pcm.Header));
   }
-  let bytes = match (read(at as i64, count)) { Ok(value) => value, Err(error) => { return Err(source.ReadIo(error)); } };
-  if (bytes.len() > count) {
+  let bytes = match read(at as i64, count) { Ok(value) => value, Err(error) => { return Err(source.ReadIo(error)); } };
+  if bytes.len() > count {
     return Err(source.ReadSize);
   }
-  if (bytes.len() == 0) {
+  if bytes.len() == 0 {
     return Err(source.ReadAudio(pcm.Header));
   }
   return Ok(bytes);
@@ -555,7 +555,7 @@ function read_more(read: (i64, i32) => Result[u8[], IoError], at: i32, n: i32): 
 const SEEK_CHUNK: i32 = 65536;
 
 function audio_result[T](own value: Result[T, pcm.AudioError]): Result[T, source.ReadError] {
-  return match (value) { Ok(v) => Ok(v), Err(error) => Err(source.ReadAudio(error)) };
+  return match value { Ok(v) => Ok(v), Err(error) => Err(source.ReadAudio(error)) };
 }
 
 pub function seek_reader(own index: SeekIndex): SeekCursor {
@@ -566,28 +566,28 @@ pub function seek_reader(own index: SeekIndex): SeekCursor {
 function preroll_packet(index: SeekIndex, track: SeekTrack, target: i64): i32 {
   let low = track.first;
   let high = track.first + track.packets;
-  let start = if (target > index.limits.preroll as i64) { target - index.limits.preroll as i64 } else { 0i64 };
-  while (low < high) {
+  let start = if target > index.limits.preroll as i64 { target - index.limits.preroll as i64 } else { 0i64 };
+  while low < high {
     let middle = low + (high - low) / 2;
-    if (index.positions[middle] <= start) {
+    if index.positions[middle] <= start {
       low = middle + 1;
     } else {
       high = middle;
     }
   }
-  return if (low > track.first) { low - 1 } else { track.first };
+  return if low > track.first { low - 1 } else { track.first };
 }
 
 function seek_to(own cursor: SeekCursor, link: i32, position: i64, exact: bool): Result[SeekCursor, pcm.AudioError] {
-  if (link < 0 || link >= cursor.index.tracks.len() || position < 0i64) {
+  if link < 0 || link >= cursor.index.tracks.len() || position < 0i64 {
     return Err(pcm.Header);
   }
   let track = cursor.index.tracks[link];
-  if (position > track.frames) {
+  if position > track.frames {
     return Err(pcm.Header);
   }
   let target = position + track.info.header.pre_skip as i64;
-  let at = if (position == track.frames) { track.first + track.packets } else if (exact) { track.first } else { preroll_packet(cursor.index, track, target) };
+  let at = if position == track.frames { track.first + track.packets } else if exact { track.first } else { preroll_packet(cursor.index, track, target) };
   return Ok(SeekCursor { ...cursor, codec: None, link: link, packet: at, target: target, scale: gain(track.info.header.output_gain) });
 }
 
@@ -600,7 +600,7 @@ pub function (own cursor: SeekCursor) seek_exact(link: i32, position: i64): Resu
 }
 
 function seek_codec(own value: Option[multistream.Decoder], header: headers.Header, limits: Limits): Result[multistream.Decoder, pcm.AudioError] {
-  match (value) {
+  match value {
     Some(codec) => {
       return Ok(codec);
     },
@@ -613,7 +613,7 @@ function seek_codec(own value: Option[multistream.Decoder], header: headers.Head
 
 function seek_packet(own codec: multistream.Decoder, input: [u8], base: i32, place: packets.Location, track: SeekTrack, limits: Limits): Result[(multistream.Decoder, multistream.Audio), pcm.AudioError] {
   let location = packets.Location { offset: place.offset - base, page_offset: place.page_offset - base, bytes: place.bytes };
-  if (packets.contiguous(input, location)?) {
+  if packets.contiguous(input, location)? {
     return codec.decode(input[location.offset:location.offset + location.bytes]);
   }
   let encoded = packets.read(input, location, track.info.serial, limits.audio.max_input_bytes)?;
@@ -622,7 +622,7 @@ function seek_packet(own codec: multistream.Decoder, input: [u8], base: i32, pla
 
 function seek_next_link(own cursor: SeekCursor): SeekCursor {
   let next = cursor.link + 1;
-  if (next == cursor.index.tracks.len()) {
+  if next == cursor.index.tracks.len() {
     return SeekCursor { ...cursor, codec: None, link: next };
   }
   let track = cursor.index.tracks[next];
@@ -648,16 +648,16 @@ function seek_step(own cursor: SeekCursor, input: [u8], base: i32, track: SeekTr
   let location = seek_location(index, at);
   let state = seek_codec(codec, track.info.header, index.limits.file)?;
   let (next, audio) = seek_packet(state, input, base, location, track, index.limits.file)?;
-  if (audio.frames != index.durations[at]) {
+  if audio.frames != index.durations[at] {
     return Err(pcm.Header);
   }
   let begin = index.positions[at];
-  let start = if (target > begin) { target } else { begin };
+  let start = if target > begin { target } else { begin };
   let raw_end = begin + audio.frames as i64;
   let limit = track.frames + track.info.header.pre_skip as i64;
-  let end = if (raw_end > limit) { limit } else { raw_end };
+  let end = if raw_end > limit { limit } else { raw_end };
   let next_cursor = SeekCursor { index: index, codec: Some(next), link: link, packet: at + 1, target: target, scale: scale };
-  if (start < end) {
+  if start < end {
     return Ok((next_cursor, Some(seek_audio(audio, track, location, begin, start, end, scale)?)));
   }
   return Ok((next_cursor, None));
@@ -671,11 +671,11 @@ function seek_link_ended(cursor: SeekCursor, track: SeekTrack): bool {
 // The bytes of the file that the next step reads, as an offset and a
 // count. A count of 0 means that the step reads no bytes.
 pub function (cursor: SeekCursor) want(): (i64, i32) {
-  if (cursor.link >= cursor.index.tracks.len()) {
+  if cursor.link >= cursor.index.tracks.len() {
     return (0i64, 0);
   }
   let track = cursor.index.tracks[cursor.link];
-  if (seek_link_ended(cursor, track)) {
+  if seek_link_ended(cursor, track) {
     return (0i64, 0);
   }
   let from = seek_location(cursor.index, cursor.packet).page_offset;
@@ -683,7 +683,7 @@ pub function (cursor: SeekCursor) want(): (i64, i32) {
 }
 
 pub function (own cursor: SeekCursor) step(input: [u8]): Result[(SeekCursor, SeekEvent), pcm.AudioError] {
-  if (input.len() != cursor.index.input_bytes) {
+  if input.len() != cursor.index.input_bytes {
     return Err(pcm.Header);
   }
   return cursor.step_view(input, 0i64);
@@ -693,25 +693,25 @@ pub function (own cursor: SeekCursor) step(input: [u8]): Result[(SeekCursor, See
 // holds the bytes that `want` gives.
 pub function (own cursor: SeekCursor) step_view(input: [u8], base: i64): Result[(SeekCursor, SeekEvent), pcm.AudioError] {
   let (from, count) = cursor.want();
-  if (base < 0i64 || count > 0 && (base > from || from + count as i64 > base + input.len() as i64)) {
+  if base < 0i64 || count > 0 && (base > from || from + count as i64 > base + input.len() as i64) {
     return Err(pcm.Header);
   }
-  if (cursor.link >= cursor.index.tracks.len()) {
+  if cursor.link >= cursor.index.tracks.len() {
     return Ok((cursor, SeekEnd));
   }
   let track = cursor.index.tracks[cursor.link];
-  if (seek_link_ended(cursor, track)) {
+  if seek_link_ended(cursor, track) {
     return Ok((seek_next_link(cursor), SeekPending));
   }
   let (next, audio) = seek_step(cursor, input, base as i32, track)?;
-  return Ok((next, match (audio) { Some(value) => SeekSamples(value), None => SeekPending }));
+  return Ok((next, match audio { Some(value) => SeekSamples(value), None => SeekPending }));
 }
 
 pub function (own cursor: SeekCursor) next(input: [u8]): Result[(SeekCursor, Option[Audio]), pcm.AudioError] {
-  while (true) {
+  while true {
     let (next, event) = cursor.step(input)?;
     cursor = next;
-    match (event) {
+    match event {
       SeekSamples(audio) => {
         return Ok((cursor, Some(audio)));
       },

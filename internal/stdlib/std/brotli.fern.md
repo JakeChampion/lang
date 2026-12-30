@@ -81,7 +81,7 @@ impl error.Error for BrotliError {}
 impl cmp.Display for BrotliError {}
 
 pub function (e: BrotliError) message(): string {
-  match (e) {
+  match e {
     Truncated => {
       return "brotli: truncated";
     },
@@ -106,20 +106,20 @@ Before a meta-block, `__reserve` gives the output room for all of its bytes. `po
 pub function decompress(input: [u8], max_out: i32): Result[u8[], BrotliError] {
   let d = __window(__start(), input);
   let window = d.v;
-  while (!d.failed && !d.last) {
+  while !d.failed && !d.last {
     d = __mb_header(d, input);
-    if (!d.failed && __past(d.pos, d.cnt, input.len())) {
+    if !d.failed && __past(d.pos, d.cnt, input.len()) {
       return Err(Truncated);
     }
-    if (!d.failed && d.out.len() + d.v > max_out) {
+    if !d.failed && d.out.len() + d.v > max_out {
       return Err(TooLarge);
     }
     d = __mb_body(d, input, window, max_out);
   }
-  if (d.failed) {
+  if d.failed {
     return Err(__error(d, input));
   }
-  if (__past(d.pos, d.cnt, input.len())) {
+  if __past(d.pos, d.cnt, input.len()) {
     return Err(Truncated);
   }
   return Ok(d.out);
@@ -135,14 +135,14 @@ function __start(): __D {
 }
 
 function __fail(own d: __D, what: string): __D {
-  if (d.failed) {
+  if d.failed {
     return d;
   }
   return __D { ...d, failed: true, what: what };
 }
 
 function __error(d: __D, input: [u8]): BrotliError {
-  if (__past(d.pos, d.cnt, input.len())) {
+  if __past(d.pos, d.cnt, input.len()) {
     return Truncated;
   }
   return Malformed(d.what);
@@ -155,16 +155,16 @@ function __past(pos: i32, cnt: i32, n: i32): bool {
 }
 
 function __mb_body(own d: __D, input: [u8], window: i32, max_out: i32): __D {
-  if (d.failed || d.v == 0) {
+  if d.failed || d.v == 0 {
     return d;
   }
   let end = d.out.len() + d.v;
   d = __reserve(d, end, max_out);
-  if (d.raw) {
+  if d.raw {
     return __raw(d, input);
   }
   d = __mb_codes(d, input);
-  if (d.failed) {
+  if d.failed {
     return d;
   }
   let m = d.m;
@@ -174,11 +174,11 @@ function __mb_body(own d: __D, input: [u8], window: i32, max_out: i32): __D {
 function __raw(own d: __D, input: [u8]): __D {
   let len = d.v;
   d = __align(d, input);
-  if (d.failed) {
+  if d.failed {
     return d;
   }
   let at = d.pos;
-  if (at + len > input.len()) {
+  if at + len > input.len() {
     return __fail(__D { ...d, pos: at + len }, "truncated");
   }
   let out = d.out;
@@ -196,7 +196,7 @@ const SLACK: i32 = 64;
 // writes 16 bytes at a time, so the room has SLACK bytes more.
 function __reserve(own d: __D, n: i32, limit: i32): __D {
   unsafe {
-    if (n + SLACK <= d.cap) {
+    if n + SLACK <= d.cap {
       return d;
     }
     let want = cmp.max(n, cmp.min(d.cap * 2, limit)) + SLACK;
@@ -210,7 +210,7 @@ function __reserve(own d: __D, n: i32, limit: i32): __D {
 
 function __joined(own out: u8[], more: u8[]): u8[] {
   let i = 0;
-  while (i < more.len()) {
+  while i < more.len() {
     out = out.append(more[i]);
     i += 1;
   }
@@ -233,7 +233,7 @@ struct __Fill { pos: i32, buf: u64, cnt: i32 }
 // check of the eight-byte read.
 @inline
 function __refill(data: [u8], pos: i32, buf: u64, cnt: i32, fast: i32): __Fill {
-  if (pos >= 0 && pos <= fast) {
+  if pos >= 0 && pos <= fast {
     return __Fill { pos: pos + (63 - cnt >> 3), buf: buf | __le64(data, pos) << cnt as u64, cnt: cnt | 56 };
   }
   let t = __tail(data, pos, buf, cnt);
@@ -243,7 +243,7 @@ function __refill(data: [u8], pos: i32, buf: u64, cnt: i32, fast: i32): __Fill {
 // Refills the bit buffer when it holds fewer than `k` bits.
 @inline
 function __ensure(data: [u8], pos: i32, buf: u64, cnt: i32, fast: i32, k: i32): __Fill {
-  if (cnt >= k) {
+  if cnt >= k {
     return __Fill { pos: pos, buf: buf, cnt: cnt };
   }
   return __refill(data, pos, buf, cnt, fast);
@@ -251,8 +251,8 @@ function __ensure(data: [u8], pos: i32, buf: u64, cnt: i32, fast: i32, k: i32): 
 
 function __tail(data: [u8], pos: i32, buf: u64, cnt: i32): __Fill {
   let n = data.len();
-  while (cnt < 56) {
-    if (pos < n) {
+  while cnt < 56 {
+    if pos < n {
       buf = buf | data[pos] as u64 << cnt as u64;
     }
     pos += 1;
@@ -268,7 +268,7 @@ function __le64(data: [u8], at: i32): u64 {
 }
 
 function __need(own d: __D, data: [u8]): __D {
-  if (d.cnt >= 32) {
+  if d.cnt >= 32 {
     return d;
   }
   let f = __refill(data, d.pos, d.buf, d.cnt, data.len() - 8);
@@ -294,7 +294,7 @@ function __sym(own d: __D, data: [u8], tab: i32[], at: i32): __D {
 function __align(own d: __D, data: [u8]): __D {
   let pad = d.cnt & 7;
   d = __get(d, data, pad);
-  if (d.v != 0) {
+  if d.v != 0 {
     return __fail(d, "padding");
   }
   return __D { ...d, pos: d.pos - (d.cnt >> 3), buf: 0u64, cnt: 0 };
@@ -310,16 +310,16 @@ function __align(own d: __D, data: [u8]): __D {
 function __window(own d: __D, data: [u8]): __D {
   d = __get(d, data, 1);
   let bits = 16;
-  if (d.v == 1) {
+  if d.v == 1 {
     d = __get(d, data, 3);
     bits = 17 + d.v;
-    if (d.v == 0) {
+    if d.v == 0 {
       d = __get(d, data, 3);
       bits = 8 + d.v;
-      if (d.v == 0) {
+      if d.v == 0 {
         bits = 17;
       }
-      if (d.v == 1) {
+      if d.v == 1 {
         return __fail(d, "window size");
       }
     }
@@ -330,24 +330,24 @@ function __window(own d: __D, data: [u8]): __D {
 function __mb_header(own d: __D, data: [u8]): __D {
   d = __get(d, data, 1);
   let last = d.v == 1;
-  if (last) {
+  if last {
     d = __get(d, data, 1);
-    if (d.v == 1) {
+    if d.v == 1 {
       return __D { ...d, last: true, raw: false, v: 0 };
     }
   }
   d = __get(d, data, 2);
   let nibbles = [4, 5, 6, 0][d.v];
-  if (nibbles == 0) {
+  if nibbles == 0 {
     return __metadata(d, data, last);
   }
   d = __get(d, data, nibbles * 4);
   let len = d.v + 1;
-  if (nibbles > 4 && len - 1 >> (nibbles - 1) * 4 == 0) {
+  if nibbles > 4 && len - 1 >> (nibbles - 1) * 4 == 0 {
     return __fail(d, "meta-block length");
   }
   let raw = false;
-  if (!last) {
+  if !last {
     d = __get(d, data, 1);
     raw = d.v == 1;
   }
@@ -356,16 +356,16 @@ function __mb_header(own d: __D, data: [u8]): __D {
 
 function __metadata(own d: __D, data: [u8], last: bool): __D {
   d = __get(d, data, 1);
-  if (last || d.v != 0) {
+  if last || d.v != 0 {
     return __fail(d, "metadata block");
   }
   d = __get(d, data, 2);
   let bytes = d.v;
   let skip = 0;
-  if (bytes > 0) {
+  if bytes > 0 {
     d = __get(d, data, bytes * 8);
     skip = d.v + 1;
-    if (bytes > 1 && skip - 1 >> (bytes - 1) * 8 == 0) {
+    if bytes > 1 && skip - 1 >> (bytes - 1) * 8 == 0 {
       return __fail(d, "metadata length");
     }
   }
@@ -375,12 +375,12 @@ function __metadata(own d: __D, data: [u8], last: bool): __D {
 
 function __varlen(own d: __D, data: [u8]): __D {
   d = __get(d, data, 1);
-  if (d.v == 0) {
+  if d.v == 0 {
     return d;
   }
   d = __get(d, data, 3);
   let n = d.v;
-  if (n == 0) {
+  if n == 0 {
     return __D { ...d, v: 1 };
   }
   d = __get(d, data, n);
@@ -412,13 +412,13 @@ function __table(lens: i32[], syms: i32[], own tab: i32[], root: i32): i32[] {
     count = count.with(l, count[l] + 1);
     longest = cmp.max(longest, l);
   }
-  if (syms.len() <= 1) {
+  if syms.len() <= 1 {
     return tab.concat(__doubled([__only(syms) << 16], 1 << root));
   }
   let sorted = __sorted(lens, syms, count);
   let fill = cmp.min(longest, root);
   tab = tab.concat(__doubled(__root(__alloc_i32(1 << fill), count, sorted, fill), 1 << root));
-  if (longest <= root) {
+  if longest <= root {
     return tab;
   }
   return __second(tab, at, count, sorted, root);
@@ -427,7 +427,7 @@ function __table(lens: i32[], syms: i32[], own tab: i32[], root: i32): i32[] {
 // Repeats the entries of `r` until it has `n` of them. A root table built
 // for codes of at most `fill` bits repeats every `1 << fill` entries.
 function __doubled(own r: i32[], n: i32): i32[] {
-  while (r.len() < n) {
+  while r.len() < n {
     r = r.concat(r);
   }
   return r;
@@ -435,7 +435,7 @@ function __doubled(own r: i32[], n: i32): i32[] {
 
 // The one symbol of a code with at most one symbol.
 function __only(syms: i32[]): i32 {
-  if (syms.len() == 0) {
+  if syms.len() == 0 {
     return 0;
   }
   return syms[0];
@@ -445,7 +445,7 @@ function __only(syms: i32[]): i32 {
 function __sorted(lens: i32[], syms: i32[], count: i32[]): i32[] {
   let next = __alloc_i32(16);
   let len = 1;
-  while (len < 15) {
+  while len < 15 {
     next = next.with(len + 1, next[len] + count[len]);
     len += 1;
   }
@@ -462,8 +462,8 @@ function __sorted(lens: i32[], syms: i32[], count: i32[]): i32[] {
 function __used(lens: i32[]): i32[] {
   let syms: i32[] = [];
   let s = 0;
-  while (s < lens.len()) {
-    if (lens[s] > 0) {
+  while s < lens.len() {
+    if lens[s] > 0 {
       syms = syms.append(s);
     }
     s += 1;
@@ -475,7 +475,7 @@ function __used(lens: i32[]): i32[] {
 @inline
 function __next_code(rev: i32, len: i32): i32 {
   let free = (rev ^ (1 << len) - 1) as u32;
-  if (free == 0u32) {
+  if free == 0u32 {
     return 0;
   }
   let bit = 1 << 31 - __clz32(free);
@@ -486,12 +486,12 @@ function __root(own tab: i32[], count: i32[], sorted: i32[], root: i32): i32[] {
   let rev = 0;
   let k = 0;
   let len = 1;
-  while (len <= root) {
+  while len <= root {
     let last = k + count[len];
-    while (k < last) {
+    while k < last {
       let entry = sorted[k] << 16 | len;
       let j = rev;
-      while (j < 1 << root) {
+      while j < 1 << root {
         tab = tab.with(j, entry);
         j += 1 << len;
       }
@@ -510,7 +510,7 @@ function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[], root: i3
   let code = 0;
   let k = 0;
   let len = 1;
-  while (len <= root) {
+  while len <= root {
     code = code + count[len] << 1;
     k += count[len];
     len += 1;
@@ -519,9 +519,9 @@ function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[], root: i3
   let low = -1;
   let sub = 0;
   let bits = 0;
-  while (len <= 15) {
-    while (left[len] > 0) {
-      if ((rev & (1 << root) - 1) != low) {
+  while len <= 15 {
+    while left[len] > 0 {
+      if (rev & (1 << root) - 1) != low {
         low = rev & (1 << root) - 1;
         bits = __sub_bits(left, len, root);
         sub = tab.len();
@@ -530,7 +530,7 @@ function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[], root: i3
       }
       let entry = sorted[k] << 16 | len - root;
       let j = rev >> root;
-      while (j < 1 << bits) {
+      while j < 1 << bits {
         tab = tab.with(sub + j, entry);
         j += 1 << len - root;
       }
@@ -547,9 +547,9 @@ function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[], root: i3
 // length `len`. `left` counts the codes that are not yet in a table.
 function __sub_bits(left: i32[], len: i32, root: i32): i32 {
   let room = 1 << len - root;
-  while (len < 15) {
+  while len < 15 {
     room -= left[len];
-    if (room <= 0) {
+    if room <= 0 {
       return len - root;
     }
     len += 1;
@@ -563,7 +563,7 @@ function __sub_bits(left: i32[], len: i32, root: i32): i32 {
 @inline
 function __entry(tab: i32[], at: i32, buf: u64): i32 {
   let e = tab[at + (buf & 255u64) as i32];
-  if ((e & 15) <= 8) {
+  if (e & 15) <= 8 {
     return e;
   }
   let mask = (1u64 << ((e & 15) - 8) as u64) - 1u64;
@@ -574,7 +574,7 @@ function __entry(tab: i32[], at: i32, buf: u64): i32 {
 @inline
 function __lit_entry(tab: i32[], at: i32, buf: u64): i32 {
   let e = tab[at + (buf & (1u64 << LIT_ROOT as u64) - 1u64) as i32];
-  if ((e & 15) <= LIT_ROOT) {
+  if (e & 15) <= LIT_ROOT {
     return e;
   }
   let mask = (1u64 << ((e & 15) - LIT_ROOT) as u64) - 1u64;
@@ -591,7 +591,7 @@ function __lit_entry(tab: i32[], at: i32, buf: u64): i32 {
 function __read_lens(own d: __D, data: [u8], size: i32): __D {
   d = __get(d, data, 2);
   let hskip = d.v;
-  if (hskip == 1) {
+  if hskip == 1 {
     return __simple(d, data, size);
   }
   return __complex(d, data, hskip, size);
@@ -602,23 +602,23 @@ function __simple(own d: __D, data: [u8], size: i32): __D {
   let n = d.v + 1;
   let width = 32 - __clz32((size - 1) as u32);
   let syms: i32[] = [];
-  while (syms.len() < n) {
+  while syms.len() < n {
     d = __get(d, data, width);
-    if (d.v >= size || __has(syms, d.v)) {
+    if d.v >= size || __has(syms, d.v) {
       return __fail(d, "simple prefix code");
     }
     syms = syms.append(d.v);
   }
   let shape = [[1], [1, 1], [1, 2, 2], [2, 2, 2, 2]][n - 1];
-  if (n == 4) {
+  if n == 4 {
     d = __get(d, data, 1);
-    if (d.v == 1) {
+    if d.v == 1 {
       shape = [1, 2, 3, 3];
     }
   }
   let lens = __alloc_i32(size);
   let k = 0;
-  while (k < n) {
+  while k < n {
     lens = lens.with(syms[k], shape[k]);
     k += 1;
   }
@@ -627,7 +627,7 @@ function __simple(own d: __D, data: [u8], size: i32): __D {
 
 function __has(xs: i32[], x: i32): bool {
   for y in xs {
-    if (y == x) {
+    if y == x {
       return true;
     }
   }
@@ -639,19 +639,19 @@ function __complex(own d: __D, data: [u8], hskip: i32, size: i32): __D {
   let space = 32;
   let used = 0;
   let i = hskip;
-  while (i < 18 && space > 0) {
+  while i < 18 && space > 0 {
     d = __need(d, data);
     let v = CL_FIXED[(d.buf & 15u64) as i32];
     d = __get(d, data, v >> 16);
     let len = v & 0xFFFF;
     lens = lens.with(CL_ORDER[i], len);
-    if (len != 0) {
+    if len != 0 {
       space -= 32 >> len;
       used += 1;
     }
     i += 1;
   }
-  if (space != 0 && used != 1) {
+  if space != 0 && used != 1 {
     return __fail(d, "code length code");
   }
   return __lengths(d, data, __table(lens, __used(lens), [], 5), size);
@@ -671,15 +671,15 @@ function __lengths(own d: __D, data: [u8], clc: i32[], size: i32): __D {
   let repeat = 0;
   let rlen = 0;
   let space = 32768;
-  while (k < size && space > 0) {
+  while k < size && space > 0 {
     let f = __ensure(data, pos, buf, cnt, fast, 8);
     pos = f.pos;
     let e = clc[(f.buf & 31u64) as i32];
     buf = f.buf >> (e & 15) as u64;
     cnt = f.cnt - (e & 15);
     let c = e >> 16;
-    if (c < 16) {
-      if (c != 0) {
+    if c < 16 {
+      if c != 0 {
         lens = lens.with(k, c);
         syms = syms.append(k);
         prev = c;
@@ -690,31 +690,31 @@ function __lengths(own d: __D, data: [u8], clc: i32[], size: i32): __D {
     } else {
       let extra = c - 14;
       let len = __repeat_value(c, prev);
-      if (rlen != len) {
+      if rlen != len {
         repeat = 0;
       }
       let old = repeat;
-      if (repeat > 0) {
+      if repeat > 0 {
         repeat = repeat - 2 << extra;
       }
       repeat = repeat + (buf & (1u64 << extra as u64) - 1u64) as i32 + 3;
       buf >>= extra as u64;
       cnt -= extra;
       let more = repeat - old;
-      if (k + more > size) {
+      if k + more > size {
         return __fail(__D { ...d, pos: pos, buf: buf, cnt: cnt }, "code lengths");
       }
       lens = __set_run(lens, k, more, len);
       syms = __run_syms(syms, k, more, len);
       k += more;
-      if (len != 0) {
+      if len != 0 {
         space -= more << 15 - len;
       }
       rlen = len;
     }
   }
   d = __D { ...d, pos: pos, buf: buf, cnt: cnt };
-  if (space != 0) {
+  if space != 0 {
     return __fail(d, "incomplete prefix code");
   }
   return __D { ...d, lens: lens, syms: syms };
@@ -723,18 +723,18 @@ function __lengths(own d: __D, data: [u8], clc: i32[], size: i32): __D {
 // Code 16 repeats the last length that is not zero, and code 17 repeats zero.
 @inline
 function __repeat_value(c: i32, prev: i32): i32 {
-  if (c == 16) {
+  if c == 16 {
     return prev;
   }
   return 0;
 }
 
 function __run_syms(own syms: i32[], at: i32, n: i32, value: i32): i32[] {
-  if (value == 0) {
+  if value == 0 {
     return syms;
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     syms = syms.append(at + i);
     i += 1;
   }
@@ -742,11 +742,11 @@ function __run_syms(own syms: i32[], at: i32, n: i32, value: i32): i32[] {
 }
 
 function __set_run(own lens: i32[], at: i32, n: i32, value: i32): i32[] {
-  if (value == 0) {
+  if value == 0 {
     return lens;
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     lens = lens.with(at + i, value);
     i += 1;
   }
@@ -780,7 +780,7 @@ function __mb_codes(own d: __D, data: [u8]): __D {
   d = __get(d, data, 4);
   let direct = d.v << postfix;
   let modes: i32[] = [];
-  while (modes.len() < lit.n) {
+  while modes.len() < lit.n {
     d = __get(d, data, 2);
     modes = modes.append(d.v << 9);
   }
@@ -799,7 +799,7 @@ function __mb_codes(own d: __D, data: [u8]): __D {
   let dsize = 16 + direct + (48 << postfix);
   d = __group(d, data, dtrees, dsize, 8);
   let dtab = d.tab;
-  if (d.failed) {
+  if d.failed {
     return d;
   }
   lmap = __mapped(lmap, loff);
@@ -816,12 +816,12 @@ function __mb_codes(own d: __D, data: [u8]): __D {
 function __packed(tab: i32[]): i64[] {
   let out = __alloc_i64(tab.len());
   let i = 0;
-  while (i < tab.len()) {
+  while i < tab.len() {
     let e = tab[i];
     let x = e as i64;
-    if ((e & 15) <= 8) {
+    if (e & 15) <= 8 {
       let c = COMMAND[e >> 16];
-      let far: i64 = if (e >> 16 >= 128) { 1i64 << 14i64 } else { 0i64 };
+      let far: i64 = if e >> 16 >= 128 { 1i64 << 14i64 } else { 0i64 };
       x = (e & 15) as i64 | (c >> 24 & 31i64) << 4 | (c >> 56 & 31i64) << 9 | far | (c & 65535i64) << 16 | (c >> 32 & 65535i64) << 32;
     }
     out = out.with(i, x);
@@ -834,7 +834,7 @@ function __packed(tab: i32[]): i64[] {
 @inline
 function __command(tab: i64[], at: i32, buf: u64): i64 {
   let e = tab[at + (buf & 255u64) as i32];
-  if ((e & 15i64) <= 8i64) {
+  if (e & 15i64) <= 8i64 {
     return e;
   }
   let mask = (1u64 << ((e & 15i64) - 8i64) as u64) - 1u64;
@@ -852,7 +852,7 @@ function __low(buf: u64, k: i64): i32 {
 function __cat(own d: __D, data: [u8]): __D {
   d = __varlen(d, data);
   let n = d.v + 1;
-  if (d.failed || n == 1) {
+  if d.failed || n == 1 {
     return __D { ...d, cat: __Cat { n: 1, types: 0, lens: 0, left: 1 << 28 } };
   }
   let tab = d.tab;
@@ -863,7 +863,7 @@ function __cat(own d: __D, data: [u8]): __D {
   d = __read_lens(d, data, 26);
   let lens = tab.len();
   tab = __built(tab, d, 8);
-  if (d.failed) {
+  if d.failed {
     return __D { ...d, cat: __Cat { n: 1, types: 0, lens: 0, left: 1 << 28 } };
   }
   d = __sym(d, data, tab, lens);
@@ -874,7 +874,7 @@ function __cat(own d: __D, data: [u8]): __D {
 
 // Adds the table of the code that `d.lens` holds, unless a read failed.
 function __built(own tab: i32[], d: __D, root: i32): i32[] {
-  if (d.failed) {
+  if d.failed {
     return tab;
   }
   return __table(d.lens, d.syms, tab, root);
@@ -885,7 +885,7 @@ function __group(own d: __D, data: [u8], n: i32, size: i32, root: i32): __D {
   let tab: i32[] = [];
   let offs: i32[] = [];
   d = __D { ...d, tab: [], offs: [] };
-  while (offs.len() < n && !d.failed) {
+  while offs.len() < n && !d.failed {
     d = __read_lens(d, data, size);
     offs = offs.append(tab.len());
     tab = __built(tab, d, root);
@@ -898,38 +898,38 @@ function __group(own d: __D, data: [u8], n: i32, size: i32, root: i32): __D {
 function __cmap(own d: __D, data: [u8], size: i32): __D {
   d = __varlen(d, data);
   let trees = d.v + 1;
-  if (trees == 1) {
+  if trees == 1 {
     return __D { ...d, lens: __alloc_i32(size), v: 1 };
   }
   d = __get(d, data, 1);
   let rle = 0;
-  if (d.v == 1) {
+  if d.v == 1 {
     d = __get(d, data, 4);
     rle = d.v + 1;
   }
   d = __read_lens(d, data, trees + rle);
-  if (d.failed) {
+  if d.failed {
     return d;
   }
   let code = __table(d.lens, d.syms, [], 8);
   let map = __alloc_i32(size);
   let k = 0;
-  while (k < size) {
+  while k < size {
     d = __sym(d, data, code, 0);
     let s = d.v;
-    if (s == 0 || s > rle) {
+    if s == 0 || s > rle {
       map = map.with(k, cmp.max(s - rle, 0));
       k += 1;
     } else {
       d = __get(d, data, s);
       k = k + (1 << s) + d.v;
-      if (k > size) {
+      if k > size {
         return __fail(d, "context map");
       }
     }
   }
   d = __get(d, data, 1);
-  if (d.v == 1) {
+  if d.v == 1 {
     map = __inverse_mtf(map);
   }
   return __D { ...d, lens: map, v: trees };
@@ -940,13 +940,13 @@ function __cmap(own d: __D, data: [u8], size: i32): __D {
 function __fixed_trees(lmap: i32[], n: i32): i32[] {
   let out = __alloc_i32(n);
   let t = 0;
-  while (t < n) {
+  while t < n {
     let code = lmap[t << 6];
     let i = 1;
-    while (i < 64 && lmap[(t << 6) + i] == code) {
+    while i < 64 && lmap[(t << 6) + i] == code {
       i += 1;
     }
-    if (i < 64) {
+    if i < 64 {
       code = -1;
     }
     out = out.with(t, code);
@@ -957,7 +957,7 @@ function __fixed_trees(lmap: i32[], n: i32): i32[] {
 
 function __mapped(own map: i32[], offs: i32[]): i32[] {
   let i = 0;
-  while (i < map.len()) {
+  while i < map.len() {
     map = map.with(i, offs[map[i]]);
     i += 1;
   }
@@ -967,17 +967,17 @@ function __mapped(own map: i32[], offs: i32[]): i32[] {
 function __inverse_mtf(own v: i32[]): i32[] {
   let mtf = __alloc_i32(256);
   let i = 0;
-  while (i < 256) {
+  while i < 256 {
     mtf = mtf.with(i, i);
     i += 1;
   }
   i = 0;
-  while (i < v.len()) {
+  while i < v.len() {
     let idx = v[i];
     let value = mtf[idx];
     v = v.with(i, value);
     let k = idx;
-    while (k > 0) {
+    while k > 0 {
       mtf = mtf.with(k, mtf[k - 1]);
       k -= 1;
     }
@@ -1033,7 +1033,7 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
   let dp = 1;
   let dl = m.dist.left;
   let bad = 0;
-  while (__more(n, end, pos, cnt, size)) {
+  while __more(n, end, pos, cnt, size) {
     let q = __fast(__Fast { out: out, n: n, pos: pos, buf: buf, cnt: cnt, r0: r0, r1: r1, r2: r2, r3: r3, cl: cl, ll: ll, dl: dl, bad: 0, word: -1, copy: 0 }, data, m, m.coff[ct], lt, dt << 2, window);
     out = q.out;
     n = q.n;
@@ -1048,12 +1048,12 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
     ll = q.ll;
     dl = q.dl;
     bad = q.bad;
-    if (bad != 0) {
+    if bad != 0 {
       break;
     }
-    if (q.word >= 0) {
+    if q.word >= 0 {
       bad = __word_check(q.word, q.copy, end - n);
-      if (bad != 0) {
+      if bad != 0 {
         break;
       }
       out = __word(__sized(out, n), q.word, q.copy);
@@ -1061,7 +1061,7 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
       out = __sized(out, end + SLACK);
       continue;
     }
-    if (!__more(n, end, pos, cnt, size)) {
+    if !__more(n, end, pos, cnt, size) {
       break;
     }
     let f = __refill(data, pos, buf, cnt, fast);
@@ -1081,13 +1081,13 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
     let copy = (e >> 32) as i32 + __low(f.buf, cx);
     buf = f.buf >> cx as u64;
     cnt = f.cnt - cx as i32;
-    if (n + insert > end) {
+    if n + insert > end {
       bad = 1;
       break;
     }
     let stop = n + insert;
-    while (n < stop) {
-      if (ll == 0) {
+    while n < stop {
+      if ll == 0 {
         f = __refill(data, pos, buf, cnt, fast);
         let ls = __switch(f.buf, f.cnt, m.btab, m.lit, lt, lp);
         pos = f.pos;
@@ -1098,7 +1098,7 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
         ll = ls.left;
       }
       let run = cmp.min(stop - n, ll);
-      if (run < size - 64 - pos >> 1) {
+      if run < size - 64 - pos >> 1 {
         let g = __literals(out, n, n + run, data, pos, buf, cnt as u64, m, lt);
         out = g.out;
         pos = g.pos;
@@ -1118,12 +1118,12 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
       out = out.with(n, (le >> 16) as u8);
       n += 1;
     }
-    if (n >= end) {
+    if n >= end {
       break;
     }
     let code = 0;
     let dist = r0;
-    if ((e & 16384i64) != 0i64) {
+    if (e & 16384i64) != 0i64 {
       f = __refill(data, pos, buf, cnt, fast);
       let ds = __next_block(f.buf, f.cnt, m.btab, m.dist, dt, dp, dl);
       dt = ds.cur;
@@ -1139,28 +1139,28 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
       dist = __distance(code, dcodes, (buf & (1u64 << nb as u64) - 1u64) as i32 << postfix, r0, r1, r2, r3);
       buf >>= nb as u64;
       cnt -= nb;
-      if (dist <= 0) {
+      if dist <= 0 {
         bad = 2;
         break;
       }
     }
     let max = __min(n, window);
-    if (dist > max) {
+    if dist > max {
       bad = __word_check(dist - max - 1, copy, end - n);
-      if (bad != 0) {
+      if bad != 0 {
         break;
       }
       out = __word(__sized(out, n), dist - max - 1, copy);
       n = out.len();
       out = __sized(out, end + SLACK);
     } else {
-      if (n + copy > end) {
+      if n + copy > end {
         bad = 1;
         break;
       }
       out = __copy(out, n, dist, copy);
       n += copy;
-      if (code != 0) {
+      if code != 0 {
         r3 = r2;
         r2 = r1;
         r1 = r0;
@@ -1211,20 +1211,20 @@ function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: 
   let one = m.fixed[lt];
   let lbase = lt << 6;
   let lmode = m.modes[lt];
-  while (pos >= 0 && pos <= last && n >= 0 && n <= room && left > 0) {
+  while pos >= 0 && pos <= last && n >= 0 && n <= room && left > 0 {
     let b = buf | __le64(data, pos) << cnt;
     let e = __command(ctab, cbase, b);
     let ix = e >> 4 & 31i64;
     let cx = e >> 9 & 31i64;
     let used = (e & 15i64) + ix + cx;
-    if (used > 56i64) {
+    if used > 56i64 {
       break;
     }
     b >>= (e & 15i64) as u64;
     let insert = (e >> 16 & 65535i64) as i32 + __low(b, ix);
     b >>= ix as u64;
     copy = (e >> 32) as i32 + __low(b, cx);
-    if (insert > ll || insert > last - pos >> 1 || insert + copy > room - n) {
+    if insert > ll || insert > last - pos >> 1 || insert + copy > room - n {
       break;
     }
     pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
@@ -1232,8 +1232,8 @@ function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: 
     buf = b >> cx as u64;
     left -= 1;
     ll -= insert;
-    if (insert > 0) {
-      let r = if (one >= 0) { __one_code(out, n, n + insert, data, pos, buf, cnt, ltab, one) } else { __by_context(out, n, n + insert, data, pos, buf, cnt, ltab, lmap, lbase, lmode) };
+    if insert > 0 {
+      let r = if one >= 0 { __one_code(out, n, n + insert, data, pos, buf, cnt, ltab, one) } else { __by_context(out, n, n + insert, data, pos, buf, cnt, ltab, lmap, lbase, lmode) };
       out = r.out;
       pos = r.pos;
       buf = r.buf;
@@ -1241,7 +1241,7 @@ function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: 
       n += insert;
     }
     let dist = r0;
-    if ((e & 16384i64) != 0i64) {
+    if (e & 16384i64) != 0i64 {
       buf |= __le64(data, pos) << cnt;
       pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
       cnt |= 56u64;
@@ -1250,7 +1250,7 @@ function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: 
       buf >>= (d & 15) as u64;
       cnt -= (d & 15) as u64;
       let code = d >> 16;
-      if (code >= 16) {
+      if code >= 16 {
         let x = dcodes[code];
         let nb = (x & 31i64) as u64;
         dist = (x >> 5) as i32 + ((buf & (1u64 << nb) - 1u64) as i32 << postfix);
@@ -1258,29 +1258,29 @@ function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: 
         cnt -= nb;
       } else {
         dist = __distance(code, dcodes, 0, r0, r1, r2, r3);
-        if (dist <= 0) {
+        if dist <= 0 {
           bad = 2;
           break;
         }
       }
-      if (dist > n || dist > window) {
+      if dist > n || dist > window {
         word = dist - __min(n, window) - 1;
         break;
       }
-      if (code != 0) {
+      if code != 0 {
         r3 = r2;
         r2 = r1;
         r1 = r0;
         r0 = dist;
       }
     }
-    if (dist > n || dist > window) {
+    if dist > n || dist > window {
       word = dist - __min(n, window) - 1;
       break;
     }
     // This holds for each command. It tells the bounds prover that a copy is in
     // the output.
-    if (n < 0 || n > room) {
+    if n < 0 || n > room {
       break;
     }
     out = __copy(out, n, dist, copy);
@@ -1295,7 +1295,7 @@ struct __Run { out: u8[], pos: i32, buf: u64, cnt: u64 }
 @noinline
 function __literals(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf: u64, cnt: u64, m: __Mb, lt: i32): __Run {
   let one = m.fixed[lt];
-  if (one >= 0) {
+  if one >= 0 {
     return __one_code(out, n, upto, data, pos, buf, cnt, m.ltab, one);
   }
   return __by_context(out, n, upto, data, pos, buf, cnt, m.ltab, m.lmap, lt << 6, m.modes[lt]);
@@ -1308,10 +1308,10 @@ function __literals(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf:
 function __one_code(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf: u64, cnt: u64, ltab: i32[], code: i32): __Run {
   let last = data.len() - 8;
   let room = out.len() - SLACK;
-  if (pos < 0 || n < 0) {
+  if pos < 0 || n < 0 {
     return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
   }
-  while (n < upto && pos <= last && n <= room) {
+  while n < upto && pos <= last && n <= room {
     buf |= __le64(data, pos) << cnt;
     pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
     cnt |= 56u64;
@@ -1319,14 +1319,14 @@ function __one_code(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf:
     buf >>= (a & 15) as u64;
     cnt -= (a & 15) as u64;
     out = out.with(n, (a >> 16) as u8);
-    if (n + 1 >= upto) {
+    if n + 1 >= upto {
       break;
     }
     a = __lit_entry(ltab, code, buf);
     buf >>= (a & 15) as u64;
     cnt -= (a & 15) as u64;
     out = out.with(n + 1, (a >> 16) as u8);
-    if (n + 2 >= upto) {
+    if n + 2 >= upto {
       break;
     }
     a = __lit_entry(ltab, code, buf);
@@ -1345,12 +1345,12 @@ function __one_code(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf:
 function __by_context(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf: u64, cnt: u64, ltab: i32[], lmap: i32[], lbase: i32, lmode: i32): __Run {
   let last = data.len() - 8;
   let room = out.len() - SLACK;
-  if (pos < 0 || n < 0) {
+  if pos < 0 || n < 0 {
     return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
   }
   let p1 = __back(out, n, 1);
   let p2 = __back(out, n, 2);
-  while (n < upto && pos <= last && n <= room) {
+  while n < upto && pos <= last && n <= room {
     buf |= __le64(data, pos) << cnt;
     pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
     cnt |= 56u64;
@@ -1359,7 +1359,7 @@ function __by_context(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, bu
     cnt -= (a & 15) as u64;
     p2 = a >> 16;
     out = out.with(n, p2 as u8);
-    if (n + 1 >= upto) {
+    if n + 1 >= upto {
       break;
     }
     a = __lit_entry(ltab, lmap[lbase + (CONTEXT[lmode + p2] as i32 | CONTEXT[lmode + 256 + p1] as i32)], buf);
@@ -1390,7 +1390,7 @@ function __more(len: i32, end: i32, pos: i32, cnt: i32, n: i32): bool {
 }
 
 function __ended(own d: __D, bad: i32): __D {
-  if (bad == 0) {
+  if bad == 0 {
     return d;
   }
   return __fail(d, ["", "command past the meta-block", "distance", "dictionary word length", "dictionary transform"][bad]);
@@ -1398,7 +1398,7 @@ function __ended(own d: __D, bad: i32): __D {
 
 @inline
 function __min(a: i32, b: i32): i32 {
-  if (a < b) {
+  if a < b {
     return a;
   }
   return b;
@@ -1408,7 +1408,7 @@ function __min(a: i32, b: i32): i32 {
 // block ends. `buf` holds at least 54 bits.
 @inline
 function __next_block(buf: u64, cnt: i32, btab: i32[], c: __Cat, cur: i32, prev: i32, left: i32): __Sw {
-  if (left > 0) {
+  if left > 0 {
     return __Sw { buf: buf, cnt: cnt, cur: cur, prev: prev, left: left - 1 };
   }
   let s = __switch(buf, cnt, btab, c, cur, prev);
@@ -1422,12 +1422,12 @@ function __switch(buf: u64, cnt: i32, btab: i32[], c: __Cat, cur: i32, prev: i32
   let b = buf >> (e & 15) as u64;
   let k = cnt - (e & 15);
   let t: i32 = (e >> 16) - 2;
-  if (e >> 16 == 0) {
+  if e >> 16 == 0 {
     t = prev;
-  } else if (e >> 16 == 1) {
+  } else if e >> 16 == 1 {
     t = cur + 1;
   }
-  if (t >= c.n) {
+  if t >= c.n {
     t -= c.n;
   }
   let l = __entry(btab, c.lens, b);
@@ -1440,7 +1440,7 @@ function __switch(buf: u64, cnt: i32, btab: i32[], c: __Cat, cur: i32, prev: i32
 
 @inline
 function __dist_context(copy: i32): i32 {
-  if (copy > 4) {
+  if copy > 4 {
     return 3;
   }
   return copy - 2;
@@ -1448,7 +1448,7 @@ function __dist_context(copy: i32): i32 {
 
 @inline
 function __extra_bits(code: i32, dcodes: i64[]): i32 {
-  if (code < 16) {
+  if code < 16 {
     return 0;
   }
   return (dcodes[code] & 31i64) as i32;
@@ -1458,16 +1458,16 @@ function __extra_bits(code: i32, dcodes: i64[]): i32 {
 // A code below 16 gives a change to one of the four last distances.
 @inline
 function __distance(code: i32, dcodes: i64[], extra: i32, r0: i32, r1: i32, r2: i32, r3: i32): i32 {
-  if (code >= 16) {
+  if code >= 16 {
     return (dcodes[code] >> 5) as i32 + extra;
   }
   let last = r0;
   let idx = DIST_RING[code];
-  if (idx == 1) {
+  if idx == 1 {
     last = r1;
-  } else if (idx == 2) {
+  } else if idx == 2 {
     last = r2;
-  } else if (idx == 3) {
+  } else if idx == 3 {
     last = r3;
   }
   return last + DIST_DELTA[code] - 3;
@@ -1478,11 +1478,11 @@ function __distance(code: i32, dcodes: i64[], extra: i32, r0: i32, r1: i32, r2: 
 function __dist_codes(direct: i32, postfix: i32, size: i32): i64[] {
   let t = __alloc_i64(size);
   let code = 16;
-  while (code < size) {
+  while code < size {
     let x = code - direct - 16;
     let base = code - 15;
     let nb = 0;
-    if (x >= 0) {
+    if x >= 0 {
       let h = x >> postfix;
       nb = 1 + (h >> 1);
       base = ((2 + (h & 1) << nb) - 4 << postfix) + (x & (1 << postfix) - 1) + direct + 1;
@@ -1495,7 +1495,7 @@ function __dist_codes(direct: i32, postfix: i32, size: i32): i64[] {
 
 // The byte `k` before position `n`, or zero when the output has no such byte.
 function __back(out: u8[], n: i32, k: i32): i32 {
-  if (n < k) {
+  if n < k {
     return 0;
   }
   return out[n - k] as i32;
@@ -1508,24 +1508,24 @@ function __back(out: u8[], n: i32, k: i32): i32 {
 // of `dist` that is at least 16. The blocks after them come from that far back.
 @inline
 function __copy(own out: u8[], n: i32, dist: i32, len: i32): u8[] {
-  if (dist >= 16 || dist >= len) {
+  if dist >= 16 || dist >= len {
     let from = n - dist;
     let v = __u8x16_load(out, from);
     out = __u8x16_with(out, n, v);
     let w = __u8x16_load(out, from + 16);
     out = __u8x16_with(out, n + 16, w);
-    if (len <= 32) {
+    if len <= 32 {
       return out;
     }
     return __copy_rest(out, n, dist, len, 32);
   }
   let back = dist;
-  while (back < 16) {
+  while back < 16 {
     back += dist;
   }
   let first = cmp.min(len, back);
   let k = 0;
-  while (k < first) {
+  while k < first {
     out = out.with(n + k, out[n + k - dist]);
     k += 1;
   }
@@ -1535,7 +1535,7 @@ function __copy(own out: u8[], n: i32, dist: i32, len: i32): u8[] {
 // The blocks of a copy from `k` on, `back` bytes back.
 @inline
 function __copy_rest(own out: u8[], n: i32, back: i32, len: i32, k: i32): u8[] {
-  while (k < len) {
+  while k < len {
     let v = __u8x16_load(out, n + k - back);
     out = __u8x16_with(out, n + k, v);
     k += 16;
@@ -1553,15 +1553,15 @@ A distance past the history selects word `id` of length `len` in the static dict
 // Zero for a word that exists and fits in `room` bytes, or the code of the
 // failure.
 function __word_check(id: i32, len: i32, room: i32): i32 {
-  if (len < 4 || len > 24) {
+  if len < 4 || len > 24 {
     return 3;
   }
   let tr = id >> DICT_BITS[len];
-  if (tr >= 121) {
+  if tr >= 121 {
     return 4;
   }
   let kind = TRANSFORM_KIND[tr];
-  if (AFFIX_AT[2 * tr + 2] - AFFIX_AT[2 * tr] + len - __head_cut(kind, len) - __tail_cut(kind, len) > room) {
+  if AFFIX_AT[2 * tr + 2] - AFFIX_AT[2 * tr] + len - __head_cut(kind, len) - __tail_cut(kind, len) > room {
     return 1;
   }
   return 0;
@@ -1570,7 +1570,7 @@ function __word_check(id: i32, len: i32, room: i32): i32 {
 // The number of bytes that transform `kind` removes from the start of a word.
 @inline
 function __head_cut(kind: i32, len: i32): i32 {
-  if (kind >= 12) {
+  if kind >= 12 {
     return cmp.min(kind - 11, len);
   }
   return 0;
@@ -1579,7 +1579,7 @@ function __head_cut(kind: i32, len: i32): i32 {
 // The number of bytes that transform `kind` removes from the end of a word.
 @inline
 function __tail_cut(kind: i32, len: i32): i32 {
-  if (kind >= 1 && kind <= 9) {
+  if kind >= 1 && kind <= 9 {
     return cmp.min(kind, len);
   }
   return 0;
@@ -1597,11 +1597,11 @@ function __word(own out: u8[], id: i32, len: i32): u8[] {
   let words = dictionary.WORDS;
   let n = to - from;
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(words[from + i]);
     i += 1;
   }
-  if (kind == 10 || kind == 11) {
+  if kind == 10 || kind == 11 {
     out = __upper(out, start, kind == 10);
   }
   return __affix(out, 2 * tr + 1);
@@ -1612,7 +1612,7 @@ function __affix(own out: u8[], k: i32): u8[] {
   let from = AFFIX_AT[k];
   let n = AFFIX_AT[k + 1] - from;
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.append(affix[from + i]);
     i += 1;
   }
@@ -1622,24 +1622,24 @@ function __affix(own out: u8[], k: i32): u8[] {
 // Changes the letters from `at` to upper case, or only the first when `first` is true.
 function __upper(own w: u8[], at: i32, first: bool): u8[] {
   let i = at;
-  while (i < w.len()) {
+  while i < w.len() {
     let b = w[i] as i32;
     let step = 3;
-    if (b < 0xC0) {
+    if b < 0xC0 {
       step = 1;
-      if (b >= 97 && b <= 122) {
+      if b >= 97 && b <= 122 {
         w = w.with(i, (b ^ 32) as u8);
       }
-    } else if (b < 0xE0) {
+    } else if b < 0xE0 {
       step = 2;
-      if (i + 1 < w.len()) {
+      if i + 1 < w.len() {
         w = w.with(i + 1, w[i + 1] ^ 32 as u8);
       }
-    } else if (i + 2 < w.len()) {
+    } else if i + 2 < w.len() {
       w = w.with(i + 2, w[i + 2] ^ 5 as u8);
     }
     i += step;
-    if (first) {
+    if first {
       i = w.len();
     }
   }

@@ -18,15 +18,15 @@ function ranges(): test.TestOutcome {
       let Ok(Some(unit)) = av1.next_obu(bytes, at, frame.default_limits()) else {
         return test.fail(v.name);
       };
-      if (!reference_fields(unit, v, i)) {
+      if !reference_fields(unit, v, i) {
         return test.fail("independent OBU ranges " + v.name);
       }
-      if (unit.next_offset != unit.offset + unit.size || unit.next_offset <= at) {
+      if unit.next_offset != unit.offset + unit.size || unit.next_offset <= at {
         return test.fail("OBU cursor progress");
       }
       at = unit.next_offset;
     }
-    if (at != bytes.len()) {
+    if at != bytes.len() {
       return test.fail("complete reference packet");
     }
     if let Ok(None()) = av1.next_obu(bytes, at, frame.default_limits()) {} else {
@@ -43,7 +43,7 @@ function extensions(): test.TestOutcome {
       let Ok(Some(unit)) = av1.next_obu(bytes, 0, frame.default_limits()) else {
         return test.fail("extension header");
       };
-      if (!unit.extension || unit.temporal_id != temporal || unit.spatial_id != spatial || unit.offset != 3 || unit.size != 1 || unit.kind != 15) {
+      if !unit.extension || unit.temporal_id != temporal || unit.spatial_id != spatial || unit.offset != 3 || unit.size != 1 || unit.kind != 15 {
         return test.fail("all temporal and spatial IDs");
       }
     }
@@ -104,7 +104,7 @@ function permitted_layer_extensions(): test.TestOutcome {
         let Ok(Some(unit)) = av1.next_obu(bytes, 0, frame.default_limits()) else {
           return test.fail("layer-specific OBU extension");
         };
-        if (unit.kind != kind || unit.temporal_id != temporal || unit.spatial_id != spatial) {
+        if unit.kind != kind || unit.temporal_id != temporal || unit.spatial_id != spatial {
           return test.fail("layer-specific OBU identity");
         }
       }
@@ -121,19 +121,19 @@ function size_widths(): test.TestOutcome {
   for width in 1..9 {
     let bytes: u8[] = [122];
     for i in 0..width {
-      bytes = bytes.append(if (i + 1 == width) { 0u8 } else { 128u8 });
+      bytes = bytes.append(if i + 1 == width { 0u8 } else { 128u8 });
     }
     let Ok(Some(empty)) = av1.next_obu(bytes, 0, frame.default_limits()) else {
       return test.fail("zero-length padding and nonminimal leb128");
     };
-    if (!extent(empty, width + 1, 0, bytes.len())) {
+    if !extent(empty, width + 1, 0, bytes.len()) {
       return test.fail("size width");
     }
     bytes = bytes.with(1, bytes[1] | 1u8).append(77u8);
     let Ok(Some(one)) = av1.next_obu(bytes, 0, frame.default_limits()) else {
       return test.fail("one byte through every size width");
     };
-    if (one.size != 1 || one.offset != width + 1) {
+    if one.size != 1 || one.offset != width + 1 {
       return test.fail("size value");
     }
   }
@@ -200,7 +200,7 @@ function boundaries(): test.TestOutcome {
   let Ok(Some(unit)) = av1.next_obu(bytes, 2, exact) else {
     return test.fail("exact packet budget");
   };
-  if (unit.offset != 4 || unit.size != 1 || unit.next_offset != 5) {
+  if unit.offset != 4 || unit.size != 1 || unit.next_offset != 5 {
     return test.fail("nonzero cursor");
   }
   if let Ok(None()) = av1.next_obu([], 0, exact) {} else {

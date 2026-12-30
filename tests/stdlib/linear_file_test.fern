@@ -19,25 +19,25 @@ function ranges(reader: Reader): test.TestOutcome {
   let Ok(header_end) = reader.seek(0i64, 1) else {
     return test.fail("header position");
   };
-  if (header_end != 24i64 || index.data_offset() != 28 || index.information().frames != 3) {
+  if header_end != 24i64 || index.data_offset() != 28 || index.information().frames != 3 {
     return test.fail("inspection read beyond the fixed header");
   }
   let Ok(last) = file.read_integer_into(reader, index, 2, 1, [77, 88], limits) else {
     return test.fail("last frame");
   };
-  if (last.samples[0] != -32768 || last.samples[1] != 88) {
+  if last.samples[0] != -32768 || last.samples[1] != 88 {
     return test.fail("last integer sample or output suffix");
   }
   let Ok(first) = file.read_float_into(reader, index, 0, 1, [0f64, 22f64], limits) else {
     return test.fail("seek to first frame");
   };
-  if (first.samples[0] != 0.5f64 || first.samples[1] != 22f64) {
+  if first.samples[0] != 0.5f64 || first.samples[1] != 22f64 {
     return test.fail("first float sample or output suffix");
   }
   let Ok(empty) = file.read_float_into(reader, index, 3, 0, [9f64], limits) else {
     return test.fail("empty range at EOF");
   };
-  if (empty.frames != 0 || empty.samples[0] != 9f64) {
+  if empty.frames != 0 || empty.samples[0] != 9f64 {
     return test.fail("empty range overwrote output");
   }
   if let Err(source.ReadAudio(pcm.Limit)) = file.read_integer_into(reader, index, 1, 1, [0], pcm.Limits { ...limits, max_input_bytes: 1 }) {} else {
@@ -65,7 +65,7 @@ function file_ranges(): test.TestOutcome {
   let bytes: u8[] = [46, 115, 110, 100, 0, 0, 0, 28, 255, 255, 255, 255, 0, 0, 0, 3, 0, 0, 31, 64, 0, 0, 0, 1, 65, 85, 0, 0, 64, 0, 0, 0, 128, 0];
   let wrote = writer.write_bytes(bytes);
   let closed = writer.close();
-  if (wrote.is_err() || closed.is_err()) {
+  if wrote.is_err() || closed.is_err() {
     return test.fail("write fixture");
   }
   let Ok(reader) = open_reader(path) else {
@@ -76,7 +76,7 @@ function file_ranges(): test.TestOutcome {
 }
 
 function inspect(reader: Reader, container: i32): Result[linear.Index, source.ReadError] {
-  return match (container) {
+  return match container {
     0 => file.inspect_aiff(reader, aiff.default_limits()),
     1 => file.inspect_au(reader, pcm.default_limits()),
     2 => file.inspect_caf(reader, caf_linear.default_limits()),
@@ -86,30 +86,30 @@ function inspect(reader: Reader, container: i32): Result[linear.Index, source.Re
 
 function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[(), string] {
   let limits = pcm.default_limits();
-  let index = match (inspect(reader, v.container)) { Ok(i) => i, Err(e) => { return Err(e.message()); } };
+  let index = match inspect(reader, v.container) { Ok(i) => i, Err(e) => { return Err(e.message()); } };
   let info = index.information();
-  if (info.frames != v.frames || info.format.bits != v.bits || info.format.channels != v.channels || info.format.sample_rate != v.rate) {
+  if info.frames != v.frames || info.format.bits != v.bits || info.format.channels != v.channels || info.format.sample_rate != v.rate {
     return Err("indexed format");
   }
   let floats = ref.unpack(v.floats)?;
   let integers = ref.unpack(v.integers)?;
   for start in [v.frames / 2, 0] {
-    let frames = if (start == 0) { v.frames / 2 } else { v.frames - start };
+    let frames = if start == 0 { v.frames / 2 } else { v.frames - start };
     let n = frames * v.channels;
     let output: f64[] = [];
     for _ in 0..n {
       output = output.append(0f64);
     }
-    let block = match (file.read_float_into(reader, index, start, frames, output, limits)) { Ok(b) => b, Err(e) => { return Err(e.message()); } };
+    let block = match file.read_float_into(reader, index, start, frames, output, limits) { Ok(b) => b, Err(e) => { return Err(e.message()); } };
     for i in 0..n {
-      if (f64_bits(block.samples[i]) != wire.le(floats, (start * v.channels + i) * 8, 8) as i64) {
+      if f64_bits(block.samples[i]) != wire.le(floats, (start * v.channels + i) * 8, 8) as i64 {
         return Err("float sample " + i.to_string());
       }
     }
-    if (!v.floating) {
-      let samples = match (file.read_integer_into(reader, index, start, frames, pcm.zeros(n), limits)) { Ok(b) => b, Err(e) => { return Err(e.message()); } };
+    if !v.floating {
+      let samples = match file.read_integer_into(reader, index, start, frames, pcm.zeros(n), limits) { Ok(b) => b, Err(e) => { return Err(e.message()); } };
       for i in 0..n {
-        if (samples.samples[i] != ref.word(integers, (start * v.channels + i) * 4)) {
+        if samples.samples[i] != ref.word(integers, (start * v.channels + i) * 4) {
           return Err("integer sample " + i.to_string());
         }
       }
@@ -120,10 +120,10 @@ function check_vector(reader: Reader, v: linear_audio_vectors.Vector): Result[()
 
 function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(), string] {
   let encoded = ref.unpack(v.encoded)?;
-  if (damaged) {
+  if damaged {
     // Point the first extent beyond EOF: FORM/RIFF size, AU data offset,
     // or the first CAF chunk's signed 64-bit size.
-    let at = if (v.container == 2) { 12 } else { 4 };
+    let at = if v.container == 2 { 12 } else { 4 };
     for i in 0..4 {
       encoded = encoded.with(at + i, 127u8);
     }
@@ -135,14 +135,14 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(
   defer { remove_file(path); }
   let wrote = writer.write_bytes(encoded);
   let closed = writer.close();
-  if (wrote.is_err() || closed.is_err()) {
+  if wrote.is_err() || closed.is_err() {
     return Err("write fixture");
   }
   let Ok(reader) = open_reader(path) else {
     return Err("open fixture");
   };
   defer reader.close();
-  if (damaged) {
+  if damaged {
     if let Err(source.ReadAudio(pcm.Truncated)) = inspect(reader, v.container) {
       return Ok(());
     }
@@ -153,13 +153,13 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(
 
 // Describe mono 16-bit PCM at 44100 Hz in either container.
 function aiff_fixture(compressed: bool, frames: u8, aligned: bool): u8[] {
-  let prefix = if (compressed) { "464f524d00000030414946434656455200000004a2805140434f4d4d00000018" } else { "464f524d0000001e41494646434f4d4d00000012" };
-  let suffix = if (compressed) { "4e4f4e450000" } else { "" };
+  let prefix = if compressed { "464f524d00000030414946434656455200000004a2805140434f4d4d00000018" } else { "464f524d0000001e41494646434f4d4d00000012" };
+  let suffix = if compressed { "4e4f4e450000" } else { "" };
   let Ok(data) = hex.decode(prefix + "0001000000000010400eac44000000000000" + suffix) else {
     return [];
   };
-  let bytes = data.with(if (compressed) { 37 } else { 25 }, frames);
-  if (aligned) {
+  let bytes = data.with(if compressed { 37 } else { 25 }, frames);
+  if aligned {
     let offset = (16 - (bytes.len() + 16) % 16) % 16;
     let chunk = wire.put_be("SSND".bytes(), (8 + offset + 16) as u64, 4);
     chunk = wire.put_be(chunk, offset as u64, 4);
@@ -188,7 +188,7 @@ function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOut
   defer { remove_file(path); }
   let wrote = writer.write_bytes(bytes);
   let closed = writer.close();
-  if (wrote.is_err() || closed.is_err()) {
+  if wrote.is_err() || closed.is_err() {
     return test.fail("write AIFF");
   }
   let Ok(reader) = open_reader(path) else {
@@ -197,14 +197,14 @@ function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOut
   defer reader.close();
   let memory = aiff.inspect(bytes, aiff.default_limits());
   let disk = file.inspect_aiff(reader, aiff.default_limits());
-  if (aligned && frames == 2u8) {
+  if aligned && frames == 2u8 {
     let Ok(m) = memory else {
       return test.fail("aligned memory index");
     };
     let Ok(d) = disk else {
       return test.fail("aligned file index");
     };
-    if (m.data_offset() % 16 != 0 || m.data_offset() != d.data_offset() || m.data_bytes() != 4 || d.data_bytes() != 4) {
+    if m.data_offset() % 16 != 0 || m.data_offset() != d.data_offset() || m.data_bytes() != 4 || d.data_bytes() != 4 {
       return test.fail("aligned PCM window");
     }
     let Ok(block) = file.read_integer_into(reader, d, 0, 2, [0, 0, 71], pcm.default_limits()) else {
@@ -213,12 +213,12 @@ function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOut
     let Ok(original) = m.read_integer_into(bytes, 0, 2, [0, 0, 71], pcm.default_limits()) else {
       return test.fail("aligned memory samples");
     };
-    if (original.samples != block.samples) {
+    if original.samples != block.samples {
       return test.fail("aligned reader disagreement");
     }
     return test.assert_eq_array(block.samples, [-32768, 32767, 71]);
   }
-  if (frames != 0u8) {
+  if frames != 0u8 {
     if let Err(pcm.Header) = memory {
       if let Err(source.ReadAudio(pcm.Header)) = disk {
         return test.pass();
@@ -232,7 +232,7 @@ function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOut
   let Ok(d) = disk else {
     return test.fail("file empty AIFF");
   };
-  if (m.data_offset() != bytes.len() || d.data_offset() != bytes.len() || m.information().frames != 0 || d.information().frames != 0) {
+  if m.data_offset() != bytes.len() || d.data_offset() != bytes.len() || m.information().frames != 0 || d.information().frames != 0 {
     return test.fail("empty sound extent");
   }
   let Ok(block) = file.read_integer_into(reader, d, 0, 0, [71], pcm.default_limits()) else {
@@ -266,7 +266,7 @@ function reference_files(): test.TestOutcome {
     if let Err(message) = reference_file(vector, false) {
       return test.fail(vector.name + ": " + message);
     }
-    if (!damaged[vector.container]) {
+    if !damaged[vector.container] {
       if let Err(message) = reference_file(vector, true) {
         return test.fail(vector.name + ": " + message);
       }

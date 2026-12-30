@@ -22,15 +22,15 @@ function test_decode_each_length(): test.TestOutcome {
   let bad: string[] = [];
   for n in 0..111 {
     for which in 0..2 {
-      let r = if (which == 0) { base64.decode(__b64_take(std, n)) } else { base64.decode_url(__b64_take(url, n)) };
-      match (r) {
+      let r = if which == 0 { base64.decode(__b64_take(std, n)) } else { base64.decode_url(__b64_take(url, n)) };
+      match r {
         Ok(got) => {
-          if (got.len() != n * 6 / 8 || text(got) != text(__b64_head(all, got.len()))) {
+          if got.len() != n * 6 / 8 || text(got) != text(__b64_head(all, got.len())) {
             bad = bad.append("length " + n.to_string());
           }
         },
         Err(e) => {
-          if (n % 4 == 0 || e.offset != n && e.offset != n - 1) {
+          if n % 4 == 0 || e.offset != n && e.offset != n - 1 {
             bad = bad.append("length " + n.to_string());
           }
         }
@@ -39,10 +39,10 @@ function test_decode_each_length(): test.TestOutcome {
   }
   for m in 0..61 {
     let part: [u8] = all[0:m];
-    if (__b64_bytes(base64.decode(base64.encode(part))) != text(__b64_head(all, m))) {
+    if __b64_bytes(base64.decode(base64.encode(part))) != text(__b64_head(all, m)) {
       bad = bad.append("round trip " + m.to_string());
     }
-    if (__b64_bytes(base64.decode_url(base64.encode_url(part))) != text(__b64_head(all, m))) {
+    if __b64_bytes(base64.decode_url(base64.encode_url(part))) != text(__b64_head(all, m)) {
       bad = bad.append("url round trip " + m.to_string());
     }
   }
@@ -52,12 +52,12 @@ function test_decode_each_length(): test.TestOutcome {
       for k in 0..72 {
         b = b.with(k, std[k]);
       }
-      match (base64.decode(text(b.with(at, c as u8)))) {
+      match base64.decode(text(b.with(at, c as u8))) {
         Ok(_) => {
           bad = bad.append("byte " + c.to_string() + " at " + at.to_string());
         },
         Err(e) => {
-          if (e.offset != at && c != 61) {
+          if e.offset != at && c != 61 {
             bad = bad.append("byte " + c.to_string() + " at " + at.to_string());
           }
         }
@@ -80,7 +80,7 @@ function __b64_head(all: u8[], n: i32): u8[] {
 }
 
 function __b64_bytes(r: Result[u8[], codec.DecodeError]): string {
-  match (r) {
+  match r {
     Ok(b) => {
       return text(b);
     },
@@ -107,24 +107,24 @@ function scalar_base64(bs: [u8]): string {
   let digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   let out: u8[] = [];
   let i = 0;
-  while (i < bs.len()) {
+  while i < bs.len() {
     let b0 = bs[i] as i32;
     let b1 = 0;
     let b2 = 0;
-    if (i + 1 < bs.len()) {
+    if i + 1 < bs.len() {
       b1 = bs[i + 1] as i32;
     }
-    if (i + 2 < bs.len()) {
+    if i + 2 < bs.len() {
       b2 = bs[i + 2] as i32;
     }
     out = out.append(digits[b0 >> 2]);
     out = out.append(digits[(b0 & 3) << 4 | b1 >> 4]);
-    if (i + 1 < bs.len()) {
+    if i + 1 < bs.len() {
       out = out.append(digits[(b1 & 15) << 2 | b2 >> 6]);
     } else {
       out = out.append(61 as u8);
     }
-    if (i + 2 < bs.len()) {
+    if i + 2 < bs.len() {
       out = out.append(digits[b2 & 63]);
     } else {
       out = out.append(61 as u8);
@@ -147,12 +147,12 @@ function test_encode_each_length(): test.TestOutcome {
   for from in 0..3 {
     for n in 0..81 {
       let part: [u8] = all[from * 61:from * 61 + n];
-      if (base64.encode(part) != scalar_base64(part)) {
+      if base64.encode(part) != scalar_base64(part) {
         bad = bad.append(from.to_string() + " " + n.to_string());
       }
     }
   }
-  if (base64.encode(all) != scalar_base64(all)) {
+  if base64.encode(all) != scalar_base64(all) {
     bad = bad.append("each byte value");
   }
   return test.assert_eq(bad.join(", "), "");
@@ -188,7 +188,7 @@ function test_roundtrip(): test.TestOutcome {
 }
 
 function test_decode_checked_valid(): test.TestOutcome {
-  match (base64.decode("Zm9vYmFy")) {
+  match base64.decode("Zm9vYmFy") {
     Ok(v) => {
       return test.assert_eq(text(v), "foobar");
     },
@@ -199,7 +199,7 @@ function test_decode_checked_valid(): test.TestOutcome {
 }
 
 function b64_is_err(s: string): bool {
-  match (base64.decode(s)) {
+  match base64.decode(s) {
     Ok(v) => {
       return false;
     },
@@ -233,7 +233,7 @@ function test_url_roundtrip(): test.TestOutcome {
 }
 
 function b64url_opt(o: Result[u8[], codec.DecodeError], fb: string): string {
-  match (o) {
+  match o {
     Ok(v) => {
       return text(v);
     },
@@ -244,7 +244,7 @@ function b64url_opt(o: Result[u8[], codec.DecodeError], fb: string): string {
 }
 
 function b64url_is_err(s: string): bool {
-  match (base64.decode_url(s)) {
+  match base64.decode_url(s) {
     Ok(v) => {
       return false;
     },
@@ -255,20 +255,20 @@ function b64url_is_err(s: string): bool {
 }
 
 function test_url_decode_checked_valid(): test.TestOutcome {
-  if (b64url_opt(base64.decode_url("SGk"), "X") != "Hi") {
+  if b64url_opt(base64.decode_url("SGk"), "X") != "Hi" {
     return test.fail("SGk");
   }
-  if (b64url_opt(base64.decode_url(base64.encode_url("Hello".bytes())), "X") != "Hello") {
+  if b64url_opt(base64.decode_url(base64.encode_url("Hello".bytes())), "X") != "Hello" {
     return test.fail("roundtrip");
   }
   return test.assert_eq(b64url_opt(base64.decode_url(""), "X"), "");
 }
 
 function test_url_decode_checked_rejects(): test.TestOutcome {
-  if (!b64url_is_err("SGVsbG8+")) {
+  if !b64url_is_err("SGVsbG8+") {
     return test.fail("plus");
   }
-  if (!b64url_is_err("SGVs/bG8")) {
+  if !b64url_is_err("SGVs/bG8") {
     return test.fail("slash");
   }
   return test.assert_true(b64url_is_err("SG!k") && b64url_is_err("A"));
@@ -299,7 +299,7 @@ function main(): i32 {
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
-  match (value) {
+  match value {
     Ok(bytes) => {
       return bytes;
     },

@@ -163,7 +163,7 @@ function new_app(): App {
 }
 
 fip function lower(b: u8): u8 {
-  if (b >= b'A' && b <= b'Z') {
+  if b >= b'A' && b <= b'Z' {
     return (b as i32 + 32) as u8;
   }
   return b;
@@ -171,8 +171,8 @@ fip function lower(b: u8): u8 {
 
 fip function find_crlf(buf: u8[], from: i32, end: i32): i32 {
   let i = from;
-  while (i + 1 < end) {
-    if (buf[i] == cr() && buf[i + 1] == lf()) {
+  while i + 1 < end {
+    if buf[i] == cr() && buf[i + 1] == lf() {
       return i;
     }
     i += 1;
@@ -182,8 +182,8 @@ fip function find_crlf(buf: u8[], from: i32, end: i32): i32 {
 
 fip function find_byte(buf: u8[], from: i32, end: i32, b: u8): i32 {
   let i = from;
-  while (i < end) {
-    if (buf[i] == b) {
+  while i < end {
+    if buf[i] == b {
       return i;
     }
     i += 1;
@@ -192,12 +192,12 @@ fip function find_byte(buf: u8[], from: i32, end: i32, b: u8): i32 {
 }
 
 fip function name_is(buf: u8[], from: i32, end: i32, lit: string): bool {
-  if (end - from != lit.len()) {
+  if end - from != lit.len() {
     return false;
   }
   let i = 0;
-  while (i < lit.len()) {
-    if (lower(buf[from + i]) != lit[i]) {
+  while i < lit.len() {
+    if lower(buf[from + i]) != lit[i] {
       return false;
     }
     i += 1;
@@ -206,12 +206,12 @@ fip function name_is(buf: u8[], from: i32, end: i32, lit: string): bool {
 }
 
 fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): bool {
-  if (end - from != lit.len()) {
+  if end - from != lit.len() {
     return false;
   }
   let i = 0;
-  while (i < lit.len()) {
-    if (buf[from + i] != lit[i]) {
+  while i < lit.len() {
+    if buf[from + i] != lit[i] {
       return false;
     }
     i += 1;
@@ -220,12 +220,12 @@ fip function bytes_are(buf: u8[], from: i32, end: i32, lit: string): bool {
 }
 
 fip function starts_with(buf: u8[], from: i32, end: i32, lit: string): bool {
-  if (end - from < lit.len()) {
+  if end - from < lit.len() {
     return false;
   }
   let i = 0;
-  while (i < lit.len()) {
-    if (buf[from + i] != lit[i]) {
+  while i < lit.len() {
+    if buf[from + i] != lit[i] {
       return false;
     }
     i += 1;
@@ -239,7 +239,7 @@ fip function is_space(b: u8): bool {
 
 fip function trim_start(buf: u8[], from: i32, end: i32): i32 {
   let i = from;
-  while (i < end && is_space(buf[i])) {
+  while i < end && is_space(buf[i]) {
     i += 1;
   }
   return i;
@@ -247,7 +247,7 @@ fip function trim_start(buf: u8[], from: i32, end: i32): i32 {
 
 fip function trim_end(buf: u8[], from: i32, end: i32): i32 {
   let e = end;
-  while (e > from && is_space(buf[e - 1])) {
+  while e > from && is_space(buf[e - 1]) {
     e -= 1;
   }
   return e;
@@ -256,18 +256,18 @@ fip function trim_end(buf: u8[], from: i32, end: i32): i32 {
 fip function parse_int(buf: u8[], from: i32, end: i32): i32 {
   let s = trim_start(buf, from, end);
   let e = trim_end(buf, s, end);
-  if (e <= s) {
+  if e <= s {
     return -1;
   }
   let acc = 0;
   let i = s;
-  while (i < e) {
+  while i < e {
     let b = buf[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return -1;
     }
     let digit = b - 48;
-    if (acc > 214748364 || acc == 214748364 && digit > 7) {
+    if acc > 214748364 || acc == 214748364 && digit > 7 {
       return -1;
     }
     acc = acc * 10 + digit;
@@ -278,7 +278,7 @@ fip function parse_int(buf: u8[], from: i32, end: i32): i32 {
 
 fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
   let i = 0;
-  while (i < lit.len()) {
+  while i < lit.len() {
     out = out.with(at + i, lit[i]);
     i += 1;
   }
@@ -287,7 +287,7 @@ fip function put_str(own out: u8[], at: i32, lit: string): u8[] {
 
 fip function put_bytes(own out: u8[], at: i32, src: u8[], from: i32, n: i32): u8[] {
   let i = 0;
-  while (i < n) {
+  while i < n {
     out = out.with(at + i, src[from + i]);
     i += 1;
   }
@@ -297,7 +297,7 @@ fip function put_bytes(own out: u8[], at: i32, src: u8[], from: i32, n: i32): u8
 fip function digits(n: i32): i32 {
   let d = 1;
   let v = n;
-  while (v >= 10) {
+  while v >= 10 {
     v /= 10;
     d += 1;
   }
@@ -308,7 +308,7 @@ fip function put_int(own out: u8[], at: i32, n: i32): u8[] {
   let d = digits(n);
   let v = n;
   let i = d - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.with(at + i, (48 + v % 10) as u8);
     v /= 10;
     i -= 1;
@@ -323,11 +323,11 @@ fip function home_slot(id: i32): i32 {
 fip function find_slot(app: App, id: i32): i32 {
   let slot = home_slot(id);
   let probes = 0;
-  while (probes < max_counters()) {
-    if (app.used[slot] == 0i64) {
+  while probes < max_counters() {
+    if app.used[slot] == 0i64 {
       return -1;
     }
-    if (app.ids[slot] == id as i64) {
+    if app.ids[slot] == id as i64 {
       return slot;
     }
     slot = slot + 1 & slot_mask();
@@ -338,7 +338,7 @@ fip function find_slot(app: App, id: i32): i32 {
 
 fip function free_slot(app: App, id: i32): i32 {
   let slot = home_slot(id);
-  while (app.used[slot] != 0i64) {
+  while app.used[slot] != 0i64 {
     slot = slot + 1 & slot_mask();
   }
   return slot;
@@ -363,7 +363,7 @@ fbip function insert(own app: App, slot: i32, id: i32): App {
 fbip function decide(own app: App, class: i32, status: i32, kind: i32, from: i32, len: i32, value: i32, rid_at: i32, rid_len: i32): App {
   let served = app.served;
   let refused = app.refused;
-  if (status == 200) {
+  if status == 200 {
     served += 1i64;
   } else {
     refused += 1i64;
@@ -394,26 +394,26 @@ fbip function answer(own app: App, class: i32, status: i32, rid_at: i32, rid_len
 
 fbip function counter(own app: App, wire: u8[], sp1: i32, id_at: i32, id_end: i32, rid_at: i32, rid_len: i32): App {
   let id = parse_int(wire, id_at, id_end);
-  if (id < 0 || id >= id_space()) {
+  if id < 0 || id >= id_space() {
     return answer(app, cl_not_found(), 404, rid_at, rid_len);
   }
   let slot = find_slot(app, id);
-  if (bytes_are(wire, 0, sp1, "GET")) {
-    if (slot < 0) {
+  if bytes_are(wire, 0, sp1, "GET") {
+    if slot < 0 {
       return answer(app, cl_not_found(), 404, rid_at, rid_len);
     }
     let have = app.counts[slot] as i32;
     return decide(app, cl_ok(), 200, body_int(), 0, 0, have, rid_at, rid_len);
   }
-  if (!bytes_are(wire, 0, sp1, "POST")) {
+  if !bytes_are(wire, 0, sp1, "POST") {
     return answer(app, cl_method(), 405, rid_at, rid_len);
   }
-  if (slot >= 0) {
+  if slot >= 0 {
     app = bump(app, slot);
     let now = app.counts[slot] as i32;
     return decide(app, cl_ok(), 200, body_int(), 0, 0, now, rid_at, rid_len);
   }
-  if (app.live >= max_counters()) {
+  if app.live >= max_counters() {
     app = App { ...app, full: app.full + 1i64 };
     return answer(app, cl_full(), 503, rid_at, rid_len);
   }
@@ -424,25 +424,25 @@ fbip function counter(own app: App, wire: u8[], sp1: i32, id_at: i32, id_end: i3
 
 fbip function route(own app: App, wire: u8[], sp1: i32, path_at: i32, path_end: i32, rid_at: i32, rid_len: i32): App {
   let get = bytes_are(wire, 0, sp1, "GET");
-  if (bytes_are(wire, path_at, path_end, "/health")) {
-    if (!get) {
+  if bytes_are(wire, path_at, path_end, "/health") {
+    if !get {
       return answer(app, cl_method(), 405, rid_at, rid_len);
     }
     return answer(app, cl_ok(), 200, rid_at, rid_len);
   }
-  if (bytes_are(wire, path_at, path_end, "/metrics")) {
-    if (!get) {
+  if bytes_are(wire, path_at, path_end, "/metrics") {
+    if !get {
       return answer(app, cl_method(), 405, rid_at, rid_len);
     }
     return decide(app, cl_ok(), 200, body_metrics(), 0, 0, 0, rid_at, rid_len);
   }
-  if (starts_with(wire, path_at, path_end, "/users/")) {
-    if (!get) {
+  if starts_with(wire, path_at, path_end, "/users/") {
+    if !get {
       return answer(app, cl_method(), 405, rid_at, rid_len);
     }
     return decide(app, cl_ok(), 200, body_wire(), path_at + 7, path_end - path_at - 7, 0, rid_at, rid_len);
   }
-  if (starts_with(wire, path_at, path_end, "/counter/")) {
+  if starts_with(wire, path_at, path_end, "/counter/") {
     return counter(app, wire, sp1, path_at + 9, path_end, rid_at, rid_len);
   }
   return answer(app, cl_not_found(), 404, rid_at, rid_len);
@@ -452,14 +452,14 @@ fbip function route(own app: App, wire: u8[], sp1: i32, path_at: i32, path_end: 
 fbip function apply(own app: App, wire: u8[], wire_len: i32): App {
   let hend = -1;
   let i = 0;
-  while (i + 3 < wire_len) {
-    if (wire[i] == cr() && wire[i + 1] == lf() && wire[i + 2] == cr() && wire[i + 3] == lf()) {
+  while i + 3 < wire_len {
+    if wire[i] == cr() && wire[i + 1] == lf() && wire[i + 2] == cr() && wire[i + 3] == lf() {
       hend = i;
       i = wire_len;
     }
     i += 1;
   }
-  if (hend < 0) {
+  if hend < 0 {
     return reject(app, cl_truncated());
   }
   let body_at = hend + 4;
@@ -474,29 +474,29 @@ fbip function apply(own app: App, wire: u8[], wire_len: i32): App {
   let rid_len = 0;
   let rid_seen = false;
   let at = line_end + 2;
-  if (at > hend) {
+  if at > hend {
     at = hend;
   }
-  while (at < hend) {
+  while at < hend {
     let e = find_crlf(wire, at, hend);
-    if (e < 0) {
+    if e < 0 {
       e = hend;
     }
     let c = find_byte(wire, at, e, colon());
-    if (c > at) {
+    if c > at {
       fields += 1;
-      if (name_is(wire, at, c, "content-length")) {
+      if name_is(wire, at, c, "content-length") {
         cl_seen += 1;
         let v = parse_int(wire, c + 1, e);
-        if (v < 0) {
+        if v < 0 {
           bad_cl = true;
         }
         cl = v;
       }
-      if (name_is(wire, at, c, "transfer-encoding")) {
+      if name_is(wire, at, c, "transfer-encoding") {
         te_seen = true;
       }
-      if (!rid_seen && name_is(wire, at, c, "x-request-id")) {
+      if !rid_seen && name_is(wire, at, c, "x-request-id") {
         rid_seen = true;
         rid_at = trim_start(wire, c + 1, e);
         rid_len = trim_end(wire, rid_at, e) - rid_at;
@@ -504,35 +504,35 @@ fbip function apply(own app: App, wire: u8[], wire_len: i32): App {
     }
     at = e + 2;
   }
-  if (te_seen) {
+  if te_seen {
     return reject(app, cl_transfer_encoding());
   }
-  if (cl_seen > 1) {
+  if cl_seen > 1 {
     return reject(app, cl_duplicate_length());
   }
-  if (cl_seen == 1 && bad_cl) {
+  if cl_seen == 1 && bad_cl {
     return reject(app, cl_bad_length());
   }
-  if (cl_seen == 0) {
+  if cl_seen == 0 {
     cl = 0;
   }
-  if (body_at + cl > wire_len) {
+  if body_at + cl > wire_len {
     return reject(app, cl_truncated());
   }
 
   let sp1 = find_byte(wire, 0, line_end, sp());
-  if (sp1 < 0) {
+  if sp1 < 0 {
     return reject(app, cl_bad_request_line());
   }
   let sp2 = find_byte(wire, sp1 + 1, line_end, sp());
-  if (sp2 < 0) {
+  if sp2 < 0 {
     return reject(app, cl_no_version());
   }
 
-  if (fields > max_headers()) {
+  if fields > max_headers() {
     return answer(app, cl_headers(), 431, rid_at, rid_len);
   }
-  if (cl > max_body()) {
+  if cl > max_body() {
     return answer(app, cl_body(), 413, rid_at, rid_len);
   }
   return route(app, wire, sp1, sp1 + 1, sp2, rid_at, rid_len);
@@ -544,7 +544,7 @@ fbip function emit(own app: App, at: i32, b: u8): App {
 
 fbip function emit_str(own app: App, at: i32, lit: string): App {
   let i = 0;
-  while (i < lit.len()) {
+  while i < lit.len() {
     app = emit(app, at + i, lit[i]);
     i += 1;
   }
@@ -553,7 +553,7 @@ fbip function emit_str(own app: App, at: i32, lit: string): App {
 
 fbip function emit_bytes(own app: App, at: i32, src: u8[], from: i32, n: i32): App {
   let i = 0;
-  while (i < n) {
+  while i < n {
     app = emit(app, at + i, src[from + i]);
     i += 1;
   }
@@ -564,7 +564,7 @@ fbip function emit_int(own app: App, at: i32, n: i32): App {
   let d = digits(n);
   let v = n;
   let i = d - 1;
-  while (i >= 0) {
+  while i >= 0 {
     app = emit(app, at + i, (48 + v % 10) as u8);
     v /= 10;
     i -= 1;
@@ -573,88 +573,88 @@ fbip function emit_int(own app: App, at: i32, n: i32): App {
 }
 
 fip function reason_len(status: i32): i32 {
-  if (status == 200) {
+  if status == 200 {
     return 2;
   }
-  if (status == 404) {
+  if status == 404 {
     return 9;
   }
-  if (status == 405) {
+  if status == 405 {
     return 18;
   }
-  if (status == 413) {
+  if status == 413 {
     return 17;
   }
-  if (status == 431) {
+  if status == 431 {
     return 31;
   }
-  if (status == 503) {
+  if status == 503 {
     return 19;
   }
   return 11;
 }
 
 fbip function emit_reason(own app: App, at: i32, status: i32): App {
-  if (status == 200) {
+  if status == 200 {
     return emit_str(app, at, "OK");
   }
-  if (status == 404) {
+  if status == 404 {
     return emit_str(app, at, "Not Found");
   }
-  if (status == 405) {
+  if status == 405 {
     return emit_str(app, at, "Method Not Allowed");
   }
-  if (status == 413) {
+  if status == 413 {
     return emit_str(app, at, "Payload Too Large");
   }
-  if (status == 431) {
+  if status == 431 {
     return emit_str(app, at, "Request Header Fields Too Large");
   }
-  if (status == 503) {
+  if status == 503 {
     return emit_str(app, at, "Service Unavailable");
   }
   return emit_str(app, at, "Bad Request");
 }
 
 fip function literal_len(status: i32): i32 {
-  if (status == 200) {
+  if status == 200 {
     return 2;
   }
-  if (status == 404) {
+  if status == 404 {
     return 9;
   }
-  if (status == 405) {
+  if status == 405 {
     return 18;
   }
-  if (status == 413) {
+  if status == 413 {
     return 14;
   }
-  if (status == 431) {
+  if status == 431 {
     return 16;
   }
-  if (status == 503) {
+  if status == 503 {
     return 18;
   }
   return 11;
 }
 
 fbip function emit_literal(own app: App, at: i32, status: i32): App {
-  if (status == 200) {
+  if status == 200 {
     return emit_str(app, at, "ok");
   }
-  if (status == 404) {
+  if status == 404 {
     return emit_str(app, at, "not found");
   }
-  if (status == 405) {
+  if status == 405 {
     return emit_str(app, at, "method not allowed");
   }
-  if (status == 413) {
+  if status == 413 {
     return emit_str(app, at, "body too large");
   }
-  if (status == 431) {
+  if status == 431 {
     return emit_str(app, at, "too many headers");
   }
-  if (status == 503) {
+  if status == 503 {
     return emit_str(app, at, "counter table full");
   }
   return emit_str(app, at, "bad request");
@@ -696,13 +696,13 @@ fbip function emit_metrics(own app: App, at: i32): App {
 }
 
 fip function body_len(app: App): i32 {
-  if (app.r_kind == body_wire()) {
+  if app.r_kind == body_wire() {
     return app.r_len;
   }
-  if (app.r_kind == body_int()) {
+  if app.r_kind == body_int() {
     return digits(app.r_value);
   }
-  if (app.r_kind == body_metrics()) {
+  if app.r_kind == body_metrics() {
     return metrics_len(app);
   }
   return literal_len(app.r_status);
@@ -710,7 +710,7 @@ fip function body_len(app: App): i32 {
 
 fip function head_len(status: i32, rid_len: i32, blen: i32): i32 {
   let n = 9 + 3 + 1 + reason_len(status) + 2 + 16 + digits(blen) + 23;
-  if (rid_len > 0) {
+  if rid_len > 0 {
     n += 14 + rid_len + 2;
   }
   return n;
@@ -729,7 +729,7 @@ fbip function emit_head(own app: App, status: i32, src: u8[], rid_at: i32, rid_l
   app = emit(app, at, cr());
   app = emit(app, at + 1, lf());
   at += 2;
-  if (rid_len > 0) {
+  if rid_len > 0 {
     app = emit_str(app, at, "X-Request-Id: ");
     at += 14;
     app = emit_bytes(app, at, src, rid_at, rid_len);
@@ -756,11 +756,11 @@ fbip function frame(own app: App, wire: u8[]): App {
   let value = app.r_value;
   let h = head_len(status, rid_len, blen);
   app = emit_head(app, status, wire, rid_at, rid_len, blen);
-  if (kind == body_wire()) {
+  if kind == body_wire() {
     app = emit_bytes(app, h, wire, from, len);
-  } else if (kind == body_int()) {
+  } else if kind == body_int() {
     app = emit_int(app, h, value);
-  } else if (kind == body_metrics()) {
+  } else if kind == body_metrics() {
     app = emit_metrics(app, h);
   } else {
     app = emit_literal(app, h, status);
@@ -778,7 +778,7 @@ fip function wire_len_at(): i32 {
 }
 
 fip function gen_body_len(n: i64): i32 {
-  if (n % 29i64 == 0i64) {
+  if n % 29i64 == 0i64 {
     return 300;
   }
   return (n * 37i64 % 241i64) as i32;
@@ -789,7 +789,7 @@ fip function gen_byte(n: i64, j: i32): u8 {
 }
 
 fip function corruption(n: i64): i32 {
-  if (n % 17i64 != 0i64) {
+  if n % 17i64 != 0i64 {
     return -1;
   }
   return (n / 17i64 % 6i64) as i32;
@@ -804,7 +804,7 @@ fip function mix64(n: i64): i64 {
   x ^= x >> 15i64;
   x *= 2246822519i64;
   x ^= x >> 13i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x;
@@ -816,45 +816,45 @@ fip function id_of(n: i64): i32 {
 
 fip function method_for(n: i64, p: i32): i32 {
   let bucket = (mix64(n + 1i64) % 20i64) as i32;
-  if (p == 2) {
-    if (bucket < 14) {
+  if p == 2 {
+    if bucket < 14 {
       return 1;
     }
-    if (bucket < 18) {
+    if bucket < 18 {
       return 0;
     }
-    if (bucket < 19) {
+    if bucket < 19 {
       return 2;
     }
     return 3;
   }
-  if (bucket < 19) {
+  if bucket < 19 {
     return 0;
   }
   return 1;
 }
 
 fip function method_len(m: i32): i32 {
-  if (m == 0) {
+  if m == 0 {
     return 3;
   }
-  if (m == 1) {
+  if m == 1 {
     return 4;
   }
-  if (m == 2) {
+  if m == 2 {
     return 3;
   }
   return 6;
 }
 
 fip function put_method(own w: u8[], at: i32, m: i32): u8[] {
-  if (m == 0) {
+  if m == 0 {
     return put_str(w, at, "GET");
   }
-  if (m == 1) {
+  if m == 1 {
     return put_str(w, at, "POST");
   }
-  if (m == 2) {
+  if m == 2 {
     return put_str(w, at, "PUT");
   }
   return put_str(w, at, "DELETE");
@@ -865,34 +865,34 @@ fip function path_of(n: i64): i32 {
 }
 
 fip function path_len(p: i32, id: i32): i32 {
-  if (p == 0) {
+  if p == 0 {
     return 7;
   }
-  if (p == 1) {
+  if p == 1 {
     return 7 + digits(id);
   }
-  if (p == 2) {
+  if p == 2 {
     return 9 + digits(id);
   }
-  if (p == 3) {
+  if p == 3 {
     return 8;
   }
   return 9 + digits(id);
 }
 
 fip function put_path(own w: u8[], at: i32, p: i32, id: i32): u8[] {
-  if (p == 0) {
+  if p == 0 {
     return put_str(w, at, "/health");
   }
-  if (p == 1) {
+  if p == 1 {
     w = put_str(w, at, "/users/");
     return put_int(w, at + 7, id);
   }
-  if (p == 2) {
+  if p == 2 {
     w = put_str(w, at, "/counter/");
     return put_int(w, at + 9, id);
   }
-  if (p == 3) {
+  if p == 3 {
     return put_str(w, at, "/metrics");
   }
   w = put_str(w, at, "/missing/");
@@ -922,23 +922,23 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   let corrupt = corruption(n);
   let has_body = m == 1 || m == 2;
   let blen = 0;
-  if (has_body) {
+  if has_body {
     blen = gen_body_len(n);
   }
   let at = 0;
   w = put_method(w, at, m);
   at += method_len(m);
-  if (corrupt != 0) {
+  if corrupt != 0 {
     w = w.with(at, sp());
     at += 1;
   }
   w = put_path(w, at, p, id);
   at += path_len(p, id);
-  if (corrupt != 0 && corrupt != 1) {
+  if corrupt != 0 && corrupt != 1 {
     w = w.with(at, sp());
     at += 1;
   }
-  if (corrupt != 1) {
+  if corrupt != 1 {
     w = put_str(w, at, "HTTP/1.1");
     at += 8;
   }
@@ -948,7 +948,7 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   at += 38;
   let ua = (n % 61i64) as i32;
   let j = 0;
-  while (j < ua) {
+  while j < ua {
     w = w.with(at + j, b'a');
     j += 1;
   }
@@ -959,9 +959,9 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   at += digits(n as i32);
   w = put_crlf(w, at);
   at += 2;
-  if (extra_headers(n)) {
+  if extra_headers(n) {
     let x = 0;
-    while (x < 6) {
+    while x < 6 {
       w = put_str(w, at, "X-Extra-");
       w = put_int(w, at + 8, x);
       w = put_str(w, at + 9, ": v\r\n");
@@ -969,21 +969,21 @@ fip function build_request(own w: u8[], n: i64): u8[] {
       x += 1;
     }
   }
-  if (corrupt == 2) {
+  if corrupt == 2 {
     w = put_str(w, at, "Transfer-Encoding: chunked\r\n");
     at += 28;
   }
-  if (corrupt == 4) {
+  if corrupt == 4 {
     w = put_str(w, at, "Content-Length: 12a\r\n");
     at += 21;
-  } else if (has_body || corrupt == 3 || corrupt == 5) {
+  } else if has_body || corrupt == 3 || corrupt == 5 {
     let declared = blen;
-    if (corrupt == 5) {
+    if corrupt == 5 {
       declared = blen + 7;
     }
     w = put_length(w, at, declared);
     at += length_line_len(declared);
-    if (corrupt == 3) {
+    if corrupt == 3 {
       w = put_length(w, at, declared);
       at += length_line_len(declared);
     }
@@ -991,7 +991,7 @@ fip function build_request(own w: u8[], n: i64): u8[] {
   w = put_crlf(w, at);
   at += 2;
   let k = 0;
-  while (k < blen) {
+  while k < blen {
     w = w.with(at + k, gen_byte(n, k));
     k += 1;
   }
@@ -1010,7 +1010,7 @@ fip function mix(d: i64, b: i32): i64 {
   let x = d ^ b as i64;
   x *= 1099511628211i64;
   x ^= x >> 29i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % 1000000007i64;

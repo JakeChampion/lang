@@ -5,7 +5,7 @@ import "std/number_parse";
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 6) {
+  if argv.len() != 6 {
     return 1;
   }
   let Ok(first_frame) = argv[1].parse[i64]() else {
@@ -23,7 +23,7 @@ function main(): i32 {
   let Ok(ns) = argv[5].parse[i64]() else {
     return 2;
   };
-  let clock = match (playback_clock.from_audio(playback_clock.AudioOrigin { frame_position: first_frame, media_us: first_us }, position, rate, ns)) {
+  let clock = match playback_clock.from_audio(playback_clock.AudioOrigin { frame_position: first_frame, media_us: first_us }, position, rate, ns) {
     Ok(value) => value,
     Err(error) => { eprint(error.message()); return 3; },
   };

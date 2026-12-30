@@ -34,31 +34,31 @@ function reference(): test.TestOutcome {
         return test.fail("FFmpeg packet decode");
       };
       pixels = decoded.pixels;
-      if (pixel_crc(pixels) != v.crcs[i]) {
+      if pixel_crc(pixels) != v.crcs[i] {
         return test.fail("FFmpeg pixel equality");
       }
-      if (i > 0 && pixel_crc(previous) != v.crcs[i - 1]) {
+      if i > 0 && pixel_crc(previous) != v.crcs[i - 1] {
         return test.fail("retained frame mutation");
       }
-      let base = if (i == 0) { [] } else { previous };
+      let base = if i == 0 { [] } else { previous };
       let Ok(encoded) = qtrle.encode(pixels, base, format, v.depth, limits) else {
         return test.fail("encode");
       };
       let Ok(roundtrip) = qtrle.decode_into(encoded, format, v.depth, previous, limits) else {
         return test.fail("roundtrip decode");
       };
-      if (roundtrip.pixels != pixels) {
+      if roundtrip.pixels != pixels {
         return test.fail("roundtrip pixels");
       }
-      if (i == 2 && encoded.len() != 7) {
+      if i == 2 && encoded.len() != 7 {
         return test.fail("unchanged frame size");
       }
       let exact = frame.Limits { max_pixels: v.width * v.height, max_packet_bytes: encoded.len() };
-      if (qtrle.encode(pixels, base, format, v.depth, exact).is_err()) {
+      if qtrle.encode(pixels, base, format, v.depth, exact).is_err() {
         return test.fail("exact output budget");
       }
       let small = frame.Limits { ...exact, max_packet_bytes: encoded.len() - 1 };
-      match (qtrle.encode(pixels, base, format, v.depth, small)) {
+      match qtrle.encode(pixels, base, format, v.depth, small) {
         Err(frame.Limit) => {},
         _ => {
           return test.fail("output budget");
@@ -81,7 +81,7 @@ function malformed(): test.TestOutcome {
     [0, 0, 0, 9, 0, 0, 0, 1, 2],
   ];
   for p in packets {
-    match (qtrle.decode_into(p, format, 24, [0u32, 0u32], limits)) {
+    match qtrle.decode_into(p, format, 24, [0u32, 0u32], limits) {
       Err(frame.Header) => {},
       _ => {
         return test.fail("malformed packet accepted");
@@ -94,11 +94,11 @@ function malformed(): test.TestOutcome {
     for i in 0..n {
       prefix = prefix.append(valid[i]);
     }
-    if (n >= 4) {
+    if n >= 4 {
       prefix = prefix.with(3, n as u8);
     }
-    if (n < 4 || n >= 8) {
-      if (!qtrle.decode_into(prefix, format, 24, [0u32, 0u32], limits).is_err()) {
+    if n < 4 || n >= 8 {
+      if !qtrle.decode_into(prefix, format, 24, [0u32, 0u32], limits).is_err() {
         return test.fail("truncated packet accepted");
       }
     }
@@ -106,16 +106,16 @@ function malformed(): test.TestOutcome {
   let Ok(decoded) = qtrle.decode_into(valid, format, 24, [0u32, 0u32], limits) else {
     return test.fail("repeat run");
   };
-  if (decoded.pixels != [4278850590u32, 4278850590u32]) {
+  if decoded.pixels != [4278850590u32, 4278850590u32] {
     return test.fail("repeat pixels");
   }
-  match (qtrle.decode_into(valid.with(5, 1), format, 24, [0u32, 0u32], limits)) {
+  match qtrle.decode_into(valid.with(5, 1), format, 24, [0u32, 0u32], limits) {
     Err(frame.Unsupported) => {},
     _ => {
       return test.fail("unknown header");
     }
   }
-  match (qtrle.decode_into(valid, format, 16, [0u32, 0u32], limits)) {
+  match qtrle.decode_into(valid, format, 16, [0u32, 0u32], limits) {
     Err(frame.Unsupported) => {},
     _ => {
       return test.fail("unknown depth");
@@ -159,43 +159,43 @@ function bounds(): test.TestOutcome {
   let format = frame.Format { width: 2, height: 1 };
   let limits = frame.default_limits();
   let p: u8[] = [0, 0, 0, 7, 0, 0, 0];
-  match (qtrle.decode_into(p, format, 32, [], limits)) {
+  match qtrle.decode_into(p, format, 32, [], limits) {
     Err(frame.Buffer) => {},
     _ => {
       return test.fail("buffer size");
     }
   }
-  match (qtrle.decode_into(p, format, 32, [0u32, 0u32], frame.Limits { max_pixels: 1, max_packet_bytes: 7 })) {
+  match qtrle.decode_into(p, format, 32, [0u32, 0u32], frame.Limits { max_pixels: 1, max_packet_bytes: 7 }) {
     Err(frame.Limit) => {},
     _ => {
       return test.fail("pixel limit");
     }
   }
-  match (qtrle.decode_into(p, format, 32, [0u32, 0u32], frame.Limits { max_pixels: 2, max_packet_bytes: 6 })) {
+  match qtrle.decode_into(p, format, 32, [0u32, 0u32], frame.Limits { max_pixels: 2, max_packet_bytes: 6 }) {
     Err(frame.Limit) => {},
     _ => {
       return test.fail("packet limit");
     }
   }
-  match (frame.create(frame.Format { width: 2147483647, height: 2 }, limits)) {
+  match frame.create(frame.Format { width: 2147483647, height: 2 }, limits) {
     Err(frame.Limit) => {},
     _ => {
       return test.fail("dimension overflow");
     }
   }
-  match (frame.create(frame.Format { width: 0, height: 1 }, limits)) {
+  match frame.create(frame.Format { width: 0, height: 1 }, limits) {
     Err(frame.Header) => {},
     _ => {
       return test.fail("zero dimensions");
     }
   }
-  match (frame.create(format, frame.Limits { max_pixels: -1, max_packet_bytes: 7 })) {
+  match frame.create(format, frame.Limits { max_pixels: -1, max_packet_bytes: 7 }) {
     Err(frame.Limit) => {},
     _ => {
       return test.fail("negative limit");
     }
   }
-  match (qtrle.encode([0u32, 0u32], [], format, 24, limits)) {
+  match qtrle.encode([0u32, 0u32], [], format, 24, limits) {
     Err(frame.Header) => {},
     _ => {
       return test.fail("RGB24 alpha loss");
@@ -224,7 +224,7 @@ function ivf_packets(): test.TestOutcome {
     let Ok(header) = ivf.inspect(bytes, limits) else {
       return test.fail("IVF header");
     };
-    if (header.format.width != 521 || header.rate != 30000u32 || header.scale != 1001u32) {
+    if header.format.width != 521 || header.rate != 30000u32 || header.scale != 1001u32 {
       return test.fail("IVF fields");
     }
     bytes = wire.put_le(bytes, 3u64, 4);
@@ -233,28 +233,28 @@ function ivf_packets(): test.TestOutcome {
     let Ok(Some(packet)) = ivf.next_packet(bytes, 32, limits) else {
       return test.fail("IVF packet");
     };
-    if (packet.offset != 44 || packet.size != 3 || packet.next_offset != 47 || packet.timestamp != 90000u64) {
+    if packet.offset != 44 || packet.size != 3 || packet.next_offset != 47 || packet.timestamp != 90000u64 {
       return test.fail("IVF packet fields");
     }
-    match (ivf.next_packet(bytes, 47, limits)) {
+    match ivf.next_packet(bytes, 47, limits) {
       Ok(None()) => {},
       _ => {
         return test.fail("IVF EOF");
       }
     }
-    match (ivf.next_packet(bytes[:46], 32, limits)) {
+    match ivf.next_packet(bytes[:46], 32, limits) {
       Err(frame.Truncated) => {},
       _ => {
         return test.fail("IVF truncation");
       }
     }
-    match (ivf.next_packet(bytes, -1, limits)) {
+    match ivf.next_packet(bytes, -1, limits) {
       Err(frame.Header) => {},
       _ => {
         return test.fail("IVF offset");
       }
     }
-    match (ivf.next_packet(bytes, 32, frame.Limits { max_pixels: 10000, max_packet_bytes: 2 })) {
+    match ivf.next_packet(bytes, 32, frame.Limits { max_pixels: 10000, max_packet_bytes: 2 }) {
       Err(frame.Limit) => {},
       _ => {
         return test.fail("IVF packet limit");
@@ -263,22 +263,22 @@ function ivf_packets(): test.TestOutcome {
     let Ok(us) = ivf.timestamp_us(packet.timestamp, header.rate, header.scale) else {
       return test.fail("IVF time");
     };
-    if (us != 3003000000i64) {
+    if us != 3003000000i64 {
       return test.fail("IVF rational time");
     }
     for n in 0..32 {
-      if (!ivf.inspect(bytes[:n], limits).is_err()) {
+      if !ivf.inspect(bytes[:n], limits).is_err() {
         return test.fail("IVF short header");
       }
     }
   }
-  match (ivf.inspect(ivf_header("????"), limits)) {
+  match ivf.inspect(ivf_header("????"), limits) {
     Err(frame.Unsupported) => {},
     _ => {
       return test.fail("IVF codec");
     }
   }
-  match (ivf.timestamp_us(18446744073709551615u64, 1u32, 1u32)) {
+  match ivf.timestamp_us(18446744073709551615u64, 1u32, 1u32) {
     Err(frame.Limit) => {},
     _ => {
       return test.fail("timestamp overflow");
@@ -287,10 +287,10 @@ function ivf_packets(): test.TestOutcome {
   let Ok(large) = ivf.timestamp_us(4294967294u64, 4294967295u32, 4294967295u32) else {
     return test.fail("avoidable timestamp overflow");
   };
-  if (large != 4294967294000000i64) {
+  if large != 4294967294000000i64 {
     return test.fail("large rational timestamp");
   }
-  match (ivf.timestamp_us(1u64, 0u32, 1u32)) {
+  match ivf.timestamp_us(1u64, 0u32, 1u32) {
     Err(frame.Header) => {},
     _ => {
       return test.fail("zero timebase");
@@ -310,29 +310,29 @@ function nal_packets(): test.TestOutcome {
     let Ok(out) = nal.to_annex_b(input, prefix, limits) else {
       return test.fail("Annex B conversion");
     };
-    if (out != [0u8, 0, 0, 1, 103, 42, 0, 0, 0, 1, 104]) {
+    if out != [0u8, 0, 0, 1, 103, 42, 0, 0, 0, 1, 104] {
       return test.fail("Annex B bytes");
     }
-    match (nal.to_annex_b(input[:input.len() - 1], prefix, limits)) {
+    match nal.to_annex_b(input[:input.len() - 1], prefix, limits) {
       Err(frame.Truncated) => {},
       _ => {
         return test.fail("NAL truncated payload");
       }
     }
-    match (nal.to_annex_b(input, prefix, frame.Limits { max_pixels: 1, max_packet_bytes: out.len() - 1 })) {
+    match nal.to_annex_b(input, prefix, frame.Limits { max_pixels: 1, max_packet_bytes: out.len() - 1 }) {
       Err(frame.Limit) => {},
       _ => {
         return test.fail("NAL expansion limit");
       }
     }
   }
-  match (nal.to_annex_b([0], 1, limits)) {
+  match nal.to_annex_b([0], 1, limits) {
     Err(frame.Header) => {},
     _ => {
       return test.fail("empty NAL");
     }
   }
-  match (nal.to_annex_b([1], 3, limits)) {
+  match nal.to_annex_b([1], 3, limits) {
     Err(frame.Unsupported) => {},
     _ => {
       return test.fail("reserved NAL length size");
@@ -342,21 +342,21 @@ function nal_packets(): test.TestOutcome {
   let Ok(avc) = nal.avc_config(avcc, limits) else {
     return test.fail("AVC config");
   };
-  if (avc.length_size != 4 || avc.csd0 != [0u8, 0, 0, 1, 103, 42, 0, 0, 0, 1, 109, 99] || avc.csd1 != [0u8, 0, 0, 1, 104, 19]) {
+  if avc.length_size != 4 || avc.csd0 != [0u8, 0, 0, 1, 103, 42, 0, 0, 0, 1, 109, 99] || avc.csd1 != [0u8, 0, 0, 1, 104, 19] {
     return test.fail("AVC CSD bytes");
   }
   for n in 0..15 {
-    if (!nal.avc_config(avcc[:n], limits).is_err()) {
+    if !nal.avc_config(avcc[:n], limits).is_err() {
       return test.fail("AVC truncated config");
     }
   }
-  match (nal.avc_config(avcc.with(13, 103), limits)) {
+  match nal.avc_config(avcc.with(13, 103), limits) {
     Err(frame.Header) => {},
     _ => {
       return test.fail("AVC parameter type");
     }
   }
-  match (nal.avc_config(avcc.with(4, 254), limits)) {
+  match nal.avc_config(avcc.with(4, 254), limits) {
     Err(frame.Unsupported) => {},
     _ => {
       return test.fail("AVC reserved length size");
@@ -369,21 +369,21 @@ function nal_packets(): test.TestOutcome {
   let Ok(hevc) = nal.hevc_config(hvcc, limits) else {
     return test.fail("HEVC config");
   };
-  if (hevc.length_size != 4 || hevc.csd0 != [0u8, 0, 0, 1, 64, 1, 0, 0, 0, 1, 66, 1, 0, 0, 0, 1, 68, 1] || hevc.csd1.len() != 0) {
+  if hevc.length_size != 4 || hevc.csd0 != [0u8, 0, 0, 1, 64, 1, 0, 0, 0, 1, 66, 1, 0, 0, 0, 1, 68, 1] || hevc.csd1.len() != 0 {
     return test.fail("HEVC reordered CSD");
   }
   for n in 0..hvcc.len() {
-    if (!nal.hevc_config(hvcc[:n], limits).is_err()) {
+    if !nal.hevc_config(hvcc[:n], limits).is_err() {
       return test.fail("HEVC truncated config");
     }
   }
-  match (nal.hevc_config(hvcc.with(23, 165), limits)) {
+  match nal.hevc_config(hvcc.with(23, 165), limits) {
     Err(frame.Unsupported) => {},
     _ => {
       return test.fail("HEVC unsupported array");
     }
   }
-  match (nal.hevc_config(hvcc.with(29, 0), limits)) {
+  match nal.hevc_config(hvcc.with(29, 0), limits) {
     Err(frame.Header) => {},
     _ => {
       return test.fail("HEVC temporal id");
@@ -396,17 +396,17 @@ function nal_packets(): test.TestOutcome {
     let Ok(packet) = hex.decode(v.packet) else {
       return test.fail("real packet fixture");
     };
-    let parsed = if (v.hevc) { nal.hevc_config(config, limits) } else { nal.avc_config(config, limits) };
+    let parsed = if v.hevc { nal.hevc_config(config, limits) } else { nal.avc_config(config, limits) };
     let Ok(csd) = parsed else {
       return test.fail("FFmpeg config record");
     };
-    if (csd.length_size != 4 || csd.csd0.len() < 5) {
+    if csd.length_size != 4 || csd.csd0.len() < 5 {
       return test.fail("FFmpeg config fields");
     }
     let Ok(annexb) = nal.to_annex_b(packet, csd.length_size, limits) else {
       return test.fail("FFmpeg packet conversion");
     };
-    if (annexb.len() != packet.len()) {
+    if annexb.len() != packet.len() {
       return test.fail("four-byte prefix size");
     }
   }
@@ -418,7 +418,7 @@ function hevc_temporal_record(kind: i32, plus_one: i32): u8[] {
     1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40, 240, 0, 252, 253, 248, 248, 0, 0, 3, 3,
     160, 0, 1, 0, 2, 64, 1, 161, 0, 1, 0, 2, 66, 1, 162, 0, 1, 0, 2, 68, 1,
   ];
-  if (kind >= 39) {
+  if kind >= 39 {
     return record.with(22, 4).append(kind as u8).append(0).append(1).append(0).append(2).append((kind * 2) as u8).append(plus_one as u8);
   }
   return record.with(29 + (kind - 32) * 7, plus_one as u8);
@@ -426,10 +426,10 @@ function hevc_temporal_record(kind: i32, plus_one: i32): u8[] {
 
 function hevc_temporal_bytes(kind: i32, plus_one: i32): u8[] {
   let expected: u8[] = [0, 0, 0, 1, 64, 1, 0, 0, 0, 1, 66, 1, 0, 0, 0, 1, 68, 1];
-  if (kind == 34) {
+  if kind == 34 {
     return expected.with(17, plus_one as u8);
   }
-  if (kind >= 39) {
+  if kind >= 39 {
     return expected.append(0).append(0).append(0).append(1).append((kind * 2) as u8).append(plus_one as u8);
   }
   return expected;
@@ -441,17 +441,17 @@ function hevc_temporal_valid(kind: i32, plus_one: i32): bool {
 
 function hevc_temporal_case(kind: i32, plus_one: i32): test.TestOutcome {
   let valid = hevc_temporal_valid(kind, plus_one);
-  match (nal.hevc_config(hevc_temporal_record(kind, plus_one), frame.default_limits())) {
+  match nal.hevc_config(hevc_temporal_record(kind, plus_one), frame.default_limits()) {
     Ok(config) => {
-      if (!valid) {
+      if !valid {
         return test.fail("invalid HEVC configuration temporal identifier");
       }
-      if (config.csd0 != hevc_temporal_bytes(kind, plus_one) || config.csd1.len() != 0 || config.length_size != 4) {
+      if config.csd0 != hevc_temporal_bytes(kind, plus_one) || config.csd1.len() != 0 || config.length_size != 4 {
         return test.fail("HEVC configuration preserves permitted temporal headers");
       }
     },
     Err(error) => {
-      if (valid || error != frame.Header) {
+      if valid || error != frame.Header {
         return test.fail("HEVC configuration temporal header category");
       }
     }
@@ -479,19 +479,19 @@ function avc_reference_case(kind: i32, at: i32, reference: i32, forbidden: i32):
   let header = (kind | reference << 5 | forbidden) as u8;
   let record = avc_reference_record(at, header);
   let valid = reference != 0 && forbidden == 0;
-  match (nal.avc_config(record, frame.default_limits())) {
+  match nal.avc_config(record, frame.default_limits()) {
     Ok(config) => {
-      if (!valid) {
+      if !valid {
         return test.fail("invalid AVC configuration reference header");
       }
       let sps: u8[] = [0, 0, 0, 1, record[8], record[9], 0, 0, 0, 1, record[21], record[22]];
       let pps: u8[] = [0, 0, 0, 1, record[13], record[14]];
-      if (config.length_size != 4 || config.csd0 != sps || config.csd1 != pps) {
+      if config.length_size != 4 || config.csd0 != sps || config.csd1 != pps {
         return test.fail("AVC configuration preserves reference header bytes");
       }
     },
     Err(error) => {
-      if (valid || error != frame.Header) {
+      if valid || error != frame.Header {
         return test.fail("AVC configuration reference header category");
       }
     }
@@ -511,7 +511,7 @@ function avc_reference_headers(): test.TestOutcome {
   }
   let record = avc_reference_record(8, 7u8);
   let limits = frame.Limits { max_pixels: 1, max_packet_bytes: record.len() - 1 };
-  match (nal.avc_config(record, limits)) {
+  match nal.avc_config(record, limits) {
     Err(frame.Limit) => {},
     _ => {
       return test.fail("AVC packet budget precedes invalid reference header");

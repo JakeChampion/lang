@@ -31,31 +31,31 @@ function data_checksum(s: storage_core.State): i64 {
 
 function wave(own s: storage_core.State, round: i32, mode: string): storage_core.State {
   let depth = s.capacity;
-  let kind = match (round % 4) { 2 => 0, 3 => 3, _ => round % 4 + 1 };
-  let delay = if (mode == "delayed") { 17 } else { 0 };
+  let kind = match round % 4 { 2 => 0, 3 => 3, _ => round % 4 + 1 };
+  let delay = if mode == "delayed" { 17 } else { 0 };
   let start = s.tick;
   for p in 0..depth {
     let value = (round as i64 + 1i64) * 17i64 + p as i64 - 1000000i64;
     let fault = mode == "faulted" && (round * depth + p) % 11 == 0;
     s = storage_fip.submit(s, kind, p, round / 4 % 8, value, delay, fault);
-    if (s.status != 0 || s.result_slot != p) {
+    if s.status != 0 || s.result_slot != p {
       return storage_core.result(s, 90, -1, 0i64, 0i64);
     }
   }
   s = storage_fip.submit(s, 0, 0, 0, 0i64, 0, false);
-  if (s.status != 2) {
+  if s.status != 2 {
     return storage_core.result(s, 91, -1, 0i64, 0i64);
   }
   let remaining = depth;
   let latency = 0i64;
-  while (remaining > 0) {
+  while remaining > 0 {
     let slot = s.cursor;
     let before = s.phase[slot];
     s = storage_fip.advance(s);
-    if (s.status != 0 || s.work != 1 || s.tick - start > (delay as i64 + 2i64) * (depth as i64)) {
+    if s.status != 0 || s.work != 1 || s.tick - start > (delay as i64 + 2i64) * (depth as i64) {
       return storage_core.result(s, 92, -1, 0i64, 0i64);
     }
-    if (before != 3 && s.phase[slot] == 3) {
+    if before != 3 && s.phase[slot] == 3 {
       remaining -= 1;
       latency += s.tick - start;
     }
@@ -65,7 +65,7 @@ function wave(own s: storage_core.State, round: i32, mode: string): storage_core
   for p in 0..depth {
     let ticket = s.ticket[p];
     s = storage_fip.collect(s, p, ticket);
-    if (s.status != 0) {
+    if s.status != 0 {
       errors += 1;
     }
     checks += (p as i64 + 1i64) * (s.status as i64 * 1000003i64 + s.result_value);
@@ -97,7 +97,7 @@ function run(depth: i32, waves: i32, mode: string, sharing: string, export_sampl
     let old_tick = s.tick;
     let duration = 0i64;
     let observed = 0i64;
-    if (sharing == "shared") {
+    if sharing == "shared" {
       let saved = snapshot(s);
       let t0 = clock.monotonic_nanos();
       s = wave(s, i, mode);
@@ -109,25 +109,25 @@ function run(depth: i32, waves: i32, mode: string, sharing: string, export_sampl
       s = wave(s, i, mode);
       duration = clock.monotonic_nanos() - t0;
     }
-    if (s.status != 0 || s.outstanding != 0) {
+    if s.status != 0 || s.outstanding != 0 {
       return 3;
     }
     snapshots += observed;
     checks += s.result_value;
     errors += s.result_slot as i64;
     latency += s.result_ticket;
-    if (s.tick - old_tick > max_latency) {
+    if s.tick - old_tick > max_latency {
       max_latency = s.tick - old_tick;
     }
     samples = samples.with(i, duration);
-    if (i == 0) {
+    if i == 0 {
       first_allocs = bench.allocs_after(mark);
     }
   }
   let elapsed = clock.monotonic_nanos() - started;
   let allocations = bench.allocs_after(mark);
   let fresh = bench.fresh_bytes_after(fresh_mark);
-  if (export_samples) {
+  if export_samples {
     for i in 0..waves {
       print(f"sample,{i},{samples[i]}");
     }
@@ -147,7 +147,7 @@ function run(depth: i32, waves: i32, mode: string, sharing: string, export_sampl
     + f",\"fresh_bytes\":{fresh},\"wave_p50_ns\":{stats.p50_ns()}"
     + f",\"wave_p95_ns\":{stats.p95_ns()},\"wave_p99_ns\":{stats.p99_ns()}"
     + f",\"wave_p999_ns\":{stats.p999_ns()},\"wave_max_ns\":{stats.max_ns()}}}");
-  if (sharing == "unique" && allocations != 0i64) {
+  if sharing == "unique" && allocations != 0i64 {
     return 4;
   }
   return 0;
@@ -155,7 +155,7 @@ function run(depth: i32, waves: i32, mode: string, sharing: string, export_sampl
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() < 5 || argv.len() > 6) {
+  if argv.len() < 5 || argv.len() > 6 {
     return 2;
   }
   let Ok(depth) = argv[1].parse[i32]() else {
@@ -164,13 +164,13 @@ function main(): i32 {
   let Ok(waves) = argv[2].parse[i32]() else {
     return 2;
   };
-  if (depth < 1 || depth > 128 || waves < 1 || waves > 10000) {
+  if depth < 1 || depth > 128 || waves < 1 || waves > 10000 {
     return 2;
   }
-  if (argv[3] != "plain" && argv[3] != "delayed" && argv[3] != "faulted" || argv[4] != "unique" && argv[4] != "shared") {
+  if argv[3] != "plain" && argv[3] != "delayed" && argv[3] != "faulted" || argv[4] != "unique" && argv[4] != "shared" {
     return 2;
   }
-  if (argv.len() == 6 && argv[5] != "samples") {
+  if argv.len() == 6 && argv[5] != "samples" {
     return 2;
   }
   return run(depth, waves, argv[3], argv[4], argv.len() == 6);

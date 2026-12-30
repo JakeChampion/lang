@@ -64,7 +64,7 @@ pub function default_limits(): Limits {
 // fern-lint: allow cyclomatic-complexity
 pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError] {
   pcm.check_input(input, limits.audio)?;
-  if (limits.max_packets < 1 || limits.max_chunks < 1) {
+  if limits.max_packets < 1 || limits.max_chunks < 1 {
     return Err(pcm.Limit);
   }
   let file = chunks.inspect(input, limits.max_chunks)?;
@@ -75,38 +75,38 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
   let configuration = metadata.cookie(input[specific.start:specific.end])?;
   let info = config.read(configuration, limits.audio)?;
   metadata.check(desc, info)?;
-  let mask = match (file.channels) { Some(chunk) => layout.read(input[chunk.start:chunk.end], info)?, None => info.channel_mask };
-  let table_bytes = match (file.packets) { Some(chunk) => input[chunk.start:chunk.end], None => input[0:0] };
-  if (table_bytes.len() < 24 && match (file.packets) { Some(_) => true, None => false }) {
+  let mask = match file.channels { Some(chunk) => layout.read(input[chunk.start:chunk.end], info)?, None => info.channel_mask };
+  let table_bytes = match file.packets { Some(chunk) => input[chunk.start:chunk.end], None => input[0:0] };
+  if table_bytes.len() < 24 && match file.packets { Some(_) => true, None => false } {
     return Err(pcm.Truncated);
   }
-  let plan = metadata.table(if (table_bytes.len() >= 24) { table_bytes[:24] } else { table_bytes }, match (file.packets) { Some(_) => true, None => false }, (file.data.end - file.data.start) as i64, desc, limits.max_packets)?;
+  let plan = metadata.table(if table_bytes.len() >= 24 { table_bytes[:24] } else { table_bytes }, match file.packets { Some(_) => true, None => false }, (file.data.end - file.data.start) as i64, desc, limits.max_packets)?;
   let decoder = alac.create(configuration, limits.audio)?;
   let offsets: i32[] = [file.data.start];
   let positions: i64[] = [0i64];
   let at = file.data.start;
-  let row = if (plan.declared) { 24 } else { 0 };
+  let row = if plan.declared { 24 } else { 0 };
   let total = 0i64;
   let capacity = 0i64;
   let last_padding = 0i64;
   for _ in 0..plan.count {
     let bytes = desc.bytes;
-    if (bytes == 0) {
+    if bytes == 0 {
       let (next, value) = metadata.variable(table_bytes, row, table_bytes.len())?;
       row = next;
       bytes = value;
     }
     let nominal = desc.frames;
-    if (nominal == 0) {
+    if nominal == 0 {
       let (next_frames, value) = metadata.variable(table_bytes, row, table_bytes.len())?;
       row = next_frames;
       nominal = value;
     }
-    if (bytes < 1 || bytes > file.data.end - at || nominal < 1 || nominal > info.frame_length) {
+    if bytes < 1 || bytes > file.data.end - at || nominal < 1 || nominal > info.frame_length {
       return Err(pcm.Header);
     }
     let frames = decoder.packet_frames(input[at:at + bytes], limits.audio)?;
-    if (frames > nominal || desc.frames == 0 && frames != nominal) {
+    if frames > nominal || desc.frames == 0 && frames != nominal {
       return Err(pcm.Header);
     }
     let Some(next_total) = total +? frames as i64 else {
@@ -122,7 +122,7 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     at += bytes;
     offsets = offsets.append(at);
   }
-  if (at != file.data.end || row != table_bytes.len()) {
+  if at != file.data.end || row != table_bytes.len() {
     return Err(pcm.Header);
   }
   let frames = metadata.presentation(plan, total, capacity, last_padding)?;
@@ -147,18 +147,18 @@ pub function cursor(index: Index): Result[Cursor, pcm.AudioError] {
 }
 
 pub function (own value: Cursor) seek(position: i64): Result[Cursor, pcm.AudioError] {
-  if (position < 0i64 || position > value.index.info.frames) {
+  if position < 0i64 || position > value.index.info.frames {
     return Err(pcm.Header);
   }
   let target = value.index.info.priming + position;
   let lo = 0;
   let hi = value.index.packet_count();
-  if (position == value.index.info.frames) {
+  if position == value.index.info.frames {
     lo = hi;
   }
-  while (lo < hi) {
+  while lo < hi {
     let middle = lo + (hi - lo) / 2;
-    if (value.index.positions[middle + 1] <= target) {
+    if value.index.positions[middle + 1] <= target {
       lo = middle + 1;
     } else {
       hi = middle;
@@ -170,17 +170,17 @@ pub function (own value: Cursor) seek(position: i64): Result[Cursor, pcm.AudioEr
 // One step validates one selected payload and returns its trimmed range in the same PCM buffer.
 // fern-lint: allow cyclomatic-complexity
 pub function (own state: Cursor) step_into(input: [u8], own output: i32[]): Result[(Cursor, BufferEvent), pcm.AudioError] {
-  if (input.len() != state.index.bytes) {
+  if input.len() != state.index.bytes {
     return Err(pcm.Header);
   }
-  if (state.packet >= state.index.packet_count()) {
+  if state.packet >= state.index.packet_count() {
     return Ok((state, BufferFinished(output)));
   }
   let Cursor { index, codec, packet, target } = state;
   let offset = index.offsets[packet];
   let (next_codec, frame) = codec.decode_packet_into(input[offset:index.offsets[packet + 1]], output, index.limits.audio)?;
   let alac.Frame { format, frames: raw, bytes_read, samples } = frame;
-  if (raw as i64 != index.positions[packet + 1] - index.positions[packet]) {
+  if raw as i64 != index.positions[packet + 1] - index.positions[packet] {
     return Err(pcm.Header);
   }
   samples = layout.reorder(samples, format, index.info.channel_mask, raw)?;
@@ -188,9 +188,9 @@ pub function (own state: Cursor) step_into(input: [u8], own output: i32[]): Resu
   let raw_start = index.positions[packet];
   let first = index.info.priming + target;
   let end = index.info.priming + index.info.frames;
-  let begin = if (first > raw_start) { first } else { raw_start };
-  let last = if (end < index.positions[packet + 1]) { end } else { index.positions[packet + 1] };
-  if (last <= begin) {
+  let begin = if first > raw_start { first } else { raw_start };
+  let last = if end < index.positions[packet + 1] { end } else { index.positions[packet + 1] };
+  if last <= begin {
     return Ok((next, BufferPending(samples)));
   }
   let audio = Audio { format: format, channel_mask: index.info.channel_mask, frames: (last - begin) as i32, start: (begin - raw_start) as i32, position: begin - index.info.priming, packet: packet, samples: samples };
@@ -198,24 +198,24 @@ pub function (own state: Cursor) step_into(input: [u8], own output: i32[]): Resu
 }
 
 pub function (own state: Cursor) step(input: [u8]): Result[(Cursor, ReadEvent), pcm.AudioError] {
-  if (input.len() != state.index.bytes) {
+  if input.len() != state.index.bytes {
     return Err(pcm.Header);
   }
-  if (state.packet >= state.index.packet_count()) {
+  if state.packet >= state.index.packet_count() {
     return Ok((state, Finished));
   }
   let frames = (state.index.positions[state.packet + 1] - state.index.positions[state.packet]) as i32;
   let count = pcm.sample_count(frames, state.index.info.format.channels, state.index.limits.audio)?;
   let (next, event) = state.step_into(input, pcm.zeros(count))?;
-  let result = match (event) { BufferPending(_) => Pending, BufferSamples(audio) => Samples(audio), BufferFinished(_) => Finished };
+  let result = match event { BufferPending(_) => Pending, BufferSamples(audio) => Samples(audio), BufferFinished(_) => Finished };
   return Ok((next, result));
 }
 
 pub function (own state: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio]), pcm.AudioError] {
-  while (true) {
+  while true {
     let (next, event) = state.step(input)?;
     state = next;
-    match (event) {
+    match event {
       Pending => {},
       Samples(value) => {
         return Ok((state, Some(value)));
@@ -230,13 +230,13 @@ pub function (own state: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio
 pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError] {
   let index = inspect(input, limits)?;
   let info = index.information();
-  if (info.frames > 2147483647i64) {
+  if info.frames > 2147483647i64 {
     return Err(pcm.Limit);
   }
   let count = pcm.sample_count(info.frames as i32, info.format.channels, limits.audio)?;
   let state = cursor(index)?;
   let output: i32[] = [];
-  while (true) {
+  while true {
     let (next, event) = state.next(input)?;
     state = next;
     let Some(audio) = event else {
@@ -245,7 +245,7 @@ pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError
     let start = audio.start * info.format.channels;
     let end = start + audio.frames * info.format.channels;
     // Keep the first whole playable packet as the start of the result.
-    if (output.len() == 0 && start == 0 && end == audio.samples.len()) {
+    if output.len() == 0 && start == 0 && end == audio.samples.len() {
       output = audio.samples;
       continue;
     }
@@ -253,7 +253,7 @@ pub function decode(input: [u8], limits: Limits): Result[Decoded, pcm.AudioError
       output = output.append(sample);
     }
   }
-  if (output.len() != count) {
+  if output.len() != count {
     return Err(pcm.Header);
   }
   return Ok(Decoded { info: info, samples: output });

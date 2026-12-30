@@ -5,7 +5,7 @@ import "../../tests/stdlib/video_hevc_pps_check" as check;
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 3) {
+  if argv.len() != 3 {
     return 1;
   }
   let Ok(bytes) = read_file_bytes(argv[1]) else {
@@ -14,7 +14,7 @@ function main(): i32 {
   let Ok(sps) = read_file_bytes(argv[2]) else {
     return 2;
   };
-  let value = match (pps.inspect(bytes, sps, frame.default_limits())) {
+  let value = match pps.inspect(bytes, sps, frame.default_limits()) {
     Ok(found) => found,
     Err(error) => { eprint(error.message()); return 3; },
   };

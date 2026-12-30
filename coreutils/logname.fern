@@ -15,11 +15,11 @@ function help_text(): string {
 }
 
 function login_uid(): Option[i64] {
-  match (read_file("/proc/self/loginuid")) {
+  match read_file("/proc/self/loginuid") {
     Ok(text) => {
-      match (pwdb.parse_id(text.trim() + "")) {
+      match pwdb.parse_id(text.trim() + "") {
         Some(uid) => {
-          if (uid == 4294967295 as i64) {
+          if uid == 4294967295 as i64 {
             return None;
           }
           return Some(uid);
@@ -36,16 +36,16 @@ function login_uid(): Option[i64] {
 }
 
 function login_name(): Option[string] {
-  if (target_os() == "darwin") {
+  if target_os() == "darwin" {
     return pwdb.session_login();
   }
-  match (login_uid()) {
+  match login_uid() {
     Some(uid) => {
       return pwdb.user_name(uid);
     },
     None => {}
   }
-  match (utmp.terminal_line()) {
+  match utmp.terminal_line() {
     Some(line) => {
       return utmp.user_on_line(utmp.default_path(), line);
     },
@@ -57,10 +57,10 @@ function login_name(): Option[string] {
 
 pub function main(): i32 {
   let operands = gnu.parse_standard_options_only(args(), "logname", help_text(), 1);
-  if (operands.len() > 0) {
+  if operands.len() > 0 {
     gnu.die_usage("extra operand " + gnu.quote(operands[0]), 1);
   }
-  match (login_name()) {
+  match login_name() {
     Some(name) => {
       gnu.write_out(name + "\n");
       return 0;

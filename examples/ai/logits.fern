@@ -37,16 +37,16 @@ function wants(text: string): Result[Want[], string] {
 function difference(scores: [f32], want: [Want], prompt: string): Result[f64, string] {
   let best = 0;
   for i in 1..scores.len() {
-    if (scores[i] > scores[best]) {
+    if scores[i] > scores[best] {
       best = i;
     }
   }
-  if (best != want[0].token) {
+  if best != want[0].token {
     return Err("after \"" + prompt + "\" the best token is " + best.to_string() + ", and the reference has " + want[0].token.to_string());
   }
   let far = 0.0;
   for w in want {
-    if (w.token < 0 || w.token >= scores.len()) {
+    if w.token < 0 || w.token >= scores.len() {
       return Err("the reference has the token " + w.token.to_string() + ", which the model does not have");
     }
     far = far.max((scores[w.token] as f64 - w.score).abs());
@@ -59,7 +59,7 @@ function compared(l: files.Checkpoint, text: string): Result[f64, string] {
   let far = 0.0;
   let lines = 0;
   for line in text.split("\n") {
-    if (line == "") {
+    if line == "" {
       continue;
     }
     let Some((prompt, rest)) = line.split_once("\t") else {
@@ -70,7 +70,7 @@ function compared(l: files.Checkpoint, text: string): Result[f64, string] {
     let Ok(cache) = l.model.cache(ids.len()) else {
       return Err("the prompt \"" + prompt + "\" has no tokens");
     };
-    match (l.model.prefill(cache, ids)) {
+    match l.model.prefill(cache, ids) {
       Ok((_, scores)) => {
         far = far.max(difference(scores, want, prompt)?);
       },
@@ -80,7 +80,7 @@ function compared(l: files.Checkpoint, text: string): Result[f64, string] {
     }
     lines += 1;
   }
-  if (lines == 0) {
+  if lines == 0 {
     return Err("the reference has no lines");
   }
   return Ok(far);
@@ -90,14 +90,14 @@ function run(dir: string, reference: string, within: f64): Result[string, string
   let Ok(text) = read_file(reference) else {
     return Err("the program cannot read " + reference);
   };
-  let l = match (files.open(dir)) {
+  let l = match files.open(dir) {
     Ok(l) => l,
     Err(e) => {
       return Err(e.message());
     },
   };
   let far = compared(l, text)?;
-  if (far > within) {
+  if far > within {
     return Err("the largest difference from the reference is " + far.to_string() + ", more than " + within.to_string());
   }
   return Ok("the largest difference from the reference is " + far.to_string());
@@ -107,7 +107,7 @@ function main(): i32 {
   let a = args();
   let within = 0.001;
   let first = 1;
-  if (a.len() == 5 && a[1] == "--within") {
+  if a.len() == 5 && a[1] == "--within" {
     let Ok(x) = a[2].parse[f64]() else {
       eprint(USAGE);
       return 2;
@@ -115,11 +115,11 @@ function main(): i32 {
     within = x;
     first = 3;
   }
-  if (a.len() != first + 2) {
+  if a.len() != first + 2 {
     eprint(USAGE);
     return 2;
   }
-  match (run(a[first], a[first + 1], within)) {
+  match run(a[first], a[first + 1], within) {
     Ok(line) => {
       print(line);
       return 0;

@@ -12,10 +12,10 @@ pub function helpers(bytes_at: i32[], mode: i32): string {
   let out = "";
   for i in 0..names.len() {
     out = out + "  (func $__fern_abort_" + names[i] + "\n";
-    if (i < bytes_at.len()) {
+    if i < bytes_at.len() {
       let ptr = util.i32_to_string(bytes_at[i]);
       let len = util.i32_to_string(messages[i].len());
-      if (mode == 0) {
+      if mode == 0 {
         out = out + "    (i32.store (i32.const 0) (i32.const " + ptr + "))\n";
         out = out + "    (i32.store (i32.const 4) (i32.const " + len + "))\n";
         out += "    (drop (call $__fern_fd_write (i32.const 2) (i32.const 0) (i32.const 1) (i32.const 8)))\n";
@@ -46,7 +46,7 @@ pub function san_helpers(bytes_at: i32[], mode: i32): string {
     out = out + "  (func $__fern_san_" + names[i] + "\n";
     let ptr = util.i32_to_string(bytes_at[i]);
     let len = util.i32_to_string(messages[i].len());
-    if (mode == 0) {
+    if mode == 0 {
       out = out + "    (i32.store (i32.const 0) (i32.const " + ptr + "))\n";
       out = out + "    (i32.store (i32.const 4) (i32.const " + len + "))\n";
       out += "    (drop (call $__fern_fd_write (i32.const 2) (i32.const 0) (i32.const 1) (i32.const 8)))\n";

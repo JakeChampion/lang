@@ -77,7 +77,7 @@ function cases_agree(cases: Case[]): bool {
   for c in cases {
     let got = ireffects.problem(c.before, c.after);
     let quiet = got == "";
-    if (quiet != (c.why == "") || !util.contains(got, c.why)) {
+    if quiet != (c.why == "") || !util.contains(got, c.why) {
       print("ireffects: " + c.name + ": [" + got + "], want [" + c.why + "]");
       ok = false;
     }
@@ -101,7 +101,7 @@ function many_arms(n: i32): ir.Op[] {
 
 function long_body_agrees(): bool {
   let why = ireffects.problem(many_arms(100000), many_arms(99999));
-  if (why != "") {
+  if why != "" {
     print("ireffects: one arm of 100000 left out: [" + why + "], want no problem");
     return false;
   }
@@ -133,7 +133,7 @@ function table_agrees(): bool {
   let ok = true;
   for r in rows {
     let got = ireffects.effects_of(r.op);
-    if (got != r.bits) {
+    if got != r.bits {
       print("ireffects: " + ir.kind_name(r.op.kind_tag) + " " + r.op.str + ": " + util.i32_to_string(got) + ", want " + util.i32_to_string(r.bits));
       ok = false;
     }
@@ -147,11 +147,11 @@ function passes_agree(): bool {
   let out = ireffects.optimize_ops("f", body, 0, 1);
   let kept: string[] = [];
   for o in out.ops {
-    if (o.kind_tag == ir.K_CALL_DIRECT || o.kind_tag == ir.K_STORE_I32) {
+    if o.kind_tag == ir.K_CALL_DIRECT || o.kind_tag == ir.K_STORE_I32 {
       kept = kept.append(ir.kind_name(o.kind_tag));
     }
   }
-  if (kept.len() != 2) {
+  if kept.len() != 2 {
     print("ireffects: the passes keep " + util.i32_to_string(kept.len()) + " effects, want 2");
     return false;
   }
@@ -164,7 +164,7 @@ function main(): i32 {
   let long = long_body_agrees();
   let table = table_agrees();
   let passes = passes_agree();
-  if (!memory || !branches || !long || !table || !passes) {
+  if !memory || !branches || !long || !table || !passes {
     return 1;
   }
   print("ireffects: all effect checks agree");

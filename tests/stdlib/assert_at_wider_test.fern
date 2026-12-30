@@ -7,14 +7,14 @@ function test_at_u32_pass(): test.TestOutcome {
 
 function test_at_u32_wrong_value(): test.TestOutcome {
   let arr: u32[] = [10 as u32, 20 as u32];
-  match (test.assert_at(arr, 0, 999 as u32)) {
+  match test.assert_at(arr, 0, 999 as u32) {
     Pass => {
       return test.fail("wrong-value should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("at index 0")
+      if !msg.contains("at index 0")
         || !msg.contains("expected 999")
-        || !msg.contains("got 10")) {
+        || !msg.contains("got 10") {
         return test.fail("expected idx + both values: " + msg);
       }
       return test.pass();
@@ -24,12 +24,12 @@ function test_at_u32_wrong_value(): test.TestOutcome {
 
 function test_at_u32_out_of_bounds(): test.TestOutcome {
   let arr: u32[] = [10 as u32];
-  match (test.assert_at(arr, 5, 0 as u32)) {
+  match test.assert_at(arr, 5, 0 as u32) {
     Pass => {
       return test.fail("OOB should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("out of bounds")) {
+      if !msg.contains("out of bounds") {
         return test.fail("expected 'out of bounds': " + msg);
       }
       return test.pass();
@@ -44,7 +44,7 @@ function test_at_u64_pass(): test.TestOutcome {
 
 function test_at_u64_wrong_value(): test.TestOutcome {
   let arr: u64[] = [42 as u64];
-  match (test.assert_at(arr, 0, 99 as u64)) {
+  match test.assert_at(arr, 0, 99 as u64) {
     Pass => {
       return test.fail("expected mismatch");
     },
@@ -63,12 +63,12 @@ function test_at_f64_pass_within_tolerance(): test.TestOutcome {
 }
 
 function test_at_f64_outside_tolerance(): test.TestOutcome {
-  match (test.assert_at_f64([1.0, 5.0, 3.0], 1, 2.0, 0.1)) {
+  match test.assert_at_f64([1.0, 5.0, 3.0], 1, 2.0, 0.1) {
     Pass => {
       return test.fail("outside-tolerance should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("at index 1") || !msg.contains("> epsilon 0.1")) {
+      if !msg.contains("at index 1") || !msg.contains("> epsilon 0.1") {
         return test.fail("expected idx + epsilon: " + msg);
       }
       return test.pass();
@@ -79,12 +79,12 @@ function test_at_f64_outside_tolerance(): test.TestOutcome {
 function test_at_f64_nan_actual_fails(): test.TestOutcome {
   let z: f64 = 0.0;
   let nan = z / z;
-  match (test.assert_at_f64([1.0, nan, 3.0], 1, 2.0, 100.0)) {
+  match test.assert_at_f64([1.0, nan, 3.0], 1, 2.0, 100.0) {
     Pass => {
       return test.fail("NaN element should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("actual is NaN")) {
+      if !msg.contains("actual is NaN") {
         return test.fail("expected 'actual is NaN': " + msg);
       }
       return test.pass();
@@ -95,7 +95,7 @@ function test_at_f64_nan_actual_fails(): test.TestOutcome {
 function test_at_f64_nan_expected_fails(): test.TestOutcome {
   let z: f64 = 0.0;
   let nan = z / z;
-  match (test.assert_at_f64([1.0, 2.0], 0, nan, 0.001)) {
+  match test.assert_at_f64([1.0, 2.0], 0, nan, 0.001) {
     Pass => {
       return test.fail("NaN expected should fail");
     },
@@ -106,12 +106,12 @@ function test_at_f64_nan_expected_fails(): test.TestOutcome {
 }
 
 function test_at_f64_out_of_bounds(): test.TestOutcome {
-  match (test.assert_at_f64([1.0, 2.0], 5, 0.0, 0.001)) {
+  match test.assert_at_f64([1.0, 2.0], 5, 0.0, 0.001) {
     Pass => {
       return test.fail("OOB should fail");
     },
     Fail(msg) => {
-      if (!msg.contains("out of bounds")) {
+      if !msg.contains("out of bounds") {
         return test.fail("expected 'out of bounds': " + msg);
       }
       return test.pass();
@@ -126,7 +126,7 @@ function test_at_f32_pass(): test.TestOutcome {
 
 function test_at_f32_outside_tolerance(): test.TestOutcome {
   let arr: f32[] = [1.0 as f32, 5.0 as f32];
-  match (test.assert_at_f32(arr, 1, 2.0 as f32, 0.1 as f32)) {
+  match test.assert_at_f32(arr, 1, 2.0 as f32, 0.1 as f32) {
     Pass => {
       return test.fail("outside-tolerance should fail");
     },

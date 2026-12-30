@@ -29,7 +29,7 @@ function pause(): time.Duration {
 
 // The group at the port that `sock` has.
 function group_of(sock: Socket): Result[net.SocketAddr, string] {
-  match (net.local_addr(sock)) {
+  match net.local_addr(sock) {
     Ok(a) => {
       return Ok(net.socket_addr(mdns.group_v4().ip, a.port));
     },
@@ -46,7 +46,7 @@ function listener(): Result[Socket, string] {
   let Ok(rx) = net.udp_socket_with(net.socket_addr(net.ipv4_unspecified(), 0), true) else {
     return Err("no receiving socket");
   };
-  if (net.set_nonblocking(rx, true).is_err() || net.join_group(rx, mdns.group_v4().ip, LOOPBACK).is_err()) {
+  if net.set_nonblocking(rx, true).is_err() || net.join_group(rx, mdns.group_v4().ip, LOOPBACK).is_err() {
     let c = net.close(rx);
     return Err("the receiving socket did not join the group");
   }
@@ -58,17 +58,17 @@ function listener(): Result[Socket, string] {
 // address of the sender.
 function querier(): Result[Socket, string] {
   let local = net.ipv4_unspecified();
-  if (target_os() != "darwin") {
+  if target_os() != "darwin" {
     local = net.ipv4(127, 0, 0, 1);
   }
   let Ok(tx) = net.udp_socket(net.socket_addr(local, 0)) else {
     return Err("no sending socket");
   };
   let ready = net.set_nonblocking(tx, true).is_ok() && net.set_multicast_loop(tx, true).is_ok();
-  if (ready && target_os() == "darwin") {
+  if ready && target_os() == "darwin" {
     ready = net.set_multicast_interface(tx, LOOPBACK).is_ok();
   }
-  if (!ready) {
+  if !ready {
     let c = net.close(tx);
     return Err("the sending socket refused an option");
   }
@@ -92,9 +92,9 @@ function exchange(rx: Socket, tx: Socket): Result[string, string] {
   if let Err(e) = mdns.send(tx, mdns.browse_query(KIND), group) {
     return Err("the second query was not sent: " + e.to_string());
   }
-  match (mdns.answer_next(rx, office(), group, wait())) {
+  match mdns.answer_next(rx, office(), group, wait()) {
     Ok(answered) => {
-      if (!answered) {
+      if !answered {
         return Err("the responder received no query for the service");
       }
     },
@@ -102,7 +102,7 @@ function exchange(rx: Socket, tx: Socket): Result[string, string] {
       return Err("the responder failed: " + e.to_string());
     }
   }
-  match (mdns.collect(tx, KIND, pause())) {
+  match mdns.collect(tx, KIND, pause()) {
     Ok(seen) => {
       return Ok(shown(seen));
     },
@@ -126,7 +126,7 @@ function test_one_shot_query(): test.TestOutcome {
   let got = exchange(rx, tx);
   let cr = net.close(rx);
   let ct = net.close(tx);
-  match (got) {
+  match got {
     Ok(seen) => {
       return test.assert_eq(seen, "Front Office at office.local:7000, 1 address, TTL 10");
     },
@@ -137,7 +137,7 @@ function test_one_shot_query(): test.TestOutcome {
 }
 
 function step(r: Result[(), mdns.MdnsError], what: string): Result[(), string] {
-  match (r) {
+  match r {
     Ok(_) => {
       return Ok(());
     },
@@ -148,7 +148,7 @@ function step(r: Result[(), mdns.MdnsError], what: string): Result[(), string] {
 }
 
 function collected(sock: Socket): Result[string, string] {
-  match (mdns.collect(sock, KIND, pause())) {
+  match mdns.collect(sock, KIND, pause()) {
     Ok(seen) => {
       return Ok(shown(seen));
     },
@@ -163,9 +163,9 @@ function collected(sock: Socket): Result[string, string] {
 // goodbye of the responder.
 function conversation(responder: Socket, browser: Socket, group: net.SocketAddr): Result[string, string] {
   step(mdns.send(browser, mdns.browse_query(KIND), group), "the query was not sent")?;
-  match (mdns.answer_next(responder, office(), group, wait())) {
+  match mdns.answer_next(responder, office(), group, wait()) {
     Ok(answered) => {
-      if (!answered) {
+      if !answered {
         return Err("the responder received no query");
       }
     },
@@ -182,12 +182,12 @@ function conversation(responder: Socket, browser: Socket, group: net.SocketAddr)
 }
 
 function test_group_conversation(): test.TestOutcome {
-  let responder = match (mdns.open(net.socket_addr(mdns.group_v4().ip, 0), LOOPBACK)) {
+  let responder = match mdns.open(net.socket_addr(mdns.group_v4().ip, 0), LOOPBACK) {
     Ok(sock) => sock,
     Err(e) => {
       // qemu-user has no IP_MULTICAST_IF, and refuses the option with this
       // error. The native x86-64 run and the macOS run do the conversation.
-      if (target_arch() == "arm64" && target_os() == "linux" && e.errno() == errno.ENOPROTOOPT) {
+      if target_arch() == "arm64" && target_os() == "linux" && e.errno() == errno.ENOPROTOOPT {
         return test.pass();
       }
       return test.fail("the responder did not open: " + e.to_string());
@@ -204,7 +204,7 @@ function test_group_conversation(): test.TestOutcome {
   let got = conversation(responder, browser, group);
   let cr = net.close(responder);
   let cb = net.close(browser);
-  match (got) {
+  match got {
     Ok(lines) => {
       let line = "Front Office at office.local:7000, 1 address, TTL ";
       return test.assert_eq(lines, line + "4500\n" + line + "4500\n" + line + "0");

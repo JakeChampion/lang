@@ -166,9 +166,9 @@ function main(): i32 {
   done("set_priority", process.set_niceness(pr));
   print(f"process_alive(1): {process.is_alive(1)}");
   done("signal_send 0", signal.send(1, 0));
-  let r: ProcessResult = subprocess("/bin/echo", ["a", "b"], "");
+  let r: ProcessResult = process.run_text("/bin/echo", ["a", "b"], "");
   print(f"subprocess: [{r.stdout}] [{r.stderr}] {r.exit_code}");
-  let r2: ProcessResult = subprocess("/bin/sh", ["-c", "cat; echo err >&2; exit 3"], "in");
+  let r2: ProcessResult = process.run_text("/bin/sh", ["-c", "cat; echo err >&2; exit 3"], "in");
   print(f"subprocess2: [{r2.stdout}] [{r2.stderr}] {r2.exit_code}");
   match (process.new_pipe()) {
     Ok(p) => {

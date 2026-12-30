@@ -80,9 +80,9 @@ pub function push(t: Text, at_call: i32, line: string, end: bool): Text {
 pub function add(t_in: Text, at_call: i32, text: string): Text {
   let t = t_in;
   let at = 0;
-  while (at < text.len()) {
+  while at < text.len() {
     let nl = __memchr_bytes(text.bytes(), 10, at);
-    let end = if (nl < 0) { text.len() } else { nl };
+    let end = if nl < 0 { text.len() } else { nl };
     t = push(t, at_call, objects.part(text, at, end), true);
     at = end + 1;
   }
@@ -93,9 +93,9 @@ pub function add(t_in: Text, at_call: i32, text: string): Text {
 pub function add_each(t_in: Text, text: string): Text {
   let t = t_in;
   let at = 0;
-  while (at < text.len()) {
+  while at < text.len() {
     let nl = __memchr_bytes(text.bytes(), 10, at);
-    let end = if (nl < 0) { text.len() } else { nl };
+    let end = if nl < 0 { text.len() } else { nl };
     let (t1, at_call) = call(t);
     t = push(t1, at_call, objects.part(text, at, end), true);
     at = end + 1;
@@ -108,9 +108,9 @@ pub function add_each(t_in: Text, text: string): Text {
 pub function add_raw(t_in: Text, text: string): Text {
   let t = t_in;
   let at = 0;
-  while (at < text.len()) {
+  while at < text.len() {
     let nl = __memchr_bytes(text.bytes(), 10, at);
-    if (nl < 0) {
+    if nl < 0 {
       return push(t, -1, objects.part(text, at, text.len()), false);
     }
     t = push(t, -1, objects.part(text, at, nl), true);
@@ -130,10 +130,10 @@ function pair_of(c: treediff.Change): Pair {
   let none = Side { valid: false, path: c.path, mode: "", hash: c.old_hash };
   let old_side = Side { valid: true, path: c.old_path, mode: c.old_mode, hash: c.old_hash };
   let new_side = Side { valid: true, path: c.path, mode: c.new_mode, hash: c.new_hash };
-  if (c.status == b'A') {
+  if c.status == b'A' {
     return Pair { status: c.status, score: 0, one: Side { ...none, hash: c.old_hash }, two: new_side };
   }
-  if (c.status == b'D') {
+  if c.status == b'D' {
     return Pair { status: c.status, score: 0, one: old_side, two: Side { ...none, hash: c.new_hash } };
   }
   return Pair { status: c.status, score: c.score, one: old_side, two: new_side };
@@ -155,7 +155,7 @@ function quoted(path: u8[], quote_high: bool): string {
 // them: `quote_two` of git.
 pub function quote_two(prefix: string, path: u8[], quote_high: bool = true): string {
   let joined = prefix.bytes().concat(path);
-  if (objects.plain_name(joined, quote_high)) {
+  if objects.plain_name(joined, quote_high) {
     return text(joined);
   }
   let q = objects.quoted(joined, quote_high);
@@ -164,14 +164,14 @@ pub function quote_two(prefix: string, path: u8[], quote_high: bool = true): str
 
 // The content of a side, and the store after the read.
 function content(s: store.Store, side: Side): (store.Store, u8[]) {
-  if (!side.valid) {
+  if !side.valid {
     return (s, []);
   }
-  if (side.mode == "160000") {
+  if side.mode == "160000" {
     return (s, ("Subproject commit " + side.hash + "\n").bytes());
   }
   let got = store.read(s, side.hash);
-  return match (got.object) {
+  return match got.object {
     Ok(o) => (got.store, o.body),
     Err(_) => (got.store, []),
   };
@@ -187,7 +187,7 @@ pub function blob(s: store.Store, mode: string, hash: string): (store.Store, u8[
 pub function is_binary(data: u8[]): bool {
   let n = data.len().min(8000);
   for i in 0..n {
-    if (data[i] == 0) {
+    if data[i] == 0 {
       return true;
     }
   }
@@ -204,14 +204,14 @@ pub function binary_mode(o: Opts, path: u8[], regular: bool): i32 {
 
 function side_is_binary(o: Opts, side: Side, data: u8[]): bool {
   let mode = binary_mode(o, side.path, is_regular(side.mode));
-  return if (mode < 0) { is_binary(data) } else { mode == 1 };
+  return if mode < 0 { is_binary(data) } else { mode == 1 };
 }
 
 function kind_of(mode: string): i32 {
-  if (mode == "120000") {
+  if mode == "120000" {
     return 1;
   }
-  if (mode == "160000") {
+  if mode == "160000" {
     return 2;
   }
   return 0;
@@ -220,18 +220,18 @@ function kind_of(mode: string): i32 {
 // The short name of `hash` for the index line. A name of zeros has the
 // length that no object shares.
 pub function abbrev_of(s: store.Store, hash: string, least: i32, full: bool): string {
-  if (full) {
+  if full {
     return hash;
   }
-  if (objects.is_null_name(hash)) {
+  if objects.is_null_name(hash) {
     let n = least;
-    while (n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 0) {
+    while n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 0 {
       n += 1;
     }
     return objects.part(hash, 0, n);
   }
   let n = least;
-  while (n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 1) {
+  while n < hash.len() && store.with_prefix(s, objects.part(hash, 0, n)).len() > 1 {
     n += 1;
   }
   return objects.part(hash, 0, n);
@@ -240,8 +240,8 @@ pub function abbrev_of(s: store.Store, hash: string, least: i32, full: bool): st
 // Line tables for an xdiff comparison. A zero-context diff may omit the
 // common tail, but when no bytes qualify the original blobs can be shared.
 pub function diff_lines(a: u8[], b: u8[], trim: bool): (linediff.Lines, linediff.Lines) {
-  let tail = if (trim) { linediff.common_tail(a, b) } else { 0 };
-  if (tail == 0) {
+  let tail = if trim { linediff.common_tail(a, b) } else { 0 };
+  if tail == 0 {
     return (linediff.lines_of(a), linediff.lines_of(b));
   }
   return (linediff.lines_of(a.truncate(a.len() - tail)), linediff.lines_of(b.truncate(b.len() - tail)));
@@ -251,9 +251,9 @@ pub function diff_lines(a: u8[], b: u8[], trim: bool): (linediff.Lines, linediff
 // `two`, or None for the default rule of git. The driver of the old path
 // comes first, as in `builtin_diff`.
 function finder_of(o: Opts, one: string, two: string): Option[userdiff.Finder] {
-  let f = match (o.drivers.for_hunks(o.attrs, one)) {
+  let f = match o.drivers.for_hunks(o.attrs, one) {
     Some(f) => f,
-    None => match (o.drivers.for_hunks(o.attrs, two)) {
+    None => match o.drivers.for_hunks(o.attrs, two) {
       Some(f) => f,
       None => {
         return None;
@@ -270,7 +270,7 @@ function finder_of(o: Opts, one: string, two: string): Option[userdiff.Finder] {
 function hunks(o: Opts, a: u8[], b: u8[], one: u8[], two: u8[]): (u8[], string) {
   let find: Option[(u8[], i32, i32) => (i32, i32)] = None;
   if let Some(finder) = finder_of(o, text(one), text(two)) {
-    if (finder.died.len() > 0) {
+    if finder.died.len() > 0 {
       return ([], finder.died);
     }
     // The buffer of xdiff for a function line has 80 bytes.
@@ -295,22 +295,22 @@ function hunks(o: Opts, a: u8[], b: u8[], one: u8[], two: u8[]): (u8[], string) 
 // third value is false when there is none.
 function func_above(a: linediff.Lines, start: i32, limit: i32, find: Option[(u8[], i32, i32) => (i32, i32)]): (i32, i32, bool) {
   let l = start;
-  while (l != limit && 0 <= l && l < a.count()) {
+  while l != limit && 0 <= l && l < a.count() {
     let s = a.starts[l];
     let len = a.starts[l + 1] - s;
-    match (find) {
+    match find {
       Some(f) => {
         let span = f(a.data, s, s + len);
-        if (span.0 >= 0) {
+        if span.0 >= 0 {
           return (span.0, span.1, true);
         }
       },
       None => {
-        if (len > 0) {
+        if len > 0 {
           let c = a.data[s];
-          if (c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c == b'_' || c == b'$') {
+          if c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c == b'_' || c == b'$' {
             let n = len.min(80);
-            while (n > 0 && objects.is_space(a.data[s + n - 1])) {
+            while n > 0 && objects.is_space(a.data[s + n - 1]) {
               n -= 1;
             }
             return (s, s + n, true);
@@ -330,7 +330,7 @@ function hunk_numbers(line: string): (i32, i32, i32, i32) {
   let side = (text: string): (i32, i32) => {
     let at = text.index_of(",").unwrap_or(text.len());
     let start = digits_of(objects.part(text, 1, at));
-    let count = if (at < text.len()) { digits_of(objects.part(text, at + 1, text.len())) } else { 1 };
+    let count = if at < text.len() { digits_of(objects.part(text, at + 1, text.len())) } else { 1 };
     return (start, count);
   };
   let (a, b) = side(parts[1]);
@@ -356,15 +356,15 @@ struct RangeHunk { cur: i32, post: i32, pre: i32, func: u8[], active: bool, chan
 // of context (`flush_rhunk`).
 function flush_range(out: usize, h_in: RangeHunk): RangeHunk {
   let h = h_in;
-  if (!h.active) {
+  if !h.active {
     return h;
   }
-  if (h.pending_count > 0) {
+  if h.pending_count > 0 {
     h = RangeHunk { ...h, lines: h.lines.concat(h.pending), old_count: h.old_count + h.pending_count, changes: true, pending: [], pending_count: 0 };
   }
-  if (h.changes) {
+  if h.changes {
     buf_push(out, "@@ -" + h.old_begin.to_string() + "," + h.old_count.to_string() + " +" + h.new_begin.to_string() + "," + h.new_count.to_string() + " @@");
-    if (h.func.len() > 0) {
+    if h.func.len() > 0 {
       buf_push_byte(out, b' ' as i32);
       buf_push_bytes_range(out, h.func, 0, h.func.len());
     }
@@ -382,7 +382,7 @@ function flush_range(out: usize, h_in: RangeHunk): RangeHunk {
 pub function in_ranges(o: Opts, a: u8[], b: u8[], ranges: i32[], find: Option[(u8[], i32, i32) => (i32, i32)]): u8[] {
   let span = 0;
   let k = 0;
-  while (k < ranges.len()) {
+  while k < ranges.len() {
     span = span.max(ranges[k + 1] - ranges[k]);
     k += 2;
   }
@@ -396,53 +396,53 @@ pub function in_ranges(o: Opts, a: u8[], b: u8[], ranges: i32[], find: Option[(u
   let h = RangeHunk { cur: 0, post: 0, pre: 0, func: [], active: false, changes: false, old_begin: 0, old_count: 0, new_begin: 0, new_count: 0, lines: [], pending: [], pending_count: 0, pending_begin: 0 };
   let funclineprev = -1;
   let at = 0;
-  while (at < text.len()) {
+  while at < text.len() {
     let nl = __memchr_bytes(text, 10, at);
-    let next = if (nl < 0) { text.len() } else { nl + 1 };
+    let next = if nl < 0 { text.len() } else { nl + 1 };
     let line = array.slice(text, at, next);
     at = next;
     let first = line[0];
-    if (first == b'@') {
+    if first == b'@' {
       let (old_begin, old_count, new_begin, _) = hunk_numbers(unsafe { string_from_bytes_unchecked(line) });
-      let s1 = if (old_count != 0) { old_begin - 1 } else { old_begin };
+      let s1 = if old_count != 0 { old_begin - 1 } else { old_begin };
       let (fs, fe, found) = func_above(la, s1 - 1, funclineprev, find);
       funclineprev = s1 - 1;
-      h = RangeHunk { ...h, post: new_begin, pre: old_begin, func: if (found) { array.slice(la.data, fs, fe) } else { h.func } };
+      h = RangeHunk { ...h, post: new_begin, pre: old_begin, func: if found { array.slice(la.data, fs, fe) } else { h.func } };
       continue;
     }
-    if (first == b'-') {
-      if (h.pending_count == 0) {
+    if first == b'-' {
+      if h.pending_count == 0 {
         h = RangeHunk { ...h, pending_begin: h.pre };
       }
       h = RangeHunk { ...h, pre: h.pre + 1, pending: h.pending.concat(line), pending_count: h.pending_count + 1 };
       continue;
     }
-    if (first == b'\\') {
-      if (h.pending_count > 0) {
+    if first == b'\\' {
+      if h.pending_count > 0 {
         h = RangeHunk { ...h, pending: h.pending.concat(line) };
-      } else if (h.active) {
+      } else if h.active {
         h = RangeHunk { ...h, lines: h.lines.concat(line) };
       }
       continue;
     }
     let lno = h.post - 1;
     let cur_pre = h.pre;
-    h = RangeHunk { ...h, post: h.post + 1, pre: if (first == b' ') { h.pre + 1 } else { h.pre } };
-    while (h.cur < ranges.len() && lno >= ranges[h.cur + 1]) {
+    h = RangeHunk { ...h, post: h.post + 1, pre: if first == b' ' { h.pre + 1 } else { h.pre } };
+    while h.cur < ranges.len() && lno >= ranges[h.cur + 1] {
       h = flush_range(out, h);
       h = RangeHunk { ...h, pending: [], pending_count: 0, cur: h.cur + 2 };
     }
-    if (h.cur >= ranges.len() || lno < ranges[h.cur]) {
+    if h.cur >= ranges.len() || lno < ranges[h.cur] {
       h = RangeHunk { ...h, pending: [], pending_count: 0 };
       continue;
     }
-    if (!h.active) {
-      h = RangeHunk { ...h, active: true, changes: false, new_begin: lno + 1, old_begin: if (h.pending_count > 0) { h.pending_begin } else { cur_pre }, old_count: 0, new_count: 0, lines: [] };
+    if !h.active {
+      h = RangeHunk { ...h, active: true, changes: false, new_begin: lno + 1, old_begin: if h.pending_count > 0 { h.pending_begin } else { cur_pre }, old_count: 0, new_count: 0, lines: [] };
     }
-    if (h.pending_count > 0) {
+    if h.pending_count > 0 {
       h = RangeHunk { ...h, lines: h.lines.concat(h.pending), old_count: h.old_count + h.pending_count, changes: true, pending: [], pending_count: 0 };
     }
-    h = RangeHunk { ...h, lines: h.lines.concat(line), new_count: h.new_count + 1, changes: h.changes || first == b'+', old_count: if (first == b'+') { h.old_count } else { h.old_count + 1 } };
+    h = RangeHunk { ...h, lines: h.lines.concat(line), new_count: h.new_count + 1, changes: h.changes || first == b'+', old_count: if first == b'+' { h.old_count } else { h.old_count + 1 } };
   }
   flush_range(out, h);
   return taken(out);
@@ -460,18 +460,18 @@ function taken(out: usize): u8[] {
 
 // The line `text` of the header, with its line end.
 function meta_line(o: Opts, text: string): string {
-  return if (o.color) { o.pal.get(color.META) + text + color.RESET + "\n" } else { text + "\n" };
+  return if o.color { o.pal.get(color.META) + text + color.RESET + "\n" } else { text + "\n" };
 }
 
 // Each line of `lines`, which end with a line end, as a line of the
 // header.
 function meta_lines(o: Opts, lines: string): string {
-  if (!o.color) {
+  if !o.color {
     return lines;
   }
   let out = "";
   for line in lines.split("\n") {
-    if (line.len() > 0) {
+    if line.len() > 0 {
       out += meta_line(o, line);
     }
   }
@@ -481,20 +481,20 @@ function meta_lines(o: Opts, lines: string): string {
 // The count of the blank lines at the end of `data`:
 // `count_trailing_blank` of git.
 function trailing_blank(data: u8[]): i32 {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return 0;
   }
   let at = data.len() - 1;
-  if (data[at] == b'\n') {
+  if data[at] == b'\n' {
     at -= 1;
   }
   let n = 0;
-  while (0 < at) {
+  while 0 < at {
     let eol = at;
-    while (eol >= 0 && data[eol] != b'\n') {
+    while eol >= 0 && data[eol] != b'\n' {
       eol -= 1;
     }
-    if (!ws.blank(data, eol + 1, at + 1)) {
+    if !ws.blank(data, eol + 1, at + 1) {
       break;
     }
     n += 1;
@@ -504,16 +504,16 @@ function trailing_blank(data: u8[]): i32 {
 }
 
 function line_count(data: u8[]): i32 {
-  if (data.len() == 0) {
+  if data.len() == 0 {
     return 0;
   }
   let n = 0;
   for b in data {
-    if (b == b'\n') {
+    if b == b'\n' {
       n += 1;
     }
   }
-  return if (data[data.len() - 1] == b'\n') { n } else { n + 1 };
+  return if data[data.len() - 1] == b'\n' { n } else { n + 1 };
 }
 
 // The first line of each side that is in the blank lines that the change
@@ -522,7 +522,7 @@ function line_count(data: u8[]): i32 {
 function blank_at_eof(a: u8[], b: u8[]): (i32, i32) {
   let l1 = trailing_blank(a);
   let l2 = trailing_blank(b);
-  if (l2 <= l1) {
+  if l2 <= l1 {
     return (0, 0);
   }
   return (line_count(a) - l1 + 1, line_count(b) - l2 + 1);
@@ -531,7 +531,7 @@ function blank_at_eof(a: u8[], b: u8[]): (i32, i32) {
 // The line `first` and `text` in the color `set`, with a carriage return
 // at the end after the color: `emit_line_0` of git.
 function line0(set: string, first: string, text: string): string {
-  if (text.len() > 0 && text[text.len() - 1] == b'\r') {
+  if text.len() > 0 && text[text.len() - 1] == b'\r' {
     return set + first + objects.part(text, 0, text.len() - 1) + color.RESET + "\r";
   }
   return set + first + text + color.RESET;
@@ -540,12 +540,12 @@ function line0(set: string, first: string, text: string): string {
 // The number after `sign` in a hunk header.
 function hunk_start(line: string, sign: u8): i32 {
   let at = 0;
-  while (at < line.len() && line[at] != sign) {
+  while at < line.len() && line[at] != sign {
     at += 1;
   }
   let n = 0;
   at += 1;
-  while (at < line.len() && line[at] >= b'0' && line[at] <= b'9') {
+  while at < line.len() && line[at] >= b'0' && line[at] <= b'9' {
     n = n * 10 + (line[at] - b'0') as i32;
     at += 1;
   }
@@ -555,19 +555,19 @@ function hunk_start(line: string, sign: u8): i32 {
 // The hunk header `line` in its colors: `emit_hunk_header` of git.
 function hunk_header(pal: color.Palette, line: string): string {
   let ep = 2;
-  while (ep + 1 < line.len() && !(line[ep] == b'@' && line[ep + 1] == b'@')) {
+  while ep + 1 < line.len() && !(line[ep] == b'@' && line[ep + 1] == b'@') {
     ep += 1;
   }
   ep += 2;
   let out = pal.get(color.FRAG) + objects.part(line, 0, ep.min(line.len())) + color.RESET;
   let cp = ep;
-  while (ep < line.len() && (line[ep] == b' ' || line[ep] == b'\t')) {
+  while ep < line.len() && (line[ep] == b' ' || line[ep] == b'\t') {
     ep += 1;
   }
-  if (ep > cp) {
+  if ep > cp {
     out += pal.get(color.CONTEXT) + objects.part(line, cp, ep) + color.RESET;
   }
-  if (ep < line.len()) {
+  if ep < line.len() {
     out += pal.get(color.FUNC) + objects.part(line, ep, line.len()) + color.RESET;
   }
   return out;
@@ -579,17 +579,17 @@ function sign_line(pal: color.Palette, kind: i32, rest: string, rule: i32, eof: 
   let moved_line = (marks & moved.MOVED) != 0;
   let alt = (marks & moved.ALT) != 0;
   let dim = (marks & moved.DIM) != 0;
-  if (kind == moved.MINUS) {
-    let set = pal.get(if (!moved_line) { color.OLD } else if (alt && dim) { color.OLD_MOVED_ALT_DIM_SLOT } else if (alt) { color.OLD_MOVED_ALT_SLOT } else if (dim) { color.OLD_MOVED_DIM_SLOT } else { color.OLD_MOVED_SLOT });
+  if kind == moved.MINUS {
+    let set = pal.get(if !moved_line { color.OLD } else if alt && dim { color.OLD_MOVED_ALT_DIM_SLOT } else if alt { color.OLD_MOVED_ALT_SLOT } else if dim { color.OLD_MOVED_DIM_SLOT } else { color.OLD_MOVED_SLOT });
     return line0(set, "-", rest);
   }
-  let set = pal.get(if (!moved_line) { color.NEW } else if (alt && dim) { color.NEW_MOVED_ALT_DIM_SLOT } else if (alt) { color.NEW_MOVED_ALT_SLOT } else if (dim) { color.NEW_MOVED_DIM_SLOT } else { color.NEW_MOVED_SLOT });
+  let set = pal.get(if !moved_line { color.NEW } else if alt && dim { color.NEW_MOVED_ALT_DIM_SLOT } else if alt { color.NEW_MOVED_ALT_SLOT } else if dim { color.NEW_MOVED_DIM_SLOT } else { color.NEW_MOVED_SLOT });
   // A color of white space that is empty shows no errors.
   let ws_color = pal.get(color.WHITESPACE);
-  if (ws_color.len() == 0) {
+  if ws_color.len() == 0 {
     return line0(set, "+", rest);
   }
-  if (eof) {
+  if eof {
     return line0(ws_color, "+", rest);
   }
   let (_, text) = ws.check_emit(rest, rule, set, color.RESET, ws_color);
@@ -602,49 +602,49 @@ function sign_line(pal: color.Palette, kind: i32, rest: string, rule: i32, eof: 
 // and the removed lines go in `moved` for `--color-moved`.
 function painted(t_in: Text, o: Opts, body: string, a: u8[], b: u8[]): Text {
   let t = t_in;
-  let (pre_eof, post_eof) = if ((o.ws_rule & ws.BLANK_AT_EOF) != 0) { blank_at_eof(a, b) } else { (0, 0) };
+  let (pre_eof, post_eof) = if (o.ws_rule & ws.BLANK_AT_EOF) != 0 { blank_at_eof(a, b) } else { (0, 0) };
   let pre = 0;
   let post = 0;
   let at = 0;
   let last = b' ';
-  while (at < body.len()) {
+  while at < body.len() {
     let end = at;
-    while (end < body.len() && body[end] != b'\n') {
+    while end < body.len() && body[end] != b'\n' {
       end += 1;
     }
     let line = objects.part(body, at, end);
-    let first = if (line.len() > 0) { line[0] } else { b' ' };
+    let first = if line.len() > 0 { line[0] } else { b' ' };
     let rest = objects.part(line, 1.min(line.len()), line.len());
     let out = "";
     let kind = moved.OTHER;
     let eof = false;
-    if (first == b'@') {
+    if first == b'@' {
       pre = hunk_start(line, b'-');
       post = hunk_start(line, b'+');
       out = hunk_header(o.pal, line);
-    } else if (first == b'+') {
+    } else if first == b'+' {
       post += 1;
       kind = moved.PLUS;
       eof = pre_eof > 0 && post_eof > 0 && pre_eof <= pre && post_eof <= post && ws.blank(rest.bytes(), 0, rest.len());
       out = sign_line(o.pal, kind, rest, o.ws_rule, eof, 0);
-    } else if (first == b'-') {
+    } else if first == b'-' {
       pre += 1;
       kind = moved.MINUS;
       out = sign_line(o.pal, kind, rest, o.ws_rule, false, 0);
-    } else if (first == b' ') {
+    } else if first == b' ' {
       pre += 1;
       post += 1;
       out = line0(o.pal.get(color.CONTEXT), " ", rest);
     } else {
       pre += 1;
       // The line end that an added line does not have is an error.
-      let slot = if (last == b'+' && (o.ws_rule & ws.INCOMPLETE_LINE) != 0) { color.WHITESPACE } else { color.CONTEXT };
+      let slot = if last == b'+' && (o.ws_rule & ws.INCOMPLETE_LINE) != 0 { color.WHITESPACE } else { color.CONTEXT };
       out = line0(o.pal.get(slot), "", line);
     }
     last = first;
     let (t1, k) = call(t);
     t = push(t1, k, out, true);
-    if (kind != moved.OTHER) {
+    if kind != moved.OTHER {
       let m = t.moved;
       t = Text { ...t, moved: Moved { at: m.at.append(t.lines.len() - 1), kinds: m.kinds.append(kind), texts: m.texts.append(rest + "\n"), rules: m.rules.append(o.ws_rule), eof: m.eof.append(eof) } };
     }
@@ -657,7 +657,7 @@ function painted(t_in: Text, o: Opts, body: string, a: u8[], b: u8[]): Text {
 // git on the added and the removed lines of the whole patch.
 function color_moved(t: Text, o: Opts): Text {
   let m = t.moved;
-  if (m.at.len() == 0) {
+  if m.at.len() == 0 {
     return t;
   }
   // The lines of the search: a line that is not added or removed comes
@@ -667,7 +667,7 @@ function color_moved(t: Text, o: Opts): Text {
   let tabs: i32[] = [];
   let index: i32[] = [];
   for j in 0..m.at.len() {
-    if (j > 0 && m.at[j - 1] + 1 != m.at[j]) {
+    if j > 0 && m.at[j - 1] + 1 != m.at[j] {
       kinds = kinds.append(moved.OTHER);
       texts = texts.append("");
       tabs = tabs.append(8);
@@ -682,7 +682,7 @@ function color_moved(t: Text, o: Opts): Text {
   let lines = t.lines;
   for i in 0..kinds.len() {
     let j = index[i];
-    if (j >= 0 && marks[i] != 0) {
+    if j >= 0 && marks[i] != 0 {
       let rest = objects.part(m.texts[j], 0, m.texts[j].len() - 1);
       lines = lines.with(m.at[j], sign_line(o.pal, m.kinds[j], rest, m.rules[j], m.eof[j], marks[i]));
     }
@@ -703,11 +703,11 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   let b_two = quote_two(o.dst, name_b, o.quote_high);
   // A pair with no side holds only the header lines of its path.
   let phoney = !one.valid && !two.valid;
-  let lbl0 = if (one.valid || phoney) { a_one } else { "/dev/null" };
-  let lbl1 = if (two.valid || phoney) { b_two } else { "/dev/null" };
+  let lbl0 = if one.valid || phoney { a_one } else { "/dev/null" };
+  let lbl1 = if two.valid || phoney { b_two } else { "/dev/null" };
   let meta = "";
-  if (p.status == b'R' || p.status == b'C') {
-    let word = if (p.status == b'R') { "rename" } else { "copy" };
+  if p.status == b'R' || p.status == b'C' {
+    let word = if p.status == b'R' { "rename" } else { "copy" };
     meta += "similarity index " + (p.score * 100 / 60000).to_string() + "%\n";
     meta += word + " from " + quoted(name_a, o.quote_high) + "\n";
     meta += word + " to " + quoted(name_b, o.quote_high) + "\n";
@@ -716,38 +716,38 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   for line in more {
     meta += line + "\n";
   }
-  if (one.hash != two.hash) {
+  if one.hash != two.hash {
     let full = o.full_index;
-    let n = if (o.abbrev > 0) { o.abbrev } else { least };
+    let n = if o.abbrev > 0 { o.abbrev } else { least };
     meta += "index " + abbrev_of(s, one.hash, n, full) + ".." + abbrev_of(s, two.hash, n, full);
-    if (one.valid && two.valid && one.mode == two.mode) {
+    if one.valid && two.valid && one.mode == two.mode {
       meta += " " + mode6(one.mode);
     }
     meta += "\n";
   }
   meta = meta_lines(o, meta);
   t = add(t, head_use, meta_line(o, "diff --git " + a_one + " " + b_two));
-  if (phoney) {
+  if phoney {
     return (s, add(t, meta_use, meta));
   }
-  if (!one.valid) {
+  if !one.valid {
     t = add(add(t, head_use, meta_line(o, "new file mode " + mode6(two.mode))), meta_use, meta);
-  } else if (!two.valid) {
+  } else if !two.valid {
     t = add(add(t, head_use, meta_line(o, "deleted file mode " + mode6(one.mode))), meta_use, meta);
   } else {
-    if (one.mode != two.mode) {
+    if one.mode != two.mode {
       t = add(t, head_use, meta_line(o, "old mode " + mode6(one.mode)) + meta_line(o, "new mode " + mode6(two.mode)));
     }
     t = add(t, meta_use, meta);
-    if (kind_of(one.mode) != kind_of(two.mode)) {
+    if kind_of(one.mode) != kind_of(two.mode) {
       return (s, t);
     }
   }
   let (s3, a) = content(s, one);
   let (s4, b) = content(s3, two);
   s = s4;
-  if (!o.text && (side_is_binary(o, one, a) || side_is_binary(o, two, b))) {
-    if (one.hash == two.hash && one.valid && two.valid) {
+  if !o.text && (side_is_binary(o, one, a) || side_is_binary(o, two, b)) {
+    if one.hash == two.hash && one.valid && two.valid {
       return (s, t);
     }
     let (t1, at_call) = call(t);
@@ -757,32 +757,32 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
   // git writes the header of a change of content with its first line of
   // the patch. It writes the header of each other pair before the diff.
   let must_show = !one.valid || !two.valid || one.mode != two.mode || p.status == b'R' || p.status == b'C' || more.len() > 0;
-  if (died.len() > 0) {
-    return (s, Text { ...if (must_show) { t } else { t_in }, fatal: died });
+  if died.len() > 0 {
+    return (s, Text { ...if must_show { t } else { t_in }, fatal: died });
   }
-  if (body.len() == 0) {
+  if body.len() == 0 {
     // The ranges of `-L` can leave no line.
-    return (s, if (must_show) { t } else { t_in });
+    return (s, if must_show { t } else { t_in });
   }
-  let tab0 = if (lbl0.contains(" ")) { "\t" } else { "" };
-  let tab1 = if (lbl1.contains(" ")) { "\t" } else { "" };
-  if (o.word_diff != WORDS_NONE && o.driver_words) {
+  let tab0 = if lbl0.contains(" ") { "\t" } else { "" };
+  let tab1 = if lbl1.contains(" ") { "\t" } else { "" };
+  if o.word_diff != WORDS_NONE && o.driver_words {
     let pattern = o.drivers.word_pattern(o.attrs, text(name_a), is_regular(one.mode), o.word_utf8);
-    if (pattern == None) {
+    if pattern == None {
       pattern = o.drivers.word_pattern(o.attrs, text(name_b), is_regular(two.mode), o.word_utf8);
     }
     if let Some(word) = pattern {
       o = with_word_pattern(o, word);
     }
   }
-  if (o.word_diff != WORDS_NONE && o.word_regex_error.len() > 0) {
+  if o.word_diff != WORDS_NONE && o.word_regex_error.len() > 0 {
     return (s, Text { ...t_in, fatal: "invalid regular expression: " + o.word_regex_error });
   }
-  if (o.word_diff != WORDS_NONE) {
-    let labels = if (o.color) { o.pal.get(color.META) + "--- " + lbl0 + color.RESET + tab0 + "\n" + o.pal.get(color.META) + "+++ " + lbl1 + color.RESET + tab1 + "\n" } else { "--- " + lbl0 + tab0 + "\n+++ " + lbl1 + tab1 + "\n" };
+  if o.word_diff != WORDS_NONE {
+    let labels = if o.color { o.pal.get(color.META) + "--- " + lbl0 + color.RESET + tab0 + "\n" + o.pal.get(color.META) + "+++ " + lbl1 + color.RESET + tab1 + "\n" } else { "--- " + lbl0 + tab0 + "\n+++ " + lbl1 + tab1 + "\n" };
     return (s, word_body(add_each(t, labels), o, text(body)));
   }
-  if (o.color) {
+  if o.color {
     let labels = o.pal.get(color.META) + "--- " + lbl0 + color.RESET + tab0 + "\n" + o.pal.get(color.META) + "+++ " + lbl1 + color.RESET + tab1 + "\n";
     return (s, painted(add_each(t, labels), Opts { ...o, ws_rule: link_rule(rule_of(o, p.one.path), p.two.mode) }, text(body), a, b));
   }
@@ -794,7 +794,7 @@ function patch_one(s_in: store.Store, o: Opts, p: Pair, one: Side, two: Side, le
 
 pub function with_word_pattern(o: Opts, word: u8[]): Opts {
   let re = bre.bre_compile_bytes_syntax(word, bre.Syntax { ...bre.posix_basic(), extended: true, newline_anchor: true, multiline: true, utf8: o.word_utf8 });
-  if (re.err.len() > 0) {
+  if re.err.len() > 0 {
     return Opts { ...o, word_regex_error: text(word), word_regex: [] };
   }
   return Opts { ...o, word_regex_error: "", word_regex: [re] };
@@ -817,13 +817,13 @@ struct WordStyle { color: string, before: string, after: string }
 struct WordStyles { added: WordStyle, removed: WordStyle, common: WordStyle, newline: string }
 
 function word_styles(o: Opts): WordStyles {
-  let new_color = if (o.color) { o.pal.get(color.NEW) } else { "" };
-  let old_color = if (o.color) { o.pal.get(color.OLD) } else { "" };
-  let common_color = if (o.color) { o.pal.get(color.CONTEXT) } else { "" };
-  if (o.word_diff == WORDS_PORCELAIN) {
+  let new_color = if o.color { o.pal.get(color.NEW) } else { "" };
+  let old_color = if o.color { o.pal.get(color.OLD) } else { "" };
+  let common_color = if o.color { o.pal.get(color.CONTEXT) } else { "" };
+  if o.word_diff == WORDS_PORCELAIN {
     return WordStyles { added: WordStyle { color: new_color, before: "+", after: "\n" }, removed: WordStyle { color: old_color, before: "-", after: "\n" }, common: WordStyle { color: common_color, before: " ", after: "\n" }, newline: "~\n" };
   }
-  if (o.word_diff == WORDS_PLAIN) {
+  if o.word_diff == WORDS_PLAIN {
     return WordStyles { added: WordStyle { color: new_color, before: "{+", after: "+}" }, removed: WordStyle { color: old_color, before: "[-", after: "-]" }, common: WordStyle { color: common_color, before: "", after: "" }, newline: "\n" };
   }
   return WordStyles { added: WordStyle { color: new_color, before: "", after: "" }, removed: WordStyle { color: old_color, before: "", after: "" }, common: WordStyle { color: common_color, before: "", after: "" }, newline: "\n" };
@@ -836,36 +836,36 @@ function words_of(text: u8[], re: bre.Bre[]): (i32[], i32[]) {
   let begins: i32[] = [0];
   let ends: i32[] = [0];
   let i = 0;
-  while (i < text.len()) {
+  while i < text.len() {
     let begin = i;
     let end = -1;
-    if (re.len() > 0) {
-      while (begin < text.len() && end < 0) {
+    if re.len() > 0 {
+      while begin < text.len() && end < 0 {
         let (ms, me) = re[0].search_from_bytes(text, begin, text.len());
-        if (ms < 0) {
+        if ms < 0 {
           return (begins, ends);
         }
         let nl = __memchr_bytes(text, 10, ms);
-        let e = if (nl >= 0 && nl < me) { nl } else { me };
-        if (ms == e) {
+        let e = if nl >= 0 && nl < me { nl } else { me };
+        if ms == e {
           begin = ms + 1;
         } else {
           begin = ms;
           end = e;
         }
       }
-      if (end < 0) {
+      if end < 0 {
         return (begins, ends);
       }
     } else {
-      while (begin < text.len() && objects.is_space(text[begin])) {
+      while begin < text.len() && objects.is_space(text[begin]) {
         begin += 1;
       }
-      if (begin >= text.len()) {
+      if begin >= text.len() {
         return (begins, ends);
       }
       end = begin + 1;
-      while (end < text.len() && !objects.is_space(text[end])) {
+      while end < text.len() && !objects.is_space(text[end]) {
         end += 1;
       }
     }
@@ -893,18 +893,18 @@ function words_write(t_in: Text, st: WordStyle, newline: string, text: u8[], fro
   let t = t_in;
   let print = false;
   let at = from;
-  while (at < to) {
+  while at < to {
     let found = __memchr_bytes(text, 10, at);
-    let p = if (found >= 0 && found < to) { found } else { -1 };
-    if (print) {
+    let p = if found >= 0 && found < to { found } else { -1 };
+    if print {
       let (t1, k) = call(t);
       t = push(t1, k, "", false);
     }
-    if (p != at) {
-      let reset = if (st.color.len() > 0) { color.RESET } else { "" };
-      t = add_raw(t, st.color + st.before + objects.part_bytes(text, at, if (p < 0) { to } else { p }) + st.after + reset);
+    if p != at {
+      let reset = if st.color.len() > 0 { color.RESET } else { "" };
+      t = add_raw(t, st.color + st.before + objects.part_bytes(text, at, if p < 0 { to } else { p }) + st.after + reset);
     }
-    if (p < 0) {
+    if p < 0 {
       return t;
     }
     t = add_raw(t, newline);
@@ -926,7 +926,7 @@ function words_line_start(plus: u8[], current: i32, last_minus: i32): bool {
 function words_show(t_in: Text, o: Opts, minus: u8[], plus: u8[]): Text {
   let sty = word_styles(o);
   let (t, prefix) = call(t_in);
-  if (plus.len() == 0) {
+  if plus.len() == 0 {
     return words_write(push(t, prefix, "", false), sty.removed, sty.newline, minus, 0, minus.len());
   }
   let (mb, me) = words_of(minus, o.word_regex);
@@ -940,29 +940,29 @@ function words_show(t_in: Text, o: Opts, minus: u8[], plus: u8[]): Text {
   for ch in linediff.diff(la, lb, plain) {
     let (t1, k) = call(t);
     t = t1;
-    let minus_first = if (ch.del > 0) { ch.i1 + 1 } else { ch.i1 };
-    let plus_first = if (ch.ins > 0) { ch.i2 + 1 } else { ch.i2 };
-    let minus_begin = if (ch.del > 0) { mb[minus_first] } else { me[minus_first] };
-    let minus_end = if (ch.del > 0) { me[minus_first + ch.del - 1] } else { minus_begin };
-    let plus_begin = if (ch.ins > 0) { pb[plus_first] } else { pe[plus_first] };
-    let plus_end = if (ch.ins > 0) { pe[plus_first + ch.ins - 1] } else { plus_begin };
-    if (words_line_start(plus, current, last_minus)) {
+    let minus_first = if ch.del > 0 { ch.i1 + 1 } else { ch.i1 };
+    let plus_first = if ch.ins > 0 { ch.i2 + 1 } else { ch.i2 };
+    let minus_begin = if ch.del > 0 { mb[minus_first] } else { me[minus_first] };
+    let minus_end = if ch.del > 0 { me[minus_first + ch.del - 1] } else { minus_begin };
+    let plus_begin = if ch.ins > 0 { pb[plus_first] } else { pe[plus_first] };
+    let plus_end = if ch.ins > 0 { pe[plus_first + ch.ins - 1] } else { plus_begin };
+    if words_line_start(plus, current, last_minus) {
       t = push(t, k, "", false);
     }
-    if (current != plus_begin) {
+    if current != plus_begin {
       t = words_write(t, sty.common, sty.newline, plus, current, plus_begin);
     }
-    if (minus_begin != minus_end) {
+    if minus_begin != minus_end {
       t = words_write(t, sty.removed, sty.newline, minus, minus_begin, minus_end);
     }
-    if (plus_begin != plus_end) {
+    if plus_begin != plus_end {
       t = words_write(t, sty.added, sty.newline, plus, plus_begin, plus_end);
     }
     current = plus_end;
     last_minus = minus_first;
   }
-  if (current != plus.len()) {
-    if (words_line_start(plus, current, last_minus)) {
+  if current != plus.len() {
+    if words_line_start(plus, current, last_minus) {
       t = push(t, prefix, "", false);
     }
     t = words_write(t, sty.common, sty.newline, plus, current, plus.len());
@@ -974,11 +974,11 @@ function words_show(t_in: Text, o: Opts, minus: u8[], plus: u8[]): Text {
 // empty line has no color, and a carriage return goes after the reset.
 function emit_line(set: string, reset: string, text: string): string {
   let cr = text.len() > 0 && text[text.len() - 1] == b'\r';
-  let body = if (cr) { objects.part(text, 0, text.len() - 1) } else { text };
-  if (body.len() == 0) {
-    return if (cr) { "\r" } else { "" };
+  let body = if cr { objects.part(text, 0, text.len() - 1) } else { text };
+  if body.len() == 0 {
+    return if cr { "\r" } else { "" };
   }
-  return set + body + reset + (if (cr) { "\r" } else { "" });
+  return set + body + reset + (if cr { "\r" } else { "" });
 }
 
 // The hunks `body` as a diff of words: the hunk headers, the common lines,
@@ -986,41 +986,41 @@ function emit_line(set: string, reset: string, text: string): string {
 // (`fn_out_consume` of git with `diff_words`).
 function word_body(t_in: Text, o: Opts, body: string): Text {
   let t = t_in;
-  let reset = if (o.color) { color.RESET } else { "" };
-  let context = if (o.color) { o.pal.get(color.CONTEXT) } else { "" };
+  let reset = if o.color { color.RESET } else { "" };
+  let context = if o.color { o.pal.get(color.CONTEXT) } else { "" };
   let minus = buf_new(256);
   let plus = buf_new(256);
   let pending = false;
   let at = 0;
-  while (at < body.len()) {
+  while at < body.len() {
     let nl = __memchr_bytes(body.bytes(), 10, at);
-    let end = if (nl < 0) { body.len() } else { nl };
+    let end = if nl < 0 { body.len() } else { nl };
     let line = objects.part(body, at, end);
     at = end + 1;
-    let first = if (line.len() > 0) { line[0] } else { b' ' };
-    if (first == b'-' || first == b'+') {
-      buf_push(if (first == b'-') { minus } else { plus }, objects.part(line, 1, line.len()) + "\n");
+    let first = if line.len() > 0 { line[0] } else { b' ' };
+    if first == b'-' || first == b'+' {
+      buf_push(if first == b'-' { minus } else { plus }, objects.part(line, 1, line.len()) + "\n");
       pending = true;
       continue;
     }
-    if (first == b'\\') {
+    if first == b'\\' {
       continue;
     }
-    if (pending) {
+    if pending {
       t = words_show(t, o, buf_take_bytes(minus), buf_take_bytes(plus));
       pending = false;
     }
     let (t1, k) = call(t);
     t = t1;
-    if (first == b'@') {
-      t = push(t, k, if (o.color) { hunk_header(o.pal, line) } else { line }, true);
-    } else if (o.word_diff == WORDS_PORCELAIN) {
+    if first == b'@' {
+      t = push(t, k, if o.color { hunk_header(o.pal, line) } else { line }, true);
+    } else if o.word_diff == WORDS_PORCELAIN {
       t = push(push(t, k, emit_line(context, reset, line), true), -1, "~", true);
     } else {
       t = push(t, k, emit_line(context, reset, objects.part(line, 1.min(line.len()), line.len())), true);
     }
   }
-  if (pending) {
+  if pending {
     t = words_show(t, o, buf_take_bytes(minus), buf_take_bytes(plus));
   }
   buf_free(minus);
@@ -1033,14 +1033,14 @@ function word_body(t_in: Text, o: Opts, body: string): Text {
 // (`create_filepairs_for_header_only_notifications` of git).
 function with_header_pairs(o: Opts, pairs: Pair[]): Pair[] {
   let all = pairs;
-  if (o.header_pairs) {
+  if o.header_pairs {
     let present: Map[string, bool] = Map { };
     for p in pairs {
       present = present.insert(text(p.one.path), true);
     }
     for e in o.headers.entries() {
       let (path, _) = e;
-      if (!present.contains(path)) {
+      if !present.contains(path) {
         let none = Side { valid: false, path: path.bytes(), mode: "", hash: "" };
         all = all.append(Pair { status: b'M', score: 0, one: none, two: none });
       }
@@ -1050,14 +1050,14 @@ function with_header_pairs(o: Opts, pairs: Pair[]): Pair[] {
   for k in 0..all.len() {
     places = places.append(k);
   }
-  let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if (path_cmp(all[a].one.path, all[b].one.path) != 0) { path_cmp(all[a].one.path, all[b].one.path) } else { a - b });
+  let order = cmp.sort_by(places, (a: i32, b: i32): i32 => if path_cmp(all[a].one.path, all[b].one.path) != 0 { path_cmp(all[a].one.path, all[b].one.path) } else { a - b });
   return order.map((k: i32): Pair => all[k]);
 }
 
 function path_cmp(a: u8[], b: u8[]): i32 {
   let n = a.len().min(b.len());
   for i in 0..n {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return a[i] as i32 - b[i] as i32;
     }
   }
@@ -1067,7 +1067,7 @@ function path_cmp(a: u8[], b: u8[]): i32 {
 // The patch of one pair. A change between a file and a link is a deletion
 // and an addition.
 function patch_pair(s: store.Store, o: Opts, p: Pair, least: i32, t: Text): (store.Store, Text) {
-  if (p.one.valid && p.two.valid && kind_of(p.one.mode) != kind_of(p.two.mode)) {
+  if p.one.valid && p.two.valid && kind_of(p.one.mode) != kind_of(p.two.mode) {
     let zero = "0".repeat(p.one.hash.len());
     let none_two = Side { valid: false, path: p.two.path, mode: "", hash: zero };
     let none_one = Side { valid: false, path: p.one.path, mode: "", hash: zero };
@@ -1097,32 +1097,32 @@ function count_lines(o: Opts, a: u8[], b: u8[]): (i64, i64) {
 // The name of a rename in the stat: the common prefix and suffix of the
 // two paths around `{OLD => NEW}`, as `pprint_rename` of git writes it.
 pub function pprint_rename(a: u8[], b: u8[], quote_high: bool = true): string {
-  if (!objects.plain_name(a, quote_high) || !objects.plain_name(b, quote_high)) {
+  if !objects.plain_name(a, quote_high) || !objects.plain_name(b, quote_high) {
     return quoted(a, quote_high) + " => " + quoted(b, quote_high);
   }
   let len_a = a.len();
   let len_b = b.len();
   let pfx = 0;
   let i = 0;
-  while (i < len_a && i < len_b && a[i] == b[i]) {
-    if (a[i] == b'/') {
+  while i < len_a && i < len_b && a[i] == b[i] {
+    if a[i] == b'/' {
       pfx = i + 1;
     }
     i += 1;
   }
   let sfx = 0;
-  let adjust = if (pfx > 0) { 1 } else { 0 };
+  let adjust = if pfx > 0 { 1 } else { 0 };
   let oa = len_a;
   let ob = len_b;
   // `oa` and `ob` point at the byte that the loop compares, with the end
   // of each path as a NUL.
-  while (pfx - adjust <= oa && pfx - adjust <= ob) {
-    let ca = if (oa < len_a) { a[oa] } else { 0 as u8 };
-    let cb = if (ob < len_b) { b[ob] } else { 0 as u8 };
-    if (ca != cb) {
+  while pfx - adjust <= oa && pfx - adjust <= ob {
+    let ca = if oa < len_a { a[oa] } else { 0 as u8 };
+    let cb = if ob < len_b { b[ob] } else { 0 as u8 };
+    if ca != cb {
       break;
     }
-    if (ca == b'/') {
+    if ca == b'/' {
       sfx = len_a - oa;
     }
     oa -= 1;
@@ -1131,11 +1131,11 @@ pub function pprint_rename(a: u8[], b: u8[], quote_high: bool = true): string {
   let a_mid = (len_a - pfx - sfx).max(0);
   let b_mid = (len_b - pfx - sfx).max(0);
   let out = "";
-  if (pfx + sfx > 0) {
+  if pfx + sfx > 0 {
     out += text(array.slice(a, 0, pfx)) + "{";
   }
   out += text(array.slice(a, pfx, pfx + a_mid)) + " => " + text(array.slice(b, pfx, pfx + b_mid));
-  if (pfx + sfx > 0) {
+  if pfx + sfx > 0 {
     out += "}" + text(array.slice(a, len_a - sfx, len_a));
   }
   return out;
@@ -1145,16 +1145,16 @@ function stat_of(s_in: store.Store, o: Opts, p: Pair): (store.Store, Stat) {
   let (s1, a) = content(s_in, p.one);
   let (s2, b) = content(s1, p.two);
   let renamed = p.status == b'R' || p.status == b'C';
-  let name = if (renamed) { pprint_rename(p.one.path, p.two.path, o.quote_high) } else { quoted(p.two.path, o.quote_high) };
+  let name = if renamed { pprint_rename(p.one.path, p.two.path, o.quote_high) } else { quoted(p.two.path, o.quote_high) };
   let st = Stat { name: quoted(p.two.path, o.quote_high), print_name: name, added: 0, deleted: 0, binary: false, renamed: renamed };
   let same = p.one.valid && p.two.valid && p.one.hash == p.two.hash;
-  if (side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b)) {
-    if (same) {
+  if side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b) {
+    if same {
       return (s2, Stat { ...st, binary: true });
     }
     return (s2, Stat { ...st, binary: true, added: b.len() as i64, deleted: a.len() as i64 });
   }
-  if (same) {
+  if same {
     return (s2, st);
   }
   let (added, deleted) = count_lines(o, a, b);
@@ -1164,7 +1164,7 @@ function stat_of(s_in: store.Store, o: Opts, p: Pair): (store.Store, Stat) {
 function decimal_width(n: i64): i32 {
   let w = 1;
   let v = n;
-  while (v >= 10) {
+  while v >= 10 {
     v /= 10;
     w += 1;
   }
@@ -1172,14 +1172,14 @@ function decimal_width(n: i64): i32 {
 }
 
 function scale_linear(it: i64, width: i64, max_change: i64): i64 {
-  if (it == 0) {
+  if it == 0 {
     return 0;
   }
   return 1 + it * (width - 1) / max_change;
 }
 
 function spaces(n: i64): string {
-  return if (n > 0) { " ".repeat(n as i32) } else { "" };
+  return if n > 0 { " ".repeat(n as i32) } else { "" };
 }
 
 function pad_left(text: string, width: i32): string {
@@ -1188,35 +1188,35 @@ function pad_left(text: string, width: i32): string {
 
 // The summary line: ` N files changed, N insertions(+), N deletions(-)`.
 function summary_line(files: i32, adds: i64, dels: i64): string {
-  if (files == 0) {
+  if files == 0 {
     return " 0 files changed\n";
   }
-  let out = " " + files.to_string() + (if (files == 1) { " file changed" } else { " files changed" });
-  if (adds != 0 || dels == 0) {
-    out += ", " + adds.to_string() + (if (adds == 1) { " insertion(+)" } else { " insertions(+)" });
+  let out = " " + files.to_string() + (if files == 1 { " file changed" } else { " files changed" });
+  if adds != 0 || dels == 0 {
+    out += ", " + adds.to_string() + (if adds == 1 { " insertion(+)" } else { " insertions(+)" });
   }
-  if (dels != 0 || adds == 0) {
-    out += ", " + dels.to_string() + (if (dels == 1) { " deletion(-)" } else { " deletions(-)" });
+  if dels != 0 || adds == 0 {
+    out += ", " + dels.to_string() + (if dels == 1 { " deletion(-)" } else { " deletions(-)" });
   }
   return out + "\n";
 }
 
 function paint(o: Opts, set: string, text: string): string {
-  return if (o.color) { set + text + color.RESET } else { text };
+  return if o.color { set + text + color.RESET } else { text };
 }
 
 // The `count` characters `c` of the graph of a stat: `show_graph` of git.
 function bar(o: Opts, set: string, c: string, count: i64): string {
-  return if (count > 0) { paint(o, set, c.repeat(count as i32)) } else { "" };
+  return if count > 0 { paint(o, set, c.repeat(count as i32)) } else { "" };
 }
 
 // The lines of `--stat`: `show_stats` of git. `prefix_width` is the width
 // of the graph before each line.
 function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
-  if (stats.len() == 0) {
+  if stats.len() == 0 {
     return "";
   }
-  let count = if (o.stat_count > 0) { o.stat_count.min(stats.len()) } else { stats.len() };
+  let count = if o.stat_count > 0 { o.stat_count.min(stats.len()) } else { stats.len() };
   let max_len: i64 = 0;
   let max_change: i64 = 0;
   let number_width = 0;
@@ -1224,7 +1224,7 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
   for i in 0..count {
     let f = stats[i];
     max_len = max_len.max(width.text_width(f.print_name.bytes()) as i64);
-    if (f.binary) {
+    if f.binary {
       let w = 14 + decimal_width(f.added) + decimal_width(f.deleted);
       bin_width = bin_width.max(w);
       number_width = 3;
@@ -1233,28 +1233,28 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
     }
   }
   number_width = number_width.max(decimal_width(max_change));
-  let columns = if (o.stat_width == -1) { width.term_columns() - prefix_width } else if (o.stat_width == 0) { 80 } else { o.stat_width };
-  if (columns < 16 + 6 + number_width) {
+  let columns = if o.stat_width == -1 { width.term_columns() - prefix_width } else if o.stat_width == 0 { 80 } else { o.stat_width };
+  if columns < 16 + 6 + number_width {
     columns = 16 + 6 + number_width;
   }
-  let graph_width: i64 = if (max_change + 4 > bin_width as i64) { max_change } else { (bin_width - 4) as i64 };
-  if (o.stat_graph_width > 0 && o.stat_graph_width as i64 < graph_width) {
+  let graph_width: i64 = if max_change + 4 > bin_width as i64 { max_change } else { (bin_width - 4) as i64 };
+  if o.stat_graph_width > 0 && o.stat_graph_width as i64 < graph_width {
     graph_width = o.stat_graph_width as i64;
   }
-  let name_width: i64 = if (o.stat_name_width > 0 && o.stat_name_width as i64 < max_len) { o.stat_name_width as i64 } else { max_len };
+  let name_width: i64 = if o.stat_name_width > 0 && o.stat_name_width as i64 < max_len { o.stat_name_width as i64 } else { max_len };
   let w = columns as i64;
   let nw = number_width as i64;
-  if (name_width + nw + 6 + graph_width > w) {
-    if (graph_width > w * 3 / 8 - nw - 6) {
+  if name_width + nw + 6 + graph_width > w {
+    if graph_width > w * 3 / 8 - nw - 6 {
       graph_width = w * 3 / 8 - nw - 6;
-      if (graph_width < 6) {
+      if graph_width < 6 {
         graph_width = 6;
       }
     }
-    if (o.stat_graph_width > 0 && graph_width > o.stat_graph_width as i64) {
+    if o.stat_graph_width > 0 && graph_width > o.stat_graph_width as i64 {
       graph_width = o.stat_graph_width as i64;
     }
-    if (name_width > w - nw - 6 - graph_width) {
+    if name_width > w - nw - 6 - graph_width {
       name_width = w - nw - 6 - graph_width;
     } else {
       graph_width = w - nw - 6 - name_width;
@@ -1266,7 +1266,7 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
     let name = f.print_name;
     let prefix = "";
     let len = name_width;
-    if (name_width < width.text_width(name.bytes()) as i64) {
+    if name_width < width.text_width(name.bytes()) as i64 {
       prefix = "...";
       len = (len - 3).max(0);
       let cut = name.len() as i64 - len;
@@ -1276,9 +1276,9 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
       }
     }
     let padding = (len - width.text_width(name.bytes()) as i64).max(0);
-    if (f.binary) {
+    if f.binary {
       out += " " + prefix + name + spaces(padding) + " | " + pad_left("Bin", number_width);
-      if (f.added == 0 && f.deleted == 0) {
+      if f.added == 0 && f.deleted == 0 {
         out += "\n";
       } else {
         out += " " + paint(o, o.pal.get(color.OLD), f.deleted.to_string()) + " -> " + paint(o, o.pal.get(color.NEW), f.added.to_string()) + " bytes\n";
@@ -1287,12 +1287,12 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
     }
     let add = f.added;
     let del = f.deleted;
-    if (graph_width <= max_change) {
+    if graph_width <= max_change {
       let total = scale_linear(add + del, graph_width, max_change);
-      if (total < 2 && add > 0 && del > 0) {
+      if total < 2 && add > 0 && del > 0 {
         total = 2;
       }
-      if (add < del) {
+      if add < del {
         add = scale_linear(add, graph_width, max_change);
         del = total - add;
       } else {
@@ -1300,18 +1300,18 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
         add = total - del;
       }
     }
-    out += " " + prefix + name + spaces(padding) + " | " + pad_left((f.added + f.deleted).to_string(), number_width) + (if (f.added + f.deleted > 0) { " " } else { "" });
+    out += " " + prefix + name + spaces(padding) + " | " + pad_left((f.added + f.deleted).to_string(), number_width) + (if f.added + f.deleted > 0 { " " } else { "" });
     out += bar(o, o.pal.get(color.NEW), "+", add) + bar(o, o.pal.get(color.OLD), "-", del) + "\n";
   }
   let adds: i64 = 0;
   let dels: i64 = 0;
   for f in stats {
-    if (!f.binary) {
+    if !f.binary {
       adds += f.added;
       dels += f.deleted;
     }
   }
-  if (count < stats.len()) {
+  if count < stats.len() {
     out += " ...\n";
   }
   return out + summary_line(stats.len(), adds, dels);
@@ -1320,24 +1320,24 @@ function show_stats(stats: Stat[], o: Opts, prefix_width: i32): string {
 function show_numstat(stats: Stat[]): string {
   let out = "";
   for f in stats {
-    if (f.binary) {
+    if f.binary {
       out += "-\t-\t";
     } else {
       out += f.added.to_string() + "\t" + f.deleted.to_string() + "\t";
     }
-    out += (if (f.renamed) { f.print_name } else { f.name }) + "\n";
+    out += (if f.renamed { f.print_name } else { f.name }) + "\n";
   }
   return out;
 }
 
 function show_shortstat(stats: Stat[]): string {
-  if (stats.len() == 0) {
+  if stats.len() == 0 {
     return "";
   }
   let adds: i64 = 0;
   let dels: i64 = 0;
   for f in stats {
-    if (!f.binary) {
+    if !f.binary {
       adds += f.added;
       dels += f.deleted;
     }
@@ -1347,19 +1347,19 @@ function show_shortstat(stats: Stat[]): string {
 
 // The lines of `--summary` for one pair: `diff_summary` of git.
 function summary_of(p: Pair, o: Opts): string {
-  if (p.status == b'D') {
+  if p.status == b'D' {
     return " delete mode " + mode6(p.one.mode) + " " + quoted(p.one.path, o.quote_high) + "\n";
   }
-  if (p.status == b'A') {
+  if p.status == b'A' {
     return " create mode " + mode6(p.two.mode) + " " + quoted(p.two.path, o.quote_high) + "\n";
   }
   let out = "";
   let moved_path = p.status == b'R' || p.status == b'C';
-  if (moved_path) {
-    out += " " + (if (p.status == b'R') { "rename" } else { "copy" }) + " " + pprint_rename(p.one.path, p.two.path, o.quote_high) + " (" + (p.score * 100 / 60000).to_string() + "%)\n";
+  if moved_path {
+    out += " " + (if p.status == b'R' { "rename" } else { "copy" }) + " " + pprint_rename(p.one.path, p.two.path, o.quote_high) + " (" + (p.score * 100 / 60000).to_string() + "%)\n";
   }
-  if (p.one.mode != p.two.mode) {
-    out += " mode change " + mode6(p.one.mode) + " => " + mode6(p.two.mode) + (if (moved_path) { "" } else { " " + quoted(p.two.path, o.quote_high) }) + "\n";
+  if p.one.mode != p.two.mode {
+    out += " mode change " + mode6(p.one.mode) + " => " + mode6(p.two.mode) + (if moved_path { "" } else { " " + quoted(p.two.path, o.quote_high) }) + "\n";
   }
   return out;
 }
@@ -1371,19 +1371,19 @@ pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (sto
   let s = s_in;
   let t = text_new();
   let failed = false;
-  let set = if (o.color) { o.pal.get(color.NEW) } else { "" };
-  let reset = if (o.color) { color.RESET } else { "" };
-  let bad_color = if (o.color) { o.pal.get(color.WHITESPACE) } else { "" };
+  let set = if o.color { o.pal.get(color.NEW) } else { "" };
+  let reset = if o.color { color.RESET } else { "" };
+  let bad_color = if o.color { o.pal.get(color.WHITESPACE) } else { "" };
   for c in changes {
     let p = pair_of(c);
-    let name = text(if (p.one.path != p.two.path) { p.two.path } else { p.one.path });
+    let name = text(if p.one.path != p.two.path { p.two.path } else { p.one.path });
     let (s1, a) = content(s, p.one);
     let (s2, b) = content(s1, p.two);
     s = s2;
-    if (side_is_binary(o, p.two, b)) {
+    if side_is_binary(o, p.two, b) {
       continue;
     }
-    let rule = link_rule(rule_of(o, if (p.one.path != p.two.path) { p.two.path } else { p.one.path }), p.two.mode);
+    let rule = link_rule(rule_of(o, if p.one.path != p.two.path { p.two.path } else { p.one.path }), p.two.mode);
     let incomplete = (rule & ws.INCOMPLETE_LINE) != 0 && b.len() > 0 && b[b.len() - 1] != b'\n';
     let la = linediff.lines_of(a);
     let lb = linediff.lines_of(b);
@@ -1392,25 +1392,25 @@ pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (sto
       for j in ch.i2..ch.i2 + ch.ins {
         let line = objects.part_bytes(lb.data, lb.starts[j], lb.starts[j + 1]);
         let at = name + ":" + (j + 1).to_string() + ": ";
-        if (ws.conflict_marker(line, 7)) {
+        if ws.conflict_marker(line, 7) {
           failed = true;
           t = add_each(t, at + "leftover conflict marker\n");
         }
         let (bad, shown) = ws.check_emit(line, rule, set, reset, bad_color);
-        if (bad != 0) {
+        if bad != 0 {
           failed = true;
           t = add_each(t, at + ws.error_string(bad) + ".\n");
-          t = add_each(t, set + "+" + reset + shown + (if (shown.ends_with("\n")) { "" } else { "\n" }));
+          t = add_each(t, set + "+" + reset + shown + (if shown.ends_with("\n") { "" } else { "\n" }));
         }
-        if (incomplete && j == lb.count() - 1) {
+        if incomplete && j == lb.count() - 1 {
           failed = true;
           t = add_each(t, at + ws.error_string(ws.INCOMPLETE_LINE) + ".\n");
         }
       }
     }
-    if ((rule & ws.BLANK_AT_EOF) != 0) {
+    if (rule & ws.BLANK_AT_EOF) != 0 {
       let (_, post) = blank_at_eof(a, b);
-      if (post > 0) {
+      if post > 0 {
         failed = true;
         t = push(t, -1, name + ":" + post.to_string() + ": " + ws.error_string(ws.BLANK_AT_EOF) + ".", true);
       }
@@ -1422,23 +1422,23 @@ pub function check(s_in: store.Store, changes: treediff.Change[], o: Opts): (sto
 // The rule `rule` of a file of mode `mode`. A symbolic link has no line end
 // at its end, and that is not an error.
 function link_rule(rule: i32, mode: string): i32 {
-  return if (mode == "120000") { rule & ~ws.INCOMPLETE_LINE } else { rule };
+  return if mode == "120000" { rule & ~ws.INCOMPLETE_LINE } else { rule };
 }
 
 // The rules of white space of the file `path`: those of the attribute
 // `whitespace`, or those of `core.whitespace` (`whitespace_rule` of git).
 pub function rule_of(o: Opts, path: u8[]): i32 {
-  if (o.attrs.len() == 0) {
+  if o.attrs.len() == 0 {
     return o.ws_rule;
   }
   let v = attr.value_of(o.attrs[0], text(path), "whitespace");
-  if (v == attr.SET) {
+  if v == attr.SET {
     return ws.all_rules(o.ws_rule);
   }
-  if (v == attr.UNSET) {
+  if v == attr.UNSET {
     return ws.tab_width(o.ws_rule);
   }
-  if (v == attr.UNSPECIFIED) {
+  if v == attr.UNSPECIFIED {
     return o.ws_rule;
   }
   let (rule, _, _) = ws.parse(v);
@@ -1447,17 +1447,17 @@ pub function rule_of(o: Opts, path: u8[]): i32 {
 
 // The line of `--raw` for one pair: `diff_flush_raw` of git.
 function raw_line(s: store.Store, o: Opts, p: Pair, least: i32): string {
-  let n = if (o.abbrev > 0) { o.abbrev } else { least };
+  let n = if o.abbrev > 0 { o.abbrev } else { least };
   let full = o.abbrev == 0;
   let out = ":" + mode6(p.one.mode) + " " + mode6(p.two.mode) + " " + abbrev_of(s, p.one.hash, n, full) + " " + abbrev_of(s, p.two.hash, n, full) + " ";
   out += unsafe { string_from_bytes_unchecked([p.status]) };
-  if (p.score > 0) {
+  if p.score > 0 {
     out += (p.score * 100 / 60000).to_string().pad_start_str(3, "0");
   }
-  if (p.status == b'R' || p.status == b'C') {
+  if p.status == b'R' || p.status == b'C' {
     return out + "\t" + quoted(p.one.path, o.quote_high) + "\t" + quoted(p.two.path, o.quote_high) + "\n";
   }
-  return out + "\t" + quoted(if (p.one.valid) { p.one.path } else { p.two.path }, o.quote_high) + "\n";
+  return out + "\t" + quoted(if p.one.valid { p.one.path } else { p.two.path }, o.quote_high) + "\n";
 }
 
 // The diff of the changes: the raw lines, the stats, the summary, a line
@@ -1468,12 +1468,12 @@ function raw_line(s: store.Store, o: Opts, p: Pair, least: i32): string {
 pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, least: i32, prefix_width: (i32) => i32): (store.Store, Text) {
   let s = s_in;
   let t = text_new();
-  if (changes.len() == 0 && !o.remerge) {
+  if changes.len() == 0 && !o.remerge {
     return (s, t);
   }
   let pairs = changes.map((c: treediff.Change): Pair => pair_of(c));
   let separator = false;
-  if (o.raw) {
+  if o.raw {
     let lines = "";
     for p in pairs {
       lines += raw_line(s, o, p, least);
@@ -1481,49 +1481,49 @@ pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, leas
     t = add_each(t, lines);
     separator = true;
   }
-  if (o.stat || o.numstat || o.shortstat) {
+  if o.stat || o.numstat || o.shortstat {
     let stats: Stat[] = [];
     for p in pairs {
       let (s1, st) = stat_of(s, o, p);
       s = s1;
       stats = stats.append(st);
     }
-    if (o.numstat) {
+    if o.numstat {
       t = add_each(t, show_numstat(stats));
     }
-    if (o.stat && stats.len() > 0) {
+    if o.stat && stats.len() > 0 {
       let (t1, at_call) = call(t);
       t = add_each(t1, show_stats(stats, o, prefix_width(at_call)));
     }
-    if (o.shortstat && stats.len() > 0) {
+    if o.shortstat && stats.len() > 0 {
       t = add_each(t, show_shortstat(stats));
     }
     separator = true;
   }
-  if (o.summary) {
+  if o.summary {
     let lines = "";
     for p in pairs {
       lines += summary_of(p, o);
     }
-    if (lines.len() > 0) {
+    if lines.len() > 0 {
       t = add_each(t, lines);
       separator = true;
     }
   }
-  if (o.patch) {
-    if (separator) {
+  if o.patch {
+    if separator {
       let (t2, at_call) = call(t);
       t = push(t2, at_call, "", true);
     }
-    for p in if (o.remerge) { with_header_pairs(o, pairs) } else { pairs } {
-      if (t.fatal.len() > 0) {
+    for p in if o.remerge { with_header_pairs(o, pairs) } else { pairs } {
+      if t.fatal.len() > 0 {
         return (s, t);
       }
       let (s2, t3) = patch_pair(s, o, p, least, t);
       s = s2;
       t = t3;
     }
-    if (o.color && o.color_moved != moved.NO) {
+    if o.color && o.color_moved != moved.NO {
       t = color_moved(t, o);
     }
   }
@@ -1535,7 +1535,7 @@ pub function render(s_in: store.Store, changes: treediff.Change[], o: Opts, leas
 function without_space(b: u8[]): u8[] {
   let out: u8[] = [];
   for c in b {
-    if (!objects.is_space(c)) {
+    if !objects.is_space(c) {
       out = out.append(c);
     }
   }
@@ -1557,24 +1557,24 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opt
     buf_push_bytes_range(out, one, 0, one.len());
     buf_push(out, "b/");
     buf_push_bytes_range(out, two, 0, two.len());
-    if (!p.one.valid) {
+    if !p.one.valid {
       buf_push(out, "newfilemode" + mode6(p.two.mode));
-    } else if (!p.two.valid) {
+    } else if !p.two.valid {
       buf_push(out, "deletedfilemode" + mode6(p.one.mode));
-    } else if (p.one.mode != p.two.mode) {
+    } else if p.one.mode != p.two.mode {
       buf_push(out, "oldmode" + mode6(p.one.mode) + "newmode" + mode6(p.two.mode));
     }
     let (s1, a) = content(s, p.one);
     let (s2, b) = content(s1, p.two);
     s = s2;
-    if (side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b)) {
+    if side_is_binary(o, p.one, a) || side_is_binary(o, p.two, b) {
       buf_push(out, p.one.hash + p.two.hash);
       continue;
     }
-    if (!p.one.valid) {
+    if !p.one.valid {
       buf_push(out, "---/dev/null+++b/");
       buf_push_bytes_range(out, two, 0, two.len());
-    } else if (!p.two.valid) {
+    } else if !p.two.valid {
       buf_push(out, "---a/");
       buf_push_bytes_range(out, one, 0, one.len());
       buf_push(out, "+++/dev/null");
@@ -1594,11 +1594,11 @@ pub function patch_id_text(s_in: store.Store, changes: treediff.Change[], o: Opt
     // The lines without the hunk headers and the lines that say that a
     // file has no line end at its end.
     let at = 0;
-    while (at < text.len()) {
+    while at < text.len() {
       let nl = __memchr_bytes(text, 10, at);
-      let end = if (nl < 0) { text.len() } else { nl + 1 };
+      let end = if nl < 0 { text.len() } else { nl + 1 };
       let skip = text[at] == b'@' || end - at > 12 && text[at] == b'\\' && text[at + 1] == b' ';
-      if (!skip) {
+      if !skip {
         let line = without_space(array.slice(text, at, end));
         buf_push_bytes_range(out, line, 0, line.len());
       }
@@ -1620,45 +1620,45 @@ pub function no_pickaxe(): Pickaxe {
 }
 
 function lower(b: u8): u8 {
-  return if (b >= b'A' && b <= b'Z') { b + 32 } else { b };
+  return if b >= b'A' && b <= b'Z' { b + 32 } else { b };
 }
 
 // The count of the matches of the pickaxe in `data`, which stops at
 // `limit` when it is above 0: `contains` of git.
 function count_matches(p: Pickaxe, data: u8[], limit: i32): i32 {
   let cnt = 0;
-  if (p.re.len() > 0) {
+  if p.re.len() > 0 {
     let at = 0;
-    while (at < data.len()) {
+    while at < data.len() {
       let (start, end) = p.re[0].search_from_bytes(data, at, data.len());
-      if (start < 0) {
+      if start < 0 {
         break;
       }
-      at = if (end == start) { end + 1 } else { end };
+      at = if end == start { end + 1 } else { end };
       cnt += 1;
-      if (limit > 0 && cnt == limit) {
+      if limit > 0 && cnt == limit {
         return cnt;
       }
     }
     return cnt;
   }
   let n = p.needle.len();
-  if (n == 0) {
+  if n == 0 {
     return 0;
   }
   let i = 0;
-  while (i + n <= data.len()) {
+  while i + n <= data.len() {
     let same = true;
     let k = 0;
-    while (same && k < n) {
+    while same && k < n {
       let a = data[i + k];
       let b = p.needle[k];
       same = a == b || p.icase && lower(a) == lower(b);
       k += 1;
     }
-    if (same) {
+    if same {
       cnt += 1;
-      if (limit > 0 && cnt == limit) {
+      if limit > 0 && cnt == limit {
         return cnt;
       }
       i += n;
@@ -1678,17 +1678,17 @@ function grep_lines(p: Pickaxe, o: Opts, a: u8[], b: u8[]): bool {
   let line_matches = (l: linediff.Lines, i: i32): bool => {
     let from = l.starts[i];
     let to = l.starts[i + 1];
-    let end = if (to > from && l.data[to - 1] == b'\n') { to - 1 } else { to };
+    let end = if to > from && l.data[to - 1] == b'\n' { to - 1 } else { to };
     return p.re[0].search_range_bytes(l.data, from, end);
   };
   for c in script {
     for i in c.i1..c.i1 + c.del {
-      if (line_matches(la, i)) {
+      if line_matches(la, i) {
         return true;
       }
     }
     for j in c.i2..c.i2 + c.ins {
-      if (line_matches(lb, j)) {
+      if line_matches(lb, j) {
         return true;
       }
     }
@@ -1699,13 +1699,13 @@ function grep_lines(p: Pickaxe, o: Opts, a: u8[], b: u8[]): bool {
 // True if the pair matches the pickaxe: `pickaxe_match` of git.
 function pickaxe_match(s_in: store.Store, p: Pickaxe, o: Opts, c: treediff.Change): (store.Store, bool) {
   let pair = pair_of(c);
-  if (pair.one.valid && pair.two.valid && pair.one.hash == pair.two.hash) {
+  if pair.one.valid && pair.two.valid && pair.one.hash == pair.two.hash {
     return (s_in, false);
   }
   let (s1, a) = content(s_in, pair.one);
   let (s2, b) = content(s1, pair.two);
-  if (p.kind == 2) {
-    if (!o.text && (side_is_binary(o, pair.one, a) || side_is_binary(o, pair.two, b))) {
+  if p.kind == 2 {
+    if !o.text && (side_is_binary(o, pair.one, a) || side_is_binary(o, pair.two, b)) {
       return (s2, false);
     }
     return (s2, grep_lines(p, o, a, b));
@@ -1723,12 +1723,12 @@ pub function pickaxe(s_in: store.Store, changes: treediff.Change[], p: Pickaxe, 
   for c in changes {
     let (s1, yes) = pickaxe_match(s, p, o, c);
     s = s1;
-    if (yes) {
-      if (p.all) {
+    if yes {
+      if p.all {
         return (s, changes);
       }
       kept = kept.append(c);
     }
   }
-  return (s, if (p.all) { [] } else { kept });
+  return (s, if p.all { [] } else { kept });
 }

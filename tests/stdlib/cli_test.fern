@@ -12,7 +12,7 @@ function spec(): cli.CliSpec {
 
 // The arguments of a case that expects them to parse.
 function accepted(s: cli.CliSpec, argv: string[]): cli.CliArgs {
-  match (s.parse(argv)) {
+  match s.parse(argv) {
     Ok(a) => {
       return a;
     },
@@ -25,7 +25,7 @@ function accepted(s: cli.CliSpec, argv: string[]): cli.CliArgs {
 
 // The message of the refusal, or "" when the arguments parse.
 function refusal(s: cli.CliSpec, argv: string[]): string {
-  match (s.parse(argv)) {
+  match s.parse(argv) {
     Ok(a) => {
       return "";
     },
@@ -119,7 +119,7 @@ function test_short_multibyte_unknown(): test.TestOutcome {
 
 function test_color_red(): test.TestOutcome {
   let red = cli.red("x");
-  if (cli.color_enabled()) {
+  if cli.color_enabled() {
     return test.assert_true(red[0] == 27 && red.contains("31m") && red.contains("x"));
   }
   return test.assert_eq(red, "x");
@@ -127,7 +127,7 @@ function test_color_red(): test.TestOutcome {
 
 function test_color_bold(): test.TestOutcome {
   let b = cli.bold("hi");
-  if (cli.color_enabled()) {
+  if cli.color_enabled() {
     return test.assert_true(b[0] == 27 && b.contains("1m") && b.contains("hi"));
   }
   return test.assert_eq(b, "hi");
@@ -166,7 +166,7 @@ function test_usage_lists_commands(): test.TestOutcome {
 }
 
 function test_completion_bash(): test.TestOutcome {
-  match (spec_cmds().completion("bash")) {
+  match spec_cmds().completion("bash") {
     Some(c) => {
       return test.assert_true(c.contains("complete -o default -F _tool tool") && c.contains("--verbose -v") && c.contains("deploy) words='--env -e'"));
     },
@@ -177,7 +177,7 @@ function test_completion_bash(): test.TestOutcome {
 }
 
 function test_completion_zsh(): test.TestOutcome {
-  match (spec_cmds().completion("zsh")) {
+  match spec_cmds().completion("zsh") {
     Some(c) => {
       return test.assert_true(c.starts_with("#compdef tool\n") && c.contains("{-n,--name}'[who to ship as]:value:_files'") && c.contains("'deploy:push the build'"));
     },
@@ -188,7 +188,7 @@ function test_completion_zsh(): test.TestOutcome {
 }
 
 function test_completion_fish(): test.TestOutcome {
-  match (spec_cmds().completion("fish")) {
+  match spec_cmds().completion("fish") {
     Some(c) => {
       return test.assert_true(c.contains("complete -c tool -n __fish_use_subcommand -l name -s n -d 'who to ship as' -r\n") && c.contains("complete -c tool -n '__fish_seen_subcommand_from deploy' -l env -s e"));
     },
@@ -205,7 +205,7 @@ function test_completion_unknown_shell(): test.TestOutcome {
 function test_completion_quotes_help(): test.TestOutcome {
   let s = cli.new("q", "quoting");
   s = s.flag("it", "", "don't break");
-  match (s.completion("fish")) {
+  match s.completion("fish") {
     Some(c) => {
       return test.assert_true(c.contains("-d 'don'\\''t break'"));
     },

@@ -72,34 +72,34 @@ pub function format(fmt: string, args: string[]): string {
   let out: u8[] = [];
   let i = 0;
   let argi = 0;
-  while (i < n) {
-    if (i + 1 < n && fmt[i] == 123 && fmt[i + 1] == 123) {
+  while i < n {
+    if i + 1 < n && fmt[i] == 123 && fmt[i + 1] == 123 {
       out = out.append(123 as u8);
       i += 2;
-    } else if (i + 1 < n && fmt[i] == 125 && fmt[i + 1] == 125) {
+    } else if i + 1 < n && fmt[i] == 125 && fmt[i + 1] == 125 {
       out = out.append(125 as u8);
       i += 2;
-    } else if (fmt[i] == 123) {
+    } else if fmt[i] == 123 {
       let j = i + 1;
-      while (j < n && fmt[j] != 125) {
+      while j < n && fmt[j] != 125 {
         j += 1;
       }
       let isPlaceholder = false;
       let spec: str = "";
-      if (j < n) {
+      if j < n {
         spec = slice_unchecked(fmt, i + 1, j);
-        if (spec.len() == 0) {
+        if spec.len() == 0 {
           isPlaceholder = true;
-        } else if (spec[0] == 58) {
+        } else if spec[0] == 58 {
           isPlaceholder = true;
         }
       }
-      if (isPlaceholder) {
-        if (argi < args.len()) {
+      if isPlaceholder {
+        if argi < args.len() {
           let piece = __format_apply_spec(args[argi], spec);
           let pl = piece.len();
           let pk = 0;
-          while (pk < pl) {
+          while pk < pl {
             out = out.append(piece[pk] as u8);
             pk += 1;
           }
@@ -108,7 +108,7 @@ pub function format(fmt: string, args: string[]): string {
           out = out.append(123 as u8);
           let sl = spec.len();
           let sk = 0;
-          while (sk < sl) {
+          while sk < sl {
             out = out.append(spec[sk] as u8);
             sk += 1;
           }
@@ -130,7 +130,7 @@ pub function format(fmt: string, args: string[]): string {
 pub function values[T: cmp.Display](fmt: string, args: T[]): string {
   let strs: string[] = [];
   let i = 0;
-  while (i < args.len()) {
+  while i < args.len() {
     strs = strs.append(args[i].to_string());
     i += 1;
   }
@@ -159,7 +159,7 @@ pub function format4[A: cmp.Display, B: cmp.Display, C: cmp.Display, D: cmp.Disp
 ```fern
 <<4 function __format_apply_spec(s: string, spec: string): string>>=
 function __format_apply_spec(s: string, spec: string): string {
-  if (spec.len() == 0) {
+  if spec.len() == 0 {
     return s;
   }
   let m = spec.len();
@@ -167,69 +167,69 @@ function __format_apply_spec(s: string, spec: string): string {
   let fill: str = " ";
   let align = 1;
   let fw = 1;
-  match (utf8.decode_at(spec, p)) {
+  match utf8.decode_at(spec, p) {
     Some(pair) => {
       fw = pair.1;
     },
     None => {}
   }
-  if (p + fw < m && __is_align(spec[p + fw] as i32)) {
+  if p + fw < m && __is_align(spec[p + fw] as i32) {
     fill = slice_unchecked(spec, p, p + fw);
     align = __align_code(spec[p + fw] as i32);
     p = p + fw + 1;
-  } else if (p < m && __is_align(spec[p] as i32)) {
+  } else if p < m && __is_align(spec[p] as i32) {
     align = __align_code(spec[p] as i32);
     p += 1;
   }
   let plus = false;
-  if (p < m && spec[p] == 43) {
+  if p < m && spec[p] == 43 {
     plus = true;
     p += 1;
-  } else if (p < m && spec[p] == 45) {
+  } else if p < m && spec[p] == 45 {
     p += 1;
   }
   let zero = false;
-  if (p < m && spec[p] == 48) {
+  if p < m && spec[p] == 48 {
     zero = true;
     p += 1;
   }
   let width = 0;
-  while (p < m && spec[p] >= 48 && spec[p] <= 57) {
+  while p < m && spec[p] >= 48 && spec[p] <= 57 {
     width = __bounded_count(width, spec[p] as i32 - 48);
     p += 1;
   }
   let val = s;
-  if (p < m && spec[p] == 46) {
+  if p < m && spec[p] == 46 {
     p += 1;
     let prec = 0;
-    while (p < m && spec[p] >= 48 && spec[p] <= 57) {
+    while p < m && spec[p] >= 48 && spec[p] <= 57 {
       prec = __bounded_count(prec, spec[p] as i32 - 48);
       p += 1;
     }
-    if (__is_decimal_numeral(val)) {
+    if __is_decimal_numeral(val) {
       val = __round_to_places(val, prec);
-    } else if (val.len() > prec) {
+    } else if val.len() > prec {
       val = val.slice_snap(0, prec).to_owned();
     }
   }
-  if (plus && val.len() > 0 && val[0] >= 48 && val[0] <= 57) {
+  if plus && val.len() > 0 && val[0] >= 48 && val[0] <= 57 {
     val = "+" + val;
   }
   let vlen = val.codepoint_count();
-  if (vlen >= width) {
+  if vlen >= width {
     return val;
   }
   let pad = width - vlen;
-  if (zero) {
-    if (val.len() > 0 && (val[0] == 45 || val[0] == 43)) {
+  if zero {
+    if val.len() > 0 && (val[0] == 45 || val[0] == 43) {
       return slice_unchecked(val, 0, 1) + __repeat_char("0", pad) + slice_unchecked(val, 1, val.len());
     }
     return __repeat_char("0", pad) + val;
   }
-  if (align == 2) {
+  if align == 2 {
     return __repeat_char(fill, pad) + val;
   }
-  if (align == 3) {
+  if align == 3 {
     let left = pad / 2;
     return __repeat_char(fill, left) + val + __repeat_char(fill, pad - left);
   }
@@ -239,26 +239,26 @@ function __format_apply_spec(s: string, spec: string): string {
 function __is_decimal_numeral(s: string): bool {
   let n = s.len();
   let i = 0;
-  if (i < n && (s[i] == 43 || s[i] == 45)) {
+  if i < n && (s[i] == 43 || s[i] == 45) {
     i += 1;
   }
   let whole = 0;
-  while (i < n && s[i] >= 48 && s[i] <= 57) {
+  while i < n && s[i] >= 48 && s[i] <= 57 {
     i += 1;
     whole += 1;
   }
-  if (whole == 0) {
+  if whole == 0 {
     return false;
   }
-  if (i == n) {
+  if i == n {
     return true;
   }
-  if (s[i] != 46) {
+  if s[i] != 46 {
     return false;
   }
   i += 1;
   let frac = 0;
-  while (i < n && s[i] >= 48 && s[i] <= 57) {
+  while i < n && s[i] >= 48 && s[i] <= 57 {
     i += 1;
     frac += 1;
   }
@@ -274,27 +274,27 @@ function __round_to_places(s: string, places: i32): string {
   let n = s.len();
   let i = 0;
   let sign = "";
-  if (s[0] == 43 || s[0] == 45) {
-    if (s[0] == 45) {
+  if s[0] == 43 || s[0] == 45 {
+    if s[0] == 45 {
       sign = "-";
     }
     i = 1;
   }
   let dot = i;
-  while (dot < n && s[dot] != 46) {
+  while dot < n && s[dot] != 46 {
     dot += 1;
   }
   let intLen = dot - i;
   let digits: u8[] = [];
   let k = i;
-  while (k < dot) {
+  while k < dot {
     digits = digits.append(s[k] as u8);
     k += 1;
   }
   let f = 0;
-  while (f < places) {
+  while f < places {
     let src = dot + 1 + f;
-    if (src < n) {
+    if src < n {
       digits = digits.append(s[src] as u8);
     } else {
       digits = digits.append(48 as u8);
@@ -302,12 +302,12 @@ function __round_to_places(s: string, places: i32): string {
     f += 1;
   }
   let next = dot + 1 + places;
-  if (next < n && s[next] >= 53) {
+  if next < n && s[next] >= 53 {
     let c = digits.len() - 1;
     let carry = true;
-    while (carry && c >= 0) {
+    while carry && c >= 0 {
       let d = digits[c] as i32 + 1;
-      if (d > 57) {
+      if d > 57 {
         digits = digits.with(c, 48 as u8);
         c -= 1;
       } else {
@@ -315,10 +315,10 @@ function __round_to_places(s: string, places: i32): string {
         carry = false;
       }
     }
-    if (carry) {
+    if carry {
       let grown: u8[] = [49 as u8];
       let g = 0;
-      while (g < digits.len()) {
+      while g < digits.len() {
         grown = grown.append(digits[g]);
         g += 1;
       }
@@ -328,14 +328,14 @@ function __round_to_places(s: string, places: i32): string {
   }
   let head: u8[] = [];
   let j = 0;
-  while (j < intLen) {
+  while j < intLen {
     head = head.append(digits[j]);
     j += 1;
   }
   let out = sign + unsafe { string_from_bytes_unchecked(head) };
-  if (places > 0) {
+  if places > 0 {
     let tail: u8[] = [];
-    while (j < digits.len()) {
+    while j < digits.len() {
       tail = tail.append(digits[j]);
       j += 1;
     }
@@ -349,10 +349,10 @@ function __is_align(c: i32): bool {
 }
 
 function __align_code(c: i32): i32 {
-  if (c == 60) {
+  if c == 60 {
     return 1;
   }
-  if (c == 62) {
+  if c == 62 {
     return 2;
   }
   return 3;
@@ -361,30 +361,30 @@ function __align_code(c: i32): i32 {
 // A width or precision saturates at one million, so a hostile specification
 // cannot make a format allocate without bound.
 function __bounded_count(acc: i32, digit: i32): i32 {
-  if (acc >= 1000000) {
+  if acc >= 1000000 {
     return 1000000;
   }
   let next = acc * 10 + digit;
-  if (next > 1000000) {
+  if next > 1000000 {
     return 1000000;
   }
   return next;
 }
 
 function __repeat_char(s: string, count: i32): string {
-  if (count <= 0) {
+  if count <= 0 {
     return "";
   }
   let sl = s.len();
-  if (sl == 0) {
+  if sl == 0 {
     return "";
   }
   let buf = __alloc_u8(sl * count);
   let pos = 0;
   let k = 0;
-  while (k < count) {
+  while k < count {
     let j = 0;
-    while (j < sl) {
+    while j < sl {
       buf = buf.with(pos, s[j] as u8);
       pos += 1;
       j += 1;
@@ -403,7 +403,7 @@ pub function bytes(n: i64): string {
   let units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let u = 0;
   let scale = 1;
-  while (u + 1 < units.len() && (n / scale >= 1024 || n / scale <= -1024)) {
+  while u + 1 < units.len() && (n / scale >= 1024 || n / scale <= -1024) {
     scale *= 1024;
     u += 1;
   }
@@ -413,16 +413,16 @@ pub function bytes(n: i64): string {
 // Hours, minutes, seconds, and milliseconds, such as `1h 1m 1s 1ms`.
 pub function duration(d: time.Duration): string {
   let ms = d.as_millis();
-  if (ms == 0) {
+  if ms == 0 {
     return "0ms";
   }
   let neg = ms < 0;
   let mag = ms;
-  if (neg) {
+  if neg {
     mag = -ms;
   }
   let sign = "";
-  if (neg) {
+  if neg {
     sign = "-";
   }
   let h = mag / 3600000;
@@ -432,23 +432,23 @@ pub function duration(d: time.Duration): string {
   let s = rem / 1000;
   let msPart = rem - s * 1000;
   let out = "";
-  if (h > 0) {
+  if h > 0 {
     out = out + h.to_string() + "h";
   }
-  if (m > 0) {
-    if (out.len() > 0) {
+  if m > 0 {
+    if out.len() > 0 {
       out += " ";
     }
     out = out + m.to_string() + "m";
   }
-  if (s > 0) {
-    if (out.len() > 0) {
+  if s > 0 {
+    if out.len() > 0 {
       out += " ";
     }
     out = out + s.to_string() + "s";
   }
-  if (msPart > 0) {
-    if (out.len() > 0) {
+  if msPart > 0 {
+    if out.len() > 0 {
       out += " ";
     }
     out = out + msPart.to_string() + "ms";
@@ -477,35 +477,35 @@ pub function parse_duration(s: string): Result[time.Duration, DurationParseError
   let i = 0;
   let total: i64 = 0;
   let saw = false;
-  while (i < n) {
-    if (s[i] == 32) {
+  while i < n {
+    if s[i] == 32 {
       i += 1;
       continue;
     }
     let start = i;
-    while (i < n && s[i] >= 48 && s[i] <= 57) {
+    while i < n && s[i] >= 48 && s[i] <= 57 {
       i += 1;
     }
-    if (i == start) {
+    if i == start {
       return Err(DurationParseError { text: s, offset: i });
     }
     let Some(num) = __duration_count(s, start, i) else {
       return Err(DurationParseError { text: s, offset: start });
     };
     let unit_ms: i64 = 0;
-    if (i + 1 < n && s[i] == 109 && s[i + 1] == 115) {
+    if i + 1 < n && s[i] == 109 && s[i + 1] == 115 {
       unit_ms = 1;
       i += 2;
-    } else if (i < n && s[i] == 115) {
+    } else if i < n && s[i] == 115 {
       unit_ms = 1000;
       i += 1;
-    } else if (i < n && s[i] == 109) {
+    } else if i < n && s[i] == 109 {
       unit_ms = 60000;
       i += 1;
-    } else if (i < n && s[i] == 104) {
+    } else if i < n && s[i] == 104 {
       unit_ms = 3600000;
       i += 1;
-    } else if (i < n && s[i] == 100) {
+    } else if i < n && s[i] == 100 {
       unit_ms = 86400000;
       i += 1;
     } else {
@@ -517,7 +517,7 @@ pub function parse_duration(s: string): Result[time.Duration, DurationParseError
     total = sum;
     saw = true;
   }
-  if (!saw) {
+  if !saw {
     return Err(DurationParseError { text: s, offset: i });
   }
   return Ok(time.duration_millis(total));
@@ -542,17 +542,17 @@ function __duration_count(s: string, start: i32, end: i32): Option[i64] {
 <<English integer formatting>>=
 function __ordinal_suffix(magnitude: u64): string {
   let last_two = (magnitude % (100 as u64)) as i32;
-  if (last_two >= 11 && last_two <= 13) {
+  if last_two >= 11 && last_two <= 13 {
     return "th";
   }
   let last = last_two % 10;
-  if (last == 1) {
+  if last == 1 {
     return "st";
   }
-  if (last == 2) {
+  if last == 2 {
     return "nd";
   }
-  if (last == 3) {
+  if last == 3 {
     return "rd";
   }
   return "th";
@@ -563,7 +563,7 @@ pub function (n: u64) ordinal(): string {
 }
 
 pub function (n: u64) pluralize(singular: string, plural: string): string {
-  if (n == 1 as u64) {
+  if n == 1 as u64 {
     return singular;
   }
   return plural;

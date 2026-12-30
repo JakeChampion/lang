@@ -23,7 +23,7 @@ var traitDefaultCases = []traitDefaultCase{
 	{"fs", "read_file", `read_file("/etc/hostname");`, "", nil},
 	{"net", "tcp_listen", `let s = tcp_listen(1);`, "", nil},
 	{"random", "random_i32", `rand.next_i32();`, "import \"std/rand\";\n", []string{"rand__next_i32"}},
-	{"subprocess", "subprocess", `subprocess("/bin/true", [], "");`, "", nil},
+	{"subprocess", "subprocess", `process.run_text("/bin/true", [], "");`, "import \"std/process\";\n", []string{"process__run_text"}},
 	{"time", "now_unix_ms", `clock.unix_millis();`, "import \"std/clock\";\n", []string{"clock__unix_millis"}},
 }
 

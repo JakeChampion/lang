@@ -11,10 +11,10 @@ function char_at(s: string, i: i32): string {
 
 function min3(a: i32, b: i32, c: i32): i32 {
   let m = a;
-  if (b < m) {
+  if b < m {
     m = b;
   }
-  if (c < m) {
+  if c < m {
     m = c;
   }
   return m;
@@ -25,28 +25,28 @@ function table(a: string, b: string): i32[] {
   let m = b.len();
   let d: i32[] = [];
   let i = 0;
-  while (i <= n * m + n + m) {
+  while i <= n * m + n + m {
     d = d.append(0);
     i += 1;
   }
 
   let r = 0;
-  while (r <= n) {
+  while r <= n {
     d = d.with(r * (m + 1), r);
     r += 1;
   }
   let c = 0;
-  while (c <= m) {
+  while c <= m {
     d = d.with(c, c);
     c += 1;
   }
 
   r = 1;
-  while (r <= n) {
+  while r <= n {
     c = 1;
-    while (c <= m) {
+    while c <= m {
       let cost = 1;
-      if (a[r - 1] == b[c - 1]) {
+      if a[r - 1] == b[c - 1] {
         cost = 0;
       }
       let best: i32 = min3(
@@ -74,15 +74,15 @@ function script(a: string, b: string): Edit[] {
   let c = m;
   let rev: Edit[] = [];
 
-  while (r > 0 || c > 0) {
-    if (r > 0 && c > 0) {
+  while r > 0 || c > 0 {
+    if r > 0 && c > 0 {
       let cost = 1;
-      if (a[r - 1] == b[c - 1]) {
+      if a[r - 1] == b[c - 1] {
         cost = 0;
       }
-      if (d[r * (m + 1) + c] == d[(r - 1) * (m + 1) + (c - 1)] + cost) {
+      if d[r * (m + 1) + c] == d[(r - 1) * (m + 1) + (c - 1)] + cost {
         let op = "sub";
-        if (cost == 0) {
+        if cost == 0 {
           op = "keep";
         }
         rev = rev.append(Edit { op: op, from: char_at(a, r - 1), to: char_at(b, c - 1) });
@@ -91,7 +91,7 @@ function script(a: string, b: string): Edit[] {
         continue;
       }
     }
-    if (r > 0 && d[r * (m + 1) + c] == d[(r - 1) * (m + 1) + c] + 1) {
+    if r > 0 && d[r * (m + 1) + c] == d[(r - 1) * (m + 1) + c] + 1 {
       rev = rev.append(Edit { op: "del", from: char_at(a, r - 1), to: "" });
       r -= 1;
       continue;
@@ -102,7 +102,7 @@ function script(a: string, b: string): Edit[] {
 
   let out: Edit[] = [];
   let i = rev.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     out = out.append(rev[i]);
     i -= 1;
   }
@@ -113,19 +113,19 @@ function apply(a: string, edits: Edit[]): string {
   let out = "";
   let pos = 0;
   let i = 0;
-  while (i < edits.len()) {
+  while i < edits.len() {
     let e = edits[i];
-    if (e.op == "keep" || e.op == "sub") {
+    if e.op == "keep" || e.op == "sub" {
       out += e.to;
       pos += 1;
-    } else if (e.op == "del") {
+    } else if e.op == "del" {
       pos += 1;
     } else {
       out += e.to;
     }
     i += 1;
   }
-  if (pos != a.len()) {
+  if pos != a.len() {
     return "<script consumed " + pos.to_string()
       + " of " + a.len().to_string() + ">";
   }
@@ -135,8 +135,8 @@ function apply(a: string, edits: Edit[]): string {
 function script_cost(edits: Edit[]): i32 {
   let n = 0;
   let i = 0;
-  while (i < edits.len()) {
-    if (edits[i].op != "keep") {
+  while i < edits.len() {
+    if edits[i].op != "keep" {
       n += 1;
     }
     i += 1;
@@ -147,15 +147,15 @@ function script_cost(edits: Edit[]): i32 {
 function render(edits: Edit[]): string {
   let out = "";
   let i = 0;
-  while (i < edits.len()) {
-    if (i > 0) {
+  while i < edits.len() {
+    if i > 0 {
       out += " ";
     }
-    if (edits[i].op == "keep") {
+    if edits[i].op == "keep" {
       out = out + "=" + edits[i].from;
-    } else if (edits[i].op == "sub") {
+    } else if edits[i].op == "sub" {
       out = out + edits[i].from + ">" + edits[i].to;
-    } else if (edits[i].op == "del") {
+    } else if edits[i].op == "del" {
       out = out + "-" + edits[i].from;
     } else {
       out = out + "+" + edits[i].to;
@@ -166,14 +166,14 @@ function render(edits: Edit[]): string {
 }
 
 function bf_distance(a: string, b: string): i32 {
-  if (a.len() == 0) {
+  if a.len() == 0 {
     return b.len();
   }
-  if (b.len() == 0) {
+  if b.len() == 0 {
     return a.len();
   }
   let cost = 1;
-  if (a[a.len() - 1] == b[b.len() - 1]) {
+  if a[a.len() - 1] == b[b.len() - 1] {
     cost = 0;
   }
   let ta = a.take(a.len() - 1).to_owned();
@@ -192,12 +192,12 @@ function pairs(): string[] {
 function test_applying_the_script_reproduces_the_target(): test.TestOutcome {
   let ps = pairs();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let f = ps[i].split("|");
     let a = f[0];
     let b = f[1];
     let got = apply(a, script(a, b));
-    if (got != b) {
+    if got != b {
       return test.fail("script for \"" + a + "\" -> \"" + b + "\" produced \""
         + got + "\"; script was [" + render(script(a, b)) + "]");
     }
@@ -209,11 +209,11 @@ function test_applying_the_script_reproduces_the_target(): test.TestOutcome {
 function test_the_scripts_cost_equals_the_distance(): test.TestOutcome {
   let ps = pairs();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let f = ps[i].split("|");
     let d = distance(f[0], f[1]);
     let c = script_cost(script(f[0], f[1]));
-    if (c != d) {
+    if c != d {
       return test.fail("\"" + f[0] + "\" -> \"" + f[1] + "\": distance "
         + d.to_string() + " but the script costs " + c.to_string()
         + " [" + render(script(f[0], f[1])) + "]");
@@ -226,12 +226,12 @@ function test_the_scripts_cost_equals_the_distance(): test.TestOutcome {
 function test_the_table_agrees_with_the_recursive_definition(): test.TestOutcome {
   let ps = pairs();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let f = ps[i].split("|");
-    if (f[0].len() <= 8 && f[1].len() <= 8) {
+    if f[0].len() <= 8 && f[1].len() <= 8 {
       let got = distance(f[0], f[1]);
       let want = bf_distance(f[0], f[1]);
-      if (got != want) {
+      if got != want {
         return test.fail("\"" + f[0] + "\" -> \"" + f[1] + "\": DP says "
           + got.to_string() + ", the definition says " + want.to_string());
       }
@@ -245,7 +245,7 @@ function test_it_is_a_metric(): test.TestOutcome {
   let ps = pairs();
   let words: string[] = [];
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let f = ps[i].split("|");
     words = words.append(f[0]);
     words = words.append(f[1]);
@@ -253,24 +253,24 @@ function test_it_is_a_metric(): test.TestOutcome {
   }
 
   let x = 0;
-  while (x < words.len()) {
-    if (distance(words[x], words[x]) != 0) {
+  while x < words.len() {
+    if distance(words[x], words[x]) != 0 {
       return test.fail("d(\"" + words[x] + "\", itself) != 0");
     }
     let y = 0;
-    while (y < words.len()) {
+    while y < words.len() {
       let dxy = distance(words[x], words[y]);
-      if (dxy == 0 && words[x] != words[y]) {
+      if dxy == 0 && words[x] != words[y] {
         return test.fail("d = 0 for distinct \"" + words[x] + "\" and \"" + words[y] + "\"");
       }
-      if (dxy != distance(words[y], words[x])) {
+      if dxy != distance(words[y], words[x]) {
         return test.fail("asymmetric: \"" + words[x] + "\" vs \"" + words[y] + "\"");
       }
       let longest = words[x].len();
-      if (words[y].len() > longest) {
+      if words[y].len() > longest {
         longest = words[y].len();
       }
-      if (dxy > longest) {
+      if dxy > longest {
         return test.fail("d = " + dxy.to_string() + " exceeds the longer length "
           + longest.to_string());
       }
@@ -281,13 +281,13 @@ function test_it_is_a_metric(): test.TestOutcome {
 
   let small: string[] = ["", "a", "ab", "abc", "bc", "xyz", "abcd"];
   let p = 0;
-  while (p < small.len()) {
+  while p < small.len() {
     let q = 0;
-    while (q < small.len()) {
+    while q < small.len() {
       let r = 0;
-      while (r < small.len()) {
-        if (distance(small[p], small[r])
-          > distance(small[p], small[q]) + distance(small[q], small[r])) {
+      while r < small.len() {
+        if distance(small[p], small[r])
+          > distance(small[p], small[q]) + distance(small[q], small[r]) {
           return test.fail("triangle inequality broken via \"" + small[q] + "\"");
         }
         r += 1;
@@ -302,24 +302,24 @@ function test_it_is_a_metric(): test.TestOutcome {
 function test_the_empty_string_cases(): test.TestOutcome {
   let words: string[] = ["", "a", "hello", "café"];
   let i = 0;
-  while (i < words.len()) {
+  while i < words.len() {
     let w = words[i];
-    if (distance(w, "") != w.len()) {
+    if distance(w, "") != w.len() {
       return test.fail("d(\"" + w + "\", \"\") = " + distance(w, "").to_string());
     }
-    if (distance("", w) != w.len()) {
+    if distance("", w) != w.len() {
       return test.fail("d(\"\", \"" + w + "\") = " + distance("", w).to_string());
     }
-    if (apply(w, script(w, "")) != "") {
+    if apply(w, script(w, "")) != "" {
       return test.fail("deleting all of \"" + w + "\" did not give \"\"");
     }
-    if (apply("", script("", w)) != w) {
+    if apply("", script("", w)) != w {
       return test.fail("inserting all of \"" + w + "\" did not give it back");
     }
     let s = script(w, "");
     let j = 0;
-    while (j < s.len()) {
-      if (s[j].op != "del") {
+    while j < s.len() {
+      if s[j].op != "del" {
         return test.fail("script to \"\" contains a " + s[j].op);
       }
       j += 1;
@@ -332,15 +332,15 @@ function test_the_empty_string_cases(): test.TestOutcome {
 function test_equal_strings_produce_all_keeps(): test.TestOutcome {
   let words: string[] = ["", "a", "abc", "hello world", "café", "aaaa"];
   let i = 0;
-  while (i < words.len()) {
+  while i < words.len() {
     let s = script(words[i], words[i]);
-    if (s.len() != words[i].len()) {
+    if s.len() != words[i].len() {
       return test.fail("\"" + words[i] + "\": script has " + s.len().to_string()
         + " ops for " + words[i].len().to_string() + " bytes");
     }
     let j = 0;
-    while (j < s.len()) {
-      if (s[j].op != "keep") {
+    while j < s.len() {
+      if s[j].op != "keep" {
         return test.fail("\"" + words[i] + "\" op " + j.to_string() + " is "
           + s[j].op + ", want keep");
       }
@@ -354,7 +354,7 @@ function test_equal_strings_produce_all_keeps(): test.TestOutcome {
 function test_operations_name_the_right_characters(): test.TestOutcome {
   let ps = pairs();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let f = ps[i].split("|");
     let a = f[0];
     let b = f[1];
@@ -362,41 +362,41 @@ function test_operations_name_the_right_characters(): test.TestOutcome {
     let ai = 0;
     let bi = 0;
     let j = 0;
-    while (j < s.len()) {
+    while j < s.len() {
       let e = s[j];
-      if (e.op == "keep") {
-        if (e.from != char_at(a, ai) || e.to != char_at(b, bi)) {
+      if e.op == "keep" {
+        if e.from != char_at(a, ai) || e.to != char_at(b, bi) {
           return test.fail("keep at " + j.to_string() + " names \"" + e.from
             + "\"/\"" + e.to + "\", source has \"" + char_at(a, ai) + "\"");
         }
-        if (e.from != e.to) {
+        if e.from != e.to {
           return test.fail("a keep with differing characters");
         }
         ai += 1;
         bi += 1;
-      } else if (e.op == "sub") {
-        if (e.from != char_at(a, ai) || e.to != char_at(b, bi)) {
+      } else if e.op == "sub" {
+        if e.from != char_at(a, ai) || e.to != char_at(b, bi) {
           return test.fail("sub at " + j.to_string() + " names the wrong pair");
         }
-        if (e.from == e.to) {
+        if e.from == e.to {
           return test.fail("a sub of a character for itself");
         }
         ai += 1;
         bi += 1;
-      } else if (e.op == "del") {
-        if (e.from != char_at(a, ai)) {
+      } else if e.op == "del" {
+        if e.from != char_at(a, ai) {
           return test.fail("del names the wrong character");
         }
         ai += 1;
       } else {
-        if (e.to != char_at(b, bi)) {
+        if e.to != char_at(b, bi) {
           return test.fail("ins names the wrong character");
         }
         bi += 1;
       }
       j += 1;
     }
-    if (ai != a.len() || bi != b.len()) {
+    if ai != a.len() || bi != b.len() {
       return test.fail("\"" + a + "\" -> \"" + b + "\": script covers " + ai.to_string()
         + "/" + bi.to_string() + " of " + a.len().to_string() + "/" + b.len().to_string());
     }
@@ -410,7 +410,7 @@ function main(): i32 {
 
   let demos: string[] = ["kitten|sitting", "sunday|saturday", "flaw|lawn"];
   let i = 0;
-  while (i < demos.len()) {
+  while i < demos.len() {
     let f = demos[i].split("|");
     let s = script(f[0], f[1]);
     eprint("  " + f[0] + " -> " + f[1] + "  d=" + distance(f[0], f[1]).to_string()

@@ -43,7 +43,7 @@ pub enum SessionError {
 }
 
 pub function (e: SessionError) message(): string {
-  return match (e) {
+  return match e {
     Key => "remote: a key or a pairing secret is not valid",
     Kind => "remote: the first record is not a kind of handshake",
     Turn => "remote: the handshake message is out of turn",
@@ -58,7 +58,7 @@ pub function (e: SessionError) message(): string {
 pub struct Identity { private_key: u8[], public_key: u8[] }
 
 pub function identity(private_key: [u8]): Result[Identity, SessionError] {
-  if (private_key.len() != KEY_LEN) {
+  if private_key.len() != KEY_LEN {
     return Err(Key);
   }
   let Ok(public_key) = x25519.public_key(private_key) else {
@@ -84,7 +84,7 @@ pub function greeting(kind: u8): u8[] {
 
 // The kind of handshake in the first record from a client.
 pub function kind_of(first: [u8]): Result[u8, SessionError] {
-  if (first.len() != 1 || first[0] != PAIR && first[0] != KNOWN) {
+  if first.len() != 1 || first[0] != PAIR && first[0] != KNOWN {
     return Err(Kind);
   }
   return Ok(first[0]);
@@ -99,7 +99,7 @@ function failed[T](e: noise.NoiseError): Result[T, SessionError] {
 }
 
 function open_pair(id: Identity, secret: [u8], initiator: bool): Result[Opening, SessionError] {
-  if (secret.len() != KEY_LEN) {
+  if secret.len() != KEY_LEN {
     return Err(Key);
   }
   let Ok(named) = noise.setup(PAIR_NAME, initiator) else {
@@ -111,7 +111,7 @@ function open_pair(id: Identity, secret: [u8], initiator: bool): Result[Opening,
   let Ok(shared) = keyed.with_psk(secret) else {
     return Err(Key);
   };
-  return match (shared.start()) {
+  return match shared.start() {
     Ok(hs) => Ok(Opening { hs: hs, writes: initiator, check: false, pins: [] }),
     Err(e) => failed(e),
   };
@@ -138,7 +138,7 @@ pub function client_known(id: Identity, host_key: [u8]): Result[Opening, Session
   let Ok(aimed) = keyed.with_remote_static(host_key) else {
     return Err(Key);
   };
-  return match (aimed.start()) {
+  return match aimed.start() {
     Ok(hs) => Ok(Opening { hs: hs, writes: true, check: false, pins: [] }),
     Err(e) => failed(e),
   };
@@ -153,7 +153,7 @@ pub function host_known(id: Identity, pins: [u8[]]): Result[Opening, SessionErro
     return Err(Key);
   };
   let kept: u8[][] = [];
-  return match (keyed.start()) {
+  return match keyed.start() {
     Ok(hs) => Ok(Opening { hs: hs, writes: false, check: true, pins: kept.concat(pins) }),
     Err(e) => failed(e),
   };
@@ -169,11 +169,11 @@ pub function (o: Opening) writes_next(): bool {
 }
 
 function same_key(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for k in 0..a.len() {
-    if (a[k] != b[k]) {
+    if a[k] != b[k] {
       return false;
     }
   }
@@ -182,7 +182,7 @@ function same_key(a: [u8], b: [u8]): bool {
 
 function pinned(pins: [u8[]], key: [u8]): bool {
   for p in pins {
-    if (same_key(p, key)) {
+    if same_key(p, key) {
       return true;
     }
   }
@@ -192,12 +192,12 @@ function pinned(pins: [u8[]], key: [u8]): bool {
 // The next message of the handshake, as the bytes of one record on the
 // stream.
 pub function (own o: Opening) write(): Result[(Opening, u8[]), SessionError] {
-  if (!o.writes || o.hs.finished()) {
+  if !o.writes || o.hs.finished() {
     return Err(Turn);
   }
   let check = o.check;
   let pins = o.pins;
-  return match (o.hs.write_message([])) {
+  return match o.hs.write_message([]) {
     Ok((message, hs)) => Ok((Opening { hs: hs, writes: false, check: check, pins: pins }, record.frame(message))),
     Err(e) => failed(e),
   };
@@ -206,7 +206,7 @@ pub function (own o: Opening) write(): Result[(Opening, u8[]), SessionError] {
 // Reads one record of the handshake. The host refuses a client that is not
 // in its pins as soon as it knows the key of the client.
 pub function (own o: Opening) read(message: [u8]): Result[Opening, SessionError] {
-  if (o.writes || o.hs.finished()) {
+  if o.writes || o.hs.finished() {
     return Err(Turn);
   }
   let check = o.check;
@@ -214,7 +214,7 @@ pub function (own o: Opening) read(message: [u8]): Result[Opening, SessionError]
   let Ok((_, hs)) = o.hs.read_message(message) else {
     return Err(Handshake("a message is not valid"));
   };
-  if (check && hs.remote_static().len() > 0 && !pinned(pins, hs.remote_static())) {
+  if check && hs.remote_static().len() > 0 && !pinned(pins, hs.remote_static()) {
     return Err(Unauthorized);
   }
   return Ok(Opening { hs: hs, writes: true, check: check, pins: pins });
@@ -225,11 +225,11 @@ pub function (own o: Opening) read(message: [u8]): Result[Opening, SessionError]
 pub struct Channel { transport: noise.Transport, assembler: record.Assembler, peer: u8[] }
 
 pub function (own o: Opening) finish(): Result[Channel, SessionError] {
-  if (!o.hs.finished()) {
+  if !o.hs.finished() {
     return Err(Handshake("not finished"));
   }
   let peer = o.hs.remote_static();
-  return match (o.hs.split()) {
+  return match o.hs.split() {
     Ok(transport) => Ok(Channel { transport: transport, assembler: record.assembler(protocol.MAX_MESSAGE), peer: peer }),
     Err(e) => failed(e),
   };
@@ -243,7 +243,7 @@ pub function (own c: Channel) seal(message: [u8]): Result[(Channel, u8[]), Sessi
   let transport = c.transport;
   let out: u8[] = [];
   for fragment in record.fragments(message) {
-    match (transport.write_message(fragment)) {
+    match transport.write_message(fragment) {
       Ok((sealed, next)) => {
         transport = next;
         out = out.concat(record.frame(sealed));
@@ -264,7 +264,7 @@ pub function (own c: Channel) open(sealed: [u8]): Result[(Channel, Option[u8[]])
   let Ok((fragment, transport)) = c.transport.read_message(sealed) else {
     return Err(Sealed("the record is not valid"));
   };
-  return match (assembler.add(fragment)) {
+  return match assembler.add(fragment) {
     Ok((next, whole)) => Ok((Channel { transport: transport, assembler: next, peer: peer }, whole)),
     Err(e) => Err(Record(e.message())),
   };

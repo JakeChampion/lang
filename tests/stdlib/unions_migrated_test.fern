@@ -7,7 +7,7 @@ struct Lit { v: i32 }
 enum Expr { Add(Add), Lit(Lit) }
 
 function eval(e: Expr): i32 {
-  match (e) {
+  match e {
     Add(a) => {
       return a.l + a.r;
     },

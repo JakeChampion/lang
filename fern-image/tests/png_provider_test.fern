@@ -12,11 +12,11 @@ function never_cancel(): bool {
 }
 
 function same_bytes(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -28,10 +28,10 @@ function make_source(input: u8[]): Result[pipeline.Graph, pipeline.PipelineError
 }
 
 function collect(graph: pipeline.Graph, limits: pipeline.Limits, cache: i32, fused: bool, cancelled: () => bool): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
-  let meta = match (pipeline.metadata(graph, limits)) { Ok(v) => v, Err(e) => { return Err(pipeline.GraphFailure(e)); } };
+  let meta = match pipeline.metadata(graph, limits) { Ok(v) => v, Err(e) => { return Err(pipeline.GraphFailure(e)); } };
   let seed: pixels.Image[] = [];
   let consume = (rows: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => Ok(rows.append(row));
-  if (fused) {
+  if fused {
     return pipeline.fold_rows_fused(graph, 0, meta.height, limits, cache, cancelled, seed, consume);
   }
   return pipeline.fold_rows(graph, 0, meta.height, limits, cache, cancelled, seed, consume);
@@ -50,7 +50,7 @@ function session_goldens(): test.TestOutcome {
     let Ok(decoder) = png.open_rows(padded[2:padded.len() - 1], pixels.default_limits(), png.default_row_limits(), never_cancel) else {
       return test.fail("open");
     };
-    let expected = if (pixels.channels(plan.layout.format) == 4) { fixtures.rgba_bytes() } else { fixtures.rgb_bytes() };
+    let expected = if pixels.channels(plan.layout.format) == 4 { fixtures.rgba_bytes() } else { fixtures.rgb_bytes() };
     let stride = plan.layout.stride;
     let Ok(last) = decoder.read(1, never_cancel) else {
       return test.fail("prefix");
@@ -58,17 +58,17 @@ function session_goldens(): test.TestOutcome {
     let Ok(repeated) = decoder.read(1, never_cancel) else {
       return test.fail("repeat");
     };
-    let backwards = match (decoder.read(0, never_cancel)) { Err(png.DecoderAccess) => true, _ => false };
-    let low = match (decoder.read(-1, never_cancel)) { Err(png.DecoderBounds) => true, _ => false };
-    let high = match (decoder.read(2, never_cancel)) { Err(png.DecoderBounds) => true, _ => false };
+    let backwards = match decoder.read(0, never_cancel) { Err(png.DecoderAccess) => true, _ => false };
+    let low = match decoder.read(-1, never_cancel) { Err(png.DecoderBounds) => true, _ => false };
+    let high = match decoder.read(2, never_cancel) { Err(png.DecoderBounds) => true, _ => false };
     let Ok(fresh) = png.open_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) else {
       return test.fail("fresh");
     };
     let Ok(first) = fresh.read(0, never_cancel) else {
       return test.fail("first");
     };
-    if (!same_bytes(last.data, expected[stride:]) || !same_bytes(repeated.data, expected[stride:])
-      || !same_bytes(first.data, expected[:stride]) || !backwards || !low || !high) {
+    if !same_bytes(last.data, expected[stride:]) || !same_bytes(repeated.data, expected[stride:])
+      || !same_bytes(first.data, expected[:stride]) || !backwards || !low || !high {
       return test.fail("independent session golden");
     }
   }
@@ -90,27 +90,27 @@ function graph_schedules(): test.TestOutcome {
         let heights = [3, 4, 5];
         for i in 0..3 {
           let filter = resize.Nearest;
-          if ((mask & 1 << i) != 0) {
+          if (mask & 1 << i) != 0 {
             filter = resize.Bilinear;
-            graph = match (pipeline.bilinear(graph, widths[i], heights[i], limits)) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
+            graph = match pipeline.bilinear(graph, widths[i], heights[i], limits) { Ok(v) => v, Err(_) => { return test.fail("bilinear"); } };
           } else {
-            graph = match (pipeline.nearest(graph, widths[i], heights[i], limits)) { Ok(v) => v, Err(_) => { return test.fail("nearest"); } };
+            graph = match pipeline.nearest(graph, widths[i], heights[i], limits) { Ok(v) => v, Err(_) => { return test.fail("nearest"); } };
           }
-          eager = match (resize.resize(eager, widths[i], heights[i], filter, pixels.default_limits())) { Ok(v) => v, Err(_) => { return test.fail("eager resize"); } };
+          eager = match resize.resize(eager, widths[i], heights[i], filter, pixels.default_limits()) { Ok(v) => v, Err(_) => { return test.fail("eager resize"); } };
         }
         let Ok(cache) = pipeline.required_cache(graph, limits) else {
           return test.fail("cache");
         };
-        let rows = match (collect(graph, limits, cache, fused, never_cancel)) { Ok(v) => v.value, Err(_) => { return test.fail("rows"); } };
+        let rows = match collect(graph, limits, cache, fused, never_cancel) { Ok(v) => v.value, Err(_) => { return test.fail("rows"); } };
         for y in 0..rows.len() {
           let start = y * eager.layout.stride;
-          if (!same_bytes(rows[y].data, eager.data[start:start + eager.layout.stride])) {
+          if !same_bytes(rows[y].data, eager.data[start:start + eager.layout.stride]) {
             return test.fail("graph row");
           }
         }
         let region = regions.Region { x: 1, y: 1, width: 1, height: 3 };
-        let rendered = if (fused) { regions.render_cached_tile_fused(graph, region, limits, cache, never_cancel) } else { regions.render_cached_tile(graph, region, limits, cache, never_cancel) };
-        let tile = match (rendered) { Ok(v) => v.image, Err(_) => { return test.fail("tile"); } };
+        let rendered = if fused { regions.render_cached_tile_fused(graph, region, limits, cache, never_cancel) } else { regions.render_cached_tile(graph, region, limits, cache, never_cancel) };
+        let tile = match rendered { Ok(v) => v.image, Err(_) => { return test.fail("tile"); } };
         for y in 0..3 {
           let Ok(actual) = pixels.read_pixel(tile, 0, y) else {
             return test.fail("tile pixel");
@@ -118,7 +118,7 @@ function graph_schedules(): test.TestOutcome {
           let Ok(expected) = pixels.read_pixel(eager, 1, y + 1) else {
             return test.fail("reference pixel");
           };
-          if (actual.r != expected.r || actual.g != expected.g || actual.b != expected.b || actual.a != expected.a) {
+          if actual.r != expected.r || actual.g != expected.g || actual.b != expected.b || actual.a != expected.a {
             return test.fail("cropped pixel");
           }
         }
@@ -135,25 +135,25 @@ function admission(): test.TestOutcome {
   let Ok(graph) = provider.source(input, pixels.default_limits(), codec_limits, limits) else {
     return test.fail("exact source");
   };
-  let scratch = match (pipeline.required_scratch(graph, limits)) { Ok(v) => v == 184, _ => false };
-  let setup = match (pipeline.required_setup_samples(graph, limits)) { Ok(v) => v == 14, _ => false };
-  let cache = match (pipeline.required_cache(graph, limits)) { Ok(v) => v == 12, _ => false };
-  let exact = match (collect(graph, limits, 12, true, never_cancel)) { Ok(v) => v.value.len() == 2, _ => false };
-  let work = match (collect(graph, pipeline.Limits { ...limits, max_samples: 17 }, 12, true, never_cancel)) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
-  let memory = match (collect(graph, pipeline.Limits { ...limits, max_scratch_bytes: 195 }, 12, false, never_cancel)) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
-  let short_cache = match (collect(graph, limits, 11, true, never_cancel)) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
-  let codec_memory = match (provider.source(input, pixels.default_limits(), png.RowLimits { ...codec_limits, max_payload_bytes: 183i64 }, limits)) { Err(pipeline.Budget) => true, _ => false };
-  let codec_work = match (provider.source(input, pixels.default_limits(), png.RowLimits { ...codec_limits, max_row_work: 13i64 }, limits)) { Err(pipeline.Budget) => true, _ => false };
-  let unsupported = match (pipeline.render_row(graph, 0, limits, never_cancel)) { Err(pipeline.AccessPattern) => true, _ => false };
+  let scratch = match pipeline.required_scratch(graph, limits) { Ok(v) => v == 184, _ => false };
+  let setup = match pipeline.required_setup_samples(graph, limits) { Ok(v) => v == 14, _ => false };
+  let cache = match pipeline.required_cache(graph, limits) { Ok(v) => v == 12, _ => false };
+  let exact = match collect(graph, limits, 12, true, never_cancel) { Ok(v) => v.value.len() == 2, _ => false };
+  let work = match collect(graph, pipeline.Limits { ...limits, max_samples: 17 }, 12, true, never_cancel) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
+  let memory = match collect(graph, pipeline.Limits { ...limits, max_scratch_bytes: 195 }, 12, false, never_cancel) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
+  let short_cache = match collect(graph, limits, 11, true, never_cancel) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
+  let codec_memory = match provider.source(input, pixels.default_limits(), png.RowLimits { ...codec_limits, max_payload_bytes: 183i64 }, limits) { Err(pipeline.Budget) => true, _ => false };
+  let codec_work = match provider.source(input, pixels.default_limits(), png.RowLimits { ...codec_limits, max_row_work: 13i64 }, limits) { Err(pipeline.Budget) => true, _ => false };
+  let unsupported = match pipeline.render_row(graph, 0, limits, never_cancel) { Err(pipeline.AccessPattern) => true, _ => false };
   return test.assert_true(scratch && setup && cache && exact && work && memory && short_cache && codec_memory && codec_work && unsupported);
 }
 
 function rejected(data: u8[], expected: string): bool {
-  let graph = match (make_source(data)) { Ok(v) => v, Err(pipeline.ProviderFailure(e)) => { return e == expected; }, Err(_) => { return false; } };
+  let graph = match make_source(data) { Ok(v) => v, Err(pipeline.ProviderFailure(e)) => { return e == expected; }, Err(_) => { return false; } };
   let Ok(cache) = pipeline.required_cache(graph, pipeline.default_limits()) else {
     return false;
   };
-  return match (collect(graph, pipeline.default_limits(), cache, true, never_cancel)) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == expected, _ => false };
+  return match collect(graph, pipeline.default_limits(), cache, true, never_cancel) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == expected, _ => false };
 }
 
 function codec_errors(): test.TestOutcome {
@@ -170,8 +170,8 @@ function codec_errors(): test.TestOutcome {
     calls.set(calls.get() + 1);
     return Ok(n + 1);
   };
-  let budget = match (pipeline.fold_rows(graph, 0, 1, pipeline.default_limits(), 0, never_cancel, 0, consume)) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
-  let invalid = match (pipeline.fold_rows(graph, 0, 1, pipeline.default_limits(), 12, never_cancel, 0, consume)) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == "PNG Scanline", _ => false };
+  let budget = match pipeline.fold_rows(graph, 0, 1, pipeline.default_limits(), 0, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
+  let invalid = match pipeline.fold_rows(graph, 0, 1, pipeline.default_limits(), 12, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == "PNG Scanline", _ => false };
   return test.assert_true(good && budget && invalid && calls.get() == 0);
 }
 
@@ -186,12 +186,12 @@ function ownership(): test.TestOutcome {
   input = input.with(0, 0);
   let alias = graph;
   let limits = pipeline.default_limits();
-  let first = match (collect(graph, limits, 16, false, never_cancel)) { Ok(v) => v.value, Err(_) => { return test.fail("first"); } };
+  let first = match collect(graph, limits, 16, false, never_cancel) { Ok(v) => v.value, Err(_) => { return test.fail("first"); } };
   let kept = first[0];
   let Ok(changed) = pixels.write_pixel(first[0], 0, 0, pixels.Pixel { r: 33, g: 37, b: 41, a: 255 }) else {
     return test.fail("mutation");
   };
-  let second = match (collect(alias, limits, 16, true, never_cancel)) { Ok(v) => v.value, Err(_) => { return test.fail("second"); } };
+  let second = match collect(alias, limits, 16, true, never_cancel) { Ok(v) => v.value, Err(_) => { return test.fail("second"); } };
   let expected = fixtures.rgba_bytes();
   return test.assert_true(input[0] == 0 && same_bytes(kept.data, expected[:8]) && changed.data[0] == 33
     && same_bytes(first[1].data, expected[8:]) && same_bytes(second[0].data, expected[:8]) && same_bytes(second[1].data, expected[8:]));
@@ -216,7 +216,7 @@ function cancellation(): test.TestOutcome {
     polls.set(polls.get() + 1);
     return false;
   };
-  let control = match (collect(graph, limits, cache, true, control_cancel)) { Ok(v) => v.value.len() == 3, _ => false };
+  let control = match collect(graph, limits, cache, true, control_cancel) { Ok(v) => v.value.len() == 3, _ => false };
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
@@ -224,12 +224,12 @@ function cancellation(): test.TestOutcome {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
-    let result = match (collect(graph, limits, cache, true, cancel)) { Err(pipeline.GraphFailure(pipeline.Cancelled)) => true, _ => false };
-    if (!result || polls.get() != stop) {
+    let result = match collect(graph, limits, cache, true, cancel) { Err(pipeline.GraphFailure(pipeline.Cancelled)) => true, _ => false };
+    if !result || polls.get() != stop {
       return test.fail("cancellation phase");
     }
   }
-  let fresh = match (collect(graph, limits, cache, false, never_cancel)) { Ok(v) => v.value.len() == 3, _ => false };
+  let fresh = match collect(graph, limits, cache, false, never_cancel) { Ok(v) => v.value.len() == 3, _ => false };
   return test.assert_true(control && total > 25 && fresh);
 }
 
@@ -239,8 +239,8 @@ function consumer_error(): test.TestOutcome {
   };
   let text = args()[0] + ": consumer error";
   let consume = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
-  let error = match (pipeline.fold_rows_fused(graph, 0, 2, pipeline.default_limits(), 16, never_cancel, text, consume)) { Err(pipeline.ConsumerFailure(e)) => e == text, _ => false };
-  let fresh = match (collect(graph, pipeline.default_limits(), 16, true, never_cancel)) { Ok(v) => v.value.len() == 2, _ => false };
+  let error = match pipeline.fold_rows_fused(graph, 0, 2, pipeline.default_limits(), 16, never_cancel, text, consume) { Err(pipeline.ConsumerFailure(e)) => e == text, _ => false };
+  let fresh = match collect(graph, pipeline.default_limits(), 16, true, never_cancel) { Ok(v) => v.value.len() == 2, _ => false };
   return test.assert_true(error && fresh);
 }
 

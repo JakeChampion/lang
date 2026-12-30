@@ -22,14 +22,14 @@ pub function memory(bytes: u8[], short: i32): Memory {
   let largest = cell_new(0);
   let read = (requested: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    if (requested > largest.get()) {
+    if requested > largest.get() {
       largest.set(requested);
     }
     let count = requested;
-    if (short > 0 && count > short) {
+    if short > 0 && count > short {
       count = short;
     }
-    if (count > bytes.len() - at.get()) {
+    if count > bytes.len() - at.get() {
       count = bytes.len() - at.get();
     }
     let start = at.get();
@@ -48,10 +48,10 @@ pub function run(bytes: u8[], short: i32, limits: input.Limits): Result[Run, inp
     let before = source.counts();
     let step = stream.step_with(source.read)?;
     stream = step.stream;
-    if (source.counts().calls - before.calls > 1 || stream.buffer.bytes.len() > limits.input.max_buffer_bytes) {
+    if source.counts().calls - before.calls > 1 || stream.buffer.bytes.len() > limits.input.max_buffer_bytes {
       return Err(input.ReadVideo(frame.State));
     }
-    match (step.event) {
+    match step.event {
       input.Header(value) => {
         header = Some(value);
       },
@@ -69,7 +69,7 @@ pub function run(bytes: u8[], short: i32, limits: input.Limits): Result[Run, inp
   if let input.End = step.event {} else {
     return Err(input.ReadVideo(frame.State));
   }
-  if (source.counts().calls != before.calls || step.stream.operations != before.calls) {
+  if source.counts().calls != before.calls || step.stream.operations != before.calls {
     return Err(input.ReadVideo(frame.State));
   }
   return Ok(Run { header: header, packets: packets, offset: step.stream.offset, calls: before.calls, largest: before.largest });

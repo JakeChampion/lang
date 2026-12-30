@@ -63,13 +63,13 @@ pub function set_chip(g: block.Block, n: i32, v: i32): () {
 // from the end.
 pub function wrapped(bank: i32, banks: i32): i32 {
   let k = bank % banks;
-  return if (k < 0) { k + banks } else { k };
+  return if k < 0 { k + banks } else { k };
 }
 
 // Puts the bank `bank` of 8 KB of the program at 8000 + 2000 * `slot`.
 pub function prg8(g: block.Block, slot: i32, bank: i32): () {
   let banks = get(g, state.PRG_BYTES) / 0x2000;
-  set(g, state.PRG + slot, state.ROM + wrapped(bank, if (banks < 1) { 1 } else { banks }) * 0x2000);
+  set(g, state.PRG + slot, state.ROM + wrapped(bank, if banks < 1 { 1 } else { banks }) * 0x2000);
 }
 
 pub function prg16(g: block.Block, half: i32, bank: i32): () {
@@ -98,7 +98,7 @@ pub function chr(g: block.Block, slot: i32, bank: i32, count: i32): () {
 // Puts the tables of the names in their memory in the way `way`. The four
 // tables of a cartridge with its own memory for them do not move.
 pub function names(g: block.Block, way: i32): () {
-  if (chip(g, NAMES_FIXED) != 0) {
+  if chip(g, NAMES_FIXED) != 0 {
     return;
   }
   for k in 0..4 {

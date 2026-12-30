@@ -15,7 +15,7 @@ function reference(): test.TestOutcome {
     let Ok(deadline) = clock.deadline(v.media_us) else {
       return test.fail("anchor deadline");
     };
-    if (clock.media_us != v.media_us || clock.monotonic_ns != v.ns || position != v.media_us || deadline != v.ns || clock.paused) {
+    if clock.media_us != v.media_us || clock.monotonic_ns != v.ns || position != v.media_us || deadline != v.ns || clock.paused {
       return test.fail("independent rational metadata");
     }
   }
@@ -54,7 +54,7 @@ function overflow(): test.TestOutcome {
   let Ok(clock) = playback_clock.from_audio(origin, 9223372036854775807i64, 2147483647, 0i64) else {
     return test.fail("wide rescale without intermediate overflow");
   };
-  if (clock.media_us != 4294967298000000i64) {
+  if clock.media_us != 4294967298000000i64 {
     return test.fail("wide rational quotient");
   }
   return test.pass();
@@ -68,7 +68,7 @@ function presentation(): test.TestOutcome {
   let Ok(deadline) = clock.deadline(3100000i64) else {
     return test.fail("video deadline");
   };
-  if (clock.media_us != 3000020i64 || deadline != 9099980000i64) {
+  if clock.media_us != 3000020i64 || deadline != 9099980000i64 {
     return test.fail("audio origin and fractional frame units");
   }
   let Ok(paused) = clock.pause(9100000000i64) else {

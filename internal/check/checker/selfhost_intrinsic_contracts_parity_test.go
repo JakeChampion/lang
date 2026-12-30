@@ -253,7 +253,7 @@ func selfHostTypedBuiltins(t *testing.T, section string, members bool) map[strin
 	body := selfHostSection(t, "checker.fern", regexp.MustCompile(section))
 	if members {
 		var claiming []string
-		for _, m := range regexp.MustCompile(`(?s)if \(([^{]*)\) \{\s*return [^;]*, true\);`).FindAllStringSubmatch(body, -1) {
+		for _, m := range regexp.MustCompile(`(?s)if ([^{]*) \{\s*return [^;]*, true\);`).FindAllStringSubmatch(body, -1) {
 			claiming = append(claiming, m[1])
 		}
 		body = strings.Join(claiming, "\n")

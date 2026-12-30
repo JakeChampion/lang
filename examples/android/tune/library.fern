@@ -23,22 +23,22 @@ function limits(): pcm.Limits {
 // "".
 pub function format_of(name: string): string {
   let lower = name.to_lower();
-  if (lower.ends_with(".flac")) {
+  if lower.ends_with(".flac") {
     return "FLAC";
   }
-  if (lower.ends_with(".wav")) {
+  if lower.ends_with(".wav") {
     return "WAV";
   }
-  if (lower.ends_with(".mp3")) {
+  if lower.ends_with(".mp3") {
     return "MP3";
   }
-  if (lower.ends_with(".m4a")) {
+  if lower.ends_with(".m4a") {
     return "M4A";
   }
-  if (lower.ends_with(".ogg") || lower.ends_with(".oga")) {
+  if lower.ends_with(".ogg") || lower.ends_with(".oga") {
     return "OGG";
   }
-  if (lower.ends_with(".opus")) {
+  if lower.ends_with(".opus") {
     return "OPUS";
   }
   return "";
@@ -48,7 +48,7 @@ pub function format_of(name: string): string {
 function parts(path: string): string[] {
   let out: string[] = [];
   for p in path.split("/") {
-    if (p.len() > 0) {
+    if p.len() > 0 {
       out = out.append(p.to_owned());
     }
   }
@@ -58,7 +58,7 @@ function parts(path: string): string[] {
 // The path below the root that it is in, or the whole path.
 function below(roots: string[], path: string): string {
   for r in roots {
-    if (r.len() > 0 && path.starts_with(r + "/")) {
+    if r.len() > 0 && path.starts_with(r + "/") {
       return path.drop(r.len() + 1).to_owned();
     }
   }
@@ -76,15 +76,15 @@ function between(c: u8): bool {
 pub function numbered(name: string): (i32, string) {
   let n = 0;
   let at = 0;
-  while (at < name.len() && at < 3 && name[at] >= b'0' && name[at] <= b'9') {
+  while at < name.len() && at < 3 && name[at] >= b'0' && name[at] <= b'9' {
     n = n * 10 + (name[at] as i32 - 48);
     at += 1;
   }
   let rest = at;
-  while (rest < name.len() && between(name[rest])) {
+  while rest < name.len() && between(name[rest]) {
     rest += 1;
   }
-  if (at == 0 || rest == at || rest >= name.len()) {
+  if at == 0 || rest == at || rest >= name.len() {
     return (0, name);
   }
   return (n, name.drop(rest).to_owned());
@@ -95,7 +95,7 @@ pub function numbered(name: string): (i32, string) {
 function stem(name: string): string {
   let dot = name.len();
   for i in 0..name.len() {
-    if (name[i] == b'.') {
+    if name[i] == b'.' {
       dot = i;
     }
   }
@@ -103,7 +103,7 @@ function stem(name: string): string {
 }
 
 function or_else(text: string, other: string): string {
-  if (text.len() > 0) {
+  if text.len() > 0 {
     return text;
   }
   return other;
@@ -115,14 +115,14 @@ const HEAD: i32 = 131072;
 
 // The length of an ID3v2 tag at the start of `head`, or 0.
 function id3_bytes(head: [u8]): i64 {
-  if (head.len() < 10 || !wire.tag(head, 0, "ID3")) {
+  if head.len() < 10 || !wire.tag(head, 0, "ID3") {
     return 0i64;
   }
   let size = 0i64;
   for i in 6..10 {
     size = size << 7i64 | (head[i] & 127u8) as i64;
   }
-  return size + (if ((head[5] & 16u8) != 0u8) { 20i64 } else { 10i64 });
+  return size + (if (head[5] & 16u8) != 0u8 { 20i64 } else { 10i64 });
 }
 
 // The length in ms of an MP3 file of `bytes` bytes of sound that starts
@@ -135,10 +135,10 @@ function mp3_ms(first: [u8], bytes: i64): Option[i64] {
   let Ok(h) = mp3.inspect(first, t.data_offset, limits()) else {
     return None;
   };
-  if (t.channels < 1 || t.channels > 2 || t.sample_rate <= 0) {
+  if t.channels < 1 || t.channels > 2 || t.sample_rate <= 0 {
     return None;
   }
-  if (t.declared_frames == 0u32 && h.bitrate > 0) {
+  if t.declared_frames == 0u32 && h.bitrate > 0 {
     return Some(bytes * 8i64 / (h.bitrate as i64));
   }
   return Some(t.declared_frames as i64 * (h.frames as i64) * 1000i64 / (t.sample_rate as i64));
@@ -148,17 +148,17 @@ function mp3_ms(first: [u8], bytes: i64): Option[i64] {
 // ID3v2 tag, and an ID3v1 tag is in the last 128 bytes.
 function mp3_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags.Tags, i64)] {
   let skip = id3_bytes(head);
-  let first = if (skip + 16384i64 <= head.len() as i64 || head.len() as i64 >= size) { head } else { part(skip, HEAD) };
+  let first = if skip + 16384i64 <= head.len() as i64 || head.len() as i64 >= size { head } else { part(skip, HEAD) };
   let Some(ms) = mp3_ms(first, size - skip) else {
     return None;
   };
   let found = tags.id3v2(head);
-  if (found.title.len() == 0 && skip > head.len() as i64) {
+  if found.title.len() == 0 && skip > head.len() as i64 {
     // A picture before the texts of a tag can make the tag longer than
     // `head`.
     found = tags.id3v2(start_of(head, skip, part));
   }
-  if (found.empty() && size >= 128i64) {
+  if found.empty() && size >= 128i64 {
     found = tags.id3v1(part(size - 128i64, 128));
   }
   return Some((found, ms));
@@ -169,14 +169,14 @@ function mp3_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags
 function flac_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags.Tags, i64)] {
   let bytes = head;
   let got = flac.inspect(bytes, limits());
-  if (got.is_err() && head.len() as i64 < size && size < 1073741824i64) {
+  if got.is_err() && head.len() as i64 < size && size < 1073741824i64 {
     bytes = part(0i64, size as i32);
     got = flac.inspect(bytes, limits());
   }
   let Ok(h) = got else {
     return None;
   };
-  if (h.format.channels > 2) {
+  if h.format.channels > 2 {
     return None;
   }
   return Some((tags.flac(bytes), h.frames as i64 * 1000i64 / (h.format.sample_rate as i64)));
@@ -190,30 +190,30 @@ struct Sound { at: i32, bytes: i64, second: i64 }
 // for a file that has more than two channels.
 function per_second(head: [u8], at: i32): i64 {
   let channels = wire.le(head, at + 10, 2);
-  if (channels < 1u64 || channels > 2u64) {
+  if channels < 1u64 || channels > 2u64 {
     return 0i64;
   }
   return wire.le(head, at + 16, 4) as i64;
 }
 
 function wav_sound(head: [u8]): Option[Sound] {
-  if (head.len() < 12 || !wire.tag(head, 8, "WAVE")) {
+  if head.len() < 12 || !wire.tag(head, 8, "WAVE") {
     return None;
   }
   let at = 12;
   let second = 0i64;
-  while (at + 8 <= head.len()) {
+  while at + 8 <= head.len() {
     let length = wire.le(head, at + 4, 4) as i64;
-    if (wire.tag(head, at, "data")) {
-      if (second <= 0i64) {
+    if wire.tag(head, at, "data") {
+      if second <= 0i64 {
         return None;
       }
       return Some(Sound { at: at, bytes: length, second: second });
     }
-    if (length > (head.len() - at - 8) as i64) {
+    if length > (head.len() - at - 8) as i64 {
       return None;
     }
-    if (wire.tag(head, at, "fmt ") && length >= 16i64) {
+    if wire.tag(head, at, "fmt ") && length >= 16i64 {
       second = per_second(head, at);
     }
     at += 8 + (length + length % 2i64) as i32;
@@ -229,7 +229,7 @@ function wav_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags
   };
   let found = tags.wav(head);
   let after = sound.at as i64 + 8i64 + sound.bytes + sound.bytes % 2i64;
-  if (found.empty() && after + 8i64 <= size && after > head.len() as i64) {
+  if found.empty() && after + 8i64 <= size && after > head.len() as i64 {
     let rest: u8[] = [];
     for i in 0..12 {
       rest = rest.append(head[i]);
@@ -249,13 +249,13 @@ const PICTURE_BYTES: i64 = 8388608i64;
 function flac_tags_end(head: u8[], size: i64, part: (i64, i32) => u8[]): i64 {
   let at = 4i64;
   let turns = 0;
-  while (at + 4i64 <= size && turns < 256) {
+  while at + 4i64 <= size && turns < 256 {
     let block = bytes_at(head, at, 4, part);
-    if (block.len() < 4) {
+    if block.len() < 4 {
       return at;
     }
     at += 4i64 + wire.be(block, 1, 3) as i64;
-    if ((block[0] & 128u8) != 0u8) {
+    if (block[0] & 128u8) != 0u8 {
       return at;
     }
     turns += 1;
@@ -266,7 +266,7 @@ function flac_tags_end(head: u8[], size: i64, part: (i64, i32) => u8[]): i64 {
 // The start of the file of `size` bytes as far as `end`, or as far as the
 // limit of a picture.
 function start_of(head: u8[], end: i64, part: (i64, i32) => u8[]): u8[] {
-  if (end <= head.len() as i64) {
+  if end <= head.len() as i64 {
     return head;
   }
   return part(0i64, end.min(PICTURE_BYTES) as i32);
@@ -276,13 +276,13 @@ function start_of(head: u8[], end: i64, part: (i64, i32) => u8[]): u8[] {
 // album: a JPEG or a PNG image, or no bytes.
 pub function picture(size: i64, part: (i64, i32) => u8[]): u8[] {
   let head = part(0i64, HEAD);
-  if (wire.tag(head, 0, "fLaC")) {
+  if wire.tag(head, 0, "fLaC") {
     return tags.picture(start_of(head, flac_tags_end(head, size, part), part));
   }
-  if (wire.tag(head, 0, "OggS")) {
+  if wire.tag(head, 0, "OggS") {
     return tags.picture(start_of(head, size.min(2097152i64), part));
   }
-  if (head.len() >= 8 && wire.tag(head, 4, "ftyp")) {
+  if head.len() >= 8 && wire.tag(head, 4, "ftyp") {
     return tags.picture(moov_of(head, size, part));
   }
   return tags.picture(start_of(head, id3_bytes(head), part));
@@ -294,7 +294,7 @@ pub function picture_name(name: string): bool {
   let lower = name.to_lower();
   for stem in ["cover", "folder", "front", "album", "albumart"] {
     for end in [".jpg", ".jpeg", ".png", ".webp"] {
-      if (lower == stem + end) {
+      if lower == stem + end {
         return true;
       }
     }
@@ -305,7 +305,7 @@ pub function picture_name(name: string): bool {
 // The bytes of the file from `at`, at most `n`: from `head` when it has
 // them, or from the device.
 function bytes_at(head: u8[], at: i64, n: i32, part: (i64, i32) => u8[]): u8[] {
-  if (at + n as i64 <= head.len() as i64) {
+  if at + n as i64 <= head.len() as i64 {
     let out: u8[] = [];
     let from = at as i32;
     for i in from..from + n {
@@ -319,16 +319,16 @@ function bytes_at(head: u8[], at: i64, n: i32, part: (i64, i32) => u8[]): u8[] {
 // The length in ms that the `mvhd` box of the `moov` box `moov` tells.
 function moov_ms(moov: [u8]): i64 {
   let at = 8;
-  while (at + 8 <= moov.len()) {
+  while at + 8 <= moov.len() {
     let size = wire.be(moov, at, 4) as i32;
-    if (size < 8) {
+    if size < 8 {
       return 0i64;
     }
-    if (wire.tag(moov, at + 4, "mvhd") && at + 40 <= moov.len()) {
+    if wire.tag(moov, at + 4, "mvhd") && at + 40 <= moov.len() {
       let wide = moov[at + 8] == 1u8;
-      let scale = wire.be(moov, at + (if (wide) { 28 } else { 20 }), 4) as i64;
-      let length = wire.be(moov, at + (if (wide) { 32 } else { 24 }), if (wide) { 8 } else { 4 }) as i64;
-      if (scale <= 0i64) {
+      let scale = wire.be(moov, at + (if wide { 28 } else { 20 }), 4) as i64;
+      let length = wire.be(moov, at + (if wide { 32 } else { 24 }), if wide { 8 } else { 4 }) as i64;
+      if scale <= 0i64 {
         return 0i64;
       }
       return length * 1000i64 / scale;
@@ -342,7 +342,7 @@ function moov_ms(moov: [u8]): i64 {
 function m4a_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags.Tags, i64)] {
   let moov = moov_of(head, size, part);
   let ms = moov_ms(moov);
-  if (ms <= 0i64) {
+  if ms <= 0i64 {
     return None;
   }
   return Some((tags.mp4(moov), ms));
@@ -353,22 +353,22 @@ function m4a_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags
 function moov_of(head: u8[], size: i64, part: (i64, i32) => u8[]): u8[] {
   let at = 0i64;
   let turns = 0;
-  while (at + 8i64 <= size && turns < 64) {
+  while at + 8i64 <= size && turns < 64 {
     let box = bytes_at(head, at, 16, part);
-    if (box.len() < 16) {
+    if box.len() < 16 {
       return [];
     }
     let length = wire.be(box, 0, 4) as i64;
-    if (length == 1i64) {
+    if length == 1i64 {
       length = wire.be(box, 8, 8) as i64;
     }
-    if (length == 0i64) {
+    if length == 0i64 {
       length = size - at;
     }
-    if (length < 8i64) {
+    if length < 8i64 {
       return [];
     }
-    if (wire.tag(box, 4, "moov")) {
+    if wire.tag(box, 4, "moov") {
       return bytes_at(head, at, length.min(PICTURE_BYTES) as i32, part);
     }
     at += length;
@@ -380,8 +380,8 @@ function moov_of(head: u8[], size: i64, part: (i64, i32) => u8[]): u8[] {
 // The byte of the last Ogg page that starts in `tail`, or -1.
 function last_page(tail: [u8]): i32 {
   let at = tail.len() - 27;
-  while (at >= 0) {
-    if (wire.tag(tail, at, "OggS")) {
+  while at >= 0 {
+    if wire.tag(tail, at, "OggS") {
       return at;
     }
     at -= 1;
@@ -392,24 +392,24 @@ function last_page(tail: [u8]): i32 {
 // The tags of an Ogg file with Vorbis or Opus sound, and its length in ms:
 // the last page tells the number of its last sample.
 function ogg_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags.Tags, i64)] {
-  if (head.len() < 48) {
+  if head.len() < 48 {
     return None;
   }
   let rate = 0i64;
   let skip = 0i64;
-  if (wire.tag(head, 28, "OpusHead")) {
+  if wire.tag(head, 28, "OpusHead") {
     rate = 48000i64;
     skip = wire.le(head, 38, 2) as i64;
-  } else if (head[28] == 1u8 && wire.tag(head, 29, "vorbis")) {
+  } else if head[28] == 1u8 && wire.tag(head, 29, "vorbis") {
     rate = wire.le(head, 40, 4) as i64;
   }
-  if (rate <= 0i64 || head[if (rate == 48000i64 && skip > 0i64) { 37 } else { 39 }] > 2u8) {
+  if rate <= 0i64 || head[if rate == 48000i64 && skip > 0i64 { 37 } else { 39 }] > 2u8 {
     return None;
   }
   let from = (size - 65536i64).max(0i64);
   let tail = bytes_at(head, from, (size - from) as i32, part);
   let page = last_page(tail);
-  if (page < 0) {
+  if page < 0 {
     return None;
   }
   let last = wire.le(tail, page + 6, 8) as i64;
@@ -420,16 +420,16 @@ function ogg_file(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags
 // the format that its first bytes show. A file that starts as no other
 // format is an MP3 file.
 function described(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tags.Tags, i64)] {
-  if (wire.tag(head, 0, "RIFF")) {
+  if wire.tag(head, 0, "RIFF") {
     return wav_file(head, size, part);
   }
-  if (wire.tag(head, 0, "fLaC")) {
+  if wire.tag(head, 0, "fLaC") {
     return flac_file(head, size, part);
   }
-  if (wire.tag(head, 0, "OggS")) {
+  if wire.tag(head, 0, "OggS") {
     return ogg_file(head, size, part);
   }
-  if (head.len() >= 8 && wire.tag(head, 4, "ftyp")) {
+  if head.len() >= 8 && wire.tag(head, 4, "ftyp") {
     return m4a_file(head, size, part);
   }
   return mp3_file(head, size, part);
@@ -442,12 +442,12 @@ function described(head: u8[], size: i64, part: (i64, i32) => u8[]): Option[(tag
 // its path below its root: `Artist/Album/03 Title.flac`.
 pub function track(roots: string[], path: string, size: i64, part: (i64, i32) => u8[]): Option[tune.Track] {
   let dirs = parts(below(roots, path));
-  if (dirs.len() == 0) {
+  if dirs.len() == 0 {
     return None;
   }
   let name = dirs[dirs.len() - 1];
   let format = format_of(name);
-  if (format.len() == 0 || size <= 0i64) {
+  if format.len() == 0 || size <= 0i64 {
     return None;
   }
   let Some((found, ms)) = described(part(0i64, HEAD), size, part) else {
@@ -456,14 +456,14 @@ pub function track(roots: string[], path: string, size: i64, part: (i64, i32) =>
   let (number, title) = numbered(stem(name));
   let album = tune.UNKNOWN_ALBUM;
   let artist = tune.UNKNOWN_ARTIST;
-  if (dirs.len() >= 2) {
+  if dirs.len() >= 2 {
     album = dirs[dirs.len() - 2];
   }
-  if (dirs.len() >= 3) {
+  if dirs.len() >= 3 {
     artist = dirs[dirs.len() - 3];
   }
   let by = or_else(found.artist, artist);
-  if (found.track > 0) {
+  if found.track > 0 {
     number = found.track;
   }
   return Some(tune.Track { path: path, title: or_else(found.title, title), artist: by, album: or_else(found.album, album), by: or_else(found.album_artist, by), number: number, year: found.year, format: format, ms: ms, genre: found.genre, artists: tune.names(by) });
@@ -487,7 +487,7 @@ pub function parts_of(bytes: u8[]): (i64, i32) => u8[] {
 pub function other_file(name: string): bool {
   let lower = name.to_lower();
   for end in [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp", ".pdf", ".txt", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".zip", ".rar", ".7z", ".apk", ".mp4", ".mkv", ".mov", ".avi", ".webm", ".aac", ".wma", ".lrc", ".cue", ".log", ".json", ".xml", ".html", ".csv", ".epub", ".nomedia", ".tmp", ".crdownload"] {
-    if (lower.ends_with(end)) {
+    if lower.ends_with(end) {
       return true;
     }
   }
@@ -513,7 +513,7 @@ pub function to_text(tracks: tune.Track[]): string {
 function number_of(text: string): i64 {
   let n = 0i64;
   for i in 0..text.len() {
-    if (text[i] < b'0' || text[i] > b'9') {
+    if text[i] < b'0' || text[i] > b'9' {
       return n;
     }
     n = n * 10i64 + (text[i] as i64 - 48i64);
@@ -523,7 +523,7 @@ function number_of(text: string): i64 {
 
 // The number of a text of digits after an optional "-".
 function signed_of(text: string): i32 {
-  if (text.starts_with("-")) {
+  if text.starts_with("-") {
     return -(number_of(text.drop(1).to_owned()) as i32);
   }
   return number_of(text) as i32;
@@ -538,7 +538,7 @@ pub function from_text(text: string): tune.Track[] {
     for part in line.split("\t") {
       f = f.append(part.to_owned());
     }
-    if (f.len() == 10 && f[0].len() > 0) {
+    if f.len() == 10 && f[0].len() > 0 {
       out = out.append(tune.Track { path: f[0], title: f[1], artist: f[2], album: f[3], by: f[4], number: number_of(f[5]) as i32, year: number_of(f[6]) as i32, format: f[7], ms: number_of(f[8]), genre: f[9], artists: tune.names(f[2]) });
     }
   }
@@ -564,17 +564,17 @@ pub function lists_from(text: string): tune.Playlist[] {
   let name = "";
   let paths: string[] = [];
   for line in text.split("\n") {
-    if (line.starts_with("#PLAYLIST ")) {
-      if (name.len() > 0) {
+    if line.starts_with("#PLAYLIST ") {
+      if name.len() > 0 {
         out = out.append(tune.Playlist { name: name, paths: paths });
       }
       name = line.drop(10).to_owned();
       paths = [];
-    } else if (line.len() > 0 && name.len() > 0) {
+    } else if line.len() > 0 && name.len() > 0 {
       paths = paths.append(line.to_owned());
     }
   }
-  if (name.len() > 0) {
+  if name.len() > 0 {
     out = out.append(tune.Playlist { name: name, paths: paths });
   }
   return out;
@@ -590,14 +590,14 @@ pub function playlist_name(name: string): bool {
 function plain_path(path: string): string {
   let out: string[] = [];
   for part in path.split("/") {
-    if (part == ".." && out.len() > 0) {
+    if part == ".." && out.len() > 0 {
       out = out.take(out.len() - 1);
-    } else if (part.len() > 0 && part != ".") {
+    } else if part.len() > 0 && part != "." {
       out = out.append(part.to_owned());
     }
   }
   let joined = out.join("/");
-  if (path.starts_with("/")) {
+  if path.starts_with("/") {
     return "/" + joined;
   }
   return joined;
@@ -610,8 +610,8 @@ pub function m3u_paths(dir: string, text: string): string[] {
   let out: string[] = [];
   for raw in text.split("\n") {
     let line = raw.trim().replace("\\", "/");
-    if (line.len() > 0 && !line.starts_with("#")) {
-      if (line.starts_with("/")) {
+    if line.len() > 0 && !line.starts_with("#") {
+      if line.starts_with("/") {
         out = out.append(plain_path(line));
       } else {
         out = out.append(plain_path(dir + "/" + line));
@@ -626,7 +626,7 @@ pub function m3u_paths(dir: string, text: string): string[] {
 pub function m3u_text(dir: string, paths: string[]): string {
   let lines: string[] = ["#EXTM3U"];
   for path in paths {
-    if (path.starts_with(dir + "/")) {
+    if path.starts_with(dir + "/") {
       lines = lines.append(path.drop(dir.len() + 1).to_owned());
     } else {
       lines = lines.append(path);
@@ -638,11 +638,11 @@ pub function m3u_text(dir: string, paths: string[]): string {
 // The number that the digits of `text` make, or -1 when `text` is not
 // digits only.
 function digits(text: string): i64 {
-  if (text.len() == 0 || text.len() > 9) {
+  if text.len() == 0 || text.len() > 9 {
     return -1i64;
   }
   for i in 0..text.len() {
-    if (text[i] < b'0' || text[i] > b'9') {
+    if text[i] < b'0' || text[i] > b'9' {
       return -1i64;
     }
   }
@@ -667,15 +667,15 @@ function time_of(text: string): i64 {
   for part in text.replace(".", ":").split(":") {
     parts = parts.append(part.to_owned());
   }
-  if (parts.len() < 2 || parts.len() > 3) {
+  if parts.len() < 2 || parts.len() > 3 {
     return -1i64;
   }
   let (min, sec) = (digits(parts[0]), digits(parts[1]));
   let ms = 0i64;
-  if (parts.len() == 3) {
+  if parts.len() == 3 {
     ms = fraction(parts[2]);
   }
-  if (min < 0i64 || sec < 0i64 || ms < 0i64) {
+  if min < 0i64 || sec < 0i64 || ms < 0i64 {
     return -1i64;
   }
   return (min * 60i64 + sec) * 1000i64 + ms;
@@ -685,14 +685,14 @@ function time_of(text: string): i64 {
 // the byte after it. The time is -1 when no stamp is there.
 function stamp(line: string, at: i32): (i64, i32) {
   let close = at;
-  while (close < line.len() && line[close] != b']') {
+  while close < line.len() && line[close] != b']' {
     close += 1;
   }
-  if (at >= line.len() || line[at] != b'[' || close >= line.len()) {
+  if at >= line.len() || line[at] != b'[' || close >= line.len() {
     return (-1i64, at);
   }
   let ms = time_of(line.take(close).drop(at + 1).to_owned());
-  if (ms < 0i64) {
+  if ms < 0i64 {
     return (-1i64, at);
   }
   return (ms, close + 1);
@@ -709,25 +709,25 @@ pub function lrc(text: string): tune.Line[] {
     let times: i64[] = [];
     let at = 0;
     let more = true;
-    while (more) {
+    while more {
       let (ms, next) = stamp(line, at);
       more = ms >= 0i64;
-      if (more) {
+      if more {
         times = times.append(ms);
         at = next;
       }
     }
     let words = line.drop(at).trim().to_owned();
-    if (times.len() > 0) {
+    if times.len() > 0 {
       timed = true;
       for t in times {
         out = out.append(tune.Line { ms: t, text: words });
       }
-    } else if (words.len() > 0 && !(words.starts_with("[") && words.ends_with("]"))) {
+    } else if words.len() > 0 && !(words.starts_with("[") && words.ends_with("]")) {
       out = out.append(tune.Line { ms: -1i64, text: words });
     }
   }
-  if (!timed) {
+  if !timed {
     return out;
   }
   return cmp.sort_by(out.filter((l: tune.Line): bool => l.ms >= 0i64), (a: tune.Line, b: tune.Line): i32 => (a.ms - b.ms) as i32);
@@ -761,15 +761,15 @@ pub function place_from(text: string): tune.Place {
   let p = tune.no_place();
   for raw in text.split("\n") {
     let line = raw.to_owned();
-    if (line.starts_with("spot ")) {
+    if line.starts_with("spot ") {
       p = tune.Place { ...p, spot: signed_of(line.drop(5).to_owned()) };
-    } else if (line.starts_with("at ")) {
+    } else if line.starts_with("at ") {
       p = tune.Place { ...p, at_ms: number_of(line.drop(3).to_owned()) };
-    } else if (line.starts_with("shuffle ")) {
+    } else if line.starts_with("shuffle ") {
       p = tune.Place { ...p, shuffle: line == "shuffle true" };
-    } else if (line.starts_with("repeat ")) {
+    } else if line.starts_with("repeat ") {
       p = tune.Place { ...p, repeat: number_of(line.drop(7).to_owned()) as i32 };
-    } else if (line.len() > 6 && line.starts_with("track ")) {
+    } else if line.len() > 6 && line.starts_with("track ") {
       p = tune.Place { ...p, paths: p.paths.append(line.drop(6).to_owned()) };
     }
   }
@@ -787,16 +787,16 @@ pub function prefs_from(text: string): tune.Prefs {
 
 // The settings `p` with the line `line` of `prefs_text`.
 function with_pref(p: tune.Prefs, line: string): tune.Prefs {
-  if (line.starts_with("tone ")) {
+  if line.starts_with("tone ") {
     return tune.Prefs { ...p, tone: line.drop(5).split(" ").map((t: string): i32 => signed_of(t.trim().to_owned())) };
   }
-  if (line.starts_with("tint ")) {
+  if line.starts_with("tint ") {
     return tune.Prefs { ...p, tint: line == "tint true" };
   }
-  if (line.starts_with("off ")) {
+  if line.starts_with("off ") {
     return tune.Prefs { ...p, off: p.off.append(number_of(line.drop(4).to_owned()) as i32) };
   }
-  if (line.len() > 7 && line.starts_with("hidden ")) {
+  if line.len() > 7 && line.starts_with("hidden ") {
     return tune.Prefs { ...p, hidden: p.hidden.append(line.drop(7).to_owned()) };
   }
   return with_number_pref(p, line);
@@ -804,16 +804,16 @@ function with_pref(p: tune.Prefs, line: string): tune.Prefs {
 
 // The settings `p` with a line of `prefs_text` that gives one number.
 function with_number_pref(p: tune.Prefs, line: string): tune.Prefs {
-  if (line.starts_with("look ")) {
+  if line.starts_with("look ") {
     return tune.Prefs { ...p, look: number_of(line.drop(5).to_owned()) as i32 };
   }
-  if (line.starts_with("sort ")) {
+  if line.starts_with("sort ") {
     return tune.Prefs { ...p, sort: number_of(line.drop(5).to_owned()) as i32 };
   }
-  if (line.starts_with("level ")) {
+  if line.starts_with("level ") {
     return tune.Prefs { ...p, level: number_of(line.drop(6).to_owned()) as i32 };
   }
-  if (line.starts_with("fade ")) {
+  if line.starts_with("fade ") {
     return tune.Prefs { ...p, fade: number_of(line.drop(5).to_owned()) as i32 };
   }
   return p;
@@ -824,7 +824,7 @@ function with_number_pref(p: tune.Prefs, line: string): tune.Prefs {
 pub function demo_file(which: i32): Result[u8[], pcm.AudioError] {
   let samples = demo.render(demo.melody(which), 96 + which * 24);
   let format = pcm.Format { sample_rate: demo.RATE, channels: 2, bits_per_sample: 16 };
-  if (which == 0) {
+  if which == 0 {
     return flac.encode(samples, format, limits());
   }
   return wav.encode(samples, format, limits());
@@ -834,10 +834,10 @@ pub function demo_file(which: i32): Result[u8[], pcm.AudioError] {
 // library: the artist, the album, and the number and the name of the tune.
 pub function demo_name(which: i32): string {
   let name = (which + 1).to_string() + " " + demo.names()[which];
-  if (which == 0) {
+  if which == 0 {
     return "Fern/First Light/0" + name + ".flac";
   }
-  if (which == 1) {
+  if which == 1 {
     return "Fern/First Light/0" + name + ".wav";
   }
   return "Fern/Second Light/01 " + demo.names()[which] + ".wav";

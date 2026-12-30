@@ -36,7 +36,7 @@ struct Outcome { answer: string, tickets: client.Ticket[], resumed: bool }
 struct Raw { conn: client.Connection, data: u8[], truncated: bool }
 
 function setting(name: string, fallback: string): string {
-  return match (env(name)) { Some(v) => v, None => fallback };
+  return match env(name) { Some(v) => v, None => fallback };
 }
 
 function port_of(name: string): i32 {
@@ -45,14 +45,14 @@ function port_of(name: string): i32 {
 
 function first_line(body: string): string {
   let lines = body.lines_non_empty();
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     return "<empty>";
   }
   return lines[0].trim();
 }
 
 function line(answer: Result[HttpResponse, fetch.FetchError]): string {
-  match (answer) {
+  match answer {
     Ok(resp) => {
       if let Ok(text) = resp.body_text() {
         return f"{resp.status} {first_line(text)}";
@@ -72,12 +72,12 @@ function identity_from(cert_path: string, key_path: string): Result[identity.Ide
   let Ok(key) = read_file(key_path) else {
     return Err("cannot read " + key_path);
   };
-  return match (identity.from_pem(cert, key)) { Ok(id) => Ok(id), Err(e) => Err(e.message()) };
+  return match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) };
 }
 
 function answered(raw: u8[]): string {
   let text = utf8.from_bytes_lossy(raw);
-  if (!text.starts_with("HTTP/1.")) {
+  if !text.starts_with("HTTP/1.") {
     return "no response";
   }
   let (head, rest) = text.split_at(9);
@@ -95,11 +95,11 @@ function exchange(conn: client.Connection): Result[Raw, tls.TlsError] {
   let c = conn.write("GET /hello HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n".bytes())?;
   let out: u8[] = [];
   loop {
-    match (c.read(time.duration_seconds(10))) {
+    match c.read(time.duration_seconds(10)) {
       Ok(got) => {
         out = out.concat(got.data);
         c = got.conn;
-        if (got.ended) {
+        if got.ended {
           return Ok(Raw { conn: c, data: out, truncated: false });
         }
       },
@@ -118,18 +118,18 @@ function over(cfg: client.Config, port: i32): Result[Outcome, tls.TlsError] {
   let raw = exchange(conn)?;
   let c = raw.conn;
   c.close();
-  let alpn = if (c.session.alpn().len() > 0) { " " + c.session.alpn() } else { "" };
-  let cut = if (raw.truncated) { " (no close_notify)" } else { "" };
+  let alpn = if c.session.alpn().len() > 0 { " " + c.session.alpn() } else { "" };
+  let cut = if raw.truncated { " (no close_notify)" } else { "" };
   return Ok(Outcome { answer: answered(raw.data) + alpn + cut, tickets: c.tickets, resumed: c.session.resumed() });
 }
 
 function describe(r: Result[Outcome, tls.TlsError], resumption: bool): string {
-  match (r) {
+  match r {
     Ok(o) => {
-      if (!resumption) {
+      if !resumption {
         return o.answer;
       }
-      let state = if (o.resumed) { "resumed" } else { "fresh" };
+      let state = if o.resumed { "resumed" } else { "fresh" };
       return f"{state} {o.answer}";
     },
     Err(e) => {
@@ -145,13 +145,13 @@ function millis_since(started: time.Instant): string {
 function bulk(base: string): string {
   let started = clock.instant();
   let roomy = http.HttpLimits { ...http.limits(), body: 17 * 1048576 };
-  return match (fetch.send(fetch.get(base + "/bulk").with_limits(roomy))) { Ok(resp) => f"{resp.body_bytes().len()} bytes {millis_since(started)} ms", Err(e) => "error " + e.message() };
+  return match fetch.send(fetch.get(base + "/bulk").with_limits(roomy)) { Ok(resp) => f"{resp.body_bytes().len()} bytes {millis_since(started)} ms", Err(e) => "error " + e.message() };
 }
 
 function handshakes(cfg: client.Config, port: i32): string {
   let started = clock.instant();
   for _ in 0..20 {
-    match (client.connect("localhost", port, cfg, time.duration_seconds(10))) {
+    match client.connect("localhost", port, cfg, time.duration_seconds(10)) {
       Ok(c) => {
         c.close();
       },
@@ -166,13 +166,13 @@ function handshakes(cfg: client.Config, port: i32): string {
 function main(): i32 {
   let base = setting("BASE", "https://localhost:8443");
   print("get: " + line(fetch.send(fetch.get(base + "/hello"))));
-  let roots = match (verify.roots_from_file(setting("CA", "ca.pem"))) { Ok(r) => r, Err(e) => { print("roots: " + e.message()); return 2; } };
+  let roots = match verify.roots_from_file(setting("CA", "ca.pem")) { Ok(r) => r, Err(e) => { print("roots: " + e.message()); return 2; } };
   let cfg = client.config("localhost", roots).with_alpn(["http/1.1"]);
   let port = port_of("PORT");
   let first = over(cfg, port);
   print("socket: " + describe(first, false));
   if let Ok(o) = first {
-    if (o.tickets.len() == 0) {
+    if o.tickets.len() == 0 {
       print("resume: no ticket");
     } else {
       print("resume: " + describe(over(cfg.with_ticket(o.tickets[0]), port), true));
@@ -181,7 +181,7 @@ function main(): i32 {
     print("resume: not tried");
   }
   let mtls = port_of("MTLS_PORT");
-  match (identity_from(setting("CLIENT_CERT", "client.pem"), setting("CLIENT_KEY", "client.key"))) {
+  match identity_from(setting("CLIENT_CERT", "client.pem"), setting("CLIENT_KEY", "client.key")) {
     Ok(id) => {
       print("mtls: " + describe(over(cfg.with_identity(id), mtls), false));
     },
@@ -194,7 +194,7 @@ function main(): i32 {
   } else {
     print("nocert: refused");
   }
-  if (env("BULK").is_some()) {
+  if env("BULK").is_some() {
     print("bulk: " + bulk(base));
   }
   print("handshakes: " + handshakes(cfg, port));

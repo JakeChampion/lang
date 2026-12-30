@@ -46,13 +46,13 @@ function new_log(file: string): Log {
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
     read: (path: string): string => {
-      if (path == "/data/settings") {
+      if path == "/data/settings" {
         return l.prefs.get();
       }
       return l.file.get();
     },
     write: (path: string, text: string): () => {
-      if (path == "/data/settings") {
+      if path == "/data/settings" {
         l.prefs.set(text);
       } else {
         l.file.set(text);
@@ -287,9 +287,9 @@ function test_game_over(): test.TestOutcome {
   // The right finger launches each ball and then no finger moves a
   // flipper, so each ball falls. The ball hits parts of the table on its
   // way, which gives the score.
-  while (s.page == arcade.PLAYING && n < 60 * 60 * 10) {
+  while s.page == arcade.PLAYING && n < 60 * 60 * 10 {
     let xs: f32[] = [];
-    if (s.game.balls.len() > 0 && s.game.balls[0].stuck && s.game.charge < 0.3) {
+    if s.game.balls.len() > 0 && s.game.balls[0].stuck && s.game.charge < 0.3 {
       xs = [RIGHT];
     }
     s = fingers(s, l, xs);

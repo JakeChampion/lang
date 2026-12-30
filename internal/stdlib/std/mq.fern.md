@@ -117,7 +117,7 @@ pub const AFTER_LESS: u8[] = [
 // The byte at `at`, or 0xFF from `end`: after the end of the code, the
 // decoder takes 1 bits.
 pub function byte_at(data: [u8], at: i32, end: i32): i64 {
-  return if (at < end) { data[at] as i64 } else { 0xffi64 };
+  return if at < end { data[at] as i64 } else { 0xffi64 };
 }
 
 // The code register `c` with the byte after the byte at `at`, the count
@@ -126,10 +126,10 @@ pub function byte_at(data: [u8], at: i32, end: i32): i64 {
 // decoder takes 1 bits.
 pub function fed(data: [u8], c: i64, at: i32, end: i32): (i64, i32, i32) {
   let next = byte_at(data, at + 1, end);
-  if (byte_at(data, at, end) != 0xffi64) {
+  if byte_at(data, at, end) != 0xffi64 {
     return (c + (next << 8), 8, at + 1);
   }
-  if (next > 0x8fi64) {
+  if next > 0x8fi64 {
     return (c + 0xff00i64, 8, at);
   }
   return (c + (next << 9), 7, at + 1);
@@ -156,13 +156,13 @@ pub struct Step { c: i64, a: i32, ct: i32, at: i32, v: u8, bit: i32 }
 // less `qe`, and `v` is the context byte of the bit.
 pub function step(data: [u8], code: i64, a: i32, count: i32, place: i32, end: i32, v: i32, qe: i32): Step {
   let lower = code >> 16 < qe as i64;
-  let c = if (lower) { code } else { code - (qe as i64 << 16) };
+  let c = if lower { code } else { code - (qe as i64 << 16) };
   let less = lower != a < qe;
-  let size = if (lower) { qe } else { a };
+  let size = if lower { qe } else { a };
   let ct = count;
   let at = place;
-  while ((size & 0x8000) == 0) {
-    if (ct == 0) {
+  while (size & 0x8000) == 0 {
+    if ct == 0 {
       let (more, bits, next) = fed(data, c, at, end);
       c = more;
       ct = bits;
@@ -172,7 +172,7 @@ pub function step(data: [u8], code: i64, a: i32, count: i32, place: i32, end: i3
     c <<= 1;
     ct -= 1;
   }
-  return Step { c: c, a: size, ct: ct, at: at, v: if (less) { AFTER_LESS[v] } else { AFTER_MORE[v] }, bit: if (less) { 1 - (v & 1) } else { v & 1 } };
+  return Step { c: c, a: size, ct: ct, at: at, v: if less { AFTER_LESS[v] } else { AFTER_MORE[v] }, bit: if less { 1 - (v & 1) } else { v & 1 } };
 }
 
 // The contexts, the registers and the bit after one decoded bit.
@@ -185,7 +185,7 @@ pub function decoded(data: [u8], own cx: u8[], k: i32, c: i64, a: i32, ct: i32, 
   let v = cx[k] as i32;
   let qe = QE[v];
   let rest = a - qe;
-  if (c >> 16 >= qe as i64 && (rest & 0x8000) != 0) {
+  if c >> 16 >= qe as i64 && (rest & 0x8000) != 0 {
     return Bit { cx: cx, c: c - (qe as i64 << 16), a: rest, ct: ct, at: at, bit: v & 1 };
   }
   let s = step(data, c, rest, ct, at, end, v, qe);

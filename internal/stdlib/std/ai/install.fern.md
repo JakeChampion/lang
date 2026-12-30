@@ -110,7 +110,7 @@ pub enum Error {
 }
 
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     NoDirectory(dir) => {
       return "install: the directory " + dir + " cannot be made";
     },
@@ -143,7 +143,7 @@ impl cmp.Display for Error {}
 // The file `name` of the manifest.
 pub function (m: Manifest) file(name: string): Option[File] {
   for f in m.files {
-    if (f.name == name) {
+    if f.name == name {
       return Some(f);
     }
   }
@@ -184,7 +184,7 @@ function recorded(dir: string): string[] {
   };
   let out: string[] = [];
   for line in text.split("\n") {
-    if (line != "") {
+    if line != "" {
       out = out.append(line);
     }
   }
@@ -199,7 +199,7 @@ function without(lines: string[], files: File[]): string[] {
     for f in files {
       theirs = theirs || line.ends_with("  " + f.name);
     }
-    if (!theirs) {
+    if !theirs {
       out = out.append(line);
     }
   }
@@ -210,11 +210,11 @@ function without(lines: string[], files: File[]): string[] {
 // directory with no line has no record.
 function record(dir: string, lines: string[]): bool {
   let path = path_of(dir, RECORD);
-  if (lines.len() == 0) {
+  if lines.len() == 0 {
     return stat(path).is_err() || remove_file(path).is_ok();
   }
   let part = part_of(dir, RECORD);
-  if (write_file(part, lines.join("\n") + "\n").is_ok() && rename(part, path).is_ok()) {
+  if write_file(part, lines.join("\n") + "\n").is_ok() && rename(part, path).is_ok() {
     return true;
   }
   let _ = remove_file(part);
@@ -232,7 +232,7 @@ function note(dir: string, files: File[]): bool {
 
 // True if the file `f` is in the directory `dir` with its size.
 function sized(dir: string, f: File): bool {
-  return match (stat(path_of(dir, f.name))) {
+  return match stat(path_of(dir, f.name)) {
     Ok(st) => st.is_file && st.size == f.size,
     Err(_) => false,
   };
@@ -251,7 +251,7 @@ pub function (m: Manifest) missing(dir: string): File[] {
   let lines = recorded(dir);
   let out: File[] = [];
   for f in m.files {
-    if (!sized(dir, f) || !lines.contains(line_of(f))) {
+    if !sized(dir, f) || !lines.contains(line_of(f)) {
       out = out.append(f);
     }
   }
@@ -263,11 +263,11 @@ pub function (m: Manifest) missing(dir: string): File[] {
 function summed(r: Reader): Option[(i64, string)] {
   let sum = crypto.sha256_new();
   let size = 0i64;
-  while (true) {
+  while true {
     let Ok(chunk) = r.read_chunk_bytes(CHUNK) else {
       return None;
     };
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     sum = sum.update(chunk);
@@ -287,7 +287,7 @@ function agrees(dir: string, f: File): Result[(), Error] {
   let Some((size, sum)) = got else {
     return Err(CannotRead(f.name));
   };
-  if (size != f.size || sum != f.sha256) {
+  if size != f.size || sum != f.sha256 {
     return Err(WrongFile(f.name));
   }
   return Ok(());
@@ -300,7 +300,7 @@ pub function (m: Manifest) verify(dir: string): Result[(), Error] {
   for f in m.files {
     agrees(dir, f)?;
   }
-  if (!note(dir, m.files)) {
+  if !note(dir, m.files) {
     return Err(CannotWrite(RECORD));
   }
   return Ok(());
@@ -311,14 +311,14 @@ pub function (m: Manifest) verify(dir: string): Result[(), Error] {
 // agrees, and it removes the file when its sum does not. True if each file
 // of the manifest is then installed.
 pub function (m: Manifest) adopt(dir: string): bool {
-  if (dir == "") {
+  if dir == "" {
     return false;
   }
   let lines = recorded(dir);
   let good: File[] = [];
   for f in m.files {
-    if (sized(dir, f) && !lines.contains(line_of(f))) {
-      match (agrees(dir, f)) {
+    if sized(dir, f) && !lines.contains(line_of(f)) {
+      match agrees(dir, f) {
         Ok(_) => {
           good = good.append(f);
         },
@@ -329,7 +329,7 @@ pub function (m: Manifest) adopt(dir: string): bool {
       }
     }
   }
-  if (good.len() > 0) {
+  if good.len() > 0 {
     let _ = note(dir, good);
   }
   return m.installed(dir);
@@ -350,7 +350,7 @@ function (m: Manifest) clean(dir: string): () {
 }
 
 function (m: Manifest) ready(dir: string): Result[(), Error] {
-  if (create_dir_all(dir).is_err()) {
+  if create_dir_all(dir).is_err() {
     return Err(NoDirectory(dir));
   }
   m.clean(dir);
@@ -366,29 +366,29 @@ function drained(r: Reader, part: string, name: string): Result[(i64, string), E
   let sum = crypto.sha256_new();
   let size = 0i64;
   let why: Option[Error] = None;
-  while (true) {
+  while true {
     let Ok(chunk) = r.read_chunk_bytes(CHUNK) else {
       why = Some(CannotRead(name));
       break;
     };
-    if (chunk.len() == 0) {
+    if chunk.len() == 0 {
       break;
     }
     sum = sum.update(chunk);
     size += chunk.len() as i64;
-    if (w.write_bytes(chunk).is_err()) {
+    if w.write_bytes(chunk).is_err() {
       why = Some(CannotWrite(name));
       break;
     }
   }
   let closed = w.close().is_ok();
-  match (why) {
+  match why {
     Some(e) => {
       return Err(e);
     },
     None => {}
   }
-  if (!closed) {
+  if !closed {
     return Err(CannotWrite(name));
   }
   return Ok((size, hex.encode(sum.finish())));
@@ -397,11 +397,11 @@ function drained(r: Reader, part: string, name: string): Result[(i64, string), E
 // Gives the file `part` the name of the file `f` in `dir`, and writes the
 // line of `f` in the record.
 function settled(dir: string, part: string, f: File): Result[(), Error] {
-  if (rename(part, path_of(dir, f.name)).is_err()) {
+  if rename(part, path_of(dir, f.name)).is_err() {
     let _ = remove_file(part);
     return Err(CannotWrite(f.name));
   }
-  if (!note(dir, [f])) {
+  if !note(dir, [f]) {
     return Err(CannotWrite(f.name));
   }
   return Ok(());
@@ -415,14 +415,14 @@ function settled(dir: string, part: string, f: File): Result[(), Error] {
 // The file `f` from the bytes of `r`, in the directory `dir`.
 function placed(dir: string, f: File, r: Reader): Result[(), Error] {
   let part = part_of(dir, f.name);
-  let (size, sum) = match (drained(r, part, f.name)) {
+  let (size, sum) = match drained(r, part, f.name) {
     Ok(got) => got,
     Err(e) => {
       let _ = remove_file(part);
       return Err(e);
     },
   };
-  if (size != f.size || sum != f.sha256) {
+  if size != f.size || sum != f.sha256 {
     let _ = remove_file(part);
     return Err(WrongFile(f.name));
   }
@@ -446,7 +446,7 @@ pub function (m: Manifest) put_bytes(dir: string, name: string, bytes: [u8]): Re
     return Err(Unknown);
   };
   m.ready(dir)?;
-  if (bytes.len() as i64 != f.size || hex.encode(crypto.sha256(bytes)) != f.sha256) {
+  if bytes.len() as i64 != f.size || hex.encode(crypto.sha256(bytes)) != f.sha256 {
     return Err(WrongFile(f.name));
   }
   let part = part_of(dir, f.name);
@@ -455,12 +455,12 @@ pub function (m: Manifest) put_bytes(dir: string, name: string, bytes: [u8]): Re
   };
   let ok = true;
   let at = 0;
-  while (ok && at < bytes.len()) {
+  while ok && at < bytes.len() {
     let end = (at + CHUNK).min(bytes.len());
     ok = w.write_bytes(bytes[at:end]).is_ok();
     at = end;
   }
-  if (w.close().is_err() || !ok) {
+  if w.close().is_err() || !ok {
     let _ = remove_file(part);
     return Err(CannotWrite(f.name));
   }
@@ -473,7 +473,7 @@ pub function (m: Manifest) put_bytes(dir: string, name: string, bytes: [u8]): Re
 pub function (m: Manifest) take(dir: string, r: Reader): Result[string, Error] {
   m.ready(dir)?;
   let part = part_of(dir, TAKEN);
-  let (size, sum) = match (drained(r, part, "")) {
+  let (size, sum) = match drained(r, part, "") {
     Ok(got) => got,
     Err(e) => {
       let _ = remove_file(part);
@@ -481,7 +481,7 @@ pub function (m: Manifest) take(dir: string, r: Reader): Result[string, Error] {
     },
   };
   for f in m.files {
-    if (f.size == size && f.sha256 == sum) {
+    if f.size == size && f.sha256 == sum {
       settled(dir, part, f)?;
       return Ok(f.name);
     }
@@ -516,12 +516,12 @@ pub function (m: Manifest) copy(from: string, to: string): Result[(), Error] {
 // an error.
 pub function (m: Manifest) remove(dir: string): Result[(), Error] {
   m.clean(dir);
-  if (!record(dir, without(recorded(dir), m.files))) {
+  if !record(dir, without(recorded(dir), m.files)) {
     return Err(CannotWrite(RECORD));
   }
   for f in m.files {
     let path = path_of(dir, f.name);
-    if (stat(path).is_ok() && remove_file(path).is_err()) {
+    if stat(path).is_ok() && remove_file(path).is_err() {
       return Err(CannotWrite(f.name));
     }
   }

@@ -21,7 +21,7 @@ function evaluate(curve: tag_data.CurveData, input: f64): Result[f64, inverse.In
 }
 
 function exact(result: Result[f64, inverse.InvertError], expected: f64): bool {
-  return match (result) { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
+  return match result { Ok(value) => f64_bits(value) == f64_bits(expected), _ => false };
 }
 
 function routing(): test.TestOutcome {
@@ -35,7 +35,7 @@ function routing(): test.TestOutcome {
     (para(3, [131072, 65536, 0, 16384, 16384]), 0.0625, 0.25),
     (para(4, [131072, 65536, 0, 32768, 32768, 32768, 32768]), 0.75, 0.5),
   ] {
-    if (!exact(evaluate(curve, input), output)) {
+    if !exact(evaluate(curve, input), output) {
       return test.fail("every inverse route");
     }
   }
@@ -49,7 +49,7 @@ function identities(): test.TestOutcome {
     para(3, [131072, 262144, -196608, 65536, 65536]), para(4, [131072, 262144, -196608, 65536, 65536, 0, 0]),
   ] {
     for input in [-0.0, 0.0, f64_from_bits(1), 0.5, f64_from_bits(0x3fefffffffffffff), 1.0] {
-      if (!exact(evaluate(curve, input), input)) {
+      if !exact(evaluate(curve, input), input) {
         return test.fail("selected identity bits across all routes");
       }
     }
@@ -65,14 +65,14 @@ function precedence(): test.TestOutcome {
         polls.set(polls.get() + 1);
         return true;
       });
-      let expected = if (limit <= 0) { inverse.InvertError.Limit } else { inverse.InvertError.Input };
-      if (polls.get() != 0 || match (result) { Err(actual) => actual != expected, _ => true }) {
+      let expected = if limit <= 0 { inverse.InvertError.Limit } else { inverse.InvertError.Input };
+      if polls.get() != 0 || match result { Err(actual) => actual != expected, _ => true } {
         return test.fail("common limit and input admission priority");
       }
     }
   }
   for input in [-0.01, 1.01, f64_from_bits(0x7ff0000000000000), -f64_from_bits(0x7ff0000000000000)] {
-    if (match (evaluate(para(-1, []), input)) { Err(inverse.InvertError.Input) => false, _ => true }) {
+    if match evaluate(para(-1, []), input) { Err(inverse.InvertError.Input) => false, _ => true } {
       return test.fail("finite normalized input before route selection");
     }
   }
@@ -95,7 +95,7 @@ function errors(): test.TestOutcome {
     (para(3, [157286, 62119, 3417, 5072, 2651]), inverse.InvertError.Unsupported),
     (para(4, [131072, 65536, 0, 32768, 32768, 0, 1]), inverse.InvertError.Unsupported),
   ] {
-    if (match (evaluate(curve, 0.5)) { Err(actual) => actual != error, _ => true }) {
+    if match evaluate(curve, 0.5) { Err(actual) => actual != error, _ => true } {
       return test.fail("typed error normalization without fallback");
     }
   }
@@ -108,18 +108,18 @@ function cancellation(): test.TestOutcome {
     para(1, [131072, 65536, 0]), para(2, [131072, 65536, 0, 32768]),
     para(3, [131072, 65536, 0, 16384, 16384]), para(4, [131072, 65536, 0, 32768, 32768, 32768, 32768]),
   ] {
-    let expected_polls = match (curve) { tag_data.Samples(_) => 3, _ => 2 };
+    let expected_polls = match curve { tag_data.Samples(_) => 3, _ => 2 };
     for stop in 1..expected_polls + 2 {
       let polls = cell_new(0);
       let result = inverse.invert(curve, 0.5, curv_eval.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
         return polls.get() == stop;
       });
-      if (stop <= expected_polls) {
-        if (polls.get() != stop || match (result) { Err(inverse.InvertError.Cancelled) => false, _ => true }) {
+      if stop <= expected_polls {
+        if polls.get() != stop || match result { Err(inverse.InvertError.Cancelled) => false, _ => true } {
           return test.fail("every delegated cancellation poll");
         }
-      } else if (polls.get() != expected_polls || match (result) { Ok(_) => false, _ => true }) {
+      } else if polls.get() != expected_polls || match result { Ok(_) => false, _ => true } {
         return test.fail("no extra dispatcher callbacks");
       }
     }
@@ -134,8 +134,8 @@ function ownership(): test.TestOutcome {
     shared.set(shared.get().with(0, -1));
     return false;
   });
-  if (!exact(result, 0.5) || samples[0] != 0 || shared.get()[0] != -1 || !exact(evaluate(tag_data.Samples(samples), 0.5), 0.5)
-    || match (evaluate(tag_data.Samples(shared.get()), 0.5)) { Err(inverse.InvertError.Value) => false, _ => true }) {
+  if !exact(result, 0.5) || samples[0] != 0 || shared.get()[0] != -1 || !exact(evaluate(tag_data.Samples(samples), 0.5), 0.5)
+    || match evaluate(tag_data.Samples(shared.get()), 0.5) { Err(inverse.InvertError.Value) => false, _ => true } {
     return test.fail("sample COW and fresh admission");
   }
   let values = [131072];
@@ -155,9 +155,9 @@ function selected_policies(): test.TestOutcome {
 
 function unchanged_components(): test.TestOutcome {
   let data = tag_data.ParametricData { function_type: 1, coefficients: [131072, 65536, 0] };
-  return test.assert_true(match (curv_inverse.invert(tag_data.Parametric(data), 0.25, curv_eval.default_limits(), never)) { Err(curv_inverse.InvertError.Unsupported) => true, _ => false }
-    && match (power_inverse.invert(data, 0.25, never)) { Err(parametric_eval.EvalError.Unsupported) => true, _ => false }
-    && match (affine_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: [] }, 0.25, never)) { Err(affine_inverse.InvertError.Unsupported) => true, _ => false });
+  return test.assert_true(match curv_inverse.invert(tag_data.Parametric(data), 0.25, curv_eval.default_limits(), never) { Err(curv_inverse.InvertError.Unsupported) => true, _ => false }
+    && match power_inverse.invert(data, 0.25, never) { Err(parametric_eval.EvalError.Unsupported) => true, _ => false }
+    && match affine_inverse.invert(tag_data.ParametricData { function_type: 3, coefficients: [] }, 0.25, never) { Err(affine_inverse.InvertError.Unsupported) => true, _ => false });
 }
 
 pub function main(): i32 {

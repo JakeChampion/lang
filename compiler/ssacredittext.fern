@@ -16,7 +16,7 @@ function normalized(fragment: string): string {
   let lines: string[] = [];
   for raw in fragment.split("\n") {
     let line = raw.trim();
-    if (line != "" && !line.starts_with("#")) {
+    if line != "" && !line.starts_with("#") {
       lines = lines.append(line);
     }
   }
@@ -31,25 +31,25 @@ function matches(fragment: string, actual: string[], entry: string): bool {
 pub function resolve(output: ssaprepare.Output, name: string): Binding {
   let labels: string[] = [];
   for row in output.bodies {
-    if (row.label_name == "" || row.context.architecture != "x86-64" || row.context.records) {
+    if row.label_name == "" || row.context.architecture != "x86-64" || row.context.records {
       return failure("unsupported retained text collection");
     }
     labels = labels.append(asmcore.sanitize_label(row.label_name));
   }
-  if (names.index(labels).duplicate >= 0) {
+  if names.index(labels).duplicate >= 0 {
     return failure("ambiguous retained text collection");
   }
   let binding = bound.resolve(output.bodies, name, "x86-64");
-  if (binding.error != "") {
+  if binding.error != "" {
     return failure(binding.error);
   }
   let row = binding.rows[0];
   let entry = "__fn_" + asmcore.sanitize_label(name);
   let actual = text.native_body(output.text, entry);
-  if (actual.error != "") {
+  if actual.error != "" {
     return failure(actual.error);
   }
-  if (!matches(row.assembly, actual.lines, entry)) {
+  if !matches(row.assembly, actual.lines, entry) {
     return failure("retained function text differs from final output");
   }
   return Binding { rows: binding.rows, lines: actual.lines, error: "" };

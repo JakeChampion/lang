@@ -370,7 +370,7 @@ function test_cartridge_clock(): test.TestOutcome {
 function loudest(m: gba.Machine): i32 {
   let most = 0;
   for v in gba.sound(m) {
-    if (v > most) {
+    if v > most {
       most = v;
     }
   }
@@ -411,7 +411,7 @@ function test_two_tables(): test.TestOutcome {
   // The table 1 plays, and the table 0 gets a tone.
   bus.write16(g, 0x04000070, 0xC0);
   for k in 0..4 {
-    bus.write32(g, 0x04000090 + k * 4, if (k < 2) { 0xFFFFFFFFu32 as i32 } else { 0 });
+    bus.write32(g, 0x04000090 + k * 4, if k < 2 { 0xFFFFFFFFu32 as i32 } else { 0 });
   }
   bus.write16(g, 0x04000072, 0x2000);
   bus.write16(g, 0x04000074, 0x8600);

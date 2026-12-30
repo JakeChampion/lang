@@ -34,7 +34,7 @@ function two_loops(phis: bool): ssa.SFunc {
   let head: ssa.SInst[] = [inst(ssa.PHI, 7, [0, 12], "")];
   let body: ssa.SInst[] = [inst(ssa.BINARY, 9, [7, 7], "add"), inst(ssa.BINARY, 10, [9, 0], "xor"), inst(ssa.BINARY, 11, [10, 9], "add"), inst(ssa.BINARY, 12, [11, 0], "sub")];
   let n = 15;
-  if (phis) {
+  if phis {
     head = head.append(inst(ssa.PHI, 15, [0, 17], "")).append(inst(ssa.PHI, 16, [0, 18], ""));
     body = body.append(inst(ssa.BINARY, 17, [15, 16], "add")).append(inst(ssa.BINARY, 18, [16, 15], "xor"));
     n = 19;
@@ -47,7 +47,7 @@ function two_loops(phis: bool): ssa.SFunc {
 }
 
 function check(ok: bool, what: string, failures: i32): i32 {
-  if (ok) {
+  if ok {
     return failures;
   }
   print("FAIL " + what);
@@ -85,13 +85,13 @@ function call_crossings(): bool {
 // The first side entry bypasses the store. The second passes the store but
 // reaches an early read without passing through the header phi.
 function split_with_side_entry(skip_store: bool, skip_phi: bool): bool {
-  let entry = ssa.SBlock { id: 0, insts: [inst(ssa.BINARY, 2, [0, 1], "add")], term: if (skip_store) { branch(0, 1, 6) } else { jump(1) }, preds: [] };
-  let pre = ssa.SBlock { id: 1, insts: [], term: if (skip_phi) { branch(0, 2, 3) } else { jump(2) }, preds: [0] };
+  let entry = ssa.SBlock { id: 0, insts: [inst(ssa.BINARY, 2, [0, 1], "add")], term: if skip_store { branch(0, 1, 6) } else { jump(1) }, preds: [] };
+  let pre = ssa.SBlock { id: 1, insts: [], term: if skip_phi { branch(0, 2, 3) } else { jump(2) }, preds: [0] };
   let outer = ssa.SBlock { id: 2, insts: [], term: branch(0, 3, 8), preds: [1, 7] };
-  let early = ssa.SBlock { id: 3, insts: [inst(ssa.BINARY, 3, [2, 1], "sub")], term: jump(4), preds: if (skip_phi) { [1, 2] } else { [2] } };
+  let early = ssa.SBlock { id: 3, insts: [inst(ssa.BINARY, 3, [2, 1], "sub")], term: jump(4), preds: if skip_phi { [1, 2] } else { [2] } };
   let inner = ssa.SBlock { id: 4, insts: [], term: branch(3, 5, 6), preds: [3, 5] };
   let inner_tail = ssa.SBlock { id: 5, insts: [], term: jump(4), preds: [4] };
-  let late = ssa.SBlock { id: 6, insts: [inst(ssa.BINARY, 4, [2, 1], "add")], term: branch(0, 7, 8), preds: if (skip_store) { [0, 4] } else { [4] } };
+  let late = ssa.SBlock { id: 6, insts: [inst(ssa.BINARY, 4, [2, 1], "add")], term: branch(0, 7, 8), preds: if skip_store { [0, 4] } else { [4] } };
   let outer_tail = ssa.SBlock { id: 7, insts: [], term: jump(2), preds: [6] };
   let done = ssa.SBlock { id: 8, insts: [inst(ssa.PHI, 5, [0, 4], "")], term: ret(5), preds: [2, 6] };
   let f = ssa.SFunc { name: "split_entry", nparams: 2, nvals: 6, blocks: [entry, pre, outer, early, inner, inner_tail, late, outer_tail, done], entry: 0, takes_env: false };
@@ -116,7 +116,7 @@ function saved_loop_home_cases(): bool {
       && g.blocks[2].insts[1].args == [7] && g.blocks[3].insts[0].args == [7, 2]
       && g.blocks[4].insts[0].args == [0];
     let homes = b.reg_of[0] == -2 && b.reg_of[7] == 9 && b.lo[7] == 3 && b.hi[7] == 10;
-    if (ssalive.graph_error(g) != "" || w.first != 3 || w.last != 9 || !reads || !homes || b.def_pos[2] != 5 || b.cold[7] != 1) {
+    if ssalive.graph_error(g) != "" || w.first != 3 || w.last != 9 || !reads || !homes || b.def_pos[2] != 5 || b.cold[7] != 1 {
       return false;
     }
   } else {
@@ -164,9 +164,9 @@ function guarded_cases(): bool {
   };
   let g = ssa.with_guarded_home(f, w);
   let homes = ssa.with_loop_allocation(a, w.window);
-  if (ssalive.graph_error(g) != "" || w.window.first != 3 || w.window.last != 15 || w.window.reg != 9 || homes.hi[10] != 16
+  if ssalive.graph_error(g) != "" || w.window.first != 3 || w.window.last != 15 || w.window.reg != 9 || homes.hi[10] != 16
     || g.blocks[1].insts[0].args != [0] || g.blocks[3].insts[1].args != [10, 2]
-    || g.blocks[4].insts[0].args != [10, 2, 1] || g.blocks[7].insts[0].args != [0]) {
+    || g.blocks[4].insts[0].args != [10, 2, 1] || g.blocks[7].insts[0].args != [0] {
     return false;
   }
   let cold = ssa.SFunc { ...f, blocks: f.blocks.with(3, ssa.SBlock { ...read, insts: read.insts.with(0, ssa.SInst { ...proven, imm: 0 }) }) };
@@ -199,7 +199,7 @@ function main(): i32 {
   let live = ssalive.lives(f, ssa.hard_call_positions(f, []), ssa.hard_call_positions(f, []));
   let lens = live.lengths;
   failures = check(lens.len() == f.nvals, "a live length for every value", failures);
-  if (lens.len() != f.nvals) {
+  if lens.len() != f.nvals {
     print("failures=" + util.i32_to_string(failures));
     return failures;
   }

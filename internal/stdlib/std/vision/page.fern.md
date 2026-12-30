@@ -162,7 +162,7 @@ function halved(g: vision.Gray): vision.Gray {
   let out = __alloc_u8(w * h);
   for y in 0..h {
     let x = 0;
-    while (x < w) {
+    while x < w {
       // The last 16 pixels of a row. Some of them can be done.
       let at = x.min(w - 16);
       let top = 2 * y * g.width + 2 * at;
@@ -178,10 +178,10 @@ function halved(g: vision.Gray): vision.Gray {
 // The picture with each `k` by `k` pixels as one pixel of their mean. The
 // kernel of `halved` does each factor of 2 of `k`.
 function reduced(g: vision.Gray, k: i32): vision.Gray {
-  if (k == 1) {
+  if k == 1 {
     return g;
   }
-  if (k % 2 == 0 && g.width >= 32 && g.height >= 32) {
+  if k % 2 == 0 && g.width >= 32 && g.height >= 32 {
     return reduced(halved(g), k / 2);
   }
   let w = g.width / k;
@@ -209,7 +209,7 @@ function small(g: vision.Gray): (vision.Gray, i32) {
   let scale = 1;
   // The kernel of `halved` does 32 pixels in one step. It is used while
   // the smaller dimension stays large for a page.
-  while (now.width.max(now.height) >= 4 * SMALL && now.width.min(now.height) >= 8 * 24) {
+  while now.width.max(now.height) >= 4 * SMALL && now.width.min(now.height) >= 8 * 24 {
     now = halved(now);
     scale *= 2;
   }
@@ -234,11 +234,11 @@ const CLOSE: i32 = 3;
 function lightest(p: [u8], w: i32, h: i32, r: i32, step: i32, invert: bool): u8[] {
   let stride = w + 2 * r;
   let out = __alloc_u8(stride * (h + 2 * r));
-  let flip = simd.splat_u8x16(if (invert) { 255u8 } else { 0u8 });
+  let flip = simd.splat_u8x16(if invert { 255u8 } else { 0u8 });
   for y in 0..h {
     let row = (y + r) * stride + r;
     let x = 0;
-    while (x < w) {
+    while x < w {
       // The last 16 pixels of a row. Some of them can be done.
       let at = row + x.min(w - 16);
       let best = simd.load_view_u8x16(p, at - r * step);
@@ -261,7 +261,7 @@ function closed(g: vision.Gray, r: i32): vision.Gray {
   let padded = __alloc_u8(stride * (h + 2 * r));
   for y in 0..h {
     let x = 0;
-    while (x < w) {
+    while x < w {
       let at = x.min(w - 16);
       padded = simd.with_u8x16(padded, (y + r) * stride + r + at, simd.load_u8x16(g.pixels, y * w + at));
       x += 16;
@@ -274,7 +274,7 @@ function closed(g: vision.Gray, r: i32): vision.Gray {
   let out = __alloc_u8(w * h);
   for y in 0..h {
     let x = 0;
-    while (x < w) {
+    while x < w {
       let at = x.min(w - 16);
       out = simd.with_u8x16(out, y * w + at, simd.load_u8x16(dark, (y + r) * stride + r + at));
       x += 16;
@@ -314,7 +314,7 @@ function smooth(g: vision.Gray): vision.Gray {
   for y in 0..h {
     let row = y * w;
     let x = 0;
-    while (x < w - 2) {
+    while x < w - 2 {
       // The last 16 pixels before the last column. Some can be done.
       let at = row + 1 + x.min(w - 18);
       let sides = simd.avg_u8x16(simd.load_u8x16(g.pixels, at - 1), simd.load_u8x16(g.pixels, at + 1));
@@ -331,7 +331,7 @@ function smooth(g: vision.Gray): vision.Gray {
     let up = (y - 1).max(0) * w;
     let down = (y + 1).min(h - 1) * w;
     let x = 0;
-    while (x < w) {
+    while x < w {
       let at = x.min(w - 16);
       let sides = simd.avg_u8x16(simd.load_u8x16(rows, up + at), simd.load_u8x16(rows, down + at));
       out = simd.with_u8x16(out, y * w + at, simd.avg_u8x16(sides, simd.load_u8x16(rows, y * w + at)));
@@ -389,7 +389,7 @@ function (own e: Edges) scan(g: vision.Gray, cb: [u8], cr: [u8], x0: i32, x1: i3
       let xx = gx * gx;
       let yy = gy * gy;
       let xy = gx * gy;
-      if (color) {
+      if color {
         let (bx, by) = change(cb, up, row, down, left, x, right);
         let (rx, ry) = change(cr, up, row, down, left, x, right);
         xx += CHROMA * (bx * bx + rx * rx);
@@ -397,10 +397,10 @@ function (own e: Edges) scan(g: vision.Gray, cb: [u8], cr: [u8], x0: i32, x1: i3
         xy += CHROMA * (bx * by + rx * ry);
       }
       // The square of the strength is `xx + yy` at most.
-      if (xx + yy >= EDGE * EDGE) {
+      if xx + yy >= EDGE * EDGE {
         let half = (xx - yy) as f64 / 2.0;
         let cross = xy as f64;
-        if ((xx + yy) as f64 / 2.0 + (half * half + cross * cross).sqrt() >= (EDGE * EDGE) as f64) {
+        if (xx + yy) as f64 / 2.0 + (half * half + cross * cross).sqrt() >= (EDGE * EDGE) as f64 {
           xs = xs.append(x);
           ys = ys.append(y);
           turns = turns.append(((cross.atan2(half) * 28.64788975654116).round() as i32 + 180) % 180);
@@ -476,7 +476,7 @@ function fitted(e: Edges, l: Line, reach: f64): Line {
   let sxy = 0.0;
   let syy = 0.0;
   for k in 0..e.xs.len() {
-    if (e.near(k, l, reach)) {
+    if e.near(k, l, reach) {
       let x = e.xs[k] as f64 + 0.5;
       let y = e.ys[k] as f64 + 0.5;
       n += 1.0;
@@ -487,7 +487,7 @@ function fitted(e: Edges, l: Line, reach: f64): Line {
       syy += y * y;
     }
   }
-  if (n < 8.0) {
+  if n < 8.0 {
     return l;
   }
   let mx = sx / n;
@@ -535,7 +535,7 @@ function (own tops: Tops) read(cells: [i32], t: i32, columns: i32): Tops {
   let best = 0;
   let cell = t * columns;
   for k in t * columns..(t + 1) * columns {
-    if (cells[k] > best) {
+    if cells[k] > best {
       best = cells[k];
       cell = k;
     }
@@ -547,7 +547,7 @@ function (own tops: Tops) read(cells: [i32], t: i32, columns: i32): Tops {
 function (tops: Tops) best(): i32 {
   let row = 0;
   for t in 1..180 {
-    if (tops.votes[t] > tops.votes[row]) {
+    if tops.votes[t] > tops.votes[row] {
       row = t;
     }
   }
@@ -583,10 +583,10 @@ function lines(e: Edges, most: i32, least: i32): Line[] {
   let voted = __alloc_u8(e.xs.len());
   let out: Line[] = [];
   let tries = 0;
-  while (out.len() < most && tries < 2 * most) {
+  while out.len() < most && tries < 2 * most {
     tries += 1;
     let t = tops.best();
-    if (tops.votes[t] < least) {
+    if tops.votes[t] < least {
       break;
     }
     let cell = tops.cells[t];
@@ -595,13 +595,13 @@ function lines(e: Edges, most: i32, least: i32): Line[] {
     // The edges of the line do not vote for a second line.
     let removed = 0;
     for k in 0..e.xs.len() {
-      if (voted[k] == 0u8 && e.near(k, l, 2.5)) {
+      if voted[k] == 0u8 && e.near(k, l, 2.5) {
         cells = vote(cells, e, k, -1, reach, of);
         voted = voted.with(k, 1u8);
         removed += 1;
       }
     }
-    if (removed >= least) {
+    if removed >= least {
       out = out.append(l);
     }
     // The cell has its votes when no edge of it was on the line.
@@ -632,7 +632,7 @@ struct Track { line: Line, reach: i32, sums: i32[] }
 function edge_at(e: Edges, l: Line, x: f64, y: f64): bool {
   let px = x.floor() as i32;
   let py = y.floor() as i32;
-  if (px < 0 || px >= e.width || py < 0 || py >= e.height) {
+  if px < 0 || px >= e.width || py < 0 || py >= e.height {
     return false;
   }
   let k = e.number[py * e.width + px];
@@ -648,7 +648,7 @@ function track(e: Edges, l: Line): Track {
     let y = l.far * l.sin + s * l.cos;
     // An edge is 2 or 3 pixels wide, so the pixel on each side counts too.
     let hit = edge_at(e, l, x, y) || edge_at(e, l, x + l.cos, y + l.sin) || edge_at(e, l, x - l.cos, y - l.sin);
-    sums = sums.with(k + 1, sums[k] + (if (hit) { 1 } else { 0 }));
+    sums = sums.with(k + 1, sums[k] + (if hit { 1 } else { 0 }));
   }
   return Track { line: l, reach: reach, sums: sums };
 }
@@ -677,7 +677,7 @@ function (t: Track) side(a: (f64, f64), b: (f64, f64)): f64 {
   let low = from.min(to);
   let high = from.max(to);
   let end = ((high - low) / 4).max(2);
-  if (t.part(low, low + end) < 0.3 || t.part(high - end, high) < 0.3) {
+  if t.part(low, low + end) < 0.3 || t.part(high - end, high) < 0.3 {
     return 0.0;
   }
   return t.part(low, high);
@@ -707,7 +707,7 @@ Two lines are opposite sides, and the other two are the sides between them. The 
 // 20 degrees between them.
 function meet(a: Line, b: Line): Option[(f64, f64)] {
   let below = a.cos * b.sin - b.cos * a.sin;
-  if (below.abs() < 0.34) {
+  if below.abs() < 0.34 {
     return None;
   }
   return Some(((a.far * b.sin - b.far * a.sin) / below, (a.cos * b.far - b.cos * a.far) / below));
@@ -728,11 +728,11 @@ function area_of(c: [(f64, f64)], width: i32, height: i32): f64 {
   let sign = 0.0;
   for k in 0..4 {
     let (x, y) = c[k];
-    if (x < -2.0 || y < -2.0 || x > width as f64 + 2.0 || y > height as f64 + 2.0) {
+    if x < -2.0 || y < -2.0 || x > width as f64 + 2.0 || y > height as f64 + 2.0 {
       return 0.0;
     }
     let turn = turn_of(c[k], c[(k + 1) % 4], c[(k + 2) % 4]);
-    if (turn == 0.0 || turn * sign < 0.0) {
+    if turn == 0.0 || turn * sign < 0.0 {
       return 0.0;
     }
     sign = turn;
@@ -766,7 +766,7 @@ function corners_of(tracks: [Track], i: i32, j: i32, k: i32, l: i32): Option[(f6
 function long_sides(c: [(f64, f64)], e: Edges): bool {
   let least = 0.15 * (e.width.min(e.height) as f64);
   for n in 0..4 {
-    if (distance(c[n], c[(n + 1) % 4]) < least) {
+    if distance(c[n], c[(n + 1) % 4]) < least {
       return false;
     }
   }
@@ -781,7 +781,7 @@ function candidate(e: Edges, tracks: [Track], i: i32, j: i32, k: i32, l: i32): C
     return none;
   };
   let area = area_of(corners, e.width, e.height);
-  if (area < 0.05 * ((e.width * e.height) as f64) || !long_sides(corners, e)) {
+  if area < 0.05 * ((e.width * e.height) as f64) || !long_sides(corners, e) {
     return none;
   }
   let c0 = corners[0];
@@ -794,7 +794,7 @@ function candidate(e: Edges, tracks: [Track], i: i32, j: i32, k: i32, l: i32): C
   // group a smaller score.
   let score = area;
   for s in sides {
-    if (s < 0.7) {
+    if s < 0.7 {
       return none;
     }
     score *= s;
@@ -817,9 +817,9 @@ function best_page(e: Edges, found: [Line]): Option[(f64, f64)[]] {
     for j in i + 1..n {
       for k in i + 1..n {
         for l in k + 1..n {
-          if (k != j && l != j) {
+          if k != j && l != j {
             let c = candidate(e, tracks, i, j, k, l);
-            if (c.score > best.score) {
+            if c.score > best.score {
               best = c;
             }
           }
@@ -827,7 +827,7 @@ function best_page(e: Edges, found: [Line]): Option[(f64, f64)[]] {
       }
     }
   }
-  if (best.score == 0.0) {
+  if best.score == 0.0 {
     return None;
   }
   return Some(best.corners);
@@ -881,7 +881,7 @@ struct Near { luma: i32, chroma: i32 }
 function strip(c: [(f64, f64)], inside: f64, width: i32, height: i32): i32[] {
   let out: i32[] = [];
   // The sides of a convex shape have its middle on one side.
-  let sign = if (turn_of(c[0], c[1], c[2]) > 0.0) { inside } else { -inside };
+  let sign = if turn_of(c[0], c[1], c[2]) > 0.0 { inside } else { -inside };
   for n in 0..4 {
     let (px, py) = c[n];
     let (qx, qy) = c[(n + 1) % 4];
@@ -906,7 +906,7 @@ function median(p: [u8], at: [i32]): i32 {
   }
   let value = 0;
   let sum = seen[0];
-  while (sum * 2 < at.len()) {
+  while sum * 2 < at.len() {
     value += 1;
     sum += seen[value];
   }
@@ -920,10 +920,10 @@ function colored(planes: [vision.Gray], color: [i32], at: [i32], near: Near): f6
   for k in at {
     let same = true;
     for n in 0..planes.len() {
-      let most = if (n == 0) { near.luma } else { near.chroma };
+      let most = if n == 0 { near.luma } else { near.chroma };
       same = same && (planes[n].pixels[k] as i32 - color[n]).abs() <= most;
     }
-    if (same) {
+    if same {
       good += 1;
     }
   }
@@ -940,11 +940,11 @@ function paper(planes: [vision.Gray], c: [(f64, f64)]): f64 {
     color = color.append(median(p.pixels, inside));
   }
   let good = colored(planes, color, inside, Near { luma: 20, chroma: 6 });
-  if (good < PAPER) {
+  if good < PAPER {
     return 0.0;
   }
   let outside = strip(c, -STRIP, planes[0].width, planes[0].height);
-  if (colored(planes, color, outside, Near { luma: 8, chroma: 3 }) > 1.0 - PAPER) {
+  if colored(planes, color, outside, Near { luma: 8, chroma: 3 }) > 1.0 - PAPER {
     return 0.0;
   }
   return good;
@@ -957,7 +957,7 @@ function square(c: [(f64, f64)]): bool {
     let (bx, by) = c[n];
     let (cx, cy) = c[(n + 1) % 4];
     let dot = (ax - bx) * (cx - bx) + (ay - by) * (cy - by);
-    if (dot.abs() > CORNER * distance(c[n], c[(n + 3) % 4]) * distance(c[n], c[(n + 1) % 4])) {
+    if dot.abs() > CORNER * distance(c[n], c[(n + 3) % 4]) * distance(c[n], c[(n + 1) % 4]) {
       return false;
     }
   }
@@ -978,7 +978,7 @@ function in_picture(e: Edges, p: (f64, f64)): bool {
 function crossing(e: Edges, tracks: [Track], i: i32, j: i32): Cross[] {
   let out: Cross[] = [];
   for k in 0..tracks.len() {
-    if (k == i || k == j) {
+    if k == i || k == j {
       continue;
     }
     let Some(a) = meet(tracks[i].line, tracks[k].line) else {
@@ -987,9 +987,9 @@ function crossing(e: Edges, tracks: [Track], i: i32, j: i32): Cross[] {
     let Some(b) = meet(tracks[j].line, tracks[k].line) else {
       continue;
     };
-    if (in_picture(e, a) && in_picture(e, b)) {
+    if in_picture(e, a) && in_picture(e, b) {
       let part = tracks[k].part(tracks[k].index(a), tracks[k].index(b));
-      if (part >= SEEN) {
+      if part >= SEEN {
         out = out.append(Cross { track: k, a: a, b: b, part: part });
       }
     }
@@ -1003,24 +1003,24 @@ function crossing(e: Edges, tracks: [Track], i: i32, j: i32): Cross[] {
 function better(e: Edges, tracks: [Track], planes: [vision.Gray], i: i32, j: i32, u: Cross, v: Cross, best: Candidate): Candidate {
   let c = [u.a, u.b, v.b, v.a];
   let area = area_of(c, e.width, e.height);
-  if (area < FILLS * ((e.width * e.height) as f64) || area * u.part * v.part <= best.score || !square(c)) {
+  if area < FILLS * ((e.width * e.height) as f64) || area * u.part * v.part <= best.score || !square(c) {
     return best;
   }
   let first = tracks[i].part(tracks[i].index(u.a), tracks[i].index(v.a));
   let second = tracks[j].part(tracks[j].index(u.b), tracks[j].index(v.b));
   let sides = area * u.part * v.part * first * second;
-  if (first < SEEN || second < SEEN || sides <= best.score || !long_sides(c, e)) {
+  if first < SEEN || second < SEEN || sides <= best.score || !long_sides(c, e) {
     return best;
   }
   let after = tracks[u.track].after(u.a, u.b) + tracks[j].after(u.b, v.b) + tracks[v.track].after(v.b, v.a) + tracks[i].after(v.a, u.a);
   // `after` is 8 at most. A line that goes on after both ends of each side
   // is not a side, and the score is then below 0.
   let score = sides * (1.0 - 0.2 * after);
-  if (score <= best.score) {
+  if score <= best.score {
     return best;
   }
   let white = paper(planes, c);
-  if (score * white * white <= best.score) {
+  if score * white * white <= best.score {
     return best;
   }
   return Candidate { corners: c, score: score * white * white };
@@ -1036,7 +1036,7 @@ function hidden_page(e: Edges, found: [Line], planes: [vision.Gray]): Option[(f6
   let best = Candidate { corners: [], score: 0.0 };
   for i in 0..tracks.len() {
     for j in i + 1..tracks.len() {
-      if (between(tracks[i].line.degrees, tracks[j].line.degrees) > TILT) {
+      if between(tracks[i].line.degrees, tracks[j].line.degrees) > TILT {
         continue;
       }
       let across = crossing(e, tracks, i, j);
@@ -1044,14 +1044,14 @@ function hidden_page(e: Edges, found: [Line], planes: [vision.Gray]): Option[(f6
         for l in k + 1..across.len() {
           // The two pairs of a group come as `i` and `j` in turn. The pair
           // with the first line of the four is the one to examine.
-          if (across[k].track > i) {
+          if across[k].track > i {
             best = better(e, tracks, planes, i, j, across[k], across[l], best);
           }
         }
       }
     }
   }
-  if (best.score == 0.0) {
+  if best.score == 0.0 {
     return None;
   }
   return Some(best.corners);
@@ -1068,12 +1068,12 @@ A camera gives each chroma plane with half the width and half the height of the 
 // to the top left. Each is `k` times as far from the corner (0, 0), and it
 // is in a picture of `width` by `height` pixels.
 function ordered(c: [(f64, f64)], k: f64, width: i32, height: i32): (f64, f64)[] {
-  let step = if (turn_of(c[0], c[1], c[2]) > 0.0) { 1 } else { 3 };
+  let step = if turn_of(c[0], c[1], c[2]) > 0.0 { 1 } else { 3 };
   let first = 0;
   for n in 1..4 {
     let (x, y) = c[n];
     let (bx, by) = c[first];
-    if (x + y < bx + by) {
+    if x + y < bx + by {
       first = n;
     }
   }
@@ -1090,7 +1090,7 @@ function ordered(c: [(f64, f64)], k: f64, width: i32, height: i32): (f64, f64)[]
 // luma along a row, and `c` has one pixel for each 2 by 2 pixels of the
 // luma.
 function chroma_small(c: vision.Gray, width: i32, height: i32, k: i32): vision.Gray {
-  if (k % 2 == 0 && c.width / (k / 2) == width && c.height / (k / 2) == height) {
+  if k % 2 == 0 && c.width / (k / 2) == width && c.height / (k / 2) == height {
     return reduced(c, k / 2);
   }
   let out = __alloc_u8(width * height);
@@ -1114,7 +1114,7 @@ function chroma_small(c: vision.Gray, width: i32, height: i32, k: i32): vision.G
 
 // The pixels of the chroma plane `n` of `chroma`, or none for a grey picture.
 function chroma_pixels(chroma: [vision.Gray], n: i32): u8[] {
-  if (chroma.len() == 0) {
+  if chroma.len() == 0 {
     return [];
   }
   return chroma[n].pixels;
@@ -1135,22 +1135,22 @@ function second_search(luma: vision.Gray, chroma: [vision.Gray]): Option[(f64, f
 // the picture, or it is empty.
 function page_in(g: vision.Gray, chroma: [vision.Gray]): Option[Quad] {
   let (picture, k) = small(g);
-  if (picture.width < 24 || picture.height < 24) {
+  if picture.width < 24 || picture.height < 24 {
     return None;
   }
   // The mean of the reduction removes the steps of an edge that is not
   // along a row or a column. A picture with no reduction has them.
-  let luma = if (k == 1) { smooth(picture) } else { picture };
+  let luma = if k == 1 { smooth(picture) } else { picture };
   let planes: vision.Gray[] = [];
   let even: vision.Gray[] = [];
   for c in chroma {
     let plane = chroma_small(c, picture.width, picture.height, k);
     planes = planes.append(plane);
-    even = even.append(if (k == 1) { smooth(plane) } else { plane });
+    even = even.append(if k == 1 { smooth(plane) } else { plane });
   }
   let e = edges(luma, chroma_pixels(even, 0), chroma_pixels(even, 1));
   let first = best_page(e, lines(e, LINES, luma.width.min(luma.height) / 6));
-  let found = if (first.is_some()) { first } else { second_search(luma, planes) };
+  let found = if first.is_some() { first } else { second_search(luma, planes) };
   let Some(corners) = found else {
     return None;
   };
@@ -1172,7 +1172,7 @@ function half_of(c: vision.Gray, g: vision.Gray): bool {
 // height of `y`. `None` for no page, and for chroma planes of another
 // size.
 pub function find_color(y: vision.Gray, cb: vision.Gray, cr: vision.Gray): Option[Quad] {
-  if (!half_of(cb, y) || !half_of(cr, y)) {
+  if !half_of(cb, y) || !half_of(cr, y) {
     return None;
   }
   return page_in(y, [cb, cr]);
@@ -1265,7 +1265,7 @@ function eight(g: vision.Gray, rx: u16x8, ry: u16x8, x: i32, y: i32, ex: i32, ey
   let top = picked(g, from, at);
   let bottom = picked(g, from + g.width, at);
   let rows = above.max(below) - row;
-  if (rows > 0) {
+  if rows > 0 {
     // The positions are in two or three rows, so the pixels come from
     // three or four rows.
     // The row of each pixel, from `row`: 0, 1 or 2.
@@ -1274,7 +1274,7 @@ function eight(g: vision.Gray, rx: u16x8, ry: u16x8, x: i32, y: i32, ex: i32, ey
     let third = picked(g, from + 2 * g.width, at);
     top = simd.select_u8x16(top, bottom, first_row);
     bottom = simd.select_u8x16(bottom, third, first_row);
-    if (rows > 1) {
+    if rows > 1 {
       let last = simd.eq_u8x16(line, simd.splat_u8x16(2 as u8));
       top = simd.select_u8x16(third, top, last);
       bottom = simd.select_u8x16(picked(g, from + 3 * g.width, at), bottom, last);
@@ -1332,7 +1332,7 @@ struct Limits { along: f64, across: f64, bend: f64, twist: f64 }
 // divisor goes through zero has no limits.
 function (r: Row) limits(width: i32): Option[Limits] {
   let last = r.sw + r.aw * (width as f64);
-  if (r.sw * last <= 0.0) {
+  if r.sw * last <= 0.0 {
     return None;
   }
   let least = r.sw.abs().min(last.abs());
@@ -1353,7 +1353,7 @@ function (l: Limits) span(): i32 {
   let far = l.bend * (((1 << 2 * SPAN) / 8) as f64);
   // A row with extreme numbers can have a limit that is not a number. It gets
   // spans of one pixel.
-  while (power > 0 && !(far <= NEAR)) {
+  while power > 0 && !(far <= NEAR) {
     far /= 4.0;
     power -= 1;
   }
@@ -1398,7 +1398,7 @@ const ACROSS: f64 = 18000.0;
 // At the two ends, the picture has 16 columns and 4 rows from the first
 // pixel that `eight` reads, and the steps are not above ALONG and ACROSS.
 function (r: Row) calm(l: Limits, g: vision.Gray, width: i32): bool {
-  if (width < 16 || !(l.along < ALONG && l.across < ACROSS && l.curved())) {
+  if width < 16 || !(l.along < ALONG && l.across < ACROSS && l.curved()) {
     return false;
   }
   let (ax, ay) = r.at(0);
@@ -1432,7 +1432,7 @@ function calm_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, w
   let count = simd.load_view_u16x8(steps, 0);
   let x = 0;
   let (px, py) = r.place(0);
-  while (x + 64 <= width) {
+  while x + 64 <= width {
     let (mx, my) = r.place(x + 32);
     let (qx, qy) = r.place(x + 64);
     // The first of the four parts is (dx, dy) long. Each other part is (cx,
@@ -1452,7 +1452,7 @@ function calm_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, w
     px = qx;
     py = qy;
   }
-  while (x < width) {
+  while x < width {
     // The last 16 pixels end at the end of the row.
     let from = x.min(width - 16);
     let (fx, fy) = r.place(from);
@@ -1468,20 +1468,20 @@ function calm_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, w
 function flat_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, width: i32): u8[] {
   let power = 0;
   if let Some(l) = r.limits(width) {
-    if (r.calm(l, g, width)) {
+    if r.calm(l, g, width) {
       return calm_row(out, g, steps, r, to, width);
     }
     power = l.span();
   }
   let (px, py) = r.at(0);
   let x = 0;
-  while (x < width) {
+  while x < width {
     let n = (1 << power).min(width - x);
     let (qx, qy) = r.at(x + n);
     // Only the last span of a row can be shorter.
     let whole = n == 1 << power;
-    let dx = if (whole) { qx - px >> power as i64 } else { (qx - px) / (n as i64) };
-    let dy = if (whole) { qy - py >> power as i64 } else { (qy - py) / (n as i64) };
+    let dx = if whole { qx - px >> power as i64 } else { (qx - px) / (n as i64) };
+    let dy = if whole { qy - py >> power as i64 } else { (qy - py) / (n as i64) };
     out = one_by_one(out, g, to + x, n, px, py, dx, dy);
     px = qx;
     py = qy;
@@ -1518,7 +1518,7 @@ function onto(width: i32, height: i32, a: (f64, f64), b: (f64, f64), c: (f64, f6
 // True when the row in the middle of the flat picture is calm.
 function calm_middle(g: vision.Gray, t: vision.Transform, width: i32, height: i32): bool {
   let r = row_of(t, height / 2);
-  return match (r.limits(width)) { Some(l) => r.calm(l, g, width), None => false };
+  return match r.limits(width) { Some(l) => r.calm(l, g, width), None => false };
 }
 
 // The columns of a picture as rows. `from` has `height` rows of `width`
@@ -1528,7 +1528,7 @@ function calm_middle(g: vision.Gray, t: vision.Transform, width: i32, height: i3
 function columns(from: [u8], width: i32, height: i32): u8[] {
   let out = __alloc_u8(width * height);
   let top = 0;
-  while (top < height) {
+  while top < height {
     let rows = (top + 32).min(height);
     for x in 0..width {
       for y in top..rows {
@@ -1543,7 +1543,7 @@ function columns(from: [u8], width: i32, height: i32): u8[] {
 // A picture of `width` by `height` pixels in which the page `q` of the
 // picture `g` fills the rectangle.
 pub function flatten(g: vision.Gray, q: Quad, width: i32, height: i32): Option[vision.Gray] {
-  if (width < 1 || height < 1) {
+  if width < 1 || height < 1 {
     return None;
   }
   let Some(t) = onto(width, height, q.corners[0], q.corners[1], q.corners[2], q.corners[3]) else {
@@ -1554,7 +1554,7 @@ pub function flatten(g: vision.Gray, q: Quad, width: i32, height: i32): Option[v
   let Some(across) = onto(height, width, q.corners[0], q.corners[3], q.corners[2], q.corners[1]) else {
     return None;
   };
-  if (!calm_middle(g, t, width, height) && calm_middle(g, across, height, width)) {
+  if !calm_middle(g, t, width, height) && calm_middle(g, across, height, width) {
     let made = flat_rows(g, across, height, width);
     return Some(vision.Gray { width: width, height: height, pixels: columns(made, height, width) });
   }
@@ -1589,7 +1589,7 @@ function paper_of(g: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
   let above = (x1 - x0) * (y1 - y0) / 10;
   let level = 255;
   let sum = seen[255];
-  while (level > 0 && sum <= above) {
+  while level > 0 && sum <= above {
     level -= 1;
     sum += seen[level];
   }
@@ -1599,7 +1599,7 @@ function paper_of(g: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
 // The cell at (x, y) of a grid times `part` / 64, or 0 for a cell outside
 // the grid.
 function part_of(grid: [i32], across: i32, down: i32, x: i32, y: i32, part: i32): i32 {
-  if (x < 0 || x >= across || y < 0 || y >= down) {
+  if x < 0 || x >= across || y < 0 || y >= down {
     return 0;
   }
   return grid[y * across + x] * part / 64;
@@ -1610,7 +1610,7 @@ function part_of(grid: [i32], across: i32, down: i32, x: i32, y: i32, part: i32)
 // cells before it. `step` is -1 for the opposite direction.
 function slow(own grid: i32[], across: i32, down: i32, step: i32): i32[] {
   for n in 0..across * down {
-    let at = if (step == 1) { n } else { across * down - 1 - n };
+    let at = if step == 1 { n } else { across * down - 1 - n };
     let x = at % across;
     let y = at / across;
     // A cell at a corner is 1.41 cells away, and 53/64 is 7/8 to that power.
@@ -1693,14 +1693,14 @@ function gain_at(lines: [u8], at: i32): i32 {
 // picture. `above` and `below` are the starts of its two lines of gains.
 function clean_row(own out: u8[], g: vision.Gray, lines: [u8], at: i32, above: i32, below: i32, part: i32): u8[] {
   let x = 0;
-  while (x + 16 <= g.width) {
+  while x + 16 <= g.width {
     let pixels = simd.load_view_u8x16(g.pixels, at + x);
     let first = gained(simd.widen_lo_u8x16(pixels), gains_between(simd.load_view_u16x8(lines, above + x * 2), simd.load_view_u16x8(lines, below + x * 2), part));
     let second = gained(simd.widen_hi_u8x16(pixels), gains_between(simd.load_view_u16x8(lines, above + x * 2 + 16), simd.load_view_u16x8(lines, below + x * 2 + 16), part));
     out = simd.with_u8x16(out, at + x, simd.narrow_u16x8(first, second));
     x += 16;
   }
-  while (x < g.width) {
+  while x < g.width {
     out = out.with(at + x, gained_one(g.pixels[at + x] as i32, gain_at(lines, above + x * 2), gain_at(lines, below + x * 2), part));
     x += 1;
   }
@@ -1720,8 +1720,8 @@ function along(from: i32, block: i32, k: i32, length: i32): (i32, i32) {
 // 32 pixels or more in each dimension gives the brightness of the means of
 // each 2 by 2 pixels, which is the same paper with less noise.
 function papers(g: vision.Gray, block: i32, across: i32, down: i32): i32[] {
-  let k = if (g.width.min(g.height) >= 32) { 2 } else { 1 };
-  let from = if (k == 2) { halved(g) } else { g };
+  let k = if g.width.min(g.height) >= 32 { 2 } else { 1 };
+  let from = if k == 2 { halved(g) } else { g };
   let grid = __alloc_i32(across * down);
   for by in 0..down {
     let (y0, y1) = along(by * block, block, k, from.height);
@@ -1787,7 +1787,7 @@ function cast_of(plane: [i32], green: [i32], slowed: [i32]): i32 {
   let seen = __alloc_i32(1024);
   let count = 0;
   for n in 0..green.len() {
-    if (green[n] >= slowed[n] && green[n] > 0) {
+    if green[n] >= slowed[n] && green[n] > 0 {
       let cast = (plane[n] * 256 / green[n]).min(1023);
       seen = seen.with(cast, seen[cast] + 1);
       count += 1;
@@ -1795,11 +1795,11 @@ function cast_of(plane: [i32], green: [i32], slowed: [i32]): i32 {
   }
   let cast = 0;
   let below = seen[0];
-  while (cast < 1023 && below * 2 <= count) {
+  while cast < 1023 && below * 2 <= count {
     cast += 1;
     below += seen[cast];
   }
-  return if (count == 0) { 256 } else { cast.max(1) };
+  return if count == 0 { 256 } else { cast.max(1) };
 }
 
 // The color picture with white paper: no shadow, no gradient of light and

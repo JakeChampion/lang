@@ -19,18 +19,18 @@ pub struct Tape { input: u8[], probes: string[], seed: u8[], seed_count: i32 }
 
 pub function universe(c: Config): i32 {
   let n = c.capacity * c.load / 100;
-  if (n < 1) {
+  if n < 1 {
     return 1;
   }
   return n;
 }
 
 function number(argv: string[], at: i32): Option[i32] {
-  return match (argv[at].parse[i32]()) { Ok(n) => Some(n), Err(_) => None };
+  return match argv[at].parse[i32]() { Ok(n) => Some(n), Err(_) => None };
 }
 
 pub function parse(argv: string[]): Option[Config] {
-  if (argv.len() < 10 || argv.len() > 11) {
+  if argv.len() < 10 || argv.len() > 11 {
     return None;
   }
   let capacity = number(argv, 2)?;
@@ -39,17 +39,17 @@ pub function parse(argv: string[]): Option[Config] {
   let batch = number(argv, 5)?;
   let turns = number(argv, 6)?;
   let load = number(argv, 8)?;
-  if (!kv_config_core.valid_config(capacity, key_bytes, value_bytes, batch) || turns < 1 || turns > 1000000 || load < 1 || load > 200) {
+  if !kv_config_core.valid_config(capacity, key_bytes, value_bytes, batch) || turns < 1 || turns > 1000000 || load < 1 || load > 200 {
     return None;
   }
-  if (argv[1] != "fip" && argv[1] != "map" && argv[1] != "pmap" || argv[7] != "mixed" && argv[7] != "read" && argv[7] != "write" || argv[9] != "unique" && argv[9] != "shared") {
+  if argv[1] != "fip" && argv[1] != "map" && argv[1] != "pmap" || argv[7] != "mixed" && argv[7] != "read" && argv[7] != "write" || argv[9] != "unique" && argv[9] != "shared" {
     return None;
   }
-  if (argv.len() == 11 && argv[10] != "samples") {
+  if argv.len() == 11 && argv[10] != "samples" {
     return None;
   }
   let c = Config { representation: argv[1], capacity: capacity, key_bytes: key_bytes, value_bytes: value_bytes, batch: batch, turns: turns, mix: argv[7], load: load, sharing: argv[9], samples: argv.len() == 11 };
-  if (key_bytes == 1 && universe(c) > 256) {
+  if key_bytes == 1 && universe(c) > 256 {
     return None;
   }
   return Some(c);
@@ -63,7 +63,7 @@ function operation(n: i32, mix: string): u8 {
   let read = 50;
   let put = 25;
   let increment = 15;
-  match (mix) {
+  match mix {
     "read" => {
       read = 80;
       put = 10;
@@ -77,13 +77,13 @@ function operation(n: i32, mix: string): u8 {
     _ => {}
   }
   let k = n * 37 % 100;
-  if (k < read) {
+  if k < read {
     return 2 as u8;
   }
-  if (k < read + put) {
+  if k < read + put {
     return 1 as u8;
   }
-  if (k < read + put + increment) {
+  if k < read + put + increment {
     return 4 as u8;
   }
   return 3 as u8;
@@ -92,7 +92,7 @@ function operation(n: i32, mix: string): u8 {
 function request(own bytes: u8[], c: Config, id: i32, n: i32, op: u8): u8[] {
   bytes = bytes.append(op);
   for j in 0..c.key_bytes {
-    let b = match (j) { 0 => id & 255, 1 => id >> 8, _ => id * 31 + j };
+    let b = match j { 0 => id & 255, 1 => id >> 8, _ => id * 31 + j };
     bytes = bytes.append((b & 255) as u8);
   }
   for j in 0..c.value_bytes {
@@ -117,7 +117,7 @@ pub function build(c: Config): Tape {
     probes = probes.append(unsafe { string_from_bytes_unchecked(key) });
   }
   let count = universe(c);
-  if (count > c.capacity) {
+  if count > c.capacity {
     count = c.capacity;
   }
   count /= 2;

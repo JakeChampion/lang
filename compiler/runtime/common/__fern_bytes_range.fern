@@ -1,7 +1,7 @@
 function __fern_bytes_range(to: i32, from: i32, bytes: usize): i32[] {
   let n = 0;
   let p: usize = 0;
-  if ((bytes as i32 & 2) != 0) {
+  if (bytes as i32 & 2) != 0 {
     let base = bytes - 2;
     n = __load_i32(base + 8);
     p = __raw_load_ptr(base, 0);
@@ -9,11 +9,11 @@ function __fern_bytes_range(to: i32, from: i32, bytes: usize): i32[] {
     n = __load_i32(bytes);
     p = bytes + 8;
   }
-  if (from < 0 || to < from || to > n) {
+  if from < 0 || to < from || to > n {
     __fern_slice_abort();
   }
   let m = to - from;
-  if (m == 0) {
+  if m == 0 {
     return [];
   }
   let b = __raw_arr_box((m + 7) / 8);

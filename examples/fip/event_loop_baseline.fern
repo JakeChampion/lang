@@ -49,7 +49,7 @@ function new_state(): State {
 }
 
 function enqueue(s: State, e: Event): State {
-  if (s.queue.len() >= queue_cap()) {
+  if s.queue.len() >= queue_cap() {
     return State { ...s, m_dropped: s.m_dropped + 1i64 };
   }
   return State { ...s, queue: s.queue.append(e) };
@@ -61,7 +61,7 @@ function respond(s: State, r: Response): State {
 
 function find_slot(entries: Entry[], id: i64): Option[i32] {
   for i in 0..entries.len() {
-    if (entries[i].key == id) {
+    if entries[i].key == id {
       return Some(i);
     }
   }
@@ -73,7 +73,7 @@ function apply_create(s: State, id: i64, value: i64): State {
     let updated = s.entries.with(at, Entry { key: id, value: value });
     return respond(State { ...s, entries: updated, m_ok: s.m_ok + 1i64 }, Response.Ok);
   }
-  if (s.entries.len() >= max_entries()) {
+  if s.entries.len() >= max_entries() {
     return respond(State { ...s, m_full: s.m_full + 1i64 }, Response.Full);
   }
   let grown = s.entries.append(Entry { key: id, value: value });
@@ -103,7 +103,7 @@ function apply_delete(s: State, id: i64): State {
   };
   let kept: Entry[] = [];
   for i in 0..s.entries.len() {
-    if (i != at) {
+    if i != at {
       kept = kept.append(s.entries[i]);
     }
   }
@@ -111,7 +111,7 @@ function apply_delete(s: State, id: i64): State {
 }
 
 function iteration(s: State): State {
-  if (s.queue.len() == 0) {
+  if s.queue.len() == 0 {
     return s;
   }
   let head = s.queue[0];
@@ -120,7 +120,7 @@ function iteration(s: State): State {
     rest = rest.append(s.queue[i]);
   }
   let t = State { ...s, queue: rest };
-  match (head) {
+  match head {
     Create(id, value) => {
       return apply_create(t, id, value);
     },
@@ -150,7 +150,7 @@ function event_id(n: i64): i64 {
   x ^= x >> 15i64;
   x *= 2246822519i64;
   x ^= x >> 13i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % (max_entries() as i64);
@@ -159,13 +159,13 @@ function event_id(n: i64): i64 {
 function event_of(n: i64): Event {
   let bucket = n % 10i64;
   let id = event_id(n);
-  if (bucket == 0i64) {
+  if bucket == 0i64 {
     return Create(id, n);
   }
-  if (bucket == 1i64) {
+  if bucket == 1i64 {
     return Delete(id);
   }
-  if (bucket < 4i64) {
+  if bucket < 4i64 {
     return Update(id, n);
   }
   return Read(id);

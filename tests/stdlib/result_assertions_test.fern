@@ -2,11 +2,11 @@ import "std/test";
 
 function test_is_ok_string_pass(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "ok-string");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/file.txt";
-  match (write_file(path, "hello")) {
+  match write_file(path, "hello") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -19,14 +19,14 @@ function test_is_ok_string_pass(r: test.TestRunner): test.TestRunner {
 }
 
 function test_is_ok_string_err_fails(): test.TestOutcome {
-  match (test.assert_is_ok(read_file(
+  match test.assert_is_ok(read_file(
     "/tmp/lang-no-such-file-batch30-zztop",
-  ))) {
+  )) {
     Pass => {
       return test.fail("Err result should fail is_ok");
     },
     Fail(msg) => {
-      if (!msg.contains("got Err")) {
+      if !msg.contains("got Err") {
         return test.fail("expected 'got Err' in failure: " + msg);
       }
       return test.pass();
@@ -42,22 +42,22 @@ function test_is_err_pass(): test.TestOutcome {
 
 function test_is_err_ok_fails(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "err-on-ok");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/file.txt";
-  match (write_file(path, "data")) {
+  match write_file(path, "data") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match (test.assert_is_err(read_file(path))) {
+  match test.assert_is_err(read_file(path)) {
     Pass => {
       return rr.it("Ok should fail is_err", () => test.fail("missed"));
     },
     Fail(msg) => {
-      if (!msg.contains("assert_is_err: got Ok")) {
+      if !msg.contains("assert_is_err: got Ok") {
         return rr.it(
           "expected 'got Ok' in msg",
           () => test.fail("got: " + msg),
@@ -70,11 +70,11 @@ function test_is_err_ok_fails(r: test.TestRunner): test.TestRunner {
 
 function test_is_ok_eq_string_pass(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "ok-eq");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/file.txt";
-  match (write_file(path, "exact-value")) {
+  match write_file(path, "exact-value") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
@@ -88,17 +88,17 @@ function test_is_ok_eq_string_pass(r: test.TestRunner): test.TestRunner {
 
 function test_is_ok_eq_string_wrong_value(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "ok-eq-wrong");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/file.txt";
-  match (write_file(path, "actual")) {
+  match write_file(path, "actual") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match (test.assert_is_ok_eq(read_file(path), "expected")) {
+  match test.assert_is_ok_eq(read_file(path), "expected") {
     Pass => {
       return rr.it(
         "wrong-value should fail",
@@ -106,8 +106,8 @@ function test_is_ok_eq_string_wrong_value(r: test.TestRunner): test.TestRunner {
       );
     },
     Fail(msg) => {
-      if (!msg.contains("Ok(\"actual\")")
-        || !msg.contains("Ok(\"expected\")")) {
+      if !msg.contains("Ok(\"actual\")")
+        || !msg.contains("Ok(\"expected\")") {
         return rr.it(
           "wrong-value diag both sides",
           () => test.fail("got: " + msg),
@@ -119,17 +119,17 @@ function test_is_ok_eq_string_wrong_value(r: test.TestRunner): test.TestRunner {
 }
 
 function test_is_ok_eq_string_err_distinct_diag(): test.TestOutcome {
-  match (test.assert_is_ok_eq(
+  match test.assert_is_ok_eq(
     read_file(
       "/tmp/lang-no-such-file-batch30-zztop",
     ),
     "expected",
-  )) {
+  ) {
     Pass => {
       return test.fail("Err should fail is_ok_eq");
     },
     Fail(msg) => {
-      if (!msg.contains("got Err")) {
+      if !msg.contains("got Err") {
         return test.fail("expected 'got Err': " + msg);
       }
       return test.pass();
@@ -139,7 +139,7 @@ function test_is_ok_eq_string_err_distinct_diag(): test.TestOutcome {
 
 function test_is_ok_string_array_pass(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "ok-array");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   return rr.it(
@@ -156,16 +156,16 @@ function test_is_err_array_pass(): test.TestOutcome {
 
 function test_is_err_array_ok_fails(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "err-array-ok");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
-  match (write_file(dir + "/a.txt", "")) {
+  match write_file(dir + "/a.txt", "") {
     Err(_) => {
       return rr.it("write fixture", () => test.fail("io"));
     },
     Ok(_) => {}
   }
-  match (test.assert_is_err(read_dir(dir))) {
+  match test.assert_is_err(read_dir(dir)) {
     Pass => {
       return rr.it(
         "Ok-array should fail is_err",
@@ -173,7 +173,7 @@ function test_is_err_array_ok_fails(r: test.TestRunner): test.TestRunner {
       );
     },
     Fail(msg) => {
-      if (!msg.contains("assert_is_err: got Ok")) {
+      if !msg.contains("assert_is_err: got Ok") {
         return rr.it(
           "expected 'got Ok' in msg",
           () => test.fail("got: " + msg),

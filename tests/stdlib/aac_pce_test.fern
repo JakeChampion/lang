@@ -10,7 +10,7 @@ import "aac_pce_vectors";
 
 function stream(name: string): Result[u8[], string] {
   for v in aac_pce_vectors.vectors() {
-    if (v.name == name) {
+    if v.name == name {
       return ref.unpack(v.bytes);
     }
   }
@@ -39,20 +39,20 @@ function adts_layout(): test.TestOutcome {
   let Ok(first) = config.adts(bytes, 0, limits) else {
     return test.fail("first header");
   };
-  if (first.config.channel_config != 0 || first.config.channels != 7 || first.config.layout != [16, 0, 81, 146]) {
+  if first.config.channel_config != 0 || first.config.channels != 7 || first.config.layout != [16, 0, 81, 146] {
     return test.fail("first layout " + first.config.channels.to_string());
   }
   let at = frame_size(bytes, 0);
   let Ok(later) = config.adts(bytes, at, limits) else {
     return test.fail("later header");
   };
-  if (later.config.channels != 0 || later.config.layout.len() != 0 || config.follows(later.config, first.config) != first.config) {
+  if later.config.channels != 0 || later.config.layout.len() != 0 || config.follows(later.config, first.config) != first.config {
     return test.fail("a later frame does not continue the layout");
   }
   let Ok(mono) = config.create(2, 48000, 1) else {
     return test.fail("configuration 1");
   };
-  if (config.follows(later.config, mono) == mono) {
+  if config.follows(later.config, mono) == mono {
     return test.fail("a frame of configuration 0 continues configuration 1");
   }
   if let Err(pcm.Header) = aac.decode(bytes[at:bytes.len()], limits) {} else {
@@ -80,7 +80,7 @@ function multiblock_layout(): test.TestOutcome {
     let Ok(actual) = aac.decode(packet, limits) else {
       return test.fail(vector.name + ": combined frame");
     };
-    if (actual.samples != expected.samples || actual.channels != expected.channels || actual.sample_rate != expected.sample_rate) {
+    if actual.samples != expected.samples || actual.channels != expected.channels || actual.sample_rate != expected.sample_rate {
       return test.fail(vector.name + ": multiblock PCM differs");
     }
   }
@@ -96,7 +96,7 @@ function raw_units(): test.TestOutcome {
   let Ok(c) = config.inspect(asc, limits) else {
     return test.fail("ASC with a program configuration");
   };
-  if (c.channel_config != 0 || c.channels != 4 || c.layout != [16, 145]) {
+  if c.channel_config != 0 || c.channels != 4 || c.layout != [16, 145] {
     return test.fail("ASC layout");
   }
   let Ok(bytes) = stream("quad") else {
@@ -110,7 +110,7 @@ function raw_units(): test.TestOutcome {
   };
   let samples: f32[] = [];
   let at = 0;
-  while (at < bytes.len()) {
+  while at < bytes.len() {
     let size = frame_size(bytes, at);
     let Ok((next, frame)) = decoder.decode_packet(bytes[at + 7:at + size], limits) else {
       return test.fail("raw access unit at " + at.to_string());
@@ -121,7 +121,7 @@ function raw_units(): test.TestOutcome {
     }
     at += size;
   }
-  if (samples != expected.samples) {
+  if samples != expected.samples {
     return test.fail("raw access units and ADTS differ");
   }
   for end in 2..asc.len() {
@@ -169,7 +169,7 @@ function unsupported(): test.TestOutcome {
   let Ok(order) = config.speakers([16, 0, 145, 129, 240]) else {
     return test.fail("five elements");
   };
-  if (order != [0, 1, 2, 4, 5, 6, 3]) {
+  if order != [0, 1, 2, 4, 5, 6, 3] {
     return test.fail("order of five elements");
   }
   // The second front pair is front left and right of centre, after the back pair.

@@ -34,7 +34,7 @@ Every field must be named, unless the pattern ends in `..`, which leaves the
 rest out. A struct pattern keeps the same rule, with the same E015:
 
 ```fern
-match (s) {
+match s {
     Circle { r } => 3.14 * r * r,
     Rect { w: 0.0, .. } => 0.0,             // sub-pattern; `h` left out
     Rect { h: height, w } => w * height,   // order-free; `h` renamed

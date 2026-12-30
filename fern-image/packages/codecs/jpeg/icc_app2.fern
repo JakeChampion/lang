@@ -20,43 +20,43 @@ function identified(bytes: [u8]): bool {
 
 // Complete admission precedes output allocation and callbacks.
 function admit(payloads: [Payload], limits: AssemblyLimits): Result[(i32, u8[]), App2Error] {
-  if (limits.max_profile_bytes <= 0 || limits.max_chunks <= 0 || payloads.len() > limits.max_chunks || payloads.len() > 255) {
+  if limits.max_profile_bytes <= 0 || limits.max_chunks <= 0 || payloads.len() > limits.max_chunks || payloads.len() > 255 {
     return Err(App2Error.Limit);
   }
   let order: u8[] = [];
   let bytes = 0i64;
   for index in 0..payloads.len() {
     let input = payloads[index].bytes;
-    if (input.len() < 14 || input.len() > 65533) {
+    if input.len() < 14 || input.len() > 65533 {
       return Err(App2Error.Length);
     }
-    if (!identified(input[:])) {
+    if !identified(input[:]) {
       return Err(App2Error.Identifier);
     }
     let sequence = input[12] as i32;
     let count = input[13] as i32;
-    if (sequence == 0 || count == 0 || sequence > count) {
+    if sequence == 0 || count == 0 || sequence > count {
       return Err(App2Error.Sequence);
     }
-    if (count > limits.max_chunks) {
+    if count > limits.max_chunks {
       return Err(App2Error.Limit);
     }
-    if (index == 0) {
+    if index == 0 {
       order = __alloc_u8(count);
-    } else if (count != order.len()) {
+    } else if count != order.len() {
       return Err(App2Error.Count);
     }
     // Store one-based input positions so zero marks a missing sequence.
-    if (order[sequence - 1] != 0) {
+    if order[sequence - 1] != 0 {
       return Err(App2Error.Duplicate);
     }
     order = order.with(sequence - 1, (index + 1) as u8);
     bytes += input.len() as i64 - 14;
-    if (bytes > limits.max_profile_bytes as i64 || bytes > 16707345i64) {
+    if bytes > limits.max_profile_bytes as i64 || bytes > 16707345i64 {
       return Err(App2Error.Limit);
     }
   }
-  if (payloads.len() != order.len()) {
+  if payloads.len() != order.len() {
     return Err(App2Error.Missing);
   }
   return Ok((bytes as i32, order));
@@ -65,26 +65,26 @@ function admit(payloads: [Payload], limits: AssemblyLimits): Result[(i32, u8[]),
 // Payloads exclude the marker and its two-byte length. Profile bytes remain uninterpreted.
 pub function assemble(payloads: [Payload], limits: AssemblyLimits, cancelled: () => bool): Result[Option[u8[]], App2Error] {
   let (bytes, order) = admit(payloads, limits)?;
-  if (cancelled()) {
+  if cancelled() {
     return Err(App2Error.Cancelled);
   }
-  if (payloads.len() == 0) {
-    if (cancelled()) {
+  if payloads.len() == 0 {
+    if cancelled() {
       return Err(App2Error.Cancelled);
     }
     return Ok(None);
   }
   let output = __alloc_u8(bytes);
-  if (cancelled()) {
+  if cancelled() {
     return Err(App2Error.Cancelled);
   }
   let written = 0;
   for position in order {
     let input = payloads[position as i32 - 1].bytes;
     let index = 14;
-    while (index < input.len()) {
+    while index < input.len() {
       let offset = written % 64;
-      if (offset == 0 && cancelled()) {
+      if offset == 0 && cancelled() {
         return Err(App2Error.Cancelled);
       }
       let count = (input.len() - index).min(64 - offset);
@@ -93,10 +93,10 @@ pub function assemble(payloads: [Payload], limits: AssemblyLimits, cancelled: ()
       written += count;
     }
   }
-  if (written != bytes) {
+  if written != bytes {
     return Err(App2Error.Length);
   }
-  if (cancelled()) {
+  if cancelled() {
     return Err(App2Error.Cancelled);
   }
   return Ok(Some(output));

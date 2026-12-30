@@ -6,11 +6,11 @@ pub enum Tree { Leaf, Node(Color, Tree, i64, bool, Tree) }
 pub enum Trees { NoTrees, Cons(Tree, Trees) }
 
 pub function fold(t: Tree, acc: i64, f: (i64, bool, i64) => i64): i64 {
-  return match (t) { Leaf => acc, Node(_, l, k, v, r) => fold(r, f(k, v, fold(l, acc, f)), f) };
+  return match t { Leaf => acc, Node(_, l, k, v, r) => fold(r, f(k, v, fold(l, acc, f)), f) };
 }
 
 function balance1(kv: i64, vv: bool, t: Tree, s: Tree): Tree {
-  match (s) {
+  match s {
     Leaf => {
       return Leaf;
     },
@@ -27,7 +27,7 @@ function balance1(kv: i64, vv: bool, t: Tree, s: Tree): Tree {
 }
 
 function balance2(t: Tree, kv: i64, vv: bool, s: Tree): Tree {
-  match (s) {
+  match s {
     Leaf => {
       return Leaf;
     },
@@ -44,7 +44,7 @@ function balance2(t: Tree, kv: i64, vv: bool, s: Tree): Tree {
 }
 
 function is_red(t: Tree): bool {
-  match (t) {
+  match t {
     Node(Red(), _, _, _, _) => {
       return true;
     },
@@ -55,30 +55,30 @@ function is_red(t: Tree): bool {
 }
 
 function ins(t: Tree, kx: i64, vx: bool): Tree {
-  match (t) {
+  match t {
     Leaf => {
       return Node(Red, Leaf, kx, vx, Leaf);
     },
     Node(Red(), l, ky, vy, r) => {
-      if (kx < ky) {
+      if kx < ky {
         return Node(Red, ins(l, kx, vx), ky, vy, r);
       }
-      if (kx == ky) {
+      if kx == ky {
         return Node(Red, l, kx, vx, r);
       }
       return Node(Red, l, ky, vy, ins(r, kx, vx));
     },
     Node(Black(), l, ky, vy, r) => {
-      if (kx < ky) {
-        if (is_red(l)) {
+      if kx < ky {
+        if is_red(l) {
           return balance1(ky, vy, r, ins(l, kx, vx));
         }
         return Node(Black, ins(l, kx, vx), ky, vy, r);
       }
-      if (kx == ky) {
+      if kx == ky {
         return Node(Black, l, kx, vx, r);
       }
-      if (is_red(r)) {
+      if is_red(r) {
         return balance2(l, ky, vy, ins(r, kx, vx));
       }
       return Node(Black, l, ky, vy, ins(r, kx, vx));
@@ -87,22 +87,22 @@ function ins(t: Tree, kx: i64, vx: bool): Tree {
 }
 
 function set_black(t: Tree): Tree {
-  return match (t) { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
+  return match t { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
 }
 
 pub function insert(t: Tree, k: i64, v: bool): Tree {
-  if (is_red(t)) {
+  if is_red(t) {
     return set_black(ins(t, k, v));
   }
   return ins(t, k, v);
 }
 
 function make_tree_aux(freq: i64, n: i64, t: Tree, acc: Trees): Trees {
-  if (n <= 0i64) {
+  if n <= 0i64 {
     return Cons(t, acc);
   }
   let next = insert(t, n, n % 10i64 == 0i64);
-  if (n % freq == 0i64) {
+  if n % freq == 0i64 {
     return make_tree_aux(freq, n - 1i64, next, Cons(next, acc));
   }
   return make_tree_aux(freq, n - 1i64, next, acc);
@@ -114,7 +114,7 @@ pub function make_tree(freq: i64, n: i64): Trees {
 
 pub function count_true(t: Tree): i64 {
   return fold(t, 0i64, (k: i64, v: bool, r: i64): i64 => {
-    if (v) {
+    if v {
       return r + 1i64;
     }
     return r;
@@ -122,11 +122,11 @@ pub function count_true(t: Tree): i64 {
 }
 
 pub function count_head(trees: Trees): i64 {
-  return match (trees) { Cons(t, _) => count_true(t), NoTrees => count_true(Leaf) };
+  return match trees { Cons(t, _) => count_true(t), NoTrees => count_true(Leaf) };
 }
 
 // The count of the trees that make_tree kept. A driver reads it, so that the
 // compiler cannot remove the list as a value that nothing reads.
 pub function length(trees: Trees, n: i64): i64 {
-  return match (trees) { Cons(_, rest) => length(rest, n + 1i64), NoTrees => n };
+  return match trees { Cons(_, rest) => length(rest, n + 1i64), NoTrees => n };
 }

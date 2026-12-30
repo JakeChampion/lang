@@ -35,7 +35,7 @@ function flag(g: block.Block, bit: i32): bool {
 
 function set_flag(g: block.Block, bit: i32, up: bool): () {
   let p = reg(g, state.P);
-  set(g, state.P, if (up) { p | bit } else { p & ~bit });
+  set(g, state.P, if up { p | bit } else { p & ~bit });
 }
 
 function old(g: block.Block): bool {
@@ -44,9 +44,9 @@ function old(g: block.Block): bool {
 
 // Puts `v` in P. The high halves of X and Y are 0 while they are short.
 function set_p(g: block.Block, v: i32): () {
-  let p = if (old(g)) { v | SHORT_X | SHORT_A } else { v };
+  let p = if old(g) { v | SHORT_X | SHORT_A } else { v };
   set(g, state.P, p);
-  if ((p & SHORT_X) != 0) {
+  if (p & SHORT_X) != 0 {
     set(g, state.X, reg(g, state.X) & 0xFF);
     set(g, state.Y, reg(g, state.Y) & 0xFF);
   }
@@ -79,7 +79,7 @@ function fetch24(g: block.Block): i32 {
 // The address after `a`. The bank 0 has the direct page and the stack,
 // which wrap in the bank.
 function after(a: i32): i32 {
-  return if (a < 0x10000) { a + 1 & 0xFFFF } else { a + 1 & 0xFFFFFF };
+  return if a < 0x10000 { a + 1 & 0xFFFF } else { a + 1 & 0xFFFFFF };
 }
 
 function read16(g: block.Block, a: i32): i32 {
@@ -88,12 +88,12 @@ function read16(g: block.Block, a: i32): i32 {
 }
 
 function read_sized(g: block.Block, a: i32, short: bool): i32 {
-  return if (short) { bus.read(g, a) } else { read16(g, a) };
+  return if short { bus.read(g, a) } else { read16(g, a) };
 }
 
 function write_sized(g: block.Block, a: i32, v: i32, short: bool): () {
   bus.write(g, a, v & 0xFF);
-  if (!short) {
+  if !short {
     bus.write(g, after(a), v >> 8 & 0xFF);
   }
 }
@@ -101,12 +101,12 @@ function write_sized(g: block.Block, a: i32, v: i32, short: bool): () {
 function push(g: block.Block, v: i32): () {
   let s = reg(g, state.S);
   bus.write(g, s, v & 0xFF);
-  set(g, state.S, if (old(g)) { 0x100 | s - 1 & 0xFF } else { s - 1 & 0xFFFF });
+  set(g, state.S, if old(g) { 0x100 | s - 1 & 0xFF } else { s - 1 & 0xFFFF });
 }
 
 function pull(g: block.Block): i32 {
   let s = reg(g, state.S);
-  s = if (old(g)) { 0x100 | s + 1 & 0xFF } else { s + 1 & 0xFFFF };
+  s = if old(g) { 0x100 | s + 1 & 0xFF } else { s + 1 & 0xFFFF };
   set(g, state.S, s);
   return bus.read(g, s);
 }
@@ -122,33 +122,33 @@ function pull16(g: block.Block): i32 {
 }
 
 function push_sized(g: block.Block, v: i32, short: bool): () {
-  if (!short) {
+  if !short {
     push(g, v >> 8);
   }
   push(g, v);
 }
 
 function pull_sized(g: block.Block, short: bool): i32 {
-  return if (short) { pull(g) } else { pull16(g) };
+  return if short { pull(g) } else { pull16(g) };
 }
 
 function set_nz(g: block.Block, v: i32, short: bool): () {
-  let zero = if (short) { (v & 0xFF) == 0 } else { (v & 0xFFFF) == 0 };
-  let high = (if (short) { v } else { v >> 8 }) & NEGATIVE;
-  set(g, state.P, reg(g, state.P) & ~(ZERO | NEGATIVE) | high | (if (zero) { ZERO } else { 0 }));
+  let zero = if short { (v & 0xFF) == 0 } else { (v & 0xFFFF) == 0 };
+  let high = (if short { v } else { v >> 8 }) & NEGATIVE;
+  set(g, state.P, reg(g, state.P) & ~(ZERO | NEGATIVE) | high | (if zero { ZERO } else { 0 }));
 }
 
 // Puts `v` in A. A short A keeps its high half.
 function set_a(g: block.Block, v: i32): () {
   let short = short_a(g);
-  set(g, state.A, if (short) { reg(g, state.A) & 0xFF00 | v & 0xFF } else { v & 0xFFFF });
+  set(g, state.A, if short { reg(g, state.A) & 0xFF00 | v & 0xFF } else { v & 0xFFFF });
   set_nz(g, v, short);
 }
 
 // Puts `v` in X or Y.
 function set_index(g: block.Block, r: i32, v: i32): () {
   let short = short_x(g);
-  set(g, r, v & (if (short) { 0xFF } else { 0xFFFF }));
+  set(g, r, v & (if short { 0xFF } else { 0xFFFF }));
   set_nz(g, v, short);
 }
 
@@ -157,9 +157,9 @@ function set_index(g: block.Block, r: i32, v: i32): () {
 function direct(g: block.Block, index: i32): i32 {
   let d = reg(g, state.D);
   let at = fetch(g);
-  if ((d & 0xFF) != 0) {
+  if (d & 0xFF) != 0 {
     bus.idle(g);
-  } else if (old(g)) {
+  } else if old(g) {
     return d | at + index & 0xFF;
   }
   return d + at + index & 0xFFFF;
@@ -184,7 +184,7 @@ function long_pointer(g: block.Block, a: i32): i32 {
 // one more step.
 function indexed(g: block.Block, base: i32, r: i32, writes: bool): i32 {
   let a = base + reg(g, r) & 0xFFFFFF;
-  if (writes || !short_x(g) || (a ^ base) > 0xFF) {
+  if writes || !short_x(g) || (a ^ base) > 0xFF {
     bus.idle(g);
   }
   return a;
@@ -204,7 +204,7 @@ function stack_place(g: block.Block): i32 {
 // 5 bits of the opcode.
 // fern-lint: allow cyclomatic-complexity
 function address(g: block.Block, mode: i32, writes: bool): i32 {
-  return match (mode) {
+  return match mode {
     0x01 => pointer(g, direct_indexed(g, state.X)),
     0x03 => stack_place(g),
     0x05 => direct(g, 0),
@@ -235,17 +235,17 @@ function decimal(g: block.Block, a: i32, b: i32, bits: i32, minus: bool): i32 {
   let out = 0;
   for k in 0..bits / 4 {
     let at = k * 4;
-    if (at == bits - 4) {
+    if at == bits - 4 {
       let half = out | (a >> at & 15) + (b >> at & 15) + carry << at;
       set_flag(g, OVERFLOW, (~(a ^ b) & (a ^ half) & 1 << bits - 1) != 0);
     }
     let digit = (a >> at & 15) + (b >> at & 15) + carry;
-    if (minus) {
+    if minus {
       carry = digit >> 4;
-      digit = if (carry == 0) { digit - 6 } else { digit };
+      digit = if carry == 0 { digit - 6 } else { digit };
     } else {
-      carry = if (digit > 9) { 1 } else { 0 };
-      digit = if (digit > 9) { digit + 6 } else { digit };
+      carry = if digit > 9 { 1 } else { 0 };
+      digit = if digit > 9 { digit + 6 } else { digit };
     }
     out |= (digit & 15) << at;
   }
@@ -255,11 +255,11 @@ function decimal(g: block.Block, a: i32, b: i32, bits: i32, minus: bool): i32 {
 
 function add(g: block.Block, v: i32, minus: bool): () {
   let short = short_a(g);
-  let bits = if (short) { 8 } else { 16 };
+  let bits = if short { 8 } else { 16 };
   let mask = (1 << bits) - 1;
   let a = reg(g, state.A) & mask;
-  let b = (if (minus) { ~v } else { v }) & mask;
-  if (flag(g, DECIMAL)) {
+  let b = (if minus { ~v } else { v }) & mask;
+  if flag(g, DECIMAL) {
     set_a(g, decimal(g, a, b, bits, minus));
     return;
   }
@@ -270,7 +270,7 @@ function add(g: block.Block, v: i32, minus: bool): () {
 }
 
 function compare(g: block.Block, a: i32, v: i32, short: bool): () {
-  let mask = if (short) { 0xFF } else { 0xFFFF };
+  let mask = if short { 0xFF } else { 0xFFFF };
   set_flag(g, CARRY, (a & mask) >= v);
   set_nz(g, (a & mask) - v, short);
 }
@@ -279,18 +279,18 @@ function compare(g: block.Block, a: i32, v: i32, short: bool): () {
 function arithmetic(g: block.Block, op: i32): () {
   let short = short_a(g);
   let kind = op >> 5;
-  if (kind == 4) {
+  if kind == 4 {
     write_sized(g, address(g, op & 31, true), reg(g, state.A), short);
     return;
   }
   let v = 0;
-  if ((op & 31) == 9) {
-    v = if (short) { fetch(g) } else { fetch16(g) };
+  if (op & 31) == 9 {
+    v = if short { fetch(g) } else { fetch16(g) };
   } else {
     v = read_sized(g, address(g, op & 31, false), short);
   }
   let a = reg(g, state.A);
-  match (kind) {
+  match kind {
     0 => {
       set_a(g, a | v);
     },
@@ -317,13 +317,13 @@ function arithmetic(g: block.Block, op: i32): () {
 
 function branch(g: block.Block, taken: bool): () {
   let by = fetch(g) << 24 >> 24;
-  if (!taken) {
+  if !taken {
     return;
   }
   bus.idle(g);
   let pc = reg(g, state.PC);
   let to = pc + by & 0xFFFF;
-  if (old(g) && (pc ^ to) > 0xFF) {
+  if old(g) && (pc ^ to) > 0xFF {
     bus.idle(g);
   }
   set(g, state.PC, to);
@@ -341,14 +341,14 @@ function on_flag(g: block.Block, op: i32): () {
 // stack gets. The word `to` has the program that a chip of the cartridge
 // uses in place of the vector.
 function interrupt(g: block.Block, vector: i32, old_vector: i32, to: i32, p: i32): () {
-  if (!old(g)) {
+  if !old(g) {
     push(g, reg(g, state.PB) >> 16);
   }
   push16(g, reg(g, state.PC));
   push(g, p);
   set(g, state.P, reg(g, state.P) & ~DECIMAL | NO_IRQ);
   set(g, state.PB, 0);
-  set(g, state.PC, bus.vector(g, if (old(g)) { old_vector } else { vector }, to));
+  set(g, state.PC, bus.vector(g, if old(g) { old_vector } else { vector }, to));
 }
 
 function returned(g: block.Block): () {
@@ -356,7 +356,7 @@ function returned(g: block.Block): () {
   bus.idle(g);
   set_p(g, pull(g));
   set(g, state.PC, pull16(g));
-  if (!old(g)) {
+  if !old(g) {
     set(g, state.PB, pull(g) << 16);
   }
 }
@@ -382,7 +382,7 @@ function call_return(g: block.Block, long: bool): () {
   bus.idle(g);
   bus.idle(g);
   set(g, state.PC, pull16(g) + 1 & 0xFFFF);
-  if (long) {
+  if long {
     set(g, state.PB, pull(g) << 16);
   } else {
     bus.idle(g);
@@ -391,8 +391,8 @@ function call_return(g: block.Block, long: bool): () {
 
 // Reads the operand of X, of Y, or of a compare of one of them.
 function index_operand(g: block.Block, at: i32): i32 {
-  if (at < 0) {
-    return if (short_x(g)) { fetch(g) } else { fetch16(g) };
+  if at < 0 {
+    return if short_x(g) { fetch(g) } else { fetch16(g) };
   }
   return read_sized(g, at, short_x(g));
 }
@@ -403,11 +403,11 @@ function index_compare(g: block.Block, r: i32, at: i32): () {
 
 // The opcodes with 0 in the low 4 bits.
 function column_0(g: block.Block, op: i32): () {
-  if ((op & 0x10) != 0) {
+  if (op & 0x10) != 0 {
     on_flag(g, op);
     return;
   }
-  match (op >> 5) {
+  match op >> 5 {
     0 => {
       let skipped = fetch(g);
       interrupt(g, 0xFFE6, 0xFFFE, state.NO_WORD, reg(g, state.P));
@@ -438,7 +438,7 @@ function column_0(g: block.Block, op: i32): () {
 
 // The opcodes with 2 in the low 5 bits.
 function column_2(g: block.Block, op: i32): () {
-  match (op >> 5) {
+  match op >> 5 {
     0 => {
       let skipped = fetch(g);
       interrupt(g, 0xFFE4, 0xFFF4, state.NO_WORD, reg(g, state.P));
@@ -479,18 +479,18 @@ function column_2(g: block.Block, op: i32): () {
 function test_bits(g: block.Block, a: i32, sets: bool): () {
   let short = short_a(g);
   let v = read_sized(g, a, short);
-  let bits = reg(g, state.A) & (if (short) { 0xFF } else { 0xFFFF });
+  let bits = reg(g, state.A) & (if short { 0xFF } else { 0xFFFF });
   set_flag(g, ZERO, (v & bits) == 0);
   bus.idle(g);
-  write_sized(g, a, if (sets) { v | bits } else { v & ~bits }, short);
+  write_sized(g, a, if sets { v | bits } else { v & ~bits }, short);
 }
 
 // The flags of the bits of A in `v`.
 function bits_tested(g: block.Block, v: i32): () {
   let short = short_a(g);
-  let high = if (short) { v } else { v >> 8 };
+  let high = if short { v } else { v >> 8 };
   set(g, state.P, reg(g, state.P) & ~(NEGATIVE | OVERFLOW) | high & 0xC0);
-  set_flag(g, ZERO, (v & reg(g, state.A) & (if (short) { 0xFF } else { 0xFFFF })) == 0);
+  set_flag(g, ZERO, (v & reg(g, state.A) & (if short { 0xFF } else { 0xFFFF })) == 0);
 }
 
 // Copies one byte from bank to bank. The instruction runs again until the
@@ -498,7 +498,7 @@ function bits_tested(g: block.Block, v: i32): () {
 function block_copy(g: block.Block, by: i32): () {
   let to = fetch(g) << 16;
   let from = fetch(g) << 16;
-  let mask = if (short_x(g)) { 0xFF } else { 0xFFFF };
+  let mask = if short_x(g) { 0xFF } else { 0xFFFF };
   set(g, state.DB, to);
   let v = bus.read(g, from | reg(g, state.X));
   bus.write(g, to | reg(g, state.Y), v);
@@ -508,7 +508,7 @@ function block_copy(g: block.Block, by: i32): () {
   set(g, state.Y, reg(g, state.Y) + by & mask);
   let count = reg(g, state.A) - 1 & 0xFFFF;
   set(g, state.A, count);
-  if (count != 0xFFFF) {
+  if count != 0xFFFF {
     set(g, state.PC, reg(g, state.PC) - 3 & 0xFFFF);
   }
 }
@@ -516,7 +516,7 @@ function block_copy(g: block.Block, by: i32): () {
 // The opcodes with 4 in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
 function column_4(g: block.Block, op: i32): () {
-  match (op >> 4) {
+  match op >> 4 {
     0x0 => {
       test_bits(g, direct(g, 0), true);
     },
@@ -571,9 +571,9 @@ function column_4(g: block.Block, op: i32): () {
 // The shifts and the counts by one: `kind` is the bits 5 to 7 of the
 // opcode. The result is `v` after the work.
 function shifted(g: block.Block, kind: i32, v: i32, short: bool): i32 {
-  let top = if (short) { 0x80 } else { 0x8000 };
+  let top = if short { 0x80 } else { 0x8000 };
   let carry = reg(g, state.P) & CARRY;
-  let out = match (kind) {
+  let out = match kind {
     0 => v << 1,
     1 => v << 1 | carry,
     2 => v >> 1,
@@ -582,8 +582,8 @@ function shifted(g: block.Block, kind: i32, v: i32, short: bool): i32 {
     _ => v + 1,
   };
   out &= top * 2 - 1;
-  if (kind < 4) {
-    set_flag(g, CARRY, (v & (if (kind < 2) { top } else { 1 })) != 0);
+  if kind < 4 {
+    set_flag(g, CARRY, (v & (if kind < 2 { top } else { 1 })) != 0);
   }
   set_nz(g, out, short);
   return out;
@@ -599,11 +599,11 @@ function changed(g: block.Block, kind: i32, a: i32): () {
 // The opcodes with 6 in the low 4 bits.
 function column_6(g: block.Block, op: i32): () {
   let kind = op >> 5;
-  let r = if (kind == 4 || kind == 5) { state.Y } else { state.X };
-  let a = if ((op & 0x10) != 0) { direct_indexed(g, r) } else { direct(g, 0) };
-  if (kind == 4) {
+  let r = if kind == 4 || kind == 5 { state.Y } else { state.X };
+  let a = if (op & 0x10) != 0 { direct_indexed(g, r) } else { direct(g, 0) };
+  if kind == 4 {
     write_sized(g, a, reg(g, state.X), short_x(g));
-  } else if (kind == 5) {
+  } else if kind == 5 {
     set_index(g, state.X, index_operand(g, a));
   } else {
     changed(g, kind, a);
@@ -614,7 +614,7 @@ function column_6(g: block.Block, op: i32): () {
 // fern-lint: allow cyclomatic-complexity
 function column_8(g: block.Block, op: i32): () {
   bus.idle(g);
-  match (op >> 4) {
+  match op >> 4 {
     0x0 => {
       push(g, reg(g, state.P));
     },
@@ -671,20 +671,20 @@ function column_8(g: block.Block, op: i32): () {
 function changed_a(g: block.Block, kind: i32): () {
   let short = short_a(g);
   let a = reg(g, state.A);
-  let v = shifted(g, kind, a & (if (short) { 0xFF } else { 0xFFFF }), short);
-  set(g, state.A, if (short) { a & 0xFF00 | v } else { v });
+  let v = shifted(g, kind, a & (if short { 0xFF } else { 0xFFFF }), short);
+  set(g, state.A, if short { a & 0xFF00 | v } else { v });
 }
 
 // Puts X in S. The old processor has its stack in the page 1.
 function set_stack(g: block.Block, v: i32): () {
-  set(g, state.S, if (old(g)) { 0x100 | v & 0xFF } else { v });
+  set(g, state.S, if old(g) { 0x100 | v & 0xFF } else { v });
 }
 
 // The opcodes with A in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
 function column_a(g: block.Block, op: i32): () {
   bus.idle(g);
-  match (op >> 4) {
+  match op >> 4 {
     0x1 => {
       changed_a(g, 7);
     },
@@ -746,7 +746,7 @@ function exchanged(g: block.Block): () {
   let e = reg(g, state.E);
   set(g, state.E, reg(g, state.P) & CARRY);
   set_flag(g, CARRY, e != 0);
-  if (old(g)) {
+  if old(g) {
     set_stack(g, reg(g, state.S));
   }
   set_p(g, reg(g, state.P));
@@ -755,12 +755,12 @@ function exchanged(g: block.Block): () {
 // The opcodes with B in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
 function column_b(g: block.Block, op: i32): () {
-  if (op == 0x6B) {
+  if op == 0x6B {
     call_return(g, true);
     return;
   }
   bus.idle(g);
-  match (op >> 4) {
+  match op >> 4 {
     0x0 => {
       push16(g, reg(g, state.D));
     },
@@ -836,7 +836,7 @@ function table_call(g: block.Block): () {
 // The opcodes with C in the low 4 bits.
 // fern-lint: allow cyclomatic-complexity
 function column_c(g: block.Block, op: i32): () {
-  match (op >> 4) {
+  match op >> 4 {
     0x0 => {
       test_bits(g, absolute(g), true);
     },
@@ -891,15 +891,15 @@ function column_c(g: block.Block, op: i32): () {
 // The opcodes with E in the low 4 bits.
 function column_e(g: block.Block, op: i32): () {
   let kind = op >> 5;
-  if (op == 0x8E) {
+  if op == 0x8E {
     write_sized(g, absolute(g), reg(g, state.X), short_x(g));
-  } else if (op == 0x9E) {
+  } else if op == 0x9E {
     write_sized(g, indexed(g, absolute(g), state.X, true), 0, short_a(g));
-  } else if (op == 0xAE) {
+  } else if op == 0xAE {
     set_index(g, state.X, index_operand(g, absolute(g)));
-  } else if (op == 0xBE) {
+  } else if op == 0xBE {
     set_index(g, state.X, index_operand(g, indexed(g, absolute(g), state.Y, false)));
-  } else if ((op & 0x10) != 0) {
+  } else if (op & 0x10) != 0 {
     changed(g, kind, indexed(g, absolute(g), state.X, true));
   } else {
     changed(g, kind, absolute(g));
@@ -909,22 +909,22 @@ function column_e(g: block.Block, op: i32): () {
 // bit #v changes the flag of zero only.
 function bit_immediate(g: block.Block): () {
   let short = short_a(g);
-  let v = if (short) { fetch(g) } else { fetch16(g) };
+  let v = if short { fetch(g) } else { fetch16(g) };
   set_flag(g, ZERO, (v & reg(g, state.A)) == 0);
 }
 
 // fern-lint: allow cyclomatic-complexity
 function execute(g: block.Block, op: i32): () {
-  if (op == 0x89) {
+  if op == 0x89 {
     bit_immediate(g);
     return;
   }
-  match (op & 15) {
+  match op & 15 {
     0x0 => {
       column_0(g, op);
     },
     0x2 => {
-      if ((op & 0x10) != 0) {
+      if (op & 0x10) != 0 {
         arithmetic(g, op);
       } else {
         column_2(g, op);
@@ -960,8 +960,8 @@ function execute(g: block.Block, op: i32): () {
 // The processor takes an interrupt that waits. The result is false if
 // there is none.
 function interrupted(g: block.Block): bool {
-  let p = reg(g, state.P) & (if (old(g)) { ~SHORT_X } else { ~0 });
-  if (reg(g, state.NMI) != 0) {
+  let p = reg(g, state.P) & (if old(g) { ~SHORT_X } else { ~0 });
+  if reg(g, state.NMI) != 0 {
     set(g, state.NMI, 0);
     set(g, state.HALTED, 0);
     bus.idle(g);
@@ -969,7 +969,7 @@ function interrupted(g: block.Block): bool {
     return true;
   }
   set(g, state.HALTED, 0);
-  if (flag(g, NO_IRQ)) {
+  if flag(g, NO_IRQ) {
     return false;
   }
   bus.idle(g);
@@ -981,11 +981,11 @@ function interrupted(g: block.Block): bool {
 // machine.
 pub function step(g: block.Block): () {
   let halted = reg(g, state.HALTED);
-  if (halted != 2 && (reg(g, state.NMI) | reg(g, state.IRQ)) != 0) {
-    if (interrupted(g)) {
+  if halted != 2 && (reg(g, state.NMI) | reg(g, state.IRQ)) != 0 {
+    if interrupted(g) {
       return;
     }
-  } else if (halted != 0) {
+  } else if halted != 0 {
     bus.wait(g);
     return;
   }

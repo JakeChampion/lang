@@ -197,10 +197,10 @@ pub function from(pairs: (string, JsonValue)[]): JsonObject {
 
 pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
   let n = keys.len();
-  if (n <= JSON_LINEAR_MAX) {
+  if n <= JSON_LINEAR_MAX {
     let i = 1;
-    while (i < n) {
-      if (__json_linear_find(keys, i, keys[i]) >= 0) {
+    while i < n {
+      if __json_linear_find(keys, i, keys[i]) >= 0 {
         return __json_dedupe(keys, values, i, []);
       }
       i += 1;
@@ -210,9 +210,9 @@ pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
   let index = __json_index_new(n);
   let seed = __map_hash_seed();
   let i = 0;
-  while (i < n) {
+  while i < n {
     let slot = __json_index_slot(index, keys, keys[i], seed);
-    if (index[slot] != 0) {
+    if index[slot] != 0 {
       return __json_dedupe(keys, values, i, index);
     }
     index = index.with(slot, i + 1);
@@ -229,14 +229,14 @@ pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
 function __json_dedupe(keys: string[], values: JsonValue[], first: i32, index: i32[]): JsonObject {
   // The prefix already contains distinct keys. Keep its index if it fits
   // that prefix, since a large input can repeat just a handful of names.
-  if (first <= JSON_LINEAR_MAX) {
+  if first <= JSON_LINEAR_MAX {
     index = [];
-  } else if (index.len() / 4 >= first) {
+  } else if index.len() / 4 >= first {
     index = __json_index_of(keys, first);
   }
   let o = JsonObject { names: keys.take(first), items: values.take(first), index: index };
   let i = first;
-  while (i < keys.len()) {
+  while i < keys.len() {
     o = o.insert(keys[i], values[i]);
     i += 1;
   }
@@ -245,8 +245,8 @@ function __json_dedupe(keys: string[], values: JsonValue[], first: i32, index: i
 
 function __json_linear_find(keys: string[], n: i32, key: string): i32 {
   let i = 0;
-  while (i < n) {
-    if (keys[i] == key) {
+  while i < n {
+    if keys[i] == key {
       return i;
     }
     i += 1;
@@ -256,7 +256,7 @@ function __json_linear_find(keys: string[], n: i32, key: string): i32 {
 
 function __json_index_new(n: i32): i32[] {
   let cap = 16;
-  while (cap < 2 * n) {
+  while cap < 2 * n {
     cap *= 2;
   }
   return __alloc_i32(cap);
@@ -265,9 +265,9 @@ function __json_index_new(n: i32): i32[] {
 function __json_index_slot(index: i32[], keys: string[], key: string, seed: i32): i32 {
   let mask = index.len() - 1;
   let h = __map_str_hash(key, seed) & mask;
-  while (true) {
+  while true {
     let at = index[h];
-    if (at == 0 || keys[at - 1] == key) {
+    if at == 0 || keys[at - 1] == key {
       return h;
     }
     h = h + 1 & mask;
@@ -278,7 +278,7 @@ function __json_index_of(keys: string[], n: i32): i32[] {
   let index = __json_index_new(n);
   let seed = __map_hash_seed();
   let i = 0;
-  while (i < n) {
+  while i < n {
     index = index.with(__json_index_slot(index, keys, keys[i], seed), i + 1);
     i += 1;
   }
@@ -292,7 +292,7 @@ function __json_index_of(keys: string[], n: i32): i32[] {
 <<5 pub function (o: JsonObject) index_of(key: string): Option[i32]>>=
 pub function (o: JsonObject) index_of(key: string): Option[i32] {
   let at = __json_member_at(o, key);
-  if (at < 0) {
+  if at < 0 {
     return None;
   }
   return Some(at);
@@ -304,7 +304,7 @@ pub function (o: JsonObject) index_of(key: string): Option[i32] {
 ```fern
 <<6 function __json_member_at(o: JsonObject, key: string): i32>>=
 function __json_member_at(o: JsonObject, key: string): i32 {
-  if (o.index.len() == 0) {
+  if o.index.len() == 0 {
     return __json_linear_find(o.names, o.names.len(), key);
   }
   return o.index[__json_index_slot(o.index, o.names, key, __map_hash_seed())] - 1;
@@ -329,7 +329,7 @@ pub function (o: JsonObject) contains(key: string): bool {
 
 pub function (o: JsonObject) get(key: string): Option[JsonValue] {
   let at = __json_member_at(o, key);
-  if (at < 0) {
+  if at < 0 {
     return None;
   }
   return Some(o.items[at]);
@@ -337,7 +337,7 @@ pub function (o: JsonObject) get(key: string): Option[JsonValue] {
 
 pub function (o: JsonObject) get_or(key: string, fallback: JsonValue): JsonValue {
   let at = __json_member_at(o, key);
-  if (at < 0) {
+  if at < 0 {
     return fallback;
   }
   return o.items[at];
@@ -345,15 +345,15 @@ pub function (o: JsonObject) get_or(key: string, fallback: JsonValue): JsonValue
 
 pub function (o: JsonObject) insert(key: string, value: JsonValue): JsonObject {
   let at = __json_member_at(o, key);
-  if (at >= 0) {
+  if at >= 0 {
     return JsonObject { ...o, items: o.items.with(at, value) };
   }
   let n = o.names.len();
   let keys = o.names.append(key);
   let values = o.items.append(value);
   let index = o.index;
-  if (n + 1 > JSON_LINEAR_MAX) {
-    if (2 * (n + 1) > index.len()) {
+  if n + 1 > JSON_LINEAR_MAX {
+    if 2 * (n + 1) > index.len() {
       index = __json_index_of(keys, n + 1);
     } else {
       index = index.with(__json_index_slot(index, keys, key, __map_hash_seed()), n + 1);
@@ -364,14 +364,14 @@ pub function (o: JsonObject) insert(key: string, value: JsonValue): JsonObject {
 
 pub function (o: JsonObject) remove(key: string): JsonObject {
   let at = __json_member_at(o, key);
-  if (at < 0) {
+  if at < 0 {
     return o;
   }
   let keys: string[] = [];
   let values: JsonValue[] = [];
   let i = 0;
-  while (i < o.names.len()) {
-    if (i != at) {
+  while i < o.names.len() {
+    if i != at {
       keys = keys.append(o.names[i]);
       values = values.append(o.items[i]);
     }
@@ -388,7 +388,7 @@ pub function (o: JsonObject) update(key: string, init: JsonValue, f: (JsonValue)
 pub function (o: JsonObject) merge(other: JsonObject): JsonObject {
   let out = o;
   let i = 0;
-  while (i < other.names.len()) {
+  while i < other.names.len() {
     out = out.insert(other.names[i], other.items[i]);
     i += 1;
   }
@@ -406,7 +406,7 @@ pub function (o: JsonObject) values(): JsonValue[] {
 pub function (o: JsonObject) entries(): (string, JsonValue)[] {
   let out: (string, JsonValue)[] = [];
   let i = 0;
-  while (i < o.names.len()) {
+  while i < o.names.len() {
     out = out.append((o.names[i], o.items[i]));
     i += 1;
   }
@@ -417,8 +417,8 @@ pub function (o: JsonObject) filter(pred: (string, JsonValue) => bool): JsonObje
   let keys: string[] = [];
   let values: JsonValue[] = [];
   let i = 0;
-  while (i < o.names.len()) {
-    if (pred(o.names[i], o.items[i])) {
+  while i < o.names.len() {
+    if pred(o.names[i], o.items[i]) {
       keys = keys.append(o.names[i]);
       values = values.append(o.items[i]);
     }
@@ -430,7 +430,7 @@ pub function (o: JsonObject) filter(pred: (string, JsonValue) => bool): JsonObje
 pub function (o: JsonObject) fold[A](init: A, f: (A, string, JsonValue) => A): A {
   let acc = init;
   let i = 0;
-  while (i < o.names.len()) {
+  while i < o.names.len() {
     acc = f(acc, o.names[i], o.items[i]);
     i += 1;
   }
@@ -440,7 +440,7 @@ pub function (o: JsonObject) fold[A](init: A, f: (A, string, JsonValue) => A): A
 pub function (o: JsonObject) map_values(f: (JsonValue) => JsonValue): JsonObject {
   let values: JsonValue[] = [];
   let i = 0;
-  while (i < o.items.len()) {
+  while i < o.items.len() {
     values = values.append(f(o.items[i]));
     i += 1;
   }
@@ -454,7 +454,7 @@ pub function (o: JsonObject) map_values(f: (JsonValue) => JsonValue): JsonObject
 <<8 pub function (o: JsonObject) for_each(f: (string, JsonValue)>>=
 pub function (o: JsonObject) for_each(f: (string, JsonValue) => ()): () {
   let i = 0;
-  while (i < o.names.len()) {
+  while i < o.names.len() {
     f(o.names[i], o.items[i]);
     i += 1;
   }
@@ -466,7 +466,7 @@ pub function (o: JsonObject) for_each(f: (string, JsonValue) => ()): () {
 ```fern
 <<9 function __json_hex_lower(d: i32): i32>>=
 function __json_hex_lower(d: i32): i32 {
-  if (d < 10) {
+  if d < 10 {
     return d + 48;
   }
   return d + 87;
@@ -494,25 +494,25 @@ const JSON_ESCAPES: u8[] = [
 pub function escape(s: string): string {
   let n = s.len();
   let i = __scan_set(s, 0, JSON_ESCAPES);
-  if (i == n) {
+  if i == n {
     return s;
   }
   let total = n;
-  while (i < n) {
+  while i < n {
     total = total + __json_escape_width(s[i] as i32) - 1;
     i = __scan_set(s, i + 1, JSON_ESCAPES);
   }
   let buf = __alloc_u8(total);
   let pos = 0;
   let from = 0;
-  while (from < n) {
+  while from < n {
     let stop = __scan_set(s, from, JSON_ESCAPES);
-    while (from < stop) {
+    while from < stop {
       buf = buf.with(pos, s[from] as u8);
       pos += 1;
       from += 1;
     }
-    if (stop < n) {
+    if stop < n {
       buf = __json_put_escape(buf, pos, s[stop] as i32);
       pos += __json_escape_width(s[stop] as i32);
       from = stop + 1;
@@ -529,7 +529,7 @@ pub function escape(s: string): string {
 ```fern
 <<12 function __json_escape_width(b: i32): i32>>=
 function __json_escape_width(b: i32): i32 {
-  if (b == 34 || b == 92 || b == 10 || b == 13 || b == 9) {
+  if b == 34 || b == 92 || b == 10 || b == 13 || b == 9 {
     return 2;
   }
   return 6;
@@ -537,16 +537,16 @@ function __json_escape_width(b: i32): i32 {
 
 function __json_put_escape(buf: u8[], pos: i32, b: i32): u8[] {
   let out = buf.with(pos, 92 as u8);
-  if (b == 34 || b == 92) {
+  if b == 34 || b == 92 {
     return out.with(pos + 1, b as u8);
   }
-  if (b == 10) {
+  if b == 10 {
     return out.with(pos + 1, 110 as u8);
   }
-  if (b == 13) {
+  if b == 13 {
     return out.with(pos + 1, 114 as u8);
   }
-  if (b == 9) {
+  if b == 9 {
     return out.with(pos + 1, 116 as u8);
   }
   out = out.with(pos + 1, 117 as u8);
@@ -564,12 +564,12 @@ function __json_put_escape(buf: u8[], pos: i32, b: i32): u8[] {
 pub function encode(v: JsonValue): string {
   let buf: u8[] = [];
   let i = 0;
-  match (v) {
+  match v {
     JNull => {
       return "null";
     },
     JBool(b) => {
-      if (b) {
+      if b {
         return "true";
       }
       return "false";
@@ -583,14 +583,14 @@ pub function encode(v: JsonValue): string {
     JArray(arr) => {
       buf = buf.append(91 as u8);
       let n = arr.len();
-      while (i < n) {
-        if (i > 0) {
+      while i < n {
+        if i > 0 {
           buf = buf.append(44 as u8);
         }
         let enc = encode(arr[i]);
         let el = enc.len();
         let k = 0;
-        while (k < el) {
+        while k < el {
           buf = buf.append(enc[k] as u8);
           k += 1;
         }
@@ -604,15 +604,15 @@ pub function encode(v: JsonValue): string {
     JObject(o) => {
       buf = buf.append(123 as u8);
       let mi = 0;
-      while (mi < o.names.len()) {
-        if (mi > 0) {
+      while mi < o.names.len() {
+        if mi > 0 {
           buf = buf.append(44 as u8);
         }
         buf = buf.append(34 as u8);
         let ek = escape(o.names[mi]);
         let ekl = ek.len();
         let kk = 0;
-        while (kk < ekl) {
+        while kk < ekl {
           buf = buf.append(ek[kk] as u8);
           kk += 1;
         }
@@ -621,7 +621,7 @@ pub function encode(v: JsonValue): string {
         let ev = encode(o.items[mi]);
         let evl = ev.len();
         let vk = 0;
-        while (vk < evl) {
+        while vk < evl {
           buf = buf.append(ev[vk] as u8);
           vk += 1;
         }
@@ -643,7 +643,7 @@ pub function encode(v: JsonValue): string {
 function __json_spaces(n: i32): string {
   let b: u8[] = [];
   let i = 0;
-  while (i < n) {
+  while i < n {
     b = b.append(32 as u8);
     i += 1;
   }
@@ -655,7 +655,7 @@ function __json_spaces(n: i32): string {
 function __json_append_str(buf: u8[], s: string): u8[] {
   let i = 0;
   let out = buf;
-  while (i < s.len()) {
+  while i < s.len() {
     out = out.append(s[i] as u8);
     i += 1;
   }
@@ -663,12 +663,12 @@ function __json_append_str(buf: u8[], s: string): u8[] {
 }
 
 function __json_pretty(v: JsonValue, indent: i32, depth: i32): string {
-  match (v) {
+  match v {
     JNull => {
       return "null";
     },
     JBool(b) => {
-      if (b) {
+      if b {
         return "true";
       }
       return "false";
@@ -681,7 +681,7 @@ function __json_pretty(v: JsonValue, indent: i32, depth: i32): string {
     },
     JArray(arr) => {
       let n = arr.len();
-      if (n == 0) {
+      if n == 0 {
         return "[]";
       }
       let inner = __json_spaces((depth + 1) * indent);
@@ -690,8 +690,8 @@ function __json_pretty(v: JsonValue, indent: i32, depth: i32): string {
       buf = buf.append(91 as u8);
       buf = __json_append_str(buf, "\n");
       let i = 0;
-      while (i < n) {
-        if (i > 0) {
+      while i < n {
+        if i > 0 {
           buf = __json_append_str(buf, ",\n");
         }
         buf = __json_append_str(buf, inner);
@@ -706,7 +706,7 @@ function __json_pretty(v: JsonValue, indent: i32, depth: i32): string {
       }
     },
     JObject(o) => {
-      if (o.len() == 0) {
+      if o.len() == 0 {
         return "{}";
       }
       let inner = __json_spaces((depth + 1) * indent);
@@ -715,8 +715,8 @@ function __json_pretty(v: JsonValue, indent: i32, depth: i32): string {
       buf = buf.append(123 as u8);
       buf = __json_append_str(buf, "\n");
       let mi = 0;
-      while (mi < o.names.len()) {
-        if (mi > 0) {
+      while mi < o.names.len() {
+        if mi > 0 {
           buf = __json_append_str(buf, ",\n");
         }
         buf = __json_append_str(buf, inner);
@@ -784,9 +784,9 @@ function __json_is_ws(b: i32): bool {
 
 @inline
 function __json_ws(s: string, i: i32): i32 {
-  if (i < s.len()) {
+  if i < s.len() {
     let b = s[i] as i32;
-    if (__json_is_ws(b)) {
+    if __json_is_ws(b) {
       return __json_ws_run(s, i + 1);
     }
   }
@@ -796,9 +796,9 @@ function __json_ws(s: string, i: i32): i32 {
 // The end of a run of whitespace that starts before `i`.
 function __json_ws_run(s: string, i: i32): i32 {
   // Most runs are one space, after a colon or a comma.
-  if (i < s.len()) {
+  if i < s.len() {
     let c = s[i] as i32;
-    if (!__json_is_ws(c)) {
+    if !__json_is_ws(c) {
       return i;
     }
   }
@@ -806,14 +806,14 @@ function __json_ws_run(s: string, i: i32): i32 {
 }
 
 function __json_byte(s: string, i: i32): i32 {
-  if (i >= s.len()) {
+  if i >= s.len() {
     return 0;
   }
   return s[i] as i32;
 }
 
 function __json_fail(at: Cell[i32], pos: i32): () {
-  if (at.get() >= 0) {
+  if at.get() >= 0 {
     at.set(-1 - pos);
   }
 }
@@ -845,31 +845,31 @@ function __json_hex_value(c: u8): i32 {
 function __json_number_end(s: string, start: i32, first: i32): (i32, bool) {
   let n = s.len();
   // The caller has consumed the sign or the first digit.
-  let intStart = if (first == 45) { start + 1 } else { start };
+  let intStart = if first == 45 { start + 1 } else { start };
   let i = __scan_set(s, start + 1, JSON_NOT_DIGIT);
-  if (i == intStart) {
+  if i == intStart {
     return (-1 - i, false);
   }
-  if (s[intStart] == 48 && i - intStart > 1) {
+  if s[intStart] == 48 && i - intStart > 1 {
     return (-2 - intStart, false);
   }
   let whole = true;
-  if (i < n && s[i] == 46) {
+  if i < n && s[i] == 46 {
     let fracStart = i + 1;
     i = __scan_set(s, fracStart, JSON_NOT_DIGIT);
-    if (i == fracStart) {
+    if i == fracStart {
       return (-1 - i, false);
     }
     whole = false;
   }
-  if (i < n && (s[i] | 32u8) == b'e') {
+  if i < n && (s[i] | 32u8) == b'e' {
     i += 1;
-    if (i < n && (s[i] == 43 || s[i] == 45)) {
+    if i < n && (s[i] == 43 || s[i] == 45) {
       i += 1;
     }
     let expStart = i;
     i = __scan_set(s, expStart, JSON_NOT_DIGIT);
-    if (i == expStart) {
+    if i == expStart {
       return (-1 - i, false);
     }
     whole = false;
@@ -879,7 +879,7 @@ function __json_number_end(s: string, start: i32, first: i32): (i32, bool) {
 
 function __json_p_number(s: string, start: i32, first: i32, at: Cell[i32]): JsonValue {
   let (end, _) = __json_number_end(s, start, first);
-  if (end < 0) {
+  if end < 0 {
     __json_fail(at, -1 - end);
     return JNull;
   }
@@ -917,13 +917,13 @@ const JSON_NOT_DIGIT: u8[] = [
 ```fern
 <<19 function __json_append_cp(own out: u8[], cp: i32): u8[]>>=
 function __json_append_cp(own out: u8[], cp: i32): u8[] {
-  if (cp < 128) {
+  if cp < 128 {
     return out.append(cp as u8);
   }
-  if (cp < 2048) {
+  if cp < 2048 {
     out = out.append((cp >> 6 | 192) as u8);
   } else {
-    if (cp < 65536) {
+    if cp < 65536 {
       out = out.append((cp >> 12 | 224) as u8);
     } else {
       out = out.append((cp >> 18 | 240) as u8);
@@ -935,15 +935,15 @@ function __json_append_cp(own out: u8[], cp: i32): u8[] {
 }
 
 function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
-  if (i + 4 > s.len()) {
+  if i + 4 > s.len() {
     __json_fail(at, i);
     return -1;
   }
   let u = 0;
   let k = 0;
-  while (k < 4) {
+  while k < 4 {
     let hv = __json_hex_value(s[i + k]);
-    if (hv < 0) {
+    if hv < 0 {
       __json_fail(at, i + k);
       return -1;
     }
@@ -959,23 +959,23 @@ function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
 ```fern
 <<20 function __json_p_string(s: string, start: i32, at: Cell[i32]): string>>=
 function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
-  if (__json_byte(s, start) != 34) {
+  if __json_byte(s, start) != 34 {
     __json_fail(at, start);
     return "";
   }
   let i = start + 1;
   let plain = __scan_set(s, i, JSON_STRING_STOPS);
-  if (plain < s.len() && s[plain] == 34) {
+  if plain < s.len() && s[plain] == 34 {
     at.set(plain + 1);
     return slice_unchecked(s, i, plain).to_owned();
   }
-  if (plain == s.len() || s[plain] != 92) {
+  if plain == s.len() || s[plain] != 92 {
     __json_fail(at, plain);
     return "";
   }
   let out: u8[] = [];
   let prefix = plain - i;
-  if (prefix <= 16) {
+  if prefix <= 16 {
     out = __json_append_run(out, s, i, plain);
   } else {
     out = __bytes_into(__alloc_u8(prefix), 0, s.as_bytes(), i, prefix);
@@ -983,42 +983,42 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
   i = plain;
   let n = s.len();
   let b = 0;
-  while (true) {
+  while true {
     b = __json_byte(s, i);
-    if (b < 32) {
+    if b < 32 {
       __json_fail(at, i);
       return "";
     }
-    if (b == 34) {
+    if b == 34 {
       at.set(i + 1);
       unsafe {
         return string_from_bytes_unchecked(out);
       }
     }
-    if (b == 92) {
+    if b == 92 {
       i += 1;
       let esc = __json_byte(s, i);
-      if (esc == 117) {
+      if esc == 117 {
         i += 1;
         let u = __json_p_uhex(s, i, at);
-        if (u < 0) {
+        if u < 0 {
           return "";
         }
         i += 4;
         let cp1 = 65533;
-        if (u >= 55296 && u <= 56319) {
-          if (i + 6 > n
+        if u >= 55296 && u <= 56319 {
+          if i + 6 > n
             || s[i] != 92
-            || s[i + 1] != 117) {
+            || s[i + 1] != 117 {
             cp1 = 65533;
           } else {
             i += 2;
             let low = __json_p_uhex(s, i, at);
-            if (low < 0) {
+            if low < 0 {
               return "";
             }
             i += 4;
-            if (low < 56320 || low > 57343) {
+            if low < 56320 || low > 57343 {
               cp1 = 65533;
               i -= 6;
             } else {
@@ -1027,7 +1027,7 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
                 + (low - 56320);
             }
           }
-        } else if (u >= 56320 && u <= 57343) {
+        } else if u >= 56320 && u <= 57343 {
           cp1 = 65533;
         } else {
           cp1 = u;
@@ -1035,7 +1035,7 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
         out = __json_append_cp(out, cp1);
       } else {
         let ch = __json_short_escape(esc);
-        if (ch == 0u8) {
+        if ch == 0u8 {
           __json_fail(at, i);
           return "";
         }
@@ -1044,7 +1044,7 @@ function __json_p_string(s: string, start: i32, at: Cell[i32]): string {
       }
     } else {
       let stop = __scan_set(s, i, JSON_STRING_STOPS);
-      if (stop - i > 16 && stop < n && s[stop] == 34) {
+      if stop - i > 16 && stop < n && s[stop] == 34 {
         at.set(stop + 1);
         unsafe {
           return string_from_bytes_unchecked(out) + slice_unchecked(s, i, stop);
@@ -1088,7 +1088,7 @@ const JSON_STRING_STOPS: u8[] = [
 function __json_append_run(out: u8[], s: string, from: i32, stop: i32): u8[] {
   let acc = out;
   let i = from;
-  while (i < stop) {
+  while i < stop {
     acc = acc.append(s[i] as u8);
     i += 1;
   }
@@ -1097,29 +1097,29 @@ function __json_append_run(out: u8[], s: string, from: i32, stop: i32): u8[] {
 
 function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
   let i = __json_ws(s, start + 1);
-  if (__json_byte(s, i) == 93) {
+  if __json_byte(s, i) == 93 {
     at.set(i + 1);
     let empty: JsonValue[] = [];
     return JArray(empty);
   }
   let arr: JsonValue[] = [];
-  while (true) {
+  while true {
     let elem = __json_p_value(s, i, at, depth);
     i = at.get();
-    if (i < 0) {
+    if i < 0 {
       return JNull;
     }
     arr = arr.append(elem);
     let b = __json_byte(s, i);
-    if (b <= 32) {
+    if b <= 32 {
       i = __json_ws(s, i);
       b = __json_byte(s, i);
     }
-    if (b == 44) {
+    if b == 44 {
       i += 1;
       continue;
     }
-    if (b == 93) {
+    if b == 93 {
       at.set(i + 1);
       return JArray(arr);
     }
@@ -1130,40 +1130,40 @@ function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
 
 function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
   let i = __json_ws(s, start + 1);
-  if (__json_byte(s, i) == 125) {
+  if __json_byte(s, i) == 125 {
     at.set(i + 1);
     return JObject(object());
   }
   let keys: string[] = [];
   let values: JsonValue[] = [];
-  while (true) {
+  while true {
     let key = __json_p_string(s, i, at);
     i = at.get();
-    if (i < 0) {
+    if i < 0 {
       return JNull;
     }
     i = __json_ws(s, i);
-    if (__json_byte(s, i) != 58) {
+    if __json_byte(s, i) != 58 {
       __json_fail(at, i);
       return JNull;
     }
     let val = __json_p_value(s, i + 1, at, depth);
     i = at.get();
-    if (i < 0) {
+    if i < 0 {
       return JNull;
     }
     keys = keys.append(key);
     values = values.append(val);
     let b = __json_byte(s, i);
-    if (b <= 32) {
+    if b <= 32 {
       i = __json_ws(s, i);
       b = __json_byte(s, i);
     }
-    if (b == 44) {
+    if b == 44 {
       i = __json_ws(s, i + 1);
       continue;
     }
-    if (b == 125) {
+    if b == 125 {
       at.set(i + 1);
       return JObject(object_of(keys, values));
     }
@@ -1175,35 +1175,35 @@ function __json_p_object(s: string, start: i32, at: Cell[i32], depth: i32): Json
 function __json_p_value(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
   let i = __json_ws(s, start);
   let b = __json_byte(s, i);
-  if (b == 34) {
+  if b == 34 {
     let str = __json_p_string(s, i, at);
-    if (at.get() < 0) {
+    if at.get() < 0 {
       return JNull;
     }
     return JString(str);
   }
-  if (b == 45 || b >= 48 && b <= 57) {
+  if b == 45 || b >= 48 && b <= 57 {
     return __json_p_number(s, i, b, at);
   }
-  if (b == 91 || b == 123) {
-    if (depth >= 128) {
+  if b == 91 || b == 123 {
+    if depth >= 128 {
       __json_fail(at, i);
       return JNull;
     }
-    if (b == 91) {
+    if b == 91 {
       return __json_p_array(s, i, at, depth + 1);
     }
     return __json_p_object(s, i, at, depth + 1);
   }
-  if (b == 110 && __json_word(s, i, "null")) {
+  if b == 110 && __json_word(s, i, "null") {
     at.set(i + 4);
     return JNull;
   }
-  if (b == 116 && __json_word(s, i, "true")) {
+  if b == 116 && __json_word(s, i, "true") {
     at.set(i + 4);
     return JBool(true);
   }
-  if (b == 102 && __json_word(s, i, "false")) {
+  if b == 102 && __json_word(s, i, "false") {
     at.set(i + 5);
     return JBool(false);
   }
@@ -1217,12 +1217,12 @@ function __json_p_value(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
 ```fern
 <<23 function __json_word(s: string, i: i32, word: string): bool>>=
 function __json_word(s: string, i: i32, word: string): bool {
-  if (i + word.len() > s.len()) {
+  if i + word.len() > s.len() {
     return false;
   }
   let k = 1;
-  while (k < word.len()) {
-    if (s[i + k] != word[k]) {
+  while k < word.len() {
+    if s[i + k] != word[k] {
       return false;
     }
     k += 1;
@@ -1233,7 +1233,7 @@ function __json_word(s: string, i: i32, word: string): bool {
 function __json_line_col(s: string, off: i32): (i32, i32) {
   let stop = off.max(0).min(s.len());
   let lines = __count_byte(slice_unchecked(s, 0, stop), 10);
-  if (lines == 0) {
+  if lines == 0 {
     return (1, stop + 1);
   }
   let newline = __rmemchr(s, 10, stop - 1);
@@ -1277,7 +1277,7 @@ impl cmp.Display for JsonError {}
 ```fern
 <<27 pub function (e: JsonError) to_string(): string>>=
 pub function (e: JsonError) to_string(): string {
-  if (e.offset < 0) {
+  if e.offset < 0 {
     return e.message;
   }
   return e.line.to_string() + ":" + e.col.to_string() + ": " + e.message;
@@ -1289,14 +1289,14 @@ pub function (e: JsonError) to_string(): string {
 ```fern
 <<28 function __json_message(s: string, off: i32): string>>=
 function __json_message(s: string, off: i32): string {
-  if (off >= s.len()) {
+  if off >= s.len() {
     return "unexpected end of input";
   }
   let b = s[off] as i32;
-  if (b < 32) {
+  if b < 32 {
     return "unexpected control byte in input";
   }
-  if (b < 128) {
+  if b < 128 {
     unsafe {
       return "unexpected byte '" + string_from_bytes_unchecked([s[off]]) + "'";
     }
@@ -1346,19 +1346,19 @@ function __json_t_close(own tape: u64[], node: i32, kind: i32, count: i32): u64[
 
 function __json_string_end(s: string, plain: i32): i32 {
   let i = plain;
-  while (true) {
+  while true {
     let b = __json_byte(s, i);
-    if (b == 34) {
+    if b == 34 {
       return i + 1;
     }
-    if (b == 92) {
+    if b == 92 {
       i = __json_escape_end(s, i + 1);
-    } else if (b < 32) {
+    } else if b < 32 {
       return -1 - i;
     } else {
       i = __scan_set(s, i, JSON_STRING_STOPS);
     }
-    if (i < 0) {
+    if i < 0 {
       return i;
     }
   }
@@ -1391,19 +1391,19 @@ function __json_short_escape(esc: i32): u8 {
 
 function __json_escape_end(s: string, i: i32): i32 {
   let esc = __json_byte(s, i);
-  if (__json_short_escape(esc) != 0u8) {
+  if __json_short_escape(esc) != 0u8 {
     return i + 1;
   }
-  if (esc != 117) {
+  if esc != 117 {
     return -1 - i;
   }
   let h = i + 1;
-  if (h + 4 > s.len()) {
+  if h + 4 > s.len() {
     return -1 - h;
   }
   let k = 0;
-  while (k < 4) {
-    if (__json_hex_value(s[h + k]) < 0) {
+  while k < 4 {
+    if __json_hex_value(s[h + k]) < 0 {
       return -1 - (h + k);
     }
     k += 1;
@@ -1412,16 +1412,16 @@ function __json_escape_end(s: string, i: i32): i32 {
 }
 
 function __json_t_scalar(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i32) {
-  if (b == 34) {
+  if b == 34 {
     return __json_t_string(s, i, tape);
   }
-  if (b == 45 || b >= 48 && b <= 57) {
+  if b == 45 || b >= 48 && b <= 57 {
     let (end, whole) = __json_number_end(s, i, b);
-    if (end < 0) {
+    if end < 0 {
       return (tape, end);
     }
     let flag = 0;
-    if (whole) {
+    if whole {
       flag = 1;
     }
     return (__json_t_node(tape, JSON_T_NUMBER, flag, i, end), end);
@@ -1431,50 +1431,50 @@ function __json_t_scalar(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i3
 
 function __json_t_string(s: string, i: i32, own tape: u64[]): (u64[], i32) {
   let plain = __scan_set(s, i + 1, JSON_STRING_STOPS);
-  if (plain < s.len() && s[plain] == 34) {
+  if plain < s.len() && s[plain] == 34 {
     return (__json_t_node(tape, JSON_T_STRING, 0, i + 1, plain), plain + 1);
   }
   let end = __json_string_end(s, plain);
-  if (end < 0) {
+  if end < 0 {
     return (tape, end);
   }
   return (__json_t_node(tape, JSON_T_STRING, 1, i + 1, end - 1), end);
 }
 
 function __json_t_literal(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i32) {
-  if (b == 110 && __json_word(s, i, "null")) {
+  if b == 110 && __json_word(s, i, "null") {
     return (__json_t_node(tape, JSON_T_NULL, 0, 0, 0), i + 4);
   }
-  if (b == 116 && __json_word(s, i, "true")) {
+  if b == 116 && __json_word(s, i, "true") {
     return (__json_t_node(tape, JSON_T_TRUE, 0, 0, 0), i + 4);
   }
-  if (b == 102 && __json_word(s, i, "false")) {
+  if b == 102 && __json_word(s, i, "false") {
     return (__json_t_node(tape, JSON_T_FALSE, 0, 0, 0), i + 5);
   }
   return (tape, -1 - i);
 }
 
 function __json_t_key(s: string, i: i32, own tape: u64[]): (u64[], i32) {
-  if (__json_byte(s, i) != 34) {
+  if __json_byte(s, i) != 34 {
     return (tape, -1 - i);
   }
   let (t, end) = __json_t_string(s, i, tape);
-  if (end < 0) {
+  if end < 0 {
     return (t, end);
   }
   // Check the adjacent colon and the single-whitespace case before a run scan.
   let b = __json_byte(s, end);
-  if (b == 58) {
+  if b == 58 {
     return (t, end + 1);
   }
-  if (!__json_is_ws(b)) {
+  if !__json_is_ws(b) {
     return (t, -1 - end);
   }
-  if (__json_byte(s, end + 1) == 58) {
+  if __json_byte(s, end + 1) == 58 {
     return (t, end + 2);
   }
   let k = __scan_set(s, end + 1, JSON_NOT_WS);
-  if (__json_byte(s, k) != 58) {
+  if __json_byte(s, k) != 58 {
     return (t, -1 - k);
   }
   return (t, k + 1);
@@ -1491,13 +1491,13 @@ function __json_t_kind(tape: u64[], node: i32): i32 {
 <<32 function __json_t_value(s: string, i: i32, own tape: u64[], depth: i32): (u64[], i32)>>=
 function __json_t_value(s: string, i: i32, own tape: u64[], depth: i32): (u64[], i32) {
   let b = __json_byte(s, i);
-  if (b != 91 && b != 123) {
+  if b != 91 && b != 123 {
     return __json_t_scalar(s, i, b, tape);
   }
-  if (depth >= 128) {
+  if depth >= 128 {
     return (tape, -1 - i);
   }
-  if (b == 91) {
+  if b == 91 {
     return __json_t_array(s, i, tape, depth + 1);
   }
   return __json_t_object(s, i, tape, depth + 1);
@@ -1508,24 +1508,24 @@ function __json_t_array(s: string, start: i32, own tape: u64[], depth: i32): (u6
   tape = __json_t_node(tape, JSON_T_ARRAY, 0, 0, 0);
   let i = __json_ws(s, start + 1);
   let count = 0;
-  if (__json_byte(s, i) == 93) {
+  if __json_byte(s, i) == 93 {
     return (__json_t_close(tape, node, JSON_T_ARRAY, 0), i + 1);
   }
-  while (true) {
+  while true {
     let (t, end) = __json_t_value(s, i, tape, depth);
     tape = t;
-    if (end < 0) {
+    if end < 0 {
       return (tape, end);
     }
     count += 1;
     i = end;
-    if (__json_byte(s, i) != 44) {
+    if __json_byte(s, i) != 44 {
       i = __json_ws(s, end);
       let b = __json_byte(s, i);
-      if (b == 93) {
+      if b == 93 {
         return (__json_t_close(tape, node, JSON_T_ARRAY, count), i + 1);
       }
-      if (b != 44) {
+      if b != 44 {
         return (tape, -1 - i);
       }
     }
@@ -1538,29 +1538,29 @@ function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u
   tape = __json_t_node(tape, JSON_T_OBJECT, 0, 0, 0);
   let i = __json_ws(s, start + 1);
   let count = 0;
-  if (__json_byte(s, i) == 125) {
+  if __json_byte(s, i) == 125 {
     return (__json_t_close(tape, node, JSON_T_OBJECT, 0), i + 1);
   }
-  while (true) {
+  while true {
     let (t, at) = __json_t_key(s, i, tape);
     tape = t;
-    if (at < 0) {
+    if at < 0 {
       return (tape, at);
     }
     let (t2, end) = __json_t_value(s, __json_ws(s, at), tape, depth);
     tape = t2;
-    if (end < 0) {
+    if end < 0 {
       return (tape, end);
     }
     count += 1;
     i = end;
-    if (__json_byte(s, i) != 44) {
+    if __json_byte(s, i) != 44 {
       i = __json_ws(s, end);
       let b = __json_byte(s, i);
-      if (b == 125) {
+      if b == 125 {
         return (__json_t_close(tape, node, JSON_T_OBJECT, count), i + 1);
       }
-      if (b != 44) {
+      if b != 44 {
         return (tape, -1 - i);
       }
     }
@@ -1583,14 +1583,14 @@ pub function parse_document_with_depth(s: string, depth: i32): Result[Document, 
   let empty: u64[] = [];
   let (tape, end) = __json_t_value(s, __json_ws(s, 0), empty, __json_start_depth(depth));
   let fail = -1 - end;
-  if (end >= 0) {
+  if end >= 0 {
     fail = __json_ws(s, end);
-    if (fail == s.len()) {
+    if fail == s.len() {
       return Ok(Document { text: s, tape: tape });
     }
   }
   let (ln, cl) = __json_line_col(s, fail);
-  if (end >= 0) {
+  if end >= 0 {
     return Err(JsonError { message: "trailing content after the top-level value", offset: fail, line: ln, col: cl });
   }
   return Err(JsonError { message: __json_message(s, fail), offset: fail, line: ln, col: cl });
@@ -1615,7 +1615,7 @@ function __json_t_flag(d: Document, n: i32): bool {
 
 function __json_t_after(d: Document, n: i32): i32 {
   let k = __json_t_kind(d.tape, n);
-  if (k == JSON_T_ARRAY || k == JSON_T_OBJECT) {
+  if k == JSON_T_ARRAY || k == JSON_T_OBJECT {
     return __json_t_a(d, n);
   }
   return n + 1;
@@ -1657,14 +1657,14 @@ pub function (d: Document) is_object(n: i32): bool {
 
 pub function (d: Document) len(n: i32): i32 {
   let k = __json_t_kind(d.tape, n);
-  if (k == JSON_T_ARRAY || k == JSON_T_OBJECT) {
+  if k == JSON_T_ARRAY || k == JSON_T_OBJECT {
     return __json_t_b(d, n);
   }
   return 0;
 }
 
 function __json_t_cursor(index: i32): Option[i32] {
-  if (index < 0) {
+  if index < 0 {
     return None;
   }
   return Some(index);
@@ -1679,7 +1679,7 @@ pub function (d: Document) next(parent: i32, c: i32): Option[i32] {
 }
 
 function __json_t_first(d: Document, n: i32): i32 {
-  if (d.len(n) == 0) {
+  if d.len(n) == 0 {
     return -1;
   }
   return n + 1;
@@ -1687,10 +1687,10 @@ function __json_t_first(d: Document, n: i32): i32 {
 
 function __json_t_next(d: Document, parent: i32, c: i32): i32 {
   let after = __json_t_after(d, c);
-  if (__json_t_kind(d.tape, parent) == JSON_T_OBJECT) {
+  if __json_t_kind(d.tape, parent) == JSON_T_OBJECT {
     after = __json_t_after(d, after);
   }
-  if (after >= __json_t_a(d, parent)) {
+  if after >= __json_t_a(d, parent) {
     return -1;
   }
   return after;
@@ -1701,12 +1701,12 @@ pub function (d: Document) value(key: i32): i32 {
 }
 
 pub function (d: Document) at(n: i32, k: i32): Option[i32] {
-  if (__json_t_kind(d.tape, n) != JSON_T_ARRAY || k < 0 || k >= __json_t_b(d, n)) {
+  if __json_t_kind(d.tape, n) != JSON_T_ARRAY || k < 0 || k >= __json_t_b(d, n) {
     return None;
   }
   let c = n + 1;
   let j = 0;
-  while (j < k) {
+  while j < k {
     c = __json_t_after(d, c);
     j += 1;
   }
@@ -1714,18 +1714,18 @@ pub function (d: Document) at(n: i32, k: i32): Option[i32] {
 }
 
 pub function (d: Document) get(n: i32, key: string): Option[i32] {
-  if (__json_t_kind(d.tape, n) != JSON_T_OBJECT) {
+  if __json_t_kind(d.tape, n) != JSON_T_OBJECT {
     return None;
   }
   let found = -1;
   let c = __json_t_first(d, n);
-  while (c >= 0) {
-    if (__json_t_key_is(d, c, key)) {
+  while c >= 0 {
+    if __json_t_key_is(d, c, key) {
       found = c + 1;
     }
     c = __json_t_next(d, n, c);
   }
-  if (found < 0) {
+  if found < 0 {
     return None;
   }
   return Some(found);
@@ -1737,7 +1737,7 @@ pub function (d: Document) get(n: i32, key: string): Option[i32] {
 ```fern
 <<36 function __json_t_key_is(d: Document, k: i32, key: string): bool>>=
 function __json_t_key_is(d: Document, k: i32, key: string): bool {
-  if (__json_t_flag(d, k)) {
+  if __json_t_flag(d, k) {
     return __json_t_decode(d, k) == key;
   }
   let a = __json_t_a(d, k);
@@ -1750,7 +1750,7 @@ function __json_t_slice(d: Document, n: i32): string {
 }
 
 function __json_t_text(d: Document, n: i32): string {
-  if (__json_t_flag(d, n)) {
+  if __json_t_flag(d, n) {
     return __json_t_decode(d, n);
   }
   return __json_t_slice(d, n);
@@ -1767,38 +1767,38 @@ function __json_t_decode(d: Document, n: i32): string {
 <<37 pub function (d: Document) as_bool(n: i32): Option[bool]>>=
 pub function (d: Document) as_bool(n: i32): Option[bool] {
   let k = __json_t_kind(d.tape, n);
-  if (k == JSON_T_TRUE) {
+  if k == JSON_T_TRUE {
     return Some(true);
   }
-  if (k == JSON_T_FALSE) {
+  if k == JSON_T_FALSE {
     return Some(false);
   }
   return None;
 }
 
 pub function (d: Document) as_string(n: i32): Option[string] {
-  if (__json_t_kind(d.tape, n) != JSON_T_STRING) {
+  if __json_t_kind(d.tape, n) != JSON_T_STRING {
     return None;
   }
   return Some(__json_t_text(d, n));
 }
 
 pub function (d: Document) number_text(n: i32): Option[string] {
-  if (__json_t_kind(d.tape, n) != JSON_T_NUMBER) {
+  if __json_t_kind(d.tape, n) != JSON_T_NUMBER {
     return None;
   }
   return Some(__json_t_slice(d, n));
 }
 
 pub function (d: Document) as_f64(n: i32): Option[f64] {
-  if (__json_t_kind(d.tape, n) != JSON_T_NUMBER) {
+  if __json_t_kind(d.tape, n) != JSON_T_NUMBER {
     return None;
   }
   return f64.from_text(slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n))).ok();
 }
 
 pub function (d: Document) as_i64(n: i32): Option[i64] {
-  if (__json_t_kind(d.tape, n) != JSON_T_NUMBER || !__json_t_flag(d, n)) {
+  if __json_t_kind(d.tape, n) != JSON_T_NUMBER || !__json_t_flag(d, n) {
     return None;
   }
   return __json_range_i64(d.text, __json_t_a(d, n), __json_t_b(d, n));
@@ -1806,19 +1806,19 @@ pub function (d: Document) as_i64(n: i32): Option[i64] {
 
 pub function (d: Document) to_value(n: i32): JsonValue {
   let k = __json_t_kind(d.tape, n);
-  if (k == JSON_T_NULL) {
+  if k == JSON_T_NULL {
     return JNull;
   }
-  if (k == JSON_T_TRUE || k == JSON_T_FALSE) {
+  if k == JSON_T_TRUE || k == JSON_T_FALSE {
     return JBool(k == JSON_T_TRUE);
   }
-  if (k == JSON_T_NUMBER) {
+  if k == JSON_T_NUMBER {
     return JNumber(__json_t_slice(d, n));
   }
-  if (k == JSON_T_STRING) {
+  if k == JSON_T_STRING {
     return JString(__json_t_text(d, n));
   }
-  if (k == JSON_T_ARRAY) {
+  if k == JSON_T_ARRAY {
     return JArray(__json_t_elements(d, n));
   }
   return JObject(__json_t_members(d, n));
@@ -1832,7 +1832,7 @@ pub function (d: Document) to_value(n: i32): JsonValue {
 function __json_t_elements(d: Document, n: i32): JsonValue[] {
   let arr: JsonValue[] = [];
   let c = __json_t_first(d, n);
-  while (c >= 0) {
+  while c >= 0 {
     arr = arr.append(d.to_value(c));
     c = __json_t_next(d, n, c);
   }
@@ -1843,7 +1843,7 @@ function __json_t_members(d: Document, n: i32): JsonObject {
   let keys: string[] = [];
   let values: JsonValue[] = [];
   let c = __json_t_first(d, n);
-  while (c >= 0) {
+  while c >= 0 {
     keys = keys.append(__json_t_text(d, c));
     values = values.append(d.to_value(c + 1));
     c = __json_t_next(d, n, c);
@@ -1858,7 +1858,7 @@ function __json_t_members(d: Document, n: i32): JsonObject {
 <<39 pub function get[T: FromJson](obj: JsonValue, key: string): Option[T]>>=
 // The member of obj that key names, or None when obj is not an object.
 function __json_member(obj: JsonValue, key: string): Option[JsonValue] {
-  match (obj) {
+  match obj {
     JObject(m) => {
       return m.get(key);
     },
@@ -1871,7 +1871,7 @@ function __json_member(obj: JsonValue, key: string): Option[JsonValue] {
 // The member of obj that key names, decoded as T. A member that is
 // missing or that T cannot decode gives None.
 pub function get[T: FromJson](obj: JsonValue, key: string): Option[T] {
-  match (__json_member(obj, key)) {
+  match __json_member(obj, key) {
     Some(v) => {
       return T.from_json_value(v).ok();
     },
@@ -1891,30 +1891,30 @@ pub function get[T: FromJson](obj: JsonValue, key: string): Option[T] {
 function __json_range_i64(s: string, start: i32, end: i32): Option[i64] {
   let i = start;
   let neg = i < end && s[i] == 45;
-  if (neg) {
+  if neg {
     i += 1;
   }
-  if (i >= end) {
+  if i >= end {
     return None;
   }
   let acc: i64 = 0;
   let floor: i64 = -922337203685477580;
-  while (i < end) {
+  while i < end {
     let b = s[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return None;
     }
     let digit = (b - 48) as i64;
-    if (acc < floor || acc == floor && digit > 8) {
+    if acc < floor || acc == floor && digit > 8 {
       return None;
     }
     acc = acc * 10 - digit;
     i += 1;
   }
-  if (neg) {
+  if neg {
     return Some(acc);
   }
-  if (acc == -9223372036854775807 - 1) {
+  if acc == -9223372036854775807 - 1 {
     return None;
   }
   return Some(-acc);
@@ -1926,9 +1926,9 @@ function __json_range_i64(s: string, start: i32, end: i32): Option[i64] {
 ```fern
 <<43 pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]]>>=
 pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]] {
-  match (__json_member(obj, key)) {
+  match __json_member(obj, key) {
     Some(v) => {
-      match (v) {
+      match v {
         JArray(arr) => {
           return Some(arr);
         },
@@ -1944,9 +1944,9 @@ pub function get_array(obj: JsonValue, key: string): Option[JsonValue[]] {
 }
 
 pub function get_object(obj: JsonValue, key: string): Option[JsonValue] {
-  match (__json_member(obj, key)) {
+  match __json_member(obj, key) {
     Some(v) => {
-      match (v) {
+      match v {
         JObject(_) => {
           return Some(v);
         },
@@ -1970,27 +1970,27 @@ function __json_ptr_unescape(tok: string): string {
   let n = tok.len();
   let has = false;
   let i = 0;
-  while (i < n) {
-    if (tok[i] == 126) {
+  while i < n {
+    if tok[i] == 126 {
       has = true;
       i = n;
     } else {
       i += 1;
     }
   }
-  if (!has) {
+  if !has {
     return tok;
   }
   let out: u8[] = [];
   i = 0;
-  while (i < n) {
+  while i < n {
     let c = tok[i] as i32;
-    if (c == 126 && i + 1 < n) {
+    if c == 126 && i + 1 < n {
       let d = tok[i + 1] as i32;
-      if (d == 49) {
+      if d == 49 {
         out = out.append(47 as u8);
         i += 2;
-      } else if (d == 48) {
+      } else if d == 48 {
         out = out.append(126 as u8);
         i += 2;
       } else {
@@ -2009,21 +2009,21 @@ function __json_ptr_unescape(tok: string): string {
 
 function __json_ptr_index(tok: string): i32 {
   let n = tok.len();
-  if (n == 0) {
+  if n == 0 {
     return -1;
   }
-  if (tok[0] == 48 && n > 1) {
+  if tok[0] == 48 && n > 1 {
     return -1;
   }
   let acc: i64 = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let b = tok[i] as i32;
-    if (b < 48 || b > 57) {
+    if b < 48 || b > 57 {
       return -1;
     }
     acc = acc * 10 + (b - 48) as i64;
-    if (acc > 2147483647) {
+    if acc > 2147483647 {
       return -1;
     }
     i += 1;
@@ -2038,23 +2038,23 @@ function __json_ptr_index(tok: string): i32 {
 <<45 pub function pointer(doc: JsonValue, path: string): Option[JsonValue]>>=
 pub function pointer(doc: JsonValue, path: string): Option[JsonValue] {
   let n = path.len();
-  if (n == 0) {
+  if n == 0 {
     return Some(doc);
   }
-  if (path[0] != 47) {
+  if path[0] != 47 {
     return None;
   }
   let cur = doc;
   let i = 1;
-  while (i <= n) {
+  while i <= n {
     let j = i;
-    while (j < n && path[j] != 47) {
+    while j < n && path[j] != 47 {
       j += 1;
     }
     let tok = __json_ptr_unescape(slice_unchecked(path, i, j));
-    match (cur) {
+    match cur {
       JObject(m) => {
-        match (m.get(tok)) {
+        match m.get(tok) {
           Some(v) => {
             cur = v;
           },
@@ -2065,7 +2065,7 @@ pub function pointer(doc: JsonValue, path: string): Option[JsonValue] {
       },
       JArray(arr) => {
         let idx = __json_ptr_index(tok);
-        if (idx < 0 || idx >= arr.len()) {
+        if idx < 0 || idx >= arr.len() {
           return None;
         }
         cur = arr[idx];
@@ -2080,7 +2080,7 @@ pub function pointer(doc: JsonValue, path: string): Option[JsonValue] {
 }
 
 pub function is_null(v: JsonValue): bool {
-  match (v) {
+  match v {
     JNull => {
       return true;
     },
@@ -2125,7 +2125,7 @@ impl Json for u64 {
 
 impl Json for bool {
   function (self: bool) to_json(): string {
-    if (self) {
+    if self {
       return "true";
     }
     return "false";
@@ -2160,14 +2160,14 @@ impl[T: Json] Json for T[] {
     let out: u8[] = [];
     out = out.append(91 as u8);
     let i = 0;
-    while (i < self.len()) {
-      if (i > 0) {
+    while i < self.len() {
+      if i > 0 {
         out = out.append(44 as u8);
       }
       let e = self[i].to_json();
       let el = e.len();
       let k = 0;
-      while (k < el) {
+      while k < el {
         out = out.append(e[k] as u8);
         k += 1;
       }
@@ -2190,7 +2190,7 @@ An absent value encodes as JSON null. A present value uses the codec of its elem
 // An absent value maps to JSON null. Present values keep their own codec.
 impl[T: Json] Json for Option[T] {
   function (self: Option[T]) to_json(): string {
-    match (self) {
+    match self {
       Some(inner) => {
         return inner.to_json();
       },
@@ -2216,7 +2216,7 @@ pub trait FromJson {
 ```fern
 <<49 pub function kind(v: JsonValue): string>>=
 pub function kind(v: JsonValue): string {
-  match (v) {
+  match v {
     JNull => {
       return "null";
     },
@@ -2245,9 +2245,9 @@ pub function kind(v: JsonValue): string {
 <<50 impl FromJson for i32>>=
 impl FromJson for i32 {
   function from_json_value(v: JsonValue): Result[i32, JsonError] {
-    match (v) {
+    match v {
       JNumber(s) => {
-        match (i32.from_text(s)) {
+        match i32.from_text(s) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2265,9 +2265,9 @@ impl FromJson for i32 {
 
 impl FromJson for i64 {
   function from_json_value(v: JsonValue): Result[i64, JsonError] {
-    match (v) {
+    match v {
       JNumber(s) => {
-        match (i64.from_text(s)) {
+        match i64.from_text(s) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2285,9 +2285,9 @@ impl FromJson for i64 {
 
 impl FromJson for u32 {
   function from_json_value(v: JsonValue): Result[u32, JsonError] {
-    match (v) {
+    match v {
       JNumber(s) => {
-        match (u32.from_text(s)) {
+        match u32.from_text(s) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2305,9 +2305,9 @@ impl FromJson for u32 {
 
 impl FromJson for u64 {
   function from_json_value(v: JsonValue): Result[u64, JsonError] {
-    match (v) {
+    match v {
       JNumber(s) => {
-        match (u64.from_text(s)) {
+        match u64.from_text(s) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2325,9 +2325,9 @@ impl FromJson for u64 {
 
 impl FromJson for f64 {
   function from_json_value(v: JsonValue): Result[f64, JsonError] {
-    match (v) {
+    match v {
       JNumber(s) => {
-        match (f64.from_text(s)) {
+        match f64.from_text(s) {
           Ok(f) => {
             return Ok(f);
           },
@@ -2345,9 +2345,9 @@ impl FromJson for f64 {
 
 impl FromJson for f32 {
   function from_json_value(v: JsonValue): Result[f32, JsonError] {
-    match (v) {
+    match v {
       JNumber(s) => {
-        match (f32.from_text(s)) {
+        match f32.from_text(s) {
           Ok(f) => {
             return Ok(f);
           },
@@ -2370,7 +2370,7 @@ impl FromJson for f32 {
 <<51 impl FromJson for bool>>=
 impl FromJson for bool {
   function from_json_value(v: JsonValue): Result[bool, JsonError] {
-    match (v) {
+    match v {
       JBool(b) => {
         return Ok(b);
       },
@@ -2389,7 +2389,7 @@ impl FromJson for JsonValue {
 
 impl FromJson for string {
   function from_json_value(v: JsonValue): Result[string, JsonError] {
-    match (v) {
+    match v {
       JString(s) => {
         return Ok(s);
       },
@@ -2412,7 +2412,7 @@ pub function decode[T: FromJson](text: string): Result[T, JsonError] {
 // decode_with_depth is decode with a lower depth limit. The rule for depth is
 // that of parse_with_depth.
 pub function decode_with_depth[T: FromJson](text: string, depth: i32): Result[T, JsonError] {
-  match (parse_with_depth(text, depth)) {
+  match parse_with_depth(text, depth) {
     Ok(v) => {
       return T.from_json_value(v);
     },
@@ -2427,12 +2427,12 @@ pub(package) function from_json_elem[T: FromJson](v: JsonValue): Result[T, JsonE
 }
 
 pub(package) function from_json_array[T: FromJson](v: JsonValue): Result[T[], JsonError] {
-  match (v) {
+  match v {
     JArray(xs) => {
       let out: T[] = [];
       let i = 0;
-      while (i < xs.len()) {
-        match (T.from_json_value(xs[i])) {
+      while i < xs.len() {
+        match T.from_json_value(xs[i]) {
           Ok(x) => {
             out = out.append(x);
           },
@@ -2451,12 +2451,12 @@ pub(package) function from_json_array[T: FromJson](v: JsonValue): Result[T[], Js
 }
 
 pub(package) function from_json_option[T: FromJson](v: Option[JsonValue]): Result[Option[T], JsonError] {
-  match (v) {
+  match v {
     Some(jv) => {
       if let JNull = jv {
         return Ok(None);
       }
-      match (T.from_json_value(jv)) {
+      match T.from_json_value(jv) {
         Ok(x) => {
           return Ok(Some(x));
         },
@@ -2472,9 +2472,9 @@ pub(package) function from_json_option[T: FromJson](v: Option[JsonValue]): Resul
 }
 
 pub(package) function from_json_field(v: JsonValue, name: string): Result[JsonValue, JsonError] {
-  match (v) {
+  match v {
     JObject(m) => {
-      match (m.get(name)) {
+      match m.get(name) {
         Some(fv) => {
           return Ok(fv);
         },
@@ -2490,11 +2490,11 @@ pub(package) function from_json_field(v: JsonValue, name: string): Result[JsonVa
 }
 
 pub(package) function from_json_optional_field(v: JsonValue, name: string): Result[Option[JsonValue], JsonError] {
-  match (v) {
+  match v {
     JObject(m) => {
-      match (m.get(name)) {
+      match m.get(name) {
         Some(fv) => {
-          match (fv) {
+          match fv {
             JNull => {
               return Ok(None);
             },
@@ -2523,12 +2523,12 @@ pub(package) function from_json_index(i: i32, why: JsonError): JsonError {
 }
 
 pub(package) function from_json_variant(v: JsonValue): Result[string, JsonError] {
-  match (v) {
+  match v {
     JString(s) => {
       return Ok(s);
     },
     JObject(m) => {
-      if (m.len() != 1) {
+      if m.len() != 1 {
         return Err(error("expected an object with one key, got " + m.len().to_string()));
       }
       return Ok(m.names[0]);
@@ -2545,9 +2545,9 @@ pub(package) function from_json_variant(v: JsonValue): Result[string, JsonError]
 ```fern
 <<53 pub(package) function from_json_payload(v: JsonValue): JsonValue>>=
 pub(package) function from_json_payload(v: JsonValue): JsonValue {
-  match (v) {
+  match v {
     JObject(m) => {
-      if (m.len() == 1) {
+      if m.len() == 1 {
         return m.items[0];
       }
     },
@@ -2565,12 +2565,12 @@ pub(package) function from_json_unknown_variant(name: string): JsonError {
 }
 
 pub(package) function from_json_item(p: JsonValue, i: i32, n: i32): Result[JsonValue, JsonError] {
-  if (n == 1) {
+  if n == 1 {
     return Ok(p);
   }
-  match (p) {
+  match p {
     JArray(xs) => {
-      if (xs.len() != n) {
+      if xs.len() != n {
         return Err(error("expected an array of " + n.to_string() + ", got " + xs.len().to_string()));
       }
       return Ok(xs[i]);
@@ -2582,9 +2582,9 @@ pub(package) function from_json_item(p: JsonValue, i: i32, n: i32): Result[JsonV
 }
 
 pub(package) function from_json_optional_item(p: JsonValue, i: i32, n: i32): Result[Option[JsonValue], JsonError] {
-  match (from_json_item(p, i, n)) {
+  match from_json_item(p, i, n) {
     Ok(x) => {
-      match (x) {
+      match x {
         JNull => {
           return Ok(None);
         },
@@ -2614,10 +2614,10 @@ pub function parse(s: string): Result[JsonValue, JsonError] {
 
 // The parsers count from this value up to 128, so a lower limit costs nothing.
 function __json_start_depth(depth: i32): i32 {
-  if (depth < 0) {
+  if depth < 0 {
     return 128;
   }
-  if (depth > 128) {
+  if depth > 128 {
     return 0;
   }
   return 128 - depth;
@@ -2631,7 +2631,7 @@ pub function parse_with_depth(s: string, depth: i32): Result[JsonValue, JsonErro
   let at = cell_new(0);
   let v = __json_p_value(s, 0, at, __json_start_depth(depth));
   let end = at.get();
-  if (end < 0) {
+  if end < 0 {
     let off = -1 - end;
     let (ln, cl) = __json_line_col(s, off);
     return Err(JsonError {
@@ -2642,7 +2642,7 @@ pub function parse_with_depth(s: string, depth: i32): Result[JsonValue, JsonErro
     });
   }
   end = __json_ws(s, end);
-  if (end < s.len()) {
+  if end < s.len() {
     let (ln2, cl2) = __json_line_col(s, end);
     return Err(JsonError {
       message: "trailing content after the top-level value",
@@ -2662,7 +2662,7 @@ pub function parse_at(s: string, start: i32): Result[(JsonValue, i32), JsonError
   let at = cell_new(start);
   let v = __json_p_value(s, start, at, 0);
   let end = at.get();
-  if (end < 0) {
+  if end < 0 {
     let off = -1 - end;
     let (ln, cl) = __json_line_col(s, off);
     return Err(JsonError {
@@ -2691,7 +2691,7 @@ pub function decode_array[T: FromJson](text: string): Result[T[], JsonError] {
 // decode_array_with_depth is decode_array with a lower depth limit. The rule
 // for depth is that of parse_with_depth.
 pub function decode_array_with_depth[T: FromJson](text: string, depth: i32): Result[T[], JsonError] {
-  match (parse_with_depth(text, depth)) {
+  match parse_with_depth(text, depth) {
     Ok(v) => {
       return from_json_array[T](v);
     },
@@ -2703,12 +2703,12 @@ pub function decode_array_with_depth[T: FromJson](text: string, depth: i32): Res
 
 impl[T: FromJson] FromJson for Option[T] {
   function from_json_value(v: JsonValue): Result[Self, JsonError] {
-    match (v) {
+    match v {
       JNull => {
         return Ok(None);
       },
       _ => {
-        match (T.from_json_value(v)) {
+        match T.from_json_value(v) {
           Ok(value) => {
             return Ok(Some(value));
           },
@@ -2730,12 +2730,12 @@ Two values are equal when they have the same kind and equal contents. Numbers co
 <<cmp impls>>=
 impl cmp.Eq for JsonValue {
   function (self: JsonValue) eq(other: JsonValue): bool {
-    match (self) {
+    match self {
       JNull => {
         return is_null(other);
       },
       JBool(a) => {
-        match (other) {
+        match other {
           JBool(b) => {
             return a == b;
           },
@@ -2745,7 +2745,7 @@ impl cmp.Eq for JsonValue {
         }
       },
       JNumber(a) => {
-        match (other) {
+        match other {
           JNumber(b) => {
             return a == b;
           },
@@ -2755,7 +2755,7 @@ impl cmp.Eq for JsonValue {
         }
       },
       JString(a) => {
-        match (other) {
+        match other {
           JString(b) => {
             return a == b;
           },
@@ -2765,7 +2765,7 @@ impl cmp.Eq for JsonValue {
         }
       },
       JArray(xs) => {
-        match (other) {
+        match other {
           JArray(ys) => {
             return xs == ys;
           },
@@ -2775,7 +2775,7 @@ impl cmp.Eq for JsonValue {
         }
       },
       JObject(a) => {
-        match (other) {
+        match other {
           JObject(b) => {
             return a == b;
           },
@@ -2790,14 +2790,14 @@ impl cmp.Eq for JsonValue {
 
 impl cmp.Eq for JsonObject {
   function (self: JsonObject) eq(other: JsonObject): bool {
-    if (self.len() != other.len()) {
+    if self.len() != other.len() {
       return false;
     }
     let i = 0;
-    while (i < self.names.len()) {
-      match (other.get(self.names[i])) {
+    while i < self.names.len() {
+      match other.get(self.names[i]) {
         Some(v) => {
-          if (v != self.items[i]) {
+          if v != self.items[i] {
             return false;
           }
         },
@@ -2813,12 +2813,12 @@ impl cmp.Eq for JsonObject {
 
 impl cmp.Hash for JsonValue {
   function (self: JsonValue) hash(): i32 {
-    match (self) {
+    match self {
       JNull => {
         return 1;
       },
       JBool(b) => {
-        if (b) {
+        if b {
           return 3;
         }
         return 2;
@@ -2832,7 +2832,7 @@ impl cmp.Hash for JsonValue {
       JArray(xs) => {
         let h = 11;
         let i = 0;
-        while (i < xs.len()) {
+        while i < xs.len() {
           h = h * 31 + xs[i].hash();
           i += 1;
         }
@@ -2872,15 +2872,15 @@ impl cmp.Display for JsonObject {
 pub function (s: string) is_json_like(): bool {
   let t = s.trim();
   let n = t.len();
-  if (n < 2) {
+  if n < 2 {
     return false;
   }
   let first = t[0] as i32;
   let last = t[n - 1] as i32;
-  if (first == 123 && last == 125) {
+  if first == 123 && last == 125 {
     return true;
   }
-  if (first == 91 && last == 93) {
+  if first == 91 && last == 93 {
     return true;
   }
   return false;

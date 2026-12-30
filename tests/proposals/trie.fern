@@ -18,13 +18,13 @@ function new_trie(): Trie {
 function edge_of(n: Node, b: i32): i32 {
   let lo = 0;
   let hi = n.labels.len() - 1;
-  while (lo <= hi) {
+  while lo <= hi {
     let mid: i32 = (lo + hi) / 2;
     let v = n.labels[mid];
-    if (v == b) {
+    if v == b {
       return n.kids[mid];
     }
-    if (v < b) {
+    if v < b {
       lo = mid + 1;
     } else {
       hi = mid - 1;
@@ -38,8 +38,8 @@ function with_edge(n: Node, b: i32, target: i32): Node {
   let kids: i32[] = [];
   let placed = false;
   let i = 0;
-  while (i < n.labels.len()) {
-    if (!placed && n.labels[i] > b) {
+  while i < n.labels.len() {
+    if !placed && n.labels[i] > b {
       labels = labels.append(b);
       kids = kids.append(target);
       placed = true;
@@ -48,7 +48,7 @@ function with_edge(n: Node, b: i32, target: i32): Node {
     kids = kids.append(n.kids[i]);
     i += 1;
   }
-  if (!placed) {
+  if !placed {
     labels = labels.append(b);
     kids = kids.append(target);
   }
@@ -56,7 +56,7 @@ function with_edge(n: Node, b: i32, target: i32): Node {
 }
 
 function insert(t: Trie, w: string): Trie {
-  if (contains(t, w)) {
+  if contains(t, w) {
     return t;
   }
 
@@ -64,10 +64,10 @@ function insert(t: Trie, w: string): Trie {
   let path: i32[] = [0];
   let cur = 0;
   let i = 0;
-  while (i < w.len()) {
+  while i < w.len() {
     let b = w[i] as i32;
     let nxt = edge_of(nodes[cur], b);
-    if (nxt < 0) {
+    if nxt < 0 {
       nxt = nodes.len();
       nodes = nodes.append(empty_node());
       nodes = nodes.with(cur, with_edge(nodes[cur], b, nxt));
@@ -85,7 +85,7 @@ function insert(t: Trie, w: string): Trie {
   });
 
   let p = 0;
-  while (p < path.len()) {
+  while p < path.len() {
     let at = path[p];
     nodes = nodes.with(at, Node {
       labels: nodes[at].labels,
@@ -101,9 +101,9 @@ function insert(t: Trie, w: string): Trie {
 function node_for(t: Trie, p: string): i32 {
   let cur = 0;
   let i = 0;
-  while (i < p.len()) {
+  while i < p.len() {
     let nxt = edge_of(t.nodes[cur], p[i] as i32);
-    if (nxt < 0) {
+    if nxt < 0 {
       return -1;
     }
     cur = nxt;
@@ -114,7 +114,7 @@ function node_for(t: Trie, p: string): i32 {
 
 function contains(t: Trie, w: string): bool {
   let at = node_for(t, w);
-  if (at < 0) {
+  if at < 0 {
     return false;
   }
   return t.nodes[at].terminal;
@@ -126,7 +126,7 @@ function has_prefix(t: Trie, p: string): bool {
 
 function count_prefix(t: Trie, p: string): i32 {
   let at = node_for(t, p);
-  if (at < 0) {
+  if at < 0 {
     return 0;
   }
   return t.nodes[at].count;
@@ -138,11 +138,11 @@ function size(t: Trie): i32 {
 
 function collect(t: Trie, at: i32, prefix: string, out_in: string[]): string[] {
   let out = out_in;
-  if (t.nodes[at].terminal) {
+  if t.nodes[at].terminal {
     out = out.append(prefix);
   }
   let i = 0;
-  while (i < t.nodes[at].labels.len()) {
+  while i < t.nodes[at].labels.len() {
     let b = t.nodes[at].labels[i];
     out = collect(t, t.nodes[at].kids[i], prefix + byte_str(b), out);
     i += 1;
@@ -161,19 +161,19 @@ function keys(t: Trie): string[] {
 
 function keys_with_prefix(t: Trie, p: string): string[] {
   let at = node_for(t, p);
-  if (at < 0) {
+  if at < 0 {
     return [];
   }
   return collect(t, at, p, []);
 }
 
 function lcp(t: Trie): string {
-  if (size(t) == 0) {
+  if size(t) == 0 {
     return "";
   }
   let out = "";
   let cur = 0;
-  while (!t.nodes[cur].terminal && t.nodes[cur].labels.len() == 1) {
+  while !t.nodes[cur].terminal && t.nodes[cur].labels.len() == 1 {
     out += byte_str(t.nodes[cur].labels[0]);
     cur = t.nodes[cur].kids[0];
   }
@@ -183,22 +183,22 @@ function lcp(t: Trie): string {
 function longest_prefix_of(t: Trie, q: string): Option[string] {
   let best = -1;
   let cur = 0;
-  if (t.nodes[0].terminal) {
+  if t.nodes[0].terminal {
     best = 0;
   }
   let i = 0;
-  while (i < q.len()) {
+  while i < q.len() {
     let nxt = edge_of(t.nodes[cur], q[i] as i32);
-    if (nxt < 0) {
+    if nxt < 0 {
       break;
     }
     cur = nxt;
-    if (t.nodes[cur].terminal) {
+    if t.nodes[cur].terminal {
       best = i + 1;
     }
     i += 1;
   }
-  if (best < 0) {
+  if best < 0 {
     return None;
   }
   return Some(q.take(best).to_owned());
@@ -206,8 +206,8 @@ function longest_prefix_of(t: Trie, q: string): Option[string] {
 
 function bf_contains(words: string[], w: string): bool {
   let i = 0;
-  while (i < words.len()) {
-    if (words[i] == w) {
+  while i < words.len() {
+    if words[i] == w {
       return true;
     }
     i += 1;
@@ -219,8 +219,8 @@ function bf_count_prefix(words: string[], p: string): i32 {
   let seen: string[] = [];
   let n = 0;
   let i = 0;
-  while (i < words.len()) {
-    if (words[i].starts_with(p) && !bf_contains(seen, words[i])) {
+  while i < words.len() {
+    if words[i].starts_with(p) && !bf_contains(seen, words[i]) {
       seen = seen.append(words[i]);
       n += 1;
     }
@@ -231,25 +231,25 @@ function bf_count_prefix(words: string[], p: string): i32 {
 
 function str_cmp(a: string, b: string): i32 {
   let n = a.len();
-  if (b.len() < n) {
+  if b.len() < n {
     n = b.len();
   }
   let i = 0;
-  while (i < n) {
+  while i < n {
     let x = a[i] as i32;
     let y = b[i] as i32;
-    if (x < y) {
+    if x < y {
       return -1;
     }
-    if (x > y) {
+    if x > y {
       return 1;
     }
     i += 1;
   }
-  if (a.len() < b.len()) {
+  if a.len() < b.len() {
     return -1;
   }
-  if (a.len() > b.len()) {
+  if a.len() > b.len() {
     return 1;
   }
   return 0;
@@ -258,21 +258,21 @@ function str_cmp(a: string, b: string): i32 {
 function bf_sorted_unique(words: string[]): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < words.len()) {
+  while i < words.len() {
     let w = words[i];
-    if (!bf_contains(out, w)) {
+    if !bf_contains(out, w) {
       let next: string[] = [];
       let placed = false;
       let j = 0;
-      while (j < out.len()) {
-        if (!placed && str_cmp(out[j], w) > 0) {
+      while j < out.len() {
+        if !placed && str_cmp(out[j], w) > 0 {
           next = next.append(w);
           placed = true;
         }
         next = next.append(out[j]);
         j += 1;
       }
-      if (!placed) {
+      if !placed {
         next = next.append(w);
       }
       out = next;
@@ -286,8 +286,8 @@ function bf_keys_with_prefix(words: string[], p: string): string[] {
   let sorted = bf_sorted_unique(words);
   let out: string[] = [];
   let i = 0;
-  while (i < sorted.len()) {
-    if (sorted[i].starts_with(p)) {
+  while i < sorted.len() {
+    if sorted[i].starts_with(p) {
       out = out.append(sorted[i]);
     }
     i += 1;
@@ -297,18 +297,18 @@ function bf_keys_with_prefix(words: string[], p: string): string[] {
 
 function bf_lcp(words: string[]): string {
   let u = bf_sorted_unique(words);
-  if (u.len() == 0) {
+  if u.len() == 0 {
     return "";
   }
   let pre = u[0];
   let i = 1;
-  while (i < u.len()) {
+  while i < u.len() {
     let n = pre.len();
-    if (u[i].len() < n) {
+    if u[i].len() < n {
       n = u[i].len();
     }
     let k = 0;
-    while (k < n && pre[k] == u[i][k]) {
+    while k < n && pre[k] == u[i][k] {
       k += 1;
     }
     pre = pre.take(k).to_owned();
@@ -320,13 +320,13 @@ function bf_lcp(words: string[]): string {
 function bf_longest_prefix_of(words: string[], q: string): Option[string] {
   let best = -1;
   let i = 0;
-  while (i < words.len()) {
-    if (q.starts_with(words[i]) && words[i].len() > best) {
+  while i < words.len() {
+    if q.starts_with(words[i]) && words[i].len() > best {
       best = words[i].len();
     }
     i += 1;
   }
-  if (best < 0) {
+  if best < 0 {
     return None;
   }
   return Some(q.take(best).to_owned());
@@ -343,7 +343,7 @@ function non_members(): string[] {
 function build(words: string[]): Trie {
   let t = new_trie();
   let i = 0;
-  while (i < words.len()) {
+  while i < words.len() {
     t = insert(t, words[i]);
     i += 1;
   }
@@ -353,11 +353,11 @@ function build(words: string[]): Trie {
 function all_prefixes(words: string[]): string[] {
   let out: string[] = [""];
   let i = 0;
-  while (i < words.len()) {
+  while i < words.len() {
     let k = 1;
-    while (k <= words[i].len()) {
+    while k <= words[i].len() {
       let p = words[i].take(k).to_owned();
-      if (!bf_contains(out, p)) {
+      if !bf_contains(out, p) {
         out = out.append(p);
       }
       k += 1;
@@ -370,8 +370,8 @@ function all_prefixes(words: string[]): string[] {
 function join(xs: string[]): string {
   let out = "";
   let i = 0;
-  while (i < xs.len()) {
-    if (i > 0) {
+  while i < xs.len() {
+    if i > 0 {
       out += ",";
     }
     out += xs[i];
@@ -385,8 +385,8 @@ function test_membership_agrees_with_a_scan(): test.TestOutcome {
   let t = build(words);
 
   let i = 0;
-  while (i < words.len()) {
-    if (!contains(t, words[i])) {
+  while i < words.len() {
+    if !contains(t, words[i]) {
       return test.fail("inserted key absent: " + words[i]);
     }
     i += 1;
@@ -394,8 +394,8 @@ function test_membership_agrees_with_a_scan(): test.TestOutcome {
 
   let qs = all_prefixes(words);
   let j = 0;
-  while (j < qs.len()) {
-    if (contains(t, qs[j]) != bf_contains(words, qs[j])) {
+  while j < qs.len() {
+    if contains(t, qs[j]) != bf_contains(words, qs[j]) {
       return test.fail("membership disagrees on \"" + qs[j] + "\": trie "
         + contains(t, qs[j]).to_string() + ", scan "
         + bf_contains(words, qs[j]).to_string());
@@ -405,8 +405,8 @@ function test_membership_agrees_with_a_scan(): test.TestOutcome {
 
   let nm = non_members();
   let k = 0;
-  while (k < nm.len()) {
-    if (contains(t, nm[k])) {
+  while k < nm.len() {
+    if contains(t, nm[k]) {
       return test.fail("non-member reads as present: \"" + nm[k] + "\"");
     }
     k += 1;
@@ -420,15 +420,15 @@ function test_prefix_queries_agree_with_a_scan(): test.TestOutcome {
   let qs = all_prefixes(words);
 
   let i = 0;
-  while (i < qs.len()) {
+  while i < qs.len() {
     let p = qs[i];
     let want = bf_count_prefix(words, p);
     let got = count_prefix(t, p);
-    if (got != want) {
+    if got != want {
       return test.fail("count_prefix(\"" + p + "\") = " + got.to_string()
         + ", scan says " + want.to_string());
     }
-    if (has_prefix(t, p) != want > 0) {
+    if has_prefix(t, p) != want > 0 {
       return test.fail("has_prefix(\"" + p + "\") = "
         + has_prefix(t, p).to_string() + ", but " + want.to_string()
         + " keys carry it");
@@ -443,10 +443,10 @@ function test_keys_come_out_sorted_and_deduped(): test.TestOutcome {
   let t = build(words);
   let got = keys(t);
   let want = bf_sorted_unique(words);
-  if (join(got) != join(want)) {
+  if join(got) != join(want) {
     return test.fail("keys() = [" + join(got) + "], want [" + join(want) + "]");
   }
-  if (got.len() != size(t)) {
+  if got.len() != size(t) {
     return test.fail("keys() has " + got.len().to_string()
       + " entries but size() says " + size(t).to_string());
   }
@@ -459,15 +459,15 @@ function test_keys_with_prefix_agrees_with_a_filter(): test.TestOutcome {
   let qs = all_prefixes(words);
 
   let i = 0;
-  while (i < qs.len()) {
+  while i < qs.len() {
     let p = qs[i];
     let got = keys_with_prefix(t, p);
     let want = bf_keys_with_prefix(words, p);
-    if (join(got) != join(want)) {
+    if join(got) != join(want) {
       return test.fail("keys_with_prefix(\"" + p + "\") = [" + join(got)
         + "], want [" + join(want) + "]");
     }
-    if (got.len() != count_prefix(t, p)) {
+    if got.len() != count_prefix(t, p) {
       return test.fail("keys_with_prefix(\"" + p + "\") listed "
         + got.len().to_string() + " but count_prefix says "
         + count_prefix(t, p).to_string());
@@ -479,21 +479,21 @@ function test_keys_with_prefix_agrees_with_a_filter(): test.TestOutcome {
 
 function test_a_key_that_is_a_prefix_of_another_survives(): test.TestOutcome {
   let t = build(["card", "car"]);
-  if (!contains(t, "car")) {
+  if !contains(t, "car") {
     return test.fail("\"car\" lost behind \"card\"");
   }
-  if (!contains(t, "card")) {
+  if !contains(t, "card") {
     return test.fail("\"card\" lost");
   }
-  if (contains(t, "ca")) {
+  if contains(t, "ca") {
     return test.fail("\"ca\" invented as a key");
   }
-  if (size(t) != 2) {
+  if size(t) != 2 {
     return test.fail("size = " + size(t).to_string() + ", want 2");
   }
 
   let u = build(["car", "card"]);
-  if (join(keys(t)) != join(keys(u))) {
+  if join(keys(t)) != join(keys(u)) {
     return test.fail("insertion order changed the key set: ["
       + join(keys(t)) + "] vs [" + join(keys(u)) + "]");
   }
@@ -502,24 +502,24 @@ function test_a_key_that_is_a_prefix_of_another_survives(): test.TestOutcome {
 
 function test_the_empty_string_is_a_key(): test.TestOutcome {
   let t = build(["", "a", "ab"]);
-  if (!contains(t, "")) {
+  if !contains(t, "") {
     return test.fail("\"\" not stored");
   }
-  if (size(t) != 3) {
+  if size(t) != 3 {
     return test.fail("size = " + size(t).to_string() + ", want 3");
   }
-  if (count_prefix(t, "") != 3) {
+  if count_prefix(t, "") != 3 {
     return test.fail("the empty prefix should cover all 3 keys, got "
       + count_prefix(t, "").to_string());
   }
-  if (join(keys(t)) != ",a,ab") {
+  if join(keys(t)) != ",a,ab" {
     return test.fail("keys() = [" + join(keys(t)) + "], want the empty key first");
   }
-  if (lcp(t) != "") {
+  if lcp(t) != "" {
     return test.fail("lcp with \"\" present = \"" + lcp(t) + "\", want \"\"");
   }
   let u = build(["a", "ab"]);
-  if (contains(u, "")) {
+  if contains(u, "") {
     return test.fail("\"\" reads as present when never inserted");
   }
   return test.pass();
@@ -531,26 +531,26 @@ function test_lcp_agrees_with_a_scan(): test.TestOutcome {
     "a", "abc", "x|y", "same|same", "prefix|prefixed|prefixes",
   ];
   let i = 0;
-  while (i < sets.len()) {
+  while i < sets.len() {
     let words = sets[i].split("|");
     let t = build(words);
     let got = lcp(t);
     let want = bf_lcp(words);
-    if (got != want) {
+    if got != want {
       return test.fail("lcp of [" + sets[i] + "] = \"" + got
         + "\", scan says \"" + want + "\"");
     }
     i += 1;
   }
 
-  if (lcp(new_trie()) != "") {
+  if lcp(new_trie()) != "" {
     return test.fail("lcp of the empty trie is not \"\"");
   }
-  if (lcp(build(["solo"])) != "solo") {
+  if lcp(build(["solo"])) != "solo" {
     return test.fail("lcp of one key should be that key, got \""
       + lcp(build(["solo"])) + "\"");
   }
-  if (lcp(build(["do", "dog", "door"])) != "do") {
+  if lcp(build(["do", "dog", "door"])) != "do" {
     return test.fail("lcp ran past a terminal node: \""
       + lcp(build(["do", "dog", "door"])) + "\"");
   }
@@ -565,12 +565,12 @@ function test_longest_prefix_match_agrees_with_a_scan(): test.TestOutcome {
     "axes", "a", "", "zebra", "carting",
   ];
   let i = 0;
-  while (i < qs.len()) {
+  while i < qs.len() {
     let got = longest_prefix_of(t, qs[i]);
     let want = bf_longest_prefix_of(words, qs[i]);
-    let gs: string = match (got) { Some(v) => "Some(" + v + ")", None => "None" };
-    let ws: string = match (want) { Some(v) => "Some(" + v + ")", None => "None" };
-    if (gs != ws) {
+    let gs: string = match got { Some(v) => "Some(" + v + ")", None => "None" };
+    let ws: string = match want { Some(v) => "Some(" + v + ")", None => "None" };
+    if gs != ws {
       return test.fail("longest_prefix_of(\"" + qs[i] + "\") = " + gs
         + ", scan says " + ws);
     }
@@ -591,18 +591,18 @@ function test_duplicate_inserts_change_nothing(): test.TestOutcome {
   again = insert(again, "car");
   again = insert(again, "a");
 
-  if (join(keys(again)) != before_keys) {
+  if join(keys(again)) != before_keys {
     return test.fail("re-inserting changed the key set");
   }
-  if (again.nodes.len() != before_nodes) {
+  if again.nodes.len() != before_nodes {
     return test.fail("re-inserting allocated nodes: " + before_nodes.to_string()
       + " -> " + again.nodes.len().to_string());
   }
-  if (size(again) != before_size) {
+  if size(again) != before_size {
     return test.fail("re-inserting changed size: " + before_size.to_string()
       + " -> " + size(again).to_string());
   }
-  if (count_prefix(again, "car") != count_prefix(t, "car")) {
+  if count_prefix(again, "car") != count_prefix(t, "car") {
     return test.fail("re-inserting inflated a prefix count: "
       + count_prefix(t, "car").to_string() + " -> "
       + count_prefix(again, "car").to_string());
@@ -616,27 +616,27 @@ function test_insertion_order_is_not_observable(): test.TestOutcome {
 
   let rev: string[] = [];
   let i = words.len() - 1;
-  while (i >= 0) {
+  while i >= 0 {
     rev = rev.append(words[i]);
     i -= 1;
   }
   let bwd = build(rev);
 
-  if (join(keys(fwd)) != join(keys(bwd))) {
+  if join(keys(fwd)) != join(keys(bwd)) {
     return test.fail("reversed insertion changed keys(): [" + join(keys(fwd))
       + "] vs [" + join(keys(bwd)) + "]");
   }
-  if (lcp(fwd) != lcp(bwd)) {
+  if lcp(fwd) != lcp(bwd) {
     return test.fail("reversed insertion changed lcp");
   }
-  if (fwd.nodes.len() != bwd.nodes.len()) {
+  if fwd.nodes.len() != bwd.nodes.len() {
     return test.fail("reversed insertion changed the node count: "
       + fwd.nodes.len().to_string() + " vs " + bwd.nodes.len().to_string());
   }
   let qs = all_prefixes(words);
   let j = 0;
-  while (j < qs.len()) {
-    if (count_prefix(fwd, qs[j]) != count_prefix(bwd, qs[j])) {
+  while j < qs.len() {
+    if count_prefix(fwd, qs[j]) != count_prefix(bwd, qs[j]) {
       return test.fail("reversed insertion changed count_prefix(\""
         + qs[j] + "\")");
     }
@@ -648,15 +648,15 @@ function test_insertion_order_is_not_observable(): test.TestOutcome {
 function test_edge_lists_stay_sorted(): test.TestOutcome {
   let t = build(corpus());
   let n = 0;
-  while (n < t.nodes.len()) {
+  while n < t.nodes.len() {
     let labels = t.nodes[n].labels;
-    if (labels.len() != t.nodes[n].kids.len()) {
+    if labels.len() != t.nodes[n].kids.len() {
       return test.fail("node " + n.to_string() + ": " + labels.len().to_string()
         + " labels but " + t.nodes[n].kids.len().to_string() + " kids");
     }
     let i = 1;
-    while (i < labels.len()) {
-      if (labels[i - 1] >= labels[i]) {
+    while i < labels.len() {
+      if labels[i - 1] >= labels[i] {
         return test.fail("node " + n.to_string() + ": labels out of order at "
           + i.to_string());
       }
@@ -671,30 +671,30 @@ function test_any_byte_is_a_valid_label(): test.TestOutcome {
   let words: string[] = ["a b", "a-b", "a/b", "A", "\t", "9"];
   let t = build(words);
   let i = 0;
-  while (i < words.len()) {
-    if (!contains(t, words[i])) {
+  while i < words.len() {
+    if !contains(t, words[i]) {
       return test.fail("byte-y key lost: \"" + words[i] + "\"");
     }
     i += 1;
   }
-  if (size(t) != words.len()) {
+  if size(t) != words.len() {
     return test.fail("size = " + size(t).to_string() + ", want "
       + words.len().to_string());
   }
   let want = bf_sorted_unique(words);
-  if (join(keys(t)) != join(want)) {
+  if join(keys(t)) != join(want) {
     return test.fail("byte ordering wrong: [" + join(keys(t)) + "], want ["
       + join(want) + "]");
   }
 
   let hi = build(["é", "éx", "e"]);
-  if (!contains(hi, "é")) {
+  if !contains(hi, "é") {
     return test.fail("a key with a high byte was lost");
   }
-  if (contains(hi, "e©")) {
+  if contains(hi, "e©") {
     return test.fail("a high byte matched the wrong path");
   }
-  if (count_prefix(hi, "é") != 2) {
+  if count_prefix(hi, "é") != 2 {
     return test.fail("high-byte prefix count = "
       + count_prefix(hi, "é").to_string() + ", want 2");
   }
@@ -704,7 +704,7 @@ function test_any_byte_is_a_valid_label(): test.TestOutcome {
 function churn(n: i32): i32 {
   let t = new_trie();
   let i = 0;
-  while (i < n) {
+  while i < n {
     t = insert(t, "key" + (i % 97).to_string() + "/" + i.to_string());
     i += 1;
   }
@@ -724,7 +724,7 @@ function main(): i32 {
 
   let lp = longest_prefix_of(t, "cartsx");
   eprint("longest prefix of cartsx: "
-    + match (lp) { Some(v) => "\"" + v + "\"", None => "none" });
+    + match lp { Some(v) => "\"" + v + "\"", None => "none" });
 
   let base = __heap_bump_bytes();
   let a = churn(200);

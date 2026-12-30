@@ -6,7 +6,7 @@ import "std/array";
 struct Opts { ignore_case: bool, invert: bool, show_num: bool, count_only: bool }
 
 function matches(line: string, pat: string, ci: bool): bool {
-  if (ci) {
+  if ci {
     return line.contains_ci(pat);
   }
   return line.contains(pat);
@@ -20,9 +20,9 @@ function main(): i32 {
   let inputs: string[] = [];
 
   for a in array.drop(argv, 1) {
-    if (a.starts_with("-") && a.len() > 1 && !have_pat) {
+    if a.starts_with("-") && a.len() > 1 && !have_pat {
       for f in 1..a.len() {
-        match (a[f]) {
+        match a[f] {
           b'i' => {
             o = Opts { ...o, ignore_case: true };
           },
@@ -41,7 +41,7 @@ function main(): i32 {
           }
         }
       }
-    } else if (!have_pat) {
+    } else if !have_pat {
       pat = a;
       have_pat = true;
     } else {
@@ -49,11 +49,11 @@ function main(): i32 {
     }
   }
 
-  if (!have_pat) {
+  if !have_pat {
     eprint("usage: grep [-ivnc] PATTERN [FILE...]");
     return 2;
   }
-  if (inputs.len() == 0) {
+  if inputs.len() == 0 {
     inputs = inputs.append("-");
   }
 
@@ -62,27 +62,27 @@ function main(): i32 {
   let status = 1;
 
   for name in inputs {
-    match (io.read_input(name)) {
+    match io.read_input(name) {
       Ok(text) => {
         let lines = text.lines();
         let hits = 0;
         for ln in 0..lines.len() {
           let found = matches(lines[ln], pat, o.ignore_case);
-          let hit = if (o.invert) { !found } else { found };
-          if (hit) {
+          let hit = if o.invert { !found } else { found };
+          if hit {
             hits += 1;
             any_match = true;
-            if (!o.count_only) {
-              let prefix = if (multi) { name + ":" } else { "" };
-              if (o.show_num) {
+            if !o.count_only {
+              let prefix = if multi { name + ":" } else { "" };
+              if o.show_num {
                 prefix += f"{ln + 1}:";
               }
               print(prefix + lines[ln]);
             }
           }
         }
-        if (o.count_only) {
-          if (multi) {
+        if o.count_only {
+          if multi {
             print(f"{name}:{hits}");
           } else {
             print(hits.to_string());
@@ -95,7 +95,7 @@ function main(): i32 {
       }
     }
   }
-  if (any_match) {
+  if any_match {
     return 0;
   }
   return status;

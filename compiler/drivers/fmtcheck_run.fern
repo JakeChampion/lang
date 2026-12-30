@@ -34,7 +34,7 @@ function check_accepts(): test.TestOutcome {
   ];
   for c in cases {
     let d = fmtcheck.difference(c.src, c.out);
-    if (d.found()) {
+    if d.found() {
       return test.fail(c.name + ": " + d.text());
     }
   }
@@ -62,10 +62,10 @@ function check_refuses(): test.TestOutcome {
   ];
   for c in cases {
     let d = fmtcheck.difference(c.src, c.out);
-    if (!d.found()) {
+    if !d.found() {
       return test.fail(c.name + ": the check accepted the output");
     }
-    if (util.index_of_sub(d.text(), c.want) < 0) {
+    if util.index_of_sub(d.text(), c.want) < 0 {
       return test.fail(c.name + ": the check reported " + d.text() + ", want a report with " + c.want);
     }
   }
@@ -74,10 +74,10 @@ function check_refuses(): test.TestOutcome {
 
 function check_shifted(): test.TestOutcome {
   let d = fmtcheck.difference("// keep\nfunction f(): i32 { return 1; }\n", "function f(): i32 { return 1; }\n").shifted(10, 20);
-  if (d.line != 11 || d.out_line != 21) {
+  if d.line != 11 || d.out_line != 21 {
     return test.fail("a shifted difference is at " + d.text());
   }
-  if (fmtcheck.same().shifted(10, 20).found()) {
+  if fmtcheck.same().shifted(10, 20).found() {
     return test.fail("a shift made a difference of no difference");
   }
   return test.pass();

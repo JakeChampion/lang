@@ -164,7 +164,7 @@ impl cmp.Display for HpackError {}
 ```fern
 <<8 pub function (e: HpackError) message(): string>>=
 pub function (e: HpackError) message(): string {
-  match (e) {
+  match e {
     Truncated => {
       return "hpack: header block ends inside a field";
     },
@@ -225,13 +225,13 @@ function __entry_size(name: string, value: string): i32 {
 function __added(t: Table, name: string, value: string): Table {
   let need = __entry_size(name, value);
   let room = __evicted(t, t.max - need);
-  if (need > t.max) {
+  if need > t.max {
     return room;
   }
   let names = [name];
   let values = [value];
   let i = 0;
-  while (i < room.names.len()) {
+  while i < room.names.len() {
     names = names.append(room.names[i]);
     values = values.append(room.values[i]);
     i += 1;
@@ -242,17 +242,17 @@ function __added(t: Table, name: string, value: string): Table {
 function __evicted(t: Table, limit: i32): Table {
   let keep = t.names.len();
   let size = t.size;
-  while (keep > 0 && size > limit) {
+  while keep > 0 && size > limit {
     keep -= 1;
     size -= __entry_size(t.names[keep], t.values[keep]);
   }
-  if (keep == t.names.len()) {
+  if keep == t.names.len() {
     return t;
   }
   let names: string[] = [];
   let values: string[] = [];
   let i = 0;
-  while (i < keep) {
+  while i < keep {
     names = names.append(t.names[i]);
     values = values.append(t.values[i]);
     i += 1;
@@ -278,11 +278,11 @@ const STATIC_LEN: i32 = 61;
 ```fern
 <<13 function __name_at(t: Table, index: i32): string>>=
 function __name_at(t: Table, index: i32): string {
-  if (index >= 1 && index <= STATIC_LEN) {
+  if index >= 1 && index <= STATIC_LEN {
     return STATIC_NAMES[index - 1];
   }
   let at = index - STATIC_LEN - 1;
-  if (at >= 0 && at < t.names.len()) {
+  if at >= 0 && at < t.names.len() {
     return t.names[at];
   }
   return "";
@@ -290,17 +290,17 @@ function __name_at(t: Table, index: i32): string {
 
 function __find(t: Table, name: string, value: string): i32 {
   let found = __find_static(name, value);
-  if (found > 0) {
+  if found > 0 {
     return found;
   }
   let name_only = -found;
   let i = 0;
-  while (i < t.names.len()) {
-    if (t.names[i] == name) {
-      if (t.values[i] == value) {
+  while i < t.names.len() {
+    if t.names[i] == name {
+      if t.values[i] == value {
         return STATIC_LEN + 1 + i;
       }
-      if (name_only == 0) {
+      if name_only == 0 {
         name_only = STATIC_LEN + 1 + i;
       }
     }
@@ -311,16 +311,16 @@ function __find(t: Table, name: string, value: string): i32 {
 
 function __find_static(name: string, value: string): i32 {
   let n = name.len();
-  if (n + 1 >= STATIC_LENGTH_FROM.len()) {
+  if n + 1 >= STATIC_LENGTH_FROM.len() {
     return 0;
   }
   let k = STATIC_LENGTH_FROM[n];
-  while (k < STATIC_LENGTH_FROM[n + 1]) {
+  while k < STATIC_LENGTH_FROM[n + 1] {
     let i = STATIC_BY_LENGTH[k];
-    if (STATIC_NAMES[i] == name) {
+    if STATIC_NAMES[i] == name {
       let first = i;
-      while (i < STATIC_LEN && STATIC_NAMES[i] == name) {
-        if (STATIC_VALUES[i] == value) {
+      while i < STATIC_LEN && STATIC_NAMES[i] == name {
+        if STATIC_VALUES[i] == value {
           return i + 1;
         }
         i += 1;
@@ -354,7 +354,7 @@ pub function (d: Decoder) with_max_fields(n: i32): Decoder {
 
 pub function (d: Decoder) with_max_table(n: i32): Decoder {
   let t = d.table;
-  if (n < t.max) {
+  if n < t.max {
     t = __resized(t, n);
   }
   return Decoder { ...d, table: t, settings_max: n };
@@ -379,13 +379,13 @@ pub struct Decoded { decoder: Decoder, fields: Field[] }
 pub function (d: Decoder) decode(block: u8[]): Result[Decoded, HpackError] {
   let st = d.start(block);
   let fields: Field[] = [];
-  while (st.more()) {
+  while st.more() {
     st = st.next(block);
-    if (st.has) {
+    if st.has {
       fields = fields.append(Field { name: st.name, value: st.value, sensitive: st.sensitive });
     }
   }
-  match (st.error) {
+  match st.error {
     Some(e) => {
       return Err(e);
     },
@@ -408,29 +408,29 @@ pub function (st: Decoder) more(): bool {
 
 pub function (st: Decoder) next(block: u8[]): Decoder {
   let b = block[st.at] as i32;
-  if (b >= 32 && b < 64) {
+  if b >= 32 && b < 64 {
     return __size_update(st, block);
   }
-  if (b >= 128) {
+  if b >= 128 {
     st = __indexed(st, block);
   } else {
-    if (b >= 64) {
+    if b >= 64 {
       st = __literal(st, block, 6, true, false);
     } else {
       st = __literal(st, block, 4, false, b >= 16);
     }
   }
-  if (st.failed) {
+  if st.failed {
     return st;
   }
   let total = st.total + __entry_size(st.name, st.value);
-  if (total > st.max_list) {
+  if total > st.max_list {
     return __failed(st, TooLarge(st.max_list));
   }
-  if (st.count >= st.max_fields) {
+  if st.count >= st.max_fields {
     return __failed(st, TooMany(st.max_fields));
   }
-  if (st.add) {
+  if st.add {
     let name = st.name;
     let value = st.value;
     return Decoder { ...st, table: __added(st.table, name, value), count: st.count + 1, total: total, started: true, has: true };
@@ -449,29 +449,29 @@ function __failed(st: Decoder, e: HpackError): Decoder {
 
 function __indexed(st: Decoder, block: u8[]): Decoder {
   st = __integer(st, block, 7);
-  if (st.failed) {
+  if st.failed {
     return st;
   }
   let index = st.num;
-  if (index >= 1 && index <= STATIC_LEN) {
+  if index >= 1 && index <= STATIC_LEN {
     return Decoder { ...st, name: STATIC_NAMES[index - 1], value: STATIC_VALUES[index - 1], sensitive: false, add: false };
   }
   let at = index - STATIC_LEN - 1;
-  if (at < 0 || at >= st.table.names.len()) {
+  if at < 0 || at >= st.table.names.len() {
     return __failed(st, BadIndex(index));
   }
   return Decoder { ...st, name: st.table.names[at], value: st.table.values[at], sensitive: false, add: false };
 }
 
 function __size_update(st: Decoder, block: u8[]): Decoder {
-  if (st.started) {
+  if st.started {
     return __failed(st, BadSizeUpdate(-1));
   }
   st = __integer(st, block, 5);
-  if (st.failed) {
+  if st.failed {
     return st;
   }
-  if (st.num > st.settings_max) {
+  if st.num > st.settings_max {
     return __failed(st, BadSizeUpdate(st.num));
   }
   let size = st.num;
@@ -480,25 +480,25 @@ function __size_update(st: Decoder, block: u8[]): Decoder {
 
 function __literal(st: Decoder, block: u8[], prefix: i32, add: bool, sensitive: bool): Decoder {
   st = __integer(st, block, prefix);
-  if (st.failed) {
+  if st.failed {
     return st;
   }
   let name = "";
-  if (st.num > 0) {
+  if st.num > 0 {
     name = __name_at(st.table, st.num);
-    if (name.len() == 0 && st.num > STATIC_LEN) {
+    if name.len() == 0 && st.num > STATIC_LEN {
       return __failed(st, BadIndex(st.num));
     }
   } else {
     st = __string(st, block);
-    if (st.failed) {
+    if st.failed {
       return st;
     }
     name = st.text;
   }
   let total = st.total;
   st = __string(Decoder { ...st, total: total + name.len() }, block);
-  if (st.failed) {
+  if st.failed {
     return st;
   }
   let value = st.text;
@@ -507,60 +507,60 @@ function __literal(st: Decoder, block: u8[], prefix: i32, add: bool, sensitive: 
 
 function __integer(st: Decoder, block: u8[], prefix: i32): Decoder {
   let at = st.at;
-  if (at >= st.end) {
+  if at >= st.end {
     return __failed(st, Truncated);
   }
   let limit = (1 << prefix) - 1;
   let value = block[at] as i32 & limit;
   let i = at + 1;
-  if (value < limit) {
+  if value < limit {
     return Decoder { ...st, num: value, at: i };
   }
   let shift = 0;
-  while (true) {
-    if (i >= st.end) {
+  while true {
+    if i >= st.end {
       return __failed(st, Truncated);
     }
     let b = block[i] as i32;
     i += 1;
-    if (shift > 21) {
+    if shift > 21 {
       return __failed(st, BadInteger);
     }
     value += (b & 127) << shift;
-    if (value < 0) {
+    if value < 0 {
       return __failed(st, BadInteger);
     }
     shift += 7;
-    if (b < 128) {
+    if b < 128 {
       return Decoder { ...st, num: value, at: i };
     }
   }
 }
 
 function __string(st: Decoder, block: u8[]): Decoder {
-  if (st.at >= st.end) {
+  if st.at >= st.end {
     return __failed(st, Truncated);
   }
   let coded = block[st.at] as i32 >= 128;
   st = __integer(st, block, 7);
-  if (st.failed) {
+  if st.failed {
     return st;
   }
   let n = st.num;
   let from = st.at;
-  if (n > st.end - from) {
+  if n > st.end - from {
     return __failed(st, Truncated);
   }
   let room = st.max_list - st.total - 32;
-  if (!coded) {
-    if (n > room) {
+  if !coded {
+    if n > room {
       return __failed(st, TooLarge(st.max_list));
     }
     unsafe {
       return Decoder { ...st, text: string_from_bytes_range_unchecked(block, from, from + n), at: from + n };
     }
   }
-  match (huffman.decode(block[from:from + n], room)) {
+  match huffman.decode(block[from:from + n], room) {
     Ok(out) => {
       unsafe {
         return Decoder { ...st, text: string_from_bytes_unchecked(out), at: from + n };
@@ -640,7 +640,7 @@ pub function (e: Encoder) begin(): Encoding {
 }
 
 pub function (e: Encoder) begin_in(own out: u8[]): Encoding {
-  if (e.update < 0) {
+  if e.update < 0 {
     return Encoding { encoder: e, out: out };
   }
   return Encoding { encoder: Encoder { ...e, update: -1 }, out: __put_integer(out, 32, 5, e.update) };
@@ -650,10 +650,10 @@ pub function (en: Encoding) put(name: string, value: string, sensitive: bool): E
   let e = en.encoder;
   let out = en.out;
   let found = __find(e.table, name, value);
-  if (found > 0 && !sensitive) {
+  if found > 0 && !sensitive {
     return Encoding { encoder: e, out: __put_integer(out, 128, 7, found) };
   }
-  if (sensitive) {
+  if sensitive {
     out = __put_integer(out, 16, 4, __abs(found));
     return Encoding { encoder: e, out: __put_name_value(out, e, name, value, found) };
   }
@@ -672,7 +672,7 @@ pub function (en: Encoding) finish(): Encoded {
 ```fern
 <<25 function __abs(n: i32): i32>>=
 function __abs(n: i32): i32 {
-  if (n < 0) {
+  if n < 0 {
     return -n;
   }
   return n;
@@ -680,7 +680,7 @@ function __abs(n: i32): i32 {
 
 function __put_name_value(out: u8[], e: Encoder, name: string, value: string, found: i32): u8[] {
   let o = out;
-  if (found == 0) {
+  if found == 0 {
     o = __put_string(o, e, name);
   }
   return __put_string(o, e, value);
@@ -688,12 +688,12 @@ function __put_name_value(out: u8[], e: Encoder, name: string, value: string, fo
 
 function __put_integer(out: u8[], pattern: i32, prefix: i32, value: i32): u8[] {
   let limit: i32 = (1 << prefix) - 1;
-  if (value < limit) {
+  if value < limit {
     return out.append((pattern | value) as u8);
   }
   let o = out.append((pattern | limit) as u8);
   let rest = value - limit;
-  while (rest >= 128) {
+  while rest >= 128 {
     o = o.append((rest & 127 | 128) as u8);
     rest = rest >> 7;
   }
@@ -702,9 +702,9 @@ function __put_integer(out: u8[], pattern: i32, prefix: i32, value: i32): u8[] {
 
 function __put_string(out: u8[], e: Encoder, s: string): u8[] {
   let bytes = s.bytes();
-  if (e.huffman) {
+  if e.huffman {
     let coded = huffman.encoded_len(bytes);
-    if (coded <= bytes.len()) {
+    if coded <= bytes.len() {
       return huffman.encode(__put_integer(out, 128, 7, coded), bytes);
     }
   }

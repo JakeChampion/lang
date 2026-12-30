@@ -124,7 +124,7 @@ pub enum Error {
 // One arm for each case.
 // fern-lint: allow cyclomatic-complexity
 pub function (e: Error) message(): string {
-  match (e) {
+  match e {
     NotJson => {
       return "decoder: the configuration is not a JSON object";
     },
@@ -167,7 +167,7 @@ impl error.Error for Error {}
 impl cmp.Display for Error {}
 
 function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
-  match (r) {
+  match r {
     Ok(value) => {
       return Ok(value);
     },
@@ -199,7 +199,7 @@ function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Ok(n) = text.parse[i32]() else {
     return Err(BadField(name));
   };
-  if (n < 0) {
+  if n < 0 {
     return Err(BadField(name));
   }
   return Ok(n);
@@ -212,7 +212,7 @@ function real(o: json.JsonObject, name: string): Result[f64, Error] {
   let Ok(x) = text.parse[f64]() else {
     return Err(BadField(name));
   };
-  if (!(x > 0.0)) {
+  if !(x > 0.0) {
     return Err(BadField(name));
   }
   return Ok(x);
@@ -220,9 +220,9 @@ function real(o: json.JsonObject, name: string): Result[f64, Error] {
 
 // The field `name` must be the string `want`.
 function text_is(o: json.JsonObject, name: string, want: string): Result[(), Error] {
-  match (o.get(name)) {
+  match o.get(name) {
     Some(json.JString(got)) => {
-      if (got == want) {
+      if got == want {
         return Ok(());
       }
       return Err(Unsupported(name, got));
@@ -237,20 +237,20 @@ function text_is(o: json.JsonObject, name: string, want: string): Result[(), Err
 // value.
 function flag_is(o: json.JsonObject, name: string, want: bool, fallback: bool): Result[(), Error] {
   let got = fallback;
-  match (o.get(name)) {
+  match o.get(name) {
     Some(json.JBool(b)) => {
       got = b;
     },
     _ => {}
   }
-  if (got == want) {
+  if got == want {
     return Ok(());
   }
   return Err(Unsupported(name, got.to_string()));
 }
 
 function not_set(o: json.JsonObject, name: string): Result[(), Error] {
-  match (o.get(name)) {
+  match o.get(name) {
     None => {
       return Ok(());
     },
@@ -266,9 +266,9 @@ function not_set(o: json.JsonObject, name: string): Result[(), Error] {
 // Whether the model has the norms of Qwen3. The `model_type` field must be
 // `llama`, `qwen3` or `qwen3_vl_text`.
 function has_qk_norm(o: json.JsonObject): Result[bool, Error] {
-  match (o.get("model_type")) {
+  match o.get("model_type") {
     Some(json.JString(got)) => {
-      if (got == "llama" || got == "qwen3" || got == "qwen3_vl_text") {
+      if got == "llama" || got == "qwen3" || got == "qwen3_vl_text" {
         return Ok(got != "llama");
       }
       return Err(Unsupported("model_type", got));
@@ -290,7 +290,7 @@ function supported(o: json.JsonObject): Result[(), Error] {
 // pictures gives it. The pairs for the row, for the column and for the
 // token must alternate. A different model must not have the field.
 function turns_of(o: json.JsonObject, head_dim: i32): Result[i32, Error] {
-  if (o.get("model_type") != Some(json.JString("qwen3_vl_text"))) {
+  if o.get("model_type") != Some(json.JString("qwen3_vl_text")) {
     not_set(o, "rope_scaling")?;
     return Ok(0);
   }
@@ -308,11 +308,11 @@ function section_of(scaling: json.JsonObject, pairs: i32): Result[i32, Error] {
   let Some(json.JArray(parts)) = scaling.get("mrope_section") else {
     return Err(BadField("mrope_section"));
   };
-  let sizes = parts.map((part: json.JsonValue): i32 => match (part) {
+  let sizes = parts.map((part: json.JsonValue): i32 => match part {
     json.JNumber(text) => text.parse[i32]().unwrap_or(0),
     _ => 0,
   });
-  if (sizes.len() != 3 || sizes[1] < 1 || sizes[1] != sizes[2] || sizes[0] < sizes[1] || sizes[0] + 2 * sizes[1] != pairs) {
+  if sizes.len() != 3 || sizes[1] < 1 || sizes[1] != sizes[2] || sizes[0] < sizes[1] || sizes[0] + 2 * sizes[1] != pairs {
     return Err(BadField("mrope_section"));
   }
   return Ok(sizes[1]);
@@ -321,21 +321,21 @@ function section_of(scaling: json.JsonObject, pairs: i32): Result[i32, Error] {
 // The sizes must agree: the heads of the keys divide the heads of the
 // queries, and a head has pairs of values.
 function heads_agree(c: Config): Result[(), Error] {
-  if (c.heads == 0 || c.head_dim == 0 || c.head_dim % 2 != 0) {
+  if c.heads == 0 || c.head_dim == 0 || c.head_dim % 2 != 0 {
     return Err(BadField("num_attention_heads or head_dim"));
   }
-  if (c.kv_heads == 0 || c.heads % c.kv_heads != 0) {
+  if c.kv_heads == 0 || c.heads % c.kv_heads != 0 {
     return Err(BadField("num_key_value_heads"));
   }
   return Ok(());
 }
 
 function sized(c: Config): Result[Config, Error] {
-  if (c.vocab == 0 || c.hidden == 0 || c.mlp == 0 || c.context == 0) {
+  if c.vocab == 0 || c.hidden == 0 || c.mlp == 0 || c.context == 0 {
     return Err(BadField("vocab_size, hidden_size, intermediate_size or max_position_embeddings"));
   }
   heads_agree(c)?;
-  if (c.first_token >= c.vocab || c.last_token >= c.vocab) {
+  if c.first_token >= c.vocab || c.last_token >= c.vocab {
     return Err(BadField("bos_token_id or eos_token_id"));
   }
   return Ok(c);
@@ -344,14 +344,14 @@ function sized(c: Config): Result[Config, Error] {
 // The number of values of a head: the `head_dim` field, or without it the
 // hidden size divided by the heads.
 function head_dim_of(o: json.JsonObject, hidden: i32, heads: i32): Result[i32, Error] {
-  match (o.get("head_dim")) {
+  match o.get("head_dim") {
     None => {},
     Some(json.JNull) => {},
     Some(_) => {
       return whole(o, "head_dim");
     }
   }
-  if (heads == 0 || hidden % heads != 0) {
+  if heads == 0 || hidden % heads != 0 {
     return Err(BadField("num_attention_heads"));
   }
   return Ok(hidden / heads);
@@ -368,7 +368,7 @@ function wholes(o: json.JsonObject, names: string[]): Result[i32[], Error] {
 // Whether the scores come from the embeddings: the `tie_word_embeddings`
 // field, which is true without the field.
 function is_tied(o: json.JsonObject): bool {
-  match (o.get("tie_word_embeddings")) {
+  match o.get("tie_word_embeddings") {
     Some(json.JBool(b)) => {
       return b;
     },
@@ -414,7 +414,7 @@ function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): R
   let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
-  if (!found.is_matrix(rows, cols)) {
+  if !found.is_matrix(rows, cols) {
     return Err(WrongShape(name));
   }
   return Ok(found);
@@ -424,7 +424,7 @@ function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[
   let Some(found) = all.find(name) else {
     return Err(MissingTensor(name));
   };
-  if (!found.is_vector(count)) {
+  if !found.is_vector(count) {
     return Err(WrongShape(name));
   }
   return Ok(found.data);
@@ -433,7 +433,7 @@ function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[
 // The norms of the queries and of the keys of the block with the names
 // from `at`. They are empty for a model with no such norm.
 function head_norms(c: Config, all: safetensors.Tensors, at: string): Result[(f32[], f32[]), Error] {
-  if (!c.qk_norm) {
+  if !c.qk_norm {
     return Ok(([], []));
   }
   return Ok((vector(all, at + "self_attn.q_norm.weight", c.head_dim)?, vector(all, at + "self_attn.k_norm.weight", c.head_dim)?));
@@ -468,7 +468,7 @@ pub function model_at(c: Config, all: safetensors.Tensors, from: string, out: st
   for n in 0..c.layers {
     layers = layers.append(layer(c, all, from, n)?);
   }
-  let scores = if (c.tied) { embed } else { matrix(all, out, c.vocab, c.hidden)? };
+  let scores = if c.tied { embed } else { matrix(all, out, c.vocab, c.hidden)? };
   return Ok(Model { config: c, embed: embed, layers: layers, norm: vector(all, from + "norm.weight", c.hidden)?, out: scores });
 }
 ```
@@ -492,10 +492,10 @@ pub function no_picture(): Picture {
 // has places.
 function (p: Picture) positions(n: i32): (i32, i32, i32) {
   let count = p.high * p.wide;
-  if (count == 0 || n < p.first) {
+  if count == 0 || n < p.first {
     return (n, n, n);
   }
-  if (n < p.first + count) {
+  if n < p.first + count {
     let at = n - p.first;
     return (p.first, p.first + at / p.wide, p.first + at % p.wide);
   }
@@ -517,7 +517,7 @@ function angles(c: Config, p: Picture, first: i32, rows: i32): f32[] {
   for i in 0..rows {
     let (token, row, col) = p.positions(first + i);
     for j in 0..half {
-      let place = if (j >= 3 * c.turns || j % 3 == 0) { token } else if (j % 3 == 1) { row } else { col };
+      let place = if j >= 3 * c.turns || j % 3 == 0 { token } else if j % 3 == 1 { row } else { col };
       let angle = place as f64 * rates[j];
       out = out.with(i * c.head_dim + j, angle.cos() as f32).with(i * c.head_dim + half + j, angle.sin() as f32);
     }
@@ -533,7 +533,7 @@ function angles(c: Config, p: Picture, first: i32, rows: i32): f32[] {
 // The `rows` rows `x` of `heads` heads, after the norm `gain` of each
 // head. An empty `gain` is no norm.
 function (c: Config) head_norm(own x: f32[], gain: [f32]): Result[f32[], Error] {
-  if (gain.len() == 0) {
+  if gain.len() == 0 {
     return Ok(x);
   }
   return checked(tensor.rms_norm(x, c.head_dim, gain, c.eps));
@@ -600,12 +600,12 @@ pub struct Trace { rows: i32, hidden: f32[][], logits: f32[] }
 // token.
 pub function (m: Model) embedded(tokens: [i32]): Result[f32[], Error] {
   let c = m.config;
-  if (tokens.len() > c.context) {
+  if tokens.len() > c.context {
     return Err(ContextFull);
   }
   let x: f32[] = [];
   for token in tokens {
-    if (token < 0 || token >= c.vocab) {
+    if token < 0 || token >= c.vocab {
       return Err(BadToken(token));
     }
     for i in 0..c.hidden {
@@ -656,7 +656,7 @@ pub struct Cache { limit: i32, used: i32, keys: f32[], values: f32[], shows: Pic
 pub function (m: Model) cache(limit: i32): Result[Cache, Error] {
   let c = m.config;
   let count = c.layers as i64 * (limit as i64) * ((c.kv_heads * c.head_dim) as i64);
-  if (limit < 1 || limit > c.context || count > 2147483647i64) {
+  if limit < 1 || limit > c.context || count > 2147483647i64 {
     return Err(BadLimit(limit));
   }
   return Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32), shows: no_picture() });
@@ -695,10 +695,10 @@ pub function showing(own c: Cache, p: Picture): Cache {
 // new cache that read all the tokens.
 pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache, Error] {
   let had = keep.min(c.used).max(0);
-  if (limit == c.limit) {
+  if limit == c.limit {
     return Ok(Cache { limit: c.limit, used: had, keys: c.keys, values: c.values, shows: c.shows });
   }
-  if (had > limit) {
+  if had > limit {
     return Err(BadLimit(limit));
   }
   let to = m.cache(limit)?;
@@ -743,7 +743,7 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, turns:
 // The rows `x` of the tokens from `first` after the block `n`, with the
 // rows that the picture adds there.
 function (p: Picture) added(n: i32, own x: f32[], first: i32, hidden: i32): f32[] {
-  if (n >= p.more.len()) {
+  if n >= p.more.len() {
     return x;
   }
   let low = (p.first - first).max(0);
@@ -762,7 +762,7 @@ function (p: Picture) added(n: i32, own x: f32[], first: i32, hidden: i32): f32[
 // and the values are the same. A caller that must stop in the middle of a
 // prompt gives the prompt in parts.
 pub function (m: Model) advance(own c: Cache, tokens: [i32]): Result[(Cache, f32[]), Error] {
-  if (tokens.len() > c.room()) {
+  if tokens.len() > c.room() {
     return Err(ContextFull);
   }
   return m.advance_rows(c, m.embedded(tokens)?);
@@ -773,20 +773,20 @@ pub function (m: Model) advance(own c: Cache, tokens: [i32]): Result[(Cache, f32
 // gives the rows of the picture in the place of the rows of some tokens.
 pub function (m: Model) advance_rows(own c: Cache, own x: f32[]): Result[(Cache, f32[]), Error] {
   let rows = x.len() / m.config.hidden;
-  if (rows == 0) {
+  if rows == 0 {
     return Err(NoTokens);
   }
-  if (rows * m.config.hidden != x.len()) {
+  if rows * m.config.hidden != x.len() {
     return Err(Kernel(tensor.BadShape("advance_rows: the values are not whole rows of the model")));
   }
-  if (rows > c.room()) {
+  if rows > c.room() {
     return Err(ContextFull);
   }
   let hidden = m.config.hidden;
   let used = c.used;
   let shows = c.shows;
   for p in shows.more {
-    if (p.len() != shows.high * shows.wide * hidden) {
+    if p.len() != shows.high * shows.wide * hidden {
       return Err(Kernel(tensor.BadShape("advance_rows: the added values are not the rows of the picture")));
     }
   }

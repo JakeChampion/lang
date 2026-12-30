@@ -23,7 +23,7 @@ function sim(delay: i32): Sim {
 
 // Delivers the Hello of each side, so that each knows the other confirmed.
 function hellos(s: Sim): Sim {
-  while (s.head < s.wire.len()) {
+  while s.head < s.wire.len() {
     let f = s.wire[s.head];
     s = event(Sim { ...s, head: s.head + 1 }, !f.to_b, session.Received(f.m));
   }
@@ -33,7 +33,7 @@ function hellos(s: Sim): Sim {
 // Applies one event to side A (`to_a`) or B, then the resulting actions.
 function event(s: Sim, to_a: bool, e: session.Event): Sim {
   let acts: session.Action[] = [];
-  if (to_a) {
+  if to_a {
     let (next, out) = session.step(s.a, e, s.now);
     s = Sim { ...s, a: next };
     acts = out;
@@ -43,12 +43,12 @@ function event(s: Sim, to_a: bool, e: session.Event): Sim {
     acts = out;
   }
   for act in acts {
-    match (act) {
+    match act {
       session.Send(m) => {
         s = Sim { ...s, wire: s.wire.append(Flight { at: s.now + s.delay, to_b: to_a, m: m }) };
       },
       session.Capture(on) => {
-        if (to_a) {
+        if to_a {
           s = Sim { ...s, cap_a: on };
         } else {
           s = Sim { ...s, cap_b: on };
@@ -65,10 +65,10 @@ function event(s: Sim, to_a: bool, e: session.Event): Sim {
 // Counts the moments with two transmitters, and with a capture flag that does
 // not match the transmitting state.
 function check(s: Sim): Sim {
-  if (session.transmitting(s.a) && session.transmitting(s.b)) {
+  if session.transmitting(s.a) && session.transmitting(s.b) {
     s = Sim { ...s, both: s.both + 1 };
   }
-  if (s.cap_a != session.transmitting(s.a) || s.cap_b != session.transmitting(s.b)) {
+  if s.cap_a != session.transmitting(s.a) || s.cap_b != session.transmitting(s.b) {
     s = Sim { ...s, mismatch: s.mismatch + 1 };
   }
   return s;
@@ -78,10 +78,10 @@ function check(s: Sim): Sim {
 // both engines every 100 ms.
 function run(s: Sim, ms: i32): Sim {
   let end = s.now + ms as i64;
-  while (s.now < end) {
+  while s.now < end {
     s = Sim { ...s, now: s.now + 10 as i64 };
     s = deliver(s);
-    if (s.now % (100 as i64) == 0 as i64) {
+    if s.now % (100 as i64) == 0 as i64 {
       s = event(event(s, true, session.Tick), false, session.Tick);
     }
   }
@@ -89,7 +89,7 @@ function run(s: Sim, ms: i32): Sim {
 }
 
 function deliver(s: Sim): Sim {
-  while (s.head < s.wire.len() && s.wire[s.head].at <= s.now) {
+  while s.head < s.wire.len() && s.wire[s.head].at <= s.now {
     let f = s.wire[s.head];
     s = Sim { ...s, head: s.head + 1 };
     s = event(s, !f.to_b, session.Received(f.m));
@@ -129,7 +129,7 @@ function test_codec_rejects_a_bad_identity(): test.TestOutcome {
   let b = protocol.encode(protocol.Identity(key_bytes(3), key_bytes(4).concat(key_bytes(5)), 0));
   let bad = 0;
   for x in [b.with(b.len() - 1, 4 as u8), b.append(0 as u8)] {
-    if (protocol.decode(x).is_none()) {
+    if protocol.decode(x).is_none() {
       bad += 1;
     }
   }
@@ -141,9 +141,9 @@ function test_codec_round_trip(): test.TestOutcome {
   let ok = 0;
   for m in ms {
     let b = protocol.encode(m);
-    match (protocol.decode(b)) {
+    match protocol.decode(b) {
       Some(back) => {
-        if (protocol.encode(back) == b) {
+        if protocol.encode(back) == b {
           ok += 1;
         }
       },
@@ -163,7 +163,7 @@ function test_codec_rejects_bad_bytes(): test.TestOutcome {
   let unknown: u8[] = [99 as u8];
   let bad = 0;
   for b in [cut, long, unknown, []] {
-    match (protocol.decode(b)) {
+    match protocol.decode(b) {
       Some(_) => {},
       None => {
         bad += 1;
@@ -229,9 +229,9 @@ function test_late_grant_cannot_start_a_second_speaker(): test.TestOutcome {
 
 function captures(acts: session.Action[], on: bool): bool {
   for a in acts {
-    match (a) {
+    match a {
       session.Capture(value) => {
-        if (value == on) {
+        if value == on {
           return true;
         }
       },
@@ -243,9 +243,9 @@ function captures(acts: session.Action[], on: bool): bool {
 
 function releases(acts: session.Action[], request: i32): bool {
   for a in acts {
-    match (a) {
+    match a {
       session.Send(protocol.PttRelease(r)) => {
-        if (r == request) {
+        if r == request {
           return true;
         }
       },
@@ -294,7 +294,7 @@ function test_lost_speaker_loses_the_floor(): test.TestOutcome {
   // B is gone: nothing more arrives from it, and A frees the floor when the
   // lease ends.
   let until = s.now + (session.LEASE_MS + 200) as i64;
-  while (s.now < until) {
+  while s.now < until {
     s = Sim { ...s, now: s.now + 100 as i64, head: s.wire.len() };
     s = event(s, true, session.Tick);
   }
@@ -306,7 +306,7 @@ function test_silent_peer_is_lost(): test.TestOutcome {
   let a = s.a;
   let now = s.now;
   let acts: session.Action[] = [];
-  while (now < s.now + (session.PEER_TIMEOUT_MS + 200) as i64) {
+  while now < s.now + (session.PEER_TIMEOUT_MS + 200) as i64 {
     now = now + 100 as i64;
     let (next, out) = session.step(a, session.Tick, now);
     a = next;
@@ -351,7 +351,7 @@ function test_start_keeps_the_codec(): test.TestOutcome {
   let (s3, acts) = session.step(s2, session.Authenticated, 0 as i64);
   let codec = 0;
   for a in acts {
-    match (a) {
+    match a {
       session.Send(protocol.Hello(_, _, c, _)) => {
         codec = c;
       },
@@ -390,17 +390,17 @@ function test_random_presses_never_overlap(): test.TestOutcome {
     for k in 0..200 {
       seed = (seed * (1103515245 as i64) + 12345 as i64) % (2147483648 as i64);
       let r = seed % (8 as i64);
-      if (r == 0 as i64) {
+      if r == 0 as i64 {
         s = event(s, true, session.PttDown);
-      } else if (r == 1 as i64) {
+      } else if r == 1 as i64 {
         s = event(s, false, session.PttDown);
-      } else if (r == 2 as i64) {
+      } else if r == 2 as i64 {
         s = event(s, true, session.PttUp);
-      } else if (r == 3 as i64) {
+      } else if r == 3 as i64 {
         s = event(s, false, session.PttUp);
       }
       s = run(s, (seed / (8 as i64) % (300 as i64)) as i32 + 10);
-      if (session.transmitting(s.a) || session.transmitting(s.b)) {
+      if session.transmitting(s.a) || session.transmitting(s.b) {
         talks += 1;
       }
     }

@@ -53,7 +53,7 @@ function built(words: (string, i32)[], pairs: (i32, i32[])[]): lexicon.Lexicon {
     weights = weights.append(32u8);
     for k in 0..words.len() {
       for rank in 0..p.1.len() {
-        if (p.1[rank] == k) {
+        if p.1[rank] == k {
           nexts = number(nexts, k, 2);
           steps = steps.append((8 + 8 * rank) as u8);
           count += 1;
@@ -229,9 +229,9 @@ function test_correction(): test.TestOutcome {
 // by 660 pixels.
 function spot(l: language.Language, c: string): Option[finger.Point] {
   for b in keys.typing(1080, 660, keys.Small, 0, false, l, false) {
-    match (b.key) {
+    match b.key {
       keys.Letter(have) => {
-        if (have == c) {
+        if have == c {
           return Some(finger.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32, ms: 0i64 });
         }
       },
@@ -259,7 +259,7 @@ function drawn(l: language.Language, word: string, off: f32): finger.Point[] {
   let stops: finger.Point[] = [];
   for c in word.chars() {
     if let Some(p) = spot(l, utf8.encode(c)) {
-      if (stops.len() == 0 || stops[stops.len() - 1].x != p.x || stops[stops.len() - 1].y != p.y) {
+      if stops.len() == 0 || stops[stops.len() - 1].x != p.x || stops[stops.len() - 1].y != p.y {
         stops = stops.append(p);
       }
     }
@@ -269,8 +269,8 @@ function drawn(l: language.Language, word: string, off: f32): finger.Point[] {
   for k in 0..stops.len() {
     let p = stops[k];
     let q = stops[(k + 1).min(stops.len() - 1)];
-    let side = if (k % 2 == 0) { off } else { 0.0f32 - off };
-    for step in 0..if (k + 1 < stops.len()) { 8 } else { 1 } {
+    let side = if k % 2 == 0 { off } else { 0.0f32 - off };
+    for step in 0..if k + 1 < stops.len() { 8 } else { 1 } {
       let t = step as f32 / 8.0f32;
       out = out.append(finger.Point { x: p.x + (q.x - p.x) * t + side * (1.0f32 - 2.0f32 * t), y: p.y + (q.y - p.y) * t, ms: ms });
       ms += 12i64;
@@ -379,7 +379,7 @@ function test_swipe_context(): test.TestOutcome {
 function test_real_swipes(): test.TestOutcome {
   let words: (string, i32)[] = [];
   for w in read_file("predict/testdata/words.txt").unwrap_or("").split("\n") {
-    if (w.len() > 0) {
+    if w.len() > 0 {
       words = words.append((w.to_owned(), 80));
     }
   }
@@ -391,7 +391,7 @@ function test_real_swipes(): test.TestOutcome {
   let wrong = "";
   for line in read_file("predict/testdata/swipes.tsv").unwrap_or("").split("\n") {
     let parts = line.split("\t");
-    if (parts.len() != 3) {
+    if parts.len() != 3 {
       continue;
     }
     let row_h = parts[1].parse[i32]().unwrap_or(0) as f32 / 3.0f32;
@@ -402,13 +402,13 @@ function test_real_swipes(): test.TestOutcome {
       points = points.append(finger.Point { x: n[0].parse[i32]().unwrap_or(0) as f32, y: n[1].parse[i32]().unwrap_or(0) as f32, ms: n[2].parse[i32]().unwrap_or(0) as i64 });
     }
     let got = swipe.decode(language.of(0), net, l, learned.empty(), "", board, points, 1).join(" ");
-    if (got == parts[0]) {
+    if got == parts[0] {
       right += 1;
     } else {
       wrong += " " + parts[0] + ">" + got;
     }
   }
-  if (right < 38) {
+  if right < 38 {
     return test.fail(right.to_string() + " of 40 are right:" + wrong);
   }
   return test.assert_true(right >= 38);

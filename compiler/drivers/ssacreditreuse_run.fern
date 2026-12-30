@@ -10,24 +10,24 @@ import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
 
 function require(ok: bool, id: i32): () {
-  if (!ok) {
+  if !ok {
     exit(id);
   }
 }
 
 function lift(r: irtables.LowerResult): ssa.SFunc {
   require(r.ok, 1);
-  let out = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false)) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
+  let out = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { print(message); exit(2); } };
   return out.func;
 }
 
 function expect(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc, ok: bool, why: string, id: i32): () {
   let p = reuse.check(f, d, r, "Parent");
-  if (p.ok != ok || p.function_name != f.name || p.message != why) {
+  if p.ok != ok || p.function_name != f.name || p.message != why {
     print(p.function_name + ": " + p.message);
     exit(id);
   }
-  if (f.nvals < 2147483647) {
+  if f.nvals < 2147483647 {
     let mapped = reuse.check(sparse.rename(f), d, r, "Parent");
     require(mapped.ok == p.ok && mapped.function_name == p.function_name && mapped.message == p.message, id);
   }
@@ -37,32 +37,32 @@ function mutation(body: irtables.LowerResult, mode: i32): irtables.LowerResult {
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in body.ops {
-    if (mode == 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+    if mode == 0 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
       hits += 1;
-    } else if (mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+    } else if mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
       ops = ops.append(ir.op_load_local(0)).append(ir.Op { ...op, kind_tag: ir.kind_id("struct_get"), i32_imm: 0, str: "" }).append(op).append(ir.op_drop()).append(op);
       hits += 1;
-    } else if (mode == 2 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent") {
+    } else if mode == 2 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
       hits += 1;
-    } else if (mode == 3 && op.kind_tag == ir.kind_id("struct_set") && op.i32_imm == 0) {
+    } else if mode == 3 && op.kind_tag == ir.kind_id("struct_set") && op.i32_imm == 0 {
       ops = ops.append(ir.op_drop()).append(ir.op_drop());
       hits += 1;
-    } else if (mode == 4 && op.kind_tag == ir.kind_id("struct_set") && op.i32_imm == 0) {
+    } else if mode == 4 && op.kind_tag == ir.kind_id("struct_set") && op.i32_imm == 0 {
       ops = ops.append(op).append(ir.op_load_local(3)).append(ir.op_load_local(1)).append(op);
       hits += 1;
-    } else if (mode == 5 && op.kind_tag == ir.kind_id("eq")) {
+    } else if mode == 5 && op.kind_tag == ir.kind_id("eq") {
       ops = ops.append(ir.Op { ...op, kind_tag: ir.kind_id("ne") });
       hits += 1;
-    } else if ((mode == 6 || mode == 7) && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+    } else if (mode == 6 || mode == 7) && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
       ops = ops.append(op).append(ir.op_load_local(0));
-      if (mode == 6) {
+      if mode == 6 {
         ops = ops.append(ir.Op { ...op, kind_tag: ir.kind_id("struct_get"), i32_imm: 0, str: "" });
       } else {
         ops = ops.append(ir.op_call_direct("__sem_release_Parent", 1));
       }
       ops = ops.append(ir.op_drop());
       hits += 1;
-    } else if (mode == 8 && op.kind_tag == ir.kind_id("const_i32") && op.i32_imm == 3) {
+    } else if mode == 8 && op.kind_tag == ir.kind_id("const_i32") && op.i32_imm == 3 {
       ops = ops.append(ir.op_const_i32(3));
       hits += 1;
     } else {
@@ -82,7 +82,7 @@ function sparse_checks(f: ssa.SFunc, d: ssa.SFunc, r: ssa.SFunc): () {
   let changed = false;
   for b in mapped.blocks {
     let term = b.term;
-    if (!changed && term.kind_tag == ssa.BrIfTerm) {
+    if !changed && term.kind_tag == ssa.BrIfTerm {
       term = ssa.STerm { ...term, cond: 0 };
       changed = true;
     }
@@ -101,35 +101,35 @@ function physical_mutation(f: ssa.SFunc, mode: i32): ssa.SFunc {
     let ops: ssa.SInst[] = [];
     for op in b.insts {
       let changed = op;
-      if (mode == 0 && op.kind_tag == ssa.SHAPE_ADDR) {
+      if mode == 0 && op.kind_tag == ssa.SHAPE_ADDR {
         changed = ssa.SInst { ...op, str: "Other" };
         hits += 1;
-      } else if (mode == 1 && op.kind_tag == ssa.PARAM && op.imm == 1) {
+      } else if mode == 1 && op.kind_tag == ssa.PARAM && op.imm == 1 {
         changed = ssa.SInst { ...op, imm: 0 };
         hits += 1;
-      } else if (mode == 2 && op.kind_tag == ssa.CALL && op.str == "__fern_rc_inc") {
+      } else if mode == 2 && op.kind_tag == ssa.CALL && op.str == "__fern_rc_inc" {
         changed = ssa.SInst { ...op, str: "unknown_credit_effect" };
         hits += 1;
-      } else if (mode == 3 && op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse") {
+      } else if mode == 3 && op.kind_tag == ssa.CALL && op.str == "__fern_alloc_reuse" {
         ops = ops.append(op);
         changed = ssa.SInst { ...op, result: f.nvals };
         nvals = f.nvals + 1;
         hits += 1;
-      } else if (mode == 4 && op.kind_tag == ssa.ST_AT && op.imm == ssa.tag_offset()) {
+      } else if mode == 4 && op.kind_tag == ssa.ST_AT && op.imm == ssa.tag_offset() {
         changed = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false };
         hits += 1;
-      } else if (mode == 5 && op.kind_tag == ssa.ST_AT && op.imm == 0) {
+      } else if mode == 5 && op.kind_tag == ssa.ST_AT && op.imm == 0 {
         changed = ssa.SInst { ...op, imm: 8 };
         hits += 1;
-      } else if (mode == 6 && op.kind_tag == ssa.PHI && hits == 0) {
+      } else if mode == 6 && op.kind_tag == ssa.PHI && hits == 0 {
         changed = ssa.SInst { ...op, args: op.args.with(0, op.result) };
         hits += 1;
-      } else if (mode == 7 && op.kind_tag == ssa.ST_AT && op.imm == ssa.tag_offset()) {
+      } else if mode == 7 && op.kind_tag == ssa.ST_AT && op.imm == ssa.tag_offset() {
         ops = ops.append(op);
         changed = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: f.nvals, args: [op.result], imm: 0, str: "", counted: false };
         nvals = f.nvals + 1;
         hits += 1;
-      } else if (mode == 8 && op.kind_tag == ssa.LD_AT && op.imm == 0) {
+      } else if mode == 8 && op.kind_tag == ssa.LD_AT && op.imm == 0 {
         ops = ops.append(op);
         changed = ssa.binary_inst(f.nvals, [1, op.result], 0, ir.K_EQ);
         nvals = f.nvals + 1;
@@ -153,37 +153,37 @@ function clearing_mutation(body: irtables.LowerResult, field: i32, mode: i32): i
   let retains = 0;
   let stores = 0;
   for op in body.ops {
-    if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+    if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
       releases += 1;
-      if (mode == 6) {
+      if mode == 6 {
         ops = clear_slot(ops.append(op), field, 0);
-      } else if (mode == 3) {
+      } else if mode == 3 {
         ops = ops.append(op);
       } else {
         let value = 0;
-        if (mode == 4) {
+        if mode == 4 {
           value = 1;
         }
         ops = clear_slot(ops, field, value);
-        if (mode == 2) {
+        if mode == 2 {
           ops = clear_slot(ops, field, 0);
         }
-        if (mode == 5) {
+        if mode == 5 {
           ops = ops.append(ir.op_load_local(0)).append(ir.op_struct_get(field, 0)).append(ir.op_drop());
         }
-        if (mode != 1) {
+        if mode != 1 {
           ops = ops.append(op);
         }
       }
-    } else if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+    } else if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
       retains += 1;
-      if (mode == 3) {
+      if mode == 3 {
         ops = clear_slot(ops, 1 - field, 0);
       }
       ops = ops.append(op);
-    } else if (op.kind_tag == ir.kind_id("struct_set") && op.i32_imm == field) {
+    } else if op.kind_tag == ir.kind_id("struct_set") && op.i32_imm == field {
       stores += 1;
-      if (mode == 7) {
+      if mode == 7 {
         ops = ops.append(ir.op_drop()).append(ir.op_drop());
       } else {
         ops = ops.append(op);
@@ -200,32 +200,32 @@ function child_drop_mutation(body: irtables.LowerResult, field: i32, mode: i32):
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in body.ops {
-    if (mode == 5 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+    if mode == 5 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
       ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct("__sem_drop_Parent", 1)).append(ir.op_drop()).append(op);
       hits += 1;
-    } else if (mode != 5 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+    } else if mode != 5 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
       hits += 1;
       ops = ops.append(ir.op_load_local(0)).append(ir.op_struct_get(1 - field, 0)).append(ir.op_store_local(body.n_locals));
-      if (mode == 2 || mode == 3) {
+      if mode == 2 || mode == 3 {
         ops = ops.append(ir.op_load_local(body.n_locals)).append(ir.op_call_direct("__fern_rc_inc", 1)).append(ir.op_drop());
       } else {
         ops = clear_slot(ops, 1 - field, 0);
       }
-      if (mode == 6) {
+      if mode == 6 {
         ops = ops.append(op);
-      } else if (mode != 4) {
+      } else if mode != 4 {
         ops = clear_slot(ops, field, 0);
       }
       let arg = 0;
-      if (mode == 8) {
+      if mode == 8 {
         arg = 1;
       }
       ops = ops.append(ir.op_load_local(arg)).append(ir.op_call_direct("__sem_drop_Parent", 1)).append(ir.op_drop());
-      if (mode == 1 || mode == 3) {
+      if mode == 1 || mode == 3 {
         ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct("__sem_drop_Parent", 1)).append(ir.op_drop());
       }
       ops = ops.append(ir.op_load_local(0)).append(ir.op_load_local(body.n_locals)).append(ir.op_struct_set(1 - field, 0));
-      if (mode != 6 && mode != 7) {
+      if mode != 6 && mode != 7 {
         ops = ops.append(op);
       }
     } else {
@@ -247,23 +247,23 @@ function scalar_read_mutation(body: irtables.LowerResult, field: i32, mode: i32)
   let ops: ir.Op[] = [];
   let hits = 0;
   for op in body.ops {
-    if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+    if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
       hits += 1;
       ops = ops.append(ir.op_store_local(body.n_locals));
       ops = clear_slot(ops, field, 0);
-      if (mode == 1) {
+      if mode == 1 {
         ops = ops.append(ir.op_load_local(body.n_locals)).append(op).append(ir.op_drop());
       }
       let index = 0;
-      if (mode == 2) {
+      if mode == 2 {
         index = 1;
       }
       ops = ops.append(ir.op_load_local(body.n_locals)).append(ir.op_struct_get(index, 0));
-      if (mode == 3) {
+      if mode == 3 {
         ops = ops.append(op);
       }
       ops = ops.append(ir.op_drop());
-      if (mode != 1) {
+      if mode != 1 {
         ops = ops.append(ir.op_load_local(body.n_locals)).append(op);
       } else {
         ops = ops.append(ir.op_const_i32(0));
@@ -282,7 +282,7 @@ function scalar_reads(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, fi
   for mode in 0..reasons.len() {
     let f = lift(scalar_read_mutation(body, field, mode));
     let p = reuse.check_fields(f, d, r, "Parent", facts);
-    if (p.ok != (mode == 0) || p.function_name != f.name || p.message != reasons[mode]) {
+    if p.ok != (mode == 0) || p.function_name != f.name || p.message != reasons[mode] {
       print(p.function_name + ": " + p.message);
       exit(101 + mode);
     }
@@ -307,42 +307,42 @@ function numeric_mutation(body: irtables.LowerResult, field: i32, mode: i32): ir
   let i = 0;
   for op in reading.ops {
     ops = ops.append(op);
-    if (op.kind_tag == ir.kind_id("struct_get") && i > 0 && reading.ops[i - 1].kind_tag == ir.kind_id("load_local") && reading.ops[i - 1].i32_imm == body.n_locals) {
+    if op.kind_tag == ir.kind_id("struct_get") && i > 0 && reading.ops[i - 1].kind_tag == ir.kind_id("load_local") && reading.ops[i - 1].i32_imm == body.n_locals {
       hits += 1;
-      if (mode == 2) {
+      if mode == 2 {
         ops = ops.append(ir.op_drop()).append(ir.op_load_local(0));
       }
       let width = 0;
-      if (mode == 5) {
+      if mode == 5 {
         width = 64;
       }
       let operation = "add";
-      if (mode == 7) {
+      if mode == 7 {
         operation = "div_s";
       }
       ops = ops.append(ir.op_const_i32(-2147483648)).append(ir.op_bin(operation, width, false));
-      if (mode == 8) {
+      if mode == 8 {
         ops = ops.append(ir.op_drop()).append(ir.op_load_local(0));
       }
-      if (mode != 3) {
+      if mode != 3 {
         let cast = ir.op_int_cast("i32");
-        if (mode == 4) {
+        if mode == 4 {
           cast = ir.Op { ...cast, unsigned: true };
         }
         ops = ops.append(cast);
       }
       width = 0;
-      if (mode == 6) {
+      if mode == 6 {
         width = 64;
       }
       ops = ops.append(ir.op_const_i32(0)).append(ir.op_bin("gt_s", width, false)).append(ir.op_store_local(body.n_locals + 1));
       ops = ops.append(ir.op_load_local(body.n_locals + 1)).append(ir.op_if(0));
       ops = ops.append(ir.op_load_local(1)).append(ir.op_call_direct("__fern_rc_inc", 1)).append(ir.op_drop()).append(ir.op_end());
       ops = ops.append(ir.op_load_local(body.n_locals + 1));
-      if (mode == 1 || mode == 9) {
+      if mode == 1 || mode == 9 {
         ops = ops.append(ir.op_const_i32(0)).append(ir.op_bin("eq", 0, false));
       }
-      if (mode == 9) {
+      if mode == 9 {
         ops = ops.append(ir.op_const_i32(0)).append(ir.op_bin("eq", 0, false));
       }
       ops = ops.append(ir.op_if(0)).append(ir.op_load_local(1)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop()).append(ir.op_end());
@@ -359,7 +359,7 @@ function numeric_checks(body: irtables.LowerResult, d: ssa.SFunc, r: ssa.SFunc, 
   for mode in 0..reasons.len() {
     let f = lift(numeric_mutation(body, field, mode));
     let p = reuse.check_fields(f, d, r, "Parent", [reuse.ScalarField { root: 4 + field, offset: 0 }]);
-    if (p.ok != (mode == 0 || mode == 9) || p.function_name != f.name || p.message != reasons[mode]) {
+    if p.ok != (mode == 0 || mode == 9) || p.function_name != f.name || p.message != reasons[mode] {
       print(p.function_name + ": " + p.message);
       exit(111 + mode);
     }
@@ -370,28 +370,28 @@ function shallow_mutation(body: irtables.LowerResult, field: i32, mode: i32): ir
   let ops: ir.Op[] = [];
   let hits = 0;
   let i = 0;
-  while (i < body.ops.len()) {
+  while i < body.ops.len() {
     let op = body.ops[i];
-    if (mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+    if mode == 1 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
       ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop());
     }
-    if (mode == 1 && op.kind_tag == ir.kind_id("load_local") && i + 2 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == "__sem_release_Parent") {
+    if mode == 1 && op.kind_tag == ir.kind_id("load_local") && i + 2 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == "__sem_release_Parent" {
       require(body.ops[i + 2].kind_tag == ir.kind_id("drop"), 90);
       hits += 1;
       i += 3;
     } else {
-      if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent") {
+      if op.kind_tag == ir.kind_id("call_direct") && op.str == "__sem_release_Parent" {
         hits += 1;
         ops = ops.append(ir.op_call_direct("__fern_rc_dec", 1));
-        if (mode == 2) {
+        if mode == 2 {
           ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop());
-        } else if (mode == 4) {
+        } else if mode == 4 {
           ops = ops.append(ir.op_load_local(0)).append(ir.op_struct_get(field, 0)).append(ir.op_drop());
-        } else if (mode == 5) {
+        } else if mode == 5 {
           ops = ops.append(ir.op_call_direct("__fern_rc_is_unique", 1));
         }
       } else {
-        if (mode == 3 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec") {
+        if mode == 3 && op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_dec" {
           ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop());
         }
         ops = ops.append(op);
@@ -417,15 +417,15 @@ function target_checks(target: string): () {
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
   for b in sub.bodies {
-    if (b.name == "replace") {
+    if b.name == "replace" {
       bodies = bodies.append(b);
     }
   }
   for b in sub.extra {
-    if (b.name == "__sem_drop_Parent") {
+    if b.name == "__sem_drop_Parent" {
       drops = drops.append(b);
     }
-    if (b.name == "__sem_release_Parent") {
+    if b.name == "__sem_release_Parent" {
       releases = releases.append(b);
     }
   }
@@ -446,13 +446,13 @@ function target_checks(target: string): () {
   }
   let reasons: string[] = ["slot store without local child credit", "child used after final credit or anchor", "unconsumed parent credit", "result has stale or uninitialized slot", "overwriting live slot credit", "nonnull reuse donor unsupported", "load from stale or uninitialized slot", "parent release with stale slot", "parent allocation size mismatch"];
   let mode = 0;
-  while (mode < reasons.len()) {
+  while mode < reasons.len() {
     expect(lift(mutation(body, mode)), d, r, false, reasons[mode], 11 + mode);
     mode += 1;
   }
   let reversed: ssa.SBlock[] = [];
   let i = f.blocks.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reversed = reversed.append(f.blocks[i]);
   }
@@ -462,7 +462,7 @@ function target_checks(target: string): () {
   for b in f.blocks {
     let ops: ssa.SInst[] = [];
     for op in b.insts {
-      if (op.kind_tag == ssa.PHI && hits == 0) {
+      if op.kind_tag == ssa.PHI && hits == 0 {
         require(op.args.len() == 2, 31);
         ops = ops.append(ssa.SInst { ...op, args: [op.args[1], op.args[0]] });
         hits += 1;
@@ -478,13 +478,13 @@ function target_checks(target: string): () {
   let inserted = 0;
   let removed = 0;
   i = 0;
-  while (i < body.ops.len()) {
+  while i < body.ops.len() {
     let op = body.ops[i];
-    if (op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc") {
+    if op.kind_tag == ir.kind_id("call_direct") && op.str == "__fern_rc_inc" {
       early = early.append(ir.op_load_local(0)).append(ir.op_call_direct(r.name, 1)).append(ir.op_drop());
       inserted += 1;
     }
-    if (op.kind_tag == ir.kind_id("load_local") && i + 2 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == r.name) {
+    if op.kind_tag == ir.kind_id("load_local") && i + 2 < body.ops.len() && body.ops[i + 1].kind_tag == ir.kind_id("call_direct") && body.ops[i + 1].str == r.name {
       require(body.ops[i + 2].kind_tag == ir.kind_id("drop"), 34);
       i += 3;
       removed += 1;
@@ -513,15 +513,15 @@ function right_checks(target: string): () {
   let drops: irtables.LowerResult[] = [];
   let releases: irtables.LowerResult[] = [];
   for b in sub.bodies {
-    if (b.name == "replace_right") {
+    if b.name == "replace_right" {
       bodies = bodies.append(b);
     }
   }
   for b in sub.extra {
-    if (b.name == "__sem_drop_Parent") {
+    if b.name == "__sem_drop_Parent" {
       drops = drops.append(b);
     }
-    if (b.name == "__sem_release_Parent") {
+    if b.name == "__sem_release_Parent" {
       releases = releases.append(b);
     }
   }
@@ -591,7 +591,7 @@ function runtime_checks(): () {
 function named_body(rows: irtables.LowerResult[], name: string): ssa.SFunc {
   let matches: irtables.LowerResult[] = [];
   for row in rows {
-    if (row.name == name) {
+    if row.name == name {
       matches = matches.append(row);
     }
   }
@@ -607,7 +607,7 @@ function caller_controls(target: string): () {
   let fields = [reuse.ScalarField { root: 3, offset: 0 }];
   for field in [0, 1] {
     let name = "partial_left";
-    if (field == 1) {
+    if field == 1 {
       name = "partial_right";
     }
     let reasons = ["proved guarded two-child partial replacement", "scalar call may exit with unproved caller obligations", "scalar call requires Boolean operand", "scalar call requires Boolean and narrowed i32 operands", "scalar call requires Boolean and narrowed i32 operands", "scalar call may exit with unproved caller obligations", "proved guarded two-child partial replacement", "scalar call may exit with unproved caller obligations", "ambiguous scalar call binding", "unsupported reuse operation", "invalid scalar call arguments or flags", "scalar call requires Boolean and narrowed i32 operands", "scalar call may exit with unproved caller obligations", "proved guarded two-child partial replacement"];
@@ -615,66 +615,66 @@ function caller_controls(target: string): () {
       let rows: irtables.LowerResult[] = [];
       let hits = 0;
       for body in sub.bodies {
-        if (body.name == name) {
+        if body.name == name {
           let ops: ir.Op[] = [];
           for op in body.ops {
-            if (op.kind_tag == ir.kind_id("return")) {
+            if op.kind_tag == ir.kind_id("return") {
               hits += 1;
-              if (mode >= 5 && mode <= 7) {
+              if mode >= 5 && mode <= 7 {
                 ops = ops.append(ir.op_load_local(1)).append(ir.Op { ...op, kind_tag: ir.kind_id("struct_get"), i32_imm: 0 }).append(ir.op_const_i32(0)).append(ir.op_bin("gt_s", 0, false)).append(ir.op_store_local(body.n_locals));
-                if (mode >= 6) {
+                if mode >= 6 {
                   ops = ops.append(ir.op_load_local(body.n_locals)).append(ir.op_if(0));
                 }
                 ops = ops.append(ir.op_load_local(body.n_locals));
-                if (mode == 7) {
+                if mode == 7 {
                   ops = ops.append(ir.op_const_i32(0)).append(ir.op_bin("eq", 0, false));
                 }
-              } else if (mode == 3) {
+              } else if mode == 3 {
                 ops = ops.append(ir.op_load_local(1));
               } else {
                 let value = 1;
-                if (mode == 1) {
+                if mode == 1 {
                   value = 0;
-                } else if (mode == 2) {
+                } else if mode == 2 {
                   value = 17;
                 }
                 ops = ops.append(ir.op_const_i32(value));
               }
-              if (mode == 4) {
+              if mode == 4 {
                 ops = ops.append(ir.op_load_local(1));
               } else {
                 ops = ops.append(ir.op_const_i32(-2147483648));
               }
               let arity = 2;
-              if (mode == 10) {
+              if mode == 10 {
                 ops = ops.append(ir.op_const_i32(7));
                 arity = 3;
-              } else if (mode == 11) {
+              } else if mode == 11 {
                 ops = ops.append(ir.op_const_i32(1)).append(ir.op_bin("add", 0, false));
               }
               let callee = "assertion";
-              if (mode == 13) {
+              if mode == 13 {
                 callee = "renamed_scalar";
               }
               ops = ops.append(ir.op_call_direct(callee, arity)).append(ir.op_drop());
-              if (mode == 6 || mode == 7) {
+              if mode == 6 || mode == 7 {
                 ops = ops.append(ir.op_end());
               }
             }
             ops = ops.append(op);
           }
           rows = rows.append(irtables.LowerResult { ...body, ops: ops, n_locals: body.n_locals + 1 });
-        } else if (body.name == "assertion" && mode == 12) {
+        } else if body.name == "assertion" && mode == 12 {
           let ops: ir.Op[] = [];
           for op in body.ops {
-            if (op.kind_tag == ir.kind_id("load_local") && op.i32_imm == 0) {
+            if op.kind_tag == ir.kind_id("load_local") && op.i32_imm == 0 {
               ops = ops.append(ir.op_const_i32(0));
             } else {
               ops = ops.append(op);
             }
           }
           rows = rows.append(irtables.LowerResult { ...body, ops: ops });
-        } else if (body.name == "assertion" && mode == 13) {
+        } else if body.name == "assertion" && mode == 13 {
           rows = rows.append(irtables.LowerResult { ...body, name: "renamed_scalar" });
         } else {
           rows = rows.append(body);
@@ -682,11 +682,11 @@ function caller_controls(target: string): () {
       }
       require(hits == 1, 190);
       let names = ["assertion"];
-      if (mode == 8) {
+      if mode == 8 {
         names = ["assertion", "assertion"];
-      } else if (mode == 9) {
+      } else if mode == 9 {
         names = [];
-      } else if (mode == 13) {
+      } else if mode == 13 {
         names = ["renamed_scalar"];
       }
       let assertions: ssa.SFunc[] = [];
@@ -694,7 +694,7 @@ function caller_controls(target: string): () {
         assertions = assertions.append(named_body(rows, symbol));
       }
       let p = reuse.check_calls(named_body(rows, name), d, r, "Parent", fields, assertions);
-      if (p.ok != (mode == 0 || mode == 6 || mode == 13) || p.function_name != name || p.message != reasons[mode]) {
+      if p.ok != (mode == 0 || mode == 6 || mode == 13) || p.function_name != name || p.message != reasons[mode] {
         print(p.function_name + ": " + p.message);
         exit(191 + mode);
       }

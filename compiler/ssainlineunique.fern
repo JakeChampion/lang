@@ -9,12 +9,12 @@ import "std/string";
 struct Program { ops: isa.Op[], targets: i32[], ok: bool }
 
 function label(line: string): bool {
-  if (!line.starts_with(".L") || !line.ends_with(":")) {
+  if !line.starts_with(".L") || !line.ends_with(":") {
     return false;
   }
   for i in 2..line.len() - 1 {
     let c = line[i];
-    if (!util.is_symbol_byte(c)) {
+    if !util.is_symbol_byte(c) {
       return false;
     }
   }
@@ -24,8 +24,8 @@ function label(line: string): bool {
 function location(name: string, arm: bool, input: bool = false): bool {
   let r = isa.reg(name, arm, 64);
   // Frame bases must stay fixed. A caller with a frame can use x30 for data.
-  if (r >= 0) {
-    return if (arm) { r != 29 } else { r != 4 && r != 5 };
+  if r >= 0 {
+    return if arm { r != 29 } else { r != 4 && r != 5 };
   }
   return isa.frame_slot(name, arm, input);
 }
@@ -35,14 +35,14 @@ function program(text: string, arm: bool): Program {
   let labels: string[] = [];
   for raw in text.split("\n") {
     let line = raw.trim();
-    if (line != "") {
+    if line != "" {
       let name = "";
       let decoded = isa.Op { kind: 30, a: "", b: "", target: "" };
-      if (label(line)) {
+      if label(line) {
         name = slice_unchecked(line, 0, line.len() - 1).to_owned();
       } else {
         decoded = isa.decode(line, arm);
-        if (decoded.kind == 0) {
+        if decoded.kind == 0 {
           return Program { ops: [], targets: [], ok: false };
         }
       }
@@ -55,15 +55,15 @@ function program(text: string, arm: bool): Program {
 
 function resolve(ops: isa.Op[], labels: string[]): Program {
   let ix = names.index(labels);
-  if (ix.duplicate >= 0) {
+  if ix.duplicate >= 0 {
     return Program { ops: [], targets: [], ok: false };
   }
   let targets: i32[] = [];
   for op in ops {
     let dest = -1;
-    if (op.kind >= 20 && op.kind < 30) {
+    if op.kind >= 20 && op.kind < 30 {
       dest = names.position(ix, op.target);
-      if (!label(op.target + ":") || dest < 0) {
+      if !label(op.target + ":") || dest < 0 {
         return Program { ops: [], targets: [], ok: false };
       }
     }
@@ -79,21 +79,21 @@ function path(p: Program, b: flow.Boundary, c: flow.Case): bool {
   }
   let pc = 0;
   let s = flow.initial(b);
-  while (pc < p.ops.len()) {
-    if (pc < 0 || seen[pc]) {
+  while pc < p.ops.len() {
+    if pc < 0 || seen[pc] {
       return false;
     }
     seen = seen.with(pc, true);
     let op = p.ops[pc];
-    if (op.kind >= 20 && op.kind < 30) {
+    if op.kind >= 20 && op.kind < 30 {
       let take = flow.branch(s, op, b, c);
-      if (take < 0) {
+      if take < 0 {
         return false;
       }
-      pc = if (take == 1) { p.targets[pc] } else { pc + 1 };
+      pc = if take == 1 { p.targets[pc] } else { pc + 1 };
     } else {
       s = flow.step(s, op, b, c);
-      if (!s.ok) {
+      if !s.ok {
         return false;
       }
       pc += 1;
@@ -107,7 +107,7 @@ function paths(p: Program, b: flow.Boundary): bool {
     for view in [false, true] {
       for low in [false, true] {
         for one in [false, true] {
-          if (!path(p, b, flow.Case { tagged: tagged, view: view, low: low, one: one })) {
+          if !path(p, b, flow.Case { tagged: tagged, view: view, low: low, one: one }) {
             return false;
           }
         }
@@ -121,11 +121,11 @@ pub function check_fragment(text: string, architecture: string, input: string, r
   let arm = architecture == "arm64";
   let b = flow.Boundary { arm: arm, input: input, result: result, flags: flags };
   let supported = architecture == "arm64" || architecture == "x86-64";
-  let valid = supported && location(input, arm, true) && (if (flags) { result == "" } else { location(result, arm) });
-  if (!valid) {
+  let valid = supported && location(input, arm, true) && (if flags { result == "" } else { location(result, arm) });
+  if !valid {
     return helper.Proof { ok: false, function_name: "inline __fern_rc_is_unique", message: "unsupported uniqueness machine boundary" };
   }
   let p = program(text, arm);
   let ok = p.ok && paths(p, b);
-  return helper.Proof { ok: ok, function_name: "inline __fern_rc_is_unique", message: if (ok) { "" } else { "unproved uniqueness instruction effects" } };
+  return helper.Proof { ok: ok, function_name: "inline __fern_rc_is_unique", message: if ok { "" } else { "unproved uniqueness instruction effects" } };
 }

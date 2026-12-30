@@ -1,22 +1,22 @@
 // a[at:at + n] = v for elements of 2^shift bytes, with the low bytes of v.
 function __fern_arr_fill(own a: i32[], at: i32, n: i32, v: i64, shift: i32): i32[] {
-  if (n <= 0) {
+  if n <= 0 {
     return a;
   }
-  if (at as u32 > a.len() as u32 || n > a.len() - at) {
+  if at as u32 > a.len() as u32 || n > a.len() - at {
     __fern_oob_abort();
   }
   let out = a;
-  if (!__FERN_RUNTIME_REUSE || __load_i32(__raw_arr_ptr(out) - 8) != 1) {
+  if !__FERN_RUNTIME_REUSE || __load_i32(__raw_arr_ptr(out) - 8) != 1 {
     out = __fern_arr_sole(out, shift);
   }
   let p = __raw_arr_ptr(out) + 8 + (at as usize << shift as usize);
   let end = p + (n as usize << shift as usize);
-  if (v == 0i64 || shift == 0) {
+  if v == 0i64 || shift == 0 {
     let byte = v as i32;
-    while (p < end) {
+    while p < end {
       let k = end - p;
-      if (k > 1073741824) {
+      if k > 1073741824 {
         k = 1073741824;
       }
       __memset(p, byte, k as i32);
@@ -24,32 +24,32 @@ function __fern_arr_fill(own a: i32[], at: i32, n: i32, v: i64, shift: i32): i32
     }
   } else {
     let w = v;
-    if (shift == 1) {
+    if shift == 1 {
       w = (v & 65535i64) * 281479271743489i64;
-    } else if (shift == 2) {
+    } else if shift == 2 {
       w = (v & 4294967295i64) * 4294967297i64;
     }
     let lanes = __i64x2_splat(w);
-    while (end - p >= 64) {
+    while end - p >= 64 {
       __i64x2_store(p, lanes);
       __i64x2_store(p + 16, lanes);
       __i64x2_store(p + 32, lanes);
       __i64x2_store(p + 48, lanes);
       p += 64;
     }
-    while (end - p >= 16) {
+    while end - p >= 16 {
       __i64x2_store(p, lanes);
       p += 16;
     }
-    if (end - p >= 8) {
+    if end - p >= 8 {
       __store_i64(p, w);
       p += 8;
     }
-    if (end - p >= 4) {
+    if end - p >= 4 {
       __store_i32(p, w as i32);
       p += 4;
     }
-    if (p < end) {
+    if p < end {
       __store_u8(p, v as i32);
       __store_u8(p + 1, (v >> 8i64) as i32);
     }

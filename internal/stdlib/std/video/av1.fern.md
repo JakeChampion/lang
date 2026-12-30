@@ -43,25 +43,25 @@ function supported_header(kind: i32, sized: bool, unsized: bool): bool {
 
 function header(input: [u8], at: i32, unsized: bool): Result[Header, frame.VideoError] {
   let byte = input[at];
-  if ((byte & 129u8) != 0u8) {
+  if (byte & 129u8) != 0u8 {
     return Err(frame.Header);
   }
   let kind = (byte >> 3 & 15u8) as i32;
-  if (!supported_header(kind, (byte & 2u8) != 0u8, unsized)) {
+  if !supported_header(kind, (byte & 2u8) != 0u8, unsized) {
     return Err(frame.Unsupported);
   }
   let extension = (byte & 4u8) != 0u8;
-  if (!valid_extension(kind, extension)) {
+  if !valid_extension(kind, extension) {
     return Err(frame.Header);
   }
-  if (!extension) {
+  if !extension {
     return Ok(Header { kind: kind, extension: false, temporal_id: 0, spatial_id: 0, next: at + 1 });
   }
-  if (input.len() - at < 2) {
+  if input.len() - at < 2 {
     return Err(frame.Truncated);
   }
   let extra = input[at + 1];
-  if ((extra & 7u8) != 0u8) {
+  if (extra & 7u8) != 0u8 {
     return Err(frame.Header);
   }
   return Ok(Header { kind: kind, extension: true, temporal_id: (extra >> 5) as i32, spatial_id: (extra >> 3 & 3u8) as i32, next: at + 2 });
@@ -70,13 +70,13 @@ function header(input: [u8], at: i32, unsized: bool): Result[Header, frame.Video
 pub(package) function leb128(input: [u8], at: i32): Result[(i32, u64), frame.VideoError] {
   let size = 0u64;
   for i in 0..8 {
-    if (i >= input.len() - at) {
+    if i >= input.len() - at {
       return Err(frame.Truncated);
     }
     let byte = input[at + i];
     size |= (byte & 127u8) as u64 << (i * 7) as u64;
-    if ((byte & 128u8) == 0u8) {
-      if (size > 4294967295u64) {
+    if (byte & 128u8) == 0u8 {
+      if size > 4294967295u64 {
         return Err(frame.Header);
       }
       return Ok((at + i + 1, size));
@@ -87,15 +87,15 @@ pub(package) function leb128(input: [u8], at: i32): Result[(i32, u64), frame.Vid
 
 pub function next_obu(input: [u8], offset: i32, limits: frame.Limits): Result[Option[Unit], frame.VideoError] {
   frame.check_packet(input, limits)?;
-  if (offset < 0 || offset > input.len()) {
+  if offset < 0 || offset > input.len() {
     return Err(frame.Header);
   }
-  if (offset == input.len()) {
+  if offset == input.len() {
     return Ok(None);
   }
   let value = header(input, offset, false)?;
   let (payload, size) = leb128(input, value.next)?;
-  if (size > (input.len() - payload) as u64) {
+  if size > (input.len() - payload) as u64 {
     return Err(frame.Truncated);
   }
   let end = payload + size as i32;
@@ -104,14 +104,14 @@ pub function next_obu(input: [u8], offset: i32, limits: frame.Limits): Result[Op
 
 // The enclosing Annex B length supplies an absent OBU size.
 pub(package) function delimited(input: [u8]): Result[Unit, frame.VideoError] {
-  if (input.len() == 0) {
+  if input.len() == 0 {
     return Err(frame.Truncated);
   }
   let value = header(input, 0, true)?;
   let payload = value.next;
-  if ((input[0] & 2u8) != 0u8) {
+  if (input[0] & 2u8) != 0u8 {
     let (at, size) = leb128(input, payload)?;
-    if (size != (input.len() - at) as u64) {
+    if size != (input.len() - at) as u64 {
       return Err(frame.Header);
     }
     payload = at;

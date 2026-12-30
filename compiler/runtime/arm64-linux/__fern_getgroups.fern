@@ -1,17 +1,17 @@
 function __fern_getgroups(): i64[] {
   let out: i64[] = [];
   let n = __syscall3(158, 0, 0, 0) as i32;
-  if (n <= 0) {
+  if n <= 0 {
     return out;
   }
   let buf = __raw_alloc(n * 4);
   let m = __syscall3(158, n as i64, buf as i64, 0) as i32;
-  if (m <= 0) {
+  if m <= 0 {
     let buf_own0 = __raw_string(buf, n * 4);
     return out;
   }
   let i = 0;
-  while (i < m) {
+  while i < m {
     let b0 = __raw_load8(buf, i * 4) as i64;
     let b1 = __raw_load8(buf, i * 4 + 1) as i64;
     let b2 = __raw_load8(buf, i * 4 + 2) as i64;

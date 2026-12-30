@@ -2864,8 +2864,9 @@ function main(): i32 {
 }
 `},
 	{name: "os-floor-subprocess", atLeast: 1, want: "3|hi\n\n", nativeOnly: true, src: `
+import "std/process";
 function main(): i32 {
-    let p: ProcessResult = subprocess("/bin/echo", ["hi"], "");
+    let p: ProcessResult = process.run_text("/bin/echo", ["hi"], "");
     print(p.stdout);
     return p.exit_code + p.stdout.len();
 }
@@ -3160,7 +3161,8 @@ function main(): i32 {
     return (tally() + k + rebound()) % 100;
 }
 `},
-	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/filemode";
+	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/process";
+import "std/filemode";
 import "std/filesystem";
 import "std/filetime";
 import "std/system";
@@ -3228,7 +3230,7 @@ function each(dir: string): i32 {
     if (system.cpus() >= 0) { n = n + 1; }
     let gs: i64[] = identity.groups();
     if (gs.len() >= 0) { n = n + 1; }
-    let r: ProcessResult = subprocess("echo", ["hi", "there"], "");
+    let r: ProcessResult = process.run_text("echo", ["hi", "there"], "");
     n = n + r.exit_code + r.stdout.len() + r.stderr.len();
     return n;
 }
@@ -4873,7 +4875,7 @@ import "std/process";
 
 function main(): i32 {
     let n: i32 = 0;
-    let r: ProcessResult = subprocess("/bin/echo", ["hi", "there"], "");
+    let r: ProcessResult = process.run_text("/bin/echo", ["hi", "there"], "");
     n = n + r.stdout.len() + r.exit_code * 100;
     let pid: i32 = process.fork();
     if (pid == 0) { exit(7); }

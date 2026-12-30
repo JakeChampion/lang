@@ -1,8 +1,8 @@
 function __fern_setxattr_bytes(path: string, name: string, value: i32[]): Result[(), IoError] {
-  if (__count_byte(name, 0) > 0) {
+  if __count_byte(name, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(name, name.len())));
   }
-  if (__count_byte(path, 0) > 0) {
+  if __count_byte(path, 0) > 0 {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }
   let vlen: i32 = value.len();
@@ -10,14 +10,14 @@ function __fern_setxattr_bytes(path: string, name: string, value: i32[]): Result
   let scratch: i32[] = __raw_array(raw);
   let vp: usize = __raw_arr_ptr(scratch) + 8;
   let k: i32 = 0;
-  while (k < vlen) {
+  while k < vlen {
     __raw_store8(vp, k, value[k]);
     k = k + 1;
   }
   let nlen: i32 = name.len();
   let namez: usize = __raw_alloc(nlen + 1);
   let j: i32 = 0;
-  while (j < nlen) {
+  while j < nlen {
     __raw_store8(namez, j, name[j] as i32);
     j = j + 1;
   }
@@ -25,7 +25,7 @@ function __fern_setxattr_bytes(path: string, name: string, value: i32[]): Result
   let plen: i32 = path.len();
   let pathz: usize = __raw_alloc(plen + 1);
   let i: i32 = 0;
-  while (i < plen) {
+  while i < plen {
     __raw_store8(pathz, i, path[i] as i32);
     i = i + 1;
   }
@@ -33,7 +33,7 @@ function __fern_setxattr_bytes(path: string, name: string, value: i32[]): Result
   let rc: i32 = __syscall5(188, pathz as i64, namez as i64, vp as i64, vlen as i64, 0) as i32;
   let namez_own: string = __raw_string(namez, nlen + 1);
   let pathz_own: string = __raw_string(pathz, plen + 1);
-  if (rc < 0) {
+  if rc < 0 {
     return Err(__fern_io_error(0 - rc, __fern_path_copy(pathz_own, plen)));
   }
   return Ok(());

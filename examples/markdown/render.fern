@@ -14,13 +14,13 @@ import "./xml";
 // the bytes of the document that are not UTF-8.
 pub function render(src: u8[], format: string, o: markdown.Options): u8[] {
   let t = tree(src, o);
-  if (format == "xml") {
+  if format == "xml" {
     return xml.render(t, o);
   }
-  if (format == "man") {
+  if format == "man" {
     return man.render(t, o);
   }
-  if (format == "latex") {
+  if format == "latex" {
     return latex.render(t, o);
   }
   return commonmark.render(t, o);
@@ -29,7 +29,7 @@ pub function render(src: u8[], format: string, o: markdown.Options): u8[] {
 // Writes the document `src` in the format `format` to `w`. The XML goes to
 // the writer a part at a time, as `markdown.write` writes HTML.
 pub function write(w: io_buffered.BufWriter, src: u8[], format: string, o: markdown.Options, part: i32): Result[io_buffered.BufWriter, IoError] {
-  if (format == "xml") {
+  if format == "xml" {
     return xml.write(w, tree(src, o), o, part);
   }
   return w.write_bytes(render(src, format, o));
@@ -40,13 +40,13 @@ pub function write(w: io_buffered.BufWriter, src: u8[], format: string, o: markd
 pub function tree(src: u8[], o: markdown.Options): nodes.Tree {
   let d = blocks.parse(src, o.sourcepos);
   let t = nodes.new();
-  if (o.sourcepos) {
+  if o.sourcepos {
     t = t.set_start(0, 1, 1).set_end(0, d.lines, d.last);
   }
   let w = inlines.work(markdown.inline_flags(o));
   for r in 0..d.count() {
     let k = d.kind(r);
-    if (k == blocks.END) {
+    if k == blocks.END {
       t = t.leave();
     } else {
       let (t2, w2) = block(t, d, r, k, w, o.sourcepos);
@@ -62,20 +62,20 @@ pub function tree(src: u8[], o: markdown.Options): nodes.Tree {
 function block(t0: nodes.Tree, d: blocks.Doc, r: i32, k: i32, w: inlines.Work, positions: bool): (nodes.Tree, inlines.Work) {
   let t = t0.enter(k);
   let x = t.last();
-  if (positions) {
+  if positions {
     let (sl, sc, el, ec) = d.span_of(r);
     t = t.set_start(x, sl, sc).set_end(x, el, ec);
   }
-  if (k == blocks.LIST) {
+  if k == blocks.LIST {
     return (t.set_value(x, d.value(r)).set_flags(x, list_flags(d, r)), w);
   }
-  if (k == blocks.QUOTE || k == blocks.ITEM) {
+  if k == blocks.QUOTE || k == blocks.ITEM {
     return (t, w);
   }
-  if (k == blocks.PARAGRAPH || k == blocks.HEADING) {
+  if k == blocks.PARAGRAPH || k == blocks.HEADING {
     let line = 0;
     let off = 0;
-    if (positions) {
+    if positions {
       let (tl, to) = d.text_base(r);
       line = tl;
       off = to;
@@ -83,7 +83,7 @@ function block(t0: nodes.Tree, d: blocks.Doc, r: i32, k: i32, w: inlines.Work, p
     let (t2, w2) = inlines.build(t.set_value(x, d.value(r)), d, d.from(r), d.to(r), w, line, off);
     return (t2.leave(), w2);
   }
-  if (k == blocks.CODE) {
+  if k == blocks.CODE {
     return (code(t, d, r, x, w.t).leave(), w);
   }
   let from = t.here();
@@ -93,13 +93,13 @@ function block(t0: nodes.Tree, d: blocks.Doc, r: i32, k: i32, w: inlines.Work, p
 
 function list_flags(d: blocks.Doc, r: i32): i32 {
   let f = 0;
-  if (d.has_flag(r, blocks.F_ORDERED)) {
+  if d.has_flag(r, blocks.F_ORDERED) {
     f |= nodes.ORDERED;
   }
-  if (d.has_flag(r, blocks.F_PAREN)) {
+  if d.has_flag(r, blocks.F_PAREN) {
     f |= nodes.PAREN;
   }
-  if (d.has_flag(r, blocks.F_TIGHT)) {
+  if d.has_flag(r, blocks.F_TIGHT) {
     f |= nodes.TIGHT;
   }
   return f;
@@ -111,10 +111,10 @@ function list_flags(d: blocks.Doc, r: i32): i32 {
 function code(t0: nodes.Tree, d: blocks.Doc, r: i32, x: i32, tables: inlines.Tables): nodes.Tree {
   let t = t0;
   let from = d.from(r);
-  if (d.has_flag(r, blocks.F_FENCED)) {
+  if d.has_flag(r, blocks.F_FENCED) {
     t = t.set_flags(x, nodes.FENCED);
     let s = d.segs[from];
-    if (blocks.seg_end(s) > blocks.seg_start(s)) {
+    if blocks.seg_end(s) > blocks.seg_start(s) {
       let a = t.here();
       let info = markdown.info_string(d, from, tables);
       buf_push_bytes_range(t.bytes(), info, 0, info.len());

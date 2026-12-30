@@ -45,7 +45,7 @@ function clear(mask: u32): ();
 
 pub function open(window: usize): Result[Context, frame.VideoError] {
   let d = display(0 as usize);
-  if (d == 0 as usize || initialize(d, 0 as usize, 0 as usize) == 0) {
+  if d == 0 as usize || initialize(d, 0 as usize, 0 as usize) == 0 {
     return Err(frame.Platform);
   }
   unsafe {
@@ -57,7 +57,7 @@ pub function open(window: usize): Result[Context, frame.VideoError] {
     }
     __store_ptr(scratch + 64 as usize, 0 as usize);
     __store_i32(scratch + 72 as usize, 0);
-    if (choose(d, scratch, scratch + 64 as usize, 1, scratch + 72 as usize) == 0 || __load_i32(scratch + 72 as usize) != 1) {
+    if choose(d, scratch, scratch + 64 as usize, 1, scratch + 72 as usize) == 0 || __load_i32(scratch + 72 as usize) != 1 {
       let _ = terminate(d);
       return Err(frame.Platform);
     }
@@ -66,7 +66,7 @@ pub function open(window: usize): Result[Context, frame.VideoError] {
     __store_i32(scratch + 4 as usize, 1);
     __store_i32(scratch + 8 as usize, 12344);
     let ctx = create_context(d, config, 0 as usize, scratch);
-    if (ctx == 0 as usize) {
+    if ctx == 0 as usize {
       let _ = terminate(d);
       return Err(frame.Platform);
     }
@@ -74,8 +74,8 @@ pub function open(window: usize): Result[Context, frame.VideoError] {
     let name = jni.cstr("eglPresentationTimeANDROID");
     let timestamp = procedure(name);
     jni.free_buffer(name);
-    if (surface == 0 as usize || timestamp == 0 as usize || current(d, surface, surface, ctx) == 0) {
-      if (surface != 0 as usize) {
+    if surface == 0 as usize || timestamp == 0 as usize || current(d, surface, surface, ctx) == 0 {
+      if surface != 0 as usize {
         let _ = destroy_surface(d, surface);
       }
       let _ = destroy_context(d, ctx);
@@ -96,11 +96,11 @@ pub function (ctx: Context) frame(presentation_ns: i64): Result[(), frame.VideoE
   clear_color(32768, 32768, 32768, 65536);
   clear(16384u32);
   unsafe {
-    if (__c_call3(ctx.timestamp, ctx.display, ctx.surface, presentation_ns as usize) == 0 as usize) {
+    if __c_call3(ctx.timestamp, ctx.display, ctx.surface, presentation_ns as usize) == 0 as usize {
       return Err(frame.Platform);
     }
   }
-  if (swap(ctx.display, ctx.surface) == 0) {
+  if swap(ctx.display, ctx.surface) == 0 {
     return Err(frame.Platform);
   }
   return Ok(());

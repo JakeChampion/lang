@@ -50,7 +50,7 @@ pub function seal(p: files.Prefs, servers: files.Saved[], password: string, salt
 // The preferences and the servers of the text of a backup file.
 pub function open(text: string, password: string): Result[(files.Prefs, files.Saved[]), string] {
   let lines = text.trim().split("\n");
-  if (lines.len() != 4 || lines[0] != HEAD) {
+  if lines.len() != 4 || lines[0] != HEAD {
     return Err(NOT_ONE);
   }
   let rounds = lines[1].parse[i32]().unwrap_or(0);
@@ -60,7 +60,7 @@ pub function open(text: string, password: string): Result[(files.Prefs, files.Sa
   let Ok(sealed) = base64.decode(lines[3]) else {
     return Err(NOT_ONE);
   };
-  if (rounds < 1000 || rounds > 10000000) {
+  if rounds < 1000 || rounds > 10000000 {
     return Err(NOT_ONE);
   }
   let key = key_of(password, salt, rounds)?;

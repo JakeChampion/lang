@@ -10,11 +10,11 @@ function same_clock(a: time.Clock, b: time.Clock): bool {
 }
 
 function same_edits(a: [time.Edit], b: [time.Edit]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i].duration != b[i].duration || a[i].media_time != b[i].media_time) {
+    if a[i].duration != b[i].duration || a[i].media_time != b[i].media_time {
       return false;
     }
   }
@@ -26,14 +26,14 @@ function same_packet(a: tables.Packet, b: tables.Packet, shift: i64): bool {
 }
 
 function same_track(a: mp4.Track, b: mp4.Track, shift: i64): bool {
-  if (a.id != b.id || a.enabled != b.enabled || !same_clock(a.clock, b.clock) || a.configurations != b.configurations || !same_edits(a.edits, b.edits)) {
+  if a.id != b.id || a.enabled != b.enabled || !same_clock(a.clock, b.clock) || a.configurations != b.configurations || !same_edits(a.edits, b.edits) {
     return false;
   }
-  if (a.packets.len() != b.packets.len()) {
+  if a.packets.len() != b.packets.len() {
     return false;
   }
   for i in 0..a.packets.len() {
-    if (!same_packet(a.packets[i], b.packets[i], shift)) {
+    if !same_packet(a.packets[i], b.packets[i], shift) {
       return false;
     }
   }
@@ -41,11 +41,11 @@ function same_track(a: mp4.Track, b: mp4.Track, shift: i64): bool {
 }
 
 pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
-  if (!same_clock(a.movie, b.movie) || a.tracks.len() != b.tracks.len()) {
+  if !same_clock(a.movie, b.movie) || a.tracks.len() != b.tracks.len() {
     return false;
   }
   for i in 0..a.tracks.len() {
-    if (!same_track(a.tracks[i], b.tracks[i], shift)) {
+    if !same_track(a.tracks[i], b.tracks[i], shift) {
       return false;
     }
   }
@@ -54,7 +54,7 @@ pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
 
 pub function fixture(name: string): Result[u8[], string] {
   for vector in mp4_vectors.vectors() {
-    if (vector.name == name) {
+    if vector.name == name {
       return reference.unpack(vector.bytes);
     }
   }

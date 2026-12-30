@@ -26,15 +26,15 @@ function verify(fd: i32, offset: i64, length: i64): i32;
 
 function errors(e: jni.Env, ctx: usize): i32 {
   for value in 1..25 {
-    if (value == 21 || value == 22) {
+    if value == 21 || value == 22 {
       continue;
     }
     mode(value);
     let before = descriptors();
-    let expected_error = match (value) { 15 => frame.Header, 16 => frame.Header, 17 => frame.Truncated, 18 => frame.Unsupported, _ => frame.Platform };
-    match (source.open(e, ctx, "content://mock/video", 40i64)) {
+    let expected_error = match value { 15 => frame.Header, 16 => frame.Header, 17 => frame.Truncated, 18 => frame.Unsupported, _ => frame.Platform };
+    match source.open(e, ctx, "content://mock/video", 40i64) {
       Err(error) => {
-        if (error != expected_error) {
+        if error != expected_error {
           return 600 + value;
         }
       },
@@ -43,40 +43,40 @@ function errors(e: jni.Env, ctx: usize): i32 {
         return 100 + value;
       }
     }
-    if (clean() != 1 || descriptors() != before) {
+    if clean() != 1 || descriptors() != before {
       return 200 + value;
     }
-    let expected = if (value >= 11 && value <= 20 && value != 14) { 1 } else { 0 };
-    if (closed() != expected) {
+    let expected = if value >= 11 && value <= 20 && value != 14 { 1 } else { 0 };
+    if closed() != expected {
       return 300 + value;
     }
   }
   mode(0);
   let before = descriptors();
-  match (source.open(e, ctx, "content://mock/video", 15i64)) {
+  match source.open(e, ctx, "content://mock/video", 15i64) {
     Err(frame.Limit) => {},
     _ => {
       return 401;
     }
   }
-  if (clean() != 1 || closed() != 1 || descriptors() != before) {
+  if clean() != 1 || closed() != 1 || descriptors() != before {
     return 402;
   }
   return 0;
 }
 
 function read_failure(src: source.Source, offset: i64, count: i32, expected: frame.VideoError): bool {
-  return match (src.read_at(offset, count)) { Err(error) => error == expected, _ => false };
+  return match src.read_at(offset, count) { Err(error) => error == expected, _ => false };
 }
 
 function read_bounds(src: source.Source): bool {
   for (offset, count, error) in [(-1i64, 1, frame.Header), (0i64, -1, frame.Header), (src.length + 1i64, 1, frame.Truncated), (0i64, 1048577, frame.Limit)] {
-    if (!read_failure(src, offset, count, error)) {
+    if !read_failure(src, offset, count, error) {
       return false;
     }
   }
   for value in [source.Source { ...src, fd: -1 }, source.Source { ...src, offset: -1i64 }, source.Source { ...src, length: -1i64 }] {
-    if (!read_failure(value, 0i64, 1, frame.Header)) {
+    if !read_failure(value, 0i64, 1, frame.Header) {
       return false;
     }
   }
@@ -87,18 +87,18 @@ function read_bytes(src: source.Source): bool {
   let Ok(bytes) = src.read_at(0i64, 1048576) else {
     return false;
   };
-  if (bytes.len() as i64 != src.length) {
+  if bytes.len() as i64 != src.length {
     return false;
   }
   for i in 0..bytes.len() {
-    if (bytes[i] as i64 != src.offset + i as i64) {
+    if bytes[i] as i64 != src.offset + i as i64 {
       return false;
     }
   }
   let Ok(partial) = src.read_at(src.length - 3i64, 12) else {
     return false;
   };
-  if (partial.len() != 3 || partial[0] as i64 != src.offset + src.length - 3i64 || partial[2] as i64 != src.offset + src.length - 1i64) {
+  if partial.len() != 3 || partial[0] as i64 != src.offset + src.length - 3i64 || partial[2] as i64 != src.offset + src.length - 1i64 {
     return false;
   }
   return true;
@@ -125,18 +125,18 @@ function opened(src: source.Source, before: i32): bool {
 function success_case(e: jni.Env, ctx: usize, value: i32): i32 {
   mode(value);
   let before = descriptors();
-  let src = match (source.open(e, ctx, "content://mock/video", 40i64)) { Ok(result) => result, Err(_) => { return 501; } };
-  if (!opened(src, before) || !read_checks(src)) {
+  let src = match source.open(e, ctx, "content://mock/video", 40i64) { Ok(result) => result, Err(_) => { return 501; } };
+  if !opened(src, before) || !read_checks(src) {
     let _ = src.close();
     return 502;
   }
   if let Err(_) = src.close() {
     return 503;
   }
-  if (!read_failure(src, 0i64, 1, frame.Platform)) {
+  if !read_failure(src, 0i64, 1, frame.Platform) {
     return 506;
   }
-  if (descriptors() != before) {
+  if descriptors() != before {
     return 504;
   }
   return 0;
@@ -146,7 +146,7 @@ function success(e: jni.Env, ctx: usize): i32 {
   for _ in 0..1000 {
     for value in [0, 21] {
       let result = success_case(e, ctx, value);
-      if (result != 0) {
+      if result != 0 {
         return result;
       }
     }
@@ -157,20 +157,20 @@ function success(e: jni.Env, ctx: usize): i32 {
 function preflight(e: jni.Env, ctx: usize): i32 {
   mode(0);
   for uri in ["", "content://", "file:///mock.mp4", "https://mock/video", "content://mock/\x00bad"] {
-    match (source.open(e, ctx, uri, 40i64)) {
+    match source.open(e, ctx, uri, 40i64) {
       Err(frame.Header) => {},
       _ => {
         return 701;
       }
     }
   }
-  match (source.open(e, ctx, "content://mock/video", 0i64)) {
+  match source.open(e, ctx, "content://mock/video", 0i64) {
     Err(frame.Limit) => {},
     _ => {
       return 702;
     }
   }
-  if (clean() != 1 || closed() != 0) {
+  if clean() != 1 || closed() != 0 {
     return 703;
   }
   return 0;
@@ -180,15 +180,15 @@ function main(): i32 {
   let e = env();
   let ctx = context();
   let first = preflight(e, ctx);
-  if (first != 0) {
+  if first != 0 {
     return first;
   }
   let result = errors(e, ctx);
-  if (result != 0) {
+  if result != 0 {
     return result;
   }
   let good = success(e, ctx);
-  if (good != 0) {
+  if good != 0 {
     return good;
   }
   return android_content_file_check.run(e, ctx);

@@ -33,7 +33,7 @@ function central(ctx: usize, r: ble.Radio): () {
   let scanning = ble.scan(ctx, r, [], ble.SCAN_LOW_LATENCY);
   log.warn("bletest: enabled " + on.to_string() + " scan " + scanning.to_string());
   ble.stop_scan(ctx, r);
-  match (ble.connect(ctx, r, NOBODY, false)) {
+  match ble.connect(ctx, r, NOBODY, false) {
     Some(l) => {
       log.warn("bletest: connect true");
       ble.disconnect(ctx, l);
@@ -55,7 +55,7 @@ const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
 // server opens also.
 function server(ctx: usize, on: bool): () {
   let line = "bletest: peripheral enabled " + on.to_string();
-  match (peripheral.open(ctx)) {
+  match peripheral.open(ctx) {
     Some(p) => {
       let parts = [peripheral.Part { uuid: MEASUREMENT, properties: peripheral.PROPERTY_NOTIFY, permissions: 0 }];
       let added = peripheral.add(ctx, p, peripheral.Service { uuid: HEART, parts: parts });
@@ -74,13 +74,13 @@ function step(s: App, e: android.Event): App {
   let android.Resume = e else {
     return s;
   };
-  if (s.done) {
+  if s.done {
     return s;
   }
   log.warn("bletest: permissions " + ble.permissions(android.sdk_version(s.ctx)).join(","));
   log.warn("bletest: peripheral permissions " + peripheral.permissions(android.sdk_version(s.ctx)).join(","));
   let on = false;
-  match (ble.open(s.ctx)) {
+  match ble.open(s.ctx) {
     Some(r) => {
       log.warn("bletest: open true");
       on = ble.enabled(s.ctx, r);

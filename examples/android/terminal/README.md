@@ -143,7 +143,7 @@ import "./input";
 import "./session";
 
 let s = session.open("/system/bin/sh", [], 24, 80, 100000)?;
-while (!s.ended && poll.wait([s.fd()], -1) == 0) {
+while !s.ended && poll.wait([s.fd()], -1) == 0 {
   s = s.read(65536);
 }
 ```

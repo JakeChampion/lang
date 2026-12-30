@@ -55,7 +55,7 @@ function addr(a: Option[net.IpAddr]): string {
 }
 
 function change_name(c: direct.Change): string {
-  match (c) {
+  match c {
     direct.Left => {
       return "left";
     },
@@ -160,7 +160,7 @@ function test_peer_pages(): test.TestOutcome {
     for _ in 0..count + 1 {
       pages = pages.append("[" + names(direct.page(list, start)) + "]");
       start = screen.next_peer_page(start, count);
-      if (start == 0) {
+      if start == 0 {
         break;
       }
     }
@@ -186,7 +186,7 @@ function test_an_invitation_to_a_peer_that_vanished(): test.TestOutcome {
   let list = peers(2);
   let got: string[] = [];
   for k in [-1, 0, 1, 2] {
-    got = got.append(match (direct.invitee(list, k)) {
+    got = got.append(match direct.invitee(list, k) {
       Some(p) => p.address,
       None => "none",
     });

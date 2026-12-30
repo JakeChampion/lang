@@ -22,38 +22,38 @@ const MPEG2: i32[] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 1
 // The Layer III header grammar validates dependent version, rate, and layer fields.
 // fern-lint: allow cyclomatic-complexity
 pub function parse(input: [u8], at: i32): Result[Header, pcm.AudioError] {
-  if (at < 0 || at > input.len()) {
+  if at < 0 || at > input.len() {
     return Err(pcm.Header);
   }
-  if (input.len() - at < 4) {
+  if input.len() - at < 4 {
     return Err(pcm.Truncated);
   }
   let a = input[at + 1] as i32;
   let b = input[at + 2] as i32;
   let c = input[at + 3] as i32;
-  if (input[at] != 255 || (a & 224) != 224 || (a >> 3 & 3) == 1 || (a >> 1 & 3) == 0 || b >> 4 == 15 || (b >> 2 & 3) == 3 || (c & 3) == 2) {
+  if input[at] != 255 || (a & 224) != 224 || (a >> 3 & 3) == 1 || (a >> 1 & 3) == 0 || b >> 4 == 15 || (b >> 2 & 3) == 3 || (c & 3) == 2 {
     return Err(pcm.Header);
   }
-  if ((a & 6) != 2) {
+  if (a & 6) != 2 {
     return Err(pcm.Unsupported);
   }
-  let version = if ((a & 8) != 0) { 1 } else if ((a & 16) != 0) { 2 } else { 25 };
-  let bitrate = if (version == 1) { MPEG1[b >> 4] } else { MPEG2[b >> 4] };
-  let sr = (b >> 2 & 3) + (if (version == 1) { 6 } else if (version == 2) { 3 } else { 0 });
+  let version = if (a & 8) != 0 { 1 } else if (a & 16) != 0 { 2 } else { 25 };
+  let bitrate = if version == 1 { MPEG1[b >> 4] } else { MPEG2[b >> 4] };
+  let sr = (b >> 2 & 3) + (if version == 1 { 6 } else if version == 2 { 3 } else { 0 });
   let sample_rate = RATES[sr];
   let mode = c >> 6;
-  let cc = if (mode == 3) { 1 } else { 2 };
-  let frames = if (version == 1) { 1152 } else { 576 };
+  let cc = if mode == 3 { 1 } else { 2 };
+  let frames = if version == 1 { 1152 } else { 576 };
   let padding = b >> 1 & 1;
-  let bytes = if (bitrate == 0) { 0 } else { (if (version == 1) { 144000 } else { 72000 }) * bitrate / sample_rate + padding };
+  let bytes = if bitrate == 0 { 0 } else { (if version == 1 { 144000 } else { 72000 }) * bitrate / sample_rate + padding };
   return Ok(Header { version: version, channels: cc, sample_rate: sample_rate, bitrate: bitrate, frames: frames, bytes: bytes, crc: (a & 1) == 0, mode: mode, mode_ext: c >> 4 & 3, rate_index: sr, padding: padding });
 }
 
 pub function side_bytes(h: Header): i32 {
-  if (h.version == 1) {
-    return if (h.channels == 1) { 17 } else { 32 };
+  if h.version == 1 {
+    return if h.channels == 1 { 17 } else { 32 };
   }
-  return if (h.channels == 1) { 9 } else { 17 };
+  return if h.channels == 1 { 9 } else { 17 };
 }
 
 pub function midside(h: Header): bool {

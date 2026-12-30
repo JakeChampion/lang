@@ -3,7 +3,7 @@ import "std/array" as array;
 
 function near(a: f64, b: f64): bool {
   let d = a - b;
-  if (d < 0.0) {
+  if d < 0.0 {
     d = 0.0 - d;
   }
   return d < 0.0001;
@@ -22,14 +22,14 @@ function test_dot_negatives(): test.TestOutcome {
 function test_dot_mismatch(): test.TestOutcome {
   let a: f64[] = [1.0, 2.0, 3.0];
   let c: f64[] = [1.0, 1.0];
-  if (!near(a.dot(c), 3.0)) {
+  if !near(a.dot(c), 3.0) {
     return test.fail("a,c");
   }
   return test.assert_eq_f64_near(c.dot(a), 3.0, 0.0001);
 }
 
 function test_norm(): test.TestOutcome {
-  if (!near([3.0, 4.0].norm(), 5.0)) {
+  if !near([3.0, 4.0].norm(), 5.0) {
     return test.fail("3-4-5");
   }
   return test.assert_eq_f64_near([1.0, 2.0, 2.0].norm(), 3.0, 0.0001);
@@ -37,7 +37,7 @@ function test_norm(): test.TestOutcome {
 
 function test_empty(): test.TestOutcome {
   let empty: f64[] = [];
-  if (!near(empty.dot(empty), 0.0)) {
+  if !near(empty.dot(empty), 0.0) {
     return test.fail("dot empty");
   }
   return test.assert_eq_f64_near(empty.norm(), 0.0, 0.0001);

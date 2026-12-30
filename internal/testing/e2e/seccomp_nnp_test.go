@@ -46,14 +46,15 @@ func TestSeccompNoNewPrivsBlocksSetuidEscalation(t *testing.T) {
 	if err := os.Chmod(helper, 0o755|os.ModeSetuid); err != nil {
 		t.Fatal(err)
 	}
-	src := fmt.Sprintf(`import "std/identity";
+	src := fmt.Sprintf(`import "std/process";
+import "std/identity";
 import "std/string";
 function main(): i32 {
   match (identity.set_user(65534i64)) {
     Ok(_) => { },
     Err(_) => { print("setuid failed"); return 2; }
   }
-  let r: ProcessResult = subprocess(%q, [], "");
+  let r: ProcessResult = process.run_text(%q, [], "");
   print("self " + identity.effective_user().to_string() + " helper " + r.stdout.trim_end() + " exit " + r.exit_code.to_string());
   return 0;
 }`, helper)

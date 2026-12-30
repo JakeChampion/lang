@@ -106,28 +106,28 @@ function known_type(t: i32): bool {
 }
 
 function parse(wire: u8[], wire_len: i32): Request {
-  if (wire_len < header_len()) {
+  if wire_len < header_len() {
     return Request { status: st_truncated(), msg_type: 0, req_id: 0i64, at: 0, len: 0 };
   }
-  if (wire[0] as i32 != magic0() || wire[1] as i32 != magic1()) {
+  if wire[0] as i32 != magic0() || wire[1] as i32 != magic1() {
     return Request { status: st_bad_magic(), msg_type: 0, req_id: 0i64, at: 0, len: 0 };
   }
-  if (wire[2] as i32 != version()) {
+  if wire[2] as i32 != version() {
     return Request { status: st_bad_version(), msg_type: 0, req_id: 0i64, at: 0, len: 0 };
   }
   let t = wire[3] as i32;
   let id = read_u32(wire, 6);
   let plen = read_u16(wire, 10);
-  if (plen > max_payload()) {
+  if plen > max_payload() {
     return Request { status: st_oversize(), msg_type: t, req_id: id, at: 0, len: 0 };
   }
-  if (wire_len < header_len() + plen) {
+  if wire_len < header_len() + plen {
     return Request { status: st_truncated(), msg_type: t, req_id: id, at: 0, len: 0 };
   }
-  if (checksum(wire, header_len(), plen) != read_u16(wire, 12)) {
+  if checksum(wire, header_len(), plen) != read_u16(wire, 12) {
     return Request { status: st_bad_checksum(), msg_type: t, req_id: id, at: 0, len: 0 };
   }
-  if (!known_type(t)) {
+  if !known_type(t) {
     return Request { status: st_bad_type(), msg_type: t, req_id: id, at: 0, len: 0 };
   }
   return Request { status: st_ok(), msg_type: t, req_id: id, at: header_len(), len: plen };
@@ -136,24 +136,24 @@ function parse(wire: u8[], wire_len: i32): Request {
 function transform(wire: u8[], req: Request): u8[] {
   let out: u8[] = [];
   let n = req.len;
-  if (req.msg_type == msg_echo()) {
+  if req.msg_type == msg_echo() {
     for i in 0..n {
       out = out.append(wire[req.at + i]);
     }
     return out;
   }
-  if (req.msg_type == msg_reverse()) {
+  if req.msg_type == msg_reverse() {
     let j = n - 1;
-    while (j >= 0) {
+    while j >= 0 {
       out = out.append(wire[req.at + j]);
       j -= 1;
     }
     return out;
   }
-  if (req.msg_type == msg_upper()) {
+  if req.msg_type == msg_upper() {
     for k in 0..n {
       let c = wire[req.at + k];
-      out = out.append(if (c >= b'a' && c <= b'z') { c - 32 } else { c });
+      out = out.append(if c >= b'a' && c <= b'z' { c - 32 } else { c });
     }
     return out;
   }
@@ -209,7 +209,7 @@ function gen_byte(n: i64, j: i32): u8 {
 }
 
 function corruption(n: i64): i32 {
-  if (n % 17i64 != 0i64) {
+  if n % 17i64 != 0i64 {
     return -1;
   }
   return (n / 17i64 % 6i64) as i32;
@@ -226,7 +226,7 @@ function build_request(own wire: u8[], n: i64): u8[] {
   let m0 = magic0();
   let ver = version();
   let wire_plen = plen;
-  match (corrupt) {
+  match corrupt {
     0 => {
       m0 = 1;
     },
@@ -263,7 +263,7 @@ function build_request(own wire: u8[], n: i64): u8[] {
 
 function wire_len_for(n: i64): i32 {
   let plen = gen_payload_len(n);
-  if (corruption(n) == 4) {
+  if corruption(n) == 4 {
     return header_len() + plen - 1;
   }
   return header_len() + plen;
@@ -273,7 +273,7 @@ function mix(d: i64, b: i32): i64 {
   let x = d ^ b as i64;
   x *= 1099511628211i64;
   x ^= x >> 29i64;
-  if (x < 0i64) {
+  if x < 0i64 {
     x = -x;
   }
   return x % 1000000007i64;
@@ -292,22 +292,22 @@ struct Counts {
 }
 
 function tally(c: Counts, status: i32): Counts {
-  if (status == st_ok()) {
+  if status == st_ok() {
     return Counts { ...c, ok: c.ok + 1i64 };
   }
-  if (status == st_bad_magic()) {
+  if status == st_bad_magic() {
     return Counts { ...c, bad_magic: c.bad_magic + 1i64 };
   }
-  if (status == st_bad_version()) {
+  if status == st_bad_version() {
     return Counts { ...c, bad_version: c.bad_version + 1i64 };
   }
-  if (status == st_bad_type()) {
+  if status == st_bad_type() {
     return Counts { ...c, bad_type: c.bad_type + 1i64 };
   }
-  if (status == st_oversize()) {
+  if status == st_oversize() {
     return Counts { ...c, oversize: c.oversize + 1i64 };
   }
-  if (status == st_truncated()) {
+  if status == st_truncated() {
     return Counts { ...c, truncated: c.truncated + 1i64 };
   }
   return Counts { ...c, bad_checksum: c.bad_checksum + 1i64 };
@@ -316,7 +316,7 @@ function tally(c: Counts, status: i32): Counts {
 function serve(wire: u8[], n: i64, c: Counts): Counts {
   let req = parse(wire, wire_len_for(n));
   let body: u8[] = [];
-  if (req.status == st_ok()) {
+  if req.status == st_ok() {
     body = transform(wire, req);
   }
   let resp = encode(req, body);

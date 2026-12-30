@@ -54,21 +54,21 @@ pub struct Encoder { state: packet_encoder.Encoder }
 pub struct Encoded { encoder: Encoder, packet: u8[] }
 
 pub function decoder(sample_rate: i32, channels: i32): Result[Decoder, pcm.AudioError] {
-  return match (playback.decoder(sample_rate, channels)) {
+  return match playback.decoder(sample_rate, channels) {
     Ok(state) => Ok(Decoder { state: Some(state), sample_rate: sample_rate, channels: channels }),
     Err(error) => Err(error),
   };
 }
 
 pub function (own d: Decoder) reset(): Decoder {
-  return match (decoder(d.sample_rate, d.channels)) {
+  return match decoder(d.sample_rate, d.channels) {
     Ok(next) => next,
     Err(_) => Decoder { ...d, state: None },
   };
 }
 
 function decoded(result: Result[(playback.State, f32[]), pcm.AudioError], rate: i32, channels: i32): (Decoder, Result[f32[], pcm.AudioError]) {
-  match (result) {
+  match result {
     Ok((next, samples)) => {
       return (Decoder { state: Some(next), sample_rate: rate, channels: channels }, Ok(samples));
     },
@@ -103,7 +103,7 @@ pub function (own d: Decoder) decode_fec(input: [u8], frames: i32): (Decoder, Re
 }
 
 pub function (d: Decoder) final_range(): u32 {
-  return match (d.state) { Some(state) => state.control.final_range, None => 0u32 };
+  return match d.state { Some(state) => state.control.final_range, None => 0u32 };
 }
 
 pub function encoder(channels: i32, bitrate: i32, application: packet_encoder.Application): Result[Encoder, pcm.AudioError] {
@@ -141,7 +141,7 @@ pub function (enc: Encoder) final_range(): u32 {
 
 function valid_frame(size: i32): bool {
   for valid in [120, 240, 480, 960, 1920, 2880] {
-    if (size == valid) {
+    if size == valid {
       return true;
     }
   }
@@ -150,14 +150,14 @@ function valid_frame(size: i32): bool {
 
 // Encodes `frame_size` samples per channel in one packet.
 pub function (own enc: Encoder) encode(samples: [f32], frame_size: i32, max_bytes: i32): Result[Encoded, pcm.AudioError] {
-  if (!valid_frame(frame_size) || samples.len() != frame_size * enc.state.settings.channels) {
+  if !valid_frame(frame_size) || samples.len() != frame_size * enc.state.settings.channels {
     return Err(pcm.Header);
   }
-  if (max_bytes < 3) {
+  if max_bytes < 3 {
     return Err(pcm.Limit);
   }
   for sample in samples {
-    if (!sample.is_finite() || sample < -1.0f32 || sample > 1.0f32) {
+    if !sample.is_finite() || sample < -1.0f32 || sample > 1.0f32 {
       return Err(pcm.Sample);
     }
   }

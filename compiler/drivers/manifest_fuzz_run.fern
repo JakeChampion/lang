@@ -7,12 +7,12 @@ import "../util";
 // or an unreadable file.
 function main(): i32 {
   let av = args();
-  if (av.len() < 3 || av[1] != "manifest") {
+  if av.len() < 3 || av[1] != "manifest" {
     eprint("usage: manifest_fuzz_run manifest FILE");
     return 2;
   }
   let image: u8[] = [];
-  match (read_file_bytes(av[2])) {
+  match read_file_bytes(av[2]) {
     Ok(b) => {
       image = b;
     },

@@ -26,7 +26,7 @@ function app_main(ctx: usize): usize {
 
 function step(s: App, e: android.Event): App {
   if let android.Resume = e {
-    if (s.seen > 0 || s.sensors.is_some()) {
+    if s.seen > 0 || s.sensors.is_some() {
       return s;
     }
     let started = sensors.start(s.ctx, [sensors.ACCELEROMETER], 20000);
@@ -38,7 +38,7 @@ function step(s: App, e: android.Event): App {
   };
   let seen = s.seen;
   for r in sensors.event(on, e) {
-    if (r.kind == sensors.ACCELEROMETER && seen < 3 && r.values.len() == 3) {
+    if r.kind == sensors.ACCELEROMETER && seen < 3 && r.values.len() == 3 {
       seen += 1;
       let x = r.values[0];
       let y = r.values[1];
@@ -47,7 +47,7 @@ function step(s: App, e: android.Event): App {
       log.warn("sensortest: reading " + seen.to_string() + " near gravity " + (size > 8.0f32 && size < 11.6f32).to_string() + " at " + r.ns.to_string());
     }
   }
-  if (seen >= 3) {
+  if seen >= 3 {
     sensors.stop(on);
     log.warn("sensortest: stopped");
     android.finish(s.ctx);

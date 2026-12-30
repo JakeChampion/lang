@@ -59,7 +59,7 @@ function power(samples: [i32], from: i32, to: i32): i64 {
 function level_of(p: i64): i32 {
   let n = 0;
   let at = MIN_POWER / 4i64;
-  while (n < 10 && p > at) {
+  while n < 10 && p > at {
     n += 1;
     at *= 4i64;
   }
@@ -73,29 +73,29 @@ function frame(e: Endpoint, p: i64): (Endpoint, Option[Event]) {
   // The floor falls at once, rises fast to noise that is not loud, and
   // rises slowly to a loud sound that does not stop.
   let floor = e.floor;
-  if (p < floor) {
+  if p < floor {
     floor = p.max(1i64);
-  } else if (calibrating) {
+  } else if calibrating {
     floor = p;
-  } else if (is_loud) {
+  } else if is_loud {
     floor += floor / 64i64 + 1i64;
   } else {
     floor += (p - floor) / 16i64 + 1i64;
   }
-  let loud_ms = if (is_loud) { e.loud_ms + FRAME_MS } else { e.loud_ms };
+  let loud_ms = if is_loud { e.loud_ms + FRAME_MS } else { e.loud_ms };
   let at = Endpoint { ...e, floor: floor, frames: (e.frames + 1).min(CALIBRATE_FRAMES), loud_ms: loud_ms, level: level_of(p) };
-  if (is_loud) {
+  if is_loud {
     let loud = e.loud + 1;
-    if (!e.spoke && loud >= ONSET_FRAMES) {
+    if !e.spoke && loud >= ONSET_FRAMES {
       return (Endpoint { ...at, loud: loud, spoke: true, quiet_ms: 0 }, Some(Started));
     }
-    return (Endpoint { ...at, loud: loud, quiet_ms: if (e.spoke) { 0 } else { e.quiet_ms + FRAME_MS } }, None);
+    return (Endpoint { ...at, loud: loud, quiet_ms: if e.spoke { 0 } else { e.quiet_ms + FRAME_MS } }, None);
   }
   let quiet_ms = e.quiet_ms + FRAME_MS;
-  if (e.spoke && quiet_ms >= PAUSE_MS) {
+  if e.spoke && quiet_ms >= PAUSE_MS {
     return (Endpoint { ...at, loud: 0, done: true, quiet_ms: quiet_ms }, Some(Ended));
   }
-  if (!e.spoke && quiet_ms >= NO_SPEECH_MS) {
+  if !e.spoke && quiet_ms >= NO_SPEECH_MS {
     return (Endpoint { ...at, loud: 0, done: true, quiet_ms: quiet_ms }, Some(Silent));
   }
   return (Endpoint { ...at, loud: 0, quiet_ms: quiet_ms }, None);
@@ -105,7 +105,7 @@ function frame(e: Endpoint, p: i64): (Endpoint, Option[Event]) {
 // `Ended` or `Silent` the detector gives no more events.
 pub function (e: Endpoint) feed(samples: [i32]): (Endpoint, Event[]) {
   let events: Event[] = [];
-  if (e.done) {
+  if e.done {
     return (e, events);
   }
   let all = e.rest;
@@ -115,7 +115,7 @@ pub function (e: Endpoint) feed(samples: [i32]): (Endpoint, Event[]) {
   let size = e.rate * FRAME_MS / 1000;
   let at = Endpoint { ...e, rest: [] };
   let from = 0;
-  while (from + size <= all.len() && !at.done) {
+  while from + size <= all.len() && !at.done {
     let (next, event) = frame(at, power(all, from, from + size));
     at = next;
     if let Some(ev) = event {
@@ -123,7 +123,7 @@ pub function (e: Endpoint) feed(samples: [i32]): (Endpoint, Event[]) {
     }
     from += size;
   }
-  if (at.done) {
+  if at.done {
     return (at, events);
   }
   return (Endpoint { ...at, rest: all.slice(from, all.len()) }, events);

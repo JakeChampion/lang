@@ -292,7 +292,7 @@ pub function (o: Options) has(bit: i32): bool {
 
 function with_bit(o: Options, bit: i32, yes: bool): Options {
   let mask = 1i64 << bit as i64;
-  if (yes) {
+  if yes {
     return Options { ...o, on: o.on | mask };
   }
   return Options { ...o, on: o.on & ~mask };
@@ -300,7 +300,7 @@ function with_bit(o: Options, bit: i32, yes: bool): Options {
 
 function index_of(names: string[], name: string): i32 {
   for i in 0..names.len() {
-    if (names[i] == name) {
+    if names[i] == name {
       return i;
     }
   }
@@ -310,7 +310,7 @@ function index_of(names: string[], name: string): i32 {
 // The long name of a short flag, or "".
 function long_name(c: u8): string {
   let i = __memchr(SHORT_FLAGS, c as i32, 0);
-  if (i < 0) {
+  if i < 0 {
     return "";
   }
   return SHORT_NAMES[i];
@@ -325,7 +325,7 @@ function known(name: string): bool {
 }
 
 function set_case_or_lines(o: Options, name: string): Options {
-  return match (name) {
+  return match name {
     "ignore-case" => Options { ...o, case: 1 },
     "case-sensitive" => Options { ...o, case: 0 },
     "smart-case" => Options { ...o, case: 2 },
@@ -340,7 +340,7 @@ function set_case_or_lines(o: Options, name: string): Options {
 
 // A later mode flag takes the place of an earlier one.
 function set_mode(o: Options, name: string): Options {
-  let mode = match (name) {
+  let mode = match name {
     "json" => Lines,
     "count" => Count,
     "count-matches" => CountMatches,
@@ -364,21 +364,21 @@ function set_no_ignore(o: Options, yes: bool): Options {
 // -u, -uu and -uuu: --no-ignore, then --hidden, then --binary.
 function unrestrict(o: Options, flag: string): Result[Options, string] {
   let n = o.unrestricted + 1;
-  if (n > 3) {
+  if n > 3 {
     return Err("error parsing flag " + flag + ": flag can only be repeated up to 3 times");
   }
   let next = Options { ...o, unrestricted: n };
-  if (n == 1) {
+  if n == 1 {
     return Ok(set_no_ignore(next, true));
   }
-  if (n == 2) {
+  if n == 2 {
     return Ok(with_bit(next, HIDDEN, true));
   }
   return Ok(Options { ...next, binary: 1 });
 }
 
 function set_search_switch(o: Options, name: string): Options {
-  return match (name) {
+  return match name {
     "mmap" => Options { ...o, mmap: 1 },
     "no-mmap" => Options { ...o, mmap: 0 },
     "text" => Options { ...o, binary: 2 },
@@ -391,11 +391,11 @@ function set_search_switch(o: Options, name: string): Options {
 }
 
 function set_other_switch(o: Options, name: string): Options {
-  return match (name) {
+  return match name {
     "sort-files" => Options { ...o, sort: "path", sort_reverse: false },
     "no-context-separator" => Options { ...o, context_separator: None },
     "crlf" => Options { ...o, eol: "\r\n" },
-    "no-crlf" => Options { ...o, eol: if (o.eol == "\r\n") { "\n" } else { o.eol } },
+    "no-crlf" => Options { ...o, eol: if o.eol == "\r\n" { "\n" } else { o.eol } },
     "null-data" => Options { ...o, eol: "\x00" },
     "no-encoding" => Options { ...o, encoding: "" },
     "pretty" => Options { ...o, color: "always", heading: 1, line_number: 1 },
@@ -407,7 +407,7 @@ function set_other_switch(o: Options, name: string): Options {
 // The switches of the engine, the buffers, the logs and --pcre2-version.
 // --no-pcre2-unicode turns Unicode off for each engine, as in ripgrep.
 function set_late_switch(o: Options, name: string): Options {
-  return match (name) {
+  return match name {
     "pcre2" => Options { ...o, engine: "pcre2" },
     "auto-hybrid-regex" => Options { ...o, engine: "auto" },
     "no-pcre2" | "no-auto-hybrid-regex" => Options { ...o, engine: "default" },
@@ -422,7 +422,7 @@ function set_late_switch(o: Options, name: string): Options {
 
 // The switches of the buffers of the output and of the logs.
 function set_buffer_switch(o: Options, name: string): Options {
-  return match (name) {
+  return match name {
     "line-buffered" => Options { ...o, buffer: 1 },
     "block-buffered" => Options { ...o, buffer: 2 },
     "no-line-buffered" | "no-block-buffered" => Options { ...o, buffer: 0 },
@@ -437,36 +437,36 @@ function is_mode(name: string): bool {
 }
 
 function set_switch(o: Options, name: string, flag: string): Result[Options, string] {
-  if (name == "multiline" || name == "stop-on-nonmatch") {
+  if name == "multiline" || name == "stop-on-nonmatch" {
     return Ok(with_bit(with_bit(o, MULTILINE, name == "multiline"), STOP_ON_NONMATCH, name == "stop-on-nonmatch"));
   }
-  if (name == "word-regexp" || name == "line-regexp") {
+  if name == "word-regexp" || name == "line-regexp" {
     return Ok(with_bit(with_bit(o, WORD, name == "word-regexp"), LINE, name == "line-regexp"));
   }
-  if (name == "column" || name == "no-column") {
+  if name == "column" || name == "no-column" {
     return Ok(with_bit(with_bit(o, COLUMN, name == "column"), COLUMN_SET, true));
   }
-  if (name == "search-zip") {
+  if name == "search-zip" {
     return Ok(Options { ...with_bit(o, SEARCH_ZIP, true), pre: "" });
   }
-  if (name == "passthru") {
+  if name == "passthru" {
     return Ok(Options { ...with_bit(o, PASSTHRU, true), after: -1, before: -1, context: -1 });
   }
-  if (is_mode(name)) {
+  if is_mode(name) {
     return Ok(set_mode(o, name));
   }
   let on = index_of(SWITCHES, name);
-  if (on >= 0) {
+  if on >= 0 {
     return Ok(with_bit(o, on, true));
   }
   let off = index_of(SWITCHES_OFF, name);
-  if (off >= 0) {
+  if off >= 0 {
     return Ok(with_bit(o, off, false));
   }
-  if (name == "unrestricted") {
+  if name == "unrestricted" {
     return unrestrict(o, flag);
   }
-  if (index_of(OUTPUT_SWITCHES, name) >= 0) {
+  if index_of(OUTPUT_SWITCHES, name) >= 0 {
     return Ok(set_case_or_lines(o, name));
   }
   return Ok(set_search_switch(o, name));
@@ -474,13 +474,13 @@ function set_switch(o: Options, name: string, flag: string): Result[Options, str
 
 // A decimal count as ripgrep reads it, or the reason it is not one.
 pub function parse_count(text: string): Result[i32, string] {
-  let n = match (text.parse[u64]()) {
+  let n = match text.parse[u64]() {
     Ok(value) => value,
     Err(number_parse.EmptyInput) => { return Err("cannot parse integer from empty string"); },
     Err(number_parse.OutOfRange) => { return Err("number too large to fit in target type"); },
     Err(_) => { return Err("invalid digit found in string"); },
   };
-  if (n > 2147483647u64) {
+  if n > 2147483647u64 {
     return Ok(2147483647);
   }
   return Ok(n as i32);
@@ -489,14 +489,14 @@ pub function parse_count(text: string): Result[i32, string] {
 // A size for --max-filesize: digits and an optional K, M or G, as ripgrep
 // reads it, or the reason it is not one.
 pub function parse_size(flag: string, value: string): Result[i64, string] {
-  let unit = if (value.len() > 0) { __memchr("KMG", value[value.len() - 1] as i32, 0) } else { -1 };
-  let end = if (unit >= 0) { value.len() - 1 } else { value.len() };
+  let unit = if value.len() > 0 { __memchr("KMG", value[value.len() - 1] as i32, 0) } else { -1 };
+  let end = if unit >= 0 { value.len() - 1 } else { value.len() };
   let digits = slice_unchecked(value, 0, end);
-  let n = match (size_digits(digits)) {
+  let n = match size_digits(digits) {
     Ok(v) => v,
     Err(format) => {
       let why = "error parsing flag " + flag + ": invalid size: ";
-      return Err(if (format) {
+      return Err(if format {
         why + f"invalid format for size '{value}', which should be a non-empty sequence of digits followed by an optional 'K', 'M' or 'G' suffix"
       } else {
         why + f"invalid integer found in size '{value}': number too large to fit in target type"
@@ -504,20 +504,20 @@ pub function parse_size(flag: string, value: string): Result[i64, string] {
     },
   };
   let shift = (unit + 1) as u64 * 10u64;
-  if (unit >= 0 && n > 18446744073709551615u64 >> shift) {
+  if unit >= 0 && n > 18446744073709551615u64 >> shift {
     return Err(f"error parsing flag {flag}: invalid size: size too big in '{value}'");
   }
   let size = n << shift;
-  return Ok(if (size > 9223372036854775807u64) { 9223372036854775807i64 } else { size as i64 });
+  return Ok(if size > 9223372036854775807u64 { 9223372036854775807i64 } else { size as i64 });
 }
 
 // The value of the digits of a size. The error is true for a text that is
 // not digits, and false for a value too large for a u64.
 function size_digits(digits: str): Result[u64, bool] {
-  if (digits.len() > 0 && digits[0] == b'+') {
+  if digits.len() > 0 && digits[0] == b'+' {
     return Err(true);
   }
-  return match (digits.parse[u64]()) {
+  return match digits.parse[u64]() {
     Ok(n) => Ok(n),
     Err(number_parse.OutOfRange) => Err(false),
     Err(_) => Err(true),
@@ -528,37 +528,37 @@ function size_digits(digits: str): Result[u64, bool] {
 // ripgrep reads a separator.
 pub function unescape(text: string): string {
   let slash = __memchr(text, 92, 0);
-  if (slash < 0) {
+  if slash < 0 {
     return text;
   }
   let out = buf_new(text.len());
   let start = 0;
-  while (slash >= 0 && slash + 1 < text.len()) {
+  while slash >= 0 && slash + 1 < text.len() {
     buf_push_range(out, text, start, slash);
     let at = slash + 1;
     let c = text[at];
     start = at + 1;
-    if (c == b'x') {
+    if c == b'x' {
       // Consume through the first invalid digit, keeping the whole escape literal.
-      let high = if (start < text.len()) { hex(text[start]) } else { -1 };
-      if (start < text.len()) {
+      let high = if start < text.len() { hex(text[start]) } else { -1 };
+      if start < text.len() {
         start += 1;
       }
       let low = -1;
-      if (high >= 0 && start < text.len()) {
+      if high >= 0 && start < text.len() {
         low = hex(text[start]);
         start += 1;
       }
-      if (low >= 0) {
+      if low >= 0 {
         buf_push_byte(out, high * 16 + low);
       } else {
         buf_push_range(out, text, slash, start);
       }
     } else {
-      let byte = match (c) {
+      let byte = match c {
         b'n' => 10, b'r' => 13, b't' => 9, b'0' => 0, b'\\' => 92, _ => -1,
       };
-      if (byte < 0) {
+      if byte < 0 {
         buf_push_range(out, text, slash, start);
       } else {
         buf_push_byte(out, byte);
@@ -575,24 +575,24 @@ pub function unescape(text: string): string {
 // Escape literal dollars in malformed braced references before std/regex
 // expands the template. Ripgrep only accepts ASCII word bytes inside braces.
 function replacement_template(text: string): string {
-  if (!text.contains("${")) {
+  if !text.contains("${") {
     return text;
   }
   let out: usize = 0;
   let start = 0;
   let dollar = __memchr(text, 36, 0);
-  while (dollar >= 0 && dollar + 1 < text.len()) {
+  while dollar >= 0 && dollar + 1 < text.len() {
     let at = dollar + 1;
-    if (text[at] == b'$') {
+    if text[at] == b'$' {
       at += 1;
-    } else if (text[at] == b'{') {
+    } else if text[at] == b'{' {
       at += 1;
       let name = at;
-      while (at < text.len() && (text[at].is_ascii_alphanumeric() || text[at] == b'_')) {
+      while at < text.len() && (text[at].is_ascii_alphanumeric() || text[at] == b'_') {
         at += 1;
       }
-      if (at == name || at == text.len() || text[at] != b'}') {
-        if (start == 0) {
+      if at == name || at == text.len() || text[at] != b'}' {
+        if start == 0 {
           out = buf_new(text.len());
         }
         buf_push_range(out, text, start, dollar + 1);
@@ -602,7 +602,7 @@ function replacement_template(text: string): string {
     }
     dollar = __memchr(text, 36, at);
   }
-  if (start == 0) {
+  if start == 0 {
     return text;
   }
   buf_push_range(out, text, start, text.len());
@@ -612,18 +612,18 @@ function replacement_template(text: string): string {
 }
 
 function hex(c: u8): i32 {
-  if (c >= b'0' && c <= b'9') {
+  if c >= b'0' && c <= b'9' {
     return c as i32 - 48;
   }
   let l = c | 32u8;
-  if (l >= b'a' && l <= b'f') {
+  if l >= b'a' && l <= b'f' {
     return l as i32 - 87;
   }
   return -1;
 }
 
 function choice(flag: string, value: string, choices: string[]): Result[string, string] {
-  if (index_of(choices, value) < 0) {
+  if index_of(choices, value) < 0 {
     return Err("error parsing flag " + flag + ": choice '" + value + "' is unrecognized");
   }
   return Ok(value);
@@ -631,7 +631,7 @@ function choice(flag: string, value: string, choices: string[]): Result[string, 
 
 function set_sort(o: Options, name: string, flag: string, value: string): Result[Options, string] {
   let kind = choice(flag, value, ["none", "path", "modified", "accessed", "created"])?;
-  if (kind == "none") {
+  if kind == "none" {
     return Ok(Options { ...o, sort: "" });
   }
   return Ok(Options { ...o, sort: kind, sort_reverse: name == "sortr" });
@@ -639,7 +639,7 @@ function set_sort(o: Options, name: string, flag: string, value: string): Result
 
 function set_path_separator(o: Options, flag: string, value: string): Result[Options, string] {
   let separator = unescape(value);
-  if (separator.len() > 1) {
+  if separator.len() > 1 {
     return Err(f"error parsing flag {flag}: A path separator must be exactly one byte, but the given separator is {separator.len()} bytes: {value}\nIn some shells on Windows '/' is automatically expanded. Use '//' instead.");
   }
   return Ok(Options { ...o, path_separator: separator });
@@ -648,10 +648,10 @@ function set_path_separator(o: Options, flag: string, value: string): Result[Opt
 // The flags whose value is text.
 function set_text(o: Options, name: string, flag: string, value: string): Result[Options, string] {
   let t = index_of(TYPE_FLAGS, name);
-  if (t >= 0) {
+  if t >= 0 {
     return Ok(Options { ...o, types: o.types.append(TYPE_PREFIXES[t] + value) });
   }
-  return match (name) {
+  return match name {
     "color" => Ok(Options { ...o, color: choice(flag, value, ["never", "auto", "always", "ansi"])? }),
     "glob" => Ok(Options { ...o, globs: o.globs.append(value) }),
     "iglob" => Ok(Options { ...o, iglobs: o.iglobs.append(value) }),
@@ -664,7 +664,7 @@ function set_text(o: Options, name: string, flag: string, value: string): Result
 
 // The text flags of the colors, the links and the field separators.
 function set_style_text(o: Options, name: string, flag: string, value: string): Result[Options, string] {
-  return match (name) {
+  return match name {
     "colors" => in_flag(flag, colors.apply(o.colors, value)).map((c: colors.Colors): Options => Options { ...o, colors: c }),
     "hyperlink-format" => in_flag(flag + ": invalid hyperlink format", hyperlink.parse(value)).map((f: hyperlink.Format): Options => Options { ...o, hyperlink: f }),
     "hostname-bin" => Ok(Options { ...o, hostname_bin: value }),
@@ -675,7 +675,7 @@ function set_style_text(o: Options, name: string, flag: string, value: string): 
 }
 
 function in_flag[T](flag: string, r: Result[T, string]): Result[T, string] {
-  return match (r) {
+  return match r {
     Ok(v) => Ok(v),
     Err(why) => Err("error parsing flag " + flag + ": " + why),
   };
@@ -683,8 +683,8 @@ function in_flag[T](flag: string, r: Result[T, string]): Result[T, string] {
 
 // The text flags of the preprocessor, the engine and --generate.
 function set_late_text(o: Options, name: string, flag: string, value: string): Result[Options, string] {
-  return match (name) {
-    "pre" => Ok(if (value == "") { Options { ...o, pre: "" } } else { Options { ...with_bit(o, SEARCH_ZIP, false), pre: value } }),
+  return match name {
+    "pre" => Ok(if value == "" { Options { ...o, pre: "" } } else { Options { ...with_bit(o, SEARCH_ZIP, false), pre: value } }),
     "pre-glob" => Ok(Options { ...o, pre_globs: o.pre_globs.append(value) }),
     "engine" => set_engine(o, flag, value),
     "generate" => choice(flag, value, GENERATE).map((g: string): Options => Options { ...with_bit(o, JSON, false), mode: Generate, generate: g }),
@@ -695,7 +695,7 @@ function set_late_text(o: Options, name: string, flag: string, value: string): R
 const GENERATE: string[] = ["man", "complete-bash", "complete-zsh", "complete-fish", "complete-powershell"];
 
 function set_engine(o: Options, flag: string, value: string): Result[Options, string] {
-  if (value != "default" && value != "pcre2" && value != "auto") {
+  if value != "default" && value != "pcre2" && value != "auto" {
     return Err("error parsing flag " + flag + ": unrecognized regex engine '" + value + "'");
   }
   return Ok(Options { ...o, engine: value });
@@ -703,7 +703,7 @@ function set_engine(o: Options, flag: string, value: string): Result[Options, st
 
 // The flags whose value is text for the search: -e, -f, -r and -E.
 function set_search_text(o: Options, name: string, flag: string, value: string): Result[Options, string] {
-  return match (name) {
+  return match name {
     "regexp" => Ok(Options { ...o, patterns: o.patterns.append(value) }),
     "replace" => Ok(Options { ...o, replace: Some(replacement_template(value)) }),
     "file" => Ok(Options { ...o, pattern_files: o.pattern_files.append(value), pattern_file_at: o.pattern_file_at.append(o.patterns.len()) }),
@@ -714,11 +714,11 @@ function set_search_text(o: Options, name: string, flag: string, value: string):
 // -E: an encoding that encoding.label knows, "none", or "auto" for the
 // default.
 function set_encoding(o: Options, flag: string, value: string): Result[Options, string] {
-  if (value == "auto") {
+  if value == "auto" {
     return Ok(Options { ...o, encoding: "" });
   }
   let name = encoding.label(value);
-  if (name == "") {
+  if name == "" {
     return Err("error parsing flag " + flag + ": grep config error: unknown encoding: " + value);
   }
   return Ok(Options { ...o, encoding: name });
@@ -726,24 +726,24 @@ function set_encoding(o: Options, flag: string, value: string): Result[Options, 
 
 function set_value(o: Options, name: string, flag: string, value: string): Result[Options, string] {
   // Paths can contain arbitrary bytes. Other flag values must be UTF-8.
-  if (encoding.invalid_at(value) >= 0) {
-    if (name == "context-separator" || name == "field-context-separator" || name == "field-match-separator") {
+  if encoding.invalid_at(value) >= 0 {
+    if name == "context-separator" || name == "field-context-separator" || name == "field-match-separator" {
       return Err("error parsing flag " + flag + ": separator must be valid UTF-8 (use escape sequences to provide a separator that is not valid UTF-8)");
     }
-    if (name != "file" && name != "ignore-file" && name != "hostname-bin" && name != "pre") {
+    if name != "file" && name != "ignore-file" && name != "hostname-bin" && name != "pre" {
       return Err("error parsing flag " + flag + ": value is not valid UTF-8");
     }
   }
-  if (name == "sort" || name == "sortr") {
+  if name == "sort" || name == "sortr" {
     return set_sort(o, name, flag, value);
   }
-  if (name == "max-filesize" || name == "dfa-size-limit" || name == "regex-size-limit") {
+  if name == "max-filesize" || name == "dfa-size-limit" || name == "regex-size-limit" {
     return set_size(o, name, parse_size(flag, value)?);
   }
-  if (index_of(["after-context", "before-context", "context", "threads", "max-count", "max-depth", "maxdepth", "max-columns"], name) < 0) {
+  if index_of(["after-context", "before-context", "context", "threads", "max-count", "max-depth", "maxdepth", "max-columns"], name) < 0 {
     return set_text(o, name, flag, value);
   }
-  let n = match (parse_count(value)) {
+  let n = match parse_count(value) {
     Ok(v) => v,
     Err(why) => {
       return Err("error parsing flag " + flag + ": value is not a valid number: " + why);
@@ -753,7 +753,7 @@ function set_value(o: Options, name: string, flag: string, value: string): Resul
 }
 
 function set_size(o: Options, name: string, n: i64): Result[Options, string] {
-  return Ok(match (name) {
+  return Ok(match name {
     "max-filesize" => Options { ...o, max_filesize: n },
     "dfa-size-limit" => Options { ...o, dfa_size_limit: n },
     _ => Options { ...o, regex_size_limit: n },
@@ -761,7 +761,7 @@ function set_size(o: Options, name: string, n: i64): Result[Options, string] {
 }
 
 function set_count(o: Options, name: string, n: i32): Options {
-  return match (name) {
+  return match name {
     "after-context" => Options { ...with_bit(o, PASSTHRU, false), after: n },
     "before-context" => Options { ...with_bit(o, PASSTHRU, false), before: n },
     "context" => Options { ...with_bit(o, PASSTHRU, false), context: n },
@@ -778,27 +778,27 @@ function missing(flag: string, option: string): string {
 
 // The name of a long flag that is another name of a flag.
 function alias(name: string): string {
-  return if (name == "passthrough") { "passthru" } else { name };
+  return if name == "passthrough" { "passthru" } else { name };
 }
 
 // `--name` or `--name=value` at args[at - 1].
 function long_flag(o: Options, args: string[], at: i32): Result[Step, string] {
   let arg = args[at - 1];
   let eq = __memchr(arg, 61, 2);
-  let end = if (eq >= 0) { eq } else { arg.len() };
-  let flag = if (eq >= 0) { slice_unchecked(arg, 0, end).to_owned() } else { arg };
+  let end = if eq >= 0 { eq } else { arg.len() };
+  let flag = if eq >= 0 { slice_unchecked(arg, 0, end).to_owned() } else { arg };
   let raw = slice_unchecked(arg, 2, end).to_owned();
-  let short = if (raw.len() == 1) { long_name(raw[0]) } else { "" };
-  let name = if (short == "") { alias(raw) } else { short };
-  let display = if (short == "") { flag } else { "-" + raw };
-  if (!takes_value(name)) {
+  let short = if raw.len() == 1 { long_name(raw[0]) } else { "" };
+  let name = if short == "" { alias(raw) } else { short };
+  let display = if short == "" { flag } else { "-" + raw };
+  if !takes_value(name) {
     return long_switch(o, arg, name, display, eq, at);
   }
-  if (eq >= 0) {
+  if eq >= 0 {
     let next = set_value(o, name, display, slice_unchecked(arg, eq + 1, arg.len()).to_owned())?;
     return Ok(Step { o: next, next: at });
   }
-  if (at >= args.len()) {
+  if at >= args.len() {
     return Err(missing(display, flag));
   }
   let next = set_value(o, name, display, args[at])?;
@@ -809,13 +809,13 @@ function long_flag(o: Options, args: string[], at: i32): Result[Step, string] {
 function long_switch(o: Options, arg: string, name: string, flag: string, eq: i32, at: i32): Result[Step, string] {
   // Only -h/-V and --help/--version request output. --h and --V are inert switches.
   let inert = name == "h" || name == "V";
-  if (!inert && !known(name)) {
+  if !inert && !known(name) {
     return Err(unknown_long(utf8.from_bytes_lossy(name.bytes())));
   }
-  if (eq >= 0) {
+  if eq >= 0 {
     return Err(unexpected_value(slice_unchecked(arg, 0, eq).to_owned(), arg, eq));
   }
-  return Ok(Step { o: if (inert) { o } else { set_switch(o, name, flag)? }, next: at });
+  return Ok(Step { o: if inert { o } else { set_switch(o, name, flag)? }, next: at });
 }
 
 function unexpected_value(flag: string, arg: string, eq: i32): string {
@@ -825,7 +825,7 @@ function unexpected_value(flag: string, arg: string, eq: i32): string {
 
 // The special mode of -h or -V, or "" for another letter.
 function short_special(c: u8): string {
-  return if (c == b'h') { "help" } else if (c == b'V') { "version" } else { "" };
+  return if c == b'h' { "help" } else if c == b'V' { "version" } else { "" };
 }
 
 // A cluster such as `-in` or `-nA1` at args[at - 1].
@@ -835,27 +835,27 @@ function short_flags(o: Options, args: string[], at: i32): Result[Step, string] 
   for j in 1..arg.len() {
     let special = short_special(arg[j]);
     let name = long_name(arg[j]);
-    if (special == "" && name == "") {
+    if special == "" && name == "" {
       return Err("unrecognized flag -" + char_at(arg, j));
     }
     let flag = "-" + slice_unchecked(arg, j, j + 1);
     let eq = j + 1 < arg.len() && arg[j + 1] == b'=';
-    if (takes_value(name)) {
-      if (j + 1 < arg.len()) {
-        let start = if (eq) { j + 2 } else { j + 1 };
+    if takes_value(name) {
+      if j + 1 < arg.len() {
+        let start = if eq { j + 2 } else { j + 1 };
         let next = set_value(opts, name, flag, slice_unchecked(arg, start, arg.len()).to_owned())?;
         return Ok(Step { o: next, next: at });
       }
-      if (at >= args.len()) {
+      if at >= args.len() {
         return Err(missing(flag, flag));
       }
       let next = set_value(opts, name, flag, args[at])?;
       return Ok(Step { o: next, next: at + 1 });
     }
-    if (eq) {
+    if eq {
       return Err(unexpected_value(flag, arg, j + 1));
     }
-    if (special != "") {
+    if special != "" {
       opts = Options { ...opts, special: special };
       continue;
     }
@@ -885,15 +885,15 @@ pub function parse_flags(args: string[]): Result[Options, string] {
   let positional: string[] = [];
   let flags = true;
   let at = 0;
-  while (at < args.len()) {
+  while at < args.len() {
     let arg = args[at];
     at += 1;
-    if (!flags || arg == "-" || !arg.starts_with("-")) {
+    if !flags || arg == "-" || !arg.starts_with("-") {
       positional = positional.append(arg);
-    } else if (arg == "--") {
+    } else if arg == "--" {
       flags = false;
     } else {
-      let step = if (arg.starts_with("--")) { long_flag(o, args, at)? } else { short_flags(o, args, at)? };
+      let step = if arg.starts_with("--") { long_flag(o, args, at)? } else { short_flags(o, args, at)? };
       o = step.o;
       at = step.next;
     }
@@ -904,7 +904,7 @@ pub function parse_flags(args: string[]): Result[Options, string] {
 // The options of the flags of parse_flags: the pattern from the positional
 // arguments, and the modes that other flags change.
 pub function finish(o: Options): Result[Options, string] {
-  if (o.special != "") {
+  if o.special != "" {
     return Ok(o);
   }
   return with_patterns(normalize(o), o.paths);
@@ -919,12 +919,12 @@ function unknown_long(name: string): string {
     let grams = trigrams(candidate);
     let shared = similarity(given, grams);
     let union = given.len() + grams.len() - shared;
-    if (shared * 10 >= 4 * union) {
+    if shared * 10 >= 4 * union {
       similar = similar.append("--" + candidate);
     }
   }
   let msg = "unrecognized flag --" + name;
-  if (similar.len() > 0) {
+  if similar.len() > 0 {
     msg += "\n\nsimilar flags that are available: " + similar.join(", ");
   }
   return msg;
@@ -933,11 +933,11 @@ function unknown_long(name: string): string {
 // The distinct runs of three bytes of a name. A shorter name is padded
 // with `!`.
 function trigrams(name: string): string[] {
-  let padded = if (name.len() >= 3) { name } else { slice_unchecked(name + "!!!", 0, 3).to_owned() };
+  let padded = if name.len() >= 3 { name } else { slice_unchecked(name + "!!!", 0, 3).to_owned() };
   let out: string[] = [];
   for i in 0..padded.len() - 2 {
     let t = slice_unchecked(padded, i, i + 3).to_owned();
-    if (index_of(out, t) < 0) {
+    if index_of(out, t) < 0 {
       out = out.append(t);
     }
   }
@@ -947,7 +947,7 @@ function trigrams(name: string): string[] {
 function similarity(a: string[], b: string[]): i32 {
   let n = 0;
   for t in a {
-    if (index_of(b, t) >= 0) {
+    if index_of(b, t) >= 0 {
       n += 1;
     }
   }
@@ -957,10 +957,10 @@ function similarity(a: string[], b: string[]): i32 {
 // As in ripgrep, -o turns -c into --count-matches, and -v turns
 // --count-matches into -c.
 function normalize(o: Options): Options {
-  if (o.mode == CountMatches && o.has(INVERT)) {
+  if o.mode == CountMatches && o.has(INVERT) {
     return Options { ...o, mode: Count };
   }
-  if (o.mode == Count && o.has(ONLY)) {
+  if o.mode == Count && o.has(ONLY) {
     return Options { ...o, mode: CountMatches };
   }
   return o;
@@ -974,13 +974,13 @@ pub function (o: Options) searches(): bool {
 
 // Without -e, the first positional argument is the pattern.
 function with_patterns(o: Options, positional: string[]): Result[Options, string] {
-  if (o.patterns.len() > 0 || o.pattern_files.len() > 0 || !o.searches()) {
+  if o.patterns.len() > 0 || o.pattern_files.len() > 0 || !o.searches() {
     return Ok(Options { ...o, paths: positional });
   }
-  if (positional.len() == 0) {
+  if positional.len() == 0 {
     return Err("ripgrep requires at least one pattern to execute a search");
   }
-  if (encoding.invalid_at(positional[0]) >= 0) {
+  if encoding.invalid_at(positional[0]) >= 0 {
     return Err("pattern given is not valid UTF-8");
   }
   return Ok(Options { ...o, patterns: [positional[0]], paths: positional.drop(1) });
@@ -992,7 +992,7 @@ const META: string = "\\.+*?()|[]{}^$";
 pub function escape(text: string): string {
   let out = "";
   for i in 0..text.len() {
-    if (__memchr(META, text[i] as i32, 0) >= 0) {
+    if __memchr(META, text[i] as i32, 0) >= 0 {
       out += "\\";
     }
     out += slice_unchecked(text, i, i + 1);
@@ -1002,19 +1002,19 @@ pub function escape(text: string): string {
 
 // Unicode Uppercase includes both category Lu and Other_Uppercase.
 function uppercase(cp: i32, extra: Cell[i32[]]): bool {
-  if ((cp as char).is_upper()) {
+  if (cp as char).is_upper() {
     return true;
   }
-  if (cp < 128) {
+  if cp < 128 {
     return false;
   }
   let ranges = extra.get();
-  if (ranges.len() == 0) {
+  if ranges.len() == 0 {
     ranges = unicode.property_ranges("Other_Uppercase").unwrap_or([]);
     extra.set(ranges);
   }
   for k in 0..ranges.len() / 2 {
-    if (cp >= ranges[2 * k] && cp <= ranges[2 * k + 1]) {
+    if cp >= ranges[2 * k] && cp <= ranges[2 * k + 1] {
       return true;
     }
   }
@@ -1025,13 +1025,13 @@ function uppercase(cp: i32, extra: Cell[i32[]]): bool {
 function has_upper(p: string, fixed: bool, extra: Cell[i32[]]): bool {
   let i = 0;
   let escaped = false;
-  while (i < p.len()) {
+  while i < p.len() {
     let Some((cp, width)) = utf8.decode_at(p, i) else {
       i += 1;
       escaped = false;
       continue;
     };
-    if (!escaped && uppercase(cp, extra)) {
+    if !escaped && uppercase(cp, extra) {
       return true;
     }
     escaped = !fixed && !escaped && cp == 92;
@@ -1041,7 +1041,7 @@ function has_upper(p: string, fixed: bool, extra: Cell[i32[]]): bool {
 }
 
 function ignores_case(o: Options, syntax: Option[string]): bool {
-  if (o.case != 2) {
+  if o.case != 2 {
     return o.case == 1;
   }
   let empty: i32[] = [];
@@ -1051,14 +1051,14 @@ function ignores_case(o: Options, syntax: Option[string]): bool {
     let upper = cell_new(false);
     let _ = regex.check_literals(pattern, !o.has(NO_UNICODE), Some((cp: i32): () => {
       literal.set(true);
-      if (!upper.get() && uppercase(cp, extra)) {
+      if !upper.get() && uppercase(cp, extra) {
         upper.set(true);
       }
     }));
     return literal.get() && !upper.get();
   }
   for p in o.patterns {
-    if (has_upper(p, o.has(FIXED), extra)) {
+    if has_upper(p, o.has(FIXED), extra) {
       return false;
     }
   }
@@ -1071,11 +1071,11 @@ function ignores_case(o: Options, syntax: Option[string]): bool {
 pub function pattern(o: Options): string {
   let body = joined(o);
   let prefix = inline_flags(o, body);
-  if (o.has(LINE)) {
+  if o.has(LINE) {
     // Fixed strings are escaped. Only the -x wrapper supplies anchors.
     let lines = o.has(FIXED) && o.eol == "\x00";
-    body = if (lines) { "(?m:^(?:" + body + ")$)" } else { "^(?:" + body + ")$" };
-  } else if (o.has(WORD)) {
+    body = if lines { "(?m:^(?:" + body + ")$)" } else { "^(?:" + body + ")$" };
+  } else if o.has(WORD) {
     body = "\\b{start-half}(?:" + body + ")\\b{end-half}";
   }
   return prefix + body;
@@ -1086,28 +1086,28 @@ pub function pattern(o: Options): string {
 pub function joined(o: Options): string {
   let parts: string[] = [];
   for p in o.patterns {
-    if (o.has(FIXED)) {
+    if o.has(FIXED) {
       parts = parts.append(escape(p));
     } else {
       parts = parts.append(p);
     }
   }
-  return if (parts.len() == 0) { NO_MATCH } else { "(?:" + parts.join(")|(?:") + ")" };
+  return if parts.len() == 0 { NO_MATCH } else { "(?:" + parts.join(")|(?:") + ")" };
 }
 
 // The inline flags that the options put before the pattern.
 function inline_flags(o: Options, pattern: string): string {
-  let out = if (o.has(NO_UNICODE)) { "(?-u)" } else { "" };
-  if (o.has(MULTILINE)) {
-    out += if (o.has(DOTALL)) { "(?ms)" } else { "(?m)" };
-  } else if (o.eol != "\r\n" && !o.has(FIXED)) {
+  let out = if o.has(NO_UNICODE) { "(?-u)" } else { "" };
+  if o.has(MULTILINE) {
+    out += if o.has(DOTALL) { "(?ms)" } else { "(?m)" };
+  } else if o.eol != "\r\n" && !o.has(FIXED) {
     // ^ and $ are line anchors by default, including inside NUL-separated records.
     out += "(?m)";
   }
-  if (o.eol == "\r\n") {
+  if o.eol == "\r\n" {
     out += "(?mR)";
   }
-  if (ignores_case(o, if (o.has(FIXED)) { None } else { Some(pattern) })) {
+  if ignores_case(o, if o.has(FIXED) { None } else { Some(pattern) }) {
     out += "(?i)";
   }
   return out;
@@ -1118,22 +1118,22 @@ function inline_flags(o: Options, pattern: string): string {
 // alternation. -x and -w add assertions around it.
 pub function pcre_pattern(o: Options): string {
   let body = pcre_joined(o);
-  if (o.has(LINE)) {
+  if o.has(LINE) {
     return "(?m:^)(?:" + body + ")(?m:$)";
   }
-  if (o.has(WORD)) {
+  if o.has(WORD) {
     return "(?<!\\w)(?:" + body + ")(?!\\w)";
   }
   return body;
 }
 
 function pcre_joined(o: Options): string {
-  if (o.patterns.len() == 0) {
+  if o.patterns.len() == 0 {
     return "(?!)";
   }
   let parts: string[] = [];
   for p in o.patterns {
-    parts = parts.append("(?:" + (if (o.has(FIXED)) { pcre_escape(p) } else { p }) + ")");
+    parts = parts.append("(?:" + (if o.has(FIXED) { pcre_escape(p) } else { p }) + ")");
   }
   return parts.join("|");
 }
@@ -1143,7 +1143,7 @@ function pcre_joined(o: Options): string {
 function pcre_escape(p: string): string {
   let out = "";
   for k in 0..p.len() {
-    if (__memchr("\\.+*?()|[]{}^$#-", p[k] as i32, 0) >= 0) {
+    if __memchr("\\.+*?()|[]{}^$#-", p[k] as i32, 0) >= 0 {
       out += "\\";
     }
     out += slice_unchecked(p, k, k + 1);

@@ -6,12 +6,12 @@ function naive_find(h: string, p: string): i32[] {
   let out: i32[] = [];
   let m = p.len();
   let i = 0;
-  while (i + m <= h.len()) {
+  while i + m <= h.len() {
     let j = 0;
-    while (j < m && h[i + j] == p[j]) {
+    while j < m && h[i + j] == p[j] {
       j += 1;
     }
-    if (j == m) {
+    if j == m {
       out = out.append(i);
     }
     i += 1;
@@ -21,17 +21,17 @@ function naive_find(h: string, p: string): i32[] {
 
 function kmp_table(p: string): i32[] {
   let f: i32[] = [];
-  if (p.len() == 0) {
+  if p.len() == 0 {
     return f;
   }
   f = f.append(0);
   let k = 0;
   let i = 1;
-  while (i < p.len()) {
-    while (k > 0 && p[i] != p[k]) {
+  while i < p.len() {
+    while k > 0 && p[i] != p[k] {
       k = f[k - 1];
     }
-    if (p[i] == p[k]) {
+    if p[i] == p[k] {
       k += 1;
     }
     f = f.append(k);
@@ -43,7 +43,7 @@ function kmp_table(p: string): i32[] {
 function all_positions(n: i32): i32[] {
   let out: i32[] = [];
   let i = 0;
-  while (i <= n) {
+  while i <= n {
     out = out.append(i);
     i += 1;
   }
@@ -52,24 +52,24 @@ function all_positions(n: i32): i32[] {
 
 function kmp_find(h: string, p: string): i32[] {
   let m = p.len();
-  if (m == 0) {
+  if m == 0 {
     return all_positions(h.len());
   }
   let out: i32[] = [];
-  if (m > h.len()) {
+  if m > h.len() {
     return out;
   }
   let f = kmp_table(p);
   let k = 0;
   let i = 0;
-  while (i < h.len()) {
-    while (k > 0 && h[i] != p[k]) {
+  while i < h.len() {
+    while k > 0 && h[i] != p[k] {
       k = f[k - 1];
     }
-    if (h[i] == p[k]) {
+    if h[i] == p[k] {
       k += 1;
     }
-    if (k == m) {
+    if k == m {
       out = out.append(i - m + 1);
       k = f[k - 1];
     }
@@ -82,12 +82,12 @@ function bmh_table(p: string): i32[] {
   let m = p.len();
   let bc: i32[] = [];
   let c = 0;
-  while (c < 256) {
+  while c < 256 {
     bc = bc.append(m);
     c += 1;
   }
   let j = 0;
-  while (j < m - 1) {
+  while j < m - 1 {
     bc = bc.with(p[j] as i32, m - 1 - j);
     j += 1;
   }
@@ -96,21 +96,21 @@ function bmh_table(p: string): i32[] {
 
 function bmh_find(h: string, p: string): i32[] {
   let m = p.len();
-  if (m == 0) {
+  if m == 0 {
     return all_positions(h.len());
   }
   let out: i32[] = [];
-  if (m > h.len()) {
+  if m > h.len() {
     return out;
   }
   let bc = bmh_table(p);
   let i = 0;
-  while (i + m <= h.len()) {
+  while i + m <= h.len() {
     let j = m - 1;
-    while (j >= 0 && h[i + j] == p[j]) {
+    while j >= 0 && h[i + j] == p[j] {
       j -= 1;
     }
-    if (j < 0) {
+    if j < 0 {
       out = out.append(i);
       i += 1;
     } else {
@@ -128,16 +128,16 @@ function bin_strings(maxlen: i32): string[] {
   let out: string[] = [""];
   let cur: string[] = [""];
   let len = 1;
-  while (len <= maxlen) {
+  while len <= maxlen {
     let next: string[] = [];
     let i = 0;
-    while (i < cur.len()) {
+    while i < cur.len() {
       next = next.append(cur[i] + "a");
       next = next.append(cur[i] + "b");
       i += 1;
     }
     let k = 0;
-    while (k < next.len()) {
+    while k < next.len() {
       out = out.append(next[k]);
       k += 1;
     }
@@ -158,12 +158,12 @@ function pairs(): string[] {
 }
 
 function positions_equal(a: i32[], b: i32[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -174,8 +174,8 @@ function positions_equal(a: i32[], b: i32[]): bool {
 function show(xs: i32[]): string {
   let out = "[";
   let i = 0;
-  while (i < xs.len()) {
-    if (i > 0) {
+  while i < xs.len() {
+    if i > 0 {
       out += ",";
     }
     out += xs[i].to_string();
@@ -185,12 +185,12 @@ function show(xs: i32[]): string {
 }
 
 function occurs_at(h: string, p: string, i: i32): bool {
-  if (i + p.len() > h.len()) {
+  if i + p.len() > h.len() {
     return false;
   }
   let j = 0;
-  while (j < p.len()) {
-    if (h[i + j] != p[j]) {
+  while j < p.len() {
+    if h[i + j] != p[j] {
       return false;
     }
     j += 1;
@@ -200,8 +200,8 @@ function occurs_at(h: string, p: string, i: i32): bool {
 
 function contains_pos(xs: i32[], v: i32): bool {
   let i = 0;
-  while (i < xs.len()) {
-    if (xs[i] == v) {
+  while i < xs.len() {
+    if xs[i] == v {
       return true;
     }
     i += 1;
@@ -214,17 +214,17 @@ function test_all_three_agree_exhaustively(): test.TestOutcome {
   let ps = bin_strings(3);
   let checked = 0;
   let i = 0;
-  while (i < hs.len()) {
+  while i < hs.len() {
     let j = 0;
-    while (j < ps.len()) {
+    while j < ps.len() {
       let want = naive_find(hs[i], ps[j]);
       let k = kmp_find(hs[i], ps[j]);
       let b = bmh_find(hs[i], ps[j]);
-      if (!positions_equal(want, k)) {
+      if !positions_equal(want, k) {
         return test.fail("KMP disagrees on \"" + hs[i] + "\" / \"" + ps[j]
           + "\": naive " + show(want) + " vs kmp " + show(k));
       }
-      if (!positions_equal(want, b)) {
+      if !positions_equal(want, b) {
         return test.fail("Horspool disagrees on \"" + hs[i] + "\" / \"" + ps[j]
           + "\": naive " + show(want) + " vs bmh " + show(b));
       }
@@ -233,7 +233,7 @@ function test_all_three_agree_exhaustively(): test.TestOutcome {
     }
     i += 1;
   }
-  if (checked < 7000) {
+  if checked < 7000 {
     return test.fail("sweep only compared " + checked.to_string() + " pairs");
   }
   return test.pass();
@@ -242,14 +242,14 @@ function test_all_three_agree_exhaustively(): test.TestOutcome {
 function test_all_three_agree_on_the_text_pairs(): test.TestOutcome {
   let ps = pairs();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let f = ps[i].split("|");
     let want = naive_find(f[0], f[1]);
-    if (!positions_equal(want, kmp_find(f[0], f[1]))) {
+    if !positions_equal(want, kmp_find(f[0], f[1])) {
       return test.fail("KMP disagrees on \"" + f[0] + "\" / \"" + f[1]
         + "\": naive " + show(want) + " vs kmp " + show(kmp_find(f[0], f[1])));
     }
-    if (!positions_equal(want, bmh_find(f[0], f[1]))) {
+    if !positions_equal(want, bmh_find(f[0], f[1])) {
       return test.fail("Horspool disagrees on \"" + f[0] + "\" / \"" + f[1]
         + "\": naive " + show(want) + " vs bmh " + show(bmh_find(f[0], f[1])));
     }
@@ -262,13 +262,13 @@ function test_every_reported_position_really_matches(): test.TestOutcome {
   let hs = bin_strings(7);
   let ps = bin_strings(3);
   let i = 0;
-  while (i < hs.len()) {
+  while i < hs.len() {
     let j = 0;
-    while (j < ps.len()) {
+    while j < ps.len() {
       let got = kmp_find(hs[i], ps[j]);
       let k = 0;
-      while (k < got.len()) {
-        if (!occurs_at(hs[i], ps[j], got[k])) {
+      while k < got.len() {
+        if !occurs_at(hs[i], ps[j], got[k]) {
           return test.fail("\"" + ps[j] + "\" does not occur at "
             + got[k].to_string() + " in \"" + hs[i] + "\"");
         }
@@ -285,19 +285,19 @@ function test_no_occurrence_is_missed(): test.TestOutcome {
   let hs = bin_strings(7);
   let ps = bin_strings(3);
   let i = 0;
-  while (i < hs.len()) {
+  while i < hs.len() {
     let j = 0;
-    while (j < ps.len()) {
+    while j < ps.len() {
       let got = kmp_find(hs[i], ps[j]);
       let bm = bmh_find(hs[i], ps[j]);
       let at = 0;
-      while (at + ps[j].len() <= hs[i].len()) {
-        if (occurs_at(hs[i], ps[j], at)) {
-          if (!contains_pos(got, at)) {
+      while at + ps[j].len() <= hs[i].len() {
+        if occurs_at(hs[i], ps[j], at) {
+          if !contains_pos(got, at) {
             return test.fail("KMP missed \"" + ps[j] + "\" at "
               + at.to_string() + " in \"" + hs[i] + "\"");
           }
-          if (!contains_pos(bm, at)) {
+          if !contains_pos(bm, at) {
             return test.fail("Horspool missed \"" + ps[j] + "\" at "
               + at.to_string() + " in \"" + hs[i] + "\"");
           }
@@ -314,33 +314,33 @@ function test_no_occurrence_is_missed(): test.TestOutcome {
 function test_the_failure_table_matches_its_definition(): test.TestOutcome {
   let ps = bin_strings(8);
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let p = ps[i];
     let f = kmp_table(p);
-    if (f.len() != p.len()) {
+    if f.len() != p.len() {
       return test.fail("table for \"" + p + "\" has " + f.len().to_string()
         + " entries, want " + p.len().to_string());
     }
     let e = 0;
-    while (e < p.len()) {
+    while e < p.len() {
       let want = 0;
       let n = e + 1;
       let l = n - 1;
-      while (l > 0) {
+      while l > 0 {
         let same = true;
         let k = 0;
-        while (k < l) {
-          if (p[k] != p[n - l + k]) {
+        while k < l {
+          if p[k] != p[n - l + k] {
             same = false;
           }
           k += 1;
         }
-        if (same && want == 0) {
+        if same && want == 0 {
           want = l;
         }
         l -= 1;
       }
-      if (f[e] != want) {
+      if f[e] != want {
         return test.fail("\"" + p + "\" table[" + e.to_string() + "] = "
           + f[e].to_string() + ", want " + want.to_string());
       }
@@ -354,24 +354,24 @@ function test_the_failure_table_matches_its_definition(): test.TestOutcome {
 function test_the_bad_character_table_matches_its_definition(): test.TestOutcome {
   let ps = bin_strings(6);
   let i = 1;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let p = ps[i];
     let m = p.len();
     let bc = bmh_table(p);
-    if (bc.len() != 256) {
+    if bc.len() != 256 {
       return test.fail("table has " + bc.len().to_string() + " entries, want 256");
     }
     let c = 0;
-    while (c < 256) {
+    while c < 256 {
       let want = m;
       let j = 0;
-      while (j < m - 1) {
-        if (p[j] as i32 == c) {
+      while j < m - 1 {
+        if p[j] as i32 == c {
           want = m - 1 - j;
         }
         j += 1;
       }
-      if (bc[c] != want) {
+      if bc[c] != want {
         return test.fail("\"" + p + "\" bc[" + c.to_string() + "] = "
           + bc[c].to_string() + ", want " + want.to_string());
       }
@@ -383,42 +383,42 @@ function test_the_bad_character_table_matches_its_definition(): test.TestOutcome
 }
 
 function test_matches_overlap(): test.TestOutcome {
-  if (count("aaaa", "aa") != 3) {
+  if count("aaaa", "aa") != 3 {
     return test.fail("\"aa\" in \"aaaa\" counted " + count("aaaa", "aa").to_string()
       + ", want 3 — overlapping matches");
   }
-  if (count("aaa", "a") != 3) {
+  if count("aaa", "a") != 3 {
     return test.fail("\"a\" in \"aaa\" is not 3");
   }
-  if (count("aaaaa", "aaa") != 3) {
+  if count("aaaaa", "aaa") != 3 {
     return test.fail("\"aaa\" in \"aaaaa\" is not 3");
   }
-  if (count("abababa", "aba") != 3) {
+  if count("abababa", "aba") != 3 {
     return test.fail("\"aba\" in \"abababa\" is not 3");
   }
-  if (!positions_equal(kmp_find("aaaa", "aa"), bmh_find("aaaa", "aa"))) {
+  if !positions_equal(kmp_find("aaaa", "aa"), bmh_find("aaaa", "aa")) {
     return test.fail("the two searches disagree on overlapping matches");
   }
   return test.pass();
 }
 
 function test_the_empty_needle(): test.TestOutcome {
-  if (count("abc", "") != 4) {
+  if count("abc", "") != 4 {
     return test.fail("\"\" in \"abc\" counted " + count("abc", "").to_string() + ", want 4");
   }
-  if (count("", "") != 1) {
+  if count("", "") != 1 {
     return test.fail("\"\" in \"\" is not 1");
   }
-  if (count("", "a") != 0) {
+  if count("", "a") != 0 {
     return test.fail("\"a\" in \"\" is not 0");
   }
   let ps = bin_strings(5);
   let i = 0;
-  while (i < ps.len()) {
-    if (count(ps[i], "") != ps[i].len() + 1) {
+  while i < ps.len() {
+    if count(ps[i], "") != ps[i].len() + 1 {
       return test.fail("\"\" in \"" + ps[i] + "\" is not len+1");
     }
-    if (!positions_equal(kmp_find(ps[i], ""), bmh_find(ps[i], ""))) {
+    if !positions_equal(kmp_find(ps[i], ""), bmh_find(ps[i], "")) {
       return test.fail("the two searches disagree on the empty needle");
     }
     i += 1;
@@ -429,10 +429,10 @@ function test_the_empty_needle(): test.TestOutcome {
 function test_the_count_is_the_number_of_positions(): test.TestOutcome {
   let ps = pairs();
   let i = 0;
-  while (i < ps.len()) {
+  while i < ps.len() {
     let f = ps[i].split("|");
     let n = naive_find(f[0], f[1]).len();
-    if (count(f[0], f[1]) != n) {
+    if count(f[0], f[1]) != n {
       return test.fail("count(\"" + f[0] + "\", \"" + f[1] + "\") = "
         + count(f[0], f[1]).to_string() + ", but there are "
         + n.to_string() + " positions");
@@ -450,7 +450,7 @@ function main(): i32 {
     "the café is a café|café",
   ];
   let i = 0;
-  while (i < demos.len()) {
+  while i < demos.len() {
     let f = demos[i].split("|");
     eprint("  \"" + f[1] + "\" in \"" + f[0] + "\"");
     eprint("    count " + count(f[0], f[1]).to_string()

@@ -57,7 +57,7 @@ const HEAD: i32 = 32;
 // The lexicon of the bytes of a model, or an empty one when they are not a
 // model.
 pub function parse(own data: u8[]): Lexicon {
-  if (data.len() < HEAD || utf8.from_bytes_lossy(data.slice(0, 8)) != "FERNLEX2") {
+  if data.len() < HEAD || utf8.from_bytes_lossy(data.slice(0, 8)) != "FERNLEX2" {
     return empty();
   }
   let text = i32_at(data, 8);
@@ -67,7 +67,7 @@ pub function parse(own data: u8[]): Lexicon {
   let befores = i32_at(data, 24);
   let triples = i32_at(data, 28);
   for n in [text, words, firsts, pairs, befores, triples] {
-    if (n < 0 || n > data.len()) {
+    if n < 0 || n > data.len() {
       return empty();
     }
   }
@@ -80,19 +80,19 @@ pub function parse(own data: u8[]): Lexicon {
   let two = one + words + firsts;
   let three = two + pairs + befores;
   let end = three + triples;
-  if (end + text != data.len()) {
+  if end + text != data.len() {
     return empty();
   }
   let at = Places { firsts: HEAD, pair_from: pair_from, befores: before_at, triple_from: triple_from, pairs: pair_at, triples: triple_at, one: one, weight2: one + words, two: two, weight3: two + pairs, three: three };
   let keys: string[] = [];
   let forms: string[] = [];
   for line in utf8.from_bytes_lossy(data.slice(end, data.len())).split("\n") {
-    if (line.len() > 0) {
+    if line.len() > 0 {
       keys = keys.append(line.to_lower());
       forms = forms.append(line.to_owned());
     }
   }
-  if (keys.len() != words) {
+  if keys.len() != words {
     return empty();
   }
   return Lexicon { data: data, keys: keys, forms: forms, firsts: firsts, befores: befores, at: at };
@@ -102,9 +102,9 @@ pub function parse(own data: u8[]): Lexicon {
 function lower(sorted: string[], key: string): i32 {
   let low = 0;
   let high = sorted.len();
-  while (low < high) {
+  while low < high {
     let mid = (low + high) / 2;
-    if (sorted[mid].cmp(key) < 0) {
+    if sorted[mid].cmp(key) < 0 {
       low = mid + 1;
     } else {
       high = mid;
@@ -116,7 +116,7 @@ function lower(sorted: string[], key: string): i32 {
 // The index of `key` in `sorted`, or -1.
 function find(sorted: string[], key: string): i32 {
   let at = lower(sorted, key);
-  if (at < sorted.len() && sorted[at] == key) {
+  if at < sorted.len() && sorted[at] == key {
     return at;
   }
   return -1;
@@ -146,15 +146,15 @@ const NO_CONTEXT: Context = Context { pair_from: 0, pair_to: 0, weight2: 0, trip
 function find_u32(data: u8[], at: i32, n: i32, want: u32): i32 {
   let low = 0;
   let high = n;
-  while (low < high) {
+  while low < high {
     let mid = (low + high) / 2;
-    if (i32_at(data, at + 4 * mid) as u32 < want) {
+    if i32_at(data, at + 4 * mid) as u32 < want {
       low = mid + 1;
     } else {
       high = mid;
     }
   }
-  return if (low < n && i32_at(data, at + 4 * low) as u32 == want) { low } else { -1 };
+  return if low < n && i32_at(data, at + 4 * low) as u32 == want { low } else { -1 };
 }
 
 // The first of the entries `from` to `to` at `at` whose word is not before
@@ -162,9 +162,9 @@ function find_u32(data: u8[], at: i32, n: i32, want: u32): i32 {
 function lower_u16(data: u8[], at: i32, from: i32, to: i32, word: i32): i32 {
   let low = from;
   let high = to;
-  while (low < high) {
+  while low < high {
     let mid = (low + high) / 2;
-    if (u16_at(data, at + 2 * mid) < word) {
+    if u16_at(data, at + 2 * mid) < word {
       low = mid + 1;
     } else {
       high = mid;
@@ -175,7 +175,7 @@ function lower_u16(data: u8[], at: i32, from: i32, to: i32, word: i32): i32 {
 
 // The last word of `before`, which has at most two words.
 pub function last_of(before: string): string {
-  return match (before.last_index_of(" ")) {
+  return match before.last_index_of(" ") {
     Some(k) => before.split_at(k + 1).1.to_owned(),
     None => before,
   };
@@ -183,7 +183,7 @@ pub function last_of(before: string): string {
 
 // The index of the word `key`, START included, or -1.
 function index(l: Lexicon, key: string): i32 {
-  return if (key == START) { l.keys.len() } else { find(l.keys, key) };
+  return if key == START { l.keys.len() } else { find(l.keys, key) };
 }
 
 // The context of the words `before`: "", one word, or two words with a
@@ -192,23 +192,23 @@ function index(l: Lexicon, key: string): i32 {
 pub function (l: Lexicon) context(before: string): Context {
   let last = last_of(before);
   let b = index(l, last);
-  if (last.len() == 0 || b < 0) {
+  if last.len() == 0 || b < 0 {
     return NO_CONTEXT;
   }
   let out = NO_CONTEXT;
   let k = find_u32(l.data, l.at.firsts, l.firsts, b as u32);
-  if (k >= 0) {
+  if k >= 0 {
     out = Context { ...out, pair_from: i32_at(l.data, l.at.pair_from + 4 * k), pair_to: i32_at(l.data, l.at.pair_from + 4 * k + 4), weight2: l.data[l.at.weight2 + k] as i32 };
   }
-  if (last.len() == before.len()) {
+  if last.len() == before.len() {
     return out;
   }
   let a = index(l, before.split_at(before.len() - last.len() - 1).0.to_owned());
-  if (a < 0) {
+  if a < 0 {
     return out;
   }
   let t = find_u32(l.data, l.at.befores, l.befores, a as u32 << 16 | b as u32);
-  if (t >= 0) {
+  if t >= 0 {
     out = Context { ...out, triple_from: i32_at(l.data, l.at.triple_from + 4 * t), triple_to: i32_at(l.data, l.at.triple_from + 4 * t + 4), weight3: l.data[l.at.weight3 + t] as i32 };
   }
   return out;
@@ -217,11 +217,11 @@ pub function (l: Lexicon) context(before: string): Context {
 // How improbable the word `word` is after the context `c`, in steps.
 pub function (l: Lexicon) steps(c: Context, word: i32): i32 {
   let t = lower_u16(l.data, l.at.triples, c.triple_from, c.triple_to, word);
-  if (t < c.triple_to && u16_at(l.data, l.at.triples + 2 * t) == word) {
+  if t < c.triple_to && u16_at(l.data, l.at.triples + 2 * t) == word {
     return l.data[l.at.three + t] as i32;
   }
   let p = lower_u16(l.data, l.at.pairs, c.pair_from, c.pair_to, word);
-  if (p < c.pair_to && u16_at(l.data, l.at.pairs + 2 * p) == word) {
+  if p < c.pair_to && u16_at(l.data, l.at.pairs + 2 * p) == word {
     return c.weight3 + l.data[l.at.two + p] as i32;
   }
   return c.weight3 + c.weight2 + l.data[l.at.one + word] as i32;
@@ -233,11 +233,11 @@ pub struct Best { words: i32[], steps: i32[] }
 // `best` with the word `word`, one time, and at most `most` words.
 function better(own best: Best, word: i32, steps: i32, most: i32): Best {
   let n = best.words.len();
-  if (n == most && steps >= best.steps[n - 1]) {
+  if n == most && steps >= best.steps[n - 1] {
     return best;
   }
   for have in best.words {
-    if (have == word) {
+    if have == word {
       return best;
     }
   }
@@ -245,7 +245,7 @@ function better(own best: Best, word: i32, steps: i32, most: i32): Best {
   let costs: i32[] = [];
   let placed = false;
   for k in 0..n {
-    if (!placed && steps < best.steps[k]) {
+    if !placed && steps < best.steps[k] {
       words = words.append(word);
       costs = costs.append(steps);
       placed = true;
@@ -253,11 +253,11 @@ function better(own best: Best, word: i32, steps: i32, most: i32): Best {
     words = words.append(best.words[k]);
     costs = costs.append(best.steps[k]);
   }
-  if (!placed) {
+  if !placed {
     words = words.append(word);
     costs = costs.append(steps);
   }
-  if (words.len() > most) {
+  if words.len() > most {
     return Best { words: words.slice(0, most), steps: costs.slice(0, most) };
   }
   return Best { words: words, steps: costs };
@@ -269,23 +269,23 @@ pub function (l: Lexicon) likely(c: Context, from: i32, to: i32, most: i32): Bes
   let best = Best { words: [], steps: [] };
   for t in lower_u16(l.data, l.at.triples, c.triple_from, c.triple_to, from)..c.triple_to {
     let word = u16_at(l.data, l.at.triples + 2 * t);
-    if (word >= to) {
+    if word >= to {
       break;
     }
     best = better(best, word, l.data[l.at.three + t] as i32, most);
   }
   for p in lower_u16(l.data, l.at.pairs, c.pair_from, c.pair_to, from)..c.pair_to {
     let word = u16_at(l.data, l.at.pairs + 2 * p);
-    if (word >= to) {
+    if word >= to {
       break;
     }
-    if (best.words.len() < most || c.weight3 + l.data[l.at.two + p] as i32 < best.steps[most - 1]) {
+    if best.words.len() < most || c.weight3 + l.data[l.at.two + p] as i32 < best.steps[most - 1] {
       best = better(best, word, l.steps(c, word), most);
     }
   }
   let under = c.weight3 + c.weight2;
   for word in from..to {
-    if (best.words.len() < most || under + l.data[l.at.one + word] as i32 < best.steps[most - 1]) {
+    if best.words.len() < most || under + l.data[l.at.one + word] as i32 < best.steps[most - 1] {
       best = better(best, word, l.steps(c, word), most);
     }
   }
@@ -344,12 +344,12 @@ pub function slips(l: language.Language, key: string, whole: bool): Slip[] {
   for (plain, accent) in l.slips {
     for k in 0..n {
       let rest = chars[k] + tails[k];
-      if (rest.starts_with(plain)) {
+      if rest.starts_with(plain) {
         out = out.append(Slip { text: heads[k] + accent + rest.split_at(plain.len()).1, steps: NO_ACCENT });
       }
     }
   }
-  if (n < 3) {
+  if n < 3 {
     return out;
   }
   let letters = l.letters();
@@ -361,33 +361,33 @@ pub function slips(l: language.Language, key: string, whole: bool): Slip[] {
   }
   for k in 0..n {
     let here = l.place(chars[k]);
-    if (k + 1 < n && chars[k] != chars[k + 1]) {
+    if k + 1 < n && chars[k] != chars[k + 1] {
       out = out.append(Slip { text: heads[k] + chars[k + 1] + chars[k] + tails[k + 1], steps: SWAPPED });
     }
-    if (k == 0) {
+    if k == 0 {
       for i in 0..letters.len() {
-        if (beside(here, places[i])) {
+        if beside(here, places[i]) {
           out = out.append(Slip { text: letters[i] + tails[0], steps: BESIDE });
         }
       }
       continue;
     }
-    out = out.append(Slip { text: heads[k] + tails[k], steps: if (chars[k] == chars[k - 1]) { SWAPPED } else { EXTRA } });
+    out = out.append(Slip { text: heads[k] + tails[k], steps: if chars[k] == chars[k - 1] { SWAPPED } else { EXTRA } });
     let vowel = l.vowels.contains(chars[k]);
     for i in 0..letters.len() {
       let c = letters[i];
       let with = heads[k] + c;
-      if (beside(here, places[i])) {
+      if beside(here, places[i]) {
         out = out.append(Slip { text: with + tails[k], steps: BESIDE });
-      } else if (vowel && vowels[i] && c != chars[k]) {
+      } else if vowel && vowels[i] && c != chars[k] {
         out = out.append(Slip { text: with + tails[k], steps: VOWEL });
       }
-      out = out.append(Slip { text: with + chars[k] + tails[k], steps: if (chars[k - 1] == c || chars[k] == c) { SWAPPED } else { MISSING } });
+      out = out.append(Slip { text: with + chars[k] + tails[k], steps: if chars[k - 1] == c || chars[k] == c { SWAPPED } else { MISSING } });
     }
   }
-  if (whole) {
+  if whole {
     for c in letters {
-      out = out.append(Slip { text: key + c, steps: if (chars[n - 1] == c) { SWAPPED } else { MISSING } });
+      out = out.append(Slip { text: key + c, steps: if chars[n - 1] == c { SWAPPED } else { MISSING } });
     }
   }
   return out;

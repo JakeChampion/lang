@@ -10,7 +10,7 @@ import "./request";
 pub enum OriginError { Base, Hosts, Status(i32), Location, Downgrade, Redirects, Fetch(fetch.FetchError) }
 
 pub function (e: OriginError) message(): string {
-  return match (e) {
+  return match e {
     Base => "the origin base is not an https URL with a path that ends in /",
     Hosts => "an allow-list entry is not a host, a host:port or a *.domain",
     Status(code) => "the origin answered " + code.to_string(),
@@ -42,13 +42,13 @@ function check_base(base: string): Result[(), OriginError] {
   let Ok(u) = url.parse(base) else {
     return Err(OriginError.Base);
   };
-  if (u.scheme != "https" || u.host == "" || !base.starts_with("https://" + u.host)) {
+  if u.scheme != "https" || u.host == "" || !base.starts_with("https://" + u.host) {
     return Err(OriginError.Base);
   }
-  if (base.contains("@") || base.contains("%") || base.contains("?") || base.contains("#")) {
+  if base.contains("@") || base.contains("%") || base.contains("?") || base.contains("#") {
     return Err(OriginError.Base);
   }
-  if (!u.path.starts_with("/") || !u.path.ends_with("/") || url.remove_dot_segments(u.path) != u.path) {
+  if !u.path.starts_with("/") || !u.path.ends_with("/") || url.remove_dot_segments(u.path) != u.path {
     return Err(OriginError.Base);
   }
   return Ok(());
@@ -89,7 +89,7 @@ function next_hop(from: string, resp: HttpResponse): Result[string, OriginError]
   let Ok(u) = url.parse(next) else {
     return Err(OriginError.Location);
   };
-  if (u.scheme.to_ascii_lower() != "https") {
+  if u.scheme.to_ascii_lower() != "https" {
     return Err(OriginError.Downgrade);
   }
   return Ok(next);
@@ -99,7 +99,7 @@ function next_hop(from: string, resp: HttpResponse): Result[string, OriginError]
 // whole fetch.
 function hop_request[T: fetch.Transport](tr: T, b: Bounds, target: string, started: time.Instant): Result[fetch.Request, OriginError] {
   let left = b.timeouts.total.as_nanos() - tr.now().since(started).as_nanos();
-  if (left <= 0i64) {
+  if left <= 0i64 {
     return Err(OriginError.Fetch(fetch.FetchError.Timeout(fetch.Phase.Total)));
   }
   let timeouts = fetch.Timeouts { ...b.timeouts, total: time.duration_nanos(left) };
@@ -113,21 +113,21 @@ pub function fetch_source[T: fetch.Transport](tr: T, o: Origin, r: request.Reque
   let started = tr.now();
   let target = o.url_of(r);
   let hops = 0;
-  while (true) {
+  while true {
     let req = hop_request(tr, o.bounds, target, started)?;
-    let resp = match (fetch.send_on(tr, req, o.policy)) {
+    let resp = match fetch.send_on(tr, req, o.policy) {
       Ok(got) => got,
       Err(e) => {
         return Err(OriginError.Fetch(e));
       },
     };
-    if (!redirect(resp.status)) {
-      if (resp.status < 200 || resp.status > 299) {
+    if !redirect(resp.status) {
+      if resp.status < 200 || resp.status > 299 {
         return Err(OriginError.Status(resp.status));
       }
       return Ok(resp);
     }
-    if (hops >= o.bounds.redirects) {
+    if hops >= o.bounds.redirects {
       return Err(OriginError.Redirects);
     }
     target = next_hop(target, resp)?;

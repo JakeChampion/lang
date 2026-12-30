@@ -38,20 +38,20 @@ function help_text(): string {
 }
 
 function flush_reader(r: Reader, mode: i32): Result[(), IoError] {
-  if (mode == mode_data()) {
+  if mode == mode_data() {
     return r.fdatasync();
   }
-  if (mode == mode_file_system()) {
+  if mode == mode_file_system() {
     return r.syncfs();
   }
   return r.fsync();
 }
 
 function flush_writer(w: Writer, mode: i32): Result[(), IoError] {
-  if (mode == mode_data()) {
+  if mode == mode_data() {
     return w.fdatasync();
   }
-  if (mode == mode_file_system()) {
+  if mode == mode_file_system() {
     return w.syncfs();
   }
   return w.fsync();
@@ -71,12 +71,12 @@ function report(name: string, flushed: Result[(), IoError], closed: Result[(), I
 }
 
 function sync_arg(name: string, mode: i32): bool {
-  match (open_reader_with(name, 2)) {
+  match open_reader_with(name, 2) {
     Ok(r) => {
       return report(name, flush_reader(r, mode), r.close());
     },
     Err(e) => {
-      match (open_writer_with(name, 2)) {
+      match open_writer_with(name, 2) {
         Ok(w) => {
           return report(name, flush_writer(w, mode), w.close());
         },
@@ -96,12 +96,12 @@ pub function main(): i32 {
   let data = false;
   let file_system = false;
   let g = gnu.getopt_new(args(), opts, "sync", help_text(), 1);
-  while (true) {
+  while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;
-    match (res.0) {
+    match res.0 {
       Some(m) => {
-        if (m.id == opt_data()) {
+        if m.id == opt_data() {
           data = true;
         } else {
           file_system = true;
@@ -112,34 +112,34 @@ pub function main(): i32 {
       }
     }
   }
-  if (data && file_system) {
+  if data && file_system {
     gnu.error("cannot specify both --data and --file-system");
     exit(1);
   }
   let operands = g.operands();
-  if (operands.len() == 0 && data) {
+  if operands.len() == 0 && data {
     gnu.error("--data needs at least one argument");
     exit(1);
   }
-  if (operands.len() == 0 || file_system && target_os() == "darwin") {
+  if operands.len() == 0 || file_system && target_os() == "darwin" {
     filesystem.flush();
     return 0;
   }
   let mode = mode_file();
-  if (data) {
+  if data {
     mode = mode_data();
-  } else if (file_system) {
+  } else if file_system {
     mode = mode_file_system();
   }
   let ok = true;
   let i = 0;
-  while (i < operands.len()) {
-    if (!sync_arg(operands[i], mode)) {
+  while i < operands.len() {
+    if !sync_arg(operands[i], mode) {
       ok = false;
     }
     i += 1;
   }
-  if (ok) {
+  if ok {
     return 0;
   }
   return 1;

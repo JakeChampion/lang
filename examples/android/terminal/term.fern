@@ -15,7 +15,7 @@ pub function new(rows: i32, cols: i32, lines: i32): Term {
 // Reads a chunk of the output of the program. A chunk can end at any byte.
 pub function (own t: Term) feed(bytes: [u8]): Term {
   let from = 0;
-  while (from < bytes.len()) {
+  while from < bytes.len() {
     t = Term { ...t, parser: t.parser.parse(bytes, from) };
     t = Term { ...t, screen: t.screen.apply(t.parser.ops, t.parser.nops, t.parser.text, bytes) };
     from = t.parser.next;

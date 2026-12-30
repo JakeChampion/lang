@@ -71,7 +71,7 @@ pub struct Sensor {
 // The value that the characteristic `ch` of the sensor gave last.
 pub function (s: Sensor) value_of(ch: queue.Characteristic): Option[Held] {
   for h in s.held {
-    if (h.ch == ch) {
+    if h.ch == ch {
       return Some(h);
     }
   }
@@ -129,7 +129,7 @@ pub enum Effect {
 }
 
 pub function (e: Effect) to_string(): string {
-  return match (e) {
+  return match e {
     StartScan => "scan",
     StopScan => "stop scan",
     Gatt { address, command } => address + " " + command.to_string(),
@@ -149,7 +149,7 @@ pub enum Notice {
 }
 
 pub function (n: Notice) to_string(): string {
-  return match (n) {
+  return match n {
     NoScan(code) => f"no scan {code}",
     State { address, state } => address + " " + state.to_string(),
     Removed(address) => f"{address} removed",
@@ -160,7 +160,7 @@ pub function (n: Notice) to_string(): string {
 // The place of the sensor with this address in `sensors`.
 pub function (h: Hub) find(address: string): Option[i32] {
   for i in 0..h.sensors.len() {
-    if (h.sensors[i].address == address) {
+    if h.sensors[i].address == address {
       return Some(i);
     }
   }
@@ -171,7 +171,7 @@ pub function (h: Hub) find(address: string): Option[i32] {
 // it, or None when it waits only for inputs.
 pub function (h: Hub) deadline(): Option[i64] {
   let at: Option[i64] = None;
-  if (h.recording) {
+  if h.recording {
     at = Some(h.recorder.deadline());
   }
   for s in h.sensors {
@@ -190,7 +190,7 @@ pub function (h: Hub) deadline(): Option[i64] {
 function next_read(h: Hub, s: Sensor): Option[i64] {
   if let link.Ready = s.link.state {
     for p in s.parts {
-      if (reads(p)) {
+      if reads(p) {
         return Some(s.read_at + h.config.read_ms);
       }
     }
@@ -206,10 +206,10 @@ pub function known(id: uuid.Uuid): bool {
 // How the sensor sends a new value of the characteristic, or Off when it
 // does not send one.
 function sent_as(p: Part): queue.Mode {
-  if ((p.properties & PROPERTY_NOTIFY) != 0) {
+  if (p.properties & PROPERTY_NOTIFY) != 0 {
     return queue.Notify;
   }
-  if ((p.properties & PROPERTY_INDICATE) != 0) {
+  if (p.properties & PROPERTY_INDICATE) != 0 {
     return queue.Indicate;
   }
   return queue.Off;
@@ -217,7 +217,7 @@ function sent_as(p: Part): queue.Mode {
 
 // The mode of the subscription that the hub makes to the characteristic.
 function mode_of(p: Part): queue.Mode {
-  if (!known(p.ch.id)) {
+  if !known(p.ch.id) {
     return queue.Off;
   }
   return sent_as(p);
@@ -242,7 +242,7 @@ function with_sensor(own t: Turn, i: i32, s: Sensor): Turn {
 function holding(s: Sensor, ch: queue.Characteristic, bytes: [u8], now: i64): Sensor {
   let held: Held[] = [];
   for h in s.held {
-    if (h.ch != ch) {
+    if h.ch != ch {
       held = held.append(h);
     }
   }
@@ -258,7 +258,7 @@ function value(own t: Turn, i: i32, ch: queue.Characteristic, bytes: [u8]): Turn
   let id = ch.id;
   let kept = holding(t.h.sensors[i], ch, bytes, t.now);
   t = with_sensor(t, i, kept);
-  if (id == uuid.BATTERY_LEVEL) {
+  if id == uuid.BATTERY_LEVEL {
     if let Ok(level) = profile.battery_level(bytes) {
       let s = t.h.sensors[i];
       return with_sensor(t, i, Sensor { ...s, battery: Some(level) });
@@ -287,7 +287,7 @@ function read_all(own t: Turn, i: i32): Turn {
   let now = t.now;
   t = with_sensor(t, i, Sensor { ...s, read_at: now });
   for k in 0..s.parts.len() {
-    if (reads(s.parts[k])) {
+    if reads(s.parts[k]) {
       t = drive(t, i, link.Run { tag: k, op: queue.Read(s.parts[k].ch) });
     }
   }
@@ -299,7 +299,7 @@ function read_all(own t: Turn, i: i32): Turn {
 function read_again(own t: Turn, i: i32): Turn {
   let due = next_read(t.h, t.h.sensors[i]);
   if let Some(at) = due {
-    if (t.now >= at) {
+    if t.now >= at {
       return read_all(t, i);
     }
   }
@@ -314,11 +314,11 @@ const BY_USER: i32 = 0x10000;
 function done(own t: Turn, i: i32, tag: i32, outcome: queue.Outcome): Turn {
   let s = t.h.sensors[i];
   let part = tag % BY_USER;
-  if (tag >= BY_USER) {
+  if tag >= BY_USER {
     t = Turn { ...t, notices: t.notices.append(Ran { address: s.address, part: part, outcome: outcome }) };
   }
   if let queue.Value(bytes) = outcome {
-    if (part >= 0 && part < s.parts.len()) {
+    if part >= 0 && part < s.parts.len() {
       return value(t, i, s.parts[part].ch, bytes);
     }
   }
@@ -333,7 +333,7 @@ function subscribed(own t: Turn, i: i32, ch: queue.Characteristic, outcome: queu
   }
   let s = t.h.sensors[i];
   for k in 0..s.parts.len() {
-    if (s.parts[k].ch == ch && !known(ch.id)) {
+    if s.parts[k].ch == ch && !known(ch.id) {
       return Turn { ...t, notices: t.notices.append(Ran { address: s.address, part: k, outcome: outcome }) };
     }
   }
@@ -348,7 +348,7 @@ function by_user(own t: Turn, address: string, part: i32, op: (Part) => Option[l
     return t;
   };
   let parts = t.h.sensors[i].parts;
-  if (part < 0 || part >= parts.len()) {
+  if part < 0 || part >= parts.len() {
     return t;
   }
   let Some(input) = op(parts[part]) else {
@@ -358,7 +358,7 @@ function by_user(own t: Turn, address: string, part: i32, op: (Part) => Option[l
 }
 
 function read_by_user(p: Part, part: i32): Option[link.Input] {
-  if ((p.properties & PROPERTY_READ) == 0) {
+  if (p.properties & PROPERTY_READ) == 0 {
     return None;
   }
   return Some(link.Run { tag: BY_USER + part, op: queue.Read(p.ch) });
@@ -367,7 +367,7 @@ function read_by_user(p: Part, part: i32): Option[link.Input] {
 // A characteristic that has the two kinds of write gets the write with a
 // response.
 function write_by_user(p: Part, part: i32, value: u8[]): Option[link.Input] {
-  if ((p.properties & (PROPERTY_WRITE | PROPERTY_WRITE_NO_RESPONSE)) == 0) {
+  if (p.properties & (PROPERTY_WRITE | PROPERTY_WRITE_NO_RESPONSE)) == 0 {
     return None;
   }
   return Some(link.Run { tag: BY_USER + part, op: queue.Write { ch: p.ch, value: value, response: (p.properties & PROPERTY_WRITE) != 0 } });
@@ -377,10 +377,10 @@ function write_by_user(p: Part, part: i32, value: u8[]): Option[link.Input] {
 // the user does not change them.
 function watch_by_user(p: Part, on: bool): Option[link.Input] {
   let mode = sent_as(p);
-  if (known(p.ch.id) || mode == queue.Off) {
+  if known(p.ch.id) || mode == queue.Off {
     return None;
   }
-  return Some(link.Input.Subscribe { ch: p.ch, mode: if (on) { mode } else { queue.Off } });
+  return Some(link.Input.Subscribe { ch: p.ch, mode: if on { mode } else { queue.Off } });
 }
 
 // Gives the link of the sensor `i` one input, and does what its notices
@@ -394,7 +394,7 @@ function drive(own t: Turn, i: i32, input: link.Input): Turn {
   }
   t = with_sensor(Turn { ...t, effects: effects }, i, Sensor { ...s, link: l });
   for n in notices {
-    t = match (n) {
+    t = match n {
       link.Entered(state) => entered(t, i, state),
       link.Value { ch, value: bytes } => value(t, i, ch, bytes),
       link.Done { tag, outcome } => done(t, i, tag, outcome),
@@ -405,10 +405,10 @@ function drive(own t: Turn, i: i32, input: link.Input): Turn {
 }
 
 function scan(own t: Turn, on: bool): Turn {
-  if (on == t.h.scanning) {
+  if on == t.h.scanning {
     return t;
   }
-  let effect = if (on) { StartScan } else { StopScan };
+  let effect = if on { StartScan } else { StopScan };
   return Turn { ...t, h: Hub { ...t.h, scanning: on }, effects: t.effects.append(effect) };
 }
 
@@ -416,7 +416,7 @@ function scan(own t: Turn, on: bool): Turn {
 function found(own t: Turn, a: Advert): Turn {
   let seen: Seen[] = [];
   for s in t.h.seen {
-    if (s.advert.address != a.address) {
+    if s.advert.address != a.address {
       seen = seen.append(s);
     }
   }
@@ -446,12 +446,12 @@ function remove(own t: Turn, address: string): Turn {
 // subscription, and it makes them after the discovery of each connection.
 function services(own t: Turn, address: string, status: i32, parts: Part[]): Turn {
   if let Some(i) = t.h.find(address) {
-    if (status == queue.GATT_SUCCESS) {
+    if status == queue.GATT_SUCCESS {
       let s = t.h.sensors[i];
       t = with_sensor(t, i, Sensor { ...s, parts: parts, held: [] });
       for p in parts {
         let mode = mode_of(p);
-        if (mode != queue.Off) {
+        if mode != queue.Off {
           t = drive(t, i, link.Input.Subscribe { ch: p.ch, mode: mode });
         }
       }
@@ -483,13 +483,13 @@ function tick(own t: Turn): Turn {
   let now = t.now;
   let seen: Seen[] = [];
   for s in h.seen {
-    if (now - s.at <= h.config.seen_ms) {
+    if now - s.at <= h.config.seen_ms {
       seen = seen.append(s);
     }
   }
   let recording = h.recording;
   let r = h.recorder;
-  if (recording) {
+  if recording {
     r = recorder.tick(r, now);
   }
   return Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, seen: seen, recorder: r } };
@@ -505,13 +505,13 @@ function sweep(own t: Turn): Turn {
     if let link.Stopped = s.link.state {
       gone = s.leaving;
     }
-    if (gone) {
+    if gone {
       notices = notices.append(Removed(s.address));
     } else {
       kept = kept.append(s);
     }
   }
-  if (kept.len() == t.h.sensors.len()) {
+  if kept.len() == t.h.sensors.len() {
     return t;
   }
   return Turn { ...t, h: Hub { ...t.h, sensors: kept }, notices: notices };
@@ -523,7 +523,7 @@ function sweep(own t: Turn): Turn {
 // fern-lint: allow cyclomatic-complexity
 pub function step(own h: Hub, now: i64, input: Input): (Hub, Effect[], Notice[]) {
   let t = Turn { h: h, now: now, effects: [], notices: [] };
-  t = match (input) {
+  t = match input {
     Scan(on) => scan(t, on),
     Found(a) => found(t, a),
     ScanFailed(code) => Turn { ...t, h: Hub { ...t.h, scanning: false }, notices: t.notices.append(NoScan(code)) },

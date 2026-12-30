@@ -9,12 +9,12 @@ import "./sourcepos";
 import "./passing";
 
 function definition(f: ssasem.Func, value: i32): Option[ssa.SInst] {
-  if (value < f.graph.nparams) {
+  if value < f.graph.nparams {
     return None;
   }
   for block in f.graph.blocks {
     for ins in block.insts {
-      if (ins.result == value) {
+      if ins.result == value {
         return Some(ins);
       }
     }
@@ -23,23 +23,23 @@ function definition(f: ssasem.Func, value: i32): Option[ssa.SInst] {
 }
 
 function zero_value(f: ssasem.Func, value: i32, depth: i32): bool {
-  if (depth > 8) {
+  if depth > 8 {
     return false;
   }
   let Some(ins) = definition(f, value) else {
     return false;
   };
-  if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssasem.cast()) {
+  if ins.kind_tag == ssa.COPY || ins.kind_tag == ssasem.cast() {
     return ins.args.len() == 1 && zero_value(f, ins.args[0], depth + 1);
   }
   return literal_zero(ins);
 }
 
 function literal_zero(ins: ssa.SInst): bool {
-  if (ins.kind_tag == ssasem.zero()) {
+  if ins.kind_tag == ssasem.zero() {
     return true;
   }
-  if (ins.kind_tag == ssa.CONST_FLOAT) {
+  if ins.kind_tag == ssa.CONST_FLOAT {
     // Floating constants contain their bit pattern, including the sign of zero.
     return ins.str == "0";
   }
@@ -65,13 +65,13 @@ function counted_literal(ins: ssa.SInst): bool {
 }
 
 function harmless(f: ssasem.Func, ins: ssa.SInst, iv: i32, phi: i32, step: i32, appended: i32, condition: i32): bool {
-  if (loop_role(ins.result, iv, phi, step, appended, condition)) {
+  if loop_role(ins.result, iv, phi, step, appended, condition) {
     return true;
   }
-  if (constant_kind(ins.kind_tag) || counted_literal(ins)) {
+  if constant_kind(ins.kind_tag) || counted_literal(ins) {
     return true;
   }
-  if (ins.kind_tag == ssa.COPY) {
+  if ins.kind_tag == ssa.COPY {
     return scalar(f.values[ins.result]);
   }
   return (ins.kind_tag == ssasem.cast() || ins.kind_tag == ssasem.zero()) && zero_value(f, ins.result, 0);
@@ -84,7 +84,7 @@ function marked(inner: bool[], value: i32): bool {
 function reads_inner(block: ssa.SBlock, inner: bool[]): bool {
   for ins in block.insts {
     for arg in ins.args {
-      if (marked(inner, arg)) {
+      if marked(inner, arg) {
         return true;
       }
     }
@@ -97,10 +97,10 @@ function loop_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i32, 
   let condition = f.graph.blocks[c.head].term.cond;
   for bi in [c.head, c.bodies[0]] {
     for ins in f.graph.blocks[bi].insts {
-      if (!harmless(f, ins, c.iv, phi, step, appended, condition)) {
+      if !harmless(f, ins, c.iv, phi, step, appended, condition) {
         return None;
       }
-      if (ins.result >= 0 && ins.result != phi) {
+      if ins.result >= 0 && ins.result != phi {
         inner = inner.with(ins.result, true);
       }
     }
@@ -113,12 +113,12 @@ function private_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i3
     return false;
   };
   for value in f.dbg_vals {
-    if (marked(inner, value)) {
+    if marked(inner, value) {
       return false;
     }
   }
   for bi in 0..f.graph.blocks.len() {
-    if (bi != c.head && bi != c.bodies[0] && reads_inner(f.graph.blocks[bi], inner)) {
+    if bi != c.head && bi != c.bodies[0] && reads_inner(f.graph.blocks[bi], inner) {
       return false;
     }
   }
@@ -128,7 +128,7 @@ function private_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i3
 function exit_position(f: ssasem.Func, c: semunroll.Counted): Option[i32] {
   for i in 0..f.graph.blocks.len() {
     let block = f.graph.blocks[i];
-    if (block.id == c.exit && block.preds.len() == 1 && block.preds[0] == f.graph.blocks[c.head].id) {
+    if block.id == c.exit && block.preds.len() == 1 && block.preds[0] == f.graph.blocks[c.head].id {
       return Some(i);
     }
   }
@@ -141,10 +141,10 @@ function exit_position(f: ssasem.Func, c: semunroll.Counted): Option[i32] {
 struct Source { kernel: Option[ssasem.Contract], made: Option[ssa.SInst], value: i32 }
 
 function source(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinfo.Type): Option[Source] {
-  if (zero_value(f, value, 0)) {
+  if zero_value(f, value, 0) {
     return Some(Source { kernel: None, made: None, value: value });
   }
-  if (ssasem.word_reference_array(array)) {
+  if ssasem.word_reference_array(array) {
     return reference_fill(f, c, value, array);
   }
   return scalar_fill(f, c, value, array);
@@ -155,20 +155,20 @@ function source(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinf
 // width writes its low bytes.
 function scalar_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinfo.Type): Option[Source] {
   let shift = ssasem.elem_shift(array);
-  if (shift < 0 || !integral(array)) {
+  if shift < 0 || !integral(array) {
     return None;
   }
   let kernel = fill_contract(f, array, rtbytecopy.fill_name(shift), value, passing.Value);
-  if (!agrees(f, kernel)) {
+  if !agrees(f, kernel) {
     return None;
   }
   let Some(ins) = definition(f, value) else {
-    return if (value < f.graph.nparams) { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
+    return if value < f.graph.nparams { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
   };
-  if (ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64) {
+  if ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 {
     return Some(Source { kernel: Some(kernel), made: Some(ins), value: value });
   }
-  if (made_inside(f, c, value)) {
+  if made_inside(f, c, value) {
     return None;
   }
   return Some(Source { kernel: Some(kernel), made: None, value: value });
@@ -177,18 +177,18 @@ function scalar_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: ty
 // One value for each element of an array of counted elements: a value from
 // outside the loop, or a literal that the loop makes. The kernel borrows it.
 function reference_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: typeinfo.Type): Option[Source] {
-  if (!semtypes.equal(typeinfo.array_elem(array), f.values[value])) {
+  if !semtypes.equal(typeinfo.array_elem(array), f.values[value]) {
     return None;
   }
   let kernel = fill_contract(f, array, rtbytecopy.REF_FILL_NAME, value, passing.Borrow);
-  if (!agrees(f, kernel)) {
+  if !agrees(f, kernel) {
     return None;
   }
   let Some(ins) = definition(f, value) else {
-    return if (value < f.graph.nparams) { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
+    return if value < f.graph.nparams { Some(Source { kernel: Some(kernel), made: None, value: value }) } else { None };
   };
-  if (made_inside(f, c, value)) {
-    return if (counted_literal(ins)) { Some(Source { kernel: Some(kernel), made: Some(ins), value: value }) } else { None };
+  if made_inside(f, c, value) {
+    return if counted_literal(ins) { Some(Source { kernel: Some(kernel), made: Some(ins), value: value }) } else { None };
   }
   return Some(Source { kernel: Some(kernel), made: None, value: value });
 }
@@ -196,7 +196,7 @@ function reference_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array:
 function made_inside(f: ssasem.Func, c: semunroll.Counted, value: i32): bool {
   for bi in [c.head, c.bodies[0]] {
     for ins in f.graph.blocks[bi].insts {
-      if (ins.result == value) {
+      if ins.result == value {
         return true;
       }
     }
@@ -229,7 +229,7 @@ pub struct Filled { f: ssasem.Func, zeroed: bool, counted: bool }
 
 // The caller first proves the exact append loop through semreserve.
 pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, before: i32, zero: i32): Option[Filled] {
-  if (c.heads.len() != 1 || c.bodies.len() != 1) {
+  if c.heads.len() != 1 || c.bodies.len() != 1 {
     return None;
   }
   let Some(array) = definition(f, phi) else {
@@ -247,7 +247,7 @@ pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, be
   let Some(exit) = exit_position(f, c) else {
     return None;
   };
-  if (!private_values(f, c, phi, induction.args[c.latch], append.result)) {
+  if !private_values(f, c, phi, induction.args[c.latch], append.result) {
     return None;
   }
   let counted = ssasem.word_reference_array(f.values[phi]);
@@ -263,7 +263,7 @@ function jump(target: i32): ssa.STerm {
 function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, bound: i32, before: i32, zero: i32, exit: i32, append: ssa.SInst, written: Source): ssasem.Func {
   let next = 0;
   for block in f.graph.blocks {
-    if (block.id >= next) {
+    if block.id >= next {
       next = block.id + 1;
     }
   }
@@ -290,20 +290,20 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
   let blocks: ssa.SBlock[] = [];
   for i in 0..f.graph.blocks.len() {
     let block = f.graph.blocks[i];
-    if (i == c.head) {
+    if i == c.head {
       blocks = blocks.append(fresh).append(join);
-    } else if (i != c.bodies[0]) {
-      if (i == before) {
+    } else if i != c.bodies[0] {
+      if i == before {
         block = ssa.SBlock { ...block, insts: block.insts.append(condition), term: ssa.STerm { kind_tag: ssa.BrIfTerm, cond: value, target: 0, t: next, f: next + 1, value: 0, targets: [] } };
-      } else if (i == exit) {
+      } else if i == exit {
         block = ssa.SBlock { ...block, preds: [next + 1] };
       }
       blocks = blocks.append(block);
     }
   }
   let source = f.source_positions;
-  if (source.entry.line != 0) {
-    while (source.values.len() < values.len()) {
+  if source.entry.line != 0 {
+    while source.values.len() < values.len() {
       source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.nowhere()) };
     }
   }

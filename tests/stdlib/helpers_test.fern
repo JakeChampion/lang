@@ -8,9 +8,9 @@ function test_contains_all_pass(): test.TestOutcome {
 }
 
 function test_contains_all_localises_missing(): test.TestOutcome {
-  match (test.assert_contains_all("error: foo", ["error:", "xyzzy"])) {
+  match test.assert_contains_all("error: foo", ["error:", "xyzzy"]) {
     Fail(msg) => {
-      if (!msg.contains("xyzzy")) {
+      if !msg.contains("xyzzy") {
         return test.fail("failure message did not name the missing needle: " + msg);
       }
       return test.pass();
@@ -37,10 +37,10 @@ function test_contains_in_order(): test.TestOutcome {
 }
 
 function test_contains_in_order_rejects_wrong_order(): test.TestOutcome {
-  match (test.assert_contains_in_order(
+  match test.assert_contains_in_order(
     "got Y at line 5 expected X",
     ["expected", "line 5", "got"],
-  )) {
+  ) {
     Fail(_) => {
       return test.pass();
     },
@@ -60,9 +60,9 @@ function test_in_range_i32_boundary_pass(): test.TestOutcome {
 }
 
 function test_in_range_i32_below_fails(): test.TestOutcome {
-  match (test.assert_in_range(-1, 0, 100)) {
+  match test.assert_in_range(-1, 0, 100) {
     Fail(msg) => {
-      if (!msg.contains("< lower bound")) {
+      if !msg.contains("< lower bound") {
         return test.fail("failure msg should name lower-bound side");
       }
       return test.pass();
@@ -87,9 +87,9 @@ function test_string_diff_equal_strings(): test.TestOutcome {
 }
 
 function test_string_diff_localises_line(): test.TestOutcome {
-  match (test.assert_eq_string_diff("a\nb\nfoo\nd\n", "a\nb\nFOO\nd\n")) {
+  match test.assert_eq_string_diff("a\nb\nfoo\nd\n", "a\nb\nFOO\nd\n") {
     Fail(msg) => {
-      if (!msg.contains("line 3")) {
+      if !msg.contains("line 3") {
         return test.fail("failure msg should pin line 3: " + msg);
       }
       return test.pass();
@@ -103,11 +103,11 @@ function test_string_diff_localises_line(): test.TestOutcome {
 
 function test_file_helpers(r: test.TestRunner): test.TestRunner {
   let (dir, rr) = test.must_temp_dir(r, "helpers-fs");
-  if (dir == "") {
+  if dir == "" {
     return rr;
   }
   let path = dir + "/payload.txt";
-  match (write_file(path, "hello\nworld\n")) {
+  match write_file(path, "hello\nworld\n") {
     Ok(_) => {},
     Err(_) => {
       return rr.it("write setup", () => test.fail("write_file failed"));

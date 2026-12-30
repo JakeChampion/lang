@@ -14,14 +14,14 @@ import "./ssacreditsparse" as sparse;
 import "../util";
 
 function require(ok: bool, code: i32): () {
-  if (!ok) {
+  if !ok {
     exit(code);
   }
 }
 
 function check(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[], ok: bool): () {
   let p = abi.check_wrapper_final(sub, fs, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", calls);
-  if (p.ok != ok || p.function_name == "" || p.message == "" || ok && (p.function_name != "handoff" || p.message != "proved checked storage wrapper continuation")) {
+  if p.ok != ok || p.function_name == "" || p.message == "" || ok && (p.function_name != "handoff" || p.message != "proved checked storage wrapper continuation") {
     print(p.function_name + ": " + p.message);
     exit(101);
   }
@@ -30,7 +30,7 @@ function check(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[], ok: bool): () 
 function without(fs: ssa.SFunc[], name: string): ssa.SFunc[] {
   let out: ssa.SFunc[] = [];
   for f in fs {
-    if (f.name != name) {
+    if f.name != name {
       out = out.append(f);
     }
   }
@@ -39,7 +39,7 @@ function without(fs: ssa.SFunc[], name: string): ssa.SFunc[] {
 
 function assertion_names(fs: ssa.SFunc[]): string[] {
   for f in fs {
-    if (f.name == "require") {
+    if f.name == "require" {
       return ["require"];
     }
   }
@@ -47,13 +47,13 @@ function assertion_names(fs: ssa.SFunc[]): string[] {
 }
 
 function ownership_effect(name: string, op: ssa.SInst): bool {
-  if (name == "parent") {
+  if name == "parent" {
     return op.kind_tag == ssa.ST_AT;
   }
-  if (op.kind_tag != ssa.CALL) {
+  if op.kind_tag != ssa.CALL {
     return false;
   }
-  if (name == "replace") {
+  if name == "replace" {
     return op.str == "__fern_rc_inc";
   }
   return (name == "__sem_drop_Parent" || name == "__sem_release_Parent") && op.str == "__fern_rc_dec";
@@ -65,7 +65,7 @@ function damaged(f: ssa.SFunc): ssa.SFunc {
   for b in f.blocks {
     let insts: ssa.SInst[] = [];
     for op in b.insts {
-      if (!changed && ownership_effect(f.name, op)) {
+      if !changed && ownership_effect(f.name, op) {
         insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false });
         changed = true;
       } else {
@@ -73,21 +73,21 @@ function damaged(f: ssa.SFunc): ssa.SFunc {
       }
     }
     let term = b.term;
-    if (f.name == "handoff" && term.kind_tag == ssa.RetTerm) {
+    if f.name == "handoff" && term.kind_tag == ssa.RetTerm {
       term = ssa.STerm { ...term, value: 1 };
       changed = true;
     }
-    if (f.name == "require" && !changed) {
+    if f.name == "require" && !changed {
       insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: f.nvals, args: [], imm: 0, str: "unknown_effect", counted: false });
       changed = true;
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
-  if (!changed) {
+  if !changed {
     print("missing final mutation effect: " + f.name);
     exit(102);
   }
-  return ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if (f.name == "require") { 1 } else { 0 }) };
+  return ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if f.name == "require" { 1 } else { 0 }) };
 }
 
 function body_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): () {
@@ -95,7 +95,7 @@ function body_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): () {
   wanted = util.append_all(wanted, calls);
   let hits = 0;
   for f in fs {
-    if (util.has_str(wanted, f.name)) {
+    if util.has_str(wanted, f.name) {
       hits += 1;
       let rest = without(fs, f.name);
       check(sub, rest, calls, false);
@@ -112,13 +112,13 @@ function metadata_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): (
   for name in util.append_all(["handoff", "replace", "parent"], calls) {
     let rows: ssasem.Contract[] = [];
     for c in sub.physical_contracts {
-      if (c.name != name) {
+      if c.name != name {
         rows = rows.append(c);
       }
     }
     check(ircore.Sub { ...sub, physical_contracts: rows }, fs, calls, false);
     for c in sub.physical_contracts {
-      if (c.name == name) {
+      if c.name == name {
         check(ircore.Sub { ...sub, physical_contracts: rows.append(c).append(c) }, fs, calls, false);
         check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, modes: [] }) }, fs, calls, false);
       }
@@ -130,7 +130,7 @@ function metadata_controls(sub: ircore.Sub, fs: ssa.SFunc[], calls: string[]): (
 function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): () {
   let actual: ssa.SFunc[] = [];
   for f in fs {
-    actual = actual.append(if (sparse_ids && f.name != "require") { sparse.rename(f) } else { f });
+    actual = actual.append(if sparse_ids && f.name != "require" { sparse.rename(f) } else { f });
   }
   let calls = assertion_names(actual);
   check(sub, actual, calls, true);
@@ -146,12 +146,12 @@ function controls(sub: ircore.Sub, fs: ssa.SFunc[], sparse_ids: bool): () {
   metadata_controls(sub, actual, calls);
   let reversed: ssa.SFunc[] = [];
   let i = actual.len();
-  while (i > 0) {
+  while i > 0 {
     i -= 1;
     reversed = reversed.append(actual[i]);
   }
   check(sub, reversed, calls, true);
-  if (calls.len() > 0) {
+  if calls.len() > 0 {
     check(sub, actual, [], false);
     check(sub, actual, calls.append(calls[0]), false);
   }
@@ -162,24 +162,24 @@ pub function run(source: string, target: string, exiting: bool): () {
   let sub = driven.sub;
   let initial: ssa.SFunc[] = [];
   for b in util.append_all(sub.bodies, sub.extra) {
-    if (b.ok) {
-      let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), b.name, b.n_params, b.n_locals, b.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(104); } };
+    if b.ok {
+      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), b.name, b.n_params, b.n_locals, b.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(104); } };
       initial = initial.append(lifted.func);
     }
   }
-  let g = match (ircore.gate_program(ircore.sub_lifted(sub, driven.full), sub)) { Some(g) => g, None => { exit(105); } };
+  let g = match ircore.gate_program(ircore.sub_lifted(sub, driven.full), sub) { Some(g) => g, None => { exit(105); } };
   let cache = ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent);
   let leaves = asmcore.unit_leaves(g.im, 0, g.im.funcs.len(), cache, ssa_lift.kind_table()).leaves;
   let final: ssa.SFunc[] = [];
   let position = 0;
   for r in cache {
-    if (r.ok && !r.superseded) {
-      let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(106); } };
+    if r.ok && !r.superseded {
+      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(106); } };
       final = final.append(ssaprepare.finish(ircore.body_for_emit(r.name, r), physicalbody.select(g.physical, position), lifted, leaves).formed.f);
     }
     position += 1;
   }
-  if (exiting) {
+  if exiting {
     check(sub, initial, assertion_names(initial), false);
     check(sub, final, assertion_names(final), false);
     check(ircore.Sub { ...sub, bodies: [], extra: [] }, final, assertion_names(final), false);

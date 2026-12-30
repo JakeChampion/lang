@@ -58,7 +58,7 @@ pub function (e: StreamError) to_string(): string {
 }
 
 pub function (e: StreamError) message(): string {
-  match (e) {
+  match e {
     KeyLength => {
       return "stream: the key is not 32 bytes";
     },
@@ -89,10 +89,10 @@ pub opaque struct StreamWriter { state: State }
 pub opaque struct StreamReader { state: State }
 
 function start(key: [u8], prefix: [u8], aad: [u8]): Result[State, StreamError] {
-  if (key.len() != 32) {
+  if key.len() != 32 {
     return Err(KeyLength);
   }
-  if (prefix.len() != 16) {
+  if prefix.len() != 16 {
     return Err(Format);
   }
   let Ok(subkey) = crypto.hkdf_sha256(prefix, key, "Fern STREAM v1".as_bytes(), 32) else {
@@ -121,7 +121,7 @@ function nonce(s: State, last: bool): u8[] {
   for i in 0..7 {
     n = n.with(22 - i, (s.counter >> (8 * i) as u64) as u8);
   }
-  return n.with(23, if (last) { 1u8 } else { 0u8 });
+  return n.with(23, if last { 1u8 } else { 0u8 });
 }
 
 function valid_size(n: i32, last: bool): bool {
@@ -130,10 +130,10 @@ function valid_size(n: i32, last: bool): bool {
 
 pub function (own w: StreamWriter) write_chunk(plain: [u8], last: bool): Result[(u8[], StreamWriter), StreamError] {
   let s = w.state;
-  if (s.done || !valid_size(plain.len(), last)) {
+  if s.done || !valid_size(plain.len(), last) {
     return Err(Format);
   }
-  if (s.counter == LAST_COUNTER && !last) {
+  if s.counter == LAST_COUNTER && !last {
     return Err(Limit);
   }
   let iv = nonce(s, last);
@@ -146,14 +146,14 @@ pub function (own w: StreamWriter) write_chunk(plain: [u8], last: bool): Result[
 
 pub function (own r: StreamReader) read_chunk(frame: [u8]): Result[(u8[], StreamReader), StreamError] {
   let s = r.state;
-  if (s.done || frame.len() < 17 || frame[0] > 1u8) {
+  if s.done || frame.len() < 17 || frame[0] > 1u8 {
     return Err(Format);
   }
   let last = frame[0] == 1u8;
-  if (!valid_size(frame.len() - 17, last)) {
+  if !valid_size(frame.len() - 17, last) {
     return Err(Format);
   }
-  if (s.counter == LAST_COUNTER && !last) {
+  if s.counter == LAST_COUNTER && !last {
     return Err(Limit);
   }
   let Ok(plain) = s.key.open_xchacha(nonce(s, last), frame[1:], s.aad) else {
@@ -163,7 +163,7 @@ pub function (own r: StreamReader) read_chunk(frame: [u8]): Result[(u8[], Stream
 }
 
 pub function (own r: StreamReader) finish(): Result[(), StreamError] {
-  if (!r.state.done) {
+  if !r.state.done {
     return Err(Format);
   }
   return Ok(());
@@ -171,9 +171,9 @@ pub function (own r: StreamReader) finish(): Result[(), StreamError] {
 
 function seal_buffer(key: [u8], plain: [u8], aad: [u8]): Result[u8[], StreamError] {
   let n = plain.len();
-  let frames = if (n == 0) { 1 } else { (n - 1) / CHUNK_BYTES + 1 };
+  let frames = if n == 0 { 1 } else { (n - 1) / CHUNK_BYTES + 1 };
   let size = 16i64 + n as i64 + 17i64 * (frames as i64);
-  if (size > crypto.MAX_OUTPUT_BYTES as i64) {
+  if size > crypto.MAX_OUTPUT_BYTES as i64 {
     return Err(Limit);
   }
   let prefix = rand.bytes(16);
@@ -193,19 +193,19 @@ function seal_buffer(key: [u8], plain: [u8], aad: [u8]): Result[u8[], StreamErro
 }
 
 function open_buffer(key: [u8], data: [u8], aad: [u8]): Result[u8[], StreamError] {
-  if (data.len() < 33) {
+  if data.len() < 33 {
     return Err(Format);
   }
   let r = StreamReader { state: start(key, data[0:16], aad)? };
   let frames = (data.len() - 17) / FRAME_BYTES + 1;
-  if (data.len() - 16 - (frames - 1) * FRAME_BYTES < 17) {
+  if data.len() - 16 - (frames - 1) * FRAME_BYTES < 17 {
     return Err(Format);
   }
   let size = data.len() - 16 - frames * 17;
   let out = __alloc_u8(size);
   let at = 16;
   let dest = 0;
-  while (at < data.len()) {
+  while at < data.len() {
     let end = at + (data.len() - at).min(FRAME_BYTES);
     let (plain, next) = r.read_chunk(data[at:end])?;
     out = __bytes_into(out, dest, plain, 0, plain.len());
@@ -232,7 +232,7 @@ pub function seal_envelope(plain: [u8], wrap: ([u8]) => Result[u8[], StreamError
     crypto.erase(key);
     return Err(Wrap);
   };
-  if (wrapped.len() == 0 || wrapped.len() > crypto.MAX_OUTPUT_BYTES - 5) {
+  if wrapped.len() == 0 || wrapped.len() > crypto.MAX_OUTPUT_BYTES - 5 {
     crypto.erase(key);
     return Err(Limit);
   }
@@ -240,18 +240,18 @@ pub function seal_envelope(plain: [u8], wrap: ([u8]) => Result[u8[], StreamError
   let sealed = seal_buffer(key, plain, crypto.sha256(header));
   crypto.erase(key);
   let body = sealed?;
-  if (body.len() > crypto.MAX_OUTPUT_BYTES - header.len()) {
+  if body.len() > crypto.MAX_OUTPUT_BYTES - header.len() {
     return Err(Limit);
   }
   return Ok(header.concat(body));
 }
 
 pub function open_envelope(data: [u8], unwrap: ([u8]) => Result[u8[], StreamError]): Result[u8[], StreamError] {
-  if (data.len() < 39 || data[0] != 1u8) {
+  if data.len() < 39 || data[0] != 1u8 {
     return Err(Format);
   }
   let n = binary.read_u32_be(data, 1).unwrap_or(0u32);
-  if (n == 0u32 || n > (data.len() - 38) as u32) {
+  if n == 0u32 || n > (data.len() - 38) as u32 {
     return Err(Format);
   }
   let end = 5 + n as i32;

@@ -2,9 +2,9 @@ import "std/test";
 import "std/semver" as semver;
 
 function cmp(x: string, y: string): i32 {
-  match (semver.parse(x)) {
+  match semver.parse(x) {
     Ok(a) => {
-      match (semver.parse(y)) {
+      match semver.parse(y) {
         Ok(b) => {
           return a.cmp(b);
         },
@@ -20,7 +20,7 @@ function cmp(x: string, y: string): i32 {
 }
 
 function parses(s: string): bool {
-  match (semver.parse(s)) {
+  match semver.parse(s) {
     Ok(v) => {
       return true;
     },
@@ -31,7 +31,7 @@ function parses(s: string): bool {
 }
 
 function test_parse_fields(): test.TestOutcome {
-  match (semver.parse("1.2.3-rc.1+build.5")) {
+  match semver.parse("1.2.3-rc.1+build.5") {
     Ok(v) => {
       return test.assert_true(v.major == 1 && v.minor == 2 && v.patch == 3
         && v.prerelease == "rc.1" && v.build == "build.5");
@@ -43,7 +43,7 @@ function test_parse_fields(): test.TestOutcome {
 }
 
 function test_to_string(): test.TestOutcome {
-  match (semver.parse("1.2.3-rc.1+build.5")) {
+  match semver.parse("1.2.3-rc.1+build.5") {
     Ok(v) => {
       return test.assert_eq(v.to_string(), "1.2.3-rc.1+build.5");
     },
@@ -64,22 +64,22 @@ function test_prerelease_lt_release(): test.TestOutcome {
 }
 
 function test_precedence_chain(): test.TestOutcome {
-  if (cmp("1.0.0-alpha", "1.0.0-alpha.1") >= 0) {
+  if cmp("1.0.0-alpha", "1.0.0-alpha.1") >= 0 {
     return test.fail("alpha < alpha.1");
   }
-  if (cmp("1.0.0-alpha.1", "1.0.0-alpha.beta") >= 0) {
+  if cmp("1.0.0-alpha.1", "1.0.0-alpha.beta") >= 0 {
     return test.fail("alpha.1 < alpha.beta");
   }
-  if (cmp("1.0.0-alpha.beta", "1.0.0-beta") >= 0) {
+  if cmp("1.0.0-alpha.beta", "1.0.0-beta") >= 0 {
     return test.fail("alpha.beta < beta");
   }
-  if (cmp("1.0.0-beta", "1.0.0-beta.2") >= 0) {
+  if cmp("1.0.0-beta", "1.0.0-beta.2") >= 0 {
     return test.fail("beta < beta.2");
   }
-  if (cmp("1.0.0-beta.2", "1.0.0-beta.11") >= 0) {
+  if cmp("1.0.0-beta.2", "1.0.0-beta.11") >= 0 {
     return test.fail("beta.2 < beta.11 (numeric)");
   }
-  if (cmp("1.0.0-beta.11", "1.0.0-rc.1") >= 0) {
+  if cmp("1.0.0-beta.11", "1.0.0-rc.1") >= 0 {
     return test.fail("beta.11 < rc.1");
   }
   return test.pass();
@@ -92,42 +92,42 @@ function test_build_ignored(): test.TestOutcome {
 
 function test_rejects_malformed(): test.TestOutcome {
   for invalid in ["1.2.3-alpha!", "1.2.3+build!", "1.2.3+a..b", "1.2.3-α", "1.2.3+a."] {
-    if (parses(invalid)) {
+    if parses(invalid) {
       return test.fail("accepted invalid identifier");
     }
   }
-  if (parses("1.2")) {
+  if parses("1.2") {
     return test.fail("two-part accepted");
   }
-  if (parses("1.2.3-")) {
+  if parses("1.2.3-") {
     return test.fail("empty prerelease accepted");
   }
-  if (parses("01.2.3")) {
+  if parses("01.2.3") {
     return test.fail("leading-zero major accepted");
   }
-  if (parses("1.2.x")) {
+  if parses("1.2.x") {
     return test.fail("non-numeric patch accepted");
   }
-  if (parses("1.2.3-01")) {
+  if parses("1.2.3-01") {
     return test.fail("leading-zero numeric prerelease id accepted");
   }
   return test.pass();
 }
 
 function test_prerelease_wide_numeric(): test.TestOutcome {
-  if (cmp("1.0.0-99999999999", "1.0.0-1") <= 0) {
+  if cmp("1.0.0-99999999999", "1.0.0-1") <= 0 {
     return test.fail("11-digit id vs 1");
   }
-  if (cmp("1.0.0-2147483648", "1.0.0-2147483647") <= 0) {
+  if cmp("1.0.0-2147483648", "1.0.0-2147483647") <= 0 {
     return test.fail("across the i32 edge");
   }
-  if (cmp("1.0.0-99999999999", "1.0.0-99999999998") <= 0) {
+  if cmp("1.0.0-99999999999", "1.0.0-99999999998") <= 0 {
     return test.fail("equal-width wide ids");
   }
-  if (cmp("1.0.0-99999999999", "1.0.0-99999999999") != 0) {
+  if cmp("1.0.0-99999999999", "1.0.0-99999999999") != 0 {
     return test.fail("wide id equals itself");
   }
-  if (cmp("1.0.0-99999999999", "1.0.0-alpha") >= 0) {
+  if cmp("1.0.0-99999999999", "1.0.0-alpha") >= 0 {
     return test.fail("numeric < alphanumeric");
   }
   return test.assert_true(cmp("1.0.0-9", "1.0.0-10") < 0);

@@ -30,7 +30,7 @@ function __plat(seed: i64): sim_platform.SimPlatform {
 }
 
 function __message(got: Result[HttpResponse, fetch.FetchError]): string {
-  match (got) {
+  match got {
     Ok(resp) => {
       return "status " + resp.status.to_string();
     },
@@ -43,7 +43,7 @@ function __message(got: Result[HttpResponse, fetch.FetchError]): string {
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
   let region = "nowhere";
-  match (plat.config("REGION")) {
+  match plat.config("REGION") {
     Some(r) => {
       region = r;
     },
@@ -55,22 +55,22 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 
 function test_config_and_secret_answer_what_was_set(): test.TestOutcome {
   let bare = __plat(1);
-  match (bare.config("REGION")) {
+  match bare.config("REGION") {
     Some(v) => {
       return test.fail("config before setting: " + v);
     },
     None => {}
   }
-  match (bare.secret("TOKEN")) {
+  match bare.secret("TOKEN") {
     Some(v) => {
       return test.fail("secret before setting: " + v);
     },
     None => {}
   }
   let p = bare.with_config("REGION", "eu-west").with_secret("TOKEN", "s3cr3t");
-  match (p.config("REGION")) {
+  match p.config("REGION") {
     Some(v) => {
-      if (v != "eu-west") {
+      if v != "eu-west" {
         return test.fail("config: " + v);
       }
     },
@@ -78,9 +78,9 @@ function test_config_and_secret_answer_what_was_set(): test.TestOutcome {
       return test.fail("config: None");
     }
   }
-  match (p.secret("TOKEN")) {
+  match p.secret("TOKEN") {
     Some(v) => {
-      if (v != "s3cr3t") {
+      if v != "s3cr3t" {
         return test.fail("secret: " + v);
       }
     },
@@ -94,13 +94,13 @@ function test_config_and_secret_answer_what_was_set(): test.TestOutcome {
 function test_env_answers_what_was_set(): test.TestOutcome {
   let bare = __plat(1);
   let p = bare.with_env("HOME", "/sim");
-  match (bare.env("HOME")) {
+  match bare.env("HOME") {
     Some(v) => {
       return test.fail("env of the platform the builder started from: " + v);
     },
     None => {}
   }
-  match (p.env("HOME")) {
+  match p.env("HOME") {
     Some(v) => {
       return test.assert_eq(v, "/sim");
     },
@@ -114,7 +114,7 @@ function test_env_answers_what_was_set(): test.TestOutcome {
 function test_peer_files_and_directories_answer_what_was_set(): test.TestOutcome {
   let p = __plat(1).with_peer(net.socket_addr_parse("192.0.2.7:5000").ok()).with_file("www/a.txt", "hello", time.timestamp_from_unix(7)).with_dir("www");
   let got = "";
-  match (p.peer()) {
+  match p.peer() {
     Some(a) => {
       got = a.to_string();
     },
@@ -122,7 +122,7 @@ function test_peer_files_and_directories_answer_what_was_set(): test.TestOutcome
       return test.fail("peer: None");
     }
   }
-  match (p.stat("www/a.txt")) {
+  match p.stat("www/a.txt") {
     Ok(st) => {
       got = got + " " + st.size.to_string() + " " + st.mtime.to_string();
     },
@@ -130,7 +130,7 @@ function test_peer_files_and_directories_answer_what_was_set(): test.TestOutcome
       return test.fail("file: " + e.message());
     }
   }
-  match (p.stat("www")) {
+  match p.stat("www") {
     Ok(st) => {
       got = got + " " + st.is_dir.to_string();
     },
@@ -143,11 +143,11 @@ function test_peer_files_and_directories_answer_what_was_set(): test.TestOutcome
 
 function test_the_clock_is_the_simulations(): test.TestOutcome {
   let p = __plat(1);
-  if (p.now().unix_millis() != 0 as i64) {
+  if p.now().unix_millis() != 0 as i64 {
     return test.fail("now before anything: " + p.now().unix_millis().to_string());
   }
   p.http(fetch.get("http://example.test/"));
-  if (p.now().unix_millis() != 25 as i64) {
+  if p.now().unix_millis() != 25 as i64 {
     return test.fail("now after a 5 ms connect and a 20 ms answer: " + p.now().unix_millis().to_string());
   }
   return test.assert_eq(p.instant().since(sim.at(time.DURATION_ZERO)).as_nanos(), 25 as i64 * MS);
@@ -157,12 +157,12 @@ function test_randomness_is_the_seeds(): test.TestOutcome {
   let a = __plat(7);
   let b = __plat(7);
   let first = a.next_i32();
-  if (first != b.next_i32()) {
+  if first != b.next_i32() {
     return test.fail("two sims from one seed drew differently");
   }
   let c = __plat(7);
   c.next_i32();
-  if (c.drv.rng_state() == __plat(7).drv.rng_state()) {
+  if c.drv.rng_state() == __plat(7).drv.rng_state() {
     return test.fail("a draw left the PRNG state where it was");
   }
   return test.pass();
@@ -173,7 +173,7 @@ function test_http_reaches_global_addresses_only(): test.TestOutcome {
   let n = __net(d).host("internal.test", ["10.0.0.1"]).listen("10.0.0.1", 80, time.duration_millis(1)).route("10.0.0.1", 80, "/", [sim_fetch.reply(200, "secret")]);
   let p = sim_platform.new(d, n);
   let open = __message(p.http(fetch.get("http://example.test/")));
-  if (open != "status 200") {
+  if open != "status 200" {
     return test.fail("a global origin: " + open);
   }
   return test.assert_eq(__message(p.http(fetch.get("http://internal.test/"))), "blocked: 10.0.0.1 is not a global address");
@@ -182,7 +182,7 @@ function test_http_reaches_global_addresses_only(): test.TestOutcome {
 function test_http_reaches_only_the_allow_list(): test.TestOutcome {
   let d = sim.new(1);
   let n = __net(d).host("other.test", ["93.184.216.35"]).listen("93.184.216.35", 80, time.duration_millis(1)).route("93.184.216.35", 80, "/", [sim_fetch.reply(200, "other")]);
-  match (fetch.allow(["example.test"])) {
+  match fetch.allow(["example.test"]) {
     Ok(a) => {
       let p = sim_platform.new(d, n).with_allow(a);
       let listed = __message(p.http(fetch.get("http://example.test/")));
@@ -203,11 +203,11 @@ function test_http_goes_through_the_proxy_the_env_names(): test.TestOutcome {
   let p = sim_platform.new(d, n).with_env("http_proxy", "http://" + PROXY + ":3128");
   let proxied = __message(p.http(fetch.get("http://example.test/")));
   let direct = __message(p.with_env("no_proxy", "example.test").http(fetch.get("http://example.test/")));
-  if (proxied + "|" + direct != "status 203|status 200") {
+  if proxied + "|" + direct != "status 203|status 200" {
     return test.fail(proxied + "|" + direct);
   }
   for c in p.calls() {
-    if (c.name != "http") {
+    if c.name != "http" {
       return test.fail("call: " + c.name + " " + c.args);
     }
   }
@@ -224,12 +224,12 @@ function test_http_keeps_the_connection_for_the_next_request(): test.TestOutcome
 // Reads the body of an opened response through the platform: the status,
 // the text, the count of pieces, and the message of an error.
 function __pieces(plat: platform.Platform, url: string): string {
-  match (plat.http_open(fetch.get(url))) {
+  match plat.http_open(fetch.get(url)) {
     Ok(reply) => {
       let all: u8[] = [];
       let count = 0;
-      while (true) {
-        match (reply.next()) {
+      while true {
+        match reply.next() {
           Ok(Some(piece)) => {
             all = all.concat(piece);
             count += 1;
@@ -257,7 +257,7 @@ function test_http_open_gives_the_body_in_pieces(): test.TestOutcome {
   let net = sim_fetch.new(d).host("example.test", [ORIGIN]).listen(ORIGIN, 80, time.duration_millis(5)).route(ORIGIN, 80, "/big", [sim_fetch.reply(200, body).in_chunks(100, time.duration_millis(2))]);
   let p = sim_platform.new(d, net);
   let got = __pieces(p, "http://example.test/big");
-  if (!got.starts_with("200 " + body + " in ") || got.ends_with(" in 1")) {
+  if !got.starts_with("200 " + body + " in ") || got.ends_with(" in 1") {
     return test.fail(got);
   }
   let calls = p.calls();
@@ -268,14 +268,14 @@ function test_a_secret_is_logged_by_name_only(): test.TestOutcome {
   let p = __plat(1).with_secret("TOKEN", "s3cr3t");
   p.secret("TOKEN");
   let calls = p.calls();
-  if (calls.len() != 1) {
+  if calls.len() != 1 {
     return test.fail("calls: " + calls.len().to_string());
   }
-  if (calls[0].name != "secret" || calls[0].args != "TOKEN") {
+  if calls[0].name != "secret" || calls[0].args != "TOKEN" {
     return test.fail("call: " + calls[0].name + " " + calls[0].args);
   }
   for c in calls {
-    if (c.args.contains("s3cr3t")) {
+    if c.args.contains("s3cr3t") {
       return test.fail("the secret's value is in the call log");
     }
   }
@@ -284,11 +284,11 @@ function test_a_secret_is_logged_by_name_only(): test.TestOutcome {
 
 function __until_cancelled(plat: platform.Platform): string {
   let steps = 0;
-  while (!plat.cancelled() && steps < 100) {
+  while !plat.cancelled() && steps < 100 {
     plat.sleep(time.duration_millis(10 as i64));
     steps += 1;
   }
-  match (plat.deadline()) {
+  match plat.deadline() {
     Some(at) => {
       return steps.to_string() + " steps, due at " + at.since(sim.at(time.DURATION_ZERO)).as_millis().to_string() + " ms";
     },
@@ -301,7 +301,7 @@ function __until_cancelled(plat: platform.Platform): string {
 
 function test_the_deadline_cancels_on_the_sims_clock(): test.TestOutcome {
   let bounded = __until_cancelled(__plat(1).with_deadline(sim.at(time.duration_millis(35))));
-  if (bounded != "4 steps, due at 35 ms") {
+  if bounded != "4 steps, due at 35 ms" {
     return test.fail("bounded: " + bounded);
   }
   return test.assert_eq(__until_cancelled(__plat(1)), "100 steps, no deadline");
@@ -309,7 +309,7 @@ function test_the_deadline_cancels_on_the_sims_clock(): test.TestOutcome {
 
 function __sent_traceparent(n: sim_fetch.Net): string {
   let text = "";
-  match (utf8.from_bytes(n.sent(n.sent_count() - 1))) {
+  match utf8.from_bytes(n.sent(n.sent_count() - 1)) {
     Ok(t) => {
       text = t;
     },
@@ -318,7 +318,7 @@ function __sent_traceparent(n: sim_fetch.Net): string {
     }
   }
   for line in text.split("\r\n") {
-    if (line.to_lower().starts_with("traceparent:")) {
+    if line.to_lower().starts_with("traceparent:") {
       return line.drop(12).trim();
     }
   }
@@ -332,7 +332,7 @@ function test_http_carries_the_span_upstream(): test.TestOutcome {
   let p = sim_platform.new(d, n).with_trace(span);
   p.http(fetch.get("http://example.test/"));
   let sent = __sent_traceparent(n);
-  if (!sent.starts_with("00-4bf92f3577b34da6a3ce929d0e0e4736-") || sent.ends_with("-00f067aa0ba902b7-01") || !sent.ends_with("-01")) {
+  if !sent.starts_with("00-4bf92f3577b34da6a3ce929d0e0e4736-") || sent.ends_with("-00f067aa0ba902b7-01") || !sent.ends_with("-01") {
     return test.fail("sent " + sent);
   }
   let own = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
@@ -357,9 +357,9 @@ function test_router_served_in_memory(): test.TestOutcome {
   let h: (HttpRequest, sim_platform.SimPlatform) => HttpResponse = router.new[sim_platform.SimPlatform]().get("/users/{id}", __user).handler();
   let n: sim_fetch.Net = sim_fetch.new(d).host("api.test", [ORIGIN]).serve(ORIGIN, 80, (req: HttpRequest): HttpResponse => h(req, server_plat));
   let plat = sim_platform.new(d, n);
-  match (plat.http(fetch.get("http://api.test/users/7"))) {
+  match plat.http(fetch.get("http://api.test/users/7")) {
     Ok(resp) => {
-      if (resp.status != 200 || resp.body_text_lossy() != "user 7") {
+      if resp.status != 200 || resp.body_text_lossy() != "user 7" {
         return test.fail(resp.status.to_string() + " " + resp.body_text_lossy());
       }
     },
@@ -367,9 +367,9 @@ function test_router_served_in_memory(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  match (plat.http(fetch.get("http://api.test/nope"))) {
+  match plat.http(fetch.get("http://api.test/nope")) {
     Ok(resp) => {
-      if (resp.status != 404) {
+      if resp.status != 404 {
         return test.fail("status " + resp.status.to_string());
       }
     },
@@ -379,11 +379,11 @@ function test_router_served_in_memory(): test.TestOutcome {
   }
   let lines = "";
   for c in server_plat.calls() {
-    if (c.name == "log") {
+    if c.name == "log" {
       lines = lines + c.args + "\n";
     }
   }
-  if (!lines.contains("\"body\":\"GET /users/7 200\"") || lines.contains("/nope")) {
+  if !lines.contains("\"body\":\"GET /users/7 200\"") || lines.contains("/nope") {
     return test.fail("access log: " + lines);
   }
   return test.assert_eq(n.connects(), 1);

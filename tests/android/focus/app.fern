@@ -35,9 +35,9 @@ function step(s: App, e: android.Event): App {
   if let Some(c) = focus.event(e) {
     return changed(s, c);
   }
-  match (e) {
+  match e {
     android.Resume => {
-      if (s.started) {
+      if s.started {
         return s;
       }
       return start(App { ...s, started: true });
@@ -65,7 +65,7 @@ function start(s: App): App {
 }
 
 function changed(s: App, c: focus.Change): App {
-  match (c) {
+  match c {
     focus.Loss => {
       log.warn("focustest: a lost the focus");
       if let Some(b) = s.b {

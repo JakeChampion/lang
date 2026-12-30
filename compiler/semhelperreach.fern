@@ -10,7 +10,7 @@ pub struct Kept { declared: bool[], bodies: irtables.LowerResult[], indices: i32
 struct Marked { live: bool[], queue: i32[] }
 
 function mark(own m: Marked, at: i32): Marked {
-  if (at < 0 || m.live[at]) {
+  if at < 0 || m.live[at] {
     return m;
   }
   return Marked { live: m.live.with(at, true), queue: m.queue.append(at) };
@@ -24,14 +24,14 @@ struct Heads { width: i32, pairs: bool[], index: util.NameIndex }
 function heads_of(labels: string[]): Heads {
   let width = 0;
   for label in labels {
-    if (label != "" && (width == 0 || label.len() < width)) {
+    if label != "" && (width == 0 || label.len() < width) {
       width = label.len();
     }
   }
   let pairs = __alloc_bool(65536);
   let heads: string[] = [];
   for label in labels {
-    if (label == "") {
+    if label == "" {
       heads = heads.append("");
     } else {
       heads = heads.append(slice_unchecked(label, 0, width).to_owned());
@@ -43,7 +43,7 @@ function heads_of(labels: string[]): Heads {
 
 // The first two bytes at `at`, or one byte where the heads have one.
 function pair_at(s: string, at: i32, width: i32): i32 {
-  if (width < 2) {
+  if width < 2 {
     return s[at] as i32;
   }
   return s[at] as i32 << 8 | s[at + 1] as i32;
@@ -51,15 +51,15 @@ function pair_at(s: string, at: i32, width: i32): i32 {
 
 // Marks each label that `s` contains.
 function mark_contained(own m: Marked, s: string, labels: string[], heads: Heads): Marked {
-  if (heads.width == 0) {
+  if heads.width == 0 {
     return m;
   }
   for at in 0..s.len() - heads.width + 1 {
-    if (heads.pairs[pair_at(s, at, heads.width)]) {
+    if heads.pairs[pair_at(s, at, heads.width)] {
       let head = slice_unchecked(s, at, at + heads.width).to_owned();
       let i = heads.index.chain(head);
-      while (i >= 0) {
-        if (heads.index.names[i] == head && util.str_eq_at(s, at, labels[i])) {
+      while i >= 0 {
+        if heads.index.names[i] == head && util.str_eq_at(s, at, labels[i]) {
           m = mark(m, i);
         }
         i = heads.index.next[i];
@@ -70,19 +70,19 @@ function mark_contained(own m: Marked, s: string, labels: string[], heads: Heads
 }
 
 function references(body: irtables.LowerResult, names: util.NameIndex, labels: string[], heads: Heads, own m: Marked): Marked {
-  if (!body.ok || body.superseded) {
+  if !body.ok || body.superseded {
     return m;
   }
   for op in body.ops {
-    if (op.str == "") {
+    if op.str == "" {
       continue;
     }
     m = mark(m, names.find(op.str));
-    if (op.kind_tag == ir.K_CONST_STRUCT) {
+    if op.kind_tag == ir.K_CONST_STRUCT {
       m = mark(m, names.find(ir.const_struct_fn_body(op.str)));
     }
     // Constants can nest function values. Dynamic dispatch stores several names.
-    if (op.kind_tag == ir.K_CONST_STRUCT || op.kind_tag == ir.K_DYN_DISPATCH) {
+    if op.kind_tag == ir.K_CONST_STRUCT || op.kind_tag == ir.K_DYN_DISPATCH {
       m = mark_contained(m, op.str, labels, heads);
     }
   }
@@ -95,7 +95,7 @@ pub function select(declarations: irtables.LowerResult[], late: string[], extra:
   let labels: string[] = [];
   let m = Marked { live: [], queue: [] };
   for i in 0..declarations.len() {
-    labels = labels.append(if (i < late.len()) { late[i] } else { "" });
+    labels = labels.append(if i < late.len() { late[i] } else { "" });
     m = Marked { ...m, live: m.live.append(false) };
   }
   let first = labels.len();
@@ -106,12 +106,12 @@ pub function select(declarations: irtables.LowerResult[], late: string[], extra:
   let names = util.name_index(labels);
   let heads = heads_of(labels);
   for i in 0..labels.len() {
-    if (!candidate(labels, names, i, first, origins) || !usable(body_at(declarations, extra, i))) {
+    if !candidate(labels, names, i, first, origins) || !usable(body_at(declarations, extra, i)) {
       m = mark(m, i);
     }
   }
   let at = 0;
-  while (at < m.queue.len()) {
+  while at < m.queue.len() {
     m = references(body_at(declarations, extra, m.queue[at]), names, labels, heads, m);
     at += 1;
   }
@@ -124,7 +124,7 @@ function kept_of(live: bool[], first: i32, extra: irtables.LowerResult[]): Kept 
     kept = Kept { ...kept, declared: kept.declared.append(live[i]) };
   }
   for i in 0..extra.len() {
-    if (live[first + i]) {
+    if live[first + i] {
       kept = Kept { ...kept, bodies: kept.bodies.append(extra[i]), indices: kept.indices.append(i) };
     }
   }
@@ -132,7 +132,7 @@ function kept_of(live: bool[], first: i32, extra: irtables.LowerResult[]): Kept 
 }
 
 function body_at(declarations: irtables.LowerResult[], extra: irtables.LowerResult[], i: i32): irtables.LowerResult {
-  if (i < declarations.len()) {
+  if i < declarations.len() {
     return declarations[i];
   }
   return extra[i - declarations.len()];
@@ -145,14 +145,14 @@ function usable(body: irtables.LowerResult): bool {
 // `first` is the index of the first extra body. Of the bodies that have one
 // label, only the body that the index finds can be a candidate.
 function candidate(labels: string[], names: util.NameIndex, i: i32, first: i32, origins: physicalbody.Origin[]): bool {
-  if (labels[i] == "" || names.find(labels[i]) != i) {
+  if labels[i] == "" || names.find(labels[i]) != i {
     return false;
   }
-  if (i < first) {
+  if i < first {
     return true;
   }
-  if (i - first >= origins.len()) {
+  if i - first >= origins.len() {
     return false;
   }
-  return match (origins[i - first].helper) { Some(_) => true, None => false };
+  return match origins[i - first].helper { Some(_) => true, None => false };
 }

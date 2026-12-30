@@ -66,7 +66,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.flag("", "first-only", opt_first()));
   opts = opts.append(gnu.flag(",", "", opt_comma()));
   let d = 0;
-  while (d < 10) {
+  while d < 10 {
     opts = opts.append(gnu.flag(slice_unchecked("0123456789", d, d + 1) + "", "", opt_digit(d)));
     d += 1;
   }
@@ -76,19 +76,19 @@ pub function main(): i32 {
   let first_only = false;
   let obsolete = "";
   let g = gnu.getopt_new(argv, opts, "unexpand", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_tabs()) {
+        if m.id == opt_tabs() {
           stops = stops.parse(m.value);
           all = true;
-        } else if (m.id == opt_all()) {
+        } else if m.id == opt_all() {
           all = true;
-        } else if (m.id == opt_first()) {
+        } else if m.id == opt_first() {
           first_only = true;
-        } else if (m.id == opt_comma()) {
+        } else if m.id == opt_comma() {
           obsolete += ",";
         } else {
           obsolete += digit_of(m.id);
@@ -99,13 +99,13 @@ pub function main(): i32 {
       }
     }
   }
-  if (obsolete.len() > 0) {
+  if obsolete.len() > 0 {
     stops = stops.parse(obsolete);
   }
   stops = stops.finish();
 
   let files = g.operands();
-  if (files.len() == 0) {
+  if files.len() == 0 {
     files = files.append("-");
   }
   return run(files, stops, all && !first_only);
@@ -114,10 +114,10 @@ pub function main(): i32 {
 // Pending blanks occupy a contiguous input span. GNU can replace only the
 // first byte by a tab when the first pending blank ended at a tab stop.
 function flush_blanks(h: usize, buf: u8[], start: i32, count: i32, first_tab: bool): () {
-  if (count == 0) {
+  if count == 0 {
     return;
   }
-  if (first_tab) {
+  if first_tab {
     buf_push_byte(h, 9);
     buf_push_bytes_range(h, buf, start + 1, start + count);
   } else {
@@ -135,7 +135,7 @@ function new_wide(): Wide {
 }
 
 function flush_wide(h: usize, carry: usize, buf: u8[], start: i32, count: i32, tab: bool): () {
-  if (carry != 0 as usize) {
+  if carry != 0 as usize {
     let prefix = buf_take_bytes(carry);
     buf_free(carry);
     flush_blanks(h, prefix, 0, prefix.len(), tab);
@@ -146,7 +146,7 @@ function flush_wide(h: usize, carry: usize, buf: u8[], start: i32, count: i32, t
 }
 
 function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: tabs.Tabs, all: bool, classes: Classes): Wide {
-  if (!state.converting) {
+  if !state.converting {
     buf_push_bytes_range(h, buf, lo, hi);
     return state;
   }
@@ -157,37 +157,37 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
   let at_stop = state.at_stop;
   let prev_blank = state.prev_blank;
   let carry = state.carry;
-  let prefix = if (carry != 0 as usize) { buf_len(carry) } else { 0 };
+  let prefix = if carry != 0 as usize { buf_len(carry) } else { 0 };
   let p = lo;
-  while (p < hi) {
-    let (cp, n) = if (buf[p] < 128u8) { (buf[p] as i32, 1) } else { bre.utf8_decode(buf, p) };
+  while p < hi {
+    let (cp, n) = if buf[p] < 128u8 { (buf[p] as i32, 1) } else { bre.utf8_decode(buf, p) };
     let ascii = cp >= 0 && cp < 128;
-    let blank = if (ascii) { classes.ascii_blanks[cp] != 0u8 } else { locale.member(classes.blanks, cp) };
+    let blank = if ascii { classes.ascii_blanks[cp] != 0u8 } else { locale.member(classes.blanks, cp) };
     let emit = true;
     let end = p + n;
-    if (blank) {
+    if blank {
       let target = 0u64;
-      if (stops.size != 0u64) {
+      if stops.size != 0u64 {
         target = column + (stops.size - column % stops.size);
       } else {
         let next = stops.next_column(column, idx);
         target = next.0;
         idx = next.1;
       }
-      if (target == 0u64) {
+      if target == 0u64 {
         flush_wide(h, carry, buf, start, pending, prefix + pending > 1 && at_stop);
         buf_push_bytes_range(h, buf, p, hi);
         return Wide { ...state, converting: false, carry: 0 as usize };
       }
-      if (cp == 9) {
+      if cp == 9 {
         column = target;
       } else {
-        column += if (ascii) { classes.ascii_widths[cp] as u64 } else { locale.width(classes.widths, cp, 1) as u64 };
-        if (!(prev_blank && column >= target)) {
-          if (column == target) {
+        column += if ascii { classes.ascii_widths[cp] as u64 } else { locale.width(classes.widths, cp, 1) as u64 };
+        if !(prev_blank && column >= target) {
+          if column == target {
             at_stop = true;
           }
-          if (pending == 0) {
+          if pending == 0 {
             start = p;
           }
           pending += n;
@@ -198,29 +198,29 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
         buf_push_byte(h, 9);
         emit = false;
       }
-      if (at_stop) {
+      if at_stop {
         buf_push_byte(h, 9);
         at_stop = false;
       }
-      if (carry != 0 as usize) {
+      if carry != 0 as usize {
         buf_free(carry);
         carry = 0 as usize;
         prefix = 0;
       }
       pending = 0;
-    } else if (cp == 8) {
-      if (column > 0u64) {
+    } else if cp == 8 {
+      if column > 0u64 {
         column -= 1u64;
       }
-      if (idx > 0) {
+      if idx > 0 {
         idx -= 1;
       }
     } else {
-      column += if (ascii) { classes.ascii_widths[cp] as u64 } else if (cp < 0) { 1u64 } else { locale.width(classes.widths, cp, 1) as u64 };
-      if (ascii && all) {
-        while (end < hi) {
+      column += if ascii { classes.ascii_widths[cp] as u64 } else if cp < 0 { 1u64 } else { locale.width(classes.widths, cp, 1) as u64 };
+      if ascii && all {
+        while end < hi {
           let b = buf[end] as i32;
-          if (b >= 128 || b == 8 || classes.ascii_blanks[b] != 0u8) {
+          if b >= 128 || b == 8 || classes.ascii_blanks[b] != 0u8 {
             break;
           }
           column += classes.ascii_widths[b] as u64;
@@ -228,25 +228,25 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
         }
       }
     }
-    if (prefix + pending > 0) {
+    if prefix + pending > 0 {
       flush_wide(h, carry, buf, start, pending, prefix + pending > 1 && at_stop);
       carry = 0 as usize;
       prefix = 0;
       pending = 0;
       at_stop = false;
     }
-    if (!all && !blank) {
+    if !all && !blank {
       buf_push_bytes_range(h, buf, p, hi);
       return Wide { ...state, converting: false, carry: 0 as usize };
     }
-    if (emit) {
+    if emit {
       buf_push_bytes_range(h, buf, p, end);
     }
     p = end;
     prev_blank = blank;
   }
-  if (pending > 0) {
-    if (carry == 0 as usize) {
+  if pending > 0 {
+    if carry == 0 as usize {
       carry = buf_new(pending);
     }
     buf_push_bytes_range(carry, buf, start, start + pending);
@@ -257,11 +257,11 @@ function wide_piece(h: usize, buf: u8[], lo: i32, hi: i32, state: Wide, stops: t
 function emit_spaces(o: io_buffered.BufWriter, count: u64): io_buffered.BufWriter {
   let spaces = "                                                                ";
   let h = o.handle();
-  while (count > 0u64) {
-    let take = if (count < spaces.len() as u64) { count as i32 } else { spaces.len() };
+  while count > 0u64 {
+    let take = if count < spaces.len() as u64 { count as i32 } else { spaces.len() };
     buf_push_range(h, spaces, 0, take);
     count -= take as u64;
-    if (buf_len(h) >= block_size()) {
+    if buf_len(h) >= block_size() {
       o = gnu.flush(o);
     }
   }
@@ -274,14 +274,14 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
   let ok = true;
   let step = stops.size;
   let wide = locale.wide();
-  let blanks = if (wide) { locale.blanks() } else { locale.no_class() };
-  let widths = if (wide) { locale.widths() } else { locale.no_widths() };
+  let blanks = if wide { locale.blanks() } else { locale.no_class() };
+  let widths = if wide { locale.widths() } else { locale.no_widths() };
   let ascii_blanks: u8[] = [];
   let ascii_widths: u8[] = [];
-  if (wide) {
+  if wide {
     for cp in 0..128 {
-      ascii_blanks = ascii_blanks.append(if (locale.member(blanks, cp)) { 1u8 } else { 0u8 });
-      ascii_widths = ascii_widths.append(if (cp == 0) { 0u8 } else { locale.width(widths, cp, 1) as u8 });
+      ascii_blanks = ascii_blanks.append(if locale.member(blanks, cp) { 1u8 } else { 0u8 });
+      ascii_widths = ascii_widths.append(if cp == 0 { 0u8 } else { locale.width(widths, cp, 1) as u8 });
     }
   }
   let classes = Classes { blanks: blanks, widths: widths, ascii_blanks: ascii_blanks, ascii_widths: ascii_widths };
@@ -303,26 +303,26 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
   let held = false;
   let after_nb = false;
 
-  while (true) {
-    if (pos >= chunk.len()) {
+  while true {
+    if pos >= chunk.len() {
       chunk = [];
       pos = 0;
       let got = false;
-      while (!got) {
-        if (!have_reader) {
-          if (fi >= files.len()) {
+      while !got {
+        if !have_reader {
+          if fi >= files.len() {
             final = true;
             got = true;
           } else {
             name = files[fi];
             fi += 1;
             is_stdin = name == "-";
-            if (is_stdin) {
+            if is_stdin {
               r = stdin();
               have_reader = true;
             } else {
               let opened = false;
-              match (open_reader(name)) {
+              match open_reader(name) {
                 Ok(f) => {
                   r = f;
                   opened = true;
@@ -338,15 +338,15 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
         } else {
           let piece: u8[] = [];
           let read_ok = true;
-          match (r.read_chunk_bytes(read_size())) {
+          match r.read_chunk_bytes(read_size()) {
             Ok(c) => {
               piece = c;
             },
             Err(e) => {
               let message = gnu.io_error_text(e);
-              match (r.stat()) {
+              match r.stat() {
                 Ok(st) => {
-                  if (st.is_dir) {
+                  if st.is_dir {
                     message = "Is a directory";
                   }
                 },
@@ -357,19 +357,19 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
               read_ok = false;
             }
           }
-          if (read_ok && piece.len() > 0) {
-            chunk = if (suffix.len() == 0) { piece } else { suffix.concat(piece) };
+          if read_ok && piece.len() > 0 {
+            chunk = if suffix.len() == 0 { piece } else { suffix.concat(piece) };
             suffix = [];
-            if (wide) {
+            if wide {
               let end = tabs.complete_bytes(chunk);
-              if (end < chunk.len()) {
+              if end < chunk.len() {
                 suffix = array.slice(chunk, end, chunk.len());
                 chunk = chunk.take(end);
               }
             }
             got = chunk.len() > 0;
           } else {
-            if (!is_stdin) {
+            if !is_stdin {
               r.close();
               r = stdin();
             }
@@ -380,7 +380,7 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
           }
         }
       }
-      if (final && chunk.len() == 0) {
+      if final && chunk.len() == 0 {
         break;
       }
       continue;
@@ -389,33 +389,33 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
     let j = __memchr_bytes(chunk, 10, pos);
     let buf = chunk;
     let lo = pos;
-    let hi = if (j < 0) { chunk.len() } else { j + 1 };
+    let hi = if j < 0 { chunk.len() } else { j + 1 };
     pos = hi;
 
     let lead = buf[lo] as i32;
-    if (wide) {
+    if wide {
       wide_state = wide_piece(h, buf, lo, hi, wide_state, stops, convert_all, classes);
-      if (j >= 0) {
+      if j >= 0 {
         wide_state = new_wide();
       }
-    } else if (!convert || pending == 0u64 && !convert_all && lead != 32 && lead != 9) {
+    } else if !convert || pending == 0u64 && !convert_all && lead != 32 && lead != 9 {
       convert = false;
       buf_push_bytes_range(h, buf, lo, hi);
     } else {
       let end = hi;
       let p = lo;
-      while (p < end) {
+      while p < end {
         let c = buf[p] as i32;
-        if (convert && (c == 32 || c == 9)) {
+        if convert && (c == 32 || c == 9) {
           let target = 0 as u64;
-          if (step != 0 as u64) {
+          if step != 0 as u64 {
             target = column + (step - column % step);
           } else {
             let nx: (u64, i32) = stops.next_column(column, idx);
             target = nx.0;
             idx = nx.1;
           }
-          if (target == 0 as u64) {
+          if target == 0 as u64 {
             convert = false;
             o = emit_spaces(o, pending);
             pending = 0;
@@ -423,13 +423,13 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
             buf_push_bytes_range(h, buf, p, end);
             p = end;
           } else {
-            if (held) {
+            if held {
               buf_push_byte(h, 9);
               pending = 0;
               held = false;
               after_nb = false;
             }
-            if (c == 9) {
+            if c == 9 {
               column = target;
               pending = 0;
               buf_push_byte(h, 9);
@@ -437,8 +437,8 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
             } else {
               column = column + 1 as u64;
               pending += 1;
-              if (column == target) {
-                if (pending > 1 || !after_nb) {
+              if column == target {
+                if pending > 1 || !after_nb {
                   buf_push_byte(h, 9);
                   pending = 0;
                   after_nb = false;
@@ -450,33 +450,33 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
             p += 1;
           }
         } else {
-          if (pending > 0u64) {
+          if pending > 0u64 {
             o = emit_spaces(o, pending);
             pending = 0;
           }
           held = false;
-          if (!convert) {
+          if !convert {
             buf_push_bytes_range(h, buf, p, end);
             p = end;
-          } else if (!convert_all) {
+          } else if !convert_all {
             buf_push_bytes_range(h, buf, p, end);
             p = end;
             convert = false;
           } else {
             let q = p;
-            while (q < end) {
+            while q < end {
               let b = buf[q] as i32;
-              if (b == 32 || b == 9) {
+              if b == 32 || b == 9 {
                 break;
               }
-              if (b == 8) {
-                if (column > 0 as u64) {
+              if b == 8 {
+                if column > 0 as u64 {
                   column = column - 1 as u64;
                 }
-                if (idx > 0) {
+                if idx > 0 {
                   idx -= 1;
                 }
-              } else if (b != 0) {
+              } else if b != 0 {
                 column = column + 1 as u64;
               }
               q += 1;
@@ -488,24 +488,24 @@ function run(files: string[], stops: tabs.Tabs, convert_all: bool): i32 {
         }
       }
     }
-    if (!wide && buf[hi - 1] == 10u8) {
+    if !wide && buf[hi - 1] == 10u8 {
       column = 0u64;
       idx = 0;
       convert = true;
       held = false;
       after_nb = false;
     }
-    if (buf_len(h) >= block_size()) {
+    if buf_len(h) >= block_size() {
       o = gnu.flush(o);
     }
   }
 
-  if (wide_state.carry != 0 as usize) {
+  if wide_state.carry != 0 as usize {
     flush_wide(h, wide_state.carry, [], 0, 0, buf_len(wide_state.carry) > 1 && wide_state.at_stop);
   }
   o = emit_spaces(o, pending);
   gnu.finish(o);
-  if (!ok) {
+  if !ok {
     return 1;
   }
   return 0;

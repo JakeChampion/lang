@@ -22,10 +22,10 @@ function lanes_of[T: simd.Lanes](x: T): i32 {
 }
 
 function test_kernel_on_f64(): test.TestOutcome {
-  if (cubic(2.0) != 4.0) {
+  if cubic(2.0) != 4.0 {
     return test.fail("cubic(2) = " + cubic(2.0).to_string());
   }
-  if (clamp_sum(1.0) != 3.0 || clamp_sum(3.0) != 5.0) {
+  if clamp_sum(1.0) != 3.0 || clamp_sum(3.0) != 5.0 {
     return test.fail("clamp_sum");
   }
   return test.assert_eq_f64_rel(sigmoid(0.5), 0.6224593312018546, 1.0e-15);
@@ -39,7 +39,7 @@ function test_kernel_on_f32(): test.TestOutcome {
 function test_lanes_const(): test.TestOutcome {
   let d: simd.Dual[f64] = simd.seed(1.0);
   let q: simd.DoubleDouble[f64] = simd.dd_splat(1.0);
-  if (lanes_of(2.0) != 1 || lanes_of(d) != 1 || lanes_of(q) != 1) {
+  if lanes_of(2.0) != 1 || lanes_of(d) != 1 || lanes_of(q) != 1 {
     return test.fail("LANES through the bound");
   }
   return test.pass();
@@ -48,7 +48,7 @@ function test_lanes_const(): test.TestOutcome {
 function test_dual_polynomial(): test.TestOutcome {
   let x: simd.Dual[f64] = simd.seed(2.0);
   let y = cubic(x);
-  if (y.v != 4.0) {
+  if y.v != 4.0 {
     return test.fail("value " + y.v.to_string());
   }
   return test.assert_eq_f64_near(y.d, 10.0, 1.0e-12);
@@ -59,10 +59,10 @@ function test_dual_select(): test.TestOutcome {
   let x3: simd.Dual[f64] = simd.seed(3.0);
   let a = clamp_sum(x1);
   let b = clamp_sum(x3);
-  if (a.v != 3.0 || a.d != 4.0) {
+  if a.v != 3.0 || a.d != 4.0 {
     return test.fail("unclamped " + a.v.to_string() + " " + a.d.to_string());
   }
-  if (b.v != 5.0 || b.d != 0.0) {
+  if b.v != 5.0 || b.d != 0.0 {
     return test.fail("clamped " + b.v.to_string() + " " + b.d.to_string());
   }
   return test.pass();
@@ -74,7 +74,7 @@ function test_dual_sigmoid(): test.TestOutcome {
   let s = sigmoid(0.5);
   let h: f64 = 1.0e-6;
   let fd: f64 = (sigmoid(0.5 + h) - sigmoid(0.5 - h)) / (2.0 * h);
-  if ((y.d - s * (1.0 - s)).abs() > 1.0e-14) {
+  if (y.d - s * (1.0 - s)).abs() > 1.0e-14 {
     return test.fail("analytic " + y.d.to_string());
   }
   return test.assert_eq_f64_rel(y.d, fd, 1.0e-8);
@@ -96,8 +96,8 @@ function test_dual_chain_rules(): test.TestOutcome {
     (-x).abs().d - 1.0,
   ];
   let i = 0;
-  while (i < checks.len()) {
-    if (checks[i].abs() > 1.0e-13) {
+  while i < checks.len() {
+    if checks[i].abs() > 1.0e-13 {
       return test.fail("chain rule " + i.to_string() + ": " + checks[i].to_string());
     }
     i += 1;
@@ -110,7 +110,7 @@ function test_dual_pow(): test.TestOutcome {
   let y = simd.dual(3.0, 0.0);
   let p = x.pow(y);
   let q = simd.dual(2.0, 0.0).pow(simd.seed(3.0));
-  if ((p.v - 8.0).abs() > 1.0e-12 || (p.d - 12.0).abs() > 1.0e-12) {
+  if (p.v - 8.0).abs() > 1.0e-12 || (p.d - 12.0).abs() > 1.0e-12 {
     return test.fail("d/dx " + p.d.to_string());
   }
   return test.assert_eq_f64_near(q.d, 8.0 * 2.0.log(), 1.0e-12);
@@ -120,7 +120,7 @@ function test_dd_keeps_low_bits(): test.TestOutcome {
   let one: simd.DoubleDouble[f64] = simd.dd_splat(1.0);
   let tiny: simd.DoubleDouble[f64] = simd.dd_splat(8.673617379884035e-19);
   let back = one + tiny - one;
-  if (back.hi != 8.673617379884035e-19 || back.lo != 0.0) {
+  if back.hi != 8.673617379884035e-19 || back.lo != 0.0 {
     return test.fail("got " + back.hi.to_string() + " + " + back.lo.to_string());
   }
   return test.pass();
@@ -130,7 +130,7 @@ function test_dd_sqrt(): test.TestOutcome {
   let two: simd.DoubleDouble[f64] = simd.dd_splat(2.0);
   let r = two.sqrt();
   let err = r * r - two;
-  if (r.hi != 1.4142135623730951 || err.hi.abs() > 1.0e-31) {
+  if r.hi != 1.4142135623730951 || err.hi.abs() > 1.0e-31 {
     return test.fail("hi " + r.hi.to_string() + " residual " + err.hi.to_string());
   }
   return test.pass();
@@ -139,12 +139,12 @@ function test_dd_sqrt(): test.TestOutcome {
 function test_dd_exp_log(): test.TestOutcome {
   let one: simd.DoubleDouble[f64] = simd.dd_splat(1.0);
   let e = one.exp();
-  if (e.hi != 2.718281828459045 || (e.lo - 1.4456468917292502e-16).abs() > 1.0e-30) {
+  if e.hi != 2.718281828459045 || (e.lo - 1.4456468917292502e-16).abs() > 1.0e-30 {
     return test.fail("e = " + e.hi.to_string() + " + " + e.lo.to_string());
   }
   let two: simd.DoubleDouble[f64] = simd.dd_splat(2.0);
   let l2 = two.log();
-  if (l2.hi != 0.6931471805599453 || (l2.lo - 2.3190468138462996e-17).abs() > 1.0e-30) {
+  if l2.hi != 0.6931471805599453 || (l2.lo - 2.3190468138462996e-17).abs() > 1.0e-30 {
     return test.fail("ln 2 = " + l2.hi.to_string() + " + " + l2.lo.to_string());
   }
   let x: simd.DoubleDouble[f64] = simd.dd_splat(7.25);
@@ -156,19 +156,19 @@ function test_dd_trig(): test.TestOutcome {
   let x: simd.DoubleDouble[f64] = simd.dd_splat(1.0);
   let s = x.sin();
   let c = x.cos();
-  if (s.hi != 0.8414709848078965 || (s.lo - 1.776845092935536e-18).abs() > 1.0e-30) {
+  if s.hi != 0.8414709848078965 || (s.lo - 1.776845092935536e-18).abs() > 1.0e-30 {
     return test.fail("sin 1 = " + s.hi.to_string() + " + " + s.lo.to_string());
   }
   let unit: simd.DoubleDouble[f64] = simd.dd_splat(1.0);
   let one = s * s + c * c - unit;
-  if (one.hi.abs() > 1.0e-31) {
+  if one.hi.abs() > 1.0e-31 {
     return test.fail("sin^2 + cos^2 - 1 = " + one.hi.to_string());
   }
   let xs: f64[] = [2.0, 4.0, -5.0, 100.0];
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     let d: simd.DoubleDouble[f64] = simd.dd_splat(xs[i]);
-    if ((d.sin().hi - xs[i].sin()).abs() > 4.0e-16 || (d.cos().hi - xs[i].cos()).abs() > 4.0e-16) {
+    if (d.sin().hi - xs[i].sin()).abs() > 4.0e-16 || (d.cos().hi - xs[i].cos()).abs() > 4.0e-16 {
       return test.fail("quadrant at " + xs[i].to_string());
     }
     i += 1;
@@ -181,11 +181,11 @@ function test_dd_trig(): test.TestOutcome {
 function test_dd_small_arguments(): test.TestOutcome {
   let x: simd.DoubleDouble[f64] = simd.dd_splat(1.0e-10);
   let em = x.expm1();
-  if (em.hi != 1.00000000005e-10 || (em.lo - 3.3900133221217734e-27).abs() > 1.0e-33) {
+  if em.hi != 1.00000000005e-10 || (em.lo - 3.3900133221217734e-27).abs() > 1.0e-33 {
     return test.fail("expm1 = " + em.hi.to_string() + " + " + em.lo.to_string());
   }
   let l1 = x.log1p();
-  if (l1.hi != 9.999999999500001e-11 || (l1.lo + 3.389513322121794e-27).abs() > 1.0e-33) {
+  if l1.hi != 9.999999999500001e-11 || (l1.lo + 3.389513322121794e-27).abs() > 1.0e-33 {
     return test.fail("log1p = " + l1.hi.to_string() + " + " + l1.lo.to_string());
   }
   return test.pass();
@@ -194,7 +194,7 @@ function test_dd_small_arguments(): test.TestOutcome {
 function test_dd_generic_kernel(): test.TestOutcome {
   let x: simd.DoubleDouble[f64] = simd.dd_splat(0.5);
   let s = sigmoid(x);
-  if (s.hi != 0.6224593312018546 || (s.lo + 2.855738705812305e-17).abs() > 1.0e-30) {
+  if s.hi != 0.6224593312018546 || (s.lo + 2.855738705812305e-17).abs() > 1.0e-30 {
     return test.fail("sigmoid = " + s.hi.to_string() + " + " + s.lo.to_string());
   }
   let three: simd.DoubleDouble[f64] = simd.dd_splat(3.0);
@@ -205,7 +205,7 @@ function test_dd_generic_kernel(): test.TestOutcome {
 function test_dual_of_dd(): test.TestOutcome {
   let x: simd.Dual[simd.DoubleDouble[f64]] = simd.seed(3.0);
   let y = cubic(x);
-  if (y.v.hi != 21.0 || y.d.hi != 25.0) {
+  if y.v.hi != 21.0 || y.d.hi != 25.0 {
     return test.fail("value " + y.v.hi.to_string() + " slope " + y.d.hi.to_string());
   }
   let s = sigmoid(x);
@@ -223,19 +223,19 @@ function test_dd_f32(): test.TestOutcome {
 function test_eq_nan(): test.TestOutcome {
   let z: f64 = 0.0;
   let nan = z / z;
-  if (nan.ne(5.0) != 1.0 || simd.eq(nan, 5.0) != 0.0 || simd.eq(nan, nan) != 0.0 || simd.eq(5.0, nan) != 0.0 || simd.eq(5.0, 5.0) != 1.0) {
+  if nan.ne(5.0) != 1.0 || simd.eq(nan, 5.0) != 0.0 || simd.eq(nan, nan) != 0.0 || simd.eq(5.0, nan) != 0.0 || simd.eq(5.0, 5.0) != 1.0 {
     return test.fail("f64 eq with NaN");
   }
   let d: simd.Dual[f64] = simd.seed(nan);
-  if (simd.eq(d, d).v != 0.0) {
+  if simd.eq(d, d).v != 0.0 {
     return test.fail("dual eq with NaN");
   }
   let a = simd.dd(5.0, 0.0);
   let b = simd.dd(nan, 1.0);
-  if (simd.eq(a, b).hi != 0.0 || simd.eq(b, b).hi != 0.0 || a.ne(b).hi != 1.0 || a.lt(b).hi != 0.0 || b.lt(a).hi != 0.0) {
+  if simd.eq(a, b).hi != 0.0 || simd.eq(b, b).hi != 0.0 || a.ne(b).hi != 1.0 || a.lt(b).hi != 0.0 || b.lt(a).hi != 0.0 {
     return test.fail("double-double eq and lt with NaN");
   }
-  if (simd.eq(a, a).hi != 1.0 || simd.eq(a, simd.dd(5.0, 1.0)).hi != 0.0) {
+  if simd.eq(a, a).hi != 1.0 || simd.eq(a, simd.dd(5.0, 1.0)).hi != 0.0 {
     return test.fail("double-double eq reads both halves");
   }
   return test.pass();
@@ -243,7 +243,7 @@ function test_eq_nan(): test.TestOutcome {
 
 function close_rel(a: f64, b: f64, tol: f64): bool {
   let m = b.abs();
-  if (m < 1.0e-300) {
+  if m < 1.0e-300 {
     m = 1.0e-300;
   }
   return (a - b).abs() <= tol * m;
@@ -252,7 +252,7 @@ function close_rel(a: f64, b: f64, tol: f64): bool {
 function test_sweep_against_float(): test.TestOutcome {
   let names: string[] = ["exp", "log", "sin", "cos", "tan", "tanh", "atan", "expm1", "log1p", "pow"];
   let i = 0;
-  while (i < 30) {
+  while i < 30 {
     let x: f64 = -2.9 + 0.2 * (i as f64);
     let p: f64 = 0.1 + 0.2 * (i as f64);
     let q: simd.DoubleDouble[f64] = simd.dd_splat(x);
@@ -276,11 +276,11 @@ function test_sweep_against_float(): test.TestOutcome {
       1.0 / (1.0 + p), 1.7 * p.pow(0.7),
     ];
     let k = 0;
-    while (k < 10) {
-      if (!close_rel(got[k], want[k], 1.0e-15)) {
+    while k < 10 {
+      if !close_rel(got[k], want[k], 1.0e-15) {
         return test.fail(names[k] + " at " + x.to_string() + ": " + got[k].to_string() + " vs " + want[k].to_string());
       }
-      if (!close_rel(slope[k], want_slope[k], 1.0e-15)) {
+      if !close_rel(slope[k], want_slope[k], 1.0e-15) {
         return test.fail("d/dx " + names[k] + " at " + x.to_string() + ": " + slope[k].to_string() + " vs " + want_slope[k].to_string());
       }
       k += 1;
@@ -292,15 +292,15 @@ function test_sweep_against_float(): test.TestOutcome {
 
 function test_kernel_on_f64x2(): test.TestOutcome {
   let x = __f64x2_of(2.0, 1.0);
-  if (cubic(x).lane(0) != cubic(2.0) || cubic(x).lane(1) != cubic(1.0)) {
+  if cubic(x).lane(0) != cubic(2.0) || cubic(x).lane(1) != cubic(1.0) {
     return test.fail("cubic on f64x2");
   }
   let c = clamp_sum(__f64x2_of(1.0, 3.0));
-  if (c.lane(0) != 3.0 || c.lane(1) != 5.0) {
+  if c.lane(0) != 3.0 || c.lane(1) != 5.0 {
     return test.fail("clamp_sum on f64x2");
   }
   let s = sigmoid(__f64x2_of(0.5, -2.0));
-  if (s.lane(0) != sigmoid(0.5) || s.lane(1) != sigmoid(-2.0)) {
+  if s.lane(0) != sigmoid(0.5) || s.lane(1) != sigmoid(-2.0) {
     return test.fail("sigmoid on f64x2");
   }
   return test.pass();
@@ -311,14 +311,14 @@ function test_kernel_on_f32x4(): test.TestOutcome {
   let y = cubic(x);
   let c = clamp_sum(x);
   let k = 0;
-  while (k < 4) {
+  while k < 4 {
     let e = x.lane(k) as f32;
-    if (y.lane(k) != cubic(e) as f64 || c.lane(k) != clamp_sum(e) as f64) {
+    if y.lane(k) != cubic(e) as f64 || c.lane(k) != clamp_sum(e) as f64 {
       return test.fail("lane " + k.to_string() + " of f32x4");
     }
     k += 1;
   }
-  if (lanes_of(x) != 4 || lanes_of(__f64x2_splat(0.0)) != 2) {
+  if lanes_of(x) != 4 || lanes_of(__f64x2_splat(0.0)) != 2 {
     return test.fail("LANES of the lane types");
   }
   return test.pass();
@@ -332,15 +332,15 @@ function test_lane_masks(): test.TestOutcome {
   let lt = a.lt(b);
   let ne = a.ne(a);
   let eq = simd.eq(a, a);
-  if (lt.lane(0) != 1.0 || lt.lane(1) != 0.0 || ne.lane(0) != 0.0 || ne.lane(1) != 1.0 || eq.lane(0) != 1.0 || eq.lane(1) != 0.0) {
+  if lt.lane(0) != 1.0 || lt.lane(1) != 0.0 || ne.lane(0) != 0.0 || ne.lane(1) != 1.0 || eq.lane(0) != 1.0 || eq.lane(1) != 0.0 {
     return test.fail("f64x2 lt, ne and eq");
   }
   let pick = f64x2.select(lt, a, __f64x2_splat(7.0));
-  if (pick.lane(0) != 1.0 || pick.lane(1) != 7.0) {
+  if pick.lane(0) != 1.0 || pick.lane(1) != 7.0 {
     return test.fail("f64x2 select");
   }
   let m = f32x4.select(__f32x4_of(1.0, 0.0, -0.0, 2.0), __f32x4_splat(1.0), __f32x4_splat(2.0));
-  if (m.lane(0) != 1.0 || m.lane(1) != 2.0 || m.lane(2) != 2.0 || m.lane(3) != 1.0) {
+  if m.lane(0) != 1.0 || m.lane(1) != 2.0 || m.lane(2) != 2.0 || m.lane(3) != 1.0 {
     return test.fail("f32x4 select reads a non-zero lane as true");
   }
   return test.pass();
@@ -348,24 +348,24 @@ function test_lane_masks(): test.TestOutcome {
 
 function test_lane_helpers(): test.TestOutcome {
   let v = __f32x4_of(1.0, 2.0, 3.0, 4.0);
-  if (v.lane(3) != 4.0 || v.lane(9) != 4.0 || __f64x2_of(5.0, 6.0).lane(4) != 6.0) {
+  if v.lane(3) != 4.0 || v.lane(9) != 4.0 || __f64x2_of(5.0, 6.0).lane(4) != 6.0 {
     return test.fail("lane past the last lane");
   }
   let l = __f64x2_of(3.0, -1.5).ldexp(__f64x2_of(4.0, -1.0));
-  if (l.lane(0) != 48.0 || l.lane(1) != -0.75) {
+  if l.lane(0) != 48.0 || l.lane(1) != -0.75 {
     return test.fail("f64x2 ldexp");
   }
   let lf = v.ldexp(__f32x4_of(1.0, -1.0, 0.0, 2.0));
-  if (lf.lane(0) != 2.0 || lf.lane(1) != 1.0 || lf.lane(2) != 3.0 || lf.lane(3) != 16.0) {
+  if lf.lane(0) != 2.0 || lf.lane(1) != 1.0 || lf.lane(2) != 3.0 || lf.lane(3) != 16.0 {
     return test.fail("f32x4 ldexp");
   }
   let one = f64x2.one();
   let zero = f32x4.zero();
-  if (one.lane(1) != 1.0 || zero.lane(2) != 0.0) {
+  if one.lane(1) != 1.0 || zero.lane(2) != 0.0 {
     return test.fail("lane-wise zero and one");
   }
   let nz = __f64x2_splat(0.0).neg();
-  if (1.0 / nz.lane(0) > 0.0) {
+  if 1.0 / nz.lane(0) > 0.0 {
     return test.fail("neg of 0.0 is -0.0");
   }
   return test.pass();
@@ -374,19 +374,19 @@ function test_lane_helpers(): test.TestOutcome {
 function test_lane_math_sweep(): test.TestOutcome {
   let names: string[] = ["exp", "log", "sin", "cos", "tan", "tanh", "atan", "expm1", "log1p", "pow"];
   let i = 0;
-  while (i < 30) {
+  while i < 30 {
     let x: f64 = -2.9 + 0.2 * (i as f64);
     let p: f64 = 0.1 + 0.2 * (i as f64);
     let xv = __f64x2_of(x, -x);
     let pv = __f64x2_of(p, p + 0.05);
     let y = __f64x2_splat(1.7);
     let k = 0;
-    while (k < 10) {
+    while k < 10 {
       let g = lane_math(k, xv, pv, y);
       let j = 0;
-      while (j < 2) {
+      while j < 2 {
         let w = scalar_math(k, xv.lane(j), pv.lane(j), 1.7);
-        if (!same_f64(g.lane(j), w)) {
+        if !same_f64(g.lane(j), w) {
           return test.fail("f64x2 " + names[k] + " lane " + j.to_string() + ": " + g.lane(j).to_string() + " vs " + w.to_string());
         }
         j += 1;
@@ -395,9 +395,9 @@ function test_lane_math_sweep(): test.TestOutcome {
       let pf = __f32x4_of(p as f32, (p + 0.05) as f32, (p * 2.0) as f32, (p * 0.5) as f32);
       let gf = lane_math_f32(k, xf, pf, __f32x4_splat(1.7));
       j = 0;
-      while (j < 4) {
+      while j < 4 {
         let w = scalar_math_f32(k, xf.lane(j) as f32, pf.lane(j) as f32, 1.7);
-        if (!same_f64(gf.lane(j), w as f64)) {
+        if !same_f64(gf.lane(j), w as f64) {
           return test.fail("f32x4 " + names[k] + " lane " + j.to_string() + ": " + gf.lane(j).to_string() + " vs " + w.to_string());
         }
         j += 1;
@@ -410,131 +410,131 @@ function test_lane_math_sweep(): test.TestOutcome {
 }
 
 function same_f64(a: f64, b: f64): bool {
-  if (a != a) {
+  if a != a {
     return b != b;
   }
   return f64_bits(a) == f64_bits(b);
 }
 
 function lane_math(k: i32, x: f64x2, p: f64x2, y: f64x2): f64x2 {
-  if (k == 0) {
+  if k == 0 {
     return x.exp();
   }
-  if (k == 1) {
+  if k == 1 {
     return p.log();
   }
-  if (k == 2) {
+  if k == 2 {
     return x.sin();
   }
-  if (k == 3) {
+  if k == 3 {
     return x.cos();
   }
-  if (k == 4) {
+  if k == 4 {
     return x.tan();
   }
-  if (k == 5) {
+  if k == 5 {
     return x.tanh();
   }
-  if (k == 6) {
+  if k == 6 {
     return x.atan();
   }
-  if (k == 7) {
+  if k == 7 {
     return x.expm1();
   }
-  if (k == 8) {
+  if k == 8 {
     return p.log1p();
   }
   return p.pow(y);
 }
 
 function scalar_math(k: i32, x: f64, p: f64, y: f64): f64 {
-  if (k == 0) {
+  if k == 0 {
     return x.exp();
   }
-  if (k == 1) {
+  if k == 1 {
     return p.log();
   }
-  if (k == 2) {
+  if k == 2 {
     return x.sin();
   }
-  if (k == 3) {
+  if k == 3 {
     return x.cos();
   }
-  if (k == 4) {
+  if k == 4 {
     return x.tan();
   }
-  if (k == 5) {
+  if k == 5 {
     return x.tanh();
   }
-  if (k == 6) {
+  if k == 6 {
     return x.atan();
   }
-  if (k == 7) {
+  if k == 7 {
     return x.expm1();
   }
-  if (k == 8) {
+  if k == 8 {
     return p.log1p();
   }
   return p.pow(y);
 }
 
 function lane_math_f32(k: i32, x: f32x4, p: f32x4, y: f32x4): f32x4 {
-  if (k == 0) {
+  if k == 0 {
     return x.exp();
   }
-  if (k == 1) {
+  if k == 1 {
     return p.log();
   }
-  if (k == 2) {
+  if k == 2 {
     return x.sin();
   }
-  if (k == 3) {
+  if k == 3 {
     return x.cos();
   }
-  if (k == 4) {
+  if k == 4 {
     return x.tan();
   }
-  if (k == 5) {
+  if k == 5 {
     return x.tanh();
   }
-  if (k == 6) {
+  if k == 6 {
     return x.atan();
   }
-  if (k == 7) {
+  if k == 7 {
     return x.expm1();
   }
-  if (k == 8) {
+  if k == 8 {
     return p.log1p();
   }
   return p.pow(y);
 }
 
 function scalar_math_f32(k: i32, x: f32, p: f32, y: f32): f32 {
-  if (k == 0) {
+  if k == 0 {
     return x.exp();
   }
-  if (k == 1) {
+  if k == 1 {
     return p.log();
   }
-  if (k == 2) {
+  if k == 2 {
     return x.sin();
   }
-  if (k == 3) {
+  if k == 3 {
     return x.cos();
   }
-  if (k == 4) {
+  if k == 4 {
     return x.tan();
   }
-  if (k == 5) {
+  if k == 5 {
     return x.tanh();
   }
-  if (k == 6) {
+  if k == 6 {
     return x.atan();
   }
-  if (k == 7) {
+  if k == 7 {
     return x.expm1();
   }
-  if (k == 8) {
+  if k == 8 {
     return p.log1p();
   }
   return p.pow(y);
@@ -559,7 +559,7 @@ function total(xs: u8[]): i32 {
 // The lanes of `v` as an array.
 function byte_lanes(v: u8x16): u8[] {
   let zeros: u8[] = [];
-  while (zeros.len() < 16) {
+  while zeros.len() < 16 {
     zeros = zeros.append(0 as u8);
   }
   return simd.with_u8x16(zeros, 0, v);
@@ -567,17 +567,17 @@ function byte_lanes(v: u8x16): u8[] {
 
 // One scalar form of a function of two bytes, for the lanes to agree with.
 function scalar_u8(verb: string, x: i32, y: i32): i32 {
-  return match (verb) {
+  return match verb {
     "add" => x + y & 255,
     "sub" => x - y & 255,
-    "add_sat" => if (x + y > 255) { 255 } else { x + y },
-    "sub_sat" => if (x < y) { 0 } else { x - y },
-    "min" => if (x < y) { x } else { y },
-    "max" => if (x < y) { y } else { x },
+    "add_sat" => if x + y > 255 { 255 } else { x + y },
+    "sub_sat" => if x < y { 0 } else { x - y },
+    "min" => if x < y { x } else { y },
+    "max" => if x < y { y } else { x },
     "avg" => (x + y + 1) / 2,
-    "eq" => if (x == y) { 255 } else { 0 },
-    "ne" => if (x != y) { 255 } else { 0 },
-    "lt" => if (x < y) { 255 } else { 0 },
+    "eq" => if x == y { 255 } else { 0 },
+    "ne" => if x != y { 255 } else { 0 },
+    "lt" => if x < y { 255 } else { 0 },
     "and" => x & y,
     "or" => x | y,
     _ => x ^ y,
@@ -585,7 +585,7 @@ function scalar_u8(verb: string, x: i32, y: i32): i32 {
 }
 
 function lanes_u8(verb: string, a: u8x16, b: u8x16): u8x16 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "add_sat" => simd.add_sat_u8x16(a, b),
@@ -608,7 +608,7 @@ function test_byte_lanes_against_the_scalar(): test.TestOutcome {
   let xs = ramp(64);
   let ys: u8[] = [];
   for i in 0..64 {
-    ys = ys.append(if (i % 5 == 0) { xs[i] } else { (i * 101 + 250) as u8 });
+    ys = ys.append(if i % 5 == 0 { xs[i] } else { (i * 101 + 250) as u8 });
   }
   xs = xs.with(3, 0 as u8).with(4, 255 as u8).with(20, 255 as u8);
   ys = ys.with(4, 255 as u8).with(7, 0 as u8).with(20, 1 as u8);
@@ -617,7 +617,7 @@ function test_byte_lanes_against_the_scalar(): test.TestOutcome {
     for at in [0, 16, 32, 48] {
       let got = byte_lanes(lanes_u8(verb, simd.load_u8x16(xs, at), simd.load_u8x16(ys, at)));
       for k in 0..16 {
-        if (got[k] as i32 != scalar_u8(verb, xs[at + k] as i32, ys[at + k] as i32)) {
+        if got[k] as i32 != scalar_u8(verb, xs[at + k] as i32, ys[at + k] as i32) {
           bad = bad.append(verb + " at " + (at + k).to_string());
         }
       }
@@ -635,7 +635,7 @@ function test_byte_lane_masks(): test.TestOutcome {
   let want_mask = 0;
   let want_sum = 0;
   for k in 0..16 {
-    if (xs[k] as i32 < 128) {
+    if xs[k] as i32 < 128 {
       want_mask = want_mask | 1 << k;
       want_sum += xs[k] as i32;
     } else {
@@ -657,7 +657,7 @@ function test_byte_lane_memory(): test.TestOutcome {
 
 function zeros16(): u8[] {
   let zeros: u8[] = [];
-  while (zeros.len() < 16) {
+  while zeros.len() < 16 {
     zeros = zeros.append(0 as u8);
   }
   return zeros;
@@ -678,7 +678,7 @@ function lane_number(bytes: u8[], at: i32, k: i32, width: i32, signed: bool): i6
 function cut(x: i64, width: i32, signed: bool): i64 {
   let ones = (1i64 << width as i64) - 1i64;
   let low = x & ones;
-  if (signed && low >> (width - 1) as i64 != 0i64) {
+  if signed && low >> (width - 1) as i64 != 0i64 {
     return low - ones - 1i64;
   }
   return low;
@@ -686,28 +686,28 @@ function cut(x: i64, width: i32, signed: bool): i64 {
 
 // `x` held to the limits of a lane.
 function limited(x: i64, width: i32, signed: bool): i64 {
-  let high = (1i64 << (if (signed) { width - 1 } else { width }) as i64) - 1i64;
-  let low = if (signed) { 0i64 - high - 1i64 } else { 0i64 };
-  if (x > high) {
+  let high = (1i64 << (if signed { width - 1 } else { width }) as i64) - 1i64;
+  let low = if signed { 0i64 - high - 1i64 } else { 0i64 };
+  if x > high {
     return high;
   }
-  return if (x < low) { low } else { x };
+  return if x < low { low } else { x };
 }
 
 function ones_if(hold: bool): i64 {
-  return if (hold) { -1i64 } else { 0i64 };
+  return if hold { -1i64 } else { 0i64 };
 }
 
 // One scalar form of a function of two lanes, for the lanes to agree with.
 // A shift has its count in `y`.
 function scalar_lane(verb: string, x: i64, y: i64, width: i32, signed: bool): i64 {
   let by = y & (width - 1) as i64;
-  let r = match (verb) {
+  let r = match verb {
     "add" => x + y,
     "sub" => x - y,
     "mul" => x * y,
-    "min" => if (x < y) { x } else { y },
-    "max" => if (x < y) { y } else { x },
+    "min" => if x < y { x } else { y },
+    "max" => if x < y { y } else { x },
     "eq" => ones_if(x == y),
     "ne" => ones_if(x != y),
     "lt" => ones_if(x < y),
@@ -720,7 +720,7 @@ function scalar_lane(verb: string, x: i64, y: i64, width: i32, signed: bool): i6
     "shl" => x << by,
     "shr" => x >> by,
     "neg" => 0i64 - x,
-    _ => if (x < 0i64) { 0i64 - x } else { x },
+    _ => if x < 0i64 { 0i64 - x } else { x },
   };
   return cut(r, width, signed);
 }
@@ -730,7 +730,7 @@ function wrong_lanes(name: string, verb: string, got: u8[], xs: u8[], ys: u8[], 
   let bad: string[] = [];
   for k in 0..128 / width {
     let want = scalar_lane(verb, lane_number(xs, at, k, width, signed), lane_number(ys, at, k, width, signed), width, signed);
-    if (lane_number(got, 0, k, width, signed) != want) {
+    if lane_number(got, 0, k, width, signed) != want {
       bad = bad.append(name + " " + verb + " at " + (at + k).to_string());
     }
   }
@@ -741,7 +741,7 @@ function wrong_lanes(name: string, verb: string, got: u8[], xs: u8[], ys: u8[], 
 function wrong_shift(name: string, verb: string, got: u8[], xs: u8[], count: i32, width: i32, signed: bool): string[] {
   let bad: string[] = [];
   for k in 0..128 / width {
-    if (lane_number(got, 0, k, width, signed) != scalar_lane(verb, lane_number(xs, 16, k, width, signed), count as i64, width, signed)) {
+    if lane_number(got, 0, k, width, signed) != scalar_lane(verb, lane_number(xs, 16, k, width, signed), count as i64, width, signed) {
       bad = bad.append(name + " " + verb + " by " + count.to_string() + " at " + k.to_string());
     }
   }
@@ -766,7 +766,7 @@ function shifts_u8x16(xs: u8[]): string[] {
 }
 
 function lanes_i8x16(verb: string, a: i8x16, b: i8x16): i8x16 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "min" => simd.min_i8x16(a, b),
@@ -815,7 +815,7 @@ function values_i8x16(): string {
 }
 
 function lanes_u16x8(verb: string, a: u16x8, b: u16x8): u16x8 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -862,7 +862,7 @@ function values_u16x8(): string {
 }
 
 function lanes_i16x8(verb: string, a: i16x8, b: i16x8): i16x8 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -912,7 +912,7 @@ function values_i16x8(): string {
 }
 
 function lanes_u32x4(verb: string, a: u32x4, b: u32x4): u32x4 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -956,7 +956,7 @@ function values_u32x4(): string {
 }
 
 function lanes_i32x4(verb: string, a: i32x4, b: i32x4): i32x4 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "mul" => a * b,
@@ -1009,7 +1009,7 @@ function lane_inputs(): u8[][] {
   let xs = ramp(64);
   let ys: u8[] = [];
   for i in 0..64 {
-    ys = ys.append(if (i < 8) { xs[i] } else { (i * 101 + 250) as u8 });
+    ys = ys.append(if i < 8 { xs[i] } else { (i * 101 + 250) as u8 });
   }
   for i in 8..12 {
     xs = xs.with(i, 255 as u8).with(i + 16, 255 as u8);
@@ -1044,8 +1044,8 @@ function test_integer_lane_masks(): test.TestOutcome {
 function scalar_shape(verb: string, xs: u8[], ys: u8[], at: i32, width: i32, signed: bool): u8[] {
   let out = zeros16();
   let count = 128 / width;
-  if (verb == "widen_lo" || verb == "widen_hi") {
-    let first = if (verb == "widen_hi") { count / 2 } else { 0 };
+  if verb == "widen_lo" || verb == "widen_hi" {
+    let first = if verb == "widen_hi" { count / 2 } else { 0 };
     for k in 0..count / 2 {
       let x = lane_number(xs, at, first + k, width, signed);
       for b in 0..width / 4 {
@@ -1056,7 +1056,7 @@ function scalar_shape(verb: string, xs: u8[], ys: u8[], at: i32, width: i32, sig
   }
   let to_signed = signed && verb == "narrow";
   for k in 0..count * 2 {
-    let x = limited(if (k < count) { lane_number(xs, at, k, width, signed) } else { lane_number(ys, at, k - count, width, signed) }, width / 2, to_signed);
+    let x = limited(if k < count { lane_number(xs, at, k, width, signed) } else { lane_number(ys, at, k - count, width, signed) }, width / 2, to_signed);
     for b in 0..width / 16 {
       out = out.with(k * (width / 16) + b, (x >> (8 * b) as i64 & 255i64) as u8);
     }
@@ -1066,7 +1066,7 @@ function scalar_shape(verb: string, xs: u8[], ys: u8[], at: i32, width: i32, sig
 
 function same_bytes(name: string, got: u8[], want: u8[]): string[] {
   for k in 0..16 {
-    if (got[k] != want[k]) {
+    if got[k] != want[k] {
       return [name + " at " + k.to_string()];
     }
   }
@@ -1078,24 +1078,24 @@ function same_bytes(name: string, got: u8[], want: u8[]): string[] {
 function test_float_lanes_from_bits(): test.TestOutcome {
   let words: u32[] = [0x3f800000u32, 0x80000000u32, 0x7fc01234u32, 0xff800000u32];
   let v = simd.from_bits_f32x4(__u32x4_of(words[0], words[1], words[2], words[3]));
-  if (__f32x4_lane_bits(v, 0) != words[0] || __f32x4_lane_bits(v, 1) != words[1] || __f32x4_lane_bits(v, 2) != words[2] || __f32x4_lane_bits(v, 3) != words[3]) {
+  if __f32x4_lane_bits(v, 0) != words[0] || __f32x4_lane_bits(v, 1) != words[1] || __f32x4_lane_bits(v, 2) != words[2] || __f32x4_lane_bits(v, 3) != words[3] {
     return test.fail("from_bits_f32x4 changed a lane");
   }
-  if (__f32x4_lane(v, 0) != 1.0f32 || __f32x4_lane(v + v, 0) != 2.0f32 || !(__f32x4_lane(v, 2) as f64).is_nan()) {
+  if __f32x4_lane(v, 0) != 1.0f32 || __f32x4_lane(v + v, 0) != 2.0f32 || !(__f32x4_lane(v, 2) as f64).is_nan() {
     return test.fail("from_bits_f32x4 gave a wrong float");
   }
   let longs: u64[] = [0x4008000000000000u64, 0xfff8000000000abcu64];
   let d = simd.from_bits_f64x2(__u64x2_of(longs[0], longs[1]));
-  if (__f64x2_lane_bits(d, 0) != longs[0] || __f64x2_lane_bits(d, 1) != longs[1] || __f64x2_lane(d, 0) != 3.0) {
+  if __f64x2_lane_bits(d, 0) != longs[0] || __f64x2_lane_bits(d, 1) != longs[1] || __f64x2_lane(d, 0) != 3.0 {
     return test.fail("from_bits_f64x2 changed a lane");
   }
   let back = simd.to_bits_f32x4(v);
   let exponents = __u32x4_shl(simd.to_bits_f32x4(v + v), 1);
-  if (__u32x4_lane(back, 0) != words[0] || __u32x4_lane(back, 1) != words[1] || __u32x4_lane(back, 2) != words[2] || __u32x4_lane(back, 3) != words[3] || __u32x4_lane(exponents, 0) != 0x80000000u32) {
+  if __u32x4_lane(back, 0) != words[0] || __u32x4_lane(back, 1) != words[1] || __u32x4_lane(back, 2) != words[2] || __u32x4_lane(back, 3) != words[3] || __u32x4_lane(exponents, 0) != 0x80000000u32 {
     return test.fail("to_bits_f32x4 changed a lane");
   }
   let wide = simd.to_bits_f64x2(d);
-  if (__u64x2_lane(wide, 0) != longs[0] || __u64x2_lane(wide, 1) != longs[1]) {
+  if __u64x2_lane(wide, 0) != longs[0] || __u64x2_lane(wide, 1) != longs[1] {
     return test.fail("to_bits_f64x2 changed a lane");
   }
   // The high halves of 16-bit values, as a kernel of BF16 weights reads them.
@@ -1120,7 +1120,7 @@ function whole_of(words: u32[]): string {
     scalar = scalar.append((f32_from_bits(words[k] as i32) as i32).to_string());
   }
   let lanes = lanes_text(simd.to_i32_f32x4(v));
-  return if (lanes == scalar.join(" ")) { lanes } else { lanes + " but one at a time " + scalar.join(" ") };
+  return if lanes == scalar.join(" ") { lanes } else { lanes + " but one at a time " + scalar.join(" ") };
 }
 
 // The conversions between signed lanes and float lanes give the numbers
@@ -1184,8 +1184,8 @@ function test_lane_swizzle(): test.TestOutcome {
   let bad: string[] = [];
   for k in 0..16 {
     let at = indexes[k] as i32;
-    let want = if (at < 16) { xs[at] as i32 } else { 0 };
-    if (got[k] as i32 != want) {
+    let want = if at < 16 { xs[at] as i32 } else { 0 };
+    if got[k] as i32 != want {
       bad = bad.append("lane " + k.to_string());
     }
   }
@@ -1281,18 +1281,18 @@ function test_lane_raw_memory(): test.TestOutcome {
       let want = byte_lanes(simd.load_u8x16(xs, at));
       bad = all_of(bad, raw_round_trips("at " + at.to_string(), p + at as usize, q + 16 as usize, want));
       for k in 0..48 {
-        if ((k < 16 || k >= 32) && __load_u8(q + k as usize) != 0) {
+        if (k < 16 || k >= 32) && __load_u8(q + k as usize) != 0 {
           bad = bad.append("at " + at.to_string() + " byte " + k.to_string());
         }
       }
     }
     let lanes = __u32x4_load_ptr(p) + __u32x4_splat(1 as u32);
     __u32x4_store(q, lanes);
-    if (__load_i32(q) != __load_i32(p) + 1) {
+    if __load_i32(q) != __load_i32(p) + 1 {
       bad = bad.append("u32x4 arithmetic");
     }
     __i64x2_store(q, __i64x2_load_ptr(p) - __i64x2_splat(1));
-    if (__load_i64(q) != __load_i64(p) - 1i64 || __load_i64(q + 8 as usize) != __load_i64(p + 8 as usize) - 1i64) {
+    if __load_i64(q) != __load_i64(p) - 1i64 || __load_i64(q + 8 as usize) != __load_i64(p + 8 as usize) - 1i64 {
       bad = bad.append("i64x2 arithmetic");
     }
     __free(p, 48);
@@ -1316,8 +1316,8 @@ function test_lane_shuffle(): test.TestOutcome {
   let bad: string[] = [];
   for k in 0..16 {
     let at = indexes[k] as i32;
-    let want = if (at < 16) { xs[at] as i32 } else if (at < 32) { ys[at - 16] as i32 } else { 0 };
-    if (got[k] as i32 != want) {
+    let want = if at < 16 { xs[at] as i32 } else if at < 32 { ys[at - 16] as i32 } else { 0 };
+    if got[k] as i32 != want {
       bad = bad.append("lane " + k.to_string());
     }
   }
@@ -1342,23 +1342,23 @@ function long_counts(): i32[] {
 // its count in `y`. An unsigned lane holds the bits of `x` and `y`.
 function scalar_long(verb: string, x: i64, y: i64, signed: bool): i64 {
   let by = y & 63i64;
-  return match (verb) {
+  return match verb {
     "add" => x + y,
     "sub" => x - y,
     "neg" => 0i64 - x,
     "eq" => ones_if(x == y),
     "ne" => ones_if(x != y),
-    "lt" => ones_if(if (signed) { x < y } else { x as u64 < y as u64 }),
+    "lt" => ones_if(if signed { x < y } else { x as u64 < y as u64 }),
     "and" => x & y,
     "or" => x | y,
     "xor" => x ^ y,
     "shl" => x << by,
-    _ => if (signed) { x >> by } else { (x as u64 >> by as u64) as i64 },
+    _ => if signed { x >> by } else { (x as u64 >> by as u64) as i64 },
   };
 }
 
 function lanes_u64x2(verb: string, a: u64x2, b: u64x2): u64x2 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "eq" => simd.eq_u64x2(a, b),
@@ -1371,7 +1371,7 @@ function lanes_u64x2(verb: string, a: u64x2, b: u64x2): u64x2 {
 }
 
 function lanes_i64x2(verb: string, a: i64x2, b: i64x2): i64x2 {
-  return match (verb) {
+  return match verb {
     "add" => a + b,
     "sub" => a - b,
     "neg" => -a,
@@ -1386,7 +1386,7 @@ function lanes_i64x2(verb: string, a: i64x2, b: i64x2): i64x2 {
 
 // The lanes of `got` that are not `want0` and `want1`.
 function wrong_long(name: string, got0: i64, got1: i64, want0: i64, want1: i64): string[] {
-  if (got0 == want0 && got1 == want1) {
+  if got0 == want0 && got1 == want1 {
     return [];
   }
   return [name + " gives " + got0.to_string() + " " + got1.to_string() + ", want " + want0.to_string() + " " + want1.to_string()];
@@ -1423,12 +1423,12 @@ function check_u64x2(x: i64, y: i64): string[] {
     bad = all_of(bad, wrong_long("u64x2 shr " + count.to_string() + at, r[0], r[1], scalar_long("shr", x, n, false), scalar_long("shr", y, n, false)));
   }
   let m = simd.lt_u64x2(a, b);
-  let mask = (if (x as u64 < y as u64) { 1 } else { 0 }) + (if (y as u64 < x as u64) { 2 } else { 0 });
-  if (simd.bitmask_u64x2(m) != mask || simd.bitmask_u64x2(a) != (if (x < 0i64) { 1 } else { 0 }) + (if (y < 0i64) { 2 } else { 0 })) {
+  let mask = (if x as u64 < y as u64 { 1 } else { 0 }) + (if y as u64 < x as u64 { 2 } else { 0 });
+  if simd.bitmask_u64x2(m) != mask || simd.bitmask_u64x2(a) != (if x < 0i64 { 1 } else { 0 }) + (if y < 0i64 { 2 } else { 0 }) {
     bad = bad.append("u64x2 bitmask" + at);
   }
   let s = u64_lanes(simd.select_u64x2(a, b, m));
-  bad = all_of(bad, wrong_long("u64x2 select" + at, s[0], s[1], if (x as u64 < y as u64) { x } else { y }, if (y as u64 < x as u64) { y } else { x }));
+  bad = all_of(bad, wrong_long("u64x2 select" + at, s[0], s[1], if x as u64 < y as u64 { x } else { y }, if y as u64 < x as u64 { y } else { x }));
   let k = u64_lanes(simd.splat_u64x2(x as u64));
   bad = all_of(bad, wrong_long("u64x2 splat" + at, k[0], k[1], x, x));
   return bad;
@@ -1453,12 +1453,12 @@ function check_i64x2(x: i64, y: i64): string[] {
     bad = all_of(bad, wrong_long("i64x2 shr " + count.to_string() + at, r[0], r[1], scalar_long("shr", x, n, true), scalar_long("shr", y, n, true)));
   }
   let m = simd.lt_i64x2(a, b);
-  let mask = (if (x < y) { 1 } else { 0 }) + (if (y < x) { 2 } else { 0 });
-  if (simd.bitmask_i64x2(m) != mask || simd.bitmask_i64x2(a) != (if (x < 0i64) { 1 } else { 0 }) + (if (y < 0i64) { 2 } else { 0 })) {
+  let mask = (if x < y { 1 } else { 0 }) + (if y < x { 2 } else { 0 });
+  if simd.bitmask_i64x2(m) != mask || simd.bitmask_i64x2(a) != (if x < 0i64 { 1 } else { 0 }) + (if y < 0i64 { 2 } else { 0 }) {
     bad = bad.append("i64x2 bitmask" + at);
   }
   let s = i64_lanes(simd.select_i64x2(a, b, m));
-  bad = all_of(bad, wrong_long("i64x2 select" + at, s[0], s[1], if (x < y) { x } else { y }, if (y < x) { y } else { x }));
+  bad = all_of(bad, wrong_long("i64x2 select" + at, s[0], s[1], if x < y { x } else { y }, if y < x { y } else { x }));
   let k = i64_lanes(simd.splat_i64x2(y));
   bad = all_of(bad, wrong_long("i64x2 splat" + at, k[0], k[1], y, y));
   return bad;
@@ -1507,7 +1507,7 @@ function test_byte_lane_constant_shifts(): test.TestOutcome {
   let bad: string[] = [];
   for count in 0..8 {
     let want = signed_bytes(simd.shr_i8x16(v, count));
-    if (got[count] != want) {
+    if got[count] != want {
       bad = bad.append("count " + count.to_string() + ": " + got[count] + " but with a variable " + want);
     }
   }
@@ -1529,11 +1529,11 @@ function test_long_lane_memory(): test.TestOutcome {
     low = low | xs[k] as i64 << (8 * k) as i64;
   }
   let first = simd.load_u64x2(xs, 0);
-  if (__u64x2_lane(first, 0) as i64 != low || __i64x2_lane(simd.load_i64x2(xs, 0), 0) != low) {
+  if __u64x2_lane(first, 0) as i64 != low || __i64x2_lane(simd.load_i64x2(xs, 0), 0) != low {
     bad = bad.append("lane 0 is not the first 8 bytes");
   }
   let written = simd.with_i64x2(ramp(40), 8, __i64x2_of(-1, 0));
-  if (written[7] != xs[7] || written[8] != 255 as u8 || written[15] != 255 as u8 || written[16] != 0 as u8 || written[23] != 0 as u8 || written[24] != xs[24]) {
+  if written[7] != xs[7] || written[8] != 255 as u8 || written[15] != 255 as u8 || written[16] != 0 as u8 || written[23] != 0 as u8 || written[24] != xs[24] {
     bad = bad.append("with writes the wrong bytes");
   }
   return test.assert_eq(bad.join(", "), "");

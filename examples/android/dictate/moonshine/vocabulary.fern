@@ -31,7 +31,7 @@ pub function parse(text: string): Result[Vocabulary, string] {
     let Ok(id) = digits.parse[i32]() else {
       return Err("the token " + piece + " has no number");
     };
-    if (id < 0 || id >= pieces.len()) {
+    if id < 0 || id >= pieces.len() {
       return Err("the token " + piece + " has a number outside the vocabulary");
     }
     pieces = pieces.with(id, piece);
@@ -40,10 +40,10 @@ pub function parse(text: string): Result[Vocabulary, string] {
 }
 
 function hex(b: u8): i32 {
-  if (b >= 48u8 && b <= 57u8) {
+  if b >= 48u8 && b <= 57u8 {
     return b as i32 - 48;
   }
-  if (b >= 65u8 && b <= 70u8) {
+  if b >= 65u8 && b <= 70u8 {
     return b as i32 - 55;
   }
   return -1;
@@ -51,12 +51,12 @@ function hex(b: u8): i32 {
 
 // The byte of a piece of the form <0xNN>, or -1 for each other piece.
 function lone_byte(piece: [u8]): i32 {
-  if (piece.len() != 6 || piece[0] != 60u8 || piece[1] != 48u8 || piece[2] != 120u8 || piece[5] != 62u8) {
+  if piece.len() != 6 || piece[0] != 60u8 || piece[1] != 48u8 || piece[2] != 120u8 || piece[5] != 62u8 {
     return -1;
   }
   let high = hex(piece[3]);
   let low = hex(piece[4]);
-  if (high < 0 || low < 0) {
+  if high < 0 || low < 0 {
     return -1;
   }
   return high * 16 + low;
@@ -73,21 +73,21 @@ function mark(piece: [u8]): bool {
 pub function (v: Vocabulary) text(ids: i32[]): string {
   let out: u8[] = [];
   for id in ids {
-    if (id < 0 || id >= v.pieces.len()) {
+    if id < 0 || id >= v.pieces.len() {
       continue;
     }
     let piece = v.pieces[id].as_bytes();
     let byte = lone_byte(piece);
-    if (byte >= 0) {
+    if byte >= 0 {
       out = out.append(byte as u8);
       continue;
     }
-    if (mark(piece)) {
+    if mark(piece) {
       continue;
     }
     let i = 0;
-    while (i < piece.len()) {
-      if (i + 2 < piece.len() && piece[i] == 226u8 && piece[i + 1] == 150u8 && piece[i + 2] == 129u8) {
+    while i < piece.len() {
+      if i + 2 < piece.len() && piece[i] == 226u8 && piece[i + 1] == 150u8 && piece[i + 2] == 129u8 {
         out = out.append(32u8);
         i += 3;
         continue;
@@ -97,7 +97,7 @@ pub function (v: Vocabulary) text(ids: i32[]): string {
     }
   }
   let text = utf8.from_bytes_lossy(out);
-  if (text.starts_with(" ")) {
+  if text.starts_with(" ") {
     return text.drop(1);
   }
   return text;

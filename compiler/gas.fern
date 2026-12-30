@@ -7,21 +7,21 @@ import "std/string";
 
 pub function escape(line: string, i: i32): (i32, i32) {
   let e = line[i + 1] as i32;
-  if (e == 110) {
+  if e == 110 {
     return (10, 2);
   }
-  if (e == 116) {
+  if e == 116 {
     return (9, 2);
   }
-  if (e == 114) {
+  if e == 114 {
     return (13, 2);
   }
-  if (e >= 48 && e <= 55) {
+  if e >= 48 && e <= 55 {
     let v = e - 48;
     let n = 2;
-    while (n < 4 && i + n < line.len()) {
+    while n < 4 && i + n < line.len() {
       let d = line[i + n] as i32;
-      if (d < 48 || d > 55) {
+      if d < 48 || d > 55 {
         break;
       }
       v = v * 8 + (d - 48);
@@ -43,15 +43,15 @@ pub function data_like(section: i32): bool {
 pub function dw_fields(line: string): string[] {
   let out: string[] = [];
   let i = 0;
-  while (i < line.len()) {
-    while (i < line.len() && (line[i] == b' ' || line[i] == b'\t')) {
+  while i < line.len() {
+    while i < line.len() && (line[i] == b' ' || line[i] == b'\t') {
       i += 1;
     }
     let start = i;
-    while (i < line.len() && line[i] != b' ' && line[i] != b'\t') {
+    while i < line.len() && line[i] != b' ' && line[i] != b'\t' {
       i += 1;
     }
-    if (i > start) {
+    if i > start {
       out = out.append(slice_unchecked(line, start, i).to_owned());
     }
   }
@@ -179,10 +179,10 @@ pub function cfi_empty(s: CfiState): bool {
 function cfi_trim(s: string): string {
   let i = 0;
   let j = s.len();
-  while (i < j && (s[i] == b' ' || s[i] == b'\t')) {
+  while i < j && (s[i] == b' ' || s[i] == b'\t') {
     i += 1;
   }
-  while (j > i && (s[j - 1] == b' ' || s[j - 1] == b'\t')) {
+  while j > i && (s[j - 1] == b' ' || s[j - 1] == b'\t') {
     j -= 1;
   }
   return slice_unchecked(s, i, j).to_owned();
@@ -192,18 +192,18 @@ function cfi_split_ops(rest: string): string[] {
   let out: string[] = [];
   let start = 0;
   for i in 0..rest.len() {
-    if (rest[i] == b',') {
+    if rest[i] == b',' {
       out = out.append(cfi_trim(slice_unchecked(rest, start, i).to_owned()));
       start = i + 1;
     }
   }
   let tok = slice_unchecked(rest, start, rest.len()).to_owned();
-  if (cfi_trim(tok).len() > 0 || out.len() > 0) {
+  if cfi_trim(tok).len() > 0 || out.len() > 0 {
     out = out.append(cfi_trim(tok));
   }
   let k = 0;
-  while (k < out.len()) {
-    if (out[k].len() > 0 && out[k][0] == b'%') {
+  while k < out.len() {
+    if out[k].len() > 0 && out[k][0] == b'%' {
       out = out.with(k, slice_unchecked(out[k], 1, out[k].len()).to_owned());
     }
     k += 1;
@@ -213,14 +213,14 @@ function cfi_split_ops(rest: string): string[] {
 
 function cfi_is_int(s: string): bool {
   let i = 0;
-  if (s.len() > 0 && (s[0] == b'-' || s[0] == b'+')) {
+  if s.len() > 0 && (s[0] == b'-' || s[0] == b'+') {
     i = 1;
   }
-  if (i >= s.len()) {
+  if i >= s.len() {
     return false;
   }
-  while (i < s.len()) {
-    if (s[i] < b'0' || s[i] > b'9') {
+  while i < s.len() {
+    if s[i] < b'0' || s[i] > b'9' {
       return false;
     }
     i += 1;
@@ -231,33 +231,33 @@ function cfi_is_int(s: string): bool {
 function cfi_atoi(s: string): i32 {
   let neg = false;
   let i = 0;
-  if (s.len() > 0 && s[0] == b'-') {
+  if s.len() > 0 && s[0] == b'-' {
     neg = true;
     i = 1;
-  } else if (s.len() > 0 && s[0] == b'+') {
+  } else if s.len() > 0 && s[0] == b'+' {
     i = 1;
   }
   let v = 0;
-  while (i < s.len()) {
+  while i < s.len() {
     v = v * 10 + (s[i] as i32 - 48);
     i += 1;
   }
-  if (neg) {
+  if neg {
     return -v;
   }
   return v;
 }
 
 function cfi_reg_num(p: CfiProfile, tok: string): Option[i32] {
-  if (cfi_is_int(tok)) {
+  if cfi_is_int(tok) {
     let n = cfi_atoi(tok);
-    if (n < 0) {
+    if n < 0 {
       return None;
     }
     return Some(n);
   }
   for i in 0..p.reg_names.len() {
-    if (p.reg_names[i] == tok) {
+    if p.reg_names[i] == tok {
       return Some(p.reg_nums[i]);
     }
   }
@@ -266,10 +266,10 @@ function cfi_reg_num(p: CfiProfile, tok: string): Option[i32] {
 
 pub function cfi_uleb(b: i32[], v: i32): i32[] {
   let x = v;
-  while (true) {
+  while true {
     let c = x & 127;
     x >>= 7;
-    if (x != 0) {
+    if x != 0 {
       b = b.append(c | 128);
     } else {
       return b.append(c);
@@ -279,10 +279,10 @@ pub function cfi_uleb(b: i32[], v: i32): i32[] {
 
 pub function cfi_sleb(b: i32[], v: i32): i32[] {
   let x = v;
-  while (true) {
+  while true {
     let c = x & 127;
     x >>= 7;
-    if (x == 0 && (c & 64) == 0 || x == -1 && (c & 64) != 0) {
+    if x == 0 && (c & 64) == 0 || x == -1 && (c & 64) != 0 {
       return b.append(c);
     }
     b = b.append(c | 128);
@@ -318,70 +318,70 @@ function cfi_bad(own s: CfiState, what: string): CfiState {
 pub function cfi_directive(own s: CfiState, line: string, off: i32): CfiState {
   let t = cfi_trim(line);
   let sp = 0;
-  while (sp < t.len() && t[sp] != b' ' && t[sp] != b'\t') {
+  while sp < t.len() && t[sp] != b' ' && t[sp] != b'\t' {
     sp += 1;
   }
   let d = slice_unchecked(t, 0, sp).to_owned();
   let rest = "";
-  if (sp < t.len()) {
+  if sp < t.len() {
     rest = cfi_trim(slice_unchecked(t, sp, t.len()).to_owned());
   }
   let ops = cfi_split_ops(rest);
 
-  if (d == ".cfi_sections") {
+  if d == ".cfi_sections" {
     return s;
   }
-  if (d == ".cfi_startproc" || d == ".cfi_endproc") {
+  if d == ".cfi_startproc" || d == ".cfi_endproc" {
     return cfi_proc_directive(s, d, ops, off);
   }
-  if (!s.open) {
+  if !s.open {
     return cfi_bad(s, d + " outside .cfi_startproc/.cfi_endproc");
   }
-  if (d == ".cfi_def_cfa" || d == ".cfi_def_cfa_register" || d == ".cfi_def_cfa_offset") {
+  if d == ".cfi_def_cfa" || d == ".cfi_def_cfa_register" || d == ".cfi_def_cfa_offset" {
     return cfi_cfa_directive(s, d, ops, rest, off);
   }
-  if (d == ".cfi_remember_state") {
+  if d == ".cfi_remember_state" {
     return cfi_add_rule(s, off, [cfi_op_remember_state()]);
   }
-  if (d == ".cfi_restore_state") {
+  if d == ".cfi_restore_state" {
     return cfi_add_rule(s, off, [cfi_op_restore_state()]);
   }
-  if (d == ".cfi_negate_ra_state") {
+  if d == ".cfi_negate_ra_state" {
     return cfi_add_rule(s, off, [cfi_op_negate_ra_state()]);
   }
   return cfi_reg_directive(s, d, ops, rest, off);
 }
 
 pub function cfi_record(own s: CfiState, kind: i32, r: i32, n: i32, off: i32): CfiState {
-  if (kind == 1) {
+  if kind == 1 {
     return cfi_proc_directive(s, ".cfi_startproc", [], off);
   }
-  if (kind == 2) {
+  if kind == 2 {
     return cfi_proc_directive(s, ".cfi_endproc", [], off);
   }
-  if (!s.open) {
+  if !s.open {
     return cfi_bad(s, "a cfi record outside .cfi_startproc/.cfi_endproc");
   }
-  if (kind == 3) {
+  if kind == 3 {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_offset()], n));
   }
-  if (kind == 4) {
+  if kind == 4 {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_register()], r));
   }
-  if (kind == 5) {
+  if kind == 5 {
     return cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_def_cfa()], r), n));
   }
-  if (kind == 6) {
+  if kind == 6 {
     let reg = cfi_reg_label(s.profile, r);
     return cfi_offset_rule(s, reg, r, n, off);
   }
-  if (kind == 7) {
+  if kind == 7 {
     return cfi_add_rule(s, off, [cfi_op_remember_state()]);
   }
-  if (kind == 8) {
+  if kind == 8 {
     return cfi_add_rule(s, off, [cfi_op_restore_state()]);
   }
-  if (kind == 9) {
+  if kind == 9 {
     return cfi_add_rule(s, off, [cfi_op_negate_ra_state()]);
   }
   return cfi_bad(s, "a cfi record of an unknown kind");
@@ -389,7 +389,7 @@ pub function cfi_record(own s: CfiState, kind: i32, r: i32, n: i32, off: i32): C
 
 function cfi_reg_label(p: CfiProfile, r: i32): string {
   for i in 0..p.reg_nums.len() {
-    if (p.reg_nums[i] == r) {
+    if p.reg_nums[i] == r {
       return p.reg_names[i];
     }
   }
@@ -397,32 +397,32 @@ function cfi_reg_label(p: CfiProfile, r: i32): string {
 }
 
 function cfi_uleb_text(v: i32): string {
-  if (v >= 10) {
+  if v >= 10 {
     return cfi_uleb_text(v / 10) + cfi_uleb_text(v % 10);
   }
   return slice_unchecked("0123456789", v, v + 1).to_owned();
 }
 
 function cfi_offset_rule(own s: CfiState, reg: string, r: i32, n: i32, off: i32): CfiState {
-  if (n % s.profile.data_align != 0) {
+  if n % s.profile.data_align != 0 {
     return cfi_bad(s, ".cfi_offset " + reg + ": offset not a multiple of the data alignment");
   }
   let f = n / s.profile.data_align;
-  if (f < 0) {
+  if f < 0 {
     return cfi_bad(s, ".cfi_offset " + reg + ": positive offset is not supported");
   }
-  if (r < 64) {
+  if r < 64 {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_offset() | r], f));
   }
   return cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_offset_extended()], r), f));
 }
 
 function cfi_proc_directive(own s: CfiState, d: string, ops: string[], off: i32): CfiState {
-  if (d == ".cfi_startproc") {
-    if (s.open) {
+  if d == ".cfi_startproc" {
+    if s.open {
       return cfi_bad(s, ".cfi_startproc inside an open .cfi_startproc");
     }
-    if (ops.len() > 0 && ops[0].len() > 0) {
+    if ops.len() > 0 && ops[0].len() > 0 {
       return cfi_bad(s, ".cfi_startproc " + ops[0] + " is not supported");
     }
     return CfiState {
@@ -433,49 +433,49 @@ function cfi_proc_directive(own s: CfiState, d: string, ops: string[], off: i32)
       open: true,
     };
   }
-  if (!s.open) {
+  if !s.open {
     return cfi_bad(s, ".cfi_endproc without .cfi_startproc");
   }
   return CfiState { ...s, fde_end: s.fde_end.with(s.fde_end.len() - 1, off), open: false };
 }
 
 function cfi_cfa_directive(own s: CfiState, d: string, ops: string[], rest: string, off: i32): CfiState {
-  if (d == ".cfi_def_cfa_offset") {
-    if (ops.len() < 1 || !cfi_is_int(ops[0])) {
+  if d == ".cfi_def_cfa_offset" {
+    if ops.len() < 1 || !cfi_is_int(ops[0]) {
       return cfi_bad(s, d + " " + rest);
     }
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_offset()], cfi_atoi(ops[0])));
   }
-  if (ops.len() < 1) {
+  if ops.len() < 1 {
     return cfi_bad(s, d + ": missing register operand");
   }
   let Some(r) = cfi_reg_num(s.profile, ops[0]) else {
     return cfi_bad(s, d + " " + rest);
   };
-  if (d == ".cfi_def_cfa_register") {
+  if d == ".cfi_def_cfa_register" {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_register()], r));
   }
-  if (ops.len() < 2 || !cfi_is_int(ops[1])) {
+  if ops.len() < 2 || !cfi_is_int(ops[1]) {
     return cfi_bad(s, d + " " + rest);
   }
   return cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_def_cfa()], r), cfi_atoi(ops[1])));
 }
 
 function cfi_reg_directive(own s: CfiState, d: string, ops: string[], rest: string, off: i32): CfiState {
-  if (ops.len() < 1) {
+  if ops.len() < 1 {
     return cfi_bad(s, d + ": missing register operand");
   }
   let Some(r) = cfi_reg_num(s.profile, ops[0]) else {
     return cfi_bad(s, d + " " + rest);
   };
-  if (d == ".cfi_offset") {
-    if (ops.len() < 2 || !cfi_is_int(ops[1])) {
+  if d == ".cfi_offset" {
+    if ops.len() < 2 || !cfi_is_int(ops[1]) {
       return cfi_bad(s, d + " " + rest);
     }
     return cfi_offset_rule(s, ops[0], r, cfi_atoi(ops[1]), off);
   }
-  if (d == ".cfi_register") {
-    if (ops.len() < 2) {
+  if d == ".cfi_register" {
+    if ops.len() < 2 {
       return cfi_bad(s, d + ": missing operand");
     }
     let Some(rb) = cfi_reg_num(s.profile, ops[1]) else {
@@ -483,16 +483,16 @@ function cfi_reg_directive(own s: CfiState, d: string, ops: string[], rest: stri
     };
     return cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_register()], r), rb));
   }
-  if (d == ".cfi_restore") {
-    if (r < 64) {
+  if d == ".cfi_restore" {
+    if r < 64 {
       return cfi_add_rule(s, off, [cfi_op_restore() | r]);
     }
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_restore_extended()], r));
   }
-  if (d == ".cfi_undefined") {
+  if d == ".cfi_undefined" {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_undefined()], r));
   }
-  if (d == ".cfi_same_value") {
+  if d == ".cfi_same_value" {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_same_value()], r));
   }
   return cfi_bad(s, "unsupported CFI directive " + d);
@@ -500,17 +500,17 @@ function cfi_reg_directive(own s: CfiState, d: string, ops: string[], rest: stri
 
 function cfi_advance(own b: i32[], p: CfiProfile, delta: i32): i32[] {
   let d = delta / p.code_align;
-  if (d == 0) {
+  if d == 0 {
     return b;
   }
-  if (d < 64) {
+  if d < 64 {
     return b.append(cfi_op_advance_loc() | d);
   }
-  if (d < 256) {
+  if d < 256 {
     b = b.append(cfi_op_advance_loc1());
     return b.append(d);
   }
-  if (d < 65536) {
+  if d < 65536 {
     b = b.append(cfi_op_advance_loc2());
     b = b.append(d & 255);
     return b.append(d >> 8 & 255);
@@ -520,14 +520,14 @@ function cfi_advance(own b: i32[], p: CfiProfile, delta: i32): i32[] {
 }
 
 function cfi_pad4(own b: i32[]): i32[] {
-  while (b.len() % 4 != 0) {
+  while b.len() % 4 != 0 {
     b = b.append(cfi_op_nop());
   }
   return b;
 }
 
 function cfi_pad_entry(own b: i32[], at: i32, align: i32): i32[] {
-  while ((at + 4 + b.len()) % align != 0) {
+  while (at + 4 + b.len()) % align != 0 {
     b = b.append(cfi_op_nop());
   }
   return b;
@@ -557,7 +557,7 @@ function cfi_fde_payload(s: CfiState, p: CfiProfile, k: i32, at: i32, text_vaddr
   b = util.le32(b, at + 4);
   let field_va = eh_vaddr + (at + 8) as i64;
   let loc = text_vaddr + s.fde_start[k] as i64 - field_va;
-  if (p.ptr_size == 8) {
+  if p.ptr_size == 8 {
     b = cfi_le64_i64(b, loc);
     b = cfi_le64_i64(b, (s.fde_end[k] - s.fde_start[k]) as i64);
   } else {
@@ -574,14 +574,14 @@ function cfi_fde_rules(own b: i32[], s: CfiState, p: CfiProfile, k: i32): i32[] 
   let pc = s.fde_start[k];
   let r = s.fde_rule_first[k];
   let end = s.rule_off.len();
-  if (k + 1 < s.fde_rule_first.len()) {
+  if k + 1 < s.fde_rule_first.len() {
     end = s.fde_rule_first[k + 1];
   }
-  while (r < end) {
+  while r < end {
     b = cfi_advance(b, p, s.rule_off[r] - pc);
     pc = s.rule_off[r];
     let q = 0;
-    while (q < s.rule_len[r]) {
+    while q < s.rule_len[r] {
       b = b.append(s.rule_bytes[s.rule_pos[r] + q]);
       q += 1;
     }
@@ -591,7 +591,7 @@ function cfi_fde_rules(own b: i32[], s: CfiState, p: CfiProfile, k: i32): i32[] 
 }
 
 pub function cfi_debug_frame(s: CfiState, p: CfiProfile, text_vaddr: i64): i32[] {
-  if (cfi_empty(s) || s.open) {
+  if cfi_empty(s) || s.open {
     return [];
   }
   let cie: i32[] = [];
@@ -616,7 +616,7 @@ pub function cfi_debug_frame(s: CfiState, p: CfiProfile, text_vaddr: i64): i32[]
 }
 
 pub function cfi_eh_frame(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr: i64): i32[] {
-  if (cfi_empty(s) || s.open) {
+  if cfi_empty(s) || s.open {
     return [];
   }
   let out = cfi_cie(p);
@@ -625,9 +625,9 @@ pub function cfi_eh_frame(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr:
   let payloads: i32[] = [];
   let lens: i32[] = [];
   let k = 0;
-  while (k < n) {
+  while k < n {
     let pl = cfi_fde_payload(s, p, k, at, text_vaddr, eh_vaddr);
-    if (k == n - 1 && (at + 4 + pl.len()) % 8 != 0) {
+    if k == n - 1 && (at + 4 + pl.len()) % 8 != 0 {
       pl = util.append_all(pl, [0, 0, 0, 0]);
     }
     payloads = util.append_all(payloads, pl);
@@ -639,7 +639,7 @@ pub function cfi_eh_frame(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr:
   for k in 0..n {
     out = util.le32(out, lens[k]);
     let q = 0;
-    while (q < lens[k]) {
+    while q < lens[k] {
       out = out.append(payloads[pos + q]);
       q += 1;
     }
@@ -650,14 +650,14 @@ pub function cfi_eh_frame(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr:
 }
 
 pub function cfi_eh_frame_hdr_len(s: CfiState): i32 {
-  if (cfi_empty(s)) {
+  if cfi_empty(s) {
     return 0;
   }
   return 12 + 8 * s.fde_start.len();
 }
 
 pub function cfi_eh_frame_hdr(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr: i64, hdr_vaddr: i64): i32[] {
-  if (cfi_empty(s) || s.open) {
+  if cfi_empty(s) || s.open {
     return [];
   }
   let cie_len = cfi_cie(p).len();
@@ -666,10 +666,10 @@ pub function cfi_eh_frame_hdr(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_va
   let fns: i64[] = [];
   let fdes: i64[] = [];
   let k = 0;
-  while (k < n) {
+  while k < n {
     let pl = cfi_fde_payload(s, p, k, at, text_vaddr, eh_vaddr);
     let plen = pl.len();
-    if (k == n - 1 && (at + 4 + plen) % 8 != 0) {
+    if k == n - 1 && (at + 4 + plen) % 8 != 0 {
       plen += 4;
     }
     fns = fns.append(text_vaddr + s.fde_start[k] as i64);
@@ -679,7 +679,7 @@ pub function cfi_eh_frame_hdr(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_va
   }
   for i in 1..n {
     let j = i;
-    while (j > 0 && fns[j] < fns[j - 1]) {
+    while j > 0 && fns[j] < fns[j - 1] {
       let tf = fns[j];
       fns = fns.with(j, fns[j - 1]);
       fns = fns.with(j - 1, tf);

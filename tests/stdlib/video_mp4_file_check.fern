@@ -23,7 +23,7 @@ pub function copy(input: [u8]): u8[] {
 
 function blocked(media: [tables.Media], at: i64, count: i32): bool {
   for range in media {
-    if (at < range.end && at + count as i64 > range.start) {
+    if at < range.end && at + count as i64 > range.start {
       return true;
     }
   }
@@ -43,21 +43,21 @@ pub function memory(segments: Segment[], media: tables.Media[], short: i32): Sou
   };
   let read = (requested: i32): Result[u8[], IoError] => {
     reads.set(reads.get() + 1);
-    if (requested > largest.get()) {
+    if requested > largest.get() {
       largest.set(requested);
     }
     let at = position.get();
     for segment in segments {
-      if (at >= segment.at && at - segment.at < segment.bytes.len() as i64) {
+      if at >= segment.at && at - segment.at < segment.bytes.len() as i64 {
         let offset = (at - segment.at) as i32;
         let count = requested;
-        if (short > 0 && short < count) {
+        if short > 0 && short < count {
           count = short;
         }
-        if (segment.bytes.len() - offset < count) {
+        if segment.bytes.len() - offset < count {
           count = segment.bytes.len() - offset;
         }
-        if (blocked(media, at, count)) {
+        if blocked(media, at, count) {
           return Err(IoError.Interrupted);
         }
         position.set(at + count as i64);
@@ -79,7 +79,7 @@ pub function top(input: [u8]): Result[boxes.Box[], pcm.AudioError] {
 pub function media(input: [u8]): Result[tables.Media[], pcm.AudioError] {
   let ranges: tables.Media[] = [];
   for box in top(input)? {
-    if (box.kind == boxes.tag("mdat")) {
+    if box.kind == boxes.tag("mdat") {
       ranges = ranges.append(tables.Media { start: box.data as i64, end: box.end as i64 });
     }
   }
@@ -88,19 +88,19 @@ pub function media(input: [u8]): Result[tables.Media[], pcm.AudioError] {
 
 pub function fixture(name: string): Result[u8[], string] {
   for v in video_mp4_vectors.vectors() {
-    if (v.name == name) {
-      return match (hex.decode(v.bytes)) { Ok(value) => Ok(value), Err(_) => Err("fixture hex") };
+    if v.name == name {
+      return match hex.decode(v.bytes) { Ok(value) => Ok(value), Err(_) => Err("fixture hex") };
     }
   }
   return Err("missing fixture");
 }
 
 function bytes_equal(a: [u8], b: [u8]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   for i in 0..a.len() {
-    if (a[i] != b[i]) {
+    if a[i] != b[i] {
       return false;
     }
   }
@@ -108,11 +108,11 @@ function bytes_equal(a: [u8], b: [u8]): bool {
 }
 
 function same_edits(x: mp4.Track, y: mp4.Track): bool {
-  if (x.edits.len() != y.edits.len()) {
+  if x.edits.len() != y.edits.len() {
     return false;
   }
   for j in 0..x.edits.len() {
-    if (x.edits[j].duration != y.edits[j].duration || x.edits[j].media_time != y.edits[j].media_time) {
+    if x.edits[j].duration != y.edits[j].duration || x.edits[j].media_time != y.edits[j].media_time {
       return false;
     }
   }
@@ -120,13 +120,13 @@ function same_edits(x: mp4.Track, y: mp4.Track): bool {
 }
 
 function same_descriptions(x: mp4.Track, y: mp4.Track): bool {
-  if (x.descriptions.len() != y.descriptions.len()) {
+  if x.descriptions.len() != y.descriptions.len() {
     return false;
   }
   for j in 0..x.descriptions.len() {
     let p = x.descriptions[j];
     let q = y.descriptions[j];
-    if (p.codec != q.codec || p.format != q.format || p.depth != q.depth || p.config.length_size != q.config.length_size || !bytes_equal(p.config.csd0, q.config.csd0) || !bytes_equal(p.config.csd1, q.config.csd1)) {
+    if p.codec != q.codec || p.format != q.format || p.depth != q.depth || p.config.length_size != q.config.length_size || !bytes_equal(p.config.csd0, q.config.csd0) || !bytes_equal(p.config.csd1, q.config.csd1) {
       return false;
     }
   }
@@ -134,13 +134,13 @@ function same_descriptions(x: mp4.Track, y: mp4.Track): bool {
 }
 
 function same_packets(x: mp4.Track, y: mp4.Track, shift: i64): bool {
-  if (x.packets.len() != y.packets.len()) {
+  if x.packets.len() != y.packets.len() {
     return false;
   }
   for j in 0..x.packets.len() {
     let p = x.packets[j];
     let q = y.packets[j];
-    if (p.offset != q.offset + shift || p.bytes != q.bytes || p.description != q.description || p.decode_time != q.decode_time || p.presentation_time != q.presentation_time || p.duration != q.duration || p.sync != q.sync) {
+    if p.offset != q.offset + shift || p.bytes != q.bytes || p.description != q.description || p.decode_time != q.decode_time || p.presentation_time != q.presentation_time || p.duration != q.duration || p.sync != q.sync {
       return false;
     }
   }
@@ -152,11 +152,11 @@ function same_track(x: mp4.Track, y: mp4.Track, shift: i64): bool {
 }
 
 pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
-  if (a.movie.scale != b.movie.scale || a.movie.duration != b.movie.duration || a.tracks.len() != b.tracks.len()) {
+  if a.movie.scale != b.movie.scale || a.movie.duration != b.movie.duration || a.tracks.len() != b.tracks.len() {
     return false;
   }
   for i in 0..a.tracks.len() {
-    if (!same_track(a.tracks[i], b.tracks[i], shift)) {
+    if !same_track(a.tracks[i], b.tracks[i], shift) {
       return false;
     }
   }
@@ -175,8 +175,8 @@ pub function reference(v: video_mp4_vectors.Vector, short: i32): Result[(), stri
   };
   let io = memory([Segment { at: 0i64, bytes: bytes }], ranges, short);
   let limits = mp4file.Limits { ...mp4file.default_limits(), input: source.Limits { chunk_size: 31, max_buffer_bytes: 65536 } };
-  let value = match (mp4file.inspect_with(bytes.len() as i64, io.seek, io.read, limits)) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
-  if (value.bytes != bytes.len() as i64 || !same(value, expected, 0i64) || io.counts().largest > 31) {
+  let value = match mp4file.inspect_with(bytes.len() as i64, io.seek, io.read, limits) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+  if value.bytes != bytes.len() as i64 || !same(value, expected, 0i64) || io.counts().largest > 31 {
     return Err("metadata, packet index, or read bound differs");
   }
   return Ok(());

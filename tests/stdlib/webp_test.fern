@@ -47,15 +47,15 @@ function described(file: [u8], stills: [u8[]], images_from: [i32]): string {
   let parts: string[] = [tag(file, 0) + " " + (word_at(file, 4) == file.len() - 8).to_string() + " " + tag(file, 8)];
   let at = 12;
   let frame = 0;
-  while (at + 8 <= file.len()) {
+  while at + 8 <= file.len() {
     let t = tag(file, at);
     let size = word_at(file, at + 4);
     let data = at + 8;
-    if (t == "VP8X") {
+    if t == "VP8X" {
       parts = parts.append(t + " " + file[data].to_string() + " " + (le24_at(file, data + 4) + 1).to_string() + "x" + (le24_at(file, data + 7) + 1).to_string());
-    } else if (t == "ANIM") {
+    } else if t == "ANIM" {
       parts = parts.append(t + " loops " + (file[data + 4] as i32 | file[data + 5] as i32 << 8).to_string());
-    } else if (t == "ANMF") {
+    } else if t == "ANMF" {
       let still = stills[frame];
       let same = slice(file, data + 16, data + size) == slice(still, images_from[frame], still.len());
       parts = parts.append(t + " " + le24_at(file, data + 12).to_string() + "ms " + file[data + 15].to_string() + " " + same.to_string());
@@ -70,7 +70,7 @@ function described(file: [u8], stills: [u8[]], images_from: [i32]): string {
 
 function test_animation(): test.TestOutcome {
   let stills = [lossy(), lossy_alpha(), lossless()];
-  let file = match (webp.animate(3, 2, stills, [100, 250, 70000])) {
+  let file = match webp.animate(3, 2, stills, [100, 250, 70000]) {
     Ok(f) => f,
     Err(e) => {
       return test.fail(e.message());
@@ -80,7 +80,7 @@ function test_animation(): test.TestOutcome {
 }
 
 function message(stills: u8[][], durations: i32[], w: i32): string {
-  return match (webp.animate(w, 2, stills, durations)) {
+  return match webp.animate(w, 2, stills, durations) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
@@ -146,14 +146,14 @@ function extended(): u8[] {
 
 // The width, the height and the CRC-32 of the pixels of a decoded file.
 function decoded(file: [u8]): string {
-  return match (webp.decode(file)) {
+  return match webp.decode(file) {
     Ok(img) => img.width.to_string() + "x" + img.height.to_string() + " " + crc32.of(img.pixels).to_string(),
     Err(e) => e.message(),
   };
 }
 
 function test_decode_pillow(): test.TestOutcome {
-  let img = match (webp.decode(lossless())) {
+  let img = match webp.decode(lossless()) {
     Ok(i) => i,
     Err(e) => {
       return test.fail(e.message());
@@ -186,7 +186,7 @@ function test_decode_errors(): test.TestOutcome {
 }
 
 function size(file: [u8]): string {
-  return match (webp.size_of(file)) {
+  return match webp.size_of(file) {
     Ok((w, h)) => w.to_string() + "x" + h.to_string(),
     Err(e) => e.message(),
   };
@@ -200,7 +200,7 @@ function test_size_of(): test.TestOutcome {
     let Ok(img) = webp.decode(file) else {
       return test.fail("fixture");
     };
-    if (size(file) != img.width.to_string() + "x" + img.height.to_string()) {
+    if size(file) != img.width.to_string() + "x" + img.height.to_string() {
       return test.fail("the size of a still file: " + size(file));
     }
   }
@@ -233,7 +233,7 @@ function animation_4x4(): u8[] {
 // The size and the loop count of an animation, and the duration and the
 // CRC-32 of the canvas of each frame.
 function animated(file: [u8]): string {
-  return match (webp.decode_animation(file)) {
+  return match webp.decode_animation(file) {
     Ok(a) => {
       let parts: string[] = [a.width.to_string() + "x" + a.height.to_string() + " loops " + a.loop_count.to_string()];
       for f in a.frames {
@@ -265,15 +265,15 @@ function test_visit_animation(): test.TestOutcome {
     let Ok(info) = webp.visit_animation(bytes, visit) else {
       return test.fail("visit");
     };
-    if (!same_animation(info, all)) {
+    if !same_animation(info, all) {
       return test.fail("animation metadata");
     }
     let seen = kept.get();
-    if (seen.len() != info.frame_count) {
+    if seen.len() != info.frame_count {
       return test.fail("frame count");
     }
     for i in 0..seen.len() {
-      if (seen[i].duration_ms != all.frames[i].duration_ms || crc32.of(seen[i].image.pixels) != crc32.of(all.frames[i].image.pixels)) {
+      if seen[i].duration_ms != all.frames[i].duration_ms || crc32.of(seen[i].image.pixels) != crc32.of(all.frames[i].image.pixels) {
         return test.fail("retained frame changed");
       }
     }
@@ -293,7 +293,7 @@ function test_visit_error(): test.TestOutcome {
 }
 
 function test_decode_animation_blend(): test.TestOutcome {
-  let a = match (webp.decode_animation(animation_6x4())) {
+  let a = match webp.decode_animation(animation_6x4()) {
     Ok(a) => a,
     Err(e) => {
       return test.fail(e.message());
@@ -312,7 +312,7 @@ function test_decode_animation_blend(): test.TestOutcome {
 function test_decode_animation_round_trip(): test.TestOutcome {
   let file = webp.animate(50, 20, [palette_4(), extended(), palette_4()], [10, 20, 30]).unwrap_or([]);
   let still = decoded(palette_4());
-  let a = match (webp.decode_animation(file)) {
+  let a = match webp.decode_animation(file) {
     Ok(a) => a,
     Err(e) => {
       return test.fail(e.message());
@@ -401,7 +401,7 @@ function le32(v: i32): u8[] {
 
 function chunk(tag: string, data: [u8]): u8[] {
   let out = tag.bytes().concat(le32(data.len())).concat(data);
-  return if (data.len() % 2 == 1) { out.append(0u8) } else { out };
+  return if data.len() % 2 == 1 { out.append(0u8) } else { out };
 }
 
 // The alpha values of `alpha_plane` with the prediction of the filter `f`
@@ -413,17 +413,17 @@ function alpha_filtered(f: i32): u8[] {
   for i in 0..a.len() {
     let x = i % w;
     let y = i / w;
-    let left = if (x > 0) { a[i - 1] as i32 } else { 0 };
-    let up = if (y > 0) { a[i - w] as i32 } else { 0 };
-    let pred = if (f == 0) {
+    let left = if x > 0 { a[i - 1] as i32 } else { 0 };
+    let up = if y > 0 { a[i - w] as i32 } else { 0 };
+    let pred = if f == 0 {
       0
-    } else if (y == 0) {
+    } else if y == 0 {
       left
-    } else if (x == 0) {
+    } else if x == 0 {
       up
-    } else if (f == 1) {
+    } else if f == 1 {
       left
-    } else if (f == 2) {
+    } else if f == 2 {
       up
     } else {
       (left + up - a[i - w - 1] as i32).clamp(0, 255)
@@ -455,7 +455,7 @@ function test_decode_lossy(): test.TestOutcome {
 }
 
 function test_decode_lossy_pixels(): test.TestOutcome {
-  let img = match (webp.decode(lossy())) {
+  let img = match webp.decode(lossy()) {
     Ok(i) => i,
     Err(e) => {
       return test.fail(e.message());
@@ -498,7 +498,7 @@ function test_decode_lossy_short_large_frame(): test.TestOutcome {
 // and a canvas of 16384 by 16385 pixels, which is more than 2^28 pixels.
 function test_size_limits(): test.TestOutcome {
   let too_wide = message([lossy()], [1], 16385);
-  let too_high = match (webp.animate(3, 16385, [lossy()], [1])) {
+  let too_high = match webp.animate(3, 16385, [lossy()], [1]) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
@@ -552,8 +552,8 @@ function made_image(w: i32, h: i32, kind: i32, seed: i32): webp.Image {
     x = x * 1103515245 + 12345 & 2147483647;
     let r = x >> 16;
     let p = i / 4;
-    color = if (i % 4 != 0) { color } else if (kind == 7) { (p % w + p / w) * 2 + r % 16 & 255 } else if (kind == 6) { r % 2 } else { r % 8 };
-    let v = if (kind == 7) { [color / 2 + 64 + r % 4, color, color * 3 / 4 + r % 4, 255][i % 4] } else if (kind >= 5) { color * 53 + i % 4 * 97 & 255 } else if (kind == 0) { r & 255 } else if (kind == 1) { (p % w + p / w) * (i % 4 + 1) & 255 } else if (kind == 2) { p / 9 % 3 * 70 + i % 4 } else if (kind == 3) { if (r % 13 == 0) { r & 255 } else { 77 } } else if (i % 4 == 3) { r & 255 } else { p % 5 * 60 };
+    color = if i % 4 != 0 { color } else if kind == 7 { (p % w + p / w) * 2 + r % 16 & 255 } else if kind == 6 { r % 2 } else { r % 8 };
+    let v = if kind == 7 { [color / 2 + 64 + r % 4, color, color * 3 / 4 + r % 4, 255][i % 4] } else if kind >= 5 { color * 53 + i % 4 * 97 & 255 } else if kind == 0 { r & 255 } else if kind == 1 { (p % w + p / w) * (i % 4 + 1) & 255 } else if kind == 2 { p / 9 % 3 * 70 + i % 4 } else if kind == 3 { if r % 13 == 0 { r & 255 } else { 77 } } else if i % 4 == 3 { r & 255 } else { p % 5 * 60 };
     px = px.with(i, v as u8);
   }
   return webp.Image { width: w, height: h, pixels: px };
@@ -561,11 +561,11 @@ function made_image(w: i32, h: i32, kind: i32, seed: i32): webp.Image {
 
 // The result of a decode of the encoded image: "same", or what differs.
 function round_trip(img: webp.Image): string {
-  match (webp.encode_lossless(img)) {
+  match webp.encode_lossless(img) {
     Ok(file) => {
-      match (webp.decode(file)) {
+      match webp.decode(file) {
         Ok(back) => {
-          if (back.width != img.width || back.height != img.height || back.pixels != img.pixels) {
+          if back.width != img.width || back.height != img.height || back.pixels != img.pixels {
             return img.width.to_string() + "x" + img.height.to_string() + " differs";
           }
           return "same";
@@ -591,13 +591,13 @@ function test_encode_lossless_round_trip(): test.TestOutcome {
     for k in 0..sizes.len() {
       let (w, h) = sizes[k];
       let got = round_trip(made_image(w, h, kind, kind * 31 + k));
-      if (got != "same") {
+      if got != "same" {
         differs = differs.append("kind " + kind.to_string() + ": " + got);
       }
     }
   }
   let pillow = webp.decode(lossless()).unwrap_or(webp.Image { width: 0, height: 0, pixels: [] });
-  differs = if (round_trip(pillow) != "same") { differs.append("Pillow") } else { differs };
+  differs = if round_trip(pillow) != "same" { differs.append("Pillow") } else { differs };
   return test.assert_eq(differs.join(", "), "");
 }
 
@@ -616,7 +616,7 @@ function test_encode_lossless_size(): test.TestOutcome {
   let over: string[] = [];
   for k in 0..images.len() {
     let n = webp.encode_lossless(images[k]).unwrap_or([]).len();
-    if (n == 0 || n > limits[k]) {
+    if n == 0 || n > limits[k] {
       over = over.append(k.to_string() + ": " + n.to_string() + " bytes");
     }
   }
@@ -629,7 +629,7 @@ function test_encode_lossless_animation(): test.TestOutcome {
   let b = made_image(6, 4, 4, 2);
   let stills = [webp.encode_lossless(a).unwrap_or([]), webp.encode_lossless(b).unwrap_or([])];
   let made = webp.animate(6, 4, stills, [40, 60]).unwrap_or([]);
-  let got = match (webp.decode_animation(made)) {
+  let got = match webp.decode_animation(made) {
     Ok(anim) => anim.frames.len().to_string() + " " + (anim.frames[0].image.pixels == a.pixels).to_string() + " " + (anim.frames[1].image.pixels == b.pixels).to_string(),
     Err(e) => e.message(),
   };
@@ -637,7 +637,7 @@ function test_encode_lossless_animation(): test.TestOutcome {
 }
 
 function encode_message(img: webp.Image): string {
-  return match (webp.encode_lossless(img)) {
+  return match webp.encode_lossless(img) {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
@@ -661,21 +661,21 @@ function test_encode_animation(): test.TestOutcome {
   let Ok(output) = webp.decode_animation(file) else {
     return test.fail("decode");
   };
-  if (output.loop_count != 65535 || output.frames.len() != 3) {
+  if output.loop_count != 65535 || output.frames.len() != 3 {
     return test.fail("frame count or loops");
   }
   for i in 0..3 {
-    if (input.frames[i].image.pixels != output.frames[i].image.pixels || input.frames[i].duration_ms != output.frames[i].duration_ms) {
+    if input.frames[i].image.pixels != output.frames[i].image.pixels || input.frames[i].duration_ms != output.frames[i].duration_ms {
       return test.fail("frame pixels or duration");
     }
   }
   let first_chunk = 44;
   let next = first_chunk + 8 + word_at(file, first_chunk + 4);
   let last = next + 8 + word_at(file, next + 4);
-  if (le24_at(file, next + 8) != 2 || le24_at(file, next + 11) != 1 || le24_at(file, next + 14) != 1 || le24_at(file, next + 17) != 1) {
+  if le24_at(file, next + 8) != 2 || le24_at(file, next + 11) != 1 || le24_at(file, next + 14) != 1 || le24_at(file, next + 17) != 1 {
     return test.fail("changed rectangle");
   }
-  if (le24_at(file, last + 14) != 0 || le24_at(file, last + 17) != 0) {
+  if le24_at(file, last + 14) != 0 || le24_at(file, last + 17) != 0 {
     return test.fail("repeat rectangle");
   }
   return test.pass();

@@ -30,7 +30,7 @@ function rounded(): test.TestOutcome {
         return test.fail("finite quantization");
       };
       for value in result {
-        if (value != pair.1) {
+        if value != pair.1 {
           return test.fail("nearest quotient and signed ties");
         }
       }
@@ -45,7 +45,7 @@ function rounded(): test.TestOutcome {
       return test.fail("representable tie neighbors");
     };
     for value in result {
-      if (value != pair.1) {
+      if value != pair.1 {
         return test.fail("adjacent binary64 tie boundaries");
       }
     }
@@ -57,11 +57,11 @@ function rounded(): test.TestOutcome {
 function natural_index(wire: i32): i32 {
   let index = 0;
   for diagonal in 0..15 {
-    let low = if (diagonal < 8) { 0 } else { diagonal - 7 };
-    let high = if (diagonal < 8) { diagonal } else { 7 };
+    let low = if diagonal < 8 { 0 } else { diagonal - 7 };
+    let high = if diagonal < 8 { diagonal } else { 7 };
     for offset in 0..high - low + 1 {
-      let y = if (diagonal % 2 == 0) { high - offset } else { low + offset };
-      if (index == wire) {
+      let y = if diagonal % 2 == 0 { high - offset } else { low + offset };
+      if index == wire {
         return y * 8 + diagonal - y;
       }
       index += 1;
@@ -75,7 +75,7 @@ function ordering(): test.TestOutcome {
   let table: u8[] = [];
   for wire in 0..64 {
     let natural = natural_index(wire);
-    if (natural < 0) {
+    if natural < 0 {
       return test.fail("reference diagonal");
     }
     table = table.append((wire + 1) as u8);
@@ -85,7 +85,7 @@ function ordering(): test.TestOutcome {
     return test.fail("transmitted quantizer order");
   };
   for i in 0..64 {
-    if (result[i] != i - 32) {
+    if result[i] != i - 32 {
       return test.fail("natural coefficient order");
     }
   }
@@ -107,28 +107,28 @@ function malformed(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return true;
     };
-    if (!match (quantization.quantize(bad, q, cancel)) { Err(quantization.Shape) => true, _ => false }) {
+    if !match quantization.quantize(bad, q, cancel) { Err(quantization.Shape) => true, _ => false } {
       return test.fail("coefficient shape");
     }
-    if (!match (quantization.quantize(c, bad_q, cancel)) { Err(quantization.Shape) => true, _ => false }) {
+    if !match quantization.quantize(c, bad_q, cancel) { Err(quantization.Shape) => true, _ => false } {
       return test.fail("quantizer shape");
     }
-    if (calls.get() != 0) {
+    if calls.get() != 0 {
       return test.fail("shape before callbacks");
     }
   }
   for i in 0..64 {
-    if (!match (quantization.quantize(c, q.with(i, 0), never)) { Err(quantization.Quantizer) => true, _ => false }) {
+    if !match quantization.quantize(c, q.with(i, 0), never) { Err(quantization.Quantizer) => true, _ => false } {
       return test.fail("zero quantizer");
     }
     for value in [f64_from_bits(0x7ff8000000000000), f64_from_bits(0x7ff0000000000000), -f64_from_bits(0x7ff0000000000000)] {
-      if (!match (quantization.quantize(c.with(i, value), q, never)) { Err(quantization.NonFinite) => true, _ => false }) {
+      if !match quantization.quantize(c.with(i, value), q, never) { Err(quantization.NonFinite) => true, _ => false } {
         return test.fail("nonfinite coefficient");
       }
     }
   }
   for value in [32767.5, -32768.5, f64_from_bits(0x7fefffffffffffff), -f64_from_bits(0x7fefffffffffffff)] {
-    if (!match (quantization.quantize(coefficients(value), q, never)) { Err(quantization.Coefficient) => true, _ => false }) {
+    if !match quantization.quantize(coefficients(value), q, never) { Err(quantization.Coefficient) => true, _ => false } {
       return test.fail("coefficient domain");
     }
   }
@@ -136,7 +136,7 @@ function malformed(): test.TestOutcome {
     let Ok(result) = quantization.quantize(coefficients(pair.0), q, never) else {
       return test.fail("domain boundary");
     };
-    if (result[63] != pair.1) {
+    if result[63] != pair.1 {
       return test.fail("rounded domain boundary");
     }
   }
@@ -169,7 +169,7 @@ function ownership(): test.TestOutcome {
     return test.fail("fresh call");
   };
   for i in 0..64 {
-    if (saved[i] != 3 || fresh[i] != 3 || retained_c[i] != 2.5 || retained_q[i] != 1) {
+    if saved[i] != 3 || fresh[i] != 3 || retained_c[i] != 2.5 || retained_q[i] != 1 {
       return test.fail("retained state");
     }
   }
@@ -187,7 +187,7 @@ function cancellation(): test.TestOutcome {
   if let Err(_) = quantization.quantize(c, q, counter) {
     return test.fail("poll count");
   }
-  if (polls.get() <= 1) {
+  if polls.get() <= 1 {
     return test.fail("cooperative checkpoints");
   }
   for stop in 1..polls.get() + 1 {
@@ -196,7 +196,7 @@ function cancellation(): test.TestOutcome {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
-    if (!match (quantization.quantize(c, q, cancel)) { Err(quantization.Cancelled) => true, _ => false }) {
+    if !match quantization.quantize(c, q, cancel) { Err(quantization.Cancelled) => true, _ => false } {
       return test.fail("every cancellation checkpoint");
     }
   }
@@ -216,7 +216,7 @@ function uniform_roundtrip(): test.TestOutcome {
       return test.fail("inverse transform");
     };
     for value in restored {
-      if (value != byte as u8) {
+      if value != byte as u8 {
         return test.fail("uniform unit-quantizer round trip");
       }
     }

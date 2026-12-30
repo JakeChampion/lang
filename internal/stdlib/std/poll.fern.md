@@ -72,7 +72,7 @@ pub struct Source { token: i32, owned: bool }
 
 // A source that is ready after `ms` milliseconds.
 pub function timer(ms: i32): Source {
-  if (target_os() == "wasi" || target_os() == "wasi-http") {
+  if target_os() == "wasi" || target_os() == "wasi-http" {
     return Source { token: wasm_timer_pollable(ms as i64 * 1000000i64), owned: true };
   } else {
     let fd = timer_fd(ms);
@@ -88,10 +88,10 @@ pub function socket(fd: i32): Source {
 // Releases the token. True when there was nothing to release, or when the host
 // released it.
 pub function (s: Source) close(): bool {
-  if (!s.owned) {
+  if !s.owned {
     return true;
   }
-  if (target_os() == "wasi" || target_os() == "wasi-http") {
+  if target_os() == "wasi" || target_os() == "wasi-http" {
     return wasm_pollable_drop(s.token) == 0;
   } else {
     return tcp_close(unsafe { __socket_from_fd(s.token) }) == 0;

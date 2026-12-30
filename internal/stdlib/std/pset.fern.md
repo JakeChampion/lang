@@ -76,7 +76,7 @@ pub function new[T](): PSet[T] {
 pub function of[T: cmp.Hash + cmp.Eq](xs: T[]): PSet[T] {
   let s = new();
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     s = s.insert(xs[i]);
     i += 1;
   }
@@ -112,7 +112,7 @@ pub function (s: PSet[T]) to_array(): T[] {
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) union(other: PSet[T]): PSet[T] {
-  if (s.len() >= other.len()) {
+  if s.len() >= other.len() {
     return __ps_insert_all(s, other.to_array());
   }
   return __ps_insert_all(other, s.to_array());
@@ -126,7 +126,7 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) union(other: PSet[T]): PSet[T] {
 function __ps_insert_all[T: cmp.Hash + cmp.Eq](s: PSet[T], xs: T[]): PSet[T] {
   let out = s;
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.insert(xs[i]);
     i += 1;
   }
@@ -142,8 +142,8 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) intersection(other: PSet[T]): PSet[
   let out = new();
   let xs = s.to_array();
   let i = 0;
-  while (i < xs.len()) {
-    if (other.contains(xs[i])) {
+  while i < xs.len() {
+    if other.contains(xs[i]) {
       out = out.insert(xs[i]);
     }
     i += 1;
@@ -155,7 +155,7 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) difference(other: PSet[T]): PSet[T]
   let out = s;
   let xs = other.to_array();
   let i = 0;
-  while (i < xs.len()) {
+  while i < xs.len() {
     out = out.remove(xs[i]);
     i += 1;
   }
@@ -163,13 +163,13 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) difference(other: PSet[T]): PSet[T]
 }
 
 pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_subset(other: PSet[T]): bool {
-  if (s.len() > other.len()) {
+  if s.len() > other.len() {
     return false;
   }
   let xs = s.to_array();
   let i = 0;
-  while (i < xs.len()) {
-    if (!other.contains(xs[i])) {
+  while i < xs.len() {
+    if !other.contains(xs[i]) {
       return false;
     }
     i += 1;
@@ -195,8 +195,8 @@ impl[T: cmp.Display] cmp.Display for PSet[T] {
     let out = "{";
     let xs = self.to_array();
     let i = 0;
-    while (i < xs.len()) {
-      if (i > 0) {
+    while i < xs.len() {
+      if i > 0 {
         out += ", ";
       }
       out += xs[i].to_string();
@@ -210,8 +210,8 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) filter(pred: (T) => bool): PSet[T] 
   let out = new();
   let xs = s.to_array();
   let i = 0;
-  while (i < xs.len()) {
-    if (pred(xs[i])) {
+  while i < xs.len() {
+    if pred(xs[i]) {
       out = out.insert(xs[i]);
     }
     i += 1;

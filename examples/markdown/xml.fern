@@ -14,7 +14,7 @@ function escapes(): u8[] {
     t = t.with(c * 8, 1 as u8).with(c * 8 + 1, c as u8);
   }
   for c in 0..32 {
-    if (c != 9 && c != 10 && c != 13) {
+    if c != 9 && c != 10 && c != 13 {
       t = record(t, c, "�");
     }
   }
@@ -35,10 +35,10 @@ function escape(out: usize, s: [u8], table: u8[]): () {
   let from = 0;
   loop {
     let j = __memchr_bytes(s, 0xEF, i);
-    if (j < 0 || j + 2 >= s.len()) {
+    if j < 0 || j + 2 >= s.len() {
       break;
     }
-    if (s[j + 1] == 0xBF as u8 && (s[j + 2] == 0xBE as u8 || s[j + 2] == 0xBF as u8)) {
+    if s[j + 1] == 0xBF as u8 && (s[j + 2] == 0xBE as u8 || s[j + 2] == 0xBF as u8) {
       buf_push_bytes_expanded(out, s[from:j], table);
       buf_push(out, "�");
       from = j + 3;
@@ -55,7 +55,7 @@ pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
   let table = escapes();
   buf_push(out, HEAD);
   let x = Walk { s: nodes.Step { node: 0, exit: false }, indent: 0 };
-  while (x.s.node != nodes.NONE) {
+  while x.s.node != nodes.NONE {
     x = step(out, t, x, o.sourcepos, table);
   }
   let bytes = buf_take_bytes(out);
@@ -71,9 +71,9 @@ pub function write(w: io_buffered.BufWriter, t: nodes.Tree, o: markdown.Options,
   buf_push(out, HEAD);
   let q = w;
   let x = Walk { s: nodes.Step { node: 0, exit: false }, indent: 0 };
-  while (x.s.node != nodes.NONE) {
+  while x.s.node != nodes.NONE {
     x = step(out, t, x, o.sourcepos, table);
-    if (buf_len(out) >= part) {
+    if buf_len(out) >= part {
       let Ok(next) = q.flush() else {
         return q.flush();
       };
@@ -90,9 +90,9 @@ struct Walk { s: nodes.Step, indent: i32 }
 function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]): Walk {
   let n = x.s.node;
   let indent = x.indent;
-  if (!x.s.exit) {
+  if !x.s.exit {
     indent = enter(out, t, n, indent, sourcepos, table);
-  } else if (t.first(n) != nodes.NONE) {
+  } else if t.first(n) != nodes.NONE {
     indent -= 2;
     spaces(out, indent);
     buf_push(out, "</");
@@ -106,9 +106,9 @@ function step(out: usize, t: nodes.Tree, x: Walk, sourcepos: bool, table: u8[]):
 const SPACES: string = "                                        ";
 
 function spaces(out: usize, n: i32): () {
-  if (n > 40) {
+  if n > 40 {
     buf_push(out, SPACES);
-  } else if (n > 0) {
+  } else if n > 0 {
     buf_push_range(out, SPACES, 0, n);
   }
 }
@@ -120,15 +120,15 @@ function enter(out: usize, t: nodes.Tree, x: i32, indent: i32, sourcepos: bool, 
   buf_push_byte(out, 60);
   buf_push(out, NAMES[k]);
   let (sl, sc, el, ec) = t.pos(x);
-  if (sourcepos && sl != 0) {
+  if sourcepos && sl != 0 {
     buf_push(out, " sourcepos=\"" + sl.to_string() + ":" + sc.to_string() + "-" + el.to_string() + ":" + ec.to_string() + "\"");
   }
   let literal = attributes(out, t, x, k, table);
-  if (t.first(x) != nodes.NONE) {
+  if t.first(x) != nodes.NONE {
     buf_push(out, ">\n");
     return indent + 2;
   }
-  if (!literal) {
+  if !literal {
     buf_push(out, " /");
   }
   buf_push(out, ">\n");
@@ -138,21 +138,21 @@ function enter(out: usize, t: nodes.Tree, x: i32, indent: i32, sourcepos: bool, 
 // Writes the attributes of the node `x` of the kind `k`, and the text of a
 // leaf. Gives true for a leaf with text.
 function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): bool {
-  if (k == nodes.DOCUMENT) {
+  if k == nodes.DOCUMENT {
     buf_push(out, " xmlns=\"http://commonmark.org/xml/1.0\"");
-  } else if (k == nodes.LIST) {
+  } else if k == nodes.LIST {
     list(out, t, x);
-  } else if (k == nodes.HEADING) {
+  } else if k == nodes.HEADING {
     buf_push(out, " level=\"" + t.value(x).to_string() + "\"");
-  } else if (k == nodes.CODE_BLOCK) {
+  } else if k == nodes.CODE_BLOCK {
     extra(out, t, x, " info=\"", table);
-  } else if (k == nodes.LINK || k == nodes.IMAGE) {
+  } else if k == nodes.LINK || k == nodes.IMAGE {
     buf_push(out, " destination=\"");
     escape(out, t.lit(x), table);
     buf_push(out, "\"");
     extra(out, t, x, " title=\"", table);
   }
-  if (nodes.has_text(k)) {
+  if nodes.has_text(k) {
     literal(out, t, x, k, table);
     return true;
   }
@@ -162,7 +162,7 @@ function attributes(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): boo
 // Writes the attribute `name` with the info string or the title of `x`,
 // when it has one.
 function extra(out: usize, t: nodes.Tree, x: i32, name: string, table: u8[]): () {
-  if (t.has_extra(x)) {
+  if t.has_extra(x) {
     buf_push(out, name);
     escape(out, t.extra(x), table);
     buf_push(out, "\"");
@@ -177,9 +177,9 @@ function literal(out: usize, t: nodes.Tree, x: i32, k: i32, table: u8[]): () {
 }
 
 function list(out: usize, t: nodes.Tree, x: i32): () {
-  if (t.has(x, nodes.ORDERED)) {
+  if t.has(x, nodes.ORDERED) {
     buf_push(out, " type=\"ordered\" start=\"" + t.value(x).to_string() + "\"");
-    if (t.has(x, nodes.PAREN)) {
+    if t.has(x, nodes.PAREN) {
       buf_push(out, " delim=\"paren\"");
     } else {
       buf_push(out, " delim=\"period\"");
@@ -187,7 +187,7 @@ function list(out: usize, t: nodes.Tree, x: i32): () {
   } else {
     buf_push(out, " type=\"bullet\"");
   }
-  if (t.has(x, nodes.TIGHT)) {
+  if t.has(x, nodes.TIGHT) {
     buf_push(out, " tight=\"true\"");
   } else {
     buf_push(out, " tight=\"false\"");

@@ -20,7 +20,7 @@ function source(bytes: [u8], at: i32, end: i32): Source {
 
 function (s: Source) byte(): u8 {
   let at = s.at.get();
-  if (at >= s.end) {
+  if at >= s.end {
     s.bad.set(true);
     return 0u8;
   }
@@ -46,10 +46,10 @@ function (s: Source) high_first(count: i32): i32 {
 function (s: Source) number(): i32 {
   let v = 0i64;
   let shift = 0i64;
-  while (shift < 35i64) {
+  while shift < 35i64 {
     let c = s.byte() as i64;
     v += (c & 127i64) << shift;
-    if ((c & 128i64) != 0i64 && v <= 0x7fffffffi64) {
+    if (c & 128i64) != 0i64 && v <= 0x7fffffffi64 {
       return v as i32;
     }
     shift += 7i64;
@@ -60,11 +60,11 @@ function (s: Source) number(): i32 {
 }
 
 function starts(bytes: [u8], text: string): bool {
-  if (bytes.len() < text.len()) {
+  if bytes.len() < text.len() {
     return false;
   }
   for k in 0..text.len() {
-    if (bytes[k] != text.as_bytes()[k]) {
+    if bytes[k] != text.as_bytes()[k] {
       return false;
     }
   }
@@ -88,10 +88,10 @@ function whole(patch: [u8]): bool {
 // The ROM that the patch `patch` makes from the ROM `rom`, or why it cannot
 // make one.
 pub function applied(patch: [u8], rom: [u8]): Result[u8[], string] {
-  if (starts(patch, "PATCH")) {
+  if starts(patch, "PATCH") {
     return ips(patch, rom);
   }
-  if (!whole(patch)) {
+  if !whole(patch) {
     return Err(DAMAGED);
   }
   return checked(patch, rom);
@@ -104,14 +104,14 @@ function checked(patch: [u8], rom: [u8]): Result[u8[], string] {
   let s = source(patch, 4, end);
   let from = s.number();
   let to = s.number();
-  if (s.bad.get() || to > MOST_BYTES) {
+  if s.bad.get() || to > MOST_BYTES {
     return Err(DAMAGED);
   }
-  if (from != rom.len() || crc32.of(rom) != word(patch, end)) {
+  if from != rom.len() || crc32.of(rom) != word(patch, end) {
     return Err(OTHER);
   }
-  let out = if (starts(patch, "BPS1")) { bps(s, rom, to) } else { ups(s, rom, to) };
-  if (s.bad.get() || out.len() != to || crc32.of(out) != word(patch, end + 4)) {
+  let out = if starts(patch, "BPS1") { bps(s, rom, to) } else { ups(s, rom, to) };
+  if s.bad.get() || out.len() != to || crc32.of(out) != word(patch, end + 4) {
     return Err(DAMAGED);
   }
   return Ok(out);
@@ -119,10 +119,10 @@ function checked(patch: [u8], rom: [u8]): Result[u8[], string] {
 
 // `out` with `v` at `at`. The place can be after the end of `out`.
 function put(own out: u8[], at: i32, v: u8): u8[] {
-  if (at < out.len()) {
+  if at < out.len() {
     return out.with(at, v);
   }
-  while (out.len() < at) {
+  while out.len() < at {
     out = out.append(0u8);
   }
   return out.append(v);
@@ -135,22 +135,22 @@ function ips(patch: [u8], rom: [u8]): Result[u8[], string] {
   let out: u8[] = [];
   out = out.concat(rom);
   // "EOF" is a place also, but only at the end of the patch.
-  while (s.more() && !ended(s)) {
+  while s.more() && !ended(s) {
     let at = s.high_first(3);
     let count = s.high_first(2);
     let run = count == 0;
-    if (run) {
+    if run {
       count = s.high_first(2);
     }
-    let v = if (run) { s.byte() } else { 0u8 };
+    let v = if run { s.byte() } else { 0u8 };
     for k in 0..count {
-      out = put(out, at + k, if (run) { v } else { s.byte() });
+      out = put(out, at + k, if run { v } else { s.byte() });
     }
   }
-  if (s.bad.get() || !ended(s)) {
+  if s.bad.get() || !ended(s) {
     return Err(DAMAGED);
   }
-  if (s.at.get() + 6 == s.end) {
+  if s.at.get() + 6 == s.end {
     let mark = s.high_first(3);
     out = out.take(s.high_first(3));
   }
@@ -167,12 +167,12 @@ function ended(s: Source): bool {
 // The next distance of a copy: its bit 0 is the sign.
 function (s: Source) distance(): i32 {
   let v = s.number();
-  return if ((v & 1) != 0) { -(v >> 1) } else { v >> 1 };
+  return if (v & 1) != 0 { -(v >> 1) } else { v >> 1 };
 }
 
 // `out` with `count` bytes of `from` from the place `at`.
 function copied(s: Source, own out: u8[], from: [u8], at: i32, count: i32): u8[] {
-  if (at < 0 || at > from.len() - count) {
+  if at < 0 || at > from.len() - count {
     s.bad.set(true);
     return out;
   }
@@ -182,7 +182,7 @@ function copied(s: Source, own out: u8[], from: [u8], at: i32, count: i32): u8[]
 // `out` with `count` more bytes of its own from the place `at`. The copy can
 // read the bytes that it writes.
 function repeated(s: Source, own out: u8[], at: i32, count: i32): u8[] {
-  if (at < 0 || at >= out.len()) {
+  if at < 0 || at >= out.len() {
     s.bad.set(true);
     return out;
   }
@@ -197,21 +197,21 @@ function repeated(s: Source, own out: u8[], at: i32, count: i32): u8[] {
 function bps(s: Source, rom: [u8], to: i32): u8[] {
   let about = s.number();
   for k in 0..about {
-    if (s.more()) {
+    if s.more() {
       let skipped = s.byte();
     }
   }
   let out: u8[] = [];
   let old_at = 0;
   let new_at = 0;
-  while (s.more()) {
+  while s.more() {
     let v = s.number();
     let count = (v >> 2) + 1;
-    if (count > to - out.len()) {
+    if count > to - out.len() {
       s.bad.set(true);
       break;
     }
-    match (v & 3) {
+    match v & 3 {
       0 => {
         let at = out.len();
         out = copied(s, out, rom, at, count);
@@ -239,21 +239,21 @@ function bps(s: Source, rom: [u8], to: i32): u8[] {
 // of the two ROMs, for each run of bytes that differ.
 function ups(s: Source, rom: [u8], to: i32): u8[] {
   let out: u8[] = [];
-  out = out.concat(rom[0:if (to < rom.len()) { to } else { rom.len() }]);
-  while (out.len() < to) {
+  out = out.concat(rom[0:if to < rom.len() { to } else { rom.len() }]);
+  while out.len() < to {
     out = out.append(0u8);
   }
   let at = 0;
-  while (s.more()) {
+  while s.more() {
     at += s.number();
     let v = s.byte();
-    while (v != 0u8 && at >= 0 && at < to) {
+    while v != 0u8 && at >= 0 && at < to {
       out = out.with(at, out[at] ^ v);
       at += 1;
       v = s.byte();
     }
     // The bytes of a run after the end of the new ROM are not in it.
-    while (v != 0u8) {
+    while v != 0u8 {
       v = s.byte();
     }
     at += 1;

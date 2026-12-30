@@ -36,7 +36,7 @@ function device(): css.Media {
 function wrong(queries: string[], m: css.Media, want: bool): string {
   let out = "";
   for q in queries {
-    if (css.media_matches(q, m) != want) {
+    if css.media_matches(q, m) != want {
       out += "[" + q + "]";
     }
   }
@@ -112,7 +112,7 @@ function can(name: string, value: string): bool {
 function unsupported(conditions: string[], want: bool): string {
   let out = "";
   for c in conditions {
-    if (css.supports(c, can) != want) {
+    if css.supports(c, can) != want {
       out += "[" + c + "]";
     }
   }
@@ -137,7 +137,7 @@ function applied(text: string): string {
   let sheet = css.parse(text);
   let out = "";
   for r in sheet.active(device(), can) {
-    out += (if (sheet.kind(r) == css.Style) { sheet.prelude(r) } else { "@" + sheet.name(r) }) + " ";
+    out += (if sheet.kind(r) == css.Style { sheet.prelude(r) } else { "@" + sheet.name(r) }) + " ";
   }
   return out.trim();
 }
@@ -166,12 +166,12 @@ const DOC: string = "<html><body id='b'><p id='p1' class='a b'>x<em id='e1'>y</e
 // The path from `path` to the element with the ID `id`, or no element.
 function found(d: xml.Document, path: i32[], id: string): i32[] {
   let node = path[path.len() - 1];
-  if (d.attribute(node, "id") == Some(id)) {
+  if d.attribute(node, "id") == Some(id) {
     return path;
   }
   for c in d.elements(node) {
     let below = found(d, path.append(c), id);
-    if (below.len() > 0) {
+    if below.len() > 0 {
       return below;
     }
   }
@@ -182,7 +182,7 @@ function found(d: xml.Document, path: i32[], id: string): i32[] {
 function shown(decls: css.Declaration[]): string {
   let out = "";
   for d in decls {
-    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+    out += d.name + "=" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
   return out;
 }
@@ -299,10 +299,10 @@ const WORDS: string[] = [
 struct Match { level: i32, weight: i32, sheet: i32, rule: i32 }
 
 function level_of(origin: css.Origin): i32 {
-  if (origin == css.Agent) {
+  if origin == css.Agent {
     return 0;
   }
-  return if (origin == css.User) { 1 } else { 2 };
+  return if origin == css.User { 1 } else { 2 };
 }
 
 // The largest specificity of the selectors of the rule `r` that match
@@ -310,7 +310,7 @@ function level_of(origin: css.Origin): i32 {
 function weight_of(sheet: css.Stylesheet, r: i32, d: xml.Document, path: i32[], pseudo: string): i32 {
   let best = -1;
   for sel in sheet.selectors(r) {
-    if (sheet.pseudo_element(sel) == pseudo && sheet.matches(sel, d, path)) {
+    if sheet.pseudo_element(sel) == pseudo && sheet.matches(sel, d, path) {
       best = best.max(sheet.specificity(sel));
     }
   }
@@ -321,7 +321,7 @@ function weight_of(sheet: css.Stylesheet, r: i32, d: xml.Document, path: i32[], 
 // cascade.
 function placed(list: Match[], m: Match): Match[] {
   let at = list.len();
-  while (at > 0 && (list[at - 1].level > m.level || list[at - 1].level == m.level && list[at - 1].weight > m.weight)) {
+  while at > 0 && (list[at - 1].level > m.level || list[at - 1].level == m.level && list[at - 1].weight > m.weight) {
     at -= 1;
   }
   let out: Match[] = [];
@@ -341,8 +341,8 @@ function chosen(sheets: css.Stylesheet[], list: Match[], from: i32, to: i32, imp
   let out = "";
   for k in from..to {
     for decl in sheets[list[k].sheet].declarations(list[k].rule) {
-      if (decl.important == important) {
-        out += decl.name + "=" + decl.value + (if (important) { "!" } else { "" }) + ";";
+      if decl.important == important {
+        out += decl.name + "=" + decl.value + (if important { "!" } else { "" }) + ";";
       }
     }
   }
@@ -352,7 +352,7 @@ function chosen(sheets: css.Stylesheet[], list: Match[], from: i32, to: i32, imp
 // The first match of `list` at the level `level` or at a later level.
 function first_at(list: Match[], level: i32): i32 {
   let k = 0;
-  while (k < list.len() && list[k].level < level) {
+  while k < list.len() && list[k].level < level {
     k += 1;
   }
   return k;
@@ -365,7 +365,7 @@ function plain_cascade(sheets: css.Stylesheet[], origins: css.Origin[], d: xml.D
   for k in 0..sheets.len() {
     for r in sheets[k].active(device(), can) {
       let weight = weight_of(sheets[k], r, d, path, pseudo);
-      if (weight >= 0) {
+      if weight >= 0 {
         list = placed(list, Match { level: level_of(origins[k]), weight: weight, sheet: k, rule: r });
       }
     }
@@ -380,7 +380,7 @@ function plain_cascade(sheets: css.Stylesheet[], origins: css.Origin[], d: xml.D
 function sheets_of(input: u8[]): string[] {
   let texts = [""];
   for b in input {
-    if (b == 255u8) {
+    if b == 255u8 {
       texts = texts.append("");
     } else {
       let last = texts.len() - 1;
@@ -394,15 +394,15 @@ function sheets_of(input: u8[]): string[] {
 // the element at `path` and the elements in it, or "".
 function differs(st: css.Styler, sheets: css.Stylesheet[], origins: css.Origin[], d: xml.Document, path: i32[]): string {
   for pseudo in ["", "before"] {
-    let got = if (pseudo == "") { shown(st.declarations(d, path, "")) } else { shown(st.pseudo_declarations(d, path, pseudo)) };
+    let got = if pseudo == "" { shown(st.declarations(d, path, "")) } else { shown(st.pseudo_declarations(d, path, pseudo)) };
     let want = plain_cascade(sheets, origins, d, path, pseudo);
-    if (got != want) {
+    if got != want {
       return "the element " + d.attribute(path[path.len() - 1], "id").unwrap_or("?") + " " + pseudo + ": " + got + " and not " + want;
     }
   }
   for c in d.elements(path[path.len() - 1]) {
     let below = differs(st, sheets, origins, d, path.append(c));
-    if (below != "") {
+    if below != "" {
       return below;
     }
   }

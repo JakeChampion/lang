@@ -94,7 +94,7 @@ function decoded3(b: [u8], i: i32): i32 {
   let c1 = b[i + 1] as i32;
   let c2 = b[i + 2] as i32;
   let cp = (b[i] as i32 & 15) << 12 | (c1 & 0x3f) << 6 | c2 & 0x3f;
-  if (!is_tail(c1) || !is_tail(c2) || cp < 0x800 || cp >= 0xd800 && cp <= 0xdfff) {
+  if !is_tail(c1) || !is_tail(c2) || cp < 0x800 || cp >= 0xd800 && cp <= 0xdfff {
     return BAD;
   }
   return cp << 3 | 3;
@@ -106,7 +106,7 @@ function decoded4(b: [u8], i: i32): i32 {
   let c2 = b[i + 2] as i32;
   let c3 = b[i + 3] as i32;
   let cp = (b[i] as i32 & 7) << 18 | (c1 & 0x3f) << 12 | (c2 & 0x3f) << 6 | c3 & 0x3f;
-  if (!is_tail(c1) || !is_tail(c2) || !is_tail(c3) || cp < 0x10000 || cp > 0x10ffff) {
+  if !is_tail(c1) || !is_tail(c2) || !is_tail(c3) || cp < 0x10000 || cp > 0x10ffff {
     return BAD;
   }
   return cp << 3 | 4;
@@ -118,19 +118,19 @@ function decoded4(b: [u8], i: i32): i32 {
 function decoded(b: [u8], i: i32): i32 {
   let c = b[i] as i32;
   let room = b.len() - i;
-  if (c < 0xc2 || c > 0xf4) {
+  if c < 0xc2 || c > 0xf4 {
     return BAD;
   }
-  if (c < 0xe0) {
-    if (room < 2 || !is_tail(b[i + 1] as i32)) {
+  if c < 0xe0 {
+    if room < 2 || !is_tail(b[i + 1] as i32) {
       return BAD;
     }
     return ((c & 0x1f) << 6 | b[i + 1] as i32 & 0x3f) << 3 | 2;
   }
-  if (c < 0xf0) {
-    return if (room < 3) { BAD } else { decoded3(b, i) };
+  if c < 0xf0 {
+    return if room < 3 { BAD } else { decoded3(b, i) };
   }
-  return if (room < 4) { BAD } else { decoded4(b, i) };
+  return if room < 4 { BAD } else { decoded4(b, i) };
 }
 
 // The symbol of the code point `cp`.
@@ -144,7 +144,7 @@ function symbol_of(cp: i32): i32 {
 @inline
 function symbol_at(b: [u8], i: i32): i32 {
   let c = b[i] as i32;
-  if (c < 128) {
+  if c < 128 {
     return table.BLOCKS[c] as i32 << 3 | 1;
   }
   let d = decoded(b, i);
@@ -171,25 +171,25 @@ function looked(b: [u8], from: i32, state: i32, row: i32): i32 {
   let i = from;
   let s = state;
   let r = row;
-  while (true) {
-    let base = if (s >= table.STATES) { s - table.STATES } else { s };
+  while true {
+    let base = if s >= table.STATES { s - table.STATES } else { s };
     let takes_marks = table.NEXT[base * table.SYMBOLS + table.MARK] as i32 == base;
     let sym = table.SYMBOLS;
     let size = 0;
-    while (i < n) {
+    while i < n {
       let found = symbol_at(b, i);
       sym = found >> 3;
       size = found & 7;
-      if (!takes_marks || sym != table.MARK && sym != table.JOINER) {
+      if !takes_marks || sym != table.MARK && sym != table.JOINER {
         break;
       }
       i += size;
     }
-    if (i >= n) {
+    if i >= n {
       return table.LOOK[r * (table.SYMBOLS + 1) + table.SYMBOLS] as i32;
     }
     let action = table.LOOK[r * (table.SYMBOLS + 1) + sym] as i32;
-    if (action < 3) {
+    if action < 3 {
       return action;
     }
     r = action - 3;
@@ -212,21 +212,21 @@ function quiet(b: [u8], from: i32, state: i32): i64 {
   let n = b.len();
   let i = from;
   let s = state;
-  while (i < n) {
+  while i < n {
     let c = b[i] as i32;
-    if (c >= 128) {
+    if c >= 128 {
       break;
     }
     let next = table.ASCII[s << 7 | c] as i32;
-    if (next >= 128) {
+    if next >= 128 {
       break;
     }
     i += 1;
-    if (next == s) {
+    if next == s {
       // The state has no effect on the characters that have the symbol of
       // this character.
       let sym = table.BYTES[c];
-      while (i < n && table.BYTES[b[i] as i32] == sym) {
+      while i < n && table.BYTES[b[i] as i32] == sym {
         i += 1;
       }
     }
@@ -248,10 +248,10 @@ pub function breaks(text: string): i32[] {
   let out: i32[] = [];
   let state = 0;
   let i = 0;
-  while (i < n) {
+  while i < n {
     let sym = table.BYTES[b[i] as i32] as i32;
     let size = 1;
-    if (sym == table.SYMBOLS) {
+    if sym == table.SYMBOLS {
       let d = decoded(b, i);
       sym = symbol_of(d >> 3);
       size = d & 7;
@@ -259,26 +259,26 @@ pub function breaks(text: string): i32[] {
       let run = quiet(b, i, state);
       i = (run >> 8) as i32;
       state = (run & 255i64) as i32;
-      if (i >= n) {
+      if i >= n {
         break;
       }
       sym = table.BYTES[b[i] as i32] as i32;
-      if (sym == table.SYMBOLS) {
+      if sym == table.SYMBOLS {
         continue;
       }
     }
     let at = state * table.SYMBOLS + sym;
     let action = table.ACTION[at] as i32;
     state = table.NEXT[at] as i32;
-    if (action >= 3) {
+    if action >= 3 {
       action = looked(b, i + size, state, action - 3);
     }
-    if (action != 0) {
+    if action != 0 {
       out = out.append(i << 1 | action - 1);
     }
     i += size;
   }
-  return if (n > 0) { out.append(n << 1 | 1) } else { out };
+  return if n > 0 { out.append(n << 1 | 1) } else { out };
 }
 
 // The byte offset of a value of `breaks`.

@@ -11,7 +11,7 @@ import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
 function require(ok: bool, group: string): () {
-  if (!ok) {
+  if !ok {
     print("constructor instruction controls failed: " + group);
     exit(180);
   }
@@ -51,7 +51,7 @@ function actual(): () {
 // The first store is the tag of the shape in the header. Each next store is
 // a field.
 function actual_store(op: isa.Op, stores: i32): () {
-  if (stores == 0) {
+  if stores == 0 {
     require(op.width == 32 && op.base == 0 && op.index == -1 && op.offset == -4, "actual tag store");
   } else {
     require(op.width == 64 && op.base == 0 && op.index == -1 && op.offset == (stores - 1) * 8, "actual record stores");
@@ -65,19 +65,19 @@ function actual_operations(p: isa.ArrayProgram, body: text.Body): () {
   let i = 0;
   for op in p.ops {
     require(op.kind > 0, "actual operation: " + body.lines[i]);
-    if (op.kind == 25) {
+    if op.kind == 25 {
       require(op.symbol == asmcore.sized_rec_box(2), "actual dependency name");
       calls += 1;
     }
-    if (op.kind == 4 || op.kind == 22) {
+    if op.kind == 4 || op.kind == 22 {
       actual_store(op, stores);
       stores += 1;
     }
-    if (op.kind == 22 && op.width == 32) {
+    if op.kind == 22 && op.width == 32 {
       require(op.immediate >= 65536 && op.immediate % 65536 == 2, "actual shape tag");
       shapes += 1;
     }
-    if (op.kind == 31) {
+    if op.kind == 31 {
       require(op.condition == body.lines[i], "CFI retained as data");
     }
     i += 1;
@@ -116,7 +116,7 @@ function operands(): () {
   stack_and_symbols();
   for width in [32, 64] {
     let regs = registers.registers(false, width);
-    let suffix = if (width == 64) { "q" } else { "l" };
+    let suffix = if width == 64 { "q" } else { "l" };
     let i = 0;
     for reg in regs {
       move_operand(reg, suffix, width, i);

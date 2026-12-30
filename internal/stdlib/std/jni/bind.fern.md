@@ -99,14 +99,14 @@ pub function snake(name: string): string {
   let out: u8[] = [];
   for i in 0..b.len() {
     let c = b[i];
-    if (is_upper(c)) {
-      if (i > 0 && is_lower_or_digit(b[i - 1])) {
+    if is_upper(c) {
+      if i > 0 && is_lower_or_digit(b[i - 1]) {
         out = out.append(95 as u8);
       }
       out = out.append(c + 32 as u8);
-    } else if (c == 36 as u8) {
+    } else if c == 36 as u8 {
       out = out.append(95 as u8);
-    } else if (c != 60 as u8 && c != 62 as u8) {
+    } else if c != 60 as u8 && c != 62 as u8 {
       out = out.append(c);
     }
   }
@@ -116,7 +116,7 @@ pub function snake(name: string): string {
 function upper(name: string): string {
   let out: u8[] = [];
   for c in name.as_bytes() {
-    if (c >= 97 as u8 && c <= 122 as u8) {
+    if c >= 97 as u8 && c <= 122 as u8 {
       out = out.append(c - 32 as u8);
     } else {
       out = out.append(c);
@@ -140,7 +140,7 @@ function java_name(class: string): string {
 
 function has(list: string[], s: string): bool {
   for x in list {
-    if (x == s) {
+    if x == s {
       return true;
     }
   }
@@ -151,7 +151,7 @@ function has(list: string[], s: string): bool {
 // not in `used`.
 function free_name(name: string, used: string[]): string {
   let out = name;
-  while (has(KEYWORDS, out) || has(used, out)) {
+  while has(KEYWORDS, out) || has(used, out) {
     out += "_";
   }
   return out;
@@ -174,16 +174,16 @@ function is_bound(t: classfile.Type, bound: string[]): bool {
 
 // The Fern type of the Java type `t`.
 function fern_type(t: classfile.Type, bound: string[]): string {
-  if (is_string(t)) {
+  if is_string(t) {
     return "string";
   }
-  if (is_bound(t, bound)) {
+  if is_bound(t, bound) {
     return type_name(t.class);
   }
-  if (t.dims > 0 || t.base == "L") {
+  if t.dims > 0 || t.base == "L" {
     return "jni.Object";
   }
-  return match (t.base) {
+  return match t.base {
     "V" => "()",
     "Z" => "bool",
     "J" => "i64",
@@ -195,7 +195,7 @@ function fern_type(t: classfile.Type, bound: string[]): string {
 
 // The letter of `t` in jni.RESULTS. An array is an object.
 function result_letter(t: classfile.Type): string {
-  if (t.dims > 0) {
+  if t.dims > 0 {
     return "L";
   }
   return t.base;
@@ -205,7 +205,7 @@ function result_letter(t: classfile.Type): string {
 function result_index(t: classfile.Type): i32 {
   let order = ["L", "Z", "B", "C", "S", "I", "J", "F", "D", "V"];
   for i in 0..order.len() {
-    if (order[i] == result_letter(t)) {
+    if order[i] == result_letter(t) {
       return i;
     }
   }
@@ -216,10 +216,10 @@ function result_index(t: classfile.Type): i32 {
 function short_name(t: classfile.Type): string {
   let names = ["object", "boolean", "byte", "char", "short", "int", "long", "float", "double", "object"];
   let name = names[result_index(t)];
-  if (t.base == "L") {
+  if t.base == "L" {
     name = snake(type_name(t.class));
   }
-  if (t.dims > 0) {
+  if t.dims > 0 {
     return name + "s";
   }
   return name;
@@ -232,7 +232,7 @@ function short_name(t: classfile.Type): string {
 <<selection>>=
 function find(classes: classfile.Class[], name: string): Option[classfile.Class] {
   for c in classes {
-    if (c.name == name) {
+    if c.name == name {
       return Some(c);
     }
   }
@@ -262,7 +262,7 @@ function parameters_before(head: string): Option[i32] {
 function want_of(word: string): Result[Want, string] {
   let body = word;
   let optional = word.ends_with("?") && word.len() > 1;
-  if (optional) {
+  if optional {
     body = slice_unchecked(word, 0, word.len() - 1) + "";
   }
   let parts = body.split("?");
@@ -272,7 +272,7 @@ function want_of(word: string): Result[Want, string] {
     let Some(at) = parameters_before(text) else {
       return Err("the mark ? in " + word + " is not before a parameter");
     };
-    if (!parts[i].starts_with("Ljava/lang/String;")) {
+    if !parts[i].starts_with("Ljava/lang/String;") {
       return Err("the mark ? in " + word + " is not before Ljava/lang/String;");
     }
     nullable = nullable.append(at);
@@ -294,12 +294,12 @@ function wants_of(r: Request): Result[Want[], string] {
 // descriptor comes before a member that is a name only.
 function want_for(wants: Want[], name: string, descriptor: string): Option[Want] {
   for w in wants {
-    if (w.text == name + descriptor) {
+    if w.text == name + descriptor {
       return Some(w);
     }
   }
   for w in wants {
-    if (w.text == name) {
+    if w.text == name {
       return Some(w);
     }
   }
@@ -324,7 +324,7 @@ function sorted(keys: string[]): i32[] {
   for i in 0..keys.len() {
     let at = out.len();
     out = out.append(i);
-    while (at > 0 && keys[out[at - 1]] > keys[i]) {
+    while at > 0 && keys[out[at - 1]] > keys[i] {
       out = out.with(at, out[at - 1]);
       at -= 1;
     }
@@ -339,7 +339,7 @@ function methods_of(c: classfile.Class, r: Want[]): classfile.Method[] {
   let picked: classfile.Method[] = [];
   let keys: string[] = [];
   for m in c.methods {
-    if (is_public(m.access) && m.name != "<clinit>" && wanted(r, m.name, m.descriptor)) {
+    if is_public(m.access) && m.name != "<clinit>" && wanted(r, m.name, m.descriptor) {
       picked = picked.append(m);
       keys = keys.append(m.name + m.descriptor);
     }
@@ -356,7 +356,7 @@ function fields_of(c: classfile.Class, r: Want[]): classfile.Field[] {
   let picked: classfile.Field[] = [];
   let keys: string[] = [];
   for f in c.fields {
-    if (is_public(f.access) && wanted(r, f.name, f.descriptor)) {
+    if is_public(f.access) && wanted(r, f.name, f.descriptor) {
       picked = picked.append(f);
       keys = keys.append(f.name);
     }
@@ -372,12 +372,12 @@ function fields_of(c: classfile.Class, r: Want[]): classfile.Field[] {
 // names.
 function has_member(c: classfile.Class, want: string): bool {
   for m in c.methods {
-    if (is_public(m.access) && (m.name == want || m.name + m.descriptor == want)) {
+    if is_public(m.access) && (m.name == want || m.name + m.descriptor == want) {
       return true;
     }
   }
   for f in c.fields {
-    if (is_public(f.access) && (f.name == want || f.name + f.descriptor == want)) {
+    if is_public(f.access) && (f.name == want || f.name + f.descriptor == want) {
       return true;
     }
   }
@@ -387,7 +387,7 @@ function has_member(c: classfile.Class, want: string): bool {
 // The member of `r` that `c` does not have, or "".
 function missing(c: classfile.Class, r: Want[]): string {
   for want in r {
-    if (want.text != "-" && !has_member(c, want.text)) {
+    if want.text != "-" && !has_member(c, want.text) {
       return want.text;
     }
   }
@@ -400,10 +400,10 @@ function ancestors(classes: classfile.Class[], c: classfile.Class): string[] {
   let out: string[] = [];
   let todo: string[] = c.interfaces.append(c.parent);
   let next = 0;
-  while (next < todo.len()) {
+  while next < todo.len() {
     let name = todo[next];
     next += 1;
-    if (name.len() > 0 && !has(out, name)) {
+    if name.len() > 0 && !has(out, name) {
       out = out.append(name);
       if let Some(p) = find(classes, name) {
         todo = todo.concat(p.interfaces).append(p.parent);
@@ -431,7 +431,7 @@ function is_static(access: i32): bool {
 function count_named(methods: classfile.Method[], name: string): i32 {
   let n = 0;
   for m in methods {
-    if (m.name == name) {
+    if m.name == name {
       n += 1;
     }
   }
@@ -442,10 +442,10 @@ function count_named(methods: classfile.Method[], name: string): i32 {
 // types of the parameters.
 function method_name(m: classfile.Method, overloaded: bool): string {
   let name = snake(m.name);
-  if (m.name == "<init>") {
+  if m.name == "<init>" {
     name = "new";
   }
-  if (!overloaded) {
+  if !overloaded {
     return name;
   }
   if let Some(sig) = classfile.signature(m.descriptor) {
@@ -458,7 +458,7 @@ function method_name(m: classfile.Method, overloaded: bool): string {
 
 // True for a field whose value is a constant of the module.
 function is_constant(f: classfile.Field): bool {
-  return match (f.constant) {
+  return match f.constant {
     Some(v) => is_static(f.access) && classfile.has(f.access, classfile.FINAL),
     None => false,
   };
@@ -476,10 +476,10 @@ function bound_members(methods: classfile.Method[], fields: classfile.Field[], w
     out = out.append(b);
   }
   for f in fields {
-    if (!is_constant(f)) {
+    if !is_constant(f) {
       let b = marked(Bound { name: free_name(snake(f.name), used), java: f.name, descriptor: f.descriptor, is_static: is_static(f.access), is_field: true, setter: "", has: "", nullable: [] }, wants, used);
       used = used.append(b.name).append(b.has);
-      if (!classfile.has(f.access, classfile.FINAL)) {
+      if !classfile.has(f.access, classfile.FINAL) {
         b = Bound { ...b, setter: "set_" + b.name };
       }
       out = out.append(b);
@@ -488,7 +488,7 @@ function bound_members(methods: classfile.Method[], fields: classfile.Field[], w
   // Reserve method, getter and presence-test names before naming setters.
   for i in 0..out.len() {
     let m = out[i];
-    if (m.setter != "") {
+    if m.setter != "" {
       let setter = free_name(m.setter, used);
       used = used.append(setter);
       out = out.with(i, Bound { ...m, setter: setter });
@@ -503,7 +503,7 @@ function marked(b: Bound, wants: Want[], used: string[]): Bound {
     return b;
   };
   let has = "";
-  if (w.optional) {
+  if w.optional {
     has = free_name("has_" + b.name, used.append(b.name));
   }
   return Bound { ...b, has: has, nullable: w.nullable };
@@ -513,9 +513,9 @@ function marked(b: Bound, wants: Want[], used: string[]): Bound {
 function quoted(s: string): string {
   let out: u8[] = [34 as u8];
   for c in s.as_bytes() {
-    if (c == 34 as u8 || c == 92 as u8) {
+    if c == 34 as u8 || c == 92 as u8 {
       out = out.append(92 as u8).append(c);
-    } else if (c < 32 as u8) {
+    } else if c < 32 as u8 {
       out = out.concat(("\\x" + (c as i32 / 16).to_string() + (c as i32 % 16).to_string_radix(16)).bytes());
     } else {
       out = out.append(c);
@@ -528,7 +528,7 @@ function quoted(s: string): string {
 // name `owner`, or "" for a value that has no literal.
 function constant_line(owner: string, f: classfile.Field): string {
   let name = upper(snake(owner)) + "_" + f.name;
-  return match (f.constant) {
+  return match f.constant {
     Some(Int(n)) => int_constant(name, f.descriptor, n),
     Some(Long(n)) => "pub const " + name + ": i64 = " + n.to_string() + ";\n\n",
     Some(Float(n)) => float_constant(name, "f32", n.to_string(), f32_bits(n) < 0),
@@ -541,18 +541,18 @@ function constant_line(owner: string, f: classfile.Field): string {
 // The formatter gives the shortest round-trip decimal. Spell whole numbers
 // as floats so that the parser never treats a large significand as an integer.
 function float_constant(name: string, kind: string, text: string, negative: bool): string {
-  let value = match (text) {
+  let value = match text {
     "NaN" => "0.0 / 0.0",
     "Inf" => "1.0 / 0.0",
     "-Inf" => "-1.0 / 0.0",
-    "0" => if (negative) { "-0.0" } else { "0.0" },
-    _ => if (text.contains(".") || text.contains("e")) { text } else { text + ".0" },
+    "0" => if negative { "-0.0" } else { "0.0" },
+    _ => if text.contains(".") || text.contains("e") { text } else { text + ".0" },
   };
   return "pub const " + name + ": " + kind + " = " + value + ";\n\n";
 }
 
 function int_constant(name: string, descriptor: string, n: i32): string {
-  if (descriptor == "Z") {
+  if descriptor == "Z" {
     return "pub const " + name + ": bool = " + (n != 0).to_string() + ";\n\n";
   }
   return "pub const " + name + ": i32 = " + n.to_string() + ";\n\n";
@@ -566,7 +566,7 @@ function object_struct(classes: classfile.Class[], c: classfile.Class, bound: st
   out += "pub function (x: " + t + ") object(): jni.Object {\n  return jni.Object { ref: x.ref };\n}\n\n";
   out += "pub function (x: " + t + ") local(): jni.Local {\n  return jni.Local { ref: x.ref };\n}\n\n";
   for a in ancestors(classes, c) {
-    if (has(bound, a)) {
+    if has(bound, a) {
       let p = type_name(a);
       out += "pub function (x: " + t + ") as_" + snake(p) + "(): " + p + " {\n  return " + p + " { ref: x.ref };\n}\n\n";
     }
@@ -589,7 +589,7 @@ function class_struct(c: classfile.Class, members: Bound[]): string {
   out += "// One lookup for each member, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
   out += "pub function " + snake(t) + "_class(e: jni.Env): Result[" + t + "Class, jni.JavaError] {\n";
   out += "  let held = jni.global_class(e, " + quoted(c.name) + ")?;\n";
-  if (members.len() > 0) {
+  if members.len() > 0 {
     out += "  let class = held.borrow();\n";
   }
   out += finds + "  return Ok(" + t + "Class { " + values + " });\n}\n\n";
@@ -599,30 +599,30 @@ function class_struct(c: classfile.Class, members: Bound[]): string {
 
 // The type of the ID of `m`. A member that a device can lack has an Option.
 function id_type(m: Bound): string {
-  let t = "jni." + (if (m.is_static) { "Static" } else { "" }) + (if (m.is_field) { "FieldId" } else { "MethodId" });
-  return if (m.has.len() > 0) { "Option[" + t + "]" } else { t };
+  let t = "jni." + (if m.is_static { "Static" } else { "" }) + (if m.is_field { "FieldId" } else { "MethodId" });
+  return if m.has.len() > 0 { "Option[" + t + "]" } else { t };
 }
 
 // The lines that find the ID of `m`. A member that a device can lack gives
 // None on such a device.
 function lookup(m: Bound): string {
   let optional = m.has.len() > 0;
-  let find = if (optional) { "jni.optional_" } else { "jni.get_" };
+  let find = if optional { "jni.optional_" } else { "jni.get_" };
   let line = "  let id_" + m.name + " = " + find + finder(m) + "(e, class, " + quoted(m.java) + ", " + quoted(m.descriptor) + ");\n";
-  return if (optional) { line } else { line + "  jni.check_lookup(e, held)?;\n" };
+  return if optional { line } else { line + "  jni.check_lookup(e, held)?;\n" };
 }
 
 // The function that tests for a member that a device can lack, and the
 // lines of its wrapper that give the error on such a device.
 function has_function(t: string, m: Bound): string {
-  if (m.has.len() == 0) {
+  if m.has.len() == 0 {
     return "";
   }
   return "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): bool {\n  return c.id_" + m.name + ".is_some();\n}\n\n";
 }
 
 function absent_lines(c: classfile.Class, m: Bound): string {
-  if (m.has.len() == 0) {
+  if m.has.len() == 0 {
     return "";
   }
   return "  let Some(id) = c.id_" + m.name + " else {\n    return Err(jni.absent(" + quoted(java_name(c.name) + "." + m.java) + "));\n  };\n";
@@ -630,18 +630,18 @@ function absent_lines(c: classfile.Class, m: Bound): string {
 
 // The ID of `m` in the wrapper, after the lines of `absent_lines`.
 function id_value(m: Bound): string {
-  return if (m.has.len() > 0) { "id" } else { "c.id_" + m.name };
+  return if m.has.len() > 0 { "id" } else { "c.id_" + m.name };
 }
 
 // The kind of the ID of `m`, as the lookups of std/jni name it.
 function finder(m: Bound): string {
-  if (m.is_field && m.is_static) {
+  if m.is_field && m.is_static {
     return "static_field_id";
   }
-  if (m.is_field) {
+  if m.is_field {
     return "field_id";
   }
-  if (m.is_static) {
+  if m.is_static {
     return "static_method_id";
   }
   return "method_id";
@@ -659,7 +659,7 @@ A function puts its arguments in a jvalue array. It calls the entry of the JNI t
 function string_argument(i: i32, nullable: bool): string {
   let n = i.to_string();
   let release = "  defer jni.delete_local_ref(e, s" + n + ");\n";
-  if (nullable) {
+  if nullable {
     return "  let s" + n + " = jni.Local { ref: 0 as usize };\n  if let Some(t" + n + ") = a" + n + " {\n    s" + n + " = jni.checked_string(e, t" + n + ")?;\n  }\n" + release;
   }
   return "  let s" + n + " = jni.checked_string(e, a" + n + ")?;\n" + release;
@@ -670,13 +670,13 @@ function argument(i: i32, t: classfile.Type): string {
   let n = i.to_string();
   let a = "a" + n;
   let set = "  jni.jvalue_set_int(args, " + n + ", ";
-  if (is_string(t)) {
+  if is_string(t) {
     return set + "s" + n + ".ref);\n";
   }
-  if (t.dims > 0 || t.base == "L") {
+  if t.dims > 0 || t.base == "L" {
     return set + a + ".ref);\n";
   }
-  return match (t.base) {
+  return match t.base {
     "Z" => set + "jni.jbool(" + a + "));\n",
     "J" => "  jni.jvalue_set_long(args, " + n + ", " + a + ");\n",
     "F" => "  jni.jvalue_set_f32(args, " + n + ", " + a + ");\n",
@@ -688,10 +688,10 @@ function argument(i: i32, t: classfile.Type): string {
 // The expression that changes the result `got`, of the type `t`, to its
 // Fern type. The table gives a small integer in the low bits only.
 function converted(t: classfile.Type, bound: string[]): string {
-  if (is_bound(t, bound)) {
+  if is_bound(t, bound) {
     return type_name(t.class) + " { ref: got }";
   }
-  if (t.dims > 0 || t.base == "L") {
+  if t.dims > 0 || t.base == "L" {
     return "jni.Object { ref: got }";
   }
   // In the order of jni.RESULTS, from "Z" to "D".
@@ -704,26 +704,26 @@ function converted(t: classfile.Type, bound: string[]): string {
 function call_start(m: Bound, t: classfile.Type): string {
   let slot = result_index(t);
   // Place 9 is void.
-  let got = if (slot == 9) { "  " } else { "  let got = " };
-  if (m.java == "<init>") {
+  let got = if slot == 9 { "  " } else { "  let got = " };
+  if m.java == "<init>" {
     return got + "jni.new_object_a(e, ";
   }
-  let of = if (m.is_static) { "static_" } else { "" };
-  let end = if (m.is_field) { "_field(e, " } else { "_method_a(e, " };
-  if (slot == 7 || slot == 8) {
-    let kind = if (slot == 7) { "float" } else { "double" };
-    return got + "jni." + (if (m.is_field) { "get_" } else { "call_" }) + of + kind + end;
+  let of = if m.is_static { "static_" } else { "" };
+  let end = if m.is_field { "_field(e, " } else { "_method_a(e, " };
+  if slot == 7 || slot == 8 {
+    let kind = if slot == 7 { "float" } else { "double" };
+    return got + "jni." + (if m.is_field { "get_" } else { "call_" }) + of + kind + end;
   }
-  let name = if (m.is_field) { "read_" + of + "field" } else if (m.is_static) { "invoke_static" } else { "invoke" };
+  let name = if m.is_field { "read_" + of + "field" } else if m.is_static { "invoke_static" } else { "invoke" };
   return got + "jni." + name + "(e, " + slot.to_string() + ", ";
 }
 
 // The lines after the call: the check for an exception and the result.
 function ending(t: classfile.Type, bound: string[]): string {
-  if (t.dims == 0 && t.base == "V") {
+  if t.dims == 0 && t.base == "V" {
     return "  jni.check(e)?;\n  return Ok(());\n}\n\n";
   }
-  if (is_string(t)) {
+  if is_string(t) {
     return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, jni.Local { ref: got });\n  return Ok(text);\n}\n\n";
   }
   return "  jni.check(e)?;\n  return Ok(" + converted(t, bound) + ");\n}\n\n";
@@ -731,7 +731,7 @@ function ending(t: classfile.Type, bound: string[]): string {
 
 // The object or the class that the call of `m` is for.
 function target(m: Bound): string {
-  if (m.is_static || m.java == "<init>") {
+  if m.is_static || m.java == "<init>" {
     return "c.class.borrow()";
   }
   return "self.ref";
@@ -739,7 +739,7 @@ function target(m: Bound): string {
 
 function has_place(places: i32[], i: i32): bool {
   for p in places {
-    if (p == i) {
+    if p == i {
       return true;
     }
   }
@@ -749,11 +749,11 @@ function has_place(places: i32[], i: i32): bool {
 // The parameters of the function of `m`, after the receiver.
 function parameters(t: string, m: Bound, params: classfile.Type[], bound: string[]): string {
   let out = "e: jni.Env";
-  if (target(m) == "self.ref") {
+  if target(m) == "self.ref" {
     out += ", self: " + t;
   }
   for i in 0..params.len() {
-    if (has_place(m.nullable, i)) {
+    if has_place(m.nullable, i) {
       out += ", a" + i.to_string() + ": Option[string]";
     } else {
       out += ", a" + i.to_string() + ": " + fern_type(params[i], bound);
@@ -765,14 +765,14 @@ function parameters(t: string, m: Bound, params: classfile.Type[], bound: string
 function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature, bound: string[]): string {
   let t = type_name(c.name);
   let result = sig.result;
-  if (m.java == "<init>") {
+  if m.java == "<init>" {
     result = classfile.Type { base: "L", class: c.name, dims: 0 };
   }
   let out = "// " + java_name(c.name) + "." + m.java + m.descriptor + "\n";
   out += "pub function (c: " + t + "Class) " + m.name + "(" + parameters(t, m, sig.params, bound) + "): Result[" + fern_type(result, bound) + ", jni.JavaError] {\n";
   out += absent_lines(c, m);
   for i in 0..sig.params.len() {
-    if (is_string(sig.params[i])) {
+    if is_string(sig.params[i]) {
       out += string_argument(i, has_place(m.nullable, i));
     }
   }
@@ -780,7 +780,7 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
   for i in 0..sig.params.len() {
     out += argument(i, sig.params[i]);
   }
-  let tail = if (m.java == "<init>") { ".ref" } else { "" };
+  let tail = if m.java == "<init>" { ".ref" } else { "" };
   out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args)" + tail + ";\n";
   return out + "  jni.free_buffer(args);\n" + ending(result, bound);
 }
@@ -791,21 +791,21 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
   out += absent_lines(c, m);
   let dest = target(m) + ", " + id_value(m);
   let slot = result_index(kind);
-  if (slot == 7 || slot == 8) {
-    let prefix = if (m.is_static) { "jni.set_static_" } else { "jni.set_" };
-    let suffix = if (slot == 7) { "float_field" } else { "double_field" };
+  if slot == 7 || slot == 8 {
+    let prefix = if m.is_static { "jni.set_static_" } else { "jni.set_" };
+    let suffix = if slot == 7 { "float_field" } else { "double_field" };
     out += "  " + prefix + suffix + "(e, " + dest + ", value);\n";
   } else {
     let value = "value as usize";
-    if (is_string(kind)) {
+    if is_string(kind) {
       out += "  let text = jni.checked_string(e, value)?;\n  defer jni.delete_local_ref(e, text);\n";
       value = "text.ref";
-    } else if (slot == 0) {
+    } else if slot == 0 {
       value = "value.ref";
-    } else if (slot == 1) {
+    } else if slot == 1 {
       value = "jni.jbool(value)";
     }
-    let write = if (m.is_static) { "jni.write_static_field" } else { "jni.write_field" };
+    let write = if m.is_static { "jni.write_static_field" } else { "jni.write_field" };
     out += "  " + write + "(e, " + slot.to_string() + ", " + dest + ", " + value + ");\n";
   }
   return out + "  return jni.check(e);\n}\n\n";
@@ -820,12 +820,12 @@ function field_function(c: classfile.Class, m: Bound, kind: classfile.Type, boun
 }
 
 function member_function(c: classfile.Class, m: Bound, bound: string[]): Result[string, string] {
-  if (m.is_field) {
+  if m.is_field {
     let Some(kind) = classfile.field_type(m.descriptor) else {
       return Err(c.name + "." + m.java + " has a descriptor that is not a type");
     };
     let getter = field_function(c, m, kind, bound);
-    if (m.setter == "") {
+    if m.setter == "" {
       return Ok(getter);
     }
     return Ok(getter + field_setter(c, m, kind, bound));
@@ -847,7 +847,7 @@ function bound_classes(requests: Request[]): Result[string[], string] {
   let out: string[] = [];
   let types: string[] = [];
   for r in requests {
-    if (has(types, type_name(r.class))) {
+    if has(types, type_name(r.class)) {
       return Err("two requests have a class with the name " + type_name(r.class));
     }
     types = types.append(type_name(r.class));
@@ -863,14 +863,14 @@ function class_text(classes: classfile.Class[], r: Request, bound: string[]): Re
   };
   let wants = wants_of(r)?;
   let lost = missing(c, wants);
-  if (lost.len() > 0) {
+  if lost.len() > 0 {
     return Err(r.class + " has no public member " + lost);
   }
   let fields = fields_of(c, wants);
   let members = bound_members(methods_of(c, wants), fields, wants);
   let out = object_struct(classes, c, bound);
   for f in fields {
-    if (is_constant(f)) {
+    if is_constant(f) {
       out += constant_line(type_name(c.name), f);
     }
   }
@@ -894,7 +894,7 @@ function all_classes(bound: string[]): string {
   for class in bound {
     let t = type_name(class);
     let name = free_name(snake(t), names.append("e").append("made"));
-    if (names.len() > 0) {
+    if names.len() > 0 {
       makes += "  made = made.append(" + names[names.len() - 1] + ".class);\n";
       fields += ", ";
       values += ", ";
@@ -922,7 +922,7 @@ pub function generate(classes: classfile.Class[], requests: Request[]): Result[s
     body += class_text(classes, r, bound)?;
   }
   let out = "// Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.\nimport \"std/jni\";\n";
-  if (body.contains(": Option[")) {
+  if body.contains(": Option[") {
     out += "import \"std/option\";\n";
   }
   out += "\n" + body + all_classes(bound);

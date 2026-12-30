@@ -24,7 +24,7 @@ pub function rows(): Row[] {
 
 // The word of the row `r` in the log.
 pub function word(r: Row): string {
-  return match (r) {
+  return match r {
     Hues => "palette",
     Drift => "drift",
     Thrift => "thrift",
@@ -32,7 +32,7 @@ pub function word(r: Row): string {
 }
 
 pub function name(r: Row): string {
-  return match (r) {
+  return match r {
     Hues => "Palette",
     Drift => "Splats with no touch",
     Thrift => "Slow down with the battery saver",
@@ -40,7 +40,7 @@ pub function name(r: Row): string {
 }
 
 pub function describe(r: Row): string {
-  return match (r) {
+  return match r {
     Hues => "The colours of the dye. The Quick Settings tile changes them too.",
     Drift => "Add a soft splat each 2.5 seconds, so that the wallpaper always shows dye.",
     Thrift => "Draw 20 frames in a second, with less detail, while the battery saver is on.",
@@ -50,7 +50,7 @@ pub function describe(r: Row): string {
 // The setting of the row `r` is on in `s`. The row of the palette is on
 // for each palette of one hue.
 pub function is_on(s: paper.Prefs, r: Row): bool {
-  return match (r) {
+  return match r {
     Hues => paper.one_hue(s.palette),
     Drift => s.drift,
     Thrift => s.thrift,
@@ -59,16 +59,16 @@ pub function is_on(s: paper.Prefs, r: Row): bool {
 
 // The text at the end of the row `r`: the value of its setting in `s`.
 pub function value(s: paper.Prefs, r: Row): string {
-  return match (r) {
+  return match r {
     Hues => paper.palette_name(s.palette),
-    Drift => if (s.drift) { "On" } else { "Off" },
-    Thrift => if (s.thrift) { "On" } else { "Off" },
+    Drift => if s.drift { "On" } else { "Off" },
+    Thrift => if s.thrift { "On" } else { "Off" },
   };
 }
 
 // The settings `s` after a tap on the row `r`.
 pub function tapped(s: paper.Prefs, r: Row): paper.Prefs {
-  return match (r) {
+  return match r {
     Hues => paper.Prefs { ...s, palette: paper.next_palette(s.palette) },
     Drift => paper.Prefs { ...s, drift: !s.drift },
     Thrift => paper.Prefs { ...s, thrift: !s.thrift },
@@ -122,7 +122,7 @@ pub function layout(fs: text.Fonts, mt: overlay.Metrics): Layout {
 // -1.
 pub function (l: Layout) at(x: f64, y: f64): i32 {
   for i in 0..l.rows.len() {
-    if (l.rows[i].contains(x - l.x as f64, y - l.y as f64)) {
+    if l.rows[i].contains(x - l.x as f64, y - l.y as f64) {
       return i;
     }
   }
@@ -153,8 +153,8 @@ pub function frame(fs: text.Fonts, mt: overlay.Metrics, l: Layout, s: paper.Pref
   for i in 0..all.len().min(l.rows.len()) {
     let r = l.rows[i];
     let on = is_on(s, all[i]);
-    let fill = if (i == pressed) { overlay.row_pressed() } else if (on) { overlay.row_on() } else { overlay.row() };
-    let edge = if (on) { overlay.accent() } else { overlay.border() };
+    let fill = if i == pressed { overlay.row_pressed() } else if on { overlay.row_on() } else { overlay.row() };
+    let edge = if on { overlay.accent() } else { overlay.border() };
     overlay.boxed(f, r.x, r.y, r.w, r.h, mt.dp(10.0), mt.dp(1.0).max(1), fill, edge);
     let lines = text.wrap(fs, overlay.REGULAR, z.desc_px, describe(all[i]), z.text_w);
     let ty = r.y + (r.h - (name_h + z.gap + lines.len() * desc_h)) / 2;
@@ -165,7 +165,7 @@ pub function frame(fs: text.Fonts, mt: overlay.Metrics, l: Layout, s: paper.Pref
       ty += desc_h;
     }
     let state = value(s, all[i]);
-    let ink = if (on) { overlay.accent() } else { overlay.muted() };
+    let ink = if on { overlay.accent() } else { overlay.muted() };
     let sx = r.x + r.w - z.pad_x - text.width(fs, overlay.BOLD, z.desc_px, state);
     cache = text.text(cache, f, fs, overlay.BOLD, z.desc_px, 0, sx, r.y + (r.h - desc_h) / 2 + text.ascent(fs, overlay.BOLD, z.desc_px), state, ink);
   }
@@ -182,7 +182,7 @@ pub const ITEM_ROW: i32 = 10;
 // `l` for the settings `s`. Each row takes a click.
 pub function items(l: Layout, s: paper.Prefs): android.AccessItem[] {
   let all = rows();
-  let top = if (l.rows.len() > 0) { l.rows[0].y } else { l.h };
+  let top = if l.rows.len() > 0 { l.rows[0].y } else { l.h };
   let out = [android.AccessItem { id: ITEM_TITLE, x: l.x, y: l.y, w: l.w, h: top, text: TITLE + ". " + INTRO, actions: 0 }];
   for i in 0..all.len().min(l.rows.len()) {
     let r = l.rows[i];
@@ -195,7 +195,7 @@ pub function items(l: Layout, s: paper.Prefs): android.AccessItem[] {
 pub function row_of(id: i32): Option[Row] {
   let all = rows();
   let i = id - ITEM_ROW;
-  if (i < 0 || i >= all.len()) {
+  if i < 0 || i >= all.len() {
     return None;
   }
   return Some(all[i]);
@@ -214,19 +214,19 @@ pub function new(): Sheet {
 // goes up on the row where it went down taps that row.
 pub function (t: Sheet) touched(action: i32, x: f64, y: f64): (Sheet, Option[Row]) {
   // ACTION_DOWN.
-  if (action == 0) {
+  if action == 0 {
     return (Sheet { ...t, pressed: t.layout.at(x, y) }, None);
   }
   // ACTION_UP.
-  if (action == 1) {
+  if action == 1 {
     let lifted = Sheet { ...t, pressed: -1 };
-    if (t.pressed >= 0 && t.layout.at(x, y) == t.pressed) {
+    if t.pressed >= 0 && t.layout.at(x, y) == t.pressed {
       return (lifted, row_of(ITEM_ROW + t.pressed));
     }
     return (lifted, None);
   }
   // ACTION_CANCEL.
-  if (action == 3) {
+  if action == 3 {
     return (Sheet { ...t, pressed: -1 }, None);
   }
   return (t, None);

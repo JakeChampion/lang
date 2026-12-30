@@ -13,7 +13,7 @@ function erase_view_list(tys: string[]): string[] {
 
 function spells_view_list(tys: string[]): bool {
   for t in tys {
-    if (parser.spells_view(t)) {
+    if parser.spells_view(t) {
       return true;
     }
   }
@@ -29,7 +29,7 @@ function erase_view_params(ps: ast.ParamDecl[]): ast.ParamDecl[] {
 }
 
 function erase_view_expr(e: ast.Expr): ast.Expr {
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
       return ast.ExprCall(ast.ExprCall { ...c, type_args: erase_view_list(c.type_args), ty: typeref.erase_view_spelling(c.ty) });
     },
@@ -78,7 +78,7 @@ function erase_view_stmt(st: ast.Stmt): ast.Stmt[] {
 
 function spells_view_any(tys: string[]): bool {
   for t in tys {
-    if (parser.spells_view(t)) {
+    if parser.spells_view(t) {
       return true;
     }
   }
@@ -87,7 +87,7 @@ function spells_view_any(tys: string[]): bool {
 
 function spells_view_params(ps: ast.ParamDecl[]): bool {
   for p in ps {
-    if (parser.spells_view(p.type_name) || parser.spells_view(p.fn_ret) || spells_view_list(p.fn_param_types)) {
+    if parser.spells_view(p.type_name) || parser.spells_view(p.fn_ret) || spells_view_list(p.fn_param_types) {
       return true;
     }
   }
@@ -95,7 +95,7 @@ function spells_view_params(ps: ast.ParamDecl[]): bool {
 }
 
 function spells_view_stmt(st: ast.Stmt, own found: bool): bool {
-  if (found) {
+  if found {
     return true;
   }
   if let ast.StmtVar(v) = st {
@@ -105,10 +105,10 @@ function spells_view_stmt(st: ast.Stmt, own found: bool): bool {
 }
 
 function spells_view_expr(e: ast.Expr, own found: bool): bool {
-  if (found) {
+  if found {
     return true;
   }
-  match (e) {
+  match e {
     ast.ExprCall(c) => {
       return spells_view_any(c.type_args) || parser.spells_view(c.ty);
     },
@@ -153,7 +153,7 @@ function erase_view_body(body: ast.Stmt[]): ast.Stmt[] {
   for st in body {
     found = astwalk.fold_stmt_nodes(st, found, spells_view_stmt, spells_view_expr, astwalk.descend_all);
   }
-  if (!found) {
+  if !found {
     return body;
   }
   return astwalk.splice_stmts(astwalk.map_stmts(body, erase_view_expr), erase_view_stmt);

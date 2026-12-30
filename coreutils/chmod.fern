@@ -145,7 +145,7 @@ function option_table(): gnu.Opt[] {
   opts = opts.append(gnu.flag("P", "", opt_physical()));
   let i = 0;
   let letters = "rwxXstugoa,+=01234567";
-  while (i < letters.len()) {
+  while i < letters.len() {
     opts = opts.append(gnu.optional(slice_unchecked(letters, i, i + 1) + "", "", opt_mode()));
     i += 1;
   }
@@ -161,39 +161,39 @@ function parse(argv: string[]): Parsed {
   let reference = "";
   let has_reference = false;
   let g = gnu.getopt_new(argv, option_table(), "chmod", help_text(), 1);
-  while (true) {
+  while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;
-    match (r.0) {
+    match r.0 {
       Some(m) => {
-        if (m.id == opt_changes()) {
+        if m.id == opt_changes() {
           s = Settings { ...s, verbosity: v_changes() };
-        } else if (m.id == opt_silent()) {
+        } else if m.id == opt_silent() {
           s = Settings { ...s, quiet: true };
-        } else if (m.id == opt_verbose()) {
+        } else if m.id == opt_verbose() {
           s = Settings { ...s, verbosity: v_all() };
-        } else if (m.id == opt_no_preserve_root()) {
+        } else if m.id == opt_no_preserve_root() {
           s = Settings { ...s, preserve_root: false };
-        } else if (m.id == opt_preserve_root()) {
+        } else if m.id == opt_preserve_root() {
           s = Settings { ...s, preserve_root: true };
-        } else if (m.id == opt_reference()) {
+        } else if m.id == opt_reference() {
           reference = m.value;
           has_reference = true;
-        } else if (m.id == opt_recursive()) {
+        } else if m.id == opt_recursive() {
           s = Settings { ...s, recursive: true };
-        } else if (m.id == opt_dereference()) {
+        } else if m.id == opt_dereference() {
           s = Settings { ...s, deref: 1 };
-        } else if (m.id == opt_no_dereference()) {
+        } else if m.id == opt_no_dereference() {
           s = Settings { ...s, deref: 0 };
-        } else if (m.id == opt_comfollow()) {
+        } else if m.id == opt_comfollow() {
           s = Settings { ...s, traverse: trav_command_line() };
-        } else if (m.id == opt_logical()) {
+        } else if m.id == opt_logical() {
           s = Settings { ...s, traverse: trav_logical() };
-        } else if (m.id == opt_physical()) {
+        } else if m.id == opt_physical() {
           s = Settings { ...s, traverse: trav_physical() };
-        } else if (m.id == opt_mode()) {
+        } else if m.id == opt_mode() {
           let token = argv[g.index() - 1];
-          if (has_mode) {
+          if has_mode {
             mode = mode + "," + token;
           } else {
             mode = token;
@@ -210,7 +210,7 @@ function parse(argv: string[]): Parsed {
 }
 
 function fail_quiet(st: St, s: Settings, msg: string): St {
-  if (s.quiet) {
+  if s.quiet {
     return St { ...st, status: 1 };
   }
   return St { out: st.out.report(msg), status: 1 };
@@ -221,7 +221,7 @@ function fail_loud(st: St, msg: string): St {
 }
 
 function say(st: St, s: Settings, line: string): St {
-  if (s.verbosity != v_all()) {
+  if s.verbosity != v_all() {
     return st;
   }
   return St { ...st, out: st.out.fwrite(line) };
@@ -233,7 +233,7 @@ function unreachable(st0: St, s: Settings, path: string, msg: string): St {
 }
 
 function is_root_dir(info: FileStat): bool {
-  match (stat("/")) {
+  match stat("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -245,7 +245,7 @@ function is_root_dir(info: FileStat): bool {
 
 function refuse_root(st0: St, path: string): St {
   let same = "";
-  if (path != "/") {
+  if path != "/" {
     same = " (same as '/')";
   }
   let st = fail_loud(st0, "it is dangerous to operate recursively on " + gnu.quotea(path) + same);
@@ -253,11 +253,11 @@ function refuse_root(st0: St, path: string): St {
 }
 
 function target_mode(t: Target, old: i32, is_dir: bool): (i32, i32, bool) {
-  if (t.has_fixed) {
+  if t.has_fixed {
     return (t.fixed, t.fixed, false);
   }
   let masked = t.changes.adjust(old, is_dir, t.mask);
-  if (!t.from_option) {
+  if !t.from_option {
     return (masked.mode, masked.mode, false);
   }
   let naive = t.changes.adjust(old, is_dir, 0);
@@ -268,9 +268,9 @@ function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, l
   let st = st0;
   let path = ent.path;
   let on_link = false;
-  match (link) {
+  match link {
     Some(_) => {
-      if (!follows) {
+      if !follows {
         on_link = true;
       }
     },
@@ -280,21 +280,21 @@ function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, l
   let is_dir = filetype.is_dir(info.mode);
   let r: (i32, i32, bool) = target_mode(t, old, is_dir);
   let wanted = r.0;
-  match (ent_chmod(ent, wanted, !on_link)) {
+  match ent_chmod(ent, wanted, !on_link) {
     Ok(_) => {
-      if (s.verbosity == v_all() || s.verbosity == v_changes() && wanted != old) {
+      if s.verbosity == v_all() || s.verbosity == v_changes() && wanted != old {
         st = St { ...st, out: st.out.fwrite(describe(path, old, wanted)) };
       }
     },
     Err(e) => {
-      if (on_link && link_has_no_mode(e)) {
+      if on_link && link_has_no_mode(e) {
         return say(st, s, "neither symbolic link " + gnu.quotea(path) + " nor referent has been changed\n");
       }
       st = fail_quiet(st, s, "changing permissions of " + gnu.quotea(path) + ": " + gnu.io_error_text(e));
       return say(st, s, "failed to change mode of " + gnu.quotea(path) + " from " + mode.octal4(old) + " (" + mode.symbolic(old) + ") to " + mode.octal4(wanted) + " (" + mode.symbolic(wanted) + ")\n");
     }
   }
-  if (r.2) {
+  if r.2 {
     st = fail_loud(st, gnu.quotef(path) + ": new permissions are " + mode.symbolic(wanted) + ", not " + mode.symbolic(r.1));
   }
   return st;
@@ -306,7 +306,7 @@ function link_has_no_mode(e: IoError): bool {
 }
 
 function describe(path: string, old: i32, wanted: i32): string {
-  if (old == wanted) {
+  if old == wanted {
     return "mode of " + gnu.quotea(path) + " retained as " + mode.octal4(old) + " (" + mode.symbolic(old) + ")\n";
   }
   return "mode of " + gnu.quotea(path) + " changed from " + mode.octal4(old) + " (" + mode.symbolic(old) + ") to " + mode.octal4(wanted) + " (" + mode.symbolic(wanted) + ")\n";
@@ -319,7 +319,7 @@ function operand(path: string): Ent {
 }
 
 function ent_lstat(e: Ent): Result[FileStat, IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.lstat(e.name);
     },
@@ -330,7 +330,7 @@ function ent_lstat(e: Ent): Result[FileStat, IoError] {
 }
 
 function ent_stat(e: Ent): Result[FileStat, IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.stat(e.name);
     },
@@ -341,7 +341,7 @@ function ent_stat(e: Ent): Result[FileStat, IoError] {
 }
 
 function ent_chmod(e: Ent, m: i32, follow: bool): Result[(), IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
       return d.chmod(e.name, m, follow);
     },
@@ -352,9 +352,9 @@ function ent_chmod(e: Ent, m: i32, follow: bool): Result[(), IoError] {
 }
 
 function ent_open(e: Ent, via_link: bool): Result[Dir, IoError] {
-  match (e.dir) {
+  match e.dir {
     Some(d) => {
-      if (!via_link) {
+      if !via_link {
         return d.open_dir(e.name);
       }
     },
@@ -368,16 +368,16 @@ function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
   let path = ent.path;
   let followed = s.traverse == trav_logical() || top && s.traverse != trav_physical();
   let lands = s.deref == 1 || s.deref == deref_unset() && top;
-  if (followed) {
-    match (ent_stat(ent)) {
+  if followed {
+    match ent_stat(ent) {
       Ok(info) => {
         return visit(st, s, t, ent, info, link_stat(ent), lands, top);
       },
       Err(e) => {
-        if (errno.of(e) == errno.ENOENT) {
-          match (link_stat(ent)) {
+        if errno.of(e) == errno.ENOENT {
+          match link_stat(ent) {
             Some(l) => {
-              if (s.deref == 0) {
+              if s.deref == 0 {
                 return visit(st, s, t, ent, l, Some(l), false, top);
               }
               return unreachable(st, s, path, "cannot operate on dangling symlink " + gnu.quotea(path));
@@ -389,13 +389,13 @@ function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
       }
     }
   }
-  match (ent_lstat(ent)) {
+  match ent_lstat(ent) {
     Ok(info) => {
-      if (!filetype.is_link(info.mode)) {
+      if !filetype.is_link(info.mode) {
         return visit(st, s, t, ent, info, None, lands, top);
       }
-      if (s.deref == 1) {
-        match (ent_stat(ent)) {
+      if s.deref == 1 {
+        match ent_stat(ent) {
           Ok(target) => {
             return visit(st, s, t, ent, target, Some(info), true, top);
           },
@@ -413,9 +413,9 @@ function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
 }
 
 function link_stat(ent: Ent): Option[FileStat] {
-  match (ent_lstat(ent)) {
+  match ent_lstat(ent) {
     Ok(info) => {
-      if (filetype.is_link(info.mode)) {
+      if filetype.is_link(info.mode) {
         return Some(info);
       }
       return None;
@@ -429,27 +429,27 @@ function link_stat(ent: Ent): Option[FileStat] {
 function visit(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: Option[FileStat], follows: bool, top: bool): St {
   let st = st0;
   let path = ent.path;
-  if (top && s.recursive && s.preserve_root && filetype.is_dir(info.mode) && is_root_dir(info)) {
+  if top && s.recursive && s.preserve_root && filetype.is_dir(info.mode) && is_root_dir(info) {
     return refuse_root(st, path);
   }
   st = change_one(st, s, t, ent, info, link, follows);
-  if (!s.recursive || !filetype.is_dir(info.mode)) {
+  if !s.recursive || !filetype.is_dir(info.mode) {
     return st;
   }
   let via_link = false;
-  match (link) {
+  match link {
     Some(_) => {
       via_link = true;
     },
     None => {}
   }
   let opened = ent_open(ent, via_link);
-  match (opened) {
+  match opened {
     Ok(d) => {
-      match (d.entries()) {
+      match d.entries() {
         Ok(names) => {
           let i = 0;
-          while (i < names.len()) {
+          while i < names.len() {
             st = process(st, s, t, Ent { path: fts.child_path(path, names[i]), dir: Some(d), name: names[i] }, false);
             i += 1;
           }
@@ -475,37 +475,37 @@ function current_umask(): i32 {
 pub function main(): i32 {
   let p = parse(args());
   let s = p.s;
-  if (s.recursive && s.traverse == trav_physical()) {
-    if (s.deref == 1) {
+  if s.recursive && s.traverse == trav_physical() {
+    if s.deref == 1 {
       gnu.error("-R --dereference requires either -H or -L");
       exit(1);
     }
     s = Settings { ...s, deref: 0 };
   }
-  if (s.deref == deref_unset() && s.traverse == trav_logical()) {
+  if s.deref == deref_unset() && s.traverse == trav_logical() {
     s = Settings { ...s, deref: 1 };
   }
   let files = p.files;
   let mode_spec = p.mode;
-  if (p.has_reference && p.has_mode) {
+  if p.has_reference && p.has_mode {
     gnu.die_usage("cannot combine mode and --reference options", 1);
   }
-  if (!p.has_reference && !p.has_mode) {
-    if (files.len() == 0) {
+  if !p.has_reference && !p.has_mode {
+    if files.len() == 0 {
       gnu.die_usage("missing operand", 1);
     }
     mode_spec = files[0];
-    if (files.len() == 1) {
+    if files.len() == 1 {
       gnu.die_usage("missing operand after " + gnu.quote(mode_spec), 1);
     }
     files = array.slice(files, 1, files.len());
-  } else if (files.len() == 0) {
+  } else if files.len() == 0 {
     gnu.die_usage("missing operand", 1);
   }
   let st = St { out: gnu.stdio_new(), status: 0 };
   let t = Target { changes: mode.Changes { list: [] }, fixed: 0, has_fixed: false, mask: current_umask(), from_option: p.has_mode };
-  if (p.has_reference) {
-    match (stat(p.reference)) {
+  if p.has_reference {
+    match stat(p.reference) {
       Ok(info) => {
         t = Target { ...t, fixed: info.mode as i32 & mode.all_bits(), has_fixed: true };
       },
@@ -515,7 +515,7 @@ pub function main(): i32 {
       }
     }
   } else {
-    match (mode.compile(mode_spec)) {
+    match mode.compile(mode_spec) {
       Some(c) => {
         t = Target { ...t, changes: c };
       },
@@ -525,7 +525,7 @@ pub function main(): i32 {
     }
   }
   let i = 0;
-  while (i < files.len()) {
+  while i < files.len() {
     st = process(st, s, t, operand(fts.trim(files[i])), true);
     i += 1;
   }

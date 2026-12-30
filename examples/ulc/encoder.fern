@@ -16,22 +16,22 @@ pub struct Prepared { state: Encoder, coefs: f64[], noise: f64[], ranks: i32[], 
 pub struct Block { state: Encoder, bytes: u8[], bits: i32, complexity: f64, control: i32 }
 
 pub function create(block_size: i32, channels: i32, rate: i32, mode: Mode): Result[Encoder, string] {
-  if (channels < 1 || channels > 255 || block_size < 256 || block_size > 32768 || (block_size & block_size - 1) != 0 || rate < 1) {
+  if channels < 1 || channels > 255 || block_size < 256 || block_size > 32768 || (block_size & block_size - 1) != 0 || rate < 1 {
     return Err("invalid encoder configuration");
   }
-  match (mode) {
+  match mode {
     Vbr(quality) => {
-      if (!quality.is_finite() || quality <= 0.0 || quality > 100.0) {
+      if !quality.is_finite() || quality <= 0.0 || quality > 100.0 {
         return Err("quality must be in (0, 100]");
       }
     },
     Cbr(kbps) => {
-      if (!kbps.is_finite() || kbps <= 0.0) {
+      if !kbps.is_finite() || kbps <= 0.0 {
         return Err("bitrate must be finite and positive");
       }
     },
     Abr(kbps, complexity) => {
-      if (!kbps.is_finite() || kbps <= 0.0 || !complexity.is_finite() || complexity <= 0.0 || complexity > 1.0) {
+      if !kbps.is_finite() || kbps <= 0.0 || !complexity.is_finite() || complexity <= 0.0 || complexity > 1.0 {
         return Err("ABR requires a positive bitrate and average complexity in (0, 1]");
       }
     }
@@ -48,22 +48,22 @@ pub function create(block_size: i32, channels: i32, rate: i32, mode: Mode): Resu
 // Convert adjacent channel pairs to planar mid/side samples.
 @inline
 pub function planar(samples: [f64], n: i32, channels: i32): Result[f64[], string] {
-  if (n < 0 || channels < 1 || channels > 255 || n as u64 * (channels as u64) != samples.len() as u64) {
+  if n < 0 || channels < 1 || channels > 255 || n as u64 * (channels as u64) != samples.len() as u64 {
     return Err("incorrect encoder sample count");
   }
   let next = transform.zeros(samples.len());
   let half = __f64x2_splat(0.5);
   let channel = 0;
-  while (channel + 1 < channels) {
+  while channel + 1 < channels {
     let i = 0;
-    while (i + 1 < n) {
+    while i + 1 < n {
       let left = __f64x2_of(samples[i * channels + channel], samples[(i + 1) * channels + channel]);
       let right = __f64x2_of(samples[i * channels + channel + 1], samples[(i + 1) * channels + channel + 1]);
       next = __f64x2_with(next, channel * n + i, (left + right) * half);
       next = __f64x2_with(next, (channel + 1) * n + i, (left - right) * half);
       i += 2;
     }
-    if (i < n) {
+    if i < n {
       let left = samples[i * channels + channel];
       let right = samples[i * channels + channel + 1];
       next = next.with(channel * n + i, 0.5 * (left + right));
@@ -71,14 +71,14 @@ pub function planar(samples: [f64], n: i32, channels: i32): Result[f64[], string
     }
     channel += 2;
   }
-  if (channel < channels) {
+  if channel < channels {
     let i = 0;
-    while (i + 1 < n) {
+    while i + 1 < n {
       let pair = __f64x2_of(samples[i * channels + channel], samples[(i + 1) * channels + channel]);
       next = __f64x2_with(next, channel * n + i, pair);
       i += 2;
     }
-    if (i < n) {
+    if i < n {
       next = next.with(channel * n + i, samples[i * channels + channel]);
     }
   }
@@ -88,11 +88,11 @@ pub function planar(samples: [f64], n: i32, channels: i32): Result[f64[], string
 pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, string] {
   let n = state.block_size;
   let channels = state.channels;
-  if (samples.len() != n * channels) {
+  if samples.len() != n * channels {
     return Err("incorrect encoder sample count");
   }
   for x in samples {
-    if (!x.is_finite() || x.abs() > 1.0) {
+    if !x.is_finite() || x.abs() > 1.0 {
       return Err("samples must be finite and in [-1, 1]");
     }
   }
@@ -101,20 +101,20 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
   let detector = windows.detect(state.detector, state.pending, next, n, channels, state.rate);
   let silent = true;
   for value in state.pending {
-    if (value != 0.0) {
+    if value != 0.0 {
       silent = false;
       break;
     }
   }
-  if (silent) {
+  if silent {
     for value in state.lap {
-      if (value != 0.0) {
+      if value != 0.0 {
         silent = false;
         break;
       }
     }
   }
-  if (silent) {
+  if silent {
     let ranks = analysis.ints(n * channels);
     for i in 0..ranks.len() {
       ranks = ranks.with(i, ranks.len() - 1 - i);
@@ -123,7 +123,7 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
   }
   let next_pattern = windows.pattern(detector.control);
   let next_overlap = n >> (next_pattern & 7);
-  if ((next_pattern & 8) != 0) {
+  if (next_pattern & 8) != 0 {
     next_overlap >>= detector.control & 7;
   }
   let coefs = transform.zeros(n * channels);
@@ -142,18 +142,18 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
     }
     let pattern = windows.pattern(control);
     let at = 0;
-    while (pattern != 0) {
+    while pattern != 0 {
       let shift = pattern & 7;
       let size = n >> shift;
       pattern >>= 4;
       let overlap = next_overlap;
-      if (pattern != 0) {
+      if pattern != 0 {
         overlap = n >> (pattern & 7);
-        if ((pattern & 8) != 0) {
+        if (pattern & 8) != 0 {
           overlap >>= control & 7;
         }
       }
-      if (overlap > size) {
+      if overlap > size {
         overlap = size;
       }
       let available = (n - size) / 2;
@@ -161,7 +161,7 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
       let dest = source;
       let input = transform.zeros(size);
       let read = at;
-      if (available < size) {
+      if available < size {
         for i in 0..available {
           input = input.with(i, lap[source]);
           source += 1;
@@ -207,9 +207,9 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
         let below = __f64x2_lt(absolute, __f64x2_splat(0.00000000023283064365386963));
         let flags = __f64x2_bitmask(below);
         let priorities = __f64x2_splat(-1.0e100);
-        if (flags != 3) {
+        if flags != 3 {
           priorities = analysis.fast_logs(square);
-          if (flags == 0) {
+          if flags == 0 {
             nonzero += 2;
           } else {
             nonzero += 1;
@@ -241,7 +241,7 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
   let mask = transform.zeros(n / 2);
   let pattern = windows.pattern(control);
   let at = 0;
-  while (pattern != 0) {
+  while pattern != 0 {
     let shift = pattern & 7;
     let size = n >> shift;
     let power = array.slice(power_all, at / 2, (at + size) / 2);
@@ -261,12 +261,12 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
     }
   }
   let complexity = 0.0;
-  if (sum_square > 0.0) {
+  if sum_square > 0.0 {
     complexity = (sum_abs * sum_abs / sum_square).log() / (n as f64).log();
-    if (complexity < 0.0) {
+    if complexity < 0.0 {
       complexity = 0.0;
     }
-    if (complexity > 1.0) {
+    if complexity > 1.0 {
       complexity = 1.0;
     }
   }
@@ -282,12 +282,12 @@ pub function encode_prepared(own p: Prepared): Result[Block, string] {
   let keep = p.nonzero;
   let target = -1.0;
   let allow_overhead = false;
-  match (p.state.mode) {
+  match p.state.mode {
     Vbr(quality) => {
       let target_complexity = 15.154262241479264 * (100.0 / quality).log();
-      if (target_complexity > 0.0) {
+      if target_complexity > 0.0 {
         let wanted = (p.state.block_size * p.state.channels) as f64 * p.complexity / target_complexity;
-        if (wanted < keep as f64) {
+        if wanted < keep as f64 {
           keep = wanted as i32;
         }
       }
@@ -300,12 +300,12 @@ pub function encode_prepared(own p: Prepared): Result[Block, string] {
       allow_overhead = true;
     }
   }
-  if (target >= 0.0) {
+  if target >= 0.0 {
     let budget = (p.state.block_size as f64 * target * 1000.0 / (p.state.rate as f64)).floor();
     let minimum = emit(p, 0, true).bits;
-    if (budget < minimum as f64) {
+    if budget < minimum as f64 {
       // Silence still needs a header and one stop command per subblock.
-      if (allow_overhead) {
+      if allow_overhead {
         keep = 0;
       } else {
         return Err("bitrate budget is too small for the block header and stop commands");
@@ -313,10 +313,10 @@ pub function encode_prepared(own p: Prepared): Result[Block, string] {
     } else {
       let low = 0;
       let high = keep;
-      while (low < high) {
+      while low < high {
         let middle = low + (high - low + 1) / 2;
         let bits = emit(p, middle, true).bits;
-        if (bits as f64 <= budget) {
+        if bits as f64 <= budget {
           low = middle;
         } else {
           high = middle - 1;

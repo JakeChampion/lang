@@ -69,7 +69,7 @@ function busy(w: i32, h: i32): breaker.Game {
   let bricks: i32[] = [];
   for i in 0..g.bricks.len() {
     let kinds = [1, 2, 3, breaker.STEEL, breaker.BOMB, breaker.PRIZE, breaker.BLINK, 0, 1, 1];
-    if (i / breaker.COLS == 2) {
+    if i / breaker.COLS == 2 {
       bricks = bricks.append(kinds[i % breaker.COLS]);
     } else {
       bricks = bricks.append(g.bricks[i]);
@@ -191,7 +191,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
     let g = busy(size[0], size[1]);
     for page in [arcade.TITLE, arcade.PLAYING, arcade.PAUSED, arcade.ENDED] {
       let c = colours_at("size-" + size[0].to_string() + "-" + page.to_string(), size[0], size[1], view(page, g), [[0, 0]]);
-      if (c[0] == look.bg()) {
+      if c[0] == look.bg() {
         n += 1;
       }
     }

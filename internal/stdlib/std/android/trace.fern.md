@@ -70,7 +70,7 @@ pub function enabled(): bool {
 
 // Starts the section `name`.
 pub function begin(name: string): () {
-  if (!enabled()) {
+  if !enabled() {
     return;
   }
   let s = jni.cstr(name);
@@ -80,14 +80,14 @@ pub function begin(name: string): () {
 
 // Stops the last section that started on this thread.
 pub function end(): () {
-  if (enabled()) {
+  if enabled() {
     c_end();
   }
 }
 
 // Sets the counter `name` to `value`.
 pub function counter(name: string, value: i64): () {
-  if (!enabled() || sdk() < 29) {
+  if !enabled() || sdk() < 29 {
     return;
   }
   let s = jni.cstr(name);
@@ -104,7 +104,7 @@ function sdk(): i32 {
     let n = c_property(name, buf);
     for i in 0..n {
       let b = __load_u8(buf + i as usize);
-      if (b >= 48 && b <= 57) {
+      if b >= 48 && b <= 57 {
         level = level * 10 + b - 48;
       }
     }
@@ -132,7 +132,7 @@ pub function frames(): Frames {
 // The frames with the time `ns` of a new frame added.
 pub function record(f: Frames, ns: i64): Frames {
   let times = f.times;
-  if (times.len() >= KEPT) {
+  if times.len() >= KEPT {
     times = times.drop(times.len() - KEPT + 1);
   }
   return Frames { times: times.append(ns) };
@@ -147,7 +147,7 @@ pub struct Bar { x: i32, y: i32, w: i32, h: i32, late: bool }
 // vsync periods of `period` ns, and a bar stops at the top.
 pub function bars(f: Frames, w: i32, h: i32, period: i64): Bar[] {
   let out: Bar[] = [];
-  if (period <= 0i64) {
+  if period <= 0i64 {
     return out;
   }
   let bw = (w / KEPT).max(1);

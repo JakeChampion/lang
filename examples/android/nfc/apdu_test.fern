@@ -17,7 +17,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function bytes(digits: string): u8[] {
-  return match (hex.decode(digits)) {
+  return match hex.decode(digits) {
     Ok(b) => b,
     Err(_) => [],
   };
@@ -34,8 +34,8 @@ function filled(n: i32): u8[] {
 // `00a40400 data=a000 expects=256`: the header, then each optional field.
 function shown(c: apdu.Command): string {
   let out = hex.encode([c.cla, c.ins, c.p1, c.p2]);
-  if (c.data.len() > 0) {
-    out += " data=" + (if (c.data.len() > 8) { f"{c.data.len()} bytes" } else { hex.encode(c.data) });
+  if c.data.len() > 0 {
+    out += " data=" + (if c.data.len() > 8 { f"{c.data.len()} bytes" } else { hex.encode(c.data) });
   }
   if let Some(n) = c.expects {
     out += f" expects={n}";
@@ -44,14 +44,14 @@ function shown(c: apdu.Command): string {
 }
 
 function parsed(digits: string): string {
-  return match (apdu.parse(bytes(digits))) {
+  return match apdu.parse(bytes(digits)) {
     Ok(c) => shown(c),
     Err(e) => "error: " + e.to_string(),
   };
 }
 
 function encoded(c: apdu.Command): string {
-  return match (c.encode()) {
+  return match c.encode() {
     Ok(b) => hex.encode(b),
     Err(e) => "error: " + e.to_string(),
   };
@@ -63,7 +63,7 @@ function command(data: u8[], expects: Option[i32]): apdu.Command {
 
 // True when the bytes of the command give the same command again.
 function round_trip(c: apdu.Command): bool {
-  return match (c.encode()) {
+  return match c.encode() {
     Ok(b) => apdu.parse(b) == Ok(c),
     Err(_) => false,
   };
@@ -133,7 +133,7 @@ function test_errors(): test.TestOutcome {
 }
 
 function answer_text(digits: string): string {
-  return match (apdu.parse_response(bytes(digits))) {
+  return match apdu.parse_response(bytes(digits)) {
     Ok(r) => f"{hex.encode(r.data)} {apdu.status_text(r.status)}",
     Err(e) => "error: " + e.to_string(),
   };
@@ -173,13 +173,13 @@ function test_random_commands(): test.TestOutcome {
   for _ in 0..20000 {
     let (s1, header) = rand.rng_bytes(state, 4);
     let (s2, large) = rand.rng_below(s1, 20);
-    let (s3, size) = rand.rng_below(s2, if (large == 0) { 700 } else { 12 });
+    let (s3, size) = rand.rng_below(s2, if large == 0 { 700 } else { 12 });
     let (s4, data) = rand.rng_bytes(s3, size);
     let (s5, form) = rand.rng_below(s4, 4);
-    let (s6, number) = rand.rng_below(s5, if (form == 3) { 65536 } else { 256 });
-    let expects = if (form == 0) { None } else { Some(number + 1) };
+    let (s6, number) = rand.rng_below(s5, if form == 3 { 65536 } else { 256 });
+    let expects = if form == 0 { None } else { Some(number + 1) };
     let c = apdu.Command { cla: header[0], ins: header[1], p1: header[2], p2: header[3], data: data, expects: expects };
-    if (!round_trip(c)) {
+    if !round_trip(c) {
       return test.fail(shown(c) + " does not come back");
     }
     let (s7, count) = rand.rng_below(s6, 12);
@@ -187,10 +187,10 @@ function test_random_commands(): test.TestOutcome {
     // One time in two, the fifth byte is the size of the data.
     let (s9, sized) = rand.rng_below(s8, 2);
     state = s9;
-    let bytes = if (sized == 0 && count > 5) { raw.with(4, (count - 5) as u8) } else { raw };
+    let bytes = if sized == 0 && count > 5 { raw.with(4, (count - 5) as u8) } else { raw };
     if let Ok(found) = apdu.parse(bytes) {
       accepted += 1;
-      if (!round_trip(found)) {
+      if !round_trip(found) {
         return test.fail(hex.encode(bytes) + " gives a command that does not come back");
       }
     }

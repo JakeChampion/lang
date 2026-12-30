@@ -18,9 +18,9 @@ function names_of(f: truetype.Font): string {
   let ids = f.cff_charset();
   let out: string[] = [];
   for g in 0..ids.len() {
-    if (g == 0) {
+    if g == 0 {
       out = out.append(".notdef");
-    } else if (f.cff_is_cid()) {
+    } else if f.cff_is_cid() {
       let digits = ids[g].to_string();
       out = out.append("cid" + "0".repeat(5 - digits.len()) + digits);
     } else {
@@ -35,7 +35,7 @@ function codes_of(f: truetype.Font): string {
   let codes = f.cff_encoding();
   let out: string[] = [];
   for code in 0..codes.len() {
-    if (codes[code] != 0) {
+    if codes[code] != 0 {
       out = out.append(code.to_string() + ":" + codes[code].to_string());
     }
   }
@@ -69,7 +69,7 @@ function test_programs(): test.TestOutcome {
   for c in cff_program_vectors.cases() {
     let want = [c.cid.to_string(), c.units.to_string(), c.names, c.codes, numbers(c.box)].join(" | ");
     let got = read_of(c);
-    if (got != want) {
+    if got != want {
       return test.fail(c.name + ": got " + got + ", want " + want);
     }
   }
@@ -115,7 +115,7 @@ function test_cut(): test.TestOutcome {
     for n in 0..data.len() {
       if let Some(f) = truetype.parse_cff(data.take(n)) {
         let work = names_of(f).len() + codes_of(f).len() + box_of(f, 1).len();
-        if (work < 0) {
+        if work < 0 {
           return test.fail("a read gave no result");
         }
       }
@@ -133,7 +133,7 @@ function test_changed(): test.TestOutcome {
       for value in [0u8, data[n] ^ 1u8, data[n] ^ 128u8] {
         if let Some(f) = truetype.parse_cff(data.with(n, value)) {
           let work = names_of(f).len() + codes_of(f).len() + box_of(f, 1).len();
-          if (work < 0) {
+          if work < 0 {
             return test.fail("a read gave no result");
           }
         }

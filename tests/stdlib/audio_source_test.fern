@@ -29,12 +29,12 @@ function windows(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (count: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if (count == 4) { Ok([1u8, 2u8, 3u8]) } else if (count == 3) { Ok([4u8, 5u8, 6u8]) } else { Err(IoError.Interrupted) };
+    return if count == 4 { Ok([1u8, 2u8, 3u8]) } else if count == 3 { Ok([4u8, 5u8, 6u8]) } else { Err(IoError.Interrupted) };
   };
   let Ok((first, ready)) = buffer.ensure(4, read) else {
     return test.fail("short read");
   };
-  if (ready || calls.get() != 1 || first.available() != 3) {
+  if ready || calls.get() != 1 || first.available() != 3 {
     return test.fail("one bounded read");
   }
   let Ok(next) = first.advance(2) else {
@@ -43,7 +43,7 @@ function windows(): test.TestOutcome {
   let Ok((full, ready)) = next.ensure(4, read) else {
     return test.fail("compact");
   };
-  if (!ready || calls.get() != 2 || full.position != 0 || full.bytes != [3u8, 4u8, 5u8, 6u8]) {
+  if !ready || calls.get() != 2 || full.position != 0 || full.bytes != [3u8, 4u8, 5u8, 6u8] {
     return test.fail("preserved bytes or remaining capacity");
   }
   let Ok((same, ready)) = full.ensure(4, no_read) else {
@@ -102,7 +102,7 @@ function shared_chunks(): test.TestOutcome {
   };
   original = original.with(0, 9u8);
   let changed = source.Buffer { bytes: first.bytes.with(1, 7u8), position: first.position, eof: first.eof, limits: first.limits };
-  if (!ready || original != [9u8, 2u8, 3u8] || first.bytes != [1u8, 2u8, 3u8] || changed.bytes != [1u8, 7u8, 3u8]) {
+  if !ready || original != [9u8, 2u8, 3u8] || first.bytes != [1u8, 2u8, 3u8] || changed.bytes != [1u8, 7u8, 3u8] {
     return test.fail("source and buffer aliases must preserve their original bytes");
   }
   let Ok(empty) = changed.advance(3) else {

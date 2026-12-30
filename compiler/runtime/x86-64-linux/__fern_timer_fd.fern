@@ -1,6 +1,6 @@
 function __fern_timer_fd(ms: i32): i32 {
   let fd = __syscall3(283, 1, 0, 0) as i32;
-  if (fd < 0) {
+  if fd < 0 {
     return fd;
   }
   let its = __raw_scratch(32);

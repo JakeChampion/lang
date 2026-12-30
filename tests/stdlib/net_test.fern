@@ -2,18 +2,18 @@ import "std/test";
 import "std/net";
 
 function kind(text: string): string {
-  match (net.ip_parse(text)) {
+  match net.ip_parse(text) {
     Ok(a) => {
-      if (net.is_global_ipv4(text) != (a.is_v4() && a.is_global())) {
+      if net.is_global_ipv4(text) != (a.is_v4() && a.is_global()) {
         return "disagree";
       }
-      if (a.is_global()) {
+      if a.is_global() {
         return "global";
       }
       return "special";
     },
     Err(_) => {
-      if (net.is_global_ipv4(text)) {
+      if net.is_global_ipv4(text) {
         return "disagree";
       }
       return "unparsed";
@@ -25,7 +25,7 @@ function kind(text: string): string {
 function kinds(texts: string[]): string {
   let out = "";
   for t in texts {
-    if (out.len() > 0) {
+    if out.len() > 0 {
       out += " ";
     }
     out += kind(t);
@@ -70,9 +70,9 @@ function test_local_use_nat64(): test.TestOutcome {
 }
 
 function carried(text: string, bits: i32): string {
-  match (net.ip_parse(text)) {
+  match net.ip_parse(text) {
     Ok(a) => {
-      match (a.embedded_v4(bits)) {
+      match a.embedded_v4(bits) {
         Some(v4) => {
           return v4.to_string();
         },
@@ -94,20 +94,20 @@ function test_embedded_v4(): test.TestOutcome {
 
 function quad(text: string): string {
   let said = "no";
-  if (net.is_ipv4(text)) {
+  if net.is_ipv4(text) {
     said = "yes";
   }
   let parsed = false;
-  match (net.ipv4_parse(text)) {
+  match net.ipv4_parse(text) {
     Ok(a) => {
       parsed = true;
     },
     Err(_) => {}
   }
-  if (parsed != net.is_ipv4(text)) {
+  if parsed != net.is_ipv4(text) {
     return said + "!";
   }
-  if (!parsed && net.is_global_ipv4(text)) {
+  if !parsed && net.is_global_ipv4(text) {
     return said + "!";
   }
   return said;
@@ -116,7 +116,7 @@ function quad(text: string): string {
 function test_is_ipv4_agrees_with_the_parser(): test.TestOutcome {
   let out = "";
   for t in ["127.0.0.1", "255.255.255.255", "0.0.0.0", "1.2.3", "1.2.3.4.5", "1.2.3.4.", ".1.2.3.4", "01.2.3.4", "1.2.3.256", "1..2.3", "2130706433", "127.1", "a.b.c.d", "", "1.2.3.4 "] {
-    if (out.len() > 0) {
+    if out.len() > 0 {
       out += " ";
     }
     out += quad(t);
@@ -125,7 +125,7 @@ function test_is_ipv4_agrees_with_the_parser(): test.TestOutcome {
 }
 
 function refused[T](r: Result[T, net.AddrParseError]): string {
-  match (r) {
+  match r {
     Ok(_) => {
       return "accepted";
     },

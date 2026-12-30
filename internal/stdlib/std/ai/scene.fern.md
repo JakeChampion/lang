@@ -115,11 +115,11 @@ function taps_of(v: json.JsonObject, layers: i32): Result[i32[], picture.Error] 
   let taps: i32[] = [];
   let last = -1;
   for part in parts {
-    let n = match (part) {
+    let n = match part {
       json.JNumber(text) => text.parse[i32]().unwrap_or(-1),
       _ => -1,
     };
-    if (n <= last || n >= layers) {
+    if n <= last || n >= layers {
       return Err(picture.BadField("deepstack_visual_indexes"));
     }
     taps = taps.append(n);
@@ -132,7 +132,7 @@ function taps_of(v: json.JsonObject, layers: i32): Result[i32[], picture.Error] 
 function side_of(v: json.JsonObject): Result[i32, picture.Error] {
   let count = picture.whole(v, "num_position_embeddings")?;
   let side = (count as f64).sqrt().round() as i32;
-  if (side < 2 || side * side != count) {
+  if side < 2 || side * side != count {
     return Err(picture.BadField("num_position_embeddings"));
   }
   return Ok(side);
@@ -142,7 +142,7 @@ function side_of(v: json.JsonObject): Result[i32, picture.Error] {
 // for the row and as many pairs for the column.
 function heads_of(v: json.JsonObject, hidden: i32): Result[i32, picture.Error] {
   let heads = picture.whole(v, "num_heads")?;
-  if (hidden % heads != 0 || hidden / heads % 4 != 0) {
+  if hidden % heads != 0 || hidden / heads % 4 != 0 {
     return Err(picture.BadField("num_heads"));
   }
   return Ok(heads);
@@ -150,7 +150,7 @@ function heads_of(v: json.JsonObject, hidden: i32): Result[i32, picture.Error] {
 
 // Only the value `want` of the field `name` has code.
 function only(v: json.JsonObject, name: string, want: i32): Result[(), picture.Error] {
-  if (picture.whole(v, name)? != want) {
+  if picture.whole(v, name)? != want {
     return Err(picture.Unsupported(name, "that is not " + want.to_string()));
   }
   return Ok(());
@@ -174,7 +174,7 @@ pub function config(text: string): Result[Config, picture.Error] {
   only(v, "in_channels", 3)?;
   only(v, "temporal_patch_size", 2)?;
   let c = sizes_in(v, picture.whole(o, "image_token_id")?)?;
-  if (c.out != picture.whole(picture.part(o, "text_config")?, "hidden_size")?) {
+  if c.out != picture.whole(picture.part(o, "text_config")?, "hidden_size")? {
     return Err(picture.BadField("out_hidden_size"));
   }
   return Ok(c);
@@ -216,7 +216,7 @@ function merger(c: Config, all: safetensors.Tensors, at: string, norm: i32): Res
 // `n`, and a GGUF file names it by the number of the block.
 function tap(c: Config, all: safetensors.Tensors, n: i32): Result[Merger, picture.Error] {
   let by_block = AT + "deepstack." + c.taps[n].to_string() + ".";
-  let at = if (all.find(by_block + "norm.weight").is_some()) { by_block } else { AT + "deepstack_merger_list." + n.to_string() + "." };
+  let at = if all.find(by_block + "norm.weight").is_some() { by_block } else { AT + "deepstack_merger_list." + n.to_string() + "." };
   return merger(c, all, at, c.hidden * c.group * c.group);
 }
 
@@ -230,16 +230,16 @@ function patch_of(c: Config, all: safetensors.Tensors): Result[picture.Dense, pi
   };
   let p = c.patch;
   let both = found.shape == [c.hidden, 3, 2, p, p];
-  let Some(second) = if (both) { Some(found) } else { all.find(name + ".1") } else {
+  let Some(second) = if both { Some(found) } else { all.find(name + ".1") } else {
     return Err(picture.WrongShape(name));
   };
   let shape = [c.hidden, 3, p, p];
-  if (!both && (found.shape != shape || second.shape != shape) || found.data.len() != found.count() || second.data.len() != second.count()) {
+  if !both && (found.shape != shape || second.shape != shape) || found.data.len() != found.count() || second.data.len() != second.count() {
     return Err(picture.WrongShape(name));
   }
   // With the two parts in one tensor, they alternate for each color.
   let n = p * p;
-  let step = if (both) { 2 } else { 1 };
+  let step = if both { 2 } else { 1 };
   let out = __alloc_f32(c.hidden * 3 * n);
   for i in 0..out.len() {
     let at = i / n * step * n + i % n;
@@ -279,7 +279,7 @@ pub const LEAST: i32 = 65536;
 function nearest(x: f64): i32 {
   let low = x.floor() as i32;
   let rest = x - low as f64;
-  return if (rest > 0.5 || rest == 0.5 && low % 2 == 1) { low + 1 } else { low };
+  return if rest > 0.5 || rest == 0.5 && low % 2 == 1 { low + 1 } else { low };
 }
 
 // The width and the height that the encoder reads for a picture of `width`
@@ -292,11 +292,11 @@ pub function size(width: i32, height: i32, unit: i32, least: i32, most: i32): (i
   let wide = nearest(w / u) * unit;
   let high = nearest(h / u) * unit;
   let area = wide as i64 * (high as i64);
-  if (area > most as i64) {
+  if area > most as i64 {
     let by = (w * h / (most as f64)).sqrt();
     return (((w / by / u).floor() as i32).max(1) * unit, ((h / by / u).floor() as i32).max(1) * unit);
   }
-  if (area < least as i64) {
+  if area < least as i64 {
     let by = (least as f64 / (w * h)).sqrt();
     return ((w * by / u).ceil() as i32 * unit, (h * by / u).ceil() as i32 * unit);
   }
@@ -479,7 +479,7 @@ function (c: Config) divides(p: picture.Shaped): bool {
 pub function (m: Model) view(p: picture.Shaped): Result[View, picture.Error] {
   let c = m.config;
   let unit = c.patch * c.group;
-  if (!c.divides(p)) {
+  if !c.divides(p) {
     return Err(picture.BadPicture);
   }
   let order = c.order(p.height / c.patch, p.width / c.patch);
@@ -488,7 +488,7 @@ pub function (m: Model) view(p: picture.Shaped): Result[View, picture.Error] {
   let more: f32[][] = [];
   for n in 0..c.layers {
     x = m.block(m.layers[n], x, order.len() / 2, turns)?;
-    if (more.len() < c.taps.len() && c.taps[more.len()] == n) {
+    if more.len() < c.taps.len() && c.taps[more.len()] == n {
       more = more.append(m.merged(m.taps[more.len()], x, c.hidden * c.group * c.group)?);
     }
   }
@@ -506,9 +506,9 @@ pub function (m: Model) view(p: picture.Shaped): Result[View, picture.Error] {
 pub function asked(earlier: [picture.Turn], question: string): string {
   let out = "";
   for turn in earlier {
-    out += "<|im_start|>user\n" + (if (out == "") { picture.PLACE } else { "" }) + picture.plain(turn.question) + "<|im_end|>\n<|im_start|>assistant\n" + picture.plain(turn.answer) + "<|im_end|>\n";
+    out += "<|im_start|>user\n" + (if out == "" { picture.PLACE } else { "" }) + picture.plain(turn.question) + "<|im_end|>\n<|im_start|>assistant\n" + picture.plain(turn.answer) + "<|im_end|>\n";
   }
-  return out + "<|im_start|>user\n" + (if (out == "") { picture.PLACE } else { "" }) + picture.plain(question) + "<|im_end|>\n<|im_start|>assistant\n";
+  return out + "<|im_start|>user\n" + (if out == "" { picture.PLACE } else { "" }) + picture.plain(question) + "<|im_end|>\n<|im_start|>assistant\n";
 }
 
 // The text `text` of `asked` for a picture of `count` rows: one mark for
@@ -525,7 +525,7 @@ pub function shown(text: string, count: i32): string {
 // The first token that is `mark` has the first row of the picture.
 pub function (v: View) placed(tokens: [i32], mark: i32): decoder.Picture {
   let first = 0;
-  while (first < tokens.len() && tokens[first] != mark) {
+  while first < tokens.len() && tokens[first] != mark {
     first += 1;
   }
   return decoder.Picture { first: first, high: v.high, wide: v.wide, more: v.more };

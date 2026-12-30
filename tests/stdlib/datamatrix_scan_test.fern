@@ -53,7 +53,7 @@ function covered(code: datamatrix.Code, t: vision.Transform, x: i32, y: i32): i3
   let count = 0;
   for k in 0..4 {
     let (u, v) = t.map(x as f64 + ((k % 2) as f64 + 0.5) / 2.0, y as f64 + ((k / 2) as f64 + 0.5) / 2.0);
-    if (u >= 0.0 && v >= 0.0 && code.dark(u as i32, v as i32)) {
+    if u >= 0.0 && v >= 0.0 && code.dark(u as i32, v as i32) {
       count += 1;
     }
   }
@@ -75,7 +75,7 @@ function draw(c: vision.Gray, code: datamatrix.Code, corners: (f64, f64)[], ligh
   for y in top..bottom {
     for x in left..right {
       let count = covered(code, to_modules, x, y);
-      if (count > 0) {
+      if count > 0 {
         pixels = pixels.with(y * c.width + x, (light - (light - dark) * count / 4) as u8);
       }
     }
@@ -192,13 +192,13 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // at `corners`. A corner is accurate to one module of `scale` pixels.
 function reads(what: string, c: vision.Gray, text: string, code: datamatrix.Code, corners: (f64, f64)[], scale: f64): test.TestOutcome {
   let found = scan.symbols(c);
-  if (texts(found) != text) {
+  if texts(found) != text {
     return test.fail(f"{what}: got {texts(found)}");
   }
-  if (found[0].reading.rows != code.rows || found[0].reading.cols != code.cols) {
+  if found[0].reading.rows != code.rows || found[0].reading.cols != code.cols {
     return test.fail(f"{what}: got a symbol of {found[0].reading.rows} by {found[0].reading.cols}");
   }
-  if (corner_error(found[0], corners) > (scale * 10.0) as i32) {
+  if corner_error(found[0], corners) > (scale * 10.0) as i32 {
     return test.fail(f"{what}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
   }
   return test.pass();
@@ -248,7 +248,7 @@ function test_rotations(): test.TestOutcome {
   for step in 0..24 {
     let degrees = step as f64 * 15.0 + 4.0;
     // Each second picture has the long text.
-    let (text, scale) = if (step % 2 == 0) { (SHORT, 4.0) } else { (LONG, 3.0) };
+    let (text, scale) = if step % 2 == 0 { (SHORT, 4.0) } else { (LONG, 3.0) };
     let code = code_of(text, datamatrix.Shape.Square);
     let (c, corners) = picture(code, scale, degrees, 0.0);
     if let test.Fail(why) = reads(f"{degrees} degrees", c, text, code, corners, scale) {
@@ -362,7 +362,7 @@ function test_perspective_blur(): test.TestOutcome {
     let soft = blur(c);
     for (what, shown) in [("plain", c), ("blur", soft), ("blur and noise", noise(soft, 6, 3i64))] {
       let got = texts(scan.symbols(shown));
-      if (got != text) {
+      if got != text {
         return test.fail(f"{code.rows}x{code.cols} at {degrees} degrees, {what}: got {got}");
       }
     }
@@ -427,7 +427,7 @@ function test_noise(): test.TestOutcome {
       let code = code_of(text, datamatrix.Shape.Square);
       let (c, _) = picture(code, scale, 17.0 * (seed as f64), 0.0);
       let got = texts(scan.symbols(noise(c, reach, seed)));
-      if (got != text) {
+      if got != text {
         return test.fail(f"seed {seed}, noise {reach}: got {got}");
       }
     }
@@ -443,7 +443,7 @@ function test_blur(): test.TestOutcome {
     let (c, _) = picture(code, scale, degrees, 0.0);
     let once = texts(scan.symbols(blur(c)));
     let twice = texts(scan.symbols(noise(blur(blur(c)), 12, 5i64)));
-    if (once != text || twice != text) {
+    if once != text || twice != text {
       return test.fail(f"scale {scale} at {degrees} degrees: got {once} and {twice}");
     }
   }
@@ -587,7 +587,7 @@ function test_heavy_noise(): test.TestOutcome {
   for seed in [1i64, 2i64, 3i64] {
     let (c, _) = picture(code, 6.0, 10.0 * (seed as f64), 0.0);
     let got = texts(scan.symbols(noise(c, 110, seed)));
-    if (got != SHORT) {
+    if got != SHORT {
       return test.fail(f"seed {seed}: got {got}");
     }
   }

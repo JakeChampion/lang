@@ -412,46 +412,51 @@ function main(): i32 {
 		7)
 
 	runCase("subprocess_echo",
-		`function main(): i32 {
-  let r: ProcessResult = subprocess("echo", ["hi"], "");
+		`import "std/process";
+function main(): i32 {
+  let r: ProcessResult = process.run_text("echo", ["hi"], "");
   if (r.exit_code != 0) { return 90; }
   return r.stdout.len();
 }`,
 		3)
 
 	runCase("subprocess_exit_code",
-		`function main(): i32 {
-  let r: ProcessResult = subprocess("sh", ["-c", "exit 7"], "");
+		`import "std/process";
+function main(): i32 {
+  let r: ProcessResult = process.run_text("sh", ["-c", "exit 7"], "");
   return r.exit_code;
 }`,
 		7)
 
 	runCase("subprocess_stdin",
-		`function main(): i32 {
-  let r: ProcessResult = subprocess("cat", [], "piped");
+		`import "std/process";
+function main(): i32 {
+  let r: ProcessResult = process.run_text("cat", [], "piped");
   if (r.exit_code != 0) { return 90; }
   return r.stdout.len();
 }`,
 		5)
 
 	runCase("subprocess_missing",
-		`function main(): i32 {
-  let r: ProcessResult = subprocess("fern-no-such-binary-zzz-7349", [], "");
+		`import "std/process";
+function main(): i32 {
+  let r: ProcessResult = process.run_text("fern-no-such-binary-zzz-7349", [], "");
   if (r.stderr != "fern-no-such-binary-zzz-7349: No such file or directory\n") { return 90; }
   return r.exit_code;
 }`,
 		127)
 
 	runCase("subprocess_large",
-		`function main(): i32 {
+		`import "std/process";
+function main(): i32 {
   let big = "0123456789abcdef";
   let i = 0;
   while (i < 16) { big = big + big; i += 1; }
-  let a: ProcessResult = subprocess("cat", [], big);
+  let a: ProcessResult = process.run_text("cat", [], big);
   if (a.exit_code != 0 || a.stdout != big) { return 91; }
-  let b: ProcessResult = subprocess("sh", ["-c", "head -c 1048576 /dev/zero 1>&2; cat"], big);
+  let b: ProcessResult = process.run_text("sh", ["-c", "head -c 1048576 /dev/zero 1>&2; cat"], big);
   if (b.exit_code != 0 || b.stdout != big || b.stderr.len() != 1048576) { return 92; }
-  let c: ProcessResult = subprocess("head", ["-c", "5"], big);
+  let c: ProcessResult = process.run_text("head", ["-c", "5"], big);
   if (c.exit_code != 0 || c.stdout != "01234") { return 93; }
   return 42;
 }`,

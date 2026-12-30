@@ -19,7 +19,7 @@ function hash(sample: f32, previous: u32): u32 {
 
 // Consume the first sample of each returned block, as in the reference driver.
 function decode(input: [u8], frames: bool, previous: u32): Result[(u32, i64), pcm.AudioError] {
-  if (!frames) {
+  if !frames {
     let audio = mp1.decode_raw(input, pcm.default_limits())?;
     return Ok((hash(audio.samples[0], previous), audio.samples.len() as i64));
   }
@@ -27,7 +27,7 @@ function decode(input: [u8], frames: bool, previous: u32): Result[(u32, i64), pc
   let output = spectral.zeros(768);
   let at = 0;
   let total = 0i64;
-  while (at < input.len()) {
+  while at < input.len() {
     let (next, result) = state.decode_frame_into(input[at:], output, pcm.default_limits());
     let audio = result?;
     previous = hash(audio.samples[0], previous);
@@ -44,10 +44,10 @@ function peak_rss(): i32 {
     return 0;
   };
   for line in status.split("\n") {
-    if (line.starts_with("VmHWM:")) {
+    if line.starts_with("VmHWM:") {
       for part in line.replace("\t", " ").split(" ") {
         let value = part.parse_radix[i32](10).unwrap_or(0);
-        if (value > 0) {
+        if value > 0 {
           return value;
         }
       }
@@ -58,7 +58,7 @@ function peak_rss(): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 6 || argv[2] != "whole" && argv[2] != "frames" || argv[5] != "decode") {
+  if argv.len() != 6 || argv[2] != "whole" && argv[2] != "frames" || argv[5] != "decode" {
     return 1;
   }
   let frames = argv[2] == "frames";
@@ -66,7 +66,7 @@ function main(): i32 {
     return 2;
   };
   let rounds = argv[3].parse_radix[i32](10).unwrap_or(0);
-  if (rounds < 1) {
+  if rounds < 1 {
     return 3;
   }
   for _ in 0..2 {
@@ -102,5 +102,5 @@ function main(): i32 {
   for sample in audio.samples {
     bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
   }
-  return match (write_file_bytes(argv[4], bytes)) { Ok(_) => 0, Err(_) => 7 };
+  return match write_file_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 };
 }

@@ -23,7 +23,7 @@ pub struct Filter { window: i32, top: i32, bottom: i32, reverse: bool, coefficie
 
 function coefficients(input: [u8], reader: bits.Reader, order: i32, resolution: i32, compressed: i32): Result[(bits.Reader, f32[]), pcm.AudioError] {
   let width = resolution - compressed;
-  let base = if (resolution == 3) { if (compressed == 0) { 0 } else { 8 } } else { if (compressed == 0) { 12 } else { 28 } };
+  let base = if resolution == 3 { if compressed == 0 { 0 } else { 8 } } else { if compressed == 0 { 12 } else { 28 } };
   let reflection: f32[] = [];
   for _ in 0..order {
     let (next, value) = bits.read(input, reader, width)?;
@@ -47,14 +47,14 @@ function coefficients(input: [u8], reader: bits.Reader, order: i32, resolution: 
 // Read each TNS filter with its resolution and compression fields.
 // fern-lint: allow cyclomatic-complexity
 function filter(input: [u8], reader: bits.Reader, short: bool, resolution: i32, window: i32, top: i32): Result[(bits.Reader, Filter), pcm.AudioError] {
-  let (b1, length) = bits.read(input, reader, if (short) { 4 } else { 6 })?;
-  let (b2, order) = bits.read(input, b1, if (short) { 3 } else { 5 })?;
-  let maximum = if (short) { 7 } else { 12 };
-  if (order > maximum as u32) {
+  let (b1, length) = bits.read(input, reader, if short { 4 } else { 6 })?;
+  let (b2, order) = bits.read(input, b1, if short { 3 } else { 5 })?;
+  let maximum = if short { 7 } else { 12 };
+  if order > maximum as u32 {
     return Err(pcm.Header);
   }
-  let bottom = if (length as i32 > top) { 0 } else { top - length as i32 };
-  if (order == 0u32) {
+  let bottom = if length as i32 > top { 0 } else { top - length as i32 };
+  if order == 0u32 {
     return Ok((b2, Filter { window: window, top: top, bottom: bottom, reverse: false, coefficients: [] }));
   }
   let (b3, reverse) = bits.read(input, b2, 1)?;
@@ -66,22 +66,22 @@ function filter(input: [u8], reader: bits.Reader, short: bool, resolution: i32, 
 // Read per-window TNS filters with the short and long block bounds.
 // fern-lint: allow cyclomatic-complexity
 pub function read(input: [u8], reader: bits.Reader, grid: tables.Grid, short: bool): Result[(bits.Reader, Filter[]), pcm.AudioError] {
-  if (!tables.valid(grid)) {
+  if !tables.valid(grid) {
     return Err(pcm.Header);
   }
   let (b1, present) = bits.read(input, reader, 1)?;
   reader = b1;
   let filters: Filter[] = [];
-  if (present == 0u32) {
+  if present == 0u32 {
     return Ok((reader, filters));
   }
   let bands = tables.bands(grid, short);
-  let windows = if (short) { 8 } else { 1 };
+  let windows = if short { 8 } else { 1 };
   for window in 0..windows {
-    let (b2, count) = bits.read(input, reader, if (short) { 1 } else { 2 })?;
+    let (b2, count) = bits.read(input, reader, if short { 1 } else { 2 })?;
     reader = b2;
     let resolution = 3;
-    if (count != 0u32) {
+    if count != 0u32 {
       let (b3, value) = bits.read(input, reader, 1)?;
       reader = b3;
       resolution += value as i32;
@@ -99,10 +99,10 @@ pub function read(input: [u8], reader: bits.Reader, grid: tables.Grid, short: bo
 
 function apply_filter(own values: f32[], f: Filter, start: i32, end: i32): f32[] {
   for processed in 0..end - start {
-    let at = if (f.reverse) { end - 1 - processed } else { start + processed };
-    let taps = if (processed < f.coefficients.len()) { processed } else { f.coefficients.len() };
+    let at = if f.reverse { end - 1 - processed } else { start + processed };
+    let taps = if processed < f.coefficients.len() { processed } else { f.coefficients.len() };
     for j in 0..taps {
-      let previous = if (f.reverse) { at + j + 1 } else { at - j - 1 };
+      let previous = if f.reverse { at + j + 1 } else { at - j - 1 };
       values = values.with(at, values[at] - values[previous] * f.coefficients[j]);
     }
   }
@@ -112,19 +112,19 @@ function apply_filter(own values: f32[], f: Filter, start: i32, end: i32): f32[]
 // Check filter spans before each forward or reverse spectral filter.
 // fern-lint: allow cyclomatic-complexity
 pub function apply(own values: f32[], filters: Filter[], grid: tables.Grid, short: bool, max_sfb: i32): Result[f32[], pcm.AudioError] {
-  if (!tables.valid(grid) || values.len() < grid.frame) {
+  if !tables.valid(grid) || values.len() < grid.frame {
     return Err(pcm.Header);
   }
   let bands = tables.bands(grid, short);
   let width = tables.window(grid, true);
-  let limit = if (short) { tables.TNS_SHORT_BANDS[grid.rate] } else { tables.TNS_LONG_BANDS[grid.rate] };
-  limit = if (limit < max_sfb) { limit } else { max_sfb };
+  let limit = if short { tables.TNS_SHORT_BANDS[grid.rate] } else { tables.TNS_LONG_BANDS[grid.rate] };
+  limit = if limit < max_sfb { limit } else { max_sfb };
   for f in filters {
-    if (f.window < 0 || f.window >= (if (short) { 8 } else { 1 }) || f.bottom < 0 || f.top < f.bottom || f.top >= bands.count || limit < 0 || limit >= bands.count) {
+    if f.window < 0 || f.window >= (if short { 8 } else { 1 }) || f.bottom < 0 || f.top < f.bottom || f.top >= bands.count || limit < 0 || limit >= bands.count {
       return Err(pcm.Header);
     }
-    let bottom = if (f.bottom < limit) { f.bottom } else { limit };
-    let top = if (f.top < limit) { f.top } else { limit };
+    let bottom = if f.bottom < limit { f.bottom } else { limit };
+    let top = if f.top < limit { f.top } else { limit };
     let start = f.window * width + tables.BANDS[bands.start + bottom];
     let end = f.window * width + tables.BANDS[bands.start + top];
     values = apply_filter(values, f, start, end);

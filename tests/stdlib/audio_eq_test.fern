@@ -57,7 +57,7 @@ function test_a_peak_on_a_sine(): test.TestOutcome {
   let first: i32[] = [];
   let second: i32[] = [];
   for k in 0..input.len() {
-    if (k < 1777) {
+    if k < 1777 {
       first = first.append(input[k]);
     } else {
       second = second.append(input[k]);

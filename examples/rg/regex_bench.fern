@@ -11,12 +11,12 @@ function count_lines(re: regex.Regex, text: string): i32 {
   let count = 0;
   let start = 0;
   let n = text.len();
-  while (start < n) {
+  while start < n {
     let end = __memchr(text, 10, start);
-    if (end < 0) {
+    if end < 0 {
       end = n;
     }
-    if (re.is_match(slice_unchecked(text, start, end))) {
+    if re.is_match(slice_unchecked(text, start, end)) {
       count += 1;
     }
     start = end + 1;
@@ -26,7 +26,7 @@ function count_lines(re: regex.Regex, text: string): i32 {
 
 function main(): i32 {
   let argv = args();
-  if (argv.len() != 4) {
+  if argv.len() != 4 {
     eprint("usage: regex_bench lines|find PATTERN FILE");
     return 2;
   }
@@ -41,7 +41,7 @@ function main(): i32 {
   let text = unsafe { string_from_bytes_unchecked(bytes) };
   let t0 = clock.monotonic_nanos();
   let count = 0;
-  if (argv[1] == "lines") {
+  if argv[1] == "lines" {
     count = count_lines(re, text);
   } else {
     count = re.count(text);

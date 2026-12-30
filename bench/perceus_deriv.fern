@@ -6,12 +6,12 @@ function main(): i32 {
     let x = deriv.Var("x");
     let e = deriv.powr(x, x);
     let i = 0;
-    while (i < 3) {
+    while i < 3 {
       e = deriv.d("x", e);
       sum += deriv.count(e);
       i += 1;
     }
-    if (deriv.count(e) != 90i64) {
+    if deriv.count(e) != 90i64 {
       return 125;
     }
   }

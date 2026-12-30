@@ -26,7 +26,7 @@ function text_of(name: string): string {
   let Some(e) = archive().find(name) else {
     return "no entry";
   };
-  return match (zip.read(bytes, e)) {
+  return match zip.read(bytes, e) {
     Ok(data) => utf8.from_bytes_lossy(data),
     Err(err) => err.message(),
   };
@@ -44,7 +44,7 @@ function test_read_packed(): test.TestOutcome {
   let Some(e) = archive().find("dir/packed.txt") else {
     return test.fail("no entry");
   };
-  if (e.packed >= e.size) {
+  if e.packed >= e.size {
     return test.fail("the file is not compressed");
   }
   return test.assert_eq(text_of("dir/packed.txt"), want);
@@ -58,7 +58,7 @@ function test_empty_archive(): test.TestOutcome {
 }
 
 function refusal(bytes: [u8]): string {
-  return match (zip.parse(bytes)) {
+  return match zip.parse(bytes) {
     Ok(a) => "ok " + a.entries.len().to_string(),
     Err(e) => e.reason,
   };
@@ -67,7 +67,7 @@ function refusal(bytes: [u8]): string {
 // The offset of the first signature "PK" `c` `d` in `b`.
 function signature_at(b: [u8], c: i32, d: i32): i32 {
   for i in 0..b.len() - 3 {
-    if (b[i] == 80 as u8 && b[i + 1] == 75 as u8 && b[i + 2] as i32 == c && b[i + 3] as i32 == d) {
+    if b[i] == 80 as u8 && b[i + 1] == 75 as u8 && b[i + 2] as i32 == c && b[i + 3] as i32 == d {
       return i;
     }
   }
@@ -97,7 +97,7 @@ function read_refusal(bytes: [u8], name: string): string {
   let Some(e) = archive().find(name) else {
     return "no entry";
   };
-  return match (zip.read(bytes, e)) {
+  return match zip.read(bytes, e) {
     Ok(data) => "ok " + data.len().to_string(),
     Err(err) => err.reason,
   };
@@ -125,7 +125,7 @@ function test_read_refusals(): test.TestOutcome {
   let short = zip.Entry { ...packed, size: 569 };
   let past = zip.Entry { ...packed, header: good.len() - 10 };
   for e in [method, encrypted, long, short, past] {
-    got = got.append(match (zip.read(good, e)) {
+    got = got.append(match zip.read(good, e) {
       Ok(data) => "ok " + data.len().to_string(),
       Err(err) => err.reason,
     });
@@ -152,7 +152,7 @@ function listed(bytes: [u8]): string {
   };
   let got: string[] = [];
   for e in a.entries {
-    got = got.append(e.name + " " + e.method.to_string() + " " + e.flags.to_string() + " " + match (zip.read(bytes, e)) {
+    got = got.append(e.name + " " + e.method.to_string() + " " + e.flags.to_string() + " " + match zip.read(bytes, e) {
       Ok(data) => data.len().to_string() + " " + utf8.from_bytes_lossy(data[0:data.len().min(12)]),
       Err(err) => err.reason,
     });
@@ -178,14 +178,14 @@ function test_write(): test.TestOutcome {
   let Ok(none) = zip.write([]) else {
     return test.fail("the empty archive is not written");
   };
-  if (bytes.len() >= lines.len()) {
+  if bytes.len() >= lines.len() {
     return test.fail("the file is not compressed");
   }
   // The first file is stored, and its bytes start at the offset 38.
-  if (utf8.from_bytes_lossy(bytes[30:58]) != "mimetypeapplication/epub+zip") {
+  if utf8.from_bytes_lossy(bytes[30:58]) != "mimetypeapplication/epub+zip" {
     return test.fail("the first file is not at the start of the archive");
   }
-  if (listed(none) != "" || none.len() != 22) {
+  if listed(none) != "" || none.len() != 22 {
     return test.fail("the empty archive is " + none.len().to_string() + " bytes: " + listed(none));
   }
   return test.assert_eq(listed(bytes), "mimetype 0 0 20 application/; dir/ 0 0 0 ; dir/packed.txt 8 0 3800 line 0 of th; café.txt 0 2048 11 utf-8 name\n; empty 0 0 0 ");
@@ -212,7 +212,7 @@ function test_write_refusals(): test.TestOutcome {
   }
   let got: string[] = [];
   for files in [many, [zip.File { name: "n".repeat(65536), data: [] }]] {
-    got = got.append(match (zip.write(files)) {
+    got = got.append(match zip.write(files) {
       Ok(bytes) => "ok " + bytes.len().to_string(),
       Err(err) => err.reason,
     });

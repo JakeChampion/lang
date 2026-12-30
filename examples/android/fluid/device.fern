@@ -17,7 +17,7 @@ pub function draw_priority(): bool {
 
 // True when the last JNI call threw. It clears the exception.
 function threw(e: jni.Env): bool {
-  if (jni.exception_occurred(e).is_null()) {
+  if jni.exception_occurred(e).is_null() {
     return false;
   }
   jni.exception_clear(e);
@@ -26,7 +26,7 @@ function threw(e: jni.Env): bool {
 
 function drop_all(e: jni.Env, refs: jni.Local[]): () {
   for r in refs {
-    if (!r.is_null()) {
+    if !r.is_null() {
       let dropped: usize = jni.delete_local_ref(e, r);
     }
   }
@@ -44,14 +44,14 @@ function call_static(e: jni.Env, class: jni.Class, name: string, sig: string, ar
 pub function still(ctx: usize): bool {
   let e = android.env(ctx);
   let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
-  if (threw(e) || resolver.is_null()) {
+  if threw(e) || resolver.is_null() {
     return false;
   }
   let class = jni.find_class(e, "android/provider/Settings$Global");
   let name = jni.new_string(e, "animator_duration_scale");
   let value = call_static(e, class.borrow(), "getString", "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;", [resolver.ref, name.ref]);
   let text = "";
-  if (!threw(e)) {
+  if !threw(e) {
     text = jni.string_of(e, value.ref);
   }
   drop_all(e, [value, name, resolver]);
@@ -68,7 +68,7 @@ pub function still(ctx: usize): bool {
 pub function pin(ctx: usize, on: bool): () {
   let e = android.env(ctx);
   let name = "stopLockTask";
-  if (on) {
+  if on {
     name = "startLockTask";
   }
   let done = jni.call_void(e, android.activity_object(ctx), name, "()V", []);

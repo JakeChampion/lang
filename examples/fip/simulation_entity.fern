@@ -12,9 +12,9 @@ pub struct Entity {
 }
 
 pub function initial(index: i32, count: i32, clustered: bool): Entity {
-  let x = if (clustered) { index % 8 } else { index * 73 % 4096 };
-  let y = if (clustered) { index / 8 % 8 } else { index * 151 % 4096 };
-  let target = if (index % 3 != 0) { (index + 1) % count } else { -1 };
+  let x = if clustered { index % 8 } else { index * 73 % 4096 };
+  let y = if clustered { index / 8 % 8 } else { index * 151 % 4096 };
+  let target = if index % 3 != 0 { (index + 1) % count } else { -1 };
   return Entity {
     x: x, y: y, vx: index * 7 % 9 - 4, vy: index * 11 % 9 - 4,
     health: 100, kind: index % 3, target: target,
@@ -25,8 +25,8 @@ pub function initial(index: i32, count: i32, clustered: bool): Entity {
 pub fbip function input_ai(own row: Entity, index: i32, tick: i32, target: i32, target_x: i32, target_y: i32): Entity {
   let vx = 0;
   let vy = 0;
-  if (row.mode != 2) {
-    if (target >= 0) {
+  if row.mode != 2 {
+    if target >= 0 {
       vx = simulation_rules.steer(simulation_rules.delta(target_x, row.x), row.kind);
       vy = simulation_rules.steer(simulation_rules.delta(target_y, row.y), row.kind);
     } else {

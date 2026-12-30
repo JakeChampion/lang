@@ -25,7 +25,7 @@ function valid(a: Arena, id: i32): bool {
 function node(a: Arena, n: Node): Built {
   let i = 0;
   for old in a.nodes {
-    if (old.variable == n.variable && old.low == n.low && old.high == n.high && old.value == n.value) {
+    if old.variable == n.variable && old.low == n.low && old.high == n.high && old.value == n.value {
       return Built { arena: a, id: i };
     }
     i += 1;
@@ -38,22 +38,22 @@ pub function constant(a: Arena, value: i32): Built {
 }
 
 function choice(a: Arena, variable: i32, low: i32, high: i32): Result[Built, BuildError] {
-  if (variable < 0 || !valid(a, low) || !valid(a, high)) {
+  if variable < 0 || !valid(a, low) || !valid(a, high) {
     return failed(a, "invalid guarded node");
   }
-  if (low == high) {
+  if low == high {
     return Ok(Built { arena: a, id: low });
   }
   let l = a.nodes[low];
   let h = a.nodes[high];
-  if (l.variable >= 0 && l.variable <= variable || h.variable >= 0 && h.variable <= variable) {
+  if l.variable >= 0 && l.variable <= variable || h.variable >= 0 && h.variable <= variable {
     return failed(a, "unordered predicate");
   }
   return Ok(node(a, Node { variable: variable, low: low, high: high, value: 0 }));
 }
 
 pub function predicate(a: Arena, variable: i32): Result[Built, BuildError] {
-  if (variable < 0) {
+  if variable < 0 {
     return failed(a, "invalid predicate identity");
   }
   let zero = constant(a, 0);
@@ -62,95 +62,95 @@ pub function predicate(a: Arena, variable: i32): Result[Built, BuildError] {
 }
 
 pub function combine(a: Arena, op: i32, left: i32, right: i32): Result[Built, BuildError] {
-  if (op < 0 || op > 4 || !valid(a, left) || !valid(a, right)) {
+  if op < 0 || op > 4 || !valid(a, left) || !valid(a, right) {
     return failed(a, "invalid guarded operation");
   }
   for m in a.memo {
-    if (m.op == op && m.a == left && m.b == right) {
+    if m.op == op && m.a == left && m.b == right {
       return Ok(Built { arena: a, id: m.result });
     }
   }
   let l = a.nodes[left];
   let r = a.nodes[right];
-  let out: Built = if (l.variable < 0 && r.variable < 0) {
+  let out: Built = if l.variable < 0 && r.variable < 0 {
     let value = 0i64;
-    if (op == 0) {
+    if op == 0 {
       value = l.value as i64 + r.value as i64;
-    } else if (op == 1) {
+    } else if op == 1 {
       value = l.value as i64 - r.value as i64;
-    } else if (op == 2) {
-      if (l.value == r.value) {
+    } else if op == 2 {
+      if l.value == r.value {
         value = 1i64;
       }
-    } else if (op == 3) {
-      if (l.value < r.value) {
+    } else if op == 3 {
+      if l.value < r.value {
         value = 1i64;
       }
     } else {
-      if (l.value != 0 && l.value != 1) {
+      if l.value != 0 && l.value != 1 {
         return failed(a, "non-Boolean guarded mask");
       }
-      if (l.value == 1) {
+      if l.value == 1 {
         value = r.value as i64;
       }
     }
-    if (value < -2147483648i64 || value > 2147483647i64) {
+    if value < -2147483648i64 || value > 2147483647i64 {
       return failed(a, "guarded credit overflow");
     }
     constant(a, value as i32)
   } else {
     let v = l.variable;
-    if (v < 0 || r.variable >= 0 && r.variable < v) {
+    if v < 0 || r.variable >= 0 && r.variable < v {
       v = r.variable;
     }
     let ll = left;
     let lh = left;
     let rl = right;
     let rh = right;
-    if (l.variable == v) {
+    if l.variable == v {
       ll = l.low;
       lh = l.high;
     }
-    if (r.variable == v) {
+    if r.variable == v {
       rl = r.low;
       rh = r.high;
     }
-    let low: Built = match (combine(a, op, ll, rl)) { Ok(value) => value, Err(error) => { return Err(error); } };
-    let high: Built = match (combine(low.arena, op, lh, rh)) { Ok(value) => value, Err(error) => { return Err(error); } };
-    match (choice(high.arena, v, low.id, high.id)) { Ok(value) => value, Err(error) => { return Err(error); } }
+    let low: Built = match combine(a, op, ll, rl) { Ok(value) => value, Err(error) => { return Err(error); } };
+    let high: Built = match combine(low.arena, op, lh, rh) { Ok(value) => value, Err(error) => { return Err(error); } };
+    match choice(high.arena, v, low.id, high.id) { Ok(value) => value, Err(error) => { return Err(error); } }
   };
   let memo = out.arena.memo.append(Memo { op: op, a: left, b: right, result: out.id });
   return Ok(Built { ...out, arena: Arena { ...out.arena, memo: memo } });
 }
 
 pub function select(a: Arena, condition: i32, when_true: i32, when_false: i32): Result[Built, BuildError] {
-  let yes: Built = match (combine(a, 4, condition, when_true)) { Ok(value) => value, Err(error) => { return Err(error); } };
+  let yes: Built = match combine(a, 4, condition, when_true) { Ok(value) => value, Err(error) => { return Err(error); } };
   let one = constant(yes.arena, 1);
-  let negated: Built = match (combine(one.arena, 1, one.id, condition)) { Ok(value) => value, Err(error) => { return Err(error); } };
-  let no: Built = match (combine(negated.arena, 4, negated.id, when_false)) { Ok(value) => value, Err(error) => { return Err(error); } };
+  let negated: Built = match combine(one.arena, 1, one.id, condition) { Ok(value) => value, Err(error) => { return Err(error); } };
+  let no: Built = match combine(negated.arena, 4, negated.id, when_false) { Ok(value) => value, Err(error) => { return Err(error); } };
   return combine(no.arena, 0, yes.id, no.id);
 }
 
 pub function evaluate(a: Arena, id: i32, variables: i32[], values: bool[]): Option[i32] {
-  if (!valid(a, id) || variables.len() != values.len()) {
+  if !valid(a, id) || variables.len() != values.len() {
     return None;
   }
   let i = 0;
   for v in variables {
-    if (v < 0 || util.index_of_i32(variables, v) != i) {
+    if v < 0 || util.index_of_i32(variables, v) != i {
       return None;
     }
     i += 1;
   }
   let at = id;
-  while (a.nodes[at].variable >= 0) {
+  while a.nodes[at].variable >= 0 {
     let n = a.nodes[at];
     let p = util.index_of_i32(variables, n.variable);
-    if (p < 0) {
+    if p < 0 {
       return None;
     }
     at = n.low;
-    if (values[p]) {
+    if values[p] {
       at = n.high;
     }
   }

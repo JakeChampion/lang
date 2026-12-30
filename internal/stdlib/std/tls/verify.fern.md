@@ -156,7 +156,7 @@ impl cmp.Display for VerifyError {}
 <<6 pub function (e: VerifyError) message(): string>>=
 // fern-lint: allow cyclomatic-complexity
 pub function (e: VerifyError) message(): string {
-  match (e) {
+  match e {
     EmptyChain => {
       return "tls verify: the chain is empty";
     },
@@ -277,7 +277,7 @@ pub function roots(ders: u8[][]): Roots {
 }
 
 pub function roots_from_pem(text: string): Result[Roots, VerifyError] {
-  match (pem.certificates(text)) {
+  match pem.certificates(text) {
     Ok(ders) => {
       return Ok(roots(ders));
     },
@@ -304,10 +304,10 @@ const ANDROID_ROOT_DIRS: string[] = ["/apex/com.android.conscrypt/cacerts", "/sy
 ```fern
 <<10 pub function roots_from_file(path: string): Result[Roots, VerifyError]>>=
 pub function roots_from_file(path: string): Result[Roots, VerifyError] {
-  match (read_file(path)) {
+  match read_file(path) {
     Ok(text) => {
       let r = roots_from_pem(text)?;
-      if (r.certs.len() > 0) {
+      if r.certs.len() > 0 {
         return Ok(r);
       }
     },
@@ -320,7 +320,7 @@ pub function system_roots(): Option[Roots] {
   let paths = BUNDLES;
   if let Some(p) = env("SSL_CERT_FILE") {
     paths = [p];
-  } else if (target_os() == "android") {
+  } else if target_os() == "android" {
     return android_roots();
   }
   for p in paths {
@@ -340,7 +340,7 @@ function android_roots(): Option[Roots] {
   let removed = "/data/misc/user/" + user.to_string() + "/cacerts-removed";
   for dir in ANDROID_ROOT_DIRS {
     if let Ok(system) = roots_from_dir(dir) {
-      return match (__without_removed(system, removed)) {
+      return match __without_removed(system, removed) {
         Ok(r) => Some(r),
         Err(_) => None,
       };
@@ -362,7 +362,7 @@ pub function roots_from_dir(dir: string): Result[Roots, VerifyError] {
       }
     }
   }
-  if (ders.len() == 0) {
+  if ders.len() == 0 {
     return Err(RootsUnreadable(dir));
   }
   return Ok(roots(ders));
@@ -378,7 +378,7 @@ pub function roots_from_dir_excluding(dir: string, removed: string): Result[Root
 }
 
 function __without_removed(system: Roots, removed: string): Result[Roots, VerifyError] {
-  let names = match (read_dir(removed)) {
+  let names = match read_dir(removed) {
     Ok(names) => names,
     Err(NotFound(_)) => {
       return Ok(system);
@@ -393,31 +393,31 @@ function __without_removed(system: Roots, removed: string): Result[Roots, Verify
     let Ok(data) = read_file_bytes(path) else {
       return Err(RemovedRootUnreadable(path));
     };
-    if (data.len() > 0 && data[0] == 0x30u8) {
+    if data.len() > 0 && data[0] == 0x30u8 {
       excluded = excluded.append(data);
       continue;
     }
     let Ok(certs) = pem.certificates(utf8.from_bytes_lossy(data)) else {
       return Err(RemovedRootUnreadable(path));
     };
-    if (certs.len() == 0) {
+    if certs.len() == 0 {
       return Err(RemovedRootUnreadable(path));
     }
     excluded = excluded.concat(certs);
   }
-  if (excluded.len() == 0) {
+  if excluded.len() == 0 {
     return Ok(system);
   }
   let kept = no_roots();
   for i in 0..system.certs.len() {
     let disabled = false;
     for der in excluded {
-      if (__same_bytes(system.certs[i].raw, der)) {
+      if __same_bytes(system.certs[i].raw, der) {
         disabled = true;
         break;
       }
     }
-    if (!disabled) {
+    if !disabled {
       kept = Roots { ...kept, certs: kept.certs.append(system.certs[i]), distrust_after: kept.distrust_after.append(system.distrust_after[i]) };
     }
   }
@@ -439,7 +439,7 @@ function __signed_by(c: x509.Certificate, issuer: x509.Certificate): Result[bool
 ```fern
 <<12 pub function signature_ok(key: x509.PublicKey, alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[bool, ...>>=
 pub function signature_ok(key: x509.PublicKey, alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[bool, VerifyError] {
-  match (key) {
+  match key {
     x509.RsaKey(n, e) => {
       return __rsa(n, e, alg, msg, sig);
     },
@@ -447,8 +447,8 @@ pub function signature_ok(key: x509.PublicKey, alg: x509.Algorithm, msg: [u8], s
       return __ecdsa(curve, point, alg, msg, sig);
     },
     x509.Ed25519Key(k) => {
-      if (x509.algorithm_name(alg) == "ed25519") {
-        match (ed25519.public_key(k)) {
+      if x509.algorithm_name(alg) == "ed25519" {
+        match ed25519.public_key(k) {
           Ok(pk) => {
             return Ok(pk.verify(msg, sig));
           },
@@ -471,7 +471,7 @@ pub function signature_ok(key: x509.PublicKey, alg: x509.Algorithm, msg: [u8], s
 ```fern
 <<13 function __rsa(n: u8[], e: u8[], alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[bool, VerifyError]>>=
 function __rsa(n: u8[], e: u8[], alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[bool, VerifyError] {
-  match (rsa.public_key(n, e)) {
+  match rsa.public_key(n, e) {
     Ok(k) => {
       return __rsa_check(k, alg, msg, sig);
     },
@@ -486,11 +486,11 @@ function __rsa_check(key: rsa.PublicKey, alg: x509.Algorithm, msg: [u8], sig: [u
   let hashes = ["sha256", "sha384", "sha512"];
   let hs = [sha2.Sha256, sha2.Sha384, sha2.Sha512];
   let i = 0;
-  while (i < 3) {
-    if (name == "rsa_pkcs1_" + hashes[i]) {
+  while i < 3 {
+    if name == "rsa_pkcs1_" + hashes[i] {
       return Ok(key.verify_pkcs1v15(hs[i], msg, sig));
     }
-    if (name == "rsa_pss_" + hashes[i]) {
+    if name == "rsa_pss_" + hashes[i] {
       return Ok(key.verify_pss(hs[i], msg, sig));
     }
     i += 1;
@@ -499,9 +499,9 @@ function __rsa_check(key: rsa.PublicKey, alg: x509.Algorithm, msg: [u8], sig: [u
 }
 
 function __scheme_curve(key: x509.PublicKey, scheme: i32): bool {
-  match (key) {
+  match key {
     x509.EcKey(curve, _) => {
-      match (curve) {
+      match curve {
         ecdsa.P256 => {
           return scheme == 0x0403;
         },
@@ -517,14 +517,14 @@ function __scheme_curve(key: x509.PublicKey, scheme: i32): bool {
 }
 
 function __ecdsa(curve: ecdsa.Curve, point: u8[], alg: x509.Algorithm, msg: [u8], sig: [u8]): Result[bool, VerifyError] {
-  match (ecdsa.public_key(curve, point)) {
+  match ecdsa.public_key(curve, point) {
     Ok(k) => {
       let name = x509.algorithm_name(alg);
       let hashes = ["sha256", "sha384", "sha512"];
       let hs = [sha2.Sha256, sha2.Sha384, sha2.Sha512];
       let i = 0;
-      while (i < 3) {
-        if (name == "ecdsa_" + hashes[i]) {
+      while i < 3 {
+        if name == "ecdsa_" + hashes[i] {
           return Ok(k.verify(hs[i], msg, sig));
         }
         i += 1;
@@ -543,7 +543,7 @@ function __ecdsa(curve: ecdsa.Curve, point: u8[], alg: x509.Algorithm, msg: [u8]
 ```fern
 <<14 pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool>>=
 pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool {
-  match (cert.key) {
+  match cert.key {
     x509.EcKey(curve, _) => {
       return __scheme_curve(cert.key, scheme);
     },
@@ -560,25 +560,25 @@ pub function scheme_fits(cert: x509.Certificate, scheme: i32): bool {
 }
 
 pub function signed(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]): bool {
-  if (!scheme_fits(cert, scheme)) {
+  if !scheme_fits(cert, scheme) {
     return false;
   }
   let alg = x509.OtherAlgorithm("");
-  if (scheme == 0x0403 || scheme == 0x0503) {
+  if scheme == 0x0403 || scheme == 0x0503 {
     alg = x509.EcdsaSha256;
-    if (scheme == 0x0503) {
+    if scheme == 0x0503 {
       alg = x509.EcdsaSha384;
     }
-  } else if (scheme == 0x0804) {
+  } else if scheme == 0x0804 {
     alg = x509.RsaPssSha256;
-  } else if (scheme == 0x0805) {
+  } else if scheme == 0x0805 {
     alg = x509.RsaPssSha384;
-  } else if (scheme == 0x0806) {
+  } else if scheme == 0x0806 {
     alg = x509.RsaPssSha512;
-  } else if (scheme == 0x0807) {
+  } else if scheme == 0x0807 {
     alg = x509.Ed25519;
   }
-  match (signature_ok(cert.key, alg, data, sig)) {
+  match signature_ok(cert.key, alg, data, sig) {
     Ok(ok) => {
       return ok;
     },
@@ -594,37 +594,37 @@ pub function signed(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]):
 // fern-lint: allow cyclomatic-complexity
 pub function signed12(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]): bool {
   let alg = x509.OtherAlgorithm("");
-  match (cert.key) {
+  match cert.key {
     x509.RsaKey(_, _) => {
-      if (scheme == 0x0401) {
+      if scheme == 0x0401 {
         alg = x509.RsaPkcs1Sha256;
-      } else if (scheme == 0x0501) {
+      } else if scheme == 0x0501 {
         alg = x509.RsaPkcs1Sha384;
-      } else if (scheme == 0x0601) {
+      } else if scheme == 0x0601 {
         alg = x509.RsaPkcs1Sha512;
-      } else if (scheme == 0x0804) {
+      } else if scheme == 0x0804 {
         alg = x509.RsaPssSha256;
-      } else if (scheme == 0x0805) {
+      } else if scheme == 0x0805 {
         alg = x509.RsaPssSha384;
-      } else if (scheme == 0x0806) {
+      } else if scheme == 0x0806 {
         alg = x509.RsaPssSha512;
       } else {
         return false;
       }
     },
     x509.EcKey(_, _) => {
-      if (scheme == 0x0403) {
+      if scheme == 0x0403 {
         alg = x509.EcdsaSha256;
-      } else if (scheme == 0x0503) {
+      } else if scheme == 0x0503 {
         alg = x509.EcdsaSha384;
-      } else if (scheme == 0x0603) {
+      } else if scheme == 0x0603 {
         alg = x509.EcdsaSha512;
       } else {
         return false;
       }
     },
     x509.Ed25519Key(_) => {
-      if (scheme != 0x0807) {
+      if scheme != 0x0807 {
         return false;
       }
       alg = x509.Ed25519;
@@ -633,7 +633,7 @@ pub function signed12(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]
       return false;
     }
   }
-  match (signature_ok(cert.key, alg, data, sig)) {
+  match signature_ok(cert.key, alg, data, sig) {
     Ok(ok) => {
       return ok;
     },
@@ -649,13 +649,13 @@ pub function signed12(cert: x509.Certificate, scheme: i32, data: [u8], sig: [u8]
 ```fern
 <<15 function __usable(c: x509.Certificate, at: i32, now: i64): Result[bool, VerifyError]>>=
 function __usable(c: x509.Certificate, at: i32, now: i64): Result[bool, VerifyError] {
-  if (now < c.not_before) {
+  if now < c.not_before {
     return Err(NotYetValid(at));
   }
-  if (now > c.not_after) {
+  if now > c.not_after {
     return Err(Expired(at));
   }
-  if (c.unknown_critical.len() > 0) {
+  if c.unknown_critical.len() > 0 {
     return Err(UnknownCritical(at, c.unknown_critical[0]));
   }
   return Ok(true);
@@ -663,13 +663,13 @@ function __usable(c: x509.Certificate, at: i32, now: i64): Result[bool, VerifyEr
 
 function __issuer_ok(c: x509.Certificate, at: i32, now: i64): Result[bool, VerifyError] {
   __usable(c, at, now)?;
-  if (!c.ca) {
+  if !c.ca {
     return Err(NotACa(at));
   }
-  if (c.key_usage >= 0 && (c.key_usage & x509.KU_KEY_CERT_SIGN) == 0) {
+  if c.key_usage >= 0 && (c.key_usage & x509.KU_KEY_CERT_SIGN) == 0 {
     return Err(KeyUsage(at));
   }
-  if (c.path_len >= 0 && at - 1 > c.path_len) {
+  if c.path_len >= 0 && at - 1 > c.path_len {
     return Err(PathTooLong(at));
   }
   return Ok(true);
@@ -688,37 +688,37 @@ struct Search { found: bool, err: VerifyError, checks: i32 }
 ```fern
 <<17 function __extend(below: x509.Certificate[], at: i32, inter: x509.Certificate[], roots: Roots, now: i64, se...>>=
 function __extend(below: x509.Certificate[], at: i32, inter: x509.Certificate[], roots: Roots, now: i64, server: bool, s: Search): Search {
-  if (at >= MAX_PATH) {
+  if at >= MAX_PATH {
     return Search { found: false, err: PathTooLong(at), checks: s.checks };
   }
   let i = 0;
-  while (i < roots.certs.len()) {
+  while i < roots.certs.len() {
     let r = __try(below, roots.certs[i], at, now, s);
-    if (r.found && !(server && __distrusted(roots, i, below[0]))) {
+    if r.found && !(server && __distrusted(roots, i, below[0])) {
       return r;
     }
     s = Search { found: false, err: r.err, checks: r.checks };
-    if (r.found) {
+    if r.found {
       s = Search { found: false, err: Distrusted(at), checks: r.checks };
     }
     i += 1;
   }
   i = 0;
-  while (i < inter.len()) {
-    if (s.checks >= MAX_CHECKS) {
+  while i < inter.len() {
+    if s.checks >= MAX_CHECKS {
       return Search { found: false, err: SearchLimit, checks: s.checks };
     }
-    if (__in_path(below, inter[i])) {
+    if __in_path(below, inter[i]) {
       i += 1;
       continue;
     }
     let r = __try(below, inter[i], at, now, s);
-    if (r.found && !__purpose_ok(inter[i], server)) {
+    if r.found && !__purpose_ok(inter[i], server) {
       r = Search { found: false, err: __wrong_purpose(server), checks: r.checks };
     }
-    if (r.found) {
+    if r.found {
       let up = __extend(below.append(inter[i]), at + 1, inter, roots, now, server, Search { found: false, err: r.err, checks: r.checks });
-      if (up.found) {
+      if up.found {
         return up;
       }
       r = up;
@@ -732,17 +732,17 @@ function __extend(below: x509.Certificate[], at: i32, inter: x509.Certificate[],
 // An intermediate that limits its extended key usage limits the certificates
 // below it. RFC 5280 does not say this. The verifiers of the Web PKI do.
 function __purpose_ok(c: x509.Certificate, server: bool): bool {
-  if (!c.has_ext_key_usage || __has(c.ext_key_usage, x509.EKU_ANY)) {
+  if !c.has_ext_key_usage || __has(c.ext_key_usage, x509.EKU_ANY) {
     return true;
   }
-  if (server) {
+  if server {
     return __has(c.ext_key_usage, x509.EKU_SERVER_AUTH);
   }
   return __has(c.ext_key_usage, x509.EKU_CLIENT_AUTH);
 }
 
 function __wrong_purpose(server: bool): VerifyError {
-  if (server) {
+  if server {
     return NotForServers;
   }
   return NotForClients;
@@ -752,7 +752,7 @@ function __wrong_purpose(server: bool): VerifyError {
 // nothing to it.
 function __in_path(below: x509.Certificate[], candidate: x509.Certificate): bool {
   for b in below {
-    if (__same_bytes(b.subject.raw, candidate.subject.raw) && __same_bytes(b.spki, candidate.spki)) {
+    if __same_bytes(b.subject.raw, candidate.subject.raw) && __same_bytes(b.spki, candidate.spki) {
       return true;
     }
   }
@@ -764,7 +764,7 @@ function __in_path(below: x509.Certificate[], candidate: x509.Certificate): bool
 function __weak_key(c: x509.Certificate): bool {
   if let x509.RsaKey(n, _) = c.key {
     let lead = 0;
-    while (lead < n.len() && n[lead] == 0 as u8) {
+    while lead < n.len() && n[lead] == 0 as u8 {
       lead += 1;
     }
     return n.len() - lead < 256;
@@ -779,18 +779,18 @@ function __distrusted(roots: Roots, i: i32, leaf: x509.Certificate): bool {
 
 function __try(below: x509.Certificate[], candidate: x509.Certificate, at: i32, now: i64, s: Search): Search {
   let c = below[below.len() - 1];
-  if (!__same_bytes(candidate.subject.raw, c.issuer.raw)) {
+  if !__same_bytes(candidate.subject.raw, c.issuer.raw) {
     return s;
   }
-  if (denied_key(candidate)) {
+  if denied_key(candidate) {
     return Search { found: false, err: DeniedKey(at), checks: s.checks };
   }
-  if (__weak_key(candidate)) {
+  if __weak_key(candidate) {
     return Search { found: false, err: WeakKey(at), checks: s.checks };
   }
-  match (__issuer_ok(candidate, at, now)) {
+  match __issuer_ok(candidate, at, now) {
     Ok(ok) => {
-      if (!__constraints_ok(candidate, below)) {
+      if !__constraints_ok(candidate, below) {
         return Search { found: false, err: NameConstraint(at), checks: s.checks };
       }
     },
@@ -798,9 +798,9 @@ function __try(below: x509.Certificate[], candidate: x509.Certificate, at: i32, 
       return Search { found: false, err: e, checks: s.checks };
     }
   }
-  match (__signed_by(c, candidate)) {
+  match __signed_by(c, candidate) {
     Ok(ok) => {
-      if (ok) {
+      if ok {
         return Search { found: true, err: s.err, checks: s.checks + 1 };
       }
       return Search { found: false, err: BadSignature(at - 1), checks: s.checks + 1 };
@@ -814,12 +814,12 @@ function __try(below: x509.Certificate[], candidate: x509.Certificate, at: i32, 
 function __constraints_ok(ca: x509.Certificate, below: x509.Certificate[]): bool {
   for b in below {
     for d in b.dns_names {
-      if (ca.permitted_dns.len() > 0 && !__dns_within_any(d, ca.permitted_dns) || __dns_within_any(d, ca.excluded_dns) || __wildcard_reaches(d, ca.excluded_dns)) {
+      if ca.permitted_dns.len() > 0 && !__dns_within_any(d, ca.permitted_dns) || __dns_within_any(d, ca.excluded_dns) || __wildcard_reaches(d, ca.excluded_dns) {
         return false;
       }
     }
     for ip in b.ip_addresses {
-      if (ca.permitted_ip.len() > 0 && !__ip_within_any(ip, ca.permitted_ip) || __ip_within_any(ip, ca.excluded_ip)) {
+      if ca.permitted_ip.len() > 0 && !__ip_within_any(ip, ca.permitted_ip) || __ip_within_any(ip, ca.excluded_ip) {
         return false;
       }
     }
@@ -830,10 +830,10 @@ function __constraints_ok(ca: x509.Certificate, below: x509.Certificate[]): bool
 // A wildcard name matches each name one label below its base, so it reaches
 // an excluded subtree that lies below that base.
 function __wildcard_reaches(name: string, subtrees: string[]): bool {
-  match (__normal(name).strip_prefix("*")) {
+  match __normal(name).strip_prefix("*") {
     Some(below) => {
       for t in subtrees {
-        if (below.starts_with(".") && __normal(t).ends_with(below)) {
+        if below.starts_with(".") && __normal(t).ends_with(below) {
           return true;
         }
       }
@@ -849,7 +849,7 @@ function __dns_within_any(name: string, subtrees: string[]): bool {
   let n = __normal(name);
   for t in subtrees {
     let c = __normal(t);
-    if (c.len() == 0 || n == c && !c.starts_with(".") || n.ends_with(c) && c.starts_with(".") || n.ends_with("." + c)) {
+    if c.len() == 0 || n == c && !c.starts_with(".") || n.ends_with(c) && c.starts_with(".") || n.ends_with("." + c) {
       return true;
     }
   }
@@ -858,7 +858,7 @@ function __dns_within_any(name: string, subtrees: string[]): bool {
 
 function __ip_within_any(ip: u8[], subtrees: u8[][]): bool {
   for t in subtrees {
-    if (t.len() == 2 * ip.len() && __masked_equal(ip, t)) {
+    if t.len() == 2 * ip.len() && __masked_equal(ip, t) {
       return true;
     }
   }
@@ -868,8 +868,8 @@ function __ip_within_any(ip: u8[], subtrees: u8[][]): bool {
 function __masked_equal(ip: u8[], t: u8[]): bool {
   let n = ip.len();
   let i = 0;
-  while (i < n) {
-    if ((ip[i] & t[n + i]) != (t[i] & t[n + i])) {
+  while i < n {
+    if (ip[i] & t[n + i]) != (t[i] & t[n + i]) {
       return false;
     }
     i += 1;
@@ -878,12 +878,12 @@ function __masked_equal(ip: u8[], t: u8[]): bool {
 }
 
 function __same_bytes(a: u8[], b: u8[]): bool {
-  if (a.len() != b.len()) {
+  if a.len() != b.len() {
     return false;
   }
   let i = 0;
-  while (i < a.len()) {
-    if (a[i] != b[i]) {
+  while i < a.len() {
+    if a[i] != b[i] {
       return false;
     }
     i += 1;
@@ -898,10 +898,10 @@ function __same_bytes(a: u8[], b: u8[]): bool {
 <<18 function __leaf_ok(leaf: x509.Certificate, name: string, now: i64): Result[bool, VerifyError]>>=
 function __leaf_ok(leaf: x509.Certificate, name: string, now: i64): Result[bool, VerifyError] {
   __signing_leaf(leaf, now)?;
-  if (leaf.has_ext_key_usage && !__has(leaf.ext_key_usage, x509.EKU_SERVER_AUTH) && !__has(leaf.ext_key_usage, x509.EKU_ANY)) {
+  if leaf.has_ext_key_usage && !__has(leaf.ext_key_usage, x509.EKU_SERVER_AUTH) && !__has(leaf.ext_key_usage, x509.EKU_ANY) {
     return Err(NotForServers);
   }
-  if (!matches_name(leaf, name)) {
+  if !matches_name(leaf, name) {
     return Err(NameMismatch(name));
   }
   return Ok(true);
@@ -909,7 +909,7 @@ function __leaf_ok(leaf: x509.Certificate, name: string, now: i64): Result[bool,
 
 function __signing_leaf(leaf: x509.Certificate, now: i64): Result[bool, VerifyError] {
   __usable(leaf, 0, now)?;
-  if (leaf.key_usage >= 0 && (leaf.key_usage & x509.KU_DIGITAL_SIGNATURE) == 0) {
+  if leaf.key_usage >= 0 && (leaf.key_usage & x509.KU_DIGITAL_SIGNATURE) == 0 {
     return Err(KeyUsage(0));
   }
   return Ok(true);
@@ -917,7 +917,7 @@ function __signing_leaf(leaf: x509.Certificate, now: i64): Result[bool, VerifyEr
 
 function __has(v: string[], x: string): bool {
   for s in v {
-    if (s == x) {
+    if s == x {
       return true;
     }
   }
@@ -940,13 +940,13 @@ pub function server(chain: u8[][], roots: Roots, name: string, now: time.Timesta
 
 // The leaf of `chain` when its SHA-256 fingerprint is one of `pins`.
 function __pinned_leaf(chain: u8[][], pins: u8[][]): Result[x509.Certificate, VerifyError] {
-  if (chain.len() == 0) {
+  if chain.len() == 0 {
     return Err(EmptyChain);
   }
   let fingerprint = crypto.sha256(chain[0]);
   for pin in pins {
-    if (__same_bytes(pin, fingerprint)) {
-      match (x509.parse(chain[0])) {
+    if __same_bytes(pin, fingerprint) {
+      match x509.parse(chain[0]) {
         Ok(leaf) => {
           return Ok(leaf);
         },
@@ -965,7 +965,7 @@ pub function client(chain: u8[][], roots: Roots, now: time.Timestamp): Result[x5
   }
   let certs = __parsed(chain)?;
   __signing_leaf(certs[0], now.sec)?;
-  if (certs[0].has_ext_key_usage && !__has(certs[0].ext_key_usage, x509.EKU_CLIENT_AUTH) && !__has(certs[0].ext_key_usage, x509.EKU_ANY)) {
+  if certs[0].has_ext_key_usage && !__has(certs[0].ext_key_usage, x509.EKU_CLIENT_AUTH) && !__has(certs[0].ext_key_usage, x509.EKU_ANY) {
     return Err(NotForClients);
   }
   return __rooted(certs, roots, now.sec, false);
@@ -977,13 +977,13 @@ pub function client(chain: u8[][], roots: Roots, now: time.Timestamp): Result[x5
 ```fern
 <<20 function __parsed(chain: u8[][]): Result[x509.Certificate[], VerifyError]>>=
 function __parsed(chain: u8[][]): Result[x509.Certificate[], VerifyError] {
-  if (chain.len() == 0) {
+  if chain.len() == 0 {
     return Err(EmptyChain);
   }
   let certs: x509.Certificate[] = [];
   let i = 0;
-  while (i < chain.len()) {
-    match (x509.parse(chain[i])) {
+  while i < chain.len() {
+    match x509.parse(chain[i]) {
       Ok(c) => {
         certs = certs.append(c);
       },
@@ -993,10 +993,10 @@ function __parsed(chain: u8[][]): Result[x509.Certificate[], VerifyError] {
     }
     i += 1;
   }
-  if (denied_key(certs[0])) {
+  if denied_key(certs[0]) {
     return Err(DeniedKey(0));
   }
-  if (__weak_key(certs[0])) {
+  if __weak_key(certs[0]) {
     return Err(WeakKey(0));
   }
   return Ok(certs);
@@ -1010,7 +1010,7 @@ function __parsed(chain: u8[][]): Result[x509.Certificate[], VerifyError] {
 pub function denied_key(c: x509.Certificate): bool {
   let h = hex.encode(crypto.sha256_new().update(c.spki).finish());
   for d in DENIED_SPKI {
-    if (h == d) {
+    if h == d {
       return true;
     }
   }
@@ -1025,7 +1025,7 @@ pub function denied_key(c: x509.Certificate): bool {
 function __rooted(certs: x509.Certificate[], roots: Roots, now: i64, server: bool): Result[x509.Certificate, VerifyError] {
   let leaf = certs[0];
   let s = __extend([leaf], 1, certs.drop(1), roots, now, server, Search { found: false, err: UnknownIssuer, checks: 0 });
-  if (!s.found) {
+  if !s.found {
     return Err(s.err);
   }
   return Ok(leaf);
@@ -1037,18 +1037,18 @@ function __rooted(certs: x509.Certificate[], roots: Roots, now: i64, server: boo
 ```fern
 <<23 pub function matches_name(c: x509.Certificate, name: string): bool>>=
 pub function matches_name(c: x509.Certificate, name: string): bool {
-  match (net.ip_parse(name)) {
+  match net.ip_parse(name) {
     Ok(ip) => {
       let want = ip.bytes();
       for got in c.ip_addresses {
-        if (__same_bytes(got, want)) {
+        if __same_bytes(got, want) {
           return true;
         }
       }
       return false;
     },
     Err(_) => {
-      if (name.contains("*")) {
+      if name.contains("*") {
         return false;
       }
       return __dns_match(c.dns_names, __normal(name));
@@ -1063,7 +1063,7 @@ pub function matches_name(c: x509.Certificate, name: string): bool {
 <<24 function __normal(name: string): string>>=
 function __normal(name: string): string {
   let n = name.to_ascii_lower();
-  match (n.strip_suffix(".")) {
+  match n.strip_suffix(".") {
     Some(s) => {
       return s;
     },
@@ -1074,16 +1074,16 @@ function __normal(name: string): string {
 }
 
 function __dns_match(patterns: string[], name: string): bool {
-  if (name.len() == 0) {
+  if name.len() == 0 {
     return false;
   }
   for p in patterns {
     let pat = __normal(p);
-    if (pat == name) {
+    if pat == name {
       return true;
     }
     if let Some(rest) = pat.strip_prefix("*.") {
-      if (__wild(rest, name)) {
+      if __wild(rest, name) {
         return true;
       }
     }
@@ -1092,7 +1092,7 @@ function __dns_match(patterns: string[], name: string): bool {
 }
 
 function __wild(rest: string, name: string): bool {
-  match (name.strip_suffix("." + rest)) {
+  match name.strip_suffix("." + rest) {
     Some(label) => {
       return label.len() > 0 && !label.contains(".") && rest.contains(".");
     },

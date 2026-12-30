@@ -3,7 +3,7 @@ import "opus_file_check";
 import "opus_file_vectors";
 
 function reference(): test.TestOutcome {
-  let ref = match (opus_file_check.reference(opus_file_vectors.SMOKE)) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
+  let ref = match opus_file_check.reference(opus_file_vectors.SMOKE) { Ok(value) => value, Err(_) => { return test.fail("reference data"); } };
   return opus_file_check.check_case(ref, true);
 }
 
