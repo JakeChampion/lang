@@ -174,6 +174,13 @@ func TestAndroidPaperGPU(t *testing.T) {
 	runGLCheck(t, "examples/android/paper/gpu_test.fern", "11111")
 }
 
+// The GPU of Fern GB draws the page of the game in each look of the
+// display, and a picture with other colours in the same textures, as the
+// CPU draws them.
+func TestAndroidGbGPU(t *testing.T) {
+	runGLCheck(t, "examples/android/gb/gpu_test.fern", "1111")
+}
+
 // The painter of std/android/ui draws a page of elements, the page with
 // its list scrolled, the page in the dark theme, and a page at half alpha
 // over another, as the CPU draws them. A frame that stays the same draws
