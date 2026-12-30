@@ -8,7 +8,7 @@ import "opus_silk_gain_vectors";
 import "opus_silk_nlsf_quant_vectors";
 import "opus_silk_process_nlsf_vectors";
 
-function equal(a: [i32], b: [i32]): boolean {
+function equal(a: [i32], b: [i32]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -158,14 +158,14 @@ function invalid_reconstruction(): test.TestOutcome {
   return test.assert_true(state_error && gain_error && lpc_error && pitch_error);
 }
 
-function same_indices(a: entropy.Indices, b: entropy.Indices): boolean {
+function same_indices(a: entropy.Indices, b: entropy.Indices): bool {
   return a.signal == b.signal && a.high_offset == b.high_offset && equal(a.gains, b.gains)
     && a.lsf_first == b.lsf_first && equal(a.lsf, b.lsf) && a.interpolation == b.interpolation
     && a.lag == b.lag && a.contour == b.contour && a.periodicity == b.periodicity
     && equal(a.ltp, b.ltp) && a.ltp_scale == b.ltp_scale && a.seed == b.seed && equal(a.pulses, b.pulses);
 }
 
-function libopus_indices(): Result[(boolean, entropy.Indices), pcm.AudioError] {
+function libopus_indices(): Result[(bool, entropy.Indices), pcm.AudioError] {
   let decoder = range.decoder(opus_silk_frame_vectors.LIBOPUS_PACKET);
   let (a, active) = decoder.bit_logp(1);
   let (b, _) = a.bit_logp(1);
@@ -312,7 +312,7 @@ function invalid_indices(): test.TestOutcome {
 }
 
 // Each case of the gain vectors holds 4 + 3 * count values.
-function gain_case(v: [i32], at: i32): (i32, boolean, i32, [i32], [i32], i32, [i32]) {
+function gain_case(v: [i32], at: i32): (i32, bool, i32, [i32], [i32], i32, [i32]) {
   let count = v[at];
   let gains = v[at + 3:at + 3 + count];
   let indices = v[at + 3 + count:at + 3 + 2 * count];
@@ -368,7 +368,7 @@ function quantized_gains_decode(): test.TestOutcome {
 }
 
 // Each case of the NLSF quantizer vectors holds 6 + 5 * order values.
-struct LsfCase { order: i32, voiced: boolean, survivors: i32, mu: i32, lsf: [i32], laroia: [i32], weights: [i32], first: i32, indices: [i32], quantized: [i32], distortion: i32 }
+struct LsfCase { order: i32, voiced: bool, survivors: i32, mu: i32, lsf: [i32], laroia: [i32], weights: [i32], first: i32, indices: [i32], quantized: [i32], distortion: i32 }
 
 function lsf_case(v: [i32], at: i32): LsfCase {
   let d = v[at];
@@ -410,7 +410,7 @@ function libopus_lsf_quantizer(): test.TestOutcome {
 }
 
 // The frame of `x` codes and decodes to `x`, and its NLSFs are `lsf`.
-function decodes_to(x: entropy.Indices, lsf: [i32]): boolean {
+function decodes_to(x: entropy.Indices, lsf: [i32]): bool {
   let Ok(e) = encode_frame(x, 400) else {
     return false;
   };
@@ -451,7 +451,7 @@ function quantized_lsf_decode(): test.TestOutcome {
   return test.assert_eq(checked, 48);
 }
 
-function refused(r: Result[entropy.LsfChoice, pcm.AudioError]): boolean {
+function refused(r: Result[entropy.LsfChoice, pcm.AudioError]): bool {
   return match (r) { Err(pcm.Header) => true, _ => false };
 }
 
@@ -469,7 +469,7 @@ function invalid_lsf_quantizer(): test.TestOutcome {
 }
 
 // Each case of the NLSF processing vectors holds 7 + 6 * order values.
-struct ProcessCase { order: i32, voiced: boolean, activity: i32, subframes: i32, survivors: i32, interpolation: i32, previous: [i32], lsf: [i32], first: i32, indices: [i32], quantized: [i32], first_lpc: [i32], lpc: [i32] }
+struct ProcessCase { order: i32, voiced: bool, activity: i32, subframes: i32, survivors: i32, interpolation: i32, previous: [i32], lsf: [i32], first: i32, indices: [i32], quantized: [i32], first_lpc: [i32], lpc: [i32] }
 
 function process_case(v: [i32], at: i32): ProcessCase {
   let d = v[at];
@@ -548,7 +548,7 @@ function processed_lsf_decode(): test.TestOutcome {
   return test.assert_true(checked > 30);
 }
 
-function refused_frame(r: Result[entropy.LsfFrame, pcm.AudioError]): boolean {
+function refused_frame(r: Result[entropy.LsfFrame, pcm.AudioError]): bool {
   return match (r) { Err(pcm.Header) => true, _ => false };
 }
 

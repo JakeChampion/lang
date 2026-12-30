@@ -174,7 +174,7 @@ function device(): player.Device {
     grant: (): void => {},
     roots: ["music"],
     names: (at: string): string[] => names_in(at),
-    is_dir: (path: string): boolean => names_in(path).len() > 0,
+    is_dir: (path: string): bool => names_in(path).len() > 0,
     demo: (): string[] => [],
     now: (): i64 => 0i64,
     dirs: (at: string): string[] => dirs_of(at),
@@ -184,11 +184,11 @@ function device(): player.Device {
     keep_lists: (text: string): void => {},
     keep_prefs: (text: string): void => {},
     keep_place: (text: string): void => {},
-    write_bytes: (path: string, bytes: u8[]): boolean => path.starts_with("music/") && tags.read(bytes).title == "Fern Morning",
-    ask_write: (path: string): boolean => false,
+    write_bytes: (path: string, bytes: u8[]): bool => path.starts_with("music/") && tags.read(bytes).title == "Fern Morning",
+    ask_write: (path: string): bool => false,
     to_back: (): void => {},
     asked: (): tune.Msg[] => [],
-    write_text: (path: string, text: string): boolean => path.starts_with("music/") && text.starts_with("#EXTM3U\nFern/First Light/02 Slow Water.wav\n"),
+    write_text: (path: string, text: string): bool => path.starts_with("music/") && text.starts_with("#EXTM3U\nFern/First Light/02 Slow Water.wav\n"),
     kept: (name: string): u8[] => [],
     put: (name: string, bytes: u8[]): void => {},
     show: (now: tune.Now): void => {},
@@ -238,7 +238,7 @@ function saved(s: sim.Sim[player.Player, tune.Msg], name: string): void {
   }
 }
 
-function near(got: i64, want: i64, by: i64): boolean {
+function near(got: i64, want: i64, by: i64): bool {
   return got >= want - by && got <= want + by;
 }
 
@@ -356,7 +356,7 @@ function test_back_closes_the_track_then_the_app(): test.TestOutcome {
   s = sim.back(s);
   let away = !sim.finished(s) && s.shell.app.model.playing && backs == 1;
   s = sim.back(sim.send(s, tune.Play(false)));
-  return test.assert_eq([open, closed, away, sim.finished(s)].map((b: boolean): string => b.to_string()).join(" "), "true true true true");
+  return test.assert_eq([open, closed, away, sim.finished(s)].map((b: bool): string => b.to_string()).join(" "), "true true true true");
 }
 
 // The person connects a headset while a track plays. The player starts the
@@ -679,7 +679,7 @@ function test_the_sleep_timer(): test.TestOutcome {
   let last = sim.says(s, "Sleep 1 min");
   s = sim.after(s, 1500i64);
   let m = s.shell.app.model;
-  return test.assert_eq([set, left, shown, last, m.playing, m.sleep_min == 0 && m.sleep_us == 0i64, sim.says(s, "Sleep off")].map((b: boolean): string => b.to_string()).join(" "), "true true true true false true true");
+  return test.assert_eq([set, left, shown, last, m.playing, m.sleep_min == 0 && m.sleep_us == 0i64, sim.says(s, "Sleep off")].map((b: bool): string => b.to_string()).join(" "), "true true true true false true true");
 }
 
 // A track with an LRC file shows its lyrics, and the line that the track
@@ -719,7 +719,7 @@ function test_the_settings(): test.TestOutcome {
   let again = s.shell.app.model.tracks.len().to_string() + " " + s.shell.app.model.hidden.len().to_string();
   let next = tune.start_with("music", "", [], [], tune.Prefs { look: tune.LOOK_LIGHT, sort: tune.BY_NAME, hidden: ["music/loose"], off: [tune.FOLDERS], level: tune.LEVEL_TRACK, tint: true, fade: 0, tone: [0, 0, 0, 0, 0] });
   let started = [next.look, next.sort, next.hidden.len(), next.off.len()].map((n: i32): string => n.to_string()).join("");
-  return test.assert_eq([light.to_string(), dark.to_string(), painted.to_string(), tabs.map((b: boolean): string => b.to_string()).join(","), hidden, kept.to_string(), again, started].join(" | "), "true | true | true | true,false,true,false,true | music/loose 3 0 | 3 | 4 0 | 1111");
+  return test.assert_eq([light.to_string(), dark.to_string(), painted.to_string(), tabs.map((b: bool): string => b.to_string()).join(","), hidden, kept.to_string(), again, started].join(" | "), "true | true | true | true,false,true,false,true | music/loose 3 0 | 3 | 4 0 | 1111");
 }
 
 // The shortcuts of the launcher play each track in an order that a number
@@ -883,7 +883,7 @@ function test_the_look_of_the_player(): test.TestOutcome {
   let size = fr.width * fr.height;
   draw.release(fr);
   let flags = [dark.background == draw.rgb(0, 0, 0), dark.primary == look.red(), light.primary == look.red(), tune.no_prefs().tint == false, back * 2 > size, red > 0, others * 100 < size];
-  return test.assert_eq(flags.map((b: boolean): string => b.to_string()).join(","), "true,true,true,true,true,true,true");
+  return test.assert_eq(flags.map((b: bool): string => b.to_string()).join(","), "true,true,true,true,true,true,true");
 }
 
 // The mix of a crossfade keeps the end of a track at the start of the
@@ -973,7 +973,7 @@ function test_the_spectrum(): test.TestOutcome {
   let s = sim.send(sim.tap(sim.tap(started(), "Slow Water"), "Settings"), tune.Tuning(true));
   s = sim.after(s, 300i64);
   let bars = s.shell.app.model.bars;
-  let loud = bars.filter((b: f64): boolean => b > 0.1).len();
+  let loud = bars.filter((b: f64): bool => b > 0.1).len();
   let falls = tune.fallen([1.0, 0.5, 0.0], [0.0, 0.9, 0.3]).map((b: f64): string => ((b * 100.0).round() as i32).to_string()).join(",");
   return test.assert_eq(bars.len().to_string() + " " + (loud > 0).to_string() + " " + bottom_of(s, "bars").is_some().to_string() + " " + falls, "24 true true 92,90,30");
 }
@@ -1030,20 +1030,20 @@ function test_the_tags_of_a_song_change(): test.TestOutcome {
   w = sim.tap(sim.type_in(w, "tag-0", "Water"), "Save");
   let refused = w.shell.app.model.editing >= 0 && sim.shows(w, "Tune cannot change the tags of 02 Slow Water.wav");
   w = sim.back(w);
-  let closed = w.shell.app.model.editing == -1 && w.shell.app.model.tracks.filter((t: tune.Track): boolean => t.title == "Water").len() == 0;
+  let closed = w.shell.app.model.editing == -1 && w.shell.app.model.tracks.filter((t: tune.Track): bool => t.title == "Water").len() == 0;
   return test.assert_eq([shows.to_string(), (m.editing == -1 && m.dirty).to_string(), saved, refused.to_string(), closed.to_string()].join(" | "), "true | true | Fern Morning 7 Fern | true | true");
 }
 
 // The tags of a song after Save on a device that writes the file when
 // `writes` tells so, and that asks the person when `asks` tells so. The
 // app comes back after the question.
-function saved_with(writes: (i32) => boolean, asks: boolean): string {
+function saved_with(writes: (i32) => bool, asks: bool): string {
   let tries = 0;
   let asked = 0;
-  let dev = player.Device { ...device(), write_bytes: (path: string, bytes: u8[]): boolean => {
+  let dev = player.Device { ...device(), write_bytes: (path: string, bytes: u8[]): bool => {
     tries += 1;
     return writes(tries);
-  }, ask_write: (path: string): boolean => {
+  }, ask_write: (path: string): bool => {
     asked += 1;
     return asks;
   } };
@@ -1053,7 +1053,7 @@ function saved_with(writes: (i32) => boolean, asks: boolean): string {
   let waiting = s.shell.app.model.asking >= 0 && s.shell.app.model.editing >= 0;
   s = sim.send(s, tune.Returned);
   let m = s.shell.app.model;
-  let title = m.tracks.filter((t: tune.Track): boolean => t.path.ends_with("Morning Fern.flac"))[0].title;
+  let title = m.tracks.filter((t: tune.Track): bool => t.path.ends_with("Morning Fern.flac"))[0].title;
   return [waiting.to_string(), tries.to_string(), asked.to_string(), title, (m.editing >= 0).to_string(), (m.asking == -1).to_string()].join(" ");
 }
 
@@ -1062,9 +1062,9 @@ function saved_with(writes: (i32) => boolean, asks: boolean): string {
 // when the person said yes, and the screen tells the error when not. A
 // file with no question fails at once.
 function test_the_person_lets_the_app_write_a_file(): test.TestOutcome {
-  let yes = saved_with((n: i32): boolean => n > 1, true);
-  let no = saved_with((n: i32): boolean => false, true);
-  let none = saved_with((n: i32): boolean => false, false);
+  let yes = saved_with((n: i32): bool => n > 1, true);
+  let no = saved_with((n: i32): bool => false, true);
+  let none = saved_with((n: i32): bool => false, false);
   return test.assert_eq([yes, no, none].join(" | "), "true 2 1 Fern Morning false true | true 2 1 Morning Fern true true | false 1 1 Morning Fern true true");
 }
 
@@ -1111,7 +1111,7 @@ function test_the_track_screen_fits_a_short_screen(): test.TestOutcome {
   let t1 = top_of(s, "Slow Water");
   let words = top_of(s, "Under the fern");
   let got = [t0 > 0 && record > 0 && record <= t0, tools, words > 0, t1 > 0 && words < t1];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true true");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true");
 }
 
 function main(): i32 {

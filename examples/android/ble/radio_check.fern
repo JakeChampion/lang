@@ -61,14 +61,14 @@ function text(e: ble.Event): string {
 }
 
 // A service UUID that is not valid is not in the advertisement.
-function scan_events(): boolean {
+function scan_events(): bool {
   let d = ble.Device { address: STRAP, name: "Strap", rssi: -61, services: [HEART, "180f", "not a uuid"] };
   return text(ble.Found(d)) == "found AA:00:00:00:00:01 Strap -61 2" && text(ble.ScanFailed(2)) == "scan failed 2";
 }
 
 // A characteristic with a UUID that is not valid is not in the list, and
 // a descriptor with such a UUID is not in the list of its characteristic.
-function link_events(): boolean {
+function link_events(): bool {
   let found = [
     ble.Characteristic { service: HEART, uuid: MEASUREMENT, properties: 16, descriptors: ["00002902-0000-1000-8000-00805f9b34fb", "not a uuid", "2901"] },
     ble.Characteristic { service: HEART, uuid: "?", properties: 2, descriptors: [] },
@@ -86,7 +86,7 @@ function link_events(): boolean {
 }
 
 // The event of a subscription is the write of the descriptor 2902.
-function value_events(): boolean {
+function value_events(): bool {
   let bad = ble.Target { address: STRAP, service: HEART, characteristic: "2a3" };
   let got = [text(ble.Read(target(), 0, [0u8, 72u8])), text(ble.Written(target(), 3)), text(ble.Changed(target(), [0u8, 73u8])), text(ble.Subscribed(target(), 0)), text(ble.Changed(bad, [0u8]))];
   let want = [

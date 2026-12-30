@@ -306,7 +306,7 @@ function rec(o: Outer): i32 {
 
 function guard(tag: i32): i32 {
   match (tag) {
-    n when ((): boolean => {
+    n when ((): bool => {
       return n > 2; // in the guard
     })() => {
       return n; // in the arm
@@ -357,7 +357,7 @@ function f(r: Result[i32, A], k: i32): i32 {
 `},
 	{"comment-only-blocks", `struct P { x: i32 }
 
-function f(a: boolean, b: boolean, o: Option[i32]): i32 {
+function f(a: bool, b: bool, o: Option[i32]): i32 {
   let n: i32 = 0;
   if (a) {} else if (b) {
     // Only b.
@@ -591,7 +591,7 @@ function exits(o: Opt): i32 {
   let v: i32 = match (o) { Has(x) => x, Nil => { exit(6); } };
   return v;
 }
-function branch(k: boolean): i32 {
+function branch(k: bool): i32 {
   let v: i32 = if (k) { 1 } else { exit(2); };
   return v;
 }
@@ -600,7 +600,7 @@ function stub(): i32 {
 }
 function main(): i32 { return returns(Opt.Has(1)) + exits(Opt.Has(2)) + branch(true); }
 `},
-	{"block-value-ends-in-exit", `function block(c: boolean): i32 {
+	{"block-value-ends-in-exit", `function block(c: bool): i32 {
   let w: i32 = { eprint("b"); exit(4); };
   return w;
 }
@@ -608,7 +608,7 @@ function main(): i32 { return block(false); }
 `},
 	{"value-tail-after-module-exit", `enum Opt { Has(i32), Nil }
 function exit(c: i32): void {}
-function block(c: boolean): i32 {
+function block(c: bool): i32 {
   let w: i32 = { eprint("b"); exit(4); 7 };
   return w;
 }
@@ -660,7 +660,7 @@ function unwrap(value: i64): Option[u8] {
 	{"vec-generic-impl-and-inline-method-as-written", "trait Total {\n  function (self: Self) total(): f64;\n}\n\nimpl[const N: i32, T] Total for Vec[N, T] {\n  @inline\n  function (self: Vec[N, T]) total(): f64 {\n    return N as f64;\n  }\n\n  @noinline\n  function (self: Vec[N, T]) other(): f64 {\n    return 0.0;\n  }\n}\n"},
 	{"const-enum-trait-params-as-written", "struct Ring[const N: i32, T] { items: T[] }\n\nstruct Gone { n: i32 }\n\nenum Slot[const N: i32] { Ring(Ring[N, i32]), Gone(Gone) }\n\ntrait Fixed[const N: i32] {\n  function (self: Self) room(): i32;\n}\n\nimpl Fixed[8] for Gone {\n  function (self: Gone) room(): i32 {\n    return 8;\n  }\n}\n\nfunction f[F: Fixed[4]](x: F): i32 {\n  return 0;\n}\n"},
 	{"const-params-as-written", "function filled[const N: i32](x: f64): f64[] {\n  return [x];\n}\n\nfunction count[const N: i32, T](x: T): i32 {\n  return N;\n}\n\nfunction main(): i32 {\n  return filled[0x4](1.0).len() + count[1_000, string](\"a\") + count[0o17, i32](1);\n}\n"},
-	{"value-block-statements-span-lines", `function g(c: boolean, n: i32): i32 {
+	{"value-block-statements-span-lines", `function g(c: bool, n: i32): i32 {
   let total: i32 = 0;
   while (total < n) {
     let step: i32 = if (c) { let k = 1; while (k < 3) { k = k + 1; } k } else { 1 };
@@ -684,7 +684,7 @@ function main(): i32 { return g(true, 20); }
 }
 function main(): i32 { return branches(0).len(); }
 `},
-	{"if-expression-precedence", `function choose(flag: boolean): i32 {
+	{"if-expression-precedence", `function choose(flag: bool): i32 {
   let bare = if (flag) { 1 } else { 2 };
   let right = 10 + (if (flag) { 1 } else { 2 });
   let left = (if (flag) { 3 } else { 4 }) * 2;
@@ -783,25 +783,25 @@ function a(n: i32): i32 { if let k @ 1..10 = n { return k * 2; } return 0; }
 function b(n: i32): i32 { let k @ 20..30 = n else { return 0; }; return k + 1; }
 `},
 	{"else-if-let-variant", `enum Box { Full(i32), Empty }
-function pick(flag: boolean, box: Box): i32 {
+function pick(flag: bool, box: Box): i32 {
   if (flag) { return 1; } else if let Full(value) = box { return value; } else { return 0; }
 }
 function main(): i32 { return pick(false, Full(7)); }
 `},
 	{"else-if-let-patterns", `struct Pair { a: i32, b: i32 }
-function tuple(flag: boolean, pair: (i32, i32)): i32 {
+function tuple(flag: bool, pair: (i32, i32)): i32 {
   if (flag) { return 1; } else if let (2, value) = pair { return value; } else { return 0; }
 }
-function record(flag: boolean, pair: Pair): i32 {
+function record(flag: bool, pair: Pair): i32 {
   if (flag) { return 1; } else if let Pair { a: 2, b } = pair { return b; } else { return 0; }
 }
-function literal(flag: boolean, value: i32): i32 {
+function literal(flag: bool, value: i32): i32 {
   if (flag) { return 1; } else if let 2 | 3 = value { return value; } else { return 0; }
 }
 function main(): i32 { return tuple(false, (2, 7)) + record(false, Pair { a: 2, b: 7 }) + literal(false, 3); }
 `},
 	{"else-block-if-let-stays-braced", `enum Box { Full(i32), Empty }
-function pick(flag: boolean, box: Box): i32 {
+function pick(flag: bool, box: Box): i32 {
   if (flag) { return 1; } else { if let Full(value) = box { return value; } }
   return 0;
 }
@@ -809,7 +809,7 @@ function main(): i32 { return pick(false, Full(7)); }
 `},
 	{"if-let-else-if-let-chain", `enum Box { Full(i32), Half(i32), Empty }
 struct Pair { a: i32, b: i32 }
-function variant(flag: boolean, box: Box): i32 {
+function variant(flag: bool, box: Box): i32 {
   if let Full(v) = box { return v; } else if let Half(h) = box { return h; } else if (flag) { return 1; } else if let Empty = box { return 2; } else { return 0; }
 }
 function patterns(pair: (i32, i32), rec: Pair, n: i32): i32 {
@@ -1142,14 +1142,14 @@ function main(): i32 {
 return folds_struct(Point { x: 1, y: 2 }) + folds_tuple((1, (2, 3))) + folds_at(Point { x: 1, y: 2 }) + body_let_struct(Point { x: 1, y: 2 }) + body_let_tuple((1, (2, 3))) + body_let_discard((1, 2));
 }
 `},
-	{"precedence-bitwise-vs-compare", `function is_pow2(n: i32): boolean {
+	{"precedence-bitwise-vs-compare", `function is_pow2(n: i32): bool {
 return (n & (n - 1)) == 0;
 }
 function main(): i32 {
 let n: i32 = 8;
-let x: boolean = n & 1 == 0;
-let y: boolean = (n | 2) != 0;
-let z: boolean = n ^ 1 > 0;
+let x: bool = n & 1 == 0;
+let y: bool = (n | 2) != 0;
+let z: bool = n ^ 1 > 0;
 if (is_pow2(n) && x && y || z) {
 return 1;
 }
@@ -1157,11 +1157,11 @@ return 0;
 }
 `},
 	{"precedence-logical-and-unary", `function main(): i32 {
-let a: boolean = true;
-let b: boolean = false;
+let a: bool = true;
+let b: bool = false;
 let n: i32 = 5;
-let p: boolean = a && b || !a;
-let q: boolean = !(a && b);
+let p: bool = a && b || !a;
+let q: bool = !(a && b);
 let r: i32 = 0 - n;
 let s: i32 = 0 - (n + 1);
 if (p && q) {
@@ -1341,7 +1341,7 @@ return t.len() + u.len();
 pub function sort_by[T](arr: T[], cmp: (T, T) => i32): T[] {
 return arr;
 }
-pub function each[T, U](xs: T[], f: (T) => U[], p: (T) => boolean, mk: () => Rec, sink: (T) => void): i32 {
+pub function each[T, U](xs: T[], f: (T) => U[], p: (T) => bool, mk: () => Rec, sink: (T) => void): i32 {
 return xs.len();
 }
 function main(): i32 {
@@ -1555,7 +1555,7 @@ struct Box[T] { item: T }
 
 impl Display for i32 {}
 
-impl Display for boolean {
+impl Display for bool {
 function (self: Self) to_string(): string {
 if (self) {
 return "true";
@@ -1565,7 +1565,7 @@ return "false";
 }
 
 impl[T: cmp.Eq] cmp.Eq for Box[T] {
-function (self: Self) eq(other: Self): boolean {
+function (self: Self) eq(other: Self): bool {
 return self.item == other.item;
 }
 }
@@ -1578,7 +1578,7 @@ return 0;
 function (self: Self) to_string(): string;
 }
 
-impl Display for boolean {
+impl Display for bool {
 function (self: Self) to_string(): string {
 // leading comment inside the method
 let s: string = "t";  // trailing on a statement
@@ -1792,21 +1792,21 @@ function main(): i32 {
 `},
 	{"struct-lit-if-value-first", `struct P { a: i32, b: i32, c: i32 }
 
-function f(v: boolean, s: i32): P {
+function f(v: bool, s: i32): P {
   return P {
     a: if (v) { 3 } else { s }, b: s,
     c: 1,
   };
 }
 
-function g(p: P, v: boolean): P {
+function g(p: P, v: bool): P {
   return P {
     ...if (v) { p } else { f(v, 1) },
     c: if (v) { 1 } else { 2 },
   };
 }
 
-function h(v: boolean): i32 {
+function h(v: bool): i32 {
   if (v) {
     outer: while (v) {
       break outer;
@@ -1946,8 +1946,8 @@ let k = (-1) as i64;
 return a + b + (c + d) as i64 + e as i64 + h + k;
 }
 `},
-	{"float-value-if-in-enum-arm", `enum Value { VBool(boolean), VNum(f64) }
-function g(v: Value, n: i32, q: boolean): f64 {
+	{"float-value-if-in-enum-arm", `enum Value { VBool(bool), VNum(f64) }
+function g(v: Value, n: i32, q: bool): f64 {
 let a = match (n) { 0 | 1 => 1.5, 2 => 2.5, _ => 3.5 };
 let b = match (v) { VBool(x) => if (q) { 1.0 } else { 0.0 }, _ => 4.0 };
 let c = if (n == 0) { 0.25 } else if (n == 1) { 0.5 } else { 0.75 };
@@ -2178,7 +2178,7 @@ function main(): i32 {
     .len();
 }
 `},
-	{"binary-written-across-lines", `function g(a: i32, b: boolean): i32 {
+	{"binary-written-across-lines", `function g(a: i32, b: bool): i32 {
   if (b) { return a; }
   return 0;
 }
@@ -2357,7 +2357,7 @@ resource Pollable;
 resource Conn;
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
 function hold(c: own Conn): i32 { return 0; }
 
@@ -2471,7 +2471,7 @@ function unwrap(o: Option[i32], q: Option[i32]): i32 {
 
 function main(): i32 { return 0; }
 `},
-	{"value-arm-spans-lines", `function f(c: boolean): i32 {
+	{"value-arm-spans-lines", `function f(c: bool): i32 {
   let y: i32 = match (c) { true => { { let q = 4; } 5 }, false => 0 };
   return y;
 }

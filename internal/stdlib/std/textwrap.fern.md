@@ -76,7 +76,7 @@ function __tw_words(line: string): string[] {
   return out;
 }
 
-function __tw_is_space(b: u8): boolean {
+function __tw_is_space(b: u8): bool {
   return b == 32 || b == 9 || b == 13;
 }
 

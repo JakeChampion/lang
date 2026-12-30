@@ -15,7 +15,7 @@ import "../lexer";
 import "../parser";
 import "./ssacreditboxed" as boxed;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
@@ -68,7 +68,7 @@ function graphs(selected: physicalbody.Lowered): ssa.SFunc[] {
   return out;
 }
 
-function wrapper(src: string, exiting: boolean, state: asmcore.EmitState): void {
+function wrapper(src: string, exiting: bool, state: asmcore.EmitState): void {
   let mod = boxed.parsed(src, ["parent", "replace", "handoff"]);
   let selected = state.rt_lower(mod);
   parity_bodies(semlower.runtime_module_lowering(mod).bodies, selected);
@@ -93,7 +93,7 @@ function wrapper(src: string, exiting: boolean, state: asmcore.EmitState): void 
   require(abi.check_wrapper_final(sub, fs, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"]).ok == !exiting, 125);
 }
 
-pub function run(src: string, exiting: boolean): void {
+pub function run(src: string, exiting: bool): void {
   let application = semlower.driven(parser.parse_module(lexer.tokenize("")), "x86-64-linux");
   let state = asmcore.EmitState { ...asmcore.new_state(), rt_lower: application.sub.rt_lower };
   wrapper(src, exiting, state);

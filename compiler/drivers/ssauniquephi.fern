@@ -4,13 +4,13 @@ import "../ssaprepare";
 import "../ssauniquecaller" as caller;
 import "./ssauniqueunit" as unit;
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     exit(186);
   }
 }
 
-function check(row: ssaprepare.Emitted, f: ssa.SFunc, expected: boolean): void {
+function check(row: ssaprepare.Emitted, f: ssa.SFunc, expected: bool): void {
   let p = caller.check_body(row.assembly, row.context.architecture, f);
   require(p.ok == expected && p.function_name == f.name && (p.ok || p.message != ""));
 }
@@ -134,7 +134,7 @@ function queue_controls(row: ssaprepare.Emitted, f: ssa.SFunc, join: i32): void 
   check(row, ssa.SFunc { ...diamond, blocks: cycle_first }, false);
 }
 
-function predecessor_graph(f: ssa.SFunc, join: i32, take_first: boolean): ssa.SFunc {
+function predecessor_graph(f: ssa.SFunc, join: i32, take_first: bool): ssa.SFunc {
   let b = f.blocks[join];
   let branch = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: f.nvals, args: [], imm: if (take_first) { 1 } else { 0 }, str: "", counted: false };
   let blocks = f.blocks.with(join, ssa.SBlock { ...b, insts: b.insts.append(branch), term: ssa.STerm { ...b.term, kind_tag: ssa.BrTerm, target: 200000 } });

@@ -48,7 +48,7 @@ function pixel(input: [u8], at: i32, bpp: i32): u32 {
 
 struct Span { at: i32, row: i32, end: i32 }
 
-struct Row { pixels: u32[], at: i32, finished: boolean }
+struct Row { pixels: u32[], at: i32, finished: bool }
 
 // The size word: the packet's own length, with the two flag bits clear.
 function decode_size(input: [u8]): Result[void, frame.VideoError] {
@@ -91,7 +91,7 @@ function decode_span(input: [u8], format: frame.Format): Result[Span, frame.Vide
 }
 
 // A literal run of n pixels from the input, or one input pixel repeated n times.
-function write_run(own pixels: u32[], dst: i32, n: i32, input: [u8], at: i32, bpp: i32, literal: boolean): u32[] {
+function write_run(own pixels: u32[], dst: i32, n: i32, input: [u8], at: i32, bpp: i32, literal: bool): u32[] {
   if (literal) {
     for i in 0..n {
       pixels = pixels.with(dst + i, pixel(input, at + i * bpp, bpp));
@@ -228,7 +228,7 @@ function repeat_count(pixels: [u32], at: i32, end: i32): i32 {
   return n;
 }
 
-function row_equal(a: [u32], b: [u32], row: i32, width: i32): boolean {
+function row_equal(a: [u32], b: [u32], row: i32, width: i32): bool {
   for x in 0..width {
     if (a[row * width + x] != b[row * width + x]) {
       return false;

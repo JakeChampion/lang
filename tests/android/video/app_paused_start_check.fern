@@ -23,7 +23,7 @@ function close(own s: app.App, code: i32): i32 {
   return code;
 }
 
-function dormant(s: app.App): boolean {
+function dormant(s: app.App): bool {
   let Some(sound) = s.sound else {
     return false;
   };
@@ -52,7 +52,7 @@ function observed(own s: app.App, reads: Cell[i32], seeks: Cell[i32]): app.App {
   return app.App { ...s, content_audio: Some(audio_content.Input { seek: seek, read: read }) };
 }
 
-function quiet(s: app.App, reads: Cell[i32], seeks: Cell[i32], position: Option[i64]): boolean {
+function quiet(s: app.App, reads: Cell[i32], seeks: Cell[i32], position: Option[i64]): bool {
   return dormant(s) && reads.get() == 0 && seeks.get() == 0 && file_position(s) == position;
 }
 
@@ -121,7 +121,7 @@ function drain(own s: app.App): i32 {
   return close(s, 119);
 }
 
-function progress(own s: app.App, reads: Cell[i32], seeks: Cell[i32], fail_start: boolean): i32 {
+function progress(own s: app.App, reads: Cell[i32], seeks: Cell[i32], fail_start: bool): i32 {
   let first = match (first_write(s, reads)) { Ok(value) => value, Err(code) => { return code; } };
   if (fail_start) {
     let good = first.done && first.sound.is_none() && count(0) == 1 && count(3) == 1;
@@ -131,7 +131,7 @@ function progress(own s: app.App, reads: Cell[i32], seeks: Cell[i32], fail_start
   return drain(checked);
 }
 
-function begin(src: source.Source, private_file: boolean): Result[app.App, i32] {
+function begin(src: source.Source, private_file: bool): Result[app.App, i32] {
   if (private_file) {
     let path = "build/video/native-av-check/stream-fixture.mp4";
     let (stream, reader) = match (audio_pcm.open(path, 0i64)) { Ok(value) => value, Err(_) => { return Err(122); } };
@@ -140,7 +140,7 @@ function begin(src: source.Source, private_file: boolean): Result[app.App, i32] 
   return Ok(app.start_content_sound(empty(), src, 0i64));
 }
 
-function round(src: source.Source, write_mode: i32, private_file: boolean): i32 {
+function round(src: source.Source, write_mode: i32, private_file: bool): i32 {
   reset();
   mode(write_mode);
   let state = match (begin(src, private_file)) { Ok(value) => value, Err(code) => { return code; } };
@@ -155,7 +155,7 @@ function round(src: source.Source, write_mode: i32, private_file: boolean): i32 
   return if (code != 0 || count(3) == 1) { code } else { 121 };
 }
 
-function modes(src: source.Source, private_file: boolean): i32 {
+function modes(src: source.Source, private_file: bool): i32 {
   for write_mode in [1, 2, 4] {
     let code = round(src, write_mode, private_file);
     if (code != 0) {

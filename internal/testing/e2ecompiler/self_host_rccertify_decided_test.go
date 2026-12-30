@@ -22,7 +22,7 @@ function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.
 function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }; }
 function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0 - 1, targets: [] }; }
 
-function kept(op: string, width: i32, a: i32, b: i32, same: boolean): string {
+function kept(op: string, width: i32, a: i32, b: i32, same: bool): string {
     let rhs: i32 = 2;
     if (same) { rhs = 1; }
     let b0: ssa.SBlock = block(0, [], [inst(1, 1, [], a, ""), inst(1, 2, [], b, ""), inst(9, 3, [1, rhs], width, op)], brif(3, 1, 2));

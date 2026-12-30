@@ -72,6 +72,28 @@ Five real files give the same pictures before and after the change, in the same 
 Their pages use between 0.17 million and 8.8 million units, which is at most 3.3% of the budget.
 The speed work of #21515 and #21551 makes each unit faster, and thus it also lowers the limit on the time.
 
+## Meshes
+
+The module now paints the shadings that are a mesh, and the script has four more pages.
+`lattice` is a mesh of 262,088 triangles across the page.
+`specks` has 262,144 triangles of 2 pixels each.
+`slivers` has triangles that are 1 pixel wide and as high as the page.
+`folds` has patches with points at three corners of the page in turn.
+
+| Page | Bytes | Seconds |
+|---|---:|---:|
+| `lattice` | 539,487 | 1.3 |
+| `specks` | 1,763,584 | 1.7 |
+| `slivers` | 1,510,883 | 1.3 |
+| `folds` | 10,721 | 0.6 |
+
+In the same run, `axial` took 7.4 seconds and `radial` took 9.7 seconds.
+A triangle uses 8 of the budget.
+Each row of the box of a triangle uses 4, and each pixel of the box uses 1.
+Thus one unit of the work of a mesh takes less time than one unit of a flat fill.
+`slivers` and `folds` paint nothing, because their first paint needs more than the budget.
+`meshes.json` holds the complete output of that run.
+
 ## Reproduction
 
 ```sh

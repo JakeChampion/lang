@@ -26,15 +26,15 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 function __bad(reason: string): frames.FrameError>>
 
-<<6 pub function decode(bytes: [u8], from_server: boolean): Result[Params, frames.FrameError]>>
+<<6 pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.FrameError]>>
 
 <<7 function __varint(bytes: [u8], at: i32, what: string): Result[(i64, i32), frames.FrameError]>>
 
-<<8 pub function server_only(id: i64): boolean>>
+<<8 pub function server_only(id: i64): bool>>
 
-<<9 function __is_cid(id: i64): boolean>>
+<<9 function __is_cid(id: i64): bool>>
 
-<<10 pub function encode(p: Params, server: boolean): u8[]>>
+<<10 pub function encode(p: Params, server: bool): u8[]>>
 
 <<11 function __put_int(own out: u8[], id: i64, v: i64, unset: i64): u8[]>>
 ```
@@ -107,7 +107,7 @@ pub struct Params {
   initial_max_streams_uni: i64,
   ack_delay_exponent: i64,
   max_ack_delay: i64,
-  disable_active_migration: boolean,
+  disable_active_migration: bool,
   preferred_address: Option[u8[]],
   active_connection_id_limit: i64,
   initial_source_connection_id: Option[u8[]],
@@ -151,11 +151,11 @@ function __bad(reason: string): frames.FrameError {
 }
 ```
 
-### `6 pub function decode(bytes: [u8], from_server: boolean): Result[Params, frames.FrameError]`
+### `6 pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.FrameError]`
 
 ```fern
-<<6 pub function decode(bytes: [u8], from_server: boolean): Result[Params, frames.FrameError]>>=
-pub function decode(bytes: [u8], from_server: boolean): Result[Params, frames.FrameError] {
+<<6 pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.FrameError]>>=
+pub function decode(bytes: [u8], from_server: bool): Result[Params, frames.FrameError] {
   let p = defaults();
   let seen: i64[] = [];
   let at = 0;
@@ -206,7 +206,7 @@ function __cid(v: [u8], id: i64): Result[Option[u8[]], frames.FrameError] {
   return Ok(Some(__copy(v)));
 }
 
-function __one(p: Params, id: i64, v: [u8], from_server: boolean): Result[Params, frames.FrameError] {
+function __one(p: Params, id: i64, v: [u8], from_server: bool): Result[Params, frames.FrameError] {
   if (server_only(id) && !from_server) {
     return Err(__bad("a client sent parameter " + id.to_string() + ", which only a server may"));
   }
@@ -224,20 +224,20 @@ function __one(p: Params, id: i64, v: [u8], from_server: boolean): Result[Params
 }
 ```
 
-### `8 pub function server_only(id: i64): boolean`
+### `8 pub function server_only(id: i64): bool`
 
 ```fern
-<<8 pub function server_only(id: i64): boolean>>=
-pub function server_only(id: i64): boolean {
+<<8 pub function server_only(id: i64): bool>>=
+pub function server_only(id: i64): bool {
   return id == ORIGINAL_DESTINATION_CONNECTION_ID || id == STATELESS_RESET_TOKEN || id == PREFERRED_ADDRESS || id == RETRY_SOURCE_CONNECTION_ID;
 }
 ```
 
-### `9 function __is_cid(id: i64): boolean`
+### `9 function __is_cid(id: i64): bool`
 
 ```fern
-<<9 function __is_cid(id: i64): boolean>>=
-function __is_cid(id: i64): boolean {
+<<9 function __is_cid(id: i64): bool>>=
+function __is_cid(id: i64): bool {
   return id == ORIGINAL_DESTINATION_CONNECTION_ID || id == INITIAL_SOURCE_CONNECTION_ID || id == RETRY_SOURCE_CONNECTION_ID;
 }
 
@@ -309,7 +309,7 @@ function __timing(p: Params, id: i64, n: i64): Result[Params, frames.FrameError]
   return __ranged(Params { ...p, active_connection_id_limit: n }, n >= 2, "active_connection_id_limit", n);
 }
 
-function __ranged(p: Params, ok: boolean, name: string, n: i64): Result[Params, frames.FrameError] {
+function __ranged(p: Params, ok: bool, name: string, n: i64): Result[Params, frames.FrameError] {
   if (!ok) {
     return Err(__bad(name + " of " + n.to_string()));
   }
@@ -317,11 +317,11 @@ function __ranged(p: Params, ok: boolean, name: string, n: i64): Result[Params, 
 }
 ```
 
-### `10 pub function encode(p: Params, server: boolean): u8[]`
+### `10 pub function encode(p: Params, server: bool): u8[]`
 
 ```fern
-<<10 pub function encode(p: Params, server: boolean): u8[]>>=
-pub function encode(p: Params, server: boolean): u8[] {
+<<10 pub function encode(p: Params, server: bool): u8[]>>=
+pub function encode(p: Params, server: bool): u8[] {
   let d = defaults();
   let out: u8[] = [];
   if (server) {

@@ -21,7 +21,7 @@ function results(insts: ssa.SInst[]): i32[] {
   return insts.map((i: ssa.SInst): i32 => i.result);
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

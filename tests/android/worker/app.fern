@@ -8,7 +8,7 @@ import "std/dns";
 import "std/log";
 import "std/worker";
 
-struct App { started: boolean, sum: Option[worker.Worker[i64]], name: Option[worker.Worker[string]], polls: i32 }
+struct App { started: bool, sum: Option[worker.Worker[i64]], name: Option[worker.Worker[string]], polls: i32 }
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());

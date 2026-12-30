@@ -92,7 +92,7 @@ import "std/result";
 <<types>>=
 // A symbol of `rows` by `cols` modules. `modules` holds the modules row by
 // row, and true is a dark module.
-pub struct Code { rows: i32, cols: i32, modules: boolean[] }
+pub struct Code { rows: i32, cols: i32, modules: bool[] }
 
 // The shapes that `encode_with` selects from. `Rectangle` is the 6 symbols
 // of ISO/IEC 16022 that are not square, and `Any` is each symbol of that
@@ -116,7 +116,7 @@ pub struct Append { index: i32, total: i32, file: i32 }
 // What `decode` reads from a symbol. `corrected` is the number of
 // codewords that the error correction changed. `programming` is true for a
 // symbol that programs a reader.
-pub struct Reading { rows: i32, cols: i32, parts: Part[], fnc1: Fnc1, append: Option[Append], programming: boolean, corrected: i32 }
+pub struct Reading { rows: i32, cols: i32, parts: Part[], fnc1: Fnc1, append: Option[Append], programming: bool, corrected: i32 }
 
 pub enum DataMatrixError {
   // No symbol of the shape holds the data. The payload is the length of the data.
@@ -158,7 +158,7 @@ pub function (r: Reading) bytes(): u8[] {
   return out;
 }
 
-pub function (c: Code) dark(x: i32, y: i32): boolean {
+pub function (c: Code) dark(x: i32, y: i32): bool {
   if (x < 0 || y < 0 || x >= c.cols || y >= c.rows) {
     return false;
   }
@@ -374,7 +374,7 @@ function places(nrow: i32, ncol: i32): i32[] {
 }
 
 // The modules of a symbol of entry `k` with its finder lines only.
-function finder_lines(k: i32): boolean[] {
+function finder_lines(k: i32): bool[] {
   let rows = ROWS[k];
   let cols = COLS[k];
   let m = __alloc_bool(rows * cols);
@@ -412,7 +412,7 @@ function symbol(k: i32, words: u8[]): Code {
 }
 
 // The codewords of the modules `m` of a symbol of entry `k`.
-function codewords(k: i32, m: [boolean]): i32[] {
+function codewords(k: i32, m: [bool]): i32[] {
   let nrow = data_rows(k);
   let ncol = data_cols(k);
   let a = places(nrow, ncol);
@@ -446,7 +446,7 @@ function block_len(k: i32, b: i32): i32 {
 // The block that has check symbol `i` of the check symbols of entry `k`.
 // `standard` is false for the sequence of the encoders that give the first
 // check symbol to the first block.
-function check_block(k: i32, i: i32, standard: boolean): i32 {
+function check_block(k: i32, i: i32, standard: bool): i32 {
   let blocks = BLOCKS[k];
   let ahead = if (standard) { DATA[k] % blocks } else { 0 };
   return (i % blocks + ahead) % blocks;
@@ -480,7 +480,7 @@ function interleave(k: i32, data: u8[]): u8[] {
 // The data codewords of the codewords `words` of entry `k`, with each
 // block corrected, and the number of codewords that the correction changed.
 // `standard` selects the sequence of the check symbols.
-function correct(k: i32, words: i32[], standard: boolean): Result[(u8[], i32), DataMatrixError] {
+function correct(k: i32, words: i32[], standard: bool): Result[(u8[], i32), DataMatrixError] {
   let blocks = BLOCKS[k];
   let checks = CHECKS[k];
   let code = reedsolomon.code(reedsolomon.field(8, FIELD), checks, 1);
@@ -548,7 +548,7 @@ const ECI_WORD: i32 = 241;
 // The codeword that ends the C40, the Text and the X12 encodations.
 const UNLATCH: i32 = 254;
 
-function digit(b: u8): boolean {
+function digit(b: u8): bool {
   return b >= 48u8 && b <= 57u8;
 }
 
@@ -684,17 +684,17 @@ The EDIFACT encodation puts four characters of 6 bits in three codewords. The va
 struct Stream {
   words: u8[],
   at: i32,
-  done: boolean,
+  done: bool,
   parts: Part[],
   eci: i32,
   bytes: u8[],
-  upper: boolean,
+  upper: bool,
   fnc1: Fnc1,
   append: Option[Append],
-  programming: boolean,
+  programming: bool,
   // The codeword position where an FNC1 sets the FNC1 mode of the symbol.
   first: i32,
-  trailer: boolean,
+  trailer: bool,
 }
 
 function (own s: Stream) put(v: i32): Stream {
@@ -780,7 +780,7 @@ function shifted_2(own s: Stream, v: i32): Result[Stream, DataMatrixError] {
 
 // The stream after a value of a shifted set. `text` selects the Text
 // encodation.
-function shifted(own s: Stream, set: i32, v: i32, text: boolean): Result[Stream, DataMatrixError] {
+function shifted(own s: Stream, set: i32, v: i32, text: bool): Result[Stream, DataMatrixError] {
   if (set == 2) {
     return shifted_2(s, v);
   }
@@ -797,7 +797,7 @@ function shifted(own s: Stream, set: i32, v: i32, text: boolean): Result[Stream,
 
 // The stream after a value of the basic set, and the set that a shift
 // selects for the next value.
-function basic(own s: Stream, v: i32, text: boolean): (Stream, i32) {
+function basic(own s: Stream, v: i32, text: bool): (Stream, i32) {
   if (v < 3) {
     return (s, v + 1);
   }
@@ -818,7 +818,7 @@ function triple(a: i32, b: i32): i32[] {
 
 // The stream after the codewords of the C40 encodation, or of the Text
 // encodation.
-function c40(own s: Stream, text: boolean): Result[Stream, DataMatrixError] {
+function c40(own s: Stream, text: bool): Result[Stream, DataMatrixError] {
   let set = 0;
   while (s.peek(1) >= 0) {
     let a = s.peek(0);
@@ -972,7 +972,7 @@ function parse(words: u8[]): Result[Stream, DataMatrixError] {
 <<decode>>=
 // The data of the symbol of `rows` by `cols` modules. `modules` holds the
 // modules row by row, and true is a dark module.
-pub function decode(rows: i32, cols: i32, modules: [boolean]): Result[Reading, DataMatrixError] {
+pub function decode(rows: i32, cols: i32, modules: [bool]): Result[Reading, DataMatrixError] {
   let k = size_of(rows, cols);
   if (k < 0 || modules.len() != rows * cols) {
     return Err(BadSize);

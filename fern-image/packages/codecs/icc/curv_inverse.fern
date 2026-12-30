@@ -26,7 +26,7 @@ function compare(position: Position, sample: i32): i32 {
   return 0;
 }
 
-function finish(value: f64, cancelled: () => boolean): Result[f64, InvertError] {
+function finish(value: f64, cancelled: () => bool): Result[f64, InvertError] {
   if (!value.is_finite() || value < 0.0 || value > 1.0) {
     return Err(InvertError.Numeric);
   }
@@ -36,7 +36,7 @@ function finish(value: f64, cancelled: () => boolean): Result[f64, InvertError] 
   return Ok(value);
 }
 
-function sampled(values: [i32], input: f64, ascending: boolean): Result[f64, InvertError] {
+function sampled(values: [i32], input: f64, ascending: bool): Result[f64, InvertError] {
   let target = scaled(input);
   let last = values[values.len() - 1];
   let terminal = compare(target, last);
@@ -88,7 +88,7 @@ function sampled(values: [i32], input: f64, ascending: boolean): Result[f64, Inv
 }
 
 // Public tables receive fresh admission before the inverse search.
-pub function invert(curve: tag_data.CurveData, input: f64, limits: curv_eval.EvalLimits, cancelled: () => boolean): Result[f64, InvertError] {
+pub function invert(curve: tag_data.CurveData, input: f64, limits: curv_eval.EvalLimits, cancelled: () => bool): Result[f64, InvertError] {
   if (limits.max_samples <= 0) {
     return Err(InvertError.Limit);
   }

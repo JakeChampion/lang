@@ -124,7 +124,7 @@ import "std/u32";
 // which are a scale as an F16 value and one signed byte for each value.
 // Or the values are in `nibbles`: 18 bytes for each 32 values, which are
 // a scale as an F16 value and 4 bits for each value.
-pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: i32, narrow: boolean, blocks: u8[], nibbles: u8[] }
+pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: i32, narrow: bool, blocks: u8[], nibbles: u8[] }
 
 // The tensor with the shape `shape` and the values `data`.
 pub function of(shape: i32[], data: f32[]): Tensor {
@@ -170,7 +170,7 @@ pub function of_nibbles(shape: i32[], nibbles: u8[]): Tensor {
 
 // Whether `linear` is faster for a matrix of F16 values than for the same
 // matrix of F32 values.
-pub function reads_half_fast(): boolean {
+pub function reads_half_fast(): bool {
   return target_arch() == "arm64";
 }
 
@@ -234,14 +234,14 @@ pub function (t: Tensor) at(i: i32): f32 {
 // Whether the blocks are the only form of the tensor, `blocks` has the
 // blocks for the `n` values of the shape, and each row is a number of
 // blocks.
-function (t: Tensor) has_blocks(n: i32): boolean {
+function (t: Tensor) has_blocks(n: i32): bool {
   let last = if (t.shape.len() > 0) { t.shape[t.shape.len() - 1] } else { 1 };
   let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.nibbles.len() == 0;
   return alone && last % PACK == 0 && t.blocks.len() / PACKED == n / PACK && t.blocks.len() % PACKED == 0;
 }
 
 // `has_blocks` for the small blocks of `nibbles`.
-function (t: Tensor) has_nibbles(n: i32): boolean {
+function (t: Tensor) has_nibbles(n: i32): bool {
   let last = if (t.shape.len() > 0) { t.shape[t.shape.len() - 1] } else { 1 };
   let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.blocks.len() == 0;
   return alone && last % PACK == 0 && t.nibbles.len() / SMALL == n / PACK && t.nibbles.len() % SMALL == 0;
@@ -249,13 +249,13 @@ function (t: Tensor) has_nibbles(n: i32): boolean {
 
 // Whether the file is the only form of the tensor, and it has the `n`
 // values of the shape from `start`.
-function (t: Tensor) has_file(n: i32): boolean {
+function (t: Tensor) has_file(n: i32): bool {
   return t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && t.start <= t.file.len() && n <= (t.file.len() - t.start) / (if (t.narrow) { 2 } else { 4 });
 }
 
 // Whether the tensor has one value for each value of its shape, in one
 // form.
-function (t: Tensor) is_full(): boolean {
+function (t: Tensor) is_full(): bool {
   let n = t.count();
   if (n < 0) {
     return false;
@@ -287,13 +287,13 @@ pub function (t: Tensor) count(): i32 {
 
 // Whether the tensor has two extents, `rows` and `cols`, and the values
 // for them.
-pub function (t: Tensor) is_matrix(rows: i32, cols: i32): boolean {
+pub function (t: Tensor) is_matrix(rows: i32, cols: i32): bool {
   return t.shape.len() == 2 && t.shape[0] == rows && t.shape[1] == cols && t.is_full();
 }
 
 // Whether the tensor has one extent, `count`, and the values for it in
 // `data`.
-pub function (t: Tensor) is_vector(count: i32): boolean {
+pub function (t: Tensor) is_vector(count: i32): bool {
   return t.shape.len() == 1 && t.shape[0] == count && t.data.len() == count;
 }
 
@@ -969,7 +969,7 @@ function linear_narrow(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
 }
 
 // Whether `len` values have `rows` rows of `width` values.
-function has_rows(len: i32, rows: i32, width: i32): boolean {
+function has_rows(len: i32, rows: i32, width: i32): bool {
   return rows >= 0 && width > 0 && len / width >= rows;
 }
 

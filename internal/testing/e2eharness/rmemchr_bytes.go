@@ -28,7 +28,7 @@ const rmemchrBytesProgram = `function slow(bytes: u8[], byte: i32, from: i32): i
 fip function find(bytes: u8[], byte: i32, from: i32): i32 {
     return __rmemchr_bytes(bytes, byte, from);
 }
-function check(bytes: u8[], byte: i32, from: i32): boolean {
+function check(bytes: u8[], byte: i32, from: i32): bool {
     return find(bytes, byte, from) == slow(bytes, byte, from);
 }
 function main(): i32 {

@@ -71,7 +71,7 @@ The predicate methods call their callback only for `Some`. For `None`, `is_some_
 ```fern
 <<is_some>>=
 // is_some returns true for Some.
-pub function (o: Option[T]) is_some(): boolean {
+pub function (o: Option[T]) is_some(): bool {
   match (o) {
     Some(x) => {
       return true;
@@ -86,7 +86,7 @@ pub function (o: Option[T]) is_some(): boolean {
 ```fern
 <<is_none>>=
 // is_none returns true for None.
-pub function (o: Option[T]) is_none(): boolean {
+pub function (o: Option[T]) is_none(): bool {
   match (o) {
     Some(x) => {
       return false;
@@ -101,7 +101,7 @@ pub function (o: Option[T]) is_none(): boolean {
 ```fern
 <<is_some_and>>=
 // is_some_and tests the value, or returns false for None.
-pub function (o: Option[T]) is_some_and(pred: (T) => boolean): boolean {
+pub function (o: Option[T]) is_some_and(pred: (T) => bool): bool {
   match (o) {
     Some(x) => {
       return pred(x);
@@ -116,7 +116,7 @@ pub function (o: Option[T]) is_some_and(pred: (T) => boolean): boolean {
 ```fern
 <<is_none_or>>=
 // is_none_or tests the value, or returns true for None.
-pub function (o: Option[T]) is_none_or(pred: (T) => boolean): boolean {
+pub function (o: Option[T]) is_none_or(pred: (T) => bool): bool {
   match (o) {
     Some(x) => {
       return pred(x);
@@ -248,7 +248,7 @@ pub function (o: Option[T]) map_or_else[U](default_fn: () => U, f: (T) => U): U 
 ```fern
 <<filter>>=
 // filter retains the value when the predicate returns true.
-pub function (o: Option[T]) filter(pred: (T) => boolean): Option[T] {
+pub function (o: Option[T]) filter(pred: (T) => bool): Option[T] {
   match (o) {
     Some(x) => {
       if (pred(x)) {

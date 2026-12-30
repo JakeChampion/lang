@@ -45,7 +45,7 @@ pub struct Row { key: string, value: string }
 pub struct Database { revision: i64, rows: Row[] }
 
 @derive(json.Json)
-pub struct Output { rows: Row[], plan: string, comparisons: i32, changed: boolean }
+pub struct Output { rows: Row[], plan: string, comparisons: i32, changed: bool }
 
 pub struct Execution { database: Database, output: Output }
 
@@ -79,7 +79,7 @@ pub function lower_bound(rows: Row[], key: string): (i32, i32) {
   return (lo, comparisons);
 }
 
-function put(rows: Row[], row: Row, insert_only: boolean): Result[Row[], string] {
+function put(rows: Row[], row: Row, insert_only: bool): Result[Row[], string] {
   if (row.key.len() == 0 || row.key.len() > 128 || row.value.len() > 4096) {
     return Err("A key needs 1 to 128 bytes. A value has at most 4096 bytes.");
   }
@@ -211,7 +211,7 @@ function statement(db: Database, t: string[]): Result[Execution, string] {
   }
   if (t.len() == 7 && t[0] == "delete" && t[1] == "from" && t[2] == "entries" && t[3] == "where" && t[4] == "key" && t[5] == "=") {
     let key = literal(t[6])?;
-    let rows = db.rows |> array.filter((row: Row): boolean => row.key != key);
+    let rows = db.rows |> array.filter((row: Row): bool => row.key != key);
     return Ok(Execution { database: Database { ...db, rows: rows }, output: Output { ...output, changed: rows.len() != db.rows.len(), plan: "PRIMARY KEY DELETE" } });
   }
   return Err("Use SELECT, EXPLAIN SELECT, INSERT, UPDATE, or DELETE on entries(key, value).");

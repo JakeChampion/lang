@@ -6,10 +6,10 @@ import "std/option";
 import "std/pcre";
 import "std/regex";
 
-pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], pcre_crlf: boolean, text_anchor: boolean, crlf_anchor_context: boolean, restart_multiline: boolean, lines: boolean }
+pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], pcre_crlf: bool, text_anchor: bool, crlf_anchor_context: bool, restart_multiline: bool, lines: bool }
 
 // A line terminator is context for anchors and cannot be consumed by a class.
-pub function compile_regex(pattern: string, eol: string, multiline: boolean): Result[regex.Regex, regex.CompileError] {
+pub function compile_regex(pattern: string, eol: string, multiline: bool): Result[regex.Regex, regex.CompileError] {
   if (!multiline && eol == "\r\n") {
     return regex.compile_excluding_class_bytes(pattern, [10u8, 13u8]);
   }
@@ -28,7 +28,7 @@ pub function of_regex(rx: regex.Regex): Matcher {
 // A matcher of PCRE2. `none` is a regex that matches nothing, and no
 // method uses it. The line search uses pcre_crlf to distinguish a full
 // CRLF terminator from a lone LF.
-pub function of_pcre(pc: pcre.Pcre, none: regex.Regex, pcre_crlf: boolean): Matcher {
+pub function of_pcre(pc: pcre.Pcre, none: regex.Regex, pcre_crlf: bool): Matcher {
   return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), pcre_crlf: pcre_crlf, text_anchor: false, crlf_anchor_context: false, restart_multiline: true, lines: false };
 }
 
@@ -39,7 +39,7 @@ pub function (m: Matcher) take_error(): string {
   return e;
 }
 
-pub function (m: Matcher) failed(): boolean {
+pub function (m: Matcher) failed(): bool {
   return m.error.get() != "";
 }
 
@@ -47,7 +47,7 @@ function fail(m: Matcher, e: pcre.MatchError): void {
   m.error.set(e.to_string());
 }
 
-pub function (m: Matcher) is_match(text: string): boolean {
+pub function (m: Matcher) is_match(text: string): bool {
   let Some(pc) = m.pc else {
     return m.rx.is_match(text);
   };
@@ -128,7 +128,7 @@ pub function (m: Matcher) next_inner(text: string, from: i32): i32 {
   return m.rx.next_inner(text, from);
 }
 
-pub function (m: Matcher) needs_multiline(b: u8): boolean {
+pub function (m: Matcher) needs_multiline(b: u8): bool {
   if (m.pc.is_some()) {
     return true;
   }

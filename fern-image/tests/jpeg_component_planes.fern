@@ -7,7 +7,7 @@ import "std/binary";
 import "std/hex";
 import "core/cmp";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -15,7 +15,7 @@ function number(data: [u8], at: i32): i32 {
   return match (binary.read_u32_be(data, at)) { Ok(v) => v as i32, Err(_) => 0 };
 }
 
-function table(ac: boolean): header.HuffmanTable {
+function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
     if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {

@@ -26,7 +26,7 @@ function main(): i32 {
   let pid: i32 = proc_fork();
   if (pid < 0) { return 11; }
   if (pid == 0) { exit(7); }
-  let seen: boolean = false;
+  let seen: bool = false;
   let tries: i32 = 0;
   while (!seen && tries < 50) {
     let events: i32[] = drv.wait(8, Some(time.duration_millis(100)));

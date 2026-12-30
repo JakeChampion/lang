@@ -116,7 +116,7 @@ A command can be the first call into a new process, so `command` starts the loop
 <<the service>>=
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: jni.Env): boolean {
+function begin(e: jni.Env): bool {
   if (e.is_null()) {
     return false;
   }
@@ -192,7 +192,7 @@ function sent(e: jni.Env, c: Card, response: [u8]): Result[void, jni.JavaError] 
 // Gives the bytes `response` to the reader as the response to the command
 // of `c`, and deletes the reference of `c`. It is false when Android did
 // not get the response. Do not use `c` after this call.
-pub function respond(ctx: usize, c: Card, response: [u8]): boolean {
+pub function respond(ctx: usize, c: Card, response: [u8]): bool {
   let e = android.env(ctx);
   defer release(ctx, c);
   if (!begin(e)) {

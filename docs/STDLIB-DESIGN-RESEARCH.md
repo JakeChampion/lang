@@ -112,7 +112,7 @@ Sources:
    body as a string."*
 
 3. **Web Standard Fetch Request.** A bag of getters with
-   `body: ReadableStream`, `bodyUsed: boolean`,
+   `body: ReadableStream`, `bodyUsed: bool`,
    consumer methods (`text()`, `json()`, `arrayBuffer()`).
    *Familiar to web developers; pulls in WHATWG-shaped
    warts (header case-insensitivity, body consumption

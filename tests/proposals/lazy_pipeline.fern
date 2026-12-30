@@ -17,7 +17,7 @@ function pull(s: Src): (i32, Src) {
   return (s.a, Src { a: n.0, b: n.1, pulls: s.pulls + 1, step: s.step });
 }
 
-enum Stage { Map((i32) => i32), Filter((i32) => boolean) }
+enum Stage { Map((i32) => i32), Filter((i32) => bool) }
 
 struct Run { out: i32[], src: Src, applied: i32 }
 
@@ -96,7 +96,7 @@ function show(xs: i32[]): string {
   return s + "]";
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

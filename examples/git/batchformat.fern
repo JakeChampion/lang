@@ -4,9 +4,9 @@ import "../../coreutils/lib/gnu";
 
 pub const DEFAULT: string = "%(objectname) %(objecttype) %(objectsize)";
 
-pub struct Piece { text: string, atom: boolean }
+pub struct Piece { text: string, atom: bool }
 
-pub struct Format { standard: boolean, pieces: Piece[], object_type: boolean, object_size: boolean, rest: boolean, disk: boolean, base: boolean }
+pub struct Format { standard: bool, pieces: Piece[], object_type: bool, object_size: bool, rest: bool, disk: bool, base: bool }
 
 pub function parse(text: string): Result[Format, string] {
   let f = Format { standard: text == DEFAULT, pieces: [], object_type: text == DEFAULT, object_size: text == DEFAULT, rest: false, disk: false, base: false };

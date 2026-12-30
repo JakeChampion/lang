@@ -97,7 +97,7 @@ function event_of(p: Planned): Action {
 }
 
 // True for a function of this module.
-pub function has(name: string): boolean {
+pub function has(name: string): bool {
   return name == MESSAGE || name == EVENT || argument_of(name).is_some();
 }
 
@@ -248,7 +248,7 @@ pub const BAD_ARGUMENT: string = "The app did not understand the argument, so it
 
 // The text that the model reads after the function `name`. `start` asks
 // the phone to start the intent, and tells whether an app took it.
-pub function done(name: string, text: string, start: (Action) => boolean): string {
+pub function done(name: string, text: string, start: (Action) => bool): string {
   let Some(action) = of(name, text) else {
     return BAD_ARGUMENT;
   };

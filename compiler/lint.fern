@@ -42,7 +42,7 @@ pub struct Config {
   max: i32,
   risk: Severity,
   risk_max: i32,
-  risk_configured: boolean,
+  risk_configured: bool,
   modern: Severity,
   unreachable: Severity,
 }
@@ -164,7 +164,7 @@ function arm_forks(arms: ast.MatchArm[]): i32 {
   return n;
 }
 
-function arm_fork(wild: boolean, has_guard: boolean, guard: ast.Expr, body: ast.Stmt[]): i32 {
+function arm_fork(wild: bool, has_guard: bool, guard: ast.Expr, body: ast.Stmt[]): i32 {
   let n = stmts_forks(body);
   if (!wild) {
     n += 1;
@@ -175,7 +175,7 @@ function arm_fork(wild: boolean, has_guard: boolean, guard: ast.Expr, body: ast.
   return n;
 }
 
-function is_wild(p: ast.Pattern): boolean {
+function is_wild(p: ast.Pattern): bool {
   match (p) {
     ast.PatWildcard => {
       return true;
@@ -200,7 +200,7 @@ function sugar_forks(sg: ast.MatchSugar): i32 {
   return n;
 }
 
-function has_sugar(sg: ast.MatchSugar): boolean {
+function has_sugar(sg: ast.MatchSugar): bool {
   return sg.tup.len() > 0 || sg.lits.len() > 0 || sg.arms.len() > 0;
 }
 
@@ -327,7 +327,7 @@ pub function display_name(fd: ast.FuncDecl): string {
   return t + "." + fd.name;
 }
 
-const PRIMITIVES: string[] = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "f32", "f64", "boolean", "char", "string", "str"];
+const PRIMITIVES: string[] = ["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "f32", "f64", "bool", "char", "string", "str"];
 
 struct Suppressions {
   file_rules: string[],
@@ -336,7 +336,7 @@ struct Suppressions {
   bad: Finding[],
 }
 
-function is_blank(line: string): boolean {
+function is_blank(line: string): bool {
   return line.trim().len() == 0;
 }
 
@@ -352,7 +352,7 @@ function split_src(src: string): string[] {
   return out;
 }
 
-function comment_only(lines: string[], c: lexer.Comment): boolean {
+function comment_only(lines: string[], c: lexer.Comment): bool {
   if (c.line < 1 || c.line > lines.len()) {
     return false;
   }
@@ -363,7 +363,7 @@ function comment_only(lines: string[], c: lexer.Comment): boolean {
 
 // Whether `line` has only attributes, such as `@noinline`, of the function
 // on a later line.
-function attribute_only(line: string): boolean {
+function attribute_only(line: string): bool {
   return line.trim().starts_with("@") && !line.contains("function ");
 }
 
@@ -455,7 +455,7 @@ function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressi
   return sup;
 }
 
-function allows(sup: Suppressions, rule: string, line: i32): boolean {
+function allows(sup: Suppressions, rule: string, line: i32): bool {
   if (util.has_str(sup.file_rules, rule)) {
     return true;
   }
@@ -467,7 +467,7 @@ function allows(sup: Suppressions, rule: string, line: i32): boolean {
   return false;
 }
 
-function before(a: Finding, b: Finding): boolean {
+function before(a: Finding, b: Finding): bool {
   if (a.line != b.line) {
     return a.line < b.line;
   }
@@ -477,7 +477,7 @@ function before(a: Finding, b: Finding): boolean {
   return util.str_less(a.rule, b.rule);
 }
 
-pub function scored(m: parser.Module, fd: ast.FuncDecl): boolean {
+pub function scored(m: parser.Module, fd: ast.FuncDecl): bool {
   if (fd.is_const || fd.line == 0 || fd.body.len() == 0 && fd.import_wit.len() > 0) {
     return false;
   }
@@ -742,7 +742,7 @@ function unreachable_expr(c: Config, file: string, sup: Suppressions, noret: uti
 }
 
 // A literal number. `0 - 1` stays: in an unsigned type, `-1` does not fit.
-function literal(e: ast.Expr): boolean {
+function literal(e: ast.Expr): bool {
   if let ast.ExprNumber(_) = e {
     return true;
   }
@@ -759,7 +759,7 @@ function evident_type(e: ast.Expr): string {
       return "string";
     },
     ast.ExprBool(_) => {
-      return "boolean";
+      return "bool";
     },
     ast.ExprNumber(n) => {
       // A literal with no suffix takes its type from its later uses.
@@ -804,7 +804,7 @@ function risk_findings(c: Config, file: string, m: parser.Module, sup: Suppressi
   return out;
 }
 
-pub function failed(fs: Finding[]): boolean {
+pub function failed(fs: Finding[]): bool {
   for f in fs {
     if (f.severity == Deny) {
       return true;

@@ -89,7 +89,7 @@ import "core/cmp";
 
 ```fern
 <<2 struct CliFlag>>=
-struct CliFlag { long: string, short: string, takes_value: boolean, help: string }
+struct CliFlag { long: string, short: string, takes_value: bool, help: string }
 
 pub struct CliSpec { name: string, about: string, flags: CliFlag[], commands: CliSpec[] }
 
@@ -327,7 +327,7 @@ pub function (a: CliArgs) value_or(name: string, fallback: string): string {
   }
 }
 
-pub function (a: CliArgs) is_set(name: string): boolean {
+pub function (a: CliArgs) is_set(name: string): bool {
   return a.opts.contains(name);
 }
 
@@ -664,7 +664,7 @@ pub function (s: CliSpec) completion(shell: string): Option[string] {
   return None;
 }
 
-pub function color_enabled(): boolean {
+pub function color_enabled(): bool {
   match (env("FORCE_COLOR")) {
     Some(_) => {
       return true;

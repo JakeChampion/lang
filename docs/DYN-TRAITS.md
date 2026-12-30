@@ -253,7 +253,7 @@ non-receiver parameter, so it cannot be used as `dyn Eq`
 ```
 
 `Display` (`to_string(self): string`) is object-safe. `Eq`
-(`eq(self, other: Self): boolean`) and `Ord` (`cmp(self, other: Self)`)
+(`eq(self, other: Self): bool`) and `Ord` (`cmp(self, other: Self)`)
 are **not** — they compare two values of the same erased type. This
 matches Rust (`dyn Display` works; `dyn PartialEq` does not without
 erasure tricks).
@@ -533,7 +533,7 @@ value into a cell sized by the concrete's own layout, so `data` is always
 a one-word pointer, and the vtable method slot points at a synthesized
 unboxing wrapper `__dynbox_<C>_<m>` (`load value; call
 __method_<C>_<m>`), built by `buildDynboxWrappers`. Every primitive
-receiver — `i32`, `boolean`, `u8`, `i64`, `f64`, `string` — dispatches on
+receiver — `i32`, `bool`, `u8`, `i64`, `f64`, `string` — dispatches on
 all three backends, pinned by `Test*DynTraitPrimitive*`.
 
 Two constraints follow from the wrapper being generated code rather than

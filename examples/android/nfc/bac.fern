@@ -78,7 +78,7 @@ pub function check_digit(field: string): Option[i32] {
   return Some(sum % 10);
 }
 
-function is_date(field: string): boolean {
+function is_date(field: string): bool {
   let b = field.as_bytes();
   if (b.len() != 6) {
     return false;
@@ -222,7 +222,7 @@ function checksum(key: [u8], data: [u8]): Result[u8[], Error] {
 
 // True when the two sequences are the same. The time does not tell the
 // index of the first difference.
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

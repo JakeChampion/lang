@@ -11,15 +11,15 @@ import (
 
 func notBranchMatrix() string {
 	var b strings.Builder
-	b.WriteString(`@noinline function src(x: i32): boolean { return x > 2; }
+	b.WriteString(`@noinline function src(x: i32): bool { return x > 2; }
 `)
 	var checks []string
 	id := 0
 	for _, nots := range []int{1, 2, 3} {
 		neg := strings.Repeat("!", nots)
-		fmt.Fprintf(&b, "@noinline function fi%d(x: i32): i32 { let b: boolean = src(x); if (%sb) { return 1; } return 0; }\n", id, neg)
-		fmt.Fprintf(&b, "@noinline function fe%d(x: i32): i32 { let b: boolean = src(x); if (%sb) { return 1; } else { return 0; } }\n", id, neg)
-		fmt.Fprintf(&b, "@noinline function fw%d(x: i32): i32 { let b: boolean = src(x); let n: i32 = 0; while (%sb) { n = n + 1; b = %s; } return n; }\n",
+		fmt.Fprintf(&b, "@noinline function fi%d(x: i32): i32 { let b: bool = src(x); if (%sb) { return 1; } return 0; }\n", id, neg)
+		fmt.Fprintf(&b, "@noinline function fe%d(x: i32): i32 { let b: bool = src(x); if (%sb) { return 1; } else { return 0; } }\n", id, neg)
+		fmt.Fprintf(&b, "@noinline function fw%d(x: i32): i32 { let b: bool = src(x); let n: i32 = 0; while (%sb) { n = n + 1; b = %s; } return n; }\n",
 			id, neg, map[bool]string{true: "true", false: "false"}[nots%2 == 1])
 		for _, in := range []struct {
 			arg  int

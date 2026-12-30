@@ -35,7 +35,7 @@ function by_literal_of_a_call(own s: State, k: i32): State {
   return s;
 }
 
-function after_else(own s: State, k: Option[i32], on: boolean): State {
+function after_else(own s: State, k: Option[i32], on: bool): State {
   s = if (on) { added(s, "on") } else if let Some(n) = k { added(s, n.to_string()) } else { s };
   return s;
 }

@@ -58,7 +58,7 @@ function main(): i32 { let w: i32 = churn(2000); let b1: i32 = (__heap_bump_byte
 		"arr-return-transfer-mixed-paths", 0)
 
 	run(t, `enum N { E, L(i32[]), B(N[]) }
-function leaf(root: N): i32[] { let cur: N = root; let d: boolean = true; while (d) { match (cur) { B(kids) => { cur = kids[0]; }, L(xs) => { return xs; }, E => { d = false; } } } let none: i32[] = []; return none; }
+function leaf(root: N): i32[] { let cur: N = root; let d: bool = true; while (d) { match (cur) { B(kids) => { cur = kids[0]; }, L(xs) => { return xs; }, E => { d = false; } } } let none: i32[] = []; return none; }
 function f(root: N): i32 { let t: i32[] = leaf(root); return t[1]; }
 function churn(m: i32): i32 { let root: N = B([L([1, 2, 3])]); let acc: i32 = 0; let i: i32 = 0; while (i < m) { acc = (acc + f(root)) % 251; i = i + 1; } return acc; }
 function main(): i32 { let w: i32 = churn(2000); let x: i32 = churn(2000); if (__rc_underflow_count() != 0) { return 99; } if (w != x || w != (2 * 2000) % 251) { return 97; } return 0; }`,

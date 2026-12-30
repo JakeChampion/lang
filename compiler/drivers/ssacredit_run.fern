@@ -22,7 +22,7 @@ function graph(ops: ssa.SInst[], np: i32, nv: i32, result: i32): ssa.SFunc {
   };
 }
 
-function expect(f: ssa.SFunc, modes: i32[], owned: boolean, status: i32, phrase: string, id: i32): void {
+function expect(f: ssa.SFunc, modes: i32[], owned: bool, status: i32, phrase: string, id: i32): void {
   let v = ssacredit.check(f, ssacredit.Boundary { params: modes, owned_result: owned });
   if (v.status != status || v.function_name != f.name || !util.contains(ssacredit.render(v), phrase)) {
     print(ssacredit.render(v) + "\n");

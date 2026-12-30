@@ -21,7 +21,7 @@ struct Sent { pn: i64, at: i64, size: i32 }
 struct Space { sent: Sent[], largest_acked: i64, loss_time: i64 }
 struct Recovery { spaces: Space[], lost: i32, rtt: i64 }
 
-function is_lost(s: Space, p: Sent, lost_before: i64): boolean {
+function is_lost(s: Space, p: Sent, lost_before: i64): bool {
   return p.at < lost_before || p.pn + 3 as i64 <= s.largest_acked;
 }
 

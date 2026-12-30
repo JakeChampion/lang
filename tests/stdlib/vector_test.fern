@@ -319,7 +319,7 @@ function test_curves(): test.TestOutcome {
   ]);
 }
 
-function near(m: vector.Matrix, want: f64[]): boolean {
+function near(m: vector.Matrix, want: f64[]): bool {
   let got = [m.a, m.b, m.c, m.d, m.e, m.f];
   for i in 0..6 {
     if ((got[i] - want[i]).abs() > 0.000000001) {
@@ -914,6 +914,19 @@ function check_any_stroke(input: u8[]): test.TestOutcome {
   ]);
 }
 
+// A line that comes to the left side of the pixels at the end of their last
+// row, from each side. The part of the line after the cut has no height.
+function test_side_corner(): test.TestOutcome {
+  let within = vector.Region { left: 0, top: 0, width: 128, height: 96 };
+  let filled = (x0: f64, x1: f64) => vector.fill(vector.path().move_to(x0, 95.5).line_to(x1, 96.0).line_to(100.0, 96.0).line_to(100.0, 0.0).close(), vector.NonZero, within);
+  let tiny = 0.00000000000000000005;
+  return all_of([
+    test.assert_eq(cut_differs(filled(-0.5, tiny), filled(-0.5, 0.0), within, 0), ""),
+    test.assert_eq(cut_differs(filled(0.5, 0.0 - tiny), filled(0.5, 0.0), within, 0), ""),
+    test.assert_eq(filled(-0.5, tiny).height, 96),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("std/vector");
   r = r.it("the coverage of the vectors", test_vectors);
@@ -924,6 +937,7 @@ function main(): i32 {
   r = r.it("each width of a mask", test_widths);
   r = r.it("a mask of many columns", test_wide);
   r = r.it("a very wide mask", test_very_wide);
+  r = r.it("a line to a corner of the pixels", test_side_corner);
   r = r.it("rows that are the same", test_straight);
   r = r.it("many edges over one pixel", test_overlap);
   r = r.it("curves", test_curves);

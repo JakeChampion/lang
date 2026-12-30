@@ -12,7 +12,7 @@ import "std/i32";
 
 function at(a: f32[], i: i32): f32 { return a[i]; }
 
-function is_nan(a: f32[], i: i32): boolean {
+function is_nan(a: f32[], i: i32): bool {
     let v: f32 = a[i];
     return v != v;
 }

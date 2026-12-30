@@ -21,7 +21,7 @@ function pattern(length: i64, short: i32, offset: i64, requested: i32): Result[u
   return Ok(bytes);
 }
 
-function reference(length: i64, short: i32, digest: string): boolean {
+function reference(length: i64, short: i32, digest: string): bool {
   let read = (offset: i64, count: i32): Result[u8[], frame.VideoError] => pattern(length, short, offset, count);
   return match (content_read.inspect_with(length, read)) { Ok(value) => value.bytes == length && value.digest == digest, _ => false };
 }
@@ -168,7 +168,7 @@ function audio_pattern(offset: i64, count: i32): Result[u8[], frame.VideoError] 
   return Ok(if (offset == 0i64) { [0u8, 1u8] } else { [2u8] });
 }
 
-function audio_sizes(first: [u8], second: [u8], end: [u8], calls: i32): boolean {
+function audio_sizes(first: [u8], second: [u8], end: [u8], calls: i32): bool {
   return first.len() == 2 && second.len() == 1 && end.len() == 0 && calls == 2;
 }
 

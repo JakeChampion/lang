@@ -6,7 +6,7 @@ import "opus_file_check";
 import "opus_file_vectors";
 import "opus_input_check";
 
-function event(own state: input.Input, source: Reader, cooperative: boolean): Result[(input.Input, input.ReadEvent), input.ReadError] {
+function event(own state: input.Input, source: Reader, cooperative: bool): Result[(input.Input, input.ReadEvent), input.ReadError] {
   if (cooperative) {
     return state.step(source);
   }
@@ -22,7 +22,7 @@ function complete(source: Reader, ref: opus_file_check.Reference, progress: opus
   return Ok(());
 }
 
-function decode(source: Reader, ref: opus_file_check.Reference, cooperative: boolean): Result[void, string] {
+function decode(source: Reader, ref: opus_file_check.Reference, cooperative: bool): Result[void, string] {
   let state = match (input.create(opusfile.default_limits(), 17)) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let progress = opus_file_check.Progress { link: 0, stage: 0, samples: 0 };
   while (true) {

@@ -124,7 +124,7 @@ function help_text(): string {
   return out;
 }
 
-struct Settings { recursive: boolean, preserve_root: boolean, verbose: boolean, walk: i32, deref: i32, referent: boolean, context: string, component: boolean, comps: string[], set: boolean[] }
+struct Settings { recursive: bool, preserve_root: bool, verbose: bool, walk: i32, deref: i32, referent: bool, context: string, component: bool, comps: string[], set: bool[] }
 
 struct St { out: gnu.Stdio, status: i32 }
 
@@ -145,7 +145,7 @@ function component_index(id: i32): i32 {
   return 3;
 }
 
-function scan_options(): (Settings, string[], boolean, string) {
+function scan_options(): (Settings, string[], bool, string) {
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("R", "recursive", opt_recursive()));
   opts = opts.append(gnu.flag("", "dereference", opt_dereference()));
@@ -223,7 +223,7 @@ function resolve_traversal(s0: Settings): Settings {
   return Settings { ...s, walk: walk_physical(), referent: s.deref != 0 };
 }
 
-function is_root_dir(info: FileStat): boolean {
+function is_root_dir(info: FileStat): bool {
   match (stat("/")) {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
@@ -243,7 +243,7 @@ function refuse_root(st0: St, path: string): St {
   return fail(st, "use --no-preserve-root to override this failsafe");
 }
 
-function is_dir_mode(m: u32): boolean {
+function is_dir_mode(m: u32): bool {
   return (m & 61440 as u32) == 16384 as u32;
 }
 
@@ -291,7 +291,7 @@ function change_one(st0: St, s: Settings, path: string, shown: string): St {
   }
 }
 
-function process(st0: St, s: Settings, path: string, shown: string, top: boolean): St {
+function process(st0: St, s: Settings, path: string, shown: string, top: bool): St {
   let st = st0;
   let follow = s.walk == walk_logical() || top && s.walk == walk_comfollow();
   let looked = lstat(path);
@@ -335,7 +335,7 @@ function process(st0: St, s: Settings, path: string, shown: string, top: boolean
 }
 
 pub function main(): i32 {
-  let scanned: (Settings, string[], boolean, string) = scan_options();
+  let scanned: (Settings, string[], bool, string) = scan_options();
   let s = resolve_traversal(scanned.0);
   let operands = scanned.1;
   let has_reference = scanned.2;

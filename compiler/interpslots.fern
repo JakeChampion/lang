@@ -30,7 +30,7 @@ pub function place_bits(hop: i32, index: i32): i32 {
   return (hop << INDEX_BITS | index) + 1 << PLACE_SHIFT;
 }
 
-pub function has_place(slot: i32): boolean {
+pub function has_place(slot: i32): bool {
   return slot >> PLACE_SHIFT != 0;
 }
 
@@ -46,7 +46,7 @@ pub function index_of(slot: i32): i32 {
 
 // A scope of the interpreter. `at[i]` is the index of `names[i]`, or -1 when
 // the index is not known. `count` is the number of slots when `exact`.
-struct Frame { names: string[], at: i32[], count: i32, exact: boolean }
+struct Frame { names: string[], at: i32[], count: i32, exact: bool }
 
 struct Sim { frames: Frame[], moves: interpheap.MoveKeys, flags: i32 }
 
@@ -58,7 +58,7 @@ function push(s: Sim): Sim {
   return Sim { ...s, frames: s.frames.append(open_frame()) };
 }
 
-function push_if(s: Sim, scoped: boolean): Sim {
+function push_if(s: Sim, scoped: bool): Sim {
   if (!scoped) {
     return s;
   }
@@ -108,7 +108,7 @@ function place(s: Sim, name: string): i32 {
 }
 
 // The block opens a scope when one of its statements binds a name.
-pub function body_binds(body: ast.Stmt[]): boolean {
+pub function body_binds(body: ast.Stmt[]): bool {
   for st in body {
     if (stmt_binds(st)) {
       return true;
@@ -117,11 +117,11 @@ pub function body_binds(body: ast.Stmt[]): boolean {
   return false;
 }
 
-function stmt_binds(st: ast.Stmt): boolean {
+function stmt_binds(st: ast.Stmt): bool {
   return match (st) { ast.StmtVar(_) => true, ast.StmtDefer(d) => stmt_binds(d.action), _ => false };
 }
 
-pub function is_value_block_lambda(lm: ast.ExprLambda): boolean {
+pub function is_value_block_lambda(lm: ast.ExprLambda): bool {
   return lm.params.len() == 0 && parser.is_value_block_origin(lm.origin);
 }
 
@@ -225,7 +225,7 @@ function append_named(own names: string[], name: string): string[] {
   return names.append(name);
 }
 
-function match_at(m: ast.StmtMatch, s: Sim, value_form: boolean): ast.Stmt {
+function match_at(m: ast.StmtMatch, s: Sim, value_form: bool): ast.Stmt {
   let (scrutinee, cur) = expr(m.scrutinee, s);
   let arms: ast.MatchArm[] = [];
   for arm in m.arms {
@@ -284,7 +284,7 @@ function for_at(f: ast.StmtFor, s: Sim): (ast.Stmt, Sim) {
   return (ast.StmtFor(ast.StmtFor { ...f, iter: iter, body: body }), leave(cs));
 }
 
-function stmt_at(st: ast.Stmt, s: Sim): (ast.Stmt, Sim, boolean) {
+function stmt_at(st: ast.Stmt, s: Sim): (ast.Stmt, Sim, bool) {
   if let ast.StmtVar(v) = st {
     let (local, tail) = var_at(v, s);
     return (local, tail, true);
@@ -330,7 +330,7 @@ function ident_at(i: ast.ExprIdent, s: Sim): ast.ExprIdent {
   return ast.ExprIdent { ...i, slot: slot };
 }
 
-function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, boolean) {
+function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, bool) {
   if let ast.ExprIdent(i) = e {
     if (i.builtin) {
       return (e, s, false);
@@ -354,7 +354,7 @@ function expr_at(e: ast.Expr, s: Sim): (ast.Expr, Sim, boolean) {
 // The body of a function with a slot in each identifier. `params` has the
 // names that a call binds, in the order of the call. With `check`, the
 // interpreter compares each place with its scan.
-pub function resolve(params: string[], body: ast.Stmt[], moves: interpheap.MoveKeys, check: boolean): ast.Stmt[] {
+pub function resolve(params: string[], body: ast.Stmt[], moves: interpheap.MoveKeys, check: bool): ast.Stmt[] {
   let s = Sim { frames: [open_frame()], moves: moves, flags: if (check) { CHECK } else { 0 } };
   for name in params {
     s = bind(s, name);

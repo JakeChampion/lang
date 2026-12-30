@@ -308,7 +308,7 @@ function test_stop_order(): test.TestOutcome {
 // A new editor starts with the keys for letters. The same editor keeps
 // the keys that it shows.
 function test_new_editor(): test.TestOutcome {
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for keys_of in [[keys.Marks], [keys.Marks, keys.More], [keys.Clips], [keys.Faces], [keys.Shift, keys.Shift]] {
     let presses: board.Msg[] = [];
     for k in keys_of {
@@ -320,7 +320,7 @@ function test_new_editor(): test.TestOutcome {
     let first = name_of_key(fresh.buttons(1080, 660)[0].key);
     out = out.append(name_of_key(m.buttons(1080, 660)[0].key) != "q").append(name_of_key(same.buttons(1080, 660)[0].key) != "q").append(first == "q");
   }
-  return test.assert_eq(out.map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "111111111111111");
+  return test.assert_eq(out.map((b: bool): string => if (b) { "1" } else { "0" }).join(""), "111111111111111");
 }
 
 function name_of_key(k: keys.Key): string {

@@ -89,7 +89,7 @@ trait Display {
 }
 
 trait Eq {
-    function (self: Self) eq(other: Self): boolean;
+    function (self: Self) eq(other: Self): bool;
 }
 
 struct Point { x: i32, y: i32 }
@@ -101,7 +101,7 @@ impl Display for Point {
 }
 
 impl Eq for Point {
-    function (self: Self) eq(other: Self): boolean {
+    function (self: Self) eq(other: Self): bool {
         return self.x == other.x && self.y == other.y;
     }
 }
@@ -132,7 +132,7 @@ namespace: `Array`, `slice`, and `tupleN` for a tuple of N elements. So
 
 ```fern
 impl[T: Eq] Eq for T[] {
-    function (self: T[]) eq(other: T[]): boolean { ... }
+    function (self: T[]) eq(other: T[]): bool { ... }
 }
 
 impl[A: Ord, B: Ord] Ord for (A, B) {
@@ -326,8 +326,8 @@ A trait can require other traits with a `: Trait + Trait` clause after its
 name. `trait Ord: Eq` means **Eq is a supertrait of Ord**:
 
 ```fern
-trait Eq  { function (self: Self) eq(other: Self): boolean; }
-trait Ord: Eq { function (self: Self) lt(other: Self): boolean; }
+trait Eq  { function (self: Self) eq(other: Self): bool; }
+trait Ord: Eq { function (self: Self) lt(other: Self): bool; }
 ```
 
 Two consequences (Rust's semantics):
@@ -404,7 +404,7 @@ with the correct name and no impl does not give the operator (`E009`,
 `E041`).
 
 Every primitive (`i32`, `i64`, `u8`, `u32`, `u64`, `usize`, `f32`, `f64`,
-`boolean`, `char`, and `string`) has `to_string()` and supports interpolation
+`bool`, `char`, and `string`) has `to_string()` and supports interpolation
 without a source import. A visible user-defined method takes precedence.
 The compiler loads the private formatting bodies as runtime dependencies;
 this adds no source import and exposes no unrelated methods or module names.
@@ -780,7 +780,7 @@ scalars via `to_string`, strings quoted inline, nominal fields via their
 own `to_debug`) rather than routing primitives through a `Debug` trait
 method — the self-host discards `impl` bodies, so `(i32).to_debug()` has no
 target there. The native checker instead resolves the primitive
-`impl Debug for {i32,…,string,boolean}` impls in `core/cmp` (and quotes /
+`impl Debug for {i32,…,string,bool}` impls in `core/cmp` (and quotes /
 escapes strings); both produce identical output.
 
 ### 6.8 Associated functions
@@ -1205,7 +1205,7 @@ families collapsed onto generic `assert_eq` / `assert_neq` / `assert_lt`
 primitive impls). Both compilers green. Beyond the trait engine + the
 self-host monomorphiser, landing it took:
 
-- **Go checker:** `boolean` as a method-receiver type (so `bool`
+- **Go checker:** `bool` as a method-receiver type (so `bool`
   implements traits); and settling a polymorphic numeric literal against
   a type variable already bound by an earlier argument
   (`assert_eq(a + b /* i64 */, 8000000000)`).

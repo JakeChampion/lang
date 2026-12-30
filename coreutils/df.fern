@@ -187,7 +187,7 @@ function field_min(f: i32): i32 {
   return 5;
 }
 
-function field_left(f: i32): boolean {
+function field_left(f: i32): bool {
   return f == fld_source() || f == fld_fstype() || f == fld_file() || f == fld_target();
 }
 
@@ -204,11 +204,11 @@ function read_mounts(): MountEntry[] {
   return [];
 }
 
-function dummy_type(kind: string): boolean {
+function dummy_type(kind: string): bool {
   return kind == "proc" || kind == "sysfs" || kind == "devtmpfs" || kind == "devpts" || kind == "squashfs";
 }
 
-function remote_mount(m: MountEntry): boolean {
+function remote_mount(m: MountEntry): bool {
   let i = 0;
   while (i < m.source.len()) {
     if (m.source[i] as i32 == 58) {
@@ -222,9 +222,9 @@ function remote_mount(m: MountEntry): boolean {
   return false;
 }
 
-struct Usage { ok: boolean, bsize: u64, blocks: u64, bfree: u64, bavail: u64, files: u64, ffree: u64 }
+struct Usage { ok: bool, bsize: u64, blocks: u64, bfree: u64, bavail: u64, files: u64, ffree: u64 }
 
-struct Row { dev: string, dir: string, kind: string, file: string, u: Usage, total: boolean }
+struct Row { dev: string, dir: string, kind: string, file: string, u: Usage, total: bool }
 
 function no_usage(): Usage {
   return Usage { ok: false, bsize: 1 as u64, blocks: 0 as u64, bfree: 0 as u64, bavail: 0 as u64, files: 0 as u64, ffree: 0 as u64 };
@@ -234,9 +234,9 @@ function usage_of(fs: FsStat): Usage {
   return Usage { ok: true, bsize: fs.block_size as u64, blocks: fs.blocks as u64, bfree: fs.blocks_free as u64, bavail: fs.blocks_avail as u64, files: fs.files as u64, ffree: fs.files_free as u64 };
 }
 
-struct Conf { block_size: u64, suffix: string, isuffix: string, human: u64, size_locale: blocks.SizeLocale, label: string, inodes: boolean, posix: boolean, print_type: boolean, all: boolean, local: boolean, total: boolean, output: boolean, fields: i32[], include: string[], exclude: string[] }
+struct Conf { block_size: u64, suffix: string, isuffix: string, human: u64, size_locale: blocks.SizeLocale, label: string, inodes: bool, posix: bool, print_type: bool, all: bool, local: bool, total: bool, output: bool, fields: i32[], include: string[], exclude: string[] }
 
-function block_label(size: u64, base: u64, with_b: boolean, bare: boolean): string {
+function block_label(size: u64, base: u64, with_b: bool, bare: bool): string {
   if (bare) {
     return "1" + blocks.unit_text(size, base, with_b || base == 1000u64);
   }
@@ -506,7 +506,7 @@ function print_table(c: Conf, rows: Row[]): void {
   out.close_stdout();
 }
 
-function has_field(fields: i32[], f: i32): boolean {
+function has_field(fields: i32[], f: i32): bool {
   let i = 0;
   while (i < fields.len()) {
     if (fields[i] == f) {
@@ -517,7 +517,7 @@ function has_field(fields: i32[], f: i32): boolean {
   return false;
 }
 
-function type_listed(names: string[], kind: string): boolean {
+function type_listed(names: string[], kind: string): bool {
   let i = 0;
   while (i < names.len()) {
     if (names[i] == kind) {
@@ -528,7 +528,7 @@ function type_listed(names: string[], kind: string): boolean {
   return false;
 }
 
-function selected(c: Conf, m: MountEntry): boolean {
+function selected(c: Conf, m: MountEntry): bool {
   if (c.local && remote_mount(m)) {
     return false;
   }
@@ -562,7 +562,7 @@ function list_all(c: Conf): Row[] {
   let state: i32[] = [];
   let seen_key: i64[] = [];
   let seen_name: string[] = [];
-  let seen_live: boolean[] = [];
+  let seen_live: bool[] = [];
   let seen_row: i32[] = [];
 
   let i = 0;
@@ -649,7 +649,7 @@ function list_all(c: Conf): Row[] {
   return rows;
 }
 
-function under(dir: string, path: string): boolean {
+function under(dir: string, path: string): bool {
   if (dir == "/") {
     return true;
   }
@@ -674,18 +674,18 @@ function drop_trailing_slashes(s: string): string {
   return slice_unchecked(s, 0, n) + "";
 }
 
-function operand_pseudo(kind: string): boolean {
+function operand_pseudo(kind: string): bool {
   return kind == "autofs" || kind == "proc" || kind == "subfs"
     || kind == "debugfs" || kind == "devpts" || kind == "fusectl"
     || kind == "fuse.portal" || kind == "mqueue" || kind == "rpc_pipefs"
     || kind == "sysfs" || kind == "devfs" || kind == "kernfs" || kind == "none";
 }
 
-function prefer_operand_mount(mounts: MountEntry[], best: i32, m: MountEntry): boolean {
+function prefer_operand_mount(mounts: MountEntry[], best: i32, m: MountEntry): bool {
   return best < 0 || operand_pseudo(mounts[best].fstype) || !operand_pseudo(m.fstype);
 }
 
-function mount_has_device(m: MountEntry, devno: i64): boolean {
+function mount_has_device(m: MountEntry, devno: i64): bool {
   match (stat(m.target)) {
     Ok(st) => {
       return st.dev == devno;
@@ -696,7 +696,7 @@ function mount_has_device(m: MountEntry, devno: i64): boolean {
   }
 }
 
-function find_mount(mounts: MountEntry[], path: string, is_block: boolean, devno: i64): i32 {
+function find_mount(mounts: MountEntry[], path: string, is_block: bool, devno: i64): i32 {
   if (is_block) {
     let i = 0;
     while (i < mounts.len()) {
@@ -746,11 +746,11 @@ function resolve(name: string): string {
   return drop_trailing_slashes(name);
 }
 
-function is_block_device(mode: u32): boolean {
+function is_block_device(mode: u32): bool {
   return (mode & 61440 as u32) == 24576 as u32;
 }
 
-function list_operands(c: Conf, names: string[]): (Row[], boolean) {
+function list_operands(c: Conf, names: string[]): (Row[], bool) {
   let mounts = read_mounts();
   let rows: Row[] = [];
   let failed = false;
@@ -982,7 +982,7 @@ pub function main(): i32 {
   let rows: Row[] = [];
   let failed = false;
   if (operands.len() > 0) {
-    let got: (Row[], boolean) = list_operands(c, operands);
+    let got: (Row[], bool) = list_operands(c, operands);
     rows = got.0;
     failed = got.1;
   } else {

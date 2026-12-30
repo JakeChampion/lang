@@ -159,13 +159,13 @@ function status_names(): string[] {
   return ["none", "noxfer", "progress"];
 }
 
-struct Settings { in_name: string, out_name: string, have_in: boolean, have_out: boolean, ibs: i64, obs: i64, cbs: i64, count: i64, have_count: boolean, skip: i64, seek: i64, conv: i32, iflag: i32, oflag: i32, status: i32 }
+struct Settings { in_name: string, out_name: string, have_in: bool, have_out: bool, ibs: i64, obs: i64, cbs: i64, count: i64, have_count: bool, skip: i64, seek: i64, conv: i32, iflag: i32, oflag: i32, status: i32 }
 
 function settings_new(): Settings {
   return Settings { in_name: "", out_name: "", have_in: false, have_out: false, ibs: 512 as i64, obs: 512 as i64, cbs: 0 as i64, count: 0 as i64, have_count: false, skip: 0 as i64, seek: 0 as i64, conv: 0, iflag: 0, oflag: 0, status: status_default() };
 }
 
-struct Num { value: i64, status: i32, bytes: boolean }
+struct Num { value: i64, status: i32, bytes: bool }
 
 function num_bad(): i32 {
   return 1;
@@ -205,7 +205,7 @@ function piece_units(p: string): (u64, i32) {
   }
 }
 
-function parse_num(v: string, positive: boolean): Num {
+function parse_num(v: string, positive: bool): Num {
   let total = 1 as u64;
   let bytes = false;
   let start = 0;
@@ -258,7 +258,7 @@ function parse_num(v: string, positive: boolean): Num {
   return Num { value: total as i64, status: 0, bytes: bytes };
 }
 
-function has_sign(v: string): boolean {
+function has_sign(v: string): bool {
   let i = 0;
   while (i < v.len()) {
     if (v[i] == b'-') {
@@ -278,7 +278,7 @@ function bad_number(v: string, status: i32): void {
   exit(1);
 }
 
-function number_operand(v: string, positive: boolean): Num {
+function number_operand(v: string, positive: bool): Num {
   if (has_sign(v)) {
     bad_number(v, num_bad());
   }
@@ -320,7 +320,7 @@ function index_in(names: string[], name: string): i32 {
   return -1;
 }
 
-struct Scan { s: Settings, bs_given: boolean }
+struct Scan { s: Settings, bs_given: bool }
 
 function bytes_bit(n: Num, bit: i32): i32 {
   if (n.bytes) {
@@ -418,8 +418,8 @@ function counts_new(): Counts {
 
 function translation_table(conv: i32): u8[] {
   let t = __alloc_u8(256);
-  let up: boolean = (conv & conv_ucase()) != 0;
-  let down: boolean = (conv & conv_lcase()) != 0;
+  let up: bool = (conv & conv_ucase()) != 0;
+  let down: bool = (conv & conv_lcase()) != 0;
   let from_ebcdic: u8[] = [];
   if ((conv & conv_ascii()) != 0) {
     from_ebcdic = to_ascii_table();
@@ -445,7 +445,7 @@ function translation_table(conv: i32): u8[] {
   return t;
 }
 
-function translates(conv: i32): boolean {
+function translates(conv: i32): bool {
   return (conv & (conv_ucase() | conv_lcase() | conv_ascii() | conv_ebcdic() | conv_ibm())) != 0;
 }
 
@@ -520,13 +520,13 @@ function to_ascii_table(): u8[] {
   return t;
 }
 
-struct Swab { held: boolean, byte: u8 }
+struct Swab { held: bool, byte: u8 }
 
 function swab_new(): Swab {
   return Swab { held: false, byte: 0 as u8 };
 }
 
-function apply_swab(sw: Swab, data: u8[], last: boolean): (Swab, u8[]) {
+function apply_swab(sw: Swab, data: u8[], last: bool): (Swab, u8[]) {
   let n = data.len();
   let b = buf_new(n + 1);
   let out = sw;
@@ -590,17 +590,17 @@ impl mem.Drop for BufBlock {
   }
 }
 
-struct Sink { w: Writer, buf: BufBlock, held: i32, obs: i32, name: string, c: Counts, ok: boolean, sparse: boolean, seeked: boolean, intr: i32, stopped: boolean }
+struct Sink { w: Writer, buf: BufBlock, held: i32, obs: i32, name: string, c: Counts, ok: bool, sparse: bool, seeked: bool, intr: i32, stopped: bool }
 
-function sink_new(w: Writer, name: string, obs: i32, c: Counts, sparse: boolean, intr: i32): Sink {
+function sink_new(w: Writer, name: string, obs: i32, c: Counts, sparse: bool, intr: i32): Sink {
   return Sink { w: w, buf: BufBlock { h: buf_new(obs * 2) }, held: 0, obs: obs, name: name, c: c, ok: true, sparse: sparse, seeked: false, intr: intr, stopped: false };
 }
 
-function all_nul(data: u8[]): boolean {
+function all_nul(data: u8[]): bool {
   return __count_byte_bytes(data, 0) == data.len();
 }
 
-function count_out(k: Sink, n: i32, partial: boolean): Sink {
+function count_out(k: Sink, n: i32, partial: bool): Sink {
   let c = k.c;
   if (partial) {
     c = Counts { ...c, part_out: c.part_out + 1 as i64, bytes: c.bytes + n as i64 };
@@ -610,7 +610,7 @@ function count_out(k: Sink, n: i32, partial: boolean): Sink {
   return Sink { ...k, c: c };
 }
 
-function write_full(k0: Sink, data: u8[], partial: boolean): Sink {
+function write_full(k0: Sink, data: u8[], partial: bool): Sink {
   let k = Sink { ...k0, seeked: false };
   if (k.sparse && all_nul(data)) {
     match (k.w.seek(data.len() as i64, 1)) {
@@ -653,7 +653,7 @@ function write_full(k0: Sink, data: u8[], partial: boolean): Sink {
   return count_out(k, data.len(), partial);
 }
 
-function settle_holes(k: Sink): boolean {
+function settle_holes(k: Sink): bool {
   if (!k.seeked) {
     return true;
   }
@@ -727,9 +727,9 @@ function sink_flush(k: Sink): Sink {
   return Sink { ...out, held: 0 };
 }
 
-struct Take { data: u8[], ok: boolean, eof: boolean, stopped: boolean }
+struct Take { data: u8[], ok: bool, eof: bool, stopped: bool }
 
-function read_some(r: Reader, want: i32, intr: i32): (Result[u8[], IoError], boolean) {
+function read_some(r: Reader, want: i32, intr: i32): (Result[u8[], IoError], bool) {
   while (true) {
     if (interrupt_taken(intr)) {
       return (Ok([]), true);
@@ -801,9 +801,9 @@ function fill_block(r: Reader, s: Settings, want: i32, name: string, first: u8[]
   return Take { data: bytes, ok: true, eof: false, stopped: false };
 }
 
-struct Run { c: Counts, status: i32, progressed: boolean, stopped: boolean }
+struct Run { c: Counts, status: i32, progressed: bool, stopped: bool }
 
-function sink_gave_up(k: Sink, truncated: i64, progressed: boolean): Run {
+function sink_gave_up(k: Sink, truncated: i64, progressed: bool): Run {
   if (k.stopped) {
     return Run { c: Counts { ...k.c, truncated: truncated }, status: 1, progressed: progressed, stopped: true };
   }
@@ -819,13 +819,13 @@ function progress_line(bytes: i64, sec: i64): void {
   w.write("\r" + transfer_line(bytes, sec as f64));
 }
 
-struct Cache { on: boolean, start: i64, pending: i64 }
+struct Cache { on: bool, start: i64, pending: i64 }
 
 function cache_batch(): i64 {
   return 131072 as i64;
 }
 
-function cache_at(on: boolean, offset: Result[i64, IoError]): Cache {
+function cache_at(on: bool, offset: Result[i64, IoError]): Cache {
   match (offset) {
     Ok(o) => {
       return Cache { on: on, start: o, pending: 0 as i64 };
@@ -836,7 +836,7 @@ function cache_at(on: boolean, offset: Result[i64, IoError]): Cache {
   }
 }
 
-function cache_advance(c: Cache, n: i64): (Cache, boolean) {
+function cache_advance(c: Cache, n: i64): (Cache, bool) {
   let next = Cache { ...c, pending: c.pending + n };
   return (next, c.on && next.pending >= cache_batch());
 }
@@ -860,7 +860,7 @@ function info_signal(): i32 {
   }
 }
 
-function info_poll(info: i32, c: Counts, truncated: i64, s: Settings, started: i64, progressed: boolean): boolean {
+function info_poll(info: i32, c: Counts, truncated: i64, s: Settings, started: i64, progressed: bool): bool {
   if (info <= 0 || !signal.taken(info)) {
     return progressed;
   }
@@ -878,13 +878,13 @@ function interrupt_signal(): i32 {
   return signal.SIGINT;
 }
 
-function interrupt_taken(intr: i32): boolean {
+function interrupt_taken(intr: i32): bool {
   return intr > 0 && signal.taken(intr);
 }
 
 struct Stop { intr: i32, s: Settings, started: i64 }
 
-function stop_now(st: Stop, c: Counts, progressed: boolean): void {
+function stop_now(st: Stop, c: Counts, progressed: bool): void {
   if (progressed) {
     eprint("");
   }
@@ -892,13 +892,13 @@ function stop_now(st: Stop, c: Counts, progressed: boolean): void {
   signals.die_of(st.intr);
 }
 
-function copy(r: Reader, k0: Sink, s: Settings, bs_given: boolean, in_name: string, started: i64, info: i32): Run {
+function copy(r: Reader, k0: Sink, s: Settings, bs_given: bool, in_name: string, started: i64, info: i32): Run {
   let k = k0;
   let st = rec_new(s.cbs as i32, s.conv);
   let sw = swab_new();
   let records = 0 as i64;
   let bytes_left = s.count;
-  let count_bytes: boolean = (s.iflag & flag_count_bytes()) != 0;
+  let count_bytes: bool = (s.iflag & flag_count_bytes()) != 0;
   let status = 0;
   let last_tick = started;
   let progressed = false;
@@ -1013,7 +1013,7 @@ function copy(r: Reader, k0: Sink, s: Settings, bs_given: boolean, in_name: stri
   return Run { c: c, status: status, progressed: progressed, stopped: false };
 }
 
-function convert_record(sw: Swab, tab: u8[], data: u8[], s: Settings, last: boolean): (Swab, u8[]) {
+function convert_record(sw: Swab, tab: u8[], data: u8[], s: Settings, last: bool): (Swab, u8[]) {
   let out = data;
   let state = sw;
   if ((s.conv & conv_sync()) != 0) {
@@ -1028,7 +1028,7 @@ function convert_record(sw: Swab, tab: u8[], data: u8[], s: Settings, last: bool
   return (state, out);
 }
 
-struct Rec { pend: BufBlock, len: i32, drop: boolean, cbs: i32, trunc: i64, nl: u8, sp: u8, pad: u8[] }
+struct Rec { pend: BufBlock, len: i32, drop: bool, cbs: i32, trunc: i64, nl: u8, sp: u8, pad: u8[] }
 
 function rec_new(cbs: i32, conv: i32): Rec {
   let nl = b'\n';
@@ -1057,7 +1057,7 @@ function rec_emit_block(st: Rec, out: usize): Rec {
   return Rec { ...st, len: 0, drop: false };
 }
 
-function conv_block_apply(rc: Rec, data: u8[], last: boolean): (Rec, u8[]) {
+function conv_block_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
   let out = buf_new(data.len() + rc.cbs + 1);
   let st = rc;
   let n = data.len();
@@ -1106,7 +1106,7 @@ function rec_emit_unblock(st: Rec, out: usize): Rec {
   return Rec { ...st, len: 0 };
 }
 
-function conv_unblock_apply(rc: Rec, data: u8[], last: boolean): (Rec, u8[]) {
+function conv_unblock_apply(rc: Rec, data: u8[], last: bool): (Rec, u8[]) {
   let out = buf_new(data.len() + data.len() / rc.cbs + rc.cbs + 1);
   let st = rc;
   let n = data.len();
@@ -1140,16 +1140,16 @@ function conv_unblock_apply(rc: Rec, data: u8[], last: boolean): (Rec, u8[]) {
   return (st, bytes);
 }
 
-function rewrites_bytes(s: Settings): boolean {
+function rewrites_bytes(s: Settings): bool {
   let mask = conv_swab() | conv_sync() | conv_block() | conv_unblock();
   return (s.conv & mask) != 0;
 }
 
-function records_wanted(s: Settings): boolean {
+function records_wanted(s: Settings): bool {
   return (s.conv & (conv_block() | conv_unblock())) != 0;
 }
 
-function apply_records(st: Rec, data: u8[], s: Settings, last: boolean): (Rec, u8[]) {
+function apply_records(st: Rec, data: u8[], s: Settings, last: bool): (Rec, u8[]) {
   if ((s.conv & conv_block()) != 0) {
     return conv_block_apply(st, data, last);
   }
@@ -1406,7 +1406,7 @@ function scan_options(argv: string[]): void {
   }
 }
 
-function open_input(s: Settings): (Reader, boolean) {
+function open_input(s: Settings): (Reader, bool) {
   if (!s.have_in) {
     return (stdin(), true);
   }
@@ -1421,7 +1421,7 @@ function open_input(s: Settings): (Reader, boolean) {
   }
 }
 
-function open_output(s: Settings): (Writer, boolean) {
+function open_output(s: Settings): (Writer, bool) {
   if (!s.have_out) {
     return (stdout(), true);
   }
@@ -1446,7 +1446,7 @@ function open_output(s: Settings): (Writer, boolean) {
   }
 }
 
-function open_out_appending(s: Settings): (Writer, boolean) {
+function open_out_appending(s: Settings): (Writer, bool) {
   match (open_appender(s.out_name)) {
     Err(e) => {
       gnu.error("failed to open " + gnu.quote(s.out_name) + ": " + gnu.io_error_text(e));
@@ -1458,7 +1458,7 @@ function open_out_appending(s: Settings): (Writer, boolean) {
   }
 }
 
-function skip_input(r: Reader, s: Settings, stop: Stop): boolean {
+function skip_input(r: Reader, s: Settings, stop: Stop): bool {
   let want = s.skip;
   if (want <= 0 as i64) {
     return true;
@@ -1475,7 +1475,7 @@ function skip_input(r: Reader, s: Settings, stop: Stop): boolean {
   return drain(r, s, want, stop);
 }
 
-function past_end(r: Reader, s: Settings, want: i64): boolean {
+function past_end(r: Reader, s: Settings, want: i64): bool {
   match (r.stat()) {
     Ok(st) => {
       if (st.is_file && want > st.size) {
@@ -1495,7 +1495,7 @@ function cannot_skip(s: Settings): void {
   gnu.error(gnu.quotef(s.in_name) + ": cannot skip to specified offset");
 }
 
-function drain(r: Reader, s: Settings, want: i64, stop: Stop): boolean {
+function drain(r: Reader, s: Settings, want: i64, stop: Stop): bool {
   let left = want;
   while (left > 0 as i64) {
     let take = s.ibs as i32;
@@ -1523,7 +1523,7 @@ function drain(r: Reader, s: Settings, want: i64, stop: Stop): boolean {
   return true;
 }
 
-function seek_output(w: Writer, s: Settings, name: string): boolean {
+function seek_output(w: Writer, s: Settings, name: string): bool {
   let want = s.seek;
   if ((s.oflag & flag_seek_bytes()) == 0) {
     want *= s.obs;
@@ -1555,7 +1555,7 @@ function refuse_combined(conv: i32, group: i32, what: string): void {
   }
 }
 
-function discard_all(res: Result[void, IoError], name: string, unnamed: string): boolean {
+function discard_all(res: Result[void, IoError], name: string, unnamed: string): bool {
   match (res) {
     Err(e) => {
       let shown = name;
@@ -1584,11 +1584,11 @@ pub function main(): i32 {
   refuse_combined(s.conv, conv_block() | conv_unblock(), "block and unblock");
   refuse_combined(s.conv, conv_lcase() | conv_ucase(), "lcase and ucase");
   refuse_combined(s.conv, conv_excl() | conv_nocreat(), "excl and nocreat");
-  let ri: (Reader, boolean) = open_input(s);
+  let ri: (Reader, bool) = open_input(s);
   if (!ri.1) {
     exit(1);
   }
-  let wo: (Writer, boolean) = open_output(s);
+  let wo: (Writer, bool) = open_output(s);
   if (!wo.1) {
     exit(1);
   }
@@ -1624,7 +1624,7 @@ pub function main(): i32 {
       status = 1;
     }
   }
-  let want_fsync: boolean = (s.conv & conv_fsync()) != 0;
+  let want_fsync: bool = (s.conv & conv_fsync()) != 0;
   if ((s.conv & conv_fdatasync()) != 0) {
     if let Err(e) = w.fdatasync() {
       if (errno.of(e) == errno.EINVAL) {

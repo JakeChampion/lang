@@ -44,19 +44,19 @@ pub struct Room { name: string, database: fernbase.Database, archive: lantern.In
 pub struct State { directory: string, rooms: Cell[Room[]], preview: Cell[Option[u8[]]], connections: Cell[i32], inputs: Cell[i64] }
 
 @derive(json.FromJson)
-struct Query { sql: string, revision: i64, preview: boolean }
+struct Query { sql: string, revision: i64, preview: bool }
 
 @derive(json.Json)
-struct QueryResult { revision: i64, result: fernbase.Output, rows: i32, persistent: boolean, server_us: i64 }
+struct QueryResult { revision: i64, result: fernbase.Output, rows: i32, persistent: bool, server_us: i64 }
 
 @derive(json.Json)
-struct DatabaseStatus { revision: i64, rows: fernbase.Row[], total: i32, persistent: boolean, fault: string }
+struct DatabaseStatus { revision: i64, rows: fernbase.Row[], total: i32, persistent: bool, fault: string }
 
 @derive(json.FromJson)
 struct Import { title: string, text: string, revision: i64 }
 
 @derive(json.Json)
-struct ArchiveStatus { revision: i64, documents: i32, terms: i32, words: i32, persistent: boolean, fault: string }
+struct ArchiveStatus { revision: i64, documents: i32, terms: i32, words: i32, persistent: bool, fault: string }
 
 @derive(json.Json)
 struct SearchResult { revision: i64, result: lantern.Results, server_us: i64 }
@@ -117,7 +117,7 @@ function room(state: State, request: HttpRequest): Result[i32, http.HttpError] {
     return Err(http.fail(400, "Invalid room name."));
   }
   let rooms = state.rooms.get();
-  if let Some(at) = array.position(rooms, (found: Room): boolean => found.name == name) {
+  if let Some(at) = array.position(rooms, (found: Room): bool => found.name == name) {
     return Ok(at);
   }
   let at = rooms.len();
@@ -215,7 +215,7 @@ pub function handle(state: State, application: string, action: string, request: 
 }
 
 @derive(json.FromJson)
-struct Command { seq: i64, path: string, body: string, post: boolean }
+struct Command { seq: i64, path: string, body: string, post: bool }
 
 @derive(json.Json)
 struct Reply { seq: i64, status: i32, body: string }

@@ -262,7 +262,7 @@ function quic_frames_summary(raw: u8[]): string {
 
 // Runs the reader of one ClientHello or ServerHello extension, and gives true
 // when the reader accepts the data or when no reader takes the kind.
-function extension_ok(e: message.Extension): boolean {
+function extension_ok(e: message.Extension): bool {
   let k = e.kind;
   if (k == message.EXT_SERVER_NAME) {
     return message.server_name(e.data).is_ok();
@@ -610,7 +610,7 @@ function zlib_summary(raw: u8[]): string {
 
 // The summary of one of the decoders that give the bytes before an error:
 // the digest of the output, or `refused` and the count of those bytes.
-function partial_summary(reader: string, out: [u8], refused: boolean): string {
+function partial_summary(reader: string, out: [u8], refused: bool): string {
   if (refused) {
     return reader + " refused partial " + out.len().to_string();
   }
@@ -911,7 +911,7 @@ function pdf_render_summary(raw: u8[]): string {
   }
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -1347,13 +1347,13 @@ function run_summary(r: truetype.Run): string {
 }
 
 // Whether a shaper of `script` gives the run of `shape.shape` for `text`.
-function shaper_agrees(f: truetype.Font, text: string, script: string): boolean {
+function shaper_agrees(f: truetype.Font, text: string, script: string): bool {
   return run_summary(shape.shaper(f, script).shape(text)) == run_summary(shape.shape(f, text, script));
 }
 
 // Whether the character table of `f` gives the glyphs of the search of its
 // character map.
-function table_agrees(f: truetype.Font): boolean {
+function table_agrees(f: truetype.Font): bool {
   let t = f.with_character_table();
   for cp in [0, 32, 65, 97, 233, 0x628, 0x4e2d, 0xfffd, 0xffff, 0x10000, 0x1f600, 0x10ffff] {
     if (t.glyph(cp) != f.glyph(cp)) {
@@ -1454,7 +1454,7 @@ function csv_summary(src: string): string {
   }
 }
 
-function same_rows(a: string[][], b: string[][]): boolean {
+function same_rows(a: string[][], b: string[][]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -1473,7 +1473,7 @@ function same_rows(a: string[][], b: string[][]): boolean {
 
 // The reference for the byte `b` of a text, or "". `quoted` is true in
 // the value of an attribute.
-function xml_reference(b: u8, quoted: boolean): string {
+function xml_reference(b: u8, quoted: bool): string {
   if (b == 38u8) {
     return "&amp;";
   }
@@ -1495,7 +1495,7 @@ function xml_reference(b: u8, quoted: boolean): string {
   return if (b == 9u8) { "&#9;" } else if (b == 10u8) { "&#10;" } else { "" };
 }
 
-function xml_escaped(t: string, quoted: boolean): string {
+function xml_escaped(t: string, quoted: bool): string {
   let out = "";
   let from = 0;
   for i in 0..t.len() {
@@ -1585,7 +1585,7 @@ function xml_read(raw: u8[], o: xml.Options): string {
 // same specificity? A selector with `|` can need an `@namespace` rule. The
 // selector is in the second rule, because a parse ignores a byte order mark
 // at the start of a text.
-function css_selector_rereads(sheet: css.Stylesheet, sel: i32): boolean {
+function css_selector_rereads(sheet: css.Stylesheet, sel: i32): bool {
   let text = sheet.selector_text(sel);
   if (text.contains("|")) {
     return true;
@@ -1602,7 +1602,7 @@ function css_selector_rereads(sheet: css.Stylesheet, sel: i32): boolean {
 
 // Does the declaration `d` read again from its name and its value? A name
 // with other bytes than small letters and hyphens can need an escape.
-function css_declaration_rereads(d: css.Declaration): boolean {
+function css_declaration_rereads(d: css.Declaration): bool {
   for b in d.name.bytes() {
     if (b != 45u8 && (b < 97u8 || b > 122u8)) {
       return true;
@@ -1649,14 +1649,14 @@ function css_value(text: string): string {
 // Is `text` not a colour and a length, and does it give the same value
 // after a comment? The comment makes the module read the tokens of the
 // text, and not its bytes.
-function css_value_holds(text: string): boolean {
+function css_value_holds(text: string): bool {
   let value = css_value(text);
   return !(value.starts_with("#") && value.contains("@")) && css_value("/**/" + text) == value;
 }
 
 // Is each longhand declaration of `d` a declaration that `expand` gives
 // as it is, and does each value hold?
-function css_values_hold(d: css.Declaration): boolean {
+function css_values_hold(d: css.Declaration): bool {
   let longs = css.expand(d);
   for long in longs {
     let again = css.expand(long);
@@ -1672,7 +1672,7 @@ function css_values_hold(d: css.Declaration): boolean {
 
 // Does each selector and each declaration of the rule `r` read again as
 // it is, and do the values of the declarations hold?
-function css_rule_rereads(sheet: css.Stylesheet, r: i32): boolean {
+function css_rule_rereads(sheet: css.Stylesheet, r: i32): bool {
   for d in sheet.declarations(r) {
     if (!css_declaration_rereads(d) || !css_values_hold(d)) {
       return false;
@@ -1690,13 +1690,13 @@ function css_rule_rereads(sheet: css.Stylesheet, r: i32): boolean {
 const CSS_PAGE: string = "<html xmlns='http://www.w3.org/1999/xhtml'><body id='a' class='b c'><div class='a'><p class='b' title='t'>t<a href='u'>e</a></p><p id='b'>u</p><a class='c d'>v</a></div><ul><li>1</li><li class='b a'>2</li></ul></body></html>";
 
 // The answer to an `@supports` rule of a hostile style sheet.
-function css_can(name: string, value: string): boolean {
+function css_can(name: string, value: string): bool {
   return (name.len() + value.len()) % 2 == 0;
 }
 
 // The declarations of `decls` that have `!important`, or those that do
 // not have it, as text.
-function css_shown(decls: css.Declaration[], important: boolean): string {
+function css_shown(decls: css.Declaration[], important: bool): string {
   let out = "";
   for decl in decls {
     if (decl.important == important) {
@@ -1752,7 +1752,7 @@ function css_styled(st: css.Styler, sheet: css.Stylesheet, rules: i32[], d: xml.
 
 // Is `value` a value that a style gives as it is? A keyword for each
 // property is not, and a value with a comment or an escape can be one.
-function css_plain_value(value: string): boolean {
+function css_plain_value(value: string): bool {
   let low = value.to_ascii_lower();
   for word in ["inherit", "initial", "unset", "revert", "/*", "\\"] {
     if (low.contains(word)) {
@@ -1765,7 +1765,7 @@ function css_plain_value(value: string): boolean {
 // Does the style `s` give the element `node` the value of the last
 // declaration of `decls`, which are in the order of the cascade? Only a
 // property that is not inherited and has a plain value is compared.
-function css_last_wins(s: css.Styles, node: i32, decls: css.Declaration[]): boolean {
+function css_last_wins(s: css.Styles, node: i32, decls: css.Declaration[]): bool {
   if (decls.len() == 0) {
     return true;
   }
@@ -1844,7 +1844,7 @@ function css_summary(raw: u8[]): string {
 
 // Do the runs of `f` have the text in their order, with each place in
 // its list?
-function flow_runs_hold(f: flow.Flow): boolean {
+function flow_runs_hold(f: flow.Flow): bool {
   let at = 0;
   for r in f.runs {
     if (r.from != at || r.to <= r.from || r.to > f.text.len() || r.style < 0 || r.style >= f.styles.len()) {
@@ -1860,7 +1860,7 @@ function flow_runs_hold(f: flow.Flow): boolean {
 
 // Do the blocks of `f` have the runs in their order, with each length a
 // number?
-function flow_blocks_hold(f: flow.Flow): boolean {
+function flow_blocks_hold(f: flow.Flow): bool {
   let next = 0;
   for b in f.blocks {
     let lengths = b.above + b.left + b.right + b.indent;
@@ -2106,7 +2106,7 @@ const TYPESET_PICKS: string = "aeiotnshrdlmwucfgypbxkvjzqAVTMaeiotnsh           
 
 // The text of an input. With `hebrew`, a small letter whose byte has the
 // bit 6 is the Hebrew letter with its number.
-function typeset_text(raw: u8[], hebrew: boolean): string {
+function typeset_text(raw: u8[], hebrew: bool): string {
   let picks = TYPESET_PICKS.as_bytes();
   let out = __alloc_u8(0);
   for i in 1..raw.len() {
@@ -2128,7 +2128,7 @@ function typeset_text(raw: u8[], hebrew: boolean): string {
 // offsets of its glyphs. A glyph that is not in the line gives `out of
 // line`, and a glyph to the left of the glyph before it gives `out of
 // order`: each glyph of the font of the reader has an advance.
-function typeset_lines(p: typeset.Prepared, width: i32, sums: boolean): string {
+function typeset_lines(p: typeset.Prepared, width: i32, sums: bool): string {
   let out = "";
   for l in p.lines([width]) {
     let g = p.glyphs(l);
@@ -2211,7 +2211,7 @@ function typeset_mixed(raw: u8[]): TypesetMixed {
 
 // `true` when the line `l` starts in one of the parts with the bounds
 // `wholes`, after a character that does not end a line.
-function typeset_splits(text: string, wholes: i32[], l: typeset.Line): boolean {
+function typeset_splits(text: string, wholes: i32[], l: typeset.Line): bool {
   for k in 0..wholes.len() / 2 {
     if (l.from > wholes[2 * k] && l.from < wholes[2 * k + 1]) {
       return text.as_bytes()[l.from - 1] != 10u8;
@@ -2289,7 +2289,7 @@ function typeset_summary(raw: u8[]): string {
 // and whether it obeys the rules. A program keeps one result of `shape`,
 // and thus `s` is not there for the second shaping of page_summary.
 @noinline
-function page_first(s: page.Shaped): (string, string, boolean) {
+function page_first(s: page.Shaped): (string, string, bool) {
   let p = s.pages();
   return (page_checks.everything(s), p.count().to_string() + " rows " + p.block.len().to_string(), page_checks.wrong(s) == "");
 }

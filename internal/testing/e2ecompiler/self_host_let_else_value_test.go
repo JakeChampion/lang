@@ -74,7 +74,7 @@ function two(a: Option[i32], b: Option[i32]): i32 {
   };
   return r;
 }
-function branch(a: Option[i32], k: boolean): i32 {
+function branch(a: Option[i32], k: bool): i32 {
   let r = if (k) {
     let Some(x) = a else {
       return 5;

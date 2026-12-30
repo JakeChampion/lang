@@ -14,7 +14,7 @@ import (
 
 const sendCopyBufferProg = `struct Packet { data: u8[] }
 
-function transfer(client: Socket, server: Socket, data: u8[], value: u8): boolean {
+function transfer(client: Socket, server: Socket, data: u8[], value: u8): bool {
   return tcp_send_bytes(client, [value]) == 1 && tcp_recv_into(server, data) == 1;
 }
 

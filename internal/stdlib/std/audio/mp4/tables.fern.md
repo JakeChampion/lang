@@ -158,7 +158,7 @@ pub function times(input: [u8], box: boxes.Box, maximum: i32): Result[Time[], pc
   return Ok(out);
 }
 
-pub(package) function ordered_media(media: [Media]): boolean {
+pub(package) function ordered_media(media: [Media]): bool {
   let end = 0i64;
   for box in media {
     if (box.start < end || box.end < box.start) {
@@ -169,7 +169,7 @@ pub(package) function ordered_media(media: [Media]): boolean {
   return true;
 }
 
-function ordered_contains(media: [Media], at: i64, bytes: i32): boolean {
+function ordered_contains(media: [Media], at: i64, bytes: i32): bool {
   let low = 0;
   let high = media.len();
   while (low < high) {
@@ -187,7 +187,7 @@ function ordered_contains(media: [Media], at: i64, bytes: i32): boolean {
   return at <= box.end && bytes as i64 <= box.end - at;
 }
 
-pub(package) function contained(media: [Media], ordered: boolean, at: i64, bytes: i32): boolean {
+pub(package) function contained(media: [Media], ordered: bool, at: i64, bytes: i32): bool {
   if (at < 0i64 || bytes < 1) {
     return false;
   }

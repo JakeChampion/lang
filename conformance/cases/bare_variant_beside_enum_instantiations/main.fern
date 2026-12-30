@@ -2,7 +2,7 @@ import "std/i32";
 
 enum Tree[T] { Leaf, Node(Tree[T], T, Tree[T]) }
 
-function is_leaf(t: Tree): boolean {
+function is_leaf(t: Tree): bool {
   match (t) {
     Leaf => { return true; },
     Node(_, _, _) => { return false; }

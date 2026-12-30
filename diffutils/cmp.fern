@@ -51,7 +51,7 @@ function help_text(): string {
   return out;
 }
 
-struct Cfg { print_bytes: boolean, verbose: boolean, quiet: boolean, null_output: boolean, limit: u64, skip: u64[] }
+struct Cfg { print_bytes: bool, verbose: bool, quiet: bool, null_output: bool, limit: u64, skip: u64[] }
 
 function usage_error(msg: string): void {
   gnu.error(msg);
@@ -340,7 +340,7 @@ function input_bytes(inp: Input, n: i32): u8[] {
 
 // Save each seek result before positioning the other operand. Two "-" operands
 // share one descriptor, so a later seek can move the position of both.
-function position(inp: Input, skip: u64, needed: boolean): Option[i64] {
+function position(inp: Input, skip: u64, needed: bool): Option[i64] {
   if (skip == 0u64 && !needed) {
     return None;
   }
@@ -418,9 +418,9 @@ function decimal_width(value: u64): i32 {
   return width;
 }
 
-struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: boolean, out: usize, output_size: i32, write_failed: boolean, padding: i32, next_decimal: u64 }
+struct Run { inputs: Input[], at: u64, lines: u64, last: u8, differ: bool, out: usize, output_size: i32, write_failed: bool, padding: i32, next_decimal: u64 }
 
-function shared_stdin(inputs: Input[]): boolean {
+function shared_stdin(inputs: Input[]): bool {
   return inputs[0].name == "-" && inputs[1].name == "-";
 }
 
@@ -475,7 +475,7 @@ function finish_output(run: Run): void {
 
 // Write one three-column octal byte, followed by its visible form for -b.
 // The first visible byte of -lb has a four-column field.
-function push_byte_field(out: usize, c: u8, show: boolean, pad: boolean): void {
+function push_byte_field(out: usize, c: u8, show: bool, pad: bool): void {
   buf_push_byte(out, if (c >= 64u8) { 48 + (c >> 6u8) as i32 } else { 32 });
   buf_push_byte(out, if (c >= 8u8) { 48 + (c >> 3u8 & 7u8) as i32 } else { 32 });
   buf_push_byte(out, 48 + (c & 7u8) as i32);
@@ -639,7 +639,7 @@ function compare(cfg: Cfg, inputs: Input[], width: i32, block_size: i32): i32 {
   return status;
 }
 
-function same_file(s0: Option[FileStat], s1: Option[FileStat]): boolean {
+function same_file(s0: Option[FileStat], s1: Option[FileStat]): bool {
   let Some(a) = s0 else {
     return false;
   };
@@ -650,7 +650,7 @@ function same_file(s0: Option[FileStat], s1: Option[FileStat]): boolean {
   return a.ino != 0i64 && a.dev == b.dev && a.ino == b.ino;
 }
 
-function stdout_is_null(): boolean {
+function stdout_is_null(): bool {
   let Ok(out) = stdout().stat() else {
     return false;
   };

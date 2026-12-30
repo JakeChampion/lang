@@ -376,7 +376,7 @@ func TestSelfHostTypeArgumentFaultAllFindings(t *testing.T) {
 		"function main(): i32 {\n  let t: (i32, (i32, i32) = (1, (2, 3));\n  return 0;\n}\n",
 		"function done(): Result[() string] {\n  return Ok(());\n}\nfunction main(): i32 {\n  return 0;\n}\n",
 		"function call(mk: (i32) => ((i32) > i32)): i32 {\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
-		"function none[T](xs: T[, pred: (T) => boolean): boolean {\n  return true;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
+		"function none[T](xs: T[, pred: (T) => bool): bool {\n  return true;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
 		"function sum(key: (i32 => i32): i32 {\n  return 0;\n}\nfunction main(): i32 {\n  return 0;\n}\n",
 		"enum Step { Done(i32), Wait(i32, once (i32 => Step) }\nfunction main(): i32 {\n  return 0;\n}\n",
 		"function of2[T](xs: T[): T {\n  return xs[0];\n}\nfunction main(): i32 {\n  return 0;\n}\n",
@@ -476,7 +476,7 @@ func TestSelfHostTuplePatternCountAllFindings(t *testing.T) {
 func TestSelfHostConstDeclAllFindings(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	programs := []string{
-		"const YES boolean = true;\nfunction main(): i32 {\n  return 0;\n}\n",
+		"const YES bool = true;\nfunction main(): i32 {\n  return 0;\n}\n",
 		"const OTHER: i32 = 1 ! 2;\nfunction main(): i32 {\n  return 0;\n}\n",
 		"const A: i32 = 1 2;\nconst B: i32 = 3;\nfunction main(): i32 {\n  return B;\n}\n",
 	}
@@ -531,7 +531,7 @@ func TestSelfHostArgumentStopAllFindings(t *testing.T) {
 	programs := []string{
 		"function main(): i32 {\n  print(format.format(\"{} + {}\", [40).to_string(), (2).to_string()]));\n  return 0;\n}\nimport \"std/format\";\n",
 		"struct S { r: i32, n: i32 }\nfunction f(s: S): i32 {\n  return s.r;\n}\nfunction main(): i32 {\n  let s = f(S { r: 1), n: 0 });\n  return s;\n}\n",
-		"function run(b: boolean): Result[i32, string] {\n  return Ok(1);\n}\nfunction main(): i32 {\n  print(match (runtrue)) { Ok(v) => v.to_string(), Err(e) => e });\n  return 0;\n}\n",
+		"function run(b: bool): Result[i32, string] {\n  return Ok(1);\n}\nfunction main(): i32 {\n  print(match (runtrue)) { Ok(v) => v.to_string(), Err(e) => e });\n  return 0;\n}\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }
@@ -543,7 +543,7 @@ func TestSelfHostMissingBodyOpenAllFindings(t *testing.T) {
 	programs := []string{
 		"function each(n: i32, f: (i32) => i32): i32 { return f(n); }\nfunction outer(): i32 {\n    let seen: i32 = 0;\n    function visit(x: i32): i32\n        seen = seen * 10 + x;\n        return seen;\n    }\n    each(3, visit);\n    return seen;\n}\nfunction main(): void { }\n",
 		"enum E { Aa(i32), Bb(i32), Cc }\nfunction f(e: E): i32 {\n    let Aa(x) | Bb(x) = e else return 15; };\n    return x;\n}\nfunction main(): void { }\n",
-		"function f(d: boolean): i32 {\n  let n: i32[] = if (d) { [3] } else [1] };\n  return n[0];\n}\nfunction main(): void { }\n",
+		"function f(d: bool): i32 {\n  let n: i32[] = if (d) { [3] } else [1] };\n  return n[0];\n}\nfunction main(): void { }\n",
 		"function main(): void {\n  function inner(x: i32): ) { return x; }\n  let y = 1;\n  let z = ;\n}\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
@@ -556,7 +556,7 @@ func TestSelfHostDeclarationHeadStopAllFindings(t *testing.T) {
 	programs := []string{
 		"struct Opt[T] { v: T }\nfunction (o: Opt[T]]) get(): T { return o.v; }\nfunction main(): void { }\n",
 		"import \"core/convert\";\nenum A { Wrapped(i32) }\nstruct B { }\nimpl convert.FromB] for A { function from(b: B): A { return A.Wrapped(7); } }\nfunction main(): void { }\n",
-		"function (xs: T[) has(v: T): boolean { return true; }\nfunction main(): void { }\n",
+		"function (xs: T[) has(v: T): bool { return true; }\nfunction main(): void { }\n",
 	}
 	checkFindingsAgree(t, h, programs, 1)
 }

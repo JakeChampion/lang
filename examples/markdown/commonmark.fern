@@ -21,13 +21,13 @@ pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
   return r.bytes();
 }
 
-function tight(t: nodes.Tree, list: i32): boolean {
+function tight(t: nodes.Tree, list: i32): bool {
   return t.kind(list) == nodes.LIST && t.has(list, nodes.TIGHT);
 }
 
 // As in cmark, a node in a list item takes the tightness of its list, and
 // the end of a list takes that of the item that holds it.
-function tight_item(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean): out.R {
+function tight_item(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
   let p = t.parent(x);
   if (entering && p != nodes.NONE && t.kind(p) == nodes.ITEM) {
     return out.R { ...r, in_tight_list_item: tight(t, t.parent(p)) };
@@ -40,7 +40,7 @@ function tight_item(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean):
 
 // Writes the node `x` as cmark does. Gives true when the walk skips the
 // children of the node.
-function node(r0: out.R, t: nodes.Tree, x: i32, entering: boolean): (out.R, boolean) {
+function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): (out.R, bool) {
   let k = t.kind(x);
   let r = tight_item(r0, t, x, k, entering);
   if (k == nodes.QUOTE || k == nodes.LIST || k == nodes.ITEM || k == nodes.HEADING) {
@@ -53,7 +53,7 @@ function node(r0: out.R, t: nodes.Tree, x: i32, entering: boolean): (out.R, bool
 }
 
 // A block quote, a list, a list item or a heading.
-function container(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean): out.R {
+function container(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
   if (k == nodes.ITEM) {
     return item(r, t, x, entering);
   }
@@ -75,7 +75,7 @@ function container(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean): 
 }
 
 // An ATX heading. Its text has no line breaks.
-function heading(r0: out.R, level: i32, entering: boolean): out.R {
+function heading(r0: out.R, level: i32, entering: bool): out.R {
   if (!entering) {
     return out.R { ...r0, no_linebreaks: false }.blankline();
   }
@@ -87,7 +87,7 @@ function heading(r0: out.R, level: i32, entering: boolean): out.R {
   return out.R { ...r, begin_content: true, no_linebreaks: true };
 }
 
-function leaf_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean): out.R {
+function leaf_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
   if (k == nodes.CODE_BLOCK) {
     return code_block(r, t, x);
   }
@@ -103,11 +103,11 @@ function leaf_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean):
   return r;
 }
 
-function allow_wrap(r: out.R): boolean {
+function allow_wrap(r: out.R): bool {
   return r.width > 0 && !r.o.nobreaks && !r.o.hardbreaks;
 }
 
-function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean): (out.R, boolean) {
+function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, bool) {
   if (k == nodes.STRONG) {
     return (r.lit("**"), false);
   }
@@ -144,7 +144,7 @@ function leaf_inline(r: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
 // `hardbreaks` makes a soft line break one. Without it, a hard line break
 // is a line feed. A soft line break is a line feed, or a space where a line
 // can wrap.
-function line_break(r: out.R, hard: boolean): out.R {
+function line_break(r: out.R, hard: bool): out.R {
   if (hard != r.o.hardbreaks) {
     return r.lit("  ").cr();
   }
@@ -156,7 +156,7 @@ function line_break(r: out.R, hard: boolean): out.R {
 
 // A link or an image. An autolink is written as one, and the walk skips its
 // text.
-function link(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: boolean): (out.R, boolean) {
+function link(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, bool) {
   if (k == nodes.LINK && is_autolink(t, x)) {
     if (!entering) {
       return (r, false);
@@ -193,7 +193,7 @@ function link_end(r0: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
 // A link is an autolink when its destination has a scheme, it has no
 // title, and the text of its first child is the destination without
 // `mailto:`.
-function is_autolink(t: nodes.Tree, x: i32): boolean {
+function is_autolink(t: nodes.Tree, x: i32): bool {
   let url = t.lit(x);
   if (scheme_length(url) == 0 || t.extra(x).len() > 0) {
     return false;
@@ -214,12 +214,12 @@ function is_autolink(t: nodes.Tree, x: i32): boolean {
 }
 
 // True when the destination `url` starts with `mailto:`.
-pub function is_mailto(url: [u8]): boolean {
+pub function is_mailto(url: [u8]): bool {
   return url.len() >= 7 && __mismatch_bytes(url, 0, "mailto:".as_bytes(), 0, 7) == 7;
 }
 
 // True when `a` and `b` hold the same bytes.
-pub function same(a: [u8], b: [u8]): boolean {
+pub function same(a: [u8], b: [u8]): bool {
   return a.len() == b.len() && __mismatch_bytes(a, 0, b, 0, a.len()) == a.len();
 }
 
@@ -239,17 +239,17 @@ pub function scheme_length(s: [u8]): i32 {
   return i + 1;
 }
 
-function is_letter(c: i32): boolean {
+function is_letter(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
-function is_scheme_char(c: i32): boolean {
+function is_scheme_char(c: i32): bool {
   return is_letter(c) || c >= 48 && c <= 57 || c == 46 || c == 43 || c == 45;
 }
 
 // A list item: a bullet `  - ` or a number, and a prefix of the width of
 // its marker for the lines after the first.
-function item(r0: out.R, t: nodes.Tree, x: i32, entering: boolean): out.R {
+function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   let list = t.parent(x);
   let marker = "  - ";
   if (t.has(list, nodes.ORDERED)) {
@@ -363,7 +363,7 @@ function shortest_unused_ticks(s: [u8]): i32 {
 
 // True when a code span needs a space at each end: its text is empty,
 // starts or ends with a backtick, or has spaces at both ends and other text.
-function padded(s: [u8]): boolean {
+function padded(s: [u8]): bool {
   let len = s.len();
   if (len == 0 || s[0] == b'`' || s[len - 1] == b'`') {
     return true;

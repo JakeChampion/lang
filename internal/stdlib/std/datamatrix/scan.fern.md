@@ -149,7 +149,7 @@ function turn(m: vision.Mask, x: i32, y: i32, d: i32): i32 {
 struct Outline { left: i32, top: i32, right: i32, bottom: i32, area: i32 }
 
 // True for the outline of a shape that is sufficiently large for a symbol.
-function (o: Outline) large(): boolean {
+function (o: Outline) large(): bool {
   return o.area > 0 && o.right - o.left >= LEAST && o.bottom - o.top >= LEAST;
 }
 
@@ -352,7 +352,7 @@ const GROW: f64 = 4.0;
 // True when each corner of `corners` between the positions `from` and `to`
 // is nearer than GROW to the line between the two. `step` is 1 for the
 // sequence of the outline and -1 for the opposite sequence.
-function straight(xs: [i32], ys: [i32], corners: [i32], from: i32, to: i32, step: i32): boolean {
+function straight(xs: [i32], ys: [i32], corners: [i32], from: i32, to: i32, step: i32): bool {
   let k = corners.len();
   let j = (from + step + k) % k;
   while (j != to) {
@@ -543,7 +543,7 @@ function crossing(a: Line, b: Line): Option[(f64, f64)] {
 }
 
 // True when the pixel that has the point (x, y) is dark.
-function dark_at(m: vision.Mask, x: f64, y: f64): boolean {
+function dark_at(m: vision.Mask, x: f64, y: f64): bool {
   return m.at(x.floor() as i32, y.floor() as i32);
 }
 
@@ -709,7 +709,7 @@ function fit(along: [f64], out: [f64], at: f64, slope: f64, limit: f64): (f64, f
 struct Walk { along: f64[], out: f64[] }
 
 // True when the walk `w` found edges far along the path `p`.
-function (w: Walk) long(p: Path): boolean {
+function (w: Walk) long(p: Path): bool {
   return w.along.len() > 0 && w.along[w.along.len() - 1] >= REACH * p.module;
 }
 
@@ -737,7 +737,7 @@ function dark_part(run: f64, e: f64, last: f64): f64 {
 // The walk along the path `p`. It looks for an edge from `before` outside
 // the line (at, slope) to `after` inside it. When `adapt` is set, the walk
 // corrects that line with the edges that it finds.
-function walk(m: vision.Mask, p: Path, at: f64, slope: f64, before: f64, after: f64, adapt: boolean): Walk {
+function walk(m: vision.Mask, p: Path, at: f64, slope: f64, before: f64, after: f64, adapt: bool): Walk {
   let along: f64[] = [];
   let out: f64[] = [];
   let gap = 0.0;
@@ -967,7 +967,7 @@ function sides(m: vision.Mask, xs: [i32], ys: [i32], c: Corner): Option[Sides] {
 
 // True when the four corners `c` make a convex shape: each turn from a side
 // to the next side goes the same way.
-function convex(c: [(f64, f64)]): boolean {
+function convex(c: [(f64, f64)]): bool {
   let way = 0.0;
   for i in 0..4 {
     let (ax, ay) = c[i];
@@ -989,7 +989,7 @@ const SHRINK: f64 = 4.0;
 
 // True when the side from `a` to `b` and the side from `c` to `d` have
 // lengths within the factor `SHRINK`.
-function similar(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)): boolean {
+function similar(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)): bool {
   let first = (b.0 - a.0) * (b.0 - a.0) + (b.1 - a.1) * (b.1 - a.1);
   let second = (d.0 - c.0) * (d.0 - c.0) + (d.1 - c.1) * (d.1 - c.1);
   return first <= SHRINK * SHRINK * second && second <= SHRINK * SHRINK * first;
@@ -1038,7 +1038,7 @@ const TRIES: i32 = 64;
 
 // Whether the module in column `u` and row `v`, which is on a side of a
 // region, is dark.
-function side_module(s: datamatrix.Size, u: i32, v: i32): boolean {
+function side_module(s: datamatrix.Size, u: i32, v: i32): bool {
   let x = u % (s.region_cols + 2);
   let y = v % (s.region_rows + 2);
   if (x == 0 || y == s.region_rows + 1) {
@@ -1049,13 +1049,13 @@ function side_module(s: datamatrix.Size, u: i32, v: i32): boolean {
 
 // Whether the pixel at the middle of the module in column `u` and row `v`
 // is dark in the mask.
-function dark_pixel(p: vision.Picture, t: vision.Transform, u: i32, v: i32): boolean {
+function dark_pixel(p: vision.Picture, t: vision.Transform, u: i32, v: i32): bool {
   let (x, y) = t.map(u as f64 + 0.5, v as f64 + 0.5);
   return p.mask.at(x.floor() as i32, y.floor() as i32);
 }
 
 // The modules of a symbol of the size `s`.
-function sample(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): boolean[] {
+function sample(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): bool[] {
   let out = __alloc_bool(s.rows * s.cols);
   for v in 0..s.rows {
     for u in 0..s.cols {
@@ -1075,7 +1075,7 @@ function side_error(p: vision.Picture, t: vision.Transform, s: datamatrix.Size, 
 
 // True when the sides of the regions are those of a symbol of the size `s`.
 // At most one module in five can be incorrect.
-function shows_sides(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): boolean {
+function shows_sides(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): bool {
   let wide = s.region_cols + 2;
   let high = s.region_rows + 2;
   let across = s.cols / wide;
@@ -1176,7 +1176,7 @@ function read_shape(p: vision.Picture, x: i32, y: i32): Shape {
 
 // True when the pixel (x, y) is in one of the symbols `found`. The shapes
 // in a symbol are its modules.
-function in_symbol(found: [Symbol], x: i32, y: i32): boolean {
+function in_symbol(found: [Symbol], x: i32, y: i32): bool {
   for s in found {
     let side = 0.0;
     let out = false;

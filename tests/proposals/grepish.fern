@@ -2,9 +2,9 @@ import "std/test";
 import "std/i32";
 import "std/string";
 
-struct Pattern { body: string, mode: i32, at_start: boolean, at_end: boolean }
+struct Pattern { body: string, mode: i32, at_start: bool, at_end: bool }
 
-struct Line { lineno: i32, text: string, is_match: boolean }
+struct Line { lineno: i32, text: string, is_match: bool }
 
 struct Block { lines: Line[] }
 
@@ -25,7 +25,7 @@ function compile(raw: string, mode: i32): Pattern {
   return Pattern { body: body, mode: mode, at_start: at_start, at_end: at_end };
 }
 
-function equal_at(text: string, at: i32, body: string): boolean {
+function equal_at(text: string, at: i32, body: string): bool {
   if (at + body.len() > text.len()) {
     return false;
   }
@@ -39,7 +39,7 @@ function equal_at(text: string, at: i32, body: string): boolean {
   return true;
 }
 
-function literal_match(p: Pattern, text: string): boolean {
+function literal_match(p: Pattern, text: string): bool {
   let last = text.len() - p.body.len();
   if (last < 0) {
     return false;
@@ -58,7 +58,7 @@ function literal_match(p: Pattern, text: string): boolean {
   return false;
 }
 
-function glob_match(pat: string, text: string): boolean {
+function glob_match(pat: string, text: string): bool {
   let p = 0;
   let t = 0;
   let star = -1;
@@ -85,7 +85,7 @@ function glob_match(pat: string, text: string): boolean {
   return p == pat.len();
 }
 
-function matches(p: Pattern, text: string): boolean {
+function matches(p: Pattern, text: string): bool {
   if (p.mode == 0) {
     return literal_match(p, text);
   }
@@ -101,7 +101,7 @@ function matches(p: Pattern, text: string): boolean {
 
 function search(lines: string[], p: Pattern, before: i32, after: i32): Report {
   let matched: i32[] = [];
-  let covered: boolean[] = [];
+  let covered: bool[] = [];
   let i = 0;
   while (i < lines.len()) {
     covered = covered.append(false);
@@ -300,7 +300,7 @@ function test_coverage_is_the_clamped_union_of_windows(): test.TestOutcome {
   while (ctx < 5) {
     let r = search(lines, compile("a", 0), ctx, ctx);
 
-    let want: boolean[] = [];
+    let want: bool[] = [];
     let z = 0;
     while (z < lines.len()) {
       want = want.append(false);
@@ -325,7 +325,7 @@ function test_coverage_is_the_clamped_union_of_windows(): test.TestOutcome {
       m += 1;
     }
 
-    let got: boolean[] = [];
+    let got: bool[] = [];
     let y = 0;
     while (y < lines.len()) {
       got = got.append(false);

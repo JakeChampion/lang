@@ -37,7 +37,7 @@ const mismatchBytesStrProgram = `function slow(a: u8[], ao0: i32, b: string, bo0
 fip function scan(a: u8[], ao: i32, b: string, bo: i32, n: i32): i32 {
     return __mismatch_bytes_str(a, ao, b, bo, n);
 }
-function check(a: u8[], ao: i32, b: string, bo: i32, n: i32): boolean {
+function check(a: u8[], ao: i32, b: string, bo: i32, n: i32): bool {
     return scan(a, ao, b, bo, n) == slow(a, ao, b, bo, n);
 }
 function text(a: u8[]): string {

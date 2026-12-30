@@ -80,7 +80,7 @@ function test_pace(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
   let cool = thermal.NONE;
   let got = [rules.idle().due(0i64, cool), p.due(1599i64, cool), p.due(1600i64, cool), rules.paced(500i64, 500i64).due(500i64, cool)];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true false true true");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true true");
 }
 
 // A hot phone reads a frame after four times the duration of a read, and a
@@ -89,7 +89,7 @@ function test_pace_of_a_hot_phone(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
   let spacings = [thermal.NONE, thermal.LIGHT, thermal.MODERATE, thermal.SEVERE, thermal.SHUTDOWN].map((heat: i32): string => rules.spacing(heat).to_string());
   let got = [p.due(1600i64, thermal.LIGHT), p.due(2199i64, thermal.MODERATE), p.due(2200i64, thermal.MODERATE), p.due(3399i64, thermal.SEVERE), p.due(3400i64, thermal.CRITICAL), rules.idle().due(0i64, thermal.SHUTDOWN)];
-  return test.assert_eq(spacings.join(" ") + ", " + got.map((b: boolean): string => b.to_string()).join(" "), "2 2 4 8 8, true false true false true true");
+  return test.assert_eq(spacings.join(" ") + ", " + got.map((b: bool): string => b.to_string()).join(" "), "2 2 4 8 8, true false true false true true");
 }
 
 function test_nearest_size(): test.TestOutcome {
@@ -218,7 +218,7 @@ function test_is_page(): test.TestOutcome {
   let crossed = [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)];
   let line = [(0.0, 0.0), (5.0, 0.0), (10.0, 0.0), (5.0, 5.0)];
   let got = [rules.is_page(square, 10.0), rules.is_page(square, 10.5), rules.is_page(other_way, 1.0), rules.is_page(dent, 1.0), rules.is_page(crossed, 1.0), rules.is_page(line, 1.0), rules.is_page([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], 1.0)];
-  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true false false false false false false");
+  return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false false false false false false");
 }
 
 // A finger takes the nearest corner, and no corner that is more than a

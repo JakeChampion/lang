@@ -235,7 +235,7 @@ func TestSelfHostCoverMultilineValueBlockCounters(t *testing.T) {
 func TestSelfHostCoverValueBlockEarlyReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	path := filepath.Join(t.TempDir(), "main.fern")
-	const source = `function probe(t: boolean, seed: string): i32 {
+	const source = `function probe(t: bool, seed: string): i32 {
  let kind = match(t) { true => seed, false => { return 7; } };
  return kind.len();
 }

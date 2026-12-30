@@ -65,11 +65,11 @@ function source_view(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
 
 // Whether d gives the array that its view reads. The view of a call or of a
 // parameter does not, so a join reads a copy of it.
-function names_owner(d: ssa.SInst): boolean {
+function names_owner(d: ssa.SInst): bool {
   return d.kind_tag == ssasem.array_lend() || d.kind_tag == ssasem.arr_slice();
 }
 
-function mergeable(f: ssasem.Func, defs: ssa.SInst[], v: i32): boolean {
+function mergeable(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
   let source = source_view(f, defs, v);
   let k = defs[source].kind_tag;
   if (k == ssa.PHI || k == ssasem.zero() || names_owner(defs[source])) {
@@ -234,7 +234,7 @@ function with_span(f: ssasem.Func, defs: ssa.SInst[], j: Joins, v: i32): Joins {
 
 // Each joined value is a full array where `whole` is true. A lend then makes
 // the view, and no bounds go through the joins.
-function rebuilt(f: ssasem.Func, defs: ssa.SInst[], joined: ssa.SInst[], whole: boolean): ssasem.Func {
+function rebuilt(f: ssasem.Func, defs: ssa.SInst[], joined: ssa.SInst[], whole: bool): ssasem.Func {
   let n = f.values.len();
   let gone = __alloc_bool(n);
   let j = Joins { values: f.values, spans: [], added: [] };

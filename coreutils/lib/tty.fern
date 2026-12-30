@@ -7,7 +7,7 @@ function dirs(): string[] {
   return ["/dev/pts", "/dev"];
 }
 
-function is_char_device(st: FileStat): boolean {
+function is_char_device(st: FileStat): bool {
   return (st.mode & 61440 as u32) == 8192 as u32;
 }
 

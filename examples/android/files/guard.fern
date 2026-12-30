@@ -27,7 +27,7 @@ pub function sealed(password: string, salt: u8[]): string {
 }
 
 // True when `password` is the password of `kept`.
-pub function opens(kept: string, password: string): boolean {
+pub function opens(kept: string, password: string): bool {
   let parts = kept.split(":");
   if (parts.len() != 4 || parts[0] != "1") {
     return false;

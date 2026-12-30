@@ -24,7 +24,7 @@ function bytes(n: i32, seed: i32): u8[] {
   return out;
 }
 
-function data(id: i64, offset: i64, n: i32, fin: boolean): frames.Frame {
+function data(id: i64, offset: i64, n: i32, fin: bool): frames.Frame {
   return frames.StreamFrame(frames.StreamData { stream: id, offset: offset, data: bytes(n, offset as i32), fin: fin });
 }
 
@@ -39,7 +39,7 @@ function fed(s: streams.Streams, fs: frames.Frame[]): Result[streams.Streams, st
   return Ok(cur);
 }
 
-function open_on(s: streams.Streams, uni: boolean): Result[(streams.Streams, i64), string] {
+function open_on(s: streams.Streams, uni: bool): Result[(streams.Streams, i64), string] {
   let t = s.open(uni);
   if (t.refused != "") {
     return Err(t.refused);
@@ -48,7 +48,7 @@ function open_on(s: streams.Streams, uni: boolean): Result[(streams.Streams, i64
   return Ok((t, id));
 }
 
-function write_on(s: streams.Streams, id: i64, data: u8[], fin: boolean): Result[streams.Streams, string] {
+function write_on(s: streams.Streams, id: i64, data: u8[], fin: bool): Result[streams.Streams, string] {
   let t = s.write(id, data, fin);
   if (t.refused != "") {
     return Err(t.refused);
@@ -56,7 +56,7 @@ function write_on(s: streams.Streams, id: i64, data: u8[], fin: boolean): Result
   return Ok(t);
 }
 
-function read_on(s: streams.Streams, id: i64): Result[(streams.Streams, u8[], boolean), string] {
+function read_on(s: streams.Streams, id: i64): Result[(streams.Streams, u8[], bool), string] {
   let t = s.read(id);
   if (t.refused != "") {
     return Err(t.refused);

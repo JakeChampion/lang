@@ -116,6 +116,6 @@ pub function load(dir: string): files.Prefs {
   return decode(read_file(dir + FILE).unwrap_or(""));
 }
 
-pub function save(dir: string, p: files.Prefs): boolean {
+pub function save(dir: string, p: files.Prefs): bool {
   return dir.len() > 0 && write_file(dir + FILE, encode(p)).is_ok();
 }

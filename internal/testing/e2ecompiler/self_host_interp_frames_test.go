@@ -43,7 +43,7 @@ const interpScopeContractHook = `pub function contract_scope_frames(): i32 {
   return 0;
 }
 
-function contract_session_line(s: Session, source: string): (Session, boolean, Value) {
+function contract_session_line(s: Session, source: string): (Session, bool, Value) {
   let mod = parser.parse_module(lexer.tokenize("function __repl(): void { " + source + " }"));
   return s.run(mod, "__repl");
 }

@@ -61,7 +61,7 @@ function (c: Color) rank(): i32 {
     return 0;
 }
 function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     return (if (b) { [Color.Green] } else { [Color.Red] })[0].rank();
 }`},
 
@@ -95,7 +95,7 @@ function (c: Color) rank(): i32 {
     return 0;
 }
 function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     return (if (b) { [Green(42)] } else { [Red] })[0].rank();
 }`},
 }

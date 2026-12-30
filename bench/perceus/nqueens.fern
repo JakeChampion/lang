@@ -9,7 +9,7 @@ pub enum Solutions {
   Solution(Positions, Solutions),
 }
 
-pub function safe(queen: i32, diagonal: i32, xs: Positions): boolean {
+pub function safe(queen: i32, diagonal: i32, xs: Positions): bool {
   return match (xs) { NoPositions => true, Position(q, qs) => queen != q && queen != q + diagonal && queen != q - diagonal && safe(queen, diagonal + 1, qs) };
 }
 

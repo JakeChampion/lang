@@ -6,7 +6,7 @@ function eat(own h: H): i32 {
   return h.n;
 }
 
-function twice(own h: H, flag: boolean, own other: H): i32 {
+function twice(own h: H, flag: bool, own other: H): i32 {
   let first: i32 = eat(h);
   if (flag) {
     h = other;

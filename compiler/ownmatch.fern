@@ -53,7 +53,7 @@ function expression(value: ast.Expr): ast.Expr {
   return result;
 }
 
-function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, boolean) {
+function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, bool) {
   if let ast.StmtMatch(m) = st {
     if (m.sugar.len() > 0) {
       return (match_source(m.scrutinee, m.sugar, m.line, m.col, m.origin), count, true);
@@ -155,7 +155,7 @@ function same_names(e: ast.Expr, own names: string[]): string[] {
   return names;
 }
 
-function keep(e: ast.Expr, count: i32): (ast.Expr, i32, boolean) {
+function keep(e: ast.Expr, count: i32): (ast.Expr, i32, bool) {
   if let Some(block) = value_block(e) {
     return (block, count, true);
   }
@@ -171,7 +171,7 @@ pub function source(body: ast.Stmt[]): ast.Stmt[] {
 }
 
 // Some statement in body still holds the match it was written as.
-pub function sugared(body: ast.Stmt[]): boolean {
+pub function sugared(body: ast.Stmt[]): bool {
   for st in body {
     if (astwalk.fold_stmt_nodes(st, false, sugared_stmt, no_sugar, astwalk.descend_all)) {
       return true;
@@ -180,7 +180,7 @@ pub function sugared(body: ast.Stmt[]): boolean {
   return false;
 }
 
-function sugared_stmt(st: ast.Stmt, own found: boolean): boolean {
+function sugared_stmt(st: ast.Stmt, own found: bool): bool {
   if (found) {
     return true;
   }
@@ -193,6 +193,6 @@ function sugared_stmt(st: ast.Stmt, own found: boolean): boolean {
   return false;
 }
 
-function no_sugar(e: ast.Expr, own found: boolean): boolean {
+function no_sugar(e: ast.Expr, own found: bool): bool {
   return found;
 }

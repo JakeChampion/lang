@@ -17,7 +17,7 @@ import "std/option";
 // A type whose drop has an effect: a call of its finalizer `symbol`, or for
 // a `@secret` struct with no finalizer an empty symbol and the wipe of its
 // arrays and scalar fields. Such a type keeps its box, so its drop helper runs.
-pub struct Finalizer { receiver: string, symbol: string, writes: boolean }
+pub struct Finalizer { receiver: string, symbol: string, writes: bool }
 
 pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
   for i in 0..rows.len() {
@@ -53,7 +53,7 @@ pub function repieced(rows: DebugPieces[], values: i32[]): DebugPieces[] {
 }
 
 // The rows of `rows` that hold no value that `gone` marks.
-pub function pieces_kept(rows: DebugPieces[], gone: boolean[]): DebugPieces[] {
+pub function pieces_kept(rows: DebugPieces[], gone: bool[]): DebugPieces[] {
   let out: DebugPieces[] = [];
   for row in rows {
     let kept = true;
@@ -87,22 +87,22 @@ pub struct Func {
   dyns: DynType[],
   shadows: string[],
   finalizers: Finalizer[],
-  map_module: boolean,
+  map_module: bool,
   dbg_vals: i32[],
   dbg_names: string[],
   dbg_pieces: DebugPieces[],
   source_positions: sourcepos.SourceInfo,
-  schema_checked: boolean,
+  schema_checked: bool,
   // A record of the target keeps its shape in a slot of its box. The native
   // targets keep the shape in the header, and wasm keeps it in the first slot.
-  shape_slot: boolean,
+  shape_slot: bool,
   env_drops: EnvDrops,
 }
 
 // A `dyn` type with all the concrete types that the module makes a value of it
 // from. `views` holds when one of them holds a view. `drops` has those with a
 // child to drop, and is None until the lowering finds them.
-pub struct DynType { ty: typeinfo.Type, concretes: typeinfo.Type[], views: boolean, drops: Option[typeinfo.Type[]] }
+pub struct DynType { ty: typeinfo.Type, concretes: typeinfo.Type[], views: bool, drops: Option[typeinfo.Type[]] }
 
 // `rows` with each entry of `more` whose type it does not have.
 pub function with_dyn_types(own rows: DynType[], more: DynType[]): DynType[] {
@@ -130,7 +130,7 @@ pub function dyn_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
 
 // The function types of a function that have an environment with a child to
 // drop. `known` is false until the lowering reads the records for them.
-pub struct EnvDrops { known: boolean, fn_types: typeinfo.Type[] }
+pub struct EnvDrops { known: bool, fn_types: typeinfo.Type[] }
 
 pub function no_env_drops(): EnvDrops {
   return EnvDrops { known: false, fn_types: [] };
@@ -148,7 +148,7 @@ pub function checked_schema(f: Func, a: Analysis): Func {
 
 pub struct Anchor { name: string, params: i32[] }
 
-pub function has_finalizer(f: Func, t: typeinfo.Type): boolean {
+pub function has_finalizer(f: Func, t: typeinfo.Type): bool {
   if let typeinfo.TypeStruct(r) = t {
     return finalizer_index(f.finalizers, r.name).is_some();
   }
@@ -172,7 +172,7 @@ pub function finalizer_of(f: Func, t: typeinfo.Type): string {
   return "";
 }
 
-pub function anchored(anchors: Anchor[], name: string): boolean {
+pub function anchored(anchors: Anchor[], name: string): bool {
   for a in anchors {
     if (a.name == name) {
       return true;
@@ -196,7 +196,7 @@ pub struct Contract { name: string, params: typeinfo.Type[], modes: passing.Mode
 
 pub struct Contracts { list: Contract[], names: util.NameIndex, envs: Contract[] }
 
-pub function same_contract(a: Contract, b: Contract): boolean {
+pub function same_contract(a: Contract, b: Contract): bool {
   if (a.modes.len() != b.modes.len() || !semtypes.equal_list(a.params, b.params) || !semtypes.equal(a.result, b.result)) {
     return false;
   }
@@ -253,7 +253,7 @@ pub function (cs: Calls) find(name: string): i32 {
   return cs.names.find(name);
 }
 
-pub function (cs: Calls) has(name: string): boolean {
+pub function (cs: Calls) has(name: string): bool {
   return cs.names.find(name) >= 0;
 }
 
@@ -275,7 +275,7 @@ pub function (cs: Calls) with_contract(c: Contract): Calls {
 }
 
 pub struct Analysis {
-  ok: boolean,
+  ok: bool,
   why: string,
   parents: i32[][],
   dependencies: i32[][],
@@ -291,7 +291,7 @@ pub struct Analysis {
   // of.
   lent_parts: LentPart[],
   // The reads that a borrowing join reads through. Empty when there is none.
-  joined: boolean[],
+  joined: bool[],
 }
 
 // slots is [-1] when the result can be a part of any slot.
@@ -366,7 +366,7 @@ pub function use_count(u: Uses, v: i32): i32 {
   return u.start[v + 1] - u.start[v];
 }
 
-pub function uses_only(u: Uses, v: i32, allowed: i32[]): boolean {
+pub function uses_only(u: Uses, v: i32, allowed: i32[]): bool {
   let i = u.start[v];
   while (i < u.start[v + 1]) {
     if (util.index_of_i32(allowed, u.kinds[i]) < 0) {
@@ -377,21 +377,21 @@ pub function uses_only(u: Uses, v: i32, allowed: i32[]): boolean {
   return true;
 }
 
-pub function read_after(u: Uses, bi: i32, pos: i32, v: i32): boolean {
+pub function read_after(u: Uses, bi: i32, pos: i32, v: i32): bool {
   // The uses of a value are in the order of the blocks and their
   // instructions, so the last use in the block tells the answer.
   let last = first_use_in(u, v, bi + 1) - 1;
   return last >= u.start[v] && u.block[last] == bi && u.at[last] > pos;
 }
 
-pub function string_append(f: Func, ins: ssa.SInst): boolean {
+pub function string_append(f: Func, ins: ssa.SInst): bool {
   if (ins.kind_tag == append_range()) {
     return true;
   }
   return ins.kind_tag == ssa.BINARY && ins.op == ast.AddOp && is_string(f.values[ins.args[0]]);
 }
 
-pub struct ConcatFold { f: Func, changed: boolean }
+pub struct ConcatFold { f: Func, changed: bool }
 
 // f with each `+` of two string constants replaced by one constant, such as
 // `prefix() + ":"` once the call to `prefix` is spliced.
@@ -431,7 +431,7 @@ pub function folded_concats(f: Func): ConcatFold {
 }
 
 // Whether f joins two strings and holds a string constant.
-function has_constant_concat(f: Func): boolean {
+function has_constant_concat(f: Func): bool {
   let joins = false;
   let constant = false;
   for b in f.graph.blocks {
@@ -449,7 +449,7 @@ function has_constant_concat(f: Func): boolean {
   return false;
 }
 
-function constant_concat(f: Func, defs: ssa.SInst[], ins: ssa.SInst): boolean {
+function constant_concat(f: Func, defs: ssa.SInst[], ins: ssa.SInst): bool {
   if (ins.kind_tag != ssa.BINARY || ins.op != ast.AddOp || ins.args.len() != 2 || ins.result < 0 || ins.result >= defs.len()) {
     return false;
   }
@@ -461,7 +461,7 @@ function constant_concat(f: Func, defs: ssa.SInst[], ins: ssa.SInst): boolean {
 }
 
 // `s + ""`: a string append whose right operand is the empty literal. It does not grow s.
-pub function appends_nothing(defs: ssa.SInst[], ins: ssa.SInst): boolean {
+pub function appends_nothing(defs: ssa.SInst[], ins: ssa.SInst): bool {
   if (ins.kind_tag != ssa.BINARY || ins.args.len() < 2) {
     return false;
   }
@@ -470,7 +470,7 @@ pub function appends_nothing(defs: ssa.SInst[], ins: ssa.SInst): boolean {
 }
 
 // w, or a value anchored to it, is read after position pos of block bi.
-pub function used_after(a: Analysis, bi: i32, pos: i32, w: i32): boolean {
+pub function used_after(a: Analysis, bi: i32, pos: i32, w: i32): bool {
   if (ssalive.live_out_has(a.flow, bi, w) || read_after(a.uses, bi, pos, w)) {
     return true;
   }
@@ -637,12 +637,12 @@ pub function unique_check_name(t: typeinfo.Type): string {
   return "__sem_unique" + type_key(t);
 }
 
-pub function is_unique_check(name: string): boolean {
+pub function is_unique_check(name: string): bool {
   return name.starts_with("__sem_unique$");
 }
 
 // A builtin that allocates an array of a length it is given.
-pub function sized_alloc(name: string): boolean {
+pub function sized_alloc(name: string): bool {
   return util.has_str(SIZED_ALLOCS, name);
 }
 
@@ -653,7 +653,7 @@ pub const ALLOC_I32_UNINIT: string = "__alloc_i32_uninit";
 
 const SIZED_ALLOCS: string[] = ["__alloc_u8", "__alloc_u8_uninit", "__alloc_u16", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_f32", "__alloc_f64", "__alloc_bool", ALLOC_I32_UNINIT];
 
-pub function fresh_result_builtin(name: string): boolean {
+pub function fresh_result_builtin(name: string): bool {
   return is_unique_check(name) || util.has_str(FRESH_RESULT_BUILTINS, name);
 }
 
@@ -664,7 +664,7 @@ pub function env_take_name(t: typeinfo.Type): string {
   return "__sem_env_take$" + type_key(t);
 }
 
-pub function is_env_take(name: string): boolean {
+pub function is_env_take(name: string): bool {
   return name.starts_with("__sem_env_take$");
 }
 
@@ -677,7 +677,7 @@ const FRESH_RESULT_BUILTINS: string[] = [
 
 // A builtin that reads or writes its borrowed arguments in place and keeps no
 // reference to them, so the call adds no holder.
-pub function holds_no_argument(name: string): boolean {
+pub function holds_no_argument(name: string): bool {
   return name == "__arr_set_len" || name == "__str_bytes" || name == "__bytes_data" || name == "__ct_secret" || name == "__ct_public" || name == "string_from_bytes_range_unchecked";
 }
 
@@ -703,7 +703,7 @@ pub function raw_array_args(name: string): i32[] {
   return [];
 }
 
-pub function scalar_primitive(name: string): boolean {
+pub function scalar_primitive(name: string): bool {
   return name == "__mulhi_u64" || name == "__clz32" || name == "__ctz32" || name == "__popcount32" || name == "__clz64"
     || name == "__ctz64" || name == "__popcount64" || name == "__sqrt_f64" || name == "__floor_f64" || name == "__ceil_f64"
     || name == "__round_f64" || name == "__trunc_f64" || name == "__abs_f64" || name == "__fma_f64" || name == "__fma_f32";
@@ -866,7 +866,7 @@ pub function arr_swap(): i32 {
 
 // An element that a frame local holds as one untyped word on every target.
 // The lowering of arr_swap keeps its two elements in such locals.
-pub function word_elem(t: typeinfo.Type): boolean {
+pub function word_elem(t: typeinfo.Type): bool {
   return !is_wide(t) && !is_float(t) && !typeinfo.is_lanes(t);
 }
 
@@ -906,7 +906,7 @@ pub function append_range(): i32 {
   return ssa.SEM_APPEND_RANGE;
 }
 
-pub function is_hole_op(kind: i32): boolean {
+pub function is_hole_op(kind: i32): bool {
   return kind == hole_at() || kind == hole_fill();
 }
 
@@ -918,7 +918,7 @@ function failed(why: string): Analysis {
   return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.failed(why), uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [], joined: [] };
 }
 
-pub function is_i32(t: typeinfo.Type): boolean {
+pub function is_i32(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 32 && !i.unsigned && !i.is_char;
   }
@@ -965,7 +965,7 @@ pub function env_key(env_ty: typeinfo.Type): string {
 }
 
 // `key` is `env_key(env_ty)`.
-pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
+pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: typeinfo.Type): bool {
   let i = e.by_env.chain(key);
   while (i >= 0) {
     if (e.by_env.names[i] == key && semtypes.equal(e.rows[i].fn_ty, fn_ty) && semtypes.equal(e.rows[i].env_ty, env_ty)) {
@@ -998,42 +998,42 @@ pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
   return out;
 }
 
-pub function is_u8(t: typeinfo.Type): boolean {
+pub function is_u8(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 8 && i.unsigned && !i.is_char;
   }
   return false;
 }
 
-pub function is_u16(t: typeinfo.Type): boolean {
+pub function is_u16(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 16 && i.unsigned;
   }
   return false;
 }
 
-pub function is_i16(t: typeinfo.Type): boolean {
+pub function is_i16(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 16 && !i.unsigned;
   }
   return false;
 }
 
-pub function is_u32(t: typeinfo.Type): boolean {
+pub function is_u32(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 32 && i.unsigned && !i.is_char;
   }
   return false;
 }
 
-pub function is_i64(t: typeinfo.Type): boolean {
+pub function is_i64(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 64 && !i.unsigned && !i.is_char;
   }
   return false;
 }
 
-pub function is_u64(t: typeinfo.Type): boolean {
+pub function is_u64(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 64 && i.unsigned && !i.is_char;
   }
@@ -1042,44 +1042,44 @@ pub function is_u64(t: typeinfo.Type): boolean {
 
 // A Socket is a 64-bit word: its descriptor number, and above it the close
 // count that the number had when the handle was made.
-pub function is_wide(t: typeinfo.Type): boolean {
+pub function is_wide(t: typeinfo.Type): bool {
   return is_i64(t) || is_u64(t) || semtypes.is_socket(t);
 }
 
-pub function is_usize(t: typeinfo.Type): boolean {
+pub function is_usize(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.width == typeinfo.width_ptr() && i.unsigned && !i.is_char;
   }
   return false;
 }
 
-pub function is_unsigned_int(t: typeinfo.Type): boolean {
+pub function is_unsigned_int(t: typeinfo.Type): bool {
   return is_u8(t) || is_u16(t) || is_u32(t) || is_u64(t) || is_usize(t);
 }
 
-pub function is_f64(t: typeinfo.Type): boolean {
+pub function is_f64(t: typeinfo.Type): bool {
   if let typeinfo.TypeFloat(fl) = t {
     return fl.width == 64 && !fl.polymorphic;
   }
   return false;
 }
 
-pub function is_f32(t: typeinfo.Type): boolean {
+pub function is_f32(t: typeinfo.Type): bool {
   if let typeinfo.TypeFloat(fl) = t {
     return fl.width == 32 && !fl.polymorphic;
   }
   return false;
 }
 
-pub function is_float(t: typeinfo.Type): boolean {
+pub function is_float(t: typeinfo.Type): bool {
   return is_f64(t) || is_f32(t);
 }
 
-pub function is_integer(t: typeinfo.Type): boolean {
+pub function is_integer(t: typeinfo.Type): bool {
   return is_i32(t) || is_u8(t) || is_u16(t) || is_i16(t) || is_u32(t) || is_i64(t) || is_u64(t) || is_usize(t);
 }
 
-pub function reference(t: typeinfo.Type): boolean {
+pub function reference(t: typeinfo.Type): bool {
   match (t) {
     typeinfo.TypeStruct(_) => {
       return true;
@@ -1116,11 +1116,11 @@ pub function reference(t: typeinfo.Type): boolean {
 
 // A value of an enum whose variants hold no field is the index of its
 // variant, so it has no count to keep.
-pub function counted(f: Func, t: typeinfo.Type): boolean {
+pub function counted(f: Func, t: typeinfo.Type): bool {
   return counted_in(f.enums, f.finalizers, t);
 }
 
-pub function immediate_enum(f: Func, t: typeinfo.Type): boolean {
+pub function immediate_enum(f: Func, t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(u) = t {
     return static_enum(f.enums, f.finalizers, u, t);
   }
@@ -1129,7 +1129,7 @@ pub function immediate_enum(f: Func, t: typeinfo.Type): boolean {
 
 // A value of `Option[T]` whose `T` is a box that is never null is that box,
 // and null is `None` (docs/RC-DESIGN.md, "The runtime contract").
-pub function niche_option(f: Func, t: typeinfo.Type): boolean {
+pub function niche_option(f: Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
   if (at < 0 || f.enums.list[at].layout != semrecords.BuiltinSum || f.enums.list[at].variants.len() != 2) {
     return false;
@@ -1145,7 +1145,7 @@ pub function niche_payload(f: Func, t: typeinfo.Type): typeinfo.Type {
   return f.enums.list[semrecords.find_enum(f.enums, t)].variants[0].fields[0].ty;
 }
 
-function never_null(f: Func, t: typeinfo.Type): boolean {
+function never_null(f: Func, t: typeinfo.Type): bool {
   if (is_text(t) || typeinfo.is_owned_array(t) || typeinfo.is_tuple(t) || is_map(t)) {
     return true;
   }
@@ -1160,7 +1160,7 @@ function never_null(f: Func, t: typeinfo.Type): boolean {
 
 // Each value of the enum is a box. An `Option` whose `None` is null is not
 // such an enum.
-function boxed_enum(f: Func, t: typeinfo.Type): boolean {
+function boxed_enum(f: Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
   if (at < 0 || immediate_enum(f, t)) {
     return false;
@@ -1188,14 +1188,14 @@ pub function boxed_enum_dyns(f: Func): Func {
   return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
 }
 
-pub function counted_in(enums: semrecords.Enums, finalizers: Finalizer[], t: typeinfo.Type): boolean {
+pub function counted_in(enums: semrecords.Enums, finalizers: Finalizer[], t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(u) = t {
     return !static_enum(enums, finalizers, u, t);
   }
   return reference(t);
 }
 
-function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): boolean {
+function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(enums, t);
   if (at < 0 || enums.list[at].layout != semrecords.OwnVariants || finalizer_index(finalizers, u.name).is_some()) {
     return false;
@@ -1208,11 +1208,11 @@ function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typein
   return true;
 }
 
-pub function text_constant(t: typeinfo.Type): boolean {
+pub function text_constant(t: typeinfo.Type): bool {
   return is_wide(t) || is_u32(t);
 }
 
-pub function is_bool(t: typeinfo.Type): boolean {
+pub function is_bool(t: typeinfo.Type): bool {
   if let typeinfo.TypeBool(_) = t {
     return true;
   }
@@ -1220,49 +1220,49 @@ pub function is_bool(t: typeinfo.Type): boolean {
 }
 
 // A u8 or a boolean, which an array holds in one byte.
-pub function is_byte_elem(t: typeinfo.Type): boolean {
+pub function is_byte_elem(t: typeinfo.Type): bool {
   return is_u8(t) || is_bool(t);
 }
 
-pub function is_string(t: typeinfo.Type): boolean {
+pub function is_string(t: typeinfo.Type): bool {
   if let typeinfo.TypeString(s) = t {
     return s.tag == 0;
   }
   return false;
 }
 
-pub function is_view(t: typeinfo.Type): boolean {
+pub function is_view(t: typeinfo.Type): bool {
   if let typeinfo.TypeString(s) = t {
     return s.tag == 1;
   }
   return false;
 }
 
-pub function is_text(t: typeinfo.Type): boolean {
+pub function is_text(t: typeinfo.Type): bool {
   return is_string(t) || is_view(t);
 }
 
-pub function is_char(t: typeinfo.Type): boolean {
+pub function is_char(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(i) = t {
     return i.is_char;
   }
   return false;
 }
 
-pub function is_scalar(t: typeinfo.Type): boolean {
+pub function is_scalar(t: typeinfo.Type): bool {
   return is_integer(t) || is_float(t) || is_bool(t) || is_char(t);
 }
 
 // owned_shape says ownership inference can count a parameter of type t: a
 // record, a variant, an owned array or a map, which a callee that keeps one
 // consumes, or a string, which a callee that grows one consumes.
-pub function owned_shape(t: typeinfo.Type): boolean {
+pub function owned_shape(t: typeinfo.Type): bool {
   return typeinfo.is_owned_array(t) || is_map(t) || is_string(t) || box_shape(t);
 }
 
 // box_shape says t is a record or a variant that a frame can hold whole: not
 // a cell or a closure environment.
-pub function box_shape(t: typeinfo.Type): boolean {
+pub function box_shape(t: typeinfo.Type): bool {
   if (typeinfo.is_cell(t)) {
     return false;
   }
@@ -1272,7 +1272,7 @@ pub function box_shape(t: typeinfo.Type): boolean {
   return typeinfo.is_record(t);
 }
 
-pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): boolean {
+pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool {
   let names = box_names(f, inner);
   let key = type_key(inner);
   let seen: string[] = [];
@@ -1410,7 +1410,7 @@ pub function dyn_call_name(method: string, traits: string[], arms: string[]): st
   return out;
 }
 
-pub function is_dyn_call(name: string): boolean {
+pub function is_dyn_call(name: string): bool {
   return name.len() > 4 && name[0] == b'd' && name[1] == b'y' && name[2] == b'n' && name[3] == b' ';
 }
 
@@ -1431,14 +1431,14 @@ pub function dyn_call_arms(name: string): string[] {
   return out;
 }
 
-pub function is_func(t: typeinfo.Type): boolean {
+pub function is_func(t: typeinfo.Type): bool {
   if let typeinfo.TypeFunc(_) = t {
     return true;
   }
   return false;
 }
 
-pub function is_map(t: typeinfo.Type): boolean {
+pub function is_map(t: typeinfo.Type): bool {
   if let typeinfo.TypeMap(_) = t {
     return true;
   }
@@ -1459,7 +1459,7 @@ pub function map_value(t: typeinfo.Type): typeinfo.Type {
   return typeinfo.unchecked();
 }
 
-pub function is_supported_map(t: typeinfo.Type): boolean {
+pub function is_supported_map(t: typeinfo.Type): bool {
   if (!is_map(t)) {
     return false;
   }
@@ -1469,19 +1469,19 @@ pub function is_supported_map(t: typeinfo.Type): boolean {
   return narrow_map_value(map_value(t)) || wide_map_value(map_value(t)) || float_map_value(map_value(t)) || counted_map_value(map_value(t));
 }
 
-pub function wide_map_value(v: typeinfo.Type): boolean {
+pub function wide_map_value(v: typeinfo.Type): bool {
   return is_integer(v) && is_wide(v) || semtypes.is_socket(v);
 }
 
-pub function wide_map_key(k: typeinfo.Type): boolean {
+pub function wide_map_key(k: typeinfo.Type): bool {
   return is_integer(k) && is_wide(k);
 }
 
-pub function float_map_value(v: typeinfo.Type): boolean {
+pub function float_map_value(v: typeinfo.Type): bool {
   return is_float(v);
 }
 
-pub function keyed_map_key(k: typeinfo.Type): boolean {
+pub function keyed_map_key(k: typeinfo.Type): bool {
   if (typeinfo.is_cell(k)) {
     return false;
   }
@@ -1494,7 +1494,7 @@ pub function keyed_map_key(k: typeinfo.Type): boolean {
   return structural_map_key(k);
 }
 
-pub function structural_map_key(k: typeinfo.Type): boolean {
+pub function structural_map_key(k: typeinfo.Type): bool {
   if let typeinfo.TypeTuple(tup) = k {
     for e in tup.elements {
       if (!structural_key_element(e)) {
@@ -1522,7 +1522,7 @@ function identifier_key(key: string): string {
   return out;
 }
 
-function structural_key_element(e: typeinfo.Type): boolean {
+function structural_key_element(e: typeinfo.Type): bool {
   return is_integer(e) || is_bool(e) || is_char(e) || is_string(e) || structural_map_key(e);
 }
 
@@ -1546,31 +1546,31 @@ pub function keyed_map_key_name(k: typeinfo.Type): string {
   return "";
 }
 
-pub function retained_column(elem: typeinfo.Type): boolean {
+pub function retained_column(elem: typeinfo.Type): bool {
   return is_string(elem) || narrow_column(elem) || wide_map_value(elem) || float_map_value(elem) || keyed_map_key(elem) || counted_map_value(elem);
 }
 
-function narrow_column(t: typeinfo.Type): boolean {
+function narrow_column(t: typeinfo.Type): bool {
   return semtypes.is_never(t) || is_bool(t) || is_char(t) || is_integer(t) && !is_wide(t);
 }
 
 // A Reader, a Writer and a Dir are descriptor numbers.
-pub function narrow_map_value(v: typeinfo.Type): boolean {
+pub function narrow_map_value(v: typeinfo.Type): bool {
   return semtypes.is_never(v) || is_bool(v) || is_char(v) || is_integer(v) && !is_wide(v) || semtypes.is_fd_handle(v) && !is_wide(v);
 }
 
-pub function counted_map_value(v: typeinfo.Type): boolean {
+pub function counted_map_value(v: typeinfo.Type): bool {
   return is_string(v) || is_string_array(v) || boxed_map_value(v);
 }
 
-pub function is_string_array(v: typeinfo.Type): boolean {
+pub function is_string_array(v: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = v {
     return is_string(a.elem);
   }
   return false;
 }
 
-pub function boxed_map_value(v: typeinfo.Type): boolean {
+pub function boxed_map_value(v: typeinfo.Type): bool {
   return reference(v) && !is_string(v) && !is_string_array(v);
 }
 
@@ -1583,14 +1583,14 @@ pub function func_params(t: typeinfo.Type): typeinfo.Type[] {
 
 // A call of a `once` function consumes the function. Its body can take the
 // captures out of an environment that has one reference.
-pub function func_once(t: typeinfo.Type): boolean {
+pub function func_once(t: typeinfo.Type): bool {
   if let typeinfo.TypeFunc(fn) = t {
     return fn.once;
   }
   return false;
 }
 
-pub function func_param_own(t: typeinfo.Type, i: i32): boolean {
+pub function func_param_own(t: typeinfo.Type, i: i32): bool {
   if let typeinfo.TypeFunc(fn) = t {
     return typeinfo.fn_own_at(fn, i);
   }
@@ -1604,7 +1604,7 @@ pub function func_result(t: typeinfo.Type): typeinfo.Type {
   return typeinfo.unchecked();
 }
 
-pub function closure_env(c: Contract): boolean {
+pub function closure_env(c: Contract): bool {
   if (c.params.len() == 0) {
     return false;
   }
@@ -1623,7 +1623,7 @@ pub function closure_captures(c: Contract): typeinfo.Type[] {
 
 pub function closure_type(c: Contract): typeinfo.Type {
   let params: typeinfo.Type[] = [];
-  let owns: boolean[] = [];
+  let owns: bool[] = [];
   for i in 1..c.params.len() {
     params = params.append(c.params[i]);
     owns = owns.append(consuming_mode(c.modes, i, c.params[i]));
@@ -1632,7 +1632,7 @@ pub function closure_type(c: Contract): typeinfo.Type {
   return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: params, param_own: typeinfo.own_flags(owns, params), ret_own: false, ret_type: c.result, params_known: true, once: takes });
 }
 
-function consuming_mode(modes: passing.Mode[], i: i32, t: typeinfo.Type): boolean {
+function consuming_mode(modes: passing.Mode[], i: i32, t: typeinfo.Type): bool {
   if (i >= modes.len()) {
     return false;
   }
@@ -1684,7 +1684,7 @@ function integer_constant_error(ins: ssa.SInst, result: typeinfo.Type): string {
 }
 
 // Whether a type of fewer than 32 bits holds v. A wider type holds each i32.
-pub function narrow_holds(t: typeinfo.Type, v: i64): boolean {
+pub function narrow_holds(t: typeinfo.Type, v: i64): bool {
   return !(is_u8(t) && (v < 0 || v > 255) || is_u16(t) && (v < 0 || v > 65535) || is_i16(t) && (v < -32768 || v > 32767));
 }
 
@@ -1706,7 +1706,7 @@ function constant_error(ins: ssa.SInst, result: typeinfo.Type): string {
     return integer_constant_error(ins, result);
   }
   if (ins.kind_tag == ssa.CONST_BOOL && (!is_bool(result) || ins.imm != 0 && ins.imm != 1)) {
-    return "boolean constant type or value";
+    return "bool constant type or value";
   }
   if (ins.kind_tag == ssa.CONST_STR && !is_text(result)) {
     return "string constant type";
@@ -1760,14 +1760,14 @@ function scalar_allocation_error(ins: ssa.SInst, f: Func, result: typeinfo.Type)
 
 // An owned array whose elements are each one pointer word, or a small value
 // that has no count.
-pub function word_reference_array(t: typeinfo.Type): boolean {
+pub function word_reference_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return !a.view && word_reference(a.elem);
   }
   return false;
 }
 
-function word_reference(t: typeinfo.Type): boolean {
+function word_reference(t: typeinfo.Type): bool {
   if (typeinfo.has_fields(t)) {
     return true;
   }
@@ -1827,7 +1827,7 @@ function array_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type):
   return "array container type";
 }
 
-function packed_lane_group(ins: ssa.SInst, elem: typeinfo.Type, t: typeinfo.Type): boolean {
+function packed_lane_group(ins: ssa.SInst, elem: typeinfo.Type, t: typeinfo.Type): bool {
   if (ins.str != "lane_bytes") {
     return false;
   }
@@ -1839,7 +1839,7 @@ function packed_lane_group(ins: ssa.SInst, elem: typeinfo.Type, t: typeinfo.Type
   return false;
 }
 
-pub function lane_group(elem: typeinfo.Type, t: typeinfo.Type): boolean {
+pub function lane_group(elem: typeinfo.Type, t: typeinfo.Type): bool {
   if let typeinfo.TypeLanes(l) = t {
     if let typeinfo.TypeFloat(e) = elem {
       return l.kind == typeinfo.FloatLane && e.width == l.width;
@@ -2037,12 +2037,12 @@ function variant_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type
   return "";
 }
 
-function member_layout(f: Func, t: typeinfo.Type): boolean {
+function member_layout(f: Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
   return at >= 0 && f.enums.list[at].layout == semrecords.MemberStructs;
 }
 
-function member_named(t: typeinfo.Type, name: string): boolean {
+function member_named(t: typeinfo.Type, name: string): bool {
   if let typeinfo.TypeStruct(r) = t {
     return r.args.len() == 0 && r.name == name;
   }
@@ -2129,7 +2129,7 @@ function dyn_narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): st
 }
 
 // A scalar in a dyn box: dyn_as reads it from the box.
-pub function dyn_scalar(t: typeinfo.Type): boolean {
+pub function dyn_scalar(t: typeinfo.Type): bool {
   return is_integer(t) || is_bool(t) || is_float(t) || semtypes.is_fd_handle(t);
 }
 
@@ -2147,7 +2147,7 @@ function dyn_box_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   return "";
 }
 
-pub function boxes_into_dyn(t: typeinfo.Type): boolean {
+pub function boxes_into_dyn(t: typeinfo.Type): bool {
   if let typeinfo.TypeI32(_) = t {
     return true;
   }
@@ -2257,7 +2257,7 @@ function call_value_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   return "";
 }
 
-pub function is_function_op(kind: i32): boolean {
+pub function is_function_op(kind: i32): bool {
   return kind == closure_new() || kind == call_value();
 }
 
@@ -2366,7 +2366,7 @@ function arr_helper_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
 }
 
 // same_elements: `t` is an array or a view with the elements of array `arr`.
-pub function same_elements(t: typeinfo.Type, arr: typeinfo.Type): boolean {
+pub function same_elements(t: typeinfo.Type, arr: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     if let typeinfo.TypeArray(b) = arr {
       return semtypes.equal(a.elem, b.elem);
@@ -2394,7 +2394,7 @@ function arr_concat_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   return "array concat result";
 }
 
-function concat_range_typed(ins: ssa.SInst, f: Func): boolean {
+function concat_range_typed(ins: ssa.SInst, f: Func): bool {
   return ins.args.len() == 2 || is_i32(f.values[ins.args[2]]) && is_i32(f.values[ins.args[3]]);
 }
 
@@ -2435,20 +2435,20 @@ function str_index_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   return "";
 }
 
-function is_builtin_op(kind: i32): boolean {
+function is_builtin_op(kind: i32): bool {
   return kind == storage_bytes() || kind == length() || kind == append() || kind == with() || kind == slice() || kind == str_index()
     || kind == append_range() || kind == str_bytes() || kind == str_byte_view() || kind == arr_slice() || kind == truncate() || kind == arr_swap() || is_arr_helper_op(kind) || is_cell_op(kind) || is_map_op(kind);
 }
 
-pub function is_arr_helper_op(kind: i32): boolean {
+pub function is_arr_helper_op(kind: i32): bool {
   return kind == arr_join() || kind == arr_concat();
 }
 
-pub function is_cell_op(kind: i32): boolean {
+pub function is_cell_op(kind: i32): bool {
   return kind == cell_new() || kind == cell_get() || kind == cell_set();
 }
 
-pub function is_map_op(kind: i32): boolean {
+pub function is_map_op(kind: i32): bool {
   return kind == map_new() || kind == map_insert() || kind == map_has() || kind == map_get_or() || kind == map_len() || kind == map_get()
     || kind == map_keys() || kind == map_values() || kind == map_delete() || kind == map_cleared() || kind == map_slot() || kind == map_slot_get();
 }
@@ -2648,7 +2648,7 @@ function map_cleared_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): stri
   return "";
 }
 
-function map_column_error(ins: ssa.SInst, f: Func, result: typeinfo.Type, keys: boolean): string {
+function map_column_error(ins: ssa.SInst, f: Func, result: typeinfo.Type, keys: bool): string {
   if (ins.args.len() != 1) {
     return "map column arity";
   }
@@ -2796,17 +2796,17 @@ function map_operand_error(m: typeinfo.Type, key: typeinfo.Type, value: typeinfo
   return "";
 }
 
-function is_variant_op(kind: i32): boolean {
+function is_variant_op(kind: i32): bool {
   return kind == variant_new() || kind == variant_is() || kind == variant_get()
     || kind == variant_up() || kind == variant_as() || kind == str_as() || kind == array_lend() || kind == dyn_up() || kind == dyn_box()
     || kind == dyn_is() || kind == dyn_as();
 }
 
-function needs_guard(kind: i32): boolean {
+function needs_guard(kind: i32): bool {
   return kind == variant_get() || kind == variant_as() || kind == dyn_as();
 }
 
-pub struct Binding { ok: boolean, why: string, names: string[], types: typeinfo.Type[] }
+pub struct Binding { ok: bool, why: string, names: string[], types: typeinfo.Type[] }
 
 pub function unbound(): Binding {
   return Binding { ok: true, why: "", names: [], types: [] };
@@ -3051,7 +3051,7 @@ pub function filled(b: Binding, from: Binding): Binding {
   return out;
 }
 
-pub function binds_all(b: Binding, vars: string[]): boolean {
+pub function binds_all(b: Binding, vars: string[]): bool {
   for v in vars {
     if (bound_at(b, v) < 0) {
       return false;
@@ -3109,7 +3109,7 @@ pub function send_helper_name(t: typeinfo.Type): string {
   return "__sem_send_" + type_key(t);
 }
 
-pub function is_send_helper(name: string): boolean {
+pub function is_send_helper(name: string): bool {
   return name.starts_with("__sem_send_");
 }
 
@@ -3123,7 +3123,7 @@ pub function send_body_name(t: typeinfo.Type): string {
   return "__sem_sendbody_" + type_key(t);
 }
 
-pub function is_send_part(name: string): boolean {
+pub function is_send_part(name: string): bool {
   return name.starts_with("__sem_sendpart_") || name.starts_with("__sem_sendbody_");
 }
 
@@ -3159,7 +3159,7 @@ pub function adopt_helper_name(t: typeinfo.Type): string {
   return "__sem_adopt_" + type_key(t);
 }
 
-pub function is_adopt_helper(name: string): boolean {
+pub function is_adopt_helper(name: string): bool {
   return name.starts_with("__sem_adopt_");
 }
 
@@ -3169,7 +3169,7 @@ pub function lend_helper_name(from: typeinfo.Type, to: typeinfo.Type): string {
   return "__sem_lend_" + type_key(from) + "_as_" + type_key(to);
 }
 
-pub function is_lend_helper(name: string): boolean {
+pub function is_lend_helper(name: string): bool {
   return name.starts_with("__sem_lend_");
 }
 
@@ -3179,7 +3179,7 @@ pub function release_helper_name(t: typeinfo.Type): string {
   return "__sem_release_" + type_key(t);
 }
 
-pub function is_release_helper(name: string): boolean {
+pub function is_release_helper(name: string): bool {
   return name.starts_with("__sem_release_");
 }
 
@@ -3187,7 +3187,7 @@ pub function root_helper_name(t: typeinfo.Type): string {
   return "__sem_root_" + type_key(t);
 }
 
-pub function is_root_helper(name: string): boolean {
+pub function is_root_helper(name: string): bool {
   return name.starts_with("__sem_root_");
 }
 
@@ -3357,7 +3357,7 @@ function call_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   return "";
 }
 
-function call_capture_valid(f: Func, ins: ssa.SInst): boolean {
+function call_capture_valid(f: Func, ins: ssa.SInst): bool {
   if (ins.imm >= 0) {
     return ins.imm == 0 || pair_capture_valid(f, pair_capture_base(ins.imm), pair_capture_count(ins.imm), pair_capture_wide(ins.imm));
   }
@@ -3377,7 +3377,7 @@ function call_capture_valid(f: Func, ins: ssa.SInst): boolean {
   return true;
 }
 
-function pair_capture_valid(f: Func, base: i32, count: i32, wide: i32): boolean {
+function pair_capture_valid(f: Func, base: i32, count: i32, wide: i32): bool {
   let lanes = pair_capture_lanes(wide);
   if (count < 1 || count > 2 || base > f.values.len() - count - lanes) {
     return false;
@@ -3427,17 +3427,17 @@ pub function scalar_capture_count(imm: i32): i32 {
   return -imm % 4;
 }
 
-function integer_op(op: ast.Operator): boolean {
+function integer_op(op: ast.Operator): bool {
   let group = ast.group_of(op);
   return group == ast.ArithmeticGroup || group == ast.BitGroup;
 }
 
-pub function comparison(op: ast.Operator): boolean {
+pub function comparison(op: ast.Operator): bool {
   let group = ast.group_of(op);
   return group == ast.OrderGroup || group == ast.EqualGroup;
 }
 
-function float_op(op: ast.Operator): boolean {
+function float_op(op: ast.Operator): bool {
   return op == ast.AddOp || op == ast.SubOp || op == ast.MulOp || op == ast.DivOp;
 }
 
@@ -3567,25 +3567,25 @@ function binary_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   return "";
 }
 
-function converts_as_integer(t: typeinfo.Type): boolean {
+function converts_as_integer(t: typeinfo.Type): bool {
   return is_integer(t) || is_char(t);
 }
 
 // A boolean is one bit of a word of 64 bits, which a packed field reads and
 // writes. The source has no such cast.
-function bit_of_word(from: typeinfo.Type, to: typeinfo.Type): boolean {
+function bit_of_word(from: typeinfo.Type, to: typeinfo.Type): bool {
   return is_bool(from) && is_wide(to) || is_wide(from) && is_bool(to);
 }
 
-function reinterprets(from: typeinfo.Type, to: typeinfo.Type): boolean {
+function reinterprets(from: typeinfo.Type, to: typeinfo.Type): bool {
   return is_usize(from) && reference(to) || reference(from) && is_usize(to);
 }
 
-pub function cast_ascribes(to: typeinfo.Type): boolean {
+pub function cast_ascribes(to: typeinfo.Type): bool {
   return !converts_as_integer(to) && !is_float(to);
 }
 
-pub function lends_handle(from: typeinfo.Type, to: typeinfo.Type): boolean {
+pub function lends_handle(from: typeinfo.Type, to: typeinfo.Type): bool {
   if let typeinfo.TypeHandle(fh) = from {
     if let typeinfo.TypeHandle(th) = to {
       return th.borrowed && !fh.borrowed && th.resource == fh.resource;
@@ -3594,14 +3594,14 @@ pub function lends_handle(from: typeinfo.Type, to: typeinfo.Type): boolean {
   return false;
 }
 
-function casts_descriptor(from: typeinfo.Type, to: typeinfo.Type): boolean {
+function casts_descriptor(from: typeinfo.Type, to: typeinfo.Type): bool {
   if (semtypes.is_socket(from)) {
     return is_u64(to);
   }
   return semtypes.is_fd_handle(from) && is_i32(to) || is_u64(from) && semtypes.is_socket(to);
 }
 
-pub function cast_admits(from: typeinfo.Type, to: typeinfo.Type): boolean {
+pub function cast_admits(from: typeinfo.Type, to: typeinfo.Type): bool {
   if (reinterprets(from, to) || bit_of_word(from, to)) {
     return true;
   }
@@ -3663,11 +3663,11 @@ pub function field_step(): i32 {
   return 1;
 }
 
-pub function is_field_step(ins: ssa.SInst): boolean {
+pub function is_field_step(ins: ssa.SInst): bool {
   return (ins.kind_tag == ssa.BINARY || ins.kind_tag == cast()) && ins.imm == field_step();
 }
 
-pub function scalar_op(kind: i32): boolean {
+pub function scalar_op(kind: i32): bool {
   return kind == 9 || kind == 10 || kind == cast();
 }
 
@@ -3681,7 +3681,7 @@ function scalar_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   return cast_error(ins, f, result);
 }
 
-function is_aggregate_op(kind: i32): boolean {
+function is_aggregate_op(kind: i32): bool {
   return kind == array_new() || kind == bytes_new() || kind == array_reserve() || kind == array_zero() || kind == tuple_new() || kind == array_get()
     || kind == tuple_get() || kind == record_new() || kind == record_get();
 }
@@ -3769,7 +3769,7 @@ function hole_fill_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   return "";
 }
 
-function hole_fill_typed(ins: ssa.SInst, f: Func, result: typeinfo.Type): boolean {
+function hole_fill_typed(ins: ssa.SInst, f: Func, result: typeinfo.Type): bool {
   if (ins.args.len() == 4 && !semtypes.equal(f.values[ins.args[3]], i32_type())) {
     return false;
   }
@@ -3777,12 +3777,12 @@ function hole_fill_typed(ins: ssa.SInst, f: Func, result: typeinfo.Type): boolea
     && semtypes.equal(f.values[ins.args[0]], result) && semtypes.equal(f.values[ins.args[2]], result);
 }
 
-function record_laid(f: Func, t: typeinfo.Type): boolean {
+function record_laid(f: Func, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(f.enums, t);
   return at >= 0 && f.enums.list[at].layout == semrecords.OwnVariants;
 }
 
-function holds_own_type(f: Func, t: typeinfo.Type, index: i32): boolean {
+function holds_own_type(f: Func, t: typeinfo.Type, index: i32): bool {
   let at = semrecords.find_enum(f.enums, t);
   if (at < 0 || index < 0) {
     return false;
@@ -3857,7 +3857,7 @@ function func_shape_error(fn: typeinfo.TypeFunc): string {
   return "";
 }
 
-function signature_slot(t: typeinfo.Type): boolean {
+function signature_slot(t: typeinfo.Type): bool {
   if let typeinfo.TypeFunc(inner) = t {
     return func_shape_error(inner) == "";
   }
@@ -3867,7 +3867,7 @@ function signature_slot(t: typeinfo.Type): boolean {
   return semtypes.concrete(t, false);
 }
 
-pub function nests_func(t: typeinfo.Type): boolean {
+pub function nests_func(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return nests_func(a.elem);
   }
@@ -3884,7 +3884,7 @@ pub function nests_func(t: typeinfo.Type): boolean {
   return false;
 }
 
-function holds_func(t: typeinfo.Type): boolean {
+function holds_func(t: typeinfo.Type): bool {
   return is_func(t) || nests_func(t);
 }
 
@@ -4060,7 +4060,7 @@ function operations_error(f: Func, facts: ssadeps.Facts): string {
   return guard_error(f, facts);
 }
 
-struct ViewSources { params: i32[], escapes: boolean, pending: boolean, seen: boolean[], escape_kind: i32 }
+struct ViewSources { params: i32[], escapes: bool, pending: bool, seen: bool[], escape_kind: i32 }
 
 // owned_escape_kind is the escape kind of a value of type t that reaches a
 // view result, where no view on the path set the kind: an owned value that
@@ -4075,7 +4075,7 @@ function owned_escape_kind(kind: i32, t: typeinfo.Type): i32 {
   return 1;
 }
 
-function holds_text(t: typeinfo.Type): boolean {
+function holds_text(t: typeinfo.Type): bool {
   return is_text(t) || typeinfo.any_child(t, holds_text);
 }
 
@@ -4155,7 +4155,7 @@ function view_sources(f: Func, defs: ssa.SInst[], anchors: Anchor[], names: stri
   return ViewSources { ...out, escapes: true, escape_kind: owned_escape_kind(kind, f.values[v]) };
 }
 
-pub struct ResultAnchor { escapes: boolean, pending: boolean, params: i32[], escape_kind: i32 }
+pub struct ResultAnchor { escapes: bool, pending: bool, params: i32[], escape_kind: i32 }
 
 pub function result_anchor(f: Func, anchors: Anchor[], names: string[]): ResultAnchor {
   let defs = ssa.inst_defs(f.graph);
@@ -4240,9 +4240,9 @@ function flowed(f: Func, value: i32, g: Guards, start: i32, seed: Known): Known[
   return known;
 }
 
-struct Met { any: boolean, known: Known }
+struct Met { any: bool, known: Known }
 
-function met_at(f: Func, value: i32, g: Guards, known: Known[], seen: boolean[], i: i32): Met {
+function met_at(f: Func, value: i32, g: Guards, known: Known[], seen: bool[], i: i32): Met {
   let met = Met { any: false, known: Known { held: [], gone: [] } };
   for p in f.graph.blocks[i].preds {
     let pi: i32 = -1;
@@ -4301,7 +4301,7 @@ function common(a: string[], b: string[]): string[] {
   return out;
 }
 
-function same_known(a: Known, b: Known): boolean {
+function same_known(a: Known, b: Known): bool {
   return a.held.len() == b.held.len() && a.gone.len() == b.gone.len() && common(a.held, b.held).len() == a.held.len()
     && common(a.gone, b.gone).len() == a.gone.len();
 }
@@ -4398,7 +4398,7 @@ function guards_of(f: Func, facts: ssadeps.Facts): Guards {
   return Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: same };
 }
 
-function has_guarded_projection(f: Func): boolean {
+function has_guarded_projection(f: Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (needs_guard(ins.kind_tag)) {
@@ -4409,7 +4409,7 @@ function has_guarded_projection(f: Func): boolean {
   return false;
 }
 
-function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
+function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): bool {
   if (!settled_viewless(ins) && held_above(f, ins, bi, g)) {
     return true;
   }
@@ -4426,7 +4426,7 @@ function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
 // A block that dominates the block at `bi`, or that block, is entered only
 // when a test found the variant of `ins`. The search takes as many steps as
 // the value has tests, because the search that follows reads each test.
-function held_above(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
+function held_above(f: Func, ins: ssa.SInst, bi: i32, g: Guards): bool {
   if (g.tests.items.len() == 0) {
     return false;
   }
@@ -4465,7 +4465,7 @@ function joined_ways(f: Func, value: i32, g: Guards, depth: i32): Known[] {
   let phi = g.defs[m];
   let at = -1;
   for pos in 0..f.graph.blocks.len() {
-    if (at < 0 && f.graph.blocks[pos].insts.any((ins: ssa.SInst): boolean => ins.kind_tag == ssa.PHI && ins.result == m)) {
+    if (at < 0 && f.graph.blocks[pos].insts.any((ins: ssa.SInst): bool => ins.kind_tag == ssa.PHI && ins.result == m)) {
       at = pos;
     }
   }
@@ -4595,7 +4595,7 @@ function union_str(a: string[], b: string[]): string[] {
   return out;
 }
 
-function guarded_by(f: Func, ins: ssa.SInst, known: Known): boolean {
+function guarded_by(f: Func, ins: ssa.SInst, known: Known): bool {
   let value = ins.args[0];
   if (settled_viewless(ins)) {
     for c in dyn_view_concretes(f, f.values[value]) {
@@ -4647,13 +4647,13 @@ function guard_error(f: Func, facts: ssadeps.Facts): string {
   return "";
 }
 
-function projects(kind: i32): boolean {
+function projects(kind: i32): bool {
   return kind == ssa.COPY || kind == array_get() || kind == tuple_get() || kind == record_get()
     || kind == variant_get() || kind == variant_up() || kind == variant_as()
     || kind == slice() || kind == arr_slice() || kind == str_as() || kind == array_lend() || kind == str_byte_view() || kind == dyn_up() || kind == dyn_as();
 }
 
-function borrows_storage(ins: ssa.SInst, f: Func): boolean {
+function borrows_storage(ins: ssa.SInst, f: Func): bool {
   if (ins.kind_tag != cast()) {
     return false;
   }
@@ -4662,12 +4662,12 @@ function borrows_storage(ins: ssa.SInst, f: Func): boolean {
 
 // These projections borrow stored values from an immutable container.
 // Their source retains the projected storage across a control-flow join.
-function stored_projection(kind: i32): boolean {
+function stored_projection(kind: i32): bool {
   return kind == ssa.COPY || kind == record_get() || kind == tuple_get() || kind == array_get()
     || kind == variant_get() || kind == variant_up() || kind == variant_as();
 }
 
-function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: boolean[]): i32[] {
+function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
   if (v < 0 || v >= defs.len() || seen[v]) {
     return [];
   }
@@ -4730,7 +4730,7 @@ function bytes_roots(f: Func, defs: ssa.SInst[], v: i32, seen: boolean[]): i32[]
 // A phi that walks down a borrowed parameter, as a loop does, has the roots
 // of its values when each of them is that parameter or a part of it. The
 // function cannot drop a part of a borrowed parameter.
-function walk_roots(f: Func, defs: ssa.SInst[], v: i32, seen: boolean[]): i32[] {
+function walk_roots(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): i32[] {
   let d = defs[v];
   if (d.kind_tag != ssa.PHI) {
     return [v];
@@ -4758,7 +4758,7 @@ function map_read_sources(d: ssa.SInst): i32[] {
 }
 
 // A reserved array holds no element, so it holds no view.
-function settled_viewless(d: ssa.SInst): boolean {
+function settled_viewless(d: ssa.SInst): bool {
   return d.kind_tag == dyn_as() && d.str == "" || d.kind_tag == array_reserve();
 }
 
@@ -4771,7 +4771,7 @@ function union_into(own out: i32[], more: i32[]): i32[] {
   return out;
 }
 
-function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: boolean[]): boolean {
+function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: bool[]): bool {
   if (v < 0 || v >= defs.len() || seen[v]) {
     return true;
   }
@@ -4798,7 +4798,7 @@ function counted_view(f: Func, defs: ssa.SInst[], v: i32, seen: boolean[]): bool
   return true;
 }
 
-function gathers_views(kind: i32): boolean {
+function gathers_views(kind: i32): bool {
   return kind == ssa.PHI || kind == tuple_new() || kind == record_new() || kind == variant_new() || kind == array_new()
     || kind == append() || kind == with() || kind == map_new() || kind == map_insert() || kind == dyn_box();
 }
@@ -4829,7 +4829,7 @@ function view_roots(f: Func, parents: i32[][]): i32[][] {
 // The value that holds the storage a raw address points into: the argument
 // of the call that hands out the address, or the address an offset is added
 // to. -1 when ins computes no such address.
-function address_base(ins: ssa.SInst, addresses: boolean[]): i32 {
+function address_base(ins: ssa.SInst, addresses: bool[]): i32 {
   if (ins.result < 0) {
     return -1;
   }
@@ -4886,7 +4886,7 @@ function borrow_parents(f: Func): i32[][] {
 
 // Implicit drops can invoke user finalizers through contained values. Only a
 // finalizer that can write a cell is a hazard.
-function cell_read_has_drop_hazard(f: Func): boolean {
+function cell_read_has_drop_hazard(f: Func): bool {
   if (!any_cell_writer(f.finalizers)) {
     return false;
   }
@@ -4909,7 +4909,7 @@ function cell_read_has_drop_hazard(f: Func): boolean {
   return false;
 }
 
-function any_cell_writer(rows: Finalizer[]): boolean {
+function any_cell_writer(rows: Finalizer[]): bool {
   for r in rows {
     if (r.writes) {
       return true;
@@ -4927,7 +4927,7 @@ function finalized_type(r: Finalizer): typeinfo.Type {
 // (writes_cell_itself) or through a function that it calls. A drop of a value
 // that can hold the receiver of such a finalizer can also write a cell. A
 // finalizer whose body is not in funcs can write a cell.
-pub function mark_cell_writers(rows: Finalizer[], funcs: Func[], ok: boolean[], names: string[]): Finalizer[] {
+pub function mark_cell_writers(rows: Finalizer[], funcs: Func[], ok: bool[], names: string[]): Finalizer[] {
   if (rows.len() == 0) {
     return rows;
   }
@@ -4944,9 +4944,9 @@ pub function mark_cell_writers(rows: Finalizer[], funcs: Func[], ok: boolean[], 
 // The functions that a finalizer drop can reach. Each has the rows that it
 // calls and the finalizers that a drop in it can run. slot maps a row to its
 // member.
-struct Writers { members: i32[], slot: i32[], callees: i32[][], held: i32[][], writes: boolean[] }
+struct Writers { members: i32[], slot: i32[], callees: i32[][], held: i32[][], writes: bool[] }
 
-function row_writes(w: Writers, at: i32): boolean {
+function row_writes(w: Writers, at: i32): bool {
   return at < 0 || w.writes[w.slot[at]];
 }
 
@@ -4957,7 +4957,7 @@ function with_member(own w: Writers, at: i32): Writers {
   return Writers { ...w, members: w.members.append(at), slot: w.slot.with(at, w.members.len()) };
 }
 
-function writer_graph(rows: Finalizer[], funcs: Func[], ok: boolean[], ix: util.NameIndex): Writers {
+function writer_graph(rows: Finalizer[], funcs: Func[], ok: bool[], ix: util.NameIndex): Writers {
   let w = Writers { members: [], slot: util.minus_ones(funcs.len()), callees: [], held: [], writes: [] };
   for r in rows {
     w = with_member(w, ix.find(r.symbol));
@@ -4975,7 +4975,7 @@ function writer_graph(rows: Finalizer[], funcs: Func[], ok: boolean[], ix: util.
 }
 
 // with_edges adds the edges of row i, and each row they reach, to w.
-function with_edges(own w: Writers, funcs: Func[], ok: boolean[], ix: util.NameIndex, rows: Finalizer[], i: i32): Writers {
+function with_edges(own w: Writers, funcs: Func[], ok: bool[], ix: util.NameIndex, rows: Finalizer[], i: i32): Writers {
   let own_write = writes_cell_itself(funcs, ok, ix, i);
   let next: i32[] = [];
   let drops: i32[] = [];
@@ -5006,7 +5006,7 @@ function settled_writers(own w: Writers, rows: Finalizer[], ix: util.NameIndex):
   return w;
 }
 
-function writes_through(w: Writers, k: i32, rows: Finalizer[], ix: util.NameIndex): boolean {
+function writes_through(w: Writers, k: i32, rows: Finalizer[], ix: util.NameIndex): bool {
   for c in w.callees[k] {
     if (row_writes(w, c)) {
       return true;
@@ -5022,7 +5022,7 @@ function writes_through(w: Writers, k: i32, rows: Finalizer[], ix: util.NameInde
 
 // A body writes a cell itself through one of its instructions
 // (inst_writes_cell), or when it was refused.
-function writes_cell_itself(funcs: Func[], ok: boolean[], ix: util.NameIndex, i: i32): boolean {
+function writes_cell_itself(funcs: Func[], ok: bool[], ix: util.NameIndex, i: i32): bool {
   if (!ok[i]) {
     return true;
   }
@@ -5040,7 +5040,7 @@ function writes_cell_itself(funcs: Func[], ok: boolean[], ix: util.NameIndex, i:
 // map operation, which can run a user Eq or Hash. A call to a refused
 // function or to an unknown dyn arm can also write one. So can a builtin
 // that takes a function value.
-function inst_writes_cell(f: Func, ins: ssa.SInst, ok: boolean[], ix: util.NameIndex): boolean {
+function inst_writes_cell(f: Func, ins: ssa.SInst, ok: bool[], ix: util.NameIndex): bool {
   if (writing_kind(ins.kind_tag)) {
     return true;
   }
@@ -5057,11 +5057,11 @@ function inst_writes_cell(f: Func, ins: ssa.SInst, ok: boolean[], ix: util.NameI
   return passes_code(f, ins.args);
 }
 
-function writing_kind(k: i32): boolean {
+function writing_kind(k: i32): bool {
   return k == cell_set() || k == call_value() || k == map_insert() || k == map_has() || k == map_get_or() || k == map_get() || k == map_slot() || k == map_delete();
 }
 
-function unknown_arm(name: string, ok: boolean[], ix: util.NameIndex): boolean {
+function unknown_arm(name: string, ok: bool[], ix: util.NameIndex): bool {
   for arm in dyn_call_arms(name) {
     let at = ix.find(arm);
     if (at < 0 || !ok[at]) {
@@ -5071,7 +5071,7 @@ function unknown_arm(name: string, ok: boolean[], ix: util.NameIndex): boolean {
   return false;
 }
 
-function passes_code(f: Func, args: i32[]): boolean {
+function passes_code(f: Func, args: i32[]): bool {
   for a in args {
     if (a < 0 || a >= f.values.len()) {
       continue;
@@ -5153,8 +5153,8 @@ function held_finalizers(f: Func, rows: Finalizer[]): i32[] {
 // A cell read borrows only before explicit writes and calls, and without
 // implicit finalizer effects. Its projections share those limits.
 // The cell anchor keeps the content alive through its last borrowed use.
-pub function cell_borrows(f: Func): boolean[] {
-  let out: boolean[] = [];
+pub function cell_borrows(f: Func): bool[] {
+  let out: bool[] = [];
   let drop_checked = false;
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
@@ -5181,11 +5181,11 @@ pub function cell_borrows(f: Func): boolean[] {
   return out;
 }
 
-pub function cell_borrowed(cells: boolean[], v: i32): boolean {
+pub function cell_borrowed(cells: bool[], v: i32): bool {
   return v >= 0 && v < cells.len() && cells[v];
 }
 
-function replaces_cell(kind: i32): boolean {
+function replaces_cell(kind: i32): bool {
   return kind == call() || kind == call_value() || kind == cell_set();
 }
 
@@ -5202,7 +5202,7 @@ function hazard_after(b: ssa.SBlock, pos: i32): i32 {
 
 // The read at (ri, rpos) and every projection off it. A projection of a
 // projection is one as well.
-function projections_off(g: ssa.SFunc, v: i32): boolean[] {
+function projections_off(g: ssa.SFunc, v: i32): bool[] {
   let out = __alloc_bool(g.nvals).with(v, true);
   let grown = true;
   while (grown) {
@@ -5242,7 +5242,7 @@ function quiet_region(g: ssa.SFunc, at: i32[], own limit: i32[], bi: i32): i32[]
   return limit;
 }
 
-function quiet_cell_read(g: ssa.SFunc, ri: i32, rpos: i32, v: i32): boolean {
+function quiet_cell_read(g: ssa.SFunc, ri: i32, rpos: i32, v: i32): bool {
   let off = projections_off(g, v);
   let at = ssa.block_positions(g);
   let limit = util.minus_ones(g.blocks.len()).with(ri, hazard_after(g.blocks[ri], rpos));
@@ -5281,7 +5281,7 @@ function quiet_cell_read(g: ssa.SFunc, ri: i32, rpos: i32, v: i32): boolean {
   return true;
 }
 
-struct Closure { ok: boolean, dependencies: i32[][] }
+struct Closure { ok: bool, dependencies: i32[][] }
 
 function closure(parents: i32[][]): Closure {
   let n = parents.len();
@@ -5480,7 +5480,7 @@ pub function lent_row_slots(t: Lenders, name: string): i32[] {
 
 // Whether the lent result p is a part of root that can be a part of root's
 // slot `slot`.
-pub function lent_part_of(a: Analysis, p: LentPart, root: i32, slot: i32): boolean {
+pub function lent_part_of(a: Analysis, p: LentPart, root: i32, slot: i32): bool {
   return lent_of(a, p.value) == root && (util.has_i32(p.slots, -1) || util.has_i32(p.slots, slot));
 }
 
@@ -5504,7 +5504,7 @@ pub function view_copy_types(): typeinfo.Type[] {
   return [typeinfo.TypeString(typeinfo.TypeString { tag: 0 }), typeinfo.TypeString(typeinfo.TypeString { tag: 0 }), typeinfo.TypeString(typeinfo.TypeString { tag: 1 })];
 }
 
-pub struct MergeCopy { at: i32, edge: boolean, consumer: i32, slot: i32, value: i32 }
+pub struct MergeCopy { at: i32, edge: bool, consumer: i32, slot: i32, value: i32 }
 
 pub function with_merge_copies(f: Func, copies: MergeCopy[]): Func {
   let s = CopySplice { values: f.values, done: [], id: 0, preds: [], insts: [], next_block: ssa.next_block_id(f.graph), unfold: false, helpers: [] };
@@ -5563,7 +5563,7 @@ function moved_preds(g: ssa.SFunc, preds: i32[], last: i32[]): i32[] {
 
 struct Made { s: CopySplice, made: i32[] }
 
-function copies_at(f: Func, s: CopySplice, made: i32[], copies: MergeCopy[], at: i32, edge: boolean, consumer: i32): Made {
+function copies_at(f: Func, s: CopySplice, made: i32[], copies: MergeCopy[], at: i32, edge: bool, consumer: i32): Made {
   for ci in 0..copies.len() {
     let c = copies[ci];
     if (c.at == at && c.edge == edge && (edge || c.consumer == consumer)) {
@@ -5585,7 +5585,7 @@ function with_copied_operands(ins: ssa.SInst, copies: MergeCopy[], made: i32[]):
   return ins;
 }
 
-struct CopySplice { values: typeinfo.Type[], done: ssa.SBlock[], id: i32, preds: i32[], insts: ssa.SInst[], next_block: i32, unfold: boolean, helpers: typeinfo.Type[] }
+struct CopySplice { values: typeinfo.Type[], done: ssa.SBlock[], id: i32, preds: i32[], insts: ssa.SInst[], next_block: i32, unfold: bool, helpers: typeinfo.Type[] }
 
 struct Copied { s: CopySplice, value: i32 }
 
@@ -5621,7 +5621,7 @@ function i32_type(): typeinfo.Type {
   return typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
 }
 
-pub function holds_view(f: Func, t: typeinfo.Type): boolean {
+pub function holds_view(f: Func, t: typeinfo.Type): bool {
   if let typeinfo.TypeString(st) = t {
     return st.tag == 1;
   }
@@ -5748,7 +5748,7 @@ function dyn_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
   return "";
 }
 
-function dyn_holds_view(f: Func, t: typeinfo.Type): boolean {
+function dyn_holds_view(f: Func, t: typeinfo.Type): bool {
   let at = dyn_type_at(f.dyns, t);
   return at >= 0 && f.dyns[at].views;
 }
@@ -6011,7 +6011,7 @@ pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
   return Func { ...f, graph: graph, values: s.values, params: [t], result: t, calls: with_copy_contracts(no_calls(), s.helpers), envs: [] };
 }
 
-function calls_helper(f: Func, s: CopySplice, t: typeinfo.Type): boolean {
+function calls_helper(f: Func, s: CopySplice, t: typeinfo.Type): bool {
   return !s.unfold && holds_itself(f, t);
 }
 
@@ -6031,7 +6031,7 @@ function with_copy_contracts(calls: Calls, helpers: typeinfo.Type[]): Calls {
   return out;
 }
 
-pub function has_type(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
+pub function has_type(ts: typeinfo.Type[], t: typeinfo.Type): bool {
   for x in ts {
     if (semtypes.equal(x, t)) {
       return true;
@@ -6040,14 +6040,14 @@ pub function has_type(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
   return false;
 }
 
-function holds_itself(f: Func, t: typeinfo.Type): boolean {
+function holds_itself(f: Func, t: typeinfo.Type): bool {
   if (!holds_view(f, t) || is_view(t)) {
     return false;
   }
   return reaches(f, copy_parts(f, t), t, [t]);
 }
 
-function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: typeinfo.Type[]): boolean {
+function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: typeinfo.Type[]): bool {
   for p in parts {
     if (holds_view(f, p) && !is_view(p)) {
       if (semtypes.equal(p, target)) {
@@ -6062,21 +6062,21 @@ function reaches(f: Func, parts: typeinfo.Type[], target: typeinfo.Type, seen: t
 }
 
 // A value of type `outer` can hold a count of a box of type `target`. A closure can hold any box.
-pub function may_hold(f: Func, outer: typeinfo.Type, target: typeinfo.Type): boolean {
+pub function may_hold(f: Func, outer: typeinfo.Type, target: typeinfo.Type): bool {
   return holds_type(f, outer, target, false, []).found;
 }
 
 // A value of type outer can reach a cell or a closure, through which code that only borrows the value can
 // change what it holds.
-pub function may_reach_cell(f: Func, outer: typeinfo.Type): boolean {
+pub function may_reach_cell(f: Func, outer: typeinfo.Type): bool {
   return holds_type(f, outer, outer, true, []).found;
 }
 
 // `seen` holds each type that the walk has entered. A type that the walk entered once does not hold the target.
-struct Holds { found: boolean, seen: typeinfo.Type[] }
+struct Holds { found: bool, seen: typeinfo.Type[] }
 
 // t, or a part of t, is `target` (a cell where `cell` is set) or a closure.
-function holds_type(f: Func, t: typeinfo.Type, target: typeinfo.Type, cell: boolean, own seen: typeinfo.Type[]): Holds {
+function holds_type(f: Func, t: typeinfo.Type, target: typeinfo.Type, cell: bool, own seen: typeinfo.Type[]): Holds {
   if (!counted(f, t) || has_type(seen, t)) {
     return Holds { found: false, seen: seen };
   }
@@ -6189,7 +6189,7 @@ pub function merge_copies(f: Func): MergePlan {
   return plan;
 }
 
-function has_view_phi(f: Func): boolean {
+function has_view_phi(f: Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssa.PHI && holds_view(f, f.values[ins.result])) {
@@ -6200,7 +6200,7 @@ function has_view_phi(f: Func): boolean {
   return false;
 }
 
-function copies_slot(copies: MergeCopy[], consumer: i32, slot: i32): boolean {
+function copies_slot(copies: MergeCopy[], consumer: i32, slot: i32): bool {
   for c in copies {
     if (c.consumer == consumer && c.slot == slot) {
       return true;
@@ -6209,9 +6209,9 @@ function copies_slot(copies: MergeCopy[], consumer: i32, slot: i32): boolean {
   return false;
 }
 
-struct MergeScan { at: i32[], dom: ssadeps.Dom, home: i32[], none: boolean[] }
+struct MergeScan { at: i32[], dom: ssadeps.Dom, home: i32[], none: bool[] }
 
-function held_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consumer: i32, slot: i32, x: i32, seen: boolean[], own plan: MergePlan): MergePlan {
+function held_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consumer: i32, slot: i32, x: i32, seen: bool[], own plan: MergePlan): MergePlan {
   if (!holds_outlived(f, defs, m, join, x, seen)) {
     return plan;
   }
@@ -6246,7 +6246,7 @@ function held_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consum
   return operand_copies(f, defs, m, join, x, next, plan);
 }
 
-function holed(f: Func, x: i32): boolean {
+function holed(f: Func, x: i32): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == hole_at() && ins.args[0] == x) {
@@ -6257,7 +6257,7 @@ function holed(f: Func, x: i32): boolean {
   return false;
 }
 
-function operand_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consumer: i32, seen: boolean[], own plan: MergePlan): MergePlan {
+function operand_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consumer: i32, seen: bool[], own plan: MergePlan): MergePlan {
   let args = defs[consumer].args;
   for j in 0..args.len() {
     plan = held_copies(f, defs, m, join, consumer, j, args[j], seen, plan);
@@ -6265,7 +6265,7 @@ function operand_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, con
   return plan;
 }
 
-function holds_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, x: i32, seen: boolean[]): boolean {
+function holds_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, x: i32, seen: bool[]): bool {
   if (x < 0 || x >= defs.len() || seen[x] || !holds_view(f, f.values[x])) {
     return false;
   }
@@ -6281,7 +6281,7 @@ function with_lent(own plan: MergePlan, consumer: i32): MergePlan {
 
 // Whether a value of `t` holds a `[T]` view. `seen` has the types that the
 // search is in.
-function holds_array_view(f: Func, t: typeinfo.Type, seen: typeinfo.Type[]): boolean {
+function holds_array_view(f: Func, t: typeinfo.Type, seen: typeinfo.Type[]): bool {
   if (typeinfo.is_array_view(t)) {
     return true;
   }
@@ -6316,7 +6316,7 @@ function with_copy(f: Func, defs: ssa.SInst[], m: MergeScan, consumer: i32, slot
   return MergePlan { ...plan, copies: plan.copies.append(MergeCopy { at: at, edge: edge, consumer: consumer, slot: slot, value: x }) };
 }
 
-function roots_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, v: i32, bi: i32): boolean {
+function roots_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, v: i32, bi: i32): bool {
   for r in bytes_roots(f, defs, v, m.none) {
     let h: i32 = -1;
     if (r >= 0 && r < m.home.len()) {
@@ -6474,7 +6474,7 @@ function returned_self_calls(own f: Func, name: string, nparams: i32): Func {
 }
 
 // The block ends in a call of `name` whose one use is the phi of `join`.
-function returns_self_call(b: ssa.SBlock, join: i32, name: string, nparams: i32, arg: i32, uses: i32[]): boolean {
+function returns_self_call(b: ssa.SBlock, join: i32, name: string, nparams: i32, arg: i32, uses: i32[]): bool {
   if (b.term.kind_tag != ssa.BrTerm || b.term.target != join || b.insts.len() == 0) {
     return false;
   }
@@ -6482,7 +6482,7 @@ function returns_self_call(b: ssa.SBlock, join: i32, name: string, nparams: i32,
   return last.kind_tag == call() && last.str == name && last.args.len() == nparams && last.result == arg && arg >= 0 && arg < uses.len() && uses[arg] == 1;
 }
 
-function calls_itself(f: Func, name: string): boolean {
+function calls_itself(f: Func, name: string): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (ins.kind_tag == call() && ins.str == name) {
@@ -6580,7 +6580,7 @@ function without_cons(kinds: i32[]): i32[] {
   return out;
 }
 
-function crosses_jump(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): boolean {
+function crosses_jump(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): bool {
   if (a < 0 || a >= parents.len() || parents[a].len() == 0) {
     return true;
   }
@@ -6607,7 +6607,7 @@ function view_slice_kind(t: typeinfo.Type): i32 {
   return 0;
 }
 
-function sliced_view_param(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): boolean {
+function sliced_view_param(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[]): bool {
   let kind = view_slice_kind(f.values[a]);
   if (kind == 0 || defs[a].kind_tag != kind) {
     return false;
@@ -6620,7 +6620,7 @@ function sliced_view_param(f: Func, a: i32, parents: i32[][], defs: ssa.SInst[])
   return true;
 }
 
-function args_cross(f: Func, args: i32[], parents: i32[][], defs: ssa.SInst[]): boolean {
+function args_cross(f: Func, args: i32[], parents: i32[][], defs: ssa.SInst[]): bool {
   for a in args {
     if (!crosses_jump(f, a, parents, defs)) {
       return false;
@@ -6629,7 +6629,7 @@ function args_cross(f: Func, args: i32[], parents: i32[][], defs: ssa.SInst[]): 
   return true;
 }
 
-function is_self_tail(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: i32[][], defs: ssa.SInst[]): boolean {
+function is_self_tail(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: i32[][], defs: ssa.SInst[]): bool {
   if (b.term.kind_tag != ssa.RetTerm || b.insts.len() == 0) {
     return false;
   }
@@ -6712,7 +6712,7 @@ function cons_hole(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: 
   return util.index_of_i32(b.insts[hole_box(b, at)].args, b.insts[at].result);
 }
 
-pub function reorderable(ins: ssa.SInst): boolean {
+pub function reorderable(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
   if (k == ssa.BINARY) {
     return ins.op != ast.DivOp && ins.op != ast.RemOp;
@@ -6820,7 +6820,7 @@ pub function elem_shift(t: typeinfo.Type): i32 {
 }
 
 // Whether `t` is the record of a `@secret` struct.
-pub function secret_record(t: typeinfo.Type, f: Func): boolean {
+pub function secret_record(t: typeinfo.Type, f: Func): bool {
   let at = semrecords.find(f.records, t);
   return at >= 0 && f.records.list[at].secret;
 }
@@ -6829,14 +6829,14 @@ pub function record_fields(t: typeinfo.Type, f: Func): semrecords.Field[] {
   return f.records.list[semrecords.find(f.records, t)].fields;
 }
 
-pub function is_byte_view(t: typeinfo.Type): boolean {
+pub function is_byte_view(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return a.view && is_u8(a.elem);
   }
   return false;
 }
 
-pub function is_byte_array(t: typeinfo.Type): boolean {
+pub function is_byte_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return !a.view && is_u8(a.elem);
   }
@@ -6950,7 +6950,7 @@ function spliced(own f: Func, kinds: i32[], nparams: i32, sites: i32[], name: st
   return Func { ...f, graph: graph, values: s.values };
 }
 
-function sliced_on_back_edge(f: Func, rows: i32[][], p: i32): boolean {
+function sliced_on_back_edge(f: Func, rows: i32[][], p: i32): bool {
   let kind = view_slice_kind(f.values[p]);
   if (kind == 0) {
     return false;
@@ -7145,7 +7145,7 @@ pub function swapped_inst(swap: i32[], ins: ssa.SInst): ssa.SInst {
   return ssa.SInst { ...ins, args: swapped_all(swap, ins.args) };
 }
 
-function swaps_any(swap: i32[], args: i32[]): boolean {
+function swaps_any(swap: i32[], args: i32[]): bool {
   for a in args {
     if (swaps_one(swap, a)) {
       return true;
@@ -7154,11 +7154,11 @@ function swaps_any(swap: i32[], args: i32[]): boolean {
   return false;
 }
 
-function swaps_one(swap: i32[], v: i32): boolean {
+function swaps_one(swap: i32[], v: i32): bool {
   return v >= 0 && v < swap.len() && swap[v] >= 0;
 }
 
-pub function block_swaps_any(swap: i32[], b: ssa.SBlock): boolean {
+pub function block_swaps_any(swap: i32[], b: ssa.SBlock): bool {
   for ins in b.insts {
     if (swaps_any(swap, ins.args) || swaps_one(swap, update_base(ins))) {
       return true;

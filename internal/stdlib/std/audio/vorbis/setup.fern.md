@@ -31,7 +31,7 @@ pub struct Submap { floor: i32, residue: i32 }
 
 pub struct Mapping { couplings: Couple[], multiplex: i32[], submaps: Submap[] }
 
-pub struct Mode { long: boolean, mapping: i32 }
+pub struct Mode { long: bool, mapping: i32 }
 
 pub struct Setup { books: codebook.Book[], floors: Floor[], residues: residue.Setup[], mappings: Mapping[], modes: Mode[] }
 

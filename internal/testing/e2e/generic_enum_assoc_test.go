@@ -28,11 +28,11 @@ function main(): i32 {
   let b: E[i32] = mk[E[i32]]();
   print(b.to_string());
   print(fresh().to_string());
-  let c: E[boolean] = mk[E[boolean]]();
+  let c: E[bool] = mk[E[bool]]();
   print(c.to_string());
   let d: Two[i32, string] = Two.default();
   print(d.to_string());
-  print(mk[Two[boolean, i32]]().to_string());
+  print(mk[Two[bool, i32]]().to_string());
   return 0;
 }
 `

@@ -134,7 +134,7 @@ function main(): i32 { let sum: i32 = 0; let i: i32 = 0; while (i < 1000000) { l
 		{"held-across-the-loop-edge", `enum L { C(i32, L), N(i32, L), E }
 function build(n: i32): L { let acc: L = E; let i: i32 = 0; while (i < n) { if (i % 3 == 1) { acc = N(i, acc); } else { acc = C(i - 2, acc); } i = i + 1; } return acc; }
 @noinline function drop_neg(xs: L): L { match (xs) { C(h, t) => { if (h < 0) { return drop_neg(t); } return C(h, drop_neg(t)); }, N(h, t) => { return drop_neg(t); }, E => { return E; } } }
-function score(l: L): i32 { let acc: i32 = 0; let cur: L = l; let go: boolean = true; while (go) { match (cur) { C(h, t) => { acc = acc * 3 + h; cur = t; }, N(h, t) => { acc = acc * 5 + h; cur = t; }, E => { go = false; } } } return acc; }
+function score(l: L): i32 { let acc: i32 = 0; let cur: L = l; let go: bool = true; while (go) { match (cur) { C(h, t) => { acc = acc * 3 + h; cur = t; }, N(h, t) => { acc = acc * 5 + h; cur = t; }, E => { go = false; } } } return acc; }
 function main(): i32 { let keep: L = build(8); let before: i32 = score(keep); let d: i32 = score(drop_neg(keep)); return (d * 7 + score(keep) - before) % 101; }`, 57, 12},
 		{"match-arms-churn", `enum St { On(i32[]), Off(i32[]) }
 struct M { tag: i32, st: St }
@@ -145,10 +145,10 @@ function main(): i32 { let read: (M) => i32 = key; let sum: i32 = 0; let i: i32 
 @noinline function get(p: P): i32 { return p.x + p.y; }
 function f(n: i32): i32 { let a: P = P { x: n, y: 2 }; let u: i32 = 0; let i: i32 = 0; while (i < 3) { let c: P = P { x: i, y: n }; if (i > n) { u = u + 1; } u = u + get(a); a = c; i = i + 1; } let t: i32 = get(a); let r: i32 = 0; if (t > 3) { r = 1; } let b: P = P { x: t * 3, y: 4 }; return u + r + get(b); }
 function main(): i32 { return f(2); }`, 26, 4},
-		{"carried-past-a-fork", `struct C { at: i32, bit: i32, bad: boolean }
+		{"carried-past-a-fork", `struct C { at: i32, bit: i32, bad: bool }
 @noinline function skip(input: [u8], own c: C, max: i32): C { let count: i32 = 0; while (!c.bad) { let bits: i32 = 8 - c.bit; if ((input[c.at] as i32 & (1 << bits) - 1) != 0) { return c; } count = count + 8; if (count > max) { return C { ...c, bad: true }; } c = C { at: c.at + 1, bit: 0, bad: false }; } return c; }
 function main(): i32 { let input: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8]; let c: C = C { at: 0, bit: 0, bad: false }; let r: i32 = 0; while (r < 4) { c = skip(input, c, 1000); c = C { ...c, at: c.at + 1 }; r = r + 1; } return c.at; }`, 16, 1},
-		{"fork-with-an-arm-that-builds-nothing", `struct C { at: i32, bit: i32, bad: boolean }
+		{"fork-with-an-arm-that-builds-nothing", `struct C { at: i32, bit: i32, bad: bool }
 @noinline function skip(input: [u8], own c: C, own spare: C, max: i32): C { let count: i32 = 0; while (!c.bad) { let bits: i32 = 8 - c.bit; if ((input[c.at] as i32 & (1 << bits) - 1) != 0) { return c; } count = count + 8; if (count > max) { return spare; } c = C { at: c.at + 1, bit: 0, bad: false }; } return c; }
 function main(): i32 { let input: u8[] = [0u8, 0u8, 0u8, 1u8]; let stop: C = skip(input, C { at: 0, bit: 0, bad: false }, C { at: 40, bit: 0, bad: true }, 8); let pass: C = skip(input, C { at: 0, bit: 0, bad: false }, C { at: 50, bit: 0, bad: true }, 1000); return stop.at + pass.at; }`, 43, 4},
 	}

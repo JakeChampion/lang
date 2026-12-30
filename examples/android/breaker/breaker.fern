@@ -84,7 +84,7 @@ pub const ITEMS: i32 = 18;
 // show when the paddle catches it. `weight` is how often it drops. An item
 // with `seconds` above 0 has its effect for that time. A `bad` item makes
 // the game harder.
-pub struct Item { label: string, name: string, weight: i32, seconds: f64, bad: boolean }
+pub struct Item { label: string, name: string, weight: i32, seconds: f64, bad: bool }
 
 // The item of each kind, in the order of the kinds.
 pub function items(): Item[] {
@@ -112,7 +112,7 @@ pub function items(): Item[] {
 
 // A ball at x and y that moves in the direction dx and dy, a vector of
 // length 1. A ball that is `stuck` stays on the paddle until the launch.
-pub struct Ball { x: f64, y: f64, dx: f64, dy: f64, stuck: boolean }
+pub struct Ball { x: f64, y: f64, dx: f64, dy: f64, stuck: bool }
 
 // An item that falls: its centre and its kind.
 pub struct Drop { x: f64, y: f64, kind: i32 }
@@ -121,10 +121,10 @@ pub struct Drop { x: f64, y: f64, kind: i32 }
 pub struct Shot { x: f64, y: f64 }
 
 // A dot that flies from a broken brick. `life` goes from 1 to 0.
-pub struct Spark { x: f64, y: f64, vx: f64, vy: f64, life: f64, red: boolean }
+pub struct Spark { x: f64, y: f64, vx: f64, vy: f64, life: f64, red: bool }
 
 // Words that rise from a place and fade. `life` goes from 1 to 0.
-pub struct Note { x: f64, y: f64, text: string, life: f64, red: boolean }
+pub struct Note { x: f64, y: f64, text: string, life: f64, red: bool }
 
 // The states of a game.
 // The ball is on the paddle.
@@ -184,7 +184,7 @@ pub struct Game {
   combo_left: f64,
   best_combo: i32,
   fx: f64[],
-  shield: boolean,
+  shield: bool,
   seed: i64,
   time: f64,
   idle: f64,
@@ -277,12 +277,12 @@ const BLINK_PERIOD: f64 = 3.0;
 const BLINK_SOLID: f64 = 1.8;
 
 // A blink brick is solid at `time`.
-pub function blink_solid(time: f64): boolean {
+pub function blink_solid(time: f64): bool {
   return time - (time / BLINK_PERIOD).floor() * BLINK_PERIOD < BLINK_SOLID;
 }
 
 // A ball hits a brick of `kind` at `time`.
-function solid(kind: i32, time: f64): boolean {
+function solid(kind: i32, time: f64): bool {
   if (kind == EMPTY) {
     return false;
   }
@@ -307,7 +307,7 @@ function clamp(x: f64, lo: f64, hi: f64): f64 {
   return x;
 }
 
-pub function fx_on(g: Game, kind: i32): boolean {
+pub function fx_on(g: Game, kind: i32): bool {
   return g.fx[kind] > 0.0;
 }
 
@@ -436,7 +436,7 @@ function sound(g: Game, s: i32): Game {
   return Game { ...g, sounds: g.sounds | s };
 }
 
-function noted(g: Game, x: f64, y: f64, text: string, red: boolean): Game {
+function noted(g: Game, x: f64, y: f64, text: string, red: bool): Game {
   let half = (text.len() * 18) as f64;
   let nx = x;
   if (half < FIELD_W / 2.0) {
@@ -458,7 +458,7 @@ function noted(g: Game, x: f64, y: f64, text: string, red: boolean): Game {
 const MAX_SPARKS: i32 = 90;
 
 // `n` sparks that fly from x and y in all directions.
-function burst(g: Game, x: f64, y: f64, n: i32, red: boolean): Game {
+function burst(g: Game, x: f64, y: f64, n: i32, red: bool): Game {
   let sparks = g.sparks;
   for k in 0..n {
     if (sparks.len() >= MAX_SPARKS) {
@@ -509,7 +509,7 @@ function scored(g: Game, i: i32, kind: i32): Game {
 }
 
 // A kind of item, chosen by the weights. `all` tells that MYSTERY can come.
-function chosen(g: Game, all: boolean): (Game, i32) {
+function chosen(g: Game, all: bool): (Game, i32) {
   let table = items();
   let total = 0;
   for k in 0..ITEMS {
@@ -567,7 +567,7 @@ function exploded(g: Game, i: i32): Game {
 // its score. A bomb strikes the bricks around it. With `echo`, the brick
 // at the same place on the other side of the field gets a hit also, while
 // the ECHO item has its effect.
-function struck(g: Game, i: i32, power: i32, echo: boolean): Game {
+function struck(g: Game, i: i32, power: i32, echo: bool): Game {
   let kind = g.bricks[i];
   if (kind == EMPTY) {
     return g;
@@ -774,7 +774,7 @@ pub function launched(g: Game): Game {
 // radians.
 const PADDLE_ANGLE: f64 = 1.1;
 
-function in_wall(row: i32, col: i32): boolean {
+function in_wall(row: i32, col: i32): bool {
   return row >= 0 && row < ROWS && col >= 0 && col < COLS;
 }
 
@@ -901,7 +901,7 @@ function paddle_hit(g: Game, b: Ball, r: f64): Option[Ball] {
 // The ball `b` of radius `r` after it moved `d` units: it bounces from the
 // walls, the shield, the paddles and the bricks. The result is false when
 // the ball fell out of the field.
-function ball_step(g: Game, b: Ball, d: f64, r: f64): (Game, Ball, boolean) {
+function ball_step(g: Game, b: Ball, d: f64, r: f64): (Game, Ball, bool) {
   let (x, dx) = at_walls(g, b.x + b.dx * d, b.dx, r);
   let y = b.y + b.dy * d;
   let dy = b.dy;

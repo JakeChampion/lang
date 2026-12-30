@@ -3,7 +3,7 @@ import "std/array";
 import "std/f64";
 import "./transform";
 
-pub struct Plan { prepared: boolean, shape: transform.Plan, cosine: u8[], sine: u8[], triple_cos: u8[], triple_sin: u8[], pre_cos: u8[], pre_sin: u8[], merge_cos: u8[], merge_sin: u8[], post_cos: u8[], post_sin: u8[], window_cos: u8[], window_sin: u8[] }
+pub struct Plan { prepared: bool, shape: transform.Plan, cosine: u8[], sine: u8[], triple_cos: u8[], triple_sin: u8[], pre_cos: u8[], pre_sin: u8[], merge_cos: u8[], merge_sin: u8[], post_cos: u8[], post_sin: u8[], window_cos: u8[], window_sin: u8[] }
 
 pub struct Scratch { re: u8[], im: u8[], transformed: f64[], samples: f64[] }
 
@@ -14,7 +14,7 @@ pub function deferred(n: i32): Plan {
   return Plan { prepared: false, shape: shape, cosine: [], sine: [], triple_cos: [], triple_sin: [], pre_cos: [], pre_sin: [], merge_cos: [], merge_sin: [], post_cos: [], post_sin: [], window_cos: [], window_sin: [] };
 }
 
-pub function is_deferred(p: Plan): boolean {
+pub function is_deferred(p: Plan): bool {
   return !p.prepared && p.shape.n >= 16 && p.shape.n <= 32768 && (p.shape.n & p.shape.n - 1) == 0
     && p.shape.reversal.len() == 0 && p.shape.pre_cos.len() == 0 && p.shape.pre_sin.len() == 0
     && p.shape.post_cos.len() == 0 && p.shape.post_sin.len() == 0 && p.shape.fft_cos.len() == 0 && p.shape.fft_sin.len() == 0
@@ -98,7 +98,7 @@ pub function scratch(n: i32): Scratch {
 }
 
 // Four interleaved FFTs share each SIMD butterfly and need no lane shuffle.
-pub function dct4(input: [f64], p: Plan, own work: Scratch, scaled: boolean = false): Scratch {
+pub function dct4(input: [f64], p: Plan, own work: Scratch, scaled: bool = false): Scratch {
   if (scaled) {
     // Exact binary scaling avoids float subnormal operations in tiny noise tails.
     let input_scaled = transform.zeros(p.shape.n);
@@ -427,7 +427,7 @@ unsafe function packed_post(address: usize, re: usize, im: usize, quarter: i32, 
 }
 
 @inline
-function put_post(address: usize, n: i32, j: i32, left: f32, right: f32, packed: boolean): void {
+function put_post(address: usize, n: i32, j: i32, left: f32, right: f32, packed: bool): void {
   unsafe {
     if (packed) {
       __store_i32(address + (8 * j) as usize, f32_bits(left));
@@ -440,7 +440,7 @@ function put_post(address: usize, n: i32, j: i32, left: f32, right: f32, packed:
 }
 
 @inline
-pub function inverse(coefs: [f64], own lap: f64[], overlap: i32, p: Plan, own work: Scratch, scaled: boolean = false): Inverse {
+pub function inverse(coefs: [f64], own lap: f64[], overlap: i32, p: Plan, own work: Scratch, scaled: bool = false): Inverse {
   return inverse_impl[0](coefs, lap, overlap, p, work, scaled);
 }
 
@@ -450,7 +450,7 @@ pub function inverse_precise(coefs: [f64], own lap: f64[], overlap: i32, p: Plan
   return inverse_impl[1](coefs, lap, overlap, p, work, false);
 }
 
-function inverse_impl[const PRECISE: i32](coefs: [f64], own lap: f64[], overlap: i32, p: Plan, own work: Scratch, scaled: boolean): Inverse {
+function inverse_impl[const PRECISE: i32](coefs: [f64], own lap: f64[], overlap: i32, p: Plan, own work: Scratch, scaled: bool): Inverse {
   let n = p.shape.n;
   let silent = true;
   for i in 0..n {

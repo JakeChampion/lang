@@ -73,10 +73,10 @@ func TestSelfHostSSATailCall(t *testing.T) {
 }
 
 const ssaJoinedTailCallProg = `enum Cells { End, Cell(i32, Cells) }
-@noinline function clear(want: i32, step: i32, xs: Cells): boolean {
+@noinline function clear(want: i32, step: i32, xs: Cells): bool {
   return match (xs) { End => true, Cell(q, rest) => want != q && want != q + step && clear(want, step + 1, rest) };
 }
-@noinline function any(want: i32, xs: Cells): boolean {
+@noinline function any(want: i32, xs: Cells): bool {
   return match (xs) { End => false, Cell(q, rest) => want == q || any(want, rest) };
 }
 @noinline function twice(a: i32): i32 { return a * 2; }

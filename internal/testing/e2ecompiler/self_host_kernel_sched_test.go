@@ -16,7 +16,7 @@ const schedMainSrc = processKernelSrc + schedLoopSrc
 
 // schedLoopSrc is the main of the scheduler test, for the kernel of each ISA.
 const schedLoopSrc = `
-struct Slot { path: string, p: user_process.Process, line: u8[], preempts: i32, done: boolean }
+struct Slot { path: string, p: user_process.Process, line: u8[], preempts: i32, done: bool }
 
 // Runs the slot until its next event, and gives the slot after it.
 function step(b: Boot, s: Slot): Slot {
@@ -228,11 +228,11 @@ function second(mailbox: usize): void {
   user_process.serve_core(mailbox);
 }
 
-struct Slot { path: string, p: user_process.Process, line: u8[], here: boolean, there: boolean, done: boolean }
+struct Slot { path: string, p: user_process.Process, line: u8[], here: bool, there: bool, done: bool }
 
 // The slot after the event of its process on a core. there is true for core 1.
 // None is a process that continues on the same core.
-function answer(b: Boot, s: Slot, event: Option[user_process.Stop], there: boolean): (Slot, boolean) {
+function answer(b: Boot, s: Slot, event: Option[user_process.Stop], there: bool): (Slot, bool) {
   let ran = Slot { ...s, here: s.here || !there, there: s.there || there };
   match (event) {
     None => {

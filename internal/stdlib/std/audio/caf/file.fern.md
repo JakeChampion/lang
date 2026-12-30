@@ -168,7 +168,7 @@ function table_end(file: chunks.File): i64 {
   return match (file.packets) { Some(range) => range.end, None => 0i64 };
 }
 
-function ready_row(current: window.Window, row: i64, end: i64): boolean {
+function ready_row(current: window.Window, row: i64, end: i64): bool {
   let need = if (end - row < 10i64) { end - row } else { 10i64 };
   return current.ready && current.offset <= row && row - current.offset + need <= current.bytes as i64;
 }
@@ -269,7 +269,7 @@ function row_context(builder: Builder): Result[(chunks.File, Index, metadata.Tab
   return Ok((file, index, table, desc));
 }
 
-function cached_row(builder: Builder, at: i64, end: i64): boolean {
+function cached_row(builder: Builder, at: i64, end: i64): bool {
   return match (builder.table_window) { Some(current) => ready_row(current, at, end), None => false };
 }
 

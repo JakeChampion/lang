@@ -14,14 +14,14 @@ import "../platforms";
 import "../ircore";
 import "../semlower";
 
-function shaken_program(typed: parser.Module, prune: boolean): parser.Module {
+function shaken_program(typed: parser.Module, prune: bool): parser.Module {
   if (!prune) {
     return typed;
   }
   return treeshake.treeshake(typed);
 }
 
-function lowered(typed: parser.Module, target: string, shaken: boolean): semlower.Driven {
+function lowered(typed: parser.Module, target: string, shaken: bool): semlower.Driven {
   if (shaken) {
     return semlower.driven_shaken(typed, target);
   }
@@ -50,7 +50,7 @@ function targeted(merged: parser.Module, target: string): parser.Module {
   return constfold.prune_literal_branches(constfold.fold_target_name(merged, md.environment, md.isa));
 }
 
-function checked_or_exit(merged: parser.Module, prune: boolean, target: string): parser.Module {
+function checked_or_exit(merged: parser.Module, prune: bool, target: string): parser.Module {
   let gated = checker.build_gate_diags(merged);
   if (gated.len() > 0) {
     eprint(util.format_diags(gated));
@@ -59,7 +59,7 @@ function checked_or_exit(merged: parser.Module, prune: boolean, target: string):
   return shaken_program(checker.annotate_module(targeted(merged, target)), prune);
 }
 
-function decided(merged: parser.Module, prune: boolean, target: string): semlower.Verdict {
+function decided(merged: parser.Module, prune: bool, target: string): semlower.Verdict {
   let gated = checker.build_gate_diags(merged);
   if (gated.len() > 0) {
     return semlower.Verdict { ok: false, errors: gated, rows: [] };

@@ -1,10 +1,10 @@
 import "std/test";
 import "std/i32";
 
-struct World { cells: boolean[], rule: i32 }
+struct World { cells: bool[], rule: i32 }
 
 function world_new(width: i32, rule: i32): World {
-  let c: boolean[] = [];
+  let c: bool[] = [];
   let i = 0;
   while (i < width) {
     c = c.append(false);
@@ -40,12 +40,12 @@ function neighbourhood(w: World, i: i32): i32 {
   return left * 4 + self_ * 2 + right;
 }
 
-function rule_bit(rule: i32, k: i32): boolean {
+function rule_bit(rule: i32, k: i32): bool {
   return (rule >> k & 1) == 1;
 }
 
 function step(w: World): World {
-  let next: boolean[] = [];
+  let next: bool[] = [];
   let i = 0;
   while (i < w.cells.len()) {
     next = next.append(rule_bit(w.rule, neighbourhood(w, i)));
@@ -125,7 +125,7 @@ function pow2(k: i32): i32 {
   return v;
 }
 
-function bool_str(b: boolean): string {
+function bool_str(b: bool): string {
   if (b) {
     return "alive";
   }

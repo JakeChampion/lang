@@ -20,7 +20,7 @@ func TestSelfHostScalarCellValues(t *testing.T) {
 		{"i64-small", "i64", "100000i64", "200000i64", "x * x", "10000000000i64", "40000000000i64"},
 		{"u64", "u64", "18446744073709551615u64", "9223372036854775808u64", "x / cell_new(2u64).get()", "9223372036854775807u64", "4611686018427387904u64"},
 		{"usize", "usize", "4294967295u32 as usize", "2147483648u32 as usize", "x / (2 as usize)", "2147483647 as usize", "1073741824 as usize"},
-		{"boolean", "boolean", "true", "false", "x", "true", "false"},
+		{"bool", "bool", "true", "false", "x", "true", "false"},
 		{"f32", "f32", "16777216.0 as f32", "33554432.0 as f32", "(x + (1.0 as f32)) == x", "true", "true"},
 		{"f32-bits", "f32", "f32_from_bits(-2147483647 - 1)", "f32_from_bits(1)", "f32_bits(x)", "-2147483647 - 1", "1"},
 		{"f32-nan", "f32", "f32_from_bits(2143289345)", "f32_from_bits(2139095040)", "f32_bits(x)", "2143289345", "2139095040"},

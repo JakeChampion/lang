@@ -16,7 +16,7 @@ impl Named for i16 {
   }
 }
 
-impl Named for boolean {
+impl Named for bool {
   function label(): string {
     return "boolean";
   }
@@ -35,5 +35,5 @@ impl Named for i64x2 {
 }
 
 function main(): void {
-  print(u16.label() + " " + i16.label() + " " + boolean.label() + " " + u8x16.label() + " " + i64x2.label());
+  print(u16.label() + " " + i16.label() + " " + bool.label() + " " + u8x16.label() + " " + i64x2.label());
 }

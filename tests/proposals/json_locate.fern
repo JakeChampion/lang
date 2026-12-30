@@ -26,7 +26,7 @@ function line_col(s: string, off: i32): Loc {
   return Loc { offset: off, line: line, col: col };
 }
 
-function is_ws(b: i32): boolean {
+function is_ws(b: i32): bool {
   return b == 32 || b == 9 || b == 10 || b == 13;
 }
 

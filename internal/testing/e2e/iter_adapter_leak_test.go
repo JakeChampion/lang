@@ -11,7 +11,7 @@ const (
 import "core/iter" as iter;
 function main(): i32 {
     let xs: i32[] = [5, 2, 8, 1, 4, 9].append(6);
-    return iter.of(xs).filter((x: i32): boolean => { return x % 2 == 0; }).collect().len();
+    return iter.of(xs).filter((x: i32): bool => { return x % 2 == 0; }).collect().len();
 }
 `
 	iterMapSrc = `

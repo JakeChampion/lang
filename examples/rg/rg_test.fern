@@ -159,11 +159,11 @@ function test_pattern(): test.TestOutcome {
 
 // The context, the file names, the color, the heading and the line
 // numbers that `args` give on a terminal with a TERM that takes color.
-function printer_of(args: string[], tty: boolean): string {
+function printer_of(args: string[], tty: bool): string {
   return printer_term(args, tty, true);
 }
 
-function printer_term(args: string[], tty: boolean, term_color: boolean): string {
+function printer_term(args: string[], tty: bool, term_color: bool): string {
   let Ok(o) = flags.parse(args) else {
     return "error";
   };
@@ -377,7 +377,7 @@ function test_pcre(): test.TestOutcome {
 // The text that the logs of --debug write: a str and a list with {:?}, the
 // glob of a line of an ignore file, and the counts of a glob set.
 function test_logs(): test.TestOutcome {
-  let none: boolean[] = [false, false, false, false, false, false, false];
+  let none: bool[] = [false, false, false, false, false, false, false];
   let rules = ignore.parse(".", "*.log\n/src/\n!keep.log\na/**\n**/x", false, "").m.rules;
   let got = [
     logs.quoted("a\"b\\c\n\x01é"), logs.quoted_list(["-i", "x y"]), rules[0].actual, rules[1].actual,
@@ -1123,14 +1123,14 @@ function test_types(): test.TestOutcome {
 }
 
 // A level of the directory `dir` with the rules of three ignore files.
-function level_of(dir: string, custom: string, dot: string, git: string, has_git: boolean): ignore.Level {
+function level_of(dir: string, custom: string, dot: string, git: string, has_git: bool): ignore.Level {
   return ignore.Level {
     dir: dir, custom: ignore.parse(dir, custom, false, "r").m, dot: ignore.parse(dir, dot, false, "d").m,
     git: ignore.parse(dir, git, false, "g").m, exclude: ignore.empty(dir), has_git: has_git, absolute: false,
   };
 }
 
-function walk_config(require_git: boolean, skip_hidden: boolean): ignore.Config {
+function walk_config(require_git: bool, skip_hidden: bool): ignore.Config {
   let none = ignore.empty("/w");
   let types = match (ignore.build_types([])) {
     Ok(t) => t,

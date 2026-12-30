@@ -385,7 +385,7 @@ function pattern(n: i32): u8[] {
   return out;
 }
 
-function read_back(c: Socket, n: i32, from: i32): boolean {
+function read_back(c: Socket, n: i32, from: i32): bool {
   let buf: u8[] = __alloc_u8(n);
   let got: i32 = 0;
   while (got < n) {
@@ -412,9 +412,9 @@ function send(d: async.RealDriver, a: Socket, c: Socket, data: u8[], from: i32):
     return "refused " + s.to_string();
   }
   let ev: i32[] = d.wait(64, Some(time.duration_millis(2000)));
-  let reported: boolean = ev.len() == 2 && ev[0] == a.fd && (ev[1] & 2) == 2;
+  let reported: bool = ev.len() == 2 && ev[0] == a.fd && (ev[1] & 2) == 2;
   let r: i32 = d.zc_result(s);
-  let ok: boolean = read_back(c, r, from);
+  let ok: bool = read_back(c, r, from);
   let tries: i32 = 0;
   while (!d.zc_notified(s) && tries < 50) {
     d.wait(64, Some(time.duration_millis(100)));

@@ -19,7 +19,7 @@ function main(): i32 {
     // The boundary set is exactly {0, 1, 3, 6, 10}.
     let i: i32 = 0;
     while (i <= 10) {
-        let want: boolean = i == 0 || i == 1 || i == 3 || i == 6 || i == 10;
+        let want: bool = i == 0 || i == 1 || i == 3 || i == 6 || i == 10;
         if (utf8.is_char_boundary(s, i) != want) { return 2; }
         i = i + 1;
     }

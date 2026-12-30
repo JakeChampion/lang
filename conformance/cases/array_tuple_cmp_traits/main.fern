@@ -38,7 +38,7 @@ function main(): i32 {
   print(f"{t == (1, "a")} {t == (1, "b")} {t < (1, "b")} {t < (0, "z")}");
   print(pairs(cmp.sort([(2, "a"), (1, "b"), (1, "a")])));
   print(f"{t.hash() == (1, "a").hash()} {t.hash() == (2, "a").hash()}");
-  let t3: (i32, boolean, string) = (1, true, "x");
+  let t3: (i32, bool, string) = (1, true, "x");
   let t4: (i32, i32, i32, i32) = (1, 2, 3, 4);
   print(f"{t3 == (1, true, "x")} {t4 < (1, 2, 3, 5)} {t4.cmp((1, 2, 3, 4))}");
   let o: Option[i32[]] = Some([1, 2]);

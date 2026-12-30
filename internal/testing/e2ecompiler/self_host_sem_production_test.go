@@ -235,7 +235,7 @@ function main(): i32 {
   while (i < 300) { a = a.insert((i as i64) * 4294967311, (i as i64) * 3); i = i + 1; }
   while (i < 600) { a = a.insert(((i - 300) as i64) * 4294967311, 7); i = i + 1; }
   let kept = a;
-  let gone: boolean = a.contains(4294967311 * 5);
+  let gone: bool = a.contains(4294967311 * 5);
   let a2 = a.remove(4294967311 * 5);
   a = a2;
   let ks: i64 = 0;
@@ -284,7 +284,7 @@ function main(): i32 {
   i = 0;
   while (i < 30) { c = c.insert((i % 10) as i64 - 5, P { x: i }); i = i + 1; }
   let c2 = c;
-  let cg: boolean = c2.contains(0 - 5);
+  let cg: bool = c2.contains(0 - 5);
   let c3 = c2.remove(0 - 5);
   let px: i32 = 0;
   for v in c.values() { px = px + v.x; }
@@ -363,10 +363,10 @@ function main(): i32 {
     return s.v;
 }
 `},
-	{name: "if-expr-boolean-branches", atLeast: 1, want: "1|", src: `
+	{name: "if-expr-bool-branches", atLeast: 1, want: "1|", src: `
 function main(): i32 {
-    let v: boolean = if (true) { false } else { true };
-    let w: boolean = if (v) { 1 < 2 } else { 2 < 1 };
+    let v: bool = if (true) { false } else { true };
+    let w: bool = if (v) { 1 < 2 } else { 2 < 1 };
     return if (v) { 0 } else { if (w) { 42 } else { 1 } };
 }
 `},
@@ -393,7 +393,7 @@ function main(): i32 {
 	{name: "if-expr-function-name-arms", atLeast: 6, want: "41|", src: `
 function inc(x: i32): i32 { return x + 1; }
 function dbl(x: i32): i32 { return x * 2; }
-function main(): i32 { let c: boolean = true; let f: (i32) => i32 = (if (c) { inc } else { dbl }); return f(40); }
+function main(): i32 { let c: bool = true; let f: (i32) => i32 = (if (c) { inc } else { dbl }); return f(40); }
 `},
 	{name: "if-expr-function-name-arms-nested", atLeast: 9, want: "80|", src: `
 function inc(x: i32): i32 { return x + 1; }
@@ -410,7 +410,7 @@ function inc(x: i32): i32 { return x + 1; }
 function dbl(x: i32): i32 { return x * 2; }
 function apply(f: (i32) => i32, v: i32): i32 { return f(v); }
 function main(): i32 {
-    let c: boolean = false;
+    let c: bool = false;
     let f: (i32) => i32 = inc;
     f = (if (c) { inc } else { dbl });
     return f(20) + apply((if (c) { dbl } else { (x: i32): i32 => x - 1 }), 2);
@@ -475,7 +475,7 @@ function main(): i32 {
 }
 `},
 	{name: "immediately-called-lambda-in-an-if-expr-arm", atLeast: 2, want: "5|", src: `
-function main(): i32 { let c: boolean = true; let x: i32 = (if (c) { ((): i32 => { return 5; })() } else { 2 }); return x; }
+function main(): i32 { let c: bool = true; let x: i32 = (if (c) { ((): i32 => { return 5; })() } else { 2 }); return x; }
 `},
 	{name: "scalar-calls", atLeast: 3, want: "15|", src: `
 function add(a: i32, b: i32): i32 { return a + b; }
@@ -531,7 +531,7 @@ function run(k: i32): i32 {
     m = m.insert(1, (): i32 => { return tag.len() * 2 + k; });
     let got: i32 = 0;
     match (m.get(1)) { Some(f) => { got = f(); }, None => { got = 0 - 1; } }
-    let had: boolean = m.contains(2);
+    let had: bool = m.contains(2);
     let rest = m.remove(2);
     if (!had || rest.len() != 1) { return 0 - 2; }
     return got;
@@ -656,11 +656,11 @@ function main(): i32 {
     return t % 7;
 }`},
 	{name: "value-if-arm-is-a-call", atLeast: 3, want: "3|", src: `
-struct Xyz { n: i32, valid: boolean }
-function gen(): boolean { return true; }
+struct Xyz { n: i32, valid: bool }
+function gen(): bool { return true; }
 function mk(n: i32): Xyz { return Xyz { n: n, valid: true }; }
 function main(): i32 {
-    let v: boolean = (if (true) { gen() } else { false });
+    let v: bool = (if (true) { gen() } else { false });
     let x: Xyz = (if (v) { mk(3) } else { Xyz { n: 4, valid: false } });
     return x.n;
 }`},
@@ -834,7 +834,7 @@ function main(): i32 {
 }`},
 	{name: "capturing-lambda-returned-from-a-branch-of-a-lambda", atLeast: 4, want: "33|", src: `
 function main(): i32 {
-    let pick = (flag: boolean, n: i32): (i32) => i32 => {
+    let pick = (flag: bool, n: i32): (i32) => i32 => {
         if (flag) { return (x: i32): i32 => x + n; }
         return (x: i32): i32 => x * 2;
     };
@@ -976,7 +976,7 @@ function main(): i32 {
 }
 `},
 	{name: "a-string-literal-is-already-a-view", atLeast: 4, want: "68|", src: `
-function span(fmt: string, take: boolean): i32 {
+function span(fmt: string, take: bool): i32 {
     let spec: str = "";
     if (take) { spec = slice_unchecked(fmt, 1, 4); }
     let sum: i32 = spec.len();
@@ -1208,7 +1208,7 @@ function main(): i32 {
     let joined: string = words.join_with_last(", ", " and ");
     let ns: i32[] = [3, 1, 4, 1, 5];
     let sums: i32[] = ns.cumsum();
-    let pos: boolean = ns.every_positive();
+    let pos: bool = ns.every_positive();
     print(joined);
     let last: i32 = sums[sums.len() - 1];
     if (!pos) { return 0; }
@@ -1254,11 +1254,11 @@ function main(): i32 {
     return total(mid) + widths(tail) + all[3].len();
 }`},
 	{name: "value-if-arm-is-a-value-if-of-a-call", atLeast: 3, want: "13|", src: `
-function gen(): boolean { return true; }
-function pick(n: i32): boolean { return n > 2; }
+function gen(): bool { return true; }
+function pick(n: i32): bool { return n > 2; }
 function main(): i32 {
-    let v: boolean = (if (pick(3)) { (if (pick(1)) { gen() } else { pick(5) }) } else { pick(0) });
-    let w: boolean = (if (pick(3)) { (if (pick(4)) { gen() } else { false }) } else { false });
+    let v: bool = (if (pick(3)) { (if (pick(1)) { gen() } else { pick(5) }) } else { pick(0) });
+    let w: bool = (if (pick(3)) { (if (pick(4)) { gen() } else { false }) } else { false });
     return (if (v) { 3 } else { 4 }) + (if (w) { 10 } else { 20 });
 }`},
 	{name: "annotated-lambda-literal-body", atLeast: 3, want: "7|", src: `
@@ -1285,7 +1285,7 @@ import "std/string";
 function main(): i32 {
     let m: Map[i32, i32] = Map { 1: 10, 2: 20, 3: 30 };
     m = m.insert(4, 40);
-    let had: boolean = m.contains(2);
+    let had: bool = m.contains(2);
     let m2 = m.remove(2);
     let t: i32 = 0;
     for (k, v) in m2 { t = t + k * v; }
@@ -1297,7 +1297,7 @@ function main(): i32 {
 	{name: "value-if-arm-is-a-unary", atLeast: 1, want: "1|", src: `
 function main(): i32 {
     let big: i64 = 5000000000;
-    let flags: boolean[] = (if (big > 0) { [true, (if (big > 1) { (!false) } else { true })] } else { [false] });
+    let flags: bool[] = (if (big > 0) { [true, (if (big > 1) { (!false) } else { true })] } else { [false] });
     let wide: u64[] = (if (flags[1]) { [(if (flags[0]) { (big as u64) } else { (7 as u64) })] } else { [1] });
     let negs: i64[] = (if (flags[0]) { [(if (flags[1]) { -big } else { -(big + 1) })] } else { [2] });
     return ((wide[0] % 1000) as i32) + ((negs[0] % 7) as i32) + (if (flags[1]) { 3 } else { 0 });
@@ -1413,8 +1413,8 @@ function main(): i32 {
     return t % 101;
 }`},
 	{name: "record-literal-is-the-struct-it-names", atLeast: 2, want: "6|", src: `
-struct Xyz { n: i32, valid: boolean, tag: string }
-function pick[T](c: boolean, a: T, b: T): T { return if (c) { a } else { b }; }
+struct Xyz { n: i32, valid: bool, tag: string }
+function pick[T](c: bool, a: T, b: T): T { return if (c) { a } else { b }; }
 function main(): i32 {
     let t: i32 = 0;
     let i: i32 = 0;
@@ -1569,7 +1569,7 @@ function by_string(): i32 {
     let m: Map[string, i32] = map_new(2);
     m = m.insert("a" + "x", 1);
     m = m.insert("b" + "y", 2);
-    let gone: boolean = m.contains("ax");
+    let gone: bool = m.contains("ax");
     let m2 = m.remove("ax");
     if (!gone) { return 0 - 1; }
     m2 = m2.insert("a" + "x", 3);
@@ -1579,7 +1579,7 @@ function by_value(): i32 {
     let m: Map[i32, string] = map_new(2);
     m = m.insert(1, "one" + "!");
     m = m.insert(2, "two" + "!");
-    let gone: boolean = m.contains(1);
+    let gone: bool = m.contains(1);
     let m2 = m.remove(1);
     if (!gone) { return 0 - 1; }
     return m2.get_or(2, "").len();
@@ -1588,7 +1588,7 @@ function by_key(): i32 {
     let m: Map[Coord, Box] = map_new(2);
     let i: i32 = 0;
     while (i < 5) { m = m.insert(Coord { a: i, b: i }, Box { n: i, tag: "t" + "!" }); i = i + 1; }
-    let gone: boolean = m.contains(Coord { a: 2, b: 2 });
+    let gone: bool = m.contains(Coord { a: 2, b: 2 });
     let m2 = m.remove(Coord { a: 2, b: 2 });
     if (!gone) { return 0 - 1; }
     if (m2.contains(Coord { a: 2, b: 2 })) { return 0 - 2; }
@@ -1602,7 +1602,7 @@ function survivors(n: i32): i32 {
     let m: Map[i32, i32] = map_new(8);
     let i: i32 = 0;
     while (i < n) { m = m.insert(i, i * 10); i = i + 1; }
-    let gone: boolean = m.contains(1);
+    let gone: bool = m.contains(1);
     let m1 = m.remove(1);
     if (!gone) { return 0 - 1; }
     return m1.len() * 10 + m1.get_or(4, 0);
@@ -1617,7 +1617,7 @@ function emptied(n: i32): i32 {
 function absent(n: i32): i32 {
     let m: Map[i32, i32] = map_new(4);
     m = m.insert(5, 50);
-    let missing: boolean = m.contains(99);
+    let missing: bool = m.contains(99);
     let m1 = m.remove(99);
     if (missing) { return 0 - 1; }
     return m1.get_or(5, 0);
@@ -1830,7 +1830,7 @@ function main(): i32 {
 `},
 	{name: "borrowed-param-append-nested", atLeast: 4, want: "199|", wasm: "out-of-range|", src: `
 struct D { name: string, fields: string[] }
-function declared(ds: D[], name: string): boolean {
+function declared(ds: D[], name: string): bool {
     let i: i32 = 0;
     while (i < ds.len()) {
         if (ds[i].name == name) { return true; }
@@ -1989,7 +1989,7 @@ function main(): i32 {
 	{name: "borrowed-param-obligations", atLeast: 5, want: "211|", wasm: "out-of-range|", src: `
 struct B { n: string }
 function tagx(i: i32): string { let t: string[] = ["aa", "bb", "cc", "dd"]; return "long-payload-" + t[i % 4]; }
-function maybe(xs: B[], flag: boolean): B[] {
+function maybe(xs: B[], flag: bool): B[] {
     if (flag) { return xs.append(B { n: tagx(1) }); }
     return [];
 }
@@ -2191,7 +2191,7 @@ function main(): i32 {
 	{name: "type-param-only-in-a-lambda-parameter", atLeast: 10, want: "52|", src: `
 import "core/iter" as iter;
 
-function filter[T, I: iter.Iterator[T]](it: I, keep: (T) => boolean): T[] {
+function filter[T, I: iter.Iterator[T]](it: I, keep: (T) => bool): T[] {
     let out: T[] = [];
     let cur = it;
     let go = true;
@@ -2224,7 +2224,7 @@ function map[T, U, I: iter.Iterator[T]](it: I, f: (T) => U): U[] {
 }
 
 function kept(xs: i32[]): i32 {
-    let big = filter(iter.of(xs), (x: i32): boolean => { return x > 3; });
+    let big = filter(iter.of(xs), (x: i32): bool => { return x > 3; });
     return big.len() * 10 + big[0] + big[1];
 }
 
@@ -2248,7 +2248,7 @@ function main(): i32 {
 }
 `},
 	{name: "defer-binding-out-of-its-block", atLeast: 4, want: "16|", src: `
-function conditional(enabled: boolean): i32 {
+function conditional(enabled: bool): i32 {
     let seen: i32 = 1;
     loop {
         if (enabled) {
@@ -2285,7 +2285,7 @@ function main(): i32 {
 `},
 	{name: "defer-binding-at-a-type-with-no-literal-zero", atLeast: 4, want: "21|", src: `
 struct P { a: i32 }
-function via_record(on: boolean): i32 {
+function via_record(on: bool): i32 {
     let seen: i32 = 0;
     loop {
         if (on) { let v: P = P { a: 3 }; defer seen = v.a; v = P { a: 7 }; }
@@ -2293,7 +2293,7 @@ function via_record(on: boolean): i32 {
     }
     return seen;
 }
-function via_tuple(on: boolean): i32 {
+function via_tuple(on: bool): i32 {
     let seen: i32 = 0;
     loop {
         if (on) { let v: (i32, i32) = (1, 2); defer seen = v.0; v = (5, 6); }
@@ -2301,7 +2301,7 @@ function via_tuple(on: boolean): i32 {
     }
     return seen;
 }
-function via_variant(on: boolean): i32 {
+function via_variant(on: bool): i32 {
     let seen: i32 = 0;
     loop {
         if (on) {
@@ -2355,7 +2355,7 @@ function maybe(n: i32): Option[P] {
     if (n < 0) { return None; }
     return Some(P { a: n, s: "m" });
 }
-function risky(fail: boolean): Result[i32, i32] {
+function risky(fail: bool): Result[i32, i32] {
     let code: i32 = 0;
     errdefer { code = code + 7; }
     if (fail) { return Err(code + 1); }
@@ -2682,7 +2682,7 @@ function main(): i32 {
     let t: i32 = 0;
     let i: i32 = 0;
     while (i < 40) {
-        let c: boolean = i % 3 == 0;
+        let c: bool = i % 3 == 0;
         let a: ((i32) => i32)[] = [(if (c) { id(((x: i32) => x + k)) } else { ((y: i32) => y - k) })];
         t = t + a[0](i) % 17;
         i = i + 1;
@@ -2736,7 +2736,7 @@ function main(): i32 {
 }`},
 	{name: "a-shared-string-map-releases-its-columns-once", atLeast: 2, want: "49|", src: `
 import "core/map";
-function pick(c: boolean, a: Map[string, string], b: Map[string, string]): Map[string, string] { return if (c) { a } else { b }; }
+function pick(c: bool, a: Map[string, string], b: Map[string, string]): Map[string, string] { return if (c) { a } else { b }; }
 function main(): i32 {
     let acc: i32 = 0;
     let r: i32 = 0;
@@ -2777,10 +2777,10 @@ function main(): i32 {
     m = m.insert(1, 10);
     let n: Map[i32, i32] = m.insert(2, 20);
     let g: Map[i32, i32] = grown(m, 7);
-    let had: boolean = n.contains(2);
+    let had: bool = n.contains(2);
     let rest = n.remove(2);
     let snapshot: Map[i32, i32] = n;
-    let had2: boolean = n.contains(1);
+    let had2: bool = n.contains(1);
     let rest2 = n.remove(1);
     if (g.get_or(7, -1) != 21 || !had || !had2) { return 99; }
     return m.len() + n.len() * 2 + g.len() * 4 + rest.len() * 8 + snapshot.len() * 16 + rest2.len() * 32;
@@ -3018,6 +3018,7 @@ function main(): i32 { return sockets(); }
 `},
 	{name: "os-floor-times-nodes-terminal", atLeast: 3, want: "12|", nativeOnly: true, src: `import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 import "std/terminal";
 import "std/workdir";
 function files(dir: string): i32 {
@@ -3031,7 +3032,7 @@ function files(dir: string): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
-    match (set_file_times(f, 1000000i64, 0i64, 2000000i64, 0i64, 0)) {
+    match (filetime.set_with(f, 1000000i64, 0i64, 2000000i64, 0i64, 0)) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
@@ -3122,7 +3123,7 @@ function tally(): i32 {
     let n: i32 = 0;
     let wide: i64 = 100i64;
     let ratio: f64 = 1.5;
-    let flag: boolean = false;
+    let flag: bool = false;
     let byte: u8 = 250u8;
     let bump = (k: i32): i32 => {
         n = n + k;
@@ -3159,6 +3160,7 @@ function main(): i32 {
 `},
 	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 import "std/system";
 import "std/terminal";
 import "std/identity";
@@ -3174,7 +3176,7 @@ function leaves(dir: string, p: string): i32 {
     match (filemode.set(p, 420)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set_at(p, 420, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set_owner(p, 0 - 1, 0 - 1, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
-    match (set_file_times(p, 1000i64, 0i64, 1000i64, 0i64, 0)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (filetime.set_with(p, 1000i64, 0i64, 1000i64, 0i64, 0)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (workdir.change(dir)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     return n;
 }
@@ -3202,7 +3204,7 @@ function each(dir: string): i32 {
     }
     match (write_file(dir + "/f", "hello")) {
         Ok(_) => {
-            match (truncate(dir + "/f", 3i64)) {
+            match (filesystem.resize(dir + "/f", 3i64)) {
                 Ok(_) => { n = n + 3; },
                 Err(_) => {}
             }
@@ -3366,7 +3368,7 @@ struct Point { x: i32, y: string }
 enum Shape { Dot, Line(i32), Box(i32, string) }
 @derive(cmp.Eq, cmp.Ord)
 struct Holder[T] { v: T }
-function same[T](a: Holder[T], b: Holder[T]): boolean { return a == b; }
+function same[T](a: Holder[T], b: Holder[T]): bool { return a == b; }
 function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
@@ -3461,7 +3463,7 @@ function main(): i32 {
     i = 0;
     while (i < 12) { w = w.insert(i, (i * 2) as u8); i = i + 1; }
     for v in w.values() { s = s + (v as i32); }
-    let b: Map[i32, boolean] = map_new(2);
+    let b: Map[i32, bool] = map_new(2);
     i = 0;
     while (i < 12) { b = b.insert(i, i % 3 == 0); i = i + 1; }
     for f in b.values() { if (f) { s = s + 10; } }
@@ -3637,7 +3639,7 @@ function main(): i32 {
 `},
 	{name: "a-view-result-of-either-parameter-is-anchored-to-both", atLeast: 2, want: "0|", src: `
 import "std/i32";
-function either(a: string, b: string, first: boolean): str {
+function either(a: string, b: string, first: bool): str {
     if (first) { return a; }
     return b;
 }
@@ -3648,7 +3650,7 @@ function main(): i32 {
 `},
 	{name: "a-view-result-of-two-parameters-passes-through-a-caller", atLeast: 3, want: "232|", wasm: "out-of-range|", src: `
 import "std/i32";
-function either(a: str, b: str, first: boolean): str {
+function either(a: str, b: str, first: bool): str {
     if (first) { return slice_unchecked(a, 1, a.len()); }
     return b;
 }
@@ -3675,7 +3677,7 @@ function pair(a: string, b: string): str[] {
     o = o.append(slice_unchecked(b, 2, 32));
     return o;
 }
-function pick(a: string, b: string, first: boolean): str {
+function pick(a: string, b: string, first: bool): str {
     let v: str = slice_unchecked(b, 1, 31);
     if (first) { v = slice_unchecked(a, 0, 30); }
     return v;
@@ -3816,7 +3818,7 @@ function main(): i32 {
     let c: str = t;
     m = m.insert("c", c);
     let held: Map[string, str] = m;
-    let had: boolean = held.contains("b");
+    let had: bool = held.contains("b");
     let m2 = held.remove("b");
     m = m.insert("a", slice_unchecked(s, 6, 8));
     let m3: Map[string, str] = grow(m, s);
@@ -4739,8 +4741,8 @@ function main(): i32 {
     let r: i32 = rand.next_i32();
     let bs: u8[] = rand.bytes(8);
     let n: i32 = system.cpus();
-    let tty: boolean = terminal.is_terminal(99);
-    let alive: boolean = process.is_alive(1);
+    let tty: bool = terminal.is_terminal(99);
+    let alive: bool = process.is_alive(1);
     let pr: i32 = process.niceness();
     let old: i32 = filemode.set_mask(18);
     filesystem.flush();
@@ -4813,7 +4815,7 @@ function main(): i32 {
     n = n + ok(remove_file(d + "/t"));
     n = n + ok(remove_dir(d));
     n = n + ok(process.set_niceness(process.niceness()));
-    n = n + missing(truncate(d + "/gone", 2 as i64));
+    n = n + missing(filesystem.resize(d + "/gone", 2 as i64));
     n = n + missing(remove_file(d + "/gone"));
     return n;
 }
@@ -5258,7 +5260,7 @@ function main(): i32 {
 trait Show { function (self: Self) show(): i32; }
 impl Show for i64 { function (self: Self) show(): i32 { return (self / 1000000000) as i32; } }
 impl Show for f64 { function (self: Self) show(): i32 { return (self * 4.0) as i32; } }
-impl Show for boolean { function (self: Self) show(): i32 { if (self) { return 1; } return 0; } }
+impl Show for bool { function (self: Self) show(): i32 { if (self) { return 1; } return 0; } }
 function pick(i: i32): dyn Show {
     if (i % 3 == 0) { return 5000000000 as i64; }
     if (i % 3 == 1) { return 2.5; }
@@ -5494,10 +5496,10 @@ function main(): i32 {
 	{name: "a-stored-field-read-is-retained", atLeast: 11, want: "24|", src: `
 struct In { x: i32 }
 enum Tag { A(i32), B }
-struct E { env: i32[], live: boolean }
-struct I { ins: In[], live: boolean }
-struct N { inner: In, live: boolean }
-struct T { tag: Tag, live: boolean }
+struct E { env: i32[], live: bool }
+struct I { ins: In[], live: bool }
+struct N { inner: In, live: bool }
+struct T { tag: Tag, live: bool }
 function mke(k: i32): E { return E { env: [k, k + 1], live: true }; }
 function mki(k: i32): I { return I { ins: [In { x: k }], live: true }; }
 function mkn(k: i32): N { return N { inner: In { x: k }, live: true }; }
@@ -5722,7 +5724,7 @@ function main(): i32 {
 }
 `},
 	{name: "an-arm-array-beside-a-parameter-or-call-result", atLeast: 9, want: "44|", src: `
-function pick(ys: ((i32) => i32)[], c: boolean): i32 {
+function pick(ys: ((i32) => i32)[], c: bool): i32 {
     let v1: i32 = 3;
     let xs: ((i32) => i32)[] = (if (c) { [((x: i32) => x + v1)] } else { ys });
     return xs[0](1);
@@ -5941,7 +5943,7 @@ pub function held[T](seed: T): T {
     return fs[0](1);
 }
 
-function bit(ok: boolean, b: i32): i32 {
+function bit(ok: bool, b: i32): i32 {
     if (ok) {
         return b;
     }
@@ -5952,9 +5954,9 @@ function main(): i32 {
     let big: i64 = 5000000000;
     let r = bit(direct(7) == 7, 1) + bit(direct(big) == big, 2) + bit(direct("ab" + "c").len() == 3, 4);
     r = r + bit(returned(big)(1) == big, 8) + bit(returned("d" + "ef")(2).len() == 3, 16);
-    let kept: boolean = stored(7) == 7 && stored(big) == big && stored("g" + "h").len() == 2;
-    let away: boolean = made(7)[0](1) == 7 && made(big)[0](1) == big && made("l" + "m")[0](1).len() == 2;
-    let field: boolean = boxed(7).f(1) == 7 && boxed(big).f(1) == big && boxed_len(boxed("n" + "op")) == 3;
+    let kept: bool = stored(7) == 7 && stored(big) == big && stored("g" + "h").len() == 2;
+    let away: bool = made(7)[0](1) == 7 && made(big)[0](1) == big && made("l" + "m")[0](1).len() == 2;
+    let field: bool = boxed(7).f(1) == 7 && boxed(big).f(1) == big && boxed_len(boxed("n" + "op")) == 3;
     return r + bit(kept && away && field && held(7) == 7 && held(big) == big && held("i" + "jk").len() == 3, 32);
 }
 `},
@@ -6093,7 +6095,7 @@ function main(): i32 {
 }
 `},
 	{name: "a-value-block-that-leaves-only-by-return-or-break", atLeast: 6, want: "134|ab\nabbb!\nzeromany\n", wasm: "out-of-range|ab\nabbb!\nzeromany\n", src: `
-function f(c: boolean): i32 { let x: i32 = { if (c) { return 1; } return 2; }; return x + 100; }
+function f(c: bool): i32 { let x: i32 = { if (c) { return 1; } return 2; }; return x + 100; }
 function g(n: i32): string {
     let s: string = "a";
     let i: i32 = 0;
@@ -6104,9 +6106,9 @@ function g(n: i32): string {
     }
     return s;
 }
-function h(c: boolean): i32 { let x: i32 = if (c) { return 1; } else { return 2; }; return x + 100; }
+function h(c: bool): i32 { let x: i32 = if (c) { return 1; } else { return 2; }; return x + 100; }
 function k(n: i32): string { let x: string = match (n) { 0 => { return "zero"; }, _ => { return "many"; } }; return x + "?"; }
-function j(c: boolean, stop: boolean): i32 {
+function j(c: bool, stop: bool): i32 {
     let i: i32 = 0;
     while (i < 4) {
         i = i + 1;
@@ -6468,7 +6470,7 @@ function touch(t: T, at: i32): T {
   return T { ...t, a: t.a.with(at, 1 as i64) };
 }
 
-function pair(t: T, at: i32): (T, boolean) {
+function pair(t: T, at: i32): (T, bool) {
   return (touch(t, at), true);
 }
 
@@ -6476,7 +6478,7 @@ function main(): i32 {
   let t: T = T { a: [zero(), 0 as i64, 0 as i64, 0 as i64], b: [zero()] };
   let k: i32 = 0;
   while (k < 10) {
-    let p: (T, boolean) = pair(t, k % 4);
+    let p: (T, bool) = pair(t, k % 4);
     t = p.0;
     t = touch(t, (k + 1) % 4);
     if (!p.1) {
@@ -6499,7 +6501,7 @@ function touch(t: T, at: i32): T {
   return T { ...t, a: t.a.with(at, 1 as i64) };
 }
 
-function pair(t: T, at: i32): (T, boolean) {
+function pair(t: T, at: i32): (T, bool) {
   return (touch(t, at), true);
 }
 
@@ -6594,13 +6596,13 @@ function main(): i32 {
 `
 
 const semSpreadTwoWithsSource = `
-struct C { fds: i64[], t: i64[], k: boolean[] }
+struct C { fds: i64[], t: i64[], k: bool[] }
 
 // A literal of constants is a static box, which no update can reuse; one
 // element from a call keeps the record's arrays on the heap.
 @noinline function zero(): i64 { return 0 as i64; }
 
-@noinline function respond(c: C, at: i32, v: i64, keep: boolean): C {
+@noinline function respond(c: C, at: i32, v: i64, keep: bool): C {
   return C { ...c, t: c.t.with(at, v), k: c.k.with(at, c.k[at] && keep) };
 }
 
@@ -6626,7 +6628,7 @@ function ins(own a: string[], lo: i32, hi: i32): string[] {
     while (i < hi) {
         let v: string = a[i];
         let j: i32 = i - 1;
-        let moving: boolean = j >= lo;
+        let moving: bool = j >= lo;
         while (moving) {
             if (a[j].len() > v.len()) {
                 a = a.with(j + 1, a[j]);

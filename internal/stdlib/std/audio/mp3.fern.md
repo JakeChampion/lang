@@ -67,7 +67,7 @@ pub const DECODER_DELAY: i32 = 529;
 
 pub struct Decoder { reservoir: u8[], main: u8[], pos0: i32[], pos1: i32[], overlap: f32[], qmf: f32[], lines: f32[], spectrum: f32[], transform: f32[], sample_rate: i32, channels: i32, version: i32, free_bytes: i32 }
 
-pub struct Frame { sample_rate: i32, channels: i32, frames: i32, bytes_read: i32, needs_history: boolean, samples: f32[] }
+pub struct Frame { sample_rate: i32, channels: i32, frames: i32, bytes_read: i32, needs_history: bool, samples: f32[] }
 
 pub struct Decoded { sample_rate: i32, channels: i32, samples: f32[] }
 
@@ -270,7 +270,7 @@ function decode_resolved(own d: Decoder, input: [u8], at: i32, h: header.Header,
   return Ok((state, Frame { sample_rate: h.sample_rate, channels: h.channels, frames: h.frames, bytes_read: h.bytes, needs_history: false, samples: output }));
 }
 
-function checked_frame(own d: Decoder, input: [u8], at: i32, own output: f32[], limits: pcm.Limits, allocate: boolean): (Decoder, Result[Frame, pcm.AudioError]) {
+function checked_frame(own d: Decoder, input: [u8], at: i32, own output: f32[], limits: pcm.Limits, allocate: bool): (Decoder, Result[Frame, pcm.AudioError]) {
   let h = match (current_header(d, input, at, limits)) { Ok(v) => v, Err(e) => { return (decoder(), Err(e)); } };
   let count = match (pcm.sample_count(h.frames, h.channels, limits)) { Ok(v) => v, Err(e) => { return (decoder(), Err(e)); } };
   if (allocate) {

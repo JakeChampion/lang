@@ -9,7 +9,7 @@ function returned(value: i32): ssa.STerm {
   return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: value, targets: [] };
 }
 
-function graph(value: i32, trivial: boolean): ssa.SFunc {
+function graph(value: i32, trivial: bool): ssa.SFunc {
   let entry = ssa.SBlock {
     id: 0, preds: [], insts: [
       ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: 0, args: [], imm: 7, str: "", counted: false },

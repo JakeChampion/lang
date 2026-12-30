@@ -8,7 +8,7 @@ import "../ssa_lift";
 import "../ssacredithelper" as proof;
 import "./ssacreditsparse" as sparse;
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
@@ -20,7 +20,7 @@ function lift(r: irtables.LowerResult): ssa.SFunc {
   return lifted.func;
 }
 
-function expect(p: proof.Proof, ok: boolean, name: string, id: i32): void {
+function expect(p: proof.Proof, ok: bool, name: string, id: i32): void {
   if (p.ok != ok || p.function_name != name || p.message == "") {
     print(p.function_name + ": " + p.message);
     exit(id);
@@ -137,7 +137,7 @@ function target_checks(target: string): void {
   optimized_checks(d, r, proof.FlatChildren { offsets: [0] });
 }
 
-function many_expect(p: proof.Proof, ok: boolean, name: string, why: string, id: i32): void {
+function many_expect(p: proof.Proof, ok: bool, name: string, why: string, id: i32): void {
   expect(p, ok, name, id);
   require(p.message == why, id);
 }

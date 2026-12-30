@@ -145,7 +145,7 @@ function main(): i32 {
 func TestNativeIteratorTraitModuleGeneric(t *testing.T) {
 	src := `import "core/iter" as iter;
 struct BoolSeq { n: i32 }
-impl iter.Iterator[boolean] for BoolSeq { function (self: Self) next(): Option[(boolean, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
+impl iter.Iterator[bool] for BoolSeq { function (self: Self) next(): Option[(bool, Self)] { if (self.n <= 0) { return None; } return Some((true, BoolSeq { n: self.n - 1 })); } }
 function main(): i32 {
     let c = (BoolSeq { n: 3 }).len();                // 3
     let bs = (BoolSeq { n: 2 }).collect();           // [true, true]
@@ -171,17 +171,17 @@ func TestNativeIteratorTraitModulePredicates(t *testing.T) {
 	src := `import "core/iter" as iter;
 function main(): i32 {
     let a = 0;
-    if (iter.range(0, 5).any((x: i32): boolean => { return x == 3; })) { a = 1; }      // 1
+    if (iter.range(0, 5).any((x: i32): bool => { return x == 3; })) { a = 1; }      // 1
     let b = 0;
-    if (!iter.range(0, 5).any((x: i32): boolean => { return x > 9; })) { b = 2; }       // 2
+    if (!iter.range(0, 5).any((x: i32): bool => { return x > 9; })) { b = 2; }       // 2
     let c = 0;
-    if (iter.range(0, 5).all((x: i32): boolean => { return x < 10; })) { c = 4; }       // 4
+    if (iter.range(0, 5).all((x: i32): bool => { return x < 10; })) { c = 4; }       // 4
     let d = 0;
-    if (!iter.range(0, 5).all((x: i32): boolean => { return x % 2 == 0; })) { d = 8; }   // 8
+    if (!iter.range(0, 5).all((x: i32): bool => { return x % 2 == 0; })) { d = 8; }   // 8
     let e = 0;
-    match (iter.range(0, 9).find((x: i32): boolean => { return x >= 2 && x % 2 == 0; })) { Some(v) => { e = v; }, None => {} }  // 2
+    match (iter.range(0, 9).find((x: i32): bool => { return x >= 2 && x % 2 == 0; })) { Some(v) => { e = v; }, None => {} }  // 2
     let f = 0;
-    match (iter.range(0, 3).find((x: i32): boolean => { return x > 100; })) { Some(v) => { f = v; }, None => { f = 16; } }      // 16
+    match (iter.range(0, 3).find((x: i32): bool => { return x > 100; })) { Some(v) => { f = v; }, None => { f = 16; } }      // 16
     return a + b + c + d + e + f;                                                                   // 1+2+4+8+2+16 = 33
 }
 `

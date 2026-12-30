@@ -17,7 +17,7 @@ function write_error(error: frame.ProducedError[WriteError]): WriteError {
   return match (error) { frame.FrameEncode(e) => PlaneFrame(e), frame.FrameSource(e) => e };
 }
 
-pub function encode(input: [u8], layout: blocks.PlaneLayout, edge: blocks.Edge, tables: frame.Tables, options: Options, cancelled: () => boolean): Result[u8[], WriteError] {
+pub function encode(input: [u8], layout: blocks.PlaneLayout, edge: blocks.Edge, tables: frame.Tables, options: Options, cancelled: () => bool): Result[u8[], WriteError] {
   if let Err(e) = plane.inspect(input, layout, tables.quantization, options.max_blocks) {
     return Err(PlanePrepare(e));
   }

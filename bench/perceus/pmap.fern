@@ -18,7 +18,7 @@ function compare(a: Key, b: Key): i32 {
   return 0;
 }
 
-function is_red(t: PMap): boolean {
+function is_red(t: PMap): bool {
   return match (t) { Node(Red(), _, _, _, _) => true, _ => false };
 }
 

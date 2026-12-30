@@ -819,7 +819,7 @@ const AT_USUAL: i32[] = [3, -1, -3, -1, 2, -2, -2, -2, 3, -1, 2, -1, 2, -1];
 // A generic region for the arithmetic decoder: its size, its template,
 // the typical prediction, and the column and the row of each adaptive
 // pixel. Its contexts are the first 65536 contexts of the decoder.
-struct Generic { width: i32, height: i32, template: i32, typical: boolean, at: i32[] }
+struct Generic { width: i32, height: i32, template: i32, typical: bool, at: i32[] }
 
 // The usual column and row of each adaptive pixel of a template.
 function usual_places(template: i32): i32[] {
@@ -831,7 +831,7 @@ function usual_places(template: i32): i32[] {
 }
 
 // The adaptive pixels are in their usual places.
-function is_usual(g: Generic): boolean {
+function is_usual(g: Generic): bool {
   let first = 2 * AT_FIRST[g.template];
   for k in 0..g.at.len() {
     if (g.at[k] != AT_USUAL[first + k]) {
@@ -883,7 +883,7 @@ function pair(bits: [u8], stride: i32, y: i32, k: i32): i32 {
 // of the three groups gets a new pixel. `near` and `far` have the next
 // pixels of the two rows above, and the bit 15 of each is the pixel
 // that the context gets.
-function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i32, usual: boolean): (u8[], Coder) {
+function generic_row(data: [u8], own s: Coder, own bits: u8[], g: Generic, y: i32, usual: bool): (u8[], Coder) {
   let t = g.template;
   let stride = (g.width + 7) / 8;
   let Coder { c, a, ct, at, end, cx, pos, .. } = s;
@@ -976,7 +976,7 @@ With the typical prediction, a bit before each row tells that the row is typical
 // template 0: the first is in the region, and the second is in the
 // reference. The pixel of the column `x` and the row `y` is on the
 // pixel `x - dx`, `y - dy` of the reference. The contexts are at `cx`.
-struct Refine { width: i32, height: i32, template: i32, typical: boolean, at: i32[], dx: i64, dy: i64, cx: i32 }
+struct Refine { width: i32, height: i32, template: i32, typical: bool, at: i32[], dx: i64, dy: i64, cx: i32 }
 
 // The count of the contexts of a refinement region.
 const REFINE_CX: i32 = 8192;
@@ -1009,7 +1009,7 @@ function refine_places(b: [u8], at: i32, template: i32): Result[i32[], DecodeErr
 }
 
 // The adaptive pixels of `g` are in their usual places.
-function refine_is_usual(g: Refine): boolean {
+function refine_is_usual(g: Refine): bool {
   for k in 0..4 {
     if (g.at[k] != REFINE_USUAL[k]) {
       return false;
@@ -1060,7 +1060,7 @@ function refine_moved(bits: [u8], rows: [u8], shape: Shape, g: Refine, x: i32, y
 // row. `rows` has the reference at `shape`. `typical` tells that the
 // row is typical, and `usual` tells that the adaptive pixels are in
 // their usual places.
-function refined_row(data: [u8], own s: Coder, own bits: u8[], rows: [u8], shape: Shape, g: Refine, y: i32, typical: boolean, usual: boolean): (u8[], Coder) {
+function refined_row(data: [u8], own s: Coder, own bits: u8[], rows: [u8], shape: Shape, g: Refine, y: i32, typical: bool, usual: bool): (u8[], Coder) {
   let stride = (g.width + 7) / 8;
   let ry = y as i64 - g.dy;
   let old = refine_slid(refine_slid(0, rows, shape, -1i64 - g.dx, ry), rows, shape, -g.dx, ry);
@@ -1126,7 +1126,7 @@ const NOT_READ: i32[] = [4, 20, 36, 40];
 // refers to, its page, and the offset and the length of its data. A
 // length of -1 is an unknown length. `open` tells that the header gave
 // an unknown length.
-struct Segment { number: i64, kind: i32, refers: i64[], page: i64, at: i32, length: i32, open: boolean }
+struct Segment { number: i64, kind: i32, refers: i64[], page: i64, at: i32, length: i32, open: bool }
 
 // The count of the segments that a segment refers to, and the offset
 // of their numbers from `at`. The count is in the high 3 bits of the
@@ -1226,7 +1226,7 @@ function placed(b: [u8], s: Segment, at: i32): Result[Segment, DecodeError] {
 const FILE_ID: u8[] = [0x97, 0x4a, 0x42, 0x32, 0x0d, 0x0a, 0x1a, 0x0a];
 
 // `b` starts with the 8 bytes that start a JBIG2 file.
-function is_file(b: [u8]): boolean {
+function is_file(b: [u8]): bool {
   if (b.len() < 9) {
     return false;
   }
@@ -1390,7 +1390,7 @@ const BITMAP_CODES: i32 = 4;
 // order of the contexts from `SYMBOL_CX.height`, and then the table at
 // `BITMAP_CODES`. `joined` has the tables of the text region that
 // makes a symbol.
-struct SymbolHead { template: i32, at: i32[], refined: boolean, change: i32, places: i32[], inputs: i64, exported: i64, fresh: i64, length: i32, from: i32, codes: Codes[], joined: Codes[] }
+struct SymbolHead { template: i32, at: i32[], refined: bool, change: i32, places: i32[], inputs: i64, exported: i64, fresh: i64, length: i32, from: i32, codes: Codes[], joined: Codes[] }
 
 // The tables of a symbol dictionary with the flags `flags`, and the
 // tables of the text region that makes a symbol. A dictionary with the
@@ -1725,7 +1725,7 @@ const ID_CODES: i32 = 10;
 // of a number is at the offset of its contexts divided by 512, and the
 // last two tables are at `SIZE_CODES` and at `ID_CODES`. With no table
 // at `ID_CODES`, the number of a symbol is `length` bits of the data.
-struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: boolean, op: i32, fill: i32, offset: i64, count: i64, length: i32, from: i32, refined: boolean, change: i32, places: i32[], cx: i32, ids: i32, codes: Codes[] }
+struct Text { width: i32, height: i32, strips: i32, corner: i32, transposed: bool, op: i32, fill: i32, offset: i64, count: i64, length: i32, from: i32, refined: bool, change: i32, places: i32[], cx: i32, ids: i32, codes: Codes[] }
 
 // The count of the bits of the number of a symbol, for `count` symbols.
 function id_length(count: i64): i32 {
@@ -1885,7 +1885,7 @@ function (own w: Writing) read(b: [u8], t: Text, cx: i32): Result[(Writing, Opti
 
 // The place of a symbol is the place of its far side along the strip:
 // its right side, or its bottom side for a transposed region.
-function from_far_side(t: Text): boolean {
+function from_far_side(t: Text): bool {
   return if (t.transposed) { (t.corner & 1) == 0 } else { (t.corner & 2) != 0 };
 }
 
@@ -2064,7 +2064,7 @@ The numbers of the patterns of a halftone region are a picture with a number of 
 <<the halftone region>>=
 // The header of a pattern dictionary: its code, its template, the size
 // of a pattern and the count of the patterns.
-struct PatternHead { mmr: boolean, template: i32, width: i32, height: i32, count: i32 }
+struct PatternHead { mmr: bool, template: i32, width: i32, height: i32, count: i32 }
 
 // The header of the pattern dictionary `s`.
 function pattern_head(b: [u8], s: Segment): Result[PatternHead, DecodeError] {
@@ -2109,7 +2109,7 @@ function patterns_of(all: [u8], h: PatternHead): Symbols {
 // number of a pattern has `planes` bits, and the code is from `from`
 // to `end`. `skip` tells that the arithmetic code has no bit for a
 // pattern with no pixel in the region.
-struct Halftone { width: i32, height: i32, mmr: boolean, template: i32, skip: boolean, op: i32, fill: i32, columns: i32, rows: i32, x: i64, y: i64, dx: i64, dy: i64, planes: i32, from: i32, end: i32 }
+struct Halftone { width: i32, height: i32, mmr: bool, template: i32, skip: bool, op: i32, fill: i32, columns: i32, rows: i32, x: i64, y: i64, dx: i64, dy: i64, planes: i32, from: i32, end: i32 }
 
 // The signed number of 32 bits at `at`.
 function i32_at(b: [u8], at: i32): i64 {
@@ -2279,7 +2279,7 @@ function halftone_rows(h: Halftone, planes: [u8], patterns: Symbols): u8[] {
 // was read.
 // `used` is the work of the segments so far, and `dictionaries` has
 // the symbol dictionaries so far.
-struct Reading { page: Bitmap, seen: boolean, grows: boolean, fill: i32, done: boolean, used: i64, dictionaries: Dictionary[] }
+struct Reading { page: Bitmap, seen: bool, grows: bool, fill: i32, done: bool, used: i64, dictionaries: Dictionary[] }
 
 // The most work of the segments of a page, for a caller with the limit
 // `most`: four times the pixels of the limit.

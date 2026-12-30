@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/dct";
 import "std/f64";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -14,7 +14,7 @@ function block(value: u8): u8[] {
   return bytes;
 }
 
-function close(a: f64, b: f64): boolean {
+function close(a: f64, b: f64): bool {
   return (a - b).abs() <= 0.000001;
 }
 
@@ -90,7 +90,7 @@ function invalid_shape(): test.TestOutcome {
       bytes = bytes.append(128);
     }
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return true;
     };
@@ -130,7 +130,7 @@ function ownership(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for source in [block(17), block(128).with(11, 255)] {
     let polls = cell_new(0);
-    let counter = (): boolean => {
+    let counter = (): bool => {
       polls.set(polls.get() + 1);
       return false;
     };
@@ -142,7 +142,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..polls.get() + 1 {
       let calls = cell_new(0);
-      let cancel = (): boolean => {
+      let cancel = (): bool => {
         calls.set(calls.get() + 1);
         return calls.get() == stop;
       };

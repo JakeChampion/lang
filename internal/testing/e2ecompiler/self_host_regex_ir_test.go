@@ -103,7 +103,7 @@ function main(): i32 {
     if (require_regex_text({ match (m.group_named("y")) { Ok(__value) => __value, Err(__error) => { eprint(__error.to_string()); return 98; } } }) == "12" && index_is(m.group_index("m"), 2) && t == "[hi]") { return 42; }
     return 0;
 }
-function index_is(o: Option[i32], want: i32): boolean {
+function index_is(o: Option[i32], want: i32): bool {
     if let Some(v) = o { return v == want; }
     return false;
 }

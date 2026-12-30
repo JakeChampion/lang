@@ -249,7 +249,7 @@ pub function offset_of(ix: Index, name: u8[]): i64 {
 // One object as the packfile holds it: its kind, the size of its data, and
 // where the zlib stream starts. `base_offset` is the offset of the base of
 // an OFS_DELTA, and `base_name` is the name of the base of a REF_DELTA.
-pub struct Entry { kind: i32, size: i64, data_at: i64, base_offset: i64, base_name: u8[], ok: boolean }
+pub struct Entry { kind: i32, size: i64, data_at: i64, base_offset: i64, base_name: u8[], ok: bool }
 
 function no_entry(): Entry {
   return Entry { kind: 0, size: 0, data_at: 0, base_offset: -1, base_name: [], ok: false };

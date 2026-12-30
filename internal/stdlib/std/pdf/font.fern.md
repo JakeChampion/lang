@@ -27,6 +27,7 @@ A string of a composite font has codes of one to four bytes. `length_at(b, at)` 
 - The family of a font is from the start of its name: `Courier`, `Helvetica`, `Arial`, `Times`, `Symbol` or `ZapfDingbats`. A font with a different name has the family that the `Flags` of its font descriptor give: a font with fixed widths, or else a font with serifs, or else a font with no serifs.
 - A font is bold when its name has `Bold`, or when its `Flags` have the bit `ForceBold`. A font is italic when its name has `Italic` or `Oblique`, or when its `Flags` have the bit `Italic`. The case of the letters of a name makes no difference.
 - A width is in units of the font size.
+- A composite font whose encoding has a name that ends with `-V` is a vertical font. `tall(code)` gives the metrics of a glyph of such a font from the `W2` array, or else from the `DW2` array. A font with no `DW2` array has an origin 0.88 of the font size above the baseline. Its glyphs move the text down by the font size. The origin is at the middle of the width of the glyph.
 - The `ascent` and the `descent` of a font are the parts of the font size above the baseline and below it. They are the `Ascent` and the `Descent` of the font descriptor, and the descent is below 0. A descent above 0 has its sign changed. A font with no such number, or with a number of 0 or of more than 2 font sizes, has 0.8 and -0.2.
 - `font_of` takes the cost of its work from the budget, and gives the budget that stays. Each read of an indirect object uses the cost that `std/pdf/read` gives for it. The bytes of a character map also use the budget. A font that starts with a budget below 0 has an empty character map.
 
@@ -466,7 +467,7 @@ const DINGBATS_WIDE: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 pub enum Family { Sans, Serif, Mono, Symbol, Dingbats }
 
 // The family of a font, and whether the font is bold or italic.
-pub struct Look { family: Family, bold: boolean, italic: boolean }
+pub struct Look { family: Family, bold: bool, italic: bool }
 
 // The family that the start of the font name `lower` tells. The name is
 // in lower case.
@@ -605,10 +606,20 @@ The width of a glyph moves the next glyph. A font gives its widths in units of 1
 // `high`.
 struct Wide { low: i32, high: i32, width: f64 }
 
+// The metrics for vertical text of the glyphs of the character
+// identifiers from `low` to `high`, as `Vertical` has them.
+struct Tall { low: i32, high: i32, fall: f64, x: f64, y: f64 }
+
+// The metrics of a glyph for vertical text, in units of the font size.
+// `fall` is the move of the text after the glyph, and it is below 0 for
+// a move down the page. (`x`, `y`) is the place of the origin of the
+// glyph for vertical text, from its origin for horizontal text.
+pub struct Vertical { fall: f64, x: f64, y: f64 }
+
 // A font of a document.
 pub struct Font {
-  composite: boolean,
-  vertical: boolean,
+  composite: bool,
+  vertical: bool,
   // The value of each of the 256 codes of a simple font.
   values: i32[],
   texts: string[],
@@ -619,7 +630,7 @@ pub struct Font {
   // each code of a simple font, or "".
   names: string[],
   // Whether the encoding of a simple font names a base encoding.
-  based: boolean,
+  based: bool,
   look: Look,
   // The widths of the codes of a simple font from `first`, and the width
   // of each other code.
@@ -632,10 +643,15 @@ pub struct Font {
   fixed: i32,
   maps: Mapped[],
   // Whether a code is a code unit of UTF-16.
-  direct: boolean,
+  direct: bool,
   // Whether a code is a character identifier.
-  identity: boolean,
+  identity: bool,
   wides: Wide[],
+  // The metrics of a vertical font. `above` and `fall` are the `y` and
+  // the `fall` of each glyph that `talls` does not have.
+  above: f64,
+  fall: f64,
+  talls: Tall[],
   // The parts of the font size above the baseline and below it. The
   // descent is below 0.
   ascent: f64,
@@ -898,6 +914,9 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     direct: false,
     identity: false,
     wides: [],
+    above: ABOVE,
+    fall: -1.0,
+    talls: [],
     ascent: about.ascent,
     descent: about.descent,
   };
@@ -938,6 +957,59 @@ function wides_of(o: pdf.Object): Wide[] {
     k += 1 + used;
   }
   return cmp.sort_by_in_place(wides, (a: Wide, b: Wide): i32 => a.low.cmp(b.low));
+}
+
+// The part of an em from the origin of a glyph for vertical text down to
+// its baseline, in a font with no `DW2` array.
+const ABOVE: f64 = 0.88;
+
+// The `y` and the `fall` of the `DW2` array `o`. An object that is not an
+// array of two numbers gives the usual numbers.
+function usual_tall(o: pdf.Object): (f64, f64) {
+  if let pdf.List(two) = o {
+    if (two.len() == 2) {
+      return (read.real(two[0]) * 0.001, read.real(two[1]) * 0.001);
+    }
+  }
+  return (ABOVE, -1.0);
+}
+
+// The three numbers of `items` from `k` as the metrics of the
+// identifiers from `low` to `high`.
+function tall_of(items: [pdf.Object], k: i32, low: i32, high: i32): Tall {
+  return Tall { low: low, high: high, fall: read.real(items[k]) * 0.001, x: read.real(items[k + 1]) * 0.001, y: read.real(items[k + 2]) * 0.001 };
+}
+
+// `talls` and then the metrics in `items` from `k` for the identifiers
+// from `first`: an array with three numbers for each identifier, or a
+// last identifier and three numbers. Also the number of the items that
+// the metrics used.
+function with_talls(own talls: Tall[], items: [pdf.Object], k: i32, first: i32): (Tall[], i32) {
+  if let pdf.List(each) = items[k] {
+    for n in 0..each.len() / 3 {
+      talls = talls.append(tall_of(each, 3 * n, first + n, first + n));
+    }
+    return (talls, 1);
+  }
+  if (k + 3 < items.len()) {
+    talls = talls.append(tall_of(items, k + 1, first, identifier(items[k], first)));
+  }
+  return (talls, 4);
+}
+
+// The metrics of the `W2` array `o`, in the order of their identifiers.
+function talls_of(o: pdf.Object): Tall[] {
+  let talls: Tall[] = [];
+  let pdf.List(items) = o else {
+    return talls;
+  };
+  let k = 0;
+  while (k + 1 < items.len()) {
+    let (next, used) = with_talls(talls, items, k + 1, identifier(items[k], 0));
+    talls = next;
+    k += 1 + used;
+  }
+  return cmp.sort_by_in_place(talls, (a: Tall, b: Tall): i32 => a.low.cmp(b.low));
 }
 
 // The one length of the codes of `spaces`, or 0 when the lengths differ.
@@ -1007,9 +1079,13 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
   let (usual, fourth) = d.get_with_cost(below, "DW");
   let (wides, fifth) = d.get_with_cost(below, "W");
   let (about, sixth) = described(d, dict, below);
+  let vertical = name.ends_with("-V");
+  let (falls, seventh) = if (vertical) { d.get_with_cost(below, "DW2") } else { (pdf.Null, 0i64) };
+  let (talls, eighth) = if (vertical) { d.get_with_cost(below, "W2") } else { (pdf.Null, 0i64) };
+  let (above, fall) = usual_tall(falls);
   let font = Font {
     composite: true,
-    vertical: name.ends_with("-V"),
+    vertical: vertical,
     values: [],
     texts: [],
     encoded: [],
@@ -1025,10 +1101,13 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     direct: name.contains("UCS2") || name.contains("UTF16"),
     identity: name.starts_with("Identity"),
     wides: wides_of(wides),
+    above: above,
+    fall: fall,
+    talls: talls_of(talls),
     ascent: about.ascent,
     descent: about.descent,
   };
-  return (font, first + second + third + fourth + fifth + sixth);
+  return (font, first + second + third + fourth + fifth + sixth + seventh + eighth);
 }
 
 // The font of the dictionary `dict`, and `budget` less the work.
@@ -1058,6 +1137,9 @@ pub function plain(): Font {
     direct: false,
     identity: false,
     wides: [],
+    above: ABOVE,
+    fall: -1.0,
+    talls: [],
     ascent: ASCENT,
     descent: DESCENT,
   };
@@ -1067,6 +1149,26 @@ pub function plain(): Font {
 pub function (f: Font) width(code: i32): f64 {
   let k = code - f.first;
   return if (k >= 0 && k < f.widths.len()) { f.widths[k] } else { f.other };
+}
+
+// The metrics for vertical text of the glyph of the code `code` of the
+// composite font `f`.
+pub function (f: Font) tall(code: i64): Vertical {
+  let low = 0;
+  let high = if (f.identity) { f.talls.len() } else { 0 };
+  while (low < high) {
+    let mid = (low + high) / 2;
+    if (f.talls[mid].low as i64 <= code) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  if (low > 0 && f.talls[low - 1].high as i64 >= code) {
+    let t = f.talls[low - 1];
+    return Vertical { fall: t.fall, x: t.x, y: t.y };
+  }
+  return Vertical { fall: f.fall, x: 0.5 * f.wide(code), y: f.above };
 }
 
 // The width of the glyph of the code `code` of the composite font `f`.

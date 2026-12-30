@@ -9,13 +9,13 @@ import "../util";
 import "./ssaretainedmutations" as mutations;
 import "./ssaretainedreleaseresults" as release_results;
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function check(rows: ssaprepare.Emitted[], arch: string, ok: boolean): void {
+function check(rows: ssaprepare.Emitted[], arch: string, ok: bool): void {
   let p = bound.release_selected(rows, "__sem_release_Parent", "__sem_drop_Parent", arch);
   if ((p.error == "" && p.rows.len() == 2) != ok) {
     print("selected release: " + p.error);

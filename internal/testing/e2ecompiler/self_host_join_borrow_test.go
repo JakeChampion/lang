@@ -102,7 +102,7 @@ function (a: Ip) bytes(): u8[] {
   match (a) { V4(b) => { return b; }, V6(b) => { return b; } }
 }
 
-function (a: Ip) mapped(): boolean {
+function (a: Ip) mapped(): bool {
   return match (a) { V4(_) => false, V6(b) => b[10] == 255 && b[11] == 255 };
 }
 

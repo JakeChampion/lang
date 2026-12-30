@@ -61,9 +61,9 @@ function leading_ws(s: string): string {
     while (i < n && (s[i] == 32 || s[i] == 9)) { i = i + 1; }
     return slice_unchecked(s, 0, i) + "";
 }
-function is_header(t: string): boolean { return t.len() >= 3 && slice_unchecked(t, 0, 2) == "<<" && slice_unchecked(t, t.len()-3, t.len()) == ">>="; }
+function is_header(t: string): bool { return t.len() >= 3 && slice_unchecked(t, 0, 2) == "<<" && slice_unchecked(t, t.len()-3, t.len()) == ">>="; }
 function header_name(t: string): string { return trim(slice_unchecked(t, 2, t.len() - 3)); }
-function is_ref(t: string): boolean { return t.len() > 4 && slice_unchecked(t, 0, 2) == "<<" && slice_unchecked(t, t.len()-2, t.len()) == ">>"; }
+function is_ref(t: string): bool { return t.len() > 4 && slice_unchecked(t, 0, 2) == "<<" && slice_unchecked(t, t.len()-2, t.len()) == ">>"; }
 function ref_name(t: string): string { return trim(slice_unchecked(t, 2, t.len() - 2)); }
 function header_index(body: BodyLine[]): i32 {
     let i: i32 = 0;
@@ -88,8 +88,8 @@ function parse_defs(src: string): ChunkDef[] {
     }
     return defs;
 }
-function chunk_defined(defs: ChunkDef[], name: string): boolean { let i: i32 = 0; while (i < defs.len()) { if (defs[i].name == name) { return true; } i = i + 1; } return false; }
-function stack_has(stack: string[], name: string): boolean { let i: i32 = 0; while (i < stack.len()) { if (stack[i] == name) { return true; } i = i + 1; } return false; }
+function chunk_defined(defs: ChunkDef[], name: string): bool { let i: i32 = 0; while (i < defs.len()) { if (defs[i].name == name) { return true; } i = i + 1; } return false; }
+function stack_has(stack: string[], name: string): bool { let i: i32 = 0; while (i < stack.len()) { if (stack[i] == name) { return true; } i = i + 1; } return false; }
 function expand(defs: ChunkDef[], name: string, indent: string, active: string[]): Res {
     if (stack_has(active, name)) { return ExErr(ExErr { msg: "cyc", line: 0 }); }
     let active2: string[] = active.append(name); let out: string[] = []; let i: i32 = 0;

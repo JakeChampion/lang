@@ -305,13 +305,13 @@ Three things this leaves worth keeping:
 
 **What the second adoption cost (#6993).** `fold_expr` / `fold_stmt` became
 wrappers over a `fold_expr_pruned` / `fold_stmt_pruned` pair taking a second
-fn-typed parameter, `descend: (parser.Expr) => boolean`, asked after a node is
+fn-typed parameter, `descend: (parser.Expr) => bool`, asked after a node is
 visited and before its children are. `collect_idents_expr` and
 `collect_qualrefs_expr` / `_stmt` are now visitors over that spine: 260 lines of
 hand-written recursion deleted against 60 added, so unlike slice one the slice
 is a net subtraction, as predicted.
 
-The prune is a predicate rather than a `(T, boolean)` return or a generic
+The prune is a predicate rather than a `(T, bool)` return or a generic
 `Visit[T]` box — the two shapes the slice was expected to choose between —
 because it is asked once per AST node on the compiler's hottest walk, and a
 boxed answer is an allocation per node where a predicate is a call.
@@ -474,7 +474,7 @@ rather than extend it. `wasm_ir`'s `component_shape` asked sixteen questions of
 the module — "does it call `print`? `read_file`? `env`? …" — and each was a
 separate full traversal, over a private `expr_calls` / `stmts_call` recursion
 that existed only to answer them. It is now ONE walk over `astwalk.fold_stmt`
-collecting a `Map[string, boolean]` of called names, and sixteen `has` probes.
+collecting a `Map[string, bool]` of called names, and sixteen `has` probes.
 **97 lines deleted against 38 added**, and the private walk is gone.
 
 This is the one with a measured win: compiling `checker.fern` (13k lines) to a
@@ -692,7 +692,7 @@ entirely (#8185).
 
 `lexer.fern:46`: "Fern has no exception / multi-return-with-error idiom in this
 port, so the error rides the token stream". `irlower.fern` does the same thing
-at a larger scale: `LowerState` has `ok: boolean` + `fail_why: string` and **521
+at a larger scale: `LowerState` has `ok: bool` + `fail_why: string` and **521
 `if (!x.ok)` guards**, a hand-rolled error monad. `Result` + `?` exist and work
 (§7) — but `Result[LowerState, Bail]` allocates a box per lowering step, and the
 subset ratchet has never let anyone try it.

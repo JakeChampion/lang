@@ -13,8 +13,8 @@ function main(): i32 {
     by = by.insert("h", [D { name: "x", kind: 1 }, D { name: "y", kind: 2 }]);
     let list = by.get_or("h", []);
     let wanted = "y";
-    let current = (d: D): boolean => d.kind == 2 && d.name == wanted;
-    let code = list.filter((d: D): boolean => d.kind == 1).len();
+    let current = (d: D): bool => d.kind == 2 && d.name == wanted;
+    let code = list.filter((d: D): bool => d.kind == 1).len();
     if (list.any(current)) {
         code += 10;
     }

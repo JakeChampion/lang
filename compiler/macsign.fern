@@ -33,7 +33,7 @@ pub struct Identity { chain: u8[][], leaf: x509.Certificate, key: Key }
 // are empty for an executable outside a bundle. `entitlements` are the
 // names of the boolean entitlements that are true. `hardened` sets the
 // hardened runtime.
-pub struct Seal { ident: string, info_plist: u8[], resources: u8[], entitlements: string[], hardened: boolean }
+pub struct Seal { ident: string, info_plist: u8[], resources: u8[], entitlements: string[], hardened: bool }
 
 // The identity of the PEM certificate chain and the PEM key.
 pub function identity_of(chain_pem: string, key_pem: string): Result[Identity, string] {
@@ -305,7 +305,7 @@ pub function requirements(expr: [u8]): u8[] {
   return blob(REQUIREMENTS, util.append_bytes(be32(be32(be32([], 1i64), 3i64), 20i64), req));
 }
 
-function has_extension(c: x509.Certificate, oid: string): boolean {
+function has_extension(c: x509.Certificate, oid: string): bool {
   if let Some(_) = x509.extension(c, oid) {
     return true;
   }
@@ -430,7 +430,7 @@ function sorted(parts: u8[][]): u8[][] {
   return out;
 }
 
-function bytes_less(a: [u8], b: [u8]): boolean {
+function bytes_less(a: [u8], b: [u8]): bool {
   let n = a.len().min(b.len());
   for i in 0..n {
     if (a[i] != b[i]) {
@@ -490,7 +490,7 @@ function sign(key: Key, msg: [u8]): Result[(u8[], u8[]), string] {
 }
 
 // True when the public key of the leaf verifies `sig` of `msg`.
-function leaf_verifies(leaf: x509.Certificate, msg: [u8], sig: [u8]): boolean {
+function leaf_verifies(leaf: x509.Certificate, msg: [u8], sig: [u8]): bool {
   match (leaf.key) {
     x509.PublicKey.RsaKey(n, e) => {
       match (rsa.public_key(n, e)) {
@@ -616,7 +616,7 @@ function layout(image: [u8]): Result[Layout, string] {
   return Ok(l);
 }
 
-function segment_is(name: [u8], want: string): boolean {
+function segment_is(name: [u8], want: string): bool {
   for i in 0..16 {
     let c = if (i < want.len()) { want[i] } else { 0u8 };
     if (name[i] != c) {

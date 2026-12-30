@@ -269,7 +269,7 @@ function __over(x: i32, bound: i32): i32 {
 
 // A flag that the caller can branch on. Only a flag that the output reveals
 // anyway goes through here.
-function __public(flag: i32): boolean {
+function __public(flag: i32): bool {
   let b = __alloc_u8(1).with(0, (flag & 1) as u8);
   __ct_public(b);
   return b[0] != 0;
@@ -705,7 +705,7 @@ function __pack_hints(own out: u8[], h: [u8]): u8[] {
 }
 
 // The hints of FIPS 204 HintBitUnpack, and false for a malformed encoding.
-function __unpack_hints(sig: [u8]): (i32[], boolean) {
+function __unpack_hints(sig: [u8]): (i32[], bool) {
   let h = __zeros(256 * K);
   let index = 0;
   let i = 0;
@@ -876,7 +876,7 @@ ML-DSA.Verify_internal, algorithm 8 of FIPS 204. All the inputs are public.
 
 ```fern
 <<verification>>=
-function __verify(pk: [u8], mu: [u8], sig: [u8]): boolean {
+function __verify(pk: [u8], mu: [u8], sig: [u8]): bool {
   if (pk.len() != PUBLIC_KEY_SIZE || sig.len() != SIGNATURE_SIZE || mu.len() != 64) {
     return false;
   }
@@ -1003,7 +1003,7 @@ pub function external_mu(public_key: [u8], message: [u8], context: [u8]): Result
 
 // ML-DSA.Verify of FIPS 204. A key, a signature or a context of the wrong
 // length gives false.
-pub function verify(public_key: [u8], message: [u8], context: [u8], signature: [u8]): boolean {
+pub function verify(public_key: [u8], message: [u8], context: [u8], signature: [u8]): bool {
   if (public_key.len() != PUBLIC_KEY_SIZE) {
     return false;
   }
@@ -1014,7 +1014,7 @@ pub function verify(public_key: [u8], message: [u8], context: [u8], signature: [
 }
 
 // ML-DSA.Verify_internal of FIPS 204, for the formatted message m'.
-pub function verify_internal(public_key: [u8], message_prime: [u8], signature: [u8]): boolean {
+pub function verify_internal(public_key: [u8], message_prime: [u8], signature: [u8]): bool {
   if (public_key.len() != PUBLIC_KEY_SIZE) {
     return false;
   }
@@ -1022,7 +1022,7 @@ pub function verify_internal(public_key: [u8], message_prime: [u8], signature: [
 }
 
 // ML-DSA.Verify_internal of FIPS 204 for a 64-byte mu.
-pub function verify_mu(public_key: [u8], mu: [u8], signature: [u8]): boolean {
+pub function verify_mu(public_key: [u8], mu: [u8], signature: [u8]): bool {
   return __verify(public_key, mu, signature);
 }
 ```

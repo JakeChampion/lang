@@ -3,7 +3,7 @@ import "core/error";
 import "std/string";
 import "core/cmp";
 
-function equal_error[E: cmp.Eq](a: E, b: E): boolean {
+function equal_error[E: cmp.Eq](a: E, b: E): bool {
   return a == b;
 }
 

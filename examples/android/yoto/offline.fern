@@ -10,15 +10,15 @@ import "./api";
 
 pub struct Track { id: i64, name: string, title: string, chapter: string, key: string, art: string }
 
-pub struct Entry { id: string, title: string, creator: string, tracks: Track[], ready: boolean, failed_at: i32, resume_from: i32, card: Option[api.Card] }
+pub struct Entry { id: string, title: string, creator: string, tracks: Track[], ready: bool, failed_at: i32, resume_from: i32, card: Option[api.Card] }
 
 pub struct Catalog { dir: string, entries: Entry[], cleanup: i64[], note: string }
 
 pub struct Output {
   start: (string, string, string) => i64,
   status: (i64) => i32,
-  remove: (i64[]) => boolean,
-  save: (Entry[], i64[]) => boolean,
+  remove: (i64[]) => bool,
+  save: (Entry[], i64[]) => bool,
 }
 
 enum Action { Check, Remove(string), HoldActive(string), Repair((string, i32)[]), Clear, Cancel }
@@ -34,7 +34,7 @@ pub struct State {
   revision: i64,
   checked: i32,
   failed: i32,
-  paused: boolean,
+  paused: bool,
   note: string,
   action: Option[Action],
 }
@@ -49,7 +49,7 @@ pub function empty(catalog: Catalog): State {
   return State { catalog: catalog, queue: [], held: [], fetching: None, installing: None, revision: 0i64, checked: 0, failed: 0, paused: false, note: catalog.note, action: None };
 }
 
-function safe_name(name: string): boolean {
+function safe_name(name: string): bool {
   if (!name.starts_with(PREFIX) || !name.ends_with(".audio") || name.len() > 96) {
     return false;
   }
@@ -82,7 +82,7 @@ function decode_entry(value: json.JsonValue): Option[Entry] {
   if (id.len() == 0 || tracks.len() == 0) {
     return None;
   }
-  return Some(Entry { id: id, title: json.get[string](value, "title").unwrap_or("Untitled card"), creator: json.get[string](value, "creator").unwrap_or(""), tracks: tracks, ready: json.get[boolean](value, "ready").unwrap_or(false), failed_at: json.get[i32](value, "failed").unwrap_or(-1), resume_from: json.get[i32](value, "resumeFrom").unwrap_or(-1), card: api.restore_card(json.get[json.JsonValue](value, "card").unwrap_or(json.JNull)) });
+  return Some(Entry { id: id, title: json.get[string](value, "title").unwrap_or("Untitled card"), creator: json.get[string](value, "creator").unwrap_or(""), tracks: tracks, ready: json.get[bool](value, "ready").unwrap_or(false), failed_at: json.get[i32](value, "failed").unwrap_or(-1), resume_from: json.get[i32](value, "resumeFrom").unwrap_or(-1), card: api.restore_card(json.get[json.JsonValue](value, "card").unwrap_or(json.JNull)) });
 }
 
 function encode_track(track: Track): json.JsonValue {
@@ -134,7 +134,7 @@ pub function load(store_dir: string, media_dir: string): Catalog {
   return Catalog { ...blank, entries: entries, cleanup: cleanup };
 }
 
-pub function save(dir: string, entries: Entry[], cleanup: i64[]): boolean {
+pub function save(dir: string, entries: Entry[], cleanup: i64[]): bool {
   if (dir.len() == 0) {
     return false;
   }
@@ -158,14 +158,14 @@ pub function card(entry: Entry): api.Card {
 }
 
 pub function saved_cards(s: State): api.Card[] {
-  return s.catalog.entries.filter((entry: Entry): boolean => entry.ready).map(card);
+  return s.catalog.entries.filter((entry: Entry): bool => entry.ready).map(card);
 }
 
-pub function picture(dir: string, address: string, online: boolean): u8[] {
+pub function picture(dir: string, address: string, online: bool): u8[] {
   return picture_until(dir, address, online, -1);
 }
 
-pub function picture_until(dir: string, address: string, online: boolean, cancel: i32): u8[] {
+pub function picture_until(dir: string, address: string, online: bool, cancel: i32): u8[] {
   if (dir.len() == 0) {
     return if (online) { api.cover_bytes_until(address, cancel) } else { [] };
   }
@@ -207,12 +207,12 @@ function active(s: State): Option[Entry] {
   return None;
 }
 
-pub function busy(s: State): boolean {
+pub function busy(s: State): bool {
   return s.fetching.is_some() || s.installing.is_some() || s.queue.len() > 0 || active(s).is_some();
 }
 
-pub function contains(s: State, id: string): boolean {
-  if (s.catalog.entries.any((entry: Entry): boolean => entry.id == id)) {
+pub function contains(s: State, id: string): bool {
+  if (s.catalog.entries.any((entry: Entry): bool => entry.id == id)) {
     return true;
   }
   if let Some(card) = s.fetching {
@@ -225,7 +225,7 @@ pub function contains(s: State, id: string): boolean {
       return true;
     }
   }
-  return s.queue.any((card: api.Card): boolean => card.id == id) || s.held.any((card: api.Card): boolean => card.id == id);
+  return s.queue.any((card: api.Card): bool => card.id == id) || s.held.any((card: api.Card): bool => card.id == id);
 }
 
 pub function enqueue(s: State, cards: api.Card[]): State {
@@ -242,13 +242,13 @@ pub function enqueue(s: State, cards: api.Card[]): State {
 }
 
 pub function retry(s: State, id: string): State {
-  if (s.held.any((card: api.Card): boolean => card.id == id)) {
+  if (s.held.any((card: api.Card): bool => card.id == id)) {
     return s;
   }
-  let entry = s.catalog.entries.find((entry: Entry): boolean => entry.id == id && entry.failed_at >= 0);
+  let entry = s.catalog.entries.find((entry: Entry): bool => entry.id == id && entry.failed_at >= 0);
   if let Some(failed) = entry {
-    if (!s.queue.any((item: api.Card): boolean => item.id == id) && !s.fetching.map((item: api.Card): boolean => item.id == id).unwrap_or(false)
-      && !s.installing.map((item: Install): boolean => item.plan.id == id).unwrap_or(false)) {
+    if (!s.queue.any((item: api.Card): bool => item.id == id) && !s.fetching.map((item: api.Card): bool => item.id == id).unwrap_or(false)
+      && !s.installing.map((item: Install): bool => item.plan.id == id).unwrap_or(false)) {
       return State { ...s, queue: s.queue.append(card(failed)), note: "", paused: false };
     }
   }
@@ -266,10 +266,10 @@ pub function current(s: State): Option[api.Card] {
 }
 
 pub function label(s: State, id: string): string {
-  if (s.held.any((item: api.Card): boolean => item.id == id)) {
+  if (s.held.any((item: api.Card): bool => item.id == id)) {
     return "Paused";
   }
-  if let Some(entry) = s.catalog.entries.find((item: Entry): boolean => item.id == id) {
+  if let Some(entry) = s.catalog.entries.find((item: Entry): bool => item.id == id) {
     if (entry.ready) {
       return "Saved";
     }
@@ -277,15 +277,15 @@ pub function label(s: State, id: string): string {
       return "Needs attention";
     }
   }
-  if (current(s).map((item: api.Card): boolean => item.id == id).unwrap_or(false)) {
+  if (current(s).map((item: api.Card): bool => item.id == id).unwrap_or(false)) {
     return "Downloading";
   }
-  return if (s.queue.any((item: api.Card): boolean => item.id == id)) { "Queued" } else { "" };
+  return if (s.queue.any((item: api.Card): bool => item.id == id)) { "Queued" } else { "" };
 }
 
 pub function hold(s: State, id: string): State {
-  if let Some(item) = s.queue.find((item: api.Card): boolean => item.id == id) {
-    return State { ...s, queue: s.queue.filter((item: api.Card): boolean => item.id != id), held: s.held.append(item) };
+  if let Some(item) = s.queue.find((item: api.Card): bool => item.id == id) {
+    return State { ...s, queue: s.queue.filter((item: api.Card): bool => item.id != id), held: s.held.append(item) };
   }
   if let Some(item) = current(s) {
     if (item.id == id) {
@@ -302,7 +302,7 @@ pub function hold(s: State, id: string): State {
 pub function restore_held(s: State, cards: api.Card[]): State {
   let next = State { ...s, held: cards };
   if let Some(entry) = active(next) {
-    if (cards.any((card: api.Card): boolean => card.id == entry.id)) {
+    if (cards.any((card: api.Card): bool => card.id == entry.id)) {
       next = State { ...next, action: Some(HoldActive(entry.id)) };
     }
   }
@@ -317,9 +317,9 @@ pub function repair(s: State, items: (string, i32)[]): State {
 }
 
 pub function resume_card(s: State, id: string): State {
-  if let Some(item) = s.held.find((item: api.Card): boolean => item.id == id) {
-    let ready = State { ...s, held: s.held.filter((item: api.Card): boolean => item.id != id) };
-    if (s.catalog.entries.any((entry: Entry): boolean => entry.id == id && entry.failed_at >= 0)) {
+  if let Some(item) = s.held.find((item: api.Card): bool => item.id == id) {
+    let ready = State { ...s, held: s.held.filter((item: api.Card): bool => item.id != id) };
+    if (s.catalog.entries.any((entry: Entry): bool => entry.id == id && entry.failed_at >= 0)) {
       return retry(ready, id);
     }
     return enqueue(ready, [item]);
@@ -328,8 +328,8 @@ pub function resume_card(s: State, id: string): State {
 }
 
 pub function move_first(s: State, id: string): State {
-  if let Some(item) = s.queue.find((item: api.Card): boolean => item.id == id) {
-    return State { ...s, queue: [item].concat(s.queue.filter((item: api.Card): boolean => item.id != id)) };
+  if let Some(item) = s.queue.find((item: api.Card): bool => item.id == id) {
+    return State { ...s, queue: [item].concat(s.queue.filter((item: api.Card): bool => item.id != id)) };
   }
   return s;
 }
@@ -347,7 +347,7 @@ pub function pending(s: State): api.Card[] {
 pub function restore_pending(s: State, pending: api.Card[]): State {
   let next = s;
   for card in pending {
-    if let Some(entry) = next.catalog.entries.find((item: Entry): boolean => item.id == card.id) {
+    if let Some(entry) = next.catalog.entries.find((item: Entry): bool => item.id == card.id) {
       if (entry.failed_at >= 0) {
         next = retry(next, card.id);
       }
@@ -358,8 +358,8 @@ pub function restore_pending(s: State, pending: api.Card[]): State {
   return next;
 }
 
-pub function has_failed(s: State): boolean {
-  return s.catalog.entries.any((item: Entry): boolean => item.failed_at >= 0 && !s.held.any((held: api.Card): boolean => held.id == item.id));
+pub function has_failed(s: State): bool {
+  return s.catalog.entries.any((item: Entry): bool => item.failed_at >= 0 && !s.held.any((held: api.Card): bool => held.id == item.id));
 }
 
 pub function retry_on_wifi(s: State): State {
@@ -394,7 +394,7 @@ pub function received(s: State, revision: i64, result: Result[api.DownloadPlan, 
   match (result) {
     Ok(plan) => {
       let blank = Entry { id: plan.id, title: plan.title, creator: plan.creator, tracks: [], ready: false, failed_at: -1, resume_from: -1, card: plan.card };
-      let entry = s.catalog.entries.find((entry: Entry): boolean => entry.id == plan.id && entry.failed_at >= 0).unwrap_or(blank);
+      let entry = s.catalog.entries.find((entry: Entry): bool => entry.id == plan.id && entry.failed_at >= 0).unwrap_or(blank);
       if (entry.resume_from >= 0) {
         let count = entry.resume_from.min(entry.tracks.len()).min(plan.tracks.len());
         let good = entry.tracks.take(count);
@@ -447,10 +447,10 @@ pub function work_interval(s: State): i32 {
 }
 
 pub function remove(s: State, id: string): State {
-  let fetching = s.fetching.map((card: api.Card): boolean => card.id == id).unwrap_or(false);
-  let installing = s.installing.map((item: Install): boolean => item.plan.id == id).unwrap_or(false);
+  let fetching = s.fetching.map((card: api.Card): bool => card.id == id).unwrap_or(false);
+  let installing = s.installing.map((item: Install): bool => item.plan.id == id).unwrap_or(false);
   return State {
-    ...s, action: Some(Remove(id)), queue: s.queue.filter((card: api.Card): boolean => card.id != id), held: s.held.filter((card: api.Card): boolean => card.id != id),
+    ...s, action: Some(Remove(id)), queue: s.queue.filter((card: api.Card): bool => card.id != id), held: s.held.filter((card: api.Card): bool => card.id != id),
     fetching: if (fetching) { None } else { s.fetching }, revision: if (fetching) { s.revision + 1i64 } else { s.revision },
     installing: if (installing) { None } else { s.installing },
   };
@@ -468,7 +468,7 @@ pub function enrich(s: State, cards: api.Card[], output: Output): State {
   let changed = false;
   for entry in s.catalog.entries {
     if (entry.card.is_none()) {
-      if let Some(info) = cards.find((card: api.Card): boolean => card.id == entry.id) {
+      if let Some(info) = cards.find((card: api.Card): bool => card.id == entry.id) {
         let saved = card(entry);
         let enriched = api.Card { ...info, tracks: if (info.indexed) { info.tracks } else { saved.tracks }, indexed: true };
         entries = entries.append(Entry { ...entry, card: Some(enriched) });
@@ -540,12 +540,12 @@ function install(s: State, setup: Install, output: Output): State {
   let entries = s.catalog.entries;
   let installing = Some(Install { ...setup, entry: entry });
   if (entry.tracks.len() == plan.tracks.len()) {
-    let committed: Map[i64, boolean] = map_new(entry.tracks.len());
+    let committed: Map[i64, bool] = map_new(entry.tracks.len());
     for track in entry.tracks {
       committed = committed.insert(track.id, true);
     }
-    pending = pending.filter((download_id: i64): boolean => !committed.contains(download_id));
-    entries = entries.filter((item: Entry): boolean => item.id != entry.id).append(entry);
+    pending = pending.filter((download_id: i64): bool => !committed.contains(download_id));
+    entries = entries.filter((item: Entry): bool => item.id != entry.id).append(entry);
     installing = None;
   }
   match (with_catalog(s, entries, pending, output)) {
@@ -563,7 +563,7 @@ function removed(s: State, entries: Entry[], output: Output): State {
   if (entries.len() == 0) {
     return s;
   }
-  let keep = s.catalog.entries.filter((entry: Entry): boolean => !entries.any((drop: Entry): boolean => drop.id == entry.id));
+  let keep = s.catalog.entries.filter((entry: Entry): bool => !entries.any((drop: Entry): bool => drop.id == entry.id));
   let pending = s.catalog.cleanup;
   for entry in entries {
     pending = pending.concat(entry.tracks.map((track: Track): i64 => track.id));
@@ -579,7 +579,7 @@ function removed(s: State, entries: Entry[], output: Output): State {
 }
 
 function held_active(s: State, id: string, output: Output): State {
-  let Some(entry) = s.catalog.entries.find((item: Entry): boolean => item.id == id && !item.ready && item.failed_at < 0) else {
+  let Some(entry) = s.catalog.entries.find((item: Entry): bool => item.id == id && !item.ready && item.failed_at < 0) else {
     return s;
   };
   let count = s.checked.min((entry.tracks.len() - 1).max(0));
@@ -591,7 +591,7 @@ function held_active(s: State, id: string, output: Output): State {
       return State { ...next, checked: 0, note: "" };
     },
     Err(note) => {
-      return State { ...s, held: s.held.filter((item: api.Card): boolean => item.id != id), note: note };
+      return State { ...s, held: s.held.filter((item: api.Card): bool => item.id != id), note: note };
     }
   }
 }
@@ -600,7 +600,7 @@ function repair_ready(s: State, items: (string, i32)[], output: Output): State {
   let entries = s.catalog.entries;
   let repair_ids: string[] = [];
   for (id, index) in items {
-    if let Some(at) = entries.position((entry: Entry): boolean => entry.id == id && entry.ready && index >= 0 && index < entry.tracks.len()) {
+    if let Some(at) = entries.position((entry: Entry): bool => entry.id == id && entry.ready && index >= 0 && index < entry.tracks.len()) {
       entries = entries.with(at, Entry { ...entries[at], ready: false, failed_at: index });
       repair_ids = repair_ids.append(id);
     }
@@ -676,13 +676,13 @@ pub function apply(s: State, output: Output): State {
       return repair_ready(next, items, output);
     },
     Remove(id) => {
-      return removed(next, next.catalog.entries.filter((e: Entry): boolean => e.id == id), output);
+      return removed(next, next.catalog.entries.filter((e: Entry): bool => e.id == id), output);
     },
     Clear => {
       return removed(next, next.catalog.entries, output);
     },
     Cancel => {
-      return removed(State { ...next, checked: 0, note: "Download canceled." }, next.catalog.entries.filter((e: Entry): boolean => !e.ready && e.failed_at < 0), output);
+      return removed(State { ...next, checked: 0, note: "Download canceled." }, next.catalog.entries.filter((e: Entry): bool => !e.ready && e.failed_at < 0), output);
     }
   }
 }

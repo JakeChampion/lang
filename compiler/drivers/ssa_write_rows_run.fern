@@ -7,7 +7,7 @@ import "../typeinfo";
 import "../util";
 import "../sourcepos";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
@@ -35,7 +35,7 @@ function fixture(name: string, callee: string, slot: i32): ssasem.Func {
   };
 }
 
-function chain(reverse: boolean, slot: i32): void {
+function chain(reverse: bool, slot: i32): void {
   let keys: string[] = ["first", "second", "third", "leaf"];
   let funcs: ssasem.Func[] = [fixture("first", "second", slot), fixture("second", "third", slot), fixture("third", "leaf", slot), fixture("leaf", "__raw_arr_ptr", slot)];
   if (reverse) {

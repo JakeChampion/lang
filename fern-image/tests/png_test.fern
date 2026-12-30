@@ -5,7 +5,7 @@ import "./fixtures/png" as fixtures;
 import "std/test";
 import "core/cmp";
 
-function bytes_equal(a: [u8], b: [u8]): boolean {
+function bytes_equal(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -17,7 +17,7 @@ function bytes_equal(a: [u8], b: [u8]): boolean {
   return true;
 }
 
-function golden(data: u8[], expected: u8[]): boolean {
+function golden(data: u8[], expected: u8[]): bool {
   let Ok(image) = png.decode(data, pixels.default_limits()) else {
     return false;
   };
@@ -32,7 +32,7 @@ function filters(): test.TestOutcome {
     && golden(fixtures.rgba1(), b) && golden(fixtures.rgba2(), b) && golden(fixtures.rgba3(), b) && golden(fixtures.rgba4(), b));
 }
 
-function roundtrip(data: u8[]): boolean {
+function roundtrip(data: u8[]): bool {
   let Ok(image) = png.decode(data, pixels.default_limits()) else {
     return false;
   };
@@ -104,7 +104,7 @@ function truncations(): test.TestOutcome {
   return test.assert_true(true);
 }
 
-function rejects(data: u8[], expected: png.PngError): boolean {
+function rejects(data: u8[], expected: png.PngError): bool {
   return match (png.decode(data, pixels.default_limits())) { Ok(_) => false, Err(e) => e == expected };
 }
 

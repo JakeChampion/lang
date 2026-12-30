@@ -42,13 +42,13 @@ pub function current_dir(): Result[string, IoError] {
   return result;
 }
 
-pub function canonicalize(name: string, mode: i32, logical: boolean): Result[string, IoError] {
+pub function canonicalize(name: string, mode: i32, logical: bool): Result[string, IoError] {
   return canonicalize_with_link_limit(name, mode, logical, -1);
 }
 
 // A nonnegative limit caps the number of symlink expansions. The default
 // canonicalizer detects cycles and accepts arbitrarily long acyclic chains.
-pub function canonicalize_with_link_limit(name: string, mode: i32, logical: boolean, limit: i32): Result[string, IoError] {
+pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool, limit: i32): Result[string, IoError] {
   if (name.len() == 0) {
     return Err(NotFound(""));
   }
@@ -250,7 +250,7 @@ function child_of(p: string, comp: string): string {
   return p + "/" + comp;
 }
 
-function suffix_needs_dir(rest: string): boolean {
+function suffix_needs_dir(rest: string): bool {
   let i = 0;
   while (i < rest.len() && rest[i] as i32 == 47) {
     while (i < rest.len() && rest[i] as i32 == 47) {
@@ -274,7 +274,7 @@ function suffix_needs_dir(rest: string): boolean {
   return false;
 }
 
-function all_slashes(s: string): boolean {
+function all_slashes(s: string): bool {
   let i = 0;
   while (i < s.len()) {
     if (s[i] as i32 != 47) {
@@ -285,7 +285,7 @@ function all_slashes(s: string): boolean {
   return true;
 }
 
-function stood_here(seen: Seen[], key: string, dev: i64, ino: i64): boolean {
+function stood_here(seen: Seen[], key: string, dev: i64, ino: i64): bool {
   let i = 0;
   while (i < seen.len()) {
     if (seen[i].dev == dev && seen[i].ino == ino && seen[i].key == key) {

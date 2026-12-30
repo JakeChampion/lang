@@ -1,4 +1,4 @@
-function __fern_ring_has_ready(blk: usize): boolean {
+function __fern_ring_has_ready(blk: usize): bool {
   let ready = __fern_ring_ready_at(blk);
   let count = __load_i32(blk + 184);
   let i = 0;

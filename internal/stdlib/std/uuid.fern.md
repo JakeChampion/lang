@@ -39,7 +39,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<6 pub const NIL: string>>
 
-<<7 pub function is_nil(s: string): boolean>>
+<<7 pub function is_nil(s: string): bool>>
 
 <<8 function __problem(s: string): Option[ParseError]>>
 
@@ -146,15 +146,15 @@ pub function v7(): string {
 pub const NIL: string = "00000000-0000-0000-0000-000000000000";
 ```
 
-### `7 pub function is_nil(s: string): boolean`
+### `7 pub function is_nil(s: string): bool`
 
 ```fern
-<<7 pub function is_nil(s: string): boolean>>=
-pub function is_nil(s: string): boolean {
+<<7 pub function is_nil(s: string): bool>>=
+pub function is_nil(s: string): bool {
   return s == NIL;
 }
 
-pub function is_valid(s: string): boolean {
+pub function is_valid(s: string): bool {
   match (__problem(s)) {
     None => {
       return true;

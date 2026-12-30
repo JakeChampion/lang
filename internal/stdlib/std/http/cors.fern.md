@@ -36,7 +36,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<4 pub function policy(origins: string[]): Policy>>
 
-<<5 function __admits(p: Policy, origin: string, method: string, asked: string[]): boolean>>
+<<5 function __admits(p: Policy, origin: string, method: string, asked: string[]): bool>>
 
 <<6 pub function allowed(resp: HttpResponse, origin: string, p: Policy): HttpResponse>>
 
@@ -69,7 +69,7 @@ import "std/time";
 
 ```fern
 <<3 pub struct Policy>>=
-pub struct Policy { origins: string[], methods: string[], headers: string[], exposed: string[], credentials: boolean, max_age: Option[time.Duration] }
+pub struct Policy { origins: string[], methods: string[], headers: string[], exposed: string[], credentials: bool, max_age: Option[time.Duration] }
 ```
 
 ### `4 pub function policy(origins: string[]): Policy`
@@ -123,7 +123,7 @@ pub function cors(req: HttpRequest, p: Policy, next: (HttpRequest) => Result[Htt
   }
 }
 
-pub function (p: Policy) allows_origin(origin: string): boolean {
+pub function (p: Policy) allows_origin(origin: string): bool {
   for o in p.origins {
     if (o == "*" || o == origin || __wildcard_origin(o, origin)) {
       return true;
@@ -161,11 +161,11 @@ pub function preflight(req: HttpRequest, origin: string, p: Policy): Option[Http
 }
 ```
 
-### `5 function __admits(p: Policy, origin: string, method: string, asked: string[]): boolean`
+### `5 function __admits(p: Policy, origin: string, method: string, asked: string[]): bool`
 
 ```fern
-<<5 function __admits(p: Policy, origin: string, method: string, asked: string[]): boolean>>=
-function __admits(p: Policy, origin: string, method: string, asked: string[]): boolean {
+<<5 function __admits(p: Policy, origin: string, method: string, asked: string[]): bool>>=
+function __admits(p: Policy, origin: string, method: string, asked: string[]): bool {
   if (!p.allows_origin(origin) || !__has_ci(p.methods, method)) {
     return false;
   }
@@ -227,7 +227,7 @@ function __asked_headers(req: HttpRequest): string[] {
   return out;
 }
 
-function __wildcard_origin(pattern: string, origin: string): boolean {
+function __wildcard_origin(pattern: string, origin: string): bool {
   let Some(star) = pattern.index_of("://*.") else {
     return false;
   };
@@ -240,7 +240,7 @@ function __wildcard_origin(pattern: string, origin: string): boolean {
   return host.len() > 0 && !host.contains("/") && !host.contains(":");
 }
 
-function __has_str(xs: string[], x: string): boolean {
+function __has_str(xs: string[], x: string): bool {
   for y in xs {
     if (y == x) {
       return true;
@@ -249,7 +249,7 @@ function __has_str(xs: string[], x: string): boolean {
   return false;
 }
 
-function __has_ci(xs: string[], x: string): boolean {
+function __has_ci(xs: string[], x: string): bool {
   for y in xs {
     if (y.eq_ignore_case(x)) {
       return true;

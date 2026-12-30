@@ -11,7 +11,7 @@ pub function default_limits(): EvalLimits {
   return EvalLimits { max_samples: 4096 };
 }
 
-function finish(value: f64, cancelled: () => boolean): Result[f64, EvalError] {
+function finish(value: f64, cancelled: () => bool): Result[f64, EvalError] {
   if (!value.is_finite() || value < 0.0 || value > 1.0) {
     return Err(EvalError.Numeric);
   }
@@ -57,7 +57,7 @@ function sampled(values: [i32], input: f64): Result[f64, EvalError] {
 }
 
 // Public curve values receive fresh admission. Parametric evaluation remains unsupported.
-pub function evaluate(curve: tag_data.CurveData, input: f64, limits: EvalLimits, cancelled: () => boolean): Result[f64, EvalError] {
+pub function evaluate(curve: tag_data.CurveData, input: f64, limits: EvalLimits, cancelled: () => bool): Result[f64, EvalError] {
   if (limits.max_samples <= 0) {
     return Err(EvalError.Limit);
   }

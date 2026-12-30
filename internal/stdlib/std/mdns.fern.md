@@ -186,7 +186,7 @@ function min_len(a: i32, b: i32): i32 {
   return b;
 }
 
-function has_key(entry: u8[], key: string): boolean {
+function has_key(entry: u8[], key: string): bool {
   if (key.len() == 0 || entry.len() < key.len()) {
     return false;
   }
@@ -257,7 +257,7 @@ function address_records(out: dns.Record[], s: Service, rtype: i32, ttl: i32): d
   return rs;
 }
 
-function is_in(rclass: i32): boolean {
+function is_in(rclass: i32): bool {
   return dns.mdns_class(rclass) == dns.CLASS_IN;
 }
 ```
@@ -311,9 +311,9 @@ pub function goodbye(s: Service): dns.Message {
 
 ```fern
 <<responses>>=
-struct Wanted { ptr: boolean, types: boolean, srv: boolean, txt: boolean, a: boolean, aaaa: boolean }
+struct Wanted { ptr: bool, types: bool, srv: bool, txt: bool, a: bool, aaaa: bool }
 
-function asks(q: dns.Question, name: string, rtype: i32): boolean {
+function asks(q: dns.Question, name: string, rtype: i32): bool {
   let class = dns.mdns_class(q.qclass);
   if (class != dns.CLASS_IN && class != CLASS_ANY) {
     return false;
@@ -339,7 +339,7 @@ function wanted_by(s: Service, q: dns.Message): Wanted {
 
 // The query already holds the PTR record of the service, with half of its
 // TTL or more.
-function knows_ptr(s: Service, q: dns.Message): boolean {
+function knows_ptr(s: Service, q: dns.Message): bool {
   let instance = s.name();
   for r in q.answers {
     if (r.rtype != dns.TYPE_PTR || !is_in(r.rclass) || r.ttl < TTL_OTHER / 2 || !dns.names_equal(r.name, type_name(s.kind))) {
@@ -572,7 +572,7 @@ function now_ms(): i64 {
   return monotonic_ns() / 1000000i64;
 }
 
-function readable_before(sock: Socket, deadline_ms: i64): boolean {
+function readable_before(sock: Socket, deadline_ms: i64): bool {
   let set: i32[] = [sock.fd, 1];
   if let Woke(i) = async.wait_any(set, Some(time.instant_from_nanos(deadline_ms * 1000000i64))) {
     return true;
@@ -628,7 +628,7 @@ pub function withdraw(sock: Socket, s: Service, group: net.SocketAddr): Result[v
   return send(sock, goodbye(s), group);
 }
 
-function answer_before(sock: Socket, s: Service, group: net.SocketAddr, deadline_ms: i64): Result[boolean, MdnsError] {
+function answer_before(sock: Socket, s: Service, group: net.SocketAddr, deadline_ms: i64): Result[bool, MdnsError] {
   while (true) {
     let Some(got) = receive_before(sock, deadline_ms)? else {
       return Ok(false);
@@ -649,7 +649,7 @@ function answer_before(sock: Socket, s: Service, group: net.SocketAddr, deadline
 
 // Waits for the next query that the service answers, for `timeout` at most,
 // and sends the response. False when no such query came.
-pub function answer_next(sock: Socket, s: Service, group: net.SocketAddr, timeout: time.Duration): Result[boolean, MdnsError] {
+pub function answer_next(sock: Socket, s: Service, group: net.SocketAddr, timeout: time.Duration): Result[bool, MdnsError] {
   return answer_before(sock, s, group, now_ms() + timeout.as_millis());
 }
 

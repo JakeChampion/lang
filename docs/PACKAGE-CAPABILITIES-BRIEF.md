@@ -116,7 +116,9 @@ Rules:
    reports *declared* reachability (every declared function is a
    root, uncalled or not), counts closures at their definition
    package, and follows calls into deeper packages, mirroring the
-   enforcement rule above.
+   enforcement rule above. The report and the enforcement read the
+   program without the branches of `target_os()` and `target_arch()`
+   that a build for the `-target` does not take.
 2. **Enforcement.** `capabilities` key honoured; violations are
    checker errors (new E-code) when the key is present; absent key =
    warn-and-allow for one release, then default-deny.
@@ -182,10 +184,7 @@ side:
   `internal/pkg/caps/selfhost_parity_test.go` reads the Fern tables as data
   and compares them with `BuiltinCaps` / `Ungated` / `Capabilities`
   entry-for-entry, so a builtin tagged on one side and not the other
-  fails a fast Go test. `frontend_ungated()` is the one list with no
-  Go counterpart: names the compiler's front end registers as
-  builtins that the Go checker does not (`__map_new_i32`), each held
-  to being absent from the Go registry.
+  fails a fast Go test.
 - **Package identity is the resolved directory, not the display name.**
   The compiler and the oracle both use the nearest governing manifest for each loaded module.
   Local imports remain in that package; an explicit grant also establishes

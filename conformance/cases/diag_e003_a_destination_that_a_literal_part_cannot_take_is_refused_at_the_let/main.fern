@@ -6,7 +6,7 @@ function first[M](xs: M[]): M {
 }
 
 function main(): i32 {
-  let a: (u8, boolean) = first([(1.5, 2)]);
+  let a: (u8, bool) = first([(1.5, 2)]);
   let b: (u8, u8) = first([(2.5, true)]);
   return 0;
 }

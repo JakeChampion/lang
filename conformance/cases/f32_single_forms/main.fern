@@ -9,7 +9,7 @@ function mix(h: i32, x: f32): i32 {
   return (h ^ b) * 16777619;
 }
 
-function flag(h: i32, c: boolean): i32 {
+function flag(h: i32, c: bool): i32 {
   return (h ^ (if (c) { 1 } else { 2 })) * 16777619;
 }
 

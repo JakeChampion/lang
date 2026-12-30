@@ -2,7 +2,7 @@ import "std/test";
 import "std/i32";
 import "std/string";
 
-struct Decoded { ok: boolean, bytes: u8[], err: string }
+struct Decoded { ok: bool, bytes: u8[], err: string }
 
 function encode(src: u8[]): u8[] {
   let out: u8[] = [];
@@ -80,7 +80,7 @@ function decode(enc: u8[]): Decoded {
   return Decoded { ok: true, bytes: out, err: "" };
 }
 
-function bytes_equal(a: u8[], b: u8[]): boolean {
+function bytes_equal(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -94,7 +94,7 @@ function bytes_equal(a: u8[], b: u8[]): boolean {
   return true;
 }
 
-function is_prefix(p: u8[], whole: u8[]): boolean {
+function is_prefix(p: u8[], whole: u8[]): bool {
   if (p.len() > whole.len()) {
     return false;
   }

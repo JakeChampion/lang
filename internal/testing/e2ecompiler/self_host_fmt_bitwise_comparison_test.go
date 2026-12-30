@@ -10,7 +10,7 @@ import (
 // a comparison meet, as the Go printer does, and keeps the ones it finds.
 func TestSelfHostFmtParenthesizesBitwiseInComparison(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	const source = `function f(a: i32, b: i32, c: boolean, d: boolean): boolean {
+	const source = `function f(a: i32, b: i32, c: bool, d: bool): bool {
   let x = a & b != 0;
   let y = (a | 1) == b;
   let z = c & (a < b);
@@ -18,7 +18,7 @@ func TestSelfHostFmtParenthesizesBitwiseInComparison(t *testing.T) {
   return x && y && z && w == 0 && d;
 }
 `
-	const want = `function f(a: i32, b: i32, c: boolean, d: boolean): boolean {
+	const want = `function f(a: i32, b: i32, c: bool, d: bool): bool {
   let x = (a & b) != 0;
   let y = (a | 1) == b;
   let z = c & (a < b);

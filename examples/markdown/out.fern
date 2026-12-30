@@ -38,10 +38,10 @@ pub struct R {
   width: i32,
   need_cr: i32,
   last_breakable: i32,
-  begin_line: boolean,
-  begin_content: boolean,
-  no_linebreaks: boolean,
-  in_tight_list_item: boolean,
+  begin_line: bool,
+  begin_content: bool,
+  no_linebreaks: bool,
+  in_tight_list_item: bool,
   numbers: i32[],
 }
 
@@ -120,11 +120,11 @@ pub function (r: R) code_point(c: i32): R {
   return R { ...q, column: q.column + 1 };
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-pub function is_space(c: i32): boolean {
+pub function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
@@ -168,7 +168,7 @@ function line_feeds(r: R): R {
 // the line when the line is wider than the width. As in cmark, the text
 // stops at the first sequence that is not valid UTF-8. When a new line
 // starts there, its prefix is written first.
-pub function (r0: R) out(s: [u8], wrap0: boolean, escape: i32): R {
+pub function (r0: R) out(s: [u8], wrap0: bool, escape: i32): R {
   let wrap = wrap0 && !r0.no_linebreaks;
   let r = line_feeds(r0);
   let i = 0;
@@ -197,7 +197,7 @@ pub function (r0: R) out(s: [u8], wrap0: boolean, escape: i32): R {
 // Writes the character `c` at `i`, whose length is `len`, and wraps the
 // line when it is too wide. Gives the index after the character, and after
 // the spaces that follow a space where a line can wrap.
-function one_char(r0: R, s: [u8], i: i32, c: i32, len: i32, wrap: boolean, escape: i32): (R, i32) {
+function one_char(r0: R, s: [u8], i: i32, c: i32, len: i32, wrap: bool, escape: i32): (R, i32) {
   let r = r0;
   let last = i;
   if (c == 32 && wrap) {
@@ -217,7 +217,7 @@ function one_char(r0: R, s: [u8], i: i32, c: i32, len: i32, wrap: boolean, escap
 // literal text each valid UTF-8 sequence but a line feed, and else letters
 // and digits. Spaces are such bytes too when no wrap can break a line at
 // them, except in a URL.
-function plain_end(s: [u8], i: i32, wrap: boolean, escape: i32): i32 {
+function plain_end(s: [u8], i: i32, wrap: bool, escape: i32): i32 {
   if (escape == LITERAL) {
     return literal_end(s, i, wrap);
   }
@@ -229,7 +229,7 @@ function plain_end(s: [u8], i: i32, wrap: boolean, escape: i32): i32 {
   return j;
 }
 
-function literal_end(s: [u8], i: i32, wrap: boolean): i32 {
+function literal_end(s: [u8], i: i32, wrap: bool): i32 {
   let n = s.len();
   let j = i;
   while (j < n && s[j] != b'\n' && (s[j] != b' ' || !wrap)) {
@@ -246,7 +246,7 @@ function literal_end(s: [u8], i: i32, wrap: boolean): i32 {
   return j;
 }
 
-function is_alnum(c: i32): boolean {
+function is_alnum(c: i32): bool {
   return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
@@ -364,17 +364,17 @@ function row(chars: i32[], c: i32): i32 {
   return -1;
 }
 
-function is_alpha(c: i32): boolean {
+function is_alpha(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122;
 }
 
 // ASCII punctuation.
-function is_punct(c: i32): boolean {
+function is_punct(c: i32): bool {
   return c >= 33 && c <= 47 || c >= 58 && c <= 64 || c >= 91 && c <= 96 || c >= 123 && c <= 126;
 }
 
 // A byte of ASCII that is in `set`.
-function in_set(c: i32, set: string): boolean {
+function in_set(c: i32, set: string): bool {
   return c < 128 && __memchr(set, c, 0) >= 0;
 }
 
@@ -400,7 +400,7 @@ function commonmark_char(r: R, escape: i32, c: i32, nextc: i32): R {
 
 // True when the CommonMark renderer escapes the ASCII character `c` before
 // `nextc`.
-function commonmark_escapes(r: R, escape: i32, c: i32, nextc: i32): boolean {
+function commonmark_escapes(r: R, escape: i32, c: i32, nextc: i32): bool {
   if (escape == URL) {
     return is_space(c) || in_set(c, "`<>\\()");
   }
@@ -411,7 +411,7 @@ function commonmark_escapes(r: R, escape: i32, c: i32, nextc: i32): boolean {
 }
 
 // The characters that the CommonMark renderer escapes in normal text.
-function normal_escapes(r: R, c: i32, nextc: i32): boolean {
+function normal_escapes(r: R, c: i32, nextc: i32): bool {
   if (c < 32 || in_set(c, "*_[]#<>\\`") || c == 33 && (nextc == 0 || nextc == 91) || c == 38 && is_alpha(nextc)) {
     return true;
   }
@@ -420,14 +420,14 @@ function normal_escapes(r: R, c: i32, nextc: i32): boolean {
 
 // The characters that smart punctuation changes: two hyphens, two periods
 // and quotes.
-function smart_char(c: i32, nextc: i32): boolean {
+function smart_char(c: i32, nextc: i32): bool {
   return c == 45 && nextc == 45 || c == 46 && nextc == 46 || c == 34 || c == 39;
 }
 
 // True when `c` at the start of a line can start a block: a list marker,
 // or the line of a setext heading. The digits of an ordered list marker
 // come before `.` or `)`.
-function starts_block(r: R, c: i32, nextc: i32): boolean {
+function starts_block(r: R, c: i32, nextc: i32): bool {
   let follows_digit = r.len > 0 && is_digit(r.b[r.len - 1] as i32);
   if (in_set(c, "-+=")) {
     return !follows_digit;

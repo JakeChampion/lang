@@ -121,7 +121,7 @@ function main(): i32 {
 const closureReturnTupleElemWant = 78
 
 const closureReturnValueBranchSrc = `function mk(b: i32): (i32) => i32 { return (x: i32) => x - b; }
-function pickif(fs: ((i32) => i32)[], c: boolean): (i32) => i32 { return (if (c) { fs[0] } else { fs[1] }); }
+function pickif(fs: ((i32) => i32)[], c: bool): (i32) => i32 { return (if (c) { fs[0] } else { fs[1] }); }
 function pickmatch(f: (i32) => i32, g: (i32) => i32, c: i32): (i32) => i32 { return match (c) { 0 => f, _ => g }; }
 function main(): i32 {
     let t: i32 = 0;

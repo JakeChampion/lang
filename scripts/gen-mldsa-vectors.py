@@ -63,7 +63,7 @@ function signed(r: Result[u8[], mldsa.MlDsaError], want: string, id: i32): strin
   return "";
 }
 
-function verified(ok: boolean, want: boolean, id: i32): string {
+function verified(ok: bool, want: bool, id: i32): string {
   let tc: string = "tc " + id.to_string() + ": ";
   if (want && !ok) {
     return tc + "valid signature refused";

@@ -12,7 +12,7 @@ import "./number";
 // - `ascii` escapes each character outside ASCII.
 // - `colors` holds the escape sequences of jq for null, false, true, numbers,
 //   strings, arrays, objects and object keys. It is empty with no color.
-pub struct Format { indent: i32, tab: boolean, sort: boolean, ascii: boolean, colors: string[] }
+pub struct Format { indent: i32, tab: bool, sort: bool, ascii: bool, colors: string[] }
 
 // jq writes a level deeper than this as a note.
 const MAX_DEPTH: i32 = 256;
@@ -85,7 +85,7 @@ function escape_of(b: u8): string {
 
 // `s` in quotes, appended to `out`. jq escapes the control characters and
 // DEL, and with `ascii` each character outside ASCII.
-pub function write_quoted(own out: string, s: string, ascii: boolean): string {
+pub function write_quoted(own out: string, s: string, ascii: bool): string {
   let buf = out + "\"";
   let run = 0;
   let i = 0;

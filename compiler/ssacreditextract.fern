@@ -396,7 +396,7 @@ pub function check_selected(f: ssa.SFunc, drop: ssa.SFunc, release: ssa.SFunc, l
   }
   let empty = State { path: 0, parent: 0, child: 0, slot: 0, rest: none };
   let incoming: State[] = [];
-  let done: boolean[] = [];
+  let done: bool[] = [];
   for b in f.blocks {
     let initial = empty;
     if (b.id == f.entry) {

@@ -95,7 +95,7 @@ fip function read_u32(bytes: u8[], at: i32): i64 {
     + bytes[at + 3] as i64 * 16777216i64;
 }
 
-fip function known_type(t: i32): boolean {
+fip function known_type(t: i32): bool {
   return t == msg_echo() || t == msg_sum() || t == msg_reverse() || t == msg_upper();
 }
 
@@ -298,7 +298,7 @@ fip function serve_separate(own out: u8[], wire: u8[], wire_len: i32): u8[] {
   return frame(out, mtype, status, rid, plen);
 }
 
-fip function moved(mtype: i32, status: i32, plen: i32, inplace: boolean): i64 {
+fip function moved(mtype: i32, status: i32, plen: i32, inplace: bool): i64 {
   if (status != st_ok()) {
     return header_len() as i64;
   }

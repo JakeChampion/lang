@@ -19,7 +19,7 @@ func TestSelfHostBareVariantTakesTheGenericDestination(t *testing.T) {
 
 pub struct El[M] { m: M, n: i32 }
 
-pub function toggle[M](on: boolean, m: M): El[M] {
+pub function toggle[M](on: bool, m: M): El[M] {
   return El { m: m, n: 1 };
 }
 

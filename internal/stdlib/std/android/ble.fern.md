@@ -420,7 +420,7 @@ pub function open(ctx: usize): Option[Radio] {
 }
 
 // True when Bluetooth is on. It is false without the permission.
-pub function enabled(ctx: usize, r: Radio): boolean {
+pub function enabled(ctx: usize, r: Radio): bool {
   let e = android.env(ctx);
   let Ok(c) = bindings.bluetooth_adapter_class(e) else {
     return false;
@@ -469,7 +469,7 @@ function filters(e: jni.Env, c: bindings.Classes, services: string[]): Result[bi
   return Ok(list);
 }
 
-function started(e: jni.Env, c: bindings.Classes, r: Radio, services: string[], mode: i32): Result[boolean, jni.JavaError] {
+function started(e: jni.Env, c: bindings.Classes, r: Radio, services: string[], mode: i32): Result[bool, jni.JavaError] {
   let scanner = c.bluetooth_adapter.get_bluetooth_le_scanner(e, adapter_of(r))?;
   if (scanner.is_null()) {
     return Ok(false);
@@ -487,7 +487,7 @@ function started(e: jni.Env, c: bindings.Classes, r: Radio, services: string[], 
 // Android stops such a scan when the screen goes off. `Found` events
 // follow. It is false when Bluetooth is off, without the permission, or
 // when a UUID is not valid.
-pub function scan(ctx: usize, r: Radio, services: string[], mode: i32): boolean {
+pub function scan(ctx: usize, r: Radio, services: string[], mode: i32): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 16 + 4 * services.len())) {
     return false;
@@ -541,7 +541,7 @@ function gatt_of(l: Link): bindings.BluetoothGatt {
   return bindings.BluetoothGatt { ref: l.gatt.ref };
 }
 
-function connected(e: jni.Env, c: bindings.Classes, activity: bindings.Context, r: Radio, address: string, auto: boolean): Result[Option[Link], jni.JavaError] {
+function connected(e: jni.Env, c: bindings.Classes, activity: bindings.Context, r: Radio, address: string, auto: bool): Result[Option[Link], jni.JavaError] {
   let device = c.bluetooth_adapter.get_remote_device(e, adapter_of(r), address)?;
   let gatt = c.bluetooth_device.connect_gatt(e, device, activity, auto, bindings.BluetoothGattCallback { ref: r.on_gatt.ref }, TRANSPORT_LE)?;
   if (gatt.is_null()) {
@@ -558,7 +558,7 @@ function connected(e: jni.Env, c: bindings.Classes, activity: bindings.Context, 
 // `Connected` or a `Disconnected` event follows. With `auto`, Android
 // connects when the device comes in range, with no time limit. It is None
 // when the address is not valid or without the permission.
-pub function connect(ctx: usize, r: Radio, address: string, auto: boolean): Option[Link] {
+pub function connect(ctx: usize, r: Radio, address: string, auto: bool): Option[Link] {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 16)) {
     return None;
@@ -635,7 +635,7 @@ function java_bytes(e: jni.Env, value: [u8]): Result[jni.Object, jni.JavaError] 
 
 // Runs one operation of the link `l` with the classes of this module in a
 // frame of local references. It is false when the operation fails.
-function operation(ctx: usize, run: (jni.Env, bindings.Classes) => Result[boolean, jni.JavaError]): boolean {
+function operation(ctx: usize, run: (jni.Env, bindings.Classes) => Result[bool, jni.JavaError]): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 16)) {
     return false;
@@ -653,7 +653,7 @@ function operation(ctx: usize, run: (jni.Env, bindings.Classes) => Result[boolea
 
 // Starts the discovery of the services of the device. A `Discovered` event
 // follows.
-pub function discover(ctx: usize, l: Link): boolean {
+pub function discover(ctx: usize, l: Link): bool {
   let e = android.env(ctx);
   let Ok(c) = bindings.bluetooth_gatt_class(e) else {
     return false;
@@ -667,7 +667,7 @@ pub function discover(ctx: usize, l: Link): boolean {
 
 // Connects again a link that got a `Disconnected` event. A `Connected` or
 // a `Disconnected` event follows.
-pub function reconnect(ctx: usize, l: Link): boolean {
+pub function reconnect(ctx: usize, l: Link): bool {
   let e = android.env(ctx);
   let Ok(c) = bindings.bluetooth_gatt_class(e) else {
     return false;
@@ -680,7 +680,7 @@ pub function reconnect(ctx: usize, l: Link): boolean {
 }
 
 // Asks for an MTU of `mtu` bytes. An `Mtu` event follows.
-pub function request_mtu(ctx: usize, l: Link, mtu: i32): boolean {
+pub function request_mtu(ctx: usize, l: Link, mtu: i32): bool {
   let e = android.env(ctx);
   let Ok(c) = bindings.bluetooth_gatt_class(e) else {
     return false;
@@ -694,14 +694,14 @@ pub function request_mtu(ctx: usize, l: Link, mtu: i32): boolean {
 
 // Reads the characteristic `uuid` of the service `service`. A `Read` event
 // follows.
-pub function read(ctx: usize, l: Link, service: string, uuid: string): boolean {
-  return operation(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => {
+pub function read(ctx: usize, l: Link, service: string, uuid: string): bool {
+  return operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     let ch = characteristic(e, c, l, service, uuid)?;
     return c.bluetooth_gatt.read_characteristic(e, gatt_of(l), ch);
   });
 }
 
-function written(e: jni.Env, c: bindings.Classes, l: Link, t: Target, value: [u8], response: boolean): Result[boolean, jni.JavaError] {
+function written(e: jni.Env, c: bindings.Classes, l: Link, t: Target, value: [u8], response: bool): Result[bool, jni.JavaError] {
   let ch = characteristic(e, c, l, t.service, t.characteristic)?;
   let set = c.bluetooth_gatt_characteristic.set_value(e, ch, java_bytes(e, value)?)?;
   c.bluetooth_gatt_characteristic.set_write_type(e, ch, if (response) { WRITE_DEFAULT } else { WRITE_NO_RESPONSE })?;
@@ -711,7 +711,7 @@ function written(e: jni.Env, c: bindings.Classes, l: Link, t: Target, value: [u8
 // Writes `value` to the characteristic `uuid` of the service `service`.
 // With `response`, the device confirms the write. A `Written` event
 // follows.
-pub function write(ctx: usize, l: Link, service: string, uuid: string, value: [u8], response: boolean): boolean {
+pub function write(ctx: usize, l: Link, service: string, uuid: string, value: [u8], response: bool): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 16)) {
     return false;
@@ -729,7 +729,7 @@ pub function write(ctx: usize, l: Link, service: string, uuid: string, value: [u
 
 // The value of the descriptor that turns the notifications or the
 // indications of a characteristic with `properties` on or off.
-function subscription(properties: i32, on: boolean): u8[] {
+function subscription(properties: i32, on: bool): u8[] {
   if (!on) {
     return [0u8, 0u8];
   }
@@ -743,8 +743,8 @@ function subscription(properties: i32, on: boolean): u8[] {
 // `service` on or off. A characteristic that only indicates gets
 // indications. A `Subscribed` event follows, and then a `Changed` event
 // for each value that the device sends.
-pub function subscribe(ctx: usize, l: Link, service: string, uuid: string, on: boolean): boolean {
-  return operation(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => {
+pub function subscribe(ctx: usize, l: Link, service: string, uuid: string, on: bool): bool {
+  return operation(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     let ch = characteristic(e, c, l, service, uuid)?;
     let descriptor = c.bluetooth_gatt_characteristic.get_descriptor(e, ch, c.uuid.from_string(e, CCCD)?)?;
     if (descriptor.is_null() || !c.bluetooth_gatt.set_characteristic_notification(e, gatt_of(l), ch, on)?) {

@@ -125,7 +125,7 @@ function free_cstr(data: usize, s: string): void {
 
 // Loads the framework or the dylib at `path`. The result is false when the
 // loader cannot find it.
-pub function load(path: string): boolean {
+pub function load(path: string): bool {
   let p = cstr(path);
   let handle = c_dlopen(p, 2);
   free_cstr(p, path);
@@ -272,7 +272,7 @@ pub function subclass(name: string, parent: usize): usize {
 // Gives the class `cls` a method for the selector `sel`. `code` is the
 // address of a `@callback` entry. `types` is the type encoding of the
 // method. The result is false when the class has the method.
-pub function add_method(cls: usize, sel: usize, code: usize, types: string): boolean {
+pub function add_method(cls: usize, sel: usize, code: usize, types: string): bool {
   let p = cstr(types);
   let added = c_add_method(cls, sel, code, p);
   free_cstr(p, types);
@@ -282,7 +282,7 @@ pub function add_method(cls: usize, sel: usize, code: usize, types: string): boo
 // States that the class `cls` conforms to the protocol `protocol`. The
 // result is false when the runtime has no such protocol, or when the class
 // conforms to it.
-pub function add_protocol(cls: usize, protocol: string): boolean {
+pub function add_protocol(cls: usize, protocol: string): bool {
   let p = cstr(protocol);
   let found = c_get_protocol(p);
   free_cstr(p, protocol);

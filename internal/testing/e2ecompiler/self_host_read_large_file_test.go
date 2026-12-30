@@ -13,7 +13,7 @@ import (
 // a string or an array can hold. FOUR has more than 4 GiB, so the low 32
 // bits of its size are a small number. Each exit code names a function that
 // did not give the error.
-const readLargeFileSource = `function is_too_large(e: IoError): boolean {
+const readLargeFileSource = `function is_too_large(e: IoError): bool {
   return match (e) {
     Other(_, _, code) => code == 27,
     _ => false,

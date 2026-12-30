@@ -64,7 +64,7 @@ function c_property(name: usize, value: usize): i32;
 ```fern
 <<sections>>=
 // A trace records the app.
-pub function enabled(): boolean {
+pub function enabled(): bool {
   return c_enabled() != 0;
 }
 
@@ -140,7 +140,7 @@ pub function record(f: Frames, ns: i64): Frames {
 
 // A bar of the overlay, in pixels. `late` is true when its frame took
 // longer than the time between two vsyncs.
-pub struct Bar { x: i32, y: i32, w: i32, h: i32, late: boolean }
+pub struct Bar { x: i32, y: i32, w: i32, h: i32, late: bool }
 
 // A bar for each frame in a box of w by h pixels, from the left, with the
 // bottom of each bar on the bottom of the box. The top of the box is two

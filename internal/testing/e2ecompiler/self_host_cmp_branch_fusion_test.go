@@ -91,10 +91,10 @@ func cmpBooleanBranchChecks(b *strings.Builder) []string {
 	var checks []string
 	for _, nots := range []int{0, 1, 2} {
 		cond := strings.Repeat("!", nots) + "a"
-		fmt.Fprintf(b, "@noinline function bi%d(a: boolean): i32 { if (%s) { return 1; } return 0; }\n", nots, cond)
-		fmt.Fprintf(b, "@noinline function be%d(a: boolean): i32 { if (%s) { return 1; } else { return 0; } }\n", nots, cond)
-		fmt.Fprintf(b, "@noinline function bc%d(a: boolean): i32 { if (%s) { return one(); } return 0; }\n", nots, cond)
-		fmt.Fprintf(b, "@noinline function bw%d(a: boolean): i32 { while (%s) { return 1; } return 0; }\n", nots, cond)
+		fmt.Fprintf(b, "@noinline function bi%d(a: bool): i32 { if (%s) { return 1; } return 0; }\n", nots, cond)
+		fmt.Fprintf(b, "@noinline function be%d(a: bool): i32 { if (%s) { return 1; } else { return 0; } }\n", nots, cond)
+		fmt.Fprintf(b, "@noinline function bc%d(a: bool): i32 { if (%s) { return one(); } return 0; }\n", nots, cond)
+		fmt.Fprintf(b, "@noinline function bw%d(a: bool): i32 { while (%s) { return 1; } return 0; }\n", nots, cond)
 		for _, value := range []bool{false, true} {
 			want := 0
 			if value != (nots%2 == 1) {
@@ -176,8 +176,8 @@ func TestSelfHostCmpBranchFusion(t *testing.T) {
 		},
 		{
 			name:    "not-only",
-			src:     "@noinline function two(): i32 { return 2; }\n@noinline function f(a: boolean): i32 { if (!a) { return 1; } return two(); }\nfunction main(): i32 { return f(false); }",
-			wantX86: []string{`testq %r[a-z0-9]+, %r[a-z0-9]+\n    jn?z `},
+			src:     "@noinline function two(): i32 { return 2; }\n@noinline function f(a: bool): i32 { if (!a) { return 1; } return two(); }\nfunction main(): i32 { return f(false); }",
+			wantX86: []string{`testq %r[a-z0-9]+, %r[a-z0-9]+\n    jn?e `},
 			deadX86: []string{"setz", "movzbq"},
 			wantArm: []string{`cbn?z x[0-9]+, `},
 			deadArm: []string{"cset"},

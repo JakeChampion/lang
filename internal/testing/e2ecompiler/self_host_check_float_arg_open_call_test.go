@@ -27,7 +27,7 @@ func TestSelfHostCheckFloatArgOpenCallAgreesWithGo(t *testing.T) {
 		"print(pr(-(idt(2) + 1), 2.5) / 4.0);",
 		"pr(idt(2) + 1, 2.5);",
 		"let z: f32 = pr(idt(2) + 1, 2.5);",
-		"let g: boolean = pr(idt(2) + 1, 3);",
+		"let g: bool = pr(idt(2) + 1, 3);",
 		"print(pr(idt(2) + 1, true));",
 		// A local with no type takes the float from the same arithmetic.
 		"let q = pr(idt(2) + 1, 2.5); print(q / 4.0);",
@@ -37,21 +37,21 @@ func TestSelfHostCheckFloatArgOpenCallAgreesWithGo(t *testing.T) {
 		"let q = pr(1 - idt(2) * 3, idt(2.5)); print(q / 4.0);",
 		"let q = pr(idt(2.5) + idt(1.5), idt(2) + 1); print(q / 4.0);",
 		"let q = pr(idt(2) + 1, 3); let z: u8 = q; print(z);",
-		"let q = pr(idt(2) + 1, 2.5); let g: boolean = q;",
+		"let q = pr(idt(2) + 1, 2.5); let g: bool = q;",
 		// An operator refuses a float operand beside an integer operand.
 		"let q = pr(idt(2.5) + 1, 2.5); print(q / 4.0);",
 		"let q = pr(idt(2) + 1.0, 2.5); print(q / 4.0);",
 		"let q = pr(idt(2), idt(2.5)); print(q / 4.0);",
-		"let q = pr(idt(2), idt(2.5)); let g: boolean = q;",
+		"let q = pr(idt(2), idt(2.5)); let g: bool = q;",
 		// A destination gives the width.
 		"let z: f32 = pr(idt(2), idt(2.5));",
 		"let z: f32 = pr(idt(2), 2.5);",
 		"let z: u8 = pr(idt(2), idt(2.5));",
 		// A typed float gives its width.
-		"let g: boolean = pr(idt(2), 2.5f32);",
-		"let y: f32 = 1.5; let g: boolean = pr(idt(2), idt(y));",
+		"let g: bool = pr(idt(2), 2.5f32);",
+		"let y: f32 = 1.5; let g: bool = pr(idt(2), idt(y));",
 		// Integers only stay i32, and a boolean refuses a float.
-		"let g: boolean = pr(idt(2), idt(3));",
+		"let g: bool = pr(idt(2), idt(3));",
 		"print(pr(idt(true), idt(2.5)));",
 	})
 }

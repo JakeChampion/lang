@@ -36,7 +36,7 @@
   },
   {
     "name": "receiver consumed in guard",
-    "source": "struct W{n:i32}function(w:W)read():i32{return w.n;}function(w:W)pass():Result[W,i32]{return Ok(w);}function(own w:W)close():i32{print(w.n);return w.n;} function test(own w:W):boolean{let n=w.close();return false;}function main():i32{let buf=W{n:1};match(buf.pass()){Ok(_) when test(buf)=>{return 0;},Ok(w)=>{buf=w;return buf.close();},Err(_)=>{}}return 0;}",
+    "source": "struct W{n:i32}function(w:W)read():i32{return w.n;}function(w:W)pass():Result[W,i32]{return Ok(w);}function(own w:W)close():i32{print(w.n);return w.n;} function test(own w:W):bool{let n=w.close();return false;}function main():i32{let buf=W{n:1};match(buf.pass()){Ok(_) when test(buf)=>{return 0;},Ok(w)=>{buf=w;return buf.close();},Err(_)=>{}}return 0;}",
     "want": "E050|E051"
   },
   {

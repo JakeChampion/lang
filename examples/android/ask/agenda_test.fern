@@ -36,7 +36,7 @@ function test_range(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "1798498800000 1798585200000 82800000");
 }
 
-function event(title: string, place: string, begin: i64, hours: i64, whole: boolean): calendar.Event {
+function event(title: string, place: string, begin: i64, hours: i64, whole: bool): calendar.Event {
   return calendar.Event { title: title, place: place, begin: begin, end: begin + hours * 3600000i64, all_day: whole };
 }
 

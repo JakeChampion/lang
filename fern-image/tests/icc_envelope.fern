@@ -23,7 +23,7 @@ function emit(path: string): i32 {
     return 4;
   }
   let polls = cell_new(0);
-  let result = envelope.inspect(input[16:], envelope.IccLimits { max_bytes: signed(input, 4), max_tags: signed(input, 8) }, (): boolean => {
+  let result = envelope.inspect(input[16:], envelope.IccLimits { max_bytes: signed(input, 4), max_tags: signed(input, 8) }, (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   });

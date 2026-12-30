@@ -10,7 +10,7 @@ struct TEof { line: i32 }
 
 enum Tok { TIdent(TIdent), TPunct(TPunct), TEof(TEof) }
 
-function (l: Lx) at_end(): boolean {
+function (l: Lx) at_end(): bool {
   return l.i >= l.n;
 }
 

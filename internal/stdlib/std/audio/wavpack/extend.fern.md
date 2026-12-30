@@ -84,7 +84,7 @@ function exceptional(input: [u8], at: i64, end: i64, sign: u32): Result[(i64, u3
   return Ok((at, sign | 2139095040u32 | mantissa));
 }
 
-function normalized(value: u32, exponent: i32, extra: boolean): Result[(u32, i32, i32), pcm.AudioError] {
+function normalized(value: u32, exponent: i32, extra: bool): Result[(u32, i32, i32), pcm.AudioError] {
   let count = 0;
   if (value >= 16777216u32) {
     if (extra) {
@@ -107,7 +107,7 @@ function normalized(value: u32, exponent: i32, extra: boolean): Result[(u32, i32
   return Ok((value, exponent, count & 31));
 }
 
-function nonzero(input: [u8], at: i64, end: i64, sample: i32, info: FloatInfo, extra: boolean): Result[(i64, u32), pcm.AudioError] {
+function nonzero(input: [u8], at: i64, end: i64, sample: i32, info: FloatInfo, extra: bool): Result[(i64, u32), pcm.AudioError] {
   let raw = (sample as u32 << info.shift as u32) as i32;
   let sign = if (raw < 0) { 2147483648u32 } else { 0u32 };
   let value = if (raw < 0) { 0u32 - raw as u32 } else { raw as u32 };
@@ -122,7 +122,7 @@ function nonzero(input: [u8], at: i64, end: i64, sample: i32, info: FloatInfo, e
   return Ok((next, sign | exponent as u32 << 23u32 | filled & 8388607u32));
 }
 
-function validate_float(info: FloatInfo, extra: boolean): Result[void, pcm.AudioError] {
+function validate_float(info: FloatInfo, extra: bool): Result[void, pcm.AudioError] {
   let shifts = info.shift | info.min_zeros | info.max_ones;
   if (shifts < 0 || shifts > 31 || info.exponent < 0 || info.exponent > 255 || info.flags > 63u32) {
     return Err(pcm.Header);
@@ -133,7 +133,7 @@ function validate_float(info: FloatInfo, extra: boolean): Result[void, pcm.Audio
   return Ok(());
 }
 
-pub function floats(input: [u8], at: i64, end: i64, count: i32, info: FloatInfo, extra: boolean, expected: u32, own output: i32[]): Result[i32[], pcm.AudioError] {
+pub function floats(input: [u8], at: i64, end: i64, count: i32, info: FloatInfo, extra: bool, expected: u32, own output: i32[]): Result[i32[], pcm.AudioError] {
   validate_float(info, extra)?;
   if (count < 0 || count > output.len()) {
     return Err(pcm.Buffer);
@@ -151,7 +151,7 @@ pub function floats(input: [u8], at: i64, end: i64, count: i32, info: FloatInfo,
   return Ok(output);
 }
 
-function validate_integer(info: IntInfo, extra: boolean): Result[void, pcm.AudioError] {
+function validate_integer(info: IntInfo, extra: bool): Result[void, pcm.AudioError] {
   let combined = info.sent | info.zeros | info.ones | info.dups | info.width | info.shift;
   if (combined < 0 || combined > 31 || info.sent + info.zeros + info.ones + info.dups > 32) {
     return Err(pcm.Header);
@@ -195,7 +195,7 @@ function redundant_bits(value: u32, info: IntInfo): u32 {
   return value;
 }
 
-pub function integers(input: [u8], at: i64, end: i64, count: i32, info: IntInfo, extra: boolean, expected: u32, own output: i32[]): Result[i32[], pcm.AudioError] {
+pub function integers(input: [u8], at: i64, end: i64, count: i32, info: IntInfo, extra: bool, expected: u32, own output: i32[]): Result[i32[], pcm.AudioError] {
   validate_integer(info, extra)?;
   if (count < 0 || count > output.len()) {
     return Err(pcm.Buffer);

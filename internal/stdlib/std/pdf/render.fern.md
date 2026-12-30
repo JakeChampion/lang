@@ -22,7 +22,7 @@ An *image* is a rectangle of samples that the content paints in the unit square 
 
 A *shading* gives a colour to each point of the page. The operator `sh` paints a shading. A *pattern* is the colour of a fill, of a stroke or of text. It has a shading, or it has *tiles*: one small picture that repeats across and down.
 
-This module paints paths, text, images, shadings and patterns. It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program. It also paints the text of a Type 3 font, whose glyphs are content streams. It does not paint the text of each other font. It does not paint a shading that is a mesh: #21520 has that part.
+This module paints paths, text, images, shadings and patterns. It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program. It also paints the text of a Type 3 font, whose glyphs are content streams. It does not paint the text of each other font.
 
 ## Contracts
 
@@ -38,7 +38,11 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - A `Separation` space with the ink `None` paints nothing.
 - A colour of a `Pattern` space names a pattern. A pattern with a shading or with tiles paints in a fill, in a stroke and in text. Each other pattern paints nothing. A stencil paints nothing when the colour of the fill is a pattern.
 - A colour of each other space that the module does not read is black. That is also a space with a tint function that the module does not read.
-- `sh` paints a shading on each pixel of the clip, with the alpha of the fill. The module paints the shadings of the types 1, 2 and 3: a function of a point, a line, and two circles. A shading of each other type paints nothing.
+- `sh` paints a shading on each pixel of the clip, with the alpha of the fill. The module paints the shadings of the types 1 to 7: a function of a point, a line, two circles, and the four types of mesh. A shading of each other type paints nothing.
+- A mesh is a stream. Its dictionary gives `BitsPerCoordinate` from 1 to 32 and `BitsPerComponent` from 1 to 16. A mesh that is not a lattice gives `BitsPerFlag` from 2 to 8, and a lattice gives `VerticesPerRow` of 2 or more. `Decode` has two numbers for x, for y, and for each number of a colour. A mesh that does not agree with these rules paints nothing.
+- A mesh with a `Function` has one number for each corner, and the function has one input. A mesh with no `Function` has the numbers of a colour of its space for each corner. The space of a mesh is not `Indexed`.
+- A pixel is in a triangle of a mesh when its middle is in the triangle or on a side. A pixel is in a patch when its middle is 1/16 of a pixel or less from the patch. A later triangle or patch goes over an earlier one. The data of a mesh ends at a triangle or a patch that does not have all its numbers.
+- The module reads 262144 triangles or 65536 patches of a mesh at most.
 - The colour space of a shading is one of the spaces that the module reads for a colour, but not an `Indexed` space. Its `Function` entry is one function, or an array of 32 functions at most with one output each. A shading with other functions paints nothing.
 - A pixel has the colour of a shading at its middle. For a shading of type 2 or 3, the module first calculates the colours of a *ramp*. The ramp has one colour for each pixel of the length of the shading and two more, and 4096 colours at most. A pixel then has a colour between the two colours of the ramp that are nearest to it. The length of a shading of type 3 is the distance between its centres plus the change of its radius.
 - A point of a shading of type 3 can be on two circles of the shading. The colour is that of the later circle that has a colour. A circle has no colour when its radius is below 0, or when it is past an end that does not continue.
@@ -75,14 +79,14 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - Content that does not show changes the graphics state and the text state. Its clip applies to the content after it, and its text moves the text after it. Its text also goes into the clip in a text render mode that clips.
 - A sequence ends at its `EMC`, or at the end of its content stream. The read of a group or of a membership dictionary uses the cost that `std/pdf/read` gives for it.
 - The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. The hints of a font program have no effect.
-- A simple font with no font program that the module reads has the glyphs of a substitute font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
-- A code of such a font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A character that the substitute font does not have paints nothing.
+- A font with no font program that the module reads has the glyphs of a substitute font. That is not a Type 3 font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
+- A code of such a simple font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A code of such a composite font has the glyph of its text, when `std/pdf/font` gives one character for it. A character that the substitute font does not have paints nothing.
 - A glyph of a substitute font that is wider than the width that the font gives to its code becomes narrower, to that width. For an italic font, the glyphs of a substitute font that is not italic slant.
-- Text of each other font paints nothing, and the widths of that font still move the text after it. That is a simple font when the caller gave no substitute font, and a composite font with no font program.
-- A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
+- When the caller gave no substitute font, the text of such a font paints nothing. The widths of that font still move the text after it.
+- A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. A code with no glyph in that map has the glyph that the `post` table of the program names for it.
 - Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
 - A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. So does a simple font with a Type 1 program. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
-- A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. A composite font with a `FontFile` stream paints nothing.
+- A composite font with a font program paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. The module does not read the `FontFile` stream of a composite font.
 - A code with no glyph paints nothing, and the glyph 0 paints nothing.
 - A glyph of a Type 3 font has the name that the encoding of the font gives to its code. The `CharProcs` entry of that name is the content stream of the glyph: its *procedure*. The `FontMatrix` takes the units of a glyph to the units of the text. A font with no `FontMatrix` of six numbers has 1000 units of a glyph in one unit of the text.
 - A procedure that starts with `d1` has the colour of the text, and its colour operators do nothing. Such a procedure also does not paint an image that is not a stencil. A procedure that starts with `d0` has its own colours. In each procedure, a stroke starts with the colour of a fill. The module does not read the numbers of `d0` and `d1`: the `Widths` array of the font gives the width of a glyph.
@@ -90,7 +94,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The module paints each other procedure from its content, each time that the text shows the glyph. The content has the resources of the font. A font with no resources has those of the content that shows the text.
 - Each text render mode other than 3 paints the glyphs of a Type 3 font as their procedures give them. Such text does not change the clip at `ET`.
 - Glyph procedures, patterns of tiles and forms are 16 deep at most together. Text of a Type 3 font in a glyph of that font paints nothing, and its widths still move the text.
-- A vertical font has the usual metrics only. Each glyph moves the text down by the font size. The origin of a glyph is at the middle of its width, and 0.88 of the font size above its baseline.
+- A vertical font has the metrics of its `W2` array and of its `DW2` array. A glyph with no such metrics moves the text down by the font size. Its origin is at the middle of its width, and 0.88 of the font size above its baseline.
 - The text render modes 0, 1 and 2 fill the glyphs, stroke them, or do the two. The mode 3 paints nothing. The modes from 4 do the same, and `ET` then adds the glyphs of the text object to the clip. A text object with no such glyph does not change the clip.
 - The module *stamps* upright text that a fill paints with no alpha, when the em of the font is 64 pixels at most. It paints each glyph from a mask that it keeps. The origin of such a glyph goes to the nearest 1/8 of a pixel across and the nearest 1/4 of a pixel down.
 - A glyph with an outline more than 128 pixels from its origin has no mask. The module fills its outline.
@@ -112,7 +116,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with the filter `JPXDecode`. A JPEG file with damage also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
 - An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
-- The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
+- The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The read of a mesh also uses 1 for each number that the module keeps. The paint of a mesh also uses 8 for each triangle. The box of a triangle is its part of the rectangle of the mask. The paint uses 4 for each row of the box, and 1 for each pixel of the box. A patch uses 1 for each corner of its grid, and it uses the work of the triangles of the grid. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
@@ -199,6 +203,8 @@ import "std/vector";
 
 <<shadings>>
 
+<<meshes>>
+
 <<tiles>>
 
 <<glyph procedures>>
@@ -227,12 +233,12 @@ pub const MAX_PIXELS: i32 = 16777216;
 
 // A colour with three levels from 0 to 255. A paint with a colour whose
 // `none` is true changes no pixel.
-struct Color { r: i32, g: i32, b: i32, none: boolean }
+struct Color { r: i32, g: i32, b: i32, none: bool }
 
 // The pixels that a paint can change. `all` is true for each pixel of the
 // picture. If not, `mask` has the part of each pixel that a paint can
 // change, and a paint changes no pixel outside the mask.
-struct Clip { all: boolean, mask: vector.Mask }
+struct Clip { all: bool, mask: vector.Mask }
 
 // The clip that has each pixel of the picture.
 function no_clip(): Clip {
@@ -728,7 +734,7 @@ function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
 }
 
 @inline
-function is_device(kind: i32): boolean {
+function is_device(kind: i32): bool {
   return kind == GRAY || kind == RGB || kind == CMYK;
 }
 
@@ -897,7 +903,7 @@ struct Graphics {
   stroke_pattern: Pattern[],
   // True in the content of a cell of a pattern that has no colours of its
   // own. That content cannot change a colour.
-  fixed: boolean,
+  fixed: bool,
   fill_alpha: i32,
   stroke_alpha: i32,
   // The blend mode, as its index in `MODES`.
@@ -1122,6 +1128,8 @@ function (own t: Trace) traced(op: read.Operation): Trace {
 
 A simple font finds the glyph of a code in one of two ways. A font with the `Nonsymbolic` flag, or with the encoding `WinAnsiEncoding` or `MacRomanEncoding`, uses the character that its encoding gives to the code. Each other font uses the code directly, in the symbol map of its program first.
 
+The `post` table of a program can name each glyph. A font that uses the characters of its encoding reads those names for a code with no glyph in the map. A code with a name in the `Differences` array has the glyph of that name. Each other code has the glyph whose name is a name of its character.
+
 A code of a composite font is a character identifier. The `CIDToGIDMap` stream of the font has two bytes for the glyph of each identifier.
 
 ```fern
@@ -1148,11 +1156,10 @@ struct Procedures {
 // for. It shows the text of a font with no font program.
 struct Substitute { look: font.Look, font: truetype.Font }
 
-// A substitute font as the program of one font. The glyph `k + 1` is
-// the glyph of the code `k`: the glyph `glyphs[k]` of the substitute
-// font, with `across[k]` of its width. A point of a glyph moves across
-// by `slant` of its height.
-struct Borrowed { font: truetype.Font, glyphs: i32[], across: f64[], slant: f64 }
+// A substitute font as the program of the font `of`. The glyph
+// `(n - 1) * 65536 + k + 1` is the glyph of the code `k` of `n` bytes. A
+// point of a glyph moves across by `slant` of its height.
+struct Borrowed { font: truetype.Font, of: font.Font, slant: f64 }
 
 // The font program of a font: no program, a program that `std/truetype`
 // reads, a Type 1 program, the glyph procedures of a Type 3 font, or a
@@ -1161,11 +1168,18 @@ enum Program { Absent, Tables(truetype.Font), Type1(type1.Font), Drawn(Procedure
 
 // The outline of the glyph `g` of `b`, in the units of the substitute
 // font.
+// A glyph that is wider than the width of its code in `of` becomes
+// narrower, to that width.
 function (b: Borrowed) path(g: i32): vector.Path {
-  if (g < 1 || g > b.glyphs.len()) {
+  if (g < 1) {
     return vector.path();
   }
-  return b.font.path(b.glyphs[g - 1]).transformed(vector.Matrix { a: b.across[g - 1], b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 });
+  let code = (g - 1) % 65536;
+  let glyph = b.font.glyph(character_of(b.of, 1 + (g - 1) / 65536, code));
+  let natural = b.font.advance(glyph) as f64 / (b.font.units_per_em as f64);
+  let w = if (b.of.composite) { b.of.wide(code as i64) } else { b.of.width(code) };
+  let across = if (w > 0.0 && natural > w) { w / natural } else { 1.0 };
+  return b.font.path(glyph).transformed(vector.Matrix { a: across, b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 });
 }
 
 // The count of the units of `p` in one em, or 0 for no program. The
@@ -1230,7 +1244,7 @@ pub function fonts(): Fonts {
 
 // `f` with the substitute font `program` for the fonts of the family
 // `family`. `bold` and `italic` tell the look of `program`.
-pub function (own f: Fonts) with_substitute(family: font.Family, bold: boolean, italic: boolean, program: truetype.Font): Fonts {
+pub function (own f: Fonts) with_substitute(family: font.Family, bold: bool, italic: bool, program: truetype.Font): Fonts {
   let look = font.Look { family: family, bold: bold, italic: italic };
   return Fonts { ...f, substitutes: f.substitutes.append(Substitute { look: look, font: program }) };
 }
@@ -1267,10 +1281,14 @@ function substitute_for(all: [Substitute], l: font.Look): i32 {
   return best;
 }
 
-// The character of the code `code` of the simple font `f` for a glyph
-// of a substitute font, or 0. The encoding gives it, or else the text
-// of the code when that text is one character.
-function character_of(f: font.Font, code: i32): i32 {
+// The character of the code `code` of `n` bytes of `f` for a glyph of a
+// substitute font, or 0. The encoding of a simple font gives it, or
+// else the text of the code when that text is one character.
+function character_of(f: font.Font, n: i32, code: i32): i32 {
+  if (f.composite) {
+    let (value, before) = f.value(n, code as i64);
+    return if (before == "" && value > 0 && value != font.UNKNOWN) { value } else { 0 };
+  }
   let point = f.encoded[code];
   if (point > 0 && point != font.UNKNOWN) {
     return point;
@@ -1283,40 +1301,35 @@ function character_of(f: font.Font, code: i32): i32 {
 // substitute font that is not italic shows an italic font.
 const SLANT: f64 = 0.2;
 
-// The simple font `f` with the glyphs of the substitute font `s`.
-function borrowed_face(own f: font.Font, s: Substitute): Face {
-  let upem = s.font.units_per_em as f64;
-  let glyphs: i32[] = [];
-  let across: f64[] = [];
+// The font `f` with the glyphs of the substitute font `s`.
+function borrowed_face(f: font.Font, s: Substitute): Face {
   let codes: i32[] = [];
-  for code in 0..256 {
-    let g = s.font.glyph(character_of(f, code));
-    let natural = s.font.advance(g) as f64 / upem;
-    let w = f.width(code);
-    glyphs = glyphs.append(g);
-    across = across.append(if (w > 0.0 && natural > w) { w / natural } else { 1.0 });
-    codes = codes.append(if (g > 0) { code + 1 } else { 0 });
+  if (!f.composite) {
+    for code in 0..256 {
+      codes = codes.append(if (s.font.glyph(character_of(f, 1, code)) > 0) { code + 1 } else { 0 });
+    }
   }
   let slant = if (f.look.italic && !s.look.italic) { SLANT } else { 0.0 };
-  return Face { font: f, program: Lent(Borrowed { font: s.font, glyphs: glyphs, across: across, slant: slant }), glyphs: codes, map: [] };
+  return Face { font: f, program: Lent(Borrowed { font: s.font, of: f, slant: slant }), glyphs: codes, map: [] };
 }
 
-// The simple font `f`, which has no font program, with the glyphs of
-// one of the substitute fonts `all`. Also the cost of the search for its
-// glyphs.
+// The font `f`, which has no font program, with the glyphs of one of
+// the substitute fonts `all`. Also the cost of the search for the glyphs
+// of a simple font.
 function substituted(own f: font.Font, all: [Substitute]): (Face, i64) {
   let k = substitute_for(all, f.look);
   if (k < 0) {
     return (no_program(f), 0i64);
   }
-  return (borrowed_face(f, all[k]), GLYPHS);
+  let cost = if (f.composite) { 0i64 } else { GLYPHS };
+  return (borrowed_face(f, all[k]), cost);
 }
 
 // The object number of the stream of the font program of `descriptor`,
 // or -1: a `FontFile2` stream, or else a `FontFile3` stream, or else a
 // `FontFile` stream. The second part tells that the stream is a
 // `FontFile` stream.
-function program_number(descriptor: pdf.Object): (i32, boolean) {
+function program_number(descriptor: pdf.Object): (i32, bool) {
   if let pdf.Ref(number) = read.get(descriptor, "FontFile2") {
     return (number, false);
   }
@@ -1343,7 +1356,7 @@ function tables_of(bytes: u8[]): Program {
 
 // The program of the bytes of a font program. The bytes of a `FontFile`
 // stream are a Type 1 program.
-function parsed_program(bytes: u8[], plain: boolean): Program {
+function parsed_program(bytes: u8[], plain: bool): Program {
   if (!plain) {
     return tables_of(bytes);
   }
@@ -1372,7 +1385,7 @@ function program_of(d: read.Document, descriptor: pdf.Object): (Program, i64) {
 
 // The character maps of a font program: a Unicode map, a Macintosh map
 // and a symbol map.
-struct Maps { unicode: boolean, mac: boolean, symbol: boolean }
+struct Maps { unicode: bool, mac: bool, symbol: bool }
 
 // The glyph of the code `code` in the symbol map of `p`, or 0. The codes
 // of such a map start at F000, at F100, at F200 or at 0.
@@ -1417,13 +1430,32 @@ function coded_glyph(p: truetype.Font, maps: Maps, code: i32): i32 {
 
 // The glyph of each code of the simple font `f` in its program `p`.
 // `named` tells if the font uses the characters of its encoding.
-function glyphs_of(p: truetype.Font, f: font.Font, named: boolean): i32[] {
+function glyphs_of(p: truetype.Font, f: font.Font, named: bool): i32[] {
   let maps = Maps { unicode: p.cmap >= 0, mac: p.has_map(1, 0), symbol: p.has_map(3, 0) };
   let out: i32[] = [];
   for code in 0..256 {
     out = out.append(if (named) { named_glyph(p, maps, code, f.encoded[code]) } else { coded_glyph(p, maps, code) });
   }
-  return out;
+  return if (named) { with_post_names(out, p.glyph_names(), f) } else { out };
+}
+
+// `glyphs` with a glyph for each code of the simple font `f` that has
+// none. `each` has the name of each glyph in the `post` table of the
+// program. A code with a name in the `Differences` array of the font
+// gets the glyph of that name. Each other code gets the glyph with a
+// name for its character.
+function with_post_names(own glyphs: i32[], each: [string], f: font.Font): i32[] {
+  if (each.len() == 0) {
+    return glyphs;
+  }
+  let named = named_of(each);
+  for code in 0..256 {
+    if (glyphs[code] == 0) {
+      let g = if (f.names[code] != "") { named.glyph(f.names[code]) } else { named.points.get(f.encoded[code]).unwrap_or(0) };
+      glyphs = glyphs.with(code, g);
+    }
+  }
+  return glyphs;
 }
 
 // The glyphs of a font program by their names, and by the code points
@@ -1518,7 +1550,7 @@ function cid_map(p: truetype.Font): u8[] {
 
 // Whether the simple font `dict` uses the characters of its encoding to
 // find its glyphs, and the cost of the read.
-function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (boolean, i64) {
+function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (bool, i64) {
   let (flags, first) = d.get_with_cost(descriptor, "Flags");
   let (encoding, second) = d.get_with_cost(dict, "Encoding");
   let name = read.name_of(encoding);
@@ -1541,12 +1573,13 @@ function map_of(d: read.Document, below: pdf.Object): (u8[], i64) {
 
 // The composite font `f` of the dictionary `dict` with its program, and
 // `budget` less the cost of the read.
-function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget: i64): (Face, i64) {
+function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, all: [Substitute], budget: i64): (Face, i64) {
   let (below, first) = font.below_of(d, dict);
   let (descriptor, second) = d.get_with_cost(below, "FontDescriptor");
   let (program, third) = program_of(d, descriptor);
   let Tables(p) = program else {
-    return (no_program(f), budget - first - second - third);
+    let (face, fourth) = substituted(f, all);
+    return (face, budget - first - second - third - fourth);
   };
   if (p.cff_is_cid()) {
     return (Face { font: f, program: program, glyphs: [], map: cid_map(p) }, budget - first - second - third);
@@ -1585,14 +1618,14 @@ function drawn_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget
 
 // The font of the dictionary `dict`, and `budget` less the cost of the
 // read. A font that the budget does not have has no program. `all` has
-// the substitute fonts for a simple font with no font program.
+// the substitute fonts for a font with no font program.
 function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: i64): (Face, i64) {
   let (f, left) = font.font_of(d, dict, budget);
   if (left < 0i64) {
     return (no_program(f), left);
   }
   if (f.composite) {
-    return composite_face(d, dict, f, left);
+    return composite_face(d, dict, f, all, left);
   }
   if (read.name_of(read.get(dict, "Subtype")) == "Type3") {
     return drawn_face(d, dict, f, left);
@@ -1616,14 +1649,18 @@ function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: 
   return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - first - second - third - GLYPHS);
 }
 
-// The glyph of the code `code` in `c`, or 0 for a code with no glyph.
-function (c: Face) glyph(code: i64): i32 {
+// The glyph of the code `code` of `n` bytes in `c`, or 0 for a code with
+// no glyph.
+function (c: Face) glyph(n: i32, code: i64): i32 {
   if (code < 0i64 || code > 65535i64) {
     return 0;
   }
   let k = code as i32;
   if (!c.font.composite) {
     return if (k < c.glyphs.len()) { c.glyphs[k] } else { 0 };
+  }
+  if let Lent(b) = c.program {
+    return if (b.font.glyph(character_of(c.font, n, k)) > 0) { (n - 1) * 65536 + k + 1 } else { 0 };
   }
   if (!c.font.identity) {
     return 0;
@@ -1982,11 +2019,11 @@ function fill_of(name: string): i32 {
   return if (name == "f*" || name == "B*" || name == "b*") { 2 } else { 0 };
 }
 
-function strokes(name: string): boolean {
+function strokes(name: string): bool {
   return name == "S" || name == "s" || name == "B" || name == "B*" || name == "b" || name == "b*";
 }
 
-function closes(name: string): boolean {
+function closes(name: string): bool {
   return name == "s" || name == "b" || name == "b*";
 }
 
@@ -2050,7 +2087,7 @@ function (m: Mark) with(left: i32, top: i32, width: i32, height: i32): Mark {
 
 // True when `m` has each pixel of the rectangle of `width` by `height`
 // pixels at (left, top).
-function (m: Mark) has(left: i32, top: i32, width: i32, height: i32): boolean {
+function (m: Mark) has(left: i32, top: i32, width: i32, height: i32): bool {
   return left >= m.left && top >= m.top && left + width <= m.right && top + height <= m.bottom;
 }
 
@@ -2281,7 +2318,7 @@ function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode:
 // the colour below the group, for a mask of the luminosity. `table` has
 // the value of the mask for each level of the alpha or of the
 // luminosity.
-struct Soft { luminosity: boolean, back: Color, table: u8[] }
+struct Soft { luminosity: bool, back: Color, table: u8[] }
 
 // The value of `s` for the pixel at `i` of the layer `layer`.
 function (s: Soft) at(layer: [u8], i: i32): u8 {
@@ -2459,7 +2496,7 @@ function (own r: Run) placed(op: read.Operation): Run {
 // true when the module paints each glyph from the masks of a strike.
 // `within` is the rectangle of `clip`, and `matrix` takes the units of
 // the content to pixels.
-struct Ink { stamps: boolean, w: i32, within: vector.Region, clip: Clip, color: Color, matrix: vector.Matrix }
+struct Ink { stamps: bool, w: i32, within: vector.Region, clip: Clip, color: Color, matrix: vector.Matrix }
 
 // The glyphs of the strings of one operator: the text matrix after the
 // last glyph, and the part of the budget that they use. `path` has the
@@ -2469,25 +2506,21 @@ struct Ink { stamps: boolean, w: i32, within: vector.Region, clip: Clip, color: 
 // stamps changed.
 struct Shown { path: vector.Path, text: vector.Matrix, cost: i64, out: u8[], strike: Strike, mark: Mark }
 
-// The part of an em from the origin of a glyph of a vertical font down to
-// its baseline.
-const ABOVE: f64 = 0.88;
+// The metrics of a glyph of a font that is not vertical.
+const FLAT: font.Vertical = font.Vertical { fall: 0.0, x: 0.0, y: 0.0 };
 
-// The matrix from the units of the program of `c` to the units of the
-// text, for a glyph with the width `w`.
-function shape_of(c: Face, t: Style, upem: i32, w: f64): vector.Matrix {
+// The matrix from the units of a program to the units of the text, for a
+// glyph with the metrics `v`.
+function shape_of(t: Style, upem: i32, v: font.Vertical): vector.Matrix {
   let unit = 1.0 / (upem as f64);
-  if (c.font.vertical) {
-    return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -0.5 * w * t.size * t.scale, f: t.rise - ABOVE * t.size };
-  }
-  return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: 0.0, f: t.rise };
+  return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -v.x * t.size * t.scale, f: t.rise - v.y * t.size };
 }
 
-// The move of the text after a glyph with the width `w`. `word` is the
-// word spacing for that glyph.
-function advance_of(c: Face, t: Style, w: f64, word: f64): vector.Matrix {
+// The move of the text after a glyph with the width `w` and the metrics
+// `v`. `word` is the word spacing for that glyph.
+function advance_of(c: Face, t: Style, w: f64, v: font.Vertical, word: f64): vector.Matrix {
   if (c.font.vertical) {
-    return vector.translation(0.0, t.spacing + word - t.size);
+    return vector.translation(0.0, v.fall * t.size + t.spacing + word);
   }
   return vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0);
 }
@@ -2548,15 +2581,16 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
 // mask. `most` is the budget of the string.
 function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64, most: i64): Shown {
   let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
-  let g = c.glyph(code);
+  let v = if (c.font.vertical) { c.font.tall(code) } else { FLAT };
+  let g = c.glyph(n, code);
   let upem = c.program.units();
   if (upem > 0 && g > 0 && t.mode != 3) {
-    let shape = shape_of(c, t, upem, w).then(s.text);
+    let shape = shape_of(t, upem, v).then(s.text);
     s = if (ink.stamps) { s.with_stamp(c.program, g, shape.then(ink.matrix), ink, most) } else { s.with_outline(c.program, g, shape) };
   }
   let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
   let Shown { path, text, cost, out, strike, mark } = s;
-  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark };
+  return Shown { path: path, text: advance_of(c, t, w, v, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark };
 }
 
 // `s` after the string `b` in the font `c`. The string stops when its
@@ -2621,7 +2655,7 @@ function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
   if (upem == 0 || t.mode != 0 || r.g.fill.none || r.g.fill_alpha != 255) {
     return (ink, none, -1);
   }
-  let m = shape_of(c, t, upem, 0.0).then(r.text).then(r.g.matrix);
+  let m = shape_of(t, upem, FLAT).then(r.text).then(r.g.matrix);
   let em = upem as f64;
   if (m.b == 0.0 && m.c == 0.0 && m.a.abs() * em <= LARGEST && m.d.abs() * em <= LARGEST) {
     return (Ink { ...ink, stamps: true }, strike(t.face, m.a, m.d), strike_at(r.known.strikes, t.face, m.a, m.d));
@@ -2707,7 +2741,7 @@ const MOVES: string[] = ["Td", "TD", "Tm", "T*"];
 const STYLES: string[] = ["Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
 
 // Whether `name` is an operator of text.
-function is_text(name: string): boolean {
+function is_text(name: string): bool {
   return SHOWS.contains(name) || MOVES.contains(name) || STYLES.contains(name) || name == "BT" || name == "ET" || name == "Tf";
 }
 
@@ -2759,7 +2793,7 @@ function no_samples(): Samples {
 
 // What the dictionary of an image gives. `parts` is the count of the
 // numbers of a sample, and `key` has the ranges of a colour key mask.
-struct Header { width: i32, height: i32, bits: i32, stencil: boolean, space: Space, parts: i32, decode: f64[], key: f64[] }
+struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[] }
 
 // The count of the numbers of a colour in the space `s`, or 0.
 function parts_of(s: Space): i32 {
@@ -2775,7 +2809,7 @@ function parts_of(s: Space): i32 {
   return if (is_device(s.kind)) { s.kind } else { 0 };
 }
 
-function is_true(o: pdf.Object): boolean {
+function is_true(o: pdf.Object): bool {
   if let pdf.Bool(b) = o {
     return b;
   }
@@ -2833,7 +2867,7 @@ function (h: Header) work(): i64 {
 }
 
 // Whether the module reads the samples of an image with the header `h`.
-function (h: Header) is_read(): boolean {
+function (h: Header) is_read(): bool {
   let bits = h.bits;
   if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16) {
     return false;
@@ -3120,7 +3154,7 @@ function stencil_alpha(h: Header, b: [u8]): u8[] {
 
 // Whether each part of the sample `x` of the row at `row` is in its range
 // of the colour key of `h`.
-function is_keyed(h: Header, b: [u8], row: i32, x: i32): boolean {
+function is_keyed(h: Header, b: [u8], row: i32, x: i32): bool {
   let scale = if (h.bits == 16) { 256.0 } else { 1.0 };
   for k in 0..h.parts {
     let v = part_at(b, row, h.parts * x + k, h.bits) as f64;
@@ -3687,7 +3721,7 @@ function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object
 
 ### Shadings
 
-A *shading* gives a colour to each point of a plane. The module paints three types. A shading of type 1 has a function of the two coordinates of a point. A shading of type 2 changes its colour along a line between two points. A shading of type 3 changes its colour between two circles.
+A *shading* gives a colour to each point of a plane. This section has three types, and the section "Meshes" has the other four. A shading of type 1 has a function of the two coordinates of a point. A shading of type 2 changes its colour along a line between two points. A shading of type 3 changes its colour between two circles.
 
 For the types 2 and 3, the module makes a *ramp* before the paint: the colours for some values of the parameter, at equal steps. A pixel then has a colour between the two colours of the ramp that are nearest to its parameter. The ramp has one colour for each pixel of the length of the shading and two more, and `RAMP` colours at most. For type 1, the module calculates the function for each pixel.
 
@@ -3725,8 +3759,8 @@ struct Source {
   inner: vector.Matrix,
   outer: vector.Matrix,
   // Whether the colour of each end continues past that end.
-  before: boolean,
-  after: boolean,
+  before: bool,
+  after: bool,
   // No number, or the four numbers of the box of the shading.
   box: f64[],
   space: Space,
@@ -3742,7 +3776,7 @@ struct Source {
 
 // A shading that the content named `name`, and its last ramp. `pattern`
 // is true for the name of a pattern.
-struct Kept { pattern: boolean, name: string, source: Source, ramp: u8[] }
+struct Kept { pattern: bool, name: string, source: Source, ramp: u8[] }
 
 // A shading for a paint. The parts with no comment are those of its
 // source.
@@ -3756,8 +3790,8 @@ struct Shade {
   // The numbers of the source. But a line has the parameter at the pixel
   // (0, 0), then its change for one pixel across and for one pixel down.
   numbers: f64[],
-  before: boolean,
-  after: boolean,
+  before: bool,
+  after: bool,
   // 3 bytes for each colour of a line or of two circles, and the index
   // of the last colour. The ramp has that colour two times.
   ramp: u8[],
@@ -3767,6 +3801,8 @@ struct Shade {
   box: f64[],
   ground: Color,
   work: i64,
+  // The colours of a mesh for the pixels of the paint.
+  field: Field,
 }
 
 // The numbers of a colour from the functions `fs` for the inputs `x`.
@@ -3823,7 +3859,7 @@ function functions_of(d: read.Document, o: pdf.Object, inputs: i32, outputs: i32
 }
 
 // The two flags of the `Extend` array `o`, and the cost of the read.
-function flags_of(d: read.Document, o: pdf.Object): (boolean, boolean, i64) {
+function flags_of(d: read.Document, o: pdf.Object): (bool, bool, i64) {
   let (value, cost) = d.resolved_with_cost(o);
   let flags = [false, false];
   if let pdf.List(items) = value {
@@ -3854,19 +3890,28 @@ function numbers_for(kind: i32, c: f64[]): f64[] {
 // the inputs of the functions at the two ends.
 struct Dye { space: Space, functions: func.Function[], ground: Color, from: f64, to: f64 }
 
+// True for the object `o` of a key that a dictionary does not have.
+function is_null(o: pdf.Object): bool {
+  if let pdf.Null = o {
+    return true;
+  }
+  return false;
+}
+
 // The colours of a shading of the type `kind` from its dictionary `o`,
-// and the cost of the read. `pattern` is true for the shading of a
-// pattern, which can have a background. `budget` is the most that the
-// read can use. The result is empty for colours that the module does not
-// read.
-function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: boolean, budget: i64): (Dye[], i64) {
+// and the cost of the read. A mesh can have no function. `pattern` is
+// true for the shading of a pattern, which can have a background.
+// `budget` is the most that the read can use. The result is empty for
+// colours that the module does not read.
+function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budget: i64): (Dye[], i64) {
   let (s, first) = space_in(d, read.get(o, "ColorSpace"), 0);
   let need = parts_of(s);
   if (need == 0 || s.kind == INDEXED) {
     return ([], first);
   }
-  let (fs, left) = functions_of(d, read.get(o, "Function"), if (kind == PLANE) { 2 } else { 1 }, need, budget - first);
-  if (fs.len() == 0) {
+  let wanted = kind < TRIANGLES || !is_null(read.get(o, "Function"));
+  let (fs, left) = if (wanted) { functions_of(d, read.get(o, "Function"), if (kind == PLANE) { 2 } else { 1 }, need, budget - first) } else { ([], budget - first) };
+  if (fs.len() == 0 && wanted) {
     return ([], budget - left);
   }
   let (back, second) = numbers_of(d, read.get(o, "Background"));
@@ -3877,14 +3922,19 @@ function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: boolean, bu
 }
 
 // The source of the shading of the dictionary `o`, and the cost of the
-// read. `outer` is the matrix of its pattern. `pattern` and `budget` are
-// as in `dye_in`. The result is empty for a shading that the module does
-// not paint.
-function source_in(d: read.Document, o: pdf.Object, pattern: boolean, outer: vector.Matrix, budget: i64): (Source[], i64) {
+// read. `at` is the number of the object of the shading, or -1. `outer`
+// is the matrix of its pattern. `pattern` and `budget` are as in
+// `dye_in`. The result is empty for a shading that the module does not
+// paint.
+function source_in(d: read.Document, at: i32, o: pdf.Object, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
   let (number, first) = d.get_with_cost(o, "ShadingType");
   let kind = read.int_of(number, 0);
-  if (kind < PLANE || kind > RADIAL) {
+  if (kind < PLANE || kind > TENSOR) {
     return ([], first);
+  }
+  if (kind >= TRIANGLES) {
+    let (found, more) = mesh_source(d, at, o, kind, pattern, outer, budget - first);
+    return (found, first + more);
   }
   let (c, second) = numbers_of(d, read.get(o, if (kind == PLANE) { "Domain" } else { "Coords" }));
   let (six, third) = numbers_of(d, read.get(o, "Matrix"));
@@ -3930,15 +3980,19 @@ function pattern_source(d: read.Document, patterns: pdf.Object, name: string, bu
   }
   let (six, third) = numbers_of(d, read.get(dict, "Matrix"));
   let (shading, fourth) = d.get_with_cost(dict, "Shading");
-  let (found, fifth) = source_in(d, shading, true, matrix_of(six), budget - cost - third - fourth);
+  let (found, fifth) = source_in(d, number_of(read.get(dict, "Shading")), shading, true, matrix_of(six), budget - cost - third - fourth);
   return (found, cost + third + fourth + fifth);
 }
 
 // The count of the colours of the ramp of `s`, when `to` takes the space
-// of the shading to pixels. A plane has no ramp.
+// of the shading to pixels. A plane has no ramp, and a mesh has a ramp
+// only for its function.
 function colours_for(s: Source, to: vector.Matrix): i32 {
   if (s.kind == PLANE) {
     return 0;
+  }
+  if (s.kind >= TRIANGLES) {
+    return if (s.functions.len() > 0) { MESH_RAMP } else { 0 };
   }
   let c = s.numbers;
   let (dx, dy) = if (s.kind == AXIAL) { (c[2] - c[0], c[3] - c[1]) } else { (c[3] - c[0], c[4] - c[1]) };
@@ -4003,6 +4057,7 @@ function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
     box: s.box,
     ground: s.ground,
     work: if (s.kind == PLANE) { s.work } else { 0i64 },
+    field: no_field(),
   };
   return [shade];
 }
@@ -4087,8 +4142,37 @@ function (s: Shade) color_at(x: i32, y: i32): Color {
   return color_in(s.space, values_of(s.functions, [u, v]));
 }
 
+// As `shaded_pixels`, for a mesh, which paints from its field. When the
+// field has the box of `m`, a pixel that the mask has fully gets the
+// bytes of the field directly.
+function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
+  let f = s.field;
+  let px = f.pixels;
+  let direct = alpha == 255 && clip.all && f.width == m.width && f.height == m.height && f.left == m.left && f.top == m.top;
+  for row in 0..m.height {
+    let y = m.top + row;
+    for col in 0..m.width {
+      let k = row * m.width + col;
+      let cover = m.coverage[k] as i32;
+      if (direct && cover == 255 && px[4 * k + 3] != 0u8) {
+        let to = 4 * (y * w + m.left + col);
+        out = out.with(to, px[4 * k]).with(to + 1, px[4 * k + 1]).with(to + 2, px[4 * k + 2]).with(to + 3, 255u8);
+        continue;
+      }
+      if (cover != 0) {
+        let c = s.field.color_at(m.left + col, y, s.ground);
+        if (!c.none) {
+          out = sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // `out` with the shading `s` over the pixels of the mask `m`, which is
-// in the rectangle of `clip`. The picture has `w` pixels in a row.
+// in the rectangle of `clip`. The picture has `w` pixels in a row. The
+// shading is not a mesh.
 function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
   for row in 0..m.height {
     let y = m.top + row;
@@ -4107,7 +4191,7 @@ function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
 
 // The mask `m` with only its part in the mask `box`, or with only its
 // part outside `box` when `inside` is false.
-function boxed(m: vector.Mask, box: vector.Mask, inside: boolean): vector.Mask {
+function boxed(m: vector.Mask, box: vector.Mask, inside: bool): vector.Mask {
   let out = __alloc_u8(m.width * m.height);
   for row in 0..m.height {
     let y = m.top + row - box.top;
@@ -4125,8 +4209,9 @@ function boxed(m: vector.Mask, box: vector.Mask, inside: boolean): vector.Mask {
 // shading paints only in its box, and its background paints the other
 // pixels of the mask.
 function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
+  let mesh = s.kind >= TRIANGLES;
   if (s.box.len() == 0) {
-    return shaded_pixels(out, w, m, clip, s, alpha);
+    return if (mesh) { field_pixels(out, w, m, clip, s, alpha) } else { shaded_pixels(out, w, m, clip, s, alpha) };
   }
   let b = s.box;
   let path = vector.path().rect(b[0], b[1], b[2] - b[0], b[3] - b[1]).transformed(s.to);
@@ -4134,7 +4219,8 @@ function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
   if (!s.ground.none) {
     out = painted(out, w, boxed(m, box, false), clip, s.ground, alpha);
   }
-  return shaded_pixels(out, w, boxed(m, box, true), clip, s, alpha);
+  let inside = boxed(m, box, true);
+  return if (mesh) { field_pixels(out, w, inside, clip, s, alpha) } else { shaded_pixels(out, w, inside, clip, s, alpha) };
 }
 
 // `r` after a paint of the shading `s` over the mask `m` with the alpha
@@ -4142,18 +4228,23 @@ function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
 function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
   let area = m.width as i64 * (m.height as i64);
   let each = if (s.kind == AXIAL) { ALONG } else { AROUND };
-  let cost = cost_of(m) * each * (if (s.box.len() == 0) { 1i64 } else { 2i64 }) + s.work * area;
+  let plain = cost_of(m) * each * (if (s.box.len() == 0) { 1i64 } else { 2i64 }) + s.work * area;
+  if (plain > r.budget) {
+    return Run { ...r, budget: r.budget - plain };
+  }
+  let (ready, more) = if (s.kind >= TRIANGLES) { s.with_field(m, r.budget - plain) } else { (s, 0i64) };
+  let cost = plain + more;
   if (cost > r.budget) {
     return Run { ...r, budget: r.budget - cost };
   }
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let next = shaded_in_box(out, w, m, g.clip, s, alpha);
+  let next = shaded_in_box(out, w, m, g.clip, ready, alpha);
   return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
 // The index in `kept` of the shading that the content named `name`, or
 // -1.
-function kept_at(kept: [Kept], pattern: boolean, name: string): i32 {
+function kept_at(kept: [Kept], pattern: bool, name: string): i32 {
   for k in 0..kept.len() {
     if (kept[k].pattern == pattern && kept[k].name == name) {
       return k;
@@ -4177,7 +4268,7 @@ function keeping(kept: Kept[], at: i32, k: Kept): Kept[] {
 
 // The source of the shading that the content of `r` names `name`. Also
 // its index in the shadings that the scope keeps, or -1, and the cost.
-function (r: Run) source_of(d: read.Document, pattern: boolean, name: string): (Source[], i32, i64) {
+function (r: Run) source_of(d: read.Document, pattern: bool, name: string): (Source[], i32, i64) {
   let at = kept_at(r.scope.kept, pattern, name);
   if (at >= 0) {
     return ([r.scope.kept[at].source], at, 1i64);
@@ -4188,7 +4279,7 @@ function (r: Run) source_of(d: read.Document, pattern: boolean, name: string): (
   }
   let (dict, first) = d.get_with_cost(r.scope.shadings, name);
   let cost = first + read.entry_count(r.scope.shadings);
-  let (found, second) = source_in(d, dict, false, vector.identity(), r.budget - cost);
+  let (found, second) = source_in(d, number_of(read.get(r.scope.shadings, name)), dict, false, vector.identity(), r.budget - cost);
   return (found, -1, cost + second);
 }
 
@@ -4196,7 +4287,7 @@ function (r: Run) source_of(d: read.Document, pattern: boolean, name: string): (
 // the matrix of `r`. A pattern has its own matrix from the start of the
 // content. The result has no shading when the module does not paint the
 // shading, or when its ramp needs more than the budget.
-function (own r: Run) with_shade(d: read.Document, pattern: boolean, name: string): (Run, Shade[]) {
+function (own r: Run) with_shade(d: read.Document, pattern: bool, name: string): (Run, Shade[]) {
   let (sources, at, cost) = r.source_of(d, pattern, name);
   let spent = Run { ...r, budget: r.budget - cost };
   if (sources.len() == 0 || spent.budget < 0i64) {
@@ -4206,7 +4297,7 @@ function (own r: Run) with_shade(d: read.Document, pattern: boolean, name: strin
   let to = if (pattern) { s.outer.then(spent.scope.base) } else { spent.g.matrix };
   let n = colours_for(s, to);
   let old: u8[] = if (at >= 0) { spent.scope.kept[at].ramp } else { [] };
-  let fresh = s.kind != PLANE && old.len() != 3 * n + 3;
+  let fresh = n > 0 && old.len() != 3 * n + 3;
   let work = if (fresh) { s.work * (n as i64) } else { 0i64 };
   if (work > spent.budget) {
     return (Run { ...spent, budget: spent.budget - work }, []);
@@ -4236,7 +4327,7 @@ function (own r: Run) with_shading(d: read.Document, name: string): Run {
 // `r` with the pattern that the content names `name` as the colour of a
 // fill, or of a stroke when `stroke` is true. `n` has the numbers of the
 // colour for a pattern that has no colours of its own.
-function (own r: Run) patterned(d: read.Document, stroke: boolean, name: string, n: f64[]): Run {
+function (own r: Run) patterned(d: read.Document, stroke: bool, name: string, n: f64[]): Run {
   let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
   let g = r.g.colored(stroke, s, Color { r: 0, g: 0, b: 0, none: true });
   let plain = Run { ...r, g: g };
@@ -4247,6 +4338,730 @@ function (own r: Run) patterned(d: read.Document, stroke: boolean, name: string,
   let (spent, found) = plain.with_named(d, name, ink);
   let next = if (stroke) { Graphics { ...spent.g, stroke_pattern: found } } else { Graphics { ...spent.g, fill_pattern: found } };
   return Run { ...spent, g: next };
+}
+```
+
+### Meshes
+
+A *mesh* is a shading of the types 4 to 7. The types 4 and 5 have triangles, and each corner of a triangle has a colour. The types 6 and 7 have *patches*. A patch is a surface with four curved sides, and each of its four corners has a colour.
+
+The data of a mesh is a stream of numbers with a fixed count of bits for each number. The module reads the data one time, and it keeps triangles and patches only. A lattice of type 5 becomes triangles. A patch of type 6 has 12 points on its sides. The module calculates its four inner points, so it becomes a patch of type 7.
+
+For a paint, the module makes a *field*: the colour of the mesh for each pixel of the mask of the paint. It paints each triangle into the field, and a later triangle goes over an earlier one. A pixel is in a triangle when its middle is in the triangle. Each number of a colour changes evenly across a triangle. Thus the module calculates its value at the first pixel of a row and its step for one pixel.
+
+The module divides a patch into a grid of parts with four corners, and it paints each part as two triangles. The count of the parts along a side comes from the shape of the patch in pixels and from its colours. A patch with straight sides and an even change of colour is one part. A patch with a larger bend or twist has more parts. Thus a point of the grid is 1/4 of a pixel or less from its place on the patch. A side of the grid is 1/32 of a pixel or less from the curve of the side.
+
+Two patches with a common side can have different counts of parts, and then they have different lines for that side. The two lines can have the middle of a pixel between them. Thus a triangle of a patch also has the pixels that are 1/16 of a pixel or less from it.
+
+A mesh with a function has one number for each corner, and the function gives the colour of each number. The module makes a ramp of `MESH_RAMP` colours of the function. The number of a pixel is between the numbers of the corners of its triangle, and the ramp gives the colour. A mesh with no function has a colour for each corner. The module changes each such colour to its three levels, and the levels of a pixel are between the levels of the corners.
+
+```fern
+<<meshes>>=
+// The types of shading that are a mesh: triangles, a lattice of
+// triangles, and patches with 12 or with 16 points. The module keeps a
+// lattice as triangles, and each patch with 16 points.
+const TRIANGLES: i32 = 4;
+
+const LATTICE: i32 = 5;
+
+const COONS: i32 = 6;
+
+const TENSOR: i32 = 7;
+
+// The most triangles and the most patches that the module reads from one
+// mesh.
+const MOST_FACES: i32 = 262144;
+
+const MOST_PATCHES: i32 = 65536;
+
+// The count of the colours of the ramp of a mesh with a function.
+const MESH_RAMP: i32 = 1024;
+
+// The count of the numbers of a corner: x, y, and three numbers of its
+// colour. A mesh with a function has the input of the function as the
+// first of the three, from 0 to 1. Each other mesh has three levels from
+// 0 to 255.
+const CORNER: i32 = 5;
+
+// The count of the numbers of a patch: the 16 points in the sequence of
+// the data, and then three numbers for the colour of each of the four
+// corners.
+const PATCH: i32 = 44;
+
+// For each point of a patch in rows, its index in the sequence of the
+// data.
+const ROWS: i32[] = [0, 1, 2, 3, 11, 12, 13, 4, 10, 15, 14, 5, 9, 8, 7, 6];
+
+// For each inner point of a patch with 12 points, the indexes of the
+// points of its sides that give it. The factors of those points are -4,
+// 6, 6, -2, -2, 3, 3 and -1, and the sum is 9 times the inner point.
+const INNER: i32[] = [0, 1, 11, 3, 9, 8, 4, 6, 3, 2, 4, 0, 6, 7, 11, 9, 6, 7, 5, 9, 3, 2, 10, 0, 9, 8, 10, 6, 0, 1, 5, 3];
+
+const FACTORS: f64[] = [-4.0, 6.0, 6.0, -2.0, -2.0, 3.0, 3.0, -1.0];
+
+// The most parts along one side of the grid of a patch.
+const FINEST: i32 = 128;
+
+// How the data of a mesh has its numbers.
+struct Layout {
+  // The count of the bits of a flag, of a coordinate, and of a number of
+  // a colour. A lattice has no flag.
+  flag: i32,
+  place: i32,
+  level: i32,
+  // The count of the numbers of a colour in the data.
+  parts: i32,
+  // The least and the largest value of x, of y, and of each number of a
+  // colour.
+  decode: f64[],
+  // The space of the colours. A mesh with a function has no space here.
+  spaces: Space[],
+}
+
+// The number of the `n` bits of `b` from the bit `at`. `n` is from 0 to
+// 32.
+function bits_at(b: [u8], at: i64, n: i32): i64 {
+  let v = 0i64;
+  let k = at;
+  let end = at + n as i64;
+  while (k < end) {
+    let free = 8i64 - (k & 7i64);
+    let take = if (end - k < free) { end - k } else { free };
+    let low = b[(k >> 3i64) as i32] as i64 >> free - take;
+    v = v << take | low & (1i64 << take) - 1i64;
+    k += take;
+  }
+  return v;
+}
+
+// The `n` bits of `b` from the bit `at`, as a part from 0 to 1 of the
+// largest number of `n` bits.
+function share_at(b: [u8], at: i64, n: i32): f64 {
+  return bits_at(b, at, n) as f64 / (((1i64 << n as i64) - 1i64) as f64);
+}
+
+// The count of the bits of a point, and of a colour.
+function (l: Layout) point_bits(): i64 {
+  return 2i64 * (l.place as i64);
+}
+
+function (l: Layout) colour_bits(): i64 {
+  return l.parts as i64 * (l.level as i64);
+}
+
+// `out` and then the point at the bit `at` of `b`.
+function (l: Layout) with_point(own out: f64[], b: [u8], at: i64): f64[] {
+  let d = l.decode;
+  let x = d[0] + share_at(b, at, l.place) * (d[1] - d[0]);
+  return out.append(x).append(d[2] + share_at(b, at + l.place as i64, l.place) * (d[3] - d[2]));
+}
+
+// `out` and then the three numbers of the colour at the bit `at` of `b`.
+function (l: Layout) with_colour(own out: f64[], b: [u8], at: i64): f64[] {
+  if (l.spaces.len() == 0) {
+    return out.append(share_at(b, at, l.level)).append(0.0).append(0.0);
+  }
+  let n: f64[] = [];
+  for k in 0..l.parts {
+    let least = l.decode[4 + 2 * k];
+    n = n.append(least + share_at(b, at + k as i64 * (l.level as i64), l.level) * (l.decode[5 + 2 * k] - least));
+  }
+  let c = color_in(l.spaces[0], n);
+  return out.append(c.r as f64).append(c.g as f64).append(c.b as f64);
+}
+
+// `out` and then the corner at the bit `at` of `b`.
+function (l: Layout) with_corner(own out: f64[], b: [u8], at: i64): f64[] {
+  return l.with_colour(l.with_point(out, b, at), b, at + l.point_bits());
+}
+
+// The triangles of the data `b` of a mesh of type 4: three corners each.
+// Each corner has a flag. The flag 0 starts a triangle of three new
+// corners. The flag 1 makes a triangle of the last two corners of the
+// triangle before and the new corner. Each other flag makes a triangle
+// of the first and the last corner of the triangle before and the new
+// corner.
+function (l: Layout) faces(b: [u8]): f64[] {
+  let size = ((l.flag as i64 + l.point_bits() + l.colour_bits() + 7i64) / 8i64) as i32;
+  let out: f64[] = [];
+  let recent: f64[] = [];
+  let wait = 0;
+  for k in 0..b.len() / size {
+    if (out.len() >= MOST_FACES * 3 * CORNER) {
+      break;
+    }
+    let at = k as i64 * (size as i64) * 8i64;
+    let flag = bits_at(b, at, l.flag);
+    let from = at + l.flag as i64;
+    if (wait > 0) {
+      recent = l.with_corner(recent, b, from);
+      wait -= 1;
+      out = if (wait == 0) { out.concat(recent) } else { out };
+    } else if (flag == 0i64 || recent.len() < 3 * CORNER) {
+      let fresh: f64[] = [];
+      recent = l.with_corner(fresh, b, from);
+      wait = 2;
+    } else {
+      let first = if (flag == 1i64) { CORNER } else { 0 };
+      let next: f64[] = [];
+      recent = l.with_corner(next.concat(recent[first:first + CORNER]).concat(recent[2 * CORNER:3 * CORNER]), b, from);
+      out = out.concat(recent);
+    }
+  }
+  return out;
+}
+
+// The triangles of the data `b` of a mesh of type 5, whose corners are
+// in rows of `per` corners. Each four corners of two rows make two
+// triangles.
+function (l: Layout) lattice(b: [u8], per: i32): f64[] {
+  let size = ((l.point_bits() + l.colour_bits() + 7i64) / 8i64) as i32;
+  let rows = (b.len() / size / per).min(MOST_FACES / per + 2);
+  let all: f64[] = [];
+  for k in 0..rows * per {
+    all = l.with_corner(all, b, k as i64 * (size as i64) * 8i64);
+  }
+  let out: f64[] = [];
+  for row in 0..rows - 1 {
+    for col in 0..per - 1 {
+      if (out.len() >= MOST_FACES * 3 * CORNER) {
+        return out;
+      }
+      let a = CORNER * (row * per + col);
+      let c = a + CORNER * per;
+      out = out.concat(all[a:a + 2 * CORNER]).concat(all[c:c + CORNER]);
+      out = out.concat(all[a + CORNER:a + 2 * CORNER]).concat(all[c + CORNER:c + 2 * CORNER]).concat(all[c:c + CORNER]);
+    }
+  }
+  return out;
+}
+
+// The four inner points of the patch whose sides have the 12 points
+// `p`.
+function inner_of(p: [f64]): f64[] {
+  let out: f64[] = [];
+  for k in 0..4 {
+    let (x, y) = (0.0, 0.0);
+    for j in 0..8 {
+      let at = 2 * INNER[8 * k + j];
+      x += FACTORS[j] * p[at];
+      y += FACTORS[j] * p[at + 1];
+    }
+    out = out.append(x / 9.0).append(y / 9.0);
+  }
+  return out;
+}
+
+// The first four points of a patch with the flag `flag` from 1 to 3,
+// and the colours of its first two corners. They are those of one side
+// of the patch `last`.
+function shared(last: [f64], flag: i32): (f64[], f64[]) {
+  let points: f64[] = [];
+  for k in 0..4 {
+    let at = 2 * ((3 * flag + k) % 12);
+    points = points.append(last[at]).append(last[at + 1]);
+  }
+  let colours: f64[] = [];
+  let first = 32 + 3 * flag;
+  let second = 32 + 3 * ((flag + 1) % 4);
+  return (points, colours.concat(last[first:first + 3]).concat(last[second:second + 3]));
+}
+
+// The patches of the data `b` of a mesh of type 6, or of type 7 when
+// `tensor` is true. A patch has a flag, its points and the colours of
+// its corners, and it ends at the end of a byte. A patch with a flag
+// from 1 to 3 has one side of the patch before.
+function (l: Layout) patches(b: [u8], tensor: bool): f64[] {
+  let total = b.len() as i64 * 8i64;
+  let out: f64[] = [];
+  let last: f64[] = [];
+  let at = 0i64;
+  while (at + l.flag as i64 <= total && out.len() < MOST_PATCHES * PATCH) {
+    let flag = (bits_at(b, at, l.flag) & 3i64) as i32;
+    let joined = flag != 0 && last.len() == PATCH;
+    let points = (if (tensor) { 16 } else { 12 }) - (if (joined) { 4 } else { 0 });
+    let colours = if (joined) { 2 } else { 4 };
+    let end = at + l.flag as i64 + points as i64 * l.point_bits() + colours as i64 * l.colour_bits();
+    if (end > total || flag != 0 && !joined) {
+      break;
+    }
+    let none: f64[] = [];
+    let (p, c) = if (joined) { shared(last, flag) } else { (none, none) };
+    let from = at + l.flag as i64;
+    for k in 0..points {
+      p = l.with_point(p, b, from + k as i64 * l.point_bits());
+    }
+    from += points as i64 * l.point_bits();
+    for k in 0..colours {
+      c = l.with_colour(c, b, from + k as i64 * l.colour_bits());
+    }
+    let inner: f64[] = if (tensor) { [] } else { inner_of(p) };
+    last = p.concat(inner).concat(c);
+    out = out.concat(last);
+    at = (end + 7i64) / 8i64 * 8i64;
+  }
+  return out;
+}
+
+// A count of bits from the key `key` of the dictionary `o`, and the cost
+// of the read. The result is 0 for a count that is not from `least` to
+// `most`.
+function count_in(d: read.Document, o: pdf.Object, key: string, least: i32, most: i32): (i32, i64) {
+  let (value, cost) = d.get_with_cost(o, key);
+  let n = read.int_of(value, 0);
+  return (if (n >= least && n <= most) { n } else { 0 }, cost);
+}
+
+// The layout of the data of the mesh of the type `kind` with the
+// dictionary `o`, and the cost of the read. `dye` has the colours of the
+// mesh. The result is empty for a layout that the module does not read.
+function layout_in(d: read.Document, o: pdf.Object, kind: i32, dye: Dye): (Layout[], i64) {
+  let (place, first) = count_in(d, o, "BitsPerCoordinate", 1, 32);
+  let (level, second) = count_in(d, o, "BitsPerComponent", 1, 16);
+  let (flag, third) = if (kind == LATTICE) { (0, 0i64) } else { count_in(d, o, "BitsPerFlag", 2, 8) };
+  let (decode, fourth) = numbers_of(d, read.get(o, "Decode"));
+  let cost = first + second + third + fourth;
+  let plain = dye.functions.len() == 0;
+  let parts = if (plain) { parts_of(dye.space) } else { 1 };
+  if (place == 0 || level == 0 || flag == 0 && kind != LATTICE || decode.len() < 4 + 2 * parts) {
+    return ([], cost);
+  }
+  return ([Layout { flag: flag, place: place, level: level, parts: parts, decode: decode, spaces: if (plain) { [dye.space] } else { [] } }], cost);
+}
+
+// The triangles or the patches of the mesh of the type `kind` from its
+// data `b`. `per` is the count of the corners in a row of a lattice.
+function (l: Layout) mesh_of(kind: i32, b: [u8], per: i32): f64[] {
+  if (kind == TRIANGLES) {
+    return l.faces(b);
+  }
+  if (kind == LATTICE) {
+    return if (per >= 2) { l.lattice(b, per) } else { [] };
+  }
+  return l.patches(b, kind == TENSOR);
+}
+
+// The source of the mesh of the type `kind`, and the cost of the read.
+// `number` is the number of the stream of the mesh, and `o` is its
+// dictionary. `pattern`, `outer` and `budget` are as in `source_in`.
+function mesh_source(d: read.Document, number: i32, o: pdf.Object, kind: i32, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
+  let (dyes, first) = dye_in(d, o, kind, pattern, budget);
+  if (dyes.len() == 0 || number < 0) {
+    return ([], first);
+  }
+  let (layouts, second) = layout_in(d, o, kind, dyes[0]);
+  let (per, third) = d.get_with_cost(o, "VerticesPerRow");
+  let (box, fourth) = numbers_of(d, read.get(o, "BBox"));
+  let (stream, fifth) = d.stream_with_cost(number, d.limit);
+  let cost = first + second + third + fourth + fifth;
+  let Ok(data) = stream else {
+    return ([], cost);
+  };
+  if (layouts.len() == 0 || cost > budget) {
+    return ([], cost);
+  }
+  let l = layouts[0];
+  let numbers = l.mesh_of(kind, data.bytes, read.int_of(per, 0));
+  let Dye { space, functions, ground, from: _, to: _ } = dyes[0];
+  let source = Source {
+    kind: if (kind <= LATTICE) { TRIANGLES } else { TENSOR },
+    numbers: numbers,
+    inner: vector.identity(),
+    outer: outer,
+    before: false,
+    after: false,
+    box: if (box.len() == 4) { box } else { [] },
+    space: space,
+    functions: functions,
+    ground: ground,
+    from: l.decode[4],
+    to: l.decode[5],
+    work: steps_of(functions),
+  };
+  return ([source], cost + numbers.len() as i64);
+}
+
+// The colours of a mesh for the pixels of a rectangle. `pixels` has 4
+// bytes for each pixel: the three levels of its colour, and then 1 when
+// the mesh has a colour at the pixel.
+struct Field { left: i32, top: i32, width: i32, height: i32, pixels: u8[] }
+
+// The field of a shading that is not a mesh.
+function no_field(): Field {
+  return Field { left: 0, top: 0, width: 0, height: 0, pixels: [] };
+}
+
+// The colour of `f` at the pixel (x, y), or `ground` where the mesh has
+// no colour.
+function (f: Field) color_at(x: i32, y: i32, ground: Color): Color {
+  let (col, row) = (x - f.left, y - f.top);
+  if (col < 0 || row < 0 || col >= f.width || row >= f.height) {
+    return ground;
+  }
+  let at = 4 * (row * f.width + col);
+  if (f.pixels[at + 3] == 0u8) {
+    return ground;
+  }
+  return Color { r: f.pixels[at] as i32, g: f.pixels[at + 1] as i32, b: f.pixels[at + 2] as i32, none: false };
+}
+
+// A weight of a corner can be this much below 0 for a pixel in its
+// triangle. Thus two triangles with a common side leave no pixel
+// between them.
+const INSIDE: f64 = 0.000001;
+
+// A triangle of a patch also has the pixels that are this near to it.
+// Two patches with a common side that is a curve have different lines
+// for that side. This distance is more than the distance between the
+// two lines.
+const SEAM: f64 = 0.0625;
+
+// The first and the last of the `count` pixels from `first` in a row
+// or in a column. The middle of each is from `least` to `most`. The
+// result is empty when the first pixel is after the last.
+function span_of(least: f64, most: f64, first: i32, count: i32): (i32, i32) {
+  let from = (least - 0.5).ceil().max(first as f64);
+  let to = (most - 0.5).floor().min((first + count - 1) as f64);
+  if (!(from <= to)) {
+    return (0, -1);
+  }
+  return (from as i32, to as i32);
+}
+
+// The first `k` from `lo` for which `w + d * k` is not below 0, when
+// `d` is more than 0. If not, `lo`.
+@inline
+function span_from(lo: i32, w: f64, d: f64): i32 {
+  if (!(d > 0.0)) {
+    return lo;
+  }
+  return (0.0 - w / d).ceil().max(lo as f64).min(1073741824.0) as i32;
+}
+
+// The last `k` to `hi` for which `w + d * k` is not below 0, when `d`
+// is less than 0. A number that does not change and is below 0 gives -1.
+@inline
+function span_to(hi: i32, w: f64, d: f64): i32 {
+  if (d < 0.0) {
+    return (0.0 - w / d).floor().min(hi as f64).max(-1.0) as i32;
+  }
+  return if (d == 0.0 && w < 0.0) { -1 } else { hi };
+}
+
+// A number that changes evenly across a triangle. `at` is its value at
+// the middle of the first pixel of the box of the triangle. `dx` and
+// `dy` are its change for one pixel to the right and for one pixel down.
+struct Plane { at: f64, dx: f64, dy: f64 }
+
+// The value of `p` at the pixel `k` of the row `j` of the box.
+@inline
+function (p: Plane) value(k: f64, j: f64): f64 {
+  return p.at + p.dx * k + p.dy * j;
+}
+
+// The value of `p` at the first pixel of the row `j` of the box.
+@inline
+function (p: Plane) first(j: f64): f64 {
+  return p.at + p.dy * j;
+}
+
+// How much below 0 the weight `p` can be for a pixel of its triangle.
+// The triangle also has the pixels that are `pad` or less from it.
+@inline
+function (p: Plane) reach(pad: f64): f64 {
+  return pad * (p.dx.abs() + p.dy.abs()) + INSIDE;
+}
+
+// The plane of the number `k` of the corners at `a`, `b` and `c` of
+// `v`. `wa` and `wb` are the weights of the first two corners.
+function tone_of(v: [f64], a: i32, b: i32, c: i32, k: i32, wa: Plane, wb: Plane): Plane {
+  let (ga, gb) = (v[a + k] - v[c + k], v[b + k] - v[c + k]);
+  return Plane { at: v[c + k] + wa.at * ga + wb.at * gb, dx: wa.dx * ga + wb.dx * gb, dy: wa.dy * ga + wb.dy * gb };
+}
+
+// The level `x` as a byte.
+@inline
+function level_of(x: f64): u8 {
+  if (!(x > 0.0)) {
+    return 0u8;
+  }
+  return if (x < 255.0) { (x + 0.5) as u8 } else { 255u8 };
+}
+
+// True when each level stays in the range of a byte at each pixel of a
+// triangle. Its corners are at `a`, `b` and `c` of `v`. A weight of a
+// corner is `p` below 0 at most for a pixel of the triangle.
+function tame(v: [f64], a: i32, b: i32, c: i32, p: f64): bool {
+  for k in 2..5 {
+    let (least, most) = (v[a + k].min(v[b + k]).min(v[c + k]), v[a + k].max(v[b + k]).max(v[c + k]));
+    let past = 2.0 * p * (most - least);
+    if (!(least - past >= -0.25 && most + past <= 255.25)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A level is a count of `LEVEL` units along a row of a triangle. The
+// step of a level for one pixel is `MOST_STEP` units at most.
+const LEVEL: f64 = 4294967296.0;
+
+const MOST_STEP: f64 = 4611686018427387904.0;
+
+// The step `d` of a level as a count of units.
+@inline
+function step_of(d: f64): i64 {
+  return (d * LEVEL).max(0.0 - MOST_STEP).min(MOST_STEP) as i64;
+}
+
+// `px` with `n` pixels from the byte `at`. The first pixel has the
+// levels `r`, `g` and `b`, and each pixel adds `dr`, `dg` and `db`.
+// `sure` is true when each level stays in the range of a byte.
+function with_levels(own px: u8[], at: i32, n: i32, r: f64, g: f64, b: f64, dr: f64, dg: f64, db: f64, sure: bool): u8[] {
+  if (!sure) {
+    for k in 0..n {
+      let (to, far) = (at + 4 * k, k as f64);
+      px = px.with(to, level_of(r + dr * far)).with(to + 1, level_of(g + dg * far)).with(to + 2, level_of(b + db * far)).with(to + 3, 1u8);
+    }
+    return px;
+  }
+  let (red, green, blue) = (((r + 0.5) * LEVEL) as i64, ((g + 0.5) * LEVEL) as i64, ((b + 0.5) * LEVEL) as i64);
+  let (sr, sg, sb) = (step_of(dr), step_of(dg), step_of(db));
+  let k = at;
+  let end = at + 4 * n;
+  while (k < end) {
+    px = px.with(k, (red >> 32i64) as u8).with(k + 1, (green >> 32i64) as u8).with(k + 2, (blue >> 32i64) as u8).with(k + 3, 1u8);
+    red += sr;
+    green += sg;
+    blue += sb;
+    k += 4;
+  }
+  return px;
+}
+
+// As `with_levels`, for a mesh with a function. The first pixel has the
+// input `t` of the function, and each pixel adds `dt`. `s` has the
+// colours of the function.
+function with_inputs(own px: u8[], at: i32, n: i32, t: f64, dt: f64, s: Shade): u8[] {
+  for k in 0..n {
+    let found = s.ramped((t + dt * (k as f64)).max(0.0).min(1.0));
+    let to = at + 4 * k;
+    px = px.with(to, found.r as u8).with(to + 1, found.g as u8).with(to + 2, found.b as u8).with(to + 3, 1u8);
+  }
+  return px;
+}
+
+// The work of a triangle, and the work of each row of its box.
+const FACE_WORK: i64 = 8i64;
+
+const ROW_WORK: i32 = 4;
+
+// `px` with the triangle of the corners at `a`, `b` and `c` of `v`, in
+// pixels. `px` has the pixels of a field in `box`, and `s` is the
+// shading. The triangle also has the pixels that are `pad` or less
+// from it. Also the work: `FACE_WORK`, and for each row of the box of
+// the triangle `ROW_WORK` and the count of its pixels.
+function with_face(own px: u8[], box: vector.Region, v: [f64], a: i32, b: i32, c: i32, s: Shade, pad: f64): (u8[], i64) {
+  let (ax, ay, bx, by, cx, cy) = (v[a], v[a + 1], v[b], v[b + 1], v[c], v[c + 1]);
+  let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+  let (x0, x1) = span_of(ax.min(bx).min(cx) - pad, ax.max(bx).max(cx) + pad, box.left, box.width);
+  let (y0, y1) = span_of(ay.min(by).min(cy) - pad, ay.max(by).max(cy) + pad, box.top, box.height);
+  if (x1 < x0 || y1 < y0) {
+    return (px, FACE_WORK);
+  }
+  let (mx, my) = (x0 as f64 + 0.5, y0 as f64 + 0.5);
+  let wa = Plane { at: ((bx - mx) * (cy - my) - (cx - mx) * (by - my)) / area, dx: (by - cy) / area, dy: (cx - bx) / area };
+  let wb = Plane { at: ((cx - mx) * (ay - my) - (ax - mx) * (cy - my)) / area, dx: (cy - ay) / area, dy: (ax - cx) / area };
+  let wc = Plane { at: 1.0 - wa.at - wb.at, dx: 0.0 - wa.dx - wb.dx, dy: 0.0 - wa.dy - wb.dy };
+  // A triangle with no area, or with a weight this large in its box,
+  // has the middle of no pixel.
+  if (!(wa.reach(1.0) + wb.reach(1.0) + wa.at.abs() + wb.at.abs() < 1000000000000.0)) {
+    return (px, FACE_WORK);
+  }
+  let (red, green, blue) = (tone_of(v, a, b, c, 2, wa, wb), tone_of(v, a, b, c, 3, wa, wb), tone_of(v, a, b, c, 4, wa, wb));
+  let (pa, pb, pc) = (wa.reach(pad), wb.reach(pad), wc.reach(pad));
+  let ramped = s.ramp.len() > 0;
+  let sure = tame(v, a, b, c, pa.max(pb).max(pc));
+  for y in y0..y1 + 1 {
+    let j = (y - y0) as f64;
+    let (ra, rb, rc) = (wa.first(j) + pa, wb.first(j) + pb, wc.first(j) + pc);
+    let lo = span_from(span_from(span_from(0, ra, wa.dx), rb, wb.dx), rc, wc.dx);
+    let hi = span_to(span_to(span_to(x1 - x0, ra, wa.dx), rb, wb.dx), rc, wc.dx);
+    if (lo > hi) {
+      continue;
+    }
+    let at = 4 * ((y - box.top) * box.width + x0 + lo - box.left);
+    let k = lo as f64;
+    px = if (ramped) { with_inputs(px, at, hi - lo + 1, red.value(k, j), red.dx, s) } else { with_levels(px, at, hi - lo + 1, red.value(k, j), green.value(k, j), blue.value(k, j), red.dx, green.dx, blue.dx, sure) };
+  }
+  return (px, (x1 - x0 + 1 + ROW_WORK) as i64 * ((y1 - y0 + 1) as i64) + FACE_WORK);
+}
+
+// The index in `v` of the point of the row `i` and the column `j` of
+// the patch at `at`.
+@inline
+function point_at(at: i32, i: i32, j: i32): i32 {
+  return at + 2 * ROWS[4 * i + j];
+}
+
+// How far the points at `p` and `t` of `v` together are from the points
+// at `q` and `r` together: the sum for x and for y.
+@inline
+function apart(v: [f64], p: i32, q: i32, r: i32, t: i32): f64 {
+  return (v[p] - v[q] - v[r] + v[t]).abs() + (v[p + 1] - v[q + 1] - v[r + 1] + v[t + 1]).abs();
+}
+
+// The bend of the patch at `at` of `v`: how far a point is from the
+// middle of the points before and after it, along a row and along a
+// column. The result is twice the sum of the largest of each.
+function bend_of(v: [f64], at: i32): f64 {
+  let (along, across) = (0.0, 0.0);
+  for i in 0..4 {
+    for j in 0..2 {
+      let (mid, far) = (point_at(at, i, j + 1), point_at(at, j + 1, i));
+      along = along.max(apart(v, point_at(at, i, j), mid, mid, point_at(at, i, j + 2)));
+      across = across.max(apart(v, point_at(at, j, i), far, far, point_at(at, j + 2, i)));
+    }
+  }
+  return along + across;
+}
+
+// The twist of the patch at `at` of `v`: how far four adjacent points
+// are from the corners of a parallelogram, at most.
+function twist_of(v: [f64], at: i32): f64 {
+  let most = 0.0;
+  for i in 0..3 {
+    for j in 0..3 {
+      most = most.max(apart(v, point_at(at, i, j), point_at(at, i + 1, j), point_at(at, i, j + 1), point_at(at, i + 1, j + 1)));
+    }
+  }
+  return most;
+}
+
+// The twist of the colours of the patch at `at` of `v`, in levels: how
+// far the sum of two opposite corners is from the sum of the other two.
+function hue_twist(v: [f64], at: i32, ramped: bool): f64 {
+  let hues = at + 32;
+  let most = 0.0;
+  for k in 0..3 {
+    most = most.max((v[hues + k] - v[hues + 3 + k] + v[hues + 6 + k] - v[hues + 9 + k]).abs());
+  }
+  return if (ramped) { 255.0 * most } else { most };
+}
+
+// The count of the parts along one side of the grid of the patch at
+// `at` of `v`, whose points are in pixels. With this count, a side of
+// the grid is 1/32 of a pixel or less from the curve. A point in the
+// grid is 1/4 of a pixel or less from its place. A colour is half a
+// level or less from its value.
+function parts_in(v: [f64], at: i32, ramped: bool): i32 {
+  let need = (24.0 * bend_of(v, at)).max(9.0 * twist_of(v, at)).max(0.5 * hue_twist(v, at, ramped));
+  if (!(need < (FINEST * FINEST) as f64)) {
+    return FINEST;
+  }
+  return need.sqrt().ceil().max(1.0) as i32;
+}
+
+// The four weights of the points of a curve at each end of `n` equal
+// parts of it.
+function weights_for(n: i32): f64[] {
+  let out: f64[] = [];
+  for k in 0..n + 1 {
+    let t = k as f64 / (n as f64);
+    let u = 1.0 - t;
+    out = out.append(u * u * u).append(3.0 * t * u * u).append(3.0 * t * t * u).append(t * t * t);
+  }
+  return out;
+}
+
+// The corners of the grid of the patch at `at` of `v`, with `n` parts
+// along each side: `n + 1` rows of `n + 1` corners.
+function grid_of(v: [f64], at: i32, n: i32): f64[] {
+  let out: f64[] = [];
+  let hues = at + 32;
+  let w = weights_for(n);
+  for row in 0..n + 1 {
+    let u = row as f64 / (n as f64);
+    // The four points of the curve of this row.
+    let curve: f64[] = [];
+    for j in 0..4 {
+      let (x, y) = (0.0, 0.0);
+      for i in 0..4 {
+        let p = point_at(at, i, j);
+        x += w[4 * row + i] * v[p];
+        y += w[4 * row + i] * v[p + 1];
+      }
+      curve = curve.append(x).append(y);
+    }
+    for col in 0..n + 1 {
+      let t = col as f64 / (n as f64);
+      let f = 4 * col;
+      let x = w[f] * curve[0] + w[f + 1] * curve[2] + w[f + 2] * curve[4] + w[f + 3] * curve[6];
+      let y = w[f] * curve[1] + w[f + 1] * curve[3] + w[f + 2] * curve[5] + w[f + 3] * curve[7];
+      out = out.append(x).append(y);
+      for k in 0..3 {
+        let near = (1.0 - t) * v[hues + k] + t * v[hues + 3 + k];
+        let far = (1.0 - t) * v[hues + 9 + k] + t * v[hues + 6 + k];
+        out = out.append((1.0 - u) * near + u * far);
+      }
+    }
+  }
+  return out;
+}
+
+// `px` with the patch at `at` of `v`, as `with_face`. The work is also
+// the count of the corners of the grid of the patch.
+function with_patch(own px: u8[], box: vector.Region, v: [f64], at: i32, s: Shade): (u8[], i64) {
+  let n = parts_in(v, at, s.ramp.len() > 0);
+  let grid = grid_of(v, at, n);
+  let work = (n + 1) as i64 * ((n + 1) as i64);
+  for row in 0..n {
+    for col in 0..n {
+      let a = CORNER * (row * (n + 1) + col);
+      let c = a + CORNER * (n + 1);
+      let (first, more) = with_face(px, box, grid, a, a + CORNER, c, s, SEAM);
+      let (second, rest) = with_face(first, box, grid, a + CORNER, c + CORNER, c, s, SEAM);
+      px = second;
+      work += more + rest;
+    }
+  }
+  return (px, work);
+}
+
+// The numbers of the mesh `v` with each point in pixels. Each `size`
+// numbers have `points` points first.
+function in_pixels(v: [f64], to: vector.Matrix, size: i32, points: i32): f64[] {
+  let out: f64[] = [];
+  out = out.concat(v);
+  for at in 0..v.len() / size {
+    for k in 0..points {
+      let p = at * size + 2 * k;
+      let (x, y) = to.apply(v[p], v[p + 1]);
+      out = out.with(p, x).with(p + 1, y);
+    }
+  }
+  return out;
+}
+
+// The mesh `s` with its field for the mask `m`, and the work. The work
+// stops after `budget`, and the field is then not whole.
+function (s: Shade) with_field(m: vector.Mask, budget: i64): (Shade, i64) {
+  let box = vector.Region { left: m.left, top: m.top, width: m.width, height: m.height };
+  let px = __alloc_u8(4 * m.width * m.height);
+  let patches = s.kind == TENSOR;
+  let size = if (patches) { PATCH } else { 3 * CORNER };
+  let v = if (patches) { in_pixels(s.numbers, s.to, PATCH, 16) } else { in_pixels(s.numbers, s.to, CORNER, 1) };
+  let work = (v.len() / 4 + m.width * m.height / 4) as i64;
+  for k in 0..v.len() / size {
+    if (work > budget) {
+      break;
+    }
+    let at = k * size;
+    let (next, more) = if (patches) { with_patch(px, box, v, at, s) } else { with_face(px, box, v, at, at + CORNER, at + 2 * CORNER, s, 0.0) };
+    px = next;
+    work += more;
+  }
+  return (Shade { ...s, field: Field { left: m.left, top: m.top, width: m.width, height: m.height, pixels: px } }, work);
 }
 ```
 
@@ -4275,7 +5090,7 @@ struct Cell {
   // The number of the stream of the content.
   number: i32,
   // Whether the content gives the colours.
-  colours: boolean,
+  colours: bool,
   // The least x, the least y, the largest x and the largest y of the box.
   box: f64[],
   // The step across and the step down. Each is above 0.
@@ -4299,16 +5114,16 @@ struct Tile {
   // The matrix from a point of the cell (0, 0) to a pixel of the picture.
   onto: vector.Matrix,
   // True when the picture has two pixels for each pixel of the page.
-  smooth: boolean,
+  smooth: bool,
   // True when the paint gives the colour `ink`.
-  stencil: boolean,
+  stencil: bool,
   ink: Color,
 }
 
 // The picture for the pattern that the content named `name`. `base` is
 // the base of the scope for which the module made the picture. `page` is
 // true for a picture of the page, which is good for that base only.
-struct Laid { name: string, tile: Tile, base: vector.Matrix, page: boolean }
+struct Laid { name: string, tile: Tile, base: vector.Matrix, page: bool }
 
 // The place of the cells in a picture of `width` by `height` pixels.
 struct Lay {
@@ -4321,9 +5136,9 @@ struct Lay {
   // Three parts of the tile.
   back: vector.Matrix,
   onto: vector.Matrix,
-  smooth: boolean,
+  smooth: bool,
   // True for a picture of the page.
-  page: boolean,
+  page: bool,
 }
 
 // The matrix that moves a point by (x, y).
@@ -4380,7 +5195,7 @@ function cell_named(d: read.Document, patterns: pdf.Object, name: string, outer:
 
 // The count of the pixels of a tile for a step of `length` pixels. The
 // result is also true when the step is that whole number of pixels.
-function pixels_for(length: f64): (f64, boolean) {
+function pixels_for(length: f64): (f64, bool) {
   let n = (length + 0.5).floor().max(1.0);
   return (n, (length - n).abs() < 0.004);
 }
@@ -4395,7 +5210,7 @@ function sign_of(v: f64): f64 {
 // pixels along the second step. A step that goes to the left or up on
 // the page goes that way in the tile. `quarter` is true when the first
 // step goes up or down on the page.
-function onto_of(to: vector.Matrix, across: f64, down: f64, quarter: boolean): vector.Matrix {
+function onto_of(to: vector.Matrix, across: f64, down: f64, quarter: bool): vector.Matrix {
   if (quarter) {
     let (first, second) = (sign_of(to.b), sign_of(to.c));
     return vector.Matrix { a: 0.0, b: first * across, c: second * down, d: 0.0, e: (1.0 - second) / 2.0 * down, f: (1.0 - first) / 2.0 * across };
@@ -4668,7 +5483,7 @@ function wrapped(i: i32, n: i32): i32 {
 
 // The parts of a paint of a tile over the mask `m` that are the same for
 // each pixel. The picture has `w` pixels in a row.
-struct Wash { w: i32, m: vector.Mask, clip: Clip, alpha: i32, stencil: boolean, ink: Color }
+struct Wash { w: i32, m: vector.Mask, clip: Clip, alpha: i32, stencil: bool, ink: Color }
 
 // The level `under` after a paint of the level `paint`. `through` is the
 // part of `under` that stays, and `part` is the part of the paint. Each
@@ -4767,7 +5582,7 @@ function tiled_span(own out: u8[], k: Wash, row: i32, col: i32, n: i32, src: [u8
 // from the pixel `first`: across when `across` is true, and down if not.
 // The tile has no turn. Thus the place across is the same in each row,
 // and the place down is the same in each column.
-function (t: Tile) places(first: i32, n: i32, across: boolean): f64[] {
+function (t: Tile) places(first: i32, n: i32, across: bool): f64[] {
   let out = __alloc_f64(n);
   for k in 0..n {
     let middle = (first + k) as f64 + 0.5;
@@ -4943,7 +5758,7 @@ function tiled_turned(own out: u8[], k: Wash, t: Tile): u8[] {
 
 // The count of the costs of its mask that the paint of the tile `t`
 // uses.
-function tile_costs(t: Tile, upright: boolean): i64 {
+function tile_costs(t: Tile, upright: bool): i64 {
   if (!upright) {
     return 4i64;
   }
@@ -5001,7 +5816,7 @@ const STENCIL: i32 = 16384;
 // to the units of the glyph, and `saved` has the matrices that `q` saved.
 // `paints` is the count of the paints. `plain` is false after an operator
 // that an outline cannot have.
-struct Sketch { path: vector.Path, trace: Trace, m: vector.Matrix, saved: vector.Matrix[], paints: i32, plain: boolean, cost: i64 }
+struct Sketch { path: vector.Path, trace: Trace, m: vector.Matrix, saved: vector.Matrix[], paints: i32, plain: bool, cost: i64 }
 
 // `cell` with a rectangle for each run of the samples that paint in the
 // row `y` of the stencil `s`.
@@ -5149,7 +5964,7 @@ function unread(c: Face, p: Procedures, items: [pdf.Object]): i32[] {
   for item in items {
     if let pdf.Text(b) = item {
       for code in b {
-        let g = c.glyph(code as i64);
+        let g = c.glyph(1, code as i64);
         if (g > 0 && p.kinds[g] == UNREAD && !out.contains(g)) {
           out = out.append(g);
         }
@@ -5190,7 +6005,7 @@ function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Objec
 }
 
 // Whether one of the forms `forms` is a glyph procedure of `procs`.
-function shows_itself(forms: [i32], procs: [i32]): boolean {
+function shows_itself(forms: [i32], procs: [i32]): bool {
   for inside in forms {
     for number in procs {
       if (number == inside) {
@@ -5237,11 +6052,11 @@ function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, s
 // `CONTENT`. The glyph uses 1 of the budget, and the cost of its content.
 function (own r: Run) content_glyph(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, code: i32): Run {
   if (t.mode != 3 && r.budget >= 0i64) {
-    let m = p.matrix.then(shape_of(c, t, 1, 0.0)).then(r.text).then(r.g.matrix);
-    r = r.glyphed(d, p.procs[c.glyph(code as i64)], m, scope);
+    let m = p.matrix.then(shape_of(t, 1, FLAT)).then(r.text).then(r.g.matrix);
+    r = r.glyphed(d, p.procs[c.glyph(1, code as i64)], m, scope);
   }
   let word = if (code == 32) { t.word } else { 0.0 };
-  return Run { ...r, text: advance_of(c, t, c.font.width(code), word).then(r.text), budget: r.budget - 1i64 };
+  return Run { ...r, text: advance_of(c, t, c.font.width(code), FLAT, word).then(r.text), budget: r.budget - 1i64 };
 }
 
 // The string of the bytes of `b` from `from` to `to`.
@@ -5255,7 +6070,7 @@ function part_of(b: [u8], from: i32, to: i32): pdf.Object {
 function (own r: Run) mixed(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, b: [u8]): Run {
   let from = 0;
   for k in 0..b.len() {
-    let g = c.glyph(b[k] as i64);
+    let g = c.glyph(1, b[k] as i64);
     if (g > 0 && p.kinds[g] == CONTENT) {
       r = r.styled([part_of(b, from, k)], t);
       r = r.content_glyph(d, c, p, scope, t, b[k] as i32);
@@ -5318,7 +6133,7 @@ const PAINT: i64 = 1024i64;
 
 // The numbers of the operands of `op`, and true when an operand is a
 // name.
-function numbers(op: read.Operation): (f64[], boolean) {
+function numbers(op: read.Operation): (f64[], bool) {
   let out: f64[] = [];
   let named = false;
   for o in op.operands {
@@ -5332,7 +6147,7 @@ function numbers(op: read.Operation): (f64[], boolean) {
 }
 
 // `g` with the fill colour or the stroke colour `c` in the space `s`.
-function (g: Graphics) colored(stroke: boolean, s: Space, c: Color): Graphics {
+function (g: Graphics) colored(stroke: bool, s: Space, c: Color): Graphics {
   if (stroke) {
     return Graphics { ...g, stroke_space: s, stroke: c, stroke_pattern: [] };
   }
@@ -5672,17 +6487,17 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
 }
 
 // Whether `name` is an operator that makes a path.
-function makes_path(name: string): boolean {
+function makes_path(name: string): bool {
   return name == "m" || name == "l" || name == "c" || name == "v" || name == "y" || name == "h" || name == "re";
 }
 
 // Whether `name` is an operator that ends a path.
-function ends_path(name: string): boolean {
+function ends_path(name: string): bool {
   return name == "n" || fill_of(name) != 0 || strokes(name);
 }
 
 // Whether `name` is an operator that sets a colour.
-function sets_color(name: string): boolean {
+function sets_color(name: string): bool {
   return kind_of(name) != UNKNOWN || name == "cs" || name == "CS" || NUMBERS.contains(name);
 }
 
@@ -5729,7 +6544,7 @@ function trimmed(op: read.Operation): read.Operation {
 
 // Whether `op` starts optional content, in the scope `scope`: a
 // sequence with the tag `OC` in content that shows.
-function starts_optional(scope: Scope, op: read.Operation): boolean {
+function starts_optional(scope: Scope, op: read.Operation): bool {
   let n = op.operands.len();
   return scope.hidden == 0 && op.operator == "BDC" && n >= 2 && read.name_of(op.operands[n - 2]) == "OC";
 }
@@ -5797,7 +6612,7 @@ function (own r: Run) done(d: read.Document, before: read.Operation): Run {
 
 // Whether `name` is an operator that paints. `Do` is not one of them: an
 // image and a transparency group get a layer when they paint.
-function paints(name: string): boolean {
+function paints(name: string): bool {
   return ends_path(name) && name != "n" || SHOWS.contains(name) || name == "sh" || name == "BI";
 }
 
@@ -6005,7 +6820,7 @@ function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vecto
 
 // Whether a reader shows the annotation `a` on a screen. A `Popup` shows
 // only when a person opens it.
-function shows(a: read.Annotation): boolean {
+function shows(a: read.Annotation): bool {
   return a.appearance > 0 && (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup";
 }
 

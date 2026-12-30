@@ -6,7 +6,7 @@ import "std/option";
 import "std/result";
 
 function inc(x: i32): i32 { return x + 1; }
-function pos(x: i32): boolean { return x > 0; }
+function pos(x: i32): bool { return x > 0; }
 
 function main(): i32 {
     let a: Option[i32] = Some(10);

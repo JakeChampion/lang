@@ -34,7 +34,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<9 function __ring_new(entries: i32): i64>>
 
-<<10 pub function (d: RealDriver) io_uring(): boolean>>
+<<10 pub function (d: RealDriver) io_uring(): bool>>
 
 <<11 function __real_ctl(d: RealDriver, op: i32, fd: i32, arg: i32): i32>>
 
@@ -107,10 +107,10 @@ pub enum Wake { Woke(i32), TimedOut, Cancelled }
 pub trait Driver {
   function (self: Self) watch(fd: i32, interest: i32): i32;
   function (self: Self) unwatch(fd: i32): i32;
-  function (self: Self) oneshot(): boolean {
+  function (self: Self) oneshot(): bool {
     return false;
   }
-  function (self: Self) keeps(): boolean {
+  function (self: Self) keeps(): bool {
     return false;
   }
   function (self: Self) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[];
@@ -130,7 +130,7 @@ pub trait Driver {
   function (self: Self) zc_result(slot: i32): i32 {
     return -2;
   }
-  function (self: Self) zc_notified(slot: i32): boolean {
+  function (self: Self) zc_notified(slot: i32): bool {
     return true;
   }
   function (self: Self) zc_release(slot: i32): i32 {
@@ -199,7 +199,7 @@ pub const COUNTED: i32 = 128;
 // negative numbers are not holes: a mail of std/fetch has a negative id.
 pub const HOLE: i32 = -1;
 
-pub function is_hole(fd: i32, interest: i32): boolean {
+pub function is_hole(fd: i32, interest: i32): bool {
   return fd == HOLE && interest == 0;
 }
 
@@ -221,7 +221,7 @@ pub function compact(set: i32[]): Compact {
 }
 
 // Whether `set` has a hole.
-pub function has_hole(set: i32[]): boolean {
+pub function has_hole(set: i32[]): bool {
   let i = 0;
   while (i + 1 < set.len()) {
     if (is_hole(set[i], set[i + 1])) {
@@ -331,11 +331,11 @@ function __ring_send_zc(ring: i64, fd: i32, data: u8[], from: i32): i32 {
 }
 ```
 
-### `10 pub function (d: RealDriver) io_uring(): boolean`
+### `10 pub function (d: RealDriver) io_uring(): bool`
 
 ```fern
-<<10 pub function (d: RealDriver) io_uring(): boolean>>=
-pub function (d: RealDriver) io_uring(): boolean {
+<<10 pub function (d: RealDriver) io_uring(): bool>>=
+pub function (d: RealDriver) io_uring(): bool {
   return d.ring.get() >= 0 as i64;
 }
 ```
@@ -415,10 +415,10 @@ impl Driver for RealDriver {
   function (self: RealDriver) watch(fd: i32, interest: i32): i32 {
     return __real_ctl(self, 1, fd, interest);
   }
-  function (self: RealDriver) oneshot(): boolean {
+  function (self: RealDriver) oneshot(): bool {
     return self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http";
   }
-  function (self: RealDriver) keeps(): boolean {
+  function (self: RealDriver) keeps(): bool {
     return self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http";
   }
   function (self: RealDriver) unwatch(fd: i32): i32 {
@@ -499,7 +499,7 @@ impl Driver for RealDriver {
   function (self: RealDriver) zc_result(slot: i32): i32 {
     return __ring_ctl(self.ring.get(), 8, slot, 0);
   }
-  function (self: RealDriver) zc_notified(slot: i32): boolean {
+  function (self: RealDriver) zc_notified(slot: i32): bool {
     return __ring_ctl(self.ring.get(), 9, slot, 0) != 0;
   }
   function (self: RealDriver) zc_release(slot: i32): i32 {
@@ -856,7 +856,7 @@ function __sooner(a: Option[time.Instant], b: Option[time.Instant]): Option[time
   return a;
 }
 
-function __is_due(at: Option[time.Instant], due: time.Instant): boolean {
+function __is_due(at: Option[time.Instant], due: time.Instant): bool {
   if let Some(x) = at {
     return x.cmp(due) == 0;
   }
@@ -920,7 +920,7 @@ function __step[T](own fl: __Flat[T], wake: Wake): __Flat[T] {
 
 // The state after a step. An input whose new wait has more pairs than its
 // slots gets more slots, and the set is made again.
-struct __Stepped[T] { tree: __Tree[T], set: i32[], grew: boolean }
+struct __Stepped[T] { tree: __Tree[T], set: i32[], grew: bool }
 
 function __stepped[T](st: __Stepped[T]): __Flat[T] {
   if (st.grew) {
@@ -1051,7 +1051,7 @@ pub enum TaskStatus[T] { Done(T), Suspended(Wait) }
 // after the task moved on reads the task's state, not a freed record.
 // `step` counts the parks, and `wait` is what the task waits for now.
 // `detached` says that another scheduler keeps the task by its id.
-struct TaskShared { phase: TaskPhase, step: i32, wait: Wait, detached: boolean }
+struct TaskShared { phase: TaskPhase, step: i32, wait: Wait, detached: bool }
 
 @derive(cmp.Eq)
 enum TaskPhase { NewTask, RunningTask, ParkedTask, DoneTask, CancelledTask }
@@ -1171,14 +1171,14 @@ function __task_ran[T](t: Task[T], mode: i32): TaskStatus[T] {
   return st;
 }
 
-pub function in_task(): boolean {
+pub function in_task(): bool {
   unsafe {
     return __task_cur() != 0;
   }
 }
 
-pub function parks(): boolean {
-  match (task_start(task_new((): boolean => in_task()))) {
+pub function parks(): bool {
+  match (task_start(task_new((): bool => in_task()))) {
     Done(ran) => {
       return ran;
     },
@@ -1188,7 +1188,7 @@ pub function parks(): boolean {
   }
 }
 
-pub function task_cancelled(): boolean {
+pub function task_cancelled(): bool {
   unsafe {
     return __task_cancelled() != 0;
   }
@@ -1629,7 +1629,7 @@ function __wait_watched(set: i32[], n: i32, timeout_ms: i32): i32 {
   return hit;
 }
 
-function __first_pair(set: i32[], i: i32): boolean {
+function __first_pair(set: i32[], i: i32): bool {
   for k in 0..i {
     if (set[k * 2] == set[i * 2]) {
       return false;

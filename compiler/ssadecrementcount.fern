@@ -8,11 +8,11 @@ pub function unknown(): Value {
   return Value { family: 0, delta: 0 };
 }
 
-pub function original(shared: boolean): Value {
+pub function original(shared: bool): Value {
   return Value { family: if (shared) { 2 } else { 1 }, delta: 0 };
 }
 
-pub function valid(v: Value): boolean {
+pub function valid(v: Value): bool {
   return v.family == 1 && v.delta == 0 || v.family == 2 && (v.delta == 0 || v.delta == -1);
 }
 
@@ -23,11 +23,11 @@ pub function decrement(v: Value): Value {
   return unknown();
 }
 
-pub function is_original(v: Value): boolean {
+pub function is_original(v: Value): bool {
   return valid(v) && v.delta == 0;
 }
 
-pub function is_decremented(v: Value): boolean {
+pub function is_decremented(v: Value): bool {
   return v.family == 2 && v.delta == -1;
 }
 

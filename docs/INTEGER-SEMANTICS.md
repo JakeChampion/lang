@@ -402,7 +402,7 @@ The remaining overflow discipline from #5542 — the `overflowing_*`
 (result, overflowed) pair — has no operator form: `std/i32`, `std/i64`,
 `std/u32` and `std/u64` carry `overflowing_add` / `overflowing_sub` /
 `overflowing_mul` / `overflowing_div` / `overflowing_rem` (returning
-`(T, boolean)`) as methods only.
+`(T, bool)`) as methods only.
 
 Those same modules also carry the full checked family — `checked_add` /
 `checked_sub` / `checked_mul` / `checked_div` / `checked_rem` /

@@ -58,7 +58,7 @@ import "std/option";
 
 pub struct Limits { video: frame.Limits, input: nals.Limits, max_packets: i32, max_units_per_packet: i32 }
 
-pub struct Packet { offset: i64, idr: boolean, bytes: u8[] }
+pub struct Packet { offset: i64, idr: bool, bytes: u8[] }
 
 pub enum Event { Waiting, PacketReady(Packet), End }
 
@@ -66,9 +66,9 @@ struct SequenceSlot { value: avc.SliceSequence, generation: i64 }
 
 struct PictureSlot { value: avc.PictureParameters, encoded: u8[], generation: i64 }
 
-struct Identity { parameter_id: i32, frame_num: i32, reference: boolean, idr: boolean, idr_id: i32, order_type: i32, order_a: i32, order_b: i32, slice_types: u32 }
+struct Identity { parameter_id: i32, frame_num: i32, reference: bool, idr: bool, idr_id: i32, order_type: i32, order_a: i32, order_b: i32, slice_types: u32 }
 
-pub struct Stream { units: nals.Stream, sequences: SequenceSlot[], pictures: PictureSlot[], next_sequence: i64, packet: u8[], packet_offset: i64, packet_units: i32, last: Option[Identity], pending: Option[nals.Unit], pending_offset: i64, forced: boolean, ended: boolean, finished: boolean, packets: i32, limits: Limits }
+pub struct Stream { units: nals.Stream, sequences: SequenceSlot[], pictures: PictureSlot[], next_sequence: i64, packet: u8[], packet_offset: i64, packet_units: i32, last: Option[Identity], pending: Option[nals.Unit], pending_offset: i64, forced: bool, ended: bool, finished: bool, packets: i32, limits: Limits }
 
 pub struct Step { stream: Stream, event: Event }
 
@@ -165,7 +165,7 @@ function current_picture(own stream: Stream, id: i32): Result[(Stream, avc.Pictu
   return Err(frame.State);
 }
 
-function optional_delta(input: [u8], at: i64, present: boolean): Result[i32, frame.VideoError] {
+function optional_delta(input: [u8], at: i64, present: bool): Result[i32, frame.VideoError] {
   if (present) {
     let (_, value) = avc.se(input, at)?;
     return Ok(value);
@@ -233,11 +233,11 @@ function unit_identity(own stream: Stream, input: [u8], kind: i32): Result[(Stre
   return Ok((stream, None));
 }
 
-function different(a: Identity, b: Identity): boolean {
+function different(a: Identity, b: Identity): bool {
   return a.parameter_id != b.parameter_id || a.frame_num != b.frame_num || a.reference != b.reference || a.idr != b.idr || a.idr && a.idr_id != b.idr_id || a.order_type != b.order_type || a.order_a != b.order_a || a.order_b != b.order_b;
 }
 
-function boundary(stream: Stream, kind: i32, next: Option[Identity]): boolean {
+function boundary(stream: Stream, kind: i32, next: Option[Identity]): bool {
   let Some(last) = stream.last else {
     return false;
   };
@@ -247,11 +247,11 @@ function boundary(stream: Stream, kind: i32, next: Option[Identity]): boolean {
   return match (next) { Some(value) => different(last, value), None => false };
 }
 
-function supported_kind(kind: i32): boolean {
+function supported_kind(kind: i32): bool {
   return kind == 1 || kind == 5 || kind >= 6 && kind <= 12;
 }
 
-function valid_reference(kind: i32, reference: boolean): boolean {
+function valid_reference(kind: i32, reference: bool): bool {
   return kind == 1 || (kind == 5 || kind == 7 || kind == 8) == reference;
 }
 
@@ -272,7 +272,7 @@ function nal_kind(input: [u8]): Result[i32, frame.VideoError] {
   return Ok(kind);
 }
 
-function delimiter(input: [u8], first: boolean): Result[void, frame.VideoError] {
+function delimiter(input: [u8], first: bool): Result[void, frame.VideoError] {
   if (!first) {
     return Err(frame.Header);
   }
@@ -285,7 +285,7 @@ function delimiter(input: [u8], first: boolean): Result[void, frame.VideoError] 
   return Ok(());
 }
 
-function filler(input: [u8], has_picture: boolean): Result[void, frame.VideoError] {
+function filler(input: [u8], has_picture: bool): Result[void, frame.VideoError] {
   if (!has_picture) {
     return Err(frame.Header);
   }

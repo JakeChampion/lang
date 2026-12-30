@@ -25,7 +25,7 @@ pub struct Class { dimensions: i32, subclass_bits: i32, master: i32, books: i32[
 
 pub struct Setup { partitions: i32[], classes: Class[], multiplier: i32, x: i32[], low: i32[], high: i32[], order: i32[] }
 
-pub struct Data { used: boolean, points: i32, y: i32[], active: i32[] }
+pub struct Data { used: bool, points: i32, y: i32[], active: i32[] }
 
 pub function data(): Data {
   return Data { used: false, points: 0, y: [], active: [] };

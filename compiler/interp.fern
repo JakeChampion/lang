@@ -30,6 +30,7 @@ import "std/net";
 import "std/errno";
 import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 import "std/process";
 import "std/system";
 import "std/terminal";
@@ -38,17 +39,17 @@ import "std/xattr";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.
-pub struct VInt { v: i32, is_char: boolean, is_byte: boolean, half: i32 }
+pub struct VInt { v: i32, is_char: bool, is_byte: bool, half: i32 }
 
 const HALF_U16: i32 = 1;
 
 const HALF_I16: i32 = 2;
 
-pub struct VInt64 { hi: i32, lo: i32, unsigned: boolean, ptr: boolean }
+pub struct VInt64 { hi: i32, lo: i32, unsigned: bool, ptr: bool }
 
 pub struct VUint { v: i32 }
 
-pub struct VBool { v: boolean }
+pub struct VBool { v: bool }
 
 pub struct VString { v: string }
 
@@ -65,7 +66,7 @@ pub struct VFloat32 { v: f64 }
 // A packed view of a string holds the string in `text`, and `bytes` is empty.
 // `spare` is the store of an earlier state of the array, or empty. Its slots
 // after the length are the reserved slots of an array with an empty store.
-pub struct VArr { items: Value[], bytes: u8[], text: string, packed: boolean, elem: string, elem_scalar: ast.Scalar, view: boolean, store: interpheap.Root, offset: i32, spare: i64[] }
+pub struct VArr { items: Value[], bytes: u8[], text: string, packed: bool, elem: string, elem_scalar: ast.Scalar, view: bool, store: interpheap.Root, offset: i32, spare: i64[] }
 
 // A tuple, a map or a record that the program builds has a key that no other
 // value has. A shared value is then stored and copied one time. The key is
@@ -74,13 +75,13 @@ pub struct VTuple { elements: Value[], key: i64 }
 
 // A named function value keeps its declaration's per-statement capture plan
 // in `captures`. The captured bindings themselves are in `captured_values`.
-pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], try_cleanup: deferlower.Cleanup, tynames: boolean, moves: interpheap.MoveKeys, bound_fn: string, bound_tps: string[], bound_traits: string[] }
+pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: bool, captures: string[][], try_cleanup: deferlower.Cleanup, tynames: bool, moves: interpheap.MoveKeys, bound_fn: string, bound_tps: string[], bound_traits: string[] }
 
 pub struct VMap { keys: Value[], values: Value[], key: i64 }
 
 pub struct VStruct { type_name: string, field_names: string[], field_values: Value[], owner: string, targs: string[], key: i64 }
 
-pub struct VErr { msg: string, abort: boolean }
+pub struct VErr { msg: string, abort: bool }
 
 pub struct VCell { kind: string, root: interpheap.Root }
 
@@ -132,7 +133,7 @@ function v_byte(n: i32): Value {
 }
 
 // The low 16 bits of n, extended with the sign for an i16.
-function v_half(n: i64, signed: boolean): Value {
+function v_half(n: i64, signed: bool): Value {
   let lo = (n & 65535i64) as i32;
   if (!signed) {
     return VInt(VInt { v: lo, is_char: false, is_byte: false, half: HALF_U16 });
@@ -175,7 +176,7 @@ function v_type(n: string): Value {
   return VType(VType { name: n });
 }
 
-function v_wide(n: i64, unsigned: boolean): Value {
+function v_wide(n: i64, unsigned: bool): Value {
   return VInt64(VInt64 { hi: (n >> 32) as i32, lo: (n & 4294967295) as i32, unsigned: unsigned, ptr: false });
 }
 
@@ -194,7 +195,7 @@ function v_usize(n: i64): Value {
   return VInt64(VInt64 { hi: (w >> 32) as i32, lo: w as i32, unsigned: true, ptr: true });
 }
 
-function is_vusize(v: Value): boolean {
+function is_vusize(v: Value): bool {
   if let VInt64(i) = v {
     return i.ptr;
   }
@@ -270,7 +271,7 @@ function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if (type_name == "string" || type_name == "str") {
     return v_string("");
   }
-  if (type_name == "boolean" || type_name == "bool") {
+  if (type_name == "bool") {
     return v_bool(false);
   }
   if (type_name == "i64" || type_name == "u64") {
@@ -324,7 +325,7 @@ function coerce_scalar(val: Value, k: ast.Scalar, type_name: string): Value {
   };
 }
 
-function as_wide(val: Value, unsigned: boolean): Value {
+function as_wide(val: Value, unsigned: bool): Value {
   return match (val) {
     VInt(i) => v_wide(i.v as i64, unsigned),
     VInt64(i) => v_wide(unpack_i64(i), unsigned),
@@ -343,7 +344,7 @@ function coerce_declared(val: Value, k: ast.Scalar, type_name: string, funcs: Fu
 }
 
 // Reports a value that coerce_to_declared can change.
-function takes_shape(val: Value): boolean {
+function takes_shape(val: Value): bool {
   if let VArr(_) = val {
     return true;
   }
@@ -396,7 +397,7 @@ function coerce_to_declared(val: Value, type_name: string, types: TypeTable): Va
 
 // Reports a value that coerce_scalar returns unchanged for the scalar
 // `k`, other than a char.
-function holds_scalar(val: Value, k: ast.Scalar): boolean {
+function holds_scalar(val: Value, k: ast.Scalar): bool {
   if (k == ast.OtherScalar) {
     return !takes_shape(val);
   }
@@ -413,7 +414,7 @@ function holds_scalar(val: Value, k: ast.Scalar): boolean {
 }
 
 // Reports a tuple whose parts each have the width of `ty` already.
-function tuple_holds(t: VTuple, ty: typeref.TypeRef): boolean {
+function tuple_holds(t: VTuple, ty: typeref.TypeRef): bool {
   for i in 0..t.elements.len() {
     let part = ty.args[i];
     if (part.is_tuple && part.array_depth == 0) {
@@ -430,7 +431,7 @@ function tuple_holds(t: VTuple, ty: typeref.TypeRef): boolean {
   return true;
 }
 
-function plain_part(part: typeref.TypeRef): boolean {
+function plain_part(part: typeref.TypeRef): bool {
   return part.args.len() == 0 && part.array_depth == 0 && !part.is_tuple && !part.is_fn && !part.is_view;
 }
 
@@ -457,7 +458,7 @@ function coerce_tuple_parts(val: Value, ty: typeref.TypeRef): Value {
   return val;
 }
 
-function is_int_like(v: Value): boolean {
+function is_int_like(v: Value): bool {
   match (v) {
     VInt(_) => {
       return true;
@@ -474,7 +475,7 @@ function is_int_like(v: Value): boolean {
   }
 }
 
-function is_vint64(v: Value): boolean {
+function is_vint64(v: Value): bool {
   match (v) {
     VInt64(_) => {
       return true;
@@ -485,7 +486,7 @@ function is_vint64(v: Value): boolean {
   }
 }
 
-function is_vuint64(v: Value): boolean {
+function is_vuint64(v: Value): bool {
   match (v) {
     VInt64(i) => {
       return i.unsigned;
@@ -521,7 +522,7 @@ function vint_as_i64(v: Value): i64 {
   }
 }
 
-function is_vuint(v: Value): boolean {
+function is_vuint(v: Value): bool {
   match (v) {
     VUint(_) => {
       return true;
@@ -610,7 +611,7 @@ function bind_destructure(env: Env, d: ast.Destr, val: Value): (Env, Value) {
   return (env, v_err("destructuring `" + text + "`: initialiser is not a tuple"));
 }
 
-function is_i32_arg(v: Value): boolean {
+function is_i32_arg(v: Value): bool {
   match (v) {
     VInt(_) => {
       return true;
@@ -624,7 +625,7 @@ function is_i32_arg(v: Value): boolean {
   }
 }
 
-function is_string_arg(v: Value): boolean {
+function is_string_arg(v: Value): bool {
   match (v) {
     VString(_) => {
       return true;
@@ -656,7 +657,7 @@ function clamp_offset(off: i32, n: i32): i32 {
   return off;
 }
 
-function is_float_like(v: Value): boolean {
+function is_float_like(v: Value): bool {
   match (v) {
     VFloat(_) => {
       return true;
@@ -670,7 +671,7 @@ function is_float_like(v: Value): boolean {
   }
 }
 
-function is_vfloat32(v: Value): boolean {
+function is_vfloat32(v: Value): bool {
   match (v) {
     VFloat32(_) => {
       return true;
@@ -695,7 +696,7 @@ function vfloat_as_f64(v: Value): f64 {
   }
 }
 
-function v_bool(b: boolean): Value {
+function v_bool(b: bool): Value {
   return VBool(VBool { v: b });
 }
 
@@ -832,7 +833,7 @@ function arr_items(a: VArr): Value[] {
 
 // The same array under a declared type. An array taken as a view keeps the
 // length it has now; a view taken as an array is a copy.
-function arr_retyped(a: VArr, elem: string, view: boolean): Value {
+function arr_retyped(a: VArr, elem: string, view: bool): Value {
   if (view == a.view) {
     return VArr(VArr { ...a, elem: elem, elem_scalar: ast.scalar_of(elem) });
   }
@@ -1083,14 +1084,14 @@ function v_absent(): Value {
   return VErr(VErr { msg: "__absent__", abort: false });
 }
 
-function is_absent(v: Value): boolean {
+function is_absent(v: Value): bool {
   if let VErr(e) = v {
     return e.msg == "__absent__";
   }
   return false;
 }
 
-function is_err(v: Value): boolean {
+function is_err(v: Value): bool {
   match (v) {
     VControl(_) => {
       return true;
@@ -1107,7 +1108,7 @@ function is_err(v: Value): boolean {
   }
 }
 
-function is_abort(v: Value): boolean {
+function is_abort(v: Value): bool {
   if let VErr(e) = v {
     return e.abort;
   }
@@ -1226,7 +1227,7 @@ function variant_decl(name: string, types: TypeDecls, owner: string = ""): Optio
   return None;
 }
 
-function user_func_exists(name: string, funcs: Funcs): boolean {
+function user_func_exists(name: string, funcs: Funcs): bool {
   return declared_at(funcs, name) >= 0;
 }
 
@@ -1272,7 +1273,7 @@ function qualified_owner(qual: string, name: string, types: TypeDecls): string {
   return variant_owner(name, types);
 }
 
-function variant_of_enum(v: Value, base: string, owners: VariantOwner[]): boolean {
+function variant_of_enum(v: Value, base: string, owners: VariantOwner[]): bool {
   if let VStruct(sv) = v {
     if (sv.owner.len() > 0) {
       return sv.owner == base;
@@ -1282,7 +1283,7 @@ function variant_of_enum(v: Value, base: string, owners: VariantOwner[]): boolea
   return false;
 }
 
-function interp_char_boundary(s: string, i: i32): boolean {
+function interp_char_boundary(s: string, i: i32): bool {
   if (i <= 0 || i >= s.len()) {
     return true;
   }
@@ -1291,7 +1292,7 @@ function interp_char_boundary(s: string, i: i32): boolean {
 }
 
 // `base` is the index of the first parameter in the first scope of a call.
-pub struct Env { outer: Option[Env], depth: i32, base: i32, names: string[], values: Value[], types: string[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls, ret: string, try_cleanup: deferlower.Cleanup, heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys, take: ElemTake, bound_fn: string, bound_tps: string[], bound_traits: string[] }
+pub struct Env { outer: Option[Env], depth: i32, base: i32, names: string[], values: Value[], types: string[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls, ret: string, try_cleanup: deferlower.Cleanup, heap: interpheap.Heap, cells: bool, tynames: bool, moves: interpheap.MoveKeys, take: ElemTake, bound_fn: string, bound_tps: string[], bound_traits: string[] }
 
 // The element that eval_with_take took out of an array for the read at `at`,
 // or `at` -1. `index` is the index of the `with` that stores it back.
@@ -1317,7 +1318,7 @@ pub struct CallParams { names: string[], types: string[], scalars: ast.Scalar[],
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: typeref.TypeRef[], captures: string[][][], cleanups: deferlower.Cleanup[], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: typeref.TypeRef[], captures: string[][][], cleanups: deferlower.Cleanup[], plain: bool[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1346,7 +1347,7 @@ function (f: Funcs) body_of(i: i32): ast.Stmt[] {
 
 // True when `e` is a number, a string, a boolean, or an array of them. It
 // reads no name and calls no function.
-function is_table_literal(e: ast.Expr): boolean {
+function is_table_literal(e: ast.Expr): bool {
   if let ast.ExprArray(a) = e {
     for item in a.elements {
       if (!is_table_literal(item)) {
@@ -1374,7 +1375,7 @@ function is_table_literal(e: ast.Expr): boolean {
 }
 
 // True when `fd` is a constant whose value is an array of literals.
-function is_table(fd: ast.FuncDecl): boolean {
+function is_table(fd: ast.FuncDecl): bool {
   if (!fd.is_const || fd.receiver_type.len() > 0 || fd.params.len() > 0 || fd.body.len() != 1) {
     return false;
   }
@@ -1440,7 +1441,7 @@ struct RetInstance { type_args: string[], ret: string }
 // has the spelling of each type argument. `substitutable` is true when
 // subst_ref on the parsed type gives what parser.subst_ty gives for the
 // spelling, for type arguments that are plain names.
-pub struct TypeTable { index: util.NameIndex, refs: typeref.TypeRef[], bound: string[], targs: string[][], substitutable: boolean[] }
+pub struct TypeTable { index: util.NameIndex, refs: typeref.TypeRef[], bound: string[], targs: string[][], substitutable: bool[] }
 
 function no_types(): TypeTable {
   return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [], substitutable: [] };
@@ -1449,7 +1450,7 @@ function no_types(): TypeTable {
 // False for each shape that parser.subst_ty spells in a different way from
 // render_type_ref: a function type, a `Vec`, a qualified name, an `own`
 // prefix, and an array of tuples.
-function ref_substitutable(ref: typeref.TypeRef): boolean {
+function ref_substitutable(ref: typeref.TypeRef): bool {
   if (ref.is_fn || ref.is_once || ref.base == "Vec" || util.contains(ref.base, ":") || util.contains(ref.base, " ") || ref.is_tuple && ref.array_depth > 0) {
     return false;
   }
@@ -1524,7 +1525,7 @@ function with_spelling(own acc: util.NameIndex, spelling: string): util.NameInde
 // writes type arguments.
 // `seeds` has the spellings of the functions that bind no type name.
 // `generic` is true while the fold is in a function that binds one.
-struct Spellings { index: util.NameIndex, calls: GenericCall[], seeds: util.NameIndex, generic: boolean }
+struct Spellings { index: util.NameIndex, calls: GenericCall[], seeds: util.NameIndex, generic: bool }
 
 function spelled(own acc: Spellings, spelling: string): Spellings {
   let index = with_spelling(acc.index, spelling);
@@ -1568,7 +1569,7 @@ function expr_spellings(e: ast.Expr, own acc: Spellings): Spellings {
   return acc;
 }
 
-function func_spellings(fd: ast.FuncDecl, generic: boolean, own acc: Spellings): Spellings {
+function func_spellings(fd: ast.FuncDecl, generic: bool, own acc: Spellings): Spellings {
   acc = Spellings { ...acc, generic: generic };
   for p in fd.params {
     acc = spelled(acc, p.type_name);
@@ -1581,7 +1582,7 @@ function func_spellings(fd: ast.FuncDecl, generic: boolean, own acc: Spellings):
 }
 
 // False when bound_ref_spelling can read a constant for a part of `ref`.
-function closed_ref(ref: typeref.TypeRef, runtime_names: util.NameIndex): boolean {
+function closed_ref(ref: typeref.TypeRef, runtime_names: util.NameIndex): bool {
   if (runtime_names.chain(ref.base) >= 0) {
     return false;
   }
@@ -1742,7 +1743,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   let receiver_refs: typeref.TypeRef[] = [];
   let cleanups: deferlower.Cleanup[] = [];
   let captures: string[][][] = [];
-  let plain: boolean[] = [];
+  let plain: bool[] = [];
   let qualifiers = util.name_index([]);
   let spellings = Spellings { index: util.name_index([]), calls: [], seeds: util.name_index([]), generic: false };
   for fd in decls {
@@ -1921,7 +1922,7 @@ function (e: Env) bind_decl(name: string, v: Value, decl_ty: string): Env {
 
 // Each call supplies new values. The parameter names and types belong to
 // the declaration and can be shared by frames without earlier bindings.
-function (e: Env) bind_params(at: i32, own args: Value[], recv: Value, has_recv: boolean): Env {
+function (e: Env) bind_params(at: i32, own args: Value[], recv: Value, has_recv: bool): Env {
   if (args.len() == 0 && !has_recv) {
     return Env { ...e, base: e.names.len() - e.funcs.params[at].names.len() };
   }
@@ -2108,12 +2109,12 @@ function matched_method_result(fd: ast.FuncDecl, d: typeref.TypeRef, recv_ty: st
 
 // Reports a spelling that starts `base[`, the only shape whose parsed base is
 // `base` with type arguments.
-function generic_spelling_of(spelling: string, base: string): boolean {
+function generic_spelling_of(spelling: string, base: string): bool {
   let n = base.len();
   return spelling.len() > n && spelling[n] == b'[' && spelling.starts_with(base);
 }
 
-function (e: Env) binds_name(name: string): boolean {
+function (e: Env) binds_name(name: string): bool {
   let i = e.names.len() - 1;
   while (i >= 0) {
     if (e.names[i] == name) {
@@ -2176,7 +2177,7 @@ function deref_cell(v: Value): Value {
   return v;
 }
 
-function cell_slot_set(slot: Value, v: Value): boolean {
+function cell_slot_set(slot: Value, v: Value): bool {
   if let VCellV(cv) = slot {
     let encoded = encoded_binding(v, cv.root.heap);
     if (encoded.ok) {
@@ -2220,7 +2221,7 @@ function lam_read_names(st: ast.Stmt): string[] {
   return astwalk.fold_stmt_own_pruned(st, no_names(), lam_read_of, is_value_block_or_not_lambda);
 }
 
-function is_value_block_or_not_lambda(e: ast.Expr): boolean {
+function is_value_block_or_not_lambda(e: ast.Expr): bool {
   if let ast.ExprLambda(lm) = e {
     return interpslots.is_value_block_lambda(lm);
   }
@@ -2285,7 +2286,7 @@ function stmt_capture_names(st: ast.Stmt, assigned: string[]): string[] {
 // False when cellify_captures changes nothing for each statement of `body`
 // and of the blocks in it: no closure writes a binding, and no closure reads
 // a binding that `body` assigns.
-function body_needs_cells(body: ast.Stmt[]): boolean {
+function body_needs_cells(body: ast.Stmt[]): bool {
   let writes: string[] = [];
   let reads: string[] = [];
   for st in body {
@@ -2309,7 +2310,7 @@ function body_needs_cells(body: ast.Stmt[]): boolean {
 
 // A value block is part of the body that holds it. A closure is a body of
 // its own.
-function lambda_needs_cells(lm: ast.ExprLambda, env: Env): boolean {
+function lambda_needs_cells(lm: ast.ExprLambda, env: Env): bool {
   if (interpslots.is_value_block_lambda(lm)) {
     return env.cells;
   }
@@ -2380,7 +2381,7 @@ function cellify_env(own e: Env, names: string[]): Env {
   return out;
 }
 
-function is_cell(v: Value): boolean {
+function is_cell(v: Value): bool {
   if let VCellV(_) = v {
     return true;
   }
@@ -2437,7 +2438,7 @@ function cell_value_kind(v: Value): string {
 // The kind a cell of the declared element type holds, or "" for a type the
 // scalar slots do not hold.
 function cell_kind_of(elem: string): string {
-  if (elem == "boolean" || elem == "bool") {
+  if (elem == "bool") {
     return "bool";
   }
   if (util.has_str(["i32", "u32", "char", "u8", "i64", "u64", "usize", "f64", "f32", "string"], elem)) {
@@ -2466,7 +2467,7 @@ function cell_as_declared(c: VCell, ref: typeref.TypeRef): Value {
   return VCell(VCell { ...c });
 }
 
-function cell_kind_numeric(kind: string): boolean {
+function cell_kind_numeric(kind: string): bool {
   return util.has_str(["i32", "u32", "u8", "i64", "u64", "usize", "f64", "f32"], kind);
 }
 
@@ -2490,7 +2491,7 @@ function cell_name_text(h: usize, s: string): void {
   buf_push(h, s);
 }
 
-function cell_scalar_text(h: usize, v: Value): boolean {
+function cell_scalar_text(h: usize, v: Value): bool {
   match (v) {
     VInt(n) => {
       let tag = 105;
@@ -2544,7 +2545,7 @@ function cell_scalar_text(h: usize, v: Value): boolean {
   return true;
 }
 
-function cell_parts_text(h: usize, vs: Value[], own edges: interpheap.Root[], heap: interpheap.Heap, captures: boolean, seen: Cell[Map[i64, i32]]): (boolean, interpheap.Root[]) {
+function cell_parts_text(h: usize, vs: Value[], own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   cell_hex_text(h, vs.len() as i64);
   for v in vs {
     let (ok, next) = cell_any_text(h, v, edges, heap, captures, seen);
@@ -2578,7 +2579,7 @@ function shared_key(v: Value): i64 {
 
 // A value with a key has the tag `K` at its first copy. A later copy is a
 // reference to the count of the keyed values that came before the first one.
-function cell_any_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: boolean, seen: Cell[Map[i64, i32]]): (boolean, interpheap.Root[]) {
+function cell_any_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   let key = shared_key(v);
   if (key == 0i64) {
     return cell_tree_text(h, v, edges, heap, captures, seen);
@@ -2602,7 +2603,7 @@ function cell_any_text(h: usize, v: Value, own edges: interpheap.Root[], heap: i
   return (ok, next);
 }
 
-function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: boolean, seen: Cell[Map[i64, i32]]): (boolean, interpheap.Root[]) {
+function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
   if let VHandle(value) = v {
     let handle = interpheap.NativeHandle { reader: value.r, writer: value.w, directory: value.d };
     let root = interpheap.allocate_handle(heap, handle);
@@ -2684,7 +2685,7 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
   }
 }
 
-struct EncodedValue { ok: boolean, text: string, edges: interpheap.Root[] }
+struct EncodedValue { ok: bool, text: string, edges: interpheap.Root[] }
 
 // Public Cell values cannot contain functions or cells.
 function encoded_value(v: Value, heap: interpheap.Heap): EncodedValue {
@@ -2702,13 +2703,13 @@ function encoded_captures(values: Value[], heap: interpheap.Heap): EncodedValue 
   return encoded_buffer(h, ok, edges);
 }
 
-function encoded_value_mode(v: Value, heap: interpheap.Heap, captures: boolean): EncodedValue {
+function encoded_value_mode(v: Value, heap: interpheap.Heap, captures: bool): EncodedValue {
   let h = buf_new(64);
   let (ok, edges) = cell_any_text(h, v, [], heap, captures, cell_new(map_new(0)));
   return encoded_buffer(h, ok, edges);
 }
 
-function encoded_buffer(h: usize, ok: boolean, edges: interpheap.Root[]): EncodedValue {
+function encoded_buffer(h: usize, ok: bool, edges: interpheap.Root[]): EncodedValue {
   if (!ok) {
     buf_free(h);
     return EncodedValue { ok: false, text: "", edges: [] };
@@ -2821,14 +2822,14 @@ function cell_any_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap
   return cell_compound_value(s, at, edges, heap, seen, false);
 }
 
-function cell_key(heap: interpheap.Heap, keyed: boolean): i64 {
+function cell_key(heap: interpheap.Heap, keyed: bool): i64 {
   if (keyed) {
     return interpheap.serial(heap);
   }
   return 0i64;
 }
 
-function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, seen: Value[], keyed: boolean): Got {
+function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, seen: Value[], keyed: bool): Got {
   let tag = s[at.get()] as i32;
   at.set(at.get() + 1);
   if (tag == 97) {
@@ -3084,7 +3085,7 @@ function arg_i64(args: Value[], i: i32): i64 {
   return vint_as_i64(arg_at(args, i));
 }
 
-function arg_bool(args: Value[], i: i32): boolean {
+function arg_bool(args: Value[], i: i32): bool {
   if let VBool(b) = arg_at(args, i) {
     return b.v;
   }
@@ -3469,14 +3470,14 @@ function call_host(heap: interpheap.Heap, name: string, args: Value[]): Value {
   }
 }
 
-function playground_provides(name: string, cap: string): boolean {
+function playground_provides(name: string, cap: string): bool {
   if (cap.len() > 0 && !platforms.has_capability("wasm32-wasi", cap)) {
     return false;
   }
   return !util.has_str(["tcp", "reactor"], cap) && !util.has_str(["poll", "sleep_ms", "sleep_ns"], name);
 }
 
-function is_raw_floor(name: string): boolean {
+function is_raw_floor(name: string): bool {
   return util.has_str(["__syscall3", "__syscall4", "__syscall5", "__syscall6"], name)
     || util.has_str(["__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64", "__c_call2", "__c_call2_f32", "__c_call2_f64"], name)
     || util.has_str(["__c_call3", "__c_call3_f32", "__c_call3_f64", "__c_call4", "__c_call4_f32", "__c_call4_f64"], name)
@@ -3614,7 +3615,7 @@ function integer_lanes_map(a: VLanes, b: VLanes, verb: string): Value {
   return VLanes(VLanes { width: a.width, kind: a.kind, bits: bits });
 }
 
-function lane_mask(l: VLanes, hold: boolean): i64 {
+function lane_mask(l: VLanes, hold: bool): i64 {
   return if (hold) { lane_ones(l.width) } else { 0i64 };
 }
 
@@ -3708,7 +3709,7 @@ function arr_with_lanes(heap: interpheap.Heap, own a: VArr, at: i32, l: VLanes):
 }
 
 // True for a builtin that writes a lane value into an array.
-function is_lane_write(name: string): boolean {
+function is_lane_write(name: string): bool {
   return typeinfo.lane_builtin_width(name) > 0 && (name.ends_with("_with") || name.ends_with("_with_bytes"));
 }
 
@@ -3736,7 +3737,7 @@ function lane_write(heap: interpheap.Heap, name: string, own args: Value[]): Val
 
 // `whole` with the lanes of `l` from index `at`: one element for each lane,
 // or the 16 bytes of `l`.
-function lanes_into(heap: interpheap.Heap, own whole: Value, at: i32, l: VLanes, elements: boolean): Value {
+function lanes_into(heap: interpheap.Heap, own whole: Value, at: i32, l: VLanes, elements: bool): Value {
   let VArr(a) = whole else {
     return v_err("lane with: expected an array");
   };
@@ -3767,7 +3768,7 @@ function integer_lanes_shift(l: VLanes, verb: string, count: i32): Value {
 }
 
 // The lanes of `l` with the sign of each lane changed, or cleared for `abs`.
-function integer_lanes_negated(l: VLanes, magnitude: boolean): Value {
+function integer_lanes_negated(l: VLanes, magnitude: bool): Value {
   let bits: i64[] = [];
   for i in 0..l.bits.len() {
     let x = lane_number(l, i);
@@ -4278,7 +4279,7 @@ function f64_primitive(name: string, x: f64): f64 {
 // The worker builtins in an engine that runs every worker inline: the copy
 // has its own stores, a rooted value waits as a pinned heap node, no region
 // exists, and the rest never run.
-function is_worker_contract(name: string): boolean {
+function is_worker_contract(name: string): bool {
   return util.has_str(["__send_copy", "__send_adopt", "__send_root", "__send_release", "__heap_adopt", "__worker_region", "__worker_exit", "__worker_reap", "__worker_unmap"], name);
 }
 
@@ -4548,8 +4549,8 @@ function call_host_fs_write(name: string, args: Value[]): Value {
     "write_file" => void_result_value(write_file(path, arg_str(args, 1))),
     "write_file_bytes" => void_result_value(write_file_bytes(path, arg_bytes(args, 1))),
     "create_dir" => void_result_value(create_dir(path, arg_i32(args, 1))),
-    "truncate" => void_result_value(truncate(path, arg_i64(args, 1))),
-    _ => void_result_value(set_file_times(path, arg_i64(args, 1), arg_i64(args, 2), arg_i64(args, 3), arg_i64(args, 4), arg_i32(args, 5))),
+    "truncate" => void_result_value(filesystem.resize(path, arg_i64(args, 1))),
+    _ => void_result_value(filetime.set_with(path, arg_i64(args, 1), arg_i64(args, 2), arg_i64(args, 3), arg_i64(args, 4), arg_i32(args, 5))),
   };
 }
 
@@ -4917,7 +4918,7 @@ function call_host_native(heap: interpheap.Heap, name: string, cap: string, args
 function call_host_fsmode(name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   return match (name) {
-    "write_file_exec" => void_result_value(write_file_exec(path, arg_str(args, 1))),
+    "write_file_exec" => void_result_value(filesystem.write_program(path, arg_str(args, 1))),
     "access" => void_result_value(filemode.check_access(path, arg_i32(args, 1))),
     "umask" => v_int(filemode.set_mask(arg_i32(args, 0))),
     "chmod" => void_result_value(filemode.set(path, arg_i32(args, 1))),
@@ -5064,7 +5065,7 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
   return v_err("undefined function: " + name);
 }
 
-function is_handle_method(kind: string, name: string): boolean {
+function is_handle_method(kind: string, name: string): bool {
   if (util.has_str(["close", "close_unchecked", "stat"], name)) {
     return true;
   }
@@ -5363,7 +5364,7 @@ function (own e: Env) update(name: string, v: Value): Env {
 
 // Where the binding `name` is: the scope, counted out from e, and the index
 // there, which is -1 when no scope binds it. True when the slot holds a cell.
-function (e: Env) slot_of(name: string, depth: i32): (i32, i32, boolean) {
+function (e: Env) slot_of(name: string, depth: i32): (i32, i32, bool) {
   let i = e.names.len() - 1;
   while (i >= 0) {
     if (e.names[i] == name) {
@@ -5582,7 +5583,7 @@ function usize_bitwise(code: ast.Operator, a: u64, b: u64): Value {
   return usize_compare(code, a, b);
 }
 
-function usize_divide(quotient: boolean, a: u64, b: u64): Value {
+function usize_divide(quotient: bool, a: u64, b: u64): Value {
   if (b == 0 as u64) {
     if (quotient) {
       return v_usize(0);
@@ -5617,7 +5618,7 @@ function usize_compare(code: ast.Operator, a: u64, b: u64): Value {
   return v_err("operator `" + ast.binary_text(code) + "` is not defined on usize");
 }
 
-function strings_ordered(code: ast.Operator, a: string, b: string): boolean {
+function strings_ordered(code: ast.Operator, a: string, b: string): bool {
   if (code == ast.LtOp) {
     return a < b;
   }
@@ -5681,7 +5682,7 @@ function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
   return v_variant("None", none_args);
 }
 
-function checked_narrow(op: string, a: i64, b: i64, signed: boolean, width: i64): Option[i64] {
+function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): Option[i64] {
   let minv: i64 = 0;
   let maxv: i64 = (1 as i64 << width) - 1;
   if (signed) {
@@ -5718,7 +5719,7 @@ function checked_narrow(op: string, a: i64, b: i64, signed: boolean, width: i64)
   return Some(exact);
 }
 
-function checked_64(op: string, a: i64, b: i64, signed: boolean): Option[i64] {
+function checked_64(op: string, a: i64, b: i64, signed: bool): Option[i64] {
   let minv: i64 = -9223372036854775807 - 1;
   if (op == "+?") {
     let r = a + b;
@@ -6674,7 +6675,7 @@ function eval_checked_cast(target: string, ov: Value): Value {
   return v_variant("None", none);
 }
 
-function int_is_negative(v: Value): boolean {
+function int_is_negative(v: Value): bool {
   if let VInt64(w) = v {
     if (w.unsigned) {
       return false;
@@ -6755,7 +6756,7 @@ function eval_ident(id: ast.ExprIdent, own env: Env): ExprResult {
 
 // Reads the local `id`, which is slot `at` of the scope `hop` out from env
 // when `at` is not negative. The read moves the value out when `last`.
-function read_at(id: ast.ExprIdent, own env: Env, hop: i32, at: i32, last: boolean): ExprResult {
+function read_at(id: ast.ExprIdent, own env: Env, hop: i32, at: i32, last: bool): ExprResult {
   let depth = hop;
   let i = at;
   if (last && i < 0) {
@@ -6779,7 +6780,7 @@ function read_at(id: ast.ExprIdent, own env: Env, hop: i32, at: i32, last: boole
 
 // A value that the interpreter holds by a count, so that a move can leave it
 // with one holder.
-function counted(v: Value): boolean {
+function counted(v: Value): bool {
   if let VArr(_) = v {
     return true;
   }
@@ -6799,7 +6800,7 @@ function counted(v: Value): boolean {
 }
 
 // `q.f` at the last use of the field, where q is a struct in a plain slot.
-function moves_field(fa: ast.ExprFieldAccess, env: Env): boolean {
+function moves_field(fa: ast.ExprFieldAccess, env: Env): bool {
   if (env.moves.fields.len() == 0) {
     return false;
   }
@@ -6976,7 +6977,7 @@ function binary_scalar(ty: string, scalar: ast.Scalar, env: Env): (string, ast.S
 }
 
 // Two `VInt` operands have no float width and no operator method.
-function both_i32(lv: Value, rv: Value): boolean {
+function both_i32(lv: Value, rv: Value): bool {
   if let VInt(_) = lv {
     if let VInt(_) = rv {
       return true;
@@ -6986,7 +6987,7 @@ function both_i32(lv: Value, rv: Value): boolean {
 }
 
 // orders_by_cmp says whether an order on v calls its `cmp` method.
-function orders_by_cmp(v: Value): boolean {
+function orders_by_cmp(v: Value): bool {
   match (v) {
     VStruct(_) => {
       return true;
@@ -7461,7 +7462,7 @@ function static_type_args(fd: ast.FuncDecl, args: ast.Expr[], vals: Value[], env
 }
 
 // A nested call may need the formal parameter type to evaluate its result.
-function has_call_arg(args: ast.Expr[]): boolean {
+function has_call_arg(args: ast.Expr[]): bool {
   for a in args {
     if let ast.ExprCall(_) = a {
       return true;
@@ -7470,7 +7471,7 @@ function has_call_arg(args: ast.Expr[]): boolean {
   return false;
 }
 
-function eval_pinned_arg(c: ast.ExprCall, i: i32, target: i32, has_recv: boolean, recv: Value, earlier: Value[], targs: string[], own env: Env): ExprResult {
+function eval_pinned_arg(c: ast.ExprCall, i: i32, target: i32, has_recv: bool, recv: Value, earlier: Value[], targs: string[], own env: Env): ExprResult {
   let ast.ExprCall(ac) = c.args[i] else {
     return eval_expr(c.args[i], env);
   };
@@ -7490,7 +7491,7 @@ function eval_pinned_arg(c: ast.ExprCall, i: i32, target: i32, has_recv: boolean
 
 // The position of the function that the call reaches, or -1 where no
 // declaration decides it.
-function call_target(name: string, is_method: boolean, is_closure: boolean, recv: Value, env: Env): i32 {
+function call_target(name: string, is_method: bool, is_closure: bool, recv: Value, env: Env): i32 {
   if (is_closure) {
     return -1;
   }
@@ -7519,7 +7520,7 @@ function free_target_index(name: string, env: Env): i32 {
   return -1;
 }
 
-function is_type_value(v: Value): boolean {
+function is_type_value(v: Value): bool {
   if let VType(_) = v {
     return true;
   }
@@ -7556,7 +7557,7 @@ function type_binding(name: string, env: Env): Value {
 
 // Reports a spelling that names no constant of the module: a plain name that
 // no function has, or an array of a plain name.
-function closed_spelling(spelling: string, funcs: Funcs): boolean {
+function closed_spelling(spelling: string, funcs: Funcs): bool {
   if (typeref.plain_type_spelling(spelling)) {
     return funcs.runtime_names.chain(spelling) < 0;
   }
@@ -7715,7 +7716,7 @@ function eval_late_update(c: ast.ExprCall, read: ast.ExprIdent, own env: Env): E
   return with_env(call_method_targs(env.heap, unsafe { share_unchecked(recv) }, "", fa.field, args, [], "", env.funcs, env.owners, env.type_decls), env);
 }
 
-struct NameReads { name: string, n: i32, lambda: boolean }
+struct NameReads { name: string, n: i32, lambda: bool }
 
 function count_name_read(e: ast.Expr, own acc: NameReads): NameReads {
   if let ast.ExprIdent(id) = e {
@@ -8284,7 +8285,7 @@ function handle_field(ov: Value, field: string): Value {
   return v_err("can only field-access a struct or tuple");
 }
 
-function is_variant_of_alias_interp(struct_name: string, union_name: string, owners: VariantOwner[]): boolean {
+function is_variant_of_alias_interp(struct_name: string, union_name: string, owners: VariantOwner[]): bool {
   for i in 0..owners.len() {
     if (owners[i].name == union_name) {
       let j = 0;
@@ -8300,7 +8301,7 @@ function is_variant_of_alias_interp(struct_name: string, union_name: string, own
   return false;
 }
 
-function is_array_recv_type(t: string): boolean {
+function is_array_recv_type(t: string): bool {
   if (t.len() < 3) {
     return false;
   }
@@ -8508,7 +8509,7 @@ function tyarg_of_value(v: Value): string {
       return "u32";
     },
     VBool(_) => {
-      return "boolean";
+      return "bool";
     },
     VString(_) => {
       return "string";
@@ -8599,7 +8600,7 @@ function match_call_spelling(funcs: Funcs, decl: string, tp: string, actual: str
   return tyarg_match_refs(call_type_ref(funcs, decl), tp, call_type_ref(funcs, actual));
 }
 
-function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value, args: Value[], type_args: string[], expect: string): Env {
+function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: bool, recv: Value, args: Value[], type_args: string[], expect: string): Env {
   let e = Env { ...env, bound_fn: util.demangle(fd.name), bound_tps: fd.type_params, bound_traits: fd.bound_traits };
   let t = 0;
   while (t < fd.type_params.len()) {
@@ -8655,7 +8656,7 @@ function receiver_arg_names(fd: ast.FuncDecl, receiver: typeref.TypeRef): string
 
 // Const arguments are decimal tokens. Digits in names such as i32 and Vec4
 // cannot supply a const binding.
-function has_const_token(spelling: string): boolean {
+function has_const_token(spelling: string): bool {
   for i in 0..spelling.len() {
     let ch = spelling[i];
     if (ch >= b'0' && ch <= b'9' && (i == 0 || !typeref.ident_byte(spelling[i - 1] as i32))) {
@@ -8712,7 +8713,7 @@ function value_type_name(v: Value): string {
       return "u32";
     },
     VBool(_) => {
-      return "boolean";
+      return "bool";
     },
     VFloat(_) => {
       return "f64";
@@ -8807,7 +8808,7 @@ function map_key_index(heap: interpheap.Heap, m: VMap, k: Value, funcs: Funcs, o
 
 // `==` on a struct or an enum value calls an `eq` method of its type, as
 // the compiled code does, whether an impl declares it or the type itself.
-function has_eq_method(v: Value, funcs: Funcs, owners: VariantOwner[]): boolean {
+function has_eq_method(v: Value, funcs: Funcs, owners: VariantOwner[]): bool {
   if let VStruct(sv) = v {
     let at = funcs.first_named("eq");
     while (at >= 0) {
@@ -8822,7 +8823,7 @@ function has_eq_method(v: Value, funcs: Funcs, owners: VariantOwner[]): boolean 
   return false;
 }
 
-function has_key_eq(k: Value, funcs: Funcs, owners: VariantOwner[]): boolean {
+function has_key_eq(k: Value, funcs: Funcs, owners: VariantOwner[]): bool {
   if let VStruct(sv) = k {
     let at = funcs.first_named("eq");
     while (at >= 0) {
@@ -8989,7 +8990,7 @@ function bytes_reserved(heap: interpheap.Heap, reserve: i64[], b: u8[], elem: st
 
 // The array methods that array_method always takes. The receiver goes to it
 // whole, so an array with one holder is changed in place.
-function array_takes(v: Value, name: string): boolean {
+function array_takes(v: Value, name: string): bool {
   let VArr(av) = v else {
     return false;
   };
@@ -9327,7 +9328,7 @@ function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: s
   return v_err("undefined method `" + name + "` on `" + recv_type + "`");
 }
 
-function is_buf_builtin(name: string): boolean {
+function is_buf_builtin(name: string): bool {
   return util.has_str(
     [
       "buf_new", "buf_push", "buf_push_range", "buf_push_bytes_range", "buf_push_base64", "buf_push_base32", "buf_decode_base32",
@@ -9502,7 +9503,7 @@ function sub_bytes(b: u8[], from: i32, n: i32): u8[] {
 // The in-place pair over a copy of the buffer argument, as the compiled kernels leave it.
 // The key schedule, the hash key and the nonce have their sizes, and the
 // additional data and the sealed range with its tag are inside the buffer.
-function gcm_into_fits(bs: u8[][], aad_at: i64, aad_n: i64, at: i64, n: i64): boolean {
+function gcm_into_fits(bs: u8[][], aad_at: i64, aad_n: i64, at: i64, n: i64): bool {
   let size = bs[3].len() as i64;
   return bs[0].len() >= 176 && bs[1].len() >= 16 && bs[2].len() == 12 && aad_at >= 0 && aad_n >= 0 && at >= 0 && n >= 0 && at + n + 16 <= size && aad_at + aad_n <= size;
 }
@@ -9732,7 +9733,7 @@ function call_mont_mul(heap: interpheap.Heap, args: Value[]): Value {
 }
 
 // A kernel over arrays of 64-bit words.
-function is_limb_kernel(name: string): boolean {
+function is_limb_kernel(name: string): bool {
   return name == "__mont_mul" || name == "__scrypt_block_mix";
 }
 
@@ -10069,7 +10070,7 @@ function call_attend(heap: interpheap.Heap, name: string, args: Value[]): Value 
 }
 
 // A kernel over matrices of half-precision numbers or of blocks, or a kernel of the attention.
-function is_half_kernel(name: string): boolean {
+function is_half_kernel(name: string): bool {
   return name == "__half_of" || name == "__half_rows" || name == "__block_rows" || name == "__nibble_rows" || name == "__bf16_rows" || name == "__attend_dots" || name == "__attend_sums";
 }
 
@@ -10147,17 +10148,17 @@ function scrypt_block_mix(b: u64[], from: i32, mix: i32, to: i32, r: i32): u64[]
 }
 
 // Whether the block of h slots at `at` lies in n slots.
-function scrypt_block_in(n: i64, at: i64, h: i64): boolean {
+function scrypt_block_in(n: i64, at: i64, h: i64): bool {
   return at >= 0 && at + h <= n;
 }
 
 // Whether the blocks of h slots at a and b do not overlap.
-function scrypt_apart(a: i64, b: i64, h: i64): boolean {
+function scrypt_apart(a: i64, b: i64, h: i64): bool {
   return a - b >= h || b - a >= h;
 }
 
 // Whether three blocks of 16r slots lie in n slots, with the output block apart from both inputs.
-function scrypt_blocks_fit(n: i64, from: i64, mix: i64, to: i64, r: i64): boolean {
+function scrypt_blocks_fit(n: i64, from: i64, mix: i64, to: i64, r: i64): bool {
   let h = 16 * r;
   return r >= 1 && scrypt_block_in(n, from, h) && scrypt_block_in(n, mix, h) && scrypt_block_in(n, to, h) && scrypt_apart(to, from, h)
     && scrypt_apart(to, mix, h);
@@ -10328,7 +10329,7 @@ function call_chacha20_poly1305_into(heap: interpheap.Heap, name: string, args: 
 const IS_BYTE_INTO_KERNEL_SET: string[] = ["__aes_gcm_seal_into", "__aes_gcm_open_into", "__chacha20_xor_into", "__poly1305_blocks", "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into"];
 
 // A kernel that writes into a byte array it takes. The interpreter runs it over a copy of the array.
-function is_byte_into_kernel(name: string): boolean {
+function is_byte_into_kernel(name: string): bool {
   return util.has_str(IS_BYTE_INTO_KERNEL_SET, name);
 }
 
@@ -10902,7 +10903,7 @@ function decode_base32_range(h: usize, a: VArr, r: VArr, lo0: i32, hi0: i32): Va
   return v_int(at);
 }
 
-function decode_base32_group(h: usize, a: VArr, r: VArr, at: i32): boolean {
+function decode_base32_group(h: usize, a: VArr, r: VArr, at: i32): bool {
   let v = 0 as i64;
   for k in 0..8 {
     let c = vint_bits(arr_at(a, at + k)) & 255;
@@ -11095,7 +11096,7 @@ const IS_RAW_MEM_BUILTIN_SET2: string[] = ["__load_u8", "__load_i32", "__load_i6
 
 const IS_RAW_MEM_BUILTIN_SET3: string[] = ["__store_u8", "__store_i32", "__store_i64", "__store_ptr"];
 
-function is_raw_mem_builtin(name: string): boolean {
+function is_raw_mem_builtin(name: string): bool {
   if (util.has_str(IS_RAW_MEM_BUILTIN_SET, name)) {
     return true;
   }
@@ -11370,7 +11371,7 @@ function str_hash_word(s: string, at: i32, n: i32): i64 {
   return w;
 }
 
-function is_sha_blocks_name(name: string): boolean {
+function is_sha_blocks_name(name: string): bool {
   return name == "__sha256_hw_blocks" || name == "__sha1_hw_blocks" || name == "__sha1x8_hw_blocks" || name == "__sha256x8_hw_blocks";
 }
 
@@ -11945,7 +11946,7 @@ function builtin_group_print(heap: interpheap.Heap, name: string, args: Value[],
   if (name == "target_arch") {
     return builtin_target_arch(args);
   }
-  if (name == "map_new" || name == "__map_new_i32") {
+  if (name == "map_new") {
     return v_map_new();
   }
   if (name == "__alloc_len") {
@@ -12076,7 +12077,7 @@ function builtin_group_rmemchr(heap: interpheap.Heap, name: string, args: Value[
 // True when a test of call_builtin can take
 // a call of `name`. Each test of a name there has its part here. A test that
 // reads the arguments also counts here by its name alone.
-function builtin_takes_name(name: string): boolean {
+function builtin_takes_name(name: string): bool {
   if (name.len() >= 2 && name[0] == b'_' && name[1] == b'_') {
     return true;
   }
@@ -12160,7 +12161,7 @@ function declared_at(funcs: Funcs, name: string): i32 {
 
 // The result of the builtin that takes a call of `name`. The first part is
 // false when no builtin takes it.
-function call_builtin(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): (boolean, Value) {
+function call_builtin(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): (bool, Value) {
   if (util.has_str(BUILTIN_GROUP_PRINT_NAMES, name)) {
     return (true, builtin_group_print(heap, name, args, funcs, owners, type_decls));
   }
@@ -12255,7 +12256,7 @@ function import_refusal(name: string, symbol: string, from: string): string {
   return "the interpreter cannot call `" + name + "`: it imports " + symbol + " from " + from;
 }
 
-function value_eq(a: Value, b: Value): boolean {
+function value_eq(a: Value, b: Value): bool {
   match (a) {
     VInt(ai) => {
       match (b) {
@@ -12512,7 +12513,7 @@ function eval_value_terminal(st: ast.Stmt, own cur: Env, expect: string): StepRe
           yes = n.v != 0;
         },
         _ => {
-          return step_stop(cur, v_err("value condition is not boolean"));
+          return step_stop(cur, v_err("value condition is not bool"));
         }
       }
       if (yes) {
@@ -12606,14 +12607,14 @@ function payload_decl_type(env: Env, owner: string, vname: string, k: i32, r: ty
   return "";
 }
 
-function match_test_passes(value: Value): boolean {
+function match_test_passes(value: Value): bool {
   if let VBool(test) = value {
     return test.v;
   }
   return false;
 }
 
-function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: boolean, expect: string): StepResult {
+function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, expect: string): StepResult {
   let sv_r = eval_expr(m.scrutinee, env);
   env = sv_r.env;
   let sv = sv_r.value;
@@ -13014,11 +13015,11 @@ function eval_iterator_for(f: ast.StmtFor, iv: Value, own env: Env): StepResult 
   return StepResult { env: trim_env(step.env, base), ret: step.ret, sig: step.sig };
 }
 
-function receiver_has_method(funcs: Funcs, recv: Value, name: string): boolean {
+function receiver_has_method(funcs: Funcs, recv: Value, name: string): bool {
   return receiver_method_index(funcs, name, value_type_name(recv)) >= 0;
 }
 
-function scope_env(own e: Env, needed: boolean): Env {
+function scope_env(own e: Env, needed: bool): Env {
   if (!needed) {
     return e;
   }
@@ -13218,7 +13219,7 @@ function leave_by_try(value: Value, own env: Env): StepResult {
   return StepResult { env: Env { ...cleanup.env, try_cleanup: left }, ret: value, sig: 1 };
 }
 
-pub function exit_status(v: Value): (boolean, i32) {
+pub function exit_status(v: Value): (bool, i32) {
   match (v) {
     VInt(iv) => {
       return (true, iv.v);
@@ -13347,14 +13348,14 @@ function update_receiver(c: ast.ExprCall): Option[ast.ExprIdent] {
 
 // Reports that `name` has its value after args run: they do not assign it,
 // no read of it in them moves it, and they make no function value.
-function keeps_name(args: ast.Expr[], name: string, keys: util.NameIndex): boolean {
-  let assigned = (st: ast.Stmt, own kept: boolean): boolean => {
+function keeps_name(args: ast.Expr[], name: string, keys: util.NameIndex): bool {
+  let assigned = (st: ast.Stmt, own kept: bool): bool => {
     if let ast.StmtAssign(a) = st {
       return kept && a.target != name && !a.target.starts_with(name + ".") && !a.target.starts_with(name + "[");
     }
     return kept;
   };
-  let read = (e: ast.Expr, own kept: boolean): boolean => {
+  let read = (e: ast.Expr, own kept: bool): bool => {
     if let ast.ExprIdent(id) = e {
       let pos = position_key(id.line, id.col);
       return kept && (id.name != name || !keys.has(pos) && !keys.has(pos + "~"));
@@ -13390,11 +13391,11 @@ function body_read(e: ast.Expr, own acc: BodyReads): BodyReads {
   return acc;
 }
 
-function i64_after(a: i64, b: i64): boolean {
+function i64_after(a: i64, b: i64): bool {
   return a > b;
 }
 
-function field_move_after(a: interpheap.FieldMove, b: interpheap.FieldMove): boolean {
+function field_move_after(a: interpheap.FieldMove, b: interpheap.FieldMove): bool {
   return a.at > b.at;
 }
 
@@ -13403,7 +13404,7 @@ function position_key(line: i32, col: i32): string {
 }
 
 // True when ix holds name one time.
-function single(ix: util.NameIndex, name: string): boolean {
+function single(ix: util.NameIndex, name: string): bool {
   let first = ix.find(name);
   if (first < 0) {
     return false;
@@ -13440,7 +13441,7 @@ pub function (s: Session) declare(m: parser.Module): Session {
   return Session { decls: decls, env: Env { ...s.env, funcs: with_values, owners: owners, type_decls: types } };
 }
 
-function declares_func(m: parser.Module, name: string): boolean {
+function declares_func(m: parser.Module, name: string): bool {
   for f in m.funcs {
     if (f.name == name) {
       return true;
@@ -13449,7 +13450,7 @@ function declares_func(m: parser.Module, name: string): boolean {
   return false;
 }
 
-pub function (s: Session) run(m: parser.Module, name: string): (Session, boolean, Value) {
+pub function (s: Session) run(m: parser.Module, name: string): (Session, bool, Value) {
   let body: ast.Stmt[] = [];
   let moves = interpheap.no_moves();
   let (mod, uses) = lowered(m);
@@ -13535,7 +13536,7 @@ function session_env(env: Env): Env {
   return Env { ...flat, names: names, moves: interpheap.no_moves() };
 }
 
-function returns_void(env: Env, x: ast.Expr): boolean {
+function returns_void(env: Env, x: ast.Expr): bool {
   if (env.static_type_of(x) == "void") {
     return true;
   }
@@ -13662,7 +13663,7 @@ function struct_text(sv: VStruct): string {
   return sv.type_name + " { " + fields + " }";
 }
 
-function u64_text(n: i64, unsigned: boolean): string {
+function u64_text(n: i64, unsigned: bool): string {
   if (!unsigned || n >= 0) {
     return util.i64_to_string(n);
   }
@@ -13682,7 +13683,7 @@ function interp_mulhi(a: u64, b: u64): u64 {
   return ah * bh + (mid >> sh) + ((mid & m) + al * bh >> sh);
 }
 
-const BUILTIN_GROUP_PRINT_NAMES: string[] = ["print", "write", "eprint", "putchar", "target_os", "target_arch", "map_new", "__map_new_i32", "__alloc_len"];
+const BUILTIN_GROUP_PRINT_NAMES: string[] = ["print", "write", "eprint", "putchar", "target_os", "target_arch", "map_new", "__alloc_len"];
 
 const BUILTIN_GROUP_STRING_FROM_BYTES_UNCHECKED_NAMES: string[] = ["string_from_bytes_unchecked", "share_unchecked", "string_from_bytes_range_unchecked", "slice_unchecked"];
 

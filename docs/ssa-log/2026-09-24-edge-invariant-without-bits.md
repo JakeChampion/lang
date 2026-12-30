@@ -12,7 +12,7 @@ must be in the ledger, and the ledger must hold nothing else, which a count
 of its set bits settles. Block entry still builds the invariant, since the
 replay needs it as a starting state.
 
-`boolean[]` has no `concat`, so building `bits(n)` from doubling pieces is
+`bool[]` has no `concat`, so building `bits(n)` from doubling pieces is
 not open to the self-host sources.
 
 | | main | this change |

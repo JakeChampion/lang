@@ -113,7 +113,7 @@ function private_types(mod: parser.Module): string[] {
   return out;
 }
 
-function on_private_type(fd: ast.FuncDecl, private: string[]): boolean {
+function on_private_type(fd: ast.FuncDecl, private: string[]): bool {
   if (fd.receiver_type.len() == 0) {
     return false;
   }
@@ -155,7 +155,7 @@ pub function public_decls(mod: parser.Module): DocDecl[] {
   return out;
 }
 
-function starts_with_dunder(name: string): boolean {
+function starts_with_dunder(name: string): bool {
   return name.len() >= 2 && name[0] as i32 == 95 && name[1] as i32 == 95;
 }
 
@@ -178,7 +178,7 @@ function insert_sorted(own xs: DocDecl[], d: DocDecl): DocDecl[] {
   return out;
 }
 
-function before(a: DocDecl, b: DocDecl): boolean {
+function before(a: DocDecl, b: DocDecl): bool {
   if (a.line != b.line) {
     return a.line < b.line;
   }

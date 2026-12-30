@@ -24,7 +24,7 @@ pub function default_limits(): Limits {
   return Limits { audio: pcm.default_limits(), max_setup_bytes: 4194304, max_entries: 1048576, max_vectors: 4194304, max_nodes: 2097152, max_comments: 65536, max_comment_bytes: 4194304 };
 }
 
-pub function valid(limits: Limits): boolean {
+pub function valid(limits: Limits): bool {
   return limits.audio.max_input_bytes >= 0 && limits.audio.max_samples >= 0 && limits.max_setup_bytes >= 1 && limits.max_entries >= 1 && limits.max_vectors >= 0 && limits.max_nodes >= 1 && limits.max_comments >= 0 && limits.max_comment_bytes >= 0;
 }
 

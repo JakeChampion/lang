@@ -1,0 +1,34 @@
+struct W[T] { v: T }
+
+struct P { d: f64 }
+
+function wrap[T](v: T): W[T] {
+  return W { v: v };
+}
+
+function ident[T](v: T): T {
+  return v;
+}
+
+function yes(): bool {
+  return args().len() >= 0;
+}
+
+function read(w: W[f32]): f32 {
+  return w.v;
+}
+
+function main(): i32 {
+  let a: W[f32] = wrap(if (yes()) { 2.5 } else { 3.5 });
+  let b: W[f32] = wrap(-(if (yes()) { 1.5 } else { 3.5 }));
+  let c: W[f32] = wrap(match (yes()) { true => 4.5, _ => 5.5 });
+  let d: W[f32] = wrap(if (yes()) { 1 } else { 2.5 });
+  let e: W[f32] = wrap(-[6.5][0]);
+  print(a.v.to_string() + " " + b.v.to_string() + " " + c.v.to_string());
+  print(d.v.to_string() + " " + e.v.to_string());
+  print(read(wrap(if (yes()) { 7.5 } else { 8.5 })).to_string());
+  // A field with a declared type keeps it.
+  let f = ident(P { d: 9.5 }.d);
+  print((f == 9.5f64).to_string());
+  return 0;
+}

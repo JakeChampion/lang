@@ -14,7 +14,7 @@ function ref_find(s: string, needle: string): i32 {
     let i: i32 = 0;
     while (i + m <= n) {
         let k: i32 = 0;
-        let ok: boolean = true;
+        let ok: bool = true;
         while (k < m) {
             if ((s[i + k] as i32) != (needle[k] as i32)) { ok = false; k = m; }
             else { k = k + 1; }
@@ -35,7 +35,7 @@ function ref_positions(s: string, sub: string): i32[] {
     let i: i32 = 0;
     while (i + m <= n) {
         let k: i32 = 0;
-        let ok: boolean = true;
+        let ok: bool = true;
         while (k < m) {
             if ((s[i + k] as i32) != (sub[k] as i32)) { ok = false; k = m; }
             else { k = k + 1; }

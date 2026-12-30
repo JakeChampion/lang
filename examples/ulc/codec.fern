@@ -12,11 +12,11 @@ const SIGNED_SQUARES: f64[] = [0.0, 0.0, 4.0, 9.0, 16.0, 25.0, 36.0, 49.0, 0.0, 
 // IEEE 754 bits of the signed squares. Zero marks a control command.
 const SIGNED_SQUARE_BITS: u32[] = [0u32, 0u32, 1082130432u32, 1091567616u32, 1098907648u32, 1103626240u32, 1108344832u32, 1111752704u32, 0u32, 3259236352u32, 3255828480u32, 3251109888u32, 3246391296u32, 3239051264u32, 3229614080u32, 0u32];
 
-pub function valid_config(block_size: i32, channels: i32): boolean {
+pub function valid_config(block_size: i32, channels: i32): bool {
   return channels >= 1 && channels <= 255 && block_size >= 256 && block_size <= 32768 && (block_size & block_size - 1) == 0;
 }
 
-pub struct BitReader { data: u8[], pos: i32, seed: u32, value: i32, error: boolean }
+pub struct BitReader { data: u8[], pos: i32, seed: u32, value: i32, error: bool }
 
 pub function reader(data: u8[], byte_offset: i32, seed: u32): BitReader {
   return BitReader { data: data, pos: byte_offset * 2, seed: seed, value: 0, error: false };
@@ -91,7 +91,7 @@ function random(seed: u32): u32 {
   return value;
 }
 
-pub struct Coefficients { reader: BitReader, values: f64[], noise_samples: i32, silent: boolean, needs_scale: boolean }
+pub struct Coefficients { reader: BitReader, values: f64[], noise_samples: i32, silent: bool, needs_scale: bool }
 
 pub function coefficients(own r: BitReader, size: i32): Result[Coefficients, string] {
   if (size < 16 || size > 32768 || r.error) {
@@ -100,7 +100,7 @@ pub function coefficients(own r: BitReader, size: i32): Result[Coefficients, str
   return coefficients_into(r, size, transform.zeros(size), false);
 }
 
-function coefficients_into(own r: BitReader, size: i32, own out: f64[], clear: boolean): Result[Coefficients, string] {
+function coefficients_into(own r: BitReader, size: i32, own out: f64[], clear: bool): Result[Coefficients, string] {
   if (size < 16 || size > 32768 || r.error || out.len() < size) {
     return Err("invalid coefficient buffer or reader state");
   }
@@ -117,10 +117,10 @@ function coefficients_into(own r: BitReader, size: i32, own out: f64[], clear: b
   }
 }
 
-pub struct CoefficientCursor { reader: BitReader, noise_samples: i32, silent: boolean, needs_scale: boolean }
+pub struct CoefficientCursor { reader: BitReader, noise_samples: i32, silent: bool, needs_scale: bool }
 
 @inline
-function store_coefficient(address: usize, n: i32, value: f64, packed: boolean): void {
+function store_coefficient(address: usize, n: i32, value: f64, packed: bool): void {
   unsafe {
     if (packed) {
       __store_i32(address + (4 * n) as usize, f32_bits(value as f32));
@@ -131,7 +131,7 @@ function store_coefficient(address: usize, n: i32, value: f64, packed: boolean):
 }
 
 @inline
-function noise_word(magnitude: u32, packed: boolean): u32 {
+function noise_word(magnitude: u32, packed: bool): u32 {
   let bits = magnitude;
   if (packed) {
     if (bits >= 8388608u32) {
@@ -145,7 +145,7 @@ function noise_word(magnitude: u32, packed: boolean): u32 {
 }
 
 @inline
-function store_noise_word(address: usize, n: i32, magnitude: u32, sign: u32, packed: boolean): void {
+function store_noise_word(address: usize, n: i32, magnitude: u32, sign: u32, packed: bool): void {
   unsafe {
     if (packed) {
       __store_i32(address + (4 * n) as usize, (magnitude ^ sign) as i32);
@@ -156,7 +156,7 @@ function store_noise_word(address: usize, n: i32, magnitude: u32, sign: u32, pac
 }
 
 @inline
-function store_noise(address: usize, n: i32, magnitude: u32, sign: u32, packed: boolean): void {
+function store_noise(address: usize, n: i32, magnitude: u32, sign: u32, packed: bool): void {
   store_noise_word(address, n, noise_word(magnitude, packed), sign, packed);
 }
 
@@ -205,7 +205,7 @@ unsafe function fill_noise[const PACKED: i32](address: usize, begin: i32, count:
 
 // The caller owns size zeroed floats or doubles at output_address. Packed floats use a scale of 2^96.
 @inline
-pub unsafe function coefficient_buffer(own r: BitReader, size: i32, output_address: usize, packed: boolean): Result[CoefficientCursor, string] {
+pub unsafe function coefficient_buffer(own r: BitReader, size: i32, output_address: usize, packed: bool): Result[CoefficientCursor, string] {
   unsafe {
     if (packed) {
       return coefficient_impl[1](r, size, output_address);
@@ -385,11 +385,11 @@ unsafe function coefficient_impl[const PACKED: i32](own r: BitReader, size: i32,
   return Ok(CoefficientCursor { reader: BitReader { ...r, seed: seed, pos: pos }, noise_samples: noise_samples, silent: silent, needs_scale: needs_scale });
 }
 
-pub struct Scan { next_byte: i32, noise_samples: i32, last_size: i32, silent: boolean }
+pub struct Scan { next_byte: i32, noise_samples: i32, last_size: i32, silent: bool }
 
 // A successful scan packs a 31-bit cursor, a 16-bit count, and a silent bit.
 @inline
-function scan_result(pos: i32, noise: i32, silent: boolean): i64 {
+function scan_result(pos: i32, noise: i32, silent: bool): i64 {
   let flag = if (silent) { 1i64 << 48i64 } else { 0i64 };
   return pos as i64 | noise as i64 << 32i64 | flag;
 }
@@ -561,9 +561,9 @@ pub function advance_seed(seed: u32, steps: i32): u32 {
   return value;
 }
 
-pub struct Decoder { block_size: i32, channels: i32, last_size: i32, lap: f64[], seed: u32, plans: packed_transform.Plan[], work: packed_transform.Scratch, lap_zero: boolean, output: f64[], zero_samples: f64[], lap_scratch: f64[], coefs: f64[] }
+pub struct Decoder { block_size: i32, channels: i32, last_size: i32, lap: f64[], seed: u32, plans: packed_transform.Plan[], work: packed_transform.Scratch, lap_zero: bool, output: f64[], zero_samples: f64[], lap_scratch: f64[], coefs: f64[] }
 
-pub struct Block { state: Decoder, samples: f64[], next_byte: i32, silent: boolean }
+pub struct Block { state: Decoder, samples: f64[], next_byte: i32, silent: bool }
 
 pub function decoder(block_size: i32, channels: i32): Result[Decoder, string] {
   if (!valid_config(block_size, channels)) {

@@ -12,7 +12,7 @@ function boxed(n: i32): Option[string] {
     if (n >= 0) { r = Some("b" + n.to_string()); }
     return r;
 }
-function target(n: i32, q: boolean): Result[string, i32] {
+function target(n: i32, q: bool): Result[string, i32] {
     match (pair(n)) {
         Ok(p) => {
             if (!q) { return Ok(p); }
@@ -22,7 +22,7 @@ function target(n: i32, q: boolean): Result[string, i32] {
     }
     return Err(400);
 }
-function is_three(n: i32): boolean {
+function is_three(n: i32): bool {
     match (boxed(n)) {
         Some(b) => { return b == "b3"; },
         None => { return false; }

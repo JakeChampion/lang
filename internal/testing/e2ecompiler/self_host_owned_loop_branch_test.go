@@ -56,7 +56,7 @@ func ownedLoopBranchCases(t *testing.T, bin string, runner []string) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			source := ownedLoopBranchDecls + `function work(flag: boolean, other: boolean, lent: Box, opt: Option[i64]): Box { let box = Box { values: [1u8] }; let first = box.values[0]; let now = box; ` + tc.body + ` } function main(): i32 { return 0; }`
+			source := ownedLoopBranchDecls + `function work(flag: bool, other: bool, lent: Box, opt: Option[i64]): Box { let box = Box { values: [1u8] }; let first = box.values[0]; let now = box; ` + tc.body + ` } function main(): i32 { return 0; }`
 			command := exec.Command(bin)
 			if len(runner) > 0 {
 				command = exec.Command(runner[0], append(append([]string{}, runner[1:]...), bin)...)

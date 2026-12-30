@@ -179,7 +179,7 @@ function broken(src: source.Source): i32 {
   return if (ok && count(3) == 1) { 0 } else { 31 };
 }
 
-function app_flow(src: source.Source, pause_first: boolean): i32 {
+function app_flow(src: source.Source, pause_first: bool): i32 {
   reset();
   let reads = cell_new(0);
   let read = (offset: i64, count: i32): Result[u8[], frame.VideoError] => {

@@ -22,7 +22,7 @@ function main(): i32 {
 
 import "std/string";
 
-pub function (s: string) is_email_like(): boolean {
+pub function (s: string) is_email_like(): bool {
   match (s.split_once("@")) {
     Some(p) => {
       let lo = p.0;

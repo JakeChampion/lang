@@ -107,9 +107,9 @@ func TestSelfHostInlinePrimitiveLeaf(t *testing.T) {
 	}
 }
 
-const inlineShortCircuitLeafProg = `function is_digit(b: i32): boolean { return b >= 48 && b <= 57; }
-function is_alpha(b: i32): boolean { return b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95; }
-function is_alphanumeric(b: i32): boolean { return is_digit(b) || is_alpha(b); }
+const inlineShortCircuitLeafProg = `function is_digit(b: i32): bool { return b >= 48 && b <= 57; }
+function is_alpha(b: i32): bool { return b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95; }
+function is_alphanumeric(b: i32): bool { return is_digit(b) || is_alpha(b); }
 @noinline function count(n: i32): i32 {
     let t: i32 = 0;
     let b: i32 = 0;

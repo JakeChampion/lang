@@ -29,7 +29,7 @@ function main(): i32 { return f(Full(3)); }`,
 	{
 		name: "expr_guard_uses_at",
 		src: `enum Box { Full(i32), Empty }
-function is_full(b: Box): boolean { match (b) { Full(v) => { return true; }, Empty => { return false; } } return false; }
+function is_full(b: Box): bool { match (b) { Full(v) => { return true; }, Empty => { return false; } } return false; }
 function f(b: Box): i32 {
   return match (b) {
     n @ Full(v) when is_full(n) => v + 2,

@@ -111,7 +111,7 @@ pub enum Scheme { OneD, Mixed, TwoD }
 // the count of the rows, or 0. `aligned` tells that each row starts at the
 // first bit of a byte. `black_one` tells that a black pixel is a 1 bit of
 // the output.
-pub struct Options { scheme: Scheme, columns: i32, rows: i32, aligned: boolean, black_one: boolean }
+pub struct Options { scheme: Scheme, columns: i32, rows: i32, aligned: bool, black_one: bool }
 
 // The options for data in the scheme `scheme` with rows of `columns`
 // pixels: the rows end with the data, a row can start at each bit, and a
@@ -284,7 +284,7 @@ function after_zeros(d: [u8], pos: i32): i32 {
 // The bit after an end-of-line code at the bit `pos` of `d`, and whether
 // the code is there. Data with only 0 bits from `pos` have no code, and the
 // bit is the count of the bits of the data.
-function after_eol(d: [u8], pos: i32): (i32, boolean) {
+function after_eol(d: [u8], pos: i32): (i32, bool) {
   if (bits(d, pos, 11) != 0) {
     return (pos, false);
   }
@@ -559,12 +559,12 @@ function grown(own out: u8[], bytes: i32, paper: u8): u8[] {
 
 // The state of a decode: the rows, their count, the changes of the last
 // row, the bit after the codes of that row, and whether the data ended.
-struct State { out: u8[], rows: i32, before: i32[], spare: i32[], pos: i32, done: boolean, error: Option[FaxError] }
+struct State { out: u8[], rows: i32, before: i32[], spare: i32[], pos: i32, done: bool, error: Option[FaxError] }
 
 // The start of the next row of `d` from the bit `pos`: the bit of its
 // codes, and whether the row has the codes of the one-dimensional scheme.
 // The last value tells that the data ended there.
-function row_start(d: [u8], o: Options, pos: i32): (i32, boolean, boolean) {
+function row_start(d: [u8], o: Options, pos: i32): (i32, bool, bool) {
   let from = if (o.aligned) { pos + 7 & -8 } else { pos };
   let (start, eol) = after_eol(d, from);
   if (start >= end_of(d)) {

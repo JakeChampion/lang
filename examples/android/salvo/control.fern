@@ -30,8 +30,8 @@ pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
   post: (draw.Frame) => void,
-  immersive: (boolean) => void,
-  keep_screen_on: (boolean) => void,
+  immersive: (bool) => void,
+  keep_screen_on: (bool) => void,
   finish: () => void,
   request_frame: () => void,
   fingers: (i32) => Finger[],
@@ -66,17 +66,17 @@ pub struct App {
   place: i32,
   last_ns: i64,
   title_s: f64,
-  pressed: boolean,
+  pressed: bool,
   steer: Steer,
-  on_beam: boolean,
-  on_pod: boolean,
+  on_beam: bool,
+  on_pod: bool,
   keys: i32,
-  sound: boolean,
+  sound: bool,
   player: music.Player,
-  asked: boolean,
-  shown: boolean,
-  awake: boolean,
-  dirty: boolean,
+  asked: bool,
+  shown: bool,
+  awake: bool,
+  dirty: bool,
 }
 
 // The app before its first event, with its files in the directory `dir`.
@@ -223,7 +223,7 @@ const REACH: f64 = 1.5;
 
 // The app after the button of the beam and the button of the pod are down
 // or up. The pod goes when its button goes down.
-function buttons(own s: App, beam: boolean, pod: boolean): App {
+function buttons(own s: App, beam: bool, pod: bool): App {
   let game = s.game;
   if (pod && !s.on_pod) {
     game = salvo.pod_sent(game);
@@ -324,7 +324,7 @@ function key_bit(code: i32): i32 {
 
 // A key on a page that is not the game: the button of the beam and Start
 // go to the next page.
-function page_key(own s: App, bit: i32, down: boolean): App {
+function page_key(own s: App, bit: i32, down: bool): App {
   if (!down || (bit & (KEY_BEAM | KEY_START)) == 0) {
     return s;
   }
@@ -333,7 +333,7 @@ function page_key(own s: App, bit: i32, down: boolean): App {
 
 // A key in the game. Start pauses it, and each other key is down until it
 // goes up.
-function game_key(own s: App, bit: i32, down: boolean): App {
+function game_key(own s: App, bit: i32, down: bool): App {
   if (bit == KEY_START) {
     return if (down) { held(s) } else { s };
   }
@@ -485,7 +485,7 @@ function drawn(own s: App): App {
 }
 
 // The title and a game that plays move with the frames of the display.
-function moves(s: App): boolean {
+function moves(s: App): bool {
   return s.page == arcade.TITLE || s.page == arcade.PLAYING;
 }
 

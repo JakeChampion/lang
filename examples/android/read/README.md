@@ -214,6 +214,6 @@ documentation of `std/epub/page` has the time of each step.
 - A mark for the sentence that the voice reads, and a voice in the
   language of the book.
 - For a PDF file: the text of a composite font that the file does not
-  hold, and a password.
+  hold and gives no characters for, and a password.
   The parts of PDF that `std/pdf/render` does not draw are in its
   documentation.

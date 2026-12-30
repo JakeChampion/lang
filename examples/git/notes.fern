@@ -34,7 +34,7 @@ pub function expand(name: string): string {
   return "refs/notes/" + name;
 }
 
-function has_glob(text: string): boolean {
+function has_glob(text: string): bool {
   return text.contains("*") || text.contains("?") || text.contains("[") || text.contains("\\");
 }
 
@@ -105,7 +105,7 @@ pub function load(r: refs.Repo, s_in: store.Store, name: string): (store.Store, 
 // gives them: with `raw`, the text of each note; otherwise a header
 // `Notes:` or `Notes (NAME):` and the lines of each note after four
 // spaces, all after a line end.
-pub function text_of(s_in: store.Store, trees: Tree[], hash: string, raw: boolean): (store.Store, string) {
+pub function text_of(s_in: store.Store, trees: Tree[], hash: string, raw: bool): (store.Store, string) {
   let s = s_in;
   let out = "";
   for t in trees {

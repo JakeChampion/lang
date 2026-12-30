@@ -13,7 +13,7 @@ import (
 // keywords: a keyword that only one of them has is a call such as
 // `u16.default()` that one parser reads and the other refuses with P001.
 func TestTypeKeywordsMatchCompiler(t *testing.T) {
-	compiler := fernNamesOf(t, "parser.fern", "function is_type_keyword(name: string): boolean {\n")
+	compiler := fernNamesOf(t, "parser.fern", "function is_type_keyword(name: string): bool {\n")
 	var goNames []string
 	for name := range typeKeywords {
 		goNames = append(goNames, name)

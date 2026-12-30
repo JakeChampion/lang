@@ -99,7 +99,7 @@ function prepared(h: header.JpegHeader, limits: BlockLimits): Result[Prepared, E
   return Ok(Prepared { parts: parts, plan: BlockPlan { mcu_columns: columns, mcu_rows: rows, mcus: mcus as i32, decoded_blocks: blocks as i32, output_blocks: output as i32 } });
 }
 
-function bit(input: [u8], cursor: Cell[BitCursor], cancelled: () => boolean): Result[i32, EntropyError] {
+function bit(input: [u8], cursor: Cell[BitCursor], cancelled: () => bool): Result[i32, EntropyError] {
   let c = cursor.get();
   if (c.remaining == 0) {
     if (cancelled()) {
@@ -127,7 +127,7 @@ function bit(input: [u8], cursor: Cell[BitCursor], cancelled: () => boolean): Re
   return Ok(value);
 }
 
-function symbol(input: [u8], cursor: Cell[BitCursor], table: header.HuffmanTable, cancelled: () => boolean): Result[i32, EntropyError] {
+function symbol(input: [u8], cursor: Cell[BitCursor], table: header.HuffmanTable, cancelled: () => bool): Result[i32, EntropyError] {
   let code = 0;
   let first = 0;
   let offset = 0;
@@ -143,7 +143,7 @@ function symbol(input: [u8], cursor: Cell[BitCursor], table: header.HuffmanTable
   return Err(EntropyHuffman);
 }
 
-function amplitude(input: [u8], cursor: Cell[BitCursor], size: i32, cancelled: () => boolean): Result[i32, EntropyError] {
+function amplitude(input: [u8], cursor: Cell[BitCursor], size: i32, cancelled: () => bool): Result[i32, EntropyError] {
   if (size == 0) {
     return Ok(0);
   }
@@ -157,7 +157,7 @@ function amplitude(input: [u8], cursor: Cell[BitCursor], size: i32, cancelled: (
   return Ok(value);
 }
 
-function decode_block(input: [u8], cursor: Cell[BitCursor], part: ScanPart, previous: i32, cancelled: () => boolean): Result[Decoded, EntropyError] {
+function decode_block(input: [u8], cursor: Cell[BitCursor], part: ScanPart, previous: i32, cancelled: () => bool): Result[Decoded, EntropyError] {
   let size = symbol(input, cursor, part.dc, cancelled)?;
   if (size > 11) {
     return Err(EntropyCoefficient);
@@ -203,7 +203,7 @@ function align(cursor: Cell[BitCursor]): Result[void, EntropyError] {
   return Ok(());
 }
 
-function marker(input: [u8], cursor: Cell[BitCursor], cancelled: () => boolean): Result[i32, EntropyError] {
+function marker(input: [u8], cursor: Cell[BitCursor], cancelled: () => bool): Result[i32, EntropyError] {
   let c = cursor.get();
   let at = c.at;
   if (at >= input.len()) {
@@ -229,14 +229,14 @@ function marker(input: [u8], cursor: Cell[BitCursor], cancelled: () => boolean):
   return Ok(value);
 }
 
-function scan_header(input: [u8], limits: BlockLimits, cancelled: () => boolean): Result[header.JpegHeader, EntropyError] {
+function scan_header(input: [u8], limits: BlockLimits, cancelled: () => bool): Result[header.JpegHeader, EntropyError] {
   if (limits.max_mcus <= 0 || limits.max_blocks <= 0 || limits.max_mcus > 1048576 || limits.max_blocks > 1048576) {
     return Err(EntropyLimit);
   }
   return match (header.parse(input, limits.headers, cancelled)) { Ok(h) => Ok(h), Err(header.Cancelled) => Err(EntropyCancelled), Err(e) => Err(EntropyHeader(e)) };
 }
 
-function finish(input: [u8], cursor: Cell[BitCursor], cancelled: () => boolean): Result[void, EntropyError] {
+function finish(input: [u8], cursor: Cell[BitCursor], cancelled: () => bool): Result[void, EntropyError] {
   align(cursor)?;
   let code = marker(input, cursor, cancelled)?;
   if (code >= 208 && code <= 215) {
@@ -255,13 +255,13 @@ function finish(input: [u8], cursor: Cell[BitCursor], cancelled: () => boolean):
 }
 
 // This validates header and count admission, not the entropy payload or EOI.
-pub function inspect_blocks(input: [u8], limits: BlockLimits, cancelled: () => boolean): Result[BlockInspection, EntropyError] {
+pub function inspect_blocks(input: [u8], limits: BlockLimits, cancelled: () => bool): Result[BlockInspection, EntropyError] {
   let h = scan_header(input, limits, cancelled)?;
   let p = prepared(h, limits)?;
   return Ok(BlockInspection { header: h, plan: p.plan });
 }
 
-pub function fold_blocks[S, E](input: [u8], limits: BlockLimits, cancelled: () => boolean, value: S, consume: (S, CoefficientBlock) => Result[S, E]): Result[BlockFold[S], BlockError[E]] {
+pub function fold_blocks[S, E](input: [u8], limits: BlockLimits, cancelled: () => bool, value: S, consume: (S, CoefficientBlock) => Result[S, E]): Result[BlockFold[S], BlockError[E]] {
   let h = match (scan_header(input, limits, cancelled)) { Ok(v) => v, Err(e) => { return Err(BlockDecode(e)); } };
   let p = match (prepared(h, limits)) { Ok(v) => v, Err(e) => { return Err(BlockDecode(e)); } };
   let cursor = cell_new(BitCursor { at: h.entropy_offset, byte: 0, remaining: 0 });

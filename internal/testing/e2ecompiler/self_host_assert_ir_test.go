@@ -10,7 +10,7 @@ var assertIRCases = []struct {
 	{"pass", `function main(): i32 { assert(5 > 0, "pos"); assert(1 < 2); return 7; }`, 7},
 	{"fail-msg", `function main(): i32 { assert(0 > 1, "boom"); return 42; }`, 1},
 	{"fail-no-msg", `function main(): i32 { assert(1 > 2); return 42; }`, 1},
-	{"runtime-cond", `function pos(x: i32): boolean { return x > 0; }
+	{"runtime-cond", `function pos(x: i32): bool { return x > 0; }
 function main(): i32 { assert(pos(9), "pos"); return 3; }`, 3},
 }
 

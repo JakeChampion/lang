@@ -86,7 +86,7 @@ pub struct Program { id: string, title: string, kind: i32, position_ms: i64, dur
 <<calls>>=
 // Adds the program, or changes the program with its ID. False when the
 // phone has no Watch Next row.
-pub function keep(ctx: usize, p: Program): boolean {
+pub function keep(ctx: usize, p: Program): bool {
   if (android.sdk_version(ctx) < 26) {
     return false;
   }
@@ -200,7 +200,7 @@ function channel_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, name
 // Gives the channel `channel` the programs `programs`, in their order, in
 // place of its programs before. False when a program does not go in, as
 // when the person removed the channel.
-pub function show_channel(ctx: usize, channel: i64, programs: Program[]): boolean {
+pub function show_channel(ctx: usize, channel: i64, programs: Program[]): bool {
   if (!home_rows(ctx)) {
     return false;
   }
@@ -222,7 +222,7 @@ pub function show_channel(ctx: usize, channel: i64, programs: Program[]): boolea
 
 // Adds the program `p` to the channel `channel`, in a local frame of its
 // own.
-function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): boolean {
+function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): bool {
   if (!jni.push_local_frame(e, 32)) {
     return false;
   }
@@ -259,7 +259,7 @@ Each call goes through the typed wrappers of `std/android/watchnext/bindings`, w
 ```fern
 <<rows>>=
 // True when the device has the rows of the home screen of Android TV.
-pub function home_rows(ctx: usize): boolean {
+pub function home_rows(ctx: usize): bool {
   if (android.sdk_version(ctx) < 26) {
     return false;
   }
@@ -329,7 +329,7 @@ function insert(e: jni.Env, tv: Tv, table: string, values: bindings.ContentValue
 
 // Apps can delete their rows by URI. The TV provider reserves SQL selections
 // for callers with access to all EPG data.
-function delete_uri(e: jni.Env, tv: Tv, address: string): boolean {
+function delete_uri(e: jni.Env, tv: Tv, address: string): bool {
   let Ok(uri) = tv.c.uri.parse(e, address) else {
     return false;
   };
@@ -339,7 +339,7 @@ function delete_uri(e: jni.Env, tv: Tv, address: string): boolean {
 
 // Match the app's own Watch Next rows by their internal ID, then delete
 // their individual row URIs after the cursor has closed.
-function delete_watch_programs(e: jni.Env, tv: Tv, id: string): boolean {
+function delete_watch_programs(e: jni.Env, tv: Tv, id: string): bool {
   let Some(rows) = watch_rows(e, tv, id) else {
     return false;
   };

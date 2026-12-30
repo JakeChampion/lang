@@ -17,7 +17,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 @callback("app_main")
 function app_main_entry(): usize;
 
-struct App { ctx: usize, done: boolean }
+struct App { ctx: usize, done: bool }
 
 function app_main(ctx: usize): usize {
   let last = android.run(ctx, App { ctx: ctx, done: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);

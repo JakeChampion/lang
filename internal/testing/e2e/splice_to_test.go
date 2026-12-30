@@ -31,7 +31,7 @@ func spliceToSource(dir string, spliced bool) string {
 // was read and written, negative on a failure.
 function copy(r: Reader, w: Writer): i32 {
     let spliced: i32 = 0;
-    let more: boolean = true;
+    let more: bool = true;
     while (more) {
         match (r.splice_to(w, 65536)) {
             Ok(n) => {

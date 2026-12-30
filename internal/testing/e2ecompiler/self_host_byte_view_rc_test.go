@@ -32,8 +32,8 @@ function check(own ops: ir.Op[], expected: i32, error: i32, held: i32): ir.Op[] 
 }
 function main(): i32 {
   let av = args();
-  let aligned: boolean = av[2] == "aligned-fused" || av[2] == "aligned-value";
-  let value: boolean = av[2] == "value" || av[2] == "aligned-value";
+  let aligned: bool = av[2] == "aligned-fused" || av[2] == "aligned-value";
+  let value: bool = av[2] == "value" || av[2] == "aligned-value";
   let call: ir.Op = ir.op_call_direct("__fern_rc_is_unique", 1);
   if (aligned) { call = ir.Op { ...call, i64_imm: 4 }; }
   let probe: ir.Op[] = [ir.op_load_local(0), call];

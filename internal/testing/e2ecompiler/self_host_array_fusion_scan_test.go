@@ -16,9 +16,9 @@ const arrayFusionScanSrc = `import "std/array";
     .scan(7i64, (a: i64, x: i64): i64 => a * 2i64 - x);
 }
 @noinline function filtered(xs: i32[], limit: i32): i64[] {
-  return xs.filter((x: i32): boolean => x % 2 == 0)
+  return xs.filter((x: i32): bool => x % 2 == 0)
     .map((x: i32): i64 => x as i64 + 1i64)
-    .filter((x: i64): boolean => x > limit as i64)
+    .filter((x: i64): bool => x > limit as i64)
     .scan(7i64, (a: i64, x: i64): i64 => a * 2i64 - x);
 }
 @noinline function chained(xs: i32[]): i64 {
@@ -27,7 +27,7 @@ const arrayFusionScanSrc = `import "std/array";
     .map((x: i64): i64 => x * 2i64)
     .fold(0i64, (a: i64, x: i64): i64 => a + x);
 }
-function check(xs: i32[], offset: i64, limit: i32): boolean {
+function check(xs: i32[], offset: i64, limit: i32): bool {
   let a = mapped(xs, offset);
   let b = filtered(xs, limit);
   let acc = 7i64;

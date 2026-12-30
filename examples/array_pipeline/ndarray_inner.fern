@@ -67,7 +67,7 @@ function plus(x: f64, y: f64): f64 {
   return x + y;
 }
 
-function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64): boolean {
+function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64): bool {
   let rows = a.shape()[0];
   let extent = a.shape()[1];
   let columns = b.shape()[1];

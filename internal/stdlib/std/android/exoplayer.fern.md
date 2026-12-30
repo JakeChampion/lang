@@ -194,14 +194,14 @@ const MAX_SEEK: i64 = 2147483647i64;
 <<the rules of the events>>=
 // The phase of the media item of a player. `buffering` is true while a
 // READY item waits for data.
-pub struct Phase { stage: i32, buffering: boolean }
+pub struct Phase { stage: i32, buffering: bool }
 
 // What the main thread reads of the player in one event. `state` is a
 // STATE_ value. `failed` is true for a new error with the code `error`.
 // `moved_on` is true when the player went on to the item that `chain` gave
 // it. `video` is the number of video tracks, and `video_played` the number
 // that a decoder plays.
-pub struct Snapshot { state: i32, failed: boolean, error: i32, moved_on: boolean, first_frame: boolean, video: i32, video_played: i32 }
+pub struct Snapshot { state: i32, failed: bool, error: i32, moved_on: bool, first_frame: bool, video: i32, video_played: i32 }
 
 // The phase after the event `s`, and the changes that the app hears.
 pub function follow(was: Phase, s: Snapshot): (Phase, player.Change[]) {
@@ -284,16 +284,16 @@ pub function none(): Player {
   return Player { listener: jni.Global { ref: 0 as usize }, handler: handler.Handler { held: jni.Global { ref: 0 as usize } }, state: jni.Global { ref: 0 as usize }, slot: -1 };
 }
 
-pub function (p: Player) live(): boolean {
+pub function (p: Player) live(): bool {
   return p.handler.live();
 }
 
 // Whether the player `p` sent the Posted event `e`.
-pub function (p: Player) sent(e: android.Event): boolean {
+pub function (p: Player) sent(e: android.Event): bool {
   return p.live() && player.sent_by(e, p.slot);
 }
 
-function begin(e: jni.Env): boolean {
+function begin(e: jni.Env): bool {
   if (e.is_null()) {
     return false;
   }
@@ -381,7 +381,7 @@ function new_state(e: jni.Env, listener: usize): Result[usize, jni.JavaError] {
   return Ok(state.ref);
 }
 
-function put_slot(e: jni.Env, state: usize, slot: i32): boolean {
+function put_slot(e: jni.Env, state: usize, slot: i32): bool {
   let Ok(longs) = bindings.atomic_long_array_class(e) else {
     return false;
   };
@@ -445,7 +445,7 @@ pub function duration_ms(ctx: usize, p: Player): i64 {
   return s[S_DURATION];
 }
 
-pub function playing(ctx: usize, p: Player): boolean {
+pub function playing(ctx: usize, p: Player): bool {
   let Some(s) = longs(ctx, p) else {
     return false;
   };
@@ -461,7 +461,7 @@ pub function video_size(ctx: usize, p: Player): (i32, i32) {
 }
 
 // Whether the player selected a sound track.
-pub function has_audio(ctx: usize, p: Player): boolean {
+pub function has_audio(ctx: usize, p: Player): bool {
   let Some(s) = longs(ctx, p) else {
     return false;
   };
@@ -487,7 +487,7 @@ pub function audio_tracks(ctx: usize, p: Player): i32[] {
 
 ```fern
 <<the commands>>=
-function send(ctx: usize, p: Player, what: i32, arg: i32, obj: usize): boolean {
+function send(ctx: usize, p: Player, what: i32, arg: i32, obj: usize): bool {
   if (!p.live()) {
     return false;
   }
@@ -500,7 +500,7 @@ function send(ctx: usize, p: Player, what: i32, arg: i32, obj: usize): boolean {
 }
 
 // Sends a command whose object is the Java string `text`.
-function send_text(ctx: usize, p: Player, what: i32, text: string): boolean {
+function send_text(ctx: usize, p: Player, what: i32, text: string): bool {
   let e = android.env(ctx);
   if (!begin(e)) {
     return false;
@@ -513,7 +513,7 @@ function send_text(ctx: usize, p: Player, what: i32, text: string): boolean {
   return send(ctx, p, what, 0, s.ref);
 }
 
-function valid_uri(uri: string): boolean {
+function valid_uri(uri: string): bool {
   if (uri.len() == 0 || uri.len() > MAX_URI) {
     return false;
   }
@@ -526,25 +526,25 @@ function valid_uri(uri: string): boolean {
 }
 
 // Prepares a path, file URI or HTTP address. Prepared or Failed follows.
-pub function open(ctx: usize, p: Player, uri: string): boolean {
+pub function open(ctx: usize, p: Player, uri: string): bool {
   return valid_uri(uri) && send_text(ctx, p, OPEN, uri);
 }
 
-pub function start(ctx: usize, p: Player): boolean {
+pub function start(ctx: usize, p: Player): bool {
   return send(ctx, p, START, 0, 0 as usize);
 }
 
-pub function pause(ctx: usize, p: Player): boolean {
+pub function pause(ctx: usize, p: Player): bool {
   return send(ctx, p, PAUSE, 0, 0 as usize);
 }
 
 // Goes to the position `ms`. Seeked follows.
-pub function seek(ctx: usize, p: Player, ms: i64): boolean {
+pub function seek(ctx: usize, p: Player, ms: i64): bool {
   return ms >= 0i64 && ms <= MAX_SEEK && send(ctx, p, SEEK, ms as i32, 0 as usize);
 }
 
 // Sets the rate of the playback, with the pitch of the sound kept.
-pub function set_speed(ctx: usize, p: Player, rate: f32): boolean {
+pub function set_speed(ctx: usize, p: Player, rate: f32): bool {
   if (!(rate > 0.0f32)) {
     return false;
   }
@@ -557,7 +557,7 @@ pub function stop(ctx: usize, p: Player): void {
 }
 
 // Plays the sound track with the index `index` among the sound tracks.
-pub function select_track(ctx: usize, p: Player, index: i32): boolean {
+pub function select_track(ctx: usize, p: Player, index: i32): bool {
   let Some(s) = longs(ctx, p) else {
     return false;
   };
@@ -566,13 +566,13 @@ pub function select_track(ctx: usize, p: Player, index: i32): boolean {
 
 // Shows the subtitle track with the index `index` among the subtitle
 // tracks, or no track with -1.
-pub function select_text(ctx: usize, p: Player, index: i32): boolean {
+pub function select_text(ctx: usize, p: Player, index: i32): bool {
   return index >= -1 && send(ctx, p, TEXT, index, 0 as usize);
 }
 
 // Gives the player the address `next` of the item after its item, or takes
 // that item away when `next` is empty.
-pub function chain(ctx: usize, p: Player, next: string): boolean {
+pub function chain(ctx: usize, p: Player, next: string): bool {
   if (next.len() == 0) {
     return send(ctx, p, CHAIN, 0, 0 as usize);
   }
@@ -581,7 +581,7 @@ pub function chain(ctx: usize, p: Player, next: string): boolean {
 
 // Shows the video on window `w`. It gives the window up as the target of
 // lock first.
-pub function show(ctx: usize, p: Player, w: android.Window): boolean {
+pub function show(ctx: usize, p: Player, w: android.Window): bool {
   let e = android.env(ctx);
   if (!p.live() || !begin(e)) {
     return false;
@@ -596,7 +596,7 @@ pub function show(ctx: usize, p: Player, w: android.Window): boolean {
 }
 
 // Shows the video on the target in place of the window.
-pub function show_target(ctx: usize, p: Player, t: player.Target): boolean {
+pub function show_target(ctx: usize, p: Player, t: player.Target): bool {
   return send(ctx, p, SURFACE, 0, t.surface.ref);
 }
 
@@ -672,7 +672,7 @@ const CHANGE_ALWAYS: i32 = 1;
 
 // Asks the display for the frame rate `fps` of the video on window `w`, or
 // takes the request away with 0. False when the device did not take it.
-pub function match_frame_rate(ctx: usize, w: android.Window, fps: f32): boolean {
+pub function match_frame_rate(ctx: usize, w: android.Window, fps: f32): bool {
   let e = android.env(ctx);
   if (!(fps >= 0.0f32) || !begin(e)) {
     return false;
@@ -889,7 +889,7 @@ function get(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, k: i3
   return c.atomic_long_array.get(e, s, k);
 }
 
-function flag(on: boolean): i64 {
+function flag(on: bool): i64 {
   if (on) {
     return 1i64;
   }
@@ -1102,7 +1102,7 @@ function groups_list(e: jni.Env, c: bindings.Classes, x: bindings.Player): Resul
 
 // The kind of the group `i` of `list`, and whether it is selected, for a
 // sound group, or played, for a video group.
-function group_at(e: jni.Env, c: bindings.Classes, list: bindings.List, i: i32): Result[(i32, boolean), jni.JavaError] {
+function group_at(e: jni.Env, c: bindings.Classes, list: bindings.List, i: i32): Result[(i32, bool), jni.JavaError] {
   let g = bindings.Tracks_Group { ref: c.list.get(e, list, i)?.ref };
   defer jni.delete_local_ref(e, g.local());
   let kind = c.tracks_group.get_type(e, g)?;
@@ -1241,7 +1241,7 @@ function error_of(e: jni.Env, c: bindings.Classes, x: bindings.Player, ev: bindi
 
 // True when the player went on to the item that `chain` gave it. Then the
 // item before goes away.
-function moved_on(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, ev: bindings.Player_Events): Result[boolean, jni.JavaError] {
+function moved_on(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, ev: bindings.Player_Events): Result[bool, jni.JavaError] {
   if (!c.player_events.contains(e, ev, EVENT_TRANSITION)? || get(e, c, s, S_CHAINED)? == 0i64) {
     return Ok(false);
   }

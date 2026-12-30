@@ -22,7 +22,7 @@ function put(own out: u8[], value: u32, count: i32): u8[] {
   return out;
 }
 
-function tag(data: [u8], at: i32, a: i32, b: i32, c: i32, d: i32): boolean {
+function tag(data: [u8], at: i32, a: i32, b: i32, c: i32, d: i32): bool {
   return data[at] as i32 == a && data[at + 1] as i32 == b && data[at + 2] as i32 == c && data[at + 3] as i32 == d;
 }
 

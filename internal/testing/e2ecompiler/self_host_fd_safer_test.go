@@ -10,7 +10,7 @@ import (
 const selfHostFdSaferSrc = `function main(): i32 {
     match (open_writer("alias.out")) {
         Ok(w) => {
-            let refused: boolean = false;
+            let refused: bool = false;
             match (stdout().write("TO-STDOUT\n")) {
                 Err(e) => { refused = true; },
                 Ok(_) => { }

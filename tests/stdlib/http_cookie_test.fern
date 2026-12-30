@@ -209,7 +209,7 @@ function test_jar_order(): test.TestOutcome {
 }
 
 function test_jar_eviction(): test.TestOutcome {
-  let j: cookie.Jar = cookie.jar_with((host: string): boolean => false, 2, 3);
+  let j: cookie.Jar = cookie.jar_with((host: string): bool => false, 2, 3);
   set(j, "http://a.test/", "a1=1", T0);
   set(j, "http://a.test/", "a2=1", T0 + 1 as i64);
   header(j, "http://a.test/", T0 + 5 as i64);

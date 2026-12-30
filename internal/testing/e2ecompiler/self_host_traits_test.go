@@ -37,8 +37,8 @@ var traitsCases = []struct {
 			"function describe[T: Show](v: T): i32 { return v.show(); } " +
 			"function main(): i32 { let a: A = A { x: 7 }; let b: B = B { y: 4 }; return describe(a) + describe(b); }", 11},
 	{"trait-bounded-generic-primitive",
-		"trait Eq { function (self: Self) eq(other: Self): boolean; } " +
-			"impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } " +
+		"trait Eq { function (self: Self) eq(other: Self): bool; } " +
+			"impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } } " +
 			"function same[T: Eq](a: T, b: T): i32 { if (a.eq(b)) { return 1; } return 0; } " +
 			"function main(): i32 { let n: i32 = 5; return same(n, 5) + same(n, 6); }", 1},
 	{"trait-bounded-generic-mixed",
@@ -49,8 +49,8 @@ var traitsCases = []struct {
 			"function getsz[T: Sized](x: T): i32 { return x.sz(); } " +
 			"function main(): i32 { let b: Boxx = Boxx { v: 30 }; let n: i32 = 12; return getsz(n) + getsz(b); }", 42},
 	{"trait-bounded-generic-array-elem",
-		"trait Eq { function (self: Self) eq(other: Self): boolean; } " +
-			"impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } " +
+		"trait Eq { function (self: Self) eq(other: Self): bool; } " +
+			"impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } } " +
 			"function all_eq[T: Eq](a: T[], b: T[]): i32 { let i: i32 = 0; while (i < a.len()) { if (!a[i].eq(b[i])) { return 0; } i = i + 1; } return 1; } " +
 			"function main(): i32 { let x: i32[] = [1, 2, 3]; let y: i32[] = [1, 2, 3]; return all_eq(x, y); }", 1},
 	{"trait-bounded-generic-two-params",
@@ -78,8 +78,8 @@ var traitsCases = []struct {
 		"struct P { v: i32 } function (p: P) get(): i32 { return p.v; } " +
 			"function main(): i32 { let ps: P[] = [P { v: 3 }, P { v: 4 }]; let t: i32 = 0; for x in ps { t = t + x.get(); } return t; }", 7},
 	{"trait-derive-struct-eq",
-		"trait Eq { function (self: Self) eq(other: Self): boolean; } " +
-			"impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } " +
+		"trait Eq { function (self: Self) eq(other: Self): bool; } " +
+			"impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } } " +
 			"@derive(Eq) struct P { x: i32, y: i32 } " +
 			"function main(): i32 { let a: P = P { x: 1, y: 2 }; let b: P = P { x: 1, y: 2 }; let c: P = P { x: 1, y: 9 }; " +
 			"let r: i32 = 0; if (a.eq(b)) { r = r + 1; } if (!a.eq(c)) { r = r + 2; } return r; }", 3},
@@ -111,8 +111,8 @@ var traitsCases = []struct {
 			"function main(): i32 { let h: Opt = Has(7); let n: Opt = Nil; return h.to_string().len() + n.to_string().len(); }",
 		len("Has(7)") + len("Nil")},
 	{"trait-derive-enum-eq",
-		"trait Eq { function (self: Self) eq(other: Self): boolean; } " +
-			"impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } " +
+		"trait Eq { function (self: Self) eq(other: Self): bool; } " +
+			"impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } } " +
 			"@derive(Eq) enum Opt { Has(i32), Nil } " +
 			"function main(): i32 { let r: i32 = 0; " +
 			"if (Has(5).eq(Has(5))) { r = r + 1; } if (!Has(5).eq(Has(6))) { r = r + 2; } " +
@@ -171,8 +171,8 @@ var traitsCases = []struct {
 			"return a.to_string().len() + b.to_string().len(); }",
 		len("Box { v: 5 }") + len("Box { v: hi }")},
 	{"trait-generic-struct-derive-eq",
-		"trait Eq { function (self: Self) eq(other: Self): boolean; } " +
-			"impl Eq for i32 { function (self: Self) eq(other: Self): boolean { return self == other; } } " +
+		"trait Eq { function (self: Self) eq(other: Self): bool; } " +
+			"impl Eq for i32 { function (self: Self) eq(other: Self): bool { return self == other; } } " +
 			"@derive(Eq) struct Box[T] { v: T } " +
 			"function main(): i32 { let a: Box[i32] = Box { v: 5 }; let b: Box[i32] = Box { v: 5 }; let c: Box[i32] = Box { v: 9 }; " +
 			"let r: i32 = 0; if (a.eq(b)) { r = r + 1; } if (!a.eq(c)) { r = r + 2; } return r; }", 3},

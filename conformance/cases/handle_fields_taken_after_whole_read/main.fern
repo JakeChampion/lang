@@ -22,7 +22,7 @@ function after_borrow(): i32 {
   return eat(a) + eat(b) * 10 + n * 100;
 }
 
-function after_branch_that_takes_the_whole(early: boolean): i32 {
+function after_branch_that_takes_the_whole(early: bool): i32 {
   let p = make(3, 4);
   if (early) {
     return eat_pair(p) + 1000;
@@ -32,7 +32,7 @@ function after_branch_that_takes_the_whole(early: boolean): i32 {
   return eat(a) + eat(b) * 10;
 }
 
-function after_branch_that_takes_one_field(early: boolean): i32 {
+function after_branch_that_takes_one_field(early: bool): i32 {
   let p = make(5, 6);
   if (early) {
     return eat(p.a) + 1000;
@@ -59,7 +59,7 @@ function from_own_parameter(own p: Pair): i32 {
   return eat(a) + eat(b) * 10 + n * 100;
 }
 
-function in_each_arm(first: boolean): i32 {
+function in_each_arm(first: bool): i32 {
   let p = make(2, 9);
   let n = peek(p);
   if (first) {

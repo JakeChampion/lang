@@ -87,7 +87,7 @@ function unwrap(own s: pluginserver.Session, k: PqKey, stanzas: format.Stanza[])
   return (s, format.Incorrect);
 }
 
-struct Opts { identity: boolean, output: string }
+struct Opts { identity: bool, output: string }
 
 function options(flags: goflag.Flag[]): Opts {
   let o = Opts { identity: false, output: "" };

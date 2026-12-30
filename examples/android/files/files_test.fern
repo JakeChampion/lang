@@ -118,10 +118,10 @@ function apps_of(dir: string): apps.App[] {
     apps.App { package: "dev.fern.notes", label: "notes", version: "1.0", path: dir + "/.apps/notes/base.apk", splits: [dir + "/.apps/notes/split_config.en.apk"], system: false, size: 2048i64 },
     apps.App { package: "dev.fern.fixed", label: "Clock", version: "", path: dir + "/.apps/clock/base.apk", splits: [], system: true, size: 1i64 },
   ];
-  return all.filter((a: apps.App): boolean => stat(a.path).is_ok());
+  return all.filter((a: apps.App): bool => stat(a.path).is_ok());
 }
 
-function film_of(dir: string, playing: Cell[boolean], at: Cell[i64], command: i32, uri: string, ms: i64): files.Film {
+function film_of(dir: string, playing: Cell[bool], at: Cell[i64], command: i32, uri: string, ms: i64): files.Film {
   let log = read_file(dir + "/.film").unwrap_or("") + command.to_string() + " ";
   let wrote = write_file(dir + "/.film", log);
   if (command == files.FILM_OPEN) {
@@ -147,24 +147,24 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
   let at = cell_new(0i64);
   let platform = files.Platform {
     roots: (): files.Root[] => roots,
-    access: (): boolean => read_dir(dir).is_ok(),
-    ask_access: (): boolean => true,
-    save: (kept: files.Saved[]): boolean => write_file(dir + "/.saved", kept.len().to_string()).is_ok(),
-    keep: (p: files.Prefs): boolean => write_file(dir + "/.prefs", prefs.encode(p)).is_ok(),
-    play: (address: string, name: string): boolean => write_file(dir + "/.played", address + " " + name).is_ok(),
-    busy: (text: string): boolean => write_file(dir + "/.busy", read_file(dir + "/.busy").unwrap_or("") + "[" + text + "]").is_ok(),
-    share: (path: string): boolean => write_file(dir + "/.shared", path).is_ok(),
-    open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
-    install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
+    access: (): bool => read_dir(dir).is_ok(),
+    ask_access: (): bool => true,
+    save: (kept: files.Saved[]): bool => write_file(dir + "/.saved", kept.len().to_string()).is_ok(),
+    keep: (p: files.Prefs): bool => write_file(dir + "/.prefs", prefs.encode(p)).is_ok(),
+    play: (address: string, name: string): bool => write_file(dir + "/.played", address + " " + name).is_ok(),
+    busy: (text: string): bool => write_file(dir + "/.busy", read_file(dir + "/.busy").unwrap_or("") + "[" + text + "]").is_ok(),
+    share: (path: string): bool => write_file(dir + "/.shared", path).is_ok(),
+    open: (path: string, choose: bool): bool => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
+    install: (path: string): bool => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
     installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64, signer: read_file(dir + "/.signer-" + package).unwrap_or("") }),
-    install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
+    install_parts: (): bool => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
     pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => leaf_of(path, at, wide, password),
     film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
     apps: (): apps.App[] => apps_of(dir),
-    app_act: (command: i32, package: string): boolean => package != "dev.fern.fixed" && write_file(dir + "/.app", command.to_string() + " " + package).is_ok(),
-    backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): boolean => backup.write(p, servers, password, [7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8], path),
+    app_act: (command: i32, package: string): bool => package != "dev.fern.fixed" && write_file(dir + "/.app", command.to_string() + " " + package).is_ok(),
+    backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): bool => backup.write(p, servers, password, [7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8], path),
     restore: (path: string, password: string): Result[(files.Prefs, files.Saved[]), string] => backup.read(path, password),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
@@ -611,7 +611,7 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
   };
   let warned = false;
   for i in 0..6 {
-    warned = warned || sim.texts(form).any((line: string): boolean => line.starts_with("FTP with no TLS has no encryption"));
+    warned = warned || sim.texts(form).any((line: string): bool => line.starts_with("FTP with no TLS has no encryption"));
     form = sim.settle(sim.drag(form, 360, 1200, 360, 400, 800i64));
   }
   let removed = remove_dir_all(dir);
@@ -622,7 +622,7 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
     test.assert_eq(again, "nas.local:2222"),
     test.assert_eq(no_address, "Give the address."),
     test.assert_eq(plain, "ftp.example|ftp|ftp.example|21|||"),
-    test.assert_eq([encrypted, off, warned].map((b: boolean): string => b.to_string()).join(" "), "true true true"),
+    test.assert_eq([encrypted, off, warned].map((b: bool): string => b.to_string()).join(" "), "true true true"),
   ]);
 }
 
@@ -677,7 +677,7 @@ function test_rename_many(): test.TestOutcome {
   s = sim.type_in(s, "name", "{n} - {name}");
   s = done(sim.tap(s, "Save"));
   let names = read_dir(dir + "/Music").unwrap_or([]);
-  let kept = ["1 - a song.mp3", "2 - b song.mp3", "3 - cover.JPG", "Track 2.mp3"].all((name: string): boolean => names.contains(name)) && names.len() == 4;
+  let kept = ["1 - a song.mp3", "2 - b song.mp3", "3 - cover.JPG", "Track 2.mp3"].all((name: string): bool => names.contains(name)) && names.len() == 4;
   let removed = remove_dir_all(dir);
   return all_of([
     test.assert_eq(wrote && !one && first && example, true),
@@ -829,11 +829,11 @@ function test_pdf(): test.TestOutcome {
   let forgot = s.shell.app.secret.len() == 0;
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq([locked, asked, wrong, opened, turned, forgot].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
+    test.assert_eq([locked, asked, wrong, opened, turned, forgot].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
     test.assert_eq(wrote && first, true),
     test.assert_eq(last, true),
     test.assert_eq(back && closed, true),
-    test.assert_eq([swiped, large, jumped, stayed].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq([swiped, large, jumped, stayed].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq(fault, "The app cannot read this PDF file."),
   ]);
 }
@@ -912,7 +912,7 @@ function test_subtitles(): test.TestOutcome {
   s = done(sim.send(s, files.FilmFrame(polled3 + 1000000i64)));
   let gone = s.shell.app.film_cue.len() == 0 && !sim.says(s, "Subtitle: Hello there.");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, none, read, shown, still, off, on, gone].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
+  return test.assert_eq([wrote, none, read, shown, still, off, on, gone].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true");
 }
 
 // The form of an SSH server makes a key, shows its public line, gives
@@ -941,7 +941,7 @@ function test_edit_text(): test.TestOutcome {
   let binary = !sim.shows(s, "Edit");
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq([kept, saved, binary].map((b: boolean): string => b.to_string()).join(" "), "true true true"),
+    test.assert_eq([kept, saved, binary].map((b: bool): string => b.to_string()).join(" "), "true true true"),
     test.assert_eq(now + " | " + said, "Buy tea.\nCall Sam.\n | Saved."),
   ]);
 }
@@ -1214,7 +1214,7 @@ function test_serve_folder(): test.TestOutcome {
 
 // Makes the archive `to` of `dir` from the files of `parts`: each has a
 // path in the archive and its bytes.
-function packed_as(dir: string, to: string, parts: (string, u8[])[]): boolean {
+function packed_as(dir: string, to: string, parts: (string, u8[])[]): bool {
   let top = dir + "/.make-" + to;
   let tops: string[] = [];
   for part in parts {
@@ -1451,7 +1451,7 @@ function test_apk_signer_note(): test.TestOutcome {
     let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), name));
     let text = files.signer_text(s.shell.app.apk.unwrap_or(apkinfo.Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [], signer: "" }), s.shell.app.have);
     // The simulator tells the first line of a text that takes two lines.
-    let shown = sim.spoken(s).any((line: string): boolean => line.len() > 20 && text.starts_with(line));
+    let shown = sim.spoken(s).any((line: string): bool => line.len() > 20 && text.starts_with(line));
     return text + (if (shown) { " (shown)" } else { "" });
   };
   let plain = look("plain.apk");
@@ -1477,7 +1477,7 @@ function test_apk_signer_note(): test.TestOutcome {
 // The items of the folder `dir` that `paths` names and that are there, then
 // what the app told the person.
 function held(s: sim.Sim[files.Model, files.Msg], dir: string, paths: string[]): string {
-  return paths.filter((p: string): boolean => stat(dir + p).is_ok()).join(",") + "|" + s.shell.app.note;
+  return paths.filter((p: string): bool => stat(dir + p).is_ok()).join(",") + "|" + s.shell.app.note;
 }
 
 // Items go to the vault with a password, and leave their folder. A
@@ -1522,7 +1522,7 @@ function test_vault(): test.TestOutcome {
     test.assert_eq(moved, "/.FernVault/Music.zip|The items are in the vault."),
     test.assert_eq(second, "/.FernVault/bank.txt.zip|The items are in the vault."),
     test.assert_eq(refused, "/photo.jpg|That is not the password of the vault."),
-    test.assert_eq([leaks, clear, twice].map((b: boolean): string => b.to_string()).join(" "), "false false false"),
+    test.assert_eq([leaks, clear, twice].map((b: bool): string => b.to_string()).join(" "), "false false false"),
     test.assert_eq(listed, "bank.txt.zip,Music.zip"),
     test.assert_eq(asks, "true /.FernVault/Music.zip|The archive needs a password."),
     test.assert_eq(out, "tune|Buy milk.|true"),
@@ -1626,7 +1626,7 @@ function test_picture_gestures(): test.TestOutcome {
   s = done(sim.finger_up(sim.finger_to(sim.finger_to(sim.finger_down(s, 1, x + 200, y), 1, x, y), 1, x - 200, y), 1));
   let stayed = sim.says(s, "Picture photo.jpg") && s.shell.app.zoomed.x > 0.5;
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, middle, last, back, large, stayed].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true");
+  return test.assert_eq([wrote, middle, last, back, large, stayed].map((b: bool): string => b.to_string()).join(" "), "true true true true true true");
 }
 
 // A tap on the video hides the controls and gives the video the screen,
@@ -1667,8 +1667,8 @@ function test_video_screen_and_place(): test.TestOutcome {
   let log = read_file(dir + "/.film").unwrap_or("");
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq([wrote, steps, bare, framed, still, hid].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
-    test.assert_eq([kept, saved, resumed, next, ended].map((b: boolean): string => b.to_string()).join(" "), "true true true true true"),
+    test.assert_eq([wrote, steps, bare, framed, still, hid].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
+    test.assert_eq([kept, saved, resumed, next, ended].map((b: bool): string => b.to_string()).join(" "), "true true true true true"),
     test.assert_eq(log, "1 2 4 7 8 6 6 7 8 5 1 2 4 1 2 4 8 "),
   ]);
 }
@@ -1697,7 +1697,7 @@ function test_ssh_key(): test.TestOutcome {
   };
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq([none, made, shared, kept].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq([none, made, shared, kept].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq(line.len() > 0, true),
   ]);
 }
@@ -1765,7 +1765,7 @@ function test_install(): test.TestOutcome {
   s = sim.tap(s, "Install");
   let told = sim.shows(s, "Android did not start the installer.");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, installed, chosen, unread, told].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
+  return test.assert_eq([wrote, installed, chosen, unread, told].map((b: bool): string => b.to_string()).join(" "), "true true true true true");
 }
 
 function test_installed_version(): test.TestOutcome {
@@ -1774,7 +1774,7 @@ function test_installed_version(): test.TestOutcome {
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
   s = done(sim.tap(s, "app.apk"));
   let fresh = sim.says(s, "Install") && !sim.says(s, "Update") && !sim.shows(s, "The phone has this version");
-  let has = (code: string): boolean => write_file(dir + "/.has-dev.fern.sample", code).is_ok();
+  let has = (code: string): bool => write_file(dir + "/.has-dev.fern.sample", code).is_ok();
   let older = has("12345");
   s = sim.settle(sim.event(s, android.Resume));
   let updates = sim.shows(s, "Updates the version 0.9 · code 5 of the phone") && sim.says(s, "Update") && !sim.says(s, "Install");
@@ -1785,7 +1785,7 @@ function test_installed_version(): test.TestOutcome {
   s = sim.settle(sim.event(s, android.Resume));
   let refuses = s.shell.app.have.map((h: files.Have): i64 => h.code).unwrap_or(0i64) == 9i64 && sim.says(s, "Install") && !sim.says(s, "Update");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, fresh, older, updates, same, equal, later, refuses].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
+  return test.assert_eq([wrote, fresh, older, updates, same, equal, later, refuses].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true true");
 }
 
 function test_bundle(): test.TestOutcome {
@@ -1812,7 +1812,7 @@ function test_bundle(): test.TestOutcome {
   s = done(sim.tap(s, "empty.apks"));
   let unread = sim.shows(s, "The app cannot read this file as an archive.");
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true");
+  return test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: bool): string => b.to_string()).join(" "), "true true true true true true true");
 }
 
 function test_inside(): test.TestOutcome {
@@ -1830,7 +1830,7 @@ function test_inside(): test.TestOutcome {
   s = done(sim.tap(s, "File base.apk"));
   let one = sim.says(s, "Package dev.fern.sample") && sim.says(s, "Install") && read_file_bytes(dir + "/.cache/received/base.apk").is_ok();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, top, deep, up, one].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
+  return test.assert_eq([wrote, top, deep, up, one].map((b: bool): string => b.to_string()).join(" "), "true true true true true");
 }
 
 function test_received(): test.TestOutcome {
@@ -1848,7 +1848,7 @@ function test_received(): test.TestOutcome {
   let closed = done(sim.send(simulator(dir, []), files.Arrived(files.Incoming { fd: -1, name: "locked.apk", action: "" })));
   let refused = sim.shows(closed, "The app cannot read the file that the other app gave.") && sim.shows(closed, "Phone storage") && read_file_bytes(held + "/locked.apk").is_err();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, shown, listed, told, refused].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
+  return test.assert_eq([wrote, shown, listed, told, refused].map((b: bool): string => b.to_string()).join(" "), "true true true true true");
 }
 
 function test_sum(): test.TestOutcome {
@@ -1944,7 +1944,7 @@ function test_zip_and_extract(): test.TestOutcome {
   if (names(s) != "Download,Music,Phone storage.zip,notes.txt,photo.jpg" && !names(s).contains(".zip")) {
     return test.fail("the archive is not in the folder: " + names(s));
   }
-  let archive = files.shown(s.shell.app).filter((e: smb.Entry): boolean => e.name.ends_with(".zip"));
+  let archive = files.shown(s.shell.app).filter((e: smb.Entry): bool => e.name.ends_with(".zip"));
   if (archive.len() != 1 || archive[0].size >= big.len() as i64) {
     return test.fail("the archive must be smaller than its text");
   }
@@ -1990,8 +1990,8 @@ function test_archive_with_password(): test.TestOutcome {
   let cancelled = !sim.shows(s, "Password of the archive") && s.shell.app.fault == "";
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq([asks, waits, made, hidden].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
-    test.assert_eq([needs, wrong, opened, inside, cancelled].map((b: boolean): string => b.to_string()).join(" "), "true true true true true"),
+    test.assert_eq([asks, waits, made, hidden].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq([needs, wrong, opened, inside, cancelled].map((b: bool): string => b.to_string()).join(" "), "true true true true true"),
     test.assert_eq(out, "Buy milk.\nCall the plumber.\n"),
   ]);
 }
@@ -2056,8 +2056,8 @@ function test_tabs(): test.TestOutcome {
   let one = !sim.says(s, "Close this tab") && s.shell.app.tabs.len() == 0 && names(s).contains("Download");
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq([none, two, moved, first, pasted].map((b: boolean): string => b.to_string()).join(" "), "true true true true true"),
-    test.assert_eq([six, full, back, one].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq([none, two, moved, first, pasted].map((b: bool): string => b.to_string()).join(" "), "true true true true true"),
+    test.assert_eq([six, full, back, one].map((b: bool): string => b.to_string()).join(" "), "true true true true"),
   ]);
 }
 
@@ -2065,11 +2065,11 @@ function test_tabs(): test.TestOutcome {
 // the app, shows its settings, removes it, and copies its APK files.
 function test_apps(): test.TestOutcome {
   let dir = fixture();
-  let made = ["zebra", "notes", "clock"].all((n: string): boolean => create_dir_all(dir + "/.apps/" + n).is_ok() && write_file(dir + "/.apps/" + n + "/base.apk", "APK-" + n).is_ok());
+  let made = ["zebra", "notes", "clock"].all((n: string): bool => create_dir_all(dir + "/.apps/" + n).is_ok() && write_file(dir + "/.apps/" + n + "/base.apk", "APK-" + n).is_ok());
   let split = write_file(dir + "/.apps/notes/split_config.en.apk", "SPLIT").is_ok();
   let s = done(sim.tap(simulator(dir, []), "Apps of the phone"));
   preview(s, "46-apps");
-  let said = (s: sim.Sim[files.Model, files.Msg]): string => ["App notes", "App Zebra", "App Clock"].filter((n: string): boolean => sim.says(s, n)).join(",");
+  let said = (s: sim.Sim[files.Model, files.Msg]): string => ["App notes", "App Zebra", "App Clock"].filter((n: string): bool => sim.says(s, n)).join(",");
   let first = said(s) == "App notes,App Zebra" && sim.shows(s, "2 apps · 2.0 KB") && sim.shows(s, "2.1 · 5 B · dev.fern.zebra");
   s = done(sim.tap(s, "Apps of the phone itself, off"));
   let all = said(s) == "App notes,App Zebra,App Clock";
@@ -2102,8 +2102,8 @@ function test_apps(): test.TestOutcome {
   let home = sim.says(s, "Apps of the phone");
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq([made && split, first, all, found, page, opened].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
-    test.assert_eq([saved, asked, closed, fixed, refused, home].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
+    test.assert_eq([made && split, first, all, found, page, opened].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
+    test.assert_eq([saved, asked, closed, fixed, refused, home].map((b: bool): string => b.to_string()).join(" "), "true true true true true true"),
     test.assert_eq(bundle, "base.apk,split_config.en.apk"),
   ]);
 }
@@ -2187,7 +2187,7 @@ function test_background_and_retry(): test.TestOutcome {
   s = sim.tap(s, "Forget the copy");
   let forgot = !sim.says(s, "Continue the copy") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_none();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([gone, ended, stays, forgot].map((b: boolean): string => b.to_string()).join(" "), "true true true true");
+  return test.assert_eq([gone, ended, stays, forgot].map((b: bool): string => b.to_string()).join(" "), "true true true true");
 }
 
 // The app starts with a copy that did not end: the target has one of the
@@ -2209,7 +2209,7 @@ function test_copy_again(): test.TestOutcome {
   let copied = read_file_bytes(dir + "/Music/photo.jpg").unwrap_or([]) == [1u8, 2u8, 3u8, 4u8] && read_file(dir + "/Music/notes (2).txt").unwrap_or("").contains("MILK") && stat(dir + "/Music/notes.txt").is_err();
   let ended = s.shell.app.task.is_none() && s.shell.app.left.is_none() && !sim.says(s, "Continue the copy") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_none();
   let removed = remove_dir_all(dir);
-  return test.assert_eq([wrote, shown, copied, ended].map((b: boolean): string => b.to_string()).join(" ") + " " + s.shell.app.note, "true true true true Copied.");
+  return test.assert_eq([wrote, shown, copied, ended].map((b: bool): string => b.to_string()).join(" ") + " " + s.shell.app.note, "true true true true Copied.");
 }
 
 // A delete on the phone moves the file to the trash. The trash shows the

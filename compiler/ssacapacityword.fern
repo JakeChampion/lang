@@ -6,7 +6,7 @@ pub function zero(r: value.Interval): machine.Half {
   return machine.numeric_half(value.number(r, 0 as i64));
 }
 
-pub function nonnegative(r: value.Interval, v: value.Value): boolean {
+pub function nonnegative(r: value.Interval, v: value.Value): bool {
   return value.valid(r, v) && v.factor as i64 * (r.low as i64) + v.offset >= 0;
 }
 

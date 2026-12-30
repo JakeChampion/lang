@@ -155,15 +155,15 @@ function preview(s: sim.Sim[deck.Model, deck.Msg], name: string): void {
 function no_audio(): phone.Output {
   return phone.Output {
     open: (address: string): Option[player.Player] => None,
-    start: (media: player.Player): boolean => false,
-    pause: (media: player.Player): boolean => false,
+    start: (media: player.Player): bool => false,
+    pause: (media: player.Player): bool => false,
     close: (media: player.Player): void => {},
-    seek: (media: player.Player, ms: i64): boolean => false,
+    seek: (media: player.Player, ms: i64): bool => false,
     position: (media: player.Player): i64 => 0i64,
     duration: (media: player.Player): i64 => 0i64,
-    speed: (media: player.Player, rate: f32): boolean => true,
-    volume: (media: player.Player, gain: f32): boolean => true,
-    link: (media: player.Player, adjacent: Option[player.Player]): boolean => true,
+    speed: (media: player.Player, rate: f32): bool => true,
+    volume: (media: player.Player, gain: f32): bool => true,
+    link: (media: player.Player, adjacent: Option[player.Player]): bool => true,
   };
 }
 
@@ -171,13 +171,13 @@ function no_downloads(): offline.Output {
   return offline.Output {
     start: (address: string, name: string, title: string): i64 => -1i64,
     status: (id: i64): i32 => 0,
-    remove: (ids: i64[]): boolean => true,
-    save: (entries: offline.Entry[], cleanup: i64[]): boolean => true,
+    remove: (ids: i64[]): bool => true,
+    save: (entries: offline.Entry[], cleanup: i64[]): bool => true,
   };
 }
 
 function simulator(own model: deck.Model): sim.Sim[deck.Model, deck.Msg] {
-  let real = deck.program((address: string): boolean => false, (data: u8[], limit: i32): Option[draw.Image] => None, (saved: Option[api.Session]): boolean => true, no_audio(), no_downloads(), (state: listening.Saved): boolean => true);
+  let real = deck.program((address: string): bool => false, (data: u8[], limit: i32): Option[draw.Image] => None, (saved: Option[api.Session]): bool => true, no_audio(), no_downloads(), (state: listening.Saved): bool => true);
   let dry = ui.program(deck.view, deck.update).with_theme_of(real.theme).with_visible(deck.visible_posters).with_back(real.back);
   return sim.start(model, dry, test_fonts(), 720, 1600, 2.0);
 }
@@ -226,15 +226,15 @@ function test_saved_session(): test.TestOutcome {
   let original = api.Session { client: "client", refresh: "first" };
   let saved = cell_new(Some(original));
   let p = deck.program(
-    (address: string): boolean => false,
+    (address: string): bool => false,
     (data: u8[], limit: i32): Option[draw.Image] => None,
-    (current: Option[api.Session]): boolean => {
+    (current: Option[api.Session]): bool => {
       saved.set(current);
       return true;
     },
     no_audio(),
     no_downloads(),
-    (state: listening.Saved): boolean => true,
+    (state: listening.Saved): bool => true,
   );
   let m = deck.restored(Ok(Some(original)));
   if (p.wait(m) != 0 || m.client != "client") {
@@ -403,8 +403,8 @@ function test_phone_playback(): test.TestOutcome {
       opened.set(previous.append(address));
       return Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: previous.len() });
     },
-    start: (media: player.Player): boolean => true,
-    pause: (media: player.Player): boolean => true,
+    start: (media: player.Player): bool => true,
+    pause: (media: player.Player): bool => true,
     close: (media: player.Player): void => closes.set(closes.get() + 1),
   };
   let queue = [api.Stream { title: "Intro", url: "https://example.com/intro", chapter: "01", key: "01", art: "" }, api.Stream { title: "Fox at dusk", url: "https://example.com/fox", chapter: "01", key: "03", art: "" }];
@@ -459,7 +459,7 @@ function test_player_settings(): test.TestOutcome {
   if (json.get[string](updated, "dayDisplayBrightness").unwrap_or("") != "35"
     || json.get[string](updated, "unknown").unwrap_or("") != "keep"
     || json.get_array(updated, "alarms").unwrap_or([]).len() != 1
-    || json.get[boolean](updated, "headphonesVolumeLimited").unwrap_or(true)) {
+    || json.get[bool](updated, "headphonesVolumeLimited").unwrap_or(true)) {
     return test.fail("saving changes must retain unrelated settings and the stored JSON types");
   }
   if (settings.changes(config, edited.insert("nightAmbientColour", "blue")).is_ok()) {
@@ -504,11 +504,11 @@ function test_offline_download(): test.TestOutcome {
   let disk = offline.Output {
     start: (address: string, name: string, title: string): i64 => 17i64,
     status: (id: i64): i32 => status.get(),
-    remove: (ids: i64[]): boolean => {
+    remove: (ids: i64[]): bool => {
       removed.set(removed.get() + ids.len());
       return true;
     },
-    save: (entries: offline.Entry[], cleanup: i64[]): boolean => offline.save(dir, entries, cleanup),
+    save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
   };
   let state = offline.empty(offline.load(dir, dir));
   let busy = offline.fetching(offline.enqueue(state, [card]), card);
@@ -553,11 +553,11 @@ function test_download_work_batches(): test.TestOutcome {
       queried.set(queried.get() + 1);
       return download.DONE;
     },
-    remove: (ids: i64[]): boolean => {
+    remove: (ids: i64[]): bool => {
       removed.set(removed.get() + ids.len());
       return ids.len() <= 8;
     },
-    save: (entries: offline.Entry[], cleanup: i64[]): boolean => offline.save(dir, entries, cleanup),
+    save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
   };
   let card = fixture_cards()[0];
   let tracks: api.DownloadTrack[] = [];
@@ -731,8 +731,8 @@ function test_search_scope(): test.TestOutcome {
   );
 }
 
-function shows_art(s: sim.Sim[deck.Model, deck.Msg], address: string): boolean {
-  return s.shell.host.lay.nodes.any((node: scene.Node): boolean => match (node.paint) {
+function shows_art(s: sim.Sim[deck.Model, deck.Msg], address: string): bool {
+  return s.shell.host.lay.nodes.any((node: scene.Node): bool => match (node.paint) {
     scene.Picture(key, _, _) => key == address,
     _ => false,
   });
@@ -743,7 +743,7 @@ function artwork_simulator(own model: deck.Model): sim.Sim[deck.Model, deck.Msg]
 }
 
 function artwork_sim_with(own model: deck.Model, decode: (u8[], i32) => Option[draw.Image]): sim.Sim[deck.Model, deck.Msg] {
-  let real = deck.program((address: string): boolean => false, decode, (saved: Option[api.Session]): boolean => true, no_audio(), no_downloads(), (state: listening.Saved): boolean => true);
+  let real = deck.program((address: string): bool => false, decode, (saved: Option[api.Session]): bool => true, no_audio(), no_downloads(), (state: listening.Saved): bool => true);
   let dry = ui.program(deck.view, deck.update).with_theme_of(real.theme).with_visible(deck.visible_posters).with_effects(real.effects).with_back(real.back);
   return sim.start(model, dry, test_fonts(), 720, 1600, 2.0);
 }
@@ -837,7 +837,7 @@ function test_playback_artwork_resolution(): test.TestOutcome {
   if (!crisp) {
     return test.fail("preserve pixel edges in small player icons");
   }
-  let Some(tile) = s.shell.host.lay.nodes.find((node: scene.Node): boolean => match (node.paint) {
+  let Some(tile) = s.shell.host.lay.nodes.find((node: scene.Node): bool => match (node.paint) {
     scene.Picture(key, _, _) => key == icon,
     _ => false,
   }) else {
@@ -931,7 +931,7 @@ function test_library_collections(): test.TestOutcome {
   }
   s = sim.tap(s, "All groups");
   let scrollers = s.shell.host.lay.scrollers;
-  let Some(strip) = scrollers.find((list: ui.Scroller): boolean => list.name == "library-collections") else {
+  let Some(strip) = scrollers.find((list: ui.Scroller): bool => list.name == "library-collections") else {
     return test.fail("the collections must be in a horizontal list");
   };
   let y = strip.y + strip.h / 2;
@@ -1004,11 +1004,11 @@ function test_downloaded_search_and_retry(): test.TestOutcome {
       return count.get();
     },
     status: (id: i64): i32 => if (id == 2i64) { download.FAILED } else { download.DONE },
-    remove: (ids: i64[]): boolean => {
+    remove: (ids: i64[]): bool => {
       removed.set(removed.get().concat(ids));
       return true;
     },
-    save: (entries: offline.Entry[], cleanup: i64[]): boolean => offline.save(dir, entries, cleanup),
+    save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
   };
   let state = offline.empty(offline.load(dir, dir));
   let pending = offline.fetching(offline.enqueue(state, [original]), original);
@@ -1184,7 +1184,7 @@ function test_cache_and_kids_reopen(): test.TestOutcome {
   return test.assert_eq(removed.phone.card, "");
 }
 
-function keypad_is_aligned(s: sim.Sim[deck.Model, deck.Msg]): boolean {
+function keypad_is_aligned(s: sim.Sim[deck.Model, deck.Msg]): bool {
   let previous_y = -1000;
   for row in 0..3 {
     let Some((left, y)) = sim.place_of(s, (row * 3 + 1).to_string(), 0) else {
@@ -1253,11 +1253,11 @@ function test_chapter_timer_and_prefetch(): test.TestOutcome {
       opened.set(slot + 1);
       return Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: slot });
     },
-    start: (media: player.Player): boolean => {
+    start: (media: player.Player): bool => {
       played.set(played.get() + 1);
       return true;
     },
-    seek: (media: player.Player, ms: i64): boolean => {
+    seek: (media: player.Player, ms: i64): bool => {
       sought.set(ms);
       return true;
     },
@@ -1455,7 +1455,7 @@ function brightness_config(player: api.Player, night: string): Option[api.Player
 
 // Tells if the job of the model writes `night` as the night brightness and
 // writes no other setting.
-function writes_night_only(m: deck.Model, night: string): boolean {
+function writes_night_only(m: deck.Model, night: string): bool {
   let Some(deck.WriteDim(_, _, _, _, edits)) = m.job else {
     return false;
   };
@@ -1519,7 +1519,7 @@ function test_library_search_jobs(): test.TestOutcome {
     let name = "Book " + i.to_string();
     cards = cards.append(api.Card { ...first, title: name, id: i.to_string(), search: name.to_lower(), tracks: tracks });
   }
-  let real = deck.program((url: string): boolean => false, (data: u8[], limit: i32): Option[draw.Image] => None, (session: Option[api.Session]): boolean => true, no_audio(), no_downloads(), (state: listening.Saved): boolean => true);
+  let real = deck.program((url: string): bool => false, (data: u8[], limit: i32): Option[draw.Image] => None, (session: Option[api.Session]): bool => true, no_audio(), no_downloads(), (state: listening.Saved): bool => true);
   let m = deck.update(deck.Model { ...deck.start(), tab: 1 }, deck.LibraryLoaded(Ok(api.Library { players: [], cards: cards, groups: Ok([]), note: "" })));
   let from = clock.monotonic_nanos();
   m = deck.update(m, deck.Search("woodland"));
@@ -1608,19 +1608,19 @@ function test_concurrent_download_removal(): test.TestOutcome {
   let disk = offline.Output {
     ...no_downloads(),
     status: (id: i64): i32 => if (id == 100i64) { download.RUNNING } else { download.DONE },
-    remove: (ids: i64[]): boolean => {
+    remove: (ids: i64[]): bool => {
       if (ids.len() > 8 || ids.contains(100i64)) {
         return false;
       }
       removed.set(removed.get() + ids.len());
       return true;
     },
-    save: (items: offline.Entry[], cleanup: i64[]): boolean => offline.save(dir, items, cleanup),
+    save: (items: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, items, cleanup),
   };
   let catalog = offline.Catalog { dir: dir, entries: [saved, active], cleanup: [], note: "" };
   let downloads = offline.enqueue(offline.empty(catalog), [cards[2]]);
   let opened = deck.Model { ...deck.start(), downloads: downloads, tab: 2, offline_open: saved.id };
-  let real = deck.program((url: string): boolean => false, (data: u8[], limit: i32): Option[draw.Image] => None, (session: Option[api.Session]): boolean => true, no_audio(), disk, (state: listening.Saved): boolean => listening.save(dir, state));
+  let real = deck.program((url: string): bool => false, (data: u8[], limit: i32): Option[draw.Image] => None, (session: Option[api.Session]): bool => true, no_audio(), disk, (state: listening.Saved): bool => listening.save(dir, state));
   let dry = ui.program(deck.view, deck.update).with_effects(real.effects).with_back(real.back);
   let s = sim.start(opened, dry, test_fonts(), 720, 1600, 2.0);
   s = sim.tap(s, "Remove download");
@@ -1659,11 +1659,11 @@ function test_pause_and_repair_download(): test.TestOutcome {
     ...no_downloads(),
     start: (url: string, name: string, title: string): i64 => 3i64,
     status: (id: i64): i32 => if (id == 1i64 || done.get()) { download.DONE } else { download.RUNNING },
-    remove: (ids: i64[]): boolean => {
+    remove: (ids: i64[]): bool => {
       deleted.set(deleted.get().concat(ids));
       return true;
     },
-    save: (entries: offline.Entry[], cleanup: i64[]): boolean => true,
+    save: (entries: offline.Entry[], cleanup: i64[]): bool => true,
   };
   let state = offline.empty(offline.Catalog { dir: "/media", entries: [entry], cleanup: [], note: "" });
   state = offline.apply(offline.check(state), disk);
@@ -1916,11 +1916,11 @@ function test_gapless_and_rewind(): test.TestOutcome {
   let volume = cell_new(1.0f32);
   let output = phone.Output {
     ...no_audio(),
-    link: (media: player.Player, adjacent: Option[player.Player]): boolean => {
+    link: (media: player.Player, adjacent: Option[player.Player]): bool => {
       connected.set(adjacent.is_some());
       return true;
     },
-    volume: (media: player.Player, gain: f32): boolean => {
+    volume: (media: player.Player, gain: f32): bool => {
       volume.set(gain);
       return true;
     },

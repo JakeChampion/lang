@@ -51,13 +51,13 @@ const PIXELS: u32 = 0u32;
 const TEXT_UNITS: i32 = 20;
 
 // True when the system accepts events from this program.
-pub function allowed(): boolean {
+pub function allowed(): bool {
   return cg_allowed() != 0u8;
 }
 
 // Asks the system for the permission. The first call shows the request to
 // the user. The result is true when the program has the permission.
-pub function request(): boolean {
+pub function request(): bool {
   return cg_request() != 0u8;
 }
 

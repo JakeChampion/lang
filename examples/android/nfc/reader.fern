@@ -43,9 +43,9 @@ pub enum Work {
 // phone did not start the reader mode. With `gives`, the reader adds
 // `GIFT` points to each card that it reads.
 pub struct Model {
-  on: boolean,
-  refused: boolean,
-  gives: boolean,
+  on: bool,
+  refused: bool,
+  gives: bool,
   tag: Option[tag.Tag],
   loyalty: Loyalty,
   session: Option[Session],
@@ -54,9 +54,9 @@ pub struct Model {
 
 pub enum Msg {
   // The screen of the reader came to the front, or it went away.
-  Shown(boolean),
+  Shown(bool),
   Heard(tag.Signal),
-  Gives(boolean),
+  Gives(bool),
 }
 
 pub function start(): Model {
@@ -124,7 +124,7 @@ function failed(own m: Model, link: tag.Link, why: string): own Model {
 }
 
 // The reader after the screen came to the front, or went away.
-function shown(own m: Model, front: boolean): own Model {
+function shown(own m: Model, front: bool): own Model {
   if (front) {
     if (m.on) {
       return m;

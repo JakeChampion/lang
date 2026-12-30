@@ -128,7 +128,7 @@ pub function signer_of(body: u8[]): i32 {
 
 // The AES-GMAC that signs `msg`: the tag of AES-GCM over the message with
 // no text. The nonce is the message ID of `msg`, and a bit for a reply.
-pub function gmac(key: u8[], msg: u8[], reply: boolean): u8[] {
+pub function gmac(key: u8[], msg: u8[], reply: bool): u8[] {
   let Ok(k) = aes_gcm.key(key) else {
     return [];
   };

@@ -1,11 +1,11 @@
 import "std/test";
 import "./screen";
 
-function overlap(a: screen.Rect, b: screen.Rect): boolean {
+function overlap(a: screen.Rect, b: screen.Rect): bool {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-function inside(r: screen.Rect, w: i32, h: i32): boolean {
+function inside(r: screen.Rect, w: i32, h: i32): bool {
   return r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h && r.w > 0 && r.h > 0;
 }
 

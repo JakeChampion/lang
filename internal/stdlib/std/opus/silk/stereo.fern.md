@@ -102,13 +102,13 @@ pub struct Weights { joint: i32, step0: i32, level0: i32, step1: i32, level1: i3
 
 // `mid` and `side` start one sample before the frame. `side_rate` is 0
 // when the packet has no side channel.
-pub struct Split { splitter: Splitter, mid: i32[], side: i32[], weights: Weights, only_mid: boolean, mid_rate: i32, side_rate: i32 }
+pub struct Split { splitter: Splitter, mid: i32[], side: i32[], weights: Weights, only_mid: bool, mid_rate: i32, side_rate: i32 }
 
 pub function encode_weights(own e: range.Encoder, w: Weights): range.Encoder {
   return e.icdf(w.joint, tables.ICDF_STEREO_WEIGHTS_STAGE_ONE, 8).icdf(w.step0, tables.ICDF_STEREO_WEIGHTS_STAGE_TWO, 8).icdf(w.level0, tables.ICDF_STEREO_WEIGHTS_STAGE_THREE, 8).icdf(w.step1, tables.ICDF_STEREO_WEIGHTS_STAGE_TWO, 8).icdf(w.level1, tables.ICDF_STEREO_WEIGHTS_STAGE_THREE, 8);
 }
 
-pub function encode_only_mid(own e: range.Encoder, only_mid: boolean): range.Encoder {
+pub function encode_only_mid(own e: range.Encoder, only_mid: bool): range.Encoder {
   return e.icdf(if (only_mid) { 1 } else { 0 }, tables.ICDF_STEREO_MID_ONLY, 8);
 }
 
@@ -193,9 +193,9 @@ function divide_rate(total: i32, minimum: i32, fraction_q16: i32): Rates {
 }
 
 // How the frame codes its side channel.
-struct Choice { weights: Weights, prediction0: i32, prediction1: i32, width_q14: i32, only_mid: boolean }
+struct Choice { weights: Weights, prediction0: i32, prediction1: i32, width_q14: i32, only_mid: bool }
 
-function choose(st: Splitter, low: Predictor, high: Predictor, fraction_q16: i32, total: i32, minimum: i32, to_mono: boolean): Choice {
+function choose(st: Splitter, low: Predictor, high: Predictor, fraction_q16: i32, total: i32, minimum: i32, to_mono: bool): Choice {
   let smooth = st.smooth_width_q14;
   if (to_mono) {
     let (weights, _, _) = quantize_weights(0, 0);
@@ -249,7 +249,7 @@ function predicted_side(st: Splitter, c: Choice, mid: [i32], side: [i32], rate: 
 // Splits a frame of `left` and `right` at `rate` kHz. `activity_q8` is the
 // speech activity of the previous frame.
 // fern-lint: allow cyclomatic-complexity
-pub function split(st: Splitter, left: [i32], right: [i32], total_rate: i32, activity_q8: i32, to_mono: boolean, rate: i32): Split {
+pub function split(st: Splitter, left: [i32], right: [i32], total_rate: i32, activity_q8: i32, to_mono: bool, rate: i32): Split {
   let count = left.len();
   let mid = [st.mid[0], st.mid[1]];
   let side = [st.side[0], st.side[1]];

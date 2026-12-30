@@ -51,13 +51,13 @@ import "std/tcp";
 // connection that closed does not reach the next one in its slot.
 pub struct Socket { id: tcp.ConnectionId, generation: i32 }
 
-pub struct Net { iface: ip.Interface, iss: u32, listener: Option[tcp.Listener], queue: tcp.ConnectionId[], rx: u8[][], ended: boolean[], gone: boolean[], gen: i32[], closed: i32 }
+pub struct Net { iface: ip.Interface, iss: u32, listener: Option[tcp.Listener], queue: tcp.ConnectionId[], rx: u8[][], ended: bool[], gone: bool[], gen: i32[], closed: i32 }
 
 // The network of a process on the interface. iss is the seed of the initial
 // sequence numbers.
 pub function new(iface: ip.Interface, iss: u32): Net {
   let rx: u8[][] = [];
-  let flags: boolean[] = [];
+  let flags: bool[] = [];
   let gen: i32[] = [];
   for i in 0..tcp.CONNECTIONS {
     rx = rx.append([]);
@@ -139,7 +139,7 @@ function without(ids: tcp.ConnectionId[], id: tcp.ConnectionId): tcp.ConnectionI
 ```fern
 <<the connections>>=
 // True when a connection waits for accept.
-pub function (n: Net) pending(): boolean {
+pub function (n: Net) pending(): bool {
   return n.queue.len() > 0;
 }
 
@@ -156,12 +156,12 @@ pub function (n: Net) accept(): (Net, Option[Socket]) {
   return (Net { ...n, queue: rest }, Some(Socket { id: id, generation: n.gen[id.slot] }));
 }
 
-pub function (n: Net) live(s: Socket): boolean {
+pub function (n: Net) live(s: Socket): bool {
   return n.gen[s.id.slot] == s.generation && !n.gone[s.id.slot];
 }
 
 // True when read gives bytes or the end without a wait.
-pub function (n: Net) readable(s: Socket): boolean {
+pub function (n: Net) readable(s: Socket): bool {
   return !n.live(s) || n.rx[s.id.slot].len() > 0 || n.ended[s.id.slot];
 }
 
@@ -184,7 +184,7 @@ pub function (n: Net) read(s: Socket, max: i32): (Net, Option[u8[]]) {
   return (Net { ...n, rx: n.rx.with(slot, have.slice(max, have.len())) }, Some(have.slice(0, max)));
 }
 
-pub function (n: Net) write(s: Socket, data: u8[]): (Net, boolean) {
+pub function (n: Net) write(s: Socket, data: u8[]): (Net, bool) {
   let Some(l) = n.listener else {
     return (n, false);
   };

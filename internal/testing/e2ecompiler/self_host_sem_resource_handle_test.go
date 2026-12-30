@@ -59,7 +59,7 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
 function main(): i32 {
     let p: own Pollable = subscribe(0 as u64);
@@ -79,7 +79,7 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
 function main(): i32 {
     let p: Pollable = subscribe(0 as u64);
@@ -99,7 +99,7 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
 function drop_pollable(h: own Pollable): void;
@@ -123,9 +123,9 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
-function gate(): boolean { return true; }
+function gate(): bool { return true; }
 
 function main(): i32 {
     if (gate()) {
@@ -147,7 +147,7 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
 function drop_pollable(h: own Pollable): void;
@@ -172,14 +172,14 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
 @import("wasi:io/poll@0.2.0", "[resource-drop]pollable")
 function drop_pollable(h: own Pollable): void;
 
 function open(): own Pollable { return subscribe(0 as u64); }
 
-function settle(h: borrow Pollable): boolean {
+function settle(h: borrow Pollable): bool {
     block(h);
     return ready(h);
 }
@@ -204,9 +204,9 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 
-function wait(h: own Pollable): boolean {
+function wait(h: own Pollable): bool {
     block(h);
     return ready(h);
 }
@@ -241,13 +241,13 @@ function subscribe(ns: u64): own Pollable;
 function block(h: borrow Pollable);
 
 @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-function ready(h: borrow Pollable): boolean;
+function ready(h: borrow Pollable): bool;
 function pass[T](x: T): T { return x; }
 
 function main(): i32 {
     let p: own Pollable = pass(subscribe(0 as u64));
     block(p);
-    let ok: boolean = pass(ready(p));
+    let ok: bool = pass(ready(p));
     if (ok) { write("poll-ok"); } else { write("poll-bad"); }
     return 0;
 }`},

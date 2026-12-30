@@ -12,12 +12,12 @@ impl convert.From[IoErr] for AppErr {
 
 function g[E](r: Result[i32, E]): Result[i32, A] { let v = r?; return Ok(v + 1); }
 
-function read(ok: boolean): Result[i32, IoErr] {
+function read(ok: bool): Result[i32, IoErr] {
     if (ok) { return Ok(8); }
     return Err(IoErr { code: 42 });
 }
 
-function run(ok: boolean): Result[i32, AppErr] {
+function run(ok: bool): Result[i32, AppErr] {
     let v: i32 = read(ok)?;
     return Ok(v);
 }

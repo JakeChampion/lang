@@ -38,7 +38,7 @@ func TestSelfHostResultAreaEnum(t *testing.T) {
 
 const resultAreaEnumMain = `import "std/bench";
 
-struct Span { lo: i32, hi: i32, line: i32, ok: boolean }
+struct Span { lo: i32, hi: i32, line: i32, ok: bool }
 struct Tok { kind: i32, text: string, at: i32, data: u8[] }
 enum Item { Dot, Box(Span), Named(string), Count(i64) }
 enum Failure { Closed, Bad(string) }

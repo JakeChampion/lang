@@ -49,7 +49,7 @@ pub function describe(r: Row): string {
 
 // The setting of the row `r` is on in `s`. The row of the palette is on
 // for each palette of one hue.
-pub function is_on(s: paper.Prefs, r: Row): boolean {
+pub function is_on(s: paper.Prefs, r: Row): bool {
   return match (r) {
     Hues => paper.one_hue(s.palette),
     Drift => s.drift,

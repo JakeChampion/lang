@@ -100,14 +100,14 @@ pub function host(own l: link.Link, id: session.Identity, secret: [u8], pins: [u
 }
 
 // The handshake is complete and the session did not end.
-pub function (p: Peer) open(): boolean {
+pub function (p: Peer) open(): bool {
   return match (p.stage) {
     Open(_) => true,
     _ => false,
   };
 }
 
-pub function (p: Peer) ended(): boolean {
+pub function (p: Peer) ended(): bool {
   return match (p.stage) {
     Ended => true,
     _ => false,
@@ -167,7 +167,7 @@ function sealed_len(len: i32): i32 {
 // Seals one encoded message and adds it to the link. The second result is
 // false when the session is not open or when too many bytes wait: the peer
 // then did not take the message.
-pub function (own p: Peer) send(message: [u8]): (Peer, boolean) {
+pub function (own p: Peer) send(message: [u8]): (Peer, bool) {
   if (!p.open() || sealed_len(message.len()) > link.MAX_PENDING - p.link.waiting()) {
     return (p, false);
   }

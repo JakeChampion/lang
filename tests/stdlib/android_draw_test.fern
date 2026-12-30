@@ -39,7 +39,7 @@ function test_disc(): test.TestOutcome {
   let full: i32 = count(f, white);
   let black: i32 = count(f, draw.rgb(0, 0, 0));
   let edge: i32 = 40 * 40 - full - black;
-  let corners: boolean = f.pixel(10, 10) == draw.rgb(0, 0, 0) && f.pixel(20, 20) == white;
+  let corners: bool = f.pixel(10, 10) == draw.rgb(0, 0, 0) && f.pixel(20, 20) == white;
   return test.assert_eq((full > 260 && full < 300).to_string() + " " + (edge > 20).to_string() + " " + corners.to_string(), "true true true");
 }
 
@@ -49,8 +49,8 @@ function test_ring(): test.TestOutcome {
   defer free_frame(f);
   let white: i32 = draw.rgb(255, 255, 255);
   f.ring(20, 20, 15, 3, white);
-  let middle: boolean = f.pixel(20, 20) == draw.rgb(0, 0, 0);
-  let band: boolean = f.pixel(20, 6) == white && f.pixel(6, 20) == white;
+  let middle: bool = f.pixel(20, 20) == draw.rgb(0, 0, 0);
+  let band: bool = f.pixel(20, 6) == white && f.pixel(6, 20) == white;
   return test.assert_eq(middle.to_string() + " " + band.to_string(), "true true");
 }
 
@@ -70,9 +70,9 @@ function test_round_rect(): test.TestOutcome {
   defer free_frame(f);
   let white: i32 = draw.rgb(255, 255, 255);
   f.round_rect(5, 5, 50, 20, 8, white);
-  let inside: boolean = f.pixel(30, 15) == white && f.pixel(30, 5) == white && f.pixel(5, 15) == white;
-  let tips: boolean = f.pixel(5, 5) == draw.rgb(0, 0, 0) && f.pixel(54, 24) == draw.rgb(0, 0, 0);
-  let outside: boolean = f.pixel(4, 15) == draw.rgb(0, 0, 0) && f.pixel(55, 15) == draw.rgb(0, 0, 0);
+  let inside: bool = f.pixel(30, 15) == white && f.pixel(30, 5) == white && f.pixel(5, 15) == white;
+  let tips: bool = f.pixel(5, 5) == draw.rgb(0, 0, 0) && f.pixel(54, 24) == draw.rgb(0, 0, 0);
+  let outside: bool = f.pixel(4, 15) == draw.rgb(0, 0, 0) && f.pixel(55, 15) == draw.rgb(0, 0, 0);
   return test.assert_eq(inside.to_string() + " " + tips.to_string() + " " + outside.to_string(), "true true true");
 }
 
@@ -236,7 +236,7 @@ function drawn(s: string): i32[] {
   return out;
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -783,7 +783,7 @@ function ref_ring(f: draw.Frame, cx: i32, cy: i32, r: i32, width: i32, color: i3
   }
 }
 
-function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: boolean): void {
+function ref_corner(f: draw.Frame, cx: i32, cy: i32, x0: i32, y0: i32, r: i32, color: i32, outside: bool): void {
   let x1 = (x0 as i64 + r as i64).clamp(0i64, f.width as i64) as i32;
   let y1 = (y0 as i64 + r as i64).clamp(0i64, f.height as i64) as i32;
   let left = x0.clamp(0, f.width);

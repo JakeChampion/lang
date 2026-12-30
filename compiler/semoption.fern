@@ -35,20 +35,20 @@ function scalar_options(f: ssasem.Func): ScalarOption[] {
 }
 
 // The payload is one word that has no count.
-function one_word(f: ssasem.Func, payload: typeinfo.Type): boolean {
+function one_word(f: ssasem.Func, payload: typeinfo.Type): bool {
   return ssasem.is_scalar(payload) || ssasem.immediate_enum(f, payload);
 }
 
-function member(active: boolean[], v: i32): boolean {
+function member(active: bool[], v: i32): bool {
   return v >= 0 && v < active.len() && active[v];
 }
 
-function local_origin(ins: ssa.SInst): boolean {
+function local_origin(ins: ssa.SInst): bool {
   return ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI
     || ins.kind_tag == ssa.BINARY && ast.is_checked(ins.op) || ins.kind_tag == ssasem.map_get();
 }
 
-function local_read(ins: ssa.SInst, active: boolean[]): boolean {
+function local_read(ins: ssa.SInst, active: bool[]): bool {
   if (ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI) {
     return member(active, ins.result);
   }
@@ -61,7 +61,7 @@ function local_read(ins: ssa.SInst, active: boolean[]): boolean {
   return ins.kind_tag == ssasem.variant_get() && ins.str == "Some" && ins.imm == 0;
 }
 
-function candidates(f: ssasem.Func, options: ScalarOption[]): boolean[] {
+function candidates(f: ssasem.Func, options: ScalarOption[]): bool[] {
   let active = __alloc_bool(f.values.len());
   for opt in options {
     active = active.with(opt.value, true);
@@ -213,7 +213,7 @@ pub function split(f: ssasem.Func): ssasem.Func {
   return unsplit_debug_bindings(ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, nvals: values.len(), blocks: blocks } }, active);
 }
 
-function unsplit_debug_bindings(f: ssasem.Func, split: boolean[]): ssasem.Func {
+function unsplit_debug_bindings(f: ssasem.Func, split: bool[]): ssasem.Func {
   let vals: i32[] = [];
   let names: string[] = [];
   for i in 0..f.dbg_vals.len() {
@@ -226,7 +226,7 @@ function unsplit_debug_bindings(f: ssasem.Func, split: boolean[]): ssasem.Func {
   return ssasem.Func { ...f, dbg_vals: vals, dbg_names: names, dbg_pieces: ssasem.pieces_kept(f.dbg_pieces, split) };
 }
 
-pub struct Niched { f: ssasem.Func, changed: boolean }
+pub struct Niched { f: ssasem.Func, changed: bool }
 
 // `Some(x)` of a `ssasem.niche_option` is `x`, and its payload is the value
 // itself, so each one becomes an identity op that passes the unit through.

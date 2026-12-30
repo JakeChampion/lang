@@ -3,7 +3,7 @@ import "../packages/codecs/jpeg/header";
 import "std/binary";
 import "std/hex";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -29,7 +29,7 @@ function produced(values: [i32], dc: header.HuffmanTable, ac: header.HuffmanTabl
   return match (result) { Ok(v) => Ok(v), Err(entropy_writer.ProducerEncode(e)) => Err(e), Err(entropy_writer.ProducerSource(e)) => Err(e) };
 }
 
-function equal(left: Result[u8[], entropy_writer.EncodeError], right: Result[u8[], entropy_writer.EncodeError]): boolean {
+function equal(left: Result[u8[], entropy_writer.EncodeError], right: Result[u8[], entropy_writer.EncodeError]): bool {
   match (left) {
     Err(a) => {
       return match (right) { Err(b) => a == b, _ => false };

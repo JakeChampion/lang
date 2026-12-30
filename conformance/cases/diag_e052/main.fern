@@ -4,7 +4,7 @@
 
 struct Point { x: i32, y: i32 }
 
-function f(b: boolean): Point {
+function f(b: bool): Point {
     if (b) {
         return Point { x: 10, y: 20 };
     }

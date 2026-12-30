@@ -52,7 +52,7 @@ function hex(b: u8[]): string {
   return out;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }

@@ -12,7 +12,7 @@ function unwrap(o: Option[f64]): f64 {
   }
 }
 
-function is_none(o: Option[f64]): boolean {
+function is_none(o: Option[f64]): bool {
   match (o) {
     Some(v) => {
       return false;
@@ -54,7 +54,7 @@ function test_empty_none(): test.TestOutcome {
   return test.assert_true(is_none(empty.stddev()));
 }
 
-function is_zero(x: f64): boolean {
+function is_zero(x: f64): bool {
   let d = x;
   if (d < 0.0) {
     d = 0.0 - d;

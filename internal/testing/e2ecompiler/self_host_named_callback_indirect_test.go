@@ -8,58 +8,58 @@ import (
 )
 
 var namedCallbackIndirectCases = []struct{ name, source string }{
-	{"field", `struct Action { run: (i32, () => boolean) => i32 }
-function never(): boolean { return false; }
+	{"field", `struct Action { run: (i32, () => bool) => i32 }
+function never(): bool { return false; }
 function main(): i32 {
-    let action = Action { run: (value: i32, stop: () => boolean): i32 => { if (stop()) { return 1; } return value; } };
+    let action = Action { run: (value: i32, stop: () => bool): i32 => { if (stop()) { return 1; } return value; } };
     return action.run(42, never) - 42;
 }`},
-	{"nested", `struct Action { run: (string, () => boolean) => string }
+	{"nested", `struct Action { run: (string, () => bool) => string }
 struct Outer { action: Action }
-function never(): boolean { return false; }
+function never(): bool { return false; }
 function main(): i32 {
     let suffix = args()[0] + ": callback";
-    let outer = Outer { action: Action { run: (value: string, stop: () => boolean): string => { if (stop()) { return "bad"; } return value + suffix; } } };
+    let outer = Outer { action: Action { run: (value: string, stop: () => bool): string => { if (stop()) { return "bad"; } return value + suffix; } } };
     if (outer.action.run("ok", never) != "ok" + suffix) { return 1; }
     return 0;
 }`},
-	{"tuple", `function never(): boolean { return false; }
+	{"tuple", `function never(): bool { return false; }
 function main(): i32 {
-    let action = ((value: i32, stop: () => boolean): i32 => { if (stop()) { return 1; } return value; }, 9);
+    let action = ((value: i32, stop: () => bool): i32 => { if (stop()) { return 1; } return value; }, 9);
     return action.0(42, never) - 42;
 }`},
-	{"index", `function never(): boolean { return false; }
+	{"index", `function never(): bool { return false; }
 function main(): i32 {
-    let actions: ((i32, () => boolean) => i32)[] = [(value: i32, stop: () => boolean): i32 => { if (stop()) { return 1; } return value; }];
+    let actions: ((i32, () => bool) => i32)[] = [(value: i32, stop: () => bool): i32 => { if (stop()) { return 1; } return value; }];
     return actions[0](42, never) - 42;
 }`},
-	{"generic", `struct Action[T] { run: (T, () => boolean) => T }
-function never(): boolean { return false; }
+	{"generic", `struct Action[T] { run: (T, () => bool) => T }
+function never(): bool { return false; }
 function dispatch[T](action: Action[T], value: T): T { return action.run(value, never); }
 function main(): i32 {
-    let number = Action[i32] { run: (value: i32, stop: () => boolean): i32 => { if (stop()) { return 0; } return value; } };
-    let text = Action[string] { run: (value: string, stop: () => boolean): string => { if (stop()) { return "bad"; } return value; } };
+    let number = Action[i32] { run: (value: i32, stop: () => bool): i32 => { if (stop()) { return 0; } return value; } };
+    let text = Action[string] { run: (value: string, stop: () => bool): string => { if (stop()) { return "bad"; } return value; } };
     let expected = args()[0] + ": generic";
     if (dispatch(number, 42) != 42 || dispatch(text, expected) != expected) { return 1; }
     return 0;
 }`},
-	{"shadow", `struct Action { run: (() => boolean) => i32 }
-function stop(): boolean { return false; }
+	{"shadow", `struct Action { run: (() => bool) => i32 }
+function stop(): bool { return false; }
 function main(): i32 {
-    let stop = (): boolean => true;
-    let action = Action { run: (test: () => boolean): i32 => { if (test()) { return 42; } return 1; } };
+    let stop = (): bool => true;
+    let action = Action { run: (test: () => bool): i32 => { if (test()) { return 42; } return 1; } };
     return action.run(stop) - 42;
 }`},
-	{"local-field", `struct Action { run: (i32, () => boolean) => i32 }
-function never(): boolean { return false; }
+	{"local-field", `struct Action { run: (i32, () => bool) => i32 }
+function never(): bool { return false; }
 function main(): i32 {
-    let action = Action { run: (value: i32, stop: () => boolean): i32 => { if (stop()) { return 1; } return value; } };
+    let action = Action { run: (value: i32, stop: () => bool): i32 => { if (stop()) { return 1; } return value; } };
     let invoke = action.run;
     return invoke(42, never) - 42;
 }`},
-	{"returned", `function never(): boolean { return false; }
-function make(): ((i32, () => boolean) => i32) {
-    return (value: i32, stop: () => boolean): i32 => { if (stop()) { return 1; } return value; };
+	{"returned", `function never(): bool { return false; }
+function make(): ((i32, () => bool) => i32) {
+    return (value: i32, stop: () => bool): i32 => { if (stop()) { return 1; } return value; };
 }
 function main(): i32 { return make()(42, never) - 42; }`},
 }
@@ -97,12 +97,12 @@ func TestSelfHostNamedCallbackIndirect(t *testing.T) {
 
 func TestSelfHostNamedCallbackIndirectRejectsSignature(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	for _, signature := range []string{"function stop(value: i32): boolean { return false; }", "function stop(): i32 { return 0; }"} {
+	for _, signature := range []string{"function stop(value: i32): bool { return false; }", "function stop(): i32 { return 0; }"} {
 		path := filepath.Join(t.TempDir(), "main.fern")
-		source := `struct Action { run: (() => boolean) => i32 }
+		source := `struct Action { run: (() => bool) => i32 }
 ` + signature + `
 function main(): i32 {
-    let action = Action { run: (test: () => boolean): i32 => { if (test()) { return 1; } return 0; } };
+    let action = Action { run: (test: () => bool): i32 => { if (test()) { return 1; } return 0; } };
     return action.run(stop);
 }`
 		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {

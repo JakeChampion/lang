@@ -6,13 +6,13 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditscalar" as scalar;
 
-function require(ok: boolean, id: i32): void {
+function require(ok: bool, id: i32): void {
   if (!ok) {
     exit(id);
   }
 }
 
-function expect(f: ssa.SFunc, ok: boolean, why: string, id: i32): void {
+function expect(f: ssa.SFunc, ok: bool, why: string, id: i32): void {
   let p = scalar.zero_or_exit(f);
   if (p.ok != ok || p.function_name != f.name || p.message != why) {
     print(p.function_name + ": " + p.message);
@@ -20,7 +20,7 @@ function expect(f: ssa.SFunc, ok: boolean, why: string, id: i32): void {
   }
 }
 
-function expect_outcomes(f: ssa.SFunc, no: boolean[], yes: boolean[], id: i32): void {
+function expect_outcomes(f: ssa.SFunc, no: bool[], yes: bool[], id: i32): void {
   let p = scalar.outcomes(f);
   if (!p.proof.ok || p.proof.function_name != f.name || p.returns.len() != 2 || p.exits.len() != 2 || p.returns[0] != no[0] || p.exits[0] != no[1] || p.returns[1] != yes[0] || p.exits[1] != yes[1]) {
     print(f.name + ": incorrect normal-return/exit outcomes");
@@ -177,7 +177,7 @@ function with_join_phi(f: ssa.SFunc): ssa.SFunc {
 }
 
 // A builtin exit ends its block, which returns zero behind it.
-function exits_in(b: ssa.SBlock): boolean {
+function exits_in(b: ssa.SBlock): bool {
   for op in b.insts {
     if (op.kind_tag == ssa.RT_CALL && op.str == "exit") {
       return true;
@@ -267,7 +267,7 @@ function control_form(f: ssa.SFunc, phi_form: ssa.SFunc, i: i32): ssa.SFunc {
 }
 
 function target_checks(target: string): void {
-  let source = "@noinline\nfunction require(ok: boolean, id: i32): void { if (!ok) { exit(id); } }\nfunction main(): i32 { require(true, 9); return 0; }\n";
+  let source = "@noinline\nfunction require(ok: bool, id: i32): void { if (!ok) { exit(id); } }\nfunction main(): i32 { require(true, 9); return 0; }\n";
   let sub = semlower.driven(parser.parse_module(lexer.tokenize(source)), target).sub;
   let funcs: ssa.SFunc[] = [];
   for body in sub.bodies {

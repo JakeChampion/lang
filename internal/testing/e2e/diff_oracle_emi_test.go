@@ -180,7 +180,7 @@ function boot_word(): i32 {
     }
     return 0;
 }
-@noinline function emi_false(): boolean { return false; }
+@noinline function emi_false(): bool { return false; }
 function main(): i32 {
     if (boot_word() >= 0) { print("built"); }
     return 0;

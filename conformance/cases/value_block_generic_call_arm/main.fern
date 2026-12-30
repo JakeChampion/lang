@@ -8,7 +8,7 @@
 
 
 function id[T](x: T): T { return x; }
-function pick[T](c: boolean, a: T, b: T): T { if (c) { return a; } return b; }
+function pick[T](c: bool, a: T, b: T): T { if (c) { return a; } return b; }
 function widen(v: i64): i64 { return v; }
 
 struct Box { n: i64, tag: i32 }

@@ -102,7 +102,7 @@ pub function days_of(text: string, today: time.Date): Option[Days] {
   if let Ok(date) = time.date_parse_iso(low.take(10)) {
     return Some(Days { from: date, count: 1 });
   }
-  let words = low.replace(",", " ").split(" ").filter((w: string): boolean => w != "");
+  let words = low.replace(",", " ").split(" ").filter((w: string): bool => w != "");
   if let Some(date) = written(words, today) {
     return Some(Days { from: date, count: 1 });
   }

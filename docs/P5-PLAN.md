@@ -28,7 +28,7 @@ already an opaque `i32` at the canonical ABI). Two user-visible goals:
   function subscribe(ns: u64): own Pollable;
 
   @import("wasi:io/poll@0.2.0", "[method]pollable.ready")
-  function ready(h: borrow Pollable): boolean;
+  function ready(h: borrow Pollable): bool;
   ```
 
   `@import` on a `resource` decl reuses the `parseAttribute` machinery (no new

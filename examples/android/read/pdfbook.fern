@@ -22,7 +22,7 @@ pub struct Room { width: i32, height: i32, zoom: i32 }
 
 // A font of the reader for the text of a font with no font program in
 // the file: its family, and whether it is bold or italic.
-pub struct Spare { family: font.Family, bold: boolean, italic: boolean, program: truetype.Font }
+pub struct Spare { family: font.Family, bold: bool, italic: bool, program: truetype.Font }
 
 // The fonts of no page, with `spares` as the substitute fonts.
 function fresh(spares: [Spare]): render.Fonts {
@@ -99,7 +99,7 @@ function scale_of(p: read.Page, room: Room): f64 {
 // has four times as many bytes at most.
 const PASSAGE: i32 = 200;
 
-function ends_sentence(word: string): boolean {
+function ends_sentence(word: string): bool {
   return word.ends_with(".") || word.ends_with("!") || word.ends_with("?") || word.ends_with(":");
 }
 
@@ -108,7 +108,7 @@ function ends_sentence(word: string): boolean {
 struct Passage { words: string, from: i32, to: i32 }
 
 // True for a passage that ends with the word `word`.
-function is_full(now: string, word: string): boolean {
+function is_full(now: string, word: string): bool {
   return now.len() >= PASSAGE && ends_sentence(word) || now.len() >= PASSAGE * 4;
 }
 
@@ -275,7 +275,7 @@ function painter_of(file: read.Document, spares: Spare[]): worker.Service[Held] 
 }
 
 // True while the worker makes the picture and the text of the open page.
-pub function (r: Reading) busy(): boolean {
+pub function (r: Reading) busy(): bool {
   return r.painter.busy();
 }
 
@@ -297,7 +297,7 @@ function (own r: Reading) given(bytes: u8[]): Reading {
 // `r` after the event `e` of its worker, and true when a later event can
 // follow at once. A worker that ended has a page with no picture and no
 // text, and a new worker is there for the next page.
-pub function (own r: Reading) heard(e: worker.Event): (Reading, boolean) {
+pub function (own r: Reading) heard(e: worker.Event): (Reading, bool) {
   match (e) {
     worker.Part(bytes) => {
       return (r.given(bytes), true);
@@ -401,7 +401,7 @@ function (r: Reading) most(): (i32, i32) {
 }
 
 // True for a page that is wider than the column.
-pub function (r: Reading) wide(): boolean {
+pub function (r: Reading) wide(): bool {
   return r.most().0 > 0;
 }
 
@@ -446,7 +446,7 @@ pub function (own r: Reading) previous(): Reading {
 
 // The reader at the next page for a voice, and true. The reader stays,
 // with false, at the end of the file.
-pub function (own r: Reading) spoken_next(): (Reading, boolean) {
+pub function (own r: Reading) spoken_next(): (Reading, bool) {
   let k = r.page + 1;
   return if (k < r.count()) { (r.at(k), true) } else { (r, false) };
 }
@@ -476,7 +476,7 @@ function href_of(t: read.Target): string {
 
 // True when the rectangle `b` of a page, with the matrix `m` of the
 // picture of the page, has the place (x, y) of the picture.
-function has_place(m: vector.Matrix, b: read.Box, x: f64, y: f64): boolean {
+function has_place(m: vector.Matrix, b: read.Box, x: f64, y: f64): bool {
   let (ax, ay) = m.apply(b.left, b.bottom);
   let (bx, by) = m.apply(b.right, b.top);
   return x >= ax.min(bx) && x < ax.max(bx) && y >= ay.min(by) && y < ay.max(by);

@@ -3,11 +3,11 @@ import "../packages/pixels/pixels";
 import "./fixtures/png_grayscale" as fixtures;
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
-function same(a: [u8], b: [u8]): boolean {
+function same(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -40,7 +40,7 @@ function expected(channels: i32): u8[] {
   return bytes;
 }
 
-function open(data: [u8], incremental: boolean): Result[png.RowDecoder, png.DecoderError] {
+function open(data: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
   return if (incremental) { png.open_incremental_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) } else { png.open_rows(data, pixels.default_limits(), png.default_row_limits(), never_cancel) };
 }
 
@@ -273,7 +273,7 @@ function cancellation(): test.TestOutcome {
         return test.fail("cancel baseline");
       };
       let polls = cell_new(0);
-      let counter = (): boolean => {
+      let counter = (): bool => {
         polls.set(polls.get() + 1);
         return false;
       };
@@ -285,7 +285,7 @@ function cancellation(): test.TestOutcome {
           return test.fail("cancel session");
         };
         let current = cell_new(0);
-        let cancel = (): boolean => {
+        let cancel = (): bool => {
           current.set(current.get() + 1);
           return current.get() == stop;
         };

@@ -1,6 +1,6 @@
 import "std/video/av1/sequence";
 
-function bit(value: boolean): i32 {
+function bit(value: bool): i32 {
   return if (value) { 1 } else { 0 };
 }
 

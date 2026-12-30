@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-const structFieldArgSrc = `struct Big { neg: boolean, mag: u64[] }
+const structFieldArgSrc = `struct Big { neg: bool, mag: u64[] }
 @noinline
-function make(neg: boolean, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
+function make(neg: bool, mag: u64[]): Big { return Big { neg: neg, mag: mag }; }
 @noinline
 function (a: Big) id_or_make(k: i32): Big {
     if (k <= 0) { return a; }

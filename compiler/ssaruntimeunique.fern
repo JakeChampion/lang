@@ -4,7 +4,7 @@ import "std/string";
 import "./ssacredithelper" as helper;
 import "./ssaruntimeuniqueflow" as flow;
 
-function verdict(ok: boolean, message: string): helper.Proof {
+function verdict(ok: bool, message: string): helper.Proof {
   return helper.Proof { ok: ok, function_name: "__fn___fern_rc_is_unique", message: message };
 }
 
@@ -29,7 +29,7 @@ function index(lines: string[]): names.Names {
   return names.index(definitions);
 }
 
-function assignment(line: string): boolean {
+function assignment(line: string): bool {
   let i = 0;
   while (i < line.len() && util.is_symbol_byte(line[i])) {
     i += 1;
@@ -74,7 +74,7 @@ function body(all: string[], start: i32): string[] {
 
 struct Program { ops: flow.Op[], error: string }
 
-function program(all: names.Names, code: string[], arm: boolean): Program {
+function program(all: names.Names, code: string[], arm: bool): Program {
   let ops: flow.Op[] = [];
   let local = index(code);
   for line in code {
@@ -122,7 +122,7 @@ pub function check(text: string, architecture: string): helper.Proof {
   return paths(p.ops, architecture == "arm64");
 }
 
-function paths(ops: flow.Op[], arm: boolean): helper.Proof {
+function paths(ops: flow.Op[], arm: bool): helper.Proof {
   for tagged in [false, true] {
     for low in [false, true] {
       for rc in [-1, 0, 1, 2] {

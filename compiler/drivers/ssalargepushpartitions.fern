@@ -1,6 +1,6 @@
 import "../ssalargepushranges" as ranges;
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("large-push partition controls failed: " + group);
     exit(180);

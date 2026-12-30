@@ -1,0 +1,46 @@
+{
+  "build_flags": [
+    "-O",
+    "-stdlib",
+    "internal/stdlib",
+    "-target",
+    "x86-64-linux"
+  ],
+  "machine": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "compiler_sha256": "436c956fcdb25c32e90bf31044aaddc0273bb2d65c79276cb42b39298546d201",
+  "pixels_for_100_units": 200,
+  "most_seconds": 9.73,
+  "scope": "one run on each file, on one thread: the open and the paint of the page at the default budget",
+  "files": {
+    "axial": {
+      "bytes": 705,
+      "seconds": 7.42,
+      "ink": 988793563
+    },
+    "radial": {
+      "bytes": 715,
+      "seconds": 9.73,
+      "ink": 988794476
+    },
+    "lattice": {
+      "bytes": 539487,
+      "seconds": 1.26,
+      "ink": 752317443
+    },
+    "specks": {
+      "bytes": 1763584,
+      "seconds": 1.68,
+      "ink": 199923636
+    },
+    "slivers": {
+      "bytes": 1510883,
+      "seconds": 1.28,
+      "ink": 0
+    },
+    "folds": {
+      "bytes": 10721,
+      "seconds": 0.57,
+      "ink": 0
+    }
+  }
+}

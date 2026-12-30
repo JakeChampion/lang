@@ -30,9 +30,9 @@ func TestSelfHostClosuresOfOneTypeCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const closures = 400
-	short, long := compileGrowth(t, program, closures)
+	short, long, over := compileGrowth(t, program, closures, 8)
 	// Four times the count gives 4 for a linear time and 16 for a square law.
-	if long > 8*short {
+	if over {
 		t.Errorf("%d closures take %v and %d closures take %v: the time grows faster than the count", closures, short, 4*closures, long)
 	}
 }
@@ -62,8 +62,8 @@ func TestSelfHostConcreteTypesOfOneDynTraitCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const types = 200
-	short, long := compileGrowth(t, program, types)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, types, 8)
+	if over {
 		t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
 	}
 }
@@ -92,8 +92,8 @@ func TestSelfHostFunctionsOfOneDynTypeCompileInLinearTime(t *testing.T) {
 					calls.String() + "  return t % 7;\n}\n"
 			}
 			const types = 800
-			short, long := compileGrowth(t, program, types)
-			if long > 9*short {
+			short, long, over := compileGrowth(t, program, types, 9)
+			if over {
 				t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
 			}
 		})
@@ -116,8 +116,8 @@ func TestSelfHostOwnedLocalsOfOneFunctionCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const locals = 350
-	short, long := compileGrowth(t, program, locals)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, locals, 8)
+	if over {
 		t.Errorf("%d locals take %v and %d locals take %v: the time grows faster than the count", locals, short, 4*locals, long)
 	}
 }
@@ -139,8 +139,8 @@ func TestSelfHostDifferentCalleesCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const callees = 1500
-	short, long := compileGrowth(t, program, callees)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, callees, 8)
+	if over {
 		t.Errorf("%d callees take %v and %d callees take %v: the time grows faster than the count", callees, short, 4*callees, long)
 	}
 }
@@ -150,8 +150,8 @@ func TestSelfHostDifferentCalleesCompileInLinearTime(t *testing.T) {
 // join has a copy.
 func TestSelfHostConditionalAssignmentsCompileInLinearTime(t *testing.T) {
 	const assignments = 750
-	short, long := compileGrowth(t, conditionalAssignmentsSrc, assignments)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, conditionalAssignmentsSrc, assignments, 8)
+	if over {
 		t.Errorf("%d assignments take %v and %d assignments take %v: the time grows faster than the count", assignments, short, 4*assignments, long)
 	}
 }
@@ -168,8 +168,8 @@ func TestSelfHostOptionalResultsCompileInLinearTime(t *testing.T) {
 			"  return t % 100;\n}\n"
 	}
 	const reads = 250
-	short, long := compileGrowth(t, program, reads)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, reads, 8)
+	if over {
 		t.Errorf("%d reads take %v and %d reads take %v: the time grows faster than the count", reads, short, 4*reads, long)
 	}
 }
@@ -181,7 +181,7 @@ func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
 	program := func(tests int) string {
 		var b strings.Builder
 		for j := range 2 {
-			fmt.Fprintf(&b, "@noinline\nfunction f%d(a: i32): boolean {\n  return a != -1", j)
+			fmt.Fprintf(&b, "@noinline\nfunction f%d(a: i32): bool {\n  return a != -1", j)
 			for i := range tests {
 				fmt.Fprintf(&b, " && a != %d", i)
 			}
@@ -191,8 +191,8 @@ func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const tests = 1000
-	short, long := compileGrowth(t, program, tests)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, tests, 8)
+	if over {
 		t.Errorf("%d tests take %v and %d tests take %v: the time grows faster than the count", tests, short, 4*tests, long)
 	}
 }
@@ -222,9 +222,9 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			short, long := compileGrowth(t, c.program, items)
+			short, long, over := compileGrowth(t, c.program, items, 7)
 			// A square law gives 16. The live rows keep a small square part.
-			if long > 7*short {
+			if over {
 				t.Errorf("%d items take %v and %d items take %v: the time grows faster than the count", items, short, 4*items, long)
 			}
 		})
@@ -252,8 +252,8 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 				b.WriteString(tc.tail + "  return m.len();\n}\n")
 				return b.String()
 			}
-			short, long := compileGrowth(t, program, entries)
-			if long > 16*short {
+			short, long, over := compileGrowth(t, program, entries, 16)
+			if over {
 				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", entries, short, 4*entries, long)
 			}
 		})
@@ -278,8 +278,8 @@ func TestSelfHostBoundInstancesCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const structs = 2000
-	short, long := compileGrowth(t, program, structs)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, structs, 8)
+	if over {
 		t.Errorf("%d instances take %v and %d instances take %v: the time grows faster than the count", structs, short, 4*structs, long)
 	}
 }
@@ -295,8 +295,8 @@ func TestSelfHostMatchedResultsCompileInLinearTime(t *testing.T) {
 			"  return t & 1;\n}\n"
 	}
 	const matches = 1000
-	short, long := compileGrowth(t, program, matches)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, matches, 8)
+	if over {
 		t.Errorf("%d matches take %v and %d matches take %v: the time grows faster than the count", matches, short, 4*matches, long)
 	}
 }
@@ -313,8 +313,8 @@ func TestSelfHostEnumInstancesCompileInLinearTime(t *testing.T) {
 		return b.String() + "function main(): i32 {\n  let t = 0;\n" + reads.String() + "  return t & 1;\n}\n"
 	}
 	const instances = 1000
-	short, long := compileGrowth(t, program, instances)
-	if long > 9*short {
+	short, long, over := compileGrowth(t, program, instances, 9)
+	if over {
 		t.Errorf("%d instances take %v and %d instances take %v: the time grows faster than the count", instances, short, 4*instances, long)
 	}
 }
@@ -338,8 +338,8 @@ func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {
 				return b.String()
 			}
 			const updates = 500
-			short, long := compileGrowth(t, program, updates)
-			if long > 8*short {
+			short, long, over := compileGrowth(t, program, updates, 8)
+			if over {
 				t.Errorf("%d updates take %v and %d updates take %v: the time grows faster than the count", updates, short, 4*updates, long)
 			}
 		})
@@ -359,8 +359,8 @@ func TestSelfHostLiteralArmsCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const arms = 1000
-	short, long := compileGrowth(t, program, arms)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, arms, 8)
+	if over {
 		t.Errorf("%d arms take %v and %d arms take %v: the time grows faster than the count", arms, short, 4*arms, long)
 	}
 }
@@ -380,8 +380,8 @@ func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
 		return b.String()
 	}
 	const calls = 200
-	short, long := compileGrowth(t, program, calls)
-	if long > 16*short {
+	short, long, over := compileGrowth(t, program, calls, 16)
+	if over {
 		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the square of the count", calls, short, 4*calls, long)
 	}
 }
@@ -400,8 +400,8 @@ func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
 			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
 	}
 	const variants = 1000
-	short, long := compileGrowth(t, program, variants)
-	if long > 7*short {
+	short, long, over := compileGrowth(t, program, variants, 7)
+	if over {
 		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
 }
@@ -424,9 +424,9 @@ func TestSelfHostRecordTypesOfOneFunctionCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const types = 1000
-	short, long := compileGrowth(t, program, types)
+	short, long, over := compileGrowth(t, program, types, 8)
 	t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
-	if long > 8*short {
+	if over {
 		t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
 	}
 }
@@ -454,9 +454,9 @@ func TestSelfHostMethodsOfOneNameCompileInLinearTime(t *testing.T) {
 				return b.String()
 			}
 			const types = 1000
-			short, long := compileGrowth(t, program, types)
+			short, long, over := compileGrowth(t, program, types, 8)
 			t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
-			if long > 8*short {
+			if over {
 				t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
 			}
 		})
@@ -478,9 +478,9 @@ func TestSelfHostNestedStructsDoNotCompileInCubedTime(t *testing.T) {
 		return b.String()
 	}
 	const types = 750
-	short, long := compileGrowth(t, program, types)
+	short, long, over := compileGrowth(t, program, types, 24)
 	t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
-	if long > 24*short {
+	if over {
 		t.Errorf("%d types take %v and %d types take %v: the time grows with the cube of the count", types, short, 4*types, long)
 	}
 }
@@ -494,7 +494,7 @@ func TestSelfHostNestedGenericCallsCompileInPolynomialTime(t *testing.T) {
 		return "@noinline\nfunction g[T](a: T, b: i32): T { return if (b > 90000) { a } else { a }; }\n" +
 			"@noinline\nfunction f(k: i32): i32 { return " + strings.Repeat("g(", levels) + "k" + strings.Repeat(", 1)", levels) + "; }\n" +
 			"function main(): i32 { return f(args().len()) % 7; }\n"
-	}, 10)
+	}, 10, 8)
 }
 
 // The time to compile a chain of calls of a generic array method must not
@@ -504,7 +504,7 @@ func TestSelfHostArrayMethodChainCompilesInPolynomialTime(t *testing.T) {
 		return "import \"std/array\";\n@noinline\nfunction f(xs: i32[]): i32 { return xs" +
 			strings.Repeat(".map((x: i32): i32 => x ^ 5)", calls) + ".len(); }\n" +
 			"function main(): i32 { return f([1, 2, 3]) % 7; }\n"
-	}, 10)
+	}, 10, 8)
 }
 
 // The time to compile a chain of N method calls must not grow with the cube
@@ -516,8 +516,8 @@ func TestSelfHostMethodChainCompilesInSquareTime(t *testing.T) {
 			"function main(): i32 { return f(args().len()) % 7; }\n"
 	}
 	const calls = 100
-	short, long := compileGrowth(t, program, calls)
-	if long > 32*short {
+	short, long, over := compileGrowth(t, program, calls, 32)
+	if over {
 		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the square of the count", calls, short, 4*calls, long)
 	}
 }
@@ -535,8 +535,8 @@ func TestSelfHostElseIfChainCompilesInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const arms = 500
-	short, long := compileGrowth(t, program, arms)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, arms, 8)
+	if over {
 		t.Errorf("%d arms take %v and %d arms take %v: the time grows faster than the count", arms, short, 4*arms, long)
 	}
 }
@@ -551,11 +551,11 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 		{"constructor", "Some(", "3", ").unwrap_or(1)"},
 	} {
 		t.Run(nest.name, func(t *testing.T) {
-			_, long := compileGrowth(t, func(levels int) string {
+			_, long, _ := compileGrowth(t, func(levels int) string {
 				return "import \"std/option\";\nstruct B[T] { v: T }\n@noinline\nfunction f(k: i32): i32 { return " +
 					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
 					"function main(): i32 { return f(args().len()) % 7; }\n"
-			}, 5)
+			}, 5, 8)
 			if long > 2*time.Second {
 				t.Errorf("20 levels take %v", long)
 			}
@@ -575,9 +575,9 @@ func TestSelfHostVariantTestsCompileInLinearTime(t *testing.T) {
 		return "enum E {\n  Z,\n" + decl.String() + "}\nfunction main(): i32 {\n  let k = args().len();\n  let t = 0;\n" + body.String() + "  return t % 7;\n}\n"
 	}
 	const variants = 1000
-	short, long := compileGrowth(t, program, variants)
+	short, long, over := compileGrowth(t, program, variants, 11)
 	// A read of each variant at each test gives 16.
-	if long > 11*short {
+	if over {
 		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
 }
@@ -602,10 +602,10 @@ func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
 				return b.String()
 			}
 			const loops = 1000
-			short, long := compileGrowth(t, program, loops)
+			short, long, over := compileGrowth(t, program, loops, 7)
 			// The bit sets of the liveness passes still have one bit for each block
 			// and value. A phi for each local at each loop gives 13.
-			if long > 7*short {
+			if over {
 				t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
 			}
 		})
@@ -617,7 +617,7 @@ func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
 func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 	for _, nest := range []struct{ name, open, close string }{
 		{"map", "[1].map((x: i32): i32 => ", ")[0]"},
-		{"filter chain", "[1].filter((x: i32): boolean => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
+		{"filter chain", "[1].filter((x: i32): bool => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
 		{"local", "ap((x: i32): i32 => { let y = ", "; return y; })"},
 		{"generic result", "gr((x: i32): i32 => { let y = ", "; return y; })"},
 		{"generic method", "B { v: 1 }.app((x: i32): i32 => { let y = ", "; return y; })"},
@@ -631,14 +631,14 @@ func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 		{"match return", "gr((x: i32): i32 => { match (Some(x)) { Some(v) => { return ", "; }, None => { return 2; } } })"},
 	} {
 		t.Run(nest.name, func(t *testing.T) {
-			_, long := compileGrowth(t, func(levels int) string {
+			_, long, _ := compileGrowth(t, func(levels int) string {
 				return "import \"std/array\";\nimport \"std/option\";\nstruct B[T] { v: T }\n" +
 					"function (b: B[T]) app[U](f: (T) => U): U { return f(b.v); }\n" +
 					"@noinline\nfunction ap(f: (i32) => i32): i32 { return f(2); }\n" +
 					"function gr[R](f: (i32) => R): R { return f(1); }\n" +
 					"function main(): i32 { return (" +
 					strings.Repeat(nest.open, levels) + "3" + strings.Repeat(nest.close, levels) + ") % 7; }\n"
-			}, 5)
+			}, 5, 8)
 			if long > 2*time.Second {
 				t.Errorf("20 levels take %v", long)
 			}
@@ -649,7 +649,7 @@ func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 // The ownership checks ask when the loan of each lambda ends, and the lift
 // replaces one binding at a time.
 func TestSelfHostLocalLambdasCompileInLinearTime(t *testing.T) {
-	short, long := compileGrowth(t, func(lambdas int) string {
+	short, long, over := compileGrowth(t, func(lambdas int) string {
 		var b strings.Builder
 		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
 		for i := range lambdas {
@@ -657,13 +657,13 @@ func TestSelfHostLocalLambdasCompileInLinearTime(t *testing.T) {
 		}
 		b.WriteString("  return t % 7;\n}\n")
 		return b.String()
-	}, 1000)
-	if long > 12*short {
+	}, 1000, 12)
+	if over {
 		t.Errorf("4000 lambdas take %v, more than 12 times the %v that 1000 take", long, short)
 	}
 }
 
-func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
+func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short, long time.Duration, over bool) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
@@ -677,11 +677,11 @@ func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration
 		}
 		paths = append(paths, path)
 	}
-	base, short, long := growthTimes(func(i int) time.Duration {
+	base, short, long, over := growthTimes(limit, func(i int) time.Duration {
 		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
 	})
 	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
-	return short, long
+	return short, long, over
 }
 
 // The time to compile a function that takes N tuples and N records apart must
@@ -701,8 +701,8 @@ func TestSelfHostDestructuredResultsCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const calls = 700
-	short, long := compileGrowth(t, program, calls)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, calls, 8)
+	if over {
 		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the count", calls, short, 4*calls, long)
 	}
 }
@@ -724,8 +724,29 @@ func TestSelfHostEnumsThatShareVariantNamesCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const enums = 1200
-	short, long := compileGrowth(t, program, enums)
-	if long > 8*short {
+	short, long, over := compileGrowth(t, program, enums, 8)
+	if over {
 		t.Errorf("%d enums take %v and %d enums take %v: the time grows faster than the count", enums, short, 4*enums, long)
+	}
+}
+
+// The time to compile a function with N `if` expressions and 8N other
+// statements must grow with N, not with the square of N. A value block with no
+// closure must not copy the body of the function.
+func TestSelfHostIfExpressionsCompileInLinearTime(t *testing.T) {
+	program := func(ifs int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+		for i := range ifs {
+			fmt.Fprintf(&b, "  t = if (t > %d) { t ^ %d } else { t + 1 };\n", i, i)
+			b.WriteString(strings.Repeat("  t = t ^ 5;\n  t = t + 3;\n", 4))
+		}
+		b.WriteString("  return t & 63;\n}\n")
+		return b.String()
+	}
+	const ifs = 1000
+	short, long, over := compileGrowth(t, program, ifs, 8)
+	if over {
+		t.Errorf("%d `if` expressions take %v and %d take %v: the time grows faster than the count", ifs, short, 4*ifs, long)
 	}
 }

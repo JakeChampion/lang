@@ -27,7 +27,7 @@ const TOO_LARGE: string = "The archive has a group of files that is too large fo
 // bytes of the file, or -1 for a folder and for an empty file. `from` is
 // the offset of the file in the bytes of the group. `sum` is the CRC-32
 // of the file, or -1.
-pub struct File { name: string, dir: boolean, size: i64, group: i32, from: i64, sum: i64 }
+pub struct File { name: string, dir: bool, size: i64, group: i32, from: i64, sum: i64 }
 
 // One step of the chain of a group: the name of its method in hex, and
 // its properties.
@@ -37,7 +37,7 @@ struct Coder { id: string, props: u8[] }
 // it reads from. `first` is the coder that reads the packed bytes.
 // `sizes` has the count of the bytes that each coder gives. `at` and
 // `packed` are the place of the packed bytes in the file.
-struct Group { coders: Coder[], binds: (i32, i32)[], first: i32, sizes: i64[], sum: i64, at: i64, packed: i64, simple: boolean }
+struct Group { coders: Coder[], binds: (i32, i32)[], first: i32, sizes: i64[], sum: i64, at: i64, packed: i64, simple: bool }
 
 pub struct Archive { files: File[], groups: Group[] }
 
@@ -49,7 +49,7 @@ function reader(data: u8[]): In {
   return In { data: data, at: cell_new(0) };
 }
 
-function (r: In) bad(): boolean {
+function (r: In) bad(): bool {
   return r.at.get() > r.data.len();
 }
 
@@ -104,8 +104,8 @@ function (r: In) count(): i32 {
 }
 
 // `count` bits, the high bit of each byte first.
-function (r: In) bits(count: i32): boolean[] {
-  let out: boolean[] = [];
+function (r: In) bits(count: i32): bool[] {
+  let out: bool[] = [];
   let held = 0;
   for i in 0..count {
     if (i % 8 == 0) {
@@ -117,11 +117,11 @@ function (r: In) bits(count: i32): boolean[] {
 }
 
 // `count` bits, which one byte that is not zero gives as all set.
-function (r: In) defined(count: i32): boolean[] {
+function (r: In) defined(count: i32): bool[] {
   if (r.byte() == 0) {
     return r.bits(count);
   }
-  let out: boolean[] = [];
+  let out: bool[] = [];
   for i in 0..count {
     out = out.append(true);
   }
@@ -156,7 +156,7 @@ function (r: In) group(): Group {
   let first = 0;
   if (packed == 1) {
     for i in 0..ins {
-      if (!binds.any((b: (i32, i32)): boolean => b.0 == i)) {
+      if (!binds.any((b: (i32, i32)): bool => b.0 == i)) {
         first = i;
       }
     }
@@ -172,7 +172,7 @@ function (r: In) group(): Group {
 // The coder of the group that gives the files: no coder reads from it.
 function (g: Group) last(): i32 {
   for i in 0..g.coders.len() {
-    if (!g.binds.any((b: (i32, i32)): boolean => b.1 == i)) {
+    if (!g.binds.any((b: (i32, i32)): bool => b.1 == i)) {
       return i;
     }
   }
@@ -434,8 +434,8 @@ function decoded(c: Coder, data: u8[], size: i64, secret: string): Result[u8[], 
   return Ok(bytes.take(limit));
 }
 
-function (g: Group) locked(): boolean {
-  return g.coders.any((c: Coder): boolean => c.id == "06f10701");
+function (g: Group) locked(): bool {
+  return g.coders.any((c: Coder): bool => c.id == "06f10701");
 }
 
 // The bytes of the files of the group `g`.
@@ -443,7 +443,7 @@ function unpacked(place: store.Place, path: string, g: Group, secret: string): R
   if (!g.simple) {
     return Err("The app cannot read this kind of 7z archive.");
   }
-  if (g.sizes.any((s: i64): boolean => s < 0i64 || s > MOST)) {
+  if (g.sizes.any((s: i64): bool => s < 0i64 || s > MOST)) {
     return Err(TOO_LARGE);
   }
   let data = part_of(place, path, g.at, g.packed)?;
@@ -457,7 +457,7 @@ function unpacked(place: store.Place, path: string, g: Group, secret: string): R
     }
     data = step.unwrap_or([]);
     steps += 1;
-    let next = g.binds.filter((b: (i32, i32)): boolean => b.1 == at);
+    let next = g.binds.filter((b: (i32, i32)): bool => b.1 == at);
     if (next.len() == 0) {
       break;
     }
@@ -509,8 +509,8 @@ function files_of(data: u8[]): Result[Archive, string] {
     id = r.byte();
   }
   let names: string[] = [];
-  let empty: boolean[] = [];
-  let no_bytes: boolean[] = [];
+  let empty: bool[] = [];
+  let no_bytes: bool[] = [];
   let count = 0;
   if (id == 5) {
     count = r.count();
@@ -521,7 +521,7 @@ function files_of(data: u8[]): Result[Archive, string] {
       if (kind == 14) {
         empty = r.bits(count);
       } else if (kind == 15) {
-        no_bytes = r.bits(empty.filter((e: boolean): boolean => e).len());
+        no_bytes = r.bits(empty.filter((e: bool): bool => e).len());
       } else if (kind == 17 && r.byte() == 0) {
         names = names_of(r.bytes(size - 1), count);
       }

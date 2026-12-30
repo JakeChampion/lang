@@ -24,36 +24,36 @@ pub struct Context {
   architecture: string,
   reg_entries: irtables.SigReg,
   leaves: ssa.Leaves,
-  records: boolean,
-  rc_free_debug: boolean,
-  sanitize: boolean,
-  leak_check: boolean,
-  rt_owned_allocs: boolean,
+  records: bool,
+  rc_free_debug: bool,
+  sanitize: bool,
+  leak_check: bool,
+  rt_owned_allocs: bool,
   needed: string[],
 }
 
 pub struct ReleaseEntry {
-  counted: boolean,
+  counted: bool,
   unique_drop: string,
 }
 
 pub struct Fusion {
   n: i32,
   tag: i32,
-  inverted: boolean,
+  inverted: bool,
   a: i32,
   b: i32,
-  unique: boolean,
-  aligned: boolean,
-  test: boolean,
+  unique: bool,
+  aligned: bool,
+  test: bool,
   // load_bits is not 0 when the compare reads one operand from memory, with
   // a load of that many bits at offset load_at. The base of the load is then
   // in `b` when load_right is set, and in `a` when it is not.
   load_bits: i32,
   load_at: i32,
-  load_right: boolean,
+  load_right: bool,
   // The compare reads the low 32 bits of each operand.
-  narrow: boolean,
+  narrow: bool,
 }
 
 pub struct Allocation {
@@ -66,7 +66,7 @@ pub struct Allocation {
   arg_homes: i32[],
   // Bytes claimed by the ARM64 frame-record store, zero for other targets.
   frame_record_bytes: i32,
-  framed: boolean,
+  framed: bool,
   views: i32[],
   block_positions: i32[],
   block_label_base: i32,
@@ -79,9 +79,9 @@ pub struct UniqueSite {
   input_home: i32,
   result_home: i32,
   cached: i32,
-  flags: boolean,
-  aligned: boolean,
-  inverted: boolean,
+  flags: bool,
+  aligned: bool,
+  inverted: bool,
   join: string,
   text: string,
 }
@@ -156,7 +156,7 @@ function source_lines(r: irtables.Lowered, lifted: ssa_lift.Lifted, formed: ssa.
   return out;
 }
 
-function has_source_instruction(f: ssa.SFunc, values: sourcepos.SourcePos[]): boolean {
+function has_source_instruction(f: ssa.SFunc, values: sourcepos.SourcePos[]): bool {
   for b in f.blocks {
     for ins in b.insts {
       if (ins.result >= 0 && ins.result < values.len() && values[ins.result].line > 0) {

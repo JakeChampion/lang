@@ -134,10 +134,10 @@ const TO_34_FROM_10: i32[] = [0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4, 5,
 
 const PI: f64 = 3.141592653589793;
 
-struct Header { intensity: boolean, intensity_bands: i32, fine: boolean, phase_bands: i32, coherence: boolean, coherence_bands: i32, coherence_mode: i32, extension: boolean }
+struct Header { intensity: bool, intensity_bands: i32, fine: bool, phase_bands: i32, coherence: bool, coherence_bands: i32, coherence_mode: i32, extension: bool }
 
 // `borders[e]` is the first slot of envelope `e`, and the last border is 32.
-struct Params { envelopes: i32, borders: i32[], iid: i32[], icc: i32[], ipd: i32[], opd: i32[], phases: boolean }
+struct Params { envelopes: i32, borders: i32[], iid: i32[], icc: i32[], ipd: i32[], opd: i32[], phases: bool }
 
 // `mix` holds the four real matrix elements of the last envelope, then the four imaginary elements, in rows of 34.
 // `phase` holds the last two IPD values of 17 bands, then the last two OPD values.
@@ -145,7 +145,7 @@ struct Memory { split_re: f32[], split_im: f32[], delay_re: f32[], delay_im: f32
 
 pub opaque struct Kernel { filter_re: f32[], filter_im: f32[], links_re: f32[], links_im: f32[], turn_re: f32[], turn_im: f32[], mix: f32[] }
 
-pub opaque struct Stereo { started: boolean, fresh: boolean, wide: boolean, wide_before: boolean, header: Header, params: Params, memory: Memory }
+pub opaque struct Stereo { started: bool, fresh: bool, wide: bool, wide_before: bool, header: Header, params: Params, memory: Memory }
 
 // A complex signal as separate real and imaginary parts.
 pub struct Signal { re: f32[], im: f32[] }
@@ -186,7 +186,7 @@ pub function create(): Stereo {
   return Stereo { started: false, fresh: false, wide: false, wide_before: false, header: first_header(), params: params, memory: memory };
 }
 
-pub function (s: Stereo) is_fresh(): boolean {
+pub function (s: Stereo) is_fresh(): bool {
   return s.fresh;
 }
 ```
@@ -281,7 +281,7 @@ function read_row(input: [u8], at: bits.Reader, own rows: i32[], row: i32, bands
 }
 
 // Read the rows of each envelope. Values that the header does not enable are zero.
-function read_rows(input: [u8], at: bits.Reader, own rows: i32[], envelopes: i32, enabled: boolean, bands: i32, book: i32, low: i32, high: i32): Result[(bits.Reader, i32[]), audio.AudioError] {
+function read_rows(input: [u8], at: bits.Reader, own rows: i32[], envelopes: i32, enabled: bool, bands: i32, book: i32, low: i32, high: i32): Result[(bits.Reader, i32[]), audio.AudioError] {
   if (!enabled) {
     return Ok((at, ints(ROWS * ROW)));
   }
@@ -329,7 +329,7 @@ function read_extension(input: [u8], at: bits.Reader, own p: Params, bands: i32)
 }
 
 // One parameter with 34 bands selects 34 bands for the frame. A header that enables no parameter keeps the last value.
-function (h: Header) is_wide(before: boolean): boolean {
+function (h: Header) is_wide(before: bool): bool {
   if (!h.intensity && !h.coherence) {
     return before;
   }
@@ -416,7 +416,7 @@ function modulated(prototype: [f64], bands: i32, own re: f32[], own im: f32[]): 
   return (re, im);
 }
 
-function centre(wide: boolean, k: i32): f64 {
+function centre(wide: bool, k: i32): f64 {
   if (wide) {
     return if (k < 32) { CENTRES_34[k] as f64 / 24.0 } else { k as f64 - 26.5 };
   }
@@ -452,7 +452,7 @@ function rotation_b(c: f64, coherence: f64): f64[] {
   return [root * alpha.cos() * gamma.cos(), root * alpha.sin() * gamma.cos(), -root * alpha.sin() * gamma.sin(), root * alpha.cos() * gamma.sin()];
 }
 
-function matrices(own mix: f32[], procedure_b: boolean): f32[] {
+function matrices(own mix: f32[], procedure_b: bool): f32[] {
   for entry in 0..46 {
     let c = intensity(entry);
     for i in 0..8 {
@@ -468,7 +468,7 @@ pub function empty_kernel(): Kernel {
   return Kernel { filter_re: [], filter_im: [], links_re: [], links_im: [], turn_re: [], turn_im: [], mix: [] };
 }
 
-pub function (k: Kernel) is_empty(): boolean {
+pub function (k: Kernel) is_empty(): bool {
   return k.mix.len() == 0;
 }
 
@@ -543,7 +543,7 @@ function bank(m: Memory, k: Kernel, band: i32, first: i32, map: [i32], count: i3
   return out;
 }
 
-function analysis(x: Signal, m: Memory, k: Kernel, wide: boolean): Signal {
+function analysis(x: Signal, m: Memory, k: Kernel, wide: bool): Signal {
   let out = Signal { re: floats(SUBBANDS * SLOTS), im: floats(SUBBANDS * SLOTS) };
   if (wide) {
     out = bank(m, k, 0, BANK_12_WIDE, IDENTITY, 12, 0, out);
@@ -571,7 +571,7 @@ function analysis(x: Signal, m: Memory, k: Kernel, wide: boolean): Signal {
   return Signal { re: re, im: im };
 }
 
-function joined(x: [f32], wide: boolean, own out: f32[]): f32[] {
+function joined(x: [f32], wide: bool, own out: f32[]): f32[] {
   let first = if (wide) { 5 } else { 3 };
   let shift = if (wide) { 27 } else { 7 };
   for band in 0..first {
@@ -615,16 +615,16 @@ The gain decreases when the smoothed distance from the peak is large in relation
 
 ```fern
 <<*>>=
-function band_map(wide: boolean): i32[] {
+function band_map(wide: bool): i32[] {
   return if (wide) { tab.PS_BANDS_34 } else { tab.PS_BANDS_20 };
 }
 
-function count_of(wide: boolean, narrow_count: i32, wide_count: i32): i32 {
+function count_of(wide: bool, narrow_count: i32, wide_count: i32): i32 {
   return if (wide) { wide_count } else { narrow_count };
 }
 
 // Give the gain of each parameter band and slot.
-function transients(s: Signal, own m: Memory, wide: boolean): (Memory, f32[]) {
+function transients(s: Signal, own m: Memory, wide: bool): (Memory, f32[]) {
   let map = band_map(wide);
   let gain = floats(ROW * SLOTS);
   for k in 0..map.len() {
@@ -727,7 +727,7 @@ function delayed(own out: f32[], line: [f32], k: i32, slots: i32, gain: [f32], b
 }
 
 // `top` is the first subband above the SBR range. The filters above it hold no signal.
-function decorrelated(s: Signal, own m: Memory, k: Kernel, wide: boolean, top: i32): (Memory, Signal) {
+function decorrelated(s: Signal, own m: Memory, k: Kernel, wide: bool, top: i32): (Memory, Signal) {
   let (ducked, gain) = transients(s, m, wide);
   let Memory { split_re, split_im, delay_re, delay_im, links_re, links_im, peak, power, fall, mix, phase } = ducked;
   delay_re = appended(shifted(cleared(delay_re, top * DELAY), SUBBANDS, DELAY), s.re);
@@ -764,7 +764,7 @@ A change of that resolution also maps the matrices of the last envelope, and it 
 ```fern
 <<*>>=
 // 17 phase bands have the borders of 34 bands, and 5 have the borders of 10.
-function remapped(rows: [i32], row: i32, bands: i32, wide: boolean, b: i32): i32 {
+function remapped(rows: [i32], row: i32, bands: i32, wide: bool, b: i32): i32 {
   let at = row * ROW;
   let coded_wide = bands == 34 || bands == 17;
   if (bands == 10 || bands == 5) {
@@ -783,7 +783,7 @@ function remapped(rows: [i32], row: i32, bands: i32, wide: boolean, b: i32): i32
   return sum / TO_20_FROM_34[5 * b];
 }
 
-function converted(mix: [f32], wide: boolean): f32[] {
+function converted(mix: [f32], wide: bool): f32[] {
   let out = floats(8 * ROW);
   for element in 0..8 {
     let at = element * ROW;
@@ -812,7 +812,7 @@ function smoothed(older: i32, old: i32, now: i32): (f32, f32) {
 }
 
 // The matrix of one envelope for each parameter band.
-function target(header: Header, p: Params, e: i32, k: Kernel, wide: boolean, own phase: i32[]): (i32[], f32[]) {
+function target(header: Header, p: Params, e: i32, k: Kernel, wide: bool, own phase: i32[]): (i32[], f32[]) {
   let mix = floats(8 * ROW);
   let first = if (header.coherence_mode < 3) { 0 } else { 46 };
   let quantizer = if (header.fine) { 30 } else { 7 };
@@ -844,14 +844,14 @@ function target(header: Header, p: Params, e: i32, k: Kernel, wide: boolean, own
 }
 
 // True for a subband with a negative centre frequency.
-function mirrored(wide: boolean, k: i32): boolean {
+function mirrored(wide: bool, k: i32): bool {
   return if (wide) { k >= 9 && k <= 11 } else { k <= 1 };
 }
 
 struct Pair { left: Signal, right: Signal }
 
 // Mix the slots `from` to `to` of subband `k`. The matrix moves from `old` to `new` in equal steps.
-function mixed(own pair: Pair, k: i32, b: i32, old: [f32], new: [f32], from: i32, to: i32, phases: boolean, sign: f32): Pair {
+function mixed(own pair: Pair, k: i32, b: i32, old: [f32], new: [f32], from: i32, to: i32, phases: bool, sign: f32): Pair {
   let Pair { left, right } = pair;
   let Signal { re: lre, im: lim } = left;
   let Signal { re: rre, im: rim } = right;
@@ -892,7 +892,7 @@ function mixed(own pair: Pair, k: i32, b: i32, old: [f32], new: [f32], from: i32
   return Pair { left: Signal { re: lre, im: lim }, right: Signal { re: rre, im: rim } };
 }
 
-function changed(own m: Memory, wide: boolean): Memory {
+function changed(own m: Memory, wide: bool): Memory {
   let Memory { split_re, split_im, delay_re: _, delay_im: _, links_re: _, links_im: _, peak: _, power: _, fall: _, mix, phase: _ } = m;
   return new_memory(split_re, split_im, converted(mix, wide));
 }

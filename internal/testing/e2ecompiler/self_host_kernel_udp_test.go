@@ -162,7 +162,7 @@ import "std/virtio_net";
 ` + body + `
 // Maps every RAM region of the memory map as ordinary memory, rounded out to
 // pages, and the device window as device memory.
-function map_all(tables: pagetable.Tables, regions: pvh.MemoryRegion[]): boolean {
+function map_all(tables: pagetable.Tables, regions: pvh.MemoryRegion[]): bool {
   for r in regions {
     if (r.is_ram()) {
       let start = (r.address as usize) - (r.address as usize) % pagetable.PAGE_BYTES;

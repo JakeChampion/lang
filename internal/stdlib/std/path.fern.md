@@ -203,7 +203,7 @@ pub function clean(p: string): string {
   return joined;
 }
 
-pub function is_absolute(p: string): boolean {
+pub function is_absolute(p: string): bool {
   return p.len() > 0 && p[0] == 47;
 }
 

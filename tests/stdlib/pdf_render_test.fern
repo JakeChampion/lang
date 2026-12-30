@@ -479,7 +479,7 @@ function test_bad_shadings(): test.TestOutcome {
     test.assert_eq(plain(axis + "/ColorSpace /DeviceGray /Function " + gray), "135 135 135"),
     test.assert_eq(plain(axis + "/ColorSpace /DeviceRGB /Function [" + gray + " " + gray + " " + gray + "]"), "135 135 135"),
     // A shading of a different type, and a shading with no type.
-    test.assert_eq(plain("/ShadingType 4 /Coords [0 16 0 16 8 8] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/ShadingType 8 /Coords [0 16 0 16 8 8] /ColorSpace /DeviceGray /Function " + gray), red),
     test.assert_eq(plain("/Coords [0 16 0 16 8 8] /ColorSpace /DeviceGray /Function " + gray), red),
     test.assert_eq(plain("/ShadingType 2 /Coords [0 0 0." + "0".repeat(170) + "1 0] /Extend [true true] /ColorSpace /DeviceGray /Function " + gray), red),
     test.assert_eq(plain("/ShadingType 2 /Coords [3 3 3 3] /Extend [true true] /ColorSpace /DeviceGray /Function " + gray), red),
@@ -502,6 +502,161 @@ function test_bad_shadings(): test.TestOutcome {
     test.assert_eq(plain("/ShadingType 1 /ColorSpace /DeviceGray /Function " + gray), red),
     // A fill with the alpha 0 paints no shading.
     test.assert_eq(pixel_of("/Shading << /Sh1 << " + axis + "/ColorSpace /DeviceGray /Function " + gray + " >> >> /ExtGState << /GS1 << /ca 0 >> >>", "1 0 0 rg 0 0 16 16 re f /GS1 gs /Sh1 sh", [], 8, 8), red),
+  ]);
+}
+
+// The object of a mesh of the type `kind` in the space `space`, which
+// has `parts` numbers for a colour. `bits` has the keys of the counts of
+// the bits, and `decode` has the range of a coordinate. `data` has the
+// hexadecimal digits of the data.
+function mesh_of(kind: i32, space: string, parts: i32, bits: string, decode: string, keys: string, data: string): string {
+  let head = "<< /ShadingType " + kind.to_string() + " /ColorSpace " + space + " " + bits + " /Decode [" + decode + " " + decode + " 0 1".repeat(parts) + "] " + keys;
+  return head + " /Filter /ASCIIHexDecode /Length " + (data.len() + 1).to_string() + " >>\nstream\n" + data + ">\nendstream";
+}
+
+// A mesh in the space `DeviceGray` with one byte for each number. A
+// coordinate is a count of units, and a level is from 00 to FF.
+function mesh(kind: i32, keys: string, data: string): string {
+  let flag = if (kind == 5) { "" } else { " /BitsPerFlag 8" };
+  return mesh_of(kind, "/DeviceGray", 1, "/BitsPerCoordinate 8 /BitsPerComponent 8" + flag, "0 255", keys, data);
+}
+
+// The pixel (x, y) of a blue page after `sh` paints the mesh `object`.
+function meshed(object: string, x: i32, y: i32): string {
+  return pixel_of("/Shading << /Sh1 5 0 R >>", "0 0 1 rg 0 0 16 16 re f /Sh1 sh", [object], x, y);
+}
+
+// The corners (0, 0), (16, 0) and (0, 16), with the level 1 at the
+// second corner. The level of a point is its x divided by 16.
+const HALF: string = "00 0000 00  00 1000 FF  00 0010 00";
+
+// A mesh of triangles. A pixel is in a triangle when its middle is in
+// the triangle or on a side. The level of a pixel is between the levels
+// of the three corners.
+function test_mesh_triangles(): test.TestOutcome {
+  let blue = "0 0 255";
+  let red = mesh_of(4, "/DeviceRGB", 3, "/BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8", "0 255", "", "00 0000 FF0000  00 1000 FF0000  00 0010 FF0000");
+  // The flag 1 makes a triangle of the last two corners and the corner
+  // (16, 16). The flag 2 makes it of the first and the last corner.
+  let last = mesh(4, "", HALF.replace("FF", "00") + "  01 1010 FF");
+  let first = mesh(4, "", HALF.replace("FF", "00") + "  02 1010 FF");
+  // The function gives red to the number 0 and blue to the number 1.
+  let fn = mesh_of(4, "/DeviceRGB", 1, "/BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8", "0 255", "/Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >>", HALF);
+  // A flag of 2 bits, a coordinate of 12 bits and a level of 4 bits: a
+  // corner has 30 bits in 4 bytes.
+  let packed = mesh_of(4, "/DeviceGray", 1, "/BitsPerCoordinate 12 /BitsPerComponent 4 /BitsPerFlag 2", "0 4095", "", "00000000 0040003C 00000400");
+  // Two rows of two corners, with the level 1 at the right.
+  let lattice = mesh(5, "/VerticesPerRow 2", "0000 00  1000 FF  0010 00  1010 FF");
+  return all_of([
+    test.assert_eq(meshed(red, 7, 8) + "|" + meshed(red, 8, 8) + "|" + meshed(red, 8, 7) + "|" + meshed(red, 9, 8), "255 0 0|255 0 0|" + blue + "|" + blue),
+    test.assert_eq(meshed(mesh(4, "", HALF), 4, 12) + "|" + meshed(mesh(4, "", HALF), 12, 3), "72 72 72|" + blue),
+    test.assert_eq(meshed(last, 12, 11) + "|" + meshed(last, 4, 3), "16 16 16|16 16 16"),
+    test.assert_eq(meshed(first, 12, 11) + "|" + meshed(first, 4, 3), blue + "|72 72 72"),
+    test.assert_eq(meshed(fn, 4, 12), "183 0 72"),
+    test.assert_eq(meshed(packed, 4, 12) + "|" + meshed(packed, 12, 3), "72 72 72|" + blue),
+    test.assert_eq(meshed(lattice, 4, 3) + "|" + meshed(lattice, 12, 11), "72 72 72|199 199 199"),
+    // A corner with a part of its bytes is no corner.
+    test.assert_eq(meshed(mesh(4, "", HALF + "  01 1010"), 12, 11), blue),
+    // A mesh has the alpha of the fill.
+    test.assert_eq(pixel_of("/Shading << /Sh1 5 0 R >> /ExtGState << /G << /ca 0.5 >> >>", "0 0 1 rg 0 0 16 16 re f /G gs /Sh1 sh", [mesh(4, "", HALF)], 4, 12), "36 36 163"),
+    // `cm` changes the place of a mesh.
+    test.assert_eq(pixel_of("/Shading << /Sh1 5 0 R >>", "0 0 1 rg 0 0 16 16 re f 0.5 0 0 0.5 8 8 cm /Sh1 sh", [mesh(4, "", HALF)], 10, 5) + "|" + pixel_of("/Shading << /Sh1 5 0 R >>", "0 0 1 rg 0 0 16 16 re f 0.5 0 0 0.5 8 8 cm /Sh1 sh", [mesh(4, "", HALF)], 4, 12), "80 80 80|" + blue),
+  ]);
+}
+
+// The 12 points of the sides of a square of 12 units. `LEVELS` has the
+// levels 0, 1/3, 1 and 2/3 of its corners (0, 0), (0, 12), (12, 12) and
+// (12, 0). The level of the point (x, y) is y / 36 + x / 18.
+const SIDES: string = "0000 0004 0008 000C 040C 080C 0C0C 0C08 0C04 0C00 0800 0400";
+
+const LEVELS: string = "00 55 FF AA";
+
+// A mesh of patches: the colours of the corners, the inner points of a
+// patch of 16 points, and a patch with a side of the patch before.
+function test_mesh_patches(): test.TestOutcome {
+  let blue = "0 0 255";
+  let square = mesh(6, "", "00 " + SIDES + " " + LEVELS);
+  // The inner points that the module calculates for the square, and
+  // inner points nearer to the corners.
+  let same = mesh(7, "", "00 " + SIDES + " 0404 0408 0808 0804 " + LEVELS);
+  let moved = mesh(7, "", "00 " + SIDES + " 0202 020A 0A0A 0A02 " + LEVELS);
+  // A black patch of 6 by 12 units. The second patch has the flag 2: its
+  // first side is the side from (6, 12) to (6, 0) of the first patch. Its
+  // other two corners are white, so its level is (x - 6) / 6.
+  let narrow = "00 0000 0004 0008 000C 020C 040C 060C 0608 0604 0600 0400 0200 00 00 00 00";
+  let joined = mesh(6, "", narrow + "  02 0800 0A00 0C00 0C04 0C08 0C0C 0A0C 080C FF FF");
+  let three = (m: string): string => meshed(m, 3, 13) + "|" + meshed(m, 9, 13) + "|" + meshed(m, 2, 6);
+  return all_of([
+    test.assert_eq(three(square), "67 67 67|152 152 152|103 103 103"),
+    test.assert_eq(meshed(square, 12, 13) + "|" + meshed(square, 3, 3) + "|" + meshed(square, 11, 4), blue + "|" + blue + "|244 244 244"),
+    test.assert_eq(three(same), three(square)),
+    test.assert_eq(three(moved), "74 74 74|150 150 150|105 105 105"),
+    test.assert_eq(meshed(joined, 9, 10) + "|" + meshed(joined, 3, 10) + "|" + meshed(joined, 13, 10), "149 149 149|0 0 0|" + blue),
+    // A first patch with a flag from 1 to 3 has no patch before, and the
+    // mesh ends there.
+    test.assert_eq(meshed(mesh(6, "", "01 " + SIDES + " " + LEVELS), 3, 13), blue),
+    // A patch with a part of its points is no patch.
+    test.assert_eq(meshed(mesh(6, "", "00 " + SIDES + " 00 55"), 3, 13), blue),
+  ]);
+}
+
+// Two patches with a common side that is a curve. The grids of the two
+// patches have different counts of parts, so the two lines for that
+// side are different. No pixel between the two lines stays white. The
+// clip has the common side, and the test looks at the pixels in it.
+function test_mesh_seam(): test.TestOutcome {
+  let left = "00 0202 0206 020A 020E 040E 060E 080E 060B 0A05 0802 0602 0402 00 55 CC AA";
+  let right = "00 0802 0A05 060B 080E 0A10 0C10 0E0E 0E0A 0E06 0E02 0C02 0A02 AA CC 55 00";
+  let file = file_of(BOX, "/Shading << /Sh1 5 0 R >>", "4.4 2.8 7.2 10.4 re W n /Sh1 sh", [mesh(6, "", left + "  " + right)]);
+  let Some(p) = drawn(file, 25.0, read.LIMIT) else {
+    return test.fail("no picture");
+  };
+  let (bare, inked) = (0, 0);
+  for y in 72..328 {
+    for x in 112..288 {
+      let level = p.rgba[4 * (y * p.width + x)];
+      bare += if (level == 255u8) { 1 } else { 0 };
+      inked += if (level < 205u8) { 1 } else { 0 };
+    }
+  }
+  return test.assert_eq(p.width.to_string() + " " + bare.to_string() + " " + inked.to_string(), "400 0 45056");
+}
+
+// A mesh as the shading of a pattern, with a background and a box. A
+// mesh that the module does not read paints nothing.
+function test_mesh_patterns(): test.TestOutcome {
+  let blue = "0 0 255";
+  let pattern = (keys: string, x: i32, y: i32): string => pixel_of("/Pattern << /P1 << /PatternType 2 /Shading 5 0 R >> >>", "0 0 1 rg 0 0 16 16 re f /Pattern cs /P1 scn 0 0 16 16 re f", [mesh(4, keys, HALF)], x, y);
+  let bits = "/BitsPerCoordinate 8 /BitsPerComponent 8 /BitsPerFlag 8";
+  let bad = (object: string): string => meshed(object, 4, 12);
+  let inline = pixel_of("/Shading << /Sh1 << /ShadingType 4 /ColorSpace /DeviceGray " + bits + " /Decode [0 255 0 255 0 1] >> >>", "0 0 1 rg 0 0 16 16 re f /Sh1 sh", [], 4, 12);
+  return all_of([
+    test.assert_eq(pattern("", 4, 12) + "|" + pattern("", 12, 3), "72 72 72|" + blue),
+    // The background paints the pixels of the fill with no triangle.
+    test.assert_eq(pattern("/Background [1]", 4, 12) + "|" + pattern("/Background [1]", 12, 3), "72 72 72|255 255 255"),
+    test.assert_eq(pattern("/Background [1] /BBox [0 0 16 4]", 4, 12) + "|" + pattern("/Background [1] /BBox [0 0 16 4]", 4, 3), "72 72 72|255 255 255"),
+    // `sh` does not paint the background.
+    test.assert_eq(meshed(mesh(4, "/Background [1]", HALF), 12, 3), blue),
+    test.assert_eq(meshed(mesh(4, "/BBox [0 0 16 4]", HALF), 4, 12) + "|" + meshed(mesh(4, "/BBox [0 0 16 4]", HALF), 4, 10), "72 72 72|" + blue),
+    // A mesh that is not a stream, and counts of bits that the module
+    // does not read.
+    test.assert_eq(inline, blue),
+    test.assert_eq(bad(mesh_of(4, "/DeviceGray", 1, "/BitsPerCoordinate 33 /BitsPerComponent 8 /BitsPerFlag 8", "0 255", "", HALF)), blue),
+    test.assert_eq(bad(mesh_of(4, "/DeviceGray", 1, "/BitsPerCoordinate 8 /BitsPerComponent 0 /BitsPerFlag 8", "0 255", "", HALF)), blue),
+    test.assert_eq(bad(mesh_of(4, "/DeviceGray", 1, "/BitsPerCoordinate 8 /BitsPerComponent 8", "0 255", "", HALF)), blue),
+    // A `Decode` array with too few numbers, and a lattice with one
+    // corner in a row.
+    test.assert_eq(bad(mesh_of(4, "/DeviceRGB", 1, bits, "0 255", "", HALF)), blue),
+    test.assert_eq(bad(mesh(5, "/VerticesPerRow 1", "0000 00  1000 FF  0010 00  1010 FF")), blue),
+    test.assert_eq(bad(mesh(5, "", "0000 00  1000 FF  0010 00  1010 FF")), blue),
+    // A function with two inputs, and an `Indexed` space.
+    test.assert_eq(bad(mesh(4, "/Function << /FunctionType 2 /Domain [0 1 0 1] /N 1 >>", HALF)), blue),
+    test.assert_eq(bad(mesh_of(4, "[/Indexed /DeviceGray 1 <00FF>]", 1, bits, "0 255", "", HALF)), blue),
+    // A type that is not a shading.
+    test.assert_eq(bad(mesh(8, "", HALF)), blue),
+    // Three corners at one place, and corners far from the page.
+    test.assert_eq(bad(mesh(4, "", "00 0808 FF  00 0808 FF  00 0808 FF")), blue),
+    test.assert_eq(bad(mesh_of(4, "/DeviceGray", 1, bits, "-1e300 1e300", "", "00 0000 FF  00 FF00 FF  00 00FF FF")), blue),
   ]);
 }
 
@@ -563,6 +718,34 @@ function test_shading_budget(): test.TestOutcome {
     // A ramp has 4096 colours at most.
     test.assert_eq(reaches(far, "/Sh1 sh", [long], 600000), true),
     test.assert_eq(reaches(far, "/Sh1 sh", [long], 300000), false),
+  ]);
+}
+
+// The budget of a mesh. A triangle uses 8. For each row of its box in
+// the mask of the paint, it also uses 4 and the count of the pixels of
+// the row. The mesh of these pages has 200 triangles, and each has a
+// box of the 256 pixels of the page.
+function test_mesh_budget(): test.TestOutcome {
+  let r = "/Shading << /Sh1 5 0 R >>";
+  let many = mesh(4, "", (HALF + "  ").repeat(200));
+  let patch = mesh(6, "", "00 " + SIDES + " " + LEVELS);
+  let bent = mesh(6, "", "00 0000 0304 0308 000C 040C 080C 0C0C 0C08 0C04 0C00 0800 0400 " + LEVELS);
+  return all_of([
+    test.assert_eq(reached(r, "/Sh1 sh", [many], 86000, 83000), "true false"),
+    // Each paint of the mesh uses the work of its triangles.
+    test.assert_eq(reached(r, "/Sh1 sh /Sh1 sh", [many], 153000, 149000), "true false"),
+    // A triangle uses only the pixels of its box in the clip.
+    test.assert_eq(reached(r, "0 12 4 4 re W n /Sh1 sh", [many], 28000, 25000), "true false"),
+    // A scope keeps the triangles of a mesh that its content names again.
+    test.assert_eq(reached(r, "/Sh1 sh", [mesh(4, "", HALF)], 1400, 1200) + " " + reaches(r, "/Sh1 sh /Sh1 sh", [mesh(4, "", HALF)], 2100).to_string(), "true false true"),
+    // A patch with straight sides and an even change of colour has two
+    // triangles. A patch with a bend has more parts in its grid, and
+    // has fewer of them at a smaller scale.
+    test.assert_eq(reached(r, "/Sh1 sh", [patch], 1600, 1400), "true false"),
+    test.assert_eq(reached(r, "/Sh1 sh", [bent], 3800, 3500) + " " + reached(r, "q 0.25 0 0 0.25 0 0 cm /Sh1 sh Q", [bent], 1800, 1600), "true false true false"),
+    // A mesh that needs more than the budget paints nothing.
+    test.assert_eq(pixel_with(r, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [many], 90000), "135 135 135"),
+    test.assert_eq(pixel_with(r, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [many], 83000), "255 0 0"),
   ]);
 }
 
@@ -765,7 +948,7 @@ function turn_error(m: f64[]): (i32, i32) {
 // True when the picture of a pattern with the matrix `m` is near its
 // exact levels: no level is 100 away, and the mean difference is below
 // 9.
-function turns_well(m: f64[]): boolean {
+function turns_well(m: f64[]): bool {
   let (most, sum) = turn_error(m);
   return most < 100 && sum < 9 * 256;
 }
@@ -1522,7 +1705,7 @@ function test_paint_rates(): test.TestOutcome {
 
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
-function reaches(resources: string, content: string, extra: string[], limit: i32): boolean {
+function reaches(resources: string, content: string, extra: string[], limit: i32): bool {
   let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", extra), 1.0, limit) else {
     return false;
   };
@@ -1628,7 +1811,12 @@ function main(): i32 {
   r = r.it("shadings between two circles", test_radial_shadings);
   r = r.it("patterns with a shading", test_shading_patterns);
   r = r.it("shadings that paint nothing", test_bad_shadings);
+  r = r.it("a mesh of triangles", test_mesh_triangles);
+  r = r.it("a mesh of patches", test_mesh_patches);
+  r = r.it("the common side of two patches", test_mesh_seam);
+  r = r.it("a mesh in a pattern, and meshes that paint nothing", test_mesh_patterns);
   r = r.it("the budget of a shading", test_shading_budget);
+  r = r.it("the budget of a mesh", test_mesh_budget);
   r = r.it("patterns of tiles", test_tiles);
   r = r.it("tiles with the colour of the paint", test_stencil_tiles);
   r = r.it("the steps of tiles", test_tile_steps);

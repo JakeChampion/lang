@@ -49,7 +49,7 @@ function opened(block: usize): audio.Driven {
 }
 
 // Starts the stream or stops it.
-function play(stream: audio.Driven, on: boolean): void {
+function play(stream: audio.Driven, on: bool): void {
   if (on) {
     log.info("synth: play " + stream.start().to_string());
   } else {
@@ -61,7 +61,7 @@ function play(stream: audio.Driven, on: boolean): void {
 // Looks at the stream. When its device went away, or when the phone opened
 // none before, a new stream takes its place and starts, and the result is
 // true. A stream with gaps gets a longer buffer.
-function renewed(stream: Cell[audio.Driven], gaps: Cell[i32], sounding: Cell[i32], block: usize): boolean {
+function renewed(stream: Cell[audio.Driven], gaps: Cell[i32], sounding: Cell[i32], block: usize): bool {
   let now = stream.get();
   let voices = engine.sounding(block);
   if (voices != sounding.get()) {
@@ -96,10 +96,10 @@ function app_main(ctx: usize): usize {
   let gaps = cell_new(0);
   let sounding = cell_new(0);
   let d = synth.Device {
-    send: (e: i64): boolean => engine.send(block, e),
+    send: (e: i64): bool => engine.send(block, e),
     rate: (): f64 => rate_of(stream.get()) as f64,
-    play: (on: boolean): void => play(stream.get(), on),
-    renewed: (): boolean => renewed(stream, gaps, sounding, block),
+    play: (on: bool): void => play(stream.get(), on),
+    renewed: (): bool => renewed(stream, gaps, sounding, block),
   };
   let last = app.run(ctx, synth.start(), synth.program(d));
   // The device calls `render` no more after the stream closes, so the

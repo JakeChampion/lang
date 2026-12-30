@@ -32,7 +32,7 @@ const udpRecvmmsgProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `functi
     let tos: i32 = udp_done(net.set_recv_tos(fd, true));
     assert(udp_count(net.send_to(fd, [104u8, 105u8], peer)) == 2);
     let inbox = net.inbox(3, 400);
-    let closing: boolean = false;
+    let closing: bool = false;
     while (!closing) {
         let received = inbox.receive(fd);
         inbox = received.0;

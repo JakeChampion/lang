@@ -59,7 +59,7 @@ pub function tree(src: u8[], o: markdown.Options): nodes.Tree {
 
 // Adds the record `r` of the kind `k`. The node of a container stays open
 // until its END record.
-function block(t0: nodes.Tree, d: blocks.Doc, r: i32, k: i32, w: inlines.Work, positions: boolean): (nodes.Tree, inlines.Work) {
+function block(t0: nodes.Tree, d: blocks.Doc, r: i32, k: i32, w: inlines.Work, positions: bool): (nodes.Tree, inlines.Work) {
   let t = t0.enter(k);
   let x = t.last();
   if (positions) {

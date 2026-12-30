@@ -114,7 +114,7 @@ const SENDER: string = "<p><input type=\"file\" id=\"f\" multiple> <button id=\"
 // The page that lists `entries` of the folder at `rel`, which is "" or a
 // path that ends with a slash. Each directory comes before the files.
 // `takes` is true when a browser can send files to the folder.
-pub function page(rel: string, entries: smb.Entry[], takes: boolean): string {
+pub function page(rel: string, entries: smb.Entry[], takes: bool): string {
   let out = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>/" + rel.escape_html() + "</title><h1>/" + rel.escape_html() + "</h1><ul>";
   if (rel.len() > 0) {
     out += "<li><a href=\"../\">..</a></li>";
@@ -144,7 +144,7 @@ function taken(place: store.Place, top: string, rel: string, req: HttpRequest): 
   let Ok(beside) = store.list(place, store.join(top, store.parent(rel))) else {
     return http.text(404, "The phone has no such folder.");
   };
-  let had = beside.find((e: smb.Entry): boolean => e.name == name);
+  let had = beside.find((e: smb.Entry): bool => e.name == name);
   if (at == 0i64 && had.is_some()) {
     return http.text(409, "The folder has an item with this name.");
   }
@@ -167,15 +167,15 @@ function dav_item(href: string, e: smb.Entry): string {
 }
 
 // The path of the item `rel` of the folder as an address encodes it.
-function dav_href(token: string, rel: string, dir: boolean): string {
-  let parts = rel.split("/").filter((part: string): boolean => part.len() > 0).map((part: string): string => s3.encoded(part, false));
+function dav_href(token: string, rel: string, dir: bool): string {
+  let parts = rel.split("/").filter((part: string): bool => part.len() > 0).map((part: string): string => s3.encoded(part, false));
   let path = "/" + token + "/" + parts.join("/");
   return if (dir && !path.ends_with("/")) { path + "/" } else { path };
 }
 
 // The answer to a PROPFIND request for the item `rel` of `top`: the item,
 // and with `deep` the items of a folder.
-pub function dav_list(place: store.Place, top: string, token: string, rel: string, deep: boolean): HttpResponse {
+pub function dav_list(place: store.Place, top: string, token: string, rel: string, deep: bool): HttpResponse {
   let at = rel.trim_end_matches("/");
   let head = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:multistatus xmlns:d=\"DAV:\">";
   let out = "";
@@ -183,7 +183,7 @@ pub function dav_list(place: store.Place, top: string, token: string, rel: strin
     let Ok(beside) = store.list(place, store.join(top, store.parent(at))) else {
       return http.text(404, "no such item");
     };
-    let Some(entry) = beside.find((e: smb.Entry): boolean => e.name == store.base(at)) else {
+    let Some(entry) = beside.find((e: smb.Entry): bool => e.name == store.base(at)) else {
       return http.text(404, "no such item");
     };
     out = dav_item(dav_href(token, at, entry.dir), entry);
@@ -214,7 +214,7 @@ function dav_folder(place: store.Place, top: string, rel: string): HttpResponse 
   let Ok(beside) = store.list(place, store.join(top, store.parent(at))) else {
     return http.text(409, "The phone has no such folder.");
   };
-  if (beside.any((e: smb.Entry): boolean => e.name == name)) {
+  if (beside.any((e: smb.Entry): bool => e.name == name)) {
     return http.text(405, "The folder has an item with this name.");
   }
   return match (store.make_dir(place, store.join(top, at))) {
@@ -228,7 +228,7 @@ const DAV_METHODS: string = "OPTIONS, GET, HEAD, PROPFIND, PUT, MKCOL";
 // The answer to one request for the folder `top` of `place`: a page for
 // a folder, and the bytes for a file. A path that goes above `top` has no
 // answer. When `takes` is true, a PUT request makes a file in the folder.
-pub function folder_answer(place: store.Place, top: string, token: string, takes: boolean, req: HttpRequest): HttpResponse {
+pub function folder_answer(place: store.Place, top: string, token: string, takes: bool, req: HttpRequest): HttpResponse {
   if (req.path == "/" + token + "/stop") {
     let sent = signal.raise(signal.SIGTERM);
     return http.text(200, "stopping");
@@ -237,7 +237,7 @@ pub function folder_answer(place: store.Place, top: string, token: string, takes
     return http.text(404, "no such file");
   }
   let rel = url.decode(req.path.drop(token.len() + 2));
-  if (rel.split("/").any((part: string): boolean => part == ".." || part == ".") || rel.contains("\\")) {
+  if (rel.split("/").any((part: string): bool => part == ".." || part == ".") || rel.contains("\\")) {
     return http.text(404, "no such file");
   }
   if (req.method == "PUT") {
@@ -266,7 +266,7 @@ pub function folder_answer(place: store.Place, top: string, token: string, takes
   let Ok(beside) = store.list(place, store.join(top, store.parent(rel))) else {
     return http.text(404, "no such file");
   };
-  let Some(entry) = beside.find((e: smb.Entry): boolean => e.name == store.base(rel)) else {
+  let Some(entry) = beside.find((e: smb.Entry): bool => e.name == store.base(rel)) else {
     return http.text(404, "no such file");
   };
   if (entry.dir) {
@@ -278,7 +278,7 @@ pub function folder_answer(place: store.Place, top: string, token: string, takes
 // Serves the folder `top` on `port` to the network of the phone, until
 // the stop address gets a request or the app ends. It gives a text only
 // when the server does not start.
-pub function serve_folder(place: store.Place, top: string, token: string, port: i32, takes: boolean): string {
+pub function serve_folder(place: store.Place, top: string, token: string, port: i32, takes: bool): string {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => folder_answer(place, top, token, takes, req);
   let config = serve.config();
   // One request holds one piece of a file.
@@ -324,7 +324,7 @@ pub function link(ip: u8[], port: i32, token: string, name: string): string {
 // Serves the file on `port` until the stop address gets a request, or the
 // app ends. With `lan` false, only this phone reaches the server. It
 // gives a text only when the server does not start.
-pub function serve_file(place: store.Place, path: string, size: i64, token: string, port: i32, lan: boolean): string {
+pub function serve_file(place: store.Place, path: string, size: i64, token: string, port: i32, lan: bool): string {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => answer(place, path, size, token, req);
   let config = serve.Config { ...serve.config(), stop_with_parent: true };
   match (serve.run(port, if (lan) { config } else { config.with_loopback() }, handler)) {

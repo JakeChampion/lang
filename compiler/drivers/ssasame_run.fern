@@ -55,16 +55,16 @@ function find(f: ssa.SFunc, id: i32): ssa.SBlock {
   return block(-1, [], [], back(-1));
 }
 
-function jumps_to(f: ssa.SFunc, id: i32, to: i32): boolean {
+function jumps_to(f: ssa.SFunc, id: i32, to: i32): bool {
   let b = find(f, id);
   return b.id == id && b.term.kind_tag == ssa.BrTerm && b.term.target == to;
 }
 
-function branches(f: ssa.SFunc, id: i32): boolean {
+function branches(f: ssa.SFunc, id: i32): bool {
   return find(f, id).term.kind_tag == ssa.BrIfTerm;
 }
 
-function gone(f: ssa.SFunc, id: i32): boolean {
+function gone(f: ssa.SFunc, id: i32): bool {
   return find(f, id).id < 0;
 }
 
@@ -93,7 +93,7 @@ function reuse(): ssa.SFunc {
 // The two sides of the test in block 0 meet in block 3, which tests again
 // with `op`. Block 4 only jumps to block 5. With `extra`, the join holds a
 // call too.
-function joined(op: string, extra: boolean): ssa.SFunc {
+function joined(op: string, extra: bool): ssa.SFunc {
   let b0 = block(0, [], [param(0), zero(1), test(2, "eq", 0, 1, 64)], branch(2, 1, 2));
   let b1 = block(1, [0], [zero(3), call(4, "__fern_alloc_reuse", [3, 3])], jump(3));
   let b2 = block(2, [0], [], jump(3));
@@ -125,7 +125,7 @@ function arg_of(f: ssa.SFunc, id: i32, result: i32, at: i32): i32 {
   return -1;
 }
 
-function is_zero(f: ssa.SFunc, v: i32): boolean {
+function is_zero(f: ssa.SFunc, v: i32): bool {
   for b in f.blocks {
     for ins in b.insts {
       if (ins.result == v) {
@@ -136,7 +136,7 @@ function is_zero(f: ssa.SFunc, v: i32): boolean {
   return false;
 }
 
-function check(cond: boolean, what: string, failures: i32): i32 {
+function check(cond: bool, what: string, failures: i32): i32 {
   if (cond) {
     return failures;
   }

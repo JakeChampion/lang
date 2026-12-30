@@ -53,7 +53,7 @@ function buffer(decoder: codec.Decoder): Result[video.OutputBuffer, frame.VideoE
   return Ok(value);
 }
 
-function error(value: Result[i32, frame.VideoError], expected: frame.VideoError): boolean {
+function error(value: Result[i32, frame.VideoError], expected: frame.VideoError): bool {
   let Err(actual) = value else {
     return false;
   };

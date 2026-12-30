@@ -17,7 +17,7 @@ function main(): i32 { return (big() % 7) as i32; }`},
 function main(): i32 { return ((big() + big()) / 1000000000) as i32; }`},
 	{"u64_call_mod", `function bu(): u64 { return 18000000000000000000 as u64; }
 function main(): i32 { return (bu() % 1000000007 as u64) as i32; }`},
-	{"u64_suffix_if_expr_shift", `function shifted(c: boolean, p: u64): u64 { return (if (c) { 18446744073709551615u64 } else { p }) >> 60u64; }
+	{"u64_suffix_if_expr_shift", `function shifted(c: bool, p: u64): u64 { return (if (c) { 18446744073709551615u64 } else { p }) >> 60u64; }
 function main(): i32 { return shifted(true, 1u64) as i32; }`},
 	{"u64_suffix_match_expr_shift", `function d(c: i32): u64 { return (match (c) { 1 => 18446744073709551615u64, _ => 0u64 }) >> 60u64; }
 function main(): i32 { return d(1) as i32; }`},

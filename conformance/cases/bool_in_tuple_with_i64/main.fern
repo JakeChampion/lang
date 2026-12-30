@@ -1,4 +1,4 @@
-function step(a: i64, b: i64): (boolean, i64) {
+function step(a: i64, b: i64): (bool, i64) {
     return (a > b, a + b);
 }
 function main(): i32 {

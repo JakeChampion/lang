@@ -1,4 +1,5 @@
 import "../ssa";
+import "../ssaalloccheck";
 import "../ssafixed";
 import "../ssalive";
 import "../util";
@@ -24,7 +25,7 @@ function ret(v: i32): ssa.STerm {
 // dead. v0 is live through both loops. With `phis`, the second loop carries
 // two more phis. A phi borrows no register, so with four registers the second
 // loop must spill v0 or v1.
-function two_loops(phis: boolean): ssa.SFunc {
+function two_loops(phis: bool): ssa.SFunc {
   let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, [], ""), inst(ssa.CONST_INT, 1, [], "")], term: jump(1), preds: [] };
   let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PHI, 2, [1, 6], ""), inst(ssa.BINARY, 3, [2, 0], "lt_s")], term: branch(3, 2, 3), preds: [0, 9] };
   let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BINARY, 4, [2, 1], "add"), inst(ssa.BINARY, 5, [4, 1], "eq")], term: branch(5, 7, 9), preds: [1] };
@@ -45,7 +46,7 @@ function two_loops(phis: boolean): ssa.SFunc {
   return ssa.SFunc { name: "two_loops", nparams: 0, nvals: n, blocks: [b0, b1, b2, b9, b3, b4, b5, b6, b7], entry: 0, takes_env: false };
 }
 
-function check(ok: boolean, what: string, failures: i32): i32 {
+function check(ok: bool, what: string, failures: i32): i32 {
   if (ok) {
     return failures;
   }
@@ -53,7 +54,12 @@ function check(ok: boolean, what: string, failures: i32): i32 {
   return failures + 1;
 }
 
-function call_crossings(): boolean {
+// The fault that ssaalloccheck finds with four caller registers, or "".
+function allocation_error(f: ssa.SFunc, a: ssa.Alloc): string {
+  return ssaalloccheck.check(f, a.reg_of, ssaalloccheck.Rules { nregs: 4, nsaved: 0, nf: 0, nfs: 0, abi_reg: -1, before_first: 0, before: [], clobber_first: 0, clobbers: [], deny: 0i64, cold: [], no_home: [], floats: [], carry: [] });
+}
+
+function call_crossings(): bool {
   let ops = [
     inst(ssa.CONST_INT, 0, [], ""),
     inst(ssa.CALL, 1, [0], "cold"),
@@ -78,7 +84,7 @@ function call_crossings(): boolean {
 
 // The first side entry bypasses the store. The second passes the store but
 // reaches an early read without passing through the header phi.
-function split_with_side_entry(skip_store: boolean, skip_phi: boolean): boolean {
+function split_with_side_entry(skip_store: bool, skip_phi: bool): bool {
   let entry = ssa.SBlock { id: 0, insts: [inst(ssa.BINARY, 2, [0, 1], "add")], term: if (skip_store) { branch(0, 1, 6) } else { jump(1) }, preds: [] };
   let pre = ssa.SBlock { id: 1, insts: [], term: if (skip_phi) { branch(0, 2, 3) } else { jump(2) }, preds: [0] };
   let outer = ssa.SBlock { id: 2, insts: [], term: branch(0, 3, 8), preds: [1, 7] };
@@ -93,7 +99,7 @@ function split_with_side_entry(skip_store: boolean, skip_phi: boolean): boolean 
   return ssalive.graph_error(f) == "" && split.cost > 0 == !(skip_store || skip_phi);
 }
 
-function saved_loop_home_cases(): boolean {
+function saved_loop_home_cases(): bool {
   let entry = ssa.SBlock { id: 8, insts: [inst(ssa.PARAM, 0, [], ""), inst(ssa.PARAM, 1, [], "")], term: jump(10), preds: [] };
   let pre = ssa.SBlock { id: 10, insts: [], term: jump(20), preds: [8] };
   let head = ssa.SBlock { id: 20, insts: [inst(ssa.PHI, 2, [1, 5], ""), inst(ssa.LD_AT, 3, [0], ""), inst(ssa.BINARY, 4, [2, 3], "lt_s")], term: branch(4, 30, 40), preds: [10, 30] };
@@ -139,7 +145,7 @@ function saved_loop_home_cases(): boolean {
   return true;
 }
 
-function guarded_cases(): boolean {
+function guarded_cases(): bool {
   let entry = ssa.SBlock { id: 8, insts: [inst(ssa.PARAM, 0, [], ""), inst(ssa.PARAM, 1, [], "")], term: jump(10), preds: [] };
   let pre = ssa.SBlock { id: 10, insts: [], term: jump(20), preds: [8] };
   let head = ssa.SBlock { id: 20, insts: [inst(ssa.PHI, 2, [1, 7], ""), inst(ssa.BINARY, 3, [2, 1], "lt_s")], term: branch(3, 30, 70), preds: [10, 60] };
@@ -208,7 +214,10 @@ function main(): i32 {
   let by_live = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_float, glive.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   let by_span = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_float, [], ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   failures = check(by_live.reg_of[1] >= 0 && by_live.reg_of[0] < 0, "with live lengths the value dead in the second loop keeps its register", failures);
-  failures = check(by_span.reg_of[1] < 0, "with interval spans the value dead in the second loop is spilled", failures);
+  failures = check(by_span.reg_of[1] >= 0, "with interval spans the value dead in the second loop takes a free register", failures);
+  for a in [by_live, by_span] {
+    failures = check(allocation_error(g, a) == "", "each value is in its home at each read: " + allocation_error(g, a), failures);
+  }
   print("failures=" + util.i32_to_string(failures));
   return failures;
 }

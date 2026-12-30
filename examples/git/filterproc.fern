@@ -33,7 +33,7 @@ pub function new(): Processes {
 // The result of one request. With `ok` false, git keeps the input bytes.
 // `errors` holds the lines that git writes with `error()`, and `fatal` the
 // message of a `die`, or "".
-pub struct Applied { ok: boolean, bytes: u8[], errors: string[], fatal: string }
+pub struct Applied { ok: bool, bytes: u8[], errors: string[], fatal: string }
 
 // A packet as `packet_read_line_gently` and `read_packetized_to_strbuf` of
 // git see it. A packet with no data is a flush, and `Bad` holds the message
@@ -95,7 +95,7 @@ pub function stop_all(p: Processes): string[] {
   return errors;
 }
 
-function running(p: Processes, cmd: string): boolean {
+function running(p: Processes, cmd: string): bool {
   for l in p.live.get() {
     if (l.cmd == cmd) {
       return true;
@@ -154,7 +154,7 @@ pub function cannot_start(cmd: string, e: IoError): string {
 // `subprocess_start` of git. A command with no character special to the
 // shell runs without it (`prepare_shell_cmd`). The first value is true when
 // the process runs and its handshake is complete.
-function start(p: Processes, cmd: string, top: string): (boolean, string[], string) {
+function start(p: Processes, cmd: string, top: string): (bool, string[], string) {
   let direct = true;
   for b in cmd.bytes() {
     if (__memchr("|&;<>()$`\\\"' \t\n*?[#~=%", b as i32, 0) >= 0) {
@@ -265,7 +265,7 @@ function version_of(r: Reader, cmd: string): Result[i32, (string[], string)] {
 }
 
 // One line of the handshake, or "<flush packet>" and true for a flush.
-function handshake_line(r: Reader, cmd: string, what: string): Result[(string, boolean), (string[], string)] {
+function handshake_line(r: Reader, cmd: string, what: string): Result[(string, bool), (string[], string)] {
   return match (read_line(r)) {
     Data(b) => Ok((text(b), false)),
     Flush => Ok(("<flush packet>", true)),
@@ -309,7 +309,7 @@ const FLUSH_FAILED: string = "error: flush packet write failed\n";
 // One request of `apply_multi_file_filter` of git. It gives the last
 // status, true when the filter gives its bytes with "success", the bytes,
 // the error lines, and the message of a `die`.
-function request(p: Processes, cmd: string, path: string, input: u8[], wanted: i32, blob: string): (string, boolean, u8[], string[], string) {
+function request(p: Processes, cmd: string, path: string, input: u8[], wanted: i32, blob: string): (string, bool, u8[], string[], string) {
   for l in p.live.get() {
     if (l.cmd == cmd) {
       let errors = send_request(l.child.stdin, path, input, wanted, blob);
@@ -357,7 +357,7 @@ function send_request(w: Writer, path: string, input: u8[], wanted: i32, blob: s
 
 // The answer of the filter: the last status, true for the bytes of a
 // "success", the bytes, and the message of a `die`.
-function read_response(r: Reader): (string, boolean, u8[], string) {
+function read_response(r: Reader): (string, bool, u8[], string) {
   let (status, ended, fatal) = read_status(r, "");
   if (fatal != "" || ended || status != "success") {
     return (status, false, [], fatal);
@@ -385,7 +385,7 @@ function read_response(r: Reader): (string, boolean, u8[], string) {
 
 // `subprocess_read_status` of git: the last "status=" line up to a flush
 // wins over `status`. The second value is true at the end of the pipe.
-function read_status(r: Reader, status: string): (string, boolean, string) {
+function read_status(r: Reader, status: string): (string, bool, string) {
   let now = status;
   while (true) {
     match (read_line(r)) {
@@ -472,11 +472,11 @@ function read_full(r: Reader, n: i32): u8[] {
   return if (parts.len() == 1) { parts[0] } else { array.flatten(parts) };
 }
 
-function write_packet(w: Writer, data: u8[]): boolean {
+function write_packet(w: Writer, data: u8[]): bool {
   return w.write_bytes(header(data.len() + 4).concat(data)).is_ok();
 }
 
-function write_flush(w: Writer): boolean {
+function write_flush(w: Writer): bool {
   return w.write_bytes("0000".bytes()).is_ok();
 }
 

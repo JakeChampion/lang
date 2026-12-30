@@ -123,7 +123,7 @@ pub function describe(a: fluid.Action): string {
 }
 
 // The row is a switch, which is on or off.
-pub function is_toggle(a: fluid.Action): boolean {
+pub function is_toggle(a: fluid.Action): bool {
   match (a) {
     fluid.Full => {
       return true;
@@ -290,7 +290,7 @@ pub function boxed(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, r: i32, t: i32
 }
 
 // The picture of the button that opens the dialog: two sliders.
-pub function button_frame(mt: Metrics, pressed: boolean): draw.Frame {
+pub function button_frame(mt: Metrics, pressed: bool): draw.Frame {
   let size = mt.dp(44.0);
   let f = clear_frame(size, size);
   let fill = surface();

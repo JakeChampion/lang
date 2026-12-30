@@ -18,7 +18,7 @@ func TestFDHandleNamesMatchCompiler(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(raw)
-	const head = "pub function is_descriptor_name(name: string): boolean {\n"
+	const head = "pub function is_descriptor_name(name: string): bool {\n"
 	at := strings.Index(src, head)
 	if at < 0 {
 		t.Fatal("compiler/typeinfo.fern has no is_descriptor_name")

@@ -24,7 +24,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<3 pub const BOOLEAN: i32>>
 
-<<4 pub function context(n: i32, constructed: boolean): i32>>
+<<4 pub function context(n: i32, constructed: bool): i32>>
 
 <<5 pub enum DerError>>
 
@@ -50,7 +50,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<16 pub function text(b: [u8], e: Element): Result[string, DerError]>>
 
-<<17 function __ascii(raw: u8[]): boolean>>
+<<17 function __ascii(raw: u8[]): bool>>
 ```
 
 ### `module introduction`
@@ -107,11 +107,11 @@ pub const SEQUENCE: i32 = 0x30;
 pub const SET: i32 = 0x31;
 ```
 
-### `4 pub function context(n: i32, constructed: boolean): i32`
+### `4 pub function context(n: i32, constructed: bool): i32`
 
 ```fern
-<<4 pub function context(n: i32, constructed: boolean): i32>>=
-pub function context(n: i32, constructed: boolean): i32 {
+<<4 pub function context(n: i32, constructed: bool): i32>>=
+pub function context(n: i32, constructed: bool): i32 {
   let base = 0x80;
   if (constructed) {
     base = 0xa0;
@@ -350,7 +350,7 @@ pub function enumerated(b: [u8], e: Element): Result[i32, DerError] {
   return small(b, Element { ...e, tag: INTEGER });
 }
 
-pub function boolean_value(b: [u8], e: Element): Result[boolean, DerError] {
+pub function boolean_value(b: [u8], e: Element): Result[bool, DerError] {
   if (e.tag != BOOLEAN) {
     return Err(UnexpectedTag(BOOLEAN, e.tag));
   }
@@ -489,14 +489,14 @@ function __seconds(year: i32, b: [u8], at: i32): Result[i64, DerError] {
   return Ok(((__days(year, f[0], f[1]) * 24 + f[2] as i64) * 60 + f[3] as i64) * 60 + f[4] as i64);
 }
 
-function __in_range(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32): boolean {
+function __in_range(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32): bool {
   if (month < 1 || month > 12 || day < 1) {
     return false;
   }
   return day <= __month_days(year, month) && hour <= 23 && minute <= 59 && second <= 59;
 }
 
-function __leap(y: i32): boolean {
+function __leap(y: i32): bool {
   return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
 }
 
@@ -548,11 +548,11 @@ pub function text(b: [u8], e: Element): Result[string, DerError] {
 }
 ```
 
-### `17 function __ascii(raw: u8[]): boolean`
+### `17 function __ascii(raw: u8[]): bool`
 
 ```fern
-<<17 function __ascii(raw: u8[]): boolean>>=
-function __ascii(raw: u8[]): boolean {
+<<17 function __ascii(raw: u8[]): bool>>=
+function __ascii(raw: u8[]): bool {
   for c in raw {
     if (c >= 0x80) {
       return false;

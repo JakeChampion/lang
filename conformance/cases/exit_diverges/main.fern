@@ -45,7 +45,7 @@ function value_arm(o: Opt): i32 {
   return v * 10;
 }
 
-function shout(c: boolean, s: string): string {
+function shout(c: bool, s: string): string {
   let v: string = if (c) { s + "!" } else { eprint("quiet"); exit(7); };
   return v;
 }

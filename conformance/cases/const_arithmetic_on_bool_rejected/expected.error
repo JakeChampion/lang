@@ -1,1 +1,1 @@
-main.fern:4:18: error[E009]: operator "+" requires an integer type, got boolean
+main.fern:4:18: error[E009]: operator "+" requires an integer type, got bool

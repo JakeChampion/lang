@@ -13,7 +13,7 @@ const NEG: i64 = -5;
 
 const NAME: string = "fern";
 
-const YES: boolean = true;
+const YES: bool = true;
 
 const SHIFTED: i32 = 1 << 3;
 
