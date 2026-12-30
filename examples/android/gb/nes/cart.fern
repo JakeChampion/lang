@@ -1,0 +1,301 @@
+// The cartridge of the NES machine: the header of a file of a ROM, and the
+// chip that changes the banks. The number of a chip is the one that the
+// header of the file has.
+import "../block";
+import "./banks";
+import "./counters";
+import "./mmc";
+import "./mmc5";
+import "./plain";
+import "./state";
+
+// `trainer` tells that 512 bytes come before the program.
+pub struct Header {
+  chip: i32,
+  variant: i32,
+  prg: i32,
+  chr: i32,
+  trainer: bool,
+  battery: bool,
+  names: i32,
+  slow: bool,
+}
+
+// The families of the chips: each one has a module, and the chip 28 is in
+// the module of the plain chips.
+const PLAIN: i32 = 0;
+
+const MMC: i32 = 1;
+
+const MMC5: i32 = 2;
+
+const COUNTERS: i32 = 3;
+
+const MANY: i32 = 4;
+
+// The chips of each family.
+const FAMILIES: i32[][] = [
+  [0, 2, 3, 7, 11, 13, 30, 34, 66, 70, 71, 78, 79, 87, 89, 93, 94, 97, 140, 146, 152, 180, 184],
+  [1, 4, 9, 10, 118, 119, 206],
+  [5],
+  [19, 21, 22, 23, 24, 25, 26, 69, 73, 75, 85],
+  [28],
+];
+
+// The family of the chip `chip`, or -1.
+function family_of(chip: i32): i32 {
+  for k in 0..FAMILIES.len() {
+    for other in FAMILIES[k] {
+      if (other == chip) {
+        return k;
+      }
+    }
+  }
+  return -1;
+}
+
+function family(g: block.Block): i32 {
+  return block.get(g, state.FAMILY);
+}
+
+// The file `rom` is a ROM of this console.
+pub function fits(rom: [u8]): bool {
+  return rom.len() >= 16 && rom[0] as i32 == 0x4E && rom[1] as i32 == 0x45 && rom[2] as i32 == 0x53 && rom[3] as i32 == 0x1A;
+}
+
+// The size in bytes of a part of the ROM. `low` and `high` are its fields
+// in the header, and `unit` the bytes of one bank.
+function part_bytes(low: i32, high: i32, unit: i32): i32 {
+  if (high == 15) {
+    return if (low >> 2 > 24) { 0x7FFFFFFF } else { (1 << (low >> 2)) * ((low & 3) * 2 + 1) };
+  }
+  return (high << 8 | low) * unit;
+}
+
+// The header of the ROM `rom`, or why the machine cannot run the ROM. An
+// old tool put its name at the end of the header, and the high bits of
+// the chip are wrong in such a file.
+pub function header(rom: [u8]): Result[Header, string] {
+  if (!fits(rom)) {
+    return Err("This file is not a ROM.");
+  }
+  let six = rom[6] as i32;
+  let seven = rom[7] as i32;
+  let new = (seven & 0x0C) == 8;
+  let clean = new || (rom[12] | rom[13] | rom[14] | rom[15]) as i32 == 0;
+  let eight = if (new) { rom[8] as i32 } else { 0 };
+  let nine = if (new) { rom[9] as i32 } else { 0 };
+  let names = if ((six & 1) != 0) { banks.COLUMNS } else { banks.ROWS };
+  let h = Header {
+    chip: six >> 4 | (if (clean) { seven & 0xF0 } else { 0 }) | (eight & 15) << 8,
+    variant: eight >> 4,
+    prg: part_bytes(rom[4] as i32, nine & 15, 0x4000),
+    chr: part_bytes(rom[5] as i32, nine >> 4, 0x2000),
+    trainer: (six & 4) != 0,
+    battery: (six & 2) != 0,
+    names: if ((six & 8) != 0) { banks.FOUR } else { names },
+    slow: if (new) { (rom[12] as i32 & 3) == 1 } else { clean && (rom[9] as i32 & 1) != 0 },
+  };
+  return checked(h, rom.len());
+}
+
+function first_byte(h: Header): i32 {
+  return if (h.trainer) { 528 } else { 16 };
+}
+
+// `h` if a file of `bytes` bytes has all of the ROM, and if the machine
+// has the chip of its cartridge.
+function checked(h: Header, bytes: i32): Result[Header, string] {
+  if (h.prg <= 0 || h.prg > bytes || h.chr > bytes || first_byte(h) + h.prg + h.chr > bytes) {
+    return Err("The file of this ROM is not whole.");
+  }
+  if (family_of(h.chip) < 0) {
+    return Err("Fern GB does not have the chip " + h.chip.to_string() + " of this NES game.");
+  }
+  return Ok(h);
+}
+
+// The bytes of the block for a ROM with the header `h`.
+pub function block_bytes(h: Header): i32 {
+  return state.ROM + prg_room(h) + h.chr;
+}
+
+// The display reads the line of a tile at `a`.
+pub function passed(g: block.Block, a: i32): void {
+  if (family(g) == MMC) {
+    mmc.passed(g, a);
+  }
+}
+
+// The line A12 of the bus of the display rises.
+pub function rise(g: block.Block): void {
+  if (family(g) == MMC) {
+    mmc.rise(g);
+  }
+}
+
+// The display starts the line `line`, from 0 to 240. `on` tells that it
+// reads the tiles.
+pub function line(g: block.Block, line: i32, on: bool): void {
+  if (family(g) == MMC5) {
+    mmc5.line(g, line, on);
+  }
+}
+
+// The program wrote the first register of the display.
+pub function controlled(g: block.Block): void {
+  if (family(g) == MMC5) {
+    mmc5.controlled(g);
+  }
+}
+
+// The offset in the block of the bank of 4 KB of the tile at `v`, when
+// each tile has its own bank.
+pub function extended(g: block.Block, v: i32): i32 {
+  return mmc5.extended(g, v);
+}
+
+// One cycle of the processor passes on a chip that counts them.
+pub function count(g: block.Block): void {
+  counters.count(g);
+}
+
+// A write of `v` to an address below 6000.
+function register_write(g: block.Block, a: i32, v: i32): void {
+  let chip = block.get(g, state.MAPPER);
+  if (chip == 5) {
+    mmc5.write(g, a, v);
+  } else if (chip == 19 && a >= 0x4800) {
+    counters.namco_low(g, a, v);
+  } else if (chip == 28 && a >= 0x5000) {
+    plain.many_write(g, a, v);
+  }
+}
+
+// A write of `v` to an address below 8000.
+function low_write(g: block.Block, a: i32, v: i32): void {
+  if (family(g) == PLAIN) {
+    plain.low_write(g, a, v);
+  }
+  if (a < 0x6000) {
+    register_write(g, a, v);
+  } else if ((block.get(g, state.PRG6_USE) & 2) != 0) {
+    block.set_byte(g, block.get(g, state.PRG6) + (a & 0x1FFF), v);
+    block.set(g, state.RAM_DIRTY, 1);
+  }
+}
+
+// A write of `v` to the address `a` from 4020.
+pub function write(g: block.Block, a: i32, v: i32): void {
+  if (a < 0x8000) {
+    low_write(g, a, v);
+    return;
+  }
+  match (family(g)) {
+    PLAIN => {
+      plain.write(g, a, v);
+    },
+    MMC => {
+      mmc.write(g, a, v);
+    },
+    MMC5 => {
+      mmc5.store(g, a, v);
+    },
+    COUNTERS => {
+      counters.write(g, a, v);
+    },
+    _ => {
+      plain.many_write(g, a, v);
+    }
+  }
+}
+
+// The byte at the address `a` from 4020.
+pub function read(g: block.Block, a: i32): i32 {
+  if (a >= 0x8000) {
+    return block.byte(g, block.get(g, state.PRG + (a >> 13 & 3)) + (a & 0x1FFF));
+  }
+  if (a >= 0x6000) {
+    let open = (block.get(g, state.PRG6_USE) & 1) == 0;
+    return if (open) { block.get(g, state.BUS) } else { block.byte(g, block.get(g, state.PRG6) + (a & 0x1FFF)) };
+  }
+  let chip = block.get(g, state.MAPPER);
+  if (chip == 5) {
+    return mmc5.read(g, a);
+  }
+  return if (chip == 19) { counters.namco_read(g, a) } else { block.get(g, state.BUS) };
+}
+
+// The banks at the start: the first of the program and of the tiles, and
+// the last of the program at C000. Some chips have others.
+function first_banks(g: block.Block): void {
+  banks.prg16(g, 0, 0);
+  banks.prg16(g, 1, -1);
+  banks.chr(g, 0, 0, 8);
+  banks.chr_in(g, state.CHR_B, 0, 0, 8);
+  match (family(g)) {
+    PLAIN => {
+      plain.start(g);
+    },
+    MMC => {
+      mmc.start(g);
+    },
+    MMC5 => {
+      mmc5.start(g);
+    },
+    COUNTERS => {
+      block.set(g, state.COUNTS, if (counters.counts(g)) { 1 } else { 0 });
+    },
+    _ => {
+      plain.many_start(g);
+    }
+  }
+}
+
+// The bytes of the program in the block.
+function prg_room(h: Header): i32 {
+  return if (h.prg < 0x2000) { 0x2000 } else { h.prg };
+}
+
+// The bytes of the memory for tiles of the chip `chip`.
+function chr_memory(chip: i32): i32 {
+  if (chip == 28 || chip == 30) {
+    return 0x8000;
+  }
+  return if (chip == 13) { 0x4000 } else { 0x2000 };
+}
+
+// The tiles of the cartridge are in its ROM after the program. A cartridge
+// with no ROM for them has memory.
+function tiles(g: block.Block, h: Header): void {
+  if (h.chr == 0) {
+    block.set(g, state.CHR_AT, state.CHR_RAM);
+    block.set(g, state.CHR_BYTES, chr_memory(h.chip));
+  } else {
+    block.set(g, state.CHR_AT, state.ROM + prg_room(h));
+    block.set(g, state.CHR_BYTES, h.chr);
+  }
+  block.set(g, state.CHR_WRITES, if (h.chr == 0 || h.chip == 119) { 1 } else { 0 });
+}
+
+// Puts the cartridge of the ROM `rom` with the header `h` in the machine.
+pub function insert(g: block.Block, h: Header, rom: [u8]): void {
+  let from = first_byte(h);
+  block.put(g, state.ROM, rom[from:from + h.prg]);
+  block.put(g, state.ROM + prg_room(h), rom[from + h.prg:from + h.prg + h.chr]);
+  if (h.trainer) {
+    block.put(g, state.SAVE + 0x1000, rom[16:528]);
+  }
+  block.set(g, state.MAPPER, h.chip);
+  block.set(g, state.FAMILY, family_of(h.chip));
+  block.set(g, state.VARIANT, h.variant);
+  block.set(g, state.PRG_BYTES, h.prg);
+  block.set(g, state.SLOW, if (h.slow) { 1 } else { 0 });
+  tiles(g, h);
+  banks.names(g, h.names);
+  if (h.names == banks.FOUR) {
+    banks.set_chip(g, banks.NAMES_FIXED, 1);
+  }
+  banks.ram(g, 0, 3);
+  first_banks(g);
+}

@@ -67,8 +67,8 @@ the colors of a 16-bit console. A ship flies to the right through five
 stages. It charges a beam, and it has a pod that it sends away and calls
 back. A boss is at the end of each stage. Its music is Fern code also.
 
-[Fern GB](gb/README.md) is an emulator of the Game Boy, Game Boy Color
-and Game Boy Advance consoles. The processor, the display and the sound
+[Fern GB](gb/README.md) is an emulator of the Game Boy, Game Boy Color,
+Game Boy Advance and NES consoles. The processor, the display and the sound
 of each machine are Fern code. It runs a ROM file that the person
 chose with the picker of documents (`document.fern`, which Press uses also).
 

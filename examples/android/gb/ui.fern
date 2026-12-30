@@ -78,20 +78,18 @@ function least(a: i32, b: i32): i32 {
 
 // The layout of a window of `w` by `h` for the first machine.
 pub function layout(w: i32, h: i32, top: i32): Layout {
-  return layout_for(w, h, top, 160, 144);
+  return layout_for(w, h, top, 160, 144, false);
 }
 
 // The layout of a window of `w` by `h` for a display of `lcd_w` by `lcd_h`
 // pixels: the display is as large as a whole count of pixels lets it be,
-// in the upper half, and the pad and the buttons are below it. A display
-// wider than that of the first machine is that of the machine with L
-// and R.
-pub function layout_for(w: i32, h: i32, top: i32, lcd_w: i32, lcd_h: i32): Layout {
+// in the upper half, and the pad and the buttons are below it.
+// `shoulders` tells that the machine has the buttons L and R.
+pub function layout_for(w: i32, h: i32, top: i32, lcd_w: i32, lcd_h: i32, shoulders: bool): Layout {
   let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
   let bar_h = arcade.dp(w, h, 44);
   let scale = arcade.at_least(least((w - 2 * arcade.dp(w, h, 8)) / lcd_w, h / 2 / lcd_h), 1);
   let lcd = look.Rect { x: (w - lcd_w * scale) / 2, y: bar_y + bar_h + arcade.dp(w, h, 10), w: lcd_w * scale, h: lcd_h * scale };
-  let shoulders = lcd_w > 160;
   let pw = arcade.dp(w, h, 84);
   let ph = arcade.dp(w, h, 30);
   let side = arcade.dp(w, h, 12);
@@ -310,7 +308,7 @@ function controls(f: draw.Frame, l: Layout, keys: i32): void {
 // The layout of a window of `w` by `h` for the machine `machine`.
 pub function layout_of(w: i32, h: i32, top: i32, machine: Option[console.Console]): Layout {
   if let Some(m) = machine {
-    return layout_for(w, h, top, console.width(m), console.height(m));
+    return layout_for(w, h, top, console.width(m), console.height(m), console.shoulders(m));
   }
   return layout(w, h, top);
 }

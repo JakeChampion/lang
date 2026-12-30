@@ -1,0 +1,210 @@
+// The plain chips of the cartridges of the NES machine: a write of one
+// byte chooses the banks. The table has the bits of each chip. The chip
+// 28, for a cartridge with many games, is here also.
+import "../block";
+import "./banks";
+import "./state";
+
+// What a chip changes in the program: nothing, the 16 KB at 8000, the 16
+// KB at C000, or the 32 KB.
+const NOTHING: i32 = 0;
+
+const FRONT: i32 = 1;
+
+const REAR: i32 = 2;
+
+const WHOLE: i32 = 3;
+
+// The bits of the byte for the program and for the tiles, as a shift and
+// a mask. `one` is the bit that chooses the one table of the names. A mask
+// of 0 is for a chip that does not change that part.
+struct Plain { chip: i32, way: i32, prg_shift: i32, prg_mask: i32, chr_shift: i32, chr_mask: i32, one: i32 }
+
+const PLAINS: Plain[] = [
+  Plain { chip: 2, way: FRONT, prg_shift: 0, prg_mask: 255, chr_shift: 0, chr_mask: 0, one: 0 },
+  Plain { chip: 3, way: NOTHING, prg_shift: 0, prg_mask: 0, chr_shift: 0, chr_mask: 255, one: 0 },
+  Plain { chip: 7, way: WHOLE, prg_shift: 0, prg_mask: 15, chr_shift: 0, chr_mask: 0, one: 0x10 },
+  Plain { chip: 11, way: WHOLE, prg_shift: 0, prg_mask: 3, chr_shift: 4, chr_mask: 15, one: 0 },
+  Plain { chip: 30, way: FRONT, prg_shift: 0, prg_mask: 31, chr_shift: 5, chr_mask: 3, one: 0 },
+  Plain { chip: 34, way: WHOLE, prg_shift: 0, prg_mask: 255, chr_shift: 0, chr_mask: 0, one: 0 },
+  Plain { chip: 66, way: WHOLE, prg_shift: 4, prg_mask: 3, chr_shift: 0, chr_mask: 3, one: 0 },
+  Plain { chip: 70, way: FRONT, prg_shift: 4, prg_mask: 7, chr_shift: 0, chr_mask: 15, one: 0 },
+  Plain { chip: 71, way: FRONT, prg_shift: 0, prg_mask: 15, chr_shift: 0, chr_mask: 0, one: 0 },
+  Plain { chip: 78, way: FRONT, prg_shift: 0, prg_mask: 7, chr_shift: 4, chr_mask: 15, one: 0 },
+  Plain { chip: 79, way: WHOLE, prg_shift: 3, prg_mask: 1, chr_shift: 0, chr_mask: 7, one: 0 },
+  Plain { chip: 89, way: FRONT, prg_shift: 4, prg_mask: 7, chr_shift: 0, chr_mask: 0, one: 8 },
+  Plain { chip: 93, way: FRONT, prg_shift: 4, prg_mask: 7, chr_shift: 0, chr_mask: 0, one: 0 },
+  Plain { chip: 94, way: FRONT, prg_shift: 2, prg_mask: 7, chr_shift: 0, chr_mask: 0, one: 0 },
+  Plain { chip: 97, way: REAR, prg_shift: 0, prg_mask: 15, chr_shift: 0, chr_mask: 0, one: 0 },
+  Plain { chip: 140, way: WHOLE, prg_shift: 4, prg_mask: 3, chr_shift: 0, chr_mask: 15, one: 0 },
+  Plain { chip: 146, way: WHOLE, prg_shift: 3, prg_mask: 1, chr_shift: 0, chr_mask: 7, one: 0 },
+  Plain { chip: 152, way: FRONT, prg_shift: 4, prg_mask: 7, chr_shift: 0, chr_mask: 15, one: 0x80 },
+  Plain { chip: 180, way: REAR, prg_shift: 0, prg_mask: 7, chr_shift: 0, chr_mask: 0, one: 0 },
+];
+
+// The row of the table for the chip of the cartridge.
+function row(g: block.Block): Option[Plain] {
+  let chip = block.get(g, state.MAPPER);
+  for p in PLAINS {
+    if (p.chip == chip) {
+      return Some(p);
+    }
+  }
+  return None;
+}
+
+// The names are in one of the two tables.
+function one_table(g: block.Block, high: bool): void {
+  banks.names(g, if (high) { banks.HIGH } else { banks.LOW });
+}
+
+function chosen(g: block.Block, p: Plain, v: i32): void {
+  let bank = v >> p.prg_shift & p.prg_mask;
+  if (p.way == WHOLE) {
+    banks.prg32(g, bank);
+  } else if (p.way != NOTHING) {
+    banks.prg16(g, p.way - FRONT, bank);
+  }
+  if (p.chr_mask != 0) {
+    banks.chr(g, 0, (v >> p.chr_shift & p.chr_mask) * 8, 8);
+  }
+  if (p.one != 0) {
+    one_table(g, (v & p.one) != 0);
+  }
+}
+
+// The bits that the table does not have.
+function more(g: block.Block, a: i32, v: i32): void {
+  let variant = block.get(g, state.VARIANT);
+  match (block.get(g, state.MAPPER)) {
+    13 => {
+      banks.chr(g, 4, (v & 3) * 4, 4);
+    },
+    30 => {
+      if (variant != 0) {
+        one_table(g, (v & 0x80) != 0);
+      }
+    },
+    78 => {
+      if (variant == 1) {
+        one_table(g, (v & 8) != 0);
+      } else {
+        banks.names(g, if ((v & 8) != 0) { banks.COLUMNS } else { banks.ROWS });
+      }
+    },
+    89 => {
+      banks.chr(g, 0, (v & 7 | v >> 4 & 8) * 8, 8);
+    },
+    97 => {
+      banks.names(g, if ((v & 0x80) != 0) { banks.COLUMNS } else { banks.ROWS });
+    },
+    _ => {}
+  }
+}
+
+// The chips with their register below 8000.
+function low(chip: i32): bool {
+  return chip == 79 || chip == 87 || chip == 140 || chip == 146 || chip == 184;
+}
+
+// A write of `v` to the address `a` from 8000.
+pub function write(g: block.Block, a: i32, v: i32): void {
+  let chip = block.get(g, state.MAPPER);
+  if (low(chip)) {
+    return;
+  }
+  if (chip == 71 && a < 0xC000) {
+    if (a >= 0x9000 && a < 0xA000) {
+      one_table(g, (v & 0x10) != 0);
+    }
+    return;
+  }
+  if let Some(p) = row(g) {
+    chosen(g, p, v);
+  }
+  more(g, a, v);
+}
+
+// The chip 34 with tiles in a ROM has three registers at the end of the
+// memory of the cartridge.
+function nina(g: block.Block, a: i32, v: i32): void {
+  if (a == 0x7FFD) {
+    banks.prg32(g, v & 1);
+  } else if (a > 0x7FFD) {
+    banks.chr(g, (a - 0x7FFE) * 4, (v & 15) * 4, 4);
+  }
+}
+
+// A write of `v` to the address `a` below 8000.
+pub function low_write(g: block.Block, a: i32, v: i32): void {
+  let chip = block.get(g, state.MAPPER);
+  if (chip == 34) {
+    nina(g, a, v);
+    return;
+  }
+  let here = if (chip == 79 || chip == 146) { (a & 0xE100) == 0x4100 } else { a >= 0x6000 };
+  if (!low(chip) || !here) {
+    return;
+  }
+  if (chip == 87) {
+    banks.chr(g, 0, (v >> 1 & 1 | (v & 1) << 1) * 8, 8);
+  } else if (chip == 184) {
+    banks.chr(g, 0, (v & 7) * 4, 4);
+    banks.chr(g, 4, (v >> 4 & 7 | 4) * 4, 4);
+  } else if let Some(p) = row(g) {
+    chosen(g, p, v);
+  }
+}
+
+// The banks at the start.
+pub function start(g: block.Block): void {
+  if (block.get(g, state.MAPPER) == 97) {
+    banks.prg16(g, 0, -1);
+  }
+  if let Some(p) = row(g) {
+    if (p.way == WHOLE) {
+      banks.prg32(g, 0);
+    } else if (p.way == REAR) {
+      banks.prg16(g, 1, 0);
+    }
+  }
+}
+
+// The chip 28 of a cartridge with many games.
+function many(g: block.Block): void {
+  let mode = banks.chip(g, 2);
+  let ways = [banks.LOW, banks.HIGH, banks.COLUMNS, banks.ROWS];
+  banks.names(g, ways[mode & 3]);
+  banks.chr(g, 0, (banks.chip(g, 0) & 3) * 8, 8);
+  let outer = banks.chip(g, 3) << 1;
+  let mask = (2 << (mode >> 4 & 3)) - 1;
+  let inner = banks.chip(g, 1);
+  let kind = mode >> 2 & 3;
+  if (kind < 2) {
+    banks.prg16(g, 0, outer & ~mask | inner << 1 & mask);
+    banks.prg16(g, 1, outer & ~mask | inner << 1 & mask | 1);
+    return;
+  }
+  let bank = outer & ~mask | inner & mask;
+  banks.prg16(g, 0, if (kind == 2) { outer } else { bank });
+  banks.prg16(g, 1, if (kind == 2) { bank } else { outer | 1 });
+}
+
+pub function many_write(g: block.Block, a: i32, v: i32): void {
+  if (a < 0x6000) {
+    banks.set_chip(g, banks.SELECT, v >> 6 & 2 | v & 1);
+    return;
+  }
+  let r = banks.chip(g, banks.SELECT);
+  if (r < 2 && (banks.chip(g, 2) & 2) == 0) {
+    banks.set_chip(g, 2, banks.chip(g, 2) & ~1 | v >> 4 & 1);
+  }
+  banks.set_chip(g, r, v);
+  many(g);
+}
+
+// The banks of the chip 28 at the start: the last bank of the last game.
+pub function many_start(g: block.Block): void {
+  banks.set_chip(g, 3, 0x3F);
+  many(g);
+}
