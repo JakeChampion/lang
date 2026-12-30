@@ -281,6 +281,9 @@ The area is not a box, so nothing releases it.
    - A callee that builds each area result keeps its area while a caller
      takes the result apart. A caller that keeps the result whole builds
      the box from the parts.
+   - An enum callee can also return a constant, such as `Err(PeerAlert(0))`,
+     when another return builds a value (`sempair.always_built`,
+     `TestSelfHostResultAreaConstantReturn`).
 
    Done (`TestSelfHostResultAreaInstance`): a generic instance with an area
    result gets the parameters and the modes of its lowered body as its

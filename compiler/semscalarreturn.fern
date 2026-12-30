@@ -269,7 +269,7 @@ pub function built_value(defs: ssa.SInst[], v: i32, depth: i32): bool {
 
 // constant_value says v is made of constants only. Such a value can be a
 // static constant, which costs no box where the callee returns it.
-function constant_value(defs: ssa.SInst[], v: i32, depth: i32): bool {
+pub function constant_value(defs: ssa.SInst[], v: i32, depth: i32): bool {
   if (v < 0 || v >= defs.len() || depth > 8) {
     return false;
   }
